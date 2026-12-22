@@ -81,7 +81,7 @@ public sealed class CheckView : UserControl
     {
         foreach (var f in Filters) _filter.Items.Add(f);
         _filter.SelectedIndex = 0;
-        _filter.SelectionChanged += (_, _) => Apply();
+        _filter.SelectionChanged += (_, _) => { try { Apply(); } catch (System.Exception ex) { VkLog.Write("PALETA-FILTRI", ex); } };
 
         void Col(string head, string path, double w, bool wrap = false)
         {
@@ -117,7 +117,11 @@ public sealed class CheckView : UserControl
         fe.SetValue(TextBlock.MarginProperty, new Thickness(24, 4, 4, 6));
         fe.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
         _grid.RowDetailsTemplate = new DataTemplate { VisualTree = fe };
-        _grid.MouseDoubleClick += (_, _) => { if (_grid.SelectedItem is CheckRow r) CheckPalette.OnOpen?.Invoke(r.Source); };
+        _grid.MouseDoubleClick += (_, _) =>
+        {
+            try { if (_grid.SelectedItem is CheckRow r) CheckPalette.OnOpen?.Invoke(r.Source); }
+            catch (System.Exception ex) { VkLog.Write("PALETA-KLIKIMI", ex); }
+        };
 
         var top = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(_filter, Dock.Right);

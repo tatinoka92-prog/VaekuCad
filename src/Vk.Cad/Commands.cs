@@ -23,7 +23,12 @@ public sealed class VkPlugin : IExtensionApplication
 {
     public void Initialize()
     {
-        try { VkRibbon.Init(); } catch { /* p.sh. AutoCAD pa ribbon (konsolë) */ }
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is System.Exception ex) VkLog.Write("UNHANDLED", ex);
+        };
+        VkLog.Write("START", null, $"VaekuCad {typeof(VkPlugin).Assembly.GetName().Version} në AutoCAD {AcApp.Version}");
+        try { VkRibbon.Init(); } catch (System.Exception ex) { VkLog.Write("RIBBON", ex); }
         CheckPalette.OnOpen = Commands.ZoomToElement;
         var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
         ed?.WriteMessage("\nVAEKU Armimi u ngarkua – skeda \"VAEKU Armimi\" në ribbon. Komandat: VKNDIHME.\n");
@@ -54,6 +59,25 @@ public sealed class Commands
     static Document Doc => AcApp.DocumentManager.MdiActiveDocument;
     static Editor Ed => Doc.Editor;
 
+    /// <summary>
+    /// Çdo komandë kalon këtu: një gabim i papritur shkruhet në dritaren e komandave dhe në VkLog,
+    /// në vend që të rrëzojë AutoCAD-in.
+    /// </summary>
+    static void Safe(string cmd, Action body)
+    {
+        try { body(); }
+        catch (System.Exception ex)
+        {
+            VkLog.Write(cmd, ex);
+            try
+            {
+                Ed.WriteMessage($"\nGABIM në {cmd}: {ex.GetBaseException().Message}" +
+                                $"\n  Detajet janë te {VkLog.PathText}. Dërgoja Claude-it.\n");
+            }
+            catch { }
+        }
+    }
+
     static void Flush()
     {
         foreach (var l in Session.Log) Ed.WriteMessage("\n  " + l);
@@ -68,8 +92,8 @@ public sealed class Commands
         return Session.Project is not null;
     }
 
-    [CommandMethod("VKNDIHME")]
-    public void Help()
+    [CommandMethod("VKNDIHME")] public void Help() => Safe("VKNDIHME", HelpCore);
+    void HelpCore()
     {
         Ed.WriteMessage(
             "\nVAEKU Armimi – AutoCAD (EC2/EC8, mënyra shqiptare e ndërtimit)" +
@@ -84,11 +108,11 @@ public sealed class Commands
             "\n  VKSTIL / VKINFO / VKRIBBON\n");
     }
 
-    [CommandMethod("VKRIBBON")]
-    public void Ribbon() { VkRibbon.Build(); Ed.WriteMessage("\nSkeda VAEKU Armimi u rikrijua.\n"); }
+    [CommandMethod("VKRIBBON")] public void Ribbon() => Safe("VKRIBBON", RibbonCore);
+    void RibbonCore() { VkRibbon.Build(); Ed.WriteMessage("\nSkeda VAEKU Armimi u rikrijua.\n"); }
 
-    [CommandMethod("VKSTIL")]
-    public void Style()
+    [CommandMethod("VKSTIL")] public void Style() => Safe("VKSTIL", StyleCore);
+    void StyleCore()
     {
         using var lk = Doc.LockDocument();
         using var tr = Doc.Database.TransactionManager.StartTransaction();
@@ -98,8 +122,8 @@ public sealed class Commands
         Ed.WriteMessage("\nStilet VK u krijuan (shtresat VK-*, tekstet VK/VK-B, kuotat VK-1-10 … VK-1-100 në cm).\n");
     }
 
-    [CommandMethod("VKIMPORT")]
-    public void Import()
+    [CommandMethod("VKIMPORT")] public void Import() => Safe("VKIMPORT", ImportCore);
+    void ImportCore()
     {
         var kw = new PromptKeywordOptions("\nBurimi i të dhënave [Revit/Midas/Dyja/Demo]", "Revit Midas Dyja Demo") { AllowNone = true };
         kw.Keywords.Default = "Dyja";
@@ -145,8 +169,8 @@ public sealed class Commands
         Flush();
     }
 
-    [CommandMethod("VKMIDAS")]
-    public void Midas()
+    [CommandMethod("VKMIDAS")] public void Midas() => Safe("VKMIDAS", MidasCore);
+    void MidasCore()
     {
         var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh .env me MAPI_KEY (Esc = variabli MAPI_KEY)") { Filter = "env (*.env;*.*)|*.env;*.*" });
         string? env = r.Status == PromptStatus.OK ? r.StringResult : null;
@@ -161,8 +185,8 @@ public sealed class Commands
         catch (System.Exception ex) { Ed.WriteMessage("\nGABIM MIDAS: " + (ex.InnerException?.Message ?? ex.Message) + "\n"); }
     }
 
-    [CommandMethod("VKINFO")]
-    public void Info()
+    [CommandMethod("VKINFO")] public void Info() => Safe("VKINFO", InfoCore);
+    void InfoCore()
     {
         var p = Session.Project;
         if (p is null) { Ed.WriteMessage("\nAsnjë projekt i ngarkuar – përdor VKIMPORT.\n"); return; }
@@ -175,8 +199,8 @@ public sealed class Commands
 
     // ================================================================= elementet
 
-    [CommandMethod("VKKOLONA")]
-    public void ColumnSheets()
+    [CommandMethod("VKKOLONA")] public void ColumnSheets() => Safe("VKKOLONA", ColumnSheetsCore);
+    void ColumnSheetsCore()
     {
         if (!EnsureProject()) return;
         var fmt = AskFormat("\nFormati i fletëve", Session.SheetOpt.Format);
@@ -207,13 +231,17 @@ public sealed class Commands
         try { Ed.Command("_.ZOOM", "_E"); } catch { }
     }
 
-    [CommandMethod("VKTRA")] public void Beams() => CheckCategory(Cat.Beam, "Trarët");
-    [CommandMethod("VKMUR")] public void Walls() => CheckCategory(Cat.Wall, "Muret");
-    [CommandMethod("VKSOLETE")] public void Slabs() => CheckCategory(Cat.Slab, "Soletat");
-    [CommandMethod("VKTHEMEL")] public void Foundations() => CheckCategory(Cat.Foundation, "Themelet");
+    [CommandMethod("VKTRA")] public void Beams() => Safe("VKTRA", BeamsCore);
+    void BeamsCore() => CheckCategory(Cat.Beam, "Trarët");
+    [CommandMethod("VKMUR")] public void Walls() => Safe("VKMUR", WallsCore);
+    void WallsCore() => CheckCategory(Cat.Wall, "Muret");
+    [CommandMethod("VKSOLETE")] public void Slabs() => Safe("VKSOLETE", SlabsCore);
+    void SlabsCore() => CheckCategory(Cat.Slab, "Soletat");
+    [CommandMethod("VKTHEMEL")] public void Foundations() => Safe("VKTHEMEL", FoundationsCore);
+    void FoundationsCore() => CheckCategory(Cat.Foundation, "Themelet");
 
-    [CommandMethod("VKSHKALLE")]
-    public void Stairs() =>
+    [CommandMethod("VKSHKALLE")] public void Stairs() => Safe("VKSHKALLE", StairsCore);
+    void StairsCore() =>
         Ed.WriteMessage("\nShkallët: eksporti vk-cad/1 nga Revit nuk i përfshin ende (shkallët armohen në Revit me VkShkalla.Armo). " +
                         "Ikona është gati – kontrolli i tyre shtohet me versionin e ardhshëm të eksportit.\n");
 
@@ -234,8 +262,8 @@ public sealed class Commands
 
     // ================================================================= kontrolli
 
-    [CommandMethod("VKKONTROLLO")]
-    public void CheckAll()
+    [CommandMethod("VKKONTROLLO")] public void CheckAll() => Safe("VKKONTROLLO", CheckAllCore);
+    void CheckAllCore()
     {
         if (!EnsureProject()) return;
         Session.Log.Clear();
@@ -250,8 +278,8 @@ public sealed class Commands
         CheckPalette.Show(Session.Checks, "Të gjitha elementet");
     }
 
-    [CommandMethod("VKHEKUR")]
-    public void ManualRebar()
+    [CommandMethod("VKHEKUR")] public void ManualRebar() => Safe("VKHEKUR", ManualRebarCore);
+    void ManualRebarCore()
     {
         if (!EnsureProject()) return;
         var p = Session.Project!;
@@ -298,8 +326,8 @@ public sealed class Commands
 
     // ================================================================= prodhimi
 
-    [CommandMethod("VKPRERJA")]
-    public void Cutting()
+    [CommandMethod("VKPRERJA")] public void Cutting() => Safe("VKPRERJA", CuttingCore);
+    void CuttingCore()
     {
         if (!EnsureProject()) return;
         Session.Log.Clear();
@@ -316,8 +344,8 @@ public sealed class Commands
         ZoomToSheet(sheet.Code);
     }
 
-    [CommandMethod("VKFLETA")]
-    public void SheetFormat()
+    [CommandMethod("VKFLETA")] public void SheetFormat() => Safe("VKFLETA", SheetFormatCore);
+    void SheetFormatCore()
     {
         var m = Ed.GetString(new PromptStringOptions("\nMarka e kolonës (K1; Enter = të gjitha fletët)"));
         if (m.Status is not (PromptStatus.OK or PromptStatus.None)) return;

@@ -13,12 +13,12 @@ public static class VkRibbon
 
     public static void Init()
     {
-        if (ComponentManager.Ribbon is not null) Build();
+        if (ComponentManager.Ribbon is not null) SafeBuild();
         else ComponentManager.ItemInitialized += OnInit;
         // ndërrimi i workspace-it e rindërton ribbon-in: shtoje përsëri skedën
         AcApp.SystemVariableChanged += (_, e) =>
         {
-            if (e.Name.Equals("WSCURRENT", StringComparison.OrdinalIgnoreCase)) Build();
+            if (e.Name.Equals("WSCURRENT", StringComparison.OrdinalIgnoreCase)) SafeBuild();
         };
     }
 
@@ -26,7 +26,13 @@ public static class VkRibbon
     {
         if (ComponentManager.Ribbon is null) return;
         ComponentManager.ItemInitialized -= OnInit;
-        Build();
+        SafeBuild();
+    }
+
+    /// <summary>Nga eventet e AutoCAD-it: një gabim këtu do ta rrëzonte AutoCAD-in, prandaj kapet dhe shkruhet në VkLog.</summary>
+    static void SafeBuild()
+    {
+        try { Build(); } catch (System.Exception ex) { VkLog.Write("RIBBON", ex); }
     }
 
     public static void Build()
@@ -102,6 +108,11 @@ public static class VkRibbon
 #pragma warning restore CS0067
         public bool CanExecute(object? parameter) => true;
         public void Execute(object? parameter)
+        {
+            try { Run(parameter); } catch (System.Exception ex) { VkLog.Write("RIBBON-BUTON", ex); }
+        }
+
+        static void Run(object? parameter)
         {
             var cmd = parameter switch
             {
