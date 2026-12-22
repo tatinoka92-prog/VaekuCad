@@ -309,6 +309,14 @@ public static class Demo
                 // muri ndarës ndërmjet ashensorëve: T te muri jugor dhe verior
                 for (int i = 1; i < n; i++) Wall("MUR ASHENSORI 25", 250, new P2(x0 + i * w, cy - hy), new P2(x0 + i * w, cy + hy), f);
             }
+            // gropa e ashensorit nën kafaz: drita = faqet e brendshme të kafazit, thellësia 1.40 m nga radieri, fundi 80 dhe
+            // anësoret sa fundi (80, më të trasha se muret 25 të kafazit, si Objekti D K.06)
+            double gz = lv[0] - 1400, ix0 = x0 + 125, ix1 = x1 - 125, iy0 = cy - hy + 125, iy1 = cy + hy - 125;
+            p.Elements.Add(new Element
+            {
+                Id = $"G{id++}", Cat = Cat.Foundation, Type = "GROPA ASHENSORI 80", Mark = "G1", B = 800,
+                Outline = new() { new P3(ix0, iy0, gz), new P3(ix1, iy0, gz), new P3(ix1, iy1, gz), new P3(ix0, iy1, gz) },
+            });
         }
         if (lifts <= 1) Core(9000, 7500, 1);
         else if (!apart) Core(9000, 7500, lifts);

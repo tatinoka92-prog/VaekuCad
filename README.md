@@ -85,7 +85,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
-| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës (layout po/jo) |
+| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës; fleta e gropës së ashensorit (A2 vertikale) (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -143,7 +143,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Kolona | `VKKOLONA` | Armimi i kolonave dhe fletët K-K. Pyet për formatin (Enter = i ruajturi) |
 | Tra | `VKTRA` | Armimi i trarëve dhe fletët K-B (mbi rreshtin e mureve në model space), pastaj kontrolli për çdo hapësirë |
 | Mur | `VKMUR` | Armimi i mureve dhe fletët K-M (mbi rreshtin e kolonave në model space), pastaj kontrolli |
-| Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), një fletë për çdo kat, rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y) |
+| Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), një fletë për çdo kat, rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y); gropa e ashensorit në fletën e vet K-TH |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
 | Shkallë | `VKSHKALLE` | Ende jo: armimi i shkallëve. Shkallët vijnë nga Revit-i (krahët dhe pushimet) dhe dalin në planet K-SP |
 
@@ -310,6 +310,25 @@ Rregullat e plota dhe kërkimi për llojet e soletave: `docs/PLANET_SOLETAT.md`.
   - kuotat e skajit të lirë në çdo aks radial;
   - rrezet e skajeve harkore të soletës ("R=7.00 (O)").
 
+## Gropa e ashensorit (K-TH, me `VKSOLETE`)
+
+Rregullat e plota: `docs/THEMELET_MODELET.md` §1.
+
+- **Modeli:**
+  - Elementi themel ose soletë me tipin "GROPA…" ose "PIT". Konturi është drita e gropës, kuota e tij është faqja e fundit; `B` = trashësia e fundit.
+  - Radieri merr hapjen e gropës. Anësoret marrin trashësinë e fundit, më të trasha se muret e kafazit.
+- **Armimi** (si Objekti D K.06):
+  - U-X dhe U-Y sipër e poshtë: e njëjta formë, e zhvendosur një Ø;
+  - sythe të mbyllura në anësore;
+  - gjatësoret X/Y në të dy faqet;
+  - kalorës Ø14, 1 copë / 2 m².
+- **Kontrollet:** fundi nga presioni i tokës (ql²/12), anësoret nga shtytja e dheut K0·(γz + q).
+- **Dy ashensorë ngjitur:** muri ndarës i kafazit zbret deri te fundi i gropës, me sythet dhe gjatësoret e veta. Gropat e njëjta dalin një herë "(×n)".
+- **Fleta:** A2 vertikale (A1V kur nuk nxë). Përmban:
+  - planin 1:50 dhe prerjet e betonit 1:50;
+  - prerjet e armimit a-a dhe b-b 1:25 me skicat;
+  - tabelat.
+
 ## Armimi i soletave (`VKSOLETE`, K-S dhe K-TH)
 
 Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
@@ -470,7 +489,8 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
+- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), shpimi te radieri, detaji i skajit, hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
+- Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit është bërë; mbeten pilotat dhe kokat, themelet e veçuara, shiritat dhe trarët e themelit.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).

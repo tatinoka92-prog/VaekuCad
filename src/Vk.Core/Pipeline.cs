@@ -125,6 +125,14 @@ public static class Pipeline
         int ns = firstSlab, nt = firstRaft;
         var designs = SlabDesign.Run(p, r, log);
         var sheets = SlabSheet.All(p, r, raft => raft ? $"K-TH-{nt++:00}" : $"K-S-{ns++:00}", log, designs);
+        // gropat e ashensorit: pas fletëve të radierit, me referencën te to për shufrat e pllakës
+        var pits = PitDesign.Run(p, r, log, designs);
+        if (pits.Count > 0)
+        {
+            var th = sheets.Where(s => s.Code.StartsWith("K-TH")).Select(s => s.Code).ToList();
+            string raftRef = th.Count == 0 ? "fletët e radierit" : th.Count == 1 ? th[0] : $"{th[0]}÷{th[^1][^2..]}";
+            sheets.AddRange(PitSheet.All(p, r, pits, () => $"K-TH-{nt++:00}", raftRef, log));
+        }
         if (sheets.Count > 0)
             log.Add($"Armimi i soletave: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}), " +
                     $"{designs.Sum(d => d.Weight):0} kg hekur.");

@@ -32,6 +32,11 @@ public enum SlabKind
     Ramp,
     /// <summary>Fundi i pishinës (kuota e tij nën romb; muret e pishinës dalin të prera).</summary>
     Pool,
+    /// <summary>
+    /// Gropa e ashensorit: konturi = drita e brendshme në kuotën e fundit të gropës, B = trashësia e fundit, H = trashësia e
+    /// mureve të gropës; radieri merr hapjen, blloku nën radier del me vijë të ndërprerë (armimi te PitDesign/PitSheet).
+    /// </summary>
+    Pit,
 }
 
 /// <summary>
@@ -82,7 +87,7 @@ public static class PlanSheet
     public sealed record BeamEl(List<P2> Poly, P2 Mid, P2 U, double W, double Ln, string Label, string Size);
     /// <summary>Soleta në plan; te rampa ZLow = kuota e skajit të poshtëm dhe Down = drejtimi i zbritjes.</summary>
     public sealed record SlabEl(List<P2> Outer, List<List<P2>> Holes, double Z, double H, SlabKind Kind, string Mark, string Type,
-                                double ZLow = double.NaN, P2 Down = default, string Id = "");
+                                double ZLow = double.NaN, P2 Down = default, string Id = "", double Wall = 0);
     /// <summary>Krah ose pushim shkalle: gjurma, shtegu i ngjitjes From → To, kuotat, numri i ngjitjeve (0 = pushim).</summary>
     public sealed record StairEl(List<P2> Poly, P2 From, P2 To, double Z0, double Z1, int Steps, string Mark, string Type, double T);
 
@@ -109,13 +114,15 @@ public static class PlanSheet
     static readonly Regex WaffleRx = new(@"KASETON|WAFFLE|CASSETT", RegexOptions.IgnoreCase);
     static readonly Regex VoidRx = new(@"BUBBLE|U-?BOOT|COBIAX|BOSHLL", RegexOptions.IgnoreCase);
     static readonly Regex PoolRx = new(@"PISHIN|POOL|BASEN|PISCIN", RegexOptions.IgnoreCase);
+    static readonly Regex PitRx = new(@"GROP|\bPIT\b|LIFT\s*PIT|FOSS[AE]|UNTERFAHRT", RegexOptions.IgnoreCase);
     static readonly Regex RampRx = new(@"RAMP", RegexOptions.IgnoreCase);
 
     /// <summary>Lloji i soletës nga emri i tipit (Revit/MIDAS).</summary>
     public static SlabKind KindOf(Element e)
     {
-        if (e.Cat == Cat.Foundation) return SlabKind.Raft;
         var t = e.Type + " " + e.Mark;
+        if (PitRx.IsMatch(t)) return SlabKind.Pit;
+        if (e.Cat == Cat.Foundation) return SlabKind.Raft;
         if (PoolRx.IsMatch(t)) return SlabKind.Pool;
         if (RampRx.IsMatch(t) || e.Outline.Count >= 3 && e.Outline.Max(q => q.Z) - e.Outline.Min(q => q.Z) > 100) return SlabKind.Ramp;
         if (HollowRx.IsMatch(t)) return SlabKind.HollowCore;
@@ -240,7 +247,7 @@ public static class PlanSheet
                 if (Owner(e, levels) != L) continue;
                 double zs = e.Outline.Max(q => q.Z), zl = e.Outline.Min(q => q.Z);
                 var kind = KindOf(e);
-                if (kind is not (SlabKind.Ramp or SlabKind.Pool) && Math.Abs(zs - z) > ZTol) kind = SlabKind.Other;
+                if (kind is not (SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit) && Math.Abs(zs - z) > ZTol) kind = SlabKind.Other;
                 double hh = e.B > 0 ? e.B : kind == SlabKind.Raft ? r.DefaultFoundation : IsJoist(kind) ? r.JoistDepth : r.DefaultSlab;
                 string mark = e.Mark.Length > 0 ? e.Mark : kind switch
                 {
@@ -253,6 +260,7 @@ public static class PlanSheet
                     SlabKind.Voided => "SB",
                     SlabKind.Ramp => "R" + (fl.Slabs.Count(x => x.Kind == SlabKind.Ramp) + 1),
                     SlabKind.Pool => "PISHINA",
+                    SlabKind.Pit => "GROPA",
                     _ => "S" + Num.Cm(hh),
                 };
                 var outer = Geo.Clean(e.Outline.Select(q => q.XY).ToList());
@@ -262,7 +270,14 @@ public static class PlanSheet
                     var down = Slope(e.Outline);
                     fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, zl, down, e.Id));
                 }
-                else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, Id: e.Id));
+                else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, Id: e.Id, Wall: kind == SlabKind.Pit ? (e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : hh) : 0));
+            }
+            // gropa e ashensorit: radieri sipër saj merr hapjen (drita e gropës) kur nuk e ka të modeluar
+            foreach (var g in fl.Slabs.Where(x => x.Kind == SlabKind.Pit).ToList())
+            {
+                var gc = Geo.Centroid(g.Outer);
+                foreach (var rf in fl.Slabs.Where(x => x.Kind == SlabKind.Raft && Geo.Inside(x.Outer, gc)))
+                    if (!rf.Holes.Any(h => Geo.Inside(h, gc))) rf.Holes.Add(g.Outer.ToList());
             }
 
             // shkallët: krahët dhe pushimet që nisin nga ky kat deri te tjetri
@@ -328,6 +343,8 @@ public static class PlanSheet
         var exact = levels.FirstOrDefault(l => Math.Abs(l.Elev - zs) <= ZTol);
         var kind = KindOf(e);
         if (kind == SlabKind.Pool) return levels.Where(l => l.Elev >= zs - ZTol && l.Elev <= zs + 2500).OrderBy(l => l.Elev).FirstOrDefault() ?? exact;
+        // gropa: niveli i radierit sipër saj (deri 3.5 m)
+        if (kind == SlabKind.Pit) return levels.Where(l => l.Elev >= zs - ZTol && l.Elev <= zs + 3500).OrderBy(l => l.Elev).FirstOrDefault() ?? exact;
         if (exact is not null) return exact;
         if (kind == SlabKind.Ramp) return levels.OrderBy(l => Math.Abs(l.Elev - zs)).First();
         return levels.Where(l => Math.Abs(l.Elev - zs) <= Drop).OrderBy(l => Math.Abs(l.Elev - zs)).ThenByDescending(l => l.Elev).FirstOrDefault();
@@ -451,13 +468,13 @@ public static class PlanSheet
 
         // ---- 1. mbushjet: soleta, soleta në kuotë tjetër, trarët, elementet e prera ----
         // (akset futen pas mbushjeve, që etiketat me sfond të bardhë t'i mbulojnë)
-        foreach (var s in fl.Slabs.OrderBy(s => s.Kind is SlabKind.Other or SlabKind.Ramp or SlabKind.Pool ? 1 : 0))
-            d.Add(new Hatch(Ms(s.Outer), s.Kind switch { SlabKind.Other or SlabKind.Ramp => Layers.PlanSlabOther, SlabKind.Pool => Layers.PlanPool, _ => Layers.PlanSlab })
+        foreach (var s in fl.Slabs.OrderBy(s => s.Kind is SlabKind.Other or SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit ? 1 : 0))
+            d.Add(new Hatch(Ms(s.Outer), s.Kind switch { SlabKind.Other or SlabKind.Ramp or SlabKind.Pit => Layers.PlanSlabOther, SlabKind.Pool => Layers.PlanPool, _ => Layers.PlanSlab })
                   { Holes = s.Holes.Select(h => (IReadOnlyList<P2>)Ms(h)).ToList() });
         foreach (var t in fl.Stairs) d.Add(new Hatch(Ms(t.Poly), Layers.PlanSlabOther));
         foreach (var b in fl.Beams) d.Add(new Hatch(Ms(b.Poly), Layers.PlanBeam));
         // elementet nën soletë (mbarojnë këtu) si trarët; ato pa soletë sipër shihen nga lart
-        bool Covered(CutEl c) => fl.Slabs.Any(x => x.Kind is not (SlabKind.Other or SlabKind.Pool or SlabKind.Ramp)
+        bool Covered(CutEl c) => fl.Slabs.Any(x => x.Kind is not (SlabKind.Other or SlabKind.Pool or SlabKind.Ramp or SlabKind.Pit)
                                                   && Geo.Inside(x.Outer, Geo.Centroid(c.Poly)) && !x.Holes.Any(h => Geo.Inside(h, Geo.Centroid(c.Poly))));
         bool Shown(CutEl c) => !c.Below || !Covered(c);
         foreach (var c in fl.Cuts) d.Add(new Hatch(Ms(c.Poly), c.Below ? Layers.PlanBeam : Layers.PlanCut));
@@ -468,6 +485,12 @@ public static class PlanSheet
         {
             d.Add(new PLine(Ms(s.Outer), true, Layers.PlanEdge));
             foreach (var h in s.Holes) d.Add(new PLine(Ms(h), true, Layers.PlanEdge));
+            // gropa: blloku nën radier (muret e gropës) me vijë të ndërprerë
+            if (s.Kind == SlabKind.Pit && s.Wall > 0)
+            {
+                double sg = Geo.Area(s.Outer) > 0 ? -1 : 1;
+                d.Add(new PLine(Ms(Geo.Offset(s.Outer, sg * s.Wall)), true, Layers.PlanBeamEdge));
+            }
         }
         foreach (var t in fl.Stairs) Stair(d, t, k, occupied);
         var cutPolys = fl.Cuts.Select(c => (IReadOnlyList<P2>)c.Poly).ToList();
@@ -624,7 +647,7 @@ public static class PlanSheet
                 double l1 = pn.L1, l2 = pn.L2;
                 int ways = s.Kind switch
                 {
-                    SlabKind.Raft => 0,
+                    SlabKind.Raft or SlabKind.Pit => 0,
                     SlabKind.JoistCross or SlabKind.Waffle or SlabKind.Voided => 3,
                     SlabKind.JoistOne or SlabKind.HollowCore or SlabKind.Predalle or SlabKind.Deck => l1 <= l2 ? 1 : 2,
                     _ => Math.Max(l1, l2) / Math.Max(1, Math.Min(l1, l2)) >= 2 ? (l1 <= l2 ? 1 : 2) : 3,
@@ -633,7 +656,7 @@ public static class PlanSheet
                 var mk = SlabMark(d, cc, s.Mark, SlabH(s), extra, ways, l1 * k, l2 * k, pn.Dir);
                 occupied.Add(mk.Box);
                 // drita e panelit ndërmjet faqeve (jo te travetat: i kanë zinxhirët e tyre; jo te radieri)
-                if (IsJoist(s.Kind) && pn.Rect is not null || s.Kind == SlabKind.Raft) continue;
+                if (IsJoist(s.Kind) && pn.Rect is not null || s.Kind is SlabKind.Raft or SlabKind.Pit) continue;
                 foreach (var (dir, across, reach) in new[] { (pn.Dir, pn.Dir.Perp, mk.ReachPerp), (pn.Dir.Perp, pn.Dir, mk.ReachDir) })
                 {
                     // vija e kuotës kalon në mes ndërmjet majës së shigjetës dhe faqes, në anën e parë të lirë
@@ -667,7 +690,7 @@ public static class PlanSheet
             {
                 var c = InteriorPoint(s.Outer);
                 var bb = BoxOf(Ms(s.Outer));
-                int ways = s.Kind == SlabKind.Raft ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
+                int ways = s.Kind is SlabKind.Raft or SlabKind.Pit ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
                 occupied.Add(SlabMark(d, M(c), s.Mark, SlabH(s), OtherLevel(fl, s), ways, bb.W, bb.H, new P2(1, 0)).Box);
             }
 
@@ -978,7 +1001,7 @@ public static class PlanSheet
     static void Fans(Drawing d, VkProject p, Floor fl, int sc, Urim r, List<Box> occupied)
     {
         double k = 1.0 / sc;
-        var outers = fl.Slabs.Where(s => s.Kind is not (SlabKind.Other or SlabKind.Ramp or SlabKind.Pool)).ToList();
+        var outers = fl.Slabs.Where(s => s.Kind is not (SlabKind.Other or SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit)).ToList();
         foreach (var fan in Fans(p))
         {
             var o = fan.O * k;
@@ -1104,7 +1127,7 @@ public static class PlanSheet
     /// <summary>Kuota e soletës në kuotë tjetër, nën romb ("−0.15"; në planin TIP sa ndryshon nga kati).</summary>
     static string OtherLevel(Floor fl, SlabEl s) => s.Kind switch
     {
-        SlabKind.Other or SlabKind.Pool => fl.Typical ? Num.Level(s.Z - fl.Z) + " nga kati" : Num.Level(s.Z),
+        SlabKind.Other or SlabKind.Pool or SlabKind.Pit => fl.Typical ? Num.Level(s.Z - fl.Z) + " nga kati" : Num.Level(s.Z),
         _ => "",
     };
 
@@ -1569,7 +1592,7 @@ public static class PlanSheet
         Chain(d, ys.Select(y => new P2(x, y)).ToList(), left ? Math.Abs(off) : -Math.Abs(off), sc, false);
 
     /// <summary>Pjesët e segmentit a–b që nuk janë brenda asnjë poligoni (kontura e bashkuar, vijat e fshehura).</summary>
-    static List<(P2 A, P2 B)> ClipOutside(P2 a, P2 b, IReadOnlyList<IReadOnlyList<P2>> polys, double eps = 2)
+    internal static List<(P2 A, P2 B)> ClipOutside(P2 a, P2 b, IReadOnlyList<IReadOnlyList<P2>> polys, double eps = 2)
     {
         var res = new List<(P2, P2)>();
         var dd = b - a; double L = dd.Len;
@@ -1647,6 +1670,12 @@ public static class PlanSheet
                 d.Add(new Hatch(R(b), Layers.PlanSlab));
                 d.Rect(new P2(b.MinX + 0.6, b.MinY + 0.6), new P2(b.MinX + 4.4, b.MaxY - 0.6), Layers.PlanBlock);
                 d.Rect(new P2(b.MinX + 5.6, b.MinY + 0.6), new P2(b.MaxX - 0.6, b.MaxY - 0.6), Layers.PlanBlock);
+            });
+        if (kinds.Contains(SlabKind.Pit))
+            Row("Gropa e ashensorit: fundi (kuota nën romb), blloku nën radier", b =>
+            {
+                d.Add(new Hatch(R(b), Layers.PlanSlabOther)); d.Add(new PLine(R(b), true, Layers.PlanEdge));
+                d.Rect(new P2(b.MinX - 0.8, b.MinY - 0.8), new P2(b.MaxX + 0.8, b.MaxY + 0.8), Layers.PlanBeamEdge);
             });
         if (kinds.Contains(SlabKind.Pool)) Row("Pishinë: fundi (kuota nën romb), muret e prera", b => { d.Add(new Hatch(R(b), Layers.PlanPool)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (kinds.Contains(SlabKind.Ramp))
@@ -1727,6 +1756,8 @@ public static class PlanSheet
             n.Add("Soletat në kuotë tjetër (ballkone, banja) betonohen bashkë me katin; kuota e tyre shkruhet nën romb.");
         if (fls.Any(f => f.Slabs.Any(s => s.Kind == SlabKind.Ramp)))
             n.Add("Rampa: pjerrësia i (%) nga kuotat e skajeve; sipërfaqja e rrudhosur kundër rrëshqitjes; fugat në kalimin rampë–soletë sipas detajit.");
+        if (fls.Any(f => f.Slabs.Any(s => s.Kind == SlabKind.Pit)))
+            n.Add("Gropa e ashensorit: radieri ka hapjen e gropës; blloku i gropës nën radier me vijë të ndërprerë; armimi në fletën K-TH të gropës.");
         if (fls.Any(f => f.Slabs.Any(s => s.Kind == SlabKind.Pool)))
             n.Add("Pishina: beton hidroizolues (C30/37 XC4, a/c ≤ 0.50), shirit ndalues uji në fugat e betonimit; detajet në fletën e pishinës.");
         var heads = fls.SelectMany(f => f.Cuts).Where(c => c.Head is { Tag.Length: > 0 }).Select(c => c.Head!).GroupBy(h => h.Tag).OrderBy(g => g.Key.Length).ThenBy(g => g.Key);

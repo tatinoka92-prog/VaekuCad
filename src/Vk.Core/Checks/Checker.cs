@@ -1117,7 +1117,7 @@ public static class Checker
         {
             Cat = foundation ? Cat.Foundation : Cat.Slab, Mark = e.Mark.Length > 0 ? e.Mark : e.Type,
             Where = GridRef.Label(p, at, 1e9), Level = p.LevelAt(zt, 700)?.Name ?? Num.Level(zt),
-            Section = $"h={e.B / 10:0}", At = at,
+            Section = (foundation && Drawing.PlanSheet.KindOf(e) == Drawing.SlabKind.Pit ? "gropë ashensori " : "") + $"h={e.B / 10:0}", At = at,
         };
         ec.Ids.Add(e.Id);
         double h = e.B > 0 ? e.B : (foundation ? r.DefaultFoundation : r.DefaultSlab);

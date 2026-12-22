@@ -284,6 +284,21 @@ public sealed class Urim
     /// <summary>Brezi poshtë nën kolonën e transferuar: faktori i vazhdimësisë së momentit P·a·b/l (praktika: 0.8).</summary>
     public double TransferBandFactor { get; set; } = 0.8;
 
+    // ---- gropa e ashensorit (K-TH) ----
+    /// <summary>
+    /// Trashësia e anësoreve të gropës (lidhin radierin me fundin e gropës) kur modeli nuk e jep (mm); 0 = sa fundi i gropës
+    /// (Objekti D K.06: radier 60, fund 60, anësore 60 – më të trasha se muret 30 të kafazit sipër).
+    /// </summary>
+    public double PitWall { get; set; } = 0;
+    /// <summary>Kalorësit e fundit të gropës: 1 copë për kaq m² (Objekti D: Ø14, 1/2 m²).</summary>
+    public double PitChairArea { get; set; } = 2.0;
+    /// <summary>Hapi i U-ve të fundit dhe i sytheve të mureve të gropës (mm; Objekti D / Union Bank: 15 cm).</summary>
+    public double PitSpacing { get; set; } = 150;
+    /// <summary>Hapi vertikal i gjatësoreve të mureve të gropës (mm).</summary>
+    public double PitLongSpacing { get; set; } = 200;
+    /// <summary>Presioni neto minimal i tokës nën radier/gropë (kN/m²) kur ngarkesat e modelit japin më pak.</summary>
+    public double SoilNetMin { get; set; } = 100;
+
     // ---- përgjithshme ----
     public double DefaultSlab { get; set; } = 200;
     public double DefaultFoundation { get; set; } = 600;

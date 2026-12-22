@@ -116,6 +116,15 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Soleta transferuese: brezat poshtë nën kolonat e transferuara, rrjetat 9.7, prerja në brez, shpimi nën kolonë, shënimet EC8.
 
    Mbeten: provë në AutoCAD; shtesat e radierit nën kolona/berthama; hapjet afër kolonave te soletat pa trarë; travetat.
+7b. **Themelet** (`docs/THEMELET_MODELET.md`).
+   - **Gropa e ashensorit: e bërë.** Kodi: `PitDesign` + `PitSheet`, me `VKSOLETE` / `draw_slabs`. Preview: `muret`, `muret --ashensore 2`, `muret --ashensore 2 --ndare`.
+     - U-X/U-Y sipër e poshtë, sythe në anësoret (sa fundi, më të trasha se kafazi), gjatësoret, kalorësit.
+     - Muri ndarës te dy ashensorë ngjitur.
+     - Fleta A2 vertikale.
+   - **Mbeten:**
+     - radieri: shtesat, shpimi, detaji i skajit, kalorësit;
+     - pilotat dhe kokat;
+     - themelet e veçuara, shiritat dhe trarët e themelit.
 8. Shkallët K-SH.
 
 ## Shënime teknike
