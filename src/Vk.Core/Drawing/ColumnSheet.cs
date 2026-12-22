@@ -929,7 +929,7 @@ public static class ColumnSheet
             if (merged || Math.Abs(a.Dot(fr.N) / k - fr.Face) > 1 || Math.Abs(b.Dot(fr.N) / k - fr.Face) > 1) continue;
             double ta = a.Dot(fr.T) / k, tb = b.Dot(fr.T) / k;
             if (Math.Min(ta, tb) > t0 + 1 || Math.Max(ta, tb) < t1 - 1) continue;
-            union.AddRange(tb > ta ? corner : corner.Reverse());
+            union.AddRange(tb > ta ? corner : Enumerable.Reverse(corner));
             merged = true;
         }
         d.Add(new Hatch(merged ? union : outline, Layers.ConcreteFill));
