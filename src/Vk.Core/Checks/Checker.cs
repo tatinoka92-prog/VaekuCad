@@ -283,6 +283,7 @@ public static class Checker
         }
         // kapiteli / pllaka: armimi i kapitelit, shpimi (EC2 6.4.2) dhe roli sizmik (EC8 5.1.1)
         if (st.Capital is { } cap) CapitalLines(ec, st, cap, p.Info, r);
+        foreach (var cb in st.Col.Corbels) CorbelLines(ec, s, st, cb, cover, r, dst, dMax);
         // 9. gjatësia e shufrave
         double lmax = st.Long.Max(x => x.BarLength);
         ec.Lines.Add(new("Gjatësia e shufrës", "shufra në treg 12 m", $"{lmax / 1000:0.00} m", $"≤ {r.StockLength / 1000:0} m",
@@ -325,6 +326,100 @@ public static class Checker
         }
         ec.Lines.Add(new("Shpimi: perimetri i kontrollit u1", "EC2 6.4.2", $"u1 = {u1 / 1000:0.00} m ({where})", "kontrollohet te soleta", true));
         ec.Lines.Add(new("Soletë pa trarë", "EC8 5.1.1(2), 4.2.2", "element sizmik dytësor", "mban ngarkesat vertikale nën zhvendosjet e tërmetit", true));
+    }
+
+    /// <summary>
+    /// Konsola (EC2 6.5, Aneksi J.3): gjeometria, pjerrësia e shtyllës, lidhja kryesore, nyjet CCT/CCC, lidhëset
+    /// (k1/k2) dhe ankorimi në kolonë e në konsol. Llogaritja te <see cref="CorbelDesign"/>.
+    /// </summary>
+    static void CorbelLines(ElementCheck ec, ColumnStack s, Storey st, Corbel c, double cover, Urim r, int dst, double dbL)
+    {
+        string tag = ColumnDetailer.CorbelTag(st, c);
+        string nm = $"Konsola {c.Face.Trim()} ({Num.Level(c.Top)})";
+        var sets = st.Other.Where(x => x.Partition == ColumnDetailer.CorbelPartition && x.Comment.EndsWith(tag)).ToList();
+        var ties = sets.Where(x => x.Shape == "lak").ToList();
+        if (ties.Count == 0 || c.Depth <= 0 || c.Length <= 0)
+        {
+            ec.Lines.Add(new($"{nm}: armimi", "EC2 J.3", "mungon", "lidhje me laqe + lidhëse", false,
+                "jep përmasat dhe FEd të konsolës (ose armoje në Revit)"));
+            return;
+        }
+        var links = sets.Where(x => x.Role == BarRole.Stirrup).ToList();
+        int dia = (int)ties.Max(x => x.Dia), dl = links.Count > 0 ? (int)links.Max(x => x.Dia) : r.StirrupDia;
+        var d = CorbelDesign.Design(c, st.Sec, cover, r, dia, dl, dst, dbL);
+        int legs = ties.Sum(x => 2 * x.Count);
+        double asProv = legs * Urim.Area(dia);
+        string hNote = c.HEdDefault ? ", HEd = 0.2·FEd praktikë" : "";
+
+        ec.Lines.Add(new($"{nm}: konsolë e shkurtër ac ≤ z0", "EC2 J.3(1)", $"ac = {d.Ac:0} mm, z0 = {d.Z0:0} mm", "ac ≤ z0",
+            d.Ac <= d.Z0 + 1e-6, "ac > z0: trajtoje si tra konsol (EC2 6.1, 6.2) ose rrit hc"));
+        ec.Lines.Add(new($"{nm}: pjerrësia e shtyllës tanθ = z0/ac", "EC2 J.3(1)",
+            $"{Num.F(d.TanTheta, "0.00")}{(d.TanTheta > 2.5 ? $" → ac,ef = z0/2.5 = {d.AcEff:0} mm" : "")}", "1.0 ≤ tanθ ≤ 2.5",
+            d.TanTheta >= 1 - 1e-9, "rrit lartësinë hc ose afro ngarkesën te kolona"));
+        ec.Lines.Add(new($"{nm}: lidhja kryesore As ≥ Ftd/fyd, Ftd = FEd·ac/z0 + HEd(1 + aH/z0)", "EC2 6.5.3, J.3 (fig. J.5)",
+            $"{asProv:0} mm² ({legs}Ø{dia} në {ties.Sum(x => x.Count)} laqe)", $"≥ {d.AsReq:0} mm² (Ftd = {d.Ftd:0} kN{hNote})",
+            asProv >= d.AsReq - 1, $"shto laqe ose rrit Ø (As ≥ {d.AsReq:0} mm²)"));
+        ec.Lines.Add(new($"{nm}: nyja nën pllakë (CCT) σ = FEd/(a·b)", "EC2 6.5.4(4)b",
+            $"{Num.F(d.SigmaPlate, "0.0")} MPa ({Num.Cm(d.PlateA)}x{Num.Cm(d.PlateB)} cm)", $"≤ k2·ν'·fcd = {Num.F(d.SigmaPlateRd, "0.0")} MPa",
+            d.SigmaPlate <= d.SigmaPlateRd + 1e-6, "zmadho pllakën e mbështetjes"));
+        ec.Lines.Add(new($"{nm}: nyja e poshtme te faqja e kolonës (CCC)", "EC2 6.5.4(4)a",
+            $"{Num.F(d.SigmaNode, "0.0")} MPa (x = {d.X:0} mm)", $"≤ ν'·fcd = {Num.F(d.SigmaNodeRd, "0.0")} MPa",
+            d.SigmaNode <= d.SigmaNodeRd + 1e-6, "rrit hc ose gjerësinë bc"));
+
+        // lidhëset: horizontale (plani i gjerë) ose vertikale (plani një vijë)
+        bool Vertical(RebarSet x) { var b = Box.Empty; foreach (var q in x.Curve) { var l = s.Local(q); b.Add(new P2(l.X, l.Y)); } return Math.Min(b.W, b.H) < 1; }
+        double hor = links.Where(x => !Vertical(x)).Sum(x => x.Count * 2 * Urim.Area(x.Dia));
+        double ver = links.Where(Vertical).Sum(x => x.Count * 2 * Urim.Area(x.Dia));
+        if (d.Horizontal)
+        {
+            double need = CorbelDesign.K1 * asProv;
+            ec.Lines.Add(new($"{nm}: lidhëse horizontale të mbyllura ΣAs,lnk ≥ k1·As,main (ac ≤ 0.5hc, k1 = {Num.F(CorbelDesign.K1)})", "EC2 J.3(2)",
+                $"{hor:0} mm²", $"≥ {need:0} mm²", hor >= need - 1, "shto lidhëse horizontale brenda 2/3·d"));
+        }
+        else if (d.NeedVertical)
+        {
+            double need = CorbelDesign.K2 * d.FEd * 1000 / d.Fyd;
+            ec.Lines.Add(new($"{nm}: lidhëse vertikale të mbyllura ΣAs,lnk ≥ k2·FEd/fyd (ac > 0.5hc, FEd > VRd,c = {d.VRdc:0} kN, k2 = {Num.F(CorbelDesign.K2)})",
+                "EC2 J.3(3), 6.2.2", $"{ver:0} mm²", $"≥ {need:0} mm²", ver >= need - 1, "shto lidhëse vertikale përgjatë daljes"));
+        }
+        else
+            ec.Lines.Add(new($"{nm}: lidhëse vertikale (ac > 0.5hc)", "EC2 J.3(3), 6.2.2(1)", $"FEd = {d.FEd:0} kN",
+                $"≤ VRd,c = {d.VRdc:0} kN – s'kërkohen", true));
+
+        // ankorimi në kolonë: nga shufrat vertikale të faqes së afërt deri te skaji (EC2 J.3(4))
+        var fr = CorbelDesign.FrameOf(st.Sec, c);
+        double uNear = fr.Face - (cover + dst + dbL / 2);
+        double prov = double.MaxValue, tipU = double.MinValue;
+        bool bent = false;
+        foreach (var t in ties)
+        {
+            var loc = t.Curve.Select(q => s.Local(q)).ToList();
+            double U(P3 q) => new P2(q.X, q.Y).Dot(fr.N);
+            bent |= loc.Zip(loc.Skip(1)).Any(z => Math.Abs(z.First.Z - z.Second.Z) > 1);
+            tipU = Math.Max(tipU, loc.Max(U));
+            double acc = 0;
+            for (int k = 1; k < loc.Count; k++)
+            {
+                var a = loc[k - 1]; var b = loc[k];
+                double ua = U(a), ub = U(b), len = (b - a).Len;
+                if (ub < uNear - 1e-6) { acc += len; continue; }
+                acc += ua >= uNear ? 0 : len * (uNear - ua) / Math.Max(ub - ua, 1e-9);
+                break;
+            }
+            prov = Math.Min(prov, acc);
+        }
+        double lneed = bent ? d.LbdBent : d.LbdStraight;
+        ec.Lines.Add(new($"{nm}: ankorimi i lidhjes në kolonë (nga shufrat e faqes së afërt)", "EC2 J.3(4), 8.4.4",
+            $"{prov:0} mm{(bent ? " me kthim poshtë" : " drejt")}", $"≥ {lneed:0} mm", prov >= lneed - 10,
+            "zgjat krahët deri te faqja e largët dhe ktheji poshtë"));
+        // ankorimi në konsol: pllaka mbi pjesën e drejtë të lakut (para kthesës me mandrinë 4Ø/7Ø)
+        double plateOut = d.Ac + d.PlateA / 2;
+        double straight = tipU - fr.Face - (Eurocode.Mandrel(dia) / 2 + dia / 2.0);
+        ec.Lines.Add(new($"{nm}: laku fillon jashtë pllakës (ankorimi në konsol)", "EC2 J.3(4), 8.3",
+            $"pllaka deri {plateOut:0} mm nga faqja", $"≤ {straight:0} mm", plateOut <= straight + 1,
+            "zgjat konsolën ose afro pllakën te kolona"));
+        ec.Lines.Add(new($"{nm}: lartësia në skaj ho ≥ hc/2", "praktikë", $"{d.Ho:0} mm", $"≥ {d.Hc / 2:0} mm", d.Ho >= d.Hc / 2 - 1,
+            "trasho skajin e konsolës"));
     }
 
     static int dst0(Storey st, Urim r) => st.Stirrups.Count > 0 ? (int)st.Stirrups.Max(x => x.Dia) : r.StirrupDia;

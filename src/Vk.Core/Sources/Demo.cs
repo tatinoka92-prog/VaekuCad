@@ -94,9 +94,9 @@ public static class Demo
             Name = "DEMO-K", Object = "MODELET E KOLONAVE – PROVË E PLUGINIT", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
-        double[] gx = { 0, 7000, 14000, 21000 }, gy = { 0, 6000, 12000, 18000, 24000, 30000, 36000 };
-        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 37500) });
-        string[] L = { "A", "B", "C", "D", "E", "F", "G" };
+        double[] gx = { 0, 7000, 14000, 21000 }, gy = { 0, 6000, 12000, 18000, 24000, 30000, 36000, 42000 };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 43500) });
+        string[] L = { "A", "B", "C", "D", "E", "F", "G", "H" };
         for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = L[i], A = new P2(-1500, gy[i]), B = new P2(22500, gy[i]) });
         double zf = -500;
         p.Levels.Add(new Level { Name = "THEMELI", Elev = zf });
@@ -110,7 +110,7 @@ public static class Demo
         p.Elements.Add(new Element
         {
             Id = "F1", Cat = Cat.Foundation, Type = "Radier 70", B = 700,
-            Outline = new() { new P3(-1500, -1500, zf), new P3(22500, -1500, zf), new P3(22500, 37500, zf), new P3(-1500, 37500, zf) },
+            Outline = new() { new P3(-1500, -1500, zf), new P3(22500, -1500, zf), new P3(22500, 43500, zf), new P3(-1500, 43500, zf) },
         });
         int id = 1;
         Profile Poly(params double[] xy) { var pr = new Profile { Kind = ShapeKind.Polygon }; for (int k = 0; k < xy.Length; k += 2) pr.Outline.Add(new P2(xy[k], xy[k + 1])); return pr; }
@@ -187,6 +187,8 @@ public static class Demo
             (gx[2], gy[5], "mbështetje tra transferues", f => Rect(500, 600), f => default, 0, f => null),
             // rreshti G: kolona 50x50 e pjerrët 10° sipas x në dy katet e para (maja zhvendoset H·tan10°), pastaj vertikale
             (gx[0], gy[6], "e pjerrët 10°", f => Rect(500, 500), f => default, 0, f => null),
+            // rreshti H: kolona 50x50 me konsol në +x nën KATI 1 (maja 0.5 m nën nivel) për një tra parafabrikat
+            (gx[0], gy[7], "me konsol", f => Rect(500, 500), f => default, 0, f => null),
         };
         // zhvendosja e boshtit të kolonës së pjerrët në kuotën e nivelit f
         double Lean(int f) => Enumerable.Range(0, Math.Min(f, 2)).Sum(j => (lv[j + 1] - lv[j]) * Math.Tan(10 * Math.PI / 180));
@@ -208,12 +210,17 @@ public static class Demo
                     BaseLevel = p.Levels[f].Name, TopLevel = p.Levels[f + 1].Name,
                     Req = new Requirement { AsLong = asReq, NEd = nEd, NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
                     Capital = m.Cap(f),
+                    Corbels = m.Name == "me konsol" && f == 0
+                        ? new() { new Corbel { Face = "+x", Top = lv[1] - 500, Width = 500, Depth = 600, OuterDepth = 350, Length = 400,
+                                               LoadAt = 250, FEd = 350, HEd = 70, Source = "demo" } }
+                        : new(),
                 });
             }
-        // rreshtat A, B, D, E, G: trarë 30x50; rreshti C: soletë pa trarë (h = 25) me kapitele
+        // rreshtat A, B, D, E, G: trarë 30x50; rreshti C: soletë pa trarë (h = 25) me kapitele;
+        // rreshti H: trarë 30x50 përveç KATI 1, ku trau parafabrikat mbështetet te konsola
         for (int f = 1; f <= floors; f++)
         {
-            foreach (var y in new[] { gy[0], gy[1], gy[3], gy[4], gy[6] }) p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, B = 300, H = 500, Req = BeamReq(), P1 = new P3(gx[0], y, lv[f]), P2 = new P3(gx[^1], y, lv[f]) });
+            foreach (var y in f == 1 ? new[] { gy[0], gy[1], gy[3], gy[4], gy[6] } : new[] { gy[0], gy[1], gy[3], gy[4], gy[6], gy[7] }) p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, B = 300, H = 500, Req = BeamReq(), P1 = new P3(gx[0], y, lv[f]), P2 = new P3(gx[^1], y, lv[f]) });
             // rreshti F: te KATI 1 trau transferues 50x90 (F/2–F/3) mban kolonën 40x40; katet e tjera 30x50
             if (f == 1)
             {

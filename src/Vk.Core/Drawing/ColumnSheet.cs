@@ -48,6 +48,9 @@ public static class ColumnSheet
     {
         opt ??= SheetOptions.Auto;
         var cuts = Cuts(g.Rep, r);
+        // konsolat: plani 1:20 si rresht më vete në shtyllën e prerjeve, në kuotën e konsolës
+        var corb = CorbelList(g.Rep);
+        var rowCuts = cuts.Concat(corb.Select(cb => new Cut(cb.No, cb.St, cb.St, cb.C.Top, new List<Storey> { cb.St }))).ToList();
         var sched = BarSchedule.For(g);
         bool alongV = ViewAlongV(g.Rep);
         var elevs = new Dictionary<int, (Drawing D, Dictionary<int, double> CutY)>();
@@ -81,8 +84,9 @@ public static class ColumnSheet
             // gjerësia e VENDNDODHJES: fikse për formatin (rreshti i fundit djathtas: përmbledhja | VENDNDODHJA)
             double keyW = Math.Clamp(a.W - ElevSlots(fmt)[^1] - Gap - sum.Extents.W - Gap, 60, 110);
             var key = Blocks.KeyPlan(p, all, g.Members, keyW, keyW * 0.85, "VENDNDODHJA " + g.Mark, out _);
-            var rows = cuts.Select(c => SectionRow(g, c, r, sc, rightW, p.Info.CoverColumn)).ToList();
-            var content = Layout(fmt, band, ew, elev, cutY, cuts, rows, table, sum, key, out var why);
+            var rows = cuts.Select(c => SectionRow(g, c, r, sc, rightW, p.Info.CoverColumn))
+                           .Concat(corb.Select(cb => CorbelPlan(g, cb.St, cb.C, cb.No, corb.Count, r, sc, p.Info.CoverColumn))).ToList();
+            var content = Layout(fmt, band, ew, elev, cutY, rowCuts, rows, table, sum, key, out var why);
             if (why is null && !TitleBlock.NotesFit(fmt, notes)) why = "shënimet nuk nxënë në shiritin e titullit";
             sheet = new Sheet
             {
@@ -573,10 +577,13 @@ public static class ColumnSheet
     // ------------------------------------------------------------------ pamja 1:50 / 1:75
 
     /// <summary>Pamja tregon drejtimin ku ndryshon qendra e prerjes (reduktimi ekscentrik); përndryshe u.</summary>
-    static bool ViewAlongV(ColumnStack s)
+    public static bool ViewAlongV(ColumnStack s)
     {
         // kolona e pjerrët: pamja në rrafshin e pjerrësisë
         if (s.Inclined) { var dl = s.DriftLocal(s.Top); return Math.Abs(dl.Y) > Math.Abs(dl.X) + 1; }
+        // konsola: pamja anash saj (profili me daljen dhe fundin e pjerrët)
+        var cbs = s.Storeys.SelectMany(t => t.Col.Corbels).ToList();
+        if (cbs.Count > 0) return cbs.All(c => c.AlongY);
         double du = s.Storeys.Max(t => Math.Abs(t.Sec.Bounds.Center.X)), dv = s.Storeys.Max(t => Math.Abs(t.Sec.Bounds.Center.Y));
         return dv > du + 1;
     }
@@ -606,6 +613,16 @@ public static class ColumnSheet
                     sideL = Math.Max(sideL, -(D(zz) - wmax) + 0);
                     sideR = Math.Max(sideR, D(zz) + wmax);
                 }
+
+        // konsolat në profil: dalja + kuotat dhe teksti i forcës djathtas/majtas
+        var corb = CorbelList(s);
+        foreach (var (cst, c, _) in corb)
+        {
+            double sg = alongV ? c.Normal.Y : c.Normal.X;
+            if (Math.Abs(sg) < 0.5) continue;
+            double ext = (CorbelDesign.FrameOf(cst.Sec, c).Face + c.Length) * k + 26;
+            if (sg > 0) sideR = Math.Max(sideR, ext + D(c.Top)); else sideL = Math.Max(sideL, ext - D(c.Top));
+        }
 
         // themeli
         double fw = bmax + 12;
@@ -780,6 +797,8 @@ public static class ColumnSheet
             }
         }
 
+        foreach (var (cst, c, no) in corb) CorbelElev(d, s, g, cst, c, no, corb.Count, alongV, k, es, Y, D);
+
         // aksi i kolonës: vijë pikë-vijë në gjithë lartësinë (kolona e pjerrët: thyhet te soletat)
         if (!s.Inclined) d.L(new P2(0, Y(s.FoundBot) - 3), new P2(0, Y(s.Top) + 3), Layers.Grid);
         else
@@ -809,6 +828,8 @@ public static class ColumnSheet
             d.T(new P2(lo - 6.5, yc), 2.5, c.No.ToString(), Layers.Title, HA.Right, VA.Middle, 0, true);
         }
 
+        foreach (var (_, c, no) in corb) cutY[no] = Y(c.Top);
+
         foreach (var yv in levels) d.L(new P2(xLev, yv), new P2(laneMax + 2, yv), Layers.Level);
 
         d.Declutter();
@@ -822,6 +843,170 @@ public static class ColumnSheet
     }
 
     static string Sections(ColumnStack s) => string.Join(", ", s.Storeys.Select(t => t.Sec.Label).Distinct());
+
+    // ------------------------------------------------------------------ konsolat (EC2 J.3)
+
+    /// <summary>Konsolat e kolonës sipas radhës së kateve; numri i rreshtit 101, 102… (pas prerjeve).</summary>
+    static List<(Storey St, Corbel C, int No)> CorbelList(ColumnStack s)
+    {
+        var res = new List<(Storey, Corbel, int)>();
+        int n = 100;
+        foreach (var st in s.Storeys) foreach (var c in st.Col.Corbels) res.Add((st, c, ++n));
+        return res;
+    }
+
+    static string CorbelName(ColumnGroup g, int no, int count) => count > 1 ? $"{g.Mark}-K{no - 100}" : $"{g.Mark}-K";
+
+    static IEnumerable<RebarSet> CorbelSets(Storey st, Corbel c)
+    {
+        string tag = ColumnDetailer.CorbelTag(st, c);
+        return st.Other.Where(x => x.Partition == ColumnDetailer.CorbelPartition && x.Comment.EndsWith(tag));
+    }
+
+    /// <summary>
+    /// Konsola në pamje (profili): kontura me fundin e pjerrët, laqet (vija e kuqe me krahët poshtë në faqen e largët),
+    /// lidhëset, shigjeta FEd me forcat, kuotat ac / lc poshtë dhe ho / hc te skaji, emri "KONSOLA K1-K".
+    /// </summary>
+    static void CorbelElev(Drawing d, ColumnStack s, ColumnGroup g, Storey st, Corbel c, int no, int count, bool alongV,
+                           double k, int es, Func<double, double> Y, Func<double, double> D)
+    {
+        double sg = alongV ? c.Normal.Y : c.Normal.X;
+        if (Math.Abs(sg) < 0.5) return;                  // konsola shihet ballore: vetëm te plani
+        var fr = CorbelDesign.FrameOf(st.Sec, c);
+        double Hz(P3 l) => alongV ? l.Y : l.X;
+        double dd = D(c.Top);
+        double xf = sg * fr.Face * k + dd, xt = sg * (fr.Face + c.Length) * k + dd, xa = sg * (fr.Face + c.LoadAt) * k + dd;
+        double yT = Y(c.Top), yF = Y(c.Top - c.Depth), yO = Y(c.Top - c.Ho);
+        var shape = new[] { new P2(xf, yT), new P2(xt, yT), new P2(xt, yO), new P2(xf, yF) };
+        d.Add(new PLine(shape, false, Layers.Concrete));
+        foreach (var set in CorbelSets(st, c))
+            for (int j = 0; j < Math.Max(set.Count, 1); j++)
+            {
+                var pts = set.Curve.Select(q => { var l = s.Local(q + set.Offset(j)); return new P2(Hz(l) * k + D(l.Z), Y(l.Z)); }).ToList();
+                d.Add(new PLine(pts, false, set.Shape == "lak" ? Layers.Bar : Layers.BarThin));
+            }
+        // FEd: shigjeta mbi pikën e ngarkesës, forcat djathtas
+        d.L(new P2(xa, yT + 6.4), new P2(xa, yT + 1.4), Layers.Text);
+        var head = new[] { new P2(xa, yT + 0.15), new P2(xa - 0.55, yT + 1.5), new P2(xa + 0.55, yT + 1.5) };
+        d.Add(new Hatch(head, Layers.Text));
+        d.Add(new PLine(head, true, Layers.Text));
+        double xs = xa + sg * 0.9;
+        var ha = sg > 0 ? HA.Left : HA.Right;
+        d.T(new P2(xs, yT + 5.6), 1.6, $"FEd = {c.FEd:0} kN", Layers.Text, ha, VA.Middle);
+        d.T(new P2(xs, yT + 3.4), 1.6, $"HEd = {c.HEdEff:0} kN{(c.HEdDefault ? " (0.2FEd)" : "")}", Layers.Text, ha, VA.Middle);
+        // kuotat: ac dhe lc poshtë konsolës; ho dhe hc te skaji
+        double x0 = Math.Min(xf, xt), x1 = Math.Max(xf, xt);
+        d.Add(new Dim(new P2(Math.Min(xf, xa), yF), new P2(Math.Max(xf, xa), yF), -3, es, Layers.Dim));
+        d.Add(new Dim(new P2(x0, yF), new P2(x1, yF), -7, es, Layers.Dim));
+        d.Add(new Dim(new P2(xt, yT), new P2(xt, yO), sg * 2.5, es, Layers.Dim));
+        d.Add(new Dim(new P2(xt, yT), new P2(xt, yF), sg * 6.5, es, Layers.Dim));
+        // emri djathtas skajit (jashtë kuotave), në mes të lartësisë: larg shenjave të prerjeve
+        d.T(new P2(xt + sg * 9, (yT + yF) / 2), 2.0, $"KONSOLA {CorbelName(g, no, count)}", Layers.Text, ha, VA.Middle, 0, true);
+    }
+
+    /// <summary>
+    /// Plani i konsolës SH. 1:20 (rresht në shtyllën e prerjeve): kolona + konsola, shufrat e kolonës, laqet e kuqe
+    /// (pikë te krahët që kthehen poshtë), lidhësja e sipërme, pllaka e mbështetjes dhe pika e FEd, kuotat dhe legjenda.
+    /// </summary>
+    static (Drawing D, double Cy) CorbelPlan(ColumnGroup g, Storey st, Corbel c, int no, int count, Urim r, int scale, double cover)
+    {
+        var s = g.Rep; var sec = st.Sec;
+        double k = 1.0 / scale;
+        var fr = CorbelDesign.FrameOf(sec, c);
+        var d = new Drawing($"konsola{no}");
+        double bc = c.Width > 0 ? c.Width : fr.ColWidth;
+        double t0 = fr.Tc - bc / 2, t1 = fr.Tc + bc / 2;
+        P2 A(double u, double t) => fr.At(u, t) * k;
+        var corner = new[] { A(fr.Face, t0), A(fr.Face + c.Length, t0), A(fr.Face + c.Length, t1), A(fr.Face, t1) };
+        // kontura e bashkuar: konsola futet në brinjën e faqes së kolonës (kur faqja është brinjë e drejtë)
+        var outline = sec.Outline.Select(q => q * k).ToList();
+        var union = new List<P2>();
+        bool merged = false;
+        for (int i = 0; i < outline.Count; i++)
+        {
+            var a = outline[i]; var b = outline[(i + 1) % outline.Count];
+            union.Add(a);
+            if (merged || Math.Abs(a.Dot(fr.N) / k - fr.Face) > 1 || Math.Abs(b.Dot(fr.N) / k - fr.Face) > 1) continue;
+            double ta = a.Dot(fr.T) / k, tb = b.Dot(fr.T) / k;
+            if (Math.Min(ta, tb) > t0 + 1 || Math.Max(ta, tb) < t1 - 1) continue;
+            union.AddRange(tb > ta ? corner : corner.Reverse());
+            merged = true;
+        }
+        d.Add(new Hatch(merged ? union : outline, Layers.ConcreteFill));
+        if (!merged) d.Add(new Hatch(corner, Layers.ConcreteFill));
+        d.Add(new PLine(merged ? union : outline, true, Layers.Concrete));
+        if (!merged) d.Add(new PLine(corner, false, Layers.Concrete));
+        var sb = Geo.BoundsOf(merged ? union : outline.Concat(corner).ToList());
+        // aksi i kolonës
+        d.L(new P2(-sec.MaxDim / 2 * k - 2, 0), new P2(sec.MaxDim / 2 * k + 2, 0), Layers.Grid);
+        d.L(new P2(0, -sec.MaxDim / 2 * k - 2), new P2(0, sec.MaxDim / 2 * k + 2), Layers.Grid);
+        // pllaka e mbështetjes (vijë e fshehur) dhe pika e ngarkesës
+        double pa = c.PlateL, pb = c.PlateWidth > 0 ? c.PlateWidth : bc;
+        var plate = new[] { A(fr.Face + c.LoadAt - pa / 2, fr.Tc - pb / 2 + 5), A(fr.Face + c.LoadAt + pa / 2, fr.Tc - pb / 2 + 5),
+                            A(fr.Face + c.LoadAt + pa / 2, fr.Tc + pb / 2 - 5), A(fr.Face + c.LoadAt - pa / 2, fr.Tc + pb / 2 - 5) };
+        d.Add(new PLine(plate, true, Layers.Hidden));
+        // shufrat e kolonës
+        double zt = c.Top - 100;
+        foreach (var b in Columns.BarsAt(s, st, zt))
+            d.Add(new Circle(new P2(b.At.X * k, b.At.Y * k), Math.Max(0.5, b.Dia / 2 * k), Layers.BarDot, true));
+        // hekuri i konsolës: laqet (të gjithë), lidhësja horizontale më e lartë, lidhëset vertikale si vija
+        var sets = CorbelSets(st, c).ToList();
+        foreach (var set in sets.Where(x => x.Shape == "lak"))
+        {
+            var loc = set.Curve.Select(q => s.Local(q)).ToList();
+            d.Add(new PLine(loc.Select(q => new P2(q.X * k, q.Y * k)).ToList(), false, Layers.Bar));
+            if (loc.Count > 4)
+                foreach (var q in new[] { loc[0], loc[^1] }) d.Add(new Circle(new P2(q.X * k, q.Y * k), Math.Max(0.45, set.Dia / 2 * k), Layers.Bar, true));
+        }
+        var links = sets.Where(x => x.Role == BarRole.Stirrup).ToList();
+        var top = links.OrderByDescending(x => x.Curve.Max(q => q.Z) + x.Dist.Z).FirstOrDefault();
+        foreach (var set in links)
+        {
+            var loc = set.Curve.Select(q => s.Local(q)).Select(q => new P2(q.X * k, q.Y * k)).ToList();
+            var bx = Geo.BoundsOf(loc);
+            if (Math.Min(bx.W, bx.H) < 0.05) d.L(new P2(bx.MinX, bx.MinY), new P2(bx.MaxX, bx.MaxY), Layers.Stirrup);
+            else if (ReferenceEquals(set, top)) d.Add(new PLine(loc, true, Layers.Stirrup));
+        }
+        // kuotat: kolona + dalja (anash t0), ac (anash t1), bc te skaji
+        double tl = Math.Min(t0, sec.Outline.Min(q => q.Dot(fr.T))), th = Math.Max(t1, sec.Outline.Max(q => q.Dot(fr.T)));
+        d.Add(new Dim(A(fr.Back, tl), A(fr.Face, tl), -5, scale, Layers.Dim));
+        d.Add(new Dim(A(fr.Face, tl), A(fr.Face + c.Length, tl), -5, scale, Layers.Dim));
+        d.Add(new Dim(A(fr.Face, th), A(fr.Face + c.LoadAt, th), 5, scale, Layers.Dim));
+        d.Add(new Dim(A(fr.Face + c.Length, t0), A(fr.Face + c.Length, t1), -5, scale, Layers.Dim));
+        var pl = A(fr.Face + c.LoadAt, fr.Tc);
+        d.L(pl + new P2(-0.8, -0.8), pl + new P2(0.8, 0.8), Layers.Text);
+        d.L(pl + new P2(-0.8, 0.8), pl + new P2(0.8, -0.8), Layers.Text);
+
+        // legjenda
+        double lx = d.Extents.MaxX + 4, ly = sb.MaxY;
+        foreach (var grp in sets.Where(x => g.PosOf.ContainsKey(x)).GroupBy(x => g.PosOf[x]).OrderBy(q => q.Key))
+        {
+            var f = grp.First();
+            int n = grp.Sum(x => Math.Max(x.Count, 1));
+            string txt = f.Shape == "lak" ? $"{n} lak Ø{Num.F(f.Dia)}"
+                : $"{n} StØ{Num.F(f.Dia)}{(f.Spacing > 0 ? "/" + Num.F(f.Spacing / 10, "0.#") : "")} {(Math.Min(Geo.BoundsOf(f.Curve.Select(q => { var l = s.Local(q); return new P2(l.X, l.Y); }).ToList()).W, Geo.BoundsOf(f.Curve.Select(q => { var l = s.Local(q); return new P2(l.X, l.Y); }).ToList()).H) < 1 ? "vertikale" : "horizontale")}";
+            d.Bubble(new P2(lx + 2, ly - 2), grp.Key);
+            d.T(new P2(lx + 5.5, ly - 2), 2.2, txt, Layers.Text, HA.Left, VA.Middle);
+            ly -= 6;
+        }
+        if (sets.Any(x => x.Shape == "lak" && x.Curve.Count > 4))
+        {
+            d.T(new P2(lx, ly - 1.5), 1.6, "• krahët e laqeve kthehen poshtë", Layers.Text, HA.Left, VA.Middle);
+            d.T(new P2(lx, ly - 3.8), 1.6, "  në faqen e largët të kolonës", Layers.Text, HA.Left, VA.Middle);
+            ly -= 6;
+        }
+        d.T(new P2(lx, ly - 1.5), 1.6, $"× FEd = {c.FEd:0} kN, HEd = {c.HEdEff:0} kN", Layers.Text, HA.Left, VA.Middle);
+        d.T(new P2(lx, ly - 3.8), 1.6, $"pllaka {Num.Cm(pa)}x{Num.Cm(pb)} cm (vijë e fshehur)", Layers.Text, HA.Left, VA.Middle);
+
+        var ext = d.Extents;
+        double ty = Math.Max(ext.MaxY, sb.MaxY + 4);
+        d.T(new P2(sb.MinX, ty + 1.5), 2.0,
+            $"{st.BaseName}  ·  maja {Num.Level(c.Top)}  ·  {Num.Cm(bc)}x{Num.Cm(c.Depth)}/{Num.Cm(c.Ho)}, lc = {Num.Cm(c.Length)}", Layers.Text);
+        d.ViewTitle(new P2(sb.MinX, ty + 6.5), $"KONSOLA {CorbelName(g, no, count)} – PLANI", $"SH. 1:{scale}", 3.0);
+        d.Declutter();
+        var fe = d.Extents;
+        return (d.Moved(new P2(-fe.MinX, 0)), sb.Center.Y);
+    }
 
     /// <summary>
     /// Kolona e pjerrët: për çdo pjesë me të njëjtën pjerrësi, harku "θ = 10.0°" ndaj vertikales te baza e pjesës
@@ -906,6 +1091,9 @@ public static class ColumnSheet
         if (g.Rep.Inclined && st0.FirstOrDefault(t => t.Inclined) is { } ti)
             n.Add($"Kolona e pjerrët θ = {Num.F(ti.ThetaDeg, "0.0")}° ({string.Join(", ", st0.Where(t => t.Inclined).Select(t => t.BaseName))}): shufrat sipas boshtit, " +
                   "kthehen te soleta ku ndryshon pjerrësia; stafat horizontale me hap vertikal s·cosθ.");
+        if (st0.Any(t => t.Col.Corbels.Count > 0))
+            n.Add($"Konsola {g.Mark}-K (EC2 J.3): lidhja kryesore me laqe horizontale nën mbulesën e sipërme, të ankoruara në faqen e largët " +
+                  "të kolonës; lidhëse të mbyllura; pllaka e mbështetjes mbi pjesën e drejtë të lakut.");
         if (st0.Any(t => t.Capital is not null))
             n.Add("Kapiteli/pllaka e trashësimit betonohen bashkë me soletën; stafat e kolonës vazhdojnë deri në soletë.");
         n.Add($"Shufrat priten nga shufra {Num.F(r.StockLength / 1000)} m sipas planit të prerjes (≤ {Num.F(r.MaxBarLength / 1000)} m).");

@@ -25,7 +25,7 @@ public class ModelsTests
     {
         var (_, ch, _) = Run();
         var cols = ch.Where(c => c.Cat == Cat.Column).ToList();
-        Assert.Equal(114, cols.Count);
+        Assert.Equal(119, cols.Count);
         Assert.All(cols, c => Assert.True(c.Status == Status.Ok, $"{c.Where} {c.Level} {c.Section}: {c.Need}"));
         // çdo formë ka dalë me emrin e saj
         foreach (var lbl in new[] { "Ø60", "Ø50", "ovale 150x50", "L 80x80/30", "T 100x70/30", "+ 90x90/30", "6-këndësh 60", "8-këndësh 70",
@@ -163,6 +163,78 @@ public class ModelsTests
         Assert.Contains(texts, t => t == "θ = 10.0°");
         Assert.Contains(texts, t => t.StartsWith("kthim 10° te soleta"));
         Assert.Contains(sheet.Notes, n => n.StartsWith("Kolona e pjerrët θ = 10.0°"));
+    }
+
+    /// <summary>
+    /// Kolona me konsol (H/1, EC2 6.5 + J.3): konsola +x, maja +2.90, bc = 50, hc = 60, ho = 35, lc = 40, ac = 25,
+    /// FEd = 350 kN, HEd = 70 kN, C30/37 (fcd = 20, ν' = 0.88), B500 (fyd = 434.8), mbulesa 30, lidhëse Ø8.
+    /// Llogaritja me dorë:
+    ///   ac = 250 ≤ 0.5·hc = 300 → lidhëse horizontale (J.3(2)); aH = 30 + 16/2 = 38, d = 600 − 38 = 562
+    ///   M = 350·250 + 70·38 = 90 160 kNmm; zNode = (562 + √(562² − 2·90 160 000/(500·0.88·20)))/2 = 552.7
+    ///   z0 = min(552.7, 0.9·562 = 505.8) = 505.8; tanθ = 505.8/250 = 2.02 (1.0…2.5)
+    ///   Ftd = 350·250/505.8 + 70·(1 + 38/505.8) = 173.0 + 75.3 = 248.3 kN; As = 248 260/434.78 = 571 mm²
+    ///   → 2 laqe Ø16 = 4·201 = 804 mm²; lidhëse ≥ 0.25·804 = 201 mm² → 3 StØ8 (302 mm²) brenda 2/3·d = 375
+    ///   pllaka 500x120: σ = 350 000/60 000 = 5.8 ≤ 0.85·0.88·20 = 15.0 MPa.
+    /// </summary>
+    [Fact]
+    public void CorbelColumn()
+    {
+        var (p, ch, log) = Run();
+        var r = R.For(p.Info);
+        var s = Columns.Stacks(p, r).Single(x => x.Storeys[0].Col.Type == "K me konsol");
+        var st = s.Storeys[0];
+        var c = Assert.Single(st.Col.Corbels);
+        Assert.All(s.Storeys.Skip(1), t => Assert.Empty(t.Col.Corbels));
+
+        var d = CorbelDesign.Design(c, st.Sec, p.Info.CoverColumn, r, 16, 8, r.StirrupDia, 20);
+        Assert.True(d.Horizontal);
+        Assert.Equal(562, d.D, 1);
+        Assert.Equal(552.7, d.ZNode, 1);
+        Assert.Equal(505.8, d.Z0, 1);
+        Assert.Equal(2.02, d.TanTheta, 2);
+        double ftd = 350.0 * 250 / (0.9 * 562) + 70 * (1 + 38 / (0.9 * 562));
+        Assert.Equal(248.3, ftd, 1);
+        Assert.Equal(ftd, d.Ftd, 3);
+        Assert.Equal(571, d.AsReq, 0);
+        Assert.Equal(5.83, d.SigmaPlate, 2);
+        Assert.Equal(14.96, d.SigmaPlateRd, 2);
+
+        // hekuri: 2 laqe Ø16 (lak, pjesa "Tjetër"), 3 lidhëse horizontale Ø8 të mbyllura; gjatësitë 5 cm, ≤ 12 m
+        var ties = st.Other.Where(x => x.Shape == "lak").ToList();
+        Assert.Equal(2, ties.Count);
+        Assert.All(ties, x => { Assert.Equal(16, x.Dia); Assert.Equal(0, x.Length % 50, 3); Assert.True(x.Length <= 12000); });
+        Assert.All(ties, x => Assert.Equal(BarRole.Other, x.Role));
+        var links = st.Other.Where(x => x.Partition == ColumnDetailer.CorbelPartition && x.Role == BarRole.Stirrup).ToList();
+        Assert.Equal(3, links.Sum(x => x.Count));
+        Assert.All(links, x => Assert.Equal(8, x.Dia));
+        // krahët e laqeve nuk prekin shufrat e kolonës
+        var bars = Columns.BarsAt(s, st, c.Top - 100).Select(b => b.At.Y).ToList();
+        foreach (var t in ties)
+            foreach (var q in t.Curve.Select(s.Local))
+                Assert.All(bars, y => Assert.True(Math.Abs(q.Y - y) >= (16 + 20) / 2.0 - 0.5, $"krahu në y = {q.Y:0} prek shufrën në {y:0}"));
+
+        // kontrolli: rreshtat e konsolës kalojnë, me rregullin k1 (jo k2)
+        var e = ch.Single(x => x.Cat == Cat.Column && x.Where == "H/1" && x.Level == st.BaseName);
+        var lines = e.Lines.Where(l => l.Name.StartsWith("Konsola +x")).ToList();
+        Assert.True(lines.Count >= 9);
+        Assert.All(lines, l => Assert.True(l.Ok, $"{l.Name}: {l.Value} {l.Limit}"));
+        Assert.Contains(lines, l => l.Ref == "EC2 J.3(2)" && l.Name.Contains("k1"));
+        Assert.DoesNotContain(lines, l => l.Name.Contains("k2"));
+        Assert.Contains(lines, l => l.Ref == "EC2 6.5.4(4)b");
+        Assert.Contains(lines, l => l.Ref.StartsWith("EC2 J.3(4)") && l.Name.StartsWith("Konsola +x (+2.90): ankorimi"));
+        Assert.Contains(log, l => l.Contains("konsola +x") && l.Contains("2 lak Ø16"));
+
+        // fleta: pamja anash (+x), emri i konsolës, plani 1:20, laku në tabelë me kodin
+        var all = Columns.Stacks(p, r);
+        var g = Columns.Group(all).Single(x => x.Rep.Storeys[0].Col.Corbels.Count > 0);
+        Assert.False(Vk.Core.Drawing.ColumnSheet.ViewAlongV(g.Rep));
+        var sheet = Vk.Core.Drawing.ColumnSheet.Make(p, g, all, r, "K-K-99");
+        var texts = sheet.Content.Items.OfType<Vk.Core.Drawing.Text>().Select(t => t.S).ToList();
+        Assert.Contains(texts, t => t == $"KONSOLA {g.Mark}-K");
+        Assert.Contains(texts, t => t == $"KONSOLA {g.Mark}-K – PLANI");
+        Assert.Contains(texts, t => t == "FEd = 350 kN");
+        Assert.Contains(sheet.Notes, n => n.StartsWith($"Konsola {g.Mark}-K"));
+        Assert.Contains(g.Positions, q => q.Sample.Shape == "lak" && q.Code == "99" && q.Note.StartsWith("krahët ↓"));
     }
 
     /// <summary>

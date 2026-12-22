@@ -194,7 +194,7 @@ public static class Columns
             st.BaseName = c.BaseLevel.Length > 0 ? c.BaseLevel : p.LevelAt(st.Z0)?.Name ?? Num.Level(st.Z0);
             st.TopName = c.TopLevel.Length > 0 ? c.TopLevel : p.LevelAt(st.Z1)?.Name ?? Num.Level(st.Z1);
             foreach (var rb in c.Rebar)
-                (rb.Partition == ColumnDetailer.CapitalPartition ? st.Other
+                (rb.Partition is ColumnDetailer.CapitalPartition or ColumnDetailer.CorbelPartition ? st.Other
                     : rb.Role switch { BarRole.Long => st.Long, BarRole.Stirrup => st.Stirrups, _ => st.Other }).Add(rb);
             s.Storeys.Add(st);
         }
@@ -325,7 +325,7 @@ public static class Columns
                     {
                         Nr = byKey.Count + 1, Role = set.Role, Dia = set.Dia, Shape = set.Shape,
                         Length = Num.Up(set.BarLength, 10), Sketch = Sketch(g.Rep, set, trueLength: true), Sample = set,
-                        Note = BendNote(g.Rep, set), Code = ShapeCode(set),
+                        Note = set.Shape == "lak" ? LoopNote(set) : BendNote(g.Rep, set), Code = ShapeCode(set),
                     };
                     byKey[key] = pos;
                     g.Positions.Add(pos);
@@ -362,6 +362,8 @@ public static class Columns
         {
             sb.Append($"[{Math.Round(st.Z0 / 10)}:{Math.Round(st.Z1 / 10)}:{st.Sec.Key}");
             if (st.Capital is { } cap) sb.Append($":cap{cap.Kind}{Math.Round(cap.B)}x{Math.Round(cap.H)}x{Math.Round(cap.Depth)}/{Math.Round(cap.DropB)}x{Math.Round(cap.DropH)}x{Math.Round(cap.DropT)}");
+            foreach (var cb in st.Col.Corbels)
+                sb.Append($":kons{cb.Face}{Math.Round(cb.Top / 10)}/{Math.Round(cb.Width)}x{Math.Round(cb.Depth)}x{Math.Round(cb.Ho)}x{Math.Round(cb.Length)}/{Math.Round(cb.LoadAt)}/{cb.FEd:0}/{cb.HEdEff:0}");
             var sets = st.Long.Concat(st.Stirrups).Concat(st.Other).Select(x =>
             {
                 var k = new StringBuilder();
@@ -387,7 +389,21 @@ public static class Columns
     {
         var loc = x.Curve.Select(s.Local).ToList();
         if (loc.Count == 0) return new();
-        if (x.Role == BarRole.Stirrup) return loc.Select(p => new P2(p.X, p.Y)).ToList();
+        // laku i konsolës: forma në plan (krahët poshtë bien në të njëjtën pikë; shënohen te tabela)
+        if (x.Shape == "lak")
+        {
+            var pl = new List<P2>();
+            foreach (var p in loc) { var q = new P2(p.X, p.Y); if (pl.Count == 0 || (pl[^1] - q).Len > 0.5) pl.Add(q); }
+            return pl;
+        }
+        if (x.Role == BarRole.Stirrup)
+        {
+            var bx = Box.Empty; foreach (var p in loc) bx.Add(new P2(p.X, p.Y));
+            // lidhëse vertikale (konsola): forma në rrafshin e saj (gjerësia, z)
+            if (Math.Min(bx.W, bx.H) < 1 && loc.Max(p => p.Z) - loc.Min(p => p.Z) > 1)
+                return loc.Select(p => new P2(bx.W >= bx.H ? p.X : p.Y, p.Z)).ToList();
+            return loc.Select(p => new P2(p.X, p.Y)).ToList();
+        }
         var p0 = loc[0];
         // drejtimi kryesor horizontal i shmangies
         P2 dir = new(0, 0);
@@ -434,10 +450,19 @@ public static class Columns
     /// 21 U (dy kthime 90° nga e njëjta anë), 26 shufër me kthesë (crank), 51 stafë e mbyllur, 75 rreth me mbivendosje,
     /// 77 spirale; çdo formë tjetër 99.
     /// </summary>
+    /// <summary>Laku i konsolës: krahët që kthehen poshtë në faqen e largët të kolonës (shënim në tabelë).</summary>
+    static string LoopNote(RebarSet x)
+    {
+        var c = x.Curve;
+        double down = c.Count >= 2 ? Math.Abs(c[1].Z - c[0].Z) : 0;
+        return down > 1 ? $"krahët ↓ {Num.Cm5(down)} cm në faqen e largët" : "lak horizontal (plan)";
+    }
+
     public static string ShapeCode(RebarSet x)
     {
         switch (x.Shape)
         {
+            case "lak": return x.Curve.Count > 4 ? "99" : "21";
             case "stafe": return "51";
             case "rreth": return "75";
             case "spirale": return "77";

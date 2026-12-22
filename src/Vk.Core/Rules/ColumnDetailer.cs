@@ -72,6 +72,7 @@ public static class ColumnDetailer
                 bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
                 Stirrups(p, s, st, bars[i], cover, ri, log, stirr, crank, vEd, spiral);
                 if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
+                for (int j = 0; j < st.Col.Corbels.Count; j++) CorbelBars(s, st, bars[i], cover, ri, log, st.Col.Corbels[j], j);
                 string origin = specs[i] is null ? "auto" : "dore";
                 for (int k = before; k < st.Col.Rebar.Count; k++) st.Col.Rebar[k].Origin = origin;
             }
@@ -338,6 +339,130 @@ public static class ColumnDetailer
     }
 
     public const string CapitalPartition = "G1-KAPITEL";
+    public const string CorbelPartition = "G1-KONSOLA";
+
+    /// <summary>Komenti i armimit të konsolës j të katit (lidh hekurin me konsolën te kontrolli dhe fleta).</summary>
+    public static string CorbelTag(Storey st, Corbel c) => $"konsola {c.Face.Trim()} {Num.Level(c.Top)}";
+
+    /// <summary>
+    /// Konsola (EC2 J.3, docs/KOLONAT_MODELET.md): lidhja kryesore me laqe horizontale (U në plan, krah për krah) nën
+    /// mbulesën e sipërme, nga skaji i konsolës deri te faqja e largët e kolonës, ku kthehen poshtë kur pjesa e drejtë
+    /// nuk mjafton për lbd; lidhëse të mbyllura horizontale brenda 2/3·d (ac ≤ 0.5hc) ose vertikale (ac &gt; 0.5hc,
+    /// FEd &gt; VRd,c). Stafat e kolonës vazhdojnë si zakonisht nëpër zonën e konsolës.
+    /// </summary>
+    static void CorbelBars(ColumnStack s, Storey st, SectionBars b, double cover, Urim r, List<string> log, Corbel c, int idx)
+    {
+        if (c.Depth <= 0 || c.Length <= 0 || c.FEd <= 0)
+        {
+            log.Add($"Kolona te {s.Where} {st.BaseName}: konsola {c.Face} pa përmasa ose pa FEd – nuk u armua.");
+            return;
+        }
+        int dl = r.StirrupDia, dst = r.StirrupDia;
+        var (des, loops, sp) = CorbelDesign.Choose(c, st.Sec, cover, r, dl, dst, b.Dia);
+        var fr = CorbelDesign.FrameOf(st.Sec, c);
+        int d = des.Dia;
+        double zt = c.Top - des.AH;
+        string tag = CorbelTag(st, c);
+        string cm = $"{st.Col.Mark} {st.BaseName} {tag}".Trim();
+        P3 G(double u, double v, double z) { var q = fr.At(u, v); return s.Global(q.X, q.Y, z); }
+
+        // laqet: krahët skajorë në ±(bc/2 − c − Ølidh − Ø/2), krahët e brendshëm me hap të njëjtë; krahu që bie mbi
+        // një shufër të kolonës (kalon nëpër gjithë kolonën) zhvendoset pranë saj, nga brenda
+        var legs = CorbelDesign.Legs(des, loops, cover, fr.Tc, b.Pos.Select(q => q.Dot(fr.T)), b.Dia, r);
+        if (legs is null)
+        {
+            legs = Enumerable.Range(0, 2 * loops).Select(k => fr.Tc - CorbelDesign.LegWidth(des, cover) / 2 + k * sp).ToList();
+            log.Add($"Kolona te {s.Where} {st.BaseName}: krahët e lakëve të konsolës {c.Face} prekin shufrat e kolonës – kontrollo në vend.");
+        }
+        double uTip = fr.Face + c.Length - cover - d / 2.0;
+        double uFar = fr.Back + cover + dst + d / 2.0;
+        // krahët poshtë kur pjesa e drejtë nuk mjafton; pa to, shkurtimi për 5 cm (≤ 25 mm për krah) s'duhet ta ulë nën lbd
+        double down = des.DownLeg;
+        if (down <= 0 && des.LStraight - r.LengthStep / 2 < des.LbdStraight - 1e-6)
+            down = Num.Up(Math.Max(des.LbdBent - des.LStraight, 10 * d), r.LengthStep);
+        for (int k = 0; k < loops; k++)
+        {
+            double va = legs[2 * k], vb = legs[2 * k + 1];
+            // gjatësia shumëfish i 5 cm, simetrike, për këtë lak (hapi i krahëve ndryshon pak nga laku te laku)
+            double dn = down, uf = uFar;
+            double l0 = 2 * (uTip - uf) + (vb - va) + 2 * dn;
+            if (dn > 0) dn += (Num.Up(l0, r.LengthStep) - l0) / 2;
+            else uf += (l0 - Num.Down(l0, r.LengthStep)) / 2;
+            var pts = new List<P3>();
+            if (dn > 0) pts.Add(G(uf, va, zt - dn));
+            pts.Add(G(uf, va, zt)); pts.Add(G(uTip, va, zt)); pts.Add(G(uTip, vb, zt)); pts.Add(G(uf, vb, zt));
+            if (dn > 0) pts.Add(G(uf, vb, zt - dn));
+            var tie = new RebarSet
+            {
+                Id = $"{st.Col.Id}-KN{idx + 1}L{k + 1}", Dia = d, Count = 1, Shape = "lak", Curve = pts,
+                Comment = cm, Partition = CorbelPartition,
+            };
+            tie.Length = Num.Round(tie.CurveLength, 1);
+            st.Col.Rebar.Add(tie);
+        }
+        double asProv = loops * 2 * Urim.Area(d);
+        string links = "";
+
+        double hw = Math.Min(des.Bc, fr.ColWidth) / 2 - cover - dl / 2.0;
+        if (des.Horizontal)
+        {
+            // lidhëse horizontale të mbyllura nën lidhjen, brenda 2/3·d: rrethojnë shufrat e kolonës dhe konsolën;
+            // skaji ndjek fundin e pjerrët (mbulesa nga faqja e pjerrët)
+            var (n, sl) = CorbelDesign.HorizontalLinks(des, asProv);
+            double ub = fr.Back + cover + dl / 2.0;
+            var lvls = new List<(double Z, double Ut)>();
+            for (int j = 1; j <= n; j++)
+            {
+                double z = zt - j * sl;
+                double need = c.Top - z + cover + dl / 2.0;            // lartësia e nevojshme e konsolës te skaji i lidhëses
+                double x = c.Depth > c.Ho + 1 ? c.Length * (c.Depth - need) / (c.Depth - c.Ho) : c.Length;
+                x = Math.Min(x, c.Length - cover);
+                if (x < 100) { log.Add($"Kolona te {s.Where} {st.BaseName}: lidhësja e konsolës në {Num.Level(z)} nuk nxë – u kalua."); continue; }
+                lvls.Add((z, Num.Round(fr.Face + x - dl / 2.0, 5)));
+            }
+            int h = 0;
+            foreach (var grp in lvls.GroupBy(q => q.Ut))
+            {
+                var zs = grp.Select(q => q.Z).OrderBy(z => z).ToList();
+                double ut = grp.Key, z0 = zs[0];
+                var loop = new List<P3> { G(ub, fr.Tc - hw, z0), G(ut, fr.Tc - hw, z0), G(ut, fr.Tc + hw, z0), G(ub, fr.Tc + hw, z0) };
+                loop.Add(loop[0]);
+                double per = 2 * (ut - ub) + 4 * hw;
+                st.Col.Rebar.Add(new RebarSet
+                {
+                    Id = $"{st.Col.Id}-KN{idx + 1}H{++h}", Dia = dl, Count = zs.Count, Shape = "stafe", Curve = loop,
+                    Dist = new P3(0, 0, zs[^1] - z0), Spacing = zs.Count > 1 ? sl : 0,
+                    Length = Num.Up(per + 2 * r.StirrupHook(dl), r.LengthStep), Comment = cm, Partition = CorbelPartition,
+                });
+            }
+            links = $", {lvls.Count} StØ{dl}/{Num.F(sl / 10, "0.#")} horizontale";
+        }
+        else if (des.NeedVertical)
+        {
+            // lidhëse vertikale të mbyllura përgjatë daljes, rreth lidhjes lart dhe fundit të pjerrët
+            int n = CorbelDesign.VerticalLinks(des);
+            double xa = 50 + dl / 2.0, xb = c.Length - cover - dl / 2.0;
+            double zTop = c.Top - cover - dl / 2.0;
+            for (int j = 0; j < n; j++)
+            {
+                double x = n > 1 ? xa + (xb - xa) * j / (n - 1) : (xa + xb) / 2;
+                double zBot = c.Top - c.DepthAt(x) + cover + dl / 2.0;
+                double u = fr.Face + x;
+                var loop = new List<P3> { G(u, fr.Tc - hw, zBot), G(u, fr.Tc + hw, zBot), G(u, fr.Tc + hw, zTop), G(u, fr.Tc - hw, zTop) };
+                loop.Add(loop[0]);
+                double per = 2 * (zTop - zBot) + 4 * hw;
+                st.Col.Rebar.Add(new RebarSet
+                {
+                    Id = $"{st.Col.Id}-KN{idx + 1}V{j + 1}", Dia = dl, Count = 1, Shape = "stafe", Curve = loop,
+                    Length = Num.Up(per + 2 * r.StirrupHook(dl), r.LengthStep), Comment = cm, Partition = CorbelPartition,
+                });
+            }
+            links = $", {n} StØ{dl} vertikale";
+        }
+        log.Add($"Kolona te {s.Where} {st.BaseName}: konsola {c.Face} FEd = {c.FEd:0} kN, ac = {Num.Cm(c.LoadAt)} cm → " +
+                $"{loops} lak Ø{d} (As = {asProv:0} ≥ {des.AsReq:0} mm²){links}" +
+                (down > 0 ? $"; krahët kthehen poshtë {Num.Cm(down)} cm në faqen e largët." : "."));
+    }
 
     /// <summary>
     /// Kapiteli i zgjeruar (docs/KOLONAT_MODELET.md §4): shufra të pjerrëta Ø12 çdo ≤ 20 cm sipas perimetrit të sipërm,

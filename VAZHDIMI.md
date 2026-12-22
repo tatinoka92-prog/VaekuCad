@@ -52,7 +52,8 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
   - **çelik–beton** (HEA/HEB/IPE i mbështjellë, kontrollet EN 1994);
   - **spiralja** (nga rrotulla, një copë për zonë);
   - **kolona mbi tra transferues** (ankorim me këmbë në tra);
-  - **kolona e pjerrët** (shufrat sipas boshtit, stafat horizontale me hap s·cosθ).
+  - **kolona e pjerrët** (shufrat sipas boshtit, stafat horizontale me hap s·cosθ);
+  - **kolona me konsol** (EC2 J.3: sythe U, lidhëse k1/k2, nyjet, pamja dhe plani 1:20).
   - Gjithçka përshkruhet te `docs/KOLONAT_MODELET.md` §4a.
 - **Stafat:**
   - zonat lcr, mes, mbivendosje dhe nyje;
@@ -76,8 +77,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    2. `VKIMPORT` me `vk_cad.json` nga Revit dhe `raw` nga MIDAS (projekti TEST1).
    3. `VKFLETA` / `VKKOLONA` / `VKPRERJA`; krahaso fletët me Union Bank.
    4. Kontrollo që MIDAS jep N_Ed te tabela e kolonave (përndryshe νd dhe α·ωwd nuk kontrollohen; log-u e thotë).
-2. Modelet që mbetën pa bërë:
-   - **kolona me konsol**: EC2 Aneksi J.3, lidhja kryesore me sythe, lidhëse ≥ 0.25·As,main kur ac ≤ 0.5hc.
+2. Modelet e kolonave: të gjitha të bëra. Mbetet leximi i konsolave dhe kapiteleve nga eksporti i Revit-it.
 3. Të voglat në fletë: të bëra (grepat alternojnë, brinjët 5 mm, "praktikë", kodi BS 8666 opsional; shih `docs/KOLONAT_MODELET.md` §4b).
 4. Elementet e tjera (pas kolonave): fletët e trarëve K-B, mureve K-M, soletave K-S dhe themeleve K-TH.
 
@@ -93,6 +93,6 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
   - `Models` = një kolonë për çdo model, rreshtat A–F.
 - Para çdo dorëzimi: `dotnet test` (të gjitha jeshile) dhe `modelet` me "0 nuk kalojnë". Shiko fletët si figurë.
 - **Gjendja te dorëzimi nga cloud-i (22.12.2026):**
-  - 102/102 teste;
-  - `modelet`: 114 kolona kalojnë, 0 nuk kalojnë, 22 fletë;
+  - 103/103 teste;
+  - `modelet`: 119 kolona kalojnë, 0 nuk kalojnë, 23 fletë;
   - në DCH vetëm kolona e zbrazët demo E/1 del VEd > VRd,max në drejtimin pa trarë (duhet seksion më i madh; s'është gabim i pluginit).

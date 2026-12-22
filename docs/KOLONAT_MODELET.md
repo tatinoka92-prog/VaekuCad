@@ -254,6 +254,41 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
 - **Prerja:** merret në rrafshin horizontal (b × h). Prerja pingul me boshtin del b·cosθ në drejtimin e pjerrësisë, p.sh. 49.2 në vend të 50 cm në 10°. Mbulesa pingul del pak më e madhe, nga ana e sigurt.
 - **Në fletë:** kolona vizatohet e pjerrët, me harkun "θ = …°" dhe kuotën e zhvendosjes në majë.
 
+### Kolona me konsol (EC2 6.5 dhe Aneksi J.3)
+- **Të dhënat:** për çdo konsol jepen këto (te `Corbels` e elementit në modelin JSON):
+  - faqja (+x/−x/+y/−y) dhe kuota e majës;
+  - bc, hc te faqja e kolonës, lartësia e jashtme (fundi mund të jetë i pjerrët) dhe lc;
+  - ac (largësia e ngarkesës nga faqja);
+  - FEd dhe HEd. Kur HEd s'jepet, merret 0.2·FEd (praktikë).
+- **Llogaritja:**
+  - d = hc − aH; z0 = min(z nga ekuilibri i nyjes, 0.9d);
+  - 1.0 ≤ tanθ = z0/ac ≤ 2.5;
+  - Ftd = FEd·ac/z0 + HEd·(1 + aH/z0); As,main = Ftd/fyd.
+  - **Nyjet:** nën pllakë σ ≤ 0.85·ν'·fcd (6.5.4(4)b); te faqja e kolonës σ ≤ ν'·fcd (6.5.4(4)a).
+  - **Lidhëset:**
+    - ac ≤ 0.5hc → stafa horizontale të mbyllura brenda 2/3·d me ΣAs ≥ 0.25·As,main (J.3(2));
+    - përndryshe, kur FEd > VRd,c → stafa vertikale ≥ 0.5·FEd/fyd (J.3(3)).
+- **Hekuri:**
+  - lidhja kryesore është sythe U horizontale ("lak") Ø16/Ø20, të paktën 2 kur bc ≥ 30 cm;
+  - sythet zgjaten deri te faqja e largët e kolonës; kur pjesa e drejtë < lbd, këmbët kthehen poshtë (J.3(4), 8.4.4);
+  - stafat e kolonës vazhdojnë nëpër zonën e konsolës.
+- **Kontrolli:** nëntë rreshta për çdo konsol:
+  - ac dhe tanθ;
+  - As;
+  - dy nyjet;
+  - k1/k2;
+  - ankorimi;
+  - sythi përtej pllakës;
+  - ho ≥ hc/2 (praktikë).
+- **Në fletë:**
+  - pamja ka konturin, sythet, lidhëset, shigjetën FEd/HEd dhe kuotat ac, lc, hc;
+  - plani "KONSOLA … – PLANI SH. 1:20" shfaqet në kolonën e prerjeve;
+  - sythi del në tabelë dhe ka shënimin e vet.
+- **Nuk është bërë:**
+  - lexuesit e Revit/MIDAS nuk i lexojnë ende konsolat, ashtu si kapitelet;
+  - As minimale nuk kontrollohet;
+  - në z të nyjes merret k1 = 1.0.
+
 ## 4b. Të voglat në fletë (dhjetor 2026)
 
 - **Grepat:** grepat e stafave alternohen në qoshe nga stafa në stafë. Prerja e vizaton grepin te qoshja e stafës së parë dhe e thotë në shënim.
@@ -278,7 +313,7 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
 
 ## 5. Modele që vijnë më vonë
 
-- **Kolonë me konsol** (bazament për tra parafabrikat): EC2 Aneksi J.3, modeli me shufra e lidhëse.
+Të gjitha modelet e listës janë bërë. Mbetet të lexohen konsolat dhe kapitelet drejtpërdrejt nga eksporti i Revit-it.
 
 ---
 

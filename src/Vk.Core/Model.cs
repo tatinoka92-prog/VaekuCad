@@ -85,6 +85,8 @@ public sealed class Element
     public Profile? Profile { get; set; }
     /// <summary>Kolona: kapiteli / pllaka e trashësimit në majë (nën soletë).</summary>
     public Capital? Capital { get; set; }
+    /// <summary>Kolona: konsolat e këtij kati (EC2 J.3).</summary>
+    public List<Corbel> Corbels { get; set; } = new();
     public string BaseLevel { get; set; } = "";
     public string TopLevel { get; set; } = "";
     public string Material { get; set; } = "";
@@ -170,6 +172,7 @@ public sealed class RebarSet
         get
         {
             if (Shape is "stafe" or "kapak" or "rreth" or "spirale") return BarRole.Stirrup;
+            if (Shape == "lak") return BarRole.Other;     // lidhja kryesore e konsolës: lak horizontal (U në plan)
             if (Curve.Count < 2) return BarRole.Other;
             double zr = Curve.Max(p => p.Z) - Curve.Min(p => p.Z);
             var b = Box.Empty; foreach (var p in Curve) b.Add(p.XY);

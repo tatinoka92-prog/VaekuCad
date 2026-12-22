@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (102 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (103 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
 
 ## Përmbajtja e dosjes
 
@@ -230,7 +230,7 @@ Në projektin demo, firoja doli 95 kg (0.8%).
 - Me `"lapFactor": 50` kalon në 50Ø fikse.
 
 **Format e kolonave** (katalogu dhe rregullat: `docs/KOLONAT_MODELET.md`).
-- Format që armon: drejtkëndësh, rreth, ovale, gjashtë- dhe tetëkëndësh, L, T, +, U, L me kënd jo 90° (60°, 120°, 135°…), poligon i çfarëdoshëm, **kolona e zbrazët**, **çelik–beton** (HEA/HEB/IPE, EN 1994), **rreth me spirale**, **kolona mbi tra transferues** dhe **kolona e pjerrët** (shih `docs/KOLONAT_MODELET.md` §4a).
+- Format që armon: drejtkëndësh, rreth, ovale, gjashtë- dhe tetëkëndësh, L, T, +, U, L me kënd jo 90° (60°, 120°, 135°…), poligon i çfarëdoshëm, **kolona e zbrazët**, **çelik–beton** (HEA/HEB/IPE, EN 1994), **rreth me spirale**, **kolona mbi tra transferues**, **kolona e pjerrët** dhe **kolona me konsol** (EC2 J.3) (shih `docs/KOLONAT_MODELET.md` §4a).
 - **L me kënd jo 90°:** çdo krah ka stafën e vet në formë trapezi (α dhe 180° − α); stafat kryqëzohen te qoshja e brendshme. Në prerje dhe në skicat e stafave shkruhen gradët.
 - **Reduktimet në kat:**
   - Zhvendosje e faqes ≤ 75 mm → kthesë 1:6.

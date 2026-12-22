@@ -88,6 +88,7 @@ public static class Blocks
         if (sk.Count < 2) return;
         bool stirrup = r.Role == BarRole.Stirrup;
         List<P2> pts;
+        if (r.Shape == "lak") { DrawLoop(d, r, cell); return; }
         if (stirrup)
         {
             var src = Upright(sk);
@@ -207,6 +208,41 @@ public static class Blocks
             }
             else d.T(m + new P2(0.6, 0), 1.5, Num.Cm5(l), Layers.Text, HA.Left, VA.Middle);
         }
+        if (r.Note.Length > 0) d.T(new P2(cell.MaxX, cell.MinY), 1.3, r.Note, Layers.Text, HA.Right, VA.Bottom);
+    }
+
+    /// <summary>
+    /// Laku i konsolës në plan: U me krahët majtas dhe kthesën djathtas (skaji i konsolës); krahët dhe kthesa të
+    /// kuotuar në 5 mm, krahët poshtë në shënim, që shuma të jetë L.
+    /// </summary>
+    static void DrawLoop(Drawing d, BarRow r, Box cell)
+    {
+        var sk = r.Sketch;
+        if (sk.Count < 4) return;
+        // drejtimi i krahëve: nga skaji i krahut te kthesa
+        var leg = sk[1] - sk[0]; var cross = sk[2] - sk[1];
+        double lleg = leg.Len, lcr = cross.Len;
+        double down = 0;
+        var m = System.Text.RegularExpressions.Regex.Match(r.Note, @"↓ ([0-9.]+)");
+        if (m.Success) down = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * 10;
+        // U sipër, shënimi i krahëve poshtë djathtas (si "stafë e mbyllur" te stafat)
+        double w = cell.W * 0.62, y0 = cell.MinY + (r.Note.Length > 0 ? 2.0 : 0.3);
+        double h = Math.Clamp(Math.Min(cell.MaxY - y0 - 0.2, w * lcr / Math.Max(lleg, 1)), 0.8, 1.6);
+        var o = new P2(cell.MinX + 1.5, y0);
+        var pts = new List<P2> { o + new P2(0, h), o + new P2(w, h), o + new P2(w, 0), o };
+        d.Add(new PLine(pts, false, Layers.Bar));
+        if (down > 0)
+        {
+            // krahët poshtë: shenja e shkurtër në skajet e krahëve (pamje nga lart)
+            d.Add(new Circle(pts[0], 0.35, Layers.Bar, true));
+            d.Add(new Circle(pts[3], 0.35, Layers.Bar, true));
+        }
+        // etiketat në 5 mm; diferenca nga L shkon te krahët
+        double a = Num.Round(lleg, 5), c = Num.Round(lcr, 5), dn = Num.Round(down, 5);
+        double diff = r.LengthMm - (2 * a + c + 2 * dn);
+        if (Math.Abs(diff) <= 100) a += diff / 2;
+        d.T(new P2(o.X + w / 2, o.Y + h + 0.4), 1.5, Num.Cm5(a), Layers.Text, HA.Center, VA.Bottom);
+        d.T(new P2(o.X + w + 0.6, o.Y + h / 2), 1.5, Num.Cm5(c), Layers.Text, HA.Left, VA.Middle);
         if (r.Note.Length > 0) d.T(new P2(cell.MaxX, cell.MinY - 0.6), 1.3, r.Note, Layers.Text, HA.Right, VA.Bottom);
     }
 
