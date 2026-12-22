@@ -25,7 +25,7 @@ public class ModelsTests
     {
         var (_, ch, _) = Run();
         var cols = ch.Where(c => c.Cat == Cat.Column).ToList();
-        Assert.Equal(109, cols.Count);
+        Assert.Equal(114, cols.Count);
         Assert.All(cols, c => Assert.True(c.Status == Status.Ok, $"{c.Where} {c.Level} {c.Section}: {c.Need}"));
         // çdo formë ka dalë me emrin e saj
         foreach (var lbl in new[] { "Ø60", "Ø50", "ovale 150x50", "L 80x80/30", "T 100x70/30", "+ 90x90/30", "6-këndësh 60", "8-këndësh 70",
@@ -104,6 +104,98 @@ public class ModelsTests
         var g = Columns.Group(all).Single(x => x.Rep.OnTransferBeam);
         var sheet = Vk.Core.Drawing.ColumnSheet.Make(p, g, all, r, "K-K-99");
         Assert.Contains(sheet.Content.Items.OfType<Vk.Core.Drawing.Text>(), t => t.S.StartsWith("TRA TRANSFERUES 50x90"));
+    }
+
+    /// <summary>
+    /// Kolona e pjerrët 10° (G/1, dy katet e para): një kolonë e vetme, shufrat ndjekin boshtin (gjatësia = H/cosθ,
+    /// kthim te soleta ku bëhet vertikale), stafat horizontale ndjekin boshtin dhe hapi kontrollohet sipas boshtit s/cosθ.
+    /// </summary>
+    [Fact]
+    public void InclinedColumn()
+    {
+        var (p, ch, _) = Run();
+        var r = R.For(p.Info);
+        var s = Columns.Stacks(p, r).Single(x => x.Storeys[0].Col.Type == "K e pjerrët 10°");
+        Assert.True(s.Inclined);
+        Assert.Equal(5, s.Storeys.Count);
+        Assert.Equal(10, s.Storeys[0].ThetaDeg, 1);
+        Assert.Equal(10, s.Storeys[1].ThetaDeg, 1);
+        Assert.False(s.Storeys[2].Inclined);
+        double ct = s.Storeys[0].CosTheta;
+        // boshti: qendra në majë të katit 2 = baza + ΣH·tan10°
+        Assert.Equal(s.At.X + (3900 + 3200) * Math.Tan(10 * Math.PI / 180), s.AxisAt(s.Storeys[1].Z1).X, 1);
+        // shufrat e katit të parë: brinja kryesore ndjek boshtin (në koordinatat e boshtit vertikale), gjatësia e vërtetë = Δz/cosθ
+        var st0 = s.Storeys[0];
+        foreach (var x in st0.Long)
+        {
+            int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(k => (x.Curve[k] - x.Curve[k - 1]).Len).First();
+            var a = x.Curve[i - 1]; var b = x.Curve[i];
+            Assert.Equal(Math.Abs(b.Z - a.Z) / ct, (b - a).Len, 0);
+            var la = s.Local(a); var lb = s.Local(b);
+            Assert.Equal(la.X, lb.X, 0); Assert.Equal(la.Y, lb.Y, 0);
+            Assert.Equal(0, x.BarLength % r.LengthStep, 3);
+            Assert.True(x.BarLength >= x.CurveLength - 0.5);
+        }
+        // shufrat e katit 2 (KATI 1) kthehen te soleta e KATI 2 ku kolona bëhet vertikale
+        var st1 = s.Storeys[1];
+        var z2 = st1.Z1;
+        Assert.Contains(st1.Long, x => x.Curve.Any(q => Math.Abs(q.Z - z2) < 1) && x.Curve.Max(q => q.Z) > z2 + 100);
+        // stafat ndjekin boshtin: zhvendosja nga e para te e fundit = Δz·tan10°
+        foreach (var x in st0.Stirrups.Where(x => x.Count > 1))
+            Assert.Equal(x.Dist.Z * Math.Tan(10 * Math.PI / 180), x.Dist.XY.Dot(s.Ux), 1);
+        // kontrolli: rreshti i kolonës së pjerrët dhe hapi në zonën kritike sipas boshtit
+        foreach (var lvl in new[] { st0.BaseName, st1.BaseName })
+        {
+            var c = ch.Single(e => e.Cat == Cat.Column && e.Where == "G/1" && e.Level == lvl);
+            Assert.Equal(Status.Ok, c.Status);
+            Assert.Contains(c.Lines, l => l.Name.StartsWith("Kolona e pjerrët θ = 10.0°") && l.Ok);
+            var crit = c.Lines.Single(l => l.Name.StartsWith("Hapi i stafave në zonën kritike"));
+            double vert = st0.Stirrups.Max(x => x.Spacing);
+            Assert.True(double.Parse(crit.Value.Split(' ')[0]) >= Math.Round(st0.Stirrups.Where(x => x.Spacing > 0).Min(x => x.Spacing) / ct) - 1);
+        }
+        Assert.DoesNotContain(ch.Single(e => e.Cat == Cat.Column && e.Where == "G/1" && e.Level == s.Storeys[2].BaseName).Lines,
+                              l => l.Name.StartsWith("Kolona e pjerrët"));
+        // fleta: pamja e pjerrët me këndin dhe kthimin në tabelë
+        var all = Columns.Stacks(p, r);
+        var g = Columns.Group(all).Single(x => x.Rep.Inclined);
+        var sheet = Vk.Core.Drawing.ColumnSheet.Make(p, g, all, r, "K-K-99");
+        var texts = sheet.Content.Items.OfType<Vk.Core.Drawing.Text>().Select(t => t.S).ToList();
+        Assert.Contains(texts, t => t == "θ = 10.0°");
+        Assert.Contains(texts, t => t.StartsWith("kthim 10° te soleta"));
+        Assert.Contains(sheet.Notes, n => n.StartsWith("Kolona e pjerrët θ = 10.0°"));
+    }
+
+    /// <summary>
+    /// Të voglat në fletë: grepat e stafave alternohen (në të dhëna dhe shënim te prerja), brinjët e skicave në 5 mm,
+    /// mbivendosja e rrethit "praktikë", kolona opsionale "Kodi" BS 8666.
+    /// </summary>
+    [Fact]
+    public void SheetDetails()
+    {
+        var (p, _, _) = Run();
+        var r = R.For(p.Info);
+        var all = Columns.Stacks(p, r);
+        var groups = Columns.Group(all);
+        var hoop = all.SelectMany(x => x.Storeys).SelectMany(t => t.Stirrups).First(x => x.Shape == "stafe");
+        Assert.True(hoop.HooksAlternate);
+        Assert.Equal(new[] { 0, 1, 2, 3, 0 }, Enumerable.Range(0, 5).Select(k => hoop.HookCorner(k, 4)));
+        Assert.All(all.SelectMany(x => x.Storeys).SelectMany(t => t.Stirrups).Where(x => x.IsSpiral), x => Assert.False(x.HooksAlternate));
+        Assert.Equal("34", Num.Cm5(342)); Assert.Equal("34.5", Num.Cm5(347)); Assert.Equal("420", Num.Cm5(4200));
+        var g = groups.First(x => x.Rep.Storeys[0].Sec.IsRect);
+        var sheet = Vk.Core.Drawing.ColumnSheet.Make(p, g, all, r, "K-K-98");
+        var texts = sheet.Content.Items.OfType<Vk.Core.Drawing.Text>().Select(t => t.S).ToList();
+        Assert.Contains("grepat alternohen në qoshe", texts);
+        Assert.DoesNotContain("Kodi", texts);
+        var round = groups.First(x => x.Rep.Storeys.Any(t => t.Stirrups.Any(y => y.Shape == "rreth")));
+        Assert.Contains(Vk.Core.Drawing.ColumnSheet.Make(p, round, all, r, "K-K-97").Notes, n => n.Contains("praktikë") && n.Contains("25Ø"));
+        // kodi BS 8666: stafa 51, rreth 75, spirale 77, drejt 00, me kthesë (pa këmbë) 26
+        Assert.Equal("51", Columns.ShapeCode(hoop));
+        Assert.Equal("00", Columns.ShapeCode(new RebarSet { Curve = new() { new P3(0, 0, 0), new P3(0, 0, 3000) } }));
+        Assert.Equal("26", Columns.ShapeCode(new RebarSet { Shape = "kthese", Curve = new() { new P3(0, 0, 0), new P3(0, 0, 3000), new P3(25, 0, 3150), new P3(25, 0, 4200) } }));
+        Assert.Equal("11", Columns.ShapeCode(new RebarSet { Shape = "L", Curve = new() { new P3(0, 0, 0), new P3(0, 0, 3000), new P3(300, 0, 3000) } }));
+        var rc = new Urim { ShapeCodes = true }.For(p.Info);
+        var withCodes = Vk.Core.Drawing.ColumnSheet.Make(p, g, all, rc, "K-K-96");
+        Assert.Contains("Kodi", withCodes.Content.Items.OfType<Vk.Core.Drawing.Text>().Select(t => t.S));
     }
 
     /// <summary>L me kënd jo 90°: njihet si L e pjerrët, çdo krah ka stafën e vet (trapez α / 180° − α) dhe çdo shufër mbahet.</summary>

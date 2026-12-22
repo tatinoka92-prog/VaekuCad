@@ -7,6 +7,10 @@ namespace Vk.Core.Schedule;
 public sealed record BarRow(int Nr, double Dia, string Shape, BarRole Role, double LengthMm, int PerElement,
                             int Elements, List<P2> Sketch)
 {
+    /// <summary>Shënim i formës në skicë (p.sh. "kthim 10° te soleta").</summary>
+    public string Note { get; init; } = "";
+    /// <summary>Kodi i formës BS 8666 (kolona opsionale "Kodi").</summary>
+    public string Code { get; init; } = "";
     public int Total => PerElement * Elements;
     public double TotalM => Total * LengthMm / 1000.0;
     public double Weight => TotalM * Urim.KgPerM(Dia);
@@ -25,7 +29,7 @@ public sealed class BarSchedule
     {
         var b = new BarSchedule();
         foreach (var p in g.Positions)
-            b.Rows.Add(new BarRow(p.Nr, p.Dia, p.Shape, p.Role, p.Length, p.PerElement, g.Count, p.Sketch));
+            b.Rows.Add(new BarRow(p.Nr, p.Dia, p.Shape, p.Role, p.Length, p.PerElement, g.Count, p.Sketch) { Note = p.Note, Code = p.Code });
         b.Summarize();
         return b;
     }

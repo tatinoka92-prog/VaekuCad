@@ -57,7 +57,7 @@ public static class ColumnSheet
             return v;
         }
         string title = $"ELEMENTI – KOLONA {g.Mark}";
-        var table = Blocks.BarTable(sched, title);
+        var table = Blocks.BarTable(sched, title, codes: r.ShapeCodes);
         var sum = Blocks.SummaryTable(sched);
         var notes = Notes(p, g, r);
         string where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
@@ -325,6 +325,15 @@ public static class ColumnSheet
             legendW = Math.Max(legendW, 5.5 + t.Width);
             ly -= 6;
         }
+        // grepat e stafës së parë janë në qoshen e vizatuar; stafat e tjera i kanë në qoshen tjetër (alternim)
+        if (stirPos.Any(h => h.Set.HooksAlternate))
+        {
+            bool round = stirPos.All(h => h.Set.Shape == "rreth");
+            var t = d.T(new P2(lx, ly - 1.5), 1.6, round ? "mbivendosjet alternohen" : "grepat alternohen në qoshe", Layers.Text, HA.Left, VA.Middle);
+            var t2 = d.T(new P2(lx, ly - 3.8), 1.6, "nga stafa në stafë", Layers.Text, HA.Left, VA.Middle);
+            legendW = Math.Max(legendW, Math.Max(t.Width, t2.Width));
+            ly -= 6;
+        }
         if (sec.Steel is { } sl)
         {
             // shenja I e vogël + emri dhe klasa e profilit
@@ -338,7 +347,17 @@ public static class ColumnSheet
 
         // skicat e stafave në të njëjtën shkallë, nga e majta në të djathtë, rreshta poshtë kur nuk nxënë;
         // kur as e para nuk nxë pranë prerjes, skicat shkojnë poshtë prerjes
-        var sketches = stirPos.Select(h => Sketch(h.Pos, h.Set, h.Loc, r, k, AroundHole(sec, h.Loc))).ToList();
+        // skica me përmasat e stafës përfaqësuese të pozicionit (si në tabelë), që çdo prerje të tregojë të njëjtat numra
+        (RebarSet Set, List<P2> Loc) RepOf((int Pos, RebarSet Set, List<P2> Loc) h)
+        {
+            var smp = g.Positions.FirstOrDefault(q => q.Nr == h.Pos)?.Sample;
+            if (smp is null || ReferenceEquals(smp, h.Set)) return (h.Set, h.Loc);
+            var ts = g.Rep.Storeys.FirstOrDefault(t => t.Stirrups.Contains(smp));
+            if (ts is null) return (h.Set, h.Loc);
+            var e = HoopShapes(g.Rep, ts).FirstOrDefault(x => ReferenceEquals(x.Set, smp));
+            return e.Loc is null ? (h.Set, h.Loc) : (smp, e.Loc);
+        }
+        var sketches = stirPos.Select(h => { var (rs, rl) = RepOf(h); return Sketch(h.Pos, rs, rl, r, k, AroundHole(sec, h.Loc)); }).ToList();
         double left = d.Extents.MinX;
         double x0 = lx + legendW + 6, top = sb.MaxY + 2;
         if (sketches.Count > 0 && x0 - left + sketches.Max(q => q.Extents.W) > maxW - 1)
@@ -461,7 +480,7 @@ public static class ColumnSheet
             // spiralja: Ø e jashtme, hapi dhe spirat e sheshta në skaje; gjatësia e plotë e copës nga rrotulla
             var c0 = Geo.Centroid(pts);
             double rr0 = pts.Average(q => (q - c0).Len);
-            d.T(c0, 1.8, "Ø" + Num.Cm(2 * rr0 / k + dia), Layers.Text, HA.Center, VA.Middle);
+            d.T(c0, 1.8, "Ø" + Num.Cm5(2 * rr0 / k + dia), Layers.Text, HA.Center, VA.Middle);
             d.T(new P2(c0.X, bb.MaxY + 0.8), 1.8, $"spirale h = {Num.Cm(set.Spacing)}, {Num.F(r.SpiralEndTurns)} spira të sheshta në skaje", Layers.Text, HA.Center, VA.Bottom);
             var e0 = d.Extents;
             double y0 = e0.MinY - 2.8;
@@ -476,7 +495,7 @@ public static class ColumnSheet
         if (round)
         {
             double rr = pts.Average(q => (q - cen).Len);
-            d.T(cen, th, "Ø" + Num.Cm(2 * rr / k + dia), Layers.Text, HA.Center, VA.Middle);
+            d.T(cen, th, "Ø" + Num.Cm5(2 * rr / k + dia), Layers.Text, HA.Center, VA.Middle);
             double lap = SectionDesign.CircleLap(dia);
             d.T(new P2(cen.X, bb.MaxY + 0.8), th, $"mbiv. {Num.Cm(lap)}  grep {Num.F(hookCm, "0.#")}", Layers.Text, HA.Center, VA.Bottom);
         }
@@ -496,13 +515,13 @@ public static class ColumnSheet
                     if (n.Dot(m - cen) < 0) n = n * -1;
                     double ang = Math.Atan2(u.Y, u.X);
                     if (ang > Math.PI / 2 + 1e-6) ang -= Math.PI; else if (ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
-                    d.T(m + n * 0.9, 1.6, Num.Cm((b - a).Len / k + dia), Layers.Text, HA.Center, n.Y >= -0.01 ? VA.Bottom : VA.Top, ang);
+                    d.T(m + n * 0.9, 1.6, Num.Cm5((b - a).Len / k + dia), Layers.Text, HA.Center, n.Y >= -0.01 ? VA.Bottom : VA.Top, ang);
                 }
             }
             else if (rect)
             {
-                d.T(new P2(bb.Center.X, bb.MaxY + 0.8), th, Num.Cm(bb.W / k + dia), Layers.Text, HA.Center, VA.Bottom);
-                d.T(new P2(bb.MaxX + 0.8, bb.Center.Y), th, Num.Cm(bb.H / k + dia), Layers.Text, HA.Center, VA.Top, Math.PI / 2);
+                d.T(new P2(bb.Center.X, bb.MaxY + 0.8), th, Num.Cm5(bb.W / k + dia), Layers.Text, HA.Center, VA.Bottom);
+                d.T(new P2(bb.MaxX + 0.8, bb.Center.Y), th, Num.Cm5(bb.H / k + dia), Layers.Text, HA.Center, VA.Top, Math.PI / 2);
             }
             else
             {
@@ -520,7 +539,7 @@ public static class ColumnSheet
                     if (n.Dot(m - cen) < 0) n = n * -1;
                     double ang = Math.Atan2(u.Y, u.X);
                     if (ang > Math.PI / 2 + 1e-6) ang -= Math.PI; else if (ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
-                    d.T(m + n * 0.9, 1.6, Num.Cm(lenOut / k), Layers.Text, HA.Center, n.Y >= -0.01 ? VA.Bottom : VA.Top, ang);
+                    d.T(m + n * 0.9, 1.6, Num.Cm5(lenOut / k), Layers.Text, HA.Center, n.Y >= -0.01 ? VA.Bottom : VA.Top, ang);
                 }
                 // këndet që s'janë 90° (L e pjerrët: 60°/120°, 45°/135°): hark + gradët brenda qoshes
                 for (int i = 0; i < pts.Count; i++)
@@ -535,7 +554,7 @@ public static class ColumnSheet
                     AngleMark(d, b, u0, Math.Round(deg), 2.2, 1.5);
                 }
                 foreach (var (ac, ar) in hp.Arcs)
-                    d.T(ac, 1.6, "R" + Num.Cm(ar / k), Layers.Text, HA.Center, VA.Middle);
+                    d.T(ac, 1.6, "R" + Num.Cm5(ar / k), Layers.Text, HA.Center, VA.Middle);
             }
             // gjatësia e grepit: jashtë qoshes ku janë grepat
             var ho = hook.At - hook.Into * 1.6;
@@ -556,6 +575,8 @@ public static class ColumnSheet
     /// <summary>Pamja tregon drejtimin ku ndryshon qendra e prerjes (reduktimi ekscentrik); përndryshe u.</summary>
     static bool ViewAlongV(ColumnStack s)
     {
+        // kolona e pjerrët: pamja në rrafshin e pjerrësisë
+        if (s.Inclined) { var dl = s.DriftLocal(s.Top); return Math.Abs(dl.Y) > Math.Abs(dl.X) + 1; }
         double du = s.Storeys.Max(t => Math.Abs(t.Sec.Bounds.Center.X)), dv = s.Storeys.Max(t => Math.Abs(t.Sec.Bounds.Center.Y));
         return dv > du + 1;
     }
@@ -568,12 +589,23 @@ public static class ColumnSheet
         double Y(double z) => (z - z0) * k;
         double Hz(P3 l) => alongV ? l.Y : l.X;
         double Hp(P2 l) => alongV ? l.Y : l.X;
+        // kolona e pjerrët: boshti në kuotën z (mm letre); 0 për kolonat vertikale
+        double D(double z) => s.Inclined ? Hp(s.DriftLocal(z)) * k : 0;
         var d = new Drawing("pamja");
         (double Lo, double Hi) Ext(Storey st) => (st.Sec.Outline.Min(Hp) * k, st.Sec.Outline.Max(Hp) * k);
         double CapHalf(Storey st) => st.Capital is { } cp
             ? Math.Max(cp.HasHead ? (alongV ? cp.H : cp.B) / 2 : 0, cp.HasDrop ? (alongV ? cp.DropH : cp.DropB) / 2 : 0) * k : 0;
         double bmax = s.Storeys.Max(t => Math.Max(Math.Abs(Ext(t).Lo), Math.Abs(Ext(t).Hi)));
         double wmax = Math.Max(bmax, s.Storeys.Max(CapHalf));
+        // gjysmëgjerësitë majtas/djathtas të aksit të bazës (kolona e pjerrët: me zhvendosjen e boshtit)
+        double sideL = wmax, sideR = wmax;
+        if (s.Inclined)
+            foreach (var t in s.Storeys)
+                foreach (var zz in new[] { t.Z0, t.Z1 })
+                {
+                    sideL = Math.Max(sideL, -(D(zz) - wmax) + 0);
+                    sideR = Math.Max(sideR, D(zz) + wmax);
+                }
 
         // themeli
         double fw = bmax + 12;
@@ -585,7 +617,7 @@ public static class ColumnSheet
             d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, $"TRA TRANSFERUES {Num.F(tbm.B / 10)}x{Num.F(tbm.H / 10)}",
                 Layers.Text, HA.Center, VA.Top);
 
-        double xDim = -Math.Max(fw, wmax + 6);   // zinxhirët e zonave: jashtë soletës dhe themelit
+        double xDim = -Math.Max(fw, sideL + 6);  // zinxhirët e zonave: jashtë soletës dhe themelit
         double xLev = xDim - 31;                 // shenjat e niveleve
         const double laneW = 10;                 // hapi i korsive: i njëjtë për të gjitha shufrat
 
@@ -601,7 +633,7 @@ public static class ColumnSheet
         }
         double footLeft = s.Storeys.SelectMany(st => st.Long).Where(x => g.PosOf.ContainsKey(x))
                                .Select(x => -Shape(x).Min(q => q.X)).DefaultIfEmpty(0).Max();
-        double laneX0 = Math.Max(wmax + 17, fw + 1.5 + footLeft);
+        double laneX0 = Math.Max(sideR + 17, fw + 1.5 + footLeft);
         double laneMax = laneX0;
 
         var levels = new List<double>();
@@ -617,25 +649,26 @@ public static class ColumnSheet
             var st = s.Storeys[i];
             var (lo, hi) = Ext(st);
             double yb = Y(st.Z0), yj = Y(st.CapitalBottom), ys = Y(st.Z1 - st.SlabDepth), yt = Y(st.Z1);
-            // trupi i kolonës (me ekscentricitetin ndaj aksit)
-            d.L(new P2(lo, yb), new P2(lo, yj), Layers.Concrete);
-            d.L(new P2(hi, yb), new P2(hi, yj), Layers.Concrete);
+            // trupi i kolonës (me ekscentricitetin ndaj aksit; kolona e pjerrët: faqet ndjekin boshtin)
+            double db = D(st.Z0), dj = D(st.CapitalBottom), dt = D(st.Z1);
+            d.L(new P2(lo + db, yb), new P2(lo + dj, yj), Layers.Concrete);
+            d.L(new P2(hi + db, yb), new P2(hi + dj, yj), Layers.Concrete);
             // kolona e zbrazët: faqet e vrimës me vijë të fshehur; çelik–beton: faqet e profilit me vijë të fshehur
             foreach (var hole in st.Sec.Holes)
             {
-                d.L(new P2(hole.Min(Hp) * k, yb), new P2(hole.Min(Hp) * k, yj), Layers.Hidden);
-                d.L(new P2(hole.Max(Hp) * k, yb), new P2(hole.Max(Hp) * k, yj), Layers.Hidden);
+                d.L(new P2(hole.Min(Hp) * k + db, yb), new P2(hole.Min(Hp) * k + dj, yj), Layers.Hidden);
+                d.L(new P2(hole.Max(Hp) * k + db, yb), new P2(hole.Max(Hp) * k + dj, yj), Layers.Hidden);
             }
             if (st.Sec.Steel is { } stl)
             {
                 // profili vazhdon nëpër nyje; fillon mbi themel dhe mbaron nën faqen e sipërme të soletës së fundit
-                double y0 = i == 0 ? Y(s.FoundTop) : yb, y1 = i == s.Storeys.Count - 1 ? Y(st.Z1 - 50) : yt;
+                double z0s = i == 0 ? s.FoundTop : st.Z0, z1s = i == s.Storeys.Count - 1 ? st.Z1 - 50 : st.Z1;
                 foreach (var x in new[] { stl.Outline.Min(Hp), stl.Outline.Max(Hp) })
-                    d.L(new P2(x * k, y0), new P2(x * k, y1), Layers.SteelHidden);
+                    d.L(new P2(x * k + D(z0s), Y(z0s)), new P2(x * k + D(z1s), Y(z1s)), Layers.SteelHidden);
             }
-            // soleta/trau lart
+            // soleta/trau lart (kolona e pjerrët: rreth boshtit në majë të katit)
             double sw = Math.Max(wmax + 10, CapHalf(st) + 6);
-            var slab = new[] { new P2(-sw, ys), new P2(sw, ys), new P2(sw, yt), new P2(-sw, yt) };
+            var slab = new[] { new P2(-sw + dt, ys), new P2(sw + dt, ys), new P2(sw + dt, yt), new P2(-sw + dt, yt) };
             d.Add(new Hatch(slab, Layers.ConcreteFill));
             d.L(slab[0], slab[1], Layers.Concrete); d.L(slab[3], slab[2], Layers.Concrete);
             Break(d, slab[0], slab[3]); Break(d, slab[1], slab[2]);
@@ -647,17 +680,17 @@ public static class ColumnSheet
                 {
                     double hw = (alongV ? cap.DropH : cap.DropB) / 2 * k;
                     yd = Y(st.Z1 - st.SlabDepth - cap.DropT);
-                    var dp = new[] { new P2(-hw, yd), new P2(hw, yd), new P2(hw, ys), new P2(-hw, ys) };
+                    var dp = new[] { new P2(-hw + dt, yd), new P2(hw + dt, yd), new P2(hw + dt, ys), new P2(-hw + dt, ys) };
                     d.Add(new Hatch(dp, Layers.ConcreteFill));
                     d.Add(new PLine(dp, true, Layers.Concrete));
                 }
                 if (cap.HasHead)
                 {
                     double hw = (alongV ? cap.H : cap.B) / 2 * k;
-                    var hd = new[] { new P2(lo, yj), new P2(hi, yj), new P2(hw, yd), new P2(-hw, yd) };
+                    var hd = new[] { new P2(lo + dj, yj), new P2(hi + dj, yj), new P2(hw + dt, yd), new P2(-hw + dt, yd) };
                     d.Add(new Hatch(hd, Layers.ConcreteFill));
                     d.Add(new PLine(hd, false, Layers.Concrete));
-                    d.L(new P2(-hw, yd), new P2(lo, yj), Layers.Concrete);
+                    d.L(new P2(-hw + dt, yd), new P2(lo + dj, yj), Layers.Concrete);
                 }
             }
             Lvl(st.Z1, st.TopName);
@@ -666,15 +699,15 @@ public static class ColumnSheet
             if (i == 0 || s.Storeys[i - 1].Sec.Key != st.Sec.Key)
             {
                 double yk = yb + 2.5;
-                if (lo < -0.3) d.Add(new Dim(new P2(lo, yk), new P2(0, yk), 0, es, Layers.Dim));
-                if (hi > 0.3) d.Add(new Dim(new P2(0, yk), new P2(hi, yk), 0, es, Layers.Dim));
+                if (lo < -0.3) d.Add(new Dim(new P2(lo + db, yk), new P2(db, yk), 0, es, Layers.Dim));
+                if (hi > 0.3) d.Add(new Dim(new P2(db, yk), new P2(hi + db, yk), 0, es, Layers.Dim));
             }
 
             // shufrat brenda konturit (e para dhe e fundit e çdo bashkësie)
             foreach (var set in st.Long)
                 foreach (var kk in new[] { 0, set.Count - 1 }.Distinct())
                 {
-                    var pts = set.Curve.Select(q => { var l = s.Local(q + set.Offset(kk)); return new P2(Hz(l) * k, Y(l.Z)); }).ToList();
+                    var pts = set.Curve.Select(q => { var l = s.Local(q + set.Offset(kk)); return new P2(Hz(l) * k + D(l.Z), Y(l.Z)); }).ToList();
                     d.Add(new PLine(pts, false, Layers.Bar));
                 }
             // kapiteli: dy shufrat më afër rrafshit të pamjes + stafat me gjerësinë e tyre
@@ -684,14 +717,14 @@ public static class ColumnSheet
                 if (set.Role == BarRole.Stirrup)
                 {
                     double zz = Y(loc[0].Z);
-                    d.L(new P2(loc.Min(q => Hz(q)) * k, zz), new P2(loc.Max(q => Hz(q)) * k, zz), Layers.BarThin);
+                    d.L(new P2(loc.Min(q => Hz(q)) * k + D(loc[0].Z), zz), new P2(loc.Max(q => Hz(q)) * k + D(loc[0].Z), zz), Layers.BarThin);
                     continue;
                 }
                 var top = loc[2];
                 var off = alongV ? top.X - st.Sec.Center.X : top.Y - st.Sec.Center.Y;
                 var rad = new P2(top.X - st.Sec.Center.X, top.Y - st.Sec.Center.Y).Len;
                 if (Math.Abs(off) > 0.05 * rad + 5) continue;        // vetëm shufrat në rrafshin e pamjes
-                d.Add(new PLine(loc.Select(q => new P2(Hz(q) * k, Y(q.Z))).ToList(), false, Layers.Bar));
+                d.Add(new PLine(loc.Select(q => new P2(Hz(q) * k + D(q.Z), Y(q.Z))).ToList(), false, Layers.Bar));
             }
             // stafat
             var zset = new HashSet<long>();
@@ -708,7 +741,7 @@ public static class ColumnSheet
                     if (!zset.Add((long)Math.Round(z / 5))) continue;
                     // spiralja: gjysma e përparme e spirës duket si vijë e pjerrët me ngritje s/2
                     double z2 = set.IsSpiral && j < set.Count - 1 ? z + set.Spacing / 2 : z;
-                    d.L(new P2(ex0, Y(z)), new P2(ex1, Y(z2)), Layers.BarThin);
+                    d.L(new P2(ex0 + D(z), Y(z)), new P2(ex1 + D(z2), Y(z2)), Layers.BarThin);
                 }
 
             // zonat e stafave: zinxhir i vazhdueshëm Z0 → Z1 (kufijtë në cm të plotë) + etiketa
@@ -747,8 +780,16 @@ public static class ColumnSheet
             }
         }
 
-        // aksi i kolonës: vijë pikë-vijë në gjithë lartësinë
-        d.L(new P2(0, Y(s.FoundBot) - 3), new P2(0, Y(s.Top) + 3), Layers.Grid);
+        // aksi i kolonës: vijë pikë-vijë në gjithë lartësinë (kolona e pjerrët: thyhet te soletat)
+        if (!s.Inclined) d.L(new P2(0, Y(s.FoundBot) - 3), new P2(0, Y(s.Top) + 3), Layers.Grid);
+        else
+        {
+            var zk = new List<double> { s.FoundBot - 3 / k };
+            zk.AddRange(s.Storeys.Select(t => t.Z0));
+            zk.Add(s.Top); zk.Add(s.Top + 3 / k);
+            d.Add(new PLine(zk.Select(z => new P2(D(z), Y(z))).ToList(), false, Layers.Grid));
+            InclineMarks(d, s, D, Y, Ext, es);
+        }
 
         // shenjat e prerjeve: numri në të dy anët
         cutY = new Dictionary<int, double>();
@@ -757,7 +798,9 @@ public static class ColumnSheet
             // shenja në katin e mesit të grupit (KATI 3 ÷ KATI 10 → KATI 6): prerjet shpërndahen në gjithë kolonën
             var mid = c.Storeys[(c.Storeys.Count - 1) / 2];
             double yc = Y(mid == c.First ? c.Z : Columns.CutZ(mid, r));
-            var (lo, hi) = Ext(mid);
+            var (lo0, hi0) = Ext(mid);
+            double dc = D(mid == c.First ? c.Z : Columns.CutZ(mid, r));
+            var (lo, hi) = (lo0 + dc, hi0 + dc);
             cutY[c.No] = yc;
             d.L(new P2(hi + 1, yc), new P2(hi + 6, yc), Layers.Title);
             d.L(new P2(lo - 6, yc), new P2(lo - 1, yc), Layers.Title);
@@ -779,6 +822,49 @@ public static class ColumnSheet
     }
 
     static string Sections(ColumnStack s) => string.Join(", ", s.Storeys.Select(t => t.Sec.Label).Distinct());
+
+    /// <summary>
+    /// Kolona e pjerrët: për çdo pjesë me të njëjtën pjerrësi, harku "θ = 10.0°" ndaj vertikales te baza e pjesës
+    /// dhe kuota horizontale e zhvendosjes së boshtit në majë të saj.
+    /// </summary>
+    static void InclineMarks(Drawing d, ColumnStack s, Func<double, double> D, Func<double, double> Y,
+                             Func<Storey, (double Lo, double Hi)> Ext, int es)
+    {
+        int i = 0;
+        while (i < s.Storeys.Count)
+        {
+            var st = s.Storeys[i];
+            if (!st.Inclined) { i++; continue; }
+            var rate = st.Lean / st.Height;
+            int j = i;
+            while (j + 1 < s.Storeys.Count && s.Storeys[j + 1].Inclined && (s.Storeys[j + 1].Lean / s.Storeys[j + 1].Height - rate).Len < 1e-6) j++;
+            double za = st.Z0, zb = s.Storeys[j].Z1;
+            var a = new P2(D(za), Y(za)); var b = new P2(D(zb), Y(zb));
+            double hgt = b.Y - a.Y;
+            bool right = b.X >= a.X;
+            // vertikalja e referencës te faqja në anën larg pjerrësisë (jashtë betonit), harku nga faqja te vertikalja
+            var (lo, hi) = Ext(st);
+            double fx = right ? lo : hi;
+            var f0 = new P2(fx + a.X, a.Y); var f1 = new P2(fx + b.X, b.Y);
+            var up = new P2(0, 1); var ax = (f1 - f0).Unit;
+            double rad = Math.Min(16, hgt * 0.35);
+            d.L(f0, f0 + up * (rad + 3), Layers.Thin);
+            double a0 = Math.Atan2(ax.Y, ax.X), a1 = Math.PI / 2;
+            int n = 12;
+            var arc = Enumerable.Range(0, n + 1).Select(q => { double t = a0 + (a1 - a0) * q / n; return f0 + new P2(Math.Cos(t), Math.Sin(t)) * rad; }).ToList();
+            d.Add(new PLine(arc, false, Layers.Dim));
+            d.T(f0 + new P2(right ? -0.8 : 0.8, rad), 1.8, $"θ = {Num.F(st.ThetaDeg, "0.0")}°", Layers.Text,
+                right ? HA.Right : HA.Left, VA.Middle);
+            // zhvendosja horizontale e boshtit në majë të pjesës së pjerrët
+            if (Math.Abs(b.X - a.X) > 0.5)
+            {
+                double yd = b.Y + 3;
+                d.L(new P2(a.X, b.Y - 2), new P2(a.X, yd + 1), Layers.Thin);
+                d.Add(new Dim(new P2(Math.Min(a.X, b.X), yd), new P2(Math.Max(a.X, b.X), yd), 0, es, Layers.Dim));
+            }
+            i = j + 1;
+        }
+    }
 
     /// <summary>Zhvendosjet e vogla (kthesa) zmadhohen që të duken në 1:50 / 1:75.</summary>
     static double Wx(double w, double k) => Math.Abs(w) < 1 ? 0 : Math.Sign(w) * Math.Max(1.2, Math.Abs(w) * k);
@@ -804,7 +890,7 @@ public static class ColumnSheet
             $"Betoni {i.Concrete}; çeliku {i.Steel}. EN 1992-1-1 (EC2) dhe EN 1998-1 (EC8), klasa {r.Class}.",
             $"Shtresa mbrojtëse e kolonave c = {Num.F(i.CoverColumn / 10)} cm.",
             $"Mbivendosja mbi soletë l0 = {Num.F(r.Lap(dMain) / 10)} cm për Ø{dMain} (EC2 8.7.3, α6 = {Num.F(r.LapAlpha6)}), kthesa 1:{Num.F(r.CrankSlope)} brenda nyjes.",
-            "Stafat të mbyllura, grep 135° me krah 10Ø (EC8 5.6.1); çdo shufër gjatësore në qoshe stafe ose në hark.",
+            "Stafat të mbyllura, grep 135° me krah 10Ø (EC8 5.6.1); grepat alternohen në qoshe nga stafa në stafë; çdo shufër gjatësore në qoshe stafe ose në hark.",
             "Zonat kritike lcr (EC8) sipas pamjes; stafat vazhdojnë edhe brenda nyjes.",
             g.Rep.OnTransferBeam
                 ? "Kati i parë ankorohet me këmbë në traun transferues, mbi armaturën e poshtme të traut; në katin e fundit shufrat kthehen në soletë (EC2 8.4.4)."
@@ -814,9 +900,12 @@ public static class ColumnSheet
             n.Add($"Spiralja e vazhdueshme nga rrotulla me hapin e zonave; në fund dhe në krye të çdo kati {Num.F(r.SpiralEndTurns)} spira të sheshta; " +
                   "vazhdimi i spirales me mbivendosje 1 spirë dhe grepa 135° (EC8 5.4.3.2.2(8): αs = 1 − s/2D0).");
         if (st0.Any(t => t.Stirrups.Any(x => x.Shape == "rreth")))
-            n.Add($"Stafat rrethore mbivendosen {Num.Cm(SectionDesign.CircleLap(dst))} cm (≥ 25Ø, ≥ 15 cm) dhe mbyllen me grepa 135°; mbivendosjet alternohen.");
+            n.Add($"Stafat rrethore mbivendosen {Num.Cm(SectionDesign.CircleLap(dst))} cm (≥ 25Ø, ≥ 15 cm – praktikë) dhe mbyllen me grepa 135°; mbivendosjet alternohen.");
         if (st0.Any(t => t.Long.Any(x => x.Comment.Contains("ankera"))))
             n.Add("Te ndryshimi i prerjes > 7.5 cm shufrat poshtë mbyllen në nyje; kati sipër fillon me ankera l0 poshtë + l0 sipër soletës.");
+        if (g.Rep.Inclined && st0.FirstOrDefault(t => t.Inclined) is { } ti)
+            n.Add($"Kolona e pjerrët θ = {Num.F(ti.ThetaDeg, "0.0")}° ({string.Join(", ", st0.Where(t => t.Inclined).Select(t => t.BaseName))}): shufrat sipas boshtit, " +
+                  "kthehen te soleta ku ndryshon pjerrësia; stafat horizontale me hap vertikal s·cosθ.");
         if (st0.Any(t => t.Capital is not null))
             n.Add("Kapiteli/pllaka e trashësimit betonohen bashkë me soletën; stafat e kolonës vazhdojnë deri në soletë.");
         n.Add($"Shufrat priten nga shufra {Num.F(r.StockLength / 1000)} m sipas planit të prerjes (≤ {Num.F(r.MaxBarLength / 1000)} m).");

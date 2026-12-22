@@ -83,6 +83,8 @@ public sealed class Urim
     public double Tc { get; set; } = 0.5;
     /// <summary>Kolonat rrethore me spirale në vend të rrathëve (përndryshe vetëm kur tipi përmban "spiral" ose VKHEKUR "SP Ø8/7.5").</summary>
     public bool Spiral { get; set; } = false;
+    /// <summary>Tabela e hekurit me kolonën "Kodi" (kodi i formës BS 8666). Si parazgjedhje jo (fletët si Union Bank).</summary>
+    public bool ShapeCodes { get; set; } = false;
     /// <summary>Spirat e sheshta shtesë në çdo skaj të spirales (ankorimi, praktikë / EC2 8.5).</summary>
     public double SpiralEndTurns { get; set; } = 1.5;
     /// <summary>Kontrolli kolonë e fortë – tra i dobët ΣMRc ≥ 1.3·ΣMRb (EC8 4.4.2.3(4)).</summary>

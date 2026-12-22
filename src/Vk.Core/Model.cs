@@ -138,6 +138,14 @@ public sealed class RebarSet
     public string Mark { get; set; } = "";
     /// <summary>"" = nga Revit (i modeluar), "auto" = rregullat VK, "dore" = i futur me dorë në AutoCAD (VKHEKUR).</summary>
     public string Origin { get; set; } = "";
+    /// <summary>
+    /// Stafat: grepat 135° (te rrethi mbivendosja) alternohen nga stafa në stafë – stafa k ka grepat në qoshen
+    /// (q0 + k) mod n, ku q0 është qoshja e stafës së parë (në prerje: lart-majtas). Shih <see cref="HookCorner"/>.
+    /// </summary>
+    public bool HooksAlternate { get; set; }
+
+    /// <summary>Indeksi i qoshes së grepave të stafës k (0..Count-1) ndër n qoshet e mundshme, duke nisur nga q0.</summary>
+    public int HookCorner(int k, int n, int q0 = 0) => n <= 0 ? 0 : HooksAlternate ? (q0 + k) % n : q0 % n;
 
     [JsonIgnore] public double BarLength => Length > 0 ? Length : CurveLength;
     /// <summary>

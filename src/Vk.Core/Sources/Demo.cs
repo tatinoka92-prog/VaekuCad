@@ -94,9 +94,9 @@ public static class Demo
             Name = "DEMO-K", Object = "MODELET E KOLONAVE – PROVË E PLUGINIT", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
-        double[] gx = { 0, 7000, 14000, 21000 }, gy = { 0, 6000, 12000, 18000, 24000, 30000 };
-        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 31500) });
-        string[] L = { "A", "B", "C", "D", "E", "F" };
+        double[] gx = { 0, 7000, 14000, 21000 }, gy = { 0, 6000, 12000, 18000, 24000, 30000, 36000 };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 37500) });
+        string[] L = { "A", "B", "C", "D", "E", "F", "G" };
         for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = L[i], A = new P2(-1500, gy[i]), B = new P2(22500, gy[i]) });
         double zf = -500;
         p.Levels.Add(new Level { Name = "THEMELI", Elev = zf });
@@ -110,7 +110,7 @@ public static class Demo
         p.Elements.Add(new Element
         {
             Id = "F1", Cat = Cat.Foundation, Type = "Radier 70", B = 700,
-            Outline = new() { new P3(-1500, -1500, zf), new P3(22500, -1500, zf), new P3(22500, 31500, zf), new P3(-1500, 31500, zf) },
+            Outline = new() { new P3(-1500, -1500, zf), new P3(22500, -1500, zf), new P3(22500, 37500, zf), new P3(-1500, 37500, zf) },
         });
         int id = 1;
         Profile Poly(params double[] xy) { var pr = new Profile { Kind = ShapeKind.Polygon }; for (int k = 0; k < xy.Length; k += 2) pr.Outline.Add(new P2(xy[k], xy[k + 1])); return pr; }
@@ -185,29 +185,35 @@ public static class Demo
             (gx[1], gy[5], "mbështetje tra transferues", f => Rect(500, 600), f => default, 0, f => null),
             ((gx[1] + gx[2]) / 2, gy[5], "mbi tra transferues", f => Rect(400, 400), f => default, 0, f => null),
             (gx[2], gy[5], "mbështetje tra transferues", f => Rect(500, 600), f => default, 0, f => null),
+            // rreshti G: kolona 50x50 e pjerrët 10° sipas x në dy katet e para (maja zhvendoset H·tan10°), pastaj vertikale
+            (gx[0], gy[6], "e pjerrët 10°", f => Rect(500, 500), f => default, 0, f => null),
         };
+        // zhvendosja e boshtit të kolonës së pjerrët në kuotën e nivelit f
+        double Lean(int f) => Enumerable.Range(0, Math.Min(f, 2)).Sum(j => (lv[j + 1] - lv[j]) * Math.Tan(10 * Math.PI / 180));
         foreach (var m in models)
             for (int f = m.Name == "mbi tra transferues" ? 1 : 0; f < floors; f++)
             {
                 var pr = m.Prof(f);
                 var sec = Section.Of(new Element { Profile = pr });
                 var off = m.Off(f);
+                var off2 = off;
+                if (m.Name.StartsWith("e pjerrët")) { off = new P2(Lean(f), 0); off2 = new P2(Lean(f + 1), 0); }
                 double area = sec.Area;
                 double asReq = Math.Round(area * (0.014 - 0.0015 * f));
                 double nEd = Math.Round(Trib(gx, m.X) * Trib(gy, m.Y) / 1e6 * QSeismic * (floors - f));
                 p.Elements.Add(new Element
                 {
                     Id = $"C{id++}", Cat = Cat.Column, Type = $"K {m.Name}", B = sec.B, H = sec.H, Profile = pr, Angle = m.Ang,
-                    P1 = new P3(m.X + off.X, m.Y + off.Y, lv[f]), P2 = new P3(m.X + off.X, m.Y + off.Y, lv[f + 1]),
+                    P1 = new P3(m.X + off.X, m.Y + off.Y, lv[f]), P2 = new P3(m.X + off2.X, m.Y + off2.Y, lv[f + 1]),
                     BaseLevel = p.Levels[f].Name, TopLevel = p.Levels[f + 1].Name,
                     Req = new Requirement { AsLong = asReq, NEd = nEd, NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
                     Capital = m.Cap(f),
                 });
             }
-        // rreshtat A, B, D: trarë 30x50; rreshti C: soletë pa trarë (h = 25) me kapitele
+        // rreshtat A, B, D, E, G: trarë 30x50; rreshti C: soletë pa trarë (h = 25) me kapitele
         for (int f = 1; f <= floors; f++)
         {
-            foreach (var y in new[] { gy[0], gy[1], gy[3], gy[4] }) p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, B = 300, H = 500, Req = BeamReq(), P1 = new P3(gx[0], y, lv[f]), P2 = new P3(gx[^1], y, lv[f]) });
+            foreach (var y in new[] { gy[0], gy[1], gy[3], gy[4], gy[6] }) p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, B = 300, H = 500, Req = BeamReq(), P1 = new P3(gx[0], y, lv[f]), P2 = new P3(gx[^1], y, lv[f]) });
             // rreshti F: te KATI 1 trau transferues 50x90 (F/2–F/3) mban kolonën 40x40; katet e tjera 30x50
             if (f == 1)
             {

@@ -278,7 +278,7 @@ public static class ColumnDetailer
         var set = new RebarSet
         {
             Id = $"{st.Col.Id}-L{++k}{tag}",
-            Dia = d, Count = cnt, Shape = shape, Curve = pts,
+            Dia = d, Count = cnt, Shape = shape, Curve = s.Follow(pts),
             Dist = cnt > 1 ? s.GlobalDir(step.X * (cnt - 1), step.Y * (cnt - 1), 0) : new P3(0, 0, 0),
             Spacing = cnt > 1 ? Math.Round(step.Len) : 0,
             Comment = $"{st.Col.Mark} {st.BaseName}{(tag.Length > 0 ? " ankera" : "")}".Trim(), Partition = "G1-KOLONA",
@@ -329,7 +329,7 @@ public static class ColumnDetailer
             }
             var set = new RebarSet
             {
-                Id = $"{up.Col.Id}-A{++k}", Dia = nb, Count = 1, Shape = f.Straight ? "drejt" : "L", Curve = pts,
+                Id = $"{up.Col.Id}-A{++k}", Dia = nb, Count = 1, Shape = f.Straight ? "drejt" : "L", Curve = s.Follow(pts),
                 Comment = $"{up.Col.Mark} {up.BaseName} ankera".Trim(), Partition = "G1-KOLONA",
             };
             FixLength(set, r);
@@ -602,6 +602,17 @@ public static class ColumnDetailer
             }
         }
 
+        // kolona e pjerrët: stafat horizontale (praktikë); kufijtë e hapit vlejnë sipas boshtit (s/cosθ), prandaj hapi
+        // vertikal = s·cosθ, rrumbullakuar poshtë në 5 mm
+        if (st.Inclined && manual is null)
+        {
+            double ct = st.CosTheta;
+            double V(double x) => x <= 0 ? x : Math.Max(50, Num.Down(x * ct, 5));
+            z = z with { SCrit = V(z.SCrit), SNormal = V(z.SNormal), SLap = V(z.SLap) };
+            sTop = V(sTop); sJ = V(sJ);
+            log.Add($"Kolona te {s.Where} {st.BaseName}: e pjerrët θ = {st.ThetaDeg:0.0}° – hapat vertikalë të stafave = s·cosθ ({Num.F(z.SCrit / 10, "0.#")}/{Num.F(z.SNormal / 10, "0.#")} cm).");
+        }
+
         // zonat: [mbivendosja] + kritike poshtë | mes | kritike lart + nyja; hapat të njëpasnjëshëm pa boshllëqe
         double f = r.FirstStirrup;
         double zA = st.Z0 + f, zD = st.Z1 - f;
@@ -679,8 +690,10 @@ public static class ColumnDetailer
                 var set = new RebarSet
                 {
                     Id = $"{st.Col.Id}-S{++k}", Dia = d, Count = cnt, Spacing = zn.s, Shape = sp ? "spirale" : hp.Round ? "rreth" : "stafe",
-                    Curve = pts, Dist = new P3(0, 0, len), Partition = "G1-KOLONA",
+                    // kolona e pjerrët: qendra e stafave ndjek boshtin (zhvendosja nga stafa e parë te e fundit)
+                    Curve = pts, Dist = s.Global(0, 0, zn.z1) - s.Global(0, 0, zn.z0), Partition = "G1-KOLONA",
                     Comment = $"{st.Col.Mark} {st.BaseName}".Trim(),
+                    HooksAlternate = !sp,
                 };
                 if (sp)
                 {

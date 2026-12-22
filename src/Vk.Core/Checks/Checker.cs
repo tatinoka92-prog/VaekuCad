@@ -290,7 +290,7 @@ public static class Checker
         // 10. prerja (MIDAS Asw/s)
         if (st.Col.Req is { AsShear: > 0 } q && st.Stirrups.Count > 0)
         {
-            double sMin = st.Stirrups.Min(x => SpacingOf(x));
+            double sMin = st.Stirrups.Min(x => SpacingOf(x)) / st.CosTheta;
             double legs = Math.Min(Legs(hoops, true), Legs(hoops, false));
             double asw = legs * Urim.Area(dst) / Math.Max(sMin, 1) * 1000;
             ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {q.AsShear:0} mm²/m", asw >= q.AsShear - 1,
@@ -442,7 +442,7 @@ public static class Checker
         for (int k = 1; k < zs.Count; k++)
         {
             double m = (zs[k] + zs[k - 1]) / 2;
-            if (m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr) sCrit = Math.Max(sCrit, zs[k] - zs[k - 1]);
+            if (m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr) sCrit = Math.Max(sCrit, (zs[k] - zs[k - 1]) / st.CosTheta);
         }
         if (sCrit <= 0) return;
         double nMin = st.Col.Req is { NEdMin: > 0 } q0 ? q0.NEdMin : st.Col.Req?.NEd ?? 0;
@@ -476,7 +476,7 @@ public static class Checker
                             .Distinct().OrderBy(z => z).ToList();
         double j0 = st.Z1 - jd, gap = 0;
         for (int k = 1; k < zs.Count; k++)
-            if (zs[k] > j0 && zs[k - 1] < st.Z1) gap = Math.Max(gap, zs[k] - zs[k - 1]);       // hapat që prekin nyjen
+            if (zs[k] > j0 && zs[k - 1] < st.Z1) gap = Math.Max(gap, (zs[k] - zs[k - 1]) / st.CosTheta);   // hapat që prekin nyjen (sipas boshtit)
         if (gap <= 0) return;
         double b0 = st.Sec.MinThickness - 2 * cover - dst;
         double lim = Math.Min(Eurocode.CritSpacing(b0, dMax, r.Class), r.Class == Ductility.DCH ? 125 : 175);
@@ -571,9 +571,12 @@ public static class Checker
         var lz = Columns.LapZone(s, i);
         double lapTop = lz?.Top ?? st.Z0;
         double critGap = 0, normGap = 0, critLim = sc, normLim = scl, lapGap = 0;
+        // kolona e pjerrët: stafat horizontale, hapi matet sipas boshtit = hapi vertikal / cosθ
+        double ct = st.CosTheta, vMax = 0;
         for (int k = 1; k < zs.Count; k++)
         {
-            double g = zs[k] - zs[k - 1], m = (zs[k] + zs[k - 1]) / 2;
+            double g = (zs[k] - zs[k - 1]) / ct, m = (zs[k] + zs[k - 1]) / 2;
+            vMax = Math.Max(vMax, zs[k] - zs[k - 1]);
             bool crit = all || m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr;
             double lim = crit ? sc : scl;
             if (m < lapTop && dMax > 14) lim = Math.Min(lim, 0.6 * scl);   // EC2 9.5.3(4) mbivendosja
@@ -587,6 +590,12 @@ public static class Checker
         if (!all)
             ec.Lines.Add(new("Hapi i stafave jashtë zonës kritike", "EC2 9.5.3(3)(4)", $"{normGap:0} mm", $"≤ {normLim:0} mm",
                 normGap <= normLim + 5, $"stafa Ø{dst}/{Num.Down(normLim, 25) / 10:0.#} në mes"));
+        if (st.Inclined)
+        {
+            bool ok = critGap <= critLim + 5 && (all || normGap <= normLim + 5);
+            ec.Lines.Add(new($"Kolona e pjerrët θ = {st.ThetaDeg:0.0}°: hapi sipas boshtit s/cosθ (stafa horizontale)", "EC2 9.5.3, praktikë",
+                $"s = {vMax:0} → {vMax / ct:0} mm", "hapat më sipër me s/cosθ", ok, "ul hapin vertikal në s·cosθ"));
+        }
         if (lz is { } lzv)
         {
             // EC8 5.6.3(3)c: s ≤ min(h/4; 100) në gjithë mbivendosjen; (4): një degë Ast ≥ s·dbL/50·fyld/fywd
@@ -606,7 +615,7 @@ public static class Checker
         if (low.Count > 0 && (i == 0 || r.Class == Ductility.DCH))
         {
             var hs = low.Select(x => Restraint.FromPolyline(x.Curve.Select(q => s.Local(q)).Select(q => new P2(q.X, q.Y)).ToList())).ToList();
-            double sp = SpacingOf(low[0]);
+            double sp = SpacingOf(low[0]) / st.CosTheta;   // kolona e pjerrët: sipas boshtit
             double w = SectionDesign.OmegaWd(st.Sec, hs, dst, sp, cover, r);
             double wmin = i == 0 ? ColumnDesign.OmegaMin(r.Class) : 0.08;
             ec.Lines.Add(new("ωwd në zonën kritike", r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(8)" : "EC8 5.4.3.2.2(8)", $"{w:0.000}", $"≥ {wmin:0.00}",

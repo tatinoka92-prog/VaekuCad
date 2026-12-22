@@ -11,12 +11,15 @@ public static class Blocks
 
     /// <summary>TABELA E HEKURIT: Nr | Skica | Ø | L | n/el | El. | Gjithsej | L tot.</summary>
     /// <summary>Tabela e hekurit; me skip/take vizatohet vetëm një pjesë e rreshtave (tabela e ndarë në dy kolona).</summary>
-    public static Drawing BarTable(BarSchedule s, string title, string elementWord = "kol.", int skip = 0, int take = int.MaxValue)
+    /// <summary>Me <paramref name="codes"/> shtohet kolona "Kodi" (kodi i formës BS 8666) pas skicës.</summary>
+    public static Drawing BarTable(BarSchedule s, string title, string elementWord = "kol.", int skip = 0, int take = int.MaxValue, bool codes = false)
     {
         var d = new Drawing("tabela");
         var rows = s.Rows.Skip(skip).Take(take).ToList();
-        double[] w = { 7, 36, 8, 11, 10, 9, 11, 13 };
-        string[] head = { "Nr", "Skica (cm)", "Ø", "L (cm)", "n/" + elementWord, "Elem.", "Gjithsej", "L tot (m)" };
+        double[] w = codes ? new double[] { 7, 36, 8, 8, 11, 10, 9, 11, 13 } : new double[] { 7, 36, 8, 11, 10, 9, 11, 13 };
+        string[] head = codes
+            ? new[] { "Nr", "Skica (cm)", "Kodi", "Ø", "L (cm)", "n/" + elementWord, "Elem.", "Gjithsej", "L tot (m)" }
+            : new[] { "Nr", "Skica (cm)", "Ø", "L (cm)", "n/" + elementWord, "Elem.", "Gjithsej", "L tot (m)" };
         double W = w.Sum(), rh = 9.5, hh = 8;
         double y = 0;
         d.T(new P2(0, y + 3), 3.0, title, Layers.Title, HA.Left, VA.Bottom, 0, true);
@@ -39,11 +42,14 @@ public static class Blocks
             x += w[0];
             DrawSketch(d, r, new Box(x + 2, y - rh + 1.6, x + w[1] - 2, y - 2.6));
             x += w[1];
-            string[] cells =
+            var cl = new List<string>();
+            if (codes) cl.Add(r.Code.Length > 0 ? r.Code : "99");
+            cl.AddRange(new[]
             {
                 "Ø" + Num.F(r.Dia), Num.Cm(r.LengthMm), r.PerElement.ToString(), r.Elements.ToString(),
                 r.Total.ToString(), Num.F(r.TotalM, "0.00"),
-            };
+            });
+            var cells = cl.ToArray();
             for (int i = 0; i < cells.Length; i++)
             {
                 d.T(new P2(x + w[i + 2] / 2, ym), TH, cells[i], Layers.Text, HA.Center, VA.Middle);
@@ -98,7 +104,7 @@ public static class Blocks
             if (r.Shape == "spirale")
             {
                 // spiralja: pa grepa; Ø e jashtme dhe emri
-                d.T(new P2(bb.Center.X, bb.MaxY + 0.4), 1.5, "Ø" + Num.Cm(Math.Round(b.W + r.Dia)), Layers.Text, HA.Center, VA.Bottom);
+                d.T(new P2(bb.Center.X, bb.MaxY + 0.4), 1.5, "Ø" + Num.Cm5(b.W + r.Dia), Layers.Text, HA.Center, VA.Bottom);
                 d.T(new P2(cell.MaxX, cell.MinY), 1.5, "spirale (rrotull)", Layers.Text, HA.Right, VA.Bottom);
                 return;
             }
@@ -117,9 +123,9 @@ public static class Blocks
             d.L(q + new P2(0.5, 0), q + new P2(0.5, 0) + into * 2.0, Layers.Bar);
             if (rect || n > 8)
             {
-                double ow = Math.Round(b.W + r.Dia), oh = Math.Round(b.H + r.Dia);
-                d.T(new P2(bb.Center.X, bb.MaxY + 0.4), 1.5, Num.Cm(ow), Layers.Text, HA.Center, VA.Bottom);
-                d.T(new P2(bb.MaxX + 0.6, bb.Center.Y), 1.5, Num.Cm(oh), Layers.Text, HA.Left, VA.Middle);
+                double ow = b.W + r.Dia, oh = b.H + r.Dia;
+                d.T(new P2(bb.Center.X, bb.MaxY + 0.4), 1.5, Num.Cm5(ow), Layers.Text, HA.Center, VA.Bottom);
+                d.T(new P2(bb.MaxX + 0.6, bb.Center.Y), 1.5, Num.Cm5(oh), Layers.Text, HA.Left, VA.Middle);
             }
             else
             {
@@ -134,7 +140,7 @@ public static class Blocks
                     var m = (a + e) / 2; var nn = (e - a).Unit.Perp; if (nn.Dot(m - pc) < 0) nn = nn * -1;
                     double lo = (outer[(i + 1) % n] - outer[i]).Len;
                     bool horiz = Math.Abs(nn.Y) > 0.7;
-                    d.T(m + nn * 0.5, 1.3, Num.Cm(lo), Layers.Text, horiz ? HA.Center : nn.X > 0 ? HA.Left : HA.Right,
+                    d.T(m + nn * 0.5, 1.3, Num.Cm5(lo), Layers.Text, horiz ? HA.Center : nn.X > 0 ? HA.Left : HA.Right,
                         horiz ? (nn.Y > 0 ? VA.Bottom : VA.Top) : VA.Middle);
                 }
             }
@@ -159,15 +165,49 @@ public static class Blocks
         // këmbët/kthimet horizontale (z e njëjtë) vizatohen vertikalisht në skicë
         pts = sk.Select(Map).ToList();
         d.Add(new PLine(pts, false, Layers.Bar));
+        // brinjët në 5 mm; diferenca nga L (shumëfish i 5 cm) shkon te brinja më e gjatë, që shuma të jetë L
+        var seg = Enumerable.Range(1, sk.Count - 1).Select(i => Num.Round((sk[i] - sk[i - 1]).Len, 5)).ToList();
+        if (seg.Count > 0)
+        {
+            int li = seg.IndexOf(seg.Max());
+            double diff = r.LengthMm - seg.Sum();
+            if (Math.Abs(diff) <= 75) seg[li] += diff;              // L lart në 5 cm (≤ 50) + rrumbullakimi i brinjëve
+            // copat e shkurtra pa etiketë (p.sh. kolona e pjerrët: deri te kthimi në soletë) shtohen te brinja fqinje
+            // me pothuajse të njëjtin drejtim, që shuma e etiketave të mbetet L
+            for (int j = 0; j < seg.Count; j++)
+            {
+                if (seg[j] >= 100 || seg[j] <= 0) continue;
+                var vj = sk[j + 1] - sk[j];
+                if (vj.Len < 1e-6) continue;
+                int best = -1; double bc = Math.Cos(20 * Math.PI / 180);
+                foreach (var nb in new[] { j - 1, j + 1 })
+                {
+                    if (nb < 0 || nb >= seg.Count || seg[nb] < 100) continue;
+                    var vn = sk[nb + 1] - sk[nb];
+                    double c = vj.Dot(vn) / (vj.Len * vn.Len);
+                    if (c > bc) { bc = c; best = nb; }
+                }
+                if (best >= 0) { seg[best] += seg[j]; seg[j] = 0; }
+            }
+        }
         for (int i = 1; i < sk.Count; i++)
         {
-            double l = (sk[i] - sk[i - 1]).Len;
+            double l = seg[i - 1];
             if (l < 100) continue;                                   // kthesa: pa etiketë
             var m = (pts[i] + pts[i - 1]) / 2;
             bool horiz = Math.Abs(pts[i].Y - pts[i - 1].Y) < 0.3;
-            if (horiz) d.T(m + new P2(0, 0.5), 1.5, Num.Cm(l), Layers.Text, HA.Center, VA.Bottom);
-            else d.T(m + new P2(0.6, 0), 1.5, Num.Cm(l), Layers.Text, HA.Left, VA.Middle);
+            // kthesa e brendshme (e pjerrët në realitet, jo këmbë/kthim): etiketa majtas saj, mbi brinjën kryesore
+            var rv = sk[i] - sk[i - 1];
+            bool crank = i > 1 && i < sk.Count - 1 && Math.Abs(rv.X) > 1 && Math.Abs(rv.Y) > 1;
+            if (horiz && !crank) d.T(m + new P2(0, 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Bottom);
+            else if (crank)
+            {
+                var lw = pts[i].Y < pts[i - 1].Y ? pts[i] : pts[i - 1];
+                d.T(new P2(Math.Min(pts[i].X, pts[i - 1].X) - 0.4, lw.Y + 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Right, VA.Bottom);
+            }
+            else d.T(m + new P2(0.6, 0), 1.5, Num.Cm5(l), Layers.Text, HA.Left, VA.Middle);
         }
+        if (r.Note.Length > 0) d.T(new P2(cell.MaxX, cell.MinY - 0.6), 1.3, r.Note, Layers.Text, HA.Right, VA.Bottom);
     }
 
     /// <summary>TABELA PËRMBLEDHËSE: Ø | L (m) | kg/m | Pesha (kg) + TOTALI.</summary>
@@ -339,7 +379,7 @@ public static class Blocks
         {
             var st = s.Storeys[0];
             // kontura e vërtetë (rreth, L, T…), e zmadhuar rreth qendrës kur del më e vogël se 1.2 mm
-            var pts = st.Sec.Outline.Select(q => M(s.Global(q.X, q.Y, 0).XY)).ToList();
+            var pts = st.Sec.Outline.Select(q => M(s.Global(q.X, q.Y, st.Z0).XY)).ToList();   // kolona e pjerrët: te baza
             var bb = Geo.BoundsOf(pts);
             double grow = Math.Max(1.2 / Math.Max(bb.W, 1e-6), 1.2 / Math.Max(bb.H, 1e-6));
             if (grow > 1) { var cc = bb.Center; pts = pts.Select(q => cc + (q - cc) * grow).ToList(); }

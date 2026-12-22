@@ -28,6 +28,15 @@ public sealed class Storey
     public double B => Sec.B;
     public double H => Sec.H;
     public double Height => Z1 - Z0;
+    /// <summary>
+    /// Kolona e pjerrët: zhvendosja horizontale e boshtit nga baza te maja e katit (global, mm); 0 kur kati është vertikal.
+    /// </summary>
+    public P2 Lean { get; init; }
+    public bool Inclined => Lean.Len > 0;
+    /// <summary>cosθ i boshtit të katit ndaj vertikales (1 për katin vertikal).</summary>
+    public double CosTheta => Inclined ? Height / Math.Sqrt(Height * Height + Lean.Dot(Lean)) : 1;
+    /// <summary>Këndi i boshtit ndaj vertikales (gradë).</summary>
+    public double ThetaDeg => Math.Acos(Math.Clamp(CosTheta, -1, 1)) * 180 / Math.PI;
 }
 
 /// <summary>Kolona e plotë në një pozicion plani (të gjithë katet njëri mbi tjetrin).</summary>
@@ -50,14 +59,75 @@ public sealed class ColumnStack
 
     public P2 Ux => new(Math.Cos(Angle), Math.Sin(Angle));
     public P2 Uy => Ux.Perp;
-    /// <summary>Koordinatat lokale (u sipas b, v sipas h, z).</summary>
-    public P3 Local(P3 p) { var d = p.XY - At; return new P3(d.Dot(Ux), d.Dot(Uy), p.Z); }
-    public P3 Global(double u, double v, double z) { var q = At + Ux * u + Uy * v; return new P3(q.X, q.Y, z); }
+    /// <summary>Ka të paktën një kat të pjerrët (boshti nuk është vertikal).</summary>
+    public bool Inclined { get; internal set; }
+    /// <summary>
+    /// Zhvendosja horizontale e boshtit në kuotën z ndaj At (global). Boshti thyhet te soletat ku ndryshon pjerrësia;
+    /// poshtë katit të parë (themeli) dhe sipër katit të fundit vazhdon me pjerrësinë e tyre. 0 për kolonat vertikale.
+    /// </summary>
+    public P2 Drift(double z)
+    {
+        var d = new P2(0, 0);
+        if (!Inclined) return d;
+        for (int i = 0; i < Storeys.Count; i++)
+        {
+            var st = Storeys[i];
+            if (!st.Inclined || st.Height <= 0) continue;
+            double t = (z - st.Z0) / st.Height;
+            if (i > 0) t = Math.Max(t, 0);
+            if (i < Storeys.Count - 1) t = Math.Min(t, 1);
+            d += st.Lean * t;
+        }
+        return d;
+    }
+    /// <summary>Qendra e boshtit (pika e vendosjes) në kuotën z.</summary>
+    public P2 AxisAt(double z) => At + Drift(z);
+    /// <summary>Zhvendosja e boshtit në koordinatat lokale (u, v).</summary>
+    public P2 DriftLocal(double z) { var d = Drift(z); return new P2(d.Dot(Ux), d.Dot(Uy)); }
+    /// <summary>
+    /// Koordinatat lokale (u sipas b, v sipas h, z). Te kolona e pjerrët u, v maten nga boshti në kuotën e pikës,
+    /// prandaj prerjet, shufrat dhe stafat duken si te kolona vertikale.
+    /// </summary>
+    public P3 Local(P3 p) { var d = p.XY - At - Drift(p.Z); return new P3(d.Dot(Ux), d.Dot(Uy), p.Z); }
+    public P3 Global(double u, double v, double z) { var q = At + Drift(z) + Ux * u + Uy * v; return new P3(q.X, q.Y, z); }
+    /// <summary>
+    /// Kolona e pjerrët: shton kulmet te soletat ku boshti thyhet, që shufra të ndjekë boshtin (kthim i lehtë te soleta).
+    /// Kolona vertikale: e njëjta listë.
+    /// </summary>
+    public List<P3> Follow(List<P3> pts)
+    {
+        if (!Inclined || pts.Count < 2) return pts;
+        var kinks = new List<double>();
+        for (int i = 1; i < Storeys.Count; i++)
+        {
+            var a = Storeys[i - 1]; var b = Storeys[i];
+            var ra = a.Height > 0 ? a.Lean / a.Height : new P2(0, 0);
+            var rb = b.Height > 0 ? b.Lean / b.Height : new P2(0, 0);
+            if ((ra - rb).Len > 1e-6) kinks.Add(b.Z0);
+        }
+        if (kinks.Count == 0) return pts;
+        var loc = pts.Select(Local).ToList();
+        var res = new List<P3> { pts[0] };
+        for (int i = 1; i < loc.Count; i++)
+        {
+            var a = loc[i - 1]; var b = loc[i];
+            foreach (var zk in (a.Z < b.Z ? kinks.OrderBy(z => z) : kinks.OrderByDescending(z => z)))
+            {
+                if ((zk - a.Z) * (zk - b.Z) >= 0 || Math.Abs(zk - a.Z) < 1 || Math.Abs(zk - b.Z) < 1) continue;
+                double t = (zk - a.Z) / (b.Z - a.Z);
+                res.Add(Global(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, zk));
+            }
+            res.Add(pts[i]);
+        }
+        return res;
+    }
     public P3 GlobalDir(double u, double v, double z) { var q = Ux * u + Uy * v; return new P3(q.X, q.Y, z); }
     public double Bottom => Math.Min(FoundBot, Storeys[0].Z0);
     public double Top => Storeys[^1].Z1;
-    /// <summary>Kontura globale e katit të fundit (për lidhjen e katit tjetër).</summary>
+    /// <summary>Kontura globale e katit të fundit në majë (për lidhjen e katit tjetër).</summary>
     internal List<P2> TopOutline { get; set; } = new();
+    /// <summary>Qendra e majës së katit të fundit (kolona e pjerrët: e zhvendosur nga At).</summary>
+    internal P2 TopAt { get; set; }
 }
 
 /// <summary>Kolonat identike me të njëjtën markë (një fletë K-K për grup).</summary>
@@ -84,6 +154,10 @@ public sealed class Position
     /// <summary>Forma e shufrës për skicën (mm reale, 2D).</summary>
     public List<P2> Sketch { get; init; } = new();
     public RebarSet Sample { get; init; } = null!;
+    /// <summary>Shënim i formës për tabelën (p.sh. kolona e pjerrët: "kthim 10° te soleta").</summary>
+    public string Note { get; init; } = "";
+    /// <summary>Kodi i formës sipas BS 8666 (00, 11, 21, 26, 51, 75, 77, 99).</summary>
+    public string Code { get; init; } = "";
 }
 
 public static class Columns
@@ -99,18 +173,24 @@ public static class Columns
         {
             var at = c.P1.XY;
             var sec = Section.Of(c);
-            var global = sec.Outline.Select(q => at + q.Rot(c.Angle)).ToList();
+            // kolona e pjerrët: maja e katit zhvendoset (Revit jep qendrën e bazës dhe të majës)
+            var lean = c.P2.XY - at;
+            if (lean.Len < 10) lean = new P2(0, 0);
+            var top = at + lean;
+            var global = sec.Outline.Select(q => top + q.Rot(c.Angle)).ToList();
             // kati sipër i përket kolonës poshtë kur qendra e tij është brenda prerjes poshtë (edhe me reduktim ekscentrik)
             var s = stacks.Where(k => Math.Abs(k.Storeys[^1].Z1 - c.P1.Z) <= Tol
-                                      && ((k.At - at).Len <= Tol || Geo.Inside(k.TopOutline, at)))
-                          .OrderBy(k => (k.At - at).Len).FirstOrDefault();
+                                      && ((k.At - at).Len <= Tol || (k.TopAt - at).Len <= Tol || Geo.Inside(k.TopOutline, at)))
+                          .OrderBy(k => Math.Min((k.At - at).Len, (k.TopAt - at).Len)).FirstOrDefault();
             if (s is null) { s = new ColumnStack { At = at, Angle = c.Angle }; stacks.Add(s); }
             s.TopOutline = global;
+            s.TopAt = top;
             var st = new Storey
             {
-                Col = c, Z0 = c.P1.Z, Z1 = c.P2.Z,
-                Sec = sec.Map(q => { var l = s.Local(new P3(at.X + q.Rot(c.Angle).X, at.Y + q.Rot(c.Angle).Y, 0)); return new P2(l.X, l.Y); }),
+                Col = c, Z0 = c.P1.Z, Z1 = c.P2.Z, Lean = lean,
+                Sec = sec.Map(q => { var l = s.Local(new P3(at.X + q.Rot(c.Angle).X, at.Y + q.Rot(c.Angle).Y, c.P1.Z)); return new P2(l.X, l.Y); }),
             };
+            if (st.Inclined) s.Inclined = true;
             st.BaseName = c.BaseLevel.Length > 0 ? c.BaseLevel : p.LevelAt(st.Z0)?.Name ?? Num.Level(st.Z0);
             st.TopName = c.TopLevel.Length > 0 ? c.TopLevel : p.LevelAt(st.Z1)?.Name ?? Num.Level(st.Z1);
             foreach (var rb in c.Rebar)
@@ -168,10 +248,10 @@ public static class Columns
         foreach (var b in p.Of(Cat.Beam))
         {
             if (Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - st.Z1) > 100) continue;
-            if (DistToSeg(s.At, b.P1.XY, b.P2.XY) <= reach) d = Math.Max(d, b.H);
+            if (DistToSeg(s.AxisAt(st.Z1), b.P1.XY, b.P2.XY) <= reach) d = Math.Max(d, b.H);
         }
         foreach (var sl in p.Of(Cat.Slab))
-            if (sl.Outline.Count >= 3 && Math.Abs(sl.Outline[0].Z - st.Z1) <= 100 && Inside(sl.Outline, s.At, reach))
+            if (sl.Outline.Count >= 3 && Math.Abs(sl.Outline[0].Z - st.Z1) <= 100 && Inside(sl.Outline, s.AxisAt(st.Z1), reach))
                 d = Math.Max(d, sl.B);
         return d > 0 ? d : r.DefaultSlab;
     }
@@ -244,7 +324,8 @@ public static class Columns
                     pos = new Position
                     {
                         Nr = byKey.Count + 1, Role = set.Role, Dia = set.Dia, Shape = set.Shape,
-                        Length = Num.Up(set.BarLength, 10), Sketch = Sketch(g.Rep, set), Sample = set,
+                        Length = Num.Up(set.BarLength, 10), Sketch = Sketch(g.Rep, set, trueLength: true), Sample = set,
+                        Note = BendNote(g.Rep, set), Code = ShapeCode(set),
                     };
                     byKey[key] = pos;
                     g.Positions.Add(pos);
@@ -299,9 +380,10 @@ public static class Columns
 
     /// <summary>
     /// Skica e shufrës në 2D (mm reale). Gjatësoret: profili (w, z) në rrafshin e kthesave;
-    /// stafat: forma në plan (u, v).
+    /// stafat: forma në plan (u, v). Kolona e pjerrët: profili në koordinatat e boshtit (duket si te kolona vertikale);
+    /// me <paramref name="trueLength"/> çdo brinjë merr gjatësinë e vërtetë 3D (tabela: shuma = L).
     /// </summary>
-    public static List<P2> Sketch(ColumnStack s, RebarSet x)
+    public static List<P2> Sketch(ColumnStack s, RebarSet x, bool trueLength = false)
     {
         var loc = x.Curve.Select(s.Local).ToList();
         if (loc.Count == 0) return new();
@@ -311,7 +393,85 @@ public static class Columns
         P2 dir = new(0, 0);
         foreach (var p in loc) { var d = new P2(p.X - p0.X, p.Y - p0.Y); if (d.Len > dir.Len) dir = d; }
         var u = dir.Len < 1 ? new P2(1, 0) : dir.Unit;
-        return loc.Select(p => new P2(new P2(p.X - p0.X, p.Y - p0.Y).Dot(u), p.Z - p0.Z)).ToList();
+        var res = loc.Select(p => new P2(new P2(p.X - p0.X, p.Y - p0.Y).Dot(u), p.Z - p0.Z)).ToList();
+        if (!trueLength || !s.Inclined) return res;
+        var tr = new List<P2> { res[0] };
+        for (int i = 1; i < res.Count; i++)
+        {
+            var seg = res[i] - res[i - 1];
+            double l3 = (x.Curve[i] - x.Curve[i - 1]).Len;
+            tr.Add(tr[^1] + (seg.Len < 1e-9 ? seg : seg.Unit * l3));
+        }
+        return tr;
+    }
+
+    /// <summary>
+    /// Kolona e pjerrët: këndi i kthimit të shufrës te soleta ku boshti ndryshon pjerrësi (ndërmjet dy brinjëve të gjata,
+    /// jo kthesa 1:6 e mbivendosjes). Bosh kur shufra s'ka kthim të tillë.
+    /// </summary>
+    static string BendNote(ColumnStack s, RebarSet x)
+    {
+        if (!s.Inclined || x.Role != BarRole.Long || x.Curve.Count < 3) return "";
+        // brinjët e gjata, kryesisht vertikale (pa këmbët/kthimet dhe pa kthesën e shkurtër ndërmjet tyre)
+        var segs = new List<P3>();
+        for (int i = 1; i < x.Curve.Count; i++)
+        {
+            var v = x.Curve[i] - x.Curve[i - 1];
+            if (v.Len >= 400 && Math.Abs(v.Z) > 0.7 * v.Len) segs.Add(v);
+        }
+        double best = 0;
+        for (int i = 1; i < segs.Count; i++)
+        {
+            var a = segs[i - 1]; var b = segs[i];
+            double c = Math.Clamp(a.Dot(b) / (a.Len * b.Len), -1, 1);
+            best = Math.Max(best, Math.Acos(c) * 180 / Math.PI);
+        }
+        return best >= 1 ? $"kthim {best:0}° te soleta" : "";
+    }
+
+    /// <summary>
+    /// Kodi i formës sipas BS 8666 (për kolonën opsionale "Kodi" të tabelës): 00 drejt, 11 L me një kthim 90°,
+    /// 21 U (dy kthime 90° nga e njëjta anë), 26 shufër me kthesë (crank), 51 stafë e mbyllur, 75 rreth me mbivendosje,
+    /// 77 spirale; çdo formë tjetër 99.
+    /// </summary>
+    public static string ShapeCode(RebarSet x)
+    {
+        switch (x.Shape)
+        {
+            case "stafe": return "51";
+            case "rreth": return "75";
+            case "spirale": return "77";
+            case "kapitel": return "99";
+        }
+        // gjatësoret: numëro kthimet (brinjët që s'janë në vijë)
+        var c = x.Curve;
+        var segs = new List<P3>();
+        for (int i = 1; i < c.Count; i++) if ((c[i] - c[i - 1]).Len > 1) segs.Add(c[i] - c[i - 1]);
+        var bends = new List<double>();
+        for (int i = 1; i < segs.Count; i++)
+        {
+            double cs = Math.Clamp(segs[i - 1].Dot(segs[i]) / (segs[i - 1].Len * segs[i].Len), -1, 1);
+            double ang = Math.Acos(cs) * 180 / Math.PI;
+            if (ang >= 1) bends.Add(ang);
+        }
+        if (bends.Count == 0) return "00";
+        bool all90 = bends.All(a => Math.Abs(a - 90) < 3);
+        if (bends.Count == 1 && all90) return "11";
+        if (bends.Count == 2 && all90 && segs.Count == 3)
+        {
+            // U: krahët e skajeve nga e njëjta anë e brinjës së mesit
+            var m = segs[1]; var a0 = segs[0] * -1; var a2 = segs[2];
+            var mu = m * (1 / m.Len);
+            var pa = a0 - mu * a0.Dot(mu); var pb = a2 - mu * a2.Dot(mu);
+            return pa.Dot(pb) > 0 ? "21" : "99";
+        }
+        // kthesa: dy kthime të vegjël të kundërt, brinjët e skajeve paralele
+        if (bends.Count == 2 && bends.All(a => a < 45) && segs.Count == 3)
+        {
+            double cs = segs[0].Dot(segs[2]) / (segs[0].Len * segs[2].Len);
+            if (cs > 0.999) return "26";
+        }
+        return "99";
     }
 
     /// <summary>Pozitat e shufrave gjatësore në prerjen z (koordinata lokale u,v).</summary>

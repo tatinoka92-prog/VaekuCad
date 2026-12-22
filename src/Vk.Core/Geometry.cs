@@ -59,6 +59,8 @@ public static class Num
     public static double Down(double v, double step) => Math.Floor(v / step + 1e-9) * step;
     public static double Round(double v, double step) => Math.Round(v / step) * step;
     public static string Cm(double mm) => Math.Round(mm / 10.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Gjatësia e brinjës së skicës në cm, rrumbullakuar në 5 mm (342 → "34", 347 → "34.5").</summary>
+    public static string Cm5(double mm) => (Math.Round(mm / 5.0) * 0.5).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>Kuota e nivelit në m me shenjë: +3.20, -0.15, ±0.00.</summary>
     public static string Level(double mm)
     {

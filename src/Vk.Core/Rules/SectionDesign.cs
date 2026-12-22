@@ -90,7 +90,7 @@ public static class SectionDesign
 
     // =============================================================== rreth
 
-    /// <summary>Mbivendosja e stafës rrethore: 25Øst, të paktën 150 mm (Union Bank: Ø12 → 30 cm).</summary>
+    /// <summary>Mbivendosja e stafës rrethore: max(150; 25Øst) – praktikë, jo nen i EC (Union Bank: Ø12 → 30 cm).</summary>
     public static double CircleLap(int dst) => Num.Up(Math.Max(150, 25 * dst), 10);
 
     static SectionBars? Circle(Section s, int d, double cover, Urim r, double asMin, int? fixedN = null)

@@ -106,12 +106,13 @@ public static class Capacity
     {
         var res = new List<(Element, P2, double)>();
         double half = Math.Max(st.Sec.B, st.Sec.H) / 2, reach = half + 100;
+        var at = s.AxisAt(st.Z1);   // kolona e pjerrët: nyja është te boshti në majë të katit
         foreach (var b in p.Of(Cat.Beam))
         {
             if (Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - st.Z1) > 100) continue;
             var a = b.P1.XY; var u = b.P2.XY - a; double L = u.Len; if (L < 1) continue; u = u.Unit;
-            double t = (s.At - a).Dot(u);
-            if ((a + u * t - s.At).Len > reach || t < -reach || t > L + reach) continue;
+            double t = (at - a).Dot(u);
+            if ((a + u * t - at).Len > reach || t < -reach || t > L + reach) continue;
             foreach (var sign in new[] { 1, -1 })
             {
                 double x = t + sign * (half + 100);

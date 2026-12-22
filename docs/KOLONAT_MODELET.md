@@ -242,10 +242,43 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
 - **Shënimi:** jepet si parregullsi në lartësi (EC8 4.2.3.3). Trau duhet projektuar për forcat e kolonës.
 - **Në fletë:** "TRA TRANSFERUES 50x90".
 
+### Kolona e pjerrët (p.sh. 10° në dy katet e para, pastaj vertikale)
+- **Kur njihet:** qendra e majës së katit nuk bie mbi qendrën e bazës. Boshti mund të ndryshojë pjerrësinë te soletat.
+- **Shufrat:**
+  - ndjekin boshtin dhe kthehen lehtë te soleta ku ndryshon pjerrësia ("kthim 10° te soleta" në tabelë);
+  - gjatësia është ajo e vërtetë, sipas boshtit.
+- **Stafat:**
+  - janë horizontale (praktikë) dhe qendra e tyre ndjek boshtin;
+  - kufijtë e hapit vlejnë sipas boshtit, prandaj hapi vertikal = s·cosθ, rrumbullakuar poshtë në 5 mm (p.sh. Ø8/9.5 për 10 cm sipas boshtit);
+  - kontrolli shton rreshtin "Kolona e pjerrët θ = …°: hapi sipas boshtit s/cosθ".
+- **Prerja:** merret në rrafshin horizontal (b × h). Prerja pingul me boshtin del b·cosθ në drejtimin e pjerrësisë, p.sh. 49.2 në vend të 50 cm në 10°. Mbulesa pingul del pak më e madhe, nga ana e sigurt.
+- **Në fletë:** kolona vizatohet e pjerrët, me harkun "θ = …°" dhe kuotën e zhvendosjes në majë.
+
+## 4b. Të voglat në fletë (dhjetor 2026)
+
+- **Grepat:** grepat e stafave alternohen në qoshe nga stafa në stafë. Prerja e vizaton grepin te qoshja e stafës së parë dhe e thotë në shënim.
+- **Skicat:**
+  - brinjët e skicave rrumbullakosen në 5 mm dhe shuma e tyre jep L;
+  - i njëjti pozicion ka të njëjtat përmasa në çdo prerje.
+- **Mbivendosja e stafës rrethore:** max(150; 25Ø) është **praktikë**, jo nen i EC2.
+- **Kodi BS 8666 (opsional):** `"shapeCodes": true` te `vk_rregullat.json` shton kolonën "Kodi" në tabelë:
+
+  | Forma | Kodi |
+  |---|---|
+  | drejt | 00 |
+  | L | 11 |
+  | U | 21 |
+  | me kthesë | 26 |
+  | stafë e mbyllur | 51 |
+  | rreth | 75 |
+  | spirale | 77 |
+  | tjetër | 99 |
+
+  Kodet duhen verifikuar me standardin BS 8666 para përdorimit.
+
 ## 5. Modele që vijnë më vonë
 
 - **Kolonë me konsol** (bazament për tra parafabrikat): EC2 Aneksi J.3, modeli me shufra e lidhëse.
-- **Kolonë e pjerrët.**
 
 ---
 
