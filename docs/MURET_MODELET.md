@@ -197,6 +197,13 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
   - Legjenda ○ ◐ ● del sipër prerjes (`wallCoreAround`).
 - **Prerjet 1:25**: vertikalet me simbolin e grupit (○ ◐ ●). Nën prerje vjen horizontalja e thyer në shkallën e prerjes, një për faqe, me brinjët (44 | 10 | 185 | 10 | 40.5) dhe "(nr) ShØ12/20 L=290". Pas saj vijnë skicat e stafave.
 
+### Formati, prerjet për çdo kat dhe dy ashensorë (Urimi, dhjetor 2026)
+
+- Pamja 1:50 zë gjithë lartësinë e fletës dhe e përcakton formatin (A3V → A2 → A1V → A0V); shkalla nuk zvogëlohet për ta futur në fletë më të vogël.
+- Një prerje për çdo kat (muret, kafazi, kolonat), jo "KATI 1 ÷ KATI 5".
+- Fletët e prerjeve në plan janë horizontale: A2 horizontal ose A1, ai me më pak letër (pastaj me më pak fletë); prerjet krah për krah, vendndodhja në fund.
+- Kafazi me dy ashensorë: muri ndarës takon murin jugor dhe verior në trup (T). Te çdo T ka element skajor me stafa të mbyllura; horizontalet e murit ndarës thyhen brenda tij. Etiketa "Ø12/20" e trupit vihet në mes të pjesës më të gjatë të trupit, larg T-ve.
+
 ## Si i njeh pluginu muret
 
 1. **Copat:**

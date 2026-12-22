@@ -154,13 +154,13 @@ public static partial class WallSheet
         var book = WallBook.Number(a.Stacks);
         bool core = a.Kind == WallKind.Core;
         string name = core ? a.Mark : $"MURI {a.Mark}";
-        var types = SectionTypes(a, plans, book);
+        var types = SectionTypes(a, plans, book, r.WallSectionEveryStorey);
         var notes = Notes(p, a, plans, r);
         var sheets = new List<Sheet>();
 
         // prerjet në plan: gjithmonë 1:25, me skicat në shkallë
         var secs = types.Select((t, i) => SectionBlock(p, a, plans, book, t, i + 1, SecScale, r)).ToList();
-        var wide = types.Select((t, i) => SectionBlock(p, a, plans, book, t, i + 1, SecScale, r, null, Formats.A2.Area.W)).ToList();
+        var wide = types.Select((t, i) => SectionBlock(p, a, plans, book, t, i + 1, SecScale, r, null, Formats.A2H.Area.W)).ToList();
         Drawing SecKey(double maxH) => core ? WallKeyPlan(p, res, a.Stacks, 130, maxH, "VENDNDODHJA " + name, out _, false, name)
                                             : WallKeyPlan(p, res, a.Stacks, 150, maxH, "VENDNDODHJA " + name, out _);
         void AddSecSheets(int first)
@@ -234,8 +234,9 @@ public static partial class WallSheet
     public const int SecScale = 25;
 
     /// <summary>
-    /// Fletët e prerjeve në plan: të gjitha në një fletë kur nxënë (A3 → A2); përndryshe A2 mbushet sa nxë
-    /// me prerje me radhë, pastaj fleta tjetër. Çdo fletë ka vendndodhjen.
+    /// Fletët e prerjeve në plan, horizontale (Urimi): të gjitha në një fletë kur nxënë (A3 → A2 horizontal), prerjet
+    /// krah për krah; përndryshe fleta (A2 horizontal ose A1, ajo me më pak letër dhe më pak fletë) mbushet sa nxë me
+    /// prerje me radhë, pastaj fleta tjetër (A1 → A0 për një prerje që nuk nxë). Çdo fletë ka vendndodhjen në fund.
     /// </summary>
     static List<Sheet> SectionSheets(List<Drawing> blocks, int first, Func<double, Drawing> key, string name)
     {
@@ -249,37 +250,45 @@ public static partial class WallSheet
             why = null;
             foreach (var kh in new[] { 100.0, 80, 65 })
             {
-                var c = Pack(f, bl.ToList(), new List<Drawing>(), out why, key(kh));
+                var c = Pack(f, bl.ToList(), new List<Drawing>(), out why, key(kh), even: true);
                 if (why is null) return c;
             }
             return null;
         }
-        foreach (var f in new[] { Formats.A3V, Formats.A2 })
+        foreach (var f in new[] { Formats.A3, Formats.A2H })
         {
             var c = Fit(f, blocks, out _);
             if (c is not null) return new List<Sheet> { New(f, c, 0, blocks.Count - 1) };
         }
-        int i = 0;
-        while (i < blocks.Count)
+        // fleta mbushet sa nxë, pastaj fleta tjetër; formati (A2 horizontal ose A1) me më pak letër, pastaj me më pak fletë
+        List<Sheet> FillWith(SheetFormat fmt)
         {
-            Sheet? best = null; int next = i + 1;
-            for (int j = i; j < blocks.Count; j++)
+            var l = new List<Sheet>();
+            int i = 0;
+            while (i < blocks.Count)
             {
-                var c = Fit(Formats.A2, blocks.Skip(i).Take(j - i + 1), out _);
-                if (c is null) break;
-                best = New(Formats.A2, c, i, j); next = j + 1;
-            }
-            if (best is null)
-                foreach (var f in new[] { Formats.A1V, Formats.A0V })
+                Sheet? best = null; int next = i + 1;
+                for (int j = i; j < blocks.Count; j++)
                 {
-                    var c = Fit(f, new[] { blocks[i] }, out var why);
-                    best = New(f, c ?? Pack(f, new List<Drawing> { blocks[i] }, new List<Drawing>(), out _, key(65)), i, i);
-                    if (c is not null) break;
-                    best.Warnings.Add($"{f.Name} 1:{SecScale}: {why}");
+                    var c = Fit(fmt, blocks.Skip(i).Take(j - i + 1), out _);
+                    if (c is null) break;
+                    best = New(fmt, c, i, j); next = j + 1;
                 }
-            res.Add(best!);
-            i = next;
+                if (best is null)
+                    foreach (var f in new[] { Formats.A1, Formats.A0 }.Where(f => f.W * f.H > fmt.W * fmt.H))
+                    {
+                        var c = Fit(f, new[] { blocks[i] }, out var why);
+                        best = New(f, c ?? Pack(f, new List<Drawing> { blocks[i] }, new List<Drawing>(), out _, key(65)), i, i);
+                        if (c is not null) break;
+                        best.Warnings.Add($"{f.Name} 1:{SecScale}: {why}");
+                    }
+                l.Add(best!);
+                i = next;
+            }
+            return l;
         }
+        static (int, double, int) Cost(List<Sheet> l) => (l.Sum(x => x.Warnings.Count), l.Sum(x => x.Format.W * x.Format.H), l.Count);
+        res = new[] { Formats.A2H, Formats.A1 }.Select(FillWith).OrderBy(Cost).First();
         return res;
     }
 
@@ -307,7 +316,7 @@ public static partial class WallSheet
     /// Faqosja: pamjet/prerjet në rresht nga majtas (lart), pastaj blloqet anësore (tabelat, plani) në kolonë djathtas;
     /// kur nuk nxënë, rreshti i ri. Kthen arsyen kur nuk nxë në format.
     /// </summary>
-    static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why, Drawing? foot = null)
+    static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why, Drawing? foot = null, bool even = false)
     {
         why = null;
         var a = f.Area;
@@ -376,6 +385,8 @@ public static partial class WallSheet
             double gx = rw.Count > 1 ? Math.Max(Gap, (lim - used) / (rw.Count - 1)) : 0;
             if (used + gx * (rw.Count - 1) > lim + 0.5) gx = Gap;
             double xx = a.MinX;
+            // "even": hapësira e lirë ndahet edhe majtas e djathtas (prerjet krah për krah në fletët horizontale)
+            if (even && rw.Count > 1 && (lim - used) / (rw.Count + 1) >= Gap) { gx = (lim - used) / (rw.Count + 1); xx = a.MinX + gx; }
             foreach (var (b, _) in rw)
             {
                 var e = b.Extents;
@@ -392,8 +403,11 @@ public static partial class WallSheet
 
     sealed record SecType(List<int> Ks, double ZCut);
 
-    /// <summary>Katet me të njëjtën gjeometri, hapje dhe armim në prerje (Ø, numri, hapi i stafave) → një prerje.</summary>
-    static List<SecType> SectionTypes(WallAssembly a, Dictionary<WallStack, WallPlan> plans, WallBook book)
+    /// <summary>
+    /// Katet me të njëjtën gjeometri, hapje dhe armim në prerje (Ø, numri, hapi i stafave) → një prerje;
+    /// me <paramref name="every"/> (Urimi) një prerje për çdo kat.
+    /// </summary>
+    static List<SecType> SectionTypes(WallAssembly a, Dictionary<WallStack, WallPlan> plans, WallBook book, bool every = false)
     {
         var refS = a.Stacks.OrderByDescending(s => s.Storeys.Count).First();
         var sig = new Dictionary<string, List<int>>();
@@ -416,7 +430,7 @@ public static partial class WallSheet
                 foreach (var b in L.St.Bars.Where(b => b.Part == WallPart.Hoop).Select(b => Math.Round(b.Spacing)).Distinct().OrderBy(x => x)) sb.Append("s").Append(b);
                 sb.Append('|');
             }
-            var key = sb.ToString();
+            var key = every ? $"{k}#{sb}" : sb.ToString();
             if (!sig.TryGetValue(key, out var l)) { sig[key] = l = new(); order.Add(key); }
             l.Add(k);
         }
@@ -1132,9 +1146,17 @@ public static partial class WallSheet
         double vOut = st.Off + outSide * st.T / 2, vIn = st.Off - outSide * st.T / 2;
         foreach (var z in L.Zones)
             d.T(M(s.At(z.Bars.Average(), vOut)) + outN * 4.8, 1.7, $"{2 * z.Bars.Count}Ø{pl.De}", Layers.Text, HA.Center, VA.Middle, Angle(outN));
-        var web = L.Us.Where(x => x.Zone is null).Select(x => x.U).ToList();
+        // vendet ku një mur tjetër takon këtë në trup (T): trupi ndahet aty
+        var tees = s.Joints.Where(j => j.End == -1).Select(j => (U: j.OtherU, H: j.Other.Base.T / 2 + 150)).ToList();
+        var web = L.Us.Where(x => x.Zone is null).Select(x => x.U).Where(u => tees.All(t => Math.Abs(u - t.U) > t.H)).OrderBy(x => x).ToList();
         if (web.Count == 0) return;
-        double um = web[web.Count / 2];
+        // etiketa te mesi i pjesës më të gjatë të trupit (larg T-ve dhe dyerve në mes të murit)
+        var runs = new List<List<double>> { new() { web[0] } };
+        for (int i = 1; i < web.Count; i++)
+            if (web[i] - web[i - 1] > 1.6 * pl.Sv || tees.Any(t => web[i - 1] < t.U && web[i] > t.U)) runs.Add(new() { web[i] }); else runs[^1].Add(web[i]);
+        var run = runs.OrderByDescending(r0 => r0[^1] - r0[0]).ThenByDescending(r0 => r0.Count).First();
+        double uc = (run[0] + run[^1]) / 2;
+        double um = run.OrderBy(x => Math.Abs(x - uc)).First();
         string vt = pl.DvIn == pl.DvOut ? $"Ø{pl.DvIn}/{Num.Cm5(pl.Sv)}" : $"Ø{pl.Dv(outSide)}/{Num.Cm5(pl.Sv)} + Ø{pl.Dv(-outSide)}/{Num.Cm5(pl.Sv)}";
         var a0 = M(s.At(um, vIn)); var a1 = a0 - outN * 5;
         d.L(a0, a1, Layers.Thin);

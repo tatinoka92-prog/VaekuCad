@@ -6,22 +6,19 @@ namespace Vk.Core.Drawing;
 
 /// <summary>
 /// Fleta e kolonës K-K si te Union Bank (zgjedhur nga Urimi), fletë vertikale:
-///  majtas, në gjithë lartësinë: pamja 1:50 (1:75 kur nuk nxë; 1:100 vetëm në A0V) (nivelet, aksi, aks–faqe, shufrat për kat në korsi, zonat e stafave,
+///  majtas, në gjithë lartësinë: pamja 1:50 (1:75 vetëm kur nuk nxë as në A0V; 1:100 vetëm në A0V) (nivelet, aksi, aks–faqe, shufrat për kat në korsi, zonat e stafave,
 ///  kapiteli/pllaka kur ka);
 ///  djathtas: prerjet nga lart poshtë, secila në lartësinë e katit ku pritet, me skicat e stafave pranë saj
 ///  NË TË NJËJTËN SHKALLË (krahët e kuotuar në cm, grepi, "(n) StØ8 L=…");
 ///  poshtë djathtas: ELEMENTI (tabela e hekurit) + përmbledhja + VENDNDODHJA;
 ///  shënimet teknike në shiritin e titullit.
-/// Vendet janë fikse për çdo format; kur nuk nxë: A2 → A1 vertikal → A0 vertikal.
+/// Vendet janë fikse për çdo format. Pamja mbetet 1:50 dhe përcakton formatin (Urimi): A3 vertikal → A2 → A1 vertikal →
+/// A0 vertikal sipas lartësisë së kolonës; 1:75 vetëm kur 1:50 nuk nxë as në A0 vertikal.
 /// Harmonia (Urimi): pamja dhe prerjet në raport 1:2.5–1:3 (pamja 1:50 ↔ prerjet 1:20, 1:75 ↔ 1:25), që as kolona të mos
 /// dalë e vogël, as prerjet të mëdha.
 /// </summary>
 public static class ColumnSheet
 {
-    /// <summary>Çiftet (pamja, prerjet) sipas radhës së preferencës për çdo format.</summary>
-    public static (int Elev, int Sec)[] Pairs(SheetFormat f) => f.Name == Formats.A0V.Name
-        ? new[] { (50, 20), (75, 20), (75, 25), (100, 25) }
-        : new[] { (50, 20), (50, 25), (75, 20), (75, 25) };
     const double Gap = 8;
     /// <summary>Lartësia e slotit të tabelës përmbledhëse (deri 5 diametra).</summary>
     const double SummarySlot = 48;
@@ -66,27 +63,33 @@ public static class ColumnSheet
         string where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
 
         var forced = opt.FormatFor(g.Mark);
-        var fmts = forced is not null ? new[] { forced } : new[] { Formats.A2, Formats.A1V, Formats.A0V };
-        (int, int)[] PairsFor(SheetFormat f) => opt.SectionScale is int fs
-            ? new[] { 50, 75, 100 }.Where(es => es < 100 || f.Name == Formats.A0V.Name || forced is not null).Select(es => (es, fs)).ToArray()
-            : Pairs(f);
-        // për çdo format dhe çift shkallësh (kolona sa më e madhe): së pari ELEMENTI poshtë pamjes (fleta e balancuar),
-        // pastaj pamja në gjithë lartësinë me ELEMENTI djathtas (kolonë e lartë, si Union Bank)
-        var tries = fmts.SelectMany(f => PairsFor(f).SelectMany(q => new[] { true, false }.Select(band => (f, band, q.Item1, q.Item2))))
-                        .ToArray();
+        // Urimi: pamja mbetet në shkallën e vet (1:50) dhe përcakton madhësinë e fletës – më shumë kate, fletë më e madhe;
+        // më pak kate, fletë më e vogël (A3V → A2 → A1V → A0V). 1:75 vetëm kur 1:50 nuk nxë as në A0V, 1:100 vetëm në A0V.
+        var fmts = forced is not null ? new[] { forced } : Formats.VER;
+        int[] SecFor(int es) => opt.SectionScale is int fs ? new[] { fs } : es == 100 ? new[] { 25 } : new[] { 20, 25 };
+        // pamja në gjithë lartësinë (ELEMENTI djathtas) para ELEMENTI poshtë pamjes
+        // mënyrat: 2 = ELEMENTI poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj (lë më shumë vend për
+        // prerjet, një për çdo kat); 0 = ELEMENTI djathtas mbi rreshtin përmbledhja | VENDNDODHJA; 1 = ELEMENTI poshtë pamjes.
+        // Gjerësia e VENDNDODHJES është fikse për formatin, që blloqet të rrinë në të njëjtin vend në çdo fletë.
+        var tries = new[] { 50, 75, 100 }
+            .SelectMany(es => fmts.Where(f => es < 100 || f.Name == Formats.A0V.Name || forced is not null)
+                .SelectMany(f => SecFor(es).SelectMany(sc => new[] { 2, 0, 1 }.Select(mode => (f, mode, es, sc)))))
+            .ToArray();
         Sheet? sheet = null;
-        foreach (var (fmt, band, es, sc) in tries)
+        foreach (var (fmt, mode, es, sc) in tries)
         {
             var a = fmt.Area;
             var (elev, cutY) = ElevAt(es);
             double ew = ElevSlotW(fmt, elev.Extents.W);
             double rightW = a.W - ew - Gap;
-            // gjerësia e VENDNDODHJES: fikse për formatin (rreshti i fundit djathtas: përmbledhja | VENDNDODHJA)
-            double keyW = Math.Clamp(a.W - ElevSlots(fmt)[^1] - Gap - sum.Extents.W - Gap, 60, 110);
+            // gjerësia e VENDNDODHJES: fikse për formatin (rreshti i fundit djathtas: përmbledhja | VENDNDODHJA);
+            // në mënyrën 2 sa mbetet në krah të tabelës ELEMENTI
+            double keyW = mode == 2 ? Math.Clamp(a.W - ElevSlots(fmt)[0] - Gap - table.Extents.W - Gap - Gap, 60, 110)
+                                    : Math.Clamp(a.W - ElevSlots(fmt)[^1] - Gap - sum.Extents.W - Gap, 60, 110);
             var key = Blocks.KeyPlan(p, all, g.Members, keyW, keyW * 0.85, "VENDNDODHJA " + g.Mark, out _);
             var rows = cuts.Select(c => SectionRow(g, c, r, sc, rightW, p.Info.CoverColumn))
                            .Concat(corb.Select(cb => CorbelPlan(g, cb.St, cb.C, cb.No, corb.Count, r, sc, p.Info.CoverColumn))).ToList();
-            var content = Layout(fmt, band, ew, elev, cutY, rowCuts, rows, table, sum, key, out var why);
+            var content = Layout(fmt, mode, ew, elev, cutY, rowCuts, rows, table, sum, key, out var why);
             if (why is null && !TitleBlock.NotesFit(fmt, notes)) why = "shënimet nuk nxënë në shiritin e titullit";
             sheet = new Sheet
             {
@@ -108,24 +111,37 @@ public static class ColumnSheet
 
     /// <summary>
     /// Fleta si rrjet i balancuar, me vende fikse:
-    ///  shtylla majtas: pamja lart; ELEMENTI poshtë saj (band = true) – ose pamja në gjithë lartësinë kur kolona është
-    ///  e lartë (band = false, ELEMENTI kalon djathtas mbi rreshtin e fundit);
+    ///  shtylla majtas: pamja në gjithë lartësinë, ELEMENTI djathtas mbi rreshtin e fundit (mode 0); ose ELEMENTI poshtë
+    ///  djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj (mode 2, kur prerjet janë shumë); ose pamja lart dhe
+    ///  ELEMENTI poshtë saj (mode 1);
     ///  shtylla djathtas: prerjet nga lart poshtë; rreshti i fundit: TABELA PËRMBLEDHËSE | VENDNDODHJA (gjithmonë aty).
     /// Prerjet shpërndahen në gjithë lartësinë e shtyllës (sipas radhës së kuotave), që hapësira e lirë të ndahet
     /// njëtrajtësisht (balanca e fletës).
     /// </summary>
-    static Drawing Layout(SheetFormat f, bool band, double ew, Drawing elev, Dictionary<int, double> cutY, List<Cut> cuts,
+    static Drawing Layout(SheetFormat f, int mode, double ew, Drawing elev, Dictionary<int, double> cutY, List<Cut> cuts,
                           List<(Drawing D, double Cy)> rows, Drawing table, Drawing sum, Drawing key, out string? why)
     {
         var res = new Drawing();
         why = null;
         var a = f.Area;
+        bool band = mode == 1;
 
-        // rreshti i fundit djathtas: përmbledhja | VENDNDODHJA (maja e përmbledhjes në kuotë fikse)
         var te = table.Extents; var se = sum.Extents; var ke = key.Extents;
-        double rowTop = a.MinY + Math.Max(Math.Max(se.H, SummarySlot), ke.H);
+        var right = new Box(a.MinX + Math.Max(ew, band ? te.W : 0) + Gap, a.MinY, a.MaxX, a.MaxY);
+        // rreshti i fundit djathtas: përmbledhja | VENDNDODHJA (maja e përmbledhjes në kuotë fikse);
+        // te fletët e ngushta (A3 vertikal) dhe në mënyrën 2 përmbledhja shkon mbi VENDNDODHJEN
+        double rowTop, sx;
         res.Add(key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
-        double sx = a.MaxX - ke.W - Gap - se.W;
+        if (mode != 2 && a.MaxX - ke.W - Gap - se.W >= right.MinX - 0.5)
+        {
+            rowTop = a.MinY + Math.Max(Math.Max(se.H, SummarySlot), ke.H);
+            sx = a.MaxX - ke.W - Gap - se.W;
+        }
+        else
+        {
+            rowTop = a.MinY + ke.H + Gap + Math.Max(se.H, SummarySlot);   // maja e përmbledhjes në kuotë fikse
+            sx = a.MaxX - se.W;
+        }
         res.Add(sum, new P2(sx - se.MinX, rowTop - se.MaxY));
 
         // pamja: majtas-lart
@@ -133,11 +149,17 @@ public static class ColumnSheet
         var eo = new P2(a.MinX - ee.MinX, a.MaxY - ee.MaxY);
         res.Add(elev, eo);
         if (ee.W > ew + 0.5) why = "pamja është më e gjerë se slotit e saj";
-        var right = new Box(a.MinX + Math.Max(ew, band ? te.W : 0) + Gap, a.MinY, a.MaxX, a.MaxY);
-        if (sx < right.MinX - 0.5) why ??= "përmbledhja dhe VENDNDODHJA nuk nxënë djathtas";
+        if (sx < right.MinX - 0.5 || a.MaxX - ke.W < right.MinX - 0.5) why ??= "përmbledhja dhe VENDNDODHJA nuk nxënë djathtas";
 
         double floorY;
-        if (band)
+        if (mode == 2)
+        {
+            // ELEMENTI poshtë majtas në zonën djathtas, përmbledhja + VENDNDODHJA në krah të saj
+            res.Add(table, new P2(right.MinX - te.MinX, a.MinY - te.MinY));
+            if (right.MinX + te.W + Gap > a.MaxX - Math.Max(se.W, ke.W) + 0.5) why ??= "ELEMENTI dhe VENDNDODHJA nuk nxënë krah për krah";
+            floorY = a.MinY + Math.Max(te.H, rowTop - a.MinY) + Gap;
+        }
+        else if (band)
         {
             res.Add(table, new P2(a.MinX - te.MinX, a.MinY - te.MinY));
             if (ee.H + Gap + te.H > a.H + 0.5) why ??= "pamja dhe tabela ELEMENTI nuk nxënë njëra mbi tjetrën";
@@ -196,7 +218,10 @@ public static class ColumnSheet
 
     // ------------------------------------------------------------------ prerjet
 
-    /// <summary>Grupon katet e njëpasnjëshëm me prerje identike: PRERJA 1-1 (KATI 1 ÷ KATI 3).</summary>
+    /// <summary>
+    /// Një prerje për çdo kat (Urimi, <see cref="Urim.ColumnSectionEveryStorey"/>); përndryshe grupon katet e njëpasnjëshëm
+    /// me prerje identike: PRERJA 1-1 (KATI 1 ÷ KATI 3).
+    /// </summary>
     static List<Cut> Cuts(ColumnStack s, Urim r)
     {
         var res = new List<Cut>();
@@ -204,7 +229,7 @@ public static class ColumnSheet
         foreach (var st in s.Storeys)
         {
             double z = Columns.CutZ(st, r);
-            var sig = SectionSig(s, st, z);
+            var sig = r.ColumnSectionEveryStorey ? $"{res.Count}" : SectionSig(s, st, z);
             if (sig == prev && res.Count > 0)
             {
                 var c = res[^1];

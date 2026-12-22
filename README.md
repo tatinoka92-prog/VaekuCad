@@ -232,6 +232,12 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
   - fleta e murit (K-11) ka rrjetën e plotë, zinxhirin e zonave të stafave, krehrat "StØ8/10" dhe "ShØ12/20", korsitë për grup me mbivendosjet dhe legjendën;
   - nën prerjen e murit vjen horizontalja e thyer, një për faqe, me brinjët;
   - prerjet e kafazit (K-15) kanë "nØd" te elementet skajore dhe kuotat me zonat. Rreth çdo muri vijnë horizontalet dhe skicat e stafave pranë vendit ku vihen (`wallCoreAround`).
+- **Formati i fletëve (Urimi, dhjetor 2026):**
+  - pamja e murit dhe e kolonës mbetet **1:50** dhe zë gjithë lartësinë e fletës: lartësia e elementit përcakton formatin (pak kate → A3 vertikal, më shumë → A2 → A1 vertikal → A0 vertikal); 1:75 vetëm kur 1:50 nuk nxë as në A0 vertikal;
+  - **një prerje për çdo kat** te muret, kafazi dhe kolonat (`wallSectionEveryStorey`, `columnSectionEveryStorey`), sepse hekurat mund të ndryshojnë nga kati në kat;
+  - fletët e prerjeve në plan të mureve dhe të kafazit janë **horizontale** (A3 → A2 horizontal / A1, ai me më pak letër), prerjet krah për krah me hapësirë të barabartë; fleta mbushet sa nxë, pastaj fleta tjetër; vendndodhja në fund;
+  - te kolona, kur prerjet janë shumë, ELEMENTI shkon poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj.
+- **Dy ashensorë**: `vk-preview muret --ashensore 2` jep një kafaz me dy ashensorë dhe murin ndarës të përbashkët (T te të dy skajet, me element skajor dhe stafa të mbyllura); `--ndare` jep dy kafaze të veçantë (KAFAZI 1, KAFAZI 2).
 - **Muret e bazamentit:** gjithmonë **një fletë tip**, jo çdo mur:
   - detaji tip i prerjes vertikale 1:20: radieri dhe gjuha, kicker-i 15 cm me shiritin ujëndalës, hidroizolimi SBS 2×4 mm, XPS, membrana me kupa, gjeotekstili, drenazhi DN150 në zhavorr, mbushja, argjila dhe trotuari, hekurat me numrat;
   - pamja tip 1:50 me fugën e betonimit (≤ 6 m), detaji i qoshes 1:20;

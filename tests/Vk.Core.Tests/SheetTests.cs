@@ -20,15 +20,19 @@ public class SheetTests(ITestOutputHelper output)
     static P2 TextAt(Sheet s, string prefix) =>
         s.Content.Items.OfType<Text>().First(t => t.S.StartsWith(prefix)).At;
 
-    /// <summary>Harmonia: pamja 1:50 me prerjet 1:20; kolona e lartë kalon në 1:75 (prerjet 1:20/1:25, jo 1:10).</summary>
+    /// <summary>
+    /// Urimi: pamja mbetet 1:50 (prerjet 1:20) dhe zë gjithë lartësinë e fletës – lartësia e kolonës përcakton formatin:
+    /// pak kate → fletë më e vogël, shumë kate → fletë më e madhe (gjithmonë vertikale).
+    /// </summary>
     [Theory]
-    [InlineData(5, "1:50, 1:20")]
-    [InlineData(11, "1:75, 1:20")]
-    public void ElevationAndSectionsStayInProportion(int floors, string scales)
+    [InlineData(2, "A3 vertikal")]
+    [InlineData(5, "A2")]
+    [InlineData(11, "A1 vertikal")]
+    public void ElevationScaleIsFixedAndTheHeightPicksTheSheet(int floors, string format)
     {
         var sh = DemoSheets(floors);
-        Assert.All(sh, s => Assert.Equal(scales, s.Scales));
-        Assert.All(sh, s => Assert.Equal("A2", s.Format.Name));
+        Assert.All(sh, s => Assert.Equal("1:50, 1:20", s.Scales));
+        Assert.All(sh, s => Assert.Equal(format, s.Format.Name));
     }
 
     [Fact]
@@ -95,11 +99,13 @@ public class SheetTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void TallColumnStillFitsA2()
+    public void TallColumnKeepsTheElevationScaleOnALargerSheet()
     {
-        // ~27 m (9 kate) – sipas Urimit kolona më e lartë nxë në A2
+        // ~27 m (9 kate): pamja mbetet 1:50 dhe fleta rritet (Urimi), jo pamja e zvogëluar në A2
         var sheets = DemoSheets(8);
-        Assert.All(sheets, s => Assert.Equal(Formats.A2, s.Format));
+        Assert.All(sheets, s => Assert.StartsWith("1:50", s.Scales));
+        Assert.All(sheets, s => Assert.Contains(s.Format.Name, new[] { Formats.A2.Name, Formats.A1V.Name }));
+        Assert.Contains(sheets, s => s.Format == Formats.A1V);
     }
 
     [Fact]

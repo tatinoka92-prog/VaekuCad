@@ -248,8 +248,10 @@ public static class Demo
     /// Projekt prove për muret (docs/MURET_MODELET.md): radier 80 cm në −6.40, dy kate bazament me mure perimetrale 30 cm,
     /// kafaz ashensori 25 cm me derë në çdo kat (nga radieri deri në taracë), mur i drejtë M1 25 cm, mur L me dritare
     /// në çdo kat mbi tokë, kolona dhe soleta. Si Revit: një mur për kat, aksi i mureve takohet te qoshet.
+    /// <paramref name="lifts"/> = 2: dy ashensorë krah për krah në një kafaz me murin ndarës të përbashkët (T te të dy
+    /// skajet), me nga një derë për çdo ashensor; me <paramref name="apart"/> dy kafaze të veçantë.
     /// </summary>
-    public static VkProject Walls(int floorsAbove = 6)
+    public static VkProject Walls(int floorsAbove = 6, int lifts = 1, bool apart = false)
     {
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
@@ -291,16 +293,26 @@ public static class Demo
             Wall("MUR BAZAMENTI 30", 300, new P2(18000, 15000), new P2(0, 15000), f);
             Wall("MUR BAZAMENTI 30", 300, new P2(0, 15000), new P2(0, 0), f);
         }
-        // kafazi i ashensorit 2.40 × 2.60 m jashtë, mure 25 cm, dera 90/210 në murin jugor
-        double cx = 9000, cy = 7500, hx = (2400 - 250) / 2.0, hy = (2600 - 250) / 2.0;
-        var sw = new P2(cx - hx, cy - hy); var se = new P2(cx + hx, cy - hy); var ne = new P2(cx + hx, cy + hy); var nw = new P2(cx - hx, cy + hy);
-        for (int f = 0; f < nst; f++)
+        // kafazi i ashensorit 2.40 × 2.60 m jashtë (për çdo ashensor), mure 25 cm, dera 90/210 në murin jugor
+        Opening Door(double at) => new() { Offset = at - 450, Width = 900, Sill = 0, Head = 2100, Kind = "derë" };
+        void Core(double cx, double cy, int n)
         {
-            Wall("MUR ASHENSORI 25", 250, sw, se, f, new() { new Opening { Offset = hx - 450, Width = 900, Sill = 0, Head = 2100, Kind = "derë" } });
-            Wall("MUR ASHENSORI 25", 250, se, ne, f);
-            Wall("MUR ASHENSORI 25", 250, ne, nw, f);
-            Wall("MUR ASHENSORI 25", 250, nw, sw, f);
+            double hx = (2400 - 250) / 2.0, hy = (2600 - 250) / 2.0, w = 2 * hx;
+            double x0 = cx - n * hx, x1 = cx + n * hx;
+            var sw = new P2(x0, cy - hy); var se = new P2(x1, cy - hy); var ne = new P2(x1, cy + hy); var nw = new P2(x0, cy + hy);
+            for (int f = 0; f < nst; f++)
+            {
+                Wall("MUR ASHENSORI 25", 250, sw, se, f, Enumerable.Range(0, n).Select(i => Door(i * w + hx)).ToList());
+                Wall("MUR ASHENSORI 25", 250, se, ne, f);
+                Wall("MUR ASHENSORI 25", 250, ne, nw, f);
+                Wall("MUR ASHENSORI 25", 250, nw, sw, f);
+                // muri ndarës ndërmjet ashensorëve: T te muri jugor dhe verior
+                for (int i = 1; i < n; i++) Wall("MUR ASHENSORI 25", 250, new P2(x0 + i * w, cy - hy), new P2(x0 + i * w, cy + hy), f);
+            }
         }
+        if (lifts <= 1) Core(9000, 7500, 1);
+        else if (!apart) Core(9000, 7500, lifts);
+        else { Core(9000, 7500, 1); for (int i = 1; i < lifts; i++) Core(3000, 12500 - (i - 1) * 6000, 1); }
         // M1: mur i drejtë 3 m në aksin 2, nga radieri deri lart
         for (int f = 0; f < nst; f++) Wall("MUR 25", 250, new P2(6000, 1000), new P2(6000, 4000), f);
         // M2: mur L (4.0 + 2.5 m), dritare 120/150 në krahun e gjatë në çdo kat mbi tokë

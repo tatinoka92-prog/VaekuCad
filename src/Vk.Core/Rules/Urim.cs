@@ -143,6 +143,13 @@ public sealed class Urim
     public bool WallHoopEnds { get; set; } = true;
     /// <summary>Objekti D (K-15): prerjet e kafazit me horizontalet dhe skicat e stafave rreth prerjes, pranë vendit ku vihen.</summary>
     public bool WallCoreAround { get; set; } = true;
+    /// <summary>
+    /// Urimi: prerjet e mureve dhe të kafazit një për çdo kat (hekurat mund të ndryshojnë nga kati në kat), jo të bashkuara
+    /// si "KATI 1 ÷ KATI 3". Muret e bazamentit kanë fletën e tyre tip.
+    /// </summary>
+    public bool WallSectionEveryStorey { get; set; } = true;
+    /// <summary>Urimi: prerjet e kolonës një për çdo kat, secila te kuota e katit të vet, jo të bashkuara.</summary>
+    public bool ColumnSectionEveryStorey { get; set; } = true;
     public double WallHoopEndMin { get; set; } = 600;
     /// <summary>Stili VAEKU: vertikalet në majë kthehen 90° në soletë (këmba 10Ø ≥ 15 cm) në vend të kapëseve U.</summary>
     public bool WallTopHook { get; set; } = true;

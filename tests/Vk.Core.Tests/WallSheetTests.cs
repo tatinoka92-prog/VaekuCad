@@ -103,8 +103,54 @@ public class WallSheetTests
         var (_, sheets, _) = Build();
         Assert.All(sheets, s => Assert.Empty(s.Warnings));
         Assert.Equal(Enumerable.Range(1, sheets.Count).Select(i => $"K-M-{i:00}"), sheets.Select(s => s.Code));
-        // muret janë fletë vertikale
-        Assert.All(sheets, s => Assert.True(s.Format.H > s.Format.W, $"{s.Code} {s.Format.Name}"));
+        // pamjet e mureve (dhe fleta tip e bazamentit) janë fletë vertikale; fletët e prerjeve në plan horizontale (Urimi)
+        Assert.All(sheets, s => Assert.True(s.Title.Contains("PRERJ") == (s.Format.W > s.Format.H), $"{s.Code} {s.Format.Name} {s.Title}"));
+    }
+
+    /// <summary>Dy ashensorë krah për krah: një kafaz me murin ndarës të përbashkët (T te të dy skajet).</summary>
+    [Fact]
+    public void Two_lifts_share_one_core_with_the_dividing_wall_tied_at_both_tees()
+    {
+        var p = Demo.Walls(lifts: 2);
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log);
+        var r = R.For(p.Info);
+        var res = Walls.Build(p, r);
+        var core = Assert.Single(res.Assemblies, a => a.Kind == WallKind.Core);
+        Assert.Equal("KAFAZI", core.Mark);
+        Assert.Equal(5, core.Stacks.Count);
+        // muri ndarës takon murin jugor dhe verior në trup (T te të dy skajet)
+        var mid = Assert.Single(core.Stacks, s => s.Joints.Count(j => j.End >= 0 && j.Kind == "T") == 2);
+        // në çdo kat: element skajor me stafa të mbyllura te të dy T-të
+        var pl = WallDetailer.Plan(p, res, mid, r);
+        Assert.All(pl.Levels, L => Assert.True(L.Zones.Count >= 2, $"{L.St.Z0}: {L.Zones.Count} zona"));
+        Assert.Contains(mid.Storeys.SelectMany(q => q.Bars), b => b.Role == BarRole.Stirrup && b.Shape == "stafe");
+        // kontrolli kalon
+        var checks = Pipeline.Check(p, R, log).Where(c => c.Cat == Cat.Wall).ToList();
+        Assert.DoesNotContain(checks, c => c.Status == Status.Fail);
+        // fletët: pa vërejtje; prerjet e kafazit horizontale, një për çdo kat, me radhë
+        var sheets = Pipeline.WallSheets(p, R, log);
+        Assert.All(sheets, s => Assert.Empty(s.Warnings));
+        var secs = sheets.Where(s => s.Title.StartsWith("KAFAZI – PRERJ")).ToList();
+        Assert.All(secs, s => Assert.True(s.Format.W > s.Format.H, s.Format.Name));
+        Assert.Equal(Enumerable.Range(1, mid.Storeys.Count), secs.SelectMany(s => SecNums(s.Title)));
+        // dy dyer në murin jugor: çdo ashensor me derën e vet
+        Assert.Contains(core.Stacks, s => s.Storeys.All(q => q.Els.Sum(e => e.Openings.Count) == 2));
+    }
+
+    [Fact]
+    public void Two_separate_lift_cores_get_their_own_marks_and_sheets()
+    {
+        var p = Demo.Walls(lifts: 2, apart: true);
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log);
+        var res = Walls.Build(p, R.For(p.Info));
+        var cores = res.Assemblies.Where(a => a.Kind == WallKind.Core).Select(a => a.Mark).OrderBy(x => x).ToList();
+        Assert.Equal(new[] { "KAFAZI 1", "KAFAZI 2" }, cores);
+        var sheets = Pipeline.WallSheets(p, R, log);
+        Assert.All(sheets, s => Assert.Empty(s.Warnings));
+        foreach (var m in cores) Assert.Contains(sheets, s => s.Title.StartsWith(m + " – PRERJ"));
+        Assert.DoesNotContain(Pipeline.Check(p, R, log), c => c.Cat == Cat.Wall && c.Status == Status.Fail);
     }
 
     [Fact]
