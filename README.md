@@ -325,6 +325,10 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
   - shtesa sipër mbi çdo kolonë (0.30·l nga faqja), shufra integriteti poshtë nëpër kolona;
   - kontrolli i shpimit për çdo kolonë: para kunjave dendësohen shtesat; kur duhen, dalin kunjat me kokë në shina (SHn)
     me tabelën "KONTROLLI I SHPIMIT".
+- **Kapitelet dhe pllakat e trashësimit** (nga kolona poshtë soletës):
+  - në plan me vijë të ndërprerë dhe etiketë KPn;
+  - shpimi brenda dhe jashtë kokës (EC2 6.4.2(8)–(12)), shtesat sipër me d + hD, shiriti i kolonave sa pllaka;
+  - rrjeta e pllakës me këmbë lart dhe detaji 1:25 i prerjes nëpër kolonë në fletën K-S.
 - **Soleta transferuese:**
   - njihet nga kolonat që nuk vazhdojnë poshtë (kryq në plan);
   - rrjetat ≥ 0.1 % Ac, brezat poshtë nën kolonat e transferuara (c + 2d, 0.8·P·a·b/l);
@@ -466,7 +470,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), kapitelet dhe pllakat e trashësimit te soletat pa trarë, hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
+- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).

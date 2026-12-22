@@ -41,7 +41,7 @@ public static class SlabSheet
     // numrat e pozicioneve
     // ======================================================================================================
 
-    static int RoleOrder(SlabSet s) => s.Role switch { SlabSet.Mesh => 0, SlabSet.Extra => 1, SlabSet.Band => 2, SlabSet.Integrity => 3, _ => 4 };
+    static int RoleOrder(SlabSet s) => s.Role switch { SlabSet.Mesh => 0, SlabSet.Extra => 1, SlabSet.Band => 2, SlabSet.Integrity => 3, SlabSet.Drop => 4, _ => 5 };
 
     static P2 Mid(SlabSet s) { var b = s.Bars[s.Count / 2]; return (b.S + b.E) / 2; }
 
@@ -87,7 +87,7 @@ public static class SlabSheet
                 for (int i = 0; i < z.N; i++) d.Add(new Circle((a + dir * (z.S0 + i * z.Sr)) * k, 0.45, Layers.Bar, true));
             }
             // etiketa në një nga qoshet jashtë kunjave, jo në hapje ose mbi kolonë tjetër
-            var cb = Geo.BoundsOf(z.Col.Poly);
+            var cb = Geo.BoundsOf(z.Area.Count > 0 ? z.Area : z.Col.Poly);
             double o = far + 150;
             var holes = v.D.Fl.Slabs.SelectMany(sl => sl.Holes).ToList();
             var tag = new[] { (new P2(cb.MaxX + o, cb.MaxY + o), HA.Left, VA.Bottom), (new P2(cb.MinX - o, cb.MaxY + o), HA.Right, VA.Bottom),
@@ -106,17 +106,172 @@ public static class SlabSheet
         var fd = g[0].D;
         if (fd.Punch.Count == 0) return null;
         var rows = new List<string[]>();
-        foreach (var gr in fd.Punch.GroupBy(z => (z.Col.Mark, z.Type, z.Under, z.Nr)).OrderBy(x => x.Key.Under).ThenBy(x => x.Key.Mark))
+        // me kokë (kapitel/pllakë): kolona "Kontrolli" tregon seksionin (jashtë kapitelit/pllakës, brenda pllakës)
+        bool sect = fd.Punch.Any(z => z.Sect.Length > 0);
+        string Head(PunchZone z) => z.Col.Head is { Tag.Length: > 0 } h ? $" {h.Tag}" : "";
+        foreach (var gr in fd.Punch.GroupBy(z => (z.Col.Mark, Hd: Head(z), z.Type, z.Under, z.Sect, z.Nr))
+                                   .OrderBy(x => x.Key.Under).ThenBy(x => x.Key.Mark).ThenBy(x => x.Key.Hd).ThenBy(x => x.Key.Type).ThenBy(x => x.Key.Sect))
         {
             var z = gr.MaxBy(x => x.VEd1)!;
             string res = z.Fail ? "✗ rrit h" : !z.Need ? "pa kunja" : $"SH{z.Nr}: {z.Rails.Count}×{z.N} Ø{z.Dia:0}";
-            rows.Add(new[] { (z.Under ? "↓" : "") + z.Col.Mark + (gr.Count() > 1 ? $" ×{gr.Count()}" : ""), z.Type, $"{z.VEd:0}", $"{z.Beta:0.00}",
-                             Num.Cm(z.D), Num.Cm(z.U1), $"{z.VEd1:0.00}", $"{z.VRdc:0.00}", res });
+            var row = new List<string> { (z.Under ? "↓" : "") + z.Col.Mark + Head(z) + (gr.Count() > 1 ? $" ×{gr.Count()}" : ""), z.Type };
+            if (sect) row.Add(z.Sect.Length > 0 ? z.Sect : "te kolona");
+            row.AddRange(new[] { $"{z.VEd:0}", $"{z.Beta:0.00}", Num.Cm(z.D), Num.Cm(z.U1), $"{z.VEd1:0.00}", $"{z.VRdc:0.00}", res });
+            rows.Add(row.ToArray());
         }
         var st = fd.Punch.Where(z => z.Need && z.Studs > 0).ToList();
-        string[]? total = st.Count == 0 ? null : new[] { "", "", "", "", "", "", "", "Gjithsej", $"{st.Sum(z => z.Studs)} kunja, {st.Sum(z => z.Weight):0} kg" };
-        return Blocks.Table("KONTROLLI I SHPIMIT (EC2 6.4)", new[] { "Kolona", "Tipi", "VEd kN", "β", "d cm", "u1 cm", "vEd MPa", "vRd,c MPa", "Kunjat" },
-                            new double[] { 15, 17, 11, 8, 8, 10, 12, 13, 30 }, rows, total);
+        var heads = new List<string> { "Kolona", "Tipi" }; var widths = new List<double> { sect ? 20 : 15, 17 };
+        if (sect) { heads.Add("Kontrolli"); widths.Add(20); }
+        heads.AddRange(new[] { "VEd kN", "β", "d cm", "u1 cm", "vEd MPa", "vRd,c MPa", "Kunjat" }); widths.AddRange(new double[] { 11, 8, 8, 10, 12, 13, 30 });
+        string[]? total = null;
+        if (st.Count > 0)
+        {
+            var t = Enumerable.Repeat("", heads.Count).ToArray();
+            t[^2] = "Gjithsej"; t[^1] = $"{st.Sum(z => z.Studs)} kunja, {st.Sum(z => z.Weight):0} kg";
+            total = t;
+        }
+        return Blocks.Table("KONTROLLI I SHPIMIT (EC2 6.4)", heads.ToArray(), widths.ToArray(), rows, total);
+    }
+
+    /// <summary>
+    /// Detaji i kokave të kolonave (1:25), prerje përgjatë X nëpër kolonë: pllaka e trashësimit (me kapitelin kur e ka) dhe
+    /// kapiteli pa pllakë. Soleta, pllaka, kapiteli dhe kolona me hekurat: rrjeta e sipërme dhe shtesat mbi kolonë, rrjeta e
+    /// poshtme e soletës, rrjeta e pllakës me këmbë lart (U), shufrat e pjerrëta dhe stafat e kapitelit, hekuri i kolonës.
+    /// </summary>
+    static Drawing? HeadDetail(VkProject p, SlabFloorDesign fd, Urim r)
+    {
+        var cols = fd.Fl.Cuts.Where(c => c.Head is not null && !c.OnSlab).ToList();
+        var pd = fd.Panels.FirstOrDefault(x => x.Flat);
+        if (cols.Count == 0 || pd is null) return null;
+        const double sc = 25, k = 1 / sc;
+        var picks = new List<(PlanSheet.CutEl Col, string Tags, bool Drop)>();
+        var drops = cols.Where(c => c.Head!.DropPoly is not null).ToList();
+        if (drops.Count > 0)
+        {
+            var rep = drops.OrderByDescending(c => c.Head!.CapPoly is not null).ThenBy(c => c.Head!.Tag).First();
+            picks.Add((rep, string.Join(", ", drops.Select(c => c.Head!.Tag).Distinct().OrderBy(t => t.Length).ThenBy(t => t)), true));
+        }
+        var caps = cols.Where(c => c.Head!.DropPoly is null && c.Head.CapPoly is not null).ToList();
+        if (caps.Count > 0)
+        {
+            var rep = caps.OrderBy(c => c.Head!.Cap.Round).ThenBy(c => c.Head!.Tag).First();
+            picks.Add((rep, string.Join(", ", caps.Select(c => c.Head!.Tag).Distinct().OrderBy(t => t.Length).ThenBy(t => t)), false));
+        }
+        var all = new Drawing("detaji i kokave");
+        double ox = 0;
+        var w = pd.W[0];
+        double cov = p.Info.CoverSlab;
+        foreach (var (col, tags, isDrop) in picks)
+        {
+            var d = new Drawing();
+            var h = col.Head!;
+            double H = pd.H, hD = h.DropPoly is null ? 0 : h.Cap.DropT, hC = h.CapPoly is null ? 0 : h.Cap.Depth;
+            double U(P2 q) => (q - h.C).Dot(w);
+            double colR = h.Col.Max(U), colL = h.Col.Min(U);
+            double capR = h.CapPoly?.Max(U) ?? colR, capL = h.CapPoly?.Min(U) ?? colL;
+            double dropR = h.DropPoly?.Max(U) ?? capR, dropL = h.DropPoly?.Min(U) ?? capL;
+            double X = Math.Max(dropR, -dropL) + 450;
+            double yS = -H, yD = -H - hD, yC = yD - hC, yB = yC - 450;
+            bool above = !col.Below;
+            P2 M(double u, double y) => new P2(u * k, y * k);
+            // betoni: soleta (me prerje te skajet), pllaka, kapiteli, kolona poshtë (dhe sipër kur vazhdon)
+            var outline = new List<P2> { M(-X, 0) };
+            if (above) outline.AddRange(new[] { M(colL, 0), M(colL, 350), M(colR, 350), M(colR, 0) });
+            outline.AddRange(new[] { M(X, 0), M(X, yS), M(dropR, yS), M(dropR, yD), M(capR, yD), M(colR, yC), M(colR, yB), M(colL, yB), M(colL, yC), M(capL, yD), M(dropL, yD), M(dropL, yS), M(-X, yS) });
+            outline = Geo.Clean(outline);
+            d.Add(new Hatch(outline, Layers.ConcreteFill));
+            for (int i = 0; i < outline.Count; i++)
+            {
+                var p0 = outline[i]; var p1 = outline[(i + 1) % outline.Count];
+                bool cut = Math.Abs(p0.X - p1.X) < 1e-6 && Math.Abs(Math.Abs(p0.X) - X * k) < 1e-6 || Math.Abs(p0.Y - p1.Y) < 1e-6 && (Math.Abs(p0.Y - yB * k) < 1e-6 || above && Math.Abs(p0.Y - 350 * k) < 1e-6);
+                if (!cut) { d.L(p0, p1, Layers.Concrete); continue; }
+                // vijë prerjeje me zigzag
+                var m = (p0 + p1) / 2; var u = (p1 - p0).Unit; var n = u.Perp;
+                d.Add(new PLine(new List<P2> { p0, m - u * 0.8, m - u * 0.3 + n * 0.9, m + u * 0.3 - n * 0.9, m + u * 0.8, p1 }, false, Layers.Thin));
+            }
+            // hekurat
+            var (td, ts) = pd.Top[0]; var (bd, bs) = pd.Bot[0];
+            double yT = -cov - td / 2, yBm = yS + cov + bd / 2;
+            d.L(M(-X, yT), M(X, yT), Layers.Bar);
+            d.L(M(-X, yBm), M(X, yBm), Layers.Bar);
+            var cT = h.C.Dot(w.Perp); var cU = h.C.Dot(w);
+            var ext = fd.Sets.Where(x => x.Role == SlabSet.Extra && x.Layer == SlabLayer.Top && x.DirX)
+                        .SelectMany(x => x.Bars.Select(b => (S: x, B: b))).Where(x => Math.Abs(x.B.T - cT) < pd.ColStrip / 2
+                        && Math.Min(x.B.S.Dot(w), x.B.E.Dot(w)) < cU && Math.Max(x.B.S.Dot(w), x.B.E.Dot(w)) > cU).ToList();
+            var dropSet = fd.Sets.FirstOrDefault(x => x.Role == SlabSet.Drop && x.DirX && x.Bars.Any(b => Math.Abs(b.T - cT) < (dropR - dropL) / 2
+                        && Math.Min(b.S.Dot(w), b.E.Dot(w)) < cU && Math.Max(b.S.Dot(w), b.E.Dot(w)) > cU));
+            var labels = new List<(P2 At, int Nr, string Txt, bool Right, double Dy)>();
+            var meshTop = fd.Sets.FirstOrDefault(x => x.Role == SlabSet.Mesh && x.Layer == SlabLayer.Top && x.DirX);
+            var meshBot = fd.Sets.FirstOrDefault(x => x.Role == SlabSet.Mesh && x.Layer == SlabLayer.Bottom && x.DirX);
+            labels.Add((M(-X * 0.85, yT), meshTop?.Nr ?? 0, $"rrjeta e sipërme Ø{td:0}/{Num.Cm5(ts)}", false, 6));
+            if (ext.Count > 0)
+            {
+                var e0 = ext[0];
+                double a = Math.Max(-X, e0.B.S.Dot(w) - cU), b2 = Math.Min(X, e0.B.E.Dot(w) - cU);
+                if (a > b2) (a, b2) = (b2, a);
+                double ye = yT - td / 2 - e0.S.Dia / 2 - 6;
+                d.L(M(a, ye), M(b2, ye), Layers.Bar);
+                labels.Add((M(b2 * 0.7, ye), e0.S.Nr, $"shtesë Ø{e0.S.Dia:0}/{Num.Cm5(e0.S.S)} L={Num.Cm(e0.S.Length)}", true, 6));
+            }
+            labels.Add((M(-X * 0.85, yBm), meshBot?.Nr ?? 0, $"rrjeta e poshtme Ø{bd:0}/{Num.Cm5(bs)}", false, -5));
+            if (dropSet is not null)
+            {
+                double dd = dropSet.Dia, yU = yD + cov + dd / 2;
+                double leg = dropSet.Bars[0].LegS, a = dropL + cov, b2 = dropR - cov;
+                d.Add(new PLine(new List<P2> { M(a, yU + leg), M(a, yU), M(b2, yU), M(b2, yU + leg) }, false, Layers.Bar));
+                labels.Add((M((dropR + capR) / 2, yU), dropSet.Nr, $"pllaka Ø{dd:0}/{Num.Cm5(dropSet.S)} L={Num.Cm(dropSet.Length)} (U)", true, -5));
+            }
+            // kapiteli: shufra të pjerrëta Ø12 dhe stafat
+            if (hC > 0)
+            {
+                double ycT = yD - cov, lb = Num.Up(Eurocode.Anchorage(r.CapitalDia, r.Fck, r.Fyk, bent: false), 50);
+                foreach (int sgn in new[] { -1, 1 })
+                {
+                    double uc = sgn > 0 ? colR - cov - 30 : colL + cov + 30, ut = sgn > 0 ? capR - cov : capL + cov;
+                    d.Add(new PLine(new List<P2> { M(uc, yC - lb), M(uc, yC), M(ut, ycT), M(ut - sgn * r.Foot(r.CapitalDia), ycT) }, false, Layers.Bar));
+                }
+                for (double z = yC + 100; z <= yD - 50; z += r.CapitalHoopSpacing)
+                {
+                    double t = (z - yC) / hC, l = colL + (capL - colL) * t + cov, rr = colR + (capR - colR) * t - cov;
+                    d.L(M(l, z), M(rr, z), Layers.Stirrup);
+                }
+                labels.Add((M((colR + capR) / 2 - cov, (yC + yD) / 2), 0, $"kapiteli: Ø{r.CapitalDia} të pjerrëta + stafa Ø{r.StirrupDia}/{Num.Cm(r.CapitalHoopSpacing)} (K-K)", true, -9));
+            }
+            // hekuri i kolonës (skematik), deri lart në soletë
+            foreach (double uc in new[] { colL + cov + 30, colR - cov - 30 })
+                d.L(M(uc, yB), M(uc, above ? 350 : yT - 30), Layers.BarThin);
+            // kuotat
+            d.Add(new Dim(M(X, 0), M(X, yS), -4, sc, Layers.Dim));
+            if (hD > 0)
+            {
+                d.Add(new Dim(M(dropR, yS), M(dropR, yD), -4, sc, Layers.Dim));
+                d.Add(new Dim(M(dropL, yD), M(dropR, yD), hC > 0 ? -(hC * k + 14) : -10, sc, Layers.Dim));
+            }
+            if (hC > 0)
+            {
+                d.Add(new Dim(M(capL, yC), M(capL, yD), 4, sc, Layers.Dim));
+                d.Add(new Dim(M(capL, yD), M(capR, yD), -(hC * k + 6), sc, Layers.Dim));
+            }
+            // etiketat me numrin e pozicionit
+            foreach (var (at, nr, txt, right, dy) in labels)
+            {
+                var to = at + new P2(right ? 6 : -6, dy);
+                d.Add(new Circle(at, 0.3, Layers.Thin, true));
+                d.L(at, to, Layers.Thin);
+                // pa numra pozicioni: detaji është i njëjtë në fletët e të dyja shtresave
+                d.T(new P2(to.X + (right ? 1 : -1), to.Y), 1.8, txt, Layers.Text, right ? HA.Left : HA.Right, VA.Middle);
+            }
+            var e = d.Extents;
+            string name = isDrop ? (h.CapPoly is not null ? "PLLAKA E TRASHËSIMIT ME KAPITEL" : "PLLAKA E TRASHËSIMIT") : (h.Cap.Round ? "KAPITELI KONIK" : "KAPITELI");
+            var same = cols.Where(c => (c.Head!.DropPoly is not null) == isDrop).Select(c => c.Head!).GroupBy(x => x.Tag)
+                           .OrderBy(g => g.Key.Length).ThenBy(g => g.Key).Select(g => $"{g.Key}: {g.First().Text}");
+            d.T(new P2(e.MinX, e.MaxY + 3), 2.0, $"({string.Join("; ", same)}; prerja te kolona {col.Mark} {col.Head!.Tag})", Layers.Text);
+            d.ViewTitle(new P2(e.MinX, e.MaxY + 8), $"DETAJ – {name}, PRERJE NËPËR KOLONË", $"SH. 1:{sc:0}", 3.5);
+            var de = d.Extents;
+            all.Add(d, new P2(ox - de.MinX, -de.MaxY));
+            ox += de.W + Gap;
+        }
+        return all;
     }
 
     // ======================================================================================================
@@ -154,7 +309,7 @@ public static class SlabSheet
         if (Studs(v))
             foreach (var z in v.D.Punch.Where(z => z.Need && z.Studs > 0))
             {
-                var bx = Geo.BoundsOf(z.Col.Poly.Select(M).ToList());
+                var bx = Geo.BoundsOf((z.Area.Count > 0 ? z.Area : z.Col.Poly).Select(M).ToList());
                 foreach (var (a, dir) in z.Rails) bx.Add(M(a + dir * (z.S0 + (z.N - 1) * z.Sr + 40)));
                 occupied.Add(bx.Inflate(0.3));
             }
@@ -346,6 +501,21 @@ public static class SlabSheet
                 d.Add(new Hatch(R(new Box(b.Center.X - 1.5, b.MinY + 1, b.Center.X + 1.5, b.MaxY - 1)), Layers.PlanCut));
                 d.L(new P2(b.MinX, b.Center.Y), new P2(b.MaxX, b.Center.Y), Layers.Bar);
             });
+        if (views.Any(v => v.D.Fl.Cuts.Any(c => c.Head is not null)))
+            Row("Kapitel / pllakë trashësimi nën soletë (KPn, e fshehur)", b =>
+            {
+                var q = new Box(b.Center.X - 1, b.Center.Y - 1, b.Center.X + 1, b.Center.Y + 1);
+                d.Add(new Hatch(R(q), Layers.PlanCut)); d.Add(new PLine(R(q), true, Layers.Concrete));
+                var o = new Box(b.MinX + 1.5, b.MinY, b.MaxX - 1.5, b.MaxY);
+                foreach (var (u, w) in new[] { (o.Min, new P2(o.MaxX, o.MinY)), (new P2(o.MaxX, o.MinY), o.Max), (o.Max, new P2(o.MinX, o.MaxY)), (new P2(o.MinX, o.MaxY), o.Min) })
+                    d.L(u, w, Layers.PlanBeamEdge);
+            });
+        if (views.Any(v => v.Sets.Any(s => s.Role == SlabSet.Drop)))
+            Row("Rrjeta e poshtme e pllakës së trashësimit, këmbë lart (U)", b =>
+            {
+                d.Add(new PLine(R(new Box(b.MinX + 1, b.MinY, b.MaxX - 1, b.MaxY)), true, Layers.PlanBeamEdge));
+                d.Add(new PLine(new List<P2> { new(b.MinX + 1.6, b.Center.Y + 1.8), new(b.MinX + 1.6, b.Center.Y), new(b.MaxX - 1.6, b.Center.Y), new(b.MaxX - 1.6, b.Center.Y + 1.8) }, false, Layers.Bar));
+            });
         if (views.Any(Studs))
             Row("Kunjat kundër shpimit: shina me kunja me kokë (SHn)", b =>
             {
@@ -436,6 +606,7 @@ public static class SlabSheet
         double tableW = Blocks.BarTable(one, "TABELA E HEKURIT", "kat").Extents.W;
         double head = empty.H, rowH = 9.5;
 
+        var details = designs.Select(fd => (fd, Det: HeadDetail(p, fd, r))).Where(x => x.Det is not null).ToDictionary(x => x.fd, x => x.Det);
         foreach (int sc in scales)
         {
             var fr = PlanSheet.CommonFrame(p, fls, sc, r);
@@ -451,7 +622,7 @@ public static class SlabSheet
                     if (ph > a.H) continue;
                     var groups = Groups(n);
                     // kolona djathtas për çdo fletë: tabela në kolona sa duhet; gjerësia e përbashkët (planet në të njëjtin vend)
-                    var plans = new List<(List<ViewSpec> G, BarSchedule Sch, Drawing Leg, Drawing Key, Drawing Sum, int PerCol, int Cols, Drawing? Pt)>();
+                    var plans = new List<(List<ViewSpec> G, BarSchedule Sch, Drawing Leg, Drawing Key, Drawing Sum, int PerCol, int Cols, Drawing? Pt, bool PtDown, Drawing? Det)>();
                     bool ok = true;
                     double sideW = 0;
                     foreach (var g in groups)
@@ -459,19 +630,30 @@ public static class SlabSheet
                         var sch = Schedule(g);
                         var leg = Legend(g); var key = PlanSheet.LevelKey(p, new[] { g[0].D.Fl }); var sum = Blocks.SummaryTable(sch);
                         var pt = PunchTable(g);
-                        double below = key.Extents.H + Gap + leg.Extents.H + Gap + sum.Extents.H + Gap + (pt is null ? 0 : pt.Extents.H + Gap);
+                        // tabela e shpimit nën plan kur ka vend (fleta nuk zmadhohet); përndryshe në kolonën djathtas
+                        bool ptDown = pt is not null && ph + Gap + pt.Extents.H <= a.H && pt.Extents.W <= u.W;
+                        // detaji i kapitelit/pllakës nën plan, pranë tabelës së shpimit, kur nxë
+                        var det = details.GetValueOrDefault(g[0].D);
+                        if (det is not null && ph + Gap + det.Extents.H > a.H) det = null;
+                        double below = key.Extents.H + Gap + leg.Extents.H + Gap + sum.Extents.H + Gap + (pt is null || ptDown ? 0 : pt.Extents.H + Gap);
                         int perCol = (int)Math.Floor((a.H - below - head) / rowH);
                         if (perCol < 3 || !TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0) { ok = false; break; }
                         int cols = (int)Math.Ceiling(sch.Rows.Count / (double)perCol);
                         double w = Math.Max(Math.Max(leg.Extents.W, key.Extents.W), Math.Max(sum.Extents.W, cols * tableW + (cols - 1) * Gap));
-                        if (pt is not null) w = Math.Max(w, pt.Extents.W);
+                        if (pt is not null && !ptDown) w = Math.Max(w, pt.Extents.W);
                         sideW = Math.Max(sideW, w);
-                        plans.Add((g, sch, leg, key, sum, perCol, cols, pt));
+                        plans.Add((g, sch, leg, key, sum, perCol, cols, pt, ptDown, det));
                     }
                     if (!ok || u.W + Gap + sideW > a.W) continue;
                     double availW = a.W - sideW - Gap;
+                    // detaji nxë nën plan (pas tabelës së shpimit) brenda gjerësisë së lirë?
+                    for (int i = 0; i < plans.Count; i++)
+                        if (plans[i].Det is { } dt && (plans[i].PtDown ? plans[i].Pt!.Extents.W + 2 * Gap : 0) + dt.Extents.W > availW)
+                            plans[i] = plans[i] with { Det = null };
                     double x = a.MinX + Math.Max(0, (availW - u.W) / 2) - u.MinX;
-                    double yTop = a.MaxY - Math.Max(0, (a.H - ph) / 2);
+                    // planet në të njëjtin vend në të gjitha fletët: blloku plan + tabela e shpimit poshtë tij (më e larta) në qendër
+                    double down = plans.Select(x => Math.Max(x.PtDown ? x.Pt!.Extents.H + Gap : 0, x.Det is null ? 0 : x.Det.Extents.H + Gap)).DefaultIfEmpty(0).Max();
+                    double yTop = a.MaxY - Math.Max(0, (a.H - ph - down) / 2);
                     foreach (var pl in plans)
                     {
                         var c = new Drawing();
@@ -483,7 +665,11 @@ public static class SlabSheet
                         double y = a.MinY + ke.H + Gap;
                         c.Add(pl.Leg, new P2(sx - le.MinX, y - le.MinY)); y += le.H + Gap;
                         c.Add(pl.Sum, new P2(sx - se.MinX, y - se.MinY)); y += se.H + Gap;
-                        if (pl.Pt is not null) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(sx - pe.MinX, y - pe.MinY)); y += pe.H + Gap; }
+                        double rowW = (pl.Pt is not null && pl.PtDown ? pl.Pt.Extents.W + 2 * Gap : 0) + (pl.Det?.Extents.W ?? 0);
+                        double dx = Math.Min(x + u.MinX, a.MinX + availW - rowW);
+                        if (pl.Pt is not null && pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(dx - pe.MinX, yTop - ph - Gap - pe.MaxY)); dx += pe.W + 2 * Gap; }
+                        if (pl.Det is not null) { var de = pl.Det.Extents; c.Add(pl.Det, new P2(dx - de.MinX, yTop - ph - Gap - de.MaxY)); }
+                        else if (pl.Pt is not null) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(sx - pe.MinX, y - pe.MinY)); y += pe.H + Gap; }
                         for (int col = 0; col < pl.Cols; col++)
                         {
                             var t = Blocks.BarTable(pl.Sch, col == 0 ? "TABELA E HEKURIT" : "TABELA E HEKURIT (vazhdim)", "kat", col * pl.PerCol, pl.PerCol);

@@ -55,7 +55,30 @@ public static class PlanSheet
     /// OnSlab = kolonë që fillon mbi soletë pa vazhdim poshtë (e transferuar: soleta e mban); N = forca aksiale e katit (kN).
     /// </summary>
     public sealed record CutEl(List<P2> Poly, bool Column, string Mark, string Size, P2 C, bool Core, string Asm, bool Basement, bool Below = false,
-                               bool OnSlab = false, double N = 0);
+                               bool OnSlab = false, double N = 0, ColHead? Head = null);
+    /// <summary>
+    /// Koka e kolonës nën soletë (soleta pa trarë): kapiteli (konturi sipër, lartësia hH) dhe/ose pllaka e trashësimit
+    /// (konturi, trashësia shtesë hD nën soletë); Col = prerja e kolonës poshtë soletës; Tag = "KP1"… (tipi i kokës).
+    /// </summary>
+    public sealed record ColHead(Capital Cap, List<P2>? CapPoly, List<P2>? DropPoly, List<P2> Col, P2 C)
+    {
+        public string Tag { get; set; } = "";
+        public double CapDepth => CapPoly is null ? 0 : Cap.Depth;
+        public double DropT => DropPoly is null ? 0 : Cap.DropT;
+        public string Key => $"{Cap.Kind}|{Cap.Round}|{Math.Round(Cap.B)}|{Math.Round(Cap.H)}|{Math.Round(CapDepth)}|{Math.Round(Cap.DropB)}|{Math.Round(Cap.DropH)}|{Math.Round(DropT)}";
+        /// <summary>Përshkrimi për shënimet: "pllakë trashësimi 240x240 cm, +15 cm nën soletë; kapitel Ø150, h = 45 cm".</summary>
+        public string Text
+        {
+            get
+            {
+                var t = new List<string>();
+                if (DropPoly is not null) t.Add($"pllakë trashësimi {Num.Cm(Cap.DropB)}x{Num.Cm(Cap.DropH > 0 ? Cap.DropH : Cap.DropB)} cm, +{Num.Cm(Cap.DropT)} cm nën soletë");
+                if (CapPoly is not null) t.Add(Cap.Round ? $"kapitel konik Ø{Num.Cm(Cap.B)}, h = {Num.Cm(Cap.Depth)} cm"
+                                                         : $"kapitel {Num.Cm(Cap.B)}x{Num.Cm(Cap.H > 0 ? Cap.H : Cap.B)} cm, h = {Num.Cm(Cap.Depth)} cm");
+                return string.Join(" + ", t);
+            }
+        }
+    }
     public sealed record BeamEl(List<P2> Poly, P2 Mid, P2 U, double W, double Ln, string Label, string Size);
     /// <summary>Soleta në plan; te rampa ZLow = kuota e skajit të poshtëm dhe Down = drejtimi i zbritjes.</summary>
     public sealed record SlabEl(List<P2> Outer, List<List<P2>> Holes, double Z, double H, SlabKind Kind, string Mark, string Type,
@@ -145,8 +168,21 @@ public static class PlanSheet
                 bool onSlab = above && L != levels[0] && !s.Storeys.Any(x => Math.Abs(x.Z1 - z) <= ZTol)
                               && !stacks.Any(o => o != s && o.Storeys.Any(x => Math.Abs(x.Z1 - z) <= ZTol)
                                                   && Geo.Inside(poly, o.Global(0, 0, z).XY));
+                // koka nën soletë: kapiteli/pllaka në majë të katit poshtë kësaj kuote
+                ColHead? head = null;
+                if (s.Storeys.FirstOrDefault(x => Math.Abs(x.Z1 - z) <= ZTol) is { Capital: { } cap } sb && (cap.HasHead || cap.HasDrop))
+                {
+                    var c0 = sb.Sec.Center;
+                    List<P2> G(IEnumerable<P2> q) => q.Select(v => s.Global(v.X, v.Y, z).XY).ToList();
+                    List<P2> Rect(double bw, double bh) => new() { c0 + new P2(-bw / 2, -bh / 2), c0 + new P2(bw / 2, -bh / 2), c0 + new P2(bw / 2, bh / 2), c0 + new P2(-bw / 2, bh / 2) };
+                    var capPoly = cap.HasHead && cap.B > sb.Sec.MaxDim + 50
+                        ? G(cap.Round ? Geo.CirclePts(c0, cap.B / 2, 48) : Rect(cap.B, cap.H > 0 ? cap.H : cap.B)) : null;
+                    var dropPoly = cap.HasDrop ? G(Rect(cap.DropB, cap.DropH > 0 ? cap.DropH : cap.DropB)) : null;
+                    var colLoc = sb.Sec.Kind == ShapeKind.Circle ? Geo.CirclePts(sb.Sec.Center, sb.Sec.D / 2, 40) : sb.Sec.Outline.ToList();
+                    if (capPoly is not null || dropPoly is not null) head = new ColHead(cap, capPoly, dropPoly, G(colLoc), s.Global(c0.X, c0.Y, z).XY);
+                }
                 fl.Cuts.Add(new CutEl(poly, true, s.Mark.Length > 0 ? s.Mark : "K", size, Geo.BoundsOf(poly).Center, false, "", false, !above,
-                                      onSlab, st.Col.Req?.NEd ?? 0));
+                                      onSlab, st.Col.Req?.NEd ?? 0, head));
             }
 
             // muret: dyert dhe dritaret që pret prerja (1 m mbi soletë) lënë boshllëk
@@ -247,9 +283,27 @@ public static class PlanSheet
                     fl.Slabs.Add(new SlabEl(cell, new(), z, r.JoistDepth, SlabKind.JoistCross, "ST", "traveta"));
 
             if (fl.Empty) continue;
+            // kokat e kolonave: pllaka/kapiteli i prerë te skaji i soletës (kolona anësore ose qoshe)
+            for (int i = 0; i < fl.Cuts.Count; i++)
+                if (fl.Cuts[i].Head is { } hd && fl.Slabs.FirstOrDefault(x => Geo.Inside(x.Outer, hd.C)) is { } sl)
+                {
+                    List<P2>? Clip(List<P2>? q)
+                    {
+                        if (q is null) return null;
+                        var bb = Geo.BoundsOf(q); var ob = Geo.BoundsOf(sl.Outer);
+                        if (bb.MinX >= ob.MinX && bb.MaxX <= ob.MaxX && bb.MinY >= ob.MinY && bb.MaxY <= ob.MaxY && q.All(v => Geo.Inside(sl.Outer, v))) return q;
+                        var c = ClipConvex(sl.Outer, q);
+                        return c.Count >= 3 ? c : null;
+                    }
+                    fl.Cuts[i] = fl.Cuts[i] with { Head = hd with { CapPoly = Clip(hd.CapPoly), DropPoly = Clip(hd.DropPoly) } };
+                }
             fl.Sig = Signature(fl);
             res.Add(fl);
         }
+        // tipet e kokave KP1, KP2… (të njëjta në të gjithë projektin)
+        var heads = res.SelectMany(f => f.Cuts).Where(c => c.Head is not null).Select(c => c.Head!).ToList();
+        foreach (var (g, i) in heads.GroupBy(h => h.Key).Select((g, i) => (g, i)))
+            foreach (var h in g) h.Tag = $"KP{i + 1}";
 
         // katet identikë të njëpasnjëshëm → plan TIP
         var merged = new List<Floor>();
@@ -322,12 +376,37 @@ public static class PlanSheet
     }
 
     /// <summary>Firma e planit: tipat dhe pozicionet e kolonave, mureve, trarëve dhe soletave (jo markat).</summary>
+    /// <summary>Prerja e poligonit <paramref name="subject"/> me poligonin konveks <paramref name="clip"/> (Sutherland–Hodgman).</summary>
+    internal static List<P2> ClipConvex(IReadOnlyList<P2> subject, IReadOnlyList<P2> clip)
+    {
+        var outp = subject.ToList();
+        double sg = Geo.Area(clip) >= 0 ? 1 : -1;
+        for (int i = 0; i < clip.Count && outp.Count > 0; i++)
+        {
+            var a = clip[i]; var b = clip[(i + 1) % clip.Count];
+            bool In(P2 q) => sg * (b - a).Cross(q - a) >= -1e-9;
+            var inp = outp; outp = new List<P2>();
+            for (int j = 0; j < inp.Count; j++)
+            {
+                var p0 = inp[(j + inp.Count - 1) % inp.Count]; var p1 = inp[j];
+                bool i0 = In(p0), i1 = In(p1);
+                if (i1 && !i0 || !i1 && i0)
+                {
+                    double d0 = (b - a).Cross(p0 - a), d1 = (b - a).Cross(p1 - a);
+                    outp.Add(p0 + (p1 - p0) * (d0 / (d0 - d1)));
+                }
+                if (i1) outp.Add(p1);
+            }
+        }
+        return Geo.Clean(outp);
+    }
+
     static string Signature(Floor fl)
     {
         string R(double v) => Math.Round(v / 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
         string Pl(IEnumerable<P2> q) => string.Join(";", q.Select(v => R(v.X) + "," + R(v.Y)));
         var parts = new List<string>();
-        parts.AddRange(fl.Cuts.Select(c => "C" + c.Size + ":" + Pl(c.Poly)));
+        parts.AddRange(fl.Cuts.Select(c => "C" + c.Size + ":" + Pl(c.Poly) + (c.Head is { } h ? "^" + h.Key : "")));
         parts.AddRange(fl.Beams.Select(b => "B" + b.Size + ":" + Pl(b.Poly)));
         parts.AddRange(fl.Slabs.Select(s => $"S{s.Kind}{R(s.H)}{R(s.Z - fl.Z)}{(double.IsNaN(s.ZLow) ? "" : R(s.ZLow - fl.Z))}:" + Pl(s.Outer) + "|" + string.Join("|", s.Holes.Select(Pl))));
         parts.AddRange(fl.Stairs.Select(t => $"H{t.Steps}{R(t.Z0 - fl.Z)}{R(t.Z1 - fl.Z)}:" + Pl(t.Poly) + ">" + Pl(new[] { t.From, t.To })));
@@ -422,8 +501,32 @@ public static class PlanSheet
             d.L(M(bb.Min), M(bb.Max), Layers.Concrete);
             d.L(M(new P2(bb.MinX, bb.MaxY)), M(new P2(bb.MaxX, bb.MinY)), Layers.Concrete);
         }
+        // kokat e kolonave nën soletë (të fshehura): pllaka e trashësimit, kapiteli dhe brinjët e piramidës te qoshet
+        var slabEdges = fl.Slabs.Select(x => (IReadOnlyList<P2>)x.Outer).ToList();
+        void Hidden(List<P2> q)
+        {
+            for (int e = 0; e < q.Count; e++)
+            {
+                P2 u = q[e], v = q[(e + 1) % q.Count];
+                if (slabEdges.Any(o => Geo.DistToPoly(o, (u + v) / 2) < 20)) continue;
+                foreach (var (a1, b1) in ClipOutside(u, v, cutPolys)) d.L(M(a1), M(b1), Layers.PlanBeamEdge);
+            }
+        }
+        foreach (var c in fl.Cuts.Where(c => c.Head is not null))
+        {
+            var h = c.Head!;
+            if (h.DropPoly is { } dp) Hidden(dp);
+            if (h.CapPoly is not { } cp) continue;
+            Hidden(cp);
+            if (h.Cap.Round || cp.Count != 4) continue;
+            foreach (var q in h.Col.Where(q => cp.All(x => (x - h.C).Len > (q - h.C).Len + 50)))
+            {
+                var far = cp.MinBy(x => ((x - h.C).Unit - (q - h.C).Unit).Len);
+                if (((far - h.C).Unit.Dot((q - h.C).Unit)) < 0.9) continue;
+                foreach (var (a1, b1) in ClipOutside(q, far, cutPolys)) d.L(M(a1), M(b1), Layers.PlanBeamEdge);
+            }
+        }
         foreach (var c in fl.Cuts) occupied.Add(BoxOf(Ms(c.Poly)));
-
         var (gx, gy) = OrthoGrids(p);
         var obstacles = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(cutPolys).ToList();
 
@@ -622,6 +725,31 @@ public static class PlanSheet
                     occupied.Add(tb);
                     break;
                 }
+            }
+        }
+
+        // ---- 6b. tipi i kokës së kolonës (KP1…): pas kuotave dhe etiketave, në qoshen e parë të lirë (brenda, pastaj jashtë konturit)
+        if (!bare && fl.Cuts.Any(c => c.Head is { Tag.Length: > 0 }))
+        {
+            var taken = new List<Box>(occupied);
+            foreach (var it in d.Items.Where(x => x is Text or Dim)) { var bx = Box.Empty; it.Extend(ref bx); taken.Add(bx); }
+            foreach (var c in fl.Cuts.Where(c => c.Head is { Tag.Length: > 0 }))
+            {
+                var h = c.Head!;
+                var ob = BoxOf(Ms(h.DropPoly ?? h.CapPoly!));
+                double th = 1.8, tw = TextMetrics.Width(h.Tag, th), g = 0.6;
+                var cands = new List<(double X, double Y, HA Ha, VA Va)>
+                {
+                    (ob.MinX + g, ob.MaxY - g, HA.Left, VA.Top), (ob.MaxX - g, ob.MaxY - g, HA.Right, VA.Top),
+                    (ob.MinX + g, ob.MinY + g, HA.Left, VA.Bottom), (ob.MaxX - g, ob.MinY + g, HA.Right, VA.Bottom),
+                    (ob.MinX, ob.MinY - g, HA.Left, VA.Top), (ob.MaxX, ob.MinY - g, HA.Right, VA.Top),
+                    (ob.MinX, ob.MaxY + g, HA.Left, VA.Bottom), (ob.MaxX, ob.MaxY + g, HA.Right, VA.Bottom),
+                };
+                Box TB((double X, double Y, HA Ha, VA Va) q) => new(q.Ha == HA.Right ? q.X - tw : q.X, q.Va == VA.Top ? q.Y - th : q.Y,
+                                                                     q.Ha == HA.Right ? q.X : q.X + tw, q.Va == VA.Top ? q.Y : q.Y + th);
+                var pick = cands.FirstOrDefault(q => !taken.Any(o => o.Overlaps(TB(q), 0.3)), cands[0]);
+                d.Add(new Text(new P2(pick.X, pick.Y), th, h.Tag, Layers.PlanBeamEdge, pick.Ha, pick.Va));
+                taken.Add(TB(pick)); occupied.Add(TB(pick));
             }
         }
 
@@ -1503,6 +1631,15 @@ public static class PlanSheet
                 d.L(new P2(bb.MinX, bb.MinY), new P2(bb.MaxX, bb.MinY), Layers.PlanBeamEdge);
                 d.L(new P2(bb.MinX, bb.MaxY), new P2(bb.MaxX, bb.MaxY), Layers.PlanBeamEdge);
             });
+        if (fls.Any(f => f.Cuts.Any(c => c.Head is not null)))
+            Row("Kapitel / pllakë trashësimi nën soletë (KPn, e fshehur)", b =>
+            {
+                var q = new Box(b.Center.X - 1, b.Center.Y - 1, b.Center.X + 1, b.Center.Y + 1);
+                d.Add(new Hatch(R(q), Layers.PlanCut)); d.Add(new PLine(R(q), true, Layers.Concrete));
+                var o = new Box(b.MinX + 1.5, b.MinY, b.MaxX - 1.5, b.MaxY);
+                foreach (var (u, v) in new[] { (o.Min, new P2(o.MaxX, o.MinY)), (new P2(o.MaxX, o.MinY), o.Max), (o.Max, new P2(o.MinX, o.MaxY)), (new P2(o.MinX, o.MaxY), o.Min) })
+                    d.L(u, v, Layers.PlanBeamEdge);
+            });
         if (kinds.Contains(SlabKind.Other)) Row("Soletë në kuotë tjetër (kuota nën romb)", b => { d.Add(new Hatch(R(b), Layers.PlanSlabOther)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (kinds.Any(IsJoist))
             Row("Soletë me traveta: blloqe 50x50, brinjë 12.5", b =>
@@ -1592,6 +1729,10 @@ public static class PlanSheet
             n.Add("Rampa: pjerrësia i (%) nga kuotat e skajeve; sipërfaqja e rrudhosur kundër rrëshqitjes; fugat në kalimin rampë–soletë sipas detajit.");
         if (fls.Any(f => f.Slabs.Any(s => s.Kind == SlabKind.Pool)))
             n.Add("Pishina: beton hidroizolues (C30/37 XC4, a/c ≤ 0.50), shirit ndalues uji në fugat e betonimit; detajet në fletën e pishinës.");
+        var heads = fls.SelectMany(f => f.Cuts).Where(c => c.Head is { Tag.Length: > 0 }).Select(c => c.Head!).GroupBy(h => h.Tag).OrderBy(g => g.Key.Length).ThenBy(g => g.Key);
+        if (heads.Any())
+            n.Add("Kokat e kolonave nën soletë (vijë e ndërprerë): " + string.Join("; ", heads.Select(g => $"{g.Key} – {g.First().Text}")) +
+                  ". Betonohen bashkë me soletën; armimi i kapitelit te fletët e kolonave.");
         if (fls.Any(f => f.Stairs.Count > 0))
             n.Add("Shkallët: shigjeta tregon ngjitjen; n × h/b = ngjitje × lartësi / shkelje (cm); armimi në fletën e shkallëve.");
         n.Add("Akset dhe kuotat të kontrollohen në objekt para betonimit.");

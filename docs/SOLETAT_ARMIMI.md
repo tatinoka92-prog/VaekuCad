@@ -102,9 +102,15 @@ sidomos:
   - në plan: shina nga faqja e kolonës, kunjat si rrathë të mbushur, etiketa SHn;
   - tabela "KONTROLLI I SHPIMIT (EC2 6.4)" del në fletën e rrjetës së sipërme X.
 - **Drita/lartësia (R30) ✔:** K = 1.2, drita më e madhe; × 8.5/l mbi 8.5 m; paralajmërim kur kalohet.
-- **Kapitelet dhe pllakat e trashësimit (R61, —):**
-  - thellësia ≥ h/4, përmasa në plan ≥ l/3; atëherë shiriti i kolonave = gjerësia e pllakës;
-  - pllaka ka rrjetën e vet poshtë me As,min.
+- **Kapitelet dhe pllakat e trashësimit (R61) ✔:**
+  - thellësia ≥ h/4, përmasa në plan ≥ l/3; atëherë shiriti i kolonave = gjerësia e pllakës (EC2 I.1.2(2));
+    përndryshe pllaka merret vetëm për shpimin;
+  - shtesat sipër: d + hD mbi pllakë, d e soletës te skaji i saj (momenti atje), kalojnë skajin me lbd;
+  - pllaka ka rrjetën e vet poshtë me As,min dhe këmbë lart (U);
+  - kapiteli: vetëm pjesa brenda konit 45° (lH ≤ hH); drita ln matet nga faqja e tij;
+  - shpimi: lH < 2hH → vetëm jashtë kokës, rcont = 2d + min(0.56√(l1·l2), 0.69·l1) (6.36–6.37), te rrethi 2d + lH + c/2;
+    lH ≥ 2hH → edhe brenda me dH = d + hH; vRd,max te faqja e kolonës me lartësinë e plotë;
+  - në plan: konturi i fshehur, brinjët e piramidës, etiketa KPn; në fletën K-S detaji 1:25 i prerjes nëpër kolonë.
 - **Hapjet brenda 6d nga kolona** zvogëlojnë u1 (R62, —).
 - **Zjarri (EN 1992-1-2 tab. 5.9), hs/a në mm:** REI60 = 180/15, REI90 = 200/25, REI120 = 200/35.
 
@@ -404,7 +410,7 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
 | R58 | s0 0.3d–0.5d; sr ≤ 0.75d; st ≤ 1.5d (≤ 2d jashtë); Asw,min | 9.4.3 | ✔ |
 | R59 | Kunjat: VRd,max = kmax·VRd,c (≈ 1.9–2.0 sipas ETA); hs ≈ h − ct − cb | ETA | ◐ (hs) |
 | R60 | Shinat minimale: brenda ≥ 8, anë ≥ 5–6, qoshe ≥ 3 | [P] | ✔ |
-| R61 | Kapitele/pllaka trashësimi: rcont sipas lH dhe hH | 6.4.2(8)–(11) | — |
+| R61 | Kapitele/pllaka trashësimi: rcont sipas lH dhe hH | 6.4.2(8)–(11) | ✔ |
 | R62 | Hapje brenda 6d: pjesa e u1 ndërmjet tangjenteve hiqet | 6.4.2(3) | — |
 
 ## Burimet kryesore

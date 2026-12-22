@@ -704,8 +704,19 @@ public static class Demo
                         Id = $"C{id++}", Cat = Cat.Column, Type = edge ? "K 50x50" : "K 60x60", B = edge ? 500 : 600, H = edge ? 500 : 600,
                         P1 = At(x, y, lv[f]), P2 = At(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
                         Req = new Requirement { AsLong = 3200, NEd = Math.Round(nEd), NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                        Capital = f == 0 ? HeadAt(x, y) : null,
                     });
                 }
+        // kokat nën soletën pa trarë (PERDHE): pllaka trashësimi, kapitel katror dhe konik, kapitel + pllakë; 3/B (pranë hapjes)
+        // dhe kolonat anësore pa kokë (kunja)
+        static Capital? HeadAt(double x, double y) => (x, y) switch
+        {
+            (6000, 6000) or (18000, 12000) => new Capital { Kind = "pllake", DropB = 2400, DropH = 2400, DropT = 150, Source = "demo" },
+            (6000, 12000) => new Capital { Kind = "kapitel", B = 1400, H = 1400, Depth = 400, Source = "demo" },
+            (12000, 12000) => new Capital { Kind = "kapitel", B = 1500, H = 1500, Depth = 450, Round = true, Source = "demo" },
+            (18000, 6000) => new Capital { Kind = "kapitel+pllake", B = 1200, H = 1200, Depth = 300, DropB = 2400, DropH = 2400, DropT = 150, Source = "demo" },
+            _ => null,
+        };
         // kolonat sipër: KATI 1 → TARACA, në akset 1, 2', 3', 5 (2' dhe 3' të transferuara)
         foreach (var x in ux)
             foreach (var y in gy)
@@ -719,7 +730,7 @@ public static class Demo
                         Req = new Requirement { AsLong = 2000, NEd = Math.Round(nEd), NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
                     });
                 }
-        // PERDHE: soletë e sheshtë 25 cm, buza 30 cm jashtë akseve; hapje në shiritin e mesit (2–3 / B–C) dhe pranë kolonës 3/B
+        // PERDHE: soletë pa trarë 22 cm, buza 30 cm jashtë akseve; hapje në shiritin e mesit (2–3 / B–C) dhe pranë kolonës 3/B
         var flat = new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë pa trarë 22", B = 220, Outline = Poly(lv[1], -300, -300, 24300, -300, 24300, 18300, -300, 18300) };
         flat.Holes.Add(Poly(lv[1], 8400, 8400, 9600, 8400, 9600, 9600, 8400, 9600));
         flat.Holes.Add(Poly(lv[1], 12700, 6400, 13700, 6400, 13700, 7400, 12700, 7400));

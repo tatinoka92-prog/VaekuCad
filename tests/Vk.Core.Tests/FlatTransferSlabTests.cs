@@ -86,7 +86,8 @@ public class FlatTransferSlabTests
     {
         var fd = Floor("PERDHE");
         int cols = fd.Fl.Cuts.Count(c => c.Column && !c.OnSlab);
-        Assert.Equal(cols, fd.Punch.Count);
+        // çdo kolonë kontrollohet (me pllakë trashësimi dy herë: brenda dhe jashtë saj)
+        Assert.Equal(cols, fd.Punch.Select(z => z.Col).Distinct().Count());
         Assert.Contains(fd.Punch, z => z.Type == "e brendshme");
         Assert.Contains(fd.Punch, z => z.Type == "anësore");
         Assert.Contains(fd.Punch, z => z.Type == "qoshe");

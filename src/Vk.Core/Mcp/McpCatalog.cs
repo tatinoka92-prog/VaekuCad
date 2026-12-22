@@ -92,7 +92,9 @@ public static class McpCatalog
             "beams and walls, one-way/two-way/cantilever moments (EC2), required steel from MIDAS when larger, meshes beam to beam with " +
             "legs, laps and staggered splices for runs over 12 m, top extras over continuous supports, trimming bars around openings, " +
             "variable-length positions (L=var) on organic shapes. Flat slabs on columns get column/middle strips (EC2 Annex I), top extras " +
-            "over every column, integrity bars and the punching check with headed-stud rails when needed; transfer slabs (columns with " +
+            "over every column, integrity bars and the punching check with headed-stud rails when needed; column capitals and drop panels " +
+            "(from the column below) are drawn hidden with KPn tags, checked inside/outside the head (EC2 6.4.2(8)-(12)), get a drop-panel " +
+            "bottom mesh and a 1:25 section detail; transfer slabs (columns with " +
             "no column below) get 0.1% Ac meshes, bottom bands under the transferred columns and the band shear check. Each plan shows one representative bar per position with its " +
             "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),

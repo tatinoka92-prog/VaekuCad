@@ -144,6 +144,19 @@ Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.
   - në fletën e rrjetës së sipërme X: shinat me kunjat, etiketa SHn dhe tabela "KONTROLLI I SHPIMIT (EC2 6.4)" (kolonat
     e njëjta në një rresht ×n).
 - **Drita/lartësia (EC2 7.4.2, K = 1.2):** paralajmërim kur kalohet.
+- **Kapitelet dhe pllakat e trashësimit** (`Capital` i kolonës poshtë soletës: "kapitel", "pllake", "kapitel+pllake"):
+  - në plan (K-SP dhe K-S): konturi me vijë të ndërprerë, brinjët e piramidës te kapiteli katror, etiketa KP1, KP2… (tipet e
+    njëjta në gjithë projektin), rresht në legjendë dhe shënim me përmasat; pllaka te skaji pritet me konturin e soletës;
+  - ln nga faqja e kapitelit (kon 45°: lH ≤ hH); pesha e kokës i shtohet VEd;
+  - pllaka me hD ≥ h/4 dhe gjerësi ≥ l/3: shiriti i kolonave = gjerësia e pllakës (EC2 I.1.2(2)), shtesat sipër me
+    d + hD dhe me d te skaji i pllakës (M(ξ)/Mneg = 1 − 4(ξ − ξ²)/0.70), të gjata deri përtej skajit + lbd; përndryshe
+    paralajmërim dhe pllaka vetëm për shpimin;
+  - shpimi (EC2 6.4.2(8)–(12)): kapiteli vetëm jashtë tij; pllaka jashtë saj dhe, kur lH ≥ 2hD, brenda me dH = d + hD;
+    rrethi ekuivalent 2d + min(0.56√(l1·l2), 0.69·l1); tabela ka kolonën "Kontrolli" (te kolona / jashtë kapitelit /
+    jashtë pllakës / brenda pllakës);
+  - rrjeta e poshtme e pllakës (pozicion "pllakë"): ≥ As,min me lartësinë e pllakës, ≥ Ø10/20, me këmbë lart te skajet;
+  - detaji 1:25 nën plan (prerje nëpër kolonë): soleta, pllaka, kapiteli, kolona; rrjetat, shtesa, U e pllakës, shufrat e
+    pjerrëta dhe stafat e kapitelit, hekuri i kolonës, kuotat. Tabela e shpimit del nën plan kur ka vend, që fleta të mbetet A2.
 - **Soleta transferuese:**
   - rrjetat ≥ 0.1 % Ac, ≥ As,min, Ø16–Ø32 (EC2 9.7);
   - ngarkesa e kolonave të transferuara e shpërndarë për rrjetat;
@@ -154,7 +167,8 @@ Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.
   - shënimet: shufrat e pritjes me këmbë te rrjeta e poshtme, faqet anësore, këmbalecët, betonimi në shtresa dhe
     temperatura, EC8 (q0 × 0.8, komponenti vertikal).
 - **Demo:** `Demo.SlabCases()`:
-  - PERDHE: soletë pa trarë 22 cm, 6 × 6 m, me dy hapje;
+  - PERDHE: soletë pa trarë 22 cm, 6 × 6 m, me dy hapje; kokat: pllaka 240x240 +15 (2/B, 4/C), kapitel 140x140 h=40 (2/C),
+    kapitel konik Ø150 h=45 (3/C), kapitel 120x120 + pllakë (4/B); 3/B dhe kolonat anësore pa kokë (kunja);
   - KATI 1: soletë transferuese 80 cm, me kolonat 2' dhe 3' që nuk vazhdojnë poshtë;
   - katet sipër: soletë 20 cm mbi trarë.
 
