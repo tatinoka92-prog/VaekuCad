@@ -508,7 +508,7 @@ public static class ColumnSheet
     /// Skica e stafës në shkallën e prerjes: drejtkëndëshi me dy krahët e kuotuar (cm, jashtë–jashtë), poligoni me çdo brinjë,
     /// rrethi me Ø dhe mbivendosjen, harqet me R; grepi me gjatësinë e tij; poshtë "(n) StØ8 L=…".
     /// </summary>
-    static Drawing Sketch(int pos, RebarSet set, List<P2> loc, Urim r, double k, bool outward = false)
+    internal static Drawing Sketch(int pos, RebarSet set, List<P2> loc, Urim r, double k, bool outward = false)
     {
         var d = new Drawing($"stafa{pos}");
         var bb0 = Geo.BoundsOf(loc);

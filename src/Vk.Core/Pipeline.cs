@@ -88,9 +88,9 @@ public static class Pipeline
     }
 
     /// <summary>
-    /// Fletët K-B të trarëve: një linjë trau (ose grup linjash identike në kate) për fletë horizontale; pamja 1:50
-    /// me copat shkallë-shkallë, prerjet 1:20, tabela dhe vendndodhja. Trarët e shkurtër bashkë kur nuk e zmadhojnë
-    /// fletën; trau që nuk nxë as në formatin më të madh vazhdon në fletën tjetër.
+    /// Fletët K-B të trarëve (horizontale, si Objekti D K.30/K.31): pamjet 1:50 majtas, ≤ 2 hapësira në rresht dhe pjesa
+    /// tjetër poshtë; prerjet 1:20 dhe specifikimi i stafave në mes; tabelat djathtas. Disa trarë në një fletë kur nuk e
+    /// zmadhojnë atë; trau që nuk nxë as në formatin më të madh vazhdon në fletën tjetër.
     /// </summary>
     public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
     {

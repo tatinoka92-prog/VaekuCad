@@ -273,12 +273,12 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - **te mbivendosjet ≤ min(h/4; 10 cm)** (EC8 5.6.3(4); për b = 30 cm del 7.5 cm, `beamLapStirrups`);
   - stafa e brendshme për b > 36 cm; stafa varëse ku mbështetet trau sekondar; hekur anësor Ø12/30 për h ≥ 60 cm.
 - **Ø nëpër nyje:** detajuesi ul Ø kur nuk kalon kolonën sipas EC8 5.6.2.2(2).
-- **Fleta (horizontale, A3 → A2H → A1 → A0):**
-  - pamja gjithmonë 1:50 me akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", zinxhirin e zonave të stafave dhe krehrin "(nr) Ø8/10";
-  - shenjat e prerjeve; prerjet **1:20**, një për çdo prerje të ndryshme, me etiketat në të djathtë;
-  - djathtas: tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja; poshtë: vendndodhja në planin e nivelit;
-  - **çdo tra në fletën e vet** (Urimi). Trarët e shkurtër, që vetë zënë ≤ A2 horizontal, shkojnë disa në një fletë kur nxënë pa e zmadhuar atë;
-  - **trau shumë i gjatë**, që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, parazgjedhja A0), **vazhdon në fletën tjetër**: ndahet te një aks ("PJESA 1/2 (akset 1–7)"), copat që kalojnë ndarjen priten te aksi me "→ pjesa 2", dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate`.
+- **Fleta (horizontale, A3 → A2H → A1 → A0), e organizuar si Objekti D K.30/K.31:**
+  - **majtas pamjet 1:50**, njëra nën tjetrën. Çdo rresht ka **jo më shumë se 2 hapësira** (`beamRowSpans`); pjesa tjetër e trarit **vazhdon poshtë**, e ndarë te një aks. Copa që del pak përtej ndarjes (mbivendosja) vizatohet e tëra në rreshtin ku ka pjesën më të madhe; copa e gjatë pritet te aksi me "→ vazhdon poshtë" / "nga rreshti sipër ←";
+  - në pamje: akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", shenjat e prerjeve mbi tra; **nën tra zinxhiri i zonave dhe krehri** me një dhëmb për çdo stafë dhe "(nr) StØ8/10" për çdo zonë; copat shkallë-shkallë sipër dhe poshtë;
+  - **në mes prerjet 1:20** (numëruar në vazhdim për gjithë fletën) dhe **SPECIFIKIMI I STAFAVE**: çdo stafë në shkallën e prerjeve me brinjët jashtë–jashtë në cm, grepin 135° me gjatësinë dhe "(nr) StØ8 L=…"; stafat e dyfishta (4 degë) edhe me skicën e vendosjes; poshtë vendndodhja;
+  - **djathtas** tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja për çdo tra;
+  - disa trarë në një fletë kur nxënë pa e zmadhuar atë; trau që nuk nxë as në formatin më të madh (`beamSheetMax`, parazgjedhja A0) **vazhdon në fletën tjetër** ("PJESA 1/2", "→ fleta tjetër"), dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate` (12 hapësira: 6 rreshta në një A0).
 
 ## Hekuri me dorë (`VKHEKUR`)
 

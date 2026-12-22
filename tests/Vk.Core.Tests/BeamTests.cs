@@ -201,7 +201,9 @@ public class BeamTests
             Assert.Contains(texts, t => t.StartsWith("ELEMENTI – T"));
             Assert.Contains(texts, t => t.StartsWith("VENDNDODHJA"));
             Assert.Contains(texts, t => t.Contains(" L="));
-            Assert.Contains(texts, t => t.StartsWith("Ø8/") || t.Contains(") Ø8/"));
+            // krehri nën tra: "(nr) StØ8/10" për çdo zonë; specifikimi i stafave
+            Assert.Contains(texts, t => t.StartsWith("StØ8/"));
+            Assert.Contains(texts, t => t.StartsWith("SPECIFIKIMI I STAFAVE"));
             // asnjë primitiv që AutoCAD nuk e pranon
             Assert.All(s.Build(p.Info).Items, it => Assert.Null(PrimCheck.Problem(it)));
         });
@@ -233,55 +235,103 @@ public class BeamTests
         .Sum(t => double.Parse(t[..^3], System.Globalization.CultureInfo.InvariantCulture));
 
     [Fact]
-    public void LongBeamsGetTheirOwnSheetShortOnesShare()
+    public void SheetsAreOrganizedLikeObjektiD()
     {
-        // Urimi: trau në fletën e vet; trarët e shkurtër (fleta e vet ≤ A2 horizontal) bashkë kur nxënë pa e zmadhuar fletën
+        // Urimi (Objekti D K.30/K.31): trarët majtas, ≤ 2 hapësira në rresht dhe pjesa tjetër poshtë; prerjet dhe
+        // specifikimi i stafave në mes; tabelat djathtas; disa trarë në një fletë kur nxënë pa e zmadhuar atë
         var p = Demo.Beams();
         var log = new List<string>();
         Pipeline.Detail(p, R, log);
         var sheets = Pipeline.BeamSheets(p, R, log);
-        double a2h = Formats.A2H.W * Formats.A2H.H;
-        foreach (var s in sheets)
+        foreach (var g in Beams.Group(Beams.Lines(p)))
         {
-            int beams = s.Content.Items.OfType<Text>().Count(t => t.S.StartsWith("ARMIMI I TRAUT "));
-            if (beams > 1) Assert.True(s.Format.W * s.Format.H <= a2h + 1, $"{s.Code}: {beams} trarë në {s.Format.Name}");
-            Assert.StartsWith("1:50", s.Scales);
+            var rows = BeamSheet.Rows(g.Rep, R.BeamRowSpans);
+            Assert.All(rows, rw => Assert.True(g.Rep.Spans.Count(sp => !sp.Cantilever && sp.Mid > rw.S0 && sp.Mid < rw.S1) <= 2, $"{g.Mark}: rresht me > 2 hapësira"));
+            Assert.Equal(g.Rep.S0, rows[0].S0, 1);
+            Assert.Equal(g.Rep.S1, rows[^1].S1, 1);
+            for (int i = 1; i < rows.Count; i++)
+            {
+                Assert.Equal(rows[i - 1].S1, rows[i].S0, 1);
+                Assert.Contains(g.Rep.Supports, s => Math.Abs(s.S - rows[i].S0) < 1);   // ndarja te një aks
+            }
         }
         Assert.Contains(sheets, s => s.Title.StartsWith("ARMIMI I TRARËVE"));
-        // T7 dhe T8 (5 hapësira, 28 m) secili në fletën e vet
-        Assert.Contains(sheets, s => s.Title == "ARMIMI I TRAUT T7");
-        Assert.Contains(sheets, s => s.Title == "ARMIMI I TRAUT T8");
+        foreach (var s in sheets)
+        {
+            var tx = s.Content.Items.OfType<Text>().ToList();
+            double elevR = tx.Where(t => t.S.StartsWith("ARMIMI I TRAUT")).Max(t => t.At.X);
+            double secL = tx.Where(t => t.S.StartsWith("PRERJA ")).Min(t => t.At.X);
+            double secR = tx.Where(t => t.S.StartsWith("PRERJA ") || t.S.StartsWith("SPECIFIKIMI")).Max(t => t.At.X);
+            double tabL = tx.Where(t => t.S.StartsWith("ELEMENTI – ")).Min(t => t.At.X);
+            Assert.True(elevR < secL && secR < tabL, $"{s.Code}: rendi majtas → djathtas");
+            // prerjet numërohen në vazhdim në gjithë fletën, pa përsëritje
+            var secs = tx.Where(t => t.S.StartsWith("PRERJA ")).Select(t => t.S).ToList();
+            Assert.Equal(secs.Count, secs.Distinct().Count());
+            Assert.Equal(Enumerable.Range(1, secs.Count).Select(i => $"PRERJA {i}-{i}"), secs.OrderBy(q => int.Parse(q[7..q.IndexOf('-')])));
+        }
+        // trau me 5 hapësira (T7): tre rreshta, me shënimet e vazhdimit poshtë
+        var t7 = sheets.First(s => s.Content.Items.OfType<Text>().Any(t => t.S.StartsWith("ARMIMI I TRAUT T7 ")));
+        var t7tx = t7.Content.Items.OfType<Text>().Select(t => t.S).ToList();
+        Assert.Contains(t7tx, t => t.Contains("vazhdon poshtë"));
+        Assert.Contains(t7tx, t => t.Contains("nga rreshti sipër"));
     }
 
     [Fact]
-    public void VeryLongBeamContinuesOnTheNextSheet()
+    public void StirrupDetailsAndCombAreDrawn()
+    {
+        // Urimi: "mos harro detajet e stafave" dhe "krehrin": çdo stafë e trarit ka skicën me L, stafat e dyfishta vendosjen,
+        // dhe nën tra krehri ka një dhëmb për çdo stafë
+        var p = Demo.Beams();
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log);
+        var sheets = Pipeline.BeamSheets(p, R, log);
+        var groups = Beams.Group(Beams.Lines(p));
+        foreach (var s in sheets)
+        {
+            var tx = s.Content.Items.OfType<Text>().Select(t => t.S).ToList();
+            foreach (var g in groups.Where(g => tx.Any(t => t.StartsWith($"ARMIMI I TRAUT {g.Mark} "))))
+                foreach (var ps in g.Positions.Where(q => q.Role == BarRole.Stirrup))
+                    Assert.Contains(tx, t => t == $"StØ{Num.F(ps.Dia)} L={Num.Cm(ps.Length)}");
+        }
+        // trau i fshehur 60x25 ka dy stafa në zonë (4 degë): skica e vendosjes
+        Assert.Contains(sheets.SelectMany(s => s.Content.Items.OfType<Text>()), t => t.S.StartsWith("vendosja 60x25"));
+        // krehri: dhëmbët (vija të holla vertikale 1.6 mm) ≥ numri i stafave të T7
+        var t7 = sheets.First(s => s.Content.Items.OfType<Text>().Any(t => t.S.StartsWith("ARMIMI I TRAUT T7 ")));
+        var g7 = groups.First(g => g.Mark == "T7");
+        int stirrups = g7.Rep.Rebar.Where(x => x.Part == BeamPart.Stirrup).Sum(x => x.Count);
+        int teeth = t7.Content.Items.OfType<Line>().Count(l => l.Layer == Layers.Thin && Math.Abs(l.A.X - l.B.X) < 1e-6 && Math.Abs(Math.Abs(l.A.Y - l.B.Y) - 1.6) < 1e-6);
+        Assert.True(teeth >= stirrups * 0.95, $"krehri: {teeth} dhëmbë për {stirrups} stafa");
+    }
+
+    [Fact]
+    public void VeryLongBeamStaysOnOneSheetOrContinuesOnTheNext()
     {
         var p = Demo.LongBeam(12);
         var log = new List<string>();
         Pipeline.Detail(p, R, log);
-        var sheets = Pipeline.BeamSheets(p, R, log);
         var g = Beams.Group(Beams.Lines(p)).First(x => x.Rep.Spans.Count == 12);
-        var parts = sheets.Where(s => s.Title.StartsWith($"ARMIMI I TRAUT {g.Mark} – PJESA")).ToList();
-        Assert.Equal(2, parts.Count);
-        Assert.Equal(new[] { $"ARMIMI I TRAUT {g.Mark} – PJESA 1/2", $"ARMIMI I TRAUT {g.Mark} – PJESA 2/2" }, parts.Select(s => s.Title));
-        // fletët pasuese, pa paralajmërime, në 1:50 brenda formatit më të madh
-        Assert.Equal(sheets.IndexOf(parts[0]) + 1, sheets.IndexOf(parts[1]));
-        Assert.All(parts, s => { Assert.Empty(s.Warnings); Assert.StartsWith("1:50", s.Scales); Assert.Contains(s.Format, Formats.HOR); });
-        // çdo pjesë ka akset e veta dhe shënimin e vazhdimit
-        var t1 = parts[0].Content.Items.OfType<Text>().Select(t => t.S).ToList();
-        var t2 = parts[1].Content.Items.OfType<Text>().Select(t => t.S).ToList();
-        Assert.Contains(t1, t => t.Contains("→ pjesa 2"));
-        Assert.Contains(t2, t => t.Contains("pjesa 1 ←"));
-        Assert.Contains(t1, t => t.StartsWith("ELEMENTI – " + g.Mark + ", pjesa 1/2"));
-        // hekuri numërohet një herë: pesha e dy pjesëve = pesha e gjithë trarit
-        double whole = g.Positions.Sum(ps => ps.PerElement * ps.Length / 1000 * Urim.KgPerM(ps.Dia)) * g.Count;
-        Assert.InRange(TotalKg(parts[0]) + TotalKg(parts[1]), whole * 0.99, whole * 1.01);
-        // me formatin më të madh A1 trau ndahet në më shumë pjesë
+        // 12 hapësira × 6 m: gjashtë rreshta njëri nën tjetrin, në një fletë (Urimi: trau në një fletë)
+        Assert.Equal(6, BeamSheet.Rows(g.Rep, 2).Count);
+        var sheets = Pipeline.BeamSheets(p, R, log);
+        var one = sheets.Single(s => s.Content.Items.OfType<Text>().Any(t => t.S.StartsWith($"ARMIMI I TRAUT {g.Mark} ")));
+        Assert.Empty(one.Warnings);
+        Assert.DoesNotContain("PJESA", one.Title);
+        // kur formati më i madh është A1, trau vazhdon në fletën tjetër (rreshtat ndahen te një aks)
         var r1 = new Urim { BeamSheetMax = "A1" };
         var sheets1 = Pipeline.BeamSheets(p, r1, log);
-        var parts1 = sheets1.Where(s => s.Title.StartsWith($"ARMIMI I TRAUT {g.Mark} – PJESA")).ToList();
-        Assert.True(parts1.Count > 2);
-        Assert.All(parts1, s => Assert.True(s.Format.W <= Formats.A1.W + 1));
+        var parts = sheets1.Where(s => s.Title.StartsWith($"ARMIMI I TRAUT {g.Mark} – PJESA")).ToList();
+        Assert.True(parts.Count >= 2);
+        Assert.Equal(Enumerable.Range(1, parts.Count).Select(i => $"ARMIMI I TRAUT {g.Mark} – PJESA {i}/{parts.Count}"), parts.Select(s => s.Title));
+        Assert.All(parts, s => { Assert.Empty(s.Warnings); Assert.True(s.Format.W <= Formats.A1.W + 1); });
+        for (int i = 1; i < parts.Count; i++) Assert.Equal(sheets1.IndexOf(parts[i - 1]) + 1, sheets1.IndexOf(parts[i]));
+        var t1 = parts[0].Content.Items.OfType<Text>().Select(t => t.S).ToList();
+        var t2 = parts[1].Content.Items.OfType<Text>().Select(t => t.S).ToList();
+        Assert.Contains(t1, t => t.Contains("fleta tjetër"));
+        Assert.Contains(t2, t => t.Contains("fleta e mëparshme"));
+        Assert.Contains(t1, t => t.StartsWith("ELEMENTI – " + g.Mark + $", pjesa 1/{parts.Count}"));
+        // hekuri numërohet një herë: pesha e pjesëve = pesha e gjithë trarit
+        double whole = g.Positions.Sum(ps => ps.PerElement * ps.Length / 1000 * Urim.KgPerM(ps.Dia)) * g.Count;
+        Assert.InRange(parts.Sum(TotalKg), whole * 0.99, whole * 1.01);
     }
 
     [Fact]

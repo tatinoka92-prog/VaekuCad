@@ -160,6 +160,11 @@ public sealed class Urim
     // ---- trarët (Urimi, dhjetor 2026: mënyra e Objektit D) ----
     /// <summary>Sa hapësira mbulon një copë e hekurit vazhdues ("çdo dy akse"); kur copa del &gt; 12 m, një hapësirë.</summary>
     public int BeamPieceSpans { get; set; } = 2;
+    /// <summary>
+    /// Fleta e trarëve (Urimi, si Objekti D K.30/K.31): pamja e trarit rri majtas me jo më shumë se kaq hapësira në një
+    /// rresht; pjesa tjetër vazhdon në rreshtin poshtë. Prerjet dhe specifikimi i stafave në mes, tabelat djathtas.
+    /// </summary>
+    public int BeamRowSpans { get; set; } = 2;
     /// <summary>Shtesat sipër mbi mbështetje: largësia nga aksi = faktori × hapësira aks–aks (praktikë 0.25–0.33).</summary>
     public double BeamExtraFactor { get; set; } = 0.30;
     /// <summary>Hapi i stafave në zonat e dendura pranë mbështetjeve (praktikë VAEKU / Objekti D: 10 cm), ≤ kufiri i EC8.</summary>

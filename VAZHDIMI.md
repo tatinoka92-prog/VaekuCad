@@ -89,7 +89,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - stafat Ø8/10–20, dhe ≤ 7.5 cm te mbivendosjet (EC8 5.6.3(4));
    - Ø nëpër nyje (EC8 5.6.2.2(2), νd nga kolona);
    - prerjet 1:20, tabela, vendndodhja;
-   - fletët (Urimi): çdo tra në fletën e vet, trarët e shkurtër bashkë, trau shumë i gjatë vazhdon në fletën tjetër (`--gjate`);
+   - fletët si Objekti D K.30/K.31 (Urimi): trarët majtas me ≤ 2 hapësira në rresht dhe pjesa tjetër poshtë, prerjet dhe specifikimi i stafave në mes, tabelat djathtas; krehri nën tra; disa trarë në një fletë kur nxënë; trau shumë i gjatë vazhdon në fletën tjetër (`--gjate`);
    - Urimi punon me DCM: 2Ø14 vetëm te DCH (`beamMin2d14`);
    - kontrolli për çdo hapësirë.
 

@@ -29,15 +29,15 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
   - Ku mbështetet trau sekondar vendosen stafa varëse (EC2 9.2.5).
 - **Ø nëpër nyje (EC8 5.6.2.2(2)):** detajuesi zgjedh Ø që kalon kolonat e linjës, me νd të kolonës sipër nyjes (NEdMin nga MIDAS). Kontrolli e rillogarit me ρ' / ρmax të hekurit të vendosur.
 - **Kontrolli për çdo hapësirë:** I / M / J sipër dhe poshtë (pa numëruar dy herë copat te mbivendosja), As,min, As,max, 2Ø14 (vetëm DCH), hekuri poshtë ≥ 0.5 · hekuri sipër te mbështetjet kritike, Ø nëpër nyje, mbivendosjet, copat ≤ 12 m dhe stafat (lcr, mesi, e para, Asw/s).
-- **Fleta K-B (horizontale, shablloni VAEKU):**
-  - pamja gjithmonë 1:50 me akset sipër e poshtë;
+- **Fleta K-B (horizontale, shablloni VAEKU, organizimi i Objektit D K.30/K.31):**
+  - majtas pamjet 1:50 njëra nën tjetrën, me akset sipër e poshtë. Çdo rresht ≤ 2 hapësira (`beamRowSpans`); pjesa tjetër vazhdon në rreshtin poshtë, e ndarë te një aks;
   - copat sipër dhe poshtë shkallë-shkallë: sipër copa e fundit afër traut, poshtë copa e parë afër traut. Çdo copë ka etiketën "(nr) nØd L=…", gjatësinë e drejtë, kthimet dhe kuotat e mbivendosjeve;
   - shtesat të kuotuara nga aksi;
-  - zinxhiri i zonave të stafave dhe krehri "Ø8/10";
-  - prerjet 1:20, një për çdo prerje të ndryshme;
-  - tabela e hekurit, përmbledhja, vendndodhja në fund të fletës dhe shënimet.
-  
-  Çdo tra në fletën e vet (Urimi). Trarët e shkurtër (fleta e vet ≤ A2 horizontal) shkojnë disa në një fletë kur nxënë pa e zmadhuar atë. Trau që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, A0) vazhdon në fletën tjetër, i ndarë te një aks.
+  - nën tra zinxhiri i zonave të stafave dhe krehri: një dhëmb për çdo stafë, "(nr) StØ8/10" për çdo zonë;
+  - në mes prerjet 1:20 (numëruar në vazhdim për gjithë fletën) dhe SPECIFIKIMI I STAFAVE: skica e çdo stafe në shkallën e prerjeve (brinjët, grepi, L) dhe vendosja e stafave të dyfishta; vendndodhja në fund;
+  - djathtas tabela e hekurit dhe përmbledhja për çdo tra; shënimet në shiritin e titullit.
+
+  Disa trarë në një fletë kur nxënë pa e zmadhuar atë. Trau që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, A0) vazhdon në fletën tjetër, i ndarë te një aks.
 - **2Ø14:** vetëm te DCH (EC8 5.5.3.1.3(2)). Urimi punon me DCM, ku minimumi është ρmin; studioja vë gjithsesi të paktën 2Ø16 sipër dhe poshtë (`beamMin2d14: true` e kthen 2Ø14 edhe te DCM).
 
 Nuk janë bërë ende: trarët T/L me soletën (beff), trau i lartë, hapjet në tra, përdredhja, trau i lakuar, trau transferues dhe trau i pjerrët. Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.

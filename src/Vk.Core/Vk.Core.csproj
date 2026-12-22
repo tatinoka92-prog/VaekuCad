@@ -6,4 +6,7 @@
     <RootNamespace>Vk.Core</RootNamespace>
     <AssemblyName>Vk.Core</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vk.Core.Tests" />
+  </ItemGroup>
 </Project>
