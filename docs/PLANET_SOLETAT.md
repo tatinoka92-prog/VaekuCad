@@ -91,7 +91,7 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
 
 ## 0b. Armimi i soletave dhe i radierit (K-S, K-TH)
 
-Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.cs` (fletët). Thirret me `Pipeline.SlabSheets`, me komandën `VKSOLETE`, me mjetin `draw_slabs` të Claude-it, ose me pamjet paraprake `vk-preview planet` / `organike` (shkruajnë edhe `soletat.txt`; me `--gjurmo` edhe `soletat_gjurma.txt` me çdo vijë shufre dhe skajet e saj).
+Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.cs` (fletët). Thirret me `Pipeline.SlabSheets`, me komandën `VKSOLETE`, me mjetin `draw_slabs` të Claude-it, ose me pamjet paraprake `vk-preview planet` / `organike` / `soletat` (shkruajnë edhe `soletat.txt`, me kontrollin e shpimit, shënimet dhe paralajmërimet; me `--gjurmo` edhe `soletat_gjurma.txt` me çdo vijë shufre dhe skajet e saj). Katalogu i plotë i mënyrave të armimit dhe rregullat R1–R62: `docs/SOLETAT_ARMIMI.md`.
 
 ### Rregullat e Urimit
 - **Baza:** plani i strukturave K-SP i të njëjtit kat, pa kuotat e kolonave, etiketat dhe rombet (vetëm akset, kuotat e jashtme, kolonat, muret, trarët, hapjet, shkallët). Shkalla 1:100, korniza e përbashkët e K-SP: të gjitha fletët K-S/K-TH në të njëjtin format dhe pozicion, katet bien saktë njëri mbi tjetrin.
@@ -116,6 +116,47 @@ Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.
 - **Hapjet ≥ 30 cm:** 2Ø12 në çdo anë (poshtë dhe sipër), gjatësia = ana + 2·ankorimi, e prerë te pengesat.
 - **Pozicionet:** shufrat e njëpasnjëshme me të njëjtën formë bëhen një pozicion; skaji i pjerrët ose i lakuar jep **L=var a–b**; shufra e parë/e fundit që ndalet te faqja e kolonës merr formën e fqinjëve; copat e vogla (≤ 2 shufra) hyjnë te pozicioni fqinj. Rreshtat me bashkim të zhvendosur janë pozicione Ø/40 më vete.
 - **Numërimi:** për çdo shtresë, X para Y; rrjeta → shtesat → hapjet; nga lart poshtë, nga e majta djathtas; shufrat identike marrin të njëjtin numër.
+
+### Soleta pa trarë dhe soleta transferuese (`vk-preview soletat`)
+- **Njohja:**
+  - **pa trarë:** soletë me ≥ 2 kolona mbajtëse brenda saj që nuk takojnë asnjë tra;
+  - **transferuese:** soletë që mban kolona pa kolonë poshtë (`OnSlab`, me kryq në plan dhe rresht në legjendë), ose
+    me tip "Transfer…".
+  - Të dyja janë një panel i vetëm, me rrjeta nga skaji në skaj. Muret (bërthama) janë mbështetje: shufra hyn deri te
+    faqja e largët.
+- **Shiritat (EC2 Aneksi I):**
+  - M0 = p·l2·ln²/8, me −0.70 / +0.52 / −0.26 M0;
+  - shiriti i kolonave (l_min/4 në çdo anë) merr 75 % të negativit dhe 55 % të pozitivit;
+  - rrjeta e sipërme mban shiritin e mesit.
+- **Shtesat sipër mbi çdo kolonë:**
+  - të njëtrajtshme në shiritin e kolonave (gjysma brenda 0.125·l), 0.30·l nga faqja, ndërmjet shufrave të rrjetës;
+  - te skaji priten me këmbë poshtë.
+  - Para kunjave dendësohen deri në ρl = 0.75 % që vRd,c ≥ vEd.
+- **Integriteti:**
+  - ≥ 2 shufra poshtë nëpër çdo kolonë në çdo drejtim;
+  - ΣAs·fyk ≥ VEd(G + 0.3Q);
+  - kur rrjeta nuk mjafton, dalin "shufra integriteti" Ø ≥ 12.
+- **Shpimi (EC2 6.4, 9.4.3):**
+  - për çdo kolonë: lloji (e brendshme / anësore / qoshe sipas skajit < 2d), u0, u1, β 1.15 / 1.4 / 1.5, vRd,c,
+    vRd,max;
+  - kunjat me kokë në shina: s0 = 0.4d, sr ≤ 0.75d, numri sipas uout,ef, shinat sipas st ≤ 1.5d dhe minimumit 8 / 6 / 3,
+    Ø10–Ø20, h = h − 2c;
+  - në fletën e rrjetës së sipërme X: shinat me kunjat, etiketa SHn dhe tabela "KONTROLLI I SHPIMIT (EC2 6.4)" (kolonat
+    e njëjta në një rresht ×n).
+- **Drita/lartësia (EC2 7.4.2, K = 1.2):** paralajmërim kur kalohet.
+- **Soleta transferuese:**
+  - rrjetat ≥ 0.1 % Ac, ≥ As,min, Ø16–Ø32 (EC2 9.7);
+  - ngarkesa e kolonave të transferuara e shpërndarë për rrjetat;
+  - **brez poshtë** nën çdo kolonë të transferuar, në drejtimin ku ajo bie ndërmjet mbështetjeve: gjerësia c + 2d (e prerë
+    te skaji), M = 0.8·P·a·b/l, shufrat lbd përtej faqes së brendshme të kolonës mbajtëse;
+  - prerja në brez: stafa të mbyllura në shënime kur V > VRd,c;
+  - reaksionet u shtohen kolonave mbajtëse; shpimi nën kolonën e transferuar me hekurin e poshtëm;
+  - shënimet: shufrat e pritjes me këmbë te rrjeta e poshtme, faqet anësore, këmbalecët, betonimi në shtresa dhe
+    temperatura, EC8 (q0 × 0.8, komponenti vertikal).
+- **Demo:** `Demo.SlabCases()`:
+  - PERDHE: soletë pa trarë 22 cm, 6 × 6 m, me dy hapje;
+  - KATI 1: soletë transferuese 80 cm, me kolonat 2' dhe 3' që nuk vazhdojnë poshtë;
+  - katet sipër: soletë 20 cm mbi trarë.
 
 ### Në plan
 - Një **shufër përfaqësuese** për pozicion (e kuqe, e trashë), me këmbët e palosura në plan; zgjidhet që të mos bjerë në një vijë me fqinjin (bashkimet duken).

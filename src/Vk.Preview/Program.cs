@@ -8,6 +8,7 @@ using Vk.Preview;
 //   vk-preview muret [--kate N] [--ashensore 2 [--ndare]] <dalja>   projekt prove i mureve (dy ashensorë: kafaz i dyfishtë / dy kafaze)
 //   vk-preview modelet <dalja>                    të gjitha modelet e kolonave (rreth, L, T, reduktime, kapitele)
 //   vk-preview planet <dalja>                     planet e strukturave K-SP (bodrum, rampë, pishinë, shkallë, kuota të ndryshme, traveta, plan TIP)
+//   vk-preview soletat <dalja>                    soletë pa trarë mbi kolona (PERDHE) dhe soletë transferuese 80 cm (KATI 1)
 //   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
 //   vk-preview <vk_cad.json> [--midas <raw>] <dalja>
@@ -42,6 +43,7 @@ else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
 else if (argv.Count >= 2 && argv[0] == "planet") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
+else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
 else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floors, lifts, apart) : Demo.Walls(lifts: lifts, apart: apart);
 else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
 
@@ -79,6 +81,11 @@ if (beamInfo)
         }
         foreach (var st in fd.Sets)
             sb.AppendLine($"  {st.Layer} {st.Role} {(st.DirX ? "X" : "Y")} p{st.Panel} {st.Label()} legs {st.LegS}/{st.LegE} T={st.Bars[0].T:0}..{st.Bars[^1].T:0}");
+        foreach (var z in fd.Punch)
+            sb.AppendLine($"  shpim {(z.Under ? "nën " : "")}{z.Col.Mark} ({z.Col.C.X:0},{z.Col.C.Y:0}) {z.Type} VEd={z.VEd:0} β={z.Beta} d={z.D:0} u0={z.U0:0} u1={z.U1:0} ρ={z.Rho:0.0000} " +
+                          $"vEd0={z.VEd0:0.00}/{z.VRdMax:0.00} vEd1={z.VEd1:0.00}/{z.VRdc:0.00}" + (z.Need ? $" → {z.Label} s0={z.S0} sr={z.Sr}" : ""));
+        foreach (var x in fd.Notes) sb.AppendLine("  shënim: " + x);
+        foreach (var x in fd.Warnings) sb.AppendLine("  KUJDES: " + x);
     }
     File.WriteAllText(Path.Combine(outDir, "soletat.txt"), sb.ToString());
     if (SlabDesign.Trace is { } tr) File.WriteAllLines(Path.Combine(outDir, "soletat_gjurma.txt"), tr);

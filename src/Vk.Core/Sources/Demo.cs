@@ -665,6 +665,87 @@ public static class Demo
     }
 
     /// <summary>
+    /// Projekt prove për soletat pa trarë dhe transferuese: rrjeta 4 × 3 hapësira 6.00 m, kolona 50x50 nga radieri deri te
+    /// KATI 1; PERDHE soletë e sheshtë 25 cm mbi kolona (pa trarë, me një hapje 1.20 × 1.20 në shiritin e mesit dhe një
+    /// pranë kolonës 3/B); KATI 1 soletë transferuese 80 cm: kolonat e kateve sipër janë në akset 1, 2', 3', 5 dhe ato në
+    /// 2' (x = 9.00) dhe 3' (x = 15.00) nuk vazhdojnë poshtë – soleta i mban. Mbi të, KATI 2–TARACA me trarë dhe soletë 20 cm.
+    /// </summary>
+    public static VkProject SlabCases()
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-S", Object = "NDËRTESË ME SOLETË PA TRARË DHE SOLETË TRANSFERUESE", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 6000, 12000, 18000, 24000 }, gy = { 0, 6000, 12000, 18000 }, ux = { 0, 9000, 15000, 24000 };
+        string[] GX = { "1", "2", "3", "4", "5" }, GY = { "A", "B", "C", "D" };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = GX[i], A = new P2(gx[i], -2500), B = new P2(gx[i], 20500) });
+        p.Grids.Add(new Grid { Name = "2'", A = new P2(ux[1], -2500), B = new P2(ux[1], 20500) });
+        p.Grids.Add(new Grid { Name = "3'", A = new P2(ux[2], -2500), B = new P2(ux[2], 20500) });
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = GY[i], A = new P2(-2500, gy[i]), B = new P2(26500, gy[i]) });
+        var names = new[] { "THEMELI", "PERDHE", "KATI 1", "KATI 2", "KATI 3", "TARACA" };
+        var lv = new[] { -3000.0, 0, 4000, 7400, 10600, 13800 };
+        for (int i = 0; i < lv.Length; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int id = 1;
+        P3 At(double x, double y, double z) => new(x, y, z);
+        List<P3> Poly(double z, params double[] xy) { var r = new List<P3>(); for (int k = 0; k < xy.Length; k += 2) r.Add(new P3(xy[k], xy[k + 1], z)); return r; }
+
+        p.Elements.Add(new Element { Id = "F1", Cat = Cat.Foundation, Type = "Radier 80", B = 800, Outline = Poly(lv[0], -1000, -1000, 25000, -1000, 25000, 19000, -1000, 19000) });
+        // kolonat poshtë soletës transferuese: THEMELI → KATI 1
+        foreach (var x in gx)
+            foreach (var y in gy)
+                for (int f = 0; f < 2; f++)
+                {
+                    bool edge = x == gx[0] || x == gx[^1] || y == gy[0] || y == gy[^1];
+                    double nEd = Trib(gx, x) * Trib(gy, y) / 1e6 * QSeismic * (5 - f) * 1.3;
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = edge ? "K 50x50" : "K 60x60", B = edge ? 500 : 600, H = edge ? 500 : 600,
+                        P1 = At(x, y, lv[f]), P2 = At(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = 3200, NEd = Math.Round(nEd), NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    });
+                }
+        // kolonat sipër: KATI 1 → TARACA, në akset 1, 2', 3', 5 (2' dhe 3' të transferuara)
+        foreach (var x in ux)
+            foreach (var y in gy)
+                for (int f = 2; f < 5; f++)
+                {
+                    double nEd = Trib(ux, x) * Trib(gy, y) / 1e6 * QSeismic * (5 - f);
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = "K 40x50", B = 400, H = 500,
+                        P1 = At(x, y, lv[f]), P2 = At(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = 2000, NEd = Math.Round(nEd), NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    });
+                }
+        // PERDHE: soletë e sheshtë 25 cm, buza 30 cm jashtë akseve; hapje në shiritin e mesit (2–3 / B–C) dhe pranë kolonës 3/B
+        var flat = new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë pa trarë 22", B = 220, Outline = Poly(lv[1], -300, -300, 24300, -300, 24300, 18300, -300, 18300) };
+        flat.Holes.Add(Poly(lv[1], 8400, 8400, 9600, 8400, 9600, 9600, 8400, 9600));
+        flat.Holes.Add(Poly(lv[1], 12700, 6400, 13700, 6400, 13700, 7400, 12700, 7400));
+        p.Elements.Add(flat);
+        // KATI 1: soletë transferuese 80 cm
+        p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë transferuese 80", B = 800, Outline = Poly(lv[2], -300, -300, 24300, -300, 24300, 18300, -300, 18300) });
+        // KATI 2 – TARACA: trarë 30x50 ndërmjet kolonave të sipërme dhe soletë 20 cm
+        for (int f = 3; f <= 5; f++)
+        {
+            double z = lv[f];
+            void Beam(P2 a, P2 b)
+            {
+                p.Elements.Add(new Element
+                {
+                    Id = $"B{id++}", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = At(a.X, a.Y, z), P2 = At(b.X, b.Y, z),
+                    Req = SpanReq((b - a).Len, 300, 500),
+                });
+            }
+            foreach (var y in gy) for (int i = 1; i < ux.Length; i++) Beam(new P2(ux[i - 1], y), new P2(ux[i], y));
+            foreach (var x in ux) for (int j = 1; j < gy.Length; j++) Beam(new P2(x, gy[j - 1]), new P2(x, gy[j]));
+            p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë 20", B = 200, Outline = Poly(z, -200, -200, 24200, -200, 24200, 18200, -200, 18200) });
+        }
+        return p;
+    }
+
+    /// <summary>
     /// Projekt prove me formë organike: akse radiale 1–6 nga qendra O çdo 15° (gjithsej 75°), akse harkore A, B, C (R = 8, 14,
     /// 20 m), kolona të rrotulluara sipas rrezes (Ø50 te A, 50x50 te B, 40x60 te C), trarë radialë dhe trarë harkorë (dy
     /// korda për çdo hapësirë), skaji i brendshëm hark R = 7.00 m, skaji i jashtëm i lirë (valë, konsolë 0.8–2.2 m) dhe kafazi

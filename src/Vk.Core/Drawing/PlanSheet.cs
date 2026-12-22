@@ -50,8 +50,12 @@ public static class PlanSheet
     internal const double Gap = 8;
     internal static readonly int[] Scales = { 100, 150, 200 };
 
-    /// <summary>Kolonë ose copë muri në plan; Below = mbaron në këtë kuotë (nën soletë: e fshehur; jashtë soletës: shihet nga sipër).</summary>
-    public sealed record CutEl(List<P2> Poly, bool Column, string Mark, string Size, P2 C, bool Core, string Asm, bool Basement, bool Below = false);
+    /// <summary>
+    /// Kolonë ose copë muri në plan; Below = mbaron në këtë kuotë (nën soletë: e fshehur; jashtë soletës: shihet nga sipër);
+    /// OnSlab = kolonë që fillon mbi soletë pa vazhdim poshtë (e transferuar: soleta e mban); N = forca aksiale e katit (kN).
+    /// </summary>
+    public sealed record CutEl(List<P2> Poly, bool Column, string Mark, string Size, P2 C, bool Core, string Asm, bool Basement, bool Below = false,
+                               bool OnSlab = false, double N = 0);
     public sealed record BeamEl(List<P2> Poly, P2 Mid, P2 U, double W, double Ln, string Label, string Size);
     /// <summary>Soleta në plan; te rampa ZLow = kuota e skajit të poshtëm dhe Down = drejtimi i zbritjes.</summary>
     public sealed record SlabEl(List<P2> Outer, List<List<P2>> Holes, double Z, double H, SlabKind Kind, string Mark, string Type,
@@ -137,7 +141,12 @@ public static class PlanSheet
                 var poly = loc.Select(q => s.Global(q.X, q.Y, zc).XY).ToList();
                 string size = sec.Kind == ShapeKind.Circle ? $"Ø{Num.Cm(sec.D)}"
                             : (sec.Name.Length > 0 ? sec.Name + " " : "") + $"{Num.Cm(sec.B)}x{Num.Cm(sec.H)}";
-                fl.Cuts.Add(new CutEl(poly, true, s.Mark.Length > 0 ? s.Mark : "K", size, Geo.BoundsOf(poly).Center, false, "", false, !above));
+                // kolona e transferuar: fillon këtu dhe asnjë kat i saj nuk mbaron këtu (pa kolonë poshtë në të njëjtin vend)
+                bool onSlab = above && L != levels[0] && !s.Storeys.Any(x => Math.Abs(x.Z1 - z) <= ZTol)
+                              && !stacks.Any(o => o != s && o.Storeys.Any(x => Math.Abs(x.Z1 - z) <= ZTol)
+                                                  && Geo.Inside(poly, o.Global(0, 0, z).XY));
+                fl.Cuts.Add(new CutEl(poly, true, s.Mark.Length > 0 ? s.Mark : "K", size, Geo.BoundsOf(poly).Center, false, "", false, !above,
+                                      onSlab, st.Col.Req?.NEd ?? 0));
             }
 
             // muret: dyert dhe dritaret që pret prerja (1 m mbi soletë) lënë boshllëk
@@ -405,6 +414,13 @@ public static class PlanSheet
             for (int e = 0; e < c.Poly.Count; e++)
                 foreach (var (u, v) in ClipOutside(c.Poly[e], c.Poly[(e + 1) % c.Poly.Count], others))
                     d.L(M(u), M(v), lay);
+        }
+        // kolona e transferuar (mbi soletë, pa kolonë poshtë): kryq në prerje
+        foreach (var c in fl.Cuts.Where(c => c.OnSlab))
+        {
+            var bb = Geo.BoundsOf(c.Poly);
+            d.L(M(bb.Min), M(bb.Max), Layers.Concrete);
+            d.L(M(new P2(bb.MinX, bb.MaxY)), M(new P2(bb.MaxX, bb.MinY)), Layers.Concrete);
         }
         foreach (var c in fl.Cuts) occupied.Add(BoxOf(Ms(c.Poly)));
 
@@ -1470,6 +1486,13 @@ public static class PlanSheet
         List<P2> R(Box b) => new() { b.Min, new P2(b.MaxX, b.MinY), b.Max, new P2(b.MinX, b.MaxY) };
         var kinds = fls.SelectMany(f => f.Slabs).Select(s => s.Kind).ToHashSet();
         Row("Kolona dhe mure të prera (sipër soletës)", b => { d.Add(new Hatch(R(b), Layers.PlanCut)); d.Add(new PLine(R(b), true, Layers.Concrete)); });
+        if (fls.Any(f => f.Cuts.Any(c => c.OnSlab)))
+            Row("Kolonë mbi soletë (e transferuar, pa kolonë poshtë)", b =>
+            {
+                var q = new Box(b.Center.X - 2, b.MinY, b.Center.X + 2, b.MaxY);
+                d.Add(new Hatch(R(q), Layers.PlanCut)); d.Add(new PLine(R(q), true, Layers.Concrete));
+                d.L(q.Min, q.Max, Layers.Concrete); d.L(new P2(q.MinX, q.MaxY), new P2(q.MaxX, q.MinY), Layers.Concrete);
+            });
         if (kinds.Contains(SlabKind.Raft)) Row("Radieri (pllaka e themelit)", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (kinds.Any(k => k != SlabKind.Raft && k != SlabKind.Other)) Row("Soletë", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (fls.Any(f => f.Beams.Count > 0 || f.Cuts.Any(c => c.Below)))

@@ -107,12 +107,14 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Eksporti i Revit-it: shkallët (krahët dhe pushimet) dhe akset harkore.
 
    Mbeten: provë në AutoCAD dhe me model nga Revit-i.
-7. **Armimi i soletave dhe i radierit (K-S, K-TH): i bërë** – `VKSOLETE` / `draw_slabs`, preview `planet` dhe `organike` (`soletat.txt`, `--gjurmo`). Rregullat: `docs/PLANET_SOLETAT.md` §0b.
+7. **Armimi i soletave dhe i radierit (K-S, K-TH): i bërë** – `VKSOLETE` / `draw_slabs`, preview `planet`, `organike` dhe `soletat` (`soletat.txt`, `--gjurmo`). Rregullat: `docs/PLANET_SOLETAT.md` §0b; katalogu R1–R62: `docs/SOLETAT_ARMIMI.md`.
    - Baza është plani K-SP (e njëjta kornizë, katet njëri mbi tjetrin), 1:100; një fletë për kat × rrjetë × drejtim; tabela e hekurit sipër legjendës, legjenda mbi çelësin.
    - Panelet, skajet (mbështetje, vazhdim, buzë, i lirë, hapje), momentet EC2, As nga MIDAS kur jep më shumë, rrjeta minimale Ø8/20.
    - Rrjetat nga trari në tra me këmbë, gjatësi me numra fiks, > 12 m me bashkime të zhvendosura, shtesat sipër, 2Ø12 rreth hapjeve, L=var te format organike.
+   - Soleta pa trarë: shiritat (Aneksi I), shtesat sipër mbi kolona, integriteti, shpimi me dendësim të hekurit dhe kunja me kokë (SHn, tabela e kontrollit).
+   - Soleta transferuese: brezat poshtë nën kolonat e transferuara, rrjetat 9.7, prerja në brez, shpimi nën kolonë, shënimet EC8.
 
-   Mbeten: provë në AutoCAD; shtesat e radierit nën kolona/berthama; soletat e sheshta (shiritat, shpimi); travetat.
+   Mbeten: provë në AutoCAD; shtesat e radierit nën kolona/berthama; kapitelet dhe hapjet afër kolonave te soletat pa trarë; travetat.
 8. Shkallët K-SH.
 
 ## Shënime teknike

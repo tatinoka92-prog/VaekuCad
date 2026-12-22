@@ -269,6 +269,20 @@ public sealed class Urim
     public int SlabTrimCount { get; set; } = 2;
     /// <summary>Shtesat mbi mbështetje: shtrihen kaq herë drita më e madhe nga faqja (0.25·ln).</summary>
     public double SlabExtraReach { get; set; } = 0.25;
+    /// <summary>Soleta transferuese: diametrat e rrjetave dhe të brezave (mm).</summary>
+    public int[] TransferDia { get; set; } = { 16, 20, 25, 28, 32 };
+    /// <summary>Soleta pa trarë (EC2 Aneksi I, tab. I.1): pjesa e shiritit të kolonave te momenti negativ / pozitiv.</summary>
+    public double FlatColNeg { get; set; } = 0.75;
+    public double FlatColPos { get; set; } = 0.55;
+    /// <summary>Shtesat sipër mbi kolonat e soletës pa trarë: kaq herë drita nga faqja e kolonës (0.30·l).</summary>
+    public double FlatReach { get; set; } = 0.30;
+    /// <summary>Kunjat kundër shpimit (shina me kunja me kokë): diametrat (mm) dhe numri minimal i shinave (brenda/anë/qoshe).</summary>
+    public int[] StudDia { get; set; } = { 10, 12, 14, 16, 20 };
+    public int[] StudRailsMin { get; set; } = { 8, 6, 3 };
+    /// <summary>Shpimi: para kunjave, shtesat sipër mbi kolonë dendësohen deri në këtë ρl (praktika: 0.75%).</summary>
+    public double PunchRhoMax { get; set; } = 0.0075;
+    /// <summary>Brezi poshtë nën kolonën e transferuar: faktori i vazhdimësisë së momentit P·a·b/l (praktika: 0.8).</summary>
+    public double TransferBandFactor { get; set; } = 0.8;
 
     // ---- përgjithshme ----
     public double DefaultSlab { get; set; } = 200;

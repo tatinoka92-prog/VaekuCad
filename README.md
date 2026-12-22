@@ -320,6 +320,17 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
 - **Projektimi (EC2):** panelet ndërmjet trarëve dhe mureve; një ose dy drejtime ose konsolë; momentet pl²/8…/16 dhe pl²/2; As nga momentet ose nga MIDAS kur jep më shumë; rrjeta minimale Ø8/20.
 - **Shufrat:** rrjetat nga trari në tra me këmbë (poshtë lart, sipër poshtë te skajet); gjatësitë me numra fiks (çdo 5 cm); mbi 12 m bashkime të zhvendosura; shtesat sipër mbi mbështetjet; 2Ø12 rreth hapjeve; format organike me L=var.
 - **Në plan:** një shufër përfaqësuese për pozicion me vijën e shpërndarjes dhe etiketën "23Ø8/20 L=560", pa mbivendosje.
+- **Soleta pa trarë:**
+  - shiritat e kolonave sipas Aneksit I të EC2;
+  - shtesa sipër mbi çdo kolonë (0.30·l nga faqja), shufra integriteti poshtë nëpër kolona;
+  - kontrolli i shpimit për çdo kolonë: para kunjave dendësohen shtesat; kur duhen, dalin kunjat me kokë në shina (SHn)
+    me tabelën "KONTROLLI I SHPIMIT".
+- **Soleta transferuese:**
+  - njihet nga kolonat që nuk vazhdojnë poshtë (kryq në plan);
+  - rrjetat ≥ 0.1 % Ac, brezat poshtë nën kolonat e transferuara (c + 2d, 0.8·P·a·b/l);
+  - kontrolli i prerjes në brez, shpimi nën kolonë dhe te mbështetjet, shënimet për pritjet, betonimin dhe EC8.
+  - Provë: `vk-preview soletat`.
+- **Katalogu i armimit të soletave**, me rregullat R1–R62 dhe çfarë zbaton plugin-i: `docs/SOLETAT_ARMIMI.md`.
 
 ## Hekuri me dorë (`VKHEKUR`)
 
@@ -455,7 +466,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), soletat e sheshta mbi kolona (shiritat dhe shpimi), travetat, hekuri me dorë për soletat.
+- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), kapitelet dhe pllakat e trashësimit te soletat pa trarë, hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).
