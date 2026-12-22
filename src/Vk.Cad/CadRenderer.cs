@@ -65,8 +65,8 @@ public sealed class CadRenderer
         if (e is null) return false;
         if (it is Vk.Core.Drawing.Hatch) e.SetDatabaseDefaults(_db);   // te teksti do ndryshonte stilin
         e.Layer = it.Layer;
-        if (it.Layer == Layers.Grid) e.LinetypeScale = 0.25;
-        if (it.Layer is Layers.Hidden or Layers.SteelHidden) e.LinetypeScale = 0.3;
+        if (it.Layer is Layers.Grid or Layers.PlanGrid) e.LinetypeScale = 0.25;
+        if (it.Layer is Layers.Hidden or Layers.SteelHidden or Layers.PlanBeamEdge or Layers.PlanBlock) e.LinetypeScale = 0.3;
         if (it.Layer == Layers.Level) e.LinetypeScale = 0.25;
         _space.AppendEntity(e);
         _tr.AddNewlyCreatedDBObject(e, true);
@@ -151,7 +151,11 @@ public sealed class CadRenderer
             {
                 if (!_dims.TryGetValue(dm.Scale, out var ds)) _dims[dm.Scale] = ds = CadStyles.DimStyle(_db, _tr, dm.Scale);
                 var mid = (dm.DA + dm.DB) / 2;
-                return new AlignedDimension(P(dm.A, o), P(dm.B, o), P(mid, o), dm.Override ?? "", ds);
+                var ad = new AlignedDimension(P(dm.A, o), P(dm.B, o), P(mid, o), dm.Override ?? "", ds);
+                // teksti jashtë shenjave (kuotat e vogla aks–faqe në plan)
+                if (dm.Shift != 0)
+                    try { ad.TextPosition = P(mid + (dm.B - dm.A).Unit * dm.Shift + dm.N * 0.6, o); } catch { }
+                return ad;
             }
 
         }

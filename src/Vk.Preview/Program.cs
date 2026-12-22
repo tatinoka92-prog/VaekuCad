@@ -7,6 +7,8 @@ using Vk.Preview;
 //   vk-preview demo [--kate N] <dalja>            projekt prove → fletë SVG + vk_cad.json
 //   vk-preview muret [--kate N] [--ashensore 2 [--ndare]] <dalja>   projekt prove i mureve (dy ashensorë: kafaz i dyfishtë / dy kafaze)
 //   vk-preview modelet <dalja>                    të gjitha modelet e kolonave (rreth, L, T, reduktime, kapitele)
+//   vk-preview planet <dalja>                     planet e strukturave K-SP (bodrum, rampë, pishinë, shkallë, kuota të ndryshme, traveta, plan TIP)
+//   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
 //   vk-preview <vk_cad.json> [--midas <raw>] <dalja>
 //   vk-preview --midas <raw> <dalja>
@@ -37,6 +39,8 @@ if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : 
 else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(floors) : Demo.Models();
 else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12, floors > 0 ? floors : 1);
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
+else if (argv.Count >= 2 && argv[0] == "planet") p = Demo.Plans();
+else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
 else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floors, lifts, apart) : Demo.Walls(lifts: lifts, apart: apart);
 else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
 
@@ -68,6 +72,7 @@ if (fi >= 0) opt.Format = args[fi + 1];
 var sheets = argv[0] == "muret" ? new List<Vk.Core.Drawing.Sheet>() : Pipeline.ColumnSheets(p, rules, log, 1, opt);
 sheets.AddRange(Pipeline.WallSheets(p, rules, log));
 sheets.AddRange(Pipeline.BeamSheets(p, rules, log));
+sheets.AddRange(Pipeline.PlanSheets(p, rules, log));
 sheets.Add(Pipeline.CuttingSheet(cuts));
 foreach (var s in sheets)
 {

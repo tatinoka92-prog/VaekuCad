@@ -73,6 +73,7 @@ public static class McpBridge
                 "draw_columns" => DrawColumns(a),
                 "draw_walls" => DrawWalls(a),
                 "draw_beams" => DrawBeams(a),
+                "draw_plans" => DrawPlans(a),
                 "draw_cutting" => DrawCutting(),
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
@@ -271,6 +272,18 @@ public static class McpBridge
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-B. Trarët (hapësira): {beams.Count(c => c.Status == Status.Ok)} kalojnë, " +
                                    $"{beams.Count(c => c.Status == Status.Fail)} nuk kalojnë.\n");
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Title}");
+        return McpProtocol.Text(sb + TakeLog());
+    }
+
+    static JsonObject DrawPlans(JsonObject a)
+    {
+        if (Session.Project is null) return NeedProject();
+        if (Session.Project.Levels.Count == 0) return McpProtocol.Text("Projekti nuk ka nivele.");
+        var sheets = Pipeline.PlanSheets(Session.Project, Session.Rules, Session.Log);
+        Commands.DrawSheets(sheets, "K-SP-", Commands.PlanRowY, McpProtocol.Bool(a, "layouts", false));
+        if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
+        var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-SP (të gjitha në të njëjtin format dhe pozicion: katet bien saktë njëri mbi tjetrin).\n");
+        foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
         return McpProtocol.Text(sb + TakeLog());
     }
 

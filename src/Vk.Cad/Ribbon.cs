@@ -52,6 +52,9 @@ public static class VkRibbon
             Small("Projekti", "VKINFO", Icons.Info, "Përmbledhja e projektit të ngarkuar."),
             Small("Stilet VK", "VKSTIL", Icons.Style, "Shtresat, tekstet dhe kuotat VAEKU.")));
 
+        tab.Panels.Add(Panel("Planet",
+            Big("Planet e\nstrukturave", "VKPLAN", Icons.Plan, "Planet e strukturave K-SP në 1:100 si Union Bank K-KP-07: kolonat dhe muret e prera, trarët e fshehur, soletat me rombin dhe dritat, traveta me blloqe, shkallët, rampa, pishina, soletat në kuotë tjetër, akset me kuotat (zinxhiri i parë 2 m larg), planet organike me grade dhe rreze. Të gjitha katet në të njëjtin format dhe pozicion: bien saktë njëri mbi tjetrin.")));
+
         tab.Panels.Add(Panel("Elementet",
             Big("Kolonat", "VKKOLONA", Icons.Column, "Armimi i kolonave sipas EC2/EC8 + fletët K-K (A2 → A1V → A0V)."),
             Big("Trarët", "VKTRA", Icons.Beam, "Armimi dhe fletët e trarëve K-B si Objekti D: copat çdo dy akse shkallë-shkallë me mbivendosjet, shtesat mbi mbështetje, zonat e stafave (EC8), prerjet 1:20, tabelat; kontrolli për çdo hapësirë (MIDAS, EC2/EC8)."),

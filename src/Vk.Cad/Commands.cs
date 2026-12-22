@@ -104,6 +104,7 @@ public sealed class Commands
             "\n  VKCLAUDE     a është Claude i lidhur (drita jeshile/e kuqe) dhe si lidhet" +
             "\n  VKKOLONA     armimi i kolonave + fletët K-K (formati Auto ose i zgjedhur)" +
             "\n  VKTRA / VKMUR / VKSOLETE / VKTHEMEL   kontrolli i armimit për trarët, muret, soletat, themelet" +
+            "\n  VKPLAN       planet e strukturave K-SP në 1:100 (ngjyrat Union Bank; katet bien saktë njëri mbi tjetrin)" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
             "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
             "\n  VKPRERJA     plani i prerjes nga shufrat 12 m (firo minimale), fleta K-PR-01" +
@@ -338,6 +339,32 @@ public sealed class Commands
 
     /// <summary>Rreshti i fletëve të mureve në model space: mbi kolonat (A0 vertikal = 1189 mm).</summary>
     internal const double WallRowY = 1400;
+
+    [CommandMethod("VKPLAN")] public void Plans() => Safe("VKPLAN", PlansCore);
+    void PlansCore()
+    {
+        if (!EnsureProject()) return;
+        if (Session.Project!.Levels.Count == 0) { Ed.WriteMessage("\nPlanet: projekti nuk ka nivele.\n"); return; }
+        var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
+        lk.Keywords.Default = "Jo";
+        var lr = Ed.GetKeywords(lk);
+        if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
+
+        Session.Log.Clear();
+        var sheets = Pipeline.PlanSheets(Session.Project!, Session.Rules, Session.Log);
+        // fletët e planeve rreshtohen mbi trarët; i njëjti format dhe pozicion: zhvendose një fletë me gjerësinë + 50 mm
+        // dhe bie saktë mbi tjetrën
+        DrawSheets(sheets, "K-SP-", PlanRowY, layouts);
+        Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-SP në {sheets.FirstOrDefault()?.Scales ?? "1:100"} " +
+                        $"({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(g => $"{g.Count()}×{g.Key}"))}).");
+        Flush();
+        VkLog.Write("HAPI", null, "VKPLAN mbaroi");
+        if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Rreshti i fletëve të planeve në model space: mbi trarët.</summary>
+    internal const double PlanRowY = 4200;
     [CommandMethod("VKSOLETE")] public void Slabs() => Safe("VKSOLETE", SlabsCore);
     void SlabsCore() => CheckCategory(Cat.Slab, "Soletat");
     [CommandMethod("VKTHEMEL")] public void Foundations() => Safe("VKTHEMEL", FoundationsCore);

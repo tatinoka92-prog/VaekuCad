@@ -229,6 +229,23 @@ public sealed class Urim
     /// <summary>Diametrat e lejuar për vertikalet e bazamentit (nga shtytja e dheut).</summary>
     public int[] BasementDia { get; set; } = { 12, 14, 16 };
 
+    // ---- planet e strukturave (K-SP) ----
+    /// <summary>Soleta me traveta: gjerësia e brinjës (mm); brinjët çdo JoistRib + JoistBlock (62.5 cm).</summary>
+    public double JoistRib { get; set; } = 125;
+    /// <summary>Blloku ndërmjet brinjëve (50x50 cm).</summary>
+    public double JoistBlock { get; set; } = 500;
+    /// <summary>Lartësia e soletës me traveta (mm): "ST / h=30".</summary>
+    public double JoistDepth { get; set; } = 300;
+    /// <summary>
+    /// Panelet pa soletë monolite, të mbyllura nga trarë ose mure (jo te niveli më i ulët), vizatohen si soletë me traveta të
+    /// kryqëzuara (Revit-i shpesh nuk i modelon).
+    /// </summary>
+    public bool PlanEmptyPanelsJoist { get; set; } = true;
+    /// <summary>Shkalla e planeve: 1:100; 1:150 / 1:200 vetëm kur plani nuk nxë as në A0.</summary>
+    public int PlanScale { get; set; } = 100;
+    /// <summary>Planet: zinxhiri i parë i kuotave të jashtme fillon kaq larg objektit (mm reale; Urimi: 2 m).</summary>
+    public double PlanDimOffset { get; set; } = 2000;
+
     // ---- përgjithshme ----
     public double DefaultSlab { get; set; } = 200;
     public double DefaultFoundation { get; set; } = 600;

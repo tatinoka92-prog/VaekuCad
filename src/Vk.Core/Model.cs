@@ -57,10 +57,13 @@ public sealed class Grid
     public string Name { get; set; } = "";
     public P2 A { get; set; }
     public P2 B { get; set; }
+    /// <summary>Aksi harkor: qendra e harkut (harku nga A te B, kundër orës); null = aks i drejtë.</summary>
+    public P2? C { get; set; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<Cat>))]
-public enum Cat { Column, Beam, Wall, Slab, Foundation, Other }
+/// <summary>Kategoritë; Stair = krah ose pushim shkalle (P1 → P2 = shtegu i ngjitjes, Outline = gjurma në plan).</summary>
+public enum Cat { Column, Beam, Wall, Slab, Foundation, Other, Stair }
 
 public sealed class Element
 {
@@ -81,6 +84,10 @@ public sealed class Element
     public double Angle { get; set; }
     /// <summary>Konturi i soletës/themelit (në kuotën e sipërme).</summary>
     public List<P3> Outline { get; set; } = new();
+    /// <summary>Soleta/themeli: hapjet (shahti i ashensorit, shkallët, vrimat), konturë të mbyllura në kuotën e sipërme.</summary>
+    public List<List<P3>> Holes { get; set; } = new();
+    /// <summary>Shkallët: numri i ngjitjeve (rizerëve) të krahut; 0 = pushim.</summary>
+    public int Steps { get; set; }
     /// <summary>Kolona: profili i prerjes (rreth, L, T, ovale…). Mungon → drejtkëndësh B × H.</summary>
     public Profile? Profile { get; set; }
     /// <summary>Kolona: kapiteli / pllaka e trashësimit në majë (nën soletë).</summary>

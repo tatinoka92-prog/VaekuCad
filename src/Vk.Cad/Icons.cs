@@ -12,7 +12,7 @@ namespace Vk.Cad;
 public static class Icons
 {
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
-        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair",
+        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Plan = "plan",
         Check = "check", Manual = "manual", Cut = "cut", Sheet = "sheet", Format = "format",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
@@ -90,6 +90,19 @@ public static class Icons
                 dc.DrawLine(bar, new Point(17.5, 26), new Point(23, 26));
                 dc.DrawLine(thin, new Point(4, 27.5), new Point(28, 27.5));
                 break;
+            case Plan:
+            {
+                // plani: soleta krem, trarët gri, kolonat portokalli, akset me pikë-vizë
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(243, 237, 226)), edge, new Rect(4, 4, 24, 24));
+                var beam = new SolidColorBrush(Color.FromRgb(200, 196, 186));
+                foreach (var v in new[] { 6.0, 16, 26 }) { dc.DrawRectangle(beam, null, new Rect(v - 1, 5, 2, 22)); dc.DrawRectangle(beam, null, new Rect(5, v - 1, 22, 2)); }
+                var col = new SolidColorBrush(Color.FromRgb(226, 154, 105));
+                foreach (var x in new[] { 6.0, 16, 26 })
+                    foreach (var y in new[] { 6.0, 16, 26 }) dc.DrawRectangle(col, P(Ink, 0.8), new Rect(x - 2, y - 2, 4, 4));
+                var axis = new Pen(Ink, 0.6) { DashStyle = new DashStyle(new[] { 6.0, 2, 1, 2 }, 0) }; axis.Freeze();
+                foreach (var v in new[] { 6.0, 16, 26 }) { dc.DrawLine(axis, new Point(v, 0.5), new Point(v, 31.5)); dc.DrawLine(axis, new Point(0.5, v), new Point(31.5, v)); }
+                break;
+            }
             case Stair:
             {
                 var g = Geo((2, 30), (2, 24), (8, 24), (8, 18), (14, 18), (14, 12), (20, 12), (20, 6), (26, 6), (26, 2), (30, 2), (30, 10), (6, 30));

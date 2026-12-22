@@ -51,12 +51,18 @@ public sealed record Text(P2 At, double H, string S, string Layer, HA Ha = HA.Le
 /// </summary>
 public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, string? Override = null) : Prim(Layer)
 {
+    /// <summary>Zhvendosja e tekstit përgjatë vijës së kuotës (mm letre) kur teksti nuk hyn ndërmjet shenjave.</summary>
+    public double Shift { get; init; }
     public override Prim Move(P2 d) => this with { A = A + d, B = B + d };
     public P2 N => (B - A).Unit.Perp;
     public P2 DA => A + N * Off;
     public P2 DB => B + N * Off;
     public string Value => Override ?? Num.Cm((B - A).Len * Scale);
-    public override void Extend(ref Box b) { b.Add(A); b.Add(B); b.Add(DA + N * 3.5); b.Add(DB + N * 3.5); }
+    public override void Extend(ref Box b)
+    {
+        b.Add(A); b.Add(B); b.Add(DA + N * 3.5); b.Add(DB + N * 3.5);
+        if (Shift != 0) { var u = (B - A).Unit; var m = (DA + DB) / 2 + u * Shift; b.Add(m + u * 2.5); b.Add(m - u * 2.5); }
+    }
 }
 
 /// <summary>Mbushje (SOLID ose model AutoCAD) brenda një konturi të mbyllur.</summary>
@@ -231,6 +237,22 @@ public static class Layers
     public const string Soil = "VK-DHE";
     public const string Gravel = "VK-ZHAVORR";
     public const string LeanFill = "VK-BETON-VARFER";
+    /// <summary>
+    /// Plani i strukturave (K-SP), ngjyrat e matura nga Union Bank K-KP-07: soleta bezhë, trarët nën soletë gri me
+    /// vijë të ndërprerë, elementet e prera (kolona, mure) portokalli, akset vijë-pikë e zezë.
+    /// </summary>
+    public const string PlanSlab = "VK-PLAN-SOLETE";
+    public const string PlanSlabOther = "VK-PLAN-SOLETE-KUOTE";
+    public const string PlanBeam = "VK-PLAN-TRARE";
+    public const string PlanBeamEdge = "VK-PLAN-TRARE-FSHEHUR";
+    public const string PlanCut = "VK-PLAN-PRERE";
+    public const string PlanEdge = "VK-PLAN-KONTUR";
+    public const string PlanGrid = "VK-PLAN-AKSE";
+    public const string PlanBlock = "VK-PLAN-BLLOQE";
+    /// <summary>Sfondi i bardhë i kutive të etiketave dhe i rombit të soletës.</summary>
+    public const string PlanMask = "VK-PLAN-MASKE";
+    /// <summary>Fundi i pishinës (blu e çelët).</summary>
+    public const string PlanPool = "VK-PLAN-PISHINE";
 
     /// <summary>Emri, ngjyra ACI, RGB, trashësia (mm), tipi i vijës.</summary>
     public sealed record Def(string Name, short Aci, byte R, byte G, byte B, double Lw, string Ltype);
@@ -263,6 +285,16 @@ public static class Layers
         new(Soil,         34, 140, 100,  60, 0.13, "Continuous"),
         new(Gravel,       8, 110, 110, 110, 0.13, "Continuous"),
         new(LeanFill,     252, 215, 215, 215, 0.00, "Continuous"),
+        new(PlanSlab,     254, 243, 237, 226, 0.00, "Continuous"),
+        new(PlanSlabOther, 254, 240, 238, 235, 0.00, "Continuous"),
+        new(PlanBeam,     254, 220, 217, 208, 0.00, "Continuous"),
+        new(PlanBeamEdge, 7,   0,   0,   0, 0.18, "HIDDEN"),
+        new(PlanCut,      30, 226, 154, 105, 0.00, "Continuous"),
+        new(PlanEdge,     7,   0,   0,   0, 0.25, "Continuous"),
+        new(PlanGrid,     7,   0,   0,   0, 0.18, "CENTER"),
+        new(PlanBlock,    8, 110, 110, 110, 0.13, "HIDDEN"),
+        new(PlanMask,     7, 255, 255, 255, 0.00, "Continuous"),
+        new(PlanPool,     4, 207, 226, 238, 0.00, "Continuous"),
     };
 
     public static Def Get(string name) => All.FirstOrDefault(d => d.Name == name) ?? All[3];

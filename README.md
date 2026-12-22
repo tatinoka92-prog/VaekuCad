@@ -84,6 +84,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_columns` | fletët K-K (format, layout po/jo) |
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
+| `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -143,7 +144,13 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Mur | `VKMUR` | Armimi i mureve dhe fletët K-M (mbi rreshtin e kolonave në model space), pastaj kontrolli |
 | Soletë | `VKSOLETE` | Kontrolli i soletave |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
-| Shkallë | `VKSHKALLE` | Ende jo: shkallët nuk vijnë në eksportin e Revit-it |
+| Shkallë | `VKSHKALLE` | Ende jo: armimi i shkallëve. Shkallët vijnë nga Revit-i (krahët dhe pushimet) dhe dalin në planet K-SP |
+
+**Paneli "Planet"**
+
+| Ikona | Komanda | Çfarë bën |
+|---|---|---|
+| Plan | `VKPLAN` | Planet e strukturave K-SP në 1:100 (mbi rreshtin e trarëve në model space). Të gjitha katet në të njëjtin format dhe pozicion: zhvendose një fletë me gjerësinë + 50 mm dhe bie saktë mbi tjetrën |
 
 **Paneli "Kontrolli"**
 
@@ -278,7 +285,29 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - në pamje: akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", shenjat e prerjeve mbi tra; **nën tra zinxhiri i zonave dhe krehri** me një dhëmb për çdo stafë dhe "(nr) StØ8/10" për çdo zonë; copat shkallë-shkallë sipër dhe poshtë;
   - **në mes prerjet 1:20** (numëruar në vazhdim për gjithë fletën) dhe **SPECIFIKIMI I STAFAVE**: çdo stafë në shkallën e prerjeve me brinjët jashtë–jashtë në cm, grepin 135° me gjatësinë dhe "(nr) StØ8 L=…"; stafat e dyfishta (4 degë) edhe me skicën e vendosjes;
   - **djathtas** tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja për çdo tra (skica e shufrës përgjatë trarit: këmbët e shufrave të poshtme lart, të sipërmeve poshtë, me gjatësitë në cm që mblidhen në L); vendndodhja në cepin poshtë djathtas;
-  - disa trarë në një fletë kur nxënë pa e zmadhuar atë; trau që nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: **A1**) **vazhdon në fletën tjetër** ("PJESA 1/2", "→ fleta tjetër"), me rreshtat të ndarë sa më njëlloj ndërmjet fletëve, dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate` (12 hapësira: 6 rreshta, 3 + 3 në dy A1).
+  - disa trarë në një fletë kur nxënë pa e zmadhuar atë; trau që nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: **A1**) **vazhdon në fletën tjetër** ("PJESA 1/2", "→ fleta tjetër"), me rreshtat të ndarë sa më njëlloj ndërmjet fletëve, dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate` (12 hapësira në 6 rreshta, 3 rreshta në secilën nga dy fletët A1).
+
+## Planet e strukturave (`VKPLAN`, K-SP)
+
+Rregullat e plota dhe kërkimi për llojet e soletave: `docs/PLANET_SOLETAT.md`. Pamja dhe ngjyrat janë ato të Union Bank K-KP-07.
+
+- **Shkalla:** gjithmonë **1:100**. Fleta zgjidhet sipas planit, më e vogla horizontale që e nxë. 1:150 ose 1:200 vetëm kur nuk nxë as në A0.
+- **Katet njëri mbi tjetrin:** të gjitha planet e projektit dalin në të njëjtin format dhe pozicion, me akset, kutitë dhe titullin në të njëjtin vend. Dy kate në një fletë (njëri mbi tjetrin, me të njëjtin X) vetëm kur nxënë pa e zmadhuar formatin.
+- **Kuotat e jashtme** nisin **2 m larg objektit**: faqet e kolonave, akset, gjithsej. Kuotat aks–faqe dalin te çdo kolonë, edhe në akse të pjerrëta ose harkore.
+- **Djathtas poshtë:** çelësi i kuotave, me legjendën mbi të. Pa tabelë elementesh dhe pa brez poshtë.
+- **Elementet:**
+  - kolonat dhe muret e prera janë portokalli; trarët dhe elementet nën soletë janë gri me ndërprerje;
+  - soletat janë krem, me rombin "S20 / h=20", shigjetat e drejtimit dhe dritat;
+  - travetat kanë blloqet 50x50;
+  - soletat në kuotë tjetër (−0.15, të ulura) kanë kuotën nën romb;
+  - shkallët kanë ngjitjet dhe shigjetën; rampa ka pjerrësinë dhe kuotat; pishina ka kuotën e fundit;
+  - katet identike bëhen një plan TIP.
+- **Planet organike:**
+  - te akset radiale: qendra O dhe këndet në grade ("15°", gjithsej "75°", këndi me horizontalen);
+  - te akset harkore: rrezet ("R=8.00");
+  - zinxhiri sipas rrezes, 2 m larg;
+  - kuotat e skajit të lirë në çdo aks radial;
+  - rrezet e skajeve harkore të soletës ("R=7.00 (O)").
 
 ## Hekuri me dorë (`VKHEKUR`)
 
@@ -403,6 +432,8 @@ dotnet run --project src/Vk.Preview -- demo [--kate 11] dalja/          # projek
 dotnet run --project src/Vk.Preview -- muret dalja/                    # demo e mureve: kafazi, muret me hapje, bazamenti (fletët K-M)
 dotnet run --project src/Vk.Preview -- trare [--trare-info] dalja/      # demo e trarëve: 5 hapësira, konsol, ndryshim lartësie, tra i fshehur, tra sekondar (fletët K-B)
 dotnet run --project src/Vk.Preview -- trare --gjate dalja/             # tra 12 hapësira × 6 m: vazhdon në fletën tjetër
+dotnet run --project src/Vk.Preview -- planet dalja/                    # planet K-SP: bodrum, rampë, pishinë, shkallë, ballkone −0.15, panel i ulur, traveta, plan TIP
+dotnet run --project src/Vk.Preview -- organike dalja/                  # plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```
@@ -415,5 +446,6 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 - Fletët për soletat (K-S) dhe themelet (K-TH). Tani për tani këto elemente vetëm kontrollohen.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
-- Shkallët: duhen shtuar në eksportin e Revit-it.
+- Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).
+- Planet: provë në AutoCAD dhe me një model të vërtetë nga Revit-i (shkallët dhe akset harkore në eksport).
 - Hekuri me dorë për trarë, mure dhe soleta. Tani pranohet vetëm për kolonat (trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen).

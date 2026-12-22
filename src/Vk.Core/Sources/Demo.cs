@@ -486,4 +486,283 @@ public static class Demo
         }
         return p;
     }
+
+    /// <summary>
+    /// Projekt prove për planet e strukturave (K-SP): akset 1–6 / A–D me hapësira të ndryshme, bodrum me radier dhe mure
+    /// bazamenti (−2.80), kafazi i ashensorit me derë, shkallë U në çdo kat, muri M1, kolona me reduktim në KATI 2, kolonë e
+    /// rrumbullakët, tra sekondar, rampë makinash jashtë ndërtesës (±0.00 → −2.80, i = 16.5%), pishinë në oborr (fundi −1.50),
+    /// terracë jashtë në −0.15 te përdhesa, ballkone në konsol (−0.15), soletë e ulur −0.30 te KATI 1 dhe një panel me traveta
+    /// të kryqëzuara. KATI 2 dhe KATI 3 janë identikë (plan TIP).
+    /// </summary>
+    public static VkProject Plans()
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-P", Object = "NDËRTESË BANIMI 4 KATE – PLANET E STRUKTURAVE", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 5000, 10500, 16000, 21500, 26500 }, gy = { 0, 5500, 10000, 15500 };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -2500), B = new P2(gx[i], 22000) });
+        string[] L = { "A", "B", "C", "D" };
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = L[i], A = new P2(-1500, gy[i]), B = new P2(31500, gy[i]) });
+        var names = new[] { "THEMELI", "PERDHE", "KATI 1", "KATI 2", "KATI 3", "TARACA" };
+        var lv = new[] { -2800.0, 0, 3400, 6600, 9800, 13000 };
+        for (int i = 0; i < lv.Length; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int nst = lv.Length - 1, id = 1;
+        P3 At(double x, double y, double z) => new(x, y, z);
+        List<P3> Poly(double z, params double[] xy) { var r = new List<P3>(); for (int k = 0; k < xy.Length; k += 2) r.Add(new P3(xy[k], xy[k + 1], z)); return r; }
+
+        // radieri: ndërtesa + shiriti i rampës deri te kthesa e poshtme
+        p.Elements.Add(new Element { Id = "F1", Cat = Cat.Foundation, Type = "Radier 80", B = 800, Outline = Poly(lv[0], -1200, -1200, 30600, -1200, 30600, 16700, -1200, 16700) });
+        // kafazi 2.60 × 2.60 m (aks–aks), mure 25 cm, dera 90/210 në murin verior
+        double cx0 = 10500, cx1 = 13100, cy0 = 5500, cy1 = 8100;
+        void Wall(string type, P2 a, P2 b, int f, List<Opening>? ops = null)
+        {
+            var e = new Element
+            {
+                Id = $"W{id++}", Cat = Cat.Wall, Type = type, B = 250, H = lv[f + 1] - lv[f],
+                P1 = At(a.X, a.Y, lv[f]), P2 = At(b.X, b.Y, lv[f]), BaseLevel = names[f], TopLevel = names[f + 1],
+            };
+            if (ops is not null) e.Openings.AddRange(ops);
+            p.Elements.Add(e);
+        }
+        for (int f = 0; f < nst; f++)
+        {
+            var door = f == 0 ? null : new List<Opening> { new() { Offset = 850, Width = 900, Sill = 0, Head = 2100, Kind = "derë" } };
+            Wall("MUR ASHENSORI 25", new P2(cx0, cy0), new P2(cx1, cy0), f);
+            Wall("MUR ASHENSORI 25", new P2(cx1, cy0), new P2(cx1, cy1), f);
+            Wall("MUR ASHENSORI 25", new P2(cx1, cy1), new P2(cx0, cy1), f, door);
+            Wall("MUR ASHENSORI 25", new P2(cx0, cy1), new P2(cx0, cy0), f);
+            // M1 në aksin 6, ndërmjet B dhe C (në bodrum e zë muri i bazamentit)
+            if (f > 0) Wall("MUR 25", new P2(gx[5], 6500), new P2(gx[5], 9000), f);
+        }
+        // bodrumi: mure bazamenti 30 cm në akset e perimetrit, me portën e garazhit (3.00 × 2.40) në aksin 6, A–B
+        void WallT(string type, P2 a, P2 b, double z0, double z1, double t, List<Opening>? ops = null)
+        {
+            var e = new Element { Id = $"W{id++}", Cat = Cat.Wall, Type = type, B = t, H = z1 - z0, P1 = At(a.X, a.Y, z0), P2 = At(b.X, b.Y, z0) };
+            if (ops is not null) e.Openings.AddRange(ops);
+            p.Elements.Add(e);
+        }
+        WallT("MUR BAZAMENTI 30", new P2(gx[0], gy[0]), new P2(gx[5], gy[0]), lv[0], lv[1], 300);
+        WallT("MUR BAZAMENTI 30", new P2(gx[0], gy[3]), new P2(gx[5], gy[3]), lv[0], lv[1], 300);
+        WallT("MUR BAZAMENTI 30", new P2(gx[0], gy[0]), new P2(gx[0], gy[3]), lv[0], lv[1], 300);
+        WallT("MUR BAZAMENTI 30", new P2(gx[5], gy[0]), new P2(gx[5], gy[3]), lv[0], lv[1], 300,
+              new List<Opening> { new() { Offset = 800, Width = 3000, Sill = 0, Head = 2400, Kind = "portë" } });
+        // rampa: shiriti 3.50 m në lindje të aksit 6, nga y = 21.00 (±0.00) te y = 4.00 (−2.80), mure mbajtëse 25 cm
+        double rx0 = gx[5] + 150, rx1 = rx0 + 3500;
+        WallT("MUR MBAJTES RAMPE 25", new P2(rx1 + 125, -1200), new P2(rx1 + 125, 21000), lv[0], lv[1], 250);
+        WallT("MUR MBAJTES RAMPE 25", new P2(rx0 - 125, gy[3]), new P2(rx0 - 125, 21000), lv[0], lv[1], 250);
+        WallT("MUR MBAJTES RAMPE 25", new P2(rx0 - 125, -1075), new P2(rx1 + 125, -1075), lv[0], lv[1], 250);
+        p.Elements.Add(new Element
+        {
+            Id = $"S{id++}", Cat = Cat.Slab, Type = "Rampë 25", B = 250,
+            Outline = new() { At(rx0, 4000, lv[0]), At(rx1, 4000, lv[0]), At(rx1, 21000, 0), At(rx0, 21000, 0) },
+        });
+        // pishina në oborr: 8.00 × 3.50 m, fundi −1.50, mure 25 cm deri në ±0.00
+        double px0 = 1500, px1 = 9500, py0 = 17500, py1 = 21000;
+        WallT("MUR PISHINE 25", new P2(px0 - 125, py0 - 125), new P2(px1 + 125, py0 - 125), -1500, 0, 250);
+        WallT("MUR PISHINE 25", new P2(px1 + 125, py0 - 125), new P2(px1 + 125, py1 + 125), -1500, 0, 250);
+        WallT("MUR PISHINE 25", new P2(px1 + 125, py1 + 125), new P2(px0 - 125, py1 + 125), -1500, 0, 250);
+        WallT("MUR PISHINE 25", new P2(px0 - 125, py1 + 125), new P2(px0 - 125, py0 - 125), -1500, 0, 250);
+        p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë pishine 30", B = 300, Outline = Poly(-1500, px0 - 250, py0 - 250, px1 + 250, py0 - 250, px1 + 250, py1 + 250, px0 - 250, py1 + 250) });
+        // terraca jashtë te përdhesa, −0.15
+        p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë jashtë 15", B = 150, Outline = Poly(-150, -200, -1800, gx[2], -1800, gx[2], -200, -200, -200) });
+        // shkallët U ndërmjet çdo dy kateve: krahu 1 lart në gjysmën lindore, pushimi në veri, krahu 2 poshtë në perëndim
+        for (int f = 0; f < nst; f++)
+        {
+            double z0 = lv[f], h = lv[f + 1] - z0;
+            int n = (int)Math.Round(h / 170), n1 = (n + 1) / 2, n2 = n - n1;
+            double rh = h / n, tr = 280, yl = 8420, xs0 = 13225, xs1 = 15850, xm0 = 14475, xm1 = 14600;
+            double zl = z0 + n1 * rh, y1 = yl - (n1 - 1) * tr, y2 = yl - (n2 - 1) * tr;
+            p.Elements.Add(new Element { Id = $"H{id++}", Cat = Cat.Stair, Mark = "SHK1", Type = "Shkallë monolite 18", B = 180, Steps = n1,
+                P1 = At((xm1 + xs1) / 2, y1, z0), P2 = At((xm1 + xs1) / 2, yl, zl), Outline = Poly(z0, xm1, y1, xs1, y1, xs1, yl, xm1, yl) });
+            p.Elements.Add(new Element { Id = $"H{id++}", Cat = Cat.Stair, Mark = "SHK1", Type = "Shkallë monolite 18", B = 180,
+                P1 = At(xs0, yl, zl), P2 = At(xs1, yl, zl), Outline = Poly(zl, xs0, yl, xs1, yl, xs1, 9800, xs0, 9800) });
+            p.Elements.Add(new Element { Id = $"H{id++}", Cat = Cat.Stair, Mark = "SHK1", Type = "Shkallë monolite 18", B = 180, Steps = n2,
+                P1 = At((xs0 + xm0) / 2, yl, zl), P2 = At((xs0 + xm0) / 2, y2, z0 + h), Outline = Poly(zl, xs0, y2, xm0, y2, xm0, yl, xs0, yl) });
+        }
+        // kolonat: perimetri 40x60 (40x50 nga KATI 2), brenda 50x50, Ø50 te 2/C; asnjë kolonë te 3/B (qoshja e kafazit)
+        foreach (var x in gx)
+            foreach (var y in gy)
+            {
+                if (x == gx[2] && y == gy[1]) continue;
+                bool edge = x == gx[0] || x == gx[^1] || y == gy[0] || y == gy[^1];
+                bool round = x == gx[1] && y == gy[2];
+                for (int f = 0; f < nst; f++)
+                {
+                    double b = edge ? 400 : 500, h = edge ? (f >= 3 ? 500 : 600) : 500;
+                    // kolonat e anëve 1 dhe 6 kthehen: faqja e gjatë sipas aksit
+                    double ang = edge && (x == gx[0] || x == gx[^1]) && y != gy[0] && y != gy[^1] ? Math.PI / 2 : 0;
+                    double nEd = Trib(gx, x) * Trib(gy, y) / 1e6 * QSeismic * (nst - f);
+                    var e = new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = round ? "K Ø50" : $"K {b / 10:0}x{h / 10:0}", B = b, H = h, Angle = ang,
+                        P1 = At(x, y, lv[f]), P2 = At(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = edge ? 2400 : 3000, NEd = Math.Round(nEd), NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    };
+                    if (round) e.Profile = new Profile { Kind = ShapeKind.Circle, D = 500 };
+                    p.Elements.Add(e);
+                }
+            }
+        for (int f = 1; f <= nst; f++)
+        {
+            double z = lv[f];
+            bool typ = f >= 2 && f <= 4;   // KATI 1–3: ballkoni dhe travetat
+            void Beam(P2 a, P2 b, double bw, double h)
+            {
+                p.Elements.Add(new Element
+                {
+                    Id = $"B{id++}", Cat = Cat.Beam, Type = $"T {bw / 10:0}x{h / 10:0}", B = bw, H = h, P1 = At(a.X, a.Y, z), P2 = At(b.X, b.Y, z),
+                    Req = SpanReq((b - a).Len, bw, h),
+                });
+            }
+            // gjatësore A–D (B dhe C 40x50), pa pjesën mbi murin e kafazit
+            for (int j = 0; j < gy.Length; j++)
+                for (int i = 1; i < gx.Length; i++)
+                {
+                    double x0 = gx[i - 1], x1 = gx[i], bw = j is 1 or 2 ? 400 : 300;
+                    if (j == 1 && i == 3) x0 = cx1;
+                    Beam(new P2(x0, gy[j]), new P2(x1, gy[j]), bw, 500);
+                }
+            // tërthore 1–6 (30x50); aksi 3 nga kafazi te C
+            for (int i = 0; i < gx.Length; i++)
+                for (int j = 1; j < gy.Length; j++)
+                {
+                    double y0 = gy[j - 1], y1 = gy[j];
+                    if (i == 2 && j == 2) y0 = cy1;
+                    if (i == 5 && j == 2) continue;   // muri M1 + kolonat 6/B, 6/C: trau vetëm mbi murin
+                    Beam(new P2(gx[i], y0), new P2(gx[i], y1), 300, 500);
+                }
+            Beam(new P2(gx[5], gy[1]), new P2(gx[5], gy[2]), 300, 500);
+            // sekondari 25x40 në panelin 1–2 / A–B
+            Beam(new P2(2500, gy[0]), new P2(2500, gy[1]), 250, 400);
+            if (typ)
+            {
+                // ballkoni: konsola 1.50 m në akset 2–5 dhe trau i skajit 25x40
+                foreach (var x in gx.Skip(1).Take(4)) Beam(new P2(x, gy[0]), new P2(x, -1500 + 125), 300, 500);
+                Beam(new P2(gx[1], -1500 + 125), new P2(gx[4], -1500 + 125), 250, 400);
+                p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë ballkoni 15", B = 150, Outline = Poly(z - 150, gx[1] - 150, -1500, gx[4] + 150, -1500, gx[4] + 150, 0, gx[1] - 150, 0) });
+            }
+            // soleta 20 cm; panelet 5–6 / C–D me traveta në KATI 1–3; hapja e ashensorit dhe e shkallëve (jo te taraca)
+            var outer = typ
+                ? Poly(z, -200, -200, 26700, -200, 26700, gy[2], gx[4], gy[2], gx[4], 15700, -200, 15700)
+                : Poly(z, -200, -200, 26700, -200, 26700, 15700, -200, 15700);
+            var slab = new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë 20", B = 200, Outline = outer };
+            slab.Holes.Add(Poly(z, cx0 + 125, cy0 + 125, cx1 - 125, cy0 + 125, cx1 - 125, cy1 - 125, cx0 + 125, cy1 - 125));
+            slab.Holes.Add(Poly(z, cx1 + 125, cy0 + 200, gx[3] - 150, cy0 + 200, gx[3] - 150, gy[2] - 200, cx1 + 125, gy[2] - 200));
+            // KATI 1: paneli 4–5 / A–B i ulur −0.30 (banja, terracë me shtresa të trasha)
+            if (f == 2)
+            {
+                slab.Holes.Add(Poly(z, gx[3], gy[0], gx[4], gy[0], gx[4], gy[1], gx[3], gy[1]));
+                p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë e ulur 20", B = 200, Outline = Poly(z - 300, gx[3], gy[0], gx[4], gy[0], gx[4], gy[1], gx[3], gy[1]) });
+            }
+            p.Elements.Add(slab);
+            if (typ)
+                p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "ST 30 (traveta)", B = 300, Outline = Poly(z, gx[4], gy[2], 26700, gy[2], 26700, 15700, gx[4], 15700) });
+        }
+        return p;
+    }
+
+    /// <summary>
+    /// Projekt prove me formë organike: akse radiale 1–6 nga qendra O çdo 15° (gjithsej 75°), akse harkore A, B, C (R = 8, 14,
+    /// 20 m), kolona të rrotulluara sipas rrezes (Ø50 te A, 50x50 te B, 40x60 te C), trarë radialë dhe trarë harkorë (dy
+    /// korda për çdo hapësirë), skaji i brendshëm hark R = 7.00 m, skaji i jashtëm i lirë (valë, konsolë 0.8–2.2 m) dhe kafazi
+    /// i ashensorit i rrotulluar 37.5° në panelin 3–4 / B–C.
+    /// </summary>
+    public static VkProject PlansOrganic()
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-O", Object = "NDËRTESË ME FORMË ORGANIKE – PLANET E STRUKTURAVE", Location = "Durrës",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        var O = new P2(0, 0);
+        P2 Pol(double r, double deg) => O + new P2(Math.Cos(deg * Math.PI / 180), Math.Sin(deg * Math.PI / 180)) * r;
+        double[] th = { 0, 15, 30, 45, 60, 75 }, rad = { 8000, 14000, 20000 };
+        string[] an = { "A", "B", "C" };
+        for (int i = 0; i < th.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = Pol(5000, th[i]), B = Pol(25000, th[i]) });
+        for (int j = 0; j < rad.Length; j++) p.Grids.Add(new Grid { Name = an[j], A = Pol(rad[j], -6), B = Pol(rad[j], 81), C = O });
+        var names = new[] { "THEMELI", "PERDHE", "KATI 1", "TARACA" };
+        var lv = new[] { -1500.0, 0, 3400, 6800 };
+        for (int i = 0; i < lv.Length; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int nst = lv.Length - 1, id = 1;
+        P3 At(P2 q, double z) => new(q.X, q.Y, z);
+
+        // konturi i soletës: hark i brendshëm R = 7.00, anët paralele me akset 1 dhe 6 (30 cm jashtë), skaji i jashtëm valë
+        List<P2> Outline()
+        {
+            var pts = new List<P2>();
+            var d6 = Pol(1, 75); var n6 = new P2(-d6.Y, d6.X);
+            double Rw(double deg) => 21300 + 700 * Math.Sin((deg + 10) * Math.PI / 180 * 4.2);
+            // skaji i jashtëm (valë), pastaj ana 6, harku i brendshëm dhe ana 1
+            for (double a = -0.8; a <= 75.8 + 1e-9; a += 1.5) pts.Add(Pol(Rw(a), a));
+            var inner6 = d6 * Math.Sqrt(7000 * 7000 - 300 * 300) + n6 * 300;
+            var inner1 = new P2(Math.Sqrt(7000 * 7000 - 300 * 300), -300);
+            pts.Add(inner6);
+            double a6 = Math.Atan2(inner6.Y, inner6.X) * 180 / Math.PI, a1 = Math.Atan2(inner1.Y, inner1.X) * 180 / Math.PI;
+            for (int i = 1; i < 40; i++) pts.Add(Pol(7000, a6 + (a1 - a6) * i / 40));
+            pts.Add(inner1);
+            return pts;
+        }
+        var outline = Outline();
+        p.Elements.Add(new Element { Id = "F1", Cat = Cat.Foundation, Type = "Radier 70", B = 700, Outline = Geo.Offset(outline, -1000).Select(q => At(q, lv[0])).ToList() });
+
+        // kafazi 2.60 × 2.60 m i rrotulluar 37.5°, qendra në R = 17.00
+        var cc = Pol(17000, 37.5); var cu = Pol(1, 37.5); var cv = new P2(-cu.Y, cu.X);
+        P2 Cq(double u, double v) => cc + cu * u + cv * v;
+        var corners = new[] { Cq(-1300, -1300), Cq(1300, -1300), Cq(1300, 1300), Cq(-1300, 1300) };
+        for (int f = 0; f < nst; f++)
+            for (int i = 0; i < 4; i++)
+            {
+                var e = new Element
+                {
+                    Id = $"W{id++}", Cat = Cat.Wall, Type = "MUR ASHENSORI 25", B = 250, H = lv[f + 1] - lv[f],
+                    P1 = At(corners[i], lv[f]), P2 = At(corners[(i + 1) % 4], lv[f]), BaseLevel = names[f], TopLevel = names[f + 1],
+                };
+                if (i == 0 && f > 0) e.Openings.Add(new Opening { Offset = 850, Width = 900, Sill = 0, Head = 2100, Kind = "derë" });
+                p.Elements.Add(e);
+            }
+        // kolonat në kryqëzimet: Ø50 te A, 50x50 te B, 40x60 te C (faqja e gjatë sipas rrezes)
+        for (int i = 0; i < th.Length; i++)
+            for (int j = 0; j < rad.Length; j++)
+                for (int f = 0; f < nst; f++)
+                {
+                    var q = Pol(rad[j], th[i]);
+                    double b = j == 2 ? 400 : 500, h = j == 2 ? 600 : 500;
+                    var e = new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = j == 0 ? "K Ø50" : $"K {b / 10:0}x{h / 10:0}", B = b, H = h,
+                        Angle = th[i] * Math.PI / 180 + Math.PI / 2,
+                        P1 = At(q, lv[f]), P2 = At(q, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = 2400, NEd = 900 * (nst - f), NEdMin = 500 * (nst - f), Source = "demo" },
+                    };
+                    if (j == 0) e.Profile = new Profile { Kind = ShapeKind.Circle, D = 500 };
+                    p.Elements.Add(e);
+                }
+        for (int f = 1; f <= nst; f++)
+        {
+            double z = lv[f];
+            void Beam(P2 a, P2 b, double bw, double hh) => p.Elements.Add(new Element
+            {
+                Id = $"B{id++}", Cat = Cat.Beam, Type = $"T {bw / 10:0}x{hh / 10:0}", B = bw, H = hh, P1 = At(a, z), P2 = At(b, z),
+                Req = SpanReq((b - a).Len, bw, hh),
+            });
+            // radialë A–B, B–C
+            foreach (var t in th) for (int j = 1; j < rad.Length; j++) Beam(Pol(rad[j - 1], t), Pol(rad[j], t), 300, 500);
+            // harkorë: dy korda për çdo hapësirë
+            foreach (var R in rad)
+                for (int i = 1; i < th.Length; i++)
+                {
+                    var mid = Pol(R, (th[i - 1] + th[i]) / 2);
+                    Beam(Pol(R, th[i - 1]), mid, 300, 500);
+                    Beam(mid, Pol(R, th[i]), 300, 500);
+                }
+            var slab = new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë 20", B = 200, Outline = outline.Select(q => At(q, z)).ToList() };
+            slab.Holes.Add(new[] { Cq(-1175, -1175), Cq(1175, -1175), Cq(1175, 1175), Cq(-1175, 1175) }.Select(q => At(q, z)).ToList());
+            p.Elements.Add(slab);
+        }
+        return p;
+    }
 }

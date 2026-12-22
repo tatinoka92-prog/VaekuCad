@@ -26,7 +26,8 @@ public static class Svg
         string P(P2 p) => $"{F(p.X)},{F(h - p.Y)}";
         // mbushjet së pari, pastaj vijat, pastaj teksti
         string Ring(IEnumerable<P2> pts) => "M" + string.Join(" L", pts.Select(P)) + " Z";
-        foreach (var it in d.Items.OfType<Hatch>())
+        // sfondet e bardha të etiketave (VK-PLAN-MASKE) vizatohen në radhë me vijat, që t'i mbulojnë
+        foreach (var it in d.Items.OfType<Hatch>().Where(x => x.Layer != Layers.PlanMask))
             sb.AppendLine(it.Holes.Count == 0
                 ? $"<polygon points='{string.Join(" ", it.Boundary.Select(P))}' fill='{Color(it.Layer)}' stroke='none'/>"
                 : $"<path d='{Ring(it.Boundary)} {string.Join(" ", it.Holes.Select(Ring))}' fill='{Color(it.Layer)}' fill-rule='evenodd' stroke='none'/>");
@@ -49,6 +50,9 @@ public static class Svg
                     break;
                 case Dim dm:
                     DimSvg(sb, dm, h);
+                    break;
+                case Hatch hm when hm.Layer == Layers.PlanMask:
+                    sb.AppendLine($"<polygon points='{string.Join(" ", hm.Boundary.Select(P))}' fill='white' stroke='none'/>");
                     break;
             }
         }
@@ -93,6 +97,13 @@ public static class Svg
         sb.AppendLine(L(d.DA - tick, d.DA + tick).Replace("0.13", "0.35"));
         sb.AppendLine(L(d.DB - tick, d.DB + tick).Replace("0.13", "0.35"));
         var m = (d.DA + d.DB) / 2;
+        if (d.Shift != 0)
+        {
+            // teksti jashtë shenjave: vija e kuotës zgjatet deri te teksti
+            m += u * d.Shift;
+            var end = d.Shift > 0 ? d.DB : d.DA;
+            sb.AppendLine(L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, 1.8) / 2));
+        }
         double ang = Math.Atan2(u.Y, u.X);
         // teksti mbi vijën, i lexueshëm (nga poshtë ose nga e djathta)
         if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;

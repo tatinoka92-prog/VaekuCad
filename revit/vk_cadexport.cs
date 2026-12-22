@@ -14,6 +14,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
 
@@ -26,7 +27,7 @@ public static class VkCad
     public static string ExportDoc(Document doc, string path)
     {
         var w = new JW();
-        int nCol = 0, nBeam = 0, nWall = 0, nSlab = 0, nRebar = 0;
+        int nCol = 0, nBeam = 0, nWall = 0, nSlab = 0, nRebar = 0, nStair = 0;
         var hosts = new Dictionary<long, List<Rebar>>();
         foreach (Rebar rb in new FilteredElementCollector(doc).OfClass(typeof(Rebar)))
         {
@@ -48,8 +49,14 @@ public static class VkCad
         w.Arr("grids");
         foreach (var g in new FilteredElementCollector(doc).OfClass(typeof(Grid)).Cast<Grid>())
         {
-            if (!(g.Curve is Line ln)) continue;
-            w.Obj(); w.Str("name", g.Name); w.P2("a", ln.GetEndPoint(0)); w.P2("b", ln.GetEndPoint(1)); w.End();
+            if (g.Curve is Line ln) { w.Obj(); w.Str("name", g.Name); w.P2("a", ln.GetEndPoint(0)); w.P2("b", ln.GetEndPoint(1)); w.End(); }
+            else if (g.Curve is Arc arc)
+            {
+                // aksi harkor: qendra "c", harku nga "a" te "b" kundër orës (Revit e jep sipas normales)
+                var a = arc.GetEndPoint(0); var b = arc.GetEndPoint(1);
+                if (arc.Normal.Z < 0) { var t = a; a = b; b = t; }
+                w.Obj(); w.Str("name", g.Name); w.P2("a", a); w.P2("b", b); w.P2("c", arc.Center); w.End();
+            }
         }
         w.EndArr();
 
@@ -121,8 +128,57 @@ public static class VkCad
             w.Arr("outline");
             foreach (var p in Outline(doc, fl)) w.P3v(new XYZ(p.X, p.Y, bb.Max.Z));
             w.EndArr();
+            // hapjet e soletës (shahti, shkallët, vrimat): konturat e tjera të skicës
+            var holes = Holes(doc, fl);
+            if (holes.Count > 0)
+            {
+                w.Arr("holes");
+                foreach (var h in holes) { w.ArrV(); foreach (var p in h) w.P3v(new XYZ(p.X, p.Y, bb.Max.Z)); w.EndArr(); }
+                w.EndArr();
+            }
             nRebar += Bars(doc, fl.Id.Value, hosts, w);
             w.End(); nSlab++;
+        }
+        // shkallët: çdo krah dhe çdo pushim si element "Stair": rruga e ecjes p1 (poshtë) → p2 (lart), numri i ngjitjeve,
+        // gjurma në plan dhe trashësia; pushimi ka steps = 0 dhe p1, p2 në kuotën e tij
+        foreach (Stairs st in new FilteredElementCollector(doc).OfClass(typeof(Stairs)).Cast<Stairs>())
+        {
+            double zb = st.BaseElevation;
+            string mark = st.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "";
+            string type = doc.GetElement(st.GetTypeId())?.Name ?? "";
+            foreach (var rid in st.GetStairsRuns())
+            {
+                if (!(doc.GetElement(rid) is StairsRun run)) continue;
+                var path0 = run.GetStairsPath().ToList();
+                if (path0.Count == 0) continue;
+                double z0 = zb + run.BaseElevation, z1 = zb + run.TopElevation;
+                var a = path0[0].GetEndPoint(0); var b = path0[path0.Count - 1].GetEndPoint(1);
+                double t = (doc.GetElement(run.GetTypeId()) as StairsRunType)?.StructuralDepth ?? 0;
+                w.Obj();
+                w.Str("id", rid.Value.ToString(CultureInfo.InvariantCulture)); w.Str("cat", "Stair"); w.Str("mark", mark); w.Str("type", type);
+                w.Num("b", t * FT); w.Num("steps", run.ActualRisersNumber, "0");
+                w.P3("p1", new XYZ(a.X, a.Y, z0)); w.P3("p2", new XYZ(b.X, b.Y, z1));
+                w.Arr("outline");
+                foreach (var p in LoopPts(run.GetFootprintBoundary())) w.P3v(new XYZ(p.X, p.Y, z0));
+                w.EndArr();
+                w.End(); nStair++;
+            }
+            foreach (var lid in st.GetStairsLandings())
+            {
+                if (!(doc.GetElement(lid) is StairsLanding ld)) continue;
+                double z = zb + ld.BaseElevation;
+                var fp = LoopPts(ld.GetFootprintBoundary());
+                if (fp.Count < 3) continue;
+                double x0 = fp.Min(p => p.X), x1 = fp.Max(p => p.X), ym = fp.Average(p => p.Y);
+                w.Obj();
+                w.Str("id", lid.Value.ToString(CultureInfo.InvariantCulture)); w.Str("cat", "Stair"); w.Str("mark", mark); w.Str("type", type);
+                w.Num("b", ld.Thickness * FT); w.Num("steps", 0, "0");
+                w.P3("p1", new XYZ(x0, ym, z)); w.P3("p2", new XYZ(x1, ym, z));
+                w.Arr("outline");
+                foreach (var p in fp) w.P3v(new XYZ(p.X, p.Y, z));
+                w.EndArr();
+                w.End(); nStair++;
+            }
         }
         w.EndArr();
         w.End();
@@ -130,7 +186,7 @@ public static class VkCad
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         File.WriteAllText(path, w.ToString(), new UTF8Encoding(false));
-        return $"OK vk_cad.json: {nCol} kolona ({nProf} me profil jo-drejtkëndësh, {nCap} me kapitel), {nBeam} trarë, {nWall} mure, {nSlab} soleta/themele, {nRebar} bashkësi shufrash → {path}";
+        return $"OK vk_cad.json: {nCol} kolona ({nProf} me profil jo-drejtkëndësh, {nCap} me kapitel), {nBeam} trarë, {nWall} mure, {nSlab} soleta/themele, {nStair} krahë/pushime shkallësh, {nRebar} bashkësi shufrash → {path}";
     }
 
     static void Info(Document doc, JW w)
@@ -191,6 +247,41 @@ public static class VkCad
     {
         var lp = e.get_Parameter(lvl);
         return lp == null ? "" : (doc.GetElement(lp.AsElementId()) as Level)?.Name ?? "";
+    }
+
+    /// <summary>Konturat e brendshme të skicës (hapjet), pa konturën më të madhe.</summary>
+    /// <summary>Kulmet e një CurveLoop (harqet të copëzuara), pa pikën e fundit të përsëritur.</summary>
+    static List<XYZ> LoopPts(CurveLoop loop)
+    {
+        var pts = new List<XYZ>();
+        if (loop == null) return pts;
+        foreach (Curve c in loop)
+        {
+            var tp = c.Tessellate();
+            for (int i = 0; i < tp.Count - 1; i++)
+                if (pts.Count == 0 || pts[pts.Count - 1].DistanceTo(tp[i]) > 1e-4) pts.Add(tp[i]);
+        }
+        return pts;
+    }
+
+    static List<List<XYZ>> Holes(Document doc, Floor fl)
+    {
+        var res = new List<List<XYZ>>();
+        if (!(doc.GetElement(fl.SketchId) is Sketch sk) || sk.Profile.Size < 2) return res;
+        var loops = new List<(double L, List<XYZ> P)>();
+        foreach (CurveArray ca in sk.Profile)
+        {
+            double l = 0; var pts = new List<XYZ>();
+            foreach (Curve c in ca)
+            {
+                l += c.Length;
+                var tp = c.Tessellate();
+                for (int i = 0; i < tp.Count - 1; i++) pts.Add(tp[i]);
+            }
+            if (pts.Count >= 3) loops.Add((l, pts));
+        }
+        foreach (var x in loops.OrderByDescending(q => q.L).Skip(1)) res.Add(x.P);
+        return res;
     }
 
     static List<XYZ> Outline(Document doc, Floor fl)
@@ -479,6 +570,8 @@ public static class VkCad
         public void End() { sb.Append('}'); cnt.Pop(); }
         public void Arr(string k) { Key(k); Item(); sb.Append('['); cnt.Push(0); }
         public void EndArr() { sb.Append(']'); cnt.Pop(); }
+        /// <summary>Varg pa çelës (brenda një vargu tjetër).</summary>
+        public void ArrV() { Item(); sb.Append('['); cnt.Push(0); }
         public void Str(string k, string v) { Key(k); Item(); sb.Append('"').Append(Esc(v ?? "")).Append('"'); }
         public void Num(string k, double v, string fmt = "0.#") { Key(k); Item(); sb.Append(v.ToString(fmt, CultureInfo.InvariantCulture)); }
         public void P2(string k, XYZ p) { Key(k); Item(); sb.Append('[').Append(F(p.X * FT)).Append(',').Append(F(p.Y * FT)).Append(']'); }

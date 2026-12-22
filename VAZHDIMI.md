@@ -97,7 +97,17 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - provë në AutoCAD;
    - konfirmimi i Urimit për kthimin lart të shufrave poshtë në skaje;
    - T/L me soletën, trau i lartë, hapjet, përdredhja, trarët te K-PR.
-6. Elementet e tjera: fletët e soletave K-S dhe themeleve K-TH.
+6. **Planet e strukturave (K-SP): të bëra** – `VKPLAN` / `draw_plans`, preview `planet` dhe `organike`. Rregullat dhe llojet e soletave: `docs/PLANET_SOLETAT.md`.
+   - Pamja dhe ngjyrat e Union Bank K-KP-07.
+   - Shkalla: gjithmonë 1:100, fleta sipas planit; 1:150/1:200 në A0 vetëm kur nuk nxë.
+   - Katet bien saktë njëri mbi tjetrin: të gjitha planet në të njëjtin format dhe pozicion, me kornizën e përbashkët të akseve.
+   - Kuotat e jashtme nisin 2 m larg objektit; legjenda mbi çelësin e kuotave, djathtas poshtë; pa tabelë elementesh.
+   - Rastet: shkallët, rampa, pishina, soletat në kuotë tjetër (−0.15), panelet e ulura, traveta, elementet nën soletë (të fshehura), plani TIP.
+   - Plani organik: akset radiale me këndet në grade, akset harkore me rrezet, zinxhiri sipas rrezes, skaji i lirë, kafazi i rrotulluar.
+   - Eksporti i Revit-it: shkallët (krahët dhe pushimet) dhe akset harkore.
+
+   Mbeten: provë në AutoCAD dhe me model nga Revit-i.
+7. Elementet e tjera: fletët e soletave K-S, themeleve K-TH dhe shkallëve K-SH.
 
 ## Shënime teknike
 
