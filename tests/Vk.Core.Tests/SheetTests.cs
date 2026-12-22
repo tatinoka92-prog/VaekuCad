@@ -144,9 +144,10 @@ public class SheetTests(ITestOutputHelper output)
     public void ColumnSheetsAreA2PortraitWhenTheyFit()
     {
         var sheets = DemoSheets();
-        Assert.Equal(2, sheets.Count);
+        // tri grupe kolonash (hekuri i trarëve ndan grupin e kolonave te A/2, C/2, A/3, C/3)
+        Assert.Equal(3, sheets.Count);
         Assert.All(sheets, s => Assert.Equal(Formats.A2, s.Format));
-        Assert.Equal(new[] { "K-K-01", "K-K-02" }, sheets.Select(s => s.Code));
+        Assert.Equal(new[] { "K-K-01", "K-K-02", "K-K-03" }, sheets.Select(s => s.Code));
     }
 
     [Fact]

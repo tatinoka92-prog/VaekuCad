@@ -79,10 +79,11 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 |---|---|
 | `status` | versionet, vizatimi, projekti i ngarkuar, kontrolli, fletët |
 | `load_midas` | merr modelin nga MIDAS-i i hapur (si `VKMIDAS`) dhe e armon |
-| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve; `walls=true` = demo e mureve) / `vk_cad.json` + dosja raw e MIDAS-it |
+| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve; `walls=true` = demo e mureve, `beams=true` = demo e trarëve) / `vk_cad.json` + dosja raw e MIDAS-it |
 | `check` | kalon / nuk kalon dhe sa duhet, me filtër sipas kategorisë ose kolonës |
 | `draw_columns` | fletët K-K (format, layout po/jo) |
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
+| `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -138,7 +139,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Ikona | Komanda | Çfarë bën |
 |---|---|---|
 | Kolona | `VKKOLONA` | Armimi i kolonave dhe fletët K-K. Pyet për formatin (Enter = i ruajturi) |
-| Tra | `VKTRA` | Kontrolli i trarëve |
+| Tra | `VKTRA` | Armimi i trarëve dhe fletët K-B (mbi rreshtin e mureve në model space), pastaj kontrolli për çdo hapësirë |
 | Mur | `VKMUR` | Armimi i mureve dhe fletët K-M (mbi rreshtin e kolonave në model space), pastaj kontrolli |
 | Soletë | `VKSOLETE` | Kontrolli i soletave |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
@@ -198,13 +199,15 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 | Gjatësia e shufrës | ≤ 12 m |
 | Asw/s nga MIDAS | — |
 
-**Trarët:**
-- As sipër dhe poshtë në I/M/J kundrejt MIDAS;
-- As,min = max(0.26 fctm/fyk, 0.0013)·b·d;
-- As,max;
-- armimi i shtypur ≥ 0.5 × i tërhequri në zonat kritike;
-- hapi i stafave në zonën kritike dhe në mes;
-- Asw/s.
+**Trarët** (çdo hapësirë e çdo linje, "T7-2 Aksi C: 2–3"):
+- As sipër dhe poshtë në I/M/J (faqja + min(0.1Ln, 50 cm)) kundrejt MIDAS; copat te mbivendosja numërohen një herë;
+- As,min = max(0.26 fctm/fyk, 0.0013)·b·d, sipër dhe poshtë;
+- As,max = 0.04·Ac;
+- të paktën 2Ø14 sipër dhe poshtë (EC8 5.5.3.1.3(2) te DCH, praktikë te DCM);
+- armimi i shtypur ≥ 0.5 × i tërhequri te mbështetjet kritike (EC8 5.4.3.1.2(4));
+- Ø nëpër nyjen me kolonën: dbL/hc ≤ 7.5·fctm/(γRd·fyd)·(1 + 0.8νd)/(1 + 0.75kD·ρ'/ρmax) (EC8 5.6.2.2(2)), νd nga kolona sipër nyjes;
+- mbivendosja e copave ≥ l0 (EC2 8.7.3, α6 = 1.5, ngjitje e dobët sipër); copat ≤ 12 m;
+- hapi i stafave në zonën kritike (lcr = hw DCM / 1.5hw DCH), në mes ≤ min(0.75d, 300), e para ≤ 5 cm nga faqja, Asw/s nga MIDAS.
 
 **Muret** (vetëm rrjeta e trupit; arkitrat, kapëset U, L-të e qosheve dhe shufrat e hapjeve nuk hyjnë në ρ):
 - ρv ≥ 0.2%;
@@ -252,6 +255,29 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
 - As/m në çdo drejtim dhe shtresë kundrejt As,min dhe MIDAS;
 - hapi kryesor ≤ min(3h, 400);
 - hapi i dytë ≤ min(3.5h, 450).
+
+## Fletët e trarëve (`VKTRA`, K-B)
+
+Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit është ajo e Objektit D (K.30–K.35). Ngjyrat, kartushi, tabelat dhe sistemi janë shablloni ynë.
+
+- **Linjat:** trarët e njëpasnjëshëm në një aks dhe nivel bëhen një linjë mbi kolonat, muret ose trarët mbështetës (trau sekondar). Linjat e njëjta në disa kate marrin një markë (T1, T2 …) dhe një fletë ("× n copë").
+- **Copat çdo dy akse:**
+  - hekuri vazhdues poshtë dhe sipër ndahet në copa që mbulojnë dy hapësira;
+  - poshtë, mbivendosja ka qendrën te aksi i mbështetjes; sipër, në mes të hapësirës; gjatësia l0 = α6·lbd (α6 = 1.5);
+  - copat vizatohen jashtë traut **shkallë-shkallë**, çdo copë një rresht më poshtë derisa të mbulohet gjithë trau (sipër copa e fundit afër traut, poshtë copa e parë afër traut), me kuotat e mbivendosjeve.
+- **Shtesat sipër** mbi mbështetje 0.3·L nga aksi, të kuotuara nga aksi; në skaje dhe te konsoli me kthim poshtë.
+- **Skajet:** kthim 90° brenda mbështetjes fundore (sipër poshtë, poshtë lart).
+- **Ndryshimi i lartësisë** (p.sh. 30x70 → 30x50): shufrat poshtë e kalojnë kolonën deri te faqja e largët dhe kthehen lart, pa mbivendosje në kuota të ndryshme.
+- **Stafat** vetëm të mbyllura:
+  - dendur max(lcr; drita/4) me Ø8/10 pranë mbështetjeve, Ø8/20 në mes;
+  - **te mbivendosjet ≤ min(h/4; 10 cm)** (EC8 5.6.3(4); për b = 30 cm del 7.5 cm, `beamLapStirrups`);
+  - stafa e brendshme për b > 36 cm; stafa varëse ku mbështetet trau sekondar; hekur anësor Ø12/30 për h ≥ 60 cm.
+- **Ø nëpër nyje:** detajuesi ul Ø kur nuk kalon kolonën sipas EC8 5.6.2.2(2).
+- **Fleta (horizontale, A3 → A2H → A1 → A0):**
+  - pamja 1:50 (1:75 kur nuk hyn) me akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", zinxhirin e zonave të stafave dhe krehrin "(nr) Ø8/10";
+  - shenjat e prerjeve; prerjet **1:20**, një për çdo prerje të ndryshme, me etiketat në të djathtë;
+  - djathtas: tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja; poshtë: vendndodhja në planin e nivelit;
+  - disa trarë në një fletë vetëm kur kjo nuk e zmadhon fletën.
 
 ## Hekuri me dorë (`VKHEKUR`)
 
@@ -374,6 +400,7 @@ Të gjitha vlerat mund të ndryshohen me `vk_rregullat.json` pranë `vk_cad.json
 ```bash
 dotnet run --project src/Vk.Preview -- demo [--kate 11] dalja/          # projekti demo (me numrin e kateve)
 dotnet run --project src/Vk.Preview -- muret dalja/                    # demo e mureve: kafazi, muret me hapje, bazamenti (fletët K-M)
+dotnet run --project src/Vk.Preview -- trare [--trare-info] dalja/      # demo e trarëve: 5 hapësira, konsol, ndryshim lartësie, tra i fshehur, tra sekondar (fletët K-B)
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```
@@ -383,7 +410,8 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Fletët për trarët (K-B), soletat (K-S) dhe themelet (K-TH). Tani për tani këto elemente vetëm kontrollohen.
+- Fletët për soletat (K-S) dhe themelet (K-TH). Tani për tani këto elemente vetëm kontrollohen.
+- Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: duhen shtuar në eksportin e Revit-it.
-- Hekuri me dorë për trarë, mure dhe soleta. Tani pranohet vetëm për kolonat.
+- Hekuri me dorë për trarë, mure dhe soleta. Tani pranohet vetëm për kolonat (trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen).

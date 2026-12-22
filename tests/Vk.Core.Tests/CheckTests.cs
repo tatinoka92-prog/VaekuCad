@@ -19,10 +19,10 @@ public class CheckTests
         var cols = ch.Where(c => c.Cat == Cat.Column).ToList();
         Assert.NotEmpty(cols);
         Assert.All(cols, c => Assert.True(c.Status == Status.Ok, $"{c.Where} {c.Level}: {c.Need}"));
-        // trarët pa armim tregojnë sa duhet
+        // trarët i armon pluginu (copa çdo dy akse) dhe kontrolli për çdo hapësirë kalon
         var beams = ch.Where(c => c.Cat == Cat.Beam).ToList();
-        Assert.All(beams, b => Assert.Equal(Status.NoRebar, b.Status));
-        Assert.All(beams, b => Assert.Contains("As ≥", b.Need));
+        Assert.NotEmpty(beams);
+        Assert.All(beams, b => Assert.True(b.Status == Status.Ok, $"{b.Mark} {b.Where} {b.Level}: {b.Need}"));
     }
 
     [Fact]

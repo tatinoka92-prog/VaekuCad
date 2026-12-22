@@ -158,17 +158,13 @@ public static class Capacity
     static (double Top, double Bot, bool Ok, bool FromReq) BeamAs(VkProject p, Element e, double x, Urim r)
     {
         var a = e.P1.XY; var u = (e.P2.XY - a).Unit; double L = (e.P2.XY - a).Len;
-        var lng = e.Rebar.Where(z => z.Shape is not ("stafe" or "kapak" or "rreth" or "spirale") && Checks.Checker.AlongAxisOf(z, u) >= 0.5).ToList();
+        // copat e trarëve kalojnë nga një element te tjetri: merret hekuri i gjithë linjës
+        var lng = Analysis.Beams.LineRebar(p, e).Where(z => z.Shape is not ("stafe" or "kapak" or "rreth" or "spirale") && Checks.Checker.AlongAxisOf(z, u) >= 0.5 && z.Part != BeamPart.Side).ToList();
         if (lng.Count > 0)
         {
-            double zTop = e.P1.Z + (e.P2.Z - e.P1.Z) * x / L, zc = zTop - e.H / 2, top = 0, bot = 0;
-            foreach (var z in lng)
-                for (int k = 0; k < Math.Max(1, z.Count); k++)
-                {
-                    var cz = Checks.Checker.CrossZOf(z.Curve, z.Offset(k), a, u, x);
-                    if (cz is null) continue;
-                    if (cz > zc) top += Urim.Area(z.Dia); else bot += Urim.Area(z.Dia);
-                }
+            double zTop = e.P1.Z + (e.P2.Z - e.P1.Z) * x / L, zc = zTop - e.H / 2;
+            // copat e poshtme mbivendosen mbi mbështetje: në faqe numërohet vetëm njëra (forca kalon, nuk mblidhet)
+            var (top, bot, _, _) = Checks.Checker.AsAcross(lng, a, u, x, zc);
             return (top, bot, top + bot > 0, false);
         }
         if (e.Req is { AsTop.Length: 3, AsBot.Length: 3 } q)

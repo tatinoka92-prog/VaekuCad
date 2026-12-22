@@ -128,7 +128,7 @@ public sealed class Commands
     [CommandMethod("VKIMPORT")] public void Import() => Safe("VKIMPORT", ImportCore);
     void ImportCore()
     {
-        var kw = new PromptKeywordOptions("\nBurimi i të dhënave [Revit/Midas/Dyja/Demo/demoMure]", "Revit Midas Dyja Demo demoMure") { AllowNone = true };
+        var kw = new PromptKeywordOptions("\nBurimi i të dhënave [Revit/Midas/Dyja/Demo/demoMure/demoTra]", "Revit Midas Dyja Demo demoMure demoTra") { AllowNone = true };
         kw.Keywords.Default = "Dyja";
         var k = Ed.GetKeywords(kw);
         if (k.Status is not (PromptStatus.OK or PromptStatus.None)) return;
@@ -136,9 +136,9 @@ public sealed class Commands
         Session.Log.Clear();
         try
         {
-            if (mode is "Demo" or "demoMure")
+            if (mode is "Demo" or "demoMure" or "demoTra")
             {
-                Session.Project = mode == "Demo" ? Demo.Build() : Demo.Walls();
+                Session.Project = mode == "Demo" ? Demo.Build() : mode == "demoTra" ? Demo.Beams() : Demo.Walls();
                 Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
             }
             else
@@ -283,7 +283,33 @@ public sealed class Commands
     }
 
     [CommandMethod("VKTRA")] public void Beams() => Safe("VKTRA", BeamsCore);
-    void BeamsCore() => CheckCategory(Cat.Beam, "Trarët");
+    void BeamsCore()
+    {
+        if (!EnsureProject()) return;
+        if (!Session.Project!.Of(Cat.Beam).Any()) { Ed.WriteMessage("\nTrarët: asnjë tra në projekt.\n"); return; }
+        var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
+        lk.Keywords.Default = "Jo";
+        var lr = Ed.GetKeywords(lk);
+        if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
+
+        Session.Log.Clear();
+        Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
+        var sheets = Pipeline.BeamSheets(Session.Project!, Session.Rules, Session.Log);
+        // fletët e trarëve rreshtohen mbi ato të mureve
+        DrawSheets(sheets, "K-B-", BeamRowY, layouts);
+        Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+        var beams = Session.Checks.Where(c => c.Cat == Cat.Beam).ToList();
+        Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-B (copat çdo dy akse, prerjet 1:20, tabelat). " +
+                        $"Trarët (hapësira): {beams.Count(c => c.Status == Status.Ok)} kalojnë, {beams.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
+        Flush();
+        if (beams.Any(c => c.Status != Status.Ok)) CheckPalette.Show(beams, "Trarët");
+        VkLog.Write("HAPI", null, "VKTRA mbaroi");
+        if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Rreshti i fletëve të trarëve në model space: mbi muret.</summary>
+    internal const double BeamRowY = 2800;
     [CommandMethod("VKMUR")] public void Walls() => Safe("VKMUR", WallsCore);
     void WallsCore()
     {

@@ -316,7 +316,7 @@ public static partial class WallSheet
     /// Faqosja: pamjet/prerjet në rresht nga majtas (lart), pastaj blloqet anësore (tabelat, plani) në kolonë djathtas;
     /// kur nuk nxënë, rreshti i ri. Kthen arsyen kur nuk nxë në format.
     /// </summary>
-    static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why, Drawing? foot = null, bool even = false)
+    internal static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why, Drawing? foot = null, bool even = false)
     {
         why = null;
         var a = f.Area;

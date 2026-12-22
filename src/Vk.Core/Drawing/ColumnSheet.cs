@@ -469,7 +469,7 @@ public static class ColumnSheet
     static bool AroundHole(Section sec, List<P2> loc) => sec.Holes.Any(h => Geo.Inside(h, Geo.Centroid(loc)));
 
     /// <summary>Vizaton dy grepat 135°; kthen qoshen ku janë dhe drejtimin nga brenda (për etiketën e grepit).</summary>
-    static (P2 At, P2 Into) Hooks(Drawing d, List<P2> pts, bool round, double len, bool outward = false)
+    internal static (P2 At, P2 Into) Hooks(Drawing d, List<P2> pts, bool round, double len, bool outward = false)
     {
         if (pts.Count < 3) return (pts.Count > 0 ? pts[0] : default, new P2(0, -1));
         var cen = Geo.Centroid(pts);
@@ -1207,7 +1207,7 @@ public static class ColumnSheet
     static double Wx(double w, double k) => Math.Abs(w) < 1 ? 0 : Math.Sign(w) * Math.Max(1.2, Math.Abs(w) * k);
 
     /// <summary>Vija e ndërprerjes (zigzag) në skajin e një shiriti betoni.</summary>
-    static void Break(Drawing d, P2 a, P2 b)
+    internal static void Break(Drawing d, P2 a, P2 b)
     {
         var m = (a + b) / 2; double h = Math.Abs(b.Y - a.Y);
         if (h < 2) { d.L(a, b, Layers.Thin); return; }

@@ -72,9 +72,9 @@ public static class Eurocode
     /// α6 = 1.5 kur të gjitha shufrat mbivendosen në të njëjtën prerje (kolonat për kat).
     /// α1…α5 = 1 (në anën e sigurisë).
     /// </summary>
-    public static double Lap(double dia, double fck, double fyk = 500, double alpha6 = 1.5)
+    public static double Lap(double dia, double fck, double fyk = 500, double alpha6 = 1.5, bool goodBond = true)
     {
-        double lb = LbRqd(dia, fck, fyk);
+        double lb = LbRqd(dia, fck, fyk, goodBond);
         return Math.Max(alpha6 * lb, Math.Max(0.3 * alpha6 * lb, Math.Max(15 * dia, 200)));
     }
 
@@ -106,6 +106,26 @@ public static class Eurocode
 
     /// <summary>EC8: largësia maksimale ndërmjet shufrave të mbajtura nga stafa (DCM 200, DCH 150 mm).</summary>
     public static double MaxRestrainedDistance(Ductility dc) => dc == Ductility.DCH ? 150 : 200;
+
+    /// <summary>
+    /// EC8 5.6.2.2(2): Ø më i madh i shufrës së trarit që kalon nëpër nyjen tra–kolonë me thellësi hc (paralel me shufrat).
+    /// E brendshme: hc·7.5 fctm/(γRd fyd)·(1 + 0.8νd)/(1 + 0.75 kD ρ'/ρmax); e jashtme: hc·7.5 fctm/(γRd fyd)·(1 + 0.8νd).
+    /// γRd = 1.2 DCH / 1.0 DCM, kD = 1 DCH / 2/3 DCM; νd = 0 kur nuk dihet (në anën e sigurisë).
+    /// </summary>
+    public static double JointBarMax(double hc, double fck, double fyk, bool dch, bool interior, double rhoRatio, double nud = 0)
+    {
+        double fyd = fyk / 1.15, g = dch ? 1.2 : 1.0, kd = dch ? 1.0 : 2.0 / 3.0;
+        double lim = 7.5 * Fctm(fck) / (g * fyd) * (1 + 0.8 * Math.Max(0, nud));
+        if (interior) lim /= 1 + 0.75 * kd * Math.Clamp(rhoRatio, 0, 1);
+        return hc * lim;
+    }
+
+    /// <summary>EC8 5.4.3.1.2(4): ρmax = ρ' + 0.0018/(μφ εsy,d)·fcd/fyd.</summary>
+    public static double RhoMax(double rhoC, double fck, double fyk, double muPhi)
+    {
+        double fyd = fyk / 1.15, fcd = fck / 1.5, esy = fyd / 200000.0;
+        return rhoC + 0.0018 / (muPhi * esy) * fcd / fyd;
+    }
 
     /// <summary>EC8 5.2.3.4(3): μφ = 2q0 − 1 (T1 ≥ TC) ose 1 + 2(q0 − 1)·TC/T1.</summary>
     public static double MuPhi(double q0, double t1, double tc) =>

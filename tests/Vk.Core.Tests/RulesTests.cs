@@ -231,6 +231,7 @@ public class RulesTests
                     // gjatësi me numra fiks: shumëfish i 5 cm (420, 425…)
                     Assert.Equal(0, x.BarLength % r.LengthStep, 3);
                     Assert.Equal(x.BarLength, x.CurveLength, 0);
+                    if (x.Comment.EndsWith("ankera")) continue;                                // ankerat e shufrave shtesë të katit sipër
                     if (i < s.Storeys.Count - 1)                                                // mbivendosje EC2 mbi soletë (+ < 5 cm nga rrumbullakimi)
                     {
                         double need = st.Z1 + r.Lap(Math.Max(x.Dia, s.Storeys[i + 1].Long.Max(y => y.Dia)));
@@ -323,8 +324,13 @@ public class RulesTests
         Pipeline.Detail(p, R, new List<string>());
         var groups = Columns.Group(Columns.Stacks(p, R));
         Assert.Equal(12, groups.Sum(g => g.Count));
-        Assert.Equal(2, groups.Count);                  // anësoret (10) dhe të mesit (2)
-        Assert.Equal(new[] { "K1", "K2" }, groups.Select(g => g.Mark).OrderBy(m => m));
+        // anësoret, të mesit dhe ato ku hekuri i trarëve kërkon më shumë hekur te KATI 5 (ΣMRc ≥ 1.3·ΣMRb)
+        Assert.Equal(3, groups.Count);
+        Assert.Equal(new[] { "K1", "K2", "K3" }, groups.Select(g => g.Mark).OrderBy(m => m));
+        // kolonat e një grupi kanë të njëjtin armim në çdo kat
+        foreach (var g in groups)
+            foreach (var st in g.Rep.Storeys.Select((x, i) => (x, i)))
+                Assert.All(g.Members, o => Assert.Equal(st.x.Long.Sum(b => b.Count), o.Storeys[st.i].Long.Sum(b => b.Count)));
         // pozicionet: gjatësoret para stafave
         foreach (var g in groups)
         {

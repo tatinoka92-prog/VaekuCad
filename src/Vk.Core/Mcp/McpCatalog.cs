@@ -14,7 +14,7 @@ public static class McpCatalog
 
     public const string Instructions =
         "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
-        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls → sheet_image to look at a sheet → " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams → sheet_image to look at a sheet → " +
         "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
         "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
 
@@ -44,10 +44,12 @@ public static class McpCatalog
                 ("raw_folder", "string", "Folder for the MIDAS tables (optional)."))),
         new Tool("load_demo",
             "Load the built-in demo building (7 storeys) or, with models=true, one column of every supported column model; " +
-            "with walls=true, the wall demo (lift core, shear walls with openings, two basements with retaining walls).",
+            "with walls=true, the wall demo (lift core, shear walls with openings, two basements with retaining walls); with beams=true, " +
+            "the beam demo (continuous beams over 5 spans, a cantilever, a 30x70 beam that changes depth, a hidden beam, a secondary beam on beams).",
             Obj(("models", "boolean", "Column-model catalogue instead of the building."),
                 ("walls", "boolean", "Wall demo instead of the building."),
-                ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground)."))),
+                ("beams", "boolean", "Beam demo instead of the building."),
+                ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
             Obj(("revit_json", "string", "Full path of vk_cad.json."),
@@ -66,6 +68,12 @@ public static class McpCatalog
             "Reinforce the walls and draw the wall sheets K-M in model space (replaces the previous K-M sheets): lift core with one " +
             "plan section per sheet and one elevation per wall, every other wall on its own sheet, and one typical basement-wall sheet " +
             "(section with waterproofing and insulation, typical elevation, corner, tables for all basement walls). Returns the sheet list.",
+            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_beams",
+            "Reinforce the beams and draw the beam sheets K-B in model space (replaces the previous K-B sheets), like Objekti D: " +
+            "elevation at 1:50 (1:75 when it does not fit) with the continuous bars split every two spans and drawn step by step " +
+            "below each other with their laps, top extras over the supports, stirrup zones (dense near the columns and at laps), " +
+            "sections 1:20, bar table and key plan; identical beams on several floors share one sheet. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",

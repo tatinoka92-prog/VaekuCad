@@ -156,6 +156,28 @@ public sealed class Urim
     /// dy grupe të zhvendosura ○ ◐ me copa të gjata dhe mbivendosje në mes të katit (grupet në kate të ndryshme).
     /// </summary>
     public bool ColumnVertStagger { get; set; } = false;
+
+    // ---- trarët (Urimi, dhjetor 2026: mënyra e Objektit D) ----
+    /// <summary>Sa hapësira mbulon një copë e hekurit vazhdues ("çdo dy akse"); kur copa del &gt; 12 m, një hapësirë.</summary>
+    public int BeamPieceSpans { get; set; } = 2;
+    /// <summary>Shtesat sipër mbi mbështetje: largësia nga aksi = faktori × hapësira aks–aks (praktikë 0.25–0.33).</summary>
+    public double BeamExtraFactor { get; set; } = 0.30;
+    /// <summary>Hapi i stafave në zonat e dendura pranë mbështetjeve (praktikë VAEKU / Objekti D: 10 cm), ≤ kufiri i EC8.</summary>
+    public double BeamStirrupCrit { get; set; } = 100;
+    /// <summary>Hapi i stafave në mes të hapësirës (≤ 0.75d, EC2 9.2.2(6)).</summary>
+    public double BeamStirrupMid { get; set; } = 200;
+    /// <summary>Zona e dendur = max(lcr; pjesa × drita); Objekti D dhe Urban Homes: drita/4.</summary>
+    public double BeamDenseFraction { get; set; } = 0.25;
+    /// <summary>Hekuri anësor kur h ≥ (mm), Ø dhe hapi vertikal.</summary>
+    public double BeamSkinMinH { get; set; } = 600;
+    public int BeamSkinDia { get; set; } = 12;
+    public double BeamSkinSpacing { get; set; } = 300;
+    /// <summary>Gjerësia mbi të cilën trau merr stafë të dytë brenda (4 degë): b − 2c &gt; kjo vlerë.</summary>
+    public double BeamLegSpacing { get; set; } = 300;
+    /// <summary>EC8 5.6.3(4): stafa ≤ min(h/4; 100 mm) përgjatë mbivendosjeve të copave vazhduese (h = përmasa më e vogël).</summary>
+    public bool BeamLapStirrups { get; set; } = true;
+    /// <summary>Stafa varëse në secilën anë të trarit sekondar (EC2 9.2.5; praktikë).</summary>
+    public int BeamHangersPerSide { get; set; } = 2;
     public double WallHoopEndMin { get; set; } = 600;
     /// <summary>Stili VAEKU: vertikalet në majë kthehen 90° në soletë (këmba 10Ø ≥ 15 cm) në vend të kapëseve U.</summary>
     public bool WallTopHook { get; set; } = true;
@@ -235,6 +257,13 @@ public sealed class Urim
     public double TopHook(double d) => Num.Up(Math.Max(15 * d, TopHookMin), LengthStep);
     public double StirrupHook(double d) => Num.Up(Math.Max(StirrupHookFactor * d, StirrupHookMin), 10);
     /// <summary>Mbivendosja e mureve (EC2 8.7.3, α6 = 1.5: e gjithë faqja mbivendoset mbi soletë).</summary>
+    /// <summary>
+    /// Mbivendosja e trarëve (EC2 8.7.3, α6 = 1.5): sipër kushte të dobëta lidhjeje (η1 = 0.7) kur h &gt; 250 mm,
+    /// poshtë kushte të mira.
+    /// </summary>
+    public double BeamLap(double d, bool top, double h = 500) => LapFactor > 0
+        ? Num.Up(LapFactor * d, 10)
+        : Num.Up(Eurocode.Lap(d, Fck, Fyk, LapAlpha6, goodBond: !(top && h > 250)), LengthStep);
     public double WallLap(double d) => Num.Up(Eurocode.Lap(d, Fck, Fyk, 1.5), LengthStep);
     /// <summary>Krahu i kapëses U (mm).</summary>
     public double CapLeg(double d) => WallCapLeg > 0 ? WallCapLeg : WallLap(d);

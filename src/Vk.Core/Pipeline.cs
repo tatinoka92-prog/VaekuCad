@@ -45,10 +45,12 @@ public static class Pipeline
         return n;
     }
 
-    /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit: kolonat dhe muret.</summary>
+    /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit: trarët, kolonat dhe muret.</summary>
     public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
         r = r.For(p.Info);
+        // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve
+        if (p.Of(Cat.Beam).Any()) BeamDetailer.Run(p, r, log);
         int n = ColumnDetailer.Run(p, r, log, manual);
         if (n > 0) log.Add($"Rregullat e Urimit: u armuan {n} kolona pa armim.");
         if (p.Of(Cat.Wall).Any()) WallDetailer.Run(p, r, log);
@@ -82,6 +84,19 @@ public static class Pipeline
         }
         else no--;
         log.Add($"Fletët e mureve: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
+    }
+
+    /// <summary>
+    /// Fletët K-B të trarëve: një linjë trau (ose grup linjash identike në kate) për fletë horizontale; pamja 1:50 (1:75)
+    /// me copat shkallë-shkallë, prerjet 1:20, tabela dhe vendndodhja. Disa linja në një fletë kur nuk e zmadhojnë atë.
+    /// </summary>
+    public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    {
+        int no = firstNo;
+        var sheets = BeamSheet.All(p, r, () => $"K-B-{no++:00}", log);
+        if (sheets.Count > 0)
+            log.Add($"Fletët e trarëve: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }
 

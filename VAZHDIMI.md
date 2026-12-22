@@ -81,7 +81,21 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
 2. Modelet e kolonave: të gjitha të bëra. Mbetet leximi i konsolave dhe kapiteleve nga eksporti i Revit-it.
 3. Të voglat në fletë: të bëra (grepat alternojnë, brinjët 5 mm, "praktikë", kodi BS 8666 opsional; shih `docs/KOLONAT_MODELET.md` §4b).
 4. **Muret (K-M): të bëra** – `VKMUR` / `draw_walls`, preview `muret`. Kafazi: prerjet 1:25 që mbushin fletën me radhë + çdo mur në fletën e vet; vendndodhja gjithmonë në fund të fletës; stili i armimit VAEKU (horizontalet shpërndarëse, stafa të mbyllura vetëm te takimet dhe skajet, kthim 90° në majë, arkitra me kthime); mënyra e Objekti D (horizontalet e thyera, vertikalet në grupe ○ ◐ ● me copa 3/4/6 m, fleta K-11, prerjet e kafazit K-15); pamja 1:50 përcakton formatin, një prerje për çdo kat (edhe kolonat), fletët e prerjeve horizontale; prova me dy ashensorë (`--ashensore 2`, `--ndare`); muret e tjera një për fletë; bazamenti një fletë tip me detajin e izolimit dhe tabelat për të gjitha muret. Mbeten: provë në AutoCAD, hapjet nga Revit (`wall.FindInserts` te `revit/vk_cadexport.cs`), muret te prerja K-PR.
-5. Elementet e tjera: fletët e trarëve K-B, soletave K-S dhe themeleve K-TH.
+5. **Trarët (K-B): të bëra** – `VKTRA` / `draw_beams`, preview `trare` (`--trare-info` jep linjat, hapësirat dhe copat). Mënyra e Objektit D (K.30–K.35):
+   - copat çdo dy akse, vizatuar shkallë-shkallë jashtë traut derisa të mbulohet trau;
+   - mbivendosja poshtë mbi aks, sipër në mes të hapësirës;
+   - shtesat 0.3·L nga aksi; kthimet në skaje;
+   - ndryshimi i lartësisë me ankorim te faqja e largët;
+   - stafat Ø8/10–20, dhe ≤ 7.5 cm te mbivendosjet (EC8 5.6.3(4));
+   - Ø nëpër nyje (EC8 5.6.2.2(2), νd nga kolona);
+   - prerjet 1:20, tabela, vendndodhja;
+   - kontrolli për çdo hapësirë.
+
+   Rregullat dhe kërkimi janë te `docs/TRARET_MODELET.md` (§0 = çfarë bën kodi). Mbeten:
+   - provë në AutoCAD;
+   - konfirmimi i Urimit për kthimin lart të shufrave poshtë në skaje dhe për 2Ø14 te DCM;
+   - T/L me soletën, trau i lartë, hapjet, përdredhja, trarët te K-PR.
+6. Elementet e tjera: fletët e soletave K-S dhe themeleve K-TH.
 
 ## Shënime teknike
 

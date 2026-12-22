@@ -351,4 +351,91 @@ public static class Demo
         }
         return p;
     }
+
+    /// <summary>
+    /// As,nev i trarit si nga MIDAS (I/M/J): q·L²/10 mbi mbështetje, q·L²/14 në hapësirë, poshtë te mbështetja 0.4 e sipërmes
+    /// (sizmika), stafat nga V = 1.2·qL/2. q = 40 kN/m për 30x50, në përpjesëtim me sipërfaqen.
+    /// </summary>
+    static Requirement SpanReq(double L, double b, double h, double k = 1, bool endI = false, bool endJ = false)
+    {
+        double q = 40 * k * (b * h) / (300 * 500), Lm = L / 1000, d = h - 50, z = 0.9 * d, fyd = 435;
+        double As(double m) => Math.Round(m * 1e6 / (z * fyd) / 10) * 10;
+        double sup = As(q * Lm * Lm / 10), span = As(q * Lm * Lm / 14);
+        double tI = endI ? 0.6 * sup : sup, tJ = endJ ? 0.6 * sup : sup;
+        double v = 1.2 * q * Lm / 2 * 1000 / (z * fyd * 2.5) * 1000;
+        return new Requirement
+        {
+            AsTop = new[] { tI, Math.Round(0.2 * span / 10) * 10, tJ }, AsBot = new[] { Math.Round(0.4 * tI / 10) * 10, span, Math.Round(0.4 * tJ / 10) * 10 },
+            AsShear = Math.Round(v / 10) * 10, Source = "demo",
+        };
+    }
+
+    /// <summary>
+    /// Projekt prove i trarëve (docs/TRARET_MODELET.md): tra me 5 hapësira (30x50), tra 40x50 me konsol 1.8 m
+    /// dhe tra sekondar që mbështetet mbi të, tra i thellë 30x70 (hekur anësor), tra i fshehur 60x25, trarë tërthor;
+    /// kolonat 50x50, si në Revit: trarët të ndarë te kolonat. Katet 1 dhe 2 identikë, taraca më e lehtë.
+    /// </summary>
+    public static VkProject Beams(int floors = 3)
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-T", Object = "MODELET E TRARËVE – PROVË E PLUGINIT", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 6000, 11000, 15500, 21000, 27500 }, gy = { 0, 5500, 11000, 16500 };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 18000) });
+        string[] L = { "A", "B", "C", "D" };
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = L[i], A = new P2(-1500, gy[i]), B = new P2(31000, gy[i]) });
+        double zf = -500;
+        p.Levels.Add(new Level { Name = "THEMELI", Elev = zf });
+        var lv = new List<double> { zf };
+        double z = 3400;
+        for (int f = 1; f <= floors; f++) { p.Levels.Add(new Level { Name = f == floors ? "TARACA" : $"KATI {f}", Elev = z }); lv.Add(z); z += 3200; }
+        int id = 1;
+        // kolonat: A, B, C në të gjitha akset; D vetëm 1–3 (tra i fshehur)
+        var pts = new List<P2>();
+        foreach (var x in gx) foreach (var y in gy.Take(3)) pts.Add(new P2(x, y));
+        foreach (var x in gx.Take(3)) pts.Add(new P2(x, gy[3]));
+        foreach (var c in pts)
+            for (int f = 0; f < floors; f++)
+                p.Elements.Add(new Element
+                {
+                    Id = $"C{id++}", Cat = Cat.Column, Type = "K 50x50", B = 500, H = 500, P1 = new P3(c.X, c.Y, lv[f]), P2 = new P3(c.X, c.Y, lv[f + 1]),
+                    BaseLevel = p.Levels[f].Name, TopLevel = p.Levels[f + 1].Name,
+                    Req = new Requirement { AsLong = 2000, NEd = 600 * (floors - f), NEdMin = 360 * (floors - f), Source = "demo" },
+                });
+        for (int f = 1; f <= floors; f++)
+        {
+            double k = f == floors ? 0.8 : 1, zz = lv[f];
+            void Beam(P2 a, P2 b, double bw, double h, string type, bool endI = false, bool endJ = false) =>
+                p.Elements.Add(new Element
+                {
+                    Id = $"B{id++}", Cat = Cat.Beam, Type = type, B = bw, H = h, P1 = new P3(a.X, a.Y, zz), P2 = new P3(b.X, b.Y, zz),
+                    Req = SpanReq((b - a).Len, bw, h, k, endI, endJ),
+                });
+            // A: 5 hapësira 30x50
+            for (int i = 1; i < gx.Length; i++) Beam(new P2(gx[i - 1], gy[0]), new P2(gx[i], gy[0]), 300, 500, "T 30x50", i == 1, i == gx.Length - 1);
+            // B: 40x50 me konsol 1.8 m djathtas
+            for (int i = 1; i < gx.Length; i++) Beam(new P2(gx[i - 1], gy[1]), new P2(gx[i], gy[1]), 400, 500, "T 40x50", i == 1);
+            p.Elements.Add(new Element
+            {
+                Id = $"B{id++}", Cat = Cat.Beam, Type = "T 40x50", B = 400, H = 500, P1 = new P3(gx[^1], gy[1], zz), P2 = new P3(gx[^1] + 1800, gy[1], zz),
+                Req = new Requirement { AsTop = new double[] { 760, 300, 0 }, AsBot = new double[] { 380, 300, 0 }, AsShear = 300, Source = "demo" },
+            });
+            // C: tra i thellë 30x70 në 1–3 (hekur anësor), pastaj 30x50: fundi i trarit ndryshon kuotë te aksi 3
+            Beam(new P2(gx[0], gy[2]), new P2(gx[1], gy[2]), 300, 700, "T 30x70", true, false);
+            Beam(new P2(gx[1], gy[2]), new P2(gx[2], gy[2]), 300, 700, "T 30x70");
+            for (int i = 3; i < gx.Length; i++) Beam(new P2(gx[i - 1], gy[2]), new P2(gx[i], gy[2]), 300, 500, "T 30x50", false, i == gx.Length - 1);
+            // D: tra i fshehur 60x25 në dy hapësira
+            Beam(new P2(gx[0], gy[3]), new P2(gx[1], gy[3]), 600, 250, "TF 60x25", true);
+            Beam(new P2(gx[1], gy[3]), new P2(gx[2], gy[3]), 600, 250, "TF 60x25", false, true);
+            // tërthor 30x50 në akset 1–6 (A–C) dhe 1–3 (C–D)
+            for (int i = 0; i < gx.Length; i++)
+                for (int j = 1; j < (i < 3 ? 4 : 3); j++) Beam(new P2(gx[i], gy[j - 1]), new P2(gx[i], gy[j]), 300, 500, "T 30x50", j == 1, j == (i < 3 ? 3 : 2));
+            // sekondari 25x40 ndërmjet akseve 4 dhe 5, nga B te C (mbi trarët)
+            Beam(new P2(18250, gy[1]), new P2(18250, gy[2]), 250, 400, "TS 25x40", true, true);
+        }
+        return p;
+    }
 }
