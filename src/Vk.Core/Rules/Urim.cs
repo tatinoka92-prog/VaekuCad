@@ -176,6 +176,16 @@ public sealed class Urim
     public double BeamLegSpacing { get; set; } = 300;
     /// <summary>EC8 5.6.3(4): stafa ≤ min(h/4; 100 mm) përgjatë mbivendosjeve të copave vazhduese (h = përmasa më e vogël).</summary>
     public bool BeamLapStirrups { get; set; } = true;
+    /// <summary>
+    /// 2Ø14 sipër dhe poshtë në gjithë gjatësinë edhe në DCM. EC8 5.5.3.1.3(2) e kërkon vetëm te DCH; Urimi punon me DCM,
+    /// prandaj parazgjedhja është jo (minimumi i studios mbetet 2Ø16 nga <see cref="BeamDia"/>).
+    /// </summary>
+    public bool BeamMin2d14 { get; set; } = false;
+    /// <summary>
+    /// Formati më i madh për fletët e trarëve (A3, A2H, A1, A0). Trau rri në një fletë; vetëm kur pamja 1:50 nuk nxë
+    /// as në këtë format, vazhdon në fletën tjetër (ndarë te një aks).
+    /// </summary>
+    public string BeamSheetMax { get; set; } = "A0";
     /// <summary>Stafa varëse në secilën anë të trarit sekondar (EC2 9.2.5; praktikë).</summary>
     public int BeamHangersPerSide { get; set; } = 2;
     public double WallHoopEndMin { get; set; } = 600;

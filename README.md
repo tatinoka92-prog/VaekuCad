@@ -203,7 +203,7 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 - As sipër dhe poshtë në I/M/J (faqja + min(0.1Ln, 50 cm)) kundrejt MIDAS; copat te mbivendosja numërohen një herë;
 - As,min = max(0.26 fctm/fyk, 0.0013)·b·d, sipër dhe poshtë;
 - As,max = 0.04·Ac;
-- të paktën 2Ø14 sipër dhe poshtë (EC8 5.5.3.1.3(2) te DCH, praktikë te DCM);
+- të paktën 2Ø14 sipër dhe poshtë vetëm te DCH (EC8 5.5.3.1.3(2)); te DCM vetëm me `beamMin2d14: true` (minimumi i studios mbetet 2Ø16);
 - armimi i shtypur ≥ 0.5 × i tërhequri te mbështetjet kritike (EC8 5.4.3.1.2(4));
 - Ø nëpër nyjen me kolonën: dbL/hc ≤ 7.5·fctm/(γRd·fyd)·(1 + 0.8νd)/(1 + 0.75kD·ρ'/ρmax) (EC8 5.6.2.2(2)), νd nga kolona sipër nyjes;
 - mbivendosja e copave ≥ l0 (EC2 8.7.3, α6 = 1.5, ngjitje e dobët sipër); copat ≤ 12 m;
@@ -274,10 +274,11 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - stafa e brendshme për b > 36 cm; stafa varëse ku mbështetet trau sekondar; hekur anësor Ø12/30 për h ≥ 60 cm.
 - **Ø nëpër nyje:** detajuesi ul Ø kur nuk kalon kolonën sipas EC8 5.6.2.2(2).
 - **Fleta (horizontale, A3 → A2H → A1 → A0):**
-  - pamja 1:50 (1:75 kur nuk hyn) me akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", zinxhirin e zonave të stafave dhe krehrin "(nr) Ø8/10";
+  - pamja gjithmonë 1:50 me akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", zinxhirin e zonave të stafave dhe krehrin "(nr) Ø8/10";
   - shenjat e prerjeve; prerjet **1:20**, një për çdo prerje të ndryshme, me etiketat në të djathtë;
   - djathtas: tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja; poshtë: vendndodhja në planin e nivelit;
-  - disa trarë në një fletë vetëm kur kjo nuk e zmadhon fletën.
+  - **çdo tra në fletën e vet** (Urimi). Trarët e shkurtër, që vetë zënë ≤ A2 horizontal, shkojnë disa në një fletë kur nxënë pa e zmadhuar atë;
+  - **trau shumë i gjatë**, që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, parazgjedhja A0), **vazhdon në fletën tjetër**: ndahet te një aks ("PJESA 1/2 (akset 1–7)"), copat që kalojnë ndarjen priten te aksi me "→ pjesa 2", dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate`.
 
 ## Hekuri me dorë (`VKHEKUR`)
 
@@ -401,6 +402,7 @@ Të gjitha vlerat mund të ndryshohen me `vk_rregullat.json` pranë `vk_cad.json
 dotnet run --project src/Vk.Preview -- demo [--kate 11] dalja/          # projekti demo (me numrin e kateve)
 dotnet run --project src/Vk.Preview -- muret dalja/                    # demo e mureve: kafazi, muret me hapje, bazamenti (fletët K-M)
 dotnet run --project src/Vk.Preview -- trare [--trare-info] dalja/      # demo e trarëve: 5 hapësira, konsol, ndryshim lartësie, tra i fshehur, tra sekondar (fletët K-B)
+dotnet run --project src/Vk.Preview -- trare --gjate dalja/             # tra 12 hapësira × 6 m: vazhdon në fletën tjetër
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```

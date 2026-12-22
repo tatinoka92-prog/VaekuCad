@@ -89,11 +89,13 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - stafat Ø8/10–20, dhe ≤ 7.5 cm te mbivendosjet (EC8 5.6.3(4));
    - Ø nëpër nyje (EC8 5.6.2.2(2), νd nga kolona);
    - prerjet 1:20, tabela, vendndodhja;
+   - fletët (Urimi): çdo tra në fletën e vet, trarët e shkurtër bashkë, trau shumë i gjatë vazhdon në fletën tjetër (`--gjate`);
+   - Urimi punon me DCM: 2Ø14 vetëm te DCH (`beamMin2d14`);
    - kontrolli për çdo hapësirë.
 
    Rregullat dhe kërkimi janë te `docs/TRARET_MODELET.md` (§0 = çfarë bën kodi). Mbeten:
    - provë në AutoCAD;
-   - konfirmimi i Urimit për kthimin lart të shufrave poshtë në skaje dhe për 2Ø14 te DCM;
+   - konfirmimi i Urimit për kthimin lart të shufrave poshtë në skaje;
    - T/L me soletën, trau i lartë, hapjet, përdredhja, trarët te K-PR.
 6. Elementet e tjera: fletët e soletave K-S dhe themeleve K-TH.
 

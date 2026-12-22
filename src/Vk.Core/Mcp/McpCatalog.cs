@@ -71,9 +71,10 @@ public static class McpCatalog
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_beams",
             "Reinforce the beams and draw the beam sheets K-B in model space (replaces the previous K-B sheets), like Objekti D: " +
-            "elevation at 1:50 (1:75 when it does not fit) with the continuous bars split every two spans and drawn step by step " +
+            "elevation at 1:50 with the continuous bars split every two spans and drawn step by step " +
             "below each other with their laps, top extras over the supports, stirrup zones (dense near the columns and at laps), " +
-            "sections 1:20, bar table and key plan; identical beams on several floors share one sheet. Returns the sheet list.",
+            "sections 1:20, bar table and key plan; identical beams on several floors share one sheet. Each beam gets its own sheet; " +
+            "short beams share one; a beam too long for the largest format continues on the next sheet. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",

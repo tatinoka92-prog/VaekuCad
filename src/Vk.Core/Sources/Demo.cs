@@ -371,6 +371,54 @@ public static class Demo
     }
 
     /// <summary>
+    /// Tra shumë i gjatë (aksi A, <paramref name="spans"/> hapësira 6 m, 30x50) me trarët tërthor deri te aksi B: prova që
+    /// trau që nuk nxë as në A0 në 1:50 vazhdon në fletën tjetër, i ndarë te një aks.
+    /// </summary>
+    public static VkProject LongBeam(int spans = 12, int floors = 1)
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-TG", Object = "TRA I GJATË – PROVË E PLUGINIT", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        var gx = Enumerable.Range(0, spans + 1).Select(i => i * 6000.0).ToArray();
+        double[] gy = { 0, 6000 };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 7500) });
+        p.Grids.Add(new Grid { Name = "A", A = new P2(-1500, 0), B = new P2(gx[^1] + 1500, 0) });
+        p.Grids.Add(new Grid { Name = "B", A = new P2(-1500, 6000), B = new P2(gx[^1] + 1500, 6000) });
+        double zf = -500;
+        p.Levels.Add(new Level { Name = "THEMELI", Elev = zf });
+        var lv = new List<double> { zf };
+        double z = 3400;
+        for (int f = 1; f <= floors; f++) { p.Levels.Add(new Level { Name = f == floors ? "TARACA" : $"KATI {f}", Elev = z }); lv.Add(z); z += 3200; }
+        int id = 1;
+        foreach (var x in gx)
+            foreach (var y in gy)
+                for (int f = 0; f < floors; f++)
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = "K 50x50", B = 500, H = 500, P1 = new P3(x, y, lv[f]), P2 = new P3(x, y, lv[f + 1]),
+                        BaseLevel = p.Levels[f].Name, TopLevel = p.Levels[f + 1].Name,
+                        Req = new Requirement { AsLong = 2000, NEd = 600 * (floors - f + 1), NEdMin = 360 * (floors - f + 1), Source = "demo" },
+                    });
+        for (int f = 1; f <= floors; f++)
+        {
+            double zz = lv[f];
+            void Beam(P2 a, P2 b, bool endI, bool endJ) =>
+                p.Elements.Add(new Element
+                {
+                    Id = $"B{id++}", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = new P3(a.X, a.Y, zz), P2 = new P3(b.X, b.Y, zz),
+                    Req = SpanReq((b - a).Len, 300, 500, 1, endI, endJ),
+                });
+            foreach (var y in gy)
+                for (int i = 1; i < gx.Length; i++) Beam(new P2(gx[i - 1], y), new P2(gx[i], y), i == 1, i == gx.Length - 1);
+            foreach (var x in gx) Beam(new P2(x, gy[0]), new P2(x, gy[1]), true, true);
+        }
+        return p;
+    }
+
+    /// <summary>
     /// Projekt prove i trarëve (docs/TRARET_MODELET.md): tra me 5 hapësira (30x50), tra 40x50 me konsol 1.8 m
     /// dhe tra sekondar që mbështetet mbi të, tra i thellë 30x70 (hekur anësor), tra i fshehur 60x25, trarë tërthor;
     /// kolonat 50x50, si në Revit: trarët të ndarë te kolonat. Katet 1 dhe 2 identikë, taraca më e lehtë.

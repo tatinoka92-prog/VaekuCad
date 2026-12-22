@@ -872,7 +872,7 @@ public static class Checker
 
     /// <summary>
     /// Kontrolli i një hapësire të linjës së trarit: As sipër/poshtë te I, M, J (faqja + min(0.1·ln; 50 cm)) kundrejt MIDAS-it,
-    /// As,min/As,max, EC8 (hekuri i shtypur, 2Ø14 në gjithë gjatësinë), mbivendosjet, copat ≤ 12 m dhe stafat sipas zonave.
+    /// As,min/As,max, EC8 (hekuri i shtypur, 2Ø14 te DCH), mbivendosjet, copat ≤ 12 m dhe stafat sipas zonave.
     /// </summary>
     static ElementCheck BeamSpan(VkProject p, BeamLine ln, BeamSpan sp, Urim r)
     {
@@ -943,7 +943,9 @@ public static class Checker
         ec.Lines.Add(new("As,min sipër (gjithë gjatësia)", "EC2 9.2.1.1 / EC8 5.4.3.1.2(5)", $"{minTop:0} mm²", $"≥ {asMin:0} mm²", minTop >= asMin - 1, "sipër: " + Deficit(asMin - minTop, mainD)));
         ec.Lines.Add(new("As,min poshtë (gjithë gjatësia)", "EC2 9.2.1.1 / EC8 5.4.3.1.2(5)", $"{minBot:0} mm²", $"≥ {asMin:0} mm²", minBot >= asMin - 1, "poshtë: " + Deficit(asMin - minBot, mainD)));
         double two14 = 2 * Urim.Area(14), mn = Math.Min(minTop, minBot);
-        ec.Lines.Add(new("Të paktën 2Ø14 sipër e poshtë", r.Class == Ductility.DCH ? "EC8 5.5.3.1.3(2)" : "praktikë (EC8 DCH 5.5.3.1.3(2))", $"{mn:0} mm²", $"≥ {two14:0} mm²", mn >= two14 - 1, "shto montazh 2Ø14"));
+        // EC8 5.5.3.1.3(2) vetëm te DCH; te DCM kur Urimi e kërkon (beamMin2d14)
+        if (r.Class == Ductility.DCH || r.BeamMin2d14)
+            ec.Lines.Add(new("Të paktën 2Ø14 sipër e poshtë", r.Class == Ductility.DCH ? "EC8 5.5.3.1.3(2)" : "praktikë (EC8 DCH 5.5.3.1.3(2))", $"{mn:0} mm²", $"≥ {two14:0} mm²", mn >= two14 - 1, "shto montazh 2Ø14"));
         double asMax = 0.04 * sp.B * sp.H, mx = Math.Max(top.Max(), bot.Max());
         ec.Lines.Add(new("As,max", "EC2 9.2.1.1(3)", $"{mx:0} mm²", $"≤ {asMax:0} mm²", mx <= asMax, "rrit seksionin e trarit"));
         // EC8: në zonat kritike hekuri i shtypur ≥ 0.5 i tërhequri

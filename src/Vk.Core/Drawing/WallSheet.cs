@@ -316,7 +316,8 @@ public static partial class WallSheet
     /// Faqosja: pamjet/prerjet në rresht nga majtas (lart), pastaj blloqet anësore (tabelat, plani) në kolonë djathtas;
     /// kur nuk nxënë, rreshti i ri. Kthen arsyen kur nuk nxë në format.
     /// </summary>
-    internal static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why, Drawing? foot = null, bool even = false)
+    internal static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why, Drawing? foot = null, bool even = false,
+                                 double maxGap = double.PositiveInfinity)
     {
         why = null;
         var a = f.Area;
@@ -373,7 +374,7 @@ public static partial class WallSheet
         rows = rows.Where(rw => rw.Count > 0).ToList();
         double free = a.H - totalH;
         if (free < -0.5) why = "përmbajtja nuk nxë në lartësi";
-        double g = rows.Count > 1 ? Math.Max(Gap, Gap + free / (rows.Count + 1)) : Gap;
+        double g = rows.Count > 1 ? Math.Min(Math.Max(Gap, Gap + free / (rows.Count + 1)), Math.Max(Gap, maxGap)) : Gap;
         if (free < 0) g = Gap;
         yTop = a.MaxY;
         foreach (var rw in rows)

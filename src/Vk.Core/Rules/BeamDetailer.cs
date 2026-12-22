@@ -70,8 +70,8 @@ public static class BeamDetailer
             return Math.Max(Math.Max(0.26 * fctm / r.Fyk * s.B * d, 0.0013 * s.B * d), 0.5 * fctm / r.Fyk * s.B * d);
         }
 
-        /// <summary>2Ø14 sipër dhe poshtë në gjithë gjatësinë (EC8 5.5.3.1.3(2); praktikë edhe në DCM).</summary>
-        static double Min2d14 => 2 * Urim.Area(14);
+        /// <summary>2Ø14 sipër dhe poshtë në gjithë gjatësinë: EC8 5.5.3.1.3(2) te DCH; te DCM vetëm me <see cref="Urim.BeamMin2d14"/>.</summary>
+        double Min2d14 => r.Class == Ductility.DCH || r.BeamMin2d14 ? 2 * Urim.Area(14) : 0;
 
         public void Run()
         {

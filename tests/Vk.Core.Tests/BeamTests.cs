@@ -227,4 +227,73 @@ public class BeamTests
             Assert.All(g.Lines, l => Assert.Equal(m0, Beams.Ordered(l).Select(x => x.Mark).ToList()));
         }
     }
+
+    static double TotalKg(Sheet s) => s.Content.Items.OfType<Text>().Select(t => t.S)
+        .Where(t => t.EndsWith(" kg") && double.TryParse(t[..^3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+        .Sum(t => double.Parse(t[..^3], System.Globalization.CultureInfo.InvariantCulture));
+
+    [Fact]
+    public void LongBeamsGetTheirOwnSheetShortOnesShare()
+    {
+        // Urimi: trau në fletën e vet; trarët e shkurtër (fleta e vet ≤ A2 horizontal) bashkë kur nxënë pa e zmadhuar fletën
+        var p = Demo.Beams();
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log);
+        var sheets = Pipeline.BeamSheets(p, R, log);
+        double a2h = Formats.A2H.W * Formats.A2H.H;
+        foreach (var s in sheets)
+        {
+            int beams = s.Content.Items.OfType<Text>().Count(t => t.S.StartsWith("ARMIMI I TRAUT "));
+            if (beams > 1) Assert.True(s.Format.W * s.Format.H <= a2h + 1, $"{s.Code}: {beams} trarë në {s.Format.Name}");
+            Assert.StartsWith("1:50", s.Scales);
+        }
+        Assert.Contains(sheets, s => s.Title.StartsWith("ARMIMI I TRARËVE"));
+        // T7 dhe T8 (5 hapësira, 28 m) secili në fletën e vet
+        Assert.Contains(sheets, s => s.Title == "ARMIMI I TRAUT T7");
+        Assert.Contains(sheets, s => s.Title == "ARMIMI I TRAUT T8");
+    }
+
+    [Fact]
+    public void VeryLongBeamContinuesOnTheNextSheet()
+    {
+        var p = Demo.LongBeam(12);
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log);
+        var sheets = Pipeline.BeamSheets(p, R, log);
+        var g = Beams.Group(Beams.Lines(p)).First(x => x.Rep.Spans.Count == 12);
+        var parts = sheets.Where(s => s.Title.StartsWith($"ARMIMI I TRAUT {g.Mark} – PJESA")).ToList();
+        Assert.Equal(2, parts.Count);
+        Assert.Equal(new[] { $"ARMIMI I TRAUT {g.Mark} – PJESA 1/2", $"ARMIMI I TRAUT {g.Mark} – PJESA 2/2" }, parts.Select(s => s.Title));
+        // fletët pasuese, pa paralajmërime, në 1:50 brenda formatit më të madh
+        Assert.Equal(sheets.IndexOf(parts[0]) + 1, sheets.IndexOf(parts[1]));
+        Assert.All(parts, s => { Assert.Empty(s.Warnings); Assert.StartsWith("1:50", s.Scales); Assert.Contains(s.Format, Formats.HOR); });
+        // çdo pjesë ka akset e veta dhe shënimin e vazhdimit
+        var t1 = parts[0].Content.Items.OfType<Text>().Select(t => t.S).ToList();
+        var t2 = parts[1].Content.Items.OfType<Text>().Select(t => t.S).ToList();
+        Assert.Contains(t1, t => t.Contains("→ pjesa 2"));
+        Assert.Contains(t2, t => t.Contains("pjesa 1 ←"));
+        Assert.Contains(t1, t => t.StartsWith("ELEMENTI – " + g.Mark + ", pjesa 1/2"));
+        // hekuri numërohet një herë: pesha e dy pjesëve = pesha e gjithë trarit
+        double whole = g.Positions.Sum(ps => ps.PerElement * ps.Length / 1000 * Urim.KgPerM(ps.Dia)) * g.Count;
+        Assert.InRange(TotalKg(parts[0]) + TotalKg(parts[1]), whole * 0.99, whole * 1.01);
+        // me formatin më të madh A1 trau ndahet në më shumë pjesë
+        var r1 = new Urim { BeamSheetMax = "A1" };
+        var sheets1 = Pipeline.BeamSheets(p, r1, log);
+        var parts1 = sheets1.Where(s => s.Title.StartsWith($"ARMIMI I TRAUT {g.Mark} – PJESA")).ToList();
+        Assert.True(parts1.Count > 2);
+        Assert.All(parts1, s => Assert.True(s.Format.W <= Formats.A1.W + 1));
+    }
+
+    [Fact]
+    public void TwoD14OnlyForDchUnlessAsked()
+    {
+        var p = Demo.Beams(1);
+        Pipeline.Detail(p, R, new List<string>());
+        bool Has(Urim r) => Checker.Run(p, r).Where(c => c.Cat == Cat.Beam).SelectMany(c => c.Lines).Any(l => l.Name.StartsWith("Të paktën 2Ø14"));
+        Assert.False(Has(R));                                   // DCM (Urimi)
+        var dch = new Urim { Class = Ductility.DCH };
+        Assert.True(Has(dch));
+        var opt = new Urim { BeamMin2d14 = true };
+        Assert.True(Has(opt));
+    }
 }

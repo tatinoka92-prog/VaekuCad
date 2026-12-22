@@ -24,6 +24,7 @@ int lifts = 1;
 int lx = argv.IndexOf("--ashensore"); if (lx >= 0) { lifts = int.Parse(argv[lx + 1]); argv.RemoveRange(lx, 2); }
 bool apart = argv.Remove("--ndare");
 bool beamInfo = argv.Remove("--trare-info");
+bool longBeam = argv.Remove("--gjate");
 int mi = argv.IndexOf("--midas");
 if (mi >= 0) { midas = argv[mi + 1]; argv.RemoveRange(mi, 2); }
 string outDir = argv[^1];
@@ -34,6 +35,7 @@ var rules = Urim.Default;
 VkProject p;
 if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : Demo.Build();
 else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(floors) : Demo.Models();
+else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12, floors > 0 ? floors : 1);
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
 else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floors, lifts, apart) : Demo.Walls(lifts: lifts, apart: apart);
 else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
