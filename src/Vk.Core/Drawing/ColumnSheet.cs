@@ -773,7 +773,9 @@ public static class ColumnSheet
                     var pts = set.Curve.Select(q => { var l = s.Local(q + set.Offset(kk)); return new P2(Hz(l) * k + D(l.Z), Y(l.Z)); }).ToList();
                     d.Add(new PLine(pts, false, Layers.Bar));
                 }
-            // kapiteli: dy shufrat më afër rrafshit të pamjes + stafat me gjerësinë e tyre
+            // kapiteli: stafat me gjerësinë e tyre + në secilën anë shufra e pjerrët më afër rrafshit të pamjes, e vizatuar
+            // në rrafshin radial (ndjek faqen e pjerrët dhe kthesat e konturit)
+            var capBars = new List<(double Off, int Side, List<P3> Loc)>();
             foreach (var set in st.Other.Where(x => x.Partition == ColumnDetailer.CapitalPartition))
             {
                 var loc = set.Curve.Select(q => s.Local(q)).ToList();
@@ -784,10 +786,22 @@ public static class ColumnSheet
                     continue;
                 }
                 var top = loc[2];
-                var off = alongV ? top.X - st.Sec.Center.X : top.Y - st.Sec.Center.Y;
-                var rad = new P2(top.X - st.Sec.Center.X, top.Y - st.Sec.Center.Y).Len;
-                if (Math.Abs(off) > 0.05 * rad + 5) continue;        // vetëm shufrat në rrafshin e pamjes
-                d.Add(new PLine(loc.Select(q => new P2(Hz(q) * k + D(q.Z), Y(q.Z))).ToList(), false, Layers.Bar));
+                double off = alongV ? top.X - st.Sec.Center.X : top.Y - st.Sec.Center.Y;
+                double inPl = alongV ? top.Y - st.Sec.Center.Y : top.X - st.Sec.Center.X;
+                if (Math.Abs(inPl) < Math.Abs(off)) continue;
+                capBars.Add((Math.Abs(off), Math.Sign(inPl), loc));
+            }
+            foreach (var g2 in capBars.GroupBy(x => x.Side))
+            {
+                var loc = g2.MinBy(x => x.Off).Loc;
+                var c0 = st.Sec.Center;
+                // largësia radiale e çdo kulmi, e vendosur në anën e pamjes
+                d.Add(new PLine(loc.Select(q =>
+                {
+                    double rr = new P2(q.X - c0.X, q.Y - c0.Y).Len;
+                    double hz = (alongV ? c0.Y : c0.X) + g2.Key * rr;
+                    return new P2(hz * k + D(q.Z), Y(q.Z));
+                }).ToList(), false, Layers.Bar));
             }
             // stafat
             var zset = new HashSet<long>();

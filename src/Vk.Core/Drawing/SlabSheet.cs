@@ -225,23 +225,39 @@ public static class SlabSheet
             // kapiteli: shufra të pjerrëta Ø12 dhe stafat
             if (hC > 0)
             {
-                double ycT = yD - cov, lb = Num.Up(Eurocode.Anchorage(r.CapitalDia, r.Fck, r.Fyk, bent: false), 50);
+                // shufra e pjerrët ndjek konturin e betonit të zhvendosur nga mbulesa: paralel me faqen e pjerrët, kthesa poshtë
+                // te bashkimi kolonë–kapitel (vazhdon lbd në kolonë, brenda shufrave të saj) dhe sipër te taveni i soletës/pllakës,
+                // ku kthehet jashtë horizontalisht 15Ø mbi shtresën e poshtme; stafat në mbulesë pingul me faqen
+                double cd = r.CapitalDia, dst = r.StirrupDia, lb = Num.Up(Eurocode.Anchorage(cd, r.Fck, r.Fyk, bent: false), 50);
+                double layer = dropSet?.Dia ?? bd;
+                double yLeg = yD + cov + layer + cd / 2;
                 foreach (int sgn in new[] { -1, 1 })
                 {
-                    double uc = sgn > 0 ? colR - cov - 30 : colL + cov + 30, ut = sgn > 0 ? capR - cov : capL + cov;
-                    d.Add(new PLine(new List<P2> { M(uc, yC - lb), M(uc, yC), M(ut, ycT), M(ut - sgn * r.Foot(r.CapitalDia), ycT) }, false, Layers.Bar));
+                    double cF = sgn > 0 ? colR : colL, kF = sgn > 0 ? capR : capL;
+                    double lH = Math.Abs(kF - cF), sinA = hC / Math.Sqrt(lH * lH + hC * hC), cotA = lH / hC;
+                    // faqja: u(y) = cF + sgn·(y − yC)·cotα; shufra: e zhvendosur brenda me (c + Øst + Ø/2)/sinα
+                    double sh = (cov + dst + cd / 2) / sinA;
+                    double Ub(double y) => cF + sgn * ((y - yC) * cotA - sh);
+                    double uLeg = cF - sgn * (cov + 30 + cd);                 // brenda shufrave të kolonës
+                    double yBend = yC + (sgn * (uLeg - cF) + sh) / cotA;      // ku vija e shufrës takon këmbën vertikale
+                    double uTop = Ub(yLeg);
+                    d.Add(new PLine(new List<P2> { M(uLeg, yBend - lb), M(uLeg, yBend), M(uTop, yLeg), M(uTop + sgn * r.Foot(cd), yLeg) }, false, Layers.Bar));
                 }
                 for (double z = yC + 100; z <= yD - 50; z += r.CapitalHoopSpacing)
                 {
-                    double t = (z - yC) / hC, l = colL + (capL - colL) * t + cov, rr = colR + (capR - colR) * t - cov;
+                    double t = (z - yC) / hC;
+                    double sinL = hC / Math.Sqrt(Math.Pow(colL - capL, 2) + hC * hC), sinR = hC / Math.Sqrt(Math.Pow(capR - colR, 2) + hC * hC);
+                    double l = colL + (capL - colL) * t + (cov + dst / 2) / sinL, rr = colR + (capR - colR) * t - (cov + dst / 2) / sinR;
                     d.L(M(l, z), M(rr, z), Layers.Stirrup);
                 }
                 // shufrat e pjerrëta paralel me faqen: 4 qoshe + 4 mes (katror) ose çdo ~20 cm në perimetër (konik), lbd në kolonë,
                 // 15Ø horizontalisht në pllakë/soletë; stafat e mbyllura rriten me kapitelin (praktika: 16G101-1 ZMa, SMDSC)
-                int nCap = h.Cap.Round ? Math.Max(8, (int)Math.Ceiling(Math.PI * (capR - capL) / 200)) : 8;
-                labels.Add((M((colR + capR) / 2 - cov, (yC + yD) / 2), 0, $"kapiteli: {nCap}Ø{r.CapitalDia} të pjerrëta + stafa Ø{r.StirrupDia}/{Num.Cm(r.CapitalHoopSpacing)}", true, -9));
-                capNote = $"Kapiteli: {nCap}Ø{r.CapitalDia} paralel me faqen e pjerrët ({(h.Cap.Round ? "në perimetër" : "4 qoshe + 4 mes")}), lbd në kolonë dhe 15Ø " +
-                          "horizontalisht në soletë; stafa të mbyllura që rriten me kapitelin.";
+                // numri si te fleta e kolonës: çdo ≤ CapitalBarSpacing në perimetrin e sipërm, shumëfish i 4, ≥ 8
+                double perC = h.CapPoly is { } cpq ? Geo.Perimeter(cpq) : 4 * (capR - capL);
+                int nCap = Math.Max(8, (int)Math.Ceiling(perC / r.CapitalBarSpacing - 1e-9)); nCap = (nCap + 3) / 4 * 4;
+                labels.Add((M((colR + capR) / 2 - cov, (yC + yD) / 2), 0, $"kapiteli {nCap}Ø{r.CapitalDia} + stafa Ø{r.StirrupDia}/{Num.Cm(r.CapitalHoopSpacing)}", true, -9));
+                capNote = $"Kapiteli: {nCap}Ø{r.CapitalDia} paralel me faqen e pjerrët, çdo ≤ {Num.Cm(r.CapitalBarSpacing)} cm në perimetër; stafa të mbyllura që rriten.\n" +
+                          "Kthesat e shufrave te qoshet e betonit: lbd në kolonë, 15Ø horizontalisht në soletë/pllakë.";
             }
             // hekuri i kolonës (skematik): vazhdon drejt nëpër kokë dhe soletë; stafat e kolonës vazhdojnë nëpër nyje
             // me hapin × 0.6 (EC2 9.5.3(4)), edhe brenda pllakës dhe soletës
@@ -292,7 +308,7 @@ public static class SlabSheet
                 "Shtesat sipër kalojnë skajin e pllakës me lbd; stafat e kolonës vazhdojnë nëpër nyje me hapin × 0.6.",
             };
             if (isDrop) rules.Add("Pllaka: rrjeta e saj poshtë me U (këmbët lart deri te rrjeta e sipërme).");
-            if (capNote.Length > 0) rules.Add(capNote);
+            if (capNote.Length > 0) rules.AddRange(capNote.Split('\n'));
             double ny = e.MinY - 4;
             foreach (var ln in rules) { d.T(new P2(e.MinX, ny), 1.8, ln, Layers.Text); ny -= 3; }
             d.T(new P2(e.MinX, e.MaxY + 3), 2.0, $"({string.Join("; ", same)}; prerja te kolona {col.Mark} {col.Head!.Tag})", Layers.Text);

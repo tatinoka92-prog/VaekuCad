@@ -642,27 +642,37 @@ public static class ColumnDetailer
         }
         List<P2> Outline(double bw, double bh) => cap.Round ? Geo.CirclePts(c, bw / 2, 72)
             : new List<P2> { c + new P2(-bw / 2, -bh / 2), c + new P2(bw / 2, -bh / 2), c + new P2(bw / 2, bh / 2), c + new P2(-bw / 2, bh / 2) };
-        var topLine = Geo.Offset(Outline(cap.B, capH), cover + d / 2.0);
-        var colLine = st.Sec.Inset(cover + dst + b.Dia + d / 2.0);
-        double per = Geo.Perimeter(topLine);
+        // shufrat ndjekin konturin e betonit të zhvendosur nga mbulesa: në planin vertikal radial (r, z) faqja e pjerrët
+        // r(z) = rK + (z − zBot)·lH/hH; shufra paralel me të, brenda stafave (c + Øst + Ø/2 pingul me faqen); kthesa poshtë ku
+        // vija takon këmbën vertikale (brenda shufrave të kolonës, lbd poshtë), kthesa sipër mbi taven (në soletë/pllakë,
+        // mbi shtresën e saj të poshtme) me krah 15Ø jashtë, si konturi i betonit
+        var top = Outline(cap.B, capH);
+        var colRaw = st.Sec.Outline.ToList();
+        double per = Geo.Perimeter(top);
         int n = Math.Max(8, (int)Math.Ceiling(per / r.CapitalBarSpacing - 1e-9));
         n = (n + 3) / 4 * 4;
         double lb = Num.Up(Eurocode.Anchorage(d, r.Fck, r.Fyk, bent: false), 50);
         double leg = r.Foot(d);
-        double zt = zTop - cover - d / 2.0;
+        double zLeg = zTop + cover + 10 + d / 2.0;
+        double inset = cover + dst + b.Dia + d / 2.0;
+        var colIn = st.Sec.Inset(inset);
         string cm = $"{st.Col.Mark} {st.BaseName} kapitel".Trim();
         int k = 0;
         // kulmi i parë te qoshja (drejtkëndësh) që shufrat të dalin simetrike
         for (int i = 0; i < n; i++)
         {
-            var pt = Geo.PointAt(topLine, per * i / n);
+            var pt = Geo.PointAt(top, per * i / n);
             var dir = (pt - c).Unit;
-            var pc = Geo.Ray(colLine, c, dir) ?? c;
-            var pts = new List<P3>
-            {
-                s.Global(pc.X, pc.Y, zBot - lb), s.Global(pc.X, pc.Y, zBot),
-                s.Global(pt.X, pt.Y, zt), s.Global(pt.X - dir.X * leg, pt.Y - dir.Y * leg, zt),
-            };
+            var pf = Geo.Ray(colRaw, c, dir) ?? c;
+            double rT = (pt - c).Len, rK = (pf - c).Len, lH = Math.Max(1, rT - rK);
+            double sinA = cap.Depth / Math.Sqrt(lH * lH + cap.Depth * cap.Depth), cotA = lH / cap.Depth;
+            double sh = (cover + dst + d / 2.0) / sinA;
+            // këmba vertikale brenda shufrave të kolonës (poligoni i zhvendosur, edhe te qoshet)
+            double rLeg = (Geo.Ray(colIn, c, dir) is { } pc ? (pc - c).Len : rK - inset);
+            double zB = zBot + (rLeg - rK + sh) / cotA;
+            double rTop = rK + (zLeg - zBot) * cotA - sh;
+            P3 G(double rr, double z) { var q = c + dir * rr; return s.Global(q.X, q.Y, z); }
+            var pts = new List<P3> { G(rLeg, zB - lb), G(rLeg, zB), G(rTop, zLeg), G(rTop + leg, zLeg) };
             var set = new RebarSet
             {
                 Id = $"{st.Col.Id}-K{++k}", Dia = d, Count = 1, Shape = "kapitel", Curve = pts,
@@ -679,7 +689,8 @@ public static class ColumnDetailer
         {
             double t = (z - zBot) / cap.Depth;
             double bw = colB + (cap.B - colB) * t, bh = colH + (capH - colH) * t;
-            var loop = Geo.Offset(Outline(bw, bh), cover + dst / 2.0);
+            double lHx = Math.Max(1, (cap.B - colB) / 2), sinX = cap.Depth / Math.Sqrt(lHx * lHx + cap.Depth * cap.Depth);
+            var loop = Geo.Offset(Outline(bw, bh), (cover + dst / 2.0) / sinX);
             var pts = loop.Select(q => s.Global(q.X, q.Y, z)).ToList();
             pts.Add(pts[0]);
             double perim = Geo.Perimeter(loop);
