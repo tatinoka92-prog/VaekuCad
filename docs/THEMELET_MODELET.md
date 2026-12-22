@@ -75,7 +75,7 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
 - Beton i varfër C12/15 10 cm, i pjerrët 45° rreth bllokut [P].
 - Thellësia vjen nga EN 81-20 5.2.5.8; tipike 1.1–1.6 m [U].
 
-## 2. Radieri (✓ rrjetat K-TH; ◦ shtesat dhe detajet)
+## 2. Radieri (✓ rrjetat, shtesat, shpimi, kalorësit dhe detaji i skajit në K-TH)
 - **Minimumi dhe maksimumi:** As,min = 0.26·fctm/fyk·b·d ≥ 0.0013·b·d (EC2 9.3.1.1 → 9.2.1.1); As,max = 0.04·Ac [C].
 - **Hapi:**
   - kryesor ≤ 3h dhe ≤ 400; dytësor ≤ 3.5h dhe ≤ 450 [C];
@@ -85,7 +85,7 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
   - ≥ 40 mm mbi beton të varfër;
   - ≥ 65 mm drejt në tokë;
   - cnom ≈ 50 / 75.
-- **Skaji i lirë** (EC2 9.3.1.4): U me Ø e rrjetës dhe shufra gjatësore në qoshe [C]. Kur h ≳ 600, edhe 2–4 shufra anësore [P]. ◦ detaji "PRERJE TIP NË PERIMETËR".
+- **Skaji i lirë** (EC2 9.3.1.4): U me Ø e rrjetës dhe shufra gjatësore në qoshe [C]. Kur h ≳ 600, edhe 2–4 shufra anësore [P]. ✓ detaji "DETAJ – SKAJI I RADIERIT" 1:20 (shih më poshtë).
 - **Shtesat:** radieri trajtohet si soletë pa trarë e përmbysur [C]:
   - poshtë nën kolona dhe mure;
   - sipër në hapësira;
@@ -93,9 +93,27 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
   - gjysma e As brenda 0.125·l (9.4.1(2));
   - ≥ 2 shufra të vazhduara nëpër kolonë (9.4.1(3));
   - ndërprerja aℓ = d + lbd.
-  ◦
-- **Shpimi** (EC2 6.4.4(2)): a ≤ 2d, VEd,red = VEd − ΔVEd, vRd = CRd,c·k·(100ρfck)^⅓·2d/a ≥ vmin·2d/a [C]. ◦
+- **Shpimi** (EC2 6.4.4(2)): a ≤ 2d, VEd,red = VEd − ΔVEd, vRd = CRd,c·k·(100ρfck)^⅓·2d/a ≥ vmin·2d/a [C].
 - **Kalorësit:** ≤ 1 m larg njëri-tjetrit; te radieri i trashë, këmbalecë Ø16–25 [P]. Union Bank: "Distanciatore Ø22 L=370", forma 40–120–50–120–40.
+
+### Si e bën pluginu (`SlabDesign` blloku 3c + `SlabSheet`)
+- **Presioni:** q = max(`SoilNetMin` = 100 kN/m², ΣNEd e kolonave në themel / A e radierit), rrumbullakosur lart në 5 kN/m².
+  Radieri është soletë pa trarë e përmbysur (Aneksi I): M0 = q·l2·ln²/8, shiriti i kolonave l/4 në çdo anë, 75 % e momentit mbi
+  kolonë (poshtë) dhe 55 % e hapësirës (sipër). Rrjetat e poshtme dhe e sipërme janë të njëjta, ≥ As,min (9.3.1.1).
+- **Shtesat poshtë**, ndërmjet shufrave të rrjetës:
+  - nën kolonat e lira, në shiritin e kolonave, 0.30·l nga faqja në çdo anë; te skaji kthehen lart;
+  - nën muret, pingul me murin: M = 0.70·q·l²/8 (0.26 te muret në skaj), ≥ q·e²/2 për konsolën.
+- **Shpimi nën çdo kolonë:** VEd,red = VEd − q·A(a), ku A(a) është sipërfaqja brenda perimetrit në largësinë a (0.25d … 2d,
+  e mostruar brenda radierit); merret perimetri me raportin më të madh vEd/vRd, vRd = max(vRd,c, vmin)·2d/a; β = 1.15 / 1.4 / 1.5.
+  Te faqja e kolonës kontrollohet VEd i plotë ≤ vRd,max. Kur nuk kalon, shtesat poshtë dendësohen deri te ρ = 0.75 %;
+  pastaj del "✗ rrit h". Tabela "SHPIMI NËN KOLONAT (EC2 6.4.4)" del te fleta e rrjetës së poshtme X.
+- **Kalorësit:** Ø16 kur h ≤ 80 cm, Ø20 kur ≤ 120 cm, përndryshe Ø22; këmbët 40, sipër ≥ 50, lartësia = h − 2c − 4Ø e rrjetave
+  (poshtë në 10 mm); L me numër fiks (çdo 5 cm), 1 copë për `RaftChairArea` = 1 m². Dalin si rresht "kalorës" në tabelën e
+  fletës së rrjetës së sipërme X.
+- **Detaji i skajit 1:20** në çdo fletë të radierit: betoni i varfër C12/15 10 cm, hidroizolimi me llaç mbrojtës 5 cm,
+  U-të e rrjetave me këmbët e mbivendosura, shufrat tërthore, kalorësi dhe, kur ka mur në skaj, muri me fitilat dhe stafat.
+- **Preview:** `radieri` (10 kate mbi radier 100 cm, 4 × 3 hapësira, dy mure): shtesat nën kolona, shpimi me 4 tipe kolonash,
+  645 kalorës Ø20.
 - **Mbivendosjet** (8.7): zhvendosje ≥ 0.3·l0, α6 = 1.4 kur bashkohen 50 % [C].
 - **Qoshet e brendshme:** shufrat kryqëzohen, nuk përkulen rreth qoshes; shtohen diagonale [P].
 

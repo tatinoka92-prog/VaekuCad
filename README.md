@@ -79,13 +79,13 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 |---|---|
 | `status` | versionet, vizatimi, projekti i ngarkuar, kontrolli, fletët |
 | `load_midas` | merr modelin nga MIDAS-i i hapur (si `VKMIDAS`) dhe e armon |
-| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve; `walls=true` = demo e mureve, `beams=true` = demo e trarëve) / `vk_cad.json` + dosja raw e MIDAS-it |
+| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve; `walls=true` = demo e mureve, `beams=true` = demo e trarëve, `raft=true` = demo e radierit) / `vk_cad.json` + dosja raw e MIDAS-it |
 | `check` | kalon / nuk kalon dhe sa duhet, me filtër sipas kategorisë ose kolonës |
 | `draw_columns` | fletët K-K (format, layout po/jo) |
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
-| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës; fleta e gropës së ashensorit (A2 horizontale si K.06) (layout po/jo) |
+| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës; radieri me shtesat poshtë, shpimin, kalorësit dhe detajin e skajit; fleta e gropës së ashensorit (A2 horizontale si K.06) (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -343,6 +343,11 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
   - shtesa sipër mbi çdo kolonë (0.30·l nga faqja), shufra integriteti poshtë nëpër kolona;
   - kontrolli i shpimit për çdo kolonë: para kunjave dendësohen shtesat; kur duhen, dalin kunjat me kokë në shina (SHn)
     me tabelën "KONTROLLI I SHPIMIT".
+- **Radieri** (K-TH) është soletë pa trarë e përmbysur nën presionin neto të tokës q = max(100 kN/m², ΣN/A):
+  - rrjetat e njëjta poshtë e sipër, me U te skajet;
+  - shtesat poshtë nën kolonat dhe nën muret, ndërmjet shufrave të rrjetës;
+  - shpimi nën çdo kolonë me reaksionin e tokës brenda perimetrit (EC2 6.4.4(2)), tabela "SHPIMI NËN KOLONAT";
+  - kalorësit (Ø16/Ø20/Ø22, 1 copë/m²) në tabelën e hekurit dhe detaji 1:20 i skajit (betoni i varfër, hidroizolimi, U, kalorësi, muri me fitilat).
 - **Kapitelet dhe pllakat e trashësimit** (nga kolona poshtë soletës):
   - në plan me vijë të ndërprerë dhe etiketë KPn;
   - shpimi brenda dhe jashtë kokës (EC2 6.4.2(8)–(12)), shtesat sipër me d + hD, shiriti i kolonave sa pllaka;
@@ -478,6 +483,7 @@ dotnet run --project src/Vk.Preview -- muret dalja/                    # demo e 
 dotnet run --project src/Vk.Preview -- trare [--trare-info] dalja/      # demo e trarëve: 5 hapësira, konsol, ndryshim lartësie, tra i fshehur, tra sekondar (fletët K-B)
 dotnet run --project src/Vk.Preview -- trare --gjate dalja/             # tra 12 hapësira × 6 m: vazhdon në fletën tjetër
 dotnet run --project src/Vk.Preview -- planet dalja/                    # planet K-SP: bodrum, rampë, pishinë, shkallë, ballkone −0.15, panel i ulur, traveta, plan TIP
+dotnet run --project src/Vk.Preview -- radieri dalja/                   # 10 kate mbi radier 100 cm: shtesat poshtë, shpimi, kalorësit, detaji i skajit (K-TH)
 dotnet run --project src/Vk.Preview -- organike dalja/                  # plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
@@ -488,8 +494,8 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), shpimi te radieri, detaji i skajit, hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
-- Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit është bërë; mbeten pilotat dhe kokat, themelet e veçuara, shiritat dhe trarët e themelit.
+- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
+- Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit dhe radieri janë bërë; mbeten pilotat dhe kokat, themelet e veçuara, shiritat dhe trarët e themelit.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).

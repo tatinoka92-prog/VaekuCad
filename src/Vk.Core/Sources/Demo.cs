@@ -361,6 +361,76 @@ public static class Demo
     }
 
     /// <summary>
+    /// Radier 100 cm nën një ndërtesë 10-katëshe pa bazament (THEMELI −1.50): 4 × 3 hapësira 7.0 × 6.5 m, kolona 60/70, soleta
+    /// pa trarë 28 cm, dy mure brenda (njëri paralel me X, tjetri me Y) dhe skaji i lirë i radierit 1.0 m jashtë akseve.
+    /// NEd e kolonave si nga MIDAS në kombinimin ULS (13 kN/m² për kat): radieri merr shtesa poshtë nën kolona dhe mure dhe
+    /// kontrollin e shpimit me reaksionin e tokës.
+    /// </summary>
+    public static VkProject Raft(int floors = 10)
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-R", Object = "NDËRTESË 10-KATËSHE MBI RADIER", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 7000, 14000, 21000, 28000 }, gy = { 0, 6500, 13000, 19500 };
+        string[] GY = { "A", "B", "C", "D" };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -2500), B = new P2(gx[i], 22000) });
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = GY[i], A = new P2(-2500, gy[i]), B = new P2(30500, gy[i]) });
+        var names = new List<string> { "THEMELI", "PERDHE" };
+        var lv = new List<double> { -1500, 0 };
+        for (int f = 1; f <= floors; f++) { names.Add(f == floors ? "TARACA" : $"KATI {f}"); lv.Add(f * 3200); }
+        for (int i = 0; i < lv.Count; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int nst = lv.Count - 1;
+        p.Elements.Add(new Element
+        {
+            Id = "F1", Cat = Cat.Foundation, Type = "Radier 100", B = 1000,
+            Outline = new() { new P3(-1000, -1000, lv[0]), new P3(29000, -1000, lv[0]), new P3(29000, 20500, lv[0]), new P3(-1000, 20500, lv[0]) },
+        });
+        int id = 1;
+        foreach (var x in gx)
+            foreach (var y in gy)
+            {
+                bool edge = x == gx[0] || x == gx[^1] || y == gy[0] || y == gy[^1];
+                // kolonat pranë mureve mbajnë më pak (muri merr pjesën tjetër)
+                double share = x == gx[1] && y == gy[1] || x == gx[3] && y == gy[2] ? 0.6 : 1.0;
+                for (int f = 0; f < nst; f++)
+                {
+                    double b = edge ? 600 : f < 4 ? 700 : 600;
+                    double nEd = Math.Round(Trib(gx, x) * Trib(gy, y) / 1e6 * 13 * (nst - f) * share);
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = $"K {b / 10:0}x{b / 10:0}", B = b, H = b,
+                        P1 = new P3(x, y, lv[f]), P2 = new P3(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = edge ? 3600 : 4900, NEd = nEd, NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    });
+                }
+            }
+        // muret: M1 në aksin B ndërmjet 1 dhe 2 (paralel me X), M2 në aksin 4 ndërmjet C dhe D (paralel me Y)
+        for (int f = 0; f < nst; f++)
+        {
+            p.Elements.Add(new Element
+            {
+                Id = $"W{id++}", Cat = Cat.Wall, Type = "MUR 30", B = 300, H = lv[f + 1] - lv[f],
+                P1 = new P3(1200, 6500, lv[f]), P2 = new P3(5800, 6500, lv[f]), BaseLevel = names[f], TopLevel = names[f + 1],
+            });
+            p.Elements.Add(new Element
+            {
+                Id = $"W{id++}", Cat = Cat.Wall, Type = "MUR 30", B = 300, H = lv[f + 1] - lv[f],
+                P1 = new P3(21000, 14200, lv[f]), P2 = new P3(21000, 18300, lv[f]), BaseLevel = names[f], TopLevel = names[f + 1],
+            });
+        }
+        for (int f = 1; f <= nst; f++)
+            p.Elements.Add(new Element
+            {
+                Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë 28", B = 280,
+                Outline = new() { new P3(-400, -400, lv[f]), new P3(28400, -400, lv[f]), new P3(28400, 19900, lv[f]), new P3(-400, 19900, lv[f]) },
+            });
+        return p;
+    }
+
+    /// <summary>
     /// As,nev i trarit si nga MIDAS (I/M/J): q·L²/10 mbi mbështetje, q·L²/14 në hapësirë, poshtë te mbështetja 0.4 e sipërmes
     /// (sizmika), stafat nga V = 1.2·qL/2. q = 40 kN/m për 30x50, në përpjesëtim me sipërfaqen.
     /// </summary>

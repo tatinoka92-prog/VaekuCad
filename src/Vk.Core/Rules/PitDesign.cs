@@ -364,7 +364,7 @@ public sealed class PitDesign
         pd.ChairArea = r.PitChairArea;
         int nCh = Math.Max(2, (int)Math.Ceiling(xo * yo / 1e6 / r.PitChairArea - 1e-9));
         double lch = Num.Up(2 * foot + 2 * rise + topL, step);
-        foot = (lch - 2 * rise - topL) / 2;                       // këmbët marrin diferencën, që shuma të jetë L
+        topL = lch - 2 * rise - 2 * foot;                         // pjesa e sipërme merr diferencën: brinjët në cm të plotë
         pd.Bars.Add(new PitBar
         {
             Name = "kalorës", Shape = "kalorës", Dia = dch, Count = nCh, Length = lch,

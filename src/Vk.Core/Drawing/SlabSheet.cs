@@ -64,6 +64,8 @@ public static class SlabSheet
                 if (!s.Var) byKey[s.Key] = nr;
             }
         }
+        // kalorësit e radierit: numri pas pozicioneve të shtresës së sipërme (i mbajnë ato)
+        if (fd.Chair is { } ch) ch.Nr = fd.Sets.Where(s => s.Layer == SlabLayer.Top).Select(s => s.Nr).DefaultIfEmpty(0).Max() + 1;
         // kunjat kundër shpimit: SH1, SH2… për çdo lloj (shina, kunja, Ø, h)
         var zk = new Dictionary<string, int>();
         foreach (var z in fd.Punch.Where(z => z.Need && z.Studs > 0).OrderByDescending(z => z.Col.C.Y).ThenBy(z => z.Col.C.X))
@@ -71,6 +73,9 @@ public static class SlabSheet
     }
 
     static bool Studs(ViewSpec v) => v.Layer == SlabLayer.Top && v.DirX && v.D.Punch.Any(z => z.Need && z.Studs > 0);
+
+    /// <summary>Shtresa ku hekuri tërheq te shpimi: e sipërmja te soletat, e poshtmja te radieri (soletë e përmbysur).</summary>
+    static SlabLayer PunchLayer(SlabFloorDesign fd) => fd.Raft ? SlabLayer.Bottom : SlabLayer.Top;
 
     /// <summary>Shinat me kunja në plan: vija nga faqja e kolonës, kunjat (rrathë të mbushur) dhe etiketa SHn.</summary>
     static void PunchPlan(Drawing d, ViewSpec v, int sc)
@@ -102,18 +107,18 @@ public static class SlabSheet
     /// <summary>Tabela e kontrollit të shpimit: kolonat e njëjta (marka, lloji) në një rresht me vlerën më të madhe.</summary>
     static Drawing? PunchTable(IReadOnlyList<ViewSpec> g)
     {
-        if (!g.Any(Studs) && !g.Any(v => v.Layer == SlabLayer.Top && v.DirX && v.D.Punch.Count > 0)) return null;
+        if (!g.Any(Studs) && !g.Any(v => v.Layer == PunchLayer(v.D) && v.DirX && v.D.Punch.Count > 0)) return null;
         var fd = g[0].D;
         if (fd.Punch.Count == 0) return null;
         var rows = new List<string[]>();
         // me kokë (kapitel/pllakë): kolona "Kontrolli" tregon seksionin (jashtë kapitelit/pllakës, brenda pllakës)
         bool sect = fd.Punch.Any(z => z.Sect.Length > 0);
         string Head(PunchZone z) => z.Col.Head is { Tag.Length: > 0 } h ? $" {h.Tag}" : "";
-        foreach (var gr in fd.Punch.GroupBy(z => (z.Col.Mark, Hd: Head(z), z.Type, z.Under, z.Sect, z.Nr))
+        foreach (var gr in fd.Punch.GroupBy(z => (z.Col.Mark, Hd: Head(z), z.Type, z.Under, Sect: z.Raft ? "" : z.Sect, z.Nr))
                                    .OrderBy(x => x.Key.Under).ThenBy(x => x.Key.Mark).ThenBy(x => x.Key.Hd).ThenBy(x => x.Key.Type).ThenBy(x => x.Key.Sect))
         {
             var z = gr.MaxBy(x => x.VEd1)!;
-            string res = z.Fail ? "✗ rrit h" : !z.Need ? "pa kunja" : $"SH{z.Nr}: {z.Rails.Count}×{z.N} Ø{z.Dia:0}";
+            string res = z.Fail || z.Raft && z.Need ? "✗ rrit h" : !z.Need ? (z.Raft ? "kalon" : "pa kunja") : $"SH{z.Nr}: {z.Rails.Count}×{z.N} Ø{z.Dia:0}";
             var row = new List<string> { (z.Under ? "↓" : "") + z.Col.Mark + Head(z) + (gr.Count() > 1 ? $" ×{gr.Count()}" : ""), z.Type };
             if (sect) row.Add(z.Sect.Length > 0 ? z.Sect : "te kolona");
             row.AddRange(new[] { $"{z.VEd:0}", $"{z.Beta:0.00}", Num.Cm(z.D), Num.Cm(z.U1), $"{z.VEd1:0.00}", $"{z.VRdc:0.00}", res });
@@ -122,7 +127,9 @@ public static class SlabSheet
         var st = fd.Punch.Where(z => z.Need && z.Studs > 0).ToList();
         var heads = new List<string> { "Kolona", "Tipi" }; var widths = new List<double> { sect ? 20 : 15, 17 };
         if (sect) { heads.Add("Kontrolli"); widths.Add(20); }
-        heads.AddRange(new[] { "VEd kN", "β", "d cm", "u1 cm", "vEd MPa", "vRd,c MPa", "Kunjat" }); widths.AddRange(new double[] { 11, 8, 8, 10, 12, 13, 30 });
+        bool raft = fd.Raft;
+        heads.AddRange(raft ? new[] { "VEd,red kN", "β", "d cm", "u(a) cm", "vEd MPa", "vRd MPa", "Rezultati" } : new[] { "VEd kN", "β", "d cm", "u1 cm", "vEd MPa", "vRd,c MPa", "Kunjat" });
+        widths.AddRange(raft ? new double[] { 15, 8, 8, 11, 12, 12, 17 } : new double[] { 11, 8, 8, 10, 12, 13, 30 });
         string[]? total = null;
         if (st.Count > 0)
         {
@@ -130,7 +137,7 @@ public static class SlabSheet
             t[^2] = "Gjithsej"; t[^1] = $"{st.Sum(z => z.Studs)} kunja, {st.Sum(z => z.Weight):0} kg";
             total = t;
         }
-        return Blocks.Table("KONTROLLI I SHPIMIT (EC2 6.4)", heads.ToArray(), widths.ToArray(), rows, total);
+        return Blocks.Table(raft ? "SHPIMI NËN KOLONAT (EC2 6.4.4)" : "KONTROLLI I SHPIMIT (EC2 6.4)", heads.ToArray(), widths.ToArray(), rows, total);
     }
 
     /// <summary>
@@ -318,6 +325,142 @@ public static class SlabSheet
             ox += de.W + Gap;
         }
         return all;
+    }
+
+    /// <summary>
+    /// Detaji tip i skajit të radierit (1:20), prerje pingul me skajin: betoni i varfër, hidroizolimi me llaçin mbrojtës,
+    /// radieri me rrjetën e poshtme (këmbë lart) dhe të sipërme (këmbë poshtë) që mbivendosen dhe mbyllin skajin (EC2 9.3.1.4),
+    /// shufrat tërthore si pika, kalorësi, muri perimetral me fitilat (kur ka mur në skaj) dhe kuotat.
+    /// </summary>
+    static Drawing? RaftDetail(VkProject p, SlabFloorDesign fd, Urim r)
+    {
+        var pd = fd.Panels.FirstOrDefault(x => x.P.S.Kind == SlabKind.Raft);
+        if (pd is null) return null;
+        const double sc = 20, k = 1 / sc;
+        var s = pd.P.S;
+        double H = s.H, c = p.Info.CoverFoundation;
+        var (ba, bas) = pd.Bot[0]; var (bb, bbs) = pd.Bot[1]; var (ta, tas) = pd.Top[0]; var (tb, tbs) = pd.Top[1];
+        double leg = fd.Sets.Where(x => x.Role == SlabSet.Mesh && x.Layer == SlabLayer.Bottom).SelectMany(x => x.Bars)
+                       .Select(b => Math.Max(Math.Abs(b.LegS), Math.Abs(b.LegE))).DefaultIfEmpty(0).Max();
+        if (leg <= 0) leg = Math.Max(100, Num.Down(H - 2 * c, 50));
+        // muri në skaj: paralel me një brinjë të radierit, faqja e jashtme ≤ 1.5 m nga skaji
+        double e = -1, t = 0;
+        foreach (var wq in fd.Fl.Cuts.Where(x => !x.Column && !x.OnSlab && x.Poly.Count == 4))
+        {
+            double near = wq.Poly.Min(v => Geo.DistToPoly(s.Outer, v));
+            double tw = (wq.Poly[3] - wq.Poly[0]).Len;
+            if (near <= 1500 && Geo.Inside(s.Outer, wq.C) && (e < 0 || near < e - 1)) { e = near; t = tw; }
+        }
+        bool wall = e >= 0;
+        if (!wall) e = 0;
+        double X = e + t + 1500;                                     // gjatësia e prerjes nga skaji brenda
+        const double Screed = 50, LeanT = 100, Up = 700;
+        var d = new Drawing("detaji i skajit");
+        P2 M(double x, double y) => new P2(x * k, y * k);
+        void Box(double x0, double y0, double x1, double y1, string fill)
+            => d.Add(new Hatch(new List<P2> { M(x0, y0), M(x1, y0), M(x1, y1), M(x0, y1) }, fill));
+        void Zig(P2 a, P2 b)
+        {
+            var m = (a + b) / 2; var u = (b - a).Unit; var n = u.Perp;
+            d.Add(new PLine(new List<P2> { a, m - u * 0.8, m - u * 0.3 + n * 0.9, m + u * 0.3 - n * 0.9, m + u * 0.8, b }, false, Layers.Thin));
+        }
+        // dheu, betoni i varfër, llaçi mbrojtës, hidroizolimi
+        double yS = -H - Screed, yL = yS - LeanT;
+        Box(-LeanT, yL, X, yS, Layers.LeanFill);
+        Box(0, yS, X, -H, Layers.LeanFill);
+        d.Add(new PLine(new List<P2> { M(X, yL), M(-LeanT, yL), M(-LeanT, yS), M(0, yS) }, false, Layers.Concrete));
+        d.L(M(0, yS), M(X, yS), Layers.Thin);
+        d.Add(new PLine(new List<P2> { M(X, yS - 6), M(-12, yS - 6), M(-12, wall ? 0 : 0), M(wall ? e - 12 : -12, 0), M(wall ? e - 12 : -12, wall ? Up : 0) }, false, Layers.Membrane));
+        for (double x = -LeanT - 150; x < X; x += 140) d.L(M(x, yL - 60), M(x + 100, yL), Layers.Soil);
+        d.L(M(-LeanT - 200, yL - 60), M(X, yL - 60), Layers.Soil);
+        // betoni: radieri (+ muri), prerja me zigzag brenda dhe sipër murit
+        var outline = new List<P2> { M(0, -H), M(0, 0) };
+        if (wall) outline.AddRange(new[] { M(e, 0), M(e, Up), M(e + t, Up), M(e + t, 0) });
+        outline.AddRange(new[] { M(X, 0), M(X, -H) });
+        d.Add(new Hatch(outline, Layers.ConcreteFill));
+        for (int i = 0; i < outline.Count; i++)
+        {
+            var p0 = outline[i]; var p1 = outline[(i + 1) % outline.Count];
+            bool cut = Math.Abs(p0.X - X * k) < 1e-6 && Math.Abs(p1.X - X * k) < 1e-6 || wall && Math.Abs(p0.Y - Up * k) < 1e-6 && Math.Abs(p1.Y - Up * k) < 1e-6;
+            if (cut) Zig(p0, p1); else d.L(p0, p1, Layers.Concrete);
+        }
+        // rrjetat: shufra përgjatë prerjes (drejtimi pingul me skajin) me këmbë, shufrat tërthore si pika
+        double yb = -H + c + ba / 2, yb2 = yb + ba / 2 + bb / 2, yt = -c - ta / 2, yt2 = yt - ta / 2 - tb / 2;
+        double xb = c + ba / 2, xt = c + ba + ta / 2;
+        d.Add(new PLine(new List<P2> { M(xb, yb + leg - ba / 2), M(xb, yb), M(X, yb) }, false, Layers.Bar));
+        d.Add(new PLine(new List<P2> { M(xt, yt - leg + ta / 2), M(xt, yt), M(X, yt) }, false, Layers.Bar));
+        double r0 = Math.Max(bb, tb) / 2 * k;
+        for (double x = xt + ta / 2 + bb / 2 + 2; x < X - 60; x += bbs) d.Add(new Circle(M(x, yb2), Math.Max(0.35, bb / 2 * k), Layers.Bar, true));
+        for (double x = xt + ta / 2 + tb / 2 + 2; x < X - 60; x += tbs) d.Add(new Circle(M(x, yt2), Math.Max(0.35, tb / 2 * k), Layers.Bar, true));
+        // shufra tërthore në qoshet e U-së (brenda këmbëve): mbyllin skajin
+        d.Add(new Circle(M(xt + ta / 2 + bb / 2 + 2, yb2), Math.Max(0.35, bb / 2 * k), Layers.Bar, true));
+        // kalorësi: këmbët mbi rrjetën e poshtme, sipër nën rrjetën e sipërme
+        var ch = fd.Chair;
+        double chX0 = wall ? e + t + 450 : 600;
+        if (ch is not null)
+        {
+            double yF = yb2 + bb / 2 + ch.Dia / 2, yT = yt2 - tb / 2 - ch.Dia / 2;
+            double f = Math.Min(ch.Foot, 250), x0 = chX0;
+            d.Add(new PLine(new List<P2> { M(x0, yF), M(x0 + f, yF), M(x0 + f, yT), M(x0 + f + ch.Top, yT), M(x0 + f + ch.Top, yF), M(x0 + 2 * f + ch.Top, yF) }, false, Layers.Bar));
+        }
+        // muri: fitilat me këmbë mbi rrjetën e poshtme, stafat e mbyllura
+        if (wall)
+        {
+            double cw = p.Info.CoverWall, fd0 = 16, foot = 300;
+            foreach (int sgn in new[] { -1, 1 })
+            {
+                double x = sgn < 0 ? e + cw + fd0 / 2 + 10 : e + t - cw - fd0 / 2 - 10;
+                double yfoot = yb2 + bb / 2 + fd0 / 2;
+                d.Add(new PLine(new List<P2> { M(x, Up - 40), M(x, yfoot), M(x + sgn * foot, yfoot) }, false, Layers.Bar));
+            }
+            for (double y = 100; y < Up - 60; y += 150) d.L(M(e + cw, y), M(e + t - cw, y), Layers.Stirrup);
+        }
+        // kuotat
+        d.Add(new Dim(M(X, 0), M(X, -H), -5, sc, Layers.Dim));
+        d.Add(new Dim(M(X, -H), M(X, yS), -5, sc, Layers.Dim));
+        d.Add(new Dim(M(X, yS), M(X, yL), -5, sc, Layers.Dim));
+        d.Add(new Dim(M(0, yb - ba / 2), M(0, yb - ba / 2 + leg), 9, sc, Layers.Dim));
+        d.Add(new Dim(M(0, -H), M(0, -H + c), 3.5, sc, Layers.Dim) { Shift = 2.5 });
+        if (wall)
+        {
+            d.Add(new Dim(M(0, 0), M(e, 0), Up * k + 4, sc, Layers.Dim));
+            d.Add(new Dim(M(e, 0), M(e + t, 0), Up * k + 4, sc, Layers.Dim));
+        }
+        // etiketat: djathtas, të radhitura nga lart poshtë me largësi ≥ 4 mm; majtas vetëm U te skaji
+        var right = new List<(P2 At, string Txt)>();
+        if (wall) right.Add((M(e + t - p.Info.CoverWall - 18, Up * 0.6), "fitilat e murit (fleta e murit)"));
+        right.Add((M(X - 250, yt), $"rrjeta e sipërme Ø{ta:0}/{Num.Cm5(tas)} + Ø{tb:0}/{Num.Cm5(tbs)}, këmbë poshtë {Num.Cm(leg)}"));
+        if (ch is not null)
+            right.Add((M(chX0 + Math.Min(ch.Foot, 250) + ch.Top, yt2 - 120), $"kalorës Ø{ch.Dia:0} L={Num.Cm(ch.Length)} ({ch.Text}), 1 copë/{ch.Area.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} m²"));
+        right.Add((M(X - 250, yb), $"rrjeta e poshtme Ø{ba:0}/{Num.Cm5(bas)} + Ø{bb:0}/{Num.Cm5(bbs)}, këmbë lart {Num.Cm(leg)}"));
+        right.Add((M(X - 150, yS - 6), "hidroizolim + llaç mbrojtës 5 cm"));
+        right.Add((M(X - 350, (yS + yL) / 2), "beton i varfër C12/15, 10 cm"));
+        double tx = X * k + 12, last = double.MaxValue;
+        foreach (var (at, txt) in right)
+        {
+            double ty = Math.Min(at.Y, last - 4);
+            last = ty;
+            var to = new P2(tx, ty);
+            d.Add(new Circle(at, 0.3, Layers.Thin, true));
+            d.Add(new PLine(new List<P2> { at, new P2(tx - 3, ty), to }, false, Layers.Thin));
+            d.T(new P2(tx + 1, ty), 1.8, txt, Layers.Text, HA.Left, VA.Middle);
+        }
+        {
+            var at = M(xt, -H / 2); var to = at + new P2(-(xt * k) - 14, 3);
+            d.Add(new Circle(at, 0.3, Layers.Thin, true));
+            d.L(at, to, Layers.Thin);
+            d.T(new P2(to.X - 1, to.Y), 1.8, "U te skaji (EC2 9.3.1.4)", Layers.Text, HA.Right, VA.Middle);
+        }
+        var ext = d.Extents;
+        var rules = new List<string>
+        {
+            "Skaji i lirë (EC2 9.3.1.4): rrjeta e poshtme kthehet lart dhe e sipërmja poshtë, këmbët mbivendosen; shufrat tërthore në qoshet e U-së.",
+            "Shtesat poshtë nën kolona dhe mure vendosen ndërmjet shufrave të rrjetës së poshtme; mbulesa " + Num.Cm(c) + " cm në të gjitha faqet.",
+        };
+        double ny = ext.MinY - 4;
+        foreach (var ln in rules) { d.T(new P2(ext.MinX, ny), 1.8, ln, Layers.Text); ny -= 3; }
+        d.ViewTitle(new P2(ext.MinX, ext.MaxY + 6), "DETAJ – SKAJI I RADIERIT", $"SH. 1:{sc:0}", 3.5);
+        return d;
     }
 
     // ======================================================================================================
@@ -529,7 +672,7 @@ public static class SlabSheet
             d.Add(new Text(new P2(b.Center.X, b.Center.Y), BR * 1.05, "3", Layers.Bar, HA.Center, VA.Middle));
         });
         if (views.Any(v => v.Sets.Any(s => s.Role == SlabSet.Extra)))
-            Row(views.Any(v => v.D.Flat) ? "Shtesë sipër mbi kolonë/tra, ndërmjet shufrave të rrjetës" : "Shtesë sipër mbi tra, ndërmjet shufrave të rrjetës", b =>
+            Row(raft ? "Shtesë poshtë nën kolonë/mur, ndërmjet shufrave të rrjetës" : views.Any(v => v.D.Flat) ? "Shtesë sipër mbi kolonë/tra, ndërmjet shufrave të rrjetës" : "Shtesë sipër mbi tra, ndërmjet shufrave të rrjetës", b =>
             {
                 d.L(new P2(b.MinX, b.Center.Y), new P2(b.MaxX, b.Center.Y), Layers.Bar);
                 d.Add(new Hatch(R(new Box(b.Center.X - 1, b.MinY, b.Center.X + 1, b.MaxY)), Layers.PlanBeam));
@@ -590,8 +733,9 @@ public static class SlabSheet
             $"Betoni {i.Concrete}; çeliku {i.Steel}.",
             raft ? $"Shtresa mbrojtëse e radierit {Num.Cm(i.CoverFoundation)} cm (poshtë dhe sipër)."
                  : $"Shtresa mbrojtëse e soletës {Num.Cm(i.CoverSlab)} cm.",
-            "Rrjeta e poshtme dhe e sipërme shtrihen nga tra në tra; te skajet e lira dhe te hapjet shufrat mbyllen me këmbë (formë U). " +
-            "Rrjeta e sipërme kthehet poshtë te trarët anësorë dhe kalon mbi trarët e brendshëm me mbivendosje.",
+            raft ? "Te skajet dhe te hapjet rrjeta e poshtme kthehet lart dhe e sipërmja poshtë: këmbët mbivendosen dhe mbyllin skajin (U, EC2 9.3.1.4)."
+                 : "Rrjeta e poshtme dhe e sipërme shtrihen nga tra në tra; te skajet e lira dhe te hapjet shufrat mbyllen me këmbë (formë U). " +
+                   "Rrjeta e sipërme kthehet poshtë te trarët anësorë dhe kalon mbi trarët e brendshëm me mbivendosje.",
             "Mbivendosja e shufrave (EC2 8.7): " + string.Join(", ", dias.Select(dd => $"Ø{dd:0} = {Num.Cm(Num.Up(r.Lap(dd), 50))} cm")) +
             ". Shufrat mbi 12 m priten; bashkimet e rreshtave fqinjë zhvendosen 1.3·l0.",
         };
@@ -615,8 +759,15 @@ public static class SlabSheet
         }
         else
         {
-            n.Add("Rrjetat e radierit janë minimale (EC2 9.3.1.1); shtesat nën kolona dhe mure nga momentet e MIDAS në fletën e shtesave.");
-            n.Add("Kalorësit Ø16, 1 copë/m², mbajnë rrjetën e sipërme; betoni i varfër 10 cm nën radier.");
+            // radieri: shtesat dhe shpimi te shtresa e poshtme, kalorësit te fleta që i ka në tabelë (e sipërmja X)
+            bool bot = views.Any(v => v.Layer == SlabLayer.Bottom), top = views.Any(v => v.Layer == SlabLayer.Top && v.DirX);
+            foreach (var x in views.SelectMany(v => v.D.Notes).Distinct())
+            {
+                if ((x.StartsWith("Shtesat poshtë") || x.StartsWith("Shpimi")) && !bot) continue;
+                if (x.StartsWith("Kalorësit") && !top) continue;
+                n.Add(x);
+            }
+            n.Add("Betoni i varfër C12/15 10 cm nën radier; hidroizolimi mbi të, i mbrojtur me llaç 5 cm (shih detajin e skajit).");
         }
         return n;
     }
@@ -625,8 +776,20 @@ public static class SlabSheet
     // fletët
     // ======================================================================================================
 
-    static BarSchedule Schedule(IEnumerable<ViewSpec> views) =>
-        SlabDesign.Schedule(views.SelectMany(v => v.Sets), Math.Max(1, views.First().D.Fl.Levels.Count));
+    static BarSchedule Schedule(IEnumerable<ViewSpec> views)
+    {
+        var vs = views.ToList();
+        int el = Math.Max(1, vs[0].D.Fl.Levels.Count);
+        var sch = SlabDesign.Schedule(vs.SelectMany(v => v.Sets), el);
+        // kalorësit e radierit: te fleta e rrjetës së sipërme X
+        if (vs.FirstOrDefault(v => v.Layer == SlabLayer.Top && v.DirX && v.D.Chair is not null) is { } cv)
+        {
+            var ch = cv.D.Chair!;
+            sch.Rows.Add(new BarRow(ch.Nr, ch.Dia, "kalorës", BarRole.Long, ch.Length, ch.Count, el, ch.Sketch) { Note = "kalorës" });
+            sch.Summarize();
+        }
+        return sch;
+    }
 
     static List<(Sheet S, bool Raft)> Layout(VkProject p, Urim r, List<SlabFloorDesign> designs)
     {
@@ -652,7 +815,7 @@ public static class SlabSheet
         double tableW = Blocks.BarTable(one, "TABELA E HEKURIT", "kat").Extents.W;
         double head = empty.H, rowH = 9.5;
 
-        var details = designs.Select(fd => (fd, Det: HeadDetail(p, fd, r))).Where(x => x.Det is not null).ToDictionary(x => x.fd, x => x.Det);
+        var details = designs.Select(fd => (fd, Det: fd.Raft ? RaftDetail(p, fd, r) : HeadDetail(p, fd, r))).Where(x => x.Det is not null).ToDictionary(x => x.fd, x => x.Det);
         foreach (int sc in scales)
         {
             var fr = PlanSheet.CommonFrame(p, fls, sc, r);
@@ -715,7 +878,7 @@ public static class SlabSheet
                         double dx = Math.Min(x + u.MinX, a.MinX + availW - rowW);
                         if (pl.Pt is not null && pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(dx - pe.MinX, yTop - ph - Gap - pe.MaxY)); dx += pe.W + 2 * Gap; }
                         if (pl.Det is not null) { var de = pl.Det.Extents; c.Add(pl.Det, new P2(dx - de.MinX, yTop - ph - Gap - de.MaxY)); }
-                        else if (pl.Pt is not null) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(sx - pe.MinX, y - pe.MinY)); y += pe.H + Gap; }
+                        if (pl.Pt is not null && !pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(sx - pe.MinX, y - pe.MinY)); y += pe.H + Gap; }
                         for (int col = 0; col < pl.Cols; col++)
                         {
                             var t = Blocks.BarTable(pl.Sch, col == 0 ? "TABELA E HEKURIT" : "TABELA E HEKURIT (vazhdim)", "kat", col * pl.PerCol, pl.PerCol);

@@ -115,14 +115,17 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Kapitelet dhe pllakat e trashësimit (KPn): shpimi brenda/jashtë kokës, shiriti sa pllaka, rrjeta e pllakës me U, detaji 1:25.
    - Soleta transferuese: brezat poshtë nën kolonat e transferuara, rrjetat 9.7, prerja në brez, shpimi nën kolonë, shënimet EC8.
 
-   Mbeten: provë në AutoCAD; shtesat e radierit nën kolona/berthama; hapjet afër kolonave te soletat pa trarë; travetat.
+   Mbeten: provë në AutoCAD; hapjet afër kolonave te soletat pa trarë; travetat.
 7b. **Themelet** (`docs/THEMELET_MODELET.md`).
    - **Gropa e ashensorit: e bërë.** Kodi: `PitDesign` + `PitSheet`, me `VKSOLETE` / `draw_slabs`. Preview: `muret`, `muret --ashensore 2`, `muret --ashensore 2 --ndare`.
      - U-X/U-Y sipër e poshtë, sythe në anësoret (sa fundi, më të trasha se kafazi), gjatësoret, kalorësit.
      - Muri ndarës te dy ashensorë ngjitur.
      - Fleta A2 horizontale si K.06: sipër plani, prerjet e betonit, skicat dhe tabelat; poshtë prerjet e armimit me shufrat e shpalosura.
+   - **Radieri: i bërë.** Kodi: `SlabDesign` (blloku 3c) + `SlabSheet` (`RaftDetail`). Preview: `radieri`, `muret`, `soletat`.
+     - Soletë pa trarë e përmbysur nën q = max(100, ΣN/A); rrjetat e njëjta poshtë e sipër.
+     - Shtesat poshtë nën kolona (0.30·l) dhe nën mure; shpimi me reaksionin e tokës (EC2 6.4.4(2)), tabela te fleta e poshtme X.
+     - Kalorësit Ø16/Ø20/Ø22, 1 copë/m², rresht në tabelën e fletës së sipërme X; detaji i skajit 1:20 në çdo fletë.
    - **Mbeten:**
-     - radieri: shtesat, shpimi, detaji i skajit, kalorësit;
      - pilotat dhe kokat;
      - themelet e veçuara, shiritat dhe trarët e themelit.
 8. Shkallët K-SH.

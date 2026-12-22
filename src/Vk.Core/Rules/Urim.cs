@@ -296,6 +296,8 @@ public sealed class Urim
     public double PitSpacing { get; set; } = 150;
     /// <summary>Hapi vertikal i gjatësoreve të mureve të gropës (mm).</summary>
     public double PitLongSpacing { get; set; } = 200;
+    /// <summary>Kalorësit e radierit: 1 copë për kaq m² (Urimi: Ø16, 1 copë/m²; Ø20 mbi 80 cm, Ø22 mbi 120 cm si Union Bank).</summary>
+    public double RaftChairArea { get; set; } = 1.0;
     /// <summary>Presioni neto minimal i tokës nën radier/gropë (kN/m²) kur ngarkesat e modelit japin më pak.</summary>
     public double SoilNetMin { get; set; } = 100;
 

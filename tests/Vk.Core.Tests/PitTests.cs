@@ -90,7 +90,7 @@ public class PitTests(ITestOutputHelper output)
         NoOverlaps(s, output);
     }
 
-    static void NoOverlaps(Sheet s, ITestOutputHelper output)
+    internal static void NoOverlaps(Sheet s, ITestOutputHelper output)
     {
         var e = s.Content.Extents; var a = s.Format.Area;
         Assert.True(e.MinX >= a.MinX - 0.5 && e.MaxX <= a.MaxX + 0.5 && e.MinY >= a.MinY - 0.5 && e.MaxY <= a.MaxY + 0.5,

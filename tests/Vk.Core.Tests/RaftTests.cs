@@ -1,0 +1,102 @@
+using Vk.Core;
+using Vk.Core.Drawing;
+using Vk.Core.Rules;
+using Vk.Core.Sources;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Vk.Core.Tests;
+
+/// <summary>
+/// Radieri (demo Raft: 10 kate mbi radier 100 cm): soletë pa trarë e përmbysur nën presionin neto të tokës, rrjetat e njëjta
+/// poshtë e sipër, shtesat poshtë nën kolonat, shpimi me reaksionin e tokës (EC2 6.4.4(2)), kalorësit dhe detaji i skajit.
+/// </summary>
+public class RaftTests(ITestOutputHelper output)
+{
+    static readonly Urim R = Urim.Default;
+    static readonly Lazy<VkProject> P = new(() => Demo.Raft());
+    static readonly Lazy<SlabFloorDesign> D = new(() => SlabDesign.Run(P.Value, R).Single(f => f.Raft));
+    static readonly Lazy<List<Sheet>> Sheets = new(() => Pipeline.SlabSheets(P.Value, R, new List<string>())
+        .Where(s => s.Title.StartsWith("ARMIMI I RADIERIT")).ToList());
+
+    static List<string> Texts(Sheet s) =>
+        s.Build(new ProjectInfo { Object = "PROVË", Engineer = "Ing.", Date = "12.2026" }).Items.OfType<Text>().Select(t => t.S).ToList();
+
+    [Fact]
+    public void Raft_is_an_inverted_flat_slab_under_the_net_soil_pressure()
+    {
+        var fd = D.Value;
+        double n = P.Value.Elements.Where(e => e.Cat == Cat.Column && e.BaseLevel == "THEMELI").Sum(e => e.Req!.NEd);
+        double q = Math.Max(R.SoilNetMin, Math.Ceiling(n / (30.0 * 21.5) / 5) * 5);
+        Assert.Equal(q, fd.Q);
+        Assert.Contains(fd.Notes, t => t.Contains($"= {q:0} kN/m²"));
+        // rrjetat e njëjta poshtë e sipër në të dy drejtimet
+        var mesh = fd.Sets.Where(s => s.Role == SlabSet.Mesh).ToList();
+        foreach (var l in new[] { SlabLayer.Bottom, SlabLayer.Top })
+            Assert.Contains(mesh, s => s.Layer == l);
+        Assert.Equal(mesh.Where(s => s.Layer == SlabLayer.Bottom).Select(s => s.Dia).Max(),
+                     mesh.Where(s => s.Layer == SlabLayer.Top).Select(s => s.Dia).Max());
+        Assert.DoesNotContain(fd.Warnings, w => w.Contains("pa N"));
+    }
+
+    [Fact]
+    public void Heavy_columns_get_bottom_extras_between_the_mesh_bars()
+    {
+        var ex = D.Value.Sets.Where(s => s.Role == SlabSet.Extra).ToList();
+        Assert.NotEmpty(ex);
+        Assert.All(ex, s => Assert.Equal(SlabLayer.Bottom, s.Layer));
+        Assert.Contains(D.Value.Notes, t => t.StartsWith("Shtesat poshtë"));
+    }
+
+    [Fact]
+    public void Punching_under_every_column_accounts_for_the_soil_reaction_and_passes()
+    {
+        var z = D.Value.Punch;
+        Assert.Equal(20, z.Count);                                   // 5 × 4 kolona, asnjë pranë mureve
+        Assert.All(z, x =>
+        {
+            Assert.True(x.Raft);
+            Assert.True(x.A > 0 && x.A <= 2 * x.D + 1, $"{x.Col.Mark}: a = {x.A:0} mm, 2d = {2 * x.D:0}");
+            Assert.True(x.VEd < x.VFull, $"{x.Col.Mark}: VEd,red {x.VEd:0} ≥ VEd {x.VFull:0}");
+            Assert.False(x.Fail || x.Need, $"{x.Col.Mark}: vEd {x.VEd1:0.00} / vRd {x.VRdc:0.00}");
+        });
+        Assert.Equal(new[] { "anësore", "e brendshme", "qoshe" }, z.Select(x => x.Type).Distinct().OrderBy(t => t));
+        // kolonat simetrike (e njëjta markë, tip dhe ngarkesë) japin të njëjtin rezultat
+        foreach (var g in z.GroupBy(x => (x.Col.Mark, x.Type, Math.Round(x.VFull))))
+            Assert.Single(g.Select(x => Math.Round(x.VEd1, 3)).Distinct());
+    }
+
+    [Fact]
+    public void Chairs_are_one_per_square_metre_with_whole_centimetre_legs()
+    {
+        var ch = D.Value.Chair!;
+        Assert.Equal(20, ch.Dia);                                    // h = 100 cm: Ø20 (≤ 80 Ø16, > 120 Ø22)
+        Assert.Equal(645, ch.Count);                                 // 30.0 × 21.5 m, 1 copë/m²
+        Assert.Equal(400, ch.Foot);
+        Assert.True(ch.Top >= 500);
+        Assert.Equal(0, ch.Length % 50);
+        Assert.Equal(ch.Length, 2 * ch.Foot + 2 * ch.Rise + ch.Top);
+        Assert.Equal(0, ch.Rise % 10);
+        Assert.Equal(0, ch.Top % 10);
+    }
+
+    [Fact]
+    public void Four_A2_landscape_sheets_with_the_punching_table_once_the_chair_and_the_edge_detail()
+    {
+        var sh = Sheets.Value;
+        Assert.Equal(4, sh.Count);
+        Assert.All(sh, s => Assert.Equal(Formats.A2H.Name, s.Format.Name));
+        var tx = sh.Select(Texts).ToList();
+        Assert.Single(tx, t => t.Contains("SHPIMI NËN KOLONAT (EC2 6.4.4)"));
+        Assert.Contains("SHPIMI NËN KOLONAT (EC2 6.4.4)", tx[0]);
+        Assert.All(tx, t => Assert.Contains("DETAJ – SKAJI I RADIERIT", t));
+        // kalorësit në tabelën e fletës së parë të rrjetës së sipërme, me shënimin e tyre vetëm aty
+        int top = sh.FindIndex(s => s.Title.Contains("RRJETA E SIPËRME"));
+        Assert.True(top >= 0);
+        Assert.Contains("kalorës", tx[top]);
+        Assert.Contains(tx[top], t => t.StartsWith("Kalorësit Ø20"));
+        Assert.Single(tx, t => t.Any(x => x.StartsWith("Kalorësit Ø20")));
+        Assert.DoesNotContain(tx[top], t => t.StartsWith("Shpimi nën kolonat"));
+        foreach (var s in sh) PitTests.NoOverlaps(s, output);
+    }
+}

@@ -45,11 +45,13 @@ public static class McpCatalog
         new Tool("load_demo",
             "Load the built-in demo building (7 storeys) or, with models=true, one column of every supported column model; " +
             "with walls=true, the wall demo (lift core, shear walls with openings, two basements with retaining walls); with beams=true, " +
-            "the beam demo (continuous beams over 5 spans, a cantilever, a 30x70 beam that changes depth, a hidden beam, a secondary beam on beams).",
+            "the beam demo (continuous beams over 5 spans, a cantilever, a 30x70 beam that changes depth, a hidden beam, a secondary beam on beams); " +
+            "with raft=true, a 10-storey flat-slab building on a 100 cm raft with two walls (raft extras, punching, chairs, edge detail).",
             Obj(("models", "boolean", "Column-model catalogue instead of the building."),
                 ("walls", "boolean", "Wall demo instead of the building."),
                 ("beams", "boolean", "Beam demo instead of the building."),
-                ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3)."))),
+                ("raft", "boolean", "Raft demo instead of the building."),
+                ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3, raft: 10)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
             Obj(("revit_json", "string", "Full path of vk_cad.json."),
@@ -97,7 +99,10 @@ public static class McpCatalog
             "over every column, integrity bars and the punching check with headed-stud rails when needed; column capitals and drop panels " +
             "(from the column below) are drawn hidden with KPn tags, checked inside/outside the head (EC2 6.4.2(8)-(12)), get a drop-panel " +
             "bottom mesh and a 1:25 section detail; transfer slabs (columns with " +
-            "no column below) get 0.1% Ac meshes, bottom bands under the transferred columns and the band shear check. Each plan shows one representative bar per position with its " +
+            "no column below) get 0.1% Ac meshes, bottom bands under the transferred columns and the band shear check. The raft is designed as " +
+            "an inverted flat slab under the net soil pressure q = max(100 kN/m², ΣN/A): equal top and bottom meshes, bottom extras under " +
+            "columns and walls, punching under every column with the soil reaction inside the perimeter (EC2 6.4.4(2)), chairs (one per m²) " +
+            "in the bar table and a 1:20 raft-edge detail (lean concrete, waterproofing, U bars, chair, edge wall starters). Each plan shows one representative bar per position with its " +
             "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",

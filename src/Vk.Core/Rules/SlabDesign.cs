@@ -130,7 +130,14 @@ public sealed class PunchZone
     public string Sect { get; init; } = "";
     /// <summary>Sipërfaqja e ngarkuar (kolona, kapiteli efektiv ose pllaka): u1 në 2d prej saj dhe shinat nga faqet e saj.</summary>
     public List<P2> Area { get; init; } = new();
-    public double VEd0 => Beta * VEd * 1000 / (U0 * (D0 > 0 ? D0 : D));
+    /// <summary>
+    /// Radieri (EC2 6.4.4(2)): VEd = VEd,red në perimetrin kritik (ngarkesa e kolonës pa reaksionin e tokës brenda tij),
+    /// VFull = ngarkesa e plotë (për u0), A = largësia e perimetrit kritik nga faqja (≤ 2d); VRdc = vRd,c·2d/a.
+    /// </summary>
+    public bool Raft { get; init; }
+    public double VFull { get; init; }
+    public double A { get; init; }
+    public double VEd0 => Beta * (VFull > 0 ? VFull : VEd) * 1000 / (U0 * (D0 > 0 ? D0 : D));
     public double VEd1 => Beta * VEd * 1000 / (U1 * D);
     public double VRdc { get; init; }
     public double VRdMax { get; init; }
@@ -150,6 +157,25 @@ public sealed class PunchZone
     public string Label => $"{Rails.Count} shina × {N} kunja Ø{Dia:0} h={Num.Cm(StudH)}";
 }
 
+/// <summary>
+/// Kalorësit e radierit (Union Bank: Ø22 L=370, 40–120–50–120–40): mbajnë rrjetën e sipërme mbi të poshtmen, këmbët mbi
+/// rrjetën e poshtme, pjesa e sipërme nën rrjetën e sipërme; 1 copë për RaftChairArea m².
+/// </summary>
+public sealed class RaftChair
+{
+    public int Nr { get; set; }
+    public double Dia { get; init; }
+    public double Rise { get; init; }
+    public double Foot { get; init; }
+    public double Top { get; init; }
+    public double Length { get; init; }
+    public int Count { get; set; }
+    public double Area { get; init; }
+    public double Weight => Count * Length / 1000.0 * Urim.KgPerM(Dia);
+    public List<P2> Sketch => new() { new(0, 0), new(0, Foot), new(Rise, Foot), new(Rise, Foot + Top), new(0, Foot + Top), new(0, 2 * Foot + Top) };
+    public string Text => $"{Num.Cm(Foot)}+{Num.Cm(Rise)}+{Num.Cm(Top)}+{Num.Cm(Rise)}+{Num.Cm(Foot)}";
+}
+
 /// <summary>Armimi i soletave të një kati (ose kati tip): panelet dhe pozicionet e shufrave.</summary>
 public sealed class SlabFloorDesign
 {
@@ -163,7 +189,10 @@ public sealed class SlabFloorDesign
     public bool Raft => Fl.Lowest && Fl.Slabs.Any(s => s.Kind == SlabKind.Raft);
     public bool Flat => Panels.Any(p => p.Flat);
     public bool Transfer => Panels.Any(p => p.Transfer);
-    public double Weight => (Sets.Sum(s => s.Weight) + Punch.Sum(z => z.Weight)) * Math.Max(1, Fl.Levels.Count);
+    /// <summary>Radieri: presioni neto i tokës (kN/m²) dhe kalorësit.</summary>
+    public double Q { get; set; }
+    public RaftChair? Chair { get; set; }
+    public double Weight => (Sets.Sum(s => s.Weight) + Punch.Sum(z => z.Weight) + (Chair?.Weight ?? 0)) * Math.Max(1, Fl.Levels.Count);
 }
 
 /// <summary>
@@ -410,6 +439,50 @@ public static class SlabDesign
             }
         }
 
+        // radieri (soletë pa trarë e përmbysur, EC2 Aneksi I): ngarkesa = presioni neto i tokës q = max(ΣNEd/A, qmin) nga
+        // poshtë, mbështetjet = kolonat dhe muret; M0 = q·l2·ln²/8, shiriti i kolonave merr FlatColNeg të momentit mbi
+        // kolonë (shtesat poshtë) dhe FlatColPos të hapësirës (rrjeta e sipërme)
+        void RaftMoments(SlabPanelDesign pd)
+        {
+            var s = pd.P.S;
+            pd.Way = "radier";
+            bool Solid(P2 x) => Geo.Inside(s.Outer, x) && !s.Holes.Any(h => Geo.Inside(h, x));
+            var cols = supCols.Where(c => Solid(c.C)).ToList();
+            var walls = fl.Cuts.Where(c => !c.Column && !c.OnSlab && Solid(c.C) && c.Poly.Count == 4).ToList();
+            double area = (Math.Abs(Geo.Area(s.Outer)) - s.Holes.Sum(h => Math.Abs(Geo.Area(h)))) / 1e6;
+            double q = Math.Max(r.SoilNetMin, Math.Ceiling(cols.Sum(c => c.N) / Math.Max(1, area) / 5) * 5);
+            pd.PEd = q;
+            fd.Q = Math.Max(fd.Q, q);
+            var l1 = new double[2];
+            for (int j = 0; j < 2; j++)
+            {
+                var w = pd.W[j];
+                // vijat e mbështetjes pingul me w: kolonat dhe muret pingul me w
+                var at = cols.Select(c => c.C.Dot(w)).Concat(walls.Where(c => Math.Abs((c.Poly[1] - c.Poly[0]).Unit.Dot(w)) < 0.2).Select(c => c.C.Dot(w)));
+                var pos = Cluster(at);
+                var spans = pos.Zip(pos.Skip(1), (a, b) => b - a).Where(x => x >= 1500).ToList();
+                l1[j] = spans.Count > 0 ? spans.Max() : 0;
+                pd.Ln[j] = l1[j];
+                pd.Kind[j] = "radier";
+                pd.Ends[j, 0] = pd.Ends[j, 1] = SlabEnd.Free;
+            }
+            double lmin = l1.Where(x => x > 0).DefaultIfEmpty(6000).Min();
+            pd.ColStrip = 0.5 * lmin;
+            double cAvg = cols.Count > 0 ? cols.Average(c => { var b = Geo.BoundsOf(c.Poly); return (b.W + b.H) / 2; }) : 400;
+            for (int j = 0; j < 2; j++)
+            {
+                double L1 = (l1[j] > 0 ? l1[j] : lmin) / 1000, L2 = (l1[1 - j] > 0 ? l1[1 - j] : lmin) / 1000;
+                double ln = Math.Max(0.65 * L1, L1 - cAvg / 1000);
+                double m0 = q * L2 * ln * ln / 8, mPos = 0.52 * m0, mNeg = 0.70 * m0;
+                double bcs = pd.ColStrip / 1000, bms = Math.Max(0.5, L2 - bcs);
+                pd.M0[j] = m0;
+                pd.MSpan[j] = Math.Max(r.FlatColPos * mPos / bcs, (1 - r.FlatColPos) * mPos / bms);
+                pd.MSup[j, 0] = pd.MSup[j, 1] = r.FlatColNeg * mNeg / bcs;
+                pd.MidTop[j] = (1 - r.FlatColNeg) * mNeg / bms;
+                pd.Share[j] = 0.5;
+            }
+        }
+
         // ---- 1. panelet: ngarkesa, drejtimet, mbështetjet dhe momentet ----
         for (int pi = 0; pi < areas.Count; pi++)
         {
@@ -427,7 +500,8 @@ public static class SlabDesign
                 double sumP = fl.Cuts.Where(c => c.OnSlab && Geo.Inside(s.Outer, c.C)).Sum(c => c.N > 0 ? c.N : 1500);
                 pd.PTr = sumP / Math.Max(1, Math.Abs(Geo.Area(s.Outer)) / 1e6);
             }
-            if (flatSlabs.Contains(s)) FlatMoments(pd);
+            if (s.Kind == SlabKind.Raft) RaftMoments(pd);
+            else if (flatSlabs.Contains(s)) FlatMoments(pd);
             else
             {
                 var alpha = new double[2]; var leff = new double[2];
@@ -500,6 +574,8 @@ public static class SlabDesign
                 pd.AsBot[j] = Math.Max(ab, bends || s.Kind == SlabKind.Raft ? asMin : 0);
                 for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Max(WallDesign.AsBending(pd.MSup[j, e], dj, r), Midas(req?.AsTop, j));
                 pd.AsBot[j] = Math.Max(pd.AsBot[j], Midas(req?.AsBot, j));
+                // radieri: rrjetat e njëjta poshtë e sipër – hapësira (sipër) dhe shiriti i mesit mbi vijat e kolonave (poshtë)
+                if (s.Kind == SlabKind.Raft) pd.AsBot[j] = Math.Max(pd.AsBot[j], Math.Max(WallDesign.AsBending(pd.MidTop[j], dj, r), Midas(req?.AsTop, j)));
             }
             for (int j = 0; j < 2; j++)
             {
@@ -1165,6 +1241,286 @@ public static class SlabDesign
             if (fd.Punch.Any(x => x.Need))
                 fd.Notes.Add("Shpimi (EC2 6.4): u1 në 2d, β = 1.15 / 1.4 / 1.5; kunjat me kokë në shina (ETA), e para në 0.4d, hapi ≤ 0.75d, ≥ 2 rreshta, " +
                              "e fundit brenda 1.5d nga uout,ef; shinat poshtë rrjetës së poshtme, kokat te shtresat e jashtme.");
+        }
+
+        // ---- 3c. radieri: shtesat poshtë nën kolonat e lira dhe nën muret, shpimi me reaksionin e tokës (EC2 6.4.4(2)), kalorësit ----
+        for (int pi = 0; pi < fd.Panels.Count; pi++)
+        {
+            var pd = fd.Panels[pi];
+            var s = pd.P.S;
+            if (s.Kind != SlabKind.Raft) continue;
+            double c = Cover(s), hU = Leg(s.H, c), q = pd.PEd;
+            var dias = r.RaftDia.Select(x => (double)x).ToArray();
+            var bounds = new List<IReadOnlyList<P2>> { s.Outer }; bounds.AddRange(s.Holes);
+            bool Solid(P2 x) => Geo.Inside(s.Outer, x) && !s.Holes.Any(h => Geo.Inside(h, x));
+            double Reach(P2 x, P2 dir)
+            {
+                double best = 1e9;
+                foreach (var b in bounds)
+                    foreach (var h in PlanSheet.RayAll(b, x, dir)) { double t = (h - x).Dot(dir); if (t > 1 && t < best) best = t; }
+                return best;
+            }
+            double Size(PlanSheet.CutEl x, P2 dir) => x.Poly.Max(v => v.Dot(dir)) - x.Poly.Min(v => v.Dot(dir));
+            var walls = fl.Cuts.Where(x => !x.Column && !x.OnSlab && Solid(x.C) && x.Poly.Count == 4).ToList();
+            var allCols = supCols.Where(x => Solid(x.C)).ToList();
+            // kolonat e lira: jo brenda ose ngjitur me mur (muri e shpërndan ngarkesën në gjatësinë e vet)
+            var cols = allCols.Where(x =>
+            {
+                var b = Geo.BoundsOf(x.Poly);
+                return !walls.Any(wq => Geo.Inside(wq.Poly, x.C) || Geo.DistToPoly(wq.Poly, x.C) <= Math.Max(b.W, b.H) / 2 + 10);
+            }).ToList();
+            // shufër poshtë rreth x përgjatë w; te skaji/hapja e prerë me këmbë lart (mbyllet me këmbën e rrjetës së sipërme)
+            SlabBar? Bar(P2 x, P2 w, double ra, double rb)
+            {
+                if (!Solid(x)) return null;
+                double ma = Reach(x, w * -1) - c, mb = Reach(x, w) - c;
+                bool ca = ma < ra, cb = mb < rb;
+                ra = Math.Min(ra, ma); rb = Math.Min(rb, mb);
+                if (ra + rb < 300) return null;
+                double la = ca ? hU : 0, lb = cb ? hU : 0;
+                double tot = ra + rb + la + lb, L = Num.Up(tot, 50), ex = L - tot;
+                if (!cb) rb += ex; else if (!ca) ra += ex;
+                else { L = Num.Down(tot, 50); double cut = (tot - L) / 2; la -= cut; lb -= cut; }
+                return new SlabBar(x.Dot(w.Perp), x - w * ra, x + w * rb, la, lb, L, ca ? SlabEnd.Free : SlabEnd.Cont, cb ? SlabEnd.Free : SlabEnd.Cont);
+            }
+            (double D, int Per) Choose(double extra, double sp)
+            {
+                foreach (int per in new[] { 1, 2 })
+                    foreach (var dd in dias) if (Urim.Area(dd) * 1000 * per / sp >= extra) return (dd, per);
+                return (dias[^1], 2);
+            }
+            List<double> MeshT(int j, double sp) => Lines(pi, j, sp).Select(l => l.T).Distinct().OrderBy(t => t).ToList();
+            // lartësia efektive mesatare e rrjetës së poshtme (dy shtresat): d = h − c − Ø
+            double dB = s.H - c - Math.Max(pd.Bot[0].D, pd.Bot[1].D);
+
+            // a) shpimi: gjeometria e perimetrave në largësinë a = 0.25d … 2d nga faqja (pjesa brenda radierit) dhe sipërfaqja
+            //    brenda tyre (rrjetë me hap g), që VEd,red = VEd − q·A(a) dhe vEd = β·VEd,red/(u·d) ≤ vRd,c·2d/a
+            var geo = new Dictionary<PlanSheet.CutEl, (string Type, double Beta, double U0, List<(double A, double U, double Ar)> Steps)>();
+            foreach (var col in cols.Where(x => x.N > 0))
+            {
+                var cb = col.Poly;
+                double d = dB, g = Math.Max(20, d / 12);
+                var dirs = new[] { pd.W[0], pd.W[0] * -1, pd.W[1], pd.W[1] * -1 };
+                double Half(P2 dir) => cb.Max(x => (x - col.C).Dot(dir));
+                var free = dirs.Where(dir => Reach(col.C, dir) - Half(dir) < 2 * d).ToList();
+                string type = free.Count == 0 ? "e brendshme" : free.Count == 1 || free.Count == 2 && Math.Abs(free[0].Dot(free[1])) > 0.5 ? "anësore" : "qoshe";
+                double beta = type == "e brendshme" ? 1.15 : type == "anësore" ? 1.4 : 1.5;
+                double k1 = Size(col, pd.W[0]), k2 = Size(col, pd.W[1]), u0;
+                if (type == "e brendshme") u0 = Geo.Perimeter(cb);
+                else if (type == "anësore")
+                {
+                    bool alongW0 = Math.Abs(free[0].Dot(pd.W[0])) > 0.5;
+                    double kPerp = alongW0 ? k1 : k2, kPar = alongW0 ? k2 : k1;
+                    u0 = Math.Min(kPar + 3 * d, kPar + 2 * kPerp);
+                }
+                else u0 = Math.Min(3 * d, k1 + k2);
+                // rrjeta e mostrave simetrike rreth qendrës së kolonës: kolonat simetrike japin të njëjtin rezultat
+                var dist = new List<double>();
+                var bb = Geo.BoundsOf(cb).Inflate(2 * d + g);
+                int nx = (int)Math.Ceiling(Math.Max(col.C.X - bb.MinX, bb.MaxX - col.C.X) / g), ny = (int)Math.Ceiling(Math.Max(col.C.Y - bb.MinY, bb.MaxY - col.C.Y) / g);
+                for (int ix = -nx; ix < nx; ix++)
+                    for (int iy = -ny; iy < ny; iy++)
+                    {
+                        var pt = new P2(col.C.X + (ix + 0.5) * g, col.C.Y + (iy + 0.5) * g);
+                        if (Solid(pt)) dist.Add(Geo.Inside(cb, pt) ? 0 : Geo.DistToPoly(cb, pt));
+                    }
+                dist.Sort();
+                double sg = Geo.Area(cb) > 0 ? 1 : -1;
+                double PerimAt(double a)
+                {
+                    double len = 0;
+                    int m = cb.Count;
+                    for (int i = 0; i < m; i++)
+                    {
+                        var p0 = cb[i]; var p1 = cb[(i + 1) % m]; var p2 = cb[(i + 2) % m];
+                        var e1 = p1 - p0; double l1 = e1.Len;
+                        if (l1 < 1e-6) continue;
+                        var u1 = e1 * (1 / l1); var n1 = u1.Perp * -sg;
+                        int ns = Math.Max(2, (int)Math.Ceiling(l1 / 25));
+                        for (int t = 0; t < ns; t++) if (Solid(p0 + u1 * (l1 * (t + 0.5) / ns) + n1 * a)) len += l1 / ns;
+                        // harku te kulmi p1 (vetëm kulmet konvekse)
+                        var e2 = p2 - p1; double l2 = e2.Len;
+                        if (l2 < 1e-6) continue;
+                        var n2 = (e2 * (1 / l2)).Perp * -sg;
+                        double ang = Math.Atan2(n1.Cross(n2), n1.Dot(n2));
+                        if (ang * sg <= 1e-6) continue;
+                        double arc = a * Math.Abs(ang);
+                        int na = Math.Max(2, (int)Math.Ceiling(arc / 25));
+                        for (int t = 0; t < na; t++)
+                        {
+                            double th = ang * (t + 0.5) / na;
+                            var dv = new P2(n1.X * Math.Cos(th) - n1.Y * Math.Sin(th), n1.X * Math.Sin(th) + n1.Y * Math.Cos(th));
+                            if (Solid(p1 + dv * a)) len += arc / na;
+                        }
+                    }
+                    return len;
+                }
+                var steps = new List<(double, double, double)>();
+                for (double a = 0.25 * d; a <= 2 * d + 1e-6; a += 0.05 * d)
+                {
+                    int idx = dist.BinarySearch(a);
+                    int cnt = idx >= 0 ? idx + 1 : ~idx;
+                    steps.Add((a, PerimAt(a), cnt * g * g));
+                }
+                geo[col] = (type, beta, u0, steps);
+            }
+            PunchZone Zone(PlanSheet.CutEl col, double rho)
+            {
+                var (type, beta, u0, steps) = geo[col];
+                double d = dB, fck = r.Fck, V = col.N;
+                double k = Math.Min(2, 1 + Math.Sqrt(200 / d));
+                double vr = Math.Max(0.18 / Eurocode.GammaC * k * Math.Pow(100 * Math.Min(0.02, rho) * fck, 1.0 / 3), 0.035 * Math.Pow(k, 1.5) * Math.Sqrt(fck));
+                double best = -1, aC = 2 * d, uC = 1, vC = V, rC = vr;
+                foreach (var (a, u, ar) in steps)
+                {
+                    if (u <= 1) continue;
+                    double vred = Math.Max(0, V - q * ar / 1e6);
+                    double ratio = beta * vred * 1000 / (u * d) / (vr * 2 * d / a);
+                    if (ratio > best) { best = ratio; aC = a; uC = u; vC = vred; rC = vr * 2 * d / a; }
+                }
+                return new PunchZone
+                {
+                    Col = col, Type = type, Raft = true, VEd = vC, VFull = V, Beta = beta, D = d, D0 = d, U0 = u0, U1 = uC, Rho = rho, A = aC,
+                    VRdc = rC, VRdMax = 0.4 * 0.6 * (1 - fck / 250) * r.Fcd, Sect = $"a = {aC / d:0.00}·d", Area = col.Poly.ToList(),
+                };
+            }
+            // ρ që duhet nën kolonë që shpimi të kalojë (deri në PunchRhoMax): hyn te shtesat poshtë
+            var needAs = new Dictionary<PlanSheet.CutEl, double>();
+            double rho0 = Math.Sqrt(pd.ProvBot(0) * pd.ProvBot(1)) / (1000 * dB);
+            foreach (var col in geo.Keys)
+            {
+                if (!Zone(col, rho0).Need) continue;
+                double rq = rho0;
+                while (rq < r.PunchRhoMax - 1e-9 && Zone(col, rq).Need) rq = Math.Min(r.PunchRhoMax, rq + 0.0005);
+                needAs[col] = rq * 1000 * dB;
+            }
+
+            // b) shtesat poshtë nën kolonat e lira: shiriti i kolonave, 0.30·l nga faqja (soleta pa trarë e përmbysur, 9.4.1(2))
+            var rBot = new Dictionary<PlanSheet.CutEl, double[]>();
+            bool colExtra = false, wallExtra = false;
+            for (int j = 0; j < 2; j++)
+            {
+                var w = pd.W[j]; var n = w.Perp;
+                var (bd, bsp) = pd.Bot[j];
+                var ts = MeshT(j, bsp);
+                double l1 = pd.Ln[j] > 0 ? pd.Ln[j] : 6000;
+                foreach (var col in cols)
+                {
+                    if (!rBot.TryGetValue(col, out var at)) rBot[col] = at = new double[2];
+                    at[j] = pd.ProvBot(j);
+                    double cw = Size(col, w);
+                    bool edgeW = Reach(col.C, w) - cw / 2 < 2 * dB || Reach(col.C, w * -1) - cw / 2 < 2 * dB;
+                    double mcs = r.FlatColNeg * (edgeW ? 0.26 : 0.70) * pd.M0[j] / (pd.ColStrip / 1000);
+                    double need = Math.Max(WallDesign.AsBending(mcs, dB, r), needAs.GetValueOrDefault(col));
+                    double extra = need - pd.ProvBot(j);
+                    if (extra <= 1) continue;
+                    var (dd, per) = Choose(extra, bsp);
+                    double half = cw / 2 + Math.Max(Num.Up(r.FlatReach * l1, 50), r.Anchorage(dd));
+                    double cT = col.C.Dot(n), cW = col.C.Dot(w);
+                    var bars = new List<(int, SlabBar)>();
+                    foreach (double t in ts)
+                        for (int k2 = 0; k2 < per; k2++)
+                        {
+                            double tt = t + (per == 1 ? bsp / 2 : bsp * (k2 == 0 ? 0.25 : 0.75));
+                            if (Math.Abs(tt - cT) > pd.ColStrip / 2) continue;
+                            var sb = Bar(n * tt + w * cW, w, half, half);
+                            if (sb is not null) bars.Add((0, sb));
+                        }
+                    if (bars.Count == 0) continue;
+                    Group(fd, bars, SlabLayer.Bottom, SlabSet.Extra, w, dd, bsp / per, pi);
+                    at[j] = pd.ProvBot(j) + Urim.Area(dd) * 1000 * per / bsp;
+                    colExtra = true;
+                }
+            }
+
+            // c) shtesat poshtë nën muret: pingul me murin, M = 0.70·q·l²/8 kur ka hapësirë në të dy anët; 0.26 kur njëra anë është
+            //    skaj (≥ q·e²/2 për pjesën që del); 0.30·l nga faqja në çdo anë, të prera te skaji me këmbë lart
+            foreach (var wq in walls)
+            {
+                var ev = wq.Poly[1] - wq.Poly[0]; double wl = ev.Len;
+                if (wl < 300) continue;
+                var u = ev * (1 / wl);
+                double tw = (wq.Poly[3] - wq.Poly[0]).Len;
+                var nn = u.Perp;
+                int j = Math.Abs(pd.W[0].Dot(nn)) >= Math.Abs(pd.W[1].Dot(nn)) ? 0 : 1;
+                if (Math.Abs(pd.W[j].Dot(nn)) < 0.95) continue;
+                var w = pd.W[j]; var n = w.Perp;
+                var (bd, bsp) = pd.Bot[j];
+                double t0 = wq.Poly.Min(x => x.Dot(n)), t1 = wq.Poly.Max(x => x.Dot(n));
+                (double L, bool Span) Side(P2 dir)
+                {
+                    double p0 = wq.C.Dot(dir), lo = t0 - 3000, hi = t1 + 3000;
+                    double sup = allCols.Where(x => x.C.Dot(n) >= lo && x.C.Dot(n) <= hi).Select(x => x.C.Dot(dir) - p0)
+                        .Concat(walls.Where(o => o != wq && Math.Abs((o.Poly[1] - o.Poly[0]).Unit.Dot(u)) > 0.95 && o.C.Dot(n) >= lo && o.C.Dot(n) <= hi)
+                                     .Select(o => o.C.Dot(dir) - p0))
+                        .Where(x => x > tw / 2 + 300).DefaultIfEmpty(double.MaxValue).Min();
+                    double e = Reach(wq.C, dir);
+                    return sup < e ? (sup, true) : (Math.Max(0, e - tw / 2), false);
+                }
+                var sa = Side(w * -1); var sb2 = Side(w);
+                double Mi(double l) => 0.70 * q * Math.Pow(l / 1000, 2) / 8;
+                double Lip(double e) => q * Math.Pow(e / 1000, 2) / 2;
+                double M = sa.Span && sb2.Span ? Mi(Math.Max(sa.L, sb2.L))
+                         : sa.Span || sb2.Span ? Math.Max(0.26 / 0.70 * Mi(sa.Span ? sa.L : sb2.L), Lip(sa.Span ? sb2.L : sa.L))
+                         : Lip(Math.Max(sa.L, sb2.L));
+                double extra = WallDesign.AsBending(M, dB, r) - pd.ProvBot(j);
+                if (extra <= 1) continue;
+                var (dd, per) = Choose(extra, bsp);
+                double lfar = Math.Max(sa.Span ? sa.L : 0, sb2.Span ? sb2.L : 0);
+                double half = tw / 2 + Math.Max(Num.Up(r.FlatReach * lfar, 50), r.Anchorage(dd));
+                double cw = wq.C.Dot(w);
+                var bars = new List<(int, SlabBar)>();
+                foreach (double t in MeshT(j, bsp))
+                    for (int k2 = 0; k2 < per; k2++)
+                    {
+                        double tt = t + (per == 1 ? bsp / 2 : bsp * (k2 == 0 ? 0.25 : 0.75));
+                        if (tt < t0 + c || tt > t1 - c) continue;
+                        var sb = Bar(n * tt + w * cw, w, half, half);
+                        if (sb is not null) bars.Add((0, sb));
+                    }
+                if (bars.Count == 0) continue;
+                Group(fd, bars, SlabLayer.Bottom, SlabSet.Extra, w, dd, bsp / per, pi);
+                wallExtra = true;
+            }
+
+            // d) shpimi me hekurin e vendosur (rrjeta + shtesat nën kolonë)
+            foreach (var col in geo.Keys)
+            {
+                var at = rBot.GetValueOrDefault(col) ?? new[] { pd.ProvBot(0), pd.ProvBot(1) };
+                var z = Zone(col, Math.Sqrt(at[0] * at[1]) / (1000 * dB));
+                fd.Punch.Add(z);
+                if (z.Fail)
+                    fd.Warnings.Add($"Shpimi i radierit nën {col.Mark}: vEd,0 = {z.VEd0:0.00} > vRd,max = {z.VRdMax:0.00} MPa te faqja e kolonës; rrit trashësinë e radierit.");
+                else if (z.Need)
+                    fd.Warnings.Add($"Shpimi i radierit nën {col.Mark}: vEd = {z.VEd1:0.00} > vRd = {z.VRdc:0.00} MPa edhe me ρl = {r.PunchRhoMax * 100:0.00}%; " +
+                                    "rrit trashësinë e radierit ose shto trashësim poshtë kolonës.");
+            }
+            int noN = cols.Count(x => x.N <= 0);
+            if (noN > 0) fd.Warnings.Add($"Radieri: {noN} kolona pa NEd nga MIDAS; shpimi nuk u kontrollua për to.");
+
+            // e) kalorësit: këmbët mbi rrjetën e poshtme, pjesa e sipërme nën rrjetën e sipërme; 1 copë për RaftChairArea m²
+            double chD = s.H <= 800 ? 16 : s.H <= 1200 ? 20 : 22;
+            // brinjët në cm të plotë: këmbët 40, lartësia në cm, pjesa e sipërme ≥ 50 merr diferencën deri te L (shumëfish i 5 cm)
+            double rise = Num.Down(s.H - 2 * c - pd.Bot[0].D - pd.Bot[1].D - pd.Top[0].D - pd.Top[1].D, 10), foot = 400;
+            double lch = Num.Up(2 * foot + 2 * rise + 500, 50), topL = lch - 2 * foot - 2 * rise;
+            double areaM2 = (Math.Abs(Geo.Area(s.Outer)) - s.Holes.Sum(h => Math.Abs(Geo.Area(h)))) / 1e6;
+            int nch = Math.Max(1, (int)Math.Ceiling(areaM2 / r.RaftChairArea - 1e-9));
+            if (fd.Chair is { } ch0 && ch0.Dia == chD && Math.Abs(ch0.Length - lch) < 1) ch0.Count += nch;
+            else fd.Chair ??= new RaftChair { Dia = chD, Rise = rise, Foot = foot, Top = topL, Length = lch, Count = nch, Area = r.RaftChairArea };
+
+            // f) shënimet
+            string ar = r.RaftChairArea.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            fd.Notes.Add($"Radieri h = {Num.Cm(s.H)} cm: soletë pa trarë e përmbysur (EC2 Aneksi I) nën presionin neto të tokës q = max(ΣNEd/A, " +
+                         $"{Num.F(r.SoilNetMin)}) = {Num.F(q)} kN/m²; M0 = q·l2·ln²/8, shiriti i kolonave (l/4 në çdo anë) merr {r.FlatColNeg * 100:0}% " +
+                         $"të momentit mbi kolonë (poshtë) dhe {r.FlatColPos * 100:0}% të hapësirës (sipër); rrjetat e njëjta poshtë e sipër, ≥ As,min (9.3.1.1).");
+            if (colExtra || wallExtra)
+                fd.Notes.Add("Shtesat poshtë vendosen ndërmjet shufrave të rrjetës, " + (colExtra ? "nën kolonat në shiritin e kolonave, " : "") +
+                             (wallExtra ? "nën muret pingul me murin (M = 0.70·q·l²/8; 0.26 te muret në skaj, ≥ q·e²/2), " : "") +
+                             $"{r.FlatReach:0.00}·l nga faqja në çdo anë; te skaji kthehen lart.");
+            if (geo.Count > 0)
+                fd.Notes.Add("Shpimi nën kolonat (EC2 6.4.4(2)): VEd,red = VEd − q·A(a), perimetri në largësinë a ≤ 2d me raportin më të madh, " +
+                             "vRd = vRd,c·2d/a (≥ vmin·2d/a); te faqja e kolonës VEd i plotë ≤ vRd,max.");
+            fd.Notes.Add($"Kalorësit Ø{chD:0} L={Num.Cm(lch)} ({fd.Chair!.Text}), 1 copë/{ar} m² ({fd.Chair.Count} copë), mbajnë rrjetën e sipërme gjatë betonimit.");
         }
 
         // ---- 4. shufrat rreth hapjeve: 2Ø12 në çdo anë, poshtë dhe sipër ----
