@@ -86,9 +86,16 @@ public static class SlabSheet
                 d.L(a * k, (a + dir * (end + 40)) * k, Layers.BarThin);
                 for (int i = 0; i < z.N; i++) d.Add(new Circle((a + dir * (z.S0 + i * z.Sr)) * k, 0.45, Layers.Bar, true));
             }
+            // etiketa në një nga qoshet jashtë kunjave, jo në hapje ose mbi kolonë tjetër
             var cb = Geo.BoundsOf(z.Col.Poly);
-            var at = new P2(cb.MaxX + far + 150, cb.MaxY + far + 150) * k;
-            d.Add(new Text(at, 1.8, $"SH{z.Nr}", Layers.Bar, HA.Left, VA.Bottom, 0, true));
+            double o = far + 150;
+            var holes = v.D.Fl.Slabs.SelectMany(sl => sl.Holes).ToList();
+            var tag = new[] { (new P2(cb.MaxX + o, cb.MaxY + o), HA.Left, VA.Bottom), (new P2(cb.MinX - o, cb.MaxY + o), HA.Right, VA.Bottom),
+                              (new P2(cb.MaxX + o, cb.MinY - o), HA.Left, VA.Top), (new P2(cb.MinX - o, cb.MinY - o), HA.Right, VA.Top) }
+                .FirstOrDefault(c => !holes.Any(h => Geo.Inside(h, c.Item1) || Geo.DistToPoly(h, c.Item1) < 500)
+                                     && !v.D.Fl.Cuts.Any(q => Geo.DistToPoly(q.Poly, c.Item1) < 400),
+                                (new P2(cb.MaxX + o, cb.MaxY + o), HA.Left, VA.Bottom));
+            d.Add(new Text(tag.Item1 * k, 1.8, $"SH{z.Nr}", Layers.Bar, tag.Item2, tag.Item3, 0, true));
         }
     }
 
@@ -142,7 +149,16 @@ public static class SlabSheet
         var occupied = new List<Box>();
         // tekstet e bazës (shkallët, kuotat, kutitë e akseve) nuk mbulohen nga etiketat
         foreach (var t in d.Items.OfType<Text>()) { var bx = Box.Empty; t.Extend(ref bx); occupied.Add(bx); }
-        // tekstet (bazë + etiketat e vendosura): kalimi i dytë lejon që etiketa të kalojë mbi shufra, por jo mbi tekst
+        // kolonat dhe muret e prera, kunjat kundër shpimit: etiketat nuk i mbulojnë
+        foreach (var c in v.D.Fl.Cuts) { var bx = Geo.BoundsOf(c.Poly.Select(M).ToList()); occupied.Add(bx.Inflate(0.2)); }
+        if (Studs(v))
+            foreach (var z in v.D.Punch.Where(z => z.Need && z.Studs > 0))
+            {
+                var bx = Geo.BoundsOf(z.Col.Poly.Select(M).ToList());
+                foreach (var (a, dir) in z.Rails) bx.Add(M(a + dir * (z.S0 + (z.N - 1) * z.Sr + 40)));
+                occupied.Add(bx.Inflate(0.3));
+            }
+        // tekstet (bazë + etiketat e vendosura) dhe kolonat: kalimi i dytë lejon që etiketa të kalojë mbi shufra, por jo mbi to
         var texts = new List<Box>(occupied);
         var own = new Dictionary<SlabSet, List<Box>>();
         // pozicionet e mëdha së pari: etiketat e tyre zënë vendet më të mira
