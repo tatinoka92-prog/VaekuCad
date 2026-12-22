@@ -56,27 +56,33 @@ public static class ColumnDetailer
                 if (bars[i].As > r.RhoMaxColumn * st.Sec.Area)
                     log.Add($"Kolona te {s.Where}: {st.BaseName} ρ={100 * bars[i].As / st.Sec.Area:0.0}% > {100 * r.RhoMaxColumn:0}% – rrit seksionin.");
             }
+            // 1) vertikalet e të gjitha kateve (kthesat, ankerat), 2) Objekti D: copat e zhvendosura, 3) stafat (me mbivendosjet)
+            var stirrs = new (int Dia, double SCrit, double SNormal)?[n];
+            var ris = new Urim[n];
+            var cranks = new (double Fu, double Fv)[n];
+            for (int i = 0; i < n; i++)
+            {
+                stirrs[i] = specs[i] is { Stirrups.Length: > 0 } sp ? ManualSpec.ParseStirrups(sp.Stirrups) : null;
+                if (specs[i] is { Stirrups.Length: > 0 } sp2 && stirrs[i] is null)
+                    log.Add($"VKHEKUR: '{sp2.Stirrups}' nuk kuptohet (shembull: Ø8/10/15) – u përdorën rregullat.");
+                ris[i] = stirrs[i] is { } t && t.Dia != r.StirrupDia ? r.WithStirrup(t.Dia) : r;
+                cranks[i] = LongBars(s, i, bars, cover, ris[i], log);
+            }
+            if (r.ColumnVertStagger && specs.All(x => x is null)) Stagger(s, cranks, r, log);
             for (int i = 0; i < n; i++)
             {
                 var st = s.Storeys[i];
-                int before = st.Col.Rebar.Count;
-                var stirr = specs[i] is { Stirrups.Length: > 0 } sp ? ManualSpec.ParseStirrups(sp.Stirrups) : null;
-                if (specs[i] is { Stirrups.Length: > 0 } sp2 && stirr is null)
-                    log.Add($"VKHEKUR: '{sp2.Stirrups}' nuk kuptohet (shembull: Ø8/10/15) – u përdorën rregullat.");
-                var ri = stirr is { } t && t.Dia != r.StirrupDia ? r.WithStirrup(t.Dia) : r;
-                var crank = LongBars(s, i, bars, cover, ri, log);
+                var ri = ris[i];
                 var top = Capacity.JointBeams(p, s, st, ri);
                 var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
                 IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Pos.Select(q => (q, (double)bj.Dia)).ToList() : null;
                 var vEd = (Capacity.VEd(s, i, s.Ux, ri, BarsOf, top, bot), Capacity.VEd(s, i, s.Uy, ri, BarsOf, top, bot));
                 bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
-                Stirrups(p, s, st, bars[i], cover, ri, log, stirr, crank, vEd, spiral);
+                Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, spiral);
                 if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
                 for (int j = 0; j < st.Col.Corbels.Count; j++) CorbelBars(s, st, bars[i], cover, ri, log, st.Col.Corbels[j], j);
-                string origin = specs[i] is null ? "auto" : "dore";
-                for (int k = before; k < st.Col.Rebar.Count; k++) st.Col.Rebar[k].Origin = origin;
             }
-            // ankerat shtohen te kati sipër gjatë katit poshtë: marrin origjinën e katit ku janë
+            // origjina sipas katit ku është hekuri (edhe ankerat dhe copat që shtohen te kati sipër)
             for (int i = 0; i < n; i++)
                 foreach (var x in s.Storeys[i].Col.Rebar.Where(x => x.Origin.Length == 0)) x.Origin = specs[i] is null ? "auto" : "dore";
             done++;
@@ -336,6 +342,157 @@ public static class ColumnDetailer
             FixLength(set, r);
             up.Col.Rebar.Add(set);
         }
+    }
+
+    sealed class VBar
+    {
+        public int I;
+        public RebarSet Set = null!;
+        public List<P3> Loc = null!;
+        public int Base;
+        public P2 Xy;
+        public int Dia;
+        public VBar? Up;
+        public bool HasDown;
+    }
+
+    /// <summary>
+    /// Objekti D (K-08, <see cref="Urim.ColumnVertStagger"/>): shufrat kat për kat që vazhdojnë drejt në katin sipër
+    /// (e njëjta prerje, i njëjti vend, i njëjti Ø) bashkohen në një vijë nga themeli/reduktimi deri te maja/reduktimi
+    /// dhe priten në copa. Grupet ○ ◐ alternojnë rreth perimetrit; grupi 1 mbivendoset në mes të kateve 1, 3, 5…
+    /// të vargut, grupi 2 në katet 2, 4, 6… (l0 në mes të lartësisë së lirë, jashtë zonave kritike kur nxë), që në asnjë
+    /// prerje të mos mbivendosen të gjitha shufrat. Copa e parë mban këmbën, e fundit kthesën/kthimin në majë.
+    /// Kthesa e mbivendosjes mbi soletë hiqet (copat janë drejt), prandaj forca e kthesës në ato kate bie.
+    /// </summary>
+    static void Stagger(ColumnStack s, (double Fu, double Fv)[] cranks, Urim r, List<string> log)
+    {
+        int n = s.Storeys.Count;
+        if (n < 2 || s.Inclined) return;
+        var per = new List<VBar>[n];
+        for (int i = 0; i < n; i++)
+        {
+            var st = s.Storeys[i];
+            per[i] = new();
+            foreach (var set in st.Col.Rebar.Where(x => x.Id.StartsWith($"{st.Col.Id}-L") && x.Partition == "G1-KOLONA" && !x.Comment.EndsWith("ankera")))
+                for (int k = 0; k < set.Count; k++)
+                {
+                    var loc = set.Curve.Select(q => s.Local(q + set.Offset(k))).ToList();
+                    if (loc.Count < 2) continue;
+                    int b0 = Math.Abs(loc[1].Z - loc[0].Z) < 1 ? 1 : 0;           // këmba në themel
+                    per[i].Add(new VBar { I = i, Set = set, Loc = loc, Base = b0, Xy = new P2(loc[b0].X, loc[b0].Y), Dia = (int)Math.Round(set.Dia) });
+                }
+        }
+        // vazhdimi drejt: shufra e katit sipër në të njëjtin vend me të njëjtin Ø
+        for (int i = 0; i + 1 < n; i++)
+            foreach (var b in per[i].Where(b => b.Set.Shape == "kthese"))
+            {
+                var m = per[i + 1].FirstOrDefault(u => !u.HasDown && u.Dia == b.Dia && (u.Xy - b.Xy).Len < 2);
+                if (m is null) continue;
+                b.Up = m; m.HasDown = true;
+            }
+        var chains = new List<List<VBar>>();
+        for (int i = 0; i < n; i++)
+            foreach (var b in per[i].Where(b => !b.HasDown && b.Up is not null))
+            {
+                var c = new List<VBar> { b };
+                while (c[^1].Up is { } u) c.Add(u);
+                chains.Add(c);
+            }
+        if (chains.Count == 0) return;
+
+        // grupet: rreth perimetrit, njëra pas tjetrës, për çdo kat ku fillon vargu
+        var group = new Dictionary<List<VBar>, int>(ReferenceEqualityComparer.Instance);
+        foreach (var gc in chains.GroupBy(c => c[0].I))
+        {
+            var sec = s.Storeys[gc.Key].Sec;
+            int j = 0;
+            foreach (var c in gc.OrderBy(c => sec.PerimeterParam(c[0].Xy))) group[c] = j++ % 2;
+        }
+
+        // bashkësitë që preken hiqen; shufrat e tyre jashtë vargjeve rikthehen një nga një siç ishin
+        var chained = new HashSet<VBar>(chains.SelectMany(c => c), ReferenceEqualityComparer.Instance);
+        var touched = new HashSet<RebarSet>(chained.Select(v => v.Set), ReferenceEqualityComparer.Instance);
+        var cnt = new int[n];
+        RebarSet New(int i, List<P3> loc, int d, string shape, int grp)
+        {
+            var st = s.Storeys[i];
+            var set = new RebarSet
+            {
+                Id = $"{st.Col.Id}-LG{++cnt[i]}", Dia = d, Count = 1, Shape = shape,
+                Curve = s.Follow(loc.Select(q => s.Global(q.X, q.Y, q.Z)).ToList()),
+                Comment = $"{st.Col.Mark} {st.BaseName}".Trim(), Partition = "G1-KOLONA", Group = grp,
+            };
+            FixLength(set, r);
+            if (set.Length > r.MaxBarLength)
+                log.Add($"Kolona te {s.Where} {st.BaseName}: copa {set.Length:0} mm > 12 m – shto një mbivendosje.");
+            st.Col.Rebar.Add(set);
+            return set;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            foreach (var v in per[i].Where(v => touched.Contains(v.Set) && !chained.Contains(v)))
+                New(i, v.Loc, v.Dia, v.Set.Shape, 0);
+            s.Storeys[i].Col.Rebar.RemoveAll(x => touched.Contains(x));
+        }
+
+        int Owner(double z)
+        {
+            for (int i = n - 1; i >= 0; i--) if (z >= s.Storeys[i].Z0 - 1) return i;
+            return 0;
+        }
+        foreach (var c in chains)
+        {
+            int g = group[c], d = c[0].Dia;
+            double l0 = r.Lap(d);
+            var first = c[0]; var last = c[^1];
+            var head = first.Loc.Take(first.Base).ToList();                  // këmba (nëse ka)
+            double zBot = first.Loc[first.Base].Z;
+            var tail = last.Loc.Skip(last.Base + 1).ToList();               // kthesa ose kthimi në majë
+            double zEnd = tail.Count > 0 ? tail[0].Z : last.Loc[^1].Z;
+            var xy = first.Xy;
+            // vendet e mundshme të mbivendosjes: në mes të lartësisë së lirë të çdo kati të vargut
+            var cand = new List<(int J, double A)>();
+            for (int j = 0; j < c.Count; j++)
+            {
+                var st = s.Storeys[c[j].I];
+                double clear = st.Height - st.JointDepth;
+                double a = st.Z0 + Num.Round(Math.Max(0, (clear - l0) / 2), 50);
+                if (a > zBot + 1000 && a + l0 < zEnd - 300) cand.Add((j, a));
+            }
+            var laps = cand.Where(x => x.J % 2 == g).Select(x => x.A).ToList();
+            // copë më e gjatë se 12 m: shto mbivendosje në një kat të ndërmjetëm
+            double extra = (head.Count > 0 ? (head[0] - first.Loc[first.Base]).Len : 0) + 600;
+            for (int guard = 0; guard < 20; guard++)
+            {
+                var st0 = new List<double> { zBot }; st0.AddRange(laps);
+                var en0 = laps.Select(a => a + l0).ToList(); en0.Add(zEnd);
+                int bad = Enumerable.Range(0, st0.Count).FirstOrDefault(q => en0[q] - st0[q] + extra > r.MaxBarLength, -1);
+                if (bad < 0) break;
+                var add = cand.Where(x => x.A > st0[bad] + 1000 && x.A + l0 < en0[bad] - 1000 && !laps.Contains(x.A))
+                              .OrderBy(x => Math.Abs(x.A - (st0[bad] + en0[bad]) / 2)).FirstOrDefault();
+                if (add.A == 0) break;
+                laps.Add(add.A); laps.Sort();
+            }
+            int pieces = laps.Count + 1;
+            for (int q = 0; q < pieces; q++)
+            {
+                double za = q == 0 ? zBot : laps[q - 1];
+                double zb = q == laps.Count ? zEnd : laps[q] + l0;
+                var pts = new List<P3>();
+                if (q == 0) pts.AddRange(head);
+                pts.Add(new P3(xy.X, xy.Y, za));
+                pts.Add(new P3(xy.X, xy.Y, zb));
+                bool top = q == pieces - 1;
+                if (top) pts.AddRange(tail.Skip(1));
+                bool foot = q == 0 && head.Count > 0, hook = top && last.Set.Shape != "kthese" && tail.Count > 1;
+                string shape = top && last.Set.Shape == "kthese" ? "kthese" : foot && hook ? "U" : foot || hook ? "L" : "drejt";
+                New(q == 0 ? first.I : Owner(za), pts, d, shape, g + 1);
+            }
+        }
+        // kthesa mbi soletë mbetet vetëm ku vargu ndërpritet (reduktim) ose shufra s'ka vazhdim drejt
+        for (int i = 0; i < n; i++)
+            if (!per[i].Any(b => b.Set.Shape == "kthese" && (b.Up is null)))
+                cranks[i] = (0, 0);
     }
 
     public const string CapitalPartition = "G1-KAPITEL";
@@ -680,6 +837,13 @@ public static class ColumnDetailer
         // EC8 5.6.3(3)(4): në mbivendosje s ≤ min(h/4; 100) dhe Ast ≥ s·dbL/50 (me Ø-në përfundimtare të stafës)
         if (lap > 0)
             z = z with { SLap = Math.Min(z.SCrit, ColumnDesign.LapSpacing(st.Sec.MinDim, lz!.Value.DbL, d, r)) };
+        // mbivendosjet e copave të zhvendosura në mes të katit (Objekti D): i njëjti hap në gjithë mbivendosjen;
+        // kur mbivendosja hyn në zonën kritike, edhe hapi kritik ulet
+        var mids = Columns.MidLaps(s, idx0)
+                          .Select(ml => (ml.Z0, ml.Z1, S: Math.Min(z.SNormal, ColumnDesign.LapSpacing(st.Sec.MinDim, ml.DbL, d, r)))).ToList();
+        foreach (var ml in mids)
+            if (ml.Z0 < st.Z0 + z.Lcr + r.FirstStirrup || ml.Z1 > st.Z1 - st.JointDepth - z.Lcr)
+                z = z with { SCrit = Math.Min(z.SCrit, ml.S) };
         // kthesa nën soletë: hapi lart që forca tërthore të mbahet nga stafat ±150 mm rreth kthesës
         double sTop = z.SCrit;
         if (crank.Fu > 0 || crank.Fv > 0)
@@ -796,7 +960,21 @@ public static class ColumnDetailer
         else
         {
             if (zones.Count == 0) zones.Add((zA, e1, z.SCrit));
-            zones.Add((e1 + z.SNormal, e1 + c2 * z.SNormal, z.SNormal));
+            // mesi me hapin normal; mbivendosjet në mes të katit me hapin e tyre
+            double cur = e1;
+            foreach (var ml in mids.Where(x => x.Z1 > e1 && x.Z0 < s3).OrderBy(x => x.Z0))
+            {
+                // mes zonës së dendur dhe mbivendosjes më pak se tre hapa normalë: zona e dendur vazhdon pa ndërprerje
+                // (një zonë normale me 1–2 stafa vetëm sa copëton krehrin)
+                int cn = (int)Math.Floor((ml.Z0 - cur - 1e-6) / z.SNormal);
+                if (cn >= 3) { zones.Add((cur + z.SNormal, cur + cn * z.SNormal, z.SNormal)); cur += cn * z.SNormal; }
+                double lt = Math.Min(ml.Z1, s3 - ml.S);
+                if (s3 - lt < 3 * z.SNormal + 1) lt = s3 - ml.S;
+                int cl = (int)Math.Ceiling((lt - cur) / ml.S - 1e-9);
+                if (cl >= 1) { zones.Add((cur + ml.S, cur + cl * ml.S, ml.S)); cur += cl * ml.S; }
+            }
+            int cm = (int)Math.Floor((s3 - cur - 1e-6) / z.SNormal);
+            if (cm >= 1) zones.Add((cur + z.SNormal, cur + cm * z.SNormal, z.SNormal));
             zones.AddRange(topZones);
         }
 

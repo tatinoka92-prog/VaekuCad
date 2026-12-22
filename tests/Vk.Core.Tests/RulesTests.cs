@@ -207,10 +207,13 @@ public class RulesTests
     [Fact]
     public void Detailer_ColumnsFollowUrimRules()
     {
+        // mënyra kat për kat (kthesë 1:6 + mbivendosje mbi soletë); Objekti D ka testin e vet më poshtë
         var p = Demo.Build();
         var log = new List<string>();
-        Pipeline.Detail(p, R, log);
-        var r = R.For(p.Info);
+        var r0 = R.WithStirrup(R.StirrupDia);
+        r0.ColumnVertStagger = false;
+        Pipeline.Detail(p, r0, log);
+        var r = r0.For(p.Info);
         var stacks = Columns.Stacks(p, r);
         Assert.Equal(12, stacks.Count);
         foreach (var s in stacks)
@@ -248,6 +251,69 @@ public class RulesTests
                 for (int k = 1; k < zs.Count; k++) Assert.True(zs[k] - zs[k - 1] <= R.StirrupNormalMax + 1, $"boshllëk {zs[k] - zs[k - 1]}");
             }
         }
+    }
+
+    /// <summary>
+    /// Opsioni i Objektit D (K-08, <see cref="Urim.ColumnVertStagger"/> = true): vertikalet në dy grupe ○ ◐ që alternojnë rreth perimetrit, copa të gjata (≤ 12 m, me numra fiks)
+    /// nëpër katet ku vija vazhdon drejt; mbivendosja l0 në mes të katit, grupet në kate të ndryshme – në asnjë prerje nuk
+    /// mbivendosen të gjitha shufrat. Copa e parë fillon në themel; çdo prerje ka të gjitha shufrat; stafat e dendura në
+    /// mbivendosje (EC8 5.6.3(3)c) dhe kontrolli i kalon.
+    /// </summary>
+    [Fact]
+    public void Detailer_ColumnsStaggerLikeObjektiD()
+    {
+        var p = Demo.Build();
+        var log = new List<string>();
+        var r0 = R.WithStirrup(R.StirrupDia);
+        r0.ColumnVertStagger = true;                        // opsioni; Urimi përdor shufra kat për kat
+        Pipeline.Detail(p, r0, log);
+        var r = r0.For(p.Info);
+        var checks = Checker.Run(p, r);
+        foreach (var s in Columns.Stacks(p, r))
+        {
+            var pieces = s.Storeys.SelectMany(t => t.Long).Where(x => x.Group > 0).ToList();
+            Assert.NotEmpty(pieces);
+            Assert.Equal(new[] { 1, 2 }, pieces.Select(x => x.Group).Distinct().OrderBy(g => g));
+            foreach (var x in pieces)
+            {
+                Assert.True(x.BarLength <= r.MaxBarLength, $"{s.Where}: copë {x.BarLength} > 12 m");
+                Assert.Equal(0, x.BarLength % r.LengthStep, 3);
+                Assert.Contains(x.Shape, new[] { "drejt", "L", "U", "kthese" });
+            }
+            // copat që fillojnë në themel kanë këmbë
+            Assert.Contains(pieces, x => x.Curve.Min(q => q.Z) < s.FoundTop && x.Shape is "L" or "U");
+            int n0 = Columns.BarsAt(s, s.Storeys[0], Columns.CutZ(s.Storeys[0], r)).Count;
+            for (int i = 0; i < s.Storeys.Count; i++)
+            {
+                var st = s.Storeys[i];
+                // të gjitha shufrat në prerje (një herë secila, edhe kur kalojnë katin)
+                var at = Columns.BarsAt(s, st, Columns.CutZ(st, r));
+                Assert.True(at.Count >= 4, $"{s.Where} {st.BaseName}: {at.Count} shufra");
+                Assert.Equal(at.Count, at.Select(b => (Math.Round(b.At.X), Math.Round(b.At.Y))).Distinct().Count());
+                foreach (var m in Columns.MidLaps(s, i))
+                {
+                    Assert.True(m.Z1 - m.Z0 >= r.Lap(m.DbL) - 1, $"{s.Where} {st.BaseName}: mbivendosja {m.Z1 - m.Z0:0} < l0");
+                    Assert.True(m.Z0 > st.Z0 + 300 && m.Z1 < st.Z1 - st.JointDepth, $"{s.Where} {st.BaseName}: mbivendosja jo në mes të katit");
+                    // vetëm një grup mbivendoset në këtë zonë: copat që fillojnë aty janë të një grupi dhe ≤ gjysma e shufrave
+                    var starting = pieces.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - m.Z0) < 2).ToList();
+                    Assert.Single(starting.Select(x => x.Group).Distinct());
+                    Assert.True(starting.Sum(x => x.Count) <= (at.Count + 1) / 2, $"{s.Where} {st.BaseName}: mbivendosen {starting.Sum(x => x.Count)} nga {at.Count}");
+                    // stafat në mbivendosje: s ≤ min(h/4, 100)
+                    double lim = Math.Min(st.Sec.MinDim / 4, 100);
+                    var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, x.Count).Select(k => x.Curve.Min(q => q.Z) + x.Offset(k).Z))
+                                        .Distinct().OrderBy(z => z).ToList();
+                    for (int k = 1; k < zs.Count; k++)
+                        if ((zs[k] + zs[k - 1]) / 2 > m.Z0 && (zs[k] + zs[k - 1]) / 2 < m.Z1)
+                            Assert.True(zs[k] - zs[k - 1] <= lim + 1, $"{s.Where} {st.BaseName}: hapi {zs[k] - zs[k - 1]:0} > {lim:0} në mbivendosje");
+                    var c = checks.Single(x => x.Cat == Cat.Column && x.Where == s.Where && x.Level == st.BaseName);
+                    Assert.Contains(c.Lines, l => l.Name.StartsWith("Mbivendosja e copave në mes të katit") && l.Ok);
+                    Assert.Contains(c.Lines, l => l.Name.StartsWith("Hapi i stafave në mbivendosjen e copave") && l.Ok);
+                }
+            }
+            Assert.True(n0 >= 4);
+            Assert.Contains(Enumerable.Range(0, s.Storeys.Count), i => Columns.MidLaps(s, i).Count > 0);
+        }
+        Assert.All(checks.Where(c => c.Cat == Cat.Column), c => Assert.Equal(Status.Ok, c.Status));
     }
 
     [Fact]

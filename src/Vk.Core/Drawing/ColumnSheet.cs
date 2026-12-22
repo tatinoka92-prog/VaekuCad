@@ -20,6 +20,8 @@ namespace Vk.Core.Drawing;
 public static class ColumnSheet
 {
     const double Gap = 8;
+    /// <summary>Hapi i rreshtave të legjendës pranë prerjes (flluska Ø4 mm).</summary>
+    const double LegendPitch = 5.5;
     /// <summary>Lartësia e slotit të tabelës përmbledhëse (deri 5 diametra).</summary>
     const double SummarySlot = 48;
 
@@ -57,7 +59,8 @@ public static class ColumnSheet
             return v;
         }
         string title = $"ELEMENTI – KOLONA {g.Mark}";
-        var table = Blocks.BarTable(sched, title, codes: r.ShapeCodes);
+        // tabela me rreshta 9.5 mm; kur fleta nuk nxë, provohet me rreshta 8 mm para fletës më të madhe
+        var tables = new[] { Blocks.BarTable(sched, title, codes: r.ShapeCodes), Blocks.BarTable(sched, title, codes: r.ShapeCodes, rowH: 8) };
         var sum = Blocks.SummaryTable(sched);
         var notes = Notes(p, g, r);
         string where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
@@ -73,11 +76,12 @@ public static class ColumnSheet
         // Gjerësia e VENDNDODHJES është fikse për formatin, që blloqet të rrinë në të njëjtin vend në çdo fletë.
         var tries = new[] { 50, 75, 100 }
             .SelectMany(es => fmts.Where(f => es < 100 || f.Name == Formats.A0V.Name || forced is not null)
-                .SelectMany(f => SecFor(es).SelectMany(sc => new[] { 2, 0, 1 }.Select(mode => (f, mode, es, sc)))))
+                .SelectMany(f => SecFor(es).SelectMany(sc => new[] { 0, 1 }.SelectMany(ti => new[] { 2, 0, 1 }.Select(mode => (f, mode, es, sc, ti))))))
             .ToArray();
         Sheet? sheet = null;
-        foreach (var (fmt, mode, es, sc) in tries)
+        foreach (var (fmt, mode, es, sc, ti) in tries)
         {
+            var table = tables[ti];
             var a = fmt.Area;
             var (elev, cutY) = ElevAt(es);
             double ew = ElevSlotW(fmt, elev.Extents.W);
@@ -304,8 +308,10 @@ public static class ColumnSheet
         }
         // shufrat: pika të zeza
         var bars = Columns.BarsAt(s, st, c.Z);
+        // Objekti D: shufrat e grupeve ○ ◐ (copat e zhvendosura) me simbolin e grupit
         foreach (var b in bars)
-            d.Add(new Circle(new P2(b.At.X * k, b.At.Y * k), Math.Max(0.5, b.Dia / 2 * k), Layers.BarDot, true));
+            if (b.Set.Group > 0) WallSheet.GroupMark(d, new P2(b.At.X * k, b.At.Y * k), Math.Max(0.8, b.Dia / 2 * k), b.Set.Group);
+            else d.Add(new Circle(new P2(b.At.X * k, b.At.Y * k), Math.Max(0.5, b.Dia / 2 * k), Layers.BarDot, true));
 
         // kuotat: zinxhiri i pjesëve poshtë + gjithsej, majtas lartësia
         if (sec.Kind == ShapeKind.Circle)
@@ -336,12 +342,20 @@ public static class ColumnSheet
         // legjenda: shufrat sipas pozicionit + stafat
         double lx = sb.MaxX + 5, ly = sb.MaxY;
         double legendW = 0;
-        foreach (var grp in bars.GroupBy(b => g.PosOf.TryGetValue(b.Set, out var pn) ? pn : 0).OrderBy(q => q.Key))
+        bool grouped = bars.Any(b => b.Set.Group > 0);
+        // "○ ⑩ 5Ø18": grupi, pozicioni, sasia; copat standarde të të dy grupeve kanë të njëjtin pozicion: "○◐ ⑩ 10Ø18"
+        var byPos = bars.GroupBy(b => g.PosOf.TryGetValue(b.Set, out var pn) ? pn : 0)
+                        .Select(q => (Key: q.Key, Bars: q.ToList(), Gs: q.Select(b => b.Set.Group).Where(x => x > 0).Distinct().OrderBy(x => x).ToList()))
+                        .OrderBy(q => q.Gs.Count == 0 ? 9 : q.Gs[0]).ThenBy(q => q.Key).ToList();
+        double gx = !grouped ? 0 : byPos.Any(q => q.Gs.Count > 1) ? 5.6 : 3.2;
+        foreach (var (key, grpBars, gsr) in byPos)
         {
-            d.Bubble(new P2(lx + 2, ly - 2), grp.Key);
-            var t = d.T(new P2(lx + 5.5, ly - 2), 2.2, $"{grp.Count()}Ø{Num.F(grp.First().Dia)}", Layers.Text, HA.Left, VA.Middle);
-            legendW = Math.Max(legendW, 5.5 + t.Width);
-            ly -= 6;
+            var grp = grpBars;
+            for (int m = 0; m < gsr.Count; m++) WallSheet.GroupMark(d, new P2(lx + 1.2 + m * 2.4, ly - 2), 1.0, gsr[m]);
+            d.Bubble(new P2(lx + 2 + gx, ly - 2), key);
+            var t = d.T(new P2(lx + 5.5 + gx, ly - 2), 2.2, $"{grp.Count()}Ø{Num.F(grp.First().Dia)}", Layers.Text, HA.Left, VA.Middle);
+            legendW = Math.Max(legendW, 5.5 + gx + t.Width);
+            ly -= LegendPitch;
         }
         var zs = Columns.StirrupZones(st);
         string spac = string.Join("-", zs.Select(z => z.S).Distinct().OrderBy(v => v).Select(v => Num.F(v / 10, "0.#")));
@@ -352,7 +366,7 @@ public static class ColumnSheet
             d.Bubble(new P2(lx + 2, ly - 2), pos);
             var t = d.T(new P2(lx + 5.5, ly - 2), 2.2, $"{(set.IsSpiral ? "Sp" : "St")}Ø{Num.F(set.Dia)}/{spac}", Layers.Text, HA.Left, VA.Middle);
             legendW = Math.Max(legendW, 5.5 + t.Width);
-            ly -= 6;
+            ly -= LegendPitch;
         }
         // grepat e stafës së parë janë në qoshen e vizatuar; stafat e tjera i kanë në qoshen tjetër (alternim)
         if (stirPos.Any(h => h.Set.HooksAlternate))
@@ -361,7 +375,7 @@ public static class ColumnSheet
             var t = d.T(new P2(lx, ly - 1.5), 1.6, round ? "mbivendosjet alternohen" : "grepat alternohen në qoshe", Layers.Text, HA.Left, VA.Middle);
             var t2 = d.T(new P2(lx, ly - 3.8), 1.6, "nga stafa në stafë", Layers.Text, HA.Left, VA.Middle);
             legendW = Math.Max(legendW, Math.Max(t.Width, t2.Width));
-            ly -= 6;
+            ly -= LegendPitch;
         }
         if (sec.Steel is { } sl)
         {
@@ -371,7 +385,7 @@ public static class ColumnSheet
             d.Add(new PLine(ic, true, Layers.Steel));
             var t = d.T(new P2(lx + 5.5, ly - 2), 2.2, $"{sl.Prof.Name} {sl.GradeFor(r.ProfileSteel)}", Layers.Text, HA.Left, VA.Middle);
             legendW = Math.Max(legendW, 5.5 + t.Width);
-            ly -= 6;
+            ly -= LegendPitch;
         }
 
         // skicat e stafave në të njëjtën shkallë, nga e majta në të djathtë, rreshta poshtë kur nuk nxënë;
@@ -659,9 +673,14 @@ public static class ColumnSheet
             d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, $"TRA TRANSFERUES {Num.F(tbm.B / 10)}x{Num.F(tbm.H / 10)}",
                 Layers.Text, HA.Center, VA.Top);
 
-        double xDim = -Math.Max(fw, sideL + 6);  // zinxhirët e zonave: jashtë soletës dhe themelit
-        double xLev = xDim - 31;                 // shenjat e niveleve
+        double xDim = -Math.Max(fw, sideL + 6);  // lartësia e kateve: majtas, jashtë soletës dhe themelit
+        double xLev = xDim - 15;                 // shenjat e niveleve
         const double laneW = 10;                 // hapi i korsive: i njëjtë për të gjitha shufrat
+        // djathtas (si Objekti D, K-08): zinxhiri i zonave të stafave, krehri "StØ8/10 – StØ8/20", pastaj korsitë
+        double swMax = s.Storeys.Max(t => Math.Max(wmax + 10, CapHalf(t) + 6));
+        double xZ = Math.Max(sideR + 3, swMax + 3), xHc = xZ + 6;
+        // Objekti D: copat e zhvendosura në korsitë e grupeve ○ ◐ me zinxhirin ku fillon dhe mbaron çdo copë
+        bool stag = s.Storeys.Any(t => t.Long.Any(x => x.Group > 0));
 
         List<P2> Shape(RebarSet set)
         {
@@ -675,9 +694,11 @@ public static class ColumnSheet
         }
         double footLeft = s.Storeys.SelectMany(st => st.Long).Where(x => g.PosOf.ContainsKey(x))
                                .Select(x => -Shape(x).Min(q => q.X)).DefaultIfEmpty(0).Max();
-        double laneX0 = Math.Max(sideR + 17, fw + 1.5 + footLeft);
+        // korsitë e grupeve: këmbët dhe grepat kthehen djathtas, prandaj korsia e parë nuk lë vend majtas për to
+        double laneX0 = stag ? Math.Max(xHc + 6, fw + 1.5) : Math.Max(xHc + 7, fw + 1.5) + footLeft;
         double laneMax = laneX0;
 
+        var drawn = new List<(double X, double Lo, double Hi)>();   // shufrat e vizatuara në korsi (kat për kat)
         var levels = new List<double>();
         void Lvl(double z, string name)
         {
@@ -770,6 +791,7 @@ public static class ColumnSheet
             }
             // stafat
             var zset = new HashSet<long>();
+            var comb = new List<double>();
             double ex0 = lo * 0.8, ex1 = hi * 0.8;
             if (st.Stirrups.Count > 0)
             {
@@ -781,6 +803,7 @@ public static class ColumnSheet
                 {
                     double z = set.Curve[0].Z + set.Offset(j).Z;
                     if (!zset.Add((long)Math.Round(z / 5))) continue;
+                    comb.Add(z);
                     // spiralja: gjysma e përparme e spirës duket si vijë e pjerrët me ngritje s/2
                     double z2 = set.IsSpiral && j < set.Count - 1 ? z + set.Spacing / 2 : z;
                     d.L(new P2(ex0 + D(z), Y(z)), new P2(ex1 + D(z2), Y(z2)), Layers.BarThin);
@@ -794,31 +817,135 @@ public static class ColumnSheet
             bnd.Add(st.Z1);
             for (int j = 0; j + 1 < bnd.Count; j++)
             {
-                d.Add(new Dim(new P2(xDim, Y(bnd[j + 1])), new P2(xDim, Y(bnd[j])), -4, es, Layers.Dim));
+                d.Add(new Dim(new P2(xZ, Y(bnd[j + 1])), new P2(xZ, Y(bnd[j])), 0, es, Layers.Dim));
                 if (j >= zones.Count) continue;
-                double ym = (Y(bnd[j]) + Y(bnd[j + 1])) / 2;
-                if (Y(bnd[j + 1]) - Y(bnd[j]) >= 2.2)
-                    d.T(new P2(xDim - 7.5, ym), 1.6, $"Ø{Num.F(zones[j].Dia)}/{Num.F(zones[j].S / 10, "0.#")}", Layers.Text, HA.Right, VA.Middle);
+                string tx = $"StØ{Num.F(zones[j].Dia)}/{Num.F(zones[j].S / 10, "0.#")}";
+                if (Y(bnd[j + 1]) - Y(bnd[j]) >= tx.Length * 1.05 + 1)
+                    d.T(new P2(xHc + 3.6, (Y(bnd[j]) + Y(bnd[j + 1])) / 2), 1.6, tx, Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
             }
-            d.Add(new Dim(new P2(xDim, Y(st.Z1)), new P2(xDim, Y(st.Z0)), -20, es, Layers.Dim));
+            // krehri: një dhëmb për çdo stafë
+            d.L(new P2(xHc, yb), new P2(xHc, yt), Layers.Thin);
+            foreach (var zz in comb) d.L(new P2(xHc, Y(zz)), new P2(xHc + 1.4, Y(zz)), Layers.Thin);
+            // lartësia e katit majtas
+            d.Add(new Dim(new P2(xDim, Y(st.Z1)), new P2(xDim, Y(st.Z0)), -4, es, Layers.Dim));
 
+            if (stag) continue;
             // korsitë: forma e shufrës për çdo pozicion të katit
             var posSets = st.Long.Where(x => g.PosOf.ContainsKey(x)).GroupBy(x => g.PosOf[x]).OrderBy(x => x.Key).ToList();
             for (int j = 0; j < posSets.Count; j++)
             {
                 var set = posSets[j].First();
-                int n = posSets[j].Sum(x => x.Count);
                 double lx = laneX0 + (2 * j + (i % 2)) * laneW;
                 laneMax = Math.Max(laneMax, lx + laneW);
-                var pts = Shape(set).Select(q => new P2(lx + q.X, q.Y)).ToList();
-                d.Add(new PLine(pts, false, Layers.Bar));
-                int best = 1; double bl = 0;
-                for (int m = 1; m < pts.Count; m++) { double l = (pts[m] - pts[m - 1]).Len; if (l > bl) { bl = l; best = m; } }
-                var a = pts[best - 1]; var b = pts[best];
-                double yl = Math.Min(a.Y, b.Y) + 4;
-                double xl = lx + 3.6;
-                d.Bubble(new P2(xl, yl), g.PosOf[set]);
-                d.T(new P2(xl, yl + 3), 2.0, $"{n}Ø{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle, Math.PI / 2);
+                LaneBar(set, posSets[j].Sum(x => x.Count), lx, g.PosOf[set], 4);
+                drawn.Add((lx, set.Curve.Min(q => q.Z), set.Curve.Max(q => q.Z)));
+            }
+        }
+
+        // zinxhiri djathtas korsive: ku fillon dhe ku mbaron çdo shufër (këmba në themel, soleta, l0 mbi soletë, maja)
+        if (!stag && drawn.Count > 0)
+        {
+            double xc = laneMax + 2;
+            var zs = new List<double>();
+            foreach (var z in drawn.SelectMany(q => new[] { q.Lo, q.Hi }).OrderBy(z => z))
+                if (zs.Count == 0 || z - zs[^1] > 25) zs.Add(z);
+            for (int j = 0; j + 1 < zs.Count; j++)
+                d.Add(new Dim(new P2(xc, Y(zs[j + 1])), new P2(xc, Y(zs[j])), 0, es, Layers.Dim));
+            // vija e hollë nga skaji i shufrës më të djathtë në atë kuotë te zinxhiri
+            foreach (var z in zs)
+            {
+                var near = drawn.Where(q => Math.Abs(q.Lo - z) <= 25 || Math.Abs(q.Hi - z) <= 25).ToList();
+                if (near.Count == 0) continue;
+                d.L(new P2(near.Max(q => q.X) + 0.8, Y(z)), new P2(xc + 1, Y(z)), Layers.Dim);
+            }
+            laneMax = xc + 4;
+        }
+
+        // forma e shufrës në korsi + flluska dhe "nØd L=" të rrotulluar (lift = sa lart nga fundi i pjesës më të gjatë)
+        void LaneBar(RebarSet set, int n, double lx, int nr, double lift, bool right = false)
+        {
+            var sh = Shape(set);
+            if (right && sh.Min(q => q.X) < -0.1) sh = sh.Select(q => new P2(-q.X, q.Y)).ToList();
+            var pts = sh.Select(q => new P2(lx + q.X, q.Y)).ToList();
+            d.Add(new PLine(pts, false, Layers.Bar));
+            int best = 1; double bl = 0;
+            for (int m = 1; m < pts.Count; m++) { double l = (pts[m] - pts[m - 1]).Len; if (l > bl) { bl = l; best = m; } }
+            var a = pts[best - 1]; var b = pts[best];
+            double yl = Math.Min(a.Y, b.Y) + Math.Min(lift, bl * 0.45);
+            double xl = lx + 3.6;
+            d.Bubble(new P2(xl, yl), nr);
+            d.T(new P2(xl, yl + 3), 2.0, $"{n}Ø{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle, Math.PI / 2);
+        }
+
+        if (stag)
+        {
+            // korsitë e grupeve: copat e çdo grupi njëra mbi tjetrën; copat që mbivendosen në nën-korsi fqinje;
+            // zinxhiri djathtas jep ku fillon dhe ku mbaron çdo copë (mbivendosjet l0 dhe pjesët ndërmjet)
+            var all = s.Storeys.SelectMany(t => t.Long).Distinct().Where(x => g.PosOf.ContainsKey(x)).ToList();
+            var pcs = all.GroupBy(x => (G: x.Group, P: g.PosOf[x], Z: Math.Round(x.Curve.Min(q => q.Z) / 10)))
+                         .Select(q => (G: q.Key.G, Set: q.First(), N: q.Sum(x => x.Count), Pos: q.Key.P,
+                                       Lo: q.First().Curve.Min(c => c.Z), Hi: q.First().Curve.Max(c => c.Z)))
+                         .OrderBy(q => q.Lo).ThenBy(q => q.Pos).ToList();
+            double lapMax = all.Max(x => r.Lap((int)x.Dia));
+            bool Fits((double Lo, double Hi) a, (double Lo, double Hi) b) => Math.Min(a.Hi, b.Hi) - Math.Max(a.Lo, b.Lo) <= 1.6 * lapMax;
+            // copat kat për kat (pa grup, p.sh. kati me ndryshim Ø ose reduktim nga të dy anët) futen në korsinë ○ ose ◐
+            // ku takojnë copat e tjera vetëm te mbivendosjet; përndryshe marrin korsi më vete
+            var laneOf = pcs.ToDictionary(q => q, q => q.G);
+            var gpos = pcs.Where(q => q.G > 0).Select(q => q.G).Distinct().OrderBy(x => x).ToList();
+            var used = gpos.ToDictionary(x => x, _ => 0);
+            foreach (var q in pcs.Where(q => q.G == 0))
+            {
+                var ok = gpos.Where(gr => pcs.Where(o => laneOf[o] == gr && !o.Equals(q)).All(o => Fits((q.Lo, q.Hi), (o.Lo, o.Hi))))
+                             .OrderBy(gr => used[gr]).ThenBy(gr => gr).ToList();
+                if (ok.Count == 0) continue;
+                laneOf[q] = ok[0]; used[ok[0]]++;
+            }
+            var gs = laneOf.Values.Distinct().OrderBy(x => x == 0 ? 9 : x).ToList();
+            double lx0 = laneX0;
+            foreach (var gr in gs)
+            {
+                var pieces = pcs.Where(q => laneOf[q] == gr).ToList();
+                var subs = new List<List<(double Lo, double Hi)>>();
+                var at = new int[pieces.Count];
+                for (int pi = 0; pi < pieces.Count; pi++)
+                {
+                    var pc = pieces[pi];
+                    int c = 0;
+                    while (c < subs.Count && subs[c].Any(o => pc.Lo < o.Hi - 1 && pc.Hi > o.Lo + 1)) c++;
+                    if (c == subs.Count) subs.Add(new());
+                    subs[c].Add((pc.Lo, pc.Hi));
+                    at[pi] = c;
+                }
+                // copat që ndodhen krah për krah (jo vetëm te mbivendosja) duan hap më të madh për etiketat
+                bool parallel = Enumerable.Range(0, pieces.Count).Any(a => Enumerable.Range(0, pieces.Count)
+                    .Any(b => at[a] != at[b] && !Fits((pieces[a].Lo, pieces[a].Hi), (pieces[b].Lo, pieces[b].Hi))));
+                double step = parallel ? 6.5 : 3.0;
+                for (int pi = 0; pi < pieces.Count; pi++)
+                    LaneBar(pieces[pi].Set, pieces[pi].N, lx0 + at[pi] * step, pieces[pi].Pos, r.Lap((int)pieces[pi].Set.Dia) * k + 3, true);
+                double xc = lx0 + (subs.Count - 1) * step + 9;
+                var zs = new List<double>();
+                foreach (var z in pieces.SelectMany(q => new[] { q.Lo, q.Hi }).OrderBy(z => z))
+                    if (zs.Count == 0 || z - zs[^1] > 5) zs.Add(z);
+                for (int j = 0; j + 1 < zs.Count; j++)
+                    d.Add(new Dim(new P2(xc, Y(zs[j + 1])), new P2(xc, Y(zs[j])), 0, es, Layers.Dim));
+                // vija e hollë nga skaji i copës te zinxhiri
+                for (int pi = 0; pi < pieces.Count; pi++)
+                    foreach (var z in new[] { pieces[pi].Lo, pieces[pi].Hi })
+                        d.L(new P2(lx0 + at[pi] * step + 0.8, Y(z)), new P2(xc + 1, Y(z)), Layers.Dim);
+                if (gr > 0) WallSheet.GroupMark(d, new P2(lx0 + 1.5, Y(s.Top) + 4), 0.9, gr);
+                laneMax = Math.Max(laneMax, xc + 5);
+                lx0 = xc + 6;
+            }
+            // legjenda: "KOLONA K1 – grupet e vertikaleve: ○ 5Ø18  ◐ 5Ø18" (shufrat te prerja e katit të parë)
+            var st0 = s.Storeys[0];
+            var bars0 = Columns.BarsAt(s, st0, Columns.CutZ(st0, r));
+            double ly = Y(s.Top) + 9.5, gx = laneX0;
+            d.T(new P2(laneX0, ly + 4), 1.8, $"{s.Mark.ToUpperInvariant()} – grupet e vertikaleve", Layers.Text, HA.Left, VA.Middle);
+            foreach (var gb in bars0.Where(b => b.Set.Group > 0).GroupBy(b => b.Set.Group).OrderBy(q => q.Key))
+            {
+                WallSheet.GroupMark(d, new P2(gx + 1, ly), 0.9, gb.Key);
+                d.T(new P2(gx + 2.8, ly), 1.8, $"{gb.Count()}Ø{Num.F(gb.First().Dia)}", Layers.Text, HA.Left, VA.Middle);
+                gx += 16;
             }
         }
 

@@ -55,6 +55,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
   - **kolona e pjerrët** (shufrat sipas boshtit, stafat horizontale me hap s·cosθ);
   - **kolona me konsol** (EC2 J.3: sythe U, lidhëse k1/k2, nyjet, pamja dhe plani 1:20).
   - Gjithçka përshkruhet te `docs/KOLONAT_MODELET.md` §4a.
+- **Pamja (dhjetor 2026):** shufrat kat për kat (l0 ≈ 1 m mbi soletë, pa mbivendosje në mes të kolonës), krehri i stafave me zonat djathtas kolonës, zinxhiri ku fillon e mbaron çdo shufër; opsioni Objekti D me grupe ○ ◐ (`columnVertStagger`) – `docs/KOLONAT_MODELET.md` §4c.
 - **Stafat:**
   - zonat lcr, mes, mbivendosje dhe nyje;
   - në mbivendosje s ≤ min(h/4; 100) dhe Ast ≥ s·dbL/50 (EC8 5.6.3);

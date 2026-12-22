@@ -326,7 +326,14 @@ public class ModelsTests
                 var c = ch.Single(x => x.Cat == Cat.Column && x.Where == s.Where && x.Level == st.BaseName);
                 var lz = Columns.LapZone(s, i);
                 if (i == 0) { Assert.Null(lz); continue; }
-                Assert.NotNull(lz);
+                // Objekti D: copat që vazhdojnë drejt mbivendosen në mes të katit (testi në RulesTests); mbi soletë
+                // mbivendosje ka vetëm ku fillojnë shufra (reduktim, ndryshim Ø, kolonë me kthesë)
+                if (lz is null)
+                {
+                    Assert.Contains(s.Storeys.SelectMany(t => t.Long), x => x.Group > 0);
+                    Assert.DoesNotContain(s.Storeys.SelectMany(t => t.Long), x => Math.Abs(x.Curve.Min(q => q.Z) - st.Z0) < 300);
+                    continue;
+                }
                 var (top, dbl) = lz!.Value;
                 Assert.True(top - st.Z0 >= R.Lap(dbl) - 1, $"{s.Where} {st.BaseName}: mbivendosja {top - st.Z0:0} < l0");
                 double lim = Math.Min(st.Sec.MinDim / 4, 100);   // h = përmasa më e vogël e prerjes (e zbrazëta: e jashtme)
@@ -583,7 +590,10 @@ public class ModelsTests
         // Npl,Rd me dorë për 50x50 + HEB300: Aa·355 + 0.85·Ac·fcd + As·fyd
         var top = cols.First(c => c.Level == "KATI 4");
         var col = p.Elements.First(e => e.Cat == Cat.Column && e.Type == "K çelik–beton" && e.BaseLevel == "KATI 4");
-        double asP = col.Rebar.Where(x => x.Id.Contains("-L")).Sum(x => x.Count * Urim.Area((int)x.Dia));
+        // shufrat që kalojnë prerjen e katit (copat e zhvendosura mund të fillojnë në katin poshtë)
+        var stk = Columns.Stacks(p, R).Single(k => k.Where == "E/2");
+        var sti = stk.Storeys.Single(t => t.BaseName == "KATI 4");
+        double asP = Columns.BarsAt(stk, sti, Columns.CutZ(sti, R)).Sum(b => Urim.Area((int)b.Dia));
         double aa = SteelProfile.Parse("HEB300")!.Area, ac = 500 * 500 - aa - asP;
         double npl = (aa * 355 + 0.85 * ac * R.Fcd + asP * R.Fyd) / 1000;
         var line = top.Lines.First(l => l.Name.StartsWith("Npl,Rd"));

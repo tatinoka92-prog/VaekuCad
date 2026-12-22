@@ -150,6 +150,12 @@ public sealed class Urim
     public bool WallSectionEveryStorey { get; set; } = true;
     /// <summary>Urimi: prerjet e kolonës një për çdo kat, secila te kuota e katit të vet, jo të bashkuara.</summary>
     public bool ColumnSectionEveryStorey { get; set; } = true;
+    /// <summary>
+    /// Urimi (dhjetor 2026): vertikalet e kolonës kat për kat – çdo shufër del l0 (≈ 1 m, 100–110 cm) mbi soletë dhe aty
+    /// fillon shufra e katit sipër; asnjë mbivendosje apo përthyerje në mes të kolonës. True = opsioni i Objektit D (K-08):
+    /// dy grupe të zhvendosura ○ ◐ me copa të gjata dhe mbivendosje në mes të katit (grupet në kate të ndryshme).
+    /// </summary>
+    public bool ColumnVertStagger { get; set; } = false;
     public double WallHoopEndMin { get; set; } = 600;
     /// <summary>Stili VAEKU: vertikalet në majë kthehen 90° në soletë (këmba 10Ø ≥ 15 cm) në vend të kapëseve U.</summary>
     public bool WallTopHook { get; set; } = true;

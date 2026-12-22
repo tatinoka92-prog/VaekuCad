@@ -9,12 +9,14 @@ namespace Vk.Core.Tests;
 
 public class SheetTests(ITestOutputHelper output)
 {
-    static List<Sheet> DemoSheets(int floors = 7, SheetOptions? opt = null)
+    static List<Sheet> DemoSheets(int floors = 7, SheetOptions? opt = null, bool stagger = false)
     {
         var p = Demo.Build(floors);
         var log = new List<string>();
-        Pipeline.Detail(p, Urim.Default, log);
-        return Pipeline.ColumnSheets(p, Urim.Default, log, 1, opt);
+        var r = Urim.Default.WithStirrup(Urim.Default.StirrupDia);
+        r.ColumnVertStagger = stagger;
+        Pipeline.Detail(p, r, log);
+        return Pipeline.ColumnSheets(p, r, log, 1, opt);
     }
 
     static P2 TextAt(Sheet s, string prefix) =>
@@ -80,13 +82,62 @@ public class SheetTests(ITestOutputHelper output)
     [Fact]
     public void BarLanesAreEquallySpaced()
     {
-        // etiketat vertikale të korsive (nØd L=) janë në hap të njëjtë
-        var s = DemoSheets()[0];
+        // etiketat vertikale të korsive (nØd L=) janë në hap të njëjtë (mënyra kat për kat)
+        var s = DemoSheets(stagger: false)[0];
         var xs = s.Content.Items.OfType<Text>().Where(t => t.S.Contains(" L=") && Math.Abs(t.Rot) > 1)
                   .Select(t => Math.Round(t.At.X, 2)).Distinct().OrderBy(x => x).ToList();
         Assert.True(xs.Count >= 2);
         var steps = xs.Zip(xs.Skip(1), (a, b) => Math.Round(b - a, 2)).Distinct().ToList();
         Assert.Single(steps);
+    }
+
+    /// <summary>
+    /// Urimi: shufrat kat për kat; pamja ka krehrin e stafave djathtas kolonës me zonat dhe "StØ8/10 – StØ8/20", korsitë e
+    /// shufrave dhe djathtas tyre zinxhirin ku fillon (soleta, këmba në themel) dhe ku mbaron çdo shufër (l0 ≈ 1 m mbi soletë).
+    /// </summary>
+    [Fact]
+    public void ElevationShowsStirrupCombAndWhereEveryBarStartsAndEnds()
+    {
+        var p = Demo.Build(7);
+        var log = new List<string>();
+        Pipeline.Detail(p, Urim.Default, log);
+        var s = Pipeline.ColumnSheets(p, Urim.Default, log, 1)[0];
+        var texts = s.Content.Items.OfType<Text>().ToList();
+        var lanes = texts.Where(t => t.S.Contains(" L=") && Math.Abs(t.Rot) > 1).ToList();
+        var comb = texts.Where(t => t.S.StartsWith("StØ8/") && Math.Abs(t.Rot) > 1).ToList();
+        Assert.Contains(comb, t => t.S == "StØ8/10");
+        Assert.Contains(comb, t => t.S == "StØ8/20");
+        Assert.True(comb.Max(t => t.At.X) < lanes.Min(t => t.At.X), "krehri duhet të jetë midis kolonës dhe korsive");
+        Assert.DoesNotContain(texts, t => t.S.EndsWith("grupet e vertikaleve"));
+        // zinxhiri djathtas korsive: mbivendosja mbi soletë 100–110 cm në çdo kat përveç të fundit
+        double xl = lanes.Max(t => t.At.X);
+        var chain = s.Content.Items.OfType<Dim>().Where(d => Math.Abs(d.A.X - d.B.X) < 0.01 && d.A.X > xl).ToList();
+        var laps = chain.Where(d => int.Parse(d.Value) is >= 100 and <= 110).ToList();
+        Assert.Equal(6, laps.Count);   // 7 kate → 6 mbivendosje
+        // shufrat e ndjekura kat për kat: asnjë copë e grupeve (pa mbivendosje në mes të kolonës)
+        Assert.DoesNotContain(p.Elements.Where(e => e.Cat == Cat.Column).SelectMany(e => e.Rebar), x => x.Group > 0);
+    }
+
+    /// <summary>
+    /// Opsioni i Objektit D (K-08): pamja ka korsitë e grupeve ○ ◐ me legjendën, zinxhirin ku fillon dhe mbaron çdo copë dhe
+    /// krehrin e stafave djathtas kolonës me "StØ8/10"; prerjet kanë simbolet e grupeve.
+    /// </summary>
+    [Fact]
+    public void ElevationShowsGroupLanesPieceEndsAndStirrupComb()
+    {
+        var s = DemoSheets(stagger: true)[0];
+        var texts = s.Content.Items.OfType<Text>().ToList();
+        Assert.Contains(texts, t => t.S.EndsWith("grupet e vertikaleve"));
+        // krehri: "StØ8/10" i rrotulluar pranë kolonës, edhe zona e dendur e mbivendosjes
+        Assert.Contains(texts, t => t.S.StartsWith("StØ8/") && Math.Abs(t.Rot) > 1);
+        var lanes = texts.Where(t => t.S.Contains(" L=") && Math.Abs(t.Rot) > 1).ToList();
+        var comb = texts.Where(t => t.S.StartsWith("StØ") && Math.Abs(t.Rot) > 1).ToList();
+        Assert.True(comb.Max(t => t.At.X) < lanes.Min(t => t.At.X), "krehri duhet të jetë midis kolonës dhe korsive");
+        // zinxhiri i copave: kuotat 100/110 cm (mbivendosja l0) në korsi
+        var dims = s.Content.Items.OfType<Dim>().Where(d => Math.Abs(d.A.X - d.B.X) < 0.01 && d.A.X > lanes.Min(t => t.At.X)).ToList();
+        Assert.Contains(dims, d => d.Value is "100" or "110");
+        // prerjet: simbolet ○ ◐ (rrathë pa mbushje) për shufrat e grupeve
+        Assert.Contains(s.Content.Items.OfType<Circle>(), c => !c.Fill && c.Layer == Layers.Bar);
     }
 
     [Fact]
@@ -101,8 +152,8 @@ public class SheetTests(ITestOutputHelper output)
     [Fact]
     public void TallColumnKeepsTheElevationScaleOnALargerSheet()
     {
-        // ~27 m (9 kate): pamja mbetet 1:50 dhe fleta rritet (Urimi), jo pamja e zvogëluar në A2
-        var sheets = DemoSheets(8);
+        // 10 nivele (~30 m): pamja mbetet 1:50 dhe fleta rritet (Urimi), jo pamja e zvogëluar në A2
+        var sheets = DemoSheets(9);
         Assert.All(sheets, s => Assert.StartsWith("1:50", s.Scales));
         Assert.All(sheets, s => Assert.Contains(s.Format.Name, new[] { Formats.A2.Name, Formats.A1V.Name }));
         Assert.Contains(sheets, s => s.Format == Formats.A1V);

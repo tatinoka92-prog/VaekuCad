@@ -89,7 +89,8 @@ public static class Checker
         ec.AsReq = req;
         double asMin = Math.Max(req, r.RhoMinColumn * ac);
 
-        if (st.Long.Count == 0)
+        // copat e zhvendosura (Objekti D) kalojnë katet: kati mund të mos ketë copë që fillon në të
+        if (st.Long.Count == 0 && Columns.BarsAt(s, st, Columns.CutZ(st, r)).Count == 0)
         {
             var sug = SectionDesign.Design(sec, req, cover, r);
             ec.Lines.Add(new("Hekuri gjatësor", "EC8 5.4.3.2.2(1)", "mungon", $"As ≥ {asMin:0} mm²", false,
@@ -104,7 +105,7 @@ public static class Checker
         if (bars.Count == 0) bars = Columns.BarsAt(s, st, st.Z0 + st.Height / 2);
         double asProv = bars.Sum(b => Urim.Area(b.Dia));
         ec.AsProv = asProv;
-        int mainD = bars.Count > 0 ? (int)bars.GroupBy(b => b.Dia).OrderByDescending(g => g.Count()).First().Key : (int)st.Long[0].Dia;
+        int mainD = bars.Count > 0 ? (int)bars.GroupBy(b => b.Dia).OrderByDescending(g => g.Count()).First().Key : (int)st.Long.Select(x => x.Dia).DefaultIfEmpty(20).First();
         double dMax = bars.Count > 0 ? bars.Max(b => b.Dia) : mainD, dMin = bars.Count > 0 ? bars.Min(b => b.Dia) : mainD;
         ec.Provided = Describe(bars.Select(b => b.Dia)) + StirrupText(st);
 
@@ -218,7 +219,7 @@ public static class Checker
                 var at = Columns.BarsAt(s, st, zs).Concat(Columns.BarsAt(s, up, zs)).ToList();
                 var fresh = at.Where(b => b.Set.Curve.Min(q => q.Z) >= up.Z0 - 1).ToList();      // fillojnë te soleta
                 var old = at.Where(b => b.Set.Curve.Min(q => q.Z) < up.Z0 - 1).ToList();         // vijnë nga poshtë
-                double dl = Math.Max(dMax, up.Long.Max(x => x.Dia));
+                double dl = Math.Max(dMax, up.Long.Select(x => x.Dia).DefaultIfEmpty(dMax).Max());
                 double need = r.Lap(dl);
                 if (fresh.Count == 0)
                     ec.Lines.Add(new($"Mbivendosja mbi {st.TopName}", $"EC2 8.7.3 (α6={r.LapAlpha6:0.0})", "e vazhdueshme", $"≥ {need:0} mm ({need / dl:0}Ø)", true));
@@ -255,7 +256,9 @@ public static class Checker
         // 8. ankorimi në themel / në majë
         if (i == 0)
         {
-            double anc = st.Long.Min(x => LengthBelow(x.Curve, s.FoundTop));
+            // vetëm shufrat që fillojnë në themel (copat e zhvendosura të katit fillojnë më lart)
+            var inFound = st.Long.Where(x => x.Curve.Min(q => q.Z) < s.FoundTop + 1).DefaultIfEmpty(st.Long.FirstOrDefault()).Where(x => x is not null).ToList();
+            double anc = inFound.Count > 0 ? inFound.Min(x => LengthBelow(x!.Curve, s.FoundTop)) : 0;
             double need = r.Anchorage(dMax);
             if (s.OnTransferBeam && s.Foundation is { } tb)
             {
@@ -272,7 +275,8 @@ public static class Checker
                 ec.Lines.Add(new("Ankorimi në themel", "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat këmbën në themel (lbd = {need:0} mm)"));
         }
         // shufrat që mbarojnë në nyjen lart (kati i fundit, ose ndalim te reduktimi > 75 mm)
-        var ending = st.Long.Where(x => { double top = x.Curve.Max(q => q.Z); return top <= st.Z1 + 1 && top > st.Z1 - st.JointDepth; }).ToList();
+        var ending = s.Storeys.SelectMany(t => t.Long).Distinct()
+                      .Where(x => { double top = x.Curve.Max(q => q.Z); return top <= st.Z1 + 1 && top > st.Z1 - st.JointDepth; }).ToList();
         if (ending.Count > 0)
         {
             double anc = ending.Min(x => LengthAbove(x.Curve, st.Z1 - st.JointDepth));
@@ -285,7 +289,7 @@ public static class Checker
         if (st.Capital is { } cap) CapitalLines(ec, st, cap, p.Info, r);
         foreach (var cb in st.Col.Corbels) CorbelLines(ec, s, st, cb, cover, r, dst, dMax);
         // 9. gjatësia e shufrave
-        double lmax = st.Long.Max(x => x.BarLength);
+        double lmax = st.Long.Select(x => x.BarLength).DefaultIfEmpty(0).Max();
         ec.Lines.Add(new("Gjatësia e shufrës", "shufra në treg 12 m", $"{lmax / 1000:0.00} m", $"≤ {r.StockLength / 1000:0} m",
             lmax <= r.StockLength + 1, "ndaje shufrën me mbivendosje"));
         // 10. prerja (MIDAS Asw/s)
@@ -665,6 +669,9 @@ public static class Checker
         // zona e mbivendosjes: nga soleta deri ku mbarojnë shufrat që vijnë nga poshtë (EC8 5.6.3)
         var lz = Columns.LapZone(s, i);
         double lapTop = lz?.Top ?? st.Z0;
+        // mbivendosjet e copave të zhvendosura në mes të katit (Objekti D)
+        var mids = Columns.MidLaps(s, i);
+        bool InLap(double m) => m < lapTop || mids.Any(x => m >= x.Z0 - 1 && m <= x.Z1 + 1);
         double critGap = 0, normGap = 0, critLim = sc, normLim = scl, lapGap = 0;
         // kolona e pjerrët: stafat horizontale, hapi matet sipas boshtit = hapi vertikal / cosθ
         double ct = st.CosTheta, vMax = 0;
@@ -674,8 +681,8 @@ public static class Checker
             vMax = Math.Max(vMax, zs[k] - zs[k - 1]);
             bool crit = all || m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr;
             double lim = crit ? sc : scl;
-            if (m < lapTop && dMax > 14) lim = Math.Min(lim, 0.6 * scl);   // EC2 9.5.3(4) mbivendosja
-            if (m < lapTop) lapGap = Math.Max(lapGap, g);
+            if (InLap(m) && dMax > 14) lim = Math.Min(lim, 0.6 * scl);   // EC2 9.5.3(4) mbivendosja
+            if (InLap(m)) lapGap = Math.Max(lapGap, g);
             if (crit) { if (g / lim > critGap / critLim) { critGap = g; critLim = lim; } }
             else if (g / lim > normGap / normLim) { normGap = g; normLim = lim; }
         }
@@ -702,6 +709,29 @@ public static class Checker
                 $"{lapGap:0} mm", $"≤ {lapLim:0} mm", lapGap <= lapLim + 5, $"stafa Ø{dst}/{Num.Down(lapLim, 25) / 10:0.#} në mbivendosje"));
             double astNeed = lapGap * lzv.DbL / 50;
             ec.Lines.Add(new($"Stafa në mbivendosje: Ast ≥ s·Ø/50 (Ø{lzv.DbL:0})", "EC8 5.6.3(4)", $"{Urim.Area(dst):0} mm²",
+                $"≥ {astNeed:0} mm²", Urim.Area(dst) >= astNeed - 0.5, "ul hapin ose përdor stafa Ø10 në mbivendosje"));
+        }
+        if (mids.Count > 0)
+        {
+            // copat e zhvendosura: l0 ≥ EC2 8.7.3, hapi i stafave në mbivendosje (EC8 5.6.3(3)c, EC2 9.5.3(4)), Ast (EC8 5.6.3(4))
+            double dbl = mids.Max(x => x.DbL);
+            double lapLim = Math.Min(st.Sec.MinDim / 4, 100);
+            if (dbl > 14) lapLim = Math.Min(lapLim, 0.6 * scl);
+            double gmax = 0;
+            for (int k = 1; k < zs.Count; k++)
+            {
+                double m = (zs[k] + zs[k - 1]) / 2;
+                if (mids.Any(x => m >= x.Z0 - 1 && m <= x.Z1 + 1)) gmax = Math.Max(gmax, (zs[k] - zs[k - 1]) / ct);
+            }
+            var shortest = mids.OrderBy(x => x.Z1 - x.Z0 - r.Lap(x.DbL)).First();
+            double need = r.Lap(shortest.DbL);
+            ec.Lines.Add(new($"Mbivendosja e copave në mes të katit (+{(shortest.Z0 - st.Z0) / 10:0} cm)", $"EC2 8.7.3 (α6={r.LapAlpha6:0.0})",
+                $"{shortest.Z1 - shortest.Z0:0} mm", $"≥ {need:0} mm ({need / shortest.DbL:0}Ø)", shortest.Z1 - shortest.Z0 >= need - 10,
+                $"zgjat mbivendosjen në {need:0} mm"));
+            ec.Lines.Add(new("Hapi i stafave në mbivendosjen e copave", "EC8 5.6.3(3)c, EC2 9.5.3(4)", $"{gmax:0} mm", $"≤ {lapLim:0} mm",
+                gmax <= lapLim + 5, $"stafa Ø{dst}/{Num.Down(lapLim, 25) / 10:0.#} në mbivendosje"));
+            double astNeed = gmax * dbl / 50;
+            ec.Lines.Add(new($"Stafa në mbivendosjen e copave: Ast ≥ s·Ø/50 (Ø{dbl:0})", "EC8 5.6.3(4)", $"{Urim.Area(dst):0} mm²",
                 $"≥ {astNeed:0} mm²", Urim.Area(dst) >= astNeed - 0.5, "ul hapin ose përdor stafa Ø10 në mbivendosje"));
         }
         // ωwd: stafat e zonës më të ulët

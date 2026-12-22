@@ -311,6 +311,22 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
 
   Kodet duhen verifikuar me standardin BS 8666 para përdorimit.
 
+## 4c. Shufrat kat për kat, krehri i stafave dhe kuotat e shufrave (Urimi, dhjetor 2026)
+
+- **Shufrat kat për kat** (rregulli i Urimit): çdo shufër del **l0 ≈ 1 m** mbi soletë (100 cm për Ø18, 110 cm për Ø20, EC2 8.7.3 me α6 = 1.5) dhe aty fillon shufra e katit sipër. Asnjë mbivendosje apo përthyerje në mes të kolonës: kthesa 1:6 është vetëm nën soletë, te nyja.
+- **Pamja 1:50** zë gjithë lartësinë e fletës, si te muret; lartësia e kolonës përcakton formatin.
+- **Djathtas kolonës** (si Objekti D, K-08):
+  - zinxhiri i zonave të stafave për çdo kat (nyja | zona kritike | mesi | mbivendosja);
+  - **krehri i stafave**: një dhëmb për çdo stafë dhe "StØ8/10", "StØ8/20" të rrotulluar në çdo zonë.
+- **Majtas:** lartësia e katit dhe kuotat e niveleve.
+- **Korsitë e shufrave:** forma e çdo pozicioni me "nØd L=". Djathtas tyre vjen një **zinxhir kuotash ku fillon dhe ku mbaron çdo shufër**: këmba në themel, soleta, l0 mbi soletë, maja.
+- **Prerjet:** rreshtat e legjendës me hap 5.5 mm. Kur fleta nuk nxë, tabela ELEMENTI provohet me rreshta 8 mm para se të kalojë në fletë më të madhe.
+- **Opsioni i Objektit D** (`columnVertStagger: true` te `vk_rregullat.json`; jo i paracaktuar):
+  - vertikalet ndahen në dy grupe ○ ◐ që alternojnë rreth perimetrit, me copa të gjata (≤ 12 m) nëpër katet ku vija vazhdon drejt;
+  - mbivendosja l0 bëhet në mes të katit: grupi ○ në një kat, grupi ◐ në tjetrin. Te reduktimi dhe te ndryshimi i Ø mbetet kthesa mbi soletë;
+  - në mbivendosje stafat dendësohen sipas EC8 5.6.3(3)c dhe EC2 9.5.3(4), dhe kontrolli e verifikon;
+  - pamja ka korsitë ○ ◐ me zinxhirin e copave, prerjet kanë simbolet e grupeve.
+
 ## 5. Modele që vijnë më vonë
 
 Të gjitha modelet e listës janë bërë. Mbetet të lexohen konsolat dhe kapitelet drejtpërdrejt nga eksporti i Revit-it.

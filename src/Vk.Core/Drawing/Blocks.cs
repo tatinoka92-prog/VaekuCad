@@ -12,7 +12,7 @@ public static class Blocks
     /// <summary>TABELA E HEKURIT: Nr | Skica | Ø | L | n/el | El. | Gjithsej | L tot.</summary>
     /// <summary>Tabela e hekurit; me skip/take vizatohet vetëm një pjesë e rreshtave (tabela e ndarë në dy kolona).</summary>
     /// <summary>Me <paramref name="codes"/> shtohet kolona "Kodi" (kodi i formës BS 8666) pas skicës.</summary>
-    public static Drawing BarTable(BarSchedule s, string title, string elementWord = "kol.", int skip = 0, int take = int.MaxValue, bool codes = false)
+    public static Drawing BarTable(BarSchedule s, string title, string elementWord = "kol.", int skip = 0, int take = int.MaxValue, bool codes = false, double rowH = 9.5)
     {
         var d = new Drawing("tabela");
         var rows = s.Rows.Skip(skip).Take(take).ToList();
@@ -20,7 +20,7 @@ public static class Blocks
         string[] head = codes
             ? new[] { "Nr", "Skica (cm)", "Kodi", "Ø", "L (cm)", "n/" + elementWord, "Elem.", "Gjithsej", "L tot (m)" }
             : new[] { "Nr", "Skica (cm)", "Ø", "L (cm)", "n/" + elementWord, "Elem.", "Gjithsej", "L tot (m)" };
-        double W = w.Sum(), rh = 9.5, hh = 8;
+        double W = w.Sum(), rh = rowH, hh = 8;
         double y = 0;
         d.T(new P2(0, y + 3), 3.0, title, Layers.Title, HA.Left, VA.Bottom, 0, true);
         // koka

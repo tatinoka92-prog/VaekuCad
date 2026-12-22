@@ -237,6 +237,11 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
   - **një prerje për çdo kat** te muret, kafazi dhe kolonat (`wallSectionEveryStorey`, `columnSectionEveryStorey`), sepse hekurat mund të ndryshojnë nga kati në kat;
   - fletët e prerjeve në plan të mureve dhe të kafazit janë **horizontale** (A3 → A2 horizontal / A1, ai me më pak letër), prerjet krah për krah me hapësirë të barabartë; fleta mbushet sa nxë, pastaj fleta tjetër; vendndodhja në fund;
   - te kolona, kur prerjet janë shumë, ELEMENTI shkon poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj.
+- **Kolonat, pamja (Urimi, dhjetor 2026):**
+  - shufrat **kat për kat**: secila del l0 ≈ 1 m mbi soletë dhe aty fillon shufra e katit sipër, pa mbivendosje apo përthyerje në mes të kolonës;
+  - djathtas kolonës: zinxhiri i zonave dhe **krehri i stafave** me "StØ8/10 – StØ8/20" (si K-08 i Objektit D);
+  - djathtas korsive: **zinxhiri ku fillon dhe ku mbaron çdo shufër**;
+  - grupet ○ ◐ me mbivendosje në mes të katit (Objekti D) mbeten opsion: `columnVertStagger: true` (`docs/KOLONAT_MODELET.md` §4c).
 - **Dy ashensorë**: `vk-preview muret --ashensore 2` jep një kafaz me dy ashensorë dhe murin ndarës të përbashkët (T te të dy skajet, me element skajor dhe stafa të mbyllura); `--ndare` jep dy kafaze të veçantë (KAFAZI 1, KAFAZI 2).
 - **Muret e bazamentit:** gjithmonë **një fletë tip**, jo çdo mur:
   - detaji tip i prerjes vertikale 1:20: radieri dhe gjuha, kicker-i 15 cm me shiritin ujëndalës, hidroizolimi SBS 2×4 mm, XPS, membrana me kupa, gjeotekstili, drenazhi DN150 në zhavorr, mbushja, argjila dhe trotuari, hekurat me numrat;

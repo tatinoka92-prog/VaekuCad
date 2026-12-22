@@ -502,8 +502,12 @@ public static class Columns
     /// <summary>Pozitat e shufrave gjatësore në prerjen z (koordinata lokale u,v).</summary>
     public static List<(P2 At, double Dia, RebarSet Set)> BarsAt(ColumnStack s, Storey st, double z)
     {
-        var res = new List<(P2, double, RebarSet)>();
-        foreach (var set in st.Long)
+        var res = new List<(P2 At, double Dia, RebarSet Set)>();
+        // copat e zhvendosura (Objekti D) kalojnë katet: merren të gjitha copat e kolonës që presin z; në mbivendosje
+        // dy copat në të njëjtën vijë numërohen një herë
+        bool staggered = s.Storeys.Any(t => t.Long.Any(x => x.Group > 0));
+        var sets = staggered ? s.Storeys.SelectMany(t => t.Long).Distinct().ToList() : st.Long;
+        foreach (var set in sets)
         {
             var c = set.Curve;
             for (int i = 1; i < c.Count; i++)
@@ -515,7 +519,9 @@ public static class Columns
                 for (int k = 0; k < set.Count; k++)
                 {
                     var q = s.Local(p + set.Offset(k));
-                    res.Add((new P2(q.X, q.Y), set.Dia, set));
+                    var at = new P2(q.X, q.Y);
+                    if (staggered && res.Any(x => (x.At - at).Len < 3)) continue;
+                    res.Add((at, set.Dia, set));
                 }
                 break;
             }
@@ -546,9 +552,49 @@ public static class Columns
                     .Where(x => x.Role == BarRole.Long && x.Partition != ColumnDetailer.CapitalPartition && x.Curve.Count > 1).ToList();
         var ending = sets.Where(x => x.Curve.Min(q => q.Z) < st.Z0 - 1 && x.Curve.Max(q => q.Z) > st.Z0 + 1 && x.Curve.Max(q => q.Z) < st.Z1 - 1).ToList();
         if (ending.Count == 0) return null;
-        var own = sets.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - st.Z0) < 300 && x.Curve.Max(q => q.Z) > st.Z0 + 1);
+        var own = sets.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - st.Z0) < 300 && x.Curve.Max(q => q.Z) > st.Z0 + 1).ToList();
+        // copat e zhvendosura (Objekti D) që vazhdojnë drejt nëpër soletë nuk bëjnë mbivendosje mbi të: mbivendosja e tyre
+        // është në mes të katit (MidLaps). Mbivendosje mbi soletë ka vetëm kur aty fillojnë shufra (kthesë, reduktim).
+        if (own.Count == 0 && ending.All(x => x.Group > 0)) return null;
         double dbl = ending.Concat(own).Max(x => x.Dia);
         return (Math.Min(ending.Max(x => x.Curve.Max(q => q.Z)), st.Z1), dbl);
+    }
+
+    /// <summary>
+    /// Mbivendosjet e copave të zhvendosura (Objekti D) brenda katit i, jo mbi soletë: dy copa në të njëjtën vijë që
+    /// mbivendosen. (Z0, Z1) = zona e mbivendosjes, DbL = Ø më i madh. Punon edhe gjatë armimit (lexon hekurin e elementeve).
+    /// </summary>
+    public static List<(double Z0, double Z1, double DbL)> MidLaps(ColumnStack s, int i)
+    {
+        var res = new List<(double Z0, double Z1, double DbL)>();
+        if (i < 0 || i >= s.Storeys.Count) return res;
+        var st = s.Storeys[i];
+        var runs = new List<(P2 Xy, double Lo, double Hi, double D)>();
+        foreach (var x in s.Storeys.SelectMany(t => t.Col.Rebar.Concat(t.Long)).Distinct().Where(x => x.Group > 0 && x.Role == BarRole.Long))
+            for (int k = 0; k < x.Count; k++)
+            {
+                var loc = x.Curve.Select(q => s.Local(q + x.Offset(k))).ToList();
+                // pjesa vertikale më e gjatë e copës
+                double best = 0; (P2, double, double) seg = default;
+                for (int m = 1; m < loc.Count; m++)
+                {
+                    var a = loc[m - 1]; var b = loc[m];
+                    if (new P2(b.X - a.X, b.Y - a.Y).Len > 1 || b.Z - a.Z <= best) continue;
+                    best = b.Z - a.Z; seg = (new P2(a.X, a.Y), a.Z, b.Z);
+                }
+                if (best > 0) runs.Add((seg.Item1, seg.Item2, seg.Item3, x.Dia));
+            }
+        foreach (var a in runs)
+            foreach (var b in runs)
+            {
+                if ((a.Xy - b.Xy).Len > 3 || b.Lo <= a.Lo + 1 || b.Lo >= a.Hi - 1) continue;
+                if (b.Lo < st.Z0 + 1 || b.Lo > st.Z1 - 1) continue;
+                double z0 = b.Lo, z1 = Math.Min(a.Hi, b.Hi), d = Math.Max(a.D, b.D);
+                int j = res.FindIndex(x => z0 <= x.Z1 + 1 && z1 >= x.Z0 - 1);
+                if (j >= 0) res[j] = (Math.Min(res[j].Z0, z0), Math.Max(res[j].Z1, z1), Math.Max(res[j].DbL, d));
+                else res.Add((z0, z1, d));
+            }
+        return res.OrderBy(x => x.Z0).ToList();
     }
 
     public static List<(double Z0, double Z1, double S, double Dia, int N)> StirrupZones(Storey st)
