@@ -224,6 +224,13 @@ public static class Layers
     public const string Steel = "VK-PROFIL-CELIK";
     public const string SteelFill = "VK-PROFIL-CELIK-MBUSHJE";
     public const string SteelHidden = "VK-PROFIL-CELIK-FSHEHUR";
+    /// <summary>Detajet e bazamentit: hidroizolimi, izolimi termik, dheu, zhavorri, betoni i varfër.</summary>
+    public const string Membrane = "VK-HIDROIZOLIM";
+    public const string Insulation = "VK-IZOLIM";
+    public const string InsulationFill = "VK-IZOLIM-MBUSHJE";
+    public const string Soil = "VK-DHE";
+    public const string Gravel = "VK-ZHAVORR";
+    public const string LeanFill = "VK-BETON-VARFER";
 
     /// <summary>Emri, ngjyra ACI, RGB, trashësia (mm), tipi i vijës.</summary>
     public sealed record Def(string Name, short Aci, byte R, byte G, byte B, double Lw, string Ltype);
@@ -250,6 +257,12 @@ public static class Layers
         new(Steel,        250, 51,  51,  51, 0.35, "Continuous"),
         new(SteelFill,    253, 173, 173, 173, 0.00, "Continuous"),
         new(SteelHidden,  250, 51,  51,  51, 0.25, "HIDDEN"),
+        new(Membrane,     5,   0,   0, 255, 0.50, "Continuous"),
+        new(Insulation,   7,   0,   0,   0, 0.13, "Continuous"),
+        new(InsulationFill, 51, 255, 245, 200, 0.00, "Continuous"),
+        new(Soil,         34, 140, 100,  60, 0.13, "Continuous"),
+        new(Gravel,       8, 110, 110, 110, 0.13, "Continuous"),
+        new(LeanFill,     252, 215, 215, 215, 0.00, "Continuous"),
     };
 
     public static Def Get(string name) => All.FirstOrDefault(d => d.Name == name) ?? All[3];

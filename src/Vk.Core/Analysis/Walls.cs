@@ -1,0 +1,553 @@
+using Vk.Core.Rules;
+
+namespace Vk.Core.Analysis;
+
+/// <summary>Lloji i murit për armimin dhe fletët.</summary>
+public enum WallKind
+{
+    /// <summary>Mur sizmik (diafragmë) i lirë, drejt ose në formë L/T.</summary>
+    Seismic,
+    /// <summary>Muret e kafazit të ashensorit (bërthama).</summary>
+    Core,
+    /// <summary>Mur perimetral i bazamentit (podrumit) që mban dheun.</summary>
+    Basement,
+}
+
+/// <summary>Hapja në një kat të murit, në koordinatat e murit: u përgjatë aksit, z absolute (mm).</summary>
+public sealed record WallOpening(double U0, double U1, double Z0, double Z1, string Kind)
+{
+    public double Width => U1 - U0;
+    public double Height => Z1 - Z0;
+    public bool IsDoor => Kind == "derë";
+}
+
+/// <summary>Një kat i murit: shtrirja përgjatë aksit, trashësia, hapjet dhe armimi.</summary>
+public sealed class WallStorey
+{
+    /// <summary>Elementet e modelit që e formojnë (Revit: një mur; MIDAS: disa pllaka).</summary>
+    public List<Element> Els { get; } = new();
+    public Element El => Els[0];
+    public double Z0 { get; init; }
+    public double Z1 { get; init; }
+    public string BaseName { get; set; } = "";
+    public string TopName { get; set; } = "";
+    /// <summary>Shtrirja përgjatë aksit të murit (mm, nga origjina e vijës).</summary>
+    public double U0 { get; set; }
+    public double U1 { get; set; }
+    public double T { get; set; }
+    /// <summary>Zhvendosja e aksit të katit pingul me aksin e murit (+ sipas N), kur trashësia ndryshon me një faqe në vijë.</summary>
+    public double Off { get; set; }
+    /// <summary>Trashësia e soletës lart (mm).</summary>
+    public double SlabDepth { get; set; }
+    public List<WallOpening> Openings { get; } = new();
+    /// <summary>Armimi i katit (Revit, rregullat VK ose me dorë).</summary>
+    public List<RebarSet> Bars { get; } = new();
+    public double Height => Z1 - Z0;
+    public double Length => U1 - U0;
+}
+
+/// <summary>Lidhja e murit me një mur tjetër në plan: qoshe (L), T ose kryq.</summary>
+public sealed record WallJoint(int End, WallStack Other, double OtherU, string Kind)
+{
+    /// <summary>0 = fillimi (U0), 1 = fundi (U1), −1 = në trup (muri tjetër takon këtë në mes).</summary>
+    public bool AtStart => End == 0;
+}
+
+/// <summary>Muri i plotë në një vijë plani: katet njëri mbi tjetrin, nga themeli deri lart.</summary>
+public sealed class WallStack
+{
+    public string Id { get; set; } = "";
+    /// <summary>Origjina e vijës (u = 0) dhe drejtimi i aksit.</summary>
+    public P2 O { get; init; }
+    public P2 U { get; init; }
+    public P2 N => U.Perp;
+    public List<WallStorey> Storeys { get; } = new();
+    public WallKind Kind { get; set; } = WallKind.Seismic;
+    public string Mark { get; set; } = "";
+    /// <summary>Vendndodhja sipas akseve: "A/1–4".</summary>
+    public string Where { get; set; } = "";
+    public int Assembly { get; set; } = -1;
+    public List<WallJoint> Joints { get; } = new();
+    /// <summary>Themeli/radieri poshtë (ose soleta, kur muri fillon mbi soletë).</summary>
+    public Element? Foundation { get; set; }
+    public bool OnSlab => Foundation is { Cat: Cat.Slab };
+    public double FoundTop { get; set; }
+    public double FoundBot { get; set; }
+    /// <summary>Muri i bazamentit: +1 dheu në anën +N, −1 në anën −N, 0 = s'ka dhe.</summary>
+    public int EarthSide { get; set; }
+    /// <summary>Firma e armimit (muret identike grupohen).</summary>
+    public string Signature { get; set; } = "";
+
+    public WallStorey Base => Storeys[0];
+    public double U0 => Base.U0;
+    public double U1 => Base.U1;
+    public double Lw => Base.Length;
+    public double Bottom => Math.Min(FoundBot, Base.Z0);
+    public double Top => Storeys[^1].Z1;
+    /// <summary>Lartësia e murit mbi themel (EC8 hw).</summary>
+    public double Hw => Top - Base.Z0;
+    public P2 At(double u, double v = 0) => O + U * u + N * v;
+    public P3 G(double u, double v, double z) { var q = At(u, v); return new P3(q.X, q.Y, z); }
+    /// <summary>Koordinatat lokale (u, v) të një pike plani.</summary>
+    public P2 Local(P2 q) => new((q - O).Dot(U), (q - O).Dot(N));
+    public bool FreeStart => !Joints.Any(j => j.End == 0);
+    public bool FreeEnd => !Joints.Any(j => j.End == 1);
+    public P2 Mid => At((U0 + U1) / 2);
+    /// <summary>Konturi i katit në plan (drejtkëndëshi u0..u1 × trashësia).</summary>
+    public List<P2> Outline(WallStorey st) =>
+        new() { At(st.U0, st.Off - st.T / 2), At(st.U1, st.Off - st.T / 2), At(st.U1, st.Off + st.T / 2), At(st.U0, st.Off + st.T / 2) };
+}
+
+/// <summary>Muret e lidhura në plan (L, T, U, kafaz).</summary>
+public sealed class WallAssembly
+{
+    public int Id { get; init; }
+    public List<WallStack> Stacks { get; } = new();
+    public WallKind Kind { get; set; }
+    public string Mark { get; set; } = "";
+    public double Bottom => Stacks.Min(s => s.Bottom);
+    public double Top => Stacks.Max(s => s.Top);
+}
+
+/// <summary>
+/// Ndërtimi i mureve nga elementet e modelit: copat (Revit: mur për kat ose disa kate; MIDAS: pllaka të rrjetës)
+/// bashkohen sipas vijës së aksit dhe ndahen në kate te nivelet; hapjet gjenden nga Revit-i ose nga boshllëqet
+/// e pllakave; muret e lidhura formojnë grupe (L, T, kafaz); secili mur klasifikohet: kafaz, bazament, sizmik.
+/// </summary>
+public static class Walls
+{
+    sealed record Panel(Element E, P2 A, P2 B, double Z0, double Z1, double T, P2 D, double C, double Ua, double Ub);
+
+    sealed class Line
+    {
+        public P2 D;
+        public double C;
+        public double Tmin = double.MaxValue;
+        public List<Panel> Panels { get; } = new();
+    }
+
+    sealed record Piece(double B0, double B1, double U0, double U1, double T, double C, List<WallOpening> Ops, List<Element> Els);
+
+    public sealed record Result(List<WallStack> Stacks, List<WallAssembly> Assemblies)
+    {
+        public IEnumerable<WallStack> Of(WallKind k) => Stacks.Where(s => s.Kind == k);
+        public IEnumerable<WallAssembly> Cores => Assemblies.Where(a => a.Kind == WallKind.Core);
+    }
+
+    /// <summary>Muret e projektit, me armimin e elementeve të shpërndarë te katet.</summary>
+    public static Result Build(VkProject p, Urim r)
+    {
+        var panels = Panels(p);
+        var lines = new List<Line>();
+        foreach (var pn in panels.OrderByDescending(x => x.T))
+        {
+            var ln = lines.FirstOrDefault(l => Math.Abs(l.D.Cross(pn.D)) < 0.02 && l.D.Dot(pn.D) > 0
+                                               && Math.Abs(l.C - pn.C) <= Math.Min(l.Tmin, pn.T) / 2 + 5);
+            if (ln is null) { ln = new Line { D = pn.D, C = pn.C }; lines.Add(ln); }
+            ln.Panels.Add(pn);
+            ln.Tmin = Math.Min(ln.Tmin, pn.T);
+        }
+        var levels = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
+        var stacks = new List<WallStack>();
+        foreach (var ln in lines)
+        {
+            // u e matur nga origjina e vijës (pika e vijës më afër 0,0)
+            var o = ln.D.Perp * ln.C;
+            var pieces = Pieces(ln, levels);
+            var chains = new List<List<Piece>>();
+            foreach (var band in pieces.GroupBy(x => x.B0).OrderBy(g => g.Key))
+            {
+                var used = new HashSet<List<Piece>>();
+                foreach (var pc in band.OrderByDescending(x => x.U1 - x.U0))
+                {
+                    // muri i katit poshtë në të njëjtën vijë, që mbivendoset të paktën gjysmën
+                    var prev = chains.Where(c => !used.Contains(c) && Math.Abs(c[^1].B1 - pc.B0) < 5)
+                                     .Select(c => (c, ov: Math.Min(c[^1].U1, pc.U1) - Math.Max(c[^1].U0, pc.U0)))
+                                     .Where(x => x.ov >= 0.5 * Math.Min(x.c[^1].U1 - x.c[^1].U0, pc.U1 - pc.U0))
+                                     .OrderByDescending(x => x.ov).Select(x => x.c).FirstOrDefault();
+                    if (prev is null) { prev = new List<Piece>(); chains.Add(prev); }
+                    prev.Add(pc);
+                    used.Add(prev);
+                }
+            }
+            foreach (var ch in chains)
+            {
+                var s = new WallStack { O = o, U = ln.D };
+                foreach (var pc in ch)
+                {
+                    var st = new WallStorey { Z0 = pc.B0, Z1 = pc.B1, U0 = pc.U0, U1 = pc.U1, T = pc.T, Off = pc.C - ln.C };
+                    st.Els.AddRange(pc.Els);
+                    st.Openings.AddRange(pc.Ops);
+                    st.BaseName = p.LevelAt(st.Z0)?.Name ?? Num.Level(st.Z0);
+                    st.TopName = p.LevelAt(st.Z1)?.Name ?? Num.Level(st.Z1);
+                    s.Storeys.Add(st);
+                }
+                stacks.Add(s);
+            }
+        }
+        stacks = stacks.OrderBy(s => s.Bottom).ThenBy(s => s.Mid.Y).ThenBy(s => s.Mid.X).ToList();
+        for (int i = 0; i < stacks.Count; i++) stacks[i].Id = $"W{i + 1}";
+        foreach (var s in stacks) Finish(p, s, r);
+        Join(stacks);
+        var asm = Assemble(stacks);
+        Classify(p, stacks, asm);
+        Name(p, stacks, asm);
+        Distribute(stacks);
+        return new Result(stacks, asm);
+    }
+
+    // ------------------------------------------------------------------ copat
+
+    static List<Panel> Panels(VkProject p)
+    {
+        var lv = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
+        var res = new List<Panel>();
+        foreach (var e in p.Of(Cat.Wall))
+        {
+            var a = e.P1.XY; var b = e.P2.XY;
+            if ((b - a).Len < 50) continue;
+            double z0 = e.P1.Z;
+            double z1 = e.H > 0 ? z0 + e.H
+                : p.Levels.FirstOrDefault(l => l.Name == e.TopLevel)?.Elev ?? lv.FirstOrDefault(z => z > z0 + 100, z0 + 3000);
+            if (z1 <= z0 + 50) continue;
+            var d = (b - a).Unit;
+            if (d.X < -1e-9 || (Math.Abs(d.X) <= 1e-9 && d.Y < 0)) d = d * -1;
+            double c = d.Perp.Dot(a);
+            double ua = d.Dot(a), ub = d.Dot(b);
+            res.Add(new Panel(e, a, b, z0, z1, e.B > 0 ? e.B : 250, d, c, Math.Min(ua, ub), Math.Max(ua, ub)));
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Copat e një vije sipas kateve: në çdo kat, intervalet u të mbuluara plotësisht janë mur, ato bosh e ndajnë murin,
+    /// ato të mbuluara pjesërisht janë hapje (dera: boshllëku fillon te dyshemeja).
+    /// </summary>
+    static List<Piece> Pieces(Line ln, List<double> levels)
+    {
+        double zmin = ln.Panels.Min(x => x.Z0), zmax = ln.Panels.Max(x => x.Z1);
+        var cuts = new List<double> { zmin };
+        cuts.AddRange(levels.Where(z => z > zmin + 300 && z < zmax - 300));
+        cuts.Add(zmax);
+        var res = new List<Piece>();
+        for (int k = 0; k + 1 < cuts.Count; k++)
+        {
+            double b0 = cuts[k], b1 = cuts[k + 1], bh = b1 - b0;
+            if (bh < 300) continue;
+            var ps = ln.Panels.Where(x => Math.Min(x.Z1, b1) - Math.Max(x.Z0, b0) >= 0.3 * bh).ToList();
+            if (ps.Count == 0) continue;
+            // hapjet e Revit-it në koordinatat e vijës
+            var ops = new List<(double U0, double U1, double Z0, double Z1, string Kind)>();
+            foreach (var x in ps)
+                foreach (var op in x.E.Openings)
+                {
+                    // Offset matet nga P1 i elementit drejt P2
+                    double ua = ln.D.Dot(x.E.P1.XY), sgn = ln.D.Dot(x.E.P2.XY - x.E.P1.XY) >= 0 ? 1 : -1;
+                    double u0 = ua + sgn * op.Offset, u1 = ua + sgn * (op.Offset + op.Width);
+                    ops.Add((Math.Min(u0, u1), Math.Max(u0, u1), x.Z0 + op.Sill, x.Z0 + op.Head, op.Kind));
+                }
+            var br = ps.SelectMany(x => new[] { x.Ua, x.Ub }).Concat(ops.SelectMany(o => new[] { o.U0, o.U1 })).OrderBy(v => v).ToList();
+            var u = new List<double>();
+            foreach (var v in br) if (u.Count == 0 || v - u[^1] > 5) u.Add(v);
+            // gjendja e çdo intervali: 0 bosh, 1 plot, 2 hapje (me z-në e boshllëkut)
+            var cells = new List<(double U0, double U1, int State, double Z0, double Z1, string Kind, double T, double C, List<Element> Els)>();
+            for (int i = 0; i + 1 < u.Count; i++)
+            {
+                double um = (u[i] + u[i + 1]) / 2;
+                var cov = ps.Where(x => x.Ua - 1 <= um && um <= x.Ub + 1).ToList();
+                var iv = cov.Select(x => (A: Math.Max(x.Z0, b0), B: Math.Min(x.Z1, b1))).Where(q => q.B > q.A).OrderBy(q => q.A).ToList();
+                // hapjet e Revit-it zbriten nga mbulimi
+                var holes = ops.Where(o => o.U0 - 1 <= um && um <= o.U1 + 1).ToList();
+                var filled = Subtract(Union(iv), holes.Select(h => (Math.Max(h.Z0, b0), Math.Min(h.Z1, b1))).Where(q => q.Item2 > q.Item1).ToList());
+                double fl = filled.Sum(q => q.B - q.A);
+                int state = fl >= 0.9 * bh ? 1 : fl <= 0.1 * bh ? 0 : 2;
+                double mz0 = b0, mz1 = b1; string kind = "derë";
+                if (state == 2)
+                {
+                    var miss = Subtract(new List<(double A, double B)> { (b0, b1) }, filled.Select(q => (q.A, q.B)).ToList());
+                    var big = miss.OrderByDescending(q => q.B - q.A).First();
+                    mz0 = big.A; mz1 = big.B;
+                    kind = holes.FirstOrDefault().Kind ?? (mz0 - b0 < 50 ? "derë" : "dritare");
+                }
+                double t = cov.Count > 0 ? cov.Max(x => x.T) : 0, c = cov.Count > 0 ? cov.Average(x => x.C) : ln.C;
+                cells.Add((u[i], u[i + 1], state, mz0, mz1, kind, t, c, cov.Select(x => x.E).ToList()));
+            }
+            // bashko intervalet në copa (boshllëqet e ndajnë murin)
+            int j = 0;
+            while (j < cells.Count)
+            {
+                while (j < cells.Count && cells[j].State == 0) j++;
+                if (j >= cells.Count) break;
+                int s0 = j;
+                while (j < cells.Count && cells[j].State != 0) j++;
+                var run = cells.GetRange(s0, j - s0);
+                // hapja në skaj të copës nuk është hapje: muri thjesht mbaron aty (p.sh. dera pranë qoshes)
+                while (run.Count > 0 && run[0].State == 2) run.RemoveAt(0);
+                while (run.Count > 0 && run[^1].State == 2) run.RemoveAt(run.Count - 1);
+                if (run.Count == 0 || run[^1].U1 - run[0].U0 < 100) continue;
+                var opl = new List<WallOpening>();
+                foreach (var c in run.Where(x => x.State == 2))
+                {
+                    if (opl.Count > 0 && Math.Abs(opl[^1].U1 - c.U0) < 6 && Math.Abs(opl[^1].Z0 - c.Z0) < 50 && Math.Abs(opl[^1].Z1 - c.Z1) < 50)
+                        opl[^1] = opl[^1] with { U1 = c.U1 };
+                    else opl.Add(new WallOpening(c.U0, c.U1, c.Z0, c.Z1, c.Kind));
+                }
+                var els = run.SelectMany(x => x.Els).Distinct().ToList();
+                var solid = run.Where(x => x.State == 1).ToList();
+                double tt = run.Max(x => x.T), cc = (solid.Count > 0 ? solid : run).Average(x => x.C);
+                res.Add(new Piece(b0, b1, run[0].U0, run[^1].U1, tt, cc, opl, els));
+            }
+        }
+        return res;
+    }
+
+    static List<(double A, double B)> Union(List<(double A, double B)> iv)
+    {
+        var res = new List<(double A, double B)>();
+        foreach (var q in iv.OrderBy(x => x.A))
+        {
+            if (res.Count > 0 && q.A <= res[^1].B + 1) res[^1] = (res[^1].A, Math.Max(res[^1].B, q.B));
+            else res.Add(q);
+        }
+        return res;
+    }
+
+    static List<(double A, double B)> Subtract(List<(double A, double B)> a, List<(double, double)> holes)
+    {
+        var cur = a.ToList();
+        foreach (var (h0, h1) in holes)
+        {
+            var nxt = new List<(double A, double B)>();
+            foreach (var q in cur)
+            {
+                if (h1 <= q.A || h0 >= q.B) { nxt.Add(q); continue; }
+                if (h0 > q.A) nxt.Add((q.A, h0));
+                if (h1 < q.B) nxt.Add((h1, q.B));
+            }
+            cur = nxt;
+        }
+        return cur.Where(q => q.B - q.A > 1).ToList();
+    }
+
+    // ------------------------------------------------------------------ themeli, soletat
+
+    static void Finish(VkProject p, WallStack s, Urim r)
+    {
+        var mid = s.At((s.U0 + s.U1) / 2, s.Base.Off);
+        var z0 = s.Base.Z0;
+        var f = p.Elements.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && Math.Abs(e.Outline.Max(q => q.Z) - z0) <= 200
+                                      && (Columns.Inside(e.Outline, mid) || s.Outline(s.Base).Any(q => Columns.Inside(e.Outline, q))))
+                          .FirstOrDefault();
+        s.Foundation = f;
+        s.FoundTop = f?.Outline.Max(q => q.Z) ?? z0;
+        if (f is not null) s.FoundBot = s.FoundTop - (f.B > 0 ? f.B : r.DefaultFoundation);
+        else
+        {
+            // muri mbi soletë (pa themel poshtë): ankerat futen në soletë
+            var sl = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - z0) <= 150
+                                               && (Columns.Inside(e.Outline, mid) || Near(e.Outline, mid, s.Base.T / 2 + 400)))
+                       .OrderByDescending(e => e.B).FirstOrDefault();
+            s.Foundation = sl;
+            s.FoundBot = s.FoundTop - (sl?.B > 0 ? sl.B : r.DefaultSlab);
+        }
+        foreach (var st in s.Storeys)
+        {
+            var c = s.At((st.U0 + st.U1) / 2, st.Off);
+            var slab = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - st.Z1) <= 150
+                                                 && (Columns.Inside(e.Outline, c) || Near(e.Outline, c, st.T / 2 + 400)))
+                        .OrderByDescending(e => e.B).FirstOrDefault();
+            st.SlabDepth = slab?.B > 0 ? slab.B : r.DefaultSlab;
+        }
+    }
+
+    static bool Near(List<P3> poly, P2 c, double d)
+    {
+        for (int i = 0; i < poly.Count; i++)
+            if (Columns.DistToSeg(c, poly[i].XY, poly[(i + 1) % poly.Count].XY) <= d) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------------ lidhjet në plan
+
+    static void Join(List<WallStack> stacks)
+    {
+        foreach (var s in stacks)
+            foreach (var o in stacks)
+            {
+                if (ReferenceEquals(s, o) || Math.Abs(s.U.Dot(o.U)) > 0.95) continue;
+                // kati i përbashkët më i ulët
+                var so = s.Storeys.FirstOrDefault(a => o.Storeys.Any(b => Math.Abs(b.Z0 - a.Z0) < 100));
+                var oo = so is null ? null : o.Storeys.First(b => Math.Abs(b.Z0 - so.Z0) < 100);
+                if (so is null || oo is null) continue;
+                for (int end = 0; end < 2; end++)
+                {
+                    var e = s.At(end == 0 ? so.U0 : so.U1, so.Off);
+                    var oa = o.At(oo.U0, oo.Off); var ob = o.At(oo.U1, oo.Off);
+                    double tol = oo.T / 2 + so.T / 2 + 30;
+                    if (Columns.DistToSeg(e, oa, ob) > tol) continue;
+                    double uo = o.Local(e).X;
+                    bool atEnd = uo - oo.U0 <= tol || oo.U1 - uo <= tol;
+                    s.Joints.Add(new WallJoint(end, o, uo, atEnd ? "L" : "T"));
+                }
+            }
+        // muri që takohet në trup nga një tjetër (T): shënohet edhe te ai (End = −1)
+        foreach (var s in stacks)
+            foreach (var j in s.Joints.Where(j => j.Kind == "T").ToList())
+                if (!j.Other.Joints.Any(x => x.End == -1 && ReferenceEquals(x.Other, s)))
+                    j.Other.Joints.Add(new WallJoint(-1, s, j.Other.Local(s.At(j.AtStart ? s.U0 : s.U1)).X, "T"));
+    }
+
+    static List<WallAssembly> Assemble(List<WallStack> stacks)
+    {
+        var parent = stacks.ToDictionary(s => s, s => s, ReferenceEqualityComparer.Instance as IEqualityComparer<WallStack>);
+        WallStack Find(WallStack x) { while (!ReferenceEquals(parent[x], x)) x = parent[x] = parent[parent[x]]; return x; }
+        foreach (var s in stacks) foreach (var j in s.Joints) parent[Find(s)] = Find(j.Other);
+        var res = new List<WallAssembly>();
+        foreach (var g in stacks.GroupBy(Find, ReferenceEqualityComparer.Instance as IEqualityComparer<WallStack>))
+        {
+            var a = new WallAssembly { Id = res.Count + 1 };
+            a.Stacks.AddRange(g);
+            foreach (var s in g) s.Assembly = a.Id;
+            res.Add(a);
+        }
+        return res;
+    }
+
+    // ------------------------------------------------------------------ klasifikimi
+
+    static readonly string[] CoreWords = { "ASHENS", "KAFAZ", "LIFT", "CORE", "ELEV", "BERTHAM", "BËRTHAM" };
+    static readonly string[] BasementWords = { "PODRUM", "BAZAM", "PERIMETR", "RETAIN", "MBAJT", "MP-", "MP " };
+
+    static string Words(WallStack s) =>
+        string.Join(" ", s.Storeys.SelectMany(st => st.Els).Select(e => (e.Type + " " + e.Mark).ToUpperInvariant())) + " ";
+
+    /// <summary>Kuota e tokës (±0.00): niveli më afër zeros brenda 1.5 m, përndryshe 0.</summary>
+    public static double Ground(VkProject p) =>
+        p.Levels.Where(l => Math.Abs(l.Elev) <= 1500).OrderBy(l => Math.Abs(l.Elev)).Select(l => l.Elev).DefaultIfEmpty(0).First();
+
+    static void Classify(VkProject p, List<WallStack> stacks, List<WallAssembly> asm)
+    {
+        double zg = Ground(p);
+        foreach (var a in asm)
+        {
+            bool hint = a.Stacks.Any(s => CoreWords.Any(w => Words(s).Contains(w)));
+            // kafazi: të paktën 3 mure të lidhura (U ose kuti) me përmasa ashensori në plan
+            var u = a.Stacks[0].U;
+            var bb = Box.Empty;
+            foreach (var s in a.Stacks) foreach (var q in s.Outline(s.Base)) bb.Add(new P2(q.Dot(u), q.Dot(u.Perp)));
+            bool shape = a.Stacks.Count >= 3 && bb.W is >= 1200 and <= 5500 && bb.H is >= 1200 and <= 5500
+                         && a.Stacks.Count(s => s.Joints.Count >= 1) >= 3;
+            if (hint || shape)
+            {
+                a.Kind = WallKind.Core;
+                foreach (var s in a.Stacks) s.Kind = WallKind.Core;
+            }
+        }
+        // bazamenti: muri krejt nën tokë, në perimetër (dheu në njërën anë) ose me emër "PODRUM/MP"
+        var others = new List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)>();
+        foreach (var s in stacks) others.Add((s.At(s.U0, s.Base.Off), s.At(s.U1, s.Base.Off), s.Base.Z0, s.Top, s));
+        foreach (var c in p.Of(Cat.Column)) others.Add((c.P1.XY, c.P1.XY, c.P1.Z, c.P2.Z, null));
+        foreach (var s in stacks.Where(s => s.Kind != WallKind.Core))
+        {
+            bool below = s.Storeys.All(st => st.Z1 <= zg + 300);
+            bool hint = BasementWords.Any(w => Words(s).Contains(w));
+            if (!below && !hint) continue;
+            int side = EarthSide(s, others, zg);
+            if (side == 0 && !hint) continue;
+            s.Kind = WallKind.Basement;
+            s.EarthSide = side != 0 ? side : -1;
+        }
+        foreach (var a in asm.Where(a => a.Kind != WallKind.Core))
+            a.Kind = a.Stacks.All(s => s.Kind == WallKind.Basement) ? WallKind.Basement : WallKind.Seismic;
+    }
+
+    /// <summary>Ana e dheut: ana ku përpara murit (në shiritin e tij) nuk ka asnjë element tjetër të bazamentit.</summary>
+    static int EarthSide(WallStack s, List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)> others, double zg)
+    {
+        int[] cnt = new int[2];
+        double half = s.Base.T / 2 + 100;
+        foreach (var o in others)
+        {
+            if (ReferenceEquals(o.S, s) || o.Z0 > zg + 300 || o.Z1 < s.Base.Z0 + 100) continue;
+            foreach (var q in new[] { o.A, o.B, (o.A + o.B) * 0.5 })
+            {
+                var l = s.Local(q);
+                if (l.X < s.U0 - 1000 || l.X > s.U1 + 1000) continue;
+                double v = l.Y - s.Base.Off;
+                if (v > half) cnt[0]++;
+                else if (v < -half) cnt[1]++;
+            }
+        }
+        if (cnt[0] == 0 && cnt[1] > 0) return +1;
+        if (cnt[1] == 0 && cnt[0] > 0) return -1;
+        return 0;
+    }
+
+    // ------------------------------------------------------------------ emrat
+
+    static void Name(VkProject p, List<WallStack> stacks, List<WallAssembly> asm)
+    {
+        int core = 0;
+        var cores = asm.Where(a => a.Kind == WallKind.Core).OrderBy(a => a.Stacks.Min(s => s.Mid.Y)).ToList();
+        foreach (var a in cores)
+        {
+            a.Mark = cores.Count == 1 ? "KAFAZI" : $"KAFAZI {++core}";
+            // muret e kafazit: radhë sipas këndit rreth qendrës, nga poshtë (jug) kundër orës
+            var c = new P2(a.Stacks.Average(s => s.Mid.X), a.Stacks.Average(s => s.Mid.Y));
+            int i = 0;
+            foreach (var s in a.Stacks.OrderBy(s => (Math.Atan2(s.Mid.Y - c.Y, s.Mid.X - c.X) + 2.5 * Math.PI) % (2 * Math.PI)))
+            {
+                i++;
+                s.Mark = s.Storeys.SelectMany(x => x.Els).Select(e => e.Mark).FirstOrDefault(m => m.Length > 0) ?? $"{a.Mark} – MURI {i}";
+            }
+        }
+        int mp = 0, m = 0;
+        foreach (var s in stacks.Where(s => s.Kind != WallKind.Core))
+        {
+            var given = s.Storeys.SelectMany(x => x.Els).Select(e => e.Mark).FirstOrDefault(x => x.Length > 0);
+            var axis = AxisOf(p, s);
+            if (s.Kind == WallKind.Basement) s.Mark = given ?? (axis is not null ? $"MP-{axis}" : $"MP{++mp}");
+            else s.Mark = given ?? $"M{++m}";
+        }
+        // emrat e përsëritur (dy mure bazamenti në të njëjtin aks): numër rendor
+        foreach (var g in stacks.GroupBy(s => s.Mark).Where(g => g.Count() > 1))
+        {
+            int k = 0;
+            foreach (var s in g.OrderBy(s => s.Mid.X + s.Mid.Y)) s.Mark = $"{g.Key}.{++k}";
+        }
+        foreach (var s in stacks)
+        {
+            var a = GridRef.Label(p, s.At(s.U0, s.Base.Off)); var b = GridRef.Label(p, s.At(s.U1, s.Base.Off));
+            s.Where = a == b ? a : $"{a} – {b}";
+        }
+        foreach (var a in asm.Where(a => a.Kind != WallKind.Core)) a.Mark = string.Join("+", a.Stacks.Select(s => s.Mark));
+    }
+
+    /// <summary>Aksi mbi të cilin shtrihet muri (paralel, brenda 400 mm), nëse ka.</summary>
+    public static string? AxisOf(VkProject p, WallStack s)
+    {
+        foreach (var g in p.Grids)
+        {
+            var d = g.B - g.A;
+            if (d.Len < 1 || Math.Abs(d.Unit.Cross(s.U)) > 0.02) continue;
+            if (Math.Abs((s.Mid - g.A).Dot(d.Unit.Perp)) <= Math.Max(400, s.Base.T)) return g.Name;
+        }
+        return null;
+    }
+
+    /// <summary>Armimi i elementeve (Revit ose rregullat VK) i caktohet katit që e përmban (sipas z-së së mesit).</summary>
+    static void Distribute(List<WallStack> stacks)
+    {
+        foreach (var s in stacks)
+            foreach (var st in s.Storeys)
+                foreach (var e in st.Els)
+                    foreach (var rb in e.Rebar)
+                    {
+                        if (rb.Partition.StartsWith(Rules.WallDetailer.Tag) && rb.Partition != Rules.WallDetailer.Tag + s.Id) continue;
+                        if (rb.Curve.Count == 0) continue;
+                        double zm = rb.Curve.Average(q => q.Z) + rb.Dist.Z / 2;
+                        var target = s.Storeys.FirstOrDefault(x => zm >= x.Z0 - 1 && zm < x.Z1) ?? st;
+                        if (!target.Bars.Contains(rb)) target.Bars.Add(rb);
+                    }
+    }
+}

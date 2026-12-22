@@ -6,6 +6,7 @@ using Vk.Preview;
 // Përdorimi:
 //   vk-preview demo [--kate N] <dalja>            projekt prove → fletë SVG + vk_cad.json
 //   vk-preview modelet <dalja>                    të gjitha modelet e kolonave (rreth, L, T, reduktime, kapitele)
+//   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
 //   vk-preview <vk_cad.json> [--midas <raw>] <dalja>
 //   vk-preview --midas <raw> <dalja>
 var argv = args.ToList();
@@ -28,6 +29,7 @@ var rules = Urim.Default;
 VkProject p;
 if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : Demo.Build();
 else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(floors) : Demo.Models();
+else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floors) : Demo.Walls();
 else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
 
 if (File.Exists(Path.Combine(outDir, "vk_rregullat.json"))) rules = Urim.LoadOrDefault(Path.Combine(outDir, "vk_rregullat.json"));
@@ -42,7 +44,8 @@ File.WriteAllText(Path.Combine(outDir, "prerja.txt"), Vk.Core.Schedule.Cutting.R
 var opt = new Vk.Core.Drawing.SheetOptions();
 int fi = Array.IndexOf(args, "--format");
 if (fi >= 0) opt.Format = args[fi + 1];
-var sheets = Pipeline.ColumnSheets(p, rules, log, 1, opt);
+var sheets = argv[0] == "muret" ? new List<Vk.Core.Drawing.Sheet>() : Pipeline.ColumnSheets(p, rules, log, 1, opt);
+sheets.AddRange(Pipeline.WallSheets(p, rules, log));
 sheets.Add(Pipeline.CuttingSheet(cuts));
 foreach (var s in sheets)
 {

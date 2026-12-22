@@ -14,7 +14,7 @@ public static class McpCatalog
 
     public const string Instructions =
         "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
-        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns → sheet_image to look at a sheet → " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls → sheet_image to look at a sheet → " +
         "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
         "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
 
@@ -43,9 +43,11 @@ public static class McpCatalog
             Obj(("pull", "boolean", "Download from the open MIDAS first (default true)."),
                 ("raw_folder", "string", "Folder for the MIDAS tables (optional)."))),
         new Tool("load_demo",
-            "Load the built-in demo building (7 storeys) or, with models=true, one column of every supported column model.",
+            "Load the built-in demo building (7 storeys) or, with models=true, one column of every supported column model; " +
+            "with walls=true, the wall demo (lift core, shear walls with openings, two basements with retaining walls).",
             Obj(("models", "boolean", "Column-model catalogue instead of the building."),
-                ("floors", "integer", "Number of storeys (default 7, models: 5)."))),
+                ("walls", "boolean", "Wall demo instead of the building."),
+                ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
             Obj(("revit_json", "string", "Full path of vk_cad.json."),
@@ -60,6 +62,11 @@ public static class McpCatalog
             "Design the columns and draw the column sheets K-K in model space (replaces the previous K-K sheets). Returns the sheet list.",
             Obj(("format", "string", "Sheet format: Auto (default), A3, A2, A1, A1V, A0, A0V."),
                 ("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_walls",
+            "Reinforce the walls and draw the wall sheets K-M in model space (replaces the previous K-M sheets): lift core with one " +
+            "plan section per sheet and one elevation per wall, every other wall on its own sheet, and one typical basement-wall sheet " +
+            "(section with waterproofing and insulation, typical elevation, corner, tables for all basement walls). Returns the sheet list.",
+            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
             Obj()),

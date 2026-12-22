@@ -87,6 +87,8 @@ public sealed class Element
     public Capital? Capital { get; set; }
     /// <summary>Kolona: konsolat e këtij kati (EC2 J.3).</summary>
     public List<Corbel> Corbels { get; set; } = new();
+    /// <summary>Muri: hapjet (dyer, dritare) – nga Revit (inserts) ose të dhëna me dorë.</summary>
+    public List<Opening> Openings { get; set; } = new();
     public string BaseLevel { get; set; } = "";
     public string TopLevel { get; set; } = "";
     public string Material { get; set; } = "";
@@ -97,6 +99,20 @@ public sealed class Element
     public List<RebarSet> Rebar { get; set; } = new();
 
     [JsonIgnore] public double Length => (P2 - P1).Len;
+}
+
+/// <summary>
+/// Hapja në mur: <see cref="Offset"/> nga P1 përgjatë aksit deri te faqja e parë e hapjes, gjerësia,
+/// parapeti dhe koka nga baza e murit (mm). Dera: Sill = 0.
+/// </summary>
+public sealed class Opening
+{
+    public double Offset { get; set; }
+    public double Width { get; set; }
+    public double Sill { get; set; }
+    public double Head { get; set; }
+    /// <summary>"derë" ose "dritare".</summary>
+    public string Kind { get; set; } = "derë";
 }
 
 public sealed class Requirement
@@ -140,6 +156,8 @@ public sealed class RebarSet
     public string Mark { get; set; } = "";
     /// <summary>"" = nga Revit (i modeluar), "auto" = rregullat VK, "dore" = i futur me dorë në AutoCAD (VKHEKUR).</summary>
     public string Origin { get; set; } = "";
+    /// <summary>Muret: pjesa e armimit (shih Rules.WallPart: V, VS, H, AN, SS, LD, KU, KS, LQ, HA, HD, AR, SA); bosh te të tjerat.</summary>
+    public string Part { get; set; } = "";
     /// <summary>
     /// Stafat: grepat 135° (te rrethi mbivendosja) alternohen nga stafa në stafë – stafa k ka grepat në qoshen
     /// (q0 + k) mod n, ku q0 është qoshja e stafës së parë (në prerje: lart-majtas). Shih <see cref="HookCorner"/>.
@@ -177,7 +195,8 @@ public sealed class RebarSet
             double zr = Curve.Max(p => p.Z) - Curve.Min(p => p.Z);
             var b = Box.Empty; foreach (var p in Curve) b.Add(p.XY);
             double xy = Math.Max(b.W, b.H);
-            if (zr < 1 && Curve.Count >= 4) return BarRole.Stirrup;
+            // U dhe L në plan (kapëset e mureve, L e qosheve) janë shufra të hapura, jo stafa
+            if (zr < 1 && Curve.Count >= 4 && Shape is not ("U" or "L")) return BarRole.Stirrup;
             return zr > 3 * xy ? BarRole.Long : BarRole.Other;
         }
     }

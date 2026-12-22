@@ -1,0 +1,206 @@
+# Muret: të gjitha situatat dhe si armohen
+
+Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (EC2)**, **EN 1998-1 (EC8)**, **EN 1997-1** dhe praktikës së ndërtimit në Shqipëri. Shqipëria ka SSH EN 1992-1-1:2004 dhe SSH EN 1998-1 (2021). Vlerat janë vlerat e rekomanduara të Eurokodeve të brezit 2004.
+
+**Si u verifikuan rregullat.**
+- Teksti i plotë i EN 1998-1 dhe shembujt e JRC (EUR 25204) nuk u lexuan dot, sepse faqet nuk janë në rrjetin e lejuar. Rregullat janë kontrolluar me burime dytësore: shënime universitare, manuale programesh (Dlubal, Tekla, GeoStru, Prota) dhe praktikë. Burimet janë listuar në fund.
+- Kolona **Burimi**: ✓ = vlera u gjet në një burim; ◦ = vetëm nga njohja e standardit, pa e parë tekstin.
+
+---
+
+## 1. Muri i zakonshëm (EC2 9.6)
+
+| Rregulli | Vlera | Neni | Burimi |
+|---|---|---|---|
+| Mur apo kolonë | mur kur l ≥ 4t | EC2 9.6.1 | ✓ |
+| Vertikal | 0.002·Ac ≤ As,v ≤ 0.04·Ac (jashtë mbivendosjeve); gjysma në çdo faqe | EC2 9.6.2(1)(2) | ✓ |
+| Hapi vertikal | ≤ min(3t, 400 mm) | EC2 9.6.2(3) | ✓ |
+| Horizontal | As,h ≥ max(0.25·As,v; 0.001·Ac), në çdo faqe | EC2 9.6.3(1) | ✓ |
+| Hapi horizontal | ≤ 400 mm (pluginu: ≤ min(3t, 400)) | EC2 9.6.3(2) | ✓ |
+| Radha e shtresave | horizontalet jashtë vertikaleve (muret sizmike); te muri i bazamentit vertikalet jashtë (janë shufrat kryesore të përkuljes) | EC2 9.6.3 / praktikë | ✓ |
+| Lidhëset | kur As,v > 0.02·Ac: si te kolonat (9.5.3). Kur vertikalet janë shtresa e jashtme: ≥ 4 lidhëse/m² | EC2 9.6.4(1)(2) | ✓ |
+
+**Rregulli i Urimit:** vetëm lidhëse të mbyllura, asnjë "S" me një degë. Pluginu vendos lidhëse të mbyllura Ø8 rreth 2+2 shufrave, në rrjetë 2sv × 2sh (≈ 40×40 cm, ≥ 4 copë/m²).
+
+## 2. Muret sizmike (diafragmat) – EC8 DCM 5.4 / DCH 5.5
+
+| Rregulli | Vlera | Neni | Burimi |
+|---|---|---|---|
+| Trashësia e trupit | bw0 ≥ max(150 mm; hs/20) | EC8 5.4.1.2.3 | ✓ |
+| Forca aksiale | νd ≤ 0.40 DCM; ≤ 0.35 DCH | EC8 5.4.3.4.1(2), 5.5.3.4.1(2) | ✓ |
+| Zona kritike | hcr = max(lw; hw/6), ≤ 2lw, ≤ hs (n ≤ 6 kate) ose ≤ 2hs (n ≥ 7); baza = themeli ose maja e kutisë së ngurtë të bazamentit | EC8 5.4.3.4.2(1) | ✓ |
+| Bazamenti nën bazë | EC8 s'ka rregull; praktikë: detajimi i elementeve skajore vazhdon edhe një kat poshtë në bazament | praktikë | ✓ |
+| Elementi skajor (gjatësia) | lc ≥ max(xu·(1 − εcu2/εcu2,c); 0.15·lw; 1.5·bw), xu = (νd + ωv)·lw·bc/b0 | EC8 5.4.3.4.2(6) | ✓ |
+| Elementi skajor (hekuri) | ρ ≥ 0.5% e lc·bw, ≤ 4% | EC8 5.4.3.4.2(8) | ✓ |
+| Elementi skajor (trashësia) | bw ≥ 200 mm; ≥ hs/15 kur lc ≤ max(2bw; 0.2lw), ndryshe ≥ hs/10 | EC8 5.4.3.4.2(10) | ✓ |
+| Ngujimi | α·ωwd ≥ 30μφ(νd + ωv)·εsy,d·bc/b0 − 0.035; ωwd ≥ 0.08 DCM / 0.12 DCH | EC8 5.4.3.4.2(4), 5.5.3.4.5 | ✓ |
+| Stafat e elementit skajor | të mbyllura, të mbivendosura, çdo shufër e dytë e mbajtur; DCM: s ≤ min(b0/2; 175; 8dbL), shufrat e mbajtura ≤ 200 mm larg; DCH: s ≤ min(b0/3; 125; 6dbL), ≤ 150 mm | EC8 5.4.3.4.2(9) → 5.4.3.2.2(11) | ✓ |
+| Kur mjafton EC2 | νd ≤ 0.15 (ose ≤ 0.20 me q −15%) | EC8 5.4.3.4.2(12) | ✓ |
+| Fllanxha | bf ≥ hs/15 dhe lf ≥ hs/5 → s'ka nevojë për element skajor në fllanxhë (skajet e saj po) | EC8 5.4.3.4.2(10) | ✓ |
+| Mbi hcr | EC2; ku εc > 0.2% → ρv ≥ 0.5%; DCH: elementet skajore vazhdojnë një kat mbi hcr me ≥ 50% të ngujimit | EC8 5.4.3.4.2(11), 5.5.3.4.5 | ✓ |
+| Prerja DCM | VEd = 1.5·V′Ed | EC8 5.4.2.4(7) | ✓ |
+| Prerja DCH | ε = q·√[(γRd/q·MRd/MEd)² + 0.1·(Se(TC)/Se(T1))²] ≤ q; muret e ulëta ε = γRd·MRd/MEd, γRd = 1.2 | EC8 5.5.2.4.1(7) | ✓ |
+| Momenti (murët e hollë hw/lw > 2) | mbështjellëse lineare e zhvendosur lart me al = z/2·(cotθ − cotα) | EC8 5.4.2.4(5) | ✓ |
+| DCH trupi | Ø ≥ 8 dhe ≤ bw0/8; s ≤ min(25d; 250 mm); ρh, ρv ≥ 0.2% | EC8 5.5.3.4.5 | ✓ |
+| DCH rrëshqitja | VRd,s = Vdd + Vid + Vfd te nyjet e betonimit; muret e ulëta: shufra të pjerrëta ≥ VEd/2 te baza | EC8 5.5.3.4.4 | ✓ |
+| Mbivendosja në hcr | jo e salduar; s ≤ min(h/4; 100) në mbivendosje | EC8 5.6.3 | ◦ |
+
+**Vlerat e pluginit:**
+- Skaji: Ø16/18/20 (Urim), ρ ≥ 0.5%, shufrat ≤ 150 mm larg njëra-tjetrës.
+- Stafat e skajit: Ø8 (Ø10 kur dbL ≥ 20). Brenda hcr hapi del nga formula (≈ 10 cm për t = 25–30 cm). Mbi hcr 15–20 cm.
+- Trupi: Ø12/20 në çdo faqe për t = 25–30 cm. Ø10/20 për t ≤ 20 cm.
+
+## 3. Muret me fllanxha dhe kafazi i ashensorit
+
+| Situata | Si armohet | Burimi |
+|---|---|---|
+| Qoshja L | Horizontalet e faqes së jashtme kalojnë qoshen. Te faqja e brendshme vihet shufër L, e mbivendosur l0 në të dy krahët. Stafat e mbyllura të dy elementeve skajore mbivendosen në katrorin e qoshes. | ✓ |
+| Kryqëzimi T | Horizontalet e murit që takon futen deri te faqja e largët e murit që kalon dhe kthehen në L (ose me shufra L të mbivendosura). | praktikë ✓ |
+| Skaji i lirë | Kapëse U (hairpin) të mbivendosura l0 me horizontalet; jo shufra të gjata me grep në të dy skajet. Kapëset U punojnë më mirë se L. | ✓ |
+| Prerja T/L/U | νd dhe ωv normalizohen me hc·bc, ku bc është gjerësia e fllanxhës së shtypur. Kur xu bie brenda fllanxhës, ngujohet fllanxha. | ◦ |
+| Gjerësia efektive e fllanxhës | min(gjerësia; ½ e largësisë te trupi tjetër; 25% e lartësisë mbi nivel) | EC8 5.4.3.4.1 | ◦ |
+
+**Fleta e kafazit** (UB K-K-02 / K-K-08, RUBINI K-K-02 / K-K-03):
+- Prerjet në plan për çdo tip kati.
+- Çdo mur parë nga jashtë në 1:50, me korsitë e vertikaleve sipas kateve (ankerat nga themeli/gropa, mbivendosja mbi çdo soletë), kufirin e hcr dhe etiketat e horizontaleve dhe stafave.
+- Tabela e hekurit, përmbledhja dhe shënimet.
+
+## 4. Hapjet, arkitrat dhe trarët lidhës
+
+| Situata | Si armohet | Burimi |
+|---|---|---|
+| Rreth hapjes (dritare) | Në çdo faqe, në çdo anë: max(2Ø16; ½ e shufrave të ndërprera). Diagonale 2Ø12 në çdo qoshe. Të gjitha zgjaten 50Ø (≥ 600 mm) përtej skajeve. Kapëse U mbyllin buzët e hapjes. | ACI 318 11.7.5 / praktikë ✓ |
+| Dera (deri te dyshemeja) | Ndan murin në shtylla (piers). Anët e derës janë skaje të lira me element skajor dhe kapëse U. | EC8 / UB K-K-08 |
+| Arkitra (trau mbi derë) | Shufra lart dhe poshtë 2+2Ø16, të ankoruara ≥ 1.5·lbd përtej anëve. Stafa të mbyllura Ø8/10. Rrjeta anësore ≥ 0.1% në çdo faqe. | EC8 5.5.3.5 / EC2 9.7 ◦ |
+| Trau lidhës DCH | Detajim i zakonshëm vetëm kur VEd ≤ fctd·bw·d ose l/h ≥ 3. Përndryshe kafaz diagonal X, VEd ≤ 2·Asi·fyd·sinα, ≥ 4 shufra për diagonale të ngujuara si kolonë DCH, ankorim 1.5× EC2. | EC8 5.5.3.5 ◦ / ✓ |
+| Trau lidhës DCM | Llogaritet si tra DCM. Praktikë: diagonale kur l/h < 2 dhe VEd > fctd·bw·d. | ◦ |
+
+## 5. Muret e bazamentit (podrumit)
+
+| Rregulli | Vlera | Neni | Burimi |
+|---|---|---|---|
+| Shtytja e dheut | në qetësi K0 = 1 − sin φ′ (≈ 0.5); γ = 19–20 kN/m³; mbingarkesa q = 10 kPa | EN 1997-1 9.5.2 | ✓ |
+| Uji | hidrostatik deri te niveli i ujit nga raporti gjeoteknik | EN 1997-1 | ✓ |
+| Sizmika e murit të ngurtë | ΔPd = α·S·γ·H², rezultantja në mes të lartësisë | EN 1998-5 E.9 | ◦ |
+| Skema statike | trarë vertikalë të vazhduar, të mbështetur te soletat; te radieri: i ngulitur. Mbushja me dhé lejohet vetëm pasi të jetë hedhur soleta lart. | praktikë | ✓ |
+| ULS | dheu 1.35, mbingarkesa 1.50 | EN 1990 | ✓ |
+| Çarjet | wk ≤ 0.3 mm (XC2–XC4); wk ≤ 0.2 mm për mure të papërshkueshme (EN 1992-3 klasa 1: 0.20 mm kur hD/h ≤ 5) | EC2 7.3.1 / EN 1992-3 7.3.1 | ✓ |
+| Hekuri minimal kundër çarjeve | As,min·σs = kc·k·fct,eff·Act. Pengimi te baza: kc = 1.0. k = 1.0 (h ≤ 300) deri 0.65 (h ≥ 800). fct,eff = fctm(t) e moshës së hershme (≈ 3 ditë). σs nga Tab. 7.2N. | EC2 7.3.2 | ✓ |
+| Horizontalet | Zakonisht vendimtare, sepse radieri pengon tkurrjen (R ≈ 0.5) dhe lind çarje vertikale. ρh ≈ 0.4–0.6% gjithsej (p.sh. t = 30: Ø12/15 – Ø14/15 në çdo faqe). | EN 1992-3 L / CIRIA C766 | ✓ |
+| Shtresa mbrojtëse | brenda 25–30 mm; faqja nga dheu 40–50 mm; mbi betonin e varfër ≥ 40 mm; drejt mbi dhé 75 mm | EC2 4.4.1.2, 4.4.1.3(4) | ✓ |
+| Fugat | Copa 6–8 m (rregulli VAEKU / UB: 6 m). Shirit uji (waterstop) PVC në fugat e lëvizjes. Shirit hidrofil + tub injektimi në fugat e betonimit. Kunja (kicker) 15 cm me shirit uji. | praktikë | ✓ |
+| Gropa e ashensorit | si muri i bazamentit, 25–30 cm, monolit me radierin, me të njëjtin izolim nën pllakën e gropës | praktikë | ◦ |
+
+**Vlerat e pluginit:**
+- t = 30 cm. Vertikalet llogariten nga shtytja e dheut: brenda nga momenti i hapësirës, jashtë nga momenti te mbështetjet. Minimumi Ø12/20, me Ø12–Ø16.
+- Horizontalet Ø12/15 në çdo faqe, ose sa jep kontrolli i çarjeve.
+- wk = 0.2 mm.
+
+## 6. Izolimi dhe drenazhi (prerja tip, nga jashtë brenda)
+
+| # | Shtresa | Specifikimi |
+|---|---|---|
+| 1 | Mbushja | dhé i ngjeshur në shtresa 20–30 cm (≥ 95% Proctor) |
+| 2 | Gjeotekstil filtri | 150–300 g/m², mbështjell gjithë zhavorrin |
+| 3 | Drenazhi | tub i shpuar DN100–160 në kuotën e themelit, pjerrësi ≥ 0.5% (1–2%); zhavorr 16/32, ≥ 15 cm rreth tubit; pus kontrolli në çdo kthesë |
+| 4 | Membranë me kunja (HDPE) | kunja 8–20 mm, me pëlhurë filtri |
+| 5 | Termoizolim XPS | 60–120 mm, ≥ 300 kPa, ngjitur me pika |
+| 6 | Pllakë mbrojtëse | 3–6 mm, kur s'ka XPS |
+| 7 | Hidroizolimi | 2 × 4 mm membranë bitumi SBS, e ngjitur me flakë, mbivendosje ≥ 10/15 cm, e zhvendosur. Alternativa: bentonit 5–6 mm, veshje kristalore, PVC/TPO 1.5–2 mm. |
+| 8 | Abetari (primer) | primer bitumi ≈ 0.3 l/m² |
+| 9 | Muri | C30/37, w/c ≤ 0.50 |
+
+- Te qoshja mur–themel: fileto (hollesë) 5 cm.
+- Nën radier:
+  - betoni i varfër C12/15, 10 cm;
+  - mbi të membrana, me një shtresë mbrojtëse 5 cm;
+  - membrana ngrihet te buza e radierit dhe mbivendoset ≥ 15–20 cm me membranën e murit.
+- Maja e hidroizolimit: ≥ 15 cm mbi tokë (DIN 18533), praktikë 30 cm, me profil fiksimi, mastik dhe llamarinë.
+
+## 7. Ndryshimi i trashësisë, maja, ankerat, muret mbi tra
+
+| Situata | Si armohet |
+|---|---|
+| Faqja hyn ≤ 50–75 mm | vertikalet kthehen 1:6 brenda trashësisë së soletës |
+| Faqja hyn më shumë | shufrat poshtë ndalen me ankorim lbd në soletë; ankera të rinj futen lbd në murin poshtë |
+| Maja e murit | kapëse U Ø12 të mbivendosura l0 me vertikalet, ose vertikalet kthehen 90° në soletë me krah ≥ lbd. Elementet skajore mbyllen me stafa. Rregulli i Urimit: asnjë shufër nuk mbaron në ajër. |
+| Ankerat nga radieri | L e mbështetur te rrjeta e poshtme. Krahu 20–30Ø (≥ 300 mm). Del mbi kunjë l0 (+100 mm tolerancë). DCH: në hcr shmang mbivendosjen e shufrave të skajit ose përdor bashkues. |
+| Muri mbi tra transferues | EC8 4.2.3.3: sistemi anësor duhet të vazhdojë pa ndërprerje. Përndryshe ndërtesa është e parregullt në lartësi dhe q ulet 20%. Trau projektohet me kapacitet. |
+
+## 8. Mbivendosja (EC2 8.7)
+
+- Formula: l0 = α1α2α3α5α6·lb,rqd ≥ max(0.3α6·lb,rqd; 15Ø; 200 mm).
+- α6:
+  - 1.0 kur mbivendosen < 25% e shufrave;
+  - 1.15 për 33%;
+  - 1.4 për 50%;
+  - 1.5 për > 50%.
+- Pluginu: α6 = 1.5, sepse të gjitha shufrat e faqes mbivendosen mbi soletë.
+
+| Betoni | lb,rqd | l0 (α6 = 1.4) | l0 (α6 = 1.5) |
+|---|---|---|---|
+| C25/30 | 40Ø | 56Ø | 60Ø |
+| C30/37 | 36Ø | 51Ø | 54Ø |
+| C35/45 | 33Ø | 46Ø | 49Ø |
+
+- Lidhja e dobët (horizontalet pranë majës së betonimit) jep ×1.43.
+- Ø12, C30/37 → 700 mm, njësoj si UB ("horizontalet mbivendosen 70 cm, me shufra këndi 70 cm").
+
+---
+
+## Si i njeh pluginu muret
+
+1. **Copat:**
+   - Revit: një mur për kat ose për disa kate. MIDAS: pllaka të rrjetës.
+   - Copat bashkohen sipas vijës së aksit dhe ndahen në kate te nivelet.
+   - Hapjet merren nga Revit-i (`openings`) ose nga boshllëqet e pllakave të MIDAS-it. Boshllëku që fillon te dyshemeja është derë; ai mbi dysheme është dritare.
+2. **Lidhjet:** skaji i një muri brenda trashësisë së një tjetri:
+   - në skaj të tij → qoshe **L**;
+   - në mes → **T**.
+3. **Klasifikimi:**
+   - **Kafaz:** emri përmban ASHENSOR/KAFAZ/LIFT/CORE, ose ≥ 3 mure të lidhura brenda 1.2–5.5 m.
+   - **Bazament:** të gjitha katet nën tokë dhe dheu në njërën anë (s'ka element tjetër të bazamentit përpara faqes), ose emri PODRUM/BAZAMENT/MP.
+   - Të tjerat: **mur sizmik**.
+4. **Fletët:**
+   - Kafazi: prerje në plan dhe pamje vertikale për çdo mur.
+   - Bazamenti: **një fletë tip** me tabelën e të gjitha mureve të bazamentit dhe prerjen tip me izolimin.
+   - Muret sizmike: pamje dhe prerje për çdo grup të njëjtë.
+
+---
+
+## Burimet
+
+- [S1] Dlubal RF-CONCRETE Surfaces – minimum reinforcement of walls: https://dlubal.com/en/downloads-and-information/documents/online-manuals/rf-concrete-surfaces/004706
+- [S2] Tekla Structural Designer – vertical bars walls EC2: https://support.tekla.com/doc/tekla-structural-designer/2024/ref_designparametersforverticalbarswallsec2
+- [S3] Designers' Guide to EC2: https://issuu.com/ericrazanabola/docs/designer_guide_ec2/207
+- [S5] Tekla – horizontal bars walls EC2: https://support.tekla.com/doc/tekla-structural-designer/2025/ref_designparametersforhorizontalbarswallsec2
+- [S6] Structville – detailing of columns to EC2: https://structville.com/2020/04/detailing-of-columns-to-eurocode-2.html
+- [S7] Eng-Tips – links in walls EC2: https://www.eng-tips.com/threads/how-to-know-the-size-dimensions-of-transverse-links-to-be-provided-for-concrete-walls-eurocode-2.501322
+- [S8] UniWA – rregullat e dimensionimit EC8: https://eclass.uniwa.gr/modules/document/file.php/PEY118/Kanones%20diastasiologisis%20EC8%20POLY%20KALO.pdf
+- [S9] HKU IRASD19 – Looi: https://www.civil.hku.hk/IRASD19/pdf/IRASD19%20LOOI_D.pdf
+- [S10] GeoStru – duktiliteti lokal i mureve: https://help.geostru.eu/rc-sec-en/en/dutilita_locale_pareti.htm
+- [S12] Dlubal – EC8 shear walls: https://www.dlubal.com/en/support-and-learning/support/knowledge-base/001971
+- [S13] Prota – EC8 shearwall design envelope: https://support.protasoftware.com/portal/en/kb/articles/eurocode-8-shearwall-moment-shear-design-envelope
+- [S14] UPatras – EC8 Kapitulli 5: https://eclass.upatras.gr/modules/document/file.php/CIV1516/Chapter%205.pdf
+- [S15] EN 1998-1:2004 (tekst): https://vdoc.pub/documents/en-1998-1-2004-eurocode-8-design-of-structures-for-earthquake-resistance-part-1-general-rules-seismic-actions-and-rules-for-buildings-bs-en-1998-1-2004-29cij48nf2dg
+- [S16] GeoStru – prerja e mureve: https://help.geostru.eu/rcsec/en/verifiche_a_taglio_pareti.htm
+- [S19] NZ Natural Hazards – laps in walls (2024): https://www.naturalhazards.govt.nz/assets/Publications-Resources/3925-Final-Report-July-2024.pdf
+- [S21] STRUCTURE magazine – wall corners: https://structuremag.org/?p=14910
+- [S22] Eng-Tips – retaining wall reinforcement: https://eng-tips.com/threads/retaining-wall-reinforcement.479389
+- [S23] DergiPark – coupling beams: https://dergipark.org.tr/en/download/article-file/2888705
+- [S25] ACI – openings in walls: https://www.concrete.org/publications/internationalconcreteabstractsportal/m/details/id/51664056
+- [S26] Camden – basement impact assessment: https://camdocs.camden.gov.uk/CMWebDrawer/Record/8280628/file/document
+- [S27] UMass Lowell – earth pressures: https://faculty.uml.edu/spaikowsky/Teaching/14.533/documents/EarthPressures_2013_updated.pdf
+- [S29] CLW – EN 1992-3 tightness classes: https://clw.consulting/knowledge/eurocode-2-3-tightness-class-crack-width-waterproof-concrete/
+- [S31] The Concrete Centre – BS 8102:2022: https://concretecentre.com/News/2022/Watertight-concrete-structures-to-BS-8102-2022.aspx
+- [S33] Baunetz Wissen – Weiße Wanne: https://www.baunetzwissen.de/beton/fachwissen/weisse-wannen/bauteildicke-und-fugenausbildung-151086/gallery-1/1
+- [S35] Dlubal – minimum reinforcement for crack control: https://dlubal.com/en/downloads-and-information/documents/online-manuals/rf-concrete-surfaces/004745
+- [S36] White Rose – walls restrained at their base: https://eprints.whiterose.ac.uk/140901/3/Imposed%20loading%20effects%20on%20reinforced%20concrete%20walls%20restrained%20at%20their%20base.pdf
+- [S39] Eurocode Applied – concrete cover: https://eurocodeapplied.com/design/en1992/concrete-cover/details/ec2-concrete-cover-detailed-calculation
+- [S42] For Construction Pros – wall cracks: https://www.forconstructionpros.com/concrete/equipment-products/repair-rehabilitation-products/article/21952625/how-to-control-concrete-wall-cracks
+- [S44] JRC – Eurokodet në Shqipëri: https://eurocodes.jrc.ec.europa.eu/sites/default/files/2025-02/CR_Albania.pdf
+- [S45] Baustoffshop – perimetri i izoluar: https://www.baustoffshop.de/infothek/kellerdaemmung-von-aussen/
+- [S47] BNP / Soprema – below-grade waterproofing: https://continuingeducation.bnpmedia.com/courses/soprema-inc/below-grade-waterproofing-systems-and-design/3
+- [S48] Forum Verlag – DIN 4095 drenazhi: https://www.forum-verlag.com/fachwissen/bau-und-geb%C3%A4udemanagement/din-4095-drainage-aktuelle-vorgaben-zu-draenanlagen
+- [S51] Dresden – izolimi i elementeve në kontakt me dheun: https://www.dresden.de/de/stadtraum/umwelt/umwelt/klima-und-energie/klimaanpassung/inklibau/anpassungsmassnahmen/inklibau_abdichtung_erdberuehrter_bauteile.php
+- [S52] The Concrete Centre – detailing lecture: https://concretecentre.com/TCC/media/TCCMediaLibrary/PDF%20attachments/Lecture-9-Detailing-PHG-A1-Rev-12-16-Nov-17.pdf

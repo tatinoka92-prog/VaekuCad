@@ -45,12 +45,44 @@ public static class Pipeline
         return n;
     }
 
-    /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit (kolonat për tani).</summary>
+    /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit: kolonat dhe muret.</summary>
     public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
         r = r.For(p.Info);
         int n = ColumnDetailer.Run(p, r, log, manual);
         if (n > 0) log.Add($"Rregullat e Urimit: u armuan {n} kolona pa armim.");
+        if (p.Of(Cat.Wall).Any()) WallDetailer.Run(p, r, log);
+    }
+
+    /// <summary>
+    /// Fletët K-M të mureve: për çdo kafaz ashensori dhe grup muresh sizmikë prerjet + pamjet; muret e bazamentit
+    /// gjithmonë në NJË fletë tip (detaji, pamja tip, qoshja, tabelat për të gjitha muret).
+    /// </summary>
+    public static List<Sheet> WallSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    {
+        r = r.For(p.Info);
+        var res = Walls.Build(p, r);
+        var sheets = new List<Sheet>();
+        int no = firstNo;
+        string Next() => $"K-M-{no++:00}";
+        foreach (var a in res.Assemblies.Where(a => a.Kind != WallKind.Basement)
+                                        .OrderBy(a => a.Kind == WallKind.Core ? 0 : 1).ThenBy(a => a.Mark, NaturalComparer.Instance))
+        {
+            if (a.Stacks.All(s => s.Storeys.All(st => st.Bars.Count == 0))) { log.Add($"Muri {a.Mark}: pa armim – u kalua."); continue; }
+            foreach (var sh in WallSheet.Assembly(p, res, a, r, Next))
+            {
+                sheets.Add(sh);
+                foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+            }
+        }
+        if (WallSheet.Basement(p, res, r, Next()) is { } bs)
+        {
+            sheets.Add(bs);
+            foreach (var w in bs.Warnings) log.Add($"{bs.Code}: {w}");
+        }
+        else no--;
+        log.Add($"Fletët e mureve: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
     }
 
     /// <summary>Kontrolli i armimit për çdo element (kalon / nuk kalon / pa armim, sa mungon).</summary>

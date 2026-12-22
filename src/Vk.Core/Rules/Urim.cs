@@ -97,6 +97,57 @@ public sealed class Urim
     /// <summary>Hapi i stafave me përmasa të ndryshueshme në kapitel.</summary>
     public double CapitalHoopSpacing { get; set; } = 150;
 
+    // ---- muret (docs/MURET_MODELET.md) ----
+    /// <summary>Hapi i vertikaleve dhe i horizontaleve të trupit (mm); kufizohet nga min(3t, 400) EC2 dhe 250 DCH.</summary>
+    public double WallBodySpacing { get; set; } = 200;
+    /// <summary>Ø i trupit për mure të holla (t ≤ 200 mm).</summary>
+    public int WallThinDia { get; set; } = 10;
+    /// <summary>Hapi maksimal i shufrave të elementit skajor (mm).</summary>
+    public double WallEndBarSpacing { get; set; } = 150;
+    /// <summary>EC8 5.4.3.4.2(8): ρ ≥ 0.5% në elementin skajor.</summary>
+    public double RhoWallBoundary { get; set; } = 0.005;
+    /// <summary>Stafat e skajit jashtë hcr (mm).</summary>
+    public double WallHoopNormal { get; set; } = 200;
+    /// <summary>Lidhëset e mbyllura të trupit: Ø dhe rrjeta (shumëfish i hapit të trupit ≈ 400 mm → ≥ 4 copë/m²).</summary>
+    public int WallLinkDia { get; set; } = 8;
+    public double WallLinkGrid { get; set; } = 400;
+    /// <summary>Kapëset U te maja dhe te skajet e lira: Ø dhe gjatësia e krahut (0 = mbivendosja l0).</summary>
+    public int WallCapDia { get; set; } = 12;
+    public double WallCapLeg { get; set; } = 0;
+    /// <summary>Hekuri rreth hapjeve: Ø i shufrave anësore dhe i diagonaleve, numri për faqe.</summary>
+    public int OpeningBarDia { get; set; } = 16;
+    public int OpeningDiagDia { get; set; } = 12;
+    /// <summary>Arkitra: Ø i shufrave lart/poshtë, numri për shtresë dhe hapi i stafave (mm).</summary>
+    public int LintelDia { get; set; } = 16;
+    public int LintelBars { get; set; } = 2;
+    public double LintelStirrupSpacing { get; set; } = 100;
+    /// <summary>Kthesa e vertikaleve kur faqja hyn deri kaq (mm); më shumë → ndalen dhe vihen ankera të rinj.</summary>
+    public double WallCrankMax { get; set; } = 60;
+
+    // ---- muret e bazamentit ----
+    /// <summary>Shtresa mbrojtëse e faqes nga dheu (mm) – EC2 4.4.1.2: XC2–XC4 + Δcdev → 40–50.</summary>
+    public double CoverEarth { get; set; } = 50;
+    /// <summary>Shtytja e dheut në qetësi K0 = 1 − sin φ′; pesha e dheut (kN/m³); mbingarkesa (kPa).</summary>
+    public double SoilK0 { get; set; } = 0.5;
+    public double SoilGamma { get; set; } = 19;
+    public double Surcharge { get; set; } = 10;
+    /// <summary>Thellësia e ujit nën tokë (m); negative = pa ujë.</summary>
+    public double WaterDepth { get; set; } = -1;
+    /// <summary>Hapja e lejuar e çarjeve (mm): 0.3 XC2–XC4, 0.2 mur i papërshkueshëm (EN 1992-3 klasa 1).</summary>
+    public double CrackWidth { get; set; } = 0.3;
+    /// <summary>fct,eff / fctm për çarjet e moshës së hershme (EC2 7.3.2(2)).</summary>
+    public double EarlyAgeFct { get; set; } = 0.5;
+    /// <summary>Largësia e fugave të tkurrjes (mm).</summary>
+    public double WallJointSpacing { get; set; } = 6000;
+    /// <summary>Lartësia e kunjës (kicker) mbi radier me shiritin e ujit (mm).</summary>
+    public double Kicker { get; set; } = 150;
+    /// <summary>Terreni jashtë nën kuotën e majës së murit të bazamentit (mm): fundi i hidroizolimit del +30 cm mbi të.</summary>
+    public double TerrainDrop { get; set; } = 300;
+    /// <summary>Del themeli jashtë faqes së murit (mm) kur themeli nuk ka konturë.</summary>
+    public double FootToe { get; set; } = 500;
+    /// <summary>Diametrat e lejuar për vertikalet e bazamentit (nga shtytja e dheut).</summary>
+    public int[] BasementDia { get; set; } = { 12, 14, 16 };
+
     // ---- përgjithshme ----
     public double DefaultSlab { get; set; } = 200;
     public double DefaultFoundation { get; set; } = 600;
@@ -141,6 +192,10 @@ public sealed class Urim
     public double Foot(double d) => Num.Up(Math.Max(15 * d, FootMin), LengthStep);
     public double TopHook(double d) => Num.Up(Math.Max(15 * d, TopHookMin), LengthStep);
     public double StirrupHook(double d) => Num.Up(Math.Max(StirrupHookFactor * d, StirrupHookMin), 10);
+    /// <summary>Mbivendosja e mureve (EC2 8.7.3, α6 = 1.5: e gjithë faqja mbivendoset mbi soletë).</summary>
+    public double WallLap(double d) => Num.Up(Eurocode.Lap(d, Fck, Fyk, 1.5), LengthStep);
+    /// <summary>Krahu i kapëses U (mm).</summary>
+    public double CapLeg(double d) => WallCapLeg > 0 ? WallCapLeg : WallLap(d);
     /// <summary>Largësia maksimale ndërmjet shufrave të mbajtura nga stafat.</summary>
     public double MaxRestrained => Math.Min(ColumnBarMaxSpacing, Eurocode.MaxRestrainedDistance(Class));
 

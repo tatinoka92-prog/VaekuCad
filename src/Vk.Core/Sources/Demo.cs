@@ -243,4 +243,100 @@ public static class Demo
         }
         return p;
     }
+
+    /// <summary>
+    /// Projekt prove për muret (docs/MURET_MODELET.md): radier 80 cm në −6.40, dy kate bazament me mure perimetrale 30 cm,
+    /// kafaz ashensori 25 cm me derë në çdo kat (nga radieri deri në taracë), mur i drejtë M1 25 cm, mur L me dritare
+    /// në çdo kat mbi tokë, kolona dhe soleta. Si Revit: një mur për kat, aksi i mureve takohet te qoshet.
+    /// </summary>
+    public static VkProject Walls(int floorsAbove = 6)
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-M", Object = "NDËRTESË ME BAZAMENT DHE ASHENSOR – MODELET E MUREVE", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 6000, 12000, 18000 }, gy = { 0, 5000, 10000, 15000 };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 16500) });
+        string[] L = { "A", "B", "C", "D" };
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = L[i], A = new P2(-1500, gy[i]), B = new P2(19500, gy[i]) });
+        var names = new List<string> { "THEMELI", "PODRUMI -1", "PERDHE" };
+        var lv = new List<double> { -6400, -3200, 0 };
+        double z = 3400;
+        for (int f = 1; f <= floorsAbove; f++) { names.Add(f == floorsAbove ? "TARACA" : $"KATI {f}"); lv.Add(z); z += 3200; }
+        for (int i = 0; i < lv.Count; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int nst = lv.Count - 1;
+        p.Elements.Add(new Element
+        {
+            Id = "F1", Cat = Cat.Foundation, Type = "Radier 80", B = 800,
+            Outline = new() { new P3(-650, -650, lv[0]), new P3(18650, -650, lv[0]), new P3(18650, 15650, lv[0]), new P3(-650, 15650, lv[0]) },
+        });
+        int id = 1;
+        void Wall(string type, double t, P2 a, P2 b, int f, List<Opening>? ops = null)
+        {
+            var e = new Element
+            {
+                Id = $"W{id++}", Cat = Cat.Wall, Type = type, B = t, H = lv[f + 1] - lv[f],
+                P1 = new P3(a.X, a.Y, lv[f]), P2 = new P3(b.X, b.Y, lv[f]), BaseLevel = names[f], TopLevel = names[f + 1],
+            };
+            if (ops is not null) e.Openings.AddRange(ops);
+            p.Elements.Add(e);
+        }
+        // muret perimetrale të bazamentit (dy katet nën tokë), aksi në akset A, D, 1, 4
+        for (int f = 0; f < 2; f++)
+        {
+            Wall("MUR BAZAMENTI 30", 300, new P2(0, 0), new P2(18000, 0), f);
+            Wall("MUR BAZAMENTI 30", 300, new P2(18000, 0), new P2(18000, 15000), f);
+            Wall("MUR BAZAMENTI 30", 300, new P2(18000, 15000), new P2(0, 15000), f);
+            Wall("MUR BAZAMENTI 30", 300, new P2(0, 15000), new P2(0, 0), f);
+        }
+        // kafazi i ashensorit 2.40 × 2.60 m jashtë, mure 25 cm, dera 90/210 në murin jugor
+        double cx = 9000, cy = 7500, hx = (2400 - 250) / 2.0, hy = (2600 - 250) / 2.0;
+        var sw = new P2(cx - hx, cy - hy); var se = new P2(cx + hx, cy - hy); var ne = new P2(cx + hx, cy + hy); var nw = new P2(cx - hx, cy + hy);
+        for (int f = 0; f < nst; f++)
+        {
+            Wall("MUR ASHENSORI 25", 250, sw, se, f, new() { new Opening { Offset = hx - 450, Width = 900, Sill = 0, Head = 2100, Kind = "derë" } });
+            Wall("MUR ASHENSORI 25", 250, se, ne, f);
+            Wall("MUR ASHENSORI 25", 250, ne, nw, f);
+            Wall("MUR ASHENSORI 25", 250, nw, sw, f);
+        }
+        // M1: mur i drejtë 3 m në aksin 2, nga radieri deri lart
+        for (int f = 0; f < nst; f++) Wall("MUR 25", 250, new P2(6000, 1000), new P2(6000, 4000), f);
+        // M2: mur L (4.0 + 2.5 m), dritare 120/150 në krahun e gjatë në çdo kat mbi tokë
+        for (int f = 0; f < nst; f++)
+        {
+            var win = f >= 2 ? new List<Opening> { new() { Offset = 1600, Width = 1200, Sill = 900, Head = 2400, Kind = "dritare" } } : null;
+            Wall("MUR 25", 250, new P2(13000, 10000), new P2(17000, 10000), f, win);
+            Wall("MUR 25", 250, new P2(13000, 10000), new P2(13000, 12500), f);
+        }
+        // kolonat: perimetri (brenda mureve në bazament) dhe të brendshmet
+        foreach (var x in gx)
+            foreach (var y in gy)
+            {
+                bool edge = x == gx[0] || x == gx[^1] || y == gy[0] || y == gy[^1];
+                for (int f = 0; f < nst; f++)
+                {
+                    double b = 400, h = f < 4 ? 600 : 500;
+                    double nEd = Trib(gx, x) * Trib(gy, y) / 1e6 * QSeismic * (nst - f);
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = $"K {b / 10:0}x{h / 10:0}", B = b, H = h,
+                        P1 = new P3(x, y, lv[f]), P2 = new P3(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = edge ? 2400 : 3200, NEd = Math.Round(nEd), NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    });
+                }
+            }
+        // soletat 20 cm (perdhe 25 cm), deri te faqja e jashtme e mureve
+        for (int f = 1; f <= nst; f++)
+        {
+            double zz = lv[f];
+            p.Elements.Add(new Element
+            {
+                Id = $"S{id++}", Cat = Cat.Slab, Type = zz == 0 ? "Soletë 25" : "Soletë 20", B = zz == 0 ? 250 : 200,
+                Outline = new() { new P3(-150, -150, zz), new P3(18150, -150, zz), new P3(18150, 15150, zz), new P3(-150, 15150, zz) },
+            });
+        }
+        return p;
+    }
 }

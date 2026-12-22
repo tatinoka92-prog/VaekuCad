@@ -128,7 +128,7 @@ public sealed class Commands
     [CommandMethod("VKIMPORT")] public void Import() => Safe("VKIMPORT", ImportCore);
     void ImportCore()
     {
-        var kw = new PromptKeywordOptions("\nBurimi i të dhënave [Revit/Midas/Dyja/Demo]", "Revit Midas Dyja Demo") { AllowNone = true };
+        var kw = new PromptKeywordOptions("\nBurimi i të dhënave [Revit/Midas/Dyja/Demo/demoMure]", "Revit Midas Dyja Demo demoMure") { AllowNone = true };
         kw.Keywords.Default = "Dyja";
         var k = Ed.GetKeywords(kw);
         if (k.Status is not (PromptStatus.OK or PromptStatus.None)) return;
@@ -136,9 +136,10 @@ public sealed class Commands
         Session.Log.Clear();
         try
         {
-            if (mode == "Demo")
+            if (mode is "Demo" or "demoMure")
             {
-                Session.Project = Demo.Build(); Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
+                Session.Project = mode == "Demo" ? Demo.Build() : Demo.Walls();
+                Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
             }
             else
             {
@@ -284,7 +285,33 @@ public sealed class Commands
     [CommandMethod("VKTRA")] public void Beams() => Safe("VKTRA", BeamsCore);
     void BeamsCore() => CheckCategory(Cat.Beam, "Trarët");
     [CommandMethod("VKMUR")] public void Walls() => Safe("VKMUR", WallsCore);
-    void WallsCore() => CheckCategory(Cat.Wall, "Muret");
+    void WallsCore()
+    {
+        if (!EnsureProject()) return;
+        if (!Session.Project!.Of(Cat.Wall).Any()) { Ed.WriteMessage("\nMuret: asnjë mur në projekt.\n"); return; }
+        var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
+        lk.Keywords.Default = "Jo";
+        var lr = Ed.GetKeywords(lk);
+        if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
+
+        Session.Log.Clear();
+        Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
+        var sheets = Pipeline.WallSheets(Session.Project!, Session.Rules, Session.Log);
+        // fletët e mureve rreshtohen mbi ato të kolonave
+        DrawSheets(sheets, "K-M-", WallRowY, layouts);
+        Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+        var walls = Session.Checks.Where(c => c.Cat == Cat.Wall).ToList();
+        Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-M (kafazi: një prerje për fletë; çdo mur në fletën e vet; bazamenti: një fletë tip). " +
+                        $"Muret: {walls.Count(c => c.Status == Status.Ok)} kalojnë, {walls.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
+        Flush();
+        if (walls.Any(c => c.Status != Status.Ok)) CheckPalette.Show(walls, "Muret");
+        VkLog.Write("HAPI", null, "VKMUR mbaroi");
+        if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Rreshti i fletëve të mureve në model space: mbi kolonat (A0 vertikal = 1189 mm).</summary>
+    internal const double WallRowY = 1400;
     [CommandMethod("VKSOLETE")] public void Slabs() => Safe("VKSOLETE", SlabsCore);
     void SlabsCore() => CheckCategory(Cat.Slab, "Soletat");
     [CommandMethod("VKTHEMEL")] public void Foundations() => Safe("VKTHEMEL", FoundationsCore);

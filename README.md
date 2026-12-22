@@ -79,9 +79,10 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 |---|---|
 | `status` | versionet, vizatimi, projekti i ngarkuar, kontrolli, fletët |
 | `load_midas` | merr modelin nga MIDAS-i i hapur (si `VKMIDAS`) dhe e armon |
-| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve) / `vk_cad.json` + dosja raw e MIDAS-it |
+| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve; `walls=true` = demo e mureve) / `vk_cad.json` + dosja raw e MIDAS-it |
 | `check` | kalon / nuk kalon dhe sa duhet, me filtër sipas kategorisë ose kolonës |
 | `draw_columns` | fletët K-K (format, layout po/jo) |
+| `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -138,7 +139,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 |---|---|---|
 | Kolona | `VKKOLONA` | Armimi i kolonave dhe fletët K-K. Pyet për formatin (Enter = i ruajturi) |
 | Tra | `VKTRA` | Kontrolli i trarëve |
-| Mur | `VKMUR` | Kontrolli i mureve |
+| Mur | `VKMUR` | Armimi i mureve dhe fletët K-M (mbi rreshtin e kolonave në model space), pastaj kontrolli |
 | Soletë | `VKSOLETE` | Kontrolli i soletave |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
 | Shkallë | `VKSHKALLE` | Ende jo: shkallët nuk vijnë në eksportin e Revit-it |
@@ -205,10 +206,24 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 - hapi i stafave në zonën kritike dhe në mes;
 - Asw/s.
 
-**Muret:**
+**Muret** (vetëm rrjeta e trupit; arkitrat, kapëset U, L-të e qosheve dhe shufrat e hapjeve nuk hyjnë në ρ):
 - ρv ≥ 0.2%;
 - sv ≤ min(3t, 400);
 - horizontalet ≥ max(25% vert., 0.1%), me hap ≤ 400.
+
+## Fletët e mureve (`VKMUR`, K-M)
+
+Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
+
+- **Kafazi i ashensorit:**
+  - çdo prerje në plan (një për çdo tip kati) në fletën e vet, në 1:10 (1:15 kur nuk nxë), A2 → A1V;
+  - nën prerje: skicat e stafave, kapëseve U dhe L-ve në shkallën e prerjes, me brinjët në cm, dhe vendndodhja;
+  - çdo mur i kafazit në fletën e vet: pamja nga jashtë 1:50 (1:75 kur nuk nxë), me etiketat për çdo kat, korsitë e vertikaleve "nØd L=", tabela e hekurit të atij muri, përmbledhja dhe vendndodhja.
+- **Muret e tjera** (të drejta, L, T): çdo mur në fletën e vet me pamjen dhe tabelën. Prerjet e grupit shkojnë në fletën e murit të fundit kur nxënë; përndryshe në një fletë më vete.
+- **Muret e bazamentit:** gjithmonë **një fletë tip**, jo çdo mur:
+  - detaji tip i prerjes vertikale 1:20: radieri dhe gjuha, kicker-i 15 cm me shiritin ujëndalës, hidroizolimi SBS 2×4 mm, XPS, membrana me kupa, gjeotekstili, drenazhi DN150 në zhavorr, mbushja, argjila dhe trotuari, hekurat me numrat;
+  - pamja tip 1:50 me fugën e betonimit (≤ 6 m), detaji i qoshes 1:20;
+  - tabela e hekurit për të gjitha muret e bazamentit, tabela e mureve (tipi, vendi, L, t, H, vertikalet, horizontalet, pesha) dhe shënimet me llogaritjen (K0, MEd, VEd ≤ VRd,c, σs, wk).
 
 **Soletat dhe themelet:**
 - As/m në çdo drejtim dhe shtresë kundrejt As,min dhe MIDAS;
@@ -335,6 +350,7 @@ Të gjitha vlerat mund të ndryshohen me `vk_rregullat.json` pranë `vk_cad.json
 
 ```bash
 dotnet run --project src/Vk.Preview -- demo [--kate 11] dalja/          # projekti demo (me numrin e kateve)
+dotnet run --project src/Vk.Preview -- muret dalja/                    # demo e mureve: kafazi, muret me hapje, bazamenti (fletët K-M)
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```
@@ -344,6 +360,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Fletët për trarët (K-B), muret (K-M), soletat (K-S) dhe themelet (K-TH). Tani për tani këto elemente vetëm kontrollohen.
+- Fletët për trarët (K-B), soletat (K-S) dhe themelet (K-TH). Tani për tani këto elemente vetëm kontrollohen.
+- Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: duhen shtuar në eksportin e Revit-it.
 - Hekuri me dorë për trarë, mure dhe soleta. Tani pranohet vetëm për kolonat.

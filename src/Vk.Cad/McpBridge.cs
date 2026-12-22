@@ -71,6 +71,7 @@ public static class McpBridge
                 "load_files" => LoadFiles(a),
                 "check" => Check(a),
                 "draw_columns" => DrawColumns(a),
+                "draw_walls" => DrawWalls(a),
                 "draw_cutting" => DrawCutting(),
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
@@ -158,11 +159,12 @@ public static class McpBridge
 
     static JsonObject LoadDemo(JsonObject a)
     {
-        bool models = McpProtocol.Bool(a, "models", false);
-        int floors = McpProtocol.Int(a, "floors", models ? 5 : 7);
-        Session.Project = models ? Demo.Models(floors) : Demo.Build(floors);
+        bool models = McpProtocol.Bool(a, "models", false), walls = McpProtocol.Bool(a, "walls", false);
+        int floors = McpProtocol.Int(a, "floors", models ? 5 : walls ? 6 : 7);
+        Session.Project = walls ? Demo.Walls(floors) : models ? Demo.Models(floors) : Demo.Build(floors);
         Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
-        return AfterLoad(models ? $"U ngarkuan modelet e kolonave ({floors} kate)." : $"U ngarkua ndërtesa demo ({floors} kate).");
+        return AfterLoad(walls ? $"U ngarkua demo e mureve ({floors} kate mbi tokë, 2 bodrume)."
+                       : models ? $"U ngarkuan modelet e kolonave ({floors} kate)." : $"U ngarkua ndërtesa demo ({floors} kate).");
     }
 
     static JsonObject LoadFiles(JsonObject a)
@@ -235,6 +237,22 @@ public static class McpBridge
         if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-K. Kolonat: {cols.Count(c => c.Status == Status.Ok)} kalojnë, " +
                                    $"{cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.\n");
+        foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Title}");
+        return McpProtocol.Text(sb + TakeLog());
+    }
+
+    static JsonObject DrawWalls(JsonObject a)
+    {
+        if (Session.Project is null) return NeedProject();
+        if (!Session.Project.Of(Cat.Wall).Any()) return McpProtocol.Text("Projekti nuk ka mure.");
+        Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
+        var sheets = Pipeline.WallSheets(Session.Project, Session.Rules, Session.Log);
+        Commands.DrawSheets(sheets, "K-M-", Commands.WallRowY, McpProtocol.Bool(a, "layouts", false));
+        Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
+        var walls = Session.Checks.Where(c => c.Cat == Cat.Wall).ToList();
+        if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
+        var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-M. Muret: {walls.Count(c => c.Status == Status.Ok)} kalojnë, " +
+                                   $"{walls.Count(c => c.Status == Status.Fail)} nuk kalojnë.\n");
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Title}");
         return McpProtocol.Text(sb + TakeLog());
     }

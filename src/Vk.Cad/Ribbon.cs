@@ -55,7 +55,7 @@ public static class VkRibbon
         tab.Panels.Add(Panel("Elementet",
             Big("Kolonat", "VKKOLONA", Icons.Column, "Armimi i kolonave sipas EC2/EC8 + fletët K-K (A2 → A1V → A0V)."),
             Big("Trarët", "VKTRA", Icons.Beam, "Kontrolli i armimit të trarëve (MIDAS As sipër/poshtë, EC8 zonat kritike)."),
-            Big("Muret", "VKMUR", Icons.Wall, "Kontrolli i armimit të mureve (EC2 9.6, rrjeta në dy faqe)."),
+            Big("Muret", "VKMUR", Icons.Wall, "Armimi dhe fletët e mureve K-M: kafazi i ashensorit (një prerje për fletë + pamjet), çdo mur në fletën e vet, bazamenti një fletë tip me detajin e izolimit; kontrolli EC2 9.6 / EC8."),
             Big("Soletat", "VKSOLETE", Icons.Slab, "Kontrolli i rrjetave të soletave (EC2 9.3)."),
             Big("Themelet", "VKTHEMEL", Icons.Foundation, "Kontrolli i rrjetave të themelit/radierit."),
             Big("Shkallët", "VKSHKALLE", Icons.Stair, "Shkallët monolite.")));

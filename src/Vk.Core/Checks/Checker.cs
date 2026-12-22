@@ -849,7 +849,8 @@ public static class Checker
         ec.Ids.Add(e.Id);
         double t = e.B;
         double vmin = 0.002 * t * 1000, hminAbs = 0.001 * t * 1000;
-        var grp = Meshes(e.Rebar.Where(x => x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
+        // vetëm rrjeta (vertikalet dhe horizontalet e trupit); arkitrat, kapëset, L-të dhe shufrat e hapjeve jo
+        var grp = Meshes(e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
         {
             var dir = MainDir(x.Curve);
             string kind = Math.Abs(dir.Z) > 0.7 ? "V" : "H";
@@ -901,7 +902,8 @@ public static class Checker
         double d = h - cover - 12;
         double asMin = Eurocode.AsMinFlexure(1000, d, r.Fck, r.Fyk);
         double sMain = Math.Min(3 * h, 400), sSec = Math.Min(3.5 * h, 450);
-        var grp = Meshes(e.Rebar.Where(x => x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
+        // vetëm rrjeta (vertikalet dhe horizontalet e trupit); arkitrat, kapëset, L-të dhe shufrat e hapjeve jo
+        var grp = Meshes(e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
         {
             var dir = MainDir(x.Curve);
             string dd = Math.Abs(dir.X) >= Math.Abs(dir.Y) ? "X" : "Y";
