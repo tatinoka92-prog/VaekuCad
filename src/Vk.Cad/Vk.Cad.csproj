@@ -16,6 +16,14 @@
   <!-- WPF/WinForms (ikonat e ribbon-it, paleta e kontrollit). Në Windows: UseWPF.
        Në Linux (vetëm për kontrollin e kompilimit) SDK nuk ka WindowsDesktop: referohen DLL-të e paketës ref
        që SDK e shkarkon vetë për net8.0-windows (EnableWindowsTargeting). -->
+  <!-- Me UseWindowsForms SDK shton global using System.Drawing dhe System.Windows.Forms, që përplasen me WPF
+       (Brush, Pen, Point, UserControl, ComboBox). Kodi i shkruan të plota emrat System.Drawing.*, prandaj hiqen. -->
+  <Target Name="VkHiqUsingWinForms" BeforeTargets="GenerateGlobalUsings">
+    <ItemGroup>
+      <Using Remove="System.Drawing" />
+      <Using Remove="System.Windows.Forms" />
+    </ItemGroup>
+  </Target>
   <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
