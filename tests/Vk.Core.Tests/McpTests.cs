@@ -75,3 +75,67 @@ public class McpTests
         cts.Cancel();
     }
 }
+
+/// <summary>Drita e Claude-it: rrahjet e zemrës nga ura, skadimi pas 10 s dhe "bye".</summary>
+public class McpPresenceTests
+{
+    static readonly DateTime T0 = new(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void HeartbeatTimeoutAndBye()
+    {
+        var p = new McpPresence();
+        Assert.False(p.IsOn(T0));
+        Assert.True(p.TryHandle(McpPresence.HeartbeatMsg("Claude Desktop", 11, 1), T0, out var r));
+        Assert.NotNull(r!["result"]);
+        Assert.True(p.IsOn(T0.AddSeconds(9)));
+        Assert.Equal(new[] { "Claude Desktop" }, p.Clients(T0.AddSeconds(9)));
+        Assert.False(p.IsOn(T0.AddSeconds(11)));               // Claude u mbyll pa "bye": fiket pas 10 s
+
+        // emri vjen pas rrahjes së parë (initialize): e njëjta urë, jo dy klientë
+        p.TryHandle(McpPresence.HeartbeatMsg("Claude", 11, 2), T0, out _);
+        Assert.Equal(new[] { "Claude" }, p.Clients(T0));
+        p.TryHandle(McpPresence.HeartbeatMsg("Claude Desktop", 11, 3), T0, out _);
+        p.TryHandle(McpPresence.HeartbeatMsg("Claude Code", 22, 1), T0, out _);
+        Assert.Equal(new[] { "Claude Code", "Claude Desktop" }, p.Clients(T0.AddSeconds(1)));
+        Assert.True(p.TryHandle(McpPresence.ByeMsg("Claude Desktop", 11), T0.AddSeconds(1), out var none));
+        Assert.Null(none);                                       // "bye" është njoftim: pa përgjigje
+        Assert.Equal(new[] { "Claude Code" }, p.Clients(T0.AddSeconds(1)));
+        p.TryHandle(McpPresence.ByeMsg("Claude Code", 22), T0.AddSeconds(1), out _);
+        Assert.False(p.IsOn(T0.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void OtherMessagesGoToMcpAndNamesArePretty()
+    {
+        var p = new McpPresence();
+        Assert.False(p.TryHandle(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/list" }, T0, out _));
+        Assert.False(p.IsOn(T0));
+        p.Called("draw_columns", T0);
+        Assert.Equal("draw_columns", p.LastCall!.Value.Tool);
+        Assert.Equal("Claude Desktop", McpPresence.Pretty("claude-ai"));
+        Assert.Equal("Claude Code", McpPresence.Pretty("claude-code"));
+        Assert.Equal("Claude", McpPresence.Pretty(null));
+    }
+
+    [Fact]
+    public void HeartbeatThroughThePipe()
+    {
+        string pipe = "VAEKU_TEST_" + Guid.NewGuid().ToString("N")[..8];
+        var p = new McpPresence();
+        using var cts = new CancellationTokenSource();
+        McpPipe.Serve(pipe, m => p.TryHandle(m, DateTime.UtcNow, out var r) ? r : McpProtocol.Handle(m, (_, _) => McpProtocol.Text("ok"), "1"), null, cts.Token);
+        JsonObject? resp = null;
+        for (int i = 0; i < 50 && resp is null; i++)
+        {
+            resp = McpPipe.Send(pipe, McpPresence.HeartbeatMsg("Claude Desktop", 7, i + 1), 200);
+            if (resp is null) Thread.Sleep(50);
+        }
+        Assert.NotNull(resp!["result"]);
+        Assert.True(p.IsOn(DateTime.UtcNow));
+        McpPipe.Send(pipe, McpPresence.ByeMsg("Claude Desktop", 7), 2000);
+        for (int i = 0; i < 50 && p.IsOn(DateTime.UtcNow); i++) Thread.Sleep(20);
+        Assert.False(p.IsOn(DateTime.UtcNow));
+        cts.Cancel();
+    }
+}

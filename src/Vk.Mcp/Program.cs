@@ -14,6 +14,18 @@ string version = typeof(McpCatalog).Assembly.GetName().Version?.ToString(3) ?? "
 if (args.Contains("--install")) return Install();
 if (args.Contains("--test")) return Test();
 
+// drita "Claude i lidhur" te pluginu: rrahje zemre çdo 3 s sa kohë që Claude e mban urën hapur
+string client = "Claude";
+int pid = Environment.ProcessId;
+new Thread(() =>
+{
+    for (int n = 1; ; n++)
+    {
+        try { McpPipe.Send(McpCatalog.PipeName, McpPresence.HeartbeatMsg(client, pid, n), 500); } catch { }
+        Thread.Sleep(McpPresence.Interval);
+    }
+}) { IsBackground = true, Name = "VAEKU heartbeat" }.Start();
+
 Console.InputEncoding = utf8;
 var stdin = new StreamReader(Console.OpenStandardInput(), utf8);
 var stdout = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
@@ -24,13 +36,19 @@ while ((line = stdin.ReadLine()) is not null)
     JsonObject? resp;
     try
     {
-        resp = JsonNode.Parse(line) is JsonObject msg
-            ? McpProtocol.Handle(msg, Forward, version)
-            : McpProtocol.Error(null, -32600, "Invalid request");
+        if (JsonNode.Parse(line) is JsonObject msg)
+        {
+            if (msg["method"]?.GetValue<string>() == "initialize")
+                client = McpPresence.Pretty(msg["params"]?["clientInfo"]?["name"]?.GetValue<string>());
+            resp = McpProtocol.Handle(msg, Forward, version);
+        }
+        else resp = McpProtocol.Error(null, -32600, "Invalid request");
     }
     catch (JsonException e) { resp = McpProtocol.Error(null, -32700, "Parse error: " + e.Message); }
     if (resp is not null) stdout.WriteLine(resp.ToJsonString());
 }
+// Claude u mbyll: fik dritën menjëherë
+try { McpPipe.Send(McpCatalog.PipeName, McpPresence.ByeMsg(client, pid), 500); } catch { }
 return 0;
 
 // tools/call → pluginu në AutoCAD

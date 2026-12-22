@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (108 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (111 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
 
 ## Përmbajtja e dosjes
 
@@ -71,6 +71,10 @@ Për Claude Code: `claude mcp add vaeku-autocad -s user -- "%APPDATA%\Autodesk\A
 
 Prova: me AutoCAD-in hapur, `VkMcp.exe --test` shkruan gjendjen e pluginit.
 
+**Drita e Claude-it.** Te skeda "VAEKU Armimi" (paneli "Claude") dhe te shiriti i poshtëm i AutoCAD-it ka një dritë:
+jeshile kur Claude është i lidhur, e kuqe kur nuk është. Ura i dërgon pluginit një sinjal çdo 3 s sa kohë që Claude
+e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe. Klikimi jep `VKCLAUDE`.
+
 | Mjeti | Çfarë bën |
 |---|---|
 | `status` | versionet, vizatimi, projekti i ngarkuar, kontrolli, fletët |
@@ -112,6 +116,12 @@ Ura punon vetëm në kompjuterin ku është AutoCAD-i. Një seancë Claude në c
 Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me dosjen `raw` të MIDAS-it.
 
 ## Komandat dhe ikonat (skeda "VAEKU Armimi")
+
+**Paneli "Claude"**
+
+| Ikona | Komanda | Çfarë bën |
+|---|---|---|
+| Drita jeshile / e kuqe | `VKCLAUDE` | Jeshile: Claude Desktop ose Claude Code është i lidhur me pluginun. E kuqe: s'ka lidhje. Kliko për gjendjen, thirrjen e fundit dhe si lidhet |
 
 **Paneli "Të dhënat"**
 

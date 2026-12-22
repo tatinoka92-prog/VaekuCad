@@ -87,6 +87,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
   - `src/Vk.Core/Mcp/` mban katalogun e mjeteve, JSON-RPC-në dhe kanalin `VAEKU_AutoCAD_MCP`;
   - `src/Vk.Cad/McpBridge.cs` ekzekuton mjetet në AutoCAD, nisur nga `Initialize`;
   - `src/Vk.Mcp` = `VkMcp.exe` (stdio ↔ kanal, `--install`, `--test`).
+  - Drita jeshile/e kuqe: `McpPresence` (Vk.Core, sinjal çdo 3 s nga VkMcp, skadon pas 10 s, "bye" kur mbyllet) dhe `src/Vk.Cad/ClaudeLight.cs` (ribbon + shiriti i poshtëm, `VKCLAUDE`).
   - Mjet i ri: shtoje te `McpCatalog.Tools` dhe te `McpBridge.Execute`. Setup-i për Urimin është te README, "Lidhja me Claude".
   - Në këtë PC, Claude Code mund ta përdorë vetë: `claude mcp add vaeku-autocad -s user -- "%APPDATA%\Autodesk\ApplicationPlugins\VaekuCad.bundle\Contents\VkMcp.exe"`.
 
@@ -100,6 +101,6 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
   - `Models` = një kolonë për çdo model, rreshtat A–F.
 - Para çdo dorëzimi: `dotnet test` (të gjitha jeshile) dhe `modelet` me "0 nuk kalojnë". Shiko fletët si figurë.
 - **Gjendja te dorëzimi nga cloud-i (22.12.2026):**
-  - 108/108 teste (me urën MCP);
+  - 111/111 teste (me urën MCP dhe dritën);
   - `modelet`: 119 kolona kalojnë, 0 nuk kalojnë, 23 fletë;
   - në DCH vetëm kolona e zbrazët demo E/1 del VEd > VRd,max në drejtimin pa trarë (duhet seksion më i madh; s'është gabim i pluginit).

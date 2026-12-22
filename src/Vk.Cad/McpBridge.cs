@@ -21,6 +21,8 @@ namespace Vk.Cad;
 /// </summary>
 public static class McpBridge
 {
+    /// <summary>Kush është i lidhur (drita te ribbon-i dhe te shiriti i poshtëm).</summary>
+    public static readonly McpPresence Presence = new();
     static Dispatcher? _ui;
     static CancellationTokenSource? _cts;
     static string Version => typeof(McpBridge).Assembly.GetName().Version?.ToString(3) ?? "0";
@@ -30,7 +32,8 @@ public static class McpBridge
     {
         _ui = Dispatcher.CurrentDispatcher;
         _cts = new CancellationTokenSource();
-        McpPipe.Serve(McpCatalog.PipeName, msg => McpProtocol.Handle(msg, Call, Version),
+        McpPipe.Serve(McpCatalog.PipeName,
+                      msg => Presence.TryHandle(msg, DateTime.UtcNow, out var r) ? r : McpProtocol.Handle(msg, Call, Version),
                       ex => VkLog.Write("MCP", ex), _cts.Token);
         VkLog.Write("MCP", null, $"ura gati në \\\\.\\pipe\\{McpCatalog.PipeName}");
     }
@@ -40,6 +43,7 @@ public static class McpBridge
     static JsonObject Call(string name, JsonObject args)
     {
         VkLog.Write("MCP", null, "thirrje " + name);
+        Presence.Called(name, DateTime.UtcNow);
         if (name == "read_log") return ReadLog(args);
         if (_ui is null) return McpProtocol.Text("Ura nuk është nisur.", true);
         var r = _ui.Invoke(() => Execute(name, args), DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromMinutes(30));

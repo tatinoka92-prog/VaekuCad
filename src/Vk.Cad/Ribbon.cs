@@ -44,6 +44,8 @@ public static class VkRibbon
         var tab = new RibbonTab { Title = "VAEKU Armimi", Id = TabId };
         rc.Tabs.Add(tab);
 
+        tab.Panels.Add(Panel("Claude", ClaudeLight.Button()));
+
         tab.Panels.Add(Panel("Të dhënat",
             Big("Merr nga\nMIDAS", "VKMIDAS", Icons.Midas, "Një klik: merr modelin nga MIDAS Gen NX i hapur (API) dhe e ngarkon."),
             Big("Importo", "VKIMPORT", Icons.Import, "Ngarko vk_cad.json nga Revit dhe/ose tabelat e MIDAS-it nga një dosje."),
@@ -99,6 +101,9 @@ public static class VkRibbon
         CommandHandler = Handler.Instance,
         ToolTip = new RibbonToolTip { Title = text.Replace('\n', ' '), Content = tip, Command = cmd },
     };
+
+    /// <summary>Handler-i i përbashkët i butonave (jep komandën te AutoCAD-i).</summary>
+    public static System.Windows.Input.ICommand Commands => Handler.Instance;
 
     sealed class Handler : System.Windows.Input.ICommand
     {

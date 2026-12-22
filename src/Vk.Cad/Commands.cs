@@ -30,6 +30,7 @@ public sealed class VkPlugin : IExtensionApplication
         VkLog.Write("START", null, $"VaekuCad {typeof(VkPlugin).Assembly.GetName().Version} në AutoCAD {AcApp.Version}");
         try { VkRibbon.Init(); } catch (System.Exception ex) { VkLog.Write("RIBBON", ex); }
         try { McpBridge.Start(); } catch (System.Exception ex) { VkLog.Write("MCP", ex); }
+        try { ClaudeLight.Start(); } catch (System.Exception ex) { VkLog.Write("DRITA", ex); }
         CheckPalette.OnOpen = Commands.ZoomToElement;
         var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
         ed?.WriteMessage("\nVAEKU Armimi u ngarkua – skeda \"VAEKU Armimi\" në ribbon. Komandat: VKNDIHME.\n");
@@ -100,6 +101,7 @@ public sealed class Commands
             "\nVAEKU Armimi – AutoCAD (EC2/EC8, mënyra shqiptare e ndërtimit)" +
             "\n  VKIMPORT     ngarko vk_cad.json (Revit) dhe/ose dosjen raw të MIDAS-it" +
             "\n  VKMIDAS      një klik: merr modelin nga MIDAS-i i hapur dhe e ngarkon (Dokumentet\\VAEKU\\MIDAS\\raw)" +
+            "\n  VKCLAUDE     a është Claude i lidhur (drita jeshile/e kuqe) dhe si lidhet" +
             "\n  VKKOLONA     armimi i kolonave + fletët K-K (formati Auto ose i zgjedhur)" +
             "\n  VKTRA / VKMUR / VKSOLETE / VKTHEMEL   kontrolli i armimit për trarët, muret, soletat, themelet" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
@@ -226,6 +228,8 @@ public sealed class Commands
         catch (System.Exception ex) { VkLog.Write("VKMIDAS", ex); Session.Log.Add("GABIM: " + ex.Message); }
         Flush();
     }
+
+    [CommandMethod("VKCLAUDE")] public void Claude() => Safe("VKCLAUDE", () => Ed.WriteMessage(ClaudeLight.Describe()));
 
     [CommandMethod("VKINFO")] public void Info() => Safe("VKINFO", InfoCore);
     void InfoCore() => Ed.WriteMessage(InfoText());

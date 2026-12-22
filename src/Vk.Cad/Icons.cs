@@ -13,7 +13,8 @@ public static class Icons
 {
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
         Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair",
-        Check = "check", Manual = "manual", Cut = "cut", Sheet = "sheet", Format = "format";
+        Check = "check", Manual = "manual", Cut = "cut", Sheet = "sheet", Format = "format",
+        ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
     static readonly Dictionary<(string, int), ImageSource> Cache = new();
 
@@ -146,6 +147,19 @@ public static class Icons
                     dc.DrawGeometry(i == 2 ? Steel : i == 1 ? ConcreteDark : Concrete, P(Ink, 0.8), Geo((4, y), (16, y - 6), (28, y), (16, y + 6)));
                 }
                 break;
+            case ClaudeOn:
+            case ClaudeOff:
+            {
+                // drita: jeshile e ndezur / e kuqe, me shkëlqim dhe hale të lehtë
+                var c = k == ClaudeOn ? Color.FromRgb(46, 184, 76) : Color.FromRgb(214, 40, 40);
+                var lite = k == ClaudeOn ? Color.FromRgb(150, 240, 160) : Color.FromRgb(255, 150, 140);
+                var halo = new RadialGradientBrush(Color.FromArgb(120, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B));
+                dc.DrawEllipse(halo, null, new Point(16, 16), 16, 16);
+                var bulb = new RadialGradientBrush(lite, c) { GradientOrigin = new Point(0.35, 0.3), Center = new Point(0.4, 0.35), RadiusX = 0.7, RadiusY = 0.7 };
+                dc.DrawEllipse(bulb, P(Ink, 1.2), new Point(16, 16), 10.5, 10.5);
+                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(190, 255, 255, 255)), null, new Point(12.5, 11.5), 3.6, 2.6);
+                break;
+            }
             default:
                 dc.DrawRectangle(Concrete, edge, new Rect(4, 4, 24, 24));
                 break;
