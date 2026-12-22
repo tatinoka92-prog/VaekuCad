@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+.env
+*.env
+dalja/
+
+# copat nga fletët e projektit Union Bank (projekt i huaj) nuk publikohen
+docs/referenca_ub/

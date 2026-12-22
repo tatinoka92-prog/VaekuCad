@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- vk-preview: gjeneron fletët pa AutoCAD dhe i ruan si SVG (për kontroll dhe për testet). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>vk-preview</AssemblyName>
+    <RootNamespace>Vk.Preview</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vk.Core\Vk.Core.csproj" />
+  </ItemGroup>
+</Project>

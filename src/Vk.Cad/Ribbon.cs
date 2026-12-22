@@ -1,0 +1,117 @@
+using Autodesk.Windows;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
+
+namespace Vk.Cad;
+
+/// <summary>
+/// Skeda "VAEKU Armimi" në ribbon-in e AutoCAD-it: një ikonë për çdo element që kërkon armim,
+/// plus të dhënat, kontrolli dhe prodhimi (prerja 12 m, fletët).
+/// </summary>
+public static class VkRibbon
+{
+    const string TabId = "VAEKU_ARMIMI";
+
+    public static void Init()
+    {
+        if (ComponentManager.Ribbon is not null) Build();
+        else ComponentManager.ItemInitialized += OnInit;
+        // ndërrimi i workspace-it e rindërton ribbon-in: shtoje përsëri skedën
+        AcApp.SystemVariableChanged += (_, e) =>
+        {
+            if (e.Name.Equals("WSCURRENT", StringComparison.OrdinalIgnoreCase)) Build();
+        };
+    }
+
+    static void OnInit(object? sender, RibbonItemEventArgs e)
+    {
+        if (ComponentManager.Ribbon is null) return;
+        ComponentManager.ItemInitialized -= OnInit;
+        Build();
+    }
+
+    public static void Build()
+    {
+        var rc = ComponentManager.Ribbon;
+        if (rc is null) return;
+        var old = rc.FindTab(TabId);
+        if (old is not null) rc.Tabs.Remove(old);
+        var tab = new RibbonTab { Title = "VAEKU Armimi", Id = TabId };
+        rc.Tabs.Add(tab);
+
+        tab.Panels.Add(Panel("Të dhënat",
+            Big("Importo", "VKIMPORT", Icons.Import, "Ngarko vk_cad.json nga Revit dhe/ose tabelat e MIDAS-it."),
+            Small("MIDAS API", "VKMIDAS", Icons.Midas, "Shkarko tabelat nga MIDAS Gen NX (API)."),
+            Small("Projekti", "VKINFO", Icons.Info, "Përmbledhja e projektit të ngarkuar."),
+            Small("Stilet VK", "VKSTIL", Icons.Style, "Shtresat, tekstet dhe kuotat VAEKU.")));
+
+        tab.Panels.Add(Panel("Elementet",
+            Big("Kolonat", "VKKOLONA", Icons.Column, "Armimi i kolonave sipas EC2/EC8 + fletët K-K (A2 → A1V → A0V)."),
+            Big("Trarët", "VKTRA", Icons.Beam, "Kontrolli i armimit të trarëve (MIDAS As sipër/poshtë, EC8 zonat kritike)."),
+            Big("Muret", "VKMUR", Icons.Wall, "Kontrolli i armimit të mureve (EC2 9.6, rrjeta në dy faqe)."),
+            Big("Soletat", "VKSOLETE", Icons.Slab, "Kontrolli i rrjetave të soletave (EC2 9.3)."),
+            Big("Themelet", "VKTHEMEL", Icons.Foundation, "Kontrolli i rrjetave të themelit/radierit."),
+            Big("Shkallët", "VKSHKALLE", Icons.Stair, "Shkallët monolite.")));
+
+        tab.Panels.Add(Panel("Kontrolli",
+            Big("Kontrollo\ntë gjitha", "VKKONTROLLO", Icons.Check, "Për çdo element: KALON / NUK KALON / PA ARMIM dhe sa hekur mungon."),
+            Big("Hekur\nme dorë", "VKHEKUR", Icons.Manual, "Fut vetë hekurin e një kolone (p.sh. 12Ø20, Ø8/10/15); pluginu e kontrollon.")));
+
+        tab.Panels.Add(Panel("Prodhimi",
+            Big("Prerja\n12 m", "VKPRERJA", Icons.Cut, "Plani i prerjes nga shufrat 12 m me firo minimale (K-PR-01)."),
+            Big("Formati\ni fletës", "VKFLETA", Icons.Format, "Zgjidh me dorë formatin e fletës (për të gjitha ose për një markë).")));
+    }
+
+    static RibbonPanel Panel(string title, params RibbonItem[] items)
+    {
+        var src = new RibbonPanelSource { Title = title };
+        RibbonRowPanel? stack = null;
+        foreach (var i in items)
+        {
+            if (i.Size == RibbonItemSize.Large) { stack = null; src.Items.Add(i); continue; }
+            // butonat e vegjël: tre në një kolonë
+            if (stack is null || stack.Items.Count >= 5) { stack = new RibbonRowPanel(); src.Items.Add(stack); }
+            if (stack.Items.Count > 0) stack.Items.Add(new RibbonRowBreak());
+            stack.Items.Add(i);
+        }
+        return new RibbonPanel { Source = src };
+    }
+
+    static RibbonButton Big(string text, string cmd, string icon, string tip) => Button(text, cmd, icon, tip, true);
+    static RibbonButton Small(string text, string cmd, string icon, string tip) => Button(text, cmd, icon, tip, false);
+
+    static RibbonButton Button(string text, string cmd, string icon, string tip, bool large) => new()
+    {
+        Id = "VK_" + cmd,
+        Text = text,
+        ShowText = true,
+        ShowImage = true,
+        Size = large ? RibbonItemSize.Large : RibbonItemSize.Standard,
+        Orientation = large ? System.Windows.Controls.Orientation.Vertical : System.Windows.Controls.Orientation.Horizontal,
+        LargeImage = Icons.Get(icon, 32),
+        Image = Icons.Get(icon, 16),
+        CommandParameter = cmd,
+        CommandHandler = Handler.Instance,
+        ToolTip = new RibbonToolTip { Title = text.Replace('\n', ' '), Content = tip, Command = cmd },
+    };
+
+    sealed class Handler : System.Windows.Input.ICommand
+    {
+        public static readonly Handler Instance = new();
+#pragma warning disable CS0067
+        public event EventHandler? CanExecuteChanged;
+#pragma warning restore CS0067
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter)
+        {
+            var cmd = parameter switch
+            {
+                RibbonCommandItem b => b.CommandParameter as string,
+                string s => s,
+                _ => null,
+            };
+            if (string.IsNullOrEmpty(cmd)) return;
+            // Esc Esc për të anuluar komandën aktive, pastaj komanda
+            AcApp.DocumentManager.MdiActiveDocument?.SendStringToExecute("\x03\x03" + cmd + " ", true, false, true);
+        }
+    }
+}

@@ -1,0 +1,1046 @@
+using System.Text;
+using Vk.Core.Analysis;
+using Vk.Core.Rules;
+
+namespace Vk.Core.Checks;
+
+public enum Status { Ok, Fail, NoRebar }
+
+/// <summary>Një kontroll: çfarë është vendosur, kufiri, referenca e normës dhe si ndreqet.</summary>
+public sealed record CheckLine(string Name, string Ref, string Value, string Limit, bool Ok, string Fix = "");
+
+/// <summary>Rezultati i kontrollit për një element (kolona: për kat).</summary>
+public sealed class ElementCheck
+{
+    public Cat Cat { get; init; }
+    public string Mark { get; set; } = "";
+    /// <summary>Pozicioni sipas akseve (B/3, A/1–A/2).</summary>
+    public string Where { get; init; } = "";
+    public string Level { get; init; } = "";
+    public string Section { get; init; } = "";
+    /// <summary>Hekuri i vendosur, p.sh. "12Ø20 + Ø8/10/15".</summary>
+    public string Provided { get; set; } = "";
+    public double AsReq { get; set; }
+    public double AsProv { get; set; }
+    /// <summary>revit | auto | dorë</summary>
+    public string Origin { get; set; } = "";
+    public P2 At { get; init; }
+    public List<string> Ids { get; } = new();
+    public List<CheckLine> Lines { get; } = new();
+    public bool HasRebar { get; set; }
+
+    public Status Status => !HasRebar ? Status.NoRebar : Lines.All(l => l.Ok) ? Status.Ok : Status.Fail;
+    public string Verdict => Status switch { Status.Ok => "KALON", Status.Fail => "NUK KALON", _ => "PA ARMIM" };
+
+    /// <summary>Çfarë duhet: "mungojnë 412 mm² ≈ 2Ø18" ose "mjafton (rezervë 12%)".</summary>
+    public string Need
+    {
+        get
+        {
+            var f = Lines.Where(l => !l.Ok && l.Fix.Length > 0).Select(l => l.Fix).Distinct().ToList();
+            if (f.Count > 0) return string.Join("; ", f);
+            if (AsReq > 0 && AsProv > 0) return $"mjafton (rezervë {100 * (AsProv / AsReq - 1):0}%)";
+            return "mjafton";
+        }
+    }
+
+    public string CatName => Cat switch
+    {
+        Cat.Column => "Kolonë", Cat.Beam => "Tra", Cat.Wall => "Mur", Cat.Slab => "Soletë", Cat.Foundation => "Themel", _ => "Element",
+    };
+}
+
+/// <summary>
+/// Kontrolli i armimit për çdo element që kërkon armim (kolona, trarë, mure, soleta, themele),
+/// sipas EC2/EC8 dhe kërkesave të MIDAS-it. Punon njësoj për armimin nga Revit, me dorë ose të gjeneruar.
+/// </summary>
+public static class Checker
+{
+    public static List<ElementCheck> Run(VkProject p, Urim r)
+    {
+        r = r.For(p.Info);
+        var res = new List<ElementCheck>();
+        var stacks = Columns.Stacks(p, r);
+        if (stacks.Count > 0) Columns.Group(stacks);
+        foreach (var s in stacks)
+            for (int i = 0; i < s.Storeys.Count; i++)
+                res.Add(Column(p, s, i, r));
+        foreach (var b in p.Of(Cat.Beam)) res.Add(Beam(p, b, r));
+        foreach (var w in p.Of(Cat.Wall)) res.Add(Wall(p, w, r));
+        foreach (var e in p.Of(Cat.Slab)) res.Add(Panel(p, e, r, false));
+        foreach (var e in p.Of(Cat.Foundation)) res.Add(Panel(p, e, r, true));
+        return res;
+    }
+
+    // =============================================================== kolonat
+
+    static ElementCheck Column(VkProject p, ColumnStack s, int i, Urim r)
+    {
+        var st = s.Storeys[i];
+        var sec = st.Sec;
+        double cover = p.Info.CoverColumn, ac = sec.Area;
+        var ec = new ElementCheck
+        {
+            Cat = Cat.Column, Mark = s.Mark, Where = GridRef.Label(p, s.At), Level = st.BaseName,
+            Section = sec.Label, At = s.At,
+        };
+        ec.Ids.Add(st.Col.Id);
+        double req = st.Col.Req?.AsLong ?? 0;
+        ec.AsReq = req;
+        double asMin = Math.Max(req, r.RhoMinColumn * ac);
+
+        if (st.Long.Count == 0)
+        {
+            var sug = SectionDesign.Design(sec, req, cover, r);
+            ec.Lines.Add(new("Hekuri gjatësor", "EC8 5.4.3.2.2(1)", "mungon", $"As ≥ {asMin:0} mm²", false,
+                $"duhet As ≥ {asMin:0} mm² (p.sh. {sug.Count}Ø{sug.Dia})"));
+            return ec;
+        }
+        ec.HasRebar = true;
+        ec.Origin = Origin(st.Long.Concat(st.Stirrups));
+
+        double zc = Columns.CutZ(st, r);
+        var bars = Columns.BarsAt(s, st, zc);
+        if (bars.Count == 0) bars = Columns.BarsAt(s, st, st.Z0 + st.Height / 2);
+        double asProv = bars.Sum(b => Urim.Area(b.Dia));
+        ec.AsProv = asProv;
+        int mainD = bars.Count > 0 ? (int)bars.GroupBy(b => b.Dia).OrderByDescending(g => g.Count()).First().Key : (int)st.Long[0].Dia;
+        double dMax = bars.Count > 0 ? bars.Max(b => b.Dia) : mainD, dMin = bars.Count > 0 ? bars.Min(b => b.Dia) : mainD;
+        ec.Provided = Describe(bars.Select(b => b.Dia)) + StirrupText(st);
+
+        // 1. MIDAS
+        // mungesa që qeveris: max(As,nev, ρmin·Ac) − As,vend (një mesazh i vetëm)
+        string govern = Deficit(asMin - asProv, mainD);
+        if (req > 0)
+            ec.Lines.Add(new("As ≥ As,nev (MIDAS)", "MIDAS", $"{asProv:0} mm²", $"≥ {req:0} mm²", asProv >= req - 1, govern));
+        // 2. ρ
+        double rho = asProv / ac;
+        ec.Lines.Add(new("ρ = As / Ac", "EC8 5.4.3.2.2(1)", $"{100 * rho:0.00}%", $"{100 * r.RhoMinColumn:0}% – {100 * r.RhoMaxColumn:0}%",
+            rho >= r.RhoMinColumn - 1e-6 && rho <= r.RhoMaxColumn + 1e-6,
+            rho < r.RhoMinColumn ? govern : "rrit seksionin e kolonës"));
+        // 2a. forca aksiale e normalizuar (MIDAS NEd)
+        if (st.Col.Req is { NEd: > 0 } nq)
+        {
+            double nud = Confinement.Nu(nq.NEd, ac, r), numax = Eurocode.NuMax(r.Class);
+            ec.Lines.Add(new($"νd = NEd/(Ac·fcd) (NEd = {nq.NEd:0} kN)", r.Class == Ductility.DCH ? "EC8 5.5.3.2.1(3)P" : "EC8 5.4.3.2.1(3)P",
+                $"{nud:0.00}", $"≤ {numax:0.00}", nud <= numax + 1e-3, "rrit seksionin e kolonës ose klasën e betonit"));
+        }
+
+        // 3. shufra për faqe / në çdo qoshe / numri në rreth
+        if (bars.Count >= 4 && sec.IsRect)
+        {
+            double umin = bars.Min(b => b.At.X), umax = bars.Max(b => b.At.X), vmin = bars.Min(b => b.At.Y), vmax = bars.Max(b => b.At.Y);
+            double tol = dMax / 2 + 5;
+            int[] faces =
+            {
+                bars.Count(b => Math.Abs(b.At.Y - vmin) <= tol), bars.Count(b => Math.Abs(b.At.Y - vmax) <= tol),
+                bars.Count(b => Math.Abs(b.At.X - umin) <= tol), bars.Count(b => Math.Abs(b.At.X - umax) <= tol),
+            };
+            ec.Lines.Add(new("Shufra në çdo faqe", "EC8 5.4.3.2.2(8)", faces.Min().ToString(), $"≥ {r.MinBarsPerFace}",
+                faces.Min() >= r.MinBarsPerFace, "shto një shufër në mes të faqes"));
+        }
+        else if (sec.Kind is ShapeKind.Circle or ShapeKind.Oval)
+            ec.Lines.Add(new("Numri i shufrave (prerje rrethore)", "EC2 9.5.2(4): ≥ 4; praktika ≥ 6", bars.Count.ToString(), "≥ 6",
+                bars.Count >= 6, "shto shufra rreth e qark"));
+        else if (bars.Count > 0)
+        {
+            // EC2 9.5.2(4): një shufër në çdo qoshe të poligonit (edhe në qoshet e brendshme të L/T)
+            double ain = cover + dst0(st, r) + dMax / 2;
+            // kolona e zbrazët: edhe qoshet e unazës rreth vrimës
+            var line = sec.Inset(ain).Concat(sec.HoleOffset(ain).SelectMany(h => h)).ToList();
+            int miss = line.Count(v => bars.All(b => (b.At - v).Len > dMax + 10));
+            ec.Lines.Add(new("Shufër në çdo qoshe", "EC2 9.5.2(4)", miss == 0 ? $"{line.Count} qoshe" : $"{miss} qoshe pa shufër", "0 pa shufër",
+                miss == 0, "vendos një shufër në çdo qoshe të prerjes"));
+        }
+        if (bars.Count >= 4)
+        {
+            // 4. hapësira e lirë
+            double clear = double.MaxValue;
+            for (int a = 0; a < bars.Count; a++)
+                for (int b = a + 1; b < bars.Count; b++)
+                    clear = Math.Min(clear, (bars[a].At - bars[b].At).Len - (bars[a].Dia + bars[b].Dia) / 2);
+            double clearMin = Math.Max(dMax, r.MinClearSpacing);
+            ec.Lines.Add(new("Hapësira e lirë ndërmjet shufrave", "EC2 8.2", $"{clear:0} mm", $"≥ {clearMin:0} mm", clear >= clearMin - 1,
+                "pakëso numrin e shufrave ose përdor Ø më të madh"));
+        }
+
+        // 5. mbajtja e shufrave nga stafat (qoshe stafe, kryqëzim stafash ose përgjatë harkut)
+        var hoops = HoopsAt(s, st, zc);
+        int dst = dst0(st, r);
+        if (hoops.Count > 0 && bars.Count > 0)
+        {
+            var hs = hoops.Select(h => Restraint.FromPolyline(h)).ToList();
+            var held = bars.Select(b => Restraint.IsHeld(b.At, b.Dia, hs, dst)).ToList();
+            // radha sipas perimetrit të prerjes (edhe për L/T, ku këndi rreth qendrës nuk jep radhën)
+            var restrained = bars.Where((b, k) => held[k]).Select(b => b.At).OrderBy(q => sec.PerimeterParam(q)).ToList();
+            // kolona e zbrazët: largësitë brenda çdo unaze (e jashtme sipas perimetrit, e brendshme sipas vrimës)
+            var rings = sec.Hollow
+                ? new[] { restrained.Where(q => !SectionDesign.InnerRing(sec, q)).ToList() }
+                    .Concat(sec.Holes.Select(h => restrained.Where(q => SectionDesign.InnerRing(sec, q) && Geo.DistToPoly(h, q) <= sec.Holes.Min(o => Geo.DistToPoly(o, q)) + 1)
+                                                            .OrderBy(q => Geo.PerimeterParam(h, q)).ToList())).ToList()
+                : new List<List<P2>> { restrained };
+            double gap = 0;
+            foreach (var ring in rings)
+                for (int k = 0; k < ring.Count; k++) gap = Math.Max(gap, (ring[(k + 1) % ring.Count] - ring[k]).Len);
+            double lim = Eurocode.MaxRestrainedDistance(r.Class);
+            if (sec.Steel is not null)
+                // çelik–beton: lidhëset s'kalojnë nëpër profil; rregulli 200/150 mm i EC8 5.4.3.2.2 s'zbatohet drejtpërdrejt
+                ec.Lines.Add(new("Largësia e shufrave të mbajtura (informative)", "EN 1998-1 7.6 (shiko projektuesin)",
+                    $"{gap:0} mm", "—", true, ""));
+            else
+                ec.Lines.Add(new("Largësia e shufrave të mbajtura nga stafat", r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(12)" : "EC8 5.4.3.2.2(11)",
+                    $"{gap:0} mm", $"≤ {lim:0} mm", gap <= lim + 5, sec.Hollow ? "shto lidhëse përmes murit" : "shto stafë të brendshme rreth shufrave të mesit"));
+            double far = 0;
+            foreach (var b in bars.Where((b, k) => !held[k]))
+                far = Math.Max(far, restrained.Count > 0 ? restrained.Min(q => (q - b.At).Len) : double.MaxValue);
+            ec.Lines.Add(new("Shufrat e lira ≤ 150 mm nga një shufër e mbajtur", "EC2 9.5.3(6)", far > 0 ? $"{far:0} mm" : "të gjitha të mbajtura",
+                "≤ 150 mm", far <= 150 + 5, "shto stafë të brendshme"));
+        }
+
+        // 5a. çelik–beton (EN 1994-1-1)
+        if (sec.Steel is { } stl) CompositeLines(ec, st, sec, stl, asProv, cover, r);
+
+        // 6. stafat
+        if (st.Stirrups.Count == 0)
+            ec.Lines.Add(new("Stafat", "EC2 9.5.3", "mungojnë", "stafa të mbyllura", false, "vendos stafa të mbyllura"));
+        else
+            StirrupLines(ec, s, i, st, r, dMin, dMax, dst, cover, bars.Select(b => (b.At, b.Dia)).ToList());
+            CapacityLines(p, ec, s, i, r, bars.Select(b => (b.At, b.Dia)).ToList(), dst, dMax, cover);
+            JointLines(p, ec, s, i, r, dst, dMax, cover);
+
+        // 7. mbivendosja me katin sipër: çdo shufër që fillon mbi soletë ka shoqe (shufër poshtë e kthyer ose ankera)
+        if (i < s.Storeys.Count - 1)
+        {
+            var up = s.Storeys[i + 1];
+            if (up.Long.Count > 0)
+            {
+                double zs = up.Z0 + 10;
+                var at = Columns.BarsAt(s, st, zs).Concat(Columns.BarsAt(s, up, zs)).ToList();
+                var fresh = at.Where(b => b.Set.Curve.Min(q => q.Z) >= up.Z0 - 1).ToList();      // fillojnë te soleta
+                var old = at.Where(b => b.Set.Curve.Min(q => q.Z) < up.Z0 - 1).ToList();         // vijnë nga poshtë
+                double dl = Math.Max(dMax, up.Long.Max(x => x.Dia));
+                double need = r.Lap(dl);
+                if (fresh.Count == 0)
+                    ec.Lines.Add(new($"Mbivendosja mbi {st.TopName}", $"EC2 8.7.3 (α6={r.LapAlpha6:0.0})", "e vazhdueshme", $"≥ {need:0} mm ({need / dl:0}Ø)", true));
+                else
+                {
+                    double ov = double.MaxValue, worst = double.MaxValue; int alone = 0;
+                    foreach (var b in fresh)
+                    {
+                        var mate = old.Where(o => (o.At - b.At).Len <= (o.Dia + b.Dia) / 2 + 30).OrderBy(o => (o.At - b.At).Len).FirstOrDefault();
+                        if (mate.Set is null) { alone++; continue; }
+                        double o1 = Math.Min(mate.Set.Curve.Max(q => q.Z), b.Set.Curve.Max(q => q.Z)) - up.Z0;
+                        double n1 = r.Lap(Math.Max(mate.Dia, b.Dia));
+                        if (o1 - n1 < worst) { worst = o1 - n1; ov = o1; need = n1; dl = Math.Max(mate.Dia, b.Dia); }
+                    }
+                    if (alone > 0)
+                        ec.Lines.Add(new($"Mbivendosja mbi {st.TopName}", "EC2 8.7.2 / 9.5.3", $"{alone} shufra pa shoqe poshtë", "çdo shufër me mbivendosje",
+                            false, "vendos ankera (l0 poshtë + l0 sipër) ose kthe shufrat e katit poshtë"));
+                    else
+                        ec.Lines.Add(new($"Mbivendosja mbi {st.TopName}", $"EC2 8.7.3 (α6={r.LapAlpha6:0.0})", $"{ov:0} mm",
+                            $"≥ {need:0} mm ({need / dl:0}Ø)", ov >= need - 10, $"zgjat mbivendosjen në {need:0} mm"));
+                }
+                CrankLine(ec, s, st, r, hoops, dst);
+            }
+        }
+        // ankerat e këtij kati (reduktim/ndryshim forme): ankorimi poshtë soletës
+        var starters = st.Long.Where(x => x.Curve.Min(q => q.Z) < st.Z0 - 1 && i > 0).ToList();
+        if (starters.Count > 0)
+        {
+            double anc = starters.Min(x => LengthBelow(x.Curve, st.Z0));
+            double need = r.Anchorage(starters.Max(x => x.Dia));
+            ec.Lines.Add(new("Ankorimi i ankerave poshtë soletës", "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
+                $"zgjat ankerat poshtë (lbd = {need:0} mm)"));
+        }
+        // 8. ankorimi në themel / në majë
+        if (i == 0)
+        {
+            double anc = st.Long.Min(x => LengthBelow(x.Curve, s.FoundTop));
+            double need = r.Anchorage(dMax);
+            if (s.OnTransferBeam && s.Foundation is { } tb)
+            {
+                ec.Lines.Add(new($"Ankorimi në traun transferues {tb.B / 10:0}x{tb.H / 10:0}", "EC2 8.4.4, EC2 9.2.5", $"{anc:0} mm", $"≥ {need:0} mm",
+                    anc >= need - 10, $"zgjat këmbën në tra ose rrit lartësinë e traut (lbd = {need:0} mm)"));
+                // EC8 4.2.3.3: kolona që s'vazhdon deri në themel = parregullsi në lartësi; trau dhe kolonat mbështetëse
+                // marrin forcat e kolonës (NEd) me kapacitet; këtu vetëm kontrollohet që trau të jetë më i gjerë se kolona
+                double bw = st.Sec.MinDim;
+                ec.Lines.Add(new("Kolonë mbi tra transferues: parregullsi në lartësi – trau dhe mbështetjet me kapacitet",
+                    "EC8 4.2.3.3, EC8 4.4.2.3", $"bw = {tb.B:0} mm", $"≥ {bw:0} mm (kolona)", tb.B >= bw - 1,
+                    "zgjero traun transferues sa kolona ose përdor varëse"));
+            }
+            else
+                ec.Lines.Add(new("Ankorimi në themel", "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat këmbën në themel (lbd = {need:0} mm)"));
+        }
+        // shufrat që mbarojnë në nyjen lart (kati i fundit, ose ndalim te reduktimi > 75 mm)
+        var ending = st.Long.Where(x => { double top = x.Curve.Max(q => q.Z); return top <= st.Z1 + 1 && top > st.Z1 - st.JointDepth; }).ToList();
+        if (ending.Count > 0)
+        {
+            double anc = ending.Min(x => LengthAbove(x.Curve, st.Z1 - st.JointDepth));
+            double need = r.Anchorage(dMax);
+            ec.Lines.Add(new(i == s.Storeys.Count - 1 ? "Ankorimi në majë (nyja e fundit)" : $"Ankorimi në nyje i shufrave që ndalojnë ({st.TopName})",
+                "EC2 8.4.4 / EC8 5.6.2.2", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
+                $"zgjat kthimin në majë (lbd = {need:0} mm)"));
+        }
+        // kapiteli / pllaka: armimi i kapitelit, shpimi (EC2 6.4.2) dhe roli sizmik (EC8 5.1.1)
+        if (st.Capital is { } cap) CapitalLines(ec, st, cap, p.Info, r);
+        // 9. gjatësia e shufrave
+        double lmax = st.Long.Max(x => x.BarLength);
+        ec.Lines.Add(new("Gjatësia e shufrës", "shufra në treg 12 m", $"{lmax / 1000:0.00} m", $"≤ {r.StockLength / 1000:0} m",
+            lmax <= r.StockLength + 1, "ndaje shufrën me mbivendosje"));
+        // 10. prerja (MIDAS Asw/s)
+        if (st.Col.Req is { AsShear: > 0 } q && st.Stirrups.Count > 0)
+        {
+            double sMin = st.Stirrups.Min(x => SpacingOf(x));
+            double legs = Math.Min(Legs(hoops, true), Legs(hoops, false));
+            double asw = legs * Urim.Area(dst) / Math.Max(sMin, 1) * 1000;
+            ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {q.AsShear:0} mm²/m", asw >= q.AsShear - 1,
+                "ul hapin e stafave ose rrit Ø"));
+        }
+        return ec;
+    }
+
+    static void CapitalLines(ElementCheck ec, Storey st, Capital cap, ProjectInfo info, Urim r)
+    {
+        if (cap.HasHead)
+        {
+            var bars = st.Other.Where(x => x.Partition == ColumnDetailer.CapitalPartition && x.Role != BarRole.Stirrup).ToList();
+            var hoops = st.Other.Where(x => x.Partition == ColumnDetailer.CapitalPartition && x.Role == BarRole.Stirrup).ToList();
+            ec.Lines.Add(new("Armimi i kapitelit", "praktika / EC2 9.4", bars.Count > 0 ? $"{bars.Count}Ø{Num.F(bars.Max(x => x.Dia))} + {hoops.Count} stafa" : "mungon",
+                "shufra të pjerrëta + stafa", bars.Count > 0 && hoops.Count > 0, "vendos shufra të pjerrëta Ø12/20 dhe stafa çdo 15 cm"));
+        }
+        // EC2 6.4.2(8)–(11): perimetri i kontrollit (informacion; vRd,c llogaritet te soleta K-S)
+        double dEff = Math.Max(st.SlabDepth + (cap.HasDrop ? cap.DropT : 0) - info.CoverSlab - 12, 50);
+        string where; double u1;
+        if (cap.HasHead)
+        {
+            double lh = (cap.B - st.Sec.MaxDim) / 2;
+            bool small = lh < 2 * cap.Depth;
+            where = small ? $"lH = {Num.Cm(lh)} < 2hH: 2d nga skaji i kapitelit" : $"lH = {Num.Cm(lh)} ≥ 2hH: brenda kapitelit dhe në soletë";
+            u1 = cap.Round ? Math.PI * (cap.B + 4 * dEff) : 2 * (cap.B + (cap.H > 0 ? cap.H : cap.B)) + 4 * Math.PI * dEff;
+        }
+        else
+        {
+            where = "2d nga faqja e kolonës";
+            u1 = st.Sec.Perimeter + 4 * Math.PI * dEff;
+        }
+        ec.Lines.Add(new("Shpimi: perimetri i kontrollit u1", "EC2 6.4.2", $"u1 = {u1 / 1000:0.00} m ({where})", "kontrollohet te soleta", true));
+        ec.Lines.Add(new("Soletë pa trarë", "EC8 5.1.1(2), 4.2.2", "element sizmik dytësor", "mban ngarkesat vertikale nën zhvendosjet e tërmetit", true));
+    }
+
+    static int dst0(Storey st, Urim r) => st.Stirrups.Count > 0 ? (int)st.Stirrups.Max(x => x.Dia) : r.StirrupDia;
+
+    /// <summary>
+    /// EC2 9.5.3(5) / ACI 318 10.7.6.4: kthesa me pjerrësi &gt; 1:12 nën soletë → stafat ±150 mm rreth kthesës së poshtme
+    /// mbajnë 1.5 × komponentin horizontal të forcës së shufrave. Kthesa brenda nyjes mbahet nga soleta/trau.
+    /// </summary>
+    static void CrankLine(ElementCheck ec, ColumnStack s, Storey st, Urim r, List<List<P2>> hoops, int dst)
+    {
+        var bends = new List<(P2 Crank, double Dia, int Count, double Z)>();
+        foreach (var x in st.Long)
+        {
+            var c = x.Curve;
+            for (int k = 1; k + 1 < c.Count; k++)
+            {
+                var a = c[k]; var b = c[k + 1];
+                double dz = b.Z - a.Z, dh = (b.XY - a.XY).Len;
+                if (dz <= 1 || dh < 1 || dh / dz <= 1.0 / 12) continue;
+                var la = s.Local(a); var lb = s.Local(b);
+                bends.Add((new P2(lb.X - la.X, lb.Y - la.Y), x.Dia, x.Count, a.Z));
+                break;
+            }
+        }
+        if (bends.Count == 0) return;
+        double zb = bends.Min(b => b.Z);
+        double soffit = st.Z1 - st.JointDepth;
+        if (zb >= soffit - 1)
+        {
+            ec.Lines.Add(new("Kthesa e shufrave (forca tërthore)", "EC2 9.5.3(5)", "brenda nyjes", "e mban soleta/trau", true));
+            return;
+        }
+        // pjerrësia reale e çdo kthese → forca me hapin e saj
+        double fu = 0, fv = 0;
+        {
+            double up = 0, un = 0, vp = 0, vn = 0;
+            foreach (var b in bends)
+            {
+                double f = b.Count * Urim.Area(b.Dia) * r.Fyd;
+                // pjerrësia nga gjeometria: zhvendosja / lartësia e pjesës së pjerrët
+                double rise = r.CrankSlope * b.Crank.Len;
+                double cu = b.Crank.X / Math.Max(rise, 1), cv = b.Crank.Y / Math.Max(rise, 1);
+                if (cu > 0) up += f * cu; else un -= f * cu;
+                if (cv > 0) vp += f * cv; else vn -= f * cv;
+            }
+            fu = 1.5 * Math.Max(up, un); fv = 1.5 * Math.Max(vp, vn);
+        }
+        var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, Math.Max(x.Count, 1)).Select(k => x.Curve.Min(q => q.Z) + x.Offset(k).Z)).ToList();
+        int layers = zs.Select(z => Math.Round(z)).Distinct().Count(z => Math.Abs(z - zb) <= 150);
+        var hs = hoops.Select(h => Restraint.FromPolyline(h)).ToList();
+        double ru = layers * ColumnDesign.Legs(hs, new P2(1, 0)) * Urim.Area(dst) * r.Fyd;
+        double rv = layers * ColumnDesign.Legs(hs, new P2(0, 1)) * Urim.Area(dst) * r.Fyd;
+        double ratio = Math.Max(fu / Math.Max(ru, 1), fv / Math.Max(rv, 1));
+        ec.Lines.Add(new("Kthesa e shufrave (forca tërthore, ±150 mm)", "EC2 9.5.3(5) / ACI 318 10.7.6.4",
+            $"{Math.Max(fu, fv) / 1000:0} kN / {(fu / Math.Max(ru, 1) >= fv / Math.Max(rv, 1) ? ru : rv) / 1000:0} kN", "F ≤ R", ratio <= 1.0 + 1e-6,
+            "dendëso stafat rreth kthesës ose shto stafë të brendshme"));
+    }
+
+    /// <summary>MRc i katit j (prerja e prerjes tipike) për drejtimin lokal d.</summary>
+    static double ColumnMRc(ColumnStack s, int j, P2 d, Urim r, IReadOnlyList<(P2 At, double Dia)>? bars = null)
+    {
+        var st = s.Storeys[j];
+        bars ??= Columns.BarsAt(s, st, Columns.CutZ(st, r)).Select(b => (b.At, b.Dia)).ToList();
+        return bars.Count == 0 ? 0 : Capacity.MRcMin(st.Sec, bars, st.Col.Req, d, r);
+    }
+
+    /// <summary>
+    /// Projektimi me kapacitet: ΣMRc ≥ 1.3·ΣMRb në nyjen sipër (EC8 4.4.2.3(4); jo në katin e fundit, 4.4.2.3(6))
+    /// dhe prerja VEd = γRd·ΣMRc·min(1, ΣMRb/ΣMRc)/lcl kundrejt VRd (EC8 5.4.2.3 / 5.5.2.2, EC2 6.2.3).
+    /// </summary>
+    static void CapacityLines(VkProject p, ElementCheck ec, ColumnStack s, int i, Urim r,
+                              IReadOnlyList<(P2 At, double Dia)> bars, int dst, double dMax, double cover)
+    {
+        var st = s.Storeys[i];
+        if (bars.Count == 0 || st.Stirrups.Count == 0) return;
+        int n = s.Storeys.Count;
+        var topBeams = Capacity.JointBeams(p, s, st, r);
+        var botBeams = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], r) : null;
+        var dirs = new[] { ("x", s.Ux), ("y", s.Uy) };
+        // 1. kolonë e fortë – tra i dobët
+        if (r.StrongColumn && i < n - 1)
+        {
+            if (topBeams is null)
+                ec.Lines.Add(new($"Kolonë e fortë – tra i dobët (nyja {st.TopName})", "EC8 4.4.2.3(4)", "trarët pa hekur",
+                    "kontrollo pas armimit të trarëve", true));
+            else if (topBeams.Count > 0)
+            {
+                double worst = double.MaxValue, wc = 0, wb = 0; string wd = "";
+                foreach (var (name, d) in dirs)
+                {
+                    double mb = Capacity.SumMRb(topBeams, d);
+                    if (mb <= 0) continue;
+                    var dl = Capacity.ToLocal(s, d);
+                    double mc = ColumnMRc(s, i, dl, r, bars) + ColumnMRc(s, i + 1, dl, r);
+                    if (mc / mb < worst) { worst = mc / mb; wc = mc; wb = mb; wd = name; }
+                }
+                if (wb > 0)
+                {
+                    bool req = topBeams.Any(x => x.FromReq);
+                    ec.Lines.Add(new($"Kolonë e fortë – tra i dobët (nyja {st.TopName}, drejtimi {wd}{(req ? ", MRb nga As,nev" : "")})", "EC8 4.4.2.3(4)",
+                        $"ΣMRc = {wc:0} kNm", $"≥ 1.3·ΣMRb = {Capacity.Overstrength * wb:0} kNm", wc >= Capacity.Overstrength * wb - 0.5,
+                        "shto hekur në kolonë (sipër/poshtë nyjes) ose ul hekurin e trarëve te mbështetja"));
+                }
+            }
+        }
+        // 2. prerja nga kapaciteti
+        double lcl = st.Height - st.JointDepth;
+        if (lcl <= 0) return;
+        double hc = st.Sec.MaxDim, lcr = Eurocode.Lcr(hc, lcl, r.Class);
+        var hoops = HoopsAt(s, st, st.Z0 + Math.Min(lcr, lcl) / 2).Select(h => Restraint.FromPolyline(h)).ToList();
+        if (hoops.Count == 0) return;
+        var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, Math.Max(x.Count, 1)).Select(k => x.Curve.Min(q => q.Z) + x.Offset(k).Z))
+                            .Distinct().OrderBy(z => z).ToList();
+        double sCrit = 0;
+        for (int k = 1; k < zs.Count; k++)
+        {
+            double m = (zs[k] + zs[k - 1]) / 2;
+            if (m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr) sCrit = Math.Max(sCrit, zs[k] - zs[k - 1]);
+        }
+        if (sCrit <= 0) return;
+        double nMin = st.Col.Req is { NEdMin: > 0 } q0 ? q0.NEdMin : st.Col.Req?.NEd ?? 0;
+        double worstRatio = double.MaxValue, wv = 0, wr = 0, wcot = 0; string wdir = "";
+        foreach (var (name, d) in dirs)
+        {
+            var dl = Capacity.ToLocal(s, d);
+            double vEd = Capacity.VEd(s, i, d, r, j => j == i ? bars : j >= 0 && j < n
+                ? Columns.BarsAt(s, s.Storeys[j], Columns.CutZ(s.Storeys[j], r)).Select(b => (b.At, b.Dia)).ToList() : null, topBeams, botBeams);
+            if (vEd <= 0) continue;
+            // prerja në drejtimin d: krahët e stafave paralel me d
+            var (vRd, cot) = Capacity.ShearResistance(st.Sec, hoops, dst, sCrit, dMax, nMin, vEd, dl, cover, r);
+            if (vRd / vEd < worstRatio) { worstRatio = vRd / vEd; wv = vEd; wr = vRd; wcot = cot; wdir = name; }
+        }
+        if (wv > 0)
+            ec.Lines.Add(new($"Prerja nga kapaciteti VEd = γRd·ΣMRc/lcl (drejtimi {wdir}, γRd = {r.GammaRdShear:0.0}, cotθ = {wcot:0.0})",
+                r.Class == Ductility.DCH ? "EC8 5.5.2.2, EC2 6.2.3" : "EC8 5.4.2.3, EC2 6.2.3",
+                $"VRd = {wr:0} kN", $"≥ VEd = {wv:0} kN", wr >= wv - 0.5, "ul hapin e stafave në zonat kritike ose shto stafa të brendshme"));
+    }
+
+    /// <summary>
+    /// Nyja tra–kolonë sipër katit i: stafat në nyje si në zonën kritike (EC8 5.4.3.3(1)), të dyfishuara ≤ 150 mm kur
+    /// trarët hyjnë nga katër anët (5.4.3.3(2)); DCH: prerja e nyjes (5.5.3.3(2)) dhe Ash (5.5.3.3(4)).
+    /// </summary>
+    static void JointLines(VkProject p, ElementCheck ec, ColumnStack s, int i, Urim r, int dst, double dMax, double cover)
+    {
+        var st = s.Storeys[i];
+        double jd = st.JointDepth;
+        if (jd <= 0 || Capacity.Sides(p, s, st).Count == 0) return;              // pa trarë (soletë pa trarë): s'ka nyje trau
+        var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, Math.Max(x.Count, 1)).Select(k => x.Curve.Min(q => q.Z) + x.Offset(k).Z))
+                            .Distinct().OrderBy(z => z).ToList();
+        double j0 = st.Z1 - jd, gap = 0;
+        for (int k = 1; k < zs.Count; k++)
+            if (zs[k] > j0 && zs[k - 1] < st.Z1) gap = Math.Max(gap, zs[k] - zs[k - 1]);       // hapat që prekin nyjen
+        if (gap <= 0) return;
+        double b0 = st.Sec.MinThickness - 2 * cover - dst;
+        double lim = Math.Min(Eurocode.CritSpacing(b0, dMax, r.Class), r.Class == Ductility.DCH ? 125 : 175);
+        bool four = r.Class == Ductility.DCM && Capacity.FourSided(p, s, st);
+        if (four) lim = Math.Max(lim, Math.Min(2 * lim, 150));
+        ec.Lines.Add(new($"Stafat në nyjen {st.TopName} (h = {jd / 10:0} cm{(four ? ", trarë nga 4 anët" : "")})",
+            four ? "EC8 5.4.3.3(1)(2)" : r.Class == Ductility.DCH ? "EC8 5.5.3.3" : "EC8 5.4.3.3(1)",
+            $"{gap:0} mm", $"≤ {lim:0} mm", gap <= lim + 5, "vazhdo stafat e zonës kritike brenda nyjes"));
+        if (r.Class != Ductility.DCH || Capacity.JointBeams(p, s, st, r) is not { Count: > 0 } jb) return;
+        // DCH: νd i kolonës sipër nyjes
+        double nud = i + 1 < s.Storeys.Count && s.Storeys[i + 1].Col.Req is { NEd: > 0 } qu ? Confinement.Nu(qu.NEd, s.Storeys[i + 1].Sec.Area, r) : 0;
+        var hoops = HoopsAt(s, st, st.Z1 - jd / 2).Select(h => Restraint.FromPolyline(h)).ToList();
+        foreach (var (name, dg) in new[] { ("x", s.Ux), ("y", s.Uy) })
+        {
+            if (Capacity.JointSteel(jb, dg) is not { } js) continue;
+            var dl = Capacity.ToLocal(s, dg);
+            var pts = st.Sec.Outline;
+            double hc = pts.Max(q => q.Dot(dl)) - pts.Min(q => q.Dot(dl));
+            double bc = pts.Max(q => q.Dot(dl.Perp)) - pts.Min(q => q.Dot(dl.Perp));
+            double hjc = hc - 2 * (cover + dst) - dMax;
+            var (v, vrd) = Capacity.JointShear(js.As12, js.Interior, nud, bc, hc, js.Bw, hjc, r);
+            ec.Lines.Add(new($"Prerja e nyjes {st.TopName} (drejtimi {name}, {(js.Interior ? "e brendshme" : "e jashtme")})", "EC8 5.5.3.3(2), 5.5.2.3",
+                $"Vjhd = {v:0} kN", $"≤ {vrd:0} kN", v <= vrd + 0.5, "rrit seksionin e kolonës ose ul hekurin e trarëve"));
+            double ash = Capacity.AshNeed(js.As12, js.As2, js.Interior, nud, r);
+            double hjw = js.Hb - 2 * (p.Info.CoverBeam + r.StirrupDia + 10);
+            int layers = zs.Count(z => z >= st.Z1 - js.Hb && z <= st.Z1);
+            double prov = layers * (hoops.Count > 0 ? ColumnDesign.Legs(hoops, dl) : 0) * Urim.Area(dst);
+            ec.Lines.Add(new($"Ash në nyjen {st.TopName} (drejtimi {name}, {layers} shtresa në {js.Hb / 10:0} cm)", "EC8 5.5.3.3(4)",
+                $"{prov:0} mm²", $"≥ {ash:0} mm²", prov >= ash - 1, "dendëso stafat në nyje"));
+        }
+    }
+
+
+    /// <summary>
+    /// Kolona çelik–beton e mbështjellë me beton (EN 1994-1-1): mbulimi i profilit, ρs, Npl,Rd (6.30),
+    /// δ = Aa·fyd/Npl,Rd dhe NEd ≤ Npl,Rd (kur MIDAS jep NEd).
+    /// </summary>
+    static void CompositeLines(ElementCheck ec, Storey st, Section sec, EncasedSteel stl, double asProv, double cover, Urim r)
+    {
+        var b = sec.Bounds; var pb = Geo.BoundsOf(stl.Outline);
+        double cy = Math.Min(pb.MinX - b.MinX, b.MaxX - pb.MaxX), cz = Math.Min(pb.MinY - b.MinY, b.MaxY - pb.MaxY);
+        double bf = stl.Prof.B, cmin = Math.Max(40, bf / 6);
+        double c = Math.Min(cy, cz);
+        ec.Lines.Add(new("Mbulimi i betonit mbi profilin", "EN 1994-1-1 6.7.5.1(2)", $"{c:0} mm", $"≥ {cmin:0} mm", c >= cmin - 1,
+            "rrit prerjen e betonit rreth profilit"));
+        double aa = stl.Area, ac = sec.Area - aa - asProv;
+        double rhoS = asProv / (ac + asProv);
+        ec.Lines.Add(new("ρs = As / Ac (çelik–beton)", "EN 1994-1-1 6.7.5.2(1), 6.7.3.1(3)", $"{100 * rhoS:0.00}%", "0.3% – 6%",
+            rhoS >= 0.003 - 1e-6 && rhoS <= 0.06 + 1e-6, rhoS < 0.003 ? "shto shufra gjatësore" : "pakëso shufrat ose rrit prerjen"));
+        string grade = stl.GradeFor(r.ProfileSteel);
+        double fyd = stl.FyFor(r.ProfileSteel) / r.GammaM0, fcd = r.Fcd, fsd = r.Fyd;
+        double na = aa * fyd / 1000, nplRd = na + 0.85 * ac * fcd / 1000 + asProv * fsd / 1000;
+        double delta = na / nplRd;
+        ec.Lines.Add(new($"Npl,Rd = Aa·fyd + 0.85·Ac·fcd + As·fsd ({stl.Prof.Name} {grade})", "EN 1994-1-1 (6.30)",
+            $"{nplRd:0} kN", "—", true, ""));
+        ec.Lines.Add(new("δ = Aa·fyd / Npl,Rd", "EN 1994-1-1 6.7.1(4)", $"{delta:0.00}", "0.2 – 0.9", delta >= 0.2 - 1e-3 && delta <= 0.9 + 1e-3,
+            delta < 0.2 ? "kolonë b/a: profili është i vogël" : "kolonë çeliku: profili mban gati gjithçka"));
+        if (st.Col.Req is { NEd: > 0 } q)
+            ec.Lines.Add(new($"NEd ≤ Npl,Rd (NEd = {q.NEd:0} kN)", "EN 1994-1-1 6.7.3.2", $"{q.NEd:0} kN", $"≤ {nplRd:0} kN", q.NEd <= nplRd + 1,
+                "rrit profilin ose prerjen"));
+    }
+    static void StirrupLines(ElementCheck ec, ColumnStack s, int i, Storey st, Urim r, double dMin, double dMax, int dst, double cover,
+                             IReadOnlyList<(P2 At, double Dia)> bars)
+    {
+        double dmin = Math.Max(6, dMax / 4);
+        if (r.Class == Ductility.DCH) dmin = Math.Max(dmin, 0.4 * dMax);   // EC8 5.5.3.2.2(12)a
+        ec.Lines.Add(new("Ø i stafës", r.Class == Ductility.DCH ? "EC2 9.5.3(1), EC8 5.5.3.2.2(12)a" : "EC2 9.5.3(1)", $"Ø{dst}", $"≥ Ø{Math.Ceiling(dmin)}", dst >= dmin - 1e-6, $"përdor stafa Ø{Math.Ceiling(dmin / 2) * 2:0}"));
+        if (st.Stirrups.FirstOrDefault(x => x.IsSpiral) is { } spi)
+        {
+            // spiralja: vazhdimësi nga rrotulla, 1.5 spira të sheshta në skaje (EC2 8.5 / praktikë), ndalohet hapi > EC2 9.5.3
+            double turn = spi.Curve.Count > 1 ? spi.CurveLength : 0;
+            double lmin = st.Stirrups.Where(x => x.IsSpiral).Sum(x => x.Count) * turn;
+            double lall = st.Stirrups.Where(x => x.IsSpiral).Sum(x => x.BarLength);
+            ec.Lines.Add(new("Spirale e vazhdueshme me 1.5 spira të sheshta në skaje", "EC8 5.4.3.2.2(8), EC2 8.5, praktikë",
+                $"L = {lall / 1000:0.00} m", $"≥ {(lmin + 2 * r.SpiralEndTurns * turn) / 1000:0.00} m",
+                lall >= lmin + 2 * r.SpiralEndTurns * turn - 10, "shto spirat e sheshta në skaje"));
+        }
+        var open = st.Stirrups.Where(x => x.Curve.Count < 4 || (x.Curve[0] - x.Curve[^1]).Len > 1).ToList();
+        if (open.Count > 0)
+            ec.Lines.Add(new("Vetëm stafa të mbyllura (VAEKU)", "rregull VAEKU / EC8 5.6.1", $"{open.Count} të hapura", "0", true));
+
+        var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, Math.Max(x.Count, 1)).Select(k => Math.Round(x.Curve.Min(q => q.Z) + x.Offset(k).Z)))
+                            .Distinct().OrderBy(z => z).ToList();
+        double clear = st.Height - st.JointDepth, hc = st.Sec.MaxDim, bmin = st.Sec.MinThickness;
+        double lcr = Eurocode.Lcr(hc, clear, r.Class);
+        bool all = Eurocode.AllCritical(hc, clear);
+        if (r.Class == Ductility.DCH && i <= 1 && !all) lcr *= 1.5;                 // EC8 5.5.3.2.2(6): dy katet e poshtme
+        double b0 = bmin - 2 * cover - dst;
+        double sc = Eurocode.CritSpacing(b0, dMin, r.Class);
+        double scl = Eurocode.NormalSpacing(dMin, bmin);
+        // zona e mbivendosjes: nga soleta deri ku mbarojnë shufrat që vijnë nga poshtë (EC8 5.6.3)
+        var lz = Columns.LapZone(s, i);
+        double lapTop = lz?.Top ?? st.Z0;
+        double critGap = 0, normGap = 0, critLim = sc, normLim = scl, lapGap = 0;
+        for (int k = 1; k < zs.Count; k++)
+        {
+            double g = zs[k] - zs[k - 1], m = (zs[k] + zs[k - 1]) / 2;
+            bool crit = all || m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr;
+            double lim = crit ? sc : scl;
+            if (m < lapTop && dMax > 14) lim = Math.Min(lim, 0.6 * scl);   // EC2 9.5.3(4) mbivendosja
+            if (m < lapTop) lapGap = Math.Max(lapGap, g);
+            if (crit) { if (g / lim > critGap / critLim) { critGap = g; critLim = lim; } }
+            else if (g / lim > normGap / normLim) { normGap = g; normLim = lim; }
+        }
+        string cref = r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(12c)" : "EC8 5.4.3.2.2(11c)";
+        ec.Lines.Add(new($"Hapi i stafave në zonën kritike (lcr = {lcr:0}{(all ? ", gjithë kolona" : "")})", cref,
+            $"{critGap:0} mm", $"≤ {critLim:0} mm", critGap <= critLim + 5, $"stafa Ø{dst}/{Num.Down(critLim, 25) / 10:0.#} në zonat kritike"));
+        if (!all)
+            ec.Lines.Add(new("Hapi i stafave jashtë zonës kritike", "EC2 9.5.3(3)(4)", $"{normGap:0} mm", $"≤ {normLim:0} mm",
+                normGap <= normLim + 5, $"stafa Ø{dst}/{Num.Down(normLim, 25) / 10:0.#} në mes"));
+        if (lz is { } lzv)
+        {
+            // EC8 5.6.3(3)c: s ≤ min(h/4; 100) në gjithë mbivendosjen; (4): një degë Ast ≥ s·dbL/50·fyld/fywd
+            double hmin = st.Sec.MinDim;
+            double lapLim = Math.Min(hmin / 4, 100);
+            if (lzv.DbL > 14) lapLim = Math.Min(lapLim, 0.6 * scl);
+            double len = lzv.Top - st.Z0;
+            ec.Lines.Add(new($"Hapi i stafave në mbivendosje (soleta +{len / 10:0} cm)", "EC8 5.6.3(3)c, EC2 9.5.3(4)",
+                $"{lapGap:0} mm", $"≤ {lapLim:0} mm", lapGap <= lapLim + 5, $"stafa Ø{dst}/{Num.Down(lapLim, 25) / 10:0.#} në mbivendosje"));
+            double astNeed = lapGap * lzv.DbL / 50;
+            ec.Lines.Add(new($"Stafa në mbivendosje: Ast ≥ s·Ø/50 (Ø{lzv.DbL:0})", "EC8 5.6.3(4)", $"{Urim.Area(dst):0} mm²",
+                $"≥ {astNeed:0} mm²", Urim.Area(dst) >= astNeed - 0.5, "ul hapin ose përdor stafa Ø10 në mbivendosje"));
+        }
+        // ωwd: stafat e zonës më të ulët
+        double z0 = st.Stirrups.Min(x => x.Curve.Min(q => q.Z));
+        var low = st.Stirrups.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - z0) < 5 && x.Curve.Count >= 4).ToList();
+        if (low.Count > 0 && (i == 0 || r.Class == Ductility.DCH))
+        {
+            var hs = low.Select(x => Restraint.FromPolyline(x.Curve.Select(q => s.Local(q)).Select(q => new P2(q.X, q.Y)).ToList())).ToList();
+            double sp = SpacingOf(low[0]);
+            double w = SectionDesign.OmegaWd(st.Sec, hs, dst, sp, cover, r);
+            double wmin = i == 0 ? ColumnDesign.OmegaMin(r.Class) : 0.08;
+            ec.Lines.Add(new("ωwd në zonën kritike", r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(8)" : "EC8 5.4.3.2.2(8)", $"{w:0.000}", $"≥ {wmin:0.00}",
+                w >= wmin - 1e-4, "ul hapin e stafave ose shto stafa të brendshme"));
+            // kushti i plotë me νd nga MIDAS (jo për çelik–beton: EN 1998-1 7.6, si te ColumnDetailer)
+            if (st.Col.Req is { NEd: > 0 } nq && bars.Count > 0 && st.Sec.Steel is null)
+            {
+                double nud = Confinement.Nu(nq.NEd, st.Sec.Area, r);
+                var held = Confinement.Restrained(st.Sec, bars, hs, dst);
+                var (an, asf) = Confinement.Alpha(st.Sec, held, sp, cover, dst, low[0].IsSpiral);
+                double need = Confinement.Need(st.Sec, nud, cover, dst, r);
+                ec.Lines.Add(new($"α·ωwd ≥ 30μφνdεsy,d·bc/b0 − 0.035 (μφ = {r.MuPhi:0.0}, νd = {nud:0.00}, α = {an:0.00}·{asf:0.00})",
+                    r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(8)" : "EC8 5.4.3.2.2(8)", $"{an * asf * w:0.000}", $"≥ {Math.Max(need, 0):0.000}",
+                    an * asf * w >= need - 1e-4, "ul hapin e stafave, shto stafa të brendshme ose rrit seksionin"));
+            }
+        }
+    }
+
+    // =============================================================== trarët
+
+    static readonly string[] Imj = { "I", "M", "J" };
+
+    static ElementCheck Beam(VkProject p, Element e, Urim r)
+    {
+        var a = e.P1.XY; var bpt = e.P2.XY;
+        var ec = new ElementCheck
+        {
+            Cat = Cat.Beam, Mark = e.Mark.Length > 0 ? e.Mark : e.Type, Where = $"{GridRef.Label(p, a)} – {GridRef.Label(p, bpt)}",
+            Level = p.LevelAt(Math.Max(e.P1.Z, e.P2.Z), 150)?.Name ?? Num.Level(Math.Max(e.P1.Z, e.P2.Z)),
+            Section = $"{e.B / 10:0}x{e.H / 10:0}", At = (a + bpt) * 0.5,
+        };
+        ec.Ids.Add(e.Id);
+        double L = (bpt - a).Len;
+        if (L < 1) return ec;
+        var u = (bpt - a).Unit;
+        double cover = p.Info.CoverBeam, d = e.H - cover - r.StirrupDia - 8;
+        double fctm = Eurocode.Fctm(r.Fck);
+        double asMin = Math.Max(Eurocode.AsMinFlexure(e.B, d, r.Fck, r.Fyk), 0.5 * fctm / r.Fyk * e.B * d);   // EC2 9.2.1.1 / EC8 5.4.3.1.2(5)
+        var req = e.Req;
+        ec.AsReq = Math.Max(req?.AsTop?.DefaultIfEmpty().Max() ?? 0, req?.AsBot?.DefaultIfEmpty().Max() ?? 0);
+
+        var stirr = e.Rebar.Where(x => x.Shape is "stafe" or "kapak" or "rreth" or "spirale").ToList();
+        var lng = e.Rebar.Except(stirr).Where(x => AlongAxis(x, u) >= 0.5).ToList();
+        if (lng.Count == 0)
+        {
+            double need = Math.Max(asMin, ec.AsReq);
+            ec.Lines.Add(new("Hekuri gjatësor", "EC2 9.2.1.1 / MIDAS", "mungon", $"As ≥ {need:0} mm² sipër dhe poshtë", false,
+                $"duhet sipër/poshtë As ≥ {need:0} mm² (p.sh. {Bars(need, r.BeamDia)})"));
+            return ec;
+        }
+        ec.HasRebar = true;
+        ec.Origin = Origin(e.Rebar);
+        double off = Math.Min(0.1 * L, 500);
+        double[] xs = { off, L / 2, L - off };
+        var top = new double[3]; var bot = new double[3];
+        var topD = new List<double>(); var botD = new List<double>();
+        for (int j = 0; j < 3; j++)
+        {
+            var pt = a + u * xs[j];
+            double zTop = e.P1.Z + (e.P2.Z - e.P1.Z) * xs[j] / L, zc = zTop - e.H / 2;
+            foreach (var x in lng)
+                for (int k = 0; k < Math.Max(1, x.Count); k++)
+                {
+                    var o = x.Offset(k);
+                    var z = CrossZ(x.Curve, o, a, u, xs[j]);
+                    if (z is null) continue;
+                    if (z > zc) { top[j] += Urim.Area(x.Dia); if (j == 1) topD.Add(x.Dia); }
+                    else { bot[j] += Urim.Area(x.Dia); if (j == 1) botD.Add(x.Dia); }
+                }
+        }
+        ec.AsProv = Math.Min(top.Min(), bot.Min());
+        ec.Provided = $"sipër {Describe(topD)} / poshtë {Describe(botD)}" + BeamStirrupText(stirr, a, u);
+        int mainD = (int)lng.GroupBy(x => x.Dia).OrderByDescending(g => g.Count()).First().Key;
+        for (int j = 0; j < 3; j++)
+        {
+            double rt = req?.AsTop is { Length: 3 } t ? t[j] : 0, rb = req?.AsBot is { Length: 3 } bb ? bb[j] : 0;
+            if (rt > 0) ec.Lines.Add(new($"As sipër në {Imj[j]} (MIDAS)", "MIDAS", $"{top[j]:0} mm²", $"≥ {rt:0} mm²", top[j] >= rt - 1, $"{Imj[j]} sipër: " + Deficit(rt - top[j], mainD)));
+            if (rb > 0) ec.Lines.Add(new($"As poshtë në {Imj[j]} (MIDAS)", "MIDAS", $"{bot[j]:0} mm²", $"≥ {rb:0} mm²", bot[j] >= rb - 1, $"{Imj[j]} poshtë: " + Deficit(rb - bot[j], mainD)));
+        }
+        double minTop = top.Min(), minBot = bot.Min();
+        ec.Lines.Add(new("As,min sipër (gjithë gjatësia)", "EC2 9.2.1.1 / EC8 5.4.3.1.2(5)", $"{minTop:0} mm²", $"≥ {asMin:0} mm²", minTop >= asMin - 1, "sipër: " + Deficit(asMin - minTop, mainD)));
+        ec.Lines.Add(new("As,min poshtë (gjithë gjatësia)", "EC2 9.2.1.1 / EC8 5.4.3.1.2(5)", $"{minBot:0} mm²", $"≥ {asMin:0} mm²", minBot >= asMin - 1, "poshtë: " + Deficit(asMin - minBot, mainD)));
+        double asMax = 0.04 * e.B * e.H;
+        ec.Lines.Add(new("As,max", "EC2 9.2.1.1(3)", $"{Math.Max(top.Max(), bot.Max()):0} mm²", $"≤ {asMax:0} mm²", Math.Max(top.Max(), bot.Max()) <= asMax, "rrit seksionin e trarit"));
+        // EC8: në zonat kritike hekuri i shtypur ≥ 0.5 i tërhequri
+        for (int j = 0; j < 3; j += 2)
+            ec.Lines.Add(new($"As,shtypur ≥ 0.5 As,tërhequr në {Imj[j]}", "EC8 5.4.3.1.2(4)", $"{bot[j]:0} / {top[j]:0}", "≥ 0.5",
+                bot[j] >= 0.5 * top[j] - 1, $"{Imj[j]} poshtë: " + Deficit(0.5 * top[j] - bot[j], mainD)));
+
+        if (stirr.Count == 0)
+        {
+            ec.Lines.Add(new("Stafat", "EC2 9.2.2", "mungojnë", "stafa të mbyllura", false, "vendos stafa të mbyllura"));
+            return ec;
+        }
+        int dst = (int)stirr.Max(x => x.Dia);
+        double dbl = lng.Min(x => x.Dia);
+        var xsS = stirr.SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => Math.Round(Centroid(x.Curve, x.Offset(k)).Sub(a).Dot(u))))
+                       .Distinct().OrderBy(v => v).ToList();
+        double lcr = r.Class == Ductility.DCH ? 1.5 * e.H : e.H;
+        double sc = r.Class == Ductility.DCH ? Math.Min(Math.Min(e.H / 4, 24 * dst), Math.Min(175, 6 * dbl))
+                                             : Math.Min(Math.Min(e.H / 4, 24 * dst), Math.Min(225, 8 * dbl));
+        double sn = Math.Min(0.75 * d, 300);
+        double cg = 0, ng = 0;
+        if (xsS.Count > 1)
+        {
+            double x0 = xsS[0], x1 = xsS[^1];
+            for (int k = 1; k < xsS.Count; k++)
+            {
+                double g = xsS[k] - xsS[k - 1], m = (xsS[k] + xsS[k - 1]) / 2;
+                if (m < x0 + lcr || m > x1 - lcr) cg = Math.Max(cg, g); else ng = Math.Max(ng, g);
+            }
+        }
+        ec.Lines.Add(new($"Hapi i stafave në zonën kritike (lcr = {lcr:0})", r.Class == Ductility.DCH ? "EC8 5.5.3.1.3(6)" : "EC8 5.4.3.1.2(6)",
+            $"{cg:0} mm", $"≤ {sc:0} mm", cg <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} në skajet e trarit"));
+        ec.Lines.Add(new("Hapi i stafave në mes", "EC2 9.2.2(6)", $"{ng:0} mm", $"≤ {sn:0} mm", ng <= sn + 5, $"stafa Ø{dst}/{Num.Down(sn, 25) / 10:0.#} në mes"));
+        if (req is { AsShear: > 0 })
+        {
+            double smin = stirr.Min(x => SpacingOf(x));
+            double asw = 2 * Urim.Area(dst) / Math.Max(smin, 1) * 1000;
+            ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {req.AsShear:0} mm²/m", asw >= req.AsShear - 1, "ul hapin e stafave ose rrit Ø"));
+        }
+        return ec;
+    }
+
+    // =============================================================== muret
+
+    static ElementCheck Wall(VkProject p, Element e, Urim r)
+    {
+        var a = e.P1.XY; var b = e.P2.XY;
+        var ec = new ElementCheck
+        {
+            Cat = Cat.Wall, Mark = e.Mark.Length > 0 ? e.Mark : e.Type, Where = $"{GridRef.Label(p, a)} – {GridRef.Label(p, b)}",
+            Level = e.BaseLevel.Length > 0 ? e.BaseLevel : p.LevelAt(e.P1.Z, 150)?.Name ?? Num.Level(e.P1.Z),
+            Section = $"t={e.B / 10:0}", At = (a + b) * 0.5,
+        };
+        ec.Ids.Add(e.Id);
+        double t = e.B;
+        double vmin = 0.002 * t * 1000, hminAbs = 0.001 * t * 1000;
+        var grp = Meshes(e.Rebar.Where(x => x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
+        {
+            var dir = MainDir(x.Curve);
+            string kind = Math.Abs(dir.Z) > 0.7 ? "V" : "H";
+            var n = (b - a).Unit.Perp;
+            string side = (x.Curve[0].XY - a).Dot(n) >= 0 ? "+" : "-";
+            return kind + side;
+        });
+        if (grp.Count == 0)
+        {
+            ec.Lines.Add(new("Rrjeta vertikale + horizontale", "EC2 9.6.2 / 9.6.3", "mungon", $"Asv ≥ {vmin:0} mm²/m", false,
+                $"duhet në çdo faqe ≥ {Mesh(vmin / 2, Math.Min(3 * t, 400))} vertikal dhe {Mesh(Math.Max(hminAbs, 0.25 * vmin) / 2, 400)} horizontal"));
+            return ec;
+        }
+        ec.HasRebar = true;
+        ec.Origin = Origin(e.Rebar);
+        double asv = grp.Where(g => g.Key[0] == 'V').Sum(g => g.Value.As), ash = grp.Where(g => g.Key[0] == 'H').Sum(g => g.Value.As);
+        double sv = grp.Where(g => g.Key[0] == 'V').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
+        double sh = grp.Where(g => g.Key[0] == 'H').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
+        ec.AsProv = asv;
+        ec.Provided = string.Join(" | ", grp.OrderBy(g => g.Key).Select(g => $"{(g.Key[0] == 'V' ? "vert" : "hor")}{g.Key[1]} {g.Value.Text}"));
+        int faces = grp.Keys.Count(k => k[0] == 'V');
+        ec.Lines.Add(new("Rrjetë në të dy faqet", "EC2 9.6.2 / praktika", faces.ToString(), "2", faces >= 2 || t < 160, "vendos rrjetën edhe në faqen tjetër"));
+        ec.Lines.Add(new("ρv vertikal", "EC2 9.6.2(1)", $"{100 * asv / (t * 1000):0.00}%", "0.20% – 4%", asv >= vmin - 1 && asv <= 0.04 * t * 1000,
+            $"vertikal: duhen {vmin:0} mm²/m (p.sh. {Mesh(vmin / 2, Math.Min(3 * t, 400))} në çdo faqe)"));
+        ec.Lines.Add(new("Hapi vertikal", "EC2 9.6.2(3)", $"{sv:0} mm", $"≤ {Math.Min(3 * t, 400):0} mm", sv <= Math.Min(3 * t, 400) + 5, "ul hapin vertikal"));
+        double hneed = Math.Max(0.25 * asv, hminAbs);
+        ec.Lines.Add(new("Asw horizontal", "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
+            $"horizontal: duhen {hneed:0} mm²/m (p.sh. {Mesh(hneed / 2, 400)} në çdo faqe)"));
+        ec.Lines.Add(new("Hapi horizontal", "EC2 9.6.3(2)", $"{sh:0} mm", "≤ 400 mm", sh <= 405, "ul hapin horizontal"));
+        return ec;
+    }
+
+    // =============================================================== soletat dhe themelet
+
+    static ElementCheck Panel(VkProject p, Element e, Urim r, bool foundation)
+    {
+        double zt = e.Outline.Count > 0 ? e.Outline[0].Z : e.P1.Z;
+        var box = Box.Empty; foreach (var q in e.Outline) box.Add(q.XY);
+        var at = e.Outline.Count > 0 ? new P2((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2) : e.P1.XY;
+        var ec = new ElementCheck
+        {
+            Cat = foundation ? Cat.Foundation : Cat.Slab, Mark = e.Mark.Length > 0 ? e.Mark : e.Type,
+            Where = GridRef.Label(p, at, 1e9), Level = p.LevelAt(zt, 700)?.Name ?? Num.Level(zt),
+            Section = $"h={e.B / 10:0}", At = at,
+        };
+        ec.Ids.Add(e.Id);
+        double h = e.B > 0 ? e.B : (foundation ? r.DefaultFoundation : r.DefaultSlab);
+        double cover = foundation ? p.Info.CoverFoundation : p.Info.CoverSlab;
+        double d = h - cover - 12;
+        double asMin = Eurocode.AsMinFlexure(1000, d, r.Fck, r.Fyk);
+        double sMain = Math.Min(3 * h, 400), sSec = Math.Min(3.5 * h, 450);
+        var grp = Meshes(e.Rebar.Where(x => x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
+        {
+            var dir = MainDir(x.Curve);
+            string dd = Math.Abs(dir.X) >= Math.Abs(dir.Y) ? "X" : "Y";
+            string layer = x.Curve.Average(q => q.Z) > zt - h / 2 ? "sipër" : "poshtë";
+            return layer + " " + dd;
+        });
+        if (grp.Count == 0)
+        {
+            ec.Lines.Add(new("Rrjeta e poshtme X/Y" + (foundation ? " dhe e sipërme" : ""), "EC2 9.3.1.1", "mungon", $"As ≥ {asMin:0} mm²/m", false,
+                $"duhet rrjetë ≥ {Mesh(asMin, sMain)} në X dhe Y{(foundation ? ", poshtë dhe sipër" : " poshtë")}"));
+            return ec;
+        }
+        ec.HasRebar = true;
+        ec.Origin = Origin(e.Rebar);
+        ec.Provided = string.Join(" | ", grp.OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Value.Text}"));
+        var need = foundation ? new[] { "poshtë X", "poshtë Y", "sipër X", "sipër Y" } : new[] { "poshtë X", "poshtë Y" };
+        var reqB = e.Req?.AsBot; var reqT = e.Req?.AsTop;
+        foreach (var k in need)
+        {
+            grp.TryGetValue(k, out var m);
+            double asP = m?.As ?? 0;
+            double asR = asMin;
+            int ix = k.EndsWith("X") ? 0 : 1;
+            if (k.StartsWith("poshtë") && reqB is { Length: >= 2 }) asR = Math.Max(asR, reqB[ix]);
+            if (k.StartsWith("sipër") && reqT is { Length: >= 2 }) asR = Math.Max(asR, reqT[ix]);
+            ec.Lines.Add(new($"As {k}", "EC2 9.3.1.1" + (asR > asMin ? " / MIDAS" : ""), $"{asP:0} mm²/m", $"≥ {asR:0} mm²/m", asP >= asR - 1,
+                $"{k}: duhen {asR:0} mm²/m (p.sh. {Mesh(asR, sMain)})"));
+        }
+        foreach (var g in grp)
+        {
+            bool main = g.Key.EndsWith(grp.Where(x => x.Key.StartsWith(g.Key[..g.Key.IndexOf(' ')])).OrderByDescending(x => x.Value.As).First().Key[^1..]);
+            double lim = main ? sMain : sSec;
+            ec.Lines.Add(new($"Hapi {g.Key}", "EC2 9.3.1.1(3)", $"{g.Value.S:0} mm", $"≤ {lim:0} mm", g.Value.S <= lim + 5, $"{g.Key}: ul hapin në ≤ {lim:0} mm"));
+        }
+        return ec;
+    }
+
+    // =============================================================== ndihmëse
+
+    sealed record MeshInfo(double As, double S, string Text);
+
+    /// <summary>Rrjetat sipas grupit (drejtimi/faqja): merret bashkësia më e dobët e çdo grupi (As/m minimal).</summary>
+    static Dictionary<string, MeshInfo> Meshes(IEnumerable<RebarSet> sets, Func<RebarSet, string> key)
+    {
+        var res = new Dictionary<string, MeshInfo>();
+        foreach (var x in sets)
+        {
+            if (x.Curve.Count < 2) continue;
+            double s = SpacingOf(x);
+            if (s <= 0) continue;
+            double asm = Urim.Area(x.Dia) * 1000 / s;
+            var k = key(x);
+            var mi = new MeshInfo(asm, s, $"Ø{x.Dia:0}/{s / 10:0.#}");
+            if (!res.TryGetValue(k, out var cur) || asm < cur.As) res[k] = mi;
+        }
+        return res;
+    }
+
+    static double SpacingOf(RebarSet x) =>
+        x.Spacing > 0 ? x.Spacing : x.Count > 1 ? x.Dist.Len / (x.Count - 1) : 0;
+
+    static P3 MainDir(List<P3> c)
+    {
+        P3 best = new(1, 0, 0); double bl = 0;
+        for (int i = 1; i < c.Count; i++)
+        {
+            var d = c[i] - c[i - 1]; double l = d.Len;
+            if (l > bl) { bl = l; best = d * (1 / l); }
+        }
+        return best;
+    }
+
+    internal static double AlongAxisOf(RebarSet x, P2 u) => AlongAxis(x, u);
+    internal static double? CrossZOf(List<P3> c, P3 o, P2 a, P2 u, double x) => CrossZ(c, o, a, u, x);
+
+    static double AlongAxis(RebarSet x, P2 u)
+    {
+        double tot = x.CurveLength; if (tot < 1) return 0;
+        double s = 0;
+        for (int i = 1; i < x.Curve.Count; i++) s += Math.Abs((x.Curve[i] - x.Curve[i - 1]).XY.Dot(u));
+        return s / tot;
+    }
+
+    /// <summary>Kuota z ku shufra (e zhvendosur me o) pret rrafshin pingul me aksin në largësinë x.</summary>
+    static double? CrossZ(List<P3> c, P3 o, P2 a, P2 u, double x)
+    {
+        for (int i = 1; i < c.Count; i++)
+        {
+            var p0 = c[i - 1] + o; var p1 = c[i] + o;
+            double t0 = (p0.XY - a).Dot(u) - x, t1 = (p1.XY - a).Dot(u) - x;
+            if (t0 * t1 > 0 || Math.Abs(t1 - t0) < 1e-6) continue;
+            double t = t0 / (t0 - t1);
+            return p0.Z + (p1.Z - p0.Z) * t;
+        }
+        return null;
+    }
+
+    static P3 Centroid(List<P3> c, P3 o)
+    {
+        double x = 0, y = 0, z = 0; int n = c.Count > 1 && (c[0] - c[^1]).Len < 1 ? c.Count - 1 : c.Count;
+        for (int i = 0; i < n; i++) { x += c[i].X; y += c[i].Y; z += c[i].Z; }
+        return new P3(x / n + o.X, y / n + o.Y, z / n + o.Z);
+    }
+
+    static P2 Sub(this P3 p, P2 a) => new(p.X - a.X, p.Y - a.Y);
+
+    static double LengthBelow(List<P3> c, double z) => Clip(c, z, below: true);
+    static double LengthAbove(List<P3> c, double z) => Clip(c, z, below: false);
+
+    static double Clip(List<P3> c, double z, bool below)
+    {
+        double s = 0;
+        for (int i = 1; i < c.Count; i++)
+        {
+            var p0 = c[i - 1]; var p1 = c[i];
+            double l = (p1 - p0).Len;
+            if (l < 1e-9) continue;
+            double a0 = below ? z - p0.Z : p0.Z - z, a1 = below ? z - p1.Z : p1.Z - z;   // > 0 → brenda
+            if (a0 >= 0 && a1 >= 0) s += l;
+            else if (a0 > 0 || a1 > 0) s += l * Math.Max(a0, a1) / Math.Abs(a1 - a0);
+        }
+        return s;
+    }
+
+    static double Perim(List<P3> c) { double s = 0; for (int i = 1; i < c.Count; i++) s += (c[i] - c[i - 1]).Len; return s; }
+
+    static double Area2(List<P2> pts)
+    {
+        double a = 0; for (int i = 0; i < pts.Count; i++) { var p = pts[i]; var q = pts[(i + 1) % pts.Count]; a += p.X * q.Y - q.X * p.Y; }
+        return Math.Abs(a) / 2;
+    }
+
+    /// <summary>Stafat që përfshijnë kuotën z (në koordinata lokale u, v).</summary>
+    static List<List<P2>> HoopsAt(ColumnStack s, Storey st, double z)
+    {
+        var sets = st.Stirrups.Where(x => x.Curve.Count >= 4).ToList();
+        var inZ = sets.Where(x => { double z0 = x.Curve.Min(q => q.Z); return z >= z0 - 1 && z <= z0 + x.Dist.Z + 1; }).ToList();
+        if (inZ.Count == 0 && sets.Count > 0)
+        {
+            double z0 = sets.Min(x => x.Curve.Min(q => q.Z));
+            inZ = sets.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - z0) < 5).ToList();
+        }
+        return inZ.Select(x => x.Curve.Select(q => s.Local(q)).Select(q => new P2(q.X, q.Y)).ToList()).ToList();
+    }
+
+    /// <summary>Numri i krahëve të stafave paralel me v (forV) ose me u.</summary>
+    static double Legs(List<List<P2>> hoops, bool forV)
+    {
+        double n = 0;
+        foreach (var h in hoops)
+            for (int i = 1; i < h.Count; i++)
+            {
+                var d = h[i] - h[i - 1]; if (d.Len < 1) continue;
+                n += Math.Abs(forV ? d.Y : d.X) / d.Len;
+            }
+        return n;   // stafa drejtkëndëshe: 2 krahë në çdo drejtim
+    }
+
+    static string Origin(IEnumerable<RebarSet> sets)
+    {
+        var o = sets.Select(x => x.Origin).ToList();
+        if (o.Any(x => x == "dore")) return "dorë";
+        if (o.Count > 0 && o.All(x => x == "auto")) return "auto";
+        return "revit";
+    }
+
+    /// <summary>"mungojnë 412 mm² ≈ 2Ø18".</summary>
+    public static string Deficit(double need, int d)
+    {
+        if (need <= 0) return "";
+        int n = (int)Math.Ceiling(need / Urim.Area(d) - 1e-9);
+        return $"mungojnë {need:0} mm² ≈ {n}Ø{d}";
+    }
+
+    static string Describe(IEnumerable<double> dias)
+    {
+        var g = dias.GroupBy(x => x).OrderByDescending(x => x.Key).Select(x => $"{x.Count()}Ø{x.Key:0}").ToList();
+        return g.Count == 0 ? "—" : string.Join(" + ", g);
+    }
+
+    static string StirrupText(Storey st)
+    {
+        var zs = Columns.StirrupZones(st);
+        if (zs.Count == 0) return "";
+        var d = zs.Max(z => z.Dia);
+        var sp = zs.Select(z => z.S).Distinct().OrderBy(x => x).Select(x => $"{x / 10:0.#}");
+        return $" + Ø{d:0}/{string.Join("/", sp)}";
+    }
+
+    static string BeamStirrupText(List<RebarSet> st, P2 a, P2 u)
+    {
+        if (st.Count == 0) return "";
+        var sp = st.Select(SpacingOf).Where(x => x > 0).Distinct().OrderBy(x => x).Select(x => $"{x / 10:0.#}");
+        return $", Ø{st.Max(x => x.Dia):0}/{string.Join("/", sp)}";
+    }
+
+    static string Bars(double need, int[] dias)
+    {
+        foreach (var d in dias)
+        {
+            int n = Math.Max(2, (int)Math.Ceiling(need / Urim.Area(d) - 1e-9));
+            if (n <= 5) return $"{n}Ø{d}";
+        }
+        int dm = dias.Max();
+        return $"{Math.Max(2, (int)Math.Ceiling(need / Urim.Area(dm)))}Ø{dm}";
+    }
+
+    /// <summary>Rrjeta më e thjeshtë Ø/hap (cm) që jep As/m ≥ need me hap ≤ sMax.</summary>
+    public static string Mesh(double need, double sMax)
+    {
+        foreach (var d in new[] { 8, 10, 12, 14, 16, 18, 20 })
+            for (double s = Num.Down(Math.Min(sMax, 250), 25); s >= 100; s -= 25)
+                if (Urim.Area(d) * 1000 / s >= need - 1) return $"Ø{d}/{s / 10:0.#}";
+        return $"Ø20/10";
+    }
+
+    // =============================================================== raporti
+
+    public static string Report(List<ElementCheck> list)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("KONTROLLI I ARMIMIT (EC2 / EC8 / MIDAS)");
+        sb.AppendLine($"Gjithsej {list.Count}: {list.Count(x => x.Status == Status.Ok)} kalojnë, {list.Count(x => x.Status == Status.Fail)} nuk kalojnë, {list.Count(x => x.Status == Status.NoRebar)} pa armim.");
+        foreach (var g in list.GroupBy(x => x.CatName))
+        {
+            sb.AppendLine().AppendLine($"== {g.Key.ToUpperInvariant()} ==");
+            foreach (var e in g)
+            {
+                sb.AppendLine($"[{e.Verdict}] {e.Mark} {e.Where} {e.Level} {e.Section}  {e.Provided}  ({e.Origin})");
+                sb.AppendLine($"    → {e.Need}");
+                foreach (var l in e.Lines.Where(l => !l.Ok))
+                    sb.AppendLine($"    ✗ {l.Name}: {l.Value} (kufiri {l.Limit}) – {l.Ref}");
+            }
+        }
+        return sb.ToString();
+    }
+
+    public static string Csv(List<ElementCheck> list)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Elementi;Marka;Akset;Kati;Seksioni;Vendosur;As,nev;As,vend;Statusi;Duhet;Burimi");
+        foreach (var e in list)
+            sb.AppendLine(string.Join(";", e.CatName, e.Mark, e.Where, e.Level, e.Section, e.Provided, $"{e.AsReq:0}", $"{e.AsProv:0}", e.Verdict, e.Need, e.Origin));
+        return sb.ToString();
+    }
+}

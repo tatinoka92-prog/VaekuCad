@@ -1,0 +1,428 @@
+using Vk.Core;
+using Vk.Core.Analysis;
+using Vk.Core.Checks;
+using Vk.Core.Rules;
+using Vk.Core.Sources;
+using Xunit;
+
+namespace Vk.Core.Tests;
+
+/// <summary>Të gjitha modelet e kolonave (Demo.Models): armimi i gjeneruar kalon kontrollin.</summary>
+public class ModelsTests
+{
+    static readonly Urim R = Urim.Default;
+
+    static (VkProject P, List<ElementCheck> Checks, List<string> Log) Run(ManualFile? m = null)
+    {
+        var p = Demo.Models();
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log, m);
+        return (p, Checker.Run(p, R), log);
+    }
+
+    [Fact]
+    public void AllModelsPass()
+    {
+        var (_, ch, _) = Run();
+        var cols = ch.Where(c => c.Cat == Cat.Column).ToList();
+        Assert.Equal(109, cols.Count);
+        Assert.All(cols, c => Assert.True(c.Status == Status.Ok, $"{c.Where} {c.Level} {c.Section}: {c.Need}"));
+        // çdo formë ka dalë me emrin e saj
+        foreach (var lbl in new[] { "Ø60", "Ø50", "ovale 150x50", "L 80x80/30", "T 100x70/30", "+ 90x90/30", "6-këndësh 60", "8-këndësh 70",
+                                  "L 60° 100/100/30", "L 120° 90/90/30", "L 135° 90/90/30", "L 120° 100/80/25-35",
+                                  "e zbrazët 120x120/25", "60x60+HEB300", "50x50+HEB300" })
+            Assert.Contains(cols, c => c.Section == lbl);
+    }
+
+    /// <summary>Me NEd nga MIDAS: νd ≤ 0.65 dhe α·ωwd në zonën kritike të bazës kontrollohen dhe kalojnë.</summary>
+    [Fact]
+    public void AxialLoadAndFullConfinement()
+    {
+        var (p, ch, _) = Run();
+        var cols = ch.Where(c => c.Cat == Cat.Column && c.HasRebar).ToList();
+        Assert.All(cols, c => Assert.Contains(c.Lines, l => l.Name.StartsWith("νd") && l.Ok));
+        // çelik–beton: ngujimi sipas EN 1998-1 7.6, jo α·ωwd i betonit
+        var bases = cols.Where(c => c.Level == "THEMELI" && !c.Section.Contains("+HE")).ToList();
+        Assert.NotEmpty(bases);
+        Assert.All(bases, c => Assert.Contains(c.Lines, l => l.Name.StartsWith("α·ωwd") && l.Ok));
+    }
+
+    /// <summary>
+    /// Kolona rrethore me spirale (F/1): stafat janë "spirale", një copë për zonë (jo Count copa), gjatësia ≥ spirat ×
+    /// perimetri + 1.5 spira në skaje, αs = 1 − s/2D0; spiralja del nga rrotulla, jashtë shufrave 12 m.
+    /// </summary>
+    [Fact]
+    public void SpiralColumn()
+    {
+        var (p, ch, _) = Run();
+        var r = R.For(p.Info);
+        var s = Columns.Stacks(p, r).Single(x => x.Storeys[0].Col.Type == "K rreth spirale");
+        foreach (var st in s.Storeys)
+        {
+            Assert.NotEmpty(st.Stirrups);
+            Assert.All(st.Stirrups, x => Assert.Equal("spirale", x.Shape));
+            double turn = st.Stirrups[0].CurveLength;
+            double need = st.Stirrups.Sum(x => x.Count) * turn + 2 * r.SpiralEndTurns * turn;
+            Assert.True(st.Stirrups.Sum(x => x.BarLength) >= need - 10);
+            Assert.All(st.Stirrups, x => Assert.Equal(1, x.Pieces));
+        }
+        var c0 = ch.Single(c => c.Cat == Cat.Column && c.Where == "F/1" && c.Level == "THEMELI");
+        Assert.Contains(c0.Lines, l => l.Name.StartsWith("Spirale e vazhdueshme") && l.Ok);
+        var a = c0.Lines.Single(l => l.Name.StartsWith("α·ωwd"));
+        Assert.Contains("α = 1.00·0.9", a.Name);                      // spirale: 1 − s/2D0, jo (1 − s/2D0)²
+        var g = Columns.Group(Columns.Stacks(p, r)).Single(x => x.Rep.Storeys[0].Col.Type == "K rreth spirale");
+        var pieces = Vk.Core.Schedule.Cutting.PiecesOf(new[] { g });
+        Assert.All(pieces.Where(x => g.Positions.Single(q => $"{g.Mark}-{q.Nr}" == x.Label).Shape == "spirale"), x => Assert.True(x.Coil));
+        var plans = Vk.Core.Schedule.Cutting.Optimize(pieces);
+        Assert.True(plans.Sum(x => x.CoilM) > 0);
+        Assert.DoesNotContain(plans.SelectMany(x => x.Patterns).SelectMany(x => x.Parts), x => x.Piece.Coil);
+    }
+
+    /// <summary>
+    /// Kolonë mbi tra transferues: mbështetja është trau 50x90 (FoundTop/FoundBot nga trau), ankorimi kontrollohet
+    /// në tra dhe del rreshti EC8 4.2.3.3; fleta shkruan "TRA TRANSFERUES".
+    /// </summary>
+    [Fact]
+    public void ColumnOnTransferBeam()
+    {
+        var (p, ch, _) = Run();
+        var r = R.For(p.Info);
+        var s = Columns.Stacks(p, r).Single(x => x.Storeys[0].Col.Type == "K mbi tra transferues");
+        Assert.True(s.OnTransferBeam);
+        Assert.Equal(Cat.Beam, s.Foundation!.Cat);
+        Assert.Equal(s.Storeys[0].Z0, s.FoundTop, 1);
+        Assert.Equal(900, s.FoundTop - s.FoundBot, 1);
+        Assert.Equal("KATI 1", s.Storeys[0].BaseName);
+        var c0 = ch.Single(c => c.Cat == Cat.Column && c.At.X == 10500 && c.Level == "KATI 1");
+        Assert.Equal(Status.Ok, c0.Status);
+        Assert.Contains(c0.Lines, l => l.Name.StartsWith("Ankorimi në traun transferues") && l.Ok);
+        Assert.Contains(c0.Lines, l => l.Ref.StartsWith("EC8 4.2.3.3") && l.Ok);
+        Assert.DoesNotContain(c0.Lines, l => l.Name == "Ankorimi në themel");
+        // kolonat e tjera nuk janë mbi tra
+        Assert.All(Columns.Stacks(p, r).Where(x => x != s && x.Storeys[0].Col.Type != "K mbi tra transferues"), x => Assert.False(x.OnTransferBeam));
+        var all = Columns.Stacks(p, r);
+        var g = Columns.Group(all).Single(x => x.Rep.OnTransferBeam);
+        var sheet = Vk.Core.Drawing.ColumnSheet.Make(p, g, all, r, "K-K-99");
+        Assert.Contains(sheet.Content.Items.OfType<Vk.Core.Drawing.Text>(), t => t.S.StartsWith("TRA TRANSFERUES 50x90"));
+    }
+
+    /// <summary>L me kënd jo 90°: njihet si L e pjerrët, çdo krah ka stafën e vet (trapez α / 180° − α) dhe çdo shufër mbahet.</summary>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(120)]
+    [InlineData(135)]
+    public void SkewedLGetsArmHoops(double alpha)
+    {
+        double ar = alpha * Math.PI / 180, t = 300, l = 900;
+        var u2 = new P2(Math.Cos(ar), Math.Sin(ar)); var n2 = u2.Perp * -1;
+        double sI = (t + t * Math.Cos(ar)) / Math.Sin(ar);
+        var pts = new List<P2> { new(0, 0), new(l, 0), new(l, t), new(sI, t), u2 * l + n2 * t, u2 * l };
+        var sec = Section.FromOutline(pts);
+        Assert.NotNull(sec.Arms);
+        Assert.Equal(alpha, sec.Angle, 1);
+        Assert.StartsWith($"L {alpha:0}°", sec.Label);
+        Assert.Equal(t, sec.MinThickness, 1);
+        // rrotulluar në plan mbetet e njëjta L
+        var rot = Section.FromOutline(pts.Select(p => p.Rot(0.4) + new P2(100, 50)).ToList());
+        Assert.Equal(alpha, rot.Angle, 1);
+
+        double cover = 30;
+        var b = SectionDesign.Design(sec, 0, cover, R);
+        var arms = b.Hoops.Where(h => h.Kind == "krah").ToList();
+        Assert.Equal(2, arms.Count);
+        foreach (var h in arms)
+        {
+            var ang = Enumerable.Range(0, 4).Select(i =>
+            {
+                var c = h.Corners; var u = (c[(i + 3) % 4] - c[i]).Unit; var v = (c[(i + 1) % 4] - c[i]).Unit;
+                return Math.Round(Math.Acos(Math.Clamp(u.Dot(v), -1, 1)) * 180 / Math.PI);
+            }).OrderBy(x => x).ToList();
+            Assert.Equal(new[] { Math.Min(alpha, 180 - alpha), 90, 90, Math.Max(alpha, 180 - alpha) }, ang);
+        }
+        // shufër në çdo qoshe, çdo shufër e mbajtur, largësia ≤ 200 mm sipas perimetrit
+        double a = cover + R.StirrupDia + b.Dia / 2.0;
+        Assert.All(sec.Inset(a), v => Assert.Contains(b.Pos, p => (p - v).Len < 2));
+        Assert.All(b.Pos, p => Assert.True(Restraint.IsHeld(p, b.Dia, b.Hoops, R.StirrupDia), $"{alpha}°: shufra {p} e lirë"));
+        var ord = b.Pos.OrderBy(sec.PerimeterParam).ToList();
+        for (int i = 0; i < ord.Count; i++) Assert.True((ord[(i + 1) % ord.Count] - ord[i]).Len <= R.MaxRestrained + 5);
+    }
+
+    /// <summary>
+    /// EC8 5.6.3(3)(4): në mbivendosjen mbi soletë hapi i stafave ≤ min(h/4; 100) në gjithë gjatësinë e saj,
+    /// dhe Ast ≥ s·dbL/50; kati i parë (këmbë në themel) s'ka mbivendosje.
+    /// </summary>
+    [Fact]
+    public void LapZoneStirrupsFollowEc8()
+    {
+        var (p, ch, _) = Run();
+        foreach (var s in Columns.Stacks(p, R))
+            for (int i = 0; i < s.Storeys.Count; i++)
+            {
+                var st = s.Storeys[i];
+                var c = ch.Single(x => x.Cat == Cat.Column && x.Where == s.Where && x.Level == st.BaseName);
+                var lz = Columns.LapZone(s, i);
+                if (i == 0) { Assert.Null(lz); continue; }
+                Assert.NotNull(lz);
+                var (top, dbl) = lz!.Value;
+                Assert.True(top - st.Z0 >= R.Lap(dbl) - 1, $"{s.Where} {st.BaseName}: mbivendosja {top - st.Z0:0} < l0");
+                double lim = Math.Min(st.Sec.MinDim / 4, 100);   // h = përmasa më e vogël e prerjes (e zbrazëta: e jashtme)
+                // stafat nga soleta deri në majë të mbivendosjes
+                var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, x.Count).Select(k => x.Curve.Min(q => q.Z) + x.Offset(k).Z))
+                                    .Distinct().OrderBy(z => z).ToList();
+                Assert.True(zs[0] - st.Z0 <= R.FirstStirrup + 1);
+                var inLap = zs.Where(z => z <= top + lim).ToList();
+                Assert.True(inLap.Max() >= top - 1, $"{s.Where} {st.BaseName}: stafat e mbivendosjes mbarojnë në {inLap.Max() - st.Z0:0} < {top - st.Z0:0}");
+                for (int k = 1; k < inLap.Count; k++)
+                    Assert.True(inLap[k] - inLap[k - 1] <= lim + 1, $"{s.Where} {st.BaseName}: hapi {inLap[k] - inLap[k - 1]:0} > {lim:0} në mbivendosje");
+                Assert.Contains(c.Lines, l => l.Name.StartsWith("Hapi i stafave në mbivendosje") && l.Ok);
+                Assert.Contains(c.Lines, l => l.Name.StartsWith("Stafa në mbivendosje") && l.Ok);
+            }
+    }
+
+    [Fact]
+    public void EccentricReductionStopsAndAddsStarters()
+    {
+        var (p, ch, log) = Run();
+        Assert.Contains(log, l => l.Contains("A/2") && l.Contains("ankera"));
+        var s = Columns.Stacks(p, R).Single(k => k.Where == "A/2");
+        var lower = s.Storeys[2]; var upper = s.Storeys[3];
+        // poshtë: shufrat e faqes së brendshme mbyllen me kthim (L), të faqes në fasadë kthehen (kthesë kontakti)
+        Assert.Contains(lower.Long, x => x.Shape == "L");
+        Assert.Contains(lower.Long, x => x.Shape == "kthese");
+        // sipër: ankera të drejtë l0 poshtë + l0 sipër soletës
+        var starters = upper.Long.Where(x => x.Comment.Contains("ankera")).ToList();
+        Assert.NotEmpty(starters);
+        double l0 = R.Lap(starters[0].Dia);
+        Assert.All(starters, x => Assert.Equal(2 * l0, x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z), 1));
+        var c3 = ch.Single(c => c.Where == "A/2" && c.Level == upper.BaseName);
+        Assert.Contains(c3.Lines, l => l.Name.StartsWith("Ankorimi i ankerave") && l.Ok);
+    }
+
+    [Fact]
+    public void ConcentricReductionCranks()
+    {
+        var (p, ch, _) = Run();
+        var s = Columns.Stacks(p, R).Single(k => k.Where == "A/1");
+        // 60 → 50: zhvendosja e faqes 50 mm ≤ 75 → kthesë 1:6, pa ndalim
+        Assert.All(s.Storeys[1].Long.Where(x => !x.Comment.Contains("ankera")), x => Assert.Equal("kthese", x.Shape));
+        var c = ch.Single(c => c.Where == "A/1" && c.Level == s.Storeys[1].BaseName);
+        Assert.Contains(c.Lines, l => l.Name.StartsWith("Kthesa e shufrave") && l.Ok);
+    }
+
+    [Fact]
+    public void CircleHoopsAreLappedRings()
+    {
+        var (p, _, _) = Run();
+        var s = Columns.Stacks(p, R).Single(k => k.Where == "A/3");
+        var ring = s.Storeys[0].Stirrups.First(x => x.Shape == "rreth");
+        double d0 = 600 - 2 * p.Info.CoverColumn - R.StirrupDia;
+        double expect = Num.Up(Math.PI * d0 + SectionDesign.CircleLap(R.StirrupDia) + 2 * R.StirrupHook(R.StirrupDia), R.LengthStep);
+        Assert.Equal(expect, ring.Length, 0);
+    }
+
+    [Fact]
+    public void ShapeChangeGetsStartersWithFoot()
+    {
+        var (p, ch, log) = Run();
+        Assert.Contains(log, l => l.Contains("C/1") && l.Contains("Ø60"));
+        var s = Columns.Stacks(p, R).Single(k => k.Where == "C/1");
+        Assert.Contains(s.Storeys[2].Long, x => x.Comment.Contains("ankera"));
+        Assert.All(ch.Where(c => c.Where == "C/1"), c => Assert.Equal(Status.Ok, c.Status));
+    }
+
+    [Fact]
+    public void ManualCountOnCircle()
+    {
+        var m = new ManualFile();
+        m.Columns.Add(new ManualSpec { Target = "A/3", Level = "*", Long = "12Ø20" });
+        var (p, ch, _) = Run(m);
+        var c = ch.Where(c => c.Where == "A/3").ToList();
+        Assert.All(c, x => Assert.Equal("dorë", x.Origin));
+        Assert.All(c, x => Assert.Equal(12 * Urim.Area(20), x.AsProv, 1));
+    }
+
+    [Fact]
+    public void CapitalsGetInclinedBarsAndHoops()
+    {
+        var (p, ch, _) = Run();
+        foreach (var w in new[] { "C/2", "C/3" })
+        {
+            var top = ch.Where(c => c.Cat == Cat.Column && c.Where == w).ToList();
+            var lines = top.SelectMany(c => c.Lines).Where(l => l.Name == "Armimi i kapitelit").ToList();
+            Assert.NotEmpty(lines);
+            Assert.All(lines, l => Assert.True(l.Ok, $"{w}: {l.Value}"));
+        }
+        var cap = p.Of(Cat.Column).SelectMany(c => c.Rebar).Where(r => r.Partition == ColumnDetailer.CapitalPartition).ToList();
+        Assert.Contains(cap, r => r.Shape == "kapitel" && r.Dia == R.CapitalDia);
+        Assert.Contains(cap, r => r.Role == BarRole.Stirrup);
+        Assert.All(cap, r => Assert.True(r.Length <= 12000));
+    }
+
+    [Theory]
+    [InlineData("SR", new[] { 600.0 }, ShapeKind.Circle, "")]
+    [InlineData("L", new[] { 800.0, 800, 300, 300 }, ShapeKind.Ortho, "L")]
+    [InlineData("T", new[] { 700.0, 1000, 300, 300 }, ShapeKind.Ortho, "T")]
+    [InlineData("SOCT", new[] { 700.0, 700 }, ShapeKind.Polygon, "8-këndësh")]
+    [InlineData("STRK", new[] { 500.0, 1500 }, ShapeKind.Oval, "ovale")]
+    [InlineData("SB", new[] { 600.0, 400 }, ShapeKind.Rect, "")]
+    public void MidasShapesBecomeSections(string code, double[] v, ShapeKind kind, string name)
+    {
+        var (h, b, prof) = MidasSource.Shape(code, v);
+        Assert.True(h > 0 && b > 0);
+        var e = new Element { Cat = Cat.Column, B = h, H = b, Profile = prof };
+        var s = Section.Of(e);
+        Assert.Equal(kind, s.Kind);
+        if (name != "") Assert.Equal(name, s.Name);
+        // nyja e MIDAS-it (offset CC) = qendra e rëndesës
+        Assert.True(Geo.Centroid(s.Outline.ToList()).Len < 2, code);
+        // z lokal (H) shkon sipas u (b e kolonës)
+        var bb = Geo.BoundsOf(s.Outline.ToList());
+        Assert.Equal(h, bb.W, 0);
+        Assert.Equal(b, bb.H, 0);
+    }
+
+    // =============================================================== kolona e zbrazët
+
+    static Section HollowSec() => Section.Of(new Element
+    {
+        Profile = new Profile
+        {
+            Kind = ShapeKind.Polygon,
+            Outline = new() { new(-600, -600), new(600, -600), new(600, 600), new(-600, 600) },
+            // vrima e dhënë CCW: Section e kthen CW
+            Holes = new() { new() { new(-350, -350), new(350, -350), new(350, 350), new(-350, 350) } },
+        },
+    });
+
+    /// <summary>Kolona e zbrazët: vrima CW, emri, sipërfaqja neto, muri, dy unaza shufrash, stafa e jashtme + rreth vrimës + lidhëse.</summary>
+    [Fact]
+    public void Hollow_TwoRingsHoopsAndLinks()
+    {
+        var sec = HollowSec();
+        Assert.True(sec.Hollow);
+        Assert.True(Geo.Area(sec.Holes[0]) < 0);
+        Assert.Equal("e zbrazët 120x120/25", sec.Label);
+        Assert.Equal(1200 * 1200 - 700 * 700, sec.Area, 0);
+        Assert.Equal(250, sec.Wall, 1);
+        Assert.Equal(1200, sec.MinDim, 1);
+        Assert.False(sec.Contains(new P2(0, 0)));
+        Assert.True(sec.Contains(new P2(0, 500)));
+
+        int dst = R.StirrupDia; double cover = 30;
+        var b = SectionDesign.Design(sec, 13300, cover, R, null);
+        Assert.True(b.As >= 13300);
+        Assert.Contains(b.Pos, q => SectionDesign.InnerRing(sec, q));
+        Assert.Contains(b.Pos, q => !SectionDesign.InnerRing(sec, q));
+        // shufër në çdo qoshe të të dy unazave
+        double a = cover + dst + b.Dia / 2.0;
+        foreach (var v in sec.Inset(a).Concat(sec.HoleOffset(a).SelectMany(h => h)))
+            Assert.Contains(b.Pos, q => (q - v).Len < 2);
+        // stafat: e jashtme, rreth vrimës, lidhëse të mbyllura përmes murit; çdo shufër e mbajtur
+        Assert.Contains(b.Hoops, h => h.Kind == "jashtme");
+        Assert.Contains(b.Hoops, h => h.Kind == "vrima");
+        Assert.Contains(b.Hoops, h => h.Kind == "lidhëse");
+        Assert.All(b.Hoops, h => Assert.True(h.Corners.Count >= 4));
+        Assert.All(b.Pos, q => Assert.True(Restraint.IsHeld(q, b.Dia, b.Hoops, dst)));
+        // stafa rreth vrimës: jashtë vrimës, në beton
+        var inner = b.Hoops.First(h => h.Kind == "vrima");
+        Assert.All(inner.Corners, c => Assert.True(sec.Contains(c)));
+        // lidhëset nuk kalojnë nëpër vrimë
+        Assert.All(b.Hoops.Where(h => h.Kind == "lidhëse"), h => Assert.All(h.Corners, c => Assert.True(sec.Contains(c, 1))));
+        // bërthama pa vrimën: ωwd me bërthamën neto
+        Assert.True(sec.CoreArea(cover + dst / 2.0) < Math.Abs(Geo.Area(sec.Inset(cover + dst / 2.0))) - 700 * 700);
+    }
+
+    /// <summary>Modeli E/1 (e zbrazët): kontrolli kalon; largësitë sipas unazave, qoshet e brendshme numërohen, lidhëse në stafa.</summary>
+    [Fact]
+    public void Hollow_ModelPasses()
+    {
+        var (p, ch, _) = Run();
+        var cols = ch.Where(c => c.Cat == Cat.Column && c.Where == "E/1").ToList();
+        Assert.Equal(5, cols.Count);
+        Assert.All(cols, c => Assert.Equal(Status.Ok, c.Status));
+        Assert.All(cols, c => Assert.Contains(c.Lines, l => l.Name == "Shufër në çdo qoshe" && l.Value == "8 qoshe"));
+        Assert.All(cols, c => Assert.Contains(c.Lines, l => l.Name.StartsWith("Largësia e shufrave të mbajtura nga stafat") && l.Ok));
+        var col = p.Elements.First(e => e.Cat == Cat.Column && e.Type == "K e zbrazët");
+        Assert.Contains(col.Rebar, x => x.Dia <= 10 && x.Curve.Count >= 4 && x.Id.Contains("-S"));
+    }
+
+    // =============================================================== çelik–beton
+
+    static Section CompositeSec(double b, string prof = "HEB300") => Section.Of(new Element
+    {
+        B = b, H = b,
+        Profile = new Profile
+        {
+            Kind = ShapeKind.Polygon,
+            Outline = new() { new(-b / 2, -b / 2), new(b / 2, -b / 2), new(b / 2, b / 2), new(-b / 2, b / 2) },
+            Steel = prof,
+        },
+    });
+
+    [Fact]
+    public void SteelProfile_Table()
+    {
+        var p = SteelProfile.Parse("HEB300")!;
+        Assert.Equal((300.0, 300.0, 11.0, 19.0), (p.H, p.B, p.Tw, p.Tf));
+        Assert.Equal("HEB300", SteelProfile.Parse("HE 300 B")!.Name);
+        Assert.Equal(180, SteelProfile.Parse("ipe400")!.B);
+        Assert.Equal(260, SteelProfile.Parse("HEA260")!.B);
+        Assert.Null(SteelProfile.Parse("HEB999"));
+        Assert.Equal(355, SteelProfile.Fy("S355"));
+        Assert.Equal(2 * 300 * 19 + (300 - 38) * 11, p.Area, 1);
+        Assert.Equal("S355", R.ProfileSteel);
+    }
+
+    /// <summary>
+    /// Çelik–beton: vetëm stafa e jashtme (asnjë lidhëse nëpër profil), shufrat jashtë zarfit të profilit (+20 mm),
+    /// çdo shufër e ndërmjetme ≤ 150 mm nga një shufër qosheje; MRc përfshin profilin.
+    /// </summary>
+    [Fact]
+    public void Composite_BarsAvoidProfile()
+    {
+        var sec = CompositeSec(500);
+        Assert.NotNull(sec.Steel);
+        Assert.Equal("50x50+HEB300", sec.Label);
+        var b = SectionDesign.Design(sec, 3000, 30, R, null);
+        Assert.True(b.As >= 3000);
+        Assert.Single(b.Hoops);
+        var env = Geo.BoundsOf(sec.Steel!.Outline.ToList());
+        Assert.All(b.Pos, q => Assert.False(q.X > env.MinX - 20 && q.X < env.MaxX + 20 && q.Y > env.MinY - 20 && q.Y < env.MaxY + 20));
+        Assert.All(b.Hoops[0].Corners, c => Assert.False(c.X > env.MinX && c.X < env.MaxX && c.Y > env.MinY && c.Y < env.MaxY));
+        var bb = Geo.BoundsOf(b.Pos.ToList());
+        var corners = b.Pos.Where(q => (Math.Abs(q.X - bb.MinX) < 1 || Math.Abs(q.X - bb.MaxX) < 1) && (Math.Abs(q.Y - bb.MinY) < 1 || Math.Abs(q.Y - bb.MaxY) < 1)).ToList();
+        Assert.Equal(4, corners.Count);
+        Assert.All(b.Pos, q => Assert.True(corners.Min(c => (c - q).Len) <= 150 + 1));
+        // MRc: profili shton kapacitet; prerja: shpina e profilit merr pjesë
+        var bars = b.Pos.Select(q => (q, (double)b.Dia)).ToList();
+        var plain = Section.Rect(500, 500);
+        Assert.True(Capacity.MRc(sec, bars, 500, new P2(1, 0), R) > Capacity.MRc(plain, bars, 500, new P2(1, 0), R) + 200);
+        Assert.True(Capacity.SteelShear(sec, new P2(0, 1), R) > 500);    // shpina sipas y: Av ≈ 262·11 → ~530 kN
+        Assert.Equal(0, Capacity.SteelShear(plain, new P2(1, 0), R));
+    }
+
+    /// <summary>Modeli E/2 (çelik–beton): rreshtat EN 1994-1-1 dalin dhe kalojnë; Npl,Rd sipas (6.30).</summary>
+    [Fact]
+    public void Composite_ModelPassesEn1994()
+    {
+        var (p, ch, _) = Run();
+        var cols = ch.Where(c => c.Cat == Cat.Column && c.Where == "E/2").ToList();
+        Assert.Equal(5, cols.Count);
+        Assert.All(cols, c => Assert.Equal(Status.Ok, c.Status));
+        foreach (var c in cols)
+        {
+            foreach (var key in new[] { "Mbulimi i betonit mbi profilin", "ρs = As / Ac (çelik–beton)", "Npl,Rd", "δ = Aa·fyd / Npl,Rd", "NEd ≤ Npl,Rd" })
+                Assert.Contains(c.Lines, l => l.Name.StartsWith(key) && l.Ok);
+            Assert.Contains(c.Lines, l => l.Ref.Contains("shiko projektuesin"));
+            Assert.DoesNotContain(c.Lines, l => l.Name.StartsWith("Largësia e shufrave të mbajtura nga stafat"));
+        }
+        // Npl,Rd me dorë për 50x50 + HEB300: Aa·355 + 0.85·Ac·fcd + As·fyd
+        var top = cols.First(c => c.Level == "KATI 4");
+        var col = p.Elements.First(e => e.Cat == Cat.Column && e.Type == "K çelik–beton" && e.BaseLevel == "KATI 4");
+        double asP = col.Rebar.Where(x => x.Id.Contains("-L")).Sum(x => x.Count * Urim.Area((int)x.Dia));
+        double aa = SteelProfile.Parse("HEB300")!.Area, ac = 500 * 500 - aa - asP;
+        double npl = (aa * 355 + 0.85 * ac * R.Fcd + asP * R.Fyd) / 1000;
+        var line = top.Lines.First(l => l.Name.StartsWith("Npl,Rd"));
+        Assert.Equal(npl, double.Parse(line.Value.Split(' ')[0]), 0);
+    }
+}

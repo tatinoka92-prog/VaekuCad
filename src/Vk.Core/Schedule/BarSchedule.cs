@@ -1,0 +1,42 @@
+using Vk.Core.Analysis;
+using Vk.Core.Rules;
+
+namespace Vk.Core.Schedule;
+
+/// <summary>Rreshti i TABELËS SË HEKURIT.</summary>
+public sealed record BarRow(int Nr, double Dia, string Shape, BarRole Role, double LengthMm, int PerElement,
+                            int Elements, List<P2> Sketch)
+{
+    public int Total => PerElement * Elements;
+    public double TotalM => Total * LengthMm / 1000.0;
+    public double Weight => TotalM * Urim.KgPerM(Dia);
+}
+
+/// <summary>Rreshti i TABELËS PËRMBLEDHËSE (sipas diametrit).</summary>
+public sealed record SumRow(double Dia, double TotalM, double KgPerM, double Weight);
+
+public sealed class BarSchedule
+{
+    public List<BarRow> Rows { get; } = new();
+    public List<SumRow> Summary { get; } = new();
+    public double TotalWeight => Summary.Sum(s => s.Weight);
+
+    public static BarSchedule For(ColumnGroup g)
+    {
+        var b = new BarSchedule();
+        foreach (var p in g.Positions)
+            b.Rows.Add(new BarRow(p.Nr, p.Dia, p.Shape, p.Role, p.Length, p.PerElement, g.Count, p.Sketch));
+        b.Summarize();
+        return b;
+    }
+
+    public void Summarize()
+    {
+        Summary.Clear();
+        foreach (var grp in Rows.GroupBy(r => r.Dia).OrderBy(x => x.Key))
+        {
+            double m = grp.Sum(r => r.TotalM);
+            Summary.Add(new SumRow(grp.Key, m, Urim.KgPerM(grp.Key), m * Urim.KgPerM(grp.Key)));
+        }
+    }
+}

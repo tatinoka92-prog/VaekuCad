@@ -1,0 +1,179 @@
+namespace Vk.Core.Drawing;
+
+/// <summary>Formati i fletës. Shiriti i titullit 56 mm djathtas; zona e vizatimit = gjerësia − 75 mm.</summary>
+public sealed record SheetFormat(string Name, double W, double H)
+{
+    public const double Left = 14, Right = 5, Top = 5, Bottom = 5, Strip = 56;
+    public bool Vertical => H > W;
+    /// <summary>Zona e lirë për vizatime (pa shiritin e titullit), me 4 mm hapësirë brenda kornizës.</summary>
+    public Box Area => new(Left + 4, Bottom + 4, W - Right - Strip - 4, H - Top - 4);
+    public override string ToString() => Name;
+}
+
+public static class Formats
+{
+    public static readonly SheetFormat A3 = new("A3", 420, 297);
+    public static readonly SheetFormat A3V = new("A3 vertikal", 297, 420);
+    public static readonly SheetFormat A2H = new("A2 horizontal", 594, 420);
+    public static readonly SheetFormat A2 = new("A2", 420, 594);
+    public static readonly SheetFormat A1 = new("A1", 841, 594);
+    public static readonly SheetFormat A1V = new("A1 vertikal", 594, 841);
+    public static readonly SheetFormat A0 = new("A0", 1189, 841);
+    public static readonly SheetFormat A0V = new("A0 vertikal", 841, 1189);
+
+    /// <summary>Horizontale: planet (K-SP, K-KP), soletat (K-S), themeli (K-TH), trarët (K-B).</summary>
+    public static readonly SheetFormat[] HOR = { A3, A2H, A1, A0 };
+    /// <summary>Vertikale: kolonat (K-K), muret (K-M), bërthama e ashensorit.</summary>
+    public static readonly SheetFormat[] VER = { A3V, A2, A1V, A0V };
+}
+
+/// <summary>Një fletë e gatshme: korniza + shiriti i titullit + përmbajtja.</summary>
+public sealed class Sheet
+{
+    public string Code { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Scales { get; set; } = "";
+    public SheetFormat Format { get; set; } = Formats.A2;
+    public Drawing Content { get; set; } = new();
+    public List<string> Warnings { get; } = new();
+    /// <summary>Shënimet teknike: në shiritin e titullit (si te Union Bank), jo në zonën e vizatimit.</summary>
+    public List<string> Notes { get; } = new();
+
+    /// <summary>Vizatimi i plotë (në mm letre, origjina poshtë-majtas).</summary>
+    public Drawing Build(ProjectInfo info)
+    {
+        var d = new Drawing(Code);
+        TitleBlock.Draw(d, Format, info, Code, Title, Scales, Notes);
+        d.Items.AddRange(Content.Items);
+        return d;
+    }
+}
+
+/// <summary>Korniza dhe shiriti i titullit VK (56 mm, OBJEKTI 44 mm).</summary>
+public static class TitleBlock
+{
+    public static void Draw(Drawing d, SheetFormat f, ProjectInfo info, string code, string title, string scales,
+                            IReadOnlyList<string>? notes = null)
+    {
+        double W = f.W, H = f.H;
+        d.Rect(new P2(0, 0), new P2(W, H), Layers.FrameThin);
+        double x0 = SheetFormat.Left, y0 = SheetFormat.Bottom, x1 = W - SheetFormat.Right, y1 = H - SheetFormat.Top;
+        d.Rect(new P2(x0, y0), new P2(x1, y1), Layers.Frame);
+        double sx0 = x1 - SheetFormat.Strip, sx1 = x1, sw = SheetFormat.Strip, pad = 2.0;
+        d.L(new P2(sx0, y0), new P2(sx0, y1), Layers.Frame);
+
+        double y = y1;
+        void Row(double h, string label, Action<double, double>? body = null, bool thick = false)
+        {
+            double top = y; y -= h;
+            d.L(new P2(sx0, y), new P2(sx1, y), thick ? Layers.Frame : Layers.FrameThin);
+            if (label.Length > 0) d.T(new P2(sx0 + pad, top - pad), 1.6, label, Layers.Text, HA.Left, VA.Top);
+            body?.Invoke(top, y);
+        }
+        void Lines(double top, IEnumerable<string> lines, double h, double startOff = 5.5, bool bold = false, HA ha = HA.Left)
+        {
+            double yy = top - startOff;
+            foreach (var ln in lines)
+            {
+                var px = ha == HA.Center ? sx0 + sw / 2 : sx0 + pad;
+                d.T(new P2(px, yy), h, ln, Layers.Title, ha, VA.Top, 0, bold);
+                yy -= h * 1.45;
+            }
+        }
+
+        Row(22, "", (t, b) =>
+        {
+            d.T(new P2(sx0 + sw / 2, t - 4), 7, "VAEKU", Layers.Title, HA.Center, VA.Top, 0, true);
+            d.T(new P2(sx0 + sw / 2, t - 13.5), 1.8, "STUDIO PROJEKTIMI", Layers.Text, HA.Center, VA.Top);
+            d.T(new P2(sx0 + sw / 2, t - 16.5), 1.8, "STRUKTURA", Layers.Text, HA.Center, VA.Top);
+        }, true);
+        Row(14, "INVESTITORI", (t, b) => Lines(t, Wrap(info.Investor, sw - 2 * pad, 2.2), 2.2));
+        Row(44, "OBJEKTI", (t, b) => Lines(t, Wrap(info.Object.Length > 0 ? info.Object : info.Name, sw - 2 * pad, 3.2, true), 3.2, 6.5, true), true);
+        Row(12, "VENDNDODHJA", (t, b) => Lines(t, Wrap(info.Location, sw - 2 * pad, 2.0), 2.0));
+        Row(10, "FAZA", (t, b) => Lines(t, new[] { info.Phase }, 2.2));
+
+        // pjesa e poshtme, nga poshtë lart
+        double yb = y0;
+        void RowUp(double h, string label, Action<double, double>? body = null, bool thick = false)
+        {
+            double bot = yb; yb += h;
+            d.L(new P2(sx0, yb), new P2(sx1, yb), thick ? Layers.Frame : Layers.FrameThin);
+            if (label.Length > 0) d.T(new P2(sx0 + pad, yb - pad), 1.6, label, Layers.Text, HA.Left, VA.Top);
+            body?.Invoke(yb, bot);
+        }
+        RowUp(18, "FLETA", (t, b) => d.T(new P2(sx0 + sw / 2, b + 4), 6, code, Layers.Title, HA.Center, VA.Bottom, 0, true), true);
+        RowUp(10, "DATA", (t, b) => d.T(new P2(sx0 + pad, b + 2), 2.2, info.Date, Layers.Title));
+        RowUp(10, "", (t, b) =>
+        {
+            d.L(new P2(sx0 + sw * 0.55, b), new P2(sx0 + sw * 0.55, t), Layers.FrameThin);
+            d.T(new P2(sx0 + pad, t - pad), 1.6, "SHKALLA", Layers.Text, HA.Left, VA.Top);
+            d.T(new P2(sx0 + sw * 0.55 + pad, t - pad), 1.6, "FORMATI", Layers.Text, HA.Left, VA.Top);
+            d.T(new P2(sx0 + pad, b + 2), 2.0, scales, Layers.Title);
+            d.T(new P2(sx0 + sw * 0.55 + pad, b + 2), 2.0, f.Name.Replace(" vertikal", "V").Replace(" horizontal", "H"), Layers.Title);
+        });
+        RowUp(24, "PËRMBAJTJA", (t, b) => Lines(t, Wrap(title, sw - 2 * pad, 2.8, true), 2.8, 6, true), true);
+        RowUp(12, "KONTROLLOI", (t, b) => d.T(new P2(sx0 + pad, b + 2), 2.2, info.Checker, Layers.Title));
+        RowUp(18, "PROJEKTUESI", (t, b) =>
+        {
+            d.T(new P2(sx0 + pad, t - 6.5), 2.2, info.Engineer, Layers.Title);
+            d.T(new P2(sx0 + pad, b + 2), 1.6, "(firma, vula)", Layers.Text);
+        });
+        // hapësira e mbetur: SHËNIMET TEKNIKE (kur ka) ose REVIZIONET
+        if (notes is { Count: > 0 } && y - yb > 20)
+        {
+            double avail = y - yb - 8;
+            foreach (var h in new[] { 1.8, 1.6, 1.4, 1.25 })
+            {
+                var blocks = notes.Select(n => Wrap(n, sw - 2 * pad - 3.2, h)).ToList();
+                double need = blocks.Sum(b => b.Count * h * 1.45 + 0.8);
+                if (need > avail && h > 1.25) continue;
+                d.T(new P2(sx0 + pad, y - pad), 1.8, "SHËNIME", Layers.Text, HA.Left, VA.Top, 0, true);
+                double yy = y - 7;
+                for (int i = 0; i < blocks.Count && yy > yb + 2; i++)
+                {
+                    d.T(new P2(sx0 + pad, yy), h, $"{i + 1}.", Layers.Text, HA.Left, VA.Top);
+                    foreach (var ln in blocks[i])
+                    {
+                        if (yy - h < yb + 1) break;
+                        d.T(new P2(sx0 + pad + 3.2, yy), h, ln, Layers.Text, HA.Left, VA.Top);
+                        yy -= h * 1.45;
+                    }
+                    yy -= 0.8;
+                }
+                break;
+            }
+        }
+        else if (y - yb > 15)
+        {
+            d.T(new P2(sx0 + pad, y - pad), 1.6, "REVIZIONET", Layers.Text, HA.Left, VA.Top);
+            for (double yy = y - 8; yy > yb + 5; yy -= 5) d.L(new P2(sx0, yy), new P2(sx1, yy), Layers.Thin);
+        }
+    }
+
+    /// <summary>A nxënë shënimet në shiritin e titullit të formatit (me shkronjë ≥ 1.25 mm)?</summary>
+    public static bool NotesFit(SheetFormat f, IReadOnlyList<string> notes)
+    {
+        double free = f.H - SheetFormat.Top - SheetFormat.Bottom - (22 + 14 + 44 + 12 + 10) - (18 + 10 + 10 + 24 + 12 + 18) - 8;
+        double need = notes.Sum(n => Wrap(n, SheetFormat.Strip - 4 - 3.2, 1.25).Count * 1.25 * 1.45 + 0.8);
+        return need <= free;
+    }
+
+    /// <summary>Ndan tekstin në rreshta që zënë ≤ width (gjerësitë e Arial).</summary>
+    public static List<string> Wrap(string s, double width, double h, bool bold = false)
+    {
+        var res = new List<string>();
+        if (string.IsNullOrWhiteSpace(s)) return res;
+        foreach (var para in s.Split('\n'))
+        {
+            var line = "";
+            foreach (var w in para.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (line.Length == 0) line = w;
+                else if (TextMetrics.Width(line + " " + w, h, bold) <= width) line += " " + w;
+                else { res.Add(line); line = w; }
+            }
+            if (line.Length > 0) res.Add(line);
+        }
+        return res;
+    }
+}

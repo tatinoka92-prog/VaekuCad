@@ -1,0 +1,417 @@
+using System.Text.Json;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.Runtime;
+using Vk.Core;
+using Vk.Core.Analysis;
+using Vk.Core.Checks;
+using Vk.Core.Drawing;
+using Vk.Core.Rules;
+using Vk.Core.Schedule;
+using Vk.Core.Sources;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
+
+[assembly: ExtensionApplication(typeof(Vk.Cad.VkPlugin))]
+[assembly: CommandClass(typeof(Vk.Cad.Commands))]
+
+namespace Vk.Cad;
+
+public sealed class VkPlugin : IExtensionApplication
+{
+    public void Initialize()
+    {
+        try { VkRibbon.Init(); } catch { /* p.sh. AutoCAD pa ribbon (konsolë) */ }
+        CheckPalette.OnOpen = Commands.ZoomToElement;
+        var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
+        ed?.WriteMessage("\nVAEKU Armimi u ngarkua – skeda \"VAEKU Armimi\" në ribbon. Komandat: VKNDIHME.\n");
+    }
+    public void Terminate() { }
+}
+
+/// <summary>Gjendja e sesionit: projekti i ngarkuar, burimet, hekuri me dorë dhe zgjedhjet e fletëve.</summary>
+static class Session
+{
+    public static VkProject? Project;
+    public static string? RevitJson, MidasRaw, Folder;
+    public static Urim Rules = Urim.Default;
+    public static ManualFile Manual = new();
+    public static SheetOptions SheetOpt = new();
+    public static List<ElementCheck> Checks = new();
+    /// <summary>Ku është vizatuar çdo fletë në model space (kodi → origjina, formati) dhe marka → kodi.</summary>
+    public static readonly Dictionary<string, (P2 O, SheetFormat F)> SheetAt = new();
+    public static readonly Dictionary<string, string> SheetOfMark = new(StringComparer.OrdinalIgnoreCase);
+    public static readonly List<string> Log = new();
+
+    public static string? ManualPath => Folder is null ? null : Path.Combine(Folder, "vk_manual.json");
+    public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
+}
+
+public sealed class Commands
+{
+    static Document Doc => AcApp.DocumentManager.MdiActiveDocument;
+    static Editor Ed => Doc.Editor;
+
+    static void Flush()
+    {
+        foreach (var l in Session.Log) Ed.WriteMessage("\n  " + l);
+        Session.Log.Clear();
+        Ed.WriteMessage("\n");
+    }
+
+    static bool EnsureProject()
+    {
+        if (Session.Project is not null) return true;
+        new Commands().Import();
+        return Session.Project is not null;
+    }
+
+    [CommandMethod("VKNDIHME")]
+    public void Help()
+    {
+        Ed.WriteMessage(
+            "\nVAEKU Armimi – AutoCAD (EC2/EC8, mënyra shqiptare e ndërtimit)" +
+            "\n  VKIMPORT     ngarko vk_cad.json (Revit) dhe/ose dosjen raw të MIDAS-it" +
+            "\n  VKMIDAS      shkarko tabelat nga MIDAS (API) në një dosje raw" +
+            "\n  VKKOLONA     armimi i kolonave + fletët K-K (formati Auto ose i zgjedhur)" +
+            "\n  VKTRA / VKMUR / VKSOLETE / VKTHEMEL   kontrolli i armimit për trarët, muret, soletat, themelet" +
+            "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
+            "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
+            "\n  VKPRERJA     plani i prerjes nga shufrat 12 m (firo minimale), fleta K-PR-01" +
+            "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
+            "\n  VKSTIL / VKINFO / VKRIBBON\n");
+    }
+
+    [CommandMethod("VKRIBBON")]
+    public void Ribbon() { VkRibbon.Build(); Ed.WriteMessage("\nSkeda VAEKU Armimi u rikrijua.\n"); }
+
+    [CommandMethod("VKSTIL")]
+    public void Style()
+    {
+        using var lk = Doc.LockDocument();
+        using var tr = Doc.Database.TransactionManager.StartTransaction();
+        CadStyles.Ensure(Doc.Database, tr);
+        foreach (var s in new[] { 10, 20, 25, 50, 75, 100 }) CadStyles.DimStyle(Doc.Database, tr, s);
+        tr.Commit();
+        Ed.WriteMessage("\nStilet VK u krijuan (shtresat VK-*, tekstet VK/VK-B, kuotat VK-1-10 … VK-1-100 në cm).\n");
+    }
+
+    [CommandMethod("VKIMPORT")]
+    public void Import()
+    {
+        var kw = new PromptKeywordOptions("\nBurimi i të dhënave [Revit/Midas/Dyja/Demo]", "Revit Midas Dyja Demo") { AllowNone = true };
+        kw.Keywords.Default = "Dyja";
+        var k = Ed.GetKeywords(kw);
+        if (k.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        var mode = k.Status == PromptStatus.None ? "Dyja" : k.StringResult;
+        Session.Log.Clear();
+        try
+        {
+            if (mode == "Demo")
+            {
+                Session.Project = Demo.Build(); Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
+            }
+            else
+            {
+                string? revit = null, midas = null;
+                if (mode is "Revit" or "Dyja")
+                {
+                    var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh vk_cad.json (eksport nga Revit)") { Filter = "VAEKU vk_cad (*.json)|*.json" });
+                    if (r.Status == PromptStatus.OK) revit = r.StringResult;
+                    else if (mode == "Revit") return;
+                }
+                if (mode is "Midas" or "Dyja")
+                {
+                    var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh një skedar në dosjen raw të MIDAS-it (p.sh. NODE.json)") { Filter = "MIDAS JSON (*.json)|*.json" });
+                    if (r.Status == PromptStatus.OK) midas = Path.GetDirectoryName(r.StringResult);
+                    else if (mode == "Midas") return;
+                }
+                Session.Project = Pipeline.Load(revit, midas, Session.Log);
+                Session.RevitJson = revit; Session.MidasRaw = midas;
+                Session.Folder = Path.GetDirectoryName(revit ?? midas);
+            }
+            var rulesFile = Session.Folder is null ? null : Path.Combine(Session.Folder, "vk_rregullat.json");
+            Session.Rules = Urim.LoadOrDefault(rulesFile);
+            Session.Manual = ManualFile.Load(Session.ManualPath);
+            Session.SheetOpt = LoadSheetOpt();
+            if (Session.Manual.Columns.Count > 0) Session.Log.Add($"Hekur me dorë: {Session.Manual.Columns.Count} specifikime nga vk_manual.json.");
+            Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
+            Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+            Info();
+        }
+        catch (System.Exception ex) { Session.Log.Add("GABIM: " + ex.Message); }
+        Flush();
+    }
+
+    [CommandMethod("VKMIDAS")]
+    public void Midas()
+    {
+        var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh .env me MAPI_KEY (Esc = variabli MAPI_KEY)") { Filter = "env (*.env;*.*)|*.env;*.*" });
+        string? env = r.Status == PromptStatus.OK ? r.StringResult : null;
+        var o = new PromptStringOptions("\nDosja ku ruhen tabelat raw") { AllowSpaces = true, DefaultValue = Session.Folder is null ? "" : Path.Combine(Session.Folder, "raw"), UseDefaultValue = Session.Folder is not null };
+        var d = Ed.GetString(o);
+        if (d.Status != PromptStatus.OK || string.IsNullOrWhiteSpace(d.StringResult)) return;
+        try
+        {
+            var got = Task.Run(() => MidasSource.PullAsync(d.StringResult, env)).GetAwaiter().GetResult();
+            Ed.WriteMessage($"\nMIDAS: u shkarkuan {string.Join(", ", got)} në {d.StringResult}. Vazhdo me VKIMPORT.\n");
+        }
+        catch (System.Exception ex) { Ed.WriteMessage("\nGABIM MIDAS: " + (ex.InnerException?.Message ?? ex.Message) + "\n"); }
+    }
+
+    [CommandMethod("VKINFO")]
+    public void Info()
+    {
+        var p = Session.Project;
+        if (p is null) { Ed.WriteMessage("\nAsnjë projekt i ngarkuar – përdor VKIMPORT.\n"); return; }
+        var r = Session.Rules.For(p.Info);
+        Ed.WriteMessage($"\nProjekti: {p.Info.Object} [{p.Source}]  ·  kate {p.Levels.Count}, akse {p.Grids.Count}" +
+                        $"\n  kolona {p.Of(Cat.Column).Count()}, trarë {p.Of(Cat.Beam).Count()}, mure {p.Of(Cat.Wall).Count()}, soleta {p.Of(Cat.Slab).Count()}, themele {p.Of(Cat.Foundation).Count()}" +
+                        $"\n  bashkësi shufrash {p.Elements.Sum(e => e.Rebar.Count)}; beton {r.Concrete}, çelik {r.Steel}, klasa {r.Class}; mbivendosja Ø20 = {r.Lap(20):0} mm" +
+                        $"\n  formati i fletëve: {Session.SheetOpt.Format ?? "Auto"}{(Session.SheetOpt.PerMark.Count > 0 ? " (" + string.Join(", ", Session.SheetOpt.PerMark.Select(x => $"{x.Key}→{x.Value}")) + ")" : "")}\n");
+    }
+
+    // ================================================================= elementet
+
+    [CommandMethod("VKKOLONA")]
+    public void ColumnSheets()
+    {
+        if (!EnsureProject()) return;
+        var fmt = AskFormat("\nFormati i fletëve", Session.SheetOpt.Format);
+        if (fmt is null) return;
+        Session.SheetOpt.Format = fmt == "Auto" ? null : fmt;
+        SaveSheetOpt();
+
+        var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
+        lk.Keywords.Default = "Po";
+        var lr = Ed.GetKeywords(lk);
+        if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        bool layouts = lr.Status == PromptStatus.None || lr.StringResult == "Po";
+
+        Session.Log.Clear();
+        Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
+        var sheets = Pipeline.ColumnSheets(Session.Project!, Session.Rules, Session.Log, 1, Session.SheetOpt);
+        foreach (var s in sheets)
+        {
+            var mark = s.Title.Replace("ARMIMI I KOLONËS ", "").Split(' ')[0];
+            Session.SheetOfMark[mark] = s.Code;
+        }
+        DrawSheets(sheets, "K-K-", 0, layouts);
+        Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+        var cols = Session.Checks.Where(c => c.Cat == Cat.Column).ToList();
+        Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-K. Kolonat: {cols.Count(c => c.Status == Status.Ok)} kalojnë, {cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
+        Flush();
+        if (cols.Any(c => c.Status != Status.Ok)) CheckPalette.Show(cols, "Kolonat");
+        try { Ed.Command("_.ZOOM", "_E"); } catch { }
+    }
+
+    [CommandMethod("VKTRA")] public void Beams() => CheckCategory(Cat.Beam, "Trarët");
+    [CommandMethod("VKMUR")] public void Walls() => CheckCategory(Cat.Wall, "Muret");
+    [CommandMethod("VKSOLETE")] public void Slabs() => CheckCategory(Cat.Slab, "Soletat");
+    [CommandMethod("VKTHEMEL")] public void Foundations() => CheckCategory(Cat.Foundation, "Themelet");
+
+    [CommandMethod("VKSHKALLE")]
+    public void Stairs() =>
+        Ed.WriteMessage("\nShkallët: eksporti vk-cad/1 nga Revit nuk i përfshin ende (shkallët armohen në Revit me VkShkalla.Armo). " +
+                        "Ikona është gati – kontrolli i tyre shtohet me versionin e ardhshëm të eksportit.\n");
+
+    void CheckCategory(Cat cat, string name)
+    {
+        if (!EnsureProject()) return;
+        Session.Log.Clear();
+        Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+        var list = Session.Checks.Where(c => c.Cat == cat).ToList();
+        if (list.Count == 0) { Ed.WriteMessage($"\n{name}: asnjë element i kësaj kategorie në projekt.\n"); return; }
+        Ed.WriteMessage($"\n{name}: {list.Count(c => c.Status == Status.Ok)} kalojnë, {list.Count(c => c.Status == Status.Fail)} nuk kalojnë, " +
+                        $"{list.Count(c => c.Status == Status.NoRebar)} pa armim (nga {list.Count}).");
+        foreach (var c in list.Where(c => c.Status != Status.Ok).Take(15))
+            Ed.WriteMessage($"\n  [{c.Verdict}] {c.Mark} {c.Where} {c.Level}: {c.Need}");
+        Ed.WriteMessage(list.Count(c => c.Status != Status.Ok) > 15 ? "\n  … (shih paletën)\n" : "\n");
+        CheckPalette.Show(list, name);
+    }
+
+    // ================================================================= kontrolli
+
+    [CommandMethod("VKKONTROLLO")]
+    public void CheckAll()
+    {
+        if (!EnsureProject()) return;
+        Session.Log.Clear();
+        Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+        Flush();
+        if (Session.Folder is not null)
+        {
+            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.txt"), Checker.Report(Session.Checks));
+            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.csv"), Checker.Csv(Session.Checks), new System.Text.UTF8Encoding(true));
+            Ed.WriteMessage($"\nRaporti: {Path.Combine(Session.Folder, "kontrolli.txt")} (+ .csv për Excel)\n");
+        }
+        CheckPalette.Show(Session.Checks, "Të gjitha elementet");
+    }
+
+    [CommandMethod("VKHEKUR")]
+    public void ManualRebar()
+    {
+        if (!EnsureProject()) return;
+        var p = Session.Project!;
+        var r = Session.Rules.For(p.Info);
+        var groups = Columns.Group(Columns.Stacks(p, r));
+
+        var t = Ed.GetString(new PromptStringOptions("\nKolona: marka (K1) ose aksi (B/3)") { AllowSpaces = false });
+        if (t.Status != PromptStatus.OK || t.StringResult.Trim().Length == 0) return;
+        string target = t.StringResult.Trim().ToUpperInvariant();
+        var levels = groups.SelectMany(g => g.Rep.Storeys.Select(s => s.BaseName)).Distinct().ToList();
+        var lv = Ed.GetString(new PromptStringOptions($"\nKati ({string.Join(", ", levels.Take(8))}{(levels.Count > 8 ? ", …" : "")}; Enter = të gjithë)") { AllowSpaces = true });
+        if (lv.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        string level = string.IsNullOrWhiteSpace(lv.StringResult) ? "*" : lv.StringResult.Trim();
+        var lg = Ed.GetString(new PromptStringOptions("\nHekuri gjatësor (12Ø20, 12d20, 4x3d20; Enter = sipas rregullave)"));
+        if (lg.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        var sr = Ed.GetString(new PromptStringOptions("\nStafat (8/10/15 = Ø8, 10 cm në zonat kritike, 15 cm në mes; Enter = sipas rregullave)"));
+        if (sr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+
+        var spec = new ManualSpec { Target = target, Level = level, Long = lg.StringResult?.Trim() ?? "", Stirrups = sr.StringResult?.Trim() ?? "" };
+        var grp = groups.FirstOrDefault(g => g.Mark.Equals(target, StringComparison.OrdinalIgnoreCase));
+        if (grp is not null) spec.Locations = grp.Members.Select(m => GridRef.Label(p, m.At)).ToList();
+        if (spec.Long.Length > 0 && ManualSpec.ParseLong(spec.Long, 400, 400) is null) { Ed.WriteMessage($"\n'{spec.Long}' nuk kuptohet. Shembuj: 12Ø20, 12d20, 4x3d20.\n"); return; }
+        if (spec.Stirrups.Length > 0 && ManualSpec.ParseStirrups(spec.Stirrups) is null) { Ed.WriteMessage($"\n'{spec.Stirrups}' nuk kuptohet. Shembuj: 8/10/15, Ø8/10.\n"); return; }
+
+        Session.Manual.Columns.RemoveAll(c => c.Target.Equals(spec.Target, StringComparison.OrdinalIgnoreCase) && c.Level.Equals(spec.Level, StringComparison.OrdinalIgnoreCase));
+        if (spec.Long.Length > 0 || spec.Stirrups.Length > 0) Session.Manual.Columns.Add(spec);
+        if (Session.ManualPath is not null) Session.Manual.Save(Session.ManualPath);
+
+        Session.Log.Clear();
+        Pipeline.Detail(p, Session.Rules, Session.Log, Session.Manual);
+        Session.Checks = Pipeline.Check(p, Session.Rules, Session.Log);
+        var hit = Session.Checks.Where(c => c.Cat == Cat.Column && (c.Where.Equals(target, StringComparison.OrdinalIgnoreCase)
+                     || spec.Locations.Contains(c.Where)) && (level == "*" || c.Level.Equals(level, StringComparison.OrdinalIgnoreCase))).ToList();
+        Flush();
+        foreach (var c in hit)
+        {
+            Ed.WriteMessage($"\n  [{c.Verdict}] {c.Where} {c.Level}: {c.Provided} → {c.Need}");
+            foreach (var l in c.Lines.Where(l => !l.Ok)) Ed.WriteMessage($"\n        ✗ {l.Name}: {l.Value} (kufiri {l.Limit}, {l.Ref})");
+        }
+        Ed.WriteMessage(hit.Count == 0 ? $"\nAsnjë kolonë nuk u gjet për '{target}'. Përdor markën nga fleta (K1) ose aksin (B/3).\n"
+                                       : "\nHekuri u ruajt në vk_manual.json. Rigjenero fletët me VKKOLONA.\n");
+        if (hit.Count > 0) CheckPalette.Show(hit, $"Hekur me dorë – {target}");
+    }
+
+    // ================================================================= prodhimi
+
+    [CommandMethod("VKPRERJA")]
+    public void Cutting()
+    {
+        if (!EnsureProject()) return;
+        Session.Log.Clear();
+        var plans = Pipeline.CutPlans(Session.Project!, Session.Rules, Session.Log);
+        if (plans.Count == 0) { Ed.WriteMessage("\nNuk ka hekur për të prerë.\n"); return; }
+        var sheet = Pipeline.CuttingSheet(plans);
+        double y = -(Session.SheetAt.Values.Select(v => v.F.H).DefaultIfEmpty(594).Max() + 100);
+        DrawSheets(new List<Sheet> { sheet }, "K-PR-", y, true);
+        if (Session.Folder is not null)
+            File.WriteAllText(Path.Combine(Session.Folder, "prerja.txt"), Vk.Core.Schedule.Cutting.Report(plans));
+        foreach (var pl in plans)
+            Ed.WriteMessage($"\n  Ø{pl.Dia:0}: {pl.Bars} shufra 12 m, firo {pl.ScrapPct(1000):0.0}% (mbetje të përdorshme {pl.ReusableM(1000):0} m)");
+        Flush();
+        ZoomToSheet(sheet.Code);
+    }
+
+    [CommandMethod("VKFLETA")]
+    public void SheetFormat()
+    {
+        var m = Ed.GetString(new PromptStringOptions("\nMarka e kolonës (K1; Enter = të gjitha fletët)"));
+        if (m.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        string mark = (m.StringResult ?? "").Trim().ToUpperInvariant();
+        string? cur = mark.Length == 0 ? Session.SheetOpt.Format : Session.SheetOpt.PerMark.GetValueOrDefault(mark);
+        var f = AskFormat(mark.Length == 0 ? "\nFormati për të gjitha fletët" : $"\nFormati për {mark}", cur);
+        if (f is null) return;
+        if (mark.Length == 0) Session.SheetOpt.Format = f == "Auto" ? null : f;
+        else if (f == "Auto") Session.SheetOpt.PerMark.Remove(mark);
+        else Session.SheetOpt.PerMark[mark] = f;
+        var sc = Ed.GetKeywords(new PromptKeywordOptions("\nShkalla e prerjeve [Auto/10/20/25]", "Auto 10 20 25") { AllowNone = true });
+        if (sc.Status == PromptStatus.OK) Session.SheetOpt.SectionScale = sc.StringResult == "Auto" ? null : int.Parse(sc.StringResult);
+        SaveSheetOpt();
+        Ed.WriteMessage($"\nFormati u ruajt{(Session.SheetOptPath is null ? "" : " në vk_fletet.json")}. Rigjenero me VKKOLONA.\n");
+    }
+
+    // ================================================================= ndihmëse
+
+    static string? AskFormat(string msg, string? current)
+    {
+        var o = new PromptKeywordOptions($"{msg} [{string.Join("/", SheetOptions.Names)}]", string.Join(" ", SheetOptions.Names)) { AllowNone = true };
+        o.Keywords.Default = SheetOptions.Names.FirstOrDefault(n => n.Equals(current ?? "Auto", StringComparison.OrdinalIgnoreCase)) ?? "Auto";
+        var r = Ed.GetKeywords(o);
+        if (r.Status == PromptStatus.None) return o.Keywords.Default;
+        return r.Status == PromptStatus.OK ? r.StringResult : null;
+    }
+
+    static SheetOptions LoadSheetOpt()
+    {
+        var path = Session.SheetOptPath;
+        if (path is null || !File.Exists(path)) return new SheetOptions();
+        try { return JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(path), VkJson.Options) ?? new SheetOptions(); }
+        catch { return new SheetOptions(); }
+    }
+
+    static void SaveSheetOpt()
+    {
+        if (Session.SheetOptPath is { } path) File.WriteAllText(path, JsonSerializer.Serialize(Session.SheetOpt, VkJson.Options));
+    }
+
+    /// <summary>Vizaton fletët njëra pas tjetrës (fshin më parë ato me të njëjtin prefiks) dhe krijon layout-et.</summary>
+    static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts)
+    {
+        var db = Doc.Database;
+        var placed = new List<(Sheet S, P2 O)>();
+        using (Doc.LockDocument())
+        {
+            using (var tr = db.TransactionManager.StartTransaction())
+            {
+                CadStyles.Ensure(db, tr);
+                var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
+                int erased = CadRenderer.Erase(tr, ms, prefix);
+                if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {prefix}… të mëparshme.");
+                foreach (var k in Session.SheetAt.Keys.Where(k => k.StartsWith(prefix)).ToList()) Session.SheetAt.Remove(k);
+                var rnd = new CadRenderer(db, tr, ms);
+                double x = 0;
+                foreach (var s in sheets)
+                {
+                    var o = new P2(x, y);
+                    rnd.Draw(s.Build(Session.Project!.Info), o, s.Code);
+                    placed.Add((s, o));
+                    Session.SheetAt[s.Code] = (o, s.Format);
+                    foreach (var w in s.Warnings) Session.Log.Add($"{s.Code}: {w}");
+                    x += s.Format.W + 50;
+                }
+                tr.Commit();
+            }
+            if (layouts)
+                foreach (var (s, o) in placed)
+                {
+                    try { CadLayouts.Create(db, s.Format, s.Code, o, Session.Log); }
+                    catch (System.Exception ex) { Session.Log.Add($"{s.Code}: layout-i dështoi ({ex.Message})."); }
+                }
+        }
+    }
+
+    static void ZoomToSheet(string code)
+    {
+        if (!Session.SheetAt.TryGetValue(code, out var at)) return;
+        var ed = Ed;
+        using var view = ed.GetCurrentView();
+        view.CenterPoint = new Point2d(at.O.X + at.F.W / 2, at.O.Y + at.F.H / 2);
+        view.Height = at.F.H * 1.05;
+        view.Width = at.F.W * 1.05;
+        ed.SetCurrentView(view);
+    }
+
+    /// <summary>Klik i dyfishtë në paletë: zmadhon fletën K-K të kolonës (nëse është vizatuar).</summary>
+    public static void ZoomToElement(ElementCheck c)
+    {
+        try
+        {
+            if (c.Cat == Cat.Column && Session.SheetOfMark.TryGetValue(c.Mark, out var code)) ZoomToSheet(code);
+            else AcApp.DocumentManager.MdiActiveDocument?.Editor.WriteMessage($"\n{c.CatName} {c.Mark} {c.Where} {c.Level}: {c.Need}\n");
+        }
+        catch { }
+    }
+}

@@ -1,0 +1,493 @@
+// vk_cadexport.cs – moduli i Revit-it (për vk_loader) që eksporton modelin dhe armimin 3D
+// në vk_cad.json (skema "vk-cad/1") për pluginun VAEKU të AutoCAD-it.
+//
+// Thirrja (revit_send_code_to_revit, modules ["vk_loader"]):
+//   var c = VkLoad.Check("vk_cadexport"); if (!c.StartsWith("OK")) return c;
+//   return VkLoad.Run(new[]{"vk_cadexport"}, "VkCad.Export", app, D + "\\cad\\vk_cad.json") + "";
+// Me dokument në vend të UIApplication: "VkCad.ExportDoc", doc, rruga.
+//
+// Vetëm RevitAPI/RevitAPIUI dhe BCL: JSON-i shkruhet me dorë, pa varësi të tjera.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
+using Autodesk.Revit.UI;
+
+public static class VkCad
+{
+    const double FT = 304.8;   // këmbë → mm
+
+    public static string Export(UIApplication app, string path) => ExportDoc(app.ActiveUIDocument.Document, path);
+
+    public static string ExportDoc(Document doc, string path)
+    {
+        var w = new JW();
+        int nCol = 0, nBeam = 0, nWall = 0, nSlab = 0, nRebar = 0;
+        var hosts = new Dictionary<long, List<Rebar>>();
+        foreach (Rebar rb in new FilteredElementCollector(doc).OfClass(typeof(Rebar)))
+        {
+            long h = rb.GetHostId().Value;
+            if (!hosts.TryGetValue(h, out var l)) hosts[h] = l = new List<Rebar>();
+            l.Add(rb);
+        }
+
+        w.Obj();
+        w.Str("schema", "vk-cad/1");
+        w.Str("source", "revit");
+        Info(doc, w);
+
+        w.Arr("levels");
+        foreach (var lv in new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation))
+        { w.Obj(); w.Str("name", lv.Name); w.Num("elev", lv.Elevation * FT); w.End(); }
+        w.EndArr();
+
+        w.Arr("grids");
+        foreach (var g in new FilteredElementCollector(doc).OfClass(typeof(Grid)).Cast<Grid>())
+        {
+            if (!(g.Curve is Line ln)) continue;
+            w.Obj(); w.Str("name", g.Name); w.P2("a", ln.GetEndPoint(0)); w.P2("b", ln.GetEndPoint(1)); w.End();
+        }
+        w.EndArr();
+
+        w.Arr("elements");
+        // kapitelet / pllakat e trashësimit si elemente më vete (emri i tipit ose i familjes: KAPITEL, CAPITAL, DROP, TRASHESIM…)
+        var caps = CapitalParts(doc);
+        int nCap = 0, nProf = 0;
+        // kolonat
+        foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType())
+        {
+            if (IsCapital(doc, fi)) continue;
+            if (!(fi.Location is LocationPoint lp)) continue;
+            var bb = fi.get_BoundingBox(null);
+            if (bb == null) continue;
+            double z0 = LevelZ(doc, fi, BuiltInParameter.FAMILY_BASE_LEVEL_PARAM, BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM, bb.Min.Z);
+            double z1 = LevelZ(doc, fi, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM, bb.Max.Z);
+            var (b, h) = Size(fi);
+            w.Obj();
+            Common(doc, fi, w, "Column");
+            w.Num("b", b); w.Num("h", h);
+            w.P3("p1", new XYZ(lp.Point.X, lp.Point.Y, z0));
+            w.P3("p2", new XYZ(lp.Point.X, lp.Point.Y, z1));
+            w.Num("angle", lp.Rotation, "0.######");
+            w.Str("baseLevel", LevelName(doc, fi, BuiltInParameter.FAMILY_BASE_LEVEL_PARAM));
+            w.Str("topLevel", LevelName(doc, fi, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM));
+            var solid = MainSolid(fi);
+            if (ProfileOf(solid, lp.Point, lp.Rotation, (z0 + z1) / 2, b, h, w)) nProf++;
+            if (CapitalOf(fi, solid, lp.Point, lp.Rotation, z1 * FT, caps, w)) nCap++;
+            nRebar += Bars(doc, fi.Id.Value, hosts, w);
+            w.End(); nCol++;
+        }
+        // trarët (aksi i trarit = vija e vendndodhjes, zakonisht faqja e sipërme)
+        foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType())
+        {
+            if (!(fi.Location is LocationCurve lc)) continue;
+            var (b, h) = Size(fi);
+            w.Obj();
+            Common(doc, fi, w, "Beam");
+            w.Num("b", b); w.Num("h", h);
+            w.P3("p1", lc.Curve.GetEndPoint(0)); w.P3("p2", lc.Curve.GetEndPoint(1));
+            nRebar += Bars(doc, fi.Id.Value, hosts, w);
+            w.End(); nBeam++;
+        }
+        // muret
+        foreach (Wall wl in new FilteredElementCollector(doc).OfClass(typeof(Wall)))
+        {
+            if (!(wl.Location is LocationCurve lc)) continue;
+            var bb = wl.get_BoundingBox(null);
+            if (bb == null) continue;
+            w.Obj();
+            Common(doc, wl, w, "Wall");
+            w.Num("b", wl.Width * FT); w.Num("h", (bb.Max.Z - bb.Min.Z) * FT);
+            var a = lc.Curve.GetEndPoint(0); var e = lc.Curve.GetEndPoint(1);
+            w.P3("p1", new XYZ(a.X, a.Y, bb.Min.Z)); w.P3("p2", new XYZ(e.X, e.Y, bb.Min.Z));
+            nRebar += Bars(doc, wl.Id.Value, hosts, w);
+            w.End(); nWall++;
+        }
+        // soletat dhe radieri (konturi nga skica, jo nga gjeometria e bashkuar)
+        foreach (Floor fl in new FilteredElementCollector(doc).OfClass(typeof(Floor)))
+        {
+            if (IsCapital(doc, fl)) continue;   // pllakat e trashësimit shkojnë te kolona ("capital")
+            var bb = fl.get_BoundingBox(null);
+            if (bb == null) continue;
+            bool found = fl.Category != null && fl.Category.Id.Value == (long)BuiltInCategory.OST_StructuralFoundation;
+            w.Obj();
+            Common(doc, fl, w, found ? "Foundation" : "Slab");
+            double t = fl.get_Parameter(BuiltInParameter.FLOOR_ATTR_THICKNESS_PARAM)?.AsDouble() ?? (bb.Max.Z - bb.Min.Z);
+            w.Num("b", t * FT);
+            w.Arr("outline");
+            foreach (var p in Outline(doc, fl)) w.P3v(new XYZ(p.X, p.Y, bb.Max.Z));
+            w.EndArr();
+            nRebar += Bars(doc, fl.Id.Value, hosts, w);
+            w.End(); nSlab++;
+        }
+        w.EndArr();
+        w.End();
+
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        File.WriteAllText(path, w.ToString(), new UTF8Encoding(false));
+        return $"OK vk_cad.json: {nCol} kolona ({nProf} me profil jo-drejtkëndësh, {nCap} me kapitel), {nBeam} trarë, {nWall} mure, {nSlab} soleta/themele, {nRebar} bashkësi shufrash → {path}";
+    }
+
+    static void Info(Document doc, JW w)
+    {
+        var pi = doc.ProjectInformation;
+        w.Key("info"); w.Obj();
+        w.Str("name", pi?.Name ?? doc.Title);
+        w.Str("object", pi?.BuildingName ?? "");
+        w.Str("location", pi?.Address ?? "");
+        w.Str("investor", pi?.ClientName ?? "");
+        w.Str("engineer", pi?.Author ?? "");
+        w.Str("date", pi?.IssueDate ?? "");
+        // klasa e betonit: materiali më i shpeshtë i kolonave/trarëve (p.sh. "C30/37")
+        var conc = new FilteredElementCollector(doc).OfClass(typeof(Material)).Cast<Material>()
+            .Select(m => m.Name).FirstOrDefault(n => System.Text.RegularExpressions.Regex.IsMatch(n, @"C\d{2}/\d{2}"));
+        if (conc != null) w.Str("concrete", System.Text.RegularExpressions.Regex.Match(conc, @"C\d{2}/\d{2}").Value);
+        w.End();
+    }
+
+    static void Common(Document doc, Element e, JW w, string cat)
+    {
+        w.Str("id", e.Id.Value.ToString(CultureInfo.InvariantCulture));
+        w.Str("cat", cat);
+        w.Str("mark", e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "");
+        var t = doc.GetElement(e.GetTypeId());
+        w.Str("type", t?.Name ?? "");
+    }
+
+    static (double b, double h) Size(FamilyInstance fi)
+    {
+        double P(Element e, params string[] names)
+        {
+            foreach (var n in names)
+            {
+                var p = e?.LookupParameter(n);
+                if (p != null && p.StorageType == StorageType.Double && p.AsDouble() > 0) return p.AsDouble() * FT;
+            }
+            return 0;
+        }
+        var sym = fi.Symbol;
+        double b = P(fi, "b", "Width") ; if (b <= 0) b = P(sym, "b", "Width", "B");
+        double h = P(fi, "h", "Depth", "Height"); if (h <= 0) h = P(sym, "h", "Depth", "Height", "H");
+        double d = P(fi, "d", "Diameter"); if (d <= 0) d = P(sym, "d", "Diameter", "D");
+        if (b <= 0 && h <= 0 && d > 0) b = h = d;
+        return (b, h);
+    }
+
+    static double LevelZ(Document doc, Element e, BuiltInParameter lvl, BuiltInParameter off, double fallback)
+    {
+        var lp = e.get_Parameter(lvl);
+        if (lp == null || lp.AsElementId() == ElementId.InvalidElementId) return fallback;
+        var l = doc.GetElement(lp.AsElementId()) as Level;
+        if (l == null) return fallback;
+        return l.Elevation + (e.get_Parameter(off)?.AsDouble() ?? 0);
+    }
+
+    static string LevelName(Document doc, Element e, BuiltInParameter lvl)
+    {
+        var lp = e.get_Parameter(lvl);
+        return lp == null ? "" : (doc.GetElement(lp.AsElementId()) as Level)?.Name ?? "";
+    }
+
+    static List<XYZ> Outline(Document doc, Floor fl)
+    {
+        var res = new List<XYZ>();
+        if (doc.GetElement(fl.SketchId) is Sketch sk && sk.Profile.Size > 0)
+        {
+            // konturi më i madh (jashtëm)
+            CurveArray best = null; double bestLen = 0;
+            foreach (CurveArray ca in sk.Profile)
+            {
+                double l = 0; foreach (Curve c in ca) l += c.Length;
+                if (l > bestLen) { bestLen = l; best = ca; }
+            }
+            if (best != null)
+                foreach (Curve c in best)
+                {
+                    var tp = c.Tessellate();
+                    for (int i = 0; i < tp.Count - 1; i++) res.Add(tp[i]);   // pika e fundit = fillimi i tjetrës
+                }
+        }
+        if (res.Count < 3)
+        {
+            var bb = fl.get_BoundingBox(null);
+            res.Add(new XYZ(bb.Min.X, bb.Min.Y, 0)); res.Add(new XYZ(bb.Max.X, bb.Min.Y, 0));
+            res.Add(new XYZ(bb.Max.X, bb.Max.Y, 0)); res.Add(new XYZ(bb.Min.X, bb.Max.Y, 0));
+        }
+        return res;
+    }
+
+    // ---------------- profili dhe kapiteli i kolonës ----------------
+
+    static readonly System.Text.RegularExpressions.Regex CapName =
+        new System.Text.RegularExpressions.Regex(@"KAPITE|CAPITE|CAPITAL|DROP|TRASH|PLLAK[EË]\s*TRASH", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex DropName =
+        new System.Text.RegularExpressions.Regex(@"DROP|TRASH|PLLAK", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex RoundName =
+        new System.Text.RegularExpressions.Regex(@"RRETH|ROUND|CIRC|KON|CON", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    static string Names(Document doc, Element e)
+    {
+        var t = doc.GetElement(e.GetTypeId()) as ElementType;
+        return (t?.FamilyName ?? "") + " " + (t?.Name ?? "") + " " + (e.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString() ?? "");
+    }
+
+    static bool IsCapital(Document doc, Element e) => CapName.IsMatch(Names(doc, e));
+
+    sealed class CapPart { public BoundingBoxXYZ Bb; public bool Drop, Round; public string Name; public Solid Solid; }
+
+    static List<CapPart> CapitalParts(Document doc)
+    {
+        var res = new List<CapPart>();
+        var cats = new List<BuiltInCategory> { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_GenericModel, BuiltInCategory.OST_Floors, BuiltInCategory.OST_StructuralFoundation };
+        foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(cats)).WhereElementIsNotElementType())
+        {
+            var nm = Names(doc, e);
+            if (!CapName.IsMatch(nm)) continue;
+            var bb = e.get_BoundingBox(null);
+            if (bb == null) continue;
+            res.Add(new CapPart { Bb = bb, Drop = DropName.IsMatch(nm) && !nm.ToUpperInvariant().Contains("KAPITE"), Round = RoundName.IsMatch(nm), Name = nm.Trim(), Solid = MainSolid(e) });
+        }
+        return res;
+    }
+
+    /// <summary>Solidi më i madh i elementit, në koordinata globale.</summary>
+    static Solid MainSolid(Element e)
+    {
+        Solid best = null;
+        void Walk(GeometryElement ge)
+        {
+            if (ge == null) return;
+            foreach (var o in ge)
+            {
+                if (o is Solid so && so.Volume > 1e-6 && (best == null || so.Volume > best.Volume)) best = so;
+                else if (o is GeometryInstance gi) Walk(gi.GetInstanceGeometry());
+            }
+        }
+        try { Walk(e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine })); } catch (Exception) { }
+        return best;
+    }
+
+    /// <summary>Prerja horizontale e solidit në kuotën z: kontura e jashtme (pikat globale) ose null.</summary>
+    static List<Curve> SectionAt(Solid so, double z)
+    {
+        if (so == null) return null;
+        try
+        {
+            var up = BooleanOperationsUtils.CutWithHalfSpace(so, Plane.CreateByNormalAndOrigin(XYZ.BasisZ, new XYZ(0, 0, z)));
+            if (up == null) return null;
+            foreach (Face f in up.Faces)
+            {
+                if (!(f is PlanarFace pf) || pf.FaceNormal.Z > -0.99 || Math.Abs(pf.Origin.Z - z) > 1e-3) continue;
+                List<Curve> best = null; double bestA = 0;
+                foreach (var loop in pf.GetEdgesAsCurveLoops())
+                {
+                    var cs = loop.ToList();
+                    var pts = cs.SelectMany(c => c.Tessellate()).ToList();
+                    double a = 0;
+                    for (int i = 0; i < pts.Count; i++) { var p = pts[i]; var q = pts[(i + 1) % pts.Count]; a += p.X * q.Y - q.X * p.Y; }
+                    if (Math.Abs(a) > bestA) { bestA = Math.Abs(a); best = cs; }
+                }
+                if (best != null) return best;
+            }
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    static (double U, double V) Local(XYZ p, XYZ o, double rot)
+    {
+        double dx = (p.X - o.X) * FT, dy = (p.Y - o.Y) * FT, c = Math.Cos(rot), s = Math.Sin(rot);
+        return (dx * c + dy * s, -dx * s + dy * c);
+    }
+
+    /// <summary>
+    /// "profile" i kolonës nga prerja në mes të lartësisë (lokale u, v në mm). Drejtkëndëshi b × h i qendërzuar
+    /// nuk shkruhet (vlen parazgjedhja). Rrethi → {"kind":"Circle","d":D}; çdo formë tjetër → konturë.
+    /// </summary>
+    static bool ProfileOf(Solid so, XYZ o, double rot, double zMid, double b, double h, JW w)
+    {
+        var cs = SectionAt(so, zMid);   // zMid në këmbë (njësitë e brendshme)
+        if (cs == null || cs.Count == 0) return false;
+        if (cs.All(c => c is Arc) && cs.Cast<Arc>().All(a => a.Center.DistanceTo(((Arc)cs[0]).Center) < 1e-3 && Math.Abs(a.Radius - ((Arc)cs[0]).Radius) < 1e-3))
+        {
+            var a0 = (Arc)cs[0];
+            var (cu, cv) = Local(a0.Center, o, rot);
+            if (Math.Abs(cu) > 1 || Math.Abs(cv) > 1) return WriteOutline(cs, o, rot, w);   // rreth jashtë qendre: si konturë
+            w.Key("profile"); w.Obj(); w.Str("kind", "Circle"); w.Num("d", 2 * a0.Radius * FT); w.End();
+            return true;
+        }
+        if (cs.Count == 4 && cs.All(c => c is Line))
+        {
+            var uv = cs.Select(c => Local(c.GetEndPoint(0), o, rot)).ToList();
+            double u0 = uv.Min(q => q.U), u1 = uv.Max(q => q.U), v0 = uv.Min(q => q.V), v1 = uv.Max(q => q.V);
+            bool axis = uv.All(q => (Math.Abs(q.U - u0) < 1 || Math.Abs(q.U - u1) < 1) && (Math.Abs(q.V - v0) < 1 || Math.Abs(q.V - v1) < 1));
+            if (axis && Math.Abs(u1 - u0 - b) < 2 && Math.Abs(v1 - v0 - h) < 2 && Math.Abs(u0 + u1) < 2 && Math.Abs(v0 + v1) < 2) return false;
+        }
+        return WriteOutline(cs, o, rot, w);
+    }
+
+    static bool WriteOutline(List<Curve> cs, XYZ o, double rot, JW w)
+    {
+        w.Key("profile"); w.Obj(); w.Str("kind", "Polygon");
+        w.Arr("outline");
+        foreach (var c in cs)
+        {
+            var tp = c is Line ? new List<XYZ> { c.GetEndPoint(0) } : c.Tessellate().Take(c.Tessellate().Count - 1).ToList();
+            foreach (var p in tp) { var (u, v) = Local(p, o, rot); w.P2v(u, v); }
+        }
+        w.EndArr(); w.End();
+        return true;
+    }
+
+    /// <summary>
+    /// "capital" i kolonës: (1) pjesët KAPITEL/DROP që mbulojnë qendrën e kolonës dhe mbarojnë afër majës së saj,
+    /// (2) koka e zgjeruar brenda vetë familjes së kolonës (solidi më i gjerë se prerja në mes).
+    /// </summary>
+    static bool CapitalOf(FamilyInstance fi, Solid so, XYZ o, double rot, double z1, List<CapPart> caps, JW w)   // z1 në mm
+    {
+        double hb = 0, hh = 0, depth = 0, db = 0, dh = 0, dt = 0; bool round = false; var src = new List<string>();
+        (double B, double H) Ext(BoundingBoxXYZ bb)
+        {
+            var cn = new[] { bb.Min, new XYZ(bb.Max.X, bb.Min.Y, 0), bb.Max, new XYZ(bb.Min.X, bb.Max.Y, 0) }.Select(p => Local(p, o, rot)).ToList();
+            return (cn.Max(q => q.U) - cn.Min(q => q.U), cn.Max(q => q.V) - cn.Min(q => q.V));
+        }
+        foreach (var cp in caps)
+        {
+            var bb = cp.Bb;
+            if (o.X < bb.Min.X || o.X > bb.Max.X || o.Y < bb.Min.Y || o.Y > bb.Max.Y) continue;
+            double top = bb.Max.Z * FT, bot = bb.Min.Z * FT;
+            if (top > z1 + 50 || top < z1 - 2500) continue;
+            var (eb, eh) = Ext(bb);
+            if (cp.Drop) { db = eb; dh = eh; dt = top - bot; }
+            else { hb = eb; hh = eh; depth = top - bot; round |= cp.Round; }
+            src.Add(cp.Name);
+        }
+        // koka brenda familjes: pikat e solidit jashtë prerjes në mes
+        if (depth <= 0 && so != null)
+        {
+            var mid = SectionAt(so, (so.GetBoundingBox().Transform.OfPoint(so.GetBoundingBox().Min).Z + so.GetBoundingBox().Transform.OfPoint(so.GetBoundingBox().Max).Z) / 2);
+            if (mid != null)
+            {
+                var sh = mid.SelectMany(c => c.Tessellate()).Select(p => Local(p, o, rot)).ToList();
+                double su0 = sh.Min(q => q.U), su1 = sh.Max(q => q.U), sv0 = sh.Min(q => q.V), sv1 = sh.Max(q => q.V);
+                var outside = new List<(double U, double V, double Z)>();
+                foreach (Edge e in so.Edges)
+                    foreach (var p in e.Tessellate())
+                    {
+                        var (u, v) = Local(p, o, rot);
+                        if (u < su0 - 20 || u > su1 + 20 || v < sv0 - 20 || v > sv1 + 20) outside.Add((u, v, p.Z * FT));
+                    }
+                if (outside.Count > 0)
+                {
+                    double zt = outside.Max(q => q.Z), zb = outside.Min(q => q.Z);
+                    hb = outside.Max(q => q.U) - outside.Min(q => q.U); hh = outside.Max(q => q.V) - outside.Min(q => q.V);
+                    depth = zt - zb; round = mid.All(c => c is Arc);
+                    src.Add("koka e familjes (kontrollo)");
+                }
+            }
+        }
+        if (depth <= 0 && dt <= 0) return false;
+        w.Key("capital"); w.Obj();
+        w.Str("kind", depth > 0 && dt > 0 ? "kapitel+pllake" : depth > 0 ? "kapitel" : "pllake");
+        if (depth > 0) { w.Num("b", hb); w.Num("h", hh); w.Num("depth", depth); w.Key("round"); w.Raw(round ? "true" : "false"); }
+        if (dt > 0) { w.Num("dropB", db); w.Num("dropH", dh); w.Num("dropT", dt); }
+        w.Str("source", "revit: " + string.Join(" + ", src));
+        w.End();
+        return true;
+    }
+
+    /// <summary>Bashkësitë e shufrave të elementit: vija qendrore e shufrës së parë + shpërndarja.</summary>
+    static int Bars(Document doc, long host, Dictionary<long, List<Rebar>> hosts, JW w)
+    {
+        w.Arr("rebar");
+        int n = 0;
+        if (hosts.TryGetValue(host, out var list))
+            foreach (var rb in list)
+            {
+                try
+                {
+                    int npos = rb.NumberOfBarPositions;
+                    int first = !rb.IncludeFirstBar && npos > 1 ? 1 : 0;
+                    int last = npos - 1; if (!rb.IncludeLastBar && last > first) last--;
+                    var c0 = rb.GetCenterlineCurves(false, false, true, MultiplanarOption.IncludeOnlyPlanarCurves, first);
+                    if (c0.Count == 0) continue;
+                    var pts = Poly(c0);
+                    XYZ dist = XYZ.Zero;
+                    if (last > first)
+                    {
+                        var cl = rb.GetCenterlineCurves(false, false, true, MultiplanarOption.IncludeOnlyPlanarCurves, last);
+                        if (cl.Count > 0) dist = cl[0].GetEndPoint(0) - c0[0].GetEndPoint(0);
+                    }
+                    var bt = doc.GetElement(rb.GetTypeId()) as RebarBarType;
+                    var shape = doc.GetElement(rb.GetShapeId()) as RebarShape;
+                    bool stirrup = shape != null && shape.RebarStyle == RebarStyle.StirrupTie;
+                    int q = rb.Quantity;
+                    w.Obj();
+                    w.Str("id", rb.Id.Value.ToString(CultureInfo.InvariantCulture));
+                    w.Num("dia", (bt?.BarNominalDiameter ?? 0) * FT, "0.#");
+                    w.Num("count", q, "0");
+                    w.Num("spacing", rb.LayoutRule == RebarLayoutRule.Single ? 0 : rb.MaxSpacing * FT);
+                    w.Str("shape", stirrup ? "stafe" : c0.Count == 1 ? "drejt" : "tjeter");
+                    w.Num("length", q > 0 ? rb.TotalLength / q * FT : 0);
+                    w.Arr("curve"); foreach (var p in pts) w.P3v(p); w.EndArr();
+                    w.P3("dist", dist);
+                    w.Str("comment", rb.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString() ?? "");
+                    w.Str("partition", rb.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString() ?? "");
+                    w.Str("mark", rb.get_Parameter(BuiltInParameter.REBAR_NUMBER)?.AsString() ?? "");
+                    w.End();
+                    n++;
+                }
+                catch (Exception) { /* shufra me gjeometri të pavlefshme: kaloje */ }
+            }
+        w.EndArr();
+        return n;
+    }
+
+    /// <summary>Kulmet e poliliniesë nga vijat qendrore (pa rrezet e përkuljes).</summary>
+    static List<XYZ> Poly(IList<Curve> cs)
+    {
+        var pts = new List<XYZ>();
+        foreach (var c in cs)
+        {
+            var tp = c is Line ? new List<XYZ> { c.GetEndPoint(0), c.GetEndPoint(1) } : c.Tessellate().ToList();
+            foreach (var p in tp)
+                if (pts.Count == 0 || pts[pts.Count - 1].DistanceTo(p) > 1e-4) pts.Add(p);
+        }
+        return pts;
+    }
+
+    /// <summary>Shkrues JSON minimal (pa varësi), mm me një decimal.</summary>
+    sealed class JW
+    {
+        readonly StringBuilder sb = new StringBuilder();
+        readonly Stack<int> cnt = new Stack<int>();   // numri i anëtarëve në kontejnerin aktual
+        bool afterKey;
+        void Item()
+        {
+            if (afterKey) { afterKey = false; return; }
+            if (cnt.Count == 0) return;
+            if (cnt.Peek() > 0) sb.Append(',');
+            cnt.Push(cnt.Pop() + 1);
+        }
+        public void Key(string k) { Item(); sb.Append('"').Append(Esc(k)).Append("\":"); afterKey = true; }
+        public void Obj() { Item(); sb.Append('{'); cnt.Push(0); }
+        public void End() { sb.Append('}'); cnt.Pop(); }
+        public void Arr(string k) { Key(k); Item(); sb.Append('['); cnt.Push(0); }
+        public void EndArr() { sb.Append(']'); cnt.Pop(); }
+        public void Str(string k, string v) { Key(k); Item(); sb.Append('"').Append(Esc(v ?? "")).Append('"'); }
+        public void Num(string k, double v, string fmt = "0.#") { Key(k); Item(); sb.Append(v.ToString(fmt, CultureInfo.InvariantCulture)); }
+        public void P2(string k, XYZ p) { Key(k); Item(); sb.Append('[').Append(F(p.X * FT)).Append(',').Append(F(p.Y * FT)).Append(']'); }
+        public void P3(string k, XYZ p) { Key(k); P3v(p); }
+        public void P2v(double x, double y) { Item(); sb.Append('[').Append(F(x)).Append(',').Append(F(y)).Append(']'); }
+        public void Raw(string v) { Item(); sb.Append(v); }
+        public void P3v(XYZ p) { Item(); sb.Append('[').Append(F(p.X * FT)).Append(',').Append(F(p.Y * FT)).Append(',').Append(F(p.Z * FT)).Append(']'); }
+        static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+        static string Esc(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "").Replace("\t", " ");
+        public override string ToString() => sb.ToString();
+    }
+}

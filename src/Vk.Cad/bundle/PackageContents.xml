@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Instalimi: kopjo dosjen VaekuCad.bundle te %APPDATA%\Autodesk\ApplicationPlugins\ (AutoCAD 2025/2026). -->
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application"
+                    Name="VAEKU Armimi" Description="Fletët e armimit sipas stilit VAEKU nga Revit dhe MIDAS"
+                    AppVersion="0.1.0" Author="VAEKU"
+                    ProductCode="{6E0F6B0B-5D7A-4C64-9B1C-2C7A1F0C2A11}"
+                    UpgradeCode="{B3B2D3C1-8F4E-4E64-A6E7-8D2B5D8E9F22}">
+  <CompanyDetails Name="VAEKU" />
+  <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.1" />
+  <Components>
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.1" />
+    <ComponentEntry AppName="VaekuCad" ModuleName="./Contents/VaekuCad.dll"
+                    AppDescription="VAEKU Armimi" LoadOnAutoCADStartup="True" />
+  </Components>
+</ApplicationPackage>

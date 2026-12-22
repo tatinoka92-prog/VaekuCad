@@ -1,0 +1,489 @@
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text.Json;
+
+namespace Vk.Core.Sources;
+
+/// <summary>
+/// Burimi MIDAS Gen NX: lexon tabelat e bazës (NODE, ELEM, SECT, STOR, UNIT, THIK, MATL)
+/// dhe tabelat e projektimit (As,nev) nga dosja raw/ (si VkMidas.Pull) ose direkt nga API.
+/// Skedarët njihen nga përmbajtja (çelësi i parë: "NODE", "ELEM"…), jo nga emri.
+/// </summary>
+public static class MidasSource
+{
+    public const string DefaultBase = "https://moa-engineers.midasit.com:443/gen";
+    static readonly string[] DbTables = { "UNIT", "NODE", "ELEM", "SECT", "STOR", "THIK", "MATL" };
+
+    // ------------------------------------------------------------------ API
+
+    /// <summary>
+    /// Shkarkon tabelat nga MIDAS (duhet MIDAS i hapur dhe i lidhur). Çelësi lexohet nga
+    /// variabli MAPI_KEY ose nga një .env (MAPI_KEY=…); nuk shkruhet asgjëkundi.
+    /// </summary>
+    public static async Task<List<string>> PullAsync(string rawDir, string? envFile = null, string? baseUrl = null,
+                                                      CancellationToken ct = default)
+    {
+        var key = ApiKey(envFile) ?? throw new InvalidOperationException(
+            "Mungon çelësi MAPI_KEY (variabël mjedisi ose .env te midas_api_tools).");
+        Directory.CreateDirectory(rawDir);
+        using var http = new HttpClient { BaseAddress = new Uri((baseUrl ?? DefaultBase).TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
+        http.DefaultRequestHeaders.Add("MAPI-Key", key);
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        var got = new List<string>();
+        foreach (var t in DbTables)
+        {
+            var resp = await http.GetAsync("db/" + t, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                if (body.Contains("client does not exist", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("MIDAS nuk është i lidhur me API-në (\"client does not exist\"): hape MIDAS dhe lidhe.");
+                continue;
+            }
+            await File.WriteAllTextAsync(Path.Combine(rawDir, t + ".json"), body, ct);
+            got.Add(t);
+        }
+        return got;
+    }
+
+    public static string? ApiKey(string? envFile)
+    {
+        var v = Environment.GetEnvironmentVariable("MAPI_KEY");
+        if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
+        if (envFile is null || !File.Exists(envFile)) return null;
+        foreach (var line in File.ReadAllLines(envFile))
+        {
+            var i = line.IndexOf('=');
+            if (i <= 0) continue;
+            var k = line[..i].Trim().ToUpperInvariant();
+            if (k is "MAPI_KEY" or "MAPI-KEY" or "MIDAS_API_KEY" or "MIDAS_KEY" or "API_KEY")
+                return line[(i + 1)..].Trim().Trim('"', '\'');
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ leximi
+
+    sealed class Raw
+    {
+        public Dictionary<string, JsonElement> Db { get; } = new();
+        public List<JsonElement> Others { get; } = new();
+    }
+
+    static Raw ReadDir(string rawDir)
+    {
+        var raw = new Raw();
+        foreach (var f in Directory.EnumerateFiles(rawDir, "*.json", SearchOption.TopDirectoryOnly))
+        {
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(File.ReadAllText(f), new JsonDocumentOptions { AllowTrailingCommas = true }); }
+            catch (JsonException) { continue; }
+            var root = doc.RootElement;
+            bool used = false;
+            if (root.ValueKind == JsonValueKind.Object)
+                foreach (var p in root.EnumerateObject())
+                    if (DbTables.Contains(p.Name.ToUpperInvariant()) && p.Value.ValueKind == JsonValueKind.Object)
+                    { raw.Db[p.Name.ToUpperInvariant()] = p.Value; used = true; }
+            if (!used) raw.Others.Add(root);
+        }
+        return raw;
+    }
+
+    static double Num(JsonElement o, string name, double def = 0)
+    {
+        foreach (var p in o.EnumerateObject())
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+                return p.Value.ValueKind switch
+                {
+                    JsonValueKind.Number => p.Value.GetDouble(),
+                    JsonValueKind.String when double.TryParse(p.Value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) => v,
+                    _ => def,
+                };
+        return def;
+    }
+
+    static string Str(JsonElement o, string name)
+    {
+        foreach (var p in o.EnumerateObject())
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+                return p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? "" : p.Value.ToString();
+        return "";
+    }
+
+    static JsonElement? Prop(JsonElement o, string name)
+    {
+        if (o.ValueKind != JsonValueKind.Object) return null;
+        foreach (var p in o.EnumerateObject())
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return p.Value;
+        return null;
+    }
+
+    /// <summary>Faktori i njësisë së gjatësisë → mm.</summary>
+    static double LenFactor(Raw raw)
+    {
+        if (!raw.Db.TryGetValue("UNIT", out var u)) return 1000;   // MIDAS: parazgjedhur m
+        foreach (var r in u.EnumerateObject())
+            return Str(r.Value, "DIST").ToUpperInvariant() switch
+            {
+                "MM" => 1, "CM" => 10, "M" => 1000, "IN" => 25.4, "FT" => 304.8, _ => 1000,
+            };
+        return 1000;
+    }
+
+    /// <summary>Ndërton projektin nga dosja raw/ e MIDAS-it.</summary>
+    public static VkProject Load(string rawDir, List<string> log)
+    {
+        var raw = ReadDir(rawDir);
+        if (!raw.Db.ContainsKey("NODE") || !raw.Db.ContainsKey("ELEM"))
+            throw new InvalidDataException($"Në {rawDir} mungojnë NODE/ELEM të MIDAS-it.");
+        double f = LenFactor(raw);
+        var p = new VkProject { Source = "midas" };
+
+        var nodes = new Dictionary<int, P3>();
+        foreach (var n in raw.Db["NODE"].EnumerateObject())
+            nodes[int.Parse(n.Name, CultureInfo.InvariantCulture)] = new P3(Num(n.Value, "X") * f, Num(n.Value, "Y") * f, Num(n.Value, "Z") * f);
+
+        // seksionet DB/User: SHAPE + vSIZE (SB [H, B], SR [D], L/T [H, B, tw, tf], SOCT/STRK/SHTRK [H, B]) në njësitë e MIDAS-it
+        var sect = new Dictionary<int, (string Name, double H, double B, Profile? Prof)>();
+        if (raw.Db.TryGetValue("SECT", out var sj))
+            foreach (var s in sj.EnumerateObject())
+            {
+                var name = Str(s.Value, "SECT_NAME");
+                var before = Prop(s.Value, "SECT_BEFORE");
+                var shape = before is { } b0 ? Str(b0, "SHAPE").ToUpperInvariant() : "";
+                var si = before is { } bf ? Prop(bf, "SECT_I") : null;
+                var vs = si is { } sii ? Prop(sii, "vSIZE") : null;
+                double[] v = vs is { ValueKind: JsonValueKind.Array } arr
+                    ? arr.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Number ? x.GetDouble() * f : 0).ToArray()
+                    : Array.Empty<double>();
+                var (h, b, prof) = Shape(shape, v);
+                if (h <= 0 || b <= 0) { (h, b) = SizeFromName(name); prof = null; }
+                if (shape is not ("" or "SB" or "SR" or "L" or "T" or "SOCT" or "STRK" or "SHTRK"))
+                    log.Add($"MIDAS: seksioni '{name}' me formë {shape} – u mor si drejtkëndësh {h:0}x{b:0}.");
+                if (prof is { } && before is { } bo && Str(bo, "OFFSET_PT") is { Length: > 0 } off && off.ToUpperInvariant() != "CC")
+                    log.Add($"MIDAS: seksioni '{name}' ka offset {off} – profili u vendos me qendër të rëndesës te nyja (kontrollo).");
+                sect[int.Parse(s.Name, CultureInfo.InvariantCulture)] = (name, h, b, prof);
+            }
+
+        var thik = new Dictionary<int, double>();
+        if (raw.Db.TryGetValue("THIK", out var tj))
+            foreach (var t in tj.EnumerateObject())
+                thik[int.Parse(t.Name, CultureInfo.InvariantCulture)] = Num(t.Value, "T_IN") * f;
+
+        if (raw.Db.TryGetValue("MATL", out var mj))
+            foreach (var m in mj.EnumerateObject())
+                if (Str(m.Value, "TYPE").ToUpperInvariant().StartsWith("CONC") && Str(m.Value, "NAME") is { Length: > 0 } nm)
+                { p.Info.Concrete = nm; break; }
+
+        if (raw.Db.TryGetValue("STOR", out var stj))
+            foreach (var s in stj.EnumerateObject())
+                p.Levels.Add(new Level { Name = Str(s.Value, "STORY_NAME"), Elev = Num(s.Value, "STORY_LEVEL") * f });
+        p.Levels.Sort((a, b) => a.Elev.CompareTo(b.Elev));
+
+        // elementet
+        var colPieces = new List<(int Id, P3 A, P3 B, int Sect, double Angle)>();
+        foreach (var e in raw.Db["ELEM"].EnumerateObject())
+        {
+            int id = int.Parse(e.Name, CultureInfo.InvariantCulture);
+            var type = Str(e.Value, "TYPE").ToUpperInvariant();
+            var nid = Prop(e.Value, "NODE") is { ValueKind: JsonValueKind.Array } na
+                ? na.EnumerateArray().Select(x => x.GetInt32()).Where(x => x > 0).ToList() : new List<int>();
+            if (nid.Any(x => !nodes.ContainsKey(x))) continue;
+            int sid = (int)Num(e.Value, "SECT");
+            double ang = Num(e.Value, "ANGLE") * Math.PI / 180;
+            if (type == "BEAM" && nid.Count >= 2)
+            {
+                var a = nodes[nid[0]]; var b = nodes[nid[1]];
+                var dlt = b - a;
+                bool vertical = Math.Abs(dlt.Z) > 3 * Math.Max(Math.Abs(dlt.X), Math.Abs(dlt.Y));
+                sect.TryGetValue(sid, out var sc);
+                if (vertical) colPieces.Add((id, dlt.Z > 0 ? a : b, dlt.Z > 0 ? b : a, sid, ang));
+                else if (Math.Abs(dlt.Z) < 50)
+                    p.Elements.Add(new Element
+                    {
+                        Id = "M" + id, Cat = Cat.Beam, Type = sc.Name, B = sc.B, H = sc.H, P1 = a, P2 = b, MidasIds = { id },
+                    });
+            }
+            else if (type == "WALL" && nid.Count >= 4)
+            {
+                var pts = nid.Take(4).Select(x => nodes[x]).OrderBy(q => q.Z).ToList();
+                var a = pts[0]; var b = pts[1];
+                double top = pts.Max(q => q.Z);
+                thik.TryGetValue((int)Num(e.Value, "SECT"), out var t);
+                p.Elements.Add(new Element
+                {
+                    Id = "M" + id, Cat = Cat.Wall, B = t > 0 ? t : 250, H = top - a.Z, P1 = a, P2 = b with { Z = a.Z }, MidasIds = { id },
+                });
+            }
+        }
+
+        // kolonat: bashko copat e njëpasnjëshme deri te niveli i katit
+        var levelZ = p.Levels.Select(l => l.Elev).ToList();
+        bool AtLevel(double z) => levelZ.Count == 0 || levelZ.Any(l => Math.Abs(l - z) <= 50);
+        foreach (var grp in colPieces.GroupBy(c => (Math.Round(c.A.X / 50), Math.Round(c.A.Y / 50))))
+        {
+            var list = grp.OrderBy(c => c.A.Z).ToList();
+            int i = 0;
+            while (i < list.Count)
+            {
+                var first = list[i]; var cur = first; var ids = new List<int> { first.Id };
+                while (!AtLevel(cur.B.Z) && i + 1 < list.Count && Math.Abs(list[i + 1].A.Z - cur.B.Z) < 10 && list[i + 1].Sect == first.Sect)
+                { i++; cur = list[i]; ids.Add(cur.Id); }
+                sect.TryGetValue(first.Sect, out var sc);
+                // MIDAS (β=0, element vertikal): z lokal ∥ X global → H sipas X, B sipas Y. Kontrollo orientimin te VENDNDODHJA.
+                var col = new Element
+                {
+                    Id = "M" + first.Id, Cat = Cat.Column, Type = sc.Name, B = sc.H, H = sc.B, Profile = sc.Prof,
+                    P1 = first.A, P2 = cur.B, Angle = first.Angle, MidasIds = ids,
+                    BaseLevel = p.LevelAt(first.A.Z, 50)?.Name ?? "", TopLevel = p.LevelAt(cur.B.Z, 50)?.Name ?? "",
+                };
+                if (col.B <= 0 || col.H <= 0) { log.Add($"Kolona M{first.Id}: seksioni '{sc.Name}' pa përmasa – u kalua."); }
+                else p.Elements.Add(col);
+                i++;
+            }
+        }
+
+        ApplyDesign(p, raw.Others, log, ForceFactor(raw));
+        if (p.Grids.Count == 0) p.Grids.AddRange(GridsFromColumns(p));
+        log.Add($"MIDAS: {p.Of(Cat.Column).Count()} kolona, {p.Of(Cat.Beam).Count()} trarë, {p.Of(Cat.Wall).Count()} mure, {p.Levels.Count} kate.");
+        return p;
+    }
+
+    /// <summary>
+    /// Forma e seksionit MIDAS (DB/User) → (H, B, profili). Seksioni vizatohet në (y, z) lokale; për kolonë vertikale
+    /// me β = 0 aksi z lokal ∥ X global dhe y lokal ∥ −Y global, prandaj profili (u, v) = (z, −y). Origjina = qendra
+    /// e rëndesës (offset CC, si zakonisht te kolonat). SB nuk ka profil (drejtkëndësh B × H).
+    /// </summary>
+    public static (double H, double B, Profile? Prof) Shape(string shape, IReadOnlyList<double> v)
+    {
+        double V(int i) => i < v.Count ? v[i] : 0;
+        double h = V(0), b = V(1);
+        Profile Poly(IEnumerable<(double Y, double Z)> yz)
+        {
+            var pts = yz.Select(q => new P2(q.Z, -q.Y)).ToList();
+            var c = Geo.Centroid(Geo.Area(pts) < 0 ? Enumerable.Reverse(pts).ToList() : pts);
+            return new Profile { Kind = ShapeKind.Polygon, Outline = pts.Select(p => p - c).ToList() };
+        }
+        IEnumerable<(double, double)> Arc(double cy, double cz, double r, double a0, double a1, int n) =>
+            Enumerable.Range(0, n + 1).Select(k => { double t = a0 + (a1 - a0) * k / n; return (cy + r * Math.Cos(t), cz + r * Math.Sin(t)); });
+        switch (shape)
+        {
+            case "SR":
+                return h > 0 ? (h, h, new Profile { Kind = ShapeKind.Circle, D = h }) : (0, 0, null);
+            case "L" when h > 0 && b > 0 && V(2) > 0 && V(3) > 0:
+            {
+                double tw = V(2), tf = V(3);   // krahu vertikal (z) me trashësi tw, krahu horizontal (y) me trashësi tf
+                return (h, b, Poly(new (double, double)[] { (0, 0), (b, 0), (b, tf), (tw, tf), (tw, h), (0, h) }));
+            }
+            case "T" when h > 0 && b > 0 && V(2) > 0 && V(3) > 0:
+            {
+                double tw = V(2), tf = V(3);   // fllanxha sipër (gjerësi B, trashësi tf), brinja poshtë (tw)
+                return (h, b, Poly(new (double, double)[]
+                {
+                    (-tw / 2, 0), (tw / 2, 0), (tw / 2, h - tf), (b / 2, h - tf), (b / 2, h), (-b / 2, h), (-b / 2, h - tf), (-tw / 2, h - tf),
+                }));
+            }
+            case "SOCT" when h > 0 && b > 0:
+            {
+                double c = (1 - 1 / Math.Sqrt(2)) * Math.Min(h, b);   // tetëkëndësh i rregullt i brendashkruar në B × H
+                double y = b / 2, z = h / 2;
+                return (h, b, Poly(new (double, double)[]
+                {
+                    (-y + c, -z), (y - c, -z), (y, -z + c), (y, z - c), (y - c, z), (-y + c, z), (-y, z - c), (-y, -z + c),
+                }));
+            }
+            case "STRK" when h > 0 && b > 0 && Math.Abs(h - b) > 1:
+            {
+                // pistë: drejtkëndësh me gjysmërrathë në skajet e anës së gjatë
+                var pts = new List<(double, double)>();
+                if (b > h)
+                {
+                    double r = h / 2, a = b / 2 - r;
+                    pts.AddRange(Arc(a, 0, r, -Math.PI / 2, Math.PI / 2, 12));
+                    pts.AddRange(Arc(-a, 0, r, Math.PI / 2, 3 * Math.PI / 2, 12));
+                }
+                else
+                {
+                    double r = b / 2, a = h / 2 - r;
+                    pts.AddRange(Arc(0, a, r, 0, Math.PI, 12));
+                    pts.AddRange(Arc(0, -a, r, Math.PI, 2 * Math.PI, 12));
+                }
+                return (h, b, Poly(pts));
+            }
+            case "STRK" when h > 0:
+                return (h, h, new Profile { Kind = ShapeKind.Circle, D = h });
+            case "SHTRK" when h > 0 && b > 0:
+            {
+                // gjysmë-piste: një skaj i rrumbullakët (sipas anës së gjatë), tjetri i drejtë
+                var pts = new List<(double, double)>();
+                if (b >= h)
+                {
+                    double r = h / 2, a = b / 2 - r;
+                    pts.AddRange(Arc(a, 0, r, -Math.PI / 2, Math.PI / 2, 12));
+                    pts.Add((-b / 2, h / 2)); pts.Add((-b / 2, -h / 2));
+                }
+                else
+                {
+                    double r = b / 2, a = h / 2 - r;
+                    pts.AddRange(Arc(0, a, r, 0, Math.PI, 12));
+                    pts.Add((-b / 2, -h / 2)); pts.Add((b / 2, -h / 2));
+                }
+                return (h, b, Poly(pts));
+            }
+            default:
+                return (h, b, null);
+        }
+    }
+
+    /// <summary>"K 40x60", "C40X60", "40/60" → (H=600, B=400) në mm.</summary>
+    public static (double H, double B) SizeFromName(string name)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(name, @"(\d+(?:[.,]\d+)?)\s*[xX/×]\s*(\d+(?:[.,]\d+)?)");
+        if (!m.Success) return (0, 0);
+        double a = double.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+        double b = double.Parse(m.Groups[2].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+        double k = Math.Max(a, b) < 10 ? 1000 : Math.Max(a, b) < 300 ? 10 : 1;   // m / cm / mm
+        return (b * k, a * k);
+    }
+
+    // ------------------------------------------------------------------ As,nev
+
+    /// <summary>
+    /// Kërkon në tabelat e tjera (p.sh. DESIGN_CD-TABLE.json) rreshta me MEMB/ELEM dhe Ast/As,
+    /// qoftë si {HEAD,DATA}, qoftë si listë objektesh. Vendos te kolonat Req.AsLong (mm²) dhe,
+    /// kur tabela ka kolonë force aksiale (N_Ed, Pu, Axial, Fx, N), Req.NEd / NEdMin (kN, shtypja pozitive).
+    /// </summary>
+    static void ApplyDesign(VkProject p, List<JsonElement> tables, List<string> log, double kN = 1)
+    {
+        var req = new Dictionary<int, Row>();
+        foreach (var t in tables) Walk(t, req);
+        if (req.Count == 0) return;
+        int n = 0, nn = 0;
+        foreach (var c in p.Of(Cat.Column))
+        {
+            var rows = c.MidasIds.Where(req.ContainsKey).Select(id => req[id]).ToList();
+            double v = rows.Select(x => x.As).DefaultIfEmpty(0).Max();
+            double nmax = rows.Where(x => x.HasN).Select(x => x.NMax).DefaultIfEmpty(0).Max() * kN;
+            double nmin = rows.Where(x => x.HasN).Select(x => x.NMin).DefaultIfEmpty(0).Min() * kN;
+            if (v <= 0 && nmax <= 0) continue;
+            c.Req = new Requirement { AsLong = Math.Round(v), NEd = Math.Round(Math.Max(nmax, 0)), NEdMin = Math.Round(Math.Max(nmin, 0)), Source = "MIDAS" };
+            if (v > 0) n++;
+            if (nmax > 0) nn++;
+        }
+        log.Add($"MIDAS: As,nev për {n} kolona" + (nn > 0 ? $", NEd për {nn}." : " (pa forcë aksiale – νd dhe α·ωwd nuk kontrollohen)."));
+    }
+
+    /// <summary>Rreshti i projektimit të një elementi: As (mm²) dhe shtypja max/min (në njësinë e MIDAS-it).</summary>
+    sealed class Row { public double As; public double NMax = double.MinValue; public double NMin = double.MaxValue; public bool HasN; }
+
+    static void Walk(JsonElement e, Dictionary<int, Row> req)
+    {
+        if (e.ValueKind == JsonValueKind.Object)
+        {
+            var head = Prop(e, "HEAD"); var data = Prop(e, "DATA");
+            if (head is { ValueKind: JsonValueKind.Array } h && data is { ValueKind: JsonValueKind.Array } d)
+            {
+                var names = h.EnumerateArray().Select(x => x.ToString()).ToList();
+                int im = names.FindIndex(IsMemb), ia = names.FindIndex(IsAst), iN = names.FindIndex(IsAxial);
+                if (im >= 0 && (ia >= 0 || iN >= 0))
+                    foreach (var row in d.EnumerateArray())
+                    {
+                        var cells = row.EnumerateArray().ToList();
+                        if (cells.Count <= Math.Max(im, Math.Max(ia, iN))) continue;
+                        Put(req, Cell(cells[im]), ia >= 0 ? Cell(cells[ia]) : 0, ia >= 0 ? names[ia] : "",
+                            iN >= 0 ? Cell(cells[iN]) : (double?)null, iN >= 0 ? names[iN] : "");
+                    }
+                return;
+            }
+            string? mk = null, ak = null, nk = null;
+            foreach (var pr in e.EnumerateObject())
+            {
+                if (IsMemb(pr.Name)) mk = pr.Name;
+                else if (IsAst(pr.Name)) ak = pr.Name;
+                else if (IsAxial(pr.Name)) nk = pr.Name;
+            }
+            if (mk is not null && (ak is not null || nk is not null))
+            {
+                Put(req, Num(e, mk), ak is null ? 0 : Num(e, ak), ak ?? "", nk is null ? null : Num(e, nk), nk ?? "");
+                return;
+            }
+            foreach (var pr in e.EnumerateObject()) Walk(pr.Value, req);
+        }
+        else if (e.ValueKind == JsonValueKind.Array)
+            foreach (var x in e.EnumerateArray()) Walk(x, req);
+    }
+
+    static bool IsMemb(string s) { var u = s.Trim().ToUpperInvariant(); return u is "MEMB" or "MEMBER" or "ELEM" or "ELEMENT" or "ELEM ID"; }
+    static bool IsAst(string s) { var u = s.Trim().ToUpperInvariant().Replace(" ", ""); return u.StartsWith("AST") || u is "AS" or "AS_REQ" or "ASREQ" or "AS,REQ"; }
+    static bool IsAxial(string s)
+    {
+        var u = s.Trim().ToUpperInvariant().Replace(" ", "").Replace("-", "_");
+        return u is "N_ED" or "NED" or "N" or "PU" or "P_U" or "AXIAL" or "FX" or "N_EDMAX" or "NEDMAX" or "N(KN)" or "N_ED(KN)";
+    }
+
+    static double Cell(JsonElement c) => c.ValueKind switch
+    {
+        JsonValueKind.Number => c.GetDouble(),
+        JsonValueKind.String when double.TryParse(c.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) => v,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// Njësitë e As: &lt; 0.1 → m²; me "cm" në kokë ose &lt; 500 → cm²; përndryshe mm².
+    /// N: MIDAS e jep shtypjen negative te forcat e elementeve (Axial, Fx) dhe pozitive te tabelat e projektimit (N_Ed, Pu):
+    /// merret vlera absolute; shumë rreshta për element → max dhe min.
+    /// </summary>
+    static void Put(Dictionary<int, Row> req, double memb, double ast, string head, double? nv, string nhead)
+    {
+        if (memb <= 0) return;
+        int id = (int)memb;
+        if (!req.TryGetValue(id, out var row)) req[id] = row = new Row();
+        if (ast > 0)
+        {
+            double mm2 = ast < 0.1 ? ast * 1e6 : head.Contains("cm", StringComparison.OrdinalIgnoreCase) || ast < 500 ? ast * 100 : ast;
+            row.As = Math.Max(row.As, mm2);
+        }
+        if (nv is { } nval && nval != 0)
+        {
+            double a = Math.Abs(nval);
+            row.NMax = Math.Max(row.NMax, a); row.NMin = Math.Min(row.NMin, a); row.HasN = true;
+        }
+    }
+
+    /// <summary>Faktori i njësisë së forcës → kN (UNIT.FORCE).</summary>
+    static double ForceFactor(Raw raw)
+    {
+        if (!raw.Db.TryGetValue("UNIT", out var u)) return 1;
+        foreach (var r in u.EnumerateObject())
+            return Str(r.Value, "FORCE").ToUpperInvariant() switch
+            {
+                "N" => 0.001, "KN" => 1, "MN" => 1000, "TONF" => 9.80665, "KGF" => 0.00980665, "KIPS" => 4.44822, "LBF" => 0.00444822, _ => 1,
+            };
+        return 1;
+    }
+
+    // ------------------------------------------------------------------ akset
+
+    /// <summary>Akse nga pozitat e kolonave kur burimi nuk ka akse: X → 1,2,3…; Y → A,B,C…</summary>
+    public static List<Grid> GridsFromColumns(VkProject p)
+    {
+        var cols = p.Of(Cat.Column).Select(c => c.P1.XY).ToList();
+        if (cols.Count == 0) return new();
+        var xs = Cluster(cols.Select(c => c.X)); var ys = Cluster(cols.Select(c => c.Y));
+        double x0 = xs.Min() - 1500, x1 = xs.Max() + 1500, y0 = ys.Min() - 1500, y1 = ys.Max() + 1500;
+        var g = new List<Grid>();
+        for (int i = 0; i < xs.Count; i++) g.Add(new Grid { Name = (i + 1).ToString(), A = new P2(xs[i], y0), B = new P2(xs[i], y1) });
+        for (int i = 0; i < ys.Count; i++) g.Add(new Grid { Name = Letter(i), A = new P2(x0, ys[i]), B = new P2(x1, ys[i]) });
+        return g;
+    }
+
+    static List<double> Cluster(IEnumerable<double> v, double tol = 300)
+    {
+        var res = new List<double>();
+        foreach (var x in v.OrderBy(x => x))
+            if (res.Count == 0 || x - res[^1] > tol) res.Add(x);
+        return res;
+    }
+
+    static string Letter(int i) => i < 26 ? ((char)('A' + i)).ToString() : Letter(i / 26 - 1) + (char)('A' + i % 26);
+}

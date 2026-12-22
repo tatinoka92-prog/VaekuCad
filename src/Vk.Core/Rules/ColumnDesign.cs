@@ -1,0 +1,261 @@
+namespace Vk.Core.Rules;
+
+/// <summary>Zgjedhja e hekurit gjatësor të kolonës: Ø, shufra për faqe.</summary>
+public sealed record ColumnBars(int Dia, int Nx, int Ny)
+{
+    /// <summary>Numri total i shufrave (qoshet numërohen një herë).</summary>
+    public int Count => 2 * Nx + 2 * Ny - 4;
+    public double As => Count * Urim.Area(Dia);
+    public override string ToString() => $"{Count}Ø{Dia} ({Nx}×{Ny})";
+}
+
+/// <summary>Zonat e stafave të një kati: kritike poshtë, e mesme, kritike lart (EC8).</summary>
+/// <summary>Zonat e stafave; SLap = hapi në zonën e mbivendosjes mbi soletë (0 kur s'ka mbivendosje).</summary>
+public sealed record StirrupZones(double Lcr, double SCrit, double SNormal, int Dia, bool AllCritical = false, double SLap = 0);
+
+/// <summary>
+/// Një stafë e mbyllur në koordinata lokale të kolonës (vija qendrore, pa grepat).
+/// Lap: mbivendosja e skajeve (stafa rrethore); Arcs: pjesët e lakuara (qendra, rrezja) që mbajnë shufrat me lakim.
+/// </summary>
+public sealed record Hoop(string Kind, IReadOnlyList<P2> Corners, double Lap = 0, double Radius = 0)
+{
+    public IReadOnlyList<(P2 C, double R)> Arcs { get; init; } = Array.Empty<(P2, double)>();
+    public bool Round => Radius > 0;
+    public double Perimeter
+    {
+        get
+        {
+            if (Round) return 2 * Math.PI * Radius;
+            double s = 0; for (int i = 0; i < Corners.Count; i++) s += (Corners[(i + 1) % Corners.Count] - Corners[i]).Len; return s;
+        }
+    }
+    public Hoop Move(P2 d) => this with { Corners = Corners.Select(c => c + d).ToList(), Arcs = Arcs.Select(a => (a.C + d, a.R)).ToList() };
+}
+
+public static class ColumnDesign
+{
+    /// <summary>
+    /// Zgjedh hekurin gjatësor me pak diametra:
+    ///  - As ≥ max(As,nev, ρmin·Ac), ρmin = 1% (EC8 5.4.3.2.2(1));
+    ///  - të paktën 3 shufra për faqe (EC8 5.4.3.2.2(8));
+    ///  - largësia ndërmjet shufrave të mbajtura ≤ 200 mm DCM / 150 mm DCH (EC8 5.4.3.2.2(11b), 5.5.3.2.2(12b));
+    ///  - hapësira e lirë ≥ max(Ø, dg + 5) (EC2 8.2).
+    /// Fiton zgjidhja me As më të vogël; në barazim, ajo me më pak shufra.
+    /// Kur 18/20/22 nuk mjaftojnë, provohen Ø25/28.
+    /// </summary>
+    public static ColumnBars ChooseBars(double b, double h, double asReq, double cover, Urim r, int? minDia = null)
+    {
+        double asMin = Math.Max(asReq, r.RhoMinColumn * b * h);
+        var best = Best(r.ColumnDia, b, h, asMin, cover, r, minDia);
+        best ??= Best(r.ColumnDiaExtra, b, h, asMin, cover, r, minDia);
+        if (best is not null) return best;
+        // Asnjë nuk plotëson: merr Ø më të madh me sa më shumë shufra që hyjnë (kontrolli e raporton).
+        var all = r.ColumnDia.Concat(r.ColumnDiaExtra).Where(d => minDia is not int md || d >= md).DefaultIfEmpty(r.ColumnDia.Max()).ToArray();
+        ColumnBars? most = null;
+        foreach (var d in all)
+        {
+            var (nx, ny) = (MaxBars(b, d, cover, r), MaxBars(h, d, cover, r));
+            var c = new ColumnBars(d, Math.Max(nx, 2), Math.Max(ny, 2));
+            if (most is null || c.As > most.As) most = c;
+        }
+        return most!;
+    }
+
+    static ColumnBars? Best(IEnumerable<int> dias, double b, double h, double asMin, double cover, Urim r, int? minDia)
+    {
+        ColumnBars? best = null;
+        int n0 = Math.Max(2, r.MinBarsPerFace);
+        foreach (var d in dias)
+        {
+            if (minDia is int md && d < md) continue;
+            double cx = Core(b, d, cover, r), cy = Core(h, d, cover, r);
+            if (cx <= 0 || cy <= 0) continue;
+            for (int nx = n0; nx <= 15; nx++)
+            {
+                double sx = cx / (nx - 1);
+                if (sx - d < Math.Max(d, r.MinClearSpacing)) break;
+                if (sx > r.MaxRestrained) continue;
+                for (int ny = n0; ny <= 15; ny++)
+                {
+                    double sy = cy / (ny - 1);
+                    if (sy - d < Math.Max(d, r.MinClearSpacing)) break;
+                    if (sy > r.MaxRestrained) continue;
+                    var c = new ColumnBars(d, nx, ny);
+                    if (c.As + 1e-6 < asMin) continue;
+                    if (best is null || c.As < best.As - 1e-6 || (Math.Abs(c.As - best.As) < 1e-6 && c.Count < best.Count))
+                        best = c;
+                }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Largësia qendër–qendër e shufrave të qosheve në një brinjë.</summary>
+    public static double Core(double side, double d, double cover, Urim r) => side - 2 * cover - 2 * r.StirrupDia - d;
+
+    static int MaxBars(double side, int d, double cover, Urim r)
+    {
+        double c = Core(side, d, cover, r);
+        if (c <= 0) return 2;
+        int n = 2;
+        while (c / n - d >= Math.Max(d, r.MinClearSpacing)) n++;
+        return n;
+    }
+
+    /// <summary>
+    /// Zonat e stafave sipas EC8/EC2:
+    ///  lcr = max(hc, lcl/6, 450) DCM | max(1.5hc, lcl/6, 600) DCH; lcl/hc &lt; 3 → e gjithë kolona kritike;
+    ///  sc = min(b0/2, 175, 8dbL) DCM | min(b0/3, 125, 6dbL) DCH;
+    ///  sn = min(20Ø, bmin, 400) (EC2 9.5.3);
+    ///  zona e mbivendosjes mbi soletë (lap &gt; 0): sLap sipas EC8 5.6.3(3)(4) dhe EC2 9.5.3(4), shih LapSpacing.
+    /// </summary>
+    public static StirrupZones Stirrups(double b, double h, double clearHeight, double cover, int longDia, Urim r, double lap = 0) =>
+        Zones(Math.Max(b, h), Math.Min(b, h), clearHeight, cover, longDia, r, lap);
+
+    /// <summary>Për çdo formë: hc = përmasa më e madhe (Ø te rrethi), bmin = trashësia më e vogël (krahu më i hollë te L/T).</summary>
+    public static StirrupZones Stirrups(Section s, double clearHeight, double cover, int longDia, Urim r, double lap = 0) =>
+        Zones(s.MaxDim, s.MinThickness, clearHeight, cover, longDia, r, lap);
+
+    static StirrupZones Zones(double hc, double bmin, double clearHeight, double cover, int longDia, Urim r, double lap)
+    {
+        double b0 = bmin - 2 * cover - r.StirrupDia;
+        double lcr = Num.Up(Eurocode.Lcr(hc, clearHeight, r.Class), 50);
+        bool all = Eurocode.AllCritical(hc, clearHeight);
+        double scMax = r.Class == Ductility.DCH ? Math.Min(r.StirrupCritMax, 125) : r.StirrupCritMax;
+        double sc = Num.Down(Math.Min(Eurocode.CritSpacing(b0, longDia, r.Class), scMax), r.SpacingStep);
+        double scl = Eurocode.NormalSpacing(longDia, bmin);
+        double sn = Math.Min(scl, r.StirrupNormalMax);
+        sn = Num.Down(sn, r.SpacingStep);
+        sc = Math.Max(sc, 50); sn = Math.Max(sn, sc);
+        double sl = lap > 0 ? Math.Min(sc, LapSpacing(bmin, longDia, r.StirrupDia, r)) : 0;
+        return new StirrupZones(lcr, sc, sn, r.StirrupDia, all, sl);
+    }
+
+    /// <summary>
+    /// Hapi maksimal i stafave në zonën e mbivendosjes (të gjitha shufrat mbivendosen te soleta):
+    ///  - EC8 5.6.3(3)c: s ≤ min(h/4; 100 mm), h = përmasa më e vogël e prerjes;
+    ///  - EC8 5.6.3(4): një degë stafe Ast ≥ s·(dbL/50)·(fyld/fywd) → s ≤ 50·Ast/dbL (i njëjti çelik);
+    ///  - EC2 9.5.3(4): ≤ 0.6·scl,tmax kur Ø &gt; 14.
+    /// I rrumbullakosur poshtë me hapin e Urimit; të paktën 50 mm.
+    /// </summary>
+    public static double LapSpacing(double hmin, double dbL, int dst, Urim r)
+    {
+        double s = Math.Min(hmin / 4, 100);
+        s = Math.Min(s, 50 * Urim.Area(dst) / dbL);
+        if (dbL > 14) s = Math.Min(s, 0.6 * Eurocode.NormalSpacing(dbL, hmin));
+        return Math.Max(50, Num.Down(s, r.SpacingStep));
+    }
+
+    /// <summary>
+    /// Stafat e mbyllura të seksionit: e jashtmja + të brendshme rreth çifteve të shufrave,
+    /// që çdo shufër e ndërmjetme të jetë në qoshe stafe (EC8 5.4.3.2.2(11b)).
+    /// 3×3 shufra → stafë rombike nëpër shufrat e mesit.
+    /// </summary>
+    public static List<Hoop> Hoops(double b, double h, ColumnBars bars, double cover, Urim r)
+    {
+        int dst = r.StirrupDia;
+        double ex = b / 2 - cover - dst / 2.0, ey = h / 2 - cover - dst / 2.0;
+        double ax = b / 2 - cover - dst - bars.Dia / 2.0, ay = h / 2 - cover - dst - bars.Dia / 2.0;
+        double w = bars.Dia / 2.0 + dst / 2.0;   // nga qendra e shufrës te vija qendrore e stafës
+        var res = new List<Hoop> { new("jashtme", new[] { new P2(-ex, -ey), new P2(ex, -ey), new P2(ex, ey), new P2(-ex, ey) }) };
+        if (bars.Nx == 3 && bars.Ny == 3)
+        {
+            res.Add(new("rombike", new[] { new P2(0, -ey), new P2(ex, 0), new P2(0, ey), new P2(-ex, 0) }));
+            return res;
+        }
+        double U(int i) => -ax + i * 2 * ax / (bars.Nx - 1);
+        double V(int i) => -ay + i * 2 * ay / (bars.Ny - 1);
+        foreach (var (i, j) in Pairs(bars.Nx))
+        {
+            double u0 = Math.Max(U(i) - w, -ex), u1 = Math.Min(U(j) + w, ex);
+            res.Add(new("brendshme", new[] { new P2(u0, -ey), new P2(u1, -ey), new P2(u1, ey), new P2(u0, ey) }));
+        }
+        foreach (var (i, j) in Pairs(bars.Ny))
+        {
+            double v0 = Math.Max(V(i) - w, -ey), v1 = Math.Min(V(j) + w, ey);
+            res.Add(new("brendshme", new[] { new P2(-ex, v0), new P2(ex, v0), new P2(ex, v1), new P2(-ex, v1) }));
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Çiftet (i, j) të shufrave të një faqeje me n shufra që mbyllen nga stafat e brendshme:
+    /// nga të dy skajet drejt mesit; shufra e mesit që mbetet çiftohet me fqinjin.
+    /// </summary>
+    public static List<(int I, int J)> Pairs(int n)
+    {
+        var res = new List<(int, int)>();
+        if (n < 3) return res;
+        var covered = new bool[n];
+        covered[0] = covered[n - 1] = true;
+        int lo = 1, hi = n - 2;
+        while (hi - lo >= 1)
+        {
+            res.Add((lo, lo + 1)); covered[lo] = covered[lo + 1] = true;
+            if (hi - 1 >= lo + 2) { res.Add((hi - 1, hi)); covered[hi - 1] = covered[hi] = true; }
+            lo += 2; hi -= 2;
+        }
+        for (int k = 1; k < n - 1; k++)
+            if (!covered[k]) { res.Add((k - 1, k)); covered[k] = true; }
+        return res.OrderBy(p => p.Item1).ToList();
+    }
+
+    /// <summary>
+    /// ωwd = (Vstafa / Vbërthamë) · fyd / fcd (EC8 5.4.3.2.2(8)): b0, h0 te vija qendrore e stafës së jashtme.
+    /// </summary>
+    public static double OmegaWd(IEnumerable<Hoop> hoops, int dst, double s, Urim r)
+    {
+        var list = hoops.ToList();
+        var outer = list[0].Corners;
+        double b0 = outer.Max(p => p.X) - outer.Min(p => p.X), h0 = outer.Max(p => p.Y) - outer.Min(p => p.Y);
+        double vol = list.Sum(x => x.Perimeter) * Urim.Area(dst);
+        return vol / (b0 * h0 * s) * r.Fyd / r.Fcd;
+    }
+
+    /// <summary>
+    /// Forca tërthore në kthesat e shufrave (EC2 9.5.3(5): pjerrësi &gt; 1:12 → merret parasysh; ACI 318 10.7.6.4:
+    /// 1.5 × komponenti horizontal i forcës në pjesën e pjerrët). Për çdo drejtim (u, v): ana me forcën më të madhe, N.
+    /// </summary>
+    public static (double Fu, double Fv) CrankForce(IEnumerable<(P2 Crank, double Dia, int Count)> bars, Urim r)
+    {
+        double up = 0, un = 0, vp = 0, vn = 0;
+        foreach (var (c, d, n) in bars)
+        {
+            double rise = r.CrankSlope * c.Len;
+            if (rise < 1) continue;
+            double f = n * Urim.Area(d) * r.Fyd / rise;
+            if (c.X > 0) up += f * c.X; else un -= f * c.X;
+            if (c.Y > 0) vp += f * c.Y; else vn -= f * c.Y;
+        }
+        return (1.5 * Math.Max(up, un), 1.5 * Math.Max(vp, vn));
+    }
+
+    /// <summary>Numri i krahëve të stafave paralel me drejtimin dir (stafa drejtkëndëshe: 2 krahë në çdo drejtim).</summary>
+    public static double Legs(IEnumerable<Hoop> hoops, P2 dir)
+    {
+        double n = 0;
+        foreach (var h in hoops)
+        {
+            if (h.Round) { n += 2; continue; }   // rrethi: dy krahë në çdo drejtim
+            var c = h.Corners;
+            for (int i = 0; i < c.Count; i++)
+            {
+                var d = c[(i + 1) % c.Count] - c[i]; if (d.Len < 1) continue;
+                n += Math.Abs(d.Dot(dir)) / d.Len;
+            }
+        }
+        return n;
+    }
+
+    /// <summary>Hapi maksimal i stafave rreth kthesës (±150 mm) që të mbajnë forcën F me krahët e dhënë.</summary>
+    public static double CrankSpacing(double f, double legs, int dst, Urim r)
+    {
+        if (f <= 0) return double.MaxValue;
+        double perLayer = legs * Urim.Area(dst) * r.Fyd;
+        int layers = (int)Math.Ceiling(f / Math.Max(perLayer, 1) - 1e-9);
+        return layers <= 1 ? 300 : 300.0 / layers;
+    }
+
+    /// <summary>ωwd minimal: DCM 0.08 (baza e kolonës), DCH 0.12.</summary>
+    public static double OmegaMin(Ductility dc) => dc == Ductility.DCH ? 0.12 : 0.08;
+}

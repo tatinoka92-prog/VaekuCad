@@ -1,0 +1,23 @@
+// vk_rregullat.json – vendoset pranë vk_cad.json. Çdo fushë është opsionale:
+// ajo që mungon merr vlerën e paracaktuar (shih README, "Rregullat").
+{
+  "concrete": "C30/37",          // null = merret nga projekti (Revit/MIDAS)
+  "steel": "B500C",
+  "class": "DCM",                // DCM ose DCH (EC8)
+  "columnDia": [18, 20, 22],
+  "columnDiaExtra": [25, 28],
+  "beamDia": [16, 18, 20],
+  "stirrupDia": 8,
+  "lapFactor": 0,                // 0 = mbivendosja sipas EC2 (α6); 50 = fikse 50Ø
+  "lapAlpha6": 1.5,
+  "crankSlope": 6,               // kthesa 1:6
+  "stockLength": 12000,          // shufrat në treg 12 m
+  "maxBarLength": 12000,
+  "minBarsPerFace": 3,
+  "columnBarMaxSpacing": 200,    // kufizohet edhe nga EC8: 200 DCM / 150 DCH
+  "stirrupCritMax": 175,
+  "stirrupNormalMax": 200,
+  "firstStirrup": 50,
+  "footMin": 300,
+  "topHookMin": 300
+}

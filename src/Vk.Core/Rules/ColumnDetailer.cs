@@ -1,0 +1,701 @@
+using Vk.Core.Analysis;
+
+namespace Vk.Core.Rules;
+
+/// <summary>
+/// Gjeneron armimin 3D të kolonave sipas EC2/EC8 dhe mënyrës së ndërtimit në Shqipëri, kur burimi nuk ka armim
+/// (p.sh. vetëm MIDAS me As,nev). Kolonat që kanë armim nga Revit/dora nuk preken (vetëm kontrollohen).
+/// Çdo formë prerjeje (docs/KOLONAT_MODELET.md): drejtkëndësh, rreth, ovale, poligon, L/T/+.
+///  - shufrat gjatësore për kat, me kthesë 1:6 dhe mbivendosje l0 = α6·lb,rqd (EC2 8.7.3) mbi soletë;
+///  - reduktim i faqes ≤ 75 mm: shufra kthehet brenda katit sipër; &gt; 75 mm ose ndryshim forme: shufra poshtë
+///    mbyllet me kthim në nyje dhe kati sipër merr ankera të veçantë (l0 poshtë + l0 sipër, ose këmbë në soletë);
+///  - kati i parë fillon në themel me këmbë; kati i fundit mbyllet me kthim në soletë (ankorimi EC2 8.4.4);
+///  - stafat Ø8 vetëm të mbyllura (grep 135°/10Ø; rrethi me mbivendosje), zonat lcr (EC8) dhe ωwd;
+///  - asnjë shufër më e gjatë se 12 m.
+/// </summary>
+public static class ColumnDetailer
+{
+    /// <summary>EC2 9.5.3 / ACI: zhvendosja maksimale e faqes që kalohet me kthesë (mm).</summary>
+    public const double MaxCrankOffset = 75;
+
+    public static int Run(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
+    {
+        int done = 0;
+        r = r.For(p.Info);
+        var cover = p.Info.CoverColumn;
+        // rigjenerim i pastër: hiq armimin e krijuar më parë nga pluginu (auto/dorë), jo atë të Revit-it
+        foreach (var c in p.Of(Cat.Column)) c.Rebar.RemoveAll(x => x.Origin is "auto" or "dore");
+        foreach (var s in Columns.Stacks(p, r))
+        {
+            if (s.Storeys.Any(st => st.Col.Rebar.Count > 0))
+            {
+                if (manual is not null && s.Storeys.Any(st => Spec(manual, p, s, st) is not null))
+                    log.Add($"Kolona te {GridRef.Label(p, s.At)} ka armim nga Revit – hekuri me dorë nuk u zbatua (ndryshoje në Revit).");
+                continue;   // ka armim (Revit): mos e prek, vetëm kontrollohet
+            }
+            var n = s.Storeys.Count;
+            var bars = new SectionBars[n];
+            var specs = s.Storeys.Select(st => manual is null ? null : Spec(manual, p, s, st)).ToArray();
+            // nga lart poshtë: kati poshtë ka të paktën aq hekur sa kati sipër
+            for (int i = n - 1; i >= 0; i--)
+            {
+                var st = s.Storeys[i];
+                if (specs[i] is { Long.Length: > 0 } sp)
+                {
+                    var mb = FromSpec(st.Sec, sp.Long, cover, r);
+                    if (mb is not null) { bars[i] = mb; continue; }
+                    log.Add($"VKHEKUR: '{sp.Long}' nuk kuptohet (shembull: 12Ø20 ose 4x3Ø20) – u përdorën rregullat.");
+                }
+                double req = st.Col.Req?.AsLong ?? 0;
+                bars[i] = i < n - 1 && SameSection(st, s.Storeys[i + 1])
+                    ? Continue(st.Sec, bars[i + 1], req, cover, r)
+                    : SectionDesign.Design(st.Sec, req, cover, r);
+                if (specs[i] is null) bars[i] = StrongColumn(p, s, i, bars, cover, r, log, i < n - 1 && specs[i + 1] is null);
+                if (st.Col.Req is { AsLong: > 0 } q && bars[i].As < q.AsLong)
+                    log.Add($"Kolona te {s.Where}: {st.BaseName} As,nev={q.AsLong:0} > As,vend={bars[i].As:0} mm² (seksion i vogël).");
+                if (bars[i].As > r.RhoMaxColumn * st.Sec.Area)
+                    log.Add($"Kolona te {s.Where}: {st.BaseName} ρ={100 * bars[i].As / st.Sec.Area:0.0}% > {100 * r.RhoMaxColumn:0}% – rrit seksionin.");
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var st = s.Storeys[i];
+                int before = st.Col.Rebar.Count;
+                var stirr = specs[i] is { Stirrups.Length: > 0 } sp ? ManualSpec.ParseStirrups(sp.Stirrups) : null;
+                if (specs[i] is { Stirrups.Length: > 0 } sp2 && stirr is null)
+                    log.Add($"VKHEKUR: '{sp2.Stirrups}' nuk kuptohet (shembull: Ø8/10/15) – u përdorën rregullat.");
+                var ri = stirr is { } t && t.Dia != r.StirrupDia ? r.WithStirrup(t.Dia) : r;
+                var crank = LongBars(s, i, bars, cover, ri, log);
+                var top = Capacity.JointBeams(p, s, st, ri);
+                var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
+                IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Pos.Select(q => (q, (double)bj.Dia)).ToList() : null;
+                var vEd = (Capacity.VEd(s, i, s.Ux, ri, BarsOf, top, bot), Capacity.VEd(s, i, s.Uy, ri, BarsOf, top, bot));
+                bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
+                Stirrups(p, s, st, bars[i], cover, ri, log, stirr, crank, vEd, spiral);
+                if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
+                string origin = specs[i] is null ? "auto" : "dore";
+                for (int k = before; k < st.Col.Rebar.Count; k++) st.Col.Rebar[k].Origin = origin;
+            }
+            // ankerat shtohen te kati sipër gjatë katit poshtë: marrin origjinën e katit ku janë
+            for (int i = 0; i < n; i++)
+                foreach (var x in s.Storeys[i].Col.Rebar.Where(x => x.Origin.Length == 0)) x.Origin = specs[i] is null ? "auto" : "dore";
+            done++;
+        }
+        return done;
+    }
+
+    static ManualSpec? Spec(ManualFile m, VkProject p, ColumnStack s, Storey st) =>
+        m.For(Columns.BaseMark(st.Col.Mark), GridRef.Label(p, s.At), st.BaseName);
+
+    /// <summary>E njëjta prerje në të njëjtin vend (forma, përmasat, ekscentriciteti).</summary>
+    public static bool SameSection(Storey a, Storey b) => a.Sec.Key == b.Sec.Key;
+
+    /// <summary>Hekuri me dorë: "12Ø20" / "4x3Ø20" (drejtkëndësh) ose "16Ø20" për çdo formë.</summary>
+    public static SectionBars? FromSpec(Section sec, string spec, double cover, Urim r)
+    {
+        if (sec.IsRect && sec.Steel is null)
+        {
+            var g = ManualSpec.ParseLong(spec, sec.B, sec.H);
+            return g is null ? null : SectionDesign.FromGrid(sec, g, cover, r);
+        }
+        return ManualSpec.ParseCount(spec) is { } c ? SectionDesign.WithCount(sec, c.Dia, c.N, cover, r) : null;
+    }
+
+    /// <summary>
+    /// Kati poshtë me të njëjtën prerje: mban të njëjtën paraqitje (çdo shufër sipër ka shoqen poshtë) dhe rrit Ø
+    /// derisa As ≥ As,nev; kur nuk mjafton, shton shufra.
+    /// </summary>
+    static SectionBars Continue(Section sec, SectionBars up, double req, double cover, Urim r)
+    {
+        double need = Math.Max(Math.Max(req, up.As), r.RhoMinColumn * sec.Area);
+        foreach (var d in r.ColumnDia.Concat(r.ColumnDiaExtra).Where(d => d >= up.Dia).Distinct().OrderBy(d => d))
+        {
+            var c = up.Grid is { } g ? SectionDesign.FromGrid(sec, g with { Dia = d }, cover, r) : SectionDesign.WithCount(sec, d, up.Count, cover, r);
+            if (c.Count != up.Count || c.As < need - 1e-6 || !Fits(c, r)) continue;
+            return c;
+        }
+        var res = SectionDesign.Design(sec, need, cover, r, up.Dia);
+        return res.As >= up.As - 1e-6 ? res : up;
+    }
+
+    static bool Fits(SectionBars b, Urim r)
+    {
+        double cm = Math.Max(b.Dia, r.MinClearSpacing);
+        for (int i = 0; i < b.Pos.Count; i++)
+            for (int j = i + 1; j < b.Pos.Count; j++)
+                if ((b.Pos[i] - b.Pos[j]).Len - b.Dia < cm - 1) return false;
+        return true;
+    }
+
+    /// <summary>Si vazhdon shufra e katit poshtë në katin sipër.</summary>
+    public sealed record Continuation(P2 Pos, P2 Inward, P2 Crank, bool Stop, double Shift);
+
+    /// <summary>
+    /// Për çdo shufër poshtë: kthesa (zhvendosja deri pranë shufrës sipër, brenda prerjes sipër) ose ndalimi në nyje
+    /// kur faqja zhvendoset &gt; 75 mm (EC2 9.5.3, ACI 318 10.7.4: atëherë ankera të veçantë).
+    /// </summary>
+    public static List<Continuation> Cranks(Section lo, SectionBars lb, Section? up, SectionBars? ub, double cover, Urim r)
+    {
+        var res = new List<Continuation>();
+        int dst = r.StirrupDia, d = lb.Dia;
+        var prefer = new P2(0, 1);
+        if (up is null || ub is null)
+        {
+            foreach (var p in lb.Pos) res.Add(new(p, lo.InwardNormal(p, prefer), default, true, 0));
+            return res;
+        }
+        int nb = ub.Dia;
+        var line2 = up.BarLines(cover + dst + nb / 2.0);    // vija(t) e qendrave të shufrave sipër (+ rreth vrimave)
+        var line2d = up.BarLines(cover + dst + d / 2.0);    // e njëjta me Ø e poshtme (zhvendosja e faqes)
+        bool sameShape = lo.Kind == up.Kind && (lo.Kind != ShapeKind.Ortho || lo.Name == up.Name);
+        foreach (var p in lb.Pos)
+        {
+            var n1 = lo.InwardNormal(p, prefer);
+            var q = Section.Nearest(line2, p);
+            bool inside = up.Contains(p) && Section.Within(line2d, p);
+            double shift = (Section.Nearest(line2d, p) - p).Len;
+            var n2 = up.InwardNormal(q, prefer);
+            var t = q + n2 * ((d + nb) / 2.0);
+            // ndalim: zhvendosje e madhe, shufra mbetet në mes të prerjes sipër (kolona zmadhohet), ose forma ndryshon
+            bool stop = shift > MaxCrankOffset || (inside && shift > 5) || (!sameShape && shift > 5);
+            res.Add(new(p, n1, stop ? default : t - p, stop, shift));
+        }
+        return res;
+    }
+
+    /// <summary>Grupet e shufrave të njëjta: e njëjta kthesë, në një vijë me hap të njëjtë (bashkësi Revit/AutoCAD).</summary>
+    static List<(int First, int Count, P2 Step)> Runs(Section sec, List<Continuation> cs)
+    {
+        var order = Enumerable.Range(0, cs.Count).OrderBy(k => sec.PerimeterParam(cs[k].Pos)).ToList();
+        var runs = new List<(int First, int Count, P2 Step, int Last)>();
+        foreach (var k in order)
+        {
+            var c = cs[k];
+            if (runs.Count > 0)
+            {
+                var (f, n, step, last) = runs[^1];
+                var a = cs[last]; var fst = cs[f];
+                var dv = c.Pos - a.Pos;
+                bool same = a.Stop == c.Stop && (a.Crank - c.Crank).Len < 1 && a.Inward.Dot(c.Inward) > 0.999
+                            && Math.Abs(dv.Unit.Dot(a.Inward)) < 0.01;
+                bool even = n == 1 ? dv.Len <= 1000 : (dv - step).Len < 2;
+                if (same && even) { runs[^1] = (f, n + 1, n == 1 ? dv : step, k); continue; }
+            }
+            runs.Add((k, 1, default, k));
+        }
+        return runs.Select(x => (x.First, x.Count, x.Step)).ToList();
+    }
+
+    /// <summary>Kthen forcën tërthore të kthesave (Fu, Fv) kur kthesa e poshtme bie nën soletë/tra.</summary>
+    static (double Fu, double Fv) LongBars(ColumnStack s, int i, SectionBars[] bars, double cover, Urim r, List<string> log)
+    {
+        var st = s.Storeys[i];
+        var b = bars[i];
+        int d = b.Dia;
+        bool first = i == 0, last = i == s.Storeys.Count - 1;
+        double zStart = first ? s.FoundBot + 50 : st.Z0;           // themeli: mbi shtresën mbrojtëse
+        double zTop = st.Z1 - cover;
+        var up = last ? null : s.Storeys[i + 1];
+        var cs = Cranks(st.Sec, b, up?.Sec, last ? null : bars[i + 1], cover, r);
+        double lap = last ? 0 : r.Lap(Math.Max(d, bars[i + 1].Dia));
+        if (!last && cs.Any(c => c.Stop))
+        {
+            double mx = cs.Where(c => c.Stop).Max(c => c.Shift);
+            log.Add($"Kolona te {s.Where}: ndryshim seksioni {st.TopName} ({st.Sec.Label} → {up!.Sec.Label}), " +
+                    $"zhvendosja e faqes {mx:0} mm – shufrat poshtë mbyllen në nyje, kati sipër merr ankera.");
+        }
+
+        int k = 0;
+        bool anchorLogged = false;
+        foreach (var (f, cnt, step) in Runs(st.Sec, cs))
+        {
+            var c = cs[f];
+            var pts = new List<P3>();
+            P3 G(P2 q, double z) => s.Global(q.X, q.Y, z);
+            var p0 = c.Pos;
+            if (first)
+            {
+                double foot = r.Foot(d);
+                double emb = s.FoundTop - zStart;
+                if (!anchorLogged && emb + foot < r.Anchorage(d))
+                    log.Add($"Kolona te {s.Where}: ankorimi në themel {emb + foot:0} < lbd={r.Anchorage(d):0} mm – rrit këmbën ose themelin.");
+                anchorLogged = true;
+                pts.Add(G(p0 - c.Inward * foot, zStart));     // këmba nga jashtë
+            }
+            pts.Add(G(p0, zStart));
+            string shape;
+            if (!c.Stop)
+            {
+                double off = c.Crank.Len;
+                double zc2 = st.Z1 - r.CrankBelowFloor;
+                double zc1 = zc2 - r.CrankSlope * off;
+                pts.Add(G(p0, zc1));
+                pts.Add(G(p0 + c.Crank, zc2));
+                pts.Add(G(p0 + c.Crank, st.Z1 + lap));
+                shape = "kthese";
+            }
+            else
+            {
+                double hook = r.TopHook(d);
+                double anc = st.JointDepth - (st.Z1 - zTop) + hook;
+                if (k == 0 && anc < r.Anchorage(d))
+                    log.Add($"Kolona te {s.Where}: ankorimi në majë {anc:0} < lbd={r.Anchorage(d):0} mm – zgjat kthimin.");
+                pts.Add(G(p0, zTop));
+                pts.Add(G(p0 + c.Inward * hook, zTop));
+                shape = first ? "U" : "L";
+            }
+            Add(s, st, pts, d, cnt, step, shape, r, log, ref k);
+        }
+
+        // ankerat: shufrat e katit sipër pa shoqe poshtë (reduktim > 75 mm, ndryshim forme, ose më shumë shufra sipër)
+        if (!last) Starters(s, i, cs, bars, cover, r, log);
+
+        // EC2 9.5.3(5): kthesa e poshtme nën soletë/tra → stafat pranë saj mbajnë forcën tërthore
+        var cr = cs.Where(c => !c.Stop && c.Crank.Len > 1).ToList();
+        if (cr.Count == 0) return (0, 0);
+        double zLow = st.Z1 - r.CrankBelowFloor - r.CrankSlope * cr.Max(c => c.Crank.Len);
+        if (zLow >= st.Z1 - st.JointDepth) return (0, 0);   // brenda nyjes: e mban soleta/trau
+        return ColumnDesign.CrankForce(cr.Select(c => (c.Crank, (double)d, 1)), r);
+    }
+
+    /// <summary>
+    /// Gjatësi me numra fiks (Urimi): shufra del shumëfish i r.LengthStep (p.sh. 420, 425 cm). Diferenca (&lt; 5 cm)
+    /// shtohet te segmenti i fundit – mbivendosja sipër, krahu i kthimit ose këmba – që mbivendosja dhe ankorimi
+    /// vetëm të rriten; vizatimi dhe tabela mbeten të njëjta me gjatësinë.
+    /// </summary>
+    public static void FixLength(RebarSet set, Urim r)
+    {
+        double l = set.CurveLength, target = Num.Up(l, r.LengthStep), extra = target - l;
+        if (extra > 0.05 && set.Curve.Count >= 2)
+        {
+            var a = set.Curve[^2]; var b = set.Curve[^1]; var v = b - a; double len = v.Len;
+            if (len > 1e-6) set.Curve[^1] = b + v * (extra / len);
+        }
+        set.Length = target;
+    }
+
+    static void Add(ColumnStack s, Storey st, List<P3> pts, int d, int cnt, P2 step, string shape, Urim r, List<string> log, ref int k, string tag = "")
+    {
+        var set = new RebarSet
+        {
+            Id = $"{st.Col.Id}-L{++k}{tag}",
+            Dia = d, Count = cnt, Shape = shape, Curve = pts,
+            Dist = cnt > 1 ? s.GlobalDir(step.X * (cnt - 1), step.Y * (cnt - 1), 0) : new P3(0, 0, 0),
+            Spacing = cnt > 1 ? Math.Round(step.Len) : 0,
+            Comment = $"{st.Col.Mark} {st.BaseName}{(tag.Length > 0 ? " ankera" : "")}".Trim(), Partition = "G1-KOLONA",
+        };
+        FixLength(set, r);
+        if (set.Length > r.MaxBarLength)
+            log.Add($"Kolona te {s.Where} {st.BaseName}: shufra {set.Length:0} mm > 12 m – ndaje me mbivendosje.");
+        st.Col.Rebar.Add(set);
+    }
+
+    /// <summary>
+    /// Ankerat për shufrat e katit sipër që nuk kanë shufër poshtë pranë tyre: brenda kolonës poshtë → drejt, l0 poshtë
+    /// dhe l0 sipër soletës; jashtë saj (kolona sipër del jashtë) → me këmbë në fund të soletës/traut.
+    /// I përkasin katit sipër (dalin në prerjen dhe tabelën e tij).
+    /// </summary>
+    static void Starters(ColumnStack s, int i, List<Continuation> cs, SectionBars[] bars, double cover, Urim r, List<string> log)
+    {
+        var lo = s.Storeys[i]; var up = s.Storeys[i + 1];
+        var lb = bars[i]; var ub = bars[i + 1];
+        int nb = ub.Dia, dst = r.StirrupDia;
+        var prefer = new P2(0, 1);
+        var ends = cs.Where(c => !c.Stop).Select(c => c.Pos + c.Crank).ToList();
+        var inner1 = lo.Sec.BarLines(cover + dst + nb / 2.0);
+        double l0 = r.Lap(nb), z1 = lo.Z1;
+        var free = new List<(P2 At, P2 Inward, bool Straight)>();
+        foreach (var q in ub.Pos)
+        {
+            if (ends.Any(t => (t - q).Len <= (lb.Dia + nb) / 2.0 + 15)) continue;
+            var n2 = up.Sec.InwardNormal(q, prefer);
+            var a = q + n2 * nb;                               // pranë shufrës sipër (mbivendosje me kontakt)
+            free.Add((a, n2, Section.Within(inner1, a)));
+        }
+        if (free.Count == 0) return;
+        int k = up.Col.Rebar.Count(x => x.Id.Contains("-A"));
+        double foot = r.Foot(nb);
+        double zb = z1 - lo.JointDepth + cover + dst;
+        if (free.Any(f => !f.Straight) && lo.JointDepth - cover - dst + foot < r.Anchorage(nb))
+            log.Add($"Kolona te {s.Where}: ankerat në soletë {lo.JointDepth - cover - dst + foot:0} < lbd={r.Anchorage(nb):0} mm – zgjat këmbën.");
+        foreach (var f in free)
+        {
+            List<P3> pts;
+            P3 G(P2 q, double z) => s.Global(q.X, q.Y, z);
+            if (f.Straight) pts = new() { G(f.At, z1 - l0), G(f.At, z1 + l0) };
+            else
+            {
+                var dir = (lo.Sec.Center - f.At).Unit;            // këmba drejt kolonës poshtë, në shtresën e poshtme
+                pts = new() { G(f.At + dir * foot, zb), G(f.At, zb), G(f.At, z1 + l0) };
+            }
+            var set = new RebarSet
+            {
+                Id = $"{up.Col.Id}-A{++k}", Dia = nb, Count = 1, Shape = f.Straight ? "drejt" : "L", Curve = pts,
+                Comment = $"{up.Col.Mark} {up.BaseName} ankera".Trim(), Partition = "G1-KOLONA",
+            };
+            FixLength(set, r);
+            up.Col.Rebar.Add(set);
+        }
+    }
+
+    public const string CapitalPartition = "G1-KAPITEL";
+
+    /// <summary>
+    /// Kapiteli i zgjeruar (docs/KOLONAT_MODELET.md §4): shufra të pjerrëta Ø12 çdo ≤ 20 cm sipas perimetrit të sipërm,
+    /// që ankorohen drejt lbd në kolonë (brenda shufrave të saj), ndjekin faqen dhe mbyllen me krah horizontal 30 cm
+    /// nën pllakë/soletë; stafa me përmasa të ndryshueshme çdo 15 cm (rreth me mbivendosje te kapiteli konik).
+    /// Pllaka e trashësimit armohet me rrjetat e soletës (K-S).
+    /// </summary>
+    static void CapitalBars(ColumnStack s, Storey st, SectionBars b, double cover, Urim r, List<string> log)
+    {
+        var cap = st.Capital!;
+        int d = r.CapitalDia, dst = r.StirrupDia;
+        double zTop = st.Z1 - st.SlabDepth - (cap.HasDrop ? cap.DropT : 0);
+        double zBot = zTop - cap.Depth;
+        var c = st.Sec.Center;
+        double capH = cap.Round ? cap.B : (cap.H > 0 ? cap.H : cap.B);
+        if (cap.B < st.Sec.MaxDim + 100)
+        {
+            log.Add($"Kolona te {s.Where} {st.BaseName}: kapiteli {Num.Cm(cap.B)} cm nuk del jashtë kolonës – u kalua.");
+            return;
+        }
+        List<P2> Outline(double bw, double bh) => cap.Round ? Geo.CirclePts(c, bw / 2, 72)
+            : new List<P2> { c + new P2(-bw / 2, -bh / 2), c + new P2(bw / 2, -bh / 2), c + new P2(bw / 2, bh / 2), c + new P2(-bw / 2, bh / 2) };
+        var topLine = Geo.Offset(Outline(cap.B, capH), cover + d / 2.0);
+        var colLine = st.Sec.Inset(cover + dst + b.Dia + d / 2.0);
+        double per = Geo.Perimeter(topLine);
+        int n = Math.Max(8, (int)Math.Ceiling(per / r.CapitalBarSpacing - 1e-9));
+        n = (n + 3) / 4 * 4;
+        double lb = Num.Up(Eurocode.Anchorage(d, r.Fck, r.Fyk, bent: false), 50);
+        double leg = r.Foot(d);
+        double zt = zTop - cover - d / 2.0;
+        string cm = $"{st.Col.Mark} {st.BaseName} kapitel".Trim();
+        int k = 0;
+        // kulmi i parë te qoshja (drejtkëndësh) që shufrat të dalin simetrike
+        for (int i = 0; i < n; i++)
+        {
+            var pt = Geo.PointAt(topLine, per * i / n);
+            var dir = (pt - c).Unit;
+            var pc = Geo.Ray(colLine, c, dir) ?? c;
+            var pts = new List<P3>
+            {
+                s.Global(pc.X, pc.Y, zBot - lb), s.Global(pc.X, pc.Y, zBot),
+                s.Global(pt.X, pt.Y, zt), s.Global(pt.X - dir.X * leg, pt.Y - dir.Y * leg, zt),
+            };
+            var set = new RebarSet
+            {
+                Id = $"{st.Col.Id}-K{++k}", Dia = d, Count = 1, Shape = "kapitel", Curve = pts,
+                Comment = cm, Partition = CapitalPartition,
+            };
+            FixLength(set, r);
+            st.Col.Rebar.Add(set);
+        }
+        // stafat me përmasa të ndryshueshme
+        double colB = cap.Round ? (st.Sec.Kind == ShapeKind.Circle ? st.Sec.D : Math.Min(st.Sec.B, st.Sec.H)) : st.Sec.B;
+        double colH = cap.Round ? colB : st.Sec.H;
+        int h = 0;
+        for (double z = zBot + 100; z <= zTop - 50 + 1e-6; z += r.CapitalHoopSpacing)
+        {
+            double t = (z - zBot) / cap.Depth;
+            double bw = colB + (cap.B - colB) * t, bh = colH + (capH - colH) * t;
+            var loop = Geo.Offset(Outline(bw, bh), cover + dst / 2.0);
+            var pts = loop.Select(q => s.Global(q.X, q.Y, z)).ToList();
+            pts.Add(pts[0]);
+            double perim = Geo.Perimeter(loop);
+            var set = new RebarSet
+            {
+                Id = $"{st.Col.Id}-KS{++h}", Dia = dst, Count = 1, Shape = cap.Round ? "rreth" : "stafe", Curve = pts,
+                Comment = cm, Partition = CapitalPartition,
+            };
+            set.Length = Num.Up(perim + (cap.Round ? SectionDesign.CircleLap(dst) : 0) + 2 * r.StirrupHook(dst), r.LengthStep);   // tepria shkon te grepat
+            st.Col.Rebar.Add(set);
+        }
+    }
+
+    /// <summary>
+    /// Kolonë e fortë – tra i dobët (EC8 4.4.2.3(4)): kur MRc(i) + MRc(i+1) &lt; 1.3·ΣMRb në nyjen sipër katit i,
+    /// shtohet hekuri i katit i (radha nga lart poshtë: kati sipër është caktuar). Jo në katin e fundit (4.4.2.3(6)).
+    /// </summary>
+    static SectionBars StrongColumn(VkProject p, ColumnStack s, int i, SectionBars[] bars, double cover, Urim r, List<string> log, bool canUp)
+    {
+        var b = bars[i];
+        if (!r.StrongColumn || i >= s.Storeys.Count - 1 || bars[i + 1] is null) return b;
+        var st = s.Storeys[i];
+        var beams = Capacity.JointBeams(p, s, st, r);
+        if (beams is not { Count: > 0 }) return b;
+        var up = s.Storeys[i + 1];
+        bool Ok(SectionBars x, SectionBars y)
+        {
+            var own = x.Pos.Select(q => (q, (double)x.Dia)).ToList();
+            var upb = y.Pos.Select(q => (q, (double)y.Dia)).ToList();
+            foreach (var d in new[] { s.Ux, s.Uy })
+            {
+                double mb = Capacity.SumMRb(beams, d);
+                if (mb <= 0) continue;
+                var dl = Capacity.ToLocal(s, d);
+                double mc = Capacity.MRcMin(st.Sec, own, st.Col.Req, dl, r) + Capacity.MRcMin(up.Sec, upb, up.Col.Req, dl, r);
+                if (mc < Capacity.Overstrength * mb - 0.5) return false;
+            }
+            return true;
+        }
+        if (Ok(b, bars[i + 1])) return b;
+        // shto hekur ngadalë te kolona me ρ më të vogël (poshtë ose sipër nyjes; EC8 lejon çdo shpërndarje)
+        var lo = b; var hi = bars[i + 1];
+        double reqLo = lo.As, reqHi = hi.As;
+        bool loMax = false, hiMax = !canUp;
+        for (int k = 0; k < 60 && !Ok(lo, hi) && !(loMax && hiMax); k++)
+        {
+            bool growLo = hiMax || (!loMax && lo.As / st.Sec.Area <= hi.As / up.Sec.Area);
+            var sec = growLo ? st.Sec : up.Sec;
+            double asMax = r.RhoMaxColumn * sec.Area;
+            if (growLo) reqLo *= 1.12; else reqHi *= 1.12;
+            double req = growLo ? reqLo : reqHi;
+            var c = req > asMax ? null : SectionDesign.Design(sec, req, cover, r, (growLo ? lo : hi).Dia);
+            if (c is null || c.As > asMax) { if (growLo) loMax = true; else hiMax = true; continue; }
+            if (growLo && c.As > lo.As) lo = c;
+            else if (!growLo && c.As > hi.As) hi = c;
+        }
+        if (Ok(lo, hi) && hi.As > bars[i + 1].As)
+        {
+            log.Add($"Kolona te {s.Where} {up.BaseName}: {bars[i + 1]} → {hi} që ΣMRc ≥ 1.3·ΣMRb në nyjen {st.TopName} (EC8 4.4.2.3).");
+            bars[i + 1] = hi;
+        }
+        else hi = bars[i + 1];
+        if (Ok(lo, hi))
+        {
+            if (lo.As > b.As) log.Add($"Kolona te {s.Where} {st.BaseName}: {b} → {lo} që ΣMRc ≥ 1.3·ΣMRb në nyjen {st.TopName} (EC8 4.4.2.3).");
+            return lo;
+        }
+        log.Add($"Kolona te {s.Where} {st.BaseName}: ΣMRc < 1.3·ΣMRb në nyjen {st.TopName} edhe me ρ = {100 * r.RhoMaxColumn:0}% – rrit seksionin ose ul hekurin e trarëve.");
+        return b;
+    }
+
+    /// <summary>
+    /// Kolonë rrethore me spirale: tipi përmban "spiral", rregulli Urim.Spiral, ose VKHEKUR "SP Ø8/7.5".
+    /// EC8 5.4.3.2.2(8) i lejon spiralet (αs = 1 − s/2D0); rregulli i Urimit "vetëm stafa të mbyllura" i referohet lidhëseve.
+    /// </summary>
+    public static bool IsSpiral(Storey st, Urim r, string? manualStirrups = null) =>
+        st.Sec.Kind == ShapeKind.Circle &&
+        (r.Spiral || st.Col.Type.Contains("spiral", StringComparison.OrdinalIgnoreCase)
+         || (manualStirrups ?? "").Trim().StartsWith("SP", StringComparison.OrdinalIgnoreCase));
+
+    static void Stirrups(VkProject p, ColumnStack s, Storey st, SectionBars b, double cover, Urim r, List<string> log,
+                         (int Dia, double SCrit, double SNormal)? manual = null, (double Fu, double Fv) crank = default,
+                         (double X, double Y) vEd = default, bool spiral = false)
+    {
+        int d = r.StirrupDia;
+        double clear = st.Height - st.JointDepth;
+        // zona e mbivendosjes: nga soleta deri ku mbarojnë shufrat e katit poshtë (ose ankerat)
+        var lz = Columns.LapZone(s, s.Storeys.IndexOf(st));
+        double lap = lz is { } lzv ? lzv.Top - st.Z0 : 0;
+        var z = ColumnDesign.Stirrups(st.Sec, clear, cover, b.Dia, r, lap);
+        int idx0 = s.Storeys.IndexOf(st);
+        if (r.Class == Ductility.DCH)
+        {
+            // EC8 5.5.3.2.2(6): në dy katet e poshtme zona kritike zgjatet me gjysmën e saj
+            if (idx0 <= 1 && !z.AllCritical) z = z with { Lcr = Num.Up(1.5 * z.Lcr, 50) };
+            // EC8 5.5.3.2.2(12)a: dbw ≥ 0.4·dbL,max·√(fydL/fydw) (i njëjti çelik)
+            if (manual is null && d < 0.4 * b.Dia) d = (int)(Math.Ceiling(0.4 * b.Dia / 2) * 2);
+        }
+        var hoops = b.Hoops;   // Ø stafe me dorë (Ø10): vija qendrore ndryshon ≤ 1 mm – mbahet
+
+        if (manual is { } m)
+            z = z with { SCrit = m.SCrit, SNormal = m.SNormal };     // me dorë: vendoset siç është, kontrolli e vlerëson
+        else
+        {
+            // EC8: ωwd ≥ 0.08 (DCM) / 0.12 (DCH) në zonën kritike → ul hapin nëse duhet;
+            // me NEd nga MIDAS edhe α·ωwd ≥ 30·μφ·νd·εsy,d·bc/b0 − 0.035 (te baza DCM, në çdo kat DCH)
+            double sc = z.SCrit;
+            double omin = ColumnDesign.OmegaMin(r.Class);
+            int idx = s.Storeys.IndexOf(st);
+            double nud = st.Col.Req is { NEd: > 0 } nq ? Confinement.Nu(nq.NEd, st.Sec.Area, r) : 0;
+            bool full = nud > 0 && (idx == 0 || r.Class == Ductility.DCH) && st.Sec.Steel is null;   // çelik–beton: EN 1998-1 7.6
+            var held = full ? Confinement.Restrained(st.Sec, b.Pos.Select(q => (q, (double)b.Dia)), hoops, d) : new List<P2>();
+            bool Ok(int dd, double sp)
+            {
+                double w = SectionDesign.OmegaWd(st.Sec, hoops, dd, sp, cover, r);
+                if (w < omin) return false;
+                if (!full) return true;
+                var (an, asf) = Confinement.Alpha(st.Sec, held, sp, cover, dd, spiral);
+                return an * asf * w >= Confinement.Need(st.Sec, nud, cover, dd, r);
+            }
+            while (!Ok(d, sc) && sc - r.SpacingStep >= 50) sc -= r.SpacingStep;
+            // hap < 10 cm vështirë për t'u betonuar: Ø10 në vend të Ø8 (p.sh. kolonat rrethore, ωwd)
+            if (sc < 100 && d < 10)
+            {
+                int d2 = 10; double sc2 = z.SCrit;
+                while (!Ok(d2, sc2) && sc2 - r.SpacingStep >= 50) sc2 -= r.SpacingStep;
+                if (sc2 > sc || (!Ok(d, sc) && Ok(d2, sc2)))
+                {
+                    log.Add($"Kolona te {s.Where} {st.BaseName}: ngujimi kërkon Ø{d}/{sc / 10:0.#} – u përdor Ø{d2}/{sc2 / 10:0.#}.");
+                    d = d2; sc = sc2;
+                }
+            }
+            // prerja nga kapaciteti (EC8 5.4.2.3): Asw/s·z·fyd·cotθ ≥ VEd në zonat kritike
+            if (vEd.X > 0 || vEd.Y > 0)
+            {
+                double nMin = st.Col.Req is { NEdMin: > 0 } qn ? qn.NEdMin : st.Col.Req?.NEd ?? 0;
+                double SV(int dd) => Math.Min(
+                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.Dia, nMin, vEd.X, Capacity.ToLocal(s, s.Ux), cover, r),
+                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.Dia, nMin, vEd.Y, Capacity.ToLocal(s, s.Uy), cover, r));
+                double sv = SV(d);
+                if (sv <= 0)
+                    log.Add($"Kolona te {s.Where} {st.BaseName}: VEd = {Math.Max(vEd.X, vEd.Y):0} kN > VRd,max – rrit seksionin (EC2 6.2.3).");
+                else if (sv < sc)
+                {
+                    if (sv < 75 && d < 10 && SV(10) > sv) { d = 10; sv = SV(10); }
+                    sc = Math.Max(50, Num.Down(Math.Min(sc, sv), r.SpacingStep));
+                    log.Add($"Kolona te {s.Where} {st.BaseName}: prerja nga kapaciteti VEd = {Math.Max(vEd.X, vEd.Y):0} kN → stafa Ø{d}/{sc / 10:0.#} në zonat kritike.");
+                }
+            }
+            if (!Ok(d, sc))
+                log.Add($"Kolona te {s.Where} {st.BaseName}: ngujimi nuk plotësohet edhe me Ø{d}/{sc:0}" +
+                        (full ? $" (νd = {nud:0.00}) – rrit seksionin ose shto stafa të brendshme." : " – përdor Ø10."));
+            z = z with { SCrit = sc, SNormal = Math.Max(z.SNormal, sc) };
+        }
+        // EC8 5.6.3(3)(4): në mbivendosje s ≤ min(h/4; 100) dhe Ast ≥ s·dbL/50 (me Ø-në përfundimtare të stafës)
+        if (lap > 0)
+            z = z with { SLap = Math.Min(z.SCrit, ColumnDesign.LapSpacing(st.Sec.MinDim, lz!.Value.DbL, d, r)) };
+        // kthesa nën soletë: hapi lart që forca tërthore të mbahet nga stafat ±150 mm rreth kthesës
+        double sTop = z.SCrit;
+        if (crank.Fu > 0 || crank.Fv > 0)
+        {
+            double sReq = Math.Min(ColumnDesign.CrankSpacing(crank.Fu, ColumnDesign.Legs(hoops, new P2(1, 0)), d, r),
+                                   ColumnDesign.CrankSpacing(crank.Fv, ColumnDesign.Legs(hoops, new P2(0, 1)), d, r));
+            if (sReq < sTop)
+            {
+                sTop = Math.Max(50, Num.Down(sReq, r.SpacingStep));
+                if (sReq < 50) log.Add($"Kolona te {s.Where} {st.BaseName}: forca e kthesës kërkon hap {sReq:0} mm – shto stafa të brendshme ose përdor Ø10.");
+            }
+        }
+
+        // nyja: hapi i zonës kritike (EC8 5.4.3.3(1)); i dyfishuar ≤ 150 kur trarët hyjnë nga katër anët (5.4.3.3(2));
+        // DCH: Ash·fywd ≥ γRd·(As1 + As2)·fyd·(1 − 0.8νd) (5.5.3.3(4))
+        double sJ = sTop;
+        if (manual is null && st.JointDepth > 0)
+        {
+            bool crankHere = crank.Fu > 0 || crank.Fv > 0;
+            if (r.Class == Ductility.DCM && !crankHere && Capacity.FourSided(p, s, st))
+                sJ = Math.Max(sTop, Math.Min(Num.Down(2 * z.SCrit, r.SpacingStep), 150));
+            if (r.Class == Ductility.DCH && Capacity.JointBeams(p, s, st, r) is { Count: > 0 } jb)
+            {
+                double nudUp = idx0 + 1 < s.Storeys.Count && s.Storeys[idx0 + 1].Col.Req is { NEd: > 0 } qu
+                    ? Confinement.Nu(qu.NEd, s.Storeys[idx0 + 1].Sec.Area, r) : 0;
+                foreach (var dg in new[] { s.Ux, s.Uy })
+                {
+                    if (Capacity.JointSteel(jb, dg) is not { } js) continue;
+                    double ash = Capacity.AshNeed(js.As12, js.As2, js.Interior, nudUp, r);
+                    double legs = ColumnDesign.Legs(hoops, Capacity.ToLocal(s, dg));
+                    double hjw = js.Hb - 2 * (p.Info.CoverBeam + r.StirrupDia + 10);
+                    if (legs <= 0 || hjw <= 0 || ash <= 0) continue;
+                    int layers = (int)Math.Ceiling(ash / (legs * Urim.Area(d)) - 1e-9);
+                    // në nyje hyjnë më së shumti (jd − f)/50 + 1 shtresa: kur s'mjaftojnë, Ø më i madh (10 → 12)
+                    int fit = (int)Math.Floor((st.JointDepth - r.FirstStirrup) / 50.0) + 1;
+                    while (layers > fit && d < 12)
+                    {
+                        d += 2;
+                        layers = (int)Math.Ceiling(ash / (legs * Urim.Area(d)) - 1e-9);
+                        log.Add($"Kolona te {s.Where} {st.BaseName}: Ash në nyjen {st.TopName} kërkon stafa Ø{d} (EC8 5.5.3.3).");
+                    }
+                    double sa = Math.Max(50, Num.Down(hjw / Math.Max(layers, 1), r.SpacingStep));
+                    if (sa < sJ) sJ = sa;
+                }
+            }
+        }
+
+        // zonat: [mbivendosja] + kritike poshtë | mes | kritike lart + nyja; hapat të njëpasnjëshëm pa boshllëqe
+        double f = r.FirstStirrup;
+        double zA = st.Z0 + f, zD = st.Z1 - f;
+        var topZones = new List<(double z0, double z1, double s)>();
+        double s3;
+        if (Math.Abs(sJ - sTop) > 1)
+        {
+            // nyja me hapin e vet, pastaj lcr nën të me sTop
+            int cj = (int)Math.Ceiling((st.JointDepth - f) / sJ - 1e-9) + 1;
+            double zj = zD - (cj - 1) * sJ;
+            int ct = (int)Math.Ceiling((zj - (st.Z1 - st.JointDepth - z.Lcr)) / sTop - 1e-9);
+            s3 = zj - Math.Max(ct, 0) * sTop;
+            if (ct >= 1) topZones.Add((s3, zj - sTop, sTop));
+            topZones.Add((zj, zD, sJ));
+            if (ct < 1) s3 = zj;
+        }
+        else
+        {
+            int c3 = (int)Math.Ceiling((st.JointDepth + z.Lcr - f) / sTop - 1e-9) + 1;    // mbulon nyjen + lcr
+            s3 = zD - (c3 - 1) * sTop;
+            topZones.Add((s3, zD, sTop));
+        }
+        var zones = new List<(double z0, double z1, double s)>();
+        double e1;                                                                    // stafa e fundit e zonave poshtë
+        if (lap > 0 && z.SLap > 0)
+        {
+            // mbivendosja me hapin e saj (EC8 5.6.3), pastaj pjesa e lcr që mbetet sipër saj
+            double lapTop = Math.Min(st.Z0 + lap, zD);
+            int cl = (int)Math.Ceiling((lapTop - zA) / z.SLap - 1e-9) + 1;
+            e1 = zA + (cl - 1) * z.SLap;
+            zones.Add((zA, e1, z.SLap));
+            int cc = (int)Math.Ceiling((st.Z0 + z.Lcr - e1) / z.SCrit - 1e-9);
+            if (cc >= 1) { zones.Add((e1 + z.SCrit, e1 + cc * z.SCrit, z.SCrit)); e1 += cc * z.SCrit; }
+        }
+        else
+        {
+            int c1 = (int)Math.Ceiling((z.Lcr - f) / z.SCrit - 1e-9) + 1;            // mbulon [Z0, Z0+lcr]
+            e1 = zA + (c1 - 1) * z.SCrit;
+        }
+        int c2 = (int)Math.Floor((s3 - e1 - 1e-6) / z.SNormal);                      // stafat e mesit
+        if (z.AllCritical || s3 - e1 <= 2 * z.SCrit || c2 < 1)
+        {
+            double sa = Math.Min(z.SCrit, Math.Min(sTop, sJ));
+            if (zones.Count == 0)
+            {
+                int c = (int)Math.Ceiling((zD - zA) / sa - 1e-9) + 1;
+                zones.Add((zA, zA + (c - 1) * sa, sa));
+            }
+            else
+            {
+                // pas mbivendosjes: deri te stafa e fundit (zD), me hap ≤ sa
+                int c = (int)Math.Ceiling((zD - e1) / sa - 1e-9);
+                if (c >= 1) zones.Add((zD - (c - 1) * sa, zD, sa));
+            }
+        }
+        else
+        {
+            if (zones.Count == 0) zones.Add((zA, e1, z.SCrit));
+            zones.Add((e1 + z.SNormal, e1 + c2 * z.SNormal, z.SNormal));
+            zones.AddRange(topZones);
+        }
+
+        int k = 0;
+        var valid = zones.Where(zn => zn.z1 - zn.z0 >= 0).ToList();
+        for (int zi = 0; zi < valid.Count; zi++)
+        {
+            var zn = valid[zi];
+            double len = zn.z1 - zn.z0;
+            int cnt = (int)Math.Round(len / zn.s) + 1;
+            foreach (var hp in hoops)
+            {
+                var pts = hp.Corners.Select(c => s.Global(c.X, c.Y, zn.z0)).ToList();
+                pts.Add(pts[0]);
+                bool sp = spiral && hp.Round;
+                var set = new RebarSet
+                {
+                    Id = $"{st.Col.Id}-S{++k}", Dia = d, Count = cnt, Spacing = zn.s, Shape = sp ? "spirale" : hp.Round ? "rreth" : "stafe",
+                    Curve = pts, Dist = new P3(0, 0, len), Partition = "G1-KOLONA",
+                    Comment = $"{st.Col.Mark} {st.BaseName}".Trim(),
+                };
+                if (sp)
+                {
+                    // spiralja e zonës: një copë nga rrotulla me hapin e zonës, cnt spira × √((πD0)² + s²);
+                    // në fund dhe në krye të katit 1.5 spira të sheshta (ankorimi); te zona e mëparshme mbivendoset 1 spirë.
+                    double turn = hp.Perimeter;
+                    double tot = cnt * Math.Sqrt(turn * turn + zn.s * zn.s);
+                    tot += zi == 0 ? r.SpiralEndTurns * turn : turn;
+                    if (zi == valid.Count - 1) tot += r.SpiralEndTurns * turn;
+                    set.Length = Num.Up(tot, r.LengthStep);
+                }
+                else
+                    set.Length = Num.Up(hp.Perimeter + hp.Lap + 2 * r.StirrupHook(d), r.LengthStep);   // tepria shkon te grepat
+                st.Col.Rebar.Add(set);
+            }
+        }
+    }
+}

@@ -1,0 +1,112 @@
+using Vk.Core.Analysis;
+using Vk.Core.Checks;
+using Vk.Core.Schedule;
+using Vk.Core.Drawing;
+using Vk.Core.Rules;
+using Vk.Core.Sources;
+
+namespace Vk.Core;
+
+/// <summary>
+/// Zinxhiri i plotë: burimet (Revit / MIDAS) → projekti → armimi sipas Urimit → fletët.
+/// Përdoret nga komandat e AutoCAD-it dhe nga vk-preview.
+/// </summary>
+public static class Pipeline
+{
+    /// <summary>
+    /// Ngarkon projektin. Revit-i jep gjeometrinë dhe armimin 3D; MIDAS-i jep As,nev
+    /// (ose, pa Revit, edhe gjeometrinë). Të dyja bashkohen sipas pozitës.
+    /// </summary>
+    public static VkProject Load(string? revitJson, string? midasRaw, List<string> log)
+    {
+        VkProject? rv = null, md = null;
+        if (!string.IsNullOrWhiteSpace(revitJson)) { rv = VkJson.Load(revitJson); log.Add($"Revit: {rv.Elements.Count} elemente, {rv.Elements.Sum(e => e.Rebar.Count)} bashkësi shufrash."); }
+        if (!string.IsNullOrWhiteSpace(midasRaw)) md = MidasSource.Load(midasRaw, log);
+        if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
+        if (rv is null) return md!;
+        if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
+        return rv;
+    }
+
+    /// <summary>Kalon As,nev nga kolonat e MIDAS-it te kolonat e Revit-it (XY ±150 mm, mbivendosje në z).</summary>
+    public static int MergeRequirements(VkProject revit, VkProject midas, List<string> log, double tol = 150)
+    {
+        int n = 0;
+        var mcols = midas.Of(Cat.Column).Where(c => c.Req is not null).ToList();
+        foreach (var c in revit.Of(Cat.Column))
+        {
+            var mid = (c.P1.Z + c.P2.Z) / 2;
+            var m = mcols.Where(x => (x.P1.XY - c.P1.XY).Len <= tol && x.P1.Z - 100 <= mid && mid <= x.P2.Z + 100)
+                         .OrderBy(x => (x.P1.XY - c.P1.XY).Len).FirstOrDefault();
+            if (m is null) continue;
+            c.Req = m.Req; c.MidasIds = m.MidasIds; n++;
+        }
+        log.Add($"Revit+MIDAS: As,nev u lidh me {n} kolona.");
+        return n;
+    }
+
+    /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit (kolonat për tani).</summary>
+    public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
+    {
+        r = r.For(p.Info);
+        int n = ColumnDetailer.Run(p, r, log, manual);
+        if (n > 0) log.Add($"Rregullat e Urimit: u armuan {n} kolona pa armim.");
+    }
+
+    /// <summary>Kontrolli i armimit për çdo element (kalon / nuk kalon / pa armim, sa mungon).</summary>
+    public static List<ElementCheck> Check(VkProject p, Urim r, List<string> log)
+    {
+        var res = Checker.Run(p, r);
+        log.Add($"Kontrolli: {res.Count(x => x.Status == Status.Ok)} kalojnë, {res.Count(x => x.Status == Status.Fail)} nuk kalojnë, " +
+                $"{res.Count(x => x.Status == Status.NoRebar)} pa armim (nga {res.Count}).");
+        return res;
+    }
+
+    /// <summary>Plani i prerjes nga shufrat 12 m për të gjitha elementet e armuara.</summary>
+    public static List<CutPlan> CutPlans(VkProject p, Urim r, List<string> log)
+    {
+        r = r.For(p.Info);
+        var groups = Columns.Group(Columns.Stacks(p, r));
+        var plans = Cutting.Optimize(Cutting.PiecesOf(groups), r.StockLength);
+        double kg = plans.Sum(x => x.BoughtKg), w = plans.Sum(x => x.ScrapM(1000) * Urim.KgPerM(x.Dia));
+        log.Add($"Prerja: {plans.Sum(x => x.Bars)} shufra 12 m, firo e vërtetë {w:0} kg ({(kg > 0 ? 100 * w / kg : 0):0.0}%).");
+        return plans;
+    }
+
+    /// <summary>Fleta e planit të prerjes (tabela në majtas-lart, formati më i vogël vertikal që e nxë).</summary>
+    public static Sheet CuttingSheet(List<CutPlan> plans, string code = "K-PR-01")
+    {
+        var t = Blocks.CuttingTable(plans);
+        var e = t.Extents;
+        foreach (var f in Formats.VER)
+        {
+            var a = f.Area;
+            if (e.W > a.W || e.H > a.H) continue;
+            var c = new Drawing.Drawing(); c.Add(t, new P2(a.MinX - e.MinX, a.MaxY - e.MaxY));
+            return new Sheet { Code = code, Format = f, Content = c, Title = "PLANI I PRERJES SË HEKURIT", Scales = "—" };
+        }
+        var big = Formats.A0V; var cc = new Drawing.Drawing(); cc.Add(t, new P2(big.Area.MinX - e.MinX, big.Area.MaxY - e.MaxY));
+        var sh = new Sheet { Code = code, Format = big, Content = cc, Title = "PLANI I PRERJES SË HEKURIT", Scales = "—" };
+        sh.Warnings.Add("Plani i prerjes nuk nxë në A0 vertikal.");
+        return sh;
+    }
+
+    /// <summary>Fletët K-K për çdo grup kolonash identike.</summary>
+    public static List<Sheet> ColumnSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
+    {
+        r = r.For(p.Info);
+        var stacks = Columns.Stacks(p, r);
+        var groups = Columns.Group(stacks);
+        var sheets = new List<Sheet>();
+        int no = firstNo;
+        foreach (var g in groups)
+        {
+            if (g.Rep.Storeys.All(st => st.Long.Count == 0)) { log.Add($"Kolona {g.Mark}: pa armim gjatësor – u kalua."); continue; }
+            var sh = ColumnSheet.Make(p, g, stacks, r, $"K-K-{no++:00}", opt);
+            sheets.Add(sh);
+            foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        }
+        log.Add($"Fletët e kolonave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
+    }
+}

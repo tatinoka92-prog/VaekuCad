@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Bërthama: modeli, rregullat e Urimit, tabelat e hekurit dhe vizatimi abstrakt.
+       Nuk varet nga AutoCAD ose Revit, prandaj testohet dhe shihet (SVG) pa to. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Vk.Core</RootNamespace>
+    <AssemblyName>Vk.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,177 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Vk.Cad;
+
+/// <summary>
+/// Ikonat e ribbon-it VAEKU, të vizatuara me WPF (pa skedarë imazhi): betoni gri, hekuri i kuq i errët
+/// (133,0,0) si në fletë. Vizatohen në kanavacë 32×32 dhe shkallëzohen në 16 ose 32 px.
+/// </summary>
+public static class Icons
+{
+    public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
+        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair",
+        Check = "check", Manual = "manual", Cut = "cut", Sheet = "sheet", Format = "format";
+
+    static readonly Dictionary<(string, int), ImageSource> Cache = new();
+
+    static readonly Brush Concrete = Frozen(new SolidColorBrush(Color.FromRgb(214, 210, 204)));
+    static readonly Brush ConcreteDark = Frozen(new SolidColorBrush(Color.FromRgb(120, 116, 110)));
+    static readonly Brush Steel = Frozen(new SolidColorBrush(Color.FromRgb(133, 0, 0)));
+    static readonly Brush Ok = Frozen(new SolidColorBrush(Color.FromRgb(30, 140, 60)));
+    static readonly Brush Blue = Frozen(new SolidColorBrush(Color.FromRgb(30, 90, 170)));
+    static readonly Brush Ink = Frozen(new SolidColorBrush(Color.FromRgb(40, 40, 40)));
+
+    static Brush Frozen(SolidColorBrush b) { b.Freeze(); return b; }
+    static Pen P(Brush b, double w) { var p = new Pen(b, w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }; p.Freeze(); return p; }
+
+    public static ImageSource Get(string kind, int px)
+    {
+        if (Cache.TryGetValue((kind, px), out var img)) return img;
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(px / 32.0, px / 32.0));
+            Draw(dc, kind);
+            dc.Pop();
+        }
+        var bmp = new RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(dv);
+        bmp.Freeze();
+        Cache[(kind, px)] = bmp;
+        return bmp;
+    }
+
+    static void Draw(DrawingContext dc, string k)
+    {
+        var bar = P(Steel, 2.0);
+        var thin = P(Steel, 1.2);
+        var edge = P(ConcreteDark, 1.0);
+        switch (k)
+        {
+            case Column:
+                dc.DrawRectangle(Concrete, edge, new Rect(10, 2, 12, 28));
+                dc.DrawLine(bar, new Point(13, 3), new Point(13, 29));
+                dc.DrawLine(bar, new Point(19, 3), new Point(19, 29));
+                for (double y = 6; y < 29; y += 4) dc.DrawLine(thin, new Point(11.5, y), new Point(20.5, y));
+                break;
+            case Beam:
+                dc.DrawRectangle(Concrete, edge, new Rect(2, 10, 28, 12));
+                dc.DrawLine(bar, new Point(3, 13), new Point(29, 13));
+                dc.DrawLine(bar, new Point(3, 19), new Point(29, 19));
+                for (double x = 5; x < 29; x += 4) dc.DrawLine(thin, new Point(x, 11.5), new Point(x, 20.5));
+                break;
+            case Wall:
+                dc.DrawRectangle(Concrete, edge, new Rect(5, 2, 22, 28));
+                for (double x = 9; x < 26; x += 5) dc.DrawLine(thin, new Point(x, 3.5), new Point(x, 28.5));
+                for (double y = 7; y < 29; y += 5) dc.DrawLine(thin, new Point(6.5, y), new Point(25.5, y));
+                break;
+            case Slab:
+            {
+                var g = Geo((2, 22), (10, 12), (30, 12), (22, 22));
+                dc.DrawGeometry(Concrete, edge, g);
+                dc.DrawRectangle(ConcreteDark, null, new Rect(2, 22, 20, 3));
+                for (double t = 0.2; t < 1; t += 0.2)
+                {
+                    dc.DrawLine(thin, Lerp((2, 22), (10, 12), t, 0), Lerp((22, 22), (30, 12), t, 0));
+                    dc.DrawLine(thin, Lerp((2, 22), (22, 22), t, 0), Lerp((10, 12), (30, 12), t, 0));
+                }
+                break;
+            }
+            case Foundation:
+                dc.DrawRectangle(Concrete, edge, new Rect(12, 2, 8, 16));
+                dc.DrawRectangle(Concrete, edge, new Rect(2, 18, 28, 11));
+                dc.DrawLine(bar, new Point(14.5, 3), new Point(14.5, 26));
+                dc.DrawLine(bar, new Point(17.5, 3), new Point(17.5, 26));
+                dc.DrawLine(bar, new Point(14.5, 26), new Point(9, 26));
+                dc.DrawLine(bar, new Point(17.5, 26), new Point(23, 26));
+                dc.DrawLine(thin, new Point(4, 27.5), new Point(28, 27.5));
+                break;
+            case Stair:
+            {
+                var g = Geo((2, 30), (2, 24), (8, 24), (8, 18), (14, 18), (14, 12), (20, 12), (20, 6), (26, 6), (26, 2), (30, 2), (30, 10), (6, 30));
+                dc.DrawGeometry(Concrete, edge, g);
+                dc.DrawLine(bar, new Point(5, 28), new Point(29, 6));
+                break;
+            }
+            case Check:
+                dc.DrawEllipse(Ok, null, new Point(16, 16), 14, 14);
+                dc.DrawGeometry(null, P(Brushes.White, 3.2), Geo(false, (9, 16.5), (14, 21.5), (23.5, 10.5)));
+                break;
+            case Manual:
+                dc.DrawRectangle(Concrete, edge, new Rect(3, 3, 14, 26));
+                dc.DrawLine(bar, new Point(7, 4), new Point(7, 28));
+                dc.DrawLine(bar, new Point(13, 4), new Point(13, 28));
+                // lapsi
+                dc.DrawGeometry(Blue, P(Ink, 0.8), Geo((18, 27), (28, 9), (31, 11), (21, 29), (17.5, 30.5)));
+                break;
+            case Cut:
+                dc.DrawLine(P(Steel, 3), new Point(2, 12), new Point(30, 12));
+                foreach (var x in new[] { 11.0, 20.0 }) dc.DrawLine(P(Ink, 1.2), new Point(x, 8), new Point(x, 16));
+                dc.DrawLine(P(ConcreteDark, 3), new Point(26, 12), new Point(30, 12));
+                Txt(dc, "12 m", 16, 26, 9.5, Ink);
+                break;
+            case Sheet:
+                dc.DrawGeometry(Brushes.White, P(Ink, 1.2), Geo((6, 2), (21, 2), (27, 8), (27, 30), (6, 30)));
+                dc.DrawGeometry(null, P(Ink, 1.0), Geo(false, (21, 2), (21, 8), (27, 8)));
+                dc.DrawRectangle(Concrete, null, new Rect(9, 11, 5, 15));
+                dc.DrawLine(thin, new Point(10.5, 11), new Point(10.5, 26));
+                dc.DrawLine(thin, new Point(12.5, 11), new Point(12.5, 26));
+                for (double y = 12; y <= 24; y += 4) dc.DrawLine(P(ConcreteDark, 1), new Point(16, y), new Point(24, y));
+                break;
+            case Format:
+                dc.DrawRectangle(Brushes.White, P(Ink, 1.0), new Rect(3, 9, 15, 21));
+                dc.DrawRectangle(Brushes.White, P(Ink, 1.2), new Rect(11, 2, 18, 26));
+                Txt(dc, "A2", 20, 16, 10, Steel);
+                break;
+            case Import:
+                dc.DrawRectangle(Concrete, edge, new Rect(3, 16, 26, 13));
+                dc.DrawLine(P(Blue, 3), new Point(16, 2), new Point(16, 19));
+                dc.DrawGeometry(Blue, null, Geo((9, 14), (23, 14), (16, 22)));
+                break;
+            case Midas:
+                dc.DrawRectangle(Blue, null, new Rect(2, 4, 28, 24));
+                Txt(dc, "M", 16, 16, 18, Brushes.White);
+                break;
+            case Info:
+                dc.DrawEllipse(Blue, null, new Point(16, 16), 14, 14);
+                Txt(dc, "i", 16, 16.5, 19, Brushes.White);
+                break;
+            case Style:
+                for (int i = 0; i < 3; i++)
+                {
+                    double y = 22 - 6 * i;
+                    dc.DrawGeometry(i == 2 ? Steel : i == 1 ? ConcreteDark : Concrete, P(Ink, 0.8), Geo((4, y), (16, y - 6), (28, y), (16, y + 6)));
+                }
+                break;
+            default:
+                dc.DrawRectangle(Concrete, edge, new Rect(4, 4, 24, 24));
+                break;
+        }
+    }
+
+    static Point Lerp((double X, double Y) a, (double X, double Y) b, double t, double _) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+
+    static Geometry Geo(params (double X, double Y)[] pts) => Geo(true, pts);
+
+    static Geometry Geo(bool closed, params (double X, double Y)[] pts)
+    {
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            c.BeginFigure(new Point(pts[0].X, pts[0].Y), closed, closed);
+            for (int i = 1; i < pts.Length; i++) c.LineTo(new Point(pts[i].X, pts[i].Y), true, true);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    static void Txt(DrawingContext dc, string s, double cx, double cy, double size, Brush b)
+    {
+        var ft = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Arial"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), size, b, 1.0);
+        dc.DrawText(ft, new Point(cx - ft.Width / 2, cy - ft.Height / 2));
+    }
+}

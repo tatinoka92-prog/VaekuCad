@@ -1,0 +1,10 @@
+// vk_manual.json – hekuri i futur me dorë (VKHEKUR e shkruan vetë).
+// target: marka (K1), aksi (B/3) ose "*";  level: emri i katit ose "*".
+// Kur dy rreshta përputhen, fiton i fundit.
+{
+  "columns": [
+    { "target": "K1",  "level": "*",       "long": "12Ø20",  "stirrups": "Ø8/10/15" },
+    { "target": "B/2", "level": "THEMELI", "long": "4x3Ø22", "stirrups": "Ø10/10/15" },
+    { "target": "C/3", "level": "KATI 4",  "long": "Ø18 3x4" }
+  ]
+}

@@ -1,0 +1,175 @@
+using System.Text.Json.Serialization;
+
+namespace Vk.Core;
+
+/// <summary>
+/// Modeli i shkëmbimit "vk-cad/1" (skedari vk_cad.json). E prodhon Revit-i
+/// (moduli revit/vk_cadexport.cs) ose MIDAS-i (Sources/MidasSource.cs);
+/// pluginu i AutoCAD-it lexon vetëm këtë. Të gjitha gjatësitë janë në mm.
+/// </summary>
+public sealed class VkProject
+{
+    public string Schema { get; set; } = "vk-cad/1";
+    /// <summary>"revit", "midas" ose "revit+midas".</summary>
+    public string Source { get; set; } = "";
+    public ProjectInfo Info { get; set; } = new();
+    public List<Level> Levels { get; set; } = new();
+    public List<Grid> Grids { get; set; } = new();
+    public List<Element> Elements { get; set; } = new();
+
+    public IEnumerable<Element> Of(Cat c) => Elements.Where(e => e.Cat == c);
+
+    /// <summary>Niveli më i afërt me kuotën z (brenda tolerancës), përndryshe null.</summary>
+    public Level? LevelAt(double z, double tol = 60) =>
+        Levels.Where(l => Math.Abs(l.Elev - z) <= tol).OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault();
+}
+
+public sealed class ProjectInfo
+{
+    public string Name { get; set; } = "";
+    /// <summary>OBJEKTI në tabelën e fletës.</summary>
+    public string Object { get; set; } = "";
+    public string Location { get; set; } = "";
+    public string Investor { get; set; } = "";
+    public string Designer { get; set; } = "VAEKU";
+    public string Engineer { get; set; } = "";
+    public string Checker { get; set; } = "";
+    public string Phase { get; set; } = "PROJEKT ZBATIMI";
+    public string Date { get; set; } = "";
+    public string Concrete { get; set; } = "C30/37";
+    public string Steel { get; set; } = "B500C";
+    public double CoverColumn { get; set; } = 30;
+    public double CoverBeam { get; set; } = 30;
+    public double CoverWall { get; set; } = 25;
+    public double CoverSlab { get; set; } = 25;
+    public double CoverFoundation { get; set; } = 50;
+}
+
+public sealed class Level
+{
+    public string Name { get; set; } = "";
+    /// <summary>Kuota në mm (0 = ±0.00).</summary>
+    public double Elev { get; set; }
+}
+
+public sealed class Grid
+{
+    public string Name { get; set; } = "";
+    public P2 A { get; set; }
+    public P2 B { get; set; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<Cat>))]
+public enum Cat { Column, Beam, Wall, Slab, Foundation, Other }
+
+public sealed class Element
+{
+    public string Id { get; set; } = "";
+    public Cat Cat { get; set; }
+    /// <summary>Marka: K1, T1-1, M1, S20… (nga Revit ose e caktuar nga pluginu).</summary>
+    public string Mark { get; set; } = "";
+    public string Type { get; set; } = "";
+    /// <summary>Kolona: b sipas aksit lokal x; tra: gjerësia; mur/soletë: trashësia.</summary>
+    public double B { get; set; }
+    /// <summary>Kolona: h sipas aksit lokal y; tra: lartësia.</summary>
+    public double H { get; set; }
+    /// <summary>Kolona: qendra e bazës; tra/mur: fillimi i aksit (kolona/tra: në kuotën e sipërme të trarit).</summary>
+    public P3 P1 { get; set; }
+    /// <summary>Kolona: qendra e majës; tra/mur: fundi i aksit.</summary>
+    public P3 P2 { get; set; }
+    /// <summary>Rrotullimi i kolonës në plan (radianë).</summary>
+    public double Angle { get; set; }
+    /// <summary>Konturi i soletës/themelit (në kuotën e sipërme).</summary>
+    public List<P3> Outline { get; set; } = new();
+    /// <summary>Kolona: profili i prerjes (rreth, L, T, ovale…). Mungon → drejtkëndësh B × H.</summary>
+    public Profile? Profile { get; set; }
+    /// <summary>Kolona: kapiteli / pllaka e trashësimit në majë (nën soletë).</summary>
+    public Capital? Capital { get; set; }
+    public string BaseLevel { get; set; } = "";
+    public string TopLevel { get; set; } = "";
+    public string Material { get; set; } = "";
+    /// <summary>Kërkesat për hekur nga MIDAS (mm², mm²/m).</summary>
+    public Requirement? Req { get; set; }
+    /// <summary>Elementet MIDAS që i përgjigjen këtij elementi.</summary>
+    public List<int> MidasIds { get; set; } = new();
+    public List<RebarSet> Rebar { get; set; } = new();
+
+    [JsonIgnore] public double Length => (P2 - P1).Len;
+}
+
+public sealed class Requirement
+{
+    /// <summary>Kolona: sipërfaqja totale e hekurit gjatësor (mm²).</summary>
+    public double AsLong { get; set; }
+    /// <summary>Tra: hekuri i sipërm/poshtëm në I, M, J (mm²).</summary>
+    public double[]? AsTop { get; set; }
+    public double[]? AsBot { get; set; }
+    /// <summary>Stafat: Asw/s (mm²/m).</summary>
+    public double AsShear { get; set; }
+    /// <summary>Kolona: forca aksiale e projektimit, shtypja më e madhe (kN, pozitive në shtypje).</summary>
+    public double NEd { get; set; }
+    /// <summary>Kolona: shtypja më e vogël në kombinimet sizmike (kN); 0 = e panjohur → merret NEd.</summary>
+    public double NEdMin { get; set; }
+    public string Source { get; set; } = "";
+}
+
+/// <summary>
+/// Një bashkësi shufrash identike (si Rebar në Revit): forma e shufrës së parë
+/// (vija qendrore), sasia dhe vektori i shpërndarjes (nga shufra e parë te e fundit).
+/// </summary>
+public sealed class RebarSet
+{
+    public string Id { get; set; } = "";
+    public double Dia { get; set; }
+    public int Count { get; set; } = 1;
+    /// <summary>Hapi (mm); 0 kur shufrat nuk kanë hap të njëtrajtshëm.</summary>
+    public double Spacing { get; set; }
+    /// <summary>drejt | kthese | L | U | stafe | kapak | tjeter</summary>
+    public string Shape { get; set; } = "drejt";
+    /// <summary>Gjatësia e një shufre (mm). Nëse 0, llogaritet nga vija qendrore.</summary>
+    public double Length { get; set; }
+    /// <summary>Vija qendrore e shufrës së parë (kulmet e poliliniesë, mm).</summary>
+    public List<P3> Curve { get; set; } = new();
+    /// <summary>Zhvendosja nga shufra e parë te e fundit (0 kur Count = 1).</summary>
+    public P3 Dist { get; set; }
+    public string Comment { get; set; } = "";
+    public string Partition { get; set; } = "";
+    /// <summary>Numri i pozicionit nga Revit (nëse ka).</summary>
+    public string Mark { get; set; } = "";
+    /// <summary>"" = nga Revit (i modeluar), "auto" = rregullat VK, "dore" = i futur me dorë në AutoCAD (VKHEKUR).</summary>
+    public string Origin { get; set; } = "";
+
+    [JsonIgnore] public double BarLength => Length > 0 ? Length : CurveLength;
+    /// <summary>
+    /// Spirale (kolonë rrethore): Count = numri i spirave (rrathë në hapin Spacing, si stafat, për kontrollet),
+    /// Length = gjatësia e plotë e spirales së kësaj zone (një copë nga rrotulla, jo Count copa).
+    /// </summary>
+    [JsonIgnore] public bool IsSpiral => Shape == "spirale";
+    /// <summary>Copat e prera: spiralja është një copë; të tjerat Count copa.</summary>
+    [JsonIgnore] public int Pieces => IsSpiral ? 1 : Count;
+    [JsonIgnore]
+    public double CurveLength
+    {
+        get { double s = 0; for (int i = 1; i < Curve.Count; i++) s += (Curve[i] - Curve[i - 1]).Len; return s; }
+    }
+
+    /// <summary>Pozita e shufrës së k-të (0..Count-1) e zhvendosur nga e para.</summary>
+    public P3 Offset(int k) => Count <= 1 ? new P3(0, 0, 0) : Dist * (k / (double)(Count - 1));
+
+    [JsonIgnore]
+    public BarRole Role
+    {
+        get
+        {
+            if (Shape is "stafe" or "kapak" or "rreth" or "spirale") return BarRole.Stirrup;
+            if (Curve.Count < 2) return BarRole.Other;
+            double zr = Curve.Max(p => p.Z) - Curve.Min(p => p.Z);
+            var b = Box.Empty; foreach (var p in Curve) b.Add(p.XY);
+            double xy = Math.Max(b.W, b.H);
+            if (zr < 1 && Curve.Count >= 4) return BarRole.Stirrup;
+            return zr > 3 * xy ? BarRole.Long : BarRole.Other;
+        }
+    }
+}
+
+public enum BarRole { Long, Stirrup, Other }

@@ -1,0 +1,70 @@
+namespace Vk.Core;
+
+/// <summary>Pikë/vektor 2D (në fletë: mm letre; në plan: mm reale).</summary>
+public readonly record struct P2(double X, double Y)
+{
+    public static P2 operator +(P2 a, P2 b) => new(a.X + b.X, a.Y + b.Y);
+    public static P2 operator -(P2 a, P2 b) => new(a.X - b.X, a.Y - b.Y);
+    public static P2 operator *(P2 a, double k) => new(a.X * k, a.Y * k);
+    public static P2 operator *(double k, P2 a) => new(a.X * k, a.Y * k);
+    public static P2 operator /(P2 a, double k) => new(a.X / k, a.Y / k);
+    public double Len => Math.Sqrt(X * X + Y * Y);
+    public P2 Unit => Len < 1e-12 ? new P2(1, 0) : this / Len;
+    public P2 Perp => new(-Y, X);
+    public double Dot(P2 o) => X * o.X + Y * o.Y;
+    public double Cross(P2 o) => X * o.Y - Y * o.X;
+    public P2 Rot(double a) => new(X * Math.Cos(a) - Y * Math.Sin(a), X * Math.Sin(a) + Y * Math.Cos(a));
+    public override string ToString() => $"({X:0.##}, {Y:0.##})";
+}
+
+/// <summary>Pikë/vektor 3D në mm reale (koordinatat e modelit).</summary>
+public readonly record struct P3(double X, double Y, double Z)
+{
+    public static P3 operator +(P3 a, P3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+    public static P3 operator -(P3 a, P3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+    public static P3 operator *(P3 a, double k) => new(a.X * k, a.Y * k, a.Z * k);
+    public double Len => Math.Sqrt(X * X + Y * Y + Z * Z);
+    public P2 XY => new(X, Y);
+    public double Dot(P3 o) => X * o.X + Y * o.Y + Z * o.Z;
+    public override string ToString() => $"({X:0.#}, {Y:0.#}, {Z:0.#})";
+}
+
+/// <summary>Kufiri drejtkëndor (bounding box).</summary>
+public struct Box
+{
+    public double MinX, MinY, MaxX, MaxY;
+    public static Box Empty => new() { MinX = double.MaxValue, MinY = double.MaxValue, MaxX = double.MinValue, MaxY = double.MinValue };
+    public Box(double x0, double y0, double x1, double y1) { MinX = x0; MinY = y0; MaxX = x1; MaxY = y1; }
+    public readonly bool IsEmpty => MinX > MaxX;
+    public readonly double W => IsEmpty ? 0 : MaxX - MinX;
+    public readonly double H => IsEmpty ? 0 : MaxY - MinY;
+    public readonly P2 Min => new(MinX, MinY);
+    public readonly P2 Max => new(MaxX, MaxY);
+    public readonly P2 Center => new((MinX + MaxX) / 2, (MinY + MaxY) / 2);
+    public void Add(P2 p)
+    {
+        if (p.X < MinX) MinX = p.X; if (p.Y < MinY) MinY = p.Y;
+        if (p.X > MaxX) MaxX = p.X; if (p.Y > MaxY) MaxY = p.Y;
+    }
+    public void Add(Box b) { if (b.IsEmpty) return; Add(b.Min); Add(b.Max); }
+    public readonly Box Inflate(double d) => new(MinX - d, MinY - d, MaxX + d, MaxY + d);
+    public readonly bool Overlaps(Box o, double gap = 0) =>
+        !(o.MinX >= MaxX + gap || o.MaxX <= MinX - gap || o.MinY >= MaxY + gap || o.MaxY <= MinY - gap);
+}
+
+public static class Num
+{
+    /// <summary>Rrumbullakim lart në shumëfish të <paramref name="step"/>.</summary>
+    public static double Up(double v, double step) => Math.Ceiling(v / step - 1e-9) * step;
+    public static double Down(double v, double step) => Math.Floor(v / step + 1e-9) * step;
+    public static double Round(double v, double step) => Math.Round(v / step) * step;
+    public static string Cm(double mm) => Math.Round(mm / 10.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Kuota e nivelit në m me shenjë: +3.20, -0.15, ±0.00.</summary>
+    public static string Level(double mm)
+    {
+        var m = Math.Round(mm / 1000.0, 2);
+        if (Math.Abs(m) < 0.005) return "±0.00";
+        return (m > 0 ? "+" : "") + m.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+    public static string F(double v, string fmt = "0.##") => v.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
+}

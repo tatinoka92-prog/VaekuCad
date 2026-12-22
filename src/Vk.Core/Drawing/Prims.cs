@@ -1,0 +1,252 @@
+namespace Vk.Core.Drawing;
+
+public enum HA { Left, Center, Right }
+public enum VA { Bottom, Middle, Top }
+
+/// <summary>Elementet bazë të vizatimit, në mm letre (fleta). Rendererët: AutoCAD dhe SVG.</summary>
+public abstract record Prim(string Layer)
+{
+    public abstract Prim Move(P2 d);
+    public abstract void Extend(ref Box b);
+}
+
+public sealed record Line(P2 A, P2 B, string Layer) : Prim(Layer)
+{
+    public override Prim Move(P2 d) => this with { A = A + d, B = B + d };
+    public override void Extend(ref Box b) { b.Add(A); b.Add(B); }
+}
+
+/// <summary>Polilinje; Width &gt; 0 = gjerësi konstante (shufrat në plan).</summary>
+public sealed record PLine(IReadOnlyList<P2> Pts, bool Closed, string Layer, double Width = 0) : Prim(Layer)
+{
+    public override Prim Move(P2 d) => this with { Pts = Pts.Select(p => p + d).ToList() };
+    public override void Extend(ref Box b) { foreach (var p in Pts) b.Add(p); }
+}
+
+public sealed record Circle(P2 C, double R, string Layer, bool Fill = false) : Prim(Layer)
+{
+    public override Prim Move(P2 d) => this with { C = C + d };
+    public override void Extend(ref Box b) { b.Add(C - new P2(R, R)); b.Add(C + new P2(R, R)); }
+}
+
+public sealed record Text(P2 At, double H, string S, string Layer, HA Ha = HA.Left, VA Va = VA.Bottom,
+                          double Rot = 0, bool Bold = false) : Prim(Layer)
+{
+    public override Prim Move(P2 d) => this with { At = At + d };
+    /// <summary>Gjerësia e tekstit (Arial, h = lartësia e shkronjës së madhe).</summary>
+    public double Width => TextMetrics.Width(S, H, Bold);
+    public override void Extend(ref Box b)
+    {
+        double w = Width, h = H;
+        double x0 = Ha switch { HA.Left => 0, HA.Center => -w / 2, _ => -w };
+        double y0 = Va switch { VA.Bottom => 0, VA.Middle => -h / 2, _ => -h };
+        foreach (var c in new[] { new P2(x0, y0), new P2(x0 + w, y0), new P2(x0, y0 + h), new P2(x0 + w, y0 + h) })
+            b.Add(At + c.Rot(Rot));
+    }
+}
+
+/// <summary>
+/// Kuotë e drejtuar (aligned) ndërmjet A dhe B; vija e kuotës zhvendoset me Off (mm letre,
+/// pozitive majtas drejtimit A→B). Vlera e shfaqur = gjatësia × Scale, në cm.
+/// </summary>
+public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, string? Override = null) : Prim(Layer)
+{
+    public override Prim Move(P2 d) => this with { A = A + d, B = B + d };
+    public P2 N => (B - A).Unit.Perp;
+    public P2 DA => A + N * Off;
+    public P2 DB => B + N * Off;
+    public string Value => Override ?? Num.Cm((B - A).Len * Scale);
+    public override void Extend(ref Box b) { b.Add(A); b.Add(B); b.Add(DA + N * 3.5); b.Add(DB + N * 3.5); }
+}
+
+/// <summary>Mbushje (SOLID ose model AutoCAD) brenda një konturi të mbyllur.</summary>
+public sealed record Hatch(IReadOnlyList<P2> Boundary, string Layer, string Pattern = "SOLID", double PatScale = 1) : Prim(Layer)
+{
+    /// <summary>Konturat e brendshme (vrimat) që mbushja nuk i mbulon (kolona e zbrazët).</summary>
+    public IReadOnlyList<IReadOnlyList<P2>> Holes { get; init; } = Array.Empty<IReadOnlyList<P2>>();
+    public override Prim Move(P2 d) => this with
+    {
+        Boundary = Boundary.Select(p => p + d).ToList(),
+        Holes = Holes.Select(h => (IReadOnlyList<P2>)h.Select(p => p + d).ToList()).ToList(),
+    };
+    public override void Extend(ref Box b) { foreach (var p in Boundary) b.Add(p); }
+}
+
+/// <summary>Gjerësitë e shkronjave Arial (njësi 1/1000 em); h = lartësia e shkronjës së madhe = 0.716 em.</summary>
+public static class TextMetrics
+{
+    static readonly Dictionary<char, int> Adv = Build();
+
+    static Dictionary<char, int> Build()
+    {
+        var d = new Dictionary<char, int>();
+        void Set(string chars, int w) { foreach (var c in chars) d[c] = w; }
+        Set("0123456789$#_?", 556); Set(" !,.:;/[]\\|·'", 278); Set("()-", 333); Set("+<=>÷±×", 584);
+        Set("ABEKPSVXYËË", 667); Set("CDHNRUÇ", 722); Set("FTZ", 611); Set("GOQØ", 778);
+        Set("I", 278); Set("J", 500); Set("L", 556); Set("M", 833); Set("W", 944);
+        Set("abdeghnopquëø", 556); Set("ckszvxyç", 500); Set("fijlt", 250); Set("r", 333); Set("m", 833); Set("w", 722);
+        Set("%", 889); Set("&", 667); Set("*", 389); Set("–", 556); Set("—", 1000); Set("≥≤", 549); Set("°", 400); Set("²", 333);
+        Set("\"", 355);
+        return d;
+    }
+
+    public static double Width(string s, double h, bool bold = false)
+    {
+        double em = 0;
+        foreach (var c in s) em += Adv.TryGetValue(c, out var w) ? w : 600;
+        return em / 1000.0 * h / 0.716 * (bold ? 1.07 : 1.0);
+    }
+}
+
+/// <summary>Një bllok vizatimi (pamje, tabelë, shënime) me koordinatat e veta.</summary>
+public sealed class Drawing
+{
+    public string Name { get; set; } = "";
+    public List<Prim> Items { get; } = new();
+
+    public Drawing(string name = "") { Name = name; }
+
+    public Box Extents
+    {
+        get { var b = Box.Empty; foreach (var p in Items) p.Extend(ref b); return b; }
+    }
+
+    public T Add<T>(T p) where T : Prim { Items.Add(p); return p; }
+    public void Add(Drawing other, P2 at) { foreach (var p in other.Items) Items.Add(p.Move(at)); }
+    public Drawing Moved(P2 d) { var r = new Drawing(Name); foreach (var p in Items) r.Items.Add(p.Move(d)); return r; }
+    /// <summary>E zhvendos që këndi i poshtëm-majtas i kufirit të jetë në (0,0).</summary>
+    public Drawing Normalized() { var e = Extents; return e.IsEmpty ? this : Moved(new P2(-e.MinX, -e.MinY)); }
+
+    /// <summary>
+    /// Shmang mbivendosjen e teksteve: një tekst që pret një tekst të vendosur më parë zhvendoset
+    /// (lart, pastaj poshtë; tekstet vertikale anash) derisa të lirohet. Numrat brenda rrathëve nuk lëvizen.
+    /// </summary>
+    public int Declutter(double pad = 0.4, int maxSteps = 30)
+    {
+        int moved = 0;
+        var placed = new List<Box>();
+        var centers = Items.OfType<Circle>().Select(c => c.C).ToList();
+        for (int i = 0; i < Items.Count; i++)
+        {
+            if (Items[i] is not Text t) continue;
+            var b = Box.Empty; t.Extend(ref b);
+            bool fixedT = centers.Any(c => (c - t.At).Len < 0.05) || t.Layer is Layers.Title;
+            if (!fixedT && placed.Any(q => q.Overlaps(b, pad)))
+            {
+                bool vert = Math.Abs(Math.Sin(t.Rot)) > 0.5;
+                P2 step = vert ? new P2(t.H * 0.6, 0) : new P2(0, t.H * 0.6);
+                for (int k = 1; k <= maxSteps; k++)
+                {
+                    foreach (var sgn in new[] { 1, -1 })
+                    {
+                        var nt = t with { At = t.At + step * (sgn * k) };
+                        var nb = Box.Empty; nt.Extend(ref nb);
+                        if (placed.Any(q => q.Overlaps(nb, pad))) continue;
+                        Items[i] = nt; b = nb; moved++; goto done;
+                    }
+                }
+            }
+            done:
+            placed.Add(b);
+        }
+        return moved;
+    }
+
+    // ---- ndihmës ----
+    public Line L(P2 a, P2 b, string layer) => Add(new Line(a, b, layer));
+    public PLine Rect(P2 a, P2 b, string layer, double w = 0) =>
+        Add(new PLine(new[] { a, new P2(b.X, a.Y), b, new P2(a.X, b.Y) }, true, layer, w));
+    public Text T(P2 at, double h, string s, string layer = Layers.Text, HA ha = HA.Left, VA va = VA.Bottom, double rot = 0, bool bold = false) =>
+        Add(new Text(at, h, s, layer, ha, va, rot, bold));
+
+    /// <summary>Numri i pozicionit në rreth (①).</summary>
+    public void Bubble(P2 c, int nr, double r = 2.0, string layer = Layers.Bar)
+    {
+        Add(new Circle(c, r, layer));
+        Add(new Text(c, r * 1.05, nr.ToString(), layer, HA.Center, VA.Middle));
+    }
+
+    /// <summary>Shenja e nivelit: trekëndësh + kuota + emri.</summary>
+    public void LevelMark(P2 at, string elev, string name, bool left = true)
+    {
+        double s = 2.2;
+        Add(new PLine(new[] { at, at + new P2(-s / 2, s), at + new P2(s / 2, s) }, true, Layers.Text));
+        Add(new Hatch(new[] { at, at + new P2(-s / 2, s), at + new P2(0, s) }, Layers.Text));
+        double x = left ? -s : s;
+        Add(new Text(at + new P2(x, s + 0.6), 2.2, elev, Layers.Text, left ? HA.Right : HA.Left, VA.Bottom));
+        if (name.Length > 0) Add(new Text(at + new P2(x, -0.8), 1.8, name, Layers.Text, left ? HA.Right : HA.Left, VA.Top));
+    }
+
+    /// <summary>Titulli i pamjes: emri i nënvizuar + shkalla.</summary>
+    public void ViewTitle(P2 at, string title, string scale, double h = 3.5)
+    {
+        var t = Add(new Text(at, h, title, Layers.Title, HA.Left, VA.Bottom, 0, true));
+        double w = t.Width;
+        L(at + new P2(0, -1.0), at + new P2(w, -1.0), Layers.Title);
+        L(at + new P2(0, -1.6), at + new P2(w, -1.6), Layers.Thin);
+        if (scale.Length > 0) Add(new Text(at + new P2(w + 3, 0), h * 0.7, scale, Layers.Text));
+    }
+
+    /// <summary>Rrethi i aksit me emrin (bubble).</summary>
+    public void GridBubble(P2 c, string name, double r = 3.0)
+    {
+        Add(new Circle(c, r, Layers.Grid));
+        Add(new Text(c, r * 0.95, name, Layers.Grid, HA.Center, VA.Middle));
+    }
+}
+
+/// <summary>Shtresat e VAEKU (pamja si në RUBINI: hekuri i kuq, betoni gri).</summary>
+public static class Layers
+{
+    public const string Frame = "VK-KORNIZA";
+    public const string FrameThin = "VK-KORNIZA-HOLLE";
+    public const string Title = "VK-TITUJ";
+    public const string Text = "VK-TEKST";
+    public const string Concrete = "VK-BETON";
+    public const string ConcreteFill = "VK-BETON-MBUSHJE";
+    public const string Bar = "VK-HEKUR";
+    public const string Stirrup = "VK-STAFA";
+    public const string BarThin = "VK-HEKUR-HOLLE";
+    public const string Grid = "VK-AKSE";
+    public const string Dim = "VK-KUOTA";
+    public const string Level = "VK-NIVELE";
+    public const string Table = "VK-TABELA";
+    public const string Thin = "VK-HOLLE";
+    public const string Hidden = "VK-FSHEHUR";
+    public const string Highlight = "VK-THEKSIM";
+    /// <summary>Shufrat gjatësore në prerje: pika të zeza (si te Union Bank).</summary>
+    public const string BarDot = "VK-HEKUR-PRERJE";
+    /// <summary>Profili i çelikut në kolonat çelik–beton: kontura dhe mbushja gri.</summary>
+    public const string Steel = "VK-PROFIL-CELIK";
+    public const string SteelFill = "VK-PROFIL-CELIK-MBUSHJE";
+    public const string SteelHidden = "VK-PROFIL-CELIK-FSHEHUR";
+
+    /// <summary>Emri, ngjyra ACI, RGB, trashësia (mm), tipi i vijës.</summary>
+    public sealed record Def(string Name, short Aci, byte R, byte G, byte B, double Lw, string Ltype);
+
+    public static readonly Def[] All =
+    {
+        new(Frame,        7,   0,   0,   0, 0.50, "Continuous"),
+        new(FrameThin,    7,   0,   0,   0, 0.18, "Continuous"),
+        new(Title,        7,   0,   0,   0, 0.35, "Continuous"),
+        new(Text,         7,   0,   0,   0, 0.18, "Continuous"),
+        new(Concrete,     7,   0,   0,   0, 0.50, "Continuous"),
+        new(ConcreteFill, 254, 240, 238, 235, 0.00, "Continuous"),
+        new(Bar,          14, 133,  0,   0, 0.50, "Continuous"),
+        new(Stirrup,      14, 133,  0,   0, 0.30, "Continuous"),
+        new(BarThin,      14, 133,  0,   0, 0.18, "Continuous"),
+        new(Grid,         8, 110, 110, 110, 0.18, "CENTER"),
+        new(Dim,          7,   0,   0,   0, 0.18, "Continuous"),
+        new(Level,        7,   0,   0,   0, 0.18, "DASHED"),
+        new(Table,        7,   0,   0,   0, 0.25, "Continuous"),
+        new(Thin,         7,   0,   0,   0, 0.13, "Continuous"),
+        new(Hidden,       8, 110, 110, 110, 0.18, "HIDDEN"),
+        new(Highlight,    30, 226, 154, 105, 0.35, "Continuous"),
+        new(BarDot,       7,   0,   0,   0, 0.18, "Continuous"),
+        new(Steel,        250, 51,  51,  51, 0.35, "Continuous"),
+        new(SteelFill,    253, 173, 173, 173, 0.00, "Continuous"),
+        new(SteelHidden,  250, 51,  51,  51, 0.25, "HIDDEN"),
+    };
+
+    public static Def Get(string name) => All.FirstOrDefault(d => d.Name == name) ?? All[3];
+}

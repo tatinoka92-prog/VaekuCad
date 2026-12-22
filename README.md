@@ -1,1 +1,279 @@
-# VaekuCad
+# VAEKU Armimi për AutoCAD
+
+Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
+
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (100 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
+
+## Përmbajtja e dosjes
+
+| Dosja | Çfarë ka |
+|---|---|
+| `src/Vk.Core` | Bërthama, pa AutoCAD: modeli, rregullat EC2/EC8, armimi i kolonave, kontrolli, prerja dhe vizatimi abstrakt i fletëve |
+| `src/Vk.Cad` | Pluginu i AutoCAD-it: komandat, ribbon-i, ikonat, paleta e kontrollit, stilet VK-* dhe vizatimi në DWG |
+| `src/Vk.Preview` | Mjet rreshti komandash që nxjerr fletët në SVG, plus `kontrolli.txt` dhe `prerja.txt`, pa AutoCAD |
+| `revit/vk_cadexport.cs` | Moduli i Revit-it, për `vk_loader`, që shkruan `vk_cad.json` |
+| `tests/Vk.Core.Tests` | Testet |
+| `docs/REFERENCA_UNION_BANK.md` | Analiza e projektit Union Bank HQ: stafat, kolonat, fletët |
+| `docs/shembuj/` | Shembuj të `vk_rregullat.json`, `vk_manual.json` dhe `vk_fletet.json` |
+
+## Ndërtimi dhe instalimi (Windows)
+
+```powershell
+dotnet build VaekuCad.sln -c Release
+dotnet test  tests\Vk.Core.Tests -c Release
+```
+
+**Instalimi si bundle (ngarkohet vetë kur hapet AutoCAD):**
+
+1. Krijo dosjen `%APPDATA%\Autodesk\ApplicationPlugins\VaekuCad.bundle\Contents`.
+2. Kopjo `src\Vk.Cad\bin\Release\net8.0-windows\bundle\PackageContents.xml` te `VaekuCad.bundle\`.
+3. Kopjo `VaekuCad.dll` dhe `Vk.Core.dll` nga `src\Vk.Cad\bin\Release\net8.0-windows\` te `VaekuCad.bundle\Contents\`.
+4. Rinis AutoCAD-in. Del skeda **VAEKU Armimi**.
+
+**Ngarkim i përkohshëm:** `NETLOAD` → `VaekuCad.dll`. Nëse ribbon-i nuk shfaqet, jep `VKRIBBON`.
+
+## Rrjedha e punës
+
+1. **Revit.** Eksporto modelin me armimin 3D në `vk_cad.json`:
+   ```csharp
+   var c = VkLoad.Check("vk_cadexport"); if (!c.StartsWith("OK")) return c;
+   return VkLoad.Run(new[]{"vk_cadexport"}, "VkCad.Export", app, D + "\\cad\\vk_cad.json") + "";
+   ```
+2. **MIDAS.** Ka dy rrugë:
+   - `VKMIDAS` shkarkon tabelat nga API-ja në dosjen `raw`. Çelësi lexohet nga `.env` (`MAPI_KEY`) dhe nuk shfaqet asnjëherë.
+   - Ose përdor dosjen `raw` që ke shkarkuar më parë.
+3. **AutoCAD.**
+   1. `VKIMPORT`: zgjidh Revit, MIDAS ose të dyja. Pluginu armon kolonat që nuk kanë armim nga Revit dhe kontrollon gjithçka.
+   2. Butonat e elementeve (Kolona, Trarë, Mure, Soleta, Themele) tregojnë cilat elemente kalojnë dhe cilat jo.
+   3. `VKHEKUR`: fut vetë hekurin e një kolone. Pluginu e kontrollon menjëherë.
+   4. `VKFLETA` dhe `VKKOLONA`: zgjidh formatin, pastaj vizato fletët K-K.
+   5. `VKPRERJA`: plani i prerjes K-PR-01.
+
+Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me dosjen `raw` të MIDAS-it.
+
+## Komandat dhe ikonat (skeda "VAEKU Armimi")
+
+**Paneli "Të dhënat"**
+
+| Ikona | Komanda | Çfarë bën |
+|---|---|---|
+| Import | `VKIMPORT` | Ngarkon `vk_cad.json` dhe/ose `raw`, armon kolonat pa armim dhe kontrollon të gjitha elementet |
+| MIDAS | `VKMIDAS` | Shkarkon tabelat nga MIDAS (API) |
+| Info | `VKINFO` | Përmbledhje: numri i elementeve, betoni, çeliku, klasa, mbivendosja Ø20, formati |
+| Stil | `VKSTIL` | Krijon shtresat VK-*, tekstet dhe kuotat VK-1-10 … VK-1-100 |
+
+**Paneli "Elementet"**
+
+| Ikona | Komanda | Çfarë bën |
+|---|---|---|
+| Kolona | `VKKOLONA` | Armimi i kolonave dhe fletët K-K. Pyet për formatin (Enter = i ruajturi) |
+| Tra | `VKTRA` | Kontrolli i trarëve |
+| Mur | `VKMUR` | Kontrolli i mureve |
+| Soletë | `VKSOLETE` | Kontrolli i soletave |
+| Themel | `VKTHEMEL` | Kontrolli i themeleve |
+| Shkallë | `VKSHKALLE` | Ende jo: shkallët nuk vijnë në eksportin e Revit-it |
+
+**Paneli "Kontrolli"**
+
+| Ikona | Komanda | Çfarë bën |
+|---|---|---|
+| Kontrollo | `VKKONTROLLO` | Kontrollon të gjitha elementet, shkruan `kontrolli.txt` dhe `kontrolli.csv` dhe hap paletën |
+| Hekur me dorë | `VKHEKUR` | Fut hekurin e një kolone (shih më poshtë) |
+
+**Paneli "Prodhimi"**
+
+| Ikona | Komanda | Çfarë bën |
+|---|---|---|
+| Prerja | `VKPRERJA` | Plani i prerjes nga shufrat 12 m: fleta K-PR-01 dhe `prerja.txt` |
+| Fleta | `VKFLETA` | Formati i fletës: për të gjitha, ose veçmas për një markë |
+
+`VKNDIHME` jep listën e komandave në rreshtin e komandave.
+
+## Kontrolli: kalon apo nuk kalon, dhe sa duhet
+
+Çdo element (çdo kolonë për çdo kat, çdo tra, mur, soletë dhe themel) merr një nga tre statuset:
+
+- **KALON**: jepet edhe rezerva, p.sh. "mjafton (rezervë 12%)".
+- **NUK KALON**: jepet çfarë duhet, p.sh. "mungojnë 492 mm² ≈ 3Ø16; stafa Ø8/12.5 në zonat kritike".
+- **PA ARMIM**: jepet sa duhet vënë, p.sh. "duhet sipër As ≥ 394 mm² (p.sh. 2Ø16)".
+
+Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfishtë mbi një rresht të çon te elementi në vizatim. Hapja e rreshtit tregon çdo kontroll me vlerën, kufirin dhe nenin e Eurokodit.
+
+**Kolonat**
+
+| Kontrolli | Kufiri |
+|---|---|
+| As ≥ As,nev (MIDAS) | — |
+| ρ | 1% … 4% |
+| Shufra për faqe (drejtkëndësh) / në çdo qoshe (poligon, L/T/+) / numri (rreth, ovale) | ≥ 3 / EC2 9.5.2(4) / ≥ 6 |
+| Hapësira e lirë | ≥ max(Ø, 25) |
+| Largësia e shufrave të mbajtura | ≤ 200 (DCM) / 150 (DCH) |
+| Shufrat jo të mbajtura | ≤ 150 mm nga një e mbajtur |
+| Hapi i stafave, zona kritike | DCM: min(b0/2, 175, 8dbL); DCH: min(b0/3, 125, 6dbL) |
+| Hapi i stafave jashtë zonës kritike | min(20Ø, b, 400); ×0.6 te mbivendosja |
+| Hapi i stafave në mbivendosje (mbi soletë, gjithë gjatësia) | ≤ min(h/4; 100 mm), EC8 5.6.3(3)c |
+| Stafa në mbivendosje | një degë Ast ≥ s·dbL/50, EC8 5.6.3(4) |
+| ωwd | ≥ 0.08 DCM / 0.12 DCH |
+| νd = NEd/(Ac·fcd) (NEd nga MIDAS) | ≤ 0.65 DCM / 0.55 DCH |
+| Ngujimi i plotë (te baza DCM, kudo DCH) | α·ωwd ≥ 30·μφ·νd·εsy,d·bc/b0 − 0.035 |
+| Kolonë e fortë – tra i dobët (jo kati i fundit) | ΣMRc ≥ 1.3·ΣMRb, EC8 4.4.2.3 |
+| Prerja nga kapaciteti | VRd ≥ γRd·ΣMRc·min(1, ΣMRb/ΣMRc)/lcl, EC8 5.4.2.3 |
+| Stafat në nyje | si zona kritike; trarë nga 4 anët → ×2 ≤ 150 mm (EC8 5.4.3.3) |
+| DCH | Ø stafe ≥ 0.4·dbL; lcr ×1.5 në dy katet e poshtme; nyjet Vjhd dhe Ash (EC8 5.5.3.3) |
+| Mbivendosja me katin sipër (edhe ankerat te reduktimet) | l0 = α6·lbd |
+| Kthesa jashtë nyjes: forca anësore kundrejt stafave | EC2 9.5.3(5) |
+| Kapiteli: shufra të pjerrëta + stafa; perimetri i shpimit u1 | EC2 6.4.2 (informacion) |
+| Ankorimi në themel dhe në majë | — |
+| Gjatësia e shufrës | ≤ 12 m |
+| Asw/s nga MIDAS | — |
+
+**Trarët:**
+- As sipër dhe poshtë në I/M/J kundrejt MIDAS;
+- As,min = max(0.26 fctm/fyk, 0.0013)·b·d;
+- As,max;
+- armimi i shtypur ≥ 0.5 × i tërhequri në zonat kritike;
+- hapi i stafave në zonën kritike dhe në mes;
+- Asw/s.
+
+**Muret:**
+- ρv ≥ 0.2%;
+- sv ≤ min(3t, 400);
+- horizontalet ≥ max(25% vert., 0.1%), me hap ≤ 400.
+
+**Soletat dhe themelet:**
+- As/m në çdo drejtim dhe shtresë kundrejt As,min dhe MIDAS;
+- hapi kryesor ≤ min(3h, 400);
+- hapi i dytë ≤ min(3.5h, 450).
+
+## Hekuri me dorë (`VKHEKUR`)
+
+1. Zgjidh kolonën. Mund të japësh markën (`K1`), aksin (`B/3`) ose `*`.
+2. Zgjidh katin, ose `*` për të gjitha katet.
+3. Shkruaj hekurin gjatësor dhe stafat. Shkrimet që pranohen:
+
+| Shkrimi | Kuptimi |
+|---|---|
+| `12Ø20` | 12 shufra Ø20, të ndara sipas b/h, të paktën 3 për faqe |
+| `4x3Ø20` | 4 shufra në faqen b, 3 në faqen h |
+| `Ø20 4x3` | njësoj si `4x3Ø20` |
+| `Ø8/10/15` | stafa Ø8: hapi 10 cm në zonën kritike, 15 cm në mes |
+| `Ø8/10` | stafa Ø8 me hap 10 cm kudo |
+
+Pranohen edhe `%%C`, `FI`, `Φ`, `ø` dhe `D` në vend të `Ø`, dhe presja në vend të pikës.
+
+Hekuri ruhet në `vk_manual.json` (shembulli: `docs/shembuj/vk_manual.json`), kolona riarmohet dhe kontrollohet menjëherë. Elementet me hekur të futur me dorë shënohen "(dorë)". Kur dy specifikime përputhen, fiton i fundit.
+
+## Prerja e hekurave (`VKPRERJA`)
+
+- Copat e çdo diametri priten nga shufrat 12 m me një algoritëm që minimizon firon: procedura sekuenciale heuristike me knapsack.
+- Skemat e njëjta bashkohen, p.sh. "120× 2×4.21 + 3.47".
+- Mbetjet ≥ 1 m numërohen veçmas, si "të ripërdorshme". **Firo** quhet vetëm ajo nën 1 m.
+- Fleta K-PR-01 ka:
+  - tabelën (Ø, herë, skema, mbetja, pozicionet);
+  - skicën e shufrës 12 m për çdo skemë;
+  - totalin në kg.
+
+Në projektin demo, firoja doli 95 kg (0.8%).
+
+## Fletët
+
+- **Formati.**
+  - `Auto` zgjedh fletën më të vogël që e mban përmbajtjen: A2 → A1 vertikal → A0 vertikal.
+  - Shkallët shkojnë në çifte, që kolona dhe prerjet të jenë në harmoni: pamja 1:50 me prerjet 1:20 (ose 1:25). Kur kolona nuk nxë në lartësi, kalon në 1:75 me prerjet 1:20 ose 1:25. Pamja 1:100 përdoret vetëm në A0 vertikal.
+  - Me `VKFLETA` zgjedh vetë formatin, për të gjitha fletët ose veçmas për një markë, dhe shkallën e prerjeve. Zgjedhja ruhet në `vk_fletet.json`.
+  - Kur përmbajtja nuk hyn në formatin e zgjedhur, pluginu të njofton.
+- **Faqosja e fletës së kolonës (K-K): rrjet i balancuar.**
+  - Shtylla majtas: pamja e kolonës lart. Tabela ELEMENTI është poshtë saj, kështu shtylla mbushet nga lart deri poshtë. Kur kolona është shumë e lartë, pamja zë gjithë lartësinë dhe ELEMENTI kalon djathtas.
+  - Pamja tregon kuotat, soletën, kapitelin/pllakën, shufrat sipas kateve në korsi, zonat e stafave dhe shenjat e prerjeve. Te grupi i kateve, shenja e prerjes vihet në katin e mesit.
+  - Shtylla djathtas: prerjet nga lart poshtë, të shpërndara njëtrajtësisht në gjithë lartësinë, që hapësira e lirë të ndahet barabar.
+    - Pranë çdo prerjeje: skicat e stafave **në të njëjtën shkallë me prerjen**, me krahët e kuotuar në cm, grepin dhe "(n) StØ8 L=…".
+    - Në prerje: shufrat si pika, legjenda dhe "StØd/hapat".
+  - Rreshti i fundit djathtas: TABELA PËRMBLEDHËSE | VENDNDODHJA.
+  - Shënimet (SHËNIME) janë në brezin e titullit.
+- **Pozicionet fikse.** Në çdo fletë të të njëjtit format, KOLONA, TABELA PËRMBLEDHËSE dhe VENDNDODHJA zënë saktësisht të njëjtin vend. ELEMENTI dhe prerjet nisin në të njëjtën X.
+- **Pa mbivendosje.** Tekstet që mbivendosen zhvendosen vetë. Numrat në rrathë dhe titujt nuk lëvizin.
+- **Korsi të baraslarguara.** Shufrat e çdo kati vizatohen në korsi me hap të njëjtë pranë kolonës.
+- **Ngjyrat, si te Union Bank.**
+  - Hekuri: e kuqe e errët 133,0,0.
+  - Betoni: gri e lehtë.
+  - Shufrat në prerje: pika të zeza.
+  - Vijat e kuotave: me ndërprerje.
+
+## Rregullat (EC2 / EC8, mënyra shqiptare)
+
+**Materialet dhe klasa.** Klasa DCM, ose DCH me `"class": "DCH"`. Betoni dhe çeliku merren nga projekti, përndryshe C30/37 dhe B500C.
+
+**Diametrat.**
+- Kolonat: Ø18/20/22, me Ø25/28 vetëm kur këto nuk mjaftojnë.
+- Trarët: Ø16/18/20.
+- Stafat: Ø8.
+- Muret: Ø12 në trup.
+
+**Shufrat gjatësore të kolonave.**
+- Ndërpriten në çdo kat dhe mbivendosen me kthesë 1:6.
+- Mbivendosja llogaritet sipas EC2 8.7.3 me α6 = 1.5, e rrumbullakosur në 50 mm. Për shembull, me C30/37: Ø18 → 1000 mm, Ø20 → 1100 mm.
+- Me `"lapFactor": 50` kalon në 50Ø fikse.
+
+**Format e kolonave** (katalogu dhe rregullat: `docs/KOLONAT_MODELET.md`).
+- Format që armon: drejtkëndësh, rreth, ovale, gjashtë- dhe tetëkëndësh, L, T, +, U, L me kënd jo 90° (60°, 120°, 135°…), poligon i çfarëdoshëm, **kolona e zbrazët**, **çelik–beton** (HEA/HEB/IPE, EN 1994), **rreth me spirale** dhe **kolona mbi tra transferues** (shih `docs/KOLONAT_MODELET.md` §4a).
+- **L me kënd jo 90°:** çdo krah ka stafën e vet në formë trapezi (α dhe 180° − α); stafat kryqëzohen te qoshja e brendshme. Në prerje dhe në skicat e stafave shkruhen gradët.
+- **Reduktimet në kat:**
+  - Zhvendosje e faqes ≤ 75 mm → kthesë 1:6.
+  - Më shumë se 75 mm, ose ndryshim forme → shufrat poshtë mbyllen në nyje me grep, dhe kati sipër merr ankera (l0 poshtë + l0 sipër, ose me këmbë në soletë kur dalin jashtë kolonës poshtë).
+  - Kthesa jashtë nyjes kontrollohet për forcën anësore (EC2 9.5.3(5)); stafat dendësohen.
+- **Kapiteli dhe pllaka e trashësimit:**
+  - Shufra të pjerrëta Ø12/20 të ankoruara në kolonë.
+  - Stafa me përmasa që ndryshojnë, çdo 15 cm.
+  - Kontrolli i perimetrit të shpimit u1 dhe shënimi EC8 për soletën pa trarë (element sekondar).
+
+**Seksioni i kolonës.**
+- Të paktën 3 shufra për faqe (drejtkëndësh); shufër në çdo qoshe (poligon, L/T/+); ≥ 6 shufra (rreth, ovale).
+- ρ midis 1% dhe 4%.
+- Zgjidhet seksioni me As më të vogël që plotëson kërkesat.
+
+**Stafat.**
+- Vetëm të mbyllura, me grep 135°/10Ø.
+- Stafat e brendshme mbajnë çiftet e shufrave të mesit; me 3×3 shufra përdoret stafa rombike.
+- Asnjë shufër e mbajtur s'është më larg se 200 mm (DCM) ose 150 mm (DCH) nga tjetra.
+- Zona kritike:
+  - DCM: lcr = max(hc, lcl/6, 450).
+  - DCH: lcr = max(1.5hc, lcl/6, 600).
+  - Kur lcl/hc < 3, e gjithë kolona trajtohet si zonë kritike.
+- Stafa e parë vihet 50 mm nga soleta (praktikë, si te trarët).
+- Mbivendosja mbi soletë merr zonën e vet të stafave: nga soleta deri ku mbarojnë shufrat e katit poshtë (ose ankerat), me hap ≤ min(h/4; 100 mm) dhe Ast ≥ s·dbL/50 (EC8 5.6.3). P.sh. 60x60 me Ø25 poshtë: Ø8/10 në 155 cm; L me krahë 30 cm: Ø8/7.5.
+
+**Sizmika dhe projektimi me kapacitet** (kur MIDAS jep NEd; trarët me hekur nga Revit ose me As,nev nga MIDAS).
+- νd = NEd/(Ac·fcd) ≤ 0.65 (DCM) / 0.55 (DCH).
+- Ngujimi i plotë α·ωwd ≥ 30·μφ·νd·εsy,d·bc/b0 − 0.035 te baza (DCM) ose në çdo zonë kritike (DCH): pluginu ul hapin ose kalon në Ø10 derisa të plotësohet. μφ = 2q0 − 1, me q0 = 3.9 (DCM) / 5.85 (DCH) kur s'jepet `"q0"`; ×1.5 me çelik B500B.
+- Kolonë e fortë – tra i dobët: ΣMRc ≥ 1.3·ΣMRb në çdo nyje (jo në katin e fundit). MRc llogaritet nga prerja me N (bllok drejtkëndor, εcu = 0.0035); MRb = As·fyd·0.9d. Kur nuk plotësohet, pluginu shton hekur te kolona poshtë ose sipër nyjes (asaj me ρ më të vogël), deri në ρ = 4%.
+- Prerja nga kapaciteti: VEd = γRd·ΣMRc·min(1, ΣMRb/ΣMRc)/lcl (γRd = 1.1 DCM / 1.3 DCH); hapi në zonat kritike ulet që VRd,s ≥ VEd.
+- Nyjet: stafat vazhdojnë me hapin e zonës kritike; kur trarët hyjnë nga katër anët dhe janë të gjerë sa ¾ e kolonës, hapi dyfishohet deri në 150 mm. DCH: Vjhd dhe Ash në nyje.
+- DCH: Ø stafe ≥ 0.4·dbL (Ø10 për Ø22+), zona kritike ×1.5 në dy katet e poshtme.
+
+**Ankorimi.**
+- Këmba në themel dhe kthimi në majë: max(15Ø, 300).
+- Kontrollohen kundrejt lbd (EC2 8.4.4, α1 = 0.7).
+
+**Gjatësia e shufrës:** ≤ 12 m, me numra fiks: çdo shufër dhe stafë del shumëfish i 5 cm (420, 425, 430…, jo 421 apo 432).
+- Te shufrat gjatësore, diferenca (< 5 cm) shtohet te mbivendosja sipër, te krahu i kthimit ose te këmba. Kështu mbivendosja dhe ankorimi vetëm rriten.
+- Te stafat, diferenca shkon te grepat.
+- Hapi ndryshohet me `"lengthStep"` te `vk_rregullat.json`.
+
+Të gjitha vlerat mund të ndryshohen me `vk_rregullat.json` pranë `vk_cad.json` (shembulli: `docs/shembuj/vk_rregullat.json`).
+
+## Pamja paraprake pa AutoCAD
+
+```bash
+dotnet run --project src/Vk.Preview -- demo [--kate 11] dalja/          # projekti demo (me numrin e kateve)
+dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
+dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
+```
+
+Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.csv` dhe `prerja.txt`. Nëse në dosjen e daljes ka `vk_manual.json`, merret edhe hekuri me dorë.
+
+## Çfarë mbetet
+
+- Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
+- Fletët për trarët (K-B), muret (K-M), soletat (K-S) dhe themelet (K-TH). Tani për tani këto elemente vetëm kontrollohen.
+- Shkallët: duhen shtuar në eksportin e Revit-it.
+- Hekuri me dorë për trarë, mure dhe soleta. Tani pranohet vetëm për kolonat.

@@ -1,0 +1,7 @@
+// vk_fletet.json – formati i fletëve (VKFLETA e shkruan vetë).
+// format: Auto, A3V, A2, A1V, A0V, A3, A2H, A1, A0;  sectionScale: 10, 20, 25 ose null.
+{
+  "format": "A2",
+  "sectionScale": 10,
+  "perMark": { "K3": "A1V" }
+}
