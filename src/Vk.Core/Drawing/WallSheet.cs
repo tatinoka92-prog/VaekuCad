@@ -322,11 +322,11 @@ public static partial class WallSheet
         why = null;
         var a = f.Area;
         var res = new Drawing();
-        // vendndodhja ("foot") rri gjithmonë në fund të fletës, majtas; blloqet e tjera mbushin sipër saj
+        // vendndodhja ("foot") rri gjithmonë në cepin poshtë djathtas (Urimi); blloqet e tjera mbushin sipër saj
         if (foot is not null)
         {
             var fe = foot.Extents;
-            res.Add(foot, new P2(a.MinX - fe.MinX, a.MinY - fe.MinY));
+            res.Add(foot, new P2(a.MaxX - fe.MaxX, a.MinY - fe.MinY));
             a = new Box(a.MinX, a.MinY + fe.H + Gap, a.MaxX, a.MaxY);
         }
         // kolona djathtas: blloqet anësore njëri nën tjetrin

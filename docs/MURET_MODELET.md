@@ -163,7 +163,7 @@ Merret nga projekti i studios "Objekt shërbimi dhe banimi 7–8 kate me 2 kate 
 
 Kontrolli: kur përdoret opsioni `wallHorHoops`, stafa e mbyllur numërohet si një shufër në secilën faqe (As horizontal i dy faqeve).
 
-Fletët: prerjet në plan janë gjithmonë 1:25; fleta mbushet me prerje me radhë dhe pastaj vazhdon fleta tjetër; vendndodhja rri gjithmonë në fund të fletës.
+Fletët: prerjet në plan janë gjithmonë 1:25; fleta mbushet me prerje me radhë dhe pastaj vazhdon fleta tjetër; vendndodhja rri gjithmonë në cepin poshtë djathtas të fletës.
 
 ## 10. Mënyra e armimit si te projekti i referencës "Objekti D" (dhjetor 2026)
 
@@ -201,7 +201,7 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
 
 - Pamja 1:50 zë gjithë lartësinë e fletës dhe e përcakton formatin (A3V → A2 → A1V → A0V); shkalla nuk zvogëlohet për ta futur në fletë më të vogël.
 - Një prerje për çdo kat (muret, kafazi, kolonat), jo "KATI 1 ÷ KATI 5".
-- Fletët e prerjeve në plan janë horizontale: A2 horizontal ose A1, ai me më pak letër (pastaj me më pak fletë); prerjet krah për krah, vendndodhja në fund.
+- Fletët e prerjeve në plan janë horizontale: A2 horizontal ose A1, ai me më pak letër (pastaj me më pak fletë); prerjet krah për krah, vendndodhja në cepin poshtë djathtas.
 - Kafazi me dy ashensorë: muri ndarës takon murin jugor dhe verior në trup (T). Te çdo T ka element skajor me stafa të mbyllura; horizontalet e murit ndarës thyhen brenda tij. Etiketa "Ø12/20" e trupit vihet në mes të pjesës më të gjatë të trupit, larg T-ve.
 
 ## Si i njeh pluginu muret

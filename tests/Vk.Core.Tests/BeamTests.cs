@@ -304,34 +304,39 @@ public class BeamTests
     }
 
     [Fact]
-    public void VeryLongBeamStaysOnOneSheetOrContinuesOnTheNext()
+    public void VeryLongBeamContinuesOnTheNextA1()
     {
         var p = Demo.LongBeam(12);
         var log = new List<string>();
         Pipeline.Detail(p, R, log);
         var g = Beams.Group(Beams.Lines(p)).First(x => x.Rep.Spans.Count == 12);
-        // 12 hapësira × 6 m: gjashtë rreshta njëri nën tjetrin, në një fletë (Urimi: trau në një fletë)
+        // 12 hapësira × 6 m: gjashtë rreshta njëri nën tjetrin
         Assert.Equal(6, BeamSheet.Rows(g.Rep, 2).Count);
+        // Urimi: formati më i madh A1; trau vazhdon në fletët pasuese, rreshtat sa më njëlloj (3 + 3)
+        Assert.Equal("A1", R.BeamSheetMax);
         var sheets = Pipeline.BeamSheets(p, R, log);
-        var one = sheets.Single(s => s.Content.Items.OfType<Text>().Any(t => t.S.StartsWith($"ARMIMI I TRAUT {g.Mark} ")));
-        Assert.Empty(one.Warnings);
-        Assert.DoesNotContain("PJESA", one.Title);
-        // kur formati më i madh është A1, trau vazhdon në fletën tjetër (rreshtat ndahen te një aks)
-        var r1 = new Urim { BeamSheetMax = "A1" };
-        var sheets1 = Pipeline.BeamSheets(p, r1, log);
-        var parts = sheets1.Where(s => s.Title.StartsWith($"ARMIMI I TRAUT {g.Mark} – PJESA")).ToList();
-        Assert.True(parts.Count >= 2);
-        Assert.Equal(Enumerable.Range(1, parts.Count).Select(i => $"ARMIMI I TRAUT {g.Mark} – PJESA {i}/{parts.Count}"), parts.Select(s => s.Title));
-        Assert.All(parts, s => { Assert.Empty(s.Warnings); Assert.True(s.Format.W <= Formats.A1.W + 1); });
-        for (int i = 1; i < parts.Count; i++) Assert.Equal(sheets1.IndexOf(parts[i - 1]) + 1, sheets1.IndexOf(parts[i]));
+        Assert.All(sheets, s => Assert.True(s.Format.W <= Formats.A1.W + 1, $"{s.Code}: {s.Format.Name}"));
+        var parts = sheets.Where(s => s.Title.StartsWith($"ARMIMI I TRAUT {g.Mark} – PJESA")).ToList();
+        Assert.Equal(2, parts.Count);
+        Assert.Equal(new[] { $"ARMIMI I TRAUT {g.Mark} – PJESA 1/2", $"ARMIMI I TRAUT {g.Mark} – PJESA 2/2" }, parts.Select(s => s.Title));
+        Assert.All(parts, s => { Assert.Empty(s.Warnings); Assert.Contains(s.Format, new[] { Formats.A2H, Formats.A1 }); });
+        Assert.Equal(sheets.IndexOf(parts[0]) + 1, sheets.IndexOf(parts[1]));
         var t1 = parts[0].Content.Items.OfType<Text>().Select(t => t.S).ToList();
         var t2 = parts[1].Content.Items.OfType<Text>().Select(t => t.S).ToList();
         Assert.Contains(t1, t => t.Contains("fleta tjetër"));
         Assert.Contains(t2, t => t.Contains("fleta e mëparshme"));
-        Assert.Contains(t1, t => t.StartsWith("ELEMENTI – " + g.Mark + $", pjesa 1/{parts.Count}"));
+        Assert.Contains(t1, t => t.StartsWith("ELEMENTI – " + g.Mark + ", pjesa 1/2"));
+        // rreshtat sa më njëlloj: tre në secilën pjesë (dy ndarje rreshtash brenda fletës, pra "vazhdon poshtë" te rreshtat 1 e 2)
+        Assert.Equal(t1.Count(t => t.Contains("vazhdon poshtë")) > 0, t2.Count(t => t.Contains("vazhdon poshtë")) > 0);
+        Assert.Equal(parts[0].Format, parts[1].Format);
         // hekuri numërohet një herë: pesha e pjesëve = pesha e gjithë trarit
         double whole = g.Positions.Sum(ps => ps.PerElement * ps.Length / 1000 * Urim.KgPerM(ps.Dia)) * g.Count;
         Assert.InRange(parts.Sum(TotalKg), whole * 0.99, whole * 1.01);
+        // me A0 i gjithë trau në një fletë
+        var sheets0 = Pipeline.BeamSheets(p, new Urim { BeamSheetMax = "A0" }, log);
+        var one = sheets0.Single(s => s.Content.Items.OfType<Text>().Any(t => t.S.StartsWith($"ARMIMI I TRAUT {g.Mark} ")));
+        Assert.Empty(one.Warnings);
+        Assert.DoesNotContain("PJESA", one.Title);
     }
 
     [Fact]

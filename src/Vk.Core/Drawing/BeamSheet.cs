@@ -100,7 +100,7 @@ public static class BeamSheet
     /// <summary>Formati më i madh i fletëve të trarëve nga rregullat ("A1", "A2H", "A2 horizontal" …).</summary>
     static SheetFormat MaxFormat(Urim r)
     {
-        string n = (r.BeamSheetMax ?? "A0").Trim().ToUpperInvariant().Replace(" HORIZONTAL", "H");
+        string n = (r.BeamSheetMax ?? "A1").Trim().ToUpperInvariant().Replace(" HORIZONTAL", "H");
         if (n == "A2") n = "A2H";
         return Formats.HOR.FirstOrDefault(f => f.Name.ToUpperInvariant().Replace(" HORIZONTAL", "H") == n) ?? Formats.A0;
     }
@@ -130,19 +130,33 @@ public static class BeamSheet
         return res;
     }
 
-    /// <summary>Trau që nuk nxë as në formatin më të madh: rreshtat ndahen në fletë pasuese, sa më shumë rreshta për fletë.</summary>
+    /// <summary>
+    /// Trau që nuk nxë as në formatin më të madh: rreshtat ndahen në fletë pasuese. Numri i fletëve nga mbushja sa më e madhe;
+    /// pastaj rreshtat ndahen sa më njëlloj (p.sh. 3 + 3, jo 4 + 2), që çdo fletë të dalë e mbushur.
+    /// </summary>
     static List<Item> SplitSheets(VkProject p, List<BeamLine> all, Item it, Urim r, SheetFormat[] fmts)
     {
         var big = new[] { fmts[^1] };
-        var parts = new List<(int A, int B)>();
-        int a = 0;
-        while (a < it.Rows.Count)
+        int n = it.Rows.Count;
+        bool Fits(int a, int b) => Make(p, all, new() { Part(it, a, b, a == 0 ? 1 : 2, 3) }, r, big).Warnings.Count == 0;
+        var greedy = new List<(int A, int B)>();
+        int a0 = 0;
+        while (a0 < n)
         {
-            int b = a;
-            while (b + 1 < it.Rows.Count && Make(p, all, new() { Part(it, a, b + 1, a == 0 ? 1 : 2, 3) }, r, big).Warnings.Count == 0) b++;
-            parts.Add((a, b));
-            a = b + 1;
+            int b = a0;
+            while (b + 1 < n && Fits(a0, b + 1)) b++;
+            greedy.Add((a0, b));
+            a0 = b + 1;
         }
+        int m = greedy.Count;
+        var even = new List<(int A, int B)>();
+        for (int k = 0, a = 0; k < m; k++)
+        {
+            int size = n / m + (k < n % m ? 1 : 0);
+            even.Add((a, a + size - 1));
+            a += size;
+        }
+        var parts = even.All(q => Fits(q.A, q.B)) ? even : greedy;
         return parts.Select((q, k) => Part(it, q.A, q.B, k + 1, parts.Count)).ToList();
     }
 
@@ -155,7 +169,7 @@ public static class BeamSheet
 
     /// <summary>
     /// Fleta për një ose disa trarë, si Objekti D (K.30/K.31): majtas pamjet 1:50 njëra nën tjetrën; në mes prerjet 1:20
-    /// (numëruar në vazhdim për gjithë fletën) dhe specifikimi i stafave, vendndodhja në fund; djathtas tabelat.
+    /// (numëruar në vazhdim për gjithë fletën) dhe specifikimi i stafave; djathtas tabelat, vendndodhja në cepin poshtë djathtas.
     /// Formati më i vogël nga <paramref name="fmts"/> ku nxë gjithçka.
     /// </summary>
     static Sheet Make(VkProject p, List<BeamLine> all, List<Item> items, Urim r, SheetFormat[] fmts)
@@ -192,28 +206,30 @@ public static class BeamSheet
         {
             var a = f.Area;
             string? why = null;
-            // ---- djathtas: tabelat në kolona nga e djathta, njëra nën tjetrën
+            // ---- djathtas: tabelat në kolona nga e djathta, njëra nën tjetrën; vendndodhja gjithmonë në cepin poshtë djathtas
             var tabs = items.SelectMany(t => Tables(t.G, t.Part, f)).ToList();
+            var key = KeyPlan(p, all, items.Select(t => (t.G, t.Part.S0, t.Part.S1)).ToList(), Math.Max(tabs.Max(b => b.Extents.W), 100), 90);
+            var ke = key.Extents;
+            double colH = a.H - ke.H - Gap;
             var cols = new List<List<Drawing>> { new() };
             double h = 0;
             foreach (var b in tabs)
             {
                 double bh = b.Extents.H;
-                if (cols[^1].Count > 0 && h + Gap + bh > a.H + 0.5) { cols.Add(new()); h = 0; }
+                if (cols[^1].Count > 0 && h + Gap + bh > colH + 0.5) { cols.Add(new()); h = 0; }
                 h += (cols[^1].Count > 0 ? Gap : 0) + bh;
                 cols[^1].Add(b);
-                if (bh > a.H + 0.5) why = "tabela nuk nxë në lartësi";
+                if (bh > colH + 0.5) why = "tabela nuk nxë në lartësi";
             }
-            double rightW = cols.Sum(c => c.Max(b => b.Extents.W)) + Gap * (cols.Count - 1);
-            // ---- në mes: prerjet, stafat, vendndodhja
+            double rightW = Math.Max(cols.Sum(c => c.Max(b => b.Extents.W)) + Gap * (cols.Count - 1), ke.W);
+            // ---- në mes: prerjet dhe stafat
             double midW = a.W - leftW - rightW - 2 * Gap;
             double midMin = Math.Max(Math.Max(secW, skW), 60);
             if (midW < midMin - 0.5) why ??= "pamja e trarit nuk nxë në gjerësi";
             midW = Math.Max(midW, midMin);
             var grid = Grid(secs, midW);
             var stir = StirrupBlock(sk, midW);
-            var key = KeyPlan(p, all, items.Select(t => (t.G, t.Part.S0, t.Part.S1)).ToList(), Math.Min(150, midW), 95);
-            double midH = (grid?.Extents.H ?? 0) + (stir is null ? 0 : stir.Extents.H + Gap) + key.Extents.H + Gap;
+            double midH = (grid?.Extents.H ?? 0) + (stir is null ? 0 : stir.Extents.H + Gap);
             if (midH > a.H + 0.5) why ??= "prerjet nuk nxënë në lartësi";
             if (leftH > a.H + 0.5) why ??= "pamja e trarit nuk nxë në lartësi";
 
@@ -242,14 +258,13 @@ public static class BeamSheet
                 xr -= cw + Gap;
             }
             // në mes: e qendërzuar në brezin e lirë ndërmjet pamjeve dhe tabelave
-            double band0 = a.MinX + leftW + Gap, band1 = xr;
-            double cwMid = Math.Max(Math.Max(grid?.Extents.W ?? 0, stir?.Extents.W ?? 0), key.Extents.W);
+            double band0 = a.MinX + leftW + Gap, band1 = Math.Min(xr, a.MaxX - rightW - Gap);
+            double cwMid = Math.Max(grid?.Extents.W ?? 0, stir?.Extents.W ?? 0);
             double xm = band0 + Math.Max(0, (band1 - band0 - cwMid) / 2);
             double ym = a.MaxY;
             if (grid is not null) { var e = grid.Extents; content.Add(grid, new P2(xm - e.MinX, ym - e.MaxY)); ym -= e.H + Gap; }
             if (stir is not null) { var e = stir.Extents; content.Add(stir, new P2(xm - e.MinX, ym - e.MaxY)); }
-            var ke = key.Extents;
-            content.Add(key, new P2(xm - ke.MinX, a.MinY - ke.MinY));
+            content.Add(key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
 
             var sh = new Sheet
             {
@@ -344,7 +359,10 @@ public static class BeamSheet
                 if (sts.Count < 2 || !seen.Add($"{sp.B}x{sp.H}|" + string.Join("+", sts.Select(x => x.Mark)))) continue;
                 var d = new Drawing("vendosja");
                 double hb = sp.B / 2 * k, H = sp.H * k;
-                d.Add(new PLine(new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) }, true, Layers.Thin));
+                // prerja e betonit si te prerjet (jo kornizë)
+                var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
+                d.Add(new Hatch(rc, Layers.ConcreteFill));
+                d.Add(new PLine(rc, true, Layers.Concrete));
                 foreach (var x in sts)
                 {
                     var loop = x.Curve.Select(q => new P2(ln.VOf(q) * k, (q.Z - ln.Z) * k)).ToList();
@@ -890,7 +908,7 @@ public static class BeamSheet
         return $"{sp.B}x{sp.H}|{string.Join(";", bars)}|{string.Join(";", st.Distinct().OrderBy(z => z))}|{StirrupText(ln, sp)}";
     }
 
-    /// <summary>Prerjet e grupit (1:20), secila në kutinë e saj me titullin "PRERJA n-n".</summary>
+    /// <summary>Prerjet e grupit (1:20), secila me titullin "PRERJA n-n" (pa kornizë).</summary>
     static List<Drawing> Sections(VkProject p, BeamGroup g, Seg seg, Urim r, Func<int, int> cutNo)
     {
         var ln = g.Rep;
@@ -977,9 +995,6 @@ public static class BeamSheet
         d.Add(new Dim(new P2(-hb, 0), new P2(-hb, -H), -4, SecScale, Layers.Dim));
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4.5), $"PRERJA {no}-{no}", $"1:{SecScale}", 3.0);
-        // kutia
-        var e2 = d.Extents;
-        d.Rect(new P2(e2.MinX - 2.5, e2.MinY - 2.5), new P2(e2.MaxX + 2.5, e2.MaxY + 2.5), Layers.Thin);
         return d;
     }
 

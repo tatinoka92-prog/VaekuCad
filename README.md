@@ -219,7 +219,7 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
 
 - **Prerjet në plan (kafazi dhe muret e tjera):** gjithmonë **1:25**, një për çdo tip kati. Fleta mbushet me prerje me radhë sa nxë (A3 → A2), pastaj vazhdon fleta tjetër. Skicat e stafave, kapëseve U dhe L-ve janë në shkallën e prerjes, me brinjët në cm, në krah ose poshtë prerjes, sipas vendosjes që mbush më mirë fletën.
-- **Vendndodhja** rri gjithmonë në fund të fletës: poshtë prerjeve te fletët e prerjeve, në fund të kolonës së djathtë te fletët e mureve dhe të bazamentit.
+- **Vendndodhja** rri gjithmonë **në cepin poshtë djathtas** të fletës (Urimi): te fletët e prerjeve, të mureve, të bazamentit, të kolonave dhe të trarëve.
 - **Kafazi i ashensorit:**
   - çdo mur i kafazit në fletën e vet: pamja nga jashtë 1:50 (1:75 kur nuk nxë), me etiketat për çdo kat, korsitë e vertikaleve "nØd L=", tabela e hekurit të atij muri, përmbledhja dhe vendndodhja.
 - **Muret e tjera** (të drejta, L, T): çdo mur në fletën e vet me pamjen dhe tabelën. Fleta e murit të fundit merr sa më shumë prerje të grupit pa e zmadhuar formatin; të tjerat shkojnë në fletët e prerjeve.
@@ -238,7 +238,7 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
 - **Formati i fletëve (Urimi, dhjetor 2026):**
   - pamja e murit dhe e kolonës mbetet **1:50** dhe zë gjithë lartësinë e fletës: lartësia e elementit përcakton formatin (pak kate → A3 vertikal, më shumë → A2 → A1 vertikal → A0 vertikal); 1:75 vetëm kur 1:50 nuk nxë as në A0 vertikal;
   - **një prerje për çdo kat** te muret, kafazi dhe kolonat (`wallSectionEveryStorey`, `columnSectionEveryStorey`), sepse hekurat mund të ndryshojnë nga kati në kat;
-  - fletët e prerjeve në plan të mureve dhe të kafazit janë **horizontale** (A3 → A2 horizontal / A1, ai me më pak letër), prerjet krah për krah me hapësirë të barabartë; fleta mbushet sa nxë, pastaj fleta tjetër; vendndodhja në fund;
+  - fletët e prerjeve në plan të mureve dhe të kafazit janë **horizontale** (A3 → A2 horizontal / A1, ai me më pak letër), prerjet krah për krah me hapësirë të barabartë; fleta mbushet sa nxë, pastaj fleta tjetër; vendndodhja në cepin poshtë djathtas;
   - te kolona, kur prerjet janë shumë, ELEMENTI shkon poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj.
 - **Kolonat, pamja (Urimi, dhjetor 2026):**
   - shufrat **kat për kat**: secila del l0 ≈ 1 m mbi soletë dhe aty fillon shufra e katit sipër, pa mbivendosje apo përthyerje në mes të kolonës;
@@ -276,9 +276,9 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
 - **Fleta (horizontale, A3 → A2H → A1 → A0), e organizuar si Objekti D K.30/K.31:**
   - **majtas pamjet 1:50**, njëra nën tjetrën. Çdo rresht ka **jo më shumë se 2 hapësira** (`beamRowSpans`); pjesa tjetër e trarit **vazhdon poshtë**, e ndarë te një aks. Copa që del pak përtej ndarjes (mbivendosja) vizatohet e tëra në rreshtin ku ka pjesën më të madhe; copa e gjatë pritet te aksi me "→ vazhdon poshtë" / "nga rreshti sipër ←";
   - në pamje: akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", shenjat e prerjeve mbi tra; **nën tra zinxhiri i zonave dhe krehri** me një dhëmb për çdo stafë dhe "(nr) StØ8/10" për çdo zonë; copat shkallë-shkallë sipër dhe poshtë;
-  - **në mes prerjet 1:20** (numëruar në vazhdim për gjithë fletën) dhe **SPECIFIKIMI I STAFAVE**: çdo stafë në shkallën e prerjeve me brinjët jashtë–jashtë në cm, grepin 135° me gjatësinë dhe "(nr) StØ8 L=…"; stafat e dyfishta (4 degë) edhe me skicën e vendosjes; poshtë vendndodhja;
-  - **djathtas** tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja për çdo tra;
-  - disa trarë në një fletë kur nxënë pa e zmadhuar atë; trau që nuk nxë as në formatin më të madh (`beamSheetMax`, parazgjedhja A0) **vazhdon në fletën tjetër** ("PJESA 1/2", "→ fleta tjetër"), dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate` (12 hapësira: 6 rreshta në një A0).
+  - **në mes prerjet 1:20** (numëruar në vazhdim për gjithë fletën) dhe **SPECIFIKIMI I STAFAVE**: çdo stafë në shkallën e prerjeve me brinjët jashtë–jashtë në cm, grepin 135° me gjatësinë dhe "(nr) StØ8 L=…"; stafat e dyfishta (4 degë) edhe me skicën e vendosjes;
+  - **djathtas** tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja për çdo tra; vendndodhja në cepin poshtë djathtas;
+  - disa trarë në një fletë kur nxënë pa e zmadhuar atë; trau që nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: **A1**) **vazhdon në fletën tjetër** ("PJESA 1/2", "→ fleta tjetër"), me rreshtat të ndarë sa më njëlloj ndërmjet fletëve, dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate` (12 hapësira: 6 rreshta, 3 + 3 në dy A1).
 
 ## Hekuri me dorë (`VKHEKUR`)
 

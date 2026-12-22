@@ -187,10 +187,10 @@ public sealed class Urim
     /// </summary>
     public bool BeamMin2d14 { get; set; } = false;
     /// <summary>
-    /// Formati më i madh për fletët e trarëve (A3, A2H, A1, A0). Trau rri në një fletë; vetëm kur pamja 1:50 nuk nxë
-    /// as në këtë format, vazhdon në fletën tjetër (ndarë te një aks).
+    /// Formati më i madh për fletët e trarëve (A3, A2H, A1, A0). Urimi (dhjetor 2026): A1. Trau rri në një fletë; vetëm kur
+    /// pamja 1:50 nuk nxë as në këtë format, vazhdon në fletët pasuese (ndarë te një aks, pjesë me sa më njëlloj rreshta).
     /// </summary>
-    public string BeamSheetMax { get; set; } = "A0";
+    public string BeamSheetMax { get; set; } = "A1";
     /// <summary>Stafa varëse në secilën anë të trarit sekondar (EC2 9.2.5; praktikë).</summary>
     public int BeamHangersPerSide { get; set; } = 2;
     public double WallHoopEndMin { get; set; } = 600;

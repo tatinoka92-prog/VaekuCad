@@ -86,7 +86,7 @@ public static partial class WallSheet
     /// ndërmjet blloqeve të çdo kolone (balanca e fletës).
     /// </summary>
     /// <summary>
-    /// Dy kolona: majtas pamjet/detajet, djathtas tabelat. "foot" (vendndodhja) rri gjithmonë në fund të kolonës së djathtë.
+    /// Dy kolona: majtas pamjet/detajet, djathtas tabelat. "foot" (vendndodhja) rri gjithmonë në cepin poshtë djathtas.
     /// </summary>
     static Drawing TwoColumns(SheetFormat f, List<Drawing> left, List<Drawing> right, out string? why, Drawing? foot = null)
     {
@@ -100,7 +100,7 @@ public static partial class WallSheet
         if (foot is not null)
         {
             var fe = foot.Extents;
-            res.Add(foot, new P2(a.MaxX - rw - fe.MinX, a.MinY - fe.MinY));
+            res.Add(foot, new P2(a.MaxX - fe.MaxX, a.MinY - fe.MinY));   // cepi poshtë djathtas (Urimi)
             footTop = a.MinY + fe.H + Gap;
         }
         void Column(List<Drawing> blocks, double x0, bool alignRight, double minY)

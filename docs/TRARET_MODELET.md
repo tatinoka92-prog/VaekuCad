@@ -34,10 +34,10 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
   - copat sipër dhe poshtë shkallë-shkallë: sipër copa e fundit afër traut, poshtë copa e parë afër traut. Çdo copë ka etiketën "(nr) nØd L=…", gjatësinë e drejtë, kthimet dhe kuotat e mbivendosjeve;
   - shtesat të kuotuara nga aksi;
   - nën tra zinxhiri i zonave të stafave dhe krehri: një dhëmb për çdo stafë, "(nr) StØ8/10" për çdo zonë;
-  - në mes prerjet 1:20 (numëruar në vazhdim për gjithë fletën) dhe SPECIFIKIMI I STAFAVE: skica e çdo stafe në shkallën e prerjeve (brinjët, grepi, L) dhe vendosja e stafave të dyfishta; vendndodhja në fund;
-  - djathtas tabela e hekurit dhe përmbledhja për çdo tra; shënimet në shiritin e titullit.
+  - në mes prerjet 1:20 (numëruar në vazhdim për gjithë fletën) dhe SPECIFIKIMI I STAFAVE: skica e çdo stafe në shkallën e prerjeve (brinjët, grepi, L) dhe vendosja e stafave të dyfishta;
+  - djathtas tabela e hekurit dhe përmbledhja për çdo tra; vendndodhja në cepin poshtë djathtas; shënimet në shiritin e titullit.
 
-  Disa trarë në një fletë kur nxënë pa e zmadhuar atë. Trau që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, A0) vazhdon në fletën tjetër, i ndarë te një aks.
+  Disa trarë në një fletë kur nxënë pa e zmadhuar atë. Trau që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: A1) vazhdon në fletën tjetër, i ndarë te një aks; rreshtat ndahen sa më njëlloj ndërmjet fletëve.
 - **2Ø14:** vetëm te DCH (EC8 5.5.3.1.3(2)). Urimi punon me DCM, ku minimumi është ρmin; studioja vë gjithsesi të paktën 2Ø16 sipër dhe poshtë (`beamMin2d14: true` e kthen 2Ø14 edhe te DCM).
 
 Nuk janë bërë ende: trarët T/L me soletën (beff), trau i lartë, hapjet në tra, përdredhja, trau i lakuar, trau transferues dhe trau i pjerrët. Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.
