@@ -851,6 +851,16 @@ public static class Checker
         double vmin = 0.002 * t * 1000, hminAbs = 0.001 * t * 1000;
         // vetëm rrjeta (vertikalet dhe horizontalet e trupit); arkitrat, kapëset, L-të dhe shufrat e hapjeve jo
         var mesh = e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")).ToList();
+        // vertikalet në grupe kalojnë katet: merren të gjitha copat e murit që presin mesin e katit
+        string? tag = e.Rebar.Select(x => x.Partition).FirstOrDefault(x => x.StartsWith(WallDetailer.Tag));
+        var hz = e.Rebar.Where(x => WallPart.IsHor(x.Part)).ToList();
+        if (tag is not null && hz.Count > 0)
+        {
+            double z0 = hz.Min(x => x.Curve.Min(q => q.Z)), z1 = hz.Max(x => x.Curve.Max(q => q.Z) + x.Dist.Z), zm = (z0 + z1) / 2;
+            mesh.RemoveAll(x => WallPart.IsVertical(x.Part));
+            mesh.AddRange(p.Of(Cat.Wall).SelectMany(o => o.Rebar)
+                .Where(x => x.Partition == tag && WallPart.IsVertical(x.Part) && x.Curve.Min(q => q.Z) < zm && x.Curve.Max(q => q.Z) > zm));
+        }
         var n0 = (b - a).Unit.Perp;
         var grp = Meshes(mesh.Where(x => x.Part != WallPart.HorHoop), x =>
         {

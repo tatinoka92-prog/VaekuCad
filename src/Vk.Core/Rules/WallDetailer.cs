@@ -106,6 +106,11 @@ public sealed class WallPlan
     public int De { get; set; }
     public int Dst { get; set; }
     public int Dl { get; set; }
+    /// <summary>
+    /// Horizontalet thyhen brenda stafave të elementit skajor (Objekti D): në trup jashtë vertikaleve, në skaj
+    /// ndërmjet stafës dhe vertikaleve. Vertikalet e skajit futen Ø e stafës + Ø e horizontales.
+    /// </summary>
+    public bool Crank { get; set; }
     public int Dcap { get; set; }
     public double Sv { get; set; }
     public double Sh { get; set; }
@@ -128,7 +133,7 @@ public sealed class WallPlan
     public double VVert(WallStorey st, int f, bool zone)
     {
         int d = zone ? De : Dv(f);
-        double inset = Seismic ? Math.Max(Dh, zone ? Dst : Dl) + d / 2.0 : Dl + d / 2.0;
+        double inset = Seismic ? (zone && Crank ? Dst + Dh : Math.Max(Dh, zone ? Dst : Dl)) + d / 2.0 : Dl + d / 2.0;
         return st.Off + f * (st.T / 2 - Cover(f) - inset);
     }
     /// <summary>v i horizontaleve në faqen f.</summary>
@@ -181,6 +186,7 @@ public static class WallDetailer
         pl.CoverTop = p.Info.CoverSlab;
         pl.Kicker = s.Kind == WallKind.Basement && !s.OnSlab ? r.Kicker : 0;
         pl.Dst = r.StirrupDia;
+        pl.Crank = s.Kind != WallKind.Basement && r.WallHorCrank && !r.WallHorHoops;
         pl.Dl = r.WallLinkDia;
         pl.Dcap = r.WallCapDia;
         int body = t <= 200 ? r.WallThinDia : r.WallBodyDia;
@@ -344,7 +350,7 @@ public static class WallDetailer
     static WallZone Zone(WallEnd e, double face, double lc, WallPlan pl, double c, Urim r)
     {
         var z = new WallZone { End = e, Lc = lc };
-        double x0 = c + Math.Max(pl.Dh, pl.Dst) + pl.De / 2.0;
+        double x0 = c + (pl.Crank ? pl.Dst : Math.Max(pl.Dh, pl.Dst)) + pl.De / 2.0;
         double span = (e.Kind == EndKind.CornerOwn ? e.OtherT : 0) + lc;
         double x1 = span - pl.De / 2.0;
         int n = Math.Max(2, (int)Math.Ceiling((x1 - x0) / r.WallEndBarSpacing - 1e-9) + 1);
@@ -379,6 +385,102 @@ public static class WallDetailer
                 Links(L);
                 Openings(L);
             }
+            if (Stagger) MergeVerticals();
+        }
+
+        // ---------------------------------------------------------- vertikalet në grupe (Objekti D)
+
+        sealed record VRaw(int K, double U, int F, int D, Bar B, Bot Bot, Top Top, double V, double VTop, int Group);
+        readonly List<VRaw> vraw = new();
+        readonly Dictionary<(long, int), Bar> vstart = new();
+        bool Stagger => pl.Seismic && r.WallVertStagger;
+        static long R(double u) => (long)Math.Round(u);
+
+        /// <summary>
+        /// Çdo vijë vertikale (ankeri + vertikalet e kateve që vazhdojnë drejt) bëhet një shufër e vazhdueshme
+        /// dhe pritet në copa: e para sipas grupit (3/4 m), të mesmet 6 m (pjesëtues të 12 m), e fundit me majën.
+        /// Grupet e skajeve alternojnë, trupi është grup më vete: mbivendosjet nuk bien në të njëjtën kuotë.
+        /// </summary>
+        void MergeVerticals()
+        {
+            var used = new HashSet<VRaw>(ReferenceEqualityComparer.Instance);
+            var byLevel = new Dictionary<int, List<(double Pos, Bar B)>>();
+            void Put(double zb, double u, Bar b)
+            {
+                int k = pl.Levels.FindLastIndex(x => zb >= x.St.Z0 - 1);
+                if (k < 0) k = 0;
+                if (!byLevel.TryGetValue(k, out var l)) byLevel[k] = l = new();
+                l.Add((u, b));
+            }
+            static double Dev(IReadOnlyList<(double U, double V, double Z)> q)
+            {
+                double l = 0;
+                for (int i = 1; i < q.Count; i++)
+                    l += Math.Sqrt(Math.Pow(q[i].U - q[i - 1].U, 2) + Math.Pow(q[i].V - q[i - 1].V, 2) + Math.Pow(q[i].Z - q[i - 1].Z, 2));
+                return l;
+            }
+            foreach (var a in vraw.OrderBy(x => x.K).ThenBy(x => x.U))
+            {
+                if (used.Contains(a)) continue;
+                var chain = new List<VRaw> { a }; used.Add(a);
+                var cur = a;
+                while (cur.Top == Top.Lap)
+                {
+                    var c0 = cur;
+                    var nx = vraw.FirstOrDefault(x => x.K == c0.K + 1 && !used.Contains(x) && x.F == c0.F && x.D == c0.D && x.Bot == Bot.Lap
+                                                      && Math.Abs(x.U - c0.U) <= 5 && Math.Abs(x.V - c0.VTop) <= 3);
+                    if (nx is null) break;
+                    chain.Add(nx); used.Add(nx); cur = nx;
+                }
+                var first = chain[0]; var last = chain[^1];
+                double u = first.U;
+                string headPart = first.B.Part;
+                List<(double U, double V, double Z)> head;
+                if (first.K == 0 && first.Bot == Bot.Kicker && vstart.Remove((R(u), first.F), out var sb))
+                { head = sb.Pts.Take(sb.Pts.Count - 1).ToList(); headPart = WallPart.Starter; }
+                else head = first.B.Pts.Take(first.Bot == Bot.Foot ? 2 : 1).ToList();
+                var tail = last.B.Pts.Skip(last.Bot == Bot.Foot ? 2 : 1).ToList();
+                head = head.Select(q => (u, q.V, q.Z)).ToList();
+                tail = tail.Select(q => (u, q.V, q.Z)).ToList();
+                double zS = head[^1].Z, zE = tail[0].Z, v = head[^1].V;
+                double headLen = Dev(head), tailLen = Dev(tail);
+                double lap = Lap(first.D);
+                var firsts = r.WallVertFirst;
+                double l1 = firsts.Length > 0 ? firsts[Math.Min(first.Group, firsts.Length - 1)] : r.WallVertPiece;
+                double lm = r.WallVertPiece, minLast = lap + 1000;
+                // prerjet në z (fillimi, fundi i pjesës së drejtë të çdo cope)
+                var cuts = new List<(double S, double E)>();
+                double s0 = zS; bool fp = true;
+                while (true)
+                {
+                    double cap = fp ? l1 : lm;
+                    double remaining = (zE - s0) + tailLen + (fp ? headLen : 0);
+                    if (remaining <= cap + 1) { cuts.Add((s0, zE)); break; }
+                    double e = s0 + cap - (fp ? headLen : 0);
+                    double rest = (zE - (e - lap)) + tailLen;
+                    if (rest < minLast) e = zE + tailLen - minLast + lap;
+                    if (e - s0 < lap + 300) { cuts.Add((s0, zE)); break; }
+                    cuts.Add((s0, e)); s0 = e - lap; fp = false;
+                }
+                for (int i = 0; i < cuts.Count; i++)
+                {
+                    var (cs, ce) = cuts[i];
+                    bool isFirst = i == 0, isLast = i == cuts.Count - 1;
+                    var pts = new List<(double U, double V, double Z)>();
+                    if (isFirst) pts.AddRange(head); else pts.Add((u, v, cs));
+                    if (isLast) pts.AddRange(tail.Where((q, j) => j > 0 || Math.Abs(q.Z - pts[^1].Z) > 1 || Math.Abs(q.V - pts[^1].V) > 1));
+                    else pts.Add((u, v, ce));
+                    string part = isFirst ? headPart : first.B.Part;
+                    string shape = pts.Count > 2 ? "kthese" : "drejt";
+                    var bar = isLast ? new Bar(part, first.D, shape, pts, last.B.Fit)
+                                     : new Bar(part, first.D, shape, pts, 0, Num.Up(Dev(pts), r.LengthStep));
+                    Put(cs, u, bar);
+                }
+            }
+            // ankerat pa vazhdim (p.sh. dritare në katin e parë)
+            foreach (var ((uk, f), b) in vstart) Put(b.Pts[^1].Z - 1, b.Pts[^1].U, b);
+            vstart.Clear();
+            foreach (var (k, list) in byLevel) Emit(pl.Levels[k], list, 0);
         }
 
         // ---------------------------------------------------------- vertikalet
@@ -396,10 +498,13 @@ public static class WallDetailer
             var items = new List<(double Pos, Bar B)>();
             var caps = new List<(double U, double Z, bool Up)>();
             var starters = new List<(double Pos, Bar B)>();
+            // grupi: vertikalet e skajeve alternojnë 0/1, trupi = 2
+            var zus = L.Us.Where(x => x.Zone is not null).Select(x => x.U).OrderBy(x => x).ToList();
             foreach (var f in new[] { +1, -1 })
             {
                 foreach (var (u, zone) in L.Us)
                 {
+                    int grp = zone is null ? 2 : zus.FindIndex(x => Math.Abs(x - u) < 1) % 2;
                     int d = zone is not null ? pl.De : pl.Dv(f);
                     double v = pl.VVert(st, f, zone is not null);
                     string part = zone is not null ? WallPart.EndVert : WallPart.Vert;
@@ -408,7 +513,8 @@ public static class WallDetailer
                     if (k == 0)
                     {
                         bot = Bot.Kicker; zBot = st.Z0 + pl.Kicker;
-                        starters.Add((u, Starter(st, u, v, f, d, zone is not null)));
+                        if (Stagger) vstart[(R(u), f)] = Starter(st, u, v, f, d, zone is not null);
+                        else starters.Add((u, Starter(st, u, v, f, d, zone is not null)));
                     }
                     else if (Match(lo!, u, out var lz) && Math.Abs(pl.VVert(lo!.St, f, lz is not null) - v) <= r.WallCrankMax)
                     { bot = Bot.Lap; zBot = st.Z0; }
@@ -442,6 +548,7 @@ public static class WallDetailer
                         if (zTop - zh > 200) items.Add((u, VBar(part, d, u, v, vTop, zh, zTop, pl.Seismic ? Bot.CapUp : Bot.Foot, top, f)));
                         if (f == 1 && pl.Seismic) { caps.Add((u, w.Z0 - pl.CoverIn - pl.Dcap / 2.0, false)); caps.Add((u, w.Z1 + pl.CoverIn + pl.Dcap / 2.0, true)); }
                     }
+                    else if (Stagger) vraw.Add(new VRaw(k, u, f, d, VBar(part, d, u, v, vTop, zBot, zTop, bot, top, f), bot, top, v, vTop, grp));
                     else items.Add((u, VBar(part, d, u, v, vTop, zBot, zTop, bot, top, f)));
                     if (f == 1 && pl.Seismic)
                     {
@@ -534,24 +641,48 @@ public static class WallDetailer
             var items = new List<(double Pos, Bar B)>();
             // stili VAEKU: stafa e mbyllur për çdo krah; te qoshja krahët pingulë mbështeten njëri mbi tjetrin (+Ø)
             bool hoops = pl.Seismic && r.WallHorHoops;
-            double zOff = hoops && Math.Abs(s.U.Y) > Math.Abs(s.U.X) ? pl.Dh : 0;
+            bool crank = pl.Crank;
+            // te qoshja krahët pingulë mbështeten njëri mbi tjetrin (+Ø)
+            double zOff = (hoops || crank) && Math.Abs(s.U.Y) > Math.Abs(s.U.X) ? pl.Dh : 0;
+            const double run = 100, gap = 20;
             foreach (var (z0, iv) in rows)
                 foreach (var (a, b, ea, eb) in iv)
                 {
                     if (hoops && HoopRow(st, a, b, ea, eb, z0 + zOff, items)) continue;
-                    double z = z0;
+                    double z = crank ? z0 + zOff : z0;
+                    var za = crank ? ZoneNear(L, a, ea) : null;
+                    var zb = crank ? ZoneNear(L, b, eb) : null;
                     foreach (var f in new[] { +1, -1 })
                     {
-                        double v = pl.VHor(st, f);
-                        double ua = HStart(ea, a, c), ub = HStart(eb, b, c);
-                        foreach (var (x0, x1) in Split(ua, ub, pl.Dh))
-                            items.Add((z, new Bar(WallPart.Hor, pl.Dh, "drejt", new() { (x0, v, z), (x1, v, z) }, -1)));
-                        // skajet: kapëse U (skaj i lirë, anë dere, buzë hapjeje, T) dhe L te qoshja e zotëruar
-                        foreach (var (e, x) in new[] { (ea, a), (eb, b) })
+                        double v = pl.VHor(st, f), vin = v - f * pl.Dst;
+                        double ua = za is not null ? HEnd(ea, a, c) : HStart(ea, a, c);
+                        double ub = zb is not null ? HEnd(eb, b, c) : HStart(eb, b, c);
+                        int dir = ub >= ua ? 1 : -1;
+                        // thyerja: bari kalon brenda stafës pak para elementit skajor (1:5)
+                        double? e0 = za is null ? null : (dir > 0 ? za.Max : za.Min) + dir * gap;
+                        double? e1 = zb is null ? null : (dir > 0 ? zb.Min : zb.Max) - dir * gap;
+                        bool flat = e0 is not null && e1 is not null && (e1.Value - e0.Value) * dir < 2 * run + 50;
+                        var pieces = Split(ua, ub, pl.Dh).ToList();
+                        for (int i = 0; i < pieces.Count; i++)
                         {
-                            if (f != 1) continue;
-                            EndPiece(L, e, x, z, items);
+                            var (x0, x1) = pieces[i];
+                            var pts = new List<(double U, double V, double Z)>();
+                            if (flat) { pts.Add((x0, vin, z)); pts.Add((x1, vin, z)); }
+                            else
+                            {
+                                if (i == 0 && e0 is { } p0 && (p0 + dir * run - x1) * dir < 0)
+                                { pts.Add((x0, vin, z)); pts.Add((p0, vin, z)); pts.Add((p0 + dir * run, v, z)); }
+                                else pts.Add((x0, v, z));
+                                if (i == pieces.Count - 1 && e1 is { } p1 && (p1 - dir * run - pts[^1].U) * dir > 0)
+                                { pts.Add((p1 - dir * run, v, z)); pts.Add((p1, vin, z)); pts.Add((x1, vin, z)); }
+                                else pts.Add((x1, v, z));
+                            }
+                            items.Add((z, new Bar(WallPart.Hor, pl.Dh, pts.Count > 2 ? "kthese" : "drejt", pts, -1)));
                         }
+                        // skajet pa element skajor: kapëse U (skaj i lirë, anë dere, T) dhe L te qoshja e zotëruar
+                        if (f != 1) continue;
+                        if (za is null) EndPiece(L, ea, a, z, items);
+                        if (zb is null) EndPiece(L, eb, b, z, items);
                     }
                 }
             Emit(L, items, 2);
@@ -598,6 +729,14 @@ public static class WallDetailer
             if (L.Ue1 - a > 50) res.Add((a, L.Ue1, ea, L.E1));
             return res;
         }
+
+        /// <summary>Elementi skajor te skaji (sipas skajit ose vendit).</summary>
+        static WallZone? ZoneNear(WallLevel L, double x, WallEnd e) =>
+            L.Zones.FirstOrDefault(zn => ReferenceEquals(zn.End, e)) ?? L.Zones.FirstOrDefault(zn => x >= zn.Min - 60 && x <= zn.Max + 60);
+
+        /// <summary>Horizontalja e thyer mbaron brenda stafës së skajit: faqja (ose faqja e largët e murit tjetër) − mbulesa − Ø stafës.</summary>
+        double HEnd(WallEnd e, double face, double c) =>
+            (e.Kind is EndKind.CornerOther or EndKind.Tee ? e.Far : face) + e.In * (c + pl.Dst);
 
         /// <summary>Ku mbaron horizontalja: te faqja (− mbulesa), ose përtej murit tjetër te qoshja e huaj dhe te T-ja.</summary>
         static double HStart(WallEnd e, double face, double c) => e.Kind is EndKind.CornerOther or EndKind.Tee
@@ -675,7 +814,7 @@ public static class WallDetailer
             var items = new List<(double Pos, Bar B)>();
             foreach (var zn in L.Zones)
             {
-                double vv = Math.Abs(pl.VVert(st, 1, true) - st.Off) + pl.De / 2.0 + dst / 2.0;
+                double vv = Math.Abs(pl.VVert(st, 1, true) - st.Off) + pl.De / 2.0 + (pl.Crank ? pl.Dh : 0) + dst / 2.0;
                 var rects = new List<(double A, double B)> { (zn.Min, zn.Max) };
                 // stafat e brendshme të mbivendosura: çdo shufër e dytë e mbajtur (EC8 5.4.3.2.2(11))
                 var bars = zn.Bars.OrderBy(x => x).ToList();

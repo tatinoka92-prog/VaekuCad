@@ -71,6 +71,35 @@ public class WallStyleTests
     }
 
     [Fact]
+    public void Horizontals_are_cranked_into_the_boundary_elements_without_caps_or_corner_L()
+    {
+        var res = Build(Urim.Default);
+        var core = Bars(res, s => s.Kind == WallKind.Core).ToList();
+        // thyerja: v ndryshon përgjatë shufrës (brenda stafës te skaji)
+        Assert.Contains(core, b => b.Part == WallPart.Hor && b.Curve.Count >= 4);
+        Assert.DoesNotContain(core, b => b.Part is WallPart.Corner);
+        Assert.All(core.Where(b => b.Part == WallPart.Hor), b => Assert.True(b.Length <= Urim.Default.MaxBarLength));
+    }
+
+    [Fact]
+    public void Verticals_come_in_staggered_groups_with_stock_lengths()
+    {
+        var r = Urim.Default;
+        var res = Build(r);
+        var core = res.Stacks.First(s => s.Kind == WallKind.Core);
+        var v = core.Storeys.SelectMany(st => st.Bars).Where(b => WallPart.IsVertical(b.Part)).ToList();
+        // ankerat 3 m dhe 4 m, copat e mesme 6 m (pjesëtues të 12 m)
+        var starters = v.Where(b => b.Part == WallPart.Starter).Select(b => b.Length).Distinct().ToList();
+        Assert.Contains(3000.0, starters);
+        Assert.Contains(4000.0, starters);
+        Assert.Contains(v, b => Math.Abs(b.Length - r.WallVertPiece) < 1);
+        Assert.All(v, b => Assert.True(b.Length <= r.MaxBarLength));
+        // mbivendosjet e grupeve nuk bien në të njëjtën kuotë
+        var tops = v.Where(b => b.Part == WallPart.Starter).Select(b => Math.Round(b.Curve.Max(q => q.Z))).Distinct().ToList();
+        Assert.True(tops.Count >= 2);
+    }
+
+    [Fact]
     public void Leg_hoops_remain_an_option()
     {
         var res = Build(Urim.Default);

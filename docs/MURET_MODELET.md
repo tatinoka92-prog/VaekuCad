@@ -165,6 +165,19 @@ Kontrolli: kur përdoret opsioni `wallHorHoops`, stafa e mbyllur numërohet si n
 
 Fletët: prerjet në plan janë gjithmonë 1:25; fleta mbushet me prerje me radhë dhe pastaj vazhdon fleta tjetër; vendndodhja rri gjithmonë në fund të fletës.
 
+## 10. Mënyra e armimit si te projekti i referencës "Objekti D" (dhjetor 2026)
+
+Urimi: "i dua ekzaktësisht si kjo, por vetëm me ngjyrat dhe sistemin tonë".
+
+| Pjesa | Si armohet | Rregulli |
+|---|---|---|
+| Horizontalet | Shufra të drejta për çdo faqe, deri te faqja e skajit ose e qoshes (te qoshja dhe T-ja deri te faqja e largët e murit tjetër). Në trup rrinë jashtë vertikaleve; para elementit skajor thyhen (1:5) dhe hyjnë brenda stafave, ndërmjet stafës dhe vertikaleve të skajit. Pa kapëse U dhe pa L kur skaji ka element skajor. Krahët pingulë te qoshja zhvendosen +Ø në lartësi. | `wallHorCrank` = true |
+| Vertikalet | Çdo vijë vertikale (ankeri + katet që vazhdojnë drejt) është një shufër e vazhdueshme e prerë në copa: e para 3 m ose 4 m sipas grupit, të mesmet 6 m, e fundit me kthimin në soletë. Gjatësitë 3/4/6 m dalin nga 12 m pa firo. Grupet: vertikalet e skajeve alternojnë (○ ◐), trupi është grup më vete (●), kështu që mbivendosjet nuk bien në të njëjtën kuotë. Te dritaret dhe te ndryshimi i trashësisë vertikalja ndahet si më parë. | `wallVertStagger`, `wallVertFirst` = [3000, 4000, 4000], `wallVertPiece` = 6000 |
+| Elementet skajore | Stafa të mbyllura (Ø8/10 në zonën kritike, /20 jashtë saj); vertikalet e skajit futen Ø e stafës + Ø e horizontales. | – |
+| Lidhëset | Te projekti i referencës janë kapëse S dhe C me grepa; këtu mbeten të mbyllura (rregulli i Urimit). | – |
+
+Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e katit (copat kalojnë katet).
+
 ## Si i njeh pluginu muret
 
 1. **Copat:**

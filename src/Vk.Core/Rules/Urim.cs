@@ -127,6 +127,18 @@ public sealed class Urim
     /// vihen vetëm te takimet e mureve dhe te skajet (elementet skajore), prandaj false.
     /// </summary>
     public bool WallHorHoops { get; set; } = false;
+    /// <summary>
+    /// Objekti D (K-11…K-16): horizontalet e mureve sizmike janë shufra të drejta deri te faqja e skajit/qoshes,
+    /// të thyera (1:5) brenda stafave të elementit skajor; pa kapëse U dhe pa L kur skaji ka element skajor.
+    /// </summary>
+    public bool WallHorCrank { get; set; } = true;
+    /// <summary>
+    /// Objekti D: vertikalet e mureve sizmike në grupe të zhvendosura (skajet alternojnë, trupi grup më vete), copa
+    /// me gjatësi pjesëtues të 12 m: e para sipas grupit (WallVertFirst), të mesmet WallVertPiece.
+    /// </summary>
+    public bool WallVertStagger { get; set; } = true;
+    public int[] WallVertFirst { get; set; } = { 3000, 4000, 4000 };
+    public double WallVertPiece { get; set; } = 6000;
     /// <summary>Stili VAEKU: vertikalet në majë kthehen 90° në soletë (këmba 10Ø ≥ 15 cm) në vend të kapëseve U.</summary>
     public bool WallTopHook { get; set; } = true;
     /// <summary>Arkitra: shufrat me kthim 90° në të dy anët (këmba 10Ø ≥ 15 cm) dhe shufra anësore kur h &gt; 500 mm.</summary>
