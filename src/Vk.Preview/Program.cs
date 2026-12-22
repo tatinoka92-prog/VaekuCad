@@ -27,6 +27,7 @@ int lx = argv.IndexOf("--ashensore"); if (lx >= 0) { lifts = int.Parse(argv[lx +
 bool apart = argv.Remove("--ndare");
 bool beamInfo = argv.Remove("--trare-info");
 bool longBeam = argv.Remove("--gjate");
+bool trace = argv.Remove("--gjurmo");
 int mi = argv.IndexOf("--midas");
 if (mi >= 0) { midas = argv[mi + 1]; argv.RemoveRange(mi, 2); }
 string outDir = argv[^1];
@@ -61,6 +62,28 @@ if (beamInfo)
     }
     File.WriteAllText(Path.Combine(outDir, "trare.txt"), sb.ToString());
 }
+{
+    // armimi i soletave: panelet, momentet, rrjetat dhe pozicionet (për kontroll)
+    var sb = new System.Text.StringBuilder();
+    SlabDesign.Trace = trace ? new() : null;
+    foreach (var fd in SlabDesign.Run(p, rules))
+    {
+        sb.AppendLine($"== {Vk.Core.Drawing.PlanSheet.ViewTitle(fd.Fl)}  ({fd.Weight:0} kg)");
+        foreach (var pd in fd.Panels)
+        {
+            sb.AppendLine($"  panel {pd.P.S.Mark} h={pd.H:0} pole=({pd.P.Pole.X:0},{pd.P.Pole.Y:0}) pEd={pd.PEd:0.00} {pd.Way}");
+            for (int j = 0; j < 2; j++)
+                sb.AppendLine($"     W=({pd.W[j].X:0.00},{pd.W[j].Y:0.00}) ln={pd.Ln[j]:0} {pd.Kind[j]} {pd.Ends[j, 0]}-{pd.Ends[j, 1]} k={pd.Share[j]:0.00} " +
+                              $"M+={pd.MSpan[j]:0.0} M-={pd.MSup[j, 0]:0.0}/{pd.MSup[j, 1]:0.0} As bot={pd.AsBot[j]:0} top={pd.AsTop[j]:0} sup={pd.AsSup[j, 0]:0}/{pd.AsSup[j, 1]:0} " +
+                              $"→ Ø{pd.Bot[j].D}/{pd.Bot[j].S} | Ø{pd.Top[j].D}/{pd.Top[j].S}");
+        }
+        foreach (var st in fd.Sets)
+            sb.AppendLine($"  {st.Layer} {st.Role} {(st.DirX ? "X" : "Y")} p{st.Panel} {st.Label()} legs {st.LegS}/{st.LegE} T={st.Bars[0].T:0}..{st.Bars[^1].T:0}");
+    }
+    File.WriteAllText(Path.Combine(outDir, "soletat.txt"), sb.ToString());
+    if (SlabDesign.Trace is { } tr) File.WriteAllLines(Path.Combine(outDir, "soletat_gjurma.txt"), tr);
+    SlabDesign.Trace = null;
+}
 var checks = Pipeline.Check(p, rules, log);
 File.WriteAllText(Path.Combine(outDir, "kontrolli.txt"), Vk.Core.Checks.Checker.Report(checks));
 File.WriteAllText(Path.Combine(outDir, "kontrolli.csv"), Vk.Core.Checks.Checker.Csv(checks));
@@ -73,6 +96,7 @@ var sheets = argv[0] == "muret" ? new List<Vk.Core.Drawing.Sheet>() : Pipeline.C
 sheets.AddRange(Pipeline.WallSheets(p, rules, log));
 sheets.AddRange(Pipeline.BeamSheets(p, rules, log));
 sheets.AddRange(Pipeline.PlanSheets(p, rules, log));
+sheets.AddRange(Pipeline.SlabSheets(p, rules, log));
 sheets.Add(Pipeline.CuttingSheet(cuts));
 foreach (var s in sheets)
 {

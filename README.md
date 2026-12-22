@@ -85,6 +85,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
+| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -142,7 +143,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Kolona | `VKKOLONA` | Armimi i kolonave dhe fletët K-K. Pyet për formatin (Enter = i ruajturi) |
 | Tra | `VKTRA` | Armimi i trarëve dhe fletët K-B (mbi rreshtin e mureve në model space), pastaj kontrolli për çdo hapësirë |
 | Mur | `VKMUR` | Armimi i mureve dhe fletët K-M (mbi rreshtin e kolonave në model space), pastaj kontrolli |
-| Soletë | `VKSOLETE` | Kontrolli i soletave |
+| Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), një fletë për çdo kat, rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y) |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
 | Shkallë | `VKSHKALLE` | Ende jo: armimi i shkallëve. Shkallët vijnë nga Revit-i (krahët dhe pushimet) dhe dalin në planet K-SP |
 
@@ -309,6 +310,17 @@ Rregullat e plota dhe kërkimi për llojet e soletave: `docs/PLANET_SOLETAT.md`.
   - kuotat e skajit të lirë në çdo aks radial;
   - rrezet e skajeve harkore të soletës ("R=7.00 (O)").
 
+## Armimi i soletave (`VKSOLETE`, K-S dhe K-TH)
+
+Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
+
+- **Baza** është plani K-SP i katit (akset, kuotat e jashtme, kolonat, muret, trarët, hapjet, shkallët), në 1:100 dhe në të njëjtën kornizë: fletët bien saktë njëra mbi tjetrën.
+- **Një fletë për çdo kat, rrjetë dhe drejtim:** rrjeta e poshtme X, e poshtme Y, e sipërme X, e sipërme Y. Katet identike dalin një herë ("TIP"). Radieri del si K-TH, soletat si K-S.
+- **Djathtas, nga poshtë lart:** çelësi i kuotave, legjenda, tabela përmbledhëse dhe **tabela e hekurit** (sipër legjendës). Tabela e gjatë vazhdon në kolonën fqinje.
+- **Projektimi (EC2):** panelet ndërmjet trarëve dhe mureve; një ose dy drejtime ose konsolë; momentet pl²/8…/16 dhe pl²/2; As nga momentet ose nga MIDAS kur jep më shumë; rrjeta minimale Ø8/20.
+- **Shufrat:** rrjetat nga trari në tra me këmbë (poshtë lart, sipër poshtë te skajet); gjatësitë me numra fiks (çdo 5 cm); mbi 12 m bashkime të zhvendosura; shtesat sipër mbi mbështetjet; 2Ø12 rreth hapjeve; format organike me L=var.
+- **Në plan:** një shufër përfaqësuese për pozicion me vijën e shpërndarjes dhe etiketën "23Ø8/20 L=560", pa mbivendosje.
+
 ## Hekuri me dorë (`VKHEKUR`)
 
 1. Zgjidh kolonën. Mund të japësh markën (`K1`), aksin (`B/3`) ose `*`.
@@ -443,7 +455,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Fletët për soletat (K-S) dhe themelet (K-TH). Tani për tani këto elemente vetëm kontrollohen.
+- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; shtesat e radierit nën kolona dhe berthama (K-TH-03), soletat e sheshta mbi kolona (shiritat dhe shpimi), travetat, hekuri me dorë për soletat.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).

@@ -1,6 +1,6 @@
 # Planet e strukturave (K-SP) dhe llojet e soletave
 
-Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe sipas rregullave të Urimit. Kodi është te `Vk.Core/Drawing/PlanSheet.cs`. Thirret me `Pipeline.PlanSheets`, me komandën `VKPLAN`, me mjetin `draw_plans` të Claude-it, ose me pamjet paraprake `vk-preview planet` dhe `vk-preview organike`.
+Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe sipas rregullave të Urimit. Mbi to dalin edhe fletët e armimit të soletave dhe të radierit (K-S, K-TH; §0b). Kodi i planeve është te `Vk.Core/Drawing/PlanSheet.cs`. Thirret me `Pipeline.PlanSheets`, me komandën `VKPLAN`, me mjetin `draw_plans` të Claude-it, ose me pamjet paraprake `vk-preview planet` dhe `vk-preview organike`.
 
 ---
 
@@ -86,6 +86,42 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   | WAFFLE, KASETON | kasetonë |
   | BUBBLE, U-BOOT, COBIAX | e zbrazët |
   | TRAVET, ST 30, BLLOK, LATERO, POLIST/EPS | traveta (njëdrejtimëshe me NJË DREJTIM / ONE-WAY) |
+
+---
+
+## 0b. Armimi i soletave dhe i radierit (K-S, K-TH)
+
+Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.cs` (fletët). Thirret me `Pipeline.SlabSheets`, me komandën `VKSOLETE`, me mjetin `draw_slabs` të Claude-it, ose me pamjet paraprake `vk-preview planet` / `organike` (shkruajnë edhe `soletat.txt`; me `--gjurmo` edhe `soletat_gjurma.txt` me çdo vijë shufre dhe skajet e saj).
+
+### Rregullat e Urimit
+- **Baza:** plani i strukturave K-SP i të njëjtit kat, pa kuotat e kolonave, etiketat dhe rombet (vetëm akset, kuotat e jashtme, kolonat, muret, trarët, hapjet, shkallët). Shkalla 1:100, korniza e përbashkët e K-SP: të gjitha fletët K-S/K-TH në të njëjtin format dhe pozicion, katet bien saktë njëri mbi tjetrin.
+- **Një fletë për çdo kat, rrjetë dhe drejtim:** "ARMIMI I SOLETËS NË KUOTËN … : RRJETA E POSHTME / E SIPËRME, DREJTIMI X / Y" (radieri: "ARMIMI I RADIERIT …"); katet identike një fletë "TIP NË KUOTAT … ÷ …". Dy pamje në një fletë vetëm kur nxënë njëra mbi tjetrën pa e zmadhuar formatin.
+- **Kolona djathtas, nga poshtë lart:** çelësi i kuotave → legjenda → tabela përmbledhëse → **tabela e hekurit** (Urimi: tabela sipër legjendës; poshtë do ta zmadhonte fletën). Tabela e gjatë ndahet në kolona ("TABELA E HEKURIT (vazhdim)").
+- **Kodet:** K-TH-01… për radierin, K-S-01… për soletat.
+
+### Projektimi (EC2)
+- **Panelet:** qelizat e soletës ndërmjet trarëve dhe mureve (si te K-SP); një panel për radierin. Shiritat konsolë rreth një skaji organik ndahen sipas segmentit të trarit më të afërt, që shufrat kryesore të jenë pingul me trarin.
+- **Skajet e çdo shufre:** mbështetje (tra/mur, edhe me boshllëk ≤ 8 cm në model), vazhdim te paneli fqinj (edhe përtej kolonës ose me shkallë si ballkoni −0.15), buzë e ngushtë përtej mbështetjes, skaj i lirë, hapje. Muri paralel me shufrën: mbështetje me gjerësi 25 cm.
+- **Ngarkesat:** g = 25·h + G2 (G2 = 3 kN/m²), q = 2 kN/m² (4 për të tjerat, 15 për pishinën); pEd = 1.35g + 1.5q.
+- **Shpërndarja:** α = 5/2/1 për 0/1/2 skaje të vazhdueshme, konsola 48; pjesa ∝ 1/(α·leff⁴). Kur ly/lx > 2, drejtimi i shkurtër merr gjithçka.
+- **Momentet:** hapësira pl²/8, /11, /16; mbështetjet e vazhdueshme pl²/11 ose /16; konsola pl²/2.
+- **As:** d1 = h − c − Ø/2 (drejtimi kryesor), d2 = d1 − Ø; As ≥ As,min; MIDAS (`Req.AsBot/AsTop` X/Y) kur jep më shumë; shpërndarësi ≥ 20 %; rrjeta minimale Ø8/20 (251 mm²/m) në të dy shtresat; sipër ≥ 25 % e së poshtmes; konsola merr As e plotë sipër. Radieri: minimumi në të dy shtresat (shtesat nga MIDAS).
+- **Zgjedhja Ø/hapi:** Ø8–16 (radieri Ø12–20), hapi 20/15/12.5/10; zgjidhet sipërfaqja më e vogël, me penalitet për hapat e dendur (Ø12/10 nuk zgjidhet kur mjafton Ø10/15).
+
+### Shufrat
+- **Rrjetat nga trari në tra.** E poshtmja: në mbështetje deri te faqja e largët − c; te skaji i lirë, buza ose hapja me **këmbë lart**. E sipërmja: te mbështetja anësore me **këmbë poshtë**; mbi mbështetjen e vazhdueshme kalon lap/2 te paneli tjetër (konsola: max(lap, ln)). Këmba = max(10, h − 2c) cm.
+- **Gjatësitë me numra fiks:** shumëfish i 5 cm (lart kur skaji zgjatet, poshtë dhe në mes kur jo). Rampa matet në pjerrësi.
+- **> 12 m:** copa me bashkim (lap) të zhvendosur 1.3·l0 rresht pas rreshti; copa më e gjatë ≤ 11.40 m.
+- **Shtesat sipër** mbi mbështetjet e vazhdueshme (jo te konsolat): As = max e dy anëve − aftësia e rrjetës; një ose dy shufra për hap, të gjitha me të njëjtën gjatësi max(0.25·ln, ankorimi) në çdo anë, në mes të shufrave të rrjetës.
+- **Hapjet ≥ 30 cm:** 2Ø12 në çdo anë (poshtë dhe sipër), gjatësia = ana + 2·ankorimi, e prerë te pengesat.
+- **Pozicionet:** shufrat e njëpasnjëshme me të njëjtën formë bëhen një pozicion; skaji i pjerrët ose i lakuar jep **L=var a–b**; shufra e parë/e fundit që ndalet te faqja e kolonës merr formën e fqinjëve; copat e vogla (≤ 2 shufra) hyjnë te pozicioni fqinj. Rreshtat me bashkim të zhvendosur janë pozicione Ø/40 më vete.
+- **Numërimi:** për çdo shtresë, X para Y; rrjeta → shtesat → hapjet; nga lart poshtë, nga e majta djathtas; shufrat identike marrin të njëjtin numër.
+
+### Në plan
+- Një **shufër përfaqësuese** për pozicion (e kuqe, e trashë), me këmbët e palosura në plan; zgjidhet që të mos bjerë në një vijë me fqinjin (bashkimet duken).
+- **Vija e shpërndarjes** (e hollë, me shenja 45° te shufra e parë dhe e fundit).
+- **Etiketa:** rrethi me numrin dhe "23Ø8/20 L=560" përgjatë shufrës; pa mbivendosje me njëra-tjetrën dhe me tekstet e bazës; kur nuk ka vend afër, me vijë drejtuese.
+- **Legjenda dhe shënimet:** soleta/radieri, kolonat dhe muret e prera, trarët e fshehur, shufra përfaqësuese, shpërndarja, numri, hapjet, akset; njësitë, materialet, mbulesa, rrjetat, bashkimet sipas Ø, > 12 m, shtesat, ngarkesat, kalorësit (radieri: Ø16, betoni i varfër).
 
 ---
 

@@ -246,6 +246,30 @@ public sealed class Urim
     /// <summary>Planet: zinxhiri i parë i kuotave të jashtme fillon kaq larg objektit (mm reale; Urimi: 2 m).</summary>
     public double PlanDimOffset { get; set; } = 2000;
 
+    // ---- armimi i soletave (K-S, K-TH) ----
+    /// <summary>Ngarkesa e përhershme shtesë mbi peshën e soletës: shtresat + muret ndarëse (kN/m²).</summary>
+    public double SlabG2 { get; set; } = 3.0;
+    /// <summary>Ngarkesa e përkohshme e soletave të banimit/zyrave (kN/m², EC1 kat. A/B).</summary>
+    public double SlabQ { get; set; } = 2.0;
+    /// <summary>Ballkone, tarraca, soletat në kuotë tjetër (kN/m²).</summary>
+    public double SlabQOther { get; set; } = 4.0;
+    /// <summary>Fundi i pishinës: uji (kN/m²).</summary>
+    public double SlabQPool { get; set; } = 15.0;
+    /// <summary>Diametrat e rrjetave të soletës (mm), nga më i vogli.</summary>
+    public int[] SlabDia { get; set; } = { 8, 10, 12, 14, 16 };
+    /// <summary>Hapat e rrjetave (mm): 20, 15, 12.5, 10 cm.</summary>
+    public int[] SlabSpacing { get; set; } = { 200, 150, 125, 100 };
+    /// <summary>Diametrat e radierit (mm).</summary>
+    public int[] RaftDia { get; set; } = { 12, 14, 16, 18, 20 };
+    /// <summary>Rrjeta minimale e soletës (Ø8/20): drejtimi dytësor dhe rrjeta e sipërme.</summary>
+    public double SlabMinDia { get; set; } = 8;
+    public double SlabMinSpacing { get; set; } = 200;
+    /// <summary>Shufrat rreth hapjeve: n×Ø në çdo anë (EC2 9.3.1.4 dhe praktika: 2Ø12).</summary>
+    public double SlabTrimDia { get; set; } = 12;
+    public int SlabTrimCount { get; set; } = 2;
+    /// <summary>Shtesat mbi mbështetje: shtrihen kaq herë drita më e madhe nga faqja (0.25·ln).</summary>
+    public double SlabExtraReach { get; set; } = 0.25;
+
     // ---- përgjithshme ----
     public double DefaultSlab { get; set; } = 200;
     public double DefaultFoundation { get; set; } = 600;

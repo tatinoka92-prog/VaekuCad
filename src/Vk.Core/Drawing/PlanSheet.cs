@@ -46,15 +46,16 @@ public enum SlabKind
 /// </summary>
 public static class PlanSheet
 {
-    const double ZTol = 60, Drop = 600, Gap = 8;
-    static readonly int[] Scales = { 100, 150, 200 };
+    const double ZTol = 60, Drop = 600;
+    internal const double Gap = 8;
+    internal static readonly int[] Scales = { 100, 150, 200 };
 
     /// <summary>Kolonë ose copë muri në plan; Below = mbaron në këtë kuotë (nën soletë: e fshehur; jashtë soletës: shihet nga sipër).</summary>
     public sealed record CutEl(List<P2> Poly, bool Column, string Mark, string Size, P2 C, bool Core, string Asm, bool Basement, bool Below = false);
     public sealed record BeamEl(List<P2> Poly, P2 Mid, P2 U, double W, double Ln, string Label, string Size);
     /// <summary>Soleta në plan; te rampa ZLow = kuota e skajit të poshtëm dhe Down = drejtimi i zbritjes.</summary>
     public sealed record SlabEl(List<P2> Outer, List<List<P2>> Holes, double Z, double H, SlabKind Kind, string Mark, string Type,
-                                double ZLow = double.NaN, P2 Down = default);
+                                double ZLow = double.NaN, P2 Down = default, string Id = "");
     /// <summary>Krah ose pushim shkalle: gjurma, shtegu i ngjitjes From → To, kuotat, numri i ngjitjeve (0 = pushim).</summary>
     public sealed record StairEl(List<P2> Poly, P2 From, P2 To, double Z0, double Z1, int Steps, string Mark, string Type, double T);
 
@@ -214,9 +215,9 @@ public static class PlanSheet
                 if (kind == SlabKind.Ramp)
                 {
                     var down = Slope(e.Outline);
-                    fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, zl, down));
+                    fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, zl, down, e.Id));
                 }
-                else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type));
+                else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, Id: e.Id));
             }
 
             // shkallët: krahët dhe pushimet që nisin nga ky kat deri te tjetri
@@ -304,7 +305,7 @@ public static class PlanSheet
     }
 
     /// <summary>Akset vertikale (X) dhe horizontale (Y), të renditura; të pjerrëtat lihen jashtë.</summary>
-    static (List<(string N, double X)> X, List<(string N, double Y)> Y) OrthoGrids(VkProject p)
+    internal static (List<(string N, double X)> X, List<(string N, double Y)> Y) OrthoGrids(VkProject p)
     {
         var xs = p.Grids.Where(g => g.C is null && Math.Abs(g.B.X - g.A.X) < 1 && Math.Abs(g.B.Y - g.A.Y) > 1).Select(g => (g.Name, X: g.A.X)).OrderBy(g => g.X).ToList();
         var ys = p.Grids.Where(g => g.C is null && Math.Abs(g.B.Y - g.A.Y) < 1 && Math.Abs(g.B.X - g.A.X) > 1).Select(g => (g.Name, Y: g.A.Y)).OrderBy(g => g.Y).ToList();
@@ -347,7 +348,11 @@ public static class PlanSheet
 
     public static Drawing View(VkProject p, Floor fl, int sc, Urim r) => View(p, fl, sc, r, null, out _);
 
-    public static Drawing View(VkProject p, Floor fl, int sc, Urim r, Frame? frame, out Frame own)
+    /// <summary>
+    /// Pamja e planit. Me <paramref name="bare"/> vizatohet vetëm baza (mbushjet, konturet, trarët e fshehur, shkallët, akset,
+    /// kuotat e jashtme): pa rombet, dritat, travetat, kuotat aks–faqe dhe etiketat, që mbi të të vizatohet armimi (K-S).
+    /// </summary>
+    public static Drawing View(VkProject p, Floor fl, int sc, Urim r, Frame? frame, out Frame own, bool bare = false, string? title = null)
     {
         var d = new Drawing("plan");
         double k = 1.0 / sc;
@@ -406,198 +411,201 @@ public static class PlanSheet
         var (gx, gy) = OrthoGrids(p);
         var obstacles = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(cutPolys).ToList();
 
-        // ---- 4. kuotat aks–faqe te çdo kolonë (si "45 | 45" te Union Bank), për çdo aks që kalon nga kolona:
-        //         të drejtë, të pjerrët ose harkor; zinxhiri pingul me aksin, poshtë/djathtas kolonës ----
-        foreach (var c in fl.Cuts.Where(c => c.Column))
+        if (!bare)
         {
-            var cen = Geo.Centroid(c.Poly);
-            foreach (var g in p.Grids)
+            // ---- 4. kuotat aks–faqe te çdo kolonë (si "45 | 45" te Union Bank), për çdo aks që kalon nga kolona:
+            //         të drejtë, të pjerrët ose harkor; zinxhiri pingul me aksin, poshtë/djathtas kolonës ----
+            foreach (var c in fl.Cuts.Where(c => c.Column))
             {
-                P2 o, n;
-                if (g.C is { } gc)
+                var cen = Geo.Centroid(c.Poly);
+                foreach (var g in p.Grids)
                 {
-                    double R = (g.A - gc).Len, dc = (cen - gc).Len;
-                    if (Math.Abs(dc - R) > 150 || dc < 1) continue;
-                    n = (cen - gc).Unit; o = gc + n * R;
-                }
-                else
-                {
-                    var t = (g.B - g.A).Unit;
-                    if ((g.B - g.A).Len < 1) continue;
-                    o = g.A + t * (cen - g.A).Dot(t);
-                    if ((cen - o).Len > 150) continue;
-                    n = t.Perp;
-                }
-                if (n.X < -1e-9 || Math.Abs(n.X) <= 1e-9 && n.Y < 0) n = n * -1;
-                var qd = n.Perp * -1;
-                var vs = c.Poly.Select(q => (q - o).Dot(n)).ToList();
-                double v0 = vs.Min(), v1 = vs.Max(), sMax = c.Poly.Max(q => (q - o).Dot(qd));
-                var vals = new List<double> { v0, v1 };
-                if (0 > v0 + 1 && 0 < v1 - 1) vals.Add(0);
-                vals = vals.OrderBy(v => v).ToList();
-                var pts = vals.Select(v => M(o + n * v + qd * sMax)).ToList();
-                double off = Math.Abs(qd.Y) > 0.7 ? 2.8 : 5.5;
-                Chain(d, pts, -off, sc, null);
-                var bx = Geo.BoundsOf(pts.Concat(pts.Select(q => q + qd * (off + 2.2)))).Inflate(Math.Abs(qd.Y) > 0.7 ? 2.5 : 1);
-                occupied.Add(bx);
-            }
-        }
-
-        // ---- 6. etiketat: kolonat (kuti stadium), muret, kafazi, trarët ----
-        foreach (var c in fl.Cuts.Where(c => c.Column))
-        {
-            var pb = BoxOf(Ms(c.Poly));
-            string t = $"{c.Mark} {c.Size}";
-            double w = Stadium.Width(t, 1.8), h = Stadium.Height(1.8);
-            var cands = new[]
-            {
-                new P2(pb.MaxX - w / 2, pb.MaxY + 1.2 + h / 2), new P2(pb.Center.X, pb.MaxY + 1.2 + h / 2), new P2(pb.MaxX + 1.0 + w / 2, pb.MaxY + 0.6 + h / 2),
-                new P2(pb.MinX - 1.0 - w / 2, pb.MaxY + 0.6 + h / 2), new P2(pb.MinX - 1.0 - w / 2, pb.Center.Y),
-                new P2(pb.MaxX + 6.5 + w / 2, pb.Center.Y + h), new P2(pb.Center.X, pb.MinY - 7 - h / 2),
-            };
-            Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, 1.8, Layers.Text));
-        }
-        // ---- 5. kuotat e kafazit dhe të mureve (faqet, hapjet, akset) ----
-        foreach (var g in fl.Cuts.Where(c => !c.Column && (!c.Basement || c.Below && Shown(c)) && Shown(c)).GroupBy(c => c.Core ? c.Asm : c.Mark))
-        {
-            var pts = g.SelectMany(c => c.Poly).ToList();
-            // akset e murit/kafazit: brinja më e gjatë (kafazi i rrotulluar matet sipas akseve të tij, jo X/Y)
-            var lu = g.SelectMany(c => c.Poly.Select((q, i) => c.Poly[(i + 1) % c.Poly.Count] - q)).OrderByDescending(v => v.Len).First().Unit;
-            if (Math.Abs(lu.X) < Math.Abs(lu.Y)) lu = lu.Perp;
-            if (lu.X < 0) lu = lu * -1;
-            if (Math.Abs(lu.Y) < 0.02) lu = new P2(1, 0);
-            var lv = lu.Perp;
-            var aa = pts.Select(q => q.Dot(lu)).ToList(); var bb2 = pts.Select(q => q.Dot(lv)).ToList();
-            double a0 = aa.Min(), a1 = aa.Max(), b0 = bb2.Min(), b1 = bb2.Max();
-            bool alongU = a1 - a0 >= b1 - b0;
-            if (g.First().Core || alongU)
-            {
-                var cp = Merge(aa, 5).Select(a => M(lu * a + lv * b1)).ToList();
-                Chain(d, cp, 3.0, sc, null);
-                occupied.Add(Geo.BoundsOf(cp.Concat(cp.Select(q => q + lv * 5))).Inflate(1));
-            }
-            if (g.First().Core || !alongU)
-            {
-                var cp = Merge(bb2, 5).Select(b => M(lu * a0 + lv * b)).ToList();
-                Chain(d, cp, 3.0, sc, null);
-                occupied.Add(Geo.BoundsOf(cp.Concat(cp.Select(q => q - lu * 5))).Inflate(1));
-            }
-        }
-
-        // ---- 3. panelet: rombi i soletës, drita ndërmjet faqeve në drejtimin e panelit, travetat me blloqet ----
-        var panels = Panels(fl, obstacles);
-        foreach (var pn in panels)
-        {
-            var s = pn.S;
-            var cc = M(pn.Pole);
-            if (pn.R * k < 3.5) continue;
-            // radieri: një romb i vetëm, në zonën më të gjerë
-            if (s.Kind == SlabKind.Raft && panels.Any(x => x.S == s && x.R > pn.R)) continue;
-            if (pn.Rect is { } rect && IsJoist(s.Kind)) Joists(d, s, rect, sc, r, occupied);
-            else if (pn.Rect is { } rect2 && s.Kind == SlabKind.HollowCore) Planks(d, rect2, sc);
-            double l1 = pn.L1, l2 = pn.L2;
-            int ways = s.Kind switch
-            {
-                SlabKind.Raft => 0,
-                SlabKind.JoistCross or SlabKind.Waffle or SlabKind.Voided => 3,
-                SlabKind.JoistOne or SlabKind.HollowCore or SlabKind.Predalle or SlabKind.Deck => l1 <= l2 ? 1 : 2,
-                _ => Math.Max(l1, l2) / Math.Max(1, Math.Min(l1, l2)) >= 2 ? (l1 <= l2 ? 1 : 2) : 3,
-            };
-            string extra = OtherLevel(fl, s);
-            var mk = SlabMark(d, cc, s.Mark, SlabH(s), extra, ways, l1 * k, l2 * k, pn.Dir);
-            occupied.Add(mk.Box);
-            // drita e panelit ndërmjet faqeve (jo te travetat: i kanë zinxhirët e tyre; jo te radieri)
-            if (IsJoist(s.Kind) && pn.Rect is not null || s.Kind == SlabKind.Raft) continue;
-            foreach (var (dir, across, reach) in new[] { (pn.Dir, pn.Dir.Perp, mk.ReachPerp), (pn.Dir.Perp, pn.Dir, mk.ReachDir) })
-            {
-                // vija e kuotës kalon në mes ndërmjet majës së shigjetës dhe faqes, në anën e parë të lirë
-                bool done = false;
-                foreach (var t in new[] { 0.5, 0.3, 0.7 })
-                {
-                    foreach (var sg in new[] { -1.0, 1.0 })
+                    P2 o, n;
+                    if (g.C is { } gc)
                     {
-                        var side = across * sg;
-                        var far = ClearAlong(pn.Pole, side, fl, obstacles);
-                        if (far is null) continue;
-                        double gap = (far.Value.B - pn.Pole).Len - reach * sc;
-                        if (gap < 300) continue;
-                        var o = pn.Pole + side * (reach * sc + gap * t);
-                        if (ClearAlong(o, dir, fl, obstacles) is not { } seg || (seg.B - seg.A).Len * k < 8) continue;
-                        var a = M(seg.A); var b = M(seg.B);
-                        var bx = Geo.BoundsOf(new[] { a, b }).Inflate(1.3);
-                        if (occupied.Any(q => q.Overlaps(bx, 0))) continue;
-                        d.Add(new Dim(a, b, 0, sc, Layers.Dim, Num.Cm5((seg.B - seg.A).Len)));
-                        occupied.Add(bx);
-                        done = true; break;
+                        double R = (g.A - gc).Len, dc = (cen - gc).Len;
+                        if (Math.Abs(dc - R) > 150 || dc < 1) continue;
+                        n = (cen - gc).Unit; o = gc + n * R;
                     }
-                    if (done) break;
+                    else
+                    {
+                        var t = (g.B - g.A).Unit;
+                        if ((g.B - g.A).Len < 1) continue;
+                        o = g.A + t * (cen - g.A).Dot(t);
+                        if ((cen - o).Len > 150) continue;
+                        n = t.Perp;
+                    }
+                    if (n.X < -1e-9 || Math.Abs(n.X) <= 1e-9 && n.Y < 0) n = n * -1;
+                    var qd = n.Perp * -1;
+                    var vs = c.Poly.Select(q => (q - o).Dot(n)).ToList();
+                    double v0 = vs.Min(), v1 = vs.Max(), sMax = c.Poly.Max(q => (q - o).Dot(qd));
+                    var vals = new List<double> { v0, v1 };
+                    if (0 > v0 + 1 && 0 < v1 - 1) vals.Add(0);
+                    vals = vals.OrderBy(v => v).ToList();
+                    var pts = vals.Select(v => M(o + n * v + qd * sMax)).ToList();
+                    double off = Math.Abs(qd.Y) > 0.7 ? 2.8 : 5.5;
+                    Chain(d, pts, -off, sc, null);
+                    var bx = Geo.BoundsOf(pts.Concat(pts.Select(q => q + qd * (off + 2.2)))).Inflate(Math.Abs(qd.Y) > 0.7 ? 2.5 : 1);
+                    occupied.Add(bx);
                 }
             }
-        }
-        // rampat: shigjeta poshtë pjerrësisë, kuotat në skaje, marka me pjerrësinë
-        foreach (var s in fl.Slabs.Where(s => s.Kind == SlabKind.Ramp)) Ramp(d, s, fl, k, occupied);
-        // soletat pa panel (p.sh. shumë të vogla): rombi në qendër
-        foreach (var s in fl.Slabs.Where(s => s.Kind != SlabKind.Ramp && !panels.Any(x => x.S == s)))
-        {
-            var c = InteriorPoint(s.Outer);
-            var bb = BoxOf(Ms(s.Outer));
-            int ways = s.Kind == SlabKind.Raft ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
-            occupied.Add(SlabMark(d, M(c), s.Mark, SlabH(s), OtherLevel(fl, s), ways, bb.W, bb.H, new P2(1, 0)).Box);
-        }
 
-        var wallDone = new HashSet<string>();
-        foreach (var c in fl.Cuts.Where(c => !c.Column && Shown(c)))
-        {
-            string key = c.Core ? c.Asm : c.Mark;
-            if (!wallDone.Add(key)) continue;
-            var parts = fl.Cuts.Where(x => !x.Column && (c.Core ? x.Core && x.Asm == c.Asm : x.Mark == c.Mark)).ToList();
-            var bb = BoxOf(parts.SelectMany(x => Ms(x.Poly)));
-            if (c.Core)
+            // ---- 6. etiketat: kolonat (kuti stadium), muret, kafazi, trarët ----
+            foreach (var c in fl.Cuts.Where(c => c.Column))
             {
-                string t = c.Asm.Length > 0 ? c.Asm : "KAFAZI";
-                double w = Stadium.Width(t, 2.0), h = Stadium.Height(2.0);
-                var cands = new[] { bb.Center, new P2(bb.Center.X, bb.MinY - 2 - h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y), new P2(bb.MinX - 2 - w / 2, bb.Center.Y) };
-                Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, 2.0, Layers.Text));
-            }
-            else
-            {
-                // etiketa e murit përgjatë tij, në anën e lirë
+                var pb = BoxOf(Ms(c.Poly));
                 string t = $"{c.Mark} {c.Size}";
-                bool horiz = bb.W >= bb.H;
                 double w = Stadium.Width(t, 1.8), h = Stadium.Height(1.8);
-                if (horiz)
+                var cands = new[]
                 {
-                    var cands = new[] { new P2(bb.Center.X, bb.MinY - 1.2 - h / 2), new P2(bb.Center.X, bb.MaxY + 1.2 + h / 2) };
-                    Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, 1.8, Layers.Text));
+                    new P2(pb.MaxX - w / 2, pb.MaxY + 1.2 + h / 2), new P2(pb.Center.X, pb.MaxY + 1.2 + h / 2), new P2(pb.MaxX + 1.0 + w / 2, pb.MaxY + 0.6 + h / 2),
+                    new P2(pb.MinX - 1.0 - w / 2, pb.MaxY + 0.6 + h / 2), new P2(pb.MinX - 1.0 - w / 2, pb.Center.Y),
+                    new P2(pb.MaxX + 6.5 + w / 2, pb.Center.Y + h), new P2(pb.Center.X, pb.MinY - 7 - h / 2),
+                };
+                Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, 1.8, Layers.Text));
+            }
+            // ---- 5. kuotat e kafazit dhe të mureve (faqet, hapjet, akset) ----
+            foreach (var g in fl.Cuts.Where(c => !c.Column && (!c.Basement || c.Below && Shown(c)) && Shown(c)).GroupBy(c => c.Core ? c.Asm : c.Mark))
+            {
+                var pts = g.SelectMany(c => c.Poly).ToList();
+                // akset e murit/kafazit: brinja më e gjatë (kafazi i rrotulluar matet sipas akseve të tij, jo X/Y)
+                var lu = g.SelectMany(c => c.Poly.Select((q, i) => c.Poly[(i + 1) % c.Poly.Count] - q)).OrderByDescending(v => v.Len).First().Unit;
+                if (Math.Abs(lu.X) < Math.Abs(lu.Y)) lu = lu.Perp;
+                if (lu.X < 0) lu = lu * -1;
+                if (Math.Abs(lu.Y) < 0.02) lu = new P2(1, 0);
+                var lv = lu.Perp;
+                var aa = pts.Select(q => q.Dot(lu)).ToList(); var bb2 = pts.Select(q => q.Dot(lv)).ToList();
+                double a0 = aa.Min(), a1 = aa.Max(), b0 = bb2.Min(), b1 = bb2.Max();
+                bool alongU = a1 - a0 >= b1 - b0;
+                if (g.First().Core || alongU)
+                {
+                    var cp = Merge(aa, 5).Select(a => M(lu * a + lv * b1)).ToList();
+                    Chain(d, cp, 3.0, sc, null);
+                    occupied.Add(Geo.BoundsOf(cp.Concat(cp.Select(q => q + lv * 5))).Inflate(1));
+                }
+                if (g.First().Core || !alongU)
+                {
+                    var cp = Merge(bb2, 5).Select(b => M(lu * a0 + lv * b)).ToList();
+                    Chain(d, cp, 3.0, sc, null);
+                    occupied.Add(Geo.BoundsOf(cp.Concat(cp.Select(q => q - lu * 5))).Inflate(1));
+                }
+            }
+
+            // ---- 3. panelet: rombi i soletës, drita ndërmjet faqeve në drejtimin e panelit, travetat me blloqet ----
+            var panels = Panels(fl, obstacles);
+            foreach (var pn in panels)
+            {
+                var s = pn.S;
+                var cc = M(pn.Pole);
+                if (pn.R * k < 3.5) continue;
+                // radieri: një romb i vetëm, në zonën më të gjerë
+                if (s.Kind == SlabKind.Raft && panels.Any(x => x.S == s && x.R > pn.R)) continue;
+                if (pn.Rect is { } rect && IsJoist(s.Kind)) Joists(d, s, rect, sc, r, occupied);
+                else if (pn.Rect is { } rect2 && s.Kind == SlabKind.HollowCore) Planks(d, rect2, sc);
+                double l1 = pn.L1, l2 = pn.L2;
+                int ways = s.Kind switch
+                {
+                    SlabKind.Raft => 0,
+                    SlabKind.JoistCross or SlabKind.Waffle or SlabKind.Voided => 3,
+                    SlabKind.JoistOne or SlabKind.HollowCore or SlabKind.Predalle or SlabKind.Deck => l1 <= l2 ? 1 : 2,
+                    _ => Math.Max(l1, l2) / Math.Max(1, Math.Min(l1, l2)) >= 2 ? (l1 <= l2 ? 1 : 2) : 3,
+                };
+                string extra = OtherLevel(fl, s);
+                var mk = SlabMark(d, cc, s.Mark, SlabH(s), extra, ways, l1 * k, l2 * k, pn.Dir);
+                occupied.Add(mk.Box);
+                // drita e panelit ndërmjet faqeve (jo te travetat: i kanë zinxhirët e tyre; jo te radieri)
+                if (IsJoist(s.Kind) && pn.Rect is not null || s.Kind == SlabKind.Raft) continue;
+                foreach (var (dir, across, reach) in new[] { (pn.Dir, pn.Dir.Perp, mk.ReachPerp), (pn.Dir.Perp, pn.Dir, mk.ReachDir) })
+                {
+                    // vija e kuotës kalon në mes ndërmjet majës së shigjetës dhe faqes, në anën e parë të lirë
+                    bool done = false;
+                    foreach (var t in new[] { 0.5, 0.3, 0.7 })
+                    {
+                        foreach (var sg in new[] { -1.0, 1.0 })
+                        {
+                            var side = across * sg;
+                            var far = ClearAlong(pn.Pole, side, fl, obstacles);
+                            if (far is null) continue;
+                            double gap = (far.Value.B - pn.Pole).Len - reach * sc;
+                            if (gap < 300) continue;
+                            var o = pn.Pole + side * (reach * sc + gap * t);
+                            if (ClearAlong(o, dir, fl, obstacles) is not { } seg || (seg.B - seg.A).Len * k < 8) continue;
+                            var a = M(seg.A); var b = M(seg.B);
+                            var bx = Geo.BoundsOf(new[] { a, b }).Inflate(1.3);
+                            if (occupied.Any(q => q.Overlaps(bx, 0))) continue;
+                            d.Add(new Dim(a, b, 0, sc, Layers.Dim, Num.Cm5((seg.B - seg.A).Len)));
+                            occupied.Add(bx);
+                            done = true; break;
+                        }
+                        if (done) break;
+                    }
+                }
+            }
+            // rampat: shigjeta poshtë pjerrësisë, kuotat në skaje, marka me pjerrësinë
+            foreach (var s in fl.Slabs.Where(s => s.Kind == SlabKind.Ramp)) Ramp(d, s, fl, k, occupied);
+            // soletat pa panel (p.sh. shumë të vogla): rombi në qendër
+            foreach (var s in fl.Slabs.Where(s => s.Kind != SlabKind.Ramp && !panels.Any(x => x.S == s)))
+            {
+                var c = InteriorPoint(s.Outer);
+                var bb = BoxOf(Ms(s.Outer));
+                int ways = s.Kind == SlabKind.Raft ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
+                occupied.Add(SlabMark(d, M(c), s.Mark, SlabH(s), OtherLevel(fl, s), ways, bb.W, bb.H, new P2(1, 0)).Box);
+            }
+
+            var wallDone = new HashSet<string>();
+            foreach (var c in fl.Cuts.Where(c => !c.Column && Shown(c)))
+            {
+                string key = c.Core ? c.Asm : c.Mark;
+                if (!wallDone.Add(key)) continue;
+                var parts = fl.Cuts.Where(x => !x.Column && (c.Core ? x.Core && x.Asm == c.Asm : x.Mark == c.Mark)).ToList();
+                var bb = BoxOf(parts.SelectMany(x => Ms(x.Poly)));
+                if (c.Core)
+                {
+                    string t = c.Asm.Length > 0 ? c.Asm : "KAFAZI";
+                    double w = Stadium.Width(t, 2.0), h = Stadium.Height(2.0);
+                    var cands = new[] { bb.Center, new P2(bb.Center.X, bb.MinY - 2 - h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y), new P2(bb.MinX - 2 - w / 2, bb.Center.Y) };
+                    Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, 2.0, Layers.Text));
                 }
                 else
                 {
-                    var cands = new[] { new P2(bb.MaxX + 1.2 + h / 2, bb.Center.Y), new P2(bb.MinX - 1.2 - h / 2, bb.Center.Y) };
-                    Place(d, cands, h, w, occupied, at => Stadium.Draw(d, at, t, 1.8, Layers.Text, Math.PI / 2));
+                    // etiketa e murit përgjatë tij, në anën e lirë
+                    string t = $"{c.Mark} {c.Size}";
+                    bool horiz = bb.W >= bb.H;
+                    double w = Stadium.Width(t, 1.8), h = Stadium.Height(1.8);
+                    if (horiz)
+                    {
+                        var cands = new[] { new P2(bb.Center.X, bb.MinY - 1.2 - h / 2), new P2(bb.Center.X, bb.MaxY + 1.2 + h / 2) };
+                        Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, 1.8, Layers.Text));
+                    }
+                    else
+                    {
+                        var cands = new[] { new P2(bb.MaxX + 1.2 + h / 2, bb.Center.Y), new P2(bb.MinX - 1.2 - h / 2, bb.Center.Y) };
+                        Place(d, cands, h, w, occupied, at => Stadium.Draw(d, at, t, 1.8, Layers.Text, Math.PI / 2));
+                    }
                 }
             }
-        }
-        foreach (var b in fl.Beams)
-        {
-            var u = b.U; double rot = Math.Atan2(u.Y, u.X);
-            if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; u = u * -1; }
-            var n = u.Perp;
-            var mid = M(b.Mid);
-            string t = b.Label + " " + b.Size;
-            double h = 1.6, tw = TextMetrics.Width(t, h);
-            if (b.Ln * k < tw + 3) { t = b.Label; tw = TextMetrics.Width(t, h); }
-            if (b.Ln * k < tw + 2) continue;
-            double off = b.W / 2 * k + 0.7;
-            var centre = M(Geo.BoundsOf(fl.Slabs.SelectMany(x => x.Outer).DefaultIfEmpty(b.Mid)).Center);
-            int first = (centre - mid).Dot(n) >= 0 ? 1 : -1;
-            foreach (var side in new[] { first, -first })
+            foreach (var b in fl.Beams)
             {
-                var at = mid + n * (side * off) + (side < 0 ? n * -h : new P2(0, 0));
-                var tb = Box.Empty; new Text(at, h, t, Layers.Text, HA.Center, VA.Bottom, rot).Extend(ref tb);
-                if (occupied.Any(o => o.Overlaps(tb, 0.3)) && side == first) continue;
-                d.T(at, h, t, Layers.Text, HA.Center, VA.Bottom, rot);
-                occupied.Add(tb);
-                break;
+                var u = b.U; double rot = Math.Atan2(u.Y, u.X);
+                if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; u = u * -1; }
+                var n = u.Perp;
+                var mid = M(b.Mid);
+                string t = b.Label + " " + b.Size;
+                double h = 1.6, tw = TextMetrics.Width(t, h);
+                if (b.Ln * k < tw + 3) { t = b.Label; tw = TextMetrics.Width(t, h); }
+                if (b.Ln * k < tw + 2) continue;
+                double off = b.W / 2 * k + 0.7;
+                var centre = M(Geo.BoundsOf(fl.Slabs.SelectMany(x => x.Outer).DefaultIfEmpty(b.Mid)).Center);
+                int first = (centre - mid).Dot(n) >= 0 ? 1 : -1;
+                foreach (var side in new[] { first, -first })
+                {
+                    var at = mid + n * (side * off) + (side < 0 ? n * -h : new P2(0, 0));
+                    var tb = Box.Empty; new Text(at, h, t, Layers.Text, HA.Center, VA.Bottom, rot).Extend(ref tb);
+                    if (occupied.Any(o => o.Overlaps(tb, 0.3)) && side == first) continue;
+                    d.T(at, h, t, Layers.Text, HA.Center, VA.Bottom, rot);
+                    occupied.Add(tb);
+                    break;
+                }
             }
         }
 
@@ -725,7 +733,7 @@ public static class PlanSheet
         own = new Frame(cb, Math.Max(0, all.MaxY - (cb.MaxY + ring + bh)));
         // (me kornizë: tejkalimi më i madh i të gjitha kateve, i matur te kutitë e tyre, pra i njëjti për çdo kat)
         double tx = (gb.MinX + gb.MaxX) / 2, ty = frame is null ? all.MaxY + 5 : Math.Max(row0 + frame.Over, all.MaxY) + 5;
-        TitleCentered(d, new P2(tx, ty), ViewTitle(fl), $"SH. 1:{sc}");
+        TitleCentered(d, new P2(tx, ty), title ?? ViewTitle(fl), $"SH. 1:{sc}");
         return d;
     }
 
@@ -787,7 +795,7 @@ public static class PlanSheet
     }
 
     /// <summary>Kuti të vogla (rreth 5 mm) përgjatë një segmenti, me gjysmëgjerësi <paramref name="w"/>: zënia e një vije të pjerrët.</summary>
-    static IEnumerable<Box> SegBoxes(P2 a, P2 b, double w)
+    internal static IEnumerable<Box> SegBoxes(P2 a, P2 b, double w)
     {
         int n = Math.Max(1, (int)Math.Ceiling((b - a).Len / 5));
         for (int i = 0; i < n; i++)
@@ -959,16 +967,32 @@ public static class PlanSheet
     /// <summary>Paneli i soletës: zona e lidhur ndërmjet trarëve, mureve, kolonave, hapjeve dhe skajeve.</summary>
     public sealed record Panel(SlabEl S, P2 Pole, double R, P2 Dir, double L1, double L2, Box? Rect);
 
+    /// <summary>Zona e panelit në raster (qeliza g × g nga Origin): për shufrat e soletës që shtrihen në gjithë panelin.</summary>
+    public sealed class PanelArea
+    {
+        public P2 Origin { get; init; }
+        public double G { get; init; }
+        public bool[,] Mask { get; init; } = new bool[0, 0];
+        public List<P2> Cells { get; init; } = new();
+        public bool Contains(P2 q)
+        {
+            int i = (int)Math.Floor((q.X - Origin.X) / G), j = (int)Math.Floor((q.Y - Origin.Y) / G);
+            return i >= 0 && j >= 0 && i < Mask.GetLength(0) && j < Mask.GetLength(1) && Mask[i, j];
+        }
+    }
+
+    public static List<Panel> Panels(Floor fl, List<IReadOnlyList<P2>> obstacles) => PanelAreas(fl, obstacles).Select(x => x.P).ToList();
+
     /// <summary>
     /// Panelet e çdo solete, për çdo formë plani (ortogonale, me akse të pjerrëta, organike): soleta rasterizohet çdo 100 mm,
     /// hiqen trarët, kolonat, muret dhe hapjet, dhe çdo zonë e lidhur është një panel. Rombi vendoset në pikën më larg
     /// skajeve (polin); drejtimi i panelit = drejtimi i faqes më të afërt; dritat maten me rreze në atë drejtim dhe pingul.
     /// </summary>
-    public static List<Panel> Panels(Floor fl, List<IReadOnlyList<P2>> obstacles)
+    public static List<(Panel P, PanelArea A)> PanelAreas(Floor fl, List<IReadOnlyList<P2>> obstacles, bool ramps = false)
     {
         const double g = 100;
-        var res = new List<Panel>();
-        foreach (var s in fl.Slabs.Where(x => x.Kind != SlabKind.Ramp))
+        var res = new List<(Panel, PanelArea)>();
+        foreach (var s in fl.Slabs.Where(x => ramps || x.Kind != SlabKind.Ramp))
         {
             var bb = Geo.BoundsOf(s.Outer);
             int nx = (int)Math.Ceiling(bb.W / g), ny = (int)Math.Ceiling(bb.H / g);
@@ -1031,7 +1055,14 @@ public static class PlanSheet
                         int ci0 = comp.Min(c => c.I), ci1 = comp.Max(c => c.I), cj0 = comp.Min(c => c.J), cj1 = comp.Max(c => c.J);
                         if (comp.Count >= 0.95 * (ci1 - ci0 + 1) * (cj1 - cj0 + 1)) rect = ClearBox(pole, fl, obstacles);
                     }
-                    res.Add(new Panel(s, pole, R, dir, l1, l2, rect));
+                    var mask = new bool[nx, ny];
+                    foreach (var (ci, cj) in comp) mask[ci, cj] = true;
+                    var pa = new PanelArea
+                    {
+                        Origin = bb.Min, G = g, Mask = mask,
+                        Cells = comp.Select(c => new P2(bb.MinX + (c.I + 0.5) * g, bb.MinY + (c.J + 0.5) * g)).ToList(),
+                    };
+                    res.Add((new Panel(s, pole, R, dir, l1, l2, rect), pa));
                 }
         }
         return res;
@@ -1071,7 +1102,7 @@ public static class PlanSheet
     }
 
     /// <summary>Drita përgjatë një vije nga pika o (në të dy kahet), deri te faqet e para.</summary>
-    static (P2 A, P2 B)? ClearAlong(P2 o, P2 dir, Floor fl, List<IReadOnlyList<P2>> obstacles)
+    internal static (P2 A, P2 B)? ClearAlong(P2 o, P2 dir, Floor fl, List<IReadOnlyList<P2>> obstacles)
     {
         if (obstacles.Any(x => Geo.Inside(x, o))) return null;
         double Hit(P2 dd)
@@ -1086,7 +1117,7 @@ public static class PlanSheet
         return (o - dir * a, o + dir * b);
     }
 
-    static List<P2> RayAll(IReadOnlyList<P2> poly, P2 o, P2 dir)
+    internal static List<P2> RayAll(IReadOnlyList<P2> poly, P2 o, P2 dir)
     {
         var res = new List<P2>();
         var far = o + dir.Unit * 1e6;
@@ -1424,7 +1455,7 @@ public static class PlanSheet
     // 3. Brezi poshtë: legjenda, tabela e elementeve, çelësi i kuotave
     // ======================================================================================================
 
-    static Drawing Legend(IReadOnlyList<Floor> fls)
+    internal static Drawing Legend(IReadOnlyList<Floor> fls)
     {
         var d = new Drawing("legjenda");
         d.T(new P2(0, 3), 3.0, "LEGJENDA", Layers.Title, HA.Left, VA.Bottom, 0, true);
@@ -1489,7 +1520,7 @@ public static class PlanSheet
     }
 
     /// <summary>ÇELËSI I KUOTAVE: të gjitha nivelet; ato të kësaj flete të theksuara me portokalli dhe ◄.</summary>
-    static Drawing LevelKey(VkProject p, IReadOnlyList<Floor> fls)
+    internal static Drawing LevelKey(VkProject p, IReadOnlyList<Floor> fls)
     {
         var d = new Drawing("celesi");
         d.T(new P2(0, 3), 3.0, "ÇELËSI I KUOTAVE", Layers.Title, HA.Left, VA.Bottom, 0, true);
@@ -1517,7 +1548,7 @@ public static class PlanSheet
     // ======================================================================================================
 
     /// <summary>Shënimet teknike në shiritin e titullit.</summary>
-    static List<string> Notes(VkProject p, IReadOnlyList<Floor> fls, Urim r)
+    internal static List<string> Notes(VkProject p, IReadOnlyList<Floor> fls, Urim r)
     {
         var i = p.Info;
         var n = new List<string>

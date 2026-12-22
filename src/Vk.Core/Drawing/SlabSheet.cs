@@ -1,0 +1,402 @@
+using Vk.Core.Rules;
+using Vk.Core.Schedule;
+
+namespace Vk.Core.Drawing;
+
+/// <summary>
+/// Fletët e armimit të soletave (K-S) dhe të radierit (K-TH), si Urimi:
+/// - baza është plani i strukturave K-SP (mbushjet, konturet, trarët e fshehur, akset me kutitë dhe kuotat e jashtme), me
+///   të njëjtën kornizë akse–kuota si planet K-SP, që fletët bien saktë njëra mbi tjetrën;
+/// - një pamje për çdo shtresë (rrjeta e poshtme / e sipërme) dhe drejtim (X / Y), në 1:100; dy pamje (X sipër, Y poshtë)
+///   në një fletë kur nxënë, me të njëjtin X;
+/// - për çdo pozicion: shufra përfaqësuese e kuqe e trashë (me këmbët e palosura), vija e shpërndarjes nga shufra e parë
+///   te e fundit dhe etiketa "③ 23Ø8/20 L=560"; pozicionet fqinje në të njëjtin rresht zhvendosen një hap, që të duket
+///   mbivendosja;
+/// - kolona djathtas, nga poshtë lart: ÇELËSI I KUOTAVE, LEGJENDA, TABELA PËRMBLEDHËSE dhe TABELA E HEKURIT (Urimi:
+///   tabelat sipër legjendës, se poshtë zmadhojnë fletën); tabela ndahet në kolona kur është e lartë.
+/// </summary>
+public static class SlabSheet
+{
+    const double Gap = 8, TH = 1.8, BR = 1.5;
+
+    sealed record ViewSpec(SlabFloorDesign D, SlabLayer Layer, bool DirX, List<SlabSet> Sets);
+
+    public static List<Sheet> All(VkProject p, Urim r, Func<bool, string> nextCode, List<string> log, List<SlabFloorDesign>? designs = null)
+    {
+        r = r.For(p.Info);
+        designs ??= SlabDesign.Run(p, r, log);
+        var res = new List<Sheet>();
+        if (designs.Count == 0) return res;
+        foreach (var fd in designs) Number(fd);
+        foreach (var (s, raft) in Layout(p, r, designs))
+        {
+            s.Code = nextCode(raft);
+            foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
+            res.Add(s);
+        }
+        return res;
+    }
+
+    // ======================================================================================================
+    // numrat e pozicioneve
+    // ======================================================================================================
+
+    static int RoleOrder(SlabSet s) => s.Role switch { SlabSet.Mesh => 0, SlabSet.Extra => 1, _ => 2 };
+
+    static P2 Mid(SlabSet s) { var b = s.Bars[s.Count / 2]; return (b.S + b.E) / 2; }
+
+    /// <summary>
+    /// Numrat për çdo kat dhe shtresë: X para Y, rrjeta para shtesave dhe hapjeve, nga lart-majtas; shufrat e njëjta (Ø,
+    /// forma, L) marrin të njëjtin numër.
+    /// </summary>
+    public static void Number(SlabFloorDesign fd)
+    {
+        foreach (var layer in new[] { SlabLayer.Bottom, SlabLayer.Top })
+        {
+            var sets = fd.Sets.Where(s => s.Layer == layer).OrderBy(s => s.DirX ? 0 : 1).ThenBy(RoleOrder)
+                              .ThenByDescending(s => Math.Round(Mid(s).Y / 500)).ThenBy(s => Mid(s).X).ToList();
+            var byKey = new Dictionary<string, int>();
+            int nr = 0;
+            foreach (var s in sets)
+            {
+                if (!s.Var && byKey.TryGetValue(s.Key, out int n)) { s.Nr = n; continue; }
+                s.Nr = ++nr;
+                if (!s.Var) byKey[s.Key] = nr;
+            }
+        }
+    }
+
+    // ======================================================================================================
+    // pamja
+    // ======================================================================================================
+
+    static string Where(PlanSheet.Floor fl) => !fl.Typical
+        ? $"NË KUOTËN {Num.Level(fl.Z)} m ({fl.Levels[0].Name})"
+        : $"TIP NË KUOTAT {Num.Level(fl.Levels[0].Elev)} ÷ {Num.Level(fl.Levels[^1].Elev)} m ({fl.Levels[0].Name} ÷ {fl.Levels[^1].Name})";
+
+    static string What(SlabFloorDesign fd) => fd.Raft ? "ARMIMI I RADIERIT" : "ARMIMI I SOLETËS";
+
+    static string LayerName(SlabLayer l) => l == SlabLayer.Bottom ? "RRJETA E POSHTME" : "RRJETA E SIPËRME";
+
+    static string ViewTitle(ViewSpec v) => $"{What(v.D)} {Where(v.D.Fl)}: {LayerName(v.Layer)}, DREJTIMI {(v.DirX ? "X" : "Y")}";
+
+    static Drawing View(VkProject p, ViewSpec v, int sc, Urim r, PlanSheet.Frame fr)
+    {
+        var d = PlanSheet.View(p, v.D.Fl, sc, r, fr, out _, bare: true, title: ViewTitle(v));
+        Rebar(d, v, sc);
+        return d;
+    }
+
+    /// <summary>Shufrat e një pamjeje: përfaqësuesja, shpërndarja dhe etiketa për çdo pozicion.</summary>
+    static void Rebar(Drawing d, ViewSpec v, int sc)
+    {
+        double k = 1.0 / sc;
+        P2 M(P2 q) => q * k;
+        var occupied = new List<Box>();
+        // tekstet e bazës (shkallët, kuotat, kutitë e akseve) nuk mbulohen nga etiketat
+        foreach (var t in d.Items.OfType<Text>()) { var bx = Box.Empty; t.Extend(ref bx); occupied.Add(bx); }
+        var own = new Dictionary<SlabSet, List<Box>>();
+        // pozicionet e mëdha së pari: etiketat e tyre zënë vendet më të mira
+        var ordered = v.Sets.OrderBy(RoleOrder).ThenByDescending(s => s.Count).ThenBy(s => s.Bars[0].T).ToList();
+
+        // shufra përfaqësuese: afër mesit, por jo në vijë me fqinjin e të njëjtit rresht (mbivendosja duket)
+        var reps = new List<(SlabSet S, SlabBar B)>();
+        bool Clash(SlabSet a, SlabBar ba, SlabSet b, SlabBar bb)
+        {
+            if (Math.Abs(a.W.Dot(b.W)) < 0.99) return false;
+            if (Math.Abs((bb.S - ba.S).Dot(a.N)) > 0.6 * Math.Min(a.S, b.S)) return false;
+            double a0 = Math.Min(ba.S.Dot(a.W), ba.E.Dot(a.W)), a1 = Math.Max(ba.S.Dot(a.W), ba.E.Dot(a.W));
+            double b0 = Math.Min(bb.S.Dot(a.W), bb.E.Dot(a.W)), b1 = Math.Max(bb.S.Dot(a.W), bb.E.Dot(a.W));
+            return b0 < a1 + 1500 && a0 < b1 + 1500;
+        }
+        foreach (var s in v.Sets.OrderBy(s => s.Bars.Average(b => b.T)).ThenBy(s => s.Bars[0].S.Dot(s.W)))
+        {
+            int mid = s.Count / 2;
+            var pick = s.Bars[mid];
+            foreach (int c in new[] { mid, mid + 1, mid - 1, mid + 2, mid - 2, mid + 3, mid - 3 })
+            {
+                if (c < 0 || c >= s.Count) continue;
+                if (!reps.Any(x => Clash(x.S, x.B, s, s.Bars[c]))) { pick = s.Bars[c]; break; }
+            }
+            reps.Add((s, pick));
+        }
+        var repOf = reps.ToDictionary(x => x.S, x => x.B);
+
+        // 1. shufrat përfaqësuese dhe këmbët e palosura (lart → +N, poshtë → −N)
+        foreach (var s in v.Sets)
+        {
+            var b = repOf[s];
+            var pts = new List<P2>();
+            if (b.LegS != 0) pts.Add(M(b.S) + s.N * (b.LegS * k));
+            pts.Add(M(b.S)); pts.Add(M(b.E));
+            if (b.LegE != 0) pts.Add(M(b.E) + s.N * (b.LegE * k));
+            d.Add(new PLine(pts, false, Layers.Bar));
+            own[s] = PlanSheet.SegBoxes(M(b.S), M(b.E), 0.3).ToList();
+            occupied.AddRange(own[s]);
+        }
+
+        // 2. etiketat dhe vijat e shpërndarjes
+        foreach (var s in ordered)
+        {
+            var b = repOf[s];
+            var w = s.W; var n = s.N;
+            double rot = Math.Atan2(w.Y, w.X);
+            string txt = s.Label();
+            double tw = TextMetrics.Width(txt, TH), len = 2 * BR + 0.8 + tw;
+            var pa = M(b.S); var pb = M(b.E);
+            double bl = (pb - pa).Len;
+            (List<Box> Boxes, Action Draw) Make(double f, int side, double off)
+            {
+                var q = pa + (pb - pa) * f;
+                double y = side * (off + BR);
+                P2 L(double x, double yy) => q + w * (x - len / 2) + n * yy;
+                var bc = L(BR, y);
+                var tp = L(2 * BR + 0.8, y);
+                var corners = new[] { L(0, y - BR), L(len, y - BR), L(len, y + BR), L(0, y + BR) };
+                var box = Geo.BoundsOf(corners).Inflate(0.2);
+                var boxes = Math.Abs(w.X) > 0.97 || Math.Abs(w.Y) > 0.97 ? new List<Box> { box }
+                          : PlanSheet.SegBoxes(L(0, y), L(len, y), BR * 2 + 0.4).ToList();
+                return (boxes, () =>
+                {
+                    d.Add(new Circle(bc, BR, Layers.Bar));
+                    d.Add(new Text(bc, BR * 1.05, s.Nr.ToString(), Layers.Bar, HA.Center, VA.Middle, rot));
+                    d.Add(new Text(tp, TH, txt, Layers.Text, HA.Left, VA.Middle, rot));
+                    if (off > 1) d.L(q, q + n * (side * off), Layers.BarThin);
+                    // vija e shpërndarjes: nga shufra e parë te e fundit, aty ku nis etiketa
+                    if (s.Count > 1)
+                    {
+                        double along = (q - w * (len / 2 + 0.6)).Dot(w) / k;
+                        double lo = s.Bars.Max(x => Math.Min(x.S.Dot(w), x.E.Dot(w))), hi = s.Bars.Min(x => Math.Max(x.S.Dot(w), x.E.Dot(w)));
+                        if (hi - lo > 100) along = Math.Clamp(along, lo + 50, hi - 50);
+                        else if (lo < hi) along = (lo + hi) / 2;
+                        var d0 = M(n * s.Bars[0].T + w * along); var d1 = M(n * s.Bars[^1].T + w * along);
+                        d.L(d0, d1, Layers.BarThin);
+                        var tick = (w + n).Unit * 0.7;
+                        d.L(d0 - tick, d0 + tick, Layers.BarThin);
+                        d.L(d1 - tick, d1 + tick, Layers.BarThin);
+                        occupied.AddRange(PlanSheet.SegBoxes(d0, d1, 0.3));
+                    }
+                });
+            }
+            var fr = new[] { 0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85 };
+            (List<Box> Boxes, Action Draw)? chosen = null;
+            foreach (double off in new[] { 0.5, 3.5, 6.5, 10, 14 })
+            {
+                foreach (double f in fr)
+                    foreach (int side in new[] { 1, -1 })
+                    {
+                        var c = Make(f, side, off);
+                        var mine = own[s];
+                        if (c.Boxes.Any(x => occupied.Any(o => o.Overlaps(x, 0.2) && !mine.Contains(o)))) continue;
+                        chosen = c; break;
+                    }
+                if (chosen is not null) break;
+            }
+            chosen ??= Make(0.5, 1, 0.5);
+            chosen.Value.Draw();
+            occupied.AddRange(chosen.Value.Boxes);
+        }
+    }
+
+    // ======================================================================================================
+    // legjenda dhe shënimet
+    // ======================================================================================================
+
+    static Drawing Legend(IReadOnlyList<ViewSpec> views)
+    {
+        var d = new Drawing("legjenda");
+        d.T(new P2(0, 3), 3.0, "LEGJENDA", Layers.Title, HA.Left, VA.Bottom, 0, true);
+        double y = -2;
+        void Row(string text, Action<Box> sw)
+        {
+            var b = new Box(0, y - 5, 10, y);
+            sw(b);
+            d.T(new P2(13, y - 2.5), 2.0, text, Layers.Text, HA.Left, VA.Middle);
+            y -= 7.5;
+        }
+        List<P2> R(Box b) => new() { b.Min, new P2(b.MaxX, b.MinY), b.Max, new P2(b.MinX, b.MaxY) };
+        bool raft = views.Any(v => v.D.Raft);
+        Row(raft ? "Radieri (pllaka e themelit)" : "Soletë", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
+        Row("Kolona dhe mure të prera", b => { d.Add(new Hatch(R(b), Layers.PlanCut)); d.Add(new PLine(R(b), true, Layers.Concrete)); });
+        if (views.Any(v => v.D.Fl.Beams.Count > 0))
+            Row("Tra nën soletë (i fshehur)", b =>
+            {
+                var bb = new Box(b.MinX, b.MinY + 1.2, b.MaxX, b.MaxY - 1.2);
+                d.Add(new Hatch(R(bb), Layers.PlanBeam));
+                d.L(new P2(bb.MinX, bb.MinY), new P2(bb.MaxX, bb.MinY), Layers.PlanBeamEdge);
+                d.L(new P2(bb.MinX, bb.MaxY), new P2(bb.MaxX, bb.MaxY), Layers.PlanBeamEdge);
+            });
+        Row("Shufra përfaqësuese e pozicionit; këmba e palosur në plan", b =>
+            d.Add(new PLine(new List<P2> { new(b.MinX, b.Center.Y + 1.8), new(b.MinX, b.Center.Y), new(b.MaxX, b.Center.Y) }, false, Layers.Bar)));
+        Row("Shpërndarja: nga shufra e parë te e fundit", b =>
+        {
+            d.L(new P2(b.Center.X, b.MinY), new P2(b.Center.X, b.MaxY), Layers.BarThin);
+            var t = new P2(0.5, 0.5);
+            d.L(new P2(b.Center.X, b.MinY) - t, new P2(b.Center.X, b.MinY) + t, Layers.BarThin);
+            d.L(new P2(b.Center.X, b.MaxY) - t, new P2(b.Center.X, b.MaxY) + t, Layers.BarThin);
+            d.L(new P2(b.MinX, b.Center.Y), new P2(b.MaxX, b.Center.Y), Layers.Bar);
+        });
+        Row("Nr, sasia, Ø/hapi (cm), gjatësia (cm)", b =>
+        {
+            d.Add(new Circle(new P2(b.Center.X, b.Center.Y), BR, Layers.Bar));
+            d.Add(new Text(new P2(b.Center.X, b.Center.Y), BR * 1.05, "3", Layers.Bar, HA.Center, VA.Middle));
+        });
+        if (views.Any(v => v.Sets.Any(s => s.Role == SlabSet.Extra)))
+            Row("Shtesë sipër mbi tra, ndërmjet shufrave të rrjetës", b =>
+            {
+                d.L(new P2(b.MinX, b.Center.Y), new P2(b.MaxX, b.Center.Y), Layers.Bar);
+                d.Add(new Hatch(R(new Box(b.Center.X - 1, b.MinY, b.Center.X + 1, b.MaxY)), Layers.PlanBeam));
+            });
+        if (views.Any(v => v.Sets.Any(s => s.Role == SlabSet.Trim)))
+            Row("Shufra rreth hapjes", b =>
+            {
+                d.Add(new PLine(R(new Box(b.MinX + 2.5, b.MinY + 1, b.MaxX - 2.5, b.MaxY - 1)), true, Layers.PlanEdge));
+                d.L(new P2(b.MinX, b.MinY + 0.4), new P2(b.MaxX, b.MinY + 0.4), Layers.Bar);
+            });
+        Row("Aksi i strukturës", b => d.L(new P2(b.MinX - 1, b.Center.Y), new P2(b.MaxX + 1, b.Center.Y), Layers.PlanGrid));
+        return d;
+    }
+
+    static List<string> Notes(VkProject p, IReadOnlyList<ViewSpec> views, Urim r)
+    {
+        var i = p.Info;
+        bool raft = views.Any(v => v.D.Raft);
+        var dias = views.SelectMany(v => v.Sets).Select(s => s.Dia).Distinct().OrderBy(x => x).ToList();
+        var n = new List<string>
+        {
+            "Gjatësitë e shufrave dhe përmasat në cm, kuotat në m.",
+            $"Betoni {i.Concrete}; çeliku {i.Steel}.",
+            raft ? $"Shtresa mbrojtëse e radierit {Num.Cm(i.CoverFoundation)} cm (poshtë dhe sipër)."
+                 : $"Shtresa mbrojtëse e soletës {Num.Cm(i.CoverSlab)} cm.",
+            "Rrjeta e poshtme dhe e sipërme shtrihen nga tra në tra; te skajet e lira dhe te hapjet shufrat mbyllen me këmbë (formë U). " +
+            "Rrjeta e sipërme kthehet poshtë te trarët anësorë dhe kalon mbi trarët e brendshëm me mbivendosje.",
+            "Mbivendosja e shufrave (EC2 8.7): " + string.Join(", ", dias.Select(dd => $"Ø{dd:0} = {Num.Cm(Num.Up(r.Lap(dd), 50))} cm")) +
+            ". Shufrat mbi 12 m priten; bashkimet e rreshtave fqinjë zhvendosen 1.3·l0.",
+        };
+        if (!raft)
+        {
+            n.Add("Shtesat e sipërme vendosen ndërmjet shufrave të rrjetës, të përqendruara mbi tra, 0.25·ln nga faqja në secilën anë.");
+            n.Add($"Ngarkesat: pesha e soletës + G2 = {Num.F(r.SlabG2)} kN/m², Q = {Num.F(r.SlabQ)} kN/m² (ballkone/tarraca {Num.F(r.SlabQOther)}); " +
+                  "pEd = 1.35G + 1.5Q. Rrjeta minimale Ø8/20.");
+            n.Add("Kalorësit Ø8–Ø10, 4 copë/m², mbajnë rrjetën e sipërme në vend gjatë betonimit.");
+        }
+        else
+        {
+            n.Add("Rrjetat e radierit janë minimale (EC2 9.3.1.1); shtesat nën kolona dhe mure nga momentet e MIDAS në fletën e shtesave.");
+            n.Add("Kalorësit Ø16, 1 copë/m², mbajnë rrjetën e sipërme; betoni i varfër 10 cm nën radier.");
+        }
+        return n;
+    }
+
+    // ======================================================================================================
+    // fletët
+    // ======================================================================================================
+
+    static BarSchedule Schedule(IEnumerable<ViewSpec> views) =>
+        SlabDesign.Schedule(views.SelectMany(v => v.Sets), Math.Max(1, views.First().D.Fl.Levels.Count));
+
+    static List<(Sheet S, bool Raft)> Layout(VkProject p, Urim r, List<SlabFloorDesign> designs)
+    {
+        var res = new List<(Sheet, bool)>();
+        // pamjet: për çdo kat, shtresë dhe drejtim
+        var specs = new List<ViewSpec>();
+        foreach (var fd in designs)
+            foreach (var layer in new[] { SlabLayer.Bottom, SlabLayer.Top })
+                foreach (bool x in new[] { true, false })
+                {
+                    var sets = fd.Sets.Where(s => s.Layer == layer && s.DirX == x).ToList();
+                    if (sets.Count > 0) specs.Add(new ViewSpec(fd, layer, x, sets));
+                }
+        if (specs.Count == 0) return res;
+        var fls = designs.Select(d => d.Fl).ToList();
+        var scales = PlanSheet.Scales.Where(s => s >= r.PlanScale).ToList();
+        if (scales.Count == 0) scales.Add(r.PlanScale);
+        // grupet e fletës: dy pamje (X, Y) të së njëjtës shtresë, ose një
+        List<List<ViewSpec>> Groups(int n) => n == 1 ? specs.Select(s => new List<ViewSpec> { s }).ToList()
+            : specs.GroupBy(s => (s.D, s.Layer)).SelectMany(g => g.Chunk(2).Select(c => c.ToList())).ToList();
+        var empty = Blocks.BarTable(new BarSchedule(), "TABELA E HEKURIT", "kat").Extents;
+        var one = new BarSchedule(); one.Rows.Add(new BarRow(1, 8, "drejt", BarRole.Long, 1000, 1, 1, new List<P2> { new(0, 0), new(0, 1000) }));
+        double tableW = Blocks.BarTable(one, "TABELA E HEKURIT", "kat").Extents.W;
+        double head = empty.H, rowH = 9.5;
+
+        foreach (int sc in scales)
+        {
+            var fr = PlanSheet.CommonFrame(p, fls, sc, r);
+            var views = specs.ToDictionary(s => s, s => View(p, s, sc, r, fr));
+            var u = Box.Empty;
+            foreach (var v in views.Values) u.Add(v.Extents);
+            foreach (var f in Formats.HOR)
+            {
+                var a = f.Area;
+                foreach (int n in specs.Count > 1 ? new[] { 2, 1 } : new[] { 1 })
+                {
+                    double ph = n * u.H + Gap * (n - 1);
+                    if (ph > a.H) continue;
+                    var groups = Groups(n);
+                    // kolona djathtas për çdo fletë: tabela në kolona sa duhet; gjerësia e përbashkët (planet në të njëjtin vend)
+                    var plans = new List<(List<ViewSpec> G, BarSchedule Sch, Drawing Leg, Drawing Key, Drawing Sum, int PerCol, int Cols)>();
+                    bool ok = true;
+                    double sideW = 0;
+                    foreach (var g in groups)
+                    {
+                        var sch = Schedule(g);
+                        var leg = Legend(g); var key = PlanSheet.LevelKey(p, new[] { g[0].D.Fl }); var sum = Blocks.SummaryTable(sch);
+                        double below = key.Extents.H + Gap + leg.Extents.H + Gap + sum.Extents.H + Gap;
+                        int perCol = (int)Math.Floor((a.H - below - head) / rowH);
+                        if (perCol < 3 || !TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0) { ok = false; break; }
+                        int cols = (int)Math.Ceiling(sch.Rows.Count / (double)perCol);
+                        double w = Math.Max(Math.Max(leg.Extents.W, key.Extents.W), Math.Max(sum.Extents.W, cols * tableW + (cols - 1) * Gap));
+                        sideW = Math.Max(sideW, w);
+                        plans.Add((g, sch, leg, key, sum, perCol, cols));
+                    }
+                    if (!ok || u.W + Gap + sideW > a.W) continue;
+                    double availW = a.W - sideW - Gap;
+                    double x = a.MinX + Math.Max(0, (availW - u.W) / 2) - u.MinX;
+                    double yTop = a.MaxY - Math.Max(0, (a.H - ph) / 2);
+                    foreach (var pl in plans)
+                    {
+                        var c = new Drawing();
+                        for (int j = 0; j < pl.G.Count; j++) c.Add(views[pl.G[j]], new P2(x, yTop - j * (u.H + Gap) - u.MaxY));
+                        // kolona djathtas, nga poshtë: çelësi, legjenda, përmbledhja, tabela
+                        double sx = a.MaxX - sideW;
+                        var ke = pl.Key.Extents; var le = pl.Leg.Extents; var se = pl.Sum.Extents;
+                        c.Add(pl.Key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
+                        double y = a.MinY + ke.H + Gap;
+                        c.Add(pl.Leg, new P2(sx - le.MinX, y - le.MinY)); y += le.H + Gap;
+                        c.Add(pl.Sum, new P2(sx - se.MinX, y - se.MinY)); y += se.H + Gap;
+                        for (int col = 0; col < pl.Cols; col++)
+                        {
+                            var t = Blocks.BarTable(pl.Sch, col == 0 ? "TABELA E HEKURIT" : "TABELA E HEKURIT (vazhdim)", "kat", col * pl.PerCol, pl.PerCol);
+                            var te = t.Extents;
+                            c.Add(t, new P2(sx + col * (tableW + Gap) - te.MinX, y - te.MinY));
+                        }
+                        var g0 = pl.G[0];
+                        var sh = new Sheet
+                        {
+                            Format = f, Content = c, Scales = $"1:{sc}",
+                            Title = $"{What(g0.D)} {Where(g0.D.Fl)}: {LayerName(g0.Layer)}" + (pl.G.Count == 1 ? $", DREJTIMI {(g0.DirX ? "X" : "Y")}" : ""),
+                        };
+                        sh.Notes.AddRange(Notes(p, pl.G, r));
+                        if (sc != r.PlanScale) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
+                        res.Add((sh, g0.D.Raft));
+                    }
+                    return res;
+                }
+            }
+        }
+        // asgjë nuk nxë: A0, një pamje për fletë, me paralajmërim
+        int sb = scales[^1];
+        var frb = PlanSheet.CommonFrame(p, fls, sb, r);
+        var aa = Formats.A0.Area;
+        foreach (var s in specs)
+        {
+            var v = View(p, s, sb, r, frb); var e = v.Extents;
+            var c = new Drawing(); c.Add(v, new P2(aa.MinX - e.MinX, aa.MaxY - e.MaxY));
+            var sh = new Sheet { Format = Formats.A0, Content = c, Scales = $"1:{sb}", Title = ViewTitle(s) };
+            sh.Notes.AddRange(Notes(p, new[] { s }, r));
+            sh.Warnings.Add($"Plani dhe tabela nuk nxënë as në A0 në 1:{sb}.");
+            res.Add((sh, s.D.Raft));
+        }
+        return res;
+    }
+}

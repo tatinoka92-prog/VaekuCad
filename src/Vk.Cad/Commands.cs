@@ -103,8 +103,9 @@ public sealed class Commands
             "\n  VKMIDAS      një klik: merr modelin nga MIDAS-i i hapur dhe e ngarkon (Dokumentet\\VAEKU\\MIDAS\\raw)" +
             "\n  VKCLAUDE     a është Claude i lidhur (drita jeshile/e kuqe) dhe si lidhet" +
             "\n  VKKOLONA     armimi i kolonave + fletët K-K (formati Auto ose i zgjedhur)" +
-            "\n  VKTRA / VKMUR / VKSOLETE / VKTHEMEL   kontrolli i armimit për trarët, muret, soletat, themelet" +
+            "\n  VKTRA / VKMUR / VKTHEMEL   armimi i trarëve, mureve; kontrolli i themeleve" +
             "\n  VKPLAN       planet e strukturave K-SP në 1:100 (ngjyrat Union Bank; katet bien saktë njëri mbi tjetrin)" +
+            "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y)" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
             "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
             "\n  VKPRERJA     plani i prerjes nga shufrat 12 m (firo minimale), fleta K-PR-01" +
@@ -366,7 +367,38 @@ public sealed class Commands
     /// <summary>Rreshti i fletëve të planeve në model space: mbi trarët.</summary>
     internal const double PlanRowY = 4200;
     [CommandMethod("VKSOLETE")] public void Slabs() => Safe("VKSOLETE", SlabsCore);
-    void SlabsCore() => CheckCategory(Cat.Slab, "Soletat");
+    void SlabsCore()
+    {
+        if (!EnsureProject()) return;
+        if (Session.Project!.Levels.Count == 0) { Ed.WriteMessage("\nSoletat: projekti nuk ka nivele.\n"); return; }
+        var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
+        lk.Keywords.Default = "Jo";
+        var lr = Ed.GetKeywords(lk);
+        if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
+
+        Session.Log.Clear();
+        var sheets = Pipeline.SlabSheets(Session.Project!, Session.Rules, Session.Log);
+        DrawSlabSheets(sheets, layouts);
+        Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë armimi soletash/radieri në {sheets.FirstOrDefault()?.Scales ?? "1:100"} " +
+                        $"({sheets.Count(s => s.Code.StartsWith("K-S-"))} K-S, {sheets.Count(s => s.Code.StartsWith("K-TH-"))} K-TH; " +
+                        $"{string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(g => $"{g.Count()}×{g.Key}"))}).");
+        Flush();
+        VkLog.Write("HAPI", null, "VKSOLETE mbaroi");
+        if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Fletët K-TH (radieri) dhe K-S (soletat) në një rresht mbi planet: e njëjta bazë K-SP, i njëjti format dhe pozicion.</summary>
+    internal static void DrawSlabSheets(List<Sheet> sheets, bool layouts)
+    {
+        var th = sheets.Where(s => s.Code.StartsWith("K-TH-")).ToList();
+        var sl = sheets.Where(s => s.Code.StartsWith("K-S-")).ToList();
+        DrawSheets(th, "K-TH-", SlabRowY, layouts);
+        DrawSheets(sl, "K-S-", SlabRowY, layouts, th.Sum(s => s.Format.W + 50));
+    }
+
+    /// <summary>Rreshti i fletëve të armimit të soletave në model space: mbi planet (A0 = 841 mm).</summary>
+    internal const double SlabRowY = 5600;
     [CommandMethod("VKTHEMEL")] public void Foundations() => Safe("VKTHEMEL", FoundationsCore);
     void FoundationsCore() => CheckCategory(Cat.Foundation, "Themelet");
 
@@ -533,7 +565,7 @@ public sealed class Commands
     }
 
     /// <summary>Vizaton fletët njëra pas tjetrës (fshin më parë ato me të njëjtin prefiks) dhe krijon layout-et.</summary>
-    internal static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts)
+    internal static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts, double x0 = 0)
     {
         var db = Doc.Database;
         var placed = new List<(Sheet S, P2 O)>();
@@ -547,7 +579,7 @@ public sealed class Commands
                 if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {prefix}… të mëparshme.");
                 foreach (var k in Session.SheetAt.Keys.Where(k => k.StartsWith(prefix)).ToList()) Session.SheetAt.Remove(k);
                 var rnd = new CadRenderer(db, tr, ms);
-                double x = 0;
+                double x = x0;
                 foreach (var s in sheets)
                 {
                     var o = new P2(x, y);

@@ -115,6 +115,22 @@ public static class Pipeline
         return sheets;
     }
 
+    /// <summary>
+    /// Armimi i soletave (K-S) dhe i radierit (K-TH) mbi bazën e planeve K-SP: rrjetat poshtë/sipër në X dhe Y, shtesat
+    /// mbi trarë, shufrat rreth hapjeve; tabela e hekurit sipër legjendës.
+    /// </summary>
+    public static List<Sheet> SlabSheets(VkProject p, Urim r, List<string> log, int firstSlab = 1, int firstRaft = 1)
+    {
+        r = r.For(p.Info);
+        int ns = firstSlab, nt = firstRaft;
+        var designs = SlabDesign.Run(p, r, log);
+        var sheets = SlabSheet.All(p, r, raft => raft ? $"K-TH-{nt++:00}" : $"K-S-{ns++:00}", log, designs);
+        if (sheets.Count > 0)
+            log.Add($"Armimi i soletave: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}), " +
+                    $"{designs.Sum(d => d.Weight):0} kg hekur.");
+        return sheets;
+    }
+
     /// <summary>Kontrolli i armimit për çdo element (kalon / nuk kalon / pa armim, sa mungon).</summary>
     public static List<ElementCheck> Check(VkProject p, Urim r, List<string> log)
     {

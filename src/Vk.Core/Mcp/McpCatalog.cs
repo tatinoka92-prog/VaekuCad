@@ -14,7 +14,7 @@ public static class McpCatalog
 
     public const string Instructions =
         "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
-        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans → sheet_image to look at a sheet → " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs → sheet_image to look at a sheet → " +
         "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
         "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
 
@@ -85,6 +85,14 @@ public static class McpCatalog
             "outer dimension chains starting 2 m from the building, radial grids with angles in degrees and arc grids with radii. " +
             "Always 1:100 (1:150/1:200 only if A0 is not enough); identical floors become one TYPICAL plan. Every plan uses the same " +
             "sheet format and the same position, so the floors lie exactly on top of each other. Returns the sheet list.",
+            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_slabs",
+            "Design and draw the slab and raft reinforcement sheets K-S / K-TH in model space (replaces the previous ones), on top of " +
+            "the structural plans K-SP at 1:100: one sheet per floor, layer (bottom/top mesh) and direction (X/Y); panels found between " +
+            "beams and walls, one-way/two-way/cantilever moments (EC2), required steel from MIDAS when larger, meshes beam to beam with " +
+            "legs, laps and staggered splices for runs over 12 m, top extras over continuous supports, trimming bars around openings, " +
+            "variable-length positions (L=var) on organic shapes. Each plan shows one representative bar per position with its " +
+            "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
