@@ -1,0 +1,79 @@
+using System.IO;
+using System.Text.Json;
+
+namespace Vk.Cad;
+
+/// <summary>
+/// Cilësimet e pluginit që mbahen mend ndërmjet hapjeve të AutoCAD-it (%APPDATA%\VAEKU\vk_cad.json):
+/// ku është .env i MIDAS-it dhe ku ruhen tabelat. Çelësi vetë nuk ruhet këtu.
+/// </summary>
+public sealed class VkSettings
+{
+    public string? MidasEnv { get; set; }
+    public string? MidasRaw { get; set; }
+
+    static string FilePath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VAEKU", "vk_cad.json");
+
+    public static VkSettings Load()
+    {
+        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<VkSettings>(File.ReadAllText(FilePath)) ?? new() : new(); }
+        catch { return new(); }
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex) { VkLog.Write("CILESIMET", ex); }
+    }
+
+    /// <summary>Dosja e paracaktuar e tabelave të MIDAS-it: Dokumentet\VAEKU\MIDAS\raw.</summary>
+    public static string DefaultRaw =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "VAEKU", "MIDAS", "raw");
+
+    /// <summary>
+    /// Kërkon .env te një dosje "midas_api_tools" në Dokumentet, Desktop dhe dosjen e përdoruesit
+    /// (deri në 4 nivele thellë). Kthen rrugën e parë që gjen, ose null.
+    /// </summary>
+    public static string? FindEnv()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            home, @"C:\VAEKU",
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+        var opt = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint };
+        int visited = 0;
+        foreach (var root in roots)
+        {
+            var queue = new Queue<(string Dir, int Depth)>();
+            queue.Enqueue((root, 0));
+            while (queue.Count > 0 && visited < 20000)
+            {
+                var (dir, depth) = queue.Dequeue();
+                visited++;
+                if (Path.GetFileName(dir).Equals("midas_api_tools", StringComparison.OrdinalIgnoreCase))
+                {
+                    var env = Path.Combine(dir, ".env");
+                    if (File.Exists(env)) return env;
+                }
+                if (depth >= 4) continue;
+                IEnumerable<string> subs;
+                try { subs = Directory.EnumerateDirectories(dir, "*", opt); } catch { continue; }
+                foreach (var s in subs)
+                {
+                    var n = Path.GetFileName(s);
+                    if (n is "AppData" or "node_modules" or "bin" or "obj" or ".git" || n.StartsWith('.')) continue;
+                    queue.Enqueue((s, depth + 1));
+                }
+            }
+        }
+        return null;
+    }
+}

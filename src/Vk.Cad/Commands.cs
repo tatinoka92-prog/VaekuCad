@@ -98,7 +98,7 @@ public sealed class Commands
         Ed.WriteMessage(
             "\nVAEKU Armimi – AutoCAD (EC2/EC8, mënyra shqiptare e ndërtimit)" +
             "\n  VKIMPORT     ngarko vk_cad.json (Revit) dhe/ose dosjen raw të MIDAS-it" +
-            "\n  VKMIDAS      shkarko tabelat nga MIDAS (API) në një dosje raw" +
+            "\n  VKMIDAS      një klik: merr modelin nga MIDAS-i i hapur dhe e ngarkon (Dokumentet\\VAEKU\\MIDAS\\raw)" +
             "\n  VKKOLONA     armimi i kolonave + fletët K-K (formati Auto ose i zgjedhur)" +
             "\n  VKTRA / VKMUR / VKSOLETE / VKTHEMEL   kontrolli i armimit për trarët, muret, soletat, themelet" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
@@ -156,33 +156,74 @@ public sealed class Commands
                 Session.RevitJson = revit; Session.MidasRaw = midas;
                 Session.Folder = Path.GetDirectoryName(revit ?? midas);
             }
-            var rulesFile = Session.Folder is null ? null : Path.Combine(Session.Folder, "vk_rregullat.json");
-            Session.Rules = Urim.LoadOrDefault(rulesFile);
-            Session.Manual = ManualFile.Load(Session.ManualPath);
-            Session.SheetOpt = LoadSheetOpt();
-            if (Session.Manual.Columns.Count > 0) Session.Log.Add($"Hekur me dorë: {Session.Manual.Columns.Count} specifikime nga vk_manual.json.");
-            Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
-            Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
-            Info();
+            Prepare();
         }
         catch (System.Exception ex) { Session.Log.Add("GABIM: " + ex.Message); }
         Flush();
     }
 
+    /// <summary>Pas ngarkimit: rregullat, hekuri me dorë, formatet; armimi dhe kontrolli; përmbledhja.</summary>
+    void Prepare()
+    {
+        var rulesFile = Session.Folder is null ? null : Path.Combine(Session.Folder, "vk_rregullat.json");
+        Session.Rules = Urim.LoadOrDefault(rulesFile);
+        Session.Manual = ManualFile.Load(Session.ManualPath);
+        Session.SheetOpt = LoadSheetOpt();
+        if (Session.Manual.Columns.Count > 0) Session.Log.Add($"Hekur me dorë: {Session.Manual.Columns.Count} specifikime nga vk_manual.json.");
+        Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
+        Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+        Info();
+    }
+
+    /// <summary>
+    /// Një klik: merr modelin nga MIDAS-i i hapur (API), e ruan te Dokumentet\VAEKU\MIDAS\raw dhe e ngarkon.
+    /// .env me çelësin gjendet vetë (dosja midas_api_tools) ose zgjidhet një herë dhe mbahet mend.
+    /// </summary>
     [CommandMethod("VKMIDAS")] public void Midas() => Safe("VKMIDAS", MidasCore);
     void MidasCore()
     {
-        var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh .env me MAPI_KEY (Esc = variabli MAPI_KEY)") { Filter = "env (*.env;*.*)|*.env;*.*" });
-        string? env = r.Status == PromptStatus.OK ? r.StringResult : null;
-        var o = new PromptStringOptions("\nDosja ku ruhen tabelat raw") { AllowSpaces = true, DefaultValue = Session.Folder is null ? "" : Path.Combine(Session.Folder, "raw"), UseDefaultValue = Session.Folder is not null };
-        var d = Ed.GetString(o);
-        if (d.Status != PromptStatus.OK || string.IsNullOrWhiteSpace(d.StringResult)) return;
+        var set = VkSettings.Load();
+        string? env = set.MidasEnv is { } e0 && File.Exists(e0) ? e0 : null;
+        if (env is null && Environment.GetEnvironmentVariable("MAPI_KEY") is null)
+        {
+            Ed.WriteMessage("\nPo kërkoj çelësin e MIDAS-it (midas_api_tools\\.env)…");
+            env = VkSettings.FindEnv();
+            if (env is null)
+            {
+                var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nNuk e gjeta. Zgjidh .env me MAPI_KEY (një herë, pastaj mbahet mend)") { Filter = "env (*.env;*.*)|*.env;*.*" });
+                if (r.Status != PromptStatus.OK) return;
+                env = r.StringResult;
+            }
+            set.MidasEnv = env; set.Save();
+        }
+        var raw = set.MidasRaw ?? VkSettings.DefaultRaw;
+        Ed.WriteMessage($"\nPo marr modelin nga MIDAS-i…");
+        List<string> got;
+        try { got = Task.Run(() => MidasSource.PullAsync(raw, env)).GetAwaiter().GetResult(); }
+        catch (System.Exception ex)
+        {
+            var msg = ex.GetBaseException().Message;
+            if (msg.Contains("MAPI_KEY")) { set.MidasEnv = null; set.Save(); }
+            Ed.WriteMessage("\nGABIM MIDAS: " + msg +
+                            "\n  Kontrollo që MIDAS-i është i hapur dhe i lidhur (Apps → API Settings → Connect).\n");
+            return;
+        }
+        if (!got.Contains("NODE") || !got.Contains("ELEM"))
+        {
+            Ed.WriteMessage($"\nMIDAS nuk dha nyjet/elementet (u morën: {string.Join(", ", got)}). A është modeli i hapur në MIDAS?\n");
+            return;
+        }
+        Ed.WriteMessage($"\nU morën {string.Join(", ", got)} → {raw}");
+        Session.Log.Clear();
         try
         {
-            var got = Task.Run(() => MidasSource.PullAsync(d.StringResult, env)).GetAwaiter().GetResult();
-            Ed.WriteMessage($"\nMIDAS: u shkarkuan {string.Join(", ", got)} në {d.StringResult}. Vazhdo me VKIMPORT.\n");
+            Session.Project = Pipeline.Load(null, raw, Session.Log);
+            Session.RevitJson = null; Session.MidasRaw = raw; Session.Folder = raw;
+            Prepare();
+            Session.Log.Add("Gati. Vazhdo me Kolonat (VKKOLONA) ose Kontrollo (VKKONTROLLO).");
         }
-        catch (System.Exception ex) { Ed.WriteMessage("\nGABIM MIDAS: " + (ex.InnerException?.Message ?? ex.Message) + "\n"); }
+        catch (System.Exception ex) { VkLog.Write("VKMIDAS", ex); Session.Log.Add("GABIM: " + ex.Message); }
+        Flush();
     }
 
     [CommandMethod("VKINFO")] public void Info() => Safe("VKINFO", InfoCore);

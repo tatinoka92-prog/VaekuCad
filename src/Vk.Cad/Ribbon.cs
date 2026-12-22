@@ -45,8 +45,8 @@ public static class VkRibbon
         rc.Tabs.Add(tab);
 
         tab.Panels.Add(Panel("Të dhënat",
-            Big("Importo", "VKIMPORT", Icons.Import, "Ngarko vk_cad.json nga Revit dhe/ose tabelat e MIDAS-it."),
-            Small("MIDAS API", "VKMIDAS", Icons.Midas, "Shkarko tabelat nga MIDAS Gen NX (API)."),
+            Big("Merr nga\nMIDAS", "VKMIDAS", Icons.Midas, "Një klik: merr modelin nga MIDAS Gen NX i hapur (API) dhe e ngarkon."),
+            Big("Importo", "VKIMPORT", Icons.Import, "Ngarko vk_cad.json nga Revit dhe/ose tabelat e MIDAS-it nga një dosje."),
             Small("Projekti", "VKINFO", Icons.Info, "Përmbledhja e projektit të ngarkuar."),
             Small("Stilet VK", "VKSTIL", Icons.Style, "Shtresat, tekstet dhe kuotat VAEKU.")));
 

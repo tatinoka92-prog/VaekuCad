@@ -55,8 +55,11 @@ dotnet test  tests\Vk.Core.Tests -c Release
    return VkLoad.Run(new[]{"vk_cadexport"}, "VkCad.Export", app, D + "\\cad\\vk_cad.json") + "";
    ```
 2. **MIDAS.** Ka dy rrugë:
-   - `VKMIDAS` shkarkon tabelat nga API-ja në dosjen `raw`. Çelësi lexohet nga `.env` (`MAPI_KEY`) dhe nuk shfaqet asnjëherë.
-   - Ose përdor dosjen `raw` që ke shkarkuar më parë.
+   - **Një klik:** hap modelin në MIDAS Gen NX, lidhe API-në (Apps → API Settings → Connect) dhe shtyp **Merr nga MIDAS** (`VKMIDAS`).
+     - Pluginu e gjen vetë `.env` te dosja `midas_api_tools`. Nëse s'e gjen, të pyet një herë dhe e mban mend.
+     - Tabelat ruhen te `Dokumentet\VAEKU\MIDAS\raw` dhe projekti ngarkohet menjëherë. Pastaj vazhdon me **Kolonat**.
+     - Çelësi `MAPI_KEY` nuk shfaqet asnjëherë.
+   - Ose `VKIMPORT` → Midas me dosjen `raw` që ke shkarkuar më parë.
 3. **AutoCAD.**
    1. `VKIMPORT`: zgjidh Revit, MIDAS ose të dyja. Pluginu armon kolonat që nuk kanë armim nga Revit dhe kontrollon gjithçka.
    2. Butonat e elementeve (Kolona, Trarë, Mure, Soleta, Themele) tregojnë cilat elemente kalojnë dhe cilat jo.
