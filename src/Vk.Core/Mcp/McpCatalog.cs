@@ -88,7 +88,7 @@ public static class McpCatalog
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_slabs",
             "Design and draw the slab and raft reinforcement sheets K-S / K-TH in model space (replaces the previous ones), plus one " +
-            "A2 portrait K-TH sheet per lift-pit type (U-X/U-Y top and bottom, closed loops in the pit walls, longitudinals, chairs, " +
+            "A2 landscape K-TH sheet per lift-pit type (U-X/U-Y top and bottom, closed loops in the pit walls, longitudinals, chairs, " +
             "divider wall for adjacent lifts, plan 1:50 and sections 1:25), on top of " +
             "the structural plans K-SP at 1:100: one sheet per floor, layer (bottom/top mesh) and direction (X/Y); panels found between " +
             "beams and walls, one-way/two-way/cantilever moments (EC2), required steel from MIDAS when larger, meshes beam to beam with " +

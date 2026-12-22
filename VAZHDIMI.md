@@ -120,7 +120,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - **Gropa e ashensorit: e bërë.** Kodi: `PitDesign` + `PitSheet`, me `VKSOLETE` / `draw_slabs`. Preview: `muret`, `muret --ashensore 2`, `muret --ashensore 2 --ndare`.
      - U-X/U-Y sipër e poshtë, sythe në anësoret (sa fundi, më të trasha se kafazi), gjatësoret, kalorësit.
      - Muri ndarës te dy ashensorë ngjitur.
-     - Fleta A2 vertikale.
+     - Fleta A2 horizontale si K.06: sipër plani, prerjet e betonit, skicat dhe tabelat; poshtë prerjet e armimit me shufrat e shpalosura.
    - **Mbeten:**
      - radieri: shtesat, shpimi, detaji i skajit, kalorësit;
      - pilotat dhe kokat;

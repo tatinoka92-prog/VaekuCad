@@ -85,7 +85,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
-| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës; fleta e gropës së ashensorit (A2 vertikale) (layout po/jo) |
+| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës; fleta e gropës së ashensorit (A2 horizontale si K.06) (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -324,10 +324,9 @@ Rregullat e plota: `docs/THEMELET_MODELET.md` §1.
   - kalorës Ø14, 1 copë / 2 m².
 - **Kontrollet:** fundi nga presioni i tokës (ql²/12), anësoret nga shtytja e dheut K0·(γz + q).
 - **Dy ashensorë ngjitur:** muri ndarës i kafazit zbret deri te fundi i gropës, me sythet dhe gjatësoret e veta. Gropat e njëjta dalin një herë "(×n)".
-- **Fleta:** A2 vertikale (A1V kur nuk nxë). Përmban:
-  - planin 1:50 dhe prerjet e betonit 1:50;
-  - prerjet e armimit a-a dhe b-b 1:25 me skicat;
-  - tabelat.
+- **Fleta:** A2 horizontale si K.06 (A1 kur nuk nxë).
+  - Sipër: plani 1:50, prerjet e betonit 1:50, skicat dhe tabelat.
+  - Poshtë: prerjet e armimit a-a dhe b-b 1:25, me U-në dhe gjatësoret e shpalosura në shkallë.
 
 ## Armimi i soletave (`VKSOLETE`, K-S dhe K-TH)
 

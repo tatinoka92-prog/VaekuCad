@@ -4,13 +4,12 @@ using Vk.Core.Schedule;
 namespace Vk.Core.Drawing;
 
 /// <summary>
-/// Fleta K-TH e gropës së ashensorit, si RUBINI K-TH-05 i Urimit (A2 vertikale), në katër rreshta:
-/// 1. plani 1:50 (radieri me hapjen, fundi i gropës me kuotën, blloku me vijë të ndërprerë, akset afër me kutitë në të dy
-///    skajet, kuotat aks–faqe, shenjat e prerjeve, L te qoshet) | prerjet e betonit a-a dhe b-b 1:50 njëra mbi tjetrën;
-/// 2. prerja a-a e armimit 1:25 + djathtas "SKICAT E SHUFRAVE (pa shkallë)";
-/// 3. prerja b-b e armimit 1:25 + skicat;
-/// 4. tabela e hekurit (Nr, skica, Ø, L, n/gropë, gropa, gjithsej) | tabela përmbledhëse; shënimet "Poz. …" në shiritin e
-///    titullit.
+/// Fleta K-TH e gropës së ashensorit, si Objekti D K.06 (A2 horizontale si fletët e tjera K-TH; A1/A0 kur nuk nxë):
+/// sipër: plani 1:50 (radieri me hapjen, fundi me kuotën, blloku me vijë të ndërprerë, akset afër me kutitë në të dy
+///   skajet, kuotat aks–faqe, shenjat e prerjeve) | prerjet e betonit a-a dhe b-b 1:50 njëra mbi tjetrën | skicat e sytheve
+///   dhe kalorësve | tabela e hekurit me tabelën përmbledhëse poshtë;
+/// poshtë: prerjet e armimit a-a dhe b-b 1:25, secila me U-në dhe gjatësoren e shpalosura në shkallë poshtë saj;
+/// shënimet e shkurtra në shiritin e titullit.
 /// Etiketat si te Urimi: sythet me etiketë jashtë sipër, U përgjatë prerjes nga brenda gropës, U tërthore nga poshtë,
 /// gjatësoret me krehër dhe "nØd" vertikal; shufrat e pllakës (radieri) të holla me referencën te fletët e radierit.
 /// </summary>
@@ -37,54 +36,47 @@ public static class PitSheet
         var plan = Plan(p, pd, r, 50);
         var ca = Concrete(pd, true, 50);
         var cb = Concrete(pd, false, 50);
+        // prerjet e armimit 1:25 me U-në dhe gjatësoret e shpalosura në shkallë poshtë tyre (si K.06)
         var ra = Rebar(pd, true, 25, raftRef);
         var rb = Rebar(pd, false, 25, raftRef);
-        // U-të dhe sythet pranë a-a, të tjerat pranë b-b
-        var first = pd.Bars.Select((b, i) => (b, i)).Where(x => x.b.Shape is "U" or "sythe").Select(x => x.i).ToArray();
-        var ska = Sketches(pd, first, "SKICAT E SHUFRAVE (pa shkallë)");
-        var skb = Sketches(pd, Enumerable.Range(0, pd.Bars.Count).Except(first).ToArray(), "SKICAT E SHUFRAVE (pa shkallë)");
+        // skicat e tjera (sythet, kalorësit, muri ndarës) në një kolonë
+        var sideIdx = pd.Bars.Select((b, i) => (b, i)).Where(x => x.b.Name is "sythe" or "sythe ndarëse" or "gjatësore ndarëse" or "kalorës")
+                             .Select(x => x.i).ToArray();
+        var side = Sketches(pd, sideIdx, "SKICAT E SHUFRAVE");
         var sch = Schedule(pd);
         var table = Blocks.BarTable(sch, $"ELEMENTI – GROPA E ASHENSORIT {pd.Mark}", "gropë");
         var sum = Blocks.SummaryTable(sch);
         var notes = Notes(p, pd, r, raftRef);
 
-        // rreshtat: [plani | prerjet e betonit], [a-a | skicat], [b-b | skicat], [tabela | përmbledhja]
-        var stack = new Drawing();
-        var ce = ca.Extents; var cbe = cb.Extents;
-        stack.Add(ca, new P2(-ce.MinX, -ce.MaxY));
-        stack.Add(cb, new P2(-cbe.MinX, -ce.H - Gap - cbe.MaxY));
-        // radhitja kryesore: skicat në të djathtë të të dy prerjeve; kur a-a është e gjerë (ashensorë ngjitur), a-a vetëm
-        // dhe të gjitha skicat pranë b-b, që gropa të mbetet në A2
-        var skAll = Sketches(pd, Enumerable.Range(0, pd.Bars.Count).ToArray(), "SKICAT E SHUFRAVE (pa shkallë)");
+        // si K.06 (fletë horizontale, si K-TH): sipër plani, prerjet e betonit, skicat dhe tabelat; poshtë prerjet e armimit
+        var stack = Stack(Gap, ca, cb);
+        var tbl = Stack(Gap, table, sum);
         var layouts = new List<List<List<Drawing>>>
         {
-            new() { new() { plan, stack }, new() { ra, ska }, new() { rb, skb }, new() { table, sum } },
-            new() { new() { plan, stack }, new() { ra }, new() { rb, skAll }, new() { table, sum } },
+            new() { new() { plan, stack, side, tbl }, new() { ra, rb } },
+            new() { new() { plan, stack, tbl }, new() { ra, rb, side } },
+            new() { new() { plan, stack, side }, new() { ra, rb }, new() { table, sum } },
         };
 
         Sheet? sheet = null;
-        foreach (var f in new[] { Formats.A2, Formats.A1V, Formats.A0V })
+        foreach (var f in new[] { Formats.A2H, Formats.A1, Formats.A0 })
         foreach (var rows in layouts)
         {
             var a = f.Area;
             var hs = rows.Select(rw => rw.Max(x => x.Extents.H)).ToList();
-            // të paktën Gap në skaje dhe ndërmjet pjesëve (vendosja më poshtë përdor të njëjtën hapësirë)
+            // të paktën Gap në skaje dhe ndërmjet pjesëve
             var ws = rows.Select(rw => rw.Sum(x => x.Extents.W) + Gap * (rw.Count + 1)).ToList();
             double total = hs.Sum();
-            string? why = total + Gap * (rows.Count - 1) > a.H ? "lartësia" : ws.Max() > a.W ? "gjerësia" : !TitleBlock.NotesFit(f, notes) ? "shënimet" : null;
+            string? why = total + Gap * (rows.Count + 1) > a.H ? "lartësia" : ws.Max() > a.W ? "gjerësia" : !TitleBlock.NotesFit(f, notes) ? "shënimet" : null;
             var content = new Drawing();
-            // hapësira e lirë ndahet njëtrajtësisht ndërmjet rreshtave (balanca e fletës)
+            // hapësira e lirë ndahet njëtrajtësisht: ndërmjet rreshtave dhe ndërmjet pjesëve të rreshtit
             double free = Math.Max(Gap, (a.H - total) / (rows.Count + 1));
-            double y = a.MaxY - free * 0.6;
+            double y = a.MaxY - free;
             for (int i = 0; i < rows.Count; i++)
             {
                 var rw = rows[i];
-                double gapX = rw.Count > 1 ? Math.Max(Gap, (a.W - rw.Sum(x => x.Extents.W)) / (rw.Count + 1)) : 0;
-                double x = a.MinX + (rw.Count > 1 ? Math.Min(gapX, 3 * Gap) : (a.W - rw[0].Extents.W) / 2);
-                // hapësira ndërmjet pjesëve: e mbetura pas skajit të majtë, e ndarë njëtrajtësisht (asnjë pjesë jashtë zonës)
-                if (rw.Count > 1) gapX = Math.Max(Gap, (a.MaxX - x - rw.Sum(q => q.Extents.W) - Gap) / (rw.Count - 1));
-                // tabela: majtas; pjesët e tjera me hapësirë të barabartë
-                if (i == rows.Count - 1) { x = a.MinX; gapX = 3 * Gap; }
+                double gapX = Math.Max(Gap, (a.W - rw.Sum(x => x.Extents.W)) / (rw.Count + 1));
+                double x = a.MinX + gapX;
                 foreach (var dr in rw)
                 {
                     var e = dr.Extents;
@@ -104,6 +96,20 @@ public static class PitSheet
         }
         sheet!.Warnings.Add($"{sheet.Format.Name}: nuk nxë.");
         return sheet;
+    }
+
+    /// <summary>Pjesët njëra nën tjetrën, të rreshtuara majtas.</summary>
+    static Drawing Stack(double gap, params Drawing[] ds)
+    {
+        var st = new Drawing();
+        double y = 0;
+        foreach (var d in ds)
+        {
+            var e = d.Extents;
+            st.Add(d, new P2(-e.MinX, y - e.MaxY));
+            y -= e.H + gap;
+        }
+        return st;
     }
 
     // ==================================================================================================================
@@ -144,11 +150,18 @@ public static class PitSheet
         var n = new List<string>
         {
             $"Gropa {pd.Mark}{(pd.Same > 1 ? $" (×{pd.Same})" : "")}: drita {Num.Cm(pd.Bx)}x{Num.Cm(pd.By)} cm, thellësia {Num.Cm(pd.Depth)} cm nga faqja e radierit, " +
-            $"fundi {Num.Cm(pd.Tf)} cm, muret {Num.Cm(pd.Tw)} cm" +
+            $"fundi {Num.Cm(pd.Tf)} cm, anësoret {Num.Cm(pd.Tw)} cm" +
             (pd.Dividers.Count > 0 ? $", {pd.Dividers.Count} mur ndarës {Num.Cm(pd.Dividers[0].T)} cm nën murin ndarës të kafazit ({pd.Dividers.Count + 1} ashensorë ngjitur)" : "") +
             $". Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}, mbulesa {pd.Cover:0} mm.",
         };
-        n.AddRange(pd.Bars.Select(b => Desc(pd, b)));
+        // shënimet e shkurtra (si K.06): skicat dhe tabela japin format dhe gjatësitë
+        string Nr(params string[] names) => string.Join(", ", pd.Bars.Where(b => names.Contains(b.Name)).Select(b => b.Nr));
+        n.Add($"Poz. {Nr("U-X", "U-Y")} (U-X, U-Y): U e poshtme me krahët lart dhe e sipërme me krahët poshtë – e njëjta formë, e zhvendosur një Ø; " +
+              "nga faqja e jashtme e anësores te tjetra.");
+        n.Add($"Poz. {Nr("sythe", "sythe ndarëse")}: sythe të mbyllura në anësoret{(pd.Dividers.Count > 0 ? " dhe në murin ndarës" : "")}, nga fundi i bllokut " +
+              $"te faqja e radierit; gjatësoret (Poz. {Nr("gjatësore X", "gjatësore Y", "gjatësore ndarëse")}) në të dy faqet, brenda sytheve.");
+        if (pd.Bars.FirstOrDefault(b => b.Name == "kalorës") is { } ch)
+            n.Add($"Poz. {ch.Nr}: kalorës Ø{ch.Dia:0}, 1 copë / {r2(pd)} m², të lidhur te rrjeta e poshtme.");
         n.AddRange(pd.Checks);
         n.Add($"Shufrat e pllakës (radieri) në {raftRef}: rrjeta mbyllet me këmbë te hapja e gropës.");
         n.Add("Fitilat e mureve të kafazit nisin nga fundi i gropës me këmbë mbi rrjetën e poshtme (fletët e mureve K-M).");
@@ -499,6 +512,24 @@ public static class PitSheet
         d.L(firstT + new P2(0.4, 0), new P2(firstT.X + 0.4, firstB.Y - 0.6), Layers.Thin);
         d.Bubble(lt + new P2(2.2, 0), cross.Nr, 1.8);
         d.T(lt + new P2(4.6, 0), TH, $"{cross.Count}Ø{cross.Dia:0}/{Num.Cm5(cross.Spacing)}", Layers.Bar, HA.Left, VA.Middle);
+        // ---- të shpalosura në shkallë poshtë prerjes (si K.06): U e kësaj prerjeje dhe gjatësoret që këtu dalin pika
+        {
+            double legK = inPl.Sketch[0].X * k, hzK = inPl.Sketch[2].Y * k, xc = M((ua + ub) / 2, 0).X;
+            double yTop = yLow - 6, yBot = yTop - legK;
+            d.Add(new PLine(new List<P2> { new(xc - hzK / 2, yTop), new(xc - hzK / 2, yBot), new(xc + hzK / 2, yBot), new(xc + hzK / 2, yTop) }, false, Layers.Bar));
+            d.T(new P2(xc - hzK / 2 - 0.8, (yTop + yBot) / 2), 1.8, Num.Cm(inPl.Sketch[0].X), Layers.Text, HA.Right, VA.Middle);
+            d.T(new P2(xc + hzK / 2 + 0.8, (yTop + yBot) / 2), 1.8, Num.Cm(inPl.Sketch[3].X), Layers.Text, HA.Left, VA.Middle);
+            d.T(new P2(xc, yBot - 0.8), 1.8, Num.Cm(inPl.Sketch[2].Y), Layers.Text, HA.Center, VA.Top);
+            var ut = d.T(new P2(xc + 1.4, yTop - 1.2), TH, $"{inPl.Count}Ø{inPl.Dia:0}/{Num.Cm5(inPl.Spacing)}  L={Num.Cm(inPl.Length)}", Layers.Bar, HA.Center, VA.Top);
+            d.Bubble(new P2(xc + 1.4 - ut.Width / 2 - 2.4, yTop - 1.2 - TH / 2), inPl.Nr, 1.8);
+            d.T(new P2(xc, yTop - 1.2 - TH - 1.2), 1.7, "sipër e poshtë: e njëjta formë, e sipërmja e përmbysur", Layers.Text, HA.Center, VA.Top);
+            // gjatësoret (pikat e kësaj prerjeje)
+            double lk = lng.Length * k, yL = yBot - 9;
+            d.L(new P2(xc - lk / 2, yL), new P2(xc + lk / 2, yL), Layers.Bar);
+            var lt2 = d.T(new P2(xc + 1.4, yL + 1.0), TH, $"{lng.Count}Ø{lng.Dia:0}/{Num.Cm5(lng.Spacing)}  L={Num.Cm(lng.Length)}", Layers.Bar, HA.Center, VA.Bottom);
+            d.Bubble(new P2(xc + 1.4 - lt2.Width / 2 - 2.4, yL + 1.0 + TH / 2), lng.Nr, 1.8);
+            d.T(new P2(xc, yL - 0.8), 1.8, Num.Cm(lng.Length), Layers.Text, HA.Center, VA.Top);
+        }
         // ---- gjatësoret (pikat) me krehër: faqja e jashtme jashtë bllokut, e brendshmja brenda gropës
         foreach (int side in new[] { -1, 1 })
         {
@@ -571,17 +602,22 @@ public static class PitSheet
     {
         var d = new Drawing("skicat");
         d.T(new P2(0, 4), 2.8, title, Layers.Title, HA.Left, VA.Bottom, 0, true);
-        double y = -4;
+        double y = -4, x0 = 0, yLoop = 0, hLoop = 0;
         foreach (int i in idx.Where(i => i < pd.Bars.Count))
         {
             var b = pd.Bars[i];
-            d.Bubble(new P2(2, y), b.Nr, 1.8);
+            // sythet e murit ndarës krah sytheve të anësoreve (në të njëjtin rresht), që kolona të mos zgjatet
+            bool beside = b.Name == "sythe ndarëse" && hLoop > 0;
+            double yy = beside ? yLoop : y, xx = beside ? x0 + 48 : 0;
+            d.Bubble(new P2(xx + 2, yy), b.Nr, 1.8);
             string what = b.Name switch { "sythe" => "sythe të mbyllura", "sythe ndarëse" => "sythe të murit ndarës", "gjatësore ndarëse" => "gjatësore të murit ndarës", _ => b.Name };
-            d.T(new P2(5, y), TH, $"{what}: {b.Count}Ø{b.Dia:0}" + (b.Spacing > 0 ? $"/{Num.Cm5(b.Spacing)}" : "") + $"  L={Num.Cm(b.Length)}",
-                Layers.Text, HA.Left, VA.Middle, 0, true);
-            y -= 5;
-            double h = Shape(d, b, new P2(6, y));
-            y -= h + 6;
+            d.T(new P2(xx + 5, yy), TH, what, Layers.Text, HA.Left, VA.Middle, 0, true);
+            d.T(new P2(xx + 5, yy - 3.4), TH, $"{b.Count}Ø{b.Dia:0}" + (b.Spacing > 0 ? $"/{Num.Cm5(b.Spacing)}" : "") + $"  L={Num.Cm(b.Length)}",
+                Layers.Bar, HA.Left, VA.Middle);
+            double h = Shape(d, b, new P2(xx + 6, yy - 8.5));
+            if (beside) { y = Math.Min(y, yLoop - 8.5 - Math.Max(h, hLoop) - 6); continue; }
+            if (b.Name == "sythe") { yLoop = y; hLoop = h; }
+            y -= 8.5 + h + 6;
         }
         return d;
     }
@@ -609,14 +645,17 @@ public static class PitSheet
             case "sythe" or "sythe ndarëse":
             {
                 double w = b.Sketch[1].X, hh = b.Sketch[2].Y;
-                double sw = 9, sh = 24;
+                // në shkallën e prerjeve (1:25), jo më e lartë se 70 mm
+                double ks = Math.Min(1.0 / 25, 70 / Math.Max(hh, 1));
+                double sw = Math.Max(3, w * ks), sh = hh * ks;
                 var pts = new List<P2> { o + new P2(0, -sh), o + new P2(sw, -sh), o + new P2(sw, 0), o + new P2(0, 0) };
                 d.Add(new PLine(pts, true, Layers.Bar));
                 d.L(o, o + new P2(1.6, -1.6), Layers.Bar);
                 d.L(o + new P2(0.6, 0), o + new P2(2.2, -1.6), Layers.Bar);
                 d.T(o + new P2(sw / 2, 0.8), 1.8, Num.Cm(w + b.Dia), Layers.Text, HA.Center, VA.Bottom);
                 d.T(o + new P2(sw + 0.8, -sh / 2), 1.8, Num.Cm(hh + b.Dia), Layers.Text, HA.Left, VA.Middle);
-                d.T(o + new P2(sw + 8, -sh / 2), 1.6, "e mbyllur, grepa 135°", Layers.Text, HA.Left, VA.Middle);
+                d.T(o + new P2(sw + 7, -sh / 2 + 1.2), 1.6, "e mbyllur,", Layers.Text, HA.Left, VA.Middle);
+                d.T(o + new P2(sw + 7, -sh / 2 - 1.2), 1.6, "grepa 135°", Layers.Text, HA.Left, VA.Middle);
                 return sh + 2;
             }
             case "kalorës":

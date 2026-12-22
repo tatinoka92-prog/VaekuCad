@@ -9,7 +9,7 @@ namespace Vk.Core.Tests;
 
 /// <summary>
 /// Gropa e ashensorit (demo Walls): njohja në plan, hapja në radier, armimi si Objekti D K.06 (U-X/U-Y sipër e poshtë,
-/// sythe në anësoret më të trasha se muret e kafazit, gjatësoret, kalorësit) dhe fleta K-TH A2 vertikale.
+/// sythe në anësoret më të trasha se muret e kafazit, gjatësoret, kalorësit) dhe fleta K-TH A2 horizontale si K.06.
 /// </summary>
 public class PitTests(ITestOutputHelper output)
 {
@@ -76,14 +76,14 @@ public class PitTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Pit_sheet_is_an_A2_portrait_with_sections_sketches_and_table()
+    public void Pit_sheet_is_an_A2_landscape_like_K06_with_sections_sketches_and_table()
     {
         var s = PitSheet;
         Assert.StartsWith("K-TH", s.Code);
-        Assert.Equal("A2", s.Format.Name);
+        Assert.Equal(Formats.A2H.Name, s.Format.Name);
         Assert.DoesNotContain(s.Warnings, w => w.Contains("nuk nxë"));
         var texts = s.Content.Items.OfType<Text>().Select(t => t.S).ToList();
-        foreach (var want in new[] { "PLANI I GROPËS G1", "PRERJA a-a – ARMIMI", "PRERJA b-b – ARMIMI", "SKICAT E SHUFRAVE (pa shkallë)", "shufrat e pllakës" })
+        foreach (var want in new[] { "PLANI I GROPËS G1", "PRERJA a-a – ARMIMI", "PRERJA b-b – ARMIMI", "SKICAT E SHUFRAVE", "sipër e poshtë: e njëjta formë", "shufrat e pllakës" })
             Assert.Contains(texts, t => t.Contains(want));
         Assert.Contains(s.Notes, n => n.Contains("kalorës"));
 
@@ -139,7 +139,7 @@ public class PitTests(ITestOutputHelper output)
         Assert.Empty(pd.Dividers);
         var sh = Pipeline.SlabSheets(p, R, new List<string>()).Single(s => s.Title.StartsWith("GROPA E ASHENSORIT"));
         Assert.Contains("(×2)", sh.Title);
-        Assert.Equal("A2", sh.Format.Name);
+        Assert.Equal(Formats.A2H.Name, sh.Format.Name);
         NoOverlaps(sh, output);
     }
 }
