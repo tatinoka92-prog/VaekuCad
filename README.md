@@ -18,6 +18,21 @@ Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** d
 
 ## Ndërtimi dhe instalimi (Windows)
 
+**Pa .NET SDK (më e thjeshta).** GitHub e ndërton pluginin vetë me çdo ndryshim
+(`.github/workflows/ndertimi.yml`) dhe e boton te
+[Releases → latest](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/latest).
+Mbyll AutoCAD-in dhe jep në PowerShell:
+
+```powershell
+$z = "$env:TEMP\VaekuCad.bundle.zip"
+Invoke-WebRequest https://github.com/tatinoka92-prog/VaekuCad/releases/download/latest/VaekuCad.bundle.zip -OutFile $z
+Expand-Archive $z "$env:APPDATA\Autodesk\ApplicationPlugins" -Force
+```
+
+Hape AutoCAD 2025: del skeda **VAEKU Armimi**. Për versionin e ri përsërit të njëjtat tre rreshta.
+
+**Me .NET 8 SDK** (për ta ndërtuar vetë):
+
 ```powershell
 dotnet build VaekuCad.sln -c Release
 dotnet test  tests\Vk.Core.Tests -c Release

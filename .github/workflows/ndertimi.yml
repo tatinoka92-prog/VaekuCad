@@ -1,0 +1,56 @@
+# Ndërton pluginin në Windows me çdo ndryshim në main dhe e boton si "latest":
+# https://github.com/tatinoka92-prog/VaekuCad/releases/tag/latest → VaekuCad.bundle.zip
+name: Ndërtimi (Windows)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ndertimi
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Testet
+        run: dotnet test tests/Vk.Core.Tests -c Release
+
+      - name: Ndërtimi i pluginit
+        run: dotnet build src/Vk.Cad/Vk.Cad.csproj -c Release
+
+      - name: Paketa VaekuCad.bundle
+        shell: pwsh
+        run: |
+          $o = "src/Vk.Cad/bin/Release/net8.0-windows"
+          $b = "out/VaekuCad.bundle"
+          New-Item -ItemType Directory -Force "$b/Contents" | Out-Null
+          Copy-Item "$o/bundle/PackageContents.xml" $b
+          Copy-Item "$o/VaekuCad.dll", "$o/Vk.Core.dll" "$b/Contents"
+          Compress-Archive -Path $b -DestinationPath out/VaekuCad.bundle.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VaekuCad.bundle
+          path: out/VaekuCad.bundle
+
+      - name: Botimi "latest"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/VaekuCad.bundle.zip --prerelease --target "$GITHUB_SHA" \
+            --title "VAEKU Armimi – versioni i fundit" \
+            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Instalimi: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025."

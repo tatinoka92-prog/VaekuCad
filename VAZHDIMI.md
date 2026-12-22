@@ -27,7 +27,11 @@ Desktop\VAEKU_Plugin\
   05_Kontrolli          kontrolli dhe prerja e demove
 ```
 
-Puno brenda `01_Kodi\VaekuCad`. Kërkesat: .NET 8 SDK, AutoCAD 2025 (AutoCAD.NET 25).
+**Kodi mbahet në GitHub:** https://github.com/tatinoka92-prog/VaekuCad (dega `main`).
+Puna në cloud dërgohet atje. GitHub e ndërton pluginin vetë në Windows dhe e boton te
+Releases → `latest` (`VaekuCad.bundle.zip`). Instalimi pa .NET SDK është te README, "Ndërtimi dhe instalimi".
+
+Në PC: puno brenda klonit të repos (ose `01_Kodi\VaekuCad`). Për ta ndërtuar vetë duhen .NET 8 SDK dhe AutoCAD 2025 (AutoCAD.NET 25).
 
 ```powershell
 dotnet build VaekuCad.sln -c Release
