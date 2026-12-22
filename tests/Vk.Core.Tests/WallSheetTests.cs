@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Vk.Core.Tests;
 
-/// <summary>Fletët e mureve: kafazi një prerje për fletë, çdo mur në fletën e vet, bazamenti një fletë tip.</summary>
+/// <summary>Fletët e mureve: prerjet 1:25 që mbushin fletën, çdo mur në fletën e vet, bazamenti një fletë tip.</summary>
 public class WallSheetTests
 {
     static readonly Urim R = Urim.Default;
@@ -22,21 +22,27 @@ public class WallSheetTests
         return (p, sheets, Walls.Build(p, R.For(p.Info)));
     }
 
+    static IEnumerable<int> SecNums(string title) =>
+        System.Text.RegularExpressions.Regex.Matches(title, @"(\d+)-\1").Select(m => int.Parse(m.Groups[1].Value)) is var n && n.Count() == 2
+            ? Enumerable.Range(n.First(), n.Last() - n.First() + 1) : System.Text.RegularExpressions.Regex.Matches(title, @"(\d+)-\1").Select(m => int.Parse(m.Groups[1].Value));
+
     [Fact]
-    public void Core_has_one_plan_section_per_sheet_and_one_wall_per_sheet()
+    public void Plan_sections_are_1_25_and_fill_each_sheet_before_the_next()
     {
         var (_, sheets, res) = Build();
         var core = res.Assemblies.Single(a => a.Kind == WallKind.Core);
-        var secs = sheets.Where(s => s.Title.StartsWith(core.Mark + " – PRERJA")).ToList();
+        var secs = sheets.Where(s => s.Title.StartsWith(core.Mark + " – PRERJ")).ToList();
         Assert.NotEmpty(secs);
-        // çdo fletë prerjeje mban vetëm një prerje dhe del në shkallë të madhe (≤ 1:15)
-        foreach (var s in secs)
-        {
-            Assert.Matches(@"PRERJA (\d+)-\1$", s.Title);
-            Assert.True(int.Parse(s.Scales.Split(':')[1]) <= 15, $"{s.Code}: {s.Scales}");
-        }
+        Assert.All(secs, s => Assert.Equal("1:25", s.Scales));
+        // prerjet me radhë, secila një herë
+        var nums = secs.SelectMany(s => SecNums(s.Title)).ToList();
+        Assert.Equal(Enumerable.Range(1, nums.Count), nums);
+        // fleta e parë mbushet me më shumë se një prerje
+        Assert.Contains("÷", secs[0].Title);
         foreach (var w in core.Stacks)
             Assert.Single(sheets, s => s.Title == $"{w.Mark} – PAMJA DHE ARMIMI");
+        // edhe prerjet e mureve të tjera në 1:25
+        Assert.All(sheets.Where(s => s.Title.Contains("PRERJ") && !s.Title.Contains("BAZAMENT")), s => Assert.EndsWith("1:25", s.Scales));
     }
 
     [Fact]

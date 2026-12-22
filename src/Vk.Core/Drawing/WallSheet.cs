@@ -144,32 +144,32 @@ public static partial class WallSheet
         var notes = Notes(p, a, plans, r);
         var sheets = new List<Sheet>();
 
-        if (core)
+        // prerjet në plan: gjithmonë 1:25, me skicat në shkallë
+        var secs = types.Select((t, i) => SectionBlock(p, a, plans, book, t, i + 1, SecScale, r)).ToList();
+        var wide = types.Select((t, i) => SectionBlock(p, a, plans, book, t, i + 1, SecScale, r, null, Formats.A2.Area.W)).ToList();
+        Drawing SecKey(double maxH) => core ? WallKeyPlan(p, res, a.Stacks, 130, maxH, "VENDNDODHJA " + name, out _, false, name)
+                                            : WallKeyPlan(p, res, a.Stacks, 150, maxH, "VENDNDODHJA " + name, out _);
+        void AddSecSheets(int first)
         {
-            // kafazi: çdo prerje në plan në fletën e vet, e madhe (1:15; 1:10 kur nxë), me skicat në shkallë
-            for (int i = 0; i < types.Count; i++)
+            // dy vendosje të skicave (në krah / poshtë prerjes): merret ajo me më pak fletë, pastaj me fletë më të vogla
+            var byWide = SectionSheets(wide.Skip(first).ToList(), first, SecKey, name);
+            var byNarrow = SectionSheets(secs.Skip(first).ToList(), first, SecKey, name);
+            static (int, int, double) Cost(List<Sheet> l) => (l.Sum(x => x.Warnings.Count), l.Count, l.Sum(x => x.Format.W * x.Format.H));
+            var pick = Cost(byNarrow).CompareTo(Cost(byWide)) < 0 ? byNarrow : byWide;
+            foreach (var sh in pick)
             {
-                var key = WallKeyPlan(p, res, a.Stacks, 130, 100, "VENDNDODHJA " + name, out _, false, name);
-                Sheet? sh = null;
-                foreach (var (sc, f) in new[] { (10, Formats.A2), (15, Formats.A3V), (15, Formats.A2), (10, Formats.A1V), (15, Formats.A1V), (20, Formats.A1V), (20, Formats.A0V), (25, Formats.A0V) })
-                {
-                    var blk = SectionBlock(p, a, plans, book, types[i], i + 1, sc, r, key);
-                    var content = Pack(f, new List<Drawing> { blk }, new List<Drawing>(), out var why);
-                    sh = new Sheet { Format = f, Content = content, Title = $"{name} – PRERJA {i + 1}-{i + 1}", Scales = $"1:{sc}" };
-                    if (why is null) break;
-                    sh.Warnings.Clear(); sh.Warnings.Add($"{f.Name} 1:{sc}: {why}");
-                }
-                sh!.Code = nextCode();
+                sh.Code = nextCode();
                 sh.Notes.AddRange(notes);
                 sheets.Add(sh);
             }
         }
+        // kafazi: prerjet para mureve, fleta mbushet sa nxë, pastaj fleta tjetër
+        if (core) AddSecSheets(0);
 
         // çdo mur në fletën e vet: pamja (1:50; 1:75 kur nuk nxë), tabela e hekurit të murit, përmbledhja, vendndodhja
         var order = ElevationOrder(a);
-        // muret jo-kafaz: prerjet (të vogla) shkojnë në fletën e murit të fundit kur nxënë
-        List<Drawing>? secs = null;
-        bool secsPlaced = core;
+        // muret jo-kafaz: fleta e murit të fundit merr sa më shumë prerje (pa e zmadhuar formatin), të tjerat fletë më vete
+        int placed = core ? secs.Count : 0;
         for (int w = 0; w < order.Count; w++)
         {
             var s = order[w];
@@ -178,18 +178,14 @@ public static partial class WallSheet
             var key = core ? WallKeyPlan(p, res, new[] { s }, 150, 110, "VENDNDODHJA " + s.Mark, out _, false, s.Mark) : WallKeyPlan(p, res, new[] { s }, 150, 110, "VENDNDODHJA " + s.Mark, out _);
             bool last = w == order.Count - 1;
             Sheet? sh = null;
-            Sheet Make(SheetFormat f, int es, bool withSecs)
+            Drawing? elev = null; int elevSc = 0;
+            Sheet Make(SheetFormat f, int es, int nSecs)
             {
-                var elev = Elevation(p, s, plans[s], book, es, ViewSide(a, s), core, r);
+                if (elev is null || elevSc != es) { elev = Elevation(p, s, plans[s], book, es, ViewSide(a, s), core, r); elevSc = es; }
                 var right = Tables(sched, $"ELEMENTI – {s.Mark}", f);
-                right.Add(key);
-                if (withSecs)
-                {
-                    secs ??= types.Select((t, i) => SectionBlock(p, a, plans, book, t, i + 1, 25, r)).ToList();
-                    right.InsertRange(0, secs);
-                }
-                var content = TwoColumns(f, new List<Drawing> { elev }, right, out var why);
-                var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Scales = withSecs ? $"1:{es}, 1:25" : $"1:{es}" };
+                right.InsertRange(0, secs.Take(nSecs));
+                var content = TwoColumns(f, new List<Drawing> { elev }, right, out var why, key);
+                var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Scales = nSecs > 0 ? $"1:{es}, 1:{SecScale}" : $"1:{es}" };
                 if (why is not null) res0.Warnings.Add($"{f.Name} 1:{es}: {why}");
                 return res0;
             }
@@ -197,41 +193,80 @@ public static partial class WallSheet
             {
                 foreach (var f in new[] { Formats.A3V, Formats.A2, Formats.A1V, Formats.A0V })
                 {
-                    sh = Make(f, es, false);
+                    sh = Make(f, es, 0);
                     if (sh.Warnings.Count == 0) break;
                 }
                 if (sh!.Warnings.Count == 0) break;
             }
-            // muret jo-kafaz: prerjet në të njëjtën fletë kur nxënë pa e zmadhuar formatin
-            if (last && !secsPlaced && sh!.Warnings.Count == 0)
+            // muret jo-kafaz: prerjet në fletën e murit të fundit, sa nxënë pa e zmadhuar formatin
+            if (last && placed < secs.Count && sh!.Warnings.Count == 0)
             {
                 int es = sh.Scales.StartsWith("1:75") ? 75 : 50;
-                var with = Make(sh.Format, es, true);
-                if (with.Warnings.Count == 0) { sh = with; secsPlaced = true; }
+                for (int n = secs.Count; n >= 1; n--)
+                {
+                    var with = Make(sh.Format, es, n);
+                    if (with.Warnings.Count == 0) { sh = with; placed = n; break; }
+                }
             }
             sh!.Code = nextCode();
             sh.Notes.AddRange(notes);
             sheets.Add(sh);
         }
-        if (!secsPlaced)
-        {
-            // prerjet e mureve jo-kafaz në një fletë më vete
-            var key = WallKeyPlan(p, res, a.Stacks, 150, 110, "VENDNDODHJA " + name, out _);
-            Sheet? sh = null;
-            foreach (var (sc, f) in new[] { (20, Formats.A3V), (20, Formats.A2), (20, Formats.A1V), (25, Formats.A1V), (25, Formats.A0V) })
-            {
-                var blocks = types.Select((t, i) => SectionBlock(p, a, plans, book, t, i + 1, sc, r)).ToList();
-                blocks.Add(key);
-                var content = Pack(f, blocks, new List<Drawing>(), out var why);
-                sh = new Sheet { Format = f, Content = content, Title = $"{name} – PRERJET HORIZONTALE", Scales = $"1:{sc}" };
-                if (why is null) break;
-                sh.Warnings.Clear(); sh.Warnings.Add($"{f.Name} 1:{sc}: {why}");
-            }
-            sh!.Code = nextCode();
-            sh.Notes.AddRange(notes);
-            sheets.Add(sh);
-        }
+        if (placed < secs.Count) AddSecSheets(placed);
         return sheets;
+    }
+
+    /// <summary>Shkalla e prerjeve në plan të mureve dhe kafazit.</summary>
+    public const int SecScale = 25;
+
+    /// <summary>
+    /// Fletët e prerjeve në plan: të gjitha në një fletë kur nxënë (A3 → A2); përndryshe A2 mbushet sa nxë
+    /// me prerje me radhë, pastaj fleta tjetër. Çdo fletë ka vendndodhjen.
+    /// </summary>
+    static List<Sheet> SectionSheets(List<Drawing> blocks, int first, Func<double, Drawing> key, string name)
+    {
+        var res = new List<Sheet>();
+        string Title(int i0, int i1) => i0 == i1 ? $"{name} – PRERJA {first + i0 + 1}-{first + i0 + 1}"
+                                                 : $"{name} – PRERJET {first + i0 + 1}-{first + i0 + 1} ÷ {first + i1 + 1}-{first + i1 + 1}";
+        Sheet New(SheetFormat f, Drawing c, int i0, int i1) => new() { Format = f, Content = c, Title = Title(i0, i1), Scales = $"1:{SecScale}" };
+        // vendndodhja në fund të fletës; zvogëlohet (deri 65 mm) që fleta të marrë sa më shumë prerje
+        Drawing? Fit(SheetFormat f, IEnumerable<Drawing> bl, out string? why)
+        {
+            why = null;
+            foreach (var kh in new[] { 100.0, 80, 65 })
+            {
+                var c = Pack(f, bl.ToList(), new List<Drawing>(), out why, key(kh));
+                if (why is null) return c;
+            }
+            return null;
+        }
+        foreach (var f in new[] { Formats.A3V, Formats.A2 })
+        {
+            var c = Fit(f, blocks, out _);
+            if (c is not null) return new List<Sheet> { New(f, c, 0, blocks.Count - 1) };
+        }
+        int i = 0;
+        while (i < blocks.Count)
+        {
+            Sheet? best = null; int next = i + 1;
+            for (int j = i; j < blocks.Count; j++)
+            {
+                var c = Fit(Formats.A2, blocks.Skip(i).Take(j - i + 1), out _);
+                if (c is null) break;
+                best = New(Formats.A2, c, i, j); next = j + 1;
+            }
+            if (best is null)
+                foreach (var f in new[] { Formats.A1V, Formats.A0V })
+                {
+                    var c = Fit(f, new[] { blocks[i] }, out var why);
+                    best = New(f, c ?? Pack(f, new List<Drawing> { blocks[i] }, new List<Drawing>(), out _, key(65)), i, i);
+                    if (c is not null) break;
+                    best.Warnings.Add($"{f.Name} 1:{SecScale}: {why}");
+                }
+            res.Add(best!);
+            i = next;
+        }
+        return res;
     }
 
     /// <summary>ELEMENTI (i ndarë në dy kolona kur është i gjatë) + TABELA PËRMBLEDHËSE.</summary>
@@ -258,11 +293,18 @@ public static partial class WallSheet
     /// Faqosja: pamjet/prerjet në rresht nga majtas (lart), pastaj blloqet anësore (tabelat, plani) në kolonë djathtas;
     /// kur nuk nxënë, rreshti i ri. Kthen arsyen kur nuk nxë në format.
     /// </summary>
-    static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why)
+    static Drawing Pack(SheetFormat f, List<Drawing> main, List<Drawing> side, out string? why, Drawing? foot = null)
     {
         why = null;
         var a = f.Area;
         var res = new Drawing();
+        // vendndodhja ("foot") rri gjithmonë në fund të fletës, majtas; blloqet e tjera mbushin sipër saj
+        if (foot is not null)
+        {
+            var fe = foot.Extents;
+            res.Add(foot, new P2(a.MinX - fe.MinX, a.MinY - fe.MinY));
+            a = new Box(a.MinX, a.MinY + fe.H + Gap, a.MaxX, a.MaxY);
+        }
         // kolona djathtas: blloqet anësore njëri nën tjetrin
         double sideW = side.Count > 0 ? side.Max(b => b.Extents.W) : 0;
         double sideH = side.Sum(b => b.Extents.H) + Gap * Math.Max(0, side.Count - 1);
@@ -370,7 +412,7 @@ public static partial class WallSheet
 
     // ------------------------------------------------------------------ prerja horizontale
 
-    static Drawing SectionBlock(VkProject p, WallAssembly a, Dictionary<WallStack, WallPlan> plans, WallBook book, SecType t, int no, int sc, Urim r, Drawing? beside = null)
+    static Drawing SectionBlock(VkProject p, WallAssembly a, Dictionary<WallStack, WallPlan> plans, WallBook book, SecType t, int no, int sc, Urim r, Drawing? beside = null, double fitW = 0)
     {
         var refS = a.Stacks.OrderByDescending(s => s.Storeys.Count).First();
         int k0 = t.Ks[0];
@@ -419,7 +461,7 @@ public static partial class WallSheet
             }
             // horizontalet, kapëset U dhe L-të në rreshtin e prerjes
             var hs = new HashSet<string>();
-            foreach (var b in st.Bars.Where(b => b.Part is WallPart.Hor or WallPart.EndCap or WallPart.Corner))
+            foreach (var b in st.Bars.Where(b => WallPart.IsHor(b.Part) || b.Part is WallPart.EndCap or WallPart.Corner))
             {
                 double z0 = b.Curve[0].Z, z1 = z0 + b.Dist.Z;
                 if (zc < z0 - pl.Sh - 1 || zc > z1 + pl.Sh + 1) continue;
@@ -473,9 +515,23 @@ public static partial class WallSheet
         d.ViewTitle(new P2(e.MinX, e.MaxY + 9), title, $"SH. 1:{sc}", 4.0);
         // skicat e stafave dhe të kapëseve nën prerje (pa shkallë, si në tabelë)
         // "beside" (vendndodhja) shkon djathtas skicave, nën prerje
+        var skSets = items.SelectMany(x => x.L.St.Bars).Where(b => b.Part is WallPart.HorHoop or WallPart.HorU or WallPart.Hoop or WallPart.Link or WallPart.EndCap or WallPart.Corner).ToList();
+        // fleta e prerjeve: skicat në krah të prerjes kur ka vend (blloku mbush gjerësinë e fletës)
+        double sideW = fitW - e.W - 10;
+        if (beside is null && sideW >= 100)
+        {
+            var sk2 = Sketches(book, skSets, sideW, k);
+            var se = sk2.Extents;
+            if (sk2.Items.Count == 0) return d;
+            if (se.W <= sideW && se.H <= e.H + 40)
+            {
+                d.Add(sk2, new P2(e.MaxX + 10 - se.MinX, e.MaxY - se.MaxY));
+                return d;
+            }
+        }
         var bw = beside?.Extents ?? Box.Empty;
         double skW = beside is null ? Math.Max(e.W, 120) : Math.Max(e.W - bw.W - 12, 120);
-        var sk = Sketches(book, items.SelectMany(x => x.L.St.Bars).Where(b => b.Part is WallPart.Hoop or WallPart.Link or WallPart.EndCap or WallPart.Corner).ToList(), skW, k);
+        var sk = Sketches(book, skSets, skW, k);
         if (sk.Items.Count > 0)
         {
             var se = sk.Extents;
@@ -532,8 +588,14 @@ public static partial class WallSheet
             double um = web[web.Count / 2];
             string vt = pl.DvIn == pl.DvOut ? $"2×Ø{pl.DvIn}/{Num.Cm5(pl.Sv)}" : $"Ø{pl.Dv(outSide)}/{Num.Cm5(pl.Sv)} + Ø{pl.Dv(-outSide)}/{Num.Cm5(pl.Sv)}";
             Label(s.At(um, vOut), outN, lab, vt + " vertikale");
-            var h = bars.FirstOrDefault(b => b.Part == WallPart.Hor);
-            Label(s.At(um + Math.Min(400, (L.Ue1 - L.Ue0) / 4), vIn), outN * -1, 12, $"2×Ø{pl.Dh}/{Num.Cm5(pl.Sh)} horizontale");
+            var hh = bars.Where(b => b.Part == WallPart.HorHoop).OrderBy(b => Math.Abs(b.Curve[0].Z - zc)).FirstOrDefault();
+            var hu = bars.Where(b => b.Part == WallPart.HorU).OrderBy(b => Math.Abs(b.Curve[0].Z - zc)).FirstOrDefault();
+            if (hh is not null && book.PosOf.TryGetValue(hh, out var hp))
+                Label(s.At(um + Math.Min(400, (L.Ue1 - L.Ue0) / 4), vIn), outN * -1, 12, $"stafë horizontale e mbyllur Ø{pl.Dh}/{Num.Cm5(pl.Sh)}", hp);
+            else if (hu is not null && book.PosOf.TryGetValue(hu, out var up))
+                Label(s.At(um + Math.Min(400, (L.Ue1 - L.Ue0) / 4), vIn), outN * -1, 12, $"2 U horizontale Ø{pl.Dh}/{Num.Cm5(pl.Sh)} (një për faqe)", up);
+            else
+                Label(s.At(um + Math.Min(400, (L.Ue1 - L.Ue0) / 4), vIn), outN * -1, 12, $"2×Ø{pl.Dh}/{Num.Cm5(pl.Sh)} horizontale");
             var ld = bars.FirstOrDefault(b => b.Part == WallPart.Link);
             if (ld is not null && book.PosOf.TryGetValue(ld, out var lp))
                 Label(s.At(s.Local(ld.Curve[0].XY).X, st.Off), outN * -1, 20, $"lidhëse Ø{ld.Dia}", lp);
@@ -557,14 +619,28 @@ public static partial class WallSheet
         var d = new Drawing("skicat");
         var pos = sets.Where(b => book.PosOf.ContainsKey(b)).Select(b => book.PosOf[b]).Distinct().OrderBy(x => x).ToList();
         if (pos.Count == 0) return d;
-        d.T(new P2(0, 3), 2.2, "SKICAT E STAFAVE DHE KAPËSEVE (në shkallën e prerjes, brinjët në cm)", Layers.Text, HA.Left, VA.Bottom, 0, true);
         double x = 0, y = -4, rowH = 0;
+        if (maxW >= 130)
+            d.T(new P2(0, 3), 2.2, "SKICAT E STAFAVE DHE KAPËSEVE (në shkallën e prerjes, brinjët në cm)", Layers.Text, HA.Left, VA.Bottom, 0, true);
+        else
+        {
+            // kolonë e ngushtë (në krah të prerjes): titulli në dy rreshta
+            d.T(new P2(0, 3), 2.2, "SKICAT E STAFAVE DHE KAPËSEVE", Layers.Text, HA.Left, VA.Bottom, 0, true);
+            d.T(new P2(0, 0), 1.8, "(në shkallën e prerjes, brinjët në cm)", Layers.Text, HA.Left, VA.Bottom);
+            y = -6;
+        }
         foreach (var nr in pos)
         {
             var ps = book.Positions.First(q => q.Nr == nr);
             var shape = TrueSketch(ps, k);
             if (shape.Items.Count == 0) continue;
             var se = shape.Extents;
+            // stafat e gjata të krahëve: zvogëlohen sa të nxënë në rresht (pa shkallë)
+            if (se.W > maxW - 14)
+            {
+                shape = TrueSketch(ps, k * (maxW - 14) / se.W);
+                se = shape.Extents;
+            }
             double w = 6 + se.W + 6, h = se.H + 5;
             if (x > 0 && x + w > maxW) { x = 0; y -= rowH + 4; rowH = 0; }
             d.Add(shape, new P2(x + 6 - se.MinX, y - se.MaxY));
@@ -656,7 +732,7 @@ public static partial class WallSheet
         double xDim = -fw - 3, xLev = xDim - 17;
         // kolona e etiketave të katit (djathtas murit), pastaj korsitë e vertikaleve
         double xLab = halfW + 4;
-        const double labW = 50;
+        const double labW = 54;
         double laneX0 = xLab + labW, laneW = 9, laneMax = laneX0;
         var levels = new List<(double Y, string Elev, string Name)> { (Y(b0.St.Z0), Num.Level(b0.St.Z0), b0.St.BaseName) };
         int vf = view;    // faqja e dukshme (+1/−1 sipas N)
@@ -728,14 +804,18 @@ public static partial class WallSheet
                 }
             }
             // horizontalja përfaqësuese
-            var hor = st.Bars.Where(b => b.Part == WallPart.Hor).ToList();
+            var hor = st.Bars.Where(b => WallPart.IsHor(b.Part)).ToList();
             double zr = st.Z0 + 0.62 * st.Height;
             if (hor.Count > 0)
             {
+                double Span(RebarSet b) => b.Curve.Max(q => s.Local(q.XY).X) - b.Curve.Min(q => s.Local(q.XY).X);
                 var rep = hor.Where(b => b.Curve[0].Z <= zr && b.Curve[0].Z + b.Dist.Z >= zr - pl.Sh)
-                             .OrderByDescending(b => Math.Abs(s.Local(b.Curve[^1].XY).X - s.Local(b.Curve[0].XY).X)).FirstOrDefault() ?? hor[0];
-                var ua = s.Local(rep.Curve[0].XY).X; var ub = s.Local(rep.Curve[^1].XY).X;
+                             .OrderByDescending(Span).FirstOrDefault() ?? hor[0];
+                var ua = rep.Curve.Min(q => s.Local(q.XY).X); var ub = rep.Curve.Max(q => s.Local(q.XY).X);
                 d.L(new P2(X(ua), Y(zr)), new P2(X(ub), Y(zr)), Layers.Bar);
+                // stafa/U mbyllet te skajet: këmbët e shkurtra në pamje
+                if (rep.Part is WallPart.HorHoop or WallPart.HorU)
+                    foreach (var xx in new[] { X(ua), X(ub) }) d.L(new P2(xx, Y(zr) - 0.8), new P2(xx, Y(zr) + 0.8), Layers.Bar);
             }
             // arkitrat dhe shufrat e hapjeve
             foreach (var b in st.Bars.Where(b => b.Part is WallPart.Lintel or WallPart.Trim or WallPart.Diag))
@@ -759,9 +839,17 @@ public static partial class WallSheet
             List<int> P(IEnumerable<RebarSet> sets) => sets.Select(b => book.PosOf.GetValueOrDefault(b)).Where(x => x > 0).Distinct().OrderBy(x => x).Take(3).ToList();
             if (hor.Count > 0)
             {
-                int rowsN = hor.Where(b => Math.Sign(s.Local(b.Curve[0].XY).Y - st.Off) == vf)
-                               .SelectMany(b => Enumerable.Range(0, b.Count).Select(j => Math.Round((b.Curve[0].Z + b.Offset(j).Z) / 10))).Distinct().Count();
-                lab.Add((P(hor), $"{rowsN}+{rowsN}Ø{pl.Dh}/{Num.Cm5(pl.Sh)} horizontale"));
+                int Rows(IEnumerable<RebarSet> sets) => sets.SelectMany(b => Enumerable.Range(0, b.Count).Select(j => Math.Round((b.Curve[0].Z + b.Offset(j).Z) / 10))).Distinct().Count();
+                var hs = hor.Where(b => b.Part == WallPart.HorHoop).ToList();
+                var us = hor.Where(b => b.Part == WallPart.HorU).ToList();
+                var ss = hor.Where(b => b.Part == WallPart.Hor).ToList();
+                if (hs.Count > 0) lab.Add((P(hs), $"{Rows(hs)} stafa horizontale Ø{pl.Dh}/{Num.Cm5(pl.Sh)} (të mbyllura)"));
+                if (us.Count > 0) lab.Add((P(us), $"{Rows(us)}+{Rows(us)} U horizontale Ø{pl.Dh}/{Num.Cm5(pl.Sh)}"));
+                if (ss.Count > 0)
+                {
+                    int rowsN = Rows(ss.Where(b => Math.Sign(s.Local(b.Curve[0].XY).Y - st.Off) == vf));
+                    lab.Add((P(ss), $"{rowsN}+{rowsN}Ø{pl.Dh}/{Num.Cm5(pl.Sh)} horizontale"));
+                }
             }
             if (webSets.Count > 0)
             {
@@ -777,12 +865,15 @@ public static partial class WallSheet
             var ar = st.Bars.Where(b => b.Part == WallPart.Lintel).ToList();
             if (ar.Count > 0)
             {
-                double zmid = L.Doors.Count > 0 ? L.Doors[0].Z1 + (st.Z1 - L.Doors[0].Z1) / 2 : ar.Average(b => b.Curve[0].Z);
-                var zs = ar.SelectMany(b => Enumerable.Range(0, b.Count).Select(j => b.Curve[0].Z + b.Offset(j).Z)).ToList();
-                int nt = zs.Count(z => z > zmid), nb = zs.Count - nt;
+                // kuota e shufrës = segmenti horizontal (kthimet 90° janë këmbë vertikale)
+                double BarZ(RebarSet b) => b.Curve.Count >= 3 ? b.Curve[1].Z : b.Curve[0].Z;
+                var zs = ar.SelectMany(b => Enumerable.Range(0, b.Count).Select(j => (Z: BarZ(b) + b.Offset(j).Z, D: b.Dia))).ToList();
+                double zMax = zs.Max(x => x.Z), zMin = zs.Min(x => x.Z);
+                int nt = zs.Count(x => x.Z > zMax - 30), nb = zs.Count(x => x.Z < zMin + 30), nsk = zs.Count - nt - nb;
                 var sa = st.Bars.FirstOrDefault(b => b.Part == WallPart.LintelHoop);
                 lab.Add((P(ar.Concat(sa is null ? Array.Empty<RebarSet>() : new[] { sa })),
-                         $"arkitra {nt}+{nb}Ø{ar[0].Dia}" + (sa is not null ? $", StØ{sa.Dia}/{Num.Cm5(sa.Spacing)}" : "")));
+                         $"arkitra {nt}+{nb}Ø{ar[0].Dia}" + (nsk > 0 ? $" + {nsk}Ø{zs.Where(x => x.Z <= zMax - 30 && x.Z >= zMin + 30).Select(x => x.D).First()} anësore" : "") +
+                         (sa is not null ? $", StØ{sa.Dia}/{Num.Cm5(sa.Spacing)}" : "")));
             }
             var tr = st.Bars.Where(b => b.Part is WallPart.Trim or WallPart.Diag).ToList();
             if (tr.Count > 0)
@@ -829,12 +920,17 @@ public static partial class WallSheet
         }
         // kapëset U lart
         var top = pl.Levels[^1].St;
-        var ku = top.Bars.FirstOrDefault(b => b.Part == WallPart.TopCap);
+        var ku = top.Bars.FirstOrDefault(b => b.Part == WallPart.TopCap && b.Curve.Count >= 2 && b.Curve[1].Z > top.Z1 - top.SlabDepth - 150);
         if (ku is not null && book.PosOf.TryGetValue(ku, out var kp))
         {
             double yt = Y(top.Z1) + 3;
             d.Bubble(new P2(-halfW + 2, yt), kp, 1.8);
             d.T(new P2(-halfW + 4.6, yt), 1.7, $"kapëse U Ø{ku.Dia}/{Num.Cm5(pl.Sv)} në majë (mbyll vertikalet)", Layers.Text, HA.Left, VA.Middle);
+        }
+        else if (top.Bars.Any(b => WallPart.IsVertical(b.Part) && b.Curve.Count >= 2 && Math.Abs(b.Curve[^1].Z - b.Curve[^2].Z) < 1 && b.Curve[^1].Z > top.Z1 - top.SlabDepth))
+        {
+            double yt = Y(top.Z1) + 3;
+            d.T(new P2(-halfW, yt), 1.7, $"vertikalet në majë kthehen 90° në soletë ({Num.Cm(r.WallHook(pl.De))} cm)", Layers.Text, HA.Left, VA.Middle);
         }
         foreach (var (yv, el, nm) in levels)
         {
@@ -922,9 +1018,15 @@ public static partial class WallSheet
             $"Mbivendosja e vertikaleve mbi çdo soletë: Ø12 {Num.Cm(r.WallLap(12))} cm, Ø16 {Num.Cm(r.WallLap(16))} cm, Ø20 {Num.Cm(r.WallLap(20))} cm (EC2 8.7.3, α6 = 1.5).",
             "Vetëm stafa dhe lidhëse të mbyllura me grepa 135° (10Ø); asnjë lidhëse me një degë.",
             $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Num.Cm5(pl.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Num.Cm5(pl.SNorm)} cm.",
-            "Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me shufra L (jashtë dhe brenda) të mbivendosura l0 në të dy krahët.",
-            "Ankerat nga themeli mbështeten mbi rrjetën e poshtme dhe dalin l0 mbi të. Në majë vertikalet mbyllen me kapëse U: asnjë shufër nuk mbaron në ajër.",
-            "Arkitrat mbi dyer: shufrat lart e poshtë zgjaten l0 përtej anëve; stafa të mbyllura në gjithë hapjen.",
+            r.WallHorHoops
+                ? "Horizontalet: stafa të mbyllura për çdo krah muri, deri te faqja e jashtme; te qoshet dhe T-të stafat e të dy krahëve mbivendosen. Kur stafa del > 12 m: dy U (një për faqe), përndryshe shufra me mbivendosje dhe kapëse U te skajet."
+                : "Horizontalet në trup janë shufra shpërndarëse të drejta në të dy faqet. Stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit. Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me shufra L (jashtë dhe brenda) të mbivendosura l0 në të dy krahët.",
+            r.WallTopHook
+                ? $"Ankerat nga themeli mbështeten mbi rrjetën e poshtme dhe dalin l0 mbi të. Në majë vertikalet kthehen 90° në soletë ({Num.Cm(r.WallHook(12))}–{Num.Cm(r.WallHook(20))} cm): asnjë shufër nuk mbaron në ajër."
+                : "Ankerat nga themeli mbështeten mbi rrjetën e poshtme dhe dalin l0 mbi të. Në majë vertikalet mbyllen me kapëse U: asnjë shufër nuk mbaron në ajër.",
+            r.LintelHooks
+                ? $"Arkitrat mbi dyer: shufrat lart e poshtë zgjaten l0 përtej anëve dhe kthehen 90° ({Num.Cm(r.WallHook(r.LintelDia))} cm); shufra anësore Ø{r.LintelSkinDia} çdo ≤ {Num.Cm(r.LintelSkinSpacing)} cm kur arkitra > 50 cm; stafa të mbyllura në gjithë hapjen."
+                : "Arkitrat mbi dyer: shufrat lart e poshtë zgjaten l0 përtej anëve; stafa të mbyllura në gjithë hapjen.",
         };
         if (a.Stacks.Any(s => s.Storeys.Any(st => st.Openings.Any(o => !o.IsDoor))))
             n.Add($"Rreth dritareve: 2Ø{r.OpeningBarDia} në çdo anë dhe faqe, diagonale Ø{r.OpeningDiagDia} në qoshet, zgjatur ≥ {Num.Cm(Math.Max(r.WallLap(r.OpeningBarDia), 600))} cm.");

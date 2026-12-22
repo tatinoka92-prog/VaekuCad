@@ -79,7 +79,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    4. Kontrollo që MIDAS jep N_Ed te tabela e kolonave (përndryshe νd dhe α·ωwd nuk kontrollohen; log-u e thotë).
 2. Modelet e kolonave: të gjitha të bëra. Mbetet leximi i konsolave dhe kapiteleve nga eksporti i Revit-it.
 3. Të voglat në fletë: të bëra (grepat alternojnë, brinjët 5 mm, "praktikë", kodi BS 8666 opsional; shih `docs/KOLONAT_MODELET.md` §4b).
-4. **Muret (K-M): të bëra** – `VKMUR` / `draw_walls`, preview `muret`. Kafazi: një prerje për fletë (1:10) + çdo mur në fletën e vet; muret e tjera një për fletë; bazamenti një fletë tip me detajin e izolimit dhe tabelat për të gjitha muret. Mbeten: provë në AutoCAD, hapjet nga Revit (`wall.FindInserts` te `revit/vk_cadexport.cs`), muret te prerja K-PR.
+4. **Muret (K-M): të bëra** – `VKMUR` / `draw_walls`, preview `muret`. Kafazi: prerjet 1:25 që mbushin fletën me radhë + çdo mur në fletën e vet; vendndodhja gjithmonë në fund të fletës; stili i armimit VAEKU (horizontalet shpërndarëse, stafa të mbyllura vetëm te takimet dhe skajet, kthim 90° në majë, arkitra me kthime); muret e tjera një për fletë; bazamenti një fletë tip me detajin e izolimit dhe tabelat për të gjitha muret. Mbeten: provë në AutoCAD, hapjet nga Revit (`wall.FindInserts` te `revit/vk_cadexport.cs`), muret te prerja K-PR.
 5. Elementet e tjera: fletët e trarëve K-B, soletave K-S dhe themeleve K-TH.
 
 ## Shënime teknike

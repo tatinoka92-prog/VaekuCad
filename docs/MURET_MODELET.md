@@ -148,6 +148,23 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 
 ---
 
+## 9. Stili VAEKU (Urban Homes, K-10…K-14) – i parazgjedhur
+
+Merret nga projekti i studios "Objekt shërbimi dhe banimi 7–8 kate me 2 kate parkim nëntokë" (DIAFRAGMA 1–3, prerja A-A e murit të bodrumit). Ngjyrat dhe formatimi i fletëve mbeten tonat; ndryshon mënyra e armimit:
+
+| Pjesa | Stili VAEKU | Rregulli (`vk_rregullat.json`) |
+|---|---|---|
+| Horizontalet e mureve sizmike | **Shufra shpërndarëse** të drejta në të dy faqet, në gjithë trupin e murit. **Stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit** (elementet skajore), jo sa gjithë krahu (Urimi, dhjetor 2026). Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me L jashtë dhe brenda. Opsion: `wallHorHoops` = true jep stafë të mbyllur për çdo krah (dy U kur > 12 m), si disa diafragma te Urban Homes. | `wallHorHoops` = false |
+| Maja e vertikaleve | Kthim 90° në soletë: 15 cm për Ø12, 20 cm për Ø16–Ø20 (10Ø ≥ 15 cm), nga ana ku është soleta. Pa kapëse U. Kapëset U mbeten vetëm te dritaret. | `wallTopHook` = true |
+| Arkitrat | Shufrat lart e poshtë me kthim 90° (20 cm) në të dy anët, zgjatur l0 përtej hapjes; shufra anësore Ø12 çdo ≤ 30 cm kur arkitra > 50 cm; stafa të mbyllura. | `lintelHooks`, `lintelSkinDia`, `lintelSkinSpacing` |
+| Elementet skajore | Stafa të mbyllura Ø8/10 në skaje dhe qoshe (si më parë). | – |
+| Lidhëset | Në projektin e studios janë kapëse Ø8/50 me një degë; këtu mbeten **të mbyllura** (rregulli i Urimit: asnjë lidhëse me një degë), me të njëjtën dendësi (≥ 4/m²). | `wallLinkGrid` |
+| Muret e bazamentit | Horizontalet të drejta, të ankoruara te muret anësore (L te qoshet), vertikalet me këmbë poshtë dhe kthim në soletë lart. | – |
+
+Kontrolli: kur përdoret opsioni `wallHorHoops`, stafa e mbyllur numërohet si një shufër në secilën faqe (As horizontal i dy faqeve).
+
+Fletët: prerjet në plan janë gjithmonë 1:25; fleta mbushet me prerje me radhë dhe pastaj vazhdon fleta tjetër; vendndodhja rri gjithmonë në fund të fletës.
+
 ## Si i njeh pluginu muret
 
 1. **Copat:**

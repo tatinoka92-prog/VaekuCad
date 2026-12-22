@@ -56,12 +56,11 @@ public static partial class WallSheet
             var right = Tables(sched, "ELEMENTI – MURET E BAZAMENTIT (gjithsej)", f);
             right.Add(table);
             if (corner is not null) right.Add(corner);
-            right.Add(key);
-            var content = TwoColumns(f, left, right, out var why);
+            var content = TwoColumns(f, left, right, out var why, key);
             if (why is not null && corner is not null)
             {
                 right.Remove(corner); left.Add(corner);
-                content = TwoColumns(f, left, right, out why);
+                content = TwoColumns(f, left, right, out why, key);
             }
             if (why is not null)
             {
@@ -69,8 +68,7 @@ public static partial class WallSheet
                 if (corner is not null) main.Add(corner);
                 main.Add(table);
                 var side = Tables(sched, "ELEMENTI – MURET E BAZAMENTIT (gjithsej)", f);
-                side.Add(key);
-                content = Pack(f, main, side, out why);
+                content = Pack(f, main, side, out why, key);
             }
             if (why is null && !TitleBlock.NotesFit(f, notes)) why = "shënimet nuk nxënë";
             sheet = new Sheet { Code = code, Format = f, Content = content, Title = "MURET E BAZAMENTIT – DETAJI TIP DHE TABELAT", Scales = "1:20, 1:50" };
@@ -87,18 +85,29 @@ public static partial class WallSheet
     /// Dy kolona: majtas blloqet kryesore (lart poshtë), djathtas tabelat; hapësira e lirë ndahet njëtrajtësisht
     /// ndërmjet blloqeve të çdo kolone (balanca e fletës).
     /// </summary>
-    static Drawing TwoColumns(SheetFormat f, List<Drawing> left, List<Drawing> right, out string? why)
+    /// <summary>
+    /// Dy kolona: majtas pamjet/detajet, djathtas tabelat. "foot" (vendndodhja) rri gjithmonë në fund të kolonës së djathtë.
+    /// </summary>
+    static Drawing TwoColumns(SheetFormat f, List<Drawing> left, List<Drawing> right, out string? why, Drawing? foot = null)
     {
         why = null;
         var a = f.Area;
         var res = new Drawing();
-        double lw = left.Max(b => b.Extents.W), rw = right.Max(b => b.Extents.W);
+        double lw = left.Max(b => b.Extents.W), rw = Math.Max(right.Count > 0 ? right.Max(b => b.Extents.W) : 0, foot?.Extents.W ?? 0);
         if (lw + Gap + rw > a.W + 0.5) { why = "dy kolonat nuk nxënë në gjerësi"; return res; }
         string? err = null;
-        void Column(List<Drawing> blocks, double x0, bool alignRight)
+        double footTop = a.MinY;
+        if (foot is not null)
         {
+            var fe = foot.Extents;
+            res.Add(foot, new P2(a.MaxX - rw - fe.MinX, a.MinY - fe.MinY));
+            footTop = a.MinY + fe.H + Gap;
+        }
+        void Column(List<Drawing> blocks, double x0, bool alignRight, double minY)
+        {
+            if (blocks.Count == 0) return;
             double h = blocks.Sum(b => b.Extents.H);
-            double free = a.H - h - Gap * (blocks.Count - 1);
+            double free = a.MaxY - minY - h - Gap * (blocks.Count - 1);
             if (free < -0.5) err ??= "kolona nuk nxë në lartësi";
             double g = Gap + Math.Max(0, free) / Math.Max(1, blocks.Count);
             double y = a.MaxY;
@@ -110,8 +119,8 @@ public static partial class WallSheet
                 y -= e.H + g;
             }
         }
-        Column(left, a.MinX, false);
-        Column(right, a.MaxX - rw, false);
+        Column(left, a.MinX, false, a.MinY);
+        Column(right, a.MaxX - rw, false, footTop);
         why = err;
         return res;
     }

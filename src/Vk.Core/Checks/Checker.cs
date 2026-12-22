@@ -850,14 +850,22 @@ public static class Checker
         double t = e.B;
         double vmin = 0.002 * t * 1000, hminAbs = 0.001 * t * 1000;
         // vetëm rrjeta (vertikalet dhe horizontalet e trupit); arkitrat, kapëset, L-të dhe shufrat e hapjeve jo
-        var grp = Meshes(e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
+        var mesh = e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")).ToList();
+        var n0 = (b - a).Unit.Perp;
+        var grp = Meshes(mesh.Where(x => x.Part != WallPart.HorHoop), x =>
         {
             var dir = MainDir(x.Curve);
             string kind = Math.Abs(dir.Z) > 0.7 ? "V" : "H";
-            var n = (b - a).Unit.Perp;
-            string side = (x.Curve[0].XY - a).Dot(n) >= 0 ? "+" : "-";
+            // faqja: mesi i segmentit më të gjatë (U-ja e horizontaleve fillon nga faqja tjetër)
+            int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(j => (x.Curve[j] - x.Curve[j - 1]).Len).First();
+            var mid = ((x.Curve[i] + x.Curve[i - 1]) * 0.5).XY;
+            string side = (mid - a).Dot(n0) >= 0 ? "+" : "-";
             return kind + side;
         });
+        // stafa e mbyllur e horizontaleve (stili VAEKU) jep një shufër në secilën faqe
+        foreach (var kv in Meshes(mesh.Where(x => x.Part == WallPart.HorHoop), _ => "H"))
+            foreach (var k in new[] { "H+", "H-" })
+                if (!grp.TryGetValue(k, out var cur) || kv.Value.As < cur.As) grp[k] = kv.Value;
         if (grp.Count == 0)
         {
             ec.Lines.Add(new("Rrjeta vertikale + horizontale", "EC2 9.6.2 / 9.6.3", "mungon", $"Asv ≥ {vmin:0} mm²/m", false,

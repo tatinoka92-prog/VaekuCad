@@ -39,6 +39,8 @@ public sealed class WallStorey
     public double Off { get; set; }
     /// <summary>Trashësia e soletës lart (mm).</summary>
     public double SlabDepth { get; set; }
+    /// <summary>Ku është soleta lart: +1 vetëm nga +N, −1 vetëm nga −N, 0 nga të dyja anët (ose e panjohur).</summary>
+    public int SlabSide { get; set; }
     public List<WallOpening> Openings { get; } = new();
     /// <summary>Armimi i katit (Revit, rregullat VK ose me dorë).</summary>
     public List<RebarSet> Bars { get; } = new();
@@ -357,6 +359,10 @@ public static class Walls
                                                  && (Columns.Inside(e.Outline, c) || Near(e.Outline, c, st.T / 2 + 400)))
                         .OrderByDescending(e => e.B).FirstOrDefault();
             st.SlabDepth = slab?.B > 0 ? slab.B : r.DefaultSlab;
+            var slabs = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && Math.Abs(e.Outline[0].Z - st.Z1) <= 150).ToList();
+            bool Has(int f) => slabs.Any(e => Columns.Inside(e.Outline, s.At((st.U0 + st.U1) / 2, st.Off + f * (st.T / 2 + 300))));
+            bool hp = Has(+1), hm = Has(-1);
+            st.SlabSide = hp && !hm ? +1 : hm && !hp ? -1 : 0;
         }
     }
 

@@ -5,18 +5,21 @@ namespace Vk.Core.Rules;
 /// <summary>Pjesët e armimit të murit (RebarSet.Part) dhe emrat e tyre në fletë.</summary>
 public static class WallPart
 {
-    public const string Starter = "AN", Vert = "V", EndVert = "VS", Hor = "H", Hoop = "SS", Link = "LD",
+    public const string Starter = "AN", Vert = "V", EndVert = "VS", Hor = "H", HorHoop = "HS", HorU = "HU", Hoop = "SS", Link = "LD",
                         TopCap = "KU", EndCap = "KS", Corner = "LQ", Trim = "HA", Diag = "HD", Lintel = "AR", LintelHoop = "SA";
 
     public static string Name(string part) => part switch
     {
-        Starter => "ankera", Vert => "vertikale", EndVert => "vertikale skaji", Hor => "horizontale", Hoop => "stafë skaji",
+        Starter => "ankera", Vert => "vertikale", EndVert => "vertikale skaji", Hor => "horizontale",
+        HorHoop => "horizontale e mbyllur", HorU => "horizontale U", Hoop => "stafë skaji",
         Link => "lidhëse", TopCap => "kapëse U", EndCap => "kapëse U skaji", Corner => "L qosheje", Trim => "rreth hapjes",
         Diag => "diagonale", Lintel => "arkitra", LintelHoop => "stafë arkitre", _ => part,
     };
 
     /// <summary>Shufrat e rrjetës (kontrolli i ρv/ρh): trupi, skajet dhe horizontalet.</summary>
-    public static bool IsMesh(string part) => part is Vert or EndVert or Hor;
+    public static bool IsMesh(string part) => part is Vert or EndVert or Hor or HorHoop or HorU;
+    /// <summary>Horizontalet e trupit në çfarëdo forme (të drejta, stafë e mbyllur, U).</summary>
+    public static bool IsHor(string part) => part is Hor or HorHoop or HorU;
     public static bool IsVertical(string part) => part is Vert or EndVert or Starter;
 }
 
@@ -386,6 +389,7 @@ public static class WallDetailer
         void Verticals(int k)
         {
             var L = pl.Levels[k]; var st = L.St;
+            slabSide = st.SlabSide;
             var lo = k > 0 ? pl.Levels[k - 1] : null;
             var hi = k + 1 < pl.Levels.Count ? pl.Levels[k + 1] : null;
             double ct = pl.CoverTop;
@@ -425,9 +429,9 @@ public static class WallDetailer
                         double dv = Math.Abs(v2 - v);
                         if (dv <= 3) { top = Top.Lap; zTop = st.Z1 + Lap(d); }
                         else if (dv <= r.WallCrankMax) { top = Top.Crank; zTop = st.Z1 + Lap(d); vTop = v2; }
-                        else { top = pl.Seismic ? Top.Cap : Top.Hook; zTop = st.Z1 - ct - (pl.Seismic ? pl.Dcap : d / 2.0); }
+                        else { top = TopEnd(); zTop = st.Z1 - ct - (top == Top.Cap ? pl.Dcap : d / 2.0); }
                     }
-                    else { top = pl.Seismic ? Top.Cap : Top.Hook; zTop = st.Z1 - ct - (pl.Seismic ? pl.Dcap : d / 2.0); }
+                    else { top = TopEnd(); zTop = st.Z1 - ct - (top == Top.Cap ? pl.Dcap : d / 2.0); }
                     // dritarja e ndan vertikalen në dy copa
                     var w = L.WindowAt(u);
                     if (w is not null)
@@ -463,6 +467,21 @@ public static class WallDetailer
             Emit(L, capItems, 0);
         }
 
+        int slabSide;
+
+        /// <summary>
+        /// Maja kur muri nuk vazhdon: stili VAEKU = kthim 90° në soletë; ose kapëse U (WallTopHook = false, muret sizmike).
+        /// </summary>
+        Top TopEnd() => pl.Seismic && !r.WallTopHook ? Top.Cap : Top.Hook;
+
+        /// <summary>
+        /// Nga kthehet këmba e majës: larg dheut te bazamenti; te muret sizmike nga ana ku është soleta
+        /// (nga faqja e vet kur soleta është në të dyja anët); përndryshe nga brenda.
+        /// </summary>
+        int HookDir(int f) => pl.Earth != 0 ? -pl.Earth
+            : pl.Seismic && r.WallTopHook ? (slabSide == 0 ? f : slabSide)
+            : -f;
+
         bool Match(WallLevel o, double u, out WallZone? zone)
         {
             foreach (var (x, z) in o.Us)
@@ -486,7 +505,7 @@ public static class WallDetailer
             }
             pts.Add((u, vTop, zTop));
             int fit = top is Top.Lap or Top.Crank ? +1 : -1;
-            if (top == Top.Hook) { pts.Add((u, vTop + inward * r.TopHook(d), zTop)); fit = +1; }
+            if (top == Top.Hook) { pts.Add((u, vTop + HookDir(f) * (r.WallTopHook ? r.WallHook(d) : r.TopHook(d)), zTop)); fit = +1; }
             return new Bar(part, d, pts.Count > 2 ? "kthese" : "drejt", pts, fit);
         }
 
@@ -513,8 +532,14 @@ public static class WallDetailer
             // brezat: intervalet e plota në u për çdo z
             var rows = zs.Select(z => (Z: z, Iv: Intervals(L, z))).ToList();
             var items = new List<(double Pos, Bar B)>();
-            foreach (var (z, iv) in rows)
+            // stili VAEKU: stafa e mbyllur për çdo krah; te qoshja krahët pingulë mbështeten njëri mbi tjetrin (+Ø)
+            bool hoops = pl.Seismic && r.WallHorHoops;
+            double zOff = hoops && Math.Abs(s.U.Y) > Math.Abs(s.U.X) ? pl.Dh : 0;
+            foreach (var (z0, iv) in rows)
                 foreach (var (a, b, ea, eb) in iv)
+                {
+                    if (hoops && HoopRow(st, a, b, ea, eb, z0 + zOff, items)) continue;
+                    double z = z0;
                     foreach (var f in new[] { +1, -1 })
                     {
                         double v = pl.VHor(st, f);
@@ -528,7 +553,36 @@ public static class WallDetailer
                             EndPiece(L, e, x, z, items);
                         }
                     }
+                }
             Emit(L, items, 2);
+        }
+
+        /// <summary>
+        /// Një rresht horizontalesh si stafë e mbyllur rreth krahut (deri te faqja e jashtme e qoshes, përtej murit tjetër
+        /// te T-ja), ose dy U me këmbët sa trashësia kur stafa del &gt; 12 m. False = shumë e gjatë edhe për U.
+        /// </summary>
+        bool HoopRow(WallStorey st, double a, double b, WallEnd ea, WallEnd eb, double z, List<(double Pos, Bar B)> items)
+        {
+            double c = pl.CoverIn, h = pl.Dh / 2.0;
+            double ua = HStart(ea, a, c) + ea.In * h, ub = HStart(eb, b, c) + eb.In * h;
+            double va = pl.VHor(st, +1), vb = pl.VHor(st, -1);
+            double w = Math.Abs(ub - ua), t = Math.Abs(va - vb);
+            double len = Num.Up(2 * (w + t) + 2 * r.StirrupHook(pl.Dh), r.LengthStep);
+            if (len <= r.MaxBarLength)
+            {
+                items.Add((z, new Bar(WallPart.HorHoop, pl.Dh, "stafe", new() { (ua, va, z), (ub, va, z), (ub, vb, z), (ua, vb, z), (ua, va, z) }, 0, len)));
+                return true;
+            }
+            if (w + 2 * t <= r.MaxBarLength)
+            {
+                foreach (var f in new[] { +1, -1 })
+                {
+                    double vf = pl.VHor(st, f), vo = pl.VHor(st, -f);
+                    items.Add((z, new Bar(WallPart.HorU, pl.Dh, "U", new() { (ua, vo, z), (ua, vf, z), (ub, vf, z), (ub, vo, z) }, +1)));
+                }
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Intervalet e plota të murit në kuotën z (hapjet i ndajnë), me llojin e skajit në secilin anë.</summary>
@@ -753,13 +807,35 @@ public static class WallDetailer
                 double vL = st.T / 2 - c - dst - dL / 2.0;
                 double zb = d.Z1 + c + dst + dL / 2.0, zt = st.Z1 - pl.CoverTop - dst - dL / 2.0 - pl.Dh;
                 int nb = Math.Max(1, r.LintelBars / 2);
+                // stili VAEKU: shufrat me kthim 90° (këmbët drejt mesit të arkitrës) në të dy anët
+                double hk = r.LintelHooks ? Math.Min(r.WallHook(dL), Math.Max(0, zt - zb - 40)) : 0;
+                if (hk < 100) hk = 0;
+                Bar LBar(int dia, double z, int sgn, double leg) => leg > 0
+                    ? new Bar(WallPart.Lintel, dia, "U", new() { (ua, 0, z + sgn * leg), (ua, 0, z), (ub, 0, z), (ub, 0, z + sgn * leg) }, +1)
+                    : new Bar(WallPart.Lintel, dia, "drejt", new() { (ua, 0, z), (ub, 0, z) }, -1);
+                Bar At(Bar b0, double vv) => b0 with { Pts = b0.Pts.Select(q => (q.U, vv, q.Z)).ToList() };
                 foreach (var f in new[] { +1, -1 })
                     for (int i = 0; i < nb; i++)
                     {
                         double vv = st.Off + f * (vL - i * 0);
-                        hItems.Add((zb, new Bar(WallPart.Lintel, dL, "drejt", new() { (ua, vv, zb), (ub, vv, zb) }, -1)));
-                        if (zt > zb + 50) hItems.Add((zt, new Bar(WallPart.Lintel, dL, "drejt", new() { (ua, vv, zt), (ub, vv, zt) }, -1)));
+                        hItems.Add((zb, At(LBar(dL, zb, +1, hk), vv)));
+                        if (zt > zb + 50) hItems.Add((zt, At(LBar(dL, zt, -1, hk), vv)));
                     }
+                // shufrat anësore kur arkitra është e lartë (EC2 9.2.4): hapi ≤ LintelSkinSpacing
+                if (r.LintelHooks && st.Z1 - d.Z1 > 500)
+                {
+                    int ds = r.LintelSkinDia;
+                    int ns = (int)Math.Ceiling((zt - zb) / r.LintelSkinSpacing - 1e-9) - 1;
+                    double vs0 = st.T / 2 - c - dst - ds / 2.0;
+                    for (int j = 1; j <= ns; j++)
+                    {
+                        double zj = zb + j * (zt - zb) / (ns + 1);
+                        double legj = Math.Min(r.WallHook(ds), (zt - zb) / 2 - 20);
+                        int sg = zj < (zb + zt) / 2 ? +1 : -1;
+                        foreach (var f in new[] { +1, -1 })
+                            hItems.Add((zj, At(LBar(ds, zj, sg, legj >= 100 ? legj : 0), st.Off + f * vs0)));
+                    }
+                }
                 // stafat e mbyllura në (v, z)
                 double sa = r.LintelStirrupSpacing;
                 double a0 = d.U0 + 50, a1 = d.U1 - 50;

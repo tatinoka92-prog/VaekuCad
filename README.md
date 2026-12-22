@@ -215,11 +215,16 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 
 Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
 
+- **Prerjet në plan (kafazi dhe muret e tjera):** gjithmonë **1:25**, një për çdo tip kati. Fleta mbushet me prerje me radhë sa nxë (A3 → A2), pastaj vazhdon fleta tjetër. Skicat e stafave, kapëseve U dhe L-ve janë në shkallën e prerjes, me brinjët në cm, në krah ose poshtë prerjes, sipas vendosjes që mbush më mirë fletën.
+- **Vendndodhja** rri gjithmonë në fund të fletës: poshtë prerjeve te fletët e prerjeve, në fund të kolonës së djathtë te fletët e mureve dhe të bazamentit.
 - **Kafazi i ashensorit:**
-  - çdo prerje në plan (një për çdo tip kati) në fletën e vet, në 1:10 (1:15 kur nuk nxë), A2 → A1V;
-  - nën prerje: skicat e stafave, kapëseve U dhe L-ve në shkallën e prerjes, me brinjët në cm, dhe vendndodhja;
   - çdo mur i kafazit në fletën e vet: pamja nga jashtë 1:50 (1:75 kur nuk nxë), me etiketat për çdo kat, korsitë e vertikaleve "nØd L=", tabela e hekurit të atij muri, përmbledhja dhe vendndodhja.
-- **Muret e tjera** (të drejta, L, T): çdo mur në fletën e vet me pamjen dhe tabelën. Prerjet e grupit shkojnë në fletën e murit të fundit kur nxënë; përndryshe në një fletë më vete.
+- **Muret e tjera** (të drejta, L, T): çdo mur në fletën e vet me pamjen dhe tabelën. Fleta e murit të fundit merr sa më shumë prerje të grupit pa e zmadhuar formatin; të tjerat shkojnë në fletët e prerjeve.
+- **Stili i armimit (VAEKU, si Urban Homes, me rregullat e Urimit):**
+  - horizontalet në trup janë shufra shpërndarëse të drejta në të dy faqet; stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit (elementet skajore); te skajet e lira kapëse U, te qoshet L;
+  - vertikalet në majë kthehen 15–20 cm në soletë;
+  - arkitrat kanë kthime 90° dhe shufra anësore kur janë > 50 cm;
+  - `wallTopHook`, `lintelHooks` = false i kthejnë te stili i vjetër (kapëse U në majë, arkitra e drejtë); `wallHorHoops` = true jep stafa të mbyllura për çdo krah (opsion, jo i parazgjedhur). Shih `docs/MURET_MODELET.md` §9.
 - **Muret e bazamentit:** gjithmonë **një fletë tip**, jo çdo mur:
   - detaji tip i prerjes vertikale 1:20: radieri dhe gjuha, kicker-i 15 cm me shiritin ujëndalës, hidroizolimi SBS 2×4 mm, XPS, membrana me kupa, gjeotekstili, drenazhi DN150 në zhavorr, mbushja, argjila dhe trotuari, hekurat me numrat;
   - pamja tip 1:50 me fugën e betonimit (≤ 6 m), detaji i qoshes 1:20;

@@ -121,6 +121,18 @@ public sealed class Urim
     public int LintelDia { get; set; } = 16;
     public int LintelBars { get; set; } = 2;
     public double LintelStirrupSpacing { get; set; } = 100;
+    /// <summary>
+    /// Opsion (jo i parazgjedhur): horizontalet e mureve sizmike si stafa të mbyllura për çdo krah muri; kur stafa
+    /// del &gt; 12 m, dy U (një për faqe). Urimi: horizontalet në trup janë shufra shpërndarëse; stafat e mbyllura
+    /// vihen vetëm te takimet e mureve dhe te skajet (elementet skajore), prandaj false.
+    /// </summary>
+    public bool WallHorHoops { get; set; } = false;
+    /// <summary>Stili VAEKU: vertikalet në majë kthehen 90° në soletë (këmba 10Ø ≥ 15 cm) në vend të kapëseve U.</summary>
+    public bool WallTopHook { get; set; } = true;
+    /// <summary>Arkitra: shufrat me kthim 90° në të dy anët (këmba 10Ø ≥ 15 cm) dhe shufra anësore kur h &gt; 500 mm.</summary>
+    public bool LintelHooks { get; set; } = true;
+    public int LintelSkinDia { get; set; } = 12;
+    public double LintelSkinSpacing { get; set; } = 300;
     /// <summary>Kthesa e vertikaleve kur faqja hyn deri kaq (mm); më shumë → ndalen dhe vihen ankera të rinj.</summary>
     public double WallCrankMax { get; set; } = 60;
 
@@ -196,6 +208,8 @@ public sealed class Urim
     public double WallLap(double d) => Num.Up(Eurocode.Lap(d, Fck, Fyk, 1.5), LengthStep);
     /// <summary>Krahu i kapëses U (mm).</summary>
     public double CapLeg(double d) => WallCapLeg > 0 ? WallCapLeg : WallLap(d);
+    /// <summary>Këmba e kthimit të mureve dhe arkitrave (VAEKU: 15 cm për Ø12, 20 cm për Ø16–Ø20).</summary>
+    public double WallHook(double d) => Num.Up(Math.Max(10 * d, 150), LengthStep);
     /// <summary>Largësia maksimale ndërmjet shufrave të mbajtura nga stafat.</summary>
     public double MaxRestrained => Math.Min(ColumnBarMaxSpacing, Eurocode.MaxRestrainedDistance(Class));
 
