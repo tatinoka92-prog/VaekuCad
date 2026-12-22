@@ -214,6 +214,26 @@ public class BeamTests
     }
 
     [Fact]
+    public void TableSketchesRunAlongTheBeamWithLegsTheRightWay()
+    {
+        // Urimi: "shiko me kujdes paraqitjen në tabelën e hekurit" – shufra e trarit në tabelë është horizontale
+        // (boshti përgjatë trarit), këmbët e shufrave të poshtme lart, të sipërmeve poshtë, shuma e brinjëve = L
+        var (p, lines, r) = Detailed();
+        foreach (var g in Beams.Group(lines))
+            foreach (var ps in g.Positions.Where(x => x.Role == BarRole.Long))
+            {
+                var sk = ps.Sketch;
+                double along = sk.Max(q => q.Y) - sk.Min(q => q.Y), across = sk.Max(q => q.X) - sk.Min(q => q.X);
+                Assert.True(along > across, $"{g.Mark} poz. {ps.Nr}: skica nuk shtrihet përgjatë trarit");
+                Assert.True(along >= 0.75 * ps.Length, $"{g.Mark} poz. {ps.Nr}: {along:0} << L {ps.Length:0}");
+                if (BeamPart.IsBottom(ps.Sample.Part)) Assert.True(sk.Min(q => q.X) > -1, $"{g.Mark} poz. {ps.Nr}: këmba e poshtme duhet lart");
+                if (BeamPart.IsTop(ps.Sample.Part)) Assert.True(sk.Max(q => q.X) < 1, $"{g.Mark} poz. {ps.Nr}: këmba e sipërme duhet poshtë");
+                double sum = Enumerable.Range(1, sk.Count - 1).Sum(i => (sk[i] - sk[i - 1]).Len);
+                Assert.InRange(sum, ps.Length - 60, ps.Length + 10);
+            }
+    }
+
+    [Fact]
     public void IdenticalFloorsShareOneBeamGroup()
     {
         var (p, lines, r) = Detailed();

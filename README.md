@@ -277,7 +277,7 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - **majtas pamjet 1:50**, njëra nën tjetrën. Çdo rresht ka **jo më shumë se 2 hapësira** (`beamRowSpans`); pjesa tjetër e trarit **vazhdon poshtë**, e ndarë te një aks. Copa që del pak përtej ndarjes (mbivendosja) vizatohet e tëra në rreshtin ku ka pjesën më të madhe; copa e gjatë pritet te aksi me "→ vazhdon poshtë" / "nga rreshti sipër ←";
   - në pamje: akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", shenjat e prerjeve mbi tra; **nën tra zinxhiri i zonave dhe krehri** me një dhëmb për çdo stafë dhe "(nr) StØ8/10" për çdo zonë; copat shkallë-shkallë sipër dhe poshtë;
   - **në mes prerjet 1:20** (numëruar në vazhdim për gjithë fletën) dhe **SPECIFIKIMI I STAFAVE**: çdo stafë në shkallën e prerjeve me brinjët jashtë–jashtë në cm, grepin 135° me gjatësinë dhe "(nr) StØ8 L=…"; stafat e dyfishta (4 degë) edhe me skicën e vendosjes;
-  - **djathtas** tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja për çdo tra; vendndodhja në cepin poshtë djathtas;
+  - **djathtas** tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja për çdo tra (skica e shufrës përgjatë trarit: këmbët e shufrave të poshtme lart, të sipërmeve poshtë, me gjatësitë në cm që mblidhen në L); vendndodhja në cepin poshtë djathtas;
   - disa trarë në një fletë kur nxënë pa e zmadhuar atë; trau që nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: **A1**) **vazhdon në fletën tjetër** ("PJESA 1/2", "→ fleta tjetër"), me rreshtat të ndarë sa më njëlloj ndërmjet fletëve, dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate` (12 hapësira: 6 rreshta, 3 + 3 në dy A1).
 
 ## Hekuri me dorë (`VKHEKUR`)

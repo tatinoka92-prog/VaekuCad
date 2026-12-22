@@ -457,14 +457,21 @@ public static class Beams
                 .ThenBy(x => Math.Round(x.Curve.Min(q => ln.SOf(q)) / 10)).ThenByDescending(x => Math.Round(x.Curve.Average(q => q.Z)))
                 .ThenBy(x => x.Dia).ToList();
 
-    /// <summary>Skica 2D e shufrës: gjatësore në rrafshin (s, z) të trarit; stafat në prerje (v, z).</summary>
+    /// <summary>
+    /// Skica 2D e shufrës. Gjatësoret si te kolonat dhe muret (tabela i vizaton me boshtin përgjatë horizontal):
+    /// X = z ndaj pjesës horizontale më të gjatë (këmbët poshtë negative, lart pozitive), Y = s përgjatë trarit nga skaji.
+    /// Stafat në prerje (v, z).
+    /// </summary>
     public static List<P2> Sketch(BeamLine ln, RebarSet x)
     {
         if (BeamPart.IsStirrup(x.Part))
             return x.Curve.Select(q => new P2(ln.VOf(q), q.Z - ln.Z)).ToList();
-        var pts = x.Curve.Select(q => new P2(ln.SOf(q), q.Z - ln.Z)).ToList();
-        double s0 = pts.Min(q => q.X), z0 = pts.Min(q => q.Y);
-        return pts.Select(q => new P2(q.X - s0, q.Y - z0)).ToList();
+        var pts = x.Curve.Select(q => (S: ln.SOf(q), Z: q.Z - ln.Z)).ToList();
+        double s0 = pts.Min(q => q.S);
+        int li = Enumerable.Range(1, Math.Max(1, pts.Count - 1)).Where(i => i < pts.Count)
+                           .OrderByDescending(i => Math.Abs(pts[i].S - pts[i - 1].S)).DefaultIfEmpty(0).First();
+        double zh = pts[li].Z;
+        return pts.Select(q => new P2(q.Z - zh, q.S - s0)).ToList();
     }
 }
 

@@ -155,13 +155,17 @@ public static class Blocks
         // profili (w, z): z → x (horizontal), w → y skematik
         double zmin = sk.Min(p => p.Y), zmax = sk.Max(p => p.Y);
         double wmax = Math.Max(1, sk.Max(p => Math.Abs(p.X)));
-        double kx = cell.W / Math.Max(zmax - zmin, 1);
-        double ymid = cell.MinY + cell.H * 0.45;
+        // 1 mm hapësirë në të dy anët, që etiketat e këmbëve të mos dalin nga qeliza
+        double kx = (cell.W - 2.0) / Math.Max(zmax - zmin, 1);
+        // pjesa kryesore më poshtë kur këmbët shkojnë lart, më lart kur shkojnë poshtë (trarët: poshtë ⌴, sipër ⌐¬)
+        bool legUp = sk.Any(p => p.X > 1), legDn = sk.Any(p => p.X < -1);
+        // (me shënim poshtë djathtas, p.sh. "ankera", vija mbetet sipër shënimit)
+        double ymid = cell.MinY + cell.H * (legUp && !legDn ? (r.Note.Length > 0 ? 0.45 : 0.3) : legDn && !legUp ? 0.62 : 0.45);
         P2 Map(P2 p)
         {
             double a = Math.Abs(p.X);
             double yy = a < 1 ? 0 : Math.Sign(p.X) * Math.Max(1.0, a / wmax * cell.H * 0.5);
-            return new P2(cell.MinX + (p.Y - zmin) * kx, ymid + yy);
+            return new P2(cell.MinX + 1.0 + (p.Y - zmin) * kx, ymid + yy);
         }
         // këmbët/kthimet horizontale (z e njëjtë) vizatohen vertikalisht në skicë
         pts = sk.Select(Map).ToList();
@@ -210,7 +214,12 @@ public static class Blocks
                 var lw = pts[i].Y < pts[i - 1].Y ? pts[i] : pts[i - 1];
                 d.T(new P2(Math.Min(pts[i].X, pts[i - 1].X) - 0.4, lw.Y + 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Right, VA.Bottom);
             }
-            else d.T(m + new P2(0.6, 0), 1.5, Num.Cm5(l), Layers.Text, HA.Left, VA.Middle);
+            else
+            {
+                // këmba/kthimi: etiketa nga brenda qelizës (këmba djathtas → majtas saj), që të mos dalë te kolona Ø
+                bool inner = m.X > cell.Center.X;
+                d.T(m + new P2(inner ? -0.6 : 0.6, 0), 1.5, Num.Cm5(l), Layers.Text, inner ? HA.Right : HA.Left, VA.Middle);
+            }
         }
         if (r.Note.Length > 0) d.T(new P2(cell.MaxX, cell.MinY), 1.3, r.Note, Layers.Text, HA.Right, VA.Bottom);
     }
