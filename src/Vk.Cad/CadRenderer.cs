@@ -25,48 +25,80 @@ public sealed class CadRenderer
         _tsBold = tst.Has(CadStyles.TextStyleBold) ? tst[CadStyles.TextStyleBold] : _ts;
     }
 
+    /// <summary>Elementet që nuk u vizatuan (gjeometri e pavlefshme ose gabim i AutoCAD-it): kodi i fletës dhe arsyeja.</summary>
+    public List<string> Skipped { get; } = new();
+
     public int Draw(Vk.Core.Drawing.Drawing d, P2 origin, string tag)
     {
         int n = 0;
         foreach (var it in d.Items)
         {
-            var e = it is Vk.Core.Drawing.Hatch ? new Autodesk.AutoCAD.DatabaseServices.Hatch() : Make(it, origin);
-            if (e is null) continue;
-            if (it is Vk.Core.Drawing.Hatch) e.SetDatabaseDefaults(_db);   // te teksti do ndryshonte stilin
-            e.Layer = it.Layer;
-            if (it.Layer == Layers.Grid) e.LinetypeScale = 0.25;
-            if (it.Layer is Layers.Hidden or Layers.SteelHidden) e.LinetypeScale = 0.3;
-            if (it.Layer == Layers.Level) e.LinetypeScale = 0.25;
-            _space.AppendEntity(e);
-            _tr.AddNewlyCreatedDBObject(e, true);
-            if (e is Autodesk.AutoCAD.DatabaseServices.Hatch h && it is Vk.Core.Drawing.Hatch vh)
+            // gjeometria e pavlefshme e rrëzon AutoCAD-in (sidomos mbushjet): anashkalohet dhe shënohet
+            if (PrimCheck.Problem(it) is { } why)
             {
-                // radha e rekomanduar: pas shtimit në bazë → modeli → konturi → llogaritja
-                h.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
-                h.Associative = false;
-                var pts = new Point2dCollection();
-                var bul = new DoubleCollection();
-                foreach (var p in vh.Boundary) { pts.Add(Q(p, origin)); bul.Add(0); }
-                pts.Add(Q(vh.Boundary[0], origin)); bul.Add(0);
-                h.AppendLoop(HatchLoopTypes.External | HatchLoopTypes.Polyline, pts, bul);
-                // vrimat (kolona e zbrazët): konturë e brendshme, mbushja s'i mbulon
-                foreach (var hole in vh.Holes)
-                {
-                    var hp = new Point2dCollection();
-                    var hb = new DoubleCollection();
-                    foreach (var p in hole) { hp.Add(Q(p, origin)); hb.Add(0); }
-                    hp.Add(Q(hole[0], origin)); hb.Add(0);
-                    h.AppendLoop(HatchLoopTypes.Default | HatchLoopTypes.Polyline, hp, hb);
-                }
-                h.EvaluateHatch(true);
+                Skip(tag, why, it, null);
+                continue;
             }
-            e.XData = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, CadStyles.RegApp),
-                                       new TypedValue((int)DxfCode.ExtendedDataAsciiString, tag));
-            if (e is DBText t && (t.HorizontalMode != TextHorizontalMode.TextLeft || t.VerticalMode != TextVerticalMode.TextBase))
-                t.AdjustAlignment(_db);
-            n++;
+            Entity? e = null;
+            try
+            {
+                if (DrawOne(it, origin, tag, out e)) n++;
+            }
+            catch (System.Exception ex)
+            {
+                Skip(tag, "AutoCAD e refuzoi", it, ex);
+                try { if (e is { IsErased: false, ObjectId.IsNull: false }) e.Erase(); } catch { }
+            }
         }
         return n;
+    }
+
+    void Skip(string tag, string why, Prim it, System.Exception? ex)
+    {
+        Skipped.Add($"{tag}: {why}");
+        if (Skipped.Count <= 30) VkLog.Write("VIZATIMI", ex, $"{tag}: {why} – {PrimCheck.Describe(it)}");
+    }
+
+    bool DrawOne(Prim it, P2 origin, string tag, out Entity? e)
+    {
+        e = it is Vk.Core.Drawing.Hatch ? new Autodesk.AutoCAD.DatabaseServices.Hatch() : Make(it, origin);
+        if (e is null) return false;
+        if (it is Vk.Core.Drawing.Hatch) e.SetDatabaseDefaults(_db);   // te teksti do ndryshonte stilin
+        e.Layer = it.Layer;
+        if (it.Layer == Layers.Grid) e.LinetypeScale = 0.25;
+        if (it.Layer is Layers.Hidden or Layers.SteelHidden) e.LinetypeScale = 0.3;
+        if (it.Layer == Layers.Level) e.LinetypeScale = 0.25;
+        _space.AppendEntity(e);
+        _tr.AddNewlyCreatedDBObject(e, true);
+        if (e is Autodesk.AutoCAD.DatabaseServices.Hatch h && it is Vk.Core.Drawing.Hatch vh)
+        {
+            // radha e rekomanduar: pas shtimit në bazë → modeli → konturi → llogaritja
+            h.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
+            h.Associative = false;
+            // konturi i pastruar (pa pika të përsëritura); PrimCheck e ka kontrolluar që është i vlefshëm
+            var loop = PrimCheck.Loop(vh.Boundary)!;
+            var pts = new Point2dCollection();
+            var bul = new DoubleCollection();
+            foreach (var p in loop) { pts.Add(Q(p, origin)); bul.Add(0); }
+            pts.Add(Q(loop[0], origin)); bul.Add(0);
+            h.AppendLoop(HatchLoopTypes.External | HatchLoopTypes.Polyline, pts, bul);
+            // vrimat (kolona e zbrazët): konturë e brendshme, mbushja s'i mbulon; vrimat e degjeneruara lihen jashtë
+            foreach (var hole in vh.Holes)
+            {
+                if (PrimCheck.Loop(hole) is not { } hl) { Skip(tag, "vrimë e degjeneruar në mbushje", it, null); continue; }
+                var hp = new Point2dCollection();
+                var hb = new DoubleCollection();
+                foreach (var p in hl) { hp.Add(Q(p, origin)); hb.Add(0); }
+                hp.Add(Q(hl[0], origin)); hb.Add(0);
+                h.AppendLoop(HatchLoopTypes.Default | HatchLoopTypes.Polyline, hp, hb);
+            }
+            h.EvaluateHatch(true);
+        }
+        e.XData = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, CadStyles.RegApp),
+                                   new TypedValue((int)DxfCode.ExtendedDataAsciiString, tag));
+        if (e is DBText t && (t.HorizontalMode != TextHorizontalMode.TextLeft || t.VerticalMode != TextVerticalMode.TextBase))
+            t.AdjustAlignment(_db);
+        return true;
     }
 
     static Point3d P(P2 p, P2 o) => new(p.X + o.X, p.Y + o.Y, 0);
@@ -105,7 +137,7 @@ public sealed class CadRenderer
             {
                 var x = new DBText
                 {
-                    TextString = t.S, Height = t.H, Rotation = t.Rot,
+                    TextString = PrimCheck.CleanText(t.S), Height = t.H, Rotation = t.Rot,
                     TextStyleId = t.Bold ? _tsBold : _ts, Position = P(t.At, o),
                 };
                 x.HorizontalMode = t.Ha switch { HA.Left => TextHorizontalMode.TextLeft, HA.Center => TextHorizontalMode.TextCenter, _ => TextHorizontalMode.TextRight };

@@ -228,6 +228,7 @@ public sealed class Commands
         Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-K. Kolonat: {cols.Count(c => c.Status == Status.Ok)} kalojnë, {cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
         Flush();
         if (cols.Any(c => c.Status != Status.Ok)) CheckPalette.Show(cols, "Kolonat");
+        VkLog.Write("HAPI", null, "VKKOLONA mbaroi");
         try { Ed.Command("_.ZOOM", "_E"); } catch { }
     }
 
@@ -405,17 +406,23 @@ public sealed class Commands
                 foreach (var s in sheets)
                 {
                     var o = new P2(x, y);
+                    VkLog.Write("HAPI", null, $"vizatoj {s.Code} ({s.Format.Name})");
                     rnd.Draw(s.Build(Session.Project!.Info), o, s.Code);
                     placed.Add((s, o));
                     Session.SheetAt[s.Code] = (o, s.Format);
                     foreach (var w in s.Warnings) Session.Log.Add($"{s.Code}: {w}");
                     x += s.Format.W + 50;
                 }
+                if (rnd.Skipped.Count > 0)
+                    Session.Log.Add($"{rnd.Skipped.Count} elemente vizatimi u anashkaluan si të pavlefshme (p.sh. {rnd.Skipped[0]}); " +
+                                    $"detajet te {VkLog.PathText}.");
+                VkLog.Write("HAPI", null, $"ruaj {placed.Count} fletë në model space");
                 tr.Commit();
             }
             if (layouts)
                 foreach (var (s, o) in placed)
                 {
+                    VkLog.Write("HAPI", null, $"layout {s.Code}");
                     try { CadLayouts.Create(db, s.Format, s.Code, o, Session.Log); }
                     catch (System.Exception ex) { Session.Log.Add($"{s.Code}: layout-i dështoi ({ex.Message})."); }
                 }

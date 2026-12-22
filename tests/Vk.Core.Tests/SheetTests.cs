@@ -131,3 +131,37 @@ public class SheetTests(ITestOutputHelper output)
         }
     }
 }
+
+/// <summary>Fletët nuk përmbajnë gjeometri që AutoCAD-i nuk e pranon (NaN, mbushje të degjeneruara, tekst bosh…).</summary>
+public class DrawingSanityTests(ITestOutputHelper output)
+{
+    static IEnumerable<(string Code, Prim P)> Prims(VkProject p)
+    {
+        var log = new List<string>();
+        Pipeline.Detail(p, Urim.Default, log);
+        foreach (var s in Pipeline.ColumnSheets(p, Urim.Default, log))
+            foreach (var it in s.Build(p.Info).Items) yield return (s.Code, it);
+    }
+
+    [Fact]
+    public void DemoAndModelSheetsAreValidForAutoCad()
+    {
+        var bad = Prims(Demo.Build()).Concat(Prims(Demo.Models()))
+            .Select(x => (x.Code, x.P, Why: PrimCheck.Problem(x.P))).Where(x => x.Why is not null).ToList();
+        foreach (var b in bad.Take(30)) output.WriteLine($"{b.Code}: {b.Why} – {PrimCheck.Describe(b.P)}");
+        Assert.Empty(bad);
+    }
+
+    [Fact]
+    public void PrimCheckCatchesWhatCrashesAutoCad()
+    {
+        Assert.NotNull(PrimCheck.Problem(new Hatch(new[] { new P2(0, 0), new P2(10, 0), new P2(20, 0) }, Layers.ConcreteFill)));
+        Assert.NotNull(PrimCheck.Problem(new Hatch(new[] { new P2(0, 0), new P2(0, 0), new P2(0, 0), new P2(0, 0) }, Layers.ConcreteFill)));
+        Assert.NotNull(PrimCheck.Problem(new Line(new P2(double.NaN, 0), new P2(1, 1), Layers.Bar)));
+        Assert.NotNull(PrimCheck.Problem(new Text(new P2(0, 0), 0, "x", Layers.Text)));
+        Assert.NotNull(PrimCheck.Problem(new Text(new P2(0, 0), 2.5, " ", Layers.Text)));
+        Assert.NotNull(PrimCheck.Problem(new Dim(new P2(5, 5), new P2(5, 5), 3, 50, Layers.Dim)));
+        Assert.Null(PrimCheck.Problem(new Hatch(new[] { new P2(0, 0), new P2(10, 0), new P2(10, 10), new P2(0, 10), new P2(0, 0) }, Layers.ConcreteFill)));
+        Assert.Equal(4, PrimCheck.Loop(new[] { new P2(0, 0), new P2(10, 0), new P2(10, 0), new P2(10, 10), new P2(0, 10), new P2(0, 0) })!.Count);
+    }
+}

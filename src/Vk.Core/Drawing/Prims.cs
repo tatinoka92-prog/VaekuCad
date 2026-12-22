@@ -156,8 +156,12 @@ public sealed class Drawing
     public Line L(P2 a, P2 b, string layer) => Add(new Line(a, b, layer));
     public PLine Rect(P2 a, P2 b, string layer, double w = 0) =>
         Add(new PLine(new[] { a, new P2(b.X, a.Y), b, new P2(a.X, b.Y) }, true, layer, w));
-    public Text T(P2 at, double h, string s, string layer = Layers.Text, HA ha = HA.Left, VA va = VA.Bottom, double rot = 0, bool bold = false) =>
-        Add(new Text(at, h, s, layer, ha, va, rot, bold));
+    /// <summary>Tekst; një tekst bosh (p.sh. fusha "KONTROLLOI" pa emër) nuk shtohet në vizatim.</summary>
+    public Text T(P2 at, double h, string s, string layer = Layers.Text, HA ha = HA.Left, VA va = VA.Bottom, double rot = 0, bool bold = false)
+    {
+        var t = new Text(at, h, s ?? "", layer, ha, va, rot, bold);
+        return string.IsNullOrWhiteSpace(t.S) ? t : Add(t);
+    }
 
     /// <summary>Numri i pozicionit në rreth (①).</summary>
     public void Bubble(P2 c, int nr, double r = 2.0, string layer = Layers.Bar)
