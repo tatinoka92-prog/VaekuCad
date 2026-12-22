@@ -165,6 +165,7 @@ public static class SlabSheet
         {
             var d = new Drawing();
             var h = col.Head!;
+            string capNote = "";
             double H = pd.H, hD = h.DropPoly is null ? 0 : h.Cap.DropT, hC = h.CapPoly is null ? 0 : h.Cap.Depth;
             double U(P2 q) => (q - h.C).Dot(w);
             double colR = h.Col.Max(U), colL = h.Col.Min(U);
@@ -235,11 +236,30 @@ public static class SlabSheet
                     double t = (z - yC) / hC, l = colL + (capL - colL) * t + cov, rr = colR + (capR - colR) * t - cov;
                     d.L(M(l, z), M(rr, z), Layers.Stirrup);
                 }
-                labels.Add((M((colR + capR) / 2 - cov, (yC + yD) / 2), 0, $"kapiteli: Ø{r.CapitalDia} të pjerrëta + stafa Ø{r.StirrupDia}/{Num.Cm(r.CapitalHoopSpacing)} (K-K)", true, -9));
+                // shufrat e pjerrëta paralel me faqen: 4 qoshe + 4 mes (katror) ose çdo ~20 cm në perimetër (konik), lbd në kolonë,
+                // 15Ø horizontalisht në pllakë/soletë; stafat e mbyllura rriten me kapitelin (praktika: 16G101-1 ZMa, SMDSC)
+                int nCap = h.Cap.Round ? Math.Max(8, (int)Math.Ceiling(Math.PI * (capR - capL) / 200)) : 8;
+                labels.Add((M((colR + capR) / 2 - cov, (yC + yD) / 2), 0, $"kapiteli: {nCap}Ø{r.CapitalDia} të pjerrëta + stafa Ø{r.StirrupDia}/{Num.Cm(r.CapitalHoopSpacing)}", true, -9));
+                capNote = $"Kapiteli: {nCap}Ø{r.CapitalDia} paralel me faqen e pjerrët ({(h.Cap.Round ? "në perimetër" : "4 qoshe + 4 mes")}), lbd në kolonë dhe 15Ø " +
+                          "horizontalisht në soletë; stafa të mbyllura që rriten me kapitelin.";
             }
-            // hekuri i kolonës (skematik), deri lart në soletë
+            // hekuri i kolonës (skematik): vazhdon drejt nëpër kokë dhe soletë; stafat e kolonës vazhdojnë nëpër nyje
+            // me hapin × 0.6 (EC2 9.5.3(4)), edhe brenda pllakës dhe soletës
             foreach (double uc in new[] { colL + cov + 30, colR - cov - 30 })
                 d.L(M(uc, yB), M(uc, above ? 350 : yT - 30), Layers.BarThin);
+            double sj = Num.Down(0.6 * Math.Min(r.CapitalHoopSpacing, 150), 10);
+            for (double z = yB + 60; z <= yC - 30; z += sj) d.L(M(colL + cov, z), M(colR - cov, z), Layers.Stirrup);
+            for (double z = yD + 60; z <= yT - 40; z += sj) d.L(M(colL + cov, z), M(colR - cov, z), Layers.Stirrup);
+            labels.Add((M(colR - cov, yB + 60), 0, $"stafat e kolonës Ø{r.StirrupDia}/{Num.Cm(sj)}", true, -6));
+            // integriteti (EC2 9.4.1(3)): ≥ 2 shufra poshtë në çdo drejtim kalojnë nëpër kolonë, në nivelin e poshtëm të soletës
+            var integ = fd.Sets.FirstOrDefault(x => x.Role == SlabSet.Integrity && x.DirX && x.Bars.Any(b => Math.Abs(b.T - cT) < 600
+                        && Math.Min(b.S.Dot(w), b.E.Dot(w)) < cU && Math.Max(b.S.Dot(w), b.E.Dot(w)) > cU));
+            if (integ is not null)
+            {
+                double yI = yBm + bd / 2 + integ.Dia / 2 + 4;
+                d.L(M(colL - 600, yI), M(colR + 600, yI), Layers.Bar);
+                labels.Add((M(colL - 300, yI), 0, $"integriteti {integ.Count}Ø{integ.Dia:0}", false, (yT - yI) * k + 9));
+            }
             // kuotat
             d.Add(new Dim(M(X, 0), M(X, yS), -4, sc, Layers.Dim));
             if (hD > 0)
@@ -265,6 +285,16 @@ public static class SlabSheet
             string name = isDrop ? (h.CapPoly is not null ? "PLLAKA E TRASHËSIMIT ME KAPITEL" : "PLLAKA E TRASHËSIMIT") : (h.Cap.Round ? "KAPITELI KONIK" : "KAPITELI");
             var same = cols.Where(c => (c.Head!.DropPoly is not null) == isDrop).Select(c => c.Head!).GroupBy(x => x.Tag)
                            .OrderBy(g => g.Key.Length).ThenBy(g => g.Key).Select(g => $"{g.Key}: {g.First().Text}");
+            // shënimi poshtë detajit: rregullat e praktikës (SMDSC, EC2 9.4.1(3), 9.5.3(4))
+            var rules = new List<string>
+            {
+                "Shufrat e poshtme të soletës kalojnë drejt brenda pllakës; integriteti ≥ 2 shufra në çdo drejtim nëpër kolonë.",
+                "Shtesat sipër kalojnë skajin e pllakës me lbd; stafat e kolonës vazhdojnë nëpër nyje me hapin × 0.6.",
+            };
+            if (isDrop) rules.Add("Pllaka: rrjeta e saj poshtë me U (këmbët lart deri te rrjeta e sipërme).");
+            if (capNote.Length > 0) rules.Add(capNote);
+            double ny = e.MinY - 4;
+            foreach (var ln in rules) { d.T(new P2(e.MinX, ny), 1.8, ln, Layers.Text); ny -= 3; }
             d.T(new P2(e.MinX, e.MaxY + 3), 2.0, $"({string.Join("; ", same)}; prerja te kolona {col.Mark} {col.Head!.Tag})", Layers.Text);
             d.ViewTitle(new P2(e.MinX, e.MaxY + 8), $"DETAJ – {name}, PRERJE NËPËR KOLONË", $"SH. 1:{sc:0}", 3.5);
             var de = d.Extents;
