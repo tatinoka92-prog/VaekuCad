@@ -45,6 +45,39 @@ public class WallSheetTests
         Assert.All(sheets.Where(s => s.Title.Contains("PRERJ") && !s.Title.Contains("BAZAMENT")), s => Assert.EndsWith("1:25", s.Scales));
     }
 
+    static List<string> Texts(Sheet s) => s.Content.Items.OfType<Text>().Select(t => t.S).ToList();
+
+    [Fact]
+    public void Wall_elevation_has_the_zone_ruler_combs_and_group_lanes_like_K11()
+    {
+        var (_, sheets, res) = Build();
+        var w = res.Assemblies.First(a => a.Kind == WallKind.Seismic).Stacks[0];
+        var t = Texts(sheets.Single(s => s.Title == $"{w.Mark} – PAMJA DHE ARMIMI"));
+        // krehri i stafave (/10 pranë soletave, /20 në mes) dhe i horizontaleve
+        Assert.Contains(t, x => x.StartsWith("StØ8/10"));
+        Assert.Contains(t, x => x.StartsWith("StØ8/20"));
+        Assert.Contains(t, x => x.StartsWith("ShØ12/"));
+        // legjenda e grupeve dhe horizontalja e thyer me "L=" nën prerje
+        Assert.Contains(t, x => x.Contains("grupet e vertikaleve"));
+        Assert.Contains(t, x => x.StartsWith("ShØ12/") && x.Contains("L="));
+    }
+
+    [Fact]
+    public void Core_sections_carry_horizontals_and_stirrup_sketches_around_like_K15()
+    {
+        var (_, sheets, res) = Build();
+        var core = res.Assemblies.Single(a => a.Kind == WallKind.Core);
+        var sec = sheets.First(s => s.Title.StartsWith(core.Mark + " – PRERJ"));
+        var t = Texts(sec);
+        Assert.Contains(t, x => x.StartsWith("ShØ12/") && x.Contains("L="));
+        Assert.Contains(t, x => x.StartsWith("StØ8/"));
+        Assert.Contains(t, x => x.StartsWith("L="));
+        // pa bllokun e skicave poshtë: skicat janë rreth prerjes
+        Assert.DoesNotContain(t, x => x.StartsWith("SKICAT E"));
+        // "nØd" te elementet skajore
+        Assert.Contains(t, x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^\d+Ø16$"));
+    }
+
     [Fact]
     public void Every_other_wall_gets_its_own_sheet()
     {

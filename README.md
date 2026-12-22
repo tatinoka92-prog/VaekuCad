@@ -225,6 +225,13 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
   - vertikalet në majë kthehen 15–20 cm në soletë;
   - arkitrat kanë kthime 90° dhe shufra anësore kur janë > 50 cm;
   - `wallTopHook`, `lintelHooks` = false i kthejnë te stili i vjetër (kapëse U në majë, arkitra e drejtë); `wallHorHoops` = true jep stafa të mbyllura për çdo krah (opsion, jo i parazgjedhur). Shih `docs/MURET_MODELET.md` §9.
+- **Mënyra e armimit dhe e fletëve si "Objekti D"** (me ngjyrat, kartushin dhe sistemin tonë; `docs/MURET_MODELET.md` §10):
+  - horizontalet thyhen brenda stafave të elementit skajor, pa kapëse U dhe pa L atje;
+  - vertikalet ndahen në grupe të zhvendosura ○ ◐ ●, me copa 3/4 m te ankerat dhe 6 m në mes, që dalin nga 12 m pa firo;
+  - stafat e skajit dendësohen pranë soletave (/10) dhe janë /20 në mes;
+  - fleta e murit (K-11) ka rrjetën e plotë, zinxhirin e zonave të stafave, krehrat "StØ8/10" dhe "ShØ12/20", korsitë për grup me mbivendosjet dhe legjendën;
+  - nën prerjen e murit vjen horizontalja e thyer, një për faqe, me brinjët;
+  - prerjet e kafazit (K-15) kanë "nØd" te elementet skajore dhe kuotat me zonat. Rreth çdo muri vijnë horizontalet dhe skicat e stafave pranë vendit ku vihen (`wallCoreAround`).
 - **Muret e bazamentit:** gjithmonë **një fletë tip**, jo çdo mur:
   - detaji tip i prerjes vertikale 1:20: radieri dhe gjuha, kicker-i 15 cm me shiritin ujëndalës, hidroizolimi SBS 2×4 mm, XPS, membrana me kupa, gjeotekstili, drenazhi DN150 në zhavorr, mbushja, argjila dhe trotuari, hekurat me numrat;
   - pamja tip 1:50 me fugën e betonimit (≤ 6 m), detaji i qoshes 1:20;

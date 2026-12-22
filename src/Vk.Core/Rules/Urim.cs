@@ -141,6 +141,8 @@ public sealed class Urim
     public double WallVertPiece { get; set; } = 6000;
     /// <summary>Objekti D: stafat e skajeve jashtë zonës kritike dendësohen pranë soletave (s/2 në max(hlir/4, WallHoopEndMin)).</summary>
     public bool WallHoopEnds { get; set; } = true;
+    /// <summary>Objekti D (K-15): prerjet e kafazit me horizontalet dhe skicat e stafave rreth prerjes, pranë vendit ku vihen.</summary>
+    public bool WallCoreAround { get; set; } = true;
     public double WallHoopEndMin { get; set; } = 600;
     /// <summary>Stili VAEKU: vertikalet në majë kthehen 90° në soletë (këmba 10Ø ≥ 15 cm) në vend të kapëseve U.</summary>
     public bool WallTopHook { get; set; } = true;

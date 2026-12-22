@@ -187,6 +187,14 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
   - krehri i horizontaleve me "(nr) ShØ12/20".
   - Jashtë zonës kritike stafat dendësohen pranë soletave: s/2 në max(hlir/4, 60 cm), si te kolonat (`wallHoopEnds`).
 - **Korsitë sipas grupeve** ○ ◐ ●: copat e çdo grupi njëra mbi tjetrën me "nØd L=" dhe kuotën e mbivendosjes. Sipër vihet legjenda "M1 – grupet e vertikaleve: ○ 16Ø16 ◐ 8Ø16 ● 20Ø12".
+- **Prerjet e kafazit (K-15)**:
+  - "nØd" pingul te çdo element skajor, midis murit dhe kuotave;
+  - zinxhiri i kuotave me lc të elementeve skajore;
+  - "Ø12/20" brenda kafazit.
+  - Rreth çdo muri, jashtë kuotave:
+    - horizontalet e kuotës së prerjes, një për faqe, me thyerjet drejt njëra-tjetrës, brinjët dhe "(nr) ShØ12/20 L=";
+    - më tej, skicat e stafave dhe lidhëseve në shkallën e prerjes, secila pranë vendit ku vihet, me "(nr) StØ8/10(20)" dhe "L=".
+  - Legjenda ○ ◐ ● del sipër prerjes (`wallCoreAround`).
 - **Prerjet 1:25**: vertikalet me simbolin e grupit (○ ◐ ●). Nën prerje vjen horizontalja e thyer në shkallën e prerjes, një për faqe, me brinjët (44 | 10 | 185 | 10 | 40.5) dhe "(nr) ShØ12/20 L=290". Pas saj vijnë skicat e stafave.
 
 ## Si i njeh pluginu muret
