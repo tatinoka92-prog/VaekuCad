@@ -29,11 +29,12 @@ public sealed class VkPlugin : IExtensionApplication
         };
         VkLog.Write("START", null, $"VaekuCad {typeof(VkPlugin).Assembly.GetName().Version} në AutoCAD {AcApp.Version}");
         try { VkRibbon.Init(); } catch (System.Exception ex) { VkLog.Write("RIBBON", ex); }
+        try { McpBridge.Start(); } catch (System.Exception ex) { VkLog.Write("MCP", ex); }
         CheckPalette.OnOpen = Commands.ZoomToElement;
         var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
         ed?.WriteMessage("\nVAEKU Armimi u ngarkua – skeda \"VAEKU Armimi\" në ribbon. Komandat: VKNDIHME.\n");
     }
-    public void Terminate() { }
+    public void Terminate() { try { McpBridge.Stop(); } catch { } }
 }
 
 /// <summary>Gjendja e sesionit: projekti i ngarkuar, burimet, hekuri me dorë dhe zgjedhjet e fletëve.</summary>
@@ -56,8 +57,8 @@ static class Session
 
 public sealed class Commands
 {
-    static Document Doc => AcApp.DocumentManager.MdiActiveDocument;
-    static Editor Ed => Doc.Editor;
+    internal static Document Doc => AcApp.DocumentManager.MdiActiveDocument;
+    internal static Editor Ed => Doc.Editor;
 
     /// <summary>
     /// Çdo komandë kalon këtu: një gabim i papritur shkruhet në dritaren e komandave dhe në VkLog,
@@ -163,7 +164,7 @@ public sealed class Commands
     }
 
     /// <summary>Pas ngarkimit: rregullat, hekuri me dorë, formatet; armimi dhe kontrolli; përmbledhja.</summary>
-    void Prepare()
+    internal void Prepare()
     {
         var rulesFile = Session.Folder is null ? null : Path.Combine(Session.Folder, "vk_rregullat.json");
         Session.Rules = Urim.LoadOrDefault(rulesFile);
@@ -227,12 +228,15 @@ public sealed class Commands
     }
 
     [CommandMethod("VKINFO")] public void Info() => Safe("VKINFO", InfoCore);
-    void InfoCore()
+    void InfoCore() => Ed.WriteMessage(InfoText());
+
+    /// <summary>Përmbledhja e projektit të ngarkuar (VKINFO dhe ura MCP).</summary>
+    internal static string InfoText()
     {
         var p = Session.Project;
-        if (p is null) { Ed.WriteMessage("\nAsnjë projekt i ngarkuar – përdor VKIMPORT.\n"); return; }
+        if (p is null) return "\nAsnjë projekt i ngarkuar – përdor VKIMPORT ose VKMIDAS.\n";
         var r = Session.Rules.For(p.Info);
-        Ed.WriteMessage($"\nProjekti: {p.Info.Object} [{p.Source}]  ·  kate {p.Levels.Count}, akse {p.Grids.Count}" +
+        return ($"\nProjekti: {p.Info.Object} [{p.Source}]  ·  kate {p.Levels.Count}, akse {p.Grids.Count}" +
                         $"\n  kolona {p.Of(Cat.Column).Count()}, trarë {p.Of(Cat.Beam).Count()}, mure {p.Of(Cat.Wall).Count()}, soleta {p.Of(Cat.Slab).Count()}, themele {p.Of(Cat.Foundation).Count()}" +
                         $"\n  bashkësi shufrash {p.Elements.Sum(e => e.Rebar.Count)}; beton {r.Concrete}, çelik {r.Steel}, klasa {r.Class}; mbivendosja Ø20 = {r.Lap(20):0} mm" +
                         $"\n  formati i fletëve: {Session.SheetOpt.Format ?? "Auto"}{(Session.SheetOpt.PerMark.Count > 0 ? " (" + string.Join(", ", Session.SheetOpt.PerMark.Select(x => $"{x.Key}→{x.Value}")) + ")" : "")}\n");
@@ -340,21 +344,8 @@ public sealed class Commands
         var sr = Ed.GetString(new PromptStringOptions("\nStafat (8/10/15 = Ø8, 10 cm në zonat kritike, 15 cm në mes; Enter = sipas rregullave)"));
         if (sr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
 
-        var spec = new ManualSpec { Target = target, Level = level, Long = lg.StringResult?.Trim() ?? "", Stirrups = sr.StringResult?.Trim() ?? "" };
-        var grp = groups.FirstOrDefault(g => g.Mark.Equals(target, StringComparison.OrdinalIgnoreCase));
-        if (grp is not null) spec.Locations = grp.Members.Select(m => GridRef.Label(p, m.At)).ToList();
-        if (spec.Long.Length > 0 && ManualSpec.ParseLong(spec.Long, 400, 400) is null) { Ed.WriteMessage($"\n'{spec.Long}' nuk kuptohet. Shembuj: 12Ø20, 12d20, 4x3d20.\n"); return; }
-        if (spec.Stirrups.Length > 0 && ManualSpec.ParseStirrups(spec.Stirrups) is null) { Ed.WriteMessage($"\n'{spec.Stirrups}' nuk kuptohet. Shembuj: 8/10/15, Ø8/10.\n"); return; }
-
-        Session.Manual.Columns.RemoveAll(c => c.Target.Equals(spec.Target, StringComparison.OrdinalIgnoreCase) && c.Level.Equals(spec.Level, StringComparison.OrdinalIgnoreCase));
-        if (spec.Long.Length > 0 || spec.Stirrups.Length > 0) Session.Manual.Columns.Add(spec);
-        if (Session.ManualPath is not null) Session.Manual.Save(Session.ManualPath);
-
-        Session.Log.Clear();
-        Pipeline.Detail(p, Session.Rules, Session.Log, Session.Manual);
-        Session.Checks = Pipeline.Check(p, Session.Rules, Session.Log);
-        var hit = Session.Checks.Where(c => c.Cat == Cat.Column && (c.Where.Equals(target, StringComparison.OrdinalIgnoreCase)
-                     || spec.Locations.Contains(c.Where)) && (level == "*" || c.Level.Equals(level, StringComparison.OrdinalIgnoreCase))).ToList();
+        var (hit, error) = ApplyManual(target, level, lg.StringResult?.Trim() ?? "", sr.StringResult?.Trim() ?? "");
+        if (error is not null) { Ed.WriteMessage("\n" + error + "\n"); return; }
         Flush();
         foreach (var c in hit)
         {
@@ -369,6 +360,35 @@ public sealed class Commands
     // ================================================================= prodhimi
 
     [CommandMethod("VKPRERJA")] public void Cutting() => Safe("VKPRERJA", CuttingCore);
+    /// <summary>
+    /// Hekuri me dorë për një kolonë (marka ose aksi; kati ose *): ruhet te vk_manual.json, projekti riarmohet
+    /// dhe rikontrollohet. Kthen kontrollet e kolonave të prekura, ose gabimin kur teksti nuk kuptohet.
+    /// </summary>
+    internal static (List<ElementCheck> Hit, string? Error) ApplyManual(string target, string level, string lng, string stir)
+    {
+        var p = Session.Project!;
+        var r = Session.Rules.For(p.Info);
+        target = target.Trim().ToUpperInvariant();
+        level = string.IsNullOrWhiteSpace(level) ? "*" : level.Trim();
+        var groups = Columns.Group(Columns.Stacks(p, r));
+        var spec = new ManualSpec { Target = target, Level = level, Long = lng.Trim(), Stirrups = stir.Trim() };
+        var grp = groups.FirstOrDefault(g => g.Mark.Equals(target, StringComparison.OrdinalIgnoreCase));
+        if (grp is not null) spec.Locations = grp.Members.Select(m => GridRef.Label(p, m.At)).ToList();
+        if (spec.Long.Length > 0 && ManualSpec.ParseLong(spec.Long, 400, 400) is null) return (new(), $"'{spec.Long}' nuk kuptohet. Shembuj: 12Ø20, 12d20, 4x3d20.");
+        if (spec.Stirrups.Length > 0 && ManualSpec.ParseStirrups(spec.Stirrups) is null) return (new(), $"'{spec.Stirrups}' nuk kuptohet. Shembuj: 8/10/15, Ø8/10.");
+
+        Session.Manual.Columns.RemoveAll(c => c.Target.Equals(spec.Target, StringComparison.OrdinalIgnoreCase) && c.Level.Equals(spec.Level, StringComparison.OrdinalIgnoreCase));
+        if (spec.Long.Length > 0 || spec.Stirrups.Length > 0) Session.Manual.Columns.Add(spec);
+        if (Session.ManualPath is not null) Session.Manual.Save(Session.ManualPath);
+
+        Session.Log.Clear();
+        Pipeline.Detail(p, Session.Rules, Session.Log, Session.Manual);
+        Session.Checks = Pipeline.Check(p, Session.Rules, Session.Log);
+        var hit = Session.Checks.Where(c => c.Cat == Cat.Column && (c.Where.Equals(target, StringComparison.OrdinalIgnoreCase)
+                     || spec.Locations.Contains(c.Where)) && (level == "*" || c.Level.Equals(level, StringComparison.OrdinalIgnoreCase))).ToList();
+        return (hit, null);
+    }
+
     void CuttingCore()
     {
         if (!EnsureProject()) return;
@@ -415,7 +435,7 @@ public sealed class Commands
         return r.Status == PromptStatus.OK ? r.StringResult : null;
     }
 
-    static SheetOptions LoadSheetOpt()
+    internal static SheetOptions LoadSheetOpt()
     {
         var path = Session.SheetOptPath;
         if (path is null || !File.Exists(path)) return new SheetOptions();
@@ -423,13 +443,13 @@ public sealed class Commands
         catch { return new SheetOptions(); }
     }
 
-    static void SaveSheetOpt()
+    internal static void SaveSheetOpt()
     {
         if (Session.SheetOptPath is { } path) File.WriteAllText(path, JsonSerializer.Serialize(Session.SheetOpt, VkJson.Options));
     }
 
     /// <summary>Vizaton fletët njëra pas tjetrës (fshin më parë ato me të njëjtin prefiks) dhe krijon layout-et.</summary>
-    static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts)
+    internal static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts)
     {
         var db = Doc.Database;
         var placed = new List<(Sheet S, P2 O)>();
@@ -470,7 +490,7 @@ public sealed class Commands
         }
     }
 
-    static void ZoomToSheet(string code)
+    internal static void ZoomToSheet(string code)
     {
         if (!Session.SheetAt.TryGetValue(code, out var at)) return;
         var ed = Ed;

@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (103 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (108 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
 
 ## Përmbajtja e dosjes
 
@@ -10,6 +10,7 @@ Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** d
 |---|---|
 | `src/Vk.Core` | Bërthama, pa AutoCAD: modeli, rregullat EC2/EC8, armimi i kolonave, kontrolli, prerja dhe vizatimi abstrakt i fletëve |
 | `src/Vk.Cad` | Pluginu i AutoCAD-it: komandat, ribbon-i, ikonat, paleta e kontrollit, stilet VK-* dhe vizatimi në DWG |
+| `src/Vk.Mcp` | `VkMcp.exe`: ura MCP që lidh Claude Desktop / Claude Code me pluginun në AutoCAD (shih "Lidhja me Claude") |
 | `src/Vk.Preview` | Mjet rreshti komandash që nxjerr fletët në SVG, plus `kontrolli.txt` dhe `prerja.txt`, pa AutoCAD |
 | `revit/vk_cadexport.cs` | Moduli i Revit-it, për `vk_loader`, që shkruan `vk_cad.json` |
 | `tests/Vk.Core.Tests` | Testet |
@@ -46,6 +47,47 @@ dotnet test  tests\Vk.Core.Tests -c Release
 4. Rinis AutoCAD-in. Del skeda **VAEKU Armimi**.
 
 **Ngarkim i përkohshëm:** `NETLOAD` → `VaekuCad.dll`. Nëse ribbon-i nuk shfaqet, jep `VKRIBBON`.
+
+## Lidhja me Claude (ura MCP)
+
+Pluginu ka brenda një urë lokale: Claude (Claude Desktop ose Claude Code në të njëjtin kompjuter)
+mund të ngarkojë modelin nga MIDAS-i, të kontrollojë armimin, të vizatojë kolonat dhe prerjen,
+të fusë hekur me dorë, të ndryshojë rregullat dhe të shohë fletët si figurë, direkt në AutoCAD-in e hapur.
+
+Si punon: `VkMcp.exe` (në bundle, pranë `VaekuCad.dll`) është server MCP që e nis Claude-i.
+Ai i kalon kërkesat pluginit nëpërmjet një kanali lokal (named pipe `VAEKU_AutoCAD_MCP`), vetëm për
+përdoruesin e Windows-it që e ka hapur AutoCAD-in. Nuk hapet asnjë port rrjeti. Thirrjet ekzekutohen
+në thread-in kryesor të AutoCAD-it dhe refuzohen kur një komandë është në mes (shtyp Esc).
+
+**Lidhja një herë (PowerShell), pasi është instaluar bundle-i:**
+
+```powershell
+& "$env:APPDATA\Autodesk\ApplicationPlugins\VaekuCad.bundle\Contents\VkMcp.exe" --install
+```
+
+Kjo shton `vaeku-autocad` te `claude_desktop_config.json` i Claude Desktop (ruan çdo gjë tjetër dhe lë një `.bak`).
+Pastaj mbyll plotësisht Claude Desktop (edhe nga ikona pranë orës) dhe hape sërish.
+Për Claude Code: `claude mcp add vaeku-autocad -s user -- "%APPDATA%\Autodesk\ApplicationPlugins\VaekuCad.bundle\Contents\VkMcp.exe"`.
+
+Prova: me AutoCAD-in hapur, `VkMcp.exe --test` shkruan gjendjen e pluginit.
+
+| Mjeti | Çfarë bën |
+|---|---|
+| `status` | versionet, vizatimi, projekti i ngarkuar, kontrolli, fletët |
+| `load_midas` | merr modelin nga MIDAS-i i hapur (si `VKMIDAS`) dhe e armon |
+| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve) / `vk_cad.json` + dosja raw e MIDAS-it |
+| `check` | kalon / nuk kalon dhe sa duhet, me filtër sipas kategorisë ose kolonës |
+| `draw_columns` | fletët K-K (format, layout po/jo) |
+| `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
+| `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
+| `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
+| `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
+| `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
+| `read_log` | rreshtat e fundit të `%LOCALAPPDATA%\VAEKU\VaekuCad.log` |
+
+Shembull kërkese te Claude: *"Merr modelin nga MIDAS-i, vizato kolonat në A2 dhe më trego fletën e parë. Cilat kolona nuk kalojnë dhe pse?"*
+
+Ura punon vetëm në kompjuterin ku është AutoCAD-i. Një seancë Claude në cloud nuk e arrin.
 
 ## Rrjedha e punës
 

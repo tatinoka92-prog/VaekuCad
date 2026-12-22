@@ -1,0 +1,98 @@
+using System.Text.Json.Nodes;
+
+namespace Vk.Core.Mcp;
+
+/// <summary>
+/// Mjetet që ura MCP i ofron Claude-it për të punuar me pluginin VAEKU brenda AutoCAD-it.
+/// I njëjti katalog përdoret nga pluginu (AutoCAD) dhe nga VkMcp.exe (ura stdio).
+/// </summary>
+public static class McpCatalog
+{
+    public const string ServerName = "vaeku-autocad";
+    /// <summary>Kanali lokal (named pipe) ndërmjet VkMcp.exe dhe pluginit; vetëm për përdoruesin aktual.</summary>
+    public const string PipeName = "VAEKU_AutoCAD_MCP";
+
+    public const string Instructions =
+        "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns → sheet_image to look at a sheet → " +
+        "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
+        "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
+
+    public sealed record Tool(string Name, string Description, JsonObject Schema, bool ReadOnly = false);
+
+    static JsonObject Obj(params (string Name, string Type, string Desc)[] props) => Obj(props, Array.Empty<string>());
+
+    static JsonObject Obj((string Name, string Type, string Desc)[] props, string[] required)
+    {
+        var p = new JsonObject();
+        foreach (var (n, t, d) in props) p[n] = new JsonObject { ["type"] = t, ["description"] = d };
+        var o = new JsonObject { ["type"] = "object", ["properties"] = p };
+        if (required.Length > 0) o["required"] = new JsonArray(required.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray());
+        return o;
+    }
+
+    public static readonly IReadOnlyList<Tool> Tools = new[]
+    {
+        new Tool("status",
+            "Plugin and AutoCAD state: versions, active drawing, loaded project (levels, element counts, rules), drawn sheets.",
+            Obj(), true),
+        new Tool("load_midas",
+            "Load the structural model from MIDAS Gen NX. pull=true (default) downloads it from the MIDAS instance that is open and " +
+            "connected to the API (key from the remembered midas_api_tools\\.env) into raw_folder (default Documents\\VAEKU\\MIDAS\\raw); " +
+            "pull=false only loads an existing raw folder. Then the plugin designs the reinforcement and checks everything.",
+            Obj(("pull", "boolean", "Download from the open MIDAS first (default true)."),
+                ("raw_folder", "string", "Folder for the MIDAS tables (optional)."))),
+        new Tool("load_demo",
+            "Load the built-in demo building (7 storeys) or, with models=true, one column of every supported column model.",
+            Obj(("models", "boolean", "Column-model catalogue instead of the building."),
+                ("floors", "integer", "Number of storeys (default 7, models: 5)."))),
+        new Tool("load_files",
+            "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
+            Obj(("revit_json", "string", "Full path of vk_cad.json."),
+                ("midas_raw", "string", "Full path of the MIDAS raw folder."))),
+        new Tool("check",
+            "Reinforcement check of the loaded project (pass / fail / no rebar and what is missing), with the failing EC2/EC8 lines.",
+            Obj(("category", "string", "column, beam, wall, slab, foundation or all (default all)."),
+                ("only_failing", "boolean", "Only elements that do not pass (default true)."),
+                ("where", "string", "Filter: column mark (K1) or grid location (B/3)."),
+                ("details", "boolean", "Include every check line, not just the failing ones.")), true),
+        new Tool("draw_columns",
+            "Design the columns and draw the column sheets K-K in model space (replaces the previous K-K sheets). Returns the sheet list.",
+            Obj(("format", "string", "Sheet format: Auto (default), A3, A2, A1, A1V, A0, A0V."),
+                ("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_cutting",
+            "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
+            Obj()),
+        new Tool("list_sheets", "Sheets drawn in this session: code, title, format and position.", Obj(), true),
+        new Tool("sheet_image",
+            "Picture of a drawn sheet as AutoCAD shows it (zooms the active view to the sheet and captures it as PNG).",
+            Obj(new[] { ("code", "string", "Sheet code, e.g. K-K-01 or K-PR-01."),
+                        ("width", "integer", "Image width in pixels (default 1400, max 2400).") }, new[] { "code" })),
+        new Tool("set_column_rebar",
+            "Enter the reinforcement of a column by hand (Urim's override); the plugin checks it at once. Empty longitudinal and " +
+            "stirrups remove the override. Saved in vk_manual.json next to the project.",
+            Obj(new[] { ("target", "string", "Column mark (K1) or grid location (B/3)."),
+                        ("level", "string", "Storey name (e.g. KATI 1) or * for all (default *)."),
+                        ("longitudinal", "string", "Longitudinal bars: 12Ø20, 12d20 or 4x3d20."),
+                        ("stirrups", "string", "Stirrups: 8/10/15 = Ø8 at 10 cm in critical zones, 15 cm in the middle.") }, new[] { "target" })),
+        new Tool("get_rules", "Current reinforcement rules (Urim's settings: concrete, steel, ductility class, covers, diameters…) as JSON.",
+            Obj(), true),
+        new Tool("set_rules",
+            "Change reinforcement rules: the given JSON object is merged into vk_rregullat.json of the project, then the project is " +
+            "re-designed and re-checked. Example: {\"class\":\"DCH\",\"concrete\":\"C30/37\"}.",
+            Obj(new[] { ("rules", "object", "Partial rules object (keys as returned by get_rules).") }, new[] { "rules" })),
+        new Tool("run_command",
+            "Send a command line to AutoCAD, e.g. \"_.ZOOM _E\" or \"VKKONTROLLO\". It runs asynchronously after this call returns.",
+            Obj(new[] { ("command", "string", "Command line text (a trailing space/Enter is added).") }, new[] { "command" })),
+        new Tool("read_log", "Last lines of the plugin log (%LOCALAPPDATA%\\VAEKU\\VaekuCad.log): errors with stack traces and steps.",
+            Obj(("lines", "integer", "Number of lines (default 80).")), true),
+    };
+
+    public static JsonArray ToolsJson() => new(Tools.Select(t => (JsonNode)new JsonObject
+    {
+        ["name"] = t.Name,
+        ["description"] = t.Description,
+        ["inputSchema"] = t.Schema.DeepClone(),
+        ["annotations"] = new JsonObject { ["readOnlyHint"] = t.ReadOnly },
+    }).ToArray());
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Ura MCP (stdio) për Claude Desktop / Claude Code → pluginu VAEKU në AutoCAD (named pipe). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>VkMcp</AssemblyName>
+    <RootNamespace>Vk.Mcp</RootNamespace>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vk.Core\Vk.Core.csproj" />
+  </ItemGroup>
+</Project>
