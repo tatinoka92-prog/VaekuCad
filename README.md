@@ -266,7 +266,7 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - poshtë, mbivendosja ka qendrën te aksi i mbështetjes; sipër, në mes të hapësirës; gjatësia l0 = α6·lbd (α6 = 1.5);
   - copat vizatohen jashtë traut **shkallë-shkallë**, çdo copë një rresht më poshtë derisa të mbulohet gjithë trau (sipër copa e fundit afër traut, poshtë copa e parë afër traut), me kuotat e mbivendosjeve.
 - **Shtesat sipër** mbi mbështetje 0.3·L nga aksi, të kuotuara nga aksi; në skaje dhe te konsoli me kthim poshtë.
-- **Skajet:** kthim 90° brenda mbështetjes fundore (sipër poshtë, poshtë lart).
+- **Skajet:** kthim 90° brenda mbështetjes fundore: sipër kthehet poshtë, poshtë kthehet lart (Urimi), krahu h − 2(c + Øst), p.sh. 40 cm te trau 50 cm.
 - **Ndryshimi i lartësisë** (p.sh. 30x70 → 30x50): shufrat poshtë e kalojnë kolonën deri te faqja e largët dhe kthehen lart, pa mbivendosje në kuota të ndryshme.
 - **Stafat** vetëm të mbyllura:
   - dendur max(lcr; drita/4) me Ø8/10 pranë mbështetjeve, Ø8/20 në mes;

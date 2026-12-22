@@ -198,7 +198,7 @@ Hollësitë e grepave, mandrinës dhe formave janë te `STAFAT_EUROKODI.md`.
 | Shufrat e ankoruara në nyjen e jashtme | dbL/hc ≤ 7.5·fctm/(γRd·fyd) · (1 + 0.8νd) | EC8 5.6.2.2(2), (5.50b) | ✓ [B2] |
 | Parametrat | γRd = 1.0 DCM / 1.2 DCH; kD = 2/3 DCM / 1 DCH; νd me forcën aksiale më të vogël të kombinimit sizmik; ρ′ = hekuri i shtypur i traut që kalon nyjen | EC8 5.6.2.2(2) | ✓ DCM [B2]; DCH ◦ |
 | Kur hc nuk mjafton te nyja e jashtme | a) trau zgjatet pas kolonës si "stub"; b) shufra me kokë ose pllakë ankorimi; c) kthim ≥ 10dbL me stafa të ngjeshura brenda kthesës | EC8 5.6.2.2(3) | ◦ |
-| Drejtimi i kthimit në nyjen e jashtme | shufrat lart kthehen poshtë, shufrat poshtë kthehen lart, brenda nyjes | praktikë / ACI | ◦ |
+| Drejtimi i kthimit në nyjen e jashtme | shufrat lart kthehen poshtë, shufrat poshtë kthehen lart, brenda nyjes | praktikë / ACI; **Urimi: po** | ◦ |
 | Stafat e nyjes | si te kolona | `KOLONAT_MODELET.md` §1 | ✓* |
 
 **hc minimal i kolonës**, me νd = 0.1 dhe ρ′/ρmax = 0.5 (llogaritje e jona ◦):
@@ -215,7 +215,7 @@ Me νd më të vogël (katet e sipërme) hc rritet. Shembull: C25/30, DCM, νd =
 **Si e bën pluginu:**
 - Kontrollon dbL/hc për çdo shufër që kalon nyjen ose ankorohet në të.
 - Kur s'plotësohet, ul Ø (20 → 18 → 16) dhe shton numrin e shufrave. νd merret nga kolona sipër nyjes (NEdMin i MIDAS). Pa forcë aksiale merret νd = 0, në anën e sigurt.
-- Nyja e jashtme: shufra shkon deri te faqja e largët e kolonës, minus shtresën dhe hekurat e kolonës. Pastaj kthim 90° me krah 45 cm për trarët 50 cm (praktikë VAEKU / Objekti D: "kthim poshtë"). Propozim: shufrat lart kthehen poshtë, shufrat poshtë kthehen lart. Kontrollon lbd (α1 = 0.7 për kthesën).
+- Nyja e jashtme: shufra shkon deri te faqja e largët e kolonës, minus shtresën dhe hekurat e kolonës. Pastaj kthim 90° me krah h − 2(c + Øst), poshtë në 5 cm (40 cm për trarët 50 cm; praktikë VAEKU / Objekti D: "kthim poshtë"). Konfirmuar nga Urimi (dhjetor 2026): shufrat lart kthehen poshtë, shufrat poshtë kthehen lart. Kontrollon lbd (α1 = 0.7 për kthesën).
 
 ### 1.8 Shufrat anësore
 

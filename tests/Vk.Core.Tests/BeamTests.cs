@@ -214,6 +214,27 @@ public class BeamTests
     }
 
     [Fact]
+    public void EndSupportsHookBottomBarsUpAndTopBarsDown()
+    {
+        // Urimi (dhjetor 2026): te mbështetjet në skaje hekuri poshtë kthehet lart, ai sipër poshtë, brenda kolonës
+        var (p, lines, r) = Detailed();
+        foreach (var ln in lines.Where(l => l.Rebar.Any()))
+            foreach (var end in new[] { ln.S0, ln.S1 })
+                foreach (var (part, dir) in new[] { (BeamPart.BotCont, +1), (BeamPart.TopCont, -1) })
+                {
+                    var atEnd = Beams.Ordered(ln).Where(x => x.Part == part && x.Curve.Any(q => Math.Abs(ln.SOf(q) - end) < 100)).ToList();
+                    Assert.True(atEnd.Count > 0, $"{ln.Where} {ln.Level}: s'ka {part} te skaji");
+                    foreach (var x in atEnd)
+                    {
+                        double zMain = dir > 0 ? x.Curve.Min(q => q.Z) : x.Curve.Max(q => q.Z);
+                        var tip = x.Curve.Where(q => Math.Abs(ln.SOf(q) - end) < 100).ToList();
+                        double leg = dir > 0 ? tip.Max(q => q.Z) - zMain : zMain - tip.Min(q => q.Z);
+                        Assert.True(leg >= 150, $"{ln.Where} {ln.Level} {part}: këmba te skaji {leg:0} mm");
+                    }
+                }
+    }
+
+    [Fact]
     public void TableSketchesRunAlongTheBeamWithLegsTheRightWay()
     {
         // Urimi: "shiko me kujdes paraqitjen në tabelën e hekurit" – shufra e trarit në tabelë është horizontale

@@ -196,7 +196,8 @@ public static class BeamDetailer
         /// <summary>
         /// Poshtë: copat çdo dy akse brenda çdo pjese me të njëjtën lartësi trau. Te ndryshimi i lartësisë (fundi i trarit në
         /// kuotë tjetër) shufrat e të dy anëve futen deri te faqja e largët e mbështetjes dhe kthehen lart (nuk mbivendosen në
-        /// kuota të ndryshme; EC2: asnjë shufër e thyer nëpër qoshe të brendshme).
+        /// kuota të ndryshme; EC2: asnjë shufër e thyer nëpër qoshe të brendshme). Te mbështetjet në skaje copa kthehet lart
+        /// brenda kolonës (Urimi), si sipër që kthehet poshtë.
         /// </summary>
         void BottomPieces(int d, double[] need)
         {
