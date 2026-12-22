@@ -365,7 +365,7 @@ public static class WallDetailer
 
     // ================================================================== shufrat
 
-    sealed record Bar(string Part, int Dia, string Shape, List<(double U, double V, double Z)> Pts, int Fit, double Length = 0);
+    sealed record Bar(string Part, int Dia, string Shape, List<(double U, double V, double Z)> Pts, int Fit, double Length = 0, int Grp = 0);
 
     sealed class Job
     {
@@ -472,8 +472,8 @@ public static class WallDetailer
                     else pts.Add((u, v, ce));
                     string part = isFirst ? headPart : first.B.Part;
                     string shape = pts.Count > 2 ? "kthese" : "drejt";
-                    var bar = isLast ? new Bar(part, first.D, shape, pts, last.B.Fit)
-                                     : new Bar(part, first.D, shape, pts, 0, Num.Up(Dev(pts), r.LengthStep));
+                    var bar = isLast ? new Bar(part, first.D, shape, pts, last.B.Fit, 0, first.Group + 1)
+                                     : new Bar(part, first.D, shape, pts, 0, Num.Up(Dev(pts), r.LengthStep), first.Group + 1);
                     Put(cs, u, bar);
                 }
             }
@@ -847,11 +847,35 @@ public static class WallDetailer
                 yield return (a, n, pl.SCrit);
                 a = a + n * pl.SCrit;
             }
-            if (b >= a - 1)
+            if (b < a - 1) yield break;
+            // Objekti D: jashtë zonës kritike stafat dendësohen pranë soletave (/10 në skajet e katit, /20 në mes)
+            double se = Math.Max(pl.SCrit, Num.Down(pl.SNorm / 2, 25));
+            if (!r.WallHoopEnds || se >= pl.SNorm - 1)
             {
                 int n = (int)Math.Floor((b - a) / pl.SNorm + 1e-9) + 1;
                 yield return (a, n, pl.SNorm);
+                yield break;
             }
+            double le = Num.Up(Math.Max((st.Z1 - st.SlabDepth - st.Z0) / 4, r.WallHoopEndMin), 50);
+            // poshtë: nga a me se deri në Z0 + le
+            double next = a;
+            if (a < st.Z0 + le - 1)
+            {
+                int n = (int)Math.Floor((st.Z0 + le - a) / se + 1e-9) + 1;
+                yield return (a, n, se);
+                next = a + (n - 1) * se + pl.SNorm;
+            }
+            // lart: nga b poshtë me se deri në Z1 − soleta − le
+            int m = (int)Math.Floor((b - Math.Max(st.Z1 - st.SlabDepth - le, next)) / se + 1e-9);
+            double ft = b - m * se;
+            // mesi me SNorm (hapësira e fundit ≤ SNorm)
+            if (ft > next + 1)
+            {
+                int n = (int)Math.Ceiling((ft - next) / pl.SNorm - 1e-9);
+                if (n > 0) yield return (next, n, pl.SNorm);
+            }
+            else if (ft < next - 1) { m = (int)Math.Floor((b - next + pl.SNorm - se) / se + 1e-9); ft = b - m * se; }
+            if (m >= 0) yield return (ft, m + 1, se);
         }
 
         static List<(double U, double V, double Z)> Shift(List<(double U, double V, double Z)> pts, double dz) =>
@@ -1025,7 +1049,7 @@ public static class WallDetailer
         static string Key(Bar b, int axis, double pos)
         {
             var sb = new System.Text.StringBuilder();
-            sb.Append(b.Part).Append('|').Append(b.Dia).Append('|').Append(b.Shape).Append('|').Append(Math.Round(b.Length)).Append('|');
+            sb.Append(b.Part).Append('|').Append(b.Dia).Append('|').Append(b.Shape).Append('|').Append(Math.Round(b.Length)).Append('|').Append(b.Grp).Append('|');
             foreach (var q in b.Pts)
             {
                 double u = axis == 0 ? q.U - pos : q.U, z = axis == 2 ? q.Z - pos : q.Z;
@@ -1044,7 +1068,7 @@ public static class WallDetailer
             var set = new RebarSet
             {
                 Dia = b.Dia, Count = count, Spacing = count > 1 ? step : 0, Shape = b.Shape, Curve = curve, Dist = dist,
-                Origin = "auto", Partition = Tag + s.Id, Part = b.Part,
+                Origin = "auto", Partition = Tag + s.Id, Part = b.Part, Group = b.Grp,
                 Comment = $"{s.Mark} {st.BaseName}: {WallPart.Name(b.Part)}",
                 Id = $"{s.Id}-{L.K}-{st.El.Rebar.Count + 1}",
             };

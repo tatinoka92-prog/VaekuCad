@@ -139,6 +139,9 @@ public sealed class Urim
     public bool WallVertStagger { get; set; } = true;
     public int[] WallVertFirst { get; set; } = { 3000, 4000, 4000 };
     public double WallVertPiece { get; set; } = 6000;
+    /// <summary>Objekti D: stafat e skajeve jashtë zonës kritike dendësohen pranë soletave (s/2 në max(hlir/4, WallHoopEndMin)).</summary>
+    public bool WallHoopEnds { get; set; } = true;
+    public double WallHoopEndMin { get; set; } = 600;
     /// <summary>Stili VAEKU: vertikalet në majë kthehen 90° në soletë (këmba 10Ø ≥ 15 cm) në vend të kapëseve U.</summary>
     public bool WallTopHook { get; set; } = true;
     /// <summary>Arkitra: shufrat me kthim 90° në të dy anët (këmba 10Ø ≥ 15 cm) dhe shufra anësore kur h &gt; 500 mm.</summary>

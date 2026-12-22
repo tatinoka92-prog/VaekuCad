@@ -158,6 +158,8 @@ public sealed class RebarSet
     public string Origin { get; set; } = "";
     /// <summary>Muret: pjesa e armimit (shih Rules.WallPart: V, VS, H, AN, SS, LD, KU, KS, LQ, HA, HD, AR, SA); bosh te të tjerat.</summary>
     public string Part { get; set; } = "";
+    /// <summary>Muret: grupi i vertikaleve të zhvendosura (1 ○, 2 ◐ – skajet; 3 ● – trupi); 0 = pa grup.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Group { get; set; }
     /// <summary>
     /// Stafat: grepat 135° (te rrethi mbivendosja) alternohen nga stafa në stafë – stafa k ka grepat në qoshen
     /// (q0 + k) mod n, ku q0 është qoshja e stafës së parë (në prerje: lart-majtas). Shih <see cref="HookCorner"/>.
@@ -195,8 +197,8 @@ public sealed class RebarSet
             double zr = Curve.Max(p => p.Z) - Curve.Min(p => p.Z);
             var b = Box.Empty; foreach (var p in Curve) b.Add(p.XY);
             double xy = Math.Max(b.W, b.H);
-            // U dhe L në plan (kapëset e mureve, L e qosheve) janë shufra të hapura, jo stafa
-            if (zr < 1 && Curve.Count >= 4 && Shape is not ("U" or "L")) return BarRole.Stirrup;
+            // U dhe L në plan (kapëset e mureve, L e qosheve) dhe horizontalet e thyera janë shufra të hapura, jo stafa
+            if (zr < 1 && Curve.Count >= 4 && Shape is not ("U" or "L" or "kthese")) return BarRole.Stirrup;
             return zr > 3 * xy ? BarRole.Long : BarRole.Other;
         }
     }

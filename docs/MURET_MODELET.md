@@ -178,6 +178,17 @@ Urimi: "i dua ekzaktësisht si kjo, por vetëm me ngjyrat dhe sistemin tonë".
 
 Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e katit (copat kalojnë katet).
 
+### Fleta e murit (si K-11 te Objekti D, me ngjyrat dhe kartushin tonë)
+
+- **Pamja 1:50**: rrjeta e plotë e faqes së dukshme (të gjitha vertikalet dhe horizontalet, vija të holla), copat e soletave në të dy anët, kuotat e kateve majtas.
+- **Djathtas murit**, nga e majta në të djathtë:
+  - zinxhiri i zonave të stafave për kat (soleta | skaji | mesi | skaji);
+  - krehri i stafave me "StØ8/10" dhe "StØ8/20";
+  - krehri i horizontaleve me "(nr) ShØ12/20".
+  - Jashtë zonës kritike stafat dendësohen pranë soletave: s/2 në max(hlir/4, 60 cm), si te kolonat (`wallHoopEnds`).
+- **Korsitë sipas grupeve** ○ ◐ ●: copat e çdo grupi njëra mbi tjetrën me "nØd L=" dhe kuotën e mbivendosjes. Sipër vihet legjenda "M1 – grupet e vertikaleve: ○ 16Ø16 ◐ 8Ø16 ● 20Ø12".
+- **Prerjet 1:25**: vertikalet me simbolin e grupit (○ ◐ ●). Nën prerje vjen horizontalja e thyer në shkallën e prerjes, një për faqe, me brinjët (44 | 10 | 185 | 10 | 40.5) dhe "(nr) ShØ12/20 L=290". Pas saj vijnë skicat e stafave.
+
 ## Si i njeh pluginu muret
 
 1. **Copat:**

@@ -191,6 +191,8 @@ public static class Blocks
                 if (best >= 0) { seg[best] += seg[j]; seg[j] = 0; }
             }
         }
+        // horizontalet e mureve (Objekti D) thyhen në të dy skajet: etiketat e thyerjeve poshtë, të skajeve sipër
+        int nCrank = Enumerable.Range(2, Math.Max(0, sk.Count - 3)).Count(i => Math.Abs((sk[i] - sk[i - 1]).X) > 1 && Math.Abs((sk[i] - sk[i - 1]).Y) > 1);
         for (int i = 1; i < sk.Count; i++)
         {
             double l = seg[i - 1];
@@ -201,6 +203,8 @@ public static class Blocks
             var rv = sk[i] - sk[i - 1];
             bool crank = i > 1 && i < sk.Count - 1 && Math.Abs(rv.X) > 1 && Math.Abs(rv.Y) > 1;
             if (horiz && !crank) d.T(m + new P2(0, 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Bottom);
+            else if (crank && nCrank >= 2)
+                d.T(new P2(m.X, Math.Min(pts[i].Y, pts[i - 1].Y) - 0.4), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Top);
             else if (crank)
             {
                 var lw = pts[i].Y < pts[i - 1].Y ? pts[i] : pts[i - 1];
