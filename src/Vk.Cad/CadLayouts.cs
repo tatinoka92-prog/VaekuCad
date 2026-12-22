@@ -1,5 +1,6 @@
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
 using Vk.Core;
 using Vk.Core.Drawing;
 
@@ -19,35 +20,64 @@ public static class CadLayouts
             if (dict.Contains(name)) { tr0.Commit(); lm.DeleteLayout(name); }
             else tr0.Commit();
         }
-        var lid = lm.CreateLayout(name);
-        // inicializon layout-in (krijon viewport-in e përgjithshëm) para se të shtojmë tonin
+        // AutoCAD-i e krijon vetë viewport-in e layout-it të ri (të ndezur) kur LAYOUTCREATEVIEWPORT = 1;
+        // ne vetëm e ripërdorim. Ndezja me kod e një viewport-i (Viewport.On) e rrëzonte AutoCAD-in.
+        object? lcv = null;
+        try { lcv = AcApp.GetSystemVariable("LAYOUTCREATEVIEWPORT"); AcApp.SetSystemVariable("LAYOUTCREATEVIEWPORT", (short)1); }
+        catch { lcv = null; }
         string prev = lm.CurrentLayout;
-        lm.CurrentLayout = name;
-
-        using var tr = db.TransactionManager.StartTransaction();
-        var lay = (Layout)tr.GetObject(lid, OpenMode.ForWrite);
-        try { PageSetup(lay, f); }
-        catch (Exception ex) { log.Add($"{name}: faqosja e printimit nuk u vendos ({ex.Message}) – vendose me dorë."); }
-
-        var ps = (BlockTableRecord)tr.GetObject(lay.BlockTableRecordId, OpenMode.ForWrite);
-        // fshi viewport-et e krijuara automatikisht (përveç atij të letrës)
-        foreach (ObjectId id in ps)
-            if (tr.GetObject(id, OpenMode.ForRead) is Viewport v && v.Number != 1) { v.UpgradeOpen(); v.Erase(); }
-
-        var vp = new Viewport
+        try
         {
-            CenterPoint = new Point3d(f.W / 2, f.H / 2, 0), Width = f.W, Height = f.H, Layer = "0",
-        };
-        ps.AppendEntity(vp); tr.AddNewlyCreatedDBObject(vp, true);
-        vp.ViewDirection = Vector3d.ZAxis;
-        vp.ViewTarget = Point3d.Origin;
-        vp.ViewCenter = new Point2d(origin.X + f.W / 2, origin.Y + f.H / 2);
-        vp.CustomScale = 1.0;
-        vp.On = true;
-        vp.Locked = true;
-        tr.Commit();
-        lm.CurrentLayout = prev;
-        return name;
+            var lid = lm.CreateLayout(name);
+            lm.CurrentLayout = name;                       // e inicializon: viewport-i i letrës + viewport-i i parë
+
+            using var tr = db.TransactionManager.StartTransaction();
+            var lay = (Layout)tr.GetObject(lid, OpenMode.ForWrite);
+            try { PageSetup(lay, f); }
+            catch (Exception ex) { log.Add($"{name}: faqosja e printimit nuk u vendos ({ex.Message}) – vendose me dorë."); }
+
+            var vps = lay.GetViewports();
+            if (vps.Count == 0) { lay.Initialize(); vps = lay.GetViewports(); }
+            if (vps.Count == 0)
+            {
+                log.Add($"{name}: AutoCAD-i nuk e krijoi viewport-in e letrës; layout-i mbeti bosh (shto një me MVIEW).");
+                tr.Commit();
+                return name;
+            }
+            // vps[0] = viewport-i i letrës: nuk preket kurrë. Ripërdor të parin nga të tjerët, fshi të tepërt.
+            Viewport? vp = null;
+            for (int i = 1; i < vps.Count; i++)
+            {
+                if (tr.GetObject(vps[i], OpenMode.ForWrite) is not Viewport v) continue;
+                if (vp is null) vp = v; else v.Erase();
+            }
+            if (vp is null)
+            {
+                // rasti i rrallë: s'ka viewport të parë. Krijohet dhe ndizet pasi është në letër (si në shembujt e Autodesk-ut)
+                var ps = (BlockTableRecord)tr.GetObject(lay.BlockTableRecordId, OpenMode.ForWrite);
+                vp = new Viewport();
+                ps.AppendEntity(vp); tr.AddNewlyCreatedDBObject(vp, true);
+                vp.On = true;
+            }
+            vp.Locked = false;
+            vp.CenterPoint = new Point3d(f.W / 2, f.H / 2, 0);
+            vp.Width = f.W;
+            vp.Height = f.H;
+            vp.Layer = "0";
+            vp.ViewDirection = Vector3d.ZAxis;
+            vp.ViewTarget = Point3d.Origin;
+            vp.TwistAngle = 0;
+            vp.ViewCenter = new Point2d(origin.X + f.W / 2, origin.Y + f.H / 2);
+            vp.CustomScale = 1.0;
+            vp.Locked = true;
+            tr.Commit();
+            return name;
+        }
+        finally
+        {
+            try { lm.CurrentLayout = prev; } catch { }
+            if (lcv is not null) try { AcApp.SetSystemVariable("LAYOUTCREATEVIEWPORT", lcv); } catch { }
+        }
     }
 
     /// <summary>PDF, letër ISO e plotë sipas formatit, mm, shkalla 1:1.</summary>

@@ -254,10 +254,10 @@ public sealed class Commands
         SaveSheetOpt();
 
         var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
-        lk.Keywords.Default = "Po";
+        lk.Keywords.Default = "Jo";
         var lr = Ed.GetKeywords(lk);
         if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
-        bool layouts = lr.Status == PromptStatus.None || lr.StringResult == "Po";
+        bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
 
         Session.Log.Clear();
         Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
