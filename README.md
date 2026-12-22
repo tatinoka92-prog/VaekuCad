@@ -230,9 +230,9 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
   - `wallTopHook`, `lintelHooks` = false i kthejnë te stili i vjetër (kapëse U në majë, arkitra e drejtë); `wallHorHoops` = true jep stafa të mbyllura për çdo krah (opsion, jo i parazgjedhur). Shih `docs/MURET_MODELET.md` §9.
 - **Mënyra e armimit dhe e fletëve si "Objekti D"** (me ngjyrat, kartushin dhe sistemin tonë; `docs/MURET_MODELET.md` §10):
   - horizontalet thyhen brenda stafave të elementit skajor, pa kapëse U dhe pa L atje;
-  - vertikalet ndahen në grupe të zhvendosura ○ ◐ ●, me copa 3/4 m te ankerat dhe 6 m në mes, që dalin nga 12 m pa firo;
+  - **vertikalet kat për kat si te kolonat** (Urimi, dhjetor 2026): çdo shufër fillon te soleta (ose ankeri në themel) dhe del l0 mbi soletën sipër, ku fillon shufra e katit tjetër; asnjë mbivendosje në mes të murit. Grupet e zhvendosura ○ ◐ ● të Objektit D (copa 3/4/6 m nga 12 m) mbeten opsion (`wallVertStagger` = true);
   - stafat e skajit dendësohen pranë soletave (/10) dhe janë /20 në mes;
-  - fleta e murit (K-11) ka rrjetën e plotë, zinxhirin e zonave të stafave, krehrat "StØ8/10" dhe "ShØ12/20", korsitë për grup me mbivendosjet dhe legjendën;
+  - fleta e murit (K-11) ka rrjetën e plotë, zinxhirin e zonave të stafave, krehrat "StØ8/10" dhe "ShØ12/20", korsitë e vertikaleve për çdo kat me "nØd L=" dhe djathtas tyre zinxhiri ku fillon dhe mbaron çdo shufër (si te kolonat);
   - nën prerjen e murit vjen horizontalja e thyer, një për faqe, me brinjët;
   - prerjet e kafazit (K-15) kanë "nØd" te elementet skajore dhe kuotat me zonat. Rreth çdo muri vijnë horizontalet dhe skicat e stafave pranë vendit ku vihen (`wallCoreAround`).
 - **Formati i fletëve (Urimi, dhjetor 2026):**

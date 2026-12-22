@@ -82,9 +82,32 @@ public class WallStyleTests
     }
 
     [Fact]
+    public void Verticals_go_storey_by_storey_like_columns()
+    {
+        // Urimi (dhjetor 2026): "edhe te muret armimi vertikal bëhet çdo kat si kolonat" – çdo shufër fillon te soleta
+        // (ose ankeri në themel) dhe del l0 mbi soletën sipër; asnjë mbivendosje në mes të murit, asnjë grup
+        var r = Urim.Default;
+        Assert.False(r.WallVertStagger);
+        var res = Build(r);
+        foreach (var s in res.Stacks.Where(x => x.Kind != WallKind.Basement))
+            foreach (var st in s.Storeys)
+                foreach (var b in st.Bars.Where(b => b.Part is WallPart.Vert or WallPart.EndVert))
+                {
+                    Assert.Equal(0, b.Group);
+                    double lap = r.WallLap(b.Dia), lo = b.Curve.Min(q => q.Z), hi = b.Curve.Max(q => q.Z);
+                    Assert.True(lo >= st.Z0 - lap - st.SlabDepth - 1, $"{s.Mark}: vertikalja fillon {st.Z0 - lo:0} mm nën katin");
+                    // l0 mbi soletë (+ deri 5 cm nga gjatësia me numër fiks, p.sh. 410 jo 407)
+                    Assert.True(hi <= st.Z1 + lap + r.LengthStep + 1, $"{s.Mark}: vertikalja del {hi - st.Z1:0} mm mbi katin");
+                    // pa mbivendosje në mes të katit: fillon poshtë ose te soleta, ose mbi një hapje
+                    Assert.True(lo <= st.Z0 + 1 || st.Openings.Count > 0, $"{s.Mark}: vertikalja fillon në mes të katit ({lo - st.Z0:0} mm)");
+                }
+    }
+
+    [Fact]
     public void Verticals_come_in_staggered_groups_with_stock_lengths()
     {
-        var r = Urim.Default;
+        // opsioni i Objektit D (wallVertStagger = true)
+        var r = new Urim { WallVertStagger = true };
         var res = Build(r);
         var core = res.Stacks.First(s => s.Kind == WallKind.Core);
         var v = core.Storeys.SelectMany(st => st.Bars).Where(b => WallPart.IsVertical(b.Part)).ToList();

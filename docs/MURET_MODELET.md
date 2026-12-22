@@ -172,7 +172,7 @@ Urimi: "i dua ekzaktësisht si kjo, por vetëm me ngjyrat dhe sistemin tonë".
 | Pjesa | Si armohet | Rregulli |
 |---|---|---|
 | Horizontalet | Shufra të drejta për çdo faqe, deri te faqja e skajit ose e qoshes (te qoshja dhe T-ja deri te faqja e largët e murit tjetër). Në trup rrinë jashtë vertikaleve; para elementit skajor thyhen (1:5) dhe hyjnë brenda stafave, ndërmjet stafës dhe vertikaleve të skajit. Pa kapëse U dhe pa L kur skaji ka element skajor. Krahët pingulë te qoshja zhvendosen +Ø në lartësi. | `wallHorCrank` = true |
-| Vertikalet | Çdo vijë vertikale (ankeri + katet që vazhdojnë drejt) është një shufër e vazhdueshme e prerë në copa: e para 3 m ose 4 m sipas grupit, të mesmet 6 m, e fundit me kthimin në soletë. Gjatësitë 3/4/6 m dalin nga 12 m pa firo. Grupet: vertikalet e skajeve alternojnë (○ ◐), trupi është grup më vete (●), kështu që mbivendosjet nuk bien në të njëjtën kuotë. Te dritaret dhe te ndryshimi i trashësisë vertikalja ndahet si më parë. | `wallVertStagger`, `wallVertFirst` = [3000, 4000, 4000], `wallVertPiece` = 6000 |
+| Vertikalet | **Urimi (dhjetor 2026): kat për kat si te kolonat** – çdo shufër fillon te soleta (ose ankeri në themel) dhe del l0 mbi soletën sipër (gjatësia me numër fiks, p.sh. 410), ku fillon shufra e katit tjetër; asnjë mbivendosje në mes të murit. Opsioni i Objektit D (`wallVertStagger` = true): çdo vijë vertikale (ankeri + katet që vazhdojnë drejt) është një shufër e vazhdueshme e prerë në copa: e para 3 m ose 4 m sipas grupit, të mesmet 6 m, e fundit me kthimin në soletë. Gjatësitë 3/4/6 m dalin nga 12 m pa firo. Grupet: vertikalet e skajeve alternojnë (○ ◐), trupi është grup më vete (●), kështu që mbivendosjet nuk bien në të njëjtën kuotë. Te dritaret dhe te ndryshimi i trashësisë vertikalja ndahet si më parë. | `wallVertStagger` = false (Urimi); opsioni: `wallVertFirst` = [3000, 4000, 4000], `wallVertPiece` = 6000 |
 | Elementet skajore | Stafa të mbyllura (Ø8/10 në zonën kritike, /20 jashtë saj); vertikalet e skajit futen Ø e stafës + Ø e horizontales. | – |
 | Lidhëset | Te projekti i referencës janë kapëse S dhe C me grepa; këtu mbeten të mbyllura (rregulli i Urimit). | – |
 
@@ -186,7 +186,8 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
   - krehri i stafave me "StØ8/10" dhe "StØ8/20";
   - krehri i horizontaleve me "(nr) ShØ12/20".
   - Jashtë zonës kritike stafat dendësohen pranë soletave: s/2 në max(hlir/4, 60 cm), si te kolonat (`wallHoopEnds`).
-- **Korsitë sipas grupeve** ○ ◐ ●: copat e çdo grupi njëra mbi tjetrën me "nØd L=" dhe kuotën e mbivendosjes. Sipër vihet legjenda "M1 – grupet e vertikaleve: ○ 16Ø16 ◐ 8Ø16 ● 20Ø12".
+- **Korsitë kat për kat** (Urimi): për çdo kat forma e çdo pozicioni vertikal me "(nr) nØd L=", numri mbi mbivendosjen më të gjatë; djathtas korsive zinxhiri ku fillon dhe mbaron çdo shufër (ankeri në themel, soleta, l0 mbi soletë, maja), si te kolonat.
+- **Korsitë sipas grupeve** ○ ◐ ● (vetëm me `wallVertStagger` = true): copat e çdo grupi njëra mbi tjetrën me "nØd L=" dhe kuotën e mbivendosjes. Sipër vihet legjenda "M1 – grupet e vertikaleve: ○ 16Ø16 ◐ 8Ø16 ● 20Ø12".
 - **Prerjet e kafazit (K-15)**:
   - "nØd" pingul te çdo element skajor, midis murit dhe kuotave;
   - zinxhiri i kuotave me lc të elementeve skajore;

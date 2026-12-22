@@ -48,18 +48,38 @@ public class WallSheetTests
     static List<string> Texts(Sheet s) => s.Content.Items.OfType<Text>().Select(t => t.S).ToList();
 
     [Fact]
-    public void Wall_elevation_has_the_zone_ruler_combs_and_group_lanes_like_K11()
+    public void Wall_elevation_has_the_zone_ruler_combs_and_storey_lanes_with_the_bar_chain()
     {
         var (_, sheets, res) = Build();
         var w = res.Assemblies.First(a => a.Kind == WallKind.Seismic).Stacks[0];
-        var t = Texts(sheets.Single(s => s.Title == $"{w.Mark} – PAMJA DHE ARMIMI"));
+        var sh = sheets.Single(s => s.Title == $"{w.Mark} – PAMJA DHE ARMIMI");
+        var t = Texts(sh);
         // krehri i stafave (/10 pranë soletave, /20 në mes) dhe i horizontaleve
         Assert.Contains(t, x => x.StartsWith("StØ8/10"));
         Assert.Contains(t, x => x.StartsWith("StØ8/20"));
         Assert.Contains(t, x => x.StartsWith("ShØ12/"));
-        // legjenda e grupeve dhe horizontalja e thyer me "L=" nën prerje
-        Assert.Contains(t, x => x.Contains("grupet e vertikaleve"));
         Assert.Contains(t, x => x.StartsWith("ShØ12/") && x.Contains("L="));
+        // vertikalet kat për kat si te kolonat (Urimi): pa grupe, korsitë "nØd L=" për çdo kat
+        Assert.DoesNotContain(t, x => x.Contains("grupet e vertikaleve"));
+        var lanes = sh.Content.Items.OfType<Text>().Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.S, @"^\d+Ø\d+ L=\d+$")).ToList();
+        Assert.True(lanes.Count >= w.Storeys.Count, $"{lanes.Count} korsi për {w.Storeys.Count} kate");
+        // zinxhiri djathtas korsive: ku fillon dhe mbaron çdo shufër (l0 mbi çdo soletë)
+        double laneX = lanes.Max(x => x.At.X);
+        var chain = sh.Content.Items.OfType<Dim>().Where(dm => Math.Abs(dm.A.X - dm.B.X) < 0.01 && dm.A.X > laneX).ToList();
+        Assert.True(chain.Count >= 2 * w.Storeys.Count - 1, $"zinxhiri ka {chain.Count} pjesë");
+    }
+
+    [Fact]
+    public void Objekti_D_group_lanes_remain_an_option()
+    {
+        var r = new Urim { WallVertStagger = true };
+        var p = Demo.Walls();
+        var log = new List<string>();
+        Pipeline.Detail(p, r, log);
+        var sheets = Pipeline.WallSheets(p, r, log);
+        var w = Walls.Build(p, r.For(p.Info)).Assemblies.First(a => a.Kind == WallKind.Seismic).Stacks[0];
+        var t = Texts(sheets.Single(s => s.Title == $"{w.Mark} – PAMJA DHE ARMIMI"));
+        Assert.Contains(t, x => x.Contains("grupet e vertikaleve"));
     }
 
     [Fact]

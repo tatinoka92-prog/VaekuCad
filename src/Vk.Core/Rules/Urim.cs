@@ -133,10 +133,12 @@ public sealed class Urim
     /// </summary>
     public bool WallHorCrank { get; set; } = true;
     /// <summary>
-    /// Objekti D: vertikalet e mureve sizmike në grupe të zhvendosura (skajet alternojnë, trupi grup më vete), copa
-    /// me gjatësi pjesëtues të 12 m: e para sipas grupit (WallVertFirst), të mesmet WallVertPiece.
+    /// Urimi (dhjetor 2026): vertikalet e mureve kat për kat si te kolonat – çdo shufër del l0 mbi soletë dhe aty fillon
+    /// shufra e katit sipër; asnjë mbivendosje në mes të murit. True = opsioni i Objektit D: vertikalet e mureve sizmike
+    /// në grupe të zhvendosura (skajet alternojnë, trupi grup më vete), copa me gjatësi pjesëtues të 12 m: e para sipas
+    /// grupit (WallVertFirst), të mesmet WallVertPiece.
     /// </summary>
-    public bool WallVertStagger { get; set; } = true;
+    public bool WallVertStagger { get; set; } = false;
     public int[] WallVertFirst { get; set; } = { 3000, 4000, 4000 };
     public double WallVertPiece { get; set; } = 6000;
     /// <summary>Objekti D: stafat e skajeve jashtë zonës kritike dendësohen pranë soletave (s/2 në max(hlir/4, WallHoopEndMin)).</summary>
