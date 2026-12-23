@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Vaeku Studio: programi më vete (pa AutoCAD). Hap projektin nga Revit / MIDAS, dritarja e armimit, eksporti në
+       DWG / DXF / PDF dhe dërgimi i fletëve te AutoCAD-i i hapur. Do .NET 8 Desktop Runtime (vjen me AutoCAD 2025). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>VaekuStudio</AssemblyName>
+    <RootNamespace>Vk.Studio</RootNamespace>
+    <Product>Vaeku Studio</Product>
+    <AssemblyTitle>Vaeku Studio</AssemblyTitle>
+    <Company>VAEKU</Company>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <Target Name="VkHiqUsingWinForms" BeforeTargets="GenerateGlobalUsings">
+    <ItemGroup>
+      <Using Remove="System.Drawing" />
+      <Using Remove="System.Windows.Forms" />
+      <Using Remove="System.IO" />
+    </ItemGroup>
+  </Target>
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <!-- Në Linux vetëm kontrolli i kompilimit (si te Vk.Cad). -->
+  <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
+    <Reference Include="PresentationCore"><HintPath>$(NuGetPackageRoot)microsoft.windowsdesktop.app.ref/$(BundledNETCoreAppPackageVersion)/ref/net8.0/PresentationCore.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="PresentationFramework"><HintPath>$(NuGetPackageRoot)microsoft.windowsdesktop.app.ref/$(BundledNETCoreAppPackageVersion)/ref/net8.0/PresentationFramework.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="WindowsBase"><HintPath>$(NuGetPackageRoot)microsoft.windowsdesktop.app.ref/$(BundledNETCoreAppPackageVersion)/ref/net8.0/WindowsBase.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Xaml"><HintPath>$(NuGetPackageRoot)microsoft.windowsdesktop.app.ref/$(BundledNETCoreAppPackageVersion)/ref/net8.0/System.Xaml.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vk.Core\Vk.Core.csproj" />
+    <ProjectReference Include="..\Vk.Export\Vk.Export.csproj" />
+    <ProjectReference Include="..\Vk.Ui\Vk.Ui.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Vk.Ui" />
+  </ItemGroup>
+</Project>

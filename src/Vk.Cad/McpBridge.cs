@@ -82,6 +82,7 @@ public static class McpBridge
                 "draw_pools" => DrawPools(a),
                 "draw_joists" => DrawJoists(a),
                 "draw_cutting" => DrawCutting(),
+                "draw_pack" => DrawPack(a),
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
                 "set_column_rebar" => SetColumnRebar(a),
@@ -274,6 +275,21 @@ public static class McpBridge
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-K. Kolonat: {cols.Count(c => c.Status == Status.Ok)} kalojnë, " +
                                    $"{cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.\n");
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Title}");
+        return McpProtocol.Text(sb + TakeLog());
+    }
+
+    /// <summary>Paketa e fletëve nga Vaeku Studio: vetëm vizatohet, në vendin që thotë paketa.</summary>
+    static JsonObject DrawPack(JsonObject a)
+    {
+        var path = McpProtocol.Str(a, "path");
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return McpProtocol.Text($"Paketa nuk u gjet: {path}", true);
+        var pack = SheetPack.Load(path);
+        if (McpProtocol.Bool(a, "delete", true)) try { File.Delete(path); } catch { }
+        Commands.DrawPack(pack, McpProtocol.Bool(a, "layouts", false));
+        if (pack.Sheets.Count > 0) Commands.ZoomToSheet(pack.Sheets[0].Code);
+        var sb = new StringBuilder($"U vizatuan {pack.Sheets.Count} fletë {pack.Prefix}{(pack.Partial ? " (vetëm këto; të tjerat nuk u prekën)" : "")}.\n");
+        foreach (var s in pack.Sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Title}");
+        foreach (var e in pack.Errors) sb.AppendLine("  GABIM: " + e);
         return McpProtocol.Text(sb + TakeLog());
     }
 

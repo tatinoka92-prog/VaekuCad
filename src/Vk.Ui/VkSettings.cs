@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text.Json;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>
 /// Cilësimet e pluginit që mbahen mend ndërmjet hapjeve të AutoCAD-it (%APPDATA%\VAEKU\vk_cad.json):

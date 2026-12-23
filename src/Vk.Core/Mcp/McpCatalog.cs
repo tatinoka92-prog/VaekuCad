@@ -191,6 +191,13 @@ public static class McpCatalog
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
             Obj()),
+        new Tool("draw_pack",
+            "Draw a sheet pack (.vkpack) that Vaeku Studio built: finished sheets with their place in model space. AutoCAD computes " +
+            "nothing; the sheets of the pack replace the previous ones with the same prefix (or only the same codes for a partial pack). " +
+            "Vaeku Studio sends this itself for Design → AutoCAD.",
+            Obj(new[] { ("path", "string", "Full path of the .vkpack file."),
+                        ("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."),
+                        ("delete", "boolean", "Delete the file after drawing (default true).") }, new[] { "path" })),
         new Tool("list_sheets", "Sheets drawn in this session: code, title, format and position.", Obj(), true),
         new Tool("sheet_image",
             "Picture of a drawn sheet as AutoCAD shows it (zooms the active view to the sheet and captures it as PNG).",

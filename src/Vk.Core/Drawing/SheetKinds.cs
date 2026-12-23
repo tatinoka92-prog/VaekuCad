@@ -1,0 +1,69 @@
+using Vk.Core.Edit;
+using Vk.Core.Rules;
+
+namespace Vk.Core.Drawing;
+
+/// <summary>
+/// Një lloj fletësh: emri, prefikset e kodeve (një, ose dy si radieri + soletat), ikona, a ka projekti elemente të tilla dhe
+/// ndërtimi i fletëve.
+/// </summary>
+public sealed record SheetKind(string Name, string[] Prefixes, string Icon, Func<VkProject, bool> Has,
+                               Func<VkProject, Urim, SheetOptions, List<string>, List<Sheet>> Build)
+{
+    /// <summary>"K-K" ose "K-TH, K-S".</summary>
+    public string Codes => string.Join(", ", Prefixes.Select(p => p.TrimEnd('-')));
+}
+
+/// <summary>
+/// Të gjitha llojet e fletëve, në rendin e rreshtave në model space. Vaeku Studio i ndërton këtu dhe i dërgon te AutoCAD-i
+/// (si paketë) ose i shkruan në DWG / DXF / PDF; pluginu ndërton të njëjtat fletë me komandat e veta.
+/// </summary>
+public static class SheetKinds
+{
+    public static readonly SheetKind Columns = new("Kolonat", new[] { "K-K-" }, "column",
+        p => p.Of(Cat.Column).Any(), (p, r, o, l) => Pipeline.ColumnSheets(p, r, l, 1, o));
+    public static readonly SheetKind Walls = new("Muret", new[] { "K-M-" }, "wall",
+        p => p.Of(Cat.Wall).Any(), (p, r, o, l) => Pipeline.WallSheets(p, r, l, 1, o));
+    public static readonly SheetKind Beams = new("Trarët", new[] { "K-B-" }, "beam",
+        p => p.Of(Cat.Beam).Any(), (p, r, o, l) => Pipeline.BeamSheets(p, r, l));
+    public static readonly SheetKind Plans = new("Planet e strukturave", new[] { "K-SP-" }, "plan",
+        p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.PlanSheets(p, r, l));
+    public static readonly SheetKind Slabs = new("Soletat dhe themelet", new[] { "K-TH-", "K-S-" }, "slab",
+        p => p.Of(Cat.Slab).Any() || p.Of(Cat.Foundation).Any(), (p, r, o, l) => Pipeline.SlabSheets(p, r, l));
+    public static readonly SheetKind Stairs = new("Shkallët", new[] { "K-SH-" }, "stair",
+        p => p.Of(Cat.Stair).Any(), (p, r, o, l) => Pipeline.StairSheets(p, r, l));
+    public static readonly SheetKind Ramps = new("Rampat", new[] { "K-RA-" }, "ramp",
+        p => p.Elements.Any(RampDesign.IsRamp), (p, r, o, l) => Pipeline.RampSheets(p, r, l));
+    public static readonly SheetKind Pools = new("Pishinat", new[] { "K-PI-" }, "pool",
+        p => p.Elements.Any(PoolDesign.IsPoolSlab), (p, r, o, l) => Pipeline.PoolSheets(p, r, l));
+    public static readonly SheetKind Joists = new("Soletat me traveta", new[] { "K-ST-" }, "joist",
+        p => p.Of(Cat.Slab).Any() || p.Of(Cat.Beam).Any(), (p, r, o, l) => Pipeline.JoistSheets(p, r, l));
+
+    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, Slabs, Stairs, Ramps, Pools, Joists };
+
+    /// <summary>Lloji i skedës së dritares së komponentëve (kolonat / muret).</summary>
+    public static SheetKind Of(string component) => component == Components.Walls ? Walls : Columns;
+
+    /// <summary>
+    /// Paketat e llojit, një për çdo prefiks: radieri K-TH- dhe soletat K-S- ndajnë rreshtin, soletat nisin pas radierit (si te
+    /// VKSOLETE). <paramref name="only"/> = vetëm fletët e këtyre markave. Projekti armohet para ndërtimit.
+    /// </summary>
+    public static List<SheetPack> Packs(SheetKind k, VkProject p, Urim r, SheetOptions opt, ManualFile manual, ICollection<string>? only,
+                                        List<string> log, Action<string, Exception>? failed = null)
+    {
+        var packs = new List<SheetPack>();
+        if (!k.Has(p)) return packs;
+        Pipeline.Detail(p, r, log, manual);
+        var sheets = k.Build(p, r, opt, log);
+        double x0 = 0;
+        foreach (var pre in k.Prefixes)
+        {
+            var part = sheets.Where(s => s.Code.StartsWith(pre, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (part.Count == 0) continue;
+            var pk = SheetPack.Make(part, pre, p.Info, SheetRows.Of(pre), x0, only, failed);
+            if (pk.Sheets.Count > 0 || pk.Errors.Count > 0) packs.Add(pk);
+            x0 += part.Sum(s => s.Format.W + SheetRows.Gap);
+        }
+        return packs;
+    }
+}

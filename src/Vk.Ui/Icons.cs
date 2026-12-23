@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>
 /// Ikonat e ribbon-it VAEKU, të vizatuara me WPF (pa skedarë imazhi): betoni gri, hekuri i kuq i errët

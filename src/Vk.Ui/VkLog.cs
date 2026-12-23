@@ -1,17 +1,18 @@
 using System.IO;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>
-/// Ditari i gabimeve: %LOCALAPPDATA%\VAEKU\VaekuCad.log. Çdo gabim i papritur shkruhet me "stack trace",
+/// Ditari i gabimeve: %LOCALAPPDATA%\VAEKU\VaekuCad.log (Vaeku Studio: VaekuStudio.log). Çdo gabim i papritur shkruhet me "stack trace",
 /// që të gjendet ku ndodhi edhe kur AutoCAD-i mbyllet. Skedari nuk rritet përtej ~1 MB.
 /// </summary>
 public static class VkLog
 {
     static readonly object Lock = new();
+    public static string FileName { get; set; } = "VaekuCad.log";
     public static string Path =>
-        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VAEKU", "VaekuCad.log");
-    public static string PathText => @"%LOCALAPPDATA%\VAEKU\VaekuCad.log";
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VAEKU", FileName);
+    public static string PathText => @"%LOCALAPPDATA%\VAEKU\" + FileName;
 
     public static void Write(string where, System.Exception? ex, string? note = null)
     {

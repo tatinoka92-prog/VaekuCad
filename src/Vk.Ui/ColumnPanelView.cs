@@ -9,7 +9,7 @@ using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Grid = System.Windows.Controls.Grid;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>Ngjyrat dhe pjesët e vogla të dritares së komponentëve (si mockup-i i Urimit).</summary>
 static class Ui
@@ -506,7 +506,7 @@ sealed class ColumnPanelView : StackPanel
         {
             _secRight.Text = "pa forca nga MIDAS";
             Line("As,nev", d.AsReq > 0 ? $"{d.AsReq:0} mm² (nga MIDAS)" : "minimumi EC8 (pa kërkesë)");
-            Line("", "Merr forcat: VKMIDAS (MIDAS i hapur) – pluginu e projekton vetë kolonën.", Ui.Sub);
+            Line("", $"Merr forcat nga MIDAS-i i hapur ({(Host.Name == "AutoCAD" ? "VKMIDAS" : "Ballina")}) – kolona projektohet vetë.", Ui.Sub);
             _suggest.Visibility = Visibility.Collapsed;
             return;
         }

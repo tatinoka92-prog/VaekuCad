@@ -7,7 +7,7 @@ using System.Windows.Threading;
 using Vk.Core;
 using Vk.Core.Drawing;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>
 /// Vizatimi i një flete të Vk.Core në WPF, në mm letre (Y lart → poshtë në ekran). Furçat dhe lapsat ruhen një herë,

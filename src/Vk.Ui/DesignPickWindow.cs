@@ -4,7 +4,7 @@ using System.Windows.Media;
 using Vk.Core.Checks;
 using Vk.Core.Edit;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>
 /// "Design → AutoCAD": zgjedhja e elementeve që vizatohen (Urimi: "të zgjedh unë cila duhet ose të gjitha"). Shenja te
@@ -23,10 +23,11 @@ public sealed class DesignPickWindow : Window
     public List<string>? Marks { get; private set; }
     public bool Layouts => _layouts.IsChecked == true;
 
-    public DesignPickWindow(IReadOnlyList<ComponentItem> items, string kind, ComponentItem? current, bool layouts)
+    /// <param name="export">Eksporti në skedar (DWG / DXF / PDF): pa layout-et, me tekstin e eksportit.</param>
+    public DesignPickWindow(IReadOnlyList<ComponentItem> items, string kind, ComponentItem? current, bool layouts, bool export = false)
     {
         bool col = kind == Components.Columns;
-        Title = "Design → AutoCAD";
+        Title = export ? "Eksporto fletët" : "Design → AutoCAD";
         Width = 420; Height = 560; MinWidth = 340; MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Ui.B(Ui.Paper);
@@ -35,7 +36,9 @@ public sealed class DesignPickWindow : Window
 
         var root = new DockPanel { Margin = new Thickness(14) };
         var head = new StackPanel();
-        head.Children.Add(Ui.T(col ? "Cilat kolona vizatohen në AutoCAD?" : "Cilat mure vizatohen në AutoCAD?", 15, true));
+        head.Children.Add(Ui.T(export ? (col ? "Fletët e cilave kolona eksportohen?" : "Fletët e cilëve mure eksportohen?")
+                                      : col ? "Cilat kolona vizatohen në AutoCAD?" : "Cilat mure vizatohen në AutoCAD?", 15, true));
+        if (export) _layouts.Visibility = Visibility.Collapsed;
         head.Children.Add(new TextBlock
         {
             Text = col ? "Çdo kolonë tip ka fletën e vet K-K. Fletët që nuk zgjidhen mbeten siç janë në vizatim."
@@ -63,7 +66,7 @@ public sealed class DesignPickWindow : Window
         foot.Children.Add(_layouts);
         var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         var cancel = Ui.Flat("Anulo");
-        var ok = Ui.Flat("Vizato në AutoCAD", primary: true);
+        var ok = Ui.Flat(export ? "Eksporto…" : "Vizato në AutoCAD", primary: true);
         cancel.Click += (_, _) => { DialogResult = false; };
         ok.Click += (_, _) =>
         {

@@ -13,11 +13,10 @@ using Vk.Core.Drawing;
 using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Vk.Core.Sources;
-using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using Grid = System.Windows.Controls.Grid;
 using Path = System.IO.Path;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>
 /// Dritarja e komponentëve (mockup-i i Urimit): sipër skedat Kolonat · Muret · Trarët · Soletat · Plani dhe dritat e lidhjeve;
@@ -84,6 +83,7 @@ public sealed class ComponentWindow : Window
     readonly TextBlock _status = Ui.T(Hint, 11, false, Ui.Sub);
     readonly Button _save = Ui.Flat("Ruaj ndryshimet");
     readonly Button _export = Ui.Flat("Eksporto tabelën");
+    readonly Button _sheetsOut = Ui.Flat("Eksporto fletët…");
     readonly Button _design = Ui.Flat("Design → AutoCAD", primary: true);
     readonly MenuItem _layouts = new() { Header = "Krijo edhe layout për çdo fletë", IsCheckable = true };
 
@@ -97,7 +97,7 @@ public sealed class ComponentWindow : Window
         {
             _one = new ComponentWindow { _kind = kind, _pendingMark = mark };
             _one.Tabs();
-            AcApp.ShowModelessWindow(_one);   // Loaded → Reload
+            Host.ShowModeless(_one);   // Loaded → Reload
         }
         else
         {
@@ -120,15 +120,48 @@ public sealed class ComponentWindow : Window
 
     public static IEnumerable<string> OpenKinds => _one is { _closed: false, IsVisible: true } w ? new[] { w._kind } : Array.Empty<string>();
 
+    /// <summary>Mbyll dritaren (kur është hapur) dhe vazhdon me <paramref name="then"/>; "Anulo" te pyetja e ruajtjes e ndal.</summary>
+    public static void CloseThen(Action then)
+    {
+        if (_one is not { _closed: false } w) { then(); return; }
+        w._afterClose = then;
+        w.Close();
+    }
+
+    /// <summary>Për provën automatike: dritarja e hapur, a ka mbaruar sfondi, kalimi te një pamje (Fleta, Prerjet, 3D).</summary>
+    internal static ComponentWindow? Current => _one is { _closed: false } w ? w : null;
+    internal bool Idle => _running == 0 && _item is not null;
+    internal string StatusText => _status.Text;
+    internal void ShowSegment(string s) => Segment(s);
+
+    Action? _afterClose;
+    bool _closeOk;
+
+    /// <summary>Mbyllja me ndryshime të paruajtura: pyet, si kur kalon te një element tjetër.</summary>
+    void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closeOk || !_dirty || _session is null) return;
+        var r = MessageBox.Show(this, $"Ndryshimet e {_view?.Title ?? _item?.Mark} nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (r == MessageBoxResult.No) return;
+        e.Cancel = true;
+        if (r == MessageBoxResult.Cancel) { _afterClose = null; return; }
+        Save(null, () => { _closeOk = true; Close(); });
+    }
+
     ComponentWindow()
     {
-        Title = "VAEKU – Armimi · dritarja e komponentëve";
+        Title = Host.Name == "AutoCAD" ? "VAEKU – Armimi · dritarja e komponentëve" : $"{Host.Name} – Armimi";
         Width = Math.Min(1760, SystemParameters.WorkArea.Width * 0.94);
         Height = Math.Min(1040, SystemParameters.WorkArea.Height * 0.92);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Ui.B(Ui.Paper);
         FontFamily = new FontFamily("Segoe UI");
-        Closed += (_, _) => { _closed = true; _lightTimer.Stop(); };
+        Closing += OnClosing;
+        Closed += (_, _) =>
+        {
+            _closed = true; _lightTimer.Stop();
+            if (_afterClose is { } go) { _afterClose = null; Dispatcher.BeginInvoke(go); }
+        };
 
         // tre rreshta: koka | trupi | shiriti poshtë (rreshta, jo DockPanel: shiriti rri gjithmonë poshtë)
         var root = new Grid();
@@ -154,7 +187,7 @@ public sealed class ComponentWindow : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var logo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        logo.Children.Add(Ui.T("VAEKU", 18, true, Ui.DarkRed));
+        logo.Children.Add(Ui.T(Host.Name == "AutoCAD" ? "VAEKU" : Host.Name.ToUpperInvariant(), 18, true, Ui.DarkRed));
         logo.Children.Add(Ui.T("Armimi – dritarja e komponentëve", 13, false, Ui.Sub, new Thickness(12, 2, 0, 0)));
         Grid.SetColumn(logo, 0); g.Children.Add(logo);
         Grid.SetColumn(_tabs, 1); g.Children.Add(_tabs);
@@ -197,8 +230,8 @@ public sealed class ComponentWindow : Window
             p.Children.Add(Ui.T(s, 12, false, on ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
             _lights.Children.Add(p);
         }
-        bool claude = ClaudeLight.On;
-        L(claude ? "Claude i lidhur" : "Claude i palidhur", claude, "Claude Desktop përmes VkMcp (VKCLAUDE)");
+        var link = Host.Link();
+        if (link.Text.Length > 0) L(link.Text, link.On, link.Tip);
         L("MIDAS", Session.MidasRaw is not null, Session.MidasRaw ?? "Pa të dhëna nga MIDAS");
         L("Revit", Session.RevitJson is not null, Session.RevitJson ?? "Pa vk_cad.json nga Revit");
     }
@@ -395,7 +428,11 @@ public sealed class ComponentWindow : Window
         Grid.SetColumn(_source, 0); g.Children.Add(_source);
         Grid.SetColumn(_status, 1); g.Children.Add(_status);
         var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 10, 6) };
-        btns.Children.Add(_save); btns.Children.Add(_export); btns.Children.Add(_design);
+        btns.Children.Add(_save); btns.Children.Add(_export);
+        if (Host.ExportSheets is not null) btns.Children.Add(_sheetsOut);
+        btns.Children.Add(_design);
+        _sheetsOut.ToolTip = "Fletët në DWG, DXF ose PDF, pa AutoCAD: në DWG/DXF elementet në përmasa reale dhe prerjet në shkallë; PDF si letra.";
+        _sheetsOut.Click += (_, _) => Guard("EKSPORTO FLETËT", SheetsOut);
         Grid.SetColumn(btns, 3); g.Children.Add(btns);
         _design.Padding = new Thickness(16, 6, 16, 6);
         _design.ContextMenu = new ContextMenu();
@@ -514,7 +551,7 @@ public sealed class ComponentWindow : Window
         List<ElementCheck> checks;
         lock (Session.Gate)
         {
-            var live = Session.Project ?? throw new InvalidOperationException("Asnjë projekt i ngarkuar (VKIMPORT / VKMIDAS).");
+            var live = Session.Project ?? throw new InvalidOperationException($"Asnjë projekt i ngarkuar ({Host.LoadHint}).");
             live.Manual = Session.Manual;
             checks = Session.Checks;
             if (detail || checks.Count == 0)
@@ -566,7 +603,7 @@ public sealed class ComponentWindow : Window
 
     void Reload(bool detail)
     {
-        if (Session.Project is null) { _status.Text = "Asnjë projekt i ngarkuar (VKIMPORT / VKMIDAS)."; return; }
+        if (Session.Project is null) { _status.Text = $"Asnjë projekt i ngarkuar ({Host.LoadHint})."; return; }
         string kind = _kind;
         string? mark = _pendingMark; _pendingMark = null;
         string? keepId = _item?.ElementId, keepRef = _session?.Ref;
@@ -1086,7 +1123,7 @@ public sealed class ComponentWindow : Window
         int sec = (_sscale.SelectedItem as ComboBoxItem)?.Tag is int c ? c : 0;
         var err = Session.SheetOpt.Set(OptKey, fmt, view, sec);
         if (err is not null) { _status.Text = err; return; }
-        Commands.SaveSheetOpt();
+        Session.SaveSheetOpt();
         _status.Text = $"Zgjedhja u ruajt për {OptKey} (vk_fletet.json).";
         PostSheets();
     }
@@ -1097,7 +1134,7 @@ public sealed class ComponentWindow : Window
         var s = Picked;
         if (s is null) return;
         Session.SheetOpt.MoveBuilt(s, block, dx, dy);
-        Commands.SaveSheetOpt();
+        Session.SaveSheetOpt();
         var m = Session.SheetOpt.MovesFor(s.Key);
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Session.SheetOpt.HasEdits(s.Key) ? Visibility.Visible : Visibility.Collapsed;
@@ -1110,7 +1147,7 @@ public sealed class ComponentWindow : Window
         var s = Picked;
         if (s is null) return;
         Session.SheetOpt.HideBuilt(s, block);
-        Commands.SaveSheetOpt();
+        Session.SaveSheetOpt();
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Visibility.Visible;
         _status.Text = $"{block}: u fshi nga fleta (vlen edhe te Design). \"↺ blloqet në vendet e pluginit\" e kthen.";
@@ -1120,7 +1157,7 @@ public sealed class ComponentWindow : Window
     {
         var s = Picked;
         if (s is null) return;
-        if (Session.SheetOpt.ClearMoves(s.Key)) Commands.SaveSheetOpt();
+        if (Session.SheetOpt.ClearMoves(s.Key)) Session.SaveSheetOpt();
         PostSheets();
         _status.Text = "Blloqet u kthyen në vendet e pluginit (edhe ato të fshira).";
     }
@@ -1211,27 +1248,47 @@ public sealed class ComponentWindow : Window
 
     void Design()
     {
-        void Go()
+        async void Go()
         {
-            var doc = AcApp.DocumentManager.MdiActiveDocument;
-            if (doc is null) { _status.Text = "Nuk ka vizatim të hapur në AutoCAD."; return; }
-            string cmd = _kind == Components.Columns ? "VKKOLONACAD" : "VKMURCAD";
+            if (Host.Design is null) { _status.Text = "Design nuk është i lidhur me AutoCAD-in."; return; }
             // zgjedhja: cilat elemente vizatohen (ose të gjitha)
             var pick = new DesignPickWindow(_items, _kind, _item, _layouts.IsChecked) { Owner = this };
             if (pick.ShowDialog() != true) { _status.Text = "Design u anulua."; return; }
             _layouts.IsChecked = pick.Layouts;
-            string marks = pick.Marks is null ? "" : string.Join(",", pick.Marks);
-            doc.SendStringToExecute($"{cmd} {(pick.Layouts ? "Po" : "Jo")} {marks}\n", true, false, true);
-            _status.Text = $"U dërgua në AutoCAD ({cmd}): " + (pick.Marks is null
-                ? $"të gjitha fletët {Components.SheetType(_kind)}"
-                : $"vetëm {string.Join(", ", pick.Marks)}") + " me ndryshimet dhe zgjedhjet e kësaj dritareje.";
+            _status.Text = "duke ndërtuar fletët për AutoCAD-in…";
+            _design.IsEnabled = false;
+            try { _status.Text = await Host.Design(_kind, pick.Marks, pick.Layouts); }
+            catch (Exception ex) { VkLog.Write("DESIGN", ex); _status.Text = "GABIM: " + ex.GetBaseException().Message; }
+            finally { _design.IsEnabled = true; }
         }
+        SavedThen("Design", Go);
+    }
+
+    /// <summary>"Eksporto fletët…": zgjedhja e elementeve, pastaj programi (Vaeku Studio) i shkruan në DWG / DXF / PDF.</summary>
+    void SheetsOut()
+    {
+        async void Go()
+        {
+            if (Host.ExportSheets is null) return;
+            var pick = new DesignPickWindow(_items, _kind, _item, false, export: true) { Owner = this };
+            if (pick.ShowDialog() != true) { _status.Text = "Eksporti u anulua."; return; }
+            _sheetsOut.IsEnabled = false;
+            try { _status.Text = await Host.ExportSheets(this, _kind, pick.Marks); }
+            catch (Exception ex) { VkLog.Write("EKSPORTO", ex); _status.Text = "GABIM: " + ex.GetBaseException().Message; }
+            finally { _sheetsOut.IsEnabled = true; }
+        }
+        SavedThen("eksportit", Go);
+    }
+
+    /// <summary>Ndryshimet e paruajtura: pyet (Po = ruaj, pastaj vazhdo; Jo = vazhdo pa to).</summary>
+    void SavedThen(string what, Action go)
+    {
         if (_dirty && _session is not null)
         {
-            var r = MessageBox.Show(this, $"Ndryshimet e {_view?.Title ?? _item?.Mark} nuk janë ruajtur. T'i ruaj para Design?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var r = MessageBox.Show(this, $"Ndryshimet e {_view?.Title ?? _item?.Mark} nuk janë ruajtur. T'i ruaj para {what}?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (r == MessageBoxResult.Cancel) return;
-            if (r == MessageBoxResult.Yes) { Save(null, Go); return; }
+            if (r == MessageBoxResult.Yes) { Save(null, go); return; }
         }
-        Go();
+        go();
     }
 }

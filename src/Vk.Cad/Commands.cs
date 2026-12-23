@@ -33,31 +33,31 @@ public sealed class VkPlugin : IExtensionApplication
         try { McpBridge.Start(); } catch (System.Exception ex) { VkLog.Write("MCP", ex); }
         try { ClaudeLight.Start(); } catch (System.Exception ex) { VkLog.Write("DRITA", ex); }
         CheckPalette.OnOpen = Commands.ZoomToElement;
+        HostHooks();
         try { LiveEdit.Start(); } catch (System.Exception ex) { VkLog.Write("REDAKTORI", ex); }
         var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
         ed?.WriteMessage("\nVAEKU Armimi u ngarkua – skeda \"VAEKU Armimi\" në ribbon. Komandat: VKNDIHME.\n");
     }
     public void Terminate() { try { McpBridge.Stop(); } catch { } }
-}
 
-/// <summary>Gjendja e sesionit: projekti i ngarkuar, burimet, hekuri me dorë dhe zgjedhjet e fletëve.</summary>
-static class Session
-{
-    public static VkProject? Project;
-    public static string? RevitJson, MidasRaw, Folder;
-    public static Urim Rules = Urim.Default;
-    public static ManualFile Manual = new();
-    public static SheetOptions SheetOpt = new();
-    public static List<ElementCheck> Checks = new();
-    /// <summary>Ku është vizatuar çdo fletë në model space (kodi → origjina, formati) dhe marka → kodi.</summary>
-    public static readonly Dictionary<string, (P2 O, SheetFormat F)> SheetAt = new();
-    public static readonly Dictionary<string, string> SheetOfMark = new(StringComparer.OrdinalIgnoreCase);
-    public static readonly List<string> Log = new();
-    /// <summary>Kyçi i projektit: dritarja e komponentëve punon në sfond mbi një kopje dhe e merr/ndryshon projektin vetëm nën këtë kyç.</summary>
-    public static readonly object Gate = new();
-
-    public static string? ManualPath => Folder is null ? null : Path.Combine(Folder, "vk_manual.json");
-    public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
+    /// <summary>Dritaret (Vk.Ui) brenda AutoCAD-it: hapen si dritare AutoCAD-i, Design dërgon VKKOLONACAD / VKMURCAD.</summary>
+    static void HostHooks()
+    {
+        Host.Name = "AutoCAD";
+        Host.ShowModeless = w => Autodesk.AutoCAD.ApplicationServices.Application.ShowModelessWindow(w);
+        Host.Link = () => (ClaudeLight.On, ClaudeLight.On ? "Claude i lidhur" : "Claude i palidhur", "Claude Desktop përmes VkMcp (VKCLAUDE)");
+        Host.Design = (kind, marks, layouts) =>
+        {
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            if (doc is null) return Task.FromResult("Nuk ka vizatim të hapur në AutoCAD.");
+            string cmd = kind == Components.Columns ? "VKKOLONACAD" : "VKMURCAD";
+            string list = marks is null ? "" : string.Join(",", marks);
+            doc.SendStringToExecute($"{cmd} {(layouts ? "Po" : "Jo")} {list}\n", true, false, true);
+            return Task.FromResult($"U dërgua në AutoCAD ({cmd}): " + (marks is null
+                ? $"të gjitha fletët {Components.SheetType(kind)}"
+                : $"vetëm {string.Join(", ", marks)}") + " me ndryshimet dhe zgjedhjet e kësaj dritareje.");
+        };
+    }
 }
 
 public sealed class Commands
@@ -126,11 +126,25 @@ public sealed class Commands
             "\n  VKPRERJA     plani i prerjes nga shufrat 12 m (firo minimale), fleta K-PR-01" +
             "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
             "\n  VKPROVA      vetëprova: armimi, kontrolli dhe të gjitha fletët pa vizatuar; raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt" +
+            "\n  VKSTUDIO     hap Vaeku Studio, programin më vete (dritaret e armimit, eksporti DWG / DXF / PDF)" +
             "\n  VKSTIL / VKINFO / VKRIBBON\n");
     }
 
     [CommandMethod("VKRIBBON")] public void Ribbon() => Safe("VKRIBBON", RibbonCore);
     void RibbonCore() { VkRibbon.Build(); Ed.WriteMessage("\nSkeda VAEKU Armimi u rikrijua.\n"); }
+
+    /// <summary>Hap Vaeku Studio (programi më vete, te dosja Studio pranë pluginit) me projektin e ngarkuar këtu.</summary>
+    [CommandMethod("VKSTUDIO")] public void Studio() => Safe("VKSTUDIO", StudioCore);
+    void StudioCore()
+    {
+        var exe = Path.Combine(Path.GetDirectoryName(typeof(Commands).Assembly.Location) ?? "", "Studio", "VaekuStudio.exe");
+        if (!File.Exists(exe)) { Ed.WriteMessage($"\nVaeku Studio nuk u gjet te {exe}. Instalo versionin e fundit të VaekuCad.bundle.\n"); return; }
+        var si = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
+        if (Session.RevitJson is { } r) { si.ArgumentList.Add("--revit"); si.ArgumentList.Add(r); }
+        if (Session.MidasRaw is { } m) { si.ArgumentList.Add("--midas"); si.ArgumentList.Add(m); }
+        System.Diagnostics.Process.Start(si)?.Dispose();
+        Ed.WriteMessage("\nVaeku Studio po hapet. Fletët e tij vijnë këtu me \"Design → AutoCAD\".\n");
+    }
 
     [CommandMethod("VKSTIL")] public void Style() => Safe("VKSTIL", StyleCore);
     void StyleCore()
@@ -187,13 +201,7 @@ public sealed class Commands
     /// <summary>Pas ngarkimit: rregullat, hekuri me dorë, formatet; armimi dhe kontrolli; përmbledhja.</summary>
     internal void Prepare()
     {
-        var rulesFile = Session.Folder is null ? null : Path.Combine(Session.Folder, "vk_rregullat.json");
-        Session.Rules = Urim.LoadOrDefault(rulesFile);
-        Session.Manual = ManualFile.Load(Session.ManualPath);
-        Session.SheetOpt = LoadSheetOpt();
-        if (Session.Manual.Columns.Count > 0) Session.Log.Add($"Hekur me dorë: {Session.Manual.Columns.Count} specifikime nga vk_manual.json.");
-        Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
-        Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
+        Session.Prepare();
         Info();
         ComponentWindow.RefreshAll();
     }
@@ -779,18 +787,7 @@ public sealed class Commands
         return r.Status == PromptStatus.OK ? r.StringResult : null;
     }
 
-    internal static SheetOptions LoadSheetOpt()
-    {
-        var path = Session.SheetOptPath;
-        if (path is null || !File.Exists(path)) return new SheetOptions();
-        try { return JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(path), VkJson.Options) ?? new SheetOptions(); }
-        catch { return new SheetOptions(); }
-    }
-
-    internal static void SaveSheetOpt()
-    {
-        if (Session.SheetOptPath is { } path) File.WriteAllText(path, JsonSerializer.Serialize(Session.SheetOpt, VkJson.Options));
-    }
+    internal static void SaveSheetOpt() => Session.SaveSheetOpt();
 
     /// <summary>Vizaton fletët njëra pas tjetrës (fshin më parë ato me të njëjtin prefiks) dhe krijon layout-et.</summary>
     /// <summary>
@@ -799,40 +796,38 @@ public sealed class Commands
     /// </summary>
     internal static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts, double x0 = 0, ISet<string>? only = null)
     {
+        var pack = SheetPack.Make(sheets, prefix, Session.Project!.Info, y, x0, only, (code, ex) => VkLog.Write("fleta " + code, ex));
+        DrawPack(pack, layouts);
+    }
+
+    /// <summary>
+    /// Vizaton një paketë fletësh të ndërtuara (nga komandat e pluginit ose nga Vaeku Studio): fshin më parë fletët me të njëjtin
+    /// prefiks (paketa e pjesshme: vetëm të njëjtat kode) dhe i vendos aty ku thotë paketa; layout-et sipas dëshirës.
+    /// </summary>
+    internal static void DrawPack(SheetPack pack, bool layouts)
+    {
         var db = Doc.Database;
-        var placed = new List<(Sheet S, P2 O)>();
-        bool Want(Sheet s) => only is null || s.OwnedBy(only);
+        var placed = new List<PackSheet>();
+        foreach (var e in pack.Errors) Session.Log.Add($"GABIM: {e} – u kalua (detajet te {VkLog.PathText}).");
         using (Doc.LockDocument())
         {
             using (var tr = db.TransactionManager.StartTransaction())
             {
                 CadStyles.Ensure(db, tr);
                 var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
-                var codes = sheets.Where(Want).Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                int erased = only is null ? CadRenderer.Erase(tr, ms, prefix) : CadRenderer.EraseCodes(tr, ms, codes);
-                if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {(only is null ? prefix + "…" : string.Join(", ", codes))} të mëparshme.");
-                foreach (var k in Session.SheetAt.Keys.Where(k => only is null ? k.StartsWith(prefix) : codes.Contains(k)).ToList()) Session.SheetAt.Remove(k);
+                var codes = pack.Sheets.Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                int erased = pack.Partial ? CadRenderer.EraseCodes(tr, ms, codes) : CadRenderer.Erase(tr, ms, pack.Prefix);
+                if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {(pack.Partial ? string.Join(", ", codes) : pack.Prefix + "…")} të mëparshme.");
+                foreach (var k in Session.SheetAt.Keys.Where(k => pack.Partial ? codes.Contains(k) : k.StartsWith(pack.Prefix)).ToList()) Session.SheetAt.Remove(k);
                 var rnd = new CadRenderer(db, tr, ms);
-                double x = x0;
-                foreach (var s in sheets)
+                foreach (var s in pack.Sheets)
                 {
-                    var o = new P2(x, y);
-                    if (!Want(s)) { x += s.Format.W + 50; continue; }
                     VkLog.Write("HAPI", null, $"vizatoj {s.Code} ({s.Format.Name})");
-                    // një fletë që dështon nuk ndal të tjerat: shënohet në log dhe vazhdon
-                    Vk.Core.Drawing.Drawing dr;
-                    try { dr = s.Build(Session.Project!.Info); }
-                    catch (System.Exception ex)
-                    {
-                        VkLog.Write("fleta " + s.Code, ex);
-                        Session.Log.Add($"GABIM: fleta {s.Code} ({s.Title}) nuk u ndërtua: {ex.Message} – u kalua (detajet te {VkLog.PathText}).");
-                        continue;
-                    }
-                    rnd.Draw(dr, o, s.Code);
-                    placed.Add((s, o));
-                    Session.SheetAt[s.Code] = (o, s.Format);
+                    rnd.Draw(s.Drawing, s.Origin, s.Code);
+                    placed.Add(s);
+                    Session.SheetAt[s.Code] = (s.Origin, s.Format);
+                    if (pack.Prefix == "K-K-") foreach (var m in s.Owners) Session.SheetOfMark[m] = s.Code;
                     foreach (var w in s.Warnings) Session.Log.Add($"{s.Code}: {w}");
-                    x += s.Format.W + 50;
                 }
                 if (rnd.Skipped.Count > 0)
                     Session.Log.Add($"{rnd.Skipped.Count} elemente vizatimi u anashkaluan si të pavlefshme (p.sh. {rnd.Skipped[0]}); " +
@@ -841,10 +836,10 @@ public sealed class Commands
                 tr.Commit();
             }
             if (layouts)
-                foreach (var (s, o) in placed)
+                foreach (var s in placed)
                 {
                     VkLog.Write("HAPI", null, $"layout {s.Code}");
-                    try { CadLayouts.Create(db, s.Format, s.Code, o, Session.Log); }
+                    try { CadLayouts.Create(db, s.Format, s.Code, s.Origin, Session.Log); }
                     catch (System.Exception ex) { Session.Log.Add($"{s.Code}: layout-i dështoi ({ex.Message})."); }
                 }
         }

@@ -42,6 +42,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Vk.Core\Vk.Core.csproj" />
+    <ProjectReference Include="..\Vk.Ui\Vk.Ui.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- dritaret dhe sesioni janë te Vk.Ui (të përbashkëta me Vaeku Studio) -->
+    <Using Include="Vk.Ui" />
   </ItemGroup>
   <ItemGroup>
     <None Include="bundle\PackageContents.xml" CopyToOutputDirectory="PreserveNewest" />

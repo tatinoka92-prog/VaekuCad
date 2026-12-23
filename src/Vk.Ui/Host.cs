@@ -1,0 +1,33 @@
+using System.Windows;
+
+namespace Vk.Ui;
+
+/// <summary>
+/// Lidhjet e dritareve me programin që i mban: pluginu i AutoCAD-it ose Vaeku Studio. Dritaret nuk dinë asgjë për AutoCAD-in;
+/// gjithçka që i përket atij kalon nga këtu.
+/// </summary>
+public static class Host
+{
+    /// <summary>"AutoCAD" (pluginu) ose "Vaeku Studio".</summary>
+    public static string Name { get; set; } = "AutoCAD";
+
+    /// <summary>Hap dritaren pa e bllokuar programin (AutoCAD: ShowModelessWindow).</summary>
+    public static Action<Window> ShowModeless { get; set; } = w => w.Show();
+
+    /// <summary>Drita e parë lart djathtas: te pluginu Claude, te Vaeku Studio AutoCAD-i. Thirret çdo 2 s: duhet të jetë e shpejtë.</summary>
+    public static Func<(bool On, string Text, string Tip)> Link { get; set; } = () => (false, "", "");
+
+    /// <summary>Si ngarkohet projekti në këtë program (për mesazhet).</summary>
+    public static string LoadHint { get; set; } = "VKIMPORT / VKMIDAS";
+
+    /// <summary>
+    /// Design → AutoCAD: lloji (kolona/mur), markat (null = të gjitha), layout për çdo fletë. Kthen tekstin për shiritin poshtë.
+    /// </summary>
+    public static Func<string, IReadOnlyCollection<string>?, bool, Task<string>>? Design { get; set; }
+
+    /// <summary>
+    /// Eksporti i fletëve në skedar (DWG, DXF, PDF): lloji, markat (null = të gjitha), dritarja. Null = butoni nuk shfaqet
+    /// (në AutoCAD fletët dalin në vizatim).
+    /// </summary>
+    public static Func<Window, string, IReadOnlyCollection<string>?, Task<string>>? ExportSheets { get; set; }
+}

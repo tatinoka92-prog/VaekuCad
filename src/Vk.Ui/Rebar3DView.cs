@@ -7,7 +7,7 @@ using Vk.Core;
 using Vk.Core.Edit;
 using Grid = System.Windows.Controls.Grid;
 
-namespace Vk.Cad;
+namespace Vk.Ui;
 
 /// <summary>
 /// Skeda "3D" e dritares: shufrat e elementit (kolona në gjithë lartësinë, muri) me betonin gjysmë të tejdukshëm.

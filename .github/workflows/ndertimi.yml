@@ -1,5 +1,6 @@
 # Ndërton pluginin në Windows me çdo ndryshim në main dhe e boton si "latest":
-# https://github.com/tatinoka92-prog/VaekuCad/releases/tag/latest → VaekuCad.bundle.zip
+# https://github.com/tatinoka92-prog/VaekuCad/releases/tag/latest → VaekuCad.bundle.zip (me Vaeku Studio brenda) dhe VaekuStudio.zip
+# Botimi "prova" mban pamjet PNG të dritareve nga prova automatike (projektet demo).
 name: Ndërtimi (Windows)
 
 on:
@@ -36,6 +37,32 @@ jobs:
       - name: Ndërtimi i urës MCP (VkMcp.exe)
         run: dotnet build src/Vk.Mcp/Vk.Mcp.csproj -c Release
 
+      - name: Ndërtimi i Vaeku Studio
+        run: dotnet build src/Vk.Studio/Vk.Studio.csproj -c Release
+
+      - name: Prova e Vaeku Studio (demo, dritaret, eksportet)
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $d = "$PWD/out/prova"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          $p = Start-Process "$PWD/src/Vk.Studio/bin/Release/net8.0-windows/VaekuStudio.exe" -ArgumentList "--prova", "`"$d`"" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); "GABIM: prova nuk mbaroi për 10 minuta" | Add-Content "$d/prova.txt" }
+          Get-Content "$env:LOCALAPPDATA/VAEKU/VaekuStudio.log" -ErrorAction SilentlyContinue | Set-Content "$d/ditari.txt"
+          Get-Content "$d/prova.txt"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Pamjet e provës (botimi "prova")
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f out/prova/prova.txt ] || exit 0
+          gh release delete prova --yes --cleanup-tag || true
+          gh release create prova out/prova/*.png out/prova/*.txt --prerelease --target "$GITHUB_SHA" \
+            --title "Prova automatike e Vaeku Studio" --notes-file out/prova/prova.txt
+
       - name: Paketa VaekuCad.bundle
         shell: pwsh
         run: |
@@ -43,10 +70,18 @@ jobs:
           $b = "out/VaekuCad.bundle"
           New-Item -ItemType Directory -Force "$b/Contents" | Out-Null
           Copy-Item "$o/bundle/PackageContents.xml" $b
-          Copy-Item "$o/VaekuCad.dll", "$o/Vk.Core.dll" "$b/Contents"
+          Copy-Item "$o/VaekuCad.dll", "$o/Vk.Core.dll", "$o/Vk.Ui.dll" "$b/Contents"
           $m = "src/Vk.Mcp/bin/Release/net8.0"
           Copy-Item "$m/VkMcp.exe", "$m/VkMcp.dll", "$m/VkMcp.runtimeconfig.json", "$m/VkMcp.deps.json" "$b/Contents"
+          $s = "out/VaekuStudio"
+          New-Item -ItemType Directory -Force $s, "$b/Contents/Studio" | Out-Null
+          Copy-Item "src/Vk.Studio/bin/Release/net8.0-windows/*" $s -Recurse -Exclude *.pdb
+          Copy-Item "$s/*" "$b/Contents/Studio" -Recurse
+          foreach ($f in "Contents/VaekuCad.dll", "Contents/Vk.Core.dll", "Contents/Vk.Ui.dll", "Contents/VkMcp.exe", "Contents/Studio/VaekuStudio.exe", "Contents/Studio/ACadSharp.dll") {
+            if (-not (Test-Path "$b/$f")) { throw "Mungon te paketa: $f" }
+          }
           Compress-Archive -Path $b -DestinationPath out/VaekuCad.bundle.zip -Force
+          Compress-Archive -Path $s -DestinationPath out/VaekuStudio.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
@@ -59,6 +94,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest out/VaekuCad.bundle.zip --prerelease --target "$GITHUB_SHA" \
+          gh release create latest out/VaekuCad.bundle.zip out/VaekuStudio.zip --prerelease --target "$GITHUB_SHA" \
             --title "VAEKU Armimi – versioni i fundit" \
-            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Instalimi: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025."
+            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Instalimi: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025. Vaeku Studio është brenda paketës (komanda VKSTUDIO) dhe më vete te VaekuStudio.zip."

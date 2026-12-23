@@ -62,8 +62,9 @@ public sealed class SheetPack
     /// Ndërton fletët e zgjedhura (<paramref name="only"/> = çelësat ose markat; null = të gjitha) dhe i vendos në rreshtin e tyre,
     /// në të njëjtin vend si te vizatimi i plotë. Një fletë që dështon nuk ndal të tjerat: shënohet te <see cref="Errors"/>.
     /// </summary>
+    /// <param name="failed">Thirret me kodin e fletës dhe gabimin e plotë (për log-un me rreshtat e kodit).</param>
     public static SheetPack Make(IReadOnlyList<Sheet> sheets, string prefix, ProjectInfo info, double? y = null, double x0 = 0,
-                                 ICollection<string>? only = null)
+                                 ICollection<string>? only = null, Action<string, Exception>? failed = null)
     {
         var p = new SheetPack { Prefix = prefix, RowY = y ?? SheetRows.Of(prefix), Partial = only is not null };
         double x = x0;
@@ -76,6 +77,7 @@ public sealed class SheetPack
             try { d = s.Build(info); }
             catch (Exception ex)
             {
+                failed?.Invoke(s.Code, ex);
                 p.Errors.Add($"fleta {s.Code} ({s.Title}) nuk u ndërtua: {ex.GetBaseException().Message}");
                 continue;
             }

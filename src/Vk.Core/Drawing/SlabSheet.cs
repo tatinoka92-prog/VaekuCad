@@ -423,7 +423,7 @@ public static class SlabSheet
         d.Add(new Dim(M(0, -H), M(0, -H + c), 3.5, sc, Layers.Dim) { Shift = 2.5 });
         if (wall)
         {
-            d.Add(new Dim(M(0, 0), M(e, 0), Up * k + 4, sc, Layers.Dim));
+            if (e > 1) d.Add(new Dim(M(0, 0), M(e, 0), Up * k + 4, sc, Layers.Dim));   // muri në buzë të pllakës: pa kuotën "0"
             d.Add(new Dim(M(e, 0), M(e + t, 0), Up * k + 4, sc, Layers.Dim));
         }
         // etiketat: djathtas, të radhitura nga lart poshtë me largësi ≥ 4 mm; majtas vetëm U te skaji

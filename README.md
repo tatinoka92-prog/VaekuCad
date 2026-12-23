@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (277 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (324 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
 > Vetëprova kalon 13 demo × 5 zhvendosje (rrotullim 90°/23°/−37°, koordinata deri në 12 000 km) pa asnjë gabim.
 > **Nuk është provuar ende me një projekt të vërtetë brenda AutoCAD-it apo Revit-it.** Për provën e parë ndiq
 > **[TESTI_REAL.md](TESTI_REAL.md)**.
@@ -12,7 +12,9 @@ Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** d
 | Dosja | Çfarë ka |
 |---|---|
 | `src/Vk.Core` | Bërthama, pa AutoCAD: modeli, rregullat EC2/EC8, armimi i kolonave, kontrolli, prerja dhe vizatimi abstrakt i fletëve |
-| `src/Vk.Cad` | Pluginu i AutoCAD-it: komandat, ribbon-i, ikonat, paleta e kontrollit, stilet VK-* dhe vizatimi në DWG |
+| `src/Vk.Ui` | Dritaret e përbashkëta (WPF, pa AutoCAD): armimi i kolonave dhe mureve, fleta live, 3D, paneli, ikonat |
+| `src/Vk.Studio` | **Vaeku Studio** (`VaekuStudio.exe`): programi më vete, pa AutoCAD |
+| `src/Vk.Cad` | Pluginu i AutoCAD-it: komandat, ribbon-i, paleta e kontrollit, stilet VK-* dhe vizatimi në DWG |
 | `src/Vk.Mcp` | `VkMcp.exe`: ura MCP që lidh Claude Desktop / Claude Code me pluginun në AutoCAD (shih "Lidhja me Claude") |
 | `src/Vk.Export` | Eksporti i fletëve pa AutoCAD: DWG, DXF (ACadSharp, MIT) dhe PDF vektorial; `SheetPack` (paketa e fletëve, `.vkpack`) është te `Vk.Core` |
 | `src/Vk.Preview` | Mjet rreshti komandash që nxjerr fletët në SVG, plus `kontrolli.txt` dhe `prerja.txt`, pa AutoCAD |
@@ -47,10 +49,28 @@ dotnet test  tests\Vk.Core.Tests -c Release
 
 1. Krijo dosjen `%APPDATA%\Autodesk\ApplicationPlugins\VaekuCad.bundle\Contents`.
 2. Kopjo `src\Vk.Cad\bin\Release\net8.0-windows\bundle\PackageContents.xml` te `VaekuCad.bundle\`.
-3. Kopjo `VaekuCad.dll` dhe `Vk.Core.dll` nga `src\Vk.Cad\bin\Release\net8.0-windows\` te `VaekuCad.bundle\Contents\`.
+3. Kopjo `VaekuCad.dll`, `Vk.Core.dll` dhe `Vk.Ui.dll` nga `src\Vk.Cad\bin\Release\net8.0-windows\` te `VaekuCad.bundle\Contents\`.
 4. Rinis AutoCAD-in. Del skeda **VAEKU Armimi**.
 
 **Ngarkim i përkohshëm:** `NETLOAD` → `VaekuCad.dll`. Nëse ribbon-i nuk shfaqet, jep `VKRIBBON`.
+
+## Vaeku Studio (programi më vete)
+
+`VaekuStudio.exe` punon pa AutoCAD: hap projektin, tregon dritaret e armimit dhe nxjerr fletët. Vjen brenda bundle-it
+(`Contents\Studio`, komanda **VKSTUDIO**) dhe si `VaekuStudio.zip` te Releases → latest. Do .NET 8 Desktop Runtime, që
+instalohet me AutoCAD 2025.
+
+| Pjesa | Çfarë bën |
+|---|---|
+| Hap projektin | Merr nga MIDAS-i i hapur (API), `vk_cad.json` nga Revit, Revit + MIDAS, dosja raw e MIDAS-it, projekt demo, projektet e fundit; skedari mund të tërhiqet mbi dritare |
+| Kartat | Një kartë për çdo lloj fletësh që ka projekti (K-K, K-M, K-B, K-SP, K-S / K-TH, K-SH, K-RA, K-PI, K-ST) me sa elemente kalojnë dhe sa jo |
+| Hap armimin | Dritarja e kolonave dhe e mureve, e njëjta si te pluginu |
+| Eksporto | DWG, DXF ose PDF, për një lloj fletësh ose për të gjithë projektin në një skedar |
+| Vizato në AutoCAD | Fletët shkojnë në vizatimin e hapur, përmes pluginit (drita "AutoCAD i lidhur") |
+
+Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--prova dosja]`.
+`--prova` hap projektet demo, ruan pamjet e dritareve si PNG, eksporton gjithçka dhe del me 0 ose 1; e përdor CI-ja, dhe
+pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova).
 
 ## Lidhja me Claude (ura MCP)
 
@@ -97,6 +117,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_ramps` | armimi i rampave K-RA: një rampë në fletë (formati më i vogël horizontal), prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat (layout po/jo) |
 | `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
 | `draw_joists` | detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP), prerja tip 1:5, prerjet gjatë brinjëve 1:20, detajet 1:10, tabela e brinjëve, tabela e hekurit dhe plani i tipeve (layout po/jo) |
+| `draw_pack` | vizaton një paketë fletësh `.vkpack` të ndërtuar jashtë AutoCAD-it; e përdor Vaeku Studio për "Vizato në AutoCAD" |
 | `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`, `rampë:id`, `pishinë:id`, `traveta:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
 | `open_window` | hap në AutoCAD dritaren e komponentëve (`columns` / `walls`, me `mark` për elementin) dhe kthen listën me KALON / NUK KALON; asgjë nuk vizatohet pa DESIGN |
 | `move_block` | zhvendos me dorë një bllok të fletës së një elementi (`pamja`, `prerja1`…, `tabela`, `permbledhje`, `vendndodhja`, `nyja N1`…, `arkitra`) me `dx`/`dy` në mm letre; pa `block` kthen blloqet dhe pozicionet; `reset` i kthen në vend; ruhet në `vk_fletet.json` |
@@ -165,6 +186,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | MIDAS | `VKMIDAS` | Shkarkon tabelat nga MIDAS (API) |
 | Info | `VKINFO` | Përmbledhje: versioni (0.1.0+commit), numri i elementeve, rrotullimi dhe origjina e planit, betoni, çeliku, klasa, mbivendosja Ø20, formati |
 | Vetëprova | `VKPROVA` | Kalon projektin e ngarkuar (ose demon) nëpër armimin, kontrollin dhe të gjitha fletët pa vizatuar. Tregon fazën ose fletën që dështon, me rreshtin e kodit. Raporti ruhet te `%LOCALAPPDATA%\VAEKU\VKPROVA.txt`; për Claude-in është mjeti `self_test` |
+| Vaeku Studio | `VKSTUDIO` | Hap programin më vete me projektin e ngarkuar |
 | Stil | `VKSTIL` | Krijon shtresat VK-*, tekstet dhe kuotat VK-1-10 … VK-1-100 |
 
 **Paneli "Elementet"**

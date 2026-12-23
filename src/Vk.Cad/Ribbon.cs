@@ -45,6 +45,8 @@ public static class VkRibbon
         rc.Tabs.Add(tab);
 
         tab.Panels.Add(Panel("Claude", ClaudeLight.Button()));
+        tab.Panels.Add(Panel("Programi",
+            Big("Vaeku\nStudio", "VKSTUDIO", Icons.Sheet, "Hap Vaeku Studio, programin më vete, me projektin e ngarkuar: dritaret e armimit, eksporti në DWG / DXF / PDF. Fletët vijnë në këtë vizatim me \"Design → AutoCAD\".")));
 
         tab.Panels.Add(Panel("Të dhënat",
             Big("Merr nga\nMIDAS", "VKMIDAS", Icons.Midas, "Një klik: merr modelin nga MIDAS Gen NX i hapur (API) dhe e ngarkon."),

@@ -1,0 +1,86 @@
+using System.IO;
+using System.Windows;
+using Vk.Core.Drawing;
+using Vk.Core.Mcp;
+using Vk.Export;
+
+namespace Vk.Studio;
+
+/// <summary>Daljet e Vaeku Studio: fletët te AutoCAD-i i hapur ose në skedar DWG / DXF / PDF. Ndërtimi bëhet në sfond.</summary>
+static class Output
+{
+    static volatile bool _cadUp;
+
+    /// <summary>AutoCAD-i me pluginun është hapur (matur së fundi nga <see cref="Watch"/>).</summary>
+    public static bool CadUp => _cadUp;
+
+    /// <summary>Kontrollon lidhjen me AutoCAD-in çdo 3 s në një thread të vetin, që drita të mos e ngadalësojë dritaren.</summary>
+    public static void Watch()
+    {
+        var t = new Thread(() => { while (true) { _cadUp = CadClient.IsUp(); Thread.Sleep(3000); } }) { IsBackground = true, Name = "AutoCAD" };
+        t.Start();
+    }
+
+    public static (bool On, string Text, string Tip) Link() => _cadUp
+        ? (true, "AutoCAD i lidhur", "AutoCAD-i me pluginun VaekuCad është hapur: fletët dërgohen direkt në vizatim.")
+        : (false, "AutoCAD i palidhur", "Hape AutoCAD-in me pluginun VaekuCad për t'i dërguar fletët direkt. DWG, DXF dhe PDF dalin edhe pa AutoCAD.");
+
+    static List<SheetPack> Build(IReadOnlyList<SheetKind> kinds, ICollection<string>? only, List<string> log)
+    {
+        var packs = new List<SheetPack>();
+        foreach (var k in kinds)
+            try { packs.AddRange(Session.PacksOf(k, only, log, (code, ex) => VkLog.Write("fleta " + code, ex))); }
+            catch (Exception ex)
+            {
+                // një lloj që dështon nuk i ndal të tjerat
+                VkLog.Write("fletët " + k.Codes, ex);
+                packs.Add(new SheetPack { Prefix = k.Prefixes[0], Partial = true, Errors = { $"{k.Name} ({k.Codes}): {ex.GetBaseException().Message}" } });
+            }
+        return packs;
+    }
+
+    static HashSet<string>? Set(IReadOnlyCollection<string>? marks) => marks?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    static string Failed(IReadOnlyCollection<string> notes) =>
+        notes.Count == 0 ? "" : $" Kujdes, {notes.Count} nuk dolën: {string.Join("; ", notes.Take(3))}{(notes.Count > 3 ? "…" : "")}";
+
+    /// <summary>Dërgon fletët te AutoCAD-i i hapur (vetëm këto marka, ose të gjitha).</summary>
+    public static Task<string> ToCad(IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, bool layouts) => Task.Run(() =>
+    {
+        if (!CadClient.IsUp(connectMs: 1500))
+            return "AutoCAD-i nuk është i lidhur: hape me pluginun VaekuCad dhe një vizatim, ose përdor \"Eksporto\" për DWG.";
+        var packs = Build(kinds, Set(marks), new List<string>());
+        var errors = packs.SelectMany(p => p.Errors).ToList();
+        var send = packs.Where(p => p.Sheets.Count > 0).ToList();
+        if (send.Count == 0) return "Asnjë fletë për t'u vizatuar." + Failed(errors);
+        var (ok, text) = CadClient.Draw(send, layouts);
+        if (!ok) return text;
+        return $"U vizatuan në AutoCAD {send.Sum(p => p.Sheets.Count)} fletë ({string.Join(", ", send.Select(p => $"{p.Sheets.Count} {p.Prefix.TrimEnd('-')}"))})." + Failed(errors);
+    });
+
+    /// <summary>Shkruan fletët në skedarin e dhënë; formati nga prapashtesa.</summary>
+    public static Task<string> ToFile(string path, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks) => Task.Run(() =>
+    {
+        var packs = Build(kinds, Set(marks), new List<string>());
+        var errors = packs.SelectMany(p => p.Errors).ToList();
+        if (packs.All(p => p.Sheets.Count == 0)) return "Asnjë fletë për eksport." + Failed(errors);
+        var r = SheetExport.Write(path, packs, Session.Project?.Info.Object is { Length: > 0 } o ? o : "VAEKU");
+        return $"U ruajtën {r.Sheets} fletë: {r.Path}." + Failed(r.Notes);
+    });
+
+    /// <summary>Dialogu "Ruaj si" dhe eksporti. <paramref name="ext"/> = formati i parazgjedhur (dwg, dxf, pdf).</summary>
+    public static async Task<string> AskFile(Window owner, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, string ext, Action<string>? busy = null)
+    {
+        string what = kinds.Count == 1 ? kinds[0].Codes.Replace(", ", "_") : "PROJEKTI";
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Eksporto fletët", Filter = SheetExport.Filter, FilterIndex = ext switch { "dxf" => 2, "pdf" => 3, _ => 1 }, AddExtension = true,
+            FileName = $"VAEKU_{what}_{DateTime.Now:yyyyMMdd}",
+            InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dlg.ShowDialog(owner) != true) return "Eksporti u anulua.";
+        busy?.Invoke($"duke ndërtuar dhe ruajtur {Path.GetFileName(dlg.FileName)}…");
+        try { return await ToFile(dlg.FileName, kinds, marks); }
+        catch (IOException ex) { return $"Skedari nuk u ruajt ({ex.Message}). Nëse është i hapur në AutoCAD ose në lexuesin PDF, mbylle dhe provo sërish."; }
+    }
+}
