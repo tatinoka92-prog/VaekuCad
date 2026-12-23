@@ -15,9 +15,21 @@ namespace Vk.Studio;
 /// </summary>
 static class Prova
 {
-    public static int Run(Application app, string dir)
+    /// <summary>Edhe një gabim në nisje (para dritares) shkruhet te prova.txt.</summary>
+    public static int Start(string dir)
     {
         Directory.CreateDirectory(dir);
+        try { return Run(new Application { ShutdownMode = ShutdownMode.OnMainWindowClose }, dir); }
+        catch (Exception ex)
+        {
+            VkLog.Write("PROVA", ex);
+            File.WriteAllText(Path.Combine(dir, "prova.txt"), $"{Program.Name} {Program.Version}\nGABIM në nisje: {ex}\n", new UTF8Encoding(true));
+            return 1;
+        }
+    }
+
+    static int Run(Application app, string dir)
+    {
         var rep = new StringBuilder($"{Program.Name} {Program.Version}\n");
         int code = 0;
         void Fail(string s) { code = 1; rep.AppendLine("GABIM: " + s); }

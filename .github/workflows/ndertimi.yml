@@ -49,7 +49,7 @@ jobs:
           $p = Start-Process "$PWD/src/Vk.Studio/bin/Release/net8.0-windows/VaekuStudio.exe" -ArgumentList "--prova", "`"$d`"" -PassThru
           if (-not $p.WaitForExit(600000)) { $p.Kill(); "GABIM: prova nuk mbaroi për 10 minuta" | Add-Content "$d/prova.txt" }
           Get-Content "$env:LOCALAPPDATA/VAEKU/VaekuStudio.log" -ErrorAction SilentlyContinue | Set-Content "$d/ditari.txt"
-          Get-Content "$d/prova.txt"
+          Get-Content "$d/ditari.txt", "$d/prova.txt" -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { exit 1 }
 
       - name: Pamjet e provës (botimi "prova")

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -18,6 +19,8 @@ static class Program
     static int Main(string[] args)
     {
         VkLog.FileName = "VaekuStudio.log";
+        // numrat me pikë, si në fletë dhe në skedarët JSON, pavarësisht nga gjuha e Windows-it
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception ex) VkLog.Write("UNHANDLED", ex); };
         TaskScheduler.UnobservedTaskException += (_, e) => { VkLog.Write("SFONDI", e.Exception); e.SetObserved(); };
 
@@ -28,9 +31,9 @@ static class Program
         Host.ExportSheets = (owner, kind, marks) => Output.AskFile(owner, new[] { SheetKinds.Of(kind) }, marks, "dwg");
 
         var a = Args.Parse(args);
-        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         VkLog.Write("START", null, $"{Name} {Version}");
-        if (a.Prova is { } dir) return Prova.Run(app, dir);
+        if (a.Prova is { } dir) return Prova.Start(dir);
+        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
 
         app.DispatcherUnhandledException += (_, e) =>
         {

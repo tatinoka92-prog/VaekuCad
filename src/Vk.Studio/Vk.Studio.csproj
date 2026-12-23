@@ -10,6 +10,8 @@
     <Product>Vaeku Studio</Product>
     <AssemblyTitle>Vaeku Studio</AssemblyTitle>
     <Company>VAEKU</Company>
+    <!-- WPF kërkon kulturën "en-us" (Directory.Build.props e ka invariante për bërthamën): pa këtë programi nuk niset. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <Target Name="VkHiqUsingWinForms" BeforeTargets="GenerateGlobalUsings">
