@@ -695,7 +695,11 @@ public static partial class ColumnSheet
 
     // ------------------------------------------------------------------ pamja 1:50 / 1:75
 
-    /// <summary>Pamja tregon drejtimin ku ndryshon qendra e prerjes (reduktimi ekscentrik); përndryshe u.</summary>
+    /// <summary>
+    /// Drejtimi i pamjes (true = horizontalja e pamjes është v-ja e seksionit). Urimi: pamja tregon gjithmonë faqen e gjerë të
+    /// kolonës (40×60 → faqja 60). Përjashtime: kolona e pjerrët (rrafshi i pjerrësisë) dhe konsola (profili anash). Kolona katrore:
+    /// drejtimi ku ndryshon qendra e prerjes (reduktimi ekscentrik), përndryshe u.
+    /// </summary>
     public static bool ViewAlongV(ColumnStack s)
     {
         // kolona e pjerrët: pamja në rrafshin e pjerrësisë
@@ -703,6 +707,16 @@ public static partial class ColumnSheet
         // konsola: pamja anash saj (profili me daljen dhe fundin e pjerrët)
         var cbs = s.Storeys.SelectMany(t => t.Col.Corbels).ToList();
         if (cbs.Count > 0) return cbs.All(c => c.AlongY);
+        // faqja e gjerë: përmasa më e madhe e seksionit, e mesatarizuar me lartësinë e kateve
+        double hu = 0, hv = 0;
+        foreach (var t in s.Storeys)
+        {
+            var b = t.Sec.Bounds;
+            double h = Math.Max(t.Height, 1);
+            hu += b.W * h; hv += b.H * h;
+        }
+        double tot = Math.Max(s.Storeys.Sum(t => Math.Max(t.Height, 1)), 1);
+        if (Math.Abs(hv - hu) / tot > 1) return hv > hu;
         double du = s.Storeys.Max(t => Math.Abs(t.Sec.Bounds.Center.X)), dv = s.Storeys.Max(t => Math.Abs(t.Sec.Bounds.Center.Y));
         return dv > du + 1;
     }
@@ -846,11 +860,18 @@ public static partial class ColumnSheet
                 if (hi > 0.3) d.Add(new Dim(new P2(db, yk), new P2(hi + db, yk), 0, es, Layers.Dim));
             }
 
-            // shufrat brenda konturit (e para dhe e fundit e çdo bashkësie)
-            foreach (var set in st.Long)
-                foreach (var kk in new[] { 0, set.Count - 1 }.Distinct())
+            // shufrat brenda konturit: të gjitha shufrat e faqes së pamjes, në vendet e tyre si në prerje (shufrat e faqes së
+            // pasme që bien mbi to vizatohen një herë)
+            var seenX = new HashSet<long>();
+            foreach (var set in st.Long.OrderByDescending(x => x.Dia))
+                for (int kk = 0; kk < set.Count; kk++)
                 {
                     var pts = set.Curve.Select(q => { var l = s.Local(q + set.Offset(kk)); return new P2(Hz(l) * k + D(l.Z), Y(l.Z)); }).ToList();
+                    if (pts.Count < 2) continue;
+                    // vendi i shufrës: mesi i pjesës më të gjatë (trupi vertikal, jo këmba ose kthesa)
+                    int lm = 1;
+                    for (int m = 2; m < pts.Count; m++) if ((pts[m] - pts[m - 1]).Len > (pts[lm] - pts[lm - 1]).Len) lm = m;
+                    if (!seenX.Add((long)Math.Round((pts[lm].X + pts[lm - 1].X) / 2 * 5))) continue;
                     d.Add(new PLine(pts, false, Layers.Bar));
                 }
             // kapiteli: stafat me gjerësinë e tyre + në secilën anë shufra e pjerrët më afër rrafshit të pamjes, e vizatuar

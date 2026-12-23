@@ -67,6 +67,37 @@ public class ComponentWindowTests
     }
 
     [Fact]
+    public void Elevation_shows_the_wide_face_with_the_bars_of_that_face()
+    {
+        var p = Detailed(Demo.Build());
+        var r = R.For(p.Info);
+        var all = Columns.Stacks(p, r);
+        int seen = 0;
+        foreach (var g in Columns.Group(all).Where(x => x.Rep.Storeys.All(t => t.Sec.IsRect) && !x.Rep.Inclined
+                                                         && x.Rep.Storeys.All(t => t.Col.Corbels.Count == 0)).Take(6))
+        {
+            var b = g.Rep.Storeys[0].Sec.Bounds;
+            if (Math.Abs(b.W - b.H) < 1) continue;
+            bool along = ColumnSheet.ViewAlongV(g.Rep);
+            Assert.Equal(b.H > b.W, along);
+            // shufrat vertikale të katit të parë në pamje = shufrat e faqes së gjerë në prerje
+            var st = g.Rep.Storeys[0];
+            var ms = st.Col.Rebar.Where(x => x.Role == BarRole.Long).ToList();
+            var sec = ColumnSheet.Make(p, g, all, r, "K-K-99");
+            var bars = sec.Content.Items.OfType<PLine>().Where(x => x.Blk == "pamja" && x.Layer == Layers.Bar).ToList();
+            Assert.NotEmpty(bars);
+            int faceBars = g.Rep.Storeys[0].Long.SelectMany(set => Enumerable.Range(0, set.Count).Select(k =>
+            {
+                var l = g.Rep.Local(set.Curve[0] + set.Offset(k));
+                return Math.Round((along ? l.Y : l.X) / 5);
+            })).Distinct().Count();
+            var ns = ManualSpec.ParseLong(p.Chosen[ColumnDetailer.Kind + ":" + st.Col.Id]["gjatësor"], st.Sec.B, st.Sec.H);
+            if (ns is not null) { Assert.Equal(along ? ns.Ny : ns.Nx, faceBars); seen++; }
+        }
+        Assert.True(seen > 0);
+    }
+
+    [Fact]
     public void Deleted_block_is_saved_left_out_at_design_and_comes_back_with_reset()
     {
         var p = Detailed(Demo.Build());

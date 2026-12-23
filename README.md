@@ -623,6 +623,7 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
 
 - **Formati.**
   - `Auto` zgjedh fletën më të vogël që e mban përmbajtjen: A2 → A1 vertikal → A0 vertikal.
+  - Pamja e kolonës tregon gjithmonë faqen e gjerë (40×60 → faqja 60), me të gjitha shufrat vertikale të asaj faqeje, në vendet e tyre si në prerje. Përjashtim bëjnë kolona e pjerrët (rrafshi i pjerrësisë) dhe kolona me konsol (profili anash).
   - Shkallët shkojnë në çifte, që kolona dhe prerjet të jenë në harmoni: pamja 1:50 me prerjet 1:20 (ose 1:25). Kur kolona nuk nxë në lartësi, kalon në 1:75 me prerjet 1:20 ose 1:25. Pamja 1:100 përdoret vetëm në A0 vertikal.
   - Me `VKFLETA` (ose `set_sheet` nga Claude) zgjedh vetë formatin, shkallën e pamjes, shkallën e prerjeve dhe shkallën e detajeve (nyjet e kolonës, arkitrat): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M). Zgjedhja e elementit vlen para asaj të llojit të fletës. Zgjedhja ruhet në `vk_fletet.json`. Tani vlen për kolonat dhe muret (edhe nga dritarja e komponentëve); trarët, soletat dhe planet do ta marrin më vonë.
   - Kur përmbajtja nuk hyn në formatin e zgjedhur, pluginu të njofton.
