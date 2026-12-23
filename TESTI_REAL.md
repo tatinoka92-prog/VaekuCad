@@ -87,6 +87,37 @@ Shëno sa kolona, trarë, mure, soleta dhe themele raporton eksporti. Do t'i kra
    - `VkMcp.exe --test`;
    - pastaj kërkoji Claude-it `self_test` dhe `check`.
 
+## 4a. Prova e plotë e kolonave dhe e mureve
+
+Kjo është prova e parë që bëjmë me radhë: vetëm kolonat dhe muret. Pjesa tjetër (trarët, soletat, planet …) vjen pas saj.
+
+1. **Demo, para modelit real.** Në një vizatim të ri: `VKIMPORT` → `Demo`, pastaj `VKKOLONA` dhe `VKMUR`.
+   - K-K: pamja 1:50 zë gjithë lartësinë, prerjet 1:20 djathtas, **detajet e nyjeve 1:25** në shtyllën ngjitur me
+     shiritin e titullit (DETAJI I NYJËS N…, DETAJI I MAJËS N…). Emrat N1… duken edhe në pamje, brenda soletës.
+   - K-M: muri me derë ka **DETAJI I ARKITRAVËS A1** (1:25) me prerjen a-a; etiketa "arkitra … – detaji A1" në pamje.
+2. **Modeli real:** `VKIMPORT` → `Dyja` (ose `VKMIDAS`), `VKINFO`, `VKPROVA`.
+3. **`VKKONTROLLO`**: për kolonat dhe muret shiko KALON / NUK KALON dhe numrat e MIDAS-it (As,nev / As,vend).
+4. **`VKKOLONA`**. Për çdo fletë K-K shiko:
+   - kolonat e njëjta kanë një markë (K1, K2 …) dhe akset te titulli;
+   - shufrat kat për kat: çdo shufër del rreth 1 m mbi soletë, kthesa 1:6 vetëm nën soletë kur seksioni ndryshon;
+   - krehri i stafave dhe zonat (StØ8/10 te nyjet, StØ8/20 në mes);
+   - prerjet (një për çdo kat ose grup katesh), skicat e stafave dhe tabela ELEMENTI;
+   - detajet e nyjeve: a përputhen me pamjen (l0, 1:6, kthimi 90° te maja);
+   - formati: A2 për ndërtesat e zakonshme; më i madh vetëm kur kolona është shumë e lartë;
+   - mesazhet "Detajet e nyjeve … nuk nxënë" (nëse dalin, shëno fletën).
+5. **`VKMUR`**. Për çdo fletë K-M shiko:
+   - kafazi i ashensorit: pamja e çdo muri, prerjet në plan për çdo kat, elementet skajore me stafa të mbyllura;
+   - muret e bazamentit: fleta tip me prerjen e detajuar (izolimi, armimi);
+   - arkitrat mbi dyer: detaji A1, A2 … dhe prerja a-a.
+6. **Zgjedhja me dorë e fletës dhe e shkallës:** `VKFLETA` → shkruaj p.sh. `K1` → formati (p.sh. `A1V`) → pamja `75`
+   → prerjet `25` → detajet `50`. Pastaj `VKKOLONA` përsëri: fleta e K1 duhet të dalë në atë format dhe me ato shkallë.
+   Për muret: `VKFLETA` → `MURI 1` ose `K-M`. Me `Auto` hiqet zgjedhja.
+7. **Me Claude:** kërkoji "ndrysho fletën e K1 në A1V me detajet 1:50" (`set_sheet` me `detail_scale`), pastaj
+   `draw_columns`. Duhet të dalë njësoj si me `VKFLETA`.
+8. **Redaktimi:** `VKEDITO` → kliko një kolonë → ndrysho Ø ose hapin e stafave → shiko fletën dhe kontrollin.
+
+Për çdo problem dërgo foton e fletës me kodin e saj (p.sh. K-K-03) dhe `VaekuCad.log`.
+
 ## 5. Kur diçka nuk shkon
 
 Një element me të dhëna të çuditshme (kolonë, tra ose mur) tani kalohet me mesazhin `GABIM te …` dhe të tjerët
@@ -113,8 +144,11 @@ vazhdojnë. Edhe një fletë që nuk ndërtohet kalohet, dhe fletët e tjera viz
 | 4.3 VKPROVA me modelin | | |
 | VKKONTROLLO | | |
 | VKPLAN | | |
-| VKKOLONA | | |
-| VKMUR | | |
+| VKKOLONA (shufrat, stafat, prerjet) | | |
+| VKKOLONA (detajet e nyjeve) | | |
+| VKMUR (kafazi, bazamenti) | | |
+| VKMUR (arkitrat) | | |
+| VKFLETA / set_sheet (formati, shkallët) | | |
 | VKTRA | | |
 | VKSOLETE | | |
 | VKTHEMEL | | |

@@ -681,10 +681,14 @@ public sealed class Commands
         if (view is -1) return;
         int? sec = AskScale("\nShkalla e prerjeve", SheetOptions.SectionScales, curS);
         if (sec is -1) return;
-        var err = o.Set(mark, f, view, sec);
+        // detajet: nyjet e kolonës (K-K), arkitrat mbi dyer (K-M)
+        int? curD = mark.Length == 0 ? o.DetailScale : o.DetailPerMark.TryGetValue(mark, out var cd) ? cd : null;
+        int? det = AskScale("\nShkalla e detajeve (nyjet, arkitrat)", SheetOptions.DetailScales, curD);
+        if (det is -1) return;
+        var err = o.Set(mark, f, view, sec, det);
         if (err is not null) { Ed.WriteMessage($"\n{err}\n"); return; }
         SaveSheetOpt();
-        Ed.WriteMessage($"\nU ruajt{(Session.SheetOptPath is null ? "" : " në vk_fletet.json")}:\n{SheetOptText()}\nRigjenero me VKKOLONA / VKMURET.\n");
+        Ed.WriteMessage($"\nU ruajt{(Session.SheetOptPath is null ? "" : " në vk_fletet.json")}:\n{SheetOptText()}\nRigjenero me VKKOLONA / VKMUR.\n");
     }
 
     /// <summary>Pyet për një shkallë (Auto = 0); kthen −1 kur anulohet.</summary>
@@ -703,13 +707,15 @@ public sealed class Commands
     internal static string SheetOptText()
     {
         var o = Session.SheetOpt;
-        var keys = o.PerMark.Keys.Concat(o.ViewPerMark.Keys).Concat(o.SectionPerMark.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(k => k, NaturalComparer.Instance).ToList();
+        var keys = o.PerMark.Keys.Concat(o.ViewPerMark.Keys).Concat(o.SectionPerMark.Keys).Concat(o.DetailPerMark.Keys)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, NaturalComparer.Instance).ToList();
         var sb = new System.Text.StringBuilder();
-        string Line(string k, string? f, int? v, int? s) => $"  {k}: {f ?? "Auto"}, pamja {(v is int a ? $"1:{a}" : "Auto")}, prerjet {(s is int b ? $"1:{b}" : "Auto")}";
-        sb.AppendLine(Line("të gjitha kolonat", o.Format, o.ViewScale, o.SectionScale));
+        static string Sc(int? x) => x is int a ? $"1:{a}" : "Auto";
+        string Line(string k, string? f, int? v, int? s, int? d) => $"  {k}: {f ?? "Auto"}, pamja {Sc(v)}, prerjet {Sc(s)}, detajet {Sc(d)}";
+        static int? Get(Dictionary<string, int> m, string k) => m.TryGetValue(k, out var x) ? x : null;
+        sb.AppendLine(Line("të gjitha kolonat", o.Format, o.ViewScale, o.SectionScale, o.DetailScale));
         foreach (var k in keys)
-            sb.AppendLine(Line(k, o.PerMark.GetValueOrDefault(k), o.ViewPerMark.TryGetValue(k, out var v) ? v : null, o.SectionPerMark.TryGetValue(k, out var s) ? s : null));
+            sb.AppendLine(Line(k, o.PerMark.GetValueOrDefault(k), Get(o.ViewPerMark, k), Get(o.SectionPerMark, k), Get(o.DetailPerMark, k)));
         return sb.ToString().TrimEnd();
     }
 

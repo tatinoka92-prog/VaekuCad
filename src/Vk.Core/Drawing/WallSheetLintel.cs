@@ -13,6 +13,9 @@ public static partial class WallSheet
     /// <summary>Shkalla e detajit të arkitravës (pamja dhe prerja a-a); 50 kur 1:25 nuk nxë në fletë.</summary>
     public const int LintelScale = 25;
 
+    /// <summary>Shkalla e prerjes a-a të arkitrës: si pamja e detajit, por jo më e vogël se 1:25.</summary>
+    internal static int LintelSecScale(int ls) => ls > LintelScale ? LintelScale : ls;
+
     /// <summary>Arkitrat e një muri, kat për kat nga poshtë lart (vetëm dyert që kanë shufra arkitre).</summary>
     internal static List<LintelItem> Lintels(WallStack s, WallPlan pl, WallBook book)
     {

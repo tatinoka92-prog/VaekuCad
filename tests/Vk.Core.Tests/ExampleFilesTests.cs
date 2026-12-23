@@ -49,5 +49,9 @@ public class ExampleFilesTests
         Assert.Null(o.ViewFor("K-M", "MURI 1"));
         Assert.Equal(Formats.A1V, o.FormatFor("K-M", "MURI 1", "KAFAZI 1"));
         Assert.Equal(20, o.SectionFor("K-M", "KAFAZI 1"));
+        // shkalla e detajeve (nyjet e kolonës, arkitrat)
+        Assert.Equal(50, o.DetailFor("K-K", "K3"));
+        Assert.Null(o.DetailFor("K-K", "K1"));
+        Assert.Equal(25, o.DetailFor("K-M", "MURI 1"));
     }
 }

@@ -17,7 +17,7 @@ namespace Vk.Core.Drawing;
 /// Harmonia (Urimi): pamja dhe prerjet në raport 1:2.5–1:3 (pamja 1:50 ↔ prerjet 1:20, 1:75 ↔ 1:25), që as kolona të mos
 /// dalë e vogël, as prerjet të mëdha.
 /// </summary>
-public static class ColumnSheet
+public static partial class ColumnSheet
 {
     const double Gap = 8;
     /// <summary>Hapi i rreshtave të legjendës pranë prerjes (flluska Ø4 mm).</summary>
@@ -79,6 +79,61 @@ public static class ColumnSheet
             .SelectMany(es => fmts.Where(f => es < 100 || f.Name == Formats.A0V.Name || forced is not null || viewForced is not null)
                 .SelectMany(f => SecFor(es).SelectMany(sc => new[] { 0, 1 }.SelectMany(ti => new[] { 2, 0, 1 }.Select(mode => (f, mode, es, sc, ti))))))
             .ToArray();
+        // detajet e nyjeve (këmba, nyjet e kateve, maja): një për çdo tip, në shtyllën e lirë ngjitur me shiritin e titullit,
+        // nga lart poshtë (nuk e zmadhojnë fletën; kur nuk nxënë, paralajmërim dhe VKFLETA për format më të madh)
+        var jtypes = Joints(g, alongV).GroupBy(j => j.Sig).Select(x => x.ToList()).OrderByDescending(l => l.Max(j => j.Z)).ToList();
+        var jnames = jtypes.Select((_, i) => $"N{i + 1}").ToList();
+        // përparësia kur nuk nxënë të gjitha: nyjet e kateve (më të shpeshtat), maja, këmba
+        var jprio = Enumerable.Range(0, jtypes.Count)
+            .OrderBy(i => jtypes[i][0].Kind switch { JointKind.Mid => 0, JointKind.Top => 1, _ => 2 })
+            .ThenByDescending(i => jtypes[i].Count).ThenBy(i => i).ToList();
+        int? jForced = opt.DetailFor("K-K", g.Mark);
+        var jcache = new Dictionary<(int, int), Drawing>();
+        Drawing Det(int i, int ds)
+        {
+            if (!jcache.TryGetValue((i, ds), out var d)) jcache[(i, ds)] = d = JointDetail(jtypes[i][0], jnames[i], jtypes[i], ds);
+            return d;
+        }
+        // kthen shkallën e detajeve (0 = asnjë) dhe paralajmërimin kur disa nuk nxënë
+        int PlaceJoints(Drawing content, SheetFormat fmt, double ew, int es, Drawing elev, out string? warn)
+        {
+            warn = null;
+            if (jtypes.Count == 0) return 0;
+            var a = fmt.Area;
+            var within = new Box(a.MinX + ew + Gap, a.MinY, a.MaxX, a.MaxY);
+            var scales = jForced is int jf ? new[] { jf } : new[] { JointScale, 50 };
+            // radha: të gjitha në 1:25; pa këmbën (e dukshme edhe në pamje) në 1:25; të gjitha / pa këmbën në 1:50; pastaj
+            // më pak nyje sipas përparësisë
+            var req = jprio.Where(i => jtypes[i][0].Kind != JointKind.Base).ToList();
+            var order = new List<(List<int> Set, int Ds)>();
+            foreach (var ds in scales) { order.Add((jprio, ds)); if (req.Count < jprio.Count && req.Count > 0) order.Add((req, ds)); }
+            for (int keep = req.Count - 1; keep >= 1; keep--)
+                foreach (var ds in scales) order.Add((req.Take(keep).ToList(), ds));
+            foreach (var (set, ds) in order)
+            {
+                var subset = set.OrderBy(i => i).ToList();
+                {
+                    var map = new FreeMap(content, a, 2.5);
+                    var placed = new List<(Drawing D, P2 At)>();
+                    foreach (var i in subset)
+                    {
+                        var d = Det(i, ds); var e = d.Extents;
+                        if (!map.Find(e.W, e.H, within, out var at, rightAligned: true)) break;
+                        placed.Add((d, new P2(at.X - e.MinX, at.Y - e.MinY)));
+                        map.Occupy(new Box(at.X, at.Y, at.X + e.W, at.Y + e.H));
+                    }
+                    if (placed.Count < subset.Count) continue;
+                    foreach (var (d, at) in placed) content.Add(d, at);
+                    JointTags(content, g, subset.Select(i => (jnames[i], jtypes[i])).ToList(), elev, a, es, alongV);
+                    var miss = req.Except(subset).Select(i => jnames[i]).ToList();
+                    if (miss.Count > 0) warn = $"Detajet e nyjeve {string.Join(", ", miss)} nuk nxënë në fletë – me VKFLETA zgjidh një format më të madh.";
+                    return ds;
+                }
+            }
+            warn = $"Detajet e nyjeve nuk nxënë në fletë{(jForced is int f0 ? $" në 1:{f0}" : "")} – me VKFLETA zgjidh një format më të madh.";
+            return 0;
+        }
+
         Sheet? sheet = null;
         foreach (var (fmt, mode, es, sc, ti) in tries)
         {
@@ -96,14 +151,22 @@ public static class ColumnSheet
                            .Concat(corb.Select(cb => CorbelPlan(g, cb.St, cb.C, cb.No, corb.Count, r, sc, p.Info.CoverColumn))).ToList();
             var content = Layout(fmt, mode, ew, elev, cutY, rowCuts, rows, table, sum, key, out var why);
             if (why is null && !TitleBlock.NotesFit(fmt, notes)) why = "shënimet nuk nxënë në shiritin e titullit";
+            int jds = 0; string? jwarn = null;
+            if (why is null) jds = PlaceJoints(content, fmt, ew, es, elev, out jwarn);
+            var scs = new List<int> { es, sc };
+            if (jds > 0 && !scs.Contains(jds)) scs.Add(jds);
             sheet = new Sheet
             {
                 Code = code, Format = fmt, Content = content,
                 Title = $"ARMIMI I KOLONËS {g.Mark} ({where})",
-                Scales = $"1:{es}, 1:{sc}",
+                Scales = string.Join(", ", scs.Select(x => $"1:{x}")),
             };
             sheet.Notes.AddRange(notes);
-            if (why is null) return sheet;
+            if (why is null)
+            {
+                if (jwarn is not null) sheet.Warnings.Add(jwarn);
+                return sheet;
+            }
             sheet.Warnings.Clear();
             sheet.Warnings.Add($"{fmt.Name} 1:{es}/1:{sc}: {why}");
         }

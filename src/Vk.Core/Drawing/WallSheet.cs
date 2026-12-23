@@ -205,12 +205,13 @@ public static partial class WallSheet
             {
                 if (ls == 0 || myLint.Count == 0) return new();
                 if (!lintBlocks.TryGetValue(ls, out var l))
-                    lintBlocks[ls] = l = myLint.Select(g => LintelDetail(g.First(), lintNames[g.Key], g.Count(), book, ViewSide(a, s), ls)).ToList();
+                    lintBlocks[ls] = l = myLint.Select(g => LintelDetail(g.First(), lintNames[g.Key], g.Count(), book, ViewSide(a, s), ls, LintelSecScale(ls))).ToList();
                 return l;
             }
-            // radha: shkalla e pamjes, formati më i vogël, pastaj detaji 1:25 → 1:50 në të njëjtin format; pa detaj vetëm kur
-            // nuk nxë në asnjë format
-            int[][] lintPasses = myLint.Count > 0 ? new[] { new[] { LintelScale, 50 }, new[] { 0 } } : new[] { new[] { 0 } };
+            // formati vendoset nga pamja (fleta më e vogël që e nxë); detaji 1:25 → 1:50 hyn në atë format, përndryshe mbetet
+            // jashtë me paralajmërim (detaji nuk e zmadhon fletën)
+            int? dForced = opt.DetailFor("K-M", s.Mark, a.Mark);
+            int[] lintScales = dForced is int dfz ? new[] { dfz } : new[] { LintelScale, 50 };
             Sheet Make(SheetFormat f, int es, int nSecs, int ls = 0)
             {
                 if (elev is null || elevSc != es) { elev = Elevation(p, s, plans[s], book, es, ViewSide(a, s), core, r, lint[(WallStack)s], lintNames); elevSc = es; }
@@ -221,7 +222,7 @@ public static partial class WallSheet
                 var scs = new List<int> { es };
                 if (nSecs > 0) scs.Add(secSc);
                 if (ls > 0 && !scs.Contains(ls)) scs.Add(ls);
-                if (ls > 0 && !scs.Contains(LintelScale)) scs.Add(LintelScale);   // prerja a-a e arkitrës
+                if (ls > 0 && !scs.Contains(LintelSecScale(ls))) scs.Add(LintelSecScale(ls));   // prerja a-a e arkitrës
                 var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Scales = string.Join(", ", scs.Select(x => $"1:{x}")) };
                 if (why is not null) res0.Warnings.Add($"{f.Name} 1:{es}: {why}");
                 return res0;
@@ -230,25 +231,25 @@ public static partial class WallSheet
             var fForced = opt.FormatFor("K-M", s.Mark, a.Mark);
             int? vForced = opt.ViewFor("K-M", s.Mark, a.Mark);
             int lsUsed = 0;
-            foreach (var pass in lintPasses)
+            foreach (var es in vForced is int ve ? new[] { ve } : new[] { 50, 75 })
             {
-                foreach (var es in vForced is int ve ? new[] { ve } : new[] { 50, 75 })
+                foreach (var f in fForced is not null ? new[] { fForced } : new[] { Formats.A3V, Formats.A2, Formats.A1V, Formats.A0V })
                 {
-                    foreach (var f in fForced is not null ? new[] { fForced } : new[] { Formats.A3V, Formats.A2, Formats.A1V, Formats.A0V })
-                    {
-                        foreach (var ls in pass)
+                    sh = Make(f, es, 0, 0);
+                    lsUsed = 0;
+                    if (sh.Warnings.Count > 0) continue;
+                    if (myLint.Count > 0)
+                        foreach (var ls in lintScales)
                         {
-                            sh = Make(f, es, 0, ls);
-                            lsUsed = ls;
-                            if (sh.Warnings.Count == 0) break;
+                            var wl = Make(f, es, 0, ls);
+                            if (wl.Warnings.Count == 0) { sh = wl; lsUsed = ls; break; }
                         }
-                        if (sh!.Warnings.Count == 0) break;
-                    }
-                    if (sh!.Warnings.Count == 0) break;
+                    break;
                 }
                 if (sh!.Warnings.Count == 0) break;
             }
-            if (myLint.Count > 0 && lsUsed == 0) sh!.Warnings.Add("Detaji i arkitravës nuk nxë në fletën e murit.");
+            if (myLint.Count > 0 && lsUsed == 0)
+                sh!.Warnings.Add($"Detaji i arkitravës nuk nxë në fletën e murit{(dForced is int d0 ? $" në 1:{d0}" : "")} – me VKFLETA zgjidh një format më të madh.");
             if ((fForced is not null || vForced is not null) && sh!.Warnings.Count > 0)
                 sh.Warnings.Insert(0, $"Zgjedhja me dorë ({fForced?.Name}{(vForced is int v0 ? $" 1:{v0}" : "")}) nuk e nxë pamjen e {s.Mark} – zgjidh një format më të madh ose shkallë tjetër.");
             // muret jo-kafaz: prerjet në fletën e murit të fundit, sa nxënë pa e zmadhuar formatin

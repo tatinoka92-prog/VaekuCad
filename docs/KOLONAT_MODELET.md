@@ -327,6 +327,22 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
   - në mbivendosje stafat dendësohen sipas EC8 5.6.3(3)c dhe EC2 9.5.3(4), dhe kontrolli e verifikon;
   - pamja ka korsitë ○ ◐ me zinxhirin e copave, prerjet kanë simbolet e grupeve.
 
+## 4d. Detajet e nyjeve në fletën e kolonës (Urimi, dhjetor 2026)
+
+Si detaji i arkitravës te muret, çdo fletë K-K merr detajet e nyjeve, një për çdo tip:
+
+| Detaji | Çfarë tregon | Burimi |
+|--------|--------------|--------|
+| **DETAJI I NYJËS N…** | Kolona poshtë dhe sipër soletës: shufrat e katit poshtë me kthesën **1:6** nën soletë (vetëm kur seksioni ose Ø ndryshon), shufrat e katit sipër që fillojnë në soletë dhe mbivendosja **l0** mbi të; stafat në nyje dhe zonat me hapat ("StØ8/10"); ndryshimi i seksionit (p.sh. 40x60 → 40x50). | EC2 8.7.3, 9.5.3(5), EC8 5.4.3.3 ✓ |
+| **DETAJI I MAJËS N…** | Kati i fundit: shufrat me kthim **90°** në soletë, me gjatësinë e këmbës. | EC2 8.4, praktikë ✓ |
+| **DETAJI I KËMBËS N…** | Themeli: këmba e shufrave në themel. Del kur ka vend; nuk jep paralajmërim. | EC2 8.4, praktikë ◦ |
+
+- **Tipet:** nyjet me të njëjtin seksion poshtë e sipër, të njëjtat shufra për faqe (Ø, numri) dhe të njëjtën renditje hapash stafash janë një tip. Titulli tregon katet ("KATI 4 ÷ KATI 6 (3 nyje)").
+- **Shkalla:** 1:25. Kur nuk nxënë, kalojnë në 1:50 dhe pastaj hiqen sipas radhës: këmba, pastaj maja, pastaj nyjet me më pak kate. Me `VKFLETA` / `set_sheet` (`detail_scale`) zgjidhet 1:20, 1:25 ose 1:50.
+- **Vendi:** shtylla e lirë ngjitur me shiritin e titullit, nga lart poshtë. Fleta nuk zmadhohet; kur një nyje kati nuk nxë, del paralajmërimi "Detajet e nyjeve … nuk nxënë në fletë".
+- **Në pamje:** emri N1… shënohet brenda soletës (ose themelit) të çdo nyjeje.
+- **Nuk dalin** te kolonat e pjerrëta, me kapitel, çelik–beton, të zbrazëta, me spirale dhe te opsioni i Objektit D (mbivendosjet në mes të katit).
+
 ## 5. Modele që vijnë më vonë
 
 Të gjitha modelet e listës janë bërë. Mbetet të lexohen konsolat dhe kapitelet drejtpërdrejt nga eksporti i Revit-it.

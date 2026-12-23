@@ -1,11 +1,13 @@
 // vk_fletet.json – formati dhe shkallët e fletëve me dorë (VKFLETA / set_sheet e shkruajnë vetë).
-// format: Auto, A3V, A2, A1V, A0V, A3, A2H, A1, A0;  viewScale: 50, 75, 100;  sectionScale: 10, 20, 25 (null = automatike).
-// Pa markë vlejnë për të gjitha kolonat; perMark / viewPerMark / sectionPerMark për një element (K1, MURI 1, KAFAZI 1)
-// ose për një lloj flete (K-K, K-M). Zgjedhja e elementit vlen para asaj të llojit të fletës.
+// format: Auto, A3V, A2, A1V, A0V, A3, A2H, A1, A0;  viewScale: 50, 75, 100;  sectionScale: 10, 20, 25;
+// detailScale: 20, 25, 50 – detajet e nyjeve të kolonës (K-K) dhe të arkitrave (K-M) (null = automatike: 1:25, 1:50 kur nuk nxë).
+// Pa markë vlejnë për të gjitha kolonat; perMark / viewPerMark / sectionPerMark / detailPerMark për një element (K1, MURI 1,
+// KAFAZI 1) ose për një lloj flete (K-K, K-M). Zgjedhja e elementit vlen para asaj të llojit të fletës.
 {
   "format": "A2",
   "sectionScale": 10,
   "perMark": { "K3": "A1V", "K-M": "A1V" },
   "viewPerMark": { "K3": 75 },
-  "sectionPerMark": { "KAFAZI 1": 20 }
+  "sectionPerMark": { "KAFAZI 1": 20 },
+  "detailPerMark": { "K3": 50, "K-M": 25 }
 }

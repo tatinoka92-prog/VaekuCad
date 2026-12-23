@@ -33,7 +33,8 @@ public class SheetTests(ITestOutputHelper output)
     public void ElevationScaleIsFixedAndTheHeightPicksTheSheet(int floors, string format)
     {
         var sh = DemoSheets(floors);
-        Assert.All(sh, s => Assert.Equal("1:50, 1:20", s.Scales));
+        // pamja 1:50 dhe prerjet 1:20; detajet e nyjeve (kur nxënë) shtojnë 1:25
+        Assert.All(sh, s => Assert.Matches(@"^1:50, 1:20(, 1:25)?$", s.Scales));
         Assert.All(sh, s => Assert.Equal(format, s.Format.Name));
     }
 
@@ -104,15 +105,17 @@ public class SheetTests(ITestOutputHelper output)
         var s = Pipeline.ColumnSheets(p, Urim.Default, log, 1)[0];
         var texts = s.Content.Items.OfType<Text>().ToList();
         var lanes = texts.Where(t => t.S.Contains(" L=") && Math.Abs(t.Rot) > 1).ToList();
-        var comb = texts.Where(t => t.S.StartsWith("StØ8/") && Math.Abs(t.Rot) > 1).ToList();
+        // krehri i pamjes (detajet e nyjeve djathtas kanë etiketat e veta)
+        double xLanes = lanes.Max(t => t.At.X);
+        var comb = texts.Where(t => t.S.StartsWith("StØ8/") && Math.Abs(t.Rot) > 1 && t.At.X < xLanes).ToList();
         Assert.Contains(comb, t => t.S == "StØ8/10");
         Assert.Contains(comb, t => t.S == "StØ8/20");
         Assert.True(comb.Max(t => t.At.X) < lanes.Min(t => t.At.X), "krehri duhet të jetë midis kolonës dhe korsive");
         Assert.DoesNotContain(texts, t => t.S.EndsWith("grupet e vertikaleve"));
         // zinxhiri djathtas korsive: mbivendosja mbi soletë 100–110 cm në çdo kat përveç të fundit
         double xl = lanes.Max(t => t.At.X);
-        var chain = s.Content.Items.OfType<Dim>().Where(d => Math.Abs(d.A.X - d.B.X) < 0.01 && d.A.X > xl).ToList();
-        var laps = chain.Where(d => int.Parse(d.Value) is >= 100 and <= 110).ToList();
+        var chain = s.Content.Items.OfType<Dim>().Where(d => Math.Abs(d.A.X - d.B.X) < 0.01 && d.A.X > xl && d.A.X < xl + 15).ToList();
+        var laps = chain.Where(d => int.TryParse(d.Value, out var v) && v is >= 100 and <= 110).ToList();
         Assert.Equal(6, laps.Count);   // 7 kate → 6 mbivendosje
         // shufrat e ndjekura kat për kat: asnjë copë e grupeve (pa mbivendosje në mes të kolonës)
         Assert.DoesNotContain(p.Elements.Where(e => e.Cat == Cat.Column).SelectMany(e => e.Rebar), x => x.Group > 0);

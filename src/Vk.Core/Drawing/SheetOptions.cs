@@ -11,6 +11,8 @@ public sealed class SheetOptions
     public int? SectionScale { get; set; }
     /// <summary>Shkalla e pamjes (kolonat/muret 50, 75, 100); null = automatike (fleta më e vogël që e nxë).</summary>
     public int? ViewScale { get; set; }
+    /// <summary>Shkalla e detajeve (nyjet e kolonës, arkitrat: 20, 25, 50); null = automatike (1:25, 1:50 kur nuk nxë).</summary>
+    public int? DetailScale { get; set; }
     /// <summary>
     /// Formati për një element ("K1" → "A1V", "KAFAZI 1" → "A1V") ose për një lloj flete ("K-M" → "A1V"). Formati, shkallët
     /// <see cref="Format"/>, <see cref="ViewScale"/>, <see cref="SectionScale"/> pa markë vlejnë vetëm për kolonat (K-K).
@@ -20,6 +22,8 @@ public sealed class SheetOptions
     public Dictionary<string, int> ViewPerMark { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Shkalla e prerjeve për një element ose lloj flete (si <see cref="PerMark"/>).</summary>
     public Dictionary<string, int> SectionPerMark { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Shkalla e detajeve për një element ose lloj flete (si <see cref="PerMark"/>).</summary>
+    public Dictionary<string, int> DetailPerMark { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static SheetOptions Auto { get; } = new();
 
@@ -37,6 +41,7 @@ public sealed class SheetOptions
     }
     public int? ViewFor(string sheet, params string[] marks) => Pick(ViewPerMark, sheet, marks) ?? (sheet == "K-K" ? ViewScale : null);
     public int? SectionFor(string sheet, params string[] marks) => Pick(SectionPerMark, sheet, marks) ?? (sheet == "K-K" ? SectionScale : null);
+    public int? DetailFor(string sheet, params string[] marks) => Pick(DetailPerMark, sheet, marks) ?? (sheet == "K-K" ? DetailScale : null);
     static int? Pick(Dictionary<string, int> d, string sheet, string[] marks)
     {
         foreach (var m in marks.Append(sheet)) if (m.Length > 0 && d.TryGetValue(m, out var v) && v > 0) return v;
@@ -47,7 +52,7 @@ public sealed class SheetOptions
     /// Vendos zgjedhjen për një markë ose lloj flete (bosh = të gjitha kolonat). "Auto" / 0 / null fshin zgjedhjen.
     /// Kthen gabimin kur formati ose shkalla nuk njihen.
     /// </summary>
-    public string? Set(string? key, string? format, int? view, int? section)
+    public string? Set(string? key, string? format, int? view, int? section, int? detail = null)
     {
         key = (key ?? "").Trim();
         if (format is not null)
@@ -71,11 +76,18 @@ public sealed class SheetOptions
             if (key.Length == 0) SectionScale = c == 0 ? null : c;
             else if (c == 0) SectionPerMark.Remove(key); else SectionPerMark[key] = c;
         }
+        if (detail is int dt)
+        {
+            if (dt != 0 && !DetailScales.Contains(dt)) return $"Shkalla e detajeve 1:{dt} nuk lejohet (1:{string.Join(", 1:", DetailScales)}).";
+            if (key.Length == 0) DetailScale = dt == 0 ? null : dt;
+            else if (dt == 0) DetailPerMark.Remove(key); else DetailPerMark[key] = dt;
+        }
         return null;
     }
 
     public static readonly int[] ViewScales = { 50, 75, 100 };
     public static readonly int[] SectionScales = { 10, 20, 25 };
+    public static readonly int[] DetailScales = { 20, 25, 50 };
 
     public static SheetFormat? Parse(string? name) =>
         (name ?? "").Trim().ToUpperInvariant().Replace(" ", "").Replace("VERTIKAL", "V").Replace("HORIZONTAL", "H") switch

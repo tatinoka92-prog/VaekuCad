@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (269 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (272 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
 > Vetëprova kalon 13 demo × 5 zhvendosje (rrotullim 90°/23°/−37°, koordinata deri në 12 000 km) pa asnjë gabim.
 > **Nuk është provuar ende me një projekt të vërtetë brenda AutoCAD-it apo Revit-it.** Për provën e parë ndiq
 > **[TESTI_REAL.md](TESTI_REAL.md)**.
@@ -97,7 +97,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
 | `draw_joists` | detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP), prerja tip 1:5, prerjet gjatë brinjëve 1:20, detajet 1:10, tabela e brinjëve, tabela e hekurit dhe plani i tipeve (layout po/jo) |
 | `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`, `rampë:id`, `pishinë:id`, `traveta:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
-| `set_sheet` | zgjedh me dorë formatin dhe shkallët (pamja 1:50/75/100, prerjet 1:10/20/25) për një element ose lloj flete (K-K, K-M); `Auto` / 0 e fshin; ruhet në `vk_fletet.json` |
+| `set_sheet` | zgjedh me dorë formatin dhe shkallët (pamja 1:50/75/100, prerjet 1:10/20/25, detajet 1:20/25/50) për një element ose lloj flete (K-K, K-M); `Auto` / 0 e fshin; ruhet në `vk_fletet.json` |
 | `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
 | `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
 | `read_log` | rreshtat e fundit të `%LOCALAPPDATA%\VAEKU\VaekuCad.log` |
@@ -200,7 +200,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Ikona | Komanda | Çfarë bën |
 |---|---|---|
 | Prerja | `VKPRERJA` | Plani i prerjes nga shufrat 12 m: fleta K-PR-01 dhe `prerja.txt` |
-| Fleta | `VKFLETA` | Formati i fletës dhe shkallët (pamja, prerjet): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M) |
+| Fleta | `VKFLETA` | Formati i fletës dhe shkallët (pamja, prerjet, detajet e nyjeve/arkitrave): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M) |
 
 `VKNDIHME` jep listën e komandave në rreshtin e komandave.
 
@@ -584,12 +584,13 @@ Në projektin demo, firoja doli 95 kg (0.8%).
 - **Formati.**
   - `Auto` zgjedh fletën më të vogël që e mban përmbajtjen: A2 → A1 vertikal → A0 vertikal.
   - Shkallët shkojnë në çifte, që kolona dhe prerjet të jenë në harmoni: pamja 1:50 me prerjet 1:20 (ose 1:25). Kur kolona nuk nxë në lartësi, kalon në 1:75 me prerjet 1:20 ose 1:25. Pamja 1:100 përdoret vetëm në A0 vertikal.
-  - Me `VKFLETA` (ose `set_sheet` nga Claude) zgjedh vetë formatin, shkallën e pamjes dhe shkallën e prerjeve: për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M). Zgjedhja e elementit vlen para asaj të llojit të fletës. Zgjedhja ruhet në `vk_fletet.json`. Tani vlen për kolonat dhe muret; trarët, soletat dhe planet do ta marrin me dritaren e komponentëve.
+  - Me `VKFLETA` (ose `set_sheet` nga Claude) zgjedh vetë formatin, shkallën e pamjes, shkallën e prerjeve dhe shkallën e detajeve (nyjet e kolonës, arkitrat): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M). Zgjedhja e elementit vlen para asaj të llojit të fletës. Zgjedhja ruhet në `vk_fletet.json`. Tani vlen për kolonat dhe muret; trarët, soletat dhe planet do ta marrin me dritaren e komponentëve.
   - Kur përmbajtja nuk hyn në formatin e zgjedhur, pluginu të njofton.
 - **Faqosja e fletës së kolonës (K-K): rrjet i balancuar.**
   - Shtylla majtas: pamja e kolonës lart. Tabela ELEMENTI është poshtë saj, kështu shtylla mbushet nga lart deri poshtë. Kur kolona është shumë e lartë, pamja zë gjithë lartësinë dhe ELEMENTI kalon djathtas.
   - Pamja tregon kuotat, soletën, kapitelin/pllakën, shufrat sipas kateve në korsi, zonat e stafave dhe shenjat e prerjeve. Te grupi i kateve, shenja e prerjes vihet në katin e mesit.
   - Shtylla djathtas: prerjet nga lart poshtë, të shpërndara njëtrajtësisht në gjithë lartësinë, që hapësira e lirë të ndahet barabar.
+  - **Detajet e nyjeve** (si detaji i arkitravës te muret): në shtyllën e lirë ngjitur me shiritin e titullit, nga lart poshtë, 1:25 (1:50 kur 1:25 nuk nxë). Një detaj për çdo tip: **DETAJI I NYJËS N…** (kolona poshtë dhe sipër soletës: kthesa 1:6 nën soletë, l0, stafat në nyje, ndryshimi i seksionit), **DETAJI I MAJËS** (kthimi 90° në soletën e fundit) dhe **DETAJI I KËMBËS** (këmba në themel, kur ka vend). Nyjet me të njëjtin beton, shufra dhe hapa stafash janë një tip ("KATI 4 ÷ KATI 6 (3 nyje)"); emri N1… shënohet edhe në pamje, brenda soletës. Detajet nuk e zmadhojnë fletën: kur nuk nxënë, fleta jep paralajmërim dhe me `VKFLETA` zgjedh një format më të madh.
     - Pranë çdo prerjeje: skicat e stafave **në të njëjtën shkallë me prerjen**, me krahët e kuotuar në cm, grepin dhe "(n) StØ8 L=…".
     - Në prerje: shufrat si pika, legjenda dhe "StØd/hapat".
   - Rreshti i fundit djathtas: TABELA PËRMBLEDHËSE | VENDNDODHJA.
