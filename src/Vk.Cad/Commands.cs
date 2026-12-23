@@ -200,19 +200,19 @@ public sealed class Commands
     void MidasCore()
     {
         var set = VkSettings.Load();
-        string? env = set.MidasEnv is { } e0 && File.Exists(e0) ? e0 : null;
-        if (env is null && Environment.GetEnvironmentVariable("MAPI_KEY") is null)
+        var tried = new List<string>();
+        string? env = VkSettings.FindKey(set.MidasEnv, tried);
+        if (env is null)
         {
-            Ed.WriteMessage("\nPo kërkoj çelësin e MIDAS-it (midas_api_tools\\.env)…");
-            env = VkSettings.FindEnv();
-            if (env is null)
-            {
-                var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nNuk e gjeta. Zgjidh .env me MAPI_KEY (një herë, pastaj mbahet mend)") { Filter = "env (*.env;*.*)|*.env;*.*" });
-                if (r.Status != PromptStatus.OK) return;
-                env = r.StringResult;
-            }
-            set.MidasEnv = env; set.Save();
+            Ed.WriteMessage("\nNuk e gjeta çelësin e MIDAS-it (rresht MAPI_KEY=…)" +
+                            (tried.Count > 0 ? " te:\n  " + string.Join("\n  ", tried) : " (asnjë midas_api_tools\\.env ose keys.txt).") );
+            var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh skedarin me MAPI_KEY (një herë, pastaj mbahet mend)") { Filter = "env (*.env;*.txt;*.*)|*.env;*.txt;*.*" });
+            if (r.Status != PromptStatus.OK) return;
+            env = r.StringResult;
+            if (MidasSource.KeyIn(env) is null) { Ed.WriteMessage($"\nTe {env} nuk ka rresht MAPI_KEY=… (çelësi nuk u shfaq).\n"); return; }
         }
+        if (env.Length == 0) env = null;
+        else if (!string.Equals(env, set.MidasEnv, StringComparison.OrdinalIgnoreCase)) { set.MidasEnv = env; set.Save(); }
         var raw = set.MidasRaw ?? VkSettings.DefaultRaw;
         Ed.WriteMessage($"\nPo marr modelin nga MIDAS-i…");
         List<string> got;

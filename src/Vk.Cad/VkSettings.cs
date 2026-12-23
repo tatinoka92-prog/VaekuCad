@@ -39,8 +39,31 @@ public sealed class VkSettings
     /// Kërkon .env te një dosje "midas_api_tools" në Dokumentet, Desktop dhe dosjen e përdoruesit
     /// (deri në 4 nivele thellë). Kthen rrugën e parë që gjen, ose null.
     /// </summary>
-    public static string? FindEnv()
+    public static string? FindEnv() => FindEnvAll().FirstOrDefault();
+
+    /// <summary>
+    /// Skedari i parë që ka vërtet çelësin e MIDAS-it: i mbajturi mend, pastaj çdo midas_api_tools\.env që gjendet,
+    /// pastaj keys.txt te dosja e përdoruesit / Dokumentet. "" = çelësi është te variabli MAPI_KEY. null = asnjë.
+    /// <paramref name="tried"/> merr skedarët e parë (vetëm rrugët, jo çelësin) për mesazhin e gabimit.
+    /// </summary>
+    public static string? FindKey(string? remembered, List<string> tried)
     {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var cands = new List<string>();
+        if (remembered is { Length: > 0 }) cands.Add(remembered);
+        cands.AddRange(FindEnvAll());
+        cands.Add(Path.Combine(home, "keys.txt"));
+        cands.Add(Path.Combine(docs, "keys.txt"));
+        cands = cands.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        tried.AddRange(cands);
+        return Vk.Core.Sources.MidasSource.KeyFile(cands);
+    }
+
+    /// <summary>Të gjitha midas_api_tools\.env që gjenden (rendi: Dokumentet, Desktop, dosja e përdoruesit, C:\VAEKU).</summary>
+    public static List<string> FindEnvAll()
+    {
+        var found = new List<string>();
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var roots = new[]
         {
@@ -61,7 +84,7 @@ public sealed class VkSettings
                 if (Path.GetFileName(dir).Equals("midas_api_tools", StringComparison.OrdinalIgnoreCase))
                 {
                     var env = Path.Combine(dir, ".env");
-                    if (File.Exists(env)) return env;
+                    if (File.Exists(env) && !found.Contains(env, StringComparer.OrdinalIgnoreCase)) found.Add(env);
                 }
                 if (depth >= 4) continue;
                 IEnumerable<string> subs;
@@ -74,6 +97,6 @@ public sealed class VkSettings
                 }
             }
         }
-        return null;
+        return found;
     }
 }

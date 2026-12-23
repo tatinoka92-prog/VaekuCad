@@ -418,7 +418,8 @@ public static class Checker
         if (st.Stirrups.Count == 0)
             ec.Lines.Add(new("Stafat", "EC2 9.5.3", "mungojnë", "stafa të mbyllura", false, "vendos stafa të mbyllura"));
         else
-            StirrupLines(ec, s, i, st, r, dMin, dMax, dst, cover, bars.Select(b => (b.At, b.Dia)).ToList());
+            StirrupLines(ec, s, i, st, r, dMin, dMax, dst, cover, bars.Select(b => (b.At, b.Dia)).ToList(),
+                         st.JointDepth > 0 && Capacity.Sides(p, s, st).Count > 0);
             CapacityLines(p, ec, s, i, r, bars.Select(b => (b.At, b.Dia)).ToList(), dst, dMax, cover);
             JointLines(p, ec, s, i, r, dst, dMax, cover);
 
@@ -850,8 +851,9 @@ public static class Checker
             ec.Lines.Add(new($"NEd ≤ Npl,Rd (NEd = {q.NEd:0} kN)", "EN 1994-1-1 6.7.3.2", $"{q.NEd:0} kN", $"≤ {nplRd:0} kN", q.NEd <= nplRd + 1,
                 "rrit profilin ose prerjen"));
     }
+    /// <param name="joint">nyja tra–kolonë kontrollohet më vete (JointLines): hapat brenda nyjes nuk numërohen te zona kritike</param>
     static void StirrupLines(ElementCheck ec, ColumnStack s, int i, Storey st, Urim r, double dMin, double dMax, int dst, double cover,
-                             IReadOnlyList<(P2 At, double Dia)> bars)
+                             IReadOnlyList<(P2 At, double Dia)> bars, bool joint = false)
     {
         double dmin = Math.Max(6, dMax / 4);
         if (r.Class == Ductility.DCH) dmin = Math.Max(dmin, 0.4 * dMax);   // EC8 5.5.3.2.2(12)a
@@ -891,6 +893,7 @@ public static class Checker
         for (int k = 1; k < zs.Count; k++)
         {
             double g = (zs[k] - zs[k - 1]) / ct, m = (zs[k] + zs[k - 1]) / 2;
+            if (joint && zs[k - 1] >= st.Z1 - st.JointDepth - 1) continue;      // brenda nyjes: EC8 5.4.3.3 (JointLines)
             vMax = Math.Max(vMax, zs[k] - zs[k - 1]);
             bool crit = all || m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr;
             double lim = crit ? sc : scl;

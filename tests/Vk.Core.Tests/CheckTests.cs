@@ -26,6 +26,27 @@ public class CheckTests
     }
 
     [Fact]
+    public void Columns_with_d18_keep_the_critical_spacing_below_8_dbL_even_with_the_doubled_joint_spacing()
+    {
+        // Ø18: 8·dbL = 144 mm → Ø8/12.5 në zonën kritike; nyja me trarë nga 4 anët lejon hapin e dyfishuar ≤ 150 mm
+        // (EC8 5.4.3.3(2)), por ai nuk duhet të zbresë nën faqen e traut (kontrolli i plotë: "150 mm > 144 mm")
+        var p = Demo.Build();
+        // trarë 40x70: ≥ 3/4 e faqes së kolonës 50x50 → nyje "nga 4 anët"; (700 − 50)/150 nuk del e plotë
+        foreach (var bm in p.Of(Cat.Beam)) { bm.B = 400; bm.H = 700; }
+        var r = Urim.Default.For(p.Info);
+        r.ColumnDia = new[] { 18 };
+        Pipeline.Detail(p, r, new List<string>());
+        var ch = Checker.Run(p, r).Where(c => c.Cat == Cat.Column).ToList();
+        Assert.NotEmpty(ch);
+        var crit = ch.SelectMany(c => c.Lines.Select(l => (c, l))).Where(x => x.l.Name.StartsWith("Hapi i stafave në zonën kritike")).ToList();
+        Assert.NotEmpty(crit);
+        Assert.All(crit, x => Assert.True(x.l.Ok, $"{x.c.Where} {x.c.Level}: {x.l.Value} {x.l.Limit}"));
+        var joints = ch.SelectMany(c => c.Lines).Where(l => l.Name.StartsWith("Stafat në nyjen")).ToList();
+        Assert.Contains(joints, l => l.Name.Contains("4 anët"));
+        Assert.All(joints, l => Assert.True(l.Ok, $"{l.Name}: {l.Value} {l.Limit}"));
+    }
+
+    [Fact]
     public void ManualUnderReinforcedColumnFailsWithDeficit()
     {
         var p = Demo.Build();

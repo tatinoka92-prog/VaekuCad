@@ -823,7 +823,9 @@ public static class ColumnDetailer
         // zona e mbivendosjes: nga soleta deri ku mbarojnë shufrat e katit poshtë (ose ankerat)
         var lz = Columns.LapZone(s, s.Storeys.IndexOf(st));
         double lap = lz is { } lzv ? lzv.Top - st.Z0 : 0;
-        var z = ColumnDesign.Stirrups(st.Sec, clear, cover, b.Dia, r, lap);
+        // EC8 5.4.3.2.2(11c): dbL = Ø më i vogël i shufrave në kat, edhe i atyre që vijnë nga poshtë në mbivendosje
+        int dbL = lz is { } lzd && lzd.DbL > 0 ? Math.Min(b.Dia, (int)Math.Round(lzd.DbL)) : b.Dia;
+        var z = ColumnDesign.Stirrups(st.Sec, clear, cover, dbL, r, lap);
         int idx0 = s.Storeys.IndexOf(st);
         if (r.Class == Ductility.DCH)
         {
@@ -963,8 +965,9 @@ public static class ColumnDetailer
         double s3;
         if (Math.Abs(sJ - sTop) > 1)
         {
-            // nyja me hapin e vet, pastaj lcr nën të me sTop
-            int cj = (int)Math.Ceiling((st.JointDepth - f) / sJ - 1e-9) + 1;
+            // nyja me hapin e vet, pastaj lcr nën të me sTop. Stafa e parë e nyjes rri te faqja e traut ose sipër saj:
+            // hapi i nyjes (p.sh. i dyfishuar ≤ 150 mm, EC8 5.4.3.3(2)) nuk zbret në zonën kritike të kolonës
+            int cj = (int)Math.Floor((st.JointDepth - f) / sJ + 1e-9) + 1;
             double zj = zD - (cj - 1) * sJ;
             int ct = (int)Math.Ceiling((zj - (st.Z1 - st.JointDepth - z.Lcr)) / sTop - 1e-9);
             s3 = zj - Math.Max(ct, 0) * sTop;

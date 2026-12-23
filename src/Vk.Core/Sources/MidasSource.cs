@@ -12,7 +12,7 @@ namespace Vk.Core.Sources;
 public static class MidasSource
 {
     public const string DefaultBase = "https://moa-engineers.midasit.com:443/gen";
-    static readonly string[] DbTables = { "UNIT", "NODE", "ELEM", "SECT", "STOR", "THIK", "MATL" };
+    static readonly string[] DbTables = { "UNIT", "NODE", "ELEM", "SECT", "STOR", "THIK", "MATL", "PJCF" };
 
     // ------------------------------------------------------------------ API
 
@@ -24,7 +24,7 @@ public static class MidasSource
                                                       CancellationToken ct = default)
     {
         var key = ApiKey(envFile) ?? throw new InvalidOperationException(
-            "Mungon çelësi MAPI_KEY (variabël mjedisi ose .env te midas_api_tools).");
+            "Mungon çelësi MAPI_KEY" + (envFile is { Length: > 0 } ? $": te {envFile} nuk ka rresht MAPI_KEY=…" : " (variabël mjedisi ose .env te midas_api_tools)") + ".");
         Directory.CreateDirectory(rawDir);
         using var http = new HttpClient { BaseAddress = new Uri((baseUrl ?? DefaultBase).TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
         http.DefaultRequestHeaders.Add("MAPI-Key", key);
@@ -50,16 +50,70 @@ public static class MidasSource
     {
         var v = Environment.GetEnvironmentVariable("MAPI_KEY");
         if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
-        if (envFile is null || !File.Exists(envFile)) return null;
-        foreach (var line in File.ReadAllLines(envFile))
+        return KeyIn(envFile);
+    }
+
+    /// <summary>
+    /// Çelësi i MIDAS-it nga një skedar .env / keys.txt, ose null. Pranon "MAPI_KEY=…", "MAPI-Key: …",
+    /// "export MAPI_KEY=…", "$env:MAPI_KEY = '…'", "set MAPI_KEY=…", thonjëzat, BOM-in dhe komentet #.
+    /// Emri: MAPI_KEY, MIDAS_API_KEY, MIDAS_KEY ose API_KEY (vetëm te .env). Çelësi nuk shkruhet asgjëkundi.
+    /// </summary>
+    public static string? KeyIn(string? file)
+    {
+        if (file is null || !File.Exists(file)) return null;
+        string[] lines;
+        try { lines = File.ReadAllLines(file); } catch { return null; }
+        bool env = Path.GetFileName(file).StartsWith(".env", StringComparison.OrdinalIgnoreCase)
+                   || Path.GetExtension(file).Equals(".env", StringComparison.OrdinalIgnoreCase);
+        foreach (var raw in lines)
         {
-            var i = line.IndexOf('=');
+            var line = raw.Trim().TrimStart('\uFEFF').Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            foreach (var pre in new[] { "export ", "set ", "$env:" })
+                if (line.StartsWith(pre, StringComparison.OrdinalIgnoreCase)) line = line[pre.Length..].TrimStart();
+            int i = line.IndexOfAny(new[] { '=', ':' });
             if (i <= 0) continue;
-            var k = line[..i].Trim().ToUpperInvariant();
-            if (k is "MAPI_KEY" or "MAPI-KEY" or "MIDAS_API_KEY" or "MIDAS_KEY" or "API_KEY")
-                return line[(i + 1)..].Trim().Trim('"', '\'');
+            var k = new string(line[..i].Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+            bool ok = k is "MAPIKEY" or "MIDASAPIKEY" or "MIDASKEY" or "MIDASMAPIKEY" || (env && k == "APIKEY");
+            if (!ok) continue;
+            var val = line[(i + 1)..].Trim();
+            if (val.Length > 1 && (val[0] == '"' || val[0] == '\'') && val.IndexOf(val[0], 1) is var q and > 0) val = val[1..q];
+            else { int h = val.IndexOf(" #", StringComparison.Ordinal); if (h >= 0) val = val[..h]; }
+            val = val.Trim().Trim('"', '\'');
+            if (val.Length > 0) return val;
         }
         return null;
+    }
+
+    /// <summary>
+    /// I pari nga skedarët e dhënë që ka çelës MIDAS-i (rendi ruhet), ose null. Variabli MAPI_KEY i mjedisit ka përparësi:
+    /// atëherë kthehet "" (s'ka nevojë për skedar).
+    /// </summary>
+    public static string? KeyFile(IEnumerable<string?> candidates)
+    {
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MAPI_KEY"))) return "";
+        foreach (var c in candidates)
+            if (KeyIn(c) is not null) return c;
+        return null;
+    }
+
+    /// <summary>Data e tabelave (NODE/ELEM) dhe emri i projektit nga PJCF, për t'u treguar kur ngarkohen.</summary>
+    public static string Stamp(string rawDir)
+    {
+        var parts = new List<string>();
+        var files = Directory.EnumerateFiles(rawDir, "*.json", SearchOption.TopDirectoryOnly).ToList();
+        if (files.Count > 0)
+            parts.Add("tabelat e " + files.Max(File.GetLastWriteTime).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture));
+        if (ReadDir(rawDir).Db.TryGetValue("PJCF", out var pj))
+            foreach (var e in pj.EnumerateObject())
+            {
+                if (e.Value.ValueKind != JsonValueKind.Object) continue;
+                var name = Str(e.Value, "PROJECT");
+                if (name.Length == 0) name = Str(e.Value, "TITLE");
+                if (name.Length > 0) parts.Add($"modeli \"{name}\"");
+                break;
+            }
+        return string.Join(", ", parts);
     }
 
     // ------------------------------------------------------------------ leximi
@@ -245,7 +299,9 @@ public static class MidasSource
 
         ApplyDesign(p, raw.Others, log, ForceFactor(raw));
         if (p.Grids.Count == 0) p.Grids.AddRange(GridsFromColumns(p));
-        log.Add($"MIDAS: {p.Of(Cat.Column).Count()} kolona, {p.Of(Cat.Beam).Count()} trarë, {p.Of(Cat.Wall).Count()} mure, {p.Levels.Count} kate.");
+        var stamp = Stamp(rawDir);
+        log.Add($"MIDAS: {p.Of(Cat.Column).Count()} kolona, {p.Of(Cat.Beam).Count()} trarë, {p.Of(Cat.Wall).Count()} mure, {p.Levels.Count} kate" +
+                (stamp.Length > 0 ? $" ({stamp})." : "."));
         return p;
     }
 

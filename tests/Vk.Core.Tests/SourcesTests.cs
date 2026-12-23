@@ -129,6 +129,31 @@ public class SourcesTests
     }
 
     [Theory]
+    [InlineData(".env", "\uFEFFMAPI_KEY=k-001\n", "k-001")]
+    [InlineData(".env", "export MAPI_KEY='k-002' # komenti\n", "k-002")]
+    [InlineData(".env", "MAPI-Key: k-003\n", "k-003")]
+    [InlineData(".env", "$env:MAPI_KEY = \"k-004\"\n", "k-004")]
+    [InlineData(".env", "OTHER=x\nAPI_KEY=k-005\n", "k-005")]
+    [InlineData("keys.txt", "openai: zzz\nMIDAS API KEY: k-006\n", "k-006")]
+    [InlineData("keys.txt", "API_KEY=zzz\n", null)]
+    [InlineData(".env", "MAPI_KEY=\n# MAPI_KEY=old\n", null)]
+    public void KeyFoundInManyFileFormats(string name, string text, string? key)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "vkkey_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var f = Path.Combine(dir, name);
+        File.WriteAllText(f, text);
+        Assert.Equal(key, MidasSource.KeyIn(f));
+        var old = Environment.GetEnvironmentVariable("MAPI_KEY");
+        Environment.SetEnvironmentVariable("MAPI_KEY", null);
+        var empty = Path.Combine(dir, "bosh.env");
+        File.WriteAllText(empty, "# pa çelës\n");
+        Assert.Equal(key is null ? null : f, MidasSource.KeyFile(new[] { empty, Path.Combine(dir, "mungon.env"), f }));
+        Environment.SetEnvironmentVariable("MAPI_KEY", old);
+        Directory.Delete(dir, true);
+    }
+
+    [Theory]
     [InlineData("K 40x60", 600, 400)]
     [InlineData("C0.4x0.6", 600, 400)]
     [InlineData("T 300X500", 500, 300)]

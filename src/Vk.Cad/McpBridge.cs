@@ -141,14 +141,14 @@ public static class McpBridge
         string got = "";
         if (McpProtocol.Bool(a, "pull", true))
         {
-            string? env = set.MidasEnv is { } e0 && File.Exists(e0) ? e0 : null;
-            if (env is null && Environment.GetEnvironmentVariable("MAPI_KEY") is null)
-            {
-                env = VkSettings.FindEnv();
-                if (env is null)
-                    return McpProtocol.Text("Nuk e gjeta midas_api_tools\\.env me MAPI_KEY. Jep një herë VKMIDAS në AutoCAD që ta zgjedhësh; pastaj mbahet mend.", true);
-                set.MidasEnv = env; set.Save();
-            }
+            var tried = new List<string>();
+            string? env = VkSettings.FindKey(set.MidasEnv, tried);
+            if (env is null)
+                return McpProtocol.Text("Nuk e gjeta çelësin e MIDAS-it (rresht MAPI_KEY=…)" +
+                    (tried.Count > 0 ? " te: " + string.Join("; ", tried) : " (asnjë midas_api_tools\\.env ose keys.txt)") +
+                    ". Jep një herë VKMIDAS në AutoCAD që ta zgjedhësh; pastaj mbahet mend.", true);
+            if (env.Length == 0) env = null;
+            else if (!string.Equals(env, set.MidasEnv, StringComparison.OrdinalIgnoreCase)) { set.MidasEnv = env; set.Save(); }
             List<string> tables;
             try { tables = Task.Run(() => MidasSource.PullAsync(raw, env)).GetAwaiter().GetResult(); }
             catch (System.Exception ex)
