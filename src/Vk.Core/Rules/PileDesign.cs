@@ -122,7 +122,7 @@ public sealed class PileDesign
             e.Role = "pilotë";
         }
         var piles = p.Elements.Where(IsPile).ToList();
-        if (piles.Count == 0) return;
+        if (piles.Count == 0) { Footings.Normalize(p); return; }
         foreach (var f in p.Elements.Where(x => x.Cat == Cat.Foundation && x.Outline.Count >= 3 && x.Role.Length == 0))
         {
             if (PlanSheet.KindOf(f) == SlabKind.Pit) continue;
@@ -134,6 +134,7 @@ public sealed class PileDesign
             bool raftNamed = Regex.IsMatch(f.Type + " " + f.Mark, @"RADIER|RAFT|PLLAK", RegexOptions.IgnoreCase);
             if (named || !raftNamed && Math.Abs(Geo.Area(poly)) <= 80e6) f.Role = "kokë";
         }
+        Footings.Normalize(p);
     }
 
     // ==================================================================================================================

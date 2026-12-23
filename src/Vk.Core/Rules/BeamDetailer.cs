@@ -21,6 +21,9 @@ public static class BeamDetailer
     public static int Run(VkProject p, Urim r, List<string> log)
     {
         r = r.For(p.Info);
+        // trarët lidhës: kërkesat EC8 (ρ ≥ 0.4 %, forca lidhëse, trau balancues) para armimit
+        PileDesign.Normalize(p);
+        if (p.Elements.Any(Footings.IsTie)) Footings.Run(p, r);
         foreach (var b in p.Of(Cat.Beam)) b.Rebar.RemoveAll(x => x.Origin == "auto");
         var lines = Beams.Lines(p);
         int n = 0, kept = 0, minimal = 0;

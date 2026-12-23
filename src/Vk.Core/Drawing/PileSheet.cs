@@ -19,7 +19,7 @@ namespace Vk.Core.Drawing;
 /// </summary>
 public static class PileSheet
 {
-    const double Gap = 8, TH = 2.0;
+    internal const double Gap = 8, TH = 2.0;
 
     public static List<Sheet> All(VkProject p, Urim r, List<PileDesign> piles, List<CapDesign> caps, Func<string> next, List<string> log)
     {
@@ -39,13 +39,13 @@ public static class PileSheet
     // vendosja në fletë
     // ==================================================================================================================
 
-    sealed record Content(List<Drawing> Items, List<string> Notes, string Title, string Scales, List<string> Warnings);
+    internal sealed record Content(List<Drawing> Items, List<string> Notes, string Title, string Scales, List<string> Warnings);
 
     /// <summary>
     /// Sa më shumë tipe në një fletë: për k = të gjitha … 1 provohen A2H dhe A1 (një tip i vetëm edhe A0); pjesët vendosen
     /// në rreshta nga e majta në të djathtë, me hapësirën e lirë të ndarë njëtrajtësisht.
     /// </summary>
-    static List<(Sheet Sheet, List<T> Part)> Pack<T>(List<T> items, Func<List<T>, Content> build, Func<string> next)
+    internal static List<(Sheet Sheet, List<T> Part)> Pack<T>(List<T> items, Func<List<T>, Content> build, Func<string> next)
     {
         var res = new List<(Sheet, List<T>)>();
         int i = 0;
@@ -85,7 +85,7 @@ public static class PileSheet
         return res;
     }
 
-    static Drawing? Shelf(SheetFormat f, List<Drawing> items, bool force = false)
+    internal static Drawing? Shelf(SheetFormat f, List<Drawing> items, bool force = false)
     {
         var a = f.Area;
         var rows = new List<List<Drawing>>();
@@ -120,7 +120,7 @@ public static class PileSheet
     }
 
     /// <summary>Pjesët njëra nën tjetrën, të rreshtuara majtas.</summary>
-    static Drawing Stack(double gap, params Drawing[] ds)
+    internal static Drawing Stack(double gap, params Drawing[] ds)
     {
         var st = new Drawing();
         double y = 0;
@@ -134,7 +134,7 @@ public static class PileSheet
     }
 
     /// <summary>Pjesët krah njëra-tjetrës, të rreshtuara sipër.</summary>
-    static Drawing Beside(double gap, params Drawing[] ds)
+    internal static Drawing Beside(double gap, params Drawing[] ds)
     {
         var st = new Drawing();
         double x = 0;
@@ -147,19 +147,19 @@ public static class PileSheet
         return st;
     }
 
-    static void Zig(Drawing d, P2 p0, P2 p1)
+    internal static void Zig(Drawing d, P2 p0, P2 p1)
     {
         var mm = (p0 + p1) / 2; var u = (p1 - p0).Unit; var n = u.Perp;
         d.Add(new PLine(new List<P2> { p0, mm - u * 0.8, mm - u * 0.3 + n * 0.9, mm + u * 0.3 - n * 0.9, mm + u * 0.8, p1 }, false, Layers.Thin));
     }
 
-    static void Tag(Drawing d, P2 at, int nr, string s, bool right, double h = TH)
+    internal static void Tag(Drawing d, P2 at, int nr, string s, bool right, double h = TH)
     {
         d.Bubble(at + new P2(right ? 2.2 : -2.2, 0), nr, 1.8);
         d.T(at + new P2(right ? 4.6 : -4.6, 0), h, s, Layers.Bar, right ? HA.Left : HA.Right, VA.Middle);
     }
 
-    static void Cut(Drawing d, P2 a, P2 b, P2 look, string name)
+    internal static void Cut(Drawing d, P2 a, P2 b, P2 look, string name)
     {
         var u = (b - a).Unit;
         foreach (var (q, dir) in new[] { (a, u), (b, u * -1) })
@@ -172,7 +172,7 @@ public static class PileSheet
         }
     }
 
-    static BarSchedule Schedule(IEnumerable<(PitBar B, int Same)> bars)
+    internal static BarSchedule Schedule(IEnumerable<(PitBar B, int Same)> bars)
     {
         var s = new BarSchedule();
         foreach (var (b, same) in bars.OrderBy(x => x.B.Nr))

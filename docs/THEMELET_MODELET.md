@@ -117,7 +117,7 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
 - **Mbivendosjet** (8.7): zhvendosje ≥ 0.3·l0, α6 = 1.4 kur bashkohen 50 % [C].
 - **Qoshet e brendshme:** shufrat kryqëzohen, nuk përkulen rreth qoshes; shtohen diagonale [P].
 
-## 3. Themelet e veçuara dhe shiritat (◦)
+## 3. Themelet e veçuara dhe shiritat (✓ `Footings`, fletët K-TH "THEMELET …")
 - **EC2 9.8.2:** Fs = R·ze/zi, e = 0.15b, zi = 0.9d [C]:
   - ankorimi brenda x nga skaji, xmin = h/2;
   - shufrat përkulen lart kur lb nuk mjafton;
@@ -127,13 +127,49 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
 - **Themeli i përbashkët:** sipër, gjatësore ndërmjet kolonave; poshtë, breza tërthorë nën kolona [P].
 - **Shiriti nën mur:** tërthore poshtë; gjatësore ≥ 20 % e tërthoreve [P].
 
-## 4. Trarët e themelit dhe lidhës (◦)
+### Si e bën plugini (`Rules/FootingDesign.cs`)
+- **Njohja** (`Footings.Normalize`):
+  - themeli me kontur, pa radier në emër, me 1–4 kolona mbi të: "themel" kur emri ka VEÇUAR/PLINT/FOOTING/PAD/THn ose sipërfaqja ≤ 40 m²;
+  - themeli nën mure pa kolona: "shirit" kur emri ka SHIRIT/STRIP/WALL FOUNDATION ose L ≥ 2.5·B; nga Revit edhe `WallFoundation`;
+  - trarët në nivelin e themelit (≤ maja e themeleve + 10 cm), jo mbi radier: "lidhës", marka TLn në fletët K-B.
+- **Tipi:** i veçuar, i përbashkët (2+ kolona, akset u përgjatë rreshtit të kolonave), ekscentrik (kolona > 0.1·B nga qendra), shirit.
+  Themelet ortogonale vizatohen në akset X/Y të planit.
+- **Toka** (EC7 6.5.2, Aneksi D): σ = (NEd/1.40 + G + Gdheu)/A′, A′ = (B − 2eB)(L − 2eL); σlej = `SoilAllow` (200 kN/m²), dheu 18 kN/m³
+  mbi themel deri te kuota `GroundLevel` (−0.15).
+- **Themeli ekscentrik me tra balancues:** kur ka tra lidhës nga kolona drejt kolonës së brendshme, l ≥ 2e dhe ≥ 1.5 m:
+  R = N·l/(l − e) me presion të njëtrajtshëm; trau merr M = N·e te themeli (linear deri në 0 te kolona tjetër) dhe V = N·e/(l − e).
+- **Përkulja:** profili numerik i presionit minus ngarkesa e kolonës, momenti 0.15c brenda faqes (EC2 9.8.2.1), As ≥ As,min,
+  shufrat Ø12…Ø25 me hap 10–20 cm (rrumbullakosur poshtë në 2.5 cm); rrjeta e sipërme kur ka tërheqje sipër ose h ≥ 1.0 m (Ø12/20).
+- **Prerja:** një-drejtimëshe në d nga faqja, VRd,c (EC2 6.2.2).
+- **Shpimi** (EC2 6.4.4(2)): perimetri i kontrollit me qoshe të rrumbullakosura në a ≤ 2d, i prerë nga skajet e themelit; zbritet reaksioni
+  i tokës brenda tij (prerja e poligonit); β = 1.15 / 1.4 / 1.5; te faqja e kolonës vEd ≤ vRd,max.
+- **Fitilat:** me këmbë mbi rrjetën e poshtme; pjesa e drejtë ≥ lbd në shtypje (EC2 8.4.4, me σsd = fyd·As,req/As,prov) brenda
+  h − c − Øu − Øv; 2 stafa të mbyllura brenda themelit.
+- **Shiriti:** tërthoret U me momentin e konsolit, gjatësoret ≥ 20 % e tërthoreve në copa ≤ 12 m me mbivendosje.
+- **Grupimi:** themelet e njëjta (edhe të rrotulluar 90/180/270°, ±1 cm) dalin një herë "THn (×n)"; shiritat "TSn (×n)".
+
+### Fletët K-TH të themeleve (A2 horizontale)
+- Për çdo tip: plani 1:25 me rrjetën e poshtme, copat e trarëve lidhës, akset me rrathë, kuotat (faqe, akse, gjithsej) dhe vijat e prerjes;
+  prerja a-a (dhe b-b kur themeli s'është simetrik) 1:25 me betonin e varfër, dheun, fitilat, stafat, nivelet dhe trarët lidhës.
+- Shiritat: prerja tip 1:20 me murin, tërthoret U dhe gjatësoret.
+- Tabelat: themelet e veçuara (B×L×h, kolona, N, σ/σlej, armimi, V/VRd, shpimi), shiritat, hekuri dhe përmbledhja.
+- Tipet mbushin fletën me rreshta (më të lartët së pari), kështu 8 tipe dalin në 4 fletë A2H.
+- Plani K-SP i themelit: themelet me ngjyrën e themelit dhe një romb THn / h ose TSn / h për secilin.
+
+## 4. Trarët e themelit dhe lidhës (✓ lidhësit dhe trau balancues; ◦ T i përmbysur)
 - **Përmasat** (EC8-1 5.8.2) [NDP]: bw ≥ 0.25 m; hw ≥ 0.40 m (≤ 3 kate) / 0.50 m.
 - **Armimi:** ρ ≥ 0.4 % sipër DHE poshtë në gjithë gjatësinë [C].
 - **Pllaka si lidhëse:** t ≥ 0.20, ρ ≥ 0.2 % [C].
 - **Forca lidhëse** (EC8-5 5.4.1.2): N = ±0.3 / 0.4 / 0.6·α·S·NEd për tokën B / C / D [C].
 - **Stafat:** ρw,min = 0.08·√fck/fyk, s ≤ 0.75d [C].
 - **T i përmbysur:** tërthoret e krahëve poshtë, stafa të mbyllura; anësore kur h ≳ 700 [P].
+
+### Si e bën plugini (`Footings.Ties` + fletët K-B)
+- Çdo tra lidhës merr kërkesën: ρ ≥ 0.4 % sipër dhe poshtë + N = `TieCoef`·α·S·NEd,mes (toka C: 0.4·0.25·1.15) e ndarë sipër/poshtë;
+  trau balancues edhe M = N·e (sipër te themeli ekscentrik) dhe V = N·e/(l − e).
+- Kërkesa e MIDAS-it ruhet më vete (`MidasReq`) dhe merret më e madhja; thirrjet e përsëritura nuk i mbledhin kërkesat.
+- Kontrollet: bw ≥ 25 cm, h ≥ 40/50 cm, μ ≤ 0.295 te trau balancues.
+- Trarët dalin në fletët K-B me markat TLn, me armimin si trarët e tjerë (copat çdo dy akse, stafat e mbyllura).
 
 ## 5. Pilotat (✓ `PileDesign`, fletët K-TH "PILOTAT …")
 - **Llojet:**

@@ -398,15 +398,19 @@ public static class Beams
         groups = groups.OrderBy(g => g.Rep.Axis.Length > 0 && char.IsDigit(g.Rep.Axis[0]) ? 1 : 0)
                        .ThenBy(g => g.Rep.Axis, NaturalComparer.Instance).ThenBy(g => g.Rep.A.X).ThenBy(g => g.Rep.A.Y)
                        .ThenByDescending(g => g.Rep.Z).ToList();
-        int n = 1;
+        var next = new Dictionary<string, int>();
         var taken = new HashSet<string>(groups.Select(g => g.Rep.Mark).Where(m => m.Length > 0));
         foreach (var g in groups)
         {
             string mark = g.Rep.Mark;
             if (mark.Length == 0 || groups.Count(o => o.Rep.Mark == mark) > 1)
             {
-                while (taken.Contains($"T{n}")) n++;
-                mark = $"T{n++}";
+                // trarët lidhës të themelit: TL1, TL2…; të tjerët T1, T2…
+                string pre = g.Rep.Elements.Any(Footings.IsTie) ? "TL" : "T";
+                int n = next.GetValueOrDefault(pre, 1);
+                while (taken.Contains($"{pre}{n}")) n++;
+                mark = $"{pre}{n++}";
+                next[pre] = n;
                 taken.Add(mark);
             }
             foreach (var l in g.Lines) l.Mark = mark;

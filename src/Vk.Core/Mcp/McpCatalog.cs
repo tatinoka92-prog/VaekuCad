@@ -53,6 +53,7 @@ public static class McpCatalog
                 ("beams", "boolean", "Beam demo instead of the building."),
                 ("raft", "boolean", "Raft demo instead of the building."),
                 ("piles", "boolean", "Piles and pile caps demo instead of the building."),
+                ("footings", "boolean", "Isolated, combined and eccentric (strap) footings, wall strips and tie beams demo instead of the building."),
                 ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3, raft: 10)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
@@ -109,6 +110,10 @@ public static class McpCatalog
             "(As,min table 9.6N, ≥ 6 bars, spiral dense over 2D at the head, equal cage pieces ≤ 12 m with laps, rings, spacers, sonic tubes, " +
             "NRd with the reduced diameter), elevation 1:50 and section 1:20 per pile type; caps as struts and ties (θ ≥ 40°, nodes, shear " +
             "at the column face) with bottom bands over the pile lines, U meshes and side loops, plan 1:25 and sections a-a/b-b per cap type. " +
+            "Isolated, combined and eccentric footings (THn) and wall strips (TSn) get A2 landscape K-TH sheets: soil pressure with the EC7 " +
+            "effective area, bending 0.15c inside the column face, one-way shear, punching on the clipped control perimeter, U meshes, column " +
+            "starters with the compressive anchorage check, strap beams for footings on the boundary (R = N·l/(l − e)), plan and sections 1:25 " +
+            "per type with tie stubs; tie beams at foundation level (TL marks) get ρ ≥ 0.4% and the EC8 tie force on the K-B sheets. " +
             "Each plan shows one representative bar per position with its " +
             "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),

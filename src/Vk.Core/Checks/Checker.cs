@@ -59,6 +59,9 @@ public static class Checker
     public static List<ElementCheck> Run(VkProject p, Urim r)
     {
         r = r.For(p.Info);
+        PileDesign.Normalize(p);
+        bool footings = p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e));
+        var (pads, strips) = footings ? Footings.Run(p, r) : (new List<FootingDesign>(), new List<FootingDesign>());
         var res = new List<ElementCheck>();
         var stacks = Columns.Stacks(p, r);
         if (stacks.Count > 0) Columns.Group(stacks);
@@ -73,8 +76,10 @@ public static class Checker
         foreach (var b in p.Of(Cat.Beam).Where(b => !lines.Any(l => l.Elements.Contains(b)))) res.Add(Beam(p, b, r));
         foreach (var w in p.Of(Cat.Wall)) res.Add(Wall(p, w, r));
         foreach (var e in p.Of(Cat.Slab)) res.Add(Panel(p, e, r, false));
-        foreach (var e in p.Of(Cat.Foundation).Where(e => !PileDesign.IsPile(e) && !PileDesign.IsCap(e))) res.Add(Panel(p, e, r, true));
+        foreach (var e in p.Of(Cat.Foundation).Where(e => !PileDesign.IsPile(e) && !PileDesign.IsCap(e) && !Footings.IsPad(e) && !Footings.IsStrip(e)))
+            res.Add(Panel(p, e, r, true));
         if (p.Elements.Any(PileDesign.IsPile)) res.AddRange(Piles(p, r));
+        res.AddRange(FootingChecks(p, r, pads.Concat(strips)));
         return res;
     }
 
@@ -118,6 +123,38 @@ public static class Checker
                 ec.Lines.Add(new("Brezat / As,min", "EC2 9.8.1", "jo", "po", false, string.Join("; ", cd.Warnings)));
             yield return ec;
         }
+    }
+
+    /// <summary>Themelet e veçuara dhe shiritat: armimi i projektuar nga pluginu (Footings) dhe kontrollet e tij, një rresht për çdo themel.</summary>
+    static IEnumerable<ElementCheck> FootingChecks(VkProject p, Urim r, IEnumerable<FootingDesign> all)
+    {
+        foreach (var fd in all)
+            foreach (var id in fd.Ids)
+            {
+                var el = p.Elements.FirstOrDefault(x => x.Id == id);
+                if (el is null) continue;
+                var at = Geo.Centroid(el.Outline.Select(q => q.XY).ToList());
+                var ec = new ElementCheck
+                {
+                    Cat = Cat.Foundation, Mark = fd.Mark, Where = GridRef.Label(p, at, 1e9), Level = Num.Level(fd.ZTop),
+                    Section = fd.IsStrip ? $"shirit {Num.Cm(fd.Lv)}x{Num.Cm(fd.H)}" : $"themel {fd.Kind} {Num.Cm(fd.Lu)}x{Num.Cm(fd.Lv)}x{Num.Cm(fd.H)}",
+                    At = at, Origin = "auto", HasRebar = true,
+                    Provided = fd.IsStrip ? $"Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} + {fd.LongN}Ø{fd.LongDia:0}"
+                             : $"Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)} u, Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} v" + (fd.TopDia > 0 ? $", sipër Ø{fd.TopDia:0}" : ""),
+                };
+                ec.Ids.Add(id);
+                ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaSls:0} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat"));
+                ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.F(fd.VRatio, "0.00"), "≤ 1.00", fd.VRatio <= 1, "rrit h"));
+                if (!fd.IsStrip)
+                {
+                    ec.Lines.Add(new("Shpimi", "EC2 6.4.4(2)", Num.F(fd.PunchRatio, "0.00"), "≤ 1.00", fd.PunchRatio <= 1, "rrit h"));
+                    ec.Lines.Add(new($"Fitilat Ø{fd.StarterDia:0} në shtypje", "EC2 8.4.4", $"{Num.Cm(fd.StarterAvail)} cm", $"≥ {Num.Cm(fd.StarterLb)} cm",
+                                     fd.StarterAvail >= fd.StarterLb - 0.5, "rrit h"));
+                }
+                if (fd.Fail && ec.Lines.All(l => l.Ok))
+                    ec.Lines.Add(new("Përkulja", "EC2 9.8.2", "jo", "po", false, string.Join("; ", fd.Warnings)));
+                yield return ec;
+            }
     }
 
     // =============================================================== kolonat

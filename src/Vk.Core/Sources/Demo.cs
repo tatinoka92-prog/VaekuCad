@@ -521,6 +521,101 @@ public static class Demo
     }
 
     /// <summary>
+    /// Ndërtesë 5-katëshe (bodrum + 4) me soleta pa trarë mbi themele të veçuara, tokë σlej = 200 kN/m² (Tirana):
+    /// aksi A në kufirin e pronës (themelet ekscentrikë me tra balancues 40x80 drejt aksit B), kolonat 2.8 m larg në aksin B mbi
+    /// një themel të përbashkët, dy mure shkalle mbi shirita 1.2 m dhe trarë lidhës 30x60 në të gjitha akset (−1.50).
+    /// </summary>
+    public static VkProject Footings(int floors = 4)
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-T", Object = "NDËRTESË 5-KATËSHE ME THEMELE TË VEÇUARA", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 5000, 10000, 12800, 17800 }, gy = { 0, 5500, 11000 };
+        string[] GY = { "A", "B", "C" };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -3000), B = new P2(gx[i], 14000) });
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = GY[i], A = new P2(-3000, gy[i]), B = new P2(20800, gy[i]) });
+        var names = new List<string> { "THEMELI", "PERDHE" };
+        var lv = new List<double> { -1500, 0 };
+        for (int f = 1; f <= floors; f++) { names.Add(f == floors ? "TARACA" : $"KATI {f}"); lv.Add(f * 3200); }
+        for (int i = 0; i < lv.Count; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int nst = lv.Count - 1, id = 1;
+        double top = lv[0];
+        void Foot(string type, double h, double x0, double y0, double x1, double y1) =>
+            p.Elements.Add(new Element
+            {
+                Id = $"F{id++}", Cat = Cat.Foundation, Type = type, B = h,
+                Outline = new() { new P3(x0, y0, top), new P3(x1, y0, top), new P3(x1, y1, top), new P3(x0, y1, top) },
+            });
+
+        foreach (var x in gx)
+            foreach (var y in gy)
+            {
+                bool ex = x == gx[0] || x == gx[^1], a = y == gy[0], c = y == gy[^1], pair = x == gx[2] || x == gx[3];
+                double b = ex || a || c ? 500 : 600;
+                // themelet: aksi A ekscentrik (faqja e kolonës në kufi), aksi B në mes të përbashkët, të tjerët të veçuar
+                if (a)
+                {
+                    double w = ex ? 1600 : pair ? 2000 : 2200, l = ex ? 1800 : pair ? 2200 : 2200;
+                    Foot($"THEMEL I VEÇUAR {w / 10:0}x{l / 10:0}x80", 800, x - w / 2, -b / 2, x + w / 2, -b / 2 + l);
+                }
+                else if (y == gy[1] && x == gx[2])
+                    Foot("THEMEL I PËRBASHKËT 560x220x90", 900, gx[2] - 1400, y - 1100, gx[3] + 1400, y + 1100);
+                else if (y == gy[1] && x == gx[3]) { }
+                else if (y == gy[1] && !ex) Foot("THEMEL I VEÇUAR 280x280x80", 800, x - 1400, y - 1400, x + 1400, y + 1400);
+                else
+                {
+                    double w = ex && c ? 1600 : 2000;
+                    Foot($"THEMEL I VEÇUAR {w / 10:0}x{w / 10:0}x80", 800, x - w / 2, y - w / 2, x + w / 2, y + w / 2);
+                }
+                for (int f = 0; f < nst; f++)
+                {
+                    double nEd = Math.Round(Trib(gx, x) * Trib(gy, y) / 1e6 * 12 * (nst - f));
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = $"K {b / 10:0}x{b / 10:0}", B = b, H = b,
+                        P1 = new P3(x, y, lv[f]), P2 = new P3(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = ex || a || c ? 2500 : 3600, NEd = nEd, NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    });
+                }
+            }
+        // muret e shkallës (x = 6500 dhe 8500, y 6250…10250) mbi shirita 1.2 m
+        foreach (var x in new[] { 6500.0, 8500.0 })
+        {
+            Foot("THEMEL SHIRIT 120x50", 500, x - 600, 5650, x + 600, 10850);
+            for (int f = 0; f < nst; f++)
+                p.Elements.Add(new Element
+                {
+                    Id = $"W{id++}", Cat = Cat.Wall, Type = "MUR 25", B = 250, H = lv[f + 1] - lv[f],
+                    P1 = new P3(x, 6250, lv[f]), P2 = new P3(x, 10250, lv[f]), BaseLevel = names[f], TopLevel = names[f + 1],
+                    Req = f == 0 ? new Requirement { NEd = 4.0 * 210, Source = "demo" } : null,
+                });
+        }
+        // trarët lidhës 30x60 (sipër −1.50) ndërmjet kolonave, jo brenda themelit të përbashkët; A–B trarë balancues 40x80
+        for (int j = 0; j < gy.Length; j++)
+            for (int i = 0; i + 1 < gx.Length; i++)
+            {
+                if (j == 1 && i == 2) continue;
+                p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = "TRA LIDHËS 30x60", B = 300, H = 600, P1 = new P3(gx[i], gy[j], top), P2 = new P3(gx[i + 1], gy[j], top) });
+            }
+        for (int i = 0; i < gx.Length; i++)
+            for (int j = 0; j + 1 < gy.Length; j++)
+                p.Elements.Add(j == 0
+                    ? new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = "TRA BALANCUES 40x80", B = 400, H = 800, P1 = new P3(gx[i], gy[j], top), P2 = new P3(gx[i], gy[j + 1], top) }
+                    : new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = "TRA LIDHËS 30x60", B = 300, H = 600, P1 = new P3(gx[i], gy[j], top), P2 = new P3(gx[i], gy[j + 1], top) });
+        for (int f = 1; f <= nst; f++)
+            p.Elements.Add(new Element
+            {
+                Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë 25", B = 250,
+                Outline = new() { new P3(-400, -250, lv[f]), new P3(18200, -250, lv[f]), new P3(18200, 11400, lv[f]), new P3(-400, 11400, lv[f]) },
+            });
+        Rules.PileDesign.Normalize(p);
+        return p;
+    }
+
+    /// <summary>
     /// As,nev i trarit si nga MIDAS (I/M/J): q·L²/10 mbi mbështetje, q·L²/14 në hapësirë, poshtë te mbështetja 0.4 e sipërmes
     /// (sizmika), stafat nga V = 1.2·qL/2. q = 40 kN/m për 30x50, në përpjesëtim me sipërfaqen.
     /// </summary>

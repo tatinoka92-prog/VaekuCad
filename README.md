@@ -352,6 +352,25 @@ Rregullat e plota: `docs/THEMELET_MODELET.md` §5 dhe §6.
 - **Plani K-SP:** pilotat me vijë të ndërprerë dhe marka PLn, kokat me rombin KKn / h.
 - **Kontrolli:** pilotat dhe kokat dalin në paletë me armimin e projektuar ("kalon"), jo si "pa armim".
 
+## Themelet e veçuara, shiritat dhe trarët lidhës (K-TH me `VKSOLETE`, K-B me `VKTRA`)
+
+Rregullat e plota: `docs/THEMELET_MODELET.md` §3 dhe §4.
+
+- **Njohja:**
+  - themel i veçuar: themeli me kontur me 1–4 kolona mbi të (VEÇUAR/PLINT/FOOTING/PAD/THn ose ≤ 40 m²);
+  - shirit: themeli nën mure pa kolona (SHIRIT/STRIP ose L ≥ 2.5·B); nga Revit edhe `WallFoundation`;
+  - tra lidhës: trau në nivelin e themelit, jo mbi radier (marka TLn).
+- **Projektimi:**
+  - toka me sipërfaqen efektive B′·L′ (EC7 Aneksi D), σlej nga rregullat (`SoilAllow`, `GroundType`, `SeismicAg` te `Urim.cs`);
+  - themeli i veçuar, i përbashkët dhe ekscentrik me tra balancues (R = N·l/(l − e));
+  - përkulja 0.15c brenda faqes, prerja, shpimi me perimetrin e prerë nga skajet, fitilat në shtypje;
+  - trarët lidhës: ρ ≥ 0.4 % sipër e poshtë + forca lidhëse EC8-5 5.4.1.2, trau balancues edhe N·e.
+- **Grupimi:** themelet e njëjta (edhe të rrotulluar) dalin një herë "THn (×n)", shiritat "TSn (×n)".
+- **Fletët K-TH** (A2 horizontale): plani 1:25 me rrjetën, trarët lidhës, akset dhe kuotat; prerjet a-a/b-b 1:25 me fitilat dhe nivelet;
+  prerja tip e shiritit 1:20; tabelat e themeleve, e hekurit dhe përmbledhja.
+- **Plani K-SP:** themelet me romb THn / h dhe TSn / h, trarët lidhës TLn.
+- **Kontrolli:** çdo themel del në paletë me presionin, prerjen, shpimin dhe fitilat.
+
 ## Armimi i soletave (`VKSOLETE`, K-S dhe K-TH)
 
 Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
@@ -509,6 +528,7 @@ dotnet run --project src/Vk.Preview -- trare --gjate dalja/             # tra 12
 dotnet run --project src/Vk.Preview -- planet dalja/                    # planet K-SP: bodrum, rampë, pishinë, shkallë, ballkone −0.15, panel i ulur, traveta, plan TIP
 dotnet run --project src/Vk.Preview -- radieri dalja/                   # 10 kate mbi radier 100 cm: shtesat poshtë, shpimi, kalorësit, detaji i skajit (K-TH)
 dotnet run --project src/Vk.Preview -- pilotat dalja/                   # 7 kate mbi 15 koka me 1/2/3/4/6 pilota Ø60/Ø80: kafazët dhe kokat (K-TH)
+dotnet run --project src/Vk.Preview -- themelet dalja/                  # 5 kate mbi themele të veçuara, të përbashkët, ekscentrikë me tra balancues, shirita nën mure (K-TH, K-B)
 dotnet run --project src/Vk.Preview -- organike dalja/                  # plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
@@ -520,7 +540,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
 - Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
-- Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat dhe kokat janë bërë; mbeten themelet e veçuara, shiritat dhe trarët e themelit. Pilotat: provë me familjet "Pile Cap" të Revit-it.
+- Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat dhe trarët lidhës janë bërë; mbeten trarët e themelit (T i përmbysur) nën rreshtat e kolonave. Provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).

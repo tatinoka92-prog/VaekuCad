@@ -39,6 +39,8 @@ public enum SlabKind
     Pit,
     /// <summary>Koka mbi pilota (KKn): konturi, B = h; pilotat poshtë me vijë të ndërprerë (armimi te PileDesign/PileSheet).</summary>
     Cap,
+    /// <summary>Themel i veçuar/i përbashkët nën kolona (THn) ose shirit nën mur (TSn); armimi te FootingDesign/FootingSheet.</summary>
+    Footing,
 }
 
 /// <summary>
@@ -127,6 +129,7 @@ public static class PlanSheet
     {
         var t = e.Type + " " + e.Mark;
         if (e.Role == "kokë") return SlabKind.Cap;
+        if (e.Role is "themel" or "shirit") return SlabKind.Footing;
         if (PitRx.IsMatch(t)) return SlabKind.Pit;
         if (e.Cat == Cat.Foundation) return SlabKind.Raft;
         if (PoolRx.IsMatch(t)) return SlabKind.Pool;
@@ -154,6 +157,7 @@ public static class PlanSheet
         // pilotat dhe kokat: markat PLn/KKn nga projektimi (shkruhen te elementet)
         PileDesign.Normalize(p);
         if (p.Elements.Any(PileDesign.IsPile)) PileDesign.Run(p, r);
+        if (p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e))) Footings.Run(p, r);
         var stacks = Columns.Stacks(p, r);
         Columns.Group(stacks);
         var wres = p.Of(Cat.Wall).Any() ? Walls.Build(p, r) : null;
@@ -256,8 +260,8 @@ public static class PlanSheet
                 if (Owner(e, levels) != L) continue;
                 double zs = e.Outline.Max(q => q.Z), zl = e.Outline.Min(q => q.Z);
                 var kind = KindOf(e);
-                if (kind is not (SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit or SlabKind.Cap) && Math.Abs(zs - z) > ZTol) kind = SlabKind.Other;
-                double hh = e.B > 0 ? e.B : kind == SlabKind.Raft ? r.DefaultFoundation : IsJoist(kind) ? r.JoistDepth : r.DefaultSlab;
+                if (kind is not (SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing) && Math.Abs(zs - z) > ZTol) kind = SlabKind.Other;
+                double hh = e.B > 0 ? e.B : kind is SlabKind.Raft or SlabKind.Footing ? r.DefaultFoundation : IsJoist(kind) ? r.JoistDepth : r.DefaultSlab;
                 string mark = e.Mark.Length > 0 ? e.Mark : kind switch
                 {
                     SlabKind.Raft => "Themel",
@@ -271,6 +275,7 @@ public static class PlanSheet
                     SlabKind.Pool => "PISHINA",
                     SlabKind.Pit => "GROPA",
                     SlabKind.Cap => "KK",
+                    SlabKind.Footing => e.Role == "shirit" ? "TS" : "TH",
                     _ => "S" + Num.Cm(hh),
                 };
                 var outer = Geo.Clean(e.Outline.Select(q => q.XY).ToList());
@@ -663,15 +668,16 @@ public static class PlanSheet
             {
                 var s = pn.S;
                 var cc = M(pn.Pole);
-                if (pn.R * k < 3.5) continue;
-                // radieri: një romb i vetëm, në zonën më të gjerë
-                if (s.Kind is SlabKind.Raft or SlabKind.Cap && panels.Any(x => x.S == s && x.R > pn.R)) continue;
+                // radieri, kokat, themelet: një romb i vetëm, në zonën më të gjerë (kokat/themelet edhe kur zona është e vogël)
+                bool single = s.Kind is SlabKind.Raft or SlabKind.Cap or SlabKind.Footing;
+                if (single && panels.Where(x => x.S == s).MaxBy(x => x.R) != pn) continue;
+                if (pn.R * k < 3.5 && !(single && s.Kind != SlabKind.Raft)) continue;
                 if (pn.Rect is { } rect && IsJoist(s.Kind)) Joists(d, s, rect, sc, r, occupied);
                 else if (pn.Rect is { } rect2 && s.Kind == SlabKind.HollowCore) Planks(d, rect2, sc);
                 double l1 = pn.L1, l2 = pn.L2;
                 int ways = s.Kind switch
                 {
-                    SlabKind.Raft or SlabKind.Pit or SlabKind.Cap => 0,
+                    SlabKind.Raft or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing => 0,
                     SlabKind.JoistCross or SlabKind.Waffle or SlabKind.Voided => 3,
                     SlabKind.JoistOne or SlabKind.HollowCore or SlabKind.Predalle or SlabKind.Deck => l1 <= l2 ? 1 : 2,
                     _ => Math.Max(l1, l2) / Math.Max(1, Math.Min(l1, l2)) >= 2 ? (l1 <= l2 ? 1 : 2) : 3,
@@ -680,7 +686,7 @@ public static class PlanSheet
                 var mk = SlabMark(d, cc, s.Mark, SlabH(s), extra, ways, l1 * k, l2 * k, pn.Dir);
                 occupied.Add(mk.Box);
                 // drita e panelit ndërmjet faqeve (jo te travetat: i kanë zinxhirët e tyre; jo te radieri)
-                if (IsJoist(s.Kind) && pn.Rect is not null || s.Kind is SlabKind.Raft or SlabKind.Pit or SlabKind.Cap) continue;
+                if (IsJoist(s.Kind) && pn.Rect is not null || s.Kind is SlabKind.Raft or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing) continue;
                 foreach (var (dir, across, reach) in new[] { (pn.Dir, pn.Dir.Perp, mk.ReachPerp), (pn.Dir.Perp, pn.Dir, mk.ReachDir) })
                 {
                     // vija e kuotës kalon në mes ndërmjet majës së shigjetës dhe faqes, në anën e parë të lirë
@@ -714,7 +720,7 @@ public static class PlanSheet
             {
                 var c = InteriorPoint(s.Outer);
                 var bb = BoxOf(Ms(s.Outer));
-                int ways = s.Kind is SlabKind.Raft or SlabKind.Pit or SlabKind.Cap ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
+                int ways = s.Kind is SlabKind.Raft or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
                 occupied.Add(SlabMark(d, M(c), s.Mark, SlabH(s), OtherLevel(fl, s), ways, bb.W, bb.H, new P2(1, 0)).Box);
             }
 
@@ -1682,7 +1688,7 @@ public static class PlanSheet
                 d.L(q.Min, q.Max, Layers.Concrete); d.L(new P2(q.MinX, q.MaxY), new P2(q.MaxX, q.MinY), Layers.Concrete);
             });
         if (kinds.Contains(SlabKind.Raft)) Row("Radieri (pllaka e themelit)", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
-        if (kinds.Any(k => k != SlabKind.Raft && k != SlabKind.Other)) Row("Soletë", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
+        if (kinds.Any(k => k is not (SlabKind.Raft or SlabKind.Other or SlabKind.Cap or SlabKind.Footing))) Row("Soletë", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (fls.Any(f => f.Beams.Count > 0 || f.Cuts.Any(c => c.Below)))
             Row(fls.Any(f => f.Cuts.Any(c => c.Below)) ? "Trarë, kolona dhe mure nën soletë (të fshehur)" : "Tra nën soletë (i fshehur)", b =>
             {
@@ -1722,6 +1728,7 @@ public static class PlanSheet
                 d.L(c - new P2(rr * 0.6, 0), c + new P2(rr * 0.6, 0), Layers.Thin);
                 d.L(c - new P2(0, rr * 0.6), c + new P2(0, rr * 0.6), Layers.Thin);
             });
+        if (kinds.Contains(SlabKind.Footing)) Row("Themel i veçuar / shirit (THn, TSn / h)", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (kinds.Contains(SlabKind.Cap)) Row("Kokë mbi pilota (KKn / h)", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (kinds.Contains(SlabKind.Pool)) Row("Pishinë: fundi (kuota nën romb), muret e prera", b => { d.Add(new Hatch(R(b), Layers.PlanPool)); d.Add(new PLine(R(b), true, Layers.PlanEdge)); });
         if (kinds.Contains(SlabKind.Ramp))

@@ -344,6 +344,38 @@ public sealed class Urim
     /// <summary>Dalja minimale e kokës nga faqja e pilotës (mm).</summary>
     public double CapEdgeMin { get; set; } = 150;
 
+    // ---- themelet e veçuara, shiritat dhe trarët lidhës (K-TH, K-B) ----
+    /// <summary>Sforcimi i lejuar i tokës në shfrytëzim (kN/m²; 2.0 kg/cm²) – nga raporti gjeoteknik.</summary>
+    public double SoilAllow { get; set; } = 200;
+    /// <summary>Raporti ngarkesë projektimi / shfrytëzimi për σ në tokë (NEd / 1.40 ≈ G + Q).</summary>
+    public double SlsFactor { get; set; } = 1.40;
+    /// <summary>Pesha e dheut mbi themel (kN/m³) dhe kuota e tokës/soletës mbi të (mm).</summary>
+    public double SoilWeight { get; set; } = 18;
+    public double GroundLevel { get; set; } = -150;
+    /// <summary>Diametrat e rrjetës së themelit dhe hapat (mm): Ø12…25, 10…20 cm.</summary>
+    public int[] FootDia { get; set; } = { 12, 14, 16, 18, 20, 22, 25 };
+    public double FootMinSpacing { get; set; } = 100;
+    public double FootMaxSpacing { get; set; } = 200;
+    /// <summary>Rrjeta e sipërme konstruktive kur h ≥ kaq (mm) ose kur ka tërheqje sipër: Ø12/20.</summary>
+    public double FootTopFrom { get; set; } = 1000;
+    public int FootTopDia { get; set; } = 12;
+    public double FootTopSpacing { get; set; } = 200;
+    /// <summary>Lartësia minimale e themelit të veçuar (mm) [P].</summary>
+    public double FootMinH { get; set; } = 500;
+    /// <summary>Ø i fitilave të kolonës kur kolona nuk ka armim nga Revit (për kontrollin e ankorimit në themel).</summary>
+    public int FootStarterDia { get; set; } = 20;
+    /// <summary>Gjatësoret e shiritit nën mur: ≥ kaq e tërthoreve [P] dhe të paktën Ø12/20.</summary>
+    public double StripLongRatio { get; set; } = 0.20;
+    /// <summary>Sizmiciteti: ag/g në tokën A, klasa e tokës (A–E) dhe S (EC8 tab. 3.2, spektri tip 1).</summary>
+    public double SeismicAg { get; set; } = 0.25;
+    public string GroundType { get; set; } = "C";
+    /// <summary>EC8-5 5.4.1.2: koeficienti i forcës lidhëse 0.3 (B), 0.4 (C), 0.6 (D).</summary>
+    public double TieCoef => GroundType switch { "A" => 0.3, "B" => 0.3, "C" => 0.4, _ => 0.6 };
+    public double SoilS => GroundType switch { "A" => 1.0, "B" => 1.2, "C" => 1.15, "D" => 1.35, _ => 1.4 };
+    /// <summary>EC8-1 5.8.2: ρ ≥ 0.4 % sipër dhe poshtë në trarët lidhës, bw ≥ 250, h ≥ 400 (≤ 3 kate) / 500.</summary>
+    public double TieRhoMin { get; set; } = 0.004;
+    public double TieMinB { get; set; } = 250;
+
     // ---- përgjithshme ----
     public double DefaultSlab { get; set; } = 200;
     public double DefaultFoundation { get; set; } = 600;

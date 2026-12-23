@@ -110,6 +110,8 @@ public sealed class Element
     /// (koka mbi pilota: konturi, B = h). Bosh për elementet e tjera.
     /// </summary>
     [JsonIgnore] public string Role { get; set; } = "";
+    /// <summary>Kërkesat origjinale nga MIDAS-i kur Req plotësohet nga rregullat (trarët lidhës).</summary>
+    [JsonIgnore] public Requirement? MidasReq { get; set; }
 
     [JsonIgnore] public double Length => (P2 - P1).Len;
 }

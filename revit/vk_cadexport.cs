@@ -181,6 +181,26 @@ public static class VkCad
                 w.End(); nSlab++;
             }
         }
+        // themelet shirit nën mure (WallFoundation, "Bearing Footing"): konturi nga faqja e sipërme; tipi merr "WallFoundation"
+        // përpara emrit që VaekuCad ta njohë si shirit edhe kur emri i tipit ka "Footing"
+        foreach (WallFoundation wf in new FilteredElementCollector(doc).OfClass(typeof(WallFoundation)).Cast<WallFoundation>())
+        {
+            var bb = wf.get_BoundingBox(null);
+            if (bb == null) continue;
+            var (loop, zTop, zBot) = TopLoop(wf, bb);
+            if (loop.Count < 3) continue;
+            w.Obj();
+            w.Str("id", wf.Id.Value.ToString(CultureInfo.InvariantCulture));
+            w.Str("cat", "Foundation");
+            w.Str("mark", wf.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "");
+            w.Str("type", "WallFoundation " + (doc.GetElement(wf.GetTypeId())?.Name ?? ""));
+            w.Num("b", (zTop - zBot) * FT);
+            w.Arr("outline");
+            foreach (var p in loop) w.P3v(new XYZ(p.X, p.Y, zTop));
+            w.EndArr();
+            nRebar += Bars(doc, wf.Id.Value, hosts, w);
+            w.End(); nSlab++;
+        }
         // shkallët: çdo krah dhe çdo pushim si element "Stair": rruga e ecjes p1 (poshtë) → p2 (lart), numri i ngjitjeve,
         // gjurma në plan dhe trashësia; pushimi ka steps = 0 dhe p1, p2 në kuotën e tij
         foreach (Stairs st in new FilteredElementCollector(doc).OfClass(typeof(Stairs)).Cast<Stairs>())

@@ -143,6 +143,9 @@ public static class Pipeline
         // pilotat dhe kokat mbi pilota: pas radierit dhe gropave
         var (piles, caps) = PileDesign.Run(p, r, log);
         if (piles.Count > 0) sheets.AddRange(PileSheet.All(p, r, piles, caps, () => $"K-TH-{nt++:00}", log));
+        // themelet e veçuara dhe shiritat (trarët lidhës janë te fletët K-B)
+        var (pads, strips) = Footings.Run(p, r, log);
+        if (pads.Count + strips.Count > 0) sheets.AddRange(FootingSheet.All(p, r, pads, strips, () => $"K-TH-{nt++:00}", log));
         if (sheets.Count > 0)
             log.Add($"Armimi i soletave: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}), " +
                     $"{designs.Sum(d => d.Weight):0} kg hekur.");

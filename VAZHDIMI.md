@@ -134,9 +134,16 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
        rrjeta U dhe kurora; kokat e njëjta edhe të rrotulluara janë një tip.
      - Fletët A2 horizontale (A1 kur nuk nxë): pilotat 1:50 + 1:20, kokat 1:25; plani K-SP me pilotat e fshehura dhe rombin KKn.
      - "1 % në kokë" (NTC) nuk u konfirmua: është opsion (`PileHeadRho`), jo rregull.
+   - **Themelet e veçuara, shiritat dhe trarët lidhës: të bëra.** Kodi: `Footings` + `FootingDesign` (`Rules/FootingDesign.cs`) + `FootingSheet`,
+     me `VKSOLETE` / `draw_slabs` (`load_demo footings=true`). Preview: `themelet`. Testet: `FootingTests`.
+     - Njohja: themel me 1–4 kolona, shirit nën mure (edhe `WallFoundation` nga Revit), trarët në nivelin e themelit → lidhës TLn.
+     - Toka me B′·L′ (EC7), themeli i veçuar / i përbashkët / ekscentrik me tra balancues, përkulja 0.15c, prerja, shpimi i prerë nga skajet,
+       fitilat në shtypje; trarët lidhës ρ ≥ 0.4 % + forca EC8-5, MIDAS më vete (`MidasReq`).
+     - Fletët A2H: plani dhe prerjet 1:25 për tip, prerja tip e shiritit 1:20, tabelat; tipet mbushin fletën me rreshta.
+     - Rregullat e tokës te `Urim.cs`: `SoilAllow` 200 kN/m², `GroundType` "C", `SeismicAg` 0.25, `GroundLevel` −0.15.
    - **Mbeten:**
-     - pilotat: provë me familjet "Pile Cap" të Revit-it dhe në AutoCAD;
-     - themelet e veçuara, shiritat dhe trarët e themelit.
+     - pilotat dhe shiritat: provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it dhe në AutoCAD;
+     - trarët e themelit (T i përmbysur) nën rreshtat e kolonave.
 8. Shkallët K-SH.
 
 ## Shënime teknike
