@@ -1,4 +1,5 @@
 using Vk.Core;
+using Vk.Core.Drawing;
 using Vk.Core.Analysis;
 using Vk.Core.Checks;
 using Vk.Core.Edit;
