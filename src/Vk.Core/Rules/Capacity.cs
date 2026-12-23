@@ -213,20 +213,20 @@ public static class Capacity
     public const double GammaRdJoint = 1.2;
 
     /// <summary>
-    /// Ash·fywd i nevojshëm në nyjen DCH (EC8 5.5.3.3(4) ek. 5.52/5.53):
-    /// e brendshme γRd·(As1 + As2)·fyd·(1 − 0.8νd); e jashtme γRd·As2·fyd·(1 − 0.8νd); νd i kolonës sipër. Kthen Ash (mm²).
+    /// Ash·fywd i nevojshëm në nyjen DCH (EC8 5.5.3.3(4) ek. 5.36):
+    /// e brendshme γRd·(As1 + As2)·fyd·(1 − 0.8νd); e jashtme γRd·As2·fyd·(1 − 0.8νd). νd merret nga kolona sipër; te nyja e jashtme EC8 lejon atë poshtë, që është më e madhe. Kthen Ash (mm²).
     /// </summary>
     public static double AshNeed(double as12, double as2, bool interior, double nud, Urim r) =>
         GammaRdJoint * (interior ? as12 : as2) * r.Fyd * Math.Max(0, 1 - 0.8 * nud) / r.Fyd;
 
     /// <summary>
     /// Prerja e nyjes DCH (EC8 5.5.3.3(2) ek. 5.33): Vjhd = γRd·As·fyd (Vc = 0, në anën e sigurt) ≤ η·fcd·√(1 − νd/η)·bj·hjc;
-    /// nyje e jashtme 80%. bj = min(max(bc, bw), bw + 0.5hc). Kthen (Vjhd, VRd) në kN.
+    /// nyje e jashtme 80%. bj = min(max(bc, bw), min(bc, bw) + 0.5hc) (ek. 5.34). Kthen (Vjhd, VRd) në kN.
     /// </summary>
     public static (double V, double VRd) JointShear(double as12, bool interior, double nud, double bc, double hc, double bw, double hjc, Urim r)
     {
         double eta = 0.6 * (1 - r.Fck / 250);
-        double bj = Math.Min(Math.Max(bc, bw), bw + 0.5 * hc);
+        double bj = Math.Min(Math.Max(bc, bw), Math.Min(bc, bw) + 0.5 * hc);
         double vrd = eta * r.Fcd * Math.Sqrt(Math.Max(0, 1 - nud / eta)) * bj * hjc / 1000 * (interior ? 1 : 0.8);
         return (GammaRdJoint * as12 * r.Fyd / 1000, vrd);
     }
@@ -238,7 +238,7 @@ public static class Capacity
 
     /// <summary>
     /// VEd,cd i katit i në drejtimin global d (kN): γRd·MRc·(fsipër + fposhtë)/lcl, f = min(1, ΣMRb/ΣMRc) në çdo nyje
-    /// (EC8 5.4.2.3(2) / 5.5.2.2(2), ek. 5.9); themeli dhe nyjet pa trarë → f = 1.
+    /// (EC8 5.4.2.3(2) / 5.5.2.2(3), ek. 5.9); themeli dhe nyjet pa trarë → f = 1.
     /// barsOf(j): shufrat e katit j në koordinatat e prerjes (null → kati s'ka shufra).
     /// </summary>
     public static double VEd(ColumnStack s, int i, P2 d, Urim r, Func<int, IReadOnlyList<(P2 At, double Dia)>?> barsOf,

@@ -49,6 +49,13 @@ public class RulesTests
         Assert.True(Eurocode.AllCritical(600, 1500));                       // lcl/hc < 3
         Assert.Equal(144, Eurocode.CritSpacing(332, 18, Ductility.DCM));    // 8dbL
         Assert.Equal(108, Eurocode.CritSpacing(332, 18, Ductility.DCH));    // 6dbL
+        Assert.Equal(80, Eurocode.CritSpacing(248, 20, Ductility.DCH, 8));  // b0/3, b0 deri te faqja e brendshme e stafës (EC8 5.32)
+        // EC8 5.34: trau më i gjerë se kolona → bj = min(bw; bc + 0.5hc)
+        var rj = new Urim { Concrete = "C30/37", Steel = "B500C" };
+        double Vr(double bw) => Capacity.JointShear(1000, true, 0, 400, 200, bw, 150, rj).VRd;
+        Assert.Equal(500.0 / 380, Vr(600) / Vr(280), 3);                    // bj = min(600; 400 + 100) dhe min(400; 280 + 100)
+        // EC8 5.5.3.4.5(15): rrjeta e murit DCH ≤ min(250; 25Ø)
+        Assert.Equal(200, WallDesign.BodyMax(300, Ductility.DCH, 8)); Assert.Equal(250, WallDesign.BodyMax(300, Ductility.DCH, 12)); Assert.Equal(400, WallDesign.BodyMax(300, Ductility.DCM, 8));
         var z = ColumnDesign.Stirrups(400, 600, 2500, 30, 18, R);
         Assert.Equal(600, z.Lcr);
         Assert.Equal(125, z.SCrit);

@@ -377,7 +377,9 @@ public static class JoistDesign
     {
         var ch = pn.Checks;
         double ag = r.SeismicAg * SoilS(r.GroundType), sMin = ag >= 0.25 ? 50 : 40;
-        ch.Add(new("Shtresa e betonit s", "NTC 4.1.9 / EC8 5.10", $"{Num.Cm(pn.Top)} cm", $"≥ {Num.Cm(sMin)} cm", pn.Top >= sMin - 0.5, $"s = {Num.Cm(sMin)} cm"));
+        ch.Add(new("Shtresa e betonit s", "NTC 4.1.9", $"{Num.Cm(pn.Top)} cm", $"≥ {Num.Cm(sMin)} cm", pn.Top >= sMin - 0.5, $"s = {Num.Cm(sMin)} cm"));
+        // EC8 5.10(1), (2)a: shtresa mbi blloqe quhet diafragmë vetëm me trashësi ≥ 7 cm dhe rrjetë në të dy drejtimet
+        if (pn.Top < 69.5) pn.Warnings.Add($"shtresa {Num.Cm(pn.Top)} cm: EC8 5.10(1) e quan soletën diafragmë vetëm nga 7 cm; me më pak, diafragma verifikohet më vete");
         ch.Add(new("Brinja bw ≥ max(i/8, 8 cm)", "NTC 4.1.9", $"{pn.Bw / 10:0.#} cm", $"≥ {Math.Max(pn.I / 8, 80) / 10:0.#} cm", pn.Bw >= Math.Max(pn.I / 8, 80) - 0.5, "brinjë më e gjerë"));
         ch.Add(new("Interaksi i ≤ 15·s", "NTC 4.1.9", $"{pn.I / 10:0.#} cm", $"≤ {15 * pn.Top / 10:0.#} cm", pn.I <= 15 * pn.Top + 0.5, "shtresë më e trashë"));
         double lmax = pn.Dirs.Min(d => d.L);

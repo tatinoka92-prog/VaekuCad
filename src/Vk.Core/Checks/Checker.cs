@@ -425,7 +425,7 @@ public static class Checker
             StirrupLines(ec, s, i, st, r, dMin, dMax, dst, cover, bars.Select(b => (b.At, b.Dia)).ToList(),
                          st.JointDepth > 0 && Capacity.Sides(p, s, st).Count > 0);
             CapacityLines(p, ec, s, i, r, bars.Select(b => (b.At, b.Dia)).ToList(), dst, dMax, cover);
-            JointLines(p, ec, s, i, r, dst, dMax, cover);
+            JointLines(p, ec, s, i, r, dst, dMin, dMax, cover);
 
         // 7. mbivendosja me katin sipër: çdo shufër që fillon mbi soletë ka shoqe (shufër poshtë e kthyer ose ankera)
         if (i < s.Storeys.Count - 1)
@@ -808,7 +808,7 @@ public static class Checker
     /// Nyja tra–kolonë sipër katit i: stafat në nyje si në zonën kritike (EC8 5.4.3.3(1)), të dyfishuara ≤ 150 mm kur
     /// trarët hyjnë nga katër anët (5.4.3.3(2)); DCH: prerja e nyjes (5.5.3.3(2)) dhe Ash (5.5.3.3(4)).
     /// </summary>
-    static void JointLines(VkProject p, ElementCheck ec, ColumnStack s, int i, Urim r, int dst, double dMax, double cover)
+    static void JointLines(VkProject p, ElementCheck ec, ColumnStack s, int i, Urim r, int dst, double dMin, double dMax, double cover)
     {
         var st = s.Storeys[i];
         double jd = st.JointDepth;
@@ -820,7 +820,7 @@ public static class Checker
             if (zs[k] > j0 && zs[k - 1] < st.Z1) gap = Math.Max(gap, (zs[k] - zs[k - 1]) / st.CosTheta);   // hapat që prekin nyjen (sipas boshtit)
         if (gap <= 0) return;
         double b0 = st.Sec.MinThickness - 2 * cover - dst;
-        double lim = Math.Min(Eurocode.CritSpacing(b0, dMax, r.Class), r.Class == Ductility.DCH ? 125 : 175);
+        double lim = Math.Min(Eurocode.CritSpacing(b0, dMin, r.Class, dst), r.Class == Ductility.DCH ? 125 : 175);
         bool four = r.Class == Ductility.DCM && Capacity.FourSided(p, s, st);
         if (four) lim = Math.Max(lim, Math.Min(2 * lim, 150));
         ec.Lines.Add(new($"Stafat në nyjen {st.TopName} (h = {jd / 10:0} cm{(four ? ", trarë nga 4 anët" : "")})",
@@ -905,9 +905,9 @@ public static class Checker
         double clear = st.Height - st.JointDepth, hc = st.Sec.MaxDim, bmin = st.Sec.MinThickness;
         double lcr = Eurocode.Lcr(hc, clear, r.Class);
         bool all = Eurocode.AllCritical(hc, clear);
-        if (r.Class == Ductility.DCH && i <= 1 && !all) lcr *= 1.5;                 // EC8 5.5.3.2.2(6): dy katet e poshtme
+        if (r.Class == Ductility.DCH && i <= 1 && !all) lcr *= 1.5;                 // EC8 5.5.3.2.2(13)P: dy katet e poshtme
         double b0 = bmin - 2 * cover - dst;
-        double sc = Eurocode.CritSpacing(b0, dMin, r.Class);
+        double sc = Eurocode.CritSpacing(b0, dMin, r.Class, dst);
         double scl = Eurocode.NormalSpacing(dMin, bmin);
         // zona e mbivendosjes: nga soleta deri ku mbarojnë shufrat që vijnë nga poshtë (EC8 5.6.3)
         var lz = Columns.LapZone(s, i);
@@ -997,7 +997,7 @@ public static class Checker
                 var (an, asf) = Confinement.Alpha(st.Sec, held, sp, cover, dst, low[0].IsSpiral);
                 double need = Confinement.Need(st.Sec, nud, cover, dst, r);
                 ec.Lines.Add(new($"α·ωwd ≥ 30μφνdεsy,d·bc/b0 − 0.035 (μφ = {r.MuPhi:0.0}, νd = {nud:0.00}, α = {an:0.00}·{asf:0.00})",
-                    r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(8)" : "EC8 5.4.3.2.2(8)", $"{an * asf * w:0.000}", $"≥ {Math.Max(need, 0):0.000}",
+                    r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(9)" : "EC8 5.4.3.2.2(8)", $"{an * asf * w:0.000}", $"≥ {Math.Max(need, 0):0.000}",
                     an * asf * w >= need - 1e-4, "ul hapin e stafave, shto stafa të brendshme ose rrit seksionin"));
             }
         }
@@ -1200,9 +1200,9 @@ public static class Checker
         ec.Lines.Add(new("As,min sipër (gjithë gjatësia)", "EC2 9.2.1.1 / EC8 5.4.3.1.2(5)", $"{minTop:0} mm²", $"≥ {asMin:0} mm²", minTop >= asMin - 1, "sipër: " + Deficit(asMin - minTop, mainD)));
         ec.Lines.Add(new("As,min poshtë (gjithë gjatësia)", "EC2 9.2.1.1 / EC8 5.4.3.1.2(5)", $"{minBot:0} mm²", $"≥ {asMin:0} mm²", minBot >= asMin - 1, "poshtë: " + Deficit(asMin - minBot, mainD)));
         double two14 = 2 * Urim.Area(14), mn = Math.Min(minTop, minBot);
-        // EC8 5.5.3.1.3(2) vetëm te DCH; te DCM kur Urimi e kërkon (beamMin2d14)
+        // EC8 5.5.3.1.3(5)P b vetëm te DCH; te DCM kur Urimi e kërkon (beamMin2d14)
         if (r.Class == Ductility.DCH || r.BeamMin2d14)
-            ec.Lines.Add(new("Të paktën 2Ø14 sipër e poshtë", r.Class == Ductility.DCH ? "EC8 5.5.3.1.3(2)" : "praktikë (EC8 DCH 5.5.3.1.3(2))", $"{mn:0} mm²", $"≥ {two14:0} mm²", mn >= two14 - 1, "shto montazh 2Ø14"));
+            ec.Lines.Add(new("Të paktën 2Ø14 sipër e poshtë", r.Class == Ductility.DCH ? "EC8 5.5.3.1.3(5)P b" : "praktikë (EC8 DCH 5.5.3.1.3(5)P b)", $"{mn:0} mm²", $"≥ {two14:0} mm²", mn >= two14 - 1, "shto montazh 2Ø14"));
         double asMax = 0.04 * sp.B * sp.H, mx = Math.Max(top.Max(), bot.Max());
         ec.Lines.Add(new("As,max", "EC2 9.2.1.1(3)", $"{mx:0} mm²", $"≤ {asMax:0} mm²", mx <= asMax, "rrit seksionin e trarit"));
         // EC8: në zonat kritike hekuri i shtypur ≥ 0.5 i tërhequri
@@ -1324,7 +1324,7 @@ public static class Checker
     }
 
     /// <summary>
-    /// Kolona / muri që mbillet mbi hapësirë: stafa të dendura nën të (±h), pa mbivendosje të shufrave kryesore nën të,
+    /// Kolona / muri që mbillet mbi hapësirë: stafa të dendura nën të (±2h, EC8 5.4.3.1.2(2)), pa mbivendosje të shufrave kryesore nën të,
     /// trau më i gjerë se elementi, prerja nga NEd kur MIDAS s'jep Asw, dhe shënimi i parregullsisë (EC8 4.2.3.3).
     /// </summary>
     static void Planted(ElementCheck ec, BeamLine ln, BeamSpan sp, Urim r, List<RebarSet> all, List<double> xsS, double sc, int dst, double d)
@@ -1332,11 +1332,11 @@ public static class Checker
         foreach (var pz in ln.Planted.Where(z => z.S > sp.Face0 && z.S < sp.Face1))
         {
             string who = $"{pz.Kind} {pz.Label}";
-            double a0 = Math.Max(pz.S0 - sp.H, sp.Face0), b0 = Math.Min(pz.S1 + sp.H, sp.Face1);
+            double reach = Eurocode.PlantedReach(sp.H), a0 = Math.Max(pz.S0 - reach, sp.Face0), b0 = Math.Min(pz.S1 + reach, sp.Face1);
             var inz = xsS.Where(x => x >= a0 - sc - 1 && x <= b0 + sc + 1).ToList();
             double gk = inz.Count < 2 ? b0 - a0 : Enumerable.Range(1, inz.Count - 1).Max(k => inz[k] - inz[k - 1]);
-            ec.Lines.Add(new($"Stafa të dendura nën {who} (gjatësia e tij + h nga secila anë)", "EC2 9.2.2, EC2 6.2.3(8)", $"{gk:0} mm", $"≤ {sc:0} mm",
-                gk <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} nën {pz.Kind}n dhe {sp.H / 10:0} cm nga secila anë"));
+            ec.Lines.Add(new($"Stafa të dendura nën {who} (gjatësia e tij + 2h nga secila anë)", "EC8 5.4.3.1.2(2), EC2 9.2.2", $"{gk:0} mm", $"≤ {sc:0} mm",
+                gk <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} nën {pz.Kind}n dhe {reach / 10:0} cm nga secila anë"));
             // skajet e copave kryesore nën elementin (jashtë zonave të mbështetjeve); muri i gjatë: vetëm poshtë
             bool AtSupport(double x) => ln.Supports.Any(z => z.Kind != SupportKind.Knee && x > z.Lo - 2 * sp.H && x < z.Hi + 2 * sp.H);
             int ends = all.Where(x => x.Part == BeamPart.BotCont || (!pz.Wall && x.Part == BeamPart.TopCont))
@@ -1346,6 +1346,14 @@ public static class Checker
                 ends == 0, $"zhvendos mbivendosjen jashtë {pz.Kind}s"));
             ec.Lines.Add(new($"Gjerësia e traut nën {who}", "EC8 4.2.3.3, praktika", $"bw = {sp.B:0} mm", $"≥ {pz.T:0} mm", sp.B >= pz.T - 1,
                 $"zgjero traun sa {pz.Kind} ose vendos {pz.Kind}n brenda traut"));
+            if (!pz.Wall)
+            {
+                // EC8 5.4.1.2.5(2)P: pa jashtëqendërsi dhe të paktën dy mbështetje të drejtpërdrejta (toleranca 2 cm e modelit)
+                double ex = Math.Abs(ln.VOf(pz.E.P1.Z <= pz.E.P2.Z ? pz.E.P1 : pz.E.P2));
+                ec.Lines.Add(new($"Aksi i kolonës {pz.Label} mbi aksin e traut", "EC8 5.4.1.2.5(2)P a", $"e = {ex:0} mm", "0 (± 20 mm)", ex <= 20, "zhvendos kolonën ose traun që akset të bien mbi njëri-tjetrin"));
+                int direct = ln.Supports.Count(x => x.Kind is SupportKind.Column or SupportKind.Wall);
+                ec.Lines.Add(new($"Mbështetje të drejtpërdrejta të traut nën {who}", "EC8 5.4.1.2.5(2)P b", $"{direct}", "≥ 2 kolona ose mure", direct >= 2, "trau që mban kolonë mbështetet vetë mbi kolona ose mure, jo mbi trarë"));
+            }
             if (!(sp.Req is { Known: true, Shear: > 0 }) && pz.N > 0)
             {
                 // degët: lakët (bashkësitë) që kalojnë mesin e elementit
@@ -1357,8 +1365,9 @@ public static class Checker
                 ec.Lines.Add(new($"Asw/s nga NEd = {pz.N:0} kN e {pz.Kind}s (VEd = {v:0} kN, cotθ = 1)", "EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {need * 1000:0} mm²/m",
                     asw >= need * 1000 - 1, "dendëso stafat nën element ose shto degë"));
             }
-            ec.Lines.Add(new($"{(pz.Wall ? "Muri" : "Kolona")} mbi tra: parregullsi në lartësi – trau dhe mbështetjet marrin NEd me kapacitet",
-                "EC8 4.2.3.3, EC8 4.4.2.3", "shënim", "projekti", true, ""));
+            ec.Lines.Add(new(pz.Wall ? "Muri mbi tra: vetëm mur që nuk mban tërmetin; muri sizmik nuk mbështetet mbi tra ose soletë"
+                                     : "Kolona mbi tra: parregullsi në lartësi – trau dhe mbështetjet marrin NEd me kapacitet",
+                pz.Wall ? "EC8 5.4.1.2.5(1)P, EC8 4.2.3.3" : "EC8 4.2.3.3, EC8 4.4.2.3", "shënim", "projekti", true, ""));
         }
     }
 
@@ -1449,11 +1458,14 @@ public static class Checker
         ec.Lines.Add(new("Rrjetë në të dy faqet", "EC2 9.6.2 / praktika", faces.ToString(), "2", faces >= 2 || t < 160, "vendos rrjetën edhe në faqen tjetër"));
         ec.Lines.Add(new("ρv vertikal", "EC2 9.6.2(1)", $"{100 * asv / (t * 1000):0.00}%", "0.20% – 4%", asv >= vmin - 1 && asv <= 0.04 * t * 1000,
             $"vertikal: duhen {vmin:0} mm²/m (p.sh. {Mesh(vmin / 2, Math.Min(3 * t, 400))} në çdo faqe)"));
-        ec.Lines.Add(new("Hapi vertikal", "EC2 9.6.2(3)", $"{sv:0} mm", $"≤ {Math.Min(3 * t, 400):0} mm", sv <= Math.Min(3 * t, 400) + 5, "ul hapin vertikal"));
+        // DCH: të dyja rrjetat ≤ min(250, 25Ø)
+        double dw = mesh.Select(x => x.Dia).DefaultIfEmpty(10).Min(); bool hs = r.Class == Ductility.DCH;
+        double lv = hs ? WallDesign.BodyMax(t, r.Class, dw) : Math.Min(3 * t, 400), lh = hs ? Math.Min(250, 25 * dw) : 400;
+        ec.Lines.Add(new("Hapi vertikal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.2(3)", $"{sv:0} mm", $"≤ {lv:0} mm", sv <= lv + 5, "ul hapin vertikal"));
         double hneed = Math.Max(0.25 * asv, hminAbs);
         ec.Lines.Add(new("Asw horizontal", "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
             $"horizontal: duhen {hneed:0} mm²/m (p.sh. {Mesh(hneed / 2, 400)} në çdo faqe)"));
-        ec.Lines.Add(new("Hapi horizontal", "EC2 9.6.3(2)", $"{sh:0} mm", "≤ 400 mm", sh <= 405, "ul hapin horizontal"));
+        ec.Lines.Add(new("Hapi horizontal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.3(2)", $"{sh:0} mm", $"≤ {lh:0} mm", sh <= lh + 5, "ul hapin horizontal"));
         // muri që mbillet mbi tra: ankerat zbresin në tra deri te hekuri poshtë (lbd brenda stafave të traut)
         double zw = Math.Min(e.P1.Z, e.P2.Z); var mw = (a + b) * 0.5;
         bool below = p.Of(Cat.Wall).Any(o => o != e && Math.Abs(Math.Min(o.P1.Z, o.P2.Z) + o.H - zw) < 100 && Columns.DistToSeg(mw, o.P1.XY, o.P2.XY) <= o.B / 2 + 50)

@@ -119,7 +119,7 @@ public static class BeamDetailer
             return Math.Max(Math.Max(0.26 * fctm / r.Fyk * s.B * d, 0.0013 * s.B * d), 0.5 * fctm / r.Fyk * s.B * d);
         }
 
-        /// <summary>2Ø14 sipër dhe poshtë në gjithë gjatësinë: EC8 5.5.3.1.3(2) te DCH; te DCM vetëm me <see cref="Urim.BeamMin2d14"/>.</summary>
+        /// <summary>2Ø14 sipër dhe poshtë në gjithë gjatësinë: EC8 5.5.3.1.3(5)P b te DCH; te DCM vetëm me <see cref="Urim.BeamMin2d14"/>.</summary>
         double Min2d14 => r.Class == Ductility.DCH || r.BeamMin2d14 ? 2 * Urim.Area(14) : 0;
 
         public void Run()
@@ -137,7 +137,7 @@ public static class BeamDetailer
                 if (s.Right is { } b) topSup[sup.IndexOf(b)] = Math.Max(topSup[sup.IndexOf(b)], tJ);
             }
             double tcNeed = Math.Max(Min2d14, spans.Max(s => Math.Max(AsMin(s), s.Req.Known ? s.Req.TopM : 0)));
-            tcNeed = Math.Max(tcNeed, 0.25 * topSup.DefaultIfEmpty(0).Max());   // EC8 5.5.3.1.3(3): 1/4 e sipërmes vazhdon
+            tcNeed = Math.Max(tcNeed, 0.25 * topSup.DefaultIfEmpty(0).Max());   // EC8 5.5.3.1.3(5)P c: 1/4 e sipërmes vazhdon
             double bMin = spans.Min(s => s.B);
             double hMin = spans.Min(s => s.H);
 
@@ -770,11 +770,11 @@ public static class BeamDetailer
                 for (int i = 1; i < xs.Count; i++)
                     if (xs[i].X - xs[i - 1].X < 30) { xs.RemoveAt(xs[i].Z == "P" ? i - 1 : i); i--; }
             }
-            // nën kolonën / murin që mbillet mbi tra: stafa të dendura (hapi kritik) në gjatësinë e tij + h nga secila anë
+            // nën kolonën / murin që mbillet mbi tra: stafa të dendura (hapi kritik) në gjatësinë e tij + 2h nga secila anë (EC8 5.4.3.1.2(2))
             bool planted = false;
             foreach (var pz in ln.Planted.Where(z => z.S1 > f0 && z.S0 < f1))
             {
-                double a0 = Math.Max(pz.S0 - s.H, f0 + first), b0 = Math.Min(pz.S1 + s.H, f1 - first);
+                double reach = Eurocode.PlantedReach(s.H), a0 = Math.Max(pz.S0 - reach, f0 + first), b0 = Math.Min(pz.S1 + reach, f1 - first);
                 if (b0 - a0 < 50) continue;
                 double sk = scr;
                 // pa Asw nga MIDAS: prerja nga NEd e elementit (cotθ = 1, EC2 6.2.3)

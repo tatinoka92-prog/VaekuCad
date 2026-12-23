@@ -352,7 +352,7 @@ static class LibBeams
         bool dch = r.Class == Ductility.DCH, inner = v["lloj"] < 0.5, four = v["kater"] > 0.5 && inner;
         var sec = Section.Rect(b, h); int F0(double x) => Math.Max(3, (int)Math.Ceiling((x - 2 * c - 2 * dst - dia) / r.MaxRestrained - 1e-9) + 1);
         var sb = SectionDesign.FromGrid(sec, new ColumnBars(dia, F0(b), F0(h)), c, r);
-        double b0 = Math.Min(b, h) - 2 * c - dst, lim = Eurocode.CritSpacing(b0, dia, r.Class), s0 = Math.Max(50, Num.Down(Math.Min(lim, dch ? 125 : r.StirrupCritMax), r.SpacingStep));
+        double b0 = Math.Min(b, h) - 2 * c - dst, lim = Eurocode.CritSpacing(b0, dia, r.Class, dst), s0 = Math.Max(50, Num.Down(Math.Min(lim, dch ? 125 : r.StirrupCritMax), r.SpacingStep));
         double limJ = four ? Math.Min(2 * lim, 150) : lim, nu = v["N"] * 1000 / (b * h * r.Fcd), as1 = n1 * Urim.Area(db), as2 = n2 * Urim.Area(db), as12 = inner ? as1 + as2 : as1;
         double hjc = h - 2 * (c + dst) - dia; int legs = (int)Math.Round(ColumnDesign.Legs(sb.Hoops, new P2(0, 1)));
         double sJ = four ? Math.Max(s0, Math.Min(Num.Down(limJ, r.SpacingStep), 2 * s0)) : s0;

@@ -553,7 +553,7 @@ public static class JoistSheet
             "Rendi: traveta → blloqet → Poz. 2 dhe 3 → brinjët shpërndarëse → rrjeta → monkonat (Poz. 4) mbi brinjë.",
             "Poz. 3: 1 shufër për brinjë nëpër çdo mbështetje (≥ 25 % e As të hapësirës, EC2 9.2.1.4); te skaji me këmbë lart në tra.",
             "Poz. 4: sipër mbi brinjë, nga faqja max(0.25·l, brezi + lbd); te skaji me këmbë poshtë brenda stafave të traut.",
-            $"Poz. 5: rrjeta Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)} në të dy drejtimet, mbivendosje 30 cm, hyn 20 cm në trarë (diafragma, EC8 5.10).",
+            $"Poz. 5: rrjeta Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)} në të dy drejtimet, mbivendosje 30 cm, hyn 20 cm në trarë.",
             "Brezat e plotë te mbështetjet sipas tabelës: blloqet hiqen (EPS i prerë), betoni derdhet në gjithë gjerësinë.",
             "Brinjët shpërndarëse: 1 për l = 4.5–6.5 m, 2 për l > 6.5 m (2Ø12 poshtë + 1Ø12 sipër), nën muret ndarëse pingul me brinjët.",
             "Nën muret ndarëse paralel me brinjët: brinjë e dyfishtë (2 traveta) + 2Ø12 poshtë.",

@@ -59,14 +59,14 @@ public static class WallDesign
 
     /// <summary>Hapi i stafave të elementit skajor në hcr (EC8 5.4.3.2.2(11)), rrumbullakosur poshtë me hapin e Urimit.</summary>
     public static double HoopCrit(double b0, double dbL, Urim r) =>
-        Math.Max(50, Num.Down(Eurocode.CritSpacing(b0, dbL, r.Class), r.SpacingStep));
+        Math.Max(50, Num.Down(Eurocode.CritSpacing(b0, dbL, r.Class, r.StirrupDia), r.SpacingStep));
 
     /// <summary>Hapi i stafave jashtë hcr: EC2 9.5.3(3) min(20Ø, t, 400) dhe kufiri praktik.</summary>
     public static double HoopNormal(double dbL, double t, Urim r) =>
         Num.Down(Math.Min(r.WallHoopNormal, Eurocode.NormalSpacing(dbL, t)), r.SpacingStep);
 
-    /// <summary>Hapi maksimal i trupit: EC2 min(3t, 400); DCH ≤ 250 (EC8 5.5.3.4.5(15)).</summary>
-    public static double BodyMax(double t, Ductility dc) => Math.Min(Math.Min(3 * t, 400), dc == Ductility.DCH ? 250 : 400);
+    /// <summary>Hapi maksimal i trupit: EC2 min(3t, 400); DCH ≤ min(250, 25Ø) (EC8 5.5.3.4.5(15)).</summary>
+    public static double BodyMax(double t, Ductility dc, double dia) => Math.Min(Math.Min(3 * t, 400), dc == Ductility.DCH ? Math.Min(250, 25 * dia) : 400);
 
     // ------------------------------------------------------------------ bazamenti
 
@@ -279,7 +279,7 @@ public static class WallDesign
         {
             (int, double, double, double, double) best = default; double bestW = double.MaxValue;
             foreach (var d in r.BasementDia)
-                for (double s = Math.Min(r.WallBodySpacing, BodyMax(t, r.Class)); s >= 100; s -= r.SpacingStep)
+                for (double s = Math.Min(r.WallBodySpacing, BodyMax(t, r.Class, d)); s >= 100; s -= r.SpacingStep)
                 {
                     double dd = t - cover - linkDia - d / 2.0;
                     double asP = Urim.Area(d) * 1000 / s;
@@ -307,7 +307,7 @@ public static class WallDesign
         foreach (var d in r.BasementDia)
         {
             double need = Math.Max(Math.Max(0.25 * asv, 0.0005 * 1000 * t), AsRestraint(t, d, r));
-            for (double s = Math.Min(r.WallBodySpacing, BodyMax(t, r.Class)); s >= 100; s -= r.SpacingStep)
+            for (double s = Math.Min(r.WallBodySpacing, BodyMax(t, r.Class, d)); s >= 100; s -= r.SpacingStep)
             {
                 double asP = Urim.Area(d) * 1000 / s;
                 if (asP < need) continue;

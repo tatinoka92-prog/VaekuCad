@@ -1882,7 +1882,7 @@ public static class PlanSheet
         };
         if (fls.Any(f => f.Slabs.Any(s => IsJoist(s.Kind))))
             n.Add($"Soleta me traveta: brinjë {Num.Cm5(r.JoistRib)} cm çdo {Num.Cm5(r.JoistRib + r.JoistBlock)} cm, blloqe {Num.Cm(r.JoistBlock)}x{Num.Cm(r.JoistBlock)} cm, " +
-                  "soletinë ≥ 5 cm me rrjetë Ø6/20 (diafragmë, EC8 5.10); brezat e plotë te trarët; brinjë shpërndarëse kur drita > 4.5 m.");
+                  $"soletinë {Num.Cm(r.JoistTopping)} cm me rrjetë Ø6/20{(r.JoistTopping >= 70 ? " (diafragmë, EC8 5.10)" : "")}; brezat e plotë te trarët; brinjë shpërndarëse kur drita > 4.5 m.");
         if (fls.Any(f => f.Slabs.Any(s => s.Kind == SlabKind.Other)))
             n.Add("Soletat në kuotë tjetër (ballkone, banja) betonohen bashkë me katin; kuota e tyre shkruhet nën romb.");
         if (fls.Any(f => f.Slabs.Any(s => s.Kind == SlabKind.Ramp)))

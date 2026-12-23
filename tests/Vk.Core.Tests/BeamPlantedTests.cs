@@ -100,7 +100,7 @@ public class BeamPlantedTests(ITestOutputHelper output)
         {
             var pz = ln.Planted.Single();
             var sp = ln.SpanAt(pz.S);
-            var xs = StirrupsOf(ln).Where(x => x >= Math.Max(pz.S0 - sp.H, sp.Face0) - 1 && x <= Math.Min(pz.S1 + sp.H, sp.Face1) + 1).ToList();
+            var xs = StirrupsOf(ln).Where(x => x >= Math.Max(pz.S0 - 2 * sp.H, sp.Face0) - 1 && x <= Math.Min(pz.S1 + 2 * sp.H, sp.Face1) + 1).ToList();
             Assert.True(xs.Count > 3);
             double gmax = Enumerable.Range(1, xs.Count - 1).Max(i => xs[i] - xs[i - 1]);
             Assert.True(gmax <= R.BeamStirrupCrit + 1, $"{ln.Axis}: hapi nën {pz.Label} {gmax:0} mm");
@@ -148,7 +148,13 @@ public class BeamPlantedTests(ITestOutputHelper output)
             Assert.Contains(ec.Lines, l => l.Name.StartsWith("Pa mbivendosje të shufrave kryesore nën") && l.Ok);
             Assert.Contains(ec.Lines, l => l.Name.StartsWith("Gjerësia e traut nën") && l.Ok);
             Assert.Contains(ec.Lines, l => l.Ref.Contains("EC8 4.2.3.3"));
+            // EC8 5.4.1.2.5: kolona mbi aksin e traut dhe dy mbështetje; muri sizmik nuk mbështetet mbi tra
+            if (pz.Wall) Assert.Contains(ec.Lines, l => l.Ref.StartsWith("EC8 5.4.1.2.5(1)P"));
+            else Assert.Equal(2, ec.Lines.Count(l => l.Ref.StartsWith("EC8 5.4.1.2.5(2)P") && l.Ok));
         }
+        // kolona 10 cm larg aksit të traut: EC8 nuk e lejon
+        var (p3, _) = Detailed(pr => { var c = pr.Of(Cat.Column).Single(x => Math.Abs(x.P1.X - 3000) < 1); c.P1 = new P3(c.P1.X, c.P1.Y + 100, c.P1.Z); c.P2 = new P3(c.P2.X, c.P2.Y + 100, c.P2.Z); });
+        Assert.Contains(Checker.Run(p3, R).Where(c => c.Cat == Cat.Beam).SelectMany(c => c.Lines), l => l.Name.StartsWith("Aksi i kolonës") && !l.Ok);
         var wc = ch.Single(c => c.Cat == Cat.Wall);
         Assert.Contains(wc.Lines, l => l.Name.StartsWith("Ankerat në traun") && l.Ok);
         var cc = ch.First(c => c.Cat == Cat.Column && c.Ids.Contains(p.Of(Cat.Column).Single(x => Math.Abs(x.P1.X - 3000) < 1).Id));

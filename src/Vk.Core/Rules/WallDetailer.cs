@@ -199,7 +199,7 @@ public static class WallDetailer
         pl.Dl = r.WallLinkDia;
         pl.Dcap = r.WallCapDia;
         int body = t <= 200 ? r.WallThinDia : r.WallBodyDia;
-        double smax = WallDesign.BodyMax(t, r.Class);
+        double smax = WallDesign.BodyMax(t, r.Class, body);
         double s0 = Num.Down(Math.Min(r.WallBodySpacing, smax), r.SpacingStep);
         // ρv ≥ 0.002 (gjysma në çdo faqe)
         double sRho = Num.Down(Urim.Area(body) * 1000 / (0.001 * 1000 * t), r.SpacingStep);

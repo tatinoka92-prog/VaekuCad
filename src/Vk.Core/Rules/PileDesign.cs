@@ -315,7 +315,7 @@ public sealed class PileDesign
         }
         if (k > 1) pd.Lap = Math.Round(lp - step);
 
-        // ---- spiralja: zona kritike 2D nën kokë (EC8-1 5.8.4(2), si kolonat DCM), pastaj ≤ 250 mm
+        // ---- spiralja: zona kritike 2D nën kokë (EC8-1 5.8.4(1)P, si kolonat DCM), pastaj ≤ 250 mm
         double d0c = pd.DSpiral;
         pd.LCr = Math.Min(pd.L, Num.Up(r.PileCritZone * D, 50));
         pd.SCr = Math.Max(50, Num.Down(Math.Min(Math.Min(8 * dia, 175), d0c / 2), 25));

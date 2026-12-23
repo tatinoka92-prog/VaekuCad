@@ -395,7 +395,7 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   Provë: `vk-preview trare-kuota dalja/` (8 akse: hapa te kolonat, kulm çatie, thyerje, hap pa kolonë, hap > h, prerje të ndryshme, konsolë). Te Claude: `load_demo` me `beam_levels=true`.
 - **Kolonat dhe muret mbi tra:**
   - ankerat zbresin deri mbi hekurin poshtë të traut, me këmbë brenda stafave;
-  - nën to stafa të dendura (gjatësia + h nga secila anë), pa mbivendosje të shufrave kryesore;
+  - nën to stafa të dendura (gjatësia + 2h nga secila anë, EC8 5.4.3.1.2(2)), pa mbivendosje të shufrave kryesore;
   - kontrolli shton rreshtat e lidhjes;
   - te K-B dalin cungu me ankerat dhe një prerje nëpër të.
 

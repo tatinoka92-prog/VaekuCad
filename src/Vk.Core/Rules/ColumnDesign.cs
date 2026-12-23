@@ -152,7 +152,7 @@ public static class ColumnDesign
         double lcr = Num.Up(Eurocode.Lcr(hc, clearHeight, r.Class), 50);
         bool all = Eurocode.AllCritical(hc, clearHeight);
         double scMax = r.Class == Ductility.DCH ? Math.Min(r.StirrupCritMax, 125) : r.StirrupCritMax;
-        double sc = Num.Down(Math.Min(Eurocode.CritSpacing(b0, longDia, r.Class), scMax), r.SpacingStep);
+        double sc = Num.Down(Math.Min(Eurocode.CritSpacing(b0, longDia, r.Class, r.StirrupDia), scMax), r.SpacingStep);
         double scl = Eurocode.NormalSpacing(longDia, bmin);
         double sn = Math.Min(scl, r.StirrupNormalMax);
         sn = Num.Down(sn, r.SpacingStep);

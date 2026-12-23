@@ -193,7 +193,7 @@ public sealed class Urim
     /// <summary>EC8 5.6.3(4): stafa ≤ min(h/4; 100 mm) përgjatë mbivendosjeve të copave vazhduese (h = përmasa më e vogël).</summary>
     public bool BeamLapStirrups { get; set; } = true;
     /// <summary>
-    /// 2Ø14 sipër dhe poshtë në gjithë gjatësinë edhe në DCM. EC8 5.5.3.1.3(2) e kërkon vetëm te DCH; Urimi punon me DCM,
+    /// 2Ø14 sipër dhe poshtë në gjithë gjatësinë edhe në DCM. EC8 5.5.3.1.3(5)P b e kërkon vetëm te DCH; Urimi punon me DCM,
     /// prandaj parazgjedhja është jo (minimumi i studios mbetet 2Ø16 nga <see cref="BeamDia"/>).
     /// </summary>
     public bool BeamMin2d14 { get; set; } = false;
@@ -395,7 +395,7 @@ public sealed class Urim
     public int PileSpiralDia { get; set; } = 0;
     /// <summary>Hapi maksimal i spirales jashtë zonës kritike (mm).</summary>
     public double PileSpiralMax { get; set; } = 250;
-    /// <summary>Zona kritike nën kokë, kaq herë D (EC8-1 5.8.4(2): 2d), me ngujimin si te kolonat DCM.</summary>
+    /// <summary>Zona kritike nën kokë, kaq herë D (EC8-1 5.8.4(1)P: 2d; 3d kur pilota projektohet pa projektimin sipas kapacitetit, (2)P), me ngujimin si te kolonat DCM.</summary>
     public double PileCritZone { get; set; } = 2;
     /// <summary>Unazat ngurtësuese brenda kafazit: hapi (mm); Ø16 kur D ≤ 100 cm, përndryshe Ø20.</summary>
     public double PileRingSpacing { get; set; } = 2500;

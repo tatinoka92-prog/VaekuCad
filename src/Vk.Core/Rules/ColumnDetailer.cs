@@ -884,7 +884,7 @@ public static class ColumnDetailer
         int idx0 = s.Storeys.IndexOf(st);
         if (r.Class == Ductility.DCH)
         {
-            // EC8 5.5.3.2.2(6): në dy katet e poshtme zona kritike zgjatet me gjysmën e saj
+            // EC8 5.5.3.2.2(13)P: në dy katet e poshtme zona kritike zgjatet me gjysmën e saj
             if (idx0 <= 1 && !z.AllCritical) z = z with { Lcr = Num.Up(1.5 * z.Lcr, 50) };
             // EC8 5.5.3.2.2(12)a: dbw ≥ 0.4·dbL,max·√(fydL/fydw) (i njëjti çelik)
             if (manual is null && d < 0.4 * b.Dia) d = (int)(Math.Ceiling(0.4 * b.Dia / 2) * 2);

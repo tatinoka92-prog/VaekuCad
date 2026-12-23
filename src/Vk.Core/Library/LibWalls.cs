@@ -105,7 +105,7 @@ static class LibWalls
             double av = 2 * Urim.Area(dv) / sv, ah = 2 * Urim.Area(dh) / sh, hook = r.StirrupHook(dst);
             R.Head("Rrjetat e dy faqeve");
             R.Check("Vertikali", "As,v = 2·As/s ≥ 0.002·Ac", $"2Ø{dv}/{Cm(sv)}; 0.002·{F(bw, "0")}·1000", $"{F(av * 10)} ≥ {F(0.02 * bw)} cm²/m", av >= 0.002 * bw - 1e-9, "EC2 9.6.2");
-            R.Check("Hapi vertikal", "s ≤ min(3·bw; 400)" + (dch ? ", DCH ≤ 250" : ""), $"min({F(3 * bw, "0")}; 400)", $"{Cm(sv)} ≤ {Cm(WallDesign.BodyMax(bw, r.Class))} cm", sv <= WallDesign.BodyMax(bw, r.Class) + 0.5, "EC2 9.6.2(3)");
+            R.Check("Hapi vertikal", "s ≤ min(3·bw; 400)" + (dch ? ", DCH ≤ min(250; 25·Ø)" : ""), $"min({F(3 * bw, "0")}; 400)", $"{Cm(sv)} ≤ {Cm(WallDesign.BodyMax(bw, r.Class, dv))} cm", sv <= WallDesign.BodyMax(bw, r.Class, dv) + 0.5, "EC2 9.6.2(3)");
             double hmin = Math.Max(0.25 * av, 0.001 * bw);
             R.Check("Horizontali", "As,h ≥ max(25 % As,v; 0.001·Ac)", $"max({F(2.5 * av)}; {F(0.01 * bw)})", $"{F(ah * 10)} ≥ {F(hmin * 10)} cm²/m", ah >= hmin - 1e-9, "EC2 9.6.3");
             R.Head("Prerja e murit");
@@ -153,16 +153,16 @@ static class LibWalls
     static LibEntry Diagonal() => new()
     {
         Id = "MU-06", Group = Grp, Name = "Diagonale me stafa te trau lidhës", ShapeCode = "51", Use = LibUse.Conditional,
-        UseNote = "Vetëm te trau lidhës i shkurtër (l/h < 3) kur VEd > fctd·bw·d (EC8 5.5.3.5). Brinja e çdo grupi të jetë të paktën 0.5·bw.",
+        UseNote = "Vetëm te trau lidhës i shkurtër (l/h ≤ 3) kur VEd > fctd·bw·d (EC8 5.5.3.5(2), (3)). Brinja e çdo grupi të jetë të paktën 0.5·bw.",
         Where = new[] { "Trau lidhës i shkurtër dhe i lartë mes dy mureve sizmike, kryesisht në DCH." },
         Place = new[]
         {
             "Dy grupe diagonale në X; secili punon si kolonë me stafat e veta të mbyllura.", "Në mes grupet kryqëzohen: shufrat e njërit kalojnë brenda tjetrit, prandaj stafat e tij janë më të ngushta me 2·(Ø + Øst).",
-            "Ankorimi në mur 50 % më i gjatë se i zakonshmi.", "Në faqet e traut vihet rrjetë e hollë, e cila nuk ankorohet në mure.",
+            "Ankorimi në mur 50 % më i gjatë se i zakonshmi.", "Në faqet e traut vihet rrjetë e hollë; gjatësoret e saj nuk ankorohen në mure, hyjnë vetëm 15 cm.",
         },
         Inputs = new[]
         {
-            Mm("l", "Drita l", 1500, 600, 5000), Mm("h", "Lartësia h", 800, 400, 3000), Mm("bw", "Trashësia bw", 300, 200, 800), N("n", "Shufra për diagonale", 4, 4, 8), Dia("dia", "Ø diagonales", 20, 12, 14, 16, 18, 20, 22, 25, 28, 32),
+            Mm("l", "Drita l", 1500, 600, 5000), Mm("h", "Lartësia h", 800, 400, 3000), Mm("bw", "Trashësia bw", 300, 200, 800), N("n", "Shufra për diagonale", 4, 4, 8), Dia("dia", "Ø diagonales", 22, 12, 14, 16, 18, 20, 22, 25, 28, 32),
             In.St(), Cover(25), Conc(), Kn("V", "VEd", 400, 5000),
         },
         Make = (v, R) =>
@@ -170,21 +170,20 @@ static class LibWalls
             var r = RulesOf(v); r.Class = Ductility.DCH; double l = v["l"], h = v["h"], bw = v["bw"], c = v["c"]; int n = v.Int("n") / 2 * 2, dia = v.Int("dia"), dst = r.StirrupDia;
             double d0 = h - c - 30, fctd = 0.7 * Eurocode.Fctm(r.Fck) / 1.5, vc = fctd * bw * d0 / 1000;
             // grupi: dy kolona shufrash, brinjët ≥ 0.5·bw
-            double bi = Math.Max((n / 2 - 1) * (dia + 40.0), bw / 2 - dst - dia), hi = Math.Max(40, Math.Min(0.6 * bw, bw - 2 * c - 20) - 2 * dst - dia), a = Math.Atan2(h - 2 * c - 2 * dst - bi - dia, l);
+            double bi = Math.Max((n / 2 - 1) * (dia + 40.0), 0.55 * bw - dst - dia), hi = Math.Max(40, Math.Min(0.6 * bw, bw - 2 * c - 20) - 2 * dst - dia), a = Math.Atan2(h - 2 * c - 2 * dst - bi - dia, l);
             R.Head("A duhen diagonale?");
             R.Calc("Prerja që mban betoni", "fctd·bw·d", $"{F(fctd)}·{F(bw, "0")}·{F(d0, "0")}", $"{F(vc, "0")} kN" + (v["V"] > vc ? " < VEd" : " ≥ VEd"), "EC8 5.5.3.5(2)");
-            bool need = v["V"] > vc && l / h < 3;
-            R.Calc("Raporti i dritës", "l/h ≥ 3 → si tra i zakonshëm", $"{F(l, "0")}/{F(h, "0")}", F(l / h), "EC8 5.5.3.5(2)");
+            bool need = v["V"] > vc && l / h <= 3;
+            R.Calc("Raporti i dritës", "l/h > 3 → si tra i zakonshëm", $"{F(l, "0")}/{F(h, "0")}", F(l / h), "EC8 5.5.3.5(2)");
             R.Note(need ? "Duhen diagonale: VEd e kalon rezistencën e betonit dhe trau është i shkurtër." : "Diagonalet nuk janë të detyrueshme: mjafton arkitra e zakonshme (MU-05).");
             R.Head("Diagonalet");
             double asi = n * Urim.Area(dia), vr = 2 * asi * r.Fyd * Math.Sin(a) / 1000;
             R.Calc("Këndi me aksin", "tanα = (h − 2c − grupi)/l", "", $"{F(a * 180 / Math.PI, "0.0")}°");
-            R.Check("Rezistenca e X-it", "VEd ≤ 2·Asi·fyd·sinα", $"2·{F(asi, "0")}·{F(r.Fyd, "0")}·{F(Math.Sin(a), "0.000")}", $"{F(vr, "0")} ≥ {F(v["V"], "0")} kN", vr >= v["V"], "EC8 5.5.3.5(4)");
+            R.Check("Rezistenca e X-it", "VEd ≤ 2·Asi·fyd·sinα", $"2·{F(asi, "0")}·{F(r.Fyd, "0")}·{F(Math.Sin(a), "0.000")}", $"{F(vr, "0")} ≥ {F(v["V"], "0")} kN", vr >= v["V"], "EC8 5.5.3.5(3)a");
             double lb = Num.Up(1.5 * Eurocode.Anchorage(dia, r.Fck, r.Fyk, false), 50);
-            R.Calc("Ankorimi në mur", "1.5·lbd", $"1.5·{F(Eurocode.Anchorage(dia, r.Fck, r.Fyk, false), "0")}", $"{Cm(lb)} cm", "EC8 5.5.3.5(4)");
-            double b0 = Math.Min(bi, hi) + dia + dst, lim = Math.Min(125, 6 * dia), s = Math.Max(50, Num.Down(Math.Min(lim, r.StirrupCritMax), r.SpacingStep));
-            R.Check("Hapi i stafave të grupit", "s ≤ min(125; 6·Ø), si kolona DCH", $"min(125; {6 * dia})", $"{Cm(s)} ≤ {Cm(lim)} cm", s <= lim, "EC8 5.5.3.2.2(12)");
-            R.Note("Nenet e diagonaleve janë shkruar nga njohja e standardit; para zbatimit kontrolloji në tekstin e EN 1998-1.");
+            R.Calc("Ankorimi në mur", "1.5·lbd", $"1.5·{F(Eurocode.Anchorage(dia, r.Fck, r.Fyk, false), "0")}", $"{Cm(lb)} cm", "EC8 5.5.3.5(3)b");
+            double b0 = Math.Min(bi, hi) + dia, lim = Math.Min(b0 / 3, Math.Min(125, 6 * dia)), s = Math.Max(50, Num.Down(Math.Min(lim, r.StirrupCritMax), r.SpacingStep));
+            R.Check("Hapi i stafave të grupit", "s ≤ min(b0/3; 125; 6·Ø), si kolona DCH", $"min({F(b0 / 3, "0")}; 125; {6 * dia})", $"{Cm(s)} ≤ {Cm(lim)} cm", s <= lim, "EC8 5.5.3.5(3)c, 5.5.3.2.2(12)");
             double hook = r.StirrupHook(dst), Ld = l / Math.Cos(a), Lb = Num.Up(Ld + 2 * lb, r.LengthStep), wx = bi + dia + dst, wy = hi + dia + dst; int ns = (int)Math.Ceiling(Ld / s) + 1;
             var hp = new Hoop("diagonales", new P2[] { new(-wx / 2, -wy / 2), new(wx / 2, -wy / 2), new(wx / 2, wy / 2), new(-wx / 2, wy / 2) }); double len = Num.Up(hp.Perimeter + 2 * hook, r.LengthStep);
             R.Bars.Add(new(1, "diagonale", dia, Lb, 2 * n, "drejt")); R.Bars.Add(new(2, "stafë e grupit", dst, len, 2 * ns, "stafë")); R.Per = "1 tra lidhës";

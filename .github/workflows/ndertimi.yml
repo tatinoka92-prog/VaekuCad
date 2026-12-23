@@ -62,6 +62,8 @@ jobs:
           gh release delete prova --yes --cleanup-tag || true
           gh release create prova out/prova/*.png out/prova/*.txt --prerelease --target "$GITHUB_SHA" \
             --title "Prova automatike e Vaeku Studio" --notes-file out/prova/prova.txt
+          # GitHub-i ndonjëherë e lë draft kur etiketa e vjetër sapo është fshirë: atëherë askush nuk e shkarkon dot
+          gh release edit prova --draft=false
 
       - name: Paketa VaekuCad.bundle
         shell: pwsh
@@ -97,3 +99,4 @@ jobs:
           gh release create latest out/VaekuCad.bundle.zip out/VaekuStudio.zip --prerelease --target "$GITHUB_SHA" \
             --title "VAEKU Armimi – versioni i fundit" \
             --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Instalimi: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025. Vaeku Studio është brenda paketës (komanda VKSTUDIO) dhe më vete te VaekuStudio.zip."
+          gh release edit latest --draft=false

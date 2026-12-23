@@ -67,7 +67,7 @@ public static class BeamSheet
         var groups = Beams.Group(lines).Where(g => g.Rep.Rebar.Any(x => !BeamPart.IsStirrup(x.Part))).ToList();
         var notes = Notes(p, r);
         const string plantedNote = "Kolonat / muret mbi tra: ankerat zbresin deri te hekuri poshtë i traut, me këmbë brenda stafave (lbd); nën to stafa të dendura " +
-                                   "në gjatësinë e tyre + h nga secila anë dhe pa mbivendosje të shufrave kryesore (EC2 8.4, 9.2.2; EC8 4.2.3.3 parregullsi në lartësi).";
+                                   "në gjatësinë e tyre + 2h nga secila anë dhe pa mbivendosje të shufrave kryesore (EC2 8.4; EC8 5.4.3.1.2(2); EC8 4.2.3.3 parregullsi në lartësi).";
         var fmts = Formats.HOR.Where(f => f.W <= MaxFormat(r).W + 1).ToArray();
         var sheets = new List<Sheet>();
         void Add(Sheet sh, IEnumerable<Item> its, bool split = false)

@@ -99,9 +99,12 @@ public static class Eurocode
     /// <summary>EC8: nëse lcl/hc &lt; 3 e gjithë kolona është zonë kritike.</summary>
     public static bool AllCritical(double hc, double lclear) => lclear / hc < 3;
 
-    /// <summary>EC8 5.4.3.2.2(11)a DCM: min(b0/2, 175, 8dbL); 5.5.3.2.2(12)b DCH: min(b0/3, 125, 6dbL).</summary>
-    public static double CritSpacing(double b0, double dbL, Ductility dc) => dc == Ductility.DCH
-        ? Math.Min(b0 / 3, Math.Min(125, 6 * dbL))
+    /// <summary>
+    /// EC8 5.4.3.2.2(11)a DCM: min(b0/2, 175, 8dbL); 5.5.3.2.2(12)b DCH: min(b0/3, 125, 6dbL).
+    /// b0 jepet deri te mesi i stafës; te DCH teksti e mat deri te faqja e brendshme, prandaj zbritet Ø i stafës (dst).
+    /// </summary>
+    public static double CritSpacing(double b0, double dbL, Ductility dc, double dst = 0) => dc == Ductility.DCH
+        ? Math.Min((b0 - dst) / 3, Math.Min(125, 6 * dbL))
         : Math.Min(b0 / 2, Math.Min(175, 8 * dbL));
 
     /// <summary>EC8: largësia maksimale ndërmjet shufrave të mbajtura nga stafa (DCM 200, DCH 150 mm).</summary>
@@ -120,6 +123,9 @@ public static class Eurocode
         return hc * lim;
     }
 
+    /// <summary>EC8 5.4.3.1.2(2): trau që mban kolonë ose mur është zonë kritike deri 2·hw nga secila anë e tij.</summary>
+    public static double PlantedReach(double hw) => 2 * hw;
+
     /// <summary>EC8 5.4.3.1.2(4): ρmax = ρ' + 0.0018/(μφ εsy,d)·fcd/fyd.</summary>
     public static double RhoMax(double rhoC, double fck, double fyk, double muPhi)
     {
@@ -137,7 +143,7 @@ public static class Eurocode
     /// <summary>νd maksimal i kolonave: 0.65 DCM (EC8 5.4.3.2.1(3)P), 0.55 DCH (5.5.3.2.1(3)P).</summary>
     public static double NuMax(Ductility dc) => dc == Ductility.DCH ? 0.55 : 0.65;
     /// <summary>
-    /// EC8 5.4.3.2.2(8) / 5.5.3.2.2(8): α·ωwd ≥ 30·μφ·νd·εsy,d·bc/b0 − 0.035
+    /// EC8 5.4.3.2.2(8) / 5.5.3.2.2(9): α·ωwd ≥ 30·μφ·νd·εsy,d·bc/b0 − 0.035
     /// (bc = gjerësia e prerjes, b0 = gjerësia e bërthamës deri te vija qendrore e stafës).
     /// </summary>
     public static double ConfinementNeed(double muPhi, double nud, double epsSyd, double bc, double b0) =>

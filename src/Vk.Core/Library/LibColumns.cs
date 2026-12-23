@@ -258,7 +258,7 @@ static class LibColumns
                 all ? "gjithë kolona (lcl/hc < 3)" : $"{Cm(lcr)} cm", dch ? "EC8 5.5.3.2.2(4)" : "EC8 5.4.3.2.2(4)");
         }
         else { lcr = Math.Min(wall.Hcr, lcl); all = wall.Hcr >= lcl - 1; }
-        double lim = Eurocode.CritSpacing(b0, dia, r.Class);
+        double lim = Eurocode.CritSpacing(b0, dia, r.Class, dst);
         double sLim = Math.Max(50, Num.Down(Math.Min(lim, dch ? Math.Min(r.StirrupCritMax, 125) : r.StirrupCritMax), r.SpacingStep));
         double om(double x) => SectionDesign.OmegaWd(s, sb.Hoops, dst, x, c, r);
         (double An, double As) al(double x) => Confinement.Alpha(s, held, x, c, dst, spiral);
