@@ -76,6 +76,7 @@ public static class McpBridge
                 "draw_plans" => DrawPlans(a),
                 "draw_slabs" => DrawSlabs(a),
                 "draw_stairs" => DrawStairs(a),
+                "draw_ramps" => DrawRamps(a),
                 "draw_cutting" => DrawCutting(),
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
@@ -316,6 +317,21 @@ public static class McpBridge
             foreach (var fd in c.Flights)
                 sb.AppendLine($"  {c.Mark} {c.Level} {fd.Cut}-{fd.Cut}: t={fd.F.T:0} {fd.F.N}×{fd.F.R:0}/{fd.F.G:0} MEd={fd.MSpan:0.0} → Ø{fd.DiaB:0}/{fd.SB:0} poshtë, " +
                               $"Ø{fd.DiaT:0}/{fd.ST:0} sipër, Ø{fd.DiaD:0}/{fd.SD:0}{(fd.Fail ? "  NUK KALON" : "")}");
+        return McpProtocol.Text(sb + TakeLog());
+    }
+
+    static JsonObject DrawRamps(JsonObject a)
+    {
+        if (Session.Project is null) return NeedProject();
+        var sheets = Pipeline.RampSheets(Session.Project, Session.Rules, Session.Log);
+        if (sheets.Count == 0) return McpProtocol.Text("Projekti nuk ka rampa me pjerrësi.\n" + TakeLog());
+        Commands.DrawSheets(sheets, "K-RA-", Commands.RampRowY, McpProtocol.Bool(a, "layouts", false));
+        Commands.ZoomToSheet(sheets[0].Code);
+        var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-RA (një rampë në fletë).\n");
+        foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
+        foreach (var c in RampDesign.Run(Session.Project, Session.Rules))
+            sb.AppendLine($"  {c.Mark} {c.Level}: h={c.H:0} B={c.B:0} i={c.I * 100:0.#}% {c.SchemeName}, l={c.L:0} MEd={c.MSpan:0.0} → Ø{c.DiaM:0}/{c.SM:0} kryesoret, " +
+                          $"Ø{c.DiaT:0}/{c.ST:0} sipër, Ø{c.DiaD:0}/{c.SD:0} shpërndarëse, skajet {c.LoName} / {c.HiName}{(c.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
     }
 

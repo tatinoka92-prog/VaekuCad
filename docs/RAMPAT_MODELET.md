@@ -16,8 +16,9 @@ Etiketat:
 - [U] e pakonfirmuar (duhet parë nga Urimi).
 
 Gjendja:
+- ✓ e bërë në plugin (`RampDesign`, `RampSheet`, `VKRAMPE`, fletët K-RA);
 - ◦ e planifikuar;
-- sot plugini e vizaton rampën në K-SP ("RAMPË R1 i=16.5%", kuotat në të dy skajet) dhe e armon si soletë të pjerrët, me gjatësitë e matura në pjerrësi.
+- plani K-SP e vizaton rampën ("RAMPË R1 i=16.5%", kuotat në të dy skajet); armimi del në fletët K-RA, jo më te K-S.
 
 Shënimet:
 - `i` = pjerrësia (tg α);
@@ -258,7 +259,7 @@ Shënimet:
 
 ## Rregullat për pluginin
 
-### R-RA1 Gjeometria
+### R-RA1 Gjeometria ✓
 - **Nga kuotat e konturit:**
   - i = Δz/Δx në çdo segment;
   - Δα = |atan(i1) − atan(i2)| në çdo thyerje.
@@ -266,28 +267,28 @@ Shënimet:
   - i > `RampMaxSlope` (15 %; 20 % kur `RampPrivate`);
   - mungon kalimi kur i > 10 % (sipër: ≤ 5 % për ≥ 3.0 m; poshtë: i/2 për ≥ 3.0 m).
 
-### R-RA2 Skema
+### R-RA2 Skema ✓
 Zgjidhet automatikisht:
 - mure anësore paralel me pjerrësinë në të dy anët dhe B ≤ 7 m → **tërthor**, l = B;
 - përndryshe trarë/mure në skajet e pjerrësisë → **gjatësor**, l = horizontalja ndërmjet tyre;
 - pa mbështetje poshtë (konturi në tokë, nën nivelin më të ulët) → **mbi tokë**.
 
-### R-RA3 Ngarkesat
+### R-RA3 Ngarkesat ✓
 - g1 = 25·h + `RampFinish` (1.5 kN/m²).
 - q = 2.5 kN/m² (`RampLive`; 5.0 për kat. G).
 - pEd = 1.35·g + 1.5·q.
 - Qk = 2×10 kN vetëm për kontrollin lokal.
 
-### R-RA4 Trashësia
+### R-RA4 Trashësia ✓
 - E varur: h ≥ max(l/25, 20 cm), ose max(l/30, 20 cm) me vazhdimësi.
 - Mbi tokë: 20 cm (15 me `RampLight`).
 
-### R-RA5 Momentet
+### R-RA5 Momentet ✓
 - E mbështetur thjesht: M = pEd·l²/8.
 - Monolite në të dy skajet: Mspan = pEd·l²/10, Msup = pEd·l²/12.
 - Tërthor me mure monolite: Mspan = pEd·B²/10, Msup = pEd·B²/12.
 
-### R-RA6 Armimi i rampës së varur
+### R-RA6 Armimi i rampës së varur ✓
 - **Poshtë:** As = M/(0.9·d·fyd).
   - Ø nga {12, 14, 16}, hapi 100–200;
   - smax = min(2h, 250);

@@ -103,6 +103,7 @@ public static class PlanSheet
     public static string RefOf(SlabEl s) => s.Id.Length == 0 ? "" : s.Kind switch
     {
         SlabKind.Footing => "themel:" + s.Id,
+        SlabKind.Ramp when !double.IsNaN(s.ZLow) && s.Z - s.ZLow > 100 => "rampë:" + s.Id,
         SlabKind.Cap or SlabKind.Pit or SlabKind.JoistCross or SlabKind.JoistOne or SlabKind.HollowCore => "",
         _ => "soletë:" + s.Id,
     };

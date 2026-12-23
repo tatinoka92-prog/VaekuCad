@@ -85,7 +85,13 @@ public static class Checker
         }
         bool In(Element e) => ids is null || ids.Contains(e.Id);
         if (Want(Cat.Wall)) foreach (var w in p.Of(Cat.Wall).Where(In)) res.Add(Wall(p, w, r));
-        if (Want(Cat.Slab)) foreach (var e in p.Of(Cat.Slab).Where(In)) res.Add(Panel(p, e, r, false));
+        if (Want(Cat.Slab))
+        {
+            // rampat e projektuara nga pluginu (RampDesign) kontrollohen me rregullat e tyre
+            foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !(RampDesign.IsRamp(e) && e.Rebar.Count == 0))) res.Add(Panel(p, e, r, false));
+            if (p.Elements.Any(e => RampDesign.IsRamp(e) && e.Rebar.Count == 0))
+                res.AddRange(Ramps(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
+        }
         if (Want(Cat.Foundation))
         {
             foreach (var e in p.Of(Cat.Foundation).Where(e => In(e) && !PileDesign.IsPile(e) && !PileDesign.IsCap(e) && !Footings.IsPad(e) && !Footings.IsStrip(e)))
@@ -98,6 +104,26 @@ public static class Checker
             res.AddRange(Stairs(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
         }
         return res;
+    }
+
+    /// <summary>Rampat: një rresht për çdo rampë, me kontrollet e projektimit (RampDesign).</summary>
+    static IEnumerable<ElementCheck> Ramps(VkProject p, Urim r)
+    {
+        foreach (var rc in RampDesign.Run(p, r))
+        {
+            if (p.Elements.FirstOrDefault(e => e.Id == rc.Id) is { Rebar.Count: > 0 }) continue;
+            var at = rc.PlanAt(rc.Lh / 2, 0);
+            var ec = new ElementCheck
+            {
+                Cat = Cat.Slab, Mark = $"Rampa {rc.Mark}", Where = GridRef.Label(p, at, 1e9), Level = rc.Level,
+                Section = $"h={Num.Cm(rc.H)} i={rc.I * 100:0.#}% B={Num.Cm(rc.B)}", At = at, Origin = rc.Manual ? "dore" : "auto", HasRebar = true,
+                Provided = $"Ø{rc.DiaM:0}/{Num.Cm5(rc.SM)} kryesoret, Ø{rc.DiaT:0}/{Num.Cm5(rc.ST)} sipër, Ø{rc.DiaD:0}/{Num.Cm5(rc.SD)}",
+                AsReq = rc.AsReq, AsProv = rc.AsProvM,
+            };
+            ec.Ids.Add(rc.Id);
+            ec.Lines.AddRange(rc.Checks);
+            yield return ec;
+        }
     }
 
     /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign).</summary>

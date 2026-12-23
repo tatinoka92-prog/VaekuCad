@@ -257,6 +257,21 @@ public sealed class Urim
     public double SlabQPool { get; set; } = 15.0;
     // ---- shkallët (docs/SHKALLET_MODELET.md, R-SH) ----
     /// <summary>Veshja e shkallëve G2 (kN/m² në plan): mermer në shkelës e ngritës, suva poshtë.</summary>
+    /// <summary>Rampa (docs/RAMPAT_MODELET.md R-RA): veshja kN/m², e përkohshme kN/m² (kat. F; 5.0 për kat. G).</summary>
+    public double RampFinish { get; set; } = 1.5;
+    public double RampLive { get; set; } = 2.5;
+    /// <summary>Pjerrësia maksimale %: 15 garazh publik/i madh, 20 privat (vlera e paracaktuar: privat, banesa).</summary>
+    public double RampMaxSlope { get; set; } = 20;
+    /// <summary>Mbulesa sipër (35 + thellësia e vijave kundër rrëshqitjes) dhe poshtë, mm; rampa e hapur me kripë: 55.</summary>
+    public double RampCoverTop { get; set; } = 35;
+    public double RampGroove { get; set; } = 10;
+    public double RampCoverBottom { get; set; } = 30;
+    /// <summary>Rrjeta e sipërme në gjithë rampën (zonë e hapur ose sizmike) dhe minimumi i rrjetave Ø/hapi.</summary>
+    public bool RampTopMesh { get; set; } = true;
+    public double RampMinDia { get; set; } = 12;
+    public double RampMaxSpacing { get; set; } = 200;
+    /// <summary>Hapja e lejuar e plasaritjes wk (mm): 0.3; 0.2 kur rampa është çati mbi hapësirë të banuar pa membranë.</summary>
+    public double RampWk { get; set; } = 0.3;
     public double StairFinish { get; set; } = 1.5;
     /// <summary>Ngarkesa e përkohshme e shkallëve q (kN/m²): 4.0 e përbashkëta, 2.0 brenda banesës.</summary>
     public double StairLive { get; set; } = 4.0;

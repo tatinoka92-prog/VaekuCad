@@ -276,7 +276,11 @@ public static class SlabDesign
         // soletë transferuese: mban kolona që nuk vazhdojnë poshtë (ose tipi "transfer…")
         var transferSlabs = fl.Slabs.Where(sl => Designable(sl.Kind) && sl.Kind != SlabKind.Raft
                                                  && (fl.Cuts.Any(c => c.OnSlab && Geo.Inside(sl.Outer, c.C)) || TransferRx.IsMatch(sl.Type))).ToHashSet();
-        var areas = PlanSheet.PanelAreas(fl, obstacles, ramps: true).Where(x => Designable(x.P.S.Kind)).ToList();
+        // rampat me pjerrësi të njohur armohen në fletët K-RA (RampDesign): këtu vetëm shënimi
+        var ownRamps = fl.Slabs.Where(sl => sl.Kind == SlabKind.Ramp && p.Elements.FirstOrDefault(e => e.Id == sl.Id) is { } re && RampDesign.IsRamp(re)).ToHashSet();
+        foreach (var sl in ownRamps)
+            fd.Notes.Add($"Rampa {(sl.Mark.Length > 0 ? sl.Mark : "R")} ({sl.Type}): armimi në fletët K-RA (skema tërthore/gjatësore, gjunjët, skaji i lirë).");
+        var areas = PlanSheet.PanelAreas(fl, obstacles, ramps: true).Where(x => Designable(x.P.S.Kind) && !ownRamps.Contains(x.P.S)).ToList();
         // radieri dhe soleta pa trarë: një panel i vetëm (shufrat nga skaji në skaj, nën/mbi kolonat)
         areas = areas.Where(x => x.P.S.Kind != SlabKind.Raft && !flatSlabs.Contains(x.P.S)
                                  || areas.Where(y => y.P.S == x.P.S).MaxBy(y => y.A.Cells.Count) == x).ToList();

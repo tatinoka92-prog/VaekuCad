@@ -90,6 +90,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
 | `draw_stairs` | armimi i shkallëve K-SH: një tip shkalle në fletë A1 (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
+| `draw_ramps` | armimi i rampave K-RA: një rampë në fletë (formati më i vogël horizontal), prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat (layout po/jo) |
 | `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
 | `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
 | `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
@@ -148,6 +149,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), një fletë për çdo kat, rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y); gropa e ashensorit, pilotat dhe kokat në fletët e tyre K-TH |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
 | Shkallë | `VKSHKALLE` | Armimi i shkallëve dhe fletët K-SH (shih "Shkallët" më poshtë) |
+| Rampë | `VKRAMPE` | Armimi i rampave të makinave dhe fletët K-RA (shih "Rampat" më poshtë) |
 
 **Paneli "Planet"**
 
@@ -421,6 +423,21 @@ Shkallët vijnë nga Revit-i: krahët (elemente `Stair` me ngritje) dhe pushimet
 
 Provë pa AutoCAD: `vk-preview shkallet dalja/` (shkalla U e demos së planeve: mbi radier, në bodrum dhe 3 kate të njëjta → 3 fletë).
 
+## Rampat (`VKRAMPE`, K-RA)
+
+Rampa është një soletë me tipin RAMP… ose me kuota të ndryshme në kontur (Revit: soleta me "Slope Arrow" ose konturi me z). Pluginu (`docs/RAMPAT_MODELET.md`, R-RA1…R-RA14):
+
+- **Gjeometria** nga kuotat e konturit (plani më i afërt): pjerrësia i, gjatësia horizontale Lh, gjerësia e lirë B, kuotat e skajeve. Paralajmëron kur i > 15 % (i pranueshëm vetëm për garazh privat, ≤ 20 %) dhe kur mungon kalimi ≤ 5 % para rrugës për i > 10 %.
+- **Skema** zgjidhet vetë: mure anësore paralel me pjerrësinë në të dy anët (≥ 80 % e gjatësisë) dhe B ≤ 7 m → pllakë **tërthore** mbi muret (rasti i bodrumeve); përndryshe **gjatësore** ndërmjet mbështetjeve të skajeve; ose **mbi tokë**.
+- **Skajet**: radieri (pllakë e trashë në kuotën e skajit), soleta e katit, tra/mur tërthor ose skaj i lirë.
+- **Projektimi** (EC2): g = 25·h + 1.5, q = 2.5 kN/m² (kat. F); `Mhap = pEd·l²/10`, `Mmb = pEd·l²/12`, l = B + min(h, t); As,min, hapi ≤ min(2h, 250), VRd,c, plasaritja wk ≤ 0.3 mm me hapin maksimal të tab. 7.3N (σs nga ngarkesa e përhershme); mbulesa sipër 3.5 + 1 cm për vijat kundër rrëshqitjes, poshtë 3 cm.
+- **Hekurat**: kryesoret poshtë (tërthore, futen në mur ≥ 10Ø), sipër tërthore me këmbë poshtë në mur ≥ lbd, rrjeta e sipërme e plotë ≥ Ø10/20, shpërndarëset gjatë pjerrësisë ≥ 20 % dhe ≥ Ø10/20, copat ≤ 12 m me mbivendosje. Te radieri gjatësoret futen drejt ≥ lbd; te soleta faqja konkave kryqëzohet ≥ max(lbd, 40Ø) dhe konvekse përkulet (Δα ≤ 6°: të dyja të përkulura + kapëse U Ø8/20); skaji i lirë me U (këmbë ≥ 2h) dhe 2Ø12 (EC2 9.3.1.4). Tërthoret nuk vihen brenda radierit.
+- **Fleta K-RA** (formati më i vogël horizontal; demo A2H): prerja a-a gjatë rampës 1:50 me betonin, radierin, të gjitha hekurat në formën e vërtetë, kuotat dhe pjerrësinë; plani 1:100 i rrotulluar sipas pjerrësisë me vijat e prerjeve; prerja b-b tërthore 1:20 me muret; detajet 1:20 të gjurit dhe të skajit të lirë; tabela e të dhënave, tabela e hekurit dhe përmbledhja.
+- **Soletat**: rampa nuk armohet më si soletë te K-S; fleta e soletës ka shënimin "armimi në fletët K-RA".
+- **Ndryshimet**: `VKEDITO` dhe kliko rampën në plan ose në fletë → kryesoret, rrjeta e sipërme, shpërndarëset (Ø/hapi). Kontrollet dalin te `VKKONTROLLO` (kategoria Soletë, rreshti "Rampa R1").
+
+Provë pa AutoCAD: `vk-preview rampa dalja/` (rampa e demos së planeve: −2.80 → ±0.00, 16.5 %, mbi radier, mure anësore, skaji i sipërm i lirë).
+
 ## Armimi live (`VKEDITO`): kliko elementin dhe ndrysho hekurin
 
 Pluginu i bën gjërat automatikisht; kur do të ndërhysh vetë, kliko një element në çdo fletë ose plan (kolonë, tra, mur, soletë, themel). Djathtas hapet paleta **"VAEKU – Armimi live"**:
@@ -435,6 +452,8 @@ Pluginu i bën gjërat automatikisht; kur do të ndërhysh vetë, kliko një ele
 | Muri | vertikalet dhe horizontalet e trupit (Ø/hapi), elementet skajore Ø, stafat e skajeve |
 | Soleta | rrjeta e poshtme X/Y, rrjeta e sipërme X/Y (Ø/hapi) |
 | Themeli | rrjeta e poshtme në dy drejtime, rrjeta e sipërme; shiriti: tërthore dhe gjatësore; shtrirja: ky themel / i gjithë tipi |
+| Shkalla | kryesoret poshtë, sipër te gjunjët, shpërndarëset (Ø/hapi) |
+| Rampa | kryesoret poshtë, rrjeta e sipërme, shpërndarëset (Ø/hapi) |
 
 - **PRERJA (live)**: prerja e elementit rivizatohet pas çdo ndryshimi (0.35 s pas shkrimit).
 - **KONTROLLET (EC2 / EC8 / MIDAS)**: çdo kontroll me ✓/✗ dhe çfarë duhet bërë kur nuk kalon. Te trau: të gjitha kontrollet e hapësirës së klikuar dhe vetëm ato që nuk kalojnë te hapësirat e tjera.
@@ -575,6 +594,7 @@ dotnet run --project src/Vk.Preview -- demo [--kate 11] dalja/          # projek
 dotnet run --project src/Vk.Preview -- muret dalja/                    # demo e mureve: kafazi, muret me hapje, bazamenti (fletët K-M)
 dotnet run --project src/Vk.Preview -- trare [--trare-info] dalja/      # demo e trarëve: 5 hapësira, konsol, ndryshim lartësie, tra i fshehur, tra sekondar (fletët K-B)
 dotnet run --project src/Vk.Preview -- trare --gjate dalja/             # tra 12 hapësira × 6 m: vazhdon në fletën tjetër
+dotnet run --project src/Vk.Preview -- rampa dalja/                     # fleta e rampës K-RA (rampa e demos së planeve)
 dotnet run --project src/Vk.Preview -- planet dalja/                    # planet K-SP: bodrum, rampë, pishinë, shkallë, ballkone −0.15, panel i ulur, traveta, plan TIP
 dotnet run --project src/Vk.Preview -- radieri dalja/                   # 10 kate mbi radier 100 cm: shtesat poshtë, shpimi, kalorësit, detaji i skajit (K-TH)
 dotnet run --project src/Vk.Preview -- pilotat dalja/                   # 7 kate mbi 15 koka me 1/2/3/4/6 pilota Ø60/Ø80: kafazët dhe kokat (K-TH)
@@ -596,5 +616,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: armimi dhe fletët K-SH janë bërë për krahët e drejtë me pushime (U, në vijë, mbi radier). Mbeten shkallët L me pushim në qoshe, tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §4, §6–§10); provë me shkallët e Revit-it (Runs/Landings në eksport).
+- Rampat: armimi dhe fleta K-RA janë bërë për rampat e drejta (tërthore mbi mure, gjatësore, mbi tokë). Mbeten rampat e lakuara/helikoidale (§4), kanali i kullimit me hollim (§6) dhe kalimet me pjerrësi të ndryshme brenda një soletë (konturi me disa plane); provë me rampat e Revit-it.
+- Pishina dhe detajet e soletave me traveta: katalogët janë te `docs/`, kodi vjen pas rampës.
 - Planet: provë në AutoCAD dhe me një model të vërtetë nga Revit-i (shkallët dhe akset harkore në eksport).
 - Armimi live dhe hekurat e vizatuar me dorë: provë në AutoCAD (paleta WPF dhe klikimi janë vetëm të përpiluar këtu). Trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen.

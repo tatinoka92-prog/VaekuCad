@@ -244,7 +244,7 @@ public static class StairSheet
     }
 
     /// <summary>Shufra e shpalosur: e zhvendosur pingul me krahun, me brinjët (cm) dhe "(n) nØd/s L=".</summary>
-    static void Exploded(Drawing d, PitBar b, P2 shift, double k, bool above)
+    internal static void Exploded(Drawing d, PitBar b, P2 shift, double k, bool above)
     {
         var pts = b.Path.Select(q => (q + shift) * k).ToList();
         d.Add(new PLine(pts, false, Layers.Bar));

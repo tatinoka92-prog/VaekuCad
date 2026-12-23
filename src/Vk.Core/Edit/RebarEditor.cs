@@ -56,7 +56,7 @@ public sealed class EditView
 /// </summary>
 public static class RebarEditor
 {
-    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind, StairDesign.Kind };
+    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind, StairDesign.Kind, RampDesign.Kind };
 
     /// <summary>"kolonë:C12|PERDHE@20" → (kolonë, C12, PERDHE, 20).</summary>
     public static (string Kind, string Id, string Level, int Scale)? Parse(string? reference)
@@ -298,6 +298,7 @@ public sealed class EditSession
             case SlabDesign.Kind: chosen = SlabView(p, el, view); break;
             case Footings.Kind: chosen = FootingView(p, view); break;
             case StairDesign.Kind: chosen = StairView(p, view); break;
+            case RampDesign.Kind: chosen = RampView(p, view); break;
             default: return null;
         }
         foreach (var l in log.Where(l => l.Contains("nuk kuptohet") || l.Contains("Revit"))) view.Notes.Add(l);
@@ -602,6 +603,27 @@ public sealed class EditSession
         view.Preview = d;
         view.PreviewScale = 25;
         return p.Chosen.GetValueOrDefault(Kind + ":" + key) ?? new();
+    }
+
+    /// <summary>Rampa: kryesoret poshtë, rrjeta e sipërme dhe shpërndarëset; prerja tërthore 1:20 si pamje.</summary>
+    Dictionary<string, string> RampView(VkProject p, EditView view)
+    {
+        var rc = RampDesign.Run(p, r).FirstOrDefault(x => x.Id == Id);
+        if (rc is null) { view.Notes.Add("Elementi nuk është rampë me pjerrësi (kuotat e konturit)."); view.Title = "RAMPA"; return new(); }
+        bool tr = rc.Scheme == RampScheme.Transverse;
+        view.Title = $"RAMPA {rc.Mark}";
+        view.Section = $"h={Num.Cm(rc.H)} B={Num.Cm(rc.B)} i={rc.I * 100:0.#}%";
+        view.Where = $"{Num.Level(rc.ZBot)} → {Num.Level(rc.ZTop)}, skema {rc.SchemeName}";
+        var dias = new[] { 10, 12, 14, 16, 20 };
+        view.Fields.Add(F("kryesoret", tr ? "Kryesoret poshtë (tërthore): Ø / hapi (cm)" : "Kryesoret poshtë (gjatë pjerrësisë): Ø / hapi (cm)",
+                          "Poshtë", FieldKind.Mesh, "p.sh. Ø12/15", dias));
+        view.Fields.Add(F("shpërndarëse", tr ? "Shpërndarëse poshtë (gjatë pjerrësisë)" : "Shpërndarëse poshtë (tërthore)", "Poshtë", FieldKind.Mesh, "≥ 20 % dhe ≥ Ø10/20", dias));
+        view.Fields.Add(F("sipër", tr ? "Sipër tërthore (me këmbë në mur): Ø / hapi (cm)" : "Sipër gjatë pjerrësisë: Ø / hapi (cm)", "Sipër", FieldKind.Mesh, "rrjetë e plotë ≥ Ø10/20", dias));
+        AddChecks(view, Checker.Run(p, r, Cat.Slab, new HashSet<string> { rc.Id }));
+        foreach (var w in rc.Warnings) view.Notes.Add(w);
+        view.Preview = RampSheet.CrossView(rc, r);
+        view.PreviewScale = 20;
+        return p.Chosen.GetValueOrDefault(Kind + ":" + Id) ?? new();
     }
 
     Dictionary<string, string> FootingView(VkProject p, EditView view)

@@ -12,7 +12,7 @@ namespace Vk.Cad;
 public static class Icons
 {
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
-        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Plan = "plan",
+        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Plan = "plan",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
@@ -108,6 +108,17 @@ public static class Icons
                 var g = Geo((2, 30), (2, 24), (8, 24), (8, 18), (14, 18), (14, 12), (20, 12), (20, 6), (26, 6), (26, 2), (30, 2), (30, 10), (6, 30));
                 dc.DrawGeometry(Concrete, edge, g);
                 dc.DrawLine(bar, new Point(5, 28), new Point(29, 6));
+                break;
+            }
+            case Ramp:
+            {
+                // pllaka e pjerrët mbi dy mure, me shufrën poshtë dhe shigjetën e pjerrësisë
+                var g = Geo((2, 28), (30, 12), (30, 17), (2, 31));
+                dc.DrawGeometry(Concrete, edge, g);
+                dc.DrawRectangle(ConcreteDark, null, new Rect(2, 28, 4, 3));
+                dc.DrawLine(bar, new Point(4, 29.4), new Point(29, 15.2));
+                dc.DrawGeometry(null, P(Ink, 1.6), Geo(false, (8, 18), (22, 10)));
+                dc.DrawGeometry(Ink, null, Geo((22.8, 9.5), (18.6, 9.6), (20.2, 12.4)));
                 break;
             }
             case Check:

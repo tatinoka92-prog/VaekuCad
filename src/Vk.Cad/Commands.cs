@@ -108,6 +108,7 @@ public sealed class Commands
             "\n  VKPLAN       planet e strukturave K-SP në 1:100 (ngjyrat Union Bank; katet bien saktë njëri mbi tjetrin)" +
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
             "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
+            "\n  VKRAMPE      armimi i rampave K-RA: skema tërthore/gjatësore, gjunjët, skaji i lirë; prerja 1:50, plani, prerja tërthore dhe detajet 1:20" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
             "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
             "\n  VKEDITO      armimi live: kliko kolonë/tra/mur/soletë/themel → paleta me hekurin, stafat, kontrollet dhe prerjen" +
@@ -434,6 +435,33 @@ public sealed class Commands
 
     /// <summary>Rreshti i fletëve të shkallëve në model space: mbi soletat.</summary>
     internal const double StairRowY = 7000;
+
+    [CommandMethod("VKRAMPE")] public void Ramps() => Safe("VKRAMPE", RampsCore);
+    void RampsCore()
+    {
+        if (!EnsureProject()) return;
+        if (!Session.Project!.Elements.Any(RampDesign.IsRamp))
+        {
+            Ed.WriteMessage("\nRampat: projekti nuk ka rampa (soletë me tipin RAMP… ose me kuota të ndryshme në kontur).\n");
+            return;
+        }
+        Session.Log.Clear();
+        var sheets = Pipeline.RampSheets(Session.Project!, Session.Rules, Session.Log);
+        DrawSheets(sheets, "K-RA-", RampRowY, false);
+        var cases = RampDesign.Run(Session.Project!, Session.Rules);
+        Ed.WriteMessage($"\nRampat: {cases.Count} ({string.Join(", ", cases.Select(c => $"{c.Mark} i={c.I * 100:0.#}% {c.SchemeName}"))}), {cases.Sum(c => c.Weight):0} kg hekur; " +
+                        $"u vizatuan {sheets.Count} fletë K-RA ({string.Join(", ", sheets.GroupBy(x => x.Format.Name).Select(g => $"{g.Count()}×{g.Key}"))}).");
+        foreach (var c in cases.Where(c => c.Fail))
+            Ed.WriteMessage($"\n  [NUK KALON] Rampa {c.Mark}: {string.Join("; ", c.Checks.Where(l => !l.Ok).Select(l => l.Name + " " + l.Fix))}");
+        foreach (var w in cases.SelectMany(c => c.Warnings).Distinct().Take(6)) Ed.WriteMessage("\n  Kujdes: " + w);
+        Ed.WriteMessage("\n  Ndryshimet: VKEDITO dhe kliko rampën (kryesoret, rrjeta e sipërme, shpërndarëset).\n");
+        Flush();
+        VkLog.Write("HAPI", null, "VKRAMPE mbaroi");
+        if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Rreshti i fletëve të rampave në model space: mbi shkallët.</summary>
+    internal const double RampRowY = 8000;
 
     void CheckCategory(Cat cat, string name)
     {

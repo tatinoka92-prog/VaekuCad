@@ -169,6 +169,21 @@ public static class Pipeline
         return sheets;
     }
 
+    /// <summary>
+    /// Armimi i rampave (K-RA): skema tërthore/gjatësore/mbi tokë, gjunjët te radieri/soleta, skaji i lirë, prerja gjatësore 1:50
+    /// me hekurat e shpalosur, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat.
+    /// </summary>
+    public static List<Sheet> RampSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    {
+        r = r.For(p.Info);
+        var cases = RampDesign.Run(p, r, log);
+        if (cases.Count == 0) return new List<Sheet>();
+        int n = firstNo;
+        var sheets = RampSheet.All(p, r, cases, () => $"K-RA-{n++:00}", log);
+        log.Add($"Rampat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
+    }
+
     /// <summary>Kontrolli i armimit për çdo element (kalon / nuk kalon / pa armim, sa mungon).</summary>
     public static List<ElementCheck> Check(VkProject p, Urim r, List<string> log)
     {

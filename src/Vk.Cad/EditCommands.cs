@@ -74,7 +74,7 @@ public static class LiveEdit
             var s = RebarEditor.Open(Session.Project, Session.Rules, rf);
             if (s is null)
             {
-                ed?.WriteMessage($"\nArmimi live: '{rf}' nuk redaktohet këtu (shkallët, kapitelet dhe gropa kanë komandat e tyre).\n");
+                ed?.WriteMessage($"\nArmimi live: '{rf}' nuk redaktohet këtu (kapitelet, gropa dhe pilotat kanë komandat e tyre).\n");
                 return false;
             }
             _lastRef = rf;
@@ -137,6 +137,12 @@ public static class LiveEdit
             var sheets = Pipeline.StairSheets(p, Session.Rules, Session.Log);
             Commands.DrawSheets(sheets, "K-SH-", Commands.StairRowY, false);
             drawn = $"{sheets.Count} fletë K-SH";
+        }
+        else if (s.Kind == RampDesign.Kind && Has("K-RA-"))
+        {
+            var sheets = Pipeline.RampSheets(p, Session.Rules, Session.Log);
+            Commands.DrawSheets(sheets, "K-RA-", Commands.RampRowY, false);
+            drawn = $"{sheets.Count} fletë K-RA";
         }
         Session.Checks = Pipeline.Check(p, Session.Rules, Session.Log);
         ed?.WriteMessage($"\nArmimi live: {s.View.Title} – {(s.View.HasManual ? "ndryshimet u ruajtën te vk_manual.json" : "u kthye te armimi i pluginit")}" +

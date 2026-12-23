@@ -153,7 +153,11 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Pllaka e thyer EC2 me ngarkesë në dy nivele, l/d dhe VRd,c, gjunjët me kryqëzim + lbd, 2Ø8 te gjunjët, krahu mbi radier me ankorim të drejtë.
    - Fleta A1 si RUBINI K-SH-04: prerjet 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore 1:20, tabelat; një tip në fletë, katet e njëjta ×n.
    - Mbeten: shkallët L, tërthore, konsol, helikoidale; provë me shkallët e Revit-it.
-9. Rampa, pishina, detajet e travetave (katalogët te `docs/`).
+9. **Rampat K-RA: të bëra për rampat e drejta.** Kodi: `Vk.Core/Rules/RampDesign.cs`, `Drawing/RampSheet.cs`, `Pipeline.RampSheets`. Testet: `RampTests`. Preview: `rampa`. AutoCAD: `VKRAMPE`; MCP: `draw_ramps`; redaktori: `rampë:id` (kryesoret, sipër, shpërndarëse).
+   - Plani i pjerrët nga konturi, skema tërthore/gjatësore/mbi tokë, skajet (radier, soletë, mbështetje, i lirë), Mhap/Mmb, VRd,c, plasaritja tab. 7.3N.
+   - Fleta: prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat; K-S nuk e armon më rampën (shënim).
+   - Mbeten: rampat e lakuara, kanali i kullimit, rampat me disa plane; provë me Revit-in.
+10. Pishina (`docs/PISHINAT_MODELET.md`), detajet e travetave (`docs/TRAVETAT_MODELET.md`).
 
 ## Shënime teknike
 
