@@ -20,6 +20,7 @@ public sealed class Rebar3DView : Border
     readonly ModelVisual3D _content = new();
     readonly TextBlock _empty = new() { Text = "3D: zgjidh një element me armim.", Foreground = Brushes.DimGray, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     Point3D _target;
+    bool _auto = true;   // pamja e plotë: ndjek madhësinë e dritares derisa përdoruesi ta lëvizë
     double _dist = 10, _yaw = -35, _pitch = 22;
     Point _last;
     bool _rot, _pan;
@@ -51,6 +52,7 @@ public sealed class Rebar3DView : Border
         MouseMove += (_, e) =>
         {
             if (!_rot && !_pan) return;
+            _auto = false;
             var p = e.GetPosition(this);
             var d = p - _last; _last = p;
             if (_rot) { _yaw -= d.X * 0.4; _pitch = Math.Clamp(_pitch + d.Y * 0.4, -85, 85); }
@@ -62,7 +64,8 @@ public sealed class Rebar3DView : Border
             }
             Update();
         };
-        MouseWheel += (_, e) => { _dist = Math.Clamp(_dist * (e.Delta > 0 ? 0.85 : 1.18), 0.3, 500); Update(); };
+        SizeChanged += (_, _) => { if (_auto) Fit(); };
+        MouseWheel += (_, e) => { _auto = false; _dist = Math.Clamp(_dist * (e.Delta > 0 ? 0.85 : 1.18), 0.3, 500); Update(); };
         Focusable = true;
     }
 
@@ -75,7 +78,7 @@ public sealed class Rebar3DView : Border
         _empty.Visibility = model is null ? Visibility.Visible : Visibility.Collapsed;
         bool first = _bounds.IsEmpty;
         _bounds = new Box3D(bounds);
-        if (!keepView || first) Fit(); else Update();
+        if (!keepView || first || _auto) Fit(); else Update();
     }
 
     public void Fit()
@@ -83,8 +86,18 @@ public sealed class Rebar3DView : Border
         if (_bounds.IsEmpty) return;
         var r = _bounds.Rect;
         _target = new Point3D(r.X + r.SizeX / 2, r.Y + r.SizeY / 2, r.Z + r.SizeZ / 2);
-        double size = Math.Max(r.SizeZ, Math.Max(r.SizeX, r.SizeY));
-        _dist = Math.Max(1.5, size * 1.6);
+        // hapi i kamerës është horizontal: në një dritare të gjerë lartësia ka kënd më të vogël, ndaj llogariten të 8 qoshet
+        var (right, up, dir) = Basis();
+        double tanH = Math.Tan(_cam.FieldOfView * Math.PI / 360), aspect = ActualHeight > 1 ? ActualWidth / ActualHeight : 1.5;
+        double d = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            var c = new Vector3D((i & 1) == 0 ? -r.SizeX / 2 : r.SizeX / 2, (i & 2) == 0 ? -r.SizeY / 2 : r.SizeY / 2, (i & 4) == 0 ? -r.SizeZ / 2 : r.SizeZ / 2);
+            double x = Math.Abs(Vector3D.DotProduct(c, right)), y = Math.Abs(Vector3D.DotProduct(c, up)), z = Vector3D.DotProduct(c, dir);
+            d = Math.Max(d, z + Math.Max(x / tanH, y * aspect / tanH));
+        }
+        _dist = Math.Max(1.5, d * 1.06);
+        _auto = true;
         Update();
     }
 
