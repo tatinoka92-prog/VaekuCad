@@ -1092,13 +1092,14 @@ public static class Checker
         string GridOf(BeamSupport? x, int dir)
         {
             if (x is null) return "";
-            if (x.Kind != SupportKind.Knee) return x.Grid;
+            if (x.Kind != SupportKind.Knee) return SupportName(p, ln, x);
             var q = dir < 0 ? ln.Supports.LastOrDefault(z => z.S < x.S - 1 && z.Kind != SupportKind.Knee) : ln.Supports.FirstOrDefault(z => z.S > x.S + 1 && z.Kind != SupportKind.Knee);
-            return q?.Grid ?? "";
+            return q is null ? "" : SupportName(p, ln, q);
         }
         string g0 = GridOf(sp.Left, -1), g1 = GridOf(sp.Right, +1);
         string where = ln.Axis.Length > 0 ? $"{ln.Axis}: " : "";
-        where += g0.Length > 0 && g1.Length > 0 ? $"{g0}–{g1}" : g0.Length > 0 ? $"{g0} – konsol" : g1.Length > 0 ? $"konsol – {g1}" : GridRef.Label(p, mid);
+        // "konsol" vetëm kur njëra anë s'ka mbështetje; mbështetja pa aks merr aksin më të afërt me largësinë ("5+0.55")
+        where += sp.Left is not null && sp.Right is not null ? $"{g0}–{g1}" : sp.Left is not null ? $"{g0} – konsol" : sp.Right is not null ? $"konsol – {g1}" : GridRef.Label(p, mid);
         if (sp.Left is { Kind: SupportKind.Knee } || sp.Right is { Kind: SupportKind.Knee })
         {
             int k0 = sp.I; while (k0 > 0 && ln.Spans[k0].Left is { Kind: SupportKind.Knee }) k0--;
@@ -1237,7 +1238,10 @@ public static class Checker
 
         if (spSt.Count == 0)
         {
-            ec.Lines.Add(new("Stafat", "EC2 9.2.2", "mungojnë", "stafa të mbyllura", false, "vendos stafa të mbyllura"));
+            double clr = sp.Face1 - sp.Face0;
+            if (clr < 40)
+                ec.Lines.Add(new($"Stafat: drita {clr / 10:0} cm – pa vend për stafë, e mbajnë stafat e nyjes", "EC2 9.2.2, praktikë", "brenda nyjes", "drita < 4 cm", true));
+            else ec.Lines.Add(new("Stafat", "EC2 9.2.2", "mungojnë", "stafa të mbyllura", false, "vendos stafa të mbyllura"));
             return ec;
         }
         int dst = (int)spSt.Max(x => x.Dia);
@@ -1262,6 +1266,16 @@ public static class Checker
                 $"{cg:0} mm", $"≤ {sc:0} mm", cg <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} në skajet e trarit"));
         ec.Lines.Add(new("Hapi i stafave në mes", "EC2 9.2.2(6)", $"{ng:0} mm", $"≤ {sn:0} mm", ng <= sn + 5, $"stafa Ø{dst}/{Num.Down(sn, 25) / 10:0.#} në mes"));
         ec.Lines.Add(new("Stafa e parë nga faqja", "EC8 5.4.3.1.2(6)", $"{first:0} mm", "≤ 50 mm", first <= 55, "stafa e parë 5 cm nga faqja e kolonës"));
+        // EC2 9.2.2(8): degët e stafave në gjerësi ≤ 0.75d ≤ 600 mm
+        var legV = spSt.Where(x => x.Part == BeamPart.Stirrup && x.Curve.Count >= 4)
+                       .SelectMany(x => { var vs = x.Curve.Select(c => ln.VOf(c)).ToList(); return new[] { Math.Round(vs.Min() / 5) * 5, Math.Round(vs.Max() / 5) * 5 }; })
+                       .Distinct().OrderBy(v => v).ToList();
+        if (legV.Count >= 2)
+        {
+            double tg = Enumerable.Range(1, legV.Count - 1).Max(k => legV[k] - legV[k - 1]), tLim = Math.Min(0.75 * d, 600);
+            ec.Lines.Add(new($"Largësia tërthore e degëve të stafave ({legV.Count} degë)", "EC2 9.2.2(8)", $"{tg:0} mm", $"≤ {tLim:0} mm", tg <= tLim + 5,
+                "shto stafë të brendshme (më shumë degë)"));
+        }
         if (q is { Known: true, Shear: > 0 })
         {
             int legs = 2 * spSt.Where(x => x.Part != BeamPart.Hanger).Select(x => Math.Round(ln.SOf(Centroid(x.Curve, x.Offset(0))) / 10)).GroupBy(x => x).Max(g => g.Count());
@@ -1310,6 +1324,28 @@ public static class Checker
             ec.Lines.Add(new($"{(pz.Wall ? "Muri" : "Kolona")} mbi tra: parregullsi në lartësi – trau dhe mbështetjet marrin NEd me kapacitet",
                 "EC8 4.2.3.3, EC8 4.4.2.3", "shënim", "projekti", true, ""));
         }
+    }
+
+    /// <summary>
+    /// Emri i mbështetjes së trarit: aksi tërthor kur mbështetja rri mbi të (≤ 10 cm nga qendra, ose aksi është i saj dhe
+    /// asnjë mbështetje tjetër s'është më afër atij aksi); përndryshe aksi më i afërt + largësia në m: "5+0.55", "B−1.20".
+    /// </summary>
+    internal static string SupportName(VkProject p, BeamLine ln, BeamSupport x)
+    {
+        string best = ""; double bestS = double.MaxValue, off = 0;
+        foreach (var g in p.Grids)
+        {
+            var gd = g.B - g.A; if (gd.Len < 1) continue;
+            double den = ln.U.Cross(gd.Unit);
+            if (Math.Abs(den) < 0.3) continue;
+            double s = (g.A - ln.A).Cross(gd.Unit) / den;
+            if (Math.Abs(s - x.S) < Math.Abs(bestS)) { bestS = s - x.S; best = g.Name; off = x.S - s; }
+        }
+        if (best.Length == 0) return x.Grid;
+        bool own = Math.Abs(off) <= 100 || (x.Grid == best && !ln.Supports.Any(z => z != x && z.Kind != SupportKind.Knee && z.Grid == best && Math.Abs(z.S - (x.S - off)) < Math.Abs(off)));
+        if (own) return best;
+        if (Math.Abs(off) > 3000) return x.Grid;
+        return $"{best}{(off > 0 ? "+" : "−")}{Math.Abs(off) / 1000:0.00}";
     }
 
     /// <summary>VEd në hapësirë nga ngarkesa e përqendruar NEd (tra i thjeshtë): pjesa më e madhe e reaksioneve.</summary>

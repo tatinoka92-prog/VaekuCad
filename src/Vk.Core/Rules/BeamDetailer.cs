@@ -721,7 +721,9 @@ public static class BeamDetailer
                 }
             usedCrit = usedCrit == 0 ? scr : Math.Min(usedCrit, scr); usedMid = Math.Max(usedMid, smid); usedDst = Math.Max(usedDst, dst);
             double f0 = s.Face0, f1 = s.Face1, ln0 = f1 - f0;
-            if (ln0 < 200) return;
+            // hapësirë e shkurtër ndërmjet dy kolonave ose konsol i shkurtër (stub): stafa të dendura në gjithë dritën;
+            // vetëm nën 4 cm nuk ka vend për stafë (aty e mban nyja e kolonës)
+            if (ln0 < 40) return;
             double first = r.FirstStirrup;
             bool dense0 = s.Left is not null, dense1 = s.Right is not null;
             double lc = Num.Up(Math.Max(lcr, r.BeamDenseFraction * ln0), 50);
@@ -730,9 +732,10 @@ public static class BeamDetailer
             double l0 = dense0 ? lc : 0, l1 = dense1 ? lc : 0;
             if (l0 + l1 >= ln0 - 2 * smid)
             {
-                // gjithë hapësira e dendur
+                // gjithë hapësira e dendur; drita < 2·5 + 3 cm: një stafë në mes
                 double g = ln0 - 2 * first; int nn = Math.Max(1, (int)Math.Ceiling(g / scr - 1e-9));
-                for (int i = 0; i <= nn; i++) xs.Add((f0 + first + g * i / nn, "L", scr));
+                if (g < 30) xs.Add(((f0 + f1) / 2, "L", scr));
+                else for (int i = 0; i <= nn; i++) xs.Add((f0 + first + g * i / nn, "L", scr));
             }
             else
             {
@@ -845,6 +848,10 @@ public static class BeamDetailer
         {
             double wo = s.B / 2 - c - dst / 2.0;
             int nl = 2 + 2 * (int)Math.Ceiling(Math.Max(0, s.B - 2 * c - r.BeamLegSpacing) / r.BeamLegSpacing - 1e-9);
+            // EC2 9.2.2(8): largësia tërthore e degëve ≤ 0.75d ≤ 600 mm (trarët e gjerë e të ulët, p.sh. 70x30)
+            double st = Math.Min(Math.Min(r.BeamLegSpacing, 0.75 * (s.H - c - dst - 10)), 600);
+            int need = (int)Math.Ceiling(2 * wo / st - 1e-9) + 1;
+            nl = Math.Max(nl, need + need % 2);
             var res = new List<(double, double)> { (-wo, wo) };
             if (nl > 2)
             {
