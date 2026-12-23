@@ -132,6 +132,7 @@ public sealed class ComponentWindow : Window
     internal static ComponentWindow? Current => _one is { _closed: false } w ? w : null;
     internal bool Idle => _running == 0 && _item is not null;
     internal string StatusText => _status.Text;
+    internal bool Unsaved => _dirty;
     internal void ShowSegment(string s) => Segment(s);
 
     Action? _afterClose;

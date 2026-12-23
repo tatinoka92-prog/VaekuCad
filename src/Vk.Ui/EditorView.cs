@@ -148,9 +148,19 @@ public sealed class EditorView : UserControl
         Render(s.View);
     }
 
+    /// <summary>Vlerat e llogaritura së fundi: fusha e një liste të shkrueshme njofton "ndryshim" edhe kur vetëm vizatohet.</summary>
+    Dictionary<string, string> _seen = new();
+
+    bool Same()
+    {
+        var now = Read();
+        return now.Count == _seen.Count && now.All(kv => _seen.TryGetValue(kv.Key, out var v) && v == kv.Value);
+    }
+
     void Changed()
     {
         if (_binding) return;
+        if (Same()) { _debounce.Stop(); return; }
         _state.Text = "duke llogaritur…";
         _debounce.Stop();
         _debounce.Start();
@@ -159,6 +169,7 @@ public sealed class EditorView : UserControl
     async void Recompute()
     {
         if (_s is null) return;
+        _seen = Read();
         if (UpdateAsync is { } up)
         {
             try
@@ -194,7 +205,7 @@ public sealed class EditorView : UserControl
                 foreach (var f in v.Fields)
                     if (_tags.TryGetValue(f.Key, out var tg)) { tg.Text = f.Manual ? "me dorë" : f.Kind == FieldKind.Choice ? "" : "auto"; tg.Foreground = f.Manual ? new SolidColorBrush(Color.FromRgb(30, 90, 170)) : Brushes.Gray; }
             }
-            else { Fields(v); _sig = sig; }
+            else { Fields(v); _sig = sig; _seen = Read(); }
             _preview.Set(v.Preview, v.PreviewScale);
             Checks(v);
             _notes.Text = string.Join("\n", v.Notes.Select(n => "! " + n));

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -32,9 +33,18 @@ static class Prova
     {
         var rep = new StringBuilder($"{Program.Name} {Program.Version}\n");
         int code = 0;
+        string step = "nisja";
+        // një dialog i papritur e bllokon provën: pas 6 minutash shkruhet hapi ku ngeci dhe programi del
+        new Thread(() =>
+        {
+            Thread.Sleep(TimeSpan.FromMinutes(6));
+            File.WriteAllText(Path.Combine(dir, "prova.txt"), $"{rep}GABIM: prova ngeci te hapi \"{step}\"\n", new UTF8Encoding(true));
+            Environment.Exit(1);
+        }) { IsBackground = true }.Start();
         void Fail(string s) { code = 1; rep.AppendLine("GABIM: " + s); }
         app.DispatcherUnhandledException += (_, e) => { e.Handled = true; Fail(e.Exception.ToString()); };
         var w = new MainWindow();
+        Fix(w, 1280, 800);
         app.MainWindow = w;
         w.Loaded += async (_, _) =>
         {
@@ -44,12 +54,15 @@ static class Prova
                 Shot(w, "01_ballina_bosh");
                 foreach (var (demo, kind, tag) in new[] { ("Demo", Components.Columns, "kolonat"), ("demoMure", Components.Walls, "muret") })
                 {
+                    step = "demo " + demo;
                     if (!await w.DemoCore(demo)) Fail("demo " + demo);
                     await Settle();
                     Shot(w, $"02_ballina_{tag}");
                     if (ComponentWindow.Show(kind) is not { } c) { Fail("dritarja " + tag); continue; }
+                    Fix(c, 1720, 980);
                     foreach (var seg in new[] { "Fleta", "Prerjet", "3D" })
                     {
+                        step = $"{tag} {seg}";
                         c.ShowSegment(seg);
                         if (!await Until(() => c.Idle, 90)) Fail($"{tag} {seg}: nuk mbaroi për 90 s");
                         await Settle();
@@ -57,15 +70,20 @@ static class Prova
                     }
                     rep.AppendLine($"{tag}: {c.StatusText}");
                     if (c.StatusText.StartsWith("GABIM")) Fail(c.StatusText);
+                    await Task.Delay(800);   // më shumë se vonesa e panelit
+                    if (c.Unsaved) Fail($"{tag}: dritarja thotë \"ndryshime të paruajtura\" pa prekur asgjë");
+                    step = "mbyllja e dritares: " + tag;
                     var closed = new TaskCompletionSource();
                     ComponentWindow.CloseThen(closed.SetResult);
                     await closed.Task;
                 }
+                step = "demo demoPlane";
                 if (!await w.DemoCore("demoPlane")) Fail("demo demoPlane");
                 await Settle();
                 Shot(w, "04_ballina_plani");
                 foreach (var ext in new[] { "dwg", "dxf", "pdf" })
                 {
+                    step = "eksporti " + ext;
                     var text = await Output.ToFile(Path.Combine(dir, $"projekti.{ext}"), SheetKinds.All, null);
                     rep.AppendLine(text);
                     if (text.Contains("nuk dolën") || !File.Exists(Path.Combine(dir, $"projekti.{ext}"))) Fail("eksporti " + ext);
@@ -91,10 +109,21 @@ static class Prova
             for (int i = 0; i < 3; i++) { await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); await Task.Delay(150); }
         }
 
-        void Shot(Window win, string name)
+        // përmasa e fiksuar e pamjes, sado i vogël të jetë ekrani i makinës që bën provën
+        static void Fix(Window win, double width, double height)
         {
             var el = (FrameworkElement)win.Content;
-            const double k = 1.5;
+            win.Content = null;
+            el.Width = width; el.Height = height;
+            var cv = new Canvas();
+            cv.Children.Add(el);
+            win.Content = cv;
+        }
+
+        void Shot(Window win, string name)
+        {
+            var el = win.Content is Canvas cv ? (FrameworkElement)cv.Children[0] : (FrameworkElement)win.Content;
+            const double k = 1.25;
             var bmp = new RenderTargetBitmap((int)(el.ActualWidth * k), (int)(el.ActualHeight * k), 96 * k, 96 * k, PixelFormats.Pbgra32);
             var dv = new DrawingVisual();
             using (var dc = dv.RenderOpen()) dc.DrawRectangle(win.Background, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
