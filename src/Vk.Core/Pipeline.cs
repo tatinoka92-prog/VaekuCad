@@ -154,6 +154,21 @@ public static class Pipeline
         return sheets;
     }
 
+    /// <summary>
+    /// Armimi i shkallëve (K-SH): krahët dhe pushimet nga Revit, projektimi EC2 (gjunjët me kryqëzim), prerjet 1:25 me hekurat
+    /// e shpalosur, plani 1:50, prerja tërthore dhe tabelat; shkallët e njëjta në disa kate një fletë (×n).
+    /// </summary>
+    public static List<Sheet> StairSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    {
+        r = r.For(p.Info);
+        var cases = StairDesign.Run(p, r, log);
+        if (cases.Count == 0) return new List<Sheet>();
+        int n = firstNo;
+        var sheets = StairSheet.All(p, r, cases, () => $"K-SH-{n++:00}", log);
+        log.Add($"Shkallët: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
+    }
+
     /// <summary>Kontrolli i armimit për çdo element (kalon / nuk kalon / pa armim, sa mungon).</summary>
     public static List<ElementCheck> Check(VkProject p, Urim r, List<string> log)
     {

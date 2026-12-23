@@ -89,7 +89,8 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
-| `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
+| `draw_stairs` | armimi i shkallëve K-SH: një tip shkalle në fletë A1 (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
+| `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
 | `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
 | `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
 | `read_log` | rreshtat e fundit të `%LOCALAPPDATA%\VAEKU\VaekuCad.log` |
@@ -146,7 +147,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Mur | `VKMUR` | Armimi i mureve dhe fletët K-M (mbi rreshtin e kolonave në model space), pastaj kontrolli |
 | Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), një fletë për çdo kat, rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y); gropa e ashensorit, pilotat dhe kokat në fletët e tyre K-TH |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
-| Shkallë | `VKSHKALLE` | Ende jo: armimi i shkallëve. Shkallët vijnë nga Revit-i (krahët dhe pushimet) dhe dalin në planet K-SP |
+| Shkallë | `VKSHKALLE` | Armimi i shkallëve dhe fletët K-SH (shih "Shkallët" më poshtë) |
 
 **Paneli "Planet"**
 
@@ -407,6 +408,19 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
   - Provë: `vk-preview soletat`.
 - **Katalogu i armimit të soletave**, me rregullat R1–R62 dhe çfarë zbaton plugin-i: `docs/SOLETAT_ARMIMI.md`.
 
+## Shkallët (`VKSHKALLE`, K-SH)
+
+Shkallët vijnë nga Revit-i: krahët (elemente `Stair` me ngritje) dhe pushimet (pa ngritje) me të njëjtën markë, p.sh. SHK1. Pluginu:
+
+- **Njeh skajet** e çdo krahu: pushimi (kur prek një pushim në atë kuotë), soleta e katit ose radieri. Te skaji i largët i pushimit kërkon murin ose traun mbështetës; kur nuk ka, supozon tra pushimi 25×40 dhe e shkruan te shënimet (pa të duhet MEF).
+- **Projekton** krahun dhe pushimin si një pllakë të thyer (EC2): ngarkesa krahu 25·(t/cosα + r/2), pushimi 25·t, veshja 1.5 dhe e përkohshmja 4.0 kN/m²; `Mhap = 0.8·M0` dhe `Mmb = M0·8/12` kur të dy skajet janë monolitë; l/d (7.4.2), VRd,c (6.2.2), As,min, hapi ≤ min(2t, 250), shpërndarëset ≥ 20 %.
+- **Gjunjët** si në katalog (`docs/SHKALLET_MODELET.md` §5): në faqen konkave shufrat kryqëzohen dhe vazhdojnë drejt deri te mbulesa e faqes tjetër me ≥ lbd pas pikës ku priten faqet; në faqen konvekse shufër e përkulur; 2Ø8 shtesë te çdo gju. Krahu mbi radier futet drejt në radier ≥ lbd.
+- **Pozicionet** për krah: kryesoret poshtë, poshtë pushimi/soleta → krah, sipër te gjuri i poshtëm, sipër pushimi/soleta → krah, sipër te gjuri i sipërm, shpërndarëse Ø8/20 poshtë e Ø8/25 sipër, 2Ø8 te gjunjët; pushimi tërthor Ø8/20 në të dy faqet. Gjatësitë në 5 cm.
+- **Fleta K-SH** (A1 horizontale, si RUBINI K-SH-04): prerja gjatësore e çdo krahu 1:25 me betonin, shkelësit, mbështetjen dhe hekurat në formën e vërtetë, plus hekurat e shpalosur jashtë prerjes me brinjët (cm) dhe "(n) nØd/s L="; plani 1:50 me vijat e prerjeve a-a/b-b; prerja tërthore 1:20; tabela e të dhënave (pEd, MEd, As, l/d, V/VRd), tabela e hekurit me skicat dhe përmbledhja. Një tip shkalle në fletë; shkallët e njëjta në disa kate bashkohen (×n).
+- **Ndryshimet**: `VKEDITO` dhe kliko krahun në fletë ose në plan → kryesoret, sipër te gjunjët, shpërndarëset (Ø/hapi). Kontrollet dalin te `VKKONTROLLO` (kategoria Shkallë).
+
+Provë pa AutoCAD: `vk-preview shkallet dalja/` (shkalla U e demos së planeve: mbi radier, në bodrum dhe 3 kate të njëjta → 3 fletë).
+
 ## Armimi live (`VKEDITO`): kliko elementin dhe ndrysho hekurin
 
 Pluginu i bën gjërat automatikisht; kur do të ndërhysh vetë, kliko një element në çdo fletë ose plan (kolonë, tra, mur, soletë, themel). Djathtas hapet paleta **"VAEKU – Armimi live"**:
@@ -566,6 +580,7 @@ dotnet run --project src/Vk.Preview -- radieri dalja/                   # 10 kat
 dotnet run --project src/Vk.Preview -- pilotat dalja/                   # 7 kate mbi 15 koka me 1/2/3/4/6 pilota Ø60/Ø80: kafazët dhe kokat (K-TH)
 dotnet run --project src/Vk.Preview -- themelet dalja/                  # 5 kate mbi themele të veçuara, të përbashkët, ekscentrikë me tra balancues, shirita nën mure (K-TH, K-B)
 dotnet run --project src/Vk.Preview -- organike dalja/                  # plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
+dotnet run --project src/Vk.Preview -- shkallet dalja/                  # fletët e shkallëve K-SH: shkalla U mbi radier, në bodrum dhe 3 kate të njëjta
 dotnet run --project src/Vk.Preview -- redaktori dalja/                 # paleta "Armimi live": kolona, trau, muri, soleta, themeli dhe hekurat e vizatuar me dorë
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
@@ -580,6 +595,6 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 - Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat dhe trarët lidhës janë bërë; mbeten trarët e themelit (T i përmbysur) nën rreshtat e kolonave. Provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
-- Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).
+- Shkallët: armimi dhe fletët K-SH janë bërë për krahët e drejtë me pushime (U, në vijë, mbi radier). Mbeten shkallët L me pushim në qoshe, tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §4, §6–§10); provë me shkallët e Revit-it (Runs/Landings në eksport).
 - Planet: provë në AutoCAD dhe me një model të vërtetë nga Revit-i (shkallët dhe akset harkore në eksport).
 - Armimi live dhe hekurat e vizatuar me dorë: provë në AutoCAD (paleta WPF dhe klikimi janë vetëm të përpiluar këtu). Trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen.

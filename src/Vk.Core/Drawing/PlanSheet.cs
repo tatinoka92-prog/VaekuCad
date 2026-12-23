@@ -112,7 +112,7 @@ public static class PlanSheet
                                 double ZLow = double.NaN, P2 Down = default, string Id = "", double Wall = 0);
     /// <summary>Krah ose pushim shkalle: gjurma, shtegu i ngjitjes From → To, kuotat, numri i ngjitjeve (0 = pushim).</summary>
     public sealed record PileEl(P2 C, double D, string Mark);
-    public sealed record StairEl(List<P2> Poly, P2 From, P2 To, double Z0, double Z1, int Steps, string Mark, string Type, double T);
+    public sealed record StairEl(List<P2> Poly, P2 From, P2 To, double Z0, double Z1, int Steps, string Mark, string Type, double T, string Id = "");
 
     /// <summary>Përmbajtja e planit të një niveli (ose të disa niveleve identike: plan TIP), koordinata plani në mm.</summary>
     public sealed class Floor
@@ -323,7 +323,7 @@ public static class PlanSheet
                 var from = e.P1.Z <= e.P2.Z ? e.P1.XY : e.P2.XY; var to = e.P1.Z <= e.P2.Z ? e.P2.XY : e.P1.XY;
                 int steps = e.Steps > 0 ? e.Steps : z1 - z0 > 100 ? (int)Math.Round((z1 - z0) / 170) : 0;
                 fl.Stairs.Add(new StairEl(Geo.Clean(e.Outline.Select(q => q.XY).ToList()), from, to, z0, z1, steps,
-                                          e.Mark.Length > 0 ? e.Mark : "SHK1", e.Type, e.B > 0 ? e.B : 180));
+                                          e.Mark.Length > 0 ? e.Mark : "SHK1", e.Type, e.B > 0 ? e.B : 180, e.Id));
             }
 
             // panelet pa soletë të mbyllura nga trarë/mure: traveta të kryqëzuara (vetëm kur kati ka soleta të modeluara)
@@ -511,7 +511,7 @@ public static class PlanSheet
         foreach (var s in fl.Slabs.OrderBy(s => s.Kind is SlabKind.Other or SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit ? 1 : 0))
             d.Add(new Hatch(Ms(s.Outer), s.Kind switch { SlabKind.Other or SlabKind.Ramp or SlabKind.Pit => Layers.PlanSlabOther, SlabKind.Pool => Layers.PlanPool, _ => Layers.PlanSlab })
                   { Holes = s.Holes.Select(h => (IReadOnlyList<P2>)Ms(h)).ToList(), Ref = NullIfEmpty(RefOf(s)) });
-        foreach (var t in fl.Stairs) d.Add(new Hatch(Ms(t.Poly), Layers.PlanSlabOther) { Ref = t.Mark.Length > 0 ? "shkallë:" + t.Mark : null });
+        foreach (var t in fl.Stairs) d.Add(new Hatch(Ms(t.Poly), Layers.PlanSlabOther) { Ref = t.Id.Length > 0 ? "shkallë:" + t.Id : null });
         foreach (var b in fl.Beams) d.Add(new Hatch(Ms(b.Poly), Layers.PlanBeam) { Ref = b.Id.Length > 0 ? "tra:" + b.Id : null });
         // elementet nën soletë (mbarojnë këtu) si trarët; ato pa soletë sipër shihen nga lart
         bool Covered(CutEl c) => fl.Slabs.Any(x => x.Kind is not (SlabKind.Other or SlabKind.Pool or SlabKind.Ramp or SlabKind.Pit)

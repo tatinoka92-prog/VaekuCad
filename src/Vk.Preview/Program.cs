@@ -8,6 +8,7 @@ using Vk.Preview;
 //   vk-preview muret [--kate N] [--ashensore 2 [--ndare]] <dalja>   projekt prove i mureve (dy ashensorë: kafaz i dyfishtë / dy kafaze)
 //   vk-preview modelet <dalja>                    të gjitha modelet e kolonave (rreth, L, T, reduktime, kapitele)
 //   vk-preview planet <dalja>                     planet e strukturave K-SP (bodrum, rampë, pishinë, shkallë, kuota të ndryshme, traveta, plan TIP)
+//   vk-preview shkallet <dalja>                   fletët e shkallëve K-SH (shkalla U e demos së planeve)
 //   vk-preview soletat <dalja>                    soletë pa trarë mbi kolona (PERDHE) dhe soletë transferuese 80 cm (KATI 1)
 //   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
@@ -44,7 +45,7 @@ if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : 
 else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(floors) : Demo.Models();
 else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12, floors > 0 ? floors : 1);
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
-else if (argv.Count >= 2 && argv[0] == "planet") p = Demo.Plans();
+else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
 else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
 else if (argv.Count >= 2 && argv[0] == "radieri") p = floors > 0 ? Demo.Raft(floors) : Demo.Raft();
@@ -57,6 +58,15 @@ if (File.Exists(Path.Combine(outDir, "vk_rregullat.json"))) rules = Urim.LoadOrD
 var manual = ManualFile.Load(Path.Combine(outDir, "vk_manual.json"));
 Pipeline.Detail(p, rules, log, manual);
 VkJson.Save(p, Path.Combine(outDir, "vk_cad.json"));
+if (argv[0] == "shkallet")
+{
+    // vetëm fletët e shkallëve K-SH (dhe planet K-SP ku duken shkallët)
+    var sh = Pipeline.StairSheets(p, rules, log);
+    foreach (var s in sh) File.WriteAllText(Path.Combine(outDir, s.Code + ".svg"), Svg.Render(s.Build(p.Info), s.Format.W, s.Format.H));
+    foreach (var l in log) Console.WriteLine(l);
+    Console.WriteLine($"OK: {sh.Count} fletë shkallësh në {Path.GetFullPath(outDir)}");
+    return 0;
+}
 if (beamInfo)
 {
     var sb = new System.Text.StringBuilder();
@@ -110,6 +120,7 @@ sheets.AddRange(Pipeline.WallSheets(p, rules, log));
 sheets.AddRange(Pipeline.BeamSheets(p, rules, log));
 sheets.AddRange(Pipeline.PlanSheets(p, rules, log));
 sheets.AddRange(Pipeline.SlabSheets(p, rules, log));
+sheets.AddRange(Pipeline.StairSheets(p, rules, log));
 sheets.Add(Pipeline.CuttingSheet(cuts));
 foreach (var s in sheets)
 {

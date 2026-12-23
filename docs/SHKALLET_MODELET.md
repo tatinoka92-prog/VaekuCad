@@ -10,7 +10,9 @@ Etiketat:
 - [P] praktikë;
 - [U] e pakonfirmuar (duhet parë nga Urimi).
 
-Gjendja: ◦ e planifikuar (fleta K-SH nuk ekziston ende).
+Gjendja:
+- ✓ të bëra (`StairDesign`, `StairSheet`, `VKSHKALLE`): §1–§3 krah i drejtë, krah + pushim, U me pushim të ndërmjetëm; §5 gjuri (kryqëzim + lbd, shufër e përkulur në faqen konvekse, 2Ø8); §8 pushimi me tra ose mur te skaji, i supozuar kur mungon (shënim + paralajmërim MEF); krahu mbi radier.
+- ◦ të planifikuara: §4 L me pushim në qoshe, §6 tërthore, §7 konsol, §9–§10 helikoidale dhe spirale, "sharrë".
 
 Shënimet:
 - `α` = pjerrësia e krahut, `cosα = g/√(r²+g²)`;

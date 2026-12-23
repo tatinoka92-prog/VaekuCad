@@ -48,7 +48,8 @@ public class EditorTests(ITestOutputHelper output)
         Assert.Contains(refs, x => x.StartsWith("soletë:"));
         Assert.Contains(refs, x => x.StartsWith("mur:"));
         // çdo shenjë i përket një elementi të projektit
-        Assert.All(refs.Where(x => !x.StartsWith("shkallë:")), x => Assert.Contains(p.Elements, e => e.Id == RebarEditor.Parse(x)!.Value.Id));
+        Assert.Contains(refs, x => x.StartsWith("shkallë:"));
+        Assert.All(refs, x => Assert.Contains(p.Elements, e => e.Id == RebarEditor.Parse(x)!.Value.Id));
 
         var col = Pipeline.ColumnSheets(p, R, new List<string>())[0].Build(info);
         Assert.Contains(col.Items, x => x.Ref is { } s && s.StartsWith("kolonë:") && s.Contains('@'));

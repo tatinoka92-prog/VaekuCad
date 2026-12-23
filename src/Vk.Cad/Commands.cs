@@ -107,6 +107,7 @@ public sealed class Commands
             "\n  VKTRA / VKMUR / VKTHEMEL   armimi i trarëve, mureve; kontrolli i themeleve" +
             "\n  VKPLAN       planet e strukturave K-SP në 1:100 (ngjyrat Union Bank; katet bien saktë njëri mbi tjetrin)" +
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
+            "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
             "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
             "\n  VKEDITO      armimi live: kliko kolonë/tra/mur/soletë/themel → paleta me hekurin, stafat, kontrollet dhe prerjen" +
@@ -408,9 +409,31 @@ public sealed class Commands
     void FoundationsCore() => CheckCategory(Cat.Foundation, "Themelet");
 
     [CommandMethod("VKSHKALLE")] public void Stairs() => Safe("VKSHKALLE", StairsCore);
-    void StairsCore() =>
-        Ed.WriteMessage("\nShkallët: eksporti vk-cad/1 nga Revit nuk i përfshin ende (shkallët armohen në Revit me VkShkalla.Armo). " +
-                        "Ikona është gati – kontrolli i tyre shtohet me versionin e ardhshëm të eksportit.\n");
+    void StairsCore()
+    {
+        if (!EnsureProject()) return;
+        if (!Session.Project!.Elements.Any(e => e.Cat == Cat.Stair))
+        {
+            Ed.WriteMessage("\nShkallët: projekti nuk ka krahë shkalle (eksporti nga Revit: Stairs/Runs/Landings, ose elemente me Steps).\n");
+            return;
+        }
+        Session.Log.Clear();
+        var sheets = Pipeline.StairSheets(Session.Project!, Session.Rules, Session.Log);
+        DrawSheets(sheets, "K-SH-", StairRowY, false);
+        var cases = StairDesign.Run(Session.Project!, Session.Rules);
+        Ed.WriteMessage($"\nShkallët: {cases.Sum(c => c.Flights.Count * c.Same)} krahë, {cases.Count} tipe, {cases.Sum(c => c.Weight):0} kg hekur; " +
+                        $"u vizatuan {sheets.Count} fletë K-SH ({string.Join(", ", sheets.GroupBy(x => x.Format.Name).Select(g => $"{g.Count()}×{g.Key}"))}).");
+        foreach (var c in cases.Where(c => c.Fail))
+            Ed.WriteMessage($"\n  [NUK KALON] {c.Title}: {string.Join("; ", c.Flights.SelectMany(f => f.Checks).Where(l => !l.Ok).Select(l => l.Name + " " + l.Fix))}");
+        foreach (var w in cases.SelectMany(c => c.Warnings).Distinct().Take(6)) Ed.WriteMessage("\n  Kujdes: " + w);
+        Ed.WriteMessage("\n  Ndryshimet: VKEDITO dhe kliko krahun (kryesoret, sipër te gjunjët, shpërndarëset).\n");
+        Flush();
+        VkLog.Write("HAPI", null, "VKSHKALLE mbaroi");
+        if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Rreshti i fletëve të shkallëve në model space: mbi soletat.</summary>
+    internal const double StairRowY = 7000;
 
     void CheckCategory(Cat cat, string name)
     {

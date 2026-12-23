@@ -56,7 +56,7 @@ public sealed class EditView
 /// </summary>
 public static class RebarEditor
 {
-    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind };
+    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind, StairDesign.Kind };
 
     /// <summary>"kolonë:C12|PERDHE@20" → (kolonë, C12, PERDHE, 20).</summary>
     public static (string Kind, string Id, string Level, int Scale)? Parse(string? reference)
@@ -282,6 +282,7 @@ public sealed class EditSession
             if (s is null) return null;
             key = WallDetailer.Key(s);
         }
+        else if (Kind == StairDesign.Kind) key = StairDesign.Key(el.Mark.Length > 0 ? el.Mark : "SHK1");
         else key = Id;
 
         withoutOwnPass = withoutOwn;
@@ -296,6 +297,7 @@ public sealed class EditSession
             case WallDetailer.Kind: chosen = WallView(p, view, log); break;
             case SlabDesign.Kind: chosen = SlabView(p, el, view); break;
             case Footings.Kind: chosen = FootingView(p, view); break;
+            case StairDesign.Kind: chosen = StairView(p, view); break;
             default: return null;
         }
         foreach (var l in log.Where(l => l.Contains("nuk kuptohet") || l.Contains("Revit"))) view.Notes.Add(l);
@@ -571,6 +573,36 @@ public sealed class EditSession
     }
 
     // ------------------------------------------------------------ themeli
+
+    /// <summary>Shkalla: kryesoret poshtë, hekuri sipër te gjunjët dhe shpërndarëset për të gjithë krahët e markës.</summary>
+    Dictionary<string, string> StairView(VkProject p, EditView view)
+    {
+        var cases = StairDesign.Run(p, r);
+        var sc = cases.FirstOrDefault(x => x.Ids.Contains(Id)) ?? cases.FirstOrDefault(x => StairDesign.Key(x.Mark) == key);
+        if (sc is null || sc.Flights.Count == 0) { view.Notes.Add("Elementi nuk është krah ose pushim shkalle me ngritje."); view.Title = "SHKALLA"; return new(); }
+        var f0 = sc.Flights[0];
+        view.Title = $"SHKALLA {sc.Mark}";
+        view.Section = $"t={Num.Cm(f0.F.T)} B={Num.Cm(f0.F.B)} {f0.F.N}×{Num.Cm5(f0.F.R)}/{Num.Cm5(f0.F.G)}";
+        view.Where = sc.Same > 1 ? $"{sc.Levels[0]} ÷ {sc.Levels[^1]} ({sc.Same} kate të njëjta)" : $"{sc.Level} → {sc.LevelTo}";
+        var dias = new[] { 8, 10, 12, 14, 16 };
+        view.Fields.Add(F("kryesoret", "Kryesoret poshtë: Ø / hapi (cm)", "Krahu dhe pushimi", FieldKind.Mesh, "p.sh. Ø12/15", dias));
+        view.Fields.Add(F("sipër", "Sipër te gjunjët: Ø / hapi (cm)", "Krahu dhe pushimi", FieldKind.Mesh, "p.sh. Ø10/15", dias));
+        view.Fields.Add(F("shpërndarëse", "Shpërndarëse poshtë: Ø / hapi (cm)", "Tërthore", FieldKind.Mesh, "p.sh. Ø8/20 (sipër Ø8/25)", dias));
+        AddChecks(view, Checker.Run(p, r, Cat.Stair, new HashSet<string>(sc.Ids)));
+        foreach (var w in sc.Warnings.Concat(sc.Flights.SelectMany(x => x.Warnings)).Distinct()) view.Notes.Add(w);
+        var d = new Drawing("shkalla");
+        double y = 0;
+        foreach (var fd in sc.Flights)
+        {
+            var se = StairSheet.Section(sc, fd, 25);
+            var b = se.Extents;
+            d.Add(se, new P2(-b.MinX, y - b.MaxY));
+            y -= b.H + 12;
+        }
+        view.Preview = d;
+        view.PreviewScale = 25;
+        return p.Chosen.GetValueOrDefault(Kind + ":" + key) ?? new();
+    }
 
     Dictionary<string, string> FootingView(VkProject p, EditView view)
     {

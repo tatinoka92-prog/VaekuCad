@@ -61,7 +61,7 @@ public static class VkRibbon
             Big("Muret", "VKMUR", Icons.Wall, "Armimi dhe fletët e mureve K-M: kafazi i ashensorit (një prerje për fletë + pamjet), çdo mur në fletën e vet, bazamenti një fletë tip me detajin e izolimit; kontrolli EC2 9.6 / EC8."),
             Big("Soletat", "VKSOLETE", Icons.Slab, "Armimi i soletave K-S dhe i radierit K-TH mbi bazën e planeve K-SP në 1:100: një fletë për çdo rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y), shufra përfaqësuese me këmbët, vija e shpërndarjes, shtesat sipër mbi mbështetjet, shufrat rreth hapjeve; soleta pa trarë (shiritat, shtesat mbi kolona, shpimi me kunja) dhe soleta transferuese (brezat nën kolonat e transferuara); tabela e hekurit sipër legjendës (EC2 9.3, 9.4, 9.7)."),
             Big("Themelet", "VKTHEMEL", Icons.Foundation, "Kontrolli i rrjetave të themelit/radierit."),
-            Big("Shkallët", "VKSHKALLE", Icons.Stair, "Shkallët monolite.")));
+            Big("Shkallët", "VKSHKALLE", Icons.Stair, "Armimi i shkallëve monolite K-SH (si RUBINI K-SH-04): krahët dhe pushimet nga Revit, pllaka e thyer EC2 me ngarkesën në dy nivele, l/d dhe VRd,c; gjunjët konkavë me kryqëzim dhe ≥ lbd, konveksët me shufër të përkulur, 2Ø8 te çdo gju; prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore 1:20, tabelat. Shkallët e njëjta në disa kate një fletë (×n).")));
 
         tab.Panels.Add(Panel("Kontrolli",
             Big("Kontrollo\ntë gjitha", "VKKONTROLLO", Icons.Check, "Për çdo element: KALON / NUK KALON / PA ARMIM dhe sa hekur mungon."),

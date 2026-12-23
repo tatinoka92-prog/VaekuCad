@@ -255,6 +255,21 @@ public sealed class Urim
     public double SlabQOther { get; set; } = 4.0;
     /// <summary>Fundi i pishinës: uji (kN/m²).</summary>
     public double SlabQPool { get; set; } = 15.0;
+    // ---- shkallët (docs/SHKALLET_MODELET.md, R-SH) ----
+    /// <summary>Veshja e shkallëve G2 (kN/m² në plan): mermer në shkelës e ngritës, suva poshtë.</summary>
+    public double StairFinish { get; set; } = 1.5;
+    /// <summary>Ngarkesa e përkohshme e shkallëve q (kN/m²): 4.0 e përbashkëta, 2.0 brenda banesës.</summary>
+    public double StairLive { get; set; } = 4.0;
+    /// <summary>Ø më i vogël i kryesoreve të krahut (VAEKU / RUBINI: Ø12).</summary>
+    public double StairMinDia { get; set; } = 12;
+    /// <summary>Hekuri sipër te gjunjët dhe mbështetjet: Ø më i vogël dhe hapi më i madh (RUBINI: Ø10/15).</summary>
+    public double StairTopMinDia { get; set; } = 10;
+    public double StairTopMaxSpacing { get; set; } = 150;
+    /// <summary>Shpërndarëset: poshtë Ø8/20, sipër Ø8/25 (RUBINI).</summary>
+    public double StairDistDia { get; set; } = 8;
+    public double StairDistSpacing { get; set; } = 200;
+    public double StairDistTopSpacing { get; set; } = 250;
+
     /// <summary>Diametrat e rrjetave të soletës (mm), nga më i vogli.</summary>
     public int[] SlabDia { get; set; } = { 8, 10, 12, 14, 16 };
     /// <summary>Hapat e rrjetave (mm): 20, 15, 12.5, 10 cm.</summary>

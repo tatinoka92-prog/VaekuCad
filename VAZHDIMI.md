@@ -149,7 +149,11 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Shenjat `lloji:id@shkalla` në XData të çdo entiteti (`Prim.Ref`, `Drawing.Tag`); `p.Chosen` mban zgjedhjen e pluginit në të njëjtin format si vlerat me dorë (`ManualFile.Edits`).
    - `VKHEKURVIZ`: PLINE → hekur (shkalla dhe elementi nga entiteti më afër, Ø, sasia ose hapi), forma, L në 5 cm, kodi BS 8666, etiketa `(101) …`, tabela e fletës, paleta, prerja 12 m. MCP: `edit_rebar`.
    - Mbeten: provë në AutoCAD (paleta WPF dhe klikimi vetëm të përpiluar këtu).
-8. Shkallët K-SH.
+8. **Shkallët K-SH: të bëra për krahët e drejtë me pushime.** Kodi: `Vk.Core/Rules/StairDesign.cs`, `Drawing/StairSheet.cs`, `Pipeline.StairSheets`. Testet: `StairTests`. Preview: `shkallet`. AutoCAD: `VKSHKALLE`; MCP: `draw_stairs`; redaktori: `shkallë:id` (kryesoret, sipër, shpërndarëse).
+   - Pllaka e thyer EC2 me ngarkesë në dy nivele, l/d dhe VRd,c, gjunjët me kryqëzim + lbd, 2Ø8 te gjunjët, krahu mbi radier me ankorim të drejtë.
+   - Fleta A1 si RUBINI K-SH-04: prerjet 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore 1:20, tabelat; një tip në fletë, katet e njëjta ×n.
+   - Mbeten: shkallët L, tërthore, konsol, helikoidale; provë me shkallët e Revit-it.
+9. Rampa, pishina, detajet e travetave (katalogët te `docs/`).
 
 ## Shënime teknike
 

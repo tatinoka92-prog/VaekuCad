@@ -20,6 +20,8 @@ public sealed class PitBar
     public string Text { get; set; } = "";
     /// <summary>Shënim i shkurtër te skica (p.sh. "1 copë / 2 m²").</summary>
     public string Note { get; set; } = "";
+    /// <summary>Forma e vërtetë në prerje (mm, koordinatat e prerjes) – shkallët: vizatohet në prerje dhe e shpalosur.</summary>
+    public List<P2> Path { get; set; } = new();
     public double Weight => Count * Length / 1000 * Urim.KgPerM(Dia);
 }
 

@@ -14,7 +14,7 @@ public static class McpCatalog
 
     public const string Instructions =
         "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
-        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs → sheet_image to look at a sheet → " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs / draw_stairs → sheet_image to look at a sheet → " +
         "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
         "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
 
@@ -117,6 +117,17 @@ public static class McpCatalog
             "Each plan shows one representative bar per position with its " +
             "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_stairs",
+            "Design and draw the stair reinforcement sheets K-SH (A1 landscape, one stair type per sheet; identical storeys merged ×n). " +
+            "Flights and landings come from Revit (Stair elements with steps; landings without rise). Each flight is designed as a cranked " +
+            "slab from the floor slab/raft to the landing's far support with a two-level load (flight 25·(t/cosα + r/2), landing 25·t, finishes, " +
+            "4 kN/m² live; 1.35G + 1.5Q), M = 0.8·M0 in span and M0·8/12 over the knees when both ends are monolithic, l/d (EC2 7.4.2) and " +
+            "VRd,c. Knees: bars on the concave face cross and run straight to the opposite cover with ≥ lbd past the face intersection, the " +
+            "convex face gets a bent bar, 2Ø8 at every knee; distribution Ø8/20 bottom, Ø8/25 top; landing transverse bars in both faces. " +
+            "Sheet: longitudinal section per flight 1:25 with every bar in its true shape and drawn again exploded beside the section with segment " +
+            "lengths and '(n) nØd/s L=', plan 1:50 with cut lines, cross-section 1:20, design data table, bar table and summary. " +
+            "Change the bars of a stair with edit_rebar on 'shkallë:<flight id>' (fields kryesoret, sipër, shpërndarëse).",
+            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
             Obj()),
@@ -134,10 +145,10 @@ public static class McpCatalog
                         ("stirrups", "string", "Stirrups: 8/10/15 = Ø8 at 10 cm in critical zones, 15 cm in the middle.") }, new[] { "target" })),
         new Tool("edit_rebar",
             "Live reinforcement editor (the same as clicking an element in AutoCAD): element is a reference 'kind:id' with kind kolonë | tra | " +
-            "mur | soletë | themel and id the Revit/MIDAS element id (columns: the storey's column element). Without values it returns the " +
+            "mur | soletë | themel | shkallë and id the Revit/MIDAS element id (columns: the storey's column element; stairs: any flight). Without values it returns the " +
             "fields (key, plugin value, current value), the EC2/EC8/MIDAS checks and the verdict. values = {key: value} recalculates live " +
             "(e.g. {\"gjatësor\":\"4x4Ø20\",\"stafat\":\"Ø8/10/15\"}, beams {\"sipër\":\"2Ø16\",\"poshtë 1\":\"4\",\"stafat\":\"Ø10/10/20\"}, " +
-            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, footings {\"poshtë u\":\"Ø14/15\"}); an empty value returns that " +
+            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, footings {\"poshtë u\":\"Ø14/15\"}, stairs {\"kryesoret\":\"Ø12/15\",\"sipër\":\"Ø10/15\"}); an empty value returns that " +
             "field to the plugin. apply=true saves to vk_manual.json and redraws that category's sheets; reset=true removes the element's overrides.",
             Obj(new[] { ("element", "string", "Element reference kind:id, e.g. kolonë:C12, tra:B7, mur:W3, soletë:S1, themel:F2."),
                         ("values", "object", "Field values to try (keys as returned without values)."),

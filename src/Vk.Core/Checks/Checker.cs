@@ -46,7 +46,7 @@ public sealed class ElementCheck
 
     public string CatName => Cat switch
     {
-        Cat.Column => "Kolonë", Cat.Beam => "Tra", Cat.Wall => "Mur", Cat.Slab => "Soletë", Cat.Foundation => "Themel", _ => "Element",
+        Cat.Column => "Kolonë", Cat.Beam => "Tra", Cat.Wall => "Mur", Cat.Slab => "Soletë", Cat.Foundation => "Themel", Cat.Stair => "Shkallë", _ => "Element",
     };
 }
 
@@ -93,7 +93,33 @@ public static class Checker
             if (p.Elements.Any(PileDesign.IsPile)) res.AddRange(Piles(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             res.AddRange(FootingChecks(p, r, pads.Concat(strips)).Where(c => ids is null || c.Ids.Any(ids.Contains)));
         }
+        if (Want(Cat.Stair) && p.Elements.Any(e => e.Cat == Cat.Stair))
+        {
+            res.AddRange(Stairs(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
+        }
         return res;
+    }
+
+    /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign).</summary>
+    static IEnumerable<ElementCheck> Stairs(VkProject p, Urim r)
+    {
+        foreach (var sc in StairDesign.Run(p, r))
+            foreach (var fd in sc.Flights)
+            {
+                var f = fd.F;
+                var at = (f.From + f.To) / 2;
+                var ec = new ElementCheck
+                {
+                    Cat = Cat.Stair, Mark = $"{sc.Mark} krahu {fd.Index + 1}", Where = GridRef.Label(p, at, 1e9),
+                    Level = sc.Same > 1 ? $"{sc.Levels[0]}÷{sc.Levels[^1]}" : sc.Level,
+                    Section = $"t={Num.Cm(f.T)} {f.N}×{Num.Cm5(f.R)}/{Num.Cm5(f.G)}", At = at, Origin = fd.Manual ? "dore" : "auto", HasRebar = true,
+                    Provided = $"Ø{fd.DiaB:0}/{Num.Cm5(fd.SB)} poshtë, Ø{fd.DiaT:0}/{Num.Cm5(fd.ST)} sipër, Ø{fd.DiaD:0}/{Num.Cm5(fd.SD)}",
+                    AsReq = fd.AsReq, AsProv = fd.AsProvB,
+                };
+                ec.Ids.AddRange(sc.Ids);
+                ec.Lines.AddRange(fd.Checks);
+                yield return ec;
+            }
     }
 
     /// <summary>Pilotat dhe kokat: armimi i projektuar nga pluginu (PileDesign) dhe kontrollet e tij.</summary>

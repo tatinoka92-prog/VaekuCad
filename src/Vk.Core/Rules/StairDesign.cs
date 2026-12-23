@@ -1,0 +1,600 @@
+using Vk.Core.Checks;
+
+namespace Vk.Core.Rules;
+
+/// <summary>Pllaka në skajin e krahut: pushimi, soleta e katit ose radieri.</summary>
+public sealed class StairPlate
+{
+    public bool Landing { get; init; }
+    public bool Ground { get; init; }
+    /// <summary>Kuota e faqes së sipërme (mm).</summary>
+    public double Z { get; init; }
+    public double T { get; init; }
+    /// <summary>Pushimi: largësia horizontale nga ngritja e krahut deri te skaji i largët (mm).</summary>
+    public double Depth { get; init; }
+    /// <summary>Pushimi: gjerësia tërthore (e të gjithë pushimit, mm).</summary>
+    public double Width { get; init; }
+    public string Id { get; init; } = "";
+    public List<P2> Outline { get; init; } = new();
+    /// <summary>Mbështetja te skaji i largët i pushimit ("muri M3", "tra T2-1"…).</summary>
+    public string Support { get; set; } = "";
+    public bool SupportFound { get; set; }
+    public string Name => Landing ? "pushimi" : Ground ? "radieri" : "soleta";
+}
+
+/// <summary>Krahu i shkallës: n ngritje me lartësi r, shkelës g, gjerësi B, pllakë t (pingul me pjerrësinë).</summary>
+public sealed class StairFlight
+{
+    public string Id { get; init; } = "";
+    public string Mark { get; init; } = "";
+    public string Type { get; init; } = "";
+    public string Level { get; init; } = "";
+    public int N { get; init; }
+    public double R { get; init; }
+    public double G { get; init; }
+    public double B { get; init; }
+    public double T { get; init; }
+    public double Z0 { get; init; }
+    public double Z1 { get; init; }
+    /// <summary>Rruga e ecjes në plan: ngritja e parë → ngritja e fundit.</summary>
+    public P2 From { get; init; }
+    public P2 To { get; init; }
+    public List<P2> Outline { get; init; } = new();
+    public StairPlate Lower { get; init; } = new();
+    public StairPlate Upper { get; init; } = new();
+    public P2 Dir => (To - From).Unit;
+    /// <summary>Gjatësia horizontale e krahut (n − 1)·g.</summary>
+    public double Lh => (N - 1) * G;
+    public double CosA => G / Math.Sqrt(R * R + G * G);
+    public double SinA => R / Math.Sqrt(R * R + G * G);
+    public double Slope => R / G;
+    /// <summary>Trashësia vertikale e pllakës t/cosα.</summary>
+    public double Tv => T / CosA;
+}
+
+/// <summary>Projektimi i një krahu (me pllakat e skajeve): skema, momentet, shufrat dhe kontrollet.</summary>
+public sealed class FlightDesign
+{
+    public StairFlight F { get; init; } = new();
+    /// <summary>"a", "b", …: emri i prerjes.</summary>
+    public string Cut { get; init; } = "a";
+    public int Index { get; init; }
+    public double Cover { get; init; }
+    public double L { get; set; }
+    public double PFlight { get; set; }
+    public double PLanding { get; set; }
+    public double M0 { get; set; }
+    public double MSpan { get; set; }
+    public double MSupLo { get; set; }
+    public double MSupHi { get; set; }
+    public double VEd { get; set; }
+    public double VRdc { get; set; }
+    public double D { get; set; }
+    public double AsReq { get; set; }
+    public double AsTopReq { get; set; }
+    public double LdLimit { get; set; }
+    public double LdActual => D > 0 ? L / D : 0;
+    public double DiaB { get; set; }
+    public double SB { get; set; }
+    public double DiaT { get; set; }
+    public double ST { get; set; }
+    public double DiaD { get; set; }
+    public double SD { get; set; }
+    public double SDT { get; set; }
+    public double Lbd { get; set; }
+    public bool MonoLo { get; set; }
+    public bool MonoHi { get; set; }
+    public bool Manual { get; set; }
+    /// <summary>Shtrirja e pllakave në prerje (s): fillimi i pllakës së poshtme dhe fundi i së sipërmes.</summary>
+    public double S0 { get; set; }
+    public double S1 { get; set; }
+    public List<PitBar> Bars { get; } = new();
+    public List<CheckLine> Checks { get; } = new();
+    public List<string> Warnings { get; } = new();
+    public bool Fail => Checks.Any(c => !c.Ok);
+    public double AsProvB => Urim.Area(DiaB) * 1000 / SB;
+    public double AsProvT => Urim.Area(DiaT) * 1000 / ST;
+}
+
+/// <summary>Shkalla e një kati (një markë): krahët, pushimet dhe hekurat e pushimit; tipet e njëjta grupohen (Same).</summary>
+public sealed class StairCaseDesign
+{
+    public string Mark { get; init; } = "";
+    public string Level { get; init; } = "";
+    public string LevelTo { get; init; } = "";
+    public double Z0 { get; init; }
+    public double Z1 { get; init; }
+    public List<FlightDesign> Flights { get; } = new();
+    public List<StairPlate> Landings { get; } = new();
+    public List<PitBar> LandingBars { get; } = new();
+    public List<string> Ids { get; } = new();
+    public List<string> Levels { get; } = new();
+    public List<(string Level, double Z0, double Z1)> Storeys { get; } = new();
+    public int Same { get; set; } = 1;
+    public string Key { get; set; } = "";
+    public List<string> Warnings { get; } = new();
+    public IEnumerable<PitBar> Bars => Flights.SelectMany(f => f.Bars).Concat(LandingBars);
+    public double Weight => Bars.Sum(b => b.Weight) * Same;
+    public bool Fail => Flights.Any(f => f.Fail);
+    public string Title => $"{Mark} {Level} → {LevelTo}";
+}
+
+/// <summary>
+/// Armimi i shkallëve monolite (docs/SHKALLET_MODELET.md, R-SH1…R-SH19; RUBINI K-SH-04 i Urimit):
+/// - njohja: krahët (elementet "Stair" me ngritje) dhe pushimet (pa ngritje) e së njëjtës markë; çdo skaj i krahut mbështetet
+///   te pushimi (kur prek një pushim në atë kuotë) ose te soleta/radieri i katit;
+/// - skema: krahu + pushimi në vijë, pllakë e thyer e mbështetur thjesht nga soleta te skaji i largët i pushimit, me ngarkesë
+///   me dy nivele (krahu 25·(t/cosα + r/2), pushimi 25·t, + G2 + q); kur të dy skajet janë monolitë Mhap = 0.8·M0, Mmb = M0·8/12;
+/// - kryesoret poshtë: Ø ≥ StairMinDia, s ≤ min(2t, 250), As ≥ As,min; ulja l/d (EC2 7.4.2), prerja VRd,c (6.2.2);
+/// - gjunjët: faqja konkave nuk ndiqet – shufrat kryqëzohen dhe vazhdojnë drejt deri te mbulesa e faqes tjetër me ≥ lbd pas
+///   pikës ku priten faqet (gjuri krah → pushimi i sipërm poshtë; pushimi i poshtëm → krah sipër); faqja konvekse: shufër e
+///   përkulur; shpërndarëse Ø8/20 poshtë dhe Ø8/25 sipër, 2Ø8 shtesë te çdo gju konkav; pushimi tërthor Ø8/20 në të dy faqet.
+/// </summary>
+public static class StairDesign
+{
+    public const string Kind = "shkallë";
+
+    static bool IsFlight(Element e) => e.Steps > 0 || Math.Abs(e.P2.Z - e.P1.Z) > 100;
+
+    /// <summary>Krahët e projektit me pllakat e skajeve.</summary>
+    public static List<StairFlight> Flights(VkProject p, Urim r)
+    {
+        var res = new List<StairFlight>();
+        var all = p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3).ToList();
+        var landings = all.Where(e => !IsFlight(e)).ToList();
+        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
+        foreach (var e in all.Where(IsFlight))
+        {
+            bool up = e.P1.Z <= e.P2.Z;
+            var from = up ? e.P1.XY : e.P2.XY; var to = up ? e.P2.XY : e.P1.XY;
+            double z0 = Math.Min(e.P1.Z, e.P2.Z), z1 = Math.Max(e.P1.Z, e.P2.Z);
+            int n = e.Steps > 0 ? e.Steps : Math.Max(2, (int)Math.Round((z1 - z0) / 170));
+            var dir = (to - from).Unit; var perp = dir.Perp;
+            var ol = Geo.Clean(e.Outline.Select(q => q.XY).ToList());
+            double w0 = ol.Min(q => (q - from).Dot(perp)), w1 = ol.Max(q => (q - from).Dot(perp));
+            double t = e.B > 0 ? e.B : 180;
+            double g = n > 1 ? (to - from).Len / (n - 1) : 280;
+            var lv = levels.LastOrDefault(l => l.Elev <= z0 + 50);
+            res.Add(new StairFlight
+            {
+                Id = e.Id, Mark = e.Mark.Length > 0 ? e.Mark : "SHK1", Type = e.Type, Level = lv?.Name ?? Num.Level(z0),
+                N = n, R = (z1 - z0) / n, G = g, B = w1 - w0, T = t, Z0 = z0, Z1 = z1, From = from, To = to, Outline = ol,
+                Lower = Plate(p, r, landings, z0, from, dir * -1, t, levels),
+                Upper = Plate(p, r, landings, z1, to, dir, t, levels),
+            });
+        }
+        return res;
+    }
+
+    static StairPlate Plate(VkProject p, Urim r, List<Element> landings, double z, P2 at, P2 outward, double tFlight, List<Level> levels)
+    {
+        var probe = at + outward * 150;
+        foreach (var ld in landings.Where(l => Math.Abs(Math.Min(l.P1.Z, l.P2.Z) - z) < 60))
+        {
+            var ol = Geo.Clean(ld.Outline.Select(q => q.XY).ToList());
+            if (!Geo.Inside(ol, probe) && Geo.DistToPoly(ol, probe) > 120) continue;
+            double depth = Math.Max(0, ol.Max(q => (q - at).Dot(outward)));
+            var perp = outward.Perp;
+            double width = ol.Max(q => (q - at).Dot(perp)) - ol.Min(q => (q - at).Dot(perp));
+            var pl = new StairPlate { Landing = true, Z = z, T = ld.B > 0 ? ld.B : tFlight, Depth = depth, Width = width, Id = ld.Id, Outline = ol };
+            // mbështetja te skaji i largët: mur që përshkon kuotën e pushimit, ose tra në atë kuotë
+            var far = at + outward * depth;
+            foreach (var w in p.Of(Cat.Wall))
+            {
+                double zb = Math.Min(w.P1.Z, w.P2.Z), zt = zb + w.H;
+                if (z < zb - 50 || z > zt + 50) continue;
+                var wd = (w.P2.XY - w.P1.XY).Unit;
+                if (Math.Abs(wd.Dot(outward)) > 0.3) continue;
+                if (Geo.DistToSeg(far, w.P1.XY, w.P2.XY) > w.B / 2 + 300) continue;
+                pl.Support = "muri " + (w.Mark.Length > 0 ? w.Mark : w.Type); pl.SupportFound = true; break;
+            }
+            if (!pl.SupportFound)
+                foreach (var b in p.Of(Cat.Beam))
+                {
+                    double zt = Math.Max(b.P1.Z, b.P2.Z);
+                    if (Math.Abs(zt - z) > 150) continue;
+                    var bd = (b.P2.XY - b.P1.XY).Unit;
+                    if (Math.Abs(bd.Dot(outward)) > 0.3) continue;
+                    if (Geo.DistToSeg(far, b.P1.XY, b.P2.XY) > b.B / 2 + 300) continue;
+                    pl.Support = "tra " + (b.Mark.Length > 0 ? b.Mark : b.Type); pl.SupportFound = true; break;
+                }
+            if (!pl.SupportFound) pl.Support = "tra pushimi (i supozuar)";
+            return pl;
+        }
+        // soleta e katit (ose radieri) ku mbështetet krahu
+        var probe2 = at + outward * 400;
+        foreach (var s in p.Of(Cat.Slab))
+        {
+            if (s.Outline.Count < 3 || Math.Abs(s.Outline[0].Z - z) > 60) continue;
+            var ol = s.Outline.Select(q => q.XY).ToList();
+            if (!Geo.Inside(ol, probe2) && !Geo.Inside(ol, probe) && Geo.DistToPoly(ol, probe2) > 300) continue;
+            return new StairPlate { Z = z, T = s.B > 0 ? s.B : r.DefaultSlab, Id = s.Id };
+        }
+        foreach (var s in p.Of(Cat.Foundation))
+        {
+            if (s.Outline.Count < 3 || Math.Abs(s.Outline[0].Z - z) > 60) continue;
+            var ol = s.Outline.Select(q => q.XY).ToList();
+            if (!Geo.Inside(ol, probe2) && Geo.DistToPoly(ol, probe2) > 300) continue;
+            return new StairPlate { Ground = true, Z = z, T = s.B > 0 ? s.B : r.DefaultFoundation, Id = s.Id };
+        }
+        bool lowest = levels.Count > 0 && Math.Abs(levels[0].Elev - z) < 60;
+        return new StairPlate { Ground = lowest, Z = z, T = lowest ? r.DefaultFoundation : r.DefaultSlab };
+    }
+
+    /// <summary>Çelësi i redaktorit: marka e shkallës (ndryshimet zbatohen në të gjitha katet).</summary>
+    public static string Key(string mark) => mark;
+
+    /// <summary>Projektimi i të gjitha shkallëve; shkallët e njëjta (gjeometria dhe hekuri) bashkohen në një tip.</summary>
+    public static List<StairCaseDesign> Run(VkProject p, Urim r, List<string>? log = null)
+    {
+        r = r.For(p.Info);
+        var flights = Flights(p, r);
+        var cases = new List<StairCaseDesign>();
+        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
+        foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level)).OrderBy(g => g.Key.Mark).ThenBy(g => g.Min(f => f.Z0)))
+        {
+            var fl = grp.OrderBy(f => f.Z0).ThenBy(f => f.Id).ToList();
+            double z0 = fl.Min(f => f.Z0), z1 = fl.Max(f => f.Z1);
+            var to = levels.FirstOrDefault(l => Math.Abs(l.Elev - z1) < 60)?.Name ?? Num.Level(z1);
+            var sc = new StairCaseDesign { Mark = grp.Key.Mark, Level = grp.Key.Level, LevelTo = to, Z0 = z0, Z1 = z1 };
+            var man = p.Manual.Get(Kind, Key(sc.Mark));
+            for (int i = 0; i < fl.Count; i++)
+            {
+                var fd = Design(p, r, fl[i], i, man);
+                sc.Flights.Add(fd);
+                sc.Ids.Add(fl[i].Id);
+            }
+            foreach (var ld in fl.SelectMany(f => new[] { f.Lower, f.Upper }).Where(x => x.Landing).GroupBy(x => x.Id).Select(g => g.First()))
+            {
+                sc.Landings.Add(ld);
+                sc.Ids.Add(ld.Id);
+            }
+            sc.Storeys.Add((sc.Level, z0, z1));
+            sc.Levels.Add(sc.Level);
+            Number(sc, r);
+            foreach (var f in sc.Flights) foreach (var w in f.Warnings) if (!sc.Warnings.Contains(w)) sc.Warnings.Add(w);
+            sc.Key = Signature(sc);
+            // zgjedhja e pluginit (redaktori)
+            if (sc.Flights.Count > 0 && !p.Chosen.ContainsKey($"{Kind}:{Key(sc.Mark)}"))
+            {
+                var f0 = sc.Flights[0];
+                p.Chosen[$"{Kind}:{Key(sc.Mark)}"] = new Dictionary<string, string>
+                {
+                    ["kryesoret"] = $"Ø{f0.DiaB:0}/{Num.Cm5(f0.SB)}", ["sipër"] = $"Ø{f0.DiaT:0}/{Num.Cm5(f0.ST)}",
+                    ["shpërndarëse"] = $"Ø{f0.DiaD:0}/{Num.Cm5(f0.SD)}",
+                };
+            }
+            var same = cases.FirstOrDefault(c => c.Key == sc.Key && c.Mark == sc.Mark);
+            if (same is not null)
+            {
+                same.Same++; same.Levels.Add(sc.Level); same.Storeys.Add((sc.Level, z0, z1)); same.Ids.AddRange(sc.Ids);
+                continue;
+            }
+            cases.Add(sc);
+        }
+        if (log is not null && cases.Count > 0)
+            log.Add($"Shkallët: {flights.Count} krahë në {cases.Sum(c => c.Same)} kate, {cases.Count} tipe, {cases.Sum(c => c.Weight):0} kg hekur" +
+                    (cases.Any(c => c.Fail) ? $"; NUK KALOJNË: {string.Join(", ", cases.Where(c => c.Fail).Select(c => c.Title))}" : "."));
+        return cases;
+    }
+
+    static string Signature(StairCaseDesign sc) =>
+        string.Join(";", sc.Flights.Select(f =>
+            $"{f.F.N}|{Num.Round(f.F.R, 1)}|{Num.Round(f.F.G, 1)}|{Num.Round(f.F.B, 10)}|{f.F.T}|" +
+            $"{P(f.F.Lower)}|{P(f.F.Upper)}|" + string.Join(",", f.Bars.Select(b => $"{b.Dia}/{b.Spacing}/{b.Count}/{b.Length}"))))
+        + "#" + string.Join(",", sc.LandingBars.Select(b => $"{b.Dia}/{b.Spacing}/{b.Count}/{b.Length}"));
+
+    static string P(StairPlate x) => $"{(x.Landing ? "L" : x.Ground ? "G" : "F")}{x.T}:{Num.Round(x.Depth, 10)}";
+
+    /// <summary>Ø më i vogël me hapin më të madh që mjafton; hapat ≥ 12.5 cm para hapit 10 cm (Ø më i madh para shufrave shumë të dendura).</summary>
+    static (int D, double S) Pick(double asReq, IEnumerable<double> dias, IEnumerable<double> spacings)
+    {
+        var sp = spacings.OrderByDescending(x => x).ToList();
+        foreach (bool dense in new[] { false, true })
+            foreach (var d in dias)
+                foreach (var s in sp.Where(x => dense || x >= 125 || sp.All(y => y < 125)))
+                    if (Urim.Area(d) * 1000 / s >= asReq - 1e-6) return ((int)d, s);
+        return ((int)dias.Last(), sp.Min());
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // një krah
+    // ------------------------------------------------------------------------------------------------------------
+
+    static FlightDesign Design(VkProject p, Urim r, StairFlight f, int index, IReadOnlyDictionary<string, string> man)
+    {
+        double c = p.Info.CoverSlab, fck = r.Fck, fyk = r.Fyk, fyd = r.Fyd;
+        var fd = new FlightDesign { F = f, Cut = ((char)('a' + index)).ToString(), Index = index, Cover = c };
+        double m = f.Slope, tv = f.Tv;
+        // ngarkesat (kN/m² në plan)
+        double g1f = 25 * (f.T / 1000 / f.CosA + f.R / 1000 / 2), tl = f.Upper.Landing ? f.Upper.T : f.Lower.Landing ? f.Lower.T : f.T;
+        double g1l = 25 * tl / 1000;
+        fd.PFlight = 1.35 * (g1f + r.StairFinish) + 1.5 * r.StairLive;
+        fd.PLanding = 1.35 * (g1l + r.StairFinish) + 1.5 * r.StairLive;
+        // mbështetjet (s horizontale, 0 = ngritja e parë)
+        double sKLb = (tv - f.Lower.T) / m, sKUb = (f.Z1 - f.Z0 - f.Upper.T + tv) / m;
+        double lo = f.Lower.Landing ? -f.Lower.Depth : sKLb, hi = f.Upper.Landing ? f.Lh + f.Upper.Depth : sKUb;
+        fd.L = hi - lo + f.T;
+        fd.MonoLo = !f.Lower.Landing || f.Lower.SupportFound;
+        fd.MonoHi = !f.Upper.Landing || f.Upper.SupportFound;
+        // M0 e traut të thjeshtë me ngarkesë me dy nivele
+        double a = lo - f.T / 2, b = hi + f.T / 2, L = (b - a) / 1000;
+        int n = 400; double ds = (b - a) / n / 1000, W = 0, Mom = 0;
+        var w = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double s = a + (i + 0.5) * (b - a) / n;
+            w[i] = s >= 0 && s <= f.Lh ? fd.PFlight : fd.PLanding;
+            W += w[i] * ds; Mom += w[i] * ds * ((s - a) / 1000);
+        }
+        double Rb = Mom / L, Ra = W - Rb, M = 0, acc = 0, accM = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double x = (i + 1) * ds;
+            acc += w[i] * ds; accM += w[i] * ds * ((i + 0.5) * ds);
+            M = Math.Max(M, Ra * x - (acc * x - accM));
+        }
+        fd.M0 = M;
+        fd.VEd = Math.Max(Ra, Rb);
+        fd.MSpan = fd.MonoLo && fd.MonoHi ? 0.8 * M : M;
+        fd.MSupLo = fd.MonoLo ? M * 8 / 12 : 0.25 * fd.MSpan;
+        fd.MSupHi = fd.MonoHi ? M * 8 / 12 : 0.25 * fd.MSpan;
+        // kryesoret poshtë
+        double fctm = Eurocode.Fctm(fck);
+        double dGuess = f.T - c - 6;
+        double asMin = Math.Max(0.26 * fctm / fyk, 0.0013) * 1000 * dGuess;
+        double sMax = Math.Min(2 * f.T, 250);
+        var spac = new double[] { 250, 200, 175, 150, 125, 100 }.Where(s => s <= sMax + 1e-6).ToList();
+        var dias = new double[] { 10, 12, 14, 16, 18, 20 }.Where(d => d >= r.StairMinDia).ToList();
+        double asReq = fd.MSpan * 1e6 / (0.9 * dGuess * fyd);
+        var (db, sb) = Pick(Math.Max(asReq, asMin), dias, spac);
+        // ulja: l/d sipas EC2 7.4.2 me As,prov/As,req ≤ 1.5
+        double K = fd.MonoLo && fd.MonoHi ? 1.3 : 1.0;
+        double LdLim(double dd, double asr, double asp)
+        {
+            double rho = Math.Max(asr, 1) / (1000 * dd), rho0 = Math.Sqrt(fck) * 1e-3;
+            double baseLd = rho <= rho0
+                ? K * (11 + 1.5 * Math.Sqrt(fck) * rho0 / rho + 3.2 * Math.Sqrt(fck) * Math.Pow(rho0 / rho - 1, 1.5))
+                : K * (11 + 1.5 * Math.Sqrt(fck) * rho0 / rho);
+            return baseLd * Math.Min(1.5, 500 / fyk * asp / Math.Max(asr, 1));
+        }
+        for (int it = 0; it < 12; it++)
+        {
+            double dd = f.T - c - db / 2, ar = fd.MSpan * 1e6 / (0.9 * dd * fyd);
+            double ap = Urim.Area(db) * 1000 / sb;
+            if (fd.L / dd <= LdLim(dd, ar, ap) || ap >= 1.5 * Math.Max(ar, asMin)) break;
+            (db, sb) = Pick(ap * 1.15, dias, spac);
+        }
+        // hekuri me dorë (redaktori)
+        if (ManualValues.Mesh(man, "kryesoret") is { } mk) { db = mk.D; sb = mk.S; fd.Manual = true; }
+        fd.DiaB = db; fd.SB = sb;
+        fd.D = f.T - c - db / 2;
+        fd.AsReq = Math.Max(fd.MSpan * 1e6 / (0.9 * fd.D * fyd), 0);
+        asMin = Math.Max(0.26 * fctm / fyk, 0.0013) * 1000 * fd.D;
+        fd.LdLimit = LdLim(fd.D, fd.AsReq, fd.AsProvB);
+        // sipër te gjunjët / mbështetjet
+        double dT = f.T - c - r.StairTopMinDia / 2;
+        fd.AsTopReq = Math.Max(Math.Max(fd.MSupLo, fd.MSupHi) * 1e6 / (0.9 * dT * fyd), 0.25 * fd.AsReq);
+        var topSp = new double[] { 200, 175, 150, 125, 100 }.Where(s => s <= r.StairTopMaxSpacing + 1e-6).ToList();
+        var (dt, st) = Pick(fd.AsTopReq, new double[] { 10, 12, 14, 16 }.Where(d => d >= r.StairTopMinDia), topSp);
+        if (ManualValues.Mesh(man, "sipër") is { } mt) { dt = mt.D; st = mt.S; fd.Manual = true; }
+        fd.DiaT = dt; fd.ST = st;
+        // shpërndarëset ≥ 20 % e kryesoreve dhe ≥ Ø8/25
+        double asD = Math.Max(0.2 * fd.AsProvB, Urim.Area(8) * 1000 / 250);
+        var dSp = new double[] { r.StairDistSpacing, 175, 150, 125 }.Where(s => s <= r.StairDistSpacing + 1e-6).Distinct().ToList();
+        var (dd0, sd0) = Pick(asD, new[] { r.StairDistDia, 10, 12 }, dSp);
+        if (ManualValues.Mesh(man, "shpërndarëse") is { } md) { dd0 = md.D; sd0 = md.S; fd.Manual = true; }
+        fd.DiaD = dd0; fd.SD = sd0; fd.SDT = Math.Max(sd0, r.StairDistTopSpacing);
+        fd.Lbd = Math.Max(Num.Up(Eurocode.LbRqd(db, fck, fyk), 50), 40 * db);
+        // prerja
+        double k = Math.Min(2, 1 + Math.Sqrt(200 / fd.D)), rhoL = Math.Min(0.02, fd.AsProvB / (1000 * fd.D));
+        double vrd = Math.Max(0.18 / 1.5 * k * Math.Pow(100 * rhoL * fck, 1.0 / 3), 0.035 * Math.Pow(k, 1.5) * Math.Sqrt(fck));
+        fd.VRdc = vrd * fd.D;   // kN/m (N/mm² · mm = kN/m)
+
+        Bars(fd, r);
+
+        // kontrollet
+        double ln = fd.L / 1000;
+        double tMin = Math.Max(fd.MonoLo && fd.MonoHi ? fd.L / 30 : fd.L / 25, 120);
+        var ch = fd.Checks;
+        ch.Add(new("Trashësia e pllakës t", fd.MonoLo && fd.MonoHi ? "R-SH2: l/30 (vazhdimësi)" : "R-SH2: l/25", $"{Num.Cm(f.T)} cm",
+                   $"≥ {Num.Cm(Num.Up(tMin, 10))} cm (l = {ln:0.00} m)", f.T >= tMin - 0.5, $"rrit t në {Num.Cm(Num.Up(tMin, 10))} cm"));
+        ch.Add(new($"As poshtë (MEd = {fd.MSpan:0.0} kNm/m)", "EC2 6.1", $"{fd.AsProvB:0} mm²/m", $"≥ {fd.AsReq:0} mm²/m",
+                   fd.AsProvB >= fd.AsReq - 1, $"Ø{db:0}/{Num.Cm5(sb)} nuk mjafton: duhen {fd.AsReq:0} mm²/m"));
+        ch.Add(new("As,min poshtë", "EC2 9.3.1.1 / 9.2.1.1", $"{fd.AsProvB:0} mm²/m", $"≥ {asMin:0} mm²/m", fd.AsProvB >= asMin - 1, "dendëso hapin"));
+        ch.Add(new("Hapi i kryesoreve", "EC2 9.3.1.1(3)", $"{sb:0} mm", $"≤ {sMax:0} mm", sb <= sMax + 0.5, $"hapi ≤ {sMax:0} mm"));
+        double dProv = Urim.Area(fd.DiaD) * 1000 / fd.SD;
+        ch.Add(new("Shpërndarëset ≥ 20 % e kryesoreve", "EC2 9.3.1.1(2)", $"{dProv:0} mm²/m", $"≥ {0.2 * fd.AsProvB:0} mm²/m",
+                   dProv >= 0.2 * fd.AsProvB - 1 && fd.SD <= Math.Min(3.5 * f.T, 450) + 0.5, "dendëso shpërndarëset"));
+        ch.Add(new($"As sipër te gjunjët (Mmb = {Math.Max(fd.MSupLo, fd.MSupHi):0.0} kNm/m)", "EC2 9.3.1.2(2)", $"{fd.AsProvT:0} mm²/m",
+                   $"≥ {fd.AsTopReq:0} mm²/m", fd.AsProvT >= fd.AsTopReq - 1, $"duhen {fd.AsTopReq:0} mm²/m sipër"));
+        ch.Add(new("Ulja l/d", "EC2 7.4.2 (7.16)", Num.F(fd.LdActual, "0.0"), $"≤ {fd.LdLimit:0.0}", fd.LdActual <= fd.LdLimit + 0.05,
+                   "rrit t me 1–2 cm ose hekurin poshtë"));
+        ch.Add(new("Prerja VEd ≤ VRd,c", "EC2 6.2.2", $"{fd.VEd:0.0} kN/m", $"≤ {fd.VRdc:0.0} kN/m", fd.VEd <= fd.VRdc + 0.05, "rrit t"));
+        ch.Add(new("Gjunjët: kryqëzim ≥ lbd pas faqeve", "R-SH9 / EC2 8.4", $"{Num.Cm(fd.Lbd)} cm", $"≥ {Num.Cm(Math.Max(40 * db, 1))} cm", true));
+        // gjeometria (paralajmërime)
+        double bl = 2 * f.R + f.G;
+        if (bl < 590 || bl > 660) fd.Warnings.Add($"krahu {fd.Cut}: 2r + g = {Num.Cm(bl)} cm jashtë 60–65 cm (Blondel)");
+        if (f.R > 177.5) fd.Warnings.Add($"krahu {fd.Cut}: r = {f.R / 10:0.0} cm > 17.5 cm");
+        foreach (var x in new[] { f.Lower, f.Upper }.Where(x => x.Landing))
+        {
+            if (!x.SupportFound)
+                fd.Warnings.Add($"pushimi në {Num.Level(x.Z)}: pa mbështetje në model te skaji i largët – supozohet tra pushimi 25×40 ose mur; " +
+                                "pa të pushimi punon si pllakë e thyer e lirë dhe kërkon MEF (§3d)");
+            if (x.Depth < Math.Min(1200, f.B) - 10) fd.Warnings.Add($"pushimi në {Num.Level(x.Z)}: thellësia {Num.Cm(x.Depth)} cm < max(B, 120 cm)");
+        }
+        return fd;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // shufrat e krahut në prerje (s, z): s horizontale nga ngritja e parë, z nga kuota e katit poshtë
+    // ------------------------------------------------------------------------------------------------------------
+
+    internal readonly record struct Ln(P2 P, P2 U)
+    {
+        public P2 X(Ln o)
+        {
+            double den = U.Cross(o.U);
+            if (Math.Abs(den) < 1e-12) return P;
+            double t = (o.P - P).Cross(o.U) / den;
+            return P + U * t;
+        }
+        public P2 AtS(double s) => Math.Abs(U.X) < 1e-12 ? P : P + U * ((s - P.X) / U.X);
+    }
+
+    /// <summary>Gjeometria e prerjes së krahut: vijat e faqeve dhe të shtresave të hekurit.</summary>
+    internal sealed class Geom
+    {
+        public readonly StairFlight F;
+        public readonly double ZU, TL, TU, Tv, Cos;
+        public readonly P2 U;
+        public Geom(StairFlight f)
+        {
+            F = f; ZU = f.Z1 - f.Z0; TL = f.Lower.T; TU = f.Upper.T; Tv = f.Tv; Cos = f.CosA;
+            U = new P2(f.G, f.R).Unit;
+        }
+        Ln FB(double off) => new(new P2(0, -Tv + off / Cos), U);
+        Ln FT(double off) => new(new P2(0, -off / Cos), U);
+        static Ln H(double z) => new(new P2(0, z), new P2(1, 0));
+        Ln LB(double off) => H(-TL + off);
+        Ln LT(double off) => H(-off);
+        Ln UB(double off) => H(ZU - TU + off);
+        Ln UT(double off) => H(ZU - off);
+        public P2 SoffitLo => FB(0).X(LB(0));
+        public P2 SoffitHi => FB(0).X(UB(0));
+        internal Ln fb(double o) => FB(o); internal Ln ft(double o) => FT(o);
+        internal Ln lb(double o) => LB(o); internal Ln lt(double o) => LT(o);
+        internal Ln ub(double o) => UB(o); internal Ln ut(double o) => UT(o);
+    }
+
+    static double Len(List<P2> pts) { double s = 0; for (int i = 1; i < pts.Count; i++) s += (pts[i] - pts[i - 1]).Len; return s; }
+
+    static string SegText(List<P2> pts) =>
+        string.Join("+", Enumerable.Range(1, pts.Count - 1).Select(i => Num.Cm((pts[i] - pts[i - 1]).Len)));
+
+    static PitBar Bar(string name, double dia, double spacing, int count, List<P2> path, string note = "", BarRole role = BarRole.Long)
+    {
+        double len = Num.Up(Len(path), 50);
+        return new PitBar
+        {
+            Name = name, Shape = path.Count > 2 ? "shkallë" : "drejt", Role = role, Dia = dia, Spacing = spacing, Count = count, Length = len,
+            Path = path, Text = SegText(path), Note = note, Sketch = Edit.DrawnBars.ProfileSketch(path, false),
+        };
+    }
+
+    static void Bars(FlightDesign fd, Urim r)
+    {
+        var f = fd.F; var g = new Geom(f);
+        double c = fd.Cover, db = fd.DiaB, dt = fd.DiaT, dd = fd.DiaD;
+        double ob = c + db / 2, ot = c + dt / 2, lbd = fd.Lbd, lbdT = Math.Max(Num.Up(Eurocode.LbRqd(dt, r.Fck, r.Fyk), 50), 40 * dt);
+        double reach = Math.Max(0.25 * fd.L, lbdT);
+        var u = g.U;
+        int nMain(double s) => (int)Math.Floor((f.B - 2 * c - db) / s + 1e-9) + 1;
+        double sLoEnd = f.Lower.Landing ? -f.Lower.Depth : -800, sHiEnd = f.Lh + (f.Upper.Landing ? f.Upper.Depth : 800);
+        fd.S0 = sLoEnd; fd.S1 = sHiEnd;
+        double legTopB = c + dt + db / 2;                 // këmba lart e shufrës së poshtme: nën shtresën e sipërme
+        double legBotT = c + db + dt / 2;                 // këmba poshtë e shufrës së sipërme: mbi shtresën e poshtme
+
+        // Poz. 1: kryesoret poshtë të krahut – përkulen te gjuri konveks poshtë, kryqëzohen te gjuri konkav sipër
+        // pllakë e trashë poshtë (radier, themel): shufrat e krahut futen drejt lbd pas faqes, pa zbritur te rrjeta e poshtme
+        bool thickLo = !f.Lower.Landing && (f.Lower.Ground || f.Lower.T > 1.5 * f.T);
+        var A = thickLo ? g.fb(ob).X(g.lt(c)) - u * lbd : g.fb(ob).X(g.lb(ob));
+        var p1 = new List<P2>();
+        if (thickLo) { }
+        else if (f.Lower.Landing)
+        {
+            double se = -f.Lower.Depth + c + db / 2;
+            p1.Add(new P2(se, -legTopB)); p1.Add(new P2(se, -g.TL + ob));
+        }
+        else p1.Add(new P2(A.X - fd.Lbd, -g.TL + ob));
+        p1.Add(A);
+        var B1 = g.fb(ob).X(g.ut(legTopB));
+        var X1 = g.fb(ob).X(g.ub(ob));
+        double tail1 = Math.Max(10 * db, lbd - (B1 - X1).Len);
+        double c1 = Math.Min(B1.X + tail1, sHiEnd - c - db / 2);
+        p1.Add(B1); p1.Add(new P2(c1, B1.Y));
+        fd.Bars.Add(Bar("kryesoret poshtë", db, fd.SB, nMain(fd.SB), p1, "kryqëzim te gjuri"));
+
+        // Poz. 2: poshtë e pllakës së sipërme – vazhdon drejt në krah deri te mbulesa sipër
+        var D2 = g.ub(ob).X(g.ft(c + dt + db / 2));
+        double tail2 = Math.Max(10 * db, lbd - (D2 - X1).Len);
+        var E2 = D2 - u * tail2;
+        var p2 = new List<P2>();
+        if (f.Upper.Landing)
+        {
+            double se = sHiEnd - c - db / 2;
+            p2.Add(new P2(se, g.ZU - legTopB)); p2.Add(new P2(se, g.ZU - g.TU + ob));
+        }
+        else p2.Add(new P2(X1.X + lbd, g.ZU - g.TU + ob));
+        p2.Add(D2); p2.Add(E2);
+        fd.Bars.Add(Bar(f.Upper.Landing ? "poshtë pushimi → krah" : "poshtë soleta → krah", db, fd.SB, nMain(fd.SB), p2, "kryqëzim te gjuri"));
+
+        // Poz. 3: sipër te gjuri i poshtëm (konkav sipër): krahu → pllaka e poshtme
+        var S3 = g.ft(ot).AtS(Math.Max(reach, 0.25 * fd.L));
+        var Y3 = g.ft(ot).X(g.lt(ot));
+        List<P2> p3;
+        if (thickLo) p3 = new List<P2> { S3, Y3 - u * lbdT };
+        else
+        {
+            var F3 = g.ft(ot).X(g.lb(legBotT));
+            double tail3 = Math.Max(10 * dt, lbdT - (F3 - Y3).Len);
+            double g3 = Math.Max(F3.X - tail3, sLoEnd + c + dt / 2);
+            p3 = new List<P2> { S3, F3, new P2(g3, F3.Y) };
+        }
+        fd.Bars.Add(Bar("sipër te gjuri i poshtëm", dt, fd.ST, nMain(fd.ST), p3, "kryqëzim te gjuri"));
+
+        // Poz. 4: sipër i pllakës së poshtme → krahu (kryqëzim)
+        var H4 = g.lt(ot).X(g.fb(legBotT));
+        double tail4 = Math.Max(10 * dt, lbdT - (H4 - Y3).Len);
+        var I4 = H4 + u * tail4;
+        var p4 = new List<P2>();
+        if (f.Lower.Landing)
+        {
+            double se = -f.Lower.Depth + c + dt / 2;
+            p4.Add(new P2(se, -g.TL + legBotT)); p4.Add(new P2(se, -ot));
+        }
+        else p4.Add(new P2(Y3.X - reach, -ot));
+        p4.Add(H4); p4.Add(I4);
+        fd.Bars.Add(Bar(f.Lower.Landing ? "sipër pushimi → krah" : "sipër soleta → krah", dt, fd.ST, nMain(fd.ST), p4, "kryqëzim te gjuri"));
+
+        // Poz. 5: sipër te gjuri i sipërm (konveks sipër): e përkulur
+        var J5 = g.ft(ot).X(g.ut(ot));
+        var S5 = g.ft(ot).AtS(J5.X - reach);
+        var p5 = new List<P2> { S5, J5 };
+        if (f.Upper.Landing)
+        {
+            double se = sHiEnd - c - dt / 2;
+            p5.Add(new P2(se, g.ZU - ot)); p5.Add(new P2(se, g.ZU - g.TU + legBotT));
+        }
+        else p5.Add(new P2(J5.X + reach, g.ZU - ot));
+        fd.Bars.Add(Bar(f.Upper.Landing ? "sipër te gjuri i sipërm → pushimi" : "sipër te gjuri i sipërm → soleta", dt, fd.ST, nMain(fd.ST), p5, "e përkulur"));
+
+        // Poz. 6/7: shpërndarëset (tërthore, drejt) poshtë dhe sipër; 2Ø8 shtesë te çdo gju konkav
+        double lw = Num.Up(f.B - 2 * c, 50);
+        double lenB = (X1 - (thickLo ? g.fb(ob).X(g.lt(c)) : A)).Len;
+        int nB = (int)Math.Floor(lenB / fd.SD + 1e-9) + 1;
+        double lenT = (S3 - Y3).Len + (S5 - J5).Len;
+        int nT = (int)Math.Ceiling(lenT / fd.SDT - 1e-9) + 2;
+        var straight = new List<P2> { new(0, 0), new(lw, 0) };
+        fd.Bars.Add(Bar("shpërndarëse poshtë", dd, fd.SD, nB, straight));
+        fd.Bars.Add(Bar("shpërndarëse sipër", dd, fd.SDT, nT, straight));
+        fd.Bars.Add(Bar("shtesë te gjunjtë", dd, 0, 4, straight, "2Ø8 te çdo gju"));
+    }
+
+    /// <summary>Numrat e pozicioneve dhe hekurat tërthorë të pushimit (në të dy faqet).</summary>
+    static void Number(StairCaseDesign sc, Urim r)
+    {
+        int nr = 1;
+        foreach (var f in sc.Flights) foreach (var b in f.Bars) b.Nr = nr++;
+        foreach (var ld in sc.Landings)
+        {
+            var f0 = sc.Flights.First(f => f.F.Lower.Id == ld.Id || f.F.Upper.Id == ld.Id);
+            double c = f0.Cover, s = f0.SD;
+            int n = (int)Math.Floor((ld.Depth - 2 * c) / s + 1e-9) + 1;
+            double lw = Num.Up(ld.Width - 2 * c, 50);
+            var b = Bar("pushimi tërthor", f0.DiaD, s, 2 * n, new List<P2> { new(0, 0), new(lw, 0) }, "poshtë e sipër");
+            b.Nr = nr++;
+            sc.LandingBars.Add(b);
+        }
+    }
+}

@@ -92,10 +92,12 @@ public static class DrawnBars
     /// Skica për tabelën: stafat si janë (kulmet nga 0,0); shufrat e hapura në profilin e tabelës (w, z) – brinja më e gjatë
     /// shtrihet horizontalisht (z) dhe këmbët dalin lart/poshtë (w), si skicat e shufrave të pluginit.
     /// </summary>
-    static List<P2> Sketch(DrawnShape sh)
+    static List<P2> Sketch(DrawnShape sh) => ProfileSketch(sh.Pts, sh.Closed);
+
+    /// <summary>Skica (w, z) e një forme të vërtetë (mm): brinja më e gjatë horizontalisht, këmbët lart/poshtë.</summary>
+    public static List<P2> ProfileSketch(List<P2> pts, bool closed)
     {
-        var pts = sh.Pts;
-        if (sh.Closed || pts.Count < 2)
+        if (closed || pts.Count < 2)
         {
             var o = Box.Empty; foreach (var q in pts) o.Add(q);
             return pts.Select(q => q - o.Min).ToList();

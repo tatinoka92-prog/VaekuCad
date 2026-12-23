@@ -132,6 +132,12 @@ public static class LiveEdit
             Commands.DrawSlabSheets(sheets, false);
             drawn = $"{sheets.Count} fletë K-S/K-TH";
         }
+        else if (s.Kind == StairDesign.Kind && Has("K-SH-"))
+        {
+            var sheets = Pipeline.StairSheets(p, Session.Rules, Session.Log);
+            Commands.DrawSheets(sheets, "K-SH-", Commands.StairRowY, false);
+            drawn = $"{sheets.Count} fletë K-SH";
+        }
         Session.Checks = Pipeline.Check(p, Session.Rules, Session.Log);
         ed?.WriteMessage($"\nArmimi live: {s.View.Title} – {(s.View.HasManual ? "ndryshimet u ruajtën te vk_manual.json" : "u kthye te armimi i pluginit")}" +
                          (drawn is null ? " (fletët e kësaj kategorie nuk janë vizatuar ende)." : $"; u rivizatuan {drawn}."));

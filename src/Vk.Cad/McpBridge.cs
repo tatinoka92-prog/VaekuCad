@@ -75,6 +75,7 @@ public static class McpBridge
                 "draw_beams" => DrawBeams(a),
                 "draw_plans" => DrawPlans(a),
                 "draw_slabs" => DrawSlabs(a),
+                "draw_stairs" => DrawStairs(a),
                 "draw_cutting" => DrawCutting(),
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
@@ -299,6 +300,22 @@ public static class McpBridge
         if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-S/K-TH (baza K-SP, i njëjti format dhe pozicion; tabela e hekurit sipër legjendës).\n");
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
+        return McpProtocol.Text(sb + TakeLog());
+    }
+
+    static JsonObject DrawStairs(JsonObject a)
+    {
+        if (Session.Project is null) return NeedProject();
+        var sheets = Pipeline.StairSheets(Session.Project, Session.Rules, Session.Log);
+        if (sheets.Count == 0) return McpProtocol.Text("Projekti nuk ka krahë shkalle.\n" + TakeLog());
+        Commands.DrawSheets(sheets, "K-SH-", Commands.StairRowY, McpProtocol.Bool(a, "layouts", false));
+        Commands.ZoomToSheet(sheets[0].Code);
+        var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-SH (një tip shkalle në fletë; katet e njëjta ×n).\n");
+        foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
+        foreach (var c in StairDesign.Run(Session.Project, Session.Rules))
+            foreach (var fd in c.Flights)
+                sb.AppendLine($"  {c.Mark} {c.Level} {fd.Cut}-{fd.Cut}: t={fd.F.T:0} {fd.F.N}×{fd.F.R:0}/{fd.F.G:0} MEd={fd.MSpan:0.0} → Ø{fd.DiaB:0}/{fd.SB:0} poshtë, " +
+                              $"Ø{fd.DiaT:0}/{fd.ST:0} sipër, Ø{fd.DiaD:0}/{fd.SD:0}{(fd.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
     }
 
