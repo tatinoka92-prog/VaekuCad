@@ -91,7 +91,11 @@ public static partial class ColumnSheet
         var jcache = new Dictionary<(int, int), Drawing>();
         Drawing Det(int i, int ds)
         {
-            if (!jcache.TryGetValue((i, ds), out var d)) jcache[(i, ds)] = d = JointDetail(jtypes[i][0], jnames[i], jtypes[i], ds);
+            if (!jcache.TryGetValue((i, ds), out var d))
+            {
+                jcache[(i, ds)] = d = JointDetail(jtypes[i][0], jnames[i], jtypes[i], ds);
+                d.Name = "nyja " + jnames[i];
+            }
             return d;
         }
         // kthen shkallën e detajeve (0 = asnjë) dhe paralajmërimin kur disa nuk nxënë
@@ -124,7 +128,10 @@ public static partial class ColumnSheet
                     }
                     if (placed.Count < subset.Count) continue;
                     foreach (var (d, at) in placed) content.Add(d, at);
+                    int n0 = content.Items.Count;
                     JointTags(content, g, subset.Select(i => (jnames[i], jtypes[i])).ToList(), elev, a, es, alongV);
+                    // emrat N1… janë pjesë e pamjes: lëvizin bashkë me të
+                    for (int k = n0; k < content.Items.Count; k++) content.Items[k] = content.Items[k] with { Blk = "pamja" };
                     var miss = req.Except(subset).Select(i => jnames[i]).ToList();
                     if (miss.Count > 0) warn = $"Detajet e nyjeve {string.Join(", ", miss)} nuk nxënë në fletë – me VKFLETA zgjidh një format më të madh.";
                     return ds;
@@ -158,7 +165,7 @@ public static partial class ColumnSheet
             sheet = new Sheet
             {
                 Code = code, Format = fmt, Content = content,
-                Title = $"ARMIMI I KOLONËS {g.Mark} ({where})",
+                Title = $"ARMIMI I KOLONËS {g.Mark} ({where})", Key = g.Mark,
                 Scales = string.Join(", ", scs.Select(x => $"1:{x}")),
             };
             sheet.Notes.AddRange(notes);
@@ -190,7 +197,7 @@ public static partial class ColumnSheet
     static Drawing Layout(SheetFormat f, int mode, double ew, Drawing elev, Dictionary<int, double> cutY, List<Cut> cuts,
                           List<(Drawing D, double Cy)> rows, Drawing table, Drawing sum, Drawing key, out string? why)
     {
-        var res = new Drawing();
+        var res = new Drawing { Blocks = true };
         why = null;
         var a = f.Area;
         bool band = mode == 1;

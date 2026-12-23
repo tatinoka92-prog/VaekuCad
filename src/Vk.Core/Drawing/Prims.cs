@@ -11,6 +11,11 @@ public abstract record Prim(string Layer)
     /// e shkruan në XData, që klikimi mbi të të hapë armimin e elementit.
     /// </summary>
     public string? Ref { get; init; }
+    /// <summary>
+    /// Blloku i fletës ku bën pjesë (pamja, prerja1, tabela, nyja N1 …): dritarja e komponentëve e zhvendos me dorë gjithë
+    /// bllokun, dhe zhvendosja ruhet te <see cref="SheetOptions.Moves"/>. Null = pjesë e kornizës ose pa bllok.
+    /// </summary>
+    public string? Blk { get; init; }
     public abstract Prim Move(P2 d);
     public abstract void Extend(ref Box b);
 }
@@ -139,7 +144,42 @@ public sealed class Drawing
     }
     public void Add(Drawing other, P2 at)
     {
-        foreach (var p in other.Items) { var q = p.Move(at); Items.Add(Tag is not null && q.Ref is null ? q with { Ref = Tag } : q); }
+        string? blk = Blocks ? NextBlock(other.Name) : null;
+        foreach (var p in other.Items)
+        {
+            var q = p.Move(at);
+            if (Tag is not null && q.Ref is null) q = q with { Ref = Tag };
+            if (blk is not null) q = q with { Blk = blk };
+            Items.Add(q);
+        }
+    }
+
+    /// <summary>
+    /// Përmbajtja e fletës: çdo vizatim që shtohet me <see cref="Add(Drawing, P2)"/> bëhet një bllok me emrin e vet
+    /// (emrat që përsëriten marrin "#2", "#3" …), që të lëvizet me dorë në dritaren e komponentëve.
+    /// </summary>
+    public bool Blocks { get; set; }
+    readonly Dictionary<string, int> blockCount = new(StringComparer.OrdinalIgnoreCase);
+    string NextBlock(string name)
+    {
+        name = name.Length > 0 ? name : "blloku";
+        int n = blockCount.GetValueOrDefault(name) + 1;
+        blockCount[name] = n;
+        return n == 1 ? name : $"{name}#{n}";
+    }
+
+    /// <summary>Blloqet e vizatimit dhe kufijtë e tyre (për zgjedhjen me mi dhe për Claude-in).</summary>
+    public Dictionary<string, Box> BlockBoxes()
+    {
+        var res = new Dictionary<string, Box>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in Items)
+        {
+            if (p.Blk is null) continue;
+            var b = res.TryGetValue(p.Blk, out var x) ? x : Box.Empty;
+            p.Extend(ref b);
+            res[p.Blk] = b;
+        }
+        return res;
     }
     public Drawing Moved(P2 d) { var r = new Drawing(Name); foreach (var p in Items) r.Items.Add(p.Move(d)); return r; }
     /// <summary>E zhvendos që këndi i poshtëm-majtas i kufirit të jetë në (0,0).</summary>

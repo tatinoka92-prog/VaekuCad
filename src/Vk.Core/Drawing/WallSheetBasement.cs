@@ -92,7 +92,7 @@ public static partial class WallSheet
     {
         why = null;
         var a = f.Area;
-        var res = new Drawing();
+        var res = new Drawing { Blocks = true };
         double lw = left.Max(b => b.Extents.W), rw = Math.Max(right.Count > 0 ? right.Max(b => b.Extents.W) : 0, foot?.Extents.W ?? 0);
         if (lw + Gap + rw > a.W + 0.5) { why = "dy kolonat nuk nxënë në gjerësi"; return res; }
         string? err = null;

@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (272 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (277 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
 > Vetëprova kalon 13 demo × 5 zhvendosje (rrotullim 90°/23°/−37°, koordinata deri në 12 000 km) pa asnjë gabim.
 > **Nuk është provuar ende me një projekt të vërtetë brenda AutoCAD-it apo Revit-it.** Për provën e parë ndiq
 > **[TESTI_REAL.md](TESTI_REAL.md)**.
@@ -97,6 +97,8 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
 | `draw_joists` | detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP), prerja tip 1:5, prerjet gjatë brinjëve 1:20, detajet 1:10, tabela e brinjëve, tabela e hekurit dhe plani i tipeve (layout po/jo) |
 | `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`, `rampë:id`, `pishinë:id`, `traveta:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
+| `open_window` | hap në AutoCAD dritaren e komponentëve (`columns` / `walls`, me `mark` për elementin) dhe kthen listën me KALON / NUK KALON; asgjë nuk vizatohet pa DESIGN |
+| `move_block` | zhvendos me dorë një bllok të fletës së një elementi (`pamja`, `prerja1`…, `tabela`, `permbledhje`, `vendndodhja`, `nyja N1`…, `arkitra`) me `dx`/`dy` në mm letre; pa `block` kthen blloqet dhe pozicionet; `reset` i kthen në vend; ruhet në `vk_fletet.json` |
 | `set_sheet` | zgjedh me dorë formatin dhe shkallët (pamja 1:50/75/100, prerjet 1:10/20/25, detajet 1:20/25/50) për një element ose lloj flete (K-K, K-M); `Auto` / 0 e fshin; ruhet në `vk_fletet.json` |
 | `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
 | `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
@@ -123,7 +125,7 @@ Ura punon vetëm në kompjuterin ku është AutoCAD-i. Një seancë Claude në c
    1. `VKIMPORT`: zgjidh Revit, MIDAS ose të dyja. Pluginu armon kolonat që nuk kanë armim nga Revit dhe kontrollon gjithçka.
    2. Butonat e elementeve (Kolona, Trarë, Mure, Soleta, Themele) tregojnë cilat elemente kalojnë dhe cilat jo.
    3. `VKHEKUR`: fut vetë hekurin e një kolone. Pluginu e kontrollon menjëherë.
-   4. `VKFLETA` dhe `VKKOLONA`: zgjidh formatin, pastaj vizato fletët K-K.
+   4. `VKKOLONA` / `VKMUR`: hapet dritarja e komponentëve (shih "Dritarja e komponentëve" më poshtë). Aty kontrollon çdo element, zgjedh fletën dhe shkallët, lëviz blloqet dhe në fund shtyp DESIGN për t'i vizatuar në AutoCAD.
    5. `VKPRERJA`: plani i prerjes K-PR-01.
 
 Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me dosjen `raw` të MIDAS-it.
@@ -168,9 +170,9 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 
 | Ikona | Komanda | Çfarë bën |
 |---|---|---|
-| Kolona | `VKKOLONA` | Armimi i kolonave dhe fletët K-K. Pyet për formatin (Enter = i ruajturi) |
+| Kolona | `VKKOLONA` | Dritarja e kolonave: lista, fleta K-K live, paneli i armimit, fleta dhe shkallët; DESIGN i vizaton në AutoCAD (`VKKOLONACAD` i vizaton direkt, pa dritare) |
 | Tra | `VKTRA` | Armimi i trarëve dhe fletët K-B (mbi rreshtin e mureve në model space), pastaj kontrolli për çdo hapësirë |
-| Mur | `VKMUR` | Armimi i mureve dhe fletët K-M (mbi rreshtin e kolonave në model space), pastaj kontrolli |
+| Mur | `VKMUR` | Dritarja e mureve (kafazi, muret, bazamenti), si te kolonat; DESIGN vizaton fletët K-M mbi rreshtin e kolonave në model space (`VKMURCAD` direkt, pa dritare) |
 | Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), një fletë për çdo kat, rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y); gropa e ashensorit, pilotat dhe kokat në fletët e tyre K-TH |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
 | Shkallë | `VKSHKALLE` | Armimi i shkallëve dhe fletët K-SH (shih "Shkallët" më poshtë) |
@@ -579,12 +581,27 @@ Hekuri ruhet në `vk_manual.json` (shembulli: `docs/shembuj/vk_manual.json`), ko
 
 Në projektin demo, firoja doli 95 kg (0.8%).
 
+## Dritarja e komponentëve (`VKKOLONA`, `VKMUR`)
+
+Një dritare për çdo lloj elementi, si NAVIATE Column Reinforcement. Asgjë nuk shkon në AutoCAD pa **DESIGN**.
+
+- **Majtas: lista.** Çdo tip kolone (K1, K2 …) ose çdo mur (KAFAZI 1 → M1, M2 …, muret e lirë, BAZAMENTI) me pikën e gjendjes: jeshile KALON, e kuqe NUK KALON, gri pa armim. Sipër: kërkimi dhe numërimi.
+- **Në mes: fleta.** E njëjta fletë që del në AutoCAD (K-K / K-M), me pamjen në lartësi, prerjet, tabelat dhe detajet.
+  - Rrota e miut zmadhon; butoni i mesit ose i djathtë (ose e majta në bosh) lëviz fletën; klikimi dyfish e përshtat.
+  - E majta mbi një bllok (pamja, prerja 1-1, tabela, permbledhja, vendndodhja, nyja N1, arkitra …) e zgjedh dhe e tërheq; shigjetat e lëvizin 1 mm, me Shift 5 mm.
+  - Zhvendosja ruhet në `vk_fletet.json` dhe vlen në DESIGN dhe te `draw_columns` / `draw_walls`. Kur blloku del jashtë fushës ose shkel një bllok tjetër, poshtë fletës del paralajmërimi.
+  - Klikimi mbi një prerje e kalon panelin te kati ose muri i saj.
+- **Djathtas: paneli i armimit.** Shufrat gjatësore, diametri, stafat (Ø/hapi kritik/hapi i mesit), shtrirja (vetëm ky kat / të gjitha katet) dhe kontrollet EC2/EC8 live. Çdo ndryshim rindërton fletën në mes menjëherë. "Ruaj ndryshimet" i shkruan te `vk_manual.json`; "Rikthe automatikun" kthen armimin e pluginit.
+- **Sipër: FLETA DHE SHKALLA.** Formati (Auto, A3 … A0 vertikal), pamja (1:50/75/100), prerjet (1:10/20/25) dhe detajet (1:20/25/50) për elementin e zgjedhur. Kur elementi ka disa fletë, zgjedh fletën nga lista. "Rikthe vendet e blloqeve" heq zhvendosjet me dorë të fletës.
+- **Poshtë: DESIGN.** Vizaton në AutoCAD të gjitha fletët e llojit (`VKKOLONACAD` / `VKMURCAD`), me layout ose pa.
+- Claude e hap me `open_window` dhe lëviz blloqet me `move_block`. Dritarja e hapur rifreskohet vetë pas `set_sheet`, `move_block` dhe `VKIMPORT`.
+
 ## Fletët
 
 - **Formati.**
   - `Auto` zgjedh fletën më të vogël që e mban përmbajtjen: A2 → A1 vertikal → A0 vertikal.
   - Shkallët shkojnë në çifte, që kolona dhe prerjet të jenë në harmoni: pamja 1:50 me prerjet 1:20 (ose 1:25). Kur kolona nuk nxë në lartësi, kalon në 1:75 me prerjet 1:20 ose 1:25. Pamja 1:100 përdoret vetëm në A0 vertikal.
-  - Me `VKFLETA` (ose `set_sheet` nga Claude) zgjedh vetë formatin, shkallën e pamjes, shkallën e prerjeve dhe shkallën e detajeve (nyjet e kolonës, arkitrat): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M). Zgjedhja e elementit vlen para asaj të llojit të fletës. Zgjedhja ruhet në `vk_fletet.json`. Tani vlen për kolonat dhe muret; trarët, soletat dhe planet do ta marrin me dritaren e komponentëve.
+  - Me `VKFLETA` (ose `set_sheet` nga Claude) zgjedh vetë formatin, shkallën e pamjes, shkallën e prerjeve dhe shkallën e detajeve (nyjet e kolonës, arkitrat): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M). Zgjedhja e elementit vlen para asaj të llojit të fletës. Zgjedhja ruhet në `vk_fletet.json`. Tani vlen për kolonat dhe muret (edhe nga dritarja e komponentëve); trarët, soletat dhe planet do ta marrin më vonë.
   - Kur përmbajtja nuk hyn në formatin e zgjedhur, pluginu të njofton.
 - **Faqosja e fletës së kolonës (K-K): rrjet i balancuar.**
   - Shtylla majtas: pamja e kolonës lart. Tabela ELEMENTI është poshtë saj, kështu shtylla mbushet nga lart deri poshtë. Kur kolona është shumë e lartë, pamja zë gjithë lartësinë dhe ELEMENTI kalon djathtas.

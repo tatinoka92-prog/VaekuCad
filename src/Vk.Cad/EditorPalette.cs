@@ -68,12 +68,36 @@ public sealed class EditorView : UserControl
     readonly Dictionary<string, Func<string>> _readers = new();
     bool _binding;
 
+    /// <summary>
+    /// Dritarja e komponentëve: "Ruaj" në vend të "Zbato dhe rivizato" (asgjë nuk vizatohet në CAD pa DESIGN).
+    /// Null = paleta live (EditorPalette.OnCommit / OnReset).
+    /// </summary>
+    public Action<EditSession>? CommitAction { get; set; }
+    public Action<EditSession>? ResetAction { get; set; }
+    /// <summary>Pas çdo rillogaritjeje të panelit (dritarja rindërton fletën live).</summary>
+    public event Action<EditSession>? Recomputed;
+    public string ApplyText { set => _apply.Content = value; }
+    public string StateText { set => _state.Text = value; }
+
     public EditorView()
     {
         _verdict.Child = _verdictText;
         _debounce.Tick += (_, _) => { _debounce.Stop(); Recompute(); };
-        _apply.Click += (_, _) => Guard("ZBATO", () => { if (_s is not null) { Recompute(); EditorPalette.OnCommit?.Invoke(_s); _state.Text = "u zbatua ✓"; } });
-        _reset.Click += (_, _) => Guard("RIKTHE", () => { if (_s is not null) { _s.Reset(); Render(_s.View); EditorPalette.OnReset?.Invoke(_s); _state.Text = "u kthye te pluginu"; } });
+        _apply.Click += (_, _) => Guard("ZBATO", () =>
+        {
+            if (_s is null) return;
+            Recompute();
+            (CommitAction ?? EditorPalette.OnCommit)?.Invoke(_s);
+            _state.Text = CommitAction is null ? "u zbatua ✓" : "u ruajt ✓ (në CAD me DESIGN)";
+        });
+        _reset.Click += (_, _) => Guard("RIKTHE", () =>
+        {
+            if (_s is null) return;
+            _s.Reset(); Render(_s.View);
+            Recomputed?.Invoke(_s);
+            (ResetAction ?? EditorPalette.OnReset)?.Invoke(_s);
+            _state.Text = "u kthye te pluginu";
+        });
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 8, 8) };
         buttons.Children.Add(_apply);
@@ -113,9 +137,15 @@ public sealed class EditorView : UserControl
         catch (System.Exception ex) { VkLog.Write("REDAKTORI-" + what, ex); MessageBox.Show(ex.GetBaseException().Message, "VAEKU – Armimi live"); }
     }
 
-    public void Bind(EditSession s)
+    public void Bind(EditSession? s)
     {
         _s = s;
+        if (s is null)
+        {
+            _title.Text = "—"; _sub.Text = "Ky element nuk ka panel armimi."; _fields.Children.Clear(); _checks.Children.Clear();
+            _preview.Set(new Vk.Core.Drawing.Drawing(), 20); _notes.Text = ""; _drawn.Text = ""; _state.Text = "";
+            return;
+        }
         _state.Text = "";
         Render(s.View);
     }
@@ -136,6 +166,7 @@ public sealed class EditorView : UserControl
             var v = _readers.ToDictionary(x => x.Key, x => x.Value());
             Render(_s.Update(v));
             _state.Text = _s.View.HasManual ? "ndryshime me dorë (pa u zbatuar)" : "";
+            Recomputed?.Invoke(_s);
         });
     }
 

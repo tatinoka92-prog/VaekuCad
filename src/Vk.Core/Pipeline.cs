@@ -121,12 +121,14 @@ public static class Pipeline
             if (a.Stacks.All(s => s.Storeys.All(st => st.Bars.Count == 0))) { log.Add($"Muri {a.Mark}: pa armim – u kalua."); continue; }
             foreach (var sh in WallSheet.Assembly(p, res, a, r, Next, opt))
             {
+                opt?.Apply(sh);
                 sheets.Add(sh);
                 foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
             }
         }
         if (WallSheet.Basement(p, res, r, Next()) is { } bs)
         {
+            opt?.Apply(bs);
             sheets.Add(bs);
             foreach (var w in bs.Warnings) log.Add($"{bs.Code}: {w}");
         }
@@ -333,6 +335,7 @@ public static class Pipeline
         {
             if (g.Rep.Storeys.All(st => st.Long.Count == 0)) { log.Add($"Kolona {g.Mark}: pa armim gjatësor – u kalua."); continue; }
             var sh = ColumnSheet.Make(p, g, stacks, r, $"K-K-{no++:00}", opt);
+            opt?.Apply(sh);
             sheets.Add(sh);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }

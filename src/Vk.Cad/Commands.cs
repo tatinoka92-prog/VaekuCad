@@ -9,6 +9,7 @@ using Vk.Core;
 using Vk.Core.Analysis;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
+using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Vk.Core.Schedule;
 using Vk.Core.Sources;
@@ -104,8 +105,10 @@ public sealed class Commands
             "\n  VKIMPORT     ngarko vk_cad.json (Revit) dhe/ose dosjen raw të MIDAS-it" +
             "\n  VKMIDAS      një klik: merr modelin nga MIDAS-i i hapur dhe e ngarkon (Dokumentet\\VAEKU\\MIDAS\\raw)" +
             "\n  VKCLAUDE     a është Claude i lidhur (drita jeshile/e kuqe) dhe si lidhet" +
-            "\n  VKKOLONA     armimi i kolonave + fletët K-K (formati Auto ose i zgjedhur)" +
-            "\n  VKTRA / VKMUR / VKTHEMEL   armimi i trarëve, mureve; kontrolli i themeleve" +
+            "\n  VKKOLONA     dritarja e kolonave: lista, fleta K-K live, paneli i armimit, FLETA DHE SHKALLA; DESIGN → AutoCAD" +
+            "\n  VKMUR        dritarja e mureve (kafazi, muret, bazamenti), si VKKOLONA" +
+            "\n  VKKOLONACAD / VKMURCAD   vizaton fletët K-K / K-M direkt (pa dritare)" +
+            "\n  VKTRA / VKTHEMEL   armimi i trarëve; kontrolli i themeleve" +
             "\n  VKPLAN       planet e strukturave K-SP në 1:100 (ngjyrat Union Bank; katet bien saktë njëri mbi tjetrin)" +
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
             "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
@@ -190,6 +193,7 @@ public sealed class Commands
         Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
         Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
         Info();
+        ComponentWindow.RefreshAll();
     }
 
     /// <summary>
@@ -289,15 +293,25 @@ public sealed class Commands
 
     // ================================================================= elementet
 
-    [CommandMethod("VKKOLONA")] public void ColumnSheets() => Safe("VKKOLONA", ColumnSheetsCore);
+    /// <summary>VKKOLONA / VKMUR: dritarja e komponentëve (lista | fleta | paneli); DESIGN thërret VKKOLONACAD / VKMURCAD.</summary>
+    [CommandMethod("VKKOLONA")] public void ColumnWindow() => Safe("VKKOLONA", () => OpenWindow(Components.Columns));
+    [CommandMethod("VKMUR")] public void WallWindow() => Safe("VKMUR", () => OpenWindow(Components.Walls));
+
+    void OpenWindow(string kind)
+    {
+        if (!EnsureProject()) return;
+        if (kind == Components.Walls && !Session.Project!.Of(Cat.Wall).Any()) { Ed.WriteMessage("\nMuret: asnjë mur në projekt.\n"); return; }
+        var w = ComponentWindow.Show(kind);
+        Ed.WriteMessage(w is null ? "\nDritarja nuk u hap: ngarko më parë projektin (VKIMPORT / VKMIDAS).\n"
+            : $"\nDritarja e armimit – {Components.Title(kind)}: majtas lista, në mes fleta, djathtas paneli. " +
+              $"Asgjë nuk vizatohet në AutoCAD pa DESIGN ({(kind == Components.Columns ? "VKKOLONACAD" : "VKMURCAD")}).\n");
+    }
+
+    /// <summary>Vizaton fletët K-K në AutoCAD me zgjedhjet e ruajtura (dritarja, VKFLETA, vk_manual.json).</summary>
+    [CommandMethod("VKKOLONACAD")] public void ColumnSheets() => Safe("VKKOLONACAD", ColumnSheetsCore);
     void ColumnSheetsCore()
     {
         if (!EnsureProject()) return;
-        var fmt = AskFormat("\nFormati i fletëve", Session.SheetOpt.Format);
-        if (fmt is null) return;
-        Session.SheetOpt.Format = fmt == "Auto" ? null : fmt;
-        SaveSheetOpt();
-
         var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
         lk.Keywords.Default = "Jo";
         var lr = Ed.GetKeywords(lk);
@@ -318,7 +332,7 @@ public sealed class Commands
         Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-K. Kolonat: {cols.Count(c => c.Status == Status.Ok)} kalojnë, {cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
         Flush();
         if (cols.Any(c => c.Status != Status.Ok)) CheckPalette.Show(cols, "Kolonat");
-        VkLog.Write("HAPI", null, "VKKOLONA mbaroi");
+        VkLog.Write("HAPI", null, "VKKOLONACAD mbaroi");
         try { Ed.Command("_.ZOOM", "_E"); } catch { }
     }
 
@@ -350,7 +364,7 @@ public sealed class Commands
 
     /// <summary>Rreshti i fletëve të trarëve në model space: mbi muret.</summary>
     internal const double BeamRowY = 2800;
-    [CommandMethod("VKMUR")] public void Walls() => Safe("VKMUR", WallsCore);
+    [CommandMethod("VKMURCAD")] public void Walls() => Safe("VKMURCAD", WallsCore);
     void WallsCore()
     {
         if (!EnsureProject()) return;
@@ -372,7 +386,7 @@ public sealed class Commands
                         $"Muret: {walls.Count(c => c.Status == Status.Ok)} kalojnë, {walls.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
         Flush();
         if (walls.Any(c => c.Status != Status.Ok)) CheckPalette.Show(walls, "Muret");
-        VkLog.Write("HAPI", null, "VKMUR mbaroi");
+        VkLog.Write("HAPI", null, "VKMURCAD mbaroi");
         if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
     }
 

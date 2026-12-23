@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Vk.Core;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
+using Vk.Core.Edit;
 using Vk.Core.Mcp;
 using Vk.Core.Rules;
 using Vk.Core.Sources;
@@ -86,6 +87,8 @@ public static class McpBridge
                 "set_column_rebar" => SetColumnRebar(a),
                 "edit_rebar" => EditRebar(a),
                 "set_sheet" => SetSheet(a),
+                "open_window" => OpenWindow(a),
+                "move_block" => MoveBlock(a),
                 "get_rules" => McpProtocol.Text(JsonSerializer.Serialize(Session.Rules, VkJson.Options)),
                 "set_rules" => SetRules(a),
                 "run_command" => RunCommand(doc, a),
@@ -281,7 +284,73 @@ public static class McpBridge
         var err = Session.SheetOpt.Set(mark, McpProtocol.Str(a, "format"), view, sec, det);
         if (err is not null) return McpProtocol.Text(err, true);
         Commands.SaveSheetOpt();
+        ComponentWindow.RefreshAll();
         return McpProtocol.Text("U ruajt. Zgjedhjet me dorë:\n" + Commands.SheetOptText() + "\nRivizato fletët (draw_columns / draw_walls).");
+    }
+
+    static string KindOf(string? k) => (k ?? "").Trim().ToLowerInvariant() switch
+    {
+        "walls" or "wall" or "muret" or "mur" or "k-m" => Components.Walls,
+        _ => Components.Columns,
+    };
+
+    /// <summary>Hap dritaren e komponentëve në AutoCAD (Urimi e sheh dhe e kontrollon), me listën e elementeve.</summary>
+    static JsonObject OpenWindow(JsonObject a)
+    {
+        if (Session.Project is null) return NeedProject();
+        string kind = KindOf(McpProtocol.Str(a, "kind"));
+        var w = ComponentWindow.Show(kind, McpProtocol.Str(a, "mark"));
+        if (w is null) return McpProtocol.Text("Dritarja nuk u hap.", true);
+        var items = Components.List(Session.Project, Session.Rules, kind, Session.Checks);
+        var sb = new StringBuilder($"U hap dritarja e {Components.Title(kind).ToLowerInvariant()} në AutoCAD ({items.Count} elemente). " +
+                                   "Asgjë nuk vizatohet pa DESIGN (ose draw_columns / draw_walls).\n");
+        foreach (var it in items) sb.AppendLine($"  {it.Mark,-10} {it.Verdict,-10} {(it.Group.Length > 0 ? it.Group + " · " : "")}{it.Sub}");
+        return McpProtocol.Text(sb.ToString());
+    }
+
+    /// <summary>
+    /// Zhvendos me dorë një bllok të fletës së një elementi (si tërheqja në dritare). Pa "block": kthen blloqet e fletës
+    /// me pozicionet e tyre. reset=true i kthen të gjitha në vendet e pluginit.
+    /// </summary>
+    static JsonObject MoveBlock(JsonObject a)
+    {
+        var p = Session.Project;
+        if (p is null) return NeedProject();
+        string mark = (McpProtocol.Str(a, "mark") ?? "").Trim();
+        if (mark.Length == 0) return McpProtocol.Text("Jep markën e elementit (K1, MURI 1, M1, BAZAMENTI).", true);
+        ComponentItem? item = null; string kind = Components.Columns;
+        foreach (var k in Components.Kinds)
+        {
+            item = Components.List(p, Session.Rules, k).FirstOrDefault(i => i.Mark.Equals(mark, StringComparison.OrdinalIgnoreCase) || i.SheetKey.Equals(mark, StringComparison.OrdinalIgnoreCase));
+            if (item is not null) { kind = k; break; }
+        }
+        if (item is null) return McpProtocol.Text($"Elementi '{mark}' nuk u gjet te kolonat apo muret.", true);
+        var log = new List<string>();
+        var sheets = Components.Sheets(p, Session.Rules, kind, item.ElementId, Session.SheetOpt, log);
+        var sh = sheets.FirstOrDefault(s => s.Key.Equals(item.SheetKey, StringComparison.OrdinalIgnoreCase)) ?? sheets.FirstOrDefault();
+        if (sh is null) return McpProtocol.Text($"{mark}: pa fletë. " + string.Join(" ", log), true);
+        string Blocks(Sheet s) => string.Join("\n", s.Content.BlockBoxes().OrderByDescending(b => b.Value.MaxY).ThenBy(b => b.Value.MinX)
+            .Select(b => $"  {b.Key,-16} x {b.Value.MinX:0.#}–{b.Value.MaxX:0.#}  y {b.Value.MinY:0.#}–{b.Value.MaxY:0.#} mm"));
+        if (McpProtocol.Bool(a, "reset", false))
+        {
+            Session.SheetOpt.ClearMoves(sh.Key);
+            Commands.SaveSheetOpt();
+            ComponentWindow.RefreshAll();
+            return McpProtocol.Text($"{sh.Key}: blloqet u kthyen në vendet e pluginit.");
+        }
+        string block = (McpProtocol.Str(a, "block") ?? "").Trim();
+        var boxes = sh.Content.BlockBoxes();
+        if (block.Length == 0 || !boxes.ContainsKey(block))
+            return McpProtocol.Text($"Fleta {sh.Key} ({sh.Format.Name}, fusha {sh.Format.Area.MinX:0}–{sh.Format.Area.MaxX:0} × {sh.Format.Area.MinY:0}–{sh.Format.Area.MaxY:0} mm). " +
+                                    (block.Length > 0 ? $"Blloku '{block}' nuk ekziston. " : "") + "Blloqet:\n" + Blocks(sh), block.Length > 0);
+        double dx = McpProtocol.Num(a, "dx", 0), dy = McpProtocol.Num(a, "dy", 0);
+        Session.SheetOpt.MoveBlock(sh.Key, block, dx, dy);
+        Commands.SaveSheetOpt();
+        var after = Components.Sheets(p, Session.Rules, kind, item.ElementId, Session.SheetOpt, log).FirstOrDefault(s => s.Key == sh.Key) ?? sh;
+        ComponentWindow.RefreshAll();
+        return McpProtocol.Text($"{sh.Key}: '{block}' u zhvendos {dx:0.#} / {dy:0.#} mm (ruhet në vk_fletet.json; vlen edhe në DESIGN / draw_*).\n" +
+                                (after.Warnings.Count > 0 ? "Paralajmërime:\n" + string.Join("\n", after.Warnings.Select(w => "  " + w)) + "\n" : "") +
+                                "Blloqet tani:\n" + Blocks(after));
     }
 
     static JsonObject DrawWalls(JsonObject a)

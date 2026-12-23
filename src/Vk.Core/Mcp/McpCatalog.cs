@@ -220,6 +220,20 @@ public static class McpCatalog
                 ("view_scale", "integer", "Elevation scale: 50, 75 or 100; 0 = automatic."),
                 ("section_scale", "integer", "Section scale: 10, 20 or 25; 0 = automatic."),
                 ("detail_scale", "integer", "Detail scale (column joint details on K-K, lintel details on K-M): 20, 25 or 50; 0 = automatic (1:25, 1:50 when 1:25 does not fit)."))),
+        new Tool("open_window",
+            "Open the component window in AutoCAD for Urim (like NAVIATE Column Reinforcement): left the element list with KALON / NUK KALON, " +
+            "middle the live K-K / K-M sheet (blocks can be dragged), right the rebar panel, top the sheet format and scales. Nothing is drawn " +
+            "in AutoCAD until he presses DESIGN (or you call draw_columns / draw_walls). Returns the element list with the check verdicts.",
+            Obj(("kind", "string", "columns or walls."), ("mark", "string", "Element to select (K1, MURI 1, M1, KAFAZI 1, BAZAMENTI); optional."))),
+        new Tool("move_block",
+            "Move one block of an element's sheet by hand, as dragging it in the component window: blocks are named pamja (elevation), prerja1… " +
+            "(sections), tabela, permbledhje, vendndodhja, nyja N1… (column joint details), arkitra (lintel details). Without block: lists the " +
+            "blocks with their positions (mm on the sheet, origin bottom-left). The move is saved in vk_fletet.json and used by every later " +
+            "drawing of the sheet; a block moved outside the drawing area or onto another block gives a sheet warning. reset=true puts all " +
+            "blocks of the sheet back where the plugin places them.",
+            Obj(("mark", "string", "Element mark (K1, MURI 1, M1) or BAZAMENTI."), ("block", "string", "Block name; empty = list the blocks."),
+                ("dx", "number", "Move to the right in mm of paper (negative = left)."), ("dy", "number", "Move up in mm of paper (negative = down)."),
+                ("reset", "boolean", "Put all blocks of the sheet back."))),
         new Tool("get_rules", "Current reinforcement rules (Urim's settings: concrete, steel, ductility class, covers, diameters…) as JSON.",
             Obj(), true),
         new Tool("set_rules",

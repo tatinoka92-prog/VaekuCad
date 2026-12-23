@@ -25,7 +25,61 @@ public sealed class SheetOptions
     /// <summary>Shkalla e detajeve për një element ose lloj flete (si <see cref="PerMark"/>).</summary>
     public Dictionary<string, int> DetailPerMark { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Zhvendosjet me dorë të blloqeve në fletë (dritarja e komponentëve, ose Claude me move_block): çelësi i fletës
+    /// (<see cref="Sheet.Key"/>: K1, MURI 1 …) → blloku (pamja, prerja1, tabela, nyja N1 …) → [dx, dy] në mm letre.
+    /// </summary>
+    public Dictionary<string, Dictionary<string, double[]>> Moves { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public static SheetOptions Auto { get; } = new();
+
+    /// <summary>Zhvendosjet e fletës (pa dallim shkronjash të mëdha/të vogla).</summary>
+    public Dictionary<string, double[]>? MovesFor(string sheetKey) =>
+        Moves.FirstOrDefault(kv => kv.Key.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)).Value;
+
+    /// <summary>Shton zhvendosjen e një blloku (mbledhet me të mëparshmen); zhvendosja zero fshihet.</summary>
+    public void MoveBlock(string sheetKey, string block, double dx, double dy)
+    {
+        var m = MovesFor(sheetKey);
+        if (m is null) Moves[sheetKey] = m = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+        var k = m.Keys.FirstOrDefault(x => x.Equals(block, StringComparison.OrdinalIgnoreCase)) ?? block;
+        var old = m.TryGetValue(k, out var v) && v.Length == 2 ? v : new double[2];
+        double x = Math.Round(old[0] + dx, 1), y = Math.Round(old[1] + dy, 1);
+        if (Math.Abs(x) < 0.05 && Math.Abs(y) < 0.05) m.Remove(k); else m[k] = new[] { x, y };
+        if (m.Count == 0) Moves.Remove(Moves.Keys.First(x0 => x0.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Kthen blloqet e fletës në vendet e pluginit; false kur nuk kishte zhvendosje.</summary>
+    public bool ClearMoves(string sheetKey)
+    {
+        var k = Moves.Keys.FirstOrDefault(x => x.Equals(sheetKey, StringComparison.OrdinalIgnoreCase));
+        return k is not null && Moves.Remove(k);
+    }
+
+    /// <summary>
+    /// Zbaton zhvendosjet me dorë te fleta. Paralajmëron kur një bllok i zhvendosur del jashtë fushës së vizatimit ose
+    /// mbivendoset me një bllok tjetër.
+    /// </summary>
+    public void Apply(Sheet s)
+    {
+        var m = MovesFor(s.Key);
+        if (m is null || m.Count == 0) return;
+        var d = new Dictionary<string, P2>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in m) if (kv.Value is { Length: 2 }) d[kv.Key] = new P2(kv.Value[0], kv.Value[1]);
+        var items = s.Content.Items;
+        for (int i = 0; i < items.Count; i++)
+            if (items[i].Blk is { } b && d.TryGetValue(b, out var v)) items[i] = items[i].Move(v);
+        var boxes = s.Content.BlockBoxes();
+        var a = s.Format.Area;
+        foreach (var k in d.Keys)
+        {
+            if (!boxes.TryGetValue(k, out var bb)) continue;
+            if (bb.MinX < a.MinX - 0.5 || bb.MinY < a.MinY - 0.5 || bb.MaxX > a.MaxX + 0.5 || bb.MaxY > a.MaxY + 0.5)
+                s.Warnings.Add($"Blloku '{k}' i zhvendosur me dorë del jashtë fushës së vizatimit.");
+            var hit = boxes.Where(o => !o.Key.Equals(k, StringComparison.OrdinalIgnoreCase) && o.Value.Overlaps(bb, -0.5)).Select(o => o.Key).ToList();
+            if (hit.Count > 0) s.Warnings.Add($"Blloku '{k}' i zhvendosur me dorë mbivendoset me: {string.Join(", ", hit)}.");
+        }
+    }
 
     public SheetFormat? FormatFor(string mark) =>
         Parse(PerMark.TryGetValue(mark, out var f) ? f : Format);

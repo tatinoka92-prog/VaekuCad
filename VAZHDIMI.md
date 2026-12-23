@@ -81,7 +81,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
      pavlefshme hiqen me `KUJDES` (`Pipeline.Validate`).
    1. Ndërto dhe ngarko në AutoCAD 2025 (ribbon, ikona, paleta e kontrollit).
    2. `VKIMPORT` me `vk_cad.json` nga Revit dhe `raw` nga MIDAS (projekti TEST1).
-   3. `VKFLETA` / `VKKOLONA` / `VKPRERJA`; krahaso fletët me Union Bank.
+   3. `VKKOLONA` / `VKMUR` (dritarja e komponentëve → DESIGN), `VKFLETA`, `VKPRERJA`; krahaso fletët me Union Bank.
    4. Kontrollo që MIDAS jep N_Ed te tabela e kolonave (përndryshe νd dhe α·ωwd nuk kontrollohen; log-u e thotë).
 2. Modelet e kolonave: të gjitha të bëra. Mbetet leximi i konsolave dhe kapiteleve nga eksporti i Revit-it.
 3. Të voglat në fletë: të bëra (grepat alternojnë, brinjët 5 mm, "praktikë", kodi BS 8666 opsional; shih `docs/KOLONAT_MODELET.md` §4b).
@@ -173,6 +173,15 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Mbeten: konsolat me traveta, hapjet brenda panelit, muret ndarëse mbi soletë, kasetonët mbi kolona, panelet jo drejtkëndëshe; provë me Revit-in.
 
 ## Shënime teknike
+
+- **Dritarja e komponentëve (`VKKOLONA`, `VKMUR`):**
+  - Vk.Core: `Edit/Components.cs` (lista me gjendjen dhe fletët e një elementi), `Prim.Blk` + `Drawing.Blocks` (çdo bllok i
+    faqosjes ka emër: pamja, prerja1, tabela, permbledhje, vendndodhja, nyja N1, arkitra …), `Sheet.Key`,
+    `SheetOptions.Moves` / `MoveBlock` / `Apply` (zhvendosjet me dorë në `vk_fletet.json`), `EditSession.Current`
+    (projekti me ndryshimet e panelit, pa prekur atë live). Testet: `ComponentWindowTests`.
+  - Vk.Cad: `ComponentWindow.cs` (lista | fleta | paneli, FLETA DHE SHKALLA, DESIGN → `VKKOLONACAD` / `VKMURCAD`),
+    `SheetView.cs` (vizatimi WPF i fletës, zmadhimi, tërheqja e blloqeve), `EditorView` i paletës live si panel.
+  - MCP: `open_window`, `move_block`. Për trarët, soletat dhe planet do të shtohet një `kind` i ri te `Components`.
 
 - **Ura me Claude (MCP):**
   - `src/Vk.Core/Mcp/` mban katalogun e mjeteve, JSON-RPC-në dhe kanalin `VAEKU_AutoCAD_MCP`;

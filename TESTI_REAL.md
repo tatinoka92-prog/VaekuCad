@@ -24,8 +24,8 @@ Hap AutoCAD-in. Në një vizatim të ri jep `VKINFO`. Rreshti i parë duhet të 
 1. Në vizatimin e ri, pa ngarkuar asgjë, jep **`VKPROVA`**. Pluginu merr demon e ndërtesës dhe kalon armimin,
    kontrollin dhe të gjitha fletët pa vizatuar asgjë.
 2. Duhet të dalë `REZULTATI: të gjitha fazat kaluan`. Raporti ruhet te `%LOCALAPPDATA%\VAEKU\VKPROVA.txt`.
-3. `VKIMPORT` → `Demo`, pastaj `VKKOLONA` dhe `VKPLAN`. Kështu provohet vetë vizatimi në AutoCAD: shtresat, tekstet,
-   kuotat dhe layout-et.
+3. `VKIMPORT` → `Demo`, pastaj `VKKOLONA` (hapet dritarja e kolonave → DESIGN) dhe `VKPLAN`. Kështu provohet vetë
+   vizatimi në AutoCAD: shtresat, tekstet, kuotat dhe layout-et.
 
 ## 2. Revit: eksporti `vk_cad.json`
 
@@ -69,8 +69,8 @@ Shëno sa kolona, trarë, mure, soleta dhe themele raporton eksporti. Do t'i kra
 |---|---------|--------------|
 | 1 | `VKKONTROLLO` | paleta: KALON / NUK KALON / PA ARMIM; a janë të arsyeshme numrat e MIDAS-it |
 | 2 | `VKPLAN` | K-SP 1:100: katet bien saktë njëri mbi tjetrin, akset, kuotat 2 m larg, soletat në kuotë tjetër |
-| 3 | `VKKOLONA` | K-K: tipet e kolonave (të njëjtat → një markë), shufrat kat për kat, stafat, prerjet |
-| 4 | `VKMUR` | K-M: kafazi i ashensorit, muret e bazamentit (fleta tip), prerjet për çdo kat |
+| 3 | `VKKOLONA` → DESIGN | dritarja e kolonave; K-K: tipet e kolonave (të njëjtat → një markë), shufrat kat për kat, stafat, prerjet |
+| 4 | `VKMUR` → DESIGN | dritarja e mureve; K-M: kafazi i ashensorit, muret e bazamentit (fleta tip), prerjet për çdo kat |
 | 5 | `VKTRA` | K-B: copat çdo dy akse, detajet e stafave, krehri |
 | 6 | `VKSOLETE` | K-S / K-TH: rrjetat X/Y, shtesat, radieri, gropa, pilotat, themelet |
 | 7 | `VKTHEMEL` | kontrolli i themeleve |
@@ -91,13 +91,24 @@ Shëno sa kolona, trarë, mure, soleta dhe themele raporton eksporti. Do t'i kra
 
 Kjo është prova e parë që bëjmë me radhë: vetëm kolonat dhe muret. Pjesa tjetër (trarët, soletat, planet …) vjen pas saj.
 
-1. **Demo, para modelit real.** Në një vizatim të ri: `VKIMPORT` → `Demo`, pastaj `VKKOLONA` dhe `VKMUR`.
-   - K-K: pamja 1:50 zë gjithë lartësinë, prerjet 1:20 djathtas, **detajet e nyjeve 1:25** në shtyllën ngjitur me
+1. **Demo, para modelit real.** Në një vizatim të ri: `VKIMPORT` → `Demo`, pastaj `VKKOLONA`.
+   - **Hapet dritarja e kolonave**: majtas lista (K1, K2 … me pikë jeshile/të kuqe), në mes fleta K-K, djathtas paneli
+     i armimit, sipër FLETA DHE SHKALLA, poshtë butoni DESIGN. Në AutoCAD nuk vizatohet ende asgjë.
+   - Kliko K2 në listë: fleta dhe paneli ndryshojnë. Rrota zmadhon, butoni i mesit lëviz fletën, klikimi dyfish e përshtat.
+   - Tërhiq me të majtën tabelën ose një prerje: lëviz. Shigjetat e lëvizin 1 mm (Shift 5 mm). "Rikthe vendet e
+     blloqeve" i kthen. Nëse e nxjerr jashtë fletës, poshtë del paralajmërimi.
+   - Në panel ndrysho p.sh. "12Ø20" → "12Ø22": fleta në mes ndryshon menjëherë, kontrolli lart te paneli po ashtu.
+     "Ruaj ndryshimet" → pika në listë rifreskohet.
+   - Sipër: Formati `A1 vertikal`, Prerjet `1:25`: fleta rindërtohet në atë format.
+   - **DESIGN**: fletët K-K vizatohen në AutoCAD, me ndryshimet dhe zhvendosjet e dritares.
+   - Në fletë: pamja 1:50 zë gjithë lartësinë, prerjet 1:20 djathtas, **detajet e nyjeve 1:25** në shtyllën ngjitur me
      shiritin e titullit (DETAJI I NYJËS N…, DETAJI I MAJËS N…). Emrat N1… duken edhe në pamje, brenda soletës.
-   - K-M: muri me derë ka **DETAJI I ARKITRAVËS A1** (1:25) me prerjen a-a; etiketa "arkitra … – detaji A1" në pamje.
+   - `VKMUR`: e njëjta dritare për muret (KAFAZI 1 → M1 …, BAZAMENTI). Muri me derë ka **DETAJI I ARKITRAVËS A1**
+     (1:25) me prerjen a-a. DESIGN vizaton fletët K-M.
+   - Pa dritare: `VKKOLONACAD` / `VKMURCAD` vizatojnë direkt.
 2. **Modeli real:** `VKIMPORT` → `Dyja` (ose `VKMIDAS`), `VKINFO`, `VKPROVA`.
 3. **`VKKONTROLLO`**: për kolonat dhe muret shiko KALON / NUK KALON dhe numrat e MIDAS-it (As,nev / As,vend).
-4. **`VKKOLONA`**. Për çdo fletë K-K shiko:
+4. **`VKKOLONA`**: kalo kolonat një nga një në dritare, rregullo ato që nuk kalojnë, pastaj DESIGN. Për çdo fletë K-K shiko:
    - kolonat e njëjta kanë një markë (K1, K2 …) dhe akset te titulli;
    - shufrat kat për kat: çdo shufër del rreth 1 m mbi soletë, kthesa 1:6 vetëm te nyja (asnjë mbivendosje në mes të kolonës);
    - krehri i stafave dhe zonat (StØ8/10 te nyjet, StØ8/20 në mes);
@@ -105,16 +116,16 @@ Kjo është prova e parë që bëjmë me radhë: vetëm kolonat dhe muret. Pjesa
    - detajet e nyjeve: a përputhen me pamjen (l0, 1:6, kthimi 90° te maja);
    - formati: A2 për ndërtesat e zakonshme; më i madh vetëm kur kolona është shumë e lartë;
    - mesazhet "Detajet e nyjeve … nuk nxënë" (nëse dalin, shëno fletën).
-5. **`VKMUR`**. Për çdo fletë K-M shiko:
+5. **`VKMUR`** → DESIGN. Për çdo fletë K-M shiko:
    - kafazi i ashensorit: pamja e çdo muri, prerjet në plan për çdo kat, elementet skajore me stafa të mbyllura;
    - muret e bazamentit: fleta tip me prerjen e detajuar (izolimi, armimi);
    - arkitrat mbi dyer: detaji A1, A2 … dhe prerja a-a.
-6. **Zgjedhja me dorë e fletës dhe e shkallës:** `VKFLETA` → shkruaj p.sh. `K1` → formati (p.sh. `A1V`) → pamja `75`
-   → prerjet `25` → detajet `50`. Pastaj `VKKOLONA` përsëri: fleta e K1 duhet të dalë në atë format dhe me ato shkallë.
-   Për muret: `VKFLETA` → `MURI 1` ose `K-M`. Me `Auto` hiqet zgjedhja.
-7. **Me Claude:** kërkoji "ndrysho fletën e K1 në A1V me detajet 1:50" (`set_sheet` me `detail_scale`), pastaj
-   `draw_columns`. Duhet të dalë njësoj si me `VKFLETA`.
-8. **Redaktimi:** `VKEDITO` → kliko një kolonë → ndrysho Ø ose hapin e stafave → shiko fletën dhe kontrollin.
+6. **Zgjedhja me dorë e fletës dhe e shkallës:** në dritare, te FLETA DHE SHKALLA, ose me `VKFLETA` → shkruaj p.sh.
+   `K1` → formati (p.sh. `A1V`) → pamja `75` → prerjet `25` → detajet `50`. Fleta e K1 duhet të dalë në atë format dhe
+   me ato shkallë, edhe pas DESIGN. Për muret: `MURI 1`, `KAFAZI 1` ose `K-M`. Me `Auto` hiqet zgjedhja.
+7. **Me Claude:** kërkoji "hap dritaren e kolonave te K1" (`open_window`), "ndrysho fletën e K1 në A1V me detajet 1:50"
+   (`set_sheet`), "ule tabelën e K1 20 mm" (`move_block`). Dritarja e hapur rifreskohet vetë. Pastaj `draw_columns`.
+8. **Redaktimi në CAD:** `VKEDITO` → kliko një kolonë → ndrysho Ø ose hapin e stafave → shiko fletën dhe kontrollin.
 
 Për çdo problem dërgo foton e fletës me kodin e saj (p.sh. K-K-03) dhe `VaekuCad.log`.
 
@@ -144,6 +155,8 @@ vazhdojnë. Edhe një fletë që nuk ndërtohet kalohet, dhe fletët e tjera viz
 | 4.3 VKPROVA me modelin | | |
 | VKKONTROLLO | | |
 | VKPLAN | | |
+| VKKOLONA: dritarja hapet (lista, fleta, paneli) | | |
+| Dritarja: lëvizja e blloqeve, formati, DESIGN | | |
 | VKKOLONA (shufrat, stafat, prerjet) | | |
 | VKKOLONA (detajet e nyjeve) | | |
 | VKMUR (kafazi, bazamenti) | | |

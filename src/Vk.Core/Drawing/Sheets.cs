@@ -32,6 +32,12 @@ public sealed class Sheet
 {
     public string Code { get; set; } = "";
     public string Title { get; set; } = "";
+    /// <summary>
+    /// Çelësi i fletës për zgjedhjet me dorë (zhvendosjet e blloqeve): marka e kolonës (K1) ose e murit (MURI 1, M1);
+    /// fletët e tjera (prerjet e kafazit, bazamenti) titulli i tyre.
+    /// </summary>
+    public string Key { get => key ?? Title; set => key = value; }
+    string? key;
     public string Scales { get; set; } = "";
     public SheetFormat Format { get; set; } = Formats.A2;
     public Drawing Content { get; set; } = new();

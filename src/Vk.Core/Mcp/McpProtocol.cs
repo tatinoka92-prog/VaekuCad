@@ -80,6 +80,9 @@ public static class McpProtocol
     public static bool Bool(JsonObject a, string k, bool def) => a[k] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : def;
     public static int Int(JsonObject a, string k, int def) =>
         a[k] is JsonValue v ? (v.TryGetValue<int>(out var i) ? i : v.TryGetValue<double>(out var d) ? (int)d : def) : def;
+    public static double Num(JsonObject a, string k, double def) =>
+        a[k] is JsonValue v ? (v.TryGetValue<double>(out var d) ? d : v.TryGetValue<int>(out var i) ? i :
+                               v.TryGetValue<string>(out var s) && double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) ? x : def) : def;
 
     sealed class McpError(int code, string message) : Exception(message) { public int Code { get; } = code; }
 }

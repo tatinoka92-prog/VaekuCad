@@ -223,7 +223,7 @@ public static partial class WallSheet
                 if (nSecs > 0) scs.Add(secSc);
                 if (ls > 0 && !scs.Contains(ls)) scs.Add(ls);
                 if (ls > 0 && !scs.Contains(LintelSecScale(ls))) scs.Add(LintelSecScale(ls));   // prerja a-a e arkitrës
-                var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Scales = string.Join(", ", scs.Select(x => $"1:{x}")) };
+                var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Key = s.Mark, Scales = string.Join(", ", scs.Select(x => $"1:{x}")) };
                 if (why is not null) res0.Warnings.Add($"{f.Name} 1:{es}: {why}");
                 return res0;
             }
@@ -361,7 +361,7 @@ public static partial class WallSheet
     {
         why = null;
         var a = f.Area;
-        var res = new Drawing();
+        var res = new Drawing { Blocks = true };
         // vendndodhja ("foot") rri gjithmonë në cepin poshtë djathtas (Urimi); blloqet e tjera mbushin sipër saj
         if (foot is not null)
         {

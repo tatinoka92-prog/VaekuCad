@@ -117,6 +117,12 @@ public sealed class EditSession
     /// <summary>Ndryshimet e tanishme të panelit (pa u zbatuar ende te projekti).</summary>
     public Dictionary<string, string> Values { get; } = new();
     public EditView View { get; private set; } = new();
+    /// <summary>
+    /// Kopja e projektit me ndryshimet e tanishme të panelit (pa u zbatuar): dritarja e komponentëve ndërton prej saj
+    /// fletën live.
+    /// </summary>
+    public VkProject Current => current ?? live;
+    VkProject? current;
 
     internal EditSession(VkProject live, Urim r, string kind, string id, string reference)
     {
@@ -287,7 +293,7 @@ public sealed class EditSession
 
         withoutOwnPass = withoutOwn;
         if (withoutOwn) Write(p.Manual, new Dictionary<string, string>());
-        else Write(p.Manual, values);
+        else { Write(p.Manual, values); current = p; }
 
         Dictionary<string, string> chosen;
         switch (Kind)
