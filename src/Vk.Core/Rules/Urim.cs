@@ -255,8 +255,7 @@ public sealed class Urim
     public double SlabQOther { get; set; } = 4.0;
     /// <summary>Fundi i pishinës: uji (kN/m²).</summary>
     public double SlabQPool { get; set; } = 15.0;
-    // ---- shkallët (docs/SHKALLET_MODELET.md, R-SH) ----
-    /// <summary>Veshja e shkallëve G2 (kN/m² në plan): mermer në shkelës e ngritës, suva poshtë.</summary>
+    // ---- rampat (docs/RAMPAT_MODELET.md, R-RA) ----
     /// <summary>Rampa (docs/RAMPAT_MODELET.md R-RA): veshja kN/m², e përkohshme kN/m² (kat. F; 5.0 për kat. G).</summary>
     public double RampFinish { get; set; } = 1.5;
     public double RampLive { get; set; } = 2.5;
@@ -272,6 +271,29 @@ public sealed class Urim
     public double RampMaxSpacing { get; set; } = 200;
     /// <summary>Hapja e lejuar e plasaritjes wk (mm): 0.3; 0.2 kur rampa është çati mbi hapësirë të banuar pa membranë.</summary>
     public double RampWk { get; set; } = 0.3;
+    // ---- pishinat (docs/PISHINAT_MODELET.md, R-PI; EN 1992-3) ----
+    /// <summary>Lartësia e lirë mbi ujë (mm): 120 me skimer, 0 me tejderdhje.</summary>
+    public double PoolFreeboard { get; set; } = 120;
+    /// <summary>Mbulesat (mm): faqja e ujit XD2 (40 + Δcdev), faqja e dheut XC2, fundi mbi beton të varfër.</summary>
+    public double PoolCoverWater { get; set; } = 50;
+    public double PoolCoverEarth { get; set; } = 35;
+    public double PoolCoverBottom { get; set; } = 40;
+    /// <summary>Mbingarkesa rreth pishinës (kN/m²): pllakat dhe njerëzit.</summary>
+    public double PoolSurcharge { get; set; } = 5;
+    /// <summary>Klasa e papërshkueshmërisë EN 1992-3 tab. 7.105: 1 (vlera e paracaktuar) ose 2 (mbi hapësirë të banuar pa membranë).</summary>
+    public int PoolTightness { get; set; } = 1;
+    /// <summary>Hapi maksimal i shufrave (mm) dhe Ø minimale; pjerrësimi i qosheve (mm); kicker-i (mm).</summary>
+    public double PoolMaxSpacing { get; set; } = 150;
+    public double PoolMinDia { get; set; } = 12;
+    public double PoolHaunch { get; set; } = 150;
+    public double PoolKicker { get; set; } = 150;
+    /// <summary>Rritja e temperaturës nga hidratimi T1 (°C) për mure ≤ 30 cm dhe ≤ 40 cm (CIRIA C766, kallëp druri).</summary>
+    public double PoolT1Thin { get; set; } = 20;
+    public double PoolT1Thick { get; set; } = 25;
+    /// <summary>Kanali i tejderdhjes rreth pishinës (R-PI13).</summary>
+    public bool PoolOverflow { get; set; } = false;
+    // ---- shkallët (docs/SHKALLET_MODELET.md, R-SH) ----
+    /// <summary>Veshja e shkallëve G2 (kN/m² në plan): mermer në shkelës e ngritës, suva poshtë.</summary>
     public double StairFinish { get; set; } = 1.5;
     /// <summary>Ngarkesa e përkohshme e shkallëve q (kN/m²): 4.0 e përbashkëta, 2.0 brenda banesës.</summary>
     public double StairLive { get; set; } = 4.0;

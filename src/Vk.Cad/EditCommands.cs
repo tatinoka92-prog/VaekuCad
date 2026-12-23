@@ -144,6 +144,12 @@ public static class LiveEdit
             Commands.DrawSheets(sheets, "K-RA-", Commands.RampRowY, false);
             drawn = $"{sheets.Count} fletë K-RA";
         }
+        else if (s.Kind == PoolDesign.Kind && Has("K-PI-"))
+        {
+            var sheets = Pipeline.PoolSheets(p, Session.Rules, Session.Log);
+            Commands.DrawSheets(sheets, "K-PI-", Commands.PoolRowY, false);
+            drawn = $"{sheets.Count} fletë K-PI";
+        }
         Session.Checks = Pipeline.Check(p, Session.Rules, Session.Log);
         ed?.WriteMessage($"\nArmimi live: {s.View.Title} – {(s.View.HasManual ? "ndryshimet u ruajtën te vk_manual.json" : "u kthye te armimi i pluginit")}" +
                          (drawn is null ? " (fletët e kësaj kategorie nuk janë vizatuar ende)." : $"; u rivizatuan {drawn}."));

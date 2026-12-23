@@ -109,6 +109,7 @@ public sealed class Commands
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
             "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
             "\n  VKRAMPE      armimi i rampave K-RA: skema tërthore/gjatësore, gjunjët, skaji i lirë; prerja 1:50, plani, prerja tërthore dhe detajet 1:20" +
+            "\n  VKPISHINE    armimi i pishinave K-PI (EN 1992-3): fundi + muret, wk ≤ wk1, fitilat L, qoshet me U; prerjet 1:25, plani 1:50, detajet 1:10" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
             "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
             "\n  VKEDITO      armimi live: kliko kolonë/tra/mur/soletë/themel → paleta me hekurin, stafat, kontrollet dhe prerjen" +
@@ -462,6 +463,33 @@ public sealed class Commands
 
     /// <summary>Rreshti i fletëve të rampave në model space: mbi shkallët.</summary>
     internal const double RampRowY = 8000;
+
+    [CommandMethod("VKPISHINE")] public void Pools() => Safe("VKPISHINE", PoolsCore);
+    void PoolsCore()
+    {
+        if (!EnsureProject()) return;
+        if (!Session.Project!.Elements.Any(PoolDesign.IsPoolSlab))
+        {
+            Ed.WriteMessage("\nPishinat: projekti nuk ka pishina (soletë me tipin PISHIN/POOL/BASEN me 4 mure mbi të).\n");
+            return;
+        }
+        Session.Log.Clear();
+        var sheets = Pipeline.PoolSheets(Session.Project!, Session.Rules, Session.Log);
+        DrawSheets(sheets, "K-PI-", PoolRowY, false);
+        var cases = PoolDesign.Run(Session.Project!, Session.Rules);
+        Ed.WriteMessage($"\nPishinat: {cases.Count} ({string.Join(", ", cases.Select(c => $"{c.Mark} {c.Lx / 1000:0.00}×{c.Ly / 1000:0.00} m H={Num.Cm(c.H)}"))}), {cases.Sum(c => c.Weight):0} kg hekur; " +
+                        $"u vizatuan {sheets.Count} fletë K-PI ({string.Join(", ", sheets.GroupBy(x => x.Format.Name).Select(g => $"{g.Count()}×{g.Key}"))}).");
+        foreach (var c in cases.Where(c => c.Fail))
+            Ed.WriteMessage($"\n  [NUK KALON] Pishina {c.Mark}: {string.Join("; ", c.Checks.Where(l => !l.Ok).Select(l => l.Name + " " + l.Fix))}");
+        foreach (var w in cases.SelectMany(c => c.Warnings).Distinct().Take(6)) Ed.WriteMessage("\n  Kujdes: " + w);
+        Ed.WriteMessage("\n  Ndryshimet: VKEDITO dhe kliko pishinën ose një mur të saj (vertikalet, horizontalet, rrjetat e fundit).\n");
+        Flush();
+        VkLog.Write("HAPI", null, "VKPISHINE mbaroi");
+        if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Rreshti i fletëve të pishinave në model space: mbi rampat.</summary>
+    internal const double PoolRowY = 9000;
 
     void CheckCategory(Cat cat, string name)
     {

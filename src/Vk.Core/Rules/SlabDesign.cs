@@ -280,7 +280,12 @@ public static class SlabDesign
         var ownRamps = fl.Slabs.Where(sl => sl.Kind == SlabKind.Ramp && p.Elements.FirstOrDefault(e => e.Id == sl.Id) is { } re && RampDesign.IsRamp(re)).ToHashSet();
         foreach (var sl in ownRamps)
             fd.Notes.Add($"Rampa {(sl.Mark.Length > 0 ? sl.Mark : "R")} ({sl.Type}): armimi në fletët K-RA (skema tërthore/gjatësore, gjunjët, skaji i lirë).");
-        var areas = PlanSheet.PanelAreas(fl, obstacles, ramps: true).Where(x => Designable(x.P.S.Kind) && !ownRamps.Contains(x.P.S)).ToList();
+        // pishinat (fundi + 4 mure) armohen në fletët K-PI (PoolDesign, EN 1992-3)
+        var ownPools = fl.Slabs.Where(sl => sl.Kind == SlabKind.Pool && p.Elements.FirstOrDefault(e => e.Id == sl.Id) is { } pe && PoolDesign.IsPoolSlab(pe)
+                                            && pe.Rebar.Count == 0 && PoolDesign.WallsOf(p, pe).Count >= 4).ToHashSet();
+        foreach (var sl in ownPools)
+            fd.Notes.Add($"Pishina {(sl.Mark.Length > 0 ? sl.Mark : "P")} ({sl.Type}): armimi i fundit dhe i mureve në fletët K-PI (EN 1992-3).");
+        var areas = PlanSheet.PanelAreas(fl, obstacles, ramps: true).Where(x => Designable(x.P.S.Kind) && !ownRamps.Contains(x.P.S) && !ownPools.Contains(x.P.S)).ToList();
         // radieri dhe soleta pa trarë: një panel i vetëm (shufrat nga skaji në skaj, nën/mbi kolonat)
         areas = areas.Where(x => x.P.S.Kind != SlabKind.Raft && !flatSlabs.Contains(x.P.S)
                                  || areas.Where(y => y.P.S == x.P.S).MaxBy(y => y.A.Cells.Count) == x).ToList();

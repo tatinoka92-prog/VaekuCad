@@ -77,6 +77,7 @@ public static class McpBridge
                 "draw_slabs" => DrawSlabs(a),
                 "draw_stairs" => DrawStairs(a),
                 "draw_ramps" => DrawRamps(a),
+                "draw_pools" => DrawPools(a),
                 "draw_cutting" => DrawCutting(),
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
@@ -332,6 +333,22 @@ public static class McpBridge
         foreach (var c in RampDesign.Run(Session.Project, Session.Rules))
             sb.AppendLine($"  {c.Mark} {c.Level}: h={c.H:0} B={c.B:0} i={c.I * 100:0.#}% {c.SchemeName}, l={c.L:0} MEd={c.MSpan:0.0} → Ø{c.DiaM:0}/{c.SM:0} kryesoret, " +
                           $"Ø{c.DiaT:0}/{c.ST:0} sipër, Ø{c.DiaD:0}/{c.SD:0} shpërndarëse, skajet {c.LoName} / {c.HiName}{(c.Fail ? "  NUK KALON" : "")}");
+        return McpProtocol.Text(sb + TakeLog());
+    }
+
+    static JsonObject DrawPools(JsonObject a)
+    {
+        if (Session.Project is null) return NeedProject();
+        var sheets = Pipeline.PoolSheets(Session.Project, Session.Rules, Session.Log);
+        if (sheets.Count == 0) return McpProtocol.Text("Projekti nuk ka pishina (soletë PISHIN/POOL me 4 mure).\n" + TakeLog());
+        Commands.DrawSheets(sheets, "K-PI-", Commands.PoolRowY, McpProtocol.Bool(a, "layouts", false));
+        Commands.ZoomToSheet(sheets[0].Code);
+        var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-PI (një pishinë në fletë).\n");
+        foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
+        foreach (var c in PoolDesign.Run(Session.Project, Session.Rules))
+            sb.AppendLine($"  {c.Mark} {c.Level}: {c.Lx:0}×{c.Ly:0} H={c.H:0} hw={c.Tw:0} hb={c.Hb:0}; MA={c.MA:0.0} MB={c.MB:0.0} kNm/m, As,min={c.AsMinWall:0} mm²/m, " +
+                          $"wk1={c.Wk1:0.000}, wk pengim={c.WkRestraint:0.000} → vertikale Ø{c.DiaVW:0}/{c.SVW:0} ujë, Ø{c.DiaVE:0}/{c.SVE:0} dhé, horizontale Ø{c.DiaH:0}/{c.SH:0}, " +
+                          $"fundi Ø{c.DiaBB:0}/{c.SBB:0} + Ø{c.DiaBT:0}/{c.SBT:0}, {c.Weight:0} kg{(c.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
     }
 

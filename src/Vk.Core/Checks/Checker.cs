@@ -84,13 +84,17 @@ public static class Checker
             foreach (var b in p.Of(Cat.Beam).Where(b => !lines.Any(l => l.Elements.Contains(b)) && (ids is null || ids.Contains(b.Id)))) res.Add(Beam(p, b, r));
         }
         bool In(Element e) => ids is null || ids.Contains(e.Id);
-        if (Want(Cat.Wall)) foreach (var w in p.Of(Cat.Wall).Where(In)) res.Add(Wall(p, w, r));
+        // muret dhe fundi i pishinës pa armim nga Revit i armon PoolDesign: një rresht "Pishina P1"
+        var poolWalls = p.Elements.Any(e => PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0) ? PoolDesign.PoolWallIds(p) : new HashSet<string>();
+        if (Want(Cat.Wall)) foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0))) res.Add(Wall(p, w, r));
         if (Want(Cat.Slab))
         {
             // rampat e projektuara nga pluginu (RampDesign) kontrollohen me rregullat e tyre
-            foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !(RampDesign.IsRamp(e) && e.Rebar.Count == 0))) res.Add(Panel(p, e, r, false));
+            foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !((RampDesign.IsRamp(e) || PoolDesign.IsPoolSlab(e)) && e.Rebar.Count == 0))) res.Add(Panel(p, e, r, false));
             if (p.Elements.Any(e => RampDesign.IsRamp(e) && e.Rebar.Count == 0))
                 res.AddRange(Ramps(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
+            if (poolWalls.Count > 0 || p.Elements.Any(e => PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0))
+                res.AddRange(Pools(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
         }
         if (Want(Cat.Foundation))
         {
@@ -122,6 +126,27 @@ public static class Checker
             };
             ec.Ids.Add(rc.Id);
             ec.Lines.AddRange(rc.Checks);
+            yield return ec;
+        }
+    }
+
+    /// <summary>Pishinat: një rresht për çdo pishinë (fundi + muret), me kontrollet e projektimit (PoolDesign, EN 1992-3).</summary>
+    static IEnumerable<ElementCheck> Pools(VkProject p, Urim r)
+    {
+        foreach (var pc in PoolDesign.Run(p, r))
+        {
+            if (p.Elements.FirstOrDefault(e => e.Id == pc.Id) is { Rebar.Count: > 0 }) continue;
+            var at = pc.O;
+            var ec = new ElementCheck
+            {
+                Cat = Cat.Slab, Mark = $"Pishina {pc.Mark}", Where = GridRef.Label(p, at, 1e9), Level = pc.Level,
+                Section = $"{pc.Lx / 1000:0.00}×{pc.Ly / 1000:0.00} m H={Num.Cm(pc.H)} hw={Num.Cm(pc.Tw)} hb={Num.Cm(pc.Hb)}", At = at,
+                Origin = pc.Manual ? "dore" : "auto", HasRebar = true,
+                Provided = $"muri Ø{pc.DiaVW:0}/{Num.Cm5(pc.SVW)} ujë, Ø{pc.DiaVE:0}/{Num.Cm5(pc.SVE)} dhé, Ø{pc.DiaH:0}/{Num.Cm5(pc.SH)} hor.; fundi Ø{pc.DiaBB:0}/{Num.Cm5(pc.SBB)} + Ø{pc.DiaBT:0}/{Num.Cm5(pc.SBT)}",
+                AsReq = Math.Max(pc.AsMinWall, Math.Max(pc.AsReqW, pc.AsReqE)), AsProv = Math.Min(pc.Area(pc.DiaH, pc.SH), Math.Min(pc.Area(pc.DiaVW, pc.SVW), pc.Area(pc.DiaVE, pc.SVE))),
+            };
+            ec.Ids.AddRange(pc.Ids);
+            ec.Lines.AddRange(pc.Checks);
             yield return ec;
         }
     }

@@ -14,7 +14,7 @@ public static class McpCatalog
 
     public const string Instructions =
         "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
-        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs / draw_stairs / draw_ramps → sheet_image to look at a sheet → " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs / draw_stairs / draw_ramps / draw_pools → sheet_image to look at a sheet → " +
         "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
         "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
 
@@ -139,6 +139,18 @@ public static class McpCatalog
             "Sheet: longitudinal section 1:50 with all bars and levels, rotated plan 1:100 with cuts, cross-section 1:20 with the walls, knee/edge details " +
             "1:20, design data, bar table and summary. Change the bars with edit_rebar on 'rampë:<slab id>' (fields kryesoret, sipër, shpërndarëse).",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_pools",
+            "Design and draw the swimming-pool reinforcement sheets K-PI (EN 1992-3, one pool per sheet, smallest landscape format). A pool is a " +
+            "slab whose type contains PISHIN/POOL/BASEN with four walls standing on it (rectangular tank); its walls are then left out of the wall " +
+            "sheets K-M and the slab out of K-S. Cantilever walls from the base: case A empty with earth K0·γ·z + K0·q, case B full without earth " +
+            "(fill test), factor 1.35; every face ≥ kc·k·fctm·(h/2)/fyk, Ø12–16, spacing ≤ 150; crack control for tightness class 1: early-age " +
+            "restraint wk = sr,max·0.5·(αc·T1 + εca) and flexure (EC2 7.3.4) ≤ wk1 = 0.225(1 − hD/45h); VRd,c at the base; uplift when groundwater " +
+            "is given. Covers 50 water / 35 earth / 40 bottom. Joint: L starter bars of both faces with feet ≥ lbd in the bottom mesh, top mesh bent up " +
+            "≥ lbd at the outer face, 15×15 haunch with bent bars, kicker 15 cm with hydrophilic strip; vertical corners with U bars (legs 60Ø) and " +
+            "haunch bars; wall top U + 2Ø12; chairs only as closed ties. Sheet: sections a-a/b-b 1:25, bottom plan 1:50, corner and wall–bottom " +
+            "details 1:10, design data, bar table, summary and notes. Change the bars with edit_rebar on 'pishinë:<slab id>' (fields vertikale ujë, " +
+            "vertikale dhé, horizontale, fundi poshtë, fundi sipër).",
+            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
             Obj()),
@@ -156,10 +168,10 @@ public static class McpCatalog
                         ("stirrups", "string", "Stirrups: 8/10/15 = Ø8 at 10 cm in critical zones, 15 cm in the middle.") }, new[] { "target" })),
         new Tool("edit_rebar",
             "Live reinforcement editor (the same as clicking an element in AutoCAD): element is a reference 'kind:id' with kind kolonë | tra | " +
-            "mur | soletë | themel | shkallë | rampë and id the Revit/MIDAS element id (columns: the storey's column element; stairs: any flight; ramps: the ramp slab). Without values it returns the " +
+            "mur | soletë | themel | shkallë | rampë | pishinë and id the Revit/MIDAS element id (columns: the storey's column element; stairs: any flight; ramps: the ramp slab; pools: the pool slab). Without values it returns the " +
             "fields (key, plugin value, current value), the EC2/EC8/MIDAS checks and the verdict. values = {key: value} recalculates live " +
             "(e.g. {\"gjatësor\":\"4x4Ø20\",\"stafat\":\"Ø8/10/15\"}, beams {\"sipër\":\"2Ø16\",\"poshtë 1\":\"4\",\"stafat\":\"Ø10/10/20\"}, " +
-            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, footings {\"poshtë u\":\"Ø14/15\"}, stairs and ramps {\"kryesoret\":\"Ø12/15\",\"sipër\":\"Ø10/15\"}); an empty value returns that " +
+            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, footings {\"poshtë u\":\"Ø14/15\"}, stairs and ramps {\"kryesoret\":\"Ø12/15\",\"sipër\":\"Ø10/15\"}, pools {\"horizontale\":\"Ø14/15\"}); an empty value returns that " +
             "field to the plugin. apply=true saves to vk_manual.json and redraws that category's sheets; reset=true removes the element's overrides.",
             Obj(new[] { ("element", "string", "Element reference kind:id, e.g. kolonë:C12, tra:B7, mur:W3, soletë:S1, themel:F2."),
                         ("values", "object", "Field values to try (keys as returned without values)."),

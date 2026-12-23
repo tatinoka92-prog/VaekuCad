@@ -157,7 +157,12 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Plani i pjerrët nga konturi, skema tërthore/gjatësore/mbi tokë, skajet (radier, soletë, mbështetje, i lirë), Mhap/Mmb, VRd,c, plasaritja tab. 7.3N.
    - Fleta: prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat; K-S nuk e armon më rampën (shënim).
    - Mbeten: rampat e lakuara, kanali i kullimit, rampat me disa plane; provë me Revit-in.
-10. Pishina (`docs/PISHINAT_MODELET.md`), detajet e travetave (`docs/TRAVETAT_MODELET.md`).
+10. **Pishinat K-PI: të bëra për vaskën drejtkëndëshe në tokë.** Kodi: `Vk.Core/Rules/PoolDesign.cs`, `Drawing/PoolSheet.cs`, `Pipeline.PoolSheets`. Testet: `PoolTests`. Preview: `pishina`. AutoCAD: `VKPISHINE`; MCP: `draw_pools`; redaktori: `pishinë:id` (vertikale ujë, vertikale dhé, horizontale, fundi poshtë, fundi sipër). Klikimi i një muri të pishinës në plan hap pishinën.
+   - EN 1992-3 klasa 1: rastet A (bosh + dhé) dhe B (plot), As,min kundër ngurtësimit, plasaritja nga pengimi dhe nga përkulja ≤ wk1, VRd,c, UPL me ujë nëntokësor.
+   - Fitilat L, rrjeta e sipërme me këmbë lart, pjerrësime 15×15 me shufra të përkulura, qoshet me U 60Ø, maja U + 2Ø12, kicker me kordon hidrofil.
+   - Fleta A2H: prerjet a-a/b-b 1:25, plani 1:50, detajet D1 (qoshja) dhe D2 (nyja mur–fund) 1:10, tabelat dhe shënimet. Muret e pishinës dalin nga K-M, fundi nga K-S (shënim).
+   - Mbeten: pishina e varur (vetëm paralajmërim), kanali i tejderdhjes, shkallët e brendshme, format jo drejtkëndëshe; provë me Revit-in.
+11. Detajet e soletave me traveta (`docs/TRAVETAT_MODELET.md`).
 
 ## Shënime teknike
 

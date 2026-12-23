@@ -137,9 +137,10 @@ public static class Walls
     }
 
     /// <summary>Muret e projektit, me armimin e elementeve të shpërndarë te katet.</summary>
-    public static Result Build(VkProject p, Urim r)
+    /// <param name="pools">false = pa muret e pishinave (i armon PoolDesign në K-PI); planet i duan të gjitha.</param>
+    public static Result Build(VkProject p, Urim r, bool pools = true)
     {
-        var panels = Panels(p);
+        var panels = Panels(p, pools);
         var lines = new List<Line>();
         foreach (var pn in panels.OrderByDescending(x => x.T))
         {
@@ -200,12 +201,15 @@ public static class Walls
 
     // ------------------------------------------------------------------ copat
 
-    static List<Panel> Panels(VkProject p)
+    static List<Panel> Panels(VkProject p, bool pools)
     {
         var lv = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
         var res = new List<Panel>();
+        // muret e pishinës (pa armim nga Revit) i armon PoolDesign në fletët K-PI
+        var pool = !pools && p.Elements.Any(e => Rules.PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0) ? Rules.PoolDesign.PoolWallIds(p) : new HashSet<string>();
         foreach (var e in p.Of(Cat.Wall))
         {
+            if (pool.Contains(e.Id) && e.Rebar.Count == 0) continue;
             var a = e.P1.XY; var b = e.P2.XY;
             if ((b - a).Len < 50) continue;
             double z0 = e.P1.Z;

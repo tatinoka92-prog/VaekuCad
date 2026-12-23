@@ -56,7 +56,7 @@ public sealed class EditView
 /// </summary>
 public static class RebarEditor
 {
-    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind, StairDesign.Kind, RampDesign.Kind };
+    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind, StairDesign.Kind, RampDesign.Kind, PoolDesign.Kind };
 
     /// <summary>"kolonë:C12|PERDHE@20" → (kolonë, C12, PERDHE, 20).</summary>
     public static (string Kind, string Id, string Level, int Scale)? Parse(string? reference)
@@ -277,7 +277,7 @@ public sealed class EditSession
         }
         else if (Kind == WallDetailer.Kind)
         {
-            var res0 = Walls.Build(p, r);
+            var res0 = Walls.Build(p, r, pools: false);
             var s = res0.Stacks.FirstOrDefault(x => x.Storeys.Any(t => t.Els.Any(e => e.Id == Id)));
             if (s is null) return null;
             key = WallDetailer.Key(s);
@@ -299,6 +299,7 @@ public sealed class EditSession
             case Footings.Kind: chosen = FootingView(p, view); break;
             case StairDesign.Kind: chosen = StairView(p, view); break;
             case RampDesign.Kind: chosen = RampView(p, view); break;
+            case PoolDesign.Kind: chosen = PoolView(p, view); break;
             default: return null;
         }
         foreach (var l in log.Where(l => l.Contains("nuk kuptohet") || l.Contains("Revit"))) view.Notes.Add(l);
@@ -624,6 +625,27 @@ public sealed class EditSession
         view.Preview = RampSheet.CrossView(rc, r);
         view.PreviewScale = 20;
         return p.Chosen.GetValueOrDefault(Kind + ":" + Id) ?? new();
+    }
+
+    /// <summary>Pishina: vertikalet e të dy faqeve, horizontalet, rrjetat e fundit; prerja b-b 1:25 si pamje.</summary>
+    Dictionary<string, string> PoolView(VkProject p, EditView view)
+    {
+        var pc = PoolDesign.Run(p, r).FirstOrDefault(x => x.Id == Id || x.WallIds.Contains(Id));
+        if (pc is null) { view.Notes.Add("Pishina nuk u njoh (duhen fundi PISHINË dhe 4 mure mbi të)."); view.Title = "PISHINA"; return new(); }
+        view.Title = $"PISHINA {pc.Mark}";
+        view.Section = $"{pc.Lx / 1000:0.00}×{pc.Ly / 1000:0.00} m, H={Num.Cm(pc.H)} hw={Num.Cm(pc.Tw)} hb={Num.Cm(pc.Hb)}";
+        view.Where = $"fundi {Num.Level(pc.ZBot)}, uji {Num.Level(pc.ZBot + pc.Hw)}, wk1 = {pc.Wk1:0.00} mm";
+        var dias = new[] { 12, 14, 16, 20 };
+        view.Fields.Add(F("vertikale ujë", "Vertikalet, faqja e ujit (fitila L): Ø / hapi (cm)", "Muret", FieldKind.Mesh, "p.sh. Ø12/15", dias));
+        view.Fields.Add(F("vertikale dhé", "Vertikalet, faqja e dheut: Ø / hapi (cm)", "Muret", FieldKind.Mesh, "p.sh. Ø12/15", dias));
+        view.Fields.Add(F("horizontale", "Horizontalet (të dy faqet, shtresa e jashtme)", "Muret", FieldKind.Mesh, "≥ As,min kundër ngurtësimit, hapi ≤ 15", dias));
+        view.Fields.Add(F("fundi poshtë", "Fundi: rrjeta e poshtme X/Y", "Fundi", FieldKind.Mesh, "p.sh. Ø12/12.5", dias));
+        view.Fields.Add(F("fundi sipër", "Fundi: rrjeta e sipërme X/Y (këmbë lart në mur)", "Fundi", FieldKind.Mesh, "p.sh. Ø12/12.5", dias));
+        AddChecks(view, Checker.Run(p, r, Cat.Slab, new HashSet<string> { pc.Id }));
+        foreach (var w in pc.Warnings) view.Notes.Add(w);
+        view.Preview = PoolSheet.SectionView(pc, r);
+        view.PreviewScale = 25;
+        return p.Chosen.GetValueOrDefault(Kind + ":" + pc.Id) ?? new();
     }
 
     Dictionary<string, string> FootingView(VkProject p, EditView view)

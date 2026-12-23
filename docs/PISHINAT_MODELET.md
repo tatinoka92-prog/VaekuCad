@@ -18,8 +18,10 @@ Etiketat:
 - [U] e pakonfirmuar.
 
 Gjendja:
+- ✓ e bërë në plugin (`PoolDesign`, `PoolSheet`, fleta K-PI, `VKPISHINE` / `draw_pools`, redaktori `pishinë:id`);
 - ◦ e planifikuar;
-- sot plugini e vizaton pishinën në K-SP (blu e çelët, "PISHINA", kuota e fundit, muret e prera) dhe merr q = 15 kN/m² në soletë.
+- në K-SP pishina vizatohet blu e çelët ("PISHINA", kuota e fundit, muret e prera); klikimi i fundit ose i një muri hap redaktorin e pishinës;
+- muret e pishinës nuk dalin më te K-M dhe fundi nuk armohet te K-S (shënim "armimi në fletët K-PI").
 
 Shënimet:
 - `Hw` = thellësia e ujit (deri te tejderdhja ose 10–15 cm nën buzë te skimeri);
@@ -318,7 +320,7 @@ Shënimet:
 
 ## Rregullat për pluginin
 
-### R-PI1 Njohja
+### R-PI1 Njohja ✓
 - Soleta me tipin PISHIN/POOL/BASEN, ose konturi i mbyllur nga muret me emrin PISHIN.
 - Kuota e fundit dhe e buzës → H, Hw = H − `PoolFreeboard`:
   - 0.12 m me skimer;
@@ -326,12 +328,12 @@ Shënimet:
 - **Në tokë:** fundi poshtë kuotës së tokës dhe pa soletë poshtë.
 - **E varur:** ka trarë ose soletë poshtë.
 
-### R-PI2 Trashësitë
+### R-PI2 Trashësitë ✓ (kontroll; trashësia nuk ndryshohet vetë)
 - hw = 25 cm (H ≤ 1.8), 30 cm (≤ 2.5), 35 cm (≤ 3.0), përndryshe 40 cm.
 - hb = max(hw, 25), dhe ≥ nga UPL.
 - Shiriti PVC në mes kërkon hw ≥ 30.
 
-### R-PI3 Shtytjet
+### R-PI3 Shtytjet ✓ (uji nëntokësor nga rregulli `WaterDepth`)
 - **Rasti A:** p(z) = K0·(γ·z + q) + uji nëntokësor.
   - K0 = 0.5, γ = 19, q = 5 kN/m²;
   - zw = `GroundWater` (asnjë = pa ujë).
@@ -339,25 +341,26 @@ Shënimet:
 - Faktori 1.35 në të dyja.
 - Mbase = ∫p·(H − z)dz.
 
-### R-PI4 Armimi minimal për faqe
+### R-PI4 Armimi minimal për faqe ✓
 - As = max(As(MEd), kc·k·fctm·(h/2)·1000/fyk), me kc = 1.0 dhe k = 1.0 → 0.65 (h 300 → 800).
 - Ø nga {12, 14, 16}, hapi ∈ {100, 125, 150}. **smax = 150**.
 - Të njëjtat në të dy faqet dhe në të dy drejtimet, kur momenti nuk kërkon më shumë.
 
-### R-PI5 Plasaritja
+### R-PI5 Plasaritja ✓ (klasa 2: vetëm paralajmërim)
 - Klasa `PoolTightness` = 1 → wk1 = clamp(0.225·(1 − Hw/(45·h)), 0.05, 0.20).
 - Kontrolli me EC2 7.3.4 për rastet A/B (pothuajse i përhershëm).
 - Pengimi në mur: wk = sr,max·0.5·(10e-6·T1 + εca(3)), T1 = 20 °C (h ≤ 30) / 25 °C (h ≤ 40).
 - Kur wk > wk1: ulet hapi (150 → 125 → 100), pastaj rritet Ø.
 - Klasa 2: kontrollohet x ≥ min(50, 0.2h); përndryshe "membranë e nevojshme".
 
-### R-PI6 Mbulesa
+### R-PI6 Mbulesa ✓
 - Faqja e ujit: 50 (`PoolCoverWater`).
 - Faqja e dheut: 35.
 - Fundi poshtë: 40 (mbi beton të varfër).
 - Betoni: C30/37 XD2 (paralajmërim kur materiali i projektit është më i ulët).
 
-### R-PI7 Fitilat dhe nyja mur–fund
+### R-PI7 Fitilat dhe nyja mur–fund ✓
+Në kod: këmba e faqes së dheut shkon brenda (rreth qoshes së jashtme, ≥ max(lbd, hw + 30)); kur fundi del jashtë murit, skaji mbyllet me U (EC2 9.3.1.4).
 - Vertikalet e të dy faqeve nisin si L nga rrjeta e poshtme e fundit.
   - Faqja e ujit: këmba drejt qendrës ≥ lbd.
   - Faqja e dheut: këmba drejt jashtë deri te skaji i fundit, ku mbyllet me U.
@@ -365,21 +368,22 @@ Shënimet:
 - Kicker 15 cm.
 - Shiriti (vlera e paracaktuar: kordon hidrofil) në mes të nyjes, i shënuar në prerje.
 
-### R-PI8 Qoshet
+### R-PI8 Qoshet ✓
+Në kod: shufrat e pjerrësimit janë të përkulura (segmenti paralel me pjerrësimin në mbulesën e ujit, këmbët ≥ lbd brenda shtresave të faqes së ujit), sepse një shufër e drejtë 2·lbd del te faqja e dheut pa mbulesë.
 - Në çdo qoshe vertikale: U horizontale në të dy faqet, Ø dhe hap si horizontalet, këmbët 60Ø.
 - Diagonale në faqen e brendshme: As ≥ 0.5·As,h, L = 2·lbd, në pjerrësimin 15×15 (`PoolHaunch` = 15 cm).
 - E njëjta te qoshja mur–fund, me diagonale përgjatë gjithë perimetrit.
 
-### R-PI9 Maja e murit
+### R-PI9 Maja e murit ✓
 - U Ø si vertikalet, me hap të njëjtë.
 - 2Ø12 gjatësore brenda.
 
-### R-PI10 Vrimat
+### R-PI10 Vrimat ◦ (vetëm shënim në fletë)
 Për çdo vrimë > 15 cm:
 - shufrat e ndërprera ×1 në çdo anë (min 2Ø12);
 - 2Ø12 diagonale L = 100 cm në qoshet e vrimës.
 
-### R-PI11 UPL
+### R-PI11 UPL ✓ (kontroll; zgjidhjet dalin si "Fix", përkulja e fundit nga ngritja ◦)
 - Kur zw mbi fundin: 0.9·G ≥ 1.0·10·(zw − zfund)·A.
 - Kur nuk kalon, sipas radhës:
   - (1) dalja e fundit 50 cm jashtë murit, me dhé sipër;
@@ -387,16 +391,16 @@ Për çdo vrimë > 15 cm:
   - (3) "✗ ankera/drenazh".
 - Përkulja e fundit nga ngritja: ql²/12 te skajet, ql²/24 në mes.
 
-### R-PI12 E varur
+### R-PI12 E varur ◦ (njihet dhe paralajmërohet)
 - Ngarkesa 10·Hw + 2.0 (veshja) mbi soletën e pishinës.
 - Muret si trarë të lartë me tërheqëse poshtë.
 - Ulja l/500.
 - Paralajmërim "EN 1998-4: masa konvektive" kur Hw·A > 50 m³.
 
-### R-PI13 Kanali i tejderdhjes
+### R-PI13 Kanali i tejderdhjes ◦
 - Kur `PoolOverflow` = true: kanal 30×35, U Ø10/15 + 2Ø10, të vizatuara në prerje.
 
-### R-PI14 Shkallët e brendshme
+### R-PI14 Shkallët e brendshme ◦
 - Monolite kur `PoolStepsMonolithic`: fitila L Ø10/20 nga fundi dhe muri, rrjetë Ø8/20.
 
 ---

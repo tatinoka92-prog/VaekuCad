@@ -12,7 +12,7 @@ namespace Vk.Cad;
 public static class Icons
 {
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
-        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Plan = "plan",
+        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Plan = "plan",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
@@ -23,6 +23,7 @@ public static class Icons
     static readonly Brush Steel = Frozen(new SolidColorBrush(Color.FromRgb(133, 0, 0)));
     static readonly Brush Ok = Frozen(new SolidColorBrush(Color.FromRgb(30, 140, 60)));
     static readonly Brush Blue = Frozen(new SolidColorBrush(Color.FromRgb(30, 90, 170)));
+    static readonly Brush Water = Frozen(new SolidColorBrush(Color.FromRgb(160, 205, 235)));
     static readonly Brush Ink = Frozen(new SolidColorBrush(Color.FromRgb(40, 40, 40)));
 
     static Brush Frozen(SolidColorBrush b) { b.Freeze(); return b; }
@@ -119,6 +120,16 @@ public static class Icons
                 dc.DrawLine(bar, new Point(4, 29.4), new Point(29, 15.2));
                 dc.DrawGeometry(null, P(Ink, 1.6), Geo(false, (8, 18), (22, 10)));
                 dc.DrawGeometry(Ink, null, Geo((22.8, 9.5), (18.6, 9.6), (20.2, 12.4)));
+                break;
+            }
+            case Pool:
+            {
+                // vaska në prerje: muret + fundi, uji blu, fitilat L
+                var g = Geo((2, 6), (7, 6), (7, 23), (25, 23), (25, 6), (30, 6), (30, 29), (2, 29));
+                dc.DrawGeometry(Concrete, edge, g);
+                dc.DrawRectangle(Water, null, new Rect(7.5, 11, 17, 11.5));
+                dc.DrawGeometry(null, bar, Geo(false, (4.5, 8), (4.5, 26.5), (14, 26.5)));
+                dc.DrawGeometry(null, bar, Geo(false, (27.5, 8), (27.5, 26.5), (18, 26.5)));
                 break;
             }
             case Check:

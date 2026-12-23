@@ -91,7 +91,8 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
 | `draw_stairs` | armimi i shkallëve K-SH: një tip shkalle në fletë A1 (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
 | `draw_ramps` | armimi i rampave K-RA: një rampë në fletë (formati më i vogël horizontal), prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat (layout po/jo) |
-| `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
+| `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
+| `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`, `rampë:id`, `pishinë:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
 | `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
 | `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
 | `read_log` | rreshtat e fundit të `%LOCALAPPDATA%\VAEKU\VaekuCad.log` |
@@ -150,6 +151,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
 | Shkallë | `VKSHKALLE` | Armimi i shkallëve dhe fletët K-SH (shih "Shkallët" më poshtë) |
 | Rampë | `VKRAMPE` | Armimi i rampave të makinave dhe fletët K-RA (shih "Rampat" më poshtë) |
+| Pishinë | `VKPISHINE` | Armimi i pishinave dhe fletët K-PI (shih "Pishinat" më poshtë) |
 
 **Paneli "Planet"**
 
@@ -438,6 +440,20 @@ Rampa është një soletë me tipin RAMP… ose me kuota të ndryshme në kontur
 
 Provë pa AutoCAD: `vk-preview rampa dalja/` (rampa e demos së planeve: −2.80 → ±0.00, 16.5 %, mbi radier, mure anësore, skaji i sipërm i lirë).
 
+## Pishinat (`VKPISHINE`, K-PI)
+
+Pishina është një soletë me tipin PISHIN/POOL/BASEN me katër mure mbi të (vaskë drejtkëndëshe). Pluginu (`docs/PISHINAT_MODELET.md`, R-PI1…R-PI14, EN 1992-3):
+
+- **Gjeometria**: përmasat e brendshme Lx × Ly, trashësia e murit hw dhe e fundit hb, lartësia H nga fundi te maja, niveli i ujit Hw = H − 12 cm (skimer), dalja e fundit jashtë murit; e varur kur ka trarë ose kolona nën fund (vetëm paralajmërim).
+- **Rastet**: A – bosh me dhé (K0 = 0.5, γ = 19, q = 5 kN/m², uji nëntokësor nga `WaterDepth`); B – plot pa dhé (prova e mbushjes); muret si konsola nga fundi, faktori 1.35; VRd,c te baza.
+- **Papërshkueshmëria** (klasa 1): hekuri në çdo faqe ≥ kc·k·fctm·(h/2)/fyk, Ø12–16, hapi ≤ 15 cm; plasaritja nga pengimi i bazës wk = sr,max·0.5·(αc·T1 + εca) dhe nga përkulja (EC2 7.3.4) ≤ wk1 = 0.225(1 − hD/45h); hapi zvogëlohet, pastaj rritet Ø. Mbulesa 5 cm uji, 3.5 cm dheu, 4 cm poshtë. UPL: 0.9·G ≥ ngritja kur jepet uji nëntokësor.
+- **Hekurat**: vertikalet e të dy faqeve si fitila L me këmbë në rrjetën e poshtme ≥ lbd; horizontalet në shtresën e jashtme (copat ≤ 12 m me mbivendosje); qoshet me U horizontale 60Ø; shufrat e përkulura në pjerrësimet 15×15 (qoshet vertikale dhe nyja mur–fund); maja me U + 2Ø12; fundi me rrjetë poshtë dhe sipër, e sipërmja me këmbë lart te faqja e jashtme ≥ lbd; kalorës të mbyllur 1/m². Kicker 15 cm me kordon hidrofil.
+- **Fleta K-PI** (formati më i vogël horizontal; demo A2H): prerjet a-a (me ndërprerje kur L > 4.2 m) dhe b-b 1:25 me betonin, kicker-in, membranën, nivelin e ujit, dheun dhe të gjitha hekurat; plani i fundit 1:50 me prerjet; D1 qoshja e mureve në plan 1:10; D2 nyja mur–fund 1:10; tabela e të dhënave (A/B, pengimi, wk/wk1, UPL), tabela e hekurit, përmbledhja dhe shënimet (betoni XD2, mbulesa, nyjet, vrimat, hidroizolimi, prova e mbushjes).
+- **Muret dhe soletat**: muret e pishinës nuk armohen më te K-M dhe fundi nuk armohet te K-S (shënim "armimi në fletët K-PI"); në planet K-SP mbeten të vizatuara.
+- **Ndryshimet**: `VKEDITO` dhe kliko fundin ose një mur të pishinës → vertikalet nga uji dhe nga dheu, horizontalet, rrjetat e fundit (Ø/hapi). Kontrollet dalin te `VKKONTROLLO` (kategoria Soletë, rreshti "Pishina P1").
+
+Provë pa AutoCAD: `vk-preview pishina dalja/` (pishina e demos së planeve: 8.00 × 3.50 m, fundi −1.50, mure 25 cm, fund 30 cm).
+
 ## Armimi live (`VKEDITO`): kliko elementin dhe ndrysho hekurin
 
 Pluginu i bën gjërat automatikisht; kur do të ndërhysh vetë, kliko një element në çdo fletë ose plan (kolonë, tra, mur, soletë, themel). Djathtas hapet paleta **"VAEKU – Armimi live"**:
@@ -454,6 +470,7 @@ Pluginu i bën gjërat automatikisht; kur do të ndërhysh vetë, kliko një ele
 | Themeli | rrjeta e poshtme në dy drejtime, rrjeta e sipërme; shiriti: tërthore dhe gjatësore; shtrirja: ky themel / i gjithë tipi |
 | Shkalla | kryesoret poshtë, sipër te gjunjët, shpërndarëset (Ø/hapi) |
 | Rampa | kryesoret poshtë, rrjeta e sipërme, shpërndarëset (Ø/hapi) |
+| Pishina | vertikalet nga uji dhe nga dheu, horizontalet, rrjeta e poshtme dhe e sipërme e fundit (Ø/hapi) |
 
 - **PRERJA (live)**: prerja e elementit rivizatohet pas çdo ndryshimi (0.35 s pas shkrimit).
 - **KONTROLLET (EC2 / EC8 / MIDAS)**: çdo kontroll me ✓/✗ dhe çfarë duhet bërë kur nuk kalon. Te trau: të gjitha kontrollet e hapësirës së klikuar dhe vetëm ato që nuk kalojnë te hapësirat e tjera.
@@ -595,6 +612,7 @@ dotnet run --project src/Vk.Preview -- muret dalja/                    # demo e 
 dotnet run --project src/Vk.Preview -- trare [--trare-info] dalja/      # demo e trarëve: 5 hapësira, konsol, ndryshim lartësie, tra i fshehur, tra sekondar (fletët K-B)
 dotnet run --project src/Vk.Preview -- trare --gjate dalja/             # tra 12 hapësira × 6 m: vazhdon në fletën tjetër
 dotnet run --project src/Vk.Preview -- rampa dalja/                     # fleta e rampës K-RA (rampa e demos së planeve)
+dotnet run --project src/Vk.Preview -- pishina dalja/                   # fleta e pishinës K-PI (pishina e demos së planeve)
 dotnet run --project src/Vk.Preview -- planet dalja/                    # planet K-SP: bodrum, rampë, pishinë, shkallë, ballkone −0.15, panel i ulur, traveta, plan TIP
 dotnet run --project src/Vk.Preview -- radieri dalja/                   # 10 kate mbi radier 100 cm: shtesat poshtë, shpimi, kalorësit, detaji i skajit (K-TH)
 dotnet run --project src/Vk.Preview -- pilotat dalja/                   # 7 kate mbi 15 koka me 1/2/3/4/6 pilota Ø60/Ø80: kafazët dhe kokat (K-TH)
@@ -617,6 +635,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: armimi dhe fletët K-SH janë bërë për krahët e drejtë me pushime (U, në vijë, mbi radier). Mbeten shkallët L me pushim në qoshe, tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §4, §6–§10); provë me shkallët e Revit-it (Runs/Landings në eksport).
 - Rampat: armimi dhe fleta K-RA janë bërë për rampat e drejta (tërthore mbi mure, gjatësore, mbi tokë). Mbeten rampat e lakuara/helikoidale (§4), kanali i kullimit me hollim (§6) dhe kalimet me pjerrësi të ndryshme brenda një soletë (konturi me disa plane); provë me rampat e Revit-it.
-- Pishina dhe detajet e soletave me traveta: katalogët janë te `docs/`, kodi vjen pas rampës.
+- Pishinat: armimi dhe fleta K-PI janë bërë për vaskën drejtkëndëshe në tokë. Mbeten pishina e varur (projektimi si trarë të lartë), kanali i tejderdhjes, shkallët e brendshme, format jo drejtkëndëshe dhe vrimat në vizatim; provë me pishinat e Revit-it.
+- Detajet e soletave me traveta: katalogu është te `docs/TRAVETAT_MODELET.md`, kodi vjen pas pishinës.
 - Planet: provë në AutoCAD dhe me një model të vërtetë nga Revit-i (shkallët dhe akset harkore në eksport).
 - Armimi live dhe hekurat e vizatuar me dorë: provë në AutoCAD (paleta WPF dhe klikimi janë vetëm të përpiluar këtu). Trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen.

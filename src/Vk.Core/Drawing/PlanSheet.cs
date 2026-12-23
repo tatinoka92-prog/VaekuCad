@@ -68,7 +68,9 @@ public static class PlanSheet
     {
         /// <summary>Id e elementit (kolona e katit ose muri) për redaktorin live.</summary>
         public string Id { get; init; } = "";
-        public string Ref => Id.Length == 0 ? "" : (Column ? "kolonë:" : "mur:") + Id;
+        /// <summary>Shenja e redaktorit kur elementi armohet bashkë me një tjetër (muret e pishinës → "pishinë:id e fundit").</summary>
+        public string RefAs { get; init; } = "";
+        public string Ref => RefAs.Length > 0 ? RefAs : Id.Length == 0 ? "" : (Column ? "kolonë:" : "mur:") + Id;
     }
     /// <summary>
     /// Koka e kolonës nën soletë (soleta pa trarë): kapiteli (konturi sipër, lartësia hH) dhe/ose pllaka e trashësimit
@@ -104,6 +106,7 @@ public static class PlanSheet
     {
         SlabKind.Footing => "themel:" + s.Id,
         SlabKind.Ramp when !double.IsNaN(s.ZLow) && s.Z - s.ZLow > 100 => "rampë:" + s.Id,
+        SlabKind.Pool => "pishinë:" + s.Id,
         SlabKind.Cap or SlabKind.Pit or SlabKind.JoistCross or SlabKind.JoistOne or SlabKind.HollowCore => "",
         _ => "soletë:" + s.Id,
     };
@@ -180,6 +183,9 @@ public static class PlanSheet
         var stacks = Columns.Stacks(p, r);
         Columns.Group(stacks);
         var wres = p.Of(Cat.Wall).Any() ? Walls.Build(p, r) : null;
+        // muret e pishinës hapin në redaktor pishinën (fundi + muret)
+        var poolOf = p.Elements.Where(e => Rules.PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0)
+            .SelectMany(sl => Rules.PoolDesign.WallsOf(p, sl).Select(w => (W: w.Id, S: sl.Id))).GroupBy(x => x.W).ToDictionary(g => g.Key, g => g.First().S);
         var lines = Beams.Lines(p);
         Beams.Group(lines);
 
@@ -259,7 +265,8 @@ public static class PlanSheet
                         var poly = new List<P2> { s.At(a, st.Off - st.T / 2), s.At(b, st.Off - st.T / 2), s.At(b, st.Off + st.T / 2), s.At(a, st.Off + st.T / 2) };
                         fl.Cuts.Add(new CutEl(poly, false, s.Mark, Num.Cm(st.T), s.At((st.U0 + st.U1) / 2, st.Off),
                                               s.Kind == WallKind.Core, asm?.Mark ?? "", s.Kind == WallKind.Basement, !above)
-                                    { Id = s.Storeys.SelectMany(x => x.Els).FirstOrDefault()?.Id ?? "" });
+                                    { Id = s.Storeys.SelectMany(x => x.Els).FirstOrDefault()?.Id ?? "",
+                                      RefAs = s.Storeys.SelectMany(x => x.Els).Select(x => poolOf.GetValueOrDefault(x.Id)).FirstOrDefault(x => x is not null) is { } ps ? "pishinë:" + ps : "" });
                     }
                 }
 

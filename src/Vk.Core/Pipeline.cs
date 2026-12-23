@@ -69,7 +69,7 @@ public static class Pipeline
     {
         PileDesign.Normalize(p);
         r = r.For(p.Info);
-        var res = Walls.Build(p, r);
+        var res = Walls.Build(p, r, pools: false);
         var sheets = new List<Sheet>();
         int no = firstNo;
         string Next() => $"K-M-{no++:00}";
@@ -181,6 +181,21 @@ public static class Pipeline
         int n = firstNo;
         var sheets = RampSheet.All(p, r, cases, () => $"K-RA-{n++:00}", log);
         log.Add($"Rampat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
+    }
+
+    /// <summary>
+    /// Armimi i pishinave (K-PI, EN 1992-3): fundi + muret si vaskë e papërshkueshme, rastet bosh/plot, minimumi kundër ngurtësimit,
+    /// plasaritja wk ≤ wk1, fitilat L te nyja mur–fund, qoshet me U dhe diagonale; prerjet 1:25, plani 1:50, detajet 1:20/1:10.
+    /// </summary>
+    public static List<Sheet> PoolSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    {
+        r = r.For(p.Info);
+        var cases = PoolDesign.Run(p, r, log);
+        if (cases.Count == 0) return new List<Sheet>();
+        int n = firstNo;
+        var sheets = PoolSheet.All(p, r, cases, () => $"K-PI-{n++:00}", log);
+        log.Add($"Pishinat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }
 

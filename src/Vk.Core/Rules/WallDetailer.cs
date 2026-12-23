@@ -164,7 +164,7 @@ public static class WallDetailer
     {
         r = r.For(p.Info);
         foreach (var w in p.Of(Cat.Wall)) w.Rebar.RemoveAll(x => x.Origin == "auto");
-        var res = Walls.Build(p, r);
+        var res = Walls.Build(p, r, pools: false);
         int n = 0, kept = 0;
         foreach (var s in res.Stacks)
         {
@@ -175,7 +175,7 @@ public static class WallDetailer
         }
         if (n > 0 || kept > 0)
             log.Add($"Muret: u armuan {n} mure sipas rregullave" + (kept > 0 ? $", {kept} kanë armim nga Revit/me dorë (vetëm kontrollohen)." : "."));
-        return Walls.Build(p, r);
+        return Walls.Build(p, r, pools: false);
     }
 
     // ================================================================== plani

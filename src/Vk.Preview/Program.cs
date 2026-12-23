@@ -46,7 +46,7 @@ if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : 
 else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(floors) : Demo.Models();
 else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12, floors > 0 ? floors : 1);
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
-else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet" or "rampa") p = Demo.Plans();
+else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet" or "rampa" or "pishina") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
 else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
 else if (argv.Count >= 2 && argv[0] == "radieri") p = floors > 0 ? Demo.Raft(floors) : Demo.Raft();
@@ -59,10 +59,10 @@ if (File.Exists(Path.Combine(outDir, "vk_rregullat.json"))) rules = Urim.LoadOrD
 var manual = ManualFile.Load(Path.Combine(outDir, "vk_manual.json"));
 Pipeline.Detail(p, rules, log, manual);
 VkJson.Save(p, Path.Combine(outDir, "vk_cad.json"));
-if (argv[0] is "shkallet" or "rampa")
+if (argv[0] is "shkallet" or "rampa" or "pishina")
 {
-    // vetëm fletët e shkallëve K-SH ose të rampave K-RA
-    var sh = argv[0] == "shkallet" ? Pipeline.StairSheets(p, rules, log) : Pipeline.RampSheets(p, rules, log);
+    // vetëm fletët e shkallëve K-SH, të rampave K-RA ose të pishinave K-PI
+    var sh = argv[0] switch { "shkallet" => Pipeline.StairSheets(p, rules, log), "rampa" => Pipeline.RampSheets(p, rules, log), _ => Pipeline.PoolSheets(p, rules, log) };
     foreach (var s in sh) File.WriteAllText(Path.Combine(outDir, s.Code + ".svg"), Svg.Render(s.Build(p.Info), s.Format.W, s.Format.H));
     foreach (var l in log) Console.WriteLine(l);
     Console.WriteLine($"OK: {sh.Count} fletë në {Path.GetFullPath(outDir)}");
