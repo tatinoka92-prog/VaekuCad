@@ -26,14 +26,21 @@ public static class PdfExport
     {
         var w = new PdfWriter(output);
         var list = sheets.ToList();
-        // objektet: 1 katalogu, 2 faqet, 3–5 shkronjat, 6 info, pastaj faqja + përmbajtja për çdo fletë
-        int pagesId = 2, fontId = 3, info = 6;
-        var pageIds = list.Select((_, i) => 7 + i * 2).ToList();
+        // objektet: 1 katalogu, 2 faqet, 3–7 shkronjat, 8–9 trekëndëshat, 10 info, pastaj faqja + përmbajtja për çdo fletë
+        int pagesId = 2, fontId = 3, info = 10;
+        var pageIds = list.Select((_, i) => 11 + i * 2).ToList();
         w.Obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
         w.Obj(pagesId, $"<< /Type /Pages /Kids [{string.Join(" ", pageIds.Select(i => $"{i} 0 R"))}] /Count {list.Count} >>");
         w.Obj(fontId, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
         w.Obj(fontId + 1, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
         w.Obj(fontId + 2, "<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>");
+        w.Obj(fontId + 3, "<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>");
+        // ◄ ► nuk janë në asnjë shkronjë bazë: një shkronjë e vogël Type3 me dy trekëndësha
+        w.Obj(fontId + 4, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 720 720] /FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 60 /LastChar 62 " +
+                          "/Widths [720 0 720] /Resources << >> /Encoding << /Type /Encoding /Differences [60 /majtas 61 /.notdef 62 /djathtas] >> " +
+                          "/CharProcs << /majtas 8 0 R /djathtas 9 0 R >> >>");
+        w.Stream(8, Encoding.Latin1.GetBytes("720 0 0 0 720 720 d1 60 350 m 660 660 l 660 40 l h f"), "");
+        w.Stream(9, Encoding.Latin1.GetBytes("720 0 0 0 720 720 d1 660 350 m 60 660 l 60 40 l h f"), "");
         w.Obj(info, $"<< /Title {PdfWriter.Str(title)} /Producer (Vaeku Studio) /CreationDate (D:{DateTime.Now:yyyyMMddHHmmss}) >>");
         for (int i = 0; i < list.Count; i++)
         {
@@ -41,7 +48,7 @@ public static class PdfExport
             double pw = s.Format.W * Pt, ph = s.Format.H * Pt;
             var content = Deflate(Page(s.Drawing));
             w.Obj(pageIds[i], $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {F(pw)} {F(ph)}] " +
-                              $"/Resources << /Font << /F1 {fontId} 0 R /F2 {fontId + 1} 0 R /F3 {fontId + 2} 0 R >> >> " +
+                              $"/Resources << /Font << /F1 {fontId} 0 R /F2 {fontId + 1} 0 R /F3 {fontId + 2} 0 R /F4 {fontId + 3} 0 R /F5 {fontId + 4} 0 R >> >> " +
                               $"/Contents {pageIds[i] + 1} 0 R >>");
             w.Stream(pageIds[i] + 1, content, "/Filter /FlateDecode");
         }
@@ -197,7 +204,7 @@ public static class PdfExport
 
         /// <summary>
         /// Teksti në copa sipas shkronjës: Helvetica (WinAnsi: ë, ç, Ø, ×, ÷, °, ², ·, –) dhe Symbol për ≥ ≤ ≈ e shkronjat greke
-        /// (νd, ωwd, ρ, φ, Σ …). Çfarë s'ka në asnjërën bëhet "?".
+        /// (νd, ωwd, ρ, φ, Σ …), ZapfDingbats për ✓ ✗, trekëndëshat ◄ ►. Çfarë s'ka në asnjërën bëhet "?" (<see cref="Shows"/>).
         /// </summary>
         static List<(string Font, byte[] Bytes)> Runs(string s, bool bold)
         {
@@ -208,6 +215,7 @@ public static class PdfExport
                 string font; byte b;
                 if (WinAnsi(ch) is { } wa) { font = main; b = wa; }
                 else if (SymbolCode(ch) is { } sy) { font = "F3"; b = sy; }
+                else if (Marks.TryGetValue(ch, out var mk)) (font, b) = mk;
                 else { font = main; b = (byte)'?'; }
                 if (res.Count == 0 || res[^1].Item1 != font) res.Add((font, new List<byte>()));
                 res[^1].Item2.Add(b);
@@ -233,12 +241,21 @@ public static class PdfExport
     static readonly Dictionary<char, byte> Sym = new()
     {
         ['≥'] = 0xB3, ['≤'] = 0xA3, ['≈'] = 0xBB, ['≠'] = 0xB9, ['∞'] = 0xA5, ['√'] = 0xD6, ['∑'] = 0xE5, ['→'] = 0xAE, ['←'] = 0xAC,
-        ['↑'] = 0xAD, ['↓'] = 0xAF, ['⇒'] = 0xDE, ['∅'] = 0xC6, ['⌀'] = 0xC6, ['′'] = 0xA2, ['″'] = 0xB2, ['∆'] = 0x44, ['−'] = 0x2D,
+        ['↑'] = 0xAD, ['↔'] = 0xAB, ['↓'] = 0xAF, ['⇒'] = 0xDE, ['∅'] = 0xC6, ['⌀'] = 0xC6, ['′'] = 0xA2, ['″'] = 0xB2, ['∆'] = 0x44, ['−'] = 0x2D,
         ['α'] = 0x61, ['β'] = 0x62, ['γ'] = 0x67, ['δ'] = 0x64, ['ε'] = 0x65, ['ζ'] = 0x7A, ['η'] = 0x68, ['θ'] = 0x71, ['κ'] = 0x6B,
         ['λ'] = 0x6C, ['μ'] = 0x6D, ['ν'] = 0x6E, ['ξ'] = 0x78, ['π'] = 0x70, ['ρ'] = 0x72, ['σ'] = 0x73, ['τ'] = 0x74, ['φ'] = 0x66,
         ['χ'] = 0x63, ['ψ'] = 0x79, ['ω'] = 0x77, ['Γ'] = 0x47, ['Δ'] = 0x44, ['Θ'] = 0x51, ['Λ'] = 0x4C, ['Π'] = 0x50, ['Σ'] = 0x53,
         ['Φ'] = 0x46, ['Ψ'] = 0x59, ['Ω'] = 0x57,
     };
+
+    static readonly Dictionary<char, (string Font, byte Code)> Marks = new()
+    {
+        ['✓'] = ("F4", 0x33), ['✔'] = ("F4", 0x34), ['✗'] = ("F4", 0x37), ['✘'] = ("F4", 0x38), ['●'] = ("F4", 0x6C), ['■'] = ("F4", 0x6E),
+        ['▲'] = ("F4", 0x73), ['▼'] = ("F4", 0x74), ['◆'] = ("F4", 0x75), ['◄'] = ("F5", 60), ['◀'] = ("F5", 60), ['►'] = ("F5", 62), ['▶'] = ("F5", 62),
+    };
+
+    /// <summary>A ka PDF-ja një shkronjë për këtë shenjë (përndryshe del "?").</summary>
+    public static bool Shows(char c) => WinAnsi(c) is not null || SymbolCode(c) is not null || Marks.ContainsKey(c);
 
     static byte? SymbolCode(char c) => Sym.TryGetValue(c, out var b) ? b : null;
 

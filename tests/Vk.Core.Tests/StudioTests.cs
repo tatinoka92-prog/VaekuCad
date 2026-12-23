@@ -65,6 +65,16 @@ public class StudioTests
     }
 
     [Fact]
+    public void Every_character_of_the_sheets_has_a_glyph_in_the_pdf()
+    {
+        foreach (var p in new[] { Demo.Plans(), Demo.Walls(), Demo.Beams(), Demo.Piles(), Demo.Footings() })
+            foreach (var s in SheetKinds.All.SelectMany(k => Packs(k, p)).SelectMany(x => x.Sheets))
+                foreach (var t in s.Drawing.Items.OfType<Text>())
+                    foreach (var c in PrimCheck.CleanText(t.S))
+                        Assert.True(PdfExport.Shows(c), $"{s.Code}: \"{t.S}\" ka '{c}' (U+{(int)c:X4})");
+    }
+
+    [Fact]
     public void Kinds_missing_from_the_project_give_nothing()
     {
         var p = Demo.Walls();
