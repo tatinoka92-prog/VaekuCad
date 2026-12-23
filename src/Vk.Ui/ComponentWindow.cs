@@ -163,6 +163,7 @@ public sealed class ComponentWindow : Window
         Width = Math.Min(1760, SystemParameters.WorkArea.Width * 0.94);
         Height = Math.Min(1040, SystemParameters.WorkArea.Height * 0.92);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if (SystemParameters.WorkArea.Width < 1500) WindowState = WindowState.Maximized;   // laptop: gjithë ekrani
         Background = Ui.B(Ui.Paper);
         FontFamily = new FontFamily("Segoe UI");
         Closing += OnClosing;
@@ -323,7 +324,13 @@ public sealed class ComponentWindow : Window
         // FLETA DHE SHKALLA
         var opt = new WrapPanel { Margin = new Thickness(12, 6, 12, 6), VerticalAlignment = VerticalAlignment.Center };
         opt.Children.Add(Ui.T("FLETA DHE SHKALLA", 11, true, Ui.DarkRed, new Thickness(0, 0, 14, 0)));
-        void O(string l, ComboBox cb) { opt.Children.Add(Ui.T(l, 12, false, Ui.Sub, new Thickness(6, 0, 2, 0))); opt.Children.Add(cb); }
+        void O(string l, ComboBox cb)
+        {
+            // emri dhe kutia rrinë bashkë kur rreshti thyhet në ekran të vogël
+            var one = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
+            one.Children.Add(Ui.T(l, 12, false, Ui.Sub, new Thickness(6, 0, 2, 0))); one.Children.Add(cb);
+            opt.Children.Add(one);
+        }
         O("Fleta", _fmt); O("Pamja", _vscale); O("Prerjet", _sscale); O("Vlen për", _applies);
         foreach (var cb in new[] { _fmt, _vscale, _sscale })
         {

@@ -114,6 +114,8 @@ public sealed class EditSession
     string grid = "", level = "";
     /// <summary>Kolonat: katet ngjitur me të njëjtin seksion dhe akset e kolonave të tipit (K1 te A/1, A/4 …).</summary>
     List<string> sameLevels = new(), typeAxes = new();
+    /// <summary>Kolonat: të gjitha katet e kolonës (ndarja e një ndryshimi "të gjitha katet").</summary>
+    List<string> allLevels = new();
     string typeMark = "";
     Dictionary<string, string> auto = new();
     /// <summary>Sa elemente kishte tipi para ndryshimit (themelet e grupuara).</summary>
@@ -142,7 +144,7 @@ public sealed class EditSession
         else Refresh();
     }
 
-    /// <summary>A ka projekti ndryshime me dorë për këtë element (edhe në katet e tjera të kolonës).</summary>
+    /// <summary>A ka projekti ndryshime me dorë për këtë element (kolona: për katin e hapur).</summary>
     bool HasOwnManual()
     {
         var m = live.Manual.Clone();
@@ -171,11 +173,11 @@ public sealed class EditSession
         return Refresh();
     }
 
-    /// <summary>Kthen elementin te armimi i pluginit (heq ndryshimet me dorë nga projekti).</summary>
+    /// <summary>Kthen elementin (kolonën me të gjitha katet) te armimi i pluginit (heq ndryshimet me dorë nga projekti).</summary>
     public EditView Reset()
     {
         Values.Clear();
-        Write(live.Manual, new Dictionary<string, string>());
+        Write(live.Manual, new Dictionary<string, string> { [Scope] = ColAll });
         return Refresh();
     }
 
@@ -317,6 +319,25 @@ public sealed class EditSession
             m.Columns[i] = k;
         }
     }
+
+    /// <summary>Ndryshimi "të gjitha katet" ndahet në një specifikim për çdo kat, që një kat të ndryshojë ose të kthehet më vete.</summary>
+    void SplitAllFloors(ManualFile m, ISet<string> axes)
+    {
+        var all = m.Columns.Where(c => c.Level == "*" && Who(c).Any(axes.Contains)).ToList();
+        if (all.Count == 0 || allLevels.Count == 0) return;
+        foreach (var c in all)
+        {
+            var mine = Who(c).Where(axes.Contains).ToList();
+            foreach (var lv in allLevels)
+            {
+                var k = JsonSerializer.Deserialize<ManualSpec>(JsonSerializer.Serialize(c, VkJson.Options), VkJson.Options)!;
+                k.Level = lv; k.Target = mine[0]; k.Locations = mine.Skip(1).ToList();
+                m.Columns.Insert(m.Columns.IndexOf(c), k);
+            }
+        }
+        Detach(m, axes, c => c.Level == "*");
+    }
+
     const string GroupOne = "vetëm ky element", GroupAll = "i gjithë tipi";
 
     /// <summary>Shkruan vlerat te skedari i ndryshimeve (bosh = i fshin).</summary>
@@ -329,8 +350,10 @@ public sealed class EditSession
             bool type = values.TryGetValue(TypeKey, out var tv) && tv.StartsWith(TypeAll) && typeAxes.Count > 0;
             var axes = (type ? typeAxes : new List<string> { grid }).ToHashSet();
             axes.Add(grid);
-            var levels = scope == ColAll || v.Count == 0 ? null
+            // vetëm katet e zgjedhura, edhe kur vlerat kthehen te plugini: ndryshimet e kateve të tjera mbeten
+            var levels = scope == ColAll ? null
                        : scope == ColSame && sameLevels.Count > 0 ? sameLevels : new List<string> { level };
+            if (levels is not null) SplitAllFloors(m, axes);
             Detach(m, axes, c => levels is null || levels.Contains(c.Level));
             if (v.Count == 0) return;
             var others = axes.Where(a => a != grid).OrderBy(a => a, NaturalComparer.Instance).ToList();
@@ -398,6 +421,7 @@ public sealed class EditSession
             var gr = Columns.Group(stacks).FirstOrDefault(x => x.Members.Contains(s));
             typeAxes = gr?.Members.Select(x => GridRef.Label(live, x.At)).ToList() ?? new List<string> { grid };
             typeMark = gr?.Mark ?? s.Mark;
+            allLevels = s.Storeys.Select(t => t.BaseName).Distinct().ToList();
             if (s.Storeys.Any(t => t.Col.Rebar.Any(x => x.Origin is not ("auto" or "dore"))))
                 view.Notes.Add("Kolona ka armim nga Revit: ndryshimet me dorë nuk zbatohen (ndryshoje në Revit).");
         }

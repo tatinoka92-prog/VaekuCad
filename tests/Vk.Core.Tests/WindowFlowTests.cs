@@ -126,6 +126,58 @@ public class WindowFlowTests
     static Storey StoreyOf(VkProject p, string id) =>
         Columns.Stacks(p, R.For(p.Info)).SelectMany(s => s.Storeys).First(t => t.Col.Id == id);
 
+    /// <summary>Një kat i ndryshuar me dorë nuk preket kur hapet dhe ruhet një kat tjetër i së njëjtës kolonë.</summary>
+    [Fact]
+    public void Saving_or_resetting_one_floor_keeps_the_manual_changes_of_the_other_floors()
+    {
+        var (live, checks) = Detailed(Demo.Build());
+        var it = Components.List(live, R, Components.Columns, checks).First();
+        var st = Columns.Stacks(live, R).First(s => s.Storeys.Any(t => t.Col.Id == it.ElementId));
+        string Ref(int k) => $"{ColumnDetailer.Kind}:{st.Storeys[k].Col.Id}@20";
+        string l0 = st.Storeys[0].BaseName, l3 = st.Storeys[3].BaseName;
+
+        var s0 = RebarEditor.Open(RebarEditor.Clone(live), R, Ref(0))!;
+        s0.Update(new Dictionary<string, string> { ["gjatësor"] = "10Ø20" });
+        s0.ApplyTo(live);
+        Assert.Contains(live.Manual.Columns, c => c.Level == l0 && c.Long == "10Ø20");
+
+        // kati tjetër: paneli dhe fleta live i ruajnë ndryshimet e katit të parë, edhe pa ndryshuar gjë
+        var s3 = RebarEditor.Open(RebarEditor.Clone(live), R, Ref(3))!;
+        Assert.Contains(s3.Current.Manual.Columns, c => c.Level == l0 && c.Long == "10Ø20");
+        s3.ApplyTo(live);
+        Assert.Contains(live.Manual.Columns, c => c.Level == l0 && c.Long == "10Ø20");
+
+        // ndryshohet dhe kthehet vetëm kati i katërt
+        s3.Update(new Dictionary<string, string> { ["gjatësor"] = "12Ø20" });
+        s3.ApplyTo(live);
+        Assert.Contains(live.Manual.Columns, c => c.Level == l3 && c.Long == "12Ø20");
+        s3.Update(new Dictionary<string, string>());
+        s3.ApplyTo(live);
+        Assert.DoesNotContain(live.Manual.Columns, c => c.Level == l3);
+        Assert.Contains(live.Manual.Columns, c => c.Level == l0 && c.Long == "10Ø20");
+    }
+
+    /// <summary>"Të gjitha katet", pastaj një kat kthehet te plugini: katet e tjera e mbajnë ndryshimin.</summary>
+    [Fact]
+    public void Resetting_one_floor_of_an_all_floors_change_splits_it()
+    {
+        var (live, checks) = Detailed(Demo.Build());
+        var it = Components.List(live, R, Components.Columns, checks).First();
+        var st = Columns.Stacks(live, R).First(s => s.Storeys.Any(t => t.Col.Id == it.ElementId));
+        var s1 = RebarEditor.Open(RebarEditor.Clone(live), R, $"{ColumnDetailer.Kind}:{st.Storeys[1].Col.Id}@20")!;
+        s1.Update(new Dictionary<string, string> { ["stafat"] = "Ø10/10/15", [EditSession.Scope] = EditSession.ColAll });
+        s1.ApplyTo(live);
+        Assert.Contains(live.Manual.Columns, c => c.Level == "*");
+        s1.Update(new Dictionary<string, string> { [EditSession.Scope] = EditSession.ColOne });
+        s1.ApplyTo(live);
+        Assert.DoesNotContain(live.Manual.Columns, c => c.Level == "*" || c.Level == st.Storeys[1].BaseName);
+        Assert.Equal(st.Storeys.Count - 1, live.Manual.Columns.Count(c => c.Stirrups.Length > 0));
+        // "të gjitha katet" bosh: kthehet gjithë kolona
+        s1.Update(new Dictionary<string, string> { [EditSession.Scope] = EditSession.ColAll });
+        s1.ApplyTo(live);
+        Assert.Empty(live.Manual.Columns);
+    }
+
     [Theory]
     [InlineData("prerja7", "prerja 7-7")]
     [InlineData("detaji2", "detaji 2")]

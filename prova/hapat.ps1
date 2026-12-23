@@ -126,6 +126,11 @@ Step 'fleta: shkalla e pamjes 1:75 dhe kthimi te auto' {
   $c = @(Els '' 'ComboBox' (Arm) | Where-Object { $_.T -lt (Arm).Current.BoundingRectangle.Y + 160 } | Sort-Object L)
   Pick $c[1] '^Auto'; Settle 90; NoBox; $t
 }
+Step 'kolonat: ruajtja te kati tjetër nuk prek THEMELI-n' {
+  $b0 = Txt '^Gjithsej '; [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $b3 = Txt '^Gjithsej '
+  Keys '^s'; Start-Sleep -Milliseconds 500; Settle; NoBox; [void](Click '^THEMELI$' 'Button' 5 (Arm)); Settle; NoBox; $b1 = Txt '^Gjithsej '
+  if ($b0 -ne $b1) { throw "THEMELI para: $b0, pas ruajtjes te KATI 3: $b1" }; "THEMELI $b1 · KATI 3 $b3"
+}
 Step 'kolonat: kati tjetër dhe kolona tjetër' {
   [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $f3 = Txt '^KATI 3 · h'
   $k = @(Els '^K2  ' 'Text' (Arm))[0]; [Inp]::Click($k.X, $k.Y); Settle; NoBox; $t = Txt '^K\d+ – '; if ($t -notmatch '^K2') { throw $t }; "$f3 · $t"
@@ -133,7 +138,7 @@ Step 'kolonat: kati tjetër dhe kolona tjetër' {
 Step 'kolonat: kërkimi' { $e = @(Els '' 'Edit' (Arm) | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'K3'; Start-Sleep 1; $n = @(Els '^K\d+  ' 'Text' (Arm)).Count; Keys '^a'; Keys '{DELETE}'; Start-Sleep 1; $m = @(Els '^K\d+  ' 'Text' (Arm)).Count; if ($n -ne 1 -or $m -lt 3) { throw "K3 → $n rreshta, pa kërkim $m" }; "1 nga $m" }
 Step 'eksporti i një kolone (DWG)' {
   [void](Click '^Eksporto në CAD' 'Button' 5 (Arm)); [void](Click '^Vetëm K' 'Button' 8); [void](Click '^Eksporto…$' 'Button' 5); SaveAs "$Out\K2.dwg"
-  $t = Txt '^(U ruajtën|GABIM|Asnjë|Skedari)'; if (-not (Test-Path "$Out\K2.dwg")) { throw $t }; "$t $([int]((Get-Item "$Out\K2.dwg").Length / 1KB)) KB"
+  $t = Txt '^(U ruajtën|GABIM|Asnjë|Skedari është)'; if (-not (Test-Path "$Out\K2.dwg")) { throw $t }; "$t $([int]((Get-Item "$Out\K2.dwg").Length / 1KB)) KB"
 }
 Step 'eksporti i tabelës (CSV)' { [void](Click '^Eksporto tabelën' 'Button' 5 (Arm)); SaveAs "$Out\kolonat.csv"; $t = Txt '^(Tabela u ruajt|GABIM)'; (Get-Content "$Out\kolonat.csv" -Encoding UTF8 | Select-Object -First 2) -join ' // ' }
 Step 'AutoCAD pa AutoCAD: mesazhi' {
@@ -173,7 +178,7 @@ Step 'plani i plotë: hapja' { Front (Win '^Vaeku Studio$'); [void](Click 'Proje
 foreach ($x in 'DWG', 'DXF', 'PDF') {
   Step "eksporti i projektit $x" {
     Front (Win '^Vaeku Studio$'); [void](Click '^Eksporto projektin' 'Button'); [void](Click "^$x…$" ''); $f = "$Out\projekti.$($x.ToLower())"; SaveAs $f
-    $t = Main-Status '^(U ruajtën|GABIM|Asnjë|Skedari)' 180; if (-not (Test-Path $f)) { throw $t }; "$t $([math]::Round((Get-Item $f).Length / 1MB, 1)) MB"
+    $t = Main-Status '^(U ruajtën|GABIM|Asnjë|Skedari është)' 180; if (-not (Test-Path $f)) { throw $t }; "$t $([math]::Round((Get-Item $f).Length / 1MB, 1)) MB"
   }
 }
 
