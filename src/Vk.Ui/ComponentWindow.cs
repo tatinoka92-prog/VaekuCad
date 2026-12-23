@@ -83,11 +83,11 @@ public sealed class ComponentWindow : Window
     readonly TextBlock _status = Ui.T(Hint, 11, false, Ui.Sub);
     readonly Button _save = Ui.Flat("Ruaj ndryshimet");
     readonly Button _export = Ui.Flat("Eksporto tabelën");
-    readonly Button _sheetsOut = Ui.Flat("Eksporto fletët…");
-    readonly Button _design = Ui.Flat("Design → AutoCAD", primary: true);
+    readonly Button _sheetsOut = Ui.Flat("Eksporto në CAD / PDF…", primary: true);
+    readonly Button _design = Ui.Flat("Design → AutoCAD", primary: !Host.Standalone);
     readonly MenuItem _layouts = new() { Header = "Krijo edhe layout për çdo fletë", IsCheckable = true };
 
-    const string Hint = "Klik në fletë → zgjidhet në panel · AutoCAD nuk preket deri te \"Design\"";
+    static string Hint => Host.Standalone ? "Klik në fletë → zgjidhet në panel · blloqet i tërheq me maus" : "Klik në fletë → zgjidhet në panel · AutoCAD nuk preket deri te \"Design\"";
 
     /// <summary>Hap (ose sjell përpara) dritaren në skedën e llojit; <paramref name="mark"/> zgjedh elementin.</summary>
     public static ComponentWindow? Show(string kind, string? mark = null)
@@ -151,7 +151,10 @@ public sealed class ComponentWindow : Window
 
     ComponentWindow()
     {
-        Title = Host.Name == "AutoCAD" ? "VAEKU – Armimi · dritarja e komponentëve" : $"{Host.Name} – Armimi";
+        Title = !Host.Standalone ? "VAEKU – Armimi · dritarja e komponentëve" : $"{Host.Name} – Armimi";
+        Icon = Icons.Get(Icons.Column, 32);
+        Ui.Theme(this);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");
         Width = Math.Min(1760, SystemParameters.WorkArea.Width * 0.94);
         Height = Math.Min(1040, SystemParameters.WorkArea.Height * 0.92);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -224,15 +227,15 @@ public sealed class ComponentWindow : Window
     void Lights()
     {
         _lights.Children.Clear();
-        void L(string s, bool on, string tip)
+        void L(string s, bool on, string tip, bool optional = false)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = tip };
-            p.Children.Add(Ui.Dot(on ? Ui.Green : Ui.Red, 8));
+            p.Children.Add(Ui.Dot(on ? Ui.Green : optional ? Ui.Grey : Ui.Red, 8));
             p.Children.Add(Ui.T(s, 12, false, on ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
             _lights.Children.Add(p);
         }
         var link = Host.Link();
-        if (link.Text.Length > 0) L(link.Text, link.On, link.Tip);
+        if (link.Text.Length > 0) L(link.Text, link.On, link.Tip, Host.Standalone);
         L("MIDAS", Session.MidasRaw is not null, Session.MidasRaw ?? "Pa të dhëna nga MIDAS");
         L("Revit", Session.RevitJson is not null, Session.RevitJson ?? "Pa vk_cad.json nga Revit");
     }
@@ -429,13 +432,13 @@ public sealed class ComponentWindow : Window
         Grid.SetColumn(_source, 0); g.Children.Add(_source);
         Grid.SetColumn(_status, 1); g.Children.Add(_status);
         var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 10, 6) };
-        btns.Children.Add(_save); btns.Children.Add(_export);
-        if (Host.ExportSheets is not null) btns.Children.Add(_sheetsOut);
-        btns.Children.Add(_design);
+        btns.Children.Add(_save); btns.Children.Add(_export); btns.Children.Add(_design);
+        if (Host.ExportSheets is not null) btns.Children.Add(_sheetsOut);   // te programi më vete ky është butoni kryesor, në fund
+        _sheetsOut.Padding = new Thickness(16, 6, 16, 6);
         _sheetsOut.ToolTip = "Fletët në DWG, DXF ose PDF, pa AutoCAD: në DWG/DXF elementet në përmasa reale dhe prerjet në shkallë; PDF si letra.";
         _sheetsOut.Click += (_, _) => Guard("EKSPORTO FLETËT", SheetsOut);
         Grid.SetColumn(btns, 3); g.Children.Add(btns);
-        _design.Padding = new Thickness(16, 6, 16, 6);
+        _design.Padding = Host.Standalone ? new Thickness(12, 5, 12, 5) : new Thickness(16, 6, 16, 6);
         _design.ContextMenu = new ContextMenu();
         _design.ContextMenu.Items.Add(_layouts);
         _design.ToolTip = "Vizaton në AutoCAD fletët me ndryshimet dhe zgjedhjet e kësaj dritareje. Klik i djathtë: layout për çdo fletë.";
@@ -794,15 +797,20 @@ public sealed class ComponentWindow : Window
         if (s.Items is not null || s.Fresh || s.Saved) FillList();
         Footer();
         if (s.Saved)
-            _status.Text = s.Message ?? (Session.ManualPath is null ? "U ruajt në projekt (demo: pa skedar). Në AutoCAD shkon me Design." : "U ruajt te vk_manual.json. Në AutoCAD shkon me Design.");
+            _status.Text = s.Message ?? (Session.ManualPath is null ? "U ruajt në projekt (demo: pa skedar)." + Next : "U ruajt te vk_manual.json." + Next);
         if (_pendingView is { } pv && s.HasSession) { _pendingView = null; pv.TrySetResult(_view); }
     }
+
+    static string Next => Host.Standalone ? "" : " Në AutoCAD shkon me Design.";
+
+    /// <summary>"Zgjidh një element…", ose që projekti nuk ka fare elemente të këtij lloji.</summary>
+    string EmptyText => _items.Count > 0 ? "Zgjidh një element majtas." : _kind == Components.Columns ? "Ky projekt nuk ka kolona." : "Ky projekt nuk ka mure.";
 
     void ShowPanel(bool fresh)
     {
         if (_session is null || _view is null)
         {
-            _rightEmpty.Text = _item is null ? "Zgjidh një element majtas." : $"{_item.Mark}: ky element nuk ka panel armimi.";
+            _rightEmpty.Text = _item is null ? EmptyText : $"{_item.Mark}: ky element nuk ka panel armimi.";
             _right.Content = _rightEmpty;
             return;
         }
@@ -834,6 +842,7 @@ public sealed class ComponentWindow : Window
 
     void ShowSheet(bool keepView)
     {
+        _sheetView.Placeholder = EmptyText;
         _sheetView.Show(Scene, keepView);
         var s = Picked;
         int total = _items.Count(i => i.Status != Status.NoRebar);
@@ -998,7 +1007,8 @@ public sealed class ComponentWindow : Window
         string mat = info is null ? "" : $"{info.Concrete}, {info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
         _source.Text = "Burimi: " + string.Join(" · ", new[] { src.Replace(" ()", ""), rv, mat }.Where(x => x.Length > 0).DefaultIfEmpty("demo"));
         _source.ToolTip = _source.Text;
-        _design.Content = col ? $"Design → AutoCAD ({_items.Sum(i => i.Copies)} kolona, {nsh} fletë)" : $"Design → AutoCAD ({_items.Count} mure)";
+        _design.IsEnabled = _sheetsOut.IsEnabled = _export.IsEnabled = nsh > 0;
+        _design.Content = Host.Standalone ? "Design → AutoCAD" : col ? $"Design → AutoCAD ({_items.Sum(i => i.Copies)} kolona, {nsh} fletë)" : $"Design → AutoCAD ({_items.Count} mure)";
         _save.IsEnabled = _session is not null;
     }
 
@@ -1050,7 +1060,13 @@ public sealed class ComponentWindow : Window
 
     void ShowOptions()
     {
-        if (_item is null) return;
+        if (_item is null)
+        {
+            _loading = true;
+            foreach (var cb in new[] { _fmt, _vscale, _sscale, _applies }) { cb.Items.Clear(); cb.Text = ""; cb.IsEnabled = false; }
+            _loading = false;
+            return;
+        }
         _loading = true;
         try
         {
@@ -1260,7 +1276,7 @@ public sealed class ComponentWindow : Window
             _design.IsEnabled = false;
             try { _status.Text = await Host.Design(_kind, pick.Marks, pick.Layouts); }
             catch (Exception ex) { VkLog.Write("DESIGN", ex); _status.Text = "GABIM: " + ex.GetBaseException().Message; }
-            finally { _design.IsEnabled = true; }
+            finally { Footer(); }
         }
         SavedThen("Design", Go);
     }
@@ -1276,7 +1292,7 @@ public sealed class ComponentWindow : Window
             _sheetsOut.IsEnabled = false;
             try { _status.Text = await Host.ExportSheets(this, _kind, pick.Marks); }
             catch (Exception ex) { VkLog.Write("EKSPORTO", ex); _status.Text = "GABIM: " + ex.GetBaseException().Message; }
-            finally { _sheetsOut.IsEnabled = true; }
+            finally { Footer(); }
         }
         SavedThen("eksportit", Go);
     }

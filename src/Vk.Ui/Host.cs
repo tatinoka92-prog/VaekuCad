@@ -18,6 +18,9 @@ public static class Host
     /// <summary>Drita e parë lart djathtas: te pluginu Claude, te Vaeku Studio AutoCAD-i. Thirret çdo 2 s: duhet të jetë e shpejtë.</summary>
     public static Func<(bool On, string Text, string Tip)> Link { get; set; } = () => (false, "", "");
 
+    /// <summary>Program më vete (Vaeku Studio): fletët dalin në skedar dhe AutoCAD-i është me dëshirë.</summary>
+    public static bool Standalone => Name != "AutoCAD";
+
     /// <summary>Si ngarkohet projekti në këtë program (për mesazhet).</summary>
     public static string LoadHint { get; set; } = "VKIMPORT / VKMIDAS";
 

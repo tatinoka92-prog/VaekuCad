@@ -72,6 +72,8 @@ public sealed class RulesWindow : Window
     {
         Title = Host.Name == "AutoCAD" ? "VAEKU – Rregullat konstruktive" : $"{Host.Name} – Rregullat konstruktive";
         Icon = Icons.Get(Icons.Rules, 32);
+        Ui.Theme(this);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");
         Width = Math.Min(1480, SystemParameters.WorkArea.Width * 0.94);
         Height = Math.Min(900, SystemParameters.WorkArea.Height * 0.92);
         MinWidth = 1000; MinHeight = 560;
@@ -588,13 +590,13 @@ public sealed class RulesWindow : Window
         void I(string h, Func<Task<string>> go) { var i = new MenuItem { Header = h }; i.Click += async (_, _) => await Run("duke ndërtuar fletën…", go); m.Items.Add(i); }
         var r = _r.Copy(); var info = Session.Project?.Info;
         SheetPack Make() => RuleSheet.Pack(r, info);
-        if (Host.DrawPack is { } draw)
-        {
-            I("Vizato në AutoCAD", async () => await draw(await Task.Run(Make), false));
-            I("Vizato në AutoCAD me layout", async () => await draw(await Task.Run(Make), true));
-        }
         if (Host.SavePack is { } save)
             foreach (var ext in new[] { "dwg", "dxf", "pdf" }) I(ext.ToUpperInvariant() + "…", () => save(this, "RREGULLAT", ext, Make));
+        if (Host.DrawPack is { } draw)
+        {
+            I("Vizato në AutoCAD-in e hapur", async () => await draw(await Task.Run(Make), false));
+            I("Vizato në AutoCAD-in e hapur, me layout", async () => await draw(await Task.Run(Make), true));
+        }
         m.IsOpen = true;
     }
 

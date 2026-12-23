@@ -42,19 +42,42 @@ static class Ui
 
     public static System.Windows.Shapes.Ellipse Dot(Color c, double d = 9) => new() { Width = d, Height = d, Fill = B(c), VerticalAlignment = VerticalAlignment.Center };
 
+    static Style? _btn;
+
+    /// <summary>
+    /// Pamja e butonave të një dritareje: kalimi i mausit dhe shtypja vetëm e errësojnë pak ngjyrën e butonit. Stili i Windows-it e
+    /// bënte blu të hapur, dhe teksti i bardhë i butonave të kuq nuk lexohej.
+    /// </summary>
+    public static void Theme(Window w) => w.Resources[typeof(Button)] = _btn ??= (Style)System.Windows.Markup.XamlReader.Parse("""
+        <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+          <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="2" SnapsToDevicePixels="True">
+                <Grid>
+                  <Border x:Name="h" Background="Black" Opacity="0" IsHitTestVisible="False"/>
+                  <ContentPresenter x:Name="c" Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="h" Property="Opacity" Value="0.07"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="h" Property="Opacity" Value="0.16"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value></Setter>
+        </Style>
+        """);
+
     /// <summary>Buton i sheshtë me kornizë të hollë (mockup: "Kthe automatikun", "Ruaj ndryshimet").</summary>
     public static Button Flat(string s, bool primary = false, bool outlineRed = false)
     {
-        var b = new Button
+        return new Button
         {
             Content = s, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(4, 0, 4, 0), Cursor = Cursors.Hand,
             Background = primary ? B(Red) : Brushes.White, Foreground = primary ? Brushes.White : B(outlineRed ? Red : Ink),
             BorderBrush = B(primary || outlineRed ? Red : Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1),
             FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center,
         };
-        // butoni i kuq i fikur merr sfond gri nga Windows-i: teksti i bardhë nuk do të lexohej
-        if (primary) b.IsEnabledChanged += (_, _) => b.Foreground = b.IsEnabled ? Brushes.White : B(Grey);
-        return b;
     }
 
     /// <summary>Karta e bardhë me titull majtas dhe shënim djathtas.</summary>

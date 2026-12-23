@@ -27,11 +27,12 @@ public sealed class DesignPickWindow : Window
     public DesignPickWindow(IReadOnlyList<ComponentItem> items, string kind, ComponentItem? current, bool layouts, bool export = false)
     {
         bool col = kind == Components.Columns;
-        Title = export ? "Eksporto fletët" : "Design → AutoCAD";
+        Title = export ? "Cilat fletë eksportohen?" : "Design → AutoCAD";
         Width = 420; Height = 560; MinWidth = 340; MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Ui.B(Ui.Paper);
         ShowInTaskbar = false;
+        Ui.Theme(this);
         _layouts.IsChecked = layouts;
 
         var root = new DockPanel { Margin = new Thickness(14) };

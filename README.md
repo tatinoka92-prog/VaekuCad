@@ -56,9 +56,14 @@ dotnet test  tests\Vk.Core.Tests -c Release
 
 ## Vaeku Studio (programi më vete)
 
-`VaekuStudio.exe` punon pa AutoCAD: hap projektin, tregon dritaret e armimit dhe nxjerr fletët. Vjen brenda bundle-it
-(`Contents\Studio`, komanda **VKSTUDIO**) dhe si `VaekuStudio.zip` te Releases → latest. Do .NET 8 Desktop Runtime, që
-instalohet me AutoCAD 2025.
+Programi kryesor: punon pa AutoCAD, hap projektin, tregon dritaret e armimit dhe nxjerr fletët në DWG, DXF ose PDF.
+Instalimi dhe përditësimi, në PowerShell (del ikona "Vaeku Studio" në desktop; nuk do as AutoCAD, as .NET të instaluar):
+
+```powershell
+irm https://raw.githubusercontent.com/tatinoka92-prog/VaekuCad/main/studio.ps1 | iex
+```
+
+I njëjti program vjen si `VaekuStudio.zip` te Releases → latest dhe brenda pluginit (`Contents\Studio`, komanda **VKSTUDIO**).
 
 | Pjesa | Çfarë bën |
 |---|---|
@@ -68,11 +73,15 @@ instalohet me AutoCAD 2025.
 | Eksporto | DWG, DXF ose PDF, për një lloj fletësh ose për të gjithë projektin në një skedar |
 | Biblioteka e armimit | Modelet e stafave dhe hekurave me figurë, vendosje dhe llogaritje (më poshtë); punon edhe pa projekt |
 | Rregullat konstruktive | Rregullat EC2/EC8 dhe të studios me vlerat që ndryshohen (më poshtë); punon edhe pa projekt |
-| Vizato në AutoCAD | Fletët shkojnë në vizatimin e hapur, përmes pluginit (drita "AutoCAD i lidhur") |
+| Vizato në AutoCAD-in e hapur | Me dëshirë: fletët shkojnë direkt në vizatim, përmes pluginit (drita "AutoCAD i lidhur") |
 
 Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--biblioteka] [--rregullat] [--prova dosja]`.
 `--prova` hap projektet demo, ruan pamjet e dritareve si PNG, eksporton gjithçka dhe del me 0 ose 1; e përdor CI-ja, dhe
 pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova).
+
+**Prova si përdorues** (`prova/`, workflow "Prova si përdorues"): pas çdo ndërtimi, pesë Windows të pastër e instalojnë
+programin nga interneti dhe e përdorin me maus dhe tastierë: ndryshojnë armimin, zvarritin blloqe, ruajnë, mbyllin e rihapin
+projektin, eksportojnë me dialogun e Windows-it. Raporti dhe pamja e ekranit pas çdo hapi: [Releases → prova-ui](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova-ui).
 
 ## Biblioteka e armimit (Vaeku Studio, `VKBIBLIOTEKA`)
 

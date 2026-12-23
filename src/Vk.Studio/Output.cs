@@ -23,7 +23,7 @@ static class Output
 
     public static (bool On, string Text, string Tip) Link() => _cadUp
         ? (true, "AutoCAD i lidhur", "AutoCAD-i me pluginun VaekuCad është hapur: fletët dërgohen direkt në vizatim.")
-        : (false, "AutoCAD i palidhur", "Hape AutoCAD-in me pluginun VaekuCad për t'i dërguar fletët direkt. DWG, DXF dhe PDF dalin edhe pa AutoCAD.");
+        : (false, "AutoCAD (me dëshirë)", "Nuk duhet për punën: DWG, DXF dhe PDF dalin pa AutoCAD. Kur AutoCAD-i me pluginun VaekuCad është i hapur, fletët mund të shkojnë direkt në vizatim.");
 
     static List<SheetPack> Build(IReadOnlyList<SheetKind> kinds, ICollection<string>? only, List<string> log)
     {

@@ -3,7 +3,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$Out,      # dosja e raportit
   [string]$Json = '',                              # vk_cad.json i një projekti (prova e ruajtjes dhe e rihapjes)
-  [string]$Vetem = ''                              # regex: vetëm këto pjesë
+  [string]$Pjesa = ''                              # vetëm kjo pjesë: kolonat, muret, eksporti, projekti, mjetet
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing, WindowsBase
@@ -33,8 +33,9 @@ public static class Inp {
 [void][Inp]::SetProcessDPIAware()
 $A = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $CT = [System.Windows.Automation.ControlType]
 New-Item -ItemType Directory -Force $Out | Out-Null
-$script:rep = New-Object System.Collections.Generic.List[string]; $script:bad = 0; $script:n = 0; $script:p = $null
+$script:rep = New-Object System.Collections.Generic.List[string]; $script:bad = 0; $script:n = 0; $script:p = $null; $script:only = $Pjesa
 
+function Pjesa([string]$x) { -not $script:only -or $script:only -eq $x }
 function Say([string]$s) { $script:rep.Add($s); Write-Host $s; [IO.File]::WriteAllLines("$Out\raporti.txt", $script:rep, (New-Object Text.UTF8Encoding $true)) }
 
 function Shot([string]$name) {
@@ -101,7 +102,6 @@ function Front($w) { [void][Inp]::SetForegroundWindow([IntPtr]$w.Current.NativeW
 function CloseWin($w) { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Start-Sleep -Milliseconds 500 }
 
 function Step([string]$name, [scriptblock]$do) {
-  if ($Vetem -and $name -notmatch $Vetem) { return }
   $script:n++; $sw = [Diagnostics.Stopwatch]::StartNew()
   try { $r = & $do; $ok = $true } catch { $r = "$($_.Exception.Message)  [rreshti $($_.InvocationInfo.ScriptLineNumber)]"; $ok = $false; $script:bad++ }
   $txt = (@($r) | Where-Object { $_ -is [string] }) -join ' · '

@@ -27,7 +27,7 @@ public static class Demo
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
         {
-            Name = "DEMO", Object = "NDËRTESË BANIMI 7 KATE – PROVË E PLUGINIT", Location = "Tiranë",
+            Name = "DEMO", Object = "NDËRTESË BANIMI 7 KATE – PROVË", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
         double[] gx = { 0, 6000, 12000, 18000 }, gy = { 0, 5500, 11000 };
@@ -91,7 +91,7 @@ public static class Demo
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
         {
-            Name = "DEMO-K", Object = "MODELET E KOLONAVE – PROVË E PLUGINIT", Location = "Tiranë",
+            Name = "DEMO-K", Object = "MODELET E KOLONAVE – PROVË", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
         double[] gx = { 0, 7000, 14000, 21000 }, gy = { 0, 6000, 12000, 18000, 24000, 30000, 36000, 42000 };
@@ -642,7 +642,7 @@ public static class Demo
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
         {
-            Name = "DEMO-TG", Object = "TRA I GJATË – PROVË E PLUGINIT", Location = "Tiranë",
+            Name = "DEMO-TG", Object = "TRA I GJATË – PROVË", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
         var gx = Enumerable.Range(0, spans + 1).Select(i => i * 6000.0).ToArray();
@@ -691,7 +691,7 @@ public static class Demo
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
         {
-            Name = "DEMO-T", Object = "MODELET E TRARËVE – PROVË E PLUGINIT", Location = "Tiranë",
+            Name = "DEMO-T", Object = "MODELET E TRARËVE – PROVË", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
         double[] gx = { 0, 6000, 11000, 15500, 21000, 27500 }, gy = { 0, 5500, 11000, 16500 };
@@ -765,7 +765,7 @@ public static class Demo
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
         {
-            Name = "DEMO-TK", Object = "TRARË NË KUOTA TË NDRYSHME DHE NË PJERRËSI – PROVË E PLUGINIT", Location = "Tiranë",
+            Name = "DEMO-TK", Object = "TRARË NË KUOTA TË NDRYSHME DHE NË PJERRËSI – PROVË", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
         double[] gx = { 0, 6000, 11000, 16000, 22000 }, gy = { 0, 5000, 10000, 15000, 20000, 25000, 30000, 35000 };
@@ -879,7 +879,7 @@ public static class Demo
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
         {
-            Name = "DEMO-MT", Object = "KOLONA DHE MURE MBI TRA – PROVË E PLUGINIT", Location = "Tiranë",
+            Name = "DEMO-MT", Object = "KOLONA DHE MURE MBI TRA – PROVË", Location = "Tiranë",
             Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
         };
         double[] gx = { 0, 6000, 11000, 16000 }, gy = { 0, 5000, 10000 };

@@ -80,6 +80,11 @@ jobs:
           New-Item -ItemType Directory -Force $s, "$b/Contents/Studio" | Out-Null
           Copy-Item "src/Vk.Studio/bin/Release/net8.0-windows/*" $s -Recurse -Exclude *.pdb
           Copy-Item "$s/*" "$b/Contents/Studio" -Recurse
+          # programi më vete e ka .NET-in brenda: punon edhe në një kompjuter pa AutoCAD
+          Remove-Item $s -Recurse -Force
+          dotnet publish src/Vk.Studio/Vk.Studio.csproj -c Release -r win-x64 --self-contained true -p:DebugType=none -o $s
+          if ($LASTEXITCODE -ne 0) { throw "publikimi i Vaeku Studio dështoi" }
+          if (-not (Test-Path "$s/coreclr.dll") -or -not (Test-Path "$s/PresentationFramework.dll")) { throw "Vaeku Studio pa .NET brenda" }
           foreach ($f in "Contents/VaekuCad.dll", "Contents/Vk.Core.dll", "Contents/Vk.Ui.dll", "Contents/VkMcp.exe", "Contents/Studio/VaekuStudio.exe", "Contents/Studio/ACadSharp.dll") {
             if (-not (Test-Path "$b/$f")) { throw "Mungon te paketa: $f" }
           }
@@ -98,6 +103,6 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest out/VaekuCad.bundle.zip out/VaekuStudio.zip --prerelease --target "$GITHUB_SHA" \
-            --title "VAEKU Armimi – versioni i fundit" \
-            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Instalimi: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025. Vaeku Studio është brenda paketës (komanda VKSTUDIO) dhe më vete te VaekuStudio.zip."
+            --title "Vaeku Studio – versioni i fundit" \
+            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Vaeku Studio (programi më vete): VaekuStudio.zip, ose studio.ps1 te README. Pluginu i AutoCAD-it: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025."
           gh release edit latest --draft=false

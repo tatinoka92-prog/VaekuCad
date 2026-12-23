@@ -38,7 +38,9 @@ sealed class MainWindow : Window
     public MainWindow()
     {
         Title = Program.Name;
-        Icon = Icons.Get(Icons.Column, 32);
+        // ikona e dritares = ikona e programit (vaeku.ico)
+        Ui.Theme(this);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");
         Width = Math.Min(1280, SystemParameters.WorkArea.Width * 0.9);
         Height = Math.Min(820, SystemParameters.WorkArea.Height * 0.9);
         MinWidth = 900; MinHeight = 560;
@@ -202,14 +204,14 @@ sealed class MainWindow : Window
     void Lights()
     {
         _lights.Children.Clear();
-        void L((bool On, string Text, string Tip) l)
+        void L((bool On, string Text, string Tip) l, bool optional = false)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = l.Tip };
-            p.Children.Add(Ui.Dot(l.On ? Ui.Green : Ui.Red, 8));
+            p.Children.Add(Ui.Dot(l.On ? Ui.Green : optional ? Ui.Grey : Ui.Red, 8));
             p.Children.Add(Ui.T(l.Text, 12, false, l.On ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
             _lights.Children.Add(p);
         }
-        L(Output.Link());
+        L(Output.Link(), optional: true);
         L((Session.MidasRaw is not null, "MIDAS", Session.MidasRaw ?? "Pa të dhëna nga MIDAS"));
         L((Session.RevitJson is not null, "Revit", Session.RevitJson ?? "Pa vk_cad.json nga Revit"));
     }
@@ -302,12 +304,12 @@ sealed class MainWindow : Window
             i.Click += async (_, _) => await Run("EKSPORTI", "duke ndërtuar fletët…", go);
             m.Items.Add(i);
         }
-        I("Vizato në AutoCAD-in e hapur", "Fletët shkojnë direkt në vizatimin aktiv (pluginu VaekuCad).", () => Output.ToCad(kinds, null, false));
-        I("Vizato në AutoCAD me layout për çdo fletë", null, () => Output.ToCad(kinds, null, true));
-        m.Items.Add(new Separator());
         I("DWG…", "Elementet në përmasa reale, prerjet në shkallë; një layout për çdo fletë.", () => Output.AskFile(this, kinds, null, "dwg", Say));
         I("DXF…", "Si DWG, për programet që lexojnë DXF.", () => Output.AskFile(this, kinds, null, "dxf", Say));
         I("PDF…", "Një faqe për çdo fletë, në madhësinë e letrës.", () => Output.AskFile(this, kinds, null, "pdf", Say));
+        m.Items.Add(new Separator());
+        I("Vizato në AutoCAD-in e hapur", "Me dëshirë: fletët shkojnë direkt në vizatimin aktiv, kur AutoCAD-i ka pluginun VaekuCad.", () => Output.ToCad(kinds, null, false));
+        I("Vizato në AutoCAD-in e hapur, me layout për çdo fletë", null, () => Output.ToCad(kinds, null, true));
         m.IsOpen = true;
     }
 

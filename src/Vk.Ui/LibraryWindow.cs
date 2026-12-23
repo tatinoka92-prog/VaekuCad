@@ -62,6 +62,8 @@ public sealed class LibraryWindow : Window
     {
         Title = Host.Name == "AutoCAD" ? "VAEKU – Biblioteka e armimit" : $"{Host.Name} – Biblioteka e armimit";
         Icon = Icons.Get(Icons.Library, 32);
+        Ui.Theme(this);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");
         Width = Math.Min(1560, SystemParameters.WorkArea.Width * 0.94);
         Height = Math.Min(920, SystemParameters.WorkArea.Height * 0.92);
         MinWidth = 960; MinHeight = 560;
@@ -404,13 +406,13 @@ public sealed class LibraryWindow : Window
             if (all) m.Items.Add(new Separator());
             Head(all ? $"Gjithë biblioteka ({LibCatalog.All.Count} fletë)" : $"Vetëm {e.Id}");
             Func<SheetPack> make = Maker(all ? LibCatalog.All : new[] { e });
-            if (Host.DrawPack is { } draw)
-            {
-                I("Vizato në AutoCAD", async () => await draw(await Task.Run(make), false));
-                I("Vizato në AutoCAD me layout", async () => await draw(await Task.Run(make), true));
-            }
             if (Host.SavePack is { } save)
                 foreach (var ext in new[] { "dwg", "dxf", "pdf" }) I(ext.ToUpperInvariant() + "…", () => save(this, all ? "BIBLIOTEKA" : e.Id, ext, make));
+            if (Host.DrawPack is { } draw)
+            {
+                I("Vizato në AutoCAD-in e hapur", async () => await draw(await Task.Run(make), false));
+                I("Vizato në AutoCAD-in e hapur, me layout", async () => await draw(await Task.Run(make), true));
+            }
         }
         m.IsOpen = true;
     }
