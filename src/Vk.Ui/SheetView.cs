@@ -250,8 +250,8 @@ public sealed class SheetScene
         lock (_gBlocks) foreach (var k in _gBlocks.Keys.Where(k => k.Item1.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList()) _gBlocks.Remove(k);
     }
 
-    /// <summary>Trashësia minimale e vijës për zmadhimin (px/mm): ≥ 1 piksel, në hapa ×2 që grupet të ripërdoren.</summary>
-    public static double MinW(double zoom) => Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(1.0 / Math.Max(zoom, 1e-3)))), 1.0 / 64, 8);
+    /// <summary>Trashësia minimale e vijës për zmadhimin (px/mm): rreth 1 piksel (0.84–1.19), në hapa ×√2 që grupet të ripërdoren.</summary>
+    public static double MinW(double zoom) => Math.Clamp(Math.Pow(2, Math.Round(2 * Math.Log2(1.0 / Math.Max(zoom, 1e-3))) / 2), 1.0 / 64, 8);
 }
 
 /// <summary>

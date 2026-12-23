@@ -210,17 +210,23 @@ public sealed class LibraryWindow : Window
 
     // ================================================================= lista
 
-    /// <summary>Çdo fjalë e kërkimit duhet të gjendet te emri, kodi, grupi, përdorimi ose vendosja (pa dallim ë/e, ç/c).</summary>
+    /// <summary>
+    /// Çdo fjalë e kërkimit duhet të gjendet te kodi, emri, grupi ose përdorimi; kur asnjë model nuk e ka aty, kërkohet edhe te
+    /// "ku përdoret" dhe "si vendoset" (pa dallim ë/e, ç/c).
+    /// </summary>
     void Filter()
     {
         var words = Plain(_search.Text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var (e, box, _, _) in _rows)
+        bool In(LibEntry e, bool full)
         {
-            string all = Plain($"{e.Id} {e.Name} {e.Group} {UseShort(e.Use)} {e.ShapeCode} {string.Join(' ', e.Where)} {string.Join(' ', e.Place)}");
-            box.Visibility = words.All(all.Contains) ? Visibility.Visible : Visibility.Collapsed;
+            string all = Plain($"{e.Id} {e.Name} {e.Group} {UseShort(e.Use)}" + (full ? $" {e.ShapeCode} {string.Join(' ', e.Where)} {string.Join(' ', e.Place)}" : ""));
+            return words.All(all.Contains);
         }
+        bool deep = !_rows.Any(r => In(r.E, false));
+        foreach (var r in _rows) r.Box.Visibility = In(r.E, deep) ? Visibility.Visible : Visibility.Collapsed;
         foreach (var g in _rows.GroupBy(r => r.Head)) g.Key.Visibility = g.Any(r => r.Box.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
         var seen = _rows.Where(r => r.Box.Visibility == Visibility.Visible).ToList();
+        // modeli i zgjedhur mbetet kur është në listë; përndryshe zgjidhet i pari
         if (words.Length > 0 && seen.Count > 0 && seen.All(r => r.E != _e)) Select(seen[0].E);
         if (words.Length > 0) _status.Text = seen.Count == 0 ? $"Asnjë model për \"{_search.Text}\"." : $"{seen.Count} modele për \"{_search.Text}\".";
     }
@@ -428,6 +434,8 @@ public sealed class LibraryWindow : Window
 
     internal bool Idle => _shown == _ask && _e is not null && !_delay.IsEnabled && _rows.All(r => r.Pic.Source is not null);
     internal string VerdictText => _verdict.Text;
+    internal string Id => _e?.Id ?? "";
+    internal void ShowFigure() { if (_sheet.Scene?.Boxes.TryGetValue("figura", out var b) == true) _sheet.FitBox(b); }
     internal void Find(string text) => _search.Text = text;
     /// <summary>Vendos një vlerë si përdoruesi (mm, kN …) dhe rillogarit.</summary>
     internal void Set(string key, double v)

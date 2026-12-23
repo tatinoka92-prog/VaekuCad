@@ -75,7 +75,7 @@ pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuC
 
 ## Biblioteka e armimit (Vaeku Studio, `VKBIBLIOTEKA`)
 
-43 modele, me të 23 llojet e stafave të Eurokodit ([STAFAT_EUROKODI.md](docs/STAFAT_EUROKODI.md)):
+50 modele (43 që përdoren dhe 7 vetëm për njohje), me të 23 llojet e stafave të Eurokodit ([STAFAT_EUROKODI.md](docs/STAFAT_EUROKODI.md)):
 
 | Grupi | Modelet |
 |---|---|

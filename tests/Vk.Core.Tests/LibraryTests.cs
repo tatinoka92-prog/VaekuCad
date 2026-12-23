@@ -131,7 +131,10 @@ public class LibraryTests
     {
         var e = LibCatalog.Find("KS-02")!;
         Assert.True(e.Build().Ok);
-        Assert.False(e.Build(new Dictionary<string, double> { ["N"] = 6000 }).Ok);
+        var r = e.Build(new Dictionary<string, double> { ["N"] = 6000 });
+        Assert.False(r.Ok);
+        // σcp > fcd: rezistenca në prerje është 0, jo negative
+        Assert.All(r.Lines.Where(l => l.Text.StartsWith("VRd")), l => Assert.StartsWith("0 ", l.Result));
     }
 
     [Fact]

@@ -315,7 +315,7 @@ public static class Capacity
         double d = depth - cover - dst - dbL / 2, z = 0.9 * d;
         double asw = ColumnDesign.Legs(hoops, u) * Urim.Area(dst);
         double sigma = nKn * 1000 / s.Area, fcd = r.Fcd;
-        double acw = sigma <= 0 ? 1 : sigma <= 0.25 * fcd ? 1 + sigma / fcd : sigma <= 0.5 * fcd ? 1.25 : 2.5 * (1 - sigma / fcd);
+        double acw = sigma <= 0 ? 1 : sigma <= 0.25 * fcd ? 1 + sigma / fcd : sigma <= 0.5 * fcd ? 1.25 : Math.Max(0, 2.5 * (1 - sigma / fcd));   // σcp ≥ fcd: betoni s'ka më rezervë, VRd = 0
         double nu1 = 0.6 * (1 - r.Fck / 250);
         double cot = 2.5;
         double VMax(double ct) => acw * bw * z * nu1 * fcd / (ct + 1 / ct) / 1000;

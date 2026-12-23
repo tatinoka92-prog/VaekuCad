@@ -97,8 +97,13 @@ static class Prova
                 lib.Set("N", 6000);
                 await Lib("nuk_kalon");
                 if (!lib.VerdictText.StartsWith("NUK KALON")) Fail("biblioteka: KS-02 me NEd = 6000 kN duhej të mos kalonte");
-                lib.Find("nyje");
+                lib.Find("stafa horizontale nyje");
                 await Lib("kerkimi");
+                if (lib.Id != "NY-01") Fail($"biblioteka: kërkimi i nyjes zgjodhi {lib.Id}");
+                lib.Find("jo 90");
+                if (!await Until(() => lib.Idle, 60)) Fail("biblioteka L jo 90°: nuk mbaroi");
+                lib.ShowFigure();
+                await Lib("figura");
                 lib.Close();
                 foreach (var ext in new[] { "dwg", "dxf", "pdf" })
                 {
