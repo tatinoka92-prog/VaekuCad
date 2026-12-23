@@ -52,6 +52,8 @@ static class Ui
             BorderBrush = B(primary || outlineRed ? Red : Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1),
             FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center,
         };
+        // butoni i kuq i fikur merr sfond gri nga Windows-i: teksti i bardhë nuk do të lexohej
+        if (primary) b.IsEnabledChanged += (_, _) => b.Foreground = b.IsEnabled ? Brushes.White : B(Grey);
         return b;
     }
 

@@ -103,7 +103,7 @@ public sealed class RulesWindow : Window
         Closing += (_, e) =>
         {
             if (_closeOk || Changed == 0) return;
-            e.Cancel = MessageBox.Show(this, $"{Changed} vlera të ndryshuara nuk janë zbatuar ose ruajtur. Të mbyllet dritarja pa to?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes;
+            e.Cancel = MessageBox.Show(this, $"{Many(Changed)}, ende pa u zbatuar ose ruajtur. Të mbyllet dritarja pa to?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes;
         };
         PreviewKeyDown += (_, k) => { if (k.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { _search.Focus(); _search.SelectAll(); k.Handled = true; } };
         Load();
@@ -198,6 +198,7 @@ public sealed class RulesWindow : Window
 
     // ================================================================= gjendja
 
+    static string Many(int n) => n == 1 ? "1 vlerë e ndryshuar" : $"{n} vlera të ndryshuara";
     int Changed => RuleBook.Fields.Count(f => !f.Same(_r, _was));
 
     /// <summary>Rregullat që vlejnë tani: ato të projektit të hapur, ose të studios.</summary>
@@ -268,7 +269,7 @@ public sealed class RulesWindow : Window
             if (all && x.Group != g) { g = x.Group; _rows.Children.Add(Ui.T(g, 12, true, Ui.Sub, new Thickness(20, 12, 10, 4))); }
             _lines.Add(Row(x));
         }
-        _sub.Text = list.Count == 0 ? "Asnjë rregull." : $"{list.Count} rregulla, {(Eff(_r).Class == Ductility.DCH ? "DCH" : "DCM")}. Kliko një rregull për vlerat dhe elementet.";
+        _sub.Text = list.Count == 0 ? "Asnjë rregull." : $"{(list.Count == 1 ? "1 rregull" : $"{list.Count} rregulla")}, {(Eff(_r).Class == Ductility.DCH ? "DCH" : "DCM")}. Kliko një rregull për vlerat dhe elementet.";
         foreach (var (k, v) in _groupBox)
         {
             bool on = !all && k == _group;
@@ -313,8 +314,8 @@ public sealed class RulesWindow : Window
             p.Children.Add(Ui.Dot(c, 8)); p.Children.Add(Ui.T(s, 12, false, Ui.Ink, new Thickness(6, 0, 0, 0)));
             l.State.Children.Add(p);
         }
-        if (r.Fails.Count > 0) Add(Ui.Red, $"{r.Fails.Count} nga {r.Count} jo");
-        else if (r.Count > 0) Add(Ui.Green, $"{r.Count} kalojnë");
+        if (r.Fails.Count > 0) Add(Ui.Red, r.Count == 1 ? "nuk kalon" : $"{r.Fails.Count} nga {r.Count} jo");
+        else if (r.Count > 0) Add(Ui.Green, r.Count == 1 ? "kalon" : $"{r.Count} kalojnë");
         else l.State.Children.Add(Ui.T(l.Rule.How switch { RuleHow.Checked => "kontrollohet", RuleHow.Applied => "zbatohet", _ => "kontrolloje vetë" }, 11.5, false, l.Rule.How == RuleHow.Manual ? Ui.Orange : Ui.Sub));
     }
 
@@ -348,8 +349,8 @@ public sealed class RulesWindow : Window
         _apply.IsEnabled = !_busy && Session.Project is not null && n > 0;
         _studio.IsEnabled = !_busy && (n > 0 || std > 0);
         if (_busy) return;
-        string own = std == 0 ? "Vlerat e paracaktuara VAEKU." : $"{std} vlera ndryshe nga ato VAEKU.";
-        _status.Text = n > 0 ? $"{n} vlera të ndryshuara, ende pa u zbatuar." : _note.Length > 0 ? _note : own + (Session.Project is null ? " Pa projekt të hapur: ndryshimet ruhen si rregulla të studios." : "");
+        string own = std == 0 ? "Vlerat e paracaktuara VAEKU." : (std == 1 ? "1 vlerë ndryshe nga ajo VAEKU." : $"{std} vlera ndryshe nga ato VAEKU.");
+        _status.Text = n > 0 ? $"{Many(n)}, ende pa u zbatuar." : _note.Length > 0 ? _note : own + (Session.Project is null ? " Pa projekt të hapur: ndryshimet ruhen si rregulla të studios." : "");
     }
     string _note = "";
 
@@ -425,9 +426,9 @@ public sealed class RulesWindow : Window
         var r = _res.GetValueOrDefault(x.Id) ?? RuleResult.None;
         bool can = x.Checks.Length > 0 || x.Model is not null;
         _cFails.Visibility = can && Session.Project is not null ? Visibility.Visible : Visibility.Collapsed;
-        _failsRight.Text = r.Count > 0 ? $"{r.Count} elemente" : "";
+        _failsRight.Text = r.Count > 1 ? $"{r.Count} elemente" : "";
         if (r.Count == 0) { _fails.Children.Add(Wrap("Asnjë element i projektit nuk e ka këtë kontroll.", 12, false, Ui.Sub)); return; }
-        if (r.Fails.Count == 0) { _fails.Children.Add(Wrap("Të gjitha e plotësojnë.", 12, true, Ui.Green)); return; }
+        if (r.Fails.Count == 0) { _fails.Children.Add(Wrap(r.Count == 1 ? "E plotëson." : "Të gjitha e plotësojnë.", 12, true, Ui.Green)); return; }
         const int max = 14;
         var by = r.Fails.GroupBy(f => (f.Cat, f.Mark)).ToList();
         foreach (var g in by.Take(max))
@@ -576,7 +577,7 @@ public sealed class RulesWindow : Window
         ComponentWindow.RefreshAll();
         Results(); Fails();
         int now = Session.Checks.Count(c => c.Status == Status.Fail);
-        return $"{n} vlera u zbatuan" + (Session.Folder is null ? " (demo: vetëm në këtë sesion)" : " dhe u ruajtën pranë projektit") + $". Elemente që nuk kalojnë: {before} → {now}.";
+        return (n == 1 ? "Vlera e re u zbatua" : $"{n} vlera u zbatuan") + (Session.Folder is null ? " (demo: vetëm në këtë sesion)" : " te projekti dhe u ruajtën pranë tij") + $". Elemente që nuk kalojnë: {before} → {now}.";
     });
 
     void OutMenu()

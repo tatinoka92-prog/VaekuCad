@@ -23,6 +23,7 @@ public static partial class RuleBook
             Fields = new[] { F.Pick("Concrete", "Klasa e betonit", Concretes) }, How = RuleHow.Checked,
             Shown = r => $"{r.Concrete ?? "nga projekti"}  (≥ {(Dch(r) ? "C20/25" : "C16/20")})",
             Bad = r => If(r.Concrete is not null && r.Fck < (Dch(r) ? 20 : 16), $"nën {(Dch(r) ? "C20/25" : "C16/20")}"),
+            Model = (_, r) => One(r.Fck < (Dch(r) ? 20 : 16) ? r.Concrete ?? "?" : null),
         };
         yield return new()
         {
@@ -30,7 +31,7 @@ public static partial class RuleBook
             Text = "Në zonat kritike çelik i klasës B ose C (EC2 Aneksi C) në DCM, vetëm klasa C në DCH; shufra me brinjë. Me klasën B, μφ rritet 1.5 herë.",
             Fields = new[] { F.Pick("Steel", "Klasa e çelikut", ("nga projekti", null), ("B500C", "B500C"), ("B500B", "B500B"), ("B500A", "B500A"), ("B450C", "B450C"), ("B400C", "B400C")) },
             How = RuleHow.Checked,
-            Bad = r => r.Steel is null ? null : If(r.Steel.EndsWith("A"), "klasa A nuk lejohet në zonat kritike") ?? If(Dch(r) && r.SteelClassB, "DCH kërkon klasën C"),
+            Bad = SteelBad, Model = (_, r) => One(SteelBad(r)),
         };
         yield return new()
         {
@@ -60,6 +61,11 @@ public static partial class RuleBook
             Shown = r => $"ag = {Num.F(r.SeismicAg)}g, toka {r.GroundType}, S = {Num.F(r.SoilS)}",
         };
     }
+
+    static string? SteelBad(Urim r) => r.Steel is null ? null
+        : If(r.Steel.Trim().EndsWith("A", StringComparison.OrdinalIgnoreCase), "klasa A nuk lejohet në zonat kritike") ?? If(Dch(r) && r.SteelClassB, "DCH kërkon klasën C");
+    /// <summary>Rregull i gjithë projektit (materiali), jo i një elementi.</summary>
+    static RuleResult One(string? bad) => new(1, bad is null ? Array.Empty<RuleFail>() : new[] { new RuleFail(Cat.Other, "Projekti", "", bad) });
 
     static IEnumerable<RuleItem> BarRules()
     {
@@ -108,11 +114,11 @@ public static partial class RuleBook
         };
         yield return new()
         {
-            Id = "RH-07", Group = Bars, Title = "Grepi i stafës 135°", Clause = "EC8 5.6.1(2)P", How = RuleHow.Checked,
+            Id = "RH-07", Group = Bars, Title = "Grepi i stafës 135°", Clause = "EC8 5.6.1(2)P",
             Text = "Stafat e zonave sizmike mbyllen me grepa 135° dhe krah ≥ 10Ø të stafës pas kthesës.",
             Fields = new[] { F.N("StirrupHookFactor", "Krahu", "Ø", 5, 20), F.Cm("StirrupHookMin", "Krahu më i shkurtër", 5, 20) },
             Shown = r => $"135°, {Num.F(r.StirrupHookFactor)}Ø (Ø{r.StirrupDia}: {Cm(r.StirrupHook(r.StirrupDia))})",
-            Bad = r => If(r.StirrupHookFactor < 10, "krahu < 10Ø"), Models = new[] { "HE-02" }, Checks = new[] { "Stafat të mbyllura" },
+            Bad = r => If(r.StirrupHookFactor < 10, "krahu < 10Ø"), Models = new[] { "HE-02" },
         };
         yield return new()
         {
@@ -208,9 +214,9 @@ public static partial class RuleBook
         yield return K("RK-22", "Hollësia dhe rendi i dytë", "l0 = faktori × lartësia e lirë. Kur λ > 20·A·B·C/√n shtohet M2 me lakimin nominal. Kornizë e lëvizshme: C = 0.7.", "EC2 5.8.3, 5.8.8", r => $"l0 = {Num.F(r.ColumnL0Factor)}·l, φef = {Num.F(r.ColumnPhiEf)}",
             RuleHow.Checked, new[] { F.N("ColumnL0Factor", "l0 / l", "", 0.5, 3), F.N("ColumnPhiEf", "φef", "", 0, 4), F.Flag("ColumnSway", "Kornizë e lëvizshme") },
             r => If(r.ColumnSway && r.ColumnL0Factor <= 1, "kornizë e lëvizshme: l0 > l"), checks: new[] { "Hollësia" });
-        yield return K("RK-23", "Kolona rrethore", "Rrathë të mbyllur me mbivendosje dhe grepa 135°, ose spirale e vazhdueshme me 1.5 spira të sheshta në skaje.", "EC8 5.4.3.2.2(8), EC2 8.5", r => r.Spiral ? "spirale" : "rrathë të mbyllur", RuleHow.Applied,
+        yield return K("RK-23", "Kolona rrethore", "Rrathë të mbyllur me mbivendosje dhe grepa 135°, ose spirale e vazhdueshme me 1.5 spira të sheshta në skaje.", "EC8 5.4.3.2.2(8), EC2 8.5", r => r.Spiral ? "spirale" : "rrathë të mbyllur", RuleHow.Checked,
             new[] { F.Flag("Spiral", "Spirale"), F.N("SpiralEndTurns", "Spira të sheshta në skaj", "", 1, 3) }, models: new[] { "KS-06", "KS-07" }, checks: new[] { "Spirale" });
-        yield return K("RK-24", "Kapiteli", "Shufra të pjerrëta të ankoruara në kolonë dhe stafa me përmasa që ndryshojnë.", "", r => $"Ø{r.CapitalDia}/{Num.F(r.CapitalBarSpacing / 10)}, stafa çdo {Cm(r.CapitalHoopSpacing)}", RuleHow.Applied,
+        yield return K("RK-24", "Kapiteli", "Shufra të pjerrëta të ankoruara në kolonë dhe stafa me përmasa që ndryshojnë.", "", r => $"Ø{r.CapitalDia}/{Num.F(r.CapitalBarSpacing / 10)}, stafa çdo {Cm(r.CapitalHoopSpacing)}", RuleHow.Checked,
             new[] { F.Dia("CapitalDia", "Shufrat"), F.Cm("CapitalBarSpacing", "Hapi i shufrave", 10, 30), F.Cm("CapitalHoopSpacing", "Hapi i stafave", 5, 30) }, models: new[] { "KS-15" }, checks: new[] { "Armimi i kapitelit" });
         yield return K("RK-25", "Kolonat çelik–beton", "Klasa e profilit kur modeli nuk e jep dhe γM0. ρs 0.3% – 6%, δ 0.2 – 0.9, mbulimi i fllanxhës ≥ max(4 cm; b/6).", "EN 1994-1-1 6.7", r => $"{r.ProfileSteel}, γM0 = {Num.F(r.GammaM0)}", RuleHow.Checked,
             new[] { F.Pick("ProfileSteel", "Çeliku i profilit", ("S235", "S235"), ("S275", "S275"), ("S355", "S355"), ("S460", "S460")), F.N("GammaM0", "γM0", "", 1, 1.1) }, checks: new[] { "Mbulimi i betonit mbi profilin", "ρs", "δ", "NEd ≤ Npl" });
