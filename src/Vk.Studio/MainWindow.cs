@@ -23,6 +23,7 @@ sealed class MainWindow : Window
 {
     readonly StackPanel _recents = new();
     readonly StackPanel _sources = new() { Margin = new Thickness(14, 14, 14, 0) };
+    readonly StackPanel _tools = new() { Margin = new Thickness(14, 0, 14, 0) };   // punojnë edhe pa projekt
     readonly StackPanel _lights = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
     readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(Ui.Ink) };
     readonly TextBlock _sub = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(0, 4, 0, 0) };
@@ -100,6 +101,7 @@ sealed class MainWindow : Window
 
         var left = new StackPanel();
         left.Children.Add(_sources);
+        left.Children.Add(_tools);
         left.Children.Add(Ui.T("PROJEKTET E FUNDIT", 11, true, Ui.Sub, new Thickness(18, 20, 14, 6)));
         left.Children.Add(_recents);
         var lb = new Border
@@ -169,6 +171,8 @@ sealed class MainWindow : Window
             m.IsOpen = true;
         };
         _sources.Children.Add(demo);
+        _tools.Children.Add(Ui.T("MJETET", 11, true, Ui.Sub, new Thickness(4, 12, 0, 8)));
+        _tools.Children.Add(Wide(Icons.Library, "Biblioteka e armimit", $"{Vk.Core.Library.LibCatalog.All.Count} modele stafash dhe hekurash: ku, si vendosen, si llogariten", () => LibraryWindow.Show()));
     }
 
     void FillRecents()

@@ -16,6 +16,7 @@ using Vk.Preview;
 //   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
 //   vk-preview prova [--shpejt] <dalja>           prova para testit real: çdo demo i rrotulluar/zhvendosur nëpër të gjitha fletët (prova.txt)
+//   vk-preview biblioteka [KS-02,…] <dalja>       fletët K-BIB të bibliotekës së stafave dhe hekurave
 //   vk-preview redaktori <dalja>                  paleta "Armimi live" (kolonë, tra, mur, soletë, themel; auto dhe me dorë)
 //   vk-preview <vk_cad.json> [--midas <raw>] <dalja>
 //   vk-preview --midas <raw> <dalja>
@@ -45,6 +46,35 @@ var log = new List<string>();
 var rules = Urim.Default;
 
 if (argv.Count >= 2 && argv[0] == "redaktori") return EditorDemo.Run(outDir);
+if (argv.Count >= 2 && argv[0] == "biblioteka")
+{
+    var pick = argv.Count > 2 ? argv[1].Split(',').Select(Vk.Core.Library.LibCatalog.Find).Where(x => x is not null).Select(x => x!) : Vk.Core.Library.LibCatalog.All;
+    foreach (var s in Vk.Core.Library.LibSheet.Pack(pick).Sheets)
+    {
+        File.WriteAllText(Path.Combine(outDir, s.Key + ".svg"), Svg.Render(s.Drawing, s.Format.W, s.Format.H));
+        Console.WriteLine($"{s.Key} {s.Format} {s.Title.Split('\n')[^1]}");
+    }
+    return 0;
+}
+if (argv.Count >= 2 && argv[0] == "figurat")
+{
+    // figurat e vogla të listës së bibliotekës, të gjitha në një fletë
+    var all = new Vk.Core.Drawing.Drawing(); int k = 0;
+    foreach (var e in Vk.Core.Library.LibCatalog.All)
+    {
+        var t = Vk.Core.Library.LibThumb.Of(e); var x = t.Extents;
+        double f = Math.Min(36 / x.W, 26 / x.H);
+        var at = new P2(5 + k % 9 * 45, 250 - k / 9 * 42);
+        foreach (var it in t.Items)
+            if (it is Vk.Core.Drawing.Line l) all.L(at + (l.A - new P2(x.MinX, x.MinY)) * f, at + (l.B - new P2(x.MinX, x.MinY)) * f, l.Layer);
+            else if (it is Vk.Core.Drawing.PLine q) all.Add(q with { Pts = q.Pts.Select(v => at + (v - new P2(x.MinX, x.MinY)) * f).ToList() });
+            else if (it is Vk.Core.Drawing.Circle c) all.Add(c with { C = at + (c.C - new P2(x.MinX, x.MinY)) * f, R = c.R * f });
+        all.T(at + new P2(0, -5), 3, e.Id, Vk.Core.Drawing.Layers.Text);
+        k++;
+    }
+    File.WriteAllText(Path.Combine(outDir, "figurat.svg"), Svg.Render(all, 415, 285));
+    return 0;
+}
 if (argv.Count >= 2 && argv[0] == "prova") return Stress.Run(outDir, quickStress);
 
 VkProject p;

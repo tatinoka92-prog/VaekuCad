@@ -635,7 +635,7 @@ public static class Footings
         if (punch > 1) { fd.Warnings.Add($"Shpimi vEd/vRd = {punch:0.00} > 1: rrit h."); fd.Fail = true; }
 
         // ---- fitilat e kolonës: pjesa e drejtë në themel ≥ lbd në shtypje (EC2 8.4.1(2): kthesat nuk ndihmojnë), σsd = fyd·As,nev/As,vënë
-        var longs = above.SelectMany(x => x.Rebar).Where(x => x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale" or "tjeter")).ToList();
+        var longs = above.SelectMany(x => x.Rebar).Where(x => x.Shape is not ("stafe" or "C" or "kapak" or "rreth" or "spirale" or "tjeter")).ToList();
         double sd = longs.Select(x => x.Dia).DefaultIfEmpty(r.FootStarterDia).Max();
         double ratio = 1;
         if (longs.Count > 0)

@@ -171,7 +171,7 @@ public static class ColumnPanel
             IsRect = st.Sec.IsRect && grid is not null, B = st.Sec.B, H = st.Sec.H, Dia = dia,
             Nb = grid?.Nx ?? 0, Nh = grid?.Ny ?? 0, Count = count, As = area, Rho = st.Sec.Area > 0 ? area / st.Sec.Area : 0,
             AsReq = st.Col.Req?.AsLong ?? 0, Steel = p.Info.Steel ?? "B500C", Outline = st.Sec.Outline,
-            StirrupDia = dst, HookText = $"grepa 135° ({Num.F(r.StirrupHookFactor, "0")}Ø), të mbyllura",
+            StirrupDia = dst, HookText = $"grepa 135° ({Num.F(r.StirrupHookFactor, "0")}Ø)",
             AllHeld = mine.Where(x => x.Name.Contains("mbajtur")).All(x => x.Ok),
             StoreyH = st.Height,
             HasLap = hasLap, LapDia = lapDia, LapAuto = lapAuto, LapLen = lapLen,

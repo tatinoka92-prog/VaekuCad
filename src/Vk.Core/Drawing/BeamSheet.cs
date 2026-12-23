@@ -908,7 +908,7 @@ public static class BeamSheet
     /// <summary>Kolona / muri mbi tra që zë pikën s (±1 mm).</summary>
     internal static Planted? PlantedAt(BeamLine ln, double s) => ln.Planted.FirstOrDefault(z => s >= z.S0 - 1 && s <= z.S1 + 1);
 
-    static bool IsTie(RebarSet x) => x.Shape is "stafe" or "kapak" or "rreth" or "spirale" || x.Part is "LD" or "SS" or "HS" or "H" or "HU";
+    static bool IsTie(RebarSet x) => x.Shape is "stafe" or "C" or "kapak" or "rreth" or "spirale" || x.Part is "LD" or "SS" or "HS" or "H" or "HU";
 
     static P3 Centre(Element e) => e.Cat == Cat.Wall ? (e.P1 + e.P2) * 0.5 : (e.P1.Z <= e.P2.Z ? e.P1 : e.P2);
 

@@ -16,16 +16,46 @@ public sealed record StirrupZones(double Lcr, double SCrit, double SNormal, int 
 /// <summary>
 /// Një stafë e mbyllur në koordinata lokale të kolonës (vija qendrore, pa grepat).
 /// Lap: mbivendosja e skajeve (stafa rrethore); Arcs: pjesët e lakuara (qendra, rrezja) që mbajnë shufrat me lakim.
+/// Open: stafa e hapur C (Urimi: laku i mbyllur rreth dy shufrave nuk përkulet dot) – një krah me grep 135° në të dy skajet;
+/// Corners = skajet e krahut, shufrat në të majtë të drejtimit; Bend = rrezja e grepit rreth shufrës.
 /// </summary>
 public sealed record Hoop(string Kind, IReadOnlyList<P2> Corners, double Lap = 0, double Radius = 0)
 {
     public IReadOnlyList<(P2 C, double R)> Arcs { get; init; } = Array.Empty<(P2, double)>();
     public bool Round => Radius > 0;
+    public bool Open { get; init; }
+    public double Bend { get; init; }
+
+    /// <summary>Stafa C rreth dy shufrave a, b; w = nga qendra e shufrës te vija qendrore e stafës.</summary>
+    public static Hoop Tie(P2 a, P2 b, double w)
+    {
+        var u = (b - a).Unit; var n = u.Perp * w;
+        return new Hoop("C", new[] { a - u * w - n, b + u * w - n }) { Open = true, Bend = w };
+    }
+
+    /// <summary>Vija qendrore e stafës C me grepat: krahu, kthesa 135° rreth secilës shufër dhe krahu i grepit (tail).</summary>
+    public static List<P2> TiePath(P2 p0, P2 p1, double w, double tail)
+    {
+        var u = (p1 - p0).Unit; var n = u.Perp;
+        w = Math.Min(w, (p1 - p0).Len / 2);
+        IEnumerable<P2> Hook(P2 bar, double sg)
+        {
+            // sg = +1: skaji p1 (krahu vjen me u); −1: skaji p0 (pasqyrë)
+            for (int i = 0; i <= 9; i++) { double t = Math.PI * 0.75 * i / 9; yield return bar + (u * (sg * Math.Sin(t)) - n * Math.Cos(t)) * w; }
+            double e = Math.PI * 0.75;
+            yield return bar + (u * (sg * Math.Sin(e)) - n * Math.Cos(e)) * w + (u * (sg * Math.Cos(e)) + n * Math.Sin(e)) * tail;
+        }
+        return Hook(p0 + (u + n) * w, -1).Reverse().Concat(Hook(p1 + (n - u) * w, 1)).ToList();
+    }
+
+    /// <summary>Gjatësia që punon për ngujimin: stafa e mbyllur me gjithë perimetrin, stafa C vetëm me krahun.</summary>
+    public double Confining => Open ? (Corners[1] - Corners[0]).Len : Perimeter;
     public double Perimeter
     {
         get
         {
             if (Round) return 2 * Math.PI * Radius;
+            if (Open) return (Corners[1] - Corners[0]).Len - 2 * Bend + 1.5 * Math.PI * Bend;      // krahu + dy kthesat 135°
             double s = 0; for (int i = 0; i < Corners.Count; i++) s += (Corners[(i + 1) % Corners.Count] - Corners[i]).Len; return s;
         }
     }
@@ -309,7 +339,7 @@ public static class ColumnDesign
         var list = hoops.ToList();
         var outer = list[0].Corners;
         double b0 = outer.Max(p => p.X) - outer.Min(p => p.X), h0 = outer.Max(p => p.Y) - outer.Min(p => p.Y);
-        double vol = list.Sum(x => x.Perimeter) * Urim.Area(dst);
+        double vol = list.Sum(x => x.Confining) * Urim.Area(dst);
         return vol / (b0 * h0 * s) * r.Fyd / r.Fcd;
     }
 
@@ -339,7 +369,7 @@ public static class ColumnDesign
         {
             if (h.Round) { n += 2; continue; }   // rrethi: dy krahë në çdo drejtim
             var c = h.Corners;
-            for (int i = 0; i < c.Count; i++)
+            for (int i = 0; i < (h.Open ? 1 : c.Count); i++)
             {
                 var d = c[(i + 1) % c.Count] - c[i]; if (d.Len < 1) continue;
                 n += Math.Abs(d.Dot(dir)) / d.Len;

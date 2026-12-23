@@ -407,7 +407,7 @@ public static class Checker
                     $"{gap:0} mm", "—", true, ""));
             else
                 ec.Lines.Add(new("Largësia e shufrave të mbajtura nga stafat", r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(12)" : "EC8 5.4.3.2.2(11)",
-                    $"{gap:0} mm", $"≤ {lim:0} mm", gap <= lim + 5, sec.Hollow ? "shto lidhëse përmes murit" : "shto stafë të brendshme rreth shufrave të mesit"));
+                    $"{gap:0} mm", $"≤ {lim:0} mm", gap <= lim + 5, sec.Hollow ? "shto stafa C përmes murit" : "shto stafë të brendshme rreth shufrave të mesit"));
             double far = 0;
             foreach (var b in bars.Where((b, k) => !held[k]))
                 far = Math.Max(far, restrained.Count > 0 ? restrained.Min(q => (q - b.At).Len) : double.MaxValue);
@@ -896,9 +896,9 @@ public static class Checker
                 $"L = {lall / 1000:0.00} m", $"≥ {(lmin + 2 * r.SpiralEndTurns * turn) / 1000:0.00} m",
                 lall >= lmin + 2 * r.SpiralEndTurns * turn - 10, "shto spirat e sheshta në skaje"));
         }
-        var open = st.Stirrups.Where(x => x.Curve.Count < 4 || (x.Curve[0] - x.Curve[^1]).Len > 1).ToList();
+        var open = st.Stirrups.Where(x => x.Shape != "C").Where(x => x.Curve.Count < 4 || (x.Curve[0] - x.Curve[^1]).Len > 1).ToList();
         if (open.Count > 0)
-            ec.Lines.Add(new("Vetëm stafa të mbyllura (VAEKU)", "rregull VAEKU / EC8 5.6.1", $"{open.Count} të hapura", "0", true));
+            ec.Lines.Add(new("Stafat të mbyllura ose C me grepa 135° (VAEKU)", "rregull VAEKU / EC8 5.6.1", $"{open.Count} të hapura", "0", true));
 
         var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, Math.Max(x.Count, 1)).Select(k => Math.Round(x.Curve.Min(q => q.Z) + x.Offset(k).Z)))
                             .Distinct().OrderBy(z => z).ToList();
@@ -980,7 +980,7 @@ public static class Checker
         }
         // ωwd: stafat e zonës më të ulët
         double z0 = st.Stirrups.Min(x => x.Curve.Min(q => q.Z));
-        var low = st.Stirrups.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - z0) < 5 && x.Curve.Count >= 4).ToList();
+        var low = st.Stirrups.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - z0) < 5 && (x.Curve.Count >= 4 || x.Shape == "C")).ToList();
         if (low.Count > 0 && (i == 0 || r.Class == Ductility.DCH))
         {
             var hs = low.Select(x => Restraint.FromPolyline(x.Curve.Select(q => s.Local(q)).Select(q => new P2(q.X, q.Y)).ToList())).ToList();
@@ -1026,7 +1026,7 @@ public static class Checker
         var req = e.Req;
         ec.AsReq = Math.Max(req?.AsTop?.DefaultIfEmpty().Max() ?? 0, req?.AsBot?.DefaultIfEmpty().Max() ?? 0);
 
-        var stirr = e.Rebar.Where(x => x.Shape is "stafe" or "kapak" or "rreth" or "spirale").ToList();
+        var stirr = e.Rebar.Where(x => x.Shape is "stafe" or "C" or "kapak" or "rreth" or "spirale").ToList();
         var lng = e.Rebar.Except(stirr).Where(x => AlongAxis(x, u) >= 0.5).ToList();
         if (lng.Count == 0)
         {
@@ -1146,7 +1146,7 @@ public static class Checker
         var q = sp.Req;
         ec.AsReq = q.Known ? Math.Max(Math.Max(q.TopI, Math.Max(q.TopM, q.TopJ)), Math.Max(q.BotI, Math.Max(q.BotM, q.BotJ))) : 0;
         var all = ln.Rebar.ToList();
-        var stirr = all.Where(x => x.Shape is "stafe" or "kapak" or "rreth" or "spirale").ToList();
+        var stirr = all.Where(x => x.Shape is "stafe" or "C" or "kapak" or "rreth" or "spirale").ToList();
         var lng = all.Except(stirr).Where(x => AlongAxis(x, u) >= 0.5).ToList();
         if (lng.Count == 0)
         {
@@ -1398,7 +1398,7 @@ public static class Checker
         double t = e.B;
         double vmin = 0.002 * t * 1000, hminAbs = 0.001 * t * 1000;
         // vetëm rrjeta (vertikalet dhe horizontalet e trupit); arkitrat, kapëset, L-të dhe shufrat e hapjeve jo
-        var mesh = e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")).ToList();
+        var mesh = e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "C" or "kapak" or "rreth" or "spirale")).ToList();
         // vertikalet në grupe kalojnë katet: merren të gjitha copat e murit që presin mesin e katit
         string? tag = e.Rebar.Select(x => x.Partition).FirstOrDefault(x => x.StartsWith(WallDetailer.Tag));
         var hz = e.Rebar.Where(x => WallPart.IsHor(x.Part)).ToList();
@@ -1482,7 +1482,7 @@ public static class Checker
         double asMin = Eurocode.AsMinFlexure(1000, d, r.Fck, r.Fyk);
         double sMain = Math.Min(3 * h, 400), sSec = Math.Min(3.5 * h, 450);
         // vetëm rrjeta (vertikalet dhe horizontalet e trupit); arkitrat, kapëset, L-të dhe shufrat e hapjeve jo
-        var grp = Meshes(e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "kapak" or "rreth" or "spirale")), x =>
+        var grp = Meshes(e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "C" or "kapak" or "rreth" or "spirale")), x =>
         {
             var dir = MainDir(x.Curve);
             string dd = Math.Abs(dir.X) >= Math.Abs(dir.Y) ? "X" : "Y";
@@ -1714,7 +1714,7 @@ public static class Checker
     /// <summary>Stafat që përfshijnë kuotën z (në koordinata lokale u, v).</summary>
     static List<List<P2>> HoopsAt(ColumnStack s, Storey st, double z)
     {
-        var sets = st.Stirrups.Where(x => x.Curve.Count >= 4).ToList();
+        var sets = st.Stirrups.Where(x => x.Curve.Count >= 4 || x.Shape == "C").ToList();
         var inZ = sets.Where(x => { double z0 = x.Curve.Min(q => q.Z); return z >= z0 - 1 && z <= z0 + x.Dist.Z + 1; }).ToList();
         if (inZ.Count == 0 && sets.Count > 0)
         {

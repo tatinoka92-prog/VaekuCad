@@ -89,6 +89,16 @@ public static class Blocks
         bool stirrup = r.Role == BarRole.Stirrup;
         List<P2> pts;
         if (r.Shape == "lak") { DrawLoop(d, r, cell); return; }
+        if (r.Shape == "C" && sk.Count == 2)
+        {
+            // stafa e hapur C: krahu horizontal me grepat 135° në të dy skajet, përmasa jashtë–jashtë sipër
+            double L = (sk[1] - sk[0]).Len, w = Math.Min(cell.W * 0.45, 20), y0 = cell.MaxY - 2.4;
+            var a0 = new P2(cell.MinX + 1 + w, y0); var b0 = new P2(cell.MinX + 1, y0);
+            d.Add(new PLine(Rules.Hoop.TiePath(a0, b0, 0.6, 2.0), false, Layers.Bar));
+            d.T(new P2((a0.X + b0.X) / 2, y0 + 0.5), 1.5, Num.Cm5(L + r.Dia), Layers.Text, HA.Center, VA.Bottom);
+            d.T(new P2(cell.MaxX, cell.MinY), 1.5, "stafë C", Layers.Text, HA.Right, VA.Bottom);
+            return;
+        }
         if (stirrup)
         {
             var src = Upright(sk);

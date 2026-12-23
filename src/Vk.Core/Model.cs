@@ -246,7 +246,7 @@ public sealed class RebarSet
     {
         get
         {
-            if (Shape is "stafe" or "kapak" or "rreth" or "spirale") return BarRole.Stirrup;
+            if (Shape is "stafe" or "C" or "kapak" or "rreth" or "spirale") return BarRole.Stirrup;
             if (Shape == "lak") return BarRole.Other;     // lidhja kryesore e konsolës: lak horizontal (U në plan)
             if (Curve.Count < 2) return BarRole.Other;
             double zr = Curve.Max(p => p.Z) - Curve.Min(p => p.Z);

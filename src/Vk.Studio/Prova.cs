@@ -81,6 +81,33 @@ static class Prova
                 if (!await w.DemoCore("demoPlane")) Fail("demo demoPlane");
                 await Settle();
                 Shot(w, "04_ballina_plani");
+                step = "biblioteka";
+                var lib = LibraryWindow.Show("KS-02");
+                Fix(lib, 1560, 920);
+                async Task Lib(string tag)
+                {
+                    step = "biblioteka " + tag;
+                    if (!await Until(() => lib.Idle, 60)) Fail($"biblioteka {tag}: nuk mbaroi për 60 s");
+                    await Settle();
+                    Shot(lib, "05_biblioteka_" + tag);
+                    rep.AppendLine($"biblioteka {tag}: {lib.VerdictText}");
+                }
+                await Lib("kolona");
+                if (!lib.VerdictText.StartsWith("KALON")) Fail("biblioteka: KS-02 nuk kalon me vlerat e fillimit");
+                lib.Set("N", 6000);
+                await Lib("nuk_kalon");
+                if (!lib.VerdictText.StartsWith("NUK KALON")) Fail("biblioteka: KS-02 me NEd = 6000 kN duhej të mos kalonte");
+                lib.Find("nyje");
+                await Lib("kerkimi");
+                lib.Close();
+                foreach (var ext in new[] { "dwg", "dxf", "pdf" })
+                {
+                    step = "eksporti i bibliotekës " + ext;
+                    var file = Path.Combine(dir, $"biblioteka.{ext}");
+                    var text = await Output.ToFile(file, () => new[] { Vk.Core.Library.LibSheet.Pack(Vk.Core.Library.LibCatalog.All) });
+                    rep.AppendLine(text);
+                    if (text.Contains("nuk dolën") || !File.Exists(file)) Fail("eksporti i bibliotekës " + ext);
+                }
                 foreach (var ext in new[] { "dwg", "dxf", "pdf" })
                 {
                     step = "eksporti " + ext;

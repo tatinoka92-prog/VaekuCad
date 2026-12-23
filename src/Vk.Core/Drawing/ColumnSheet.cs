@@ -379,6 +379,11 @@ public static partial class ColumnSheet
         foreach (var (hs, loc) in hoops)
         {
             var pts = loc.Select(q => q * k).ToList();
+            if (IsTie(hs, loc))
+            {
+                d.Add(new PLine(Hoop.TiePath(pts[0], pts[1], TieBend(st, hs) * k, Math.Clamp(r.StirrupHook((int)hs.Dia) * k, 1.2, 3.0)), false, Layers.Stirrup));
+                continue;
+            }
             d.Add(new PLine(pts, true, Layers.Stirrup));
             if (!hs.IsSpiral)   // spiralja s'ka grepa në prerje: vazhdon në spirën tjetër
                 Hooks(d, pts, hs.Shape == "rreth", Math.Clamp(r.StirrupHook((int)hs.Dia) * k, 1.2, 3.0), AroundHole(sec, loc));
@@ -417,7 +422,7 @@ public static partial class ColumnSheet
         }
 
         // legjenda: shufrat sipas pozicionit + stafat
-        double lx = sb.MaxX + 5, ly = sb.MaxY;
+        double lx = sb.MaxX + (sec.Arms is null ? 5 : 10), ly = sb.MaxY;   // te L e pjerrët kuota e trashësisë rri djathtas
         double legendW = 0;
         bool grouped = bars.Any(b => b.Set.Group > 0);
         // "○ ⑩ 5Ø18": grupi, pozicioni, sasia; copat standarde të të dy grupeve kanë të njëjtin pozicion: "○◐ ⑩ 10Ø18"
@@ -478,7 +483,7 @@ public static partial class ColumnSheet
             return e.Loc is null ? (h.Set, h.Loc) : (smp, e.Loc);
         }
         var sketches = stirPos.Where(h => drawn is null || drawn.Add(h.Pos))
-                              .Select(h => { var (rs, rl) = RepOf(h); return Sketch(h.Pos, rs, rl, r, k, AroundHole(sec, h.Loc)); }).ToList();
+                              .Select(h => { var (rs, rl) = RepOf(h); return Sketch(h.Pos, rs, rl, r, k, AroundHole(sec, h.Loc), TieBend(st, rs)); }).ToList();
         double left = d.Extents.MinX;
         double x0 = lx + legendW + 6, top = sb.MaxY + 2;
         if (sketches.Count > 0 && x0 - left + sketches.Max(q => q.Extents.W) > maxW - 1)
@@ -545,8 +550,15 @@ public static partial class ColumnSheet
         d.T(c + bis * dist, th, txt, Layers.Text, HA.Center, VA.Middle);
     }
 
+    /// <summary>Stafa e hapur C: një krah me grep në të dy skajet (kurba ka vetëm dy pika).</summary>
+    internal static bool IsTie(RebarSet x, IReadOnlyList<P2> loc) => loc.Count == 2 && !x.IsSpiral && x.Shape != "rreth";
+
+    /// <summary>Rrezja e grepit të stafës C: nga qendra e shufrës më të trashë të katit te vija e stafës.</summary>
+    static double TieBend(Storey st, RebarSet x) => (st.Long.Select(b => b.Dia).DefaultIfEmpty(20).Max() + x.Dia) / 2;
+
     /// <summary>Stafa që rrethon një vrimë të kolonës së zbrazët.</summary>
-    static bool AroundHole(Section sec, List<P2> loc) => sec.Holes.Any(h => Geo.Inside(h, Geo.Centroid(loc)));
+    static bool AroundHole(Section sec, List<P2> loc) => loc.Count > 2 && sec.Holes.Any(h => Geo.Inside(h, Geo.Centroid(loc))
+        && Geo.DistToPoly(h, loc[0]) < Geo.DistToPoly(sec.Outline, loc[0]));       // stafa e jashtme i ka grepat brenda
 
     /// <summary>Vizaton dy grepat 135°; kthen qoshen ku janë dhe drejtimin nga brenda (për etiketën e grepit).</summary>
     internal static (P2 At, P2 Into) Hooks(Drawing d, List<P2> pts, bool round, double len, bool outward = false)
@@ -588,7 +600,7 @@ public static partial class ColumnSheet
     /// Skica e stafës në shkallën e prerjes: drejtkëndëshi me dy krahët e kuotuar (cm, jashtë–jashtë), poligoni me çdo brinjë,
     /// rrethi me Ø dhe mbivendosjen, harqet me R; grepi me gjatësinë e tij; poshtë "(n) StØ8 L=…".
     /// </summary>
-    internal static Drawing Sketch(int pos, RebarSet set, List<P2> loc, Urim r, double k, bool outward = false)
+    internal static Drawing Sketch(int pos, RebarSet set, List<P2> loc, Urim r, double k, bool outward = false, double bend = 14)
     {
         var d = new Drawing($"stafa{pos}");
         var bb0 = Geo.BoundsOf(loc);
@@ -597,6 +609,23 @@ public static partial class ColumnSheet
         bool round = set.Shape is "rreth" or "spirale";
         int dia = (int)set.Dia;
         double hookCm = r.StirrupHook(dia) / 10.0;
+        if (IsTie(set, loc))
+        {
+            var tp = Hoop.TiePath(pts[0], pts[1], bend * k, Math.Clamp(r.StirrupHook(dia) * k, 1.2, 3.0));
+            tp = tp.Select(q => q - Geo.BoundsOf(tp).Min).ToList();
+            d.Add(new PLine(tp, false, Layers.Stirrup));
+            // krahu jashtë–jashtë në anën pa grepa, grepat te skaji i parë
+            var u = (pts[1] - pts[0]).Unit; var n = u.Perp * -1; var bt = Geo.BoundsOf(tp);
+            double lo = tp.Max(q => q.Dot(n)), ha = (tp.Min(q => q.Dot(u)) + tp.Max(q => q.Dot(u))) / 2, ang = Math.Atan2(u.Y, u.X);
+            if (ang > Math.PI / 2 + 1e-6) ang -= Math.PI; else if (ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
+            bool up = n.Dot(new P2(-Math.Sin(ang), Math.Cos(ang))) > 0;
+            d.T(u * ha + n * (lo + 0.9), 1.8, Num.Cm5((pts[1] - pts[0]).Len / k + dia), Layers.Text, HA.Center, up ? VA.Bottom : VA.Top, ang);
+            double yt = d.Extents.MinY - 2.8;
+            d.Bubble(new P2(1.8, yt), pos, 1.8);
+            d.T(new P2(4.4, yt), 1.9, $"StØ{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle);
+            d.T(new P2(4.4, yt - 2.6), 1.5, $"C, grepa 135° {Num.F(hookCm, "0.#")}", Layers.Text, HA.Left, VA.Middle);
+            return d;
+        }
         d.Add(new PLine(pts, true, Layers.Stirrup));
         if (set.IsSpiral)
         {
@@ -1342,7 +1371,7 @@ public static partial class ColumnSheet
             $"Betoni {i.Concrete}; çeliku {i.Steel}. EN 1992-1-1 (EC2) dhe EN 1998-1 (EC8), klasa {r.Class}.",
             $"Shtresa mbrojtëse e kolonave c = {Num.F(i.CoverColumn / 10)} cm.",
             $"Mbivendosja mbi soletë l0 = {Num.F(r.Lap(dMain) / 10)} cm për Ø{dMain} (EC2 8.7.3, α6 = {Num.F(r.LapAlpha6)}), kthesa 1:{Num.F(r.CrankSlope)} brenda nyjes.",
-            "Stafat të mbyllura, grep 135° me krah 10Ø (EC8 5.6.1); grepat alternohen në qoshe nga stafa në stafë; çdo shufër gjatësore në qoshe stafe ose në hark.",
+            "Stafat të mbyllura, grep 135° me krah 10Ø (EC8 5.6.1); lidhja e dy shufrave përballë me stafë C; grepat alternohen në qoshe nga stafa në stafë; çdo shufër gjatësore në qoshe stafe ose në hark.",
             "Zonat kritike lcr (EC8) sipas pamjes; stafat vazhdojnë edhe brenda nyjes.",
             g.Rep.OnTransferBeam
                 ? "Kati i parë ankorohet me këmbë në traun transferues, mbi armaturën e poshtme të traut; në katin e fundit shufrat kthehen në soletë (EC2 8.4.4)."

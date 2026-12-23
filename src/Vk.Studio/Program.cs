@@ -8,7 +8,7 @@ namespace Vk.Studio;
 
 /// <summary>
 /// Hyrja e Vaeku Studio. Argumentet (të gjitha me dëshirë): vk_cad.json, --revit skedari, --midas dosja raw, --demo [lloji],
-/// --prova dosja (prova e pakontrolluar: demo, pamjet PNG dhe eksportet; kodi i daljes 0 = në rregull).
+/// --biblioteka (vetëm biblioteka e armimit), --prova dosja (prova e pakontrolluar: demo, pamjet PNG dhe eksportet; kodi i daljes 0 = në rregull).
 /// </summary>
 static class Program
 {
@@ -29,6 +29,8 @@ static class Program
         Host.Link = Output.Link;
         Host.Design = (kind, marks, layouts) => Output.ToCad(new[] { SheetKinds.Of(kind) }, marks, layouts);
         Host.ExportSheets = (owner, kind, marks) => Output.AskFile(owner, new[] { SheetKinds.Of(kind) }, marks, "dwg");
+        Host.DrawPack = (pack, layouts) => Output.Draw(() => new[] { pack }, layouts);
+        Host.SavePack = (owner, what, ext, make) => Output.AskFile(owner, what, ext, () => new[] { make() });
 
         var a = Args.Parse(args);
         VkLog.Write("START", null, $"{Name} {Version}");
@@ -46,17 +48,18 @@ static class Program
         app.MainWindow = w;
         w.Loaded += (_, _) =>
         {
+            if (a.Library) Vk.Ui.LibraryWindow.Show();
             if (a.Demo is { } d) w.OpenDemo(d);
             else if (a.Revit is not null || a.Midas is not null) w.Open(a.Revit, a.Midas);
         };
         return app.Run(w);
     }
 
-    sealed record Args(string? Revit, string? Midas, string? Demo, string? Prova)
+    sealed record Args(string? Revit, string? Midas, string? Demo, string? Prova, bool Library)
     {
         public static Args Parse(string[] v)
         {
-            string? revit = null, midas = null, demo = null, prova = null;
+            string? revit = null, midas = null, demo = null, prova = null; bool lib = false;
             for (int i = 0; i < v.Length; i++)
             {
                 string? Next() => i + 1 < v.Length && !v[i + 1].StartsWith("--") ? v[++i] : null;
@@ -65,11 +68,12 @@ static class Program
                     case "--revit": revit = Next(); break;
                     case "--midas": midas = Next(); break;
                     case "--demo": demo = Next() ?? "Demo"; break;
+                    case "--biblioteka": lib = true; break;
                     case "--prova": prova = Next() ?? Path.Combine(Path.GetTempPath(), "VaekuStudio_prova"); break;
                     default: if (v[i].EndsWith(".json", StringComparison.OrdinalIgnoreCase)) revit = v[i]; break;
                 }
             }
-            return new Args(revit, midas, demo, prova);
+            return new Args(revit, midas, demo, prova, lib);
         }
     }
 }

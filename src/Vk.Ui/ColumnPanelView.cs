@@ -138,7 +138,14 @@ static class Ui
             Points = new PointCollection(l.Select(P)), Fill = fill, Stroke = stroke, StrokeThickness = th, StrokeLineJoin = PenLineJoin.Round,
         };
         if (outline.Count > 2) cv.Children.Add(Poly(outline, B(Color.FromRgb(225, 225, 225)), B(Color.FromRgb(120, 120, 120)), 1));
-        foreach (var hp in hoops) if (hp.Count > 1) cv.Children.Add(Poly(hp, null, B(Red), small ? 1.1 : 1.4));
+        double tie = bars.Select(b => b.Dia).DefaultIfEmpty(20).Max() / 2 + 4;
+        foreach (var hp in hoops)
+            if (hp.Count > 2) cv.Children.Add(Poly(hp, null, B(Red), small ? 1.1 : 1.4));
+            else if (hp.Count == 2)      // stafa e hapur C: krahu me grepat
+                cv.Children.Add(new System.Windows.Shapes.Polyline
+                {
+                    Points = new PointCollection(Vk.Core.Rules.Hoop.TiePath(hp[0], hp[1], tie, 80).Select(P)), Stroke = B(Red), StrokeThickness = small ? 1.1 : 1.4, StrokeLineJoin = PenLineJoin.Round,
+                });
         foreach (var (at, d) in bars)
         {
             double r = Math.Max(small ? 1.5 : 2.2, d / 2 * k);

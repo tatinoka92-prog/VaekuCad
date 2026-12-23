@@ -224,10 +224,13 @@ public static class Components
             if (x.Curve.Count < 2) continue;
             bool stir = x.Role != BarRole.Long;
             int n = Math.Max(1, x.Count);
+            // stafa e hapur C: edhe grepat
+            var cv = x.Shape == "C" && x.Curve.Count == 2
+                ? Hoop.TiePath(x.Curve[0].XY, x.Curve[1].XY, 14, r.StirrupHook((int)x.Dia)).Select(q => new P3(q.X, q.Y, x.Curve[0].Z)).ToList() : x.Curve.ToList();
             for (int k = 0; k < n && bars.Count < maxBars * 8; k++)
             {
                 var off = x.Offset(k);
-                for (int i = 1; i < x.Curve.Count; i++) bars.Add(new Bar3D(x.Curve[i - 1] + off, x.Curve[i] + off, x.Dia, stir));
+                for (int i = 1; i < cv.Count; i++) bars.Add(new Bar3D(cv[i - 1] + off, cv[i] + off, x.Dia, stir));
             }
         }
         return (bars, conc);

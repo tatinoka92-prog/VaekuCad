@@ -488,17 +488,19 @@ public class ModelsTests
         double a = cover + dst + b.Dia / 2.0;
         foreach (var v in sec.Inset(a).Concat(sec.HoleOffset(a).SelectMany(h => h)))
             Assert.Contains(b.Pos, q => (q - v).Len < 2);
-        // stafat: e jashtme, rreth vrimës, lidhëse të mbyllura përmes murit; çdo shufër e mbajtur
+        // stafat: e jashtme, rreth vrimës, stafa C përmes murit; çdo shufër e mbajtur
         Assert.Contains(b.Hoops, h => h.Kind == "jashtme");
         Assert.Contains(b.Hoops, h => h.Kind == "vrima");
-        Assert.Contains(b.Hoops, h => h.Kind == "lidhëse");
-        Assert.All(b.Hoops, h => Assert.True(h.Corners.Count >= 4));
+        Assert.Contains(b.Hoops, h => h.Kind == "C");
+        // stafat të mbyllura; ajo e ngushta rreth dy shufrave është C e hapur (nuk përkulet dot si lak)
+        Assert.All(b.Hoops, h => Assert.Equal(h.Open ? 2 : 4, h.Corners.Count));
+        Assert.All(b.Hoops.Where(h => h.Kind == "C"), h => Assert.True(h.Open && h.Confining < h.Perimeter + 200 && h.Bend > 0));
         Assert.All(b.Pos, q => Assert.True(Restraint.IsHeld(q, b.Dia, b.Hoops, dst)));
         // stafa rreth vrimës: jashtë vrimës, në beton
         var inner = b.Hoops.First(h => h.Kind == "vrima");
         Assert.All(inner.Corners, c => Assert.True(sec.Contains(c)));
         // lidhëset nuk kalojnë nëpër vrimë
-        Assert.All(b.Hoops.Where(h => h.Kind == "lidhëse"), h => Assert.All(h.Corners, c => Assert.True(sec.Contains(c, 1))));
+        Assert.All(b.Hoops.Where(h => h.Kind == "C"), h => Assert.All(h.Corners, c => Assert.True(sec.Contains(c, 1))));
         // bërthama pa vrimën: ωwd me bërthamën neto
         Assert.True(sec.CoreArea(cover + dst / 2.0) < Math.Abs(Geo.Area(sec.Inset(cover + dst / 2.0))) - 700 * 700);
     }

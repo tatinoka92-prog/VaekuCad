@@ -19,33 +19,33 @@ Shkurtimet: Ø ose dbL = diametri i shufrës gjatësore; Øst ose dbw = diametri
 
 ## 1. Tabela përmbledhëse
 
-"Ngujim" = a llogaritet stafa në ngujimin e EC8 (mban shufra dhe hyn në ωwd). "Pluginu" = a e prodhon VaekuCad sot.
+"Ngujim" = a llogaritet stafa në ngujimin e EC8 (mban shufra dhe hyn në ωwd). "Pluginu" = a e prodhon VaekuCad sot. "Biblioteka" = modelet që e tregojnë te **Biblioteka e armimit** (Vaeku Studio ose komanda `VKBIBLIOTEKA`): figura, ku përdoret, si vendoset dhe llogaritja me vlerat e tua.
 
-| # | Lloji (shqip / English) | Ku përdoret | Neni EC2 / EC8 | Ngujim EC8 | Pluginu |
-|---|---|---|---|---|---|
-| 1 | Stafë e mbyllur drejtkëndëshe (closed rectangular hoop / link) | kolona, trarë, elemente skajore, nyje | EC2 8.5, 9.2.2(2), 9.2.3(1), 9.5.3 · EC8 5.6.1(2)P | Po | Po (kolona: "jashtme") |
-| 2 | Stafa të mbivendosura, stafë e brendshme rreth çifteve (overlapping hoops) | kolona, elemente skajore | EC8 5.4.3.2.2(8), (11) | Po | Po ("brendshme") |
-| 3 | Stafë rombike / katror i rrotulluar (diamond hoop) | kolona me 8 shufra (3×3), tetëkëndësh | EC8 5.4.3.2.2(11) | Po | Po ("rombike", "lidhëse") |
-| 4 | Lidhëse një-këmbëshe me grepa (single-leg cross-tie) | kolona, elemente skajore, mure | EC8 5.4.3.2.2(11)b · EN 1998-2 §6.2.1 | Po | **Jo** (rregulli i Urimit) |
-| 5 | Lidhëse e mbyllur rreth dy shufrave (closed two-bar link) | kolona, elemente skajore | si nr. 1 + nr. 4 | Po | Po ("lidhëse") |
-| 6 | Rreth i mbyllur me mbivendosje dhe grepa (lapped circular hoop) | kolona rrethore | EC8 5.4.3.2.2(8) αs, 5.6.1(2)P | Po | Po ("rreth") |
-| 7 | Rreth i salduar (welded ring) | kolona rrethore, pilota | EC2 8.6, Tab. 8.1N · EC8 5.6.3(1)P | Po, me kushte (pa verifikuar) | Jo |
-| 8 | Spirale e vazhdueshme (spiral / helix) | kolona rrethore, pilota | EC2 9.5.3(1) · EC8 5.4.3.2.2(8) αs | Po | **Jo** |
-| 9 | Stafë poligonale (polygonal hoop) + lidhëse | kolona 6- dhe 8-këndëshe | EC2 9.5.2(4), 9.5.3(6) · EC8 pa formulë α | Po (praktikë) | Po ("poligon") |
-| 10 | Stafë ovale (oval / track hoop) | kolona ovale | si nr. 1 dhe nr. 6 | Po (praktikë) | Po ("ovale") |
-| 11 | Stafa për krah (per-leg hoops), edhe trapez për L të pjerrët | kolona L, T, +, U, Z | praktikë; EC8 pa rregull për seksione të përbëra | Po (praktikë) | Po ("krah") |
-| 12 | Stafë U me kapak (U-link + cap, two-piece hoop) | trarë (sidomos me soletë), mure | EC2 9.2.2(2), (3), 9.2.3(1) · EC8 5.6.1(2)P | Po vetëm me 135° në të gjitha skajet (pa verifikuar) | Jo (vetëm e njeh "kapak" te kontrolli) |
-| 13 | Stafë U e hapur (open U-link) | trarë jo-sizmikë, soleta | EC2 9.2.2(2) | **Jo** | Jo |
-| 14 | Stafë me mbivendosje në krah / dy U të mbivendosura (lapped link, two lapped U-bars) | trarë pa përdredhje | EC2 9.2.2(3), Fig. 9.6 | Jo në zonë kritike (pa verifikuar) | Jo |
-| 15 | Stafa të pjerrëta (inclined links) | trarë | EC2 9.2.2(1), (6) | Jo | Jo |
-| 16 | Shufra të përkulura (bent-up bars), si plotësim i stafave | trarë, soleta, shpim | EC2 9.2.2(2), (4), (7), 9.3.2, 9.4.3 | Jo | Jo |
-| 17 | Kafaze / shkallë të salduara, rrjetë e përkulur (welded cages, ladders, mesh links) | trarë, mure, elemente parafabrikate | EC2 8.5 Fig. 8.5 c), d), 8.6, 9.2.2(2) · EC8 5.4.1.1(4)P | pa verifikuar | Jo |
-| 18 | Stafa horizontale të nyjes (joint hoops) | nyje tra–kolonë | EC8 5.4.3.3 (DCM), 5.5.3.3 (DCH) | Po | Po (vazhdim i stafave të kolonës) |
-| 19 | Stafa + lidhëse të elementit skajor të murit (boundary element hoops & ties) | mure duktile | EC8 5.4.3.4.2, 5.5.3.4.5 · EC2 9.6.4(1) | Po | **Jo** |
-| 20 | Lidhëse "S" / karficë në mur (S-hooks, pins) | trupi i murit | EC2 9.6.4(2) | Jo | **Jo** |
-| 21 | Stafa rreth grupeve diagonale të traut lidhës (hoops around diagonal bundles) | trarë lidhës DCH | EC8 5.5.3.5 (pa verifikuar) | Po | Jo |
-| 22 | Armatura kundër shpimit: këmbë stafash, kunja, shina (punching links, shear studs, rails, ladders) | soleta pa trarë, themele | EC2 9.4.3, Fig. 9.10, 9.3.2 | Jo | **Jo** |
-| 23 | Stafa me përmasa të ndryshueshme (variable hoops: kapitel, kolonë konike) | kapitele | praktikë | Jo (jashtë lcr) | Po (kapiteli) |
+| # | Lloji (shqip / English) | Ku përdoret | Neni EC2 / EC8 | Ngujim EC8 | Pluginu | Biblioteka |
+|---|---|---|---|---|---|---|
+| 1 | Stafë e mbyllur drejtkëndëshe (closed rectangular hoop / link) | kolona, trarë, elemente skajore, nyje | EC2 8.5, 9.2.2(2), 9.2.3(1), 9.5.3 · EC8 5.6.1(2)P | Po | Po (kolona: "jashtme") | KS-01, TR-01 |
+| 2 | Stafa të mbivendosura, stafë e brendshme rreth çifteve (overlapping hoops) | kolona, elemente skajore | EC8 5.4.3.2.2(8), (11) | Po | Po ("brendshme") | KS-02, KS-04 |
+| 3 | Stafë rombike / katror i rrotulluar (diamond hoop) | kolona me 8 shufra (3×3), tetëkëndësh | EC8 5.4.3.2.2(11) | Po | Po ("rombike", "katrore") | KS-03 |
+| 4 | Lidhëse një-këmbëshe me grepa, stafa C (single-leg cross-tie) | kolona, elemente skajore, mure | EC8 5.4.3.2.2(11)b · EN 1998-2 §6.2.1 | Po | Po: stafa **C** e hapur, 135° në të dy skajet | KS-05, NJ-01 |
+| 5 | Lidhëse e mbyllur rreth dy shufrave (closed two-bar link) | kolona, elemente skajore | si nr. 1 + nr. 4 | Po | **Jo**: nuk përkulet dot; e zëvendëson nr. 4 | NJ-01 |
+| 6 | Rreth i mbyllur me mbivendosje dhe grepa (lapped circular hoop) | kolona rrethore | EC8 5.4.3.2.2(8) αs, 5.6.1(2)P | Po | Po ("rreth") | KS-06 |
+| 7 | Rreth i salduar (welded ring) | kolona rrethore, pilota | EC2 8.6, Tab. 8.1N · EC8 5.6.3(1)P | Po, me kushte (pa verifikuar) | Jo | NJ-06 |
+| 8 | Spirale e vazhdueshme (spiral / helix) | kolona rrethore, pilota | EC2 9.5.3(1) · EC8 5.4.3.2.2(8) αs | Po | Po ("spirale") | KS-07, TH-02 |
+| 9 | Stafë poligonale (polygonal hoop) + lidhëse | kolona 6- dhe 8-këndëshe | EC2 9.5.2(4), 9.5.3(6) · EC8 pa formulë α | Po (praktikë) | Po ("poligon") | KS-12 |
+| 10 | Stafë ovale (oval / track hoop) | kolona ovale | si nr. 1 dhe nr. 6 | Po (praktikë) | Po ("ovale") | KS-13 |
+| 11 | Stafa për krah (per-leg hoops), edhe trapez për L të pjerrët | kolona L, T, +, U, Z | praktikë; EC8 pa rregull për seksione të përbëra | Po (praktikë) | Po ("krah") | KS-08, KS-09, KS-10, KS-11 |
+| 12 | Stafë U me kapak (U-link + cap, two-piece hoop) | trarë (sidomos me soletë), mure | EC2 9.2.2(2), (3), 9.2.3(1) · EC8 5.6.1(2)P | Po vetëm me 135° në të gjitha skajet (pa verifikuar) | Vetëm te biblioteka; "kapak" njihet te kontrolli | TR-03 |
+| 13 | Stafë U e hapur (open U-link) | trarë jo-sizmikë, soleta | EC2 9.2.2(2) | **Jo** | Jo | NJ-02 |
+| 14 | Stafë me mbivendosje në krah / dy U të mbivendosura (lapped link, two lapped U-bars) | trarë pa përdredhje | EC2 9.2.2(3), Fig. 9.6 | Jo në zonë kritike (pa verifikuar) | Jo | NJ-03 |
+| 15 | Stafa të pjerrëta (inclined links) | trarë | EC2 9.2.2(1), (6) | Jo | Jo | NJ-04 |
+| 16 | Shufra të përkulura (bent-up bars), si plotësim i stafave | trarë, soleta, shpim | EC2 9.2.2(2), (4), (7), 9.3.2, 9.4.3 | Jo | Jo | NJ-05 |
+| 17 | Kafaze / shkallë të salduara, rrjetë e përkulur (welded cages, ladders, mesh links) | trarë, mure, elemente parafabrikate | EC2 8.5 Fig. 8.5 c), d), 8.6, 9.2.2(2) · EC8 5.4.1.1(4)P | pa verifikuar | Jo | NJ-07 |
+| 18 | Stafa horizontale të nyjes (joint hoops) | nyje tra–kolonë | EC8 5.4.3.3 (DCM), 5.5.3.3 (DCH) | Po | Po (vazhdim i stafave të kolonës) | NY-01 |
+| 19 | Stafa + lidhëse të elementit skajor të murit (boundary element hoops & ties) | mure duktile | EC8 5.4.3.4.2, 5.5.3.4.5 · EC2 9.6.4(1) | Po | Po (stafa të mbyllura; te bazamenti dhe kafazi) | MU-01, MU-02, MU-03 |
+| 20 | Lidhëse "S" / karficë në mur (S-hooks, pins) | trupi i murit | EC2 9.6.4(2) | Jo | Po: lidhëse të mbyllura në rrjetë | NJ-01, MU-04 |
+| 21 | Stafa rreth grupeve diagonale të traut lidhës (hoops around diagonal bundles) | trarë lidhës DCH | EC8 5.5.3.5 (pa verifikuar) | Po | Vetëm te biblioteka | MU-06 |
+| 22 | Armatura kundër shpimit: këmbë stafash, kunja, shina (punching links, shear studs, rails, ladders) | soleta pa trarë, themele | EC2 9.4.3, Fig. 9.10, 9.3.2 | Jo | Po: kontrolli i shpimit; kunjat te biblioteka | SO-05 |
+| 23 | Stafa me përmasa të ndryshueshme (variable hoops: kapitel, kolonë konike) | kapitele | praktikë | Jo (jashtë lcr) | Po (kapiteli) | KS-15 |
 
 Gjithsej **23 lloje** të dallueshme. Llojet 1–11 janë format e prerjes së kolonës. Llojet 12–17 janë format e trarëve. Llojet 18–23 dallohen nga vendi ku përdoren.
 
@@ -107,16 +107,17 @@ Gjithsej **23 lloje** të dallueshme. Llojet 1–11 janë format e prerjes së k
   - 135° në njërin skaj, 90° në tjetrin, të alternuara nga lidhëse në lidhëse;
   - testet tregojnë se 90° punon më keq te kolonat me ngarkesë aksiale të lartë.
 - **Ngujim:** po, për EC8. Shufra e kapur me grep 135° numërohet në αn. Këmba hyn në ωwd.
-- **Rregulli i Urimit:** **vetëm stafa të mbyllura**, pa lidhëse një-këmbëshe. Alternativa e mbyllur është nr. 5.
-- **Pluginu:** jo (me qëllim).
+- **Rregulli i Urimit (dhjetor 2026):** kur lidhen vetëm dy shufra përballë, stafa e ngushtë e mbyllur (nr. 5) nuk përkulet dot, prandaj bëhet stafë **C** e hapur: një krah me grepa 135° dhe krah 10Ø në **të dy** skajet. Grepat 90° dhe "S"-ja nuk përdoren. Kudo tjetër mbeten stafat e mbyllura.
+- **Pluginu:** po, "C" (`Hoop.Tie`): te L e pjerrët, shumëkëndëshi, kolona e zbrazët dhe shufrat që mbeten të lira. Numërohet me **një** këmbë te ωwd dhe te VRd.
 
 #### 2.5 Lidhëse e mbyllur rreth dy shufrave (closed two-bar link)
 
 - **Çfarë është:** stafë e ngushtë e mbyllur që kap dy shufra përballë, me grepa 135°/10dbw. Zëvendëson lidhësen një-këmbëshe (nr. 4).
 - **Kodi:** është stafë e mbyllur, prandaj plotëson EC8 5.6.1(2)P. ✓ (rrjedhim)
 - **Ngujim:** po. Kap dy shufra. Ka dy këmbë në drejtimin e lidhëses (dyfishi i nr. 4), prandaj jep ωwd më të madh.
+- **Pse nuk bëhet (Urimi, dhjetor 2026):** brendësia është sa një shufër, më e ngushtë se mandrina, prandaj makina nuk e përkul dhe grepat nuk futen.
 - **Kufizim praktik:** brendësia e lidhëses duhet të lërë vend për mandrinën dhe për shufrat. Gjerësia e brendshme ≈ Ø + 2·(mandrina/2) (◦).
-- **Pluginu:** po, "lidhëse" (`SectionDesign.Link`, `TieHoops`, `Quad`). Përdoret te L e pjerrët, poligonet dhe për shufrat që mbeten të lira.
+- **Pluginu:** jo më; në vend të saj vjen stafa C (nr. 4).
 
 #### 2.6 Rreth i mbyllur me mbivendosje dhe grepa (lapped circular hoop)
 
@@ -158,7 +159,7 @@ Gjithsej **23 lloje** të dallueshme. Llojet 1–11 janë format e prerjes së k
   - në fund, grep 135° që kap një shufër (praktikë; edhe Building Performance NZ, "Anchor your spiral").
 - **Ngujim:** po.
 - **Kodi i formës:** BS 8666 shape 77 (spirale), gjatësia = C·π(A − d), ku C = numri i dredhave. ✓
-- **Pluginu:** **jo**. KOLONAT_MODELET.md e përmend si opsion, por kodi nuk e ka.
+- **Pluginu:** po, "spirale" (`Urim.SpiralEndTurns` = 1.5 dredha në çdo skaj, vazhdimi me mbivendosje).
 
 #### 2.9 Stafë poligonale (polygonal hoop) + lidhëse
 
@@ -169,8 +170,8 @@ Gjithsej **23 lloje** të dallueshme. Llojet 1–11 janë format e prerjes së k
 - **EC8:** nuk ka formulë α për poligonet (pa verifikuar). Praktika:
   - qoshet me kënd të brendshëm ≤ 135° e mbajnë shufrën (rregull i ACI 25.7.2.3; EC2 nuk e jep këndin);
   - për shumë qoshe seksioni trajtohet si rreth.
-- **Ngujim:** po (praktikë). Shufrat e mesit të brinjëve kapen me lidhëse të mbyllura (nr. 5) ose me katrorë të rrotulluar (nr. 3).
-- **Pluginu:** po, "poligon" + "lidhëse" (`PolyHoops`, `TieHoops`).
+- **Ngujim:** po (praktikë). Shufrat e mesit të brinjëve kapen me stafa C (nr. 4) ose me katrorë të rrotulluar (nr. 3).
+- **Pluginu:** po, "poligon" + "C" ose "katrore" (`PolyHoops`, `TieHoops`).
 
 #### 2.10 Stafë ovale (oval / track hoop)
 
@@ -291,9 +292,9 @@ Nuk janë stafa, por janë armaturë prerjeje që punon bashkë me stafat.
   - nuk kërkohet element skajor mbi një fllanxhë mjaft të trashë dhe të gjerë (hs/15, hs/5) (pa verifikuar plotësisht).
 - **EC8 DCH, 5.5.3.4.5:** ωwd ≥ 0,12 ✓; hapi dhe largësia sipas kolonave DCH (125 mm / 150 mm) ◦.
 - **EC2 9.6.4(1):** kur armatura vertikale e dy faqeve > 0,02Ac, stafat jepen si te kolonat (9.5.3). ✓
-- **Format:** stafë e mbyllur (nr. 1), stafa të mbivendosura (nr. 2), lidhëse (nr. 4) ose lidhëse e mbyllur (nr. 5). Me rregullin e Urimit: vetëm nr. 1, 2, 5.
+- **Format:** stafë e mbyllur (nr. 1), stafa të mbivendosura (nr. 2), lidhëse (nr. 4) ose lidhëse e mbyllur (nr. 5). Me rregullin e Urimit: nr. 1 dhe 2.
 - **Ngujim:** po.
-- **Pluginu:** **jo**. Te muret kontrollohen vetëm rrjetat.
+- **Pluginu:** po (`WallDesign`): stafa në skajet dhe te bashkimet, me hapin e zonës kritike.
 
 #### 2.20 Lidhëse "S" / karficë në trupin e murit (S-hooks, pins)
 
@@ -472,8 +473,8 @@ Pluginu sot gjeneron stafa **vetëm për kolonat**. Trarët dhe muret vetëm kon
 2. ~~Kontrolli i Ast në zonën e mbivendosjes (EC8 5.6.3(4))~~ — **u shtua:** s ≤ 50·Ast/dbL në gjenerim dhe rreshti "Stafa në mbivendosje: Ast ≥ s·Ø/50" në kontroll.
 3. ~~Kushti i plotë i ngujimit α·ωwd~~ — **u shtua:** NEd lexohet nga MIDAS; kontrollohen νd dhe α·ωwd (αn, αs sipas formës), dhe gjenerimi e plotëson.
 4. ~~DCH: dbw ≥ 0,4·dbL,max; 1,5·lcr në dy katet e poshtme~~ — **u shtua.**
-5. Spiralja (nr. 8): përmendet te KOLONAT_MODELET.md, por kodi nuk e ka.
-6. Ndërrimi i qoshes së grepave nga stafa në stafë (praktikë): pluginu i vizaton gjithmonë në të njëjtën qoshe.
+5. ~~Spiralja (nr. 8)~~ — **u shtua.**
+6. ~~Ndërrimi i qoshes së grepave nga stafa në stafë~~ — **u shtua** (shënimi "grepat alternohen në qoshe").
 
 **Nyjet**
 7. ~~Lehtësimi i EC8 5.4.3.3(2)~~ — **u shtua** (gjenerim dhe kontroll).
@@ -493,8 +494,8 @@ Pluginu sot gjeneron stafa **vetëm për kolonat**. Trarët dhe muret vetëm kon
 **Soletat dhe themelet**
 16. Armatura kundër shpimit (nr. 22).
 
-**Me qëllim nuk bëhen** (rregulli i Urimit: vetëm stafa të mbyllura)
-- lidhëse një-këmbëshe (nr. 4): zëvendësohen me lidhëse të mbyllura (nr. 5), që EC8 i lejon dhe që japin ωwd më të madh;
+**Me qëllim nuk bëhen** (te biblioteka janë te grupi "Vetëm për njohje", me arsyen)
+- lidhëse e mbyllur rreth dy shufrave (nr. 5), lidhëse me grep 90° dhe "S" (nr. 20): në vend të tyre stafa C me 135° në të dy skajet;
 - U e hapur, stafë me mbivendosje pa grepa, rrathë dhe kafaze të salduara.
 
 **Të vogla**

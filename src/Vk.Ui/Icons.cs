@@ -14,6 +14,7 @@ public static class Icons
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
         Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Joist = "joist", Plan = "plan",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
+        Library = "library",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
     static readonly Dictionary<(string, int), ImageSource> Cache = new();
@@ -186,6 +187,14 @@ public static class Icons
                 dc.DrawLine(thin, new Point(10.5, 11), new Point(10.5, 26));
                 dc.DrawLine(thin, new Point(12.5, 11), new Point(12.5, 26));
                 for (double y = 12; y <= 24; y += 4) dc.DrawLine(P(ConcreteDark, 1), new Point(16, y), new Point(24, y));
+                break;
+            case Library:
+                // libri me stafën në kapak
+                dc.DrawGeometry(Brushes.White, P(Ink, 1.2), Geo((5, 3), (27, 3), (27, 29), (5, 29)));
+                dc.DrawRectangle(Steel, null, new Rect(5, 3, 4, 26));
+                dc.DrawRectangle(null, P(Steel, 1.8), new Rect(12.5, 8, 11, 15));
+                dc.DrawLine(thin, new Point(13, 8.5), new Point(17, 12.5));
+                dc.DrawLine(thin, new Point(15, 7.8), new Point(18.5, 11.3));
                 break;
             case Format:
                 dc.DrawRectangle(Brushes.White, P(Ink, 1.0), new Rect(3, 9, 15, 21));

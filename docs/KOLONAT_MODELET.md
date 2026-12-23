@@ -36,7 +36,7 @@ Shtylla **Burimi** i tabelave tregon për çdo rregull nëse është konfirmuar 
 | Prerja nga kapaciteti | VEd = γRd·ΣMRc·min(1, ΣMRb/ΣMRc)/lcl, γRd = 1.1 DCM / 1.3 DCH; VRd,s = Asw/s·z·fyd·cotθ, VRd,max | EC8 5.4.2.3, 5.5.2.2, EC2 6.2.3 | ✓ |
 | Stafat në nyje | si në zonën kritike; trarë nga katër anët me b ≥ ¾ e kolonës → hapi ×2, ≤ 150 mm | EC8 5.4.3.3(1)(2) | ✓ |
 | DCH | dbw ≥ 0.4·dbL,max; lcr ×1.5 në dy katet e poshtme; nyjet: Vjhd ≤ η·fcd·√(1 − νd/η)·bj·hjc dhe Ash·fywd ≥ γRd·(As1 + As2)·fyd·(1 − 0.8νd) | EC8 5.5.3.2.2(6)(12), 5.5.3.3 | ✓ |
-| Grepat | 135° me krah 10Ø; vetëm stafa të mbyllura (rregulli i Urimit) | EC8 5.6.1, EC2 8.5 | ✓ |
+| Grepat | 135° me krah 10Ø; stafa të mbyllura, dhe stafa C me 135° në të dy skajet kur lidhen vetëm dy shufra (rregulli i Urimit) | EC8 5.6.1, EC2 8.5 | ✓ |
 | Stafa e parë | ≤ 50 mm nga soleta/themeli (praktikë, si rregulli i trarëve EC8 5.4.3.1.2(6)c; për kolonat EC8 s'jep nen) | praktikë | ◦ |
 
 **Faktori i efektivitetit të ngujimit α = αn·αs** (EC8 5.4.3.2.2(8)):
@@ -137,8 +137,8 @@ Shfaqet në qoshet e fasadave të pjerrëta. Pluginu e njeh vetë nga kontura: 6
 **Stafat**
 - **Çdo krah ka stafën e vet të mbyllur në formë trapezi**: 60°/120° për L 60° dhe 120°, 45°/135° për L 135°. Grepat 135° vihen në një qoshe 90° (te skaji i krahut).
 - Dy stafat e krahëve kryqëzohen te qoshja e brendshme, prandaj shufra e asaj qosheje është e mbajtur, si te L-ja 90°.
-- Shufra e mesit të skajit të krahut (EC8: një shufër e ndërmjetme në faqe) mbahet me **lidhëse të gjatë të mbyllur** përgjatë aksit të krahut, deri te shoqja në faqen e jashtme të krahut tjetër.
-- Përgjatë krahut, shufrat e faqes së jashtme dhe të brendshme dalin **në çifte përballë**. Stafat e brendshme dalin pingul me krahun: drejtkëndësh rreth dy çifteve, ose lidhëse rreth një çifti.
+- Shufra e mesit të skajit të krahut (EC8: një shufër e ndërmjetme në faqe) mbahet me **stafë C të gjatë** (grepa 135° në të dy skajet) përgjatë aksit të krahut, deri te shoqja në faqen e jashtme të krahut tjetër.
+- Përgjatë krahut, shufrat e faqes së jashtme dhe të brendshme dalin **në çifte përballë**. Stafat e brendshme dalin pingul me krahun: drejtkëndësh rreth dy çifteve, ose stafë C rreth një çifti.
 
 **Shufrat**
 - Në 6 qoshet, te kulmet R të stafave dhe në mes të skajeve.
@@ -201,16 +201,16 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
   - dy unaza: faqja e jashtme dhe rreth vrimës;
   - një shufër në çdo qoshe të të dyja unazave;
   - çifte përballë njëra-tjetrës nëpër mur.
-- **Stafat** (vetëm të mbyllura):
+- **Stafat**:
   - stafë e jashtme;
   - stafë rreth vrimës;
-  - lidhëse të mbyllura nëpër mur për çdo çift të mesit.
+  - stafa C nëpër mur për çdo çift të mesit (lidhësja e mbyllur rreth dy shufrave nuk përkulet dot).
 - **Kontrolli:**
   - largësia e shufrave të mbajtura matet për secilën unazë;
   - "shufër në çdo qoshe" numëron edhe qoshet e brendshme;
   - ωwd dhe α me bërthamën pa vrimën;
   - prerja me dy muret.
-- **Shënim:** me rregullin e 200 mm çdo shufër e mesit merr lidhëse, prandaj kolona e zbrazët del e rëndë në stafa. Në DCH, demo 120x120 pa trarë në drejtimin y nuk kalon VRd,max: duhet seksion më i madh.
+- **Shënim:** me rregullin e 200 mm çdo shufër e mesit merr stafë C, prandaj kolona e zbrazët del e rëndë në stafa. Në DCH, demo 120x120 pa trarë në drejtimin y nuk kalon VRd,max: duhet seksion më i madh.
 
 ### Kolona çelik–beton (EN 1994-1-1)
 - Profili i mbështjellë (HEA/HEB 200–400, IPE 300–500), S355, në qendër; mund të rrotullohet 0°/90°.
@@ -305,6 +305,7 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
   | U | 21 |
   | me kthesë | 26 |
   | stafë e mbyllur | 51 |
+  | stafë C, 135° në të dy skajet | pa kod: shënohet "stafë C" me përmasën |
   | rreth | 75 |
   | spirale | 77 |
   | tjetër | 99 |

@@ -57,6 +57,18 @@ public sealed class VkPlugin : IExtensionApplication
                 ? $"të gjitha fletët {Components.SheetType(kind)}"
                 : $"vetëm {string.Join(", ", marks)}") + " me ndryshimet dhe zgjedhjet e kësaj dritareje.");
         };
+        Host.DrawPack = (pack, layouts) =>
+        {
+            if (AcApp.DocumentManager.MdiActiveDocument is null) return Task.FromResult("Nuk ka vizatim të hapur në AutoCAD.");
+            if (pack.Sheets.Count == 0) return Task.FromResult("Asnjë fletë për t'u vizatuar. " + string.Join("; ", pack.Errors.Take(3)));
+            lock (Session.Gate)
+            {
+                Commands.DrawPack(pack, layouts);
+                Commands.ZoomToSheet(pack.Sheets[0].Code);
+            }
+            return Task.FromResult($"U vizatuan {pack.Sheets.Count} fletë ({pack.Sheets[0].Code}{(pack.Sheets.Count > 1 ? " …" : "")})."
+                + (pack.Errors.Count > 0 ? $" Kujdes, {pack.Errors.Count} nuk dolën: {string.Join("; ", pack.Errors.Take(3))}" : ""));
+        };
     }
 }
 
@@ -127,6 +139,7 @@ public sealed class Commands
             "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
             "\n  VKPROVA      vetëprova: armimi, kontrolli dhe të gjitha fletët pa vizatuar; raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt" +
             "\n  VKSTUDIO     hap Vaeku Studio, programin më vete (dritaret e armimit, eksporti DWG / DXF / PDF)" +
+            "\n  VKBIBLIOTEKA biblioteka e stafave dhe hekurave: figura, ku përdoret, si vendoset, llogaritja EC2/EC8 me vlerat e tua" +
             "\n  VKSTIL / VKINFO / VKRIBBON\n");
     }
 
@@ -145,6 +158,9 @@ public sealed class Commands
         System.Diagnostics.Process.Start(si)?.Dispose();
         Ed.WriteMessage("\nVaeku Studio po hapet. Fletët e tij vijnë këtu me \"Design → AutoCAD\".\n");
     }
+
+    /// <summary>Biblioteka e stafave dhe hekurave (LibraryWindow): modelet, vendosja dhe llogaritja. Nuk i duhet projekt.</summary>
+    [CommandMethod("VKBIBLIOTEKA")] public void Library() => Safe("VKBIBLIOTEKA", () => LibraryWindow.Show());
 
     [CommandMethod("VKSTIL")] public void Style() => Safe("VKSTIL", StyleCore);
     void StyleCore()

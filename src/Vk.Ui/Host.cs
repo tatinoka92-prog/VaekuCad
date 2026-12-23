@@ -1,4 +1,5 @@
 using System.Windows;
+using Vk.Core.Drawing;
 
 namespace Vk.Ui;
 
@@ -30,4 +31,13 @@ public static class Host
     /// (në AutoCAD fletët dalin në vizatim).
     /// </summary>
     public static Func<Window, string, IReadOnlyCollection<string>?, Task<string>>? ExportSheets { get; set; }
+
+    /// <summary>Vizaton në AutoCAD paketa të ndërtuara (biblioteka K-BIB); e dyta = layout për çdo fletë. Kthen tekstin për shiritin poshtë.</summary>
+    public static Func<SheetPack, bool, Task<string>>? DrawPack { get; set; }
+
+    /// <summary>
+    /// Ruan në skedar një paketë që ndërtohet në sfond: dritarja, emri i skedarit pa prapashtesë, formati (dwg, dxf, pdf), ndërtimi.
+    /// Null = ky program nuk shkruan skedarë (në AutoCAD fletët dalin në vizatim).
+    /// </summary>
+    public static Func<Window, string, string, Func<SheetPack>, Task<string>>? SavePack { get; set; }
 }

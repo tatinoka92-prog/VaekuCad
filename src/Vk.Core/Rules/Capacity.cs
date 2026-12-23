@@ -159,7 +159,7 @@ public static class Capacity
     {
         var a = e.P1.XY; var u = (e.P2.XY - a).Unit; double L = (e.P2.XY - a).Len;
         // copat e trarëve kalojnë nga një element te tjetri: merret hekuri i gjithë linjës
-        var lng = Analysis.Beams.LineRebar(p, e).Where(z => z.Shape is not ("stafe" or "kapak" or "rreth" or "spirale") && Checks.Checker.AlongAxisOf(z, u) >= 0.5 && z.Part != BeamPart.Side).ToList();
+        var lng = Analysis.Beams.LineRebar(p, e).Where(z => z.Shape is not ("stafe" or "C" or "kapak" or "rreth" or "spirale") && Checks.Checker.AlongAxisOf(z, u) >= 0.5 && z.Part != BeamPart.Side).ToList();
         if (lng.Count > 0)
         {
             double zTop = e.P1.Z + (e.P2.Z - e.P1.Z) * x / L, zc = zTop - e.H / 2;

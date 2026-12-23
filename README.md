@@ -66,11 +66,30 @@ instalohet me AutoCAD 2025.
 | Kartat | Një kartë për çdo lloj fletësh që ka projekti (K-K, K-M, K-B, K-SP, K-S / K-TH, K-SH, K-RA, K-PI, K-ST) me sa elemente kalojnë dhe sa jo |
 | Hap armimin | Dritarja e kolonave dhe e mureve, e njëjta si te pluginu |
 | Eksporto | DWG, DXF ose PDF, për një lloj fletësh ose për të gjithë projektin në një skedar |
+| Biblioteka e armimit | Modelet e stafave dhe hekurave me figurë, vendosje dhe llogaritje (më poshtë); punon edhe pa projekt |
 | Vizato në AutoCAD | Fletët shkojnë në vizatimin e hapur, përmes pluginit (drita "AutoCAD i lidhur") |
 
-Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--prova dosja]`.
+Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--biblioteka] [--prova dosja]`.
 `--prova` hap projektet demo, ruan pamjet e dritareve si PNG, eksporton gjithçka dhe del me 0 ose 1; e përdor CI-ja, dhe
 pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova).
+
+## Biblioteka e armimit (Vaeku Studio, `VKBIBLIOTEKA`)
+
+43 modele, me të 23 llojet e stafave të Eurokodit ([STAFAT_EUROKODI.md](docs/STAFAT_EUROKODI.md)):
+
+| Grupi | Modelet |
+|---|---|
+| Stafat e kolonave | KS-01 … KS-15: e mbyllur, me stafa të brendshme, rombike, me shumë këmbë, C, rreth, spirale, L, T, +, L jo 90°, shumëkëndësh, ovale, e zbrazët, kapitel |
+| Stafat e trarëve dhe nyja | TR-01 … TR-06, NY-01 |
+| Muret | MU-01 … MU-07: elementet skajore, trupi, arkitra, diagonalet, U në skaj |
+| Soletat dhe themelet | SO-01 … SO-05, TH-01, TH-02 |
+| Hekurat | HE-01 … HE-07: ankorimi, mbivendosja, kthesa 1:6, tufat, gjatësia e prerjes, prerja nga 12 m |
+| Vetëm për njohje | NJ-01 … NJ-07: format që Eurokodi i njeh, por që nuk i përdorim, me arsyen |
+
+- Majtas lista me figura dhe kërkim, në mes fleta K-BIB (A3), djathtas vlerat dhe kontrollet. Çdo ndryshim llogaritet menjëherë.
+- Llogaritja përdor të njëjtat rregulla si projekti (`Vk.Core.Rules`), me formulën, numrat dhe nenin.
+- "Eksporto": një model ose gjithë biblioteka, në DWG, DXF, PDF ose direkt në AutoCAD. Çdo model ka gjithmonë të njëjtin kod dhe të njëjtin vend.
+- Vlerat që nuk u konfirmuan dot në tekstin e standardit janë shënuar në fletë "kontrolloje në tekst".
 
 ## Lidhja me Claude (ura MCP)
 
@@ -187,6 +206,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Info | `VKINFO` | Përmbledhje: versioni (0.1.0+commit), numri i elementeve, rrotullimi dhe origjina e planit, betoni, çeliku, klasa, mbivendosja Ø20, formati |
 | Vetëprova | `VKPROVA` | Kalon projektin e ngarkuar (ose demon) nëpër armimin, kontrollin dhe të gjitha fletët pa vizatuar. Tregon fazën ose fletën që dështon, me rreshtin e kodit. Raporti ruhet te `%LOCALAPPDATA%\VAEKU\VKPROVA.txt`; për Claude-in është mjeti `self_test` |
 | Vaeku Studio | `VKSTUDIO` | Hap programin më vete me projektin e ngarkuar |
+| Biblioteka | `VKBIBLIOTEKA` | Biblioteka e stafave dhe hekurave: figura, ku përdoret, si vendoset, llogaritja EC2/EC8 me vlerat e tua |
 | Stil | `VKSTIL` | Krijon shtresat VK-*, tekstet dhe kuotat VK-1-10 … VK-1-100 |
 
 **Paneli "Elementet"**
@@ -628,7 +648,7 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
   - "K1 – A/1  40×60 · tip për 6 kolona", skedat e kateve (THEMELI, KATI 1 …) dhe "Ndryshimi vlen për katet me të njëjtin seksion".
   - **Seksioni dhe analiza**: seksioni b × h (cm), që e ndryshon këtu (p.sh. 40x50 → 45x60, Enter). Poshtë tij: As,nev nga forcat e MIDAS-it, min/max, MEd/MRd me shufrat e tanishme (kombinimi dhe skaji që qeverisin), NEd dhe νd, hollësia λ/λlim sipas b dhe h, dhe VEd. Kur seksioni nuk mjafton, del arsyeja dhe butoni **Zmadho në 45×55**. "Kthe seksionin e modelit" e kthen në përmasat e Revit/MIDAS.
   - **Shufrat kryesore**: Ø, shufra sipas b dhe sipas h (− / +), As dhe ρ, kërkesa (nga analiza ose nga MIDAS) dhe figura e seksionit.
-  - **Stafat**: Ø, grepat 135° (10Ø), forma (perimetri, çifte, romb, rrjetë) me figura, **këmbët** sipas b dhe sipas h (2 … numri i shufrave në atë faqe); "të gjitha shufrat të mbajtura ✓". Këmbët bëhen vetëm me stafa të mbyllura (çifte të mbivendosura), pa grepa të vetme.
+  - **Stafat**: Ø, grepat 135° (10Ø), forma (perimetri, çifte, romb, rrjetë) me figura, **këmbët** sipas b dhe sipas h (2 … numri i shufrave në atë faqe); "të gjitha shufrat të mbajtura ✓". Këmbët bëhen me stafa të mbyllura (çifte të mbivendosura); kur lidhen vetëm dy shufra përballë, me stafë C me grepa 135° në të dy skajet.
   - **Krehri**: zonat (mbivendosja mbi soletë, kritike poshtë, mesi, kritike lart + nyja) me kuotat, gjatësitë dhe hapat që ndryshohen (Enter).
   - **Mbivendosja dhe ankerat**: l0 = 40Ø … 70Ø, këmba te themeli (jashtë / brenda / drejt), maja (kthim 90° brenda / jashtë / drejt).
   - **Kontrolli (live)**: "✓ KALON 19 kontrolle · rezerva më e vogël 29% (As)" dhe çdo kontroll me vlerën.
@@ -720,7 +740,7 @@ Fletët dalin edhe pa AutoCAD, nga e njëjta `Drawing` që vizaton pluginu (`Vk.
 - Zgjidhet seksioni me As më të vogël që plotëson kërkesat.
 
 **Stafat.**
-- Vetëm të mbyllura, me grep 135°/10Ø.
+- Të mbyllura, me grep 135°/10Ø. Kur lidhen vetëm dy shufra përballë: stafë **C** e hapur me 135° në të dy skajet (e mbyllura e ngushtë nuk përkulet dot); numërohet me një këmbë.
 - Stafat e brendshme mbajnë çiftet e shufrave të mesit; me 3×3 shufra përdoret stafa rombike.
 - Asnjë shufër e mbajtur s'është më larg se 200 mm (DCM) ose 150 mm (DCH) nga tjetra.
 - Zona kritike:
@@ -778,6 +798,7 @@ dotnet run --project src/Vk.Preview -- shkallet dalja/                  # fletë
 dotnet run --project src/Vk.Preview -- prerjet dalja/                   # prerjet në lartësi A-A/B-B 1:50 për 9 lloje shkallësh + planet K-SP
 dotnet run --project src/Vk.Preview -- redaktori dalja/                 # paleta "Armimi live": kolona, trau, muri, soleta, themeli dhe hekurat e vizatuar me dorë
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
+dotnet run --project src/Vk.Preview -- biblioteka [KS-05,TR-01] dalja/   # fletët K-BIB të bibliotekës; "figurat" = figurat e vogla të listës
 dotnet run --project src/Vk.Preview -- prova [--shpejt] dalja/            # vetëprova: 13 demo × (0, r90, r23, larg, r-37+larg) → prova.txt; krahason numrat me modelin e pazhvendosur
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```

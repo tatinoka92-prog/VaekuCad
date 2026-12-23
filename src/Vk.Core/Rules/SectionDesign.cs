@@ -332,8 +332,8 @@ public static class SectionDesign
 
     /// <summary>
     /// Stafat e L-së së pjerrët: një stafë e mbyllur për çdo krah (trapez me kënde α dhe 180° − α te nyja,
-    /// 90° në skaj) që mbivendosen në nyje; lidhëse e gjatë për shufrën e mesit të skajit; stafa lidhëse
-    /// pingul me krahun rreth çifteve të shufrave të lira; në fund lidhëse për çdo shufër që mbetet e lirë.
+    /// 90° në skaj) që mbivendosen në nyje; stafë C e gjatë për shufrën e mesit të skajit; stafa lidhëse
+    /// pingul me krahun rreth çifteve të shufrave të lira; në fund stafë C për çdo shufër që mbetet e lirë.
     /// </summary>
     static List<Hoop> SkewHoops(Section s, IReadOnlyList<P2> pos, int d, double cover, Urim r)
     {
@@ -377,12 +377,8 @@ public static class SectionDesign
         return hoops;
     }
 
-    /// <summary>Lidhëse e mbyllur rreth dy shufrave (e drejtë, kthehet 180° rreth secilës).</summary>
-    static Hoop Link(P2 a, P2 b, double w)
-    {
-        var u = (b - a).Unit; var n = u.Perp * w;
-        return new Hoop("lidhëse", new[] { a - u * w - n, b + u * w - n, b + u * w + n, a - u * w + n });
-    }
+    /// <summary>Lidhësja e dy shufrave: stafë e hapur C (një krah, grepa 135° në të dy skajet).</summary>
+    static Hoop Link(P2 a, P2 b, double w) => Hoop.Tie(a, b, w);
 
     // =============================================================== kolona e zbrazët
 
@@ -436,7 +432,7 @@ public static class SectionDesign
     public static bool InnerRing(Section s, P2 p) => s.Holes.Any(h => Geo.DistToPoly(h, p) < Geo.DistToPoly(s.Outline, p));
 
     /// <summary>
-    /// Stafat e kolonës së zbrazët: stafa e jashtme, stafa rreth çdo vrime dhe lidhëse të mbyllura përmes murit
+    /// Stafat e kolonës së zbrazët: stafa e jashtme, stafa rreth çdo vrime dhe stafa C përmes murit
     /// për çdo shufër që s'mbahet (me shoqen përballë në unazën tjetër).
     /// </summary>
     static List<Hoop> HollowHoops(Section s, IReadOnlyList<P2> pos, int d, double cover, Urim r)
@@ -542,7 +538,7 @@ public static class SectionDesign
         if (n < 2) yield break;
         var pairs = new List<(P2 A, P2 B)>();
         for (int i = 0; i < n / 2; i++) pairs.Add((u[i], u[i + n / 2]));
-        if (pairs.Count == 1) { var (a0, b0) = pairs[0]; var nn = (b0 - a0).Unit.Perp * w; yield return Quad(c, w, a0 + nn, b0 + nn, b0 - nn, a0 - nn, raw: true); yield break; }
+        if (pairs.Count == 1) { yield return Hoop.Tie(pairs[0].A, pairs[0].B, w); yield break; }
         if (pairs.Count % 2 == 0)
         {
             // çifte me kënd 90° ndërmjet tyre → stafa katrore (p.sh. tetëkëndëshi: dy katrorë të rrotulluar 45°)
@@ -557,10 +553,10 @@ public static class SectionDesign
         }
     }
 
-    static Hoop Quad(P2 c, double w, P2 a, P2 b, P2 e, P2 f, bool raw = false)
+    static Hoop Quad(P2 c, double w, P2 a, P2 b, P2 e, P2 f)
     {
         var pts = new[] { a, b, e, f }.OrderBy(p => Math.Atan2(p.Y - c.Y, p.X - c.X)).ToList();
-        return new Hoop("lidhëse", raw ? pts : pts.Select(p => p + (p - c).Unit * w).ToList());
+        return new Hoop("katrore", pts.Select(p => p + (p - c).Unit * w).ToList());
     }
 
     static List<P2> Merge(List<P2> pts, double tol)
@@ -621,7 +617,7 @@ public static class SectionDesign
     {
         double core = s.CoreArea(cover + dst / 2.0);
         if (s.Kind == ShapeKind.Circle) { double d0 = s.D - 2 * cover - dst; core = Math.PI * d0 * d0 / 4; }
-        double vol = hoops.Sum(h => h.Perimeter) * Urim.Area(dst);
+        double vol = hoops.Sum(h => h.Confining) * Urim.Area(dst);
         return vol / (core * Math.Max(spacing, 1)) * r.Fyd / r.Fcd;
     }
 }
@@ -724,6 +720,7 @@ public static class Restraint
         var c = raw.ToList();
         if (c.Count > 2 && (c[0] - c[^1]).Len < 1) c.RemoveAt(c.Count - 1);
         int n = c.Count;
+        if (n == 2) return new Hoop(kind, c) { Open = true };
         if (n < 6) return new Hoop(kind, c);
         double Turn(int i)
         {

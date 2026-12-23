@@ -10,7 +10,7 @@ namespace Vk.Core.Rules;
 ///  - reduktim i faqes ≤ 75 mm: shufra kthehet brenda katit sipër; &gt; 75 mm ose ndryshim forme: shufra poshtë
 ///    mbyllet me kthim në nyje dhe kati sipër merr ankera të veçantë (l0 poshtë + l0 sipër, ose këmbë në soletë);
 ///  - kati i parë fillon në themel me këmbë; kati i fundit mbyllet me kthim në soletë (ankorimi EC2 8.4.4);
-///  - stafat Ø8 vetëm të mbyllura (grep 135°/10Ø; rrethi me mbivendosje), zonat lcr (EC8) dhe ωwd;
+///  - stafat Ø8 të mbyllura (grep 135°/10Ø; rrethi me mbivendosje), dy shufra përballë: stafë e hapur C, zonat lcr (EC8) dhe ωwd;
 ///  - asnjë shufër më e gjatë se 12 m.
 /// </summary>
 public static class ColumnDetailer
@@ -1103,11 +1103,11 @@ public static class ColumnDetailer
             foreach (var hp in hoops)
             {
                 var pts = hp.Corners.Select(c => s.Global(c.X, c.Y, zn.z0)).ToList();
-                pts.Add(pts[0]);
+                if (!hp.Open) pts.Add(pts[0]);
                 bool sp = spiral && hp.Round;
                 var set = new RebarSet
                 {
-                    Id = $"{st.Col.Id}-S{++k}", Dia = d, Count = cnt, Spacing = zn.s, Shape = sp ? "spirale" : hp.Round ? "rreth" : "stafe",
+                    Id = $"{st.Col.Id}-S{++k}", Dia = d, Count = cnt, Spacing = zn.s, Shape = sp ? "spirale" : hp.Round ? "rreth" : hp.Open ? "C" : "stafe",
                     // kolona e pjerrët: qendra e stafave ndjek boshtin (zhvendosja nga stafa e parë te e fundit)
                     Curve = pts, Dist = s.Global(0, 0, zn.z1) - s.Global(0, 0, zn.z0), Partition = "G1-KOLONA",
                     Comment = $"{st.Col.Mark} {st.BaseName}".Trim(),

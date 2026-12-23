@@ -448,7 +448,7 @@ public static class Columns
     /// <summary>
     /// Kodi i formës sipas BS 8666 (për kolonën opsionale "Kodi" të tabelës): 00 drejt, 11 L me një kthim 90°,
     /// 21 U (dy kthime 90° nga e njëjta anë), 26 shufër me kthesë (crank), 51 stafë e mbyllur, 75 rreth me mbivendosje,
-    /// 77 spirale; çdo formë tjetër 99.
+    /// 77 spirale; çdo formë tjetër (edhe stafa e hapur C) 99.
     /// </summary>
     /// <summary>Laku i konsolës: krahët që kthehen poshtë në faqen e largët të kolonës (shënim në tabelë).</summary>
     static string LoopNote(RebarSet x)
@@ -464,6 +464,7 @@ public static class Columns
         {
             case "lak": return x.Curve.Count > 4 ? "99" : "21";
             case "stafe": return "51";
+            case "C": return "99";
             case "rreth": return "75";
             case "spirale": return "77";
             case "kapitel": return "99";
