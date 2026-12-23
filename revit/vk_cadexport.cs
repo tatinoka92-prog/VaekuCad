@@ -139,6 +139,48 @@ public static class VkCad
             nRebar += Bars(doc, fl.Id.Value, hosts, w);
             w.End(); nSlab++;
         }
+        // themelet si familje: koka mbi pilota, themele të veçuara (konturi nga faqja e sipërme) dhe pilotat
+        // (familje "Pile/Pilotë" ose cilindrat vertikalë brenda familjes së kokës, p.sh. "Pile Cap-3 Pile")
+        foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFoundation).WhereElementIsNotElementType())
+        {
+            if (IsCapital(doc, fi)) continue;
+            var bb = fi.get_BoundingBox(null);
+            if (bb == null) continue;
+            double bx = (bb.Max.X - bb.Min.X) * FT, by = (bb.Max.Y - bb.Min.Y) * FT, hz = (bb.Max.Z - bb.Min.Z) * FT;
+            var piles = Cylinders(fi);
+            bool pile = PileName.IsMatch(Names(doc, fi)) && Math.Max(bx, by) < 2500 || piles.Count == 1 && piles[0].Len * FT >= 0.9 * hz;
+            if (pile)
+            {
+                var c = piles.Count == 1 ? piles[0] : new Cyl { C = (bb.Min + bb.Max) / 2, D = Math.Min(bx, by), Top = bb.Max.Z, Bot = bb.Min.Z };
+                w.Obj();
+                Common(doc, fi, w, "Foundation");
+                WritePile(w, c);
+                nRebar += Bars(doc, fi.Id.Value, hosts, w);
+                w.End(); nSlab++;
+                continue;
+            }
+            var (loop, zTop, zBot) = TopLoop(fi, bb);
+            w.Obj();
+            Common(doc, fi, w, "Foundation");
+            w.Num("b", (zTop - zBot) * FT);
+            w.Arr("outline");
+            foreach (var p in loop) w.P3v(new XYZ(p.X, p.Y, zTop));
+            w.EndArr();
+            nRebar += Bars(doc, fi.Id.Value, hosts, w);
+            w.End(); nSlab++;
+            // pilotat e familjes së kokës: elemente më vete nën kokë
+            int k = 0;
+            foreach (var c in piles.Where(q => q.Top <= zBot + 500 / FT && q.Len * FT > 2000))
+            {
+                w.Obj();
+                w.Str("id", fi.Id.Value.ToString(CultureInfo.InvariantCulture) + "-P" + (++k).ToString(CultureInfo.InvariantCulture));
+                w.Str("cat", "Foundation");
+                w.Str("mark", "");
+                w.Str("type", $"PILOTA D{Math.Round(c.D * FT / 10):0}");
+                WritePile(w, c);
+                w.End(); nSlab++;
+            }
+        }
         // shkallët: çdo krah dhe çdo pushim si element "Stair": rruga e ecjes p1 (poshtë) → p2 (lart), numri i ngjitjeve,
         // gjurma në plan dhe trashësia; pushimi ka steps = 0 dhe p1, p2 në kuotën e tij
         foreach (Stairs st in new FilteredElementCollector(doc).OfClass(typeof(Stairs)).Cast<Stairs>())
@@ -328,6 +370,96 @@ public static class VkCad
     }
 
     static bool IsCapital(Document doc, Element e) => CapName.IsMatch(Names(doc, e));
+
+    static readonly System.Text.RegularExpressions.Regex PileName =
+        new(@"PILOT|\bPILE\b|\bPILES\b|\bPAL[IO]\b|MIKROPILOT|MICROPIL", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    sealed class Cyl { public XYZ C; public double D, Top, Bot; public double Len => Top - Bot; }
+
+    /// <summary>Cilindrat vertikalë të gjeometrisë (pilotat): qendra, diametri dhe kuotat (në këmbë).</summary>
+    static List<Cyl> Cylinders(Element e)
+    {
+        var res = new List<Cyl>();
+        void Walk(GeometryElement ge)
+        {
+            if (ge == null) return;
+            foreach (var o in ge)
+            {
+                if (o is Solid so && so.Volume > 1e-6)
+                    foreach (Face f in so.Faces)
+                    {
+                        if (!(f is CylindricalFace cf) || Math.Abs(cf.Axis.Z) < 0.99) continue;
+                        double r = cf.get_Radius(0).GetLength();
+                        double top = double.MinValue, bot = double.MaxValue;
+                        foreach (EdgeArray ea in f.EdgeLoops)
+                            foreach (Edge ed in ea)
+                                foreach (var p in ed.Tessellate()) { top = Math.Max(top, p.Z); bot = Math.Min(bot, p.Z); }
+                        var c = new XYZ(cf.Origin.X, cf.Origin.Y, 0);
+                        var hit = res.FirstOrDefault(q => q.C.DistanceTo(c) < 50 / FT);
+                        if (hit == null) res.Add(new Cyl { C = c, D = 2 * r, Top = top, Bot = bot });
+                        else { hit.Top = Math.Max(hit.Top, top); hit.Bot = Math.Min(hit.Bot, bot); }
+                    }
+                else if (o is GeometryInstance gi) Walk(gi.GetInstanceGeometry());
+            }
+        }
+        try { Walk(e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine })); } catch (Exception) { }
+        return res;
+    }
+
+    static void WritePile(JW w, Cyl c)
+    {
+        w.Num("b", c.D * FT); w.Num("h", c.D * FT);
+        w.P3("p1", new XYZ(c.C.X, c.C.Y, c.Bot)); w.P3("p2", new XYZ(c.C.X, c.C.Y, c.Top));
+    }
+
+    /// <summary>
+    /// Konturi i themelit-familje: laku i jashtëm i faqes horizontale më të lartë (koka, themeli), kuota e saj
+    /// dhe kuota e faqes së poshtme më të madhe; kutia kur gjeometria nuk lexohet.
+    /// </summary>
+    static (List<XYZ> Loop, double ZTop, double ZBot) TopLoop(Element e, BoundingBoxXYZ bb)
+    {
+        PlanarFace top = null, bot = null;
+        void Walk(GeometryElement ge)
+        {
+            if (ge == null) return;
+            foreach (var o in ge)
+            {
+                if (o is Solid so && so.Volume > 1e-6)
+                    foreach (Face f in so.Faces)
+                    {
+                        if (!(f is PlanarFace pf)) continue;
+                        if (pf.FaceNormal.Z > 0.99 && (top == null || pf.Origin.Z > top.Origin.Z + 1e-3 || Math.Abs(pf.Origin.Z - top.Origin.Z) < 1e-3 && pf.Area > top.Area)) top = pf;
+                        if (pf.FaceNormal.Z < -0.99 && (bot == null || pf.Area > bot.Area)) bot = pf;
+                    }
+                else if (o is GeometryInstance gi) Walk(gi.GetInstanceGeometry());
+            }
+        }
+        try { Walk(e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine })); } catch (Exception) { }
+        var loop = new List<XYZ>();
+        if (top != null)
+        {
+            EdgeArray outer = null; double best = 0;
+            foreach (EdgeArray ea in top.EdgeLoops)
+            {
+                double l = 0; foreach (Edge ed in ea) l += ed.ApproximateLength;
+                if (l > best) { best = l; outer = ea; }
+            }
+            if (outer != null)
+                foreach (Edge ed in outer)
+                {
+                    var tp = ed.Tessellate();
+                    for (int i = 0; i < tp.Count - 1; i++) loop.Add(tp[i]);
+                }
+        }
+        if (loop.Count < 3)
+        {
+            loop.Clear();
+            loop.Add(new XYZ(bb.Min.X, bb.Min.Y, 0)); loop.Add(new XYZ(bb.Max.X, bb.Min.Y, 0));
+            loop.Add(new XYZ(bb.Max.X, bb.Max.Y, 0)); loop.Add(new XYZ(bb.Min.X, bb.Max.Y, 0));
+        }
+        double zt = top?.Origin.Z ?? bb.Max.Z, zb = bot?.Origin.Z ?? bb.Min.Z;
+        return (loop, zt, zb);
+    }
 
     sealed class CapPart { public BoundingBoxXYZ Bb; public bool Drop, Round; public string Name; public Solid Solid; }
 

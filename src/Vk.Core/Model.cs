@@ -105,6 +105,12 @@ public sealed class Element
     public List<int> MidasIds { get; set; } = new();
     public List<RebarSet> Rebar { get; set; } = new();
 
+    /// <summary>
+    /// Roli i themelit i gjetur nga pluginu (PileDesign.Normalize): "pilotë" (P1 = maja, P2 = koka, B = D) ose "kokë"
+    /// (koka mbi pilota: konturi, B = h). Bosh për elementet e tjera.
+    /// </summary>
+    [JsonIgnore] public string Role { get; set; } = "";
+
     [JsonIgnore] public double Length => (P2 - P1).Len;
 }
 

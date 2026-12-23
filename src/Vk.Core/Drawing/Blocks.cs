@@ -102,6 +102,12 @@ public static class Blocks
             var bb = Box.Empty; foreach (var p in pts) bb.Add(p);
             var cen = Geo.Centroid(pts);
             int n = pts.Count;
+            if (r.Shape == "rreth")
+            {
+                d.T(new P2(bb.Center.X, bb.MaxY + 0.4), 1.5, "Ø" + Num.Cm5(b.W + r.Dia), Layers.Text, HA.Center, VA.Bottom);
+                d.T(new P2(cell.MaxX, cell.MinY), 1.5, "unazë e salduar", Layers.Text, HA.Right, VA.Bottom);
+                return;
+            }
             if (r.Shape == "spirale")
             {
                 // spiralja: pa grepa; Ø e jashtme dhe emri

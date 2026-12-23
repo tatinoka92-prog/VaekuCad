@@ -163,11 +163,11 @@ public static class McpBridge
     static JsonObject LoadDemo(JsonObject a)
     {
         bool models = McpProtocol.Bool(a, "models", false), walls = McpProtocol.Bool(a, "walls", false), beams = McpProtocol.Bool(a, "beams", false),
-             raft = McpProtocol.Bool(a, "raft", false);
+             raft = McpProtocol.Bool(a, "raft", false), piles = McpProtocol.Bool(a, "piles", false);
         int floors = McpProtocol.Int(a, "floors", models ? 5 : walls ? 6 : beams ? 3 : raft ? 10 : 7);
-        Session.Project = raft ? Demo.Raft(floors) : beams ? Demo.Beams(floors) : walls ? Demo.Walls(floors) : models ? Demo.Models(floors) : Demo.Build(floors);
+        Session.Project = piles ? Demo.Piles(floors - 1) : raft ? Demo.Raft(floors) : beams ? Demo.Beams(floors) : walls ? Demo.Walls(floors) : models ? Demo.Models(floors) : Demo.Build(floors);
         Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
-        return AfterLoad(raft ? $"U ngarkua demo e radierit ({floors} kate mbi radier 100 cm)." : beams ? $"U ngarkua demo e trarëve ({floors} kate)." : walls ? $"U ngarkua demo e mureve ({floors} kate mbi tokë, 2 bodrume)."
+        return AfterLoad(piles ? $"U ngarkua demo e pilotave ({floors} kate mbi 15 koka me 1–6 pilota Ø60/Ø80)." : raft ? $"U ngarkua demo e radierit ({floors} kate mbi radier 100 cm)." : beams ? $"U ngarkua demo e trarëve ({floors} kate)." : walls ? $"U ngarkua demo e mureve ({floors} kate mbi tokë, 2 bodrume)."
                        : models ? $"U ngarkuan modelet e kolonave ({floors} kate)." : $"U ngarkua ndërtesa demo ({floors} kate).");
     }
 

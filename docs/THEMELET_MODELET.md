@@ -135,7 +135,7 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
 - **Stafat:** ρw,min = 0.08·√fck/fyk, s ≤ 0.75d [C].
 - **T i përmbysur:** tërthoret e krahëve poshtë, stafa të mbyllura; anësore kur h ≳ 700 [P].
 
-## 5. Pilotat (◦)
+## 5. Pilotat (✓ `PileDesign`, fletët K-TH "PILOTAT …")
 - **Llojet:**
   - me shpim, me këmishë ose bentonit, Ø600–2000;
   - CFA, Ø300–1200; kafazi futet në betonin e freskët;
@@ -147,7 +147,7 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
   - φ ≥ 16, ≥ 6 shufra, hapi i lirë ≤ 200.
 - **Minimumi sipas EN 1536:** 4Ø12, hapi ≤ 400, hapi i lirë ≥ 100 [C].
 - **Tërthoret** (EN 1536): Ø ≥ 6 dhe ≥ ¼·φmax [C].
-- **NTC:** 0.3 % në gjithë gjatësinë; 1 % në kokë (≥ 10D).
+- **NTC:** 0.3 % në gjithë gjatësinë; 1 % në kokë (≥ 10D) [U]: në plugin është opsionale (`PileHeadRho`, `PileLowRho` = 0).
 - **Zonat kritike** (EC8-1 5.8.4): 2d nën kokë dhe 2d në të dy anët e kufirit të shtresave me ngurtësi shumë të ndryshme; ngujimi si te kolonat DCM [C].
 - **Mbulesa** (EN 1536) [C]:
   - ≥ 60 kur D > 0.6 m, ≥ 50 kur D ≤ 0.6 m;
@@ -158,7 +158,28 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
   - tubat sonikë, 1 për çdo 250–300 mm të D, të paktën 3–4;
   - futja 50–100 mm në kokë, shufrat drejt lbd.
 
-## 6. Kokat mbi pilota (◦)
+### Si e bën plugini
+- **Njohja** (`PileDesign.Normalize`):
+  - pilotë është kolona ose themeli pa kontur me emrin PILOT, PILE, PALO, MIKROPILOT ose marka PLn;
+  - nga MIDAS, edhe kolona pa emër krejt nën nivelin më të ulët (> 2 m);
+  - koka është themeli me kontur që ka pilota nën të, me emrin KOKË/PILE CAP/PLINT ose ≤ 80 m²;
+  - radieri mbi pilota mbetet radier, pilotat dalin nën të;
+  - nga Revit, edhe pilotat si familje themeli dhe cilindrat brenda familjes së kokës (`revit/vk_cadexport.cs`).
+- **Gjatësoret:** As = max(As,min, As i MIDAS-it, tërheqja); Ø më i vogël nga 16/18/20/22/25/28 që nxë hapin e lirë 100…200
+  (60 kur D < 450), numri çift. Nën zonën e kokës (10D) vazhdon gjysma kur mjafton (≥ 6 shufra, hapi ≤ 200).
+- **Kafazi:** copa të barabarta ≤ 12 m, mbivendosja ≥ l0 (të gjitha në një prerje, α6 = 1.5); sipër drejt lbd në kokë, me këmbë
+  kur koka nuk mjafton; poshtë deri te maja − mbulesa 75.
+- **Spiralja:** Ø8/10/12 sipas D (≥ φ/4); në zonën kritike 2D nën kokë hapi ≤ min(8φ, 175, D0/2) në 2.5 cm; jashtë ≤ min(20φ, D, 400, 250).
+- **Unazat** Ø16/Ø20 çdo 2.5 m, distancuesit 4 copë në nivel çdo 3 m, tubat sonikë Ø50 (2 deri Ø60, 3 deri Ø120, pastaj 4).
+- **NRd** = Ac,red·fck/(γc·kf) + As·fyd me diametrin e reduktuar (EC2 2.3.4.2) dhe kf = 1.1; kapaciteti gjeoteknik mbetet te raporti gjeoteknik.
+- **Grupimi:** pilotat me të njëjtin D, gjatësi, kokë dhe armim janë një tip PLn (×n).
+
+### Fleta K-TH e pilotave (A2 horizontale → A1)
+- Për çdo tip: pamja 1:50 me copat e kafazit, spiralen zig-zag, unazat, kuotat (sipër kokës, fundi, maja), zinxhirët e zonave
+  të spirales dhe të copave me l0, ankorimin në kokë; prerja 1-1 (dhe 2-2 kur gjysma vazhdon) 1:20.
+- Tabela e pilotave (marka, n, Ø, L, koka, maja, gjatësoret, spiralja, NEd/NRd), tabela e hekurit dhe përmbledhja, shënimet.
+
+## 6. Kokat mbi pilota (✓ `CapDesign`, fletët K-TH "KOKAT MBI PILOTA …")
 - **EC2 9.8.1:**
   - modeli strut-and-tie ose përkulje;
   - tërheqëset të përqendruara ndërmjet pilotave;
@@ -174,14 +195,31 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
   - 3 pilota: breza në 3 anët;
   - 4–6 pilota: breza në çdo vijë, rrjetë, U anësore Ø12–16/200–300.
 
+### Si e bën plugini
+- **Reaksionet:** koka e ngurtë, N i kolonave + pesha ×1.35, me ekscentricitetin nga qendra e pilotave.
+- **Shtylla–tërheqëse:** z = 0.9d, H = R·l/z për çdo pilotë; θmin ≥ 40° (përndryshe "rrit h").
+- **Brezat** mbi vijat e pilotave (tolerancë 0.3D), gjerësia ≤ 1.5D, Ø 16/20/25/28/32, hapi 7.5…15 cm; 3 pilota: brezat anësore
+  me ekuilibrin e nyjës; brezat paralelë dalin të njëjtë.
+- **As,min** (9.2.1.1) për çdo drejtim me brezat dhe rrjetën jashtë tyre; drejtimi pa breza merr rrjetë më të dendur.
+- **Rrjeta** U Ø16/20 poshtë (vetëm jashtë brezave) dhe sipër, kurora anësore e mbyllur Ø12/20.
+- **Kontrollet:** nyjet (EC2 6.5.4), prerja te faqja e kolonës me β = av/2d (6.2.2(6)), dalja ≥ 150, hapi i pilotave ≥ 2.5D.
+- **Grupimi:** kokat e njëjta (±10 mm, rrotullimet 0/90/180/270, i njëjti armim) janë një tip KKn (×n).
+
+### Fleta K-TH e kokave (A2 horizontale → A1)
+- Për çdo tip: plani 1:25 me rrjetën e poshtme, brezat dhe etiketat, kuotat e konturit dhe të pilotave, prerjet a-a dhe b-b 1:25
+  me U-të, kurorën, pilotat e prera me gjatësoret deri te ankorimi dhe fitilat e kolonës.
+- Tabela e hekurit, përmbledhja, tabela "KONTROLLI I KOKAVE" (n, pilotat, h, θmin, R max, nyja, V/VRd) dhe shënimet.
+- **Plani K-SP** i nivelit më të ulët: pilotat me vijë të ndërprerë dhe kryq, marka PLn një herë për kokë, kokat me rombin KKn / h.
+- **Preview:** `pilotat` (7 kate, 15 koka me 1/2/3/4/6 pilota Ø60/Ø80 deri −18.00): 5 tipe pilotash, 5 tipe kokash, 19 t hekur.
+
 ## 7. Fletët e themelit
 1. Plani i themelit.
 2. Rrjetat poshtë dhe sipër, X dhe Y (✓).
 3. Shtesat.
 4. Prerjet tip: skaji, kolona, hapi, gropa, nyja.
 5. Gropa (✓).
-6. Tabela e pilotave dhe pamja e kafazit, me zonat e stafave.
-7. Kokat.
+6. Tabela e pilotave dhe pamja e kafazit, me zonat e stafave (✓).
+7. Kokat (✓).
 8. Trarët lidhës.
 9. Hidroizolimi.
 10. Shënimet: C30/37, B500C, mbulesat, beton i varfër C12/15 10 cm.

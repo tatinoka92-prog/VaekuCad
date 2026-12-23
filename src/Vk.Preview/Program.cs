@@ -45,6 +45,7 @@ else if (argv.Count >= 2 && argv[0] == "planet") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
 else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
 else if (argv.Count >= 2 && argv[0] == "radieri") p = floors > 0 ? Demo.Raft(floors) : Demo.Raft();
+else if (argv.Count >= 2 && argv[0] == "pilotat") p = floors > 0 ? Demo.Piles(floors) : Demo.Piles();
 else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floors, lifts, apart) : Demo.Walls(lifts: lifts, apart: apart);
 else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
 
@@ -100,7 +101,7 @@ File.WriteAllText(Path.Combine(outDir, "prerja.txt"), Vk.Core.Schedule.Cutting.R
 var opt = new Vk.Core.Drawing.SheetOptions();
 int fi = Array.IndexOf(args, "--format");
 if (fi >= 0) opt.Format = args[fi + 1];
-var sheets = argv[0] is "muret" or "radieri" ? new List<Vk.Core.Drawing.Sheet>() : Pipeline.ColumnSheets(p, rules, log, 1, opt);
+var sheets = argv[0] is "muret" or "radieri" or "pilotat" ? new List<Vk.Core.Drawing.Sheet>() : Pipeline.ColumnSheets(p, rules, log, 1, opt);
 sheets.AddRange(Pipeline.WallSheets(p, rules, log));
 sheets.AddRange(Pipeline.BeamSheets(p, rules, log));
 sheets.AddRange(Pipeline.PlanSheets(p, rules, log));

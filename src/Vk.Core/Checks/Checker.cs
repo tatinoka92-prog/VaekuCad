@@ -73,8 +73,51 @@ public static class Checker
         foreach (var b in p.Of(Cat.Beam).Where(b => !lines.Any(l => l.Elements.Contains(b)))) res.Add(Beam(p, b, r));
         foreach (var w in p.Of(Cat.Wall)) res.Add(Wall(p, w, r));
         foreach (var e in p.Of(Cat.Slab)) res.Add(Panel(p, e, r, false));
-        foreach (var e in p.Of(Cat.Foundation)) res.Add(Panel(p, e, r, true));
+        foreach (var e in p.Of(Cat.Foundation).Where(e => !PileDesign.IsPile(e) && !PileDesign.IsCap(e))) res.Add(Panel(p, e, r, true));
+        if (p.Elements.Any(PileDesign.IsPile)) res.AddRange(Piles(p, r));
         return res;
+    }
+
+    /// <summary>Pilotat dhe kokat: armimi i projektuar nga pluginu (PileDesign) dhe kontrollet e tij.</summary>
+    static IEnumerable<ElementCheck> Piles(VkProject p, Urim r)
+    {
+        var (piles, caps) = PileDesign.Run(p, r);
+        foreach (var pd in piles)
+        {
+            var at = pd.At.Count > 0 ? pd.At[0] : new P2(0, 0);
+            double asP = pd.NHead * Urim.Area(pd.Dia);
+            var ec = new ElementCheck
+            {
+                Cat = Cat.Foundation, Mark = pd.Mark, Where = GridRef.Label(p, at, 1e9), Level = Num.Level(pd.ZHead),
+                Section = $"pilotë Ø{Num.Cm(pd.D)} L={Num.F(pd.L / 1000, "0.00")} m", At = at, Origin = "auto", HasRebar = true,
+                Provided = $"{pd.NHead}Ø{pd.Dia:0} + spirale Ø{pd.DSp:0}/{Num.Cm5(pd.SCr)}/{Num.Cm5(pd.S)}", AsReq = pd.AsHead, AsProv = asP,
+            };
+            ec.Ids.AddRange(pd.Ids);
+            ec.Lines.Add(new("Gjatësoret", "EC2 9.8.5 tab. 9.6N", $"{asP:0} mm²", $"≥ {pd.AsHead:0} mm²", asP >= pd.AsHead - 1));
+            if (pd.NEd > 0)
+                ec.Lines.Add(new("NEd ≤ NRd", "EC2 2.4.2.5", $"{pd.NEd:0} kN", $"≤ {pd.NRd:0} kN", pd.NEd <= pd.NRd, pd.NEd > pd.NRd ? "rrit D" : ""));
+            yield return ec;
+        }
+        foreach (var cd in caps)
+        {
+            var at = cd.Global(new P2(0, 0));
+            var ec = new ElementCheck
+            {
+                Cat = Cat.Foundation, Mark = cd.Mark, Where = GridRef.Label(p, at, 1e9), Level = Num.Level(cd.ZTop),
+                Section = $"kokë {cd.Piles.Count} pilota h={Num.Cm(cd.H)}", At = at, Origin = "auto", HasRebar = true,
+                Provided = string.Join(" + ", cd.Bands.GroupBy(b => b.Kind).Select(g => $"{g.Count()}×{g.First().N}Ø{g.First().Dia:0}")
+                                              .Append($"rrjetë Ø{cd.MeshDia:0}/{Num.Cm5(cd.MeshS)}")),
+            };
+            ec.Ids.AddRange(cd.Ids);
+            if (cd.Piles.Count > 1)
+                ec.Lines.Add(new("Këndi i shtyllës", "EC2 6.5 (Blévot)", $"{cd.ThetaMin:0}°", $"≥ {r.CapThetaMin:0}°", cd.ThetaMin >= r.CapThetaMin - 0.05, "rrit h"));
+            ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.F(cd.NodeRatio, "0.00"), "≤ 1.00", cd.NodeRatio <= 1, "rrit h ose D"));
+            if (cd.Piles.Count > 1 && cd.Columns.Count > 0)
+                ec.Lines.Add(new("Prerja te faqja e kolonës", "EC2 6.2.2(6)", Num.F(cd.VRatio, "0.00"), "≤ 1.00", cd.VRatio <= 1, "rrit h"));
+            if (cd.Fail && ec.Lines.All(l => l.Ok))
+                ec.Lines.Add(new("Brezat / As,min", "EC2 9.8.1", "jo", "po", false, string.Join("; ", cd.Warnings)));
+            yield return ec;
+        }
     }
 
     // =============================================================== kolonat

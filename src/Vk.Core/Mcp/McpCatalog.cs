@@ -46,11 +46,13 @@ public static class McpCatalog
             "Load the built-in demo building (7 storeys) or, with models=true, one column of every supported column model; " +
             "with walls=true, the wall demo (lift core, shear walls with openings, two basements with retaining walls); with beams=true, " +
             "the beam demo (continuous beams over 5 spans, a cantilever, a 30x70 beam that changes depth, a hidden beam, a secondary beam on beams); " +
-            "with raft=true, a 10-storey flat-slab building on a 100 cm raft with two walls (raft extras, punching, chairs, edge detail).",
+            "with raft=true, a 10-storey flat-slab building on a 100 cm raft with two walls (raft extras, punching, chairs, edge detail); " +
+            "with piles=true, a 7-storey frame on 15 pile caps with 1, 2, 3, 4 and 6 bored piles Ø60/Ø80 down to -18.00 (pile cages, cap struts and ties).",
             Obj(("models", "boolean", "Column-model catalogue instead of the building."),
                 ("walls", "boolean", "Wall demo instead of the building."),
                 ("beams", "boolean", "Beam demo instead of the building."),
                 ("raft", "boolean", "Raft demo instead of the building."),
+                ("piles", "boolean", "Piles and pile caps demo instead of the building."),
                 ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3, raft: 10)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
@@ -102,7 +104,12 @@ public static class McpCatalog
             "no column below) get 0.1% Ac meshes, bottom bands under the transferred columns and the band shear check. The raft is designed as " +
             "an inverted flat slab under the net soil pressure q = max(100 kN/m², ΣN/A): equal top and bottom meshes, bottom extras under " +
             "columns and walls, punching under every column with the soil reaction inside the perimeter (EC2 6.4.4(2)), chairs (one per m²) " +
-            "in the bar table and a 1:20 raft-edge detail (lean concrete, waterproofing, U bars, chair, edge wall starters). Each plan shows one representative bar per position with its " +
+            "in the bar table and a 1:20 raft-edge detail (lean concrete, waterproofing, U bars, chair, edge wall starters). Piles (columns/foundations " +
+            "named PILOT/PILE or columns below the lowest level) and their caps get K-TH sheets too: pile cages per EC2 9.8.5 / EN 1536 " +
+            "(As,min table 9.6N, ≥ 6 bars, spiral dense over 2D at the head, equal cage pieces ≤ 12 m with laps, rings, spacers, sonic tubes, " +
+            "NRd with the reduced diameter), elevation 1:50 and section 1:20 per pile type; caps as struts and ties (θ ≥ 40°, nodes, shear " +
+            "at the column face) with bottom bands over the pile lines, U meshes and side loops, plan 1:25 and sections a-a/b-b per cap type. " +
+            "Each plan shows one representative bar per position with its " +
             "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",

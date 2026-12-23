@@ -301,6 +301,49 @@ public sealed class Urim
     /// <summary>Presioni neto minimal i tokës nën radier/gropë (kN/m²) kur ngarkesat e modelit japin më pak.</summary>
     public double SoilNetMin { get; set; } = 100;
 
+    // ---- pilotat dhe kokat mbi pilota (K-TH) ----
+    /// <summary>Diametrat e gjatësoreve të pilotave (EC2 9.8.5(3): φ ≥ 16).</summary>
+    public int[] PileDia { get; set; } = { 16, 18, 20, 22, 25, 28 };
+    /// <summary>Numri minimal i gjatësoreve të pilotës (EC2 9.8.5(3): 6).</summary>
+    public int PileMinBars { get; set; } = 6;
+    /// <summary>Hapi i lirë ndërmjet gjatësoreve: ≥ 100 mm (EN 1536) dhe ≤ 200 mm (EC2 9.8.5(3)).</summary>
+    public double PileClearMin { get; set; } = 100;
+    public double PileClearMax { get; set; } = 200;
+    /// <summary>Mbulesa e kafazit (EN 1536: ≥ 60 mm kur D &gt; 0.6 m, ≥ 50; 75 te CFA dhe në tokë të butë).</summary>
+    public double PileCover { get; set; } = 75;
+    /// <summary>Zona e kokës me të gjitha gjatësoret: kaq herë D nga koka; poshtë saj vazhdon gjysma kur mjafton.</summary>
+    public double PileHeadZone { get; set; } = 10;
+    /// <summary>ρ minimal në zonën e kokës (0 = EC2 tab. 9.6N dhe MIDAS; praktika italiane/NTC: 0.01).</summary>
+    public double PileHeadRho { get; set; } = 0;
+    /// <summary>ρ minimal poshtë zonës së kokës (0 = EC2 tab. 9.6N).</summary>
+    public double PileLowRho { get; set; } = 0;
+    /// <summary>Ø e spirales (0 = 8 kur D ≤ 60 cm, 10 kur D ≤ 100 cm, përndryshe 12; ≥ ¼ e gjatësores).</summary>
+    public int PileSpiralDia { get; set; } = 0;
+    /// <summary>Hapi maksimal i spirales jashtë zonës kritike (mm).</summary>
+    public double PileSpiralMax { get; set; } = 250;
+    /// <summary>Zona kritike nën kokë, kaq herë D (EC8-1 5.8.4(2): 2d), me ngujimin si te kolonat DCM.</summary>
+    public double PileCritZone { get; set; } = 2;
+    /// <summary>Unazat ngurtësuese brenda kafazit: hapi (mm); Ø16 kur D ≤ 100 cm, përndryshe Ø20.</summary>
+    public double PileRingSpacing { get; set; } = 2500;
+    /// <summary>Futja e pilotës në kokë (mm, praktika 50–100).</summary>
+    public double PileEmbed { get; set; } = 100;
+    /// <summary>kf i EC2 2.4.2.5(2) për pilotat e derdhura në vend pa këmishë (γc·kf).</summary>
+    public double PileKf { get; set; } = 1.1;
+    /// <summary>Diametrat e brezave të kokave (tërheqëset mbi vijat e pilotave).</summary>
+    public int[] CapDia { get; set; } = { 16, 20, 25, 28, 32 };
+    /// <summary>Rrjeta e kokës (poshtë dhe sipër, U me krahët deri te faqja tjetër): Ø dhe hapi.</summary>
+    public double CapMeshDia { get; set; } = 16;
+    public double CapMeshSpacing { get; set; } = 200;
+    /// <summary>Kurorat anësore (stafa horizontale të mbyllura rreth kokës): Ø dhe hapi vertikal.</summary>
+    public double CapSideDia { get; set; } = 12;
+    public double CapSideSpacing { get; set; } = 200;
+    /// <summary>Gjerësia e brezit mbi vijën e pilotave, kaq herë D (EC2 9.8.1(3): tërheqëset të përqendruara mbi pilota).</summary>
+    public double CapBandWidth { get; set; } = 1.5;
+    /// <summary>Këndi minimal i shtyllës së shtypur kolonë–pilotë (°; Blévot 45°–55°); nën të: rrit h.</summary>
+    public double CapThetaMin { get; set; } = 40;
+    /// <summary>Dalja minimale e kokës nga faqja e pilotës (mm).</summary>
+    public double CapEdgeMin { get; set; } = 150;
+
     // ---- përgjithshme ----
     public double DefaultSlab { get; set; } = 200;
     public double DefaultFoundation { get; set; } = 600;

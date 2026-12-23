@@ -23,8 +23,10 @@ public static class Pipeline
         if (!string.IsNullOrWhiteSpace(revitJson)) { rv = VkJson.Load(revitJson); log.Add($"Revit: {rv.Elements.Count} elemente, {rv.Elements.Sum(e => e.Rebar.Count)} bashkësi shufrash."); }
         if (!string.IsNullOrWhiteSpace(midasRaw)) md = MidasSource.Load(midasRaw, log);
         if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
-        if (rv is null) return md!;
+        if (rv is null) { PileDesign.Normalize(md!); return md!; }
         if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
+        // pilotat (kolona "PILOTA…" ose nën nivelin më të ulët) dhe kokat mbi to: themele me rol
+        PileDesign.Normalize(rv);
         return rv;
     }
 
@@ -48,6 +50,7 @@ public static class Pipeline
     /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit: trarët, kolonat dhe muret.</summary>
     public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
+        PileDesign.Normalize(p);
         r = r.For(p.Info);
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve
         if (p.Of(Cat.Beam).Any()) BeamDetailer.Run(p, r, log);
@@ -62,6 +65,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> WallSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
     {
+        PileDesign.Normalize(p);
         r = r.For(p.Info);
         var res = Walls.Build(p, r);
         var sheets = new List<Sheet>();
@@ -94,6 +98,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
     {
+        PileDesign.Normalize(p);
         int no = firstNo;
         var sheets = BeamSheet.All(p, r, () => $"K-B-{no++:00}", log);
         if (sheets.Count > 0)
@@ -107,6 +112,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> PlanSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
     {
+        PileDesign.Normalize(p);
         r = r.For(p.Info);
         int no = firstNo;
         var sheets = PlanSheet.All(p, r, () => $"K-SP-{no++:00}", log);
@@ -121,6 +127,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> SlabSheets(VkProject p, Urim r, List<string> log, int firstSlab = 1, int firstRaft = 1)
     {
+        PileDesign.Normalize(p);
         r = r.For(p.Info);
         int ns = firstSlab, nt = firstRaft;
         var designs = SlabDesign.Run(p, r, log);
@@ -133,6 +140,9 @@ public static class Pipeline
             string raftRef = th.Count == 0 ? "fletët e radierit" : th.Count == 1 ? th[0] : $"{th[0]}÷{th[^1][^2..]}";
             sheets.AddRange(PitSheet.All(p, r, pits, () => $"K-TH-{nt++:00}", raftRef, log));
         }
+        // pilotat dhe kokat mbi pilota: pas radierit dhe gropave
+        var (piles, caps) = PileDesign.Run(p, r, log);
+        if (piles.Count > 0) sheets.AddRange(PileSheet.All(p, r, piles, caps, () => $"K-TH-{nt++:00}", log));
         if (sheets.Count > 0)
             log.Add($"Armimi i soletave: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}), " +
                     $"{designs.Sum(d => d.Weight):0} kg hekur.");
@@ -142,6 +152,7 @@ public static class Pipeline
     /// <summary>Kontrolli i armimit për çdo element (kalon / nuk kalon / pa armim, sa mungon).</summary>
     public static List<ElementCheck> Check(VkProject p, Urim r, List<string> log)
     {
+        PileDesign.Normalize(p);
         var res = Checker.Run(p, r);
         log.Add($"Kontrolli: {res.Count(x => x.Status == Status.Ok)} kalojnë, {res.Count(x => x.Status == Status.Fail)} nuk kalojnë, " +
                 $"{res.Count(x => x.Status == Status.NoRebar)} pa armim (nga {res.Count}).");
@@ -151,6 +162,7 @@ public static class Pipeline
     /// <summary>Plani i prerjes nga shufrat 12 m për të gjitha elementet e armuara.</summary>
     public static List<CutPlan> CutPlans(VkProject p, Urim r, List<string> log)
     {
+        PileDesign.Normalize(p);
         r = r.For(p.Info);
         var groups = Columns.Group(Columns.Stacks(p, r));
         var plans = Cutting.Optimize(Cutting.PiecesOf(groups), r.StockLength);
@@ -180,6 +192,7 @@ public static class Pipeline
     /// <summary>Fletët K-K për çdo grup kolonash identike.</summary>
     public static List<Sheet> ColumnSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
+        PileDesign.Normalize(p);
         r = r.For(p.Info);
         var stacks = Columns.Stacks(p, r);
         var groups = Columns.Group(stacks);

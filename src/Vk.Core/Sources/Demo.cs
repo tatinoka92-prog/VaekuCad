@@ -431,6 +431,96 @@ public static class Demo
     }
 
     /// <summary>
+    /// Ndërtesë 7-katëshe mbi koka pilotash (tokë e butë): 5×3 kolona në aksin 7.0 × 6.5 m, kolonat dhe pilotat si nga Revit
+    /// (kolona të rrumbullakëta "PILOTA D60/D80" nën themel), kokat si themele "Kokë …" me kontur. Kokat: qoshet me 2 pilota,
+    /// anët e gjata me 3 (trekëndësh), anët e shkurtra me 1 pilotë D80, brendësia me 4 dhe qendra me 6 pilota. Majat në −18.00.
+    /// </summary>
+    public static VkProject Piles(int floors = 6)
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-P", Object = "NDËRTESË 7-KATËSHE MBI PILOTA", Location = "Durrës",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 7000, 14000, 21000, 28000 }, gy = { 0, 6500, 13000 };
+        string[] GY = { "A", "B", "C" };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -3000), B = new P2(gx[i], 16000) });
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = GY[i], A = new P2(-3000, gy[i]), B = new P2(31000, gy[i]) });
+        var names = new List<string> { "THEMELI", "PERDHE" };
+        var lv = new List<double> { -1500, 0 };
+        for (int f = 1; f <= floors; f++) { names.Add(f == floors ? "TARACA" : $"KATI {f}"); lv.Add(f * 3200); }
+        for (int i = 0; i < lv.Count; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int nst = lv.Count - 1, id = 1;
+        double top = lv[0], tip = -18000;
+
+        void Cap(string type, double h, IEnumerable<P2> outline, P2 at, IEnumerable<P2> piles, double d)
+        {
+            p.Elements.Add(new Element
+            {
+                Id = $"F{id++}", Cat = Cat.Foundation, Type = type, B = h,
+                Outline = outline.Select(q => new P3(at.X + q.X, at.Y + q.Y, top)).ToList(),
+            });
+            foreach (var q in piles)
+                p.Elements.Add(new Element
+                {
+                    Id = $"P{id++}", Cat = Cat.Column, Type = $"PILOTA D{d / 10:0}", B = d, H = d,
+                    Profile = new Profile { Kind = ShapeKind.Circle, D = d },
+                    P1 = new P3(at.X + q.X, at.Y + q.Y, top - h + 100), P2 = new P3(at.X + q.X, at.Y + q.Y, tip),
+                });
+        }
+        static List<P2> Rect(double a, double b) => new() { new(-a / 2, -b / 2), new(a / 2, -b / 2), new(a / 2, b / 2), new(-a / 2, b / 2) };
+
+        foreach (var x in gx)
+            foreach (var y in gy)
+            {
+                bool ex = x == gx[0] || x == gx[^1], ey = y == gy[0] || y == gy[^1];
+                double s = 1800;                          // 3D për D60
+                if (ex && ey)                             // qoshe: 2 pilota përgjatë X
+                    Cap("Kokë 2P h100", 1000, Rect(2700, 900), new P2(x, y), new[] { new P2(-s / 2, 0), new P2(s / 2, 0) }, 600);
+                else if (ex)                              // anët e shkurtra: 1 pilotë D80
+                    Cap("Kokë 1P h80", 800, Rect(1200, 1200), new P2(x, y), new[] { new P2(0, 0) }, 800);
+                else if (ey)                              // anët e gjata: 3 pilota në trekëndësh (maja drejt brendësisë)
+                {
+                    double rr = s / Math.Sqrt(3), sg = y == gy[0] ? 1 : -1;
+                    var pts = new[] { new P2(0, sg * rr), new P2(-s / 2, -sg * rr / 2), new P2(s / 2, -sg * rr / 2) };
+                    // gjashtëkëndësh: brinjët e trekëndëshit dhe qoshet e prera, të gjitha 450 nga qendra e pilotës
+                    double e = 450, w = e * Math.Tan(Math.PI / 6);
+                    var poly = pts.SelectMany(c => new[] { c + c.Unit * e + c.Unit.Perp * w, c + c.Unit * e - c.Unit.Perp * w })
+                                  .OrderBy(q => Math.Atan2(q.Y, q.X)).ToList();
+                    Cap("Kokë 3P h120", 1200, poly, new P2(x, y), pts, 600);
+                }
+                else if (x == gx[2])                      // qendra: 6 pilota 3×2
+                    Cap("Kokë 6P h200", 2000, Rect(4500, 2700), new P2(x, y),
+                        new[] { -s, 0, s }.SelectMany(px => new[] { new P2(px, -s / 2), new P2(px, s / 2) }), 600);
+                else                                       // brendësia: 4 pilota
+                    Cap("Kokë 4P h130", 1300, Rect(2700, 2700), new P2(x, y),
+                        new[] { new P2(-s / 2, -s / 2), new P2(s / 2, -s / 2), new P2(s / 2, s / 2), new P2(-s / 2, s / 2) }, 600);
+
+                double share = x == gx[2] && y == gy[1] ? 1.45 : 1.0;   // qendra merr edhe peshën e shkallës/çatisë teknike
+                for (int f = 0; f < nst; f++)
+                {
+                    double b = ex || ey ? 500 : f < 3 ? 700 : 600;
+                    double nEd = Math.Round(Trib(gx, x) * Trib(gy, y) / 1e6 * 13 * (nst - f) * share);
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = $"K {b / 10:0}x{b / 10:0}", B = b, H = b,
+                        P1 = new P3(x, y, lv[f]), P2 = new P3(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = ex || ey ? 2500 : 4900, NEd = nEd, NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    });
+                }
+            }
+        for (int f = 1; f <= nst; f++)
+            p.Elements.Add(new Element
+            {
+                Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë 25", B = 250,
+                Outline = new() { new P3(-400, -400, lv[f]), new P3(28400, -400, lv[f]), new P3(28400, 13400, lv[f]), new P3(-400, 13400, lv[f]) },
+            });
+        Rules.PileDesign.Normalize(p);
+        return p;
+    }
+
+    /// <summary>
     /// As,nev i trarit si nga MIDAS (I/M/J): q·L²/10 mbi mbështetje, q·L²/14 në hapësirë, poshtë te mbështetja 0.4 e sipërmes
     /// (sizmika), stafat nga V = 1.2·qL/2. q = 40 kN/m për 30x50, në përpjesëtim me sipërfaqen.
     /// </summary>

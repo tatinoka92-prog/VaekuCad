@@ -125,8 +125,17 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
      - Soletë pa trarë e përmbysur nën q = max(100, ΣN/A); rrjetat e njëjta poshtë e sipër.
      - Shtesat poshtë nën kolona (0.30·l) dhe nën mure; shpimi me reaksionin e tokës (EC2 6.4.4(2)), tabela te fleta e poshtme X.
      - Kalorësit Ø16/Ø20/Ø22, 1 copë/m², rresht në tabelën e fletës së sipërme X; detaji i skajit 1:20 në çdo fletë.
+   - **Pilotat dhe kokat mbi pilota: të bëra.** Kodi: `PileDesign` + `CapDesign` (`Rules/PileDesign.cs`) + `PileSheet`, me `VKSOLETE` / `draw_slabs`
+     (`load_demo piles=true`). Preview: `pilotat`. Testet: `PileTests`.
+     - Njohja nga Revit (kolona/familje themeli "PILOT/PILE", cilindrat brenda "Pile Cap") dhe MIDAS (kolona nën nivelin më të ulët).
+     - Pilota: As tab. 9.6N, ≥ 6Ø16, gjysma poshtë 10D kur mjafton; kafazi në copa të barabarta ≤ 12 m me l0; spiralja e dendur 2D nën kokë;
+       unazat, distancuesit, tubat sonikë; NRd me diametrin e reduktuar.
+     - Koka: shtylla–tërheqëse (θ ≥ 40°, nyjet, prerja), brezat mbi vijat e pilotave, 3 pilota me breza anësore, As,min për drejtim,
+       rrjeta U dhe kurora; kokat e njëjta edhe të rrotulluara janë një tip.
+     - Fletët A2 horizontale (A1 kur nuk nxë): pilotat 1:50 + 1:20, kokat 1:25; plani K-SP me pilotat e fshehura dhe rombin KKn.
+     - "1 % në kokë" (NTC) nuk u konfirmua: është opsion (`PileHeadRho`), jo rregull.
    - **Mbeten:**
-     - pilotat dhe kokat;
+     - pilotat: provë me familjet "Pile Cap" të Revit-it dhe në AutoCAD;
      - themelet e veçuara, shiritat dhe trarët e themelit.
 8. Shkallët K-SH.
 
