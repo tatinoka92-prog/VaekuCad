@@ -11,7 +11,7 @@ namespace Vk.Ui;
 
 /// <summary>
 /// Skeda "3D" e dritares: shufrat e elementit (kolona në gjithë lartësinë, muri) me betonin gjysmë të tejdukshëm.
-/// E majta rrotullon, rrota zmadhon, e djathta / e mesit lëviz, klikimi dyfish përshtat.
+/// E majta rrotullon, rrota zmadhon, e djathta / e mesit lëviz, klikimi dyfish kalon nga kati i hapur te gjithë elementi dhe anasjelltas.
 /// </summary>
 public sealed class Rebar3DView : Border
 {
@@ -20,6 +20,7 @@ public sealed class Rebar3DView : Border
     readonly ModelVisual3D _content = new();
     readonly TextBlock _empty = new() { Text = "3D: zgjidh një element me armim.", Foreground = Brushes.DimGray, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     Point3D _target;
+    bool _whole;         // gjithë elementi, jo vetëm kati i hapur në panel
     bool _auto = true;   // pamja e plotë: ndjek madhësinë e dritares derisa përdoruesi ta lëvizë
     double _dist = 10, _yaw = -35, _pitch = 22;
     Point _last;
@@ -43,7 +44,7 @@ public sealed class Rebar3DView : Border
         {
             Focus();
             _last = e.GetPosition(this);
-            if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2) { Fit(); return; }
+            if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2) { _whole = _auto && !_whole; Fit(); return; }
             _rot = e.ChangedButton == MouseButton.Left;
             _pan = e.ChangedButton is MouseButton.Right or MouseButton.Middle;
             CaptureMouse();
@@ -52,9 +53,10 @@ public sealed class Rebar3DView : Border
         MouseMove += (_, e) =>
         {
             if (!_rot && !_pan) return;
-            _auto = false;
             var p = e.GetPosition(this);
             var d = p - _last; _last = p;
+            if (d.LengthSquared < 0.5) return;   // kapja e mausit jep një lëvizje zero: klikimi dyfish do ta humbte pamjen
+            _auto = false;
             if (_rot) { _yaw -= d.X * 0.4; _pitch = Math.Clamp(_pitch + d.Y * 0.4, -85, 85); }
             else
             {
@@ -69,22 +71,26 @@ public sealed class Rebar3DView : Border
         Focusable = true;
     }
 
-    Box3D _bounds = Box3D.Empty;
+    Box3D _bounds = Box3D.Empty, _focus = Box3D.Empty;
 
     /// <summary>Vendos modelin (i ndërtuar në sfond me <see cref="Build"/>); null = bosh.</summary>
-    public void Show(Model3DGroup? model, Rect3D bounds, bool keepView)
+    public void Show(Model3DGroup? model, Rect3D bounds, Rect3D focus)
     {
         _content.Content = model;
         _empty.Visibility = model is null ? Visibility.Visible : Visibility.Collapsed;
-        bool first = _bounds.IsEmpty;
+        bool other = !focus.Equals(_focus.Rect);   // kat ose element tjetër: pamja shkon te ai
         _bounds = new Box3D(bounds);
-        if (!keepView || first || _auto) Fit(); else Update();
+        _focus = new Box3D(focus);
+        if (other || _auto) Fit(); else Update();
     }
+
+    /// <summary>Butonat − dhe + të shiritit sipër.</summary>
+    public void Zoom(double k) { _auto = false; _dist = Math.Clamp(_dist / k, 0.3, 500); Update(); }
 
     public void Fit()
     {
         if (_bounds.IsEmpty) return;
-        var r = _bounds.Rect;
+        var r = _whole || _focus.IsEmpty ? _bounds.Rect : _focus.Rect;
         _target = new Point3D(r.X + r.SizeX / 2, r.Y + r.SizeY / 2, r.Z + r.SizeZ / 2);
         // hapi i kamerës është horizontal: në një dritare të gjerë lartësia ka kënd më të vogël, ndaj llogariten të 8 qoshet
         var (right, up, dir) = Basis();
@@ -132,9 +138,9 @@ public sealed class Rebar3DView : Border
     /// Ndërton modelin nga shufrat (m, me qendër te elementi): një rrjetë për shufrat gjatësore, një për stafat, një për
     /// betonin. Thirret në sfond; gjithçka ngrihet (Freeze) që të përdoret në dritare.
     /// </summary>
-    public static (Model3DGroup? Model, Rect3D Bounds) Build(List<Components.Bar3D> bars, List<Components.Concrete3D> conc)
+    public static (Model3DGroup? Model, Rect3D Bounds, Rect3D Focus) Build(List<Components.Bar3D> bars, List<Components.Concrete3D> conc)
     {
-        if (bars.Count == 0 && conc.Count == 0) return (null, Rect3D.Empty);
+        if (bars.Count == 0 && conc.Count == 0) return (null, Rect3D.Empty, Rect3D.Empty);
         // qendra në plan dhe baza e elementit
         double cx = 0, cy = 0; int n = 0;
         foreach (var c in conc) foreach (var q in c.Outline) { cx += q.X; cy += q.Y; n++; }
@@ -169,7 +175,13 @@ public sealed class Rebar3DView : Border
             g.Children.Add(new GeometryModel3D(concM, mat) { BackMaterial = mat });
         }
         g.Freeze();
-        return (g, g.Bounds);
+        // kati i hapur në panel: kolona 7 kate e gjithë në një pamje del sa një fije
+        var gb = g.Bounds;
+        var here = conc.Where(c => c.Here).ToList();
+        if (here.Count == 0 || gb.IsEmpty) return (g, gb, gb);
+        double a = (here.Min(c => c.Z0) - z0) / 1000 - 0.4, e = (here.Max(c => c.Z1) - z0) / 1000 + 0.4;
+        a = Math.Max(a, gb.Z); e = Math.Min(e, gb.Z + gb.SizeZ);
+        return (g, gb, e > a ? new Rect3D(gb.X, gb.Y, a, gb.SizeX, gb.SizeY, e - a) : gb);
     }
 
     /// <summary>Shufra si tub katror (8 kulme, 8 trekëndësha anash) – i lehtë edhe me mijëra copa.</summary>

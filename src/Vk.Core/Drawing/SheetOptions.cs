@@ -59,7 +59,7 @@ public sealed class SheetOptions
     {
         HideBlock(s.Key, block);
         s.Content.Items.RemoveAll(x => x.Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase));
-        s.Warnings.RemoveAll(w => w.StartsWith($"{MovedPrefix}{block}'", StringComparison.OrdinalIgnoreCase));
+        s.Warnings.RemoveAll(w => w.StartsWith($"{MovedPrefix}{BlockName(block)}'", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Zhvendosjet e fletës (pa dallim shkronjash të mëdha/të vogla).</summary>
@@ -107,6 +107,16 @@ public sealed class SheetOptions
 
     public const string MovedPrefix = "Blloku '";
 
+    /// <summary>Emri i bllokut për përdoruesin, si në titullin e tij: prerja7 → "prerja 7-7", detaji2 → "detaji 2".</summary>
+    public static string BlockName(string key)
+    {
+        int i = key.Length;
+        while (i > 0 && char.IsDigit(key[i - 1])) i--;
+        if (i == 0 || i == key.Length || !char.IsLetter(key[i - 1]) || key.Contains(' ')) return key;
+        string no = key[i..];
+        return key[..i].Equals("prerja", StringComparison.OrdinalIgnoreCase) ? $"{key[..i]} {no}-{no}" : $"{key[..i]} {no}";
+    }
+
     /// <summary>Paralajmërimet e blloqeve të zhvendosura: jashtë fushës së vizatimit ose mbi një bllok tjetër.</summary>
     static void Warn(Sheet s, IEnumerable<string> moved)
     {
@@ -117,9 +127,9 @@ public sealed class SheetOptions
         {
             if (!boxes.TryGetValue(k, out var bb)) continue;
             if (bb.MinX < a.MinX - 0.5 || bb.MinY < a.MinY - 0.5 || bb.MaxX > a.MaxX + 0.5 || bb.MaxY > a.MaxY + 0.5)
-                s.Warnings.Add($"{MovedPrefix}{k}' i zhvendosur me dorë del jashtë fushës së vizatimit.");
+                s.Warnings.Add($"{MovedPrefix}{BlockName(k)}' i zhvendosur me dorë del jashtë fushës së vizatimit.");
             var hit = boxes.Where(o => !o.Key.Equals(k, StringComparison.OrdinalIgnoreCase) && o.Value.Overlaps(bb, -0.5)).Select(o => o.Key).ToList();
-            if (hit.Count > 0) s.Warnings.Add($"{MovedPrefix}{k}' i zhvendosur me dorë mbivendoset me: {string.Join(", ", hit)}.");
+            if (hit.Count > 0) s.Warnings.Add($"{MovedPrefix}{BlockName(k)}' i zhvendosur me dorë mbivendoset me: {string.Join(", ", hit.Select(BlockName))}.");
         }
     }
 

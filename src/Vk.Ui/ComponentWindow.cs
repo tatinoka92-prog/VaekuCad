@@ -124,6 +124,8 @@ public sealed class ComponentWindow : Window
     public static void CloseThen(Action then)
     {
         if (_one is not { _closed: false } w) { then(); return; }
+        // pyetja "T'i ruaj?" është e hapur: përgjigjja e saj vendos, një mbyllje e dytë do të jepte gabim
+        if (w._closing) { w.Activate(); return; }
         w._afterClose = then;
         w.Close();
     }
@@ -136,13 +138,16 @@ public sealed class ComponentWindow : Window
     internal void ShowSegment(string s) => Segment(s);
 
     Action? _afterClose;
-    bool _closeOk;
+    bool _closeOk, _closing;
 
     /// <summary>Mbyllja me ndryshime të paruajtura: pyet, si kur kalon te një element tjetër.</summary>
     void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_closeOk || !_dirty || _session is null) return;
-        var r = MessageBox.Show(this, $"Ndryshimet e {_view?.Title ?? _item?.Mark} nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        MessageBoxResult r;
+        _closing = true;
+        try { r = MessageBox.Show(this, $"Ndryshimet e {_view?.Title ?? _item?.Mark} nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
+        finally { _closing = false; }
         if (r == MessageBoxResult.No) return;
         e.Cancel = true;
         if (r == MessageBoxResult.Cancel) { _afterClose = null; return; }
@@ -302,9 +307,9 @@ public sealed class ComponentWindow : Window
             return b;
         }
         zoom.Children.Add(_busy);
-        zoom.Children.Add(Z("−", () => _sheetView.ZoomBy(1 / 1.25)));
+        zoom.Children.Add(Z("−", () => { if (_seg == "3D") _view3d.Zoom(1 / 1.25); else _sheetView.ZoomBy(1 / 1.25); }));
         zoom.Children.Add(Z("Gjithë fleta", () => Segment("Fleta")));
-        zoom.Children.Add(Z("+", () => _sheetView.ZoomBy(1.25)));
+        zoom.Children.Add(Z("+", () => { if (_seg == "3D") _view3d.Zoom(1.25); else _sheetView.ZoomBy(1.25); }));
         DockPanel.SetDock(zoom, Dock.Right);
         top.Children.Add(zoom);
         var leftTop = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -340,7 +345,7 @@ public sealed class ComponentWindow : Window
         _sheetView.BlockMoved += (k, dx, dy) => Guard("LËVIZ", () => Moved(k, dx, dy));
         _sheetView.BlockClicked += (_, rf) => Guard("ELEMENTI", () => PanelFor(rf));
         _sheetView.BlockDeleted += k => Guard("FSHIJ", () => Deleted(k));
-        _sheetView.HoverChanged += k => _status.Text = k is null ? Hint : $"Blloku: {k} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Delete e fshin nga fleta.";
+        _sheetView.HoverChanged += k => _status.Text = k is null ? Hint : $"Blloku: {SheetOptions.BlockName(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Delete e fshin nga fleta.";
         _resetMoves.Click += (_, _) => Guard("VENDET", ResetMoves);
         _sheetPick.SelectionChanged += (_, _) =>
         {
@@ -374,6 +379,7 @@ public sealed class ComponentWindow : Window
         bool d3 = s == "3D";
         _view3d.Visibility = d3 ? Visibility.Visible : Visibility.Collapsed;
         _sheetView.Visibility = d3 ? Visibility.Collapsed : Visibility.Visible;
+        if (d3) _status.Text = "3D: e majta rrotullon, rrota zmadhon, e djathta lëviz; klik dyfish = gjithë elementi ose vetëm ky kat.";
         if (d3) { if (_model3d is null && _item is not null) Post(Lvl.Hint, "3D…", Job3D); return; }
         var sc = _sheetView.Scene;
         if (sc is null) return;
@@ -490,7 +496,7 @@ public sealed class ComponentWindow : Window
         public List<SheetScene>? Scenes;
         public Dictionary<int, string>? ViewFmt;
         public Model3DGroup? Model;
-        public Rect3D Bounds;
+        public Rect3D Bounds, Focus;
         public bool Has3D;
         public string? Message;
         public bool Fresh, Saved;
@@ -728,8 +734,8 @@ public sealed class ComponentWindow : Window
         if (_wItem is null || _wBase is null) return null;
         var p = _wSession?.Current ?? _wBase;
         var (bars, conc) = Components.Rebar3D(p, Session.Rules, _wKind, _wSession?.Id ?? _wItem.ElementId);
-        var (m, b) = Rebar3DView.Build(bars, conc);
-        return new Snap { Model = m, Bounds = b, Has3D = true };
+        var (m, b, f) = Rebar3DView.Build(bars, conc);
+        return new Snap { Model = m, Bounds = b, Focus = f, Has3D = true };
     }
 
     /// <summary>Përshkrimet e shkallëve të pamjes (1:75 → A3 vertikal …): fletët ndërtohen në sfond me secilën shkallë.</summary>
@@ -757,7 +763,7 @@ public sealed class ComponentWindow : Window
 
     void Apply(Snap s)
     {
-        if (s.Has3D) { _model3d = s.Model; _view3d.Show(s.Model, s.Bounds, keepView: true); return; }
+        if (s.Has3D) { _model3d = s.Model; _view3d.Show(s.Model, s.Bounds, s.Focus); return; }
         if (s.ViewFmt is not null) { _viewFmt = s.ViewFmt; ShowOptions(); return; }
         if (s.Message is { } msg && s.Sheets is null) _status.Text = msg;
         if (s.Items is not null)
@@ -1155,7 +1161,7 @@ public sealed class ComponentWindow : Window
         var m = Session.SheetOpt.MovesFor(s.Key);
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Session.SheetOpt.HasEdits(s.Key) ? Visibility.Visible : Visibility.Collapsed;
-        _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{block}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{block}: në vendin e pluginit.";
+        _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{SheetOptions.BlockName(block)}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{SheetOptions.BlockName(block)}: në vendin e pluginit.";
     }
 
     /// <summary>Blloku u fshi me Delete: ruhet te vk_fletet.json dhe vlen edhe te Design; "↺" e kthen.</summary>
@@ -1167,7 +1173,7 @@ public sealed class ComponentWindow : Window
         Session.SaveSheetOpt();
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Visibility.Visible;
-        _status.Text = $"{block}: u fshi nga fleta (vlen edhe te Design). \"↺ blloqet në vendet e pluginit\" e kthen.";
+        _status.Text = $"{SheetOptions.BlockName(block)}: u fshi nga fleta (vlen edhe te eksporti). \"↺ blloqet në vendet e pluginit\" e kthen.";
     }
 
     void ResetMoves()

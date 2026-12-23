@@ -169,9 +169,12 @@ public static class Components
         if (checks is null) return "";
         foreach (var c in checks.Where(c => c.Cat == cat && c.Ids.Any(ids.Contains)))
             if (c.Lines.FirstOrDefault(l => !l.Ok) is { } l)
-                return $"{l.Name} {l.Value} {l.Limit}".Trim() + (c.Level.Length > 0 ? $" ({c.Level})" : "");
+                return $"{l.Name} {l.Value} {Broken(l.Limit)}".Trim() + (c.Level.Length > 0 ? $" ({c.Level})" : "");
         return "";
     }
+
+    /// <summary>Kufiri i shkelur, siç lexohet: "304 mm &gt; 200 mm", jo "304 mm ≤ 200 mm".</summary>
+    static string Broken(string limit) => limit.StartsWith('≤') ? ">" + limit[1..] : limit.StartsWith('≥') ? "<" + limit[1..] : limit;
 
     /// <summary>"Eksporto tabelën": lista e elementeve si CSV (; për Excel-in shqip/evropian).</summary>
     public static string Csv(IEnumerable<ComponentItem> items)
@@ -187,7 +190,8 @@ public static class Components
 
     /// <summary>Një shufër në 3D (pjesë e drejtë) dhe betoni i elementit (kontura globale, nga Z0 deri Z1).</summary>
     public sealed record Bar3D(P3 A, P3 B, double Dia, bool Stirrup);
-    public sealed record Concrete3D(IReadOnlyList<P2> Outline, double Z0, double Z1);
+    /// <summary>Betoni i një kati; Here = kati i elementit të hapur në panel (pamja 3D hapet mbi të).</summary>
+    public sealed record Concrete3D(IReadOnlyList<P2> Outline, double Z0, double Z1, bool Here = false);
 
     /// <summary>
     /// Pamja 3D e elementit (skeda "3D"): shufrat e kolonës (gjithë lartësia) ose të murit me betonin përreth,
@@ -204,7 +208,7 @@ public static class Components
             var s = Analysis.Columns.Stacks(p, r).FirstOrDefault(x => x.Storeys.Any(t => t.Col.Id == elementId));
             if (s is null) return (bars, conc);
             foreach (var t in s.Storeys)
-                conc.Add(new Concrete3D(t.Sec.Outline.Select(q => s.Global(q.X, q.Y, t.Z0).XY).ToList(), t.Z0, t.Z1));
+                conc.Add(new Concrete3D(t.Sec.Outline.Select(q => s.Global(q.X, q.Y, t.Z0).XY).ToList(), t.Z0, t.Z1, t.Col.Id == elementId));
             sets = s.Storeys.SelectMany(t => t.Col.Rebar).Distinct();
         }
         else
@@ -215,7 +219,7 @@ public static class Components
             foreach (var t in st.Storeys)
             {
                 P2 a = st.O + st.U * t.U0, b = st.O + st.U * t.U1, n = st.N * (t.T / 2), o = st.N * t.Off;
-                conc.Add(new Concrete3D(new[] { a - n + o, b - n + o, b + n + o, a + n + o }, t.Z0, t.Z1));
+                conc.Add(new Concrete3D(new[] { a - n + o, b - n + o, b + n + o, a + n + o }, t.Z0, t.Z1, t.Els.Any(e => e.Id == elementId)));
             }
             sets = st.Storeys.SelectMany(t => t.Els).SelectMany(e => e.Rebar).Distinct();
         }

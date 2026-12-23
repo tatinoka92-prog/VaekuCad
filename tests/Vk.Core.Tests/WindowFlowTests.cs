@@ -64,6 +64,7 @@ public class WindowFlowTests
         var col = Components.List(p, R, Components.Columns, checks).First(i => i.Status != Status.NoRebar);
         var (bars, conc) = Components.Rebar3D(p, R, Components.Columns, col.ElementId);
         Assert.NotEmpty(conc);
+        Assert.Single(conc, c => c.Here);   // kati i hapur në panel: mbi të hapet pamja 3D
         Assert.Contains(bars, b => b.Stirrup);
         Assert.Contains(bars, b => !b.Stirrup);
         double z0 = conc.Min(c => c.Z0), z1 = conc.Max(c => c.Z1);
@@ -123,4 +124,12 @@ public class WindowFlowTests
 
     static Storey StoreyOf(VkProject p, string id) =>
         Columns.Stacks(p, R.For(p.Info)).SelectMany(s => s.Storeys).First(t => t.Col.Id == id);
+
+    [Theory]
+    [InlineData("prerja7", "prerja 7-7")]
+    [InlineData("detaji2", "detaji 2")]
+    [InlineData("vendndodhja", "vendndodhja")]
+    [InlineData("prerja a-a", "prerja a-a")]
+    [InlineData("detaji D1", "detaji D1")]
+    public void Block_names_read_like_their_titles(string key, string name) => Assert.Equal(name, SheetOptions.BlockName(key));
 }

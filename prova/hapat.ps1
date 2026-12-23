@@ -55,14 +55,20 @@ function SetBox($e, [string]$v) { [Inp]::Click($e.X, $e.Y); Keys '^a'; Keys $v; 
 function Pick($combo, [string]$rx) { [Inp]::Click($combo.X, $combo.Y); Start-Sleep -Milliseconds 400; $o = @(Until { @(Els $rx '' | Where-Object { $_.Type -in 'Text', 'ListItem' -and -not $_.Off -and $_.T -ge $combo.T + $combo.H - 4 }) } 6 "zgjedhja '$rx'")[0]; [Inp]::Click($o.X, $o.Y); Start-Sleep -Milliseconds 300 }
 # dialogu i papritur (MessageBox): teksti i tij; $press = butoni që shtypet
 function Box([string]$press = '', [int]$sec = 5) {
-  $c = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, '#32770'); $end = (Get-Date).AddSeconds($sec)
+  $end = (Get-Date).AddSeconds($sec)
   while ($true) {
-    $d = $null; foreach ($w in (Tops)) { if ($w.Current.ClassName -eq '#32770') { $d = $w } else { $x = $w.FindFirst($TS::Children, $c); if ($x) { $d = $x } } }
-    if ($d) { $t = @(Els '.' 'Text' $d | ForEach-Object Name) -join ' '; if ($press) { Start-Sleep -Milliseconds 300; [void](Click $press 'Button' 5 $d) }; return "[$($d.Current.Name)] $t" }
+    $k = @([Inp]::Dialog($script:p.Id) | ForEach-Object { $q = $_ -split '\|'; [pscustomobject]@{ C = $q[0]; T = $q[1]; X = [int]$q[2]; Y = [int]$q[3] } })
+    if ($k.Count) {
+      $t = "[$($k[0].T)] " + (@($k | Where-Object C -eq 'Static' | ForEach-Object T) -join ' ')
+      if ($press) { $b = @($k | Where-Object { $_.C -eq 'Button' -and $_.T -match $press })[0]; if (-not $b) { throw "dialogu $t nuk ka butonin '$press': $(@($k | Where-Object C -eq 'Button' | ForEach-Object T) -join ', ')" }; Start-Sleep -Milliseconds 300; [Inp]::Click($b.X, $b.Y) }
+      return $t
+    }
     if ((Get-Date) -gt $end) { return '' }
     Start-Sleep -Milliseconds 150
   }
 }
+# verdikti i panelit: "✓ KALON …" ose "× NUK KALON …" (jo numëruesi "0 nuk kalon")
+function Banner { Txt '^[✓×] (KALON|NUK KALON)' }
 function NoBox { $t = Box '' 0; if ($t) { Keys '{ESC}'; throw "dialog i papritur: $t" } }
 # blloku i fletës nën maus: kërkon me radhë pika derisa shiriti poshtë shkruan "Blloku: …"
 function FindBlock([string]$rx) {
@@ -78,19 +84,19 @@ function FindBlock([string]$rx) {
 # --------------------------------------------------------------- kolonat
 if (Pjesa 'kolonat') {
 Step 'kolonat: një shufër më shumë sipas b' {
-  $a = Txt '^Gjithsej '; $b = AtRow '^Shufra sipas b' 'Button' '^\+$'; [Inp]::Click($b.X, $b.Y); Settle; NoBox
-  $c = Txt '^Gjithsej '; if ($a -eq $c) { throw "numri nuk ndryshoi: $a" }; "$a → $c"
+  $n0 = Txt '^Gjithsej '; $b = AtRow '^Shufra sipas b' 'Button' '^\+$'; [Inp]::Click($b.X, $b.Y); Settle; NoBox
+  $c = Txt '^Gjithsej '; if ($n0 -eq $c) { throw "numri nuk ndryshoi: $n0" }; "$n0 → $c"
 }
 Step 'kolonat: diametri 20' { Pick (AtRow '^Ø$' 'ComboBox') '^Ø20$'; Settle; NoBox; $c = Txt '^Gjithsej '; if ($c -notmatch 'Ø20') { throw $c }; $c }
 Step 'kolonat: hapi me presje 12,5' {
   $e = AtRow '^Mesi$' 'Edit'; $was = Val $e; SetBox $e '12,5'; Settle; NoBox
-  $v = Val (AtRow '^Mesi$' 'Edit'); if ($v -notmatch '^12[.,]5$') { throw "nga $was, pas '12,5' doli '$v'" }; "$was → $v · $(Txt '^(✓|×|✗).*KALON')"
+  $v = Val (AtRow '^Mesi$' 'Edit'); if ($v -notmatch '^12[.,]5$') { throw "nga $was, pas '12,5' doli '$v'" }; "$was → $v · $(Banner)"
 }
 Step 'kolonat: hapi 35 nuk duhet të kalojë' {
-  SetBox (AtRow '^Mesi$' 'Edit') '35'; Settle; NoBox; $t = Txt 'KALON'; if ($t -notmatch 'NUK KALON') { throw $t }
-  SetBox (AtRow '^Mesi$' 'Edit') '15'; Settle; "$t → $(Txt 'KALON')"
+  SetBox (AtRow '^Mesi$' 'Edit') '35'; Settle; NoBox; $t = Banner; if ($t -notmatch 'NUK KALON') { throw $t }
+  SetBox (AtRow '^Mesi$' 'Edit') '15'; Settle; "$t → $(Banner)"
 }
-Step 'kolonat: këmbët e stafave' { Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^2$'; Settle; NoBox; $t = Txt 'KALON'; Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^4$'; Settle; NoBox; "2 këmbë: $t · 4 këmbë: $(Txt 'KALON')" }
+Step 'kolonat: këmbët e stafave' { Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^2$'; Settle; NoBox; $t = Banner; if ($t -notmatch 'NUK KALON') { throw "2 këmbë me 3 shufra: $t" }; Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^4$'; Settle; NoBox; "2 këmbë: $t · 4 këmbë: $(Banner)" }
 Step 'kolonat: seksioni 50x70 dhe kthimi' {
   SetBox (AtRow '^Seksioni b × h' 'Edit') '50x70'; Settle; NoBox; $t = Txt '^\d+×\d+ · '; if ($t -notmatch '^50×70') { throw $t }
   [void](Click '^Kthe seksionin e modelit$' 'Button' 5); Settle; NoBox; "$t → $(Txt '^\d+×\d+ · ')"
@@ -100,29 +106,29 @@ Step 'kolonat: ruajtja me Ctrl+S' {
   "$t · $(Txt '^Me dorë')"
 }
 Step 'fleta: zvarritja e një blloku me maus' {
-  $b = FindBlock '^Blloku: (TABELA|ELEMENTI|PRERJA)'; [Inp]::Drag($b.X, $b.Y, $b.X - 60, $b.Y + 40); Start-Sleep -Milliseconds 500; NoBox
+  $b = FindBlock '^Blloku: prerja'; [Inp]::Drag($b.X, $b.Y, $b.X - 60, $b.Y + 40); Start-Sleep -Milliseconds 500; NoBox
   Txt 'zhvendosur '
 }
 Step 'fleta: fshirja me Delete dhe kthimi' {
-  $b = FindBlock '^Blloku: VENDNDODHJA'; [Inp]::Click($b.X, $b.Y); Start-Sleep -Milliseconds 400; Keys '{DELETE}'; $t = Txt 'u fshi nga fleta'; Shot 'fleta_pas_fshirjes'
+  $b = FindBlock '^Blloku: vendndodhja'; [Inp]::Click($b.X, $b.Y); Start-Sleep -Milliseconds 400; Keys '{DELETE}'; $t = Txt 'u fshi nga fleta'; Shot 'fleta_pas_fshirjes'
   [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$t"
 }
 Step 'fleta: zmadhimi me rrotë, Prerjet, 3D' {
   $w = (Arm).Current.BoundingRectangle; $x = [int]($w.X + 800); $y = [int]($w.Y + 400)
   [Inp]::Wheel($x, $y, 6); Start-Sleep 1; Shot 'fleta_e_zmadhuar'
   [void](Click '^Prerjet$' 'Button' 5 (Arm)); Settle; Shot 'prerjet'
-  [void](Click '^3D$' 'Button' 5 (Arm)); Settle 90; [Inp]::Drag($x, $y, $x + 140, $y + 30); Start-Sleep 1; NoBox; Shot 'pamja_3D'
+  [void](Click '^3D$' 'Button' 5 (Arm)); Settle 90; NoBox; Shot 'pamja_3D'; [Inp]::Drag($x, $y, $x + 140, $y + 30); Start-Sleep 1; NoBox; Shot 'pamja_3D_e_rrotulluar'
   [void](Click '^Fleta$' 'Button' 5 (Arm)); Settle
 }
 Step 'fleta: shkalla e pamjes 1:75 dhe kthimi te auto' {
   $c = @(Els '' 'ComboBox' (Arm) | Where-Object { $_.T -lt (Arm).Current.BoundingRectangle.Y + 160 } | Sort-Object L)
-  Pick $c[1] '^1:75$'; $t = Txt '^(Zgjedhja u ruajt|GABIM)'; Settle 90; NoBox; Shot 'shkalla_75'
+  Pick $c[1] '^1:75'; $t = Txt '^(Zgjedhja u ruajt|GABIM)'; Settle 90; NoBox; Shot 'shkalla_75'
   $c = @(Els '' 'ComboBox' (Arm) | Where-Object { $_.T -lt (Arm).Current.BoundingRectangle.Y + 160 } | Sort-Object L)
   Pick $c[1] '^Auto'; Settle 90; NoBox; $t
 }
 Step 'kolonat: kati tjetër dhe kolona tjetër' {
-  [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $a = Txt '^THEMELI|^KATI 3 · h'
-  $k = @(Els '^K2  ' 'Text' (Arm))[0]; [Inp]::Click($k.X, $k.Y); Settle; NoBox; $t = Txt '^K\d+ – '; if ($t -notmatch '^K2') { throw $t }; "$a · $t"
+  [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $f3 = Txt '^KATI 3 · h'
+  $k = @(Els '^K2  ' 'Text' (Arm))[0]; [Inp]::Click($k.X, $k.Y); Settle; NoBox; $t = Txt '^K\d+ – '; if ($t -notmatch '^K2') { throw $t }; "$f3 · $t"
 }
 Step 'kolonat: kërkimi' { $e = @(Els '' 'Edit' (Arm) | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'K3'; Start-Sleep 1; $n = @(Els '^K\d+  ' 'Text' (Arm)).Count; Keys '^a'; Keys '{DELETE}'; Start-Sleep 1; $m = @(Els '^K\d+  ' 'Text' (Arm)).Count; if ($n -ne 1 -or $m -lt 3) { throw "K3 → $n rreshta, pa kërkim $m" }; "1 nga $m" }
 Step 'eksporti i një kolone (DWG)' {
@@ -168,7 +174,7 @@ foreach ($x in 'DWG', 'DXF', 'PDF') {
   Step "eksporti i projektit $x" {
     Front (Win '^Vaeku Studio$'); [void](Click '^Eksporto projektin' 'Button'); [void](Click "^$x…$" ''); $f = "$Out\projekti.$($x.ToLower())"; SaveAs $f
     $t = Main-Status '^(U ruajtën|GABIM|Asnjë|Skedari)' 180; if (-not (Test-Path $f)) { throw $t }; "$t $([math]::Round((Get-Item $f).Length / 1MB, 1)) MB"
-  }.GetNewClosure()
+  }
 }
 
 }
@@ -212,7 +218,7 @@ Step 'MIDAS i mbyllur: mesazhi' {
 Step 'biblioteka: kërkimi, vlera, eksporti' {
   Front (Win '^Vaeku Studio$'); [void](Click '^Biblioteka e armimit$' 'Text'); $b = Win 'Biblioteka e armimit$'; Settle 60
   $e = @(Els '' 'Edit' $b | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'romb'; Start-Sleep 1; [void](Click 'romb' 'Text' 8 $b); Settle 60
-  $n = AtRow '^NEd$' 'Edit' '' 0 $b; SetBox $n '9000'; Settle 60; $v = (Get-One 'KALON' 'Text' 10 $b).Name; Shot 'biblioteka_NEd_9000'; if ($v -notmatch 'NUK KALON') { throw "NEd = 9000 kN: $v" }
+  $n = AtRow '^NEd$' 'Edit' '' 0 $b; SetBox $n '9000'; Settle 60; $v = (Get-One '^(KALON|NUK KALON):' 'Text' 10 $b).Name; Shot 'biblioteka_NEd_9000'; if ($v -notmatch 'NUK KALON') { throw "NEd = 9000 kN: $v" }
   [void](Click '^Eksporto' 'Button' 5 $b); [void](Click '^DWG…$' '' 5); SaveAs "$Out\biblioteka_romb.dwg"; $t = (Get-One '^(U ruajtën|GABIM|Asnjë)' 'Text' 60 $b).Name; CloseWin $b; NoBox; "$v · $t"
 }
 

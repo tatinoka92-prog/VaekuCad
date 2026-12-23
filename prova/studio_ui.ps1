@@ -23,6 +23,26 @@ public static class Inp {
   [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern int ChangeDisplaySettings(ref DEVMODE d, int f);
   public static string Screen(int w, int h) { var d = new DEVMODE(); d.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); EnumDisplaySettings(null, -1, ref d);
     d.dmPelsWidth = w; d.dmPelsHeight = h; d.dmFields = 0x80000 | 0x100000; return "ChangeDisplaySettings " + ChangeDisplaySettings(ref d, 0); }
+  // dialogët e Windows-it (MessageBox): teksti dhe butonat lexohen me Win32
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] struct RC { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RC r);
+  static string Cls(IntPtr h) { var s = new System.Text.StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
+  static string Text(IntPtr h) { var s = new System.Text.StringBuilder(2048); GetWindowText(h, s, 2048); return s.ToString(); }
+  // rreshtat "Klasa|teksti|x|y" të dialogut të hapur; i pari është titulli; bosh = asnjë dialog
+  public static string[] Dialog(int pid) {
+    IntPtr dlg = IntPtr.Zero;
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h) && Cls(h) == "#32770") { dlg = h; return false; } return true; }, IntPtr.Zero);
+    var r = new System.Collections.Generic.List<string>(); if (dlg == IntPtr.Zero) return r.ToArray();
+    r.Add("titulli|" + Text(dlg) + "|0|0");
+    EnumChildWindows(dlg, (h, l) => { if (IsWindowVisible(h)) { RC c; GetWindowRect(h, out c); string t = Text(h).Replace("&", "").Replace("\r", " ").Replace("\n", " ").Replace("|", "/"); if (t.Length > 0) r.Add(Cls(h) + "|" + t + "|" + (c.L + c.R) / 2 + "|" + (c.T + c.B) / 2); } return true; }, IntPtr.Zero);
+    return r.ToArray(); }
   public static void Move(int x, int y) { SetCursorPos(x, y); Thread.Sleep(60); mouse_event(1, 1, 0, 0, UIntPtr.Zero); mouse_event(1, -1, 0, 0, UIntPtr.Zero); Thread.Sleep(60); }
   public static void Click(int x, int y) { Move(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
   public static void Drag(int x, int y, int x2, int y2) { Move(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(100);
@@ -31,7 +51,7 @@ public static class Inp {
 }
 "@
 [void][Inp]::SetProcessDPIAware()
-$A = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $CT = [System.Windows.Automation.ControlType]
+$AE = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $CT = [System.Windows.Automation.ControlType]
 New-Item -ItemType Directory -Force $Out | Out-Null
 $script:rep = New-Object System.Collections.Generic.List[string]; $script:bad = 0; $script:n = 0; $script:p = $null; $script:only = $Pjesa
 
@@ -46,15 +66,15 @@ function Shot([string]$name) {
 
 function Tops {
   if (-not $script:p) { return @() }
-  $c = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $script:p.Id)
-  @($A::RootElement.FindAll($TS::Children, $c))
+  $c = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:p.Id)
+  @($AE::RootElement.FindAll($TS::Children, $c))
 }
 
 # elementet me emrin sipas regex-it: Name, Type, X, Y (qendra), L, T, W, H, On, El
 function Els([string]$rx, [string]$type = '', $root = $null) {
   $roots = if ($root) { @($root) } else { Tops }
   $cr = New-Object System.Windows.Automation.CacheRequest
-  foreach ($q in $A::NameProperty, $A::ControlTypeProperty, $A::BoundingRectangleProperty, $A::IsEnabledProperty, $A::IsOffscreenProperty, $A::AutomationIdProperty) { $cr.Add($q) }
+  foreach ($q in $AE::NameProperty, $AE::ControlTypeProperty, $AE::BoundingRectangleProperty, $AE::IsEnabledProperty, $AE::IsOffscreenProperty, $AE::AutomationIdProperty) { $cr.Add($q) }
   $act = $cr.Activate()
   try {
     foreach ($r in $roots) {
@@ -97,7 +117,7 @@ function Settle([int]$sec = 60) {
   }
 }
 
-function Win([string]$rx, [int]$sec = 20) { Until { foreach ($w in (Tops)) { if ($w.Current.Name -match $rx) { return $w }; foreach ($c in @($w.FindAll($TS::Children, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Window))))) { if ($c.Current.Name -match $rx) { return $c } } } } $sec "dritarja '$rx'" }
+function Win([string]$rx, [int]$sec = 20) { Until { foreach ($w in (Tops)) { if ($w.Current.Name -match $rx) { return $w }; foreach ($c in @($w.FindAll($TS::Children, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $CT::Window))))) { if ($c.Current.Name -match $rx) { return $c } } } } $sec "dritarja '$rx'" }
 function Front($w) { [void][Inp]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle); Start-Sleep -Milliseconds 300 }
 function CloseWin($w) { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Start-Sleep -Milliseconds 500 }
 
