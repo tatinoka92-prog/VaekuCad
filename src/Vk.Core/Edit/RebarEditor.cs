@@ -264,6 +264,9 @@ public sealed class EditSession
             if (sp.STop > 0) d["hapi lart"] = Num.F(sp.STop / 10, "0.#");
             if (sp.Ties.Length > 0) d["forma"] = sp.Ties;
             if (sp.LapDia > 0) d["mbivendosja"] = $"{sp.LapDia}Ø";
+            if (sp.Section.Length > 0) d["seksioni"] = sp.Section;
+            if (sp.LegsB > 0) d["këmbë b"] = sp.LegsB.ToString();
+            if (sp.LegsH > 0) d["këmbë h"] = sp.LegsH.ToString();
             // këmba dhe maja vlejnë për gjithë kolonën: nga cilido kat
             var all = live.Manual.Columns.Where(c => Who(c).Contains(grid)).ToList();
             if (all.LastOrDefault(c => c.Foot.Length > 0) is { } f) d["te themeli"] = f.Foot;
@@ -293,6 +296,8 @@ public sealed class EditSession
             SLap = Mm(v.GetValueOrDefault("hapi mbivendosje", "")), STop = Mm(v.GetValueOrDefault("hapi lart", "")),
             Ties = v.GetValueOrDefault("forma", ""), LapDia = Dia(v.GetValueOrDefault("mbivendosja", "")),
             Foot = v.GetValueOrDefault("te themeli", ""), Top = v.GetValueOrDefault("te maja", ""),
+            Section = v.GetValueOrDefault("seksioni", "").Replace(" ", "").Replace("×", "x"),
+            LegsB = Dia(v.GetValueOrDefault("këmbë b", "")), LegsH = Dia(v.GetValueOrDefault("këmbë h", "")),
         };
     }
 
@@ -466,6 +471,8 @@ public sealed class EditSession
         view.Where = "aksi " + grid;
         view.Section = st.Sec.Label;
         var dias = r.ColumnDia.Concat(r.ColumnDiaExtra).Distinct().OrderBy(x => x);
+        if (st.Sec.IsRect && st.Col.Profile is null)
+            view.Fields.Add(F("seksioni", "Seksioni b × h (cm)", "Seksioni", FieldKind.Bars, "p.sh. 50x60 – forcat e MIDAS-it mbeten nga modeli"));
         view.Fields.Add(F("gjatësor", "Hekuri gjatësor", "Gjatësor", FieldKind.Bars, st.Sec.IsRect ? "p.sh. 4x3Ø20 (shufra në b × në h) ose 12Ø20" : "p.sh. 12Ø20", dias));
         view.Fields.Add(F("stafat", "Stafat Ø / kritike / mesi (cm)", "Stafat", FieldKind.Stirrups, "p.sh. Ø8/10/15", new[] { 8, 10, 12 }));
         view.Fields.Add(F("hapi mbivendosje", "Hapi te mbivendosja mbi soletë (cm)", "Stafat", FieldKind.Spacing, "p.sh. 10"));
@@ -475,6 +482,17 @@ public sealed class EditSession
             var fo = F("forma", "Forma e stafave", "Stafat", FieldKind.Choice);
             fo.Options.AddRange(ManualSpec.TieForms);
             view.Fields.Add(fo);
+            // këmbët: 2 … numri i shufrave në atë drejtim
+            var grid0 = ManualSpec.ParseLong(p.Chosen.GetValueOrDefault(Kind + ":" + Id)?.GetValueOrDefault("gjatësor") ?? "", st.Sec.B, st.Sec.H);
+            if (grid0 is not null)
+            {
+                var kb = F("këmbë b", "Këmbët e stafave sipas b", "Stafat", FieldKind.Choice);
+                kb.Options.AddRange(Enumerable.Range(2, Math.Max(1, grid0.Nx - 1)).Select(x => x.ToString()));
+                view.Fields.Add(kb);
+                var kh = F("këmbë h", "Këmbët e stafave sipas h", "Stafat", FieldKind.Choice);
+                kh.Options.AddRange(Enumerable.Range(2, Math.Max(1, grid0.Ny - 1)).Select(x => x.ToString()));
+                view.Fields.Add(kh);
+            }
         }
         var lp = F("mbivendosja", "Mbivendosja mbi soletë (l0)", "Mbivendosja", FieldKind.Choice);
         lp.Options.AddRange(new[] { 40, 45, 50, 56, 60, 65, 70 }.Select(x => $"{x}Ø"));
@@ -533,6 +551,9 @@ public sealed class EditSession
             if (pd.HasLap && pd.LapAuto > 0) ch["mbivendosja"] = $"{pd.LapAuto}Ø";
             ch["te themeli"] = r.ColumnFoot;
             ch["te maja"] = r.ColumnTop;
+            if (pd.CanResize) ch["seksioni"] = $"{Num.Cm(st1?.Sec.B ?? st.Sec.B)}x{Num.Cm(st1?.Sec.H ?? st.Sec.H)}";
+            if (pd.LegsB > 0) ch["këmbë b"] = pd.LegsB.ToString();
+            if (pd.LegsH > 0) ch["këmbë h"] = pd.LegsH.ToString();
         }
         return ch;
     }

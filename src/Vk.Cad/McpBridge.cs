@@ -265,7 +265,9 @@ public static class McpBridge
         Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
         var sheets = Pipeline.ColumnSheets(Session.Project, Session.Rules, Session.Log, 1, Session.SheetOpt);
         foreach (var s in sheets) Session.SheetOfMark[s.Title.Replace("ARMIMI I KOLONËS ", "").Split(' ')[0]] = s.Code;
-        Commands.DrawSheets(sheets, "K-K-", 0, McpProtocol.Bool(a, "layouts", false));
+        var only = Marks(a);
+        Commands.DrawSheets(sheets, "K-K-", 0, McpProtocol.Bool(a, "layouts", false), 0, only);
+        if (only is not null) sheets = sheets.Where(s => s.OwnedBy(only)).ToList();
         Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
         var cols = Session.Checks.Where(c => c.Cat == Cat.Column).ToList();
         if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
@@ -273,6 +275,15 @@ public static class McpBridge
                                    $"{cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.\n");
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Title}");
         return McpProtocol.Text(sb + TakeLog());
+    }
+
+    /// <summary>"K1, K3" → {K1, K3}; bosh = null (të gjitha).</summary>
+    static HashSet<string>? Marks(JsonObject a)
+    {
+        var s = (McpProtocol.Str(a, "marks") ?? "").Trim();
+        if (s.Length == 0 || s == "*") return null;
+        var h = s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return h.Count == 0 ? null : h;
     }
 
     static JsonObject SetSheet(JsonObject a)
@@ -336,13 +347,21 @@ public static class McpBridge
             Session.SheetOpt.ClearMoves(sh.Key);
             Commands.SaveSheetOpt();
             ComponentWindow.RefreshAll();
-            return McpProtocol.Text($"{sh.Key}: blloqet u kthyen në vendet e pluginit.");
+            return McpProtocol.Text($"{sh.Key}: blloqet u kthyen në vendet e pluginit (edhe ato të fshira).");
         }
         string block = (McpProtocol.Str(a, "block") ?? "").Trim();
         var boxes = sh.Content.BlockBoxes();
         if (block.Length == 0 || !boxes.ContainsKey(block))
             return McpProtocol.Text($"Fleta {sh.Key} ({sh.Format.Name}, fusha {sh.Format.Area.MinX:0}–{sh.Format.Area.MaxX:0} × {sh.Format.Area.MinY:0}–{sh.Format.Area.MaxY:0} mm). " +
                                     (block.Length > 0 ? $"Blloku '{block}' nuk ekziston. " : "") + "Blloqet:\n" + Blocks(sh), block.Length > 0);
+        if (McpProtocol.Bool(a, "delete", false))
+        {
+            Session.SheetOpt.HideBlock(sh.Key, block);
+            Commands.SaveSheetOpt();
+            var left = Components.Sheets(p, Session.Rules, kind, item.ElementId, Session.SheetOpt, log).FirstOrDefault(s => s.Key == sh.Key) ?? sh;
+            ComponentWindow.RefreshAll();
+            return McpProtocol.Text($"{sh.Key}: '{block}' u fshi nga fleta (ruhet në vk_fletet.json; reset=true e kthen).\nBlloqet tani:\n" + Blocks(left));
+        }
         double dx = McpProtocol.Num(a, "dx", 0), dy = McpProtocol.Num(a, "dy", 0);
         Session.SheetOpt.MoveBlock(sh.Key, block, dx, dy);
         Commands.SaveSheetOpt();
@@ -359,7 +378,9 @@ public static class McpBridge
         if (!Session.Project.Of(Cat.Wall).Any()) return McpProtocol.Text("Projekti nuk ka mure.");
         Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
         var sheets = Pipeline.WallSheets(Session.Project, Session.Rules, Session.Log, 1, Session.SheetOpt);
-        Commands.DrawSheets(sheets, "K-M-", Commands.WallRowY, McpProtocol.Bool(a, "layouts", false));
+        var only = Marks(a);
+        Commands.DrawSheets(sheets, "K-M-", Commands.WallRowY, McpProtocol.Bool(a, "layouts", false), 0, only);
+        if (only is not null) sheets = sheets.Where(s => s.OwnedBy(only)).ToList();
         Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
         var walls = Session.Checks.Where(c => c.Cat == Cat.Wall).ToList();
         if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);

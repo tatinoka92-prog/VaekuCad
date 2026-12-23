@@ -78,14 +78,18 @@ public static class McpCatalog
                 ("where", "string", "Filter: column mark (K1) or grid location (B/3)."),
                 ("details", "boolean", "Include every check line, not just the failing ones.")), true),
         new Tool("draw_columns",
-            "Design the columns and draw the column sheets K-K in model space (replaces the previous K-K sheets). Returns the sheet list.",
+            "Design the columns and draw the column sheets K-K in model space (replaces the previous K-K sheets; with marks only those " +
+            "columns' sheets, in their usual place, the others are left as they are). Returns the sheet list.",
             Obj(("format", "string", "Sheet format: Auto (default), A3, A2, A1, A1V, A0, A0V."),
+                ("marks", "string", "Only these column marks, comma separated (K1,K3); empty = all."),
                 ("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_walls",
             "Reinforce the walls and draw the wall sheets K-M in model space (replaces the previous K-M sheets): lift core with one " +
             "plan section per sheet and one elevation per wall, every other wall on its own sheet, and one typical basement-wall sheet " +
-            "(section with waterproofing and insulation, typical elevation, corner, tables for all basement walls). Returns the sheet list.",
-            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+            "(section with waterproofing and insulation, typical elevation, corner, tables for all basement walls). With marks only the sheets " +
+            "of those walls (a core wall draws its whole core). Returns the sheet list.",
+            Obj(("marks", "string", "Only these wall marks, comma separated (MURI 1,KAFAZI 1,BAZAMENTI); empty = all."),
+                ("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_beams",
             "Reinforce the beams and draw the beam sheets K-B in model space (replaces the previous K-B sheets), like Objekti D: " +
             "elevation at 1:50 with the continuous bars split every two spans and drawn step by step " +
@@ -227,13 +231,15 @@ public static class McpCatalog
             Obj(("kind", "string", "columns or walls."), ("mark", "string", "Element to select (K1, MURI 1, M1, KAFAZI 1, BAZAMENTI); optional."))),
         new Tool("move_block",
             "Move one block of an element's sheet by hand, as dragging it in the component window: blocks are named pamja (elevation), prerja1… " +
-            "(sections), tabela, permbledhje, vendndodhja, nyja N1… (column joint details), arkitra (lintel details). Without block: lists the " +
+            "(sections), stafa1… (stirrup sketches, one per stirrup type), tabela, permbledhje, vendndodhja, nyja N1… (column joint details), " +
+            "arkitra (lintel details). Without block: lists the " +
             "blocks with their positions (mm on the sheet, origin bottom-left). The move is saved in vk_fletet.json and used by every later " +
-            "drawing of the sheet; a block moved outside the drawing area or onto another block gives a sheet warning. reset=true puts all " +
-            "blocks of the sheet back where the plugin places them.",
+            "drawing of the sheet; a block moved outside the drawing area or onto another block gives a sheet warning. delete=true removes " +
+            "the block from the sheet (as the Delete key in the window; also at DESIGN). reset=true puts all blocks of the sheet back where " +
+            "the plugin places them, deleted ones included.",
             Obj(("mark", "string", "Element mark (K1, MURI 1, M1) or BAZAMENTI."), ("block", "string", "Block name; empty = list the blocks."),
                 ("dx", "number", "Move to the right in mm of paper (negative = left)."), ("dy", "number", "Move up in mm of paper (negative = down)."),
-                ("reset", "boolean", "Put all blocks of the sheet back."))),
+                ("delete", "boolean", "Remove the block from the sheet."), ("reset", "boolean", "Put all blocks of the sheet back."))),
         new Tool("get_rules", "Current reinforcement rules (Urim's settings: concrete, steel, ductility class, covers, diameters…) as JSON.",
             Obj(), true),
         new Tool("set_rules",

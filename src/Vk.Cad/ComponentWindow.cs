@@ -302,7 +302,8 @@ public sealed class ComponentWindow : Window
 
         _sheetView.BlockMoved += (k, dx, dy) => Guard("LËVIZ", () => Moved(k, dx, dy));
         _sheetView.BlockClicked += (_, rf) => Guard("ELEMENTI", () => PanelFor(rf));
-        _sheetView.HoverChanged += k => _status.Text = k is null ? Hint : $"Blloku: {k} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm).";
+        _sheetView.BlockDeleted += k => Guard("FSHIJ", () => Deleted(k));
+        _sheetView.HoverChanged += k => _status.Text = k is null ? Hint : $"Blloku: {k} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Delete e fshin nga fleta.";
         _resetMoves.Click += (_, _) => Guard("VENDET", ResetMoves);
         _sheetPick.SelectionChanged += (_, _) =>
         {
@@ -801,7 +802,7 @@ public sealed class ComponentWindow : Window
         string who = _item is null ? "" : _item.Group.Length > 0 ? _item.Group : _item.Mark;
         _sheetText.Text = s is null ? "—" : _kind == Components.Columns ? $"{s.Code} · {total} fletë K-K" : $"{s.Code} · {_sheets.Count} fletë për {who}";
         _warn.Text = s is null ? "" : string.Join("\n", s.Warnings.Select(w => "! " + w));
-        _resetMoves.Visibility = s is not null && Session.SheetOpt.MovesFor(s.Key) is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        _resetMoves.Visibility = s is not null && Session.SheetOpt.HasEdits(s.Key) ? Visibility.Visible : Visibility.Collapsed;
         if (!keepView && _seg is "Pamja" or "Prerjet") Segment(_seg);
     }
 
@@ -1099,8 +1100,20 @@ public sealed class ComponentWindow : Window
         Commands.SaveSheetOpt();
         var m = Session.SheetOpt.MovesFor(s.Key);
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
-        _resetMoves.Visibility = m is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        _resetMoves.Visibility = Session.SheetOpt.HasEdits(s.Key) ? Visibility.Visible : Visibility.Collapsed;
         _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{block}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{block}: në vendin e pluginit.";
+    }
+
+    /// <summary>Blloku u fshi me Delete: ruhet te vk_fletet.json dhe vlen edhe te Design; "↺" e kthen.</summary>
+    void Deleted(string block)
+    {
+        var s = Picked;
+        if (s is null) return;
+        Session.SheetOpt.HideBuilt(s, block);
+        Commands.SaveSheetOpt();
+        _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
+        _resetMoves.Visibility = Visibility.Visible;
+        _status.Text = $"{block}: u fshi nga fleta (vlen edhe te Design). \"↺ blloqet në vendet e pluginit\" e kthen.";
     }
 
     void ResetMoves()
@@ -1109,7 +1122,7 @@ public sealed class ComponentWindow : Window
         if (s is null) return;
         if (Session.SheetOpt.ClearMoves(s.Key)) Commands.SaveSheetOpt();
         PostSheets();
-        _status.Text = "Blloqet u kthyen në vendet e pluginit.";
+        _status.Text = "Blloqet u kthyen në vendet e pluginit (edhe ato të fshira).";
     }
 
     /// <summary>Klikimi mbi një prerje / pamje në fletë: paneli kalon te kati i saj (PRERJA 3-3 → KATI 3).</summary>
@@ -1203,8 +1216,15 @@ public sealed class ComponentWindow : Window
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             if (doc is null) { _status.Text = "Nuk ka vizatim të hapur në AutoCAD."; return; }
             string cmd = _kind == Components.Columns ? "VKKOLONACAD" : "VKMURCAD";
-            doc.SendStringToExecute($"{cmd} {(_layouts.IsChecked ? "Po" : "Jo")} ", true, false, true);
-            _status.Text = $"U dërgua në AutoCAD ({cmd}): fletët {Components.SheetType(_kind)} vizatohen me ndryshimet dhe zgjedhjet e kësaj dritareje.";
+            // zgjedhja: cilat elemente vizatohen (ose të gjitha)
+            var pick = new DesignPickWindow(_items, _kind, _item, _layouts.IsChecked) { Owner = this };
+            if (pick.ShowDialog() != true) { _status.Text = "Design u anulua."; return; }
+            _layouts.IsChecked = pick.Layouts;
+            string marks = pick.Marks is null ? "" : string.Join(",", pick.Marks);
+            doc.SendStringToExecute($"{cmd} {(pick.Layouts ? "Po" : "Jo")} {marks}\n", true, false, true);
+            _status.Text = $"U dërgua në AutoCAD ({cmd}): " + (pick.Marks is null
+                ? $"të gjitha fletët {Components.SheetType(_kind)}"
+                : $"vetëm {string.Join(", ", pick.Marks)}") + " me ndryshimet dhe zgjedhjet e kësaj dritareje.";
         }
         if (_dirty && _session is not null)
         {

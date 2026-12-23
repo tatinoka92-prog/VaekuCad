@@ -117,6 +117,9 @@ public sealed class Element
     public string BaseLevel { get; set; } = "";
     public string TopLevel { get; set; } = "";
     public string Material { get; set; } = "";
+    /// <summary>Kolona: përmasat origjinale (Revit/MIDAS) kur seksioni ndryshohet në plugin (ManualSpec.Section); 0 = pa ndryshim.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double SrcB { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double SrcH { get; set; }
     /// <summary>Kërkesat për hekur nga MIDAS (mm², mm²/m).</summary>
     public Requirement? Req { get; set; }
     /// <summary>Elementet MIDAS që i përgjigjen këtij elementi.</summary>
@@ -162,6 +165,23 @@ public sealed class Requirement
     /// <summary>Kolona: shtypja më e vogël në kombinimet sizmike (kN); 0 = e panjohur → merret NEd.</summary>
     public double NEdMin { get; set; }
     public string Source { get; set; } = "";
+    /// <summary>
+    /// Kolona: forcat e skajeve në kombinimet e MIDAS-it (tabela BEAMFORCE), në boshtet e kolonës. Kur ka forca, pluginu e projekton vetë
+    /// kolonën (Rules.ColumnAnalysis) dhe AsLong, NEd, NEdMin dalin nga analiza.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Rules.ColumnForce>? Forces { get; set; }
+    /// <summary>As,nev nga tabela e projektimit të MIDAS-it (mm²), e ruajtur kur analiza e pluginit e zëvendëson AsLong.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double MidasAs { get; set; }
+    /// <summary>Rezultati i analizës së fundit (kesh; rillogaritet kur ndryshon seksioni ose rregullat).</summary>
+    [JsonIgnore] public Rules.ColumnAnalysisResult? Analysis { get; set; }
+
+    /// <summary>Kopje e pavarur; swap = ndërron drejtimet b ↔ h të forcave (kolona e Revit-it e kthyer 90° ndaj MIDAS-it).</summary>
+    public Requirement Clone(bool swap) => new()
+    {
+        AsLong = AsLong, AsTop = AsTop?.ToArray(), AsBot = AsBot?.ToArray(), AsShear = AsShear, NEd = NEd, NEdMin = NEdMin,
+        Source = Source, MidasAs = MidasAs,
+        Forces = Forces?.Select(f => swap ? f.Swapped() : f.Copy()).ToList(),
+    };
 }
 
 /// <summary>

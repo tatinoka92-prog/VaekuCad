@@ -67,6 +67,7 @@ public static class Checker
         var res = new List<ElementCheck>();
         if (Want(Cat.Column))
         {
+            ColumnAnalysis.EnsureAll(p, r);
             var stacks = Columns.Stacks(p, r);
             if (stacks.Count > 0) Columns.Group(stacks);
             foreach (var s in stacks)
@@ -325,8 +326,11 @@ public static class Checker
         // 1. MIDAS
         // mungesa që qeveris: max(As,nev, ρmin·Ac) − As,vend (një mesazh i vetëm)
         string govern = Deficit(asMin - asProv, mainD);
+        var an = ColumnAnalysis.Ensure(st, r, cover);
         if (req > 0)
-            ec.Lines.Add(new("As ≥ As,nev (MIDAS)", "MIDAS", $"{asProv:0} mm²", $"≥ {req:0} mm²", asProv >= req - 1, govern));
+            ec.Lines.Add(new(an is null ? "As ≥ As,nev (MIDAS)" : "As ≥ As,nev (analiza nga forcat e MIDAS-it)", an is null ? "MIDAS" : "EC2 5.8, 6.1",
+                $"{asProv:0} mm²", $"≥ {req:0} mm²", asProv >= req - 1, govern));
+        if (an is not null) AnalysisLines(ec, s, st, an, bars.Select(b => (b.At, (double)b.Dia)).ToList(), cover, r);
         // 2. ρ
         double rho = asProv / ac;
         ec.Lines.Add(new("ρ = As / Ac", "EC8 5.4.3.2.2(1)", $"{100 * rho:0.00}%", $"{100 * r.RhoMinColumn:0}% – {100 * r.RhoMaxColumn:0}%",
@@ -550,6 +554,30 @@ public static class Checker
     /// Konsola (EC2 6.5, Aneksi J.3): gjeometria, pjerrësia e shtyllës, lidhja kryesore, nyjet CCT/CCC, lidhëset
     /// (k1/k2) dhe ankorimi në kolonë e në konsol. Llogaritja te <see cref="CorbelDesign"/>.
     /// </summary>
+    /// <summary>
+    /// Analiza e kolonës nga forcat e MIDAS-it: shfrytëzimi biaksial me shufrat e vendosura (kombinimi qeverisës), hollësia dhe
+    /// nëse seksioni mjafton (me propozimin e seksionit kur jo).
+    /// </summary>
+    static void AnalysisLines(ElementCheck ec, ColumnStack s, Storey st, ColumnAnalysisResult an, List<(P2 At, double Dia)> bars, double cover, Urim r)
+    {
+        if (ColumnAnalysis.Utilization(st, r, cover, bars) is { } u)
+        {
+            var g = u.P;
+            string at = g is null ? "" : $": {g.Combo}, {(g.End == "I" ? "poshtë" : "lart")}, N = {g.N:0} kN, MEd,b = {g.Mb:0.#} kNm, MEd,h = {g.Mh:0.#} kNm";
+            ec.Lines.Add(new("Përkulja biaksiale MEd/MRd" + at, "EC2 5.8.9, 6.1", $"{100 * u.U:0}%", "≤ 100%", u.U <= 1 + 1e-3,
+                an.Fits ? "shto hekur (As,nev më lart)" : "rrite seksionin"));
+        }
+        string sl = an.SlenderB || an.SlenderH ? " – e hollë: me momentet e rendit të dytë (kurbatura nominale)" : "";
+        ec.Lines.Add(new($"Hollësia λ = l0/i, l0 = {an.L0 / 1000:0.00} m{sl}", "EC2 5.8.3",
+            $"λb = {an.LambdaB:0}, λh = {an.LambdaH:0}", $"λlim = {Math.Min(an.LimB, 999):0} / {Math.Min(an.LimH, 999):0}", true, ""));
+        if (!an.Fits)
+            ec.Lines.Add(new("Seksioni mjafton për forcat", "EC2 9.5.2(3), EC8 5.4.3.2.1(3)P", an.Why, $"ρ ≤ {100 * r.RhoMaxColumn:0}%, νd ≤ {an.NuMax:0.00}", false,
+                an.Suggest.Length > 0 ? $"rrite seksionin, p.sh. {an.Suggest} (forcat janë me ngurtësinë e vjetër: rinis analizën në MIDAS)" : "rrite seksionin"));
+        else if (st.Col.SrcB > 0)
+            ec.Lines.Add(new($"Seksioni u ndryshua në plugin ({Num.Cm(st.Col.SrcB)}×{Num.Cm(st.Col.SrcH)} → {Num.Cm(st.Col.B)}×{Num.Cm(st.Col.H)})", "MIDAS",
+                "forcat nga modeli i vjetër", "rinis analizën", true, "përditëso seksionin në Revit/MIDAS dhe rinis analizën"));
+    }
+
     static void CorbelLines(ElementCheck ec, ColumnStack s, Storey st, Corbel c, double cover, Urim r, int dst, double dbL)
     {
         string tag = ColumnDetailer.CorbelTag(st, c);

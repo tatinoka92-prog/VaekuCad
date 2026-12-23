@@ -33,6 +33,22 @@ public sealed class ManualSpec
     public string Foot { get; set; } = "";
     /// <summary>Shufrat te maja e kolonës: bosh = pluginu (kthim 90° brenda); brenda, jashtë, drejt.</summary>
     public string Top { get; set; } = "";
+    /// <summary>Seksioni i kolonës i ndryshuar në plugin: "50x60" (cm, b × h); bosh = si në Revit/MIDAS. Vetëm drejtkëndësh.</summary>
+    public string Section { get; set; } = "";
+    /// <summary>Këmbët e stafave sipas b (vendet në b ku një krah stafe kalon paralel me h), 2…numri i shufrave; 0 = pluginu.</summary>
+    public int LegsB { get; set; }
+    /// <summary>Këmbët e stafave sipas h; 0 = pluginu.</summary>
+    public int LegsH { get; set; }
+
+    /// <summary>"50x60" / "50×60" / "500x600" → (b, h) në mm; numrat ≤ 300 janë cm.</summary>
+    public static (double B, double H)? ParseSection(string s)
+    {
+        var m = Regex.Match(Norm(s), @"^(\d+(?:[.,]\d+)?)\s*[X×*]\s*(\d+(?:[.,]\d+)?)$");
+        if (!m.Success) return null;
+        double V(Group g) { var x = double.Parse(g.Value.Replace(',', '.'), CultureInfo.InvariantCulture); return x <= 300 ? x * 10 : x; }
+        double b = V(m.Groups[1]), h = V(m.Groups[2]);
+        return b >= 150 && h >= 150 && b <= 3000 && h <= 3000 ? (b, h) : null;
+    }
 
     /// <summary>Format e stafave të seksionit drejtkëndësh (dritarja: ikonat te "Forma").</summary>
     public static readonly string[] TieForms = { "perimetri", "çifte", "romb", "rrjetë" };

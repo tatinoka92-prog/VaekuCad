@@ -83,7 +83,9 @@ public static class Pipeline
             var m = mcols.Where(x => (x.P1.XY - c.P1.XY).Len <= tol && x.P1.Z - 100 <= mid && mid <= x.P2.Z + 100)
                          .OrderBy(x => (x.P1.XY - c.P1.XY).Len).FirstOrDefault();
             if (m is null) continue;
-            c.Req = m.Req; c.MidasIds = m.MidasIds; n++;
+            // forcat janë në boshtet e kolonës së MIDAS-it: kur kolona e Revit-it është e kthyer ~90°, b ↔ h
+            double da = Math.Abs(Math.IEEERemainder(c.Angle - m.Angle, Math.PI));
+            c.Req = m.Req!.Clone(da > Math.PI / 4); c.MidasIds = m.MidasIds; n++;
         }
         log.Add($"Revit+MIDAS: As,nev u lidh me {n} kolona.");
         return n;
@@ -96,6 +98,8 @@ public static class Pipeline
         manual = p.Manual;
         PileDesign.Normalize(p);
         r = r.For(p.Info);
+        // seksionet e kolonave të ndryshuara në plugin: para trarëve (faqet e mbështetjeve) dhe kolonave
+        ColumnAnalysis.ApplySections(p, manual, r);
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve
         if (p.Of(Cat.Beam).Any()) BeamDetailer.Run(p, r, log);
         int n = ColumnDetailer.Run(p, r, log, manual);
@@ -121,6 +125,8 @@ public static class Pipeline
             if (a.Stacks.All(s => s.Storeys.All(st => st.Bars.Count == 0))) { log.Add($"Muri {a.Mark}: pa armim – u kalua."); continue; }
             foreach (var sh in WallSheet.Assembly(p, res, a, r, Next, opt))
             {
+                sh.Owners.Add(a.Mark);
+                sh.Owners.AddRange(a.Stacks.Select(s => s.Mark));
                 opt?.Apply(sh);
                 sheets.Add(sh);
                 foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
@@ -128,6 +134,7 @@ public static class Pipeline
         }
         if (WallSheet.Basement(p, res, r, Next()) is { } bs)
         {
+            bs.Owners.Add(Edit.Components.Basement);
             opt?.Apply(bs);
             sheets.Add(bs);
             foreach (var w in bs.Warnings) log.Add($"{bs.Code}: {w}");

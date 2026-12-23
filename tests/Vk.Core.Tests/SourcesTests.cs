@@ -1,3 +1,4 @@
+using Vk.Core.Checks;
 using Vk.Core;
 using Vk.Core.Rules;
 using Vk.Core.Sources;
@@ -113,6 +114,67 @@ public class SourcesTests
         Pipeline.Detail(p, Urim.Default, log);
         double asProv = cols[0].Rebar.Where(r => r.Role == BarRole.Long).Sum(r => r.Count * Urim.Area(r.Dia));
         Assert.True(asProv >= 3100);
+        Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public void MidasColumnForcesAreReadAndThePluginDesignsTheColumn()
+    {
+        var dir = Directory.CreateTempSubdirectory("midasf").FullName;
+        File.WriteAllText(Path.Combine(dir, "UNIT.json"), """{"UNIT":{"1":{"FORCE":"KN","DIST":"M"}}}""");
+        File.WriteAllText(Path.Combine(dir, "NODE.json"), """{"NODE":{"1":{"X":0,"Y":0,"Z":0},"2":{"X":0,"Y":0,"Z":3.2},"3":{"X":0,"Y":0,"Z":6.4},"4":{"X":6,"Y":0,"Z":3.2}}}""");
+        // elementi 2 është i kthyer (I lart): skaji i poshtëm i katit është PartJ
+        File.WriteAllText(Path.Combine(dir, "ELEM.json"), """
+            {"ELEM":{"1":{"TYPE":"BEAM","MATL":1,"SECT":1,"NODE":[1,2,0,0,0,0,0,0],"ANGLE":0},
+                     "2":{"TYPE":"BEAM","MATL":1,"SECT":1,"NODE":[3,2,0,0,0,0,0,0],"ANGLE":0},
+                     "3":{"TYPE":"BEAM","MATL":1,"SECT":2,"NODE":[2,4,0,0,0,0,0,0],"ANGLE":0}}}
+            """);
+        File.WriteAllText(Path.Combine(dir, "SECT.json"), """
+            {"SECT":{"1":{"SECTTYPE":"DBUSER","SECT_NAME":"K 40x60","SECT_BEFORE":{"SHAPE":"SB","SECT_I":{"vSIZE":[0.6,0.4]}}},
+                     "2":{"SECTTYPE":"DBUSER","SECT_NAME":"T 30x50","SECT_BEFORE":{"SHAPE":"SB","SECT_I":{"vSIZE":[0.5,0.3]}}}}}
+            """);
+        File.WriteAllText(Path.Combine(dir, "STOR.json"), """{"STOR":{"1":{"STORY_NAME":"PERDHE","STORY_LEVEL":0},"2":{"STORY_NAME":"KATI 1","STORY_LEVEL":3.2},"3":{"STORY_NAME":"TARACA","STORY_LEVEL":6.4}}}""");
+        File.WriteAllText(Path.Combine(dir, "STLD.json"), """{"STLD":{"1":{"NAME":"DL","TYPE":"D"},"2":{"NAME":"LL","TYPE":"L"}}}""");
+        File.WriteAllText(Path.Combine(dir, "LCOM-CONC.json"), """
+            {"LCOM-CONC":{"1":{"NAME":"cLCB1","ACTIVE":"STRENGTH","vCOMB":[{"ANAL":"ST","LCNAME":"DL","FACTOR":1.35},{"ANAL":"ST","LCNAME":"LL","FACTOR":1.5}]},
+                          "2":{"NAME":"cLCB2","ACTIVE":"STRENGTH","vCOMB":[{"ANAL":"ST","LCNAME":"DL","FACTOR":1},{"ANAL":"RS","LCNAME":"RX","FACTOR":1}]}}}
+            """);
+        // MIDAS: Axial negativ = shtypje; mbështjellëset e spektrit si (CBC:max) / (CBC:min); edhe raste të thjeshta që hidhen
+        File.WriteAllText(Path.Combine(dir, MidasSource.ForcesFile), """
+            {"VK_FORCAT_KOLONAT":{"FORCE":"kN","DIST":"m","HEAD":["Index","Elem","Load","Part","Axial","Shear-y","Shear-z","Torsion","Moment-y","Moment-z"],
+             "DATA":[[1,1,"DL(ST)","I[1]",-900,0,0,0,1,1],
+                     [2,1,"cLCB1(CBC)","I[1]",-1450,4,10,0,22,8],[3,1,"cLCB1(CBC)","J[2]",-1420,4,10,0,-18,-6],
+                     [4,1,"cLCB2(CBC:max)","I[1]",-700,60,140,0,310,150],[5,1,"cLCB2(CBC:max)","J[2]",-680,60,140,0,190,90],
+                     [6,1,"cLCB2(CBC:min)","I[1]",-1300,-60,-140,0,-300,-140],[7,1,"cLCB2(CBC:min)","J[2]",-1280,-60,-140,0,-180,-80],
+                     [8,2,"cLCB1(CBC)","I[3]",-640,2,5,0,30,12],[9,2,"cLCB1(CBC)","J[2]",-660,2,5,0,-40,-15]]}}
+            """);
+
+        var log = new List<string>();
+        var p = MidasSource.Load(dir, log);
+        var cols = p.Of(Cat.Column).OrderBy(c => c.P1.Z).ToList();
+        Assert.Equal(2, cols.Count);
+        var f0 = cols[0].Req!.Forces!;
+        Assert.Equal(6, f0.Count);                                         // 3 ngarkime × 2 skaje, pa DL(ST)
+        Assert.Equal(1450, f0.First(f => f.Combo == "cLCB1(CBC)" && f.End == "I").N, 0);
+        Assert.Equal(140, f0.First(f => f.Combo == "cLCB2(CBC:max)" && f.End == "I").Vb, 0);   // Shear-z sipas b
+        Assert.True(f0.Where(f => f.Combo.StartsWith("cLCB2")).All(f => f.Seismic));
+        Assert.False(f0.First(f => f.Combo == "cLCB1(CBC)").Seismic);
+        Assert.Equal(1300, cols[0].Req!.NEd, 0);                           // shtypja max në kombinimet sizmike
+        Assert.Equal(680, cols[0].Req!.NEdMin, 0);
+        // elementi i kthyer: skaji i poshtëm (I i katit) = PartJ i MIDAS-it
+        Assert.Equal(-40, cols[1].Req!.Forces!.First(f => f.End == "I").Mb, 0);
+        Assert.Contains(log, l => l.Contains("pluginu i projekton vetë"));
+
+        Pipeline.Detail(p, Urim.Default, log);
+        var q = cols[0].Req!;
+        Assert.Equal(ColumnAnalysis.SourceTag, q.Source);
+        Assert.NotNull(q.Analysis);
+        Assert.True(q.Analysis!.AsStrength > 0);
+        var chk = Checker.Run(p, Urim.Default, Cat.Column).First(c => c.Ids.Contains(cols[0].Id));
+        var bi = chk.Lines.First(l => l.Name.StartsWith("Përkulja biaksiale"));
+        Assert.True(bi.Ok, bi.Value);
+        Assert.Contains("cLCB2", bi.Name);
+        Assert.Contains(chk.Lines, l => l.Name.StartsWith("Hollësia"));
         Directory.Delete(dir, true);
     }
 

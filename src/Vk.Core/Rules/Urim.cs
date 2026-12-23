@@ -40,6 +40,15 @@ public sealed class Urim
     /// <summary>EC8 5.4.3.2.2(1): 1% ≤ ρ ≤ 4%.</summary>
     public double RhoMinColumn { get; set; } = 0.01;
     public double RhoMaxColumn { get; set; } = 0.04;
+    /// <summary>
+    /// Analiza e kolonës nga forcat e MIDAS-it (EC2 5.8.3.2): l0 = faktori × lartësia e lirë. 1.0 në anën e sigurt për kolonat e mbajtura
+    /// (0.5…1.0); &gt; 1 për kornizat e lëvizshme.
+    /// </summary>
+    public double ColumnL0Factor { get; set; } = 1.0;
+    /// <summary>Koeficienti efektiv i rrëshqitjes φef (EC2 5.8.4) për λlim dhe kurbaturën nominale.</summary>
+    public double ColumnPhiEf { get; set; } = 1.0;
+    /// <summary>Kornizë e lëvizshme (pa mure/bërthamë që e mbajnë): C = 0.7 te λlim (EC2 5.8.3.1(1)).</summary>
+    public bool ColumnSway { get; set; }
     /// <summary>Largësia maksimale ndërmjet shufrave gjatësore (kufizohet edhe nga EC8: 200 DCM / 150 DCH).</summary>
     public double ColumnBarMaxSpacing { get; set; } = 200;
     /// <summary>EC2 8.2: hapësira e lirë ≥ max(Ø, dg + 5, 20); dg = 20 mm.</summary>
@@ -474,6 +483,9 @@ public sealed class Urim
 
     /// <summary>Forma e stafave të kolonave drejtkëndëshe: bosh = sipas shufrave; perimetri, çifte, romb, rrjetë.</summary>
     public string ColumnTies { get; set; } = "";
+    /// <summary>Këmbët e stafave sipas b / h (vendet ku kalojnë krahët e stafave); 0 = sipas formës (<see cref="ColumnTies"/>).</summary>
+    public int ColumnLegsB { get; set; }
+    public int ColumnLegsH { get; set; }
     /// <summary>Këmba e shufrave të kolonës te themeli: jashtë (Urimi), brenda, drejt.</summary>
     public string ColumnFoot { get; set; } = "jashtë";
     /// <summary>Maja e kolonës: kthim 90° brenda (Urimi), jashtë, drejt.</summary>

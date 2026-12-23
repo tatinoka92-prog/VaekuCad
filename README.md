@@ -220,7 +220,9 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 
 | Kontrolli | Kufiri |
 |---|---|
-| As ≥ As,nev (MIDAS) | — |
+| As ≥ As,nev (analiza e pluginit nga forcat e MIDAS-it; pa forca: As,nev i MIDAS-it) | — |
+| Përkulja biaksiale MEd/MRd (çdo kombinim, të dy skajet, imperfeksioni sipas b dhe h, rendi i dytë kur λ > λlim) | ≤ 100% |
+| Seksioni mjafton për forcat (νd dhe ρmax) | përndryshe propozim seksioni |
 | ρ | 1% … 4% |
 | Shufra për faqe (drejtkëndësh) / në çdo qoshe (poligon, L/T/+) / numri (rreth, ovale) | ≥ 3 / EC2 9.5.2(4) / ≥ 6 |
 | Hapësira e lirë | ≥ max(Ø, 25) |
@@ -596,20 +598,26 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
   - **Fleta | Pamja | Prerjet | 3D**: e gjithë fleta, zmadhim te pamja në lartësi, zmadhim te prerjet, ose kolona/muri në 3D (e majta rrotullon, rrota zmadhon, e djathta lëviz, klikimi dyfish përshtat).
   - "K-K-01 · 12 fletë K-K" dhe − / Gjithë fleta / +.
   - **FLETA DHE SHKALLA**: Fleta (Auto = më e vogla që e nxë, A3 … A0 vertikal), Pamja (Auto, 1:50, 1:75, 1:100, me fletën që del për secilën), Prerjet (Auto, 1:10, 1:20, 1:25) dhe **Vlen për** (kjo kolonë/ky tip, grupi i kafazit, ose të gjitha K-K / K-M). Ruhet në `vk_fletet.json`.
-  - Rrota zmadhon, butoni i mesit ose i djathtë lëviz fletën. E majta mbi një bllok (pamja, prerja 1-1, tabela, nyja N1, arkitra …) e tërheq; shigjetat 1 mm, Shift 5 mm. Zhvendosja ruhet dhe vlen te Design. "↺ blloqet në vendet e pluginit" i kthen.
+  - Rrota zmadhon, butoni i mesit ose i djathtë lëviz fletën. E majta mbi një bllok (pamja, prerja 1-1, skica e stafës ⑥, tabela, nyja N1, arkitra …) e tërheq; shigjetat 1 mm, Shift 5 mm. **Delete** e fshin bllokun nga fleta. Zhvendosjet dhe fshirjet ruhen te `vk_fletet.json` dhe vlejnë te Design. "↺ blloqet në vendet e pluginit" i kthen të gjitha, edhe ato të fshira.
+  - Skicat e stafave janë blloqe më vete ("stafa6" …). Del vetëm një skicë për çdo lloj stafe të kolonës, te prerja e parë ku shfaqet, jo një për çdo kat.
   - Klikimi mbi një prerje e kalon panelin te kati i saj.
 - **Djathtas: paneli i kolonës.**
   - "K1 – A/1  40×60 · tip për 6 kolona", skedat e kateve (THEMELI, KATI 1 …) dhe "Ndryshimi vlen për katet me të njëjtin seksion".
-  - **Shufrat kryesore**: Ø, shufra sipas b dhe sipas h (− / +), As dhe ρ, kërkesa e MIDAS-it dhe figura e seksionit.
-  - **Stafat**: Ø, grepat 135° (10Ø), forma (perimetri, çifte, romb, rrjetë) me figura; "të gjitha shufrat të mbajtura ✓".
+  - **Seksioni dhe analiza**: seksioni b × h (cm), që e ndryshon këtu (p.sh. 40x50 → 45x60, Enter). Poshtë tij: As,nev nga forcat e MIDAS-it, min/max, MEd/MRd me shufrat e tanishme (kombinimi dhe skaji që qeverisin), NEd dhe νd, hollësia λ/λlim sipas b dhe h, dhe VEd. Kur seksioni nuk mjafton, del arsyeja dhe butoni **Zmadho në 45×55**. "Kthe seksionin e modelit" e kthen në përmasat e Revit/MIDAS.
+  - **Shufrat kryesore**: Ø, shufra sipas b dhe sipas h (− / +), As dhe ρ, kërkesa (nga analiza ose nga MIDAS) dhe figura e seksionit.
+  - **Stafat**: Ø, grepat 135° (10Ø), forma (perimetri, çifte, romb, rrjetë) me figura, **këmbët** sipas b dhe sipas h (2 … numri i shufrave në atë faqe); "të gjitha shufrat të mbajtura ✓". Këmbët bëhen vetëm me stafa të mbyllura (çifte të mbivendosura), pa grepa të vetme.
   - **Krehri**: zonat (mbivendosja mbi soletë, kritike poshtë, mesi, kritike lart + nyja) me kuotat, gjatësitë dhe hapat që ndryshohen (Enter).
   - **Mbivendosja dhe ankerat**: l0 = 40Ø … 70Ø, këmba te themeli (jashtë / brenda / drejt), maja (kthim 90° brenda / jashtë / drejt).
   - **Kontrolli (live)**: "✓ KALON 19 kontrolle · rezerva më e vogël 29% (As)" dhe çdo kontroll me vlerën.
   - "Kthe automatikun" dhe "Zbato te të 6 (K1)" (i gjithë tipi).
   - Te muret: paneli i redaktorit (shufrat, hapat, shtrirja) me "Kthe automatikun".
-- **Poshtë.** Burimi (MIDAS me datën e tabelave dhe modelin, Revit `vk_cad.json`, betoni, çeliku, DCM/DCH), "Klik në fletë → zgjidhet në panel", **Ruaj ndryshimet** (Ctrl+S, te `vk_manual.json`), **Eksporto tabelën** (CSV për Excel) dhe **Design → AutoCAD (52 kolona, 12 fletë)**; me klik të djathtë: layout për çdo fletë.
+- **Poshtë.** Burimi (MIDAS me datën e tabelave dhe modelin, Revit `vk_cad.json`, betoni, çeliku, DCM/DCH), "Klik në fletë → zgjidhet në panel", **Ruaj ndryshimet** (Ctrl+S, te `vk_manual.json`), **Eksporto tabelën** (CSV për Excel) dhe **Design → AutoCAD (52 kolona, 12 fletë)**.
+  - Design hap listën e elementeve me kutiza: **Të gjitha**, Asnjë, Ato që kalojnë, Vetëm K1, dhe "Krijo layout për çdo fletë".
+  - Me të gjitha, rivizatohen të gjitha fletët. Me disa, vizatohen vetëm fletët e tyre, në vendin e zakonshëm në model space, dhe të tjerat nuk preken.
+  - Një mur i kafazit vizaton gjithë kafazin.
+  - Nga rreshti i komandës: `VKKOLONACAD` → Po/Jo → "K1,K3" (Enter = të gjitha).
 - **Shpejtësia.** Çdo llogaritje (armimi i panelit, fleta, 3D, ruajtja) bëhet në sfond mbi një kopje të projektit; shfaqet vetëm rezultati i fundit dhe dritarja nuk ngrin. Ruajtja riarmon dhe rikontrollon vetëm kolonën (ose tipin) e ndryshuar. Fleta vizatohet si figurë dhe lëviz pa u rivizatuar.
-- Claude e hap me `open_window` dhe lëviz blloqet me `move_block`. Dritarja e hapur rifreskohet vetë pas `set_sheet`, `move_block` dhe `VKIMPORT`.
+- Claude e hap me `open_window`, lëviz blloqet me `move_block` (dhe i fshin me `delete=true`) dhe vizaton vetëm disa elemente me `draw_columns` / `draw_walls` `marks="K1,K3"`. Dritarja e hapur rifreskohet vetë pas `set_sheet`, `move_block` dhe `VKIMPORT`.
 
 ## Fletët
 
@@ -678,6 +686,16 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
   - Kur lcl/hc < 3, e gjithë kolona trajtohet si zonë kritike.
 - Stafa e parë vihet 50 mm nga soleta (praktikë, si te trarët).
 - Mbivendosja mbi soletë merr zonën e vet të stafave: nga soleta deri ku mbarojnë shufrat e katit poshtë (ose ankerat), me hap ≤ min(h/4; 100 mm) dhe Ast ≥ s·dbL/50 (EC8 5.6.3). P.sh. 60x60 me Ø25 poshtë: Ø8/10 në 155 cm; L me krahë 30 cm: Ø8/7.5.
+
+**Analiza e kolonave në plugin** (nga forcat e MIDAS-it; hekuri i MIDAS-it nuk nevojitet më).
+- `VKMIDAS` merr forcat e kolonave (BEAMFORCE, skajet I dhe J) për kombinimet e betonit (CBC), ose për ato të përgjithshme (CB) kur nuk ka CBC. Mbështjellëset e spektrit (max/min) kombinohen në të 8 qoshet (N, Mb, Mh). Ruhen te `FORCAT_KOLONAT.json`.
+- Kombinimet sizmike njihen nga rastet RS dhe nga rastet statike të tipit E.
+- Prerja llogaritet me deformimet (EC2 6.1): εcu3 = 3.5‰ dhe εc3 = 1.75‰, blloku drejtkëndësh λ = 0.8, η·fcd, çeliku elasto-plastik. Kontrolli biaksial bëhet me konturin e plotë MRd(N, θ) në 24 drejtime të aksit neutral, jo me formulën e përafërt.
+- Për çdo kombinim dhe për të dy skajet merret imperfeksioni ei = l0/400 sipas b dhe sipas h, me e0 = max(h/30, 20 mm).
+- Kur λ > λlim = 20·A·B·C/√n (A = 1/(1 + 0.2φef), B = 1.1, C = 1.7 − rm), merret rendi i dytë me lakimin nominal (EC2 5.8.8): MEd = max(M02, M0e + M2, |M01| + 0.5·M2).
+- As,nev është hekuri më i vogël me shpërndarjen e kolonës që i plotëson të gjitha pikat. Pastaj kontrollohet me shufrat e vërteta të zgjedhura dhe, po të duhet, shtohen shufra.
+- Kur seksioni nuk mjafton (νd > νmax ose ρ > 4%), pluginu propozon seksionin më të vogël me hap 5 cm që del me ρ ≈ 2.5%. Seksioni zmadhohet në dritare dhe ruhet te `vk_manual.json`; forcat mbeten ato të modelit, prandaj rillogarite MIDAS-in me seksionin e ri para dorëzimit.
+- Pa forca (Revit vetëm ose MIDAS pa analizë), vlen As,nev i tabelës së MIDAS-it si më parë.
 
 **Sizmika dhe projektimi me kapacitet** (kur MIDAS jep NEd; trarët me hekur nga Revit ose me As,nev nga MIDAS).
 - νd = NEd/(Ac·fcd) ≤ 0.65 (DCM) / 0.55 (DCH).

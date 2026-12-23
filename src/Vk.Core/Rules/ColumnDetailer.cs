@@ -28,6 +28,9 @@ public static class ColumnDetailer
         int done = 0;
         r = r.For(p.Info);
         var cover = p.Info.CoverColumn;
+        // seksionet e ndryshuara në plugin dhe analiza nga forcat e MIDAS-it (As,nev, NEd) para armimit
+        ColumnAnalysis.ApplySections(p, manual, r);
+        ColumnAnalysis.EnsureAll(p, r);
         static bool At(ColumnStack s, P2? q) => q is not { } a || (s.At - a).Len < 1;
         // rigjenerim i pastër: hiq armimin e krijuar më parë nga pluginu (auto/dorë), jo atë të Revit-it
         var cols = onlyAt is null ? p.Of(Cat.Column)
@@ -68,6 +71,7 @@ public static class ColumnDetailer
                 bars[i] = i < n - 1 && SameSection(st, s.Storeys[i + 1])
                     ? Continue(st.Sec, bars[i + 1], req, cover, ri0)
                     : SectionDesign.Design(st.Sec, req, cover, ri0);
+                if (!LongManual(specs[i]) && st.Col.Req?.Analysis is not null) bars[i] = Strength(st, bars[i], req, cover, ri0);
                 if (!LongManual(specs[i])) bars[i] = StrongColumn(p, s, i, bars, cover, ri0, log, i < n - 1 && !LongManual(specs[i + 1]));
                 if (st.Col.Req is { AsLong: > 0 } q && bars[i].As < q.AsLong)
                     log.Add($"Kolona te {s.Where}: {st.BaseName} As,nev={q.AsLong:0} > As,vend={bars[i].As:0} mm² (seksion i vogël).");
@@ -97,6 +101,8 @@ public static class ColumnDetailer
                 var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
                 IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Pos.Select(q => (q, (double)bj.Dia)).ToList() : null;
                 var vEd = (Capacity.VEd(s, i, s.Ux, ri, BarsOf, top, bot), Capacity.VEd(s, i, s.Uy, ri, BarsOf, top, bot));
+                // prerja nga analiza (MIDAS) kur kalon atë nga kapaciteti
+                if (st.Col.Req?.Analysis is { } an) vEd = (Math.Max(vEd.Item1, an.VEdB), Math.Max(vEd.Item2, an.VEdH));
                 bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
                 Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, spiral, specs[i]?.SLap ?? 0, specs[i]?.STop ?? 0);
                 if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
@@ -132,13 +138,34 @@ public static class ColumnDetailer
         return done;
     }
 
+    /// <summary>
+    /// Shufrat e zgjedhura plotësojnë analizën biaksiale me forcat e MIDAS-it (shpërndarja e vërtetë, jo ajo e referencës):
+    /// përndryshe rritet As,nev me shfrytëzimin dhe zgjidhet sërish (deri 4 herë).
+    /// </summary>
+    static SectionBars Strength(Storey st, SectionBars b, double req, double cover, Urim r)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            var u = ColumnAnalysis.Utilization(st, r, cover, b.Pos.Select(q => (q, (double)b.Dia)).ToList());
+            if (u is not { } uu || uu.U <= 1 + 1e-3) return b;
+            req = Math.Max(Math.Max(req, b.As) * Math.Min(uu.U, 2) * 1.02, b.As + Urim.Area(b.Dia));
+            var nb = SectionDesign.Design(st.Sec, req, cover, r);
+            if (nb.As <= b.As + 1) return b;
+            b = nb;
+        }
+        return b;
+    }
+
     /// <summary>Rregullat e një kati me opsionet me dorë (forma e stafave, këmba, maja).</summary>
     static Urim Override(Urim r, ManualSpec? sp, string foot, string top)
     {
         string ties = sp?.Ties ?? "";
-        if (ties.Length == 0 && foot.Length == 0 && top.Length == 0) return r;
+        int lb = sp?.LegsB ?? 0, lh = sp?.LegsH ?? 0;
+        if (ties.Length == 0 && foot.Length == 0 && top.Length == 0 && lb == 0 && lh == 0) return r;
         var c = r.Copy();
         if (ties.Length > 0) c.ColumnTies = ties;
+        if (lb > 0) c.ColumnLegsB = lb;
+        if (lh > 0) c.ColumnLegsH = lh;
         if (foot.Length > 0) c.ColumnFoot = foot;
         if (top.Length > 0) c.ColumnTop = top;
         return c;

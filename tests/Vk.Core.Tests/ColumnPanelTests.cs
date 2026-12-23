@@ -198,4 +198,57 @@ public class ColumnPanelTests
         Assert.Equal(re.MinX, b1.MinX, 3);
         Assert.Equal(re.MinY, b1.MinY, 3);
     }
+
+    [Fact]
+    public void Section_can_be_enlarged_in_the_plugin_and_goes_back_with_the_plugin_values()
+    {
+        var p = Detailed();
+        var item = Rect(p);
+        var st0 = StoreyOf(p, item.ElementId);
+        double b0 = st0.Col.B, h0 = st0.Col.H;
+        var s = RebarEditor.Open(p, R, item.Ref)!;
+        Assert.True(s.View.Column!.CanResize);
+        Assert.Equal($"{Num.Cm(b0)}x{Num.Cm(h0)}", s.Auto["seksioni"]);
+        string big = $"{Num.Cm(b0 + 100)}x{Num.Cm(h0 + 50)}";
+        var v = s.Update(new Dictionary<string, string> { ["seksioni"] = big });
+        var c = v.Column!;
+        Assert.Equal(b0 + 100, c.B, 0);
+        Assert.Equal(h0 + 50, c.H, 0);
+        Assert.Equal(b0, c.SrcB, 0);
+        Assert.Contains("seksioni", s.Values.Keys);
+        // ruajtja te projekti: përmasat e reja, origjinalet mbahen; "kthe" i rikthen
+        s.ApplyTo(p);
+        var st1 = StoreyOf(p, item.ElementId);
+        Assert.Equal(b0 + 100, st1.Col.B, 0);
+        Assert.Equal(b0, st1.Col.SrcB, 0);
+        Assert.Contains(p.Manual.Columns, m => m.Section == big);
+        p.Manual.Columns.Clear();
+        Pipeline.Detail(p, R, new List<string>());
+        Assert.Equal(b0, StoreyOf(p, item.ElementId).Col.B, 0);
+    }
+
+    [Fact]
+    public void Stirrup_legs_per_direction_change_the_hoops()
+    {
+        var p = Detailed();
+        var item = Components.List(p, R, Components.Columns).First(i =>
+        {
+            var st = StoreyOf(p, i.ElementId);
+            return st.Sec.IsRect && st.Long.Count > 0 && p.Chosen.TryGetValue(ColumnDetailer.Kind + ":" + i.ElementId, out var ch)
+                   && ManualSpec.ParseLong(ch["gjatësor"], st.Sec.B, st.Sec.H) is { Nx: >= 3, Ny: >= 3 };
+        });
+        var s = RebarEditor.Open(p, R, item.Ref)!;
+        var c0 = s.View.Column!;
+        Assert.True(c0.LegsB >= 2 && c0.LegsH >= 2);
+        Assert.Contains(s.View.Fields, f => f.Key == "këmbë b" && f.Options.Contains(c0.Nb.ToString()));
+        var v = s.Update(new Dictionary<string, string> { ["këmbë b"] = "2", ["këmbë h"] = "2" });
+        Assert.Equal(2, v.Column!.LegsB);
+        Assert.Equal(2, v.Column.LegsH);
+        Assert.Single(v.Column.Hoops);                                       // vetëm stafa e jashtme
+        Assert.Contains(v.Column.Checks, x => x.Name.Contains("mbajtur") && !x.Ok);   // shufrat e mesit pa stafë
+        var v2 = s.Update(new Dictionary<string, string> { ["këmbë b"] = c0.Nb.ToString(), ["këmbë h"] = c0.Nh.ToString() });
+        Assert.Equal(c0.Nb, v2.Column!.LegsB);
+        Assert.Equal(c0.Nh, v2.Column.LegsH);
+        Assert.True(v2.Column.Hoops.Count >= 2);
+    }
 }

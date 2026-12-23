@@ -169,6 +169,15 @@ sealed class ColumnPanelView : StackPanel
     readonly TextBlock _sub = Ui.T("", 12, false, Ui.Sub);
     readonly WrapPanel _floors = new() { Margin = new Thickness(10, 8, 10, 4) };
     readonly CheckBox _same = new() { Margin = new Thickness(12, 4, 10, 10), FontSize = 12 };
+    // seksioni dhe analiza
+    readonly Border _secCard;
+    readonly TextBlock _secRight;
+    readonly TextBox _secBox = new() { Width = 70, Height = 24, TextAlignment = TextAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+    readonly TextBlock _secSrc = Ui.T("", 11, false, Ui.Sub, new Thickness(6, 0, 0, 0));
+    readonly Grid _secRow;
+    readonly StackPanel _anLines = new();
+    readonly Button _suggest = Ui.Flat("");
+    readonly Button _secBack = Ui.Flat("Kthe seksionin e modelit");
     // shufrat kryesore
     readonly TextBlock _asText;
     readonly ComboBox _dia = Ui.Combo(70);
@@ -183,6 +192,9 @@ sealed class ColumnPanelView : StackPanel
     readonly ComboBox _sDia = Ui.Combo(70);
     readonly TextBlock _hook = Ui.T("", 12, false, Ui.Sub);
     readonly WrapPanel _forms = new();
+    readonly ComboBox _legB = Ui.Combo(60), _legH = Ui.Combo(60);
+    readonly TextBlock _legText = Ui.T("", 11, false, Ui.Sub);
+    readonly Grid _legRow;
     // krehri
     readonly TextBlock _combRight;
     readonly Grid _zones = new();
@@ -218,6 +230,31 @@ sealed class ColumnPanelView : StackPanel
         _same.Unchecked += (_, _) => Fire(EditSession.Scope, EditSession.ColOne);
         Children.Add(_same);
 
+        // ---- Seksioni dhe analiza (forcat e MIDAS-it, projektimi në plugin)
+        var (c0, b0, r0) = Ui.Card("Seksioni dhe analiza");
+        _secCard = c0; _secRight = r0;
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(_secBox); sp.Children.Add(Ui.T(" cm", 11, false, Ui.Sub)); sp.Children.Add(_secSrc);
+        void CommitSec()
+        {
+            string t = _secBox.Text.Trim().Replace(" ", "").Replace("×", "x").Replace('X', 'x').Replace(',', '.');
+            if (t == (string?)_secBox.Tag) return;
+            if (ManualSpec.ParseSection(t) is null) { _secBox.Text = (string?)_secBox.Tag ?? ""; return; }
+            _secBox.Tag = t;
+            Fire("seksioni", t);
+        }
+        _secBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) CommitSec(); };
+        _secBox.LostKeyboardFocus += (_, _) => CommitSec();
+        _secRow = Ui.Row("Seksioni b × h", sp);
+        b0.Children.Add(_secRow);
+        b0.Children.Add(_anLines);
+        var sb2 = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        sb2.Children.Add(_suggest); sb2.Children.Add(_secBack);
+        _suggest.Click += (_, _) => { if (_suggest.Tag is string s) Fire("seksioni", s); };
+        _secBack.Click += (_, _) => { if (_d is not null) Fire("seksioni", $"{Num.Cm(_d.SrcB)}x{Num.Cm(_d.SrcH)}"); };
+        b0.Children.Add(sb2);
+        Children.Add(c0);
+
         // ---- Shufrat kryesore
         var (c1, b1, r1) = Ui.Card("Shufrat kryesore");
         _asText = r1;
@@ -250,6 +287,14 @@ sealed class ColumnPanelView : StackPanel
         _sDia.SelectionChanged += (_, _) => { if (!_filling && _sDia.SelectedItem is string s) SetStirrup(dia: s); };
         b2.Children.Add(Ui.Row("Ø stafës", sd));
         b2.Children.Add(Ui.Row("Forma", _forms));
+        var lg = new StackPanel { Orientation = Orientation.Horizontal };
+        lg.Children.Add(Ui.T("b", 11, false, Ui.Sub)); lg.Children.Add(_legB);
+        lg.Children.Add(Ui.T("h", 11, false, Ui.Sub)); lg.Children.Add(_legH);
+        lg.Children.Add(_legText);
+        _legRow = Ui.Row("Këmbët", lg);
+        _legB.SelectionChanged += (_, _) => { if (!_filling && _legB.SelectedItem is string s) Fire("këmbë b", s); };
+        _legH.SelectionChanged += (_, _) => { if (!_filling && _legH.SelectedItem is string s) Fire("këmbë h", s); };
+        b2.Children.Add(_legRow);
         Children.Add(c2);
 
         // ---- Krehri
@@ -340,6 +385,9 @@ sealed class ColumnPanelView : StackPanel
             _same.Visibility = d.SameLevels.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             _same.IsChecked = values.GetValueOrDefault(EditSession.Scope) == EditSession.ColSame;
 
+            // seksioni dhe analiza
+            Analysis(d, v);
+
             // shufrat kryesore
             _asText.Text = $"As = {d.As:0} mm² · ρ = {100 * d.Rho:0.00}%";
             if (fresh || _dia.Items.Count != d.Dias.Count)
@@ -354,7 +402,7 @@ sealed class ColumnPanelView : StackPanel
             _rowN.Visibility = d.IsRect ? Visibility.Collapsed : Visibility.Visible;
             Ui.SetText(_nb.Box, d.Nb.ToString()); Ui.SetText(_nh.Box, d.Nh.ToString()); Ui.SetText(_n.Box, d.Count.ToString());
             bool asOk = d.AsReq <= 0 || d.As >= d.AsReq - 1e-6;
-            _total.Text = $"Gjithsej {d.Count}Ø{d.Dia}" + (d.AsReq > 0 ? $" · nevojitet ≥ {d.AsReq:0} mm² (MIDAS)" : " · pa kërkesë nga MIDAS (minimumi EC8)");
+            _total.Text = $"Gjithsej {d.Count}Ø{d.Dia}" + (d.AsReq > 0 ? $" · nevojitet ≥ {d.AsReq:0} mm² ({(d.Analysis is null ? "MIDAS" : "analiza")})" : " · pa kërkesë nga MIDAS (minimumi EC8)");
             _total.Foreground = Ui.B(asOk ? Ui.Sub : Ui.Red);
             _thumb.Child = Ui.Section(d.Outline, d.Hoops, d.Bars, 118, 148);
 
@@ -365,6 +413,14 @@ sealed class ColumnPanelView : StackPanel
             _heldText.Foreground = Ui.B(d.AllHeld ? Ui.Green : Ui.Red);
             string fs = string.Join("|", d.Ties.Select(t => $"{t.Key}:{t.Selected}:{t.Hoops.Count}")) + d.Nb + "x" + d.Nh;
             if (fresh || fs != _formSig) { Forms(d); _formSig = fs; }
+            _legRow.Visibility = d.IsRect && d.LegsB > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (d.IsRect)
+            {
+                Fill(_legB, 2, Math.Max(2, d.Nb), d.LegsB);
+                Fill(_legH, 2, Math.Max(2, d.Nh), d.LegsH);
+                bool manualLegs = values.ContainsKey("këmbë b") || values.ContainsKey("këmbë h");
+                _legText.Text = manualLegs ? "  zgjedhur nga ti" : "  sipas formës";
+            }
 
             // krehri
             _combRight.Text = $"{d.Storey} · h = {Num.F(d.StoreyH / 1000, "0.00")} m";
@@ -410,6 +466,71 @@ sealed class ColumnPanelView : StackPanel
             _type.Visibility = d.Copies > 1 ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { _filling = false; }
+    }
+
+    static void Fill(ComboBox cb, int from, int to, int sel)
+    {
+        var want = Enumerable.Range(from, to - from + 1).Select(x => x.ToString()).ToList();
+        if (!cb.Items.OfType<string>().SequenceEqual(want))
+        {
+            cb.Items.Clear();
+            foreach (var w in want) cb.Items.Add(w);
+        }
+        cb.SelectedItem = sel.ToString();
+    }
+
+    /// <summary>Karta e seksionit: përmasat (të ndryshueshme), As,nev nga analiza, shfrytëzimi, hollësia dhe propozimi kur nuk mjafton.</summary>
+    void Analysis(ColumnPanelData d, EditView v)
+    {
+        _secRow.Visibility = d.CanResize ? Visibility.Visible : Visibility.Collapsed;
+        Ui.SetText(_secBox, $"{Num.Cm(d.B)}x{Num.Cm(d.H)}");
+        bool changed = d.SrcB > 0 && (Math.Abs(d.SrcB - d.B) > 1 || Math.Abs(d.SrcH - d.H) > 1);
+        _secSrc.Text = changed ? $"modeli: {Num.Cm(d.SrcB)}×{Num.Cm(d.SrcH)} (ndryshuar në plugin)" : "si në Revit/MIDAS";
+        _secSrc.Foreground = Ui.B(changed ? Ui.Orange : Ui.Sub);
+        _secBack.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
+        _anLines.Children.Clear();
+        var a = d.Analysis;
+        void Line(string name, string value, Color? c = null, bool bold = false)
+        {
+            var g = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var l = Ui.T(name, 12, false, Ui.Sub);
+            var t = Ui.T(value, 12, bold, c ?? Ui.Ink);
+            t.TextWrapping = TextWrapping.Wrap;
+            Grid.SetColumn(t, 1);
+            g.Children.Add(l); g.Children.Add(t);
+            _anLines.Children.Add(g);
+        }
+        if (a is null)
+        {
+            _secRight.Text = "pa forca nga MIDAS";
+            Line("As,nev", d.AsReq > 0 ? $"{d.AsReq:0} mm² (nga MIDAS)" : "minimumi EC8 (pa kërkesë)");
+            Line("", "Merr forcat: VKMIDAS (MIDAS i hapur) – pluginu e projekton vetë kolonën.", Ui.Sub);
+            _suggest.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _secRight.Text = $"{a.Combos} kombinime · {a.Points} pika";
+        Line("As,nev", $"{a.AsStrength:0} mm² nga forcat · min {a.AsMin:0} · max {a.AsMax:0}", a.Fits ? Ui.Ink : Ui.Red, true);
+        if (d.Util >= 0)
+        {
+            bool ok = d.Util <= 1.0 + 1e-6;
+            string at = d.UtilAt is { } p ? $" · {p.Combo} {p.End}: N = {p.N:0} kN, M = {Math.Abs(p.Mb):0}/{Math.Abs(p.Mh):0} kNm" : "";
+            Line("MEd / MRd", $"{100 * d.Util:0}%{at}", ok ? Ui.Green : Ui.Red, true);
+        }
+        Line("NEd · νd", $"{a.NEd:0} kN (min {a.NEdMin:0}) · νd = {a.Nu:0.00} ≤ {a.NuMax:0.00}", a.Nu <= a.NuMax + 1e-6 ? Ui.Ink : Ui.Red);
+        string sl(double l, double lim) => $"{l:0}/{lim:0}" + (l > lim ? " e hollë" : "");
+        Line("λ (b · h)", $"{sl(a.LambdaB, a.LimB)} · {sl(a.LambdaH, a.LimH)} · l0 = {Num.F(a.L0 / 1000, "0.00")} m",
+            a.SlenderB || a.SlenderH ? Ui.Orange : Ui.Ink);
+        if (a.VEdB > 0 || a.VEdH > 0) Line("VEd (b · h)", $"{a.VEdB:0} · {a.VEdH:0} kN");
+        if (!a.Fits) Line("", "× " + a.Why, Ui.Red, true);
+        _suggest.Visibility = !a.Fits && d.CanResize && a.SuggestB > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (a.SuggestB > 0)
+        {
+            string s = $"{Num.Cm(a.SuggestB)}x{Num.Cm(a.SuggestH)}";
+            _suggest.Content = $"Zmadho në {Num.Cm(a.SuggestB)}×{Num.Cm(a.SuggestH)}";
+            _suggest.Tag = s;
+        }
     }
 
     static void Pick(ComboBox cb, string tag)

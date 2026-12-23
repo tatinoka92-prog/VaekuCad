@@ -38,6 +38,13 @@ public sealed class Sheet
     /// </summary>
     public string Key { get => key ?? Title; set => key = value; }
     string? key;
+    /// <summary>
+    /// Markat e elementeve që vizatohen në fletë (kolona: K1; kafazi/grupi i mureve: të gjitha muret e tij; bazamenti: BAZAMENTI):
+    /// "Design" vetëm për disa elemente vizaton fletët ku bëjnë pjesë.
+    /// </summary>
+    public List<string> Owners { get; } = new();
+    /// <summary>Fleta i përket njërit prej elementeve të zgjedhur (marka ose çelësi i fletës).</summary>
+    public bool OwnedBy(ICollection<string> marks) => marks.Contains(Key) || Owners.Any(marks.Contains);
     public string Scales { get; set; } = "";
     public SheetFormat Format { get; set; } = Formats.A2;
     public Drawing Content { get; set; } = new();

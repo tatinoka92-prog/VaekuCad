@@ -31,7 +31,36 @@ public sealed class SheetOptions
     /// </summary>
     public Dictionary<string, Dictionary<string, double[]>> Moves { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Blloqet e fshira me dorë nga fleta (dritarja: Delete): çelësi i fletës → emrat e blloqeve. Zbatohen edhe te Design;
+    /// "↺ vendet e pluginit" i kthen.
+    /// </summary>
+    public Dictionary<string, List<string>> Hidden { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public static SheetOptions Auto { get; } = new();
+
+    /// <summary>Blloqet e fshira të fletës (pa dallim shkronjash të mëdha/të vogla).</summary>
+    public List<string>? HiddenFor(string sheetKey) =>
+        Hidden.FirstOrDefault(kv => kv.Key.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)).Value;
+
+    /// <summary>Ka diçka të ndryshuar me dorë te fleta (zhvendosje ose blloqe të fshira).</summary>
+    public bool HasEdits(string sheetKey) => MovesFor(sheetKey) is { Count: > 0 } || HiddenFor(sheetKey) is { Count: > 0 };
+
+    /// <summary>Fsheh një bllok të fletës (ruhet te zgjedhjet).</summary>
+    public void HideBlock(string sheetKey, string block)
+    {
+        var l = HiddenFor(sheetKey);
+        if (l is null) Hidden[sheetKey] = l = new List<string>();
+        if (!l.Contains(block, StringComparer.OrdinalIgnoreCase)) l.Add(block);
+    }
+
+    /// <summary>Fsheh bllokun te fleta e ndërtuar tashmë (dritarja, pa rindërtuar) dhe e ruan te zgjedhjet.</summary>
+    public void HideBuilt(Sheet s, string block)
+    {
+        HideBlock(s.Key, block);
+        s.Content.Items.RemoveAll(x => x.Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase));
+        s.Warnings.RemoveAll(w => w.StartsWith($"{MovedPrefix}{block}'", StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Zhvendosjet e fletës (pa dallim shkronjash të mëdha/të vogla).</summary>
     public Dictionary<string, double[]>? MovesFor(string sheetKey) =>
@@ -49,11 +78,13 @@ public sealed class SheetOptions
         if (m.Count == 0) Moves.Remove(Moves.Keys.First(x0 => x0.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)));
     }
 
-    /// <summary>Kthen blloqet e fletës në vendet e pluginit; false kur nuk kishte zhvendosje.</summary>
+    /// <summary>Kthen blloqet e fletës në vendet e pluginit (edhe ato të fshira); false kur nuk kishte ndryshime.</summary>
     public bool ClearMoves(string sheetKey)
     {
         var k = Moves.Keys.FirstOrDefault(x => x.Equals(sheetKey, StringComparison.OrdinalIgnoreCase));
-        return k is not null && Moves.Remove(k);
+        var h = Hidden.Keys.FirstOrDefault(x => x.Equals(sheetKey, StringComparison.OrdinalIgnoreCase));
+        bool a = k is not null && Moves.Remove(k), b = h is not null && Hidden.Remove(h);
+        return a || b;
     }
 
     /// <summary>
@@ -62,6 +93,8 @@ public sealed class SheetOptions
     /// </summary>
     public void Apply(Sheet s)
     {
+        if (HiddenFor(s.Key) is { Count: > 0 } hid)
+            s.Content.Items.RemoveAll(x => x.Blk is { } b && hid.Contains(b, StringComparer.OrdinalIgnoreCase));
         var m = MovesFor(s.Key);
         if (m is null || m.Count == 0) return;
         var d = new Dictionary<string, P2>(StringComparer.OrdinalIgnoreCase);

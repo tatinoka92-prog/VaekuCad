@@ -12,7 +12,10 @@ namespace Vk.Core.Sources;
 public static class MidasSource
 {
     public const string DefaultBase = "https://moa-engineers.midasit.com:443/gen";
-    static readonly string[] DbTables = { "UNIT", "NODE", "ELEM", "SECT", "STOR", "THIK", "MATL", "PJCF" };
+    static readonly string[] DbTables = { "UNIT", "NODE", "ELEM", "SECT", "STOR", "THIK", "MATL", "PJCF", "STLD", "LCOM-CONC", "LCOM-GEN" };
+    /// <summary>Skedari me forcat e kolonave (post/table BEAMFORCE), i shkruar nga PullAsync.</summary>
+    public const string ForcesFile = "FORCAT_KOLONAT.json";
+    const string ForcesKey = "VK_FORCAT_KOLONAT";
 
     // ------------------------------------------------------------------ API
 
@@ -43,7 +46,177 @@ public static class MidasSource
             await File.WriteAllTextAsync(Path.Combine(rawDir, t + ".json"), body, ct);
             got.Add(t);
         }
+        // forcat e kolonave për analizën në plugin (pa to mbetet As,nev i tabelave të projektimit, kur ka)
+        if (got.Contains("NODE") && got.Contains("ELEM"))
+        {
+            try
+            {
+                int n = await PullForcesAsync(http, rawDir, ct);
+                if (n > 0) got.Add($"forcat e kolonave ({n} rreshta)");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                got.Add("forcat e kolonave: " + ex.GetBaseException().Message);
+            }
+        }
         return got;
+    }
+
+    /// <summary>
+    /// Forcat në skajet e kolonave (elementet BEAM vertikale) për kombinimet e projektimit të betonit (LCOM-CONC, "…(CBC)") ose,
+    /// kur s'ka, për kombinimet e përgjithshme (LCOM-GEN, "…(CB)"): POST post/table, TABLE_TYPE BEAMFORCE, PartI/PartJ, kN dhe m.
+    /// Provohet së pari pa emra ngarkimesh (të gjitha), pastaj me emrat e kombinimeve. Kthen numrin e rreshtave.
+    /// </summary>
+    static async Task<int> PullForcesAsync(HttpClient http, string rawDir, CancellationToken ct)
+    {
+        var raw = ReadDir(rawDir);
+        var ids = ColumnElementIds(raw);
+        if (ids.Count == 0) return 0;
+        var conc = ComboNames(raw, "LCOM-CONC");
+        var gen = ComboNames(raw, "LCOM-GEN");
+        List<JsonElement>? head = null;
+        var rows = new List<JsonElement>();
+        async Task<bool> Ask(IReadOnlyList<int> keys, IReadOnlyList<string>? loads)
+        {
+            var arg = new Dictionary<string, object?>
+            {
+                ["TABLE_NAME"] = "VK", ["TABLE_TYPE"] = "BEAMFORCE",
+                ["UNIT"] = new Dictionary<string, string> { ["FORCE"] = "kN", ["DIST"] = "m" },
+                ["STYLES"] = new Dictionary<string, object> { ["FORMAT"] = "Fixed", ["PLACE"] = 6 },
+                ["NODE_ELEMS"] = new Dictionary<string, object> { ["KEYS"] = keys },
+                ["PARTS"] = new[] { "PartI", "PartJ" },
+            };
+            if (loads is not null) arg["LOAD_CASE_NAMES"] = loads;
+            var json = JsonSerializer.Serialize(new Dictionary<string, object> { ["Argument"] = arg });
+            using var resp = await http.PostAsync("post/table", new StringContent(json, System.Text.Encoding.UTF8, "application/json"), ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode) return false;
+            using var doc = JsonDocument.Parse(body);
+            bool any = false;
+            foreach (var t in doc.RootElement.EnumerateObject())
+            {
+                if (Prop(t.Value, "HEAD") is not { ValueKind: JsonValueKind.Array } h || Prop(t.Value, "DATA") is not { ValueKind: JsonValueKind.Array } d) continue;
+                head ??= h.EnumerateArray().Select(x => x.Clone()).ToList();
+                foreach (var row in d.EnumerateArray()) rows.Add(row.Clone());
+                any = true;
+            }
+            return any;
+        }
+        var chunks = ids.Chunk(250).ToList();
+        bool ok = true;
+        foreach (var c in chunks) ok &= await Ask(c, null);
+        bool useful = rows.Any(r => IsCombo(LoadOf(head, r)));
+        if (!ok || !useful)
+        {
+            // pa emra nuk u dha (ose dha vetëm rastet e thjeshta): kërkohen kombinimet një nga një, me mbështjellëset max/min
+            rows.Clear();
+            var names = conc.Count > 0 ? conc.Select(n => (n, "CBC")).ToList() : gen.Select(n => (n, "CB")).ToList();
+            foreach (var (n, tag) in names)
+                foreach (var c in chunks)
+                    if (!await Ask(c, new[] { $"{n}({tag})" }))
+                        await Ask(c, new[] { $"{n}({tag}:max)", $"{n}({tag}:min)" });
+        }
+        if (head is null || rows.Count == 0) return 0;
+        var outDoc = new Dictionary<string, object>
+        {
+            [ForcesKey] = new Dictionary<string, object> { ["FORCE"] = "kN", ["DIST"] = "m", ["HEAD"] = head, ["DATA"] = rows },
+        };
+        await File.WriteAllTextAsync(Path.Combine(rawDir, ForcesFile), JsonSerializer.Serialize(outDoc), ct);
+        return rows.Count;
+    }
+
+    static string LoadOf(List<JsonElement>? head, JsonElement row)
+    {
+        if (head is null) return "";
+        int i = head.FindIndex(h => h.ToString().Equals("Load", StringComparison.OrdinalIgnoreCase));
+        var cells = row.EnumerateArray().ToList();
+        return i >= 0 && i < cells.Count ? cells[i].ToString() : "";
+    }
+
+    /// <summary>Emri i ngarkimit është kombinim: "…(CBC)", "…(CB)", me ose pa ":max"/":min".</summary>
+    static bool IsCombo(string load)
+    {
+        var u = load.ToUpperInvariant().Replace(" ", "");
+        return u.EndsWith("(CBC)") || u.EndsWith("(CBC:MAX)") || u.EndsWith("(CBC:MIN)")
+            || u.EndsWith("(CB)") || u.EndsWith("(CB:MAX)") || u.EndsWith("(CB:MIN)");
+    }
+
+    /// <summary>Elementet BEAM vertikale (kolonat) të modelit.</summary>
+    static List<int> ColumnElementIds(Raw raw)
+    {
+        var res = new List<int>();
+        if (!raw.Db.TryGetValue("NODE", out var nj) || !raw.Db.TryGetValue("ELEM", out var ej)) return res;
+        var nodes = new Dictionary<int, P3>();
+        foreach (var n in nj.EnumerateObject())
+            if (int.TryParse(n.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)) nodes[k] = new P3(Num(n.Value, "X"), Num(n.Value, "Y"), Num(n.Value, "Z"));
+        foreach (var e in ej.EnumerateObject())
+        {
+            if (!int.TryParse(e.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)) continue;
+            if (Str(e.Value, "TYPE").ToUpperInvariant() != "BEAM") continue;
+            var nid = Prop(e.Value, "NODE") is { ValueKind: JsonValueKind.Array } na ? na.EnumerateArray().Select(x => x.GetInt32()).Where(x => x > 0).ToList() : new();
+            if (nid.Count < 2 || !nodes.TryGetValue(nid[0], out var a) || !nodes.TryGetValue(nid[1], out var b)) continue;
+            var d = b - a;
+            if (Math.Abs(d.Z) > 3 * Math.Max(Math.Abs(d.X), Math.Abs(d.Y))) res.Add(id);
+        }
+        return res;
+    }
+
+    /// <summary>Emrat e kombinimeve aktive të një tabele LCOM.</summary>
+    static List<string> ComboNames(Raw raw, string table)
+    {
+        var res = new List<string>();
+        if (!raw.Db.TryGetValue(table, out var t)) return res;
+        foreach (var c in t.EnumerateObject())
+        {
+            if (c.Value.ValueKind != JsonValueKind.Object) continue;
+            var name = Str(c.Value, "NAME");
+            var act = Str(c.Value, "ACTIVE").ToUpperInvariant();
+            if (name.Length > 0 && act is not ("INACTIVE" or "NONE")) res.Add(name);
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Kombinimet me sizëm: përmbajnë spektër reagimi (ANAL "RS"), rast statik të tipit E (STLD) ose emër sizmik (EX, EY, RX, RY, EQ),
+    /// ose një kombinim tjetër sizmik.
+    /// </summary>
+    static HashSet<string> SeismicCombos(Raw raw)
+    {
+        var eq = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (raw.Db.TryGetValue("STLD", out var sl))
+            foreach (var c in sl.EnumerateObject())
+                if (c.Value.ValueKind == JsonValueKind.Object && Str(c.Value, "TYPE").ToUpperInvariant() is "E" or "EQ" or "EARTHQUAKE")
+                    eq.Add(Str(c.Value, "NAME"));
+        static bool SeisName(string n)
+        {
+            var u = n.ToUpperInvariant();
+            return u.Contains("EQ") || u.Contains("SEIS") || System.Text.RegularExpressions.Regex.IsMatch(u, @"(^|[^A-Z])(E|R|RS|S)[XY]");
+        }
+        var combos = new Dictionary<string, List<(string Anal, string Name)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var table in new[] { "LCOM-GEN", "LCOM-CONC" })
+            if (raw.Db.TryGetValue(table, out var t))
+                foreach (var c in t.EnumerateObject())
+                {
+                    if (c.Value.ValueKind != JsonValueKind.Object) continue;
+                    var list = new List<(string, string)>();
+                    if (Prop(c.Value, "vCOMB") is { ValueKind: JsonValueKind.Array } v)
+                        foreach (var x in v.EnumerateArray()) list.Add((Str(x, "ANAL").ToUpperInvariant(), Str(x, "LCNAME")));
+                    combos[Str(c.Value, "NAME")] = list;
+                }
+        var res = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var (name, parts) in combos)
+            {
+                if (res.Contains(name)) continue;
+                bool s = parts.Any(q => q.Anal == "RS" || q.Anal == "ST" && (eq.Contains(q.Name) || eq.Count == 0 && SeisName(q.Name))
+                                        || q.Anal.StartsWith("CB") && res.Contains(q.Name));
+                if (s) { res.Add(name); changed = true; }
+            }
+        }
+        return res;
     }
 
     public static string? ApiKey(string? envFile)
@@ -122,7 +295,15 @@ public static class MidasSource
     {
         public Dictionary<string, JsonElement> Db { get; } = new();
         public List<JsonElement> Others { get; } = new();
+        /// <summary>Tabelat e forcave të elementeve (HEAD me Load dhe Moment-y): FORCAT_KOLONAT.json ose eksport i MIDAS-it.</summary>
+        public List<JsonElement> Forces { get; } = new();
     }
+
+    static bool IsForceTable(JsonElement t) =>
+        Prop(t, "HEAD") is { ValueKind: JsonValueKind.Array } h
+        && h.EnumerateArray().Any(x => Key(x.ToString()) == "LOAD") && h.EnumerateArray().Any(x => Key(x.ToString()) == "MOMENTY");
+
+    static string Key(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
 
     static Raw ReadDir(string rawDir)
     {
@@ -138,6 +319,9 @@ public static class MidasSource
                 foreach (var p in root.EnumerateObject())
                     if (DbTables.Contains(p.Name.ToUpperInvariant()) && p.Value.ValueKind == JsonValueKind.Object)
                     { raw.Db[p.Name.ToUpperInvariant()] = p.Value; used = true; }
+            if (!used && root.ValueKind == JsonValueKind.Object)
+                foreach (var p in root.EnumerateObject())
+                    if (IsForceTable(p.Value)) { raw.Forces.Add(p.Value); used = true; }
             if (!used) raw.Others.Add(root);
         }
         return raw;
@@ -236,6 +420,7 @@ public static class MidasSource
 
         // elementet
         var colPieces = new List<(int Id, P3 A, P3 B, int Sect, double Angle)>();
+        var upward = new Dictionary<int, bool>();    // nyja I poshtë (true) apo lart
         foreach (var e in raw.Db["ELEM"].EnumerateObject())
         {
             int id = int.Parse(e.Name, CultureInfo.InvariantCulture);
@@ -251,7 +436,7 @@ public static class MidasSource
                 var dlt = b - a;
                 bool vertical = Math.Abs(dlt.Z) > 3 * Math.Max(Math.Abs(dlt.X), Math.Abs(dlt.Y));
                 sect.TryGetValue(sid, out var sc);
-                if (vertical) colPieces.Add((id, dlt.Z > 0 ? a : b, dlt.Z > 0 ? b : a, sid, ang));
+                if (vertical) { colPieces.Add((id, dlt.Z > 0 ? a : b, dlt.Z > 0 ? b : a, sid, ang)); upward[id] = dlt.Z > 0; }
                 else if (Math.Abs(dlt.Z) < 50)
                     p.Elements.Add(new Element
                     {
@@ -298,6 +483,7 @@ public static class MidasSource
         }
 
         ApplyDesign(p, raw.Others, log, ForceFactor(raw));
+        ApplyForces(p, raw, upward, log);
         if (p.Grids.Count == 0) p.Grids.AddRange(GridsFromColumns(p));
         var stamp = Stamp(rawDir);
         log.Add($"MIDAS: {p.Of(Cat.Column).Count()} kolona, {p.Of(Cat.Beam).Count()} trarë, {p.Of(Cat.Wall).Count()} mure, {p.Levels.Count} kate" +
@@ -427,6 +613,70 @@ public static class MidasSource
             if (nmax > 0) nn++;
         }
         log.Add($"MIDAS: As,nev për {n} kolona" + (nn > 0 ? $", NEd për {nn}." : " (pa forcë aksiale – νd dhe α·ωwd nuk kontrollohen)."));
+    }
+
+    /// <summary>
+    /// Forcat e kolonave nga tabelat BEAMFORCE: për çdo kombinim (CBC, përndryshe CB) skaji i poshtëm dhe i sipërm i katit
+    /// (copa e parë/e fundit e kolonës, sipas drejtimit I → J). N = −Axial (MIDAS: tërheqja pozitive), Mb = Moment-y, Mh = Moment-z,
+    /// Vb = Shear-z, Vh = Shear-y (kolona vertikale me β: z lokal ∥ b, y lokal ∥ h, si te seksioni).
+    /// </summary>
+    static void ApplyForces(VkProject p, Raw raw, Dictionary<int, bool> upward, List<string> log)
+    {
+        if (raw.Forces.Count == 0) return;
+        var seis = SeismicCombos(raw);
+        // (elementi, ngarkimi, pjesa) → rreshti
+        var map = new Dictionary<(int, string, string), (double N, double Vy, double Vz, double My, double Mz)>();
+        var loads = new HashSet<string>();
+        foreach (var t in raw.Forces)
+        {
+            double kf = Str(t, "FORCE").ToUpperInvariant() switch { "N" => 0.001, "MN" => 1000, "TONF" => 9.80665, "KGF" => 0.00980665, _ => 1 };
+            double lf = Str(t, "DIST").ToUpperInvariant() switch { "MM" => 0.001, "CM" => 0.01, _ => 1 };
+            var head = Prop(t, "HEAD")!.Value.EnumerateArray().Select(x => Key(x.ToString())).ToList();
+            int iE = head.FindIndex(h => h is "ELEM" or "ELEMENT"), iL = head.IndexOf("LOAD"), iP = head.IndexOf("PART"),
+                iN = head.IndexOf("AXIAL"), iVy = head.IndexOf("SHEARY"), iVz = head.IndexOf("SHEARZ"), iMy = head.IndexOf("MOMENTY"), iMz = head.IndexOf("MOMENTZ");
+            if (iE < 0 || iL < 0 || iP < 0 || iN < 0 || iMy < 0 || iMz < 0 || Prop(t, "DATA") is not { ValueKind: JsonValueKind.Array } data) continue;
+            foreach (var row in data.EnumerateArray())
+            {
+                var c = row.EnumerateArray().ToList();
+                double V(int i) => i >= 0 && i < c.Count ? Cell(c[i]) : 0;
+                if (c.Count <= Math.Max(iE, Math.Max(iL, iP))) continue;
+                int e = (int)V(iE);
+                string load = c[iL].ToString().Trim(), part = Key(c[iP].ToString());
+                part = part.Contains('J') ? "J" : part.Contains('I') ? "I" : part;
+                map[(e, load, part)] = (V(iN) * kf, V(iVy) * kf, V(iVz) * kf, V(iMy) * kf * lf, V(iMz) * kf * lf);
+                loads.Add(load);
+            }
+        }
+        static string Tag(string l) { var u = l.ToUpperInvariant().Replace(" ", ""); int i = u.LastIndexOf('('); return i >= 0 ? u[(i + 1)..].TrimEnd(')').Split(':')[0] : ""; }
+        var use = loads.Where(l => Tag(l) == "CBC").ToList();
+        if (use.Count == 0) use = loads.Where(l => Tag(l) == "CB").ToList();
+        if (use.Count == 0) { log.Add("MIDAS: tabela e forcave nuk ka kombinime (CBC/CB) – analiza e kolonave nuk bëhet."); return; }
+        static string Name(string l) { int i = l.IndexOf('('); return i > 0 ? l[..i].Trim() : l; }
+        int n = 0;
+        foreach (var col in p.Of(Cat.Column))
+        {
+            if (col.MidasIds.Count == 0) continue;
+            int first = col.MidasIds[0], last = col.MidasIds[^1];
+            string pb = upward.GetValueOrDefault(first, true) ? "I" : "J", pt = upward.GetValueOrDefault(last, true) ? "J" : "I";
+            var list = new List<Rules.ColumnForce>();
+            foreach (var l in use)
+            {
+                bool s = seis.Contains(Name(l)) || l.Contains(":max", StringComparison.OrdinalIgnoreCase) || l.Contains(":min", StringComparison.OrdinalIgnoreCase);
+                foreach (var (id, part, end) in new[] { (first, pb, "I"), (last, pt, "J") })
+                    if (map.TryGetValue((id, l, part), out var f))
+                        list.Add(new Rules.ColumnForce { Combo = l, End = end, N = -f.N, Mb = f.My, Mh = f.Mz, Vb = f.Vz, Vh = f.Vy, Seismic = s });
+            }
+            if (list.Count == 0) continue;
+            col.Req ??= new Requirement { Source = "MIDAS" };
+            col.Req.Forces = list;
+            // νd nga kombinimet sizmike (EC8); pa to, nga të gjitha
+            var sei = list.Where(f => f.Seismic).ToList();
+            var sl = sei.Count > 0 ? sei : list;
+            col.Req.NEd = Math.Round(Math.Max(0, sl.Max(f => f.N)));
+            col.Req.NEdMin = Math.Round(Math.Max(0, sl.Min(f => f.N)));
+            n++;
+        }
+        log.Add($"MIDAS: forcat e {use.Select(Name).Distinct().Count()} kombinimeve për {n} kolona – pluginu i projekton vetë (EC2/EC8).");
     }
 
     /// <summary>Rreshti i projektimit të një elementi: As (mm²) dhe shtypja max/min (në njësinë e MIDAS-it).</summary>

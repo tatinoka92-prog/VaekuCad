@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Vk.Core;
+using Vk.Core.Analysis;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
@@ -38,6 +39,79 @@ public class ComponentWindowTests
         Assert.Contains(sh.Content.Items.OfType<Text>(), t => t.S == "N1" && t.Layer == Layers.Title && t.Blk == "pamja");
         // korniza dhe shiriti i titullit nuk janë blloqe
         Assert.All(sh.Build(p.Info).Items.Where(x => x.Blk is null), x => Assert.DoesNotContain(x, sh.Content.Items));
+    }
+
+    [Fact]
+    public void Stirrup_sketches_are_separate_blocks_one_per_stirrup_type()
+    {
+        var p = Detailed(Demo.Build());
+        foreach (var sh in Pipeline.ColumnSheets(p, R, new List<string>(), 1).Take(4))
+        {
+            var boxes = sh.Content.BlockBoxes();
+            var stafa = boxes.Keys.Where(k => k.StartsWith("stafa")).ToList();
+            Assert.NotEmpty(stafa);
+            Assert.DoesNotContain(stafa, k => k.Contains('#'));               // asnjë skicë e përsëritur për katet
+            // një skicë për çdo pozicion stafe të tabelës (jo për çdo kat / prerje)
+            var g = Columns.Group(Columns.Stacks(p, R.For(p.Info))).First(x => x.Mark == sh.Key);
+            var pos = g.Positions.Where(x => x.Role == BarRole.Stirrup).Select(x => $"stafa{x.Nr}").ToHashSet();
+            Assert.True(stafa.ToHashSet().SetEquals(pos), $"{sh.Key}: {string.Join(",", stafa)} / {string.Join(",", pos)}");
+            // skica nuk është pjesë e bllokut të prerjes: lëviz vetëm ajo
+            var opt = new SheetOptions();
+            var k0 = stafa[0];
+            var pre = boxes.Where(b => b.Key.StartsWith("prerja")).ToDictionary(b => b.Key, b => b.Value);
+            opt.MoveBuilt(sh, k0, 7, 3);
+            var after = sh.Content.BlockBoxes();
+            Assert.Equal(boxes[k0].MinX + 7, after[k0].MinX, 3);
+            foreach (var kv in pre) Assert.Equal(kv.Value.MinX, after[kv.Key].MinX, 3);
+        }
+    }
+
+    [Fact]
+    public void Deleted_block_is_saved_left_out_at_design_and_comes_back_with_reset()
+    {
+        var p = Detailed(Demo.Build());
+        var opt = new SheetOptions();
+        var sh = Pipeline.ColumnSheets(p, R, new List<string>(), 1, opt)[0];
+        string key = sh.Key;
+        var stafa = sh.Content.BlockBoxes().Keys.First(k => k.StartsWith("stafa"));
+        opt.HideBuilt(sh, stafa);
+        Assert.False(sh.Content.BlockBoxes().ContainsKey(stafa));
+        Assert.True(opt.HasEdits(key));
+        var json = JsonSerializer.Serialize(opt, VkJson.Options);
+        var back = JsonSerializer.Deserialize<SheetOptions>(json, VkJson.Options)!;
+        Assert.Contains(stafa, back.HiddenFor(key.ToLowerInvariant())!);
+        // ndërtimi i ri (Design) e lë jashtë; blloqet e tjera mbeten
+        var again = Pipeline.ColumnSheets(p, R, new List<string>(), 1, back)[0];
+        Assert.False(again.Content.BlockBoxes().ContainsKey(stafa));
+        Assert.True(again.Content.BlockBoxes().ContainsKey("pamja"));
+        Assert.DoesNotContain(again.Build(p.Info).Items, x => x.Blk == stafa);
+        // "↺ vendet e pluginit" e kthen
+        Assert.True(back.ClearMoves(key));
+        Assert.False(back.HasEdits(key));
+        Assert.True(Pipeline.ColumnSheets(p, R, new List<string>(), 1, back)[0].Content.BlockBoxes().ContainsKey(stafa));
+    }
+
+    [Fact]
+    public void Every_sheet_knows_the_elements_it_draws_for_a_partial_design()
+    {
+        var p = Detailed(Demo.Build());
+        var cols = Pipeline.ColumnSheets(p, R, new List<string>(), 1);
+        var items = Components.List(p, R, Components.Columns);
+        Assert.All(cols, s => Assert.Contains(s.Key, s.Owners));
+        var pick = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { items[0].Mark.ToLowerInvariant() };
+        Assert.Single(cols, s => s.OwnedBy(pick));
+        var walls = Pipeline.WallSheets(p, R, new List<string>(), 1);
+        var witems = Components.List(p, R, Components.Walls);
+        // çdo mur i listës ka të paktën një fletë; bazamenti fletën tip
+        foreach (var it in witems.Where(i => i.Status != Status.NoRebar))
+            Assert.Contains(walls, s => s.OwnedBy(new HashSet<string> { it.Mark }));
+        // një mur i kafazit vizaton gjithë kafazin
+        if (witems.FirstOrDefault(i => i.Group.StartsWith("KAFAZI")) is { } core)
+        {
+            var mine = walls.Where(s => s.OwnedBy(new HashSet<string> { core.Mark })).ToList();
+            Assert.True(mine.Count >= 2);
+            Assert.All(mine, s => Assert.Contains(core.Group, s.Owners));
+        }
     }
 
     [Fact]

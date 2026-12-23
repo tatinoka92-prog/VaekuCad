@@ -154,7 +154,8 @@ public static partial class ColumnSheet
             double keyW = mode == 2 ? Math.Clamp(a.W - ElevSlots(fmt)[0] - Gap - table.Extents.W - Gap - Gap, 60, 110)
                                     : Math.Clamp(a.W - ElevSlots(fmt)[^1] - Gap - sum.Extents.W - Gap, 60, 110);
             var key = Blocks.KeyPlan(p, all, g.Members, keyW, keyW * 0.85, "VENDNDODHJA " + g.Mark, out _);
-            var rows = cuts.Select(c => SectionRow(g, c, r, sc, rightW, p.Info.CoverColumn))
+            var drawn = new HashSet<int>();
+            var rows = cuts.Select(c => SectionRow(g, c, r, sc, rightW, p.Info.CoverColumn, drawn))
                            .Concat(corb.Select(cb => CorbelPlan(g, cb.St, cb.C, cb.No, corb.Count, r, sc, p.Info.CoverColumn))).ToList();
             var content = Layout(fmt, mode, ew, elev, cutY, rowCuts, rows, table, sum, key, out var why);
             if (why is null && !TitleBlock.NotesFit(fmt, notes)) why = "shënimet nuk nxënë në shiritin e titullit";
@@ -165,7 +166,7 @@ public static partial class ColumnSheet
             sheet = new Sheet
             {
                 Code = code, Format = fmt, Content = content,
-                Title = $"ARMIMI I KOLONËS {g.Mark} ({where})", Key = g.Mark,
+                Title = $"ARMIMI I KOLONËS {g.Mark} ({where})", Key = g.Mark, Owners = { g.Mark },
                 Scales = string.Join(", ", scs.Select(x => $"1:{x}")),
             };
             sheet.Notes.AddRange(notes);
@@ -347,7 +348,11 @@ public static partial class ColumnSheet
     /// Rreshti i një prerjeje: prerja (beton, stafat e kuqe, shufrat pika të zeza, kuotat), legjenda e pozicioneve
     /// dhe skicat e stafave në TË NJËJTËN shkallë, me krahët e kuotuar. Kthen edhe y-në e qendrës së prerjes.
     /// </summary>
-    internal static (Drawing D, double Cy) SectionRow(ColumnGroup g, Cut c, Urim r, int scale, double maxW, double cover)
+    /// <param name="drawn">
+    /// Pozicionet e stafave që kanë skicë tashmë në fletë: çdo lloj stafe skicohet vetëm një herë (te prerja e parë ku del),
+    /// si bllok më vete "stafaN" që lëvizet veçmas. Null = të gjitha (pamja e panelit).
+    /// </param>
+    internal static (Drawing D, double Cy) SectionRow(ColumnGroup g, Cut c, Urim r, int scale, double maxW, double cover, ISet<int>? drawn = null)
     {
         var s = g.Rep; var st = c.First; var sec = st.Sec;
         double k = 1.0 / scale;
@@ -472,7 +477,8 @@ public static partial class ColumnSheet
             var e = HoopShapes(g.Rep, ts).FirstOrDefault(x => ReferenceEquals(x.Set, smp));
             return e.Loc is null ? (h.Set, h.Loc) : (smp, e.Loc);
         }
-        var sketches = stirPos.Select(h => { var (rs, rl) = RepOf(h); return Sketch(h.Pos, rs, rl, r, k, AroundHole(sec, h.Loc)); }).ToList();
+        var sketches = stirPos.Where(h => drawn is null || drawn.Add(h.Pos))
+                              .Select(h => { var (rs, rl) = RepOf(h); return Sketch(h.Pos, rs, rl, r, k, AroundHole(sec, h.Loc)); }).ToList();
         double left = d.Extents.MinX;
         double x0 = lx + legendW + 6, top = sb.MaxY + 2;
         if (sketches.Count > 0 && x0 - left + sketches.Max(q => q.Extents.W) > maxW - 1)
@@ -484,7 +490,9 @@ public static partial class ColumnSheet
         {
             var e = sk.Extents;
             if (x > x0 && x - left + e.W > maxW - 1) { x = x0; top -= rowH + 4; rowH = 0; }
+            int n0 = d.Items.Count;
             d.Add(sk, new P2(x - e.MinX, top - e.MaxY));
+            if (drawn is not null) for (int q = n0; q < d.Items.Count; q++) d.Items[q] = d.Items[q] with { Blk = sk.Name };
             x += e.W + 5; rowH = Math.Max(rowH, e.H);
         }
 

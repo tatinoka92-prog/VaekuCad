@@ -149,7 +149,8 @@ public sealed class Drawing
         {
             var q = p.Move(at);
             if (Tag is not null && q.Ref is null) q = q with { Ref = Tag };
-            if (blk is not null) q = q with { Blk = blk };
+            // një nënbllok i shënuar brenda vizatimit (p.sh. skica e stafës brenda rreshtit të prerjes) mbetet bllok më vete
+            if (blk is not null) q = q with { Blk = q.Blk ?? blk };
             Items.Add(q);
         }
     }

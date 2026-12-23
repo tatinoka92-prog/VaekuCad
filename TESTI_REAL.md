@@ -48,7 +48,7 @@ Shëno sa kolona, trarë, mure, soleta dhe themele raporton eksporti. Do t'i kra
 
 ## 3. MIDAS
 
-1. Hap modelin në MIDAS Gen NX, bëj analizën dhe projektimin.
+1. Hap modelin në MIDAS Gen NX dhe bëj analizën. Projektimi i kolonave në MIDAS nuk nevojitet më: pluginu merr forcat e kolonave (N, M, V në të dy skajet, të gjitha kombinimet) dhe i projekton vetë. Pas `VKMIDAS` duhet të dalë rreshti "… kolona me forca nga MIDAS – pluginu i projekton vetë".
 2. Lidh API-në: Apps → API Settings → Connect.
 3. Rruga me një klik është `VKMIDAS`. Rruga tjetër: `VKIMPORT` → `Dyja`, me `vk_cad.json` dhe dosjen `raw`.
 4. Çelësi `MAPI_KEY` nuk shfaqet askund. Pluginu e lexon vetë nga `midas_api_tools\.env`.
@@ -101,20 +101,33 @@ Kjo është prova e parë që bëjmë me radhë: vetëm kolonat dhe muret. Pjesa
    - Fleta | Pamja | Prerjet | 3D: zmadhim te pamja, te prerjet, dhe kolona në 3D (rrotullo me të majtën).
    - Tërhiq me të majtën tabelën ose një prerje: lëviz pa u rivizatuar fleta. Shigjetat 1 mm (Shift 5 mm).
      "↺ blloqet në vendet e pluginit" i kthen. Nëse e nxjerr jashtë fletës, poshtë del paralajmërimi.
+   - Skicat e stafave: secila lëviz më vete (kliko skicën, jo prerjen). Duhet të ketë vetëm aq skica sa lloje stafash
+     (te K1: 6, 7, 8 te prerja 1-1 dhe 9, 10, 11 te 4-4), jo një për çdo kat.
+   - Zgjidh një bllok dhe shtyp **Delete**: zhduket nga fleta dhe nuk del as pas Design. "↺ blloqet në vendet e pluginit" e kthen.
    - Paneli: Ø18 → Ø20, shufra sipas h 4 → 5, forma "romb", hapi i mesit 20 → 15 (Enter), l0 = 60Ø, te maja "drejt":
      fleta në mes dhe Kontrolli (live) ndryshojnë pas pak; "Ndryshimi vlen për katet me të njëjtin seksion" e shtrin.
+   - **Këmbët** te Stafat: b = 2, h = 2 → mbetet vetëm stafa e jashtme dhe kontrolli "shufrat e mbajtura" bëhet i kuq;
+     b = 4, h = 3 → stafat e brendshme dalin si çifte të mbyllura.
+   - **Seksioni dhe analiza** (me modelin e MIDAS-it, jo te demo): As,nev nga forcat, MEd/MRd %, νd, λ. Shkruaj seksionin
+     45x60 (Enter): fleta, 3D dhe kontrolli dalin me seksionin e ri; "modeli: 40×60 (ndryshuar në plugin)". Te një kolonë
+     që nuk kalon duhet të dalë butoni "Zmadho në …".
    - "Ruaj ndryshimet" (ose Ctrl+S) → pika bëhet portokalli, "· ndryshuar me dorë". "Kthe automatikun" + Ruaj e heq.
      "Zbato te të 6 (K1)" e jep për gjithë tipin.
    - Sipër: Fleta `A1 vertikal`, Prerjet `1:25`: fleta rindërtohet. Pamja ▾ tregon cilën fletë jep 1:50 / 1:75 / 1:100.
    - "Eksporto tabelën" → CSV që hapet në Excel (marka, akset, seksioni, armimi, katet, gjendja).
-   - **Design → AutoCAD**: fletët K-K vizatohen në AutoCAD, me ndryshimet dhe zhvendosjet e dritares.
+   - **Design → AutoCAD**: hapet lista e kolonave me kutiza. Lëri të gjitha → vizatohen të gjitha fletët K-K, me ndryshimet
+     dhe zhvendosjet e dritares. Provo pastaj vetëm K2: rivizatohet vetëm K-K-02, në të njëjtin vend, dhe fletët e
+     tjera nuk preken.
    - Në fletë: pamja 1:50 zë gjithë lartësinë, prerjet 1:20 djathtas, **detajet e nyjeve 1:25** në shtyllën ngjitur me
      shiritin e titullit (DETAJI I NYJËS N…, DETAJI I MAJËS N…). Emrat N1… duken edhe në pamje, brenda soletës.
    - `VKMUR`: e njëjta dritare për muret (KAFAZI 1 → M1 …, BAZAMENTI). Muri me derë ka **DETAJI I ARKITRAVËS A1**
      (1:25) me prerjen a-a. DESIGN vizaton fletët K-M.
    - Pa dritare: `VKKOLONACAD` / `VKMURCAD` vizatojnë direkt.
 2. **Modeli real:** `VKIMPORT` → `Dyja` (ose `VKMIDAS`), `VKINFO`, `VKPROVA`.
-3. **`VKKONTROLLO`**: për kolonat dhe muret shiko KALON / NUK KALON dhe numrat e MIDAS-it (As,nev / As,vend).
+3. **`VKKONTROLLO`**: për kolonat dhe muret shiko KALON / NUK KALON. Te kolonat As,nev vjen nga analiza e pluginit
+   ("analiza nga forcat e MIDAS-it"), me rreshtin "Përkulja biaksiale MEd/MRd" dhe kombinimin që qeveris. Krahaso
+   disa kolona me projektimin e MIDAS-it (pritet afër, zakonisht pak më i madh, sepse pluginu merr edhe imperfeksionin
+   në të dy drejtimet).
 4. **`VKKOLONA`**: kalo kolonat një nga një në dritare, rregullo ato që nuk kalojnë, pastaj DESIGN. Për çdo fletë K-K shiko:
    - kolonat e njëjta kanë një markë (K1, K2 …) dhe akset te titulli;
    - shufrat kat për kat: çdo shufër del rreth 1 m mbi soletë, kthesa 1:6 vetëm te nyja (asnjë mbivendosje në mes të kolonës);
@@ -167,6 +180,10 @@ vazhdojnë. Edhe një fletë që nuk ndërtohet kalohet, dhe fletët e tjera viz
 | Dritarja: paneli (shufrat, forma, krehri, l0, këmba/maja) | | |
 | Dritarja: 3D, Eksporto tabelën | | |
 | Dritarja: lëvizja e blloqeve, formati, Design → AutoCAD | | |
+| Dritarja: skicat e stafave veçmas, Delete, ↺ | | |
+| Dritarja: këmbët e stafave, seksioni, analiza (As,nev, MEd/MRd) | | |
+| Design: vetëm disa kolona / mure | | |
+| VKMIDAS: forcat e kolonave (FORCAT_KOLONAT.json) | | |
 | VKKOLONA (shufrat, stafat, prerjet) | | |
 | VKKOLONA (detajet e nyjeve) | | |
 | VKMUR (kafazi, bazamenti) | | |

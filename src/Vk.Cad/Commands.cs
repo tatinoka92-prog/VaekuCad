@@ -319,19 +319,22 @@ public sealed class Commands
         var lr = Ed.GetKeywords(lk);
         if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
         bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
+        if (!AskOnly("kolonat", "K1,K3", out var only)) return;
 
         Session.Log.Clear();
         Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
         var sheets = Pipeline.ColumnSheets(Session.Project!, Session.Rules, Session.Log, 1, Session.SheetOpt);
+        if (!Known(sheets, only)) return;
         foreach (var s in sheets)
         {
             var mark = s.Title.Replace("ARMIMI I KOLONËS ", "").Split(' ')[0];
             Session.SheetOfMark[mark] = s.Code;
         }
-        DrawSheets(sheets, "K-K-", 0, layouts);
+        DrawSheets(sheets, "K-K-", 0, layouts, 0, only);
         Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
         var cols = Session.Checks.Where(c => c.Cat == Cat.Column).ToList();
-        Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-K. Kolonat: {cols.Count(c => c.Status == Status.Ok)} kalojnë, {cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
+        int drawn = only is null ? sheets.Count : sheets.Count(s => s.OwnedBy(only));
+        Ed.WriteMessage($"\nU vizatuan {drawn} fletë K-K{(only is null ? "" : $" ({string.Join(", ", sheets.Where(s => s.OwnedBy(only)).Select(s => s.Key))}; të tjerat nuk u prekën)")}. Kolonat: {cols.Count(c => c.Status == Status.Ok)} kalojnë, {cols.Count(c => c.Status == Status.Fail)} nuk kalojnë.");
         Flush();
         if (cols.Any(c => c.Status != Status.Ok)) CheckPalette.Show(cols, "Kolonat");
         VkLog.Write("HAPI", null, "VKKOLONACAD mbaroi");
@@ -376,12 +379,15 @@ public sealed class Commands
         var lr = Ed.GetKeywords(lk);
         if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
         bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
+        if (!AskOnly("muret", "MURI 1,KAFAZI 1", out var only)) return;
 
         Session.Log.Clear();
         Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
         var sheets = Pipeline.WallSheets(Session.Project!, Session.Rules, Session.Log, 1, Session.SheetOpt);
+        if (!Known(sheets, only)) return;
         // fletët e mureve rreshtohen mbi ato të kolonave
-        DrawSheets(sheets, "K-M-", WallRowY, layouts);
+        DrawSheets(sheets, "K-M-", WallRowY, layouts, 0, only);
+        if (only is not null) Ed.WriteMessage($"\nVetëm fletët e: {string.Join(", ", only)} (të tjerat nuk u prekën).");
         Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
         var walls = Session.Checks.Where(c => c.Cat == Cat.Wall).ToList();
         Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë K-M (kafazi: një prerje për fletë; çdo mur në fletën e vet; bazamenti: një fletë tip). " +
@@ -390,6 +396,33 @@ public sealed class Commands
         if (walls.Any(c => c.Status != Status.Ok)) CheckPalette.Show(walls, "Muret");
         VkLog.Write("HAPI", null, "VKMURCAD mbaroi");
         if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>
+    /// "Cilat … [Enter = të gjitha]": markat e ndara me presje (dritarja e dërgon zgjedhjen e saj); bosh ose "*" = të gjitha.
+    /// </summary>
+    static bool AskOnly(string what, string example, out HashSet<string>? only)
+    {
+        only = null;
+        var po = new PromptStringOptions($"\nCilat {what}? Markat me presje (p.sh. {example}) <të gjitha>: ") { AllowSpaces = true };
+        var pr = Ed.GetString(po);
+        if (pr.Status is not (PromptStatus.OK or PromptStatus.None)) return false;
+        var s = (pr.StringResult ?? "").Trim();
+        if (s.Length == 0 || s == "*" || s.Equals("të gjitha", StringComparison.OrdinalIgnoreCase)) return true;
+        only = s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (only.Count == 0) only = null;
+        return true;
+    }
+
+    /// <summary>Markat e zgjedhura duhet të kenë fletë; të panjohurat shënohen (dhe ndalet kur asnjë nuk njihet).</summary>
+    static bool Known(List<Sheet> sheets, HashSet<string>? only)
+    {
+        if (only is null) return true;
+        var keys = sheets.SelectMany(s => s.Owners.Append(s.Key)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var bad = only.Where(m => !keys.Contains(m)).ToList();
+        if (bad.Count > 0) Ed.WriteMessage($"\nPa fletë: {string.Join(", ", bad)} (elementet: {string.Join(", ", sheets.SelectMany(s => s.Owners).Distinct())}).");
+        if (bad.Count == only.Count) return false;
+        return true;
     }
 
     /// <summary>Rreshti i fletëve të mureve në model space: mbi kolonat (A0 vertikal = 1189 mm).</summary>
@@ -760,24 +793,31 @@ public sealed class Commands
     }
 
     /// <summary>Vizaton fletët njëra pas tjetrës (fshin më parë ato me të njëjtin prefiks) dhe krijon layout-et.</summary>
-    internal static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts, double x0 = 0)
+    /// <summary>
+    /// Vizaton fletët në një rresht të model space. <paramref name="only"/> (çelësat e fletëve: K1, MURI 1 …) = vizato vetëm
+    /// këto: fshihen dhe rivizatohen vetëm ato, në të njëjtin vend si te vizatimi i plotë; të tjerat nuk preken.
+    /// </summary>
+    internal static void DrawSheets(List<Sheet> sheets, string prefix, double y, bool layouts, double x0 = 0, ISet<string>? only = null)
     {
         var db = Doc.Database;
         var placed = new List<(Sheet S, P2 O)>();
+        bool Want(Sheet s) => only is null || s.OwnedBy(only);
         using (Doc.LockDocument())
         {
             using (var tr = db.TransactionManager.StartTransaction())
             {
                 CadStyles.Ensure(db, tr);
                 var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
-                int erased = CadRenderer.Erase(tr, ms, prefix);
-                if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {prefix}… të mëparshme.");
-                foreach (var k in Session.SheetAt.Keys.Where(k => k.StartsWith(prefix)).ToList()) Session.SheetAt.Remove(k);
+                var codes = sheets.Where(Want).Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                int erased = only is null ? CadRenderer.Erase(tr, ms, prefix) : CadRenderer.EraseCodes(tr, ms, codes);
+                if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {(only is null ? prefix + "…" : string.Join(", ", codes))} të mëparshme.");
+                foreach (var k in Session.SheetAt.Keys.Where(k => only is null ? k.StartsWith(prefix) : codes.Contains(k)).ToList()) Session.SheetAt.Remove(k);
                 var rnd = new CadRenderer(db, tr, ms);
                 double x = x0;
                 foreach (var s in sheets)
                 {
                     var o = new P2(x, y);
+                    if (!Want(s)) { x += s.Format.W + 50; continue; }
                     VkLog.Write("HAPI", null, $"vizatoj {s.Code} ({s.Format.Name})");
                     // një fletë që dështon nuk ndal të tjerat: shënohet në log dhe vazhdon
                     Vk.Core.Drawing.Drawing dr;

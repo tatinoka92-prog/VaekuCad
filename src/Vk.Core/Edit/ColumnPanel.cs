@@ -81,6 +81,20 @@ public sealed class ColumnPanelData
     public string TopText { get; init; } = "";
 
     // kontrolli
+    // seksioni (i ndryshueshëm në plugin, vetëm drejtkëndësh)
+    public bool CanResize { get; init; }
+    /// <summary>Përmasat e Revit/MIDAS kur seksioni është ndryshuar në plugin; 0 = i pandryshuar.</summary>
+    public double SrcB { get; init; }
+    public double SrcH { get; init; }
+    // këmbët e stafave
+    public int LegsB { get; init; }
+    public int LegsH { get; init; }
+    // analiza nga forcat e MIDAS-it
+    public ColumnAnalysisResult? Analysis { get; init; }
+    /// <summary>Shfrytëzimi me shufrat e tanishme (−1 = pa analizë) dhe pika qeverisëse.</summary>
+    public double Util { get; init; } = -1;
+    public DesignPoint? UtilAt { get; init; }
+
     public Status Verdict { get; init; }
     public string Reserve { get; init; } = "";
     public List<PanelCheck> Checks { get; } = new();
@@ -114,7 +128,13 @@ public static class ColumnPanel
 
         // rregullat e katit me opsionet me dorë (si ColumnDetailer)
         var rr = r;
-        if (spec is { Ties.Length: > 0 }) { rr = r.Copy(); rr.ColumnTies = spec.Ties; }
+        if (spec is { Ties.Length: > 0 } or { LegsB: > 0 } or { LegsH: > 0 })
+        {
+            rr = r.Copy();
+            if (spec.Ties.Length > 0) rr.ColumnTies = spec.Ties;
+            if (spec.LegsB > 0) rr.ColumnLegsB = spec.LegsB;
+            if (spec.LegsH > 0) rr.ColumnLegsH = spec.LegsH;
+        }
         var sb = chosen.Length > 0 ? ColumnDetailer.FromSpec(st.Sec, chosen, cover, rr) : null;
         var grid = sb?.Grid;
         int dia = sb?.Dia ?? (int)(st.Long.FirstOrDefault()?.Dia ?? 0);
@@ -142,6 +162,8 @@ public static class ColumnPanel
         double footLen = foot == "drejt" ? 0 : r.Foot(dia);
 
         var mine = checks.Where(c => c.Cat == Cat.Column && c.Ids.Contains(id)).SelectMany(c => c.Lines).ToList();
+        var an = ColumnAnalysis.Ensure(st, r, cover);
+        var util = an is not null && sb is not null ? ColumnAnalysis.Utilization(st, r, cover, sb.Pos.Select(q => (q, (double)sb.Dia)).ToList()) : null;
         var res = new ColumnPanelData
         {
             Mark = g?.Mark ?? s.Mark, Axis = axis, Section = Sec(st.Sec), Copies = g?.Count ?? 1, Storey = st.BaseName,
@@ -159,6 +181,9 @@ public static class ColumnPanel
                 ? (foot == "drejt" ? $"lbd ≥ {Num.Cm(r.Anchorage(dia))} cm brenda themelit" : $"këmba {Num.Cm(footLen)} cm, lbd ≥ {Num.Cm(r.Anchorage(dia))} cm")
                 : $"vlen te kati i parë ({s.Storeys[0].BaseName})",
             TopText = idx == s.Storeys.Count - 1 ? (top == "drejt" ? "pa kthim në soletën e fundit" : "në soletën e fundit") : $"vlen te kati i fundit ({s.Storeys[^1].BaseName})",
+            CanResize = st.Sec.IsRect && st.Col.Profile is null, SrcB = st.Col.SrcB, SrcH = st.Col.SrcH,
+            LegsB = sb is null ? 0 : ColumnDesign.LegPlaces(sb.Hoops, new P2(0, 1)), LegsH = sb is null ? 0 : ColumnDesign.LegPlaces(sb.Hoops, new P2(1, 0)),
+            Analysis = an, Util = util?.U ?? -1, UtilAt = util?.P,
             Verdict = mine.Count == 0 ? Status.NoRebar : mine.All(x => x.Ok) ? Status.Ok : Status.Fail,
             Reserve = Reserve(mine),
         };

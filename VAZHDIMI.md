@@ -68,7 +68,16 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
   - prerja nga kapaciteti;
   - DCH: Ø stafe ≥ 0.4dbL, lcr ×1.5 në dy katet e poshtme, nyjet Vjhd dhe Ash;
   - lehtësimi i nyjes kur trarët hyjnë nga katër anët.
+- **Analiza në plugin (dhjetor 2026):**
+  - `VKMIDAS` merr forcat BEAMFORCE të kolonave (CBC, ose CB) te `raw/FORCAT_KOLONAT.json`.
+  - `Rules/ColumnAnalysis.cs`: deformimet, konturi biaksial, imperfeksioni, rendi i dytë, As,nev, propozimi i seksionit.
+  - As,nev i MIDAS-it ruhet te `Requirement.MidasAs`; `AsLong` merr vlerën e pluginit.
+  - Seksioni ndryshohet në dritare (`ManualSpec.Section`; `Element.SrcB/SrcH` mbajnë përmasat e modelit).
+  - Këmbët e stafave sipas b/h: `ManualSpec.LegsB/LegsH` → `ColumnDesign.ByLegs`, vetëm çifte të mbyllura.
 - **Fleta K-K:** si Union Bank, A2, ngritja 1:50, prerjet 1:20, tabela, përmbledhja, vendndodhja.
+  - Skicat e stafave janë blloqe "stafaN", një për çdo lloj stafe.
+  - Blloqet fshihen me Delete (`SheetOptions.Hidden`).
+  - Design zgjedh elementet (`Sheet.Owners`, `VKKOLONACAD` → "K1,K3").
 - **Prerja K-PR-01:** shufra 12 m, firo ≈ 0.2%.
 
 ## Çfarë mbetet (radha e propozuar)

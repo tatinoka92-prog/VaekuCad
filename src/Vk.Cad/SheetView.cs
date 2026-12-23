@@ -242,13 +242,21 @@ public sealed class SheetScene
         lock (_gBlocks) foreach (var k in _gBlocks.Keys.Where(k => k.Item1 == key).ToList()) _gBlocks.Remove(k);
     }
 
+    /// <summary>Heq bllokun nga vizatimi i tanishëm (Delete), pa rindërtuar fletën.</summary>
+    public void Remove(string key)
+    {
+        _blocks.Remove(key);
+        Boxes.Remove(key);
+        lock (_gBlocks) foreach (var k in _gBlocks.Keys.Where(k => k.Item1.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList()) _gBlocks.Remove(k);
+    }
+
     /// <summary>Trashësia minimale e vijës për zmadhimin (px/mm): ≥ 1 piksel, në hapa ×2 që grupet të ripërdoren.</summary>
     public static double MinW(double zoom) => Math.Clamp(Math.Pow(2, Math.Ceiling(Math.Log2(1.0 / Math.Max(zoom, 1e-3)))), 1.0 / 64, 8);
 }
 
 /// <summary>
 /// Fleta në mes të dritares. Rrota e miut zmadhon, butoni i mesit / i djathtë (ose e majta në bosh) e lëviz fletën,
-/// klikimi dyfish e përshtat. E majta mbi një bllok e zgjedh dhe e tërheq; shigjetat e lëvizin 1 mm (Shift: 5 mm).
+/// klikimi dyfish e përshtat. E majta mbi një bllok e zgjedh dhe e tërheq; shigjetat e lëvizin 1 mm (Shift: 5 mm); Delete e fshin nga fleta.
 /// <para>
 /// Shpejtësia: fleta vizatohet një herë në një figurë (bitmap) të madhësisë së ekranit; gjatë lëvizjes dhe zmadhimit
 /// zhvendoset vetëm figura, dhe rivizatohet e mprehtë kur miu ndalon. Blloku i zgjedhur vizatohet më vete, sipër.
@@ -277,6 +285,8 @@ public sealed class SheetView : FrameworkElement
 
     /// <summary>Blloku u zhvendos me dorë (mm letre, Y lart); skena është zhvendosur tashmë.</summary>
     public event Action<string, double, double>? BlockMoved;
+    /// <summary>Blloku i zgjedhur u fshi me Delete; skena e ka hequr tashmë.</summary>
+    public event Action<string>? BlockDeleted;
     /// <summary>Klikim (pa tërheqje) mbi një bllok: emri dhe shenja e elementit të tij (p.sh. "kolonë:C12@20").</summary>
     public event Action<string, string?>? BlockClicked;
     /// <summary>Blloku nën mi ose i zgjedhur (për shiritin poshtë).</summary>
@@ -526,6 +536,19 @@ public sealed class SheetView : FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (_selected is null || !AllowMove || _scene is null) return;
+        if (e.Key is Key.Delete or Key.Back)
+        {
+            var key = _selected;
+            _scene.Remove(key);
+            _selected = null; _hover = null;
+            HoverChanged?.Invoke(null);
+            BlockDeleted?.Invoke(key);
+            RenderNow();
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape) { _selected = null; HoverChanged?.Invoke(null); RequestRender(); InvalidateVisual(); e.Handled = true; return; }
         double s = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 5 : 1;
         Vector? d = e.Key switch
         {

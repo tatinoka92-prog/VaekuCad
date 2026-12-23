@@ -186,6 +186,24 @@ public sealed class CadRenderer
     }
 
     /// <summary>Fshin entitetet e VAEKU në hapësirë, kodi i të cilave fillon me prefiksin.</summary>
+    /// <summary>Fshin vetëm fletët me këto kode (vizatimi i disa fletëve: të tjerat mbeten ku janë).</summary>
+    public static int EraseCodes(Transaction tr, BlockTableRecord space, ISet<string> codes)
+    {
+        int n = 0;
+        foreach (ObjectId id in space)
+        {
+            var e = tr.GetObject(id, OpenMode.ForRead) as Entity;
+            var xd = e?.GetXDataForApplication(CadStyles.RegApp);
+            if (xd is null) continue;
+            var vals = xd.AsArray();
+            if (vals.Length > 1 && vals[1].Value is string tag && codes.Contains(tag))
+            {
+                e!.UpgradeOpen(); e.Erase(); n++;
+            }
+        }
+        return n;
+    }
+
     public static int Erase(Transaction tr, BlockTableRecord space, string prefix)
     {
         int n = 0;

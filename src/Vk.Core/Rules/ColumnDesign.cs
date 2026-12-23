@@ -159,6 +159,7 @@ public static class ColumnDesign
         double w = bars.Dia / 2.0 + dst / 2.0;   // nga qendra e shufrës te vija qendrore e stafës
         var res = new List<Hoop> { new("jashtme", new[] { new P2(-ex, -ey), new P2(ex, -ey), new P2(ex, ey), new P2(-ex, ey) }) };
         string form = r.ColumnTies;
+        if (r.ColumnLegsB > 0 || r.ColumnLegsH > 0) return ByLegs(res, bars, r, ex, ey, ax, ay, w);
         if (form == "perimetri") return res;
         if (bars.Nx == 3 && bars.Ny == 3 && form is "" or "romb")
         {
@@ -191,6 +192,91 @@ public static class ColumnDesign
             res.Add(new("brendshme", new[] { new P2(-ex, v0), new P2(ex, v0), new P2(ex, v1), new P2(-ex, v1) }));
         }
         return res;
+    }
+
+    /// <summary>
+    /// Stafat sipas numrit të këmbëve të zgjedhur (vendet në b dhe h ku kalon një krah stafe), vetëm të mbyllura:
+    /// vendet shpërndahen njëtrajtësisht ndër shufrat (skajet gjithmonë); vendet e brendshme mbyllen nga jashtë brenda me stafa
+    /// simetrike që përshkojnë gjithë prerjen; numri tek: dy stafa të mbivendosura rreth shufrës së mesit.
+    /// 3×3 me 3 këmbë në të dy drejtimet → stafë rombike. Drejtimi pa zgjedhje ndjek formën (<see cref="Urim.ColumnTies"/>).
+    /// </summary>
+    static List<Hoop> ByLegs(List<Hoop> res, ColumnBars bars, Urim r, double ex, double ey, double ax, double ay, double w)
+    {
+        int lb = r.ColumnLegsB > 0 ? Math.Clamp(r.ColumnLegsB, 2, bars.Nx) : 0, lh = r.ColumnLegsH > 0 ? Math.Clamp(r.ColumnLegsH, 2, bars.Ny) : 0;
+        if (bars.Nx == 3 && bars.Ny == 3 && lb is 0 or 3 && lh is 0 or 3)
+        {
+            res.Add(new("rombike", new[] { new P2(0, -ey), new P2(ex, 0), new P2(0, ey), new P2(-ex, 0) }));
+            return res;
+        }
+        string form = r.ColumnTies;
+        IEnumerable<(int I, int J)> Auto(int n) => form == "perimetri" ? Array.Empty<(int, int)>()
+            : form == "rrjetë" && n >= 3 ? Enumerable.Range(0, n - 1).Select(k => (k, k + 1)) : Pairs(n);
+        double U(int i) => -ax + i * 2 * ax / (bars.Nx - 1);
+        double V(int i) => -ay + i * 2 * ay / (bars.Ny - 1);
+        foreach (var (i, j) in lb > 0 ? LegPairs(bars.Nx, lb) : Auto(bars.Nx))
+        {
+            double u0 = Math.Max(U(i) - w, -ex), u1 = Math.Min(U(j) + w, ex);
+            res.Add(new("brendshme", new[] { new P2(u0, -ey), new P2(u1, -ey), new P2(u1, ey), new P2(u0, ey) }));
+        }
+        foreach (var (i, j) in lh > 0 ? LegPairs(bars.Ny, lh) : Auto(bars.Ny))
+        {
+            double v0 = Math.Max(V(i) - w, -ey), v1 = Math.Min(V(j) + w, ey);
+            res.Add(new("brendshme", new[] { new P2(-ex, v0), new P2(ex, v0), new P2(ex, v1), new P2(-ex, v1) }));
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Stafat e brendshme (çiftet e shufrave i, j) për <paramref name="legs"/> këmbë në një faqe me n shufra: vendet
+    /// round(k·(n−1)/(legs−1)); të brendshmet çiftohen nga jashtë brenda; mesi (numër tek) me dy stafa të mbivendosura me fqinjët.
+    /// </summary>
+    public static List<(int I, int J)> LegPairs(int n, int legs)
+    {
+        var res = new List<(int, int)>();
+        if (n < 3) return res;
+        legs = Math.Clamp(legs, 2, n);
+        // simetrike: gjysma e poshtme dhe pasqyra e saj; mesi (numër tek) te shufra e mesit
+        var pos = new int[legs];
+        for (int k = 0; k < legs / 2; k++)
+        {
+            pos[k] = (int)Math.Round(k * (n - 1.0) / (legs - 1), MidpointRounding.AwayFromZero);
+            pos[legs - 1 - k] = n - 1 - pos[k];
+        }
+        if (legs % 2 == 1) pos[legs / 2] = (n - 1) / 2;
+        var at = pos.Distinct().OrderBy(x => x).ToList();
+        var inner = at.Skip(1).Take(at.Count - 2).ToList();
+        if (inner.Count == 0) return res;
+        if (inner.Count % 2 == 0)
+        {
+            for (int k = 0; k < inner.Count / 2; k++) res.Add((inner[k], inner[^(k + 1)]));
+            return res;
+        }
+        int m = inner.Count / 2, c = inner[m];
+        for (int k = 0; k < m - 1; k++) res.Add((inner[k], inner[^(k + 1)]));
+        int left = m >= 1 ? inner[m - 1] : at[0], right = m >= 1 ? inner[m + 1] : at[^1];
+        res.Add((left, c)); res.Add((c, right));
+        return res;
+    }
+
+    /// <summary>Numri i vendeve ku kalojnë krahët e stafave paralel me v (këmbët sipas drejtimit tjetër).</summary>
+    public static int LegPlaces(IEnumerable<Hoop> hoops, P2 v)
+    {
+        v = v.Unit; var u = v.Perp;
+        var at = new List<double>();
+        foreach (var h in hoops)
+        {
+            if (h.Round) continue;
+            var c = h.Corners;
+            for (int i = 0; i < c.Count; i++)
+            {
+                var a = c[i]; var b = c[(i + 1) % c.Count]; var d = b - a;
+                if (d.Len < 1 || Math.Abs(d.Unit.Dot(v)) < 0.98) continue;
+                double t = (a.Dot(u) + b.Dot(u)) / 2;
+                // dy stafa të mbivendosura rreth së njëjtës shufër kanë krahët në të dy anët e saj (±(Ø + Østafe)/2): një vend
+                if (!at.Any(x => Math.Abs(x - t) < 35)) at.Add(t);
+            }
+        }
+        return at.Count;
     }
 
     /// <summary>
