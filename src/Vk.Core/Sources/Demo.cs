@@ -751,6 +751,125 @@ public static class Demo
     }
 
     /// <summary>
+    /// Trarët në kuota të ndryshme dhe në pjerrësi, një kat mbi themel (akset 1–5 / A–E), kolonat deri te maja e trarit:
+    /// A: shkallëzime te kolonat (1–2 +3.40, 2–3 +3.20, 3–4 +3.40, 4–5 +3.37 hap i vogël → hekuri thyhet 1:6);
+    /// B: çati me dy ujëra, kulmi mbi kolonën 3 (+3.40 → +5.00 → +3.40);
+    /// C: tra i pjerrët me thyerje në hapësirë (1–2 +3.40, nga 2 ngjitet deri në x = 8.50 m në +4.40, pastaj horizontal deri te 4);
+    /// D: hap në mes të hapësirës pa kolonë ("joggle"): 60 cm i lartë, 1–mesi +3.40, mesi–3 +3.10;
+    /// E: hap më i madh se lartësia (1–2 +3.40, 2–3 +2.40): dy linja të veçanta, secila e ankoruar te kolona;
+    /// F: forma dhe përmasa të ndryshme përgjatë aksit (30x70 → 60x25 i sheshtë → 40x60 → 25x45);
+    /// G: konsolë (majtas 1.50 m në +3.20, djathtas 2.20 m); H: konsol i pjerrët (strehë −20%, 1.80 m).
+    /// </summary>
+    public static VkProject BeamLevels()
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-TK", Object = "TRARË NË KUOTA TË NDRYSHME DHE NË PJERRËSI – PROVË E PLUGINIT", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 6000, 11000, 16000, 22000 }, gy = { 0, 5000, 10000, 15000, 20000, 25000, 30000, 35000 };
+        string[] L = { "A", "B", "C", "D", "E", "F", "G", "H" };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 36500) });
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = L[i], A = new P2(-3000, gy[i]), B = new P2(23500, gy[i]) });
+        double zf = -500;
+        p.Levels.Add(new Level { Name = "THEMELI", Elev = zf });
+        p.Levels.Add(new Level { Name = "KATI 1", Elev = 3400 });
+        p.Levels.Add(new Level { Name = "MEZANINA", Elev = 4400 });
+        p.Levels.Add(new Level { Name = "ÇATIA", Elev = 5000 });
+        int id = 1;
+        var tops = new Dictionary<(double, double), double>();
+        void Col(double x, double y, double top)
+        {
+            var key = (x, y);
+            tops[key] = tops.TryGetValue(key, out var t) ? Math.Max(t, top) : top;
+        }
+        void Beam(double x0, double z0, double x1, double z1, double y, double bw, double h, string type, bool endI = false, bool endJ = false)
+        {
+            double len = Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+            p.Elements.Add(new Element
+            {
+                Id = $"B{id++}", Cat = Cat.Beam, Type = type, B = bw, H = h, P1 = new P3(x0, y, z0), P2 = new P3(x1, y, z1),
+                Mark = type.StartsWith("TP") ? "TP1" : "", Req = SpanReq(len, bw, h, 1, endI, endJ),
+            });
+        }
+        // A: shkallëzime te kolonat
+        double ya = gy[0];
+        double[] za = { 3400, 3200, 3400, 3370 };
+        for (int i = 0; i < 4; i++) Beam(gx[i], za[i], gx[i + 1], za[i], ya, 300, 500, "T 30x50", i == 0, i == 3);
+        Col(gx[0], ya, 3400); Col(gx[1], ya, 3400); Col(gx[2], ya, 3400); Col(gx[3], ya, 3400); Col(gx[4], ya, 3370);
+        // B: çati me dy ujëra (kulmi mbi kolonën 3)
+        double yb = gy[1];
+        double ZB(double x) => x <= gx[2] ? 3400 + 1600 * x / gx[2] : 5000 - 1600 * (x - gx[2]) / (gx[4] - gx[2]);
+        for (int i = 0; i < 4; i++) Beam(gx[i], ZB(gx[i]), gx[i + 1], ZB(gx[i + 1]), yb, 300, 500, "TP 30x50", i == 0, i == 3);
+        foreach (var x in gx) Col(x, yb, ZB(x));
+        // C: tra i pjerrët me thyerje në hapësirë
+        double yc = gy[2];
+        Beam(gx[0], 3400, gx[1], 3400, yc, 300, 500, "T 30x50", true);
+        Beam(gx[1], 3400, 8500, 4400, yc, 300, 500, "T 30x50");
+        Beam(8500, 4400, gx[2], 4400, yc, 300, 500, "T 30x50");
+        Beam(gx[2], 4400, gx[3], 4400, yc, 300, 500, "T 30x50", false, true);
+        Col(gx[0], yc, 3400); Col(gx[1], yc, 3400); Col(gx[2], yc, 4400); Col(gx[3], yc, 4400);
+        // D: hap në mes të hapësirës pa kolonë
+        double yd = gy[3];
+        Beam(gx[0], 3400, 3000, 3400, yd, 300, 600, "T 30x60", true);
+        Beam(3000, 3100, gx[1], 3100, yd, 300, 600, "T 30x60");
+        Beam(gx[1], 3100, gx[2], 3100, yd, 300, 600, "T 30x60", false, true);
+        Col(gx[0], yd, 3400); Col(gx[1], yd, 3100); Col(gx[2], yd, 3100);
+        // E: hap më i madh se lartësia te kolona 2 → dy linja
+        double ye = gy[4];
+        Beam(gx[0], 3400, gx[1], 3400, ye, 300, 500, "T 30x50", true, true);
+        Beam(gx[1], 2400, gx[2], 2400, ye, 300, 500, "T 30x50", true, true);
+        Col(gx[0], ye, 3400); Col(gx[1], ye, 3400); Col(gx[2], ye, 2400);
+        // F: forma dhe përmasa të ndryshme përgjatë aksit (maja e njëjtë +3.40): 30x70 i thellë, 60x25 i sheshtë, 40x60, 25x45
+        double yf = gy[5];
+        (double B, double H, string T)[] fs = { (300, 700, "T 30x70"), (600, 250, "TF 60x25"), (400, 600, "T 40x60"), (250, 450, "T 25x45") };
+        for (int i = 0; i < 4; i++) Beam(gx[i], 3400, gx[i + 1], 3400, yf, fs[i].B, fs[i].H, fs[i].T, i == 0, i == 3);
+        foreach (var x in gx) Col(x, yf, 3400);
+        // G: konsolë: majtas 1.50 m në kuotë tjetër (+3.20), djathtas 2.20 m horizontal; hekuri kryesor sipër
+        double yg = gy[6];
+        Requirement Cant(double len, double h, double k = 1)
+        {
+            double q = 45 * k, m = q * len * len / 2 / 1e6, z = 0.9 * (h - 50), asT = Math.Round(m * 1e6 / (z * 435) / 10) * 10;
+            return new Requirement { AsTop = new[] { asT, Math.Round(0.3 * asT / 10) * 10, 0 }, AsBot = new[] { Math.Round(0.5 * asT / 10) * 10, 0, 0 },
+                                     AsShear = Math.Round(1.2 * q * len / 1000 / (z * 435 * 2.5) * 1e6 / 10) * 10, Source = "demo" };
+        }
+        void CantBeam(double xr, double zr, double xf, double zf, double y, double bw, double h, string type)
+        {
+            double len = Math.Sqrt((xf - xr) * (xf - xr) + (zf - zr) * (zf - zr));
+            p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = type, B = bw, H = h, P1 = new P3(xr, y, zr), P2 = new P3(xf, y, zf), Req = Cant(len, h) });
+        }
+        CantBeam(gx[0], 3200, -1500, 3200, yg, 300, 500, "TK 30x50");
+        Beam(gx[0], 3400, gx[1], 3400, yg, 300, 500, "T 30x50");
+        Beam(gx[1], 3400, gx[2], 3400, yg, 300, 500, "T 30x50");
+        CantBeam(gx[2], 3400, gx[2] + 2200, 3400, yg, 300, 500, "TK 30x50");
+        // mbështetja e konsolit: shufrat sipër te kolona fundore marrin momentin e konsolit
+        foreach (var e in p.Elements.Where(e => e.Cat == Cat.Beam && Math.Abs(e.P1.Y - yg) < 1 && e.Type == "T 30x50"))
+        {
+            var rq = e.Req!;
+            double c0 = Cant(1500, 500).AsTop[0], c1 = Cant(2200, 500).AsTop[0];
+            if (Math.Abs(e.P1.X - gx[0]) < 1) rq.AsTop[0] = Math.Max(rq.AsTop[0], c0);
+            if (Math.Abs(e.P2.X - gx[2]) < 1) rq.AsTop[2] = Math.Max(rq.AsTop[2], c1);
+        }
+        Col(gx[0], yg, 3400); Col(gx[1], yg, 3400); Col(gx[2], yg, 3400);
+        // H: konsol i pjerrët (strehë që zbret 20%, 1.80 m) pas hapësirës 1–2
+        double yh = gy[7];
+        Beam(gx[0], 3400, gx[1], 3400, yh, 300, 500, "T 30x50", true);
+        CantBeam(gx[1], 3400, gx[1] + 1800, 3400 - 360, yh, 300, 500, "TK 30x50");
+        foreach (var e in p.Elements.Where(e => e.Cat == Cat.Beam && Math.Abs(e.P1.Y - yh) < 1 && e.Type == "T 30x50"))
+            e.Req!.AsTop[2] = Math.Max(e.Req.AsTop[2], Cant(1835, 500).AsTop[0]);
+        Col(gx[0], yh, 3400); Col(gx[1], yh, 3400);
+        foreach (var ((x, y), top) in tops.OrderBy(q => q.Key.Item2).ThenBy(q => q.Key.Item1))
+            p.Elements.Add(new Element
+            {
+                Id = $"C{id++}", Cat = Cat.Column, Type = "K 50x50", B = 500, H = 500, P1 = new P3(x, y, zf), P2 = new P3(x, y, top),
+                BaseLevel = "THEMELI", TopLevel = top > 4700 ? "ÇATIA" : top > 3900 ? "MEZANINA" : "KATI 1",
+                Req = new Requirement { AsLong = 2000, NEd = 600, NEdMin = 360, Source = "demo" },
+            });
+        return p;
+    }
+
+    /// <summary>
     /// Projekt prove për planet e strukturave (K-SP): akset 1–6 / A–D me hapësira të ndryshme, bodrum me radier dhe mure
     /// bazamenti (−2.80), kafazi i ashensorit me derë, shkallë U në çdo kat, muri M1, kolona me reduktim në KATI 2, kolonë e
     /// rrumbullakët, tra sekondar, rampë makinash jashtë ndërtesës (±0.00 → −2.80, i = 16.5%), pishinë në oborr (fundi −1.50),

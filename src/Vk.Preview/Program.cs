@@ -10,6 +10,7 @@ using Vk.Preview;
 //   vk-preview planet <dalja>                     planet e strukturave K-SP (bodrum, rampë, pishinë, shkallë, kuota të ndryshme, traveta, plan TIP)
 //   vk-preview shkallet <dalja>                   fletët e shkallëve K-SH (shkalla U e demos së planeve)
 //   vk-preview rampa <dalja>                      fleta e rampës K-RA (rampa e demos së planeve: mbi radier, mure anësore)
+//   vk-preview trare-kuota <dalja>                trarë në kuota të ndryshme, në pjerrësi, konsolë dhe prerje të ndryshme përgjatë aksit
 //   vk-preview soletat <dalja>                    soletë pa trarë mbi kolona (PERDHE) dhe soletë transferuese 80 cm (KATI 1)
 //   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
@@ -50,6 +51,7 @@ if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : 
 else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(floors) : Demo.Models();
 else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12, floors > 0 ? floors : 1);
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
+else if (argv.Count >= 2 && argv[0] == "trare-kuota") p = Demo.BeamLevels();
 else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet" or "rampa" or "pishina") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "prerjet") p = Demo.StairTypes();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
@@ -110,7 +112,7 @@ if (beamInfo)
         foreach (var x in ln.Supports) sb.AppendLine($"   sup {x.Kind} S={x.S:0} W={x.W:0} {x.Grid}");
         foreach (var x in ln.Spans) sb.AppendLine($"   span {x.I} {x.B:0}x{x.H:0} L={x.L:0} Ln={x.Ln:0} req top {x.Req.TopI:0}/{x.Req.TopM:0}/{x.Req.TopJ:0} bot {x.Req.BotI:0}/{x.Req.BotM:0}/{x.Req.BotJ:0} V {x.Req.Shear:0}");
         foreach (var x in Vk.Core.Analysis.Beams.Ordered(ln))
-            sb.AppendLine($"   {x.Part} {x.Count}Ø{x.Dia} {x.Shape} L={x.BarLength:0} s={x.Curve.Min(q => ln.SOf(q)):0}..{x.Curve.Max(q => ln.SOf(q)):0} z={x.Curve.Average(q => q.Z) - ln.Z:0} v={ln.VOf(x.Curve[0]):0} sp={x.Spacing:0} {x.Comment}");
+            sb.AppendLine($"   {x.Part} {x.Count}Ø{x.Dia} {x.Shape} L={x.BarLength:0} s={x.Curve.Min(q => ln.SOf(q)):0}..{x.Curve.Max(q => ln.SOf(q)):0} z={x.Curve.Average(q => ln.ZRel(q)):0} v={ln.VOf(x.Curve[0]):0} sp={x.Spacing:0} {x.Comment}");
     }
     File.WriteAllText(Path.Combine(outDir, "trare.txt"), sb.ToString());
 }

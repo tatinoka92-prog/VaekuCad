@@ -58,6 +58,46 @@ public static class BeamDetailer
         return Math.Max(2, (int)Math.Floor((b - 2 * cover - 2 * dst - dia) / (dia + smin) + 1e-9) + 1);
     }
 
+    const double KinkMin = 2 * Math.PI / 180;
+
+    /// <summary>
+    /// Kërcimi vertikal i faqes (−1 sipër, +1 poshtë) te nyja, nga e majta në të djathtë. Kur pjerrësitë ndryshojnë dhe vijat e
+    /// faqes takohen pranë nyjes (brenda h), faqja është e vazhduar (thyerje), jo hap: kërcimi 0.
+    /// </summary>
+    internal static double Jump(BeamSpan l, BeamSpan rr, int face)
+    {
+        var pa = l.Plane(l.S1, face < 0 ? 0 : -l.H); var pb = rr.Plane(rr.S0, face < 0 ? 0 : -rr.H);
+        var da = new P2(l.Cos, l.Sin); var db = new P2(rr.Cos, rr.Sin);
+        double den = da.Cross(db);
+        if (Math.Abs(den) > 1e-4)
+        {
+            double t = (pb - pa).Cross(db) / den, u = (pb - pa).Cross(da) / den;
+            if (Math.Abs(t) <= Math.Max(l.H, rr.H) && Math.Abs(u) <= Math.Max(l.H, rr.H)) return 0;
+        }
+        // vertikalisht, në planin e pikës së majtë
+        double zb = pb.Y + (pa.X - pb.X) * (Math.Abs(db.X) > 1e-9 ? db.Y / db.X : 0);
+        return zb - pa.Y;
+    }
+
+    /// <summary>
+    /// Nyja e faqes (−1 sipër, +1 poshtë) te mbështetja x: 0 e vazhduar (drejt ose e përkulur te faqja konvekse), 1 e thyer me
+    /// pjerrësi 1:6 (hap ≤ 75 mm që nxë brenda mbështetjes, ACI 10.7.4 / praktikë), 2 e ndarë: hap më i madh, ose faqja konkave te
+    /// thyerja (shufra e tërhequr nuk ndjek qoshen e brendshme, SP-34 / EC2 J.2.3). Përdoret edhe nga kontrolli.
+    /// </summary>
+    public static int NodeOf(BeamLine ln, BeamSupport x, double cover, int face)
+    {
+        var l = ln.Spans.FirstOrDefault(q => q.Right == x); var rr = ln.Spans.FirstOrDefault(q => q.Left == x);
+        if (l is null || rr is null) return 2;
+        // ndryshim gjerësie (p.sh. tra i thellë 30 → tra i sheshtë 60): shufrat e pjesës së gjerë nuk nxënë në të ngushtën
+        if (Math.Abs(l.B - rr.B) >= 50) return 2;
+        double da = Math.Atan2(rr.Sin, rr.Cos) - Math.Atan2(l.Sin, l.Cos);
+        bool concave = face < 0 ? da > KinkMin : da < -KinkMin;
+        double j = Math.Abs(Jump(l, rr, face));
+        if (j > 2)
+            return x.Kind != SupportKind.Knee && x.W > 0 && j <= 75 && 6 * j <= x.W - 2 * cover && !concave ? 1 : 2;
+        return concave ? 2 : 0;
+    }
+
     sealed class Job
     {
         readonly VkProject p; readonly BeamLine ln; readonly Urim r; readonly List<string> log;
@@ -107,7 +147,7 @@ public static class BeamDetailer
             foreach (var x in sup.Where(x => x.Kind == SupportKind.Column))
             {
                 bool interior = spans.Count(s => s.Left == x || s.Right == x) >= 2;
-                dJoint = Math.Min(dJoint, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, interior, 0.6, Beams.NuJoint(p, x, ln.Z, r)));
+                dJoint = Math.Min(dJoint, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, interior, 0.6, Beams.NuJoint(p, x, ln.TopAtSupport(x), r)));
             }
             var dias = r.BeamDia.Where(d => d <= dJoint + 0.01).DefaultIfEmpty(r.BeamDia.Min()).ToArray();
 
@@ -228,40 +268,156 @@ public static class BeamDetailer
             return Enumerable.Range(0, n).Select(i => -w + 2 * w * i / (n - 1)).ToList();
         }
 
+        // ======================================================== nyjet: shkallëzimet, thyerjet, pjerrësia
+
+        enum Jn { Cont, Crank, Split }
+
+        BeamSpan? LeftOf(BeamSupport x) => ln.Spans.FirstOrDefault(q => q.Right == x);
+        BeamSpan? RightOf(BeamSupport x) => ln.Spans.FirstOrDefault(q => q.Left == x);
+
+
         /// <summary>
-        /// Poshtë: copat çdo dy akse brenda çdo pjese me të njëjtën lartësi trau. Te ndryshimi i lartësisë (fundi i trarit në
-        /// kuotë tjetër) shufrat e të dy anëve futen deri te faqja e largët e mbështetjes dhe kthehen lart (nuk mbivendosen në
-        /// kuota të ndryshme; EC2: asnjë shufër e thyer nëpër qoshe të brendshme). Te mbështetjet në skaje copa kthehet lart
-        /// brenda kolonës (Urimi), si sipër që kthehet poshtë.
+        /// Nyja për faqen (−1 sipër, +1 poshtë): e vazhduar (drejt ose e përkulur te faqja konvekse), e thyer me pjerrësi 1:6
+        /// (shkallëzim ≤ 75 mm që nxë brenda mbështetjes, ACI 10.7.4 / praktikë), ose e ndarë: shkallëzim më i madh, ose faqja
+        /// konkave te thyerja (shufra e tërhequr nuk ndjek qoshen e brendshme).
+        /// </summary>
+        Jn Node(BeamSupport x, int face) => (Jn)NodeOf(ln, x, c, face);
+
+        /// <summary>Pjesët e faqes: hapësirat e njëpasnjëshme pa nyje të ndarë.</summary>
+        List<List<BeamSpan>> Segments(int face)
+        {
+            var segs = new List<List<BeamSpan>>();
+            foreach (var sp in ln.Spans)
+                if (segs.Count > 0 && sp.Left is { } x && Node(x, face) != Jn.Split) segs[^1].Add(sp); else segs.Add(new() { sp });
+            return segs;
+        }
+
+        /// <summary>Kuota lokale e shufrës në hapësirë: sipër −depth, poshtë −h + depth (pingul me aksin).</summary>
+        static double Zr(BeamSpan sp, int face, double depth) => face < 0 ? -depth : -sp.H + depth;
+
+        /// <summary>Skaji i shufrës: pozita s, kthim (këmbë vertikale) ose bisht (pas kryqëzimit te thyerja).</summary>
+        readonly record struct End(double S, bool Hook, P2 Tail = default);
+
+        /// <summary>
+        /// Skaji i shufrës së hapësirës <paramref name="own"/> te nyja e ndarë <paramref name="x"/> (side = +1 shufra vjen nga e
+        /// majta, −1 nga e djathta). Te mbështetja: kur shufra bie brenda kafazit të trarit tjetër vazhdon drejt lbd pas faqes së
+        /// largët; përndryshe deri te faqja e largët − c − Øst me kthim (sipër poshtë, poshtë lart). Te thyerja pa mbështetje:
+        /// kryqëzim, drejt në pjesën tjetër me lbd pas nyjes; kur del nga betoni, vazhdon përgjatë faqes tjetër (si gjuri i shkallës).
+        /// </summary>
+        End EndAt(BeamSupport x, int side, int face, double depth, int d, BeamSpan own)
+        {
+            var other = side > 0 ? RightOf(x) : LeftOf(x);
+            // zgjatimi i drejtë në kafazin fqinj: lbd pa zvogëlimin për kthesë (α1 = 1.0)
+            double lbd = Num.Up(Eurocode.Anchorage(d, r.Fck, r.Fyk, bent: false), 50);
+            double zr = Zr(own, face, depth);
+            double cv = c + dst + d / 2.0;
+            bool Inside(double s)
+            {
+                // ndryshim gjerësie: secili tra ankorohet me kthim brenda nyjes (pa kalim të drejtë te tjetri)
+                if (other is null || Math.Abs(own.B - other.B) >= 50) return false;
+                var q = own.Plane(s, zr);
+                var (_, zo) = other.Loc(q.X, q.Y);
+                return zo <= -cv + 1 && zo >= -other.H + cv - 1;
+            }
+            if (x.Kind == SupportKind.Knee || x.W <= 0)
+            {
+                if (other is null) return new End(x.S, false);
+                double ext = 0;
+                for (double e = 50; e <= lbd + 1; e += 25) { if (!Inside(x.S + side * e)) break; ext = e; }
+                if (ext >= lbd - 1) return new End(x.S + side * lbd, false);
+                // shufra nuk hyn fare në pjesën tjetër (faqja e hapit): kthim brenda pjesës së vet
+                if (ext < 50) return new End(x.S - side * (c + dst), true);
+                // del nga betoni: bisht përgjatë faqes tjetër të pjesës fqinje
+                var dirO = new P2(other.Cos, other.Sin) * side;
+                return new End(x.S + side * ext, false, dirO * Math.Max(10 * d, lbd - ext));
+            }
+            double far = side > 0 ? x.Hi : x.Lo;
+            // konsoli: hekuri i sipërm (kryesor) hyn në hapësirën fqinje ≥ max(lbd; gjatësia e konsolit)
+            double need = own.Cantilever && face < 0 ? Math.Max(lbd, Num.Up(own.L, 50)) : lbd;
+            if (other is not null && other.L > need + lbd)
+            {
+                bool ok = true;
+                for (double e = 0; e <= need + 1 && ok; e += 50) ok = Inside(far + side * e);
+                if (ok) return new End(far + side * need, false);
+            }
+            return new End(far - side * (c + dst), true);
+        }
+
+        /// <summary>Indeksi i hapësirës ku bie s, brenda [lo, hi].</summary>
+        int SpanIdx(double s, int lo, int hi)
+        {
+            for (int k2 = lo; k2 <= hi; k2++) if (s < ln.Spans[k2].S1 + 1e-6) return k2;
+            return hi;
+        }
+
+        /// <summary>
+        /// Vija e shufrës në planin vertikal të trarit (s në plan, z) nga a te b: në çdo hapësirë paralel me aksin (pingul −zr),
+        /// te nyjet e vazhduara takimi i dy vijave (përkulje te faqja konvekse), te nyjet e thyera pjerrësi 1:6 brenda mbështetjes.
+        /// </summary>
+        List<P2> Path(double a, double b, int i0, int i1, int face, double depth)
+        {
+            var sp = ln.Spans;
+            var pl = new List<P2> { sp[i0].Plane(a, Zr(sp[i0], face, depth)) };
+            for (int k2 = i0; k2 < i1; k2++)
+            {
+                var x = sp[k2].Right; if (x is null || x.S <= a + 1 || x.S >= b - 1) continue;
+                var l = sp[k2]; var rr = sp[k2 + 1];
+                double zl = Zr(l, face, depth), zR = Zr(rr, face, depth);
+                var kind = Node(x, face);
+                if (kind == Jn.Crank)
+                {
+                    double half = 3 * Math.Abs(Jump(l, rr, face));
+                    pl.Add(l.Plane(x.S - half, zl)); pl.Add(rr.Plane(x.S + half, zR));
+                    continue;
+                }
+                var pa = l.Plane(x.S, zl); var pb = rr.Plane(x.S, zR);
+                var da = new P2(l.Cos, l.Sin); var db = new P2(rr.Cos, rr.Sin);
+                double den = da.Cross(db);
+                if (Math.Abs(den) < 1e-9) { if ((pa - pb).Len > 1) { pl.Add(pa); pl.Add(pb); } continue; }
+                double t = (pb - pa).Cross(db) / den;
+                pl.Add(pa + da * t);
+            }
+            pl.Add(sp[i1].Plane(b, Zr(sp[i1], face, depth)));
+            return pl;
+        }
+
+        /// <summary>Lartësia e hapësirës së pjesës ku bie s (skajet e pjesës: hapësira e saj e fundit, jo fqinja).</summary>
+        double HIn(List<BeamSpan> seg, double s) => ln.Spans[SpanIdx(s, seg[0].I, seg[^1].I)].H;
+
+        static double PolyLen(List<P2> q) { double L = 0; for (int i = 1; i < q.Count; i++) L += (q[i] - q[i - 1]).Len; return L; }
+
+        /// <summary>
+        /// Poshtë: copat çdo dy akse brenda çdo pjese të faqes së poshtme pa nyje të ndarë. Te ndryshimi i lartësisë / kuotës së
+        /// fundit dhe te thyerja konkave shufrat ndahen: futen deri te faqja e largët e mbështetjes dhe kthehen lart, ose vazhdojnë
+        /// drejt lbd kur bien brenda kafazit të trarit tjetër; te mbështetjet në skaje copa kthehet lart brenda kolonës (Urimi).
         /// </summary>
         void BottomPieces(int d, double[] need)
         {
-            var spans = ln.Spans;
             double lap = r.BeamLap(d, top: false);
-            // pjesët me të njëjtin fund trau
-            var segs = new List<List<BeamSpan>>();
-            foreach (var s in spans)
-                if (segs.Count > 0 && Math.Abs(segs[^1][^1].H - s.H) < 20) segs[^1].Add(s); else segs.Add(new() { s });
+            double depth = c + dst + d / 2.0;
             int idx = 0;
-            foreach (var seg in segs)
+            foreach (var seg in Segments(+1))
             {
-                double a0 = seg[0] == spans[0] ? End0 : seg[0].Left!.Lo + c + dst;
-                double b0 = seg[^1] == spans[^1] ? End1 : seg[^1].Right!.Hi - c - dst;
+                var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, +1, depth, d, seg[0]);
+                var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, +1, depth, d, seg[^1]);
+                double a0 = e0.S, b0 = e1.S;
                 var nodes = new List<double> { a0 };
-                nodes.AddRange(ln.Supports.Where(x => x.Lo > a0 && x.Hi < b0 && x.S > a0 + 100 && x.S < b0 - 100).Select(x => x.S));
+                nodes.AddRange(ln.Supports.Where(x => x.Kind != SupportKind.Knee && x.Lo > a0 && x.Hi < b0 && x.S > a0 + 100 && x.S < b0 - 100
+                                                      && x.S > seg[0].S0 + 1 && x.S < seg[^1].S1 - 1).Select(x => x.S));
                 nodes.Add(b0);
-                double hs = seg[0].H, legs = Leg(hs, c, dst);
+                double legs = Leg(seg.Max(q => q.H), c, dst);
                 var sp0 = Split(nodes, lap, legs);
                 for (int i = 1; i < sp0.Count; i++) lapZones.Add((sp0[i].A, sp0[i - 1].B));
-                foreach (var (a, b, e0, e1) in sp0)
+                foreach (var (a, b, s0, s1) in sp0)
                 {
-                    var cov = seg.Where(s => s.S1 > a + 1 && s.S0 < b - 1).ToList();
+                    var cov = seg.Where(q => q.S1 > a + 1 && q.S0 < b - 1).ToList();
                     if (cov.Count == 0) cov = new() { ln.SpanAt((a + b) / 2) };
-                    int n = Math.Max(2, cov.Max(s => Bars(need[s.I], d)));
-                    double bw = cov.Min(s => s.B);
-                    double zb = ln.Z - hs + c + dst + d / 2.0;
+                    int n = Math.Max(2, cov.Max(q => Bars(need[q.I], d)));
+                    double bw = cov.Min(q => q.B);
                     double sh = idx % 2 == 1 ? d : 0;   // copat fqinje mbivendosen krah njëra-tjetrës
-                    Piece(BeamPart.BotCont, d, n, a, b, e0, e1, zb, bw, +1, legs, legs, sh, true);
+                    var ea = s0 ? e0 : new End(a, false); var eb = s1 ? e1 : new End(b, false);
+                    Piece(BeamPart.BotCont, d, n, ea, eb, seg[0].I, seg[^1].I, +1, depth, bw, +1,
+                          Leg(HIn(seg, a + 1), c, dst), Leg(HIn(seg, b - 1), c, dst), sh);
                     idx++;
                 }
             }
@@ -269,58 +425,73 @@ public static class BeamDetailer
 
         void TopPieces(int d, int n)
         {
-            var spans = ln.Spans;
-            var nodes = new List<double> { End0 };
-            nodes.AddRange(spans.Where(s => !s.Cantilever).Select(s => s.Mid));
-            nodes.Add(End1);
             double lap = r.BeamLap(d, top: true, h: ln.Hmax);
-            var pcs = Split(nodes, lap, Leg(spans[0].H, c, dst));
-            for (int i = 1; i < pcs.Count; i++) lapZones.Add((pcs[i].A, pcs[i - 1].B));
+            double depth = c + dst + d / 2.0;
             int idx = 0;
-            foreach (var (a, b, e0, e1) in pcs)
+            foreach (var seg in Segments(-1))
             {
-                var cov = spans.Where(s => s.S1 > a + 1 && s.S0 < b - 1).ToList();
-                double bw = cov.Min(s => s.B);
-                double h0 = ln.SpanAt(a + 1).H, h1 = ln.SpanAt(b - 1).H;
-                double zt = ln.Z - c - dst - d / 2.0;
-                Piece(BeamPart.TopCont, d, n, a, b, e0, e1, zt, bw, -1, Leg(h0, c, dst), Leg(h1, c, dst), idx % 2 == 1 ? d : 0, true);
-                idx++;
+                var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, -1, depth, d, seg[0]);
+                var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, -1, depth, d, seg[^1]);
+                var nodes = new List<double> { e0.S };
+                nodes.AddRange(seg.Where(q => !q.Cantilever).Select(q => q.Mid).Where(m => m > e0.S + 100 && m < e1.S - 100));
+                nodes.Add(e1.S);
+                var pcs = Split(nodes, lap, Leg(seg[0].H, c, dst));
+                for (int i = 1; i < pcs.Count; i++) lapZones.Add((pcs[i].A, pcs[i - 1].B));
+                foreach (var (a, b, s0, s1) in pcs)
+                {
+                    var cov = seg.Where(q => q.S1 > a + 1 && q.S0 < b - 1).DefaultIfEmpty(ln.SpanAt((a + b) / 2)).ToList();
+                    double bw = cov.Min(q => q.B);
+                    double h0 = HIn(seg, a + 1), h1 = HIn(seg, b - 1);
+                    var ea = s0 ? e0 : new End(a, false); var eb = s1 ? e1 : new End(b, false);
+                    Piece(BeamPart.TopCont, d, n, ea, eb, seg[0].I, seg[^1].I, -1, depth, bw, -1, Leg(h0, c, dst), Leg(h1, c, dst), idx % 2 == 1 ? d : 0);
+                    idx++;
+                }
             }
         }
 
         /// <summary>
         /// Shtesat sipër: te mbështetja e brendshme drejt, 0.3·L nga aksi në secilën anë (≥ W/2 + lbd); te mbështetja
-        /// fundore me kthim poshtë; nga ana e konsolit deri në fund me kthim. Shtesat që takohen bashkohen.
+        /// fundore me kthim poshtë; nga ana e konsolit deri në fund me kthim. Te nyja e ndarë (shkallëzim, thyerje konkave sipër)
+        /// shtesa ndahet në dy: secila anë ankorohet si te mbështetja fundore. Shtesat që takohen bashkohen.
         /// </summary>
         void TopExtras(int dT, int nTc, int d, int[] nTe)
         {
             var sup = ln.Supports;
-            var bars = new List<(double A, double B, bool H0, bool H1, int N, double Bw)>();
+            double d1 = c + dst + dT / 2.0, d2 = d1 + dT / 2.0 + Math.Max(25, d) + d / 2.0;
+            var bars = new List<(End A, End B, int N, double Bw, int I0, int I1)>();
             for (int i = 0; i < sup.Count; i++)
             {
                 if (nTe[i] <= 0) continue;
                 var s = sup[i];
-                var left = ln.Spans.FirstOrDefault(x => x.Right == s);
-                var right = ln.Spans.FirstOrDefault(x => x.Left == s);
+                var left = LeftOf(s); var right = RightOf(s);
                 double anc = s.W / 2 + r.Anchorage(d);
-                double a, b; bool h0 = false, h1 = false;
-                if (left is null) { a = End0; h0 = true; }
-                else if (left.Cantilever) { a = End0; h0 = true; }
-                else a = s.S - Num.Up(Math.Max(r.BeamExtraFactor * left.L, anc), 50);
-                if (right is null) { b = End1; h1 = true; }
-                else if (right.Cantilever) { b = End1; h1 = true; }
-                else b = s.S + Num.Up(Math.Max(r.BeamExtraFactor * right.L, anc), 50);
+                End a, b;
+                // te konsoli shtesa hyn në hapësirën fqinje ≥ gjatësia e konsolit (hekuri kryesor i konsolit është sipër)
+                double cantL = Math.Max(left is { Cantilever: true } ? left.L : 0, right is { Cantilever: true } ? right.L : 0);
+                if (left is null || left.Cantilever) a = new End(End0, true);
+                else a = new End(Math.Max(End0, s.S - Num.Up(Math.Max(Math.Max(r.BeamExtraFactor * left.L, anc), cantL), 50)), false);
+                if (right is null || right.Cantilever) b = new End(End1, true);
+                else b = new End(Math.Min(End1, s.S + Num.Up(Math.Max(Math.Max(r.BeamExtraFactor * right.L, anc), cantL), 50)), false);
+                if (left is not null && right is not null && Node(s, -1) == Jn.Split)
+                {
+                    bars.Add((a, EndAt(s, +1, -1, d1, d, left), nTe[i], left.B, left.I, left.I));
+                    bars.Add((EndAt(s, -1, -1, d1, d, right), b, nTe[i], right.B, right.I, right.I));
+                    continue;
+                }
                 double bw = Math.Min(left?.B ?? double.MaxValue, right?.B ?? double.MaxValue);
-                bars.Add((Math.Max(a, End0), Math.Min(b, End1), h0, h1, nTe[i], bw));
+                int i0 = left?.I ?? right!.I, i1 = right?.I ?? left!.I;
+                bars.Add((a, b, nTe[i], bw, i0, i1));
             }
-            // bashkimi i shtesave që takohen (hapësirë e shkurtër)
-            var merged = new List<(double A, double B, bool H0, bool H1, int N, double Bw)>();
-            foreach (var x in bars.OrderBy(x => x.A))
+            // bashkimi i shtesave që takohen (hapësirë e shkurtër), jo përtej një nyjeje të ndarë
+            bool SplitBetween(double x0, double x1) => sup.Any(x => x.S > x0 && x.S < x1 && LeftOf(x) is not null && RightOf(x) is not null && Node(x, -1) == Jn.Split);
+            var merged = new List<(End A, End B, int N, double Bw, int I0, int I1)>();
+            foreach (var x in bars.OrderBy(x => x.A.S))
             {
-                if (merged.Count > 0 && x.A <= merged[^1].B + 300)
+                if (merged.Count > 0 && x.A.S <= merged[^1].B.S + 300 && !SplitBetween(merged[^1].A.S, x.B.S))
                 {
                     var m = merged[^1];
-                    merged[^1] = (m.A, Math.Max(m.B, x.B), m.H0, x.H1 || (m.H1 && m.B >= x.B), Math.Max(m.N, x.N), Math.Min(m.Bw, x.Bw));
+                    var nb = x.B.S >= m.B.S ? x.B : m.B;
+                    merged[^1] = (m.A, nb, Math.Max(m.N, x.N), Math.Min(m.Bw, x.Bw), Math.Min(m.I0, x.I0), Math.Max(m.I1, x.I1));
                 }
                 else merged.Add(x);
             }
@@ -339,92 +510,136 @@ public static class BeamDetailer
                     for (int j = 1; j <= m; j++) vs1.Add(cont[g] + (cont[g + 1] - cont[g]) * j / (m + 1));
                     left -= m;
                 }
-                double z1 = ln.Z - c - dst - dT / 2.0, z2 = z1 - dT / 2.0 - Math.Max(25, d) - d / 2.0;
-                double h0 = ln.SpanAt(x.A + 1).H, h1 = ln.SpanAt(x.B - 1).H;
+                // lartësia e pjesës ku bën pjesë shtesa (jo e fqinjës përtej nyjes së ndarë)
+                double h0 = ln.Spans[x.I0].H, h1 = ln.Spans[x.I1].H;
                 // shtesa mbi 12 m (konsol i gjatë): copa me mbivendosje l0 (ngjitje e dobët)
-                var segs = Split(new List<double> { x.A, x.B }, r.BeamLap(d, true, Math.Max(h0, h1)), Math.Max(x.H0 ? Leg(h0, c, dst) : 0, x.H1 ? Leg(h1, c, dst) : 0));
+                var segs = Split(new List<double> { x.A.S, x.B.S }, r.BeamLap(d, true, Math.Max(h0, h1)), Math.Max(x.A.Hook ? Leg(h0, c, dst) : 0, x.B.Hook ? Leg(h1, c, dst) : 0));
                 for (int i = 1; i < segs.Count; i++) lapZones.Add((segs[i].A, segs[i - 1].B));
                 foreach (var (sa, sb, st0, st1) in segs)
                 {
-                    bool k0 = x.H0 && st0, k1 = x.H1 && st1;
+                    var ea = st0 ? x.A : new End(sa, false); var eb = st1 ? x.B : new End(sb, false);
                     foreach (var v in vs1.OrderBy(v => v))
-                        Bar(BeamPart.TopExtra, d, sa, sb, k0, k1, z1, v, -1, Leg(h0, c, dst), Leg(h1, c, dst));
+                        Bar(BeamPart.TopExtra, d, ea, eb, x.I0, x.I1, -1, d1, v, -1, Leg(h0, c, dst), Leg(h1, c, dst));
                     if (left > 0)
                     {
                         var vs2 = Slots(x.Bw, d, Math.Max(2, left));
                         if (left == 1) vs2 = new() { vs2[0] };
                         foreach (var v in vs2.Take(left))
-                            Bar(BeamPart.TopExtra, d, sa, sb, k0, k1, z2, v, -1, Leg(h0, c, dst) - 50, Leg(h1, c, dst) - 50);
+                            Bar(BeamPart.TopExtra, d, ea, eb, x.I0, x.I1, -1, d2, v, -1, Leg(h0, c, dst) - 50, Leg(h1, c, dst) - 50);
                     }
                 }
             }
         }
 
-        /// <summary>h ≥ 60 cm: Ø12/30 në secilën faqe, në copa si hekuri vazhdues sipër, drejt deri te faqja e jashtme e mbështetjes fundore.</summary>
+        /// <summary>
+        /// h ≥ 60 cm: Ø12/30 në secilën faqe, në copa si hekuri vazhdues sipër, drejt deri te faqja e jashtme e mbështetjes fundore;
+        /// te shkallëzimet ankorohen lbd përtej faqes.
+        /// </summary>
         void SideBars(int dB, int dT)
         {
             var deep = ln.Spans.Where(s => s.H >= r.BeamSkinMinH - 1).ToList();
             if (deep.Count == 0) return;
             int d = r.BeamSkinDia;
-            // grupet e hapësirave të njëpasnjëshme të thella
+            // grupet e hapësirave të njëpasnjëshme të thella, pa shkallëzim ndërmjet
             var runs = new List<List<BeamSpan>>();
             foreach (var s in deep)
-                if (runs.Count > 0 && runs[^1][^1].I == s.I - 1) runs[^1].Add(s); else runs.Add(new() { s });
+                if (runs.Count > 0 && runs[^1][^1].I == s.I - 1 && s.Left is { } x && Node(x, -1) != Jn.Split && Node(x, +1) != Jn.Split) runs[^1].Add(s);
+                else runs.Add(new() { s });
+            bool SplitAt(BeamSupport? x) => x is not null && LeftOf(x) is not null && RightOf(x) is not null && (Node(x, -1) == Jn.Split || Node(x, +1) == Jn.Split);
             foreach (var run in runs)
             {
-                // deri te skaji i linjës vetëm kur pjesa e thellë arrin skajin; përndryshe ankorim lbd përtej faqes së mbështetjes
-                double a = run[0].I == 0 ? End0 : run[0].Face0 - r.Anchorage(d);
-                double b = run[^1].I == ln.Spans.Count - 1 ? End1 : run[^1].Face1 + r.Anchorage(d);
+                // deri te skaji i linjës vetëm kur pjesa e thellë arrin skajin; përndryshe ankorim lbd përtej faqes së mbështetjes;
+                // te hapi (kuotë tjetër) si shufrat kryesore: drejt lbd kur bie brenda pjesës tjetër, përndryshe deri te faqja e hapit
                 double h = run.Min(s => s.H), bw = run.Min(s => s.B);
-                double zt = ln.Z - c - dst - dT - 25, zb = ln.Z - h + c + dst + dB + 25;
-                int n = Math.Max(1, (int)Math.Ceiling((zt - zb) / r.BeamSkinSpacing - 1e-9) - 1);
+                double dt0 = c + dst + dT + 25, db0 = h - (c + dst + dB + 25);
+                int n = Math.Max(1, (int)Math.Ceiling((db0 - dt0) / r.BeamSkinSpacing - 1e-9) - 1);
+                double depMid = (dt0 + db0) / 2;
+                var ea0 = run[0].I == 0 ? new End(End0, false) : SplitAt(run[0].Left) ? EndAt(run[0].Left!, -1, -1, depMid, d, run[0]) with { Tail = default }
+                                        : new End(run[0].Face0 - r.Anchorage(d), false);
+                var eb0 = run[^1].I == ln.Spans.Count - 1 ? new End(End1, false) : SplitAt(run[^1].Right) ? EndAt(run[^1].Right!, +1, -1, depMid, d, run[^1]) with { Tail = default }
+                                        : new End(run[^1].Face1 + r.Anchorage(d), false);
+                double a = ea0.S, b = eb0.S;
                 var nodes = new List<double> { a };
                 nodes.AddRange(run.Where(s => !s.Cantilever).Select(s => s.Mid).Where(m => m > a + 500 && m < b - 500));
                 nodes.Add(b);
                 // EC2 8.4.2(2): ngjitje e dobët për shufrat më afër se 30 cm nga faqja e sipërme
-                bool poor = Enumerable.Range(1, n).Any(j => zt - (zt - zb) * j / (n + 1) > ln.Z - 300);
+                bool poor = Enumerable.Range(1, n).Any(j => dt0 + (db0 - dt0) * j / (n + 1) < 300);
                 double lap = r.BeamLap(d, top: poor, h);
                 var sp = Split(nodes, lap, 0);
                 for (int i = 1; i < sp.Count; i++) lapZones.Add((sp[i].A, sp[i - 1].B));
-                foreach (var (pa, pb, _, _) in sp)
+                foreach (var (pa, pb, st0, st1) in sp)
                     for (int j = 1; j <= n; j++)
                     {
-                        double z = zt - (zt - zb) * j / (n + 1);
+                        double dep = dt0 + (db0 - dt0) * j / (n + 1);
                         double w = bw / 2 - c - dst - d / 2.0;
-                        Bar(BeamPart.Side, d, pa, pb, false, false, z, -w, 0, 0, 0, setCount: 2, dist: 2 * w);
+                        Bar(BeamPart.Side, d, st0 ? ea0 with { S = pa } : new End(pa, false), st1 ? eb0 with { S = pb } : new End(pb, false),
+                            run[0].I, run[^1].I, -1, dep, -w, 0, 0, 0, setCount: 2, dist: 2 * w);
                     }
             }
         }
 
         /// <summary>Copë me n shufra të barabarta në gjerësinë bw; kthimet: dir = +1 lart (poshtë), −1 poshtë (sipër).</summary>
-        void Piece(string part, int d, int n, double a, double b, bool hook0, bool hook1, double z, double bw, int dir,
-                   double leg0, double leg1, double shift, bool uniform)
+        void Piece(string part, int d, int n, End a, End b, int i0, int i1, int face, double depth, double bw, int dir,
+                   double leg0, double leg1, double shift)
         {
             var vs = Slots(bw, d, n);
             double w = vs[^1];
             // copat fqinje: zhvendosen nga brenda me Ø (mbivendosja kontakt krah për krah)
             double v0 = -w + shift, dist = n > 1 ? 2 * (w - shift) : 0;
-            Bar(part, d, a, b, hook0, hook1, z, v0, dir, leg0, leg1, setCount: n, dist: dist);
+            Bar(part, d, a, b, i0, i1, face, depth, v0, dir, leg0, leg1, setCount: n, dist: dist);
         }
 
-        void Bar(string part, int d, double a, double b, bool hook0, bool hook1, double z, double v, int dir,
+        /// <summary>
+        /// Shufra nga a te b në hapësirat i0..i1, në thellësinë <paramref name="depth"/> nga faqja (−1 sipër, +1 poshtë):
+        /// paralel me aksin (edhe te trau i pjerrët), e përkulur te nyjet e vazhduara, e thyer 1:6 te shkallëzimet e vogla;
+        /// kthimet vertikale (brenda kolonës); bishti pas kryqëzimit te thyerja. Gjatësia e vërtetë në shumëfish të 5 cm.
+        /// </summary>
+        void Bar(string part, int d, End ea, End eb, int i0, int i1, int face, double depth, double v, int dir,
                  double leg0, double leg1, int setCount = 1, double dist = 0)
         {
-            // gjatësia në shumëfish të 5 cm: skaji me mbivendosje zgjatet, skaji me kthim afrohet brenda
-            double l = b - a + (hook0 ? leg0 : 0) + (hook1 ? leg1 : 0);
-            double target = hook0 && hook1 ? Num.Down(l, 50) : Num.Up(l, 50);
-            double extra = target - l;
-            if (hook0 && hook1) { a -= extra / 2; b += extra / 2; }
-            else if (hook0) b += extra;
-            else a -= extra;
-            if (a < End0 - 1) { b += End0 - a; a = End0; }
-            if (b > End1 + 1) { a -= b - End1; b = End1; }
-            var pts = new List<P3>();
-            if (hook0 && dir != 0) pts.Add(ln.At(a, v, z + dir * leg0));
-            pts.Add(ln.At(a, v, z));
-            pts.Add(ln.At(b, v, z));
-            if (hook1 && dir != 0) pts.Add(ln.At(b, v, z + dir * leg1));
-            string shape = (hook0 && dir != 0) && (hook1 && dir != 0) ? "U" : (hook0 && dir != 0) || (hook1 && dir != 0) ? "L" : "drejt";
+            bool hook0 = ea.Hook && dir != 0, hook1 = eb.Hook && dir != 0;
+            bool tail0 = ea.Tail.Len > 1, tail1 = eb.Tail.Len > 1;
+            double a = ea.S, b = eb.S, t0 = ea.Tail.Len, t1 = eb.Tail.Len;
+            List<P2> Build()
+            {
+                int j0 = SpanIdx(a, i0, i1), j1 = SpanIdx(b, i0, i1);
+                if (j1 < j0) j1 = j0;
+                var pl = Path(a, b, j0, j1, face, depth);
+                if (tail0) pl.Insert(0, pl[0] + ea.Tail.Unit * t0);
+                else if (hook0) pl.Insert(0, pl[0] + new P2(0, dir * leg0));
+                if (tail1) pl.Add(pl[^1] + eb.Tail.Unit * t1);
+                else if (hook1) pl.Add(pl[^1] + new P2(0, dir * leg1));
+                return pl;
+            }
+            // gjatësia në shumëfish të 5 cm: skaji i lirë zgjatet, skaji me kthim/bisht (ose te faqja e hapit) afrohet; disa kalime
+            // (pjerrësia). Kur skaji i lirë do dilte nga trau dhe tjetri është i fiksuar, copa shkurtohet nga skaji i lirë.
+            bool fixed0 = hook0 || tail0 || ea.Hook, fixed1 = hook1 || tail1 || eb.Hook;
+            double target = 0, a00 = a, b00 = b;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                a = a00; b = b00; t0 = ea.Tail.Len; t1 = eb.Tail.Len;
+                bool clamped = false;
+                for (int it = 0; it < 3; it++)
+                {
+                    double l = PolyLen(Build());
+                    if (it == 0) target = fixed0 && fixed1 || pass == 1 ? Num.Down(l, 50) : Num.Up(l, 50);
+                    double extra = target - l;
+                    if (Math.Abs(extra) < 0.05) break;
+                    if (fixed0 && fixed1)
+                    {
+                        if (tail0) t0 += extra / 2; else a -= extra / 2;
+                        if (tail1) t1 += extra / 2; else b += extra / 2;
+                    }
+                    else if (fixed0) b += extra;
+                    else a -= extra;
+                    if (a < End0 - 1 && !tail0) { if (fixed1) clamped = true; b += End0 - a; a = End0; }
+                    if (b > End1 + 1 && !tail1) { if (fixed0) clamped = true; a -= b - End1; b = End1; }
+                }
+                if (!clamped) break;
+            }
+            var pts = Build().Select(q => ln.FromPlane(q, v)).ToList();
+            string shape = hook0 && hook1 ? "U" : hook0 || hook1 || tail0 || tail1 ? "L" : pts.Count > 2 ? "thyer" : "drejt";
+            if (tail0 && tail1 || (hook0 || tail0) && (hook1 || tail1)) shape = "U";
             var set = new RebarSet
             {
                 Id = $"{ln.Id}-{part}{++k}", Dia = d, Count = setCount, Shape = shape, Curve = pts,
@@ -475,6 +690,19 @@ public static class BeamDetailer
                 if (sv < smid) smid = Math.Max(scr, Num.Down(sv, 25));
                 if (sv < 75 && dst < 10) { dst = 10; loops = Loops(s); Stirrups(s, dbl); dst = r.StirrupDia; return; }
             }
+            // thyerja pa mbështetje: stafat e devijimit Asw = 2·As·fyd·sin(Δθ/2)/fywd brenda ±h/2 (≥ 3 të mbyllura, praktikë)
+            if (sCritOv <= 0)
+                foreach (var x in new[] { s.Left, s.Right })
+                {
+                    if (x is not { Kind: SupportKind.Knee } || LeftOf(x) is not { } kl || RightOf(x) is not { } kr) continue;
+                    double dth = Math.Abs(Math.Atan2(kr.Sin, kr.Cos) - Math.Atan2(kl.Sin, kl.Cos));
+                    double asb = ln.Rebar.Where(z => z.Part is BeamPart.BotCont or BeamPart.TopCont && z.Curve.Count > 2)
+                                         .Where(z => z.Curve.Min(q => ln.SOf(q)) < x.S - 50 && z.Curve.Max(q => ln.SOf(q)) > x.S + 50)
+                                         .GroupBy(z => z.Part).Select(g => g.Sum(z => z.Count * Urim.Area((int)z.Dia))).DefaultIfEmpty(0).Max();
+                    int nReq = Math.Max(3, (int)Math.Ceiling(2 * asb * Math.Sin(dth / 2) / (legs * Urim.Area(dst)) - 1e-9));
+                    double sk = Math.Max(50, Num.Down(s.H / 2 / Math.Ceiling(nReq / 2.0), 25));
+                    if (sk < scr) scr = sk;
+                }
             usedCrit = usedCrit == 0 ? scr : Math.Min(usedCrit, scr); usedMid = Math.Max(usedMid, smid); usedDst = Math.Max(usedDst, dst);
             double f0 = s.Face0, f1 = s.Face1, ln0 = f1 - f0;
             if (ln0 < 200) return;
@@ -546,15 +774,17 @@ public static class BeamDetailer
                 for (int li = 0; li < loops.Count; li++)
                 {
                     var (va, vb) = loops[li];
-                    double zt = ln.Z - c - dst / 2.0, zb = ln.Z - s.H + c + dst / 2.0;
+                    // pingul me aksin (edhe te trau i pjerrët, EC2 9.2.2(1): 45°–90°)
+                    double zt = -c - dst / 2.0, zb = -s.H + c + dst / 2.0;
                     double x0 = pts[0];
-                    var loop = new List<P3> { ln.At(x0, va, zb), ln.At(x0, vb, zb), ln.At(x0, vb, zt), ln.At(x0, va, zt) };
+                    var loop = new List<P3> { ln.P(x0, va, zb, s), ln.P(x0, vb, zb, s), ln.P(x0, vb, zt, s), ln.P(x0, va, zt, s) };
                     loop.Add(loop[0]);
                     double per = 2 * (vb - va) + 2 * (zt - zb);
+                    double run = pts[^1] - x0;
                     var set = new RebarSet
                     {
                         Id = $"{ln.Id}-ST{++k}", Dia = dst, Count = pts.Count, Shape = "stafe", Curve = loop,
-                        Dist = pts.Count > 1 ? new P3(ln.U.X * (pts[^1] - x0), ln.U.Y * (pts[^1] - x0), 0) : new P3(0, 0, 0),
+                        Dist = pts.Count > 1 ? new P3(ln.U.X * s.Cos * run, ln.U.Y * s.Cos * run, s.Sin * run) : new P3(0, 0, 0),
                         Spacing = pts.Count > 1 ? Math.Round((pts[^1] - x0) / (pts.Count - 1)) : 0,
                         Length = Num.Up(per + 2 * r.StirrupHook(dst), r.LengthStep), Origin = "auto", Partition = Tag + ln.Id,
                         Part = BeamPart.Stirrup, HooksAlternate = true,
@@ -590,18 +820,18 @@ public static class BeamDetailer
         foreach (var (s, bsec, _) in ln.Carried)
         {
             var sp = ln.SpanAt(s);
-            double wo = sp.B / 2 - c - dst / 2.0, zt = ln.Z - c - dst / 2.0, zb = ln.Z - sp.H + c + dst / 2.0;
+            double wo = sp.B / 2 - c - dst / 2.0, zt = -c - dst / 2.0, zb = -sp.H + c + dst / 2.0;
             foreach (int side in new[] { -1, 1 })
             {
                 double x0 = s + side * (bsec / 2 + 25), x1 = x0 + side * 50 * (r.BeamHangersPerSide - 1);
-                double xa = Math.Min(x0, x1);
-                var loop = new List<P3> { ln.At(xa, -wo, zb), ln.At(xa, wo, zb), ln.At(xa, wo, zt), ln.At(xa, -wo, zt) };
+                double xa = Math.Min(x0, x1), run = Math.Abs(x1 - x0);
+                var loop = new List<P3> { ln.P(xa, -wo, zb, sp), ln.P(xa, wo, zb, sp), ln.P(xa, wo, zt, sp), ln.P(xa, -wo, zt, sp) };
                 loop.Add(loop[0]);
                 double per = 4 * wo + 2 * (zt - zb);
                 var set = new RebarSet
                 {
                     Id = $"{ln.Id}-VA{++k}", Dia = dst, Count = r.BeamHangersPerSide, Shape = "stafe", Curve = loop,
-                    Dist = new P3(ln.U.X * Math.Abs(x1 - x0), ln.U.Y * Math.Abs(x1 - x0), 0), Spacing = r.BeamHangersPerSide > 1 ? 50 : 0,
+                    Dist = new P3(ln.U.X * sp.Cos * run, ln.U.Y * sp.Cos * run, sp.Sin * run), Spacing = r.BeamHangersPerSide > 1 ? 50 : 0,
                     Length = Num.Up(per + 2 * r.StirrupHook(dst), r.LengthStep), Origin = "auto", Partition = Tag + ln.Id,
                     Part = BeamPart.Hanger, HooksAlternate = true, Comment = "varëse",
                 };

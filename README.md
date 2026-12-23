@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (238 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (250 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
 > Vetëprova kalon 13 demo × 5 zhvendosje (rrotullim 90°/23°/−37°, koordinata deri në 12 000 km) pa asnjë gabim.
 > **Nuk është provuar ende me një projekt të vërtetë brenda AutoCAD-it apo Revit-it.** Për provën e parë ndiq
 > **[TESTI_REAL.md](TESTI_REAL.md)**.
@@ -82,7 +82,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 |---|---|
 | `status` | versionet, vizatimi, projekti i ngarkuar, kontrolli, fletët |
 | `load_midas` | merr modelin nga MIDAS-i i hapur (si `VKMIDAS`) dhe e armon |
-| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve; `walls=true` = demo e mureve, `beams=true` = demo e trarëve, `raft=true` = demo e radierit, `piles=true` = demo e pilotave) / `vk_cad.json` + dosja raw e MIDAS-it |
+| `load_demo` / `load_files` | demo-ja (ose katalogu i modeleve; `walls=true` = demo e mureve, `beams=true` = demo e trarëve, `beam_levels=true` = trarë në kuota të ndryshme / në pjerrësi / konsolë, `raft=true` = demo e radierit, `piles=true` = demo e pilotave) / `vk_cad.json` + dosja raw e MIDAS-it |
 | `check` | kalon / nuk kalon dhe sa duhet, me filtër sipas kategorisë ose kolonës |
 | `draw_columns` | fletët K-K (format, layout po/jo) |
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
@@ -321,6 +321,14 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - **në mes prerjet 1:20** (numëruar në vazhdim për gjithë fletën) dhe **SPECIFIKIMI I STAFAVE**: çdo stafë në shkallën e prerjeve me brinjët jashtë–jashtë në cm, grepin 135° me gjatësinë dhe "(nr) StØ8 L=…"; stafat e dyfishta (4 degë) edhe me skicën e vendosjes;
   - **djathtas** tabela e hekurit "ELEMENTI – T7 (2 copë)" dhe përmbledhja për çdo tra (skica e shufrës përgjatë trarit: këmbët e shufrave të poshtme lart, të sipërmeve poshtë, me gjatësitë në cm që mblidhen në L); vendndodhja në cepin poshtë djathtas;
   - disa trarë në një fletë kur nxënë pa e zmadhuar atë; trau që nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: **A1**) **vazhdon në fletën tjetër** ("PJESA 1/2", "→ fleta tjetër"), me rreshtat të ndarë sa më njëlloj ndërmjet fletëve, dhe çdo copë numërohet në tabelën e pjesës ku bie mesi i saj. Prova: `vk-preview trare --gjate` (12 hapësira në 6 rreshta, 3 rreshta në secilën nga dy fletët A1).
+- **Trarë në kuota të ndryshme, në pjerrësi, konsolë dhe prerje të ndryshme** (`docs/TRARET_MODELET.md` §0 dhe §8):
+  - hap ≤ 75 mm te kolona → shufra kalon me pjerrësi 1:6; hap më i madh → shufrat ndahen: drejt lbd brenda kafazit fqinj ose me kthim te faqja e largët; hap ≥ h → dy linja;
+  - hap në mes të hapësirës (pa kolonë), thyerje në pjerrësi, çati me kulm: kryqëzim te faqja konkave, përkulje te konvekse, stafa pingul me aksin dhe stafa të mbyllura në ±h/2 te thyerja;
+  - konsolë (horizontal, në kuotë tjetër, i pjerrët): hekuri kryesor sipër, ≥ max(lbd; gjatësia e konsolit) në hapësirën e pasme, kthim poshtë te skaji i lirë, stafa të dendura te rrënja;
+  - ndryshim gjerësie (p.sh. 30x70 → 60x25 i sheshtë → 40x60): secili tra ankorohet me kthim brenda kolonës;
+  - pamja K-B shtrihet përgjatë aksit, me hapat, kuotat te nyjet dhe "i=x%".
+
+  Provë: `vk-preview trare-kuota dalja/` (8 akse: hapa te kolonat, kulm çatie, thyerje, hap pa kolonë, hap > h, prerje të ndryshme, konsolë). Te Claude: `load_demo` me `beam_levels=true`.
 
 ## Planet e strukturave (`VKPLAN`, K-SP)
 

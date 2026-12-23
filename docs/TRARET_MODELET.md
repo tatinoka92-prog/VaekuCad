@@ -38,9 +38,20 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
   - djathtas tabela e hekurit dhe përmbledhja për çdo tra; vendndodhja në cepin poshtë djathtas; shënimet në shiritin e titullit.
 
   Disa trarë në një fletë kur nxënë pa e zmadhuar atë. Trau që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: A1) vazhdon në fletën tjetër, i ndarë te një aks; rreshtat ndahen sa më njëlloj ndërmjet fletëve.
+- **Trarët në kuota të ndryshme dhe në pjerrësi** (`Demo.BeamLevels`, `vk-preview trare-kuota`):
+  - Linja ndjek aksin në plan edhe kur maja ndryshon kuotë ose pjerrësi. Bashkohen vetëm trarët që takohen te një kolonë me hap < h, ose pa kolonë me hap ≤ h − 15 cm. Hap ≥ h te kolona do të thotë dy linja të veçanta, secila e ankoruar në kolonë; kolona ndërmjet dy niveleve është kolonë e shkurtër (stafa në gjithë lartësinë).
+  - Koordinata s është gjatësia e shtrirë përgjatë aksit. Çdo hapësirë ka majën e vet (Z0 → Z1). Thyerjet pa mbështetje ("knee") janë pika të linjës, jo akse: te etiketat dalin si "2–3 (1)", "2–3 (2)", ndërsa rreshtat e pamjes ndahen vetëm te akset.
+  - **Nyja** (për çdo faqe, sipër dhe poshtë): hap ≤ 75 mm dhe 6·Δ ≤ W − 2c → shufra kalon me pjerrësi 1:6 brenda kolonës. Hap më i madh, faqja konkave te thyerja ose ndryshim gjerësie ≥ 5 cm → shufrat ndahen. Faqja konvekse → shufra përkulet e vazhduar.
+  - **Ndarja:** shufra që bie brenda kafazit të pjesës fqinje vazhdon drejt lbd (α1 = 1, pa zvogëlimin për kthesë). Përndryshe mbaron te faqja e largët e kolonës me kthim: sipër poshtë, poshtë lart. Te hapi pa kolonë, pjesa e cekët hyn drejt lbd në të thellën; pjesa tjetër kthehet brenda vetes te faqja e hapit.
+  - **Kulmi i çatisë** (dy ujëra): poshtë (konkave) shufrat kryqëzohen me lbd përtej faqes; sipër (konvekse) përkulen mbi kolonë.
+  - **Stafat** pingul me aksin (EC2 9.2.2: 45°–90°). Te thyerja në hapësirë vendosen stafa të mbyllura në ±h/2 nga të dy anët: n ≥ max(3; 2·As·sin(Δθ/2)/(n_degë·AØ)).
+  - **Kontrolli:** hekuri i një pjese fqinje që hyn në kafaz (hap, konsol në kuotë tjetër, kryqëzim te thyerja) nuk numërohet te hapësira ku nuk rri te faqja. Kontrolli numëron vetëm shufrat që rrinë te faqja e hapësirës.
+  - **Fleta:** pamja e shtrirë përgjatë aksit ("pamje e shtrirë përgjatë aksit"), hapat e majës, kuotat te faqet, "i=14.5%" te etiketa e hapësirës. Rreshtat e copave dhe skicat e tabelës dalin me formën e vërtetë.
+- **Konsolët** (G, H te demoja): hekuri kryesor është sipër. Ai hyn në hapësirën e pasme ≥ max(lbd; gjatësia e konsolit) nga faqja, si i vazhduar ose si shtesë, dhe te skaji i lirë kthehet poshtë. Poshtë mbetet hekuri i shtypur, me stafa të dendura te rrënja. Kur konsoli është në kuotë tjetër (p.sh. 20 cm më poshtë), hekuri i sipërm i tij hyn drejt në kafazin e hapësirës së pasme. Konsoli i pjerrët (strehë −20%) përkul hekurin sipër mbi kolonë dhe kryqëzon atë poshtë. Trau që mbështetet te maja e konsolit (trau i ballkonit) nuk e kthen konsolin në hapësirë: konsoli mbetet konsol.
+- **Prerje të ndryshme përgjatë aksit** (F: 30x70 → 60x25 i sheshtë → 40x60 → 25x45): te ndryshimi i gjerësisë secili tra ankorohet me kthim brenda kolonës, pa kalim të drejtë te tjetri. Trau i gjerë ka stafë të brendshme (4 degë).
 - **2Ø14:** vetëm te DCH (EC8 5.5.3.1.3(2)). Urimi punon me DCM, ku minimumi është ρmin; studioja vë gjithsesi të paktën 2Ø16 sipër dhe poshtë (`beamMin2d14: true` e kthen 2Ø14 edhe te DCM).
 
-Nuk janë bërë ende: trarët T/L me soletën (beff), trau i lartë, hapjet në tra, përdredhja, trau i lakuar, trau transferues dhe trau i pjerrët. Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.
+Nuk janë bërë ende: trarët T/L me soletën (beff), trau i lartë, hapjet në tra, përdredhja, trau i lakuar dhe trau transferues (kolonat dhe muret që mbillen mbi tra vijnë në hapin tjetër). Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.
 
 ---
 
@@ -384,7 +395,9 @@ Në praktikë trau i fshehur si element sizmik primar del i vështirë (stafa ç
 | Tra i pjerrët (shkallë, çati) | shufrat paralel me aksin; stafat pingul me aksin. Në thyerje: shufrat e faqes së brendshme kryqëzohen, ato të faqes së jashtme vazhdojnë të përkulura. Stafa të dendura në thyerje. | ◦ |
 | Forca tërthore në thyerje | merret me stafa | ◦ (kolonat: pjerrësi > 1:12 → stafat llogariten, EC2 9.5.3(5) ✓*) |
 
-**Si e bën pluginu:**
+**Si e bën pluginu tani** (shih §0 "Trarët në kuota të ndryshme"): nyja 1:6 për hap ≤ 75 mm, ndarje me lbd ose kthim te faqja e largët, kryqëzim te faqja konkave, përkulje te konvekse, stafa pingul me aksin dhe stafa devijimi te thyerja. Ndryshimi i gjerësisë ankoron secilin tra me kthim në nyje.
+
+**Plani fillestar (për vutën ende i pazbatuar):**
 - Për çdo thyerje (lartësi, nivel, pjerrësi) gjen qoshen e brendshme.
 - Atje ndan shufrat në dy copa që kryqëzohen me lbd (rrumbullakim 5 cm). Shton 3 stafa të mbyllura në 0.5h te thyerja.
 - Në vutë përdor "stafa me përmasa të ndryshueshme" (`STAFAT_EUROKODI.md` nr. 23).

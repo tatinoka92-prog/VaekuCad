@@ -170,7 +170,13 @@ public static class McpBridge
     {
         bool models = McpProtocol.Bool(a, "models", false), walls = McpProtocol.Bool(a, "walls", false), beams = McpProtocol.Bool(a, "beams", false),
              raft = McpProtocol.Bool(a, "raft", false), piles = McpProtocol.Bool(a, "piles", false), footings = McpProtocol.Bool(a, "footings", false),
-             stairs = McpProtocol.Bool(a, "stairs", false);
+             stairs = McpProtocol.Bool(a, "stairs", false), beamLevels = McpProtocol.Bool(a, "beam_levels", false);
+        if (beamLevels)
+        {
+            Session.Project = Demo.BeamLevels();
+            Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
+            return AfterLoad("U ngarkua demo e trarëve në kuota të ndryshme dhe në pjerrësi (hap te kolona, hap i vogël 1:6, çati me kulm, thyerje në hapësirë, hap pa kolonë, hap më i madh se h).");
+        }
         if (stairs)
         {
             Session.Project = Demo.StairTypes();

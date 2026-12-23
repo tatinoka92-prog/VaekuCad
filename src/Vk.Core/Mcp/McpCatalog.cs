@@ -48,7 +48,9 @@ public static class McpCatalog
             "the beam demo (continuous beams over 5 spans, a cantilever, a 30x70 beam that changes depth, a hidden beam, a secondary beam on beams); " +
             "with raft=true, a 10-storey flat-slab building on a 100 cm raft with two walls (raft extras, punching, chairs, edge detail); " +
             "with piles=true, a 7-storey frame on 15 pile caps with 1, 2, 3, 4 and 6 bored piles Ø60/Ø80 down to -18.00 (pile cages, cap struts and ties); " +
-            "with stairs=true, nine stairs over 3 storeys on a raft (U, single flight, in-line, L, three flights, helical, cantilever, sawtooth, transverse).",
+            "with stairs=true, nine stairs over 3 storeys on a raft (U, single flight, in-line, L, three flights, helical, cantilever, sawtooth, transverse); " +
+            "with beam_levels=true, beams at different levels and on a slope (steps at columns, a small 1:6 crank, a gable roof beam with its ridge, " +
+            "a sloped beam with a kink in the span, a step in the span without a column, a step larger than the depth that splits the line).",
             Obj(("models", "boolean", "Column-model catalogue instead of the building."),
                 ("walls", "boolean", "Wall demo instead of the building."),
                 ("beams", "boolean", "Beam demo instead of the building."),
@@ -56,6 +58,7 @@ public static class McpCatalog
                 ("piles", "boolean", "Piles and pile caps demo instead of the building."),
                 ("footings", "boolean", "Isolated, combined and eccentric (strap) footings, wall strips and tie beams demo instead of the building."),
                 ("stairs", "boolean", "Every stair type (U, single, in-line, L, three flights, helical, cantilever, sawtooth, transverse) instead of the building."),
+                ("beam_levels", "boolean", "Beams at different levels and sloped beams (steps, crank, gable ridge, kink, joggle) instead of the building."),
                 ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3, raft: 10)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
@@ -86,7 +89,10 @@ public static class McpCatalog
             "elevation at 1:50 with the continuous bars split every two spans and drawn step by step " +
             "below each other with their laps, top extras over the supports, stirrup zones (dense near the columns and at laps), " +
             "stirrup comb under the beam, sections 1:20, stirrup details, bar table and key plan; identical beams on several floors " +
-            "share one sheet. Layout like Objekti D: elevations on the left (at most 2 spans per row, the rest continues below), " +
+            "share one sheet. Beams at different levels or on a slope are drawn developed along their axis with the steps, the levels at the " +
+            "nodes and the slope (i = x %): small steps crank 1:6, larger steps and concave kinks split the bars (each side anchored lbd " +
+            "or hooked at the far face), convex kinks bend them, stirrups stay perpendicular to the axis with closed deviation stirrups at kinks. " +
+            "Layout like Objekti D: elevations on the left (at most 2 spans per row, the rest continues below), " +
             "sections and stirrup details in the middle, tables on the right; several beams per sheet when they fit without a " +
             "larger format; a beam too long for the largest format continues on the next sheet. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),

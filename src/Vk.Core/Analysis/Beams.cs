@@ -2,7 +2,8 @@ using Vk.Core.Rules;
 
 namespace Vk.Core.Analysis;
 
-public enum SupportKind { Column, Wall, Beam, None }
+/// <summary>Lloji i mbështetjes; <see cref="Knee"/> = thyerje e trarit në hapësirë pa mbështetje (pjerrësia ose kuota ndryshon).</summary>
+public enum SupportKind { Column, Wall, Beam, None, Knee }
 
 /// <summary>Mbështetja e trarit përgjatë linjës: kolonë, mur pingul ose tra më i lartë (mbështetje e tërthortë).</summary>
 public sealed class BeamSupport
@@ -15,8 +16,11 @@ public sealed class BeamSupport
     /// <summary>Aksi që kalon nga mbështetja (bosh kur s'ka).</summary>
     public string Grid { get; set; } = "";
     public Element? El { get; init; }
-    public double Lo => S - W / 2;
-    public double Hi => S + W / 2;
+    /// <summary>Faqet përgjatë linjës; te trau i pjerrët të dy anët e aksit mund të kenë gjatësi të ndryshme (pjerrësi të ndryshme).</summary>
+    public double? L0 { get; init; }
+    public double? L1 { get; init; }
+    public double Lo => L0 ?? S - W / 2;
+    public double Hi => L1 ?? S + W / 2;
     /// <summary>Zonat kritike të EC8 vetëm te kolonat dhe muret (nyjet e kornizës), jo te trau mbi tra.</summary>
     public bool Critical => Kind is SupportKind.Column or SupportKind.Wall;
 }
@@ -45,6 +49,29 @@ public sealed class BeamSpan
     public Element El { get; init; } = null!;
     public SpanReq Req { get; set; } = SpanReq.None;
     public bool Cantilever => Left is null || Right is null;
+    /// <summary>
+    /// Maja e hapësirës: z absolute te nyja majtas (S0) dhe djathtas (S1); pozita në plan (mm nga A) e nyjes majtas dhe
+    /// pjerrësia (cos, sin). Koordinata s e linjës është gjatësia e shtrirë përgjatë aksit (te trau horizontal = plani).
+    /// </summary>
+    public double Z0 { get; init; }
+    public double Z1 { get; init; }
+    public double P0 { get; init; }
+    public double Cos { get; init; } = 1;
+    public double Sin { get; init; }
+    /// <summary>Zhvendosja vertikale e majës në pamjen e shtrirë (≤ 0): trarët në kuotë më të ulët dalin më poshtë.</summary>
+    public double Off { get; set; }
+    public bool Sloped => Math.Abs(Sin) > 1e-3;
+    /// <summary>Pjerrësia në përqind (dz/dx · 100).</summary>
+    public double Grade => Cos > 1e-9 ? 100 * Sin / Cos : 0;
+    public double TopAt(double s) => Z0 + (s - S0) * Sin;
+    /// <summary>Pika (s në plan, z) e pikës s përgjatë aksit, me zr pingul me aksin (zr ≤ 0 poshtë majës).</summary>
+    public P2 Plane(double s, double zr) => new(P0 + (s - S0) * Cos - zr * Sin, Z0 + (s - S0) * Sin + zr * Cos);
+    /// <summary>Koordinatat lokale (s, zr) të pikës (s në plan, z).</summary>
+    public (double S, double Zr) Loc(double sPlan, double z)
+    {
+        double ds = sPlan - P0, dz = z - Z0;
+        return (S0 + ds * Cos + dz * Sin, -ds * Sin + dz * Cos);
+    }
     public double L => S1 - S0;
     public double Ln => Face1 - Face0;
     public double Mid => (Face0 + Face1) / 2;
@@ -77,8 +104,68 @@ public sealed class BeamLine
     public List<(double S, double B, BeamLine Line)> Carried { get; } = new();
 
     public P3 At(double s, double v, double z) => new(A.X + U.X * s + V.X * v, A.Y + U.Y * s + V.Y * v, z);
-    public double SOf(P3 q) => (q.XY - A).Dot(U);
+    /// <summary>Pika 3D e pikës s (e shtrirë) përgjatë aksit, v anash, zr pingul me aksin nga maja e hapësirës (≤ 0 poshtë).</summary>
+    public P3 P(double s, double v, double zr, BeamSpan? sp = null)
+    {
+        sp ??= SpanAt(s);
+        var q = sp.Plane(s, zr);
+        return new(A.X + U.X * q.X + V.X * v, A.Y + U.Y * q.X + V.Y * v, q.Y);
+    }
+    /// <summary>Pika 3D nga koordinatat (s në plan, z) dhe v.</summary>
+    public P3 FromPlane(P2 sz, double v) => new(A.X + U.X * sz.X + V.X * v, A.Y + U.Y * sz.X + V.Y * v, sz.Y);
+    public double PlanOf(P3 q) => (q.XY - A).Dot(U);
+    BeamSpan SpanOfPlan(double s)
+    {
+        BeamSpan res = Spans[0];
+        foreach (var x in Spans) if (s >= x.P0 - 1e-6) res = x;
+        return res;
+    }
+    /// <summary>Koordinatat lokale të pikës: s e shtrirë përgjatë aksit, zr pingul me aksin nga maja e hapësirës ku bie pika.</summary>
+    public (double S, double Zr, BeamSpan Sp) Local(P3 q)
+    {
+        double s = PlanOf(q);
+        BeamSpan sp;
+        if (Spans.Count == 1 || Flat) sp = SpanOfPlan(s);
+        else
+        {
+            // hapësira ku bie pika: nga e majta, kalohet te tjetra kur pika është përtej rrafshit përgjysmues të nyjes
+            // (te trau horizontal rrafshi vertikal te mbështetja; te thyerja përgjysmorja e këndit)
+            int i = 0;
+            var pt = new P2(s, q.Z);
+            while (i + 1 < Spans.Count)
+            {
+                var l = Spans[i]; var r = Spans[i + 1];
+                var jn = l.Plane(l.S1, 0);
+                var nb = new P2(l.Cos + r.Cos, l.Sin + r.Sin);
+                if ((pt - jn).Dot(nb) >= -1e-6) i++; else break;
+            }
+            sp = Spans[i];
+        }
+        var (u, zr) = sp.Loc(s, q.Z);
+        return (u, zr, sp);
+    }
+    public double SOf(P3 q) => Spans.Count == 0 ? PlanOf(q) : Local(q).S;
     public double VOf(P3 q) => (q.XY - A).Dot(V);
+    /// <summary>Largësia pingule nga maja e hapësirës (≤ 0 poshtë): për prerjet dhe skicat.</summary>
+    public double ZRel(P3 q) => Spans.Count == 0 ? q.Z - Z : Local(q).Zr;
+    /// <summary>Kuota në pamjen e shtrirë (relative ndaj majës më të lartë; shkallëzimet duken, pjerrësia drejtohet).</summary>
+    public double YOf(P3 q)
+    {
+        if (Spans.Count == 0) return q.Z - Z;
+        var l = Local(q);
+        return l.Zr + l.Sp.Off;
+    }
+    /// <summary>Gjatësia përgjatë aksit e shpërndarjes së stafave (Dist mund të jetë i pjerrët).</summary>
+    public double Run(RebarSet x) => x.Count > 1 ? SOf(x.Curve[0] + x.Dist) - SOf(x.Curve[0]) : 0;
+    /// <summary>Pozita në plan (mm nga A) e pikës s përgjatë aksit.</summary>
+    public double PlanS(double s) => Spans.Count == 0 ? s : SpanAt(s).Plane(s, 0).X;
+    /// <summary>Maja (z absolute) te pozita s.</summary>
+    public double TopAt(double s) => SpanAt(s).TopAt(s);
+    /// <summary>Maja më e lartë e trarëve që takohen te mbështetja (për nyjen me kolonën).</summary>
+    public double TopAtSupport(BeamSupport x) =>
+        Spans.Where(sp => sp.Left == x || sp.Right == x).Select(sp => sp.TopAt(x.S)).DefaultIfEmpty(Z).Max();
+    /// <summary>Trau ka pjerrësi ose kuota të ndryshme (pamje e shtrirë, kuotat te nyjet).</summary>
+    public bool Flat => Spans.All(sp => !sp.Sloped && Math.Abs(sp.Z0 - Z) < 1 && Math.Abs(sp.Z1 - Z) < 1);
     public IEnumerable<RebarSet> Rebar => Elements.SelectMany(e => e.Rebar);
     public double Length => S1 - S0;
     public double Hmax => Spans.Count == 0 ? 0 : Spans.Max(x => x.H);
@@ -131,81 +218,152 @@ public static class Beams
         return new() { a - n, b - n, b + n, a + n };
     }
 
-    sealed record Item(Element E, P2 D, double Off, double T0, double T1, double Z);
+    /// <summary>Trau në drejtimin e linjës: T0..T1 në plan, maja Z0 te T0 dhe Z1 te T1, Z = maja më e lartë.</summary>
+    sealed record Item(Element E, P2 D, double Off, double T0, double T1, double Z, double Z0, double Z1)
+    {
+        public double ZAt(double t) => T1 - T0 < 1e-6 ? Z0 : Z0 + (Z1 - Z0) * (t - T0) / (T1 - T0);
+        public double Slope => T1 - T0 < 1e-6 ? 0 : (Z1 - Z0) / (T1 - T0);
+    }
 
     static Item ItemOf(Element b)
     {
         var d = (b.P2.XY - b.P1.XY).Unit;
         d = d.Canon;
         double t0 = b.P1.XY.Dot(d), t1 = b.P2.XY.Dot(d);
-        return new Item(b, d, b.P1.XY.Dot(d.Perp), Math.Min(t0, t1), Math.Max(t0, t1), Math.Max(b.P1.Z, b.P2.Z));
+        bool rev = t0 > t1;
+        return new Item(b, d, b.P1.XY.Dot(d.Perp), Math.Min(t0, t1), Math.Max(t0, t1), Math.Max(b.P1.Z, b.P2.Z),
+                        rev ? b.P2.Z : b.P1.Z, rev ? b.P1.Z : b.P2.Z);
     }
 
-    /// <summary>Linjat e trarëve horizontalë të projektit, me mbështetjet dhe hapësirat.</summary>
+    /// <summary>Kolona arrin majën zt të trarit nga poshtë (mbështet trarin në atë kuotë, edhe kur vazhdon më lart).</summary>
+    static bool ColumnAt(Element c, double zt) => c.P2.Z >= zt - 150 && c.P1.Z <= zt - 150;
+
+    /// <summary>Maja (z) e trarit të zinxhirit pranë pozitës t në plan: elementi që e mbulon, përndryshe më i afërti (zgjatur).</summary>
+    static double ChainZ(List<Item> chain, double t)
+    {
+        var it = chain.OrderBy(x => t < x.T0 ? x.T0 - t : t > x.T1 ? t - x.T1 : 0).First();
+        return it.ZAt(Math.Clamp(t, it.T0, it.T1)) + (t < it.T0 ? (t - it.T0) * it.Slope : t > it.T1 ? (t - it.T1) * it.Slope : 0);
+    }
+
+    /// <summary>
+    /// Linjat e trarëve të projektit, me mbështetjet dhe hapësirat: trarët kolinearë në plan bashkohen kur takohen (ose kolona mbush
+    /// boshllëkun) dhe kuotat përputhen. Lejohen trarët e pjerrët, thyerjet (pjerrësi e ndryshme) dhe shkallëzimet: te kolona kur
+    /// trarët mbivendosen në lartësi (|Δz| &lt; h), në hapësirë pa mbështetje kur |Δz| ≤ h − 15 cm (shkallëzim "joggle").
+    /// </summary>
     public static List<BeamLine> Lines(VkProject p)
     {
-        var beams = p.Of(Cat.Beam).Where(b => Math.Abs(b.P1.Z - b.P2.Z) < 50 && (b.P2.XY - b.P1.XY).Len > 100).Select(ItemOf).ToList();
+        var beams = p.Of(Cat.Beam).Where(b => (b.P2.XY - b.P1.XY).Len > 100 && Math.Abs(b.P2.Z - b.P1.Z) <= 1.8 * (b.P2.XY - b.P1.XY).Len)
+                                  .Select(ItemOf).ToList();
         var cols = p.Of(Cat.Column).ToList();
-        var used = new HashSet<Element>();
         var res = new List<BeamLine>();
-        foreach (var it in beams.OrderBy(x => x.Z).ThenBy(x => Math.Round(Math.Atan2(x.D.Y, x.D.X), 3)).ThenBy(x => x.Off).ThenBy(x => x.T0))
+        // grupet kolineare në plan (drejtimi dhe largësia nga origjina)
+        var groups = new List<List<Item>>();
+        foreach (var it in beams.OrderBy(x => Math.Round(Math.Atan2(x.D.Y, x.D.X), 3)).ThenBy(x => x.Off))
         {
-            if (used.Contains(it.E)) continue;
-            var col = beams.Where(o => !used.Contains(o.E) && Math.Abs(o.Z - it.Z) < ZTol && Math.Abs(o.D.Cross(it.D)) < 0.02 && Math.Abs(o.Off - it.Off) < OffTol)
-                           .OrderBy(o => o.T0).ToList();
-            var chain = new List<Item>();
-            double end = double.MinValue;
-            void Flush()
+            var g = groups.FirstOrDefault(q => Math.Abs(q[0].D.Cross(it.D)) < 0.02 && Math.Abs(q[0].Off - it.Off) < OffTol);
+            if (g is null) groups.Add(new() { it }); else g.Add(it);
+        }
+        foreach (var grp in groups)
+        {
+            // zinxhirët: çdo tra vazhdon zinxhirin e hapur që mbaron pranë fillimit të tij me kuotë që përputhet
+            var chains = new List<List<Item>>();
+            foreach (var o in grp.OrderBy(x => x.T0).ThenBy(x => x.Z))
             {
-                if (chain.Count == 0) return;
-                res.Add(Build(p, chain, cols));
-                foreach (var c in chain) used.Add(c.E);
-                chain = new List<Item>();
-            }
-            foreach (var o in col)
-            {
-                if (chain.Count > 0 && o.T0 > end + 50)
+                List<Item>? best = null; double bestDz = double.MaxValue;
+                foreach (var ch in chains)
                 {
-                    // boshllëk: bashkohen vetëm kur kolona e mbush boshllëkun
-                    double gm = (end + o.T0) / 2;
-                    var pm = it.D * gm + it.D.Perp * it.Off;
-                    bool bridged = o.T0 - end <= GapMax && cols.Any(c => Math.Abs(c.P2.Z - it.Z) <= 150 && Geo.Inside(ColumnFootprint(c), pm));
-                    if (!bridged) Flush();
+                    double end = ch.Max(x => x.T1);
+                    var last = ch.OrderBy(x => x.T1).Last();
+                    if (Join(p, cols, grp[0], last, end, o) is double dz && dz < bestDz) { best = ch; bestDz = dz; }
                 }
-                chain.Add(o);
-                end = Math.Max(chain.Count == 1 ? o.T1 : end, o.T1);
+                if (best is null) chains.Add(new() { o }); else best.Add(o);
             }
-            Flush();
+            foreach (var ch in chains) res.Add(Build(p, ch, cols));
         }
         // mbështetjet te trarët (sekondarët mbi primarët) dhe varëset
         foreach (var ln in res) BeamSupports(p, ln, res);
         foreach (var ln in res) Finish(p, ln);
         int k = 1;
-        foreach (var ln in res.OrderBy(x => x.Z).ThenBy(x => x.Axis, NaturalComparer.Instance)) ln.Id = $"BL{k++}";
+        foreach (var ln in res.OrderBy(x => x.Z).ThenBy(x => x.Axis, NaturalComparer.Instance).ThenBy(x => x.A.X).ThenBy(x => x.A.Y)) ln.Id = $"BL{k++}";
         return res.OrderBy(x => x.Z).ThenBy(x => x.Id, NaturalComparer.Instance).ToList();
+    }
+
+    /// <summary>
+    /// A vazhdon trau <paramref name="o"/> zinxhirin që mbaron te <paramref name="end"/> me trarin <paramref name="last"/>?
+    /// Kthen |Δz| te bashkimi (për të zgjedhur zinxhirin më të përshtatshëm) ose null.
+    /// </summary>
+    static double? Join(VkProject p, List<Element> cols, Item g0, Item last, double end, Item o)
+    {
+        double gap = o.T0 - end;
+        if (gap < -50)
+        {
+            // mbivendosje (copa të të njëjtit tra): vetëm në të njëjtën kuotë
+            double tm = (Math.Max(o.T0, last.T0) + Math.Min(o.T1, last.T1)) / 2;
+            double dzo = Math.Abs(o.ZAt(tm) - last.ZAt(tm));
+            return dzo < ZTol ? dzo : null;
+        }
+        double jm = (end + o.T0) / 2;
+        double zl = last.ZAt(end) + (jm - end) * last.Slope, zr = o.ZAt(o.T0) + (jm - o.T0) * o.Slope;
+        double dz = Math.Abs(zl - zr), hl = last.E.H > 0 ? last.E.H : 500, hr = o.E.H > 0 ? o.E.H : 500;
+        if (gap <= 50)
+        {
+            // takohen: thyerje (kuota e njëjtë); te kolona shkallëzim kur mbivendosen në lartësi; pa kolonë shkallëzim brenda lartësisë
+            if (dz < ZTol) return dz;
+            var pj = g0.D * jm + g0.D.Perp * g0.Off;
+            double ztj = Math.Max(zl, zr);
+            if (dz < Math.Max(hl, hr) && cols.Any(c => ColumnAt(c, ztj) && Geo.Inside(ColumnFootprint(c), pj))) return dz;
+            return dz <= Math.Min(hl, hr) - 150 ? dz : null;
+        }
+        if (gap > GapMax) return null;
+        // boshllëk: bashkohen vetëm kur kolona e mbush dhe trarët mbivendosen në lartësi
+        var pm = g0.D * jm + g0.D.Perp * g0.Off;
+        double zt = Math.Max(zl, zr);
+        bool bridged = cols.Any(c => ColumnAt(c, zt) && Geo.Inside(ColumnFootprint(c), pm));
+        if (!bridged) return null;
+        return dz < ZTol || dz < Math.Max(hl, hr) ? dz : null;
     }
 
     static BeamLine Build(VkProject p, List<Item> chain, List<Element> cols)
     {
+        chain = chain.OrderBy(x => x.T0).ToList();
         var d = chain[0].D; double off = chain.Average(x => x.Off);
         double t0 = chain.Min(x => x.T0), t1 = chain.Max(x => x.T1);
         var a = d * t0 + d.Perp * off;
         var ln = new BeamLine { Z = chain.Max(x => x.Z), A = a, U = d, S0 = 0, S1 = t1 - t0 };
         ln.Elements.AddRange(chain.Select(x => x.E));
         double bmax = chain.Max(x => x.E.B);
-        // kolonat poshtë trarit
+        double ZAt(double s) => ChainZ(chain, s + t0);
+        // kolonat poshtë trarit (maja e kolonës arrin majën e trarit në atë vend)
         foreach (var c in cols)
         {
-            if (Math.Abs(c.P2.Z - ln.Z) > 150) continue;
+            double sc = (c.P2.XY - a).Dot(d);
+            if (sc < ln.S0 - 1500 || sc > ln.S1 + 1500) continue;
+            double zt = Math.Max(ZAt(sc - 250), ZAt(sc + 250));
+            if (!ColumnAt(c, zt)) continue;
             AddSupport(ln, ColumnFootprint(c), SupportKind.Column, c, bmax);
         }
         // muret pingule (jo ato përgjatë trarit)
         foreach (var w in p.Of(Cat.Wall))
         {
-            if (Math.Abs(WallTop(p, w) - ln.Z) > 150) continue;
             var wd = (w.P2.XY - w.P1.XY).Unit;
             if (Math.Abs(wd.Dot(d)) > 0.5) continue;
+            double den = d.Cross(wd);
+            if (Math.Abs(den) < 1e-6) continue;
+            double sw = (w.P1.XY - a).Cross(wd) / den;
+            double zt = Math.Max(ZAt(sw - 250), ZAt(sw + 250));
+            if (WallTop(p, w) < zt - 150 || w.P1.Z > zt - 150) continue;
             AddSupport(ln, WallFootprint(w), SupportKind.Wall, w, bmax);
+        }
+        // thyerjet pa mbështetje: trarët që takohen me pjerrësi ose kuotë tjetër
+        for (int i = 1; i < chain.Count; i++)
+        {
+            var l = chain[i - 1]; var r = chain[i];
+            if (r.T0 - l.T1 > 50 || r.T0 < l.T1 - 50) continue;
+            double sj = (l.T1 + r.T0) / 2 - t0;
+            double dzj = Math.Abs(l.ZAt(l.T1) - r.ZAt(r.T0)), da = Math.Abs(Math.Atan(r.Slope) - Math.Atan(l.Slope));
+            if (dzj < 20 && da < 1.5 * Math.PI / 180) continue;
+            if (ln.Supports.Any(x => x.Lo < sj + 1 && x.Hi > sj - 1)) continue;
+            ln.Supports.Add(new BeamSupport { S = sj, W = 0, Kind = SupportKind.Knee });
         }
         // aksi i linjës
         foreach (var g in p.Grids)
@@ -214,7 +372,7 @@ public static class Beams
             if (Math.Abs(gd.Unit.Cross(d)) > 0.02) continue;
             if (Math.Abs((a - g.A).Dot(gd.Unit.Perp)) <= 300) { ln.Axis = g.Name; break; }
         }
-        ln.Level = p.LevelAt(ln.Z, 150)?.Name ?? Num.Level(ln.Z);
+        ln.Level = p.LevelAt(ln.Z, 150)?.Name ?? p.LevelAt(chain.Min(x => Math.Min(x.Z0, x.Z1)), 150)?.Name ?? Num.Level(ln.Z);
         return ln;
     }
 
@@ -228,12 +386,30 @@ public static class Beams
         ln.Supports.Add(new BeamSupport { S = (s0 + s1) / 2, W = s1 - s0, Kind = kind, El = el });
     }
 
-    /// <summary>Trarët tërthor: skaji i linjës mbi tra (sekondar mbi primar) ose tra më i lartë në mes.</summary>
+    /// <summary>Maja (z) e linjës në pozitën s të planit (para Finish): nga elementi më i afërt.</summary>
+    static double PlanTop(BeamLine ln, double s)
+    {
+        var e = ln.Elements.OrderBy(x => PlanDist(ln, x, s)).First();
+        double a = ln.PlanOf(e.P1), b = ln.PlanOf(e.P2);
+        return Math.Abs(b - a) < 1e-6 ? Math.Max(e.P1.Z, e.P2.Z) : e.P1.Z + (e.P2.Z - e.P1.Z) * (s - a) / (b - a);
+    }
+
+    static double PlanDist(BeamLine ln, Element e, double s)
+    {
+        double a = ln.PlanOf(e.P1), b = ln.PlanOf(e.P2);
+        if (a > b) (a, b) = (b, a);
+        return s < a ? a - s : s > b ? s - b : 0;
+    }
+
+    /// <summary>
+    /// Trarët tërthor: skaji i linjës mbi tra (sekondar mbi primar) ose tra më i lartë në mes. Trau sekondar mund të jetë më poshtë
+    /// se primari, sa kohë bie brenda lartësisë së tij.
+    /// </summary>
     static void BeamSupports(VkProject p, BeamLine ln, List<BeamLine> all)
     {
         foreach (var o in all)
         {
-            if (o == ln || Math.Abs(o.Z - ln.Z) > ZTol || Math.Abs(o.U.Dot(ln.U)) > 0.5) continue;
+            if (o == ln || Math.Abs(o.U.Dot(ln.U)) > 0.5) continue;
             // pika e prerjes së dy akseve
             double den = ln.U.Cross(o.U);
             if (Math.Abs(den) < 1e-6) continue;
@@ -241,12 +417,15 @@ public static class Beams
             double ob = o.Elements.Max(x => x.B);
             if (t < o.S0 - ob || t > o.S1 + ob) continue;
             if (s < ln.S0 - ob || s > ln.S1 + ob) continue;
+            double h = ln.Elements.Max(x => x.H), oh = o.Elements.Max(x => x.H);
+            double zl = PlanTop(ln, s), zo = PlanTop(o, t);
+            if (zl > zo + ZTol || zl - h < zo - oh - ZTol) continue;
             if (ln.Supports.Any(x => s >= x.Lo - 50 && s <= x.Hi + 50)) continue;   // te kolona
             double wsup = ob / Math.Max(Math.Abs(den), 0.5);
-            double h = ln.Elements.Max(x => x.H), oh = o.Elements.Max(x => x.H);
             bool atEnd = s <= ln.S0 + wsup / 2 + 300 || s >= ln.S1 - wsup / 2 - 300;
             if (!atEnd && oh < h + 50) continue;
             var oe = o.Elements.OrderBy(x => ((x.P1.XY + x.P2.XY) * 0.5 - (o.A + o.U * t)).Len).First();
+            ln.Supports.RemoveAll(x => x.Kind == SupportKind.Knee && Math.Abs(x.S - s) <= wsup / 2 + 50);
             ln.Supports.Add(new BeamSupport { S = s, W = wsup, Kind = SupportKind.Beam, El = oe });
             o.Carried.Add((t, ln.Elements.Max(x => x.B), ln));
         }
@@ -268,41 +447,101 @@ public static class Beams
             }
         }
         // skajet: te mbështetja fundore trau shkon deri te faqja e jashtme e saj
-        if (ln.Supports.Count > 0)
+        if (ln.Supports.Any(x => x.Kind != SupportKind.Knee))
         {
-            var f = ln.Supports[0]; var l = ln.Supports[^1];
+            var f = ln.Supports.First(x => x.Kind != SupportKind.Knee); var l = ln.Supports.Last(x => x.Kind != SupportKind.Knee);
             if (ln.S0 >= f.Lo - 150) ln.S0 = Math.Min(ln.S0, f.Lo);
             if (ln.S1 <= l.Hi + 150) ln.S1 = Math.Max(ln.S1, l.Hi);
         }
         else
         {
             // pa mbështetje të njohura: skajet si mbështetje pa gjerësi
-            ln.Supports.Add(new BeamSupport { S = ln.S0, W = 0, Kind = SupportKind.None });
+            ln.Supports.Insert(0, new BeamSupport { S = ln.S0, W = 0, Kind = SupportKind.None });
             ln.Supports.Add(new BeamSupport { S = ln.S1, W = 0, Kind = SupportKind.None });
         }
-        var sup = ln.Supports;
-        int i = 0;
-        BeamSpan Span(BeamSupport? a, BeamSupport? b, double s0, double s1)
+        var sup = ln.Supports.ToList();
+        // ---- hapësirat në plan: (majtas, djathtas, s0, s1), elementi dhe maja te nyjet
+        var defs = new List<(BeamSupport? A, BeamSupport? B, double S0, double S1)>();
+        if (sup[0].Lo > ln.S0 + 100) defs.Add((null, sup[0], ln.S0, sup[0].S));
+        for (int k2 = 1; k2 < sup.Count; k2++) defs.Add((sup[k2 - 1], sup[k2], sup[k2 - 1].S, sup[k2].S));
+        if (sup[^1].Hi < ln.S1 - 100) defs.Add((sup[^1], null, sup[^1].S, ln.S1));
+        var els = defs.Select(x => ln.Elements.OrderBy(e => PlanDist(ln, e, (x.S0 + x.S1) / 2)).First()).ToList();
+        double ElZ(Element e, double s)
         {
-            double mid = (s0 + s1) / 2;
-            var el = ln.Elements.OrderBy(e => Dist(ln, e, mid)).First();
-            return new BeamSpan { I = i++, Left = a, Right = b, S0 = s0, S1 = s1, B = el.B, H = el.H, El = el };
+            double a = ln.PlanOf(e.P1), b = ln.PlanOf(e.P2);
+            return Math.Abs(b - a) < 1e-6 ? Math.Max(e.P1.Z, e.P2.Z) : e.P1.Z + (e.P2.Z - e.P1.Z) * (s - a) / (b - a);
         }
-        if (sup[0].Lo > ln.S0 + 100) ln.Spans.Add(Span(null, sup[0], ln.S0, sup[0].S));
-        for (int k = 1; k < sup.Count; k++) ln.Spans.Add(Span(sup[k - 1], sup[k], sup[k - 1].S, sup[k].S));
-        if (sup[^1].Hi < ln.S1 - 100) ln.Spans.Add(Span(sup[^1], null, sup[^1].S, ln.S1));
-        foreach (var sp in ln.Spans) sp.Req = ReqOf(ln, sp);
+        var za = defs.Select((x, i) => ElZ(els[i], x.S0)).ToArray();
+        var zb = defs.Select((x, i) => ElZ(els[i], x.S1)).ToArray();
+        // trau horizontal: maja e njëjtë në të dy skajet (pa zhurmën e eksportit)
+        for (int i = 0; i < defs.Count; i++)
+            if (Math.Abs(za[i] - zb[i]) < 2) { double zm = Math.Max(za[i], zb[i]); za[i] = zb[i] = zm; }
+        // nyjet e vazhduara (thyerje ose drejt): një kuotë e vetme te aksi; çdo ndryshim tjetër është shkallëzim
+        for (int i = 1; i < defs.Count; i++)
+            if (Math.Abs(zb[i - 1] - za[i]) < 2)
+            {
+                double zm = Math.Max(zb[i - 1], za[i]);
+                bool fl = Math.Abs(za[i - 1] - zb[i - 1]) < 1e-9, fr = Math.Abs(za[i] - zb[i]) < 1e-9;
+                zb[i - 1] = zm; za[i] = zm;
+                if (fl) za[i - 1] = zm;
+                if (fr) zb[i] = zm;
+            }
+        // ---- koordinata e shtrirë: s0 i nyjes së parë mbetet si në plan, pastaj gjatësia përgjatë aksit
+        int n = defs.Count;
+        var cos = new double[n]; var sin = new double[n]; var u0 = new double[n]; var u1 = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double ds = defs[i].S1 - defs[i].S0, dz = zb[i] - za[i], L = Math.Sqrt(ds * ds + dz * dz);
+            cos[i] = L > 1e-6 ? ds / L : 1; sin[i] = L > 1e-6 ? dz / L : 0;
+            if (Math.Abs(sin[i]) < 1e-9) { cos[i] = 1; sin[i] = 0; }
+            u0[i] = i == 0 ? defs[0].S0 : u1[i - 1];
+            u1[i] = u0[i] + (cos[i] == 1 ? ds : L);
+        }
+        double Uof(double sPlan)
+        {
+            int i = 0;
+            for (int j = 0; j < n; j++) if (sPlan >= defs[j].S0 - 1e-6) i = j;
+            return u0[i] + (sPlan - defs[i].S0) / cos[i];
+        }
+        // mbështetjet në koordinatën e shtrirë
+        var map = new Dictionary<BeamSupport, BeamSupport>();
+        foreach (var x in sup)
+        {
+            int il = defs.FindIndex(q => q.B == x), ir = defs.FindIndex(q => q.A == x);
+            if (il < 0) il = ir; if (ir < 0) ir = il;
+            double su = il >= 0 ? (defs[il].B == x ? u1[il] : u0[il]) : Uof(x.S);
+            double lo = su - (x.S - x.Lo) / (il >= 0 ? cos[il] : 1), hi = su + (x.Hi - x.S) / (ir >= 0 ? cos[ir] : 1);
+            bool sym = Math.Abs((su - lo) - (hi - su)) < 0.01;
+            map[x] = new BeamSupport { S = su, W = hi - lo, Kind = x.Kind, El = x.El, Grid = x.Grid, L0 = sym ? null : lo, L1 = sym ? null : hi };
+        }
+        double plan0 = ln.S0, plan1 = ln.S1;
+        ln.S0 = Uof(plan0); ln.S1 = Uof(plan1);
+        ln.Supports.Clear();
+        ln.Supports.AddRange(sup.Select(x => map[x]));
+        for (int c2 = 0; c2 < ln.Carried.Count; c2++) ln.Carried[c2] = (Uof(ln.Carried[c2].S), ln.Carried[c2].B, ln.Carried[c2].Line);
+        for (int i = 0; i < n; i++)
+        {
+            var el = els[i];
+            ln.Spans.Add(new BeamSpan
+            {
+                I = i, Left = defs[i].A is { } A0 ? map[A0] : null, Right = defs[i].B is { } B0 ? map[B0] : null,
+                S0 = u0[i], S1 = u1[i], B = el.B, H = el.H, El = el, Z0 = za[i], Z1 = zb[i], P0 = defs[i].S0, Cos = cos[i], Sin = sin[i],
+            });
+        }
+        // pamja e shtrirë: maja e vazhduar te thyerjet, kërcim te shkallëzimet; më e larta = 0
+        double offv = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (i > 0) offv += za[i] - zb[i - 1];
+            ln.Spans[i].Off = offv;
+        }
+        double mx = ln.Spans.Max(x => x.Off);
+        if (ln.Spans.All(x => !x.Sloped)) foreach (var x in ln.Spans) x.Off = x.Z0 - ln.Z;
+        else foreach (var x in ln.Spans) x.Off -= mx;
+        foreach (var x in ln.Spans) x.Req = ReqOf(ln, x);
         // marka nga Revit: "T1-2" → "T1"
         var marks = ln.Elements.Select(e => e.Mark.Split('-')[0].Trim()).Where(m => m.Length > 0).Distinct().ToList();
         if (marks.Count == 1) ln.Mark = marks[0];
-    }
-
-    /// <summary>Largësia e elementit nga pozita s e linjës (0 kur s bie brenda tij).</summary>
-    static double Dist(BeamLine ln, Element e, double s)
-    {
-        double a = ln.SOf(e.P1), b = ln.SOf(e.P2);
-        if (a > b) (a, b) = (b, a);
-        return s < a ? a - s : s > b ? s - b : 0;
     }
 
     /// <summary>
@@ -469,13 +708,23 @@ public static class Beams
     public static List<P2> Sketch(BeamLine ln, RebarSet x)
     {
         if (BeamPart.IsStirrup(x.Part))
-            return x.Curve.Select(q => new P2(ln.VOf(q), q.Z - ln.Z)).ToList();
-        var pts = x.Curve.Select(q => (S: ln.SOf(q), Z: q.Z - ln.Z)).ToList();
+            return x.Curve.Select(q => new P2(ln.VOf(q), ln.ZRel(q))).ToList();
+        // forma e vërtetë në rrafshin vertikal të trarit, e rrotulluar që segmenti më i gjatë të jetë horizontal
+        var raw = x.Curve.Select(q => new P2(ln.PlanOf(q), q.Z)).ToList();
+        int li = Enumerable.Range(1, Math.Max(1, raw.Count - 1)).Where(i => i < raw.Count)
+                           .OrderByDescending(i => (raw[i] - raw[i - 1]).Len).DefaultIfEmpty(0).First();
+        double th = 0;
+        if (li > 0)
+        {
+            var dv = raw[li] - raw[li - 1];
+            if (dv.X < 0) dv = dv * -1;
+            if (Math.Abs(dv.Y) > 1e-6 * dv.Len) th = Math.Atan2(dv.Y, dv.X);
+        }
+        double cs = Math.Cos(-th), sn = Math.Sin(-th);
+        var pts = raw.Select(q => (S: q.X * cs - q.Y * sn, Z: q.X * sn + q.Y * cs)).ToList();
         double s0 = pts.Min(q => q.S);
-        int li = Enumerable.Range(1, Math.Max(1, pts.Count - 1)).Where(i => i < pts.Count)
-                           .OrderByDescending(i => Math.Abs(pts[i].S - pts[i - 1].S)).DefaultIfEmpty(0).First();
         double zh = pts[li].Z;
-        return pts.Select(q => new P2(q.Z - zh, q.S - s0)).ToList();
+        return pts.Select(q => new P2(Math.Round(q.Z - zh, 3), Math.Round(q.S - s0, 3))).ToList();
     }
 }
 

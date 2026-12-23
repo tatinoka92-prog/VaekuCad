@@ -976,7 +976,7 @@ public static class PlanSheet
         var all = d.Extents;
         // titulli: mbi rreshtin e kutive të kornizës, në të njëjtën lartësi për çdo kat
         double row0 = gb.MaxY + ring + bh;
-        own = new Frame(cb, Math.Max(0, all.MaxY - (cb.MaxY + ring + bh)));
+        own = new Frame(cb, Math.Max(0, all.MaxY - row0));
         // (me kornizë: tejkalimi më i madh i të gjitha kateve, i matur te kutitë e tyre, pra i njëjti për çdo kat)
         double tx = (gb.MinX + gb.MaxX) / 2, ty = frame is null ? all.MaxY + 5 : Math.Max(row0 + frame.Over, all.MaxY) + 5;
         TitleCentered(d, new P2(tx, ty), title ?? ViewTitle(fl), $"SH. 1:{sc}");
@@ -1926,7 +1926,10 @@ public static class PlanSheet
     public static Frame CommonFrame(VkProject p, IReadOnlyList<Floor> fls, int sc, Urim r)
     {
         var cb = Box.Empty; double over = 0;
-        foreach (var f in fls) { View(p, f, sc, r, null, out var own); cb.Add(own.Cb); over = Math.Max(over, own.Over); }
+        foreach (var f in fls) { View(p, f, sc, r, null, out var own); cb.Add(own.Cb); }
+        // tejkalimi mbi rreshtin e kutive matet me kornizën e përbashkët (një kat me pak elementë nuk e zgjat kornizën)
+        var fr = new Frame(cb, 0);
+        foreach (var f in fls) { View(p, f, sc, r, fr, out var own); over = Math.Max(over, own.Over); }
         return new Frame(cb, over);
     }
 

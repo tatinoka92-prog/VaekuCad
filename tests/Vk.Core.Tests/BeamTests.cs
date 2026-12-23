@@ -73,7 +73,12 @@ public class BeamTests
                     // çdo copë mbulon deri në dy hapësira ("çdo dy akse"): poshtë nga aksi te aksi i dytë (një aks i brendshëm
                     // jashtë mbivendosjeve), sipër nga mesi te mesi (dy akse brenda)
                     double lap = r.BeamLap(pcs[i].Dia, part == BeamPart.TopCont, ln.Hmax);
-                    int inner = ln.Supports.Count(s => s.S > pcs[i].A + lap / 2 + 100 && s.S < pcs[i].B - lap / 2 - 100);
+                    // te ndryshimi i lartësisë copa e pjesës së cekët hyn drejt lbd në pjesën e thellë: ankorim, jo aks i brendshëm
+                    bool Step(BeamSupport s) => ln.Spans.Any(a => a.Right == s) && ln.Spans.Any(b => b.Left == s)
+                                                && Math.Abs(ln.Spans.First(a => a.Right == s).H - ln.Spans.First(b => b.Left == s).H) >= 20;
+                    double anc = Num.Up(Eurocode.Anchorage(pcs[i].Dia, r.Fck, r.Fyk, bent: false), 50);
+                    int inner = ln.Supports.Count(s => s.S > pcs[i].A + lap / 2 + 100 && s.S < pcs[i].B - lap / 2 - 100
+                                                       && !(Step(s) && (s.Lo - pcs[i].A <= anc + 1 || pcs[i].B - s.Hi <= anc + 1)));
                     Assert.True(inner <= r.BeamPieceSpans - (part == BeamPart.BotCont ? 1 : 0), $"{ln.Where} {part}: copa {i} kalon {inner} akse");
                     if (i == 0) continue;
                     double ov = pcs[i - 1].B - pcs[i].A;
