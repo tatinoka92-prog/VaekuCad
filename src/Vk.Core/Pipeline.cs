@@ -107,7 +107,7 @@ public static class Pipeline
     /// Fletët K-M të mureve: për çdo kafaz ashensori dhe grup muresh sizmikë prerjet + pamjet; muret e bazamentit
     /// gjithmonë në NJË fletë tip (detaji, pamja tip, qoshja, tabelat për të gjitha muret).
     /// </summary>
-    public static List<Sheet> WallSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    public static List<Sheet> WallSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         PileDesign.Normalize(p);
         r = r.For(p.Info);
@@ -119,7 +119,7 @@ public static class Pipeline
                                         .OrderBy(a => a.Kind == WallKind.Core ? 0 : 1).ThenBy(a => a.Mark, NaturalComparer.Instance))
         {
             if (a.Stacks.All(s => s.Storeys.All(st => st.Bars.Count == 0))) { log.Add($"Muri {a.Mark}: pa armim – u kalua."); continue; }
-            foreach (var sh in WallSheet.Assembly(p, res, a, r, Next))
+            foreach (var sh in WallSheet.Assembly(p, res, a, r, Next, opt))
             {
                 sheets.Add(sh);
                 foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");

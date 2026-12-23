@@ -122,7 +122,7 @@ public static class LiveEdit
         }
         else if (s.Kind == WallDetailer.Kind && Has("K-M-"))
         {
-            var sheets = Pipeline.WallSheets(p, Session.Rules, Session.Log);
+            var sheets = Pipeline.WallSheets(p, Session.Rules, Session.Log, 1, Session.SheetOpt);
             Commands.DrawSheets(sheets, "K-M-", Commands.WallRowY, false);
             drawn = $"{sheets.Count} fletë K-M";
         }

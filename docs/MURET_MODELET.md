@@ -72,6 +72,7 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 | Rreth hapjes (dritare) | Në çdo faqe, në çdo anë: max(2Ø16; ½ e shufrave të ndërprera). Diagonale 2Ø12 në çdo qoshe. Të gjitha zgjaten 50Ø (≥ 600 mm) përtej skajeve. Kapëse U mbyllin buzët e hapjes. | ACI 318 11.7.5 / praktikë ✓ |
 | Dera (deri te dyshemeja) | Ndan murin në shtylla (piers). Anët e derës janë skaje të lira me element skajor dhe kapëse U. | EC8 / UB K-K-08 |
 | Arkitra (trau mbi derë) | Shufra lart dhe poshtë 2+2Ø16, të ankoruara ≥ 1.5·lbd përtej anëve. Stafa të mbyllura Ø8/10. Rrjeta anësore ≥ 0.1% në çdo faqe. | EC8 5.5.3.5 / EC2 9.7 ◦ |
+| Detaji i arkitravës (fleta e murit) | Çdo tip arkitre merr **DETAJI I ARKITRAVËS A1, A2 …** në fletën e murit: pamja 1:25 (1:50 kur 1:25 do ta zmadhonte fletën) me shufrat lart e poshtë me kthimet, anësoret, stafat e mbyllura në gjithë derën, zgjatjet l0 \| dera \| l0 dhe lartësinë e arkitrës e soletës; prerja a-a 1:25 me stafën, shufrat dhe soletën pa vija ndarëse; etiketat "(nr) nØd L=…" me pozicionet e tabelës. Arkitrat me pozicione të njëjta janë një tip (×n copë), edhe kur soleta sipër ndryshon trashësi. Etiketa "arkitra …" në pamjen e murit tregon "– detaji A1". | praktikë (Objekti D) |
 | Trau lidhës DCH | Detajim i zakonshëm vetëm kur VEd ≤ fctd·bw·d ose l/h ≥ 3. Përndryshe kafaz diagonal X, VEd ≤ 2·Asi·fyd·sinα, ≥ 4 shufra për diagonale të ngujuara si kolonë DCH, ankorim 1.5× EC2. | EC8 5.5.3.5 ◦ / ✓ |
 | Trau lidhës DCM | Llogaritet si tra DCM. Praktikë: diagonale kur l/h < 2 dhe VEd > fctd·bw·d. | ◦ |
 

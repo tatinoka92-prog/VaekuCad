@@ -363,7 +363,7 @@ public sealed class Commands
 
         Session.Log.Clear();
         Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
-        var sheets = Pipeline.WallSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.WallSheets(Session.Project!, Session.Rules, Session.Log, 1, Session.SheetOpt);
         // fletët e mureve rreshtohen mbi ato të kolonave
         DrawSheets(sheets, "K-M-", WallRowY, layouts);
         Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
@@ -667,19 +667,50 @@ public sealed class Commands
     [CommandMethod("VKFLETA")] public void SheetFormat() => Safe("VKFLETA", SheetFormatCore);
     void SheetFormatCore()
     {
-        var m = Ed.GetString(new PromptStringOptions("\nMarka e kolonës (K1; Enter = të gjitha fletët)"));
+        // Urimi: formati dhe shkallët zgjidhen me dorë për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M)
+        var m = Ed.GetString(new PromptStringOptions("\nElementi (K1, MURI 1, KAFAZI 1) ose lloji i fletës (K-K, K-M); Enter = të gjitha kolonat") { AllowSpaces = true });
         if (m.Status is not (PromptStatus.OK or PromptStatus.None)) return;
         string mark = (m.StringResult ?? "").Trim().ToUpperInvariant();
-        string? cur = mark.Length == 0 ? Session.SheetOpt.Format : Session.SheetOpt.PerMark.GetValueOrDefault(mark);
-        var f = AskFormat(mark.Length == 0 ? "\nFormati për të gjitha fletët" : $"\nFormati për {mark}", cur);
+        var o = Session.SheetOpt;
+        string? cur = mark.Length == 0 ? o.Format : o.PerMark.GetValueOrDefault(mark);
+        var f = AskFormat(mark.Length == 0 ? "\nFormati për të gjitha kolonat" : $"\nFormati për {mark}", cur);
         if (f is null) return;
-        if (mark.Length == 0) Session.SheetOpt.Format = f == "Auto" ? null : f;
-        else if (f == "Auto") Session.SheetOpt.PerMark.Remove(mark);
-        else Session.SheetOpt.PerMark[mark] = f;
-        var sc = Ed.GetKeywords(new PromptKeywordOptions("\nShkalla e prerjeve [Auto/10/20/25]", "Auto 10 20 25") { AllowNone = true });
-        if (sc.Status == PromptStatus.OK) Session.SheetOpt.SectionScale = sc.StringResult == "Auto" ? null : int.Parse(sc.StringResult);
+        int? curV = mark.Length == 0 ? o.ViewScale : o.ViewPerMark.TryGetValue(mark, out var cv) ? cv : null;
+        int? curS = mark.Length == 0 ? o.SectionScale : o.SectionPerMark.TryGetValue(mark, out var cs) ? cs : null;
+        int? view = AskScale("\nShkalla e pamjes", SheetOptions.ViewScales, curV);
+        if (view is -1) return;
+        int? sec = AskScale("\nShkalla e prerjeve", SheetOptions.SectionScales, curS);
+        if (sec is -1) return;
+        var err = o.Set(mark, f, view, sec);
+        if (err is not null) { Ed.WriteMessage($"\n{err}\n"); return; }
         SaveSheetOpt();
-        Ed.WriteMessage($"\nFormati u ruajt{(Session.SheetOptPath is null ? "" : " në vk_fletet.json")}. Rigjenero me VKKOLONA.\n");
+        Ed.WriteMessage($"\nU ruajt{(Session.SheetOptPath is null ? "" : " në vk_fletet.json")}:\n{SheetOptText()}\nRigjenero me VKKOLONA / VKMURET.\n");
+    }
+
+    /// <summary>Pyet për një shkallë (Auto = 0); kthen −1 kur anulohet.</summary>
+    static int? AskScale(string msg, int[] allowed, int? current)
+    {
+        var names = new[] { "Auto" }.Concat(allowed.Select(x => x.ToString())).ToArray();
+        var o = new PromptKeywordOptions($"{msg} [{string.Join("/", names)}]", string.Join(" ", names)) { AllowNone = true };
+        o.Keywords.Default = current is int c && allowed.Contains(c) ? c.ToString() : "Auto";
+        var r = Ed.GetKeywords(o);
+        string k = r.Status == PromptStatus.None ? o.Keywords.Default : r.Status == PromptStatus.OK ? r.StringResult : "";
+        if (k.Length == 0) return -1;
+        return k == "Auto" ? 0 : int.Parse(k);
+    }
+
+    /// <summary>Zgjedhjet me dorë të fletëve, një rresht për çdo element.</summary>
+    internal static string SheetOptText()
+    {
+        var o = Session.SheetOpt;
+        var keys = o.PerMark.Keys.Concat(o.ViewPerMark.Keys).Concat(o.SectionPerMark.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(k => k, NaturalComparer.Instance).ToList();
+        var sb = new System.Text.StringBuilder();
+        string Line(string k, string? f, int? v, int? s) => $"  {k}: {f ?? "Auto"}, pamja {(v is int a ? $"1:{a}" : "Auto")}, prerjet {(s is int b ? $"1:{b}" : "Auto")}";
+        sb.AppendLine(Line("të gjitha kolonat", o.Format, o.ViewScale, o.SectionScale));
+        foreach (var k in keys)
+            sb.AppendLine(Line(k, o.PerMark.GetValueOrDefault(k), o.ViewPerMark.TryGetValue(k, out var v) ? v : null, o.SectionPerMark.TryGetValue(k, out var s) ? s : null));
+        return sb.ToString().TrimEnd();
     }
 
     // ================================================================= ndihmëse

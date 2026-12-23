@@ -44,5 +44,10 @@ public class ExampleFilesTests
         Assert.Equal(Formats.A2, o.FormatFor("K1"));
         Assert.Equal(Formats.A1V, o.FormatFor("K3"));
         Assert.Equal(10, o.SectionScale);
+        // shkallët dhe formati për një element ose lloj flete
+        Assert.Equal(75, o.ViewFor("K-K", "K3"));
+        Assert.Null(o.ViewFor("K-M", "MURI 1"));
+        Assert.Equal(Formats.A1V, o.FormatFor("K-M", "MURI 1", "KAFAZI 1"));
+        Assert.Equal(20, o.SectionFor("K-M", "KAFAZI 1"));
     }
 }

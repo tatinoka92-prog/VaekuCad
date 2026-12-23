@@ -210,6 +210,15 @@ public static class McpCatalog
                         ("values", "object", "Field values to try (keys as returned without values)."),
                         ("apply", "boolean", "Save the values and redraw the sheets (default false = only try)."),
                         ("reset", "boolean", "Remove the element's manual overrides (back to the plugin).") }, new[] { "element" })),
+        new Tool("set_sheet",
+            "Choose the sheet format and the drawing scales by hand for one element or a whole sheet type (Urim sometimes picks them " +
+            "himself): mark = column mark (K1), wall or core (MURI 1, KAFAZI 1) or a sheet type (K-K, K-M); empty mark = all columns. " +
+            "Auto / 0 removes the choice. The choice is saved in vk_fletet.json and used the next time the sheets are drawn " +
+            "(draw_columns, draw_walls). A choice that does not fit is reported as a sheet warning. Returns the saved choices.",
+            Obj(("mark", "string", "Element mark or sheet type (K-K, K-M); empty = all columns."),
+                ("format", "string", "Auto, A3V, A2, A1V, A0V, A3, A2H, A1, A0."),
+                ("view_scale", "integer", "Elevation scale: 50, 75 or 100; 0 = automatic."),
+                ("section_scale", "integer", "Section scale: 10, 20 or 25; 0 = automatic."))),
         new Tool("get_rules", "Current reinforcement rules (Urim's settings: concrete, steel, ductility class, covers, diameters…) as JSON.",
             Obj(), true),
         new Tool("set_rules",

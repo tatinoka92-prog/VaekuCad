@@ -65,17 +65,18 @@ public static class ColumnSheet
         var notes = Notes(p, g, r);
         string where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
 
-        var forced = opt.FormatFor(g.Mark);
+        var forced = opt.FormatFor("K-K", g.Mark);
+        int? viewForced = opt.ViewFor("K-K", g.Mark), secForced = opt.SectionFor("K-K", g.Mark);
         // Urimi: pamja mbetet në shkallën e vet (1:50) dhe përcakton madhësinë e fletës – më shumë kate, fletë më e madhe;
         // më pak kate, fletë më e vogël (A3V → A2 → A1V → A0V). 1:75 vetëm kur 1:50 nuk nxë as në A0V, 1:100 vetëm në A0V.
         var fmts = forced is not null ? new[] { forced } : Formats.VER;
-        int[] SecFor(int es) => opt.SectionScale is int fs ? new[] { fs } : es == 100 ? new[] { 25 } : new[] { 20, 25 };
+        int[] SecFor(int es) => secForced is int fs ? new[] { fs } : es == 100 ? new[] { 25 } : new[] { 20, 25 };
         // pamja në gjithë lartësinë (ELEMENTI djathtas) para ELEMENTI poshtë pamjes
         // mënyrat: 2 = ELEMENTI poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj (lë më shumë vend për
         // prerjet, një për çdo kat); 0 = ELEMENTI djathtas mbi rreshtin përmbledhja | VENDNDODHJA; 1 = ELEMENTI poshtë pamjes.
         // Gjerësia e VENDNDODHJES është fikse për formatin, që blloqet të rrinë në të njëjtin vend në çdo fletë.
-        var tries = new[] { 50, 75, 100 }
-            .SelectMany(es => fmts.Where(f => es < 100 || f.Name == Formats.A0V.Name || forced is not null)
+        var tries = (viewForced is int vf ? new[] { vf } : new[] { 50, 75, 100 })
+            .SelectMany(es => fmts.Where(f => es < 100 || f.Name == Formats.A0V.Name || forced is not null || viewForced is not null)
                 .SelectMany(f => SecFor(es).SelectMany(sc => new[] { 0, 1 }.SelectMany(ti => new[] { 2, 0, 1 }.Select(mode => (f, mode, es, sc, ti))))))
             .ToArray();
         Sheet? sheet = null;
@@ -106,7 +107,8 @@ public static class ColumnSheet
             sheet.Warnings.Clear();
             sheet.Warnings.Add($"{fmt.Name} 1:{es}/1:{sc}: {why}");
         }
-        if (forced is not null) sheet!.Warnings.Insert(0, $"Formati i zgjedhur {forced.Name} nuk e nxë përmbajtjen – zgjidh një format më të madh.");
+        if (forced is not null || viewForced is not null)
+            sheet!.Warnings.Insert(0, $"Zgjedhja me dorë ({(forced is not null ? forced.Name : "")}{(viewForced is int v0 ? $" 1:{v0}" : "")}) nuk e nxë përmbajtjen – zgjidh një format më të madh ose shkallë tjetër.");
         else sheet!.Warnings.Insert(0, "Përmbajtja nuk nxë as në A0 vertikal – kontrollo fletën.");
         return sheet;
     }

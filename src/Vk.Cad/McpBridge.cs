@@ -85,6 +85,7 @@ public static class McpBridge
                 "sheet_image" => SheetImage(doc, a),
                 "set_column_rebar" => SetColumnRebar(a),
                 "edit_rebar" => EditRebar(a),
+                "set_sheet" => SetSheet(a),
                 "get_rules" => McpProtocol.Text(JsonSerializer.Serialize(Session.Rules, VkJson.Options)),
                 "set_rules" => SetRules(a),
                 "run_command" => RunCommand(doc, a),
@@ -271,12 +272,23 @@ public static class McpBridge
         return McpProtocol.Text(sb + TakeLog());
     }
 
+    static JsonObject SetSheet(JsonObject a)
+    {
+        string mark = McpProtocol.Str(a, "mark") ?? "";
+        int? view = a["view_scale"] is null ? null : McpProtocol.Int(a, "view_scale", 0);
+        int? sec = a["section_scale"] is null ? null : McpProtocol.Int(a, "section_scale", 0);
+        var err = Session.SheetOpt.Set(mark, McpProtocol.Str(a, "format"), view, sec);
+        if (err is not null) return McpProtocol.Text(err, true);
+        Commands.SaveSheetOpt();
+        return McpProtocol.Text("U ruajt. Zgjedhjet me dorë:\n" + Commands.SheetOptText() + "\nRivizato fletët (draw_columns / draw_walls).");
+    }
+
     static JsonObject DrawWalls(JsonObject a)
     {
         if (Session.Project is null) return NeedProject();
         if (!Session.Project.Of(Cat.Wall).Any()) return McpProtocol.Text("Projekti nuk ka mure.");
         Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
-        var sheets = Pipeline.WallSheets(Session.Project, Session.Rules, Session.Log);
+        var sheets = Pipeline.WallSheets(Session.Project, Session.Rules, Session.Log, 1, Session.SheetOpt);
         Commands.DrawSheets(sheets, "K-M-", Commands.WallRowY, McpProtocol.Bool(a, "layouts", false));
         Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
         var walls = Session.Checks.Where(c => c.Cat == Cat.Wall).ToList();

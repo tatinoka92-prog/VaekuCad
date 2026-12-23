@@ -9,12 +9,73 @@ public sealed class SheetOptions
     public string? Format { get; set; }
     /// <summary>Shkalla e prerjeve (10, 20, 25); null = automatike.</summary>
     public int? SectionScale { get; set; }
+    /// <summary>Shkalla e pamjes (kolonat/muret 50, 75, 100); null = automatike (fleta më e vogël që e nxë).</summary>
+    public int? ViewScale { get; set; }
+    /// <summary>
+    /// Formati për një element ("K1" → "A1V", "KAFAZI 1" → "A1V") ose për një lloj flete ("K-M" → "A1V"). Formati, shkallët
+    /// <see cref="Format"/>, <see cref="ViewScale"/>, <see cref="SectionScale"/> pa markë vlejnë vetëm për kolonat (K-K).
+    /// </summary>
     public Dictionary<string, string> PerMark { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Shkalla e pamjes për një element ose lloj flete (si <see cref="PerMark"/>).</summary>
+    public Dictionary<string, int> ViewPerMark { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Shkalla e prerjeve për një element ose lloj flete (si <see cref="PerMark"/>).</summary>
+    public Dictionary<string, int> SectionPerMark { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static SheetOptions Auto { get; } = new();
 
     public SheetFormat? FormatFor(string mark) =>
         Parse(PerMark.TryGetValue(mark, out var f) ? f : Format);
+
+    /// <summary>
+    /// Zgjedhja me dorë për elementin: markat me radhë (p.sh. muri, pastaj kafazi), pastaj lloji i fletës ("K-M").
+    /// Për kolonat (K-K) vlejnë edhe zgjedhjet pa markë.
+    /// </summary>
+    public SheetFormat? FormatFor(string sheet, params string[] marks)
+    {
+        foreach (var m in marks.Append(sheet)) if (m.Length > 0 && PerMark.TryGetValue(m, out var f)) return Parse(f);
+        return sheet == "K-K" ? Parse(Format) : null;
+    }
+    public int? ViewFor(string sheet, params string[] marks) => Pick(ViewPerMark, sheet, marks) ?? (sheet == "K-K" ? ViewScale : null);
+    public int? SectionFor(string sheet, params string[] marks) => Pick(SectionPerMark, sheet, marks) ?? (sheet == "K-K" ? SectionScale : null);
+    static int? Pick(Dictionary<string, int> d, string sheet, string[] marks)
+    {
+        foreach (var m in marks.Append(sheet)) if (m.Length > 0 && d.TryGetValue(m, out var v) && v > 0) return v;
+        return null;
+    }
+
+    /// <summary>
+    /// Vendos zgjedhjen për një markë ose lloj flete (bosh = të gjitha kolonat). "Auto" / 0 / null fshin zgjedhjen.
+    /// Kthen gabimin kur formati ose shkalla nuk njihen.
+    /// </summary>
+    public string? Set(string? key, string? format, int? view, int? section)
+    {
+        key = (key ?? "").Trim();
+        if (format is not null)
+        {
+            var name = Names.FirstOrDefault(n => n.Equals(format.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (name is null && Parse(format) is null) return $"Format i panjohur: {format}. Të mundshmit: {string.Join(", ", Names)}.";
+            name ??= Parse(format)!.Name;
+            bool auto = name == "Auto";
+            if (key.Length == 0) Format = auto ? null : name;
+            else if (auto) PerMark.Remove(key); else PerMark[key] = name;
+        }
+        if (view is int v)
+        {
+            if (v != 0 && !ViewScales.Contains(v)) return $"Shkalla e pamjes 1:{v} nuk lejohet (1:{string.Join(", 1:", ViewScales)}).";
+            if (key.Length == 0) ViewScale = v == 0 ? null : v;
+            else if (v == 0) ViewPerMark.Remove(key); else ViewPerMark[key] = v;
+        }
+        if (section is int c)
+        {
+            if (c != 0 && !SectionScales.Contains(c)) return $"Shkalla e prerjeve 1:{c} nuk lejohet (1:{string.Join(", 1:", SectionScales)}).";
+            if (key.Length == 0) SectionScale = c == 0 ? null : c;
+            else if (c == 0) SectionPerMark.Remove(key); else SectionPerMark[key] = c;
+        }
+        return null;
+    }
+
+    public static readonly int[] ViewScales = { 50, 75, 100 };
+    public static readonly int[] SectionScales = { 10, 20, 25 };
 
     public static SheetFormat? Parse(string? name) =>
         (name ?? "").Trim().ToUpperInvariant().Replace(" ", "").Replace("VERTIKAL", "V").Replace("HORIZONTAL", "H") switch
