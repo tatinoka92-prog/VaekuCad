@@ -354,7 +354,7 @@ public static class Checker
                 bars.Count(b => Math.Abs(b.At.Y - vmin) <= tol), bars.Count(b => Math.Abs(b.At.Y - vmax) <= tol),
                 bars.Count(b => Math.Abs(b.At.X - umin) <= tol), bars.Count(b => Math.Abs(b.At.X - umax) <= tol),
             };
-            ec.Lines.Add(new("Shufra në çdo faqe", "EC8 5.4.3.2.2(8)", faces.Min().ToString(), $"≥ {r.MinBarsPerFace}",
+            ec.Lines.Add(new("Shufra në çdo faqe", "EC8 5.4.3.2.2(2)P", faces.Min().ToString(), $"≥ {r.MinBarsPerFace}",
                 faces.Min() >= r.MinBarsPerFace, "shto një shufër në mes të faqes"));
         }
         else if (sec.Kind is ShapeKind.Circle or ShapeKind.Oval)
@@ -930,7 +930,7 @@ public static class Checker
             if (crit) { if (g / lim > critGap / critLim) { critGap = g; critLim = lim; } }
             else if (g / lim > normGap / normLim) { normGap = g; normLim = lim; }
         }
-        string cref = r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(12c)" : "EC8 5.4.3.2.2(11c)";
+        string cref = r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(12)b" : "EC8 5.4.3.2.2(11)a";
         ec.Lines.Add(new($"Hapi i stafave në zonën kritike (lcr = {lcr:0}{(all ? ", gjithë kolona" : "")})", cref,
             $"{critGap:0} mm", $"≤ {critLim:0} mm", critGap <= critLim + 5, $"stafa Ø{dst}/{Num.Down(critLim, 25) / 10:0.#} në zonat kritike"));
         if (!all)
@@ -987,7 +987,7 @@ public static class Checker
             double sp = SpacingOf(low[0]) / st.CosTheta;   // kolona e pjerrët: sipas boshtit
             double w = SectionDesign.OmegaWd(st.Sec, hs, dst, sp, cover, r);
             double wmin = i == 0 ? ColumnDesign.OmegaMin(r.Class) : 0.08;
-            ec.Lines.Add(new("ωwd në zonën kritike", r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(8)" : "EC8 5.4.3.2.2(8)", $"{w:0.000}", $"≥ {wmin:0.00}",
+            ec.Lines.Add(new("ωwd në zonën kritike", r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(10)" : "EC8 5.4.3.2.2(9)", $"{w:0.000}", $"≥ {wmin:0.00}",
                 w >= wmin - 1e-4, "ul hapin e stafave ose shto stafa të brendshme"));
             // kushti i plotë me νd nga MIDAS (jo për çelik–beton: EN 1998-1 7.6, si te ColumnDetailer)
             if (st.Col.Req is { NEd: > 0 } nq && bars.Count > 0 && st.Sec.Steel is null)
@@ -1303,6 +1303,14 @@ public static class Checker
             double tg = Enumerable.Range(1, legV.Count - 1).Max(k => legV[k] - legV[k - 1]), tLim = Math.Min(0.75 * d, 600);
             ec.Lines.Add(new($"Largësia tërthore e degëve të stafave ({legV.Count} degë)", "EC2 9.2.2(8)", $"{tg:0} mm", $"≤ {tLim:0} mm", tg <= tLim + 5,
                 "shto stafë të brendshme (më shumë degë)"));
+        }
+        // EC2 9.2.2(5): stafat më të pakta, te vendi me më pak këmbë dhe hapin më të madh
+        var perPlace = spSt.Where(x => x.Part == BeamPart.Stirrup).SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => Math.Round(ln.SOf(Centroid(x.Curve, x.Offset(k))) / 10)))
+                           .GroupBy(x => x).Select(g => 2 * g.Count()).ToList();
+        if (perPlace.Count > 1 && Math.Max(cg, ng) > 0)
+        {
+            double rw = perPlace.Min() * Urim.Area(dst) / (Math.Max(cg, ng) * sp.B), rmin = Eurocode.RhoWMin(r.Fck, r.Fyk);
+            ec.Lines.Add(new("ρw = Asw/(s·bw)", "EC2 9.2.2(5)", $"{100 * rw:0.000}%", $"≥ {100 * rmin:0.000}%", rw >= rmin - 1e-6, "ul hapin e stafave në mes ose shto këmbë"));
         }
         if (q is { Known: true, Shear: > 0 })
         {

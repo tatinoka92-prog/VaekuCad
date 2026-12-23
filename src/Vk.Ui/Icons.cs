@@ -14,7 +14,7 @@ public static class Icons
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
         Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Joist = "joist", Plan = "plan",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
-        Library = "library",
+        Library = "library", Rules = "rules",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
     static readonly Dictionary<(string, int), ImageSource> Cache = new();
@@ -195,6 +195,17 @@ public static class Icons
                 dc.DrawRectangle(null, P(Steel, 1.8), new Rect(12.5, 8, 11, 15));
                 dc.DrawLine(thin, new Point(13, 8.5), new Point(17, 12.5));
                 dc.DrawLine(thin, new Point(15, 7.8), new Point(18.5, 11.3));
+                break;
+            case Rules:
+                // lista e rregullave me shenjën e kontrollit
+                dc.DrawRectangle(Brushes.White, P(Ink, 1.2), new Rect(5, 2, 22, 28));
+                for (int i = 0; i < 3; i++)
+                {
+                    double y = 8 + i * 8;
+                    dc.DrawGeometry(null, P(i == 2 ? Steel : Ok, 1.8), i == 2 ? Geo(false, (9, y - 2), (13, y + 2)) : Geo(false, (8.5, y), (10.3, y + 2), (13.5, y - 2.5)));
+                    if (i == 2) dc.DrawGeometry(null, P(Steel, 1.8), Geo(false, (13, y - 2), (9, y + 2)));
+                    dc.DrawLine(P(ConcreteDark, 1.4), new Point(16.5, y), new Point(24, y));
+                }
                 break;
             case Format:
                 dc.DrawRectangle(Brushes.White, P(Ink, 1.0), new Rect(3, 9, 15, 21));

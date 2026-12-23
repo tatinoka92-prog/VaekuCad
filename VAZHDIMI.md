@@ -210,6 +210,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
 
 - Rregullat janë te `src/Vk.Core/Rules/`:
   - `Urim.cs` (parametrat, mund të mbishkruhen me `vk_rregullat.json`);
+  - `RuleBookItems.cs` (libri i rregullave që sheh Urimi: çdo veti e re e `Urim` futet këtu, përndryshe `RuleBookTests` dështon), `RuleField.cs`, `RuleStore.cs` (studio ← projekti); dritarja `src/Vk.Ui/RulesWindow.cs`, fleta `Drawing/RuleSheet.cs`;
   - `ColumnDesign.cs`, `SectionDesign.cs`, `ColumnDetailer.cs`;
   - `Capacity.cs` (MRc, MRb, VEd, nyjet).
 - Kontrolli është te `src/Vk.Core/Checks/Checker.cs`. Fletët janë te `src/Vk.Core/Drawing/ColumnSheet.cs` dhe `Blocks.cs`.

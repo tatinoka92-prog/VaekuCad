@@ -8,7 +8,7 @@ namespace Vk.Studio;
 
 /// <summary>
 /// Hyrja e Vaeku Studio. Argumentet (të gjitha me dëshirë): vk_cad.json, --revit skedari, --midas dosja raw, --demo [lloji],
-/// --biblioteka (vetëm biblioteka e armimit), --prova dosja (prova e pakontrolluar: demo, pamjet PNG dhe eksportet; kodi i daljes 0 = në rregull).
+/// --biblioteka (hap edhe bibliotekën e armimit), --rregullat (hap edhe rregullat konstruktive), --prova dosja (prova e pakontrolluar: demo, pamjet PNG dhe eksportet; kodi i daljes 0 = në rregull).
 /// </summary>
 static class Program
 {
@@ -49,17 +49,18 @@ static class Program
         w.Loaded += (_, _) =>
         {
             if (a.Library) Vk.Ui.LibraryWindow.Show();
+            if (a.Rules) Vk.Ui.RulesWindow.Show();
             if (a.Demo is { } d) w.OpenDemo(d);
             else if (a.Revit is not null || a.Midas is not null) w.Open(a.Revit, a.Midas);
         };
         return app.Run(w);
     }
 
-    sealed record Args(string? Revit, string? Midas, string? Demo, string? Prova, bool Library)
+    sealed record Args(string? Revit, string? Midas, string? Demo, string? Prova, bool Library, bool Rules)
     {
         public static Args Parse(string[] v)
         {
-            string? revit = null, midas = null, demo = null, prova = null; bool lib = false;
+            string? revit = null, midas = null, demo = null, prova = null; bool lib = false, rules = false;
             for (int i = 0; i < v.Length; i++)
             {
                 string? Next() => i + 1 < v.Length && !v[i + 1].StartsWith("--") ? v[++i] : null;
@@ -69,11 +70,12 @@ static class Program
                     case "--midas": midas = Next(); break;
                     case "--demo": demo = Next() ?? "Demo"; break;
                     case "--biblioteka": lib = true; break;
+                    case "--rregullat": rules = true; break;
                     case "--prova": prova = Next() ?? Path.Combine(Path.GetTempPath(), "VaekuStudio_prova"); break;
                     default: if (v[i].EndsWith(".json", StringComparison.OrdinalIgnoreCase)) revit = v[i]; break;
                 }
             }
-            return new Args(revit, midas, demo, prova, lib);
+            return new Args(revit, midas, demo, prova, lib, rules);
         }
     }
 }

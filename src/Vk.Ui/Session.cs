@@ -29,6 +29,12 @@ static class Session
     public static readonly object Gate = new();
 
     public static string? ManualPath => Folder is null ? null : Path.Combine(Folder, "vk_manual.json");
+    /// <summary>Rregullat e projektit, pranë vk_cad.json; null te demoja.</summary>
+    public static string? RulesPath => Folder is null ? null : Path.Combine(Folder, RuleStore.FileName);
+    /// <summary>Rregullat e studios, për çdo projekt të këtij kompjuteri (%APPDATA%\VAEKU\vk_rregullat.json).</summary>
+    public static string StudioRulesPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VAEKU", RuleStore.FileName);
+    /// <summary>U hap një projekt ose ndryshuan rregullat, dhe projekti u armua (thirret në fillin që e bëri).</summary>
+    public static event Action? RulesChanged;
     public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
 
     /// <summary>Ngarkon projektin nga Revit (vk_cad.json) dhe/ose MIDAS (dosja raw) dhe e përgatit.</summary>
@@ -59,14 +65,42 @@ static class Session
     {
         lock (Gate)
         {
-            var rulesFile = Folder is null ? null : Path.Combine(Folder, "vk_rregullat.json");
-            Rules = Urim.LoadOrDefault(rulesFile);
+            Rules = RuleStore.Load(StudioRulesPath, RulesPath);
             Manual = ManualFile.Load(ManualPath);
             SheetOpt = LoadSheetOpt();
             if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
             Pipeline.Detail(Project!, Rules, Log, Manual);
             Checks = Pipeline.Check(Project!, Rules, Log);
         }
+        RulesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Zbaton rregullat te projekti i hapur: i ruan pranë tij (demoja: vetëm në këtë sesion), e riarmon dhe e rikontrollon. Kur
+    /// armimi dështon, rregullat dhe skedari mbeten si ishin.
+    /// </summary>
+    public static void ApplyRules(Urim rules)
+    {
+        lock (Gate)
+        {
+            if (Project is null) throw new InvalidOperationException("Asnjë projekt i hapur.");
+            var before = Rules;
+            try
+            {
+                Rules = rules;
+                Pipeline.Detail(Project, Rules, Log, Manual);
+                Checks = Pipeline.Check(Project, Rules, Log);
+                if (RulesPath is { } file) RuleStore.Save(file, rules, RuleStore.Load(StudioRulesPath));
+            }
+            catch
+            {
+                Rules = before;
+                Pipeline.Detail(Project, Rules, Log, Manual);
+                Checks = Pipeline.Check(Project, Rules, Log);
+                throw;
+            }
+        }
+        RulesChanged?.Invoke();
     }
 
     public static SheetOptions LoadSheetOpt()

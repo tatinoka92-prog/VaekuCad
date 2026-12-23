@@ -149,16 +149,18 @@ public sealed class LibraryWindow : Window
 
     UIElement Middle()
     {
-        var g = new Grid();
-        g.Children.Add(_sheet);
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 10, 0) };
+        // butonat kanë shiritin e tyre sipër fletës, që të mos mbulojnë titujt kur figura zmadhohet
+        var g = new DockPanel();
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 10, 8) };
         void B(string s, string tip, Action go) { var b = Ui.Flat(s); b.ToolTip = tip; b.Margin = new Thickness(4, 0, 0, 0); b.Click += (_, _) => go(); tools.Children.Add(b); }
         B("−", "Zvogëlo", () => _sheet.ZoomBy(1 / 1.25));
         B("+", "Zmadho (ose rrota e miut)", () => _sheet.ZoomBy(1.25));
         B("Figura", "Zmadho figurën", () => { if (_sheet.Scene?.Boxes.TryGetValue("figura", out var b) == true) _sheet.FitBox(b); });
         B("Llogaritja", "Zmadho llogaritjen", () => { if (_sheet.Scene?.Boxes.TryGetValue("llogaritja", out var b) == true) _sheet.FitBox(b); });
         B("Gjithë fleta", "Përshtat fletën (ose dy klikime)", () => _sheet.Fit());
+        DockPanel.SetDock(tools, Dock.Top);
         g.Children.Add(tools);
+        g.Children.Add(_sheet);
         return g;
     }
 

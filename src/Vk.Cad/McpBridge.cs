@@ -601,12 +601,14 @@ public static class McpBridge
     static JsonObject SetRules(JsonObject a)
     {
         if (a["rules"] is not JsonObject patch) return McpProtocol.Text("Jep rules si objekt JSON.", true);
-        string? file = Session.Folder is null ? null : Path.Combine(Session.Folder, "vk_rregullat.json");
-        var cur = file is not null && File.Exists(file)
-            ? JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? new JsonObject()
-            : file is not null ? new JsonObject()
-            : JsonNode.Parse(JsonSerializer.Serialize(Session.Rules, VkJson.Options)) as JsonObject ?? new JsonObject();
-        foreach (var kv in patch) cur[kv.Key] = kv.Value?.DeepClone();
+        string? file = Session.RulesPath;
+        var cur = file is not null ? Vk.Core.Rules.RuleStore.Read(file) : JsonNode.Parse(JsonSerializer.Serialize(Session.Rules, VkJson.Options)) as JsonObject ?? new JsonObject();
+        foreach (var kv in patch)
+        {
+            // "LapFactor" dhe "lapFactor" janë e njëjta fushë
+            if (cur.Select(x => x.Key).FirstOrDefault(k => k.Equals(kv.Key, StringComparison.OrdinalIgnoreCase)) is { } old) cur.Remove(old);
+            cur[kv.Key] = kv.Value?.DeepClone();
+        }
         var rules = JsonSerializer.Deserialize<Urim>(cur.ToJsonString(), VkJson.Options)
                     ?? throw new InvalidOperationException("rregullat nuk lexohen");
         if (file is not null)
@@ -616,10 +618,8 @@ public static class McpBridge
             Session.Rules = rules;
             return McpProtocol.Text($"Rregullat u ruajtën te {file}.");
         }
-        Session.Rules = rules;
-        if (Session.Project is null) return McpProtocol.Text("Rregullat u ndryshuan (vetëm në këtë sesion).");
-        Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
-        Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
+        if (Session.Project is null) { Session.Rules = rules; return McpProtocol.Text("Rregullat u ndryshuan (vetëm në këtë sesion)."); }
+        Session.ApplyRules(rules);
         return McpProtocol.Text("Rregullat u ndryshuan për këtë sesion (projekt demo, pa dosje) dhe projekti u rikontrollua.\n" +
                                 Commands.InfoText().Trim('\n') + TakeLog());
     }

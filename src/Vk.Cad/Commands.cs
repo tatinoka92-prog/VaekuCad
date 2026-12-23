@@ -140,6 +140,7 @@ public sealed class Commands
             "\n  VKPROVA      vetëprova: armimi, kontrolli dhe të gjitha fletët pa vizatuar; raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt" +
             "\n  VKSTUDIO     hap Vaeku Studio, programin më vete (dritaret e armimit, eksporti DWG / DXF / PDF)" +
             "\n  VKBIBLIOTEKA biblioteka e stafave dhe hekurave: figura, ku përdoret, si vendoset, llogaritja EC2/EC8 me vlerat e tua" +
+            "\n  VKRREGULLAT  rregullat konstruktive EC2/EC8 dhe të studios: vlera, neni, cilat elemente nuk i plotësojnë; vlerat ndryshohen dhe projekti riarmohet" +
             "\n  VKSTIL / VKINFO / VKRIBBON\n");
     }
 
@@ -161,6 +162,9 @@ public sealed class Commands
 
     /// <summary>Biblioteka e stafave dhe hekurave (LibraryWindow): modelet, vendosja dhe llogaritja. Nuk i duhet projekt.</summary>
     [CommandMethod("VKBIBLIOTEKA")] public void Library() => Safe("VKBIBLIOTEKA", () => LibraryWindow.Show());
+
+    /// <summary>Rregullat konstruktive (RulesWindow): libri EC2/EC8 me vlerat e studios që ndryshohen. Nuk i duhet projekt.</summary>
+    [CommandMethod("VKRREGULLAT")] public void Rules() => Safe("VKRREGULLAT", () => RulesWindow.Show());
 
     [CommandMethod("VKSTIL")] public void Style() => Safe("VKSTIL", StyleCore);
     void StyleCore()

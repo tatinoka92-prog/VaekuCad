@@ -9,13 +9,14 @@ namespace Vk.Core.Drawing;
 public static class SheetRows
 {
     public const double Columns = 0, Walls = 1400, Beams = 2800, Plans = 4200, Slabs = 5600,
-                        Stairs = 7000, Ramps = 8000, Pools = 9000, Joists = 10000, Library = 12000;
+                        Stairs = 7000, Ramps = 8000, Pools = 9000, Joists = 10000, Rules = 11000, Library = 12000;
     public const double Gap = 50;
 
     /// <summary>Rreshti sipas prefiksit të kodit (K-K-, K-M- …); i panjohuri bie mbi të gjithë.</summary>
     public static double Of(string prefix) => prefix.ToUpperInvariant() switch
     {
         "K-K-" => Columns,
+        "K-RR-" => Rules,
         "K-M-" => Walls,
         "K-B-" => Beams,
         "K-SP-" or "K-KP-" => Plans,
@@ -25,7 +26,7 @@ public static class SheetRows
         "K-PI-" => Pools,
         "K-ST-" => Joists,
         "K-BIB-" => Library,
-        _ => 11000,
+        _ => 20000,
     };
 }
 

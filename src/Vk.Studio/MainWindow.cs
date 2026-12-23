@@ -63,6 +63,8 @@ sealed class MainWindow : Window
         Lights();
         _timer.Tick += (_, _) => Lights();
         _timer.Start();
+        // rregullat e reja e riarmojnë projektin: kartat tregojnë kontrollin e ri
+        Session.RulesChanged += () => Dispatcher.BeginInvoke(() => { if (!_busy && !_closing) ShowProject(); });
         Closing += (_, e) =>
         {
             // dritarja e armimit pyet vetë për ndryshimet e paruajtura; pastaj mbyllet edhe ballina
@@ -173,6 +175,7 @@ sealed class MainWindow : Window
         _sources.Children.Add(demo);
         _tools.Children.Add(Ui.T("MJETET", 11, true, Ui.Sub, new Thickness(4, 12, 0, 8)));
         _tools.Children.Add(Wide(Icons.Library, "Biblioteka e armimit", $"{Vk.Core.Library.LibCatalog.All.Count} modele stafash dhe hekurash: ku, si vendosen, si llogariten", () => LibraryWindow.Show()));
+        _tools.Children.Add(Wide(Icons.Rules, "Rregullat konstruktive", $"{Vk.Core.Rules.RuleBook.All.Count} rregulla EC2/EC8 dhe të studios; vlerat i ndryshon vetë", () => RulesWindow.Show()));
     }
 
     void FillRecents()

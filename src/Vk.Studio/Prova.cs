@@ -113,6 +113,42 @@ static class Prova
                     rep.AppendLine(text);
                     if (text.Contains("nuk dolën") || !File.Exists(file)) Fail("eksporti i bibliotekës " + ext);
                 }
+                // rregullat: te demo e kolonave ndryshohet një vlerë, zbatohet dhe projekti riarmohet (skedari i studios nuk preket)
+                step = "rregullat";
+                if (!await w.DemoCore("Demo")) Fail("demo për rregullat");
+                var rw = RulesWindow.Show("RK-11");
+                Fix(rw, 1480, 900);
+                async Task Rule(string tag)
+                {
+                    step = "rregullat " + tag;
+                    if (!await Until(() => rw.Idle, 60)) Fail($"rregullat {tag}: nuk mbaroi për 60 s");
+                    await Settle();
+                    Shot(rw, "06_rregullat_" + tag);
+                    rep.AppendLine($"rregullat {tag}: {rw.Id} {rw.ValueText} {rw.BadText} | {rw.StatusText}");
+                }
+                await Rule("kolonat");
+                if (rw.Set("StirrupNormalMax", "15") is { } err) Fail("rregullat: 15 cm nuk u pranua: " + err);
+                if (rw.Set("ColumnBarMaxSpacing", "abc") is null) Fail("rregullat: teksti \"abc\" u pranua si numër");
+                if (rw.ChangedCount != 1) Fail($"rregullat: {rw.ChangedCount} ndryshime, duhej 1");
+                await rw.ApplyCore();
+                await Rule("zbatuar");
+                if (Math.Abs(Session.Rules.StirrupNormalMax - 150) > 1e-6 || rw.ChangedCount != 0) Fail("rregullat: vlera e re nuk u zbatua te projekti");
+                if (Session.Checks.Count == 0) Fail("rregullat: projekti nuk u rikontrollua");
+                rw.Set("StirrupHookFactor", "5");
+                rw.Find("grepi");
+                await Rule("jashte_normes");
+                if (rw.Id != "RH-07" || rw.BadText.Length == 0) Fail($"rregullat: grepi 5Ø duhej të dilte jashtë normës ({rw.Id} {rw.BadText})");
+                rw.CloseNow();
+                foreach (var ext in new[] { "dwg", "dxf", "pdf" })
+                {
+                    step = "eksporti i rregullave " + ext;
+                    var file = Path.Combine(dir, $"rregullat.{ext}");
+                    var text = await Output.ToFile(file, () => new[] { RuleSheet.Pack(new Vk.Core.Rules.Urim()) });
+                    rep.AppendLine(text);
+                    if (text.Contains("nuk dolën") || !File.Exists(file)) Fail("eksporti i rregullave " + ext);
+                }
+                step = "demo demoPlane (eksporti)";
+                if (!await w.DemoCore("demoPlane")) Fail("demo demoPlane (eksporti)");
                 foreach (var ext in new[] { "dwg", "dxf", "pdf" })
                 {
                     step = "eksporti " + ext;

@@ -67,8 +67,8 @@ public static class ColumnDesign
     /// <summary>
     /// Zgjedh hekurin gjatësor me pak diametra:
     ///  - As ≥ max(As,nev, ρmin·Ac), ρmin = 1% (EC8 5.4.3.2.2(1));
-    ///  - të paktën 3 shufra për faqe (EC8 5.4.3.2.2(8));
-    ///  - largësia ndërmjet shufrave të mbajtura ≤ 200 mm DCM / 150 mm DCH (EC8 5.4.3.2.2(11b), 5.5.3.2.2(12b));
+    ///  - të paktën 3 shufra për faqe (EC8 5.4.3.2.2(2)P);
+    ///  - largësia ndërmjet shufrave të mbajtura ≤ 200 mm DCM / 150 mm DCH (EC8 5.4.3.2.2(11)b, 5.5.3.2.2(12b));
     ///  - hapësira e lirë ≥ max(Ø, dg + 5) (EC2 8.2).
     /// Fiton zgjidhja me As më të vogël; në barazim, ajo me më pak shufra.
     /// Kur 18/20/22 nuk mjaftojnë, provohen Ø25/28.
@@ -178,7 +178,7 @@ public static class ColumnDesign
 
     /// <summary>
     /// Stafat e mbyllura të seksionit: e jashtmja + të brendshme rreth çifteve të shufrave,
-    /// që çdo shufër e ndërmjetme të jetë në qoshe stafe (EC8 5.4.3.2.2(11b)).
+    /// që çdo shufër e ndërmjetme të jetë në qoshe stafe (EC8 5.4.3.2.2(11)b).
     /// 3×3 shufra → stafë rombike nëpër shufrat e mesit.
     /// </summary>
     public static List<Hoop> Hoops(double b, double h, ColumnBars bars, double cover, Urim r)

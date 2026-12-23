@@ -259,7 +259,7 @@ public static class SectionDesign
     /// <summary>
     /// L e pjerrët (60°, 120°, 135°…), si L-ja ortogonale por në koordinatat e çdo krahu:
     ///  - shufër në 6 kulmet (edhe qoshja e brendshme) dhe te kulmet R të stafave të krahëve;
-    ///  - faqja e skajit të krahut: shufër në mes (EC8 5.4.3.2.2(8)), me shoqen përballë te nyja;
+    ///  - faqja e skajit të krahut: shufër në mes (EC8 5.4.3.2.2(2)P), me shoqen përballë te nyja;
     ///  - përgjatë krahut shufrat dalin në çifte përballë (faqja e jashtme – e brendshme), që stafat lidhëse
     ///    të jenë pingul me krahun; largësia ≤ smax.
     /// </summary>

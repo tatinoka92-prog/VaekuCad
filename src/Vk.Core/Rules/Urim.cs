@@ -53,7 +53,7 @@ public sealed class Urim
     public double ColumnBarMaxSpacing { get; set; } = 200;
     /// <summary>EC2 8.2: hapësira e lirë ≥ max(Ø, dg + 5, 20); dg = 20 mm.</summary>
     public double MinClearSpacing { get; set; } = 25;
-    /// <summary>EC8 5.4.3.2.2(8): të paktën një shufër e ndërmjetme në çdo faqe → ≥ 3 shufra për faqe.</summary>
+    /// <summary>EC8 5.4.3.2.2(2)P: të paktën një shufër e ndërmjetme në çdo faqe → ≥ 3 shufra për faqe.</summary>
     public int MinBarsPerFace { get; set; } = 3;
     /// <summary>Këmba e shufrave në themel: max(15Ø, kjo vlerë), rrumbullakosur 50 mm.</summary>
     public double FootMin { get; set; } = 300;

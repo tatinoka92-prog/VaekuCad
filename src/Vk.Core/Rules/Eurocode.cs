@@ -99,7 +99,7 @@ public static class Eurocode
     /// <summary>EC8: nëse lcl/hc &lt; 3 e gjithë kolona është zonë kritike.</summary>
     public static bool AllCritical(double hc, double lclear) => lclear / hc < 3;
 
-    /// <summary>EC8 5.4.3.2.2(11c) DCM: min(b0/2, 175, 8dbL); 5.5.3.2.2(12c) DCH: min(b0/3, 125, 6dbL).</summary>
+    /// <summary>EC8 5.4.3.2.2(11)a DCM: min(b0/2, 175, 8dbL); 5.5.3.2.2(12)b DCH: min(b0/3, 125, 6dbL).</summary>
     public static double CritSpacing(double b0, double dbL, Ductility dc) => dc == Ductility.DCH
         ? Math.Min(b0 / 3, Math.Min(125, 6 * dbL))
         : Math.Min(b0 / 2, Math.Min(175, 8 * dbL));
@@ -130,6 +130,8 @@ public static class Eurocode
     /// <summary>EC8 5.2.3.4(3): μφ = 2q0 − 1 (T1 ≥ TC) ose 1 + 2(q0 − 1)·TC/T1.</summary>
     public static double MuPhi(double q0, double t1, double tc) =>
         t1 <= 0 || t1 >= tc ? 2 * q0 - 1 : 1 + 2 * (q0 - 1) * tc / t1;
+    /// <summary>EC2 9.2.2(5): ρw,min = 0.08·√fck/fyk.</summary>
+    public static double RhoWMin(double fck, double fyk) => 0.08 * Math.Sqrt(fck) / fyk;
     /// <summary>εsy,d = fyd / Es.</summary>
     public static double EpsSyd(double fyk) => fyk / GammaS / 200000;
     /// <summary>νd maksimal i kolonave: 0.65 DCM (EC8 5.4.3.2.1(3)P), 0.55 DCH (5.5.3.2.1(3)P).</summary>

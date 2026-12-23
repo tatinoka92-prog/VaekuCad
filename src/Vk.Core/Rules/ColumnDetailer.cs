@@ -878,7 +878,7 @@ public static class ColumnDetailer
         // zona e mbivendosjes: nga soleta deri ku mbarojnë shufrat e katit poshtë (ose ankerat)
         var lz = Columns.LapZone(s, s.Storeys.IndexOf(st));
         double lap = lz is { } lzv ? lzv.Top - st.Z0 : 0;
-        // EC8 5.4.3.2.2(11c): dbL = Ø më i vogël i shufrave në kat, edhe i atyre që vijnë nga poshtë në mbivendosje
+        // EC8 5.4.3.2.2(11)a: dbL = Ø më i vogël i shufrave në kat, edhe i atyre që vijnë nga poshtë në mbivendosje
         int dbL = lz is { } lzd && lzd.DbL > 0 ? Math.Min(b.Dia, (int)Math.Round(lzd.DbL)) : b.Dia;
         var z = ColumnDesign.Stirrups(st.Sec, clear, cover, dbL, r, lap);
         int idx0 = s.Storeys.IndexOf(st);

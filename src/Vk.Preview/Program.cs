@@ -56,6 +56,16 @@ if (argv.Count >= 2 && argv[0] == "biblioteka")
     }
     return 0;
 }
+if (argv.Count >= 2 && argv[0] == "rregullat")
+{
+    var rb = argv.Count > 2 && File.Exists(argv[1]) ? Vk.Core.Rules.RuleStore.Load(argv[1]) : new Vk.Core.Rules.Urim();
+    foreach (var s in Vk.Core.Drawing.RuleSheet.Pack(rb, new ProjectInfo()).Sheets)
+    {
+        File.WriteAllText(Path.Combine(outDir, s.Code + ".svg"), Svg.Render(s.Drawing, s.Format.W, s.Format.H));
+        Console.WriteLine($"{s.Code} {s.Format} {Vk.Core.Rules.RuleBook.All.Count} rregulla");
+    }
+    return 0;
+}
 if (argv.Count >= 2 && argv[0] == "figurat")
 {
     // figurat e vogla të listës së bibliotekës, të gjitha në një fletë

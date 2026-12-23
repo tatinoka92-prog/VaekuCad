@@ -1,0 +1,423 @@
+namespace Vk.Core.Rules;
+
+using F = RuleField;
+
+public static partial class RuleBook
+{
+    static IEnumerable<RuleItem> Build() =>
+        GeneralRules().Concat(BarRules()).Concat(ColumnRules()).Concat(BeamRules()).Concat(WallRules()).Concat(SlabRules())
+        .Concat(JoistRules()).Concat(FoundRules()).Concat(PileRules()).Concat(OtherRules()).Concat(SheetRules());
+
+    static IEnumerable<RuleItem> GeneralRules()
+    {
+        yield return new()
+        {
+            Id = "RG-01", Group = General, Title = "Klasa e duktilitetit", Clause = "EC8 5.2.1",
+            Text = "DCM është klasa e zakonshme e studios. DCH ngushton zonat kritike, hapat e stafave, νd dhe prerjen e nyjeve.",
+            Fields = new[] { F.Pick("Class", "Klasa", ("DCM", "DCM"), ("DCH", "DCH")) },
+        };
+        yield return new()
+        {
+            Id = "RG-02", Group = General, Title = "Betoni", Clause = "EC8 5.4.1.1(1)P, 5.5.1.1(1)P",
+            Text = "Elementet sizmike parësore: jo nën C16/20 në DCM, jo nën C20/25 në DCH. \"Nga projekti\" = klasa e Revit-it ose e MIDAS-it.",
+            Fields = new[] { F.Pick("Concrete", "Klasa e betonit", Concretes) }, How = RuleHow.Checked,
+            Shown = r => $"{r.Concrete ?? "nga projekti"}  (≥ {(Dch(r) ? "C20/25" : "C16/20")})",
+            Bad = r => If(r.Concrete is not null && r.Fck < (Dch(r) ? 20 : 16), $"nën {(Dch(r) ? "C20/25" : "C16/20")}"),
+        };
+        yield return new()
+        {
+            Id = "RG-03", Group = General, Title = "Çeliku", Clause = "EC8 5.4.1.1(3)P, 5.5.1.1(3)P",
+            Text = "Në zonat kritike çelik i klasës B ose C (EC2 Aneksi C) në DCM, vetëm klasa C në DCH; shufra me brinjë. Me klasën B, μφ rritet 1.5 herë.",
+            Fields = new[] { F.Pick("Steel", "Klasa e çelikut", ("nga projekti", null), ("B500C", "B500C"), ("B500B", "B500B"), ("B500A", "B500A"), ("B450C", "B450C"), ("B400C", "B400C")) },
+            How = RuleHow.Checked,
+            Bad = r => r.Steel is null ? null : If(r.Steel.EndsWith("A"), "klasa A nuk lejohet në zonat kritike") ?? If(Dch(r) && r.SteelClassB, "DCH kërkon klasën C"),
+        };
+        yield return new()
+        {
+            Id = "RG-04", Group = General, Title = "Koeficientët e materialeve", Clause = "EC2 2.4.2.4, 3.1.6(1)P",
+            Text = "γc = 1.5 dhe γs = 1.15. αcc = 1.0 është vlera e rekomanduar; disa anekse kombëtare e marrin 0.85.",
+            Fields = new[] { F.N("AlphaCc", "αcc", "", 0.8, 1.0) },
+            Shown = r => $"fcd = {Num.F(r.AlphaCc)}·fck/1.5, fyd = fyk/1.15",
+        };
+        yield return new()
+        {
+            Id = "RG-05", Group = General, Title = "Shtresa mbrojtëse", Clause = "EC2 4.4.1",
+            Text = "cnom = cmin + 10 mm; cmin = max(Ø i shufrës; vlera sipas klasës së mjedisit; 10 mm). Programi e merr nga modeli për çdo lloj elementi dhe e mat deri te stafa.",
+            Shown = _ => "nga modeli", How = RuleHow.Manual,
+        };
+        yield return new()
+        {
+            Id = "RG-06", Group = General, Title = "Duktiliteti i kurbaturës μφ", Clause = "EC8 5.2.3.4(3)",
+            Text = "μφ = 2q0 − 1 kur T1 ≥ TC, përndryshe 1 + 2(q0 − 1)·TC/T1. q0 = 0 → korniza shumëkatëshe: 3.9 në DCM, 5.85 në DCH. T1 = 0 → T1 ≥ TC.",
+            Fields = new[] { F.N("Q0", "q0", "", 0, 8), F.N("T1", "T1", "s", 0, 6), F.N("Tc", "TC", "s", 0.1, 2) },
+            Shown = r => $"μφ = {Num.F(r.MuPhi, "0.0")}",
+        };
+        yield return new()
+        {
+            Id = "RG-07", Group = General, Title = "Sizmiciteti i vendit", Clause = "EC8 3.2.1, tab. 3.2",
+            Text = "ag/g në tokën A dhe lloji i tokës; përdoren për forcën e trarëve lidhës të themeleve. Spektri i ndërtesës mbetet në MIDAS.",
+            Fields = new[] { F.N("SeismicAg", "ag/g", "", 0, 0.6), F.Pick("GroundType", "Toka", ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("E", "E")) },
+            Shown = r => $"ag = {Num.F(r.SeismicAg)}g, toka {r.GroundType}, S = {Num.F(r.SoilS)}",
+        };
+    }
+
+    static IEnumerable<RuleItem> BarRules()
+    {
+        yield return new()
+        {
+            Id = "RH-01", Group = Bars, Title = "Lidhja me betonin fbd", Clause = "EC2 8.4.2(2)",
+            Text = "fbd = 2.25·η1·η2·fctd. η1 = 0.7 për shufrat sipër në elemente me h > 25 cm, 1.0 për të tjerat.",
+            Shown = r => $"{Num.F(Eurocode.Fbd(r.Fck, 16), "0.0")} MPa (sipër {Num.F(Eurocode.Fbd(r.Fck, 16, false), "0.0")})", Models = new[] { "HE-01" },
+        };
+        yield return new()
+        {
+            Id = "RH-02", Group = Bars, Title = "Ankorimi lbd", Clause = "EC2 8.4.3, 8.4.4", How = RuleHow.Checked,
+            Text = "lbd = α1·(Ø/4)·(fyd/fbd) ≥ max(0.3·lb,rqd; 10Ø; 10 cm). Me kthesë α1 = 0.7 kur mbulesa anash është > 3Ø.",
+            Shown = r => string.Join(" · ", new[] { 12, 16, 20 }.Select(d => $"Ø{d} {Num.Cm(Num.Up(Eurocode.Anchorage(d, r.Fck, r.Fyk, false), r.LengthStep))}")) + " cm (drejt)",
+            Models = new[] { "HE-01", "TH-01" }, Checks = new[] { "Ankorimi", "Ankerat" },
+        };
+        yield return new()
+        {
+            Id = "RH-03", Group = Bars, Title = "Mbivendosja l0", Clause = "EC2 8.7.3", How = RuleHow.Checked,
+            Text = "l0 = α6·lb,rqd ≥ max(0.3·α6·lb,rqd; 15Ø; 20 cm). α6 = 1.5 kur të gjitha shufrat mbivendosen në një prerje, si te kolonat dhe muret kat për kat. Faktor > 0 = gjatësi fikse ×Ø.",
+            Fields = new[] { F.N("LapAlpha6", "α6", "", 1.0, 1.5), F.N("LapFactor", "Faktor fiks ×Ø (0 = sipas EC2)", "Ø", 0, 80) },
+            Shown = r => string.Join(" · ", new[] { 16, 18, 20 }.Select(d => $"Ø{d} {Num.Cm(r.Lap(d))}")) + " cm",
+            Bad = r => If(r.LapFactor > 0 && r.LapFactor * 20 < Eurocode.Lap(20, r.Fck, r.Fyk, 1.5) - 1, $"{Num.F(r.LapFactor)}Ø < {Num.F(Math.Ceiling(Eurocode.Lap(20, r.Fck, r.Fyk, 1.5) / 20))}Ø të EC2")
+                    ?? If(r.LapFactor <= 0 && r.LapAlpha6 < 1.5, "α6 < 1.5 vlen vetëm kur mbivendosen ≤ 50% e shufrave në një prerje"),
+            Models = new[] { "HE-03" }, Checks = new[] { "Mbivendosja" },
+        };
+        yield return new()
+        {
+            Id = "RH-04", Group = Bars, Title = "Ku bëhet mbivendosja", Clause = "EC2 8.7.2",
+            Text = "Larg zonave me moment të madh; hapësira ndërmjet dy shufrave që mbivendosen ≤ 4Ø dhe ≤ 5 cm; dy mbivendosje fqinje ≥ 2Ø dhe ≥ 2 cm larg njëra-tjetrës.",
+            Shown = _ => "≤ 4Ø, ≤ 5 cm", How = RuleHow.Manual, Models = new[] { "HE-03" },
+        };
+        yield return new()
+        {
+            Id = "RH-05", Group = Bars, Title = "Kthesa e hekurit (mandrina)", Clause = "EC2 8.3, tab. 8.1N",
+            Text = "Diametri i brendshëm i kthesës: 4Ø deri te Ø16, 7Ø mbi Ø16. Skicat dhe gjatësitë e prerjes i ndjekin këto kthesa.",
+            Shown = _ => "4Ø (≤ Ø16), 7Ø (> Ø16)", Models = new[] { "HE-06" },
+        };
+        yield return new()
+        {
+            Id = "RH-06", Group = Bars, Title = "Hapësira e lirë ndërmjet shufrave", Clause = "EC2 8.2(2)", How = RuleHow.Checked,
+            Text = "≥ max(Ø; dg + 5 mm; 20 mm), ku dg është kokrriza më e madhe e agregatit (20 mm → 25 mm).",
+            Fields = new[] { F.Cm("MinClearSpacing", "Hapësira e lirë", 2, 10) },
+            Shown = r => $"≥ max(Ø; {Cm(r.MinClearSpacing)})",
+            Bad = r => If(r.MinClearSpacing < 25, "nën dg + 5 mm për agregat 20 mm"), Checks = new[] { "Hapësira e lirë" },
+        };
+        yield return new()
+        {
+            Id = "RH-07", Group = Bars, Title = "Grepi i stafës 135°", Clause = "EC8 5.6.1(2)P", How = RuleHow.Checked,
+            Text = "Stafat e zonave sizmike mbyllen me grepa 135° dhe krah ≥ 10Ø të stafës pas kthesës.",
+            Fields = new[] { F.N("StirrupHookFactor", "Krahu", "Ø", 5, 20), F.Cm("StirrupHookMin", "Krahu më i shkurtër", 5, 20) },
+            Shown = r => $"135°, {Num.F(r.StirrupHookFactor)}Ø (Ø{r.StirrupDia}: {Cm(r.StirrupHook(r.StirrupDia))})",
+            Bad = r => If(r.StirrupHookFactor < 10, "krahu < 10Ø"), Models = new[] { "HE-02" }, Checks = new[] { "Stafat të mbyllura" },
+        };
+        yield return new()
+        {
+            Id = "RH-08", Group = Bars, Title = "Vetëm stafa të mbyllura",
+            Text = "Stafat janë të mbyllura. Ku duhen lidhur vetëm dy shufra përballë, stafa e mbyllur e ngushtë nuk përkulet dot dhe bëhet C me grepa 135° në të dy skajet. Pa lidhëse S.",
+            Shown = _ => "të mbyllura; dy shufra: C", Models = new[] { "KS-02", "KS-05" },
+        };
+        yield return new()
+        {
+            Id = "RH-09", Group = Bars, Title = "Shufra në treg", How = RuleHow.Checked,
+            Text = "Shufrat vijnë 12 m. Asnjë pozicion nuk del më i gjatë dhe lista e prerjes ul firon.",
+            Fields = new[] { F.Metre("StockLength", "Shufra e tregut", 6, 18), F.Metre("MaxBarLength", "Pozicioni më i gjatë", 3, 18) },
+            Shown = r => $"≤ {Num.F(r.MaxBarLength / 1000)} m",
+            Bad = r => If(r.MaxBarLength > r.StockLength, "pozicioni më i gjatë se shufra e tregut"),
+            Models = new[] { "HE-07" }, Checks = new[] { "Gjatësia e shufrës", "Gjatësia e copave" },
+        };
+        yield return new()
+        {
+            Id = "RH-10", Group = Bars, Title = "Gjatësi me numra fiks",
+            Text = "Çdo shufër dhe stafë del shumëfish i hapit (420, 425, 430 cm). Tepria shkon te mbivendosja, këmba ose grepi, kurrë në minus.",
+            Fields = new[] { F.Cm("LengthStep", "Hapi i gjatësive", 1, 25) }, Models = new[] { "HE-06" },
+        };
+        yield return new()
+        {
+            Id = "RH-11", Group = Bars, Title = "Hapat e stafave me numra fiks",
+            Text = "Hapat e llogaritur rrumbullakosen poshtë me këtë hap: 7.5, 10, 12.5, 15 cm…",
+            Fields = new[] { F.Cm("SpacingStep", "Hapi i hapave", 0.5, 5) },
+        };
+        yield return new()
+        {
+            Id = "RH-12", Group = Bars, Title = "Pa saldim në zonat kritike", Clause = "EC8 5.6.3(1)P",
+            Text = "Shufrat nuk bashkohen me saldim brenda zonave kritike. Mbivendosja ose bashkuesit mekanikë të provuar lejohen.",
+            Shown = _ => "nuk lejohet", How = RuleHow.Manual, Models = new[] { "NJ-01" },
+        };
+    }
+
+    static IEnumerable<RuleItem> ColumnRules()
+    {
+        RuleItem K(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how = RuleHow.Applied, F[]? fields = null,
+                   Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null, Func<VkProject, Urim, RuleResult>? model = null) => new()
+        {
+            Id = id, Group = Columns, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad,
+            Models = models ?? Array.Empty<string>(), In = Cat.Column, Checks = checks ?? Array.Empty<string>(), Model = model,
+        };
+        yield return K("RK-01", "Përmasat e kolonës", "h ≤ 4b; më e zgjatur është mur. Në DCM përmasa ≥ 1/10 e largësisë deri te pika ku momenti ndërron shenjë (≈ lartësia e lirë / 20); në DCH ≥ 25 cm.",
+            "EC2 9.5.1(1), EC8 5.4.1.2.2, 5.5.1.2.2", r => Dch(r) ? "h ≤ 4b, b ≥ 25 cm" : "h ≤ 4b, b ≥ lcl/20", RuleHow.Checked,
+            model: (p, r) => Look(p.Of(Cat.Column).Where(e => e.B > 0 && e.H > 0 && e.Profile is null), e =>
+            {
+                double b = Math.Min(e.B, e.H), h = Math.Max(e.B, e.H), l = Math.Abs(e.P2.Z - e.P1.Z);
+                return h > 4 * b + 1 ? $"{Num.Cm(b)}×{Num.Cm(h)}, h > 4b (mur)" : Dch(r) && b < 249 ? $"b = {Num.Cm(b)} cm < 25" : b < l / 20 - 1 ? $"b = {Num.Cm(b)} cm < lcl/20" : null;
+            }));
+        yield return K("RK-02", "Përqindja e hekurit gjatësor", "ρ = As/Ac ndërmjet 1% dhe 4%; prerjet simetrike armohen simetrikisht.", "EC8 5.4.3.2.2(1)P",
+            r => $"{Pc(r.RhoMinColumn)} – {Pc(r.RhoMaxColumn)}", RuleHow.Checked, new[] { F.Pct("RhoMinColumn", "ρ më i vogël", 0.2, 4), F.Pct("RhoMaxColumn", "ρ më i madh", 1, 8) },
+            r => If(r.RhoMinColumn < 0.01, "ρ min < 1%") ?? If(r.RhoMaxColumn > 0.04, "ρ max > 4%") ?? If(r.RhoMinColumn >= r.RhoMaxColumn, "ρ min ≥ ρ max"), new[] { "KS-01" }, new[] { "ρ = As / Ac", "Hekuri gjatësor" });
+        yield return K("RK-03", "Diametrat e shufrave", "Pak diametra: seti kryesor, dhe seti rezervë vetëm kur seksioni nuk del me të. EC2 kërkon ≥ Ø8.", "EC2 9.5.2(1)", null, RuleHow.Applied,
+            new[] { F.Dia("ColumnDia", "Kryesorët"), F.Dia("ColumnDiaExtra", "Rezervë") }, r => If(r.ColumnDia.Concat(r.ColumnDiaExtra).Any(d => d < 8), "nën Ø8"));
+        yield return K("RK-04", "Shufra në çdo faqe", "Të paktën një shufër ndërmjet dy qosheve në çdo faqe, pra ≥ 3 për faqe: mban nyjen tra–kolonë.", "EC8 5.4.3.2.2(2)P", r => $"≥ {r.MinBarsPerFace}",
+            RuleHow.Checked, new[] { F.N("MinBarsPerFace", "Shufra për faqe", "copë", 2, 8) }, r => If(r.MinBarsPerFace < 3, "nën 3 për faqe"), new[] { "KS-02" }, new[] { "Shufra në çdo faqe" });
+        yield return K("RK-05", "Shufër në çdo qoshe", "Poligonet, L, T dhe kryqi: një shufër në çdo qoshe. Kolona rrethore: ≥ 4 sipas EC2, ≥ 6 në praktikë.", "EC2 9.5.2(4)", _ => "1 për qoshe; rreth ≥ 6",
+            RuleHow.Checked, models: new[] { "KS-08", "KS-06" }, checks: new[] { "Shufër në çdo qoshe", "Numri i shufrave (prerje rrethore)" });
+        yield return K("RK-06", "Largësia e shufrave të mbajtura", "Shufrat që mban qoshja e stafës: ≤ 20 cm në DCM, ≤ 15 cm në DCH.", "EC8 5.4.3.2.2(11)b, 5.5.3.2.2(12)c", r => $"≤ {Cm(r.MaxRestrained)}",
+            RuleHow.Checked, new[] { F.Cm("ColumnBarMaxSpacing", "Kufiri i studios", 10, 40) },
+            r => If(r.ColumnBarMaxSpacing > Eurocode.MaxRestrainedDistance(r.Class) + 0.1, $"vlen kufiri i EC8: {Cm(Eurocode.MaxRestrainedDistance(r.Class))}"), new[] { "KS-02", "KS-04" }, new[] { "Largësia e shufrave të mbajtura" });
+        yield return K("RK-07", "Shufrat e pambajtura", "Asnjë shufër e zonës së shtypur më larg se 15 cm nga një shufër e mbajtur.", "EC2 9.5.3(6)", _ => "≤ 15 cm", RuleHow.Checked, models: new[] { "KS-02" }, checks: new[] { "Shufrat e lira" });
+        yield return K("RK-08", "Ø i stafës", "≥ max(6 mm; ¼ e shufrës më të trashë); në DCH ≥ 0.4·Ø·√(fyd,l/fyd,w).", "EC2 9.5.3(1), EC8 5.5.3.2.2(12)a", r => $"Ø{r.StirrupDia}",
+            RuleHow.Checked, new[] { F.Dia("StirrupDia", "Ø i stafave (kolona, trarë, mure)") },
+            r => If(r.StirrupDia < 6 || r.StirrupDia < r.ColumnDia.Concat(r.ColumnDiaExtra).DefaultIfEmpty(0).Max() / 4.0, $"nën ¼ e Ø{r.ColumnDia.Concat(r.ColumnDiaExtra).Max()}"), new[] { "KS-01" }, new[] { "Ø i stafës" });
+        yield return K("RK-09", "Zona kritike lcr", "Në të dy skajet e katit. DCM: max(hc; lcl/6; 45 cm). DCH: max(1.5·hc; lcl/6; 60 cm). Kur lcl/hc < 3, gjithë kolona është zonë kritike.", "EC8 5.4.3.2.2(4), (5)P",
+            r => Dch(r) ? "max(1.5hc; lcl/6; 60)" : "max(hc; lcl/6; 45)", models: new[] { "KS-02" });
+        yield return K("RK-10", "Hapi i stafave në zonën kritike", "DCM: min(b0/2; 17.5 cm; 8Ø). DCH: min(b0/3; 12.5 cm; 6Ø). b0 është bërthama deri te mesi i stafës, Ø shufra gjatësore më e hollë.", "EC8 5.4.3.2.2(11)a, 5.5.3.2.2(12)b",
+            r => Dch(r) ? "min(b0/3; 12.5; 6Ø)" : "min(b0/2; 17.5; 8Ø)", RuleHow.Checked, new[] { F.Cm("StirrupCritMax", "Kufiri i studios", 5, 30) },
+            r => If(r.StirrupCritMax > (Dch(r) ? 125 : 175) + 0.1, $"vlen kufiri i EC8: {(Dch(r) ? "12.5" : "17.5")} cm"), new[] { "KS-02" }, new[] { "Hapi i stafave në zonën kritike" });
+        yield return K("RK-11", "Hapi i stafave në mes", "min(20Ø; b; 40 cm), dhe jo më shumë se kufiri i studios.", "EC2 9.5.3(3)", r => $"≤ {Cm(r.StirrupNormalMax)}", RuleHow.Checked, new[] { F.Cm("StirrupNormalMax", "Kufiri i studios", 5, 40) },
+            models: new[] { "KS-02" }, checks: new[] { "Hapi i stafave jashtë zonës kritike" });
+        yield return K("RK-12", "Stafat te mbivendosja", "Në gjithë gjatësinë l0: hapi ≤ min(h/4; 10 cm), një degë Ast ≥ s·Ø/50, dhe 0.6 e hapit të EC2 kur Ø > 14.", "EC8 5.6.3(3)P, (4), EC2 9.5.3(4)", _ => "≤ min(h/4; 10 cm)",
+            RuleHow.Checked, models: new[] { "HE-03", "KS-02" }, checks: new[] { "Hapi i stafave në mbivendosje", "Stafa në mbivendosje" });
+        yield return K("RK-13", "Stafa e parë", "Kaq larg soletës ose themelit.", "", r => Cm(r.FirstStirrup), RuleHow.Applied, new[] { F.Cm("FirstStirrup", "Nga soleta", 2, 10) }, r => If(r.FirstStirrup > 50, "te trarët EC8 kërkon ≤ 5 cm"));
+        yield return K("RK-14", "Stafat në nyje", "Stafat e zonës kritike vazhdojnë nëpër nyje. Kur trarët hyjnë nga të 4 anët dhe janë të gjerë ≥ ¾ e faqes së kolonës, hapi mund të dyfishohet, deri në 15 cm.", "EC8 5.4.3.3(1), (2)", _ => "si zona kritike",
+            RuleHow.Checked, models: new[] { "NY-01" }, checks: new[] { "Stafat në nyjen", "Prerja e nyjes", "Ash në nyjen" });
+        yield return K("RK-15", "Ngujimi i bërthamës", "Te baza: α·ωwd ≥ 30·μφ·νd·εsy,d·bc/b0 − 0.035 dhe ωwd ≥ 0.08 (DCH 0.12).", "EC8 5.4.3.2.2(8), (9)", r => $"ωwd ≥ {Num.F(ColumnDesign.OmegaMin(r.Class))}",
+            RuleHow.Checked, models: new[] { "KS-02", "KS-07" }, checks: new[] { "ωwd", "α·ωwd" });
+        yield return K("RK-16", "Forca normale νd", "νd = NEd/(Ac·fcd) nga kombinimet sizmike: ≤ 0.65 në DCM, ≤ 0.55 në DCH. Kur del më e madhe, rritet seksioni ose betoni.", "EC8 5.4.3.2.1(3)P, 5.5.3.2.1(3)P",
+            r => $"≤ {Num.F(Eurocode.NuMax(r.Class))}", RuleHow.Checked, checks: new[] { "νd" });
+        yield return K("RK-17", "Kolonë e fortë, tra i dobët", "ΣMRc ≥ 1.3·ΣMRb në çdo nyje, në të dy drejtimet; jo te kati i fundit.", "EC8 4.4.2.3(4)", r => r.StrongColumn ? "≥ 1.3" : "nuk kontrollohet", RuleHow.Checked,
+            new[] { F.Flag("StrongColumn", "Kontrollohet") }, r => If(!r.StrongColumn, "kontrolli është i fikur"), checks: new[] { "Kolonë e fortë" });
+        yield return K("RK-18", "Prerja nga kapaciteti", "VEd = γRd·ΣMRc/lcl me γRd = 1.1 (DCM) ose 1.3 (DCH); stafat mbajnë këtë forcë.", "EC8 5.4.2.3, 5.5.2.2", r => $"γRd = {Num.F(r.GammaRdShear)}", RuleHow.Checked, checks: new[] { "Prerja nga kapaciteti" });
+        yield return K("RK-19", "Kthesa kur kolona hollohet", "Shufrat kthehen 1:6 brenda nyjes kur faqja hyn deri 7.5 cm; më shumë, mbyllen në nyje dhe kati sipër merr ankera. Për pjerrësi mbi 1:12 stafat mbajnë forcën anësore.", "EC2 9.5.3(5)", r => $"1:{Num.F(r.CrankSlope)}",
+            RuleHow.Checked, new[] { F.N("CrankSlope", "Pjerrësia 1:n", "", 4, 15), F.Cm("CrankBelowFloor", "Mbaron nën soletë", 0, 30) }, models: new[] { "HE-04" }, checks: new[] { "Kthesa e shufrave" });
+        yield return K("RK-20", "Shufrat kat për kat", "Çdo shufër del l0 mbi soletë dhe aty fillon shufra e katit tjetër. \"Po\" = mënyra e Objektit D: dy grupe të zhvendosura, me mbivendosje në mes të katit.", "", r => r.ColumnVertStagger ? "grupe të zhvendosura" : "l0 mbi çdo soletë",
+            RuleHow.Applied, new[] { F.Flag("ColumnVertStagger", "Grupe të zhvendosura") }, models: new[] { "HE-03" });
+        yield return K("RK-21", "Këmba në themel dhe kthimi në majë", "max(15Ø; vlera këtu), i kontrolluar me lbd. Asnjë skaj shufre nuk mbetet i lirë.", "EC2 8.4.4", r => $"≥ {Cm(r.FootMin)} / {Cm(r.TopHookMin)}", RuleHow.Checked,
+            new[] { F.Cm("FootMin", "Këmba", 10, 100), F.Cm("TopHookMin", "Kthimi në majë", 10, 100) }, models: new[] { "TH-01" }, checks: new[] { "Ankorimi në themel", "Ankorimi në majë" });
+        yield return K("RK-22", "Hollësia dhe rendi i dytë", "l0 = faktori × lartësia e lirë. Kur λ > 20·A·B·C/√n shtohet M2 me lakimin nominal. Kornizë e lëvizshme: C = 0.7.", "EC2 5.8.3, 5.8.8", r => $"l0 = {Num.F(r.ColumnL0Factor)}·l, φef = {Num.F(r.ColumnPhiEf)}",
+            RuleHow.Checked, new[] { F.N("ColumnL0Factor", "l0 / l", "", 0.5, 3), F.N("ColumnPhiEf", "φef", "", 0, 4), F.Flag("ColumnSway", "Kornizë e lëvizshme") },
+            r => If(r.ColumnSway && r.ColumnL0Factor <= 1, "kornizë e lëvizshme: l0 > l"), checks: new[] { "Hollësia" });
+        yield return K("RK-23", "Kolona rrethore", "Rrathë të mbyllur me mbivendosje dhe grepa 135°, ose spirale e vazhdueshme me 1.5 spira të sheshta në skaje.", "EC8 5.4.3.2.2(8), EC2 8.5", r => r.Spiral ? "spirale" : "rrathë të mbyllur", RuleHow.Applied,
+            new[] { F.Flag("Spiral", "Spirale"), F.N("SpiralEndTurns", "Spira të sheshta në skaj", "", 1, 3) }, models: new[] { "KS-06", "KS-07" }, checks: new[] { "Spirale" });
+        yield return K("RK-24", "Kapiteli", "Shufra të pjerrëta të ankoruara në kolonë dhe stafa me përmasa që ndryshojnë.", "", r => $"Ø{r.CapitalDia}/{Num.F(r.CapitalBarSpacing / 10)}, stafa çdo {Cm(r.CapitalHoopSpacing)}", RuleHow.Applied,
+            new[] { F.Dia("CapitalDia", "Shufrat"), F.Cm("CapitalBarSpacing", "Hapi i shufrave", 10, 30), F.Cm("CapitalHoopSpacing", "Hapi i stafave", 5, 30) }, models: new[] { "KS-15" }, checks: new[] { "Armimi i kapitelit" });
+        yield return K("RK-25", "Kolonat çelik–beton", "Klasa e profilit kur modeli nuk e jep dhe γM0. ρs 0.3% – 6%, δ 0.2 – 0.9, mbulimi i fllanxhës ≥ max(4 cm; b/6).", "EN 1994-1-1 6.7", r => $"{r.ProfileSteel}, γM0 = {Num.F(r.GammaM0)}", RuleHow.Checked,
+            new[] { F.Pick("ProfileSteel", "Çeliku i profilit", ("S235", "S235"), ("S275", "S275"), ("S355", "S355"), ("S460", "S460")), F.N("GammaM0", "γM0", "", 1, 1.1) }, checks: new[] { "Mbulimi i betonit mbi profilin", "ρs", "δ", "NEd ≤ Npl" });
+        yield return K("RK-26", "Konsola e shkurtër në kolonë", "ac ≤ z0: shtylla e betonit dhe lidhja sipër Ftd = FEd·ac/z0 + HEd·(1 + aH/z0), me laqe që fillojnë jashtë pllakës; stafa horizontale ≥ 25% e lidhjes kur ac ≤ 0.5·hc.", "EC2 6.5, J.3", _ => "ac ≤ z0, tanθ 1 – 2.5",
+            RuleHow.Checked, models: new[] { "KS-14" }, checks: new[] { "Konsola " });
+        yield return K("RK-27", "Hekuri nga analiza", "Me forcat e MIDAS-it programi e llogarit kolonën vetë: përkulje biaksiale me shufrat e vendosura për çdo kombinim. Kur seksioni nuk mjafton, propozon një më të madh.", "EC2 5.8.9, 6.1", _ => "MEd/MRd ≤ 100%",
+            RuleHow.Checked, checks: new[] { "Përkulja biaksiale", "Seksioni mjafton", "As nga MIDAS", "As ≥ As,nev" });
+    }
+
+    static IEnumerable<RuleItem> BeamRules()
+    {
+        RuleItem T(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how = RuleHow.Applied, F[]? fields = null,
+                   Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null, Func<VkProject, Urim, RuleResult>? model = null) => new()
+        {
+            Id = id, Group = Beams, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad,
+            Models = models ?? Array.Empty<string>(), In = Cat.Beam, Checks = checks ?? Array.Empty<string>(), Model = model,
+        };
+        yield return T("RT-01", "Përmasat e traut", "Gjerësia ≤ min(bc + hw; 2bc) dhe aksi i traut ≤ bc/4 nga aksi i kolonës, që momentet të kalojnë në kolonë. Në DCH bw ≥ 20 cm.", "EC8 5.4.1.2.1, 5.5.1.2.1", _ => "bw ≤ min(bc + hw; 2bc)", RuleHow.Manual);
+        yield return T("RT-02", "Hekuri më i vogël", "Sipër dhe poshtë në gjithë gjatësinë: ρ ≥ 0.5·fctm/fyk, dhe As ≥ max(0.26·fctm/fyk; 0.13%)·b·d.", "EC8 5.4.3.1.2(5)P, EC2 9.2.1.1(1)", r => "≥ " + Pc(0.5 * Eurocode.Fctm(r.Fck) / r.Fyk), RuleHow.Checked, checks: new[] { "As,min", "Hekuri gjatësor" });
+        yield return T("RT-03", "Hekuri më i madh", "≤ 4% e prerjes jashtë mbivendosjeve; në zonën kritike ρmax = ρ′ + 0.0018·fcd/(μφ·εsy,d·fyd).", "EC2 9.2.1.1(3), EC8 5.4.3.1.2(4)b", _ => "≤ 4%", RuleHow.Checked, checks: new[] { "As,max" });
+        yield return T("RT-04", "Hekuri i shtypur në mbështetje", "Në zonën kritike hekuri poshtë ≥ gjysma e atij sipër, përveç atij të llogaritjes.", "EC8 5.4.3.1.2(4)a", _ => "≥ 0.5·As,sipër", RuleHow.Checked, checks: new[] { "As,shtypur" });
+        yield return T("RT-05", "Diametrat e traut", "Pak diametra. 2Ø14 sipër dhe poshtë në gjithë gjatësinë i kërkon DCH; në DCM vetëm kur e zgjedh këtu.", "EC8 5.5.3.1.3", r => $"Ø{string.Join("/", r.BeamDia)}", RuleHow.Checked,
+            new[] { F.Dia("BeamDia", "Diametrat"), F.Flag("BeamMin2d14", "2Ø14 edhe në DCM") }, r => If(Dch(r) && r.BeamDia.Max() < 14, "DCH kërkon ≥ Ø14"), checks: new[] { "Të paktën 2Ø14" });
+        yield return T("RT-06", "Zona e dendur", "lcr = hw në DCM, 1.5·hw në DCH, nga faqja e kolonës. Studio e zgjat deri te kjo pjesë e dritës.", "EC8 5.4.3.1.2(1)P, 5.5.3.1.3(1)P", r => $"max({(Dch(r) ? "1.5hw" : "hw")}; {Num.F(r.BeamDenseFraction)}·ln)", RuleHow.Applied,
+            new[] { F.N("BeamDenseFraction", "Pjesa e dritës", "ln", 0, 0.5) }, models: new[] { "TR-01" });
+        yield return T("RT-07", "Hapi i stafave në zonën e dendur", "DCM: min(hw/4; 24Øst; 22.5 cm; 8Ø). DCH: min(hw/4; 24Øst; 17.5 cm; 6Ø). Praktika e studios: 10 cm.", "EC8 5.4.3.1.2(6)P, 5.5.3.1.3", r => $"≤ {Cm(r.BeamStirrupCrit)}", RuleHow.Checked,
+            new[] { F.Cm("BeamStirrupCrit", "Hapi i dendur", 5, 25) }, r => If(r.BeamStirrupCrit > (Dch(r) ? 175 : 225), "mbi kufirin e EC8"), new[] { "TR-01" }, new[] { "Hapi i stafave në zonën kritike" });
+        yield return T("RT-08", "Hapi i stafave në mes", "≤ 0.75·d, dhe aq sa duhet për prerjen.", "EC2 9.2.2(6)", r => $"≤ min(0.75d; {Cm(r.BeamStirrupMid)})", RuleHow.Checked, new[] { F.Cm("BeamStirrupMid", "Hapi në mes", 5, 40) }, models: new[] { "TR-01" }, checks: new[] { "Hapi i stafave në mes" });
+        yield return T("RT-09", "Stafa e parë e traut", "≤ 5 cm nga faqja e kolonës.", "EC8 5.4.3.1.2(6)P", _ => "5 cm", RuleHow.Checked, checks: new[] { "Stafa e parë nga faqja" });
+        yield return T("RT-10", "Stafat më të pakta", "ρw = Asw/(s·bw) ≥ 0.08·√fck/fyk.", "EC2 9.2.2(5)", r => "≥ " + Num.F(100 * Eurocode.RhoWMin(r.Fck, r.Fyk), "0.000") + "%", RuleHow.Checked, models: new[] { "TR-01" }, checks: new[] { "ρw" });
+        yield return T("RT-11", "Këmbët e stafës në gjerësi", "Largësia tërthore e këmbëve ≤ min(0.75·d; 60 cm). Studio shton stafë të dytë kur trau është më i gjerë se vlera këtu.", "EC2 9.2.2(8)", r => $"≤ {Cm(r.BeamLegSpacing)}", RuleHow.Checked,
+            new[] { F.Cm("BeamLegSpacing", "Largësia e këmbëve", 15, 60) }, models: new[] { "TR-02" }, checks: new[] { "Largësia tërthore" });
+        yield return T("RT-12", "Shtesat sipër mbi mbështetje", "Zgjaten nga aksi me këtë pjesë të hapësirës, dhe jo më pak se zarfi i momentit + lbd.", "EC2 9.2.1.3", r => $"{Num.F(r.BeamExtraFactor)}·l", RuleHow.Applied, new[] { F.N("BeamExtraFactor", "Pjesa e hapësirës", "l", 0.15, 0.5) });
+        yield return T("RT-13", "Copat e hekurit vazhdues", "Një copë mbulon kaq hapësira; mbivendosjet sipër në mes të hapësirës, poshtë pranë mbështetjes. Kur del > 12 m, një hapësirë.", "", r => $"çdo {r.BeamPieceSpans} akse", RuleHow.Applied, new[] { F.N("BeamPieceSpans", "Hapësira për copë", "akse", 1, 4) });
+        yield return T("RT-14", "Stafat te mbivendosja e traut", "Hapi ≤ min(h/4; 10 cm) në gjithë gjatësinë e mbivendosjes.", "EC8 5.6.3(3)P, (4)", r => r.BeamLapStirrups ? "≤ min(h/4; 10 cm)" : "nuk zbatohet", RuleHow.Applied, new[] { F.Flag("BeamLapStirrups", "Zbatohet") },
+            r => If(!r.BeamLapStirrups, "EC8 e kërkon te trarët parësorë"), new[] { "TR-06" });
+        yield return T("RT-15", "Ø që kalon nëpër nyje", "Shufra e traut nëpër kolonë: Ø/hc ≤ 7.5·fctm/(γRd·fyd)·(1 + 0.8·νd)/(1 + 0.75·kD·ρ′/ρmax).", "EC8 5.6.2.2(2)", r => $"hc = 40 cm: ≤ Ø{Num.F(Math.Floor(Eurocode.JointBarMax(400, r.Fck, r.Fyk, Dch(r), true, 0.5)))}", RuleHow.Checked, checks: new[] { "Ø nëpër nyjen" });
+        yield return T("RT-16", "Ankorimi në kolonën e skajit", "Shufrat sipër kthehen poshtë dhe ato poshtë kthehen lart, të gjitha brenda bërthamës së kolonës, përtej mesit të saj.", "EC8 5.6.2.2, EC2 8.4.4", r => $"këmba ≥ 15 cm; Ø16: lbd {Num.Cm(Num.Up(Eurocode.Anchorage(16, r.Fck, r.Fyk), 10))} cm", RuleHow.Applied, models: new[] { "HE-01" });
+        yield return T("RT-17", "Hekuri anësor", "Shufra në faqet anësore kur trau është i lartë. EC2 e kërkon nga h = 100 cm; studio e vë më herët.", "EC2 7.3.3(3)", r => $"h ≥ {Cm(r.BeamSkinMinH)}: Ø{r.BeamSkinDia} çdo {Cm(r.BeamSkinSpacing)}", RuleHow.Applied,
+            new[] { F.Cm("BeamSkinMinH", "Kur h ≥", 40, 120), F.Dia("BeamSkinDia", "Ø"), F.Cm("BeamSkinSpacing", "Hapi", 10, 40) }, r => If(r.BeamSkinMinH > 1000, "EC2: nga h = 100 cm"));
+        yield return T("RT-18", "Stafa varëse te trau sekondar", "Reaksioni i traut sekondar varet lart me stafa shtesë brenda takimit.", "EC2 9.2.5", r => $"{r.BeamHangersPerSide} në çdo anë", RuleHow.Applied, new[] { F.N("BeamHangersPerSide", "Stafa në çdo anë", "copë", 1, 8) }, models: new[] { "TR-05" });
+        yield return T("RT-19", "Kolonë ose mur mbi tra", "Trau që mban kolonë mbart gjithë NEd: stafa të dendura nën të dhe h nga çdo anë, pa mbivendosje të shufrave kryesore atje, trau jo më i ngushtë se kolona. Për EC8 është parregullsi në lartësi: shmange ku mundesh.", "EC8 4.2.3.3, EC2 9.2.5", _ => "stafa të dendura + h",
+            RuleHow.Checked, checks: new[] { "Stafa të dendura nën", "Pa mbivendosje", "Gjerësia e traut nën", "Kolona mbi tra", "Muri mbi tra", "Asw/s nga NEd" });
+        yield return T("RT-20", "Hekuri nga analiza", "Hekuri i vendosur ≥ ai që kërkon MIDAS te skaji I, në mes dhe te skaji J, sipër, poshtë dhe për stafat.", "EC2 6.1, 6.2.3", _ => "As ≥ As,MIDAS", RuleHow.Checked, checks: new[] { "As sipër në", "As poshtë në", "Asw/s (MIDAS)" });
+    }
+
+    static IEnumerable<RuleItem> WallRules()
+    {
+        RuleItem M(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how = RuleHow.Applied, F[]? fields = null,
+                   Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null, Func<VkProject, Urim, RuleResult>? model = null) => new()
+        {
+            Id = id, Group = Walls, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad,
+            Models = models ?? Array.Empty<string>(), In = Cat.Wall, Checks = checks ?? Array.Empty<string>(), Model = model,
+        };
+        yield return M("RM-01", "Trashësia e murit", "Muri sizmik ≥ max(15 cm; lartësia e lirë e katit / 20).", "EC8 5.4.1.2.3(1)", _ => "≥ max(15 cm; hs/20)", RuleHow.Checked,
+            model: (p, _) => Look(p.Of(Cat.Wall).Where(e => e.B > 0), e =>
+            {
+                double hs = e.H > 0 ? e.H : Math.Abs(e.P2.Z - e.P1.Z), t = WallDesign.MinThickness(hs > 500 ? hs : 3000);
+                return e.B < t - 1 ? $"t = {Num.Cm(e.B)} < {Num.Cm(t)} cm" : null;
+            }));
+        yield return M("RM-02", "Vertikalet e trupit", "0.2% – 4% e prerjes, gjysma në çdo faqe.", "EC2 9.6.2(1), (2)", _ => "0.2% – 4%", RuleHow.Checked, models: new[] { "MU-04" }, checks: new[] { "ρv", "Rrjetë në të dy faqet", "Rrjeta vertikale" });
+        yield return M("RM-03", "Hapi i trupit", "Vertikalet ≤ min(3t; 40 cm), horizontalet ≤ 40 cm; në DCH të dyja ≤ 25 cm.", "EC2 9.6.2(3), 9.6.3(2), EC8 5.5.3.4.5", r => Cm(r.WallBodySpacing), RuleHow.Checked, new[] { F.Cm("WallBodySpacing", "Hapi i rrjetave", 7.5, 40) },
+            r => If(r.WallBodySpacing > (Dch(r) ? 250 : 400), $"≤ {(Dch(r) ? 25 : 40)} cm"), checks: new[] { "Hapi vertikal", "Hapi horizontal" });
+        yield return M("RM-04", "Horizontalet e trupit", "≥ max(25% e vertikaleve; 0.1% e prerjes) dhe sa kërkon prerja.", "EC2 9.6.3(1)", _ => "≥ max(0.25·Asv; 0.1%)", RuleHow.Checked, checks: new[] { "Asw horizontal" });
+        yield return M("RM-05", "Diametrat e trupit", "Ø i rrjetave; mur i hollë është ai me t ≤ 20 cm.", "", r => $"Ø{r.WallBodyDia} (t ≤ 20: Ø{r.WallThinDia})", RuleHow.Applied, new[] { F.Dia("WallBodyDia", "Trupi"), F.Dia("WallThinDia", "Mur i hollë") }, r => If(Dch(r) && Math.Min(r.WallBodyDia, r.WallThinDia) < 8, "DCH kërkon ≥ Ø8"));
+        yield return M("RM-06", "Zona kritike e murit hcr", "Nga themeli: max(lw; hw/6), por ≤ 2·lw dhe ≤ hs (deri 6 kate) ose ≤ 2·hs (7 kate e lart).", "EC8 5.4.3.4.2(1)", _ => "max(lw; hw/6)");
+        yield return M("RM-07", "Gjatësia e elementit skajor", "Skajet, qoshet dhe bashkimet armohen si kolonë me stafa: lc ≥ max(0.15·lw; 1.5·bw).", "EC8 5.4.3.4.2(6)", _ => "≥ max(0.15lw; 1.5bw)", models: new[] { "MU-01", "MU-02", "MU-03" });
+        yield return M("RM-08", "Trashësia e elementit skajor", "≥ 20 cm; ≥ hs/15 kur lc ≤ max(2bw; 0.2lw), përndryshe ≥ hs/10.", "EC8 5.4.3.4.2(10)", _ => "≥ 20 cm, hs/15", models: new[] { "MU-01" });
+        yield return M("RM-09", "Vertikalet e skajit", "ρ ≥ 0.5% e elementit skajor, me Ø më të madh se trupi.", "EC8 5.4.3.4.2(8)", r => $"≥ {Pc(r.RhoWallBoundary)}, Ø{string.Join("/", r.WallEndDia)}", RuleHow.Applied,
+            new[] { F.Pct("RhoWallBoundary", "ρ e skajit", 0.2, 4), F.Dia("WallEndDia", "Diametrat"), F.Cm("WallEndBarSpacing", "Hapi më i madh", 7.5, 25) },
+            r => If(r.RhoWallBoundary < 0.005, "ρ < 0.5%") ?? If(r.WallEndBarSpacing > Eurocode.MaxRestrainedDistance(r.Class), $"≤ {Cm(Eurocode.MaxRestrainedDistance(r.Class))}"), new[] { "MU-01" });
+        yield return M("RM-10", "Stafat e skajit", "Brenda hcr si kolona: min(b0/2; 17.5 cm; 8Ø). Jashtë hcr sipas EC2, të dendura pranë soletave.", "EC8 5.4.3.4.2(9), EC2 9.5.3", r => $"jashtë hcr ≤ {Cm(r.WallHoopNormal)}", RuleHow.Applied,
+            new[] { F.Cm("WallHoopNormal", "Hapi jashtë hcr", 5, 40), F.Flag("WallHoopEnds", "Të dendura pranë soletave"), F.Cm("WallHoopEndMin", "Gjatësia e dendur ≥", 20, 150) }, models: new[] { "MU-01", "MU-02" });
+        yield return M("RM-11", "Lidhëset e trupit", "Stafa të vogla që lidhin dy rrjetat: ≥ 4 copë/m² kur vertikalet janë jashtë horizontaleve.", "EC2 9.6.4(2)", r => $"Ø{r.WallLinkDia}, çdo {Cm(r.WallLinkGrid)}", RuleHow.Applied,
+            new[] { F.Dia("WallLinkDia", "Ø"), F.Cm("WallLinkGrid", "Rrjeta", 20, 60) }, r => If(1e6 / (r.WallLinkGrid * r.WallLinkGrid) < 4 - 1e-6, "nën 4 copë/m²"), new[] { "MU-04" });
+        yield return M("RM-12", "Vertikalet kat për kat", "Çdo shufër del l0 mbi soletë. \"Po\" = grupet e zhvendosura të Objektit D, me copa që ndajnë 12 m pa firo.", "", r => r.WallVertStagger ? "grupe të zhvendosura" : "l0 mbi çdo soletë", RuleHow.Applied,
+            new[] { F.Flag("WallVertStagger", "Grupe të zhvendosura"), F.Metre("WallVertPiece", "Copa e mesme e grupeve", 2, 12) });
+        yield return M("RM-13", "Horizontalet te skajet", "Të drejta deri te faqja e skajit, të thyera brenda stafave (Objekti D). Opsion: stafa të mbyllura për gjithë krahun.", "", r => r.WallHorHoops ? "stafa të mbyllura" : r.WallHorCrank ? "të drejta, të thyera brenda skajit" : "me L / U", RuleHow.Applied,
+            new[] { F.Flag("WallHorCrank", "Të thyera brenda skajit"), F.Flag("WallHorHoops", "Stafa të mbyllura") }, models: new[] { "MU-02" });
+        yield return M("RM-14", "Maja e murit dhe skajet e lira", "Vertikalet kthehen 90° në soletë (krahu 10Ø, ≥ 15 cm) ose mbyllen me kapëse U. Krahu 0 = l0.", "EC2 8.4.4", r => r.WallTopHook ? "kthim 90°" : $"U Ø{r.WallCapDia}", RuleHow.Applied,
+            new[] { F.Flag("WallTopHook", "Kthim 90°"), F.Dia("WallCapDia", "Ø i kapëses U"), F.Cm("WallCapLeg", "Krahu i U-së (0 = l0)", 0, 150), F.Cm("WallCrankMax", "Kthesë kur faqja hyn deri", 0, 15) }, models: new[] { "MU-07" });
+        yield return M("RM-15", "Rreth dyerve dhe dritareve", "Dy shufra në çdo anë që zëvendësojnë hekurin e prerë, dhe diagonale në qoshe.", "", r => $"Ø{r.OpeningBarDia}, diagonale Ø{r.OpeningDiagDia}", RuleHow.Applied, new[] { F.Dia("OpeningBarDia", "Anash"), F.Dia("OpeningDiagDia", "Diagonalet") });
+        yield return M("RM-16", "Arkitra", "Shufra lart dhe poshtë me kthim 90°, stafa të dendura në gjithë gjatësinë, hekur anësor kur h > 50 cm.", "EC8 5.5.3.5", r => $"{r.LintelBars}Ø{r.LintelDia}, stafa çdo {Cm(r.LintelStirrupSpacing)}", RuleHow.Applied,
+            new[] { F.Dia("LintelDia", "Shufrat"), F.N("LintelBars", "Copë për shtresë", "copë", 2, 6), F.Cm("LintelStirrupSpacing", "Hapi i stafave", 5, 20), F.Flag("LintelHooks", "Kthim 90°"), F.Dia("LintelSkinDia", "Hekuri anësor"), F.Cm("LintelSkinSpacing", "Hapi anësor", 10, 40) }, models: new[] { "MU-05", "MU-06" });
+        yield return M("RM-17", "Muri i bazamentit: dheu dhe uji", "Shtytja në qetësi K0 = 1 − sin φ′, mbingarkesa dhe uji (thellësia nën tokë; −1 = pa ujë). Merri nga raporti gjeoteknik.", "EC7 9.5", r => $"K0 = {Num.F(r.SoilK0)}, γ = {Num.F(r.SoilGamma)} kN/m³", RuleHow.Applied,
+            new[] { F.N("SoilK0", "K0", "", 0.2, 1), F.N("SoilGamma", "γ e dheut", "kN/m³", 14, 24), F.N("Surcharge", "Mbingarkesa", "kPa", 0, 60), F.N("WaterDepth", "Uji nën tokë", "m", -1, 20) });
+        yield return M("RM-18", "Muri i bazamentit: hekuri dhe mbulesa", "Mbulesa e faqes nga dheu, diametrat e vertikaleve, këmba e themelit dhe kunja me shiritin e ujit.", "EC2 4.4.1", r => $"c = {Cm(r.CoverEarth)}, Ø{string.Join("/", r.BasementDia)}", RuleHow.Applied,
+            new[] { F.Cm("CoverEarth", "Mbulesa nga dheu", 2.5, 8), F.Dia("BasementDia", "Vertikalet"), F.Cm("Kicker", "Kunja", 5, 30), F.Cm("FootToe", "Dalja e themelit", 0, 200), F.Cm("TerrainDrop", "Terreni nën majë", 0, 200) }, r => If(r.CoverEarth < 40, "nga dheu ≥ 4 cm (XC2 + 10 mm)"));
+        yield return M("RM-19", "Çarjet dhe fugat", "wk ≤ 0.3 mm, 0.2 mm kur duhet i papërshkueshëm. Fugat e tkurrjes ulin hekurin horizontal që kërkojnë çarjet e hershme.", "EC2 7.3, EN 1992-3", r => $"wk = {Num.F(r.CrackWidth)} mm, fuga çdo {Num.F(r.WallJointSpacing / 1000)} m", RuleHow.Applied,
+            new[] { F.N("CrackWidth", "wk", "mm", 0.05, 0.4), F.N("EarlyAgeFct", "fct,eff / fctm", "", 0.3, 1), F.Metre("WallJointSpacing", "Fuga çdo", 3, 30) }, r => If(r.CrackWidth > 0.3, "mbi 0.3 mm"));
+    }
+
+    static IEnumerable<RuleItem> SlabRules()
+    {
+        RuleItem S(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how = RuleHow.Applied, F[]? fields = null,
+                   Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null) => new()
+        {
+            Id = id, Group = Slabs, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad,
+            Models = models ?? Array.Empty<string>(), In = Cat.Slab, Checks = checks ?? Array.Empty<string>(),
+        };
+        yield return S("RS-01", "Hekuri më i vogël i soletës", "As,min = max(0.26·fctm/fyk; 0.13%)·b·d në drejtimin kryesor.", "EC2 9.3.1.1(1), 9.2.1.1(1)", r => $"h = 20: {Num.F(Math.Ceiling(Eurocode.AsMinFlexure(1000, 170, r.Fck, r.Fyk)))} mm²/m", RuleHow.Checked, models: new[] { "SO-01" }, checks: new[] { "As ", "Rrjeta e poshtme" });
+        yield return S("RS-02", "Hapi i shufrave", "Kryesoret ≤ min(3h; 40 cm), dytësoret ≤ min(3.5h; 45 cm); te momenti më i madh ≤ min(2h; 25 cm) dhe min(3h; 40 cm).", "EC2 9.3.1.1(3)", _ => "≤ min(3h; 40 cm)", RuleHow.Checked, checks: new[] { "Hapi " });
+        yield return S("RS-03", "Hekuri dytësor", "≥ 20% e hekurit kryesor te soletat në një drejtim.", "EC2 9.3.1.1(2)", _ => "≥ 20%");
+        yield return S("RS-04", "Rrjeta më e hollë", "Rrjeta që vihet kudo, edhe kur llogaritja kërkon më pak.", "", r => $"Ø{Num.F(r.SlabMinDia)}/{Num.F(r.SlabMinSpacing / 10)}", RuleHow.Applied, new[] { F.Dia("SlabMinDia", "Ø"), F.Cm("SlabMinSpacing", "Hapi", 10, 30) });
+        yield return S("RS-05", "Diametrat dhe hapat", "Programi zgjedh prej tyre rrjetën më të lehtë që mjafton.", "", null, RuleHow.Applied, new[] { F.Dia("SlabDia", "Diametrat"), F.Steps("SlabSpacing", "Hapat") }, models: new[] { "SO-01" });
+        yield return S("RS-06", "Shtesat sipër mbi trarë", "Zgjaten kaq pjesë e dritës nga faqja, me këmbë poshtë.", "EC2 9.2.1.3", r => $"{Num.F(r.SlabExtraReach)}·ln", RuleHow.Applied, new[] { F.N("SlabExtraReach", "Pjesa e dritës", "ln", 0.15, 0.5) }, models: new[] { "SO-02" });
+        yield return S("RS-07", "Skaji i lirë", "Mbyllet me U me krahë ≥ 2h dhe shufra gjatësore në qoshe.", "EC2 9.3.1.4", _ => "U, krahu ≥ 2h", models: new[] { "SO-03" });
+        yield return S("RS-08", "Rreth hapjeve", "Shufra në çdo anë, që zëvendësojnë të prerat, me ankorim përtej qoshes.", "EC2 9.3.1.4", r => $"{r.SlabTrimCount}Ø{Num.F(r.SlabTrimDia)}", RuleHow.Applied, new[] { F.N("SlabTrimCount", "Copë në anë", "copë", 1, 6), F.Dia("SlabTrimDia", "Ø") });
+        yield return S("RS-09", "Ngarkesat e soletave", "Përdoren kur programi armon vetë nga gjeometria. Me rezultate nga MIDAS përdoren ato.", "EC1 6.3.1", r => $"G2 {Num.F(r.SlabG2)}, Q {Num.F(r.SlabQ)} kN/m²", RuleHow.Applied,
+            new[] { F.N("SlabG2", "Shtresat + muret", "kN/m²", 0, 15), F.N("SlabQ", "Banim / zyra", "kN/m²", 0.5, 10), F.N("SlabQOther", "Ballkone, tarraca", "kN/m²", 0.5, 10), F.N("SlabQPool", "Fundi i pishinës", "kN/m²", 0, 60) });
+        yield return S("RS-10", "Trashësia nga ulja", "l/d ≤ kufiri i EC2 sipas sistemit (K = 1.0, 1.3, 1.5; konsol 0.4; pa trarë 1.2).", "EC2 7.4.2", _ => "l/d ≤ K·(…)", RuleHow.Checked, checks: new[] { "Ulja" });
+        yield return S("RS-11", "Pa trarë: shiritat e momentit", "Shiriti i kolonave merr 60–80% të momentit negativ dhe 50–70% të atij pozitiv.", "EC2 Aneksi I, tab. I.1", r => $"{Pc(r.FlatColNeg)} / {Pc(r.FlatColPos)}", RuleHow.Applied,
+            new[] { F.Pct("FlatColNeg", "Negativi", 50, 100), F.Pct("FlatColPos", "Pozitivi", 40, 100) }, r => If(r.FlatColNeg is < 0.6 or > 0.8, "negativi 60–80%") ?? If(r.FlatColPos is < 0.5 or > 0.7, "pozitivi 50–70%"));
+        yield return S("RS-12", "Pa trarë: hekuri mbi kolonë", "Gjysma e hekurit sipër brenda 0.125·l në çdo anë të kolonës; ≥ 2 shufra poshtë nëpër kolonë në çdo drejtim.", "EC2 9.4.1(2), (3)", r => $"shtesat {Num.F(r.FlatReach)}·l", RuleHow.Applied, new[] { F.N("FlatReach", "Gjatësia e shtesave", "l", 0.2, 0.5) });
+        yield return S("RS-13", "Shpimi", "vEd ≤ vRd,c në perimetrin 2d; përndryshe dendësohen shtesat deri te ρl këtu, pastaj kunja. s0 ≤ 0.5d, sr ≤ 0.75d, st ≤ 1.5d.", "EC2 6.4, 9.4.3", r => $"ρl ≤ {Pc(r.PunchRhoMax)}, kunja Ø{string.Join("/", r.StudDia)}", RuleHow.Applied,
+            new[] { F.Pct("PunchRhoMax", "ρl para kunjave", 0.2, 2), F.Dia("StudDia", "Kunjat") }, r => If(r.PunchRhoMax > 0.02, "EC2 merr ρl ≤ 2%"), new[] { "SO-05" });
+        yield return S("RS-14", "Pa trarë: sistemi sizmik", "EC8 nuk i mbulon plotësisht soletat pa trarë si sistem që mban tërmetin. Atë e mbajnë muret ose kornizat; soleta ndjek zhvendosjet.", "EC8 5.1.1(2)P", _ => "element dytësor", RuleHow.Manual);
+        yield return S("RS-15", "Soleta transferuese", "Breza poshtë nën kolonat e transferuara; momenti P·a·b/l ulet me këtë faktor për vazhdimësinë.", "", r => $"Ø{string.Join("/", r.TransferDia)}, {Num.F(r.TransferBandFactor)}", RuleHow.Applied, new[] { F.Dia("TransferDia", "Diametrat"), F.N("TransferBandFactor", "Faktori", "", 0.6, 1) });
+    }
+
+    static IEnumerable<RuleItem> JoistRules()
+    {
+        RuleItem V(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how, F[]? fields = null, Func<Urim, string?>? bad = null, string[]? checks = null) => new()
+        { Id = id, Group = Joists, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad, In = Cat.Slab, Checks = checks ?? Array.Empty<string>() };
+        yield return V("RV-01", "Përmasat e travetës", "Brinja ≥ max(8 cm; hapi/8) dhe blloku ≤ 52 cm. Lartësia përdoret kur modeli nuk e jep.", "NTC 4.1.9", r => $"{Cm(r.JoistRib)} + {Cm(r.JoistBlock)}, h = {Cm(r.JoistDepth)}", RuleHow.Checked,
+            new[] { F.Cm("JoistRib", "Brinja", 6, 30), F.Cm("JoistBlock", "Blloku", 25, 80), F.Cm("JoistDepth", "Lartësia", 16, 60) },
+            r => If(r.JoistRib < Math.Max(80, (r.JoistRib + r.JoistBlock) / 8), "brinja nën max(8 cm; hapi/8)") ?? If(r.JoistBlock > 520, "blloku > 52 cm"), new[] { "Brinja bw", "Interaksi", "Lartësia h" });
+        yield return V("RV-02", "Shtresa mbi blloqe", "≥ 4 cm, ≥ 5 cm në zonë sizmike, me rrjetë.", "NTC 4.1.9, EC8 5.10", r => Cm(r.JoistTopping), RuleHow.Checked, new[] { F.Cm("JoistTopping", "Shtresa", 3, 12) }, r => If(r.JoistTopping < 50, "≥ 5 cm në zonë sizmike"), new[] { "Shtresa e betonit" });
+        yield return V("RV-03", "Hekuri i travetës", "Traveta me tralicë vjen me hekurin e bazës nga prodhuesi; programi shton atë që mungon. \"Jo\" = brinjë e derdhur, gjithë hekuri i yni.", "", r => r.JoistPrecast ? $"{r.JoistBaseN}Ø{r.JoistBaseDia} të prodhuesit + shtesa" : "brinjë e derdhur", RuleHow.Checked,
+            new[] { F.Flag("JoistPrecast", "Me tralicë"), F.N("JoistBaseN", "Copë të bazës", "copë", 1, 4), F.Dia("JoistBaseDia", "Ø i bazës"), F.Cm("JoistLattice", "Lartësia e tralicës", 8, 30) }, checks: new[] { "Poshtë X", "Poshtë Y", "Poshtë (", "Sipër X", "Sipër Y", "Sipër majtas", "Sipër djathtas" });
+        yield return V("RV-04", "Brezi i plotë pranë trarëve", "Pa stafa në brinjë, prerja VEd ≤ VRd,c; ku nuk del, blloqet hiqen dhe bëhet brez i plotë, i rrumbullakosur me këtë hap.", "EC2 6.2.2", r => $"hap {Cm(r.JoistBandStep)}", RuleHow.Checked, new[] { F.Cm("JoistBandStep", "Hapi i brezit", 5, 60) }, checks: new[] { "Prerja X", "Prerja Y", "Prerja majtas", "Prerja djathtas" });
+        yield return V("RV-05", "Panelet bosh në plan", "Panel mes trarëve pa soletë në model vizatohet me traveta të kryqëzuara.", "", r => r.PlanEmptyPanelsJoist ? "traveta të kryqëzuara" : "bosh", RuleHow.Applied, new[] { F.Flag("PlanEmptyPanelsJoist", "Vizatohen me traveta") });
+    }
+
+    static IEnumerable<RuleItem> FoundRules()
+    {
+        RuleItem B(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how, F[]? fields = null, Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null) => new()
+        { Id = id, Group = Found, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad, Models = models ?? Array.Empty<string>(), In = Cat.Foundation, Checks = checks ?? Array.Empty<string>() };
+        yield return B("RB-01", "Toka", "σ e lejuar merret nga raporti gjeoteknik. σ = N në shfrytëzim / sipërfaqja; NEd kthehet në shfrytëzim me raportin këtu.", "EC7 6.5.2", r => $"≤ {Num.F(r.SoilAllow)} kN/m²", RuleHow.Checked,
+            new[] { F.N("SoilAllow", "σ e lejuar", "kN/m²", 50, 1000), F.N("SlsFactor", "NEd / N", "", 1.2, 1.5), F.N("SoilWeight", "Dheu mbi themel", "kN/m³", 14, 24), F.Cm("GroundLevel", "Kuota e tokës", -1000, 1000) }, checks: new[] { "Presioni i tokës" });
+        yield return B("RB-02", "Themeli i veçuar", "Hekuri poshtë në dy drejtime nga momenti te faqja e kolonës; prerja në d, shpimi pa stafa. Kur nuk del, rritet h.", "EC2 9.8.2, 6.2.2, 6.4.4(2)", r => $"h ≥ {Cm(r.FootMinH)}", RuleHow.Checked, new[] { F.Cm("FootMinH", "Lartësia më e vogël", 25, 150) }, models: new[] { "TH-01" }, checks: new[] { "As poshtë", "As tërthore", "Prerja në d", "Prerja te faqja", "Shpimi", "Fitilat", "Paralajmërime" });
+        yield return B("RB-03", "Rrjeta e themelit", "Diametrat dhe hapat e lejuar; EC2 kërkon Ø ≥ 8.", "EC2 9.8.2.1(1)", r => $"Ø{string.Join("/", r.FootDia)}, {Num.F(r.FootMinSpacing / 10)}–{Num.F(r.FootMaxSpacing / 10)} cm", RuleHow.Applied,
+            new[] { F.Dia("FootDia", "Diametrat"), F.Cm("FootMinSpacing", "Hapi më i vogël", 7.5, 20), F.Cm("FootMaxSpacing", "Hapi më i madh", 10, 40) }, r => If(r.FootDia.Min() < 8, "Ø ≥ 8") ?? If(r.FootMinSpacing > r.FootMaxSpacing, "hapi min > max"));
+        yield return B("RB-04", "Rrjeta sipër te themeli", "Kur themeli është i lartë ose ka tërheqje sipër.", "", r => $"h ≥ {Cm(r.FootTopFrom)}: Ø{r.FootTopDia}/{Num.F(r.FootTopSpacing / 10)}", RuleHow.Applied, new[] { F.Cm("FootTopFrom", "Kur h ≥", 40, 300), F.Dia("FootTopDia", "Ø"), F.Cm("FootTopSpacing", "Hapi", 10, 30) });
+        yield return B("RB-05", "Themeli shirit", "Gjatësoret ≥ kjo pjesë e tërthoreve.", "EC2 9.3.1.1(2)", r => $"≥ {Pc(r.StripLongRatio)}", RuleHow.Applied, new[] { F.Pct("StripLongRatio", "Gjatësoret / tërthoret", 10, 100) }, r => If(r.StripLongRatio < 0.2, "nën 20%"));
+        yield return B("RB-06", "Trarët lidhës", "bw ≥ 25 cm; h ≥ 40 cm deri 3 kate, ≥ 50 cm mbi 3; ρ ≥ 0.4% sipër dhe poshtë. Forca: 0.3, 0.4 ose 0.6 · (ag/g)·S·N sipas tokës.", "EC8 5.8.2, EC8-5 5.4.1.2", r => $"bw ≥ {Cm(r.TieMinB)}, ρ ≥ {Pc(r.TieRhoMin)}", RuleHow.Applied,
+            new[] { F.Cm("TieMinB", "bw më e vogël", 20, 60), F.Pct("TieRhoMin", "ρ sipër / poshtë", 0.2, 2) }, r => If(r.TieMinB < 250, "bw < 25 cm") ?? If(r.TieRhoMin < 0.004, "ρ < 0.4%"));
+        yield return B("RB-07", "Radieri", "Dy rrjeta me shtesa poshtë kolonave dhe sipër në hapësira. Kalorësit mbajnë rrjetën e sipërme.", "EC2 9.3, 6.4", r => $"Ø{string.Join("/", r.RaftDia)}, kalorës 1/{Num.F(r.RaftChairArea)} m²", RuleHow.Checked,
+            new[] { F.Dia("RaftDia", "Diametrat"), F.N("RaftChairArea", "Një kalorës për", "m²", 0.25, 4), F.N("SoilNetMin", "Presioni neto ≥", "kN/m²", 20, 500) }, models: new[] { "SO-04" }, checks: new[] { "Rrjeta e poshtme" });
+        yield return B("RB-08", "Gropa e ashensorit", "Zgara sipër e poshtë me U, anësoret me sythe. Anësoret kur modeli nuk i jep: 0 = sa fundi i gropës.", "", r => $"U çdo {Cm(r.PitSpacing)}", RuleHow.Applied,
+            new[] { F.Cm("PitWall", "Anësoret (0 = si fundi)", 0, 150), F.Cm("PitSpacing", "Hapi i U-ve", 7.5, 25), F.Cm("PitLongSpacing", "Hapi i gjatësoreve", 7.5, 30), F.N("PitChairArea", "Një kalorës për", "m²", 0.25, 4) });
+        yield return B("RB-09", "Ankerat e kolonës", "Dalin nga themeli me këmbë jashtë dhe l0 mbi të. Ø këtu vlen kur kolona nuk ka ende armim.", "EC2 8.4.4", r => $"Ø{r.FootStarterDia} kur s'dihet", RuleHow.Applied, new[] { F.Dia("FootStarterDia", "Ø i paracaktuar") }, models: new[] { "TH-01" });
+    }
+
+    static IEnumerable<RuleItem> PileRules()
+    {
+        RuleItem P(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how, F[]? fields = null, Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null) => new()
+        { Id = id, Group = Piles, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad, Models = models ?? Array.Empty<string>(), In = Cat.Foundation, Checks = checks ?? Array.Empty<string>() };
+        yield return P("RP-01", "Gjatësoret e pilotës", "≥ 6 shufra, Ø ≥ 16, hapësira e lirë ≤ 20 cm; As,min sipas prerjes: 0.5% deri 0.5 m², 0.25% nga 1 m².", "EC2 9.8.5(3), tab. 9.6N", r => $"≥ {r.PileMinBars}Ø{r.PileDia.Min()}", RuleHow.Checked,
+            new[] { F.N("PileMinBars", "Copë", "copë", 4, 40), F.Dia("PileDia", "Diametrat"), F.Cm("PileClearMin", "Hapësira e lirë ≥", 5, 20), F.Cm("PileClearMax", "Hapësira e lirë ≤", 10, 40) },
+            r => If(r.PileMinBars < 6, "nën 6 shufra") ?? If(r.PileDia.Min() < 16, "nën Ø16") ?? If(r.PileClearMax > 200, "hapësira > 20 cm"), new[] { "TH-02" }, new[] { "Gjatësoret" });
+        yield return P("RP-02", "Mbulesa e kafazit", "≥ 5 cm deri D 60, ≥ 6 cm mbi të; 7.5 cm në tokë të butë dhe te CFA.", "EN 1536", r => Cm(r.PileCover), RuleHow.Applied, new[] { F.Cm("PileCover", "Mbulesa", 4, 12) }, r => If(r.PileCover < 60, "nën 6 cm"));
+        yield return P("RP-03", "Zona e kokës së pilotës", "Të gjitha gjatësoret deri kaq herë D nën kokë; më poshtë vazhdon gjysma kur mjafton. ρ 0 = minimumi i EC2.", "EC8 5.8.4", r => $"{Num.F(r.PileHeadZone)}·D, kritike {Num.F(r.PileCritZone)}·D", RuleHow.Applied,
+            new[] { F.N("PileHeadZone", "Zona e plotë", "D", 3, 30), F.Pct("PileHeadRho", "ρ te koka (0 = EC2)", 0, 4), F.Pct("PileLowRho", "ρ poshtë (0 = EC2)", 0, 4), F.N("PileCritZone", "Zona kritike", "D", 1, 6) }, r => If(r.PileCritZone < 2, "zona kritike < 2D"), new[] { "TH-02" });
+        yield return P("RP-04", "Spiralja dhe unazat", "Spirale e dendur në zonën kritike; unaza ngurtësuese brenda kafazit për ngritjen. Sipas D: Ø8 deri 60 cm, Ø10 deri 100 cm, pastaj Ø12.", "EC2 9.8.5, 9.5.3", r => $"≤ {Cm(r.PileSpiralMax)}, unazë çdo {Num.F(r.PileRingSpacing / 1000)} m", RuleHow.Applied,
+            new[] { F.Pick("PileSpiralDia", "Ø i spirales", ("sipas D", "0"), ("8", "8"), ("10", "10"), ("12", "12"), ("14", "14"), ("16", "16")), F.Cm("PileSpiralMax", "Hapi jashtë zonës", 5, 40), F.Metre("PileRingSpacing", "Unazat çdo", 1, 4) }, models: new[] { "TH-02" });
+        yield return P("RP-05", "Aftësia e pilotës së derdhur në vend", "γc rritet me kf kur pilota derdhet pa këmishë; llogaritja bëhet me D të zvogëluar.", "EC2 2.4.2.5, 2.3.4.2(2)", r => $"kf = {Num.F(r.PileKf)}", RuleHow.Checked, new[] { F.N("PileKf", "kf", "", 1, 1.2) }, checks: new[] { "NEd ≤ NRd" });
+        yield return P("RP-06", "Koka: shtylla dhe tërheqëset", "Model shirita–tirantë: këndi i shtyllës ≥ vlera këtu, tërheqëset të përqendruara mbi pilotat. Kur këndi del më i vogël, rritet h.", "EC2 9.8.1, 6.5", r => $"θ ≥ {Num.F(r.CapThetaMin)}°, Ø{string.Join("/", r.CapDia)}", RuleHow.Checked,
+            new[] { F.N("CapThetaMin", "θ më i vogël", "°", 35, 60), F.Dia("CapDia", "Tërheqëset"), F.N("CapBandWidth", "Gjerësia e brezit", "D", 1, 3), F.Cm("CapEdgeMin", "Dalja nga pilota", 10, 50) }, checks: new[] { "Këndi i shtyllës", "Nyjet", "Brezat" });
+        yield return P("RP-07", "Koka: rrjetat dhe kurorat", "Rrjetë poshtë e sipër në U dhe stafa horizontale rreth kokës.", "EC2 9.8.1, 9.7", r => $"Ø{Num.F(r.CapMeshDia)}/{Num.F(r.CapMeshSpacing / 10)}, kurora Ø{Num.F(r.CapSideDia)}/{Num.F(r.CapSideSpacing / 10)}", RuleHow.Applied,
+            new[] { F.Dia("CapMeshDia", "Rrjeta"), F.Cm("CapMeshSpacing", "Hapi i rrjetës", 7.5, 30), F.Dia("CapSideDia", "Kurora"), F.Cm("CapSideSpacing", "Hapi i kurorave", 7.5, 30) });
+    }
+
+    static IEnumerable<RuleItem> OtherRules()
+    {
+        RuleItem O(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how, F[]? fields = null, Func<Urim, string?>? bad = null, Cat? cat = null, string[]? checks = null) => new()
+        { Id = id, Group = Others, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad, In = cat, Checks = checks ?? Array.Empty<string>() };
+        yield return O("RL-01", "Shkalla: ngarkesat", "Veshja në plan dhe ngarkesa e përkohshme: shkallë e përbashkët 4, brenda banesës 2.", "EC1 6.3.1", r => $"G2 {Num.F(r.StairFinish)}, Q {Num.F(r.StairLive)} kN/m²", RuleHow.Applied, new[] { F.N("StairFinish", "Veshja", "kN/m²", 0, 5), F.N("StairLive", "E përkohshme", "kN/m²", 1, 6) });
+        yield return O("RL-02", "Shkalla: hekuri kryesor", "Poshtë përgjatë krahut; sipër te gjunjët dhe mbështetjet. Në gjurin e brendshëm hekuri nuk përkulet me qoshe nga jashtë, por kryqëzohet dhe ankorohet drejt.", "EC2 9.3.1", r => $"≥ Ø{Num.F(r.StairMinDia)}, sipër Ø{Num.F(r.StairTopMinDia)}/{Num.F(r.StairTopMaxSpacing / 10)}", RuleHow.Checked,
+            new[] { F.Dia("StairMinDia", "Poshtë ≥"), F.Dia("StairTopMinDia", "Sipër ≥"), F.Cm("StairTopMaxSpacing", "Hapi sipër ≤", 7.5, 30) }, cat: Cat.Stair, checks: new[] { "As poshtë", "As,min poshtë", "As sipër", "Hapi i kryesoreve", "Gjunjët", "Trashësia e pllakës", "Ulja", "Prerja" });
+        yield return O("RL-03", "Shkalla: shpërndarëset", "Tërthorja e krahut, ≥ 20% e kryesorit.", "EC2 9.3.1.1(2)", r => $"Ø{Num.F(r.StairDistDia)}/{Num.F(r.StairDistSpacing / 10)}, sipër /{Num.F(r.StairDistTopSpacing / 10)}", RuleHow.Checked,
+            new[] { F.Dia("StairDistDia", "Ø"), F.Cm("StairDistSpacing", "Hapi poshtë", 7.5, 35), F.Cm("StairDistTopSpacing", "Hapi sipër", 7.5, 35) }, cat: Cat.Stair, checks: new[] { "Shpërndarëset" });
+        yield return O("RL-04", "Rampa: ngarkesat dhe pjerrësia", "Makina deri 3 t: 2.5 kN/m² (kat. F); deri 16 t: 5 (kat. G). Pjerrësia 15% në garazh publik, 20% në privat.", "EC1 6.3.3", r => $"Q {Num.F(r.RampLive)} kN/m², ≤ {Num.F(r.RampMaxSlope)}%", RuleHow.Checked,
+            new[] { F.N("RampLive", "E përkohshme", "kN/m²", 1.5, 10), F.N("RampFinish", "Veshja", "kN/m²", 0, 5), F.N("RampMaxSlope", "Pjerrësia ≤", "%", 5, 30) }, r => If(r.RampLive < 1.5, "kat. F ≥ 1.5"), Cat.Slab, new[] { "Pjerrësia i" });
+        yield return O("RL-05", "Rampa: hekuri", "Rrjetë poshtë dhe sipër, mbulesa sipër plus thellësia e vijave kundër rrëshqitjes, çarjet sipas wk.", "EC2 9.3.1, 7.3", r => $"≥ Ø{Num.F(r.RampMinDia)}/{Num.F(r.RampMaxSpacing / 10)}, wk {Num.F(r.RampWk)} mm", RuleHow.Checked,
+            new[] { F.Dia("RampMinDia", "Ø ≥"), F.Cm("RampMaxSpacing", "Hapi ≤", 7.5, 30), F.Flag("RampTopMesh", "Rrjetë sipër kudo"), F.Cm("RampCoverTop", "Mbulesa sipër", 2.5, 8), F.Cm("RampGroove", "Vijat", 0, 3), F.Cm("RampCoverBottom", "Mbulesa poshtë", 2, 8), F.N("RampWk", "wk", "mm", 0.1, 0.4) }, r => If(r.RampWk > 0.3, "wk > 0.3 mm"), Cat.Slab, new[] { "As,min", "Shpërndarëset", "Plasaritja wk" });
+        yield return O("RL-06", "Pishina: papërshkueshmëria", "Klasa 1: çarjet e kufizuara sipas presionit të ujit. Klasa 2: pa çarje që kalojnë tej. Çarjet e hershme llogariten nga rritja e temperaturës T1.", "EN 1992-3 7.3.1", r => $"klasa {r.PoolTightness}", RuleHow.Checked,
+            new[] { F.Pick("PoolTightness", "Klasa", ("1", "1"), ("2", "2")), F.N("PoolT1Thin", "T1, mur ≤ 30 cm", "°C", 5, 50), F.N("PoolT1Thick", "T1, mur ≤ 40 cm", "°C", 5, 60) }, cat: Cat.Slab, checks: new[] { "Plasaritja nga" });
+        yield return O("RL-07", "Pishina: hekuri dhe mbulesat", "Shufra të holla dhe të dendura; mbulesa më e madhe nga uji.", "EC2 4.4.1", r => $"≥ Ø{Num.F(r.PoolMinDia)}/{Num.F(r.PoolMaxSpacing / 10)}, c {Num.F(r.PoolCoverWater / 10)} cm", RuleHow.Checked,
+            new[] { F.Dia("PoolMinDia", "Ø ≥"), F.Cm("PoolMaxSpacing", "Hapi ≤", 7.5, 25), F.Cm("PoolCoverWater", "Mbulesa nga uji", 3, 8), F.Cm("PoolCoverEarth", "Mbulesa nga dheu", 2.5, 8), F.Cm("PoolCoverBottom", "Mbulesa e fundit", 3, 8) }, r => If(r.PoolCoverWater < 50, "nga uji me klor (XD2) ≥ 5 cm"), Cat.Slab, new[] { "Vertikalet nga", "Horizontalet ≥", "Fundi:" });
+        yield return O("RL-08", "Pishina: gjeometria dhe ngarkesat", "Lartësia e lirë mbi ujë, trashja e qosheve, kunja me shirit uji dhe mbingarkesa rreth saj.", "", r => $"kunja {Cm(r.PoolKicker)}, qoshja {Cm(r.PoolHaunch)}", RuleHow.Checked,
+            new[] { F.Cm("PoolFreeboard", "Mbi ujë", 0, 50), F.Cm("PoolHaunch", "Qoshja", 0, 50), F.Cm("PoolKicker", "Kunja", 5, 30), F.N("PoolSurcharge", "Mbingarkesa", "kN/m²", 0, 30) }, cat: Cat.Slab, checks: new[] { "Trashësia e murit hw", "Trashësia e fundit hb" });
+    }
+
+    static IEnumerable<RuleItem> SheetRules()
+    {
+        RuleItem X(string id, string title, string text, Func<Urim, string>? shown, F[]? fields = null) => new()
+        { Id = id, Group = SheetsG, Title = title, Text = text, Shown = shown, Fields = fields ?? Array.Empty<F>() };
+        yield return X("RF-01", "Madhësia e fletës", "Fleta më e vogël ku hyn përmbajtja: A3 → A2 → A1 → A0. Planet, soletat, themelet dhe trarët horizontale; kolonat, muret dhe kafazet vertikale.", _ => "më e vogla që mjafton");
+        yield return X("RF-02", "Shkalla e planeve", "Planet e strukturave gjithmonë në këtë shkallë; më e vogël vetëm kur plani nuk nxë as në A0.", r => $"1:{r.PlanScale}", new[] { F.Pick("PlanScale", "Shkalla 1:", ("1:50", "50"), ("1:75", "75"), ("1:100", "100"), ("1:150", "150"), ("1:200", "200")) });
+        yield return X("RF-03", "Kuotat e jashtme", "Zinxhiri i parë i kuotave fillon kaq larg objektit.", r => Num.F(r.PlanDimOffset / 1000) + " m", new[] { F.Metre("PlanDimOffset", "Nga objekti", 0.5, 6) });
+        yield return X("RF-04", "Prerjet e çdo kati", "Një prerje për çdo kat, edhe kur përsëritet. \"Jo\" = katet e njëjta bashkohen.", r => $"kolonat {(r.ColumnSectionEveryStorey ? "po" : "jo")}, muret {(r.WallSectionEveryStorey ? "po" : "jo")}",
+            new[] { F.Flag("ColumnSectionEveryStorey", "Kolonat"), F.Flag("WallSectionEveryStorey", "Muret") });
+        yield return X("RF-05", "Fleta e trarëve", "Një tra në një fletë, deri kaq hapësira në një rresht; pjesa tjetër në rreshtin poshtë.", r => $"≤ {r.BeamSheetMax}, {r.BeamRowSpans} akse në rresht",
+            new[] { F.Pick("BeamSheetMax", "Formati më i madh", ("A3", "A3"), ("A2 horizontale", "A2H"), ("A1", "A1"), ("A0", "A0")), F.N("BeamRowSpans", "Hapësira në rresht", "akse", 1, 6) });
+        yield return X("RF-06", "Kafazi i ashensorit", "Skicat e hekurave rreth prerjes, pranë vendit ku vihen (Objekti D).", r => r.WallCoreAround ? "rreth prerjes" : "nën prerje", new[] { F.Flag("WallCoreAround", "Rreth prerjes") });
+        yield return X("RF-07", "Tabela e hekurit", "Kolona me kodin e formës BS 8666, për porosi jashtë vendit.", r => r.ShapeCodes ? "me kodin e formës" : "pa kodin e formës", new[] { F.Flag("ShapeCodes", "Kodi i formës") });
+        yield return X("RF-08", "Betoni monolit", "Trarët, soletat, kolonat dhe muret dalin si një beton, pa vija ndarëse mes tyre. Vendndodhja rri gjithmonë poshtë djathtas; asnjë shkrim nuk bie mbi tjetrin.", _ => "gjithmonë");
+    }
+}

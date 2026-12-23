@@ -67,9 +67,10 @@ instalohet me AutoCAD 2025.
 | Hap armimin | Dritarja e kolonave dhe e mureve, e njëjta si te pluginu |
 | Eksporto | DWG, DXF ose PDF, për një lloj fletësh ose për të gjithë projektin në një skedar |
 | Biblioteka e armimit | Modelet e stafave dhe hekurave me figurë, vendosje dhe llogaritje (më poshtë); punon edhe pa projekt |
+| Rregullat konstruktive | Rregullat EC2/EC8 dhe të studios me vlerat që ndryshohen (më poshtë); punon edhe pa projekt |
 | Vizato në AutoCAD | Fletët shkojnë në vizatimin e hapur, përmes pluginit (drita "AutoCAD i lidhur") |
 
-Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--biblioteka] [--prova dosja]`.
+Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--biblioteka] [--rregullat] [--prova dosja]`.
 `--prova` hap projektet demo, ruan pamjet e dritareve si PNG, eksporton gjithçka dhe del me 0 ose 1; e përdor CI-ja, dhe
 pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova).
 
@@ -90,6 +91,20 @@ pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuC
 - Llogaritja përdor të njëjtat rregulla si projekti (`Vk.Core.Rules`), me formulën, numrat dhe nenin.
 - "Eksporto": një model ose gjithë biblioteka, në DWG, DXF, PDF ose direkt në AutoCAD. Çdo model ka gjithmonë të njëjtin kod dhe të njëjtin vend.
 - Vlerat që nuk u konfirmuan dot në tekstin e standardit janë shënuar në fletë "kontrolloje në tekst".
+
+## Rregullat konstruktive (Vaeku Studio, `VKRREGULLAT`)
+
+Një libër me të gjitha rregullat me të cilat programi armon dhe kontrollon: materialet, hekurat, kolonat, trarët, muret, soletat, travetat, themelet, pilotat, shkallët, rampat, pishinat dhe fletët.
+
+- **Majtas** elementet dhe kërkimi (me fjalë ose me nen: "mbivendosja", "5.4.3"). **Në mes** rregullat: vlera e tanishme, neni i Eurokodit dhe sa elemente të projektit e plotësojnë. **Djathtas** rregulli i zgjedhur: shpjegimi, vlerat që ndryshohen, elementet që nuk kalojnë (një klik hap armimin e kolonës ose të murit) dhe figura nga biblioteka.
+- Çdo rregull thotë çfarë bën programi: e zbaton dhe e kontrollon, vetëm e zbaton, ose "kontrolloje vetë".
+- Vlera jashtë normës pranohet, por del me të kuqe dhe me arsyen.
+- **"Zbato te projekti"**: vlerat ruhen te `vk_rregullat.json` pranë projektit dhe projekti riarmohet e rikontrollohet.
+- **"Ruaj si rregulla të studios"**: vlerat ruhen te `%APPDATA%\VAEKU\vk_rregullat.json` dhe vlejnë për çdo projekt që nuk ka vlerë të vetën.
+- **"Kthe vlerat"**: vlerat e paracaktuara VAEKU, ato të studios, ose ato para ndryshimeve.
+- "Eksporto": fleta K-RR me të gjitha rregullat, në DWG, DXF, PDF ose direkt në AutoCAD.
+
+Radha e vlerave: e paracaktuara VAEKU ← studio ← projekti. Skedari i projektit mban edhe vlerat që studio kishte ndryshuar kur u ruajt, që një projekt i vjetër të mos ndryshojë kur ndryshon studio. Ruajtja nga dritarja i heq komentet `//` të skedarit.
 
 ## Lidhja me Claude (ura MCP)
 
@@ -207,6 +222,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Vetëprova | `VKPROVA` | Kalon projektin e ngarkuar (ose demon) nëpër armimin, kontrollin dhe të gjitha fletët pa vizatuar. Tregon fazën ose fletën që dështon, me rreshtin e kodit. Raporti ruhet te `%LOCALAPPDATA%\VAEKU\VKPROVA.txt`; për Claude-in është mjeti `self_test` |
 | Vaeku Studio | `VKSTUDIO` | Hap programin më vete me projektin e ngarkuar |
 | Biblioteka | `VKBIBLIOTEKA` | Biblioteka e stafave dhe hekurave: figura, ku përdoret, si vendoset, llogaritja EC2/EC8 me vlerat e tua |
+| Rregullat konstruktive | `VKRREGULLAT` | Rregullat EC2/EC8 dhe të studios: vlera, neni, cilat elemente nuk i plotësojnë; vlerat ndryshohen dhe projekti riarmohet |
 | Stil | `VKSTIL` | Krijon shtresat VK-*, tekstet dhe kuotat VK-1-10 … VK-1-100 |
 
 **Paneli "Elementet"**
@@ -777,7 +793,7 @@ Fletët dalin edhe pa AutoCAD, nga e njëjta `Drawing` që vizaton pluginu (`Vk.
 - Te stafat, diferenca shkon te grepat.
 - Hapi ndryshohet me `"lengthStep"` te `vk_rregullat.json`.
 
-Të gjitha vlerat mund të ndryshohen me `vk_rregullat.json` pranë `vk_cad.json` (shembulli: `docs/shembuj/vk_rregullat.json`).
+Të gjitha vlerat ndryshohen te dritarja "Rregullat konstruktive" (`VKRREGULLAT`), ose me dorë te `vk_rregullat.json` pranë `vk_cad.json` (shembulli: `docs/shembuj/vk_rregullat.json`).
 
 ## Pamja paraprake pa AutoCAD
 
@@ -799,6 +815,7 @@ dotnet run --project src/Vk.Preview -- prerjet dalja/                   # prerje
 dotnet run --project src/Vk.Preview -- redaktori dalja/                 # paleta "Armimi live": kolona, trau, muri, soleta, themeli dhe hekurat e vizatuar me dorë
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- biblioteka [KS-05,TR-01] dalja/   # fletët K-BIB të bibliotekës; "figurat" = figurat e vogla të listës
+dotnet run --project src/Vk.Preview -- rregullat [vk_rregullat.json] dalja/   # fleta K-RR me të gjitha rregullat konstruktive
 dotnet run --project src/Vk.Preview -- prova [--shpejt] dalja/            # vetëprova: 13 demo × (0, r90, r23, larg, r-37+larg) → prova.txt; krahason numrat me modelin e pazhvendosur
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```
