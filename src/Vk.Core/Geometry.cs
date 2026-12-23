@@ -48,6 +48,7 @@ public struct Box
     }
     public void Add(Box b) { if (b.IsEmpty) return; Add(b.Min); Add(b.Max); }
     public readonly Box Inflate(double d) => new(MinX - d, MinY - d, MaxX + d, MaxY + d);
+    public readonly bool Contains(P2 p) => p.X >= MinX && p.X <= MaxX && p.Y >= MinY && p.Y <= MaxY;
     public readonly bool Overlaps(Box o, double gap = 0) =>
         !(o.MinX >= MaxX + gap || o.MaxX <= MinX - gap || o.MinY >= MaxY + gap || o.MaxY <= MinY - gap);
 }

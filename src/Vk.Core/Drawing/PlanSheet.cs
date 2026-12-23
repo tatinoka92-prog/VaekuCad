@@ -107,7 +107,8 @@ public static class PlanSheet
         SlabKind.Footing => "themel:" + s.Id,
         SlabKind.Ramp when !double.IsNaN(s.ZLow) && s.Z - s.ZLow > 100 => "rampë:" + s.Id,
         SlabKind.Pool => "pishinë:" + s.Id,
-        SlabKind.Cap or SlabKind.Pit or SlabKind.JoistCross or SlabKind.JoistOne or SlabKind.HollowCore => "",
+        SlabKind.JoistCross or SlabKind.JoistOne => "traveta:" + s.Id,
+        SlabKind.Cap or SlabKind.Pit or SlabKind.HollowCore => "",
         _ => "soletë:" + s.Id,
     };
     static string? NullIfEmpty(string s) => s.Length == 0 ? null : s;
@@ -165,7 +166,7 @@ public static class PlanSheet
         return SlabKind.Solid;
     }
 
-    static bool IsJoist(SlabKind k) => k is SlabKind.JoistCross or SlabKind.JoistOne;
+    internal static bool IsJoist(SlabKind k) => k is SlabKind.JoistCross or SlabKind.JoistOne;
 
     // ======================================================================================================
     // 1. Përmbajtja e çdo niveli

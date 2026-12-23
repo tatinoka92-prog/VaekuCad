@@ -162,7 +162,10 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - Fitilat L, rrjeta e sipërme me këmbë lart, pjerrësime 15×15 me shufra të përkulura, qoshet me U 60Ø, maja U + 2Ø12, kicker me kordon hidrofil.
    - Fleta A2H: prerjet a-a/b-b 1:25, plani 1:50, detajet D1 (qoshja) dhe D2 (nyja mur–fund) 1:10, tabelat dhe shënimet. Muret e pishinës dalin nga K-M, fundi nga K-S (shënim).
    - Mbeten: pishina e varur (vetëm paralajmërim), kanali i tejderdhjes, shkallët e brendshme, format jo drejtkëndëshe; provë me Revit-in.
-11. Detajet e soletave me traveta (`docs/TRAVETAT_MODELET.md`).
+11. **Soletat me traveta K-ST: të bëra për panelet drejtkëndëshe.** Kodi: `Vk.Core/Rules/JoistDesign.cs`, `Drawing/JoistSheet.cs`, `Pipeline.JoistSheets`, demo `Demo.Joists()`. Testet: `JoistTests`. Preview: `travetat` (`--planet` për demon e planeve). AutoCAD: `VKTRAVETA`; MCP: `draw_joists`; redaktori: `traveta:id` (poshtë, sipër, rrjeta).
+   - Brinja si tra T me b = i: M+ /8, /11, /16, M− /9, /11 dhe skaji monolit; të kryqëzuarat me Marcus; Poz. 1 traveta (2Ø10), Poz. 2 shtesa, Poz. 3 lidhëse 1Ø12, Poz. 4 monkonat, Poz. 5 rrjeta, Poz. 6 brinjët shpërndarëse; brezi i plotë ku VEd > VRd,c; l/d × 0.8.
+   - Fleta: prerja tip 1:5, detajet 1:10, prerjet gjatë brinjëve 1:20, tabela e brinjëve dhe e hekurit, plani i tipeve poshtë djathtas. Katet me të njëjtat panele: një fletë (×n).
+   - Mbeten: konsolat me traveta, hapjet brenda panelit, muret ndarëse mbi soletë, kasetonët mbi kolona, panelet jo drejtkëndëshe; provë me Revit-in.
 
 ## Shënime teknike
 

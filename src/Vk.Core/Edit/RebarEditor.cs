@@ -56,7 +56,7 @@ public sealed class EditView
 /// </summary>
 public static class RebarEditor
 {
-    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind, StairDesign.Kind, RampDesign.Kind, PoolDesign.Kind };
+    public static readonly string[] Kinds = { ColumnDetailer.Kind, BeamDetailer.Kind, WallDetailer.Kind, SlabDesign.Kind, Footings.Kind, StairDesign.Kind, RampDesign.Kind, PoolDesign.Kind, JoistDesign.Kind };
 
     /// <summary>"kolonë:C12|PERDHE@20" → (kolonë, C12, PERDHE, 20).</summary>
     public static (string Kind, string Id, string Level, int Scale)? Parse(string? reference)
@@ -300,6 +300,7 @@ public sealed class EditSession
             case StairDesign.Kind: chosen = StairView(p, view); break;
             case RampDesign.Kind: chosen = RampView(p, view); break;
             case PoolDesign.Kind: chosen = PoolView(p, view); break;
+            case JoistDesign.Kind: chosen = JoistView(p, view); break;
             default: return null;
         }
         foreach (var l in log.Where(l => l.Contains("nuk kuptohet") || l.Contains("Revit"))) view.Notes.Add(l);
@@ -646,6 +647,28 @@ public sealed class EditSession
         view.Preview = PoolSheet.SectionView(pc, r);
         view.PreviewScale = 25;
         return p.Chosen.GetValueOrDefault(Kind + ":" + pc.Id) ?? new();
+    }
+
+    /// <summary>Soleta me traveta: shtesa poshtë (Poz. 2), monkonat (Poz. 4) dhe rrjeta (Poz. 5); prerja gjatë brinjës 1:20 si pamje.</summary>
+    Dictionary<string, string> JoistView(VkProject p, EditView view)
+    {
+        var floors = JoistDesign.Run(p, r);
+        var jf = floors.FirstOrDefault(f => f.Panels.Any(x => x.S.Id == Id));
+        var pn = jf?.Panels.First(x => x.S.Id == Id);
+        if (jf is null || pn is null) { view.Notes.Add("Soleta me traveta nuk u gjet në një panel të mbyllur nga trarë ose mure."); view.Title = "SOLETA ME TRAVETA"; return new(); }
+        var t = jf.Types.First(x => x.Panels.Contains(pn));
+        view.Title = $"SOLETA ME TRAVETA {t.Mark} – {jf.Name}";
+        view.Section = $"h={Num.Cm(pn.H)} ({Num.Cm(pn.Hb)}+{Num.Cm(pn.Top)}), i={pn.I / 10:0.#}, {(pn.Cross ? "e kryqëzuar" : "një drejtim")}";
+        view.Where = string.Join("; ", pn.Dirs.Select(d => $"ln={Num.Cm(d.Ln)} {d.EndName(0)}/{d.EndName(1)}, {d.Ribs} brinjë"));
+        var dias = new[] { 10, 12, 14, 16 };
+        view.Fields.Add(F("poshtë", "Poz. 2 shtesë poshtë për brinjë (mbi travetën)", "Brinja", FieldKind.Bars, "p.sh. 1Ø12; bosh = sipas pluginit", dias));
+        view.Fields.Add(F("sipër", "Poz. 4 sipër te mbështetjet për brinjë", "Brinja", FieldKind.Bars, "p.sh. 2Ø12", dias));
+        view.Fields.Add(F("rrjeta", "Poz. 5 rrjeta e shtresës Ø / hapi (cm)", "Shtresa", FieldKind.Mesh, "Ø6/20 ose Ø8/20 (sizmike)", new[] { 6, 8, 10 }));
+        AddChecks(view, Checker.Run(p, r, Cat.Slab, new HashSet<string> { Id }));
+        foreach (var w in pn.Warnings) view.Notes.Add(w);
+        view.Preview = JoistSheet.RibView(p, r, jf, t);
+        view.PreviewScale = 20;
+        return p.Chosen.GetValueOrDefault(Kind + ":" + Id) ?? new();
     }
 
     Dictionary<string, string> FootingView(VkProject p, EditView view)

@@ -92,7 +92,8 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_stairs` | armimi i shkallëve K-SH: një tip shkalle në fletë A1 (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
 | `draw_ramps` | armimi i rampave K-RA: një rampë në fletë (formati më i vogël horizontal), prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat (layout po/jo) |
 | `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
-| `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`, `rampë:id`, `pishinë:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
+| `draw_joists` | detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP), prerja tip 1:5, prerjet gjatë brinjëve 1:20, detajet 1:10, tabela e brinjëve, tabela e hekurit dhe plani i tipeve (layout po/jo) |
+| `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`, `rampë:id`, `pishinë:id`, `traveta:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
 | `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
 | `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
 | `read_log` | rreshtat e fundit të `%LOCALAPPDATA%\VAEKU\VaekuCad.log` |
@@ -152,6 +153,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Shkallë | `VKSHKALLE` | Armimi i shkallëve dhe fletët K-SH (shih "Shkallët" më poshtë) |
 | Rampë | `VKRAMPE` | Armimi i rampave të makinave dhe fletët K-RA (shih "Rampat" më poshtë) |
 | Pishinë | `VKPISHINE` | Armimi i pishinave dhe fletët K-PI (shih "Pishinat" më poshtë) |
+| Soletë me traveta | `VKTRAVETA` | Detajet e armimit të soletave me traveta K-ST (shih "Soletat me traveta" më poshtë) |
 
 **Paneli "Planet"**
 
@@ -454,6 +456,20 @@ Pishina është një soletë me tipin PISHIN/POOL/BASEN me katër mure mbi të (
 
 Provë pa AutoCAD: `vk-preview pishina dalja/` (pishina e demos së planeve: 8.00 × 3.50 m, fundi −1.50, mure 25 cm, fund 30 cm).
 
+## Soletat me traveta (`VKTRAVETA`, K-ST)
+
+Soleta me traveta është soleta me tipin TRAVET / ST 30 / BLLOK / LATERO / POLIST / EPS (njëdrejtimëshe kur emri ka NJË DREJTIM / 1D, përndryshe e kryqëzuar), plus panelet bosh të mbyllura nga trarë që planet K-SP i vizatojnë si traveta të kryqëzuara. Pluginu (`docs/TRAVETAT_MODELET.md`, R-TR2…R-TR13):
+
+- **Panelet**: dritat ndërmjet faqeve të trarëve, skajet (skaj monolit / vazhdim / i lirë) dhe fqinjët; brinjët njëdrejtimëshe shkojnë sipas dritës së shkurtër. Kur fqinji ka brinjë paralele me traun, skaji merret monolit (monkona nuk ankorohet dot në shtresën 5 cm).
+- **Ngarkesat dhe analiza**: g1 = 25·(bw·hb/i + s) (te të kryqëzuarat me brinjët në dy drejtime), G2 dhe q nga rregullat e soletave, q_r = pEd·i; M+ = q·l²/8, /11, /16; M− = q·lm²/9 te mbështetja e parë e brendshme, /11 te të tjerat, max(0.25·M+, q·l²/24) te skaji monolit; të kryqëzuarat ndajnë ngarkesën me Marcus (k = 5 / 2 / 1).
+- **Hekurat për brinjë**: Poz. 1 traveta me tralicë dhe 2Ø10 në bazë (nga prodhuesi, `JoistPrecast`, `JoistBaseN`, `JoistBaseDia`); Poz. 2 shtesë poshtë 1–2 Ø10–Ø16 vetëm kur As,req > As,1; Poz. 3 lidhëse 1Ø12 nëpër çdo mbështetje (2·max(lbd, 0.15·l) + traun; te skaji L me këmbë lart); Poz. 4 monkonat sipër (max(0.25·l, brezi + lbd) nga faqja; te skaji 0.2·l me këmbë poshtë në tra); Poz. 5 rrjeta e shtresës Ø6/20 (Ø8/20 kur ag·S ≥ 0.25 g ose DCH); Poz. 6 brinjët shpërndarëse 2Ø12 + 1Ø12 (1 për l = 4.5–6.5 m, 2 më tej). Gjatësitë të rrumbullakosura në 5 cm.
+- **Kontrollet**: s ≥ 4 cm (5 cm sizmike), bw ≥ max(i/8, 8 cm), i ≤ 15·s, h ≥ l/25; poshtë dhe sipër; prerja pa stafa VEd ≤ VRd,c – kur nuk kalon, brez i plotë i rrumbullakosur në 25 cm dhe i kontrolluar me b = i; ulja l/d × 0.8. Brinjët me të njëjtën dritë, skaje dhe hekura bëhen një tip (TR1, TR2…); katet me të njëjtat panele dalin në një fletë.
+- **Fleta K-ST** (formati më i vogël horizontal): PRERJA TIP 1-1 1:5 (blloqet, brinjët me travetën dhe tralicën, Poz. 1/2/4/5, kuotat i/bw/hb/s), DETAJI 2 brinja shpërndarëse dhe DETAJI 3 kryqëzimi i brinjëve 1:10, PRERJA GJATË BRINJËS për çdo tip dhe drejtim 1:20 (trarët me stafat, Poz. 1–4 me numrat e tabelës, brezat e plotë, ndërprerje në mes), TABELA E BRINJËVE, tabela e hekurit (n/kat × katet), përmbledhja dhe PLANI I TIPEVE TË BRINJËVE poshtë djathtas me akset, kuotat, drejtimin e brinjëve, brinjët shpërndarëse dhe brezat.
+- **Soletat**: K-S nuk e armon panelin me traveta (shënim "në fletët K-ST").
+- **Ndryshimet**: `VKEDITO` dhe kliko soletën me traveta në planin K-SP → Poz. 2 shtesë poshtë, Poz. 4 sipër, Poz. 5 rrjeta. Kontrollet dalin te `VKKONTROLLO` (kategoria Soletë, rreshti "Traveta TR1").
+
+Provë pa AutoCAD: `vk-preview travetat dalja/` (akset 5.00 / 6.00 / 5.00 × 7.50 / 5.50 m: njëdrejtimëshe e vazhduar dhe e kryqëzuar, KATI 1 ÷ KATI 2 TIP; fleta A1) ose `vk-preview travetat dalja/ --planet` (paneli i kryqëzuar i demos së planeve; fleta A2H).
+
 ## Armimi live (`VKEDITO`): kliko elementin dhe ndrysho hekurin
 
 Pluginu i bën gjërat automatikisht; kur do të ndërhysh vetë, kliko një element në çdo fletë ose plan (kolonë, tra, mur, soletë, themel). Djathtas hapet paleta **"VAEKU – Armimi live"**:
@@ -613,6 +629,7 @@ dotnet run --project src/Vk.Preview -- trare [--trare-info] dalja/      # demo e
 dotnet run --project src/Vk.Preview -- trare --gjate dalja/             # tra 12 hapësira × 6 m: vazhdon në fletën tjetër
 dotnet run --project src/Vk.Preview -- rampa dalja/                     # fleta e rampës K-RA (rampa e demos së planeve)
 dotnet run --project src/Vk.Preview -- pishina dalja/                   # fleta e pishinës K-PI (pishina e demos së planeve)
+dotnet run --project src/Vk.Preview -- travetat dalja/                  # detajet e soletave me traveta K-ST (njëdrejtimëshe + e kryqëzuar); --planet për demon e planeve
 dotnet run --project src/Vk.Preview -- planet dalja/                    # planet K-SP: bodrum, rampë, pishinë, shkallë, ballkone −0.15, panel i ulur, traveta, plan TIP
 dotnet run --project src/Vk.Preview -- radieri dalja/                   # 10 kate mbi radier 100 cm: shtesat poshtë, shpimi, kalorësit, detaji i skajit (K-TH)
 dotnet run --project src/Vk.Preview -- pilotat dalja/                   # 7 kate mbi 15 koka me 1/2/3/4/6 pilota Ø60/Ø80: kafazët dhe kokat (K-TH)
@@ -629,13 +646,13 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 ## Çfarë mbetet
 
 - Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
-- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; hapjet afër kolonave (6d), travetat, hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
+- Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; hapjet afër kolonave (6d), hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
 - Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat dhe trarët lidhës janë bërë; mbeten trarët e themelit (T i përmbysur) nën rreshtat e kolonave. Provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: armimi dhe fletët K-SH janë bërë për krahët e drejtë me pushime (U, në vijë, mbi radier). Mbeten shkallët L me pushim në qoshe, tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §4, §6–§10); provë me shkallët e Revit-it (Runs/Landings në eksport).
 - Rampat: armimi dhe fleta K-RA janë bërë për rampat e drejta (tërthore mbi mure, gjatësore, mbi tokë). Mbeten rampat e lakuara/helikoidale (§4), kanali i kullimit me hollim (§6) dhe kalimet me pjerrësi të ndryshme brenda një soletë (konturi me disa plane); provë me rampat e Revit-it.
 - Pishinat: armimi dhe fleta K-PI janë bërë për vaskën drejtkëndëshe në tokë. Mbeten pishina e varur (projektimi si trarë të lartë), kanali i tejderdhjes, shkallët e brendshme, format jo drejtkëndëshe dhe vrimat në vizatim; provë me pishinat e Revit-it.
-- Detajet e soletave me traveta: katalogu është te `docs/TRAVETAT_MODELET.md`, kodi vjen pas pishinës.
+- Soletat me traveta: detajet K-ST janë bërë për panelet drejtkëndëshe (njëdrejtimëshe dhe të kryqëzuara). Mbeten konsolat me traveta, hapjet brenda panelit (brinjë të dyfishta, R-TR11), muret ndarëse mbi soletë, kasetonët mbi kolona (R-TR14), panelet jo drejtkëndëshe dhe plani 1:50 me monkonat; provë me soletat e Revit-it.
 - Planet: provë në AutoCAD dhe me një model të vërtetë nga Revit-i (shkallët dhe akset harkore në eksport).
 - Armimi live dhe hekurat e vizatuar me dorë: provë në AutoCAD (paleta WPF dhe klikimi janë vetëm të përpiluar këtu). Trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen.

@@ -12,7 +12,7 @@ namespace Vk.Cad;
 public static class Icons
 {
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
-        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Plan = "plan",
+        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Joist = "joist", Plan = "plan",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
@@ -130,6 +130,19 @@ public static class Icons
                 dc.DrawRectangle(Water, null, new Rect(7.5, 11, 17, 11.5));
                 dc.DrawGeometry(null, bar, Geo(false, (4.5, 8), (4.5, 26.5), (14, 26.5)));
                 dc.DrawGeometry(null, bar, Geo(false, (27.5, 8), (27.5, 26.5), (18, 26.5)));
+                break;
+            }
+            case Joist:
+            {
+                // prerje tërthore: shtresa sipër, dy brinjë me blloqe ndërmjet, hekuri poshtë në brinjë
+                var g = Geo((2, 8), (30, 8), (30, 13), (26, 13), (26, 27), (19, 27), (19, 13), (13, 13), (13, 27), (6, 27), (6, 13), (2, 13));
+                dc.DrawGeometry(Concrete, edge, g);
+                dc.DrawRectangle(Water, null, new Rect(13.6, 13.6, 4.8, 12.8));
+                dc.DrawRectangle(Water, null, new Rect(2.2, 13.6, 3.2, 12.8));
+                dc.DrawRectangle(Water, null, new Rect(26.6, 13.6, 3.2, 12.8));
+                dc.DrawEllipse(Steel, null, new Point(9.5, 24.5), 1.4, 1.4);
+                dc.DrawEllipse(Steel, null, new Point(22.5, 24.5), 1.4, 1.4);
+                dc.DrawLine(bar, new Point(3, 10.2), new Point(29, 10.2));
                 break;
             }
             case Check:

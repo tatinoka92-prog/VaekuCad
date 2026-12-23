@@ -90,7 +90,9 @@ public static class Checker
         if (Want(Cat.Slab))
         {
             // rampat e projektuara nga pluginu (RampDesign) kontrollohen me rregullat e tyre
-            foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !((RampDesign.IsRamp(e) || PoolDesign.IsPoolSlab(e)) && e.Rebar.Count == 0))) res.Add(Panel(p, e, r, false));
+            foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !((RampDesign.IsRamp(e) || PoolDesign.IsPoolSlab(e) || JoistDesign.IsJoistSlab(e)) && e.Rebar.Count == 0))) res.Add(Panel(p, e, r, false));
+            // soletat me traveta (dhe panelet bosh që plani i quan traveta) i projekton JoistDesign: një rresht për çdo tip brinje
+            res.AddRange(Joists(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             if (p.Elements.Any(e => RampDesign.IsRamp(e) && e.Rebar.Count == 0))
                 res.AddRange(Ramps(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             if (poolWalls.Count > 0 || p.Elements.Any(e => PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0))
@@ -149,6 +151,31 @@ public static class Checker
             ec.Lines.AddRange(pc.Checks);
             yield return ec;
         }
+    }
+
+    /// <summary>Soletat me traveta: një rresht për çdo tip brinje dhe kat (JoistDesign, R-TR2…R-TR13).</summary>
+    static IEnumerable<ElementCheck> Joists(VkProject p, Urim r)
+    {
+        foreach (var jf in JoistDesign.Run(p, r))
+            foreach (var t in jf.Types)
+            {
+                var rep = t.Rep;
+                if (t.Panels.All(x => p.Elements.FirstOrDefault(e => e.Id == x.S.Id) is { Rebar.Count: > 0 })) continue;
+                var at = rep.Box.Center;
+                var d0 = rep.Dirs[0];
+                var ec = new ElementCheck
+                {
+                    Cat = Cat.Slab, Mark = $"Traveta {t.Mark}", Where = GridRef.Label(p, at, 1e9), Level = jf.Name,
+                    Section = $"h={Num.Cm(rep.H)} ({Num.Cm(rep.Hb)}+{Num.Cm(rep.Top)}), i={rep.I / 10:0.#}, {t.Panels.Count} panel{(t.Panels.Count == 1 ? "" : "e")}",
+                    At = at, Origin = rep.Manual ? "dore" : "auto", HasRebar = true,
+                    Provided = string.Join("; ", rep.Dirs.Select(d => (rep.Cross ? (Math.Abs(d.W.X) > 0.5 ? "X: " : "Y: ") : "") +
+                                                                     $"poshtë {d.BotText}, sipër {d.TopText(0)}/{d.TopText(1)}, lidhëse 1Ø{d.TieDia}")) + $"; rrjeta Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)}",
+                    AsReq = d0.AsBot, AsProv = d0.AsBotProv,
+                };
+                ec.Ids.AddRange(t.Panels.Select(x => x.S.Id).Where(x => x.Length > 0).Distinct());
+                ec.Lines.AddRange(rep.Checks);
+                yield return ec;
+            }
     }
 
     /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign).</summary>

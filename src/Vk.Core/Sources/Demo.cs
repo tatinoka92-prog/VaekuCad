@@ -1020,6 +1020,61 @@ public static class Demo
     }
 
     /// <summary>
+    /// Projekt prove për soletat me traveta: akset 1–4 (5.00 / 6.00 / 5.00 m) dhe A–C (7.50 / 5.50 m), kolona 40x40, trarë 30x50
+    /// në të gjitha akset, KATI 1 dhe KATI 2 të njëjtë (plan TIP). A–B: "ST 30 traveta një drejtim" – brinjët gjatë X, të vazhduara
+    /// mbi trarët 2 dhe 3 (hapësirat e skajit dhe e mesit); B–C: "ST 30 traveta" e kryqëzuar (blloqe 50×50, brinjë në X dhe Y).
+    /// </summary>
+    public static VkProject Joists()
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-T", Object = "NDËRTESË ME SOLETA ME TRAVETA", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C25/30",
+        };
+        double[] gx = { 0, 5000, 11000, 16000 }, gy = { 0, 7500, 13000 };
+        string[] GX = { "1", "2", "3", "4" }, GY = { "A", "B", "C" };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = GX[i], A = new P2(gx[i], -2500), B = new P2(gx[i], 15500) });
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = GY[i], A = new P2(-2500, gy[i]), B = new P2(18500, gy[i]) });
+        var names = new[] { "THEMELI", "KATI 1", "KATI 2" };
+        var lv = new[] { -1200.0, 3200, 6400 };
+        for (int i = 0; i < lv.Length; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int id = 1;
+        P3 At(double x, double y, double z) => new(x, y, z);
+        List<P3> Poly(double z, params double[] xy) { var r = new List<P3>(); for (int k = 0; k < xy.Length; k += 2) r.Add(new P3(xy[k], xy[k + 1], z)); return r; }
+        p.Elements.Add(new Element { Id = "F1", Cat = Cat.Foundation, Type = "Radier 60", B = 600, Outline = Poly(lv[0], -800, -800, 16800, -800, 16800, 13800, -800, 13800) });
+        foreach (var x in gx)
+            foreach (var y in gy)
+                for (int f = 0; f < 2; f++)
+                {
+                    double nEd = Trib(gx, x) * Trib(gy, y) / 1e6 * QSeismic * (2 - f);
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = "K 40x40", B = 400, H = 400,
+                        P1 = At(x, y, lv[f]), P2 = At(x, y, lv[f + 1]), BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = 1600, NEd = Math.Round(nEd), NEdMin = Math.Round(0.6 * nEd), Source = "demo" },
+                    });
+                }
+        for (int f = 1; f <= 2; f++)
+        {
+            double z = lv[f];
+            void Beam(P2 a, P2 b)
+            {
+                p.Elements.Add(new Element
+                {
+                    Id = $"B{id++}", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = At(a.X, a.Y, z), P2 = At(b.X, b.Y, z),
+                    Req = SpanReq((b - a).Len, 300, 500),
+                });
+            }
+            foreach (var y in gy) for (int i = 1; i < gx.Length; i++) Beam(new P2(gx[i - 1], y), new P2(gx[i], y));
+            foreach (var x in gx) for (int j = 1; j < gy.Length; j++) Beam(new P2(x, gy[j - 1]), new P2(x, gy[j]));
+            p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "ST 30 traveta një drejtim", B = 300, Outline = Poly(z, -150, -150, 16150, -150, 16150, gy[1], -150, gy[1]) });
+            p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "ST 30 traveta", B = 300, Outline = Poly(z, -150, gy[1], 16150, gy[1], 16150, 13150, -150, 13150) });
+        }
+        return p;
+    }
+
+    /// <summary>
     /// Projekt prove me formë organike: akse radiale 1–6 nga qendra O çdo 15° (gjithsej 75°), akse harkore A, B, C (R = 8, 14,
     /// 20 m), kolona të rrotulluara sipas rrezes (Ø50 te A, 50x50 te B, 40x60 te C), trarë radialë dhe trarë harkorë (dy
     /// korda për çdo hapësirë), skaji i brendshëm hark R = 7.00 m, skaji i jashtëm i lirë (valë, konsolë 0.8–2.2 m) dhe kafazi

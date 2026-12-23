@@ -14,7 +14,7 @@ public static class McpCatalog
 
     public const string Instructions =
         "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
-        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs / draw_stairs / draw_ramps / draw_pools → sheet_image to look at a sheet → " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs / draw_stairs / draw_ramps / draw_pools / draw_joists → sheet_image to look at a sheet → " +
         "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
         "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
 
@@ -151,6 +151,18 @@ public static class McpCatalog
             "details 1:10, design data, bar table, summary and notes. Change the bars with edit_rebar on 'pishinë:<slab id>' (fields vertikale ujë, " +
             "vertikale dhé, horizontale, fundi poshtë, fundi sipër).",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_joists",
+            "Design and draw the joist-slab (rib and block, 'traveta') detail sheets K-ST, one per floor plan (or typical plan). Joist panels are slabs " +
+            "whose type contains TRAVET/ST 30/BLLOK/LATERO/POLIST/EPS (one-way when the name says NJË DREJTIM/1D, else two-way) and the empty " +
+            "panels closed by beams that the structural plans draw as cross joists. Each rib is a T-beam with b = i (62.5 cm): q_r = pEd·i, " +
+            "M+ = q·l²/8, /11, /16 and M− = q·lm²/9 or /11 over continuous supports, max(0.25·M+, q·l²/24) at monolithic edges; two-way panels share " +
+            "the load by Marcus. Bars per rib: Poz. 1 precast joist base (2Ø10 from the maker), Poz. 2 bottom add when needed, Poz. 3 bottom tie 1Ø12 " +
+            "through every support (L at edges), Poz. 4 top bars at supports (L leg down at edges), Poz. 5 topping mesh Ø6/20 (Ø8/20 seismic), " +
+            "Poz. 6 distribution ribs 2Ø12 + 1Ø12 for l > 4.5 m. Shear without links: solid band (rounded to 25 cm) where VEd > VRd,c; l/d × 0.8. " +
+            "Sheet: typical cross-section 1:5, distribution-rib and rib-crossing details 1:10, longitudinal section along each rib type 1:20 with the " +
+            "beams, rib-type table, bar table, summary and the rib-type plan 1:100 with grids (bottom right). Change the bars with edit_rebar on " +
+            "'traveta:<slab id>' (fields poshtë, sipër, rrjeta).",
+            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
             "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
             Obj()),
@@ -168,10 +180,10 @@ public static class McpCatalog
                         ("stirrups", "string", "Stirrups: 8/10/15 = Ø8 at 10 cm in critical zones, 15 cm in the middle.") }, new[] { "target" })),
         new Tool("edit_rebar",
             "Live reinforcement editor (the same as clicking an element in AutoCAD): element is a reference 'kind:id' with kind kolonë | tra | " +
-            "mur | soletë | themel | shkallë | rampë | pishinë and id the Revit/MIDAS element id (columns: the storey's column element; stairs: any flight; ramps: the ramp slab; pools: the pool slab). Without values it returns the " +
+            "mur | soletë | themel | shkallë | rampë | pishinë | traveta and id the Revit/MIDAS element id (columns: the storey's column element; stairs: any flight; ramps: the ramp slab; pools: the pool slab; joists: the joist slab). Without values it returns the " +
             "fields (key, plugin value, current value), the EC2/EC8/MIDAS checks and the verdict. values = {key: value} recalculates live " +
             "(e.g. {\"gjatësor\":\"4x4Ø20\",\"stafat\":\"Ø8/10/15\"}, beams {\"sipër\":\"2Ø16\",\"poshtë 1\":\"4\",\"stafat\":\"Ø10/10/20\"}, " +
-            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, footings {\"poshtë u\":\"Ø14/15\"}, stairs and ramps {\"kryesoret\":\"Ø12/15\",\"sipër\":\"Ø10/15\"}, pools {\"horizontale\":\"Ø14/15\"}); an empty value returns that " +
+            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, footings {\"poshtë u\":\"Ø14/15\"}, stairs and ramps {\"kryesoret\":\"Ø12/15\",\"sipër\":\"Ø10/15\"}, pools {\"horizontale\":\"Ø14/15\"}, joists {\"poshtë\":\"1Ø12\",\"sipër\":\"2Ø12\"}); an empty value returns that " +
             "field to the plugin. apply=true saves to vk_manual.json and redraws that category's sheets; reset=true removes the element's overrides.",
             Obj(new[] { ("element", "string", "Element reference kind:id, e.g. kolonë:C12, tra:B7, mur:W3, soletë:S1, themel:F2."),
                         ("values", "object", "Field values to try (keys as returned without values)."),

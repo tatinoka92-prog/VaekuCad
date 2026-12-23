@@ -199,6 +199,18 @@ public static class Pipeline
         return sheets;
     }
 
+    /// <summary>Detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP) me panele me traveta.</summary>
+    public static List<Sheet> JoistSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    {
+        r = r.For(p.Info);
+        var floors = JoistDesign.Run(p, r, log);
+        if (floors.Count == 0) return new List<Sheet>();
+        int n = firstNo;
+        var sheets = JoistSheet.All(p, r, floors, () => $"K-ST-{n++:00}", log);
+        log.Add($"Travetat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
+    }
+
     /// <summary>Kontrolli i armimit për çdo element (kalon / nuk kalon / pa armim, sa mungon).</summary>
     public static List<ElementCheck> Check(VkProject p, Urim r, List<string> log)
     {

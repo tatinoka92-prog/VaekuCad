@@ -285,6 +285,8 @@ public static class SlabDesign
                                             && pe.Rebar.Count == 0 && PoolDesign.WallsOf(p, pe).Count >= 4).ToHashSet();
         foreach (var sl in ownPools)
             fd.Notes.Add($"Pishina {(sl.Mark.Length > 0 ? sl.Mark : "P")} ({sl.Type}): armimi i fundit dhe i mureve në fletët K-PI (EN 1992-3).");
+        if (fl.Slabs.Any(sl => PlanSheet.IsJoist(sl.Kind)))
+            fd.Notes.Add("Soletat me traveta (ST): brinjët, monkonat, brinjët shpërndarëse dhe rrjeta e shtresës në fletët K-ST.");
         var areas = PlanSheet.PanelAreas(fl, obstacles, ramps: true).Where(x => Designable(x.P.S.Kind) && !ownRamps.Contains(x.P.S) && !ownPools.Contains(x.P.S)).ToList();
         // radieri dhe soleta pa trarë: një panel i vetëm (shufrat nga skaji në skaj, nën/mbi kolonat)
         areas = areas.Where(x => x.P.S.Kind != SlabKind.Raft && !flatSlabs.Contains(x.P.S)

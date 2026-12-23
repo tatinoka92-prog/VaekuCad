@@ -17,7 +17,14 @@ Etiketat:
 
 Gjendja:
 - ✓ planet K-SP vizatojnë brinjët dhe blloqet;
-- ◦ armimi i travetave është i planifikuar.
+- ✓ armimi i brinjëve dhe fleta e detajeve K-ST (`JoistDesign`, `JoistSheet`, `VKTRAVETA`, `draw_joists`): R-TR2–R-TR10, R-TR12, R-TR13;
+- ◦ R-TR11 (muret ndarëse, hapjet, rreth shkallëve) dhe R-TR14 (kasetonët mbi kolona), konsolat me traveta dhe plani 1:50 me monkonat.
+
+Në kod (dhjetor 2026):
+- Rrumbullakimet: brezi i plotë me `JoistBandStep` = 25 cm (gjysmë blloku EPS); gjatësitë e shufrave në 5 cm.
+- Ngarkesa e të kryqëzuarave ndahet me Marcus (kx·lx⁴ = ky·ly⁴ me k = 5 / 2 / 1 sipas skajeve) në vend të tabelave të pllakës.
+- Fqinji me brinjë paralele me traun nuk jep vazhdim (monkona nuk ankorohet dot në shtresë): skaji merret monolit.
+- Fleta K-ST: prerja tip 1:5 (jo 1:10) që të lexohen tralica dhe shtresat; plani i tipeve në shkallën që e mban ≤ 15 cm.
 
 Shënimet:
 - `i` = interaksi i brinjëve;

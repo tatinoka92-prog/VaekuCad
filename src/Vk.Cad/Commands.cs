@@ -110,6 +110,7 @@ public sealed class Commands
             "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
             "\n  VKRAMPE      armimi i rampave K-RA: skema tërthore/gjatësore, gjunjët, skaji i lirë; prerja 1:50, plani, prerja tërthore dhe detajet 1:20" +
             "\n  VKPISHINE    armimi i pishinave K-PI (EN 1992-3): fundi + muret, wk ≤ wk1, fitilat L, qoshet me U; prerjet 1:25, plani 1:50, detajet 1:10" +
+            "\n  VKTRAVETA    detajet e soletave me traveta K-ST: brinja si tra T, Poz. 1–6, brezat e plotë, brinjët shpërndarëse; prerjet 1:5/1:20, tabela e brinjëve" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
             "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
             "\n  VKEDITO      armimi live: kliko kolonë/tra/mur/soletë/themel → paleta me hekurin, stafat, kontrollet dhe prerjen" +
@@ -490,6 +491,34 @@ public sealed class Commands
 
     /// <summary>Rreshti i fletëve të pishinave në model space: mbi rampat.</summary>
     internal const double PoolRowY = 9000;
+
+    [CommandMethod("VKTRAVETA")] public void Joists() => Safe("VKTRAVETA", JoistsCore);
+    void JoistsCore()
+    {
+        if (!EnsureProject()) return;
+        Session.Log.Clear();
+        var sheets = Pipeline.JoistSheets(Session.Project!, Session.Rules, Session.Log);
+        if (sheets.Count == 0)
+        {
+            Ed.WriteMessage("\nTravetat: projekti nuk ka soleta me traveta (tipi TRAVET/ST 30/BLLOK/EPS) ose panele bosh të mbyllura nga trarë.\n");
+            return;
+        }
+        DrawSheets(sheets, "K-ST-", JoistRowY, false);
+        var floors = JoistDesign.Run(Session.Project!, Session.Rules);
+        Ed.WriteMessage($"\nTravetat: {floors.Sum(f => f.Panels.Count)} panele në {floors.Count} plane, {floors.Sum(f => f.Types.Count)} tipe brinjësh, {floors.Sum(f => f.Weight):0} kg hekur; " +
+                        $"u vizatuan {sheets.Count} fletë K-ST ({string.Join(", ", sheets.GroupBy(x => x.Format.Name).Select(g => $"{g.Count()}×{g.Key}"))}).");
+        foreach (var f in floors)
+            foreach (var t in f.Types.Where(t => t.Rep.Fail))
+                Ed.WriteMessage($"\n  [NUK KALON] {f.Name} {t.Mark}: {string.Join("; ", t.Rep.Checks.Where(l => !l.Ok).Select(l => l.Name + " → " + l.Fix))}");
+        foreach (var w in floors.SelectMany(f => f.Panels.SelectMany(x => x.Warnings)).Distinct().Take(6)) Ed.WriteMessage("\n  Kujdes: " + w);
+        Ed.WriteMessage("\n  Ndryshimet: VKEDITO dhe kliko soletën me traveta në planin K-SP (shtesa poshtë, monkonat, rrjeta).\n");
+        Flush();
+        VkLog.Write("HAPI", null, "VKTRAVETA mbaroi");
+        ZoomToSheet(sheets[0].Code);
+    }
+
+    /// <summary>Rreshti i fletëve të soletave me traveta në model space: mbi pishinat.</summary>
+    internal const double JoistRowY = 10000;
 
     void CheckCategory(Cat cat, string name)
     {

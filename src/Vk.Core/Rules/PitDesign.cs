@@ -6,6 +6,8 @@ namespace Vk.Core.Rules;
 public sealed class PitBar
 {
     public int Nr { get; set; }
+    /// <summary>Çelësi i brendshëm i grupimit (soletat me traveta: pozicioni, Ø, forma).</summary>
+    public string Key { get; init; } = "";
     /// <summary>"U-X", "U-Y", "sythe", "gjatësore X", "gjatësore Y", "kalorës".</summary>
     public string Name { get; init; } = "";
     public string Shape { get; init; } = "drejt";

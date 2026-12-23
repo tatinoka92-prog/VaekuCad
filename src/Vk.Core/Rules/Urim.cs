@@ -236,6 +236,19 @@ public sealed class Urim
     public double JoistBlock { get; set; } = 500;
     /// <summary>Lartësia e soletës me traveta (mm): "ST / h=30".</summary>
     public double JoistDepth { get; set; } = 300;
+    /// <summary>Shtresa e betonit mbi blloqet (mm): "25+5" → 50 (NTC 4.1.9: ≥ 40; ≥ 50 në zonë sizmike).</summary>
+    public double JoistTopping { get; set; } = 50;
+    /// <summary>
+    /// Traveta të parafabrikuara me tralicë (tipi A/B): hekuri i bazës nga prodhuesi (Poz. 1, As,1) llogaritet dhe plugini shton
+    /// vetëm Poz. 2 kur duhet. false = brinjë të derdhura në vend (C): gjithë hekuri i poshtëm është Poz. 2.
+    /// </summary>
+    public bool JoistPrecast { get; set; } = true;
+    /// <summary>Hekuri i bazës së travetës (Poz. 1): n × Ø (p.sh. 2Ø10) dhe lartësia e tralicës (mm).</summary>
+    public int JoistBaseN { get; set; } = 2;
+    public int JoistBaseDia { get; set; } = 10;
+    public double JoistLattice { get; set; } = 125;
+    /// <summary>Brezi i plotë te mbështetjet rrumbullakoset lart me kaq (mm): gjysmë blloku EPS.</summary>
+    public double JoistBandStep { get; set; } = 250;
     /// <summary>
     /// Panelet pa soletë monolite, të mbyllura nga trarë ose mure (jo te niveli më i ulët), vizatohen si soletë me traveta të
     /// kryqëzuara (Revit-i shpesh nuk i modelon).

@@ -32,6 +32,7 @@ bool apart = argv.Remove("--ndare");
 bool beamInfo = argv.Remove("--trare-info");
 bool longBeam = argv.Remove("--gjate");
 bool trace = argv.Remove("--gjurmo");
+bool plansDemo = argv.Remove("--planet");
 int mi = argv.IndexOf("--midas");
 if (mi >= 0) { midas = argv[mi + 1]; argv.RemoveRange(mi, 2); }
 string outDir = argv[^1];
@@ -49,6 +50,7 @@ else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floo
 else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet" or "rampa" or "pishina") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
 else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
+else if (argv.Count >= 2 && argv[0] == "travetat") p = plansDemo ? Demo.Plans() : Demo.Joists();
 else if (argv.Count >= 2 && argv[0] == "radieri") p = floors > 0 ? Demo.Raft(floors) : Demo.Raft();
 else if (argv.Count >= 2 && argv[0] == "pilotat") p = floors > 0 ? Demo.Piles(floors) : Demo.Piles();
 else if (argv.Count >= 2 && argv[0] == "themelet") p = floors > 0 ? Demo.Footings(floors) : Demo.Footings();
@@ -59,6 +61,31 @@ if (File.Exists(Path.Combine(outDir, "vk_rregullat.json"))) rules = Urim.LoadOrD
 var manual = ManualFile.Load(Path.Combine(outDir, "vk_manual.json"));
 Pipeline.Detail(p, rules, log, manual);
 VkJson.Save(p, Path.Combine(outDir, "vk_cad.json"));
+if (argv[0] == "travetat")
+{
+    // vetëm fletët e detajeve të soletave me traveta K-ST (dhe një përmbledhje teksti e projektimit)
+    var sb = new System.Text.StringBuilder();
+    foreach (var jf in JoistDesign.Run(p, rules))
+    {
+        sb.AppendLine($"== {jf.Name} ×{jf.Same}: {jf.Panels.Count} panele, {jf.Types.Count} tipe, {jf.Weight:0} kg");
+        foreach (var pn in jf.Panels)
+        {
+            sb.AppendLine($"  P{pn.Index} {pn.Type} {(pn.Cross ? "kryq" : "njëdr")} {pn.Box.W:0}x{pn.Box.H:0} h={pn.H} s={pn.Top} g1={pn.G1:0.00} pEd={pn.PEd:0.00} rrjeta Ø{pn.MeshDia}/{pn.MeshS / 10}");
+            foreach (var d in pn.Dirs)
+                sb.AppendLine($"     W=({d.W.X:0},{d.W.Y:0}) ln={d.Ln:0} b={d.Across:0} ribs={d.Ribs} share={d.Share:0.00} q={d.Q:0.00} ends={d.EndName(0)}/{d.EndName(1)} T={d.T[0]:0}/{d.T[1]:0} nb={d.Nb[0]}/{d.Nb[1]} " +
+                              $"M+={d.MSpan:0.0} M-={d.MSup[0]:0.0}/{d.MSup[1]:0.0} V={d.V[0]:0.0}/{d.V[1]:0.0} VRdc={d.VRdc[0]:0.0}/{d.VRdc[1]:0.0} bot {d.BotText} ({d.AsBot:0}) tie Ø{d.TieDia} top {d.TopText(0)}/{d.TopText(1)} ({d.AsTop[0]:0}/{d.AsTop[1]:0}) band={d.Band[0]:0}/{d.Band[1]:0} l/d={d.LdAct:0.0}/{d.LdLim:0.0} dist={d.DistRibs}");
+            foreach (var c in pn.Checks.Where(c => !c.Ok)) sb.AppendLine($"     FAIL {c.Name}: {c.Value} {c.Limit}");
+            foreach (var w in pn.Warnings) sb.AppendLine($"     ! {w}");
+        }
+        foreach (var b in jf.Bars) sb.AppendLine($"  {b.Nr,2} {b.Name} {b.Count}Ø{b.Dia} L={b.Length:0} {b.Text} {b.Note}");
+    }
+    File.WriteAllText(Path.Combine(outDir, "travetat.txt"), sb.ToString());
+    var sh = Pipeline.JoistSheets(p, rules, log);
+    foreach (var s in sh) File.WriteAllText(Path.Combine(outDir, s.Code + ".svg"), Svg.Render(s.Build(p.Info), s.Format.W, s.Format.H));
+    foreach (var l in log) Console.WriteLine(l);
+    Console.WriteLine($"OK: {sh.Count} fletë në {Path.GetFullPath(outDir)}");
+    return 0;
+}
 if (argv[0] is "shkallet" or "rampa" or "pishina")
 {
     // vetëm fletët e shkallëve K-SH, të rampave K-RA ose të pishinave K-PI
