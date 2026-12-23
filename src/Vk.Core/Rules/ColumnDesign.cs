@@ -158,19 +158,34 @@ public static class ColumnDesign
         double ax = b / 2 - cover - dst - bars.Dia / 2.0, ay = h / 2 - cover - dst - bars.Dia / 2.0;
         double w = bars.Dia / 2.0 + dst / 2.0;   // nga qendra e shufrës te vija qendrore e stafës
         var res = new List<Hoop> { new("jashtme", new[] { new P2(-ex, -ey), new P2(ex, -ey), new P2(ex, ey), new P2(-ex, ey) }) };
-        if (bars.Nx == 3 && bars.Ny == 3)
+        string form = r.ColumnTies;
+        if (form == "perimetri") return res;
+        if (bars.Nx == 3 && bars.Ny == 3 && form is "" or "romb")
         {
             res.Add(new("rombike", new[] { new P2(0, -ey), new P2(ex, 0), new P2(0, ey), new P2(-ex, 0) }));
             return res;
         }
         double U(int i) => -ax + i * 2 * ax / (bars.Nx - 1);
         double V(int i) => -ay + i * 2 * ay / (bars.Ny - 1);
-        foreach (var (i, j) in Pairs(bars.Nx))
+        if (form == "romb" && bars.Nx % 2 == 1 && bars.Ny % 2 == 1)
+        {
+            // romb nëpër shufrat e mesit të faqeve; shufrat e tjera të ndërmjetme me stafa çifte
+            res.Add(new("rombike", new[] { new P2(0, -ey), new P2(ex, 0), new P2(0, ey), new P2(-ex, 0) }));
+            int mx = bars.Nx / 2, my = bars.Ny / 2;
+            foreach (var (i, j) in Pairs(bars.Nx).Where(q => q.I != mx && q.J != mx))
+                res.Add(new("brendshme", new[] { new P2(Math.Max(U(i) - w, -ex), -ey), new P2(Math.Min(U(j) + w, ex), -ey), new P2(Math.Min(U(j) + w, ex), ey), new P2(Math.Max(U(i) - w, -ex), ey) }));
+            foreach (var (i, j) in Pairs(bars.Ny).Where(q => q.I != my && q.J != my))
+                res.Add(new("brendshme", new[] { new P2(-ex, Math.Max(V(i) - w, -ey)), new P2(ex, Math.Max(V(i) - w, -ey)), new P2(ex, Math.Min(V(j) + w, ey)), new P2(-ex, Math.Min(V(j) + w, ey)) }));
+            return res;
+        }
+        // rrjetë: stafa rreth çdo çifti shufrash fqinje (të mbivendosura), çifte: çiftet pa mbivendosje
+        IEnumerable<(int I, int J)> Pr(int n) => form == "rrjetë" && n >= 3 ? Enumerable.Range(0, n - 1).Select(k => (k, k + 1)) : Pairs(n);
+        foreach (var (i, j) in Pr(bars.Nx))
         {
             double u0 = Math.Max(U(i) - w, -ex), u1 = Math.Min(U(j) + w, ex);
             res.Add(new("brendshme", new[] { new P2(u0, -ey), new P2(u1, -ey), new P2(u1, ey), new P2(u0, ey) }));
         }
-        foreach (var (i, j) in Pairs(bars.Ny))
+        foreach (var (i, j) in Pr(bars.Ny))
         {
             double v0 = Math.Max(V(i) - w, -ey), v1 = Math.Min(V(j) + w, ey);
             res.Add(new("brendshme", new[] { new P2(-ex, v0), new P2(ex, v0), new P2(ex, v1), new P2(-ex, v1) }));

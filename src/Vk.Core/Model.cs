@@ -191,6 +191,8 @@ public sealed class RebarSet
     public string Origin { get; set; } = "";
     /// <summary>Muret: pjesa e armimit (shih Rules.WallPart: V, VS, H, AN, SS, LD, KU, KS, LQ, HA, HD, AR, SA); bosh te të tjerat.</summary>
     public string Part { get; set; } = "";
+    /// <summary>Kolonat: zona e stafave (mbivendosja, kritike poshtë, mesi, kritike lart, nyja); null te të tjerat.</summary>
+    public string? Zone { get; set; }
     /// <summary>Muret: grupi i vertikaleve të zhvendosura (1 ○, 2 ◐ – skajet; 3 ● – trupi); 0 = pa grup.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Group { get; set; }
     /// <summary>

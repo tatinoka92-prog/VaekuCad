@@ -47,7 +47,7 @@ public static class McpBridge
         Presence.Called(name, DateTime.UtcNow);
         if (name == "read_log") return ReadLog(args);
         if (_ui is null) return McpProtocol.Text("Ura nuk është nisur.", true);
-        var r = _ui.Invoke(() => Execute(name, args), DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromMinutes(30));
+        var r = _ui.Invoke(() => { lock (Session.Gate) return Execute(name, args); }, DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromMinutes(30));
         return r ?? McpProtocol.Text("AutoCAD-i nuk u përgjigj (i zënë?). Provo sërish.", true);
     }
 

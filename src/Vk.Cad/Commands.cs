@@ -53,6 +53,8 @@ static class Session
     public static readonly Dictionary<string, (P2 O, SheetFormat F)> SheetAt = new();
     public static readonly Dictionary<string, string> SheetOfMark = new(StringComparer.OrdinalIgnoreCase);
     public static readonly List<string> Log = new();
+    /// <summary>Kyçi i projektit: dritarja e komponentëve punon në sfond mbi një kopje dhe e merr/ndryshon projektin vetëm nën këtë kyç.</summary>
+    public static readonly object Gate = new();
 
     public static string? ManualPath => Folder is null ? null : Path.Combine(Folder, "vk_manual.json");
     public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
@@ -70,7 +72,7 @@ public sealed class Commands
     static void Safe(string cmd, Action body)
     {
         VkLog.Write(cmd, null, "· VaekuCad " + Version);
-        try { body(); }
+        try { lock (Session.Gate) body(); }
         catch (System.Exception ex)
         {
             VkLog.Write(cmd, ex);

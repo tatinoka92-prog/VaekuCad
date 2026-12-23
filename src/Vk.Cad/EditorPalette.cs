@@ -78,6 +78,34 @@ public sealed class EditorView : UserControl
     public event Action<EditSession>? Recomputed;
     public string ApplyText { set => _apply.Content = value; }
     public string StateText { set => _state.Text = value; }
+    /// <summary>
+    /// Dritarja e komponentëve: rillogaritja bëhet në sfond (null = menjëherë me sesionin). Kthen pamjen e re ose null kur
+    /// një ndryshim më i ri e ka zëvendësuar.
+    /// </summary>
+    public Func<Dictionary<string, string>, Task<EditView?>>? UpdateAsync { get; set; }
+    /// <summary>Butonat poshtë panelit (dritarja i ka te shiriti i saj).</summary>
+    public bool ButtonsVisible { set => _buttons.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
+    readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 8, 8) };
+    readonly Dictionary<string, TextBlock> _tags = new();
+    string _sig = "";
+
+    /// <summary>Vlerat e tanishme të fushave (për "Ruaj").</summary>
+    public Dictionary<string, string> Read() => _readers.ToDictionary(x => x.Key, x => x.Value());
+
+    /// <summary>Lidh sesionin me pamjen e tij të llogaritur në sfond (pa e lexuar sesionin këtu).</summary>
+    public void Attach(EditSession? s, EditView? v)
+    {
+        _s = s;
+        if (s is null || v is null) { Bind(null); return; }
+        ShowView(v, keepEditors: false);
+    }
+
+    /// <summary>Tregon një pamje të llogaritur në sfond (fushat rindërtohen vetëm kur ndryshon struktura e tyre).</summary>
+    public void ShowView(EditView v, bool keepEditors)
+    {
+        Render(v, keepEditors);
+        _state.Text = v.HasManual ? "ndryshime me dorë (pa u ruajtur)" : "";
+    }
 
     public EditorView()
     {
@@ -99,7 +127,7 @@ public sealed class EditorView : UserControl
             _state.Text = "u kthye te pluginu";
         });
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 8, 8) };
+        var buttons = _buttons;
         buttons.Children.Add(_apply);
         buttons.Children.Add(_reset);
         buttons.Children.Add(_state);
@@ -158,9 +186,19 @@ public sealed class EditorView : UserControl
         _debounce.Start();
     }
 
-    void Recompute()
+    async void Recompute()
     {
         if (_s is null) return;
+        if (UpdateAsync is { } up)
+        {
+            try
+            {
+                var res = await up(_readers.ToDictionary(x => x.Key, x => x.Value()));
+                if (res is not null) ShowView(res, keepEditors: true);
+            }
+            catch (System.Exception ex) { VkLog.Write("REDAKTORI-LLOGARIT", ex); _state.Text = "gabim: " + ex.GetBaseException().Message; }
+            return;
+        }
         Guard("LLOGARIT", () =>
         {
             var v = _readers.ToDictionary(x => x.Key, x => x.Value());
@@ -170,7 +208,7 @@ public sealed class EditorView : UserControl
         });
     }
 
-    void Render(EditView v)
+    void Render(EditView v, bool keepEditors = false)
     {
         _binding = true;
         try
@@ -179,7 +217,14 @@ public sealed class EditorView : UserControl
             _sub.Text = string.Join("  ·  ", new[] { v.Where, v.Section }.Where(x => x.Length > 0));
             _verdictText.Text = v.Verdict + (v.Checks.Count > 0 ? $"   {v.Checks.Count(c => c.Ok)}/{v.Checks.Count}" : "");
             _verdict.Background = new SolidColorBrush(v.Checks.Count == 0 ? Colors.Gray : v.Pass ? Color.FromRgb(30, 140, 60) : Color.FromRgb(190, 30, 30));
-            Fields(v);
+            string sig = string.Join("|", v.Fields.Select(f => $"{f.Key}:{f.Kind}:{string.Join(",", f.Options)}"));
+            if (keepEditors && sig == _sig && _readers.Count > 0)
+            {
+                // vetëm etiketat auto / me dorë: fushat mbeten ashtu siç po i shkruan përdoruesi
+                foreach (var f in v.Fields)
+                    if (_tags.TryGetValue(f.Key, out var tg)) { tg.Text = f.Manual ? "me dorë" : f.Kind == FieldKind.Choice ? "" : "auto"; tg.Foreground = f.Manual ? new SolidColorBrush(Color.FromRgb(30, 90, 170)) : Brushes.Gray; }
+            }
+            else { Fields(v); _sig = sig; }
             _preview.Set(v.Preview, v.PreviewScale);
             Checks(v);
             _notes.Text = string.Join("\n", v.Notes.Select(n => "! " + n));
@@ -195,6 +240,7 @@ public sealed class EditorView : UserControl
     {
         _fields.Children.Clear();
         _readers.Clear();
+        _tags.Clear();
         foreach (var g in v.Fields.GroupBy(f => f.Group))
         {
             _fields.Children.Add(new TextBlock { Text = g.Key, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 2) });
@@ -224,6 +270,7 @@ public sealed class EditorView : UserControl
         };
         Grid.SetColumn(tag, 2);
         grid.Children.Add(tag);
+        _tags[f.Key] = tag;
         return grid;
     }
 

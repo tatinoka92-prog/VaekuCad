@@ -69,16 +69,39 @@ public sealed class SheetOptions
         var items = s.Content.Items;
         for (int i = 0; i < items.Count; i++)
             if (items[i].Blk is { } b && d.TryGetValue(b, out var v)) items[i] = items[i].Move(v);
+        Warn(s, d.Keys);
+    }
+
+    public const string MovedPrefix = "Blloku '";
+
+    /// <summary>Paralajmërimet e blloqeve të zhvendosura: jashtë fushës së vizatimit ose mbi një bllok tjetër.</summary>
+    static void Warn(Sheet s, IEnumerable<string> moved)
+    {
+        s.Warnings.RemoveAll(w => w.StartsWith(MovedPrefix, StringComparison.Ordinal));
         var boxes = s.Content.BlockBoxes();
         var a = s.Format.Area;
-        foreach (var k in d.Keys)
+        foreach (var k in moved)
         {
             if (!boxes.TryGetValue(k, out var bb)) continue;
             if (bb.MinX < a.MinX - 0.5 || bb.MinY < a.MinY - 0.5 || bb.MaxX > a.MaxX + 0.5 || bb.MaxY > a.MaxY + 0.5)
-                s.Warnings.Add($"Blloku '{k}' i zhvendosur me dorë del jashtë fushës së vizatimit.");
+                s.Warnings.Add($"{MovedPrefix}{k}' i zhvendosur me dorë del jashtë fushës së vizatimit.");
             var hit = boxes.Where(o => !o.Key.Equals(k, StringComparison.OrdinalIgnoreCase) && o.Value.Overlaps(bb, -0.5)).Select(o => o.Key).ToList();
-            if (hit.Count > 0) s.Warnings.Add($"Blloku '{k}' i zhvendosur me dorë mbivendoset me: {string.Join(", ", hit)}.");
+            if (hit.Count > 0) s.Warnings.Add($"{MovedPrefix}{k}' i zhvendosur me dorë mbivendoset me: {string.Join(", ", hit)}.");
         }
+    }
+
+    /// <summary>
+    /// Zhvendos një bllok të një flete të ndërtuar tashmë (dritarja, pa rindërtuar fletën) dhe e ruan te zgjedhjet;
+    /// paralajmërimet rillogariten për të gjitha blloqet e zhvendosura të fletës.
+    /// </summary>
+    public void MoveBuilt(Sheet s, string block, double dx, double dy)
+    {
+        MoveBlock(s.Key, block, dx, dy);
+        var v = new P2(dx, dy);
+        var items = s.Content.Items;
+        for (int i = 0; i < items.Count; i++)
+            if (items[i].Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase)) items[i] = items[i].Move(v);
+        Warn(s, MovesFor(s.Key)?.Keys ?? (IEnumerable<string>)Array.Empty<string>());
     }
 
     public SheetFormat? FormatFor(string mark) =>

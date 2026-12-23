@@ -14,6 +14,21 @@ public sealed record ComponentItem(string Kind, string Mark, string Group, strin
                                    Status? Status)
 {
     public string Verdict => Status switch { Checks.Status.Ok => "KALON", Checks.Status.Fail => "NUK KALON", Checks.Status.NoRebar => "PA ARMIM", _ => "—" };
+    /// <summary>Sa elemente ka tipi (K1 ×6).</summary>
+    public int Copies { get; init; } = 1;
+    /// <summary>Akset e kolonave të tipit (A/1, A/4 …).</summary>
+    public IReadOnlyList<string> Axes { get; init; } = Array.Empty<string>();
+    /// <summary>Seksionet nga poshtë lart: "40×60 → 40×50".</summary>
+    public string Section { get; init; } = "";
+    /// <summary>Armimi: "10Ø18 · Ø8/10/12.5/20".</summary>
+    public string Bars { get; init; } = "";
+    /// <summary>Katet: "THEMELI – KATI 6".</summary>
+    public string Levels { get; init; } = "";
+    public IReadOnlyList<string> Floors { get; init; } = Array.Empty<string>();
+    /// <summary>Ka ndryshime me dorë (vk_manual.json).</summary>
+    public bool Manual { get; init; }
+    /// <summary>Kontrolli i parë që nuk kalon: "Hapi kritik 150 mm > 144 mm (KATI 2)".</summary>
+    public string Reason { get; init; } = "";
 }
 
 /// <summary>
@@ -47,8 +62,22 @@ public static class Components
                 string secs = string.Join(", ", g.Rep.Storeys.Select(s => s.Sec.Label).Distinct());
                 string where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
                 string id = g.Rep.Storeys[0].Col.Id;
+                var axes = g.Members.Select(m => GridRef.Label(p, m.At)).ToList();
+                var st0 = g.Rep.Storeys[0];
+                string lng = st0.Long.Count > 0 ? $"{st0.Long.Sum(x => x.Count)}Ø{st0.Long.Max(x => x.Dia):0}" : "";
+                var sps = g.Rep.Storeys.SelectMany(t => t.Stirrups).Where(x => x.Spacing > 0).ToList();
+                string stf = sps.Count > 0 ? $"Ø{sps.Max(x => x.Dia):0}/" + string.Join("/", sps.Select(x => Math.Round(x.Spacing / 5) * 0.5).Distinct().OrderBy(x => x).Select(x => Num.F(x, "0.#"))) : "";
+                bool man = p.Manual.Columns.Any(c => axes.Contains(c.Target) || c.Locations.Any(axes.Contains));
                 res.Add(new ComponentItem(kind, g.Mark, "", $"{secs} · {g.Count} copë · {where}", $"{ColumnDetailer.Kind}:{id}", id, g.Mark,
-                                          bars ? Worst(checks, Cat.Column, ids) : Status.NoRebar));
+                                          bars ? Worst(checks, Cat.Column, ids) : Status.NoRebar)
+                {
+                    Copies = g.Count, Axes = axes,
+                    Section = string.Join(" → ", g.Rep.Storeys.Select(t => ColumnPanel.Sec(t.Sec)).Distinct()),
+                    Bars = string.Join(" · ", new[] { lng, stf }.Where(x => x.Length > 0)),
+                    Levels = g.Rep.Storeys.Count == 1 ? st0.BaseName : $"{st0.BaseName} – {g.Rep.Storeys[^1].BaseName}",
+                    Floors = g.Rep.Storeys.Select(t => t.BaseName).ToList(),
+                    Manual = man, Reason = Reason(checks, Cat.Column, ids),
+                });
             }
             return res;
         }
@@ -61,8 +90,17 @@ public static class Components
                 string group = a.Kind == WallKind.Core ? a.Mark : a.Stacks.Count > 1 ? a.Mark : "";
                 string id = s.Storeys[0].El.Id;
                 string sub = $"t={Num.Cm(s.Base.T)} · L={Num.F(s.Lw / 1000, "0.00")} m · {s.Storeys.Count} kate{(s.Where.Length > 0 ? " · " + s.Where : "")}";
+                var vb = s.Storeys[0].Bars.Where(x => x.Role == BarRole.Long).ToList();
                 res.Add(new ComponentItem(kind, s.Mark, group, sub, $"{WallDetailer.Kind}:{id}", id, s.Mark,
-                                          bars ? Worst(checks, Cat.Wall, ids) : Status.NoRebar));
+                                          bars ? Worst(checks, Cat.Wall, ids) : Status.NoRebar)
+                {
+                    Axes = s.Where.Length > 0 ? new[] { s.Where } : Array.Empty<string>(),
+                    Section = $"t={Num.Cm(s.Base.T)} · L={Num.F(s.Lw / 1000, "0.00")} m",
+                    Bars = vb.Count > 0 ? $"vertikale Ø{vb.Max(x => x.Dia):0}" : "",
+                    Levels = s.Storeys.Count == 1 ? s.Storeys[0].BaseName : $"{s.Storeys[0].BaseName} – {s.Storeys[^1].BaseName}",
+                    Floors = s.Storeys.Select(t => t.BaseName).ToList(),
+                    Manual = p.Manual.Get(WallDetailer.Kind, WallDetailer.Key(s)).Count > 0, Reason = Reason(checks, Cat.Wall, ids),
+                });
             }
         var bs = wr.Of(WallKind.Basement).ToList();
         if (bs.Count > 0)
@@ -70,7 +108,11 @@ public static class Components
             var ids = bs.SelectMany(s => s.Storeys).SelectMany(t => t.Els).Select(e => e.Id).ToHashSet();
             string id = bs[0].Storeys[0].El.Id;
             res.Add(new ComponentItem(kind, Basement, "", $"fleta tip · {bs.Count} mure", $"{WallDetailer.Kind}:{id}", id, BasementKey,
-                                      Worst(checks, Cat.Wall, ids)));
+                                      Worst(checks, Cat.Wall, ids))
+            {
+                Copies = bs.Count, Section = "fleta tip", Levels = string.Join(", ", bs.SelectMany(s => s.Storeys).Select(t => t.BaseName).Distinct()),
+                Floors = bs.SelectMany(s => s.Storeys).Select(t => t.BaseName).Distinct().ToList(), Reason = Reason(checks, Cat.Wall, ids),
+            });
         }
         return res;
     }
@@ -120,6 +162,76 @@ public static class Components
     static IEnumerable<WallAssembly> Order(Analysis.Walls.Result wr) =>
         wr.Assemblies.Where(a => a.Kind != WallKind.Basement)
                      .OrderBy(a => a.Kind == WallKind.Core ? 0 : 1).ThenBy(a => a.Mark, NaturalComparer.Instance);
+
+    /// <summary>Kontrolli i parë që nuk kalon, me katin: "Hapi kritik 150 mm &gt; 144 mm (KATI 2)".</summary>
+    static string Reason(IReadOnlyList<ElementCheck>? checks, Cat cat, HashSet<string> ids)
+    {
+        if (checks is null) return "";
+        foreach (var c in checks.Where(c => c.Cat == cat && c.Ids.Any(ids.Contains)))
+            if (c.Lines.FirstOrDefault(l => !l.Ok) is { } l)
+                return $"{l.Name} {l.Value} {l.Limit}".Trim() + (c.Level.Length > 0 ? $" ({c.Level})" : "");
+        return "";
+    }
+
+    /// <summary>"Eksporto tabelën": lista e elementeve si CSV (; për Excel-in shqip/evropian).</summary>
+    public static string Csv(IEnumerable<ComponentItem> items)
+    {
+        static string Q(string s) => s.Contains(';') || s.Contains('"') || s.Contains('\n') ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Marka;Grupi;Copë;Akset;Seksioni;Armimi;Katet;Gjendja;Me dorë;Arsyeja");
+        foreach (var i in items)
+            sb.AppendLine(string.Join(";", new[] { i.Mark, i.Group, i.Copies.ToString(), string.Join(" ", i.Axes), i.Section, i.Bars, i.Levels, i.Verdict,
+                                                   i.Manual ? "po" : "", i.Reason }.Select(Q)));
+        return sb.ToString();
+    }
+
+    /// <summary>Një shufër në 3D (pjesë e drejtë) dhe betoni i elementit (kontura globale, nga Z0 deri Z1).</summary>
+    public sealed record Bar3D(P3 A, P3 B, double Dia, bool Stirrup);
+    public sealed record Concrete3D(IReadOnlyList<P2> Outline, double Z0, double Z1);
+
+    /// <summary>
+    /// Pamja 3D e elementit (skeda "3D"): shufrat e kolonës (gjithë lartësia) ose të murit me betonin përreth,
+    /// nga armimi i vendosur (RebarSet.Curve + Dist × Count).
+    /// </summary>
+    public static (List<Bar3D> Bars, List<Concrete3D> Concrete) Rebar3D(VkProject p, Urim r, string kind, string elementId, int maxBars = 6000)
+    {
+        r = r.For(p.Info);
+        var bars = new List<Bar3D>();
+        var conc = new List<Concrete3D>();
+        IEnumerable<RebarSet> sets;
+        if (kind == Columns)
+        {
+            var s = Analysis.Columns.Stacks(p, r).FirstOrDefault(x => x.Storeys.Any(t => t.Col.Id == elementId));
+            if (s is null) return (bars, conc);
+            foreach (var t in s.Storeys)
+                conc.Add(new Concrete3D(t.Sec.Outline.Select(q => s.Global(q.X, q.Y, t.Z0).XY).ToList(), t.Z0, t.Z1));
+            sets = s.Storeys.SelectMany(t => t.Col.Rebar).Distinct();
+        }
+        else
+        {
+            var wr = Analysis.Walls.Build(p, r, pools: false);
+            var st = wr.Stacks.FirstOrDefault(s => s.Storeys.Any(t => t.Els.Any(e => e.Id == elementId)));
+            if (st is null) return (bars, conc);
+            foreach (var t in st.Storeys)
+            {
+                P2 a = st.O + st.U * t.U0, b = st.O + st.U * t.U1, n = st.N * (t.T / 2), o = st.N * t.Off;
+                conc.Add(new Concrete3D(new[] { a - n + o, b - n + o, b + n + o, a + n + o }, t.Z0, t.Z1));
+            }
+            sets = st.Storeys.SelectMany(t => t.Els).SelectMany(e => e.Rebar).Distinct();
+        }
+        foreach (var x in sets)
+        {
+            if (x.Curve.Count < 2) continue;
+            bool stir = x.Role != BarRole.Long;
+            int n = Math.Max(1, x.Count);
+            for (int k = 0; k < n && bars.Count < maxBars * 8; k++)
+            {
+                var off = x.Offset(k);
+                for (int i = 1; i < x.Curve.Count; i++) bars.Add(new Bar3D(x.Curve[i - 1] + off, x.Curve[i] + off, x.Dia, stir));
+            }
+        }
+        return (bars, conc);
+    }
 
     static Status? Worst(IReadOnlyList<ElementCheck>? checks, Cat cat, HashSet<string> ids)
     {

@@ -92,15 +92,22 @@ Shëno sa kolona, trarë, mure, soleta dhe themele raporton eksporti. Do t'i kra
 Kjo është prova e parë që bëjmë me radhë: vetëm kolonat dhe muret. Pjesa tjetër (trarët, soletat, planet …) vjen pas saj.
 
 1. **Demo, para modelit real.** Në një vizatim të ri: `VKIMPORT` → `Demo`, pastaj `VKKOLONA`.
-   - **Hapet dritarja e kolonave**: majtas lista (K1, K2 … me pikë jeshile/të kuqe), në mes fleta K-K, djathtas paneli
-     i armimit, sipër FLETA DHE SHKALLA, poshtë butoni DESIGN. Në AutoCAD nuk vizatohet ende asgjë.
-   - Kliko K2 në listë: fleta dhe paneli ndryshojnë. Rrota zmadhon, butoni i mesit lëviz fletën, klikimi dyfish e përshtat.
-   - Tërhiq me të majtën tabelën ose një prerje: lëviz. Shigjetat e lëvizin 1 mm (Shift 5 mm). "Rikthe vendet e
-     blloqeve" i kthen. Nëse e nxjerr jashtë fletës, poshtë del paralajmërimi.
-   - Në panel ndrysho p.sh. "12Ø20" → "12Ø22": fleta në mes ndryshon menjëherë, kontrolli lart te paneli po ashtu.
-     "Ruaj ndryshimet" → pika në listë rifreskohet.
-   - Sipër: Formati `A1 vertikal`, Prerjet `1:25`: fleta rindërtohet në atë format.
-   - **DESIGN**: fletët K-K vizatohen në AutoCAD, me ndryshimet dhe zhvendosjet e dritares.
+   - **Hapet dritarja e kolonave** (si mockup-i): sipër skedat Kolonat · Muret · … dhe dritat Claude / MIDAS / Revit;
+     majtas lista (K1 40×60 ×6, pika jeshile/portokalli/e kuqe/gri), në mes fleta K-K me FLETA DHE SHKALLA, djathtas
+     paneli i kolonës, poshtë Ruaj ndryshimet · Eksporto tabelën · Design → AutoCAD. Në AutoCAD nuk vizatohet ende asgjë.
+   - **Shpejtësia:** klikimet nuk e ngrijnë dritaren. Gjatë llogaritjes lart djathtas del "duke llogaritur…".
+   - Kliko K2 në listë: fleta dhe paneli ndryshojnë. Te K1 kliko një çip aksi (A/4): paneli kalon te ajo kolonë.
+     Kliko KATI 3 te skedat e kateve: paneli kalon te kati 3.
+   - Fleta | Pamja | Prerjet | 3D: zmadhim te pamja, te prerjet, dhe kolona në 3D (rrotullo me të majtën).
+   - Tërhiq me të majtën tabelën ose një prerje: lëviz pa u rivizatuar fleta. Shigjetat 1 mm (Shift 5 mm).
+     "↺ blloqet në vendet e pluginit" i kthen. Nëse e nxjerr jashtë fletës, poshtë del paralajmërimi.
+   - Paneli: Ø18 → Ø20, shufra sipas h 4 → 5, forma "romb", hapi i mesit 20 → 15 (Enter), l0 = 60Ø, te maja "drejt":
+     fleta në mes dhe Kontrolli (live) ndryshojnë pas pak; "Ndryshimi vlen për katet me të njëjtin seksion" e shtrin.
+   - "Ruaj ndryshimet" (ose Ctrl+S) → pika bëhet portokalli, "· ndryshuar me dorë". "Kthe automatikun" + Ruaj e heq.
+     "Zbato te të 6 (K1)" e jep për gjithë tipin.
+   - Sipër: Fleta `A1 vertikal`, Prerjet `1:25`: fleta rindërtohet. Pamja ▾ tregon cilën fletë jep 1:50 / 1:75 / 1:100.
+   - "Eksporto tabelën" → CSV që hapet në Excel (marka, akset, seksioni, armimi, katet, gjendja).
+   - **Design → AutoCAD**: fletët K-K vizatohen në AutoCAD, me ndryshimet dhe zhvendosjet e dritares.
    - Në fletë: pamja 1:50 zë gjithë lartësinë, prerjet 1:20 djathtas, **detajet e nyjeve 1:25** në shtyllën ngjitur me
      shiritin e titullit (DETAJI I NYJËS N…, DETAJI I MAJËS N…). Emrat N1… duken edhe në pamje, brenda soletës.
    - `VKMUR`: e njëjta dritare për muret (KAFAZI 1 → M1 …, BAZAMENTI). Muri me derë ka **DETAJI I ARKITRAVËS A1**
@@ -156,7 +163,10 @@ vazhdojnë. Edhe një fletë që nuk ndërtohet kalohet, dhe fletët e tjera viz
 | VKKONTROLLO | | |
 | VKPLAN | | |
 | VKKOLONA: dritarja hapet (lista, fleta, paneli) | | |
-| Dritarja: lëvizja e blloqeve, formati, DESIGN | | |
+| Dritarja: nuk ngrin (klikime, ndryshime në panel) | | |
+| Dritarja: paneli (shufrat, forma, krehri, l0, këmba/maja) | | |
+| Dritarja: 3D, Eksporto tabelën | | |
+| Dritarja: lëvizja e blloqeve, formati, Design → AutoCAD | | |
 | VKKOLONA (shufrat, stafat, prerjet) | | |
 | VKKOLONA (detajet e nyjeve) | | |
 | VKMUR (kafazi, bazamenti) | | |

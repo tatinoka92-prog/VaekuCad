@@ -179,8 +179,16 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
     faqosjes ka emër: pamja, prerja1, tabela, permbledhje, vendndodhja, nyja N1, arkitra …), `Sheet.Key`,
     `SheetOptions.Moves` / `MoveBlock` / `Apply` (zhvendosjet me dorë në `vk_fletet.json`), `EditSession.Current`
     (projekti me ndryshimet e panelit, pa prekur atë live). Testet: `ComponentWindowTests`.
-  - Vk.Cad: `ComponentWindow.cs` (lista | fleta | paneli, FLETA DHE SHKALLA, DESIGN → `VKKOLONACAD` / `VKMURCAD`),
-    `SheetView.cs` (vizatimi WPF i fletës, zmadhimi, tërheqja e blloqeve), `EditorView` i paletës live si panel.
+  - Vk.Core (paneli i kolonës): `Edit/ColumnPanel.cs` (`ColumnPanelData`: katet, shufrat, format e stafave, zonat e
+    krehrit, mbivendosja, këmba/maja, kontrollet, rezerva), fushat e reja te `RebarEditor` (hapi mbivendosje, hapi lart,
+    forma, mbivendosja, te themeli, te maja; shtrirja "katet me të njëjtin seksion", "i gjithë tipi"), `EditSession.ApplyTo`
+    (shkruan te projekti dhe kthen kolonat për rikontroll), `ManualSpec` (SLap, STop, Ties, LapDia, Foot, Top),
+    `Components.Csv` dhe `Components.Rebar3D`. Testet: `ColumnPanelTests`, `WindowFlowTests`.
+  - Vk.Cad: `ComponentWindow.cs` (mockup-i: koka me skedat dhe dritat, lista me filtrat, Fleta/Pamja/Prerjet/3D,
+    FLETA DHE SHKALLA, Ruaj / Eksporto / Design → `VKKOLONACAD` / `VKMURCAD`). Puna bëhet në sfond, një nga një
+    (`Post`, nivelet Open/Update/Sheets/Hint, "e fundit fiton"), mbi `RebarEditor.Clone`; projekti live preket vetëm
+    nën `Session.Gate` (edhe komandat dhe `McpBridge` e marrin). `ColumnPanelView.cs` (paneli + `Ui`), `Rebar3DView.cs`,
+    `SheetView.cs` (fleta si figurë, rivizatim i mprehtë pas 140 ms), `EditorView` për muret.
   - MCP: `open_window`, `move_block`. Për trarët, soletat dhe planet do të shtohet një `kind` i ri te `Components`.
 
 - **Ura me Claude (MCP):**

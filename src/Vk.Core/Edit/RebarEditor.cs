@@ -10,7 +10,7 @@ namespace Vk.Core.Edit;
 using Drawing = Vk.Core.Drawing.Drawing;
 
 /// <summary>Lloji i fushës në panel: përcakton kontrollin (lista Ø, numër, rrjetë Ø/hap, stafa Ø/kritike/mesi).</summary>
-public enum FieldKind { Bars, Dia, Count, Mesh, Stirrups, Choice }
+public enum FieldKind { Bars, Dia, Count, Mesh, Stirrups, Choice, Spacing }
 
 /// <summary>Një rresht i panelit: vlera e pluginit (Auto), vlera aktuale dhe nëse është ndryshuar me dorë.</summary>
 public sealed class EditField
@@ -44,6 +44,8 @@ public sealed class EditView
     public Drawing Preview { get; set; } = new("pamja");
     /// <summary>Shkalla e pamjes (1:n), që paneli të vizatojë në përmasë të saktë.</summary>
     public int PreviewScale { get; set; } = 20;
+    /// <summary>Kolonat: të dhënat e panelit të dritares së komponentëve (kartat).</summary>
+    public ColumnPanelData? Column { get; set; }
     public bool Pass => Checks.All(c => c.Ok);
     public bool HasManual => Fields.Any(f => f.Manual);
     public string Verdict => Checks.Count == 0 ? "—" : Pass ? "KALON" : "NUK KALON";
@@ -110,6 +112,9 @@ public sealed class EditSession
     string key = "";
     /// <summary>Kolonat: aksi dhe kati (ManualSpec).</summary>
     string grid = "", level = "";
+    /// <summary>Kolonat: katet ngjitur me të njëjtin seksion dhe akset e kolonave të tipit (K1 te A/1, A/4 …).</summary>
+    List<string> sameLevels = new(), typeAxes = new();
+    string typeMark = "";
     Dictionary<string, string> auto = new();
     /// <summary>Sa elemente kishte tipi para ndryshimit (themelet e grupuara).</summary>
     int liveSame;
@@ -132,13 +137,27 @@ public sealed class EditSession
         if (a is null) { Valid = false; return; }
         auto = a.Value.Chosen;
         foreach (var kv in Existing()) Values[kv.Key] = kv.Value;
-        Refresh();
+        // pa ndryshime me dorë për këtë element: kalimi i parë është vetë gjendja e projektit (një llogaritje, jo dy)
+        if (Values.Count == 0 && !HasOwnManual()) { current = lastEval; Fill(a.Value); }
+        else Refresh();
     }
+
+    /// <summary>A ka projekti ndryshime me dorë për këtë element (edhe në katet e tjera të kolonës).</summary>
+    bool HasOwnManual()
+    {
+        var m = live.Manual.Clone();
+        Write(m, new Dictionary<string, string>());
+        return JsonSerializer.Serialize(m, VkJson.Options) != JsonSerializer.Serialize(live.Manual, VkJson.Options);
+    }
+
+    VkProject? lastEval;
+    /// <summary>Kolonat: vendi i kolonës (vetëm ajo riarmohet në panel).</summary>
+    P2? stackAt;
 
     /// <summary>Ndryshon një vlerë dhe rillogarit (bosh = kthehet te vlera e pluginit).</summary>
     public EditView Set(string field, string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || field != Scope && auto.TryGetValue(field, out var av) && Same(av, value)) Values.Remove(field);
+        if (string.IsNullOrWhiteSpace(value) || !Meta(field) && auto.TryGetValue(field, out var av) && Same(av, value)) Values.Remove(field);
         else Values[field] = value.Trim();
         return Refresh();
     }
@@ -147,7 +166,7 @@ public sealed class EditSession
     {
         Values.Clear();
         foreach (var kv in values)
-            if (!string.IsNullOrWhiteSpace(kv.Value) && (kv.Key == Scope || !auto.TryGetValue(kv.Key, out var av) || !Same(av, kv.Value)))
+            if (!string.IsNullOrWhiteSpace(kv.Value) && (Meta(kv.Key) || !auto.TryGetValue(kv.Key, out var av) || !Same(av, kv.Value)))
                 Values[kv.Key] = kv.Value.Trim();
         return Refresh();
     }
@@ -168,7 +187,44 @@ public sealed class EditSession
         Redetail(live, log);
     }
 
+    /// <summary>
+    /// Shkruan vlerat e panelit te një projekt tjetër (projekti i vërtetë, kur paneli punon mbi një kopje të tij) dhe riarmon
+    /// vetëm atë që preket: kolonën (ose gjithë tipin), muret. Kthen elementet që duhen rikontrolluar (null = gjithë lloji).
+    /// </summary>
+    public ISet<string>? ApplyTo(VkProject target, List<string>? log = null)
+    {
+        log ??= new List<string>();
+        Write(target.Manual, Values);
+        if (Kind != ColumnDetailer.Kind) { Redetail(target, log); return null; }
+        bool type = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll) || TypeTouched(target);
+        var rr = r.For(target.Info);
+        if (type)
+        {
+            ColumnDetailer.Run(target, r, log, target.Manual);
+            var axes = typeAxes.ToHashSet();
+            return Columns.Stacks(target, rr).Where(s => axes.Contains(GridRef.Label(target, s.At))).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
+        }
+        ColumnDetailer.Run(target, r, log, target.Manual, stackAt);
+        return Columns.Stacks(target, rr).Where(s => stackAt is { } a && (s.At - a).Len < 1).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
+    }
+
+    /// <summary>A ka specifikime të tipit (me akse të tjera) që përfshijnë këtë kolonë – ndryshimi prek edhe ato.</summary>
+    bool TypeTouched(VkProject p) => p.Manual.Columns.Any(c => c.Locations.Count > 0 && Who(c).Contains(grid)) ||
+                                     live.Manual.Columns.Any(c => c.Locations.Count > 0 && Who(c).Contains(grid));
+
     public const string Scope = "shtrirja";
+    /// <summary>Kolonat: ndryshimi vlen vetëm për këtë kolonë ose për gjithë tipin (të gjitha kolonat K1).</summary>
+    public const string TypeKey = "tipi";
+    /// <summary>Fushat që nuk janë armim: ku zbatohet ndryshimi.</summary>
+    public static bool Meta(string key) => key is Scope or TypeKey;
+    /// <summary>Vlerat e pluginit (pa ndryshimet e panelit).</summary>
+    public IReadOnlyDictionary<string, string> Auto => auto;
+    /// <summary>Kolonat: akset e tipit (për "Zbato te të gjitha").</summary>
+    public IReadOnlyList<string> TypeAxes => typeAxes;
+    public string TypeMark => typeMark;
+    public IReadOnlyList<string> SameLevels => sameLevels;
+    /// <summary>Specifikimi me dorë i kolonës nga vlerat e tanishme të panelit (null kur nuk ka).</summary>
+    public ManualSpec? ColumnSpec => Kind == ColumnDetailer.Kind ? ToSpec(Values.Where(x => !Meta(x.Key)).ToDictionary(x => x.Key, x => x.Value), level) : null;
 
     static bool Same(string a, string b) => Norm(a) == Norm(b);
     static string Norm(string s) => s.Replace(" ", "").Replace("ø", "Ø").Replace("φ", "Ø").Replace("X", "x").Replace("×", "x").ToUpperInvariant();
@@ -177,12 +233,17 @@ public sealed class EditSession
     {
         var res = Evaluate(Values, withoutOwn: false);
         if (res is null) return View;
-        View = res.Value.View;
+        return Fill(res.Value);
+    }
+
+    EditView Fill((EditView View, Dictionary<string, string> Chosen) res)
+    {
+        View = res.View;
         foreach (var f in View.Fields)
         {
-            f.Auto = f.Key == Scope ? f.Options.FirstOrDefault() ?? "" : auto.GetValueOrDefault(f.Key, "");
-            f.Manual = f.Key != Scope && Values.ContainsKey(f.Key);
-            f.Value = Values.TryGetValue(f.Key, out var v) ? v : f.Key == Scope ? f.Auto : res.Value.Chosen.GetValueOrDefault(f.Key, f.Auto);
+            f.Auto = Meta(f.Key) ? f.Options.FirstOrDefault() ?? "" : auto.GetValueOrDefault(f.Key, "");
+            f.Manual = !Meta(f.Key) && Values.ContainsKey(f.Key);
+            f.Value = Values.TryGetValue(f.Key, out var v) ? v : Meta(f.Key) ? f.Auto : res.Chosen.GetValueOrDefault(f.Key, f.Auto);
         }
         return View;
     }
@@ -194,34 +255,86 @@ public sealed class EditSession
     {
         if (Kind == ColumnDetailer.Kind)
         {
-            var sp = live.Manual.Columns.LastOrDefault(c => c.Target == grid && (c.Level == level || c.Level == "*"));
+            var sp = live.Manual.Columns.LastOrDefault(c => Who(c).Contains(grid) && (c.Level == level || c.Level == "*"));
             var d = new Dictionary<string, string>();
             if (sp is null) return d;
             if (sp.Long.Length > 0) d["gjatësor"] = sp.Long;
             if (sp.Stirrups.Length > 0) d["stafat"] = sp.Stirrups;
-            d[Scope] = sp.Level == "*" ? ColAll : ColOne;
+            if (sp.SLap > 0) d["hapi mbivendosje"] = Num.F(sp.SLap / 10, "0.#");
+            if (sp.STop > 0) d["hapi lart"] = Num.F(sp.STop / 10, "0.#");
+            if (sp.Ties.Length > 0) d["forma"] = sp.Ties;
+            if (sp.LapDia > 0) d["mbivendosja"] = $"{sp.LapDia}Ø";
+            // këmba dhe maja vlejnë për gjithë kolonën: nga cilido kat
+            var all = live.Manual.Columns.Where(c => Who(c).Contains(grid)).ToList();
+            if (all.LastOrDefault(c => c.Foot.Length > 0) is { } f) d["te themeli"] = f.Foot;
+            if (all.LastOrDefault(c => c.Top.Length > 0) is { } t) d["te maja"] = t.Top;
+            var same = live.Manual.Columns.Where(c => Who(c).Contains(grid) && sameLevels.Contains(c.Level)).Select(c => c.Level).Distinct().Count();
+            d[Scope] = sp.Level == "*" ? ColAll : sameLevels.Count > 1 && same == sameLevels.Count ? ColSame : ColOne;
+            if (typeAxes.Count > 1 && typeAxes.All(a => Who(sp).Contains(a))) d[TypeKey] = TypeAllLabel;
             return d;
         }
         return live.Manual.Get(Kind, key);
     }
 
-    const string ColOne = "vetëm ky kat", ColAll = "të gjitha katet";
+    public const string ColOne = "vetëm ky kat", ColSame = "katet me të njëjtin seksion", ColAll = "të gjitha katet";
+    public const string TypeOne = "vetëm kjo kolonë", TypeAll = "i gjithë tipi";
+    string TypeAllLabel => $"{TypeAll} {typeMark} ({typeAxes.Count} kolona)";
+
+    static List<string> Who(ManualSpec c) => new List<string> { c.Target }.Concat(c.Locations).Distinct().ToList();
+
+    static ManualSpec? ToSpec(IReadOnlyDictionary<string, string> v, string lev)
+    {
+        if (v.Count == 0) return null;
+        static double Mm(string s) => double.TryParse(s.Replace("cm", "").Replace(',', '.').Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && x > 0 ? (x <= 50 ? x * 10 : x) : 0;
+        static int Dia(string s) => int.TryParse(new string(s.Where(char.IsDigit).ToArray()), out var x) ? x : 0;
+        return new ManualSpec
+        {
+            Level = lev, Long = v.GetValueOrDefault("gjatësor", ""), Stirrups = v.GetValueOrDefault("stafat", ""),
+            SLap = Mm(v.GetValueOrDefault("hapi mbivendosje", "")), STop = Mm(v.GetValueOrDefault("hapi lart", "")),
+            Ties = v.GetValueOrDefault("forma", ""), LapDia = Dia(v.GetValueOrDefault("mbivendosja", "")),
+            Foot = v.GetValueOrDefault("te themeli", ""), Top = v.GetValueOrDefault("te maja", ""),
+        };
+    }
+
+    /// <summary>Heq akset nga specifikimet e kateve që përputhen (një specifikim i tipit ndahet për akset e tjera).</summary>
+    static void Detach(ManualFile m, ISet<string> axes, Func<ManualSpec, bool> lev)
+    {
+        for (int i = 0; i < m.Columns.Count; i++)
+        {
+            var c = m.Columns[i];
+            if (!lev(c)) continue;
+            var who = Who(c);
+            if (!who.Any(axes.Contains)) continue;
+            var rest = who.Where(w => !axes.Contains(w)).ToList();
+            if (rest.Count == 0) { m.Columns.RemoveAt(i--); continue; }
+            var k = JsonSerializer.Deserialize<ManualSpec>(JsonSerializer.Serialize(c, VkJson.Options), VkJson.Options)!;
+            k.Target = rest[0]; k.Locations = rest.Skip(1).ToList();
+            m.Columns[i] = k;
+        }
+    }
     const string GroupOne = "vetëm ky element", GroupAll = "i gjithë tipi";
 
     /// <summary>Shkruan vlerat te skedari i ndryshimeve (bosh = i fshin).</summary>
     void Write(ManualFile m, IDictionary<string, string> values)
     {
-        var v = values.Where(x => x.Key != Scope).ToDictionary(x => x.Key, x => x.Value);
+        var v = values.Where(x => !Meta(x.Key)).ToDictionary(x => x.Key, x => x.Value);
         string scope = values.TryGetValue(Scope, out var sc) ? sc : "";
         if (Kind == ColumnDetailer.Kind)
         {
-            m.Columns.RemoveAll(c => c.Target == grid && (scope == ColAll || c.Level == level || v.Count == 0));
+            bool type = values.TryGetValue(TypeKey, out var tv) && tv.StartsWith(TypeAll) && typeAxes.Count > 0;
+            var axes = (type ? typeAxes : new List<string> { grid }).ToHashSet();
+            axes.Add(grid);
+            var levels = scope == ColAll || v.Count == 0 ? null
+                       : scope == ColSame && sameLevels.Count > 0 ? sameLevels : new List<string> { level };
+            Detach(m, axes, c => levels is null || levels.Contains(c.Level));
             if (v.Count == 0) return;
-            m.Columns.Add(new ManualSpec
+            var others = axes.Where(a => a != grid).OrderBy(a => a, NaturalComparer.Instance).ToList();
+            foreach (var lv in levels ?? new List<string> { "*" })
             {
-                Target = grid, Level = scope == ColAll ? "*" : level,
-                Long = v.GetValueOrDefault("gjatësor", ""), Stirrups = v.GetValueOrDefault("stafat", ""),
-            });
+                var spec = ToSpec(v, lv)!;
+                spec.Target = grid; spec.Locations = others;
+                m.Columns.Add(spec);
+            }
             return;
         }
         var keys = scope.StartsWith(GroupAll) ? GroupKeys() : new List<string> { key };
@@ -253,7 +366,7 @@ public sealed class EditSession
 
     void Redetail(VkProject p, List<string> log)
     {
-        if (Kind == ColumnDetailer.Kind) ColumnDetailer.Run(p, r, log, p.Manual);
+        if (Kind == ColumnDetailer.Kind) ColumnDetailer.Run(p, r, log, p.Manual, stackAt);
         else if (Kind == BeamDetailer.Kind) BeamDetailer.Run(p, r, log);
         else if (Kind == WallDetailer.Kind) WallDetailer.Run(p, r, log);
     }
@@ -261,6 +374,7 @@ public sealed class EditSession
     (EditView View, Dictionary<string, string> Chosen)? Evaluate(IDictionary<string, string> values, bool withoutOwn)
     {
         var p = RebarEditor.Clone(live);
+        lastEval = p;
         var log = new List<string>();
         var el = p.Elements.First(e => e.Id == Id);
         var view = new EditView { Ref = Ref, Kind = Kind, Id = Id };
@@ -271,7 +385,14 @@ public sealed class EditSession
             var s = stacks.FirstOrDefault(x => x.Storeys.Any(t => t.Col.Id == Id));
             if (s is null) return null;
             var st0 = s.Storeys.First(t => t.Col.Id == Id);
-            grid = GridRef.Label(live, s.At); level = st0.BaseName;
+            grid = GridRef.Label(live, s.At); level = st0.BaseName; stackAt = s.At;
+            int i0 = s.Storeys.IndexOf(st0), lo = i0, hi = i0;
+            while (lo > 0 && ColumnDetailer.SameSection(s.Storeys[lo - 1], st0)) lo--;
+            while (hi < s.Storeys.Count - 1 && ColumnDetailer.SameSection(s.Storeys[hi + 1], st0)) hi++;
+            sameLevels = s.Storeys.Skip(lo).Take(hi - lo + 1).Select(t => t.BaseName).ToList();
+            var gr = Columns.Group(stacks).FirstOrDefault(x => x.Members.Contains(s));
+            typeAxes = gr?.Members.Select(x => GridRef.Label(live, x.At)).ToList() ?? new List<string> { grid };
+            typeMark = gr?.Mark ?? s.Mark;
             if (s.Storeys.Any(t => t.Col.Rebar.Any(x => x.Origin is not ("auto" or "dore"))))
                 view.Notes.Add("Kolona ka armim nga Revit: ndryshimet me dorë nuk zbatohen (ndryshoje në Revit).");
         }
@@ -336,7 +457,7 @@ public sealed class EditSession
 
     Dictionary<string, string> ColumnView(VkProject p, EditView view, List<string> log)
     {
-        ColumnDetailer.Run(p, r, log, p.Manual);
+        ColumnDetailer.Run(p, r, log, p.Manual, stackAt);
         var stacks = Columns.Stacks(p, r);
         var groups = Columns.Group(stacks);
         var s = stacks.First(x => x.Storeys.Any(t => t.Col.Id == Id));
@@ -347,10 +468,34 @@ public sealed class EditSession
         var dias = r.ColumnDia.Concat(r.ColumnDiaExtra).Distinct().OrderBy(x => x);
         view.Fields.Add(F("gjatësor", "Hekuri gjatësor", "Gjatësor", FieldKind.Bars, st.Sec.IsRect ? "p.sh. 4x3Ø20 (shufra në b × në h) ose 12Ø20" : "p.sh. 12Ø20", dias));
         view.Fields.Add(F("stafat", "Stafat Ø / kritike / mesi (cm)", "Stafat", FieldKind.Stirrups, "p.sh. Ø8/10/15", new[] { 8, 10, 12 }));
+        view.Fields.Add(F("hapi mbivendosje", "Hapi te mbivendosja mbi soletë (cm)", "Stafat", FieldKind.Spacing, "p.sh. 10"));
+        view.Fields.Add(F("hapi lart", "Hapi kritik lart + nyja (cm)", "Stafat", FieldKind.Spacing, "p.sh. 12.5"));
+        if (st.Sec.IsRect)
+        {
+            var fo = F("forma", "Forma e stafave", "Stafat", FieldKind.Choice);
+            fo.Options.AddRange(ManualSpec.TieForms);
+            view.Fields.Add(fo);
+        }
+        var lp = F("mbivendosja", "Mbivendosja mbi soletë (l0)", "Mbivendosja", FieldKind.Choice);
+        lp.Options.AddRange(new[] { 40, 45, 50, 56, 60, 65, 70 }.Select(x => $"{x}Ø"));
+        view.Fields.Add(lp);
+        var ft = F("te themeli", "Te themeli", "Mbivendosja", FieldKind.Choice);
+        ft.Options.AddRange(ManualSpec.FootModes);
+        view.Fields.Add(ft);
+        var tp = F("te maja", "Te maja", "Mbivendosja", FieldKind.Choice);
+        tp.Options.AddRange(ManualSpec.TopModes);
+        view.Fields.Add(tp);
         var sc = F(Scope, "Zbato te", "Shtrirja", FieldKind.Choice);
-        sc.Options.AddRange(new[] { ColOne, ColAll });
+        sc.Options.AddRange(sameLevels.Count > 1 ? new[] { ColOne, ColSame, ColAll } : new[] { ColOne, ColAll });
         view.Fields.Add(sc);
-        AddChecks(view, Checker.Run(p, r, Cat.Column, new HashSet<string> { Id }));
+        if (typeAxes.Count > 1)
+        {
+            var ty = F(TypeKey, "Vlen për", "Shtrirja", FieldKind.Choice);
+            ty.Options.AddRange(new[] { TypeOne, TypeAllLabel });
+            view.Fields.Add(ty);
+        }
+        var chk = Checker.Run(p, r, Cat.Column, new HashSet<string> { Id });
+        AddChecks(view, chk);
         // prerja e katit (si te fleta K-K)
         var g = groups.FirstOrDefault(x => x.Members.Contains(s));
         if (g is not null)
@@ -368,7 +513,27 @@ public sealed class EditSession
         // stafat nga zonat e vendosura (kati i lexuar sërish, me armimin e ri)
         var st1 = Columns.Stacks(p, r).SelectMany(x => x.Storeys).FirstOrDefault(t => t.Col.Id == Id);
         if (st1 is not null && Columns.StirrupZones(st1) is { Count: > 0 } zs)
-            ch["stafat"] = $"Ø{zs.Max(z => z.Dia):0}/{Num.F(zs.Min(z => z.S) / 10, "0.#")}/{Num.F(zs.Max(z => z.S) / 10, "0.#")}";
+        {
+            var named = st1.Stirrups.Where(x => x.Zone is not null).ToList();
+            double Sp(params string[] zn) => named.Where(x => zn.Contains(x.Zone)).Select(x => x.Spacing).DefaultIfEmpty(0).Min();
+            double sc0 = Sp("kritike poshtë", "kritike"), sm = Sp("mesi");
+            if (sc0 <= 0) sc0 = zs.Min(z => z.S);
+            if (sm <= 0) sm = zs.Max(z => z.S);
+            ch["stafat"] = $"Ø{zs.Max(z => z.Dia):0}/{Num.F(sc0 / 10, "0.#")}/{Num.F(sm / 10, "0.#")}";
+            if (Sp("mbivendosja") is > 0 and var sl) ch["hapi mbivendosje"] = Num.F(sl / 10, "0.#");
+            if (Sp("kritike lart", "nyja") is > 0 and var su) ch["hapi lart"] = Num.F(su / 10, "0.#");
+        }
+        // paneli i dritares: forma, mbivendosja, këmba dhe maja (vlerat e pluginit kur nuk janë me dorë)
+        var spec = ToSpec(Values.Where(x => !Meta(x.Key)).ToDictionary(x => x.Key, x => x.Value), level);
+        var pd = ColumnPanel.Build(p, r, Id, withoutOwnPass ? null : spec, chk);
+        view.Column = pd;
+        if (pd is not null)
+        {
+            if (pd.Ties.FirstOrDefault(t => t.Auto) is { } ta) ch["forma"] = ta.Key;
+            if (pd.HasLap && pd.LapAuto > 0) ch["mbivendosja"] = $"{pd.LapAuto}Ø";
+            ch["te themeli"] = r.ColumnFoot;
+            ch["te maja"] = r.ColumnTop;
+        }
         return ch;
     }
 

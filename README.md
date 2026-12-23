@@ -125,7 +125,7 @@ Ura punon vetëm në kompjuterin ku është AutoCAD-i. Një seancë Claude në c
    1. `VKIMPORT`: zgjidh Revit, MIDAS ose të dyja. Pluginu armon kolonat që nuk kanë armim nga Revit dhe kontrollon gjithçka.
    2. Butonat e elementeve (Kolona, Trarë, Mure, Soleta, Themele) tregojnë cilat elemente kalojnë dhe cilat jo.
    3. `VKHEKUR`: fut vetë hekurin e një kolone. Pluginu e kontrollon menjëherë.
-   4. `VKKOLONA` / `VKMUR`: hapet dritarja e komponentëve (shih "Dritarja e komponentëve" më poshtë). Aty kontrollon çdo element, zgjedh fletën dhe shkallët, lëviz blloqet dhe në fund shtyp DESIGN për t'i vizatuar në AutoCAD.
+   4. `VKKOLONA` / `VKMUR`: hapet dritarja e komponentëve (shih "Dritarja e komponentëve" më poshtë). Aty kontrollon çdo element, zgjedh fletën dhe shkallët, lëviz blloqet dhe në fund shtyp **Design → AutoCAD** për t'i vizatuar.
    5. `VKPRERJA`: plani i prerjes K-PR-01.
 
 Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me dosjen `raw` të MIDAS-it.
@@ -583,17 +583,32 @@ Në projektin demo, firoja doli 95 kg (0.8%).
 
 ## Dritarja e komponentëve (`VKKOLONA`, `VKMUR`)
 
-Një dritare për çdo lloj elementi, si NAVIATE Column Reinforcement. Asgjë nuk shkon në AutoCAD pa **DESIGN**.
+Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk shkon në AutoCAD pa **Design → AutoCAD**.
 
-- **Majtas: lista.** Çdo tip kolone (K1, K2 …) ose çdo mur (KAFAZI 1 → M1, M2 …, muret e lirë, BAZAMENTI) me pikën e gjendjes: jeshile KALON, e kuqe NUK KALON, gri pa armim. Sipër: kërkimi dhe numërimi.
-- **Në mes: fleta.** E njëjta fletë që del në AutoCAD (K-K / K-M), me pamjen në lartësi, prerjet, tabelat dhe detajet.
-  - Rrota e miut zmadhon; butoni i mesit ose i djathtë (ose e majta në bosh) lëviz fletën; klikimi dyfish e përshtat.
-  - E majta mbi një bllok (pamja, prerja 1-1, tabela, permbledhja, vendndodhja, nyja N1, arkitra …) e zgjedh dhe e tërheq; shigjetat e lëvizin 1 mm, me Shift 5 mm.
-  - Zhvendosja ruhet në `vk_fletet.json` dhe vlen në DESIGN dhe te `draw_columns` / `draw_walls`. Kur blloku del jashtë fushës ose shkel një bllok tjetër, poshtë fletës del paralajmërimi.
-  - Klikimi mbi një prerje e kalon panelin te kati ose muri i saj.
-- **Djathtas: paneli i armimit.** Shufrat gjatësore, diametri, stafat (Ø/hapi kritik/hapi i mesit), shtrirja (vetëm ky kat / të gjitha katet) dhe kontrollet EC2/EC8 live. Çdo ndryshim rindërton fletën në mes menjëherë. "Ruaj ndryshimet" i shkruan te `vk_manual.json`; "Rikthe automatikun" kthen armimin e pluginit.
-- **Sipër: FLETA DHE SHKALLA.** Formati (Auto, A3 … A0 vertikal), pamja (1:50/75/100), prerjet (1:10/20/25) dhe detajet (1:20/25/50) për elementin e zgjedhur. Kur elementi ka disa fletë, zgjedh fletën nga lista. "Rikthe vendet e blloqeve" heq zhvendosjet me dorë të fletës.
-- **Poshtë: DESIGN.** Vizaton në AutoCAD të gjitha fletët e llojit (`VKKOLONACAD` / `VKMURCAD`), me layout ose pa.
+- **Sipër.** VAEKU, skedat **Kolonat · Muret · Trarët · Soletat · Plani i strukturave** dhe dritat **Claude / MIDAS / Revit** (jeshile = i lidhur). Trarët, soletat dhe plani duken, por janë ende të çaktivizuara ("së shpejti").
+- **Majtas: lista.**
+  - Koka "KOLONAT · 14 tipe, 52 kolona", kërkimi (K1, A/1, 40×60 …) dhe filtrat: Të gjitha, Nuk kalojnë (n), Me dorë (n), Kati ▾.
+  - Çdo rresht: pika (jeshile kalon, portokalli me dorë, e kuqe nuk kalon, gri pa armim), "K1 40×60 → 40×50", ×6 djathtas, "10Ø18 · Ø8/10/12.5/20 · THEMELI – KATI 6".
+  - Poshtë rreshtit: "· ndryshuar me dorë", arsyeja kur nuk kalon ("× Hapi kritik 150 mm > 144 mm (KATI 2)"), ose "pa armim ende – shtyp Armo".
+  - Te rreshti i zgjedhur: çipat e akseve (A/1 A/4 B/1 …); klikimi hap kolonën në atë aks.
+  - Fundi: "● 50 kalojnë ● 1 nuk kalon ● 1 pa armim" dhe fletët "K-K-01 … K-K-12 (A2 vertikal)".
+- **Në mes: fleta.**
+  - **Fleta | Pamja | Prerjet | 3D**: e gjithë fleta, zmadhim te pamja në lartësi, zmadhim te prerjet, ose kolona/muri në 3D (e majta rrotullon, rrota zmadhon, e djathta lëviz, klikimi dyfish përshtat).
+  - "K-K-01 · 12 fletë K-K" dhe − / Gjithë fleta / +.
+  - **FLETA DHE SHKALLA**: Fleta (Auto = më e vogla që e nxë, A3 … A0 vertikal), Pamja (Auto, 1:50, 1:75, 1:100, me fletën që del për secilën), Prerjet (Auto, 1:10, 1:20, 1:25) dhe **Vlen për** (kjo kolonë/ky tip, grupi i kafazit, ose të gjitha K-K / K-M). Ruhet në `vk_fletet.json`.
+  - Rrota zmadhon, butoni i mesit ose i djathtë lëviz fletën. E majta mbi një bllok (pamja, prerja 1-1, tabela, nyja N1, arkitra …) e tërheq; shigjetat 1 mm, Shift 5 mm. Zhvendosja ruhet dhe vlen te Design. "↺ blloqet në vendet e pluginit" i kthen.
+  - Klikimi mbi një prerje e kalon panelin te kati i saj.
+- **Djathtas: paneli i kolonës.**
+  - "K1 – A/1  40×60 · tip për 6 kolona", skedat e kateve (THEMELI, KATI 1 …) dhe "Ndryshimi vlen për katet me të njëjtin seksion".
+  - **Shufrat kryesore**: Ø, shufra sipas b dhe sipas h (− / +), As dhe ρ, kërkesa e MIDAS-it dhe figura e seksionit.
+  - **Stafat**: Ø, grepat 135° (10Ø), forma (perimetri, çifte, romb, rrjetë) me figura; "të gjitha shufrat të mbajtura ✓".
+  - **Krehri**: zonat (mbivendosja mbi soletë, kritike poshtë, mesi, kritike lart + nyja) me kuotat, gjatësitë dhe hapat që ndryshohen (Enter).
+  - **Mbivendosja dhe ankerat**: l0 = 40Ø … 70Ø, këmba te themeli (jashtë / brenda / drejt), maja (kthim 90° brenda / jashtë / drejt).
+  - **Kontrolli (live)**: "✓ KALON 19 kontrolle · rezerva më e vogël 29% (As)" dhe çdo kontroll me vlerën.
+  - "Kthe automatikun" dhe "Zbato te të 6 (K1)" (i gjithë tipi).
+  - Te muret: paneli i redaktorit (shufrat, hapat, shtrirja) me "Kthe automatikun".
+- **Poshtë.** Burimi (MIDAS me datën e tabelave dhe modelin, Revit `vk_cad.json`, betoni, çeliku, DCM/DCH), "Klik në fletë → zgjidhet në panel", **Ruaj ndryshimet** (Ctrl+S, te `vk_manual.json`), **Eksporto tabelën** (CSV për Excel) dhe **Design → AutoCAD (52 kolona, 12 fletë)**; me klik të djathtë: layout për çdo fletë.
+- **Shpejtësia.** Çdo llogaritje (armimi i panelit, fleta, 3D, ruajtja) bëhet në sfond mbi një kopje të projektit; shfaqet vetëm rezultati i fundit dhe dritarja nuk ngrin. Ruajtja riarmon dhe rikontrollon vetëm kolonën (ose tipin) e ndryshuar. Fleta vizatohet si figurë dhe lëviz pa u rivizatuar.
 - Claude e hap me `open_window` dhe lëviz blloqet me `move_block`. Dritarja e hapur rifreskohet vetë pas `set_sheet`, `move_block` dhe `VKIMPORT`.
 
 ## Fletët

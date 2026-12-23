@@ -21,6 +21,23 @@ public sealed class ManualSpec
     public string Stirrups { get; set; } = "";
     /// <summary>Akset e kolonave kur Target ishte marka e grupit (zgjidhen në kohën e futjes).</summary>
     public List<string> Locations { get; set; } = new();
+    /// <summary>Hapi i stafave në mbivendosjen mbi soletë (mm); 0 = pluginu (EC8 5.6.3).</summary>
+    public double SLap { get; set; }
+    /// <summary>Hapi i stafave në zonën kritike lart dhe në nyje (mm); 0 = pluginu.</summary>
+    public double STop { get; set; }
+    /// <summary>Forma e stafave: bosh = pluginu; perimetri, çifte, romb, rrjetë (<see cref="TieForms"/>).</summary>
+    public string Ties { get; set; } = "";
+    /// <summary>Mbivendosja e shufrave mbi soletën poshtë këtij kati, në Ø (p.sh. 56); 0 = EC2 8.7.3.</summary>
+    public int LapDia { get; set; }
+    /// <summary>Shufrat te themeli: bosh = pluginu (këmba jashtë); jashtë, brenda, drejt.</summary>
+    public string Foot { get; set; } = "";
+    /// <summary>Shufrat te maja e kolonës: bosh = pluginu (kthim 90° brenda); brenda, jashtë, drejt.</summary>
+    public string Top { get; set; } = "";
+
+    /// <summary>Format e stafave të seksionit drejtkëndësh (dritarja: ikonat te "Forma").</summary>
+    public static readonly string[] TieForms = { "perimetri", "çifte", "romb", "rrjetë" };
+    public static readonly string[] FootModes = { "jashtë", "brenda", "drejt" };
+    public static readonly string[] TopModes = { "brenda", "jashtë", "drejt" };
 
     public bool Matches(string revitMark, string grid, string level)
     {

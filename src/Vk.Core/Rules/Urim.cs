@@ -469,6 +469,15 @@ public sealed class Urim
 
     /// <summary>Kopje me tjetër Ø stafe (hekuri me dorë).</summary>
     public Urim WithStirrup(int d) { var c = (Urim)MemberwiseClone(); c.StirrupDia = d; return c; }
+    /// <summary>Kopje e cekët (ndryshimet me dorë të një kolone).</summary>
+    public Urim Copy() => (Urim)MemberwiseClone();
+
+    /// <summary>Forma e stafave të kolonave drejtkëndëshe: bosh = sipas shufrave; perimetri, çifte, romb, rrjetë.</summary>
+    public string ColumnTies { get; set; } = "";
+    /// <summary>Këmba e shufrave të kolonës te themeli: jashtë (Urimi), brenda, drejt.</summary>
+    public string ColumnFoot { get; set; } = "jashtë";
+    /// <summary>Maja e kolonës: kthim 90° brenda (Urimi), jashtë, drejt.</summary>
+    public string ColumnTop { get; set; } = "brenda";
 
     public static double Area(double d) => Math.PI * d * d / 4.0;
     /// <summary>Pesha njësi (kg/m) e shufrës Ø d: d²/162.</summary>
