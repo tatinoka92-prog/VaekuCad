@@ -14,6 +14,7 @@ Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** d
 | `src/Vk.Core` | Bërthama, pa AutoCAD: modeli, rregullat EC2/EC8, armimi i kolonave, kontrolli, prerja dhe vizatimi abstrakt i fletëve |
 | `src/Vk.Cad` | Pluginu i AutoCAD-it: komandat, ribbon-i, ikonat, paleta e kontrollit, stilet VK-* dhe vizatimi në DWG |
 | `src/Vk.Mcp` | `VkMcp.exe`: ura MCP që lidh Claude Desktop / Claude Code me pluginun në AutoCAD (shih "Lidhja me Claude") |
+| `src/Vk.Export` | Eksporti i fletëve pa AutoCAD: DWG, DXF (ACadSharp, MIT) dhe PDF vektorial; `SheetPack` (paketa e fletëve, `.vkpack`) është te `Vk.Core` |
 | `src/Vk.Preview` | Mjet rreshti komandash që nxjerr fletët në SVG, plus `kontrolli.txt` dhe `prerja.txt`, pa AutoCAD |
 | `revit/vk_cadexport.cs` | Moduli i Revit-it, për `vk_loader`, që shkruan `vk_cad.json` |
 | `tests/Vk.Core.Tests` | Testet |
@@ -644,6 +645,25 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
   - Betoni: gri e lehtë.
   - Shufrat në prerje: pika të zeza.
   - Vijat e kuotave: me ndërprerje.
+
+## Eksporti DWG / DXF / PDF (pa AutoCAD)
+
+Fletët dalin edhe pa AutoCAD, nga e njëjta `Drawing` që vizaton pluginu (`Vk.Export`, e përdor Vaeku Studio).
+
+- **PDF** (`PdfExport.Write`): një faqe për çdo fletë, në madhësinë e vërtetë të letrës (A2 = 420×594 mm), vektorial. Ka ngjyrat VK, trashësitë e vijave, mbushjet, kuotat dhe tekstet (Helvetica; ë, ç, Ø, ≥ dhe shkronjat greke).
+- **DWG dhe DXF** (`CadExport.Write`, AutoCAD 2018), me **materialet në përmasa reale dhe prerjet në shkallë**:
+  - Çdo fletë shkon në model space, e zmadhuar me shkallën e pamjes kryesore S. S është shkalla e parë te fusha SHKALLA: planet 1:100 → ×100, pamja e kolonës 1:50 → ×50.
+  - Plani ose pamja del në mm reale: një kolonë 40×60 është 400×600 dhe aksi 5 m është 5000.
+  - Korniza, tabelat, shkrimet dhe shenjat zmadhohen bashkë me të, që printimi 1:S të dalë fiks si PDF-ja.
+  - Prerjet 1:20/1:25 dhe detajet mbeten në shkallën e tyre ndaj fletës, që të dalin në shkallë kur printohen. Kuotat e tyre tregojnë përsëri cm e vërteta: stili `VK-1-20 NE 1-50` ka DIMSCALE 50 dhe DIMLFAC 20/500.
+  - Kuotat janë kuota të vërteta të AutoCAD-it (DIMENSION me stilet VK-1-…), jo vija. Mbushjet janë SOLID me vrimat.
+  - Shtresat VK-* kanë ngjyrat, trashësitë dhe tipet e vijave (CENTER, HIDDEN, DASHED). Tekstet janë me stilet VK dhe VK-B (Arial).
+  - Çdo entitet ka XData "VAEKU" me kodin e fletës dhe shenjën e elementit, si kur e vizaton pluginu.
+  - Çdo fletë ka layout-in e vet (K-K-01, K-SP-01, …), me letrën ISO "DWG To PDF.pc3" dhe një dritare 1:S mbi fletën. Printimi i layout-it 1:1 del si PDF-ja. Dritaret janë në shtresën VK-DRITARET, që nuk printohet.
+- Kontrolli këtu, pa AutoCAD:
+  - DXF-ja lexohet pa asnjë gabim nga ezdxf (audit).
+  - DWG-ja lexohet nga LibreDWG dhe ACadSharp. DWG → DXF jep të njëjtat entitete dhe të njëjtat layout-e.
+  - Hapja në AutoCAD provohet te kompjuteri.
 
 ## Rregullat (EC2 / EC8, mënyra shqiptare)
 

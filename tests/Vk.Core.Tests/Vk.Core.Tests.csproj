@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Vk.Core\Vk.Core.csproj" />
+    <ProjectReference Include="..\..\src\Vk.Export\Vk.Export.csproj" />
   </ItemGroup>
 </Project>
