@@ -234,6 +234,22 @@ public static class BeamDetailer
         /// Ndarja në copa: nyjet e mundshme (mbështetjet poshtë, mesi i hapësirave sipër); nga e majta merren
         /// <see cref="Urim.BeamPieceSpans"/> hapa kur copa del ≤ 12 m, përndryshe një; një hap mbi 12 m ndahet në mes.
         /// </summary>
+        /// <summary>
+        /// Qendra e mbivendosjes sipër në hapësirë: mesi, por jo nën kolonën / murin që mbillet mbi tra (zhvendoset anash tij,
+        /// brenda hapësirës, ≥ l0/2 + 0.2·ln nga faqet).
+        /// </summary>
+        double LapAt(BeamSpan q, double lap)
+        {
+            double m = q.Mid;
+            var hit = ln.Planted.Where(z => !z.Wall && z.S1 + lap / 2 + 100 > q.S0 && z.S0 - lap / 2 - 100 < q.S1).ToList();
+            bool Free(double x) => hit.All(z => x + lap / 2 + 100 <= z.S0 || x - lap / 2 - 100 >= z.S1);
+            if (Free(m)) return m;
+            double lo = q.Face0 + lap / 2 + 0.2 * q.Ln, hi = q.Face1 - lap / 2 - 0.2 * q.Ln;
+            var cands = hit.SelectMany(z => new[] { z.S0 - lap / 2 - 100, z.S1 + lap / 2 + 100 })
+                           .Where(x => x >= lo && x <= hi && Free(x)).OrderBy(x => Math.Abs(x - m)).ToList();
+            return cands.Count > 0 ? cands[0] : m;
+        }
+
         List<(double A, double B, bool StartEnd, bool EndEnd)> Split(List<double> nodes, double lap, double legs)
         {
             var res = new List<(double, double, bool, bool)>();
@@ -433,7 +449,7 @@ public static class BeamDetailer
                 var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, -1, depth, d, seg[0]);
                 var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, -1, depth, d, seg[^1]);
                 var nodes = new List<double> { e0.S };
-                nodes.AddRange(seg.Where(q => !q.Cantilever).Select(q => q.Mid).Where(m => m > e0.S + 100 && m < e1.S - 100));
+                nodes.AddRange(seg.Where(q => !q.Cantilever).Select(q => LapAt(q, lap)).Where(m => m > e0.S + 100 && m < e1.S - 100));
                 nodes.Add(e1.S);
                 var pcs = Split(nodes, lap, Leg(seg[0].H, c, dst));
                 for (int i = 1; i < pcs.Count; i++) lapZones.Add((pcs[i].A, pcs[i - 1].B));
@@ -750,6 +766,35 @@ public static class BeamDetailer
                 // asnjë boshllëk më i madh se hapi i zonës fqinje (pas heqjes së stafave te skajet e mbivendosjes)
                 for (int i = 1; i < xs.Count; i++)
                     if (xs[i].X - xs[i - 1].X < 30) { xs.RemoveAt(xs[i].Z == "P" ? i - 1 : i); i--; }
+            }
+            // nën kolonën / murin që mbillet mbi tra: stafa të dendura (hapi kritik) në gjatësinë e tij + h nga secila anë
+            bool planted = false;
+            foreach (var pz in ln.Planted.Where(z => z.S1 > f0 && z.S0 < f1))
+            {
+                double a0 = Math.Max(pz.S0 - s.H, f0 + first), b0 = Math.Min(pz.S1 + s.H, f1 - first);
+                if (b0 - a0 < 50) continue;
+                double sk = scr;
+                // pa Asw nga MIDAS: prerja nga NEd e elementit (cotθ = 1, EC2 6.2.3)
+                if (sCritOv <= 0 && !(s.Req is { Known: true, Shear: > 0 }) && pz.N > 0 && pz.S > f0 && pz.S < f1)
+                {
+                    double v = Checks.Checker.PlantedShear(s, pz) * 1000, sv = legs * Urim.Area(dst) * 0.9 * d * r.Fyk / 1.15 / Math.Max(v, 1);
+                    if (sv < sk) sk = Math.Max(50, Num.Down(sv, 25));
+                }
+                usedCrit = Math.Min(usedCrit, sk);
+                // afër zonës së dendur te mbështetja (< 3 hapa mesi, pra ≤ 2 stafa mesi ndërmjet): bashkohen
+                if (dense0 && a0 - (f0 + l0) < 3 * smid) a0 = f0 + first;
+                if (dense1 && (f1 - l1) - b0 < 3 * smid) b0 = f1 - first;
+                if (xs.Where(x => x.X > a0 - x.S && x.X < b0 + x.S).All(x => x.S <= sk)) continue;
+                xs.RemoveAll(x => x.X > a0 - 1 && x.X < b0 + 1);
+                int np = Math.Max(1, (int)Math.Ceiling((b0 - a0) / sk - 1e-9));
+                for (int i = 0; i <= np; i++) xs.Add((a0 + (b0 - a0) * i / np, "K", sk));
+                planted = true;
+            }
+            if (planted)
+            {
+                xs = xs.OrderBy(x => x.X).ToList();
+                for (int i = 1; i < xs.Count; i++)
+                    if (xs[i].X - xs[i - 1].X < 30) { xs.RemoveAt(xs[i].Z == "K" ? i - 1 : i); i--; }
             }
             // bashkësitë: një për çdo varg të njëpasnjëshëm të së njëjtës zonë (hap i njëtrajtshëm) dhe për stafë
             var runs = new List<List<(double X, string Z, double S)>>();

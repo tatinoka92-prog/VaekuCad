@@ -859,6 +859,8 @@ public static partial class WallSheet
         d.L(fr[0], fr[1], Layers.Concrete); d.L(fr[3], fr[2], Layers.Concrete);
         Break(d, fr[0], fr[3]); Break(d, fr[1], fr[2]);
         if (s.OnSlab) d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, "SOLETË", Layers.Text, HA.Center, VA.Top);
+        if (s.OnBeam && s.Foundation is { } fb)
+            d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, $"MURI MBI TRA {(fb.Mark.Length > 0 ? fb.Mark + " " : "")}{Num.F(fb.B / 10)}x{Num.F(fb.H / 10)}", Layers.Text, HA.Center, VA.Top);
 
         double xDim = -fw - 3, xLev = xDim - 17;
         // kolona e etiketave të katit (djathtas murit), pastaj korsitë e vertikaleve

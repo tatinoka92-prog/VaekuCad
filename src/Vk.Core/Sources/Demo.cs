@@ -870,6 +870,85 @@ public static class Demo
     }
 
     /// <summary>
+    /// Projekt prove për kolonat dhe muret që mbillen mbi tra (Urimi): akset 1–4 / A–C, dy kate.
+    /// A: kolona K-T 40x40 fillon te KATI 1 në mes të traut 50x90 (A 1–2, jashtë aksit) dhe vazhdon deri te KATI 2;
+    /// C: muri M1 t=25 (4.00 m) fillon te KATI 1 mbi traun 40x80 (C 1–2), pa mur poshtë; B dhe akset tërthore trarë 30x50.
+    /// </summary>
+    public static VkProject PlantedOnBeams()
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-MT", Object = "KOLONA DHE MURE MBI TRA – PROVË E PLUGINIT", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        double[] gx = { 0, 6000, 11000, 16000 }, gy = { 0, 5000, 10000 };
+        string[] L = { "A", "B", "C" };
+        for (int i = 0; i < gx.Length; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(gx[i], -1500), B = new P2(gx[i], 11500) });
+        for (int i = 0; i < gy.Length; i++) p.Grids.Add(new Grid { Name = L[i], A = new P2(-1500, gy[i]), B = new P2(17500, gy[i]) });
+        double[] lv = { -500, 3400, 6800 };
+        string[] names = { "THEMELI", "KATI 1", "KATI 2" };
+        for (int i = 0; i < lv.Length; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int id = 1;
+        void Beam(P2 a, P2 b, double z, double bw, double h, string type, Requirement rq) =>
+            p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = type, B = bw, H = h, P1 = new P3(a.X, a.Y, z), P2 = new P3(b.X, b.Y, z), Req = rq });
+        void Col(P2 at, int f0, int f1, double b, double h, double n) =>
+            p.Elements.Add(new Element
+            {
+                Id = $"C{id++}", Cat = Cat.Column, Type = $"K {b / 10:0}x{h / 10:0}", B = b, H = h, P1 = new P3(at.X, at.Y, lv[f0]), P2 = new P3(at.X, at.Y, lv[f1]),
+                BaseLevel = names[f0], TopLevel = names[f1], Req = new Requirement { AsLong = 0.01 * b * h, NEd = n, NEdMin = Math.Round(0.6 * n), Source = "demo" },
+            });
+        // trau transferues: ngarkesa e njëtrajtshme + NEd e përqendruar në a nga mbështetja majtas (vazhdimësia ≈ 0.8 e momentit të thjeshtë)
+        Requirement Transfer(double Lm, double bw, double h, double n, double a)
+        {
+            double q = 40, Ls = Lm / 1000, am = a / 1000, d = h - 50, z = 0.9 * d, fyd = 435;
+            double As(double m) => Math.Round(m * 1e6 / (z * fyd) / 10) * 10;
+            double mp = n * am * (Ls - am) / Ls;
+            double sup = As(q * Ls * Ls / 10 + 0.4 * mp), span = As(q * Ls * Ls / 14 + 0.8 * mp);
+            double v = 1.2 * q * Ls / 2 + n * Math.Max(am, Ls - am) / Ls;
+            return new Requirement
+            {
+                AsTop = new[] { sup, Math.Round(0.25 * sup / 10) * 10, sup }, AsBot = new[] { Math.Round(0.5 * span / 10) * 10, span, Math.Round(0.5 * span / 10) * 10 },
+                AsShear = Math.Round(v * 1000 / (z * fyd * 2.5) * 1000 / 10) * 10, Source = "demo",
+            };
+        }
+        foreach (var f in new[] { 1, 2 })
+        {
+            double z = lv[f];
+            for (int j = 0; j < gy.Length; j++)
+                for (int i = 0; i + 1 < gx.Length; i++)
+                {
+                    var a = new P2(gx[i], gy[j]); var b = new P2(gx[i + 1], gy[j]);
+                    double Lb = gx[i + 1] - gx[i];
+                    if (f == 1 && i == 0 && j == 0) Beam(a, b, z, 500, 900, "TT 50x90", Transfer(Lb, 500, 900, 520, 3000));
+                    else if (f == 1 && i == 0 && j == 2) Beam(a, b, z, 400, 800, "TT 40x80", Transfer(Lb, 400, 800, 380, 3000));
+                    else Beam(a, b, z, 300, 500, "T 30x50", SpanReq(Lb, 300, 500, 1, i == 0, i == gx.Length - 2));
+                }
+            for (int i = 0; i < gx.Length; i++)
+                for (int j = 0; j + 1 < gy.Length; j++)
+                    Beam(new P2(gx[i], gy[j]), new P2(gx[i], gy[j + 1]), z, 300, 500, "T 30x50", SpanReq(gy[j + 1] - gy[j], 300, 500, 1, j == 0, j == gy.Length - 2));
+        }
+        // kolonat që mbajnë trarët transferues (akset 1 dhe 2 te A dhe C) 60x60 deri te KATI 1: kolonë e fortë – tra i dobët
+        foreach (var y in gy)
+            foreach (var x in gx)
+            {
+                bool tr = y != gy[1] && x <= gx[1];
+                Col(new P2(x, y), 0, 1, tr ? 600 : 500, tr ? 600 : 500, 1400);
+                Col(new P2(x, y), 1, 2, 500, 500, 700);
+            }
+        // A: kolona K-T 40x40 mbi traun transferues (jashtë aksit, x = 3.00 m), KATI 1 → KATI 2
+        Col(new P2(3000, gy[0]), 1, 2, 400, 400, 520);
+        // C: muri M1 t=25 mbi traun 40x80, KATI 1 → KATI 2
+        p.Elements.Add(new Element
+        {
+            Id = $"W{id++}", Cat = Cat.Wall, Type = "MUR 25", Mark = "M1", B = 250, H = lv[2] - lv[1],
+            P1 = new P3(1000, gy[2], lv[1]), P2 = new P3(5000, gy[2], lv[1]), BaseLevel = names[1], TopLevel = names[2],
+            Req = new Requirement { NEd = 380, Source = "demo" },
+        });
+        return p;
+    }
+
+    /// <summary>
     /// Projekt prove për planet e strukturave (K-SP): akset 1–6 / A–D me hapësira të ndryshme, bodrum me radier dhe mure
     /// bazamenti (−2.80), kafazi i ashensorit me derë, shkallë U në çdo kat, muri M1, kolona me reduktim në KATI 2, kolonë e
     /// rrumbullakët, tra sekondar, rampë makinash jashtë ndërtesës (±0.00 → −2.80, i = 16.5%), pishinë në oborr (fundi −1.50),

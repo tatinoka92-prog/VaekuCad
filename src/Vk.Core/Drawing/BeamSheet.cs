@@ -66,12 +66,16 @@ public static class BeamSheet
         var lines = Beams.Lines(p);
         var groups = Beams.Group(lines).Where(g => g.Rep.Rebar.Any(x => !BeamPart.IsStirrup(x.Part))).ToList();
         var notes = Notes(p, r);
+        const string plantedNote = "Kolonat / muret mbi tra: ankerat zbresin deri te hekuri poshtë i traut, me këmbë brenda stafave (lbd); nën to stafa të dendura " +
+                                   "në gjatësinë e tyre + h nga secila anë dhe pa mbivendosje të shufrave kryesore (EC2 8.4, 9.2.2; EC8 4.2.3.3 parregullsi në lartësi).";
         var fmts = Formats.HOR.Where(f => f.W <= MaxFormat(r).W + 1).ToArray();
         var sheets = new List<Sheet>();
-        void Add(Sheet sh, bool split = false)
+        void Add(Sheet sh, IEnumerable<Item> its, bool split = false)
         {
             sh.Code = nextCode();
             sh.Notes.AddRange(notes);
+            // vetëm në fletët ku ka tra që mban kolonë / mur
+            if (its.Any(it => it.G.Lines.Any(l => l.Planted.Count > 0))) sh.Notes.Add(plantedNote);
             if (split) sh.Notes.Add("Trau vazhdon në fletën tjetër; copat që kalojnë ndarjen numërohen në tabelën e pjesës ku bie mesi i tyre.");
             sheets.Add(sh);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
@@ -84,7 +88,7 @@ public static class BeamSheet
             if (sh.Warnings.Count > 0)
             {
                 // shumë i gjatë: rreshtat ndahen në fletë pasuese
-                foreach (var part in SplitSheets(p, lines, items[i], r, fmts)) Add(Make(p, lines, new() { part }, r, fmts), true);
+                foreach (var part in SplitSheets(p, lines, items[i], r, fmts)) Add(Make(p, lines, new() { part }, r, fmts), new[] { part }, true);
                 i++;
                 continue;
             }
@@ -95,7 +99,7 @@ public static class BeamSheet
                 if (sh2.Warnings.Count > 0) break;
                 sh = sh2; n++;
             }
-            Add(sh);
+            Add(sh, items.Skip(i).Take(n));
             i += n;
         }
         return sheets;
@@ -467,6 +471,38 @@ public static class BeamSheet
                 d.L(rc[0], rc[2], Layers.Thin); d.L(rc[1], rc[3], Layers.Thin);
             }
         }
+        // ---- kolonat / muret që mbillen mbi tra: cungu sipër dhe ankerat që zbresin deri te hekuri poshtë
+        var plantedLab = new List<(double X0, double X1, double Y0, double Y1)>();
+        foreach (var pz in ln.Planted.Where(z => z.S1 > seg.S0 && z.S0 < seg.S1))
+        {
+            double x0 = X(Math.Max(pz.S0, seg.S0)), x1 = X(Math.Min(pz.S1, seg.S1)), yt = Y(ln.SpanAt(pz.S).Off);
+            var rc = new List<P2> { new(x0, yt), new(x1, yt), new(x1, yUp), new(x0, yUp) };
+            d.Add(new Hatch(rc, Layers.ConcreteFill));
+            if (pz.S0 >= seg.S0) d.L(new P2(x0, yt), new P2(x0, yUp), Layers.Concrete);
+            if (pz.S1 <= seg.S1) d.L(new P2(x1, yt), new P2(x1, yUp), Layers.Concrete);
+            HBreak(d, new P2(x0, yUp), new P2(x1, yUp));
+            foreach (var cur in PlantedBars(ln, pz))
+                foreach (var cl in ClipY(cur.Select(q => (q.S, q.Z)).ToList(), (yUp / k) - 30))
+                    foreach (var c2 in Clip(cl, Math.Max(seg.Lo, bLo), Math.Min(seg.Hi, bHi)))
+                        d.Add(new PLine(c2.Select(c => new P2(X(c.S), Y(c.Z))).ToList(), false, Layers.Bar));
+            string lab = $"{pz.Label} MBI TRA";
+            double tw = TextMetrics.Width(lab, 1.8);
+            plantedLab.Add((x0 - 0.8, x1 + 0.8, yt, yUp));
+            if (x1 - x0 >= tw + 2)
+            {
+                // muri (i gjerë): emërtimi brenda cungut, në krye, mbi një sfond të bardhë (ankerat poshtë tij)
+                Mask(d, (x0 + x1) / 2 - tw / 2, (x0 + x1) / 2 + tw / 2, yUp - 0.6 - 1.8, yUp - 0.6);
+                d.T(new P2((x0 + x1) / 2, yUp - 0.6), 1.8, lab, Layers.Text, HA.Center, VA.Top);
+                continue;
+            }
+            // anash cungut, nga ana ku nuk prek kolonat mbështetëse
+            bool Clear(double a, double b) => ln.Supports.Where(z => z.Kind is SupportKind.Column or SupportKind.Wall)
+                                                .All(z => X(z.Hi) < a - 0.5 || X(z.Lo) > b + 0.5) && a >= X(seg.S0) && b <= X(seg.S1);
+            bool right = Clear(x1 + 1.0, x1 + 1.0 + tw) || !Clear(x0 - 1.0 - tw, x0 - 1.0);
+            double lx = right ? x1 + 1.0 : x0 - 1.0;
+            d.T(new P2(lx, yUp - 0.4), 1.8, lab, Layers.Text, right ? HA.Left : HA.Right, VA.Top);
+            plantedLab.Add(right ? (x1, x1 + 1.0 + tw, yUp - 2.6, yUp) : (x0 - 1.0 - tw, x0, yUp - 2.6, yUp));
+        }
         // ---- trau: maja dhe fundi për çdo hapësirë (ndërpritet te kolonat), skajet e lira të mbyllura
         foreach (var sp in ln.Spans.Where(seg.HasSpan))
         {
@@ -513,7 +549,23 @@ public static class BeamSheet
         {
             string lab = $"{sp.Label(g.Mark)}  {sp.B / 10:0}x{sp.H / 10:0}" + (sp.Sloped ? $"  i={Num.F(Math.Round(sp.Grade, 1), "0.#")}%" : "");
             double tw = TextMetrics.Width(lab, TH), xm = X(sp.Mid), yl = Y(sp.Off) + 1.2;
+            var obst = plantedLab.Where(o => o.Y0 < yl + TH && o.Y1 > yl).ToList();
+            if (obst.Count > 0)
+            {
+                // kolona / muri mbi tra: emërtimi te vendi më i afërt me mesin, pa prekur cungun, shenjat e prerjeve dhe etiketën e tij
+                var cx = cutsHere.Where(c => c.Span == sp).Select(c => X(c.S)).ToList();
+                bool Free(double x) => obst.All(o => x + tw / 2 < o.X0 - 0.5 || x - tw / 2 > o.X1 + 0.5) && cx.All(c => x + tw / 2 < c - 0.8 || x - tw / 2 > c + 3.5);
+                double lo = X(sp.Face0) + tw / 2 + 0.5, hi = X(sp.Face1) - tw / 2 - 0.5;
+                var cand = new List<double> { xm };
+                foreach (var o in obst) { cand.Add(o.X0 - 0.6 - tw / 2); cand.Add(o.X1 + 0.6 + tw / 2); }
+                foreach (var c in cx) { cand.Add(c - 0.9 - tw / 2); cand.Add(c + 3.6 + tw / 2); }
+                var ok = cand.Where(x => x >= lo && x <= hi && Free(x)).OrderBy(x => Math.Abs(x - xm)).ToList();
+                if (ok.Count > 0) { d.T(new P2(ok[0], yl), TH, lab, Layers.Text, HA.Center, VA.Bottom); continue; }
+            }
             var hit = cutsHere.Where(c => c.Span == sp && X(c.S) > xm - tw / 2 - 1.5 && X(c.S) < xm + tw / 2 + 4).Select(c => X(c.S)).ToList();
+            double lx0 = hit.Count > 0 ? hit.Min() - 1.5 - tw : xm - tw / 2;
+            // brenda cungut të murit / kolonës mbi tra: sfond i bardhë nën tekst
+            if (obst.Any(o => lx0 < o.X1 && lx0 + tw > o.X0)) Mask(d, lx0, lx0 + tw, yl, yl + TH);
             if (hit.Count > 0) d.T(new P2(hit.Min() - 1.5, yl), TH, lab, Layers.Text, HA.Right, VA.Bottom);
             else d.T(new P2(xm, yl), TH, lab, Layers.Text, HA.Center, VA.Bottom);
         }
@@ -846,6 +898,66 @@ public static class BeamSheet
     /// Kurba (s, z) e prerë te [lo, hi]: segmentet horizontale shkurtohen, kthimet jashtë pjesës hiqen.
     /// Pa kufij (pjesa e vetme) kthehet e plotë.
     /// </summary>
+    /// <summary>Sfond i bardhë nën tekstin që bie mbi hekura (x0..x1, y0..y1 me 0.4 mm hapësirë).</summary>
+    static void Mask(Drawing d, double x0, double x1, double y0, double y1) =>
+        d.Add(new Hatch(new List<P2> { new(x0 - 0.4, y0 - 0.3), new(x1 + 0.4, y0 - 0.3), new(x1 + 0.4, y1 + 0.3), new(x0 - 0.4, y1 + 0.3) }, Layers.PlanMask));
+
+    /// <summary>Lartësia e cungut të kolonës / murit mbi tra në prerje (mm).</summary>
+    const double PlantedSec = 300;
+
+    /// <summary>Kolona / muri mbi tra që zë pikën s (±1 mm).</summary>
+    internal static Planted? PlantedAt(BeamLine ln, double s) => ln.Planted.FirstOrDefault(z => s >= z.S0 - 1 && s <= z.S1 + 1);
+
+    static bool IsTie(RebarSet x) => x.Shape is "stafe" or "kapak" or "rreth" or "spirale" || x.Part is "LD" or "SS" or "HS" or "H" or "HU";
+
+    static P3 Centre(Element e) => e.Cat == Cat.Wall ? (e.P1 + e.P2) * 0.5 : (e.P1.Z <= e.P2.Z ? e.P1 : e.P2);
+
+    /// <summary>
+    /// Ankerat e kolonës / murit mbi tra (shufrat që fillojnë brenda traut) në pamjen e shtrirë (s, y): çdo shufër e bashkësisë.
+    /// </summary>
+    internal static List<List<(double S, double Z)>> PlantedBars(BeamLine ln, Planted pz)
+    {
+        var res = new List<List<(double S, double Z)>>();
+        double top = ln.TopAt(pz.S);
+        var seen = new HashSet<long>();
+        foreach (var x in pz.E.Rebar.Where(x => !IsTie(x)))
+            for (int i = 0; i < Math.Max(1, x.Count); i++)
+            {
+                var cur = x.Curve.Select(q => q + x.Offset(i)).ToList();
+                if (cur.Min(q => q.Z) > top - 1) continue;
+                var pts = cur.Select(q => (S: ln.SOf(q), Z: ln.YOf(q))).ToList();
+                if (!seen.Add((long)Math.Round(pts.Average(q => q.S) / 5) * 100000 + (long)Math.Round(pts.Min(q => q.Z) / 5))) continue;
+                res.Add(pts);
+            }
+        return res;
+    }
+
+    /// <summary>Polivija e prerë sipër kuotës y (pjesa poshtë saj).</summary>
+    static List<List<(double S, double Z)>> ClipY(List<(double S, double Z)> cur, double yMax)
+    {
+        var res = new List<List<(double S, double Z)>>();
+        List<(double S, double Z)>? run = null;
+        for (int i = 0; i < cur.Count; i++)
+        {
+            bool inside = cur[i].Z <= yMax + 1e-6;
+            if (i > 0)
+            {
+                var a = cur[i - 1]; var b = cur[i];
+                bool ain = a.Z <= yMax + 1e-6;
+                if (ain != inside && Math.Abs(b.Z - a.Z) > 1e-9)
+                {
+                    double t = (yMax - a.Z) / (b.Z - a.Z);
+                    var m = (a.S + (b.S - a.S) * t, yMax);
+                    if (ain) { run!.Add(m); res.Add(run); run = null; }
+                    else run = new() { m };
+                }
+            }
+            if (inside) (run ??= new()).Add(cur[i]);
+        }
+        if (run is { Count: > 1 }) res.Add(run);
+        return res.Where(q => q.Count > 1).ToList();
+    }
+
     static List<List<(double S, double Z)>> Clip(List<(double S, double Z)> cur, double lo, double hi)
     {
         var res = new List<List<(double S, double Z)>>();
@@ -897,7 +1009,8 @@ public static class BeamSheet
             double off = Math.Min(0.15 * sp.Ln, 600);
             var at = new List<double>();
             if (sp.Left is not null && sp == ln.Spans[0]) at.Add(sp.Face0 + off);
-            at.Add(sp.Mid);
+            var pl = ln.Planted.Where(z => z.S > sp.Face0 + 1 && z.S < sp.Face1 - 1).Select(z => z.S).ToList();
+            if (pl.Count > 0) at.AddRange(pl); else at.Add(sp.Mid);
             if (sp.Right is not null) at.Add(sp.Face1 - off);
             if (sp.Cantilever) at = new() { sp.Left is not null ? sp.Face0 + off : sp.Face1 - off };
             foreach (var s in at)
@@ -956,7 +1069,8 @@ public static class BeamSheet
         var bars = BarsAt(ln, s).OrderBy(b => Num.K(b.Z, 5)).ThenBy(b => Num.K(b.V, 5))
                                 .Select(b => $"{b.Dia}:{Num.K(b.V, 5)}:{Num.K(b.Z, 5)}");
         var st = StirrupsAt(ln, sp, s).Select(x => $"{x.Dia}:{Num.K(x.Curve.Max(q => ln.VOf(q)), 5)}");
-        return $"{sp.B}x{sp.H}|{string.Join(";", bars)}|{string.Join(";", st.Distinct().OrderBy(z => z))}|{StirrupText(ln, sp)}";
+        string pl = PlantedAt(ln, s) is { } pz ? $"|{pz.Label}:{pz.T}" : "";
+        return $"{sp.B}x{sp.H}|{string.Join(";", bars)}|{string.Join(";", st.Distinct().OrderBy(z => z))}|{StirrupText(ln, sp)}{pl}";
     }
 
     /// <summary>Prerjet e grupit (1:20), secila me titullin "PRERJA n-n" (pa kornizë).</summary>
@@ -988,6 +1102,28 @@ public static class BeamSheet
         var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
         d.Add(new Hatch(rc, Layers.ConcreteFill));
         d.Add(new PLine(rc, true, Layers.Concrete));
+        // kolona / muri mbi tra: cungu sipër dhe ankerat deri te hekuri poshtë (pamje e projektuar në prerje)
+        if (PlantedAt(ln, c.S) is { } pz)
+        {
+            double vc = ln.VOf(Centre(pz.E)), ht = PlantedSec * k;
+            double xa = (vc - pz.T / 2) * k, xb = (vc + pz.T / 2) * k;
+            var pr = new List<P2> { new(xa, 0), new(xb, 0), new(xb, ht), new(xa, ht) };
+            d.Add(new Hatch(pr, Layers.ConcreteFill));
+            d.L(pr[0], pr[3], Layers.Concrete); d.L(pr[1], pr[2], Layers.Concrete);
+            HBreak(d, pr[3], pr[2]);
+            foreach (var x in pz.E.Rebar.Where(x => !IsTie(x)))
+                for (int i = 0; i < Math.Max(1, x.Count); i++)
+                {
+                    var cur = x.Curve.Select(q => q + x.Offset(i)).ToList();
+                    if (cur.Min(q => q.Z) > ln.TopAt(c.S) - 1) continue;
+                    if (Math.Abs(cur.Average(q => ln.SOf(q)) - c.S) > Math.Max(pz.W, 600) / 2 + 50) continue;
+                    var pts = cur.Select(q => (S: ln.VOf(q), Z: ln.ZRel(q))).ToList();
+                    foreach (var cl in ClipY(pts, PlantedSec - 30))
+                        d.Add(new PLine(cl.Select(q => new P2(q.S * k, q.Z * k)).ToList(), false, Layers.Bar));
+                }
+            string dia = pz.E.Rebar.Where(x => !IsTie(x)).Select(x => x.Dia).DefaultIfEmpty(0).Max() is var dm && dm > 0 ? $"Ø{Num.F(dm)}" : "";
+            d.T(new P2((xa + xb) / 2, ht + 1.2), 1.8, $"{pz.Label} – ankerat {dia} deri te hekuri poshtë", Layers.Text, HA.Center, VA.Bottom);
+        }
         // stafat
         var sts = StirrupsAt(ln, sp, c.S);
         foreach (var x in sts.GroupBy(x => x.Mark).Select(q => q.First()))

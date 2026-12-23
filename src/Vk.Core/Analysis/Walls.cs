@@ -73,6 +73,8 @@ public sealed class WallStack
     /// <summary>Themeli/radieri poshtë (ose soleta, kur muri fillon mbi soletë).</summary>
     public Element? Foundation { get; set; }
     public bool OnSlab => Foundation is { Cat: Cat.Slab };
+    /// <summary>Muri fillon mbi tra (tra transferues): Foundation është trau.</summary>
+    public bool OnBeam => Foundation is { Cat: Cat.Beam };
     public double FoundTop { get; set; }
     public double FoundBot { get; set; }
     /// <summary>Muri i bazamentit: +1 dheu në anën +N, −1 në anën −N, 0 = s'ka dhe.</summary>
@@ -347,6 +349,13 @@ public static class Walls
         s.Foundation = f;
         s.FoundTop = f?.Outline.Max(q => q.Z) ?? z0;
         if (f is not null) s.FoundBot = s.FoundTop - (f.B > 0 ? f.B : r.DefaultFoundation);
+        else if (Beams.CarrierBeam(p, s.At(s.U0, s.Base.Off), s.At(s.U1, s.Base.Off), z0) is { } bm)
+        {
+            // muri mbi tra (tra transferues): vertikalet zbresin deri te hekuri poshtë i traut me këmbë
+            s.Foundation = bm;
+            s.FoundTop = Math.Max(bm.P1.Z, bm.P2.Z);
+            s.FoundBot = s.FoundTop - bm.H;
+        }
         else
         {
             // muri mbi soletë (pa themel poshtë): ankerat futen në soletë

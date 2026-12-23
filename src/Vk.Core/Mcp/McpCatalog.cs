@@ -50,7 +50,8 @@ public static class McpCatalog
             "with piles=true, a 7-storey frame on 15 pile caps with 1, 2, 3, 4 and 6 bored piles Ø60/Ø80 down to -18.00 (pile cages, cap struts and ties); " +
             "with stairs=true, nine stairs over 3 storeys on a raft (U, single flight, in-line, L, three flights, helical, cantilever, sawtooth, transverse); " +
             "with beam_levels=true, beams at different levels and on a slope (steps at columns, a small 1:6 crank, a gable roof beam with its ridge, " +
-            "a sloped beam with a kink in the span, a step in the span without a column, a step larger than the depth that splits the line).",
+            "a sloped beam with a kink in the span, a step in the span without a column, a step larger than the depth that splits the line); " +
+            "with planted=true, a column and a wall that start on top of transfer beams (starter bars down to the bottom bars, dense stirrups, no laps under them).",
             Obj(("models", "boolean", "Column-model catalogue instead of the building."),
                 ("walls", "boolean", "Wall demo instead of the building."),
                 ("beams", "boolean", "Beam demo instead of the building."),
@@ -59,6 +60,7 @@ public static class McpCatalog
                 ("footings", "boolean", "Isolated, combined and eccentric (strap) footings, wall strips and tie beams demo instead of the building."),
                 ("stairs", "boolean", "Every stair type (U, single, in-line, L, three flights, helical, cantilever, sawtooth, transverse) instead of the building."),
                 ("beam_levels", "boolean", "Beams at different levels and sloped beams (steps, crank, gable ridge, kink, joggle) instead of the building."),
+                ("planted", "boolean", "A column and a wall planted on transfer beams instead of the building."),
                 ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3, raft: 10)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",

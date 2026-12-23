@@ -127,6 +127,8 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 | Ankerat nga radieri | L e mbështetur te rrjeta e poshtme. Krahu 20–30Ø (≥ 300 mm). Del mbi kunjë l0 (+100 mm tolerancë). DCH: në hcr shmang mbivendosjen e shufrave të skajit ose përdor bashkues. |
 | Muri mbi tra transferues | EC8 4.2.3.3: sistemi anësor duhet të vazhdojë pa ndërprerje. Përndryshe ndërtesa është e parregullt në lartësi dhe q ulet 20%. Trau projektohet me kapacitet. |
 
+**Pluginu (dhjetor 2026):** muri që fillon mbi tra (pa mur ose themel poshtë) e merr traun si bazë. Ankerat zbresin deri mbi hekurin poshtë të traut me këmbë drejt brendisë, brenda stafave, pa kunjë. Kontrolli i murit shton "Ankerat në traun …", ndërsa trau merr stafa të dendura nën mur dhe kontrollin e gjerësisë (shih TRARET_MODELET §12).
+
 ## 8. Mbivendosja (EC2 8.7)
 
 - Formula: l0 = α1α2α3α5α6·lb,rqd ≥ max(0.3α6·lb,rqd; 15Ø; 200 mm).

@@ -25,6 +25,7 @@ static class Stress
             ("planet", () => Demo.Plans()), ("soletat", () => Demo.SlabCases()), ("travetat", () => Demo.Joists()),
             ("organike", () => Demo.PlansOrganic()), ("shkallët", () => Demo.StairTypes()),
             ("trarët në kuota", () => Demo.BeamLevels()),
+            ("mbi tra", () => Demo.PlantedOnBeams()),
         };
         var moves = quick
             ? new (string Name, double Deg, double Dx, double Dy)[] { ("0", 0, 0, 0), ("r23+larg", 23, 4.4e6, 4.6e6) }

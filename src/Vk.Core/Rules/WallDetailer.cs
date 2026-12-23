@@ -193,7 +193,7 @@ public static class WallDetailer
         pl.CoverIn = p.Info.CoverWall;
         pl.CoverOut = s.Kind == WallKind.Basement ? Math.Max(r.CoverEarth, p.Info.CoverWall) : p.Info.CoverWall;
         pl.CoverTop = p.Info.CoverSlab;
-        pl.Kicker = s.Kind == WallKind.Basement && !s.OnSlab ? r.Kicker : 0;
+        pl.Kicker = s.Kind == WallKind.Basement && !s.OnSlab && !s.OnBeam ? r.Kicker : 0;
         pl.Dst = r.StirrupDia;
         pl.Crank = s.Kind != WallKind.Basement && r.WallHorCrank && !r.WallHorHoops;
         pl.Dl = r.WallLinkDia;
@@ -648,12 +648,25 @@ public static class WallDetailer
         /// <summary>Ankeri nga themeli (ose soleta poshtë): këmba mbi rrjetën e poshtme, del l0 mbi kunjë.</summary>
         Bar Starter(WallStorey st, double u, double v, int f, int d, bool zone)
         {
-            double cf = s.OnSlab ? p.Info.CoverSlab : p.Info.CoverFoundation;
+            double cf = s.OnSlab ? p.Info.CoverSlab : s.OnBeam ? p.Info.CoverBeam : p.Info.CoverFoundation;
             double zf = s.FoundBot + cf + (s.OnSlab ? 20 : 32);
             double dir = pl.Seismic ? f : (pl.Earth != 0 ? -pl.Earth : f);
             if (s.OnSlab) dir = -f;
             double foot = r.Foot(d);
+            if (s.OnBeam && s.Foundation is { } bm)
+            {
+                // mbi tra: këmba mbi hekurin e poshtëm të traut (stafa Ø8 + shufra Ø20), drejt brendisë, brenda gjerësisë së traut
+                zf = s.FoundBot + cf + r.StirrupDia + 20 + d / 2.0;
+                dir = -f;
+                var bu = (bm.P2.XY - bm.P1.XY).Unit;
+                double vb = (bm.P1.XY + bu * (s.At(u, 0) - bm.P1.XY).Dot(bu) - s.O).Dot(s.N);
+                double half = bm.B / 2 - cf - r.StirrupDia - d / 2.0;
+                double avail = dir > 0 ? vb + half - v : v - (vb - half);
+                foot = Math.Max(Math.Min(foot, Num.Down(avail, 10)), 0);
+                if (foot < 4 * d) foot = 0;
+            }
             double zt = st.Z0 + pl.Kicker + Lap(d);
+            if (foot <= 0) return new Bar(WallPart.Starter, d, "drejt", new() { (u, v, zf), (u, v, zt) }, +1);
             return new Bar(WallPart.Starter, d, "L", new() { (u, v + dir * foot, zf), (u, v, zf), (u, v, zt) }, +1);
         }
 

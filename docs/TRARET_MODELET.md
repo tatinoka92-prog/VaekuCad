@@ -51,7 +51,9 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
 - **Prerje të ndryshme përgjatë aksit** (F: 30x70 → 60x25 i sheshtë → 40x60 → 25x45): te ndryshimi i gjerësisë secili tra ankorohet me kthim brenda kolonës, pa kalim të drejtë te tjetri. Trau i gjerë ka stafë të brendshme (4 degë).
 - **2Ø14:** vetëm te DCH (EC8 5.5.3.1.3(2)). Urimi punon me DCM, ku minimumi është ρmin; studioja vë gjithsesi të paktën 2Ø16 sipër dhe poshtë (`beamMin2d14: true` e kthen 2Ø14 edhe te DCM).
 
-Nuk janë bërë ende: trarët T/L me soletën (beff), trau i lartë, hapjet në tra, përdredhja, trau i lakuar dhe trau transferues (kolonat dhe muret që mbillen mbi tra vijnë në hapin tjetër). Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.
+- **Kolonat dhe muret që mbillen mbi tra** (`Demo.PlantedOnBeams`, `vk-preview mbi-tra`; §12): kolona ose muri që fillon në majë të traut, pa kolonë, mur ose themel poshtë, njihet si "mbi tra". Ankerat e tij zbresin deri mbi hekurin poshtë të traut, me këmbë brenda stafave. Nën të vihen stafa të dendura dhe nuk lihet mbivendosje e shufrave kryesore. Pamja K-B e vizaton cungun me ankerat, dhe një prerje kalon nëpër të.
+
+Nuk janë bërë ende: trarët T/L me soletën (beff), trau i lartë, hapjet në tra, përdredhja, trau i lakuar, kolona ose muri që mbillet në nyjen e dy trarëve dhe muri që e kalon traun tërthor. Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.
 
 ---
 
@@ -469,11 +471,27 @@ Në praktikë trau i fshehur si element sizmik primar del i vështirë (stafa ç
 | Varëse | duhen vetëm kur ngarkesa hyn nga poshtë (kolonë e varur, tra që lidhet poshtë) | – | ◦ |
 | Shtypja lokale | kontrollohet nën kolonë | EC2 6.7 | ◦ |
 
-**Si e bën pluginu:**
-- Kur një kolonë sipër nuk vazhdon poshtë: modeli "tra transferues".
-- lcr = 2hw në të dyja anët e kolonës. Stafat Ø10 me hapin e lcr.
-- Ankoron shufrat e kolonës deri te hekuri poshtë i traut, me kthim 90° (L ≥ lbd).
-- Paralajmëron për rregullsinë dhe për kontrollin tirant–shtyllë kur Ln/h < 3.
+**Si e bën pluginu (dhjetor 2026):**
+- **Njohja** (`Beams.PlantedOn`, `BeamLine.Planted`). Kolona njihet kur fundi i saj bie në majë të traut (±150 mm), brenda B/2 + 50 nga aksi, pa kolonë, mur ose themel poshtë, dhe jo te një mbështetje. Muri njihet kur është paralel me traun dhe trau e mban në të paktën gjysmën e gjatësisë (`Beams.CarrierBeam`). Muri merr traun si bazë (`WallStack.OnBeam`), kolona si "tra transferues" (`ColumnStack.OnTransferBeam`).
+- **Ankerat:**
+  - Shufrat e kolonës dhe vertikalet e murit zbresin deri mbi hekurin poshtë të traut: fundi i traut + c + Øst + Ømax i traut + Ø/2.
+  - Këmba e kolonës shtrihet përgjatë aksit të traut, larg qendrës, dhe nuk del nga gjerësia e traut. Këmba e murit kthehet nga brendia e traut, brenda stafave; kur nuk ka vend për 4Ø, shufra mbetet e drejtë.
+  - Muri mbi tra nuk ka kunjë (kicker).
+- **Stafat e traut** (`BeamDetailer`, zona "K"):
+  - Hapi kritik në gjatësinë e elementit + h nga secila anë.
+  - Kur kjo zonë bie afër zonës së dendur te kolona (< 3 hapa mesi), të dyja bashkohen dhe nuk mbeten copa të shkurtra mesi ndërmjet tyre.
+  - Kur MIDAS nuk jep Asw, hapi del nga NEd e elementit: VEd = N·max(a, L − a)/L, Asw/s ≥ VEd/(0.9d·fywd) me cotθ = 1.
+- **Mbivendosjet:** mbivendosja sipër në mes të hapësirës zhvendoset anash kolonës (≥ l0/2 + 0.2·ln nga faqet). Poshtë copat mbivendosen gjithmonë te mbështetjet. Nën murin e gjatë mbivendosja sipër lejohet, sepse aty betoni është i shtypur dhe muri vazhdon sipër.
+- **Kontrolli:**
+  - Te trau: "Stafa të dendura nën …", "Pa mbivendosje të shufrave kryesore nën …", "Gjerësia e traut nën … ≥ t", "Asw/s nga NEd" (kur MIDAS nuk jep Asw), dhe shënimi EC8 4.2.3.3 për parregullsinë.
+  - Te kolona: "Ankorimi në traun transferues".
+  - Te muri: "Ankerat në traun … (muri mbi tra)".
+- **Fleta K-B:**
+  - Pamja vizaton cungun e kolonës ose të murit mbi tra (hatch, me ndërprerje sipër) dhe ankerat e tij që zbresin deri poshtë, me etiketën "K 40x40 MBI TRA".
+  - Prerja e mesit kalon nëpër elementin dhe tregon ankerat me këmbë ("K 40x40 – ankerat Ø18 deri te hekuri poshtë").
+  - Fleta merr shënimin "Kolonat / muret mbi tra …".
+- **Varëset nuk vihen:** kolona dhe muri e japin ngarkesën nga sipër, me shtypje. Varëset duhen vetëm kur ngarkesa hyn nga poshtë (§7).
+- **Kujdes, nuk janë bërë:** kontrolli tirant–shtyllë kur Ln/h < 3 (§6), shtypja lokale EC2 6.7, dhe projektimi me kapacitet i traut dhe i kolonave që e mbajnë. MIDAS duhet t'i japë forcat; kontrolli vetëm i shënon.
 
 ---
 

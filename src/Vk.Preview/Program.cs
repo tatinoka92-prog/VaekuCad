@@ -11,6 +11,7 @@ using Vk.Preview;
 //   vk-preview shkallet <dalja>                   fletët e shkallëve K-SH (shkalla U e demos së planeve)
 //   vk-preview rampa <dalja>                      fleta e rampës K-RA (rampa e demos së planeve: mbi radier, mure anësore)
 //   vk-preview trare-kuota <dalja>                trarë në kuota të ndryshme, në pjerrësi, konsolë dhe prerje të ndryshme përgjatë aksit
+//   vk-preview mbi-tra <dalja>                    kolonë dhe mur që mbillen mbi tra (ankerat në tra, stafat e dendura nën to)
 //   vk-preview soletat <dalja>                    soletë pa trarë mbi kolona (PERDHE) dhe soletë transferuese 80 cm (KATI 1)
 //   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
@@ -52,6 +53,7 @@ else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(f
 else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12, floors > 0 ? floors : 1);
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
 else if (argv.Count >= 2 && argv[0] == "trare-kuota") p = Demo.BeamLevels();
+else if (argv.Count >= 2 && argv[0] == "mbi-tra") p = Demo.PlantedOnBeams();
 else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet" or "rampa" or "pishina") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "prerjet") p = Demo.StairTypes();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();

@@ -82,6 +82,17 @@ public sealed class BeamSpan
 /// Linja e trarit (rigeli): trarët kolinearë në të njëjtin nivel, të bashkuar nëpër mbështetjet e tyre.
 /// Koordinata s matet nga A përgjatë U; z është kuota absolute.
 /// </summary>
+/// <summary>
+/// Kolonë ose mur që mbillet mbi tra: fillon në majë të traut, pa kolonë, mur apo themel poshtë.
+/// S0..S1 gjatësia që zë përgjatë traut (s e shtrirë), T përmasa tërthor traut, N forca normale nga MIDAS (kN, 0 kur mungon).
+/// </summary>
+public sealed record Planted(Element E, bool Wall, string Label, double S0, double S1, double T, double N)
+{
+    public double S => (S0 + S1) / 2;
+    public double W => S1 - S0;
+    public string Kind => Wall ? "muri" : "kolona";
+}
+
 public sealed class BeamLine
 {
     public string Id { get; set; } = "";
@@ -102,6 +113,8 @@ public sealed class BeamLine
     public List<BeamSpan> Spans { get; } = new();
     /// <summary>Pozitat ku mbështeten trarë të tjerë mbi këtë (varëset, EC2 9.2.5): s dhe gjerësia e trarit sekondar.</summary>
     public List<(double S, double B, BeamLine Line)> Carried { get; } = new();
+    /// <summary>Kolonat dhe muret që mbillen mbi këtë tra (shufrat e pritjes zbresin deri te hekuri poshtë).</summary>
+    public List<Planted> Planted { get; } = new();
 
     public P3 At(double s, double v, double z) => new(A.X + U.X * s + V.X * v, A.Y + U.Y * s + V.Y * v, z);
     /// <summary>Pika 3D e pikës s (e shtrirë) përgjatë aksit, v anash, zr pingul me aksin nga maja e hapësirës (≤ 0 poshtë).</summary>
@@ -283,9 +296,96 @@ public static class Beams
         // mbështetjet te trarët (sekondarët mbi primarët) dhe varëset
         foreach (var ln in res) BeamSupports(p, ln, res);
         foreach (var ln in res) Finish(p, ln);
+        PlantedOn(p, res);
         int k = 1;
         foreach (var ln in res.OrderBy(x => x.Z).ThenBy(x => x.Axis, NaturalComparer.Instance).ThenBy(x => x.A.X).ThenBy(x => x.A.Y)) ln.Id = $"BL{k++}";
         return res.OrderBy(x => x.Z).ThenBy(x => x.Id, NaturalComparer.Instance).ToList();
+    }
+
+    // ------------------------------------------------------------------ kolonat dhe muret mbi tra
+
+    /// <summary>
+    /// Trau mbi të cilin mbillet muri a–b (baza në kuotën z0): paralel me murin, maja ±150 mm te z0, aksi brenda B/2 + 50
+    /// nga aksi i murit dhe nën të paktën gjysmën e gjatësisë së murit. Më i thelli fiton.
+    /// </summary>
+    public static Element? CarrierBeam(VkProject p, P2 a, P2 b, double z0)
+    {
+        var d = b - a; double len = d.Len;
+        if (len < 1) return null;
+        var u = d * (1 / len);
+        var cands = p.Of(Cat.Beam).Where(e => e.H > 0 && Math.Abs(Math.Max(e.P1.Z, e.P2.Z) - z0) <= 150).Where(e =>
+        {
+            var ed = e.P2.XY - e.P1.XY; double el = ed.Len;
+            if (el < 1 || Math.Abs(ed.Cross(u)) / el > 0.05) return false;
+            var eu = ed * (1 / el);
+            if (Math.Abs((a - e.P1.XY).Dot(eu.Perp)) > e.B / 2 + 50 || Math.Abs((b - e.P1.XY).Dot(eu.Perp)) > e.B / 2 + 50) return false;
+            return true;
+        }).ToList();
+        if (cands.Count == 0) return null;
+        double cover = 0;
+        foreach (var e in cands)
+        {
+            double t0 = (e.P1.XY - a).Dot(u), t1 = (e.P2.XY - a).Dot(u);
+            cover += Math.Max(0, Math.Min(len, Math.Max(t0, t1)) - Math.Max(0, Math.Min(t0, t1)));
+        }
+        return cover >= 0.5 * len - 1 ? cands.OrderByDescending(e => e.H).First() : null;
+    }
+
+    /// <summary>Kolonat dhe muret që fillojnë mbi trarët e linjave (pa kolonë, mur ose themel poshtë).</summary>
+    static void PlantedOn(VkProject p, List<BeamLine> res)
+    {
+        var cols = p.Of(Cat.Column).ToList(); var walls = p.Of(Cat.Wall).ToList();
+        var found = p.Of(Cat.Foundation).Where(f => f.Outline.Count >= 3).ToList();
+        bool Footed(P2 q, double z) => found.Any(f => Math.Abs(f.Outline.Max(o => o.Z) - z) <= 200 && Columns.Inside(f.Outline, q));
+        bool OnLine(BeamLine ln, P2 q, double z0, out double s)
+        {
+            s = 0;
+            double sp = (q - ln.A).Dot(ln.U), v = (q - ln.A).Dot(ln.V);
+            if (ln.Spans.Count == 0 || sp < ln.PlanS(ln.S0) - 1 || sp > ln.PlanS(ln.S1) + 1) return false;
+            s = ln.SOf(new P3(q.X, q.Y, z0 - 50));
+            var span = ln.SpanAt(s);
+            return Math.Abs(v) <= span.B / 2 + 50 && Math.Abs(ln.TopAt(s) - z0) <= 150;
+        }
+        foreach (var c in cols)
+        {
+            var bot = c.P1.Z <= c.P2.Z ? c.P1 : c.P2; double z0 = bot.Z; var q = bot.XY;
+            if (cols.Any(o => o != c && Math.Abs(Math.Max(o.P1.Z, o.P2.Z) - z0) < 100 && ((o.P1.Z > o.P2.Z ? o.P1 : o.P2).XY - q).Len < 200)) continue;
+            if (walls.Any(w => Math.Abs(w.P1.Z + w.H - z0) < 100 && Columns.DistToSeg(q, w.P1.XY, w.P2.XY) <= w.B / 2 + 50)) continue;
+            if (Footed(q, z0)) continue;
+            foreach (var ln in res)
+            {
+                if (!OnLine(ln, q, z0, out double s)) continue;
+                if (ln.Supports.Any(x => x.Kind is SupportKind.Column or SupportKind.Wall && s > x.Lo - 50 && s < x.Hi + 50)) continue;
+                var cu = ModelFrame.Dir(c.Angle);
+                double along = Math.Abs(cu.Dot(ln.U)) * c.B + Math.Abs(cu.Perp.Dot(ln.U)) * c.H;
+                double across = Math.Abs(cu.Dot(ln.V)) * c.B + Math.Abs(cu.Perp.Dot(ln.V)) * c.H;
+                string lab = (c.Mark.Length > 0 ? c.Mark : "K") + $" {c.B / 10:0}x{c.H / 10:0}";
+                ln.Planted.Add(new Planted(c, false, lab, s - along / 2, s + along / 2, across, c.Req?.NEd ?? 0));
+                break;
+            }
+        }
+        foreach (var w in walls)
+        {
+            var a = w.P1.XY; var b = w.P2.XY; double z0 = w.P1.Z;
+            var mid = (a + b) * 0.5;
+            if (walls.Any(o => o != w && Math.Abs(o.P1.Z + o.H - z0) < 100 && Columns.DistToSeg(mid, o.P1.XY, o.P2.XY) <= o.B / 2 + 50)) continue;
+            if (Footed(mid, z0) || CarrierBeam(p, a, b, z0) is null) continue;
+            foreach (var ln in res)
+            {
+                if (Math.Abs((b - a).Unit.Cross(ln.U)) > 0.05) continue;
+                double va = (a - ln.A).Dot(ln.V), vb = (b - ln.A).Dot(ln.V);
+                double sa = (a - ln.A).Dot(ln.U), sb = (b - ln.A).Dot(ln.U);
+                double p0 = Math.Max(Math.Min(sa, sb), ln.PlanS(ln.S0)), p1 = Math.Min(Math.Max(sa, sb), ln.PlanS(ln.S1));
+                if (p1 - p0 < 300) continue;
+                var pm = ln.A + ln.U * ((p0 + p1) / 2) + ln.V * ((va + vb) / 2);
+                if (!OnLine(ln, pm, z0, out _)) continue;
+                double s0 = ln.SOf(ln.FromPlane(new P2(p0, z0 - 50), 0)), s1 = ln.SOf(ln.FromPlane(new P2(p1, z0 - 50), 0));
+                string lab = (w.Mark.Length > 0 ? w.Mark : "M") + $" t={w.B / 10:0}";
+                ln.Planted.Add(new Planted(w, true, lab, Math.Min(s0, s1), Math.Max(s0, s1), w.B, w.Req?.NEd ?? 0));
+                break;
+            }
+        }
+        foreach (var ln in res) ln.Planted.Sort((x, y) => x.S0.CompareTo(y.S0));
     }
 
     /// <summary>

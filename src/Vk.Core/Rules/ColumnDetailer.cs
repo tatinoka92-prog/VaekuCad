@@ -227,6 +227,15 @@ public static class ColumnDetailer
         int d = b.Dia;
         bool first = i == 0, last = i == s.Storeys.Count - 1;
         double zStart = first ? s.FoundBot + 50 : st.Z0;           // themeli: mbi shtresën mbrojtëse
+        // mbi tra transferues: këmba mbi hekurin poshtë të traut (stafa + Ø më i madh i traut), përgjatë aksit të traut,
+        // që të mbetet brenda stafave të tij
+        P2? beamU = null;
+        if (first && s.OnTransferBeam && s.Foundation is { } tb)
+        {
+            zStart = s.FoundBot + cover + r.StirrupDia + r.BeamDia.Max() + d / 2.0;
+            var g = (tb.P2.XY - tb.P1.XY).Unit;
+            beamU = new P2(g.Dot(s.Ux), g.Dot(s.Uy));
+        }
         double zTop = st.Z1 - cover;
         var up = last ? null : s.Storeys[i + 1];
         var cs = Cranks(st.Sec, b, up?.Sec, last ? null : bars[i + 1], cover, r);
@@ -253,7 +262,14 @@ public static class ColumnDetailer
                 if (!anchorLogged && emb + foot < r.Anchorage(d))
                     log.Add($"Kolona te {s.Where}: ankorimi në themel {emb + foot:0} < lbd={r.Anchorage(d):0} mm – rrit këmbën ose themelin.");
                 anchorLogged = true;
-                pts.Add(G(p0 - c.Inward * foot, zStart));     // këmba nga jashtë
+                if (beamU is { } bu)
+                {
+                    // larg qendrës përgjatë aksit të traut; shufrat në mes të faqes paralele alternojnë anën
+                    double t = (p0 - st.Sec.Center).Dot(bu);
+                    double sg = Math.Abs(t) > 1 ? Math.Sign(t) : (k % 2 == 0 ? 1 : -1);
+                    pts.Add(G(p0 + bu * (sg * foot), zStart));
+                }
+                else pts.Add(G(p0 - c.Inward * foot, zStart));     // këmba nga jashtë
             }
             pts.Add(G(p0, zStart));
             string shape;

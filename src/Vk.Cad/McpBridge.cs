@@ -170,7 +170,14 @@ public static class McpBridge
     {
         bool models = McpProtocol.Bool(a, "models", false), walls = McpProtocol.Bool(a, "walls", false), beams = McpProtocol.Bool(a, "beams", false),
              raft = McpProtocol.Bool(a, "raft", false), piles = McpProtocol.Bool(a, "piles", false), footings = McpProtocol.Bool(a, "footings", false),
-             stairs = McpProtocol.Bool(a, "stairs", false), beamLevels = McpProtocol.Bool(a, "beam_levels", false);
+             stairs = McpProtocol.Bool(a, "stairs", false), beamLevels = McpProtocol.Bool(a, "beam_levels", false),
+             planted = McpProtocol.Bool(a, "planted", false);
+        if (planted)
+        {
+            Session.Project = Demo.PlantedOnBeams();
+            Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
+            return AfterLoad("U ngarkua demo e kolonave dhe mureve mbi tra (kolona 40x40 në mes të traut transferues 50x90, muri M1 t=25 mbi traun 40x80).");
+        }
         if (beamLevels)
         {
             Session.Project = Demo.BeamLevels();

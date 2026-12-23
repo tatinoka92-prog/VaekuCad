@@ -1266,7 +1266,54 @@ public static class Checker
             double asw = legs * Urim.Area(dst) / Math.Max(smax, 1) * 1000;
             ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {q.Shear:0} mm²/m", asw >= q.Shear - 1, "ul hapin e stafave ose rrit Ø"));
         }
+        Planted(ec, ln, sp, r, all, xsS, sc, dst, d);
         return ec;
+    }
+
+    /// <summary>
+    /// Kolona / muri që mbillet mbi hapësirë: stafa të dendura nën të (±h), pa mbivendosje të shufrave kryesore nën të,
+    /// trau më i gjerë se elementi, prerja nga NEd kur MIDAS s'jep Asw, dhe shënimi i parregullsisë (EC8 4.2.3.3).
+    /// </summary>
+    static void Planted(ElementCheck ec, BeamLine ln, BeamSpan sp, Urim r, List<RebarSet> all, List<double> xsS, double sc, int dst, double d)
+    {
+        foreach (var pz in ln.Planted.Where(z => z.S > sp.Face0 && z.S < sp.Face1))
+        {
+            string who = $"{pz.Kind} {pz.Label}";
+            double a0 = Math.Max(pz.S0 - sp.H, sp.Face0), b0 = Math.Min(pz.S1 + sp.H, sp.Face1);
+            var inz = xsS.Where(x => x >= a0 - sc - 1 && x <= b0 + sc + 1).ToList();
+            double gk = inz.Count < 2 ? b0 - a0 : Enumerable.Range(1, inz.Count - 1).Max(k => inz[k] - inz[k - 1]);
+            ec.Lines.Add(new($"Stafa të dendura nën {who} (gjatësia e tij + h nga secila anë)", "EC2 9.2.2, EC2 6.2.3(8)", $"{gk:0} mm", $"≤ {sc:0} mm",
+                gk <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} nën {pz.Kind}n dhe {sp.H / 10:0} cm nga secila anë"));
+            // skajet e copave kryesore nën elementin (jashtë zonave të mbështetjeve); muri i gjatë: vetëm poshtë
+            bool AtSupport(double x) => ln.Supports.Any(z => z.Kind != SupportKind.Knee && x > z.Lo - 2 * sp.H && x < z.Hi + 2 * sp.H);
+            int ends = all.Where(x => x.Part == BeamPart.BotCont || (!pz.Wall && x.Part == BeamPart.TopCont))
+                          .SelectMany(x => new[] { ln.SOf(x.Curve[0]), ln.SOf(x.Curve[^1]) })
+                          .Count(x => x > pz.S0 - 50 && x < pz.S1 + 50 && !AtSupport(x));
+            ec.Lines.Add(new($"Pa mbivendosje të shufrave kryesore nën {who}", "EC2 8.7.2(2), praktika", ends == 0 ? "asnjë" : $"{ends} skaje", "asnjë",
+                ends == 0, $"zhvendos mbivendosjen jashtë {pz.Kind}s"));
+            ec.Lines.Add(new($"Gjerësia e traut nën {who}", "EC8 4.2.3.3, praktika", $"bw = {sp.B:0} mm", $"≥ {pz.T:0} mm", sp.B >= pz.T - 1,
+                $"zgjero traun sa {pz.Kind} ose vendos {pz.Kind}n brenda traut"));
+            if (!(sp.Req is { Known: true, Shear: > 0 }) && pz.N > 0)
+            {
+                // degët: lakët (bashkësitë) që kalojnë mesin e elementit
+                int loops = all.Count(x => x.Part == BeamPart.Stirrup && ln.SOf(Centroid(x.Curve, x.Offset(0))) is var c0
+                                           && Math.Min(c0, c0 + ln.Run(x)) <= pz.S + 1 && Math.Max(c0, c0 + ln.Run(x)) >= pz.S - 1);
+                int legs = 2 * Math.Max(1, loops);
+                double v = PlantedShear(sp, pz), need = v * 1000 / (0.9 * d * r.Fyk / 1.15);
+                double asw = legs * Urim.Area(dst) / Math.Max(gk, 1) * 1000;
+                ec.Lines.Add(new($"Asw/s nga NEd = {pz.N:0} kN e {pz.Kind}s (VEd = {v:0} kN, cotθ = 1)", "EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {need * 1000:0} mm²/m",
+                    asw >= need * 1000 - 1, "dendëso stafat nën element ose shto degë"));
+            }
+            ec.Lines.Add(new($"{(pz.Wall ? "Muri" : "Kolona")} mbi tra: parregullsi në lartësi – trau dhe mbështetjet marrin NEd me kapacitet",
+                "EC8 4.2.3.3, EC8 4.4.2.3", "shënim", "projekti", true, ""));
+        }
+    }
+
+    /// <summary>VEd në hapësirë nga ngarkesa e përqendruar NEd (tra i thjeshtë): pjesa më e madhe e reaksioneve.</summary>
+    internal static double PlantedShear(BeamSpan sp, Planted pz)
+    {
+        double L = Math.Max(sp.Ln, 1), a = Math.Clamp(pz.S - sp.Face0, 0, L);
+        return pz.N * Math.Max(a, L - a) / L;
     }
 
     // =============================================================== muret
@@ -1332,6 +1379,19 @@ public static class Checker
         ec.Lines.Add(new("Asw horizontal", "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
             $"horizontal: duhen {hneed:0} mm²/m (p.sh. {Mesh(hneed / 2, 400)} në çdo faqe)"));
         ec.Lines.Add(new("Hapi horizontal", "EC2 9.6.3(2)", $"{sh:0} mm", "≤ 400 mm", sh <= 405, "ul hapin horizontal"));
+        // muri që mbillet mbi tra: ankerat zbresin në tra deri te hekuri poshtë (lbd brenda stafave të traut)
+        double zw = Math.Min(e.P1.Z, e.P2.Z); var mw = (a + b) * 0.5;
+        bool below = p.Of(Cat.Wall).Any(o => o != e && Math.Abs(Math.Min(o.P1.Z, o.P2.Z) + o.H - zw) < 100 && Columns.DistToSeg(mw, o.P1.XY, o.P2.XY) <= o.B / 2 + 50)
+                     || p.Of(Cat.Foundation).Any(f => f.Outline.Count >= 3 && Math.Abs(f.Outline.Max(q => q.Z) - zw) <= 200 && Columns.Inside(f.Outline, mw));
+        if (!below && Beams.CarrierBeam(p, a, b, zw) is { } cb)
+        {
+            double top = Math.Max(cb.P1.Z, cb.P2.Z);
+            var an = e.Rebar.Where(x => x.Part == WallPart.Starter).ToList();
+            double dA = an.Select(x => x.Dia).DefaultIfEmpty(12).Max(), need = r.Anchorage(dA);
+            double anc = an.Count > 0 ? an.Min(x => LengthBelow(x.Curve, top)) : 0;
+            ec.Lines.Add(new($"Ankerat në traun {(cb.Mark.Length > 0 ? cb.Mark + " " : "")}{cb.B / 10:0}x{cb.H / 10:0} (muri mbi tra)", "EC2 8.4.4, EC2 9.2.5",
+                $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat ankerat deri te hekuri poshtë i traut ose rrit lartësinë e traut (lbd = {need:0} mm)"));
+        }
         return ec;
     }
 
