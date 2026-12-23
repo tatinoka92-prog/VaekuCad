@@ -25,7 +25,7 @@ public static class ColumnSheet
     /// <summary>Lartësia e slotit të tabelës përmbledhëse (deri 5 diametra).</summary>
     const double SummarySlot = 48;
 
-    sealed record Cut(int No, Storey First, Storey Last, double Z, List<Storey> Storeys);
+    internal sealed record Cut(int No, Storey First, Storey Last, double Z, List<Storey> Storeys);
 
     /// <summary>
     /// Gjerësitë fikse të slotit të pamjes sipas formatit (mm): merret e para që e nxë pamjen, që prerjet të fillojnë
@@ -226,7 +226,7 @@ public static class ColumnSheet
     /// Një prerje për çdo kat (Urimi, <see cref="Urim.ColumnSectionEveryStorey"/>); përndryshe grupon katet e njëpasnjëshëm
     /// me prerje identike: PRERJA 1-1 (KATI 1 ÷ KATI 3).
     /// </summary>
-    static List<Cut> Cuts(ColumnStack s, Urim r)
+    internal static List<Cut> Cuts(ColumnStack s, Urim r)
     {
         var res = new List<Cut>();
         string? prev = null;
@@ -275,11 +275,11 @@ public static class ColumnSheet
     /// Rreshti i një prerjeje: prerja (beton, stafat e kuqe, shufrat pika të zeza, kuotat), legjenda e pozicioneve
     /// dhe skicat e stafave në TË NJËJTËN shkallë, me krahët e kuotuar. Kthen edhe y-në e qendrës së prerjes.
     /// </summary>
-    static (Drawing D, double Cy) SectionRow(ColumnGroup g, Cut c, Urim r, int scale, double maxW, double cover)
+    internal static (Drawing D, double Cy) SectionRow(ColumnGroup g, Cut c, Urim r, int scale, double maxW, double cover)
     {
         var s = g.Rep; var st = c.First; var sec = st.Sec;
         double k = 1.0 / scale;
-        var d = new Drawing($"prerja{c.No}");
+        var d = new Drawing($"prerja{c.No}") { Tag = $"kolonë:{st.Col.Id}@{scale}" };
         var outline = sec.Outline.Select(q => q * k).ToList();
         var holes = sec.Holes.Select(h => h.Select(q => q * k).ToList()).ToList();
         d.Add(new Hatch(outline, Layers.ConcreteFill) { Holes = holes });
@@ -637,7 +637,7 @@ public static class ColumnSheet
         double Hp(P2 l) => alongV ? l.Y : l.X;
         // kolona e pjerrët: boshti në kuotën z (mm letre); 0 për kolonat vertikale
         double D(double z) => s.Inclined ? Hp(s.DriftLocal(z)) * k : 0;
-        var d = new Drawing("pamja");
+        var d = new Drawing("pamja") { Tag = $"kolonë:{s.Storeys[0].Col.Id}@{es}" };
         (double Lo, double Hi) Ext(Storey st) => (st.Sec.Outline.Min(Hp) * k, st.Sec.Outline.Max(Hp) * k);
         double CapHalf(Storey st) => st.Capital is { } cp
             ? Math.Max(cp.HasHead ? (alongV ? cp.H : cp.B) / 2 : 0, cp.HasDrop ? (alongV ? cp.DropH : cp.DropB) / 2 : 0) * k : 0;

@@ -144,6 +144,11 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
    - **Mbeten:**
      - pilotat dhe shiritat: provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it dhe në AutoCAD;
      - trarët e themelit (T i përmbysur) nën rreshtat e kolonave.
+7c. **Armimi live dhe hekurat me dorë: të bëra.** Kodi: `Vk.Core/Edit/RebarEditor.cs` (`EditSession`), `Edit/DrawnBars.cs`, `Vk.Cad/EditorPalette.cs`, `EditCommands.cs`. Testet: `EditorTests`, `DrawnBarTests`. Preview: `redaktori`.
+   - Kliko kolonë/tra/mur/soletë/themel në fletë ose plan → paleta djathtas: fushat me vlerën e pluginit, prerja live, kontrollet EC2/EC8/MIDAS, KALON/NUK KALON; "Zbato dhe rivizato", "Rikthe automatikun". Shtrirja: ky kat / të gjitha katet, ky element / i gjithë tipi.
+   - Shenjat `lloji:id@shkalla` në XData të çdo entiteti (`Prim.Ref`, `Drawing.Tag`); `p.Chosen` mban zgjedhjen e pluginit në të njëjtin format si vlerat me dorë (`ManualFile.Edits`).
+   - `VKHEKURVIZ`: PLINE → hekur (shkalla dhe elementi nga entiteti më afër, Ø, sasia ose hapi), forma, L në 5 cm, kodi BS 8666, etiketa `(101) …`, tabela e fletës, paleta, prerja 12 m. MCP: `edit_rebar`.
+   - Mbeten: provë në AutoCAD (paleta WPF dhe klikimi vetëm të përpiluar këtu).
 8. Shkallët K-SH.
 
 ## Shënime teknike

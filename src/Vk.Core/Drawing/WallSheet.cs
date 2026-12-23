@@ -448,7 +448,7 @@ public static partial class WallSheet
         var refS = a.Stacks.OrderByDescending(s => s.Storeys.Count).First();
         int k0 = t.Ks[0];
         double zc = CutZ(refS.Storeys[k0]);
-        var d = new Drawing("prerja");
+        var d = new Drawing("prerja") { Tag = $"mur:{Rules.WallDetailer.Key(refS)}@{sc}" };
         double k = 1.0 / sc;
         var bb = Box.Empty;
         foreach (var s in a.Stacks) foreach (var q in s.Outline(s.Base)) bb.Add(q);
@@ -843,7 +843,7 @@ public static partial class WallSheet
     static Drawing Elevation(VkProject p, WallStack s, WallPlan pl, WallBook book, int es, int view, bool core, Urim r)
     {
         double k = 1.0 / es;
-        var d = new Drawing("pamja");
+        var d = new Drawing("pamja") { Tag = $"mur:{Rules.WallDetailer.Key(s)}@{es}" };
         var b0 = pl.Levels[0];
         double uMin = pl.Levels.Min(L => L.Ue0), uMax = pl.Levels.Max(L => L.Ue1), uMid = (uMin + uMax) / 2;
         // parë nga +N: u rritet majtas

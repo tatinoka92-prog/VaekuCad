@@ -65,6 +65,11 @@ public static class VkRibbon
 
         tab.Panels.Add(Panel("Kontrolli",
             Big("Kontrollo\ntë gjitha", "VKKONTROLLO", Icons.Check, "Për çdo element: KALON / NUK KALON / PA ARMIM dhe sa hekur mungon."),
+            Big("Armimi\nlive", "VKEDITO", Icons.Edit, "Kliko një kolonë, tra, mur, soletë ose themel (në plan ose në fletë): në krah hapet paleta me si është armuar – " +
+                "zgjidh Ø, numrin e shufrave, hapat e stafave, rrjetat; kontrollet EC2/EC8/MIDAS dhe prerja ndryshojnë menjëherë. \"Zbato\" i ruan dhe rivizaton fletët."),
+            Big("Vizato\nhekur", "VKHEKURVIZ", Icons.DrawBar, "Vizato vetë një hekur me PLINE mbi pamjen/prerjen dhe zgjidhe: pluginu e njeh si hekur – merr shkallën dhe elementin " +
+                "nga vizatimi, pyet Ø dhe sasinë (4 ose /20), nxjerr brinjët, gjatësinë (në 5 cm), kodin e formës dhe peshën, e kthen në shufër VK me etiketën " +
+                "\"(101) 4Ø16 L=325\" dhe e fut në tabelën e fletës, në paletën e elementit dhe në planin e prerjes."),
             Big("Hekur\nme dorë", "VKHEKUR", Icons.Manual, "Fut vetë hekurin e një kolone (p.sh. 12Ø20, Ø8/10/15); pluginu e kontrollon.")));
 
         tab.Panels.Add(Panel("Prodhimi",

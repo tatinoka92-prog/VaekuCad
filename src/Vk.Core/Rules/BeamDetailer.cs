@@ -16,6 +16,11 @@ namespace Vk.Core.Rules;
 public static class BeamDetailer
 {
     public const string Tag = "VKB:";
+    /// <summary>Lloji i ndryshimeve me dorë në vk_manual.json.</summary>
+    public const string Kind = "tra";
+
+    /// <summary>Çelësi i qëndrueshëm i linjës për ndryshimet me dorë: id e elementit të hapësirës së parë.</summary>
+    public static string Key(BeamLine ln) => ln.Spans.Count > 0 ? ln.Spans[0].El.Id : ln.Elements.FirstOrDefault()?.Id ?? ln.Id;
 
     /// <summary>Armon linjat e trarëve pa armim (Revit / me dorë mbeten si janë). Kthen numrin e linjave të armuara.</summary>
     public static int Run(VkProject p, Urim r, List<string> log)
@@ -58,6 +63,7 @@ public static class BeamDetailer
         readonly VkProject p; readonly BeamLine ln; readonly Urim r; readonly List<string> log;
         readonly double c; int dst;
         int k;
+        bool manual; double sCritOv, sMidOv, usedCrit, usedMid; int usedDst;
         /// <summary>Zonat e mbivendosjes së copave vazhduese (s0, s1): stafat aty ≤ min(bw/4, 100) (EC8 5.6.3(4)).</summary>
         readonly List<(double A, double B)> lapZones = new();
         public Job(VkProject p, BeamLine ln, Urim r, List<string> log)
@@ -142,6 +148,23 @@ public static class BeamDetailer
             // stafat: Ø10 kur shufrat janë ≥ Ø25 (EC8 5.6.1, dbw ≥ dbL/4)
             if (Math.Max(dT, Math.Max(dE, dB)) >= 25) dst = Math.Max(dst, 10);
 
+            // ---------------- ndryshimet me dorë (redaktori live): zëvendësojnë zgjedhjen automatike, kontrolli i gjykon
+            var mv = p.Manual.Get(Kind, Key(ln));
+            if (mv.Count > 0)
+            {
+                manual = true;
+                if (ManualValues.Bars(mv, "sipër") is { } tc) { nTc = Math.Max(2, tc.N); dT = tc.D; }
+                int dE0 = dE;
+                if (ManualValues.Dia(mv, "shtesë Ø") is { } de) dE = de;
+                for (int k2 = 0; k2 < nTe.Length; k2++)
+                    nTe[k2] = ManualValues.Int(mv, $"shtesë {k2}") is { } ne ? ne
+                            : dE != dE0 || mv.ContainsKey("sipër") ? Math.Max(0, Bars(topSup[k2] - nTc * Urim.Area(dT), dE)) : nTe[k2];
+                if (ManualValues.Dia(mv, "poshtë Ø") is { } db) dB = db;
+                for (int i2 = 0; i2 < bNeed.Length; i2++)
+                    if (ManualValues.Int(mv, $"poshtë {i2}") is { } nb) bNeed[i2] = Math.Max(2, nb) * Urim.Area(dB);
+                if (ManualValues.Stirrups(mv, "stafat") is { } st) { dst = st.Dia; sCritOv = st.SCrit; sMidOv = st.SNormal; }
+            }
+
             // ---------------- hekuri gjatësor
             BottomPieces(dB, bNeed);
             TopPieces(dT, nTc);
@@ -149,8 +172,17 @@ public static class BeamDetailer
             SideBars(dB, dT);
             // ---------------- stafat
             foreach (var s in spans) Stirrups(s, Math.Min(dB, dT));
+            // zgjedhjet (redaktori live i tregon si vlerat aktuale, me çelësat e ndryshimeve me dorë)
+            var ch = new Dictionary<string, string>
+            {
+                ["sipër"] = $"{nTc}Ø{dT}", ["shtesë Ø"] = $"Ø{dE}", ["poshtë Ø"] = $"Ø{dB}",
+                ["stafat"] = $"Ø{(usedDst > 0 ? usedDst : dst)}/{Num.F(usedCrit / 10, "0.#")}/{Num.F(usedMid / 10, "0.#")}",
+            };
+            for (int k2 = 0; k2 < nTe.Length; k2++) ch[$"shtesë {k2}"] = nTe[k2].ToString(System.Globalization.CultureInfo.InvariantCulture);
+            for (int i2 = 0; i2 < bNeed.Length; i2++) ch[$"poshtë {i2}"] = Math.Max(2, Bars(bNeed[i2], dB)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            p.Chosen[Kind + ":" + Key(ln)] = ch;
             int nx = nTe.Count(x => x > 0);
-            log.Add($"Trau {ln.Where} {ln.Level}: sipër {nTc}Ø{dT}" + (nx > 0 ? $" + shtesa Ø{dE} te {nx} mbështetje" : "") +
+            log.Add($"Trau {ln.Where} {ln.Level}{(manual ? " (me dorë)" : "")}: sipër {nTc}Ø{dT}" + (nx > 0 ? $" + shtesa Ø{dE} te {nx} mbështetje" : "") +
                     $", poshtë Ø{dB} në copa çdo {r.BeamPieceSpans} hapësira, stafa Ø{dst}/{Num.F(r.BeamStirrupCrit / 10)}–{Num.F(r.BeamStirrupMid / 10)}.");
         }
 
@@ -432,15 +464,18 @@ public static class BeamDetailer
             double scrEc8 = dch ? Math.Min(Math.Min(hw / 4, 24 * dst), Math.Min(175, 6 * dbl)) : Math.Min(Math.Min(hw / 4, 24 * dst), Math.Min(225, 8 * dbl));
             double scr = Math.Min(Num.Down(scrEc8, 25), r.BeamStirrupCrit);
             double smid = Math.Min(Num.Down(0.75 * d, 25), r.BeamStirrupMid);
+            if (sCritOv > 0) scr = sCritOv;
+            if (sMidOv > 0) smid = sMidOv;
             var loops = Loops(s);
             int legs = loops.Count * 2;
-            if (s.Req is { Known: true, Shear: > 0 } q)
+            if (sCritOv <= 0 && s.Req is { Known: true, Shear: > 0 } q)
             {
                 double sv = legs * Urim.Area(dst) * 1000 / q.Shear;
                 if (sv < scr) scr = Math.Max(50, Num.Down(sv, 25));
                 if (sv < smid) smid = Math.Max(scr, Num.Down(sv, 25));
                 if (sv < 75 && dst < 10) { dst = 10; loops = Loops(s); Stirrups(s, dbl); dst = r.StirrupDia; return; }
             }
+            usedCrit = usedCrit == 0 ? scr : Math.Min(usedCrit, scr); usedMid = Math.Max(usedMid, smid); usedDst = Math.Max(usedDst, dst);
             double f0 = s.Face0, f1 = s.Face1, ln0 = f1 - f0;
             if (ln0 < 200) return;
             double first = r.FirstStirrup;

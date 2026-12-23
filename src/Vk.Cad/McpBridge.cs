@@ -79,6 +79,7 @@ public static class McpBridge
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
                 "set_column_rebar" => SetColumnRebar(a),
+                "edit_rebar" => EditRebar(a),
                 "get_rules" => McpProtocol.Text(JsonSerializer.Serialize(Session.Rules, VkJson.Options)),
                 "set_rules" => SetRules(a),
                 "run_command" => RunCommand(doc, a),
@@ -356,6 +357,36 @@ public static class McpBridge
             foreach (var l in c.Lines.Where(l => !l.Ok)) sb.AppendLine($"    ✗ {l.Name}: {l.Value} (kufiri {l.Limit}, {l.Ref})");
         }
         sb.AppendLine("U ruajt në vk_manual.json. Thirr draw_columns për t'i rivizatuar fletët.");
+        return McpProtocol.Text(sb + TakeLog());
+    }
+
+    static JsonObject EditRebar(JsonObject a)
+    {
+        if (Session.Project is null) return NeedProject();
+        var rf = McpProtocol.Str(a, "element");
+        if (rf is null) return McpProtocol.Text("Jep element: kolonë:id, tra:id, mur:id, soletë:id ose themel:id.", true);
+        Session.Project.Manual = Session.Manual;
+        var s = Vk.Core.Edit.RebarEditor.Open(Session.Project, Session.Rules, rf);
+        if (s is null) return McpProtocol.Text($"'{rf}' nuk u gjet ose nuk redaktohet (llojet: kolonë, tra, mur, soletë, themel).", true);
+        if (a["reset"]?.GetValue<bool>() == true) s.Reset();
+        if (a["values"] is JsonObject vals)
+        {
+            var d = s.Values.ToDictionary(x => x.Key, x => x.Value);
+            foreach (var kv in vals) d[kv.Key] = kv.Value?.ToString() ?? "";
+            s.Update(d);
+        }
+        bool apply = a["apply"]?.GetValue<bool>() == true || a["reset"]?.GetValue<bool>() == true;
+        if (apply) { LiveEdit.CommitFromMcp(s); s = Vk.Core.Edit.RebarEditor.Open(Session.Project, Session.Rules, rf) ?? s; }
+        var v = s.View;
+        var sb = new StringBuilder();
+        sb.AppendLine($"{v.Title} · {v.Where} · {v.Section} → {v.Verdict} ({v.Checks.Count(c => c.Ok)}/{v.Checks.Count})");
+        foreach (var f in v.Fields)
+            sb.AppendLine($"  {f.Key} = {(f.Value.Length > 0 ? f.Value : "—")}{(f.Manual ? "  (me dorë; pluginu: " + f.Auto + ")" : "")}" +
+                          (f.Options.Count > 0 && f.Kind == Vk.Core.Edit.FieldKind.Choice ? "  [" + string.Join(" | ", f.Options) + "]" : ""));
+        foreach (var c in v.Checks.Where(c => !c.Ok)) sb.AppendLine($"  ✗ {c.Name}: {c.Value} ({c.Limit}, {c.Ref}) → {c.Fix}");
+        foreach (var n in v.Notes) sb.AppendLine("  ! " + n);
+        foreach (var dbar in v.Drawn) sb.AppendLine("  ✎ " + dbar);
+        sb.AppendLine(apply ? "U ruajt dhe u rivizatua." : "Vetëm provë: thirr me apply=true për ta ruajtur.");
         return McpProtocol.Text(sb + TakeLog());
     }
 

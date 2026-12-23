@@ -103,6 +103,8 @@ public sealed class SlabPanelDesign
     public double ColStrip { get; set; }
     /// <summary>Soleta pa trarë: momenti i plotë i hapësirës M0 = p·l2·ln²/8 (kNm) në secilin drejtim.</summary>
     public double[] M0 { get; } = new double[2];
+    /// <summary>Rrjetat u vendosën me dorë (redaktori live).</summary>
+    public bool Manual { get; set; }
     public double ProvBot(int j) => Urim.Area(Bot[j].D) * 1000 / Bot[j].S;
     public double ProvTop(int j) => Urim.Area(Top[j].D) * 1000 / Top[j].S;
 }
@@ -226,6 +228,9 @@ public static class SlabDesign
             if (res.Count > 0 && x - res[^1][^1] <= tol) res[^1].Add(x); else res.Add(new List<double> { x });
         return res.Select(g => g.Average()).ToList();
     }
+
+    /// <summary>Lloji i ndryshimeve me dorë në vk_manual.json (çelësi = id e soletës).</summary>
+    public const string Kind = "soletë";
 
     public static bool Designable(SlabKind k) => k is SlabKind.Solid or SlabKind.Other or SlabKind.Raft or SlabKind.Pool or SlabKind.Ramp;
 
@@ -591,6 +596,15 @@ public static class SlabDesign
                 pd.AsTop[j] = top;
                 pd.Bot[j] = Pick(pd.AsBot[j], dias, r.SlabSpacing);
                 pd.Top[j] = Pick(pd.AsTop[j], dias, r.SlabSpacing);
+                // ndryshimet me dorë (redaktori live): rrjetat e soletës sipas drejtimit global X/Y; kontrolli i gjykon
+                var mv = s.Id.Length > 0 ? p.Manual.Get(Kind, s.Id) : null;
+                if (mv is { Count: > 0 })
+                {
+                    string ax = Math.Abs(pd.W[j].X) >= Math.Abs(pd.W[j].Y) ? "X" : "Y";
+                    if (ManualValues.Mesh(mv, "poshtë " + ax) is { } mb) pd.Bot[j] = (mb.D, mb.S);
+                    if (ManualValues.Mesh(mv, "sipër " + ax) is { } mt) pd.Top[j] = (mt.D, mt.S);
+                    pd.Manual = true;
+                }
             }
             // soleta pa trarë: drita/lartësia (EC2 7.4.2, K = 1.2, drita më e madhe; × 8.5/l mbi 8.5 m; × As,prov/As,req ≤ 1.5)
             if (pd.Flat && !pd.Transfer)
@@ -603,6 +617,19 @@ public static class SlabDesign
                     fd.Warnings.Add($"Soleta pa trarë {s.Type}: l/d = {l / d1:0.0} > {ld:0.0} (EC2 7.4.2), ulja e madhe: rrit trashësinë ose shto kapitele.");
             }
             fd.Panels.Add(pd);
+        }
+        // zgjedhjet për redaktorin live: për çdo soletë rrjetat e panelit më të ngarkuar, sipas drejtimit global X/Y
+        foreach (var g in fd.Panels.Where(x => x.P.S.Id.Length > 0).GroupBy(x => x.P.S.Id))
+        {
+            var ch = new Dictionary<string, string>();
+            foreach (var pd in g.OrderByDescending(x => Math.Max(x.AsBot[0], x.AsBot[1])))
+                for (int j = 0; j < 2; j++)
+                {
+                    string ax = Math.Abs(pd.W[j].X) >= Math.Abs(pd.W[j].Y) ? "X" : "Y";
+                    ch.TryAdd("poshtë " + ax, $"Ø{pd.Bot[j].D:0}/{Num.F(pd.Bot[j].S / 10, "0.#")}");
+                    ch.TryAdd("sipër " + ax, $"Ø{pd.Top[j].D:0}/{Num.F(pd.Top[j].S / 10, "0.#")}");
+                }
+            p.Chosen[Kind + ":" + g.Key] = ch;
         }
 
         // ---- 2. shufrat e rrjetave: rreshta me hap s nëpër panel, nga mbështetja në mbështetje ----

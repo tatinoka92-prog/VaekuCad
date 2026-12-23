@@ -75,6 +75,9 @@ public sealed class FootingDesign
     public double SV { get; set; }
     public double TopDia { get; set; }
     public double TopSU { get; set; }
+    /// <summary>As e nevojshme (mm²/m) e rrjetës së poshtme: u, v (shiriti: v = tërthoret).</summary>
+    public double AsReqU { get; set; }
+    public double AsReqV { get; set; }
     public double TopSV { get; set; }
     public bool TopNeeded { get; set; }
     /// <summary>Shiriti: gjatësoret (n, Ø).</summary>
@@ -93,6 +96,8 @@ public sealed class FootingDesign
     public List<PitBar> Bars { get; } = new();
     public List<string> Checks { get; } = new();
     public List<string> Warnings { get; } = new();
+    /// <summary>Ndryshimet me dorë të themelit (redaktori live, vk_manual.json): "poshtë u", "poshtë v", "sipër", "tërthore", "gjatësore".</summary>
+    public IReadOnlyDictionary<string, string> ManualV { get; set; } = new Dictionary<string, string>();
     public bool Fail { get; set; }
     public double Weight => Bars.Sum(b => b.Weight) * Same;
 
@@ -127,6 +132,9 @@ public sealed class FootingDesign
 /// <summary>Njohja, projektimi dhe grupimi i themeleve të veçuara, shiritave dhe trarëve lidhës.</summary>
 public static class Footings
 {
+    /// <summary>Lloji i ndryshimeve me dorë në vk_manual.json (çelësi = id e themelit).</summary>
+    public const string Kind = "themel";
+
     static readonly Regex RaftRx = new(@"RADIER|RAFT|PLATEA|\bMAT\b|PLLAK[EË]\s*(E\s*)?THEMEL|FOUNDATION\s*SLAB", RegexOptions.IgnoreCase);
     static readonly Regex FootRx = new(@"VE[CÇ]UAR|PLINT|FOOTING|\bPAD\b|ISOLAT|^\s*TH\s*\d|^\s*F\s*\d", RegexOptions.IgnoreCase);
     static readonly Regex StripRx = new(@"SHIRIT|STRIP|WALL\s*FOUND|CONTINU|NASTR", RegexOptions.IgnoreCase);
@@ -295,6 +303,7 @@ public static class Footings
             NCol = above.Select(c => c.Req?.NEd ?? 0).ToList(),
         };
         fd.Ids.Add(f.Id);
+        fd.ManualV = p.Manual.Get(Kind, f.Id);
         fd.Kind = above.Count >= 2 ? "i përbashkët" : "i veçuar";
         double n = fd.NCol.Sum();
         var centers = fd.Columns.Select(c => Geo.Centroid(c)).ToList();
@@ -333,6 +342,12 @@ public static class Footings
             }
         }
         Design(fd, r, above);
+        var ch = new Dictionary<string, string>
+        {
+            ["poshtë u"] = $"Ø{fd.DiaU:0}/{Num.F(fd.SU / 10, "0.#")}", ["poshtë v"] = $"Ø{fd.DiaV:0}/{Num.F(fd.SV / 10, "0.#")}",
+        };
+        if (fd.TopDia > 0) ch["sipër"] = $"Ø{fd.TopDia:0}/{Num.F(fd.TopSU / 10, "0.#")}";
+        p.Chosen[Kind + ":" + f.Id] = ch;
         return fd;
     }
 
@@ -514,6 +529,17 @@ public static class Footings
         fd.ULow = uLow;
         fd.SU = Spacing(dia0, Math.Max(asU, minU), r);
         fd.SV = Spacing(dia0, Math.Max(asV, minV), r);
+        fd.AsReqU = Math.Max(asU, minU); fd.AsReqV = Math.Max(asV, minV);
+        // ndryshimet me dorë (redaktori live): kontrollet më poshtë i gjykojnë
+        if (ManualValues.Mesh(fd.ManualV, "poshtë u") is { } mu) { fd.DiaU = mu.D; fd.SU = mu.S; }
+        if (ManualValues.Mesh(fd.ManualV, "poshtë v") is { } mvv) { fd.DiaV = mvv.D; fd.SV = mvv.S; }
+        if (fd.ManualV.Count > 0)
+        {
+            fd.Du = H - c - (uLow ? fd.DiaU / 2 : fd.DiaV + fd.DiaU / 2);
+            fd.Dv = H - c - (uLow ? fd.DiaU + fd.DiaV / 2 : fd.DiaV / 2);
+            if (Urim.Area(fd.DiaU) * 1000 / fd.SU < Math.Max(asU, minU) - 1) { fd.Warnings.Add($"Rrjeta u me dorë Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)} < As,nev {Math.Max(asU, minU):0} mm²/m."); fd.Fail = true; }
+            if (Urim.Area(fd.DiaV) * 1000 / fd.SV < Math.Max(asV, minV) - 1) { fd.Warnings.Add($"Rrjeta v me dorë Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} < As,nev {Math.Max(asV, minV):0} mm²/m."); fd.Fail = true; }
+        }
         double provU = Urim.Area(fd.DiaU) * 1000 / fd.SU, provV = Urim.Area(fd.DiaV) * 1000 / fd.SV;
         fd.Checks.Add($"Përkulja u: M = {fd.Mu:0} kNm (prerja 0.15·c brenda faqes, EC2 9.8.2.1) → As = {asU:0} mm²/m, As,min = {minU:0} → Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)} ({provU:0} mm²/m).");
         fd.Checks.Add($"Përkulja v: M = {fd.Mv:0} kNm → As = {asV:0} mm²/m, As,min = {minV:0} → Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} ({provV:0} mm²/m).");
@@ -531,6 +557,7 @@ public static class Footings
             fd.TopDia = td;
             fd.TopSU = Spacing(td, Math.Max(fd.TopNeeded ? Math.Max(topU, Eurocode.AsMinFlexure(1000, H - c - 10, fck, r.Fyk)) : tMin, tMin), r);
             fd.TopSV = Spacing(td, Math.Max(fd.TopNeeded ? Math.Max(topV, Eurocode.AsMinFlexure(1000, H - c - 10, fck, r.Fyk)) : tMin, tMin), r);
+            if (ManualValues.Mesh(fd.ManualV, "sipër") is { } mt) { fd.TopDia = mt.D; fd.TopSU = fd.TopSV = mt.S; }
             fd.Checks.Add(fd.TopNeeded
                 ? $"Sipër (ndërmjet kolonave): M = {Math.Max(fd.MTopU, fd.MTopV):0} kNm → Ø{fd.TopDia:0}/{Num.Cm5(fd.TopSU)} u, /{Num.Cm5(fd.TopSV)} v."
                 : $"Rrjeta e sipërme konstruktive Ø{fd.TopDia:0}/{Num.Cm5(fd.TopSU)} (h ≥ {Num.Cm(r.FootTopFrom)} cm).");
@@ -748,6 +775,7 @@ public static class Footings
         var ws = p.Of(Cat.Wall).Where(w => Math.Abs(Math.Min(w.P1.Z, w.P2.Z) - top) <= 200 && Geo.Inside(poly, (w.P1.XY + w.P2.XY) / 2)).ToList();
         var fd = new FootingDesign { Kind = "shirit", O = o, U = u, Outline = poly.Select(L).ToList(), H = h, ZTop = top, Cover = p.Info.CoverFoundation };
         fd.Ids.Add(f.Id);
+        fd.ManualV = p.Manual.Get(Kind, f.Id);
         fd.WallT = ws.Select(w => w.B).DefaultIfEmpty(250).Max();
         fd.WallV = ws.Count > 0 ? ws.Average(w => L((w.P1.XY + w.P2.XY) / 2).Y) : 0;
         if (Math.Abs(fd.WallV) < 5) fd.WallV = 0;
@@ -787,12 +815,23 @@ public static class Footings
         asT = AsFor(fd.Mv, 1000, d, r, out _);
         (dt, st) = Mesh(Math.Max(asT, asMin), r);
         fd.DiaV = dt; fd.SV = st; fd.Dv = d;
+        fd.AsReqV = Math.Max(asT, asMin);
+        if (ManualValues.Mesh(fd.ManualV, "tërthore") is { } mtr)
+        {
+            fd.DiaV = dt = mtr.D; fd.SV = st = mtr.S; fd.Dv = d = h - c - dt / 2;
+            if (Urim.Area(dt) * 1000 / st < Math.Max(asT, asMin) - 1) { fd.Warnings.Add($"Tërthoret me dorë Ø{dt:0}/{Num.Cm5(st)} < As,nev {Math.Max(asT, asMin):0} mm²/m."); fd.Fail = true; }
+        }
         double prov = Urim.Area(dt) * 1000 / st;
         fd.Checks.Add($"Tërthoret: M = σ·l²/2 = {fd.Mv:0} kNm/m (l = {Num.Cm(lc)} cm nga 0.15·t brenda murit) → As = {asT:0}, As,min = {asMin:0} mm²/m → Ø{dt:0}/{Num.Cm5(st)}.");
         // gjatësoret: ≥ 20 % e tërthoreve dhe ≥ Ø12/20
         double lNeed = r.StripLongRatio * prov * B / 1000;
         int nl = Math.Max(4, (int)Math.Floor((B - 2 * c) / r.FootMaxSpacing) + 1);
         double ld = r.FootDia.OrderBy(x => x).First(x => nl * Urim.Area(x) >= lNeed);
+        if (ManualValues.Bars(fd.ManualV, "gjatësore") is { } gl)
+        {
+            nl = gl.N; ld = gl.D;
+            if (nl * Urim.Area(ld) < lNeed - 1) { fd.Warnings.Add($"Gjatësoret me dorë {nl}Ø{ld:0} < {lNeed:0} mm²."); fd.Fail = true; }
+        }
         fd.LongN = nl; fd.LongDia = ld; fd.DiaU = ld;
         fd.Checks.Add($"Gjatësoret: {nl}Ø{ld:0} ≥ {Num.F(r.StripLongRatio * 100, "0")} % e tërthoreve ({lNeed:0} mm²).");
         // prerja në d nga faqja
@@ -800,6 +839,10 @@ public static class Footings
         fd.VRatio = v * 1000 / (VRdc(d, prov / 1000 / d, fck) * 1000 * d);
         fd.Checks.Add($"Prerja në d nga faqja: VEd/VRd,c = {fd.VRatio:0.00}" + (fd.VRatio <= 1 ? " – kalon." : " – NUK KALON: rrit h."));
         if (fd.VRatio > 1) { fd.Warnings.Add($"Prerja VEd/VRd,c = {fd.VRatio:0.00} > 1: rrit h."); fd.Fail = true; }
+        p.Chosen[Kind + ":" + f.Id] = new Dictionary<string, string>
+        {
+            ["tërthore"] = $"Ø{fd.DiaV:0}/{Num.F(fd.SV / 10, "0.#")}", ["gjatësore"] = $"{fd.LongN}Ø{fd.LongDia:0}",
+        };
         return fd;
     }
 

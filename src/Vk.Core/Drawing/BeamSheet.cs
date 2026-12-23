@@ -22,7 +22,7 @@ public static class BeamSheet
     const double Snap = 1000;
 
     sealed record Piece(int Nr, int N, double Dia, double A, double B, List<(double S, double Z)> Curve, string Part, double Len);
-    sealed record CutAt(double S, BeamSpan Span, int No);
+    internal sealed record CutAt(double S, BeamSpan Span, int No);
 
     /// <summary>
     /// Pjesë e linjës: rreshti i pamjes (n/m), ose pjesa e trarit në një fletë (e gjithë 1/1, ose n/m kur vazhdon në fletën tjetër).
@@ -411,7 +411,7 @@ public static class BeamSheet
         double bLo = seg.First ? double.NegativeInfinity : Face(seg.S0, true);
         double bHi = seg.Last ? double.PositiveInfinity : Face(seg.S1, false);
         double Y(double z) => z * k;              // z relativ ndaj majës së trarit
-        var d = new Drawing($"tra-{g.Mark}-{seg.No}");
+        var d = new Drawing($"tra-{g.Mark}-{seg.No}") { Tag = $"tra:{Rules.BeamDetailer.Key(ln)}@{es}" };
         double hMax = ln.Hmax, yBot = -hMax * k;
         double xEnd = X(seg.S1);
 
@@ -928,11 +928,11 @@ public static class BeamSheet
         return $"StØ{Num.F(sets[0].Dia)}/{string.Join("-", all)}";
     }
 
-    static Drawing Section(BeamLine ln, CutAt c, List<CutAt> same, Urim r, int no)
+    internal static Drawing Section(BeamLine ln, CutAt c, List<CutAt> same, Urim r, int no)
     {
         double k = 1.0 / SecScale;
         var sp = c.Span;
-        var d = new Drawing($"prerja{no}");
+        var d = new Drawing($"prerja{no}") { Tag = $"tra:{sp.El.Id}@{SecScale}" };
         double hb = sp.B / 2 * k, H = sp.H * k;
         var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
         d.Add(new Hatch(rc, Layers.ConcreteFill));

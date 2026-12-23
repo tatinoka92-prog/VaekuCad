@@ -82,9 +82,91 @@ public sealed class ManualSpec
                                      .Replace("D", "Ø").Replace(",", ".");
 }
 
+/// <summary>
+/// Ndryshim me dorë për një element që nuk është kolonë (redaktori live): lloji ("tra", "mur", "soletë", "themel"), objektivi
+/// (id e elementit ose e linjës) dhe vlerat sipas çelësave të redaktorit, p.sh. "sipër" = "3Ø16", "stafat" = "Ø8/10/20".
+/// </summary>
+public sealed class ManualEdit
+{
+    public string Kind { get; set; } = "";
+    public string Target { get; set; } = "";
+    /// <summary>Përshkrimi për njeriun (marka dhe vendi), vetëm për lexim në vk_manual.json.</summary>
+    public string Label { get; set; } = "";
+    public Dictionary<string, string> Values { get; set; } = new();
+}
+
+/// <summary>Hekur i vizatuar me dorë dhe i njohur si hekur (VKHEKURVIZ): forma në mm reale, Ø, numri dhe elementi.</summary>
+public sealed class DrawnBar
+{
+    public string Id { get; set; } = "";
+    /// <summary>Elementi ku bën pjesë ("kolonë:C12", "tra:B3"…); bosh = hekur i lirë i fletës.</summary>
+    public string Ref { get; set; } = "";
+    public string Sheet { get; set; } = "";
+    public int Dia { get; set; }
+    public int Count { get; set; } = 1;
+    /// <summary>Hapi kur shufrat shpërndahen (mm); 0 = numri i dhënë.</summary>
+    public double Spacing { get; set; }
+    public string Note { get; set; } = "";
+    /// <summary>Kulmet e formës në mm reale (vizatimi × shkalla).</summary>
+    public List<P2> Pts { get; set; } = new();
+    /// <summary>Formë e mbyllur (stafë): gjatësia merr edhe dy grepat 135°.</summary>
+    public bool Closed { get; set; }
+    /// <summary>Numri i pozicionit në tabelë (101, 102… që të mos përplaset me pozicionet e pluginit).</summary>
+    public int Nr { get; set; }
+    /// <summary>Shkalla e pamjes ku u vizatua (1:n).</summary>
+    public int Scale { get; set; }
+    /// <summary>Copë të njëjta (elementet e tipit).</summary>
+    public int Elements { get; set; } = 1;
+}
+
+/// <summary>Leximi i vlerave të redaktorit: "3Ø16", "Ø16"/"16", "Ø10/20" (Ø dhe hapi në cm), "Ø8/10/20", numra.</summary>
+public static class ManualValues
+{
+    public static (int N, int D)? Bars(IReadOnlyDictionary<string, string> v, string key) =>
+        v.TryGetValue(key, out var s) ? ManualSpec.ParseCount(s) is { } c && c.N > 0 && c.Dia > 0 ? c : null : null;
+
+    public static int? Dia(IReadOnlyDictionary<string, string> v, string key)
+    {
+        if (!v.TryGetValue(key, out var s)) return null;
+        var m = Regex.Match(s.Trim().Replace("%%C", "Ø").Replace("ø", "Ø").Replace("Φ", "Ø"), @"^Ø?\s*(\d+)$");
+        return m.Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+    }
+
+    public static int? Int(IReadOnlyDictionary<string, string> v, string key) =>
+        v.TryGetValue(key, out var s) && int.TryParse(s.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 0 ? n : null;
+
+    public static double? Num(IReadOnlyDictionary<string, string> v, string key) =>
+        v.TryGetValue(key, out var s) && double.TryParse(s.Trim().Replace(",", "."), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x : null;
+
+    /// <summary>"Ø10/20" → (10, 200 mm): rrjetë ose hap i njëtrajtshëm.</summary>
+    public static (int D, double S)? Mesh(IReadOnlyDictionary<string, string> v, string key) =>
+        v.TryGetValue(key, out var s) && ManualSpec.ParseStirrups(s) is { } t ? (t.Dia, t.SCrit) : null;
+
+    /// <summary>"Ø8/10/20" → (8, 100, 200).</summary>
+    public static (int Dia, double SCrit, double SNormal)? Stirrups(IReadOnlyDictionary<string, string> v, string key) =>
+        v.TryGetValue(key, out var s) ? ManualSpec.ParseStirrups(s) : null;
+}
+
 public sealed class ManualFile
 {
     public List<ManualSpec> Columns { get; set; } = new();
+    public List<ManualEdit> Edits { get; set; } = new();
+    public List<DrawnBar> Drawn { get; set; } = new();
+
+    /// <summary>Vlerat me dorë të një elementi (bosh kur s'ka).</summary>
+    public IReadOnlyDictionary<string, string> Get(string kind, string target) =>
+        Edits.LastOrDefault(e => e.Kind == kind && e.Target == target)?.Values ?? (IReadOnlyDictionary<string, string>)new Dictionary<string, string>();
+
+    /// <summary>Vendos (ose fshin kur vlerat janë bosh) ndryshimet e një elementi.</summary>
+    public void Set(string kind, string target, IDictionary<string, string> values, string label = "")
+    {
+        Edits.RemoveAll(e => e.Kind == kind && e.Target == target);
+        var v = values.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value.Trim());
+        if (v.Count > 0) Edits.Add(new ManualEdit { Kind = kind, Target = target, Label = label, Values = v });
+    }
+
+    public ManualFile Clone() =>
+        JsonSerializer.Deserialize<ManualFile>(JsonSerializer.Serialize(this, VkJson.Options), VkJson.Options) ?? new ManualFile();
 
     public static string PathFor(string? projectFile) =>
         System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(projectFile ?? "vk_cad.json")) ?? ".", "vk_manual.json");

@@ -6,6 +6,11 @@ public enum VA { Bottom, Middle, Top }
 /// <summary>Elementet bazë të vizatimit, në mm letre (fleta). Rendererët: AutoCAD dhe SVG.</summary>
 public abstract record Prim(string Layer)
 {
+    /// <summary>
+    /// Elementi që përfaqëson (redaktori live): "lloji:id[|kati][@shkalla]", p.sh. "kolonë:C12|PERDHE@20". Rendereri i AutoCAD-it
+    /// e shkruan në XData, që klikimi mbi të të hapë armimin e elementit.
+    /// </summary>
+    public string? Ref { get; init; }
     public abstract Prim Move(P2 d);
     public abstract void Extend(ref Box b);
 }
@@ -117,8 +122,25 @@ public sealed class Drawing
         get { var b = Box.Empty; foreach (var p in Items) p.Extend(ref b); return b; }
     }
 
-    public T Add<T>(T p) where T : Prim { Items.Add(p); return p; }
-    public void Add(Drawing other, P2 at) { foreach (var p in other.Items) Items.Add(p.Move(at)); }
+    /// <summary>Shenja e elementit që u vihet të gjitha vizatimeve që shtohen pa shenjë (shih <see cref="Prim.Ref"/>).</summary>
+    public string? Tag { get; set; }
+
+    public T Add<T>(T p) where T : Prim
+    {
+        if (Tag is not null && p.Ref is null) p = (T)((Prim)p with { Ref = Tag });
+        Items.Add(p); return p;
+    }
+
+    /// <summary>Vizaton me shenjën e dhënë (rikthen shenjën e mëparshme në fund).</summary>
+    public void Tagged(string? tag, Action draw)
+    {
+        var old = Tag; Tag = tag ?? old;
+        try { draw(); } finally { Tag = old; }
+    }
+    public void Add(Drawing other, P2 at)
+    {
+        foreach (var p in other.Items) { var q = p.Move(at); Items.Add(Tag is not null && q.Ref is null ? q with { Ref = Tag } : q); }
+    }
     public Drawing Moved(P2 d) { var r = new Drawing(Name); foreach (var p in Items) r.Items.Add(p.Move(d)); return r; }
     /// <summary>E zhvendos që këndi i poshtëm-majtas i kufirit të jetë në (0,0).</summary>
     public Drawing Normalized() { var e = Extents; return e.IsEmpty ? this : Moved(new P2(-e.MinX, -e.MinY)); }
@@ -173,7 +195,8 @@ public sealed class Drawing
     public void Bubble(P2 c, int nr, double r = 2.0, string layer = Layers.Bar)
     {
         Add(new Circle(c, r, layer));
-        Add(new Text(c, r * 1.05, nr.ToString(), layer, HA.Center, VA.Middle));
+        // numrat me 3 shifra (hekurat me dorë 101…) më të vegjël, që të rrinë brenda rrethit
+        Add(new Text(c, nr >= 100 ? r * 0.78 : r * 1.05, nr.ToString(), layer, HA.Center, VA.Middle));
     }
 
     /// <summary>Shenja e nivelit: trekëndësh + kuota + emri.</summary>

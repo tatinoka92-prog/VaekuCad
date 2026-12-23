@@ -11,6 +11,7 @@ using Vk.Preview;
 //   vk-preview soletat <dalja>                    soletë pa trarë mbi kolona (PERDHE) dhe soletë transferuese 80 cm (KATI 1)
 //   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
+//   vk-preview redaktori <dalja>                  paleta "Armimi live" (kolonë, tra, mur, soletë, themel; auto dhe me dorë)
 //   vk-preview <vk_cad.json> [--midas <raw>] <dalja>
 //   vk-preview --midas <raw> <dalja>
 var argv = args.ToList();
@@ -35,6 +36,8 @@ string outDir = argv[^1];
 Directory.CreateDirectory(outDir);
 var log = new List<string>();
 var rules = Urim.Default;
+
+if (argv.Count >= 2 && argv[0] == "redaktori") return EditorDemo.Run(outDir);
 
 VkProject p;
 if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : Demo.Build();

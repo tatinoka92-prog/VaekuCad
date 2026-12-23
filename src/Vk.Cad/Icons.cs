@@ -13,7 +13,7 @@ public static class Icons
 {
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
         Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Plan = "plan",
-        Check = "check", Manual = "manual", Cut = "cut", Sheet = "sheet", Format = "format",
+        Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
     static readonly Dictionary<(string, int), ImageSource> Cache = new();
@@ -120,6 +120,23 @@ public static class Icons
                 dc.DrawLine(bar, new Point(13, 4), new Point(13, 28));
                 // lapsi
                 dc.DrawGeometry(Blue, P(Ink, 0.8), Geo((18, 27), (28, 9), (31, 11), (21, 29), (17.5, 30.5)));
+                break;
+            case Edit:
+                // paleta: prerja me shufrat + rreshtat e tabelës
+                dc.DrawRectangle(Concrete, edge, new Rect(2, 4, 13, 18));
+                foreach (var (x, y) in new[] { (5.0, 7.0), (12.0, 7.0), (5.0, 19.0), (12.0, 19.0), (8.5, 7.0), (8.5, 19.0) })
+                    dc.DrawEllipse(Steel, null, new Point(x, y), 1.4, 1.4);
+                dc.DrawRectangle(null, P(Steel, 0.9), new Rect(3.5, 5.5, 10, 15));
+                dc.DrawRectangle(Brushes.White, P(Ink, 0.8), new Rect(17, 4, 13, 18));
+                for (double y = 8; y < 21; y += 4) dc.DrawLine(P(Ink, 0.8), new Point(19, y), new Point(28, y));
+                dc.DrawEllipse(Ok, null, new Point(24, 26), 4, 4);
+                dc.DrawGeometry(null, P(Brushes.White, 1.2), Geo(false, (22, 26), (23.6, 27.6), (26.4, 24.4)));
+                break;
+            case DrawBar:
+                // shufra e vizatuar me dorë (polilinjë me kthesa) + lapsi
+                dc.DrawGeometry(null, P(Steel, 2.6), Geo(false, (3, 10), (3, 24), (24, 24), (24, 16)));
+                dc.DrawGeometry(Blue, P(Ink, 0.8), Geo((14, 18), (26, 3), (29, 5), (17, 20), (13.5, 21.5)));
+                Txt(dc, "Ø", 9, 14, 9, Ink);
                 break;
             case Cut:
                 dc.DrawLine(P(Steel, 3), new Point(2, 12), new Point(30, 12));

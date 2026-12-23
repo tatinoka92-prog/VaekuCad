@@ -56,30 +56,43 @@ public sealed class ElementCheck
 /// </summary>
 public static class Checker
 {
-    public static List<ElementCheck> Run(VkProject p, Urim r)
+    /// <summary>Kontrolli; <paramref name="only"/> = vetëm një kategori, <paramref name="ids"/> = vetëm këto elemente (redaktori live).</summary>
+    public static List<ElementCheck> Run(VkProject p, Urim r, Cat? only = null, ISet<string>? ids = null)
     {
         r = r.For(p.Info);
         PileDesign.Normalize(p);
-        bool footings = p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e));
+        bool Want(Cat c) => only is null || only == c;
+        bool footings = Want(Cat.Foundation) && p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e));
         var (pads, strips) = footings ? Footings.Run(p, r) : (new List<FootingDesign>(), new List<FootingDesign>());
         var res = new List<ElementCheck>();
-        var stacks = Columns.Stacks(p, r);
-        if (stacks.Count > 0) Columns.Group(stacks);
-        foreach (var s in stacks)
-            for (int i = 0; i < s.Storeys.Count; i++)
-                res.Add(Column(p, s, i, r));
+        if (Want(Cat.Column))
+        {
+            var stacks = Columns.Stacks(p, r);
+            if (stacks.Count > 0) Columns.Group(stacks);
+            foreach (var s in stacks)
+                for (int i = 0; i < s.Storeys.Count; i++)
+                    if (ids is null || ids.Contains(s.Storeys[i].Col.Id)) res.Add(Column(p, s, i, r));
+        }
         // trarët: për çdo hapësirë të linjës (copat kalojnë nga një element te tjetri); të pjerrëtit si element
-        var lines = Beams.Lines(p);
-        if (lines.Count > 0) Beams.Group(lines);
-        foreach (var ln in lines)
-            foreach (var sp in ln.Spans) res.Add(BeamSpan(p, ln, sp, r));
-        foreach (var b in p.Of(Cat.Beam).Where(b => !lines.Any(l => l.Elements.Contains(b)))) res.Add(Beam(p, b, r));
-        foreach (var w in p.Of(Cat.Wall)) res.Add(Wall(p, w, r));
-        foreach (var e in p.Of(Cat.Slab)) res.Add(Panel(p, e, r, false));
-        foreach (var e in p.Of(Cat.Foundation).Where(e => !PileDesign.IsPile(e) && !PileDesign.IsCap(e) && !Footings.IsPad(e) && !Footings.IsStrip(e)))
-            res.Add(Panel(p, e, r, true));
-        if (p.Elements.Any(PileDesign.IsPile)) res.AddRange(Piles(p, r));
-        res.AddRange(FootingChecks(p, r, pads.Concat(strips)));
+        if (Want(Cat.Beam))
+        {
+            var lines = Beams.Lines(p);
+            if (lines.Count > 0) Beams.Group(lines);
+            foreach (var ln in lines)
+                foreach (var sp in ln.Spans)
+                    if (ids is null || ids.Contains(sp.El.Id)) res.Add(BeamSpan(p, ln, sp, r));
+            foreach (var b in p.Of(Cat.Beam).Where(b => !lines.Any(l => l.Elements.Contains(b)) && (ids is null || ids.Contains(b.Id)))) res.Add(Beam(p, b, r));
+        }
+        bool In(Element e) => ids is null || ids.Contains(e.Id);
+        if (Want(Cat.Wall)) foreach (var w in p.Of(Cat.Wall).Where(In)) res.Add(Wall(p, w, r));
+        if (Want(Cat.Slab)) foreach (var e in p.Of(Cat.Slab).Where(In)) res.Add(Panel(p, e, r, false));
+        if (Want(Cat.Foundation))
+        {
+            foreach (var e in p.Of(Cat.Foundation).Where(e => In(e) && !PileDesign.IsPile(e) && !PileDesign.IsCap(e) && !Footings.IsPad(e) && !Footings.IsStrip(e)))
+                res.Add(Panel(p, e, r, true));
+            if (p.Elements.Any(PileDesign.IsPile)) res.AddRange(Piles(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
+            res.AddRange(FootingChecks(p, r, pads.Concat(strips)).Where(c => ids is null || c.Ids.Any(ids.Contains)));
+        }
         return res;
     }
 
@@ -143,6 +156,17 @@ public static class Checker
                              : $"Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)} u, Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} v" + (fd.TopDia > 0 ? $", sipër Ø{fd.TopDia:0}" : ""),
                 };
                 ec.Ids.Add(id);
+                ec.AsReq = fd.IsStrip ? fd.AsReqV : Math.Max(fd.AsReqU, fd.AsReqV);
+                if (!fd.IsStrip && fd.AsReqU > 0)
+                {
+                    double pu = Urim.Area(fd.DiaU) * 1000 / fd.SU;
+                    ec.Lines.Add(new("As poshtë u", "EC2 9.8.2.1 / 9.3.1.1", $"{pu:0} mm²/m", $"≥ {fd.AsReqU:0} mm²/m", pu >= fd.AsReqU - 1, $"duhen {fd.AsReqU:0} mm²/m"));
+                }
+                if (fd.AsReqV > 0)
+                {
+                    double pv = Urim.Area(fd.DiaV) * 1000 / fd.SV;
+                    ec.Lines.Add(new(fd.IsStrip ? "As tërthore" : "As poshtë v", "EC2 9.8.2.1 / 9.3.1.1", $"{pv:0} mm²/m", $"≥ {fd.AsReqV:0} mm²/m", pv >= fd.AsReqV - 1, $"duhen {fd.AsReqV:0} mm²/m"));
+                }
                 ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaSls:0} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat"));
                 ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.F(fd.VRatio, "0.00"), "≤ 1.00", fd.VRatio <= 1, "rrit h"));
                 if (!fd.IsStrip)
@@ -152,7 +176,7 @@ public static class Checker
                                      fd.StarterAvail >= fd.StarterLb - 0.5, "rrit h"));
                 }
                 if (fd.Fail && ec.Lines.All(l => l.Ok))
-                    ec.Lines.Add(new("Përkulja", "EC2 9.8.2", "jo", "po", false, string.Join("; ", fd.Warnings)));
+                    ec.Lines.Add(new("Paralajmërime", "EC2 9.8.2", $"{fd.Warnings.Count}", "0", false, string.Join("; ", fd.Warnings)));
                 yield return ec;
             }
     }

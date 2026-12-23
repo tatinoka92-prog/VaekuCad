@@ -18,6 +18,8 @@ public static class ColumnDetailer
     /// <summary>EC2 9.5.3 / ACI: zhvendosja maksimale e faqes që kalohet me kthesë (mm).</summary>
     public const double MaxCrankOffset = 75;
 
+    public const string Kind = "kolonë";
+
     public static int Run(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
         int done = 0;
@@ -85,6 +87,16 @@ public static class ColumnDetailer
             // origjina sipas katit ku është hekuri (edhe ankerat dhe copat që shtohen te kati sipër)
             for (int i = 0; i < n; i++)
                 foreach (var x in s.Storeys[i].Col.Rebar.Where(x => x.Origin.Length == 0)) x.Origin = specs[i] is null ? "auto" : "dore";
+            // zgjedhjet për redaktorin live (me formatin e VKHEKUR; stafat i lexon redaktori nga zonat e vendosura)
+            for (int i = 0; i < n; i++)
+            {
+                var st = s.Storeys[i];
+                var ch = new Dictionary<string, string>
+                {
+                    ["gjatësor"] = bars[i].Grid is { } gb ? $"{gb.Nx}x{gb.Ny}Ø{gb.Dia}" : $"{bars[i].Count}Ø{bars[i].Dia}",
+                };
+                p.Chosen[Kind + ":" + st.Col.Id] = ch;
+            }
             done++;
         }
         return done;

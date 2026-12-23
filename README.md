@@ -89,6 +89,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
+| `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
 | `get_rules` / `set_rules` | lexon / ndryshon `vk_rregullat.json` dhe riarmon projektin |
 | `run_command` | dërgon një komandë AutoCAD-it (p.sh. `_.ZOOM _E`) |
 | `read_log` | rreshtat e fundit të `%LOCALAPPDATA%\VAEKU\VaekuCad.log` |
@@ -158,6 +159,10 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Ikona | Komanda | Çfarë bën |
 |---|---|---|
 | Kontrollo | `VKKONTROLLO` | Kontrollon të gjitha elementet, shkruan `kontrolli.txt` dhe `kontrolli.csv` dhe hap paletën |
+| Armimi live | `VKEDITO` | Hap paletën "Armimi live" për elementin e zgjedhur (shih më poshtë) |
+| — | `VKEDITOLIVE` | Ndiz/fik hapjen e paletës me një klikim mbi elementin (si parazgjedhje: ndezur) |
+| Vizato hekur | `VKHEKURVIZ` | Vizaton vetë një hekur me PLINE dhe pluginu e njeh si hekur (shih më poshtë) |
+| — | `VKHEKURVIZPASTRO` | Heq nga lista hekurat me dorë që i ke fshirë nga vizatimi |
 | Hekur me dorë | `VKHEKUR` | Fut hekurin e një kolone (shih më poshtë) |
 
 **Paneli "Prodhimi"**
@@ -402,6 +407,37 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
   - Provë: `vk-preview soletat`.
 - **Katalogu i armimit të soletave**, me rregullat R1–R62 dhe çfarë zbaton plugin-i: `docs/SOLETAT_ARMIMI.md`.
 
+## Armimi live (`VKEDITO`): kliko elementin dhe ndrysho hekurin
+
+Pluginu i bën gjërat automatikisht; kur do të ndërhysh vetë, kliko një element në çdo fletë ose plan (kolonë, tra, mur, soletë, themel). Djathtas hapet paleta **"VAEKU – Armimi live"**:
+
+- **Koka**: elementi, kati, seksioni dhe vendimi **KALON / NUK KALON (n/m kontrolle)** me ngjyrë.
+- **ARMIMI**: fushat e elementit me vlerën e pluginit; ajo që ndryshon ti shënohet "me dorë".
+
+| Elementi | Fushat |
+|---|---|
+| Kolona | hekuri gjatësor (`4x4Ø20`, `12Ø20`), stafat Ø / kritike / mes, shtrirja: vetëm ky kat / të gjitha katet |
+| Trau | sipër i vazhdueshëm, Ø e shtesave, shtesat te çdo aks (numri), poshtë Ø, poshtë për çdo hapësirë, stafat; shtrirja: ky element / i gjithë tipi |
+| Muri | vertikalet dhe horizontalet e trupit (Ø/hapi), elementet skajore Ø, stafat e skajeve |
+| Soleta | rrjeta e poshtme X/Y, rrjeta e sipërme X/Y (Ø/hapi) |
+| Themeli | rrjeta e poshtme në dy drejtime, rrjeta e sipërme; shiriti: tërthore dhe gjatësore; shtrirja: ky themel / i gjithë tipi |
+
+- **PRERJA (live)**: prerja e elementit rivizatohet pas çdo ndryshimi (0.35 s pas shkrimit).
+- **KONTROLLET (EC2 / EC8 / MIDAS)**: çdo kontroll me ✓/✗ dhe çfarë duhet bërë kur nuk kalon. Te trau: të gjitha kontrollet e hapësirës së klikuar dhe vetëm ato që nuk kalojnë te hapësirat e tjera.
+- **Zbato dhe rivizato**: ruan te `vk_manual.json`, riarmon projektin dhe rivizaton fletët e asaj kategorie që janë në vizatim. **Rikthe automatikun** heq ndryshimet e elementit.
+
+Fletët dhe planet e pluginit i mbajnë shenjat e elementeve (`kolonë:id`, `tra:id`…) në XData, ndaj klikimi njeh elementin edhe pas rivizatimit. Me `VKEDITOLIVE` fiket hapja me një klikim; `VKEDITO` e hap gjithmonë.
+
+Provë pa AutoCAD: `vk-preview redaktori dalja/` jep 10 panele (kolona automatike / me dorë / me pak hekur, trau që kalon dhe që nuk kalon, muri, soleta, themeli, trau me hekura të vizatuar me dorë dhe tabela e tyre).
+
+## Hekurat e vizatuar me dorë (`VKHEKURVIZ`)
+
+1. Vizato hekurin me `PLINE` (ose `LINE`) mbi pamjen ose prerjen e pluginit: drejt, L, U, me kthesë, ose stafë e mbyllur (`Close`).
+2. `VKHEKURVIZ` dhe zgjidh vijat. Pluginu gjen entitetin e vet më afër dhe merr prej tij **elementin dhe shkallën** e pamjes (kur nuk gjen, pyet shkallën).
+3. Jep Ø, sasinë (`4` = 4 shufra; `/20` = hap 20 cm, pastaj kliko gjatësinë ku shpërndahen) dhe një shënim opsional.
+
+Pluginu nxjerr brinjët, kthimet, gjatësinë e prerjes (lart në 5 cm, stafat me dy grepa 135°), kodin e formës BS 8666 (00, 11, 21, 26, 51, 99) dhe peshën. Vija bëhet shufër VK me etiketën `(101) 2Ø16 L=315`, pozicionet me dorë numërohen 101, 102… për çdo fletë, dhe del tabela **"HEKURAT E VIZATUAR ME DORË"** me përmbledhjen poshtë fletës. Hekurat ruhen te `vk_manual.json` (`drawn`), dalin te paleta e elementit dhe hyjnë në planin e prerjes nga shufrat 12 m (`VKPRERJA`). Kur fshin një hekur të tillë, `VKHEKURVIZPASTRO` e heq edhe nga lista.
+
 ## Hekuri me dorë (`VKHEKUR`)
 
 1. Zgjidh kolonën. Mund të japësh markën (`K1`), aksin (`B/3`) ose `*`.
@@ -530,6 +566,7 @@ dotnet run --project src/Vk.Preview -- radieri dalja/                   # 10 kat
 dotnet run --project src/Vk.Preview -- pilotat dalja/                   # 7 kate mbi 15 koka me 1/2/3/4/6 pilota Ø60/Ø80: kafazët dhe kokat (K-TH)
 dotnet run --project src/Vk.Preview -- themelet dalja/                  # 5 kate mbi themele të veçuara, të përbashkët, ekscentrikë me tra balancues, shirita nën mure (K-TH, K-B)
 dotnet run --project src/Vk.Preview -- organike dalja/                  # plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
+dotnet run --project src/Vk.Preview -- redaktori dalja/                 # paleta "Armimi live": kolona, trau, muri, soleta, themeli dhe hekurat e vizatuar me dorë
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```
@@ -545,4 +582,4 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: vijnë nga Revit-i dhe dalin në planet. Mbetet armimi dhe fleta e shkallës (K-SH).
 - Planet: provë në AutoCAD dhe me një model të vërtetë nga Revit-i (shkallët dhe akset harkore në eksport).
-- Hekuri me dorë për trarë, mure dhe soleta. Tani pranohet vetëm për kolonat (trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen).
+- Armimi live dhe hekurat e vizatuar me dorë: provë në AutoCAD (paleta WPF dhe klikimi janë vetëm të përpiluar këtu). Trarët me hekur nga Revit nuk riarmohen, vetëm kontrollohen.

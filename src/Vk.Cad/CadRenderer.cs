@@ -94,8 +94,13 @@ public sealed class CadRenderer
             }
             h.EvaluateHatch(true);
         }
-        e.XData = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, CadStyles.RegApp),
-                                   new TypedValue((int)DxfCode.ExtendedDataAsciiString, tag));
+        // kodi i fletës; shenja e elementit (redaktori live) si vlerë e dytë kur ka
+        e.XData = it.Ref is { Length: > 0 } rf
+            ? new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, CadStyles.RegApp),
+                               new TypedValue((int)DxfCode.ExtendedDataAsciiString, tag),
+                               new TypedValue((int)DxfCode.ExtendedDataAsciiString, rf.Length > 250 ? rf[..250] : rf))
+            : new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, CadStyles.RegApp),
+                               new TypedValue((int)DxfCode.ExtendedDataAsciiString, tag));
         if (e is DBText t && (t.HorizontalMode != TextHorizontalMode.TextLeft || t.VerticalMode != TextVerticalMode.TextBase))
             t.AdjustAlignment(_db);
         return true;
@@ -160,6 +165,24 @@ public sealed class CadRenderer
 
         }
         return null;
+    }
+
+    /// <summary>Shenja e elementit (p.sh. "kolonë:C12@20") e shkruar te entiteti; null kur s'ka.</summary>
+    public static string? RefOf(Entity e)
+    {
+        using var xd = e.GetXDataForApplication(CadStyles.RegApp);
+        if (xd is null) return null;
+        var v = xd.AsArray();
+        return v.Length > 2 && v[2].Value is string r && r.Contains(':') ? r : null;
+    }
+
+    /// <summary>Kodi i fletës (vlera e parë e XData) ose null.</summary>
+    public static string? SheetOf(Entity e)
+    {
+        using var xd = e.GetXDataForApplication(CadStyles.RegApp);
+        if (xd is null) return null;
+        var v = xd.AsArray();
+        return v.Length > 1 && v[1].Value is string t ? t : null;
     }
 
     /// <summary>Fshin entitetet e VAEKU në hapësirë, kodi i të cilave fillon me prefiksin.</summary>

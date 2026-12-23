@@ -156,7 +156,7 @@ public static class FootingSheet
     }
 
     /// <summary>Vijat e prerjeve: a-a përgjatë u, b-b përgjatë v, nëpër kolonë (pak larg aksit që shenja të mos bjerë mbi të).</summary>
-    static (double A, double B) CutLines(FootingDesign fd)
+    internal static (double A, double B) CutLines(FootingDesign fd)
     {
         if (fd.Columns.Count == 0) return (0, 0);
         var cb = Geo.BoundsOf(fd.Columns[0]);
@@ -187,9 +187,9 @@ public static class FootingSheet
     }
 
     /// <summary>Plani i themelit 1:25: konturi, kolona, rrjeta e poshtme, akset, trarët lidhës, kuotat dhe prerjet.</summary>
-    static Drawing Plan(VkProject p, FootingDesign fd, Urim r, int sc, Dictionary<string, string> tieMark, bool sym)
+    internal static Drawing Plan(VkProject p, FootingDesign fd, Urim r, int sc, Dictionary<string, string> tieMark, bool sym)
     {
-        var d = new Drawing("plani i themelit");
+        var d = new Drawing("plani i themelit") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         P2 M(P2 q) => q * k;
         var o = fd.Outline.Select(M).ToList();
@@ -334,9 +334,9 @@ public static class FootingSheet
     /// Prerja e themelit 1:25 përgjatë u (a-a) ose v (b-b) në largësinë <paramref name="at"/>: betoni, betoni i varfër, toka,
     /// kolona me fitilat dhe stafat, trarët lidhës që dalin në këtë drejtim, U poshtë/sipër, shufrat tërthore (pika).
     /// </summary>
-    static Drawing Section(FootingDesign fd, Urim r, bool alongU, double at, int sc, Dictionary<string, string> tieMark, bool sym)
+    internal static Drawing Section(FootingDesign fd, Urim r, bool alongU, double at, int sc, Dictionary<string, string> tieMark, bool sym)
     {
-        var d = new Drawing("prerja e themelit");
+        var d = new Drawing("prerja e themelit") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         var dir = alongU ? new P2(1, 0) : new P2(0, 1);
         var other = alongU ? new P2(0, 1) : new P2(1, 0);
@@ -470,9 +470,9 @@ public static class FootingSheet
     }
 
     /// <summary>Prerja tip e shiritit 1:20: betoni, betoni i varfër, muri me fitilat, U tërthore, gjatësoret, kuotat.</summary>
-    static Drawing StripSection(FootingDesign fd, Urim r, int sc)
+    internal static Drawing StripSection(FootingDesign fd, Urim r, int sc)
     {
-        var d = new Drawing("prerja e shiritit");
+        var d = new Drawing("prerja e shiritit") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         var bb = fd.Bounds;
         double v0 = bb.MinY, v1 = bb.MaxY, zT = fd.ZTop, zB = zT - fd.H, c = fd.Cover;

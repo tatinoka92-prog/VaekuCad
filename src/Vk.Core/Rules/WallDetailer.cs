@@ -154,6 +154,11 @@ public sealed class WallPlan
 public static class WallDetailer
 {
     public const string Tag = "VKW:";
+    /// <summary>Lloji i ndryshimeve me dorë në vk_manual.json.</summary>
+    public const string Kind = "mur";
+
+    /// <summary>Çelësi i qëndrueshëm i murit për ndryshimet me dorë: id e elementit të katit më të ulët.</summary>
+    public static string Key(WallStack s) => s.Storeys.SelectMany(st => st.Els).FirstOrDefault()?.Id ?? s.Id;
 
     public static Walls.Result Run(VkProject p, Urim r, List<string> log)
     {
@@ -247,6 +252,26 @@ public static class WallDetailer
             pl.SNorm = WallDesign.HoopNormal(pl.De, t, r);
         }
         else foreach (var L in pl.Levels) Layout(L, pl, r);
+        // ndryshimet me dorë (redaktori live): trupi, horizontalet, skajet dhe stafat e tyre; kontrolli i gjykon
+        var mv = p.Manual.Get(Kind, Key(s));
+        if (mv.Count > 0)
+        {
+            if (ManualValues.Mesh(mv, "vertikale") is { } vv) { pl.DvIn = pl.DvOut = vv.D; pl.Sv = vv.S; }
+            if (ManualValues.Mesh(mv, "horizontale") is { } hh) { pl.Dh = hh.D; pl.Sh = hh.S; }
+            if (ManualValues.Dia(mv, "skajet Ø") is { } de) pl.De = de;
+            if (ManualValues.Stirrups(mv, "stafat") is { } st) { pl.Dst = st.Dia; pl.SCrit = st.SCrit; pl.SNorm = st.SNormal; }
+            foreach (var L in pl.Levels) { L.Zones.Clear(); L.Us.Clear(); Layout(L, pl, r); }
+        }
+        var ch = new Dictionary<string, string>
+        {
+            ["vertikale"] = $"Ø{pl.DvIn}/{Num.F(pl.Sv / 10, "0.#")}", ["horizontale"] = $"Ø{pl.Dh}/{Num.F(pl.Sh / 10, "0.#")}",
+        };
+        if (pl.Seismic)
+        {
+            ch["skajet Ø"] = $"Ø{pl.De}";
+            ch["stafat"] = $"Ø{pl.Dst}/{Num.F(pl.SCrit / 10, "0.#")}/{Num.F(pl.SNorm / 10, "0.#")}";
+        }
+        p.Chosen[Kind + ":" + Key(s)] = ch;
         return pl;
     }
 

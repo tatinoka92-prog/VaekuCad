@@ -64,7 +64,12 @@ public static class PlanSheet
     /// OnSlab = kolonë që fillon mbi soletë pa vazhdim poshtë (e transferuar: soleta e mban); N = forca aksiale e katit (kN).
     /// </summary>
     public sealed record CutEl(List<P2> Poly, bool Column, string Mark, string Size, P2 C, bool Core, string Asm, bool Basement, bool Below = false,
-                               bool OnSlab = false, double N = 0, ColHead? Head = null);
+                               bool OnSlab = false, double N = 0, ColHead? Head = null)
+    {
+        /// <summary>Id e elementit (kolona e katit ose muri) për redaktorin live.</summary>
+        public string Id { get; init; } = "";
+        public string Ref => Id.Length == 0 ? "" : (Column ? "kolonë:" : "mur:") + Id;
+    }
     /// <summary>
     /// Koka e kolonës nën soletë (soleta pa trarë): kapiteli (konturi sipër, lartësia hH) dhe/ose pllaka e trashësimit
     /// (konturi, trashësia shtesë hD nën soletë); Col = prerja e kolonës poshtë soletës; Tag = "KP1"… (tipi i kokës).
@@ -88,7 +93,20 @@ public static class PlanSheet
             }
         }
     }
-    public sealed record BeamEl(List<P2> Poly, P2 Mid, P2 U, double W, double Ln, string Label, string Size);
+    public sealed record BeamEl(List<P2> Poly, P2 Mid, P2 U, double W, double Ln, string Label, string Size)
+    {
+        /// <summary>Id e elementit të hapësirës për redaktorin live.</summary>
+        public string Id { get; init; } = "";
+    }
+
+    /// <summary>Shenja e redaktorit live për një soletë/themel të planit (bosh kur nuk redaktohet).</summary>
+    public static string RefOf(SlabEl s) => s.Id.Length == 0 ? "" : s.Kind switch
+    {
+        SlabKind.Footing => "themel:" + s.Id,
+        SlabKind.Cap or SlabKind.Pit or SlabKind.JoistCross or SlabKind.JoistOne or SlabKind.HollowCore => "",
+        _ => "soletë:" + s.Id,
+    };
+    static string? NullIfEmpty(string s) => s.Length == 0 ? null : s;
     /// <summary>Soleta në plan; te rampa ZLow = kuota e skajit të poshtëm dhe Down = drejtimi i zbritjes.</summary>
     public sealed record SlabEl(List<P2> Outer, List<List<P2>> Holes, double Z, double H, SlabKind Kind, string Mark, string Type,
                                 double ZLow = double.NaN, P2 Down = default, string Id = "", double Wall = 0);
@@ -202,7 +220,7 @@ public static class PlanSheet
                     if (capPoly is not null || dropPoly is not null) head = new ColHead(cap, capPoly, dropPoly, G(colLoc), s.Global(c0.X, c0.Y, z).XY);
                 }
                 fl.Cuts.Add(new CutEl(poly, true, s.Mark.Length > 0 ? s.Mark : "K", size, Geo.BoundsOf(poly).Center, false, "", false, !above,
-                                      onSlab, st.Col.Req?.NEd ?? 0, head));
+                                      onSlab, st.Col.Req?.NEd ?? 0, head) { Id = st.Col.Id });
             }
 
             // muret: dyert dhe dritaret që pret prerja (1 m mbi soletë) lënë boshllëk
@@ -239,7 +257,8 @@ public static class PlanSheet
                     {
                         var poly = new List<P2> { s.At(a, st.Off - st.T / 2), s.At(b, st.Off - st.T / 2), s.At(b, st.Off + st.T / 2), s.At(a, st.Off + st.T / 2) };
                         fl.Cuts.Add(new CutEl(poly, false, s.Mark, Num.Cm(st.T), s.At((st.U0 + st.U1) / 2, st.Off),
-                                              s.Kind == WallKind.Core, asm?.Mark ?? "", s.Kind == WallKind.Basement, !above));
+                                              s.Kind == WallKind.Core, asm?.Mark ?? "", s.Kind == WallKind.Basement, !above)
+                                    { Id = s.Storeys.SelectMany(x => x.Els).FirstOrDefault()?.Id ?? "" });
                     }
                 }
 
@@ -251,7 +270,7 @@ public static class PlanSheet
                     var a = ln.A + ln.U * sp.S0; var b = ln.A + ln.U * sp.S1; var n = ln.V * h;
                     var poly = new List<P2> { a - n, b - n, b + n, a + n };
                     string size = $"{Num.Cm(sp.B)}x{Num.Cm(sp.H)}";
-                    fl.Beams.Add(new BeamEl(poly, ln.A + ln.U * sp.Mid, ln.U, sp.B, sp.Ln, sp.Label(ln.Mark.Length > 0 ? ln.Mark : "T"), size));
+                    fl.Beams.Add(new BeamEl(poly, ln.A + ln.U * sp.Mid, ln.U, sp.B, sp.Ln, sp.Label(ln.Mark.Length > 0 ? ln.Mark : "T"), size) { Id = sp.El.Id });
                 }
 
             // soletat dhe radieri që i takojnë këtij plani (shih Owner): në kuotë, të ulura/ngritura ≤ 60 cm, rampat, pishinat
@@ -491,20 +510,20 @@ public static class PlanSheet
         // (akset futen pas mbushjeve, që etiketat me sfond të bardhë t'i mbulojnë)
         foreach (var s in fl.Slabs.OrderBy(s => s.Kind is SlabKind.Other or SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit ? 1 : 0))
             d.Add(new Hatch(Ms(s.Outer), s.Kind switch { SlabKind.Other or SlabKind.Ramp or SlabKind.Pit => Layers.PlanSlabOther, SlabKind.Pool => Layers.PlanPool, _ => Layers.PlanSlab })
-                  { Holes = s.Holes.Select(h => (IReadOnlyList<P2>)Ms(h)).ToList() });
-        foreach (var t in fl.Stairs) d.Add(new Hatch(Ms(t.Poly), Layers.PlanSlabOther));
-        foreach (var b in fl.Beams) d.Add(new Hatch(Ms(b.Poly), Layers.PlanBeam));
+                  { Holes = s.Holes.Select(h => (IReadOnlyList<P2>)Ms(h)).ToList(), Ref = NullIfEmpty(RefOf(s)) });
+        foreach (var t in fl.Stairs) d.Add(new Hatch(Ms(t.Poly), Layers.PlanSlabOther) { Ref = t.Mark.Length > 0 ? "shkallë:" + t.Mark : null });
+        foreach (var b in fl.Beams) d.Add(new Hatch(Ms(b.Poly), Layers.PlanBeam) { Ref = b.Id.Length > 0 ? "tra:" + b.Id : null });
         // elementet nën soletë (mbarojnë këtu) si trarët; ato pa soletë sipër shihen nga lart
         bool Covered(CutEl c) => fl.Slabs.Any(x => x.Kind is not (SlabKind.Other or SlabKind.Pool or SlabKind.Ramp or SlabKind.Pit)
                                                   && Geo.Inside(x.Outer, Geo.Centroid(c.Poly)) && !x.Holes.Any(h => Geo.Inside(h, Geo.Centroid(c.Poly))));
         bool Shown(CutEl c) => !c.Below || !Covered(c);
-        foreach (var c in fl.Cuts) d.Add(new Hatch(Ms(c.Poly), c.Below ? Layers.PlanBeam : Layers.PlanCut));
+        foreach (var c in fl.Cuts) d.Add(new Hatch(Ms(c.Poly), c.Below ? Layers.PlanBeam : Layers.PlanCut) { Ref = NullIfEmpty(c.Ref) });
         int gridAt = d.Items.Count;
 
         // ---- 2. vijat: konturi i soletave dhe hapjet, trarët me vijë të ndërprerë, konturi i bashkuar i elementeve të prera ----
         foreach (var s in fl.Slabs)
         {
-            d.Add(new PLine(Ms(s.Outer), true, Layers.PlanEdge));
+            d.Add(new PLine(Ms(s.Outer), true, Layers.PlanEdge) { Ref = NullIfEmpty(RefOf(s)) });
             foreach (var h in s.Holes) d.Add(new PLine(Ms(h), true, Layers.PlanEdge));
             // gropa: blloku nën radier (muret e gropës) me vijë të ndërprerë
             if (s.Kind == SlabKind.Pit && s.Wall > 0)

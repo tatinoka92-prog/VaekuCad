@@ -19,6 +19,15 @@ public sealed class VkProject
 
     public IEnumerable<Element> Of(Cat c) => Elements.Where(e => e.Cat == c);
 
+    /// <summary>Ndryshimet me dorë të inxhinierit (vk_manual.json): projektuesit i respektojnë kur armojnë.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Rules.ManualFile Manual { get; set; } = new();
+
+    /// <summary>
+    /// Zgjedhjet e fundit të projektuesve për çdo element ("tra:id", "mur:id", "soletë:id", "themel:id"), me çelësat dhe formatin e
+    /// ndryshimeve me dorë ("sipër" = "3Ø16", "stafat" = "Ø8/10/20"…): redaktori live i tregon si vlerat aktuale.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Dictionary<string, Dictionary<string, string>> Chosen { get; } = new();
+
     /// <summary>Niveli më i afërt me kuotën z (brenda tolerancës), përndryshe null.</summary>
     public Level? LevelAt(double z, double tol = 60) =>
         Levels.Where(l => Math.Abs(l.Elev - z) <= tol).OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault();

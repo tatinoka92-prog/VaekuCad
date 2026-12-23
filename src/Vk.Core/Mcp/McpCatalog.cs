@@ -132,6 +132,17 @@ public static class McpCatalog
                         ("level", "string", "Storey name (e.g. KATI 1) or * for all (default *)."),
                         ("longitudinal", "string", "Longitudinal bars: 12Ø20, 12d20 or 4x3d20."),
                         ("stirrups", "string", "Stirrups: 8/10/15 = Ø8 at 10 cm in critical zones, 15 cm in the middle.") }, new[] { "target" })),
+        new Tool("edit_rebar",
+            "Live reinforcement editor (the same as clicking an element in AutoCAD): element is a reference 'kind:id' with kind kolonë | tra | " +
+            "mur | soletë | themel and id the Revit/MIDAS element id (columns: the storey's column element). Without values it returns the " +
+            "fields (key, plugin value, current value), the EC2/EC8/MIDAS checks and the verdict. values = {key: value} recalculates live " +
+            "(e.g. {\"gjatësor\":\"4x4Ø20\",\"stafat\":\"Ø8/10/15\"}, beams {\"sipër\":\"2Ø16\",\"poshtë 1\":\"4\",\"stafat\":\"Ø10/10/20\"}, " +
+            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, footings {\"poshtë u\":\"Ø14/15\"}); an empty value returns that " +
+            "field to the plugin. apply=true saves to vk_manual.json and redraws that category's sheets; reset=true removes the element's overrides.",
+            Obj(new[] { ("element", "string", "Element reference kind:id, e.g. kolonë:C12, tra:B7, mur:W3, soletë:S1, themel:F2."),
+                        ("values", "object", "Field values to try (keys as returned without values)."),
+                        ("apply", "boolean", "Save the values and redraw the sheets (default false = only try)."),
+                        ("reset", "boolean", "Remove the element's manual overrides (back to the plugin).") }, new[] { "element" })),
         new Tool("get_rules", "Current reinforcement rules (Urim's settings: concrete, steel, ductility class, covers, diameters…) as JSON.",
             Obj(), true),
         new Tool("set_rules",

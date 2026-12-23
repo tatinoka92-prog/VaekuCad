@@ -32,6 +32,7 @@ public sealed class VkPlugin : IExtensionApplication
         try { McpBridge.Start(); } catch (System.Exception ex) { VkLog.Write("MCP", ex); }
         try { ClaudeLight.Start(); } catch (System.Exception ex) { VkLog.Write("DRITA", ex); }
         CheckPalette.OnOpen = Commands.ZoomToElement;
+        try { LiveEdit.Start(); } catch (System.Exception ex) { VkLog.Write("REDAKTORI", ex); }
         var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
         ed?.WriteMessage("\nVAEKU Armimi u ngarkua – skeda \"VAEKU Armimi\" në ribbon. Komandat: VKNDIHME.\n");
     }
@@ -108,6 +109,10 @@ public sealed class Commands
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
             "\n  VKKONTROLLO  kontrolli i të gjitha elementeve: KALON / NUK KALON / PA ARMIM + sa mungon" +
             "\n  VKHEKUR      fut vetë hekurin e një kolone (12Ø20, 4x3Ø20, Ø8/10/15); pluginu e kontrollon" +
+            "\n  VKEDITO      armimi live: kliko kolonë/tra/mur/soletë/themel → paleta me hekurin, stafat, kontrollet dhe prerjen" +
+            "\n  VKEDITOLIVE  ndiz/fik hapjen e paletës me një klikim mbi elementin" +
+            "\n  VKHEKURVIZ   vizato vetë një hekur (PLINE) dhe zgjidhe: pluginu e njeh (Ø, sasia, forma, L, tabela, prerja 12 m)" +
+            "\n  VKHEKURVIZPASTRO  heq nga lista hekurat me dorë që i ke fshirë nga vizatimi" +
             "\n  VKPRERJA     plani i prerjes nga shufrat 12 m (firo minimale), fleta K-PR-01" +
             "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
             "\n  VKSTIL / VKINFO / VKRIBBON\n");

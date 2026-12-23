@@ -50,6 +50,8 @@ public static class Pipeline
     /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit: trarët, kolonat dhe muret.</summary>
     public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
+        if (manual is not null) p.Manual = manual;
+        manual = p.Manual;
         PileDesign.Normalize(p);
         r = r.For(p.Info);
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve
@@ -168,7 +170,8 @@ public static class Pipeline
         PileDesign.Normalize(p);
         r = r.For(p.Info);
         var groups = Columns.Group(Columns.Stacks(p, r));
-        var plans = Cutting.Optimize(Cutting.PiecesOf(groups), r.StockLength);
+        // edhe hekurat e vizatuar me dorë (VKHEKURVIZ)
+        var plans = Cutting.Optimize(Cutting.PiecesOf(groups).Concat(Edit.DrawnBars.Pieces(p.Manual.Drawn, r)), r.StockLength);
         double kg = plans.Sum(x => x.BoughtKg), w = plans.Sum(x => x.ScrapM(1000) * Urim.KgPerM(x.Dia));
         log.Add($"Prerja: {plans.Sum(x => x.Bars)} shufra 12 m, firo e vërtetë {w:0} kg ({(kg > 0 ? 100 * w / kg : 0):0.0}%).");
         return plans;
