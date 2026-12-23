@@ -99,7 +99,7 @@ Kjo është prova e parë që bëjmë me radhë: vetëm kolonat dhe muret. Pjesa
 3. **`VKKONTROLLO`**: për kolonat dhe muret shiko KALON / NUK KALON dhe numrat e MIDAS-it (As,nev / As,vend).
 4. **`VKKOLONA`**. Për çdo fletë K-K shiko:
    - kolonat e njëjta kanë një markë (K1, K2 …) dhe akset te titulli;
-   - shufrat kat për kat: çdo shufër del rreth 1 m mbi soletë, kthesa 1:6 vetëm nën soletë kur seksioni ndryshon;
+   - shufrat kat për kat: çdo shufër del rreth 1 m mbi soletë, kthesa 1:6 vetëm te nyja (asnjë mbivendosje në mes të kolonës);
    - krehri i stafave dhe zonat (StØ8/10 te nyjet, StØ8/20 në mes);
    - prerjet (një për çdo kat ose grup katesh), skicat e stafave dhe tabela ELEMENTI;
    - detajet e nyjeve: a përputhen me pamjen (l0, 1:6, kthimi 90° te maja);

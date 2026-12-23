@@ -333,7 +333,7 @@ Si detaji i arkitravës te muret, çdo fletë K-K merr detajet e nyjeve, një p�
 
 | Detaji | Çfarë tregon | Burimi |
 |--------|--------------|--------|
-| **DETAJI I NYJËS N…** | Kolona poshtë dhe sipër soletës: shufrat e katit poshtë me kthesën **1:6** nën soletë (vetëm kur seksioni ose Ø ndryshon), shufrat e katit sipër që fillojnë në soletë dhe mbivendosja **l0** mbi të; stafat në nyje dhe zonat me hapat ("StØ8/10"); ndryshimi i seksionit (p.sh. 40x60 → 40x50). | EC2 8.7.3, 9.5.3(5), EC8 5.4.3.3 ✓ |
+| **DETAJI I NYJËS N…** | Kolona poshtë dhe sipër soletës: shufrat e katit poshtë me kthesën **1:6** te nyja (një Ø, që shufra e katit sipër të rrijë ngjitur; më e madhe kur seksioni zvogëlohet), shufrat e katit sipër që fillojnë në soletë dhe mbivendosja **l0** mbi të; stafat në nyje dhe zonat me hapat ("StØ8/10"); ndryshimi i seksionit (p.sh. 40x60 → 40x50). | EC2 8.7.3, 9.5.3(5), EC8 5.4.3.3 ✓ |
 | **DETAJI I MAJËS N…** | Kati i fundit: shufrat me kthim **90°** në soletë, me gjatësinë e këmbës. | EC2 8.4, praktikë ✓ |
 | **DETAJI I KËMBËS N…** | Themeli: këmba e shufrave në themel. Del kur ka vend; nuk jep paralajmërim. | EC2 8.4, praktikë ◦ |
 
