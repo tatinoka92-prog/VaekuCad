@@ -254,7 +254,7 @@ public static class SlabDesign
     sealed record EndInfo(SlabEnd K, P2 Face, P2 Far, P2 Tip, int Next);
     sealed record Line(double T, P2 A, P2 B, EndInfo EA, EndInfo EB);
 
-    static P2 Norm(P2 w) => w.X < -1e-9 || Math.Abs(w.X) <= 1e-9 && w.Y < 0 ? w * -1 : w;
+    static P2 Norm(P2 w) => w.Canon;
 
     public static SlabFloorDesign Floor(VkProject p, PlanSheet.Floor fl, Urim r)
     {
@@ -706,6 +706,8 @@ public static class SlabDesign
             var n = w.Perp;
             var ts = sl.Outer.Select(q => q.Dot(n)).ToList();
             double tmin = ts.Min(), tmax = ts.Max();
+            // rrezja nis 1 m para soletës (jo nga origjina: projektet larg origjinës nuk i humbin shufrat)
+            double wmin = sl.Outer.Min(q => q.Dot(w)) - 1000;
             int nb = Math.Max(1, (int)Math.Floor((tmax - tmin - 100) / sp) + 1);
             double t0 = (tmin + tmax) / 2 - (nb - 1) * sp / 2;
             var res = new List<Line>();
@@ -713,7 +715,7 @@ public static class SlabDesign
             for (int k = 0; k < nb; k++)
             {
                 double t = t0 + k * sp;
-                var o = n * t - w * 5e5;
+                var o = n * t + w * wmin;
                 // rreshti mbi një brinjë paralele (p.sh. buza e hapjes): prerjet llogariten pak më tej, që të mos dalin copa
                 double tr = t;
                 for (int g = 0; g < 5 && polys.Select(x => x.P).Concat(walls ?? new()).Any(pp => pp.Any(v => Math.Abs(v.Dot(n) - tr) < 2)); g++) tr += 3;

@@ -59,6 +59,11 @@ public static class McpCatalog
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
             Obj(("revit_json", "string", "Full path of vk_cad.json."),
                 ("midas_raw", "string", "Full path of the MIDAS raw folder."))),
+        new Tool("self_test",
+            "Self-test of the loaded project (or the demo building when none is loaded): runs reinforcement design, the checks and " +
+            "builds every sheet type (K-K, K-M, K-B, K-SP, K-S/K-TH, K-SH, K-RA, K-PI, K-ST, K-PR) on a copy without drawing anything; " +
+            "returns counts per stage and, for a failure, the exception with the Vk.Core source line. Use it first when a real model crashes.",
+            Obj()),
         new Tool("check",
             "Reinforcement check of the loaded project (pass / fail / no rebar and what is missing), with the failing EC2/EC8 lines.",
             Obj(("category", "string", "column, beam, wall, slab, foundation or all (default all)."),

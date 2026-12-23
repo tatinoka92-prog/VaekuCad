@@ -51,7 +51,7 @@ public static class VkJson
         }
         public override void Write(Utf8JsonWriter w, P2 p, JsonSerializerOptions o)
         {
-            w.WriteStartArray(); w.WriteNumberValue(Math.Round(p.X, 1)); w.WriteNumberValue(Math.Round(p.Y, 1)); w.WriteEndArray();
+            w.WriteStartArray(); w.WriteNumberValue(Math.Round(p.X, 3)); w.WriteNumberValue(Math.Round(p.Y, 3)); w.WriteEndArray();
         }
     }
 
@@ -64,7 +64,7 @@ public static class VkJson
         }
         public override void Write(Utf8JsonWriter w, P3 p, JsonSerializerOptions o)
         {
-            w.WriteStartArray(); w.WriteNumberValue(Math.Round(p.X, 1)); w.WriteNumberValue(Math.Round(p.Y, 1)); w.WriteNumberValue(Math.Round(p.Z, 1)); w.WriteEndArray();
+            w.WriteStartArray(); w.WriteNumberValue(Math.Round(p.X, 3)); w.WriteNumberValue(Math.Round(p.Y, 3)); w.WriteNumberValue(Math.Round(p.Z, 3)); w.WriteEndArray();
         }
     }
 

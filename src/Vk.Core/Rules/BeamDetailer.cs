@@ -37,8 +37,8 @@ public static class BeamDetailer
             if (ln.Rebar.Any()) { kept++; continue; }
             if (ln.Spans.Count == 0) continue;
             if (!ln.Spans.Any(s => s.Req.Known)) minimal++;
-            new Job(p, ln, r, log).Run();
-            n++;
+            if (Guard.Try(log, $"trau {ln.Where}", () => new Job(p, ln, r, log).Run())) n++;
+            else foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
         }
         foreach (var ln in lines.Where(l => l.Carried.Count > 0 && l.Rebar.Any() && l.Rebar.All(x => x.Origin == "auto")))
             Hangers(ln, p, r);

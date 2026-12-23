@@ -29,6 +29,9 @@ public static class ColumnDetailer
         foreach (var c in p.Of(Cat.Column)) c.Rebar.RemoveAll(x => x.Origin is "auto" or "dore");
         foreach (var s in Columns.Stacks(p, r))
         {
+        var had = s.Storeys.Select(st => st.Col.Rebar.Count).ToArray();
+        try
+        {
             if (s.Storeys.Any(st => st.Col.Rebar.Count > 0))
             {
                 if (manual is not null && s.Storeys.Any(st => Spec(manual, p, s, st) is not null))
@@ -98,6 +101,18 @@ public static class ColumnDetailer
                 p.Chosen[Kind + ":" + st.Col.Id] = ch;
             }
             done++;
+        }
+        catch (Exception ex)
+        {
+            // një kolonë me të dhëna të çuditshme nuk ndal armimin e të tjerave
+            // hiq vetëm atë që u shtua tani (armimi i Revit-it mbetet)
+            for (int i = 0; i < s.Storeys.Count; i++)
+            {
+                var rb = s.Storeys[i].Col.Rebar;
+                if (rb.Count > had[i]) rb.RemoveRange(had[i], rb.Count - had[i]);
+            }
+            log.Add($"GABIM te kolona {s.Storeys[0].Col.Mark} ({GridRef.Label(p, s.At)}): {ex.GetType().Name}: {ex.Message} – u kalua.");
+        }
         }
         return done;
     }

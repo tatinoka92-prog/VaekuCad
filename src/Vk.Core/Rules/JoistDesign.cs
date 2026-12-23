@@ -200,7 +200,7 @@ public static class JoistDesign
     }
 
     static string FloorSig(JoistFloor jf) =>
-        string.Join(";", jf.Panels.Select(x => $"{Math.Round(x.Box.MinX / 10)},{Math.Round(x.Box.MinY / 10)},{Math.Round(x.Box.W / 10)},{Math.Round(x.Box.H / 10)}:{x.Sig}"));
+        string.Join(";", jf.Panels.Select(x => $"{Num.K(x.Box.MinX, 10)},{Math.Round(x.Box.MinY / 10)},{Math.Round(x.Box.W / 10)},{Math.Round(x.Box.H / 10)}:{x.Sig}"));
 
     // ------------------------------------------------------------------------------------------------------------
     // gjeometria

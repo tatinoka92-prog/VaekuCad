@@ -257,7 +257,7 @@ public static class StairSheet
         {
             var a = pts[i - 1]; var c = pts[i];
             if ((c - a).Len < 2.5) { d.T(c + new P2(0.6, 0), 1.6, Num.Cm(seg[i - 1]), Layers.Text, HA.Left, VA.Middle); continue; }
-            var uu = (c - a).Unit; if (uu.X < -1e-9 || Math.Abs(uu.X) < 1e-9 && uu.Y < 0) uu = uu * -1;
+            var uu = (c - a).Unit; uu = uu.Canon;
             // brinjët nga ana e brendshme (drejt prerjes), etiketa nga ana e jashtme
             var nn = uu.Perp * (above ? -1 : 1);
             double ang = Math.Atan2(uu.Y, uu.X);

@@ -70,6 +70,7 @@ public static class McpBridge
                 "load_demo" => LoadDemo(a),
                 "load_files" => LoadFiles(a),
                 "check" => Check(a),
+                "self_test" => McpProtocol.Text(Vk.Core.Checks.SelfTest.Report(Session.Project ?? Demo.Build(), Session.Rules, Commands.Version).Text),
                 "draw_columns" => DrawColumns(a),
                 "draw_walls" => DrawWalls(a),
                 "draw_beams" => DrawBeams(a),

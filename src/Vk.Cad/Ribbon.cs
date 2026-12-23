@@ -50,6 +50,7 @@ public static class VkRibbon
             Big("Merr nga\nMIDAS", "VKMIDAS", Icons.Midas, "Një klik: merr modelin nga MIDAS Gen NX i hapur (API) dhe e ngarkon."),
             Big("Importo", "VKIMPORT", Icons.Import, "Ngarko vk_cad.json nga Revit dhe/ose tabelat e MIDAS-it nga një dosje."),
             Small("Projekti", "VKINFO", Icons.Info, "Përmbledhja e projektit të ngarkuar."),
+            Small("Vetëprova", "VKPROVA", Icons.Check, "Kalon projektin e ngarkuar nëpër armimin, kontrollin dhe të gjitha fletët pa vizatuar; tregon fazën që dështon (raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt)."),
             Small("Stilet VK", "VKSTIL", Icons.Style, "Shtresat, tekstet dhe kuotat VAEKU.")));
 
         tab.Panels.Add(Panel("Planet",

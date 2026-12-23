@@ -169,9 +169,13 @@ public static class WallDetailer
         foreach (var s in res.Stacks)
         {
             if (s.Storeys.Any(st => st.Els.Any(e => e.Rebar.Any(x => x.Origin != "auto")))) { kept++; continue; }
-            var plan = Plan(p, res, s, r);
-            new Job(p, plan, r).Run();
-            n++;
+            bool ok = Guard.Try(log, "muri " + (s.Storeys.FirstOrDefault()?.Els.FirstOrDefault()?.Mark ?? "?"), () =>
+            {
+                var plan = Plan(p, res, s, r);
+                new Job(p, plan, r).Run();
+            });
+            if (ok) n++;
+            else foreach (var st in s.Storeys) foreach (var e in st.Els) e.Rebar.RemoveAll(x => x.Origin == "auto");
         }
         if (n > 0 || kept > 0)
             log.Add($"Muret: u armuan {n} mure sipas rregullave" + (kept > 0 ? $", {kept} kanë armim nga Revit/me dorë (vetëm kontrollohen)." : "."));

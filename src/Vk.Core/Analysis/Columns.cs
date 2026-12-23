@@ -57,7 +57,7 @@ public sealed class ColumnStack
     /// <summary>Kryqëzimi i akseve (B/3) për mesazhet.</summary>
     public string Where { get; set; } = "";
 
-    public P2 Ux => new(Math.Cos(Angle), Math.Sin(Angle));
+    public P2 Ux => ModelFrame.Dir(Angle);
     public P2 Uy => Ux.Perp;
     /// <summary>Ka të paktën një kat të pjerrët (boshti nuk është vertikal).</summary>
     public bool Inclined { get; internal set; }
@@ -348,8 +348,8 @@ public static class Columns
         var sb = new StringBuilder();
         sb.Append(x.Role).Append('|').Append(x.Dia.ToString(CultureInfo.InvariantCulture)).Append('|');
         for (int i = 1; i < x.Curve.Count; i++)
-            sb.Append(Math.Round((x.Curve[i] - x.Curve[i - 1]).Len / 10)).Append(',');
-        sb.Append('|').Append(Math.Round(x.BarLength / 10));
+            sb.Append(Num.K((x.Curve[i] - x.Curve[i - 1]).Len, 10)).Append(',');
+        sb.Append('|').Append(Num.K(x.BarLength, 10));
         return sb.ToString();
     }
 
@@ -357,19 +357,19 @@ public static class Columns
     public static string Signature(ColumnStack s)
     {
         var sb = new StringBuilder();
-        if (s.SupportKind != "themel") sb.Append($"<{s.SupportKind}:{Math.Round(s.FoundTop / 10)}:{Math.Round(s.FoundBot / 10)}>");
+        if (s.SupportKind != "themel") sb.Append($"<{s.SupportKind}:{Num.K(s.FoundTop, 10)}:{Num.K(s.FoundBot, 10)}>");
         foreach (var st in s.Storeys)
         {
-            sb.Append($"[{Math.Round(st.Z0 / 10)}:{Math.Round(st.Z1 / 10)}:{st.Sec.Key}");
+            sb.Append($"[{Num.K(st.Z0, 10)}:{Num.K(st.Z1, 10)}:{st.Sec.Key}");
             if (st.Capital is { } cap) sb.Append($":cap{cap.Kind}{Math.Round(cap.B)}x{Math.Round(cap.H)}x{Math.Round(cap.Depth)}/{Math.Round(cap.DropB)}x{Math.Round(cap.DropH)}x{Math.Round(cap.DropT)}");
             foreach (var cb in st.Col.Corbels)
-                sb.Append($":kons{cb.Face}{Math.Round(cb.Top / 10)}/{Math.Round(cb.Width)}x{Math.Round(cb.Depth)}x{Math.Round(cb.Ho)}x{Math.Round(cb.Length)}/{Math.Round(cb.LoadAt)}/{cb.FEd:0}/{cb.HEdEff:0}");
+                sb.Append($":kons{cb.Face}{Num.K(cb.Top, 10)}/{Math.Round(cb.Width)}x{Math.Round(cb.Depth)}x{Math.Round(cb.Ho)}x{Math.Round(cb.Length)}/{Math.Round(cb.LoadAt)}/{cb.FEd:0}/{cb.HEdEff:0}");
             var sets = st.Long.Concat(st.Stirrups).Concat(st.Other).Select(x =>
             {
                 var k = new StringBuilder();
                 k.Append(x.Dia).Append('x').Append(x.Count).Append('/').Append(Math.Round(x.Spacing)).Append(':');
-                foreach (var p in x.Curve) { var l = s.Local(p); k.Append($"{Math.Round(l.X / 10)},{Math.Round(l.Y / 10)},{Math.Round(l.Z / 10)};"); }
-                var d = s.Local(s.At.ToP3() + x.Dist) ; k.Append($"d{Math.Round(d.X / 10)},{Math.Round(d.Y / 10)},{Math.Round(x.Dist.Z / 10)}");
+                foreach (var p in x.Curve) { var l = s.Local(p); k.Append($"{Num.K(l.X, 10)},{Num.K(l.Y, 10)},{Num.K(l.Z, 10)};"); }
+                var d = s.Local(s.At.ToP3() + x.Dist) ; k.Append($"d{Num.K(d.X, 10)},{Num.K(d.Y, 10)},{Num.K(x.Dist.Z, 10)}");
                 return k.ToString();
             }).OrderBy(x => x, StringComparer.Ordinal);
             foreach (var k in sets) sb.Append('{').Append(k).Append('}');

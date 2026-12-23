@@ -468,7 +468,7 @@ public static class PlanSheet
 
     static string Signature(Floor fl)
     {
-        string R(double v) => Math.Round(v / 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string R(double v) => Num.K(v, 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
         string Pl(IEnumerable<P2> q) => string.Join(";", q.Select(v => R(v.X) + "," + R(v.Y)));
         var parts = new List<string>();
         parts.AddRange(fl.Cuts.Select(c => "C" + c.Size + ":" + Pl(c.Poly) + (c.Head is { } h ? "^" + h.Key : "")));
@@ -634,7 +634,7 @@ public static class PlanSheet
                         if ((cen - o).Len > 150) continue;
                         n = t.Perp;
                     }
-                    if (n.X < -1e-9 || Math.Abs(n.X) <= 1e-9 && n.Y < 0) n = n * -1;
+                    n = n.Canon;
                     var qd = n.Perp * -1;
                     var vs = c.Poly.Select(q => (q - o).Dot(n)).ToList();
                     double v0 = vs.Min(), v1 = vs.Max(), sMax = c.Poly.Max(q => (q - o).Dot(qd));
@@ -1089,7 +1089,7 @@ public static class PlanSheet
             if (fan.Grids.Count > 2)
                 AngleArc(d, o, fan.Grids[0].Dir, fan.Grids[^1].Dir, rr + 5, DegTxt(Deg(fan.Grids[0].Dir, fan.Grids[^1].Dir)), occupied);
             var d0 = fan.Grids[0].Dir;
-            if (Math.Abs(d0.X) > 1e-6 && Math.Abs(d0.Y) > 1e-6)
+            if (Math.Abs(d0.X) > 1e-5 && Math.Abs(d0.Y) > 1e-5)
             {
                 // këndi i aksit të parë me horizontalen
                 var hx = new P2(d0.X >= 0 ? 1 : -1, 0);
@@ -1288,7 +1288,7 @@ public static class PlanSheet
                     if (l1 <= 0 || l2 <= 0) continue;
                     // drejtkëndësh sipas akseve X/Y (travetat, pllakat): zona e mbushur sa kutia e saj
                     Box? rect = null;
-                    if (Math.Abs(dir.Y) < 1e-6 || Math.Abs(dir.X) < 1e-6)
+                    if (Math.Abs(dir.Y) < 1e-5 || Math.Abs(dir.X) < 1e-5)
                     {
                         int ci0 = comp.Min(c => c.I), ci1 = comp.Max(c => c.I), cj0 = comp.Min(c => c.J), cj1 = comp.Max(c => c.J);
                         if (comp.Count >= 0.95 * (ci1 - ci0 + 1) * (cj1 - cj0 + 1)) rect = ClearBox(pole, fl, obstacles);
@@ -1318,7 +1318,7 @@ public static class PlanSheet
                 double dd = Columns.DistToSeg(c, a, b);
                 if (dd < best - 1) { best = dd; dir = (b - a).Unit; }
             }
-        if (dir.X < -1e-9 || Math.Abs(dir.X) < 1e-9 && dir.Y < 0) dir = dir * -1;
+        dir = dir.Canon;
         if (Math.Abs(dir.Y) < 0.02) return new P2(1, 0);
         if (Math.Abs(dir.X) < 0.02) return new P2(0, 1);
         return dir;

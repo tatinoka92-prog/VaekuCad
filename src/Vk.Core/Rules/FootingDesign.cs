@@ -200,7 +200,7 @@ public static class Footings
             var ed = poly[(i + 1) % poly.Count] - poly[i];
             if (ed.Len < 1) continue;
             var dir = ed.Unit;
-            if (dir.X < -1e-9 || Math.Abs(dir.X) <= 1e-9 && dir.Y < 0) dir = dir * -1;
+            dir = dir.Canon;
             double sc = Math.Round(ed.Len) * 1000 + Math.Abs(dir.X);
             if (sc > best + 1e-6) { best = sc; u = dir; }
         }
@@ -283,7 +283,7 @@ public static class Footings
         var above = cols.Where(c => Math.Abs(Base(c).Z - top) <= 200 && Geo.Inside(poly, Base(c).XY)).ToList();
         // themeli ortogonal: u = X globale (plani del si në planin e përgjithshëm); përndryshe brinja më e gjatë
         var u = LongEdge(poly);
-        bool ortho = poly.Select((q, i) => poly[(i + 1) % poly.Count] - q).Where(e => e.Len > 1).All(e => Math.Abs(e.Unit.X) < 1e-6 || Math.Abs(e.Unit.Y) < 1e-6);
+        bool ortho = poly.Select((q, i) => poly[(i + 1) % poly.Count] - q).Where(e => e.Len > 1).All(e => Math.Abs(e.Unit.X) < 1e-4 || Math.Abs(e.Unit.Y) < 1e-4);
         if (ortho) u = new P2(1, 0);
         else if (above.Count >= 2)
         {
@@ -291,7 +291,7 @@ public static class Footings
             // u: brinja më afër vijës së kolonave
             var dir = (far.b.P1.XY - far.a.P1.XY).Unit;
             if (Math.Abs(dir.Dot(u)) < Math.Abs(dir.Cross(u))) u = u.Perp;
-            if (u.X < -1e-9 || Math.Abs(u.X) <= 1e-9 && u.Y < 0) u = u * -1;
+            u = u.Canon;
         }
         var o = Geo.Centroid(poly);
         P2 L(P2 g) => new((g - o).Dot(u), (g - o).Dot(u.Perp));

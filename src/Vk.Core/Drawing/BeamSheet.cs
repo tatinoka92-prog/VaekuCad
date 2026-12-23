@@ -902,9 +902,9 @@ public static class BeamSheet
     static string Signature(BeamLine ln, BeamSpan sp, double s)
     {
         // pa numrat e pozicioneve: prerjet me të njëjtën vendosje bashkohen (etiketat marrin të gjithë numrat)
-        var bars = BarsAt(ln, s).OrderBy(b => Math.Round(b.Z / 5)).ThenBy(b => Math.Round(b.V / 5))
-                                .Select(b => $"{b.Dia}:{Math.Round(b.V / 5)}:{Math.Round(b.Z / 5)}");
-        var st = StirrupsAt(ln, sp, s).Select(x => $"{x.Dia}:{Math.Round(x.Curve.Max(q => ln.VOf(q)) / 5)}");
+        var bars = BarsAt(ln, s).OrderBy(b => Num.K(b.Z, 5)).ThenBy(b => Num.K(b.V, 5))
+                                .Select(b => $"{b.Dia}:{Num.K(b.V, 5)}:{Num.K(b.Z, 5)}");
+        var st = StirrupsAt(ln, sp, s).Select(x => $"{x.Dia}:{Num.K(x.Curve.Max(q => ln.VOf(q)), 5)}");
         return $"{sp.B}x{sp.H}|{string.Join(";", bars)}|{string.Join(";", st.Distinct().OrderBy(z => z))}|{StirrupText(ln, sp)}";
     }
 

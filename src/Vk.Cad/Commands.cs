@@ -68,6 +68,7 @@ public sealed class Commands
     /// </summary>
     static void Safe(string cmd, Action body)
     {
+        VkLog.Write(cmd, null, "· VaekuCad " + Version);
         try { body(); }
         catch (System.Exception ex)
         {
@@ -119,6 +120,7 @@ public sealed class Commands
             "\n  VKHEKURVIZPASTRO  heq nga lista hekurat me dorë që i ke fshirë nga vizatimi" +
             "\n  VKPRERJA     plani i prerjes nga shufrat 12 m (firo minimale), fleta K-PR-01" +
             "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
+            "\n  VKPROVA      vetëprova: armimi, kontrolli dhe të gjitha fletët pa vizatuar; raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt" +
             "\n  VKSTIL / VKINFO / VKRIBBON\n");
     }
 
@@ -244,15 +246,42 @@ public sealed class Commands
     [CommandMethod("VKCLAUDE")] public void Claude() => Safe("VKCLAUDE", () => Ed.WriteMessage(ClaudeLight.Describe()));
 
     [CommandMethod("VKINFO")] public void Info() => Safe("VKINFO", InfoCore);
+
+    /// <summary>
+    /// Vetëprova: kalon projektin e ngarkuar (ose demon, kur nuk ka projekt) nëpër armimin, kontrollin dhe të gjitha
+    /// fletët pa vizatuar asgjë; raporti del në rreshtin e komandave dhe ruhet te %LOCALAPPDATA%\VAEKU\VKPROVA.txt.
+    /// </summary>
+    [CommandMethod("VKPROVA")] public void SelfTestCmd() => Safe("VKPROVA", SelfTestCore);
+    void SelfTestCore()
+    {
+        var p = Session.Project;
+        if (p is null) { p = Demo.Build(); Ed.WriteMessage("\nAsnjë projekt i ngarkuar – provoj demon e ndërtesës."); }
+        Ed.WriteMessage("\nVKPROVA: armimi, kontrolli dhe të gjitha fletët (pa vizatuar)… mund të zgjasë 1–2 minuta.\n");
+        var (text, err) = Vk.Core.Checks.SelfTest.Report(p, Session.Rules, Version);
+        var path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(VkLog.Path)!, "VKPROVA.txt");
+        try { System.IO.File.WriteAllText(path, text); } catch { }
+        VkLog.Write("VKPROVA", null, "\n" + text);
+        Ed.WriteMessage("\n" + text.Replace("\r", "") + $"\nRaporti: {path}\n");
+    }
+
+    /// <summary>Versioni i pluginit (0.1.0+commit nga GitHub), për ta shkruar në raportin e provës.</summary>
+    internal static string Version =>
+        typeof(Commands).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion is { } v
+            ? (v.Length > 20 && v.Contains('+') ? v[..(v.IndexOf('+') + 8)] : v) : "?";
     void InfoCore() => Ed.WriteMessage(InfoText());
 
     /// <summary>Përmbledhja e projektit të ngarkuar (VKINFO dhe ura MCP).</summary>
     internal static string InfoText()
     {
         var p = Session.Project;
-        if (p is null) return "\nAsnjë projekt i ngarkuar – përdor VKIMPORT ose VKMIDAS.\n";
+        var ver = $"\nVaekuCad {Version}";
+        if (p is null) return ver + "\nAsnjë projekt i ngarkuar – përdor VKIMPORT ose VKMIDAS.\n";
         var r = Session.Rules.For(p.Info);
-        return ($"\nProjekti: {p.Info.Object} [{p.Source}]  ·  kate {p.Levels.Count}, akse {p.Grids.Count}" +
+        var frame = Math.Abs(p.Info.FrameRotation) > 1e-9 || p.Info.FrameOrigin.Len > 1
+            ? $"\n  plani: rrotullimi {p.Info.FrameRotation:0.###}°, origjina ({p.Info.FrameOrigin.X / 1000:0.###}; {p.Info.FrameOrigin.Y / 1000:0.###}) m e modelit origjinal"
+            : "";
+        return (ver + $"\nProjekti: {p.Info.Object} [{p.Source}]  ·  kate {p.Levels.Count}, akse {p.Grids.Count}" + frame +
                         $"\n  kolona {p.Of(Cat.Column).Count()}, trarë {p.Of(Cat.Beam).Count()}, mure {p.Of(Cat.Wall).Count()}, soleta {p.Of(Cat.Slab).Count()}, themele {p.Of(Cat.Foundation).Count()}" +
                         $"\n  bashkësi shufrash {p.Elements.Sum(e => e.Rebar.Count)}; beton {r.Concrete}, çelik {r.Steel}, klasa {r.Class}; mbivendosja Ø20 = {r.Lap(20):0} mm" +
                         $"\n  formati i fletëve: {Session.SheetOpt.Format ?? "Auto"}{(Session.SheetOpt.PerMark.Count > 0 ? " (" + string.Join(", ", Session.SheetOpt.PerMark.Select(x => $"{x.Key}→{x.Value}")) + ")" : "")}\n");
@@ -697,7 +726,16 @@ public sealed class Commands
                 {
                     var o = new P2(x, y);
                     VkLog.Write("HAPI", null, $"vizatoj {s.Code} ({s.Format.Name})");
-                    rnd.Draw(s.Build(Session.Project!.Info), o, s.Code);
+                    // një fletë që dështon nuk ndal të tjerat: shënohet në log dhe vazhdon
+                    Vk.Core.Drawing.Drawing dr;
+                    try { dr = s.Build(Session.Project!.Info); }
+                    catch (System.Exception ex)
+                    {
+                        VkLog.Write("fleta " + s.Code, ex);
+                        Session.Log.Add($"GABIM: fleta {s.Code} ({s.Title}) nuk u ndërtua: {ex.Message} – u kalua (detajet te {VkLog.PathText}).");
+                        continue;
+                    }
+                    rnd.Draw(dr, o, s.Code);
                     placed.Add((s, o));
                     Session.SheetAt[s.Code] = (o, s.Format);
                     foreach (var w in s.Warnings) Session.Log.Add($"{s.Code}: {w}");

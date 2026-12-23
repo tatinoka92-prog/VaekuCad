@@ -79,7 +79,7 @@ public static class VkCad
             w.Num("b", b); w.Num("h", h);
             w.P3("p1", new XYZ(lp.Point.X, lp.Point.Y, z0));
             w.P3("p2", new XYZ(lp.Point.X, lp.Point.Y, z1));
-            w.Num("angle", lp.Rotation, "0.######");
+            w.Num("angle", lp.Rotation, "0.############");
             w.Str("baseLevel", LevelName(doc, fi, BuiltInParameter.FAMILY_BASE_LEVEL_PARAM));
             w.Str("topLevel", LevelName(doc, fi, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM));
             var solid = MainSolid(fi);
@@ -731,7 +731,7 @@ public static class VkCad
         public void P2v(double x, double y) { Item(); sb.Append('[').Append(F(x)).Append(',').Append(F(y)).Append(']'); }
         public void Raw(string v) { Item(); sb.Append(v); }
         public void P3v(XYZ p) { Item(); sb.Append('[').Append(F(p.X * FT)).Append(',').Append(F(p.Y * FT)).Append(',').Append(F(p.Z * FT)).Append(']'); }
-        static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+        static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);   // 0.001 mm: modeli i rrotulluar drejtohet pa zhurmë
         static string Esc(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "").Replace("\t", " ");
         public override string ToString() => sb.ToString();
     }

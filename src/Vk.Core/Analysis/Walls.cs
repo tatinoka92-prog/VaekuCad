@@ -217,7 +217,7 @@ public static class Walls
                 : p.Levels.FirstOrDefault(l => l.Name == e.TopLevel)?.Elev ?? lv.FirstOrDefault(z => z > z0 + 100, z0 + 3000);
             if (z1 <= z0 + 50) continue;
             var d = (b - a).Unit;
-            if (d.X < -1e-9 || (Math.Abs(d.X) <= 1e-9 && d.Y < 0)) d = d * -1;
+            d = d.Canon;
             double c = d.Perp.Dot(a);
             double ua = d.Dot(a), ub = d.Dot(b);
             res.Add(new Panel(e, a, b, z0, z1, e.B > 0 ? e.B : 250, d, c, Math.Min(ua, ub), Math.Max(ua, ub)));

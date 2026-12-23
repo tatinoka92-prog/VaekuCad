@@ -73,7 +73,12 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
 
 ## Çfarë mbetet (radha e propozuar)
 
-1. **Provat në PC** (qëllimi kryesor):
+1. **Provat në PC** (qëllimi kryesor). Ndiq **[TESTI_REAL.md](TESTI_REAL.md)** hap pas hapi.
+   - Përpara çdo vizatimi: `VKPROVA` (ose mjeti MCP `self_test`). Kalon armimin, kontrollin dhe të gjitha fletët pa
+     vizatuar, dhe tregon fazën ose fletën që dështon, me rreshtin e kodit.
+   - Përditëso `revit/vk_cadexport.cs` në dosjen e moduleve të Revit-it, sepse precizioni u rrit në 0.001 mm.
+   - Modelet e rrotulluara ose në koordinata shtetërore drejtohen vetë (`Vk.Core/Frame.cs`). Elementet e
+     pavlefshme hiqen me `KUJDES` (`Pipeline.Validate`).
    1. Ndërto dhe ngarko në AutoCAD 2025 (ribbon, ikona, paleta e kontrollit).
    2. `VKIMPORT` me `vk_cad.json` nga Revit dhe `raw` nga MIDAS (projekti TEST1).
    3. `VKFLETA` / `VKKOLONA` / `VKPRERJA`; krahaso fletët me Union Bank.

@@ -539,7 +539,7 @@ public sealed class CapDesign
             {
                 var ed = poly[(i + 1) % poly.Count] - poly[i];
                 var dir = ed.Unit;
-                if (dir.X < -1e-9 || Math.Abs(dir.X) <= 1e-9 && dir.Y < 0) dir = dir * -1;
+                dir = dir.Canon;
                 double sc = ed.Len * 1000 + Math.Abs(dir.X);
                 if (sc > best + 1e-6) { best = sc; u = dir; }
             }
@@ -547,7 +547,7 @@ public sealed class CapDesign
             if (under.Count == 2)
             {
                 var dir = (under[1].P2.XY - under[0].P2.XY).Unit;
-                if (dir.X < -1e-9 || Math.Abs(dir.X) <= 1e-9 && dir.Y < 0) dir = dir * -1;
+                dir = dir.Canon;
                 u = dir;
             }
             if (Math.Abs(u.X) > 0.999) u = new P2(1, 0);
@@ -674,7 +674,7 @@ public sealed class CapDesign
             {
                 var a = cd.Piles[i]; var b = cd.Piles[(i + 1) % 3];
                 var dir = (b - a).Unit;
-                if (dir.X < -1e-9 || Math.Abs(dir.X) <= 1e-9 && dir.Y < 0) dir = dir * -1;
+                dir = dir.Canon;
                 cd.Bands.Add(new CapBand { Kind = "anë", Dir = dir, Through = a, T = Math.Max(0, tie[i]) });
             }
         }

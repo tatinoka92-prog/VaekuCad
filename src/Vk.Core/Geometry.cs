@@ -13,6 +13,11 @@ public readonly record struct P2(double X, double Y)
     public P2 Perp => new(-Y, X);
     public double Dot(P2 o) => X * o.X + Y * o.Y;
     public double Cross(P2 o) => X * o.Y - Y * o.X;
+    /// <summary>
+    /// Drejtimi kanonik i një vije (x &gt; 0, ose y &gt; 0 kur vija është vertikale), me tolerancë 1e-6 (≈ 0.00006°) që
+    /// trarët/muret vertikalë me zhurmë eksporti të mos marrin shenja të kundërta.
+    /// </summary>
+    public P2 Canon => X < -1e-6 || Math.Abs(X) <= 1e-6 && Y < 0 ? new P2(-X, -Y) : this;
     public P2 Rot(double a) => new(X * Math.Cos(a) - Y * Math.Sin(a), X * Math.Sin(a) + Y * Math.Cos(a));
     public override string ToString() => $"({X:0.##}, {Y:0.##})";
 }
@@ -56,6 +61,15 @@ public struct Box
 public static class Num
 {
     /// <summary>Rrumbullakim lart në shumëfish të <paramref name="step"/>.</summary>
+    /// <summary>
+    /// Çelësi për krahasimin e elementeve identikë: vlera afrohet më parë në 0.5 mm (heq zhurmën e eksportit 0.1 mm dhe të
+    /// rrotullimit), pastaj në njësinë e dhënë; pa "-0".
+    /// </summary>
+    public static double K(double v, double unit = 10)
+    {
+        double r = Math.Round(Math.Round(v * 2, MidpointRounding.AwayFromZero) / 2 / unit, MidpointRounding.AwayFromZero);
+        return r == 0 ? 0 : r;
+    }
     public static double Up(double v, double step) => Math.Ceiling(v / step - 1e-9) * step;
     public static double Down(double v, double step) => Math.Floor(v / step + 1e-9) * step;
     public static double Round(double v, double step) => Math.Round(v / step) * step;
@@ -70,4 +84,21 @@ public static class Num
         return (m > 0 ? "+" : "") + m.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }
     public static string F(double v, string fmt = "0.##") => v.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// Izolimi i gabimeve për çdo element: një element me të dhëna të çuditshme kalohet me një shënim në log,
+/// pjesa tjetër e projektit vazhdon (në provën reale në AutoCAD një model i plotë nuk duhet të ndalet nga një tra).
+/// </summary>
+public static class Guard
+{
+    public static bool Try(List<string>? log, string what, Action body)
+    {
+        try { body(); return true; }
+        catch (Exception ex)
+        {
+            log?.Add($"GABIM te {what}: {ex.GetType().Name}: {ex.Message} – elementi u kalua, vazhdon me të tjerët.");
+            return false;
+        }
+    }
 }

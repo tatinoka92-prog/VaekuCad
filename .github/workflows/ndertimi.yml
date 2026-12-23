@@ -30,6 +30,9 @@ jobs:
       - name: Ndërtimi i pluginit
         run: dotnet build src/Vk.Cad/Vk.Cad.csproj -c Release
 
+      - name: Kontrolli i eksportuesit të Revit-it (vk_cadexport.cs kundrejt Revit 2025 API)
+        run: dotnet build revit/check/RevitCheck.csproj -c Release
+
       - name: Ndërtimi i urës MCP (VkMcp.exe)
         run: dotnet build src/Vk.Mcp/Vk.Mcp.csproj -c Release
 

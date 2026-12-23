@@ -2,7 +2,10 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (111 teste), dhe fletët dalin në pamjen paraprake SVG/PNG. **Nuk është provuar ende brenda AutoCAD-it apo Revit-it.** Ribbon-i, ikonat dhe paleta e kontrollit janë kontrolluar vetëm me kompilim.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (231 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
+> Vetëprova kalon 13 demo × 5 zhvendosje (rrotullim 90°/23°/−37°, koordinata deri në 12 000 km) pa asnjë gabim.
+> **Nuk është provuar ende me një projekt të vërtetë brenda AutoCAD-it apo Revit-it.** Për provën e parë ndiq
+> **[TESTI_REAL.md](TESTI_REAL.md)**.
 
 ## Përmbajtja e dosjes
 
@@ -124,6 +127,24 @@ Ura punon vetëm në kompjuterin ku është AutoCAD-i. Një seancë Claude në c
 
 Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me dosjen `raw` të MIDAS-it.
 
+**Modelet e vërteta.** Pas leximit, pluginu e përgatit modelin vetë:
+
+- **Plani i rrotulluar ose larg origjinës.** Kjo ndodh p.sh. me koordinatat shtetërore KRGJSH-2010.
+  - Gjen drejtimin kryesor të akseve: me peshë sipas gjatësisë, mod 90°.
+  - E rrotullon planin që akset të dalin drejt.
+  - E zhvendos origjinën te kryqëzimi i parë i akseve.
+  - Koordinatat i rrumbullakos në 0.001 mm (0.01 mm pas rrotullimit), që zhurma numerike të mos ndajë elementet e
+    njëjta në tipe të ndryshme.
+  - Rrotullimi dhe origjina e modelit origjinal dalin te `VKINFO`.
+- **Të dhënat e pavlefshme hiqen me `KUJDES`:**
+  - elementet me koordinata jo numerike;
+  - kolonat, trarët dhe muret me gjatësi zero;
+  - kolonat dhe trarët pa B/H, muret pa trashësi;
+  - soletat me më pak se 3 pika;
+  - bashkësitë e shufrave pa Ø ose pa formë.
+- **Çdo element izolohet.** Një kolonë, tra apo mur që shkakton gabim kalohet me `GABIM te …`, dhe të tjerët
+  armohen. Në AutoCAD, edhe një fletë që nuk ndërtohet kalohet, dhe të tjerat vizatohen.
+
 ## Komandat dhe ikonat (skeda "VAEKU Armimi")
 
 **Paneli "Claude"**
@@ -138,7 +159,8 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 |---|---|---|
 | Import | `VKIMPORT` | Ngarkon `vk_cad.json` dhe/ose `raw`, armon kolonat pa armim dhe kontrollon të gjitha elementet |
 | MIDAS | `VKMIDAS` | Shkarkon tabelat nga MIDAS (API) |
-| Info | `VKINFO` | Përmbledhje: numri i elementeve, betoni, çeliku, klasa, mbivendosja Ø20, formati |
+| Info | `VKINFO` | Përmbledhje: versioni (0.1.0+commit), numri i elementeve, rrotullimi dhe origjina e planit, betoni, çeliku, klasa, mbivendosja Ø20, formati |
+| Vetëprova | `VKPROVA` | Kalon projektin e ngarkuar (ose demon) nëpër armimin, kontrollin dhe të gjitha fletët pa vizatuar. Tregon fazën ose fletën që dështon, me rreshtin e kodit. Raporti ruhet te `%LOCALAPPDATA%\VAEKU\VKPROVA.txt`; për Claude-in është mjeti `self_test` |
 | Stil | `VKSTIL` | Krijon shtresat VK-*, tekstet dhe kuotat VK-1-10 … VK-1-100 |
 
 **Paneli "Elementet"**
@@ -638,6 +660,7 @@ dotnet run --project src/Vk.Preview -- organike dalja/                  # plan o
 dotnet run --project src/Vk.Preview -- shkallet dalja/                  # fletët e shkallëve K-SH: shkalla U mbi radier, në bodrum dhe 3 kate të njëjta
 dotnet run --project src/Vk.Preview -- redaktori dalja/                 # paleta "Armimi live": kolona, trau, muri, soleta, themeli dhe hekurat e vizatuar me dorë
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
+dotnet run --project src/Vk.Preview -- prova [--shpejt] dalja/            # vetëprova: 13 demo × (0, r90, r23, larg, r-37+larg) → prova.txt; krahason numrat me modelin e pazhvendosur
 dotnet run --project src/Vk.Preview -- vk_cad.json --midas raw/ dalja/ --format A2
 ```
 
@@ -645,7 +668,10 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 
 ## Çfarë mbetet
 
-- Provë në AutoCAD dhe Revit të vërtetë: ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
+- Provë në AutoCAD dhe Revit të vërtetë me listën [TESTI_REAL.md](TESTI_REAL.md): ribbon-i, paleta, eksporti `vk_cad.json` (profili dhe kapiteli i kolonës).
+- Vetëprova: me rrotullim të pastër 90° disa grupime varen ende nga drejtimi X/Y. Muret dhe themelet ndryshojnë
+  me ±2 fletë; trarët dhe soletat me 0.5–1 % të shufrave. Me rrotullim të pjerrët ndryshojnë vetëm trarët e demos
+  së kolonave dhe planet organike, me < 0.5 % të shufrave.
 - Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; hapjet afër kolonave (6d), hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
 - Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat dhe trarët lidhës janë bërë; mbeten trarët e themelit (T i përmbysur) nën rreshtat e kolonave. Provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.

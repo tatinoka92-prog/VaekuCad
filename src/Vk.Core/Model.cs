@@ -52,6 +52,10 @@ public sealed class ProjectInfo
     public double CoverWall { get; set; } = 25;
     public double CoverSlab { get; set; } = 25;
     public double CoverFoundation { get; set; } = 50;
+    /// <summary>Rrotullimi i modelit origjinal (°) që u hoq gjatë ngarkimit (ModelFrame.Align); 0 = akset ishin horizontale.</summary>
+    public double FrameRotation { get; set; }
+    /// <summary>Ku ishte origjina e re (kryqëzimi i parë i akseve) në koordinatat e modelit origjinal (mm).</summary>
+    public P2 FrameOrigin { get; set; }
 }
 
 public sealed class Level

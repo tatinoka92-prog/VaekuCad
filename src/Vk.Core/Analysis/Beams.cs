@@ -136,7 +136,7 @@ public static class Beams
     static Item ItemOf(Element b)
     {
         var d = (b.P2.XY - b.P1.XY).Unit;
-        if (d.X < -1e-9 || (Math.Abs(d.X) <= 1e-9 && d.Y < 0)) d = d * -1;
+        d = d.Canon;
         double t0 = b.P1.XY.Dot(d), t1 = b.P2.XY.Dot(d);
         return new Item(b, d, b.P1.XY.Dot(d.Perp), Math.Min(t0, t1), Math.Max(t0, t1), Math.Max(b.P1.Z, b.P2.Z));
     }
@@ -374,9 +374,9 @@ public static class Beams
     /// <summary>Çelësi i gjeometrisë dhe i armimit (relativ ndaj A dhe Z): linjat me të njëjtin çelës janë identike.</summary>
     public static string Key(BeamLine ln)
     {
-        string R(double v) => Math.Round(v / 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string R(double v) => Num.K(v, 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var sb = new System.Text.StringBuilder();
-        sb.Append($"{R(ln.A.X)},{R(ln.A.Y)},{Math.Round(ln.U.X, 3)},{Math.Round(ln.U.Y, 3)},{R(ln.S0)},{R(ln.S1)}|");
+        sb.Append($"{R(ln.A.X)},{R(ln.A.Y)},{Num.K(ln.U.X * 1000, 1)},{Num.K(ln.U.Y * 1000, 1)},{R(ln.S0)},{R(ln.S1)}|");
         foreach (var s in ln.Supports) sb.Append($"{s.Kind}:{R(s.S)}:{R(s.W)};");
         foreach (var s in ln.Spans) sb.Append($"{R(s.B)}x{R(s.H)};");
         foreach (var x in ln.Rebar.OrderBy(x => x.Part).ThenBy(x => ln.SOf(x.Curve[0])).ThenBy(x => x.Curve[0].Z))

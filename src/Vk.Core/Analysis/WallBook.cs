@@ -83,8 +83,8 @@ public sealed class WallBook
     {
         var sb = new StringBuilder();
         sb.Append(x.Role).Append('|').Append(x.Dia.ToString(CultureInfo.InvariantCulture)).Append('|').Append(x.Shape).Append('|');
-        for (int i = 1; i < x.Curve.Count; i++) sb.Append(Math.Round((x.Curve[i] - x.Curve[i - 1]).Len / 10)).Append(',');
-        sb.Append('|').Append(Math.Round(x.BarLength / 10));
+        for (int i = 1; i < x.Curve.Count; i++) sb.Append(Num.K((x.Curve[i] - x.Curve[i - 1]).Len, 10)).Append(',');
+        sb.Append('|').Append(Num.K(x.BarLength, 10));
         return sb.ToString();
     }
 

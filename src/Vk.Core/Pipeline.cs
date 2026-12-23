@@ -23,12 +23,54 @@ public static class Pipeline
         if (!string.IsNullOrWhiteSpace(revitJson)) { rv = VkJson.Load(revitJson); log.Add($"Revit: {rv.Elements.Count} elemente, {rv.Elements.Sum(e => e.Rebar.Count)} bashkësi shufrash."); }
         if (!string.IsNullOrWhiteSpace(midasRaw)) md = MidasSource.Load(midasRaw, log);
         if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
-        if (rv is null) { PileDesign.Normalize(md!); return md!; }
+        if (rv is null) { Align(md!, log); PileDesign.Normalize(md!); return md!; }
         if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
+        Align(rv, log);
         // pilotat (kolona "PILOTA…" ose nën nivelin më të ulët) dhe kokat mbi to: themele me rol
         PileDesign.Normalize(rv);
         return rv;
     }
+
+    /// <summary>Drejton planin sipas akseve dhe e afron te origjina (ModelFrame); të dhënat e këqija lajmërohen.</summary>
+    static void Align(VkProject p, List<string> log)
+    {
+        if (ModelFrame.Align(p) is { } msg) log.Add(msg);
+        foreach (var w in Validate(p)) log.Add("KUJDES: " + w);
+    }
+
+    /// <summary>
+    /// Kontrolli i të dhënave para armimit: elementet pa përmasa, me gjatësi zero ose pa nivele kalohen me një mesazh
+    /// në vend që të rrëzojnë fletët më vonë.
+    /// </summary>
+    public static List<string> Validate(VkProject p)
+    {
+        var res = new List<string>();
+        bool Finite(P3 q) => double.IsFinite(q.X) && double.IsFinite(q.Y) && double.IsFinite(q.Z);
+        var bad = new List<Element>();
+        foreach (var e in p.Elements)
+        {
+            string? why = null;
+            if (!Finite(e.P1) || !Finite(e.P2) || e.Outline.Any(q => !Finite(q))) why = "koordinata të pavlefshme";
+            else if (e.Cat is Cat.Column or Cat.Beam or Cat.Wall && e.Length < 1) why = "gjatësi zero";
+            else if (e.Cat is Cat.Column or Cat.Beam && (!(e.B > 0) || !(e.H > 0)) && e.Profile is null) why = "pa përmasa (b/h)";
+            else if (e.Cat == Cat.Wall && !(e.B > 0)) why = "pa trashësi";
+            else if (e.Cat is Cat.Slab && e.Outline.Count < 3) why = "pa kontur";
+            else if (e.Cat is Cat.Slab && !(e.B > 0)) why = "pa trashësi";
+            if (why is null) continue;
+            bad.Add(e);
+            if (bad.Count <= 12) res.Add($"{CatText(e.Cat)} {(e.Mark.Length > 0 ? e.Mark : e.Id)} ({e.Type}): {why} – u la jashtë.");
+        }
+        if (bad.Count > 12) res.Add($"… gjithsej {bad.Count} elemente me të dhëna të pavlefshme u lanë jashtë.");
+        foreach (var e in bad) p.Elements.Remove(e);
+        foreach (var e in p.Elements) foreach (var rb in e.Rebar.Where(rb => !(rb.Dia > 0) || rb.Curve.Count == 0 || rb.Curve.Any(q => !Finite(q))).ToList()) e.Rebar.Remove(rb);
+        if (p.Levels.Count == 0 && p.Elements.Count > 0) res.Add("Projekti nuk ka nivele: katet merren nga kuotat e elementeve.");
+        return res;
+    }
+
+    static string CatText(Cat c) => c switch
+    {
+        Cat.Column => "Kolona", Cat.Beam => "Trau", Cat.Wall => "Muri", Cat.Slab => "Soleta", Cat.Foundation => "Themeli", Cat.Stair => "Shkalla", _ => "Elementi"
+    };
 
     /// <summary>Kalon As,nev nga kolonat e MIDAS-it te kolonat e Revit-it (XY ±150 mm, mbivendosje në z).</summary>
     public static int MergeRequirements(VkProject revit, VkProject midas, List<string> log, double tol = 150)

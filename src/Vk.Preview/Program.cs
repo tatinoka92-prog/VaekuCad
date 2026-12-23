@@ -13,6 +13,7 @@ using Vk.Preview;
 //   vk-preview soletat <dalja>                    soletë pa trarë mbi kolona (PERDHE) dhe soletë transferuese 80 cm (KATI 1)
 //   vk-preview organike <dalja>                   plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 //   vk-preview muret <dalja>                      kafazi i ashensorit, muret sizmike dhe muret e bazamentit
+//   vk-preview prova [--shpejt] <dalja>           prova para testit real: çdo demo i rrotulluar/zhvendosur nëpër të gjitha fletët (prova.txt)
 //   vk-preview redaktori <dalja>                  paleta "Armimi live" (kolonë, tra, mur, soletë, themel; auto dhe me dorë)
 //   vk-preview <vk_cad.json> [--midas <raw>] <dalja>
 //   vk-preview --midas <raw> <dalja>
@@ -33,6 +34,7 @@ bool beamInfo = argv.Remove("--trare-info");
 bool longBeam = argv.Remove("--gjate");
 bool trace = argv.Remove("--gjurmo");
 bool plansDemo = argv.Remove("--planet");
+bool quickStress = argv.Remove("--shpejt");
 int mi = argv.IndexOf("--midas");
 if (mi >= 0) { midas = argv[mi + 1]; argv.RemoveRange(mi, 2); }
 string outDir = argv[^1];
@@ -41,6 +43,7 @@ var log = new List<string>();
 var rules = Urim.Default;
 
 if (argv.Count >= 2 && argv[0] == "redaktori") return EditorDemo.Run(outDir);
+if (argv.Count >= 2 && argv[0] == "prova") return Stress.Run(outDir, quickStress);
 
 VkProject p;
 if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : Demo.Build();

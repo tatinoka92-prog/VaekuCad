@@ -248,10 +248,10 @@ public static class ColumnSheet
 
     static string SectionSig(ColumnStack s, Storey st, double z)
     {
-        var bars = Columns.BarsAt(s, st, z).Select(b => $"{Math.Round(b.At.X / 5)},{Math.Round(b.At.Y / 5)},{b.Dia}")
+        var bars = Columns.BarsAt(s, st, z).Select(b => $"{Num.K(b.At.X, 5)},{Num.K(b.At.Y, 5)},{b.Dia}")
                           .OrderBy(x => x, StringComparer.Ordinal);
         var stir = Columns.StirrupZones(st).Select(q => $"{q.Dia}/{Math.Round(q.S)}").Distinct().OrderBy(x => x);
-        var shapes = st.Stirrups.Select(x => string.Join(";", x.Curve.Select(c => { var l = s.Local(c); return $"{Math.Round(l.X / 5)},{Math.Round(l.Y / 5)}"; })))
+        var shapes = st.Stirrups.Select(x => string.Join(";", x.Curve.Select(c => { var l = s.Local(c); return $"{Num.K(l.X, 5)},{Num.K(l.Y, 5)}"; })))
                                 .Distinct().OrderBy(x => x, StringComparer.Ordinal);
         return $"{st.Sec.Key}|{string.Join(" ", bars)}|{string.Join(" ", stir)}|{string.Join(" ", shapes)}";
     }
