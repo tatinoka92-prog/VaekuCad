@@ -6,6 +6,7 @@ name: Ndërtimi (Windows)
 on:
   push:
     branches: [main]
+    paths-ignore: ['prova/**', '.github/workflows/prova_ui.yml', '**.md']
   workflow_dispatch:
 
 permissions:

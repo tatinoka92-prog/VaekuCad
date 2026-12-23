@@ -1,0 +1,58 @@
+# Prova e Vaeku Studio si përdorues, në një Windows të pastër: shkarkon versionin "latest", e instalon dhe e përdor me klikime.
+# Niset me dorë (workflow_dispatch) ose kur ndryshon vetë prova. Raporti dhe pamjet: botimi "prova-ui".
+name: Prova si përdorues (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      gjuha:
+        description: Gjuha e Windows-it (formati i numrave)
+        default: sq-AL
+  push:
+    branches: [main]
+    paths: ['prova/**', '.github/workflows/prova_ui.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prova-ui
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Projekti i provës (vk_cad.json)
+        shell: pwsh
+        run: |
+          dotnet run --project src/Vk.Preview -c Release -- demo "$PWD/out/projekti" | Select-Object -Last 3
+          Get-ChildItem out/projekti -Filter *.json
+
+      - name: Gjuha e Windows-it
+        shell: powershell
+        run: Set-Culture ${{ inputs.gjuha || 'sq-AL' }}
+
+      - name: Prova
+        shell: powershell
+        timeout-minutes: 30
+        run: ./prova/studio_ui.ps1 -Out "$PWD\out\ui" -Json "$PWD\out\projekti\vk_cad.json"
+
+      - name: Raporti dhe pamjet
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f out/ui/raporti.txt ] || exit 0
+          gh release delete prova-ui --yes --cleanup-tag || true
+          find out/ui -type f -size -60M > lista.txt
+          gh release create prova-ui $(cat lista.txt) --prerelease --target "$GITHUB_SHA" --title "Prova si përdorues e Vaeku Studio" --notes-file out/ui/raporti.txt
+          gh release edit prova-ui --draft=false
