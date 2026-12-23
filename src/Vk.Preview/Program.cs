@@ -51,6 +51,7 @@ else if (argv.Count >= 2 && argv[0] == "modelet") p = floors > 0 ? Demo.Models(f
 else if (argv.Count >= 2 && argv[0] == "trare" && longBeam) p = Demo.LongBeam(12, floors > 0 ? floors : 1);
 else if (argv.Count >= 2 && argv[0] == "trare") p = floors > 0 ? Demo.Beams(floors) : Demo.Beams();
 else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet" or "rampa" or "pishina") p = Demo.Plans();
+else if (argv.Count >= 2 && argv[0] == "prerjet") p = Demo.StairTypes();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
 else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
 else if (argv.Count >= 2 && argv[0] == "travetat") p = plansDemo ? Demo.Plans() : Demo.Joists();
@@ -89,10 +90,12 @@ if (argv[0] == "travetat")
     Console.WriteLine($"OK: {sh.Count} fletë në {Path.GetFullPath(outDir)}");
     return 0;
 }
-if (argv[0] is "shkallet" or "rampa" or "pishina")
+if (argv[0] is "shkallet" or "rampa" or "pishina" or "prerjet")
 {
     // vetëm fletët e shkallëve K-SH, të rampave K-RA ose të pishinave K-PI
-    var sh = argv[0] switch { "shkallet" => Pipeline.StairSheets(p, rules, log), "rampa" => Pipeline.RampSheets(p, rules, log), _ => Pipeline.PoolSheets(p, rules, log) };
+    if (argv[0] == "prerjet")
+        foreach (var s in Pipeline.PlanSheets(p, rules, log)) File.WriteAllText(Path.Combine(outDir, s.Code + ".svg"), Svg.Render(s.Build(p.Info), s.Format.W, s.Format.H));
+    var sh = argv[0] switch { "shkallet" or "prerjet" => Pipeline.StairSheets(p, rules, log), "rampa" => Pipeline.RampSheets(p, rules, log), _ => Pipeline.PoolSheets(p, rules, log) };
     foreach (var s in sh) File.WriteAllText(Path.Combine(outDir, s.Code + ".svg"), Svg.Render(s.Build(p.Info), s.Format.W, s.Format.H));
     foreach (var l in log) Console.WriteLine(l);
     Console.WriteLine($"OK: {sh.Count} fletë në {Path.GetFullPath(outDir)}");

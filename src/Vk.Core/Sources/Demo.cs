@@ -1175,4 +1175,182 @@ public static class Demo
         }
         return p;
     }
+
+    /// <summary>
+    /// Të gjitha mënyrat e shkallëve në një ndërtesë prove (docs/SHKALLET_MODELET.md): 9 hapësira 6.00 × 6.00 m, radier 60 cm,
+    /// PERDHE ±0.00 → TARACA +9.60 (3 kate, h = 3.20 m, 18 ngritje 17.8 cm), çdo hapësirë me një shkallë tjetër:
+    /// SHK1 U me pushim në mes, SHK2 një krah, SHK3 në vijë me pushim, SHK4 L me pushim në qoshe, SHK5 tre krahë rreth vrimës,
+    /// SHK6 helikoidale (300° për kat, pushimi 60° te soleta), SHK7 konsol nga muri qendror, SHK8 sharrë (U), SHK9 tërthore
+    /// ndërmjet dy mureve. Krahu i parë i çdo shkalle nis nga radieri.
+    /// </summary>
+    public static VkProject StairTypes()
+    {
+        var p = new VkProject { Source = "demo" };
+        p.Info = new ProjectInfo
+        {
+            Name = "DEMO-SH", Object = "NDËRTESË PROVE – LLOJET E SHKALLËVE", Location = "Tiranë",
+            Investor = "—", Engineer = "Ing. Urim", Date = "12.2026", Concrete = "C30/37",
+        };
+        const int nb = 9; const double B = 6000;
+        for (int i = 0; i <= nb; i++) p.Grids.Add(new Grid { Name = (i + 1).ToString(), A = new P2(i * B, -2000), B = new P2(i * B, 8000) });
+        p.Grids.Add(new Grid { Name = "A", A = new P2(-2000, 0), B = new P2(nb * B + 2000, 0) });
+        p.Grids.Add(new Grid { Name = "B", A = new P2(-2000, B), B = new P2(nb * B + 2000, B) });
+        var names = new[] { "PERDHE", "KATI 1", "KATI 2", "TARACA" };
+        var lv = new[] { 0.0, 3200, 6400, 9600 };
+        for (int i = 0; i < lv.Length; i++) p.Levels.Add(new Level { Name = names[i], Elev = lv[i] });
+        int nst = lv.Length - 1, id = 1;
+        const int N = 18; double rh = 3200.0 / N;
+        P3 At(double x, double y, double z) => new(x, y, z);
+        List<P3> Rect(double z, double x0, double y0, double x1, double y1) => new() { At(x0, y0, z), At(x1, y0, z), At(x1, y1, z), At(x0, y1, z) };
+        List<P3> Poly(double z, params double[] xy) { var r = new List<P3>(); for (int k = 0; k < xy.Length; k += 2) r.Add(new P3(xy[k], xy[k + 1], z)); return r; }
+
+        p.Elements.Add(new Element { Id = "F1", Cat = Cat.Foundation, Type = "Radier 60", B = 600, Outline = Rect(0, -1000, -1000, nb * B + 1000, B + 1000) });
+        // kolonat 40x40 dhe trarët 30x50 në akset
+        for (int f = 0; f < nst; f++)
+            for (int i = 0; i <= nb; i++)
+                foreach (var y in new[] { 0.0, B })
+                    p.Elements.Add(new Element
+                    {
+                        Id = $"C{id++}", Cat = Cat.Column, Type = "K 40x40", B = 400, H = 400, P1 = At(i * B, y, lv[f]), P2 = At(i * B, y, lv[f + 1]),
+                        BaseLevel = names[f], TopLevel = names[f + 1],
+                        Req = new Requirement { AsLong = 1600, NEd = 400 * (nst - f), NEdMin = 240 * (nst - f), Source = "demo" },
+                    });
+        for (int f = 1; f <= nst; f++)
+        {
+            double z = lv[f];
+            void Beam(P2 a, P2 b) => p.Elements.Add(new Element
+            {
+                Id = $"B{id++}", Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = At(a.X, a.Y, z), P2 = At(b.X, b.Y, z),
+                Req = SpanReq((b - a).Len, 300, 500),
+            });
+            for (int i = 0; i < nb; i++) { Beam(new P2(i * B, 0), new P2((i + 1) * B, 0)); Beam(new P2(i * B, B), new P2((i + 1) * B, B)); }
+            for (int i = 0; i <= nb; i++) Beam(new P2(i * B, 0), new P2(i * B, B));
+        }
+        // shkallët: (marka, tipi, t) dhe ndërtimi i një kati në hapësirën i
+        var holes = new List<List<P2>>();
+        void Flight(string mark, string type, double t, int n, P2 a, P2 b, double w, double z0)
+        {
+            var d = (b - a).Unit; var nn = d.Perp * (w / 2);
+            p.Elements.Add(new Element
+            {
+                Id = $"H{id++}", Cat = Cat.Stair, Mark = mark, Type = type, B = t, Steps = n,
+                P1 = At(a.X, a.Y, z0), P2 = At(b.X, b.Y, z0 + n * rh),
+                Outline = new() { At((a - nn).X, (a - nn).Y, z0), At((b - nn).X, (b - nn).Y, z0), At((b + nn).X, (b + nn).Y, z0), At((a + nn).X, (a + nn).Y, z0) },
+            });
+        }
+        void Landing(string mark, string type, double t, double z, double x0, double y0, double x1, double y1) => p.Elements.Add(new Element
+        {
+            Id = $"H{id++}", Cat = Cat.Stair, Mark = mark, Type = type, B = t, P1 = At(x0, (y0 + y1) / 2, z), P2 = At(x1, (y0 + y1) / 2, z),
+            Outline = Rect(z, x0, y0, x1, y1),
+        });
+        void WallS(double x0, double y0, double x1, double y1, double t, int f) => p.Elements.Add(new Element
+        {
+            Id = $"W{id++}", Cat = Cat.Wall, Type = $"MUR {t / 10:0}", B = t, H = lv[f + 1] - lv[f], P1 = At(x0, y0, lv[f]), P2 = At(x1, y1, lv[f]),
+            BaseLevel = names[f], TopLevel = names[f + 1],
+        });
+        P2 Q(double x, double y) => new(x, y);
+        for (int f = 0; f < nst; f++)
+        {
+            double z0 = lv[f];
+            // 1) U me pushim në mes
+            {
+                double x = 0 * B; const string m = "SHK1", ty = "Shkallë monolite 18";
+                Flight(m, ty, 180, 9, Q(x + 1000, 1600), Q(x + 3240, 1600), 1200, z0);
+                Landing(m, ty, 180, z0 + 9 * rh, x + 3240, 1000, x + 4640, 3600);
+                Flight(m, ty, 180, 9, Q(x + 3240, 3000), Q(x + 1000, 3000), 1200, z0 + 9 * rh);
+            }
+            // 2) një krah ndërmjet kateve
+            {
+                double x = 1 * B;
+                Flight("SHK2", "Shkallë monolite 20", 200, N, Q(x + 700, 1600), Q(x + 700 + 17 * 270, 1600), 1200, z0);
+            }
+            // 3) në vijë: dy krahë me pushim ndërmjet
+            {
+                double x = 2 * B; const string m = "SHK3", ty = "Shkallë monolite 18";
+                Flight(m, ty, 180, 9, Q(x + 400, 1600), Q(x + 2480, 1600), 1200, z0);
+                Landing(m, ty, 180, z0 + 9 * rh, x + 2480, 1000, x + 3580, 2200);
+                Flight(m, ty, 180, 9, Q(x + 3580, 1600), Q(x + 5660, 1600), 1200, z0 + 9 * rh);
+            }
+            // 4) L: pushim në qoshe
+            {
+                double x = 3 * B; const string m = "SHK4", ty = "Shkallë monolite 18";
+                Flight(m, ty, 180, 9, Q(x + 1000, 1600), Q(x + 3240, 1600), 1200, z0);
+                Landing(m, ty, 180, z0 + 9 * rh, x + 3240, 1000, x + 4440, 2200);
+                Flight(m, ty, 180, 9, Q(x + 3840, 2200), Q(x + 3840, 4440), 1200, z0 + 9 * rh);
+            }
+            // 5) tre krahë rreth vrimës
+            {
+                double x = 4 * B; const string m = "SHK5", ty = "Shkallë monolite 18";
+                Flight(m, ty, 180, 6, Q(x + 1500, 1600), Q(x + 2900, 1600), 1200, z0);
+                Landing(m, ty, 180, z0 + 6 * rh, x + 2900, 1000, x + 4100, 2200);
+                Flight(m, ty, 180, 6, Q(x + 3500, 2200), Q(x + 3500, 3600), 1200, z0 + 6 * rh);
+                Landing(m, ty, 180, z0 + 12 * rh, x + 2900, 3600, x + 4100, 4800);
+                Flight(m, ty, 180, 6, Q(x + 2900, 4200), Q(x + 1500, 4200), 1200, z0 + 12 * rh);
+            }
+            // 6) helikoidale: 300° për kat rreth vrimës R = 0.45 m, R jashtë 1.75 m, vija e ecjes R = 1.10 m
+            {
+                var c = Q(5 * B + 3000, 3000); double a0 = -Math.PI / 2, sweep = 300 * Math.PI / 180, ri = 450, ro = 1750, rw = 1100;
+                P2 Pol(double r, double a) => c + new P2(Math.Cos(a), Math.Sin(a)) * r;
+                // vija e ecjes e copëzuar si nga Revit (4 pika për shkelës), z rritet njëtrajtësisht
+                var path = new List<P3>();
+                int np = 4 * (N - 1);
+                for (int i = 0; i <= np; i++) { var q = Pol(rw, a0 + sweep * i / np); path.Add(At(q.X, q.Y, z0 + 3200.0 * i / np)); }
+                var ol = new List<P3>();
+                for (int i = 0; i <= 30; i++) { var q = Pol(ro, a0 + sweep * i / 30); ol.Add(At(q.X, q.Y, z0)); }
+                for (int i = 30; i >= 0; i--) { var q = Pol(ri, a0 + sweep * i / 30); ol.Add(At(q.X, q.Y, z0)); }
+                p.Elements.Add(new Element
+                {
+                    Id = $"H{id++}", Cat = Cat.Stair, Mark = "SHK6", Type = "Shkallë helikoidale 20", B = 200, Steps = N,
+                    P1 = path[0], P2 = new P3(path[^1].X, path[^1].Y, z0 + 3200), Path = path, Outline = ol,
+                });
+            }
+            // 7) shkelës konsolë nga muri qendror 25 cm (U)
+            {
+                double x = 6 * B; const string m = "SHK7", ty = "Shkallë konsol 16";
+                WallS(x + 1000, 2600, x + 3240, 2600, 250, f);
+                Flight(m, ty, 160, 9, Q(x + 1000, 1875), Q(x + 3240, 1875), 1200, z0);
+                Landing(m, ty, 180, z0 + 9 * rh, x + 3240, 1275, x + 4640, 3925);
+                Flight(m, ty, 160, 9, Q(x + 3240, 3325), Q(x + 1000, 3325), 1200, z0 + 9 * rh);
+            }
+            // 8) sharrë (pllakë e palosur), U
+            {
+                double x = 7 * B; const string m = "SHK8", ty = "Shkallë sharrë 15";
+                Flight(m, ty, 150, 9, Q(x + 1000, 1600), Q(x + 3240, 1600), 1200, z0);
+                Landing(m, ty, 180, z0 + 9 * rh, x + 3240, 1000, x + 4640, 3600);
+                Flight(m, ty, 150, 9, Q(x + 3240, 3000), Q(x + 1000, 3000), 1200, z0 + 9 * rh);
+            }
+            // 9) tërthore: një krah ndërmjet dy mureve 25 cm
+            {
+                double x = 8 * B;
+                WallS(x + 700, 875, x + 700 + 17 * 270, 875, 250, f);
+                WallS(x + 700, 2325, x + 700 + 17 * 270, 2325, 250, f);
+                Flight("SHK9", "Shkallë tërthore 15", 150, N, Q(x + 700, 1600), Q(x + 700 + 17 * 270, 1600), 1200, z0);
+            }
+        }
+        // hapjet e soletave (në çdo kat sipër radierit)
+        holes.Add(new() { Q(1000, 1000), Q(4640, 1000), Q(4640, 3600), Q(1000, 3600) });
+        holes.Add(new() { Q(B + 700, 1000), Q(B + 5290, 1000), Q(B + 5290, 2200), Q(B + 700, 2200) });
+        holes.Add(new() { Q(2 * B + 400, 1000), Q(2 * B + 5660, 1000), Q(2 * B + 5660, 2200), Q(2 * B + 400, 2200) });
+        holes.Add(new() { Q(3 * B + 1000, 1000), Q(3 * B + 4440, 1000), Q(3 * B + 4440, 4440), Q(3 * B + 3240, 4440), Q(3 * B + 3240, 2200), Q(3 * B + 1000, 2200) });
+        holes.Add(new() { Q(4 * B + 1500, 1000), Q(4 * B + 4100, 1000), Q(4 * B + 4100, 4800), Q(4 * B + 1500, 4800) });
+        {
+            var c = Q(5 * B + 3000, 3000); double a0 = -Math.PI / 2, sweep = 300 * Math.PI / 180;
+            P2 Pol(double r, double a) => c + new P2(Math.Cos(a), Math.Sin(a)) * r;
+            var h = new List<P2>();
+            for (int i = 0; i <= 40; i++) h.Add(Pol(1750, a0 + sweep * i / 40));
+            for (int i = 0; i <= 8; i++) h.Add(Pol(450, a0 + sweep + (2 * Math.PI - sweep) * i / 8));
+            holes.Add(h);
+        }
+        holes.Add(new() { Q(6 * B + 1000, 1275), Q(6 * B + 4640, 1275), Q(6 * B + 4640, 3925), Q(6 * B + 1000, 3925) });
+        holes.Add(new() { Q(7 * B + 1000, 1000), Q(7 * B + 4640, 1000), Q(7 * B + 4640, 3600), Q(7 * B + 1000, 3600) });
+        holes.Add(new() { Q(8 * B + 700, 1000), Q(8 * B + 5290, 1000), Q(8 * B + 5290, 2200), Q(8 * B + 700, 2200) });
+        for (int f = 1; f <= nst; f++)
+        {
+            double z = lv[f];
+            var slab = new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë 20", B = 200, Outline = Rect(z, -200, -200, nb * B + 200, B + 200) };
+            foreach (var h in holes) slab.Holes.Add(h.Select(q => At(q.X, q.Y, z)).ToList());
+            p.Elements.Add(slab);
+        }
+        return p;
+    }
 }

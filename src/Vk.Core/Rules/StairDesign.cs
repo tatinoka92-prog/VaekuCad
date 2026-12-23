@@ -42,6 +42,11 @@ public sealed class StairFlight
     public List<P2> Outline { get; init; } = new();
     public StairPlate Lower { get; init; } = new();
     public StairPlate Upper { get; init; } = new();
+    /// <summary>Mënyra e ndërtimit (monolite, sharrë, konsol, tërthore).</summary>
+    public Vk.Core.Analysis.StairForm Form { get; init; }
+    /// <summary>Faqet anësore të krahut: largësia pingul nga vija From → To (majtas pozitive).</summary>
+    public double W0 { get; init; }
+    public double W1 { get; init; }
     public P2 Dir => (To - From).Unit;
     /// <summary>Gjatësia horizontale e krahut (n − 1)·g.</summary>
     public double Lh => (N - 1) * G;
@@ -145,6 +150,8 @@ public static class StairDesign
         var levels = p.Levels.OrderBy(l => l.Elev).ToList();
         foreach (var e in all.Where(IsFlight))
         {
+            // krahët e lakuar (helikoidale) nuk janë krahë të drejtë: vizatohen vetëm në prerjet në lartësi
+            if (Vk.Core.Analysis.StairForms.Curved(e)) continue;
             bool up = e.P1.Z <= e.P2.Z;
             var from = up ? e.P1.XY : e.P2.XY; var to = up ? e.P2.XY : e.P1.XY;
             double z0 = Math.Min(e.P1.Z, e.P2.Z), z1 = Math.Max(e.P1.Z, e.P2.Z);
@@ -159,6 +166,7 @@ public static class StairDesign
             {
                 Id = e.Id, Mark = e.Mark.Length > 0 ? e.Mark : "SHK1", Type = e.Type, Level = lv?.Name ?? Num.Level(z0),
                 N = n, R = (z1 - z0) / n, G = g, B = w1 - w0, T = t, Z0 = z0, Z1 = z1, From = from, To = to, Outline = ol,
+                Form = Vk.Core.Analysis.StairForms.Of(e), W0 = w0, W1 = w1,
                 Lower = Plate(p, r, landings, z0, from, dir * -1, t, levels),
                 Upper = Plate(p, r, landings, z1, to, dir, t, levels),
             });
@@ -229,6 +237,12 @@ public static class StairDesign
     {
         r = r.For(p.Info);
         var flights = Flights(p, r);
+        // armohen vetëm krahët monolitë; të tjerët (sharrë, konsol, tërthore, helikoidale) kanë skemë tjetër (docs §6, §7, §9, §12)
+        foreach (var g in p.Of(Cat.Stair).Where(Vk.Core.Analysis.StairForms.IsFlight)
+                           .Where(e => Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
+                           .GroupBy(e => (Mark: e.Mark.Length > 0 ? e.Mark : "SHK1", Form: Vk.Core.Analysis.StairForms.Of(e))))
+            log?.Add($"Shkalla {g.Key.Mark} ({Vk.Core.Analysis.StairForms.Name(g.Key.Form)}): {Unsupported(g.Key.Form)} Vizatohen prerjet në lartësi; armimi nuk llogaritet automatikisht.");
+        flights = flights.Where(f => f.Form == Vk.Core.Analysis.StairForm.Monolit).ToList();
         var cases = new List<StairCaseDesign>();
         var levels = p.Levels.OrderBy(l => l.Elev).ToList();
         foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level)).OrderBy(g => g.Key.Mark).ThenBy(g => g.Min(f => f.Z0)))
@@ -277,6 +291,15 @@ public static class StairDesign
                     (cases.Any(c => c.Fail) ? $"; NUK KALOJNË: {string.Join(", ", cases.Where(c => c.Fail).Select(c => c.Title))}" : "."));
         return cases;
     }
+
+    static string Unsupported(Vk.Core.Analysis.StairForm f) => f switch
+    {
+        Vk.Core.Analysis.StairForm.Helikoidale => "trau helikoidal është 6 herë statikisht i papërcaktuar – kërkon MEF ose tabelat Reynolds & Steedman (§9).",
+        Vk.Core.Analysis.StairForm.Konsol => "shkelësit punojnë si konsola nga muri – armimi sipër me ankorim në mur, kontroll i përdredhjes së murit (§7).",
+        Vk.Core.Analysis.StairForm.Sharre => "pllaka e palosur kërkon MEF; çdo qoshe e brendshme është gju me shufra të kryqëzuara (§12).",
+        Vk.Core.Analysis.StairForm.Terthore => "punon tërthor ndërmjet mureve: M = pEd·B²/8, kryesoret tërthore poshtë dhe sipër te muret (§6).",
+        _ => "",
+    };
 
     static string Signature(StairCaseDesign sc) =>
         string.Join(";", sc.Flights.Select(f =>

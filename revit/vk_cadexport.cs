@@ -223,6 +223,23 @@ public static class VkCad
                 w.Arr("outline");
                 foreach (var p in LoopPts(run.GetFootprintBoundary())) w.P3v(new XYZ(p.X, p.Y, z0));
                 w.EndArr();
+                // krahu i lakuar (helikoidal/spirale): vija e ecjes e copëzuar, z rritet njëtrajtësisht me gjatësinë
+                if (path0.Any(cv => !(cv is Line)))
+                {
+                    var pts = new List<XYZ>();
+                    foreach (var cv in path0)
+                        foreach (var q in cv.Tessellate())
+                            if (pts.Count == 0 || pts[pts.Count - 1].DistanceTo(q) > 1e-6) pts.Add(q);
+                    double tot = 0; for (int i = 1; i < pts.Count; i++) tot += pts[i].DistanceTo(pts[i - 1]);
+                    double acc = 0;
+                    w.Arr("path");
+                    for (int i = 0; i < pts.Count; i++)
+                    {
+                        if (i > 0) acc += pts[i].DistanceTo(pts[i - 1]);
+                        w.P3v(new XYZ(pts[i].X, pts[i].Y, z0 + (tot > 0 ? (z1 - z0) * acc / tot : 0)));
+                    }
+                    w.EndArr();
+                }
                 w.End(); nStair++;
             }
             foreach (var lid in st.GetStairsLandings())

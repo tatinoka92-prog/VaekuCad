@@ -101,6 +101,11 @@ public sealed class Element
     public List<List<P3>> Holes { get; set; } = new();
     /// <summary>Shkallët: numri i ngjitjeve (rizerëve) të krahut; 0 = pushim.</summary>
     public int Steps { get; set; }
+    /// <summary>
+    /// Shkallët: vija e ecjes së krahut të lakuar (helikoidale/spirale) – pikat në plan nga ngritja e parë te e fundit, z rritet
+    /// njëtrajtësisht nga kuota e poshtme te e sipërmja. Mungon (null) te krahët e drejtë: aty vija është P1 → P2.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<P3>? Path { get; set; }
     /// <summary>Kolona: profili i prerjes (rreth, L, T, ovale…). Mungon → drejtkëndësh B × H.</summary>
     public Profile? Profile { get; set; }
     /// <summary>Kolona: kapiteli / pllaka e trashësimit në majë (nën soletë).</summary>

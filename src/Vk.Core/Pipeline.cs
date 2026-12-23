@@ -50,7 +50,7 @@ public static class Pipeline
         foreach (var e in p.Elements)
         {
             string? why = null;
-            if (!Finite(e.P1) || !Finite(e.P2) || e.Outline.Any(q => !Finite(q))) why = "koordinata të pavlefshme";
+            if (!Finite(e.P1) || !Finite(e.P2) || e.Outline.Any(q => !Finite(q)) || (e.Path?.Any(q => !Finite(q)) ?? false)) why = "koordinata të pavlefshme";
             else if (e.Cat is Cat.Column or Cat.Beam or Cat.Wall && e.Length < 1) why = "gjatësi zero";
             else if (e.Cat is Cat.Column or Cat.Beam && (!(e.B > 0) || !(e.H > 0)) && e.Profile is null) why = "pa përmasa (b/h)";
             else if (e.Cat == Cat.Wall && !(e.B > 0)) why = "pa trashësi";
@@ -200,13 +200,39 @@ public static class Pipeline
     /// Armimi i shkallëve (K-SH): krahët dhe pushimet nga Revit, projektimi EC2 (gjunjët me kryqëzim), prerjet 1:25 me hekurat
     /// e shpalosur, plani 1:50, prerja tërthore dhe tabelat; shkallët e njëjta në disa kate një fletë (×n).
     /// </summary>
-    public static List<Sheet> StairSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    public static List<Sheet> StairSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, bool heights = true)
     {
         r = r.For(p.Info);
         var cases = StairDesign.Run(p, r, log);
-        if (cases.Count == 0) return new List<Sheet>();
+        var towers = heights ? StairTowers.Of(p) : new List<StairTower>();
+        if (cases.Count == 0 && towers.Count == 0) return new List<Sheet>();
         int n = firstNo;
-        var sheets = StairSheet.All(p, r, cases, () => $"K-SH-{n++:00}", log);
+        var sheets = new List<Sheet>();
+        // për çdo shkallë: fleta e prerjeve në lartësi, pastaj fletët e armimit të saj
+        var done = new HashSet<StairCaseDesign>();
+        foreach (var tw in towers)
+        {
+            var mine = cases.Where(c => c.Mark == tw.Mark).ToList();
+            string code = $"K-SH-{n++:00}";
+            var arm = mine.Count > 0 ? StairSheet.All(p, r, mine, () => $"K-SH-{n++:00}", log) : new List<Sheet>();
+            done.UnionWith(mine);
+            Sheet? sec = null;
+            Guard.Try(log, $"prerjet e shkallës {tw.Mark}", () => sec = StairHeight.Sheet(p, r, tw, mine, arm.Select(x => x.Code).ToList(), log));
+            if (sec is not null)
+            {
+                sec.Code = code;
+                foreach (var w in sec.Warnings) log.Add($"{code}: {w}");
+                sheets.Add(sec);
+            }
+            else
+            {
+                // pa fletë prerjesh: numrat e armimit zhvendosen një vend
+                n--; foreach (var a in arm) a.Code = $"K-SH-{int.Parse(a.Code[5..]) - 1:00}";
+            }
+            sheets.AddRange(arm);
+        }
+        var rest = cases.Where(c => !done.Contains(c)).ToList();
+        if (rest.Count > 0) sheets.AddRange(StairSheet.All(p, r, rest, () => $"K-SH-{n++:00}", log));
         log.Add($"Shkallët: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }

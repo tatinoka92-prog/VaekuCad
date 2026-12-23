@@ -110,7 +110,7 @@ public static class Beams
     const double ZTol = 60, OffTol = 80, GapMax = 1000;
 
     /// <summary>Kuota e majës së murit (si te Walls).</summary>
-    static double WallTop(VkProject p, Element e)
+    internal static double WallTop(VkProject p, Element e)
     {
         var lv = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
         double z0 = e.P1.Z;
@@ -125,7 +125,7 @@ public static class Beams
         return pts.Select(q => q.Rot(c.Angle) + c.P2.XY).ToList();
     }
 
-    static List<P2> WallFootprint(Element w)
+    internal static List<P2> WallFootprint(Element w)
     {
         var a = w.P1.XY; var b = w.P2.XY; var n = (b - a).Unit.Perp * (w.B / 2);
         return new() { a - n, b - n, b + n, a + n };

@@ -47,13 +47,15 @@ public static class McpCatalog
             "with walls=true, the wall demo (lift core, shear walls with openings, two basements with retaining walls); with beams=true, " +
             "the beam demo (continuous beams over 5 spans, a cantilever, a 30x70 beam that changes depth, a hidden beam, a secondary beam on beams); " +
             "with raft=true, a 10-storey flat-slab building on a 100 cm raft with two walls (raft extras, punching, chairs, edge detail); " +
-            "with piles=true, a 7-storey frame on 15 pile caps with 1, 2, 3, 4 and 6 bored piles Ø60/Ø80 down to -18.00 (pile cages, cap struts and ties).",
+            "with piles=true, a 7-storey frame on 15 pile caps with 1, 2, 3, 4 and 6 bored piles Ø60/Ø80 down to -18.00 (pile cages, cap struts and ties); " +
+            "with stairs=true, nine stairs over 3 storeys on a raft (U, single flight, in-line, L, three flights, helical, cantilever, sawtooth, transverse).",
             Obj(("models", "boolean", "Column-model catalogue instead of the building."),
                 ("walls", "boolean", "Wall demo instead of the building."),
                 ("beams", "boolean", "Beam demo instead of the building."),
                 ("raft", "boolean", "Raft demo instead of the building."),
                 ("piles", "boolean", "Piles and pile caps demo instead of the building."),
                 ("footings", "boolean", "Isolated, combined and eccentric (strap) footings, wall strips and tie beams demo instead of the building."),
+                ("stairs", "boolean", "Every stair type (U, single, in-line, L, three flights, helical, cantilever, sawtooth, transverse) instead of the building."),
                 ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3, raft: 10)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
@@ -123,7 +125,13 @@ public static class McpCatalog
             "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_stairs",
-            "Design and draw the stair reinforcement sheets K-SH (A1 landscape, one stair type per sheet; identical storeys merged ×n). " +
+            "Draw the stair sheets K-SH. For every stair (mark) the first sheet is the building section in height: longitudinal A-A along the flights " +
+            "and transverse B-B, 1:50 from the raft to the top floor, cut concrete grey without joints between monolithic elements, elements behind " +
+            "the cut plane in thin lines with hidden lines removed, levels, n×r and storey dimensions, grids with bubbles, the main bars of the cut " +
+            "flights, a 1:50 plan with the cut lines and a data table (vertical sheet A2 → A1V → A0V). Every stair form is drawn: U, single flight, " +
+            "in-line, L, three flights round a well, helical (curved Revit run path), cantilever steps, sawtooth (folded plate), transverse between walls. " +
+            "Then the reinforcement sheets (A1 landscape, one stair type per sheet; identical storeys merged ×n) for the monolithic flights; " +
+            "helical, cantilever, sawtooth and transverse stairs get a warning that they need a special detail. " +
             "Flights and landings come from Revit (Stair elements with steps; landings without rise). Each flight is designed as a cranked " +
             "slab from the floor slab/raft to the landing's far support with a two-level load (flight 25·(t/cosα + r/2), landing 25·t, finishes, " +
             "4 kN/m² live; 1.35G + 1.5Q), M = 0.8·M0 in span and M0·8/12 over the knees when both ends are monolithic, l/d (EC2 7.4.2) and " +

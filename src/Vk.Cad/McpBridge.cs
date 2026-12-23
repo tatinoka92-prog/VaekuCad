@@ -169,7 +169,14 @@ public static class McpBridge
     static JsonObject LoadDemo(JsonObject a)
     {
         bool models = McpProtocol.Bool(a, "models", false), walls = McpProtocol.Bool(a, "walls", false), beams = McpProtocol.Bool(a, "beams", false),
-             raft = McpProtocol.Bool(a, "raft", false), piles = McpProtocol.Bool(a, "piles", false), footings = McpProtocol.Bool(a, "footings", false);
+             raft = McpProtocol.Bool(a, "raft", false), piles = McpProtocol.Bool(a, "piles", false), footings = McpProtocol.Bool(a, "footings", false),
+             stairs = McpProtocol.Bool(a, "stairs", false);
+        if (stairs)
+        {
+            Session.Project = Demo.StairTypes();
+            Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
+            return AfterLoad("U ngarkua demo e llojeve të shkallëve (9 shkallë në 3 kate: U, një krah, në vijë, L, tre krahë, helikoidale, konsol, sharrë, tërthore).");
+        }
         int floors = McpProtocol.Int(a, "floors", footings ? 4 : models ? 5 : walls ? 6 : beams ? 3 : raft ? 10 : 7);
         Session.Project = footings ? Demo.Footings(floors) : piles ? Demo.Piles(floors - 1) : raft ? Demo.Raft(floors) : beams ? Demo.Beams(floors) : walls ? Demo.Walls(floors) : models ? Demo.Models(floors) : Demo.Build(floors);
         Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;

@@ -79,11 +79,16 @@ public class StairTests
     {
         var p = Demo.Plans();
         var log = new List<string>();
-        var sheets = Pipeline.StairSheets(p, R, log);
+        var all = Pipeline.StairSheets(p, R, log);
         foreach (var l in log) _o.WriteLine(l);
+        Assert.All(all, s => Assert.StartsWith("K-SH-", s.Code));
+        // fleta e prerjeve në lartësi (vertikale) del para fletëve të armimit
+        Assert.Contains("PRERJET NË LARTËSI", all[0].Title);
+        var sheets = all.Where(s => s.Title.Contains("ARMIMI")).ToList();
         Assert.Equal(StairDesign.Run(p, R).Count, sheets.Count);
-        Assert.All(sheets, s => Assert.StartsWith("K-SH-", s.Code));
+        Assert.Equal(all.Count - 1, sheets.Count);
         Assert.All(sheets, s => Assert.Equal(Formats.A1.Name, s.Format.Name));
+        Assert.Empty(Pipeline.StairSheets(p, R, new List<string>(), heights: false).Where(s => !s.Title.Contains("ARMIMI")));
         var info = new ProjectInfo { Object = "PROVË" };
         var d = sheets[0].Build(info);
         Assert.Contains(d.Items, x => x.Ref is { } r0 && r0.StartsWith("shkallë:"));

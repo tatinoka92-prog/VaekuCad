@@ -401,6 +401,7 @@ Shënimet:
 3. **Prerja tërthore** e krahut, 1:20: kryesoret si pika, shpërndarëset, shkelësit me hundët.
 4. **Skicat e shufrave** të shpalosura me brinjët (si te fletët K-TH), tabela e hekurit dhe përmbledhja.
 5. **Shënimet:** betoni, mbulesa, q, nyja rrëshqitëse.
+6. **Prerjet e objektit në lartësi** (A-A gjatësore, B-B tërthore, 1:50, fleta vertikale, e para e çdo shkalle): gjithë lartësia e shkallës nga themeli te kati i fundit, me soletat, trarët, kolonat dhe muret pranë, betoni gri pa ndarje ndërmjet elementeve monolitë, pamja pas prerjes me vija të holla, kuotat e kateve dhe pushimeve, akset. Rregulli R-SH20.
 - Shembulli italian (Rampe, scale e pianerottoli – Armatura):
   - prerja tip 1:20;
   - "dettaglio tipico del gradino";
@@ -509,6 +510,20 @@ Sipas §8:
 ### R-SH19 Paralajmërimet "kërkon MEF"
 - Helikoidale, pushim i lirë, sharrë, shkallë L me pushim të pambështetur.
 - Vizatohet gjeometria dhe skema tipike e hekurave; sasitë nuk llogariten automatikisht.
+
+### R-SH20 Prerjet e objektit në lartësi
+- Për çdo shkallë (markë) fleta e parë K-SH: A-A gjatësore dhe B-B tërthore, 1:50, nga themeli deri te kati i fundit, në fletë vertikale (A2 → A1V → A0V).
+- Planet e prerjes:
+  - A-A përgjatë boshtit të krahut më të gjatë (i pari nga poshtë), duke parë nga mesi i shkallës;
+  - B-B përgjatë krahut të parë pingul (shkalla L); kur s'ka, tërthor nëpër mes të një shkelësi të krahut të parë (jo mbi vijën e ngritjes);
+  - helikoidalja: A-A nëpër qendër, paralel me tangenten e ngritjes së parë; B-B nëpër qendër, pingul me të.
+- Betoni i prerë gri me konturin e bashkimit: asnjë vijë ndërmjet krahut, pushimit, soletës, traut dhe radierit (monolitë, si RUBINI).
+- Pamja pas planit: konturet e elementeve me vija të holla; pjesët e fshehura pas elementeve më afër hiqen; ato që duken vetëm nëpër hapje (vrima e shkallës) me ndërprerje.
+- Kuotat: katet majtas me emrin, pushimet pa emër; djathtas "n×r=…" për çdo krah dhe lartësia e katit; poshtë akset, "(n−1)×g=…" i krahëve të prerë dhe pushimet; akset me rrathë poshtë.
+- Hekurat: kryesoret e krahëve të prerë paralel me planin, nga fleta e armimit (shënim "hekurat e krahëve të prerë sipas K-SH-…").
+- Plani 1:50 (1:100 kur është i madh) me vijat A-A/B-B, kolonat e muret e prerë, pushimet me kuotë, shkelësit dhe vija e ecjes; tabela: kati, paraqitja, mënyra, krahë, n × r / g, B, t.
+- Llojet: monolite (U, një krah, në vijë, L, tre krahë), helikoidale (vija e ecjes e lakuar nga Revit-i), konsol (shkelës të veçuar nga muri), sharrë (pllakë e palosur, t konstante), tërthore (pllakë shkelësish ndërmjet mureve). Mënyra njihet nga tipi i Revit-it (HELIK/SPIRAL, KONSOL, SHARR/PALOS, TËRTHOR) ose nga vija e lakuar.
+- Llojet jo monolite: prerjet vizatohen, armimi jo automatik (R-SH19), me shënim në fletë dhe te ditari.
 
 ---
 

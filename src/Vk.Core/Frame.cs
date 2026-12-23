@@ -100,6 +100,7 @@ public static class ModelFrame
             e.Angle = Math.Abs(an - k * Math.PI / 2) < 2e-6 ? k * Math.PI / 2 : an;
             e.Outline = e.Outline.Select(M3).ToList();
             e.Holes = e.Holes.Select(h => h.Select(M3).ToList()).ToList();
+            if (e.Path is not null) e.Path = e.Path.Select(M3).ToList();
             foreach (var rb in e.Rebar) { rb.Curve = rb.Curve.Select(M3).ToList(); rb.Dist = V3(rb.Dist); }
         }
     }

@@ -117,7 +117,9 @@ public static class PlanSheet
                                 double ZLow = double.NaN, P2 Down = default, string Id = "", double Wall = 0);
     /// <summary>Krah ose pushim shkalle: gjurma, shtegu i ngjitjes From → To, kuotat, numri i ngjitjeve (0 = pushim).</summary>
     public sealed record PileEl(P2 C, double D, string Mark);
-    public sealed record StairEl(List<P2> Poly, P2 From, P2 To, double Z0, double Z1, int Steps, string Mark, string Type, double T, string Id = "");
+    /// <summary>Krahu/pushimi i shkallës në plan; Path = vija e ecjes së krahut të lakuar (helikoidale), nga poshtë lart.</summary>
+    public sealed record StairEl(List<P2> Poly, P2 From, P2 To, double Z0, double Z1, int Steps, string Mark, string Type, double T, string Id = "",
+                                 List<P2>? Path = null);
 
     /// <summary>Përmbajtja e planit të një niveli (ose të disa niveleve identike: plan TIP), koordinata plani në mm.</summary>
     public sealed class Floor
@@ -331,8 +333,14 @@ public static class PlanSheet
                 if (own != L) continue;
                 var from = e.P1.Z <= e.P2.Z ? e.P1.XY : e.P2.XY; var to = e.P1.Z <= e.P2.Z ? e.P2.XY : e.P1.XY;
                 int steps = e.Steps > 0 ? e.Steps : z1 - z0 > 100 ? (int)Math.Round((z1 - z0) / 170) : 0;
+                List<P2>? path = null;
+                if (Vk.Core.Analysis.StairForms.Curved(e))
+                {
+                    var pp = e.Path!.ToList(); if (pp[0].Z > pp[^1].Z) pp.Reverse();
+                    path = pp.Select(q => q.XY).ToList();
+                }
                 fl.Stairs.Add(new StairEl(Geo.Clean(e.Outline.Select(q => q.XY).ToList()), from, to, z0, z1, steps,
-                                          e.Mark.Length > 0 ? e.Mark : "SHK1", e.Type, e.B > 0 ? e.B : 180, e.Id));
+                                          e.Mark.Length > 0 ? e.Mark : "SHK1", e.Type, e.B > 0 ? e.B : 180, e.Id, path));
             }
 
             // panelet pa soletë të mbyllura nga trarë/mure: traveta të kryqëzuara (vetëm kur kati ka soleta të modeluara)
@@ -475,7 +483,7 @@ public static class PlanSheet
         parts.AddRange(fl.Beams.Select(b => "B" + b.Size + ":" + Pl(b.Poly)));
         parts.AddRange(fl.Slabs.Select(s => $"S{s.Kind}{R(s.H)}{R(s.Z - fl.Z)}{(double.IsNaN(s.ZLow) ? "" : R(s.ZLow - fl.Z))}:" + Pl(s.Outer) + "|" + string.Join("|", s.Holes.Select(Pl))));
         parts.AddRange(fl.Piles.Select(q => $"P{R(q.D)}:" + Pl(new[] { q.C })));
-        parts.AddRange(fl.Stairs.Select(t => $"H{t.Steps}{R(t.Z0 - fl.Z)}{R(t.Z1 - fl.Z)}:" + Pl(t.Poly) + ">" + Pl(new[] { t.From, t.To })));
+        parts.AddRange(fl.Stairs.Select(t => $"H{t.Steps}{R(t.Z0 - fl.Z)}{R(t.Z1 - fl.Z)}:" + Pl(t.Poly) + ">" + Pl(t.Path ?? new List<P2> { t.From, t.To })));
         parts.Sort(StringComparer.Ordinal);
         return string.Join("\n", parts);
     }
@@ -1535,15 +1543,14 @@ public static class PlanSheet
             occupied.Add(new Box(c.X - 4, c.Y - 1.2, c.X + 4, c.Y + 1.2));
             return;
         }
+        if (t.Path is { Count: > 2 })
+        {
+            CurvedStair(d, t, k, poly, occupied);
+            return;
+        }
         var a = t.From * k; var b = t.To * k;
         var u = (b - a).Unit; var n = u.Perp; double len = (b - a).Len;
-        (P2, P2)? Across(P2 q)
-        {
-            var hits = RayAll(poly, q, n).Concat(RayAll(poly, q, n * -1)).ToList();
-            var pos = hits.Where(h => (h - q).Dot(n) > 1e-6).OrderBy(h => (h - q).Dot(n)).FirstOrDefault();
-            var neg = hits.Where(h => (h - q).Dot(n) < -1e-6).OrderByDescending(h => (h - q).Dot(n)).FirstOrDefault();
-            return hits.Count >= 2 && pos != default && neg != default ? (neg, pos) : null;
-        }
+        (P2, P2)? Across(P2 q) => Chord(poly, q, n);
         for (int i = 0; i < t.Steps; i++)
             if (Across(a + u * (len * i / (t.Steps - 1))) is { } ch) d.L(ch.Item1, ch.Item2, Layers.Thin);
         // shtegu i ngjitjes
@@ -1558,6 +1565,49 @@ public static class PlanSheet
         var t1 = d.T(mid + nr * 0.8, 1.8, $"{t.Mark}  {t.Steps}×{Num.Cm5(rh)}/{Num.Cm5(tr)}", Layers.Text, HA.Center, VA.Bottom, rot, true);
         var tb = Box.Empty; t1.Extend(ref tb); occupied.Add(tb);
         d.T(a - u * 1.2, 1.6, Num.Level(t.Z0), Layers.Text, HA.Center, VA.Top, 0);
+    }
+
+    /// <summary>Korda e konturit nëpër q në drejtimin n (pikat më të afërta në të dy anët).</summary>
+    static (P2, P2)? Chord(List<P2> poly, P2 q, P2 n)
+    {
+        var hits = RayAll(poly, q, n).Concat(RayAll(poly, q, n * -1)).ToList();
+        var pos = hits.Where(h => (h - q).Dot(n) > 1e-6).OrderBy(h => (h - q).Dot(n)).FirstOrDefault();
+        var neg = hits.Where(h => (h - q).Dot(n) < -1e-6).OrderByDescending(h => (h - q).Dot(n)).FirstOrDefault();
+        return hits.Count >= 2 && pos != default && neg != default ? (neg, pos) : null;
+    }
+
+    /// <summary>Krahu i lakuar: shkelësit pingul me vijën e ecjes (radialë te helikoidalja), vija e ecjes me shigjetë.</summary>
+    static void CurvedStair(Drawing d, StairEl t, double k, List<P2> poly, List<Box> occupied)
+    {
+        var pts = t.Path!.Select(q => q * k).ToList();
+        var cum = new List<double> { 0 };
+        for (int i = 1; i < pts.Count; i++) cum.Add(cum[^1] + (pts[i] - pts[i - 1]).Len);
+        double L = cum[^1];
+        if (L < 1e-6) return;
+        P2 At(double s)
+        {
+            s = Math.Clamp(s, 0, L);
+            int i = Math.Max(0, cum.FindLastIndex(c => c <= s)); if (i >= pts.Count - 1) i = pts.Count - 2;
+            double l = cum[i + 1] - cum[i];
+            return pts[i] + (pts[i + 1] - pts[i]) * (l > 0 ? (s - cum[i]) / l : 0);
+        }
+        P2 Tan(double s) { double h = Math.Min(L / 50, 0.5); var v = At(s + h) - At(s - h); return v.Len > 1e-9 ? v.Unit : (pts[1] - pts[0]).Unit; }
+        for (int i = 0; i < t.Steps; i++)
+        {
+            double s = L * i / Math.Max(1, t.Steps - 1);
+            if (Chord(poly, At(s), Tan(s).Perp) is { } ch) d.L(ch.Item1, ch.Item2, Layers.Thin);
+        }
+        d.Add(new PLine(pts, false, Layers.Text));
+        d.Add(new Circle(pts[0], 0.5, Layers.Text) { Fill = true });
+        var b = pts[^1]; var u = Tan(L); var n = u.Perp;
+        var tri = new List<P2> { b, b - u * 1.8 + n * 0.6, b - u * 1.8 - n * 0.6 };
+        d.Add(new Hatch(tri, Layers.Text)); d.Add(new PLine(tri, true, Layers.Text));
+        var um = Tan(L / 2); double rot = Math.Atan2(um.Y, um.X); var nr = um.Perp;
+        if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; nr = nr * -1; }
+        double rh = (t.Z1 - t.Z0) / t.Steps, tr = L / k / Math.Max(1, t.Steps - 1);
+        var t1 = d.T(At(L / 2) + nr * 0.8, 1.8, $"{t.Mark}  {t.Steps}×{Num.Cm5(rh)}/{Num.Cm5(tr)}", Layers.Text, HA.Center, VA.Bottom, rot, true);
+        var tb = Box.Empty; t1.Extend(ref tb); occupied.Add(tb);
+        d.T(pts[0] - Tan(0) * 1.2, 1.6, Num.Level(t.Z0), Layers.Text, HA.Center, VA.Top, 0);
     }
 
     /// <summary>Rampa: shigjeta poshtë pjerrësisë nga skaji i sipërm te i poshtmi, kuotat në skaje, "RAMPË R1 i=16.5% h=25".</summary>

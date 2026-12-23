@@ -74,7 +74,7 @@ Shëno sa kolona, trarë, mure, soleta dhe themele raporton eksporti. Do t'i kra
 | 5 | `VKTRA` | K-B: copat çdo dy akse, detajet e stafave, krehri |
 | 6 | `VKSOLETE` | K-S / K-TH: rrjetat X/Y, shtesat, radieri, gropa, pilotat, themelet |
 | 7 | `VKTHEMEL` | kontrolli i themeleve |
-| 8 | `VKSHKALLE`, `VKRAMPE`, `VKPISHINE`, `VKTRAVETA` | vetëm nëse projekti i ka |
+| 8 | `VKSHKALLE`, `VKRAMPE`, `VKPISHINE`, `VKTRAVETA` | vetëm nëse projekti i ka; te shkallët fleta e parë: prerjet A-A/B-B 1:50 në lartësi (betoni pa ndarje, kuotat, akset, krahët e lakuar) |
 | 9 | `VKPRERJA` | K-PR-01: firo nga shufrat 12 m |
 
 5. Redaktimi me dorë:

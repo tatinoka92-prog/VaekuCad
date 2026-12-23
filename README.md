@@ -2,7 +2,7 @@
 
 Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** dhe/ose kërkesat nga **MIDAS**, armon kolonat sipas rregullave të VAEKU, kontrollon armimin e çdo elementi sipas **EN 1992-1-1 (EC2)** dhe **EN 1998-1 (EC8)**, optimizon prerjen nga shufrat 12 m dhe vizaton fletët e armimit.
 
-> **Gjendja (v0.1):** kodi kompilohet dhe testohet (231 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
+> **Gjendja (v0.1):** kodi kompilohet dhe testohet (238 teste), dhe fletët dalin në pamjen paraprake SVG/PNG.
 > Vetëprova kalon 13 demo × 5 zhvendosje (rrotullim 90°/23°/−37°, koordinata deri në 12 000 km) pa asnjë gabim.
 > **Nuk është provuar ende me një projekt të vërtetë brenda AutoCAD-it apo Revit-it.** Për provën e parë ndiq
 > **[TESTI_REAL.md](TESTI_REAL.md)**.
@@ -92,7 +92,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
-| `draw_stairs` | armimi i shkallëve K-SH: një tip shkalle në fletë A1 (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
+| `draw_stairs` | fletët K-SH: për çdo shkallë së pari prerjet e objektit në lartësi A-A/B-B 1:50 (fletë vertikale), pastaj armimi: një tip shkalle në fletë A1 (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
 | `draw_ramps` | armimi i rampave K-RA: një rampë në fletë (formati më i vogël horizontal), prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat (layout po/jo) |
 | `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
 | `draw_joists` | detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP), prerja tip 1:5, prerjet gjatë brinjëve 1:20, detajet 1:10, tabela e brinjëve, tabela e hekurit dhe plani i tipeve (layout po/jo) |
@@ -446,8 +446,15 @@ Shkallët vijnë nga Revit-i: krahët (elemente `Stair` me ngritje) dhe pushimet
 - **Pozicionet** për krah: kryesoret poshtë, poshtë pushimi/soleta → krah, sipër te gjuri i poshtëm, sipër pushimi/soleta → krah, sipër te gjuri i sipërm, shpërndarëse Ø8/20 poshtë e Ø8/25 sipër, 2Ø8 te gjunjët; pushimi tërthor Ø8/20 në të dy faqet. Gjatësitë në 5 cm.
 - **Fleta K-SH** (A1 horizontale, si RUBINI K-SH-04): prerja gjatësore e çdo krahu 1:25 me betonin, shkelësit, mbështetjen dhe hekurat në formën e vërtetë, plus hekurat e shpalosur jashtë prerjes me brinjët (cm) dhe "(n) nØd/s L="; plani 1:50 me vijat e prerjeve a-a/b-b; prerja tërthore 1:20; tabela e të dhënave (pEd, MEd, As, l/d, V/VRd), tabela e hekurit me skicat dhe përmbledhja. Një tip shkalle në fletë; shkallët e njëjta në disa kate bashkohen (×n).
 - **Ndryshimet**: `VKEDITO` dhe kliko krahun në fletë ose në plan → kryesoret, sipër te gjunjët, shpërndarëset (Ø/hapi). Kontrollet dalin te `VKKONTROLLO` (kategoria Shkallë).
+- **Prerjet në lartësi** (fleta e parë e çdo shkalle, p.sh. K-SH-01 "SHKALLA SHK1 – PRERJET NË LARTËSI"): dy prerje të objektit nëpër shkallë, nga radieri deri te kati i fundit, në 1:50:
+  - **A-A gjatësore** përgjatë krahut më të gjatë, **B-B tërthore** nëpër mes të krahëve (te shkalla L: përgjatë krahut të dytë; te helikoidalja: nëpër qendër, pingul me njëra-tjetrën);
+  - betoni i prerë gri, **pa vija ndarëse** ndërmjet elementeve monolitë (krah–pushim–soletë–tra–radier), si RUBINI; elementet pas planit të prerjes me vija të holla dhe pa vijat e fshehura (ato me ndërprerje vetëm kur duken nëpër një hapje);
+  - kuotat e kateve dhe të pushimeve, "n×r=…" për çdo krah dhe lartësia e katit djathtas, zinxhiri poshtë (akset, shkelësit "(n−1)×g=…", pushimet), akset me rrathë, thyerjet te skajet;
+  - hekurat kryesorë të krahëve të prerë (sipas fletës së armimit), plani 1:50 me vijat A-A/B-B dhe tabela e të dhënave (kati, paraqitja, mënyra, krahë, n × r / g, B, t);
+  - fleta më e vogël vertikale që i nxë (A2 → A1V → A0V; 1:100 vetëm kur s'nxë as A0V).
+- **Të gjitha llojet e shkallëve**: U me pushim në mes, një krah, në vijë me pushim, L me pushim në qoshe, tre krahë rreth vrimës, helikoidale (vija e ecjes e lakuar nga Revit-i, shkelësit radialë edhe në planin K-SP), konsol nga muri, sharrë (pllakë e palosur) dhe tërthore ndërmjet mureve. Prerjet dalin për të gjitha; armimi automatik vetëm për ato monolite (helikoidalja, konsoli, sharra dhe tërthorja marrin shënim "detaj i veçantë", `docs/SHKALLET_MODELET.md` §6–§12).
 
-Provë pa AutoCAD: `vk-preview shkallet dalja/` (shkalla U e demos së planeve: mbi radier, në bodrum dhe 3 kate të njëjta → 3 fletë).
+Provë pa AutoCAD: `vk-preview shkallet dalja/` (shkalla U e demos së planeve: mbi radier, në bodrum dhe 3 kate të njëjta → 4 fletë: prerjet + 3 të armimit); `vk-preview prerjet dalja/` (9 shkallë, një nga çdo lloj, në 3 kate mbi radier → 19 fletë K-SH dhe planet K-SP). Te Claude: `load_demo` me `stairs=true`.
 
 ## Rampat (`VKRAMPE`, K-RA)
 
@@ -658,6 +665,7 @@ dotnet run --project src/Vk.Preview -- pilotat dalja/                   # 7 kate
 dotnet run --project src/Vk.Preview -- themelet dalja/                  # 5 kate mbi themele të veçuara, të përbashkët, ekscentrikë me tra balancues, shirita nën mure (K-TH, K-B)
 dotnet run --project src/Vk.Preview -- organike dalja/                  # plan organik: akse radiale me grade, akse harkore, skaj i lirë, kafaz i rrotulluar
 dotnet run --project src/Vk.Preview -- shkallet dalja/                  # fletët e shkallëve K-SH: shkalla U mbi radier, në bodrum dhe 3 kate të njëjta
+dotnet run --project src/Vk.Preview -- prerjet dalja/                   # prerjet në lartësi A-A/B-B 1:50 për 9 lloje shkallësh + planet K-SP
 dotnet run --project src/Vk.Preview -- redaktori dalja/                 # paleta "Armimi live": kolona, trau, muri, soleta, themeli dhe hekurat e vizatuar me dorë
 dotnet run --project src/Vk.Preview -- modelet dalja/                   # modelet e kolonave (rreth, L, T, ovale, kapitel, L 60°/120°/135°, e zbrazët, çelik–beton, spirale, tra transferues)
 dotnet run --project src/Vk.Preview -- prova [--shpejt] dalja/            # vetëprova: 13 demo × (0, r90, r23, larg, r-37+larg) → prova.txt; krahason numrat me modelin e pazhvendosur
@@ -676,7 +684,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
 - Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat dhe trarët lidhës janë bërë; mbeten trarët e themelit (T i përmbysur) nën rreshtat e kolonave. Provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
 - Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
-- Shkallët: armimi dhe fletët K-SH janë bërë për krahët e drejtë me pushime (U, në vijë, mbi radier). Mbeten shkallët L me pushim në qoshe, tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §4, §6–§10); provë me shkallët e Revit-it (Runs/Landings në eksport).
+- Shkallët: prerjet në lartësi dalin për të gjitha llojet; armimi dhe fletët e armimit janë bërë për krahët e drejtë monolitë me pushime (U, një krah, në vijë, L, tre krahë, mbi radier). Mbetet armimi automatik i shkallëve tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §6–§12); provë me shkallët e Revit-it (Runs/Landings dhe vija e ecjes e lakuar në eksport).
 - Rampat: armimi dhe fleta K-RA janë bërë për rampat e drejta (tërthore mbi mure, gjatësore, mbi tokë). Mbeten rampat e lakuara/helikoidale (§4), kanali i kullimit me hollim (§6) dhe kalimet me pjerrësi të ndryshme brenda një soletë (konturi me disa plane); provë me rampat e Revit-it.
 - Pishinat: armimi dhe fleta K-PI janë bërë për vaskën drejtkëndëshe në tokë. Mbeten pishina e varur (projektimi si trarë të lartë), kanali i tejderdhjes, shkallët e brendshme, format jo drejtkëndëshe dhe vrimat në vizatim; provë me pishinat e Revit-it.
 - Soletat me traveta: detajet K-ST janë bërë për panelet drejtkëndëshe (njëdrejtimëshe dhe të kryqëzuara). Mbeten konsolat me traveta, hapjet brenda panelit (brinjë të dyfishta, R-TR11), muret ndarëse mbi soletë, kasetonët mbi kolona (R-TR14), panelet jo drejtkëndëshe dhe plani 1:50 me monkonat; provë me soletat e Revit-it.
