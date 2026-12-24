@@ -88,7 +88,7 @@ public sealed class ComponentWindow : Window
     readonly TextBlock _source = Ui.T("", 11, false, Ui.Sub, new Thickness(12, 0, 12, 0));
     readonly TextBlock _status = Ui.T(Hint, 11, false, Ui.Sub);
     readonly Button _save = Ui.Flat("Ruaj ndryshimet");
-    readonly Button _export = Ui.Flat("Eksporto tabelën");
+    readonly Button _export = Ui.Flat("Eksporto tabelën");   // Excel: hekuri dhe betoni; ose CSV
     readonly Button _sheetsOut = Ui.Flat("Eksporto në CAD / PDF…", primary: true);
     readonly Button _design = Ui.Flat("Design → AutoCAD", primary: !Host.Standalone);
     readonly MenuItem _layouts = new() { Header = "Krijo edhe layout për çdo fletë", IsCheckable = true };
@@ -1377,12 +1377,24 @@ public sealed class ComponentWindow : Window
         if (_items.Count == 0) return;
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Eksporto tabelën", Filter = "CSV (Excel)|*.csv", FileName = $"VAEKU_{Components.Title(_kind)}_{DateTime.Now:yyyyMMdd}.csv",
+            Title = "Eksporto tabelën", Filter = ExcelOut.Filter + "|Vetëm lista e elementeve (*.csv)|*.csv", FileName = ExcelOut.FileName(_kind), AddExtension = true,
             InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(this) != true) return;
-        File.WriteAllText(dlg.FileName, Components.Csv(_items), new System.Text.UTF8Encoding(true));
-        _status.Text = $"Tabela u ruajt: {dlg.FileName}";
+        if (Path.GetExtension(dlg.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            File.WriteAllText(dlg.FileName, Components.Csv(_items), new System.Text.UTF8Encoding(true));
+            _status.Text = $"Tabela u ruajt: {dlg.FileName}";
+            return;
+        }
+        // tabelat e plota merren nga projekti i ruajtur: ndryshimet në punë ruhen më parë
+        SavedThen("eksportit", async () =>
+        {
+            _export.IsEnabled = false; _status.Text = $"duke llogaritur betonin dhe hekurin për {Path.GetFileName(dlg.FileName)}…";
+            try { _status.Text = await ExcelOut.ToFile(dlg.FileName, _kind); }
+            catch (Exception ex) { VkLog.Write("EXCEL", ex); _status.Text = "GABIM: " + ex.GetBaseException().Message; }
+            finally { Footer(); }
+        });
     }
 
     void Design()

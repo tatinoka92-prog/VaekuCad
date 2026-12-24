@@ -301,7 +301,7 @@ sealed class MainWindow : Window
         btns.Children.Add(open);
         var exp = Ui.Flat("Eksporto  ▾");
         exp.Click += (_, _) => OutMenu(exp, kinds, !shared || Session.Project is not { } live ? null
-            : Components.List(live, Session.Rules, comp, Session.Checks).Select(i => i.Owner).Distinct().ToList());
+            : Components.List(live, Session.Rules, comp, Session.Checks).Select(i => i.Owner).Distinct().ToList(), comp);
         btns.Children.Add(exp);
         DockPanel.SetDock(btns, Dock.Bottom);
         body.Children.Add(btns);
@@ -334,7 +334,8 @@ sealed class MainWindow : Window
 
     // ================================================================= daljet
 
-    void OutMenu(Button at, SheetKind[] kinds, List<string>? marks = null)
+    /// <param name="comp">Dritarja e kartës; null = i gjithë projekti (për tabelat në Excel).</param>
+    void OutMenu(Button at, SheetKind[] kinds, List<string>? marks = null, string? comp = null)
     {
         if (_busy || kinds.Length == 0) return;
         var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
@@ -347,6 +348,8 @@ sealed class MainWindow : Window
         I("DWG…", "Elementet në përmasa reale, prerjet në shkallë; një layout për çdo fletë.", () => Output.AskFile(this, kinds, marks, "dwg", Say));
         I("DXF…", "Si DWG, për programet që lexojnë DXF.", () => Output.AskFile(this, kinds, marks, "dxf", Say));
         I("PDF…", "Një faqe për çdo fletë, në madhësinë e letrës.", () => Output.AskFile(this, kinds, marks, "pdf", Say));
+        if (comp != Components.Plan)
+            I("Excel: tabelat e hekurit dhe të betonit…", "Pozicionet me skica, gjatësitë dhe peshat; betoni dhe kallëpi për çdo element e kat; përmbledhja, hekuri sipas diametrit, prerja 12 m dhe kontrolli.", () => ExcelOut.Ask(this, comp, Say));
         if (marks is null && (kinds.Contains(SheetKinds.Columns) || kinds.Contains(SheetKinds.Beams)))
         {
             var op = new MenuItem { Header = "Për oponencë (vetëm tipikët)", ToolTip = "Kolonat dhe trarët: një përfaqësues për çdo prerje, ai me më shumë hekur; pjesa tjetër e projektit e plotë. Lista e fletëve tregon cilat marka mbulon secili." };

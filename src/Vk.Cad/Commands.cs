@@ -154,6 +154,7 @@ public sealed class Commands
             "\n  VKEDITOLIVE  ndiz/fik hapjen e paletës me një klikim mbi elementin" +
             "\n  VKHEKURVIZ   vizato vetë një hekur (PLINE) dhe zgjidhe: pluginu e njeh (Ø, sasia, forma, L, tabela, prerja 12 m)" +
             "\n  VKHEKURVIZPASTRO  heq nga lista hekurat me dorë që i ke fshirë nga vizatimi" +
+            "\n  VKEXCEL      tabelat e hekurit dhe të betonit të gjithë strukturës në Excel (.xlsx)" +
             "\n  VKPRERJA     hekuri i të gjithë projektit dhe plani i prerjes nga shufrat 12 m (firo minimale), fletët K-PR" +
             "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
             "\n  VKPROVA      vetëprova: armimi, kontrolli dhe të gjitha fletët pa vizatuar; raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt" +
@@ -773,6 +774,19 @@ public sealed class Commands
     }
 
     // ================================================================= prodhimi
+
+    /// <summary>Tabelat e hekurit dhe të betonit të gjithë strukturës në një skedar Excel.</summary>
+    [CommandMethod("VKEXCEL")] public void Excel() => Safe("VKEXCEL", () =>
+    {
+        if (!EnsureProject()) return;
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Eksporto tabelat në Excel", Filter = ExcelOut.Filter, AddExtension = true, FileName = ExcelOut.FileName(null),
+            InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dlg.ShowDialog() != true) return;
+        Ed.WriteMessage("\n" + ExcelOut.Write(dlg.FileName, null) + "\n");
+    });
 
     [CommandMethod("VKPRERJA")] public void Cutting() => Safe("VKPRERJA", CuttingCore);
     /// <summary>

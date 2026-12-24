@@ -180,6 +180,13 @@ static class Prova
                     rep.AppendLine(text);
                     if (text.Contains("nuk dolën") || !File.Exists(Path.Combine(dir, $"projekti.{ext}"))) Fail("eksporti " + ext);
                 }
+                foreach (var comp in new[] { null, Components.Columns })
+                {
+                    step = "eksporti Excel " + comp;
+                    var file = Path.Combine(dir, $"tabelat{comp}.xlsx"); var text = await ExcelOut.ToFile(file, comp);
+                    rep.AppendLine(text);
+                    if (text.Contains("KUJDES") || !File.Exists(file)) Fail(step);
+                }
             }
             catch (Exception ex) { Fail(ex.ToString()); }
             app.Shutdown();

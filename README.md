@@ -284,6 +284,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Ikona | Komanda | Çfarë bën |
 |---|---|---|
 | Prerja | `VKPRERJA` | Plani i prerjes nga shufrat 12 m: fletët K-PR (të gjitha elementet) dhe `prerja.txt` |
+| Tabelat Excel | `VKEXCEL` | Tabelat e hekurit dhe të betonit të gjithë strukturës në një skedar `.xlsx` (shih më poshtë) |
 | Fleta | `VKFLETA` | Formati i fletës dhe shkallët (pamja, prerjet, detajet e nyjeve/arkitrave): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M) |
 | Lista e fletëve | `VKLISTA` | K-00 kopertina, K-01 lista e fletëve të vizatuara në këtë sesion dhe specifikimet teknike; një layout për çdo fletë, në rendin e listës (gati për PUBLISH) |
 | Të dhënat e projektit | `VKPROJEKTI` | Objekti, investitori, vendndodhja, faza, projektuesi, kontrolloi dhe data: vendosen një herë dhe dalin në tabelën e çdo flete |
@@ -692,6 +693,27 @@ Pranohen edhe `%%C`, `FI`, `Φ`, `ø` dhe `D` në vend të `Ø`, dhe presja në 
 
 Hekuri ruhet në `vk_manual.json` (shembulli: `docs/shembuj/vk_manual.json`), kolona riarmohet dhe kontrollohet menjëherë. Elementet me hekur të futur me dorë shënohen "(dorë)". Kur dy specifikime përputhen, fiton i fundit.
 
+## Tabelat në Excel (`VKEXCEL`, Vaeku Studio: Eksporto projektin → Excel)
+
+Një skedar `.xlsx` për gjithë strukturën, ose vetëm për një lloj elementi (karta → Eksporto, ose "Eksporto tabelën" te dritarja e armimit). Excel-i nuk duhet të jetë i instaluar.
+
+| Fleta | Çfarë ka |
+|---|---|
+| PËRMBLEDHJA | Betoni, kallëpi, hekuri dhe kg/m³ për çdo grup; betoni sipas klasës; hekuri sipas diametrit; blloqet e travetave |
+| BETONI | Një rresht për çdo tip në çdo kat: seksioni, klasa, copët, m³, m² kallëp; me filtra |
+| BETONI SIPAS KATEVE | m³ për çdo kat dhe grup |
+| HEKURI THEMELI, KOLONAT, MURET, … | Një bllok për çdo element si në fletë: Nr, skica, forma, Ø, L, copët, L gjithsej, kg |
+| PRERJA 12 m | Si priten shufrat e tregut dhe mbetjet |
+| KONTROLLI | KALON / NUK KALON për çdo element dhe çfarë mungon |
+
+- Shumat janë formula: kur ndryshon një numër në Excel, ndjekin edhe përmbledhja dhe hekuri sipas diametrit.
+- **Betoni** llogaritet nga modeli 3D pa dyfishime. Te kryqëzimet e merr themeli, pastaj kolona, muri, trau dhe në fund soleta. Hapjet zbriten. Testet e krahasojnë me vëllimin e bashkimit të trupave (brenda 1%) dhe me një rast të llogaritur me dorë.
+- **Kallëpi** është sipërfaqja që nuk prek beton tjetër: anët, fundi i trarëve, soletave dhe shkallëve, skajet e hapjeve. Pa fundin e themeleve dhe pa pilotat.
+- **Betoni i varfër** (C12/15, 10 cm, 10 cm jashtë në çdo anë) nën themele del veçmas.
+- **Hekuri** është ai i tabelave të fletëve, me mbivendosjet; firoja e prerjes jepet veçmas.
+
+Kodi: `Vk.Core/Schedule/ConcreteTakeoff.cs`, `QuantityBook.cs`, `Xlsx.cs` (shkruan `.xlsx` pa librari tjetër).
+
 ## Prerja e hekurave (`VKPRERJA`)
 
 - Copat e çdo diametri priten nga shufrat 12 m me një algoritëm që minimizon firon: procedura sekuenciale heuristike me knapsack.
@@ -702,7 +724,7 @@ Hekuri ruhet në `vk_manual.json` (shembulli: `docs/shembuj/vk_manual.json`), ko
   - **HEKURI I PROJEKTIT**: kg për çdo Ø dhe grup elementesh, gjatësia, shufrat 12 m, blerja, mbetja ≥ 1 m dhe firoja;
   - **PLANI I PRERJES**: herë, skema, mbetja, skica e shufrës 12 m dhe pozicionet ("K1-3" = marka dhe numri në tabelën e saj). Kur pozicionet nuk nxënë në kolonë, shkruhet "… +n"; lista e plotë është te `prerja.txt`.
 - Copa më e gjatë se 12 m del me të kuqe dhe si paralajmërim. Kurorat e kokave të mëdha ndahen vetë në copa me mbivendosje.
-- Në Vaeku Studio fletët dalin me **Eksporto projektin**.
+- Në Vaeku Studio fletët dalin me **Eksporto projektin** (DWG, DXF, PDF; tabelat edhe në Excel).
 
 ## Dritarja e komponentëve (`VKKOLONA`, `VKMUR`)
 

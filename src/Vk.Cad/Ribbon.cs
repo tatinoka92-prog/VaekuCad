@@ -83,6 +83,7 @@ public static class VkRibbon
 
         tab.Panels.Add(Panel("Prodhimi",
             Big("Prerja\n12 m", "VKPRERJA", Icons.Cut, "Hekuri i të gjithë projektit dhe plani i prerjes nga shufrat 12 m me firo minimale (K-PR)."),
+            Big("Tabelat\nExcel", "VKEXCEL", Icons.Table, "Tabelat e hekurit dhe të betonit të gjithë strukturës në Excel: pozicionet me skica, betoni e kallëpi për çdo element e kat, përmbledhja, prerja 12 m, kontrolli."),
             Big("Lista e\nfletëve", "VKLISTA", Icons.Format, "K-00 kopertina, lista e fletëve të vizatuara dhe specifikimet teknike; një layout për çdo fletë, në rendin e listës."),
             Big("Të dhënat e\nprojektit", "VKPROJEKTI", Icons.Edit, "Tabela e fletës: objekti, investitori, vendndodhja, faza, projektuesi, data. Vendosen një herë për projektin."),
             Big("Formati\ni fletës", "VKFLETA", Icons.Format, "Zgjidh me dorë formatin e fletës (për të gjitha ose për një markë).")));

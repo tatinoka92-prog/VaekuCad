@@ -177,6 +177,10 @@ Step 'eksporti i një kolone (DWG)' {
   $t = Txt '^(U ruajtën|GABIM|Asnjë|Skedari është)'; if (-not (Test-Path "$Out\K2.dwg")) { throw $t }; "$t $([int]((Get-Item "$Out\K2.dwg").Length / 1KB)) KB"
 }
 Step 'eksporti i tabelës (CSV)' { [void](Click '^Eksporto tabelën' 'Button' 5 (Arm)); SaveAs "$Out\kolonat.csv"; $t = Txt '^(Tabela u ruajt|GABIM)'; (Get-Content "$Out\kolonat.csv" -Encoding UTF8 | Select-Object -First 2) -join ' // ' }
+Step 'eksporti i tabelës (Excel)' {
+  [void](Click '^Eksporto tabelën' 'Button' 5 (Arm)); SaveAs "$Out\kolonat.xlsx"; $t = Txt '^(U ruajtën tabelat|GABIM|Skedari nuk)' 60; if (-not (Test-Path "$Out\kolonat.xlsx")) { throw $t }
+  $s = Xl-Sheets "$Out\kolonat.xlsx"; if ($s -notcontains 'HEKURI KOLONAT' -or $s -contains 'HEKURI TRARËT') { throw ($s -join ', ') }; $s -join ', '
+}
 Step 'AutoCAD pa AutoCAD: mesazhi' {
   [void](Click '^Design → AutoCAD' 'Button' 5 (Arm)); [void](Click '^Vizato në AutoCAD$' 'Button' 8); Txt '^(AutoCAD-i nuk|GABIM|U vizat)'
 }
@@ -367,6 +371,12 @@ foreach ($x in 'DWG', 'DXF', 'PDF') {
     Front (Win '^Vaeku Studio$'); [void](Click '^Eksporto projektin' 'Button'); [void](Click "^$x…$" ''); $f = "$Out\projekti.$($x.ToLower())"; SaveAs $f
     $t = Main-Status '^(U ruajtën|GABIM|Asnjë|Skedari është)' 180; if (-not (Test-Path $f)) { throw $t }; "$t $([math]::Round((Get-Item $f).Length / 1MB, 1)) MB"
   }
+}
+Step 'tabelat e projektit në Excel' {
+  Front (Win '^Vaeku Studio$'); [void](Click '^Eksporto projektin' 'Button'); [void](Click '^Excel: tabelat' ''); $f = "$Out\projekti.xlsx"; SaveAs $f
+  $t = Main-Status '^(U ruajtën tabelat|GABIM|Skedari nuk)' 180; if (-not (Test-Path $f)) { throw $t }
+  $s = Xl-Sheets $f; foreach ($n in 'PËRMBLEDHJA', 'BETONI', 'HEKURI KOLONAT', 'HEKURI THEMELI', 'PRERJA 12 m', 'KONTROLLI') { if ($s -notcontains $n) { throw "mungon $n te: $($s -join ', ')" } }
+  "$($s.Count) fletë, $([int]((Get-Item $f).Length / 1KB)) KB"
 }
 
 }

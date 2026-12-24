@@ -144,8 +144,15 @@ function Dump([string]$name) {
 }
 
 function SaveAs([string]$path) {
-  $d = Win '^(Eksporto fletët|Eksporto tabelën|Eksporto modelin|Lista e ndryshimeve|Ruaj|Eksporti)' 20; Start-Sleep -Milliseconds 700
+  $d = Win '^(Eksporto fletët|Eksporto tabelën|Eksporto tabelat|Eksporto modelin|Lista e ndryshimeve|Ruaj|Eksporti)' 20; Start-Sleep -Milliseconds 700
   Keys '^a'; Paste $path; Keys '{ENTER}'
+}
+# fletët e një skedari Excel, të lexuara direkt nga skedari (Excel-i nuk është i instaluar te makina e provës)
+function Xl-Sheets([string]$path) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead($path)
+  try { $r = New-Object IO.StreamReader($z.GetEntry('xl/workbook.xml').Open(), [Text.Encoding]::UTF8); $x = [xml]$r.ReadToEnd(); $r.Close() } finally { $z.Dispose() }
+  @($x.workbook.sheets.sheet | ForEach-Object { $_.name })
 }
 function Main-Status([string]$rx, [int]$sec) { (Get-One $rx 'Text' $sec (Win '^Vaeku Studio$')).Name }
 
