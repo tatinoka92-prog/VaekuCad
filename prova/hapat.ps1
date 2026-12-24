@@ -82,7 +82,9 @@ function FindBlock([string]$rx) {
   $st = (Arm).FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'gjendja')))
   for ($y = $y0; $y -lt $y1; $y += 30) { for ($x = $x0; $x -lt $x1; $x += 30) {
     [Inp]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 25; $t = $st.Current.Name
-    if ($t -match $rx) { [Inp]::Move($x, $y); return [pscustomobject]@{ X = $x; Y = $y; Name = ($t -replace ' – tërhiqe.*', '') } }
+    # teksti mund të jetë ende i pikës së mëparshme (p.sh. pas zmadhimit): miu lëviz pak dhe pyetet sërish
+    if ($t -match $rx) { [Inp]::Move($x + 2, $y + 2); Start-Sleep -Milliseconds 150; [Inp]::Move($x, $y); Start-Sleep -Milliseconds 150; $t = $st.Current.Name }
+    if ($t -match $rx) { return [pscustomobject]@{ X = $x; Y = $y; Name = ($t -replace ' – tërhiqe.*', '') } }
   } }
   throw "në fletë nuk u gjet blloku '$rx'"
 }
