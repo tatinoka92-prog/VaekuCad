@@ -52,7 +52,8 @@ function AtRow([string]$label, [string]$type, [string]$name = '', [int]$k = 0, $
 }
 function Val($e) { $e.El.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
 function SetBox($e, [string]$v) { [Inp]::Click($e.X, $e.Y); Keys '^a'; Keys $v; Keys '{ENTER}'; Start-Sleep -Milliseconds 400 }
-function Pick($combo, [string]$rx) { [Inp]::Click($combo.X, $combo.Y); Start-Sleep -Milliseconds 400; $o = @(Until { @(Els $rx '' | Where-Object { $_.Type -in 'Text', 'ListItem' -and -not $_.Off -and $_.T -ge $combo.T + $combo.H - 4 }) } 6 "zgjedhja '$rx'")[0]; [Inp]::Click($o.X, $o.Y); Start-Sleep -Milliseconds 300 }
+# shigjeta djathtas: te kutitë që shkruhen, klikimi në mes vetëm vendos kursorin
+function Pick($combo, [string]$rx) { [Inp]::Click([int]($combo.L + $combo.W - 9), $combo.Y); Start-Sleep -Milliseconds 400; $o = @(Until { @(Els $rx '' | Where-Object { $_.Type -in 'Text', 'ListItem' -and -not $_.Off -and $_.T -ge $combo.T + $combo.H - 4 }) } 6 "zgjedhja '$rx'")[0]; [Inp]::Click($o.X, $o.Y); Start-Sleep -Milliseconds 300 }
 # dialogu i papritur (MessageBox): teksti i tij; $press = butoni që shtypet
 function Box([string]$press = '', [int]$sec = 5) {
   $end = (Get-Date).AddSeconds($sec)
@@ -73,7 +74,7 @@ function NoBox { $t = Box '' 0; if ($t) { Keys '{ESC}'; throw "dialog i papritur
 # blloku i fletës nën maus: kërkon me radhë pika derisa shiriti poshtë shkruan "Blloku: …"
 function FindBlock([string]$rx) {
   $w = (Arm).Current.BoundingRectangle; $x0 = [int]$w.X + 560; $x1 = [int]$w.Right - 700; $y0 = [int]$w.Y + 190; $y1 = [int]$w.Bottom - 110
-  $st = (Arm).FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, 'gjendja')))
+  $st = (Arm).FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'gjendja')))
   for ($y = $y0; $y -lt $y1; $y += 30) { for ($x = $x0; $x -lt $x1; $x += 30) {
     [Inp]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 25; $t = $st.Current.Name
     if ($t -match $rx) { [Inp]::Move($x, $y); return [pscustomobject]@{ X = $x; Y = $y; Name = ($t -replace ' – tërhiqe.*', '') } }
@@ -92,8 +93,9 @@ Step 'kolonat: hapi me presje 12,5' {
   $e = AtRow '^Mesi$' 'Edit'; $was = Val $e; SetBox $e '12,5'; Settle; NoBox
   $v = Val (AtRow '^Mesi$' 'Edit'); if ($v -notmatch '^12[.,]5$') { throw "nga $was, pas '12,5' doli '$v'" }; "$was → $v · $(Banner)"
 }
-Step 'kolonat: hapi 35 nuk duhet të kalojë' {
-  SetBox (AtRow '^Mesi$' 'Edit') '35'; Settle; NoBox; $t = Banner; if ($t -notmatch 'NUK KALON') { throw $t }
+# EC2 9.5.3(3): s ≤ min(20Ø, b, 400) = 400 mm te Ø20
+Step 'kolonat: hapi 45 nuk duhet të kalojë' {
+  SetBox (AtRow '^Mesi$' 'Edit') '45'; Settle; NoBox; $t = Banner; if ($t -notmatch 'NUK KALON') { throw $t }
   SetBox (AtRow '^Mesi$' 'Edit') '15'; Settle; "$t → $(Banner)"
 }
 Step 'kolonat: këmbët e stafave' { Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^2$'; Settle; NoBox; $t = Banner; if ($t -notmatch 'NUK KALON') { throw "2 këmbë me 3 shufra: $t" }; Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^4$'; Settle; NoBox; "2 këmbë: $t · 4 këmbë: $(Banner)" }

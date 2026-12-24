@@ -468,7 +468,7 @@ public sealed class Commands
         bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
 
         Session.Log.Clear();
-        var sheets = Pipeline.PlanSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.PlanSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         // fletët e planeve rreshtohen mbi trarët; i njëjti format dhe pozicion: zhvendose një fletë me gjerësinë + 50 mm
         // dhe bie saktë mbi tjetrën
         DrawSheets(sheets, "K-SP-", PlanRowY, layouts);

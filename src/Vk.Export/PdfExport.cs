@@ -176,7 +176,7 @@ public static class PdfExport
             {
                 m += u * d.Shift;
                 var end = d.Shift > 0 ? d.DB : d.DA;
-                L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, 1.8) / 2);
+                L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, d.TextH) / 2);
             }
             Black(0.35);
             var tick = (u + n).Unit * 1.0;
@@ -185,7 +185,7 @@ public static class PdfExport
             double ang = Math.Atan2(u.Y, u.X);
             if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
             var up = new P2(-Math.Sin(ang), Math.Cos(ang));
-            Text(new Text(m + up * 0.6, 1.8, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), Layers.Get(Layers.Dim));
+            Text(new Text(m + up * 0.6, d.TextH, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), Layers.Get(Layers.Dim));
         }
 
         public void Text(Text t, Layers.Def layer)

@@ -110,7 +110,7 @@ public static class CadExport
     {
         readonly CadDocument _doc;
         readonly Dictionary<string, Layer> _layers = new();
-        readonly Dictionary<(double S, double D), DimensionStyle> _dims = new();
+        readonly Dictionary<(double S, double D, double H), DimensionStyle> _dims = new();
         readonly TextStyle _ts, _tsBold;
         readonly AppId _app = new("VAEKU");
         readonly Dictionary<string, LineType> _lt = new();
@@ -175,17 +175,17 @@ public static class CadExport
         /// Stili i kuotave për fletën 1:S dhe pamjen 1:D (si CadStyles.DimStyle te pluginu): DIMSCALE = S (madhësitë e letrës),
         /// DIMLFAC = D / (10·S) → vlera në cm e vërtetë edhe kur prerja 1:20 është zmadhuar në fletën 1:50; shenja të pjerrëta.
         /// </summary>
-        DimensionStyle DimStyle(double S, double D)
+        DimensionStyle DimStyle(double S, double D, double H = 1.8)
         {
-            if (_dims.TryGetValue((S, D), out var ds)) return ds;
-            string name = S == D ? $"VK-1-{N(D)}" : $"VK-1-{N(D)} NE 1-{N(S)}";
+            if (_dims.TryGetValue((S, D, H), out var ds)) return ds;
+            string name = (S == D ? $"VK-1-{N(D)}" : $"VK-1-{N(D)} NE 1-{N(S)}") + (Math.Abs(H - 1.8) < 0.005 ? "" : $" H{N(Math.Round(H, 2))}");
             ds = new DimensionStyle(name)
             {
                 ScaleFactor = S,
                 LinearScaleFactor = D / (10.0 * S),
                 DecimalPlaces = 0,
                 Rounding = 0,
-                TextHeight = 1.8,
+                TextHeight = H,
                 ArrowSize = 1.0,
                 TickSize = 1.0,
                 ExtensionLineExtension = 1.5,
@@ -204,7 +204,7 @@ public static class CadExport
                 ExtensionLineWeight = LineWeightType.W13,
             };
             _doc.DimensionStyles.Add(ds);
-            _dims[(S, D)] = ds;
+            _dims[(S, D, H)] = ds;
             return ds;
         }
 
@@ -306,7 +306,7 @@ public static class CadExport
         /// </summary>
         DimensionAligned Dimension(Dim d, Func<P2, XYZ> T, double S)
         {
-            var ds = DimStyle(S, d.Scale);
+            var ds = DimStyle(S, d.Scale, d.TextH);
             var dim = new DimensionAligned(T(d.A), T(d.B))
             {
                 Style = ds,
@@ -319,7 +319,7 @@ public static class CadExport
             double ang = Math.Atan2(u.Y, u.X);
             if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
             var up = new P2(-Math.Sin(ang), Math.Cos(ang));
-            dim.TextMiddlePoint = T(m + up * (0.6 + 0.9));
+            dim.TextMiddlePoint = T(m + up * (0.6 + d.TextH / 2));
             if (d.Shift != 0) dim.IsTextUserDefinedLocation = true;
             if (d.Override is { Length: > 0 } ov) dim.Text = ov;
             dim.Block = DimBlock(d, T, S, ang, m + up * 0.6);
@@ -344,7 +344,7 @@ public static class CadExport
             {
                 m += u * d.Shift;
                 var end = d.Shift > 0 ? d.DB : d.DA;
-                L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, 1.8) / 2, LineWeightType.ByBlock);
+                L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, d.TextH) / 2, LineWeightType.ByBlock);
             }
             var tick = (u + n).Unit * 1.0;
             L(d.DA - tick, d.DA + tick, LineWeightType.W35);
@@ -352,10 +352,10 @@ public static class CadExport
             var tp = T(textAt);
             b.Entities.Add(new TextEntity
             {
-                Value = d.Value, Height = 1.8 * S, Rotation = ang, Style = _ts, Layer = _doc.Layers["0"], Color = Color.ByBlock,
+                Value = d.Value, Height = d.TextH * S, Rotation = ang, Style = _ts, Layer = _doc.Layers["0"], Color = Color.ByBlock,
                 HorizontalAlignment = TextHorizontalAlignment.Center, VerticalAlignment = TextVerticalAlignmentType.Baseline,
                 AlignmentPoint = tp,
-                InsertPoint = T(textAt + new P2(-TextMetrics.Width(d.Value, 1.8) / 2, 0).Rot(ang)),
+                InsertPoint = T(textAt + new P2(-TextMetrics.Width(d.Value, d.TextH) / 2, 0).Rot(ang)),
             });
             return b;
         }

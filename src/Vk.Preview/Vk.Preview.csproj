@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Vk.Core\Vk.Core.csproj" />
+    <ProjectReference Include="..\Vk.Export\Vk.Export.csproj" />
   </ItemGroup>
 </Project>

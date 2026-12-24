@@ -37,6 +37,9 @@ public sealed class SheetOptions
     /// </summary>
     public Dictionary<string, List<string>> Hidden { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Shënimet e planit të strukturave të ndryshuara me dorë: etiketat dhe kuotat e lëvizura, të zvogëluara ose të fikura.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public PlanNotes? Plan { get; set; }
+
     public static SheetOptions Auto { get; } = new();
 
     /// <summary>Blloqet e fshira të fletës (pa dallim shkronjash të mëdha/të vogla).</summary>

@@ -15,7 +15,7 @@ public sealed class CadRenderer
     readonly Transaction _tr;
     readonly BlockTableRecord _space;
     readonly ObjectId _ts, _tsBold;
-    readonly Dictionary<double, ObjectId> _dims = new();
+    readonly Dictionary<(double Scale, double H), ObjectId> _dims = new();
 
     public CadRenderer(Database db, Transaction tr, BlockTableRecord space)
     {
@@ -154,7 +154,7 @@ public sealed class CadRenderer
 
             case Dim dm:
             {
-                if (!_dims.TryGetValue(dm.Scale, out var ds)) _dims[dm.Scale] = ds = CadStyles.DimStyle(_db, _tr, dm.Scale);
+                if (!_dims.TryGetValue((dm.Scale, dm.TextH), out var ds)) _dims[(dm.Scale, dm.TextH)] = ds = CadStyles.DimStyle(_db, _tr, dm.Scale, dm.TextH);
                 var mid = (dm.DA + dm.DB) / 2;
                 var ad = new AlignedDimension(P(dm.A, o), P(dm.B, o), P(mid, o), dm.Override ?? "", ds);
                 // teksti jashtë shenjave (kuotat e vogla aks–faqe në plan)

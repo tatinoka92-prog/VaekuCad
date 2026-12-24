@@ -171,3 +171,60 @@ public class JoistTests
         Assert.Contains(jf.Bars, b => b.Name == "Poz. 2 shtesë poshtë" && b.Shape == "e përkulur");
     }
 }
+
+/// <summary>Travetat e zgjedhura në plan: çdo solet me brinjën, bllokun, shtresën, mbushjen dhe drejtimin e vet.</summary>
+public class JoistSpecTests
+{
+    static VkProject Two(JoistSpec? a, JoistSpec? b)
+    {
+        var p = new VkProject(); p.Levels.Add(new Level { Name = "PERDHE", Elev = 0 }); p.Levels.Add(new Level { Name = "KATI 1", Elev = 3000 });
+        foreach (var x in new[] { 0, 5000, 10000 }) foreach (var y in new[] { 0, 6000 })
+            p.Elements.Add(new Element { Id = $"C{x}{y}", Cat = Cat.Column, B = 400, H = 400, P1 = new P3(x, y, 0), P2 = new P3(x, y, 3000) });
+        void B(string id, double x0, double y0, double x1, double y1) => p.Elements.Add(new Element { Id = id, Cat = Cat.Beam, B = 300, H = 500, P1 = new P3(x0, y0, 3000), P2 = new P3(x1, y1, 3000) });
+        B("b1", 0, 0, 10000, 0); B("b2", 0, 6000, 10000, 6000); B("b3", 0, 0, 0, 6000); B("b4", 5000, 0, 5000, 6000); B("b5", 10000, 0, 10000, 6000);
+        foreach (var (k, j) in new[] { (0, a), (1, b) })
+            p.Elements.Add(new Element { Id = $"S{k}", Cat = Cat.Slab, Type = Vk.Core.Edit.SlabTypes.TypeOf(SlabKind.JoistOne, 300), B = 300, Joist = j, Outline = new() { new P3(k * 5000, 0, 3000), new P3((k + 1) * 5000, 0, 3000), new P3((k + 1) * 5000, 6000, 3000), new P3(k * 5000, 6000, 3000) } });
+        return p;
+    }
+
+    [Fact]
+    public void Çdo_solet_me_travetat_e_veta_dhe_dy_prerje_tip()
+    {
+        var p = Two(new JoistSpec { Rib = 100, Block = 400, Topping = 50, Fill = "tullë" }, null);
+        var jf = Assert.Single(JoistDesign.Run(p, Urim.Default));
+        var a = jf.Panels.First(x => x.S.Id == "S0"); var b = jf.Panels.First(x => x.S.Id == "S1");
+        Assert.Equal((100.0, 500.0), (a.Bw, a.I)); Assert.Equal((125.0, 625.0), (b.Bw, b.I));
+        // tulla: 7 kN/m³ × 25 cm × 40/50 = 1.4 kN/m² mbi betonin
+        double beton = 25 * (100 * 250.0 / 500 + 50) / 1000;
+        Assert.Equal(beton + 1.4, a.G1, 3);
+        Assert.Equal(2, jf.Types.Count);
+        var log = new List<string>();
+        var sheets = Pipeline.JoistSheets(p, Urim.Default, log);
+        var txt = sheets.SelectMany(s => s.Build(p.Info).Items).OfType<Text>().Select(t => t.S).ToList();
+        Assert.Contains(txt, t => t.StartsWith("PRERJA TIP 1-1")); Assert.Contains(txt, t => t.StartsWith("PRERJA TIP 2-2"));
+        Assert.Contains(txt, t => t.StartsWith("bllok tulle 40×25")); Assert.Contains(txt, t => t.Contains("bllok EPS 50×25"));
+        Assert.All(sheets, s => Assert.DoesNotContain(s.Warnings, w => w.Contains("mbivendos")));
+    }
+
+    [Fact]
+    public void Drejtimi_i_travetave_zgjidhet()
+    {
+        var jf = JoistDesign.Run(Two(new JoistSpec { Dir = "y" }, null), Urim.Default)[0];
+        Assert.Equal(new P2(0, 1), jf.Panels.First(x => x.S.Id == "S0").Dirs[0].W);   // i detyruar: drita 6 m
+        Assert.Equal(new P2(1, 0), jf.Panels.First(x => x.S.Id == "S1").Dirs[0].W);   // vetë: drita e shkurtër 5 m
+        // brinja paralele me traun e përbashkët: S1 nuk vazhdon te S0
+        Assert.Contains(JoistEnd.Edge, jf.Panels.First(x => x.S.Id == "S1").Dirs[0].Ends);
+    }
+
+    [Fact]
+    public void Plani_i_ndan_soletat_me_traveta_të_ndryshme()
+    {
+        var p = Two(new JoistSpec { Rib = 100, Block = 400, Fill = "tullë" }, null);
+        var fl = PlanSheet.Floors(p, Urim.Default).First(f => f.Slabs.Any());
+        Assert.NotNull(fl.Slabs.First(s => s.Id == "S0").Joist);
+        var sheets = Pipeline.PlanSheets(p, Urim.Default, new List<string>());
+        var txt = sheets.SelectMany(s => s.Build(p.Info).Items).OfType<Text>().Select(t => t.S).ToList();
+        Assert.True(txt.Count(t => t.Contains("Soleta me traveta")) >= 2, string.Join("\n", txt.Where(t => t.Contains("traveta"))));
+        Assert.Contains(txt, t => t.Contains("tulle 40"));
+    }
+}

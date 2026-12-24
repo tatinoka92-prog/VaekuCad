@@ -86,6 +86,24 @@ if (argv.Count >= 2 && argv[0] == "figurat")
     return 0;
 }
 if (argv.Count >= 2 && argv[0] == "prova") return Stress.Run(outDir, quickStress);
+if (argv.Count >= 2 && argv[0] == "ifc")
+{
+    // IFC4 i çdo demoje, për kontrollin me lexues të pavarur
+    var demos = new (string N, Func<VkProject> F)[]
+    {
+        ("kolonat", () => Demo.Build()), ("modelet", () => Demo.Models()), ("muret", () => Demo.Walls()), ("radieri", () => Demo.Raft()), ("pilotat", () => Demo.Piles()), ("themelet", () => Demo.Footings()),
+        ("traret", () => Demo.Beams()), ("kuotat", () => Demo.BeamLevels()), ("planet", () => Demo.Plans()), ("soletat", () => Demo.SlabCases()), ("travetat", () => Demo.Joists()), ("organik", () => Demo.PlansOrganic()), ("shkallet", () => Demo.StairTypes()),
+    };
+    Parallel.ForEach(demos, d =>
+    {
+        var q = d.F(); var sw = System.Diagnostics.Stopwatch.StartNew();
+        var res = Vk.Export.IfcExport.Write(Path.Combine(outDir, d.N + ".ifc"), q, Urim.Default, "Demo " + d.N);
+        long t1 = sw.ElapsedMilliseconds; sw.Restart();
+        int tris = Vk.Core.Edit.Solids.Of(q, Urim.Default).SelectMany(x => x.Solid3D).Sum(x => x.Mesh().Tris.Count);
+        Console.WriteLine($"{d.N}: {res.Elements} elemente, {res.Storeys} kate, {res.Volume:0.0} m3, ifc {t1} ms, 3D {tris} trekëndësha {sw.ElapsedMilliseconds} ms");
+    });
+    return 0;
+}
 
 VkProject p;
 if (argv.Count >= 2 && argv[0] == "demo") p = floors > 0 ? Demo.Build(floors) : Demo.Build();

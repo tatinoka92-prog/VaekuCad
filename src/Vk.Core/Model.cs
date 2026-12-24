@@ -131,10 +131,34 @@ public sealed class Element
     /// (koka mbi pilota: konturi, B = h). Bosh për elementet e tjera.
     /// </summary>
     [JsonIgnore] public string Role { get; set; } = "";
+    /// <summary>Soleta me traveta: përmasat e saj kur ndryshojnë nga rregullat (dritarja e planit); null = sipas rregullave.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JoistSpec? Joist { get; set; }
     /// <summary>Kërkesat origjinale nga MIDAS-i kur Req plotësohet nga rregullat (trarët lidhës).</summary>
     [JsonIgnore] public Requirement? MidasReq { get; set; }
 
     [JsonIgnore] public double Length => (P2 - P1).Len;
+}
+
+/// <summary>
+/// Travetat e një solete: brinja, blloku dhe mbushja e tij (polisterol ose tulla), betoni sipër dhe drejtimi (mm). 0 / bosh = si te
+/// rregullat e studios.
+/// </summary>
+public sealed class JoistSpec
+{
+    /// <summary>Gjerësia e travetës (brinjës).</summary>
+    public double Rib { get; set; }
+    /// <summary>Hapësira ndërmjet travetave = gjerësia e bllokut.</summary>
+    public double Block { get; set; }
+    /// <summary>Betoni sipër blloqeve (kapaku).</summary>
+    public double Topping { get; set; }
+    /// <summary>"polisterol" ose "tullë".</summary>
+    public string Fill { get; set; } = "";
+    /// <summary>Traveta njëdrejtimëshe: "x", "y" ose bosh (drita e shkurtër).</summary>
+    public string Dir { get; set; } = "";
+    /// <summary>Traveta të parapërgatitura me tralicë (true), të derdhura në vend (false), si te rregullat (null).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Precast { get; set; }
+    [JsonIgnore] public bool Brick => Fill.StartsWith("tull", StringComparison.OrdinalIgnoreCase);
+    public JoistSpec Copy() => (JoistSpec)MemberwiseClone();
 }
 
 /// <summary>

@@ -426,7 +426,7 @@ public static class McpBridge
     {
         if (Session.Project is null) return NeedProject();
         if (Session.Project.Levels.Count == 0) return McpProtocol.Text("Projekti nuk ka nivele.");
-        var sheets = Pipeline.PlanSheets(Session.Project, Session.Rules, Session.Log);
+        var sheets = Pipeline.PlanSheets(Session.Project, Session.Rules, Session.Log, opt: Session.SheetOpt);
         Commands.DrawSheets(sheets, "K-SP-", Commands.PlanRowY, McpProtocol.Bool(a, "layouts", false));
         if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-SP (të gjitha në të njëjtin format dhe pozicion: katet bien saktë njëri mbi tjetrin).\n");

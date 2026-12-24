@@ -102,12 +102,12 @@ public static class Svg
             // teksti jashtë shenjave: vija e kuotës zgjatet deri te teksti
             m += u * d.Shift;
             var end = d.Shift > 0 ? d.DB : d.DA;
-            sb.AppendLine(L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, 1.8) / 2));
+            sb.AppendLine(L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, d.TextH) / 2));
         }
         double ang = Math.Atan2(u.Y, u.X);
         // teksti mbi vijën, i lexueshëm (nga poshtë ose nga e djathta)
         if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
         var up = new P2(-Math.Sin(ang), Math.Cos(ang));
-        TextSvg(sb, new Text(m + up * 0.6, 1.8, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), h);
+        TextSvg(sb, new Text(m + up * 0.6, d.TextH, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), h);
     }
 }

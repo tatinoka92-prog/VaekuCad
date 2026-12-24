@@ -1,0 +1,112 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Vk.Core.Rules;
+
+namespace Vk.Core.Edit;
+
+/// <summary>Llojet e ndryshimeve në planin e strukturave.</summary>
+public static class PlanKinds
+{
+    public const string Move = "lëviz", Copy = "kopjo", Stretch = "shtrij", Rotate = "rrotullo", Delete = "fshi", Section = "seksioni",
+        Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
+        Vertex = "kulmi", Edge = "brinja";
+}
+
+/// <summary>
+/// Një ndryshim i planit (dritarja "Plani i strukturave"). Ndryshimet ruhen si listë te vk_plani.json, pranë vk_cad.json, dhe zbatohen
+/// me radhë mbi modelin e ardhur nga Revit/MIDAS: burimi nuk preket, secili ndryshim kthehet më vete dhe eksporti i ri nga Revit nuk i
+/// humb. Gjatësitë në mm.
+/// </summary>
+public sealed class PlanOp
+{
+    public string Kind { get; set; } = "";
+    /// <summary>Elementet që ndryshohen (te kolona: të gjitha katet e saj, ose vetëm një).</summary>
+    public List<string> Ids { get; set; } = new();
+    /// <summary>Elementet e reja (kopjo, +kolonë, +tra …): id-ja e re për çdo element; te kopja në rendin e <see cref="Ids"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? New { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dx { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dy { get; set; }
+    /// <summary>Rrotullimi (gradë, kundër orës).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Angle { get; set; }
+    /// <summary>Pika bazë: qendra e rrotullimit; te hapja dhe te kulmi/brinja: pika me të cilën gjendet.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public P2? Base { get; set; }
+    /// <summary>Shtrirja: 1 = skaji P1, 2 = skaji P2 i trarit ose murit.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int End { get; set; }
+    /// <summary>Përmasat e reja: kolona dhe trau B × H, muri dhe soleta trashësia B; 0 = pa ndryshim.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double B { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double H { get; set; }
+    /// <summary>Zmadhimi i seksionit: pika e kapjes që nuk lëviz (0…8, 4 = qendra; shih <see cref="PlanEl.Grips"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Anchor { get; set; }
+    /// <summary>Trarët pingul me lëvizjen e kolonës: e ndjekin kolonën (true) ose mbeten në aks me jashtëqendërsi (false).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Follow { get; set; }
+    /// <summary>False: lëviz vetëm elementi, asgjë nuk e ndjek (soletat, trarët mbi të).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Alone { get; set; }
+    /// <summary>Tipi i ri i soletës ose i elementit të shtuar ("TRAVET 30", "Soletë 20").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Type { get; set; }
+    /// <summary>Travetat e soletës (lloji "soleta"); null = sipas rregullave.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JoistSpec? Joist { get; set; }
+    /// <summary>Konturi i soletës ose i hapjes së re, në plan.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<P2>? Poly { get; set; }
+    /// <summary>Elementet e reja: një çift kuotash (poshtë, lart) për çdo id te <see cref="New"/>; trari dhe soleta: kuota e sipërme.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<double[]>? Z { get; set; }
+    /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
+    public string Level { get; set; } = "";
+    /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>
+    public string Text { get; set; } = "";
+
+    [JsonIgnore] public P2 V => new(Dx, Dy);
+    public PlanOp Copy() => JsonSerializer.Deserialize<PlanOp>(JsonSerializer.Serialize(this, VkJson.Options), VkJson.Options)!;
+}
+
+/// <summary>Ndryshimet e planit të projektit (vk_plani.json).</summary>
+public sealed class PlanFile
+{
+    public const string FileName = "vk_plani.json";
+    public string Schema { get; set; } = "vk-plani/1";
+    public List<PlanOp> Ops { get; set; } = new();
+
+    public static PlanFile Load(string? path)
+    {
+        if (path is null || !File.Exists(path)) return new PlanFile();
+        return JsonSerializer.Deserialize<PlanFile>(File.ReadAllText(path), VkJson.Options) ?? new PlanFile();
+    }
+
+    /// <summary>Ruan listën; pa ndryshime skedari hiqet.</summary>
+    public void Save(string path)
+    {
+        if (Ops.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, VkJson.Options));
+        File.Move(tmp, path, true);
+    }
+
+    public PlanFile Clone() => new() { Ops = Ops.Select(o => o.Copy()).ToList() };
+
+    /// <summary>Id e lirë për një element të ri: "vk1", "vk2" …</summary>
+    public string NextId(VkProject p, ISet<string>? also = null)
+    {
+        var used = p.Elements.Select(e => e.Id).Concat(Ops.SelectMany(o => o.New ?? new())).ToHashSet();
+        if (also is not null) used.UnionWith(also);
+        int i = 1;
+        while (used.Contains($"vk{i}")) i++;
+        also?.Add($"vk{i}");
+        return $"vk{i}";
+    }
+}
+
+/// <summary>Sa e rëndë është pasoja e një ndryshimi.</summary>
+public enum Impact { Info, Warn, Bad }
+
+/// <summary>Çfarë i ndodh një elementi tjetër kur zbatohet ndryshimi: "T11-3 zgjatet 5.00 → 5.20 m".</summary>
+public sealed record PlanEffect(string Id, string Name, string What, string Value, Impact Impact = Impact.Info);
+
+/// <summary>Rezultati i zbatimit: elementet e prekura dhe pasojat.</summary>
+public sealed class PlanResult
+{
+    public List<PlanEffect> Effects { get; } = new();
+    /// <summary>Id-të e elementeve që ndryshuan gjeometri (edhe ato që ndjekin).</summary>
+    public HashSet<string> Changed { get; } = new();
+    /// <summary>Arsyeja kur ndryshimi nuk u zbatua (elementi nuk gjendet më, soleta do prishej …).</summary>
+    public string Error { get; set; } = "";
+    public bool Ok => Error.Length == 0;
+}

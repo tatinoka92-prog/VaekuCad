@@ -86,9 +86,9 @@ public static class CadStyles
     /// Stili i kuotave për shkallën 1:s, vizatim në mm letre: DIMLFAC = s/10 → vlerat në cm,
     /// shigjeta të pjerrëta (si Revit), teksti mbi vijë.
     /// </summary>
-    public static ObjectId DimStyle(Database db, Transaction tr, double scale)
+    public static ObjectId DimStyle(Database db, Transaction tr, double scale, double textH = 1.8)
     {
-        string name = $"VK-1-{scale:0.##}";
+        string name = $"VK-1-{scale:0.##}" + (Math.Abs(textH - 1.8) < 0.005 ? "" : $"-H{textH:0.##}");
         var dst = (DimStyleTable)tr.GetObject(db.DimStyleTableId, OpenMode.ForRead);
         if (dst.Has(name)) return dst[name];
         var tst = (TextStyleTable)tr.GetObject(db.TextStyleTableId, OpenMode.ForRead);
@@ -99,7 +99,7 @@ public static class CadStyles
             Dimlfac = scale / 10.0,
             Dimdec = 0,
             Dimrnd = 0,
-            Dimtxt = 1.8,
+            Dimtxt = textH,
             Dimasz = 1.0,
             Dimexe = 1.5,
             Dimexo = 0.8,

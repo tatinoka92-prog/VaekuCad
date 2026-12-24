@@ -16,6 +16,8 @@ public abstract record Prim(string Layer)
     /// bllokun, dhe zhvendosja ruhet te <see cref="SheetOptions.Moves"/>. Null = pjesë e kornizës ose pa bllok.
     /// </summary>
     public string? Blk { get; init; }
+    /// <summary>Etiketa ose rreshti i kuotave ku bën pjesë, te plani i strukturave: "lloji|id" (<see cref="PlanNotes"/>).</summary>
+    public string? Note { get; init; }
     public abstract Prim Move(P2 d);
     public abstract void Extend(ref Box b);
 }
@@ -63,6 +65,8 @@ public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, str
 {
     /// <summary>Zhvendosja e tekstit përgjatë vijës së kuotës (mm letre) kur teksti nuk hyn ndërmjet shenjave.</summary>
     public double Shift { get; init; }
+    /// <summary>Lartësia e shkrimit të kuotës (mm letre).</summary>
+    public double TextH { get; init; } = 1.8;
     public override Prim Move(P2 d) => this with { A = A + d, B = B + d };
     public P2 N => (B - A).Unit.Perp;
     public P2 DA => A + N * Off;

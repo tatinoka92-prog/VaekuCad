@@ -94,7 +94,7 @@ public sealed class SheetPack
     // ------------------------------------------------------------------ skedari
 
     const string Magic = "VKPACK";
-    const int Version = 1;
+    const int Version = 2;
 
     public void Save(string path)
     {
@@ -113,7 +113,9 @@ public sealed class SheetPack
     public void Write(Stream s)
     {
         using var w = new BinaryWriter(s, Encoding.UTF8, leaveOpen: true);
-        w.Write(Magic); w.Write(Version);
+        // version 2 vetëm kur ka kuota me shkrim tjetër: paketat e zakonshme lexohen edhe nga pluginet e vjetra
+        int ver = Sheets.Any(x => x.Drawing.Items.Any(i => i is Dim d && Math.Abs(d.TextH - 1.8) > 1e-6)) ? Version : 1;
+        w.Write(Magic); w.Write(ver);
         w.Write(Prefix); w.Write(RowY); w.Write(Partial);
         Strings(w, Errors);
         w.Write(Sheets.Count);
@@ -125,7 +127,7 @@ public sealed class SheetPack
             Strings(w, ps.Owners); Strings(w, ps.Warnings);
             w.Write(ps.Drawing.Name);
             w.Write(ps.Drawing.Items.Count);
-            foreach (var it in ps.Drawing.Items) WritePrim(w, it);
+            foreach (var it in ps.Drawing.Items) WritePrim(w, it, ver >= 2);
         }
     }
 
@@ -147,7 +149,7 @@ public sealed class SheetPack
             ps.Drawing = new Drawing(r.ReadString());
             int m = r.ReadInt32();
             ps.Drawing.Items.Capacity = m;
-            for (int k = 0; k < m; k++) ps.Drawing.Items.Add(ReadPrim(r));
+            for (int k = 0; k < m; k++) ps.Drawing.Items.Add(ReadPrim(r, v >= 2));
             p.Sheets.Add(ps);
         }
         return p;
@@ -162,7 +164,7 @@ public sealed class SheetPack
     static void Opt(BinaryWriter w, string? s) { w.Write(s is not null); if (s is not null) w.Write(s); }
     static string? ReadOpt(BinaryReader r) => r.ReadBoolean() ? r.ReadString() : null;
 
-    static void WritePrim(BinaryWriter w, Prim it)
+    static void WritePrim(BinaryWriter w, Prim it, bool textH)
     {
         byte t = it switch { Line => 1, PLine => 2, Circle => 3, Text => 4, Dim => 5, Hatch => 6, _ => 0 };
         if (t == 0) throw new NotSupportedException("Element vizatimi i panjohur: " + it.GetType().Name);
@@ -173,7 +175,7 @@ public sealed class SheetPack
             case PLine pl: Pts(w, pl.Pts); w.Write(pl.Closed); w.Write(pl.Width); break;
             case Circle c: Pt(w, c.C); w.Write(c.R); w.Write(c.Fill); break;
             case Text x: Pt(w, x.At); w.Write(x.H); w.Write(x.S); w.Write((byte)x.Ha); w.Write((byte)x.Va); w.Write(x.Rot); w.Write(x.Bold); break;
-            case Dim d: Pt(w, d.A); Pt(w, d.B); w.Write(d.Off); w.Write(d.Scale); Opt(w, d.Override); w.Write(d.Shift); break;
+            case Dim d: Pt(w, d.A); Pt(w, d.B); w.Write(d.Off); w.Write(d.Scale); Opt(w, d.Override); w.Write(d.Shift); if (textH) w.Write(d.TextH); break;
             case Hatch h:
                 Pts(w, h.Boundary); w.Write(h.Pattern); w.Write(h.PatScale);
                 w.Write(h.Holes.Count); foreach (var hole in h.Holes) Pts(w, hole);
@@ -181,7 +183,7 @@ public sealed class SheetPack
         }
     }
 
-    static Prim ReadPrim(BinaryReader r)
+    static Prim ReadPrim(BinaryReader r, bool textH)
     {
         byte t = r.ReadByte();
         string layer = r.ReadString(); var rf = ReadOpt(r); var blk = ReadOpt(r);
@@ -191,17 +193,17 @@ public sealed class SheetPack
             2 => new PLine(ReadPts(r), r.ReadBoolean(), layer, r.ReadDouble()),
             3 => new Circle(ReadPt(r), r.ReadDouble(), layer, r.ReadBoolean()),
             4 => new Text(ReadPt(r), r.ReadDouble(), r.ReadString(), layer, (HA)r.ReadByte(), (VA)r.ReadByte(), r.ReadDouble(), r.ReadBoolean()),
-            5 => ReadDim(r, layer),
+            5 => ReadDim(r, layer, textH),
             6 => ReadHatch(r, layer),
             _ => throw new InvalidDataException($"Element vizatimi i panjohur në paketë ({t})."),
         };
         return p with { Ref = rf, Blk = blk };
     }
 
-    static Dim ReadDim(BinaryReader r, string layer)
+    static Dim ReadDim(BinaryReader r, string layer, bool textH)
     {
         var a = ReadPt(r); var b = ReadPt(r); double off = r.ReadDouble(), sc = r.ReadDouble(); var ov = ReadOpt(r);
-        return new Dim(a, b, off, sc, layer, ov) { Shift = r.ReadDouble() };
+        return new Dim(a, b, off, sc, layer, ov) { Shift = r.ReadDouble(), TextH = textH ? r.ReadDouble() : 1.8 };
     }
 
     static Hatch ReadHatch(BinaryReader r, string layer)

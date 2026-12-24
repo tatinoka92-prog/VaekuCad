@@ -256,6 +256,9 @@ public sealed class Urim
     public int JoistBaseN { get; set; } = 2;
     public int JoistBaseDia { get; set; } = 10;
     public double JoistLattice { get; set; } = 125;
+    /// <summary>Mbushja e blloqeve: false = polisterol (pa peshë në llogaritje), true = tullë me vrima (<see cref="JoistBrickG"/> kN/m³ e hapësirës që mbush).</summary>
+    public bool JoistBrick { get; set; }
+    public double JoistBrickG { get; set; } = 7;
     /// <summary>Brezi i plotë te mbështetjet rrumbullakoset lart me kaq (mm): gjysmë blloku EPS.</summary>
     public double JoistBandStep { get; set; } = 250;
     /// <summary>
@@ -478,6 +481,18 @@ public sealed class Urim
 
     /// <summary>Kopje me tjetër Ø stafe (hekuri me dorë).</summary>
     public Urim WithStirrup(int d) { var c = (Urim)MemberwiseClone(); c.StirrupDia = d; return c; }
+    /// <summary>Rregullat e një solete me traveta të zgjedhur në plan: brinja, blloku, shtresa, mbushja, tralica; bosh = këto rregulla.</summary>
+    public Urim WithJoist(JoistSpec? j)
+    {
+        if (j is null) return this;
+        var c = (Urim)MemberwiseClone();
+        if (j.Rib > 0) c.JoistRib = j.Rib;
+        if (j.Block > 0) c.JoistBlock = j.Block;
+        if (j.Topping > 0) c.JoistTopping = j.Topping;
+        if (j.Fill.Length > 0) c.JoistBrick = j.Brick;
+        if (j.Precast is { } pre) c.JoistPrecast = pre;
+        return c;
+    }
     /// <summary>Kopje e cekët (ndryshimet me dorë të një kolone).</summary>
     public Urim Copy() => (Urim)MemberwiseClone();
 

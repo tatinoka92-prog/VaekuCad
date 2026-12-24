@@ -50,6 +50,7 @@ public static class PrimCheck
         Dim d when !Finite(d.A) || !Finite(d.B) || !Finite(d.Off) || !Finite(d.Scale) => "kuotë me koordinata të pavlefshme",
         Dim d when (d.B - d.A).Len <= Tol => "kuotë me gjatësi zero",
         Dim d when d.Scale <= 0 => "kuotë me shkallë zero",
+        Dim d when !(d.TextH > 0) || !Finite(d.TextH) => "kuotë pa lartësi shkrimi",
         Hatch h when Loop(h.Boundary) is null => "mbushje me kontur të degjeneruar",
         _ => null,
     };

@@ -163,12 +163,12 @@ public static class Pipeline
     /// Fletët K-SP: plani i strukturave për çdo nivel në 1:100 (si Union Bank K-KP-07, ngjyrat e matura nga fleta), katet
     /// identikë një plan TIP; formati sipas planit, 1:150/1:200 vetëm kur nuk nxë as në A0.
     /// </summary>
-    public static List<Sheet> PlanSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    public static List<Sheet> PlanSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         PileDesign.Normalize(p);
         r = r.For(p.Info);
         int no = firstNo;
-        var sheets = PlanSheet.All(p, r, () => $"K-SP-{no++:00}", log);
+        var sheets = PlanSheet.All(p, r, () => $"K-SP-{no++:00}", log, opt?.Plan);
         if (sheets.Count > 0)
             log.Add($"Planet e strukturave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;

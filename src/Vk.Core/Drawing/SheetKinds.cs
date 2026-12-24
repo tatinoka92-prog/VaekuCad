@@ -27,7 +27,7 @@ public static class SheetKinds
     public static readonly SheetKind Beams = new("Trarët", new[] { "K-B-" }, "beam",
         p => p.Of(Cat.Beam).Any(), (p, r, o, l) => Pipeline.BeamSheets(p, r, l));
     public static readonly SheetKind Plans = new("Planet e strukturave", new[] { "K-SP-" }, "plan",
-        p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.PlanSheets(p, r, l));
+        p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.PlanSheets(p, r, l, opt: o));
     public static readonly SheetKind Slabs = new("Soletat dhe themelet", new[] { "K-TH-", "K-S-" }, "slab",
         p => p.Of(Cat.Slab).Any() || p.Of(Cat.Foundation).Any(), (p, r, o, l) => Pipeline.SlabSheets(p, r, l));
     public static readonly SheetKind Stairs = new("Shkallët", new[] { "K-SH-" }, "stair",

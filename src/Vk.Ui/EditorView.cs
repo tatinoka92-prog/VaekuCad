@@ -470,7 +470,7 @@ public sealed class PreviewCanvas : FrameworkElement
                 {
                     var thin = new Pen(System.Windows.Media.Brushes.DimGray, 0.6);
                     dc.DrawLine(thin, M(dm.A), M(dm.DA)); dc.DrawLine(thin, M(dm.B), M(dm.DB)); dc.DrawLine(thin, M(dm.DA), M(dm.DB));
-                    double size = 2.0 * k / 0.716;
+                    double size = dm.TextH / 0.9 * k / 0.716;
                     if (size >= 5)
                     {
                         var ft = new FormattedText(dm.Value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Arial"), size,

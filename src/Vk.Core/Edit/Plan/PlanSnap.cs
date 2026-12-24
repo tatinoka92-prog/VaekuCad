@@ -1,0 +1,183 @@
+using Vk.Core.Drawing;
+
+namespace Vk.Core.Edit;
+
+/// <summary>Ngjitjet si në AutoCAD (F3), secila me shenjën e vet.</summary>
+[Flags]
+public enum SnapMode
+{
+    None = 0, End = 1, Mid = 2, Center = 4, Cross = 8, Perp = 16, Face = 32, Axis = 64,
+    All = End | Mid | Center | Cross | Perp | Face | Axis,
+}
+
+/// <summary>Pika e ngjitur: vendi, lloji, vija ku mbështetet (për faqet dhe akset).</summary>
+public sealed record SnapHit(P2 At, SnapMode Mode, string Label, P2? A = null, P2? B = null);
+
+/// <summary>
+/// Ngjitjet e planit: cepat, meset dhe qendrat e elementeve, kryqëzimet e akseve dhe të trarëve, pingulja nga pika bazë, faqet dhe
+/// akset. Ndërtohet një herë për çdo gjendje të planit; kërkimi gjatë lëvizjes së mausit është i menjëhershëm.
+/// </summary>
+public sealed class PlanSnap
+{
+    readonly List<(P2 P, SnapMode M, string Id)> _pts = new();
+    readonly List<(P2 A, P2 B, SnapMode M, string Id)> _segs = new();
+
+    public static string Name(SnapMode m) => m switch
+    {
+        SnapMode.End => "fundi / cepi", SnapMode.Mid => "mesi", SnapMode.Center => "qendra", SnapMode.Cross => "kryqëzimi", SnapMode.Perp => "pingul",
+        SnapMode.Face => "faqja e elementit", SnapMode.Axis => "aksi", _ => "",
+    };
+
+    public PlanSnap(VkProject p, PlanLevel level)
+    {
+        foreach (var e in level.Els)
+        {
+            void Ring(IReadOnlyList<P2> r, bool mids)
+            {
+                for (int i = 0; i < r.Count; i++)
+                {
+                    var a = r[i]; var b = r[(i + 1) % r.Count];
+                    _pts.Add((a, SnapMode.End, e.Id));
+                    if (mids && (b - a).Len > 60) _pts.Add(((a + b) / 2, SnapMode.Mid, e.Id));
+                    _segs.Add((a, b, SnapMode.Face, e.Id));
+                }
+            }
+            bool round = e.Cat == Cat.Column && e.Poly.Count > 12;
+            if (round)
+            {
+                // rrethi: katër kuadrantët, jo çdo pikë e poligonit
+                for (int k = 0; k < 4; k++) _pts.Add((e.Poly[k * e.Poly.Count / 4], SnapMode.End, e.Id));
+            }
+            else Ring(e.Poly, true);
+            foreach (var h in e.Holes) Ring(h, true);
+            if (e.Cat == Cat.Column) _pts.Add((e.A, SnapMode.Center, e.Id));
+            else if (e.Line)
+            {
+                _pts.Add((e.A, SnapMode.End, e.Id)); _pts.Add((e.B, SnapMode.End, e.Id)); _pts.Add((e.C, SnapMode.Mid, e.Id));
+                _segs.Add((e.A, e.B, SnapMode.Axis, e.Id));
+            }
+            else if (e.Plate && e.Poly.Count <= 8) _pts.Add((Geo.Centroid(e.Poly), SnapMode.Center, e.Id));
+        }
+        var axes = new List<(P2 A, P2 B)>();
+        foreach (var g in p.Grids)
+        {
+            if (g.C is null) { if ((g.B - g.A).Len > 1) axes.Add((g.A, g.B)); }
+            else { var arc = PlanSheet.ArcPts(g, 48); for (int i = 1; i < arc.Count; i++) axes.Add((arc[i - 1], arc[i])); }
+        }
+        foreach (var (a, b) in axes) _segs.Add((a, b, SnapMode.Axis, ""));
+        for (int i = 0; i < axes.Count; i++)
+            for (int j = i + 1; j < axes.Count; j++)
+                if (Geo.Intersect(axes[i].A, axes[i].B, axes[j].A, axes[j].B, out var x)) _pts.Add((x, SnapMode.Cross, ""));
+        // akset e trarëve me akset e godinës dhe me njëri-tjetrin
+        var beams = level.Els.Where(e => e.Line).ToList();
+        for (int i = 0; i < beams.Count; i++)
+        {
+            foreach (var (a, b) in axes) if (Geo.Intersect(beams[i].A, beams[i].B, a, b, out var x)) _pts.Add((x, SnapMode.Cross, beams[i].Id));
+            for (int j = i + 1; j < beams.Count; j++)
+                if (Geo.Intersect(beams[i].A, beams[i].B, beams[j].A, beams[j].B, out var x)) _pts.Add((x, SnapMode.Cross, beams[i].Id));
+        }
+    }
+
+    /// <summary>
+    /// Ngjitja më e afërt brenda <paramref name="tol"/> (mm plani, sipas zmadhimit). Pikat kanë përparësi ndaj faqeve dhe akseve.
+    /// <paramref name="from"/> = pika bazë (për pingulen); <paramref name="skip"/> = elementet që po lëvizin.
+    /// </summary>
+    public SnapHit? Find(P2 q, double tol, SnapMode modes, P2? from = null, ISet<string>? skip = null)
+    {
+        bool Ok(string id) => skip is null || id.Length == 0 || !skip.Contains(id);
+        SnapHit? best = null; double bd = tol;
+        foreach (var (pt, m, id) in _pts)
+        {
+            if ((modes & m) == 0) continue;
+            double d = (pt - q).Len;
+            if (d > bd || !Ok(id)) continue;
+            // në të njëjtën largësi fiton kryqëzimi, pastaj qendra, cepi, mesi
+            if (best is not null && d > bd - 0.5 && Rank(m) >= Rank(best.Mode)) continue;
+            best = new SnapHit(pt, m, Name(m)); bd = d;
+        }
+        if (best is not null) return best;
+        if (from is { } f && (modes & SnapMode.Perp) != 0)
+            foreach (var (a, b, _, id) in _segs)
+            {
+                if (!Ok(id)) continue;
+                var u = b - a; double L = u.Len; if (L < 1) continue;
+                double t = (f - a).Dot(u) / (L * L);
+                if (t < 0 || t > 1) continue;
+                var x = a + u * t; double d = (x - q).Len;
+                if (d > bd || (x - f).Len < 1) continue;
+                best = new SnapHit(x, SnapMode.Perp, Name(SnapMode.Perp), a, b); bd = d;
+            }
+        if (best is not null) return best;
+        foreach (var (a, b, m, id) in _segs)
+        {
+            if ((modes & m) == 0 || !Ok(id)) continue;
+            var u = b - a; double L = u.Len; if (L < 1) continue;
+            double t = Math.Clamp((q - a).Dot(u) / (L * L), 0, 1);
+            var x = a + u * t; double d = (x - q).Len;
+            if (d > bd - (m == SnapMode.Axis ? 0 : 0.01)) continue;
+            best = new SnapHit(x, m, Name(m), a, b); bd = d;
+        }
+        return best;
+    }
+
+    static int Rank(SnapMode m) => m switch { SnapMode.Cross => 0, SnapMode.Center => 1, SnapMode.End => 2, SnapMode.Mid => 3, _ => 4 };
+
+    /// <summary>
+    /// Gjurmimi (F11): kur kursori është afër së njëjtës x ose y me një pikë të rëndësishme (qendër, kryqëzim, cep) afër tij, e drejton
+    /// aty. Kthen pikën e drejtuar dhe pikën nga del vija e gjurmimit.
+    /// </summary>
+    public (P2 At, P2 From)? Track(P2 q, double tol, double reach, ISet<string>? skip = null)
+    {
+        (P2 At, P2 From)? best = null; double bd = tol;
+        foreach (var (pt, m, id) in _pts)
+        {
+            if (m is not (SnapMode.Center or SnapMode.Cross or SnapMode.End) || (pt - q).Len > reach) continue;
+            if (skip is not null && id.Length > 0 && skip.Contains(id)) continue;
+            double dx = Math.Abs(pt.X - q.X), dy = Math.Abs(pt.Y - q.Y);
+            if (dx < bd && dy > tol) { bd = dx; best = (new P2(pt.X, q.Y), pt); }
+            else if (dy < bd && dx > tol) { bd = dy; best = (new P2(q.X, pt.Y), pt); }
+        }
+        return best;
+    }
+
+    /// <summary>Drejtimi i lejuar nga pika bazë: orto (F8) vetëm X ose Y; polar (F10) çdo <paramref name="step"/> gradë kur është afër.</summary>
+    public static P2 Constrain(P2 from, P2 q, bool ortho, double step = 0, double polarTol = 3)
+    {
+        var v = q - from;
+        if (v.Len < 1e-9) return q;
+        if (ortho) return Math.Abs(v.X) >= Math.Abs(v.Y) ? new P2(q.X, from.Y) : new P2(from.X, q.Y);
+        if (step <= 0) return q;
+        double a = Math.Atan2(v.Y, v.X) * 180 / Math.PI, k = Math.Round(a / step) * step;
+        if (Math.Abs(a - k) > polarTol) return q;
+        var u = new P2(Math.Cos(k * Math.PI / 180), Math.Sin(k * Math.PI / 180));
+        return from + u * v.Dot(u);
+    }
+
+    /// <summary>Hapi (F9): distanca nga pika bazë e rrumbullakuar, p.sh. çdo 5 cm.</summary>
+    public static P2 Step(P2 from, P2 q, double step)
+    {
+        var v = q - from;
+        if (step <= 0) return q;
+        if (Math.Abs(v.X) < 1e-6 || Math.Abs(v.Y) < 1e-6) { double L = Math.Round(v.Len / step) * step; return v.Len < 1e-9 ? q : from + v.Unit * L; }
+        return from + new P2(Math.Round(v.X / step) * step, Math.Round(v.Y / step) * step);
+    }
+
+    /// <summary>
+    /// Kutia pranë mausit, në cm: "20" (sipas drejtimit të kursorit), "12,5" ose "12.5" (dhjetore), "20&lt;45" (distanca dhe këndi),
+    /// "20;-15" ose "@20;-15" (dx dhe dy). Null kur teksti nuk lexohet.
+    /// </summary>
+    public static P2? Typed(string text, P2 dir)
+    {
+        text = text.Trim().TrimStart('@').Replace(" ", "");
+        static double? N(string s) => double.TryParse(s.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
+        foreach (var sep in new[] { '<', ';' })
+        {
+            if (!text.Contains(sep)) continue;
+            var k = text.Split(sep);
+            if (k.Length != 2 || N(k[0]) is not { } a || N(k[1]) is not { } b) return null;
+            return sep == ';' ? new P2(a * 10, b * 10) : new P2(Math.Cos(b * Math.PI / 180), Math.Sin(b * Math.PI / 180)) * (a * 10);
+        }
+        if (N(text) is not { } d) return null;
+        return (dir.Len < 1e-9 ? new P2(1, 0) : dir.Unit) * (d * 10);
+    }
+}

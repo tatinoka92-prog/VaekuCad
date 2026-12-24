@@ -161,12 +161,12 @@ static class SheetPainter
         {
             m += u * d.Shift;
             var end = d.Shift > 0 ? d.DB : d.DA;
-            dc.DrawLine(thin, M(end), M(m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, 1.8) / 2));
+            dc.DrawLine(thin, M(end), M(m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, d.TextH) / 2));
         }
         double ang = Math.Atan2(u.Y, u.X);
         if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
         var up = new P2(-Math.Sin(ang), Math.Cos(ang));
-        DrawText(dc, d.Value, m + up * 0.6, 1.8, HA.Center, VA.Bottom, ang, false, ColorOf(Layers.Dim));
+        DrawText(dc, d.Value, m + up * 0.6, d.TextH, HA.Center, VA.Bottom, ang, false, ColorOf(Layers.Dim));
     }
 }
 
