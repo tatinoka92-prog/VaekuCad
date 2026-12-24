@@ -254,10 +254,24 @@ public sealed class Urim
     /// <summary>Shtresa e betonit mbi blloqet (mm): "25+5" → 50 (NTC 4.1.9: ≥ 40; ≥ 50 në zonë sizmike).</summary>
     public double JoistTopping { get; set; } = 50;
     /// <summary>
-    /// Traveta të parafabrikuara me tralicë (tipi A/B): hekuri i bazës nga prodhuesi (Poz. 1, As,1) llogaritet dhe plugini shton
-    /// vetëm Poz. 2 kur duhet. false = brinjë të derdhura në vend (C): gjithë hekuri i poshtëm është Poz. 2.
+    /// false (Urimi, Objekti D K.29) = brinjë të derdhura në vend: 2Ø poshtë dhe 2Ø sipër për travetë me stafa të mbyllura.
+    /// true = traveta të parafabrikuara me tralicë: hekuri i bazës nga prodhuesi (Poz. 1, As,1) llogaritet dhe plugini shton
+    /// vetëm Poz. 2 kur duhet.
     /// </summary>
-    public bool JoistPrecast { get; set; } = true;
+    public bool JoistPrecast { get; set; }
+    /// <summary>Brinja e derdhur: Ø më i vogël i dy shufrave poshtë dhe i dy shufrave sipër për travetë ("2Ø12/Tv").</summary>
+    public int JoistRibDia { get; set; } = 12;
+    public int JoistRibTopDia { get; set; } = 12;
+    /// <summary>
+    /// Stafat e mbyllura të brinjës: Ø dhe hapi në hapësirë te travetat në një drejtim; te të kryqëzuarat një stafë për bllok
+    /// (hapi i brinjëve). Ku VEd &gt; VRd,c dendësohen vetë (≤ 0.75d).
+    /// </summary>
+    public int JoistStirrupDia { get; set; } = 8;
+    public double JoistStirrupSpacing { get; set; } = 250;
+    /// <summary>Brinja shpërndarëse (Tvl): gjerësia (mm); 2Ø12 poshtë + 2Ø12 sipër dhe stafat e brinjëve.</summary>
+    public double JoistDistWidth { get; set; } = 200;
+    /// <summary>Brezi në majën e konsolës me traveta: gjerësia (mm; 0 = pa brez); 3Ø12 + 3Ø12, StØ8/20.</summary>
+    public double JoistTipBand { get; set; } = 250;
     /// <summary>Hekuri i bazës së travetës (Poz. 1): n × Ø (p.sh. 2Ø10) dhe lartësia e tralicës (mm).</summary>
     public int JoistBaseN { get; set; } = 2;
     public int JoistBaseDia { get; set; } = 10;
@@ -282,6 +296,8 @@ public sealed class Urim
     public double SlabG2 { get; set; } = 3.0;
     /// <summary>Ngarkesa e përkohshme e soletave të banimit/zyrave (kN/m², EC1 kat. A/B).</summary>
     public double SlabQ { get; set; } = 2.0;
+    /// <summary>Ngarkesa lineare në skajin e lirë të konsolit (kN/m, karakteristike: parapet, parmak, veshje); 0 = pa.</summary>
+    public double SlabEdgeG { get; set; } = 1.0;
     /// <summary>Ballkone, tarraca, soletat në kuotë tjetër (kN/m²).</summary>
     public double SlabQOther { get; set; } = 4.0;
     /// <summary>Fundi i pishinës: uji (kN/m²).</summary>

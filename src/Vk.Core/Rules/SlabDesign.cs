@@ -203,7 +203,7 @@ public sealed class SlabFloorDesign
 /// - mbështetjet: tra/mur në perimetër (skaj i mbështetur), vazhdim mbi tra/mur te paneli tjetër, skaj i lirë, hapje;
 /// - ngarkesa pEd = 1.35·(25·h + G2) + 1.5·Q, shpërndarja në dy drejtimet nga barazimi i uljeve (Marcus/Grashof:
 ///   α = 5 / 2 / 1 për asnjë / një / dy skaje të vazhduara, konsoli 48); λ &gt; 2 → një drejtim;
-/// - momentet: hapësira pl²/8, /11, /16; mbështetjet e vazhduara pl²/11, /16; konsoli pl²/2;
+/// - momentet: hapësira pl²/8, /11, /16; mbështetjet e vazhduara pl²/11, /16; konsoli pl²/2 + ngarkesa e skajit (parapeti);
 /// - As nga momentet (EC2 6.1), ≥ As,min (9.2.1.1), drejtimi dytësor ≥ 20% (9.3.1.1(2)), rrjeta minimale Ø8/20;
 ///   kërkesat e MIDAS (Req.AsBot/AsTop [X, Y]) merren kur janë më të mëdha;
 /// - rrjeta e poshtme dhe e sipërme nga tra në tra (Urimi), me këmbë në skajet e lira dhe te hapjet, rrjeta e sipërme me
@@ -564,8 +564,12 @@ public static class SlabDesign
                                 pd.MSup[j, e] = pd.Ends[j, e] == SlabEnd.Cont ? pj * l * l / (nc == 1 ? 11.0 : 16.0) : 0;
                         }
                         else if (pd.Kind[j] == "konsol")
+                        {
+                            // ballkoni i modeluar si pjesë e soletës së katit: ngarkesa e ballkoneve (EC1 tab. 6.2), jo ajo e banimit
+                            if (s.Kind == SlabKind.Solid && r.SlabQOther > r.SlabQ) pj += 1.5 * (r.SlabQOther - r.SlabQ) * pd.Share[j];
                             for (int e = 0; e < 2; e++)
-                                pd.MSup[j, e] = pd.Ends[j, e] is SlabEnd.Edge or SlabEnd.Cont or SlabEnd.Lip ? pj * l * l / 2 : 0;
+                                pd.MSup[j, e] = pd.Ends[j, e] is SlabEnd.Edge or SlabEnd.Cont or SlabEnd.Lip ? pj * l * l / 2 + 1.35 * r.SlabEdgeG * l : 0;
+                        }
                     }
                 }
 

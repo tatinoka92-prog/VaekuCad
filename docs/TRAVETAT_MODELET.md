@@ -18,13 +18,31 @@ Etiketat:
 Gjendja:
 - ✓ planet K-SP vizatojnë brinjët dhe blloqet;
 - ✓ armimi i brinjëve dhe fleta e detajeve K-ST (`JoistDesign`, `JoistSheet`, `VKTRAVETA`, `draw_joists`): R-TR2–R-TR10, R-TR12, R-TR13;
-- ◦ R-TR11 (muret ndarëse, hapjet, rreth shkallëve) dhe R-TR14 (kasetonët mbi kolona), konsolat me traveta dhe plani 1:50 me monkonat.
+- ✓ konsolat me traveta (shufrat sipër deri në majë, brezi 25 cm në majë, parapeti);
+- ◦ R-TR11 (muret ndarëse, hapjet, rreth shkallëve) dhe R-TR14 (kasetonët mbi kolona).
+
+## Brinja e derdhur në vend – rregulli i VAEKU-t (Objekti D, fleta K.29)
+
+Kjo është zgjedhja e parë e programit (`JoistPrecast = false`). Traveta me tralicë mbetet opsion te rregullat (RV-03).
+
+| Pjesa | Hekuri | Rregulli në program |
+|---|---|---|
+| Poshtë | 2Ø12/Tv | Nga trau në tra, mbivendosje l0 mbi tra; te skaji këmbë lart. Ø rritet (14, 16, 18) sipas As. `JoistRibDia` |
+| Sipër | 2Ø12/Tv | Nga mesi i një hapësire në mes të tjetrës, mbivendosje l0 në mes të hapësirës, ku M− është zero; te skaji këmbë poshtë. `JoistRibTopDia` |
+| Stafat | StØ8/25 të mbyllura | Në dy drejtime një për çdo bllok (hapi 62.5). Ku VEd > VRd,c: 20 / 15 / 12.5 / 10 cm (≤ 0.75d) në gjatësinë (VEd − VRd,c)/q + d, me cotθ = 1. `JoistStirrupDia`, `JoistStirrupSpacing` |
+| Rrjeta | Ø8/20 ose Ø6/20 | Në të dy drejtimet, mbi blloqe |
+| Shpërndarësja Tvl | 2Ø12 + 2Ø12, StØ8/25 | 20 cm e gjerë; 1 për l = 4.5–6.5 m, 2 mbi 6.5 m. `JoistDistWidth` |
+| Brezi i konsolës | 3Ø12 + 3Ø12, StØ8/20 | 25 cm në majë. `JoistTipBand` |
+
+- Brezi i plotë te trau bëhet vetëm kur nuk mjaftojnë as stafat, ose kur μ > 0.295 te mbështetja.
+- **Konsoli:** M− = q·l²/2 + P·l, V = q·l + P. q merret me ngarkesën e ballkoneve (`SlabQOther`, 4 kN/m²). P është parapeti (`SlabEdgeG`, 1 kN/m) dhe betoni i brezit. Paneli pas traut merr të njëjtin moment te ai tra dhe punon si i lirë aty për M+ (lehtësimi nga konsoli nuk merret).
+- Kur prerja në mbështetje është e njëjtë me atë në hapësirë, fleta jep një prerje të vetme për të dyja.
 
 Në kod (dhjetor 2026):
 - Rrumbullakimet: brezi i plotë me `JoistBandStep` = 25 cm (gjysmë blloku EPS); gjatësitë e shufrave në 5 cm.
 - Ngarkesa e të kryqëzuarave ndahet me Marcus (kx·lx⁴ = ky·ly⁴ me k = 5 / 2 / 1 sipas skajeve) në vend të tabelave të pllakës.
 - Fqinji me brinjë paralele me traun nuk jep vazhdim (monkona nuk ankorohet dot në shtresë): skaji merret monolit.
-- Fleta K-ST: prerja tip 1:5 (jo 1:10) që të lexohen tralica dhe shtresat; plani i tipeve në shkallën që e mban ≤ 15 cm.
+- Fleta K-ST me tralicë: prerja tip 1:5 (jo 1:10) që të lexohen tralica dhe shtresat; plani i tipeve në shkallën që e mban ≤ 15 cm.
 
 Shënimet:
 - `i` = interaksi i brinjëve;
@@ -191,7 +209,8 @@ Shënimet:
   - brinjët anësore të hapjes dyfishohen, me hekurin e brinjëve të prera [P].
 - **Konsolat** (ballkonet):
   - pllakë e plotë e ulur (−0.15), si sot në planin K-SP [P];
-  - kur konsola ka traveta: brez i plotë 50 cm te mbështetja dhe monkona të ankoruara ≥ max(1.5·lkonsol, lbd + 30 cm) mbrapa [P/U].
+  - kur konsola ka traveta të derdhura: si tabela sipër (shufrat sipër vazhdojnë nga paneli pas traut);
+  - kur konsola ka traveta me tralicë: brez i plotë 50 cm te mbështetja dhe monkona të ankoruara ≥ max(1.5·lkonsol, lbd + 30 cm) mbrapa [P/U].
 - **Trarët e fshehur** (në trashësinë e soletës):
   - bw ≤ min(bc + hw, 2·bc) (EN 1998-1 5.4.1.2.1(3)P) [C];
   - brinjët që mbështeten te trau i fshehur janë mbështetje indirekte (EC2 9.2.5): stafa varëse në tra për Σ V të brinjëve [C].

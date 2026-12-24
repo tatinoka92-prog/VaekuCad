@@ -4,14 +4,14 @@ namespace Vk.Core.Drawing;
 
 /// <summary>
 /// Fletët e detajeve të soletave me traveta K-ST (docs/TRAVETAT_MODELET.md §9, me ngjyrat VAEKU), një për çdo plan (ose plan TIP):
-/// - PRERJA TIP 1-1 tërthor brinjëve 1:10: blloqet, brinjët me travetën dhe tralicën (Poz. 1), shtesat poshtë (Poz. 2), monkonat (Poz. 4),
-///   rrjeta e shtresës (Poz. 5), kuotat i / bw / hb / s;
-/// - DETAJI 2 i brinjës shpërndarëse 1:10 (Poz. 6) dhe DETAJI 3 i kryqëzimit të brinjëve (plan 1:10) kur ka;
-/// - PRERJA GJATË BRINJËS për çdo tip dhe drejtim 1:20 me trarët e mbështetjes dhe stafat e tyre, Poz. 1–4, brezat e plotë, ndërprerje
-///   në mes kur drita është e gjatë;
+/// - brinjë të derdhura në vend, si Objekti D K.29 (shembulli i Urimit; <c>JoistDetails.cs</c>): fragmenti i soletës në një dhe në dy
+///   drejtime 1:20, prerja në hapësirë dhe në mbështetje 1:10, brinja shpërndarëse, brezi i konsolës dhe specifikimi i stafave 1:10;
+/// - traveta me tralicë: PRERJA TIP 1-1 me travetën dhe tralicën (Poz. 1), DETAJI 2 i brinjës shpërndarëse, DETAJI 3 i kryqëzimit;
+/// - PRERJA GJATË BRINJËS për çdo tip dhe drejtim 1:20 me trarët e mbështetjes dhe stafat e tyre, brezat e plotë, ndërprerje në mes
+///   kur drita është e gjatë;
 /// - TABELA E BRINJËVE, TABELA E HEKURIT, përmbledhja dhe PLANI I TIPEVE TË BRINJËVE (poshtë djathtas, me akset).
 /// </summary>
-public static class JoistSheet
+public static partial class JoistSheet
 {
     const double Gap = PileSheet.Gap;
 
@@ -36,24 +36,35 @@ public static class JoistSheet
         var items = new List<Drawing>();
         // një prerje tip për çdo lloj travetash (brinja, blloku, shtresa, mbushja)
         var specs = Specs(jf);
-        var row1 = specs.Select((rep, q) => TipSection(p, rep, jf.Panels.Where(x => x.Spec == rep.Spec).ToList(), 5, q + 1)).ToList();
-        if (jf.Panels.Any(x => x.Dirs.Any(d => d.DistRibs > 0))) row1.Add(DistDetail(p, r, jf, sd));
-        if (jf.Panels.Any(x => x.Cross)) row1.Add(CrossDetail(p, r, jf, sd));
-        items.Add(PileSheet.Beside(Gap * 1.5, row1.ToArray()));
-        foreach (var t in jf.Types)
-            foreach (var dr in t.Rep.Dirs)
-                items.Add(RibSection(p, r, jf, t, dr, sr));
+        foreach (var rep in specs.Where(x => !x.R.JoistPrecast)) items.AddRange(Cast(p, jf, rep, specs.Count(x => !x.R.JoistPrecast) > 1, sr, sd));
+        items.AddRange(CastStirrups(jf, sd));
+        var pre = jf.Panels.Where(x => x.R.JoistPrecast).ToList();
+        if (pre.Count > 0)
+        {
+            var row1 = specs.Where(x => x.R.JoistPrecast).Select((rep, q) => TipSection(p, rep, pre.Where(x => x.Spec == rep.Spec).ToList(), 5, q + 1)).ToList();
+            if (pre.Any(x => x.Dirs.Any(d => d.DistRibs > 0))) row1.Add(DistDetail(p, r, jf, sd));
+            if (pre.Any(x => x.Cross)) row1.Add(CrossDetail(p, r, jf, sd));
+            items.Add(PileSheet.Beside(Gap * 1.5, row1.ToArray()));
+        }
+        var head = items;
+        var ribs = jf.Types.SelectMany(t => t.Rep.Dirs.Select(dr => RibSection(p, r, jf, t, dr, sr))).ToList();
         var sch = PileSheet.Schedule(jf.Bars.Select(b => (b, jf.Same)));
         string tt = $"TABELA E HEKURIT – {jf.Name}";
         var tables = new List<Drawing> { PileSheet.Stack(Gap, TypeTable(jf), Blocks.SummaryTable(sch)) };
         if (sch.Rows.Count > 9) { int half = (sch.Rows.Count + 1) / 2; tables.Add(Blocks.BarTable(sch, tt, "kat", 0, half)); tables.Add(Blocks.BarTable(sch, tt + " (vazhdim)", "kat", half)); }
         else tables.Add(Blocks.BarTable(sch, tt, "kat"));
-        items.Add(PileSheet.Beside(Gap * 1.5, tables.ToArray()));
-        items.Add(KeyPlan(p, r, jf));
+        // brinjët një nga një, ose në kolona me nga dy / tre: merret rregullimi i parë që nxë në fletën më të vogël
+        List<Drawing> Order(int per, bool byLen = false) =>
+            head.Concat(per == 1 ? ribs : ribs.OrderBy(x => byLen ? Math.Round(x.Extents.W / 25) : 0).Chunk(per).Select(g => PileSheet.Stack(Gap, g)))
+                .Append(PileSheet.Beside(Gap * 1.5, tables.ToArray())).Append(KeyPlan(p, r, jf)).ToList();
+        items = Order(1);
         var warn = jf.Panels.SelectMany(x => x.Warnings.Select(w => $"{x.Type}: {w}")).Distinct().ToList();
         foreach (var pn in jf.Panels.Where(x => x.Fail))
             warn.Add($"{pn.Type}: nuk kalon – {string.Join("; ", pn.Checks.Where(c => !c.Ok).Select(c => $"{c.Name} {c.Value} ({c.Limit}) → {c.Fix}"))}");
-        return new PileSheet.Content(items, Notes(p, r, jf), $"SOLETA ME TRAVETA – {jf.Name} – DETAJET E ARMIMIT", sr == 20 && sd == 10 ? "1:10, 1:20, 1:100" : $"1:{sr}, 1:{sd}, 1:100", warn) { Key = Owner(jf), Owners = { Owner(jf) } };
+        return new PileSheet.Content(items, Notes(p, r, jf), $"SOLETA ME TRAVETA – {jf.Name} – DETAJET E ARMIMIT", $"1:{Math.Min(sr, sd)}, 1:{Math.Max(sr, sd)}, 1:{KeyScale(jf)}", warn)
+        {
+            Key = Owner(jf), Owners = { Owner(jf) }, Alt = { Order(2), Order(2, true), Order(3), Order(3, true) },
+        };
     }
 
     static string Zm(double mm) => Num.F(mm / 10, "0.#");
@@ -167,7 +178,7 @@ public static class JoistSheet
 
     static Drawing DistDetail(VkProject p, Urim r, JoistFloor jf, int scale)
     {
-        var rep = jf.Panels.First(x => x.Dirs.Any(d => d.DistRibs > 0));
+        var rep = jf.Panels.First(x => x.R.JoistPrecast && x.Dirs.Any(d => d.DistRibs > 0));
         double k = 1.0 / scale, bw = rep.Bw, h = rep.H, hb = rep.Hb, c = p.Info.CoverSlab, side = 380;
         var d = new Drawing("brinja shperndarese");
         P2 M(double x, double z) => new(x * k, z * k);
@@ -210,7 +221,7 @@ public static class JoistSheet
 
     static Drawing CrossDetail(VkProject p, Urim r, JoistFloor jf, int scale)
     {
-        var rep = jf.Panels.First(x => x.Cross);
+        var rep = jf.Panels.First(x => x.R.JoistPrecast && x.Cross);
         double k = 1.0 / scale, bw = rep.Bw, a = bw / 2 + 300, c = p.Info.CoverSlab;
         var d = new Drawing("kryqezimi");
         P2 M(double x, double y) => new(x * k, y * k);
@@ -327,6 +338,17 @@ public static class JoistSheet
                 d.L(M(x, c), M(x + 100, zl), Layers.BarThin); d.L(M(x + 100, zl), M(x + 200, c), Layers.BarThin);
             }
         }
+        // brinja e derdhur: stafat e mbyllura dhe brezi në majën e konsolës
+        foreach (var x in dr.StX) if (!(brk && x > cutA - 10 && x < cutB + 10)) d.L(M(x, c), M(x, h - c), Layers.Stirrup);
+        if (dr.Tip >= 0 && !r.JoistPrecast && r.JoistTipBand > 0)
+        {
+            double tb = Math.Min(r.JoistTipBand, ln / 2), x0 = dr.Tip == 0 ? 0 : ln - tb, x1 = x0 + tb, xi = dr.Tip == 0 ? x1 : x0;
+            d.L(M(xi, 0), M(xi, hb), Layers.Hidden);
+            var st = new List<P2> { M(x0 + c, h - c), M(x1 - c, h - c), M(x1 - c, c), M(x0 + c, c) };
+            d.Add(new PLine(st, true, Layers.Stirrup));
+            foreach (var z in new[] { c + 14, h - c - 14 })
+                foreach (var x in new[] { x0 + c + 14, (x0 + x1) / 2, x1 - c - 14 }) d.Add(new Circle(M(x, z), 0.45, Layers.Bar, true));
+        }
         // shufrat e brinjës
         var bars = JoistDesign.RibBarsNumbered(r, jf, pn, dr);
         // shufrat që kalojnë te fqinji priten në skajin e copës së vizatuar
@@ -335,6 +357,7 @@ public static class JoistSheet
         foreach (var b in bars)
             for (int q = 1; q < b.Path.Count; q++)
             {
+                if (b.Path[q - 1].X < cl0 && b.Path[q].X < cl0 || b.Path[q - 1].X > cl1 && b.Path[q].X > cl1) continue;   // këmba te fqinji nuk duket
                 var a0 = Cl(b.Path[q - 1]); var a1 = Cl(b.Path[q]);
                 if ((a1 - a0).Len > 1) Seg2(d, M, a0, a1, brk, cutA, cutB, Layers.Bar);
             }
@@ -353,7 +376,8 @@ public static class JoistSheet
         double Len(List<P2> pth) { double s = 0; for (int q = 1; q < pth.Count; q++) s += (pth[q] - pth[q - 1]).Len; return Num.Up(s, 50); }
         foreach (var b in bars.Where(b => b.Poz == 4))
         {
-            var mid = b.Path.Count > 2 ? b.Path[1] + (b.Path[2] - b.Path[1]) * 0.5 : (b.Path[0] + b.Path[1]) / 2;
+            int ml = Enumerable.Range(1, b.Path.Count - 1).OrderByDescending(q => (b.Path[q] - b.Path[q - 1]).Len).First();   // pjesa e gjatë, jo këmba
+            var mid = (b.Path[ml - 1] + b.Path[ml]) / 2;
             if (b.End == 0) mid = new P2(Math.Max(Math.Min(mid.X, 600), b.Path.Min(q => q.X) + 200), mid.Y);
             if (b.End == 1) mid = new P2(Math.Min(Math.Max(mid.X, ln - 600), b.Path.Max(q => q.X) - 200), mid.Y);
             var at = M(mid.X, mid.Y);
@@ -372,8 +396,23 @@ public static class JoistSheet
             bool right = b.End != 1;
             var lt = new P2(at.X, yy);
             d.L(at, lt, Layers.Thin);
-            PileSheet.Tag(d, lt, b.Nr, Bt(b.N, b.Dia, Len(b.Path)) + (b.Poz == 2 ? " shtesë" : " lidhëse"), right, 1.8);
+            PileSheet.Tag(d, lt, b.Nr, Bt(b.N, b.Dia, Len(b.Path)) + (b.Poz != 2 ? " lidhëse" : r.JoistPrecast ? " shtesë" : " poshtë"), right, 1.8);
             nb++;
+        }
+        if (dr.StDia > 0)
+        {
+            // stafa: treguesi nga stafa më e afërt me anën ku ka vend
+            double want = dr.Tip == 0 ? ln * 0.6 : Math.Min(ln * 0.4, brk ? cutA * 0.45 : ln);
+            var free = dr.StX.Where(x => !(brk && x > cutA - 10 && x < cutB + 10)).ToList();
+            if (free.Count > 0)
+            {
+                double xs0 = free.OrderBy(x => Math.Abs(x - want)).First();
+                var at = M(xs0, hb * 0.45);
+                var lt = new P2(at.X, yBot - 5.5);
+                d.L(at, lt, Layers.Thin);
+                d.Add(new Circle(at, 0.3, Layers.Stirrup, true));
+                PileSheet.Tag(d, lt, JoistDesign.NrOf(jf, JoistDesign.Rib, pn.Bw, pn, dr.StDia), $"{dr.StX.Count}St{dr.StText} L={Num.Cm(JoistDesign.StirrupLen(r, JoistDesign.StirrupBox(pn.Bw, pn).B, JoistDesign.StirrupBox(pn.Bw, pn).H, dr.StDia))}", true, 1.8);
+            }
         }
         if (r.JoistPrecast)
         {
@@ -383,7 +422,7 @@ public static class JoistSheet
             d.L(at, lt, Layers.Thin);
             d.T(lt + new P2(1, 0), 1.8, $"Poz. 1 traveta, {dr.NBase}Ø{dr.DiaBase} në bazë (prodhuesi)", Layers.Text, HA.Left, VA.Middle);
         }
-        if (dr.DistRibs > 0)
+        if (dr.DistRibs > 0 && r.JoistPrecast)
         {
             double x = ln / (dr.DistRibs + 1);
             if (!(brk && x > cutA && x < cutB))
@@ -402,8 +441,12 @@ public static class JoistSheet
         xs.Add(0);
         if (dr.Band[0] > 0 && dr.Ends[0] != JoistEnd.Free) xs.Add(dr.Band[0]);
         if (dr.Band[1] > 0) xs.Add(ln - dr.Band[1]);
+        if (dr.StLen[0] > 0 && dr.Band[0] <= 0) xs.Add(dr.StLen[0]);
+        if (dr.StLen[1] > 0 && dr.Band[1] <= 0) xs.Add(ln - dr.StLen[1]);
+        if (dr.Tip >= 0 && !r.JoistPrecast && r.JoistTipBand > 0) xs.Add(dr.Tip == 0 ? r.JoistTipBand : ln - r.JoistTipBand);
         xs.Add(ln);
         if (dr.T[1] > 0) xs.Add(ln + dr.T[1]);
+        xs = xs.Distinct().OrderBy(x => x).ToList();
         for (int q = 1; q < xs.Count; q++)
         {
             bool span = xs[q - 1] >= 0 && xs[q] <= ln && xs[q] - xs[q - 1] > ln * 0.5;
@@ -420,8 +463,9 @@ public static class JoistSheet
         }
         ex = d.Extents;
         int np = t.Panels.Count;
-        string ends = $"{dr.EndName(0)} / {dr.EndName(1)}";
-        d.T(new P2(ex.MinX, ex.MaxY + 2.5), 1.8, $"{np} panel{(np == 1 ? "" : "e")}, {dr.Ribs} brinjë/panel, skajet {ends}; M+ = {dr.MSpan:0.0} kNm, VEd = {dr.V.Max():0.0} kN për brinjë",
+        string dist = dr.DistRibs == 0 || r.JoistPrecast ? "" : dr.DistRibs == 1 ? $"; brinja shpërndarëse në mes ({Num.Cm(ln / 2)} cm nga faqja)" : $"; {dr.DistRibs} brinjë shpërndarëse çdo {Num.Cm(ln / (dr.DistRibs + 1))} cm";
+        string ends = dr.Tip >= 0 ? "konsol" : $"{dr.EndName(0)} / {dr.EndName(1)}";
+        d.T(new P2(ex.MinX, ex.MaxY + 2.5), 1.8, $"{np} panel{(np == 1 ? "" : "e")}, {dr.Ribs} brinjë/panel, {(dr.Tip >= 0 ? "" : "skajet ")}{ends}; {(dr.Tip >= 0 ? $"M− = {dr.MSup.Max():0.0}" : $"M+ = {dr.MSpan:0.0}")} kNm, VEd = {dr.V.Max():0.0} kN për brinjë{dist}",
             Layers.Text, HA.Left, VA.Bottom);
         ex = d.Extents;
         d.ViewTitle(new P2(ex.MinX, ex.MaxY + 4), $"PRERJA GJATË BRINJËS – {t.Mark}{w}", $"SH. 1:{scale}");
@@ -466,24 +510,36 @@ public static class JoistSheet
                 string band = dr.Band.Any(b => b > 0) ? string.Join(" / ", dr.Band.Select(b => b > 0 ? Num.Cm(b) : "–")) : "–";
                 rows.Add(new[]
                 {
-                    many ? $"{t.Mark} ({specs.FindIndex(x => x.Spec == t.Rep.Spec) + 1})" : t.Mark, $"{t.Panels.Count}", w, Num.Cm(dr.Ln), $"{dr.EndName(0)} / {dr.EndName(1)}", dr.BotText, dr.TopText(0), dr.TopText(1), $"1Ø{dr.TieDia}", band,
-                    dr.DistRibs > 0 ? $"{dr.DistRibs}" : "–", $"{dr.MSpan:0.0} / {dr.MSup.Max():0.0}", $"{dr.V.Max():0.0} / {dr.VRdc[Array.IndexOf(dr.V, dr.V.Max())]:0.0}", $"{dr.LdAct:0} ≤ {dr.LdLim:0}",
+                    many ? $"{t.Mark} ({specs.FindIndex(x => x.Spec == t.Rep.Spec) + 1})" : t.Mark, $"{t.Panels.Count}", w, Num.Cm(dr.Ln), $"{dr.EndName(0)} / {dr.EndName(1)}", dr.BotText, dr.TopText(0), dr.TopText(1), t.Rep.R.JoistPrecast ? $"1Ø{dr.TieDia}" : "St" + dr.StText, band,
+                    dr.DistRibs > 0 ? $"{dr.DistRibs}" : "–", $"{dr.MSpan:0.0} / {dr.MSup.Max():0.0}", $"{dr.V.Max():0.0} / {dr.VRd(Array.IndexOf(dr.V, dr.V.Max())):0.0}", $"{dr.LdAct:0} ≤ {dr.LdLim:0}",
                     t.Panels.Any(x => x.Fail) ? "✗" : "✓",
                 });
             }
         return Blocks.Table("TABELA E BRINJËVE (për brinjë, " + (many ? string.Join("; ", specs.Select((x, q) => $"({q + 1}) i = {Zm(x.I)}")) : "i = " + Zm(jf.Panels[0].I)) + " cm)",
-            new[] { "Tipi", "Pan.", "Dr.", "ln", "Skajet", "Poshtë", "Sipër 1", "Sipër 2", "Lidh.", "Brez", "Shp.", "M+ / M−", "VEd / VRd,c", "l/d", "" },
-            new double[] { many ? 15 : 11, 9, 7, 10, 24, 18, 13, 13, 11, 13, 8, 19, 20, 14, 6 }, rows);
+            new[] { "Tipi", "Pan.", "Dr.", "ln", "Skajet", "Poshtë", "Sipër 1", "Sipër 2", jf.Panels.All(x => x.R.JoistPrecast) ? "Lidh." : jf.Panels.Any(x => x.R.JoistPrecast) ? "Lidh. / stafat" : "Stafat", "Brez", "Shp.", "M+ / M−", "VEd / VRd", "l/d", "" },
+            new double[] { many ? 15 : 11, 9, 7, 10, 24, jf.Panels.Any(x => x.R.JoistPrecast) ? 18 : 13, 13, 13, jf.Panels.All(x => x.R.JoistPrecast) ? 11 : 20, 13, 8, 19, 20, 14, 6 }, rows);
+    }
+
+    static Box KeyBox(JoistFloor jf)
+    {
+        var box = Box.Empty;
+        foreach (var s in jf.Fl.Slabs) foreach (var q in s.Outer) box.Add(q);
+        foreach (var b in jf.Fl.Beams) foreach (var q in b.Poly) box.Add(q);
+        return box;
+    }
+
+    /// <summary>Plani i vendndodhjes: shkalla më e madhe që e mban brenda ~150 × 140 mm me akset dhe kuotat.</summary>
+    static int KeyScale(JoistFloor jf)
+    {
+        var box = KeyBox(jf);
+        return new[] { 100, 150, 200, 250, 300, 400, 500, 750 }.FirstOrDefault(sc => box.W / sc <= 110 && box.H / sc <= 100, 1000);
     }
 
     static Drawing KeyPlan(VkProject p, Urim r, JoistFloor jf)
     {
         var fl = jf.Fl;
-        var box = Box.Empty;
-        foreach (var s in fl.Slabs) foreach (var q in s.Outer) box.Add(q);
-        foreach (var b in fl.Beams) foreach (var q in b.Poly) box.Add(q);
-        // plani i vendndodhjes: shkalla më e madhe që e mban brenda ~150 × 140 mm me akset dhe kuotat
-        int scale = new[] { 100, 150, 200, 250, 300, 400, 500, 750 }.FirstOrDefault(sc => box.W / sc <= 110 && box.H / sc <= 100, 1000);
+        var box = KeyBox(jf);
+        int scale = KeyScale(jf);
         double k = 1.0 / scale;
         var d = new Drawing("plani i tipeve");
         P2 M(P2 q) => new(q.X * k, q.Y * k);
@@ -566,6 +622,7 @@ public static class JoistSheet
     {
         var rep = jf.Panels[0]; r = rep.R;
         bool brick = jf.Panels.Any(x => x.R.JoistBrick), eps = jf.Panels.Any(x => !x.R.JoistBrick);
+        if (jf.Panels.All(x => !x.R.JoistPrecast)) return CastNotes(p, r, jf, rep, brick, eps);
         return new List<string>
         {
             $"Betoni {p.Info.Concrete}, çeliku B500C; mbulesa {Num.Cm(p.Info.CoverSlab)} cm poshtë (XC1) dhe 2–2.5 cm sipër.",

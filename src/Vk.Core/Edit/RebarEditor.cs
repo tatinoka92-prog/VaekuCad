@@ -1008,9 +1008,11 @@ public sealed class EditSession
         view.Section = $"h={Num.Cm(pn.H)} ({Num.Cm(pn.Hb)}+{Num.Cm(pn.Top)}), i={pn.I / 10:0.#}, {(pn.Cross ? "e kryqëzuar" : "një drejtim")}";
         view.Where = string.Join("; ", pn.Dirs.Select(d => $"ln={Num.Cm(d.Ln)} {d.EndName(0)}/{d.EndName(1)}, {d.Ribs} brinjë"));
         var dias = new[] { 10, 12, 14, 16 };
-        view.Fields.Add(F("poshtë", "Poz. 2 shtesë poshtë për brinjë (mbi travetën)", "Brinja", FieldKind.Bars, "p.sh. 1Ø12; bosh = sipas pluginit", dias));
-        view.Fields.Add(F("sipër", "Poz. 4 sipër te mbështetjet për brinjë", "Brinja", FieldKind.Bars, "p.sh. 2Ø12", dias));
-        view.Fields.Add(F("rrjeta", "Poz. 5 rrjeta e shtresës Ø / hapi (cm)", "Shtresa", FieldKind.Mesh, "Ø6/20 ose Ø8/20 (sizmike)", new[] { 6, 8, 10 }));
+        bool pre = pn.R.JoistPrecast;
+        view.Fields.Add(F("poshtë", pre ? "Shtesa poshtë për brinjë (mbi travetën)" : "Shufrat poshtë për brinjë", "Brinja", FieldKind.Bars, pre ? "p.sh. 1Ø12; bosh = sipas programit" : "p.sh. 2Ø14; bosh = sipas programit", dias));
+        view.Fields.Add(F("sipër", "Shufrat sipër te mbështetjet për brinjë", "Brinja", FieldKind.Bars, "p.sh. 2Ø12", dias));
+        if (!pre) view.Fields.Add(F("stafat", "Stafat Ø / te mbështetja / mesi (cm)", "Brinja", FieldKind.Stirrups, pn.Cross ? "bosh = një për çdo bllok; p.sh. Ø8/10/31" : "p.sh. Ø8/25 ose Ø8/10/25", new[] { 6, 8, 10 }));
+        view.Fields.Add(F("rrjeta", "Rrjeta e shtresës Ø / hapi (cm)", "Shtresa", FieldKind.Mesh, "Ø6/20 ose Ø8/20 (sizmike)", new[] { 6, 8, 10 }));
         if (withoutOwnPass) liveSame = t.Panels.Count;
         if (part.Length > 0 && Math.Max(t.Panels.Count, liveSame) > 1)
         {

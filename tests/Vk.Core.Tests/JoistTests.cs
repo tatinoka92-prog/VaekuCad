@@ -15,13 +15,14 @@ public class JoistTests
     readonly ITestOutputHelper _o;
     public JoistTests(ITestOutputHelper o) => _o = o;
     static readonly Urim R = Urim.Default;
+    static readonly Urim Pre = new() { JoistPrecast = true };
 
     [Fact]
     public void One_way_and_cross_joists_are_designed_per_rib()
     {
         var p = Demo.Joists();
         var log = new List<string>();
-        var floors = JoistDesign.Run(p, R, log);
+        var floors = JoistDesign.Run(p, Pre, log);
         foreach (var l in log) _o.WriteLine(l);
         var jf = Assert.Single(floors);
         Assert.Equal(2, jf.Same);                       // KATI 1 ÷ KATI 2 (TIP)
@@ -96,15 +97,16 @@ public class JoistTests
         var sheets = Pipeline.JoistSheets(p, R, log);
         foreach (var l in log) _o.WriteLine(l);
         var sh = Assert.Single(sheets);
+        Assert.Equal(Formats.A1, sh.Format);
         Assert.Equal("K-ST-01", sh.Code);
         Assert.True(sh.Format.W >= sh.Format.H);
         Assert.Contains("TRAVETA", sh.Title);
         var d = sh.Build(new ProjectInfo { Object = "PROVË" });
         var texts = d.Items.OfType<Text>().Select(t => t.S).ToList();
-        Assert.Contains(texts, t => t.StartsWith("PRERJA TIP 1-1"));
-        Assert.Contains(texts, t => t.StartsWith("PRERJA GJATË BRINJËS – TR2"));
-        Assert.Contains(texts, t => t.StartsWith("DETAJI 2"));
-        Assert.Contains(texts, t => t.StartsWith("DETAJI 3"));
+        // si Objekti D K.29
+        foreach (var t in new[] { "FRAGMENT SOLETE ME TRAVETA NË NJË DREJTIM", "FRAGMENT SOLETE ME TRAVETA NË DY DREJTIME", "PRERJE E SOLETËS NË HAPËSIRË", "BRINJA SHPËRNDARËSE 20×30", "SPECIFIKIMI I STAFAVE", "PRERJA GJATË BRINJËS – TR2" })
+            Assert.Contains(texts, x => x.StartsWith(t));
+        Assert.DoesNotContain(texts, t => t.Contains("Poz."));      // numrat e fletës = numrat e tabelës
         Assert.Contains(texts, t => t.StartsWith("PLANI I TIPEVE"));
         Assert.Contains(texts, t => t.StartsWith("TABELA E BRINJËVE"));
 
@@ -125,6 +127,7 @@ public class JoistTests
         foreach (var fl in v0.Fields) _o.WriteLine($"  {fl.Key} = {fl.Value} ({fl.Auto})");
         Assert.StartsWith("SOLETA ME TRAVETA", v0.Title);
         Assert.Contains(v0.Fields, x => x.Key == "rrjeta" && x.Auto == "Ø8/20");
+        Assert.Contains(v0.Fields, x => x.Key == "stafat" && x.Auto == "Ø8/25");
         Assert.NotNull(v0.Preview);
         // monkona shumë të vogla → nuk kalon; shtesa poshtë 1Ø12 ruhet
         var v1 = s.Update(new Dictionary<string, string> { ["sipër"] = "1Ø10" });
@@ -159,16 +162,142 @@ public class JoistTests
         Assert.Contains(sd.SelectMany(x => x.Notes), n => n.Contains("K-ST"));
     }
 
+    /// <summary>Traveta me tralicë mbeten si më parë: prerja tip 1:5 me travetën, detajet 2 dhe 3.</summary>
     [Fact]
-    public void Cast_in_place_ribs_carry_all_bottom_steel_in_poz2()
+    public void Precast_joists_keep_their_sheet()
+    {
+        var sh = Assert.Single(Pipeline.JoistSheets(Demo.Joists(), Pre, new List<string>()));
+        var texts = sh.Build(new ProjectInfo { Object = "PROVË" }).Items.OfType<Text>().Select(t => t.S).ToList();
+        foreach (var t in new[] { "PRERJA TIP 1-1", "PRERJA GJATË BRINJËS – TR2", "DETAJI 2", "DETAJI 3" }) Assert.Contains(texts, x => x.StartsWith(t));
+        Assert.DoesNotContain(texts, t => t.StartsWith("SPECIFIKIMI I STAFAVE"));
+    }
+
+    /// <summary>Si Objekti D K.29: 2Ø12 poshtë dhe 2Ø12 sipër për travetë, stafa të mbyllura Ø8/25 (një për bllok në dy drejtime).</summary>
+    [Fact]
+    public void Cast_in_place_ribs_like_the_reference()
+    {
+        var jf = JoistDesign.Run(Demo.Joists(), R).Single();
+        foreach (var pn in jf.Panels)
+            foreach (var d in pn.Dirs)
+            {
+                Assert.Equal(0, d.NBase);
+                Assert.Equal((2, 12), (d.NBot, d.DiaBot));
+                Assert.All(d.Top, t => Assert.Equal((2, 12), t));
+                Assert.Equal((8, pn.Cross ? pn.I : 250.0), (d.StDia, d.StS));
+                // stafat: e para dhe e fundit pranë faqes, hapi nuk e kalon atë të shënuar
+                Assert.True(d.StX.Count > 3);
+                for (int q = 1; q < d.StX.Count; q++) Assert.InRange(d.StX[q] - d.StX[q - 1], 40, d.StS + 1);
+                if (!pn.Cross) { Assert.Equal(50, d.StX[0], 3); Assert.Equal(d.Ln - 50, d.StX[^1], 3); }
+                Assert.True(d.AsBotProv >= d.AsBot && d.AsTopProv(0) >= d.AsTop[0] && d.AsTopProv(1) >= d.AsTop[1]);
+            }
+        Assert.All(jf.Panels, x => Assert.False(x.Fail));
+        foreach (var b in jf.Bars) _o.WriteLine($"  {b.Nr,2} {b.Name} {b.Count}Ø{b.Dia} L={b.Length:0} [{b.Text}] {b.Note}");
+        Assert.All(jf.Bars, b => Assert.Equal(0, b.Length % 50));
+        Assert.All(jf.Bars, b => Assert.True(b.Length <= R.MaxBarLength));
+        // e njëjta shufër nga ana tjetër (pasqyra) nuk del dy herë në tabelë
+        Assert.Equal(jf.Bars.Count, jf.Bars.Select(b => (b.Name, b.Dia, b.Length, b.Text)).Distinct().Count());
+        // stafat e brinjëve: numri i tabelës = numri i stafave në çdo brinjë
+        Assert.Equal(jf.Panels.Sum(x => x.Dirs.Sum(d => d.StX.Count * d.Ribs)), jf.Bars.Single(b => b.Note == "stafë e brinjës").Count);
+        Assert.All(jf.Bars.Where(b => b.Role == BarRole.Stirrup), b => Assert.Equal("stafe", b.Shape));
+        // shpërndarësja Tvl 20×30: 4Ø12 dhe stafat e saj
+        Assert.Equal(4 * 3, jf.Bars.Single(b => b.Name == "Poz. 6 shpërndarëse").Count);
+        Assert.Contains(jf.Bars, b => b.Note == "stafë e brinjës shpërndarëse");
+    }
+
+    /// <summary>Çdo prerje përgjatë brinjës ka hekur sipër dhe poshtë, dhe shufrat mbivendosen ≥ l0.</summary>
+    [Fact]
+    public void Cast_ribs_have_continuous_bars_with_full_laps()
     {
         var p = Demo.Joists();
-        var r = new Urim { JoistPrecast = false };
-        var jf = JoistDesign.Run(p, r).Single();
-        Assert.All(jf.Panels.SelectMany(x => x.Dirs), d => Assert.Equal(0, d.NBase));
-        Assert.All(jf.Panels.SelectMany(x => x.Dirs), d => Assert.Equal(2, d.NBot));
-        // te skajet monolite shtesa poshtë ka këmbë lart në tra
-        Assert.Contains(jf.Bars, b => b.Name == "Poz. 2 shtesë poshtë" && b.Shape == "e përkulur");
+        var jf = JoistDesign.Run(p, R).Single();
+        var r = R.For(p.Info);
+        double lap = r.Lap(12);
+        foreach (var pn in jf.Panels)
+            foreach (var d in pn.Dirs)
+            {
+                var bars = JoistDesign.RibBarsNumbered(r, jf, pn, d);
+                (double A, double B) X((int, string, int, int, List<P2> Path, int, int) b) => (b.Path.Min(q => q.X), b.Path.Max(q => q.X));
+                var bot = bars.Single(b => b.Poz == 2);
+                for (int k = 0; k < 2; k++)
+                {
+                    double beyond = k == 0 ? -bot.Path.Min(q => q.X) : bot.Path.Max(q => q.X) - d.Ln;
+                    // te vazhdimi kalon mesin e traut me gjysmën e mbivendosjes; te skaji hyn në tra me këmbë
+                    if (d.Ends[k] == JoistEnd.Cont) Assert.True(beyond >= d.T[k] / 2 + lap / 2 - 1); else Assert.Equal(d.T[k] - 30, beyond, 1);
+                }
+                var top = bars.Where(b => b.Poz == 4).ToList();
+                Assert.InRange(top.Count, 1, 2);
+                if (top.Count == 1) { Assert.True(top[0].Path.Min(q => q.X) < 0 && top[0].Path.Max(q => q.X) > d.Ln); Assert.Equal(4, top[0].Path.Count); }
+                else
+                {
+                    var a = top.Single(b => b.End == 0); var b1 = top.Single(b => b.End == 1);
+                    Assert.True(a.Path.Max(q => q.X) - b1.Path.Min(q => q.X) >= lap - 1);
+                }
+                Assert.All(bars, b => Assert.True(b.Nr > 0));
+            }
+    }
+
+    /// <summary>Prerja: ku VEd > VRd,c stafat dendësohen; kur nuk mjafton as Ø8/10, bëhet brez i plotë.</summary>
+    [Fact]
+    public void Stirrups_get_denser_where_shear_needs_them()
+    {
+        var jf = JoistDesign.Run(Demo.Joists(), new Urim { SlabQ = 6, JoistStirrupSpacing = 300 }).Single();
+        var hot = jf.Panels.SelectMany(x => x.Dirs.Select(d => (x, d))).Where(t => t.d.V.Max() > t.d.VRdc.Max()).ToList();
+        Assert.NotEmpty(hot);
+        foreach (var (pn, d) in hot)
+            for (int k = 0; k < 2; k++)
+            {
+                _o.WriteLine($"{pn.Type} V={d.V[k]:0.0} Rc={d.VRdc[k]:0.0} Rs={d.VRds[k]:0.0} {d.StText} L={d.StLen[k]:0} brez {d.Band[k]:0}");
+                Assert.True(d.V[k] <= d.VRd(k) + 0.1);
+                if (d.V[k] <= d.VRdc[k] || d.Band[k] > 0) continue;
+                Assert.True(d.StEnd[k] <= 0.75 * d.DTop + 1);
+                var near = d.StX.Where(x => k == 0 ? x <= d.StLen[0] + 1 : x >= d.Ln - d.StLen[1] - 1).ToList();
+                for (int q = 1; q < near.Count; q++) Assert.True(near[q] - near[q - 1] <= d.StEnd[k] + 1);
+                // në fund të zonës betoni vetë e mban prerjen
+                Assert.True(d.V[k] - d.Q * d.StLen[k] / 1000 <= d.VRdc[k] + 0.1);
+            }
+        Assert.All(jf.Panels, x => Assert.DoesNotContain(x.Checks, c => c.Name.StartsWith("Prerja") && !c.Ok));
+    }
+
+    /// <summary>Konsol me traveta: gjithë momenti sipër, shufrat e fqinjit vazhdojnë deri në majë, brezi 25 cm në majë.</summary>
+    [Fact]
+    public void Cantilever_joists_take_the_moment_on_top_and_get_a_tip_band()
+    {
+        var p = Demo.Joists(tip: true);
+        var jf = JoistDesign.Run(p, R).Single();
+        var pn = jf.Panels.Single(x => x.Dirs.Any(d => d.Tip >= 0)); var t = pn.Dirs.Single();
+        Assert.Equal(1, t.Tip);
+        var r = R.For(p.Info);
+        double l = t.L / 1000, pt = 1.35 * (R.SlabEdgeG * 0.625 + 25 * 0.25 * 0.25 * 0.5);
+        Assert.Equal(1.35 * (pn.G1 + R.SlabG2) + 1.5 * R.SlabQOther, pn.PEd, 3);     // ballkon
+        Assert.Equal(t.Q * l * l / 2 + pt * l, t.MSup[0], 2);
+        Assert.Equal(0, t.MSpan); Assert.Equal(0, t.Top[1].N);
+        var top = Assert.Single(JoistDesign.RibBarsNumbered(r, jf, pn, t).Where(b => b.Poz == 4));
+        Assert.Equal(t.Ln - 30, top.Path.Max(q => q.X), 1);
+        // paneli pas traut: e njëjta shufër (i njëjti numër), M− te ai tra ≥ ai i konsolit
+        var back = jf.Panels.SelectMany(x => x.Dirs.Select(d => (x, d))).Single(q => q.d.NbTip[1] || q.d.NbTip[0]);
+        int k = back.d.NbTip[1] ? 1 : 0;
+        Assert.True(back.d.MSup[k] >= t.MSup[0] - 0.1);
+        Assert.Contains(JoistDesign.RibBarsNumbered(r, jf, back.x, back.d), b => b.Poz == 4 && b.Nr == top.Nr);
+        Assert.Contains(jf.Bars, b => b.Name == "Poz. 8 brezi i majës" && b.Count == 6);
+        var texts = Pipeline.JoistSheets(p, R, new List<string>()).SelectMany(s => s.Build(p.Info).Items).OfType<Text>().Select(x => x.S).ToList();
+        Assert.Contains(texts, x => x.StartsWith("BREZI I KONSOLËS 25×30"));
+        Assert.All(jf.Panels, x => Assert.False(x.Fail));
+    }
+
+    /// <summary>Stafat me dorë: Ø8/10/20 = 10 cm te mbështetja, 20 cm në mes; ruhet dhe hyn në tabelë.</summary>
+    [Fact]
+    public void Rib_stirrups_can_be_set_by_hand()
+    {
+        var p = Demo.Joists();
+        var slab = p.Elements.First(e => e.Cat == Cat.Slab && e.Type.Contains("një drejtim"));
+        var s = RebarEditor.Open(p, R, "traveta:" + slab.Id)!;
+        s.Update(new Dictionary<string, string> { ["stafat"] = "Ø10/10/20" });
+        s.Commit();
+        var jf = JoistDesign.Run(p, R).Single();
+        var d = jf.Panels.First(x => x.S.Id == slab.Id).Dirs[0];
+        Assert.Equal((10, 200.0, 100.0), (d.StDia, d.StS, d.StEnd[0]));
+        Assert.True(d.StLen[0] >= d.Ln / 5 - 1);
+        Assert.Contains(jf.Bars, b => b.Note == "stafë e brinjës" && b.Dia == 10);
     }
 }
 
@@ -201,8 +330,12 @@ public class JoistSpecTests
         var log = new List<string>();
         var sheets = Pipeline.JoistSheets(p, Urim.Default, log);
         var txt = sheets.SelectMany(s => s.Build(p.Info).Items).OfType<Text>().Select(t => t.S).ToList();
-        Assert.Contains(txt, t => t.StartsWith("PRERJA TIP 1-1")); Assert.Contains(txt, t => t.StartsWith("PRERJA TIP 2-2"));
-        Assert.Contains(txt, t => t.StartsWith("bllok tulle 40×25")); Assert.Contains(txt, t => t.Contains("bllok EPS 50×25"));
+        // një fragment dhe një prerje për çdo lloj: tulla dhe polisteroli
+        Assert.Equal(2, txt.Count(t => t.StartsWith("FRAGMENT SOLETE ME TRAVETA NË NJË DREJTIM – TR"))); Assert.Equal(2, txt.Count(t => t.StartsWith("PRERJE E SOLETËS NË HAPËSIRË")));
+        Assert.Contains(txt, t => t == "tullë"); Assert.Contains(txt, t => t == "polisterol");
+        var pre = Pipeline.JoistSheets(p, new Urim { JoistPrecast = true }, log).SelectMany(s => s.Build(p.Info).Items).OfType<Text>().Select(t => t.S).ToList();
+        Assert.Contains(pre, t => t.StartsWith("PRERJA TIP 1-1")); Assert.Contains(pre, t => t.StartsWith("PRERJA TIP 2-2"));
+        Assert.Contains(pre, t => t.StartsWith("bllok tulle 40×25")); Assert.Contains(pre, t => t.Contains("bllok EPS 50×25"));
         Assert.All(sheets, s => Assert.DoesNotContain(s.Warnings, w => w.Contains("mbivendos")));
     }
 

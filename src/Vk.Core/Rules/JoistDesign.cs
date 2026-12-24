@@ -46,6 +46,24 @@ public sealed class JoistDir
     public double LdLim { get; set; }
     public double LdAct { get; set; }
     public int DistRibs { get; set; }
+    /// <summary>
+    /// Stafat e brinjës së derdhur: Ø (0 = pa stafa, traveta me tralicë), hapi në hapësirë, hapi dhe gjatësia e zonës së dendur te çdo
+    /// mbështetje (mm; 0 = e njëjta si në hapësirë) dhe VRd,s atje (kN, cotθ = 1).
+    /// </summary>
+    public int StDia { get; set; }
+    public double StS { get; set; }
+    public double[] StEnd { get; } = new double[2];
+    public double[] StLen { get; } = new double[2];
+    public double[] VRds { get; } = new double[2];
+    /// <summary>Pas mbështetjes k paneli fqinj është konsol: shufrat sipër shkojnë deri në majën e tij.</summary>
+    public bool[] NbTip { get; } = new bool[2];
+    /// <summary>Konsol: një skaj i lirë dhe tjetri i mbështetur; −1 = jo.</summary>
+    public int Tip => Ends[0] == JoistEnd.Free && Ends[1] != JoistEnd.Free ? 0 : Ends[1] == JoistEnd.Free && Ends[0] != JoistEnd.Free ? 1 : -1;
+    /// <summary>Qendrat e stafave nga faqja e majtë e mbështetjes (mm).</summary>
+    public List<double> StX { get; } = new();
+    public string StText => StDia == 0 ? "–" : StLen.Any(l => l > 0) ? $"Ø{StDia}/{Num.Cm5(StEnd.Where((_, k) => StLen[k] > 0).Min())}/{Num.Cm5(StS)}" : $"Ø{StDia}/{Num.Cm5(StS)}";
+    /// <summary>Prerja që mban brinja te mbështetja k (kN).</summary>
+    public double VRd(int k) => Band[k] > 0 ? VRdcFull[k] : Math.Max(VRdc[k], StDia > 0 && StLen[k] > 0 ? VRds[k] : 0);
     public bool Owned(int k, int self) => Ends[k] == JoistEnd.Cont && (Nb[k] < 0 || Nb[k] > self);
     public string EndName(int k) => Ends[k] switch { JoistEnd.Cont => "vazhd.", JoistEnd.Free => "i lirë", _ => "skaj" };
     public string TopText(int k) => Top[k].N > 0 ? $"{Top[k].N}Ø{Top[k].D}" : "–";
@@ -163,6 +181,7 @@ public static class JoistDesign
                             if (nd is null) { dr.Ends[k] = JoistEnd.Edge; continue; }
                             dr.Nb[k] = nb.Index;
                             dr.LnNb[k] = nd.Ln;
+                            dr.NbTip[k] = nd.Tip >= 0;
                         }
             foreach (var pn in jf.Panels) Design(p, pn.R, pn);
             // mbështetjet e përbashkëta: sipër sa më i madhi i dy anëve
@@ -188,6 +207,7 @@ public static class JoistDesign
                     ["sipër"] = top.N > 0 ? $"{top.N}Ø{top.D}" : "",
                     ["rrjeta"] = $"Ø{pn.MeshDia}/{Num.Cm5(pn.MeshS)}",
                 };
+                if (d0.StDia > 0) p.Chosen[$"{Kind}:{pn.Key}"]["stafat"] = d0.StText;
             }
             Group(jf);
             Bars(r, jf);
@@ -282,7 +302,8 @@ public static class JoistDesign
             int nBlk = (int)Math.Floor((across - r.JoistRib) / (r.JoistRib + r.JoistBlock) + 1e-9);
             dr.Ribs = Math.Max(1, nBlk + 1);
             dr.L = ln + h;
-            dr.DistRibs = cross ? 0 : DistRibs(ln);
+            if (dr.Tip >= 0) dr.L = ln + Math.Min(h, dr.T[1 - dr.Tip]) / 2;   // konsol (EC2 5.3.2.2)
+            dr.DistRibs = cross || dr.Tip >= 0 ? 0 : DistRibs(ln);
             jp.Dirs.Add(dr);
         }
         return jp;
@@ -292,7 +313,7 @@ public static class JoistDesign
     // projektimi
     // ------------------------------------------------------------------------------------------------------------
 
-    static double KMarcus(JoistDir d) => d.Ends.Count(e => e == JoistEnd.Cont) switch { 0 => 5, 1 => 2, _ => 1 };
+    static double KMarcus(JoistDir d) => d.Ends.All(e => e == JoistEnd.Free) ? 1e9 : d.Tip >= 0 ? 48 : d.Ends.Count(e => e == JoistEnd.Cont) switch { 0 => 5, 1 => 2, _ => 1 };
 
     static double VRdc(double asl, double b, double d, double fck)
     {
@@ -307,7 +328,9 @@ public static class JoistDesign
         pn.G1 = pn.Cross ? 25 * (s + pn.Hb * (2 * bw * i - bw * bw) / (i * i)) / 1000 : 25 * (bw * pn.Hb / i + s) / 1000;
         // blloqet e tullës peshojnë: vëllimi ndërmjet brinjëve × pesha njësi (polisteroli ≈ 0)
         if (r.JoistBrick) pn.G1 += r.JoistBrickG * pn.Hb / 1000 * (pn.Cross ? Math.Pow((i - bw) / i, 2) : (i - bw) / i);
-        pn.PEd = 1.35 * (pn.G1 + r.SlabG2) + 1.5 * r.SlabQ;
+        // konsoli = ballkon: ngarkesa e ballkoneve (EC1 tab. 6.2)
+        bool tip = pn.Dirs.Any(x => x.Tip >= 0);
+        pn.PEd = 1.35 * (pn.G1 + r.SlabG2) + 1.5 * (tip || pn.S.Kind == SlabKind.Other ? Math.Max(r.SlabQ, r.SlabQOther) : r.SlabQ);
         double qr = pn.PEd * i / 1000;
         var man = p.Manual.Get(Kind, pn.Key);
         if (man.Count == 0 && pn.Part.Length > 0) man = p.Manual.Get(Kind, pn.S.Id);   // ndryshimi për gjithë soletën
@@ -320,15 +343,18 @@ public static class JoistDesign
         double ag = r.SeismicAg * SoilS(r.GroundType);
         pn.MeshDia = ag >= 0.25 || r.Class == Ductility.DCH ? 8 : 6; pn.MeshS = 200;
         if (ManualValues.Mesh(man, "rrjeta") is { } mm) { pn.MeshDia = mm.D; pn.MeshS = mm.S; pn.Manual = true; }
-        double prevDia = 0;
+        double prevDia = 0, prevTop = 0;
+        bool cast = !r.JoistPrecast;
         foreach (var dr in pn.Dirs)
         {
-            double q = dr.Q = qr * dr.Share, l = dr.L / 1000;
-            int nC = dr.Ends.Count(e => e == JoistEnd.Cont);
+            double q = dr.Q = Math.Max(1e-3, qr * dr.Share), l = dr.L / 1000;
+            // pas mbështetjes me konsol hapësira punon si e lirë (lehtësimi nga konsoli nuk merret): M+ me q·l²/8 ose /11
+            int nC = Enumerable.Range(0, 2).Count(k => dr.Ends[k] == JoistEnd.Cont && !dr.NbTip[k]);
             dr.MSpan = q * l * l / (nC == 0 ? 8 : nC == 1 ? 11 : 16);
             for (int k = 0; k < 2; k++)
             {
-                if (dr.Ends[k] == JoistEnd.Cont)
+                if (dr.Ends[k] == JoistEnd.Cont && dr.NbTip[k]) { double lc = (dr.LnNb[k] + Math.Min(h, dr.T[k]) / 2) / 1000; double qc = q + (tip ? 0 : 1.5 * Math.Max(0, r.SlabQOther - r.SlabQ) * i / 1000 * dr.Share); dr.MSup[k] = Math.Max(qc * lc * lc / 2 + TipLoad(r, pn) * lc, 0.25 * dr.MSpan); }
+                else if (dr.Ends[k] == JoistEnd.Cont)
                 {
                     double lm = (dr.LnNb[k] > 0 ? (dr.Ln + dr.LnNb[k]) / 2 : dr.Ln) / 1000 + h / 1000;
                     dr.MSup[k] = q * lm * lm / (nC == 1 ? 9 : 11);
@@ -336,43 +362,73 @@ public static class JoistDesign
                 else dr.MSup[k] = Math.Max(0.25 * dr.MSpan, q * l * l / 24);
                 dr.V[k] = q * dr.Ln / 1000 / 2 * (dr.Ends[k] == JoistEnd.Cont && nC == 1 ? 1.15 : 1.0);
             }
+            if (dr.Tip >= 0)
+            {
+                // konsol: gjithë momenti dhe prerja te mbështetja; poshtë vetëm hekuri minimal
+                int kS = 1 - dr.Tip;
+                double pt = TipLoad(r, pn);
+                dr.MSpan = 0; dr.MSup[kS] = q * l * l / 2 + pt * l; dr.MSup[dr.Tip] = 0; dr.V[kS] = q * dr.Ln / 1000 + pt; dr.V[dr.Tip] = 0;
+            }
+            dr.StDia = cast ? r.JoistStirrupDia : 0;
+            dr.StS = pn.Cross ? pn.I : r.JoistStirrupSpacing;
+            var ms = cast ? ManualValues.Stirrups(man, "stafat") : null;
+            if (ms is { } m0) { dr.StDia = m0.Dia; dr.StS = m0.SNormal; pn.Manual = true; }
             // poshtë: Poz. 1 (baza e travetës) + Poz. 2 (shtesa 1–2 Ø10–Ø16) kur As,req > As,1
             dr.NBase = r.JoistPrecast ? r.JoistBaseN : 0; dr.DiaBase = r.JoistPrecast ? r.JoistBaseDia : 0;
             int db = 12;
             for (int it = 0; it < 3; it++)
             {
-                dr.D = h - c - prevDia - Math.Max(db, dr.DiaBase) / 2.0;
+                dr.D = h - c - dr.StDia - prevDia - Math.Max(db, dr.DiaBase) / 2.0;
                 double asMin = Math.Max(0.26 * Eurocode.Fctm(fck) / fyk, 0.0013) * bw * dr.D;
                 dr.AsBot = Math.Max(dr.MSpan * 1e6 / (0.9 * dr.D * fyd), asMin);
                 double need = dr.AsBot - dr.NBase * Urim.Area(dr.DiaBase);
                 var opts = new List<(int N, int D)>();
-                foreach (var n in r.JoistPrecast ? new[] { 1, 2 } : new[] { 2 }) foreach (var d in Dias) opts.Add((n, d));
+                foreach (var n in cast ? new[] { 2 } : new[] { 1, 2 }) foreach (var d in cast ? CastDias.Where(x => x >= r.JoistRibDia) : Dias) opts.Add((n, d));
                 var pick = need <= 1 ? (0, 0) : opts.Where(o => o.N * Urim.Area(o.D) >= need - 1e-6).OrderBy(o => o.N * Urim.Area(o.D)).ThenBy(o => o.N).FirstOrDefault();
-                if (need > 1 && pick.Item1 == 0) pick = (2, 16);
+                if (need > 1 && pick.Item1 == 0) pick = (2, cast ? CastDias[^1] : 16);
                 dr.NBot = pick.Item1; dr.DiaBot = pick.Item2;
                 int nd = Math.Max(dr.DiaBot, dr.DiaBase);
                 if (nd == db) break;
                 db = nd;
             }
             if (ManualValues.Bars(man, "poshtë") is { } mb) { dr.NBot = mb.N; dr.DiaBot = mb.D; pn.Manual = true; }
+            if (cast && dr.NBot < 2) pn.Warnings.Add("brinja me stafa të mbyllura do të paktën 2 shufra poshtë (një në çdo qoshe)");
             dr.TieDia = 0.25 * dr.AsBotProv > Urim.Area(12) ? 14 : 12;
             prevDia = pn.Cross ? dr.DiaMax : 0;
             // sipër te mbështetjet (në shtresë, mbi rrjetën)
             for (int k = 0; k < 2; k++)
             {
-                dr.DTop = h - c - pn.MeshDia - 7;
+                dr.DTop = cast ? h - c - dr.StDia - prevTop - r.JoistRibTopDia / 2.0 : h - c - pn.MeshDia - 7;
                 double M = dr.MSup[k], mu = M * 1e6 / (bw * dr.DTop * dr.DTop * fcd);
                 double z = mu < 0.295 ? dr.DTop * (1 - 0.5 * (1 - Math.Sqrt(1 - 2 * mu))) * 0.98 : 0.82 * dr.DTop;
                 dr.AsTop[k] = M * 1e6 / (z * fyd);
                 var opts = new List<(int N, int D)>();
-                foreach (var n in new[] { 1, 2 }) foreach (var d in Dias) opts.Add((n, d));
+                foreach (var n in cast ? new[] { 2 } : new[] { 1, 2 }) foreach (var d in cast ? CastDias.Where(x => x >= r.JoistRibTopDia) : Dias) opts.Add((n, d));
                 var pick = opts.Where(o => o.N * Urim.Area(o.D) >= dr.AsTop[k] - 1e-6).OrderBy(o => o.N * Urim.Area(o.D)).ThenBy(o => o.N).FirstOrDefault();
-                dr.Top[k] = pick.N > 0 ? pick : (2, 16);
+                dr.Top[k] = pick.N > 0 ? pick : (2, cast ? CastDias[^1] : 16);
                 if (ManualValues.Bars(man, "sipër") is { } mt) { dr.Top[k] = mt; pn.Manual = true; }
                 // brezi i plotë: prerja (pa stafa) dhe shtypja në brinjë (μ > 0.295)
                 dr.VRdc[k] = VRdc(dr.AsTopProv(k), bw, dr.DTop, fck);
                 dr.VRdcFull[k] = VRdc(dr.AsTopProv(k), i, dr.DTop, fck);
                 double band = dr.V[k] > dr.VRdc[k] ? (dr.V[k] - dr.VRdc[k]) / q * 1000 : 0;
+                if (dr.StDia > 0)
+                {
+                    // stafat (EC2 6.2.3, cotθ = 1): ku VEd > VRd,c hapi dendësohet (≤ 0.75d); brezi i plotë vetëm kur nuk mjaftojnë as ato
+                    double z0 = 0.9 * dr.DTop, vmax = bw * z0 * 0.6 * (1 - fck / 250) * (fck / 1.5) / 2 / 1000;
+                    double Vs(double sp) => Math.Min(vmax, 2 * Urim.Area(dr.StDia) / sp * z0 * fyd / 1000);
+                    dr.StEnd[k] = dr.StS; dr.VRds[k] = Vs(dr.StS);
+                    if (ms is { } mv && mv.SCrit < mv.SNormal) { dr.StEnd[k] = mv.SCrit; dr.VRds[k] = Vs(mv.SCrit); dr.StLen[k] = Num.Up(Math.Max(band + dr.DTop, dr.Ln / 5), 50); }
+                    if (band > 0)
+                    {
+                        double sel = ms is null ? CastSteps.Where(sp => sp <= Math.Min(0.75 * dr.DTop, dr.StS)).FirstOrDefault(sp => Vs(sp) >= dr.V[k]) : dr.StEnd[k] <= 0.75 * dr.DTop + 1 ? dr.StEnd[k] : 0;
+                        if (sel > 0)
+                        {
+                            dr.StEnd[k] = sel; dr.VRds[k] = Vs(sel);
+                            dr.StLen[k] = Math.Max(dr.StLen[k], Num.Up(band + dr.DTop, 50));
+                            if (dr.VRds[k] >= dr.V[k] - 0.05) band = 0;
+                        }
+                    }
+                }
                 if (mu > 0.295)
                 {
                     double mlim = 0.295 * bw * dr.DTop * dr.DTop * fcd / 1e6, v0 = dr.V[k];
@@ -383,13 +439,57 @@ public static class JoistDesign
                 }
                 dr.Band[k] = band > 1 ? Math.Ceiling(band / r.JoistBandStep) * r.JoistBandStep : 0;
             }
+            if (dr.Tip >= 0) dr.Top[dr.Tip] = (0, 0);
+            if (pn.Cross) prevTop = Math.Max(dr.Top[0].D, dr.Top[1].D);
+            if (dr.StDia > 0) StirrupPlaces(pn, dr);
             // ulja (7.16) me Ac mbi hekurin (flanxha e shtypur) × 0.8 (b/bw > 3)
             double ac = i * s + bw * (dr.D - s), rho = Math.Max(1e-5, dr.AsBot / ac), rho0 = Math.Sqrt(fck) * 1e-3, sf = Math.Sqrt(fck);
             double baseLd = rho <= rho0 ? 11 + 1.5 * sf * rho0 / rho + 3.2 * sf * Math.Pow(rho0 / rho - 1, 1.5) : 11 + 1.5 * sf * rho0 / rho;
-            double K = nC == 0 ? 1.0 : nC == 1 ? 1.3 : 1.5;
+            double K = dr.Tip >= 0 ? 0.4 : nC == 0 ? 1.0 : nC == 1 ? 1.3 : 1.5;
             dr.LdLim = K * baseLd * 0.8 * Math.Min(1.5, dr.AsBotProv / Math.Max(1, dr.AsBot)) * (dr.L > 7000 ? 7000 / dr.L : 1);
             dr.LdAct = dr.L / dr.D;
         }
+    }
+
+    /// <summary>Forca në majën e një brinje konsol (kN, llogaritëse): parapeti dhe betoni i brezit që zë vendin e blloqeve.</summary>
+    static double TipLoad(Urim r, JoistPanel pn) =>
+        1.35 * (r.SlabEdgeG * pn.I + (r.JoistPrecast ? 0 : 25 * r.JoistTipBand / 1000 * pn.Hb / 1000 * (pn.I - pn.Bw))) / 1000;
+
+    static readonly int[] CastDias = { 10, 12, 14, 16, 18 };
+    static readonly double[] CastSteps = { 200, 150, 125, 100 };
+
+    /// <summary>Vendet e stafave përgjatë brinjës: 5 cm nga faqja, zona e dendur, pastaj hapi i hapësirës (te të kryqëzuarat në mes të çdo blloku).</summary>
+    static void StirrupPlaces(JoistPanel pn, JoistDir dr)
+    {
+        const double first = 50;
+        dr.StX.Clear();
+        double a = first, b = dr.Ln - first;
+        void Run(double x0, double x1, double s, bool ends)
+        {
+            int n = Math.Max(1, (int)Math.Ceiling((x1 - x0) / s - 1e-6));
+            for (int i = ends ? 0 : 1; i <= (ends ? n : n - 1); i++) dr.StX.Add(x0 + (x1 - x0) * i / n);
+        }
+        double l0 = Math.Min(dr.StLen[0], dr.Ln / 2), l1 = Math.Min(dr.StLen[1], dr.Ln / 2);
+        if (l0 > 0) { Run(a, l0, dr.StEnd[0], true); a = l0; }
+        if (l1 > 0) { Run(dr.Ln - l1, b, dr.StEnd[1], true); b = dr.Ln - l1; }
+        if (pn.Cross)
+        {
+            // një stafë në mes të çdo blloku; blloqet janë të qendërzuara në dritë
+            double block = pn.I - pn.Bw;
+            int nb = Math.Max(0, (int)Math.Floor((dr.Ln - pn.Bw) / pn.I + 1e-9));
+            double e = (dr.Ln - nb * pn.I - pn.Bw) / 2;
+            int per = Math.Max(1, (int)Math.Round(pn.I / dr.StS));
+            for (int i = 0; i < nb; i++)
+                for (int j = 0; j < per; j++)
+                {
+                    double x = e + pn.Bw + i * pn.I + block * (j + 0.5) / per;
+                    if (x > a + (l0 > 0 ? 60 : 0) && x < b - (l1 > 0 ? 60 : 0)) dr.StX.Add(x);
+                }
+        }
+        else Run(a, b, dr.StS, l0 <= 0 && l1 <= 0);
+        if (!pn.Cross && l0 <= 0 && l1 > 0) dr.StX.Add(a);
+        if (!pn.Cross && l0 > 0 && l1 <= 0) dr.StX.Add(b);
+        dr.StX.Sort();
     }
 
     static double SoilS(string g) => g switch { "A" => 1.0, "B" => 1.2, "C" => 1.15, "D" => 1.35, _ => 1.4 };
@@ -404,7 +504,7 @@ public static class JoistDesign
         ch.Add(new("Brinja bw ≥ max(i/8, 8 cm)", "NTC 4.1.9", $"{pn.Bw / 10:0.#} cm", $"≥ {Math.Max(pn.I / 8, 80) / 10:0.#} cm", pn.Bw >= Math.Max(pn.I / 8, 80) - 0.5, "brinjë më e gjerë"));
         ch.Add(new("Blloku ≤ 52 cm", "NTC 4.1.9", $"{Num.Cm5(pn.I - pn.Bw)} cm", "≤ 52 cm", pn.I - pn.Bw <= 520.5, "bllok më i ngushtë"));
         ch.Add(new("Interaksi i ≤ 15·s", "NTC 4.1.9", $"{pn.I / 10:0.#} cm", $"≤ {15 * pn.Top / 10:0.#} cm", pn.I <= 15 * pn.Top + 0.5, "shtresë më e trashë"));
-        double lmax = pn.Dirs.Min(d => d.L);
+        double lmax = pn.Dirs.Min(d => d.Tip >= 0 ? 2.5 * d.L : d.L);   // konsoli: l/10 në vend të l/25
         ch.Add(new("Lartësia h ≥ l/25", "NTC 4.1.9", $"{Num.Cm(pn.H)} cm", $"≥ {lmax / 25 / 10:0.#} cm", pn.H >= lmax / 25 - 1, "rrit h (bllok më i lartë)"));
         foreach (var dr in pn.Dirs)
         {
@@ -413,13 +513,19 @@ public static class JoistDesign
                        dr.AsBotProv >= dr.AsBot - 1 && !(dr.NBot == 2 && dr.DiaBot > 14 && dr.NBase > 0), "brinjë e dyfishtë (2 traveta) ose h më e madhe"));
             for (int k = 0; k < 2; k++)
             {
-                if (dr.Ends[k] == JoistEnd.Free) { pn.Warnings.Add($"brinja{w} ka skaj pa mbështetje: kontrollo konsolën ose shto tra"); continue; }
+                if (dr.Ends[k] == JoistEnd.Free)
+                {
+                    if (dr.Tip < 0) { if (k == 0 && !(pn.Cross && pn.Dirs.Any(x => x != dr && !x.Ends.All(e => e == JoistEnd.Free)))) pn.Warnings.Add($"brinja{w} nuk ka mbështetje në asnjë skaj: kontrollo drejtimin ose shto tra"); }
+                    else if (dr.Ends[1 - k] == JoistEnd.Edge) pn.Warnings.Add($"konsola{w} ({Num.Cm(dr.Ln)} cm) nuk ka soletë pas traut: trau punon në përdredhje – zgjati brinjët në panelin pas tij ose kontrollo traun");
+                    continue;
+                }
                 string side = k == 0 ? "majtas/poshtë" : "djathtas/sipër";
                 ch.Add(new($"Sipër{w} {side} (M− = {dr.MSup[k]:0.0} kNm)", "EC2 6.1, 9.3.1.2", $"{dr.TopText(k)} = {dr.AsTopProv(k):0} mm²", $"≥ {dr.AsTop[k]:0} mm²",
                            dr.AsTopProv(k) >= dr.AsTop[k] - 1, "shto shufër sipër"));
-                ch.Add(new($"Prerja{w} {side}: VEd ≤ VRd,c" + (dr.Band[k] > 0 ? $" (brez i plotë {Num.Cm(dr.Band[k])} cm)" : ""), "EC2 6.2.2",
-                           $"{dr.V[k]:0.0} kN", dr.Band[k] > 0 ? $"≤ {dr.VRdcFull[k]:0.0} kN (b = i)" : $"≤ {dr.VRdc[k]:0.0} kN",
-                           dr.V[k] <= (dr.Band[k] > 0 ? dr.VRdcFull[k] : dr.VRdc[k]) + 0.05, "stafa në brinjë ose h më e madhe"));
+                bool st = dr.Band[k] <= 0 && dr.StDia > 0 && dr.V[k] > dr.VRdc[k];
+                ch.Add(new($"Prerja{w} {side}: VEd ≤ {(st ? "VRd,s" : "VRd,c")}" + (dr.Band[k] > 0 ? $" (brez i plotë {Num.Cm(dr.Band[k])} cm)" : st ? $" (stafa Ø{dr.StDia}/{Num.Cm5(dr.StEnd[k])})" : ""), st ? "EC2 6.2.3" : "EC2 6.2.2",
+                           $"{dr.V[k]:0.0} kN", dr.Band[k] > 0 ? $"≤ {dr.VRdcFull[k]:0.0} kN (b = i)" : $"≤ {(st ? dr.VRds[k] : dr.VRdc[k]):0.0} kN",
+                           dr.V[k] <= (dr.Band[k] > 0 ? dr.VRdcFull[k] : st ? dr.VRds[k] : dr.VRdc[k]) + 0.05, dr.StDia > 0 ? "stafa më të dendura ose h më e madhe" : "stafa në brinjë ose h më e madhe"));
             }
             ch.Add(new($"Ulja{w} l/d", "EC2 7.4.2", $"{dr.LdAct:0.0}", $"≤ {dr.LdLim:0.0}", dr.LdAct <= dr.LdLim + 0.05, "rrit poshtë (≤ 1.5×) ose h"));
         }
@@ -436,7 +542,7 @@ public static class JoistDesign
         // pasqyra (skaj–vazhd. = vazhd.–skaj) është i njëjti tip
         string a = $"{d.EndName(0)}|{d.TopText(0)}|{d.Band[0]:0}", b = $"{d.EndName(1)}|{d.TopText(1)}|{d.Band[1]:0}";
         if (string.CompareOrdinal(a, b) > 0) (a, b) = (b, a);
-        return $"{Math.Round(d.Ln / 50)}:{d.BotText}:{d.TieDia}:{a}:{b}:{d.DistRibs}";
+        return $"{Math.Round(d.Ln / 50)}:{d.BotText}:{d.TieDia}:{a}:{b}:{d.DistRibs}:{d.StText}";
     }
 
     static void Group(JoistFloor jf)
@@ -462,6 +568,7 @@ public static class JoistDesign
     /// </summary>
     public static List<(int Poz, string Name, int N, int Dia, List<P2> Path, int End)> RibBars(Urim r, JoistPanel pn, JoistDir dr, double cover = 25)
     {
+        if (!r.JoistPrecast) return CastBars(r, pn, dr, cover);
         var res = new List<(int, string, int, int, List<P2>, int)>();
         double h = pn.H, c = cover, ln = dr.Ln, leg = h - 2 * c - 10;
         double zb = c + Math.Max(dr.DiaBase, dr.DiaBot) / 2.0 + (pn.Cross && dr == pn.Dirs[1] ? pn.Dirs[0].DiaMax : 0);
@@ -504,6 +611,73 @@ public static class JoistDesign
         return res;
     }
 
+    /// <summary>
+    /// Brinja e derdhur në vend (Objekti D K.29): 2Ø poshtë nga mbështetja në mbështetje (te vazhdimi mbivendosen me ato të fqinjit mbi tra, te
+    /// skaji këmbë lart) dhe 2Ø sipër për çdo mbështetje, nga mesi i hapësirës në mes të tjetrës (mbivendosja në mes, ku momenti
+    /// negativ është zero); te skaji këmbë poshtë, te konsoli deri në majë me këmbë poshtë.
+    /// </summary>
+    static List<(int Poz, string Name, int N, int Dia, List<P2> Path, int End)> CastBars(Urim r, JoistPanel pn, JoistDir dr, double c)
+    {
+        var res = new List<(int, string, int, int, List<P2>, int)>();
+        double h = pn.H, ln = dr.Ln, st = dr.StDia, leg = h - 2 * c - 10, tipX = 30;
+        bool second = pn.Cross && dr == pn.Dirs[1];
+        double Lap(double d) => Num.Up(r.Lap(d), 50);
+        double In(int k) => Math.Max(0, dr.T[k] - 30);
+        if (dr.NBot > 0)
+        {
+            double z = c + st + dr.DiaBot / 2.0 + (second ? pn.Dirs[0].DiaBot : 0);
+            bool up0 = dr.Ends[0] == JoistEnd.Edge && dr.T[0] > 0, up1 = dr.Ends[1] == JoistEnd.Edge && dr.T[1] > 0;
+            double Ext(int k) => dr.Ends[k] switch { JoistEnd.Free => -tipX, JoistEnd.Edge => In(k), _ => dr.T[k] / 2 + Lap(dr.DiaBot) / 2 };
+            var pb = new List<P2>();
+            if (up0) pb.Add(new P2(-Ext(0), z + leg));
+            pb.Add(new P2(-Ext(0), z)); pb.Add(new P2(ln + Ext(1), z));
+            if (up1) pb.Add(new P2(ln + Ext(1), z + leg));
+            res.Add((2, "poshtë", dr.NBot, dr.DiaBot, pb, -1));
+        }
+        double zt(int dia) => h - c - st - dia / 2.0 - (second ? Math.Max(pn.Dirs[0].Top[0].D, pn.Dirs[0].Top[1].D) : 0);
+        bool one = dr.Ends[0] == JoistEnd.Edge && dr.Ends[1] == JoistEnd.Edge && ln + In(0) + In(1) + 2 * leg <= r.MaxBarLength;
+        if (one && dr.Top.All(t => t.N > 0))
+        {
+            // dy skaje: një shufër e tërë me këmbë poshtë në të dy trarët
+            var t = dr.Top[0].N * Urim.Area(dr.Top[0].D) >= dr.Top[1].N * Urim.Area(dr.Top[1].D) ? dr.Top[0] : dr.Top[1];
+            double z = zt(t.D);
+            res.Add((4, "sipër", t.N, t.D, new List<P2> { new(-In(0), z - leg), new(-In(0), z), new(ln + In(1), z), new(ln + In(1), z - leg) }, 0));
+            return res;
+        }
+        for (int k = 0; k < 2; k++)
+        {
+            if (dr.Ends[k] == JoistEnd.Free || dr.Top[k].N == 0) continue;
+            var (n, d) = dr.Top[k];
+            double sg = k == 0 ? -1 : 1, x0 = k == 0 ? 0 : ln, z = zt(d), lap = Lap(d);
+            var path = new List<P2>();
+            // ana e jashtme
+            if (dr.Ends[k] == JoistEnd.Edge) { path.Add(new P2(x0 + sg * In(k), z - leg)); path.Add(new P2(x0 + sg * In(k), z)); }
+            else
+            {
+                double o = dr.T[k] + (dr.NbTip[k] ? dr.LnNb[k] - tipX : dr.LnNb[k] > 0 ? dr.LnNb[k] / 2 + lap / 2 : Math.Max(0.25 * dr.L, Lbd(r, d)));
+                if (dr.NbTip[k]) path.Add(new P2(x0 + sg * o, z - leg));
+                path.Add(new P2(x0 + sg * o, z));
+            }
+            // ana e panelit: deri në majë te konsoli, përndryshe gjysmë mbivendosjeje përtej mesit
+            if (dr.Tip >= 0) { double e = x0 - sg * (ln - tipX); path.Add(new P2(e, z)); path.Add(new P2(e, z - leg)); }
+            else path.Add(new P2(x0 - sg * (ln / 2 + lap / 2), z));
+            res.Add((4, dr.Ends[k] == JoistEnd.Edge ? "sipër skaj" : "sipër mbi tra", n, d, path, k));
+        }
+        return res;
+    }
+
+    /// <summary>Stafa e mbyllur (b × h jashtë–jashtë, mm) me grepa 135° (10Ø): gjatësia si te trarët.</summary>
+    public static double StirrupLen(Urim r, double b, double h, int dia) => Num.Up(2 * (b + h) + 2 * r.StirrupHook(dia), 50);
+    /// <summary>Përmasat jashtë–jashtë të stafës së brinjës, të brinjës shpërndarëse dhe të brezit (mm).</summary>
+    public static (double B, double H) StirrupBox(double width, JoistPanel pn, double cover = 25) => (width - 2 * cover, pn.H - 2 * cover);
+    static string StirrupKey(string what, double b, double h, int dia) => $"stafë {what}|{dia}|{b:0}x{h:0}";
+    public static int NrOf(JoistFloor jf, string what, double width, JoistPanel pn, int dia)
+    {
+        var (b, h) = StirrupBox(width, pn);
+        return jf.Bars.FirstOrDefault(x => x.Key == StirrupKey(what, b, h, dia))?.Nr ?? 0;
+    }
+    public const string Rib = "e brinjës", Dist = "e brinjës shpërndarëse", TipBand = "e brezit";
+
     /// <summary>Shufrat e një brinje me numrat e tabelës (për fletën): sipas tipit dhe drejtimit.</summary>
     public static List<(int Poz, string Name, int N, int Dia, List<P2> Path, int End, int Nr)> RibBarsNumbered(Urim r, JoistFloor jf, JoistPanel pn, JoistDir dr) =>
         RibBars(r, pn, dr).Select(x => (x.Poz, x.Name, x.N, x.Dia, x.Path, x.End, jf.Bars.FirstOrDefault(b => b.Key == BarKey(x.Poz, x.Name, x.Dia, x.Path, dr, pn))?.Nr ?? 0)).ToList();
@@ -513,7 +687,15 @@ public static class JoistDesign
     static string BarKey(int poz, string name, int dia, List<P2> path, JoistDir dr, JoistPanel pn)
     {
         double len = Num.Up(PathLen(path), 50);
-        return $"Poz. {poz} {name}|{dia}|{len}|{SegText(path, len)}";
+        return $"Poz. {poz} {name}|{dia}|{len}|{SegText(Canon(path), len)}";
+    }
+
+    /// <summary>Shufra me këmbë vetëm në njërën anë dhe pasqyra e saj janë e njëjta shufër: drejtimi me segmentin e shkurtër në fillim.</summary>
+    static List<P2> Canon(List<P2> path)
+    {
+        if (path.Count < 3) return path;
+        double first = (path[1] - path[0]).Len, last = (path[^1] - path[^2]).Len;
+        return first <= last + 1 ? path : Enumerable.Reverse(path).Select(q => new P2(-q.X, q.Y)).ToList();
     }
 
     /// <summary>Segmentet në cm që mblidhen saktë në L (e rrumbullakosur në 5 cm): diferenca shkon te segmenti më i gjatë.</summary>
@@ -532,6 +714,7 @@ public static class JoistDesign
         var map = new Dictionary<string, PitBar>();
         void Add(string key, string name, int dia, double spacing, int count, List<P2> path, string note)
         {
+            path = Canon(path);
             double len = Num.Up(PathLen(path), 50);
             string text = SegText(path, len);
             if (len > r.MaxBarLength)
@@ -550,10 +733,27 @@ public static class JoistDesign
                 Path = path, Text = text, Note = note, Sketch = Edit.DrawnBars.ProfileSketch(path, false),
             };
         }
+        void Stirrup(string what, double width, JoistPanel pn, int dia, double spacing, int count)
+        {
+            if (count <= 0) return;
+            var (b, h) = StirrupBox(width, pn);
+            string key = StirrupKey(what, b, h, dia);
+            if (map.TryGetValue(key, out var x)) { x.Count += count; return; }
+            var o = new List<P2> { new(0, 0), new(b, 0), new(b, h), new(0, h) };
+            map[key] = new PitBar { Key = key, Name = "Poz. 7 stafë " + what, Shape = "stafe", Role = BarRole.Stirrup, Dia = dia, Spacing = spacing, Count = count, Length = StirrupLen(r, b, h, dia), Path = o, Sketch = o, Text = $"{Num.Cm5(b)}×{Num.Cm5(h)}", Note = "stafë " + what };
+        }
         foreach (var pn in jf.Panels)
         {
             foreach (var dr in pn.Dirs)
             {
+                if (dr.StDia > 0) Stirrup(Rib, pn.Bw, pn, dr.StDia, dr.StS, dr.StX.Count * dr.Ribs);
+                if (dr.Tip >= 0 && !pn.R.JoistPrecast && pn.R.JoistTipBand > 0)
+                {
+                    // brezi në majën e konsolës: 3Ø12 poshtë + 3Ø12 sipër, stafa Ø8/20
+                    double lb = Num.Up(dr.Across, 50);
+                    Add($"brez majë|{lb}", "Poz. 8 brezi i majës", 12, 0, 6, new List<P2> { new(0, 0), new(lb, 0) }, "3Ø12 poshtë + 3Ø12 sipër");
+                    Stirrup(TipBand, pn.R.JoistTipBand, pn, 8, 200, (int)Math.Floor((dr.Across - 100) / 200) + 1);
+                }
                 foreach (var (poz, name, n, dia, path, end) in RibBars(pn.R, pn, dr))
                 {
                     if (end >= 0 && dr.Ends[end] == JoistEnd.Cont && !dr.Owned(end, pn.Index)) continue;
@@ -563,8 +763,16 @@ public static class JoistDesign
                 {
                     double ld = Num.Up(dr.Across + 2 * Math.Min(250, Math.Max(dr.T[0], 250)), 50);
                     var pth = new List<P2> { new(0, 0), new(ld, 0) };
-                    Add($"Poz. 6 poshtë|{ld}", "Poz. 6 shpërndarëse poshtë", 12, 0, 2 * dr.DistRibs, pth, "2Ø12 poshtë");
-                    Add($"Poz. 6 sipër|{ld}", "Poz. 6 shpërndarëse sipër", 12, 0, dr.DistRibs, pth, "1Ø12 sipër");
+                    if (pn.R.JoistPrecast)
+                    {
+                        Add($"Poz. 6 poshtë|{ld}", "Poz. 6 shpërndarëse poshtë", 12, 0, 2 * dr.DistRibs, pth, "2Ø12 poshtë");
+                        Add($"Poz. 6 sipër|{ld}", "Poz. 6 shpërndarëse sipër", 12, 0, dr.DistRibs, pth, "1Ø12 sipër");
+                    }
+                    else
+                    {
+                        Add($"Poz. 6|{ld}", "Poz. 6 shpërndarëse", 12, 0, 4 * dr.DistRibs, pth, "2Ø12 poshtë + 2Ø12 sipër");
+                        Stirrup(Dist, pn.R.JoistDistWidth, pn, dr.StDia, pn.R.JoistStirrupSpacing, dr.DistRibs * ((int)Math.Floor((dr.Across - 100) / pn.R.JoistStirrupSpacing) + 1));
+                    }
                 }
             }
             // rrjeta e shtresës: të dy drejtimet, hyn 20 cm në trarë

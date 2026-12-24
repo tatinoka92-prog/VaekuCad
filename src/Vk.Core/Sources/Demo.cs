@@ -1234,7 +1234,7 @@ public static class Demo
     /// në të gjitha akset, KATI 1 dhe KATI 2 të njëjtë (plan TIP). A–B: "ST 30 traveta një drejtim" – brinjët gjatë X, të vazhduara
     /// mbi trarët 2 dhe 3 (hapësirat e skajit dhe e mesit); B–C: "ST 30 traveta" e kryqëzuar (blloqe 50×50, brinjë në X dhe Y).
     /// </summary>
-    public static VkProject Joists()
+    public static VkProject Joists(bool tip = false)
     {
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
@@ -1280,6 +1280,8 @@ public static class Demo
             foreach (var x in gx) for (int j = 1; j < gy.Length; j++) Beam(new P2(x, gy[j - 1]), new P2(x, gy[j]));
             p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "ST 30 traveta një drejtim", B = 300, Outline = Poly(z, -150, -150, 16150, -150, 16150, gy[1], -150, gy[1]) });
             p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "ST 30 traveta", B = 300, Outline = Poly(z, -150, gy[1], 16150, gy[1], 16150, 13150, -150, 13150) });
+            // konsol me traveta 1.50 m pas aksit 4 (brinjët vazhdojnë nga paneli 3–4)
+            if (tip) p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "ST 30 traveta një drejtim", B = 300, Outline = Poly(z, 16150, -150, 17650, -150, 17650, gy[1], 16150, gy[1]) });
         }
         return p;
     }
