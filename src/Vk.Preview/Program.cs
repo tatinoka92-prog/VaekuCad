@@ -92,7 +92,7 @@ if (argv.Count >= 2 && argv[0] == "ifc")
     var demos = new (string N, Func<VkProject> F)[]
     {
         ("kolonat", () => Demo.Build()), ("modelet", () => Demo.Models()), ("muret", () => Demo.Walls()), ("radieri", () => Demo.Raft()), ("pilotat", () => Demo.Piles()), ("themelet", () => Demo.Footings()), ("trathemeli", () => Demo.GroundBeams()),
-        ("traret", () => Demo.Beams()), ("kuotat", () => Demo.BeamLevels()), ("planet", () => Demo.Plans()), ("soletat", () => Demo.SlabCases()), ("travetat", () => Demo.Joists()), ("organik", () => Demo.PlansOrganic()), ("shkallet", () => Demo.StairTypes()),
+        ("traret", () => Demo.Beams()), ("kuotat", () => Demo.BeamLevels()), ("planet", () => Demo.Plans()), ("soletat", () => Demo.SlabCases()), ("travetat", () => Demo.Joists()), ("organik", () => Demo.PlansOrganic()), ("krahu", () => Demo.Wing()), ("shkallet", () => Demo.StairTypes()),
     };
     Parallel.ForEach(demos, d =>
     {
@@ -115,6 +115,7 @@ else if (argv.Count >= 2 && argv[0] == "mbi-tra") p = Demo.PlantedOnBeams();
 else if (argv.Count >= 2 && argv[0] is "planet" or "shkallet" or "rampa" or "pishina") p = Demo.Plans();
 else if (argv.Count >= 2 && argv[0] == "prerjet") p = Demo.StairTypes();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
+else if (argv.Count >= 2 && argv[0] == "krahu") p = Demo.Wing();
 else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
 else if (argv.Count >= 2 && argv[0] == "travetat") p = plansDemo ? Demo.Plans() : Demo.Joists();
 else if (argv.Count >= 2 && argv[0] == "radieri") p = floors > 0 ? Demo.Raft(floors) : Demo.Raft();

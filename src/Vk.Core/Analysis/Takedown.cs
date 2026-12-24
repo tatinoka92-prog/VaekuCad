@@ -21,9 +21,11 @@ public static class Takedown
         public Element E = null!;
         public double Z0, Z1, N;
         public P2 A, B;
+        public CurveAxis? Axis;
+        public double Len => Axis?.Len ?? (B - A).Len;
         /// <summary>Largësia në plan nga faqja (afërsisht) e elementit.</summary>
         public double Dist(P2 q) => E.Cat == Cat.Wall
-            ? Columns.DistToSeg(q, A, B) - E.B / 2 : (q - A).Len - Math.Min(E.B, E.H > 0 ? E.H : E.B) / 2;
+            ? (Axis is null ? Columns.DistToSeg(q, A, B) : (Axis.At(Math.Clamp(Axis.Local(q).X, 0, Axis.Len)) - q).Len) - E.B / 2 : (q - A).Len - Math.Min(E.B, E.H > 0 ? E.H : E.B) / 2;
     }
 
     /// <summary>N (kN, shtypja pozitive) në këmbën e çdo kolone dhe muri, sipas id-së së elementit.</summary>
@@ -38,7 +40,7 @@ public static class Takedown
             else if (e.Cat == Cat.Wall)
             {
                 double z = Math.Min(e.P1.Z, e.P2.Z);
-                posts.Add(new Post { E = e, Z0 = z, Z1 = z + e.H, A = e.P1.XY, B = e.P2.XY });
+                posts.Add(new Post { E = e, Z0 = z, Z1 = z + e.H, A = e.P1.XY, B = e.P2.XY, Axis = CurveAxis.Of(e) });
             }
         }
         var res = new Dictionary<string, double>();
@@ -100,14 +102,14 @@ public static class Takedown
         foreach (var x in posts.OrderByDescending(x => x.Z0).ThenByDescending(x => x.Z1))
         {
             double own = x.E.Cat == Cat.Wall
-                ? 25 * x.E.B / 1000 * Math.Max(0, (x.B - x.A).Len * x.E.H - x.E.Openings.Sum(o => o.Width * Math.Max(0, o.Head - o.Sill))) / 1e6
+                ? 25 * x.E.B / 1000 * Math.Max(0, x.Len * x.E.H - x.E.Openings.Sum(o => o.Width * Math.Max(0, o.Head - o.Sill))) / 1e6
                 : 25 * Section.Of(x.E).Area / 1e6 * (x.Z1 - x.Z0) / 1000;
             x.N += own; res[x.E.Id] = x.N;
             // këmba: në pikat përgjatë murit, që muri i gjatë t'i ndajë te mbështetjet poshtë
-            double len = (x.B - x.A).Len; int k = Math.Max(1, (int)Math.Round(len / Grid));
+            double len = x.Len; int k = Math.Max(1, (int)Math.Round(len / Grid));
             for (int i = 0; i < k; i++)
             {
-                var q = x.A + (x.B - x.A) * ((i + 0.5) / k);
+                var q = x.Axis?.At(len * (i + 0.5) / k) ?? x.A + (x.B - x.A) * ((i + 0.5) / k);
                 // mbi një kolonë ose mur; përndryshe mbi tra ose soletë (jo mbi themel): te mbështetja më e afërt
                 var u = Under(x.Z0, q, x);
                 if (u.Count > 0 && (u[0].Dist(q) < 300 || !Rests(q, x.Z0) && Carried(q, x.Z0))) Give(u, x.N / k);

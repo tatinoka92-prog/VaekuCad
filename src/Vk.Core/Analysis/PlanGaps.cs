@@ -92,7 +92,7 @@ public static class PlanGaps
                 case Cat.Beam when Math.Min(e.P1.Z, e.P2.Z) - e.H - 50 <= z && Math.Max(e.P1.Z, e.P2.Z) + 700 >= z:
                     Put(e, Strip(e.P1.XY, e.P2.XY, e.B, 0)); break;
                 case Cat.Wall when Math.Min(e.P1.Z, e.P2.Z) - 300 <= z && Math.Min(e.P1.Z, e.P2.Z) + e.H + 300 >= z:
-                    Put(e, Strip(e.P1.XY, e.P2.XY, e.B, e.B / 2)); break;
+                    Put(e, CurveAxis.Of(e) is { } ax ? ax.Band(0, ax.Len, -e.B / 2, e.B / 2) : Strip(e.P1.XY, e.P2.XY, e.B, e.B / 2)); break;
                 case Cat.Column when Math.Min(e.P1.Z, e.P2.Z) - 300 <= z && Math.Max(e.P1.Z, e.P2.Z) + 300 >= z:
                     double h = Math.Max(e.B, e.H) / 2; var c = e.P1.XY;
                     Put(e, new() { c + new P2(-h, -h), c + new P2(h, -h), c + new P2(h, h), c + new P2(-h, h) }); break;

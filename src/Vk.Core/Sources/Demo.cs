@@ -1,7 +1,7 @@
 namespace Vk.Core.Sources;
 
 /// <summary>Projekt prove (si MIDAS pa armim): 4×3 akse, themel + 7 kate. Për testet dhe vk-preview.</summary>
-public static class Demo
+public static partial class Demo
 {
     /// <summary>Ngarkesa në kombinimin sizmik G + ψ2Q për m² kati (kN/m²), për NEd e demos.</summary>
     const double QSeismic = 8;

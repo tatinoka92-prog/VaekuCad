@@ -24,6 +24,23 @@ public class SourcesTests
      ]}
     """;
 
+    /// <summary>Hapja në formë C ka perimetër më të gjatë se soleta: eksporti i vjetër e jepte si kontur të jashtëm.</summary>
+    [Fact]
+    public void Slab_with_swapped_loops_gets_its_real_outline()
+    {
+        const string c = "[1000,1000,3000],[9000,1000,3000],[9000,7000,3000],[1000,7000,3000],[1000,6000,3000],[8000,6000,3000],[8000,2000,3000],[1000,2000,3000]", o = "[0,0,3000],[10000,0,3000],[10000,8000,3000],[0,8000,3000]";
+        var path = Path.Combine(Path.GetTempPath(), $"vk_{Guid.NewGuid():N}.json");
+        foreach (var (a, b) in new[] { (c, o), (o, c) })
+        {
+            File.WriteAllText(path, RevitSample.Replace("\"elements\":[", $$"""
+                "elements":[{"id":"301","cat":"Slab","type":"S20","b":200,"outline":[{{a}}],"holes":[[{{b}}]],"rebar":[]},
+                """));
+            var s = Pipeline.Load(path, null, new List<string>()).Elements.First(e => e.Id == "301");
+            Assert.Equal(4, s.Outline.Count); Assert.Equal(8, Assert.Single(s.Holes).Count);
+        }
+        File.Delete(path);
+    }
+
     [Fact]
     public void LoadsRevitExportFormat()
     {

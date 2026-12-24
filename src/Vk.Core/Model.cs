@@ -117,7 +117,8 @@ public sealed class Element
     public int Steps { get; set; }
     /// <summary>
     /// Shkallët: vija e ecjes së krahut të lakuar (helikoidale/spirale) – pikat në plan nga ngritja e parë te e fundit, z rritet
-    /// njëtrajtësisht nga kuota e poshtme te e sipërmja. Mungon (null) te krahët e drejtë: aty vija është P1 → P2.
+    /// njëtrajtësisht nga kuota e poshtme te e sipërmja. Muret: boshti me hark, nga P1 te P2 (<see cref="Analysis.CurveAxis"/>).
+    /// Mungon (null) te krahët dhe muret e drejtë: aty vija është P1 → P2.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<P3>? Path { get; set; }
     /// <summary>Kolona: profili i prerjes (rreth, L, T, ovale…). Mungon → drejtkëndësh B × H.</summary>
@@ -156,6 +157,8 @@ public sealed class Element
     public Element Shell() { var c = (Element)MemberwiseClone(); c.Rebar = new(); return c; }
 
     [JsonIgnore] public double Length => (P2 - P1).Len;
+    /// <summary>Muri: gjatësia e boshtit në plan (harku i matur sipas lakimit); të tjerat: largësia P1–P2 në plan.</summary>
+    [JsonIgnore] public double PlanLength => Analysis.CurveAxis.Of(this)?.Len ?? (P2 - P1).XY.Len;
 }
 
 /// <summary>
@@ -283,8 +286,20 @@ public sealed class RebarSet
 
     public RebarSet Copy() { var c = (RebarSet)MemberwiseClone(); c.Curve = Curve.ToList(); return c; }
 
+    /// <summary>Muri me hark: boshti dhe hapi i shpërndarjes përgjatë tij (Dist mban vetëm kordën nga e para te e fundit).</summary>
+    [JsonIgnore] public Analysis.CurveAxis? Axis { get; set; }
+    [JsonIgnore] public double AxisStep { get; set; }
+
     /// <summary>Pozita e shufrës së k-të (0..Count-1) e zhvendosur nga e para.</summary>
-    public P3 Offset(int k) => Count <= 1 ? new P3(0, 0, 0) : Dist * (k / (double)(Count - 1));
+    public P3 Offset(int k) => Count <= 1 ? new P3(0, 0, 0)
+        : Axis is null || AxisStep == 0 || Curve.Count == 0 ? Dist * (k / (double)(Count - 1)) : Along(Curve[0], k) - Curve[0];
+    P3 Along(P3 q, int k) { var l = Axis!.Local(q.XY); var g = Axis.At(l.X + k * AxisStep, l.Y); return new P3(g.X, g.Y, q.Z); }
+    /// <summary>Vija e shufrës së k-të; te muri me hark kthehet bashkë me boshtin.</summary>
+    public List<P3> CurveAt(int k)
+    {
+        if (Axis is not null && AxisStep != 0 && Count > 1) return Curve.Select(q => Along(q, k)).ToList();
+        var d = Offset(k); return Curve.Select(q => q + d).ToList();
+    }
 
     [JsonIgnore]
     public BarRole Role

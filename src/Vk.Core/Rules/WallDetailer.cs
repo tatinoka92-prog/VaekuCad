@@ -438,19 +438,22 @@ public static class WallDetailer
         var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 150 || (x.Z0 <= st.Z0 + 1 && x.Z1 >= st.Z1 - 1));
         if (ost is null) return free;
         var pt = s.At(uEnd, st.Off);
-        var dir = s.U * sign;
-        double kk = dir.Dot(o.N);
+        double uo = o.Local(pt).X; var ou = o.Dir(uo);
+        var dir = s.Dir(uEnd) * sign;
+        double kk = dir.Dot(ou.Perp);
         if (Math.Abs(kk) < 0.3) return free;
         double vP = o.Local(pt).Y;
         double d1 = (ost.Off - ost.T / 2 - vP) / kk, d2 = (ost.Off + ost.T / 2 - vP) / kk;
         double near = Math.Min(d1, d2), far = Math.Max(d1, d2);
         double uNear = uEnd + sign * near, uFar = uEnd + sign * far;
         // drejtimi i murit tjetër larg qoshes
-        double uo = o.Local(pt).X;
-        var odir = Math.Abs(uo - ost.U0) < Math.Abs(ost.U1 - uo) ? o.U : o.U * -1;
+        var odir = Math.Abs(uo - ost.U0) < Math.Abs(ost.U1 - uo) ? ou : ou * -1;
         if (j.Kind == "T")
             return new WallEnd { Kind = EndKind.Tee, Face = uNear, Far = uFar, In = -sign, Other = o, OtherT = ost.T, OtherDir = odir };
         bool own = NaturalComparer.Instance.Compare(s.Id, o.Id) < 0;
+        // këndi jo i drejtë: skaji i armuar mbaron aty ku të dyja faqet e murit janë ende brenda murit tjetër
+        double slip = st.T / 2 * Math.Abs(dir.Dot(ou)) / Math.Abs(kk);
+        if (slip > 5) uFar = sign * Math.Max(sign * uNear, sign * uFar - slip);
         return own
             ? new WallEnd { Kind = EndKind.CornerOwn, Face = uFar, Far = uFar, In = -sign, Other = o, OtherT = ost.T, OtherDir = odir }
             : new WallEnd { Kind = EndKind.CornerOther, Face = uNear, Far = uFar, In = -sign, Other = o, OtherT = ost.T, OtherDir = odir };
@@ -528,10 +531,11 @@ public static class WallDetailer
         {
             var o = j.Other;
             var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 150 || (x.Z0 <= st.Z0 + 1 && x.Z1 >= st.Z1 - 1));
-            double sin = Math.Abs(o.U.Cross(s.U));
+            var sd = s.Dir(j.OtherU); var od = o.Dir(o.Axis is null ? 0 : o.Local(s.At(j.OtherU, st.Off)).X);
+            double sin = Math.Abs(od.Cross(sd));
             if (ost is null || sin < 0.3) continue;
-            double uo = j.OtherU + (ost.Off - o.Base.Off) * o.N.Dot(s.U), half = ost.T / 2 / sin;
-            if (Columns.DistToSeg(s.At(uo, st.Off), o.At(ost.U0, ost.Off), o.At(ost.U1, ost.Off)) > st.T / 2 + ost.T / 2 + 30) continue;
+            double uo = j.OtherU + (ost.Off - o.Base.Off) * od.Perp.Dot(sd), half = ost.T / 2 / sin;
+            if (o.Axis is null && Columns.DistToSeg(s.At(uo, st.Off), o.At(ost.U0, ost.Off), o.At(ost.U1, ost.Off)) > st.T / 2 + ost.T / 2 + 30) continue;
             if (uo - half < a + 50 || uo + half > b - 50) continue;
             double lc = WallDesign.BoundaryLength(b - a, st.T);
             double arm = Math.Max(r.WallJointArm, Num.Up((lc - 2 * half) / 2, 50));
@@ -541,7 +545,7 @@ public static class WallDetailer
             bool own = j.Kind != "+" || NaturalComparer.Instance.Compare(s.Id, o.Id) < 0;
             var z = new WallZone
             {
-                End = new WallEnd { Kind = EndKind.Mid, Face = uo, Far = uo, In = +1, Other = o, OtherT = ost.T, OtherDir = o.U },
+                End = new WallEnd { Kind = EndKind.Mid, Face = uo, Far = uo, In = +1, Other = o, OtherT = ost.T, OtherDir = od },
                 Lc = x1 - x0 + pl.De - (own ? 0 : 2 * half), CoreA = uo - w, CoreB = uo + w, Own = own,
             };
             Fill(z.Bars, x0, x1, new[] { z }, r.WallEndBarSpacing);
@@ -1363,7 +1367,8 @@ public static class WallDetailer
         void Add(WallLevel L, Bar b, int count, double step, int axis)
         {
             var st = L.St;
-            var curve = b.Pts.Select(q => s.G(q.U, q.V, q.Z)).ToList();
+            // muri me hark: gjatësitë dalin nga shufra e hapur (u, v, z), pastaj vija ndjek harkun
+            var curve = b.Pts.Select(q => s.Axis is null ? s.G(q.U, q.V, q.Z) : new P3(q.U, q.V, q.Z)).ToList();
             var dist = count <= 1 ? new P3(0, 0, 0)
                 : axis == 0 ? new P3(s.U.X * step * (count - 1), s.U.Y * step * (count - 1), 0)
                 : new P3(0, 0, step * (count - 1));
@@ -1378,6 +1383,23 @@ public static class WallDetailer
             else if (b.Fit > 0) ColumnDetailer.FixLength(set, r);
             else if (b.Fit < 0) Shorten(set);
             else set.Length = Num.Round(set.CurveLength, 1);
+            if (s.Axis is { } ax)
+            {
+                var flat = set.Curve; var bent = new List<P3>();
+                for (int i = 0; i < flat.Count; i++)
+                {
+                    if (i > 0 && Math.Abs(flat[i].X - flat[i - 1].X) is var du and > 1)
+                        foreach (var u in ax.Between(flat[i - 1].X, flat[i].X))
+                        { double t = Math.Abs(u - flat[i - 1].X) / du; var q = flat[i - 1] + (flat[i] - flat[i - 1]) * t; bent.Add(s.G(u, q.Y, q.Z)); }
+                    bent.Add(s.G(flat[i].X, flat[i].Y, flat[i].Z));
+                }
+                set.Curve = bent;
+                if (count > 1 && axis == 0)
+                {
+                    set.Axis = ax; set.AxisStep = step;
+                    var g = s.At(flat[0].X + step * (count - 1), flat[0].Y); set.Dist = new P3(g.X - bent[0].X, g.Y - bent[0].Y, 0);
+                }
+            }
             st.El.Rebar.Add(set);
         }
 

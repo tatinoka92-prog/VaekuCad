@@ -110,6 +110,8 @@ public sealed class BeamLine
     public double S1 { get; set; }
     public List<Element> Elements { get; } = new();
     public List<BeamSupport> Supports { get; } = new();
+    /// <summary>Skajet që bien brenda një trari të gjerë ngjitur me kolonën ose murin: linja mbaron te kolona (në plan).</summary>
+    internal double? Trim0, Trim1;
     public List<BeamSpan> Spans { get; } = new();
     /// <summary>Pozitat ku mbështeten trarë të tjerë mbi këtë (varëset, EC2 9.2.5): s dhe gjerësia e trarit sekondar.</summary>
     public List<(double S, double B, BeamLine Line)> Carried { get; } = new();
@@ -537,14 +539,22 @@ public static class Beams
         // muret pingule (jo ato përgjatë trarit)
         foreach (var w in p.Of(Cat.Wall))
         {
-            var wd = (w.P2.XY - w.P1.XY).Unit;
+            var wd = (w.P2.XY - w.P1.XY).Unit; var w0 = w.P1.XY; List<P2>? strip = null;
+            if (CurveAxis.Of(w) is { } ax)
+            {
+                // muri me hark: vendi ku e pret boshti i trarëve dhe drejtimi i tij aty
+                int k = Enumerable.Range(0, ax.Pts.Count - 1).FirstOrDefault(i => (ax.Pts[i] - a).Dot(d.Perp) * (ax.Pts[i + 1] - a).Dot(d.Perp) <= 0, -1);
+                if (k < 0) continue;
+                w0 = ax.Pts[k]; wd = (ax.Pts[k + 1] - w0).Unit;
+                double uw = ax.Local(w0).X; strip = ax.Band(Math.Max(0, uw - 600), Math.Min(ax.Len, uw + 600), -w.B / 2, w.B / 2);
+            }
             if (Math.Abs(wd.Dot(d)) > 0.5) continue;
             double den = d.Cross(wd);
             if (Math.Abs(den) < 1e-6) continue;
-            double sw = (w.P1.XY - a).Cross(wd) / den;
+            double sw = (w0 - a).Cross(wd) / den;
             double zt = Math.Max(ZAt(sw - 250), ZAt(sw + 250));
             if (ground ? w.P1.Z > zt + 150 || w.P1.Z < zt - 1500 : WallTop(p, w) < zt - 150 || w.P1.Z > zt - 150) continue;
-            AddSupport(ln, WallFootprint(w), SupportKind.Wall, w, bmax);
+            AddSupport(ln, strip ?? WallFootprint(w), SupportKind.Wall, w, bmax);
         }
         // thyerjet pa mbështetje: trarët që takohen me pjerrësi ose kuotë tjetër
         for (int i = 1; i < chain.Count; i++)
@@ -568,6 +578,9 @@ public static class Beams
         return ln;
     }
 
+    /// <summary>Kolona dhe muri më afër se kaq (mm) janë një mbështetje.</summary>
+    const double Touch = 100;
+
     static void AddSupport(BeamLine ln, List<P2> poly, SupportKind kind, Element el, double bw)
     {
         var sv = poly.Select(q => (S: (q - ln.A).Dot(ln.U), V: (q - ln.A).Dot(ln.V))).ToList();
@@ -575,6 +588,13 @@ public static class Beams
         double s0 = sv.Min(x => x.S), s1 = sv.Max(x => x.S);
         if (s1 < ln.S0 - 100 || s0 > ln.S1 + 100) return;
         if (ln.Supports.Any(x => x.Lo < s1 - 1 && x.Hi > s0 + 1)) return;   // e mbuluar nga një tjetër
+        // muri ngjitur me kolonën (ose me një mur tjetër): një mbështetje e vetme, jo hapësirë me dritë zero
+        if (ln.Supports.FindIndex(x => x.Critical && (s0 - x.Hi is >= -1 and < Touch || x.Lo - s1 is >= -1 and < Touch)) is var k and >= 0)
+        {
+            var x = ln.Supports[k]; double lo = Math.Min(s0, x.Lo), hi = Math.Max(s1, x.Hi);
+            ln.Supports[k] = new BeamSupport { S = x.S, W = hi - lo, Kind = x.Kind, El = x.El, Grid = x.Grid, L0 = lo, L1 = hi };
+            return;
+        }
         ln.Supports.Add(new BeamSupport { S = (s0 + s1) / 2, W = s1 - s0, Kind = kind, El = el });
     }
 
@@ -599,7 +619,8 @@ public static class Beams
     /// </summary>
     static void BeamSupports(VkProject p, BeamLine ln, List<BeamLine> all)
     {
-        foreach (var o in all)
+        // më i gjeri i pari: trau i ngushtë brenda gjerësisë së një tjetri nuk është mbështetje më vete
+        foreach (var o in all.OrderByDescending(x => x.Elements.Max(e => e.B)))
         {
             if (o == ln || Math.Abs(o.U.Dot(ln.U)) > 0.5) continue;
             // pika e prerjes së dy akseve
@@ -616,6 +637,15 @@ public static class Beams
             double wsup = ob / Math.Max(Math.Abs(den), 0.5);
             bool atEnd = s <= ln.S0 + wsup / 2 + 300 || s >= ln.S1 - wsup / 2 - 300;
             if (!atEnd && oh < h + 50) continue;
+            // trau i gjerë që bie mbi kolonën ose murin (ose deri 20 cm pranë): mban kolona, midis tyre nuk ka hapësirë
+            double lo = s - wsup / 2, hi = s + wsup / 2;
+            if (ln.Supports.FirstOrDefault(x => x.Critical && lo < x.Hi + 200 && hi > x.Lo - 200) is { } post)
+            {
+                if (s < post.S && ln.S0 > lo - 50 && !ln.Supports.Any(x => x.S < post.S)) ln.Trim0 = post.Lo;
+                if (s > post.S && ln.S1 < hi + 50 && !ln.Supports.Any(x => x.S > post.S)) ln.Trim1 = post.Hi;
+                continue;
+            }
+            if (ln.Supports.Any(x => x.Kind == SupportKind.Beam && lo < x.Hi - 1 && hi > x.Lo + 1)) continue;
             var oe = o.Elements.OrderBy(x => ((x.P1.XY + x.P2.XY) * 0.5 - (o.A + o.U * t)).Len).First();
             ln.Supports.RemoveAll(x => x.Kind == SupportKind.Knee && Math.Abs(x.S - s) <= wsup / 2 + 50);
             ln.Supports.Add(new BeamSupport { S = s, W = wsup, Kind = SupportKind.Beam, El = oe });
@@ -626,6 +656,8 @@ public static class Beams
     static void Finish(VkProject p, BeamLine ln)
     {
         ln.Supports.Sort((x, y) => x.S.CompareTo(y.S));
+        if (ln.Trim0 is { } t0) ln.S0 = Math.Max(ln.S0, t0);
+        if (ln.Trim1 is { } t1) ln.S1 = Math.Min(ln.S1, t1);
         foreach (var sp in ln.Supports)
         {
             // aksi tërthor që kalon nga mbështetja

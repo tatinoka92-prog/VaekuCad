@@ -329,7 +329,6 @@ public static class VkCad
         return lp == null ? "" : (doc.GetElement(lp.AsElementId()) as Level)?.Name ?? "";
     }
 
-    /// <summary>Konturat e brendshme të skicës (hapjet), pa konturën më të madhe.</summary>
     /// <summary>Kulmet e një CurveLoop (harqet të copëzuara), pa pikën e fundit të përsëritur.</summary>
     static List<XYZ> LoopPts(CurveLoop loop)
     {
@@ -344,6 +343,15 @@ public static class VkCad
         return pts;
     }
 
+    /// <summary>Sipërfaqja e konturit në plan: i jashtmi është ai me sipërfaqen më të madhe (një hapje me shumë kthesa mund të ketë perimetër më të gjatë).</summary>
+    static double AreaXY(List<XYZ> p)
+    {
+        double a = 0;
+        for (int i = 0; i < p.Count; i++) { var q = p[(i + 1) % p.Count]; a += p[i].X * q.Y - q.X * p[i].Y; }
+        return Math.Abs(a) / 2;
+    }
+
+    /// <summary>Konturat e brendshme të skicës (hapjet), pa konturin më të madh.</summary>
     static List<List<XYZ>> Holes(Document doc, Floor fl)
     {
         var res = new List<List<XYZ>>();
@@ -351,14 +359,13 @@ public static class VkCad
         var loops = new List<(double L, List<XYZ> P)>();
         foreach (CurveArray ca in sk.Profile)
         {
-            double l = 0; var pts = new List<XYZ>();
+            var pts = new List<XYZ>();
             foreach (Curve c in ca)
             {
-                l += c.Length;
                 var tp = c.Tessellate();
                 for (int i = 0; i < tp.Count - 1; i++) pts.Add(tp[i]);
             }
-            if (pts.Count >= 3) loops.Add((l, pts));
+            if (pts.Count >= 3) loops.Add((AreaXY(pts), pts));
         }
         foreach (var x in loops.OrderByDescending(q => q.L).Skip(1)) res.Add(x.P);
         return res;
@@ -370,18 +377,18 @@ public static class VkCad
         if (doc.GetElement(fl.SketchId) is Sketch sk && sk.Profile.Size > 0)
         {
             // konturi më i madh (jashtëm)
-            CurveArray best = null; double bestLen = 0;
+            double best = 0;
             foreach (CurveArray ca in sk.Profile)
             {
-                double l = 0; foreach (Curve c in ca) l += c.Length;
-                if (l > bestLen) { bestLen = l; best = ca; }
-            }
-            if (best != null)
-                foreach (Curve c in best)
+                var pts = new List<XYZ>();
+                foreach (Curve c in ca)
                 {
                     var tp = c.Tessellate();
-                    for (int i = 0; i < tp.Count - 1; i++) res.Add(tp[i]);   // pika e fundit = fillimi i tjetrës
+                    for (int i = 0; i < tp.Count - 1; i++) pts.Add(tp[i]);   // pika e fundit = fillimi i tjetrës
                 }
+                double a = AreaXY(pts);
+                if (a > best) { best = a; res = pts; }
+            }
         }
         if (res.Count < 3)
         {
@@ -476,18 +483,18 @@ public static class VkCad
         var loop = new List<XYZ>();
         if (top != null)
         {
-            EdgeArray outer = null; double best = 0;
+            double best = 0;
             foreach (EdgeArray ea in top.EdgeLoops)
             {
-                double l = 0; foreach (Edge ed in ea) l += ed.ApproximateLength;
-                if (l > best) { best = l; outer = ea; }
-            }
-            if (outer != null)
-                foreach (Edge ed in outer)
+                var pts = new List<XYZ>();
+                foreach (Edge ed in ea)
                 {
                     var tp = ed.Tessellate();
-                    for (int i = 0; i < tp.Count - 1; i++) loop.Add(tp[i]);
+                    for (int i = 0; i < tp.Count - 1; i++) pts.Add(tp[i]);
                 }
+                double a = AreaXY(pts);
+                if (a > best) { best = a; loop = pts; }
+            }
         }
         if (loop.Count < 3)
         {

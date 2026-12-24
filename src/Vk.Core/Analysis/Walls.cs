@@ -66,6 +66,10 @@ public sealed class WallStack
     public P2 O { get; init; }
     public P2 U { get; init; }
     public P2 N => U.Perp;
+    /// <summary>Muri me hark: boshti i lakuar; u matet përgjatë tij (O dhe U: skaji i parë dhe korda).</summary>
+    public CurveAxis? Axis { get; init; }
+    /// <summary>Drejtimi i murit te u (te muri i drejtë gjithnjë U).</summary>
+    public P2 Dir(double u) => Axis?.Dir(u) ?? U;
     public List<WallStorey> Storeys { get; } = new();
     public WallKind Kind { get; set; } = WallKind.Seismic;
     public string Mark { get; set; } = "";
@@ -102,16 +106,17 @@ public sealed class WallStack
     public double Top => Storeys[^1].Z1;
     /// <summary>Lartësia e murit mbi themel (EC8 hw).</summary>
     public double Hw => Top - Base.Z0;
-    public P2 At(double u, double v = 0) => O + U * u + N * v;
+    public P2 At(double u, double v = 0) => Axis?.At(u, v) ?? O + U * u + N * v;
     public P3 G(double u, double v, double z) { var q = At(u, v); return new P3(q.X, q.Y, z); }
     /// <summary>Koordinatat lokale (u, v) të një pike plani.</summary>
-    public P2 Local(P2 q) => new((q - O).Dot(U), (q - O).Dot(N));
+    public P2 Local(P2 q) => Axis?.Local(q) ?? new((q - O).Dot(U), (q - O).Dot(N));
     public bool FreeStart => !Joints.Any(j => j.End == 0);
     public bool FreeEnd => !Joints.Any(j => j.End == 1);
     public P2 Mid => At((U0 + U1) / 2);
-    /// <summary>Konturi i katit në plan (drejtkëndëshi u0..u1 × trashësia).</summary>
-    public List<P2> Outline(WallStorey st) =>
-        new() { At(st.U0, st.Off - st.T / 2), At(st.U1, st.Off - st.T / 2), At(st.U1, st.Off + st.T / 2), At(st.U0, st.Off + st.T / 2) };
+    /// <summary>Konturi i katit në plan (drejtkëndëshi u0..u1 × trashësia; te muri me hark shiriti i lakuar).</summary>
+    public List<P2> Outline(WallStorey st) => Outline(st, st.U0, st.U1);
+    public List<P2> Outline(WallStorey st, double u0, double u1) => Axis?.Band(u0, u1, st.Off - st.T / 2, st.Off + st.T / 2) ??
+        new() { At(u0, st.Off - st.T / 2), At(u1, st.Off - st.T / 2), At(u1, st.Off + st.T / 2), At(u0, st.Off + st.T / 2) };
 }
 
 /// <summary>Muret e lidhura në plan (L, T, U, kafaz).</summary>
@@ -132,14 +137,19 @@ public sealed class WallAssembly
 /// </summary>
 public static class Walls
 {
-    sealed record Panel(Element E, P2 A, P2 B, double Z0, double Z1, double T, P2 D, double C, double Ua, double Ub);
+    sealed record Panel(Element E, P2 A, P2 B, double Z0, double Z1, double T, P2 D, double C, double Ua, double Ub, CurveAxis? Axis = null);
 
     sealed class Line
     {
         public P2 D;
         public double C;
         public double Tmin = double.MaxValue;
+        public CurveAxis? Axis;
         public List<Panel> Panels { get; } = new();
+        public double Uof(P2 q) => Axis?.Local(q).X ?? D.Dot(q);
+        /// <summary>Muret me hark bashkohen kat mbi kat vetëm kur kanë të njëjtin bosht.</summary>
+        public bool Same(CurveAxis? a) => Axis is null || a is null ? ReferenceEquals(Axis, a)
+            : Math.Abs(Axis.Len - a.Len) < 50 && new[] { 0, 0.5, 1 }.All(t => (Axis.At(Axis.Len * t) - a.At(a.Len * t)).Len < 50);
     }
 
     sealed record Piece(double B0, double B1, double U0, double U1, double T, double C, List<WallOpening> Ops, List<Element> Els);
@@ -160,9 +170,9 @@ public static class Walls
         var lines = new List<Line>();
         foreach (var pn in panels.OrderByDescending(x => x.T))
         {
-            var ln = lines.FirstOrDefault(l => Math.Abs(l.D.Cross(pn.D)) < 0.02 && l.D.Dot(pn.D) > 0
+            var ln = lines.FirstOrDefault(l => l.Same(pn.Axis) && Math.Abs(l.D.Cross(pn.D)) < 0.02 && l.D.Dot(pn.D) > 0
                                                && Math.Abs(l.C - pn.C) <= Math.Min(l.Tmin, pn.T) / 2 + 5);
-            if (ln is null) { ln = new Line { D = pn.D, C = pn.C }; lines.Add(ln); }
+            if (ln is null) { ln = new Line { D = pn.D, C = pn.C, Axis = pn.Axis }; lines.Add(ln); }
             ln.Panels.Add(pn);
             ln.Tmin = Math.Min(ln.Tmin, pn.T);
         }
@@ -172,7 +182,7 @@ public static class Walls
         foreach (var ln in lines)
         {
             // u e matur nga origjina e vijës (pika e vijës më afër 0,0)
-            var o = ln.D.Perp * ln.C;
+            var o = ln.Axis?.Pts[0] ?? ln.D.Perp * ln.C;
             var pieces = Pieces(ln, levels);
             var chains = new List<List<Piece>>();
             foreach (var band in pieces.GroupBy(x => x.B0).OrderBy(g => g.Key))
@@ -192,7 +202,7 @@ public static class Walls
             }
             foreach (var ch in chains)
             {
-                var s = new WallStack { O = o, U = ln.D };
+                var s = new WallStack { O = o, U = ln.D, Axis = ln.Axis };
                 foreach (var pc in ch)
                 {
                     var st = new WallStorey { Z0 = pc.B0, Z1 = pc.B1, U0 = pc.U0, U1 = pc.U1, T = pc.T, Off = pc.C - ln.C };
@@ -249,6 +259,13 @@ public static class Walls
             if (z1 <= z0 + 50) continue;
             var d = (b - a).Unit;
             d = d.Canon;
+            if (CurveAxis.Of(e) is { } ax)
+            {
+                // u e matur nga skaji i parë sipas drejtimit kanonik të kordës
+                if (d.Dot(b - a) < 0) ax = CurveAxis.Through(ax.Pts.Reverse().ToList())!;
+                res.Add(new Panel(e, a, b, z0, z1, e.B > 0 ? e.B : 250, d, d.Perp.Dot(a), 0, ax.Len, ax));
+                continue;
+            }
             double c = d.Perp.Dot(a);
             double ua = d.Dot(a), ub = d.Dot(b);
             res.Add(new Panel(e, a, b, z0, z1, e.B > 0 ? e.B : 250, d, c, Math.Min(ua, ub), Math.Max(ua, ub)));
@@ -279,7 +296,7 @@ public static class Walls
                 foreach (var op in x.E.Openings)
                 {
                     // Offset matet nga P1 i elementit drejt P2
-                    double ua = ln.D.Dot(x.E.P1.XY), sgn = ln.D.Dot(x.E.P2.XY - x.E.P1.XY) >= 0 ? 1 : -1;
+                    double ua = ln.Uof(x.E.P1.XY), sgn = ln.D.Dot(x.E.P2.XY - x.E.P1.XY) >= 0 ? 1 : -1;
                     double u0 = ua + sgn * op.Offset, u1 = ua + sgn * (op.Offset + op.Width);
                     ops.Add((Math.Min(u0, u1), Math.Max(u0, u1), x.Z0 + op.Sill, x.Z0 + op.Head, op.Kind));
                 }
@@ -380,6 +397,7 @@ public static class Walls
             double u0 = Math.Min(a.X, b.X), u1 = Math.Max(a.X, b.X);
             if (u0 < st.U0 - s.Base.T || u1 > st.U1 + s.Base.T) continue;
             if (Math.Abs((a.Y + b.Y) / 2 - st.Off) + s.Base.T / 2 > st.T / 2 + 30) continue;
+            if ((o.Axis ?? s.Axis) is not null && Math.Abs(o.Local(s.Mid).Y - st.Off) + s.Base.T / 2 > st.T / 2 + 30) continue;
             if (st.Openings.Any(x => x.U1 > u0 + 50 && x.U0 < u1 - 50)) continue;
             return (o, st);
         }
@@ -460,7 +478,8 @@ public static class Walls
         foreach (var s in stacks)
             foreach (var o in stacks)
             {
-                if (ReferenceEquals(s, o) || Math.Abs(s.U.Dot(o.U)) > 0.95) continue;
+                bool curved = (s.Axis ?? o.Axis) is not null;
+                if (ReferenceEquals(s, o) || !curved && Math.Abs(s.U.Dot(o.U)) > 0.95) continue;
                 // kati i përbashkët më i ulët
                 var so = s.Storeys.FirstOrDefault(a => o.Storeys.Any(b => Math.Abs(b.Z0 - a.Z0) < 100));
                 var oo = so is null ? null : o.Storeys.First(b => Math.Abs(b.Z0 - so.Z0) < 100);
@@ -470,8 +489,14 @@ public static class Walls
                     var e = s.At(end == 0 ? so.U0 : so.U1, so.Off);
                     var oa = o.At(oo.U0, oo.Off); var ob = o.At(oo.U1, oo.Off);
                     double tol = oo.T / 2 + so.T / 2 + 30;
-                    if (Columns.DistToSeg(e, oa, ob) > tol) continue;
                     double uo = o.Local(e).X;
+                    if (curved)
+                    {
+                        // harku që vazhdon tangjent me murin tjetër nuk është qoshe
+                        if (Math.Abs(o.Local(e).Y - oo.Off) > tol || uo < oo.U0 - tol || uo > oo.U1 + tol) continue;
+                        if (Math.Abs(s.Dir(end == 0 ? so.U0 : so.U1).Dot(o.Dir(uo))) > 0.95) continue;
+                    }
+                    else if (Columns.DistToSeg(e, oa, ob) > tol) continue;
                     bool atEnd = uo - oo.U0 <= tol || oo.U1 - uo <= tol;
                     s.Joints.Add(new WallJoint(end, o, uo, atEnd ? "L" : "T"));
                 }
@@ -481,6 +506,7 @@ public static class Walls
             for (int j = i + 1; j < stacks.Count; j++)
             {
                 var s = stacks[i]; var o = stacks[j];
+                if ((s.Axis ?? o.Axis) is not null) continue;
                 double cr = s.U.Cross(o.U);
                 if (Math.Abs(cr) < 0.3 || !s.Storeys.Any(a => o.Storeys.Any(b => Math.Abs(b.Z0 - a.Z0) < 100))) continue;
                 if (s.Joints.Any(x => ReferenceEquals(x.Other, o)) || o.Joints.Any(x => ReferenceEquals(x.Other, s))) continue;
@@ -630,7 +656,7 @@ public static class Walls
         foreach (var g in p.Grids)
         {
             var d = g.B - g.A;
-            if (d.Len < 1 || Math.Abs(d.Unit.Cross(s.U)) > 0.02) continue;
+            if (d.Len < 1 || s.Axis is not null || Math.Abs(d.Unit.Cross(s.U)) > 0.02) continue;
             if (Math.Abs((s.Mid - g.A).Dot(d.Unit.Perp)) <= Math.Max(400, s.Base.T)) return g.Name;
         }
         return null;

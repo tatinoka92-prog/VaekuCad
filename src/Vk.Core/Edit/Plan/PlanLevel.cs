@@ -58,6 +58,8 @@ public sealed class PlanEl
                 var o = (top ? e.P2 : e.P1).XY;
                 return loc.Select(q => o + q.Rot(e.Angle)).ToList();
             }
+            case Cat.Wall when Analysis.CurveAxis.Of(e) is { } ax:
+                return ax.Band(0, ax.Len, -e.B / 2, e.B / 2);
             case Cat.Beam or Cat.Wall:
             {
                 var a = e.P1.XY; var b = e.P2.XY; var n = (b - a).Unit.Perp * (e.B / 2);

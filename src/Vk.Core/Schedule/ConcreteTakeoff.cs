@@ -225,7 +225,7 @@ public static class ConcreteTakeoff
             double L = (e.P2 - e.P1).Len;
             var (size, unit) = e.Cat switch
             {
-                Cat.Column => (L / 1000, "m"), Cat.Beam => (L / 1000, "m"), Cat.Wall => ((e.P2 - e.P1).XY.Len * e.H / 1e6, "m²"),
+                Cat.Column => (L / 1000, "m"), Cat.Beam => (L / 1000, "m"), Cat.Wall => (e.PlanLength * e.H / 1e6, "m²"),
                 _ when pile => (Math.Abs(e.P2.Z - e.P1.Z) / 1000, "m"), Cat.Stair when e.Steps > 0 => ((double)e.Steps, "ngritje"), _ => (area / 1e6, "m²"),
             };
             var mt = System.Text.RegularExpressions.Regex.Match(e.Material, @"C\d+/\d+");

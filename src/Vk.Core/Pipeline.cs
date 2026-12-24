@@ -24,6 +24,7 @@ public static class Pipeline
         if (!string.IsNullOrWhiteSpace(midasRaw)) md = MidasSource.Load(midasRaw, log);
         if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
         if (rv is null) { Align(md!, log); PileDesign.Normalize(md!); CorePits.Normalize(md!, log); log.AddRange(ModelWarnings(md!, new Urim())); return md!; }
+        SlabLoops(rv);
         if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
         Align(rv, log);
         // pilotat (kolona "PILOTA…" ose nën nivelin më të ulët) dhe kokat mbi to: themele me rol
@@ -33,6 +34,22 @@ public static class Pipeline
         RevitRebar.Normalize(rv, log);
         log.AddRange(ModelWarnings(rv, new Urim()));
         return rv;
+    }
+
+    /// <summary>
+    /// Soleta ku eksporti ka ndërruar vendet e konturit të jashtëm dhe të një hapjeje (hapja me shumë kthesa ka perimetër më të gjatë):
+    /// kontur i jashtëm është ai me sipërfaqen më të madhe, kur tjetri është brenda tij.
+    /// </summary>
+    static void SlabLoops(VkProject p)
+    {
+        foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3 && e.Holes.Count > 0))
+        {
+            double A(List<P3> q) => Math.Abs(Geo.Area(q.Select(x => x.XY).ToList()));
+            int i = Enumerable.Range(0, e.Holes.Count).MaxBy(j => A(e.Holes[j]));
+            var big = e.Holes[i].Select(x => x.XY).ToList();
+            if (A(e.Holes[i]) <= A(e.Outline) || !Geo.Inside(big, Geo.Centroid(e.Outline.Select(x => x.XY).ToList()))) continue;
+            (e.Outline, e.Holes[i]) = (e.Holes[i], e.Outline);
+        }
     }
 
     /// <summary>Fillimi i mesazheve që tregojnë një mungesë ose dyshim te modeli (Studio i nxjerr te faqja e projektit).</summary>

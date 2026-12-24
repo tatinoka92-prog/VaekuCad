@@ -181,6 +181,7 @@ public static class Solids
         var plates = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3).ToList();
         var ramps = plates.Any(RampDesign.IsRamp) ? RampDesign.Shapes(p, r) : new List<RampCase>();
         var flights = p.Elements.Any(e => e.Cat == Cat.Stair && e.Outline.Count >= 3) ? StairDesign.Flights(p, r).GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First()) : new();
+        var corners = WallCorners.Of(p.Elements);
         foreach (var e in p.Elements)
         {
             var s = new ElSolid { E = e };
@@ -188,7 +189,7 @@ public static class Solids
             {
                 case Cat.Column: Column(s, e); break;
                 case Cat.Beam: Beam(s, e); break;
-                case Cat.Wall: Wall(s, e); break;
+                case Cat.Wall: Wall(s, e, corners); break;
                 case Cat.Stair: if (e.Outline.Count >= 3) Stair(s, e, flights.GetValueOrDefault(e.Id)); break;
                 case Cat.Slab or Cat.Foundation:
                     if (PileDesign.IsPile(e)) s.Parts.Add(new Solid
@@ -258,17 +259,28 @@ public static class Solids
         });
     }
 
-    static void Wall(ElSolid s, Element e)
+    static void Wall(ElSolid s, Element e, Dictionary<(string Id, int End), (P2 Left, P2 Right)> corners)
     {
-        var h = (e.P2 - e.P1).XY; double L = h.Len, T = e.B > 0 ? e.B : 250, z0 = e.P1.Z, H = e.H > 0 ? e.H : 3000;
+        var ax = Analysis.CurveAxis.Of(e);
+        var h = (e.P2 - e.P1).XY; double L = ax?.Len ?? h.Len, T = e.B > 0 ? e.B : 250, z0 = e.P1.Z, H = e.H > 0 ? e.H : 3000;
         if (L < 1) return;
-        var u = h / L; var n = u.Perp;
-        Solid Part(double x0, double x1, double a, double b, double extra = 0) => new()
+        var u = h / h.Len; var n = u.Perp;
+        Solid Part(double x0, double x1, double a, double b, double extra = 0) => ax is not null ? Solid.Up(ax.Band(x0, x1, -T / 2 - extra, T / 2 + extra), z0 + a, z0 + b) : new()
         {
             O = new P3(e.P1.X + u.X * x0 - n.X * (T / 2 + extra), e.P1.Y + u.Y * x0 - n.Y * (T / 2 + extra), z0 + a), U = new P3(u.X, u.Y, 0), V = new P3(n.X, n.Y, 0),
             Outer = new() { new(0, 0), new(x1 - x0, 0), new(x1 - x0, T + 2 * extra), new(0, T + 2 * extra) }, Depth = b - a,
         };
-        s.Parts.Add(Part(0, L, 0, H));
+        // qoshet me murin tjetër: skaji i prerë sipas faqeve të tij (te këndi i ngushtë me majë)
+        Solid Full(Solid part, bool first, bool last)
+        {
+            if (ax is not null) return part;
+            P2 Loc(P2 q) => new((q - new P2(part.O.X, part.O.Y)).Dot(u), (q - new P2(part.O.X, part.O.Y)).Dot(n));
+            var o = part.Outer;
+            if (first && corners.TryGetValue((e.Id, 0), out var c0) && Loc(c0.Left).X < o[2].X && Loc(c0.Right).X < o[1].X) { o[3] = Loc(c0.Left); o[0] = Loc(c0.Right); }
+            if (last && corners.TryGetValue((e.Id, 1), out var c1) && Loc(c1.Left).X > o[3].X && Loc(c1.Right).X > o[0].X) { o[2] = Loc(c1.Left); o[1] = Loc(c1.Right); }
+            return part;
+        }
+        s.Parts.Add(Full(Part(0, L, 0, H), true, true));
         var ops = e.Openings.Select(o => (O: o, X0: Math.Max(0, o.Offset), X1: Math.Min(L, o.Offset + o.Width), Z0: Math.Max(0, o.Sill), Z1: Math.Min(H, o.Head)))
                             .Where(o => o.X1 - o.X0 > 50 && o.Z1 - o.Z0 > 50).OrderBy(o => o.X0).ToList();
         if (ops.Count == 0) return;
@@ -281,10 +293,10 @@ public static class Solids
             double z = 0;
             foreach (var o in ops.Where(o => o.X0 < m && o.X1 > m).OrderBy(o => o.Z0))
             {
-                if (o.Z0 > z + 1) s.Solid3D.Add(Part(x0, x1, z, o.Z0));
+                if (o.Z0 > z + 1) s.Solid3D.Add(Full(Part(x0, x1, z, o.Z0), i == 1, i == xs.Count - 1));
                 z = Math.Max(z, o.Z1);
             }
-            if (H > z + 1) s.Solid3D.Add(Part(x0, x1, z, H));
+            if (H > z + 1) s.Solid3D.Add(Full(Part(x0, x1, z, H), i == 1, i == xs.Count - 1));
         }
     }
 
@@ -308,6 +320,15 @@ public static class Solids
             return;
         }
         if (zs - zl > 20 && Plane(e.Outline) is { } pl) { Inclined(e.Outline, pl, holes); return; }
+        if (zs - zl > 20 && holes.Count == 0)
+        {
+            // pllaka e përthyer në model: harku sipas këndit, rampa e drejtë sipas pjerrësive të saj, çdo formë tjetër me trekëndësha
+            var faces = RampArc.Of(e.Outline)?.Facets(o) ?? Folds(e.Outline, o)
+                        ?? Solid.Triangulate(o, Array.Empty<List<P2>>()).Select(x => new List<P3> { At3(x.A), At3(x.B), At3(x.C) }).ToList();
+            foreach (var f in faces) if (Plane(f) is { } fp) Inclined(f, fp, new());
+            if (s.Parts.Count > 0) return;
+            P3 At3(P2 q) => e.Outline.MinBy(x => (x.XY - q).Len);
+        }
         void Inclined(List<P3> outline, P3 n, List<List<P2>> holes)
         {
             // rampa / soleta e pjerrët: profili në rrafshin e saj, shtytja vertikale poshtë
@@ -359,6 +380,33 @@ public static class Solids
             if (poly.Count == 0) break;
         }
         return Geo.Clean(poly, 1);
+    }
+
+    /// <summary>
+    /// Rampa e drejtë me disa pjerrësi në një kontur: copat e rrafshëta ndërmjet thyerjeve; null kur kuotat nuk varen vetëm nga
+    /// vendi gjatë një drejtimi.
+    /// </summary>
+    static List<List<P3>>? Folds(List<P3> q, List<P2> poly)
+    {
+        P3 lo = q.MinBy(x => x.Z), hi = q.MaxBy(x => x.Z);
+        // drejtimi: pingul me brinjët e rrafshëta të konturit (fillimi, fundi)
+        foreach (var u in Enumerable.Range(0, q.Count).Select(i => (A: q[i], B: q[(i + 1) % q.Count])).Where(x => Math.Abs(x.A.Z - x.B.Z) < 5 && (x.A.XY - x.B.XY).Len > 500)
+                     .OrderByDescending(x => (x.A.XY - x.B.XY).Len).Select(x => (x.B.XY - x.A.XY).Unit.Perp))
+        {
+            var pr = q.Select(x => (S: (x.XY - lo.XY).Dot(u), x.Z)).OrderBy(x => x.S).ToList();
+            var st = new List<(double S, double Z)>(); bool ok = true;
+            foreach (var x in pr)
+                if (st.Count > 0 && x.S - st[^1].S < 20) ok &= Math.Abs(x.Z - st[^1].Z) < 30; else st.Add(x);
+            if (!ok || st.Count < 2) continue;
+            var res = new List<List<P3>>();
+            for (int i = 1; i < st.Count; i++)
+            {
+                var (a, b) = (st[i - 1], st[i]); var cut = Strip(poly, lo.XY, u, a.S, b.S);
+                if (cut.Count >= 3) res.Add(cut.Select(x => new P3(x.X, x.Y, a.Z + (b.Z - a.Z) * ((x - lo.XY).Dot(u) - a.S) / (b.S - a.S))).ToList());
+            }
+            return res;
+        }
+        return null;
     }
 
     /// <summary>Normalja e rrafshit të konturit (e drejtuar lart); null kur pikat nuk janë në një rrafsh (±2 cm).</summary>

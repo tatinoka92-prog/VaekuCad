@@ -658,7 +658,7 @@ public static partial class WallSheet
             center = rb.Center;
         }
 
-        var rects = new List<List<P2>>();
+        var rects = new List<List<P2>>(); var solids = new List<(WallStack S, List<P2> Poly)>();
         var items = new List<(WallStack S, WallPlan Pl, WallLevel L)>();
         foreach (var s in a.Stacks)
         {
@@ -666,7 +666,9 @@ public static partial class WallSheet
             var L = pl.Levels.FirstOrDefault(x => x.St.Z0 <= zc + 1 && x.St.Z1 >= zc - 1);
             if (L is null) continue;
             items.Add((s, pl, L));
-            foreach (var (x0, x1) in SolidAt(L, zc)) rects.Add(PlanRect(s, L.St, x0, x1).Select(M).ToList());
+            foreach (var (x0, x1) in SolidAt(L, zc))
+                rects.Add(WallCorners.Outline(s, L.St, x0, x1, Math.Abs(x0 - L.Ue0) < 1, Math.Abs(x1 - L.Ue1) < 1).Select(M).ToList());
+            for (int i = solids.Count; i < rects.Count; i++) solids.Add((s, rects[i]));
         }
         // kafazi si K-15 (Objekti D): horizontalet dhe skicat e stafave rreth prerjes, pranë vendit ku vihen
         bool around = a.Kind == WallKind.Core && r.WallCoreAround && items.Count > 1;
@@ -761,7 +763,8 @@ public static partial class WallSheet
         if (!around)
         {
             foreach (var (s, pl, L) in items) Chain(d, s, L, OutSide(a, s, center), 9);
-            foreach (var (s, pl, L) in items) SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc);   // pas kuotave, që t'u shmangen
+            foreach (var (s, pl, L) in items)   // pas kuotave, që t'u shmangen
+                SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc, solids.Where(q => !ReferenceEquals(q.S, s)).Select(q => q.Poly).ToList());
         }
         else
         {
@@ -905,24 +908,44 @@ public static partial class WallSheet
         return (mid - center).Dot(s.N) >= 0 ? 1 : -1;
     }
 
-    static void SectionLabels(Drawing d, WallStack s, WallPlan pl, WallLevel L, WallBook book, double zc, int outSide, Func<P2, P2> M, Func<P2, P2> D, double k, int sc)
+    static void SectionLabels(Drawing d, WallStack s, WallPlan pl, WallLevel L, WallBook book, double zc, int outSide, Func<P2, P2> M, Func<P2, P2> D, double k, int sc, List<List<P2>> others)
     {
         var st = L.St;
         var outN = D(s.N * outSide);
         double vOut = st.Off + outSide * st.T / 2, vIn = st.Off - outSide * st.T / 2;
         double lab = 14;     // mm letre jashtë faqes (pas kuotave)
-        bool Busy(Box b) => d.Items.Any(it =>
+        // betoni i një muri tjetër të grupit nën shkrimin
+        bool OnWall(Box b)
+        {
+            int n = Math.Max(2, (int)Math.Ceiling(b.W / 1.5));
+            return others.Any(q => Enumerable.Range(0, n + 1).Any(i => new[] { b.MinY, b.MaxY }.Any(y => Geo.Inside(q, new P2(b.MinX + b.W * i / n, y)))));
+        }
+        bool Busy(Box b) => OnWall(b) || d.Items.Any(it =>
         {
             if (it is not (Text or Dim or Circle { Fill: false })) return false;
-            var q = Box.Empty; if (it is Dim m) { q.Add(m.DA); q.Add(m.DB); if (q.Overlaps(b, 0.4) || m.TextBox.Overlaps(b, 0.4)) return true; return false; }
+            var q = Box.Empty; if (it is Dim m)
+            {
+                // vija e kuotës (edhe e pjerrët) nëpër shkrim
+                int n = Math.Max(1, (int)Math.Ceiling((m.DB - m.DA).Len)); var g = b.Inflate(0.4);
+                return m.TextBox.Overlaps(b, 0.4) || Enumerable.Range(0, n + 1).Select(i => m.DA + (m.DB - m.DA) * ((double)i / n)).Any(z => z.X > g.MinX && z.X < g.MaxX && z.Y > g.MinY && z.Y < g.MaxY);
+            }
             it.Extend(ref q); return q.Overlaps(b, 0.4);
         });
         void Label(P2 at, P2 dir, double dist, string text, int pos = 0)
         {
-            bool right = dir.X >= -0.3; double tw = TextMetrics.Width(text, 1.8) + (pos > 0 ? 6 : 1);
+            double tw = TextMetrics.Width(text, 1.8) + (pos > 0 ? 6 : 1);
             // rreshti i parë i lirë: jo mbi një tekst, flluskë ose vijë kuote
-            Box At(double q) { var c = M(at) + dir * q; return right ? new Box(c.X + 0.3, c.Y - (pos > 0 ? 2.1 : 1.1), c.X + tw, c.Y + (pos > 0 ? 2.1 : 1.1)) : new Box(c.X - tw, c.Y - (pos > 0 ? 2.1 : 1.1), c.X - 0.3, c.Y + (pos > 0 ? 2.1 : 1.1)); }
-            dist = Enumerable.Range(0, 9).Select(i => dist + 1.5 * i).FirstOrDefault(q => !Busy(At(q)), dist);
+            Box At(double q) { bool right = dir.X >= -0.3; var c = M(at) + dir * q; return right ? new Box(c.X + 0.3, c.Y - (pos > 0 ? 2.1 : 1.1), c.X + tw, c.Y + (pos > 0 ? 2.1 : 1.1)) : new Box(c.X - tw, c.Y - (pos > 0 ? 2.1 : 1.1), c.X - 0.3, c.Y + (pos > 0 ? 2.1 : 1.1)); }
+            double free = Enumerable.Range(0, 9).Select(i => dist + 1.5 * i).FirstOrDefault(q => !Busy(At(q)), -1);
+            if (free < 0)
+            {
+                // mes dy mureve s'ka vend (këndi i ngushtë): etiketa kalon te faqja tjetër e murit
+                var (at0, dir0) = (at, dir); var l = s.Local(at);
+                at = s.At(l.X, 2 * st.Off - l.Y); dir = dir * -1;
+                free = Enumerable.Range(0, 14).Select(i => dist + 1.5 * i).FirstOrDefault(q => !Busy(At(q)), -1);
+                if (free < 0) { (at, dir) = (at0, dir0); free = dist; }
+            }
+            dist = free; bool right = dir.X >= -0.3;
             var a0 = M(at); var a1 = a0 + dir * dist;
             d.L(a0, a1, Layers.Thin);
             double x = a1.X + (right ? 1 : -1);
