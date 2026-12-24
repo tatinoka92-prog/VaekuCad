@@ -228,7 +228,7 @@ static class Prova
             await Tool("list_sheets", A(("kind", "columns")));
             await Tool("sheet_image", A(("code", "K-SP-02"), ("width", 1800)), png: "plani");
             await Tool("sheet_image", A(("kind", "columns"), ("mark", "K1")), png: "K1");
-            await Tool("sheet_image", A(("kind", "columns"), ("mark", "K1"), ("block", "prerja 1-1")), png: "K1_prerja");
+            await Tool("sheet_image", A(("kind", "columns"), ("mark", "K1"), ("block", "prerja1")), png: "K1_prerja");
             await Tool("sheet_image", A(("code", "K-K-99")), bad: true);
             var one = Components.List(Session.Project!, Session.Rules, Components.Columns, Session.Checks).First(i => i.Ref.Length > 0);
             await Tool("edit_rebar", A(("element", one.Ref)));
