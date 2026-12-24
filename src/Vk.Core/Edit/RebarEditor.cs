@@ -218,7 +218,7 @@ public sealed class EditSession
         {
             ColumnDetailer.Run(target, r, log, target.Manual);
             var axes = typeAxes.ToHashSet();
-            return Columns.Stacks(target, rr).Where(s => axes.Contains(GridRef.Label(target, s.At))).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
+            return Columns.Stacks(target, rr).Where(s => axes.Contains(s.Where)).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
         }
         ColumnDetailer.Run(target, r, log, target.Manual, stackAt);
         return Columns.Stacks(target, rr).Where(s => stackAt is { } a && (s.At - a).Len < 1).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
@@ -442,13 +442,13 @@ public sealed class EditSession
             var s = stacks.FirstOrDefault(x => x.Storeys.Any(t => t.Col.Id == Id));
             if (s is null) return null;
             var st0 = s.Storeys.First(t => t.Col.Id == Id);
-            grid = GridRef.Label(live, s.At); level = st0.BaseName; stackAt = s.At;
+            grid = s.Where; level = st0.BaseName; stackAt = s.At;
             int i0 = s.Storeys.IndexOf(st0), lo = i0, hi = i0;
             while (lo > 0 && ColumnDetailer.SameSection(s.Storeys[lo - 1], st0)) lo--;
             while (hi < s.Storeys.Count - 1 && ColumnDetailer.SameSection(s.Storeys[hi + 1], st0)) hi++;
             sameLevels = s.Storeys.Skip(lo).Take(hi - lo + 1).Select(t => t.BaseName).ToList();
             var gr = Columns.Group(stacks).FirstOrDefault(x => x.Members.Contains(s));
-            typeAxes = gr?.Members.Select(x => GridRef.Label(live, x.At)).ToList() ?? new List<string> { grid };
+            typeAxes = gr?.Members.Select(x => x.Where).ToList() ?? new List<string> { grid };
             typeMark = gr?.Mark ?? s.Mark;
             allLevels = s.Storeys.Select(t => t.BaseName).Distinct().ToList();
             if (s.Storeys.Any(t => t.Col.Rebar.Any(x => x.Origin is not ("auto" or "dore"))))

@@ -235,7 +235,7 @@ public static partial class Components
                 bars = string.Join(" · ", new[] { lg.Count > 0 ? "Ø" + string.Join("/", lg.Select(x => x.Dia).Distinct().OrderBy(x => x).Select(x => Num.F(x))) : "", st.Count > 0 ? $"stafa Ø{Num.F(st.Max(x => x.Dia))}" : "" }.Where(x => x.Length > 0));
             }
             int full = rep.Spans.Count(s => !s.Cantilever), can = rep.Spans.Count - full;
-            string where = rep.Axis.Length > 0 ? "aksi " + rep.Axis : rep.Where;
+            string where = g.Axes.Count > 1 ? "akset " + string.Join(", ", g.Axes) : rep.Axis.Length > 0 ? "aksi " + rep.Axis : rep.Where;
             res.Add(new ComponentItem(Beams, g.Mark, "", $"{where} · {full} hapësira{(can > 0 ? $" + {can} konsol" : "")}", $"{BeamDetailer.Kind}:{key}", key, g.Mark,
                                       rep.Rebar.Any() ? Worst(checks, Cat.Beam, ids) : Status.NoRebar)
             {

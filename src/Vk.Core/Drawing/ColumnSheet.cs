@@ -40,55 +40,62 @@ public static partial class ColumnSheet
     };
 
     public static double ElevSlotW(SheetFormat f, double elevW) =>
-        ElevSlots(f).Where(w => w >= elevW - 0.5).DefaultIfEmpty(ElevSlots(f)[^1]).First();
+        SlotW(ElevSlots(f), elevW);
 
     public static Sheet Make(VkProject p, ColumnGroup g, IReadOnlyList<ColumnStack> all, Urim r, string code,
-                             SheetOptions? opt = null)
+                             SheetOptions? opt = null) => new Parts(p, g, all, r, opt ?? SheetOptions.Auto).Alone(code);
+
+    /// <summary>Pjesët e fletës së një tipi kolone: ndërtohen një herë dhe vendosen në fletën e vet ose në një pjesë të fletës së përbashkët.</summary>
+    sealed class Parts
     {
-        opt ??= SheetOptions.Auto;
-        var cuts = Cuts(g.Rep, r);
-        // konsolat: plani 1:20 si rresht më vete në shtyllën e prerjeve, në kuotën e konsolës
-        var corb = CorbelList(g.Rep);
-        var rowCuts = cuts.Concat(corb.Select(cb => new Cut(cb.No, cb.St, cb.St, cb.C.Top, new List<Storey> { cb.St }))).ToList();
-        var sched = BarSchedule.For(g);
-        bool alongV = ViewAlongV(g.Rep);
-        var elevs = new Dictionary<int, (Drawing D, Dictionary<int, double> CutY)>();
+        readonly VkProject p; readonly ColumnGroup g; readonly IReadOnlyList<ColumnStack> all; readonly Urim r; readonly SheetOptions opt;
+        readonly List<Cut> cuts, rowCuts;
+        readonly List<(Storey St, Corbel C, int No)> corb;
+        readonly bool alongV;
+        readonly Drawing[] tables;
+        readonly Drawing sum;
+        readonly List<List<JGeom>> jtypes;
+        readonly List<string> jnames;
+        readonly List<int> jprio;
+        readonly int? jForced;
+        readonly Dictionary<int, (Drawing D, Dictionary<int, double> CutY)> elevs = new();
+        readonly Dictionary<(int, int), Drawing> jcache = new();
+        public ColumnGroup G => g;
+        public List<string> Notes { get; }
+        public string Where { get; }
+
+        public Parts(VkProject p, ColumnGroup g, IReadOnlyList<ColumnStack> all, Urim r, SheetOptions opt)
+        {
+            (this.p, this.g, this.all, this.r, this.opt) = (p, g, all, r, opt);
+            cuts = Cuts(g.Rep, r);
+            // konsolat: plani 1:20 si rresht më vete në shtyllën e prerjeve, në kuotën e konsolës
+            corb = CorbelList(g.Rep);
+            rowCuts = cuts.Concat(corb.Select(cb => new Cut(cb.No, cb.St, cb.St, cb.C.Top, new List<Storey> { cb.St }))).ToList();
+            var sched = BarSchedule.For(g);
+            alongV = ViewAlongV(g.Rep);
+            string title = $"ELEMENTI – KOLONA {g.Mark}";
+            // tabela me rreshta 9.5 mm; kur fleta nuk nxë, provohet me rreshta 8 mm para fletës më të madhe
+            tables = new[] { Blocks.BarTable(sched, title, codes: r.ShapeCodes), Blocks.BarTable(sched, title, codes: r.ShapeCodes, rowH: 8) };
+            sum = Blocks.SummaryTable(sched);
+            Notes = ColumnSheet.Notes(p, g, r);
+            Where = GridRef.List(g.Members.Select(m => m.Where));
+            // detajet e nyjeve (këmba, nyjet e kateve, maja): një për çdo tip, në shtyllën e lirë ngjitur me shiritin e titullit,
+            // nga lart poshtë (nuk e zmadhojnë fletën; kur nuk nxënë, paralajmërim dhe VKFLETA për format më të madh)
+            jtypes = Joints(g, alongV).GroupBy(j => j.Sig).Select(x => x.ToList()).OrderByDescending(l => l.Max(j => j.Z)).ToList();
+            jnames = jtypes.Select((_, i) => $"N{i + 1}").ToList();
+            // përparësia kur nuk nxënë të gjitha: nyjet e kateve (më të shpeshtat), maja, këmba
+            jprio = Enumerable.Range(0, jtypes.Count)
+                .OrderBy(i => jtypes[i][0].Kind switch { JointKind.Mid => 0, JointKind.Top => 1, _ => 2 })
+                .ThenByDescending(i => jtypes[i].Count).ThenBy(i => i).ToList();
+            jForced = opt.DetailFor("K-K", g.Mark);
+        }
+
         (Drawing D, Dictionary<int, double> CutY) ElevAt(int es)
         {
             if (!elevs.TryGetValue(es, out var v)) { v.D = Elevation(p, g, r, cuts, alongV, es, out v.CutY); elevs[es] = v; }
             return v;
         }
-        string title = $"ELEMENTI – KOLONA {g.Mark}";
-        // tabela me rreshta 9.5 mm; kur fleta nuk nxë, provohet me rreshta 8 mm para fletës më të madhe
-        var tables = new[] { Blocks.BarTable(sched, title, codes: r.ShapeCodes), Blocks.BarTable(sched, title, codes: r.ShapeCodes, rowH: 8) };
-        var sum = Blocks.SummaryTable(sched);
-        var notes = Notes(p, g, r);
-        string where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
 
-        var forced = opt.FormatFor("K-K", g.Mark);
-        int? viewForced = opt.ViewFor("K-K", g.Mark), secForced = opt.SectionFor("K-K", g.Mark);
-        // Urimi: pamja mbetet në shkallën e vet (1:50) dhe përcakton madhësinë e fletës – më shumë kate, fletë më e madhe;
-        // më pak kate, fletë më e vogël (A3V → A2 → A1V → A0V). 1:75 vetëm kur 1:50 nuk nxë as në A0V, 1:100 vetëm në A0V.
-        var fmts = forced is not null ? new[] { forced } : Formats.VER;
-        int[] SecFor(int es) => secForced is int fs ? new[] { fs } : es == 100 ? new[] { 25 } : new[] { 20, 25 };
-        // pamja në gjithë lartësinë (ELEMENTI djathtas) para ELEMENTI poshtë pamjes
-        // mënyrat: 2 = ELEMENTI poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj (lë më shumë vend për
-        // prerjet, një për çdo kat); 0 = ELEMENTI djathtas mbi rreshtin përmbledhja | VENDNDODHJA; 1 = ELEMENTI poshtë pamjes.
-        // Gjerësia e VENDNDODHJES është fikse për formatin, që blloqet të rrinë në të njëjtin vend në çdo fletë.
-        var tries = (viewForced is int vf ? new[] { vf } : new[] { 50, 75, 100 })
-            .SelectMany(es => fmts.Where(f => es < 100 || f.Name == Formats.A0V.Name || forced is not null || viewForced is not null)
-                .SelectMany(f => SecFor(es).SelectMany(sc => new[] { 0, 1 }.SelectMany(ti => new[] { 2, 0, 1 }.Select(mode => (f, mode, es, sc, ti))))))
-            .ToArray();
-        // detajet e nyjeve (këmba, nyjet e kateve, maja): një për çdo tip, në shtyllën e lirë ngjitur me shiritin e titullit,
-        // nga lart poshtë (nuk e zmadhojnë fletën; kur nuk nxënë, paralajmërim dhe VKFLETA për format më të madh)
-        var jtypes = Joints(g, alongV).GroupBy(j => j.Sig).Select(x => x.ToList()).OrderByDescending(l => l.Max(j => j.Z)).ToList();
-        var jnames = jtypes.Select((_, i) => $"N{i + 1}").ToList();
-        // përparësia kur nuk nxënë të gjitha: nyjet e kateve (më të shpeshtat), maja, këmba
-        var jprio = Enumerable.Range(0, jtypes.Count)
-            .OrderBy(i => jtypes[i][0].Kind switch { JointKind.Mid => 0, JointKind.Top => 1, _ => 2 })
-            .ThenByDescending(i => jtypes[i].Count).ThenBy(i => i).ToList();
-        int? jForced = opt.DetailFor("K-K", g.Mark);
-        var jcache = new Dictionary<(int, int), Drawing>();
         Drawing Det(int i, int ds)
         {
             if (!jcache.TryGetValue((i, ds), out var d))
@@ -98,12 +105,12 @@ public static partial class ColumnSheet
             }
             return d;
         }
+
         // kthen shkallën e detajeve (0 = asnjë) dhe paralajmërimin kur disa nuk nxënë
-        int PlaceJoints(Drawing content, SheetFormat fmt, double ew, int es, Drawing elev, out string? warn)
+        int PlaceJoints(Drawing content, Box a, double ew, int es, Drawing elev, out string? warn)
         {
             warn = null;
             if (jtypes.Count == 0) return 0;
-            var a = fmt.Area;
             var within = new Box(a.MinX + ew + Gap, a.MinY, a.MaxX, a.MaxY);
             var scales = jForced is int jf ? new[] { jf } : new[] { JointScale, 50 };
             // radha: të gjitha në 1:25; pa këmbën (e dukshme edhe në pamje) në 1:25; të gjitha / pa këmbën në 1:50; pastaj
@@ -116,72 +123,238 @@ public static partial class ColumnSheet
             foreach (var (set, ds) in order)
             {
                 var subset = set.OrderBy(i => i).ToList();
+                var map = new FreeMap(content, a, 2.5);
+                var placed = new List<(Drawing D, P2 At)>();
+                foreach (var i in subset)
                 {
-                    var map = new FreeMap(content, a, 2.5);
-                    var placed = new List<(Drawing D, P2 At)>();
-                    foreach (var i in subset)
-                    {
-                        var d = Det(i, ds); var e = d.Extents;
-                        if (!map.Find(e.W, e.H, within, out var at, rightAligned: true)) break;
-                        placed.Add((d, new P2(at.X - e.MinX, at.Y - e.MinY)));
-                        map.Occupy(new Box(at.X, at.Y, at.X + e.W, at.Y + e.H));
-                    }
-                    if (placed.Count < subset.Count) continue;
-                    foreach (var (d, at) in placed) content.Add(d, at);
-                    int n0 = content.Items.Count;
-                    JointTags(content, g, subset.Select(i => (jnames[i], jtypes[i])).ToList(), elev, a, es, alongV);
-                    // emrat N1… janë pjesë e pamjes: lëvizin bashkë me të
-                    for (int k = n0; k < content.Items.Count; k++) content.Items[k] = content.Items[k] with { Blk = "pamja" };
-                    var miss = req.Except(subset).Select(i => jnames[i]).ToList();
-                    if (miss.Count > 0) warn = $"Detajet e nyjeve {string.Join(", ", miss)} nuk nxënë në fletë – me VKFLETA zgjidh një format më të madh.";
-                    return ds;
+                    var d = Det(i, ds); var e = d.Extents;
+                    if (!map.Find(e.W, e.H, within, out var at, rightAligned: true)) break;
+                    placed.Add((d, new P2(at.X - e.MinX, at.Y - e.MinY)));
+                    map.Occupy(new Box(at.X, at.Y, at.X + e.W, at.Y + e.H));
                 }
+                if (placed.Count < subset.Count) continue;
+                foreach (var (d, at) in placed) content.Add(d, at);
+                int n0 = content.Items.Count;
+                JointTags(content, g, subset.Select(i => (jnames[i], jtypes[i])).ToList(), elev, a, es, alongV);
+                // emrat N1… janë pjesë e pamjes: lëvizin bashkë me të
+                for (int k = n0; k < content.Items.Count; k++) content.Items[k] = content.Items[k] with { Blk = "pamja" };
+                var miss = req.Except(subset).Select(i => jnames[i]).ToList();
+                if (miss.Count > 0) warn = $"Detajet e nyjeve {string.Join(", ", miss)} nuk nxënë në fletë – me VKFLETA zgjidh një format më të madh.";
+                return ds;
             }
             warn = $"Detajet e nyjeve nuk nxënë në fletë{(jForced is int f0 ? $" në 1:{f0}" : "")} – me VKFLETA zgjidh një format më të madh.";
             return 0;
         }
 
-        Sheet? sheet = null;
-        foreach (var (fmt, mode, es, sc, ti) in tries)
+        /// <summary>Një provë vendosjeje në kutinë <paramref name="a"/>; Why = arsyeja kur nuk nxë.</summary>
+        (Drawing Content, string? Why, string? Joints, List<int> Scales) Try(Box a, double[] slots, int mode, int es, int sc, int ti, Func<string?>? extra = null)
+        {
+            var res = TryIn(a, slots, mode, es, sc, ti, 0, extra);
+            if (res.Why is not null || res.Joints is null) return res;
+            // detajet e nyjeve pa vend: skicat e stafave mblidhen më ngushtë dhe lënë një shtyllë të lirë ngjitur me shiritin e titullit
+            foreach (var ds in jForced is int jf ? new[] { jf } : new[] { JointScale, 50 })
+            {
+                var alt = TryIn(a, slots, mode, es, sc, ti, Enumerable.Range(0, jtypes.Count).Max(i => Det(i, ds).Extents.W) + 6, extra);
+                if (alt.Why is null && alt.Joints is null) return alt;
+            }
+            return res;
+        }
+
+        (Drawing Content, string? Why, string? Joints, List<int> Scales) TryIn(Box a, double[] slots, int mode, int es, int sc, int ti, double reserve, Func<string?>? extra)
         {
             var table = tables[ti];
-            var a = fmt.Area;
             var (elev, cutY) = ElevAt(es);
-            double ew = ElevSlotW(fmt, elev.Extents.W);
+            double ew = SlotW(slots, elev.Extents.W);
             double rightW = a.W - ew - Gap;
             // gjerësia e VENDNDODHJES: fikse për formatin (rreshti i fundit djathtas: përmbledhja | VENDNDODHJA);
             // në mënyrën 2 sa mbetet në krah të tabelës ELEMENTI
-            double keyW = mode == 2 ? Math.Clamp(a.W - ElevSlots(fmt)[0] - Gap - table.Extents.W - Gap - Gap, 60, 110)
-                                    : Math.Clamp(a.W - ElevSlots(fmt)[^1] - Gap - sum.Extents.W - Gap, 60, 110);
+            double keyW = mode == 2 ? Math.Clamp(a.W - slots[0] - Gap - table.Extents.W - Gap - Gap, 60, 110)
+                                    : Math.Clamp(a.W - slots[^1] - Gap - sum.Extents.W - Gap, 60, 110);
             var key = Blocks.KeyPlan(p, all, g.Members, keyW, keyW * 0.85, "VENDNDODHJA " + g.Mark, out _);
             var drawn = new HashSet<int>();
-            var rows = cuts.Select(c => SectionRow(g, c, r, sc, rightW, p.Info.CoverColumn, drawn))
+            var rows = cuts.Select(c => SectionRow(g, c, r, sc, rightW - reserve, p.Info.CoverColumn, drawn))
                            .Concat(corb.Select(cb => CorbelPlan(g, cb.St, cb.C, cb.No, corb.Count, r, sc, p.Info.CoverColumn))).ToList();
-            var content = Layout(fmt, mode, ew, elev, cutY, rowCuts, rows, table, sum, key, out var why);
-            if (why is null && !TitleBlock.NotesFit(fmt, notes)) why = "shënimet nuk nxënë në shiritin e titullit";
+            var content = Layout(a, mode, ew, elev, cutY, rowCuts, rows, table, sum, key, out var why);
+            why ??= extra?.Invoke();
             int jds = 0; string? jwarn = null;
-            if (why is null) jds = PlaceJoints(content, fmt, ew, es, elev, out jwarn);
+            if (why is null) jds = PlaceJoints(content, a, ew, es, elev, out jwarn);
             var scs = new List<int> { es, sc };
             if (jds > 0 && !scs.Contains(jds)) scs.Add(jds);
-            sheet = new Sheet
-            {
-                Code = code, Format = fmt, Content = content,
-                Title = $"ARMIMI I KOLONËS {g.Mark} ({where})", Key = g.Mark, Owners = { g.Mark },
-                Scales = string.Join(", ", scs.Select(x => $"1:{x}")),
-            };
-            sheet.Notes.AddRange(notes);
-            if (why is null)
-            {
-                if (jwarn is not null) sheet.Warnings.Add(jwarn);
-                return sheet;
-            }
-            sheet.Warnings.Clear();
-            sheet.Warnings.Add($"{fmt.Name} 1:{es}/1:{sc}: {why}");
+            return (content, why, jwarn, scs);
         }
-        if (forced is not null || viewForced is not null)
-            sheet!.Warnings.Insert(0, $"Zgjedhja me dorë ({(forced is not null ? forced.Name : "")}{(viewForced is int v0 ? $" 1:{v0}" : "")}) nuk e nxë përmbajtjen – zgjidh një format më të madh ose shkallë tjetër.");
-        else sheet!.Warnings.Insert(0, "Përmbajtja nuk nxë as në A0 vertikal – kontrollo fletën.");
+
+        /// <summary>Fleta më vete e tipit.</summary>
+        public Sheet Alone(string code)
+        {
+            var forced = opt.FormatFor("K-K", g.Mark);
+            int? viewForced = opt.ViewFor("K-K", g.Mark), secForced = opt.SectionFor("K-K", g.Mark);
+            // Urimi: pamja mbetet në shkallën e vet (1:50) dhe përcakton madhësinë e fletës – më shumë kate, fletë më e madhe;
+            // më pak kate, fletë më e vogël (A3V → A2 → A1V → A0V). 1:75 vetëm kur 1:50 nuk nxë as në A0V, 1:100 vetëm në A0V.
+            var fmts = forced is not null ? new[] { forced } : Formats.VER;
+            int[] SecFor(int es) => secForced is int fs ? new[] { fs } : es == 100 ? new[] { 25 } : new[] { 20, 25 };
+            // pamja në gjithë lartësinë (ELEMENTI djathtas) para ELEMENTI poshtë pamjes
+            // mënyrat: 2 = ELEMENTI poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj (lë më shumë vend për
+            // prerjet, një për çdo kat); 0 = ELEMENTI djathtas mbi rreshtin përmbledhja | VENDNDODHJA; 1 = ELEMENTI poshtë pamjes.
+            // Gjerësia e VENDNDODHJES është fikse për formatin, që blloqet të rrinë në të njëjtin vend në çdo fletë.
+            var tries = (viewForced is int vf ? new[] { vf } : new[] { 50, 75, 100 })
+                .SelectMany(es => fmts.Where(f => es < 100 || f.Name == Formats.A0V.Name || forced is not null || viewForced is not null)
+                    .SelectMany(f => SecFor(es).SelectMany(sc => new[] { 0, 1 }.SelectMany(ti => new[] { 2, 0, 1 }.Select(mode => (f, mode, es, sc, ti))))))
+                .ToArray();
+            Sheet? sheet = null, small = null;
+            foreach (var (fmt, mode, es, sc, ti) in tries)
+            {
+                // A3 pa vend për të gjitha detajet e nyjeve: A2 (formati i kolonave të Urimit) kur aty nxënë të gjitha
+                if (small is not null && (fmt.Name != Formats.A2.Name || es != 50)) continue;
+                var (content, why, jwarn, scs) = Try(fmt.Area, ElevSlots(fmt), mode, es, sc, ti,
+                    () => TitleBlock.NotesFit(fmt, Notes) ? null : "shënimet nuk nxënë në shiritin e titullit");
+                sheet = new Sheet
+                {
+                    Code = code, Format = fmt, Content = content,
+                    Title = $"ARMIMI I KOLONËS {g.Mark} ({Where})", Key = g.Mark, Owners = { g.Mark },
+                    Scales = string.Join(", ", scs.Select(x => $"1:{x}")),
+                };
+                sheet.Notes.AddRange(Notes);
+                if (why is null)
+                {
+                    if (jwarn is null) return sheet;
+                    if (small is null) sheet.Warnings.Add(jwarn);
+                    if (forced is null && fmt.Name == Formats.A3V.Name && es == 50) { small ??= sheet; continue; }
+                    if (small is not null) continue;
+                    return sheet;
+                }
+                sheet.Warnings.Clear();
+                sheet.Warnings.Add($"{fmt.Name} 1:{es}/1:{sc}: {why}");
+            }
+            if (small is not null) return small;
+            if (forced is not null || viewForced is not null)
+                sheet!.Warnings.Insert(0, $"Zgjedhja me dorë ({(forced is not null ? forced.Name : "")}{(viewForced is int v0 ? $" 1:{v0}" : "")}) nuk e nxë përmbajtjen – zgjidh një format më të madh ose shkallë tjetër.");
+            else sheet!.Warnings.Insert(0, "Përmbajtja nuk nxë as në A0 vertikal – kontrollo fletën.");
+            return sheet;
+        }
+
+        /// <summary>Mund të rrijë me kolona të tjera: pa zgjedhje me dorë të fletës, dhe pamja 1:50 nën lartësinë e dhënë.</summary>
+        public bool CanShare(double maxH) =>
+            opt.FormatFor("K-K", g.Mark) is null && opt.ViewFor("K-K", g.Mark) is null && opt.SectionFor("K-K", g.Mark) is null && jForced is null
+            && ElevAt(50).D.Extents is var e && e.H <= maxH && e.W <= ShareSlots[^1];
+
+        /// <summary>Tipi në një rrip të fletës së përbashkët (W × H, nga (0,0)); null kur nuk nxë me të gjitha detajet e nyjeve.</summary>
+        public (Drawing Content, List<int> Scales)? Strip(double w, double h)
+        {
+            foreach (var mode in new[] { 2, 0 })
+                foreach (var ti in new[] { 0, 1 })
+                {
+                    var (content, why, joints, scs) = Try(new Box(0, 0, w, h), ShareSlots, mode, 50, 20, ti);
+                    if (why is null && joints is null) return (content, scs);
+                }
+            return null;
+        }
+
+        double? _min;
+        /// <summary>Lartësia më e vogël e rripit (hapi 8 mm); +∞ kur nuk nxë as në <paramref name="maxH"/>.</summary>
+        public double MinH(double w, double maxH)
+        {
+            if (_min is { } m) return m;
+            if (!CanShare(maxH)) return (_min = double.PositiveInfinity).Value;
+            double lo = Math.Ceiling(ElevAt(50).D.Extents.H / 10) * 10;
+            for (double h = lo; h <= maxH; h += 8) if (Strip(w, h) is not null) return (_min = h).Value;
+            return (_min = double.PositiveInfinity).Value;
+        }
+    }
+
+    /// <summary>Vendet e pamjes në rripin e fletës së përbashkët (si në A3 vertikal, por me vend për kolonat e gjera).</summary>
+    static readonly double[] ShareSlots = { 120, 140, 160 };
+    static double SlotW(double[] slots, double elevW) => slots.Where(w => w >= elevW - 0.5).DefaultIfEmpty(slots[^1]).First();
+
+    /// <summary>
+    /// Fletët K-K të të gjitha tipeve: tipi i lartë ka fletën e vet; kolonat e vogla (pak kate) rrinë bashkë në një A2 vertikale, njëra
+    /// nën tjetrën (Urimi: "kolonat: A2 vertikal; kolonat e vogla bashkë në një fletë"). <paramref name="only"/>: vetëm fleta që mban këtë markë.
+    /// </summary>
+    public static List<Sheet> All(VkProject p, IReadOnlyList<ColumnGroup> groups, IReadOnlyList<ColumnStack> all, Urim r, int firstNo = 1, SheetOptions? opt = null, string? only = null)
+    {
+        opt ??= SheetOptions.Auto;
+        var parts = groups.Select(g => new Parts(p, g, all, r, opt)).ToList();
+        var area = Formats.A2.Area;
+        const double sep = 10;                                                 // drita ndërmjet dy kolonave
+        var packs = new List<List<int>>();
+        var used = new bool[parts.Count];
+        double H(int i) => parts[i].MinH(area.W, area.H * 0.7);
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (used[i]) continue;
+            used[i] = true;
+            var pack = new List<int> { i };
+            if (r.ColumnsTogether && !double.IsInfinity(H(i)))
+            {
+                double left = area.H - H(i);
+                for (int j = i + 1; j < parts.Count; j++)
+                {
+                    if (used[j] || double.IsInfinity(H(j)) || H(j) + sep > left + 0.1) continue;
+                    if (!TitleBlock.NotesFit(Formats.A2, SharedNotes(pack.Append(j).Select(k => parts[k]).ToList()))) continue;
+                    pack.Add(j); used[j] = true; left -= H(j) + sep;
+                }
+            }
+            packs.Add(pack);
+        }
+        var res = new List<Sheet>();
+        for (int k = 0; k < packs.Count; k++)
+        {
+            var pack = packs[k];
+            if (only is not null && !pack.Any(i => parts[i].G.Mark == only)) continue;
+            string code = $"K-K-{firstNo + k:00}";
+            res.Add(pack.Count == 1 ? parts[pack[0]].Alone(code) : Shared(pack.Select(i => parts[i]).ToList(), pack.Select(H).ToList(), code, sep));
+        }
+        return res;
+    }
+
+    /// <summary>Disa kolona të vogla në një A2 vertikale: secila në rripin e vet në gjithë gjerësinë, me tabelën dhe vendndodhjen e vet.</summary>
+    static Sheet Shared(List<Parts> l, List<double> min, string code, double sep)
+    {
+        var a = Formats.A2.Area;
+        double extra = Math.Floor((a.H - min.Sum() - sep * (l.Count - 1)) / l.Count);   // vendi i lirë ndahet njëlloj
+        var content = new Drawing { Blocks = true };
+        var scales = new List<int>();
+        double top = a.MaxY;
+        for (int i = 0; i < l.Count; i++)
+        {
+            double h = min[i] + extra;
+            var s = l[i].Strip(a.W, h);
+            if (s is null) { h = min[i]; s = l[i].Strip(a.W, h); }
+            // rripi i fundit rri poshtë: vendndodhja e tij në cepin e fletës
+            double y = i == l.Count - 1 ? a.MinY : top - h;
+            content.AddNested(s!.Value.Content, new P2(a.MinX, y));
+            foreach (var x in s.Value.Scales) if (!scales.Contains(x)) scales.Add(x);
+            top = y - sep;
+        }
+        var marks = l.Select(x => x.G.Mark).ToList();
+        var sheet = new Sheet
+        {
+            Code = code, Format = Formats.A2, Content = content, Key = string.Join(", ", marks),
+            Title = $"ARMIMI I KOLONAVE {string.Join(", ", marks)}", Scales = string.Join(", ", scales.Select(x => $"1:{x}")),
+        };
+        sheet.Owners.AddRange(marks);
+        sheet.Notes.AddRange(SharedNotes(l));
         return sheet;
+    }
+
+    /// <summary>Shënimet e përbashkëta një herë; ato që ndryshojnë me markën përpara; MIDAS në një rresht kur mjafton në çdo kat.</summary>
+    static List<string> SharedNotes(List<Parts> l)
+    {
+        var res = new List<string>();
+        foreach (var n in l.SelectMany(x => x.Notes.Where(n => !n.StartsWith("MIDAS "))).Distinct())
+        {
+            var who = l.Where(x => x.Notes.Contains(n)).Select(x => x.G.Mark).ToList();
+            res.Add(who.Count == l.Count ? n : $"{string.Join(", ", who)}: {n}");
+        }
+        var ok = new List<string>();
+        foreach (var x in l)
+        {
+            var m = x.Notes.Where(n => n.StartsWith("MIDAS ")).ToList();
+            if (m.Count == 0) continue;
+            if (m.All(n => n.EndsWith("– OK."))) ok.Add(x.G.Mark);
+            else res.AddRange(m.Where(n => !n.EndsWith("– OK.")).Select(n => $"{x.G.Mark}: {n}"));
+        }
+        if (ok.Count > 0) res.Add($"MIDAS, {string.Join(", ", ok)}: As,vend ≥ As,nev në çdo kat.");
+        return res;
     }
 
     // ------------------------------------------------------------------ faqosja (vende fikse)
@@ -195,12 +368,11 @@ public static partial class ColumnSheet
     /// Prerjet shpërndahen në gjithë lartësinë e shtyllës (sipas radhës së kuotave), që hapësira e lirë të ndahet
     /// njëtrajtësisht (balanca e fletës).
     /// </summary>
-    static Drawing Layout(SheetFormat f, int mode, double ew, Drawing elev, Dictionary<int, double> cutY, List<Cut> cuts,
+    static Drawing Layout(Box a, int mode, double ew, Drawing elev, Dictionary<int, double> cutY, List<Cut> cuts,
                           List<(Drawing D, double Cy)> rows, Drawing table, Drawing sum, Drawing key, out string? why)
     {
         var res = new Drawing { Blocks = true };
         why = null;
-        var a = f.Area;
         bool band = mode == 1;
 
         var te = table.Extents; var se = sum.Extents; var ke = key.Extents;
@@ -1130,7 +1302,7 @@ public static partial class ColumnSheet
 
         d.Declutter();
         var e = d.Extents;
-        var where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
+        var where = GridRef.List(g.Members.Select(m => m.Where));
         var lines = TitleBlock.Wrap($"Akset: {where}  ·  {g.Count} copë  ·  {Sections(s)}", Math.Max(e.W, 90), 2.5);
         double ty = e.MaxY + 4;
         foreach (var ln in Enumerable.Reverse(lines)) { d.T(new P2(e.MinX, ty), 2.5, ln, Layers.Text); ty += 2.5 * 1.5; }

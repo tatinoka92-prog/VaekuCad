@@ -16,7 +16,7 @@ namespace Vk.Core.Drawing;
 public static class BeamSheet
 {
     public const int SecScale = 20;
-    const double Gap = 8, RowP = 7.5, TH = 2.0, Leg = 3.0, RowGap = 5;
+    const double Gap = 8, RowP = 7.5, TH = 2.0, Leg = 3.0, RowGap = 3, BeamGap = 9, ColGap = 12;
     static readonly double StubUp = 400, StubDown = 500;
     /// <summary>Copa që kalon ndarjen e rreshtave me më pak se kaq (mm) në njërën anë vizatohet e tëra në rreshtin tjetër.</summary>
     const double Snap = 1000;
@@ -69,7 +69,7 @@ public static class BeamSheet
         var notes = Notes(p, r);
         const string plantedNote = "Kolonat / muret mbi tra: ankerat zbresin deri te hekuri poshtë i traut, me këmbë brenda stafave (lbd); nën to stafa të dendura " +
                                    "në gjatësinë e tyre + 2h nga secila anë dhe pa mbivendosje të shufrave kryesore (EC2 8.4; EC8 5.4.3.1.2(2); EC8 4.2.3.3 parregullsi në lartësi).";
-        var fmts = Formats.HOR.Where(f => f.W <= MaxFormat(r).W + 1).ToArray();
+        var fmts = Formats.HOR.Where(f => f.W <= MaxFormat(r).W + 1 && f.W >= Math.Min(MinFormat(r).W, MaxFormat(r).W) - 1).ToArray();
         var sheets = new List<Sheet>();
         void Add(Sheet sh, IEnumerable<Item> its, bool split = false)
         {
@@ -106,26 +106,43 @@ public static class BeamSheet
                 i++;
                 continue;
             }
-            int n = 1;
-            while (i + n < items.Count && !opt.For("K-B", items[i + n].G.Mark).Any)
+            // fleta mbushet: trarët pasues sa kohë nxënë; pastaj të tjerët e të njëjtit kat, në fund të kateve të tjera
+            var on = new List<Item> { items[i] };
+            string lv = LevelKey(items[i].G);
+            var tried = new HashSet<Item>(ReferenceEqualityComparer.Instance);
+            foreach (int pass in new[] { 0, 1, 2 })
             {
-                var sh2 = Make(p, lines, items.Skip(i).Take(n + 1).ToList(), r, new[] { sh.Format });
-                if (sh2.Warnings.Count > 0) break;
-                sh = sh2; n++;
+                int miss = 0;
+                for (int j = i + 1; j < items.Count && miss < (pass == 0 ? 1 : 6); j++)
+                {
+                    var it = items[j];
+                    if (on.Contains(it) || tried.Contains(it) || opt.For("K-B", it.G.Mark).Any || pass == 1 && LevelKey(it.G) != lv) continue;
+                    var sh2 = Make(p, lines, on.Append(it).ToList(), r, new[] { sh.Format });
+                    if (sh2.Warnings.Count > 0) { miss++; tried.Add(it); continue; }
+                    sh = sh2; on.Add(it);
+                }
             }
-            Add(sh, items.Skip(i).Take(n));
-            i += n;
+            Add(sh, on);
+            items.RemoveAll(it => it != on[0] && on.Contains(it));
+            i++;
         }
         return sheets;
     }
 
-    /// <summary>Formati më i madh i fletëve të trarëve nga rregullat ("A1", "A2H", "A2 horizontal" …).</summary>
-    static SheetFormat MaxFormat(Urim r)
+    static string LevelKey(BeamGroup g) => string.Join("|", g.Lines.Select(l => l.Level).Distinct().OrderBy(x => x, StringComparer.Ordinal));
+
+    /// <summary>Formati më i vogël i fletëve të trarëve (Urimi: A2, kurrë A3).</summary>
+    static SheetFormat MinFormat(Urim r) => ByName(r.BeamSheetMin, Formats.A2H);
+
+    static SheetFormat ByName(string? name, SheetFormat other)
     {
-        string n = (r.BeamSheetMax ?? "A1").Trim().ToUpperInvariant().Replace(" HORIZONTAL", "H");
+        string n = (name ?? "").Trim().ToUpperInvariant().Replace(" HORIZONTAL", "H");
         if (n == "A2") n = "A2H";
-        return Formats.HOR.FirstOrDefault(f => f.Name.ToUpperInvariant().Replace(" HORIZONTAL", "H") == n) ?? Formats.A0;
+        return Formats.HOR.FirstOrDefault(f => f.Name.ToUpperInvariant().Replace(" HORIZONTAL", "H") == n) ?? other;
     }
+
+    /// <summary>Formati më i madh i fletëve të trarëve nga rregullat ("A1", "A2H", "A2 horizontal" …).</summary>
+    static SheetFormat MaxFormat(Urim r) => ByName(r.BeamSheetMax ?? "A1", Formats.A0);
 
     /// <summary>
     /// Rreshtat e pamjes: ≤ <paramref name="n"/> hapësira për rresht (Urimi: "maksimumi 2 akse, pjesa tjetër poshtë"), të ndarë te
@@ -191,7 +208,7 @@ public static class BeamSheet
     }
 
     /// <summary>
-    /// Fleta për një ose disa trarë, si Objekti D (K.30/K.31): majtas pamjet 1:50 njëra nën tjetrën; në mes prerjet 1:20
+    /// Fleta për një ose disa trarë, si Objekti D (K.30/K.31): majtas pamjet 1:50 njëra nën tjetrën (trarët e shkurtër në disa kolona); në mes prerjet 1:20
     /// (numëruar në vazhdim për gjithë fletën) dhe specifikimi i stafave; djathtas tabelat, vendndodhja në cepin poshtë djathtas.
     /// Formati më i vogël nga <paramref name="fmts"/> ku nxë gjithçka.
     /// </summary>
@@ -209,7 +226,7 @@ public static class BeamSheet
             var nos = Cuts(p, it.G, r).Where(c => it.Part.HasSpan(c.Span)).Select(c => c.No).Distinct().OrderBy(v => v).ToList();
             int o = off;
             int CutNo(int no) => o + nos.IndexOf(no) + 1;
-            string title = $"ARMIMI I TRAUT {it.G.Mark} ({ln.Where})" + (it.Part.Of > 1 ? $" – PJESA {it.Part.No}/{it.Part.Of}" : "");
+            string title = $"ARMIMI I TRAUT {it.G.Mark} ({it.G.Where})" + (it.Part.Of > 1 ? $" – PJESA {it.Part.No}/{it.Part.Of}" : "");
             for (int k = 0; k < it.Rows.Count; k++)
                 left.Add((Elevation(p, it.G, it.Rows[k], es, r, CutNo, k == 0 ? title : null), k == 0));
             secs.AddRange(Sections(p, it.G, it.Part, r, CutNo, ss));
@@ -218,10 +235,17 @@ public static class BeamSheet
         }
         double secW = secs.Count > 0 ? secs.Max(s => s.Extents.W) : 0;
         double skW = sk.Count > 0 ? sk.Max(s => s.Extents.W) : 0;
+        // pamjet: rreshtat e një trari rrinë bashkë; trarët njëri nën tjetrin, dhe kur mbaron lartësia në kolonën tjetër (trarët e shkurtër)
+        var beams = new List<List<Drawing>>();
+        foreach (var (d, nb) in left) { if (nb) beams.Add(new()); beams[^1].Add(d); }
+        static double HOf(List<Drawing> rows) => rows.Sum(d => d.Extents.H) + (rows.Count - 1) * RowGap;
+        static double ColH(List<List<Drawing>> c) => c.Sum(HOf) + (c.Count - 1) * BeamGap;
         // rreshtat me aksin e parë në një vertikale (shënimet e vazhdimit dalin majtas tij)
-        double ax0 = left.Max(q => -q.D.Extents.MinX);
-        double leftW = left.Max(q => ax0 + q.D.Extents.MaxX);
-        double leftH = left.Sum(q => q.D.Extents.H) + left.Skip(1).Sum(q => q.NewBeam ? Gap + 6 : RowGap);
+        static (double X0, double W) ColW(List<List<Drawing>> c)
+        {
+            double x0 = c.SelectMany(b => b).Max(d => -d.Extents.MinX);
+            return (x0, c.SelectMany(b => b).Max(d => x0 + d.Extents.MaxX));
+        }
         string marks = string.Join(", ", items.Select(t => t.G.Mark).Distinct());
         var p0 = items[0].Part;
         Sheet? best = null;
@@ -245,6 +269,14 @@ public static class BeamSheet
                 if (bh > colH + 0.5) why = "tabela nuk nxë në lartësi";
             }
             double rightW = Math.Max(cols.Sum(c => c.Max(b => b.Extents.W)) + Gap * (cols.Count - 1), ke.W);
+            // ---- majtas: kolonat e pamjeve
+            var vc = new List<List<List<Drawing>>> { new() };
+            foreach (var b in beams)
+            {
+                if (vc[^1].Count > 0 && ColH(vc[^1]) + BeamGap + HOf(b) > a.H + 0.5) vc.Add(new());
+                vc[^1].Add(b);
+            }
+            double leftH = vc.Max(ColH), leftW = vc.Sum(c => ColW(c).W) + ColGap * (vc.Count - 1);
             // ---- në mes: prerjet dhe stafat
             double midW = a.W - leftW - rightW - 2 * Gap;
             double midMin = Math.Max(Math.Max(secW, skW), 60);
@@ -258,13 +290,22 @@ public static class BeamSheet
 
             var content = new Drawing { Blocks = true };
             // majtas: rreshtat nga lart
-            double y = a.MaxY;
-            for (int k = 0; k < left.Count; k++)
+            double xc = a.MinX;
+            foreach (var c in vc)
             {
-                var e = left[k].D.Extents;
-                if (k > 0) y -= left[k].NewBeam ? Gap + 6 : RowGap;
-                content.Add(left[k].D, new P2(a.MinX + ax0, y - e.MaxY));
-                y -= e.H;
+                var (x0, w) = ColW(c);
+                double y = a.MaxY;
+                foreach (var b in c)
+                {
+                    foreach (var d in b)
+                    {
+                        var e = d.Extents;
+                        content.Add(d, new P2(xc + x0, y - e.MaxY));
+                        y -= e.H + RowGap;
+                    }
+                    y -= BeamGap - RowGap;
+                }
+                xc += w + ColGap;
             }
             // djathtas: kolonat e tabelave
             double xr = a.MaxX;
@@ -463,7 +504,8 @@ public static class BeamSheet
         double TopOf(BeamSupport s) => ln.Spans.Where(sp => sp.Left == s || sp.Right == s).Select(sp => sp.Off).DefaultIfEmpty(0).Max();
 
         // ---- kolonat / muret / trarët mbështetës
-        double yUp = StubUp * k, yDn = yBot - StubDown * k;
+        // cungu i kolonës mbi tra: 30 cm (40 cm kur ka kolonë/mur mbi tra, për emërtimin e tij)
+        double yUp = (ln.Planted.Count > 0 ? StubUp : StubUp - 100) * k, yDn = yBot - StubDown * k;
         foreach (var s in ln.Supports.Where(s => seg.Has(s.S)))
         {
             double x0 = X(s.Lo), x1 = X(s.Hi);
@@ -688,7 +730,7 @@ public static class BeamSheet
         for (int i = 0; i < botRows.Count; i++)
             foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc));
         LapDims(d, bot, i => yb0 - i * RowP, X, es, W);
-        double yAx = yb0 - Math.Max(1, botRows.Count) * RowP - 1.5;
+        double yAx = yb0 - Math.Max(1, botRows.Count) * RowP + 1.0;
 
         // ---- copat sipër: shkallë-shkallë (copa e fundit më afër trarit), shtesat sipër tyre
         var top = pcs.Where(x => x.Part == BeamPart.TopCont && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
@@ -733,10 +775,13 @@ public static class BeamSheet
         if (title is null) return d;
         // ---- kuotat e niveleve në skajin djathtas (të gjitha katet e grupit), vetëm te rreshti i parë
         double xl = xEnd + 7;
+        var lvs = g.Lines.OrderBy(l => l.Z).DistinctBy(l => (Math.Round(l.Z), l.Level)).ToList();
+        // shumë kate: lista ngjitet deri te copat sipër; aty del djathtas shënimit "vazhdon poshtë"
+        if (!seg.Last && 3.0 + lvs.Count * 2.9 > yt0 - 2.0) xl += 1.5 + TextMetrics.Width("→ vazhdon poshtë", 1.8);
         d.Add(new PLine(new[] { new P2(xl, 0), new P2(xl - 1.1, 2.2), new P2(xl + 1.1, 2.2) }, true, Layers.Text));
         d.Add(new Hatch(new[] { new P2(xl, 0), new P2(xl - 1.1, 2.2), new P2(xl, 2.2) }, Layers.Text));
         double yy = 3.0;
-        foreach (var l in g.Lines.OrderBy(l => l.Z))
+        foreach (var l in lvs)
         {
             d.T(new P2(xl + 1.8, yy), 2.0, $"{Num.Level(l.Z)}  {l.Level}", Layers.Text, HA.Left, VA.Bottom);
             yy += 2.9;
@@ -744,7 +789,7 @@ public static class BeamSheet
         // ---- titulli
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 9.5), title, ln.Flat ? $"SH. 1:{es}" : $"SH. 1:{es}  (pamje e shtrirë përgjatë aksit)", 3.5);
-        string levels = string.Join(", ", g.Lines.OrderBy(l => l.Z).Select(l => l.Level));
+        string levels = string.Join(", ", g.Lines.OrderBy(l => l.Z).Select(l => l.Level).Distinct());
         d.T(new P2(e.MinX, e.MaxY + 2.5), 2.2, g.Count > 1 ? $"{levels} – {g.Count} copë" : levels, Layers.Text, HA.Left, VA.Bottom);
         return d;
     }
@@ -1277,9 +1322,8 @@ public static class BeamSheet
         }
         // trarët e fletës (në planin e katit të parë të fletës; ato në të njëjtin vend bashkojnë emrat "T7 / T8")
         var marks = new List<(P2 A, P2 B, List<string> Marks)>();
-        foreach (var (g, s0, s1) in gs)
+        foreach (var (g, l, s0, s1) in gs.SelectMany(q => q.G.Lines.Where(l => l == q.G.Rep || Math.Abs(l.Z - q.G.Rep.Z) < 100).Select(l => (q.G, l, q.S0, q.S1))))
         {
-            var l = g.Rep;
             var a = M(l.A + l.U * s0); var b = M(l.A + l.U * s1);
             var same = marks.FindIndex(m => (m.A - a).Len < 1 && (m.B - b).Len < 1);
             if (same >= 0) { if (!marks[same].Marks.Contains(g.Mark)) marks[same].Marks.Add(g.Mark); continue; }

@@ -680,7 +680,7 @@ public sealed class ComponentWindow : Window
             {
                 if (_wBase is null) return null;
                 var r = Session.Rules.For(_wBase.Info);
-                var st = Vk.Core.Analysis.Columns.Stacks(_wBase, r).FirstOrDefault(s => Vk.Core.Analysis.GridRef.Label(_wBase, s.At) == axis);
+                var st = Vk.Core.Analysis.Columns.Stacks(_wBase, r).FirstOrDefault(s => s.Where == axis);
                 var t = st?.Storeys.FirstOrDefault(x => x.BaseName == level) ?? st?.Storeys.FirstOrDefault();
                 var snap = new Snap();
                 WOpen(snap, it, t is null ? null : $"{ColumnDetailer.Kind}:{t.Col.Id}", opt);
@@ -1009,7 +1009,7 @@ public sealed class ComponentWindow : Window
         F(Ui.Grey, $"{W(Status.NoRebar)} pa armim");
         int nsh = _items.Count(i => i.Status != Status.NoRebar);
         string fmt = Picked is { } s ? FmtText(s.Format) : "";
-        _footSheets.Text = col ? (nsh > 0 ? $"Fletët: K-K-01 … K-K-{nsh:00}" + (fmt.Length > 0 ? $" ({fmt})" : "") : "Fletët: —")
+        _footSheets.Text = col ? (nsh > 0 && Picked is { } ps ? $"Fleta {ps.Code}" + (ps.Owners.Count > 1 ? $": {string.Join(", ", ps.Owners)}" : "") + (fmt.Length > 0 ? $" ({fmt})" : "") : "Fletët: —")
                                : $"Fletët {(_item is null ? K.Codes : _item.SheetType)}" + (fmt.Length > 0 ? $" ({fmt})" : "");
         // shiriti poshtë: burimi dhe Design
         string src = Session.MidasRaw is { } m ? "MIDAS (" + Safe(() => MidasSource.Stamp(m)) + ")" : "";
@@ -1019,7 +1019,7 @@ public sealed class ComponentWindow : Window
         _source.Text = "Burimi: " + string.Join(" · ", new[] { src.Replace(" ()", ""), rv, mat }.Where(x => x.Length > 0).DefaultIfEmpty("demo"));
         _source.ToolTip = _source.Text;
         _design.IsEnabled = _sheetsOut.IsEnabled = _export.IsEnabled = nsh > 0;
-        _design.Content = Host.Standalone ? "Design → AutoCAD" : col ? $"Design → AutoCAD ({_items.Sum(i => i.Copies)} kolona, {nsh} fletë)" : $"Design → AutoCAD ({_items.Count} {(_kind == Components.Foundations ? "elemente" : K.Many)})";
+        _design.Content = Host.Standalone ? "Design → AutoCAD" : col ? $"Design → AutoCAD ({_items.Sum(i => i.Copies)} kolona, {nsh} tipe)" : $"Design → AutoCAD ({_items.Count} {(_kind == Components.Foundations ? "elemente" : K.Many)})";
         _save.IsEnabled = _session is not null;
     }
 

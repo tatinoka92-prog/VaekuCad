@@ -129,6 +129,9 @@ public class JoistRegionTests
     public void Slab_sheets_point_to_the_joist_sheet()
     {
         var p = Model(); var sheets = Pipeline.SlabSheets(p, R, new List<string>());
-        Assert.Contains(sheets, s => s.Build(p.Info).Items.OfType<Text>().Count(t => t.S == "shih K-ST") == 4);
+        // në çdo plan (X, Y, poshtë, sipër) shenja del te të katër panelet, sado plane të ketë fleta
+        var tx = sheets.Select(s => s.Build(p.Info).Items.OfType<Text>().ToList()).ToList();
+        Assert.Contains(tx, t => t.Any(x => x.S == "shih K-ST"));
+        Assert.All(tx.Where(t => t.Any(x => x.S == "shih K-ST")), t => Assert.Equal(4 * t.Count(x => x.S.StartsWith("ARMIMI I SOLETËS") && x.S.Contains("DREJTIMI") && x.H > 3), t.Count(x => x.S == "shih K-ST")));
     }
 }

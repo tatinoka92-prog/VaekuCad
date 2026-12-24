@@ -44,7 +44,7 @@ public static class ColumnDetailer
             if (s.Storeys.Any(st => st.Col.Rebar.Count > 0))
             {
                 if (manual is not null && s.Storeys.Any(st => Spec(manual, p, s, st) is not null))
-                    log.Add($"Kolona te {GridRef.Label(p, s.At)} ka armim nga Revit – hekuri me dorë nuk u zbatua (ndryshoje në Revit).");
+                    log.Add($"Kolona te {s.Where} ka armim nga Revit – hekuri me dorë nuk u zbatua (ndryshoje në Revit).");
                 continue;   // ka armim (Revit): mos e prek, vetëm kontrollohet
             }
             var n = s.Storeys.Count;
@@ -132,7 +132,7 @@ public static class ColumnDetailer
                 var rb = s.Storeys[i].Col.Rebar;
                 if (rb.Count > had[i]) rb.RemoveRange(had[i], rb.Count - had[i]);
             }
-            log.Add($"GABIM te kolona {s.Storeys[0].Col.Mark} ({GridRef.Label(p, s.At)}): {ex.GetType().Name}: {ex.Message} – u kalua.");
+            log.Add($"GABIM te kolona {s.Storeys[0].Col.Mark} ({s.Where}): {ex.GetType().Name}: {ex.Message} – u kalua.");
         }
         }
         return done;
@@ -172,7 +172,7 @@ public static class ColumnDetailer
     }
 
     static ManualSpec? Spec(ManualFile m, VkProject p, ColumnStack s, Storey st) =>
-        m.For(Columns.BaseMark(st.Col.Mark), GridRef.Label(p, s.At), st.BaseName);
+        m.For(Columns.BaseMark(st.Col.Mark), s.Where, st.BaseName);
 
     /// <summary>E njëjta prerje në të njëjtin vend (forma, përmasat, ekscentriciteti).</summary>
     public static bool SameSection(Storey a, Storey b) => a.Sec.Key == b.Sec.Key;

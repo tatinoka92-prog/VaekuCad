@@ -376,11 +376,6 @@ public sealed class Commands
         Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
         var sheets = Pipeline.ColumnSheets(Session.Project!, Session.Rules, Session.Log, 1, Session.SheetOpt);
         if (!Known(sheets, only)) return;
-        foreach (var s in sheets)
-        {
-            var mark = s.Title.Replace("ARMIMI I KOLONËS ", "").Split(' ')[0];
-            Session.SheetOfMark[mark] = s.Code;
-        }
         DrawSheets(sheets, "K-K-", 0, layouts, 0, only);
         Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
         var cols = Session.Checks.Where(c => c.Cat == Cat.Column).ToList();
@@ -731,7 +726,7 @@ public sealed class Commands
         var groups = Columns.Group(Columns.Stacks(p, r));
         var spec = new ManualSpec { Target = target, Level = level, Long = lng.Trim(), Stirrups = stir.Trim() };
         var grp = groups.FirstOrDefault(g => g.Mark.Equals(target, StringComparison.OrdinalIgnoreCase));
-        if (grp is not null) spec.Locations = grp.Members.Select(m => GridRef.Label(p, m.At)).ToList();
+        if (grp is not null) spec.Locations = grp.Members.Select(m => m.Where).ToList();
         if (spec.Long.Length > 0 && ManualSpec.ParseLong(spec.Long, 400, 400) is null) return (new(), $"'{spec.Long}' nuk kuptohet. Shembuj: 12Ø20, 12d20, 4x3d20.");
         if (spec.Stirrups.Length > 0 && ManualSpec.ParseStirrups(spec.Stirrups) is null) return (new(), $"'{spec.Stirrups}' nuk kuptohet. Shembuj: 8/10/15, Ø8/10.");
 
@@ -861,14 +856,18 @@ public sealed class Commands
                 var codes = pack.Sheets.Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 int erased = pack.Partial ? CadRenderer.EraseCodes(tr, ms, codes) : CadRenderer.Erase(tr, ms, pack.Prefix);
                 if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {(pack.Partial ? string.Join(", ", codes) : pack.Prefix + "…")} të mëparshme.");
-                foreach (var k in Session.SheetAt.Keys.Where(k => pack.Partial ? codes.Contains(k) : k.StartsWith(pack.Prefix)).ToList()) Session.SheetAt.Remove(k);
+                foreach (var k in Session.SheetAt.Keys.Where(k => pack.Partial ? codes.Contains(k) : k.StartsWith(pack.Prefix)).ToList())
+                {
+                    Session.SheetAt.Remove(k); Session.SheetTitle.Remove(k);
+                    foreach (var m in Session.SheetOfMark.Where(x => x.Value == k).Select(x => x.Key).ToList()) Session.SheetOfMark.Remove(m);
+                }
                 var rnd = new CadRenderer(db, tr, ms);
                 foreach (var s in pack.Sheets)
                 {
                     VkLog.Write("HAPI", null, $"vizatoj {s.Code} ({s.Format.Name})");
                     rnd.Draw(s.Drawing, s.Origin, s.Code);
                     placed.Add(s);
-                    Session.SheetAt[s.Code] = (s.Origin, s.Format);
+                    Session.SheetAt[s.Code] = (s.Origin, s.Format); Session.SheetTitle[s.Code] = s.Title;
                     if (pack.Prefix == "K-K-") foreach (var m in s.Owners) Session.SheetOfMark[m] = s.Code;
                     foreach (var w in s.Warnings) Session.Log.Add($"{s.Code}: {w}");
                 }

@@ -37,7 +37,10 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
   - në mes prerjet 1:20 (numëruar në vazhdim për gjithë fletën) dhe SPECIFIKIMI I STAFAVE: skica e çdo stafe në shkallën e prerjeve (brinjët, grepi, L) dhe vendosja e stafave të dyfishta;
   - djathtas tabela e hekurit dhe përmbledhja për çdo tra; vendndodhja në cepin poshtë djathtas; shënimet në shiritin e titullit.
 
-  Disa trarë në një fletë kur nxënë pa e zmadhuar atë. Trau që në 1:50 nuk nxë as në formatin më të madh (`beamSheetMax`, Urimi: A1) vazhdon në fletën tjetër, i ndarë te një aks; rreshtat ndahen sa më njëlloj ndërmjet fletëve.
+  **Formati (Urimi, raporti i dhjetorit 2026): vetëm A2 horizontale ose A1, kurrë A3** (`beamSheetMin`, `beamSheetMax`):
+  - trarët e vegjël rrinë bashkë: pamjet vendosen në disa shtylla sa të mbushet fleta, më parë trarët e të njëjtit kat, pastaj të kateve të tjera;
+  - trarët identikë (e njëjta markë, prerje, mbështetje dhe armim) në akse ose kate të ndryshme vizatohen një herë: "Akset A, B, C; 1–4 · 12 copë". Vendndodhja i tregon të gjithë;
+  - trau që në 1:50 nuk nxë as në A1 vazhdon në fletën tjetër, i ndarë te një aks; rreshtat ndahen sa më njëlloj ndërmjet fletëve.
 - **Trarët në kuota të ndryshme dhe në pjerrësi** (`Demo.BeamLevels`, `vk-preview trare-kuota`):
   - Linja ndjek aksin në plan edhe kur maja ndryshon kuotë ose pjerrësi. Bashkohen vetëm trarët që takohen te një kolonë me hap < h, ose pa kolonë me hap ≤ h − 15 cm. Hap ≥ h te kolona do të thotë dy linja të veçanta, secila e ankoruar në kolonë; kolona ndërmjet dy niveleve është kolonë e shkurtër (stafa në gjithë lartësinë).
   - Koordinata s është gjatësia e shtrirë përgjatë aksit. Çdo hapësirë ka majën e vet (Z0 → Z1). Thyerjet pa mbështetje ("knee") janë pika të linjës, jo akse: te etiketat dalin si "2–3 (1)", "2–3 (2)", ndërsa rreshtat e pamjes ndahen vetëm te akset.

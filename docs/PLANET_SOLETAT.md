@@ -95,9 +95,16 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
 Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.cs` (fletët). Thirret me `Pipeline.SlabSheets`, me komandën `VKSOLETE`, me mjetin `draw_slabs` të Claude-it, ose me pamjet paraprake `vk-preview planet` / `organike` / `soletat` (shkruajnë edhe `soletat.txt`, me kontrollin e shpimit, shënimet dhe paralajmërimet; me `--gjurmo` edhe `soletat_gjurma.txt` me çdo vijë shufre dhe skajet e saj). Katalogu i plotë i mënyrave të armimit dhe rregullat R1–R62: `docs/SOLETAT_ARMIMI.md`.
 
 ### Rregullat e Urimit
-- **Baza:** plani i strukturave K-SP i të njëjtit kat, pa kuotat e kolonave, etiketat dhe rombet (vetëm akset, kuotat e jashtme, kolonat, muret, trarët, hapjet, shkallët). Shkalla 1:100, korniza e përbashkët e K-SP: të gjitha fletët K-S/K-TH në të njëjtin format dhe pozicion, katet bien saktë njëri mbi tjetrin.
-- **Një fletë për çdo kat, rrjetë dhe drejtim:** "ARMIMI I SOLETËS NË KUOTËN … : RRJETA E POSHTME / E SIPËRME, DREJTIMI X / Y" (radieri: "ARMIMI I RADIERIT …"); katet identike një fletë "TIP NË KUOTAT … ÷ …". Dy pamje në një fletë vetëm kur nxënë njëra mbi tjetrën pa e zmadhuar formatin.
-- **Kolona djathtas, nga poshtë lart:** çelësi i kuotave → legjenda → tabela përmbledhëse → **tabela e hekurit** (Urimi: tabela sipër legjendës; poshtë do ta zmadhonte fletën). Tabela e gjatë ndahet në kolona ("TABELA E HEKURIT (vazhdim)").
+- **Baza:** plani i strukturave K-SP i të njëjtit kat, pa kuotat e kolonave, etiketat dhe rombet (vetëm akset, kuotat e jashtme, kolonat, muret, trarët, hapjet, shkallët). Shkalla 1:100. Zinxhirët e kuotave dalin vetëm lart dhe majtas; poshtë dhe djathtas vetëm rrathët e akseve, që plani të zërë sa më pak vend. Të gjitha fletët e një ndërtese kanë të njëjtin format dhe pozicion: katet bien saktë njëri mbi tjetrin.
+- **Fleta: A2 ose A1 (Urimi, raporti i dhjetorit 2026), sa më pak letër gjithsej.** Programi provon vetë renditjet dhe zgjedh atë me sipërfaqen më të vogël:
+  - një plan për fletë: "RRJETA E POSHTME / E SIPËRME, DREJTIMI X / Y";
+  - X dhe Y të së njëjtës rrjetë në një fletë, krah për krah ose njëra nën tjetrën;
+  - katër planet e katit në një fletë, kur ka pak soletë ("RRJETA E POSHTME DHE E SIPËRME"). Numrat fillojnë nga 1 në secilën rrjetë, prandaj dalin dy tabela; përmbledhja është një;
+  - te ndërtesat e gjata tabelat dalin në brez nën planet;
+  - kati shumë i vogël (p.sh. kulla e ashensorit, nën 45% e katit më të madh) del më vete, me akset që kalojnë nëpër të.
+
+  Katet identike dalin një herë ("TIP NË KUOTAT … ÷ …"). Radieri: "ARMIMI I RADIERIT …".
+- **Kolona djathtas, nga poshtë lart:** çelësi i kuotave → legjenda → tabela përmbledhëse → **tabela e hekurit** (Urimi: tabela sipër legjendës). Tabela e gjatë ndahet në kolona ("TABELA E HEKURIT (vazhdim)"). Te brezi nën plan çelësi, legjenda dhe përmbledhja rrinë në cepin poshtë djathtas, tabela majtas tyre.
 - **Kodet:** K-TH-01… për radierin, K-S-01… për soletat.
 
 ### Projektimi (EC2)

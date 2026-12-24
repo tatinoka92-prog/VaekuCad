@@ -73,7 +73,7 @@ public sealed class PlanSession
         var m = _manual.Clone();
         foreach (var s in Columns.Stacks(Source, Rules.For(Source.Info)))
         {
-            string grid = GridRef.Label(Source, s.At);
+            string grid = s.Where;
             foreach (var st in s.Storeys.Where(t => ids.Contains(t.Col.Id)))
                 foreach (var sp in m.Columns.Where(c => c.Section.Length > 0 && m.For(Columns.BaseMark(st.Col.Mark), grid, st.BaseName) == c)) sp.Section = "";
         }

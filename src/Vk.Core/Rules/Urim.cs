@@ -208,6 +208,10 @@ public sealed class Urim
     /// pamja 1:50 nuk nxë as në këtë format, vazhdon në fletët pasuese (ndarë te një aks, pjesë me sa më njëlloj rreshta).
     /// </summary>
     public string BeamSheetMax { get; set; } = "A1";
+    /// <summary>Formati më i vogël për fletët e trarëve. Urimi (raporti, dhjetor 2026): "vetëm A1 ose A2, kurrë A3"; trarët e vegjël bashkë.</summary>
+    public string BeamSheetMin { get; set; } = "A2H";
+    /// <summary>Kolonat e vogla (pak kate) bashkë në një fletë A2 vertikale, njëra nën tjetrën (Urimi, dhjetor 2026).</summary>
+    public bool ColumnsTogether { get; set; } = true;
     /// <summary>Stafa varëse në secilën anë të trarit sekondar (EC2 9.2.5; praktikë).</summary>
     public int BeamHangersPerSide { get; set; } = 2;
     public double WallHoopEndMin { get; set; } = 600;

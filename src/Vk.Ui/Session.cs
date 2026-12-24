@@ -30,6 +30,8 @@ static class Session
     /// <summary>Ku është vizatuar çdo fletë në model space (kodi → origjina, formati) dhe marka → kodi.</summary>
     public static readonly Dictionary<string, (P2 O, SheetFormat F)> SheetAt = new();
     public static readonly Dictionary<string, string> SheetOfMark = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Titulli i çdo flete të vizatuar, siç shkruhet te shiriti i titullit.</summary>
+    public static readonly Dictionary<string, string> SheetTitle = new();
     public static readonly List<string> Log = new();
     /// <summary>Kyçi i projektit: dritarja e komponentëve punon në sfond mbi një kopje dhe e merr/ndryshon projektin vetëm nën këtë kyç.</summary>
     public static readonly object Gate = new();

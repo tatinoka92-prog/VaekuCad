@@ -770,7 +770,9 @@ public static class PlanSheet
     /// Korniza e përbashkët e akseve: kutia e zinxhirëve (letër, mm) dhe sa del përmbajtja mbi rreshtin e kutive. Me të
     /// njëjtën kornizë, akset, kutitë dhe titulli bien në të njëjtin vend në çdo kat (planet bien saktë njëri mbi tjetrin).
     /// </summary>
-    public sealed record Frame(Box Cb, double Over);
+    /// <param name="Compact">Fletët e armimit (K-S, K-TH): zinxhirët vetëm majtas dhe sipër; djathtas dhe poshtë vetëm kutitë e akseve, afër objektit.</param>
+    /// <param name="Crop">Kat i vogël më vete: vetëm akset që kalojnë nëpër të.</param>
+    public sealed record Frame(Box Cb, double Over, bool Compact = false, bool Crop = false);
 
     public static Drawing View(VkProject p, Floor fl, int sc, Urim r) => View(p, fl, sc, r, null, out _);
 
@@ -778,8 +780,10 @@ public static class PlanSheet
     /// Pamja e planit. Me <paramref name="bare"/> vizatohet vetëm baza (mbushjet, konturet, trarët e fshehur, shkallët, akset,
     /// kuotat e jashtme): pa rombet, dritat, travetat, kuotat aks–faqe dhe etiketat, që mbi të të vizatohet armimi (K-S).
     /// </summary>
-    public static Drawing View(VkProject p, Floor fl, int sc, Urim r, Frame? frame, out Frame own, bool bare = false, string? title = null, PlanNotes? notes = null)
+    public static Drawing View(VkProject p, Floor fl, int sc, Urim r, Frame? frame, out Frame own, bool bare = false, string? title = null, PlanNotes? notes = null,
+                               bool compact = false, bool crop = false)
     {
+        compact |= frame?.Compact == true; crop |= frame?.Crop == true;
         var d = new Drawing("plan");
         double k = 1.0 / sc;
         // shënimet me dorë: madhësia dhe fikja sipas llojit këtu (etiketat vendosen me madhësinë e re), zhvendosjet në fund
@@ -903,6 +907,13 @@ public static class PlanSheet
         }
         foreach (var c in fl.Cuts) occupied.Add(BoxOf(Ms(c.Poly)));
         var (gx, gy) = OrthoGrids(p);
+        var grids = p.Grids.ToList();
+        if (crop)
+        {
+            var fb = FloorBox(fl).Inflate(300);
+            gx = gx.Where(g => g.X >= fb.MinX && g.X <= fb.MaxX).ToList(); gy = gy.Where(g => g.Y >= fb.MinY && g.Y <= fb.MaxY).ToList();
+            grids = grids.Where(g => g.C is null ? BoxHits(g.A, g.B, fb).Count == 2 : ArcPts(g, 32).Any(q => q.X >= fb.MinX && q.X <= fb.MaxX && q.Y >= fb.MinY && q.Y <= fb.MaxY)).ToList();
+        }
         var obstacles = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(cutPolys).ToList();
 
         if (!bare)
@@ -1169,18 +1180,15 @@ public static class PlanSheet
         }
 
         // ---- 7. zinxhirët e jashtëm, akset me kutitë stadium dhe titulli ----
-        var ext = Box.Empty;
-        foreach (var s in fl.Slabs) foreach (var q in s.Outer) ext.Add(q);
-        foreach (var c in fl.Cuts) foreach (var q in c.Poly) ext.Add(q);
-        foreach (var b in fl.Beams) foreach (var q in b.Poly) ext.Add(q);
+        var ext = FloorBox(fl);
         // zinxhiri i parë 2 m larg objektit (Urimi), pastaj çdo 6 mm; asnjëherë mbi etiketat
         var inner = d.Extents;
         var obj = new Box(ext.MinX * k, ext.MinY * k, ext.MaxX * k, ext.MaxY * k);
         double off0 = r.PlanDimOffset * k;
         const double o1 = 2, step = 6;   // o1: vijat ndihmëse 2 mm para vijës së kuotës
-        double e0 = off0 - o1;
-        var cb = new Box(Math.Min(obj.MinX - e0, inner.MinX - 1), Math.Min(obj.MinY - e0, inner.MinY - 1),
-                         Math.Max(obj.MaxX + e0, inner.MaxX + 1), Math.Max(obj.MaxY + e0, inner.MaxY + 1));
+        double e0 = off0 - o1, e1 = compact ? 4 : e0;   // e1: anët pa zinxhirë (djathtas dhe poshtë te fletët e armimit)
+        var cb = new Box(Math.Min(obj.MinX - e0, inner.MinX - 1), Math.Min(obj.MinY - e1, inner.MinY - 1),
+                         Math.Max(obj.MaxX + e1, inner.MaxX + 1), Math.Max(obj.MaxY + e0, inner.MaxY + 1));
         // akset dhe kutitë: korniza e përbashkët e të gjitha kateve (kur jepet), që planet të bien njëri mbi tjetrin
         var gb = cb;
         if (frame is not null) gb.Add(frame.Cb);
@@ -1193,7 +1201,7 @@ public static class PlanSheet
             Chain(d, pts, off, sc, horiz, od);
             Tag(n0, PlanNotes.Outer, $"{lev}|{side}|{what}");
         }
-        foreach (var top in new[] { true, false })
+        foreach (var top in compact ? new[] { true } : new[] { true, false })
         {
             double edgeY = top ? cb.MaxY : cb.MinY, sgn = top ? 1 : -1;
             var outer = top ? gy.Select(g => g.Y).DefaultIfEmpty(ext.MaxY).Max() : gy.Select(g => g.Y).DefaultIfEmpty(ext.MinY).Min();
@@ -1211,7 +1219,7 @@ public static class PlanSheet
             if (gx.Count > 0) Out(Merge(axes, 5).Select(v => new P2(v * k, edgeY)).ToList(), sgn * (o1 + step * row++), true, top ? "lart" : "poshtë", "akset");
             Out(new List<P2> { new(ext.MinX * k, edgeY), new(ext.MaxX * k, edgeY) }, sgn * (o1 + step * row), true, top ? "lart" : "poshtë", "gjithsej");
         }
-        foreach (var left in new[] { true, false })
+        foreach (var left in compact ? new[] { true } : new[] { true, false })
         {
             double edgeX = left ? cb.MinX : cb.MaxX, sgn = left ? 1 : -1;
             var outer = left ? gx.Select(g => g.X).DefaultIfEmpty(ext.MinX).Min() : gx.Select(g => g.X).DefaultIfEmpty(ext.MaxX).Max();
@@ -1228,7 +1236,7 @@ public static class PlanSheet
             if (gy.Count > 0) Out(Merge(axes, 5).Select(v => new P2(edgeX, v * k)).ToList(), sgn * (o1 + step * row++), false, left ? "majtas" : "djathtas", "akset");
             Out(new List<P2> { new(edgeX, ext.MinY * k), new(edgeX, ext.MaxY * k) }, sgn * (o1 + step * row), false, left ? "majtas" : "djathtas", "gjithsej");
         }
-        double ring = o1 + step * 2 + 4;   // distanca e kutive të akseve nga zinxhiri i parë
+        double ring = o1 + step * 2 + 4, ring1 = compact ? 2 : ring;   // distanca e kutive të akseve nga zinxhiri i parë (ring1: anët pa zinxhirë)
         var gridItems = new Drawing();
         double bt = 2.6 * Z(PlanNotes.Axis), bh = Stadium.Height(bt);
         var bubbles = new List<Box>();
@@ -1239,22 +1247,22 @@ public static class PlanSheet
             bubbles.Add(bx);
             if (On(PlanNotes.Axis)) Stadium.Draw(d, at, name, bt, Layers.Text, 0, true, bw);
         }
-        var ringBox = gb.Inflate(ring);
-        foreach (var g in p.Grids.OrderBy(g => g.C is null ? 0 : 1))
+        var ringBox = new Box(gb.MinX - ring, gb.MinY - ring1, gb.MaxX + ring1, gb.MaxY + ring);
+        foreach (var g in grids.OrderBy(g => g.C is null ? 0 : 1))
         {
             var a = M(g.A); var b = M(g.B);
             bool vert = g.C is null && Math.Abs(g.B.X - g.A.X) < 1, hor = g.C is null && Math.Abs(g.B.Y - g.A.Y) < 1;
             double bw = Math.Max(Stadium.Width(g.Name, bt, true), bh * 1.6);
             if (vert)
             {
-                double y0 = gb.MinY - ring, y1 = gb.MaxY + ring;
+                double y0 = gb.MinY - ring1, y1 = gb.MaxY + ring;
                 gridItems.L(new P2(a.X, y0), new P2(a.X, y1), Layers.PlanGrid);
                 Bubble(new P2(a.X, y1 + bh / 2), g.Name, bw);
                 Bubble(new P2(a.X, y0 - bh / 2), g.Name, bw);
             }
             else if (hor)
             {
-                double x0 = gb.MinX - ring, x1 = gb.MaxX + ring;
+                double x0 = gb.MinX - ring, x1 = gb.MaxX + ring1;
                 gridItems.L(new P2(x0, a.Y), new P2(x1, a.Y), Layers.PlanGrid);
                 Bubble(new P2(x0 - bw / 2, a.Y), g.Name, bw);
                 Bubble(new P2(x1 + bw / 2, a.Y), g.Name, bw);
@@ -1303,12 +1311,22 @@ public static class PlanSheet
         var all = d.Extents;
         // titulli: mbi rreshtin e kutive të kornizës, në të njëjtën lartësi për çdo kat
         double row0 = gb.MaxY + ring + bh;
-        own = new Frame(cb, Math.Max(0, all.MaxY - row0));
+        own = new Frame(cb, Math.Max(0, all.MaxY - row0), compact, crop);
         // (me kornizë: tejkalimi më i madh i të gjitha kateve, i matur te kutitë e tyre, pra i njëjti për çdo kat)
         double tx = (gb.MinX + gb.MaxX) / 2, ty = frame is null ? all.MaxY + 5 : Math.Max(row0 + frame.Over, all.MaxY) + 5;
         TitleCentered(d, new P2(tx, ty), title ?? ViewTitle(fl), $"SH. 1:{sc}");
         notes.Apply(d, anchors);
         return d;
+    }
+
+    /// <summary>Kutia e katit në plan (mm): soletat, elementet e prera dhe trarët.</summary>
+    public static Box FloorBox(Floor fl)
+    {
+        var ext = Box.Empty;
+        foreach (var s in fl.Slabs) foreach (var q in s.Outer) ext.Add(q);
+        foreach (var c in fl.Cuts) foreach (var q in c.Poly) ext.Add(q);
+        foreach (var b in fl.Beams) foreach (var q in b.Poly) ext.Add(q);
+        return ext;
     }
 
     static string SlabH(SlabEl s) => $"h={Num.Cm(s.H)}";
@@ -2393,18 +2411,18 @@ public static class PlanSheet
     }
 
     /// <summary>Korniza e përbashkët e të gjitha kateve në shkallën <paramref name="sc"/>.</summary>
-    public static Frame CommonFrame(VkProject p, IReadOnlyList<Floor> fls, int sc, Urim r, PlanNotes? notes = null)
+    public static Frame CommonFrame(VkProject p, IReadOnlyList<Floor> fls, int sc, Urim r, PlanNotes? notes = null, bool compact = false, bool crop = false)
     {
         // dy kalime mbi të gjitha katet; brenda kalimit katet janë të pavarura dhe maten paralelisht
         var own1 = new Frame[fls.Count]; var own2 = new Frame[fls.Count];
-        Parallel.For(0, fls.Count, i => { View(p, fls[i], sc, r, null, out var own, notes: notes); own1[i] = own; });
+        Parallel.For(0, fls.Count, i => { View(p, fls[i], sc, r, null, out var own, notes: notes, compact: compact, crop: crop, bare: compact); own1[i] = own; });
         var cb = Box.Empty; double over = 0;
         foreach (var own in own1) cb.Add(own.Cb);
         // tejkalimi mbi rreshtin e kutive matet me kornizën e përbashkët (një kat me pak elementë nuk e zgjat kornizën)
-        var fr = new Frame(cb, 0);
-        Parallel.For(0, fls.Count, i => { View(p, fls[i], sc, r, fr, out var own, notes: notes); own2[i] = own; });
+        var fr = new Frame(cb, 0, compact, crop);
+        Parallel.For(0, fls.Count, i => { View(p, fls[i], sc, r, fr, out var own, notes: notes, bare: compact); own2[i] = own; });
         foreach (var own in own2) over = Math.Max(over, own.Over);
-        return new Frame(cb, over);
+        return new Frame(cb, over, compact, crop);
     }
 
     static List<Sheet> Layout(VkProject p, Urim r, List<Floor> fls, PlanNotes? notes = null)

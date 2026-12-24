@@ -126,7 +126,7 @@ public static class McpBridge
         if (Session.Checks.Count > 0)
             sb.AppendLine($"Kontrolli: {Session.Checks.Count(c => c.Status == Status.Ok)} kalojnë, " +
                           $"{Session.Checks.Count(c => c.Status == Status.Fail)} nuk kalojnë, {Session.Checks.Count(c => c.Status == Status.NoRebar)} pa armim.");
-        sb.AppendLine(Session.SheetAt.Count > 0 ? $"Fletë të vizatuara: {string.Join(", ", Session.SheetAt.Keys.OrderBy(k => k))}" : "Asnjë fletë e vizatuar.");
+        sb.AppendLine(Session.SheetAt.Count > 0 ? $"Fletë të vizatuara: {string.Join(", ", Session.SheetAt.Keys.OrderBy(k => k, Vk.Core.Analysis.NaturalComparer.Instance))}" : "Asnjë fletë e vizatuar.");
         return McpProtocol.Text(sb.ToString());
     }
 
@@ -265,7 +265,6 @@ public static class McpBridge
         Commands.SaveSheetOpt();
         Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
         var sheets = Pipeline.ColumnSheets(Session.Project, Session.Rules, Session.Log, 1, Session.SheetOpt);
-        foreach (var s in sheets) Session.SheetOfMark[s.Title.Replace("ARMIMI I KOLONËS ", "").Split(' ')[0]] = s.Code;
         var only = Marks(a);
         Commands.DrawSheets(sheets, "K-K-", 0, McpProtocol.Bool(a, "layouts", false), 0, only);
         if (only is not null) sheets = sheets.Where(s => s.OwnedBy(only)).ToList();
@@ -537,15 +536,15 @@ public static class McpBridge
 
     static string SheetList() => Session.SheetAt.Count == 0
         ? "Asnjë fletë e vizatuar – thirr draw_columns."
-        : string.Join("\n", Session.SheetAt.OrderBy(k => k.Key).Select(k =>
+        : string.Join("\n", Session.SheetAt.OrderBy(k => k.Key, Vk.Core.Analysis.NaturalComparer.Instance).Select(k =>
             $"{k.Key}  {k.Value.F.Name} {k.Value.F.W:0}×{k.Value.F.H:0} mm  te ({k.Value.O.X:0}, {k.Value.O.Y:0})" +
-            (Session.SheetOfMark.FirstOrDefault(m => m.Value == k.Key).Key is { } mk ? $"  kolona {mk}" : "")));
+            $"  {Session.SheetTitle.GetValueOrDefault(k.Key, "").Replace('\n', ' ')}"));
 
     static JsonObject SheetImage(Document doc, JsonObject a)
     {
         var code = McpProtocol.Str(a, "code")?.ToUpperInvariant() ?? "";
         if (!Session.SheetAt.TryGetValue(code, out var at))
-            return McpProtocol.Text($"Fleta {code} nuk është vizatuar. Fletët: {string.Join(", ", Session.SheetAt.Keys.OrderBy(k => k))}.", true);
+            return McpProtocol.Text($"Fleta {code} nuk është vizatuar. Fletët: {string.Join(", ", Session.SheetAt.Keys.OrderBy(k => k, Vk.Core.Analysis.NaturalComparer.Instance))}.", true);
         int w = Math.Clamp(McpProtocol.Int(a, "width", 1400), 400, 2400);
         int h = (int)Math.Round(w * at.F.H / at.F.W);
         Commands.ZoomToSheet(code);

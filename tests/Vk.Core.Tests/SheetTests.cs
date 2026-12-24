@@ -27,7 +27,7 @@ public class SheetTests(ITestOutputHelper output)
     /// pak kate → fletë më e vogël, shumë kate → fletë më e madhe (gjithmonë vertikale).
     /// </summary>
     [Theory]
-    [InlineData(2, "A3 vertikal")]
+    [InlineData(2, "A2")]             // kolonat e vogla bashkë në A2 vertikale
     [InlineData(5, "A2")]
     [InlineData(11, "A1 vertikal")]
     public void ElevationScaleIsFixedAndTheHeightPicksTheSheet(int floors, string format)
@@ -35,7 +35,9 @@ public class SheetTests(ITestOutputHelper output)
         var sh = DemoSheets(floors);
         // pamja 1:50 dhe prerjet 1:20; detajet e nyjeve (kur nxënë) shtojnë 1:25
         Assert.All(sh, s => Assert.Matches(@"^1:50, 1:20(, 1:25)?$", s.Scales));
-        Assert.All(sh, s => Assert.Equal(format, s.Format.Name));
+        // kolona e fundit pa shoqe mbetet në fletën e vet, më të voglën
+        Assert.All(floors > 2 ? sh : sh.Where(s => s.Owners.Count > 1), s => Assert.Equal(format, s.Format.Name));
+        if (floors == 2) Assert.Contains(sh, s => s.Owners.Count > 1);
     }
 
     [Fact]

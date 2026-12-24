@@ -26,7 +26,10 @@ public static class SlabSheet
     /// Dritarja e soletave e ruan nga ndërtimi i plotë, që fleta e një kati (kur ndryshohet live) të dalë njësoj pa i
     /// ndërtuar të gjitha.
     /// </summary>
-    public sealed record Common(SheetFormat F, int Scale, int N, double SideW, Box U, double Down, PlanSheet.Frame Frame);
+    public sealed record Common(SheetFormat F, int Scale, Arr N, double SideW, Box U, double Down, PlanSheet.Frame Frame, bool Below = false);
+
+    /// <summary>Pamjet në një fletë: <paramref name="Cols"/> krah njëra-tjetrës, <paramref name="Rows"/> njëra nën tjetrën.</summary>
+    public sealed record Arr(int Cols, int Rows) { public int N => Cols * Rows; }
 
     public static List<Sheet> All(VkProject p, Urim r, Func<bool, string> nextCode, List<string> log, List<SlabFloorDesign>? designs = null, SheetOptions? opt = null,
                                   IDictionary<string, Common>? commons = null)
@@ -38,8 +41,12 @@ public static class SlabSheet
         foreach (var fd in designs) Number(fd);
         opt ??= SheetOptions.Auto;
         // katet me të njëjtën zgjedhje me dorë vendosen bashkë (planet në të njëjtin vend, i njëjti format); zakonisht të gjitha
-        foreach (var g in designs.GroupBy(fd => opt.For(fd.Raft ? "K-TH" : "K-S", Owner(fd))).OrderBy(g => designs.IndexOf(g.First())))
-        foreach (var (s, raft) in Layout(p, r, g.ToList(), g.Key, out var cm))
+        // kati shumë më i vogël se të tjerët (kulla e shkallës, tarraca mbi ashensor) del më vete, me akset e tij: fletë e vogël, jo bosh
+        double Size(SlabFloorDesign fd) { var b = PlanSheet.FloorBox(fd.Fl); return b.W * b.H; }
+        double big = designs.Max(Size);
+        bool Small(SlabFloorDesign fd) => Size(fd) < 0.45 * big;
+        foreach (var g in designs.GroupBy(fd => (Pick: opt.For(fd.Raft ? "K-TH" : "K-S", Owner(fd)), Own: Small(fd) ? Owner(fd) : "")).OrderBy(g => designs.IndexOf(g.First())))
+        foreach (var (s, raft) in Layout(p, r, g.ToList(), g.Key.Pick, out var cm, crop: g.Key.Own.Length > 0))
         {
             if (cm is not null && commons is not null) foreach (var fd in g) commons[Owner(fd)] = cm;
             s.Code = nextCode(raft);
@@ -833,6 +840,14 @@ public static class SlabSheet
     static BarSchedule Schedule(IEnumerable<ViewSpec> views)
     {
         var vs = views.ToList();
+        // të dy shtresat: numrat përsëriten, prandaj secila me tabelën e vet; përmbledhja nga të gjitha rreshtat
+        if (vs.Select(v => v.Layer).Distinct().Count() > 1)
+        {
+            var all = new BarSchedule();
+            foreach (var g in vs.GroupBy(v => v.Layer)) all.Rows.AddRange(Schedule(g).Rows);
+            all.Summarize();
+            return all;
+        }
         int el = Math.Max(1, vs[0].D.Fl.Levels.Count);
         var sch = SlabDesign.Schedule(vs.SelectMany(v => v.Sets), el);
         // kalorësit e radierit: te fleta e rrjetës së sipërme X
@@ -845,8 +860,18 @@ public static class SlabSheet
         return sch;
     }
 
+    /// <summary>Një fletë: pamjet, tabelat e hekurit në kolona, legjenda, çelësi, përmbledhja, tabela e shpimit dhe detaji.</summary>
+    sealed record Page(List<ViewSpec> G, List<List<(BarSchedule S, string T, int From, int N)>> Cols, Drawing Leg, Drawing Key, Drawing Sum, Drawing? Pt, bool PtDown, Drawing? Det);
+    /// <param name="Below">Tabelat, përmbledhja, legjenda dhe çelësi në një brez nën planin (ndërtesa e gjatë dhe e ngushtë), jo djathtas tij.</param>
+    sealed record Try(SheetFormat F, Arr N, List<Page> Plans, double SideW, bool Below);
+
+    /// <summary>
+    /// Vendosja e fletëve K-S / K-TH: planet 1:100 me tabelën, përmbledhjen, legjendën dhe çelësin e kuotave djathtas. Sa pamje bien
+    /// në një fletë (X e Y të së njëjtës shtresë, ose të katërta të katit) dhe formati zgjidhen që letra gjithsej të jetë më e
+    /// vogla: A2 ose A1 (si K-SP); A0 vetëm kur plani nuk nxë në A1.
+    /// </summary>
     static List<(Sheet S, bool Raft)> Layout(VkProject p, Urim r, List<SlabFloorDesign> designs, SheetPick pk, out Common? common,
-                                              Common? fix = null)
+                                              Common? fix = null, bool crop = false)
     {
         common = null;
         var res = new List<(Sheet, bool)>();
@@ -867,7 +892,14 @@ public static class SlabSheet
         if (fix is not null) scales = new List<int> { fix.Scale };
         // grupet e fletës: dy pamje (X, Y) të së njëjtës shtresë, ose një
         List<List<ViewSpec>> Groups(int n) => n == 1 ? specs.Select(s => new List<ViewSpec> { s }).ToList()
+            : n > 2 ? specs.GroupBy(s => s.D).SelectMany(g => g.Chunk(n).Select(c => c.ToList())).ToList()
             : specs.GroupBy(s => (s.D, s.Layer)).SelectMany(g => g.Chunk(2).Select(c => c.ToList())).ToList();
+        int perFloor = specs.GroupBy(s => s.D).Max(g => g.Count());
+        // radieri: deri dy pamje për fletë (shtesat dhe tabela e shpimit kërkojnë vend); kati i soletës edhe të katërta
+        var arrs = new List<Arr> { new(1, 1) };
+        if (specs.Count > 1) arrs.AddRange(new Arr[] { new(1, 2), new(2, 1) });
+        if (perFloor > 2 && !designs.Any(d => d.Raft)) arrs.AddRange(new Arr[] { new(2, 2), new(1, 4), new(4, 1) });
+        if (fix is not null) arrs = new List<Arr> { fix.N };
         var empty = Blocks.BarTable(new BarSchedule(), "TABELA E HEKURIT", "kat").Extents;
         var one = new BarSchedule(); one.Rows.Add(new BarRow(1, 8, "drejt", BarRole.Long, 1000, 1, 1, new List<P2> { new(0, 0), new(0, 1000) }));
         double tableW = Blocks.BarTable(one, "TABELA E HEKURIT", "kat").Extents.W;
@@ -876,7 +908,7 @@ public static class SlabSheet
         var details = designs.Select(fd => (fd, Det: fd.Raft ? RaftDetail(p, fd, r) : HeadDetail(p, fd, r))).Where(x => x.Det is not null).ToDictionary(x => x.fd, x => x.Det);
         foreach (int sc in scales)
         {
-            var fr = fix?.Frame ?? PlanSheet.CommonFrame(p, fls, sc, r);
+            var fr = fix?.Frame ?? PlanSheet.CommonFrame(p, fls, sc, r, compact: true, crop: crop);
             // pamjet janë të pavarura: vizatohen paralelisht
             var made = new Drawing[specs.Count];
             Parallel.For(0, specs.Count, i => made[i] = View(p, specs[i], sc, r, fr));
@@ -884,85 +916,227 @@ public static class SlabSheet
             for (int i = 0; i < specs.Count; i++) views[specs[i]] = made[i];
             var u = fix?.U ?? Box.Empty;
             if (fix is null) foreach (var v in made) u.Add(v.Extents);
-            foreach (var f in fix is not null ? new[] { fix.F } : pk.Format is { } ff ? new[] { ff } : Formats.HOR)
+            // provat: A2 dhe A1 krahasohen sipas letrës gjithsej (në barazim formati më i vogël); A0 vetëm kur s'nxë në to
+            var tries = new List<Try>();
+            var stages = fix is not null ? new[] { new[] { fix.F } } : pk.Format is { } ff ? new[] { new[] { ff } } : new[] { new[] { Formats.A2H, Formats.A1 }, new[] { Formats.A0 } };
+            foreach (var stage in stages)
+            {
+                foreach (var f in stage) foreach (var n in arrs) foreach (bool bl in fix is not null ? new[] { fix.Below } : new[] { false, true }) if ((bl ? PlanBelow(f, n) : Plan(f, n)) is { } t) tries.Add(t);
+                if (tries.Count > 0) break;
+            }
+            if (tries.Count == 0) continue;
+            var best = tries.OrderBy(t => Math.Round(t.Plans.Count * t.F.W * t.F.H / 1e6, 2)).ThenBy(t => t.F.W).ThenBy(t => t.Below).ThenBy(t => t.N.Cols).First();
+            if (fix is { Below: false } && best.SideW > fix.SideW + 0.01) return res;      // tabela u zgjerua: planet do zhvendoseshin
+            if (best.Below) DrawBelow(best, ref common); else Draw(best, ref common);
+            return res;
+
+            // Vendosja e provuar: kolona djathtas për çdo fletë (tabelat në kolona sa duhet) dhe gjerësia e përbashkët, null kur nuk nxë.
+            Try? Plan(SheetFormat f, Arr n)
             {
                 var a = f.Area;
-                foreach (int n in fix is not null ? new[] { fix.N } : specs.Count > 1 ? new[] { 2, 1 } : new[] { 1 })
+                double ph = n.Rows * u.H + Gap * (n.Rows - 1), pw = n.Cols * u.W + Gap * (n.Cols - 1);
+                if (ph > a.H || pw > a.W) return null;
+                var plans = new List<Page>();
+                double sideW = fix?.SideW ?? 0;
+                foreach (var g in Groups(n.N))
                 {
-                    double ph = n * u.H + Gap * (n - 1);
-                    if (ph > a.H) continue;
-                    var groups = Groups(n);
-                    // kolona djathtas për çdo fletë: tabela në kolona sa duhet; gjerësia e përbashkët (planet në të njëjtin vend)
-                    var plans = new List<(List<ViewSpec> G, BarSchedule Sch, Drawing Leg, Drawing Key, Drawing Sum, int PerCol, int Cols, Drawing? Pt, bool PtDown, Drawing? Det)>();
-                    bool ok = true;
-                    double sideW = fix?.SideW ?? 0;
-                    foreach (var g in groups)
+                    if (!TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0 && pk.Format is null) return null;
+                    var sch = Schedule(g); var tabs = Tabs(g, sch);
+                    var leg = Legend(g); var key = PlanSheet.LevelKey(p, new[] { g[0].D.Fl }); var sum = Blocks.SummaryTable(sch);
+                    var pt = PunchTable(g);
+                    // tabela e shpimit nën plan kur ka vend (fleta nuk zmadhohet); përndryshe në kolonën djathtas
+                    bool ptDown = pt is not null && ph + Gap + pt.Extents.H <= a.H && pt.Extents.W <= pw;
+                    // detaji i kapitelit/pllakës nën plan, pranë tabelës së shpimit, kur nxë
+                    var det = details.GetValueOrDefault(g[0].D);
+                    if (det is not null && ph + Gap + det.Extents.H > a.H) det = null;
+                    double below = key.Extents.H + Gap + leg.Extents.H + Gap + sum.Extents.H + Gap + (pt is null || ptDown ? 0 : pt.Extents.H + Gap);
+                    if (Columns(tabs, a.H - below, a.H) is not { } cols) return null;
+                    double w = Math.Max(Math.Max(leg.Extents.W, key.Extents.W), Math.Max(sum.Extents.W, cols.Count * tableW + (cols.Count - 1) * Gap));
+                    if (pt is not null && !ptDown) w = Math.Max(w, pt.Extents.W);
+                    sideW = Math.Max(sideW, w);
+                    plans.Add(new Page(g, cols, leg, key, sum, pt, ptDown, det));
+                }
+                if (pw + Gap + sideW > a.W) return null;
+                double availW = a.W - sideW - Gap;
+                // detaji nxë nën plan (pas tabelës së shpimit) brenda gjerësisë së lirë?
+                for (int i = 0; i < plans.Count; i++)
+                    if (plans[i].Det is { } dt && (plans[i].PtDown ? plans[i].Pt!.Extents.W + 2 * Gap : 0) + dt.Extents.W > availW)
+                        plans[i] = plans[i] with { Det = null };
+                return new Try(f, n, plans, sideW, false);
+            }
+
+            // të dy shtresat në një fletë: numrat fillojnë nga 1 në secilën, prandaj dy tabela
+            List<(BarSchedule S, string T)> Tabs(List<ViewSpec> g, BarSchedule all)
+            {
+                var lay = g.Select(v => v.Layer).Distinct().ToList();
+                return lay.Count == 1 ? new() { (all, "TABELA E HEKURIT") } : lay.Select(l => (Schedule(g.Where(v => v.Layer == l)), $"TABELA – {LayerName(l)}")).ToList();
+            }
+
+            // Brezi nën plan: tabelat nga e majta, detaji dhe shpimi, në fund përmbledhja, legjenda dhe çelësi në cepin poshtë djathtas.
+            Try? PlanBelow(SheetFormat f, Arr n)
+            {
+                var a = f.Area;
+                double ph = n.Rows * u.H + Gap * (n.Rows - 1), pw = n.Cols * u.W + Gap * (n.Cols - 1), hb = a.H - ph - 2 * Gap;
+                if (pw > a.W || hb < 60) return null;
+                var plans = new List<Page>();
+                foreach (var g in Groups(n.N))
+                {
+                    if (!TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0 && pk.Format is null) return null;
+                    var sch = Schedule(g);
+                    if (Columns(Tabs(g, sch), hb, hb) is not { } cols) return null;
+                    var pg = new Page(g, cols.Where(c => c.Count > 0).ToList(), Legend(g), PlanSheet.LevelKey(p, new[] { g[0].D.Fl }), Blocks.SummaryTable(sch), PunchTable(g), true, details.GetValueOrDefault(g[0].D));
+                    if (pg.Det is { } dt && (dt.Extents.H > hb || Strip(pg, hb) is not { } w1 || w1 > a.W)) pg = pg with { Det = null };
+                    if (pg.Pt is { } pt && pt.Extents.H > hb || Strip(pg, hb) is not { } w || w > a.W) return null;
+                    plans.Add(pg);
+                }
+                return new Try(f, n, plans, 0, true);
+            }
+
+            // Blloqet fundore të brezit: përmbledhja + legjenda + çelësi në një kolonë, ose çelësi më vete.
+            List<List<Drawing>>? Tail(Page g, double hb)
+            {
+                double hs = g.Sum.Extents.H, hl = g.Leg.Extents.H, hk = g.Key.Extents.H;
+                if (hs + hl + hk + 2 * Gap <= hb) return new() { new() { g.Sum, g.Leg, g.Key } };
+                if (hs + hl + Gap <= hb && hk <= hb) return new() { new() { g.Sum, g.Leg }, new() { g.Key } };
+                if (hl <= hb && hs + hk + Gap <= hb) return new() { new() { g.Leg }, new() { g.Sum, g.Key } };
+                return Math.Max(hs, Math.Max(hl, hk)) <= hb ? new() { new() { g.Sum }, new() { g.Leg }, new() { g.Key } } : null;
+            }
+
+            double? Strip(Page g, double hb)
+            {
+                if (Tail(g, hb) is not { } tail) return null;
+                double w = g.Cols.Count * (tableW + Gap) + tail.Sum(c => c.Max(b => b.Extents.W)) + Gap * (tail.Count - 1);
+                if (g.Pt is { } pt) w += pt.Extents.W + Gap;
+                if (g.Det is { } dt) w += dt.Extents.W + Gap;
+                return w;
+            }
+
+            void DrawBelow(Try t, ref Common? cm)
+            {
+                var a = t.F.Area; var n = t.N;
+                double ph = n.Rows * u.H + Gap * (n.Rows - 1), pw = n.Cols * u.W + Gap * (n.Cols - 1), hb = a.H - ph - 2 * Gap;
+                double x = a.MinX + Math.Max(0, (a.W - pw) / 2) - u.MinX;
+                cm = new Common(t.F, sc, n, 0, u, 0, fr, true);
+                foreach (var pl in t.Plans)
+                {
+                    var c = new Drawing { Blocks = true };
+                    for (int j = 0; j < pl.G.Count; j++) c.Add(views[pl.G[j]], new P2(x + j % n.Cols * (u.W + Gap), a.MaxY - j / n.Cols * (u.H + Gap) - u.MaxY));
+                    double yt = a.MaxY - ph - 2 * Gap, xl = a.MinX;
+                    void Put(Drawing b, double x0, double y0) { var e = b.Extents; c.Add(b, new P2(x0 - e.MinX, y0 - e.MaxY)); }
+                    foreach (var col in pl.Cols)
                     {
-                        var sch = Schedule(g);
-                        var leg = Legend(g); var key = PlanSheet.LevelKey(p, new[] { g[0].D.Fl }); var sum = Blocks.SummaryTable(sch);
-                        var pt = PunchTable(g);
-                        // tabela e shpimit nën plan kur ka vend (fleta nuk zmadhohet); përndryshe në kolonën djathtas
-                        bool ptDown = pt is not null && ph + Gap + pt.Extents.H <= a.H && pt.Extents.W <= u.W;
-                        // detaji i kapitelit/pllakës nën plan, pranë tabelës së shpimit, kur nxë
-                        var det = details.GetValueOrDefault(g[0].D);
-                        if (det is not null && ph + Gap + det.Extents.H > a.H) det = null;
-                        double below = key.Extents.H + Gap + leg.Extents.H + Gap + sum.Extents.H + Gap + (pt is null || ptDown ? 0 : pt.Extents.H + Gap);
-                        int perCol = (int)Math.Floor((a.H - below - head) / rowH);
-                        if (perCol < 3 || !TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0 && pk.Format is null) { ok = false; break; }
-                        int cols = (int)Math.Ceiling(sch.Rows.Count / (double)perCol);
-                        double w = Math.Max(Math.Max(leg.Extents.W, key.Extents.W), Math.Max(sum.Extents.W, cols * tableW + (cols - 1) * Gap));
-                        if (pt is not null && !ptDown) w = Math.Max(w, pt.Extents.W);
-                        sideW = Math.Max(sideW, w);
-                        plans.Add((g, sch, leg, key, sum, perCol, cols, pt, ptDown, det));
+                        double yy = yt;
+                        foreach (var q in col) { var tb = Blocks.BarTable(q.S, q.T, "kat", q.From, q.N); Put(tb, xl, yy); yy -= tb.Extents.H + Gap; }
+                        xl += tableW + Gap;
                     }
-                    if (!ok || u.W + Gap + sideW > a.W) continue;
-                    if (fix is not null && sideW > fix.SideW + 0.01) return res;      // tabela u zgjerua: planet do zhvendoseshin
-                    double availW = a.W - sideW - Gap;
-                    // detaji nxë nën plan (pas tabelës së shpimit) brenda gjerësisë së lirë?
-                    for (int i = 0; i < plans.Count; i++)
-                        if (plans[i].Det is { } dt && (plans[i].PtDown ? plans[i].Pt!.Extents.W + 2 * Gap : 0) + dt.Extents.W > availW)
-                            plans[i] = plans[i] with { Det = null };
-                    double x = a.MinX + Math.Max(0, (availW - u.W) / 2) - u.MinX;
-                    // planet në të njëjtin vend në të gjitha fletët: blloku plan + tabela e shpimit poshtë tij (më e larta) në qendër
-                    double down = plans.Select(x => Math.Max(x.PtDown ? x.Pt!.Extents.H + Gap : 0, x.Det is null ? 0 : x.Det.Extents.H + Gap)).DefaultIfEmpty(0).Max();
-                    if (fix is not null) { if (down > fix.Down + 0.01) return res; down = fix.Down; }
-                    common = new Common(f, sc, n, sideW, u, down, fr);
-                    double yTop = a.MaxY - Math.Max(0, (a.H - ph - down) / 2);
-                    foreach (var pl in plans)
+                    foreach (var b in new[] { pl.Pt, pl.Det }) if (b is not null) { Put(b, xl, yt); xl += b.Extents.W + Gap; }
+                    double xr = a.MaxX;
+                    foreach (var col in Enumerable.Reverse(Tail(pl, hb)!))
                     {
-                        var c = new Drawing { Blocks = true };
-                        for (int j = 0; j < pl.G.Count; j++) c.Add(views[pl.G[j]], new P2(x, yTop - j * (u.H + Gap) - u.MaxY));
-                        // kolona djathtas, nga poshtë: çelësi, legjenda, përmbledhja, tabela
-                        double sx = a.MaxX - sideW;
-                        var ke = pl.Key.Extents; var le = pl.Leg.Extents; var se = pl.Sum.Extents;
-                        c.Add(pl.Key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
-                        double y = a.MinY + ke.H + Gap;
-                        c.Add(pl.Leg, new P2(sx - le.MinX, y - le.MinY)); y += le.H + Gap;
-                        c.Add(pl.Sum, new P2(sx - se.MinX, y - se.MinY)); y += se.H + Gap;
-                        double rowW = (pl.Pt is not null && pl.PtDown ? pl.Pt.Extents.W + 2 * Gap : 0) + (pl.Det?.Extents.W ?? 0);
-                        double dx = Math.Min(x + u.MinX, a.MinX + availW - rowW);
-                        if (pl.Pt is not null && pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(dx - pe.MinX, yTop - ph - Gap - pe.MaxY)); dx += pe.W + 2 * Gap; }
-                        if (pl.Det is not null) { var de = pl.Det.Extents; c.Add(pl.Det, new P2(dx - de.MinX, yTop - ph - Gap - de.MaxY)); }
-                        if (pl.Pt is not null && !pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(sx - pe.MinX, y - pe.MinY)); y += pe.H + Gap; }
-                        for (int col = 0; col < pl.Cols; col++)
+                        double w = col.Max(b => b.Extents.W), yy = yt;
+                        foreach (var b in col)
                         {
-                            var t = Blocks.BarTable(pl.Sch, col == 0 ? "TABELA E HEKURIT" : "TABELA E HEKURIT (vazhdim)", "kat", col * pl.PerCol, pl.PerCol);
-                            var te = t.Extents;
-                            c.Add(t, new P2(sx + col * (tableW + Gap) - te.MinX, y - te.MinY));
+                            // çelësi i kuotave gjithmonë në cepin poshtë djathtas
+                            if (b == pl.Key) { var e = b.Extents; c.Add(b, new P2(a.MaxX - e.MaxX, a.MinY - e.MinY)); continue; }
+                            Put(b, xr - w, yy); yy -= b.Extents.H + Gap;
                         }
-                        var g0 = pl.G[0];
-                        var sh = new Sheet
-                        {
-                            Format = f, Content = c, Scales = $"1:{sc}",
-                            Title = $"{What(g0.D)} {Where(g0.D.Fl)}: {LayerName(g0.Layer)}" + (pl.G.Count == 1 ? $", DREJTIMI {(g0.DirX ? "X" : "Y")}" : ""),
-                        };
-                        sh.Owners.Add(Owner(g0.D));
-                        sh.Notes.AddRange(Notes(p, pl.G, r));
-                        foreach (var wn in pl.G.SelectMany(v => v.D.Warnings).Distinct()) sh.Warnings.Add(wn);
-                        if (sc != r.PlanScale && pk.View is null) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
-                        res.Add((sh, g0.D.Raft));
+                        xr -= w + Gap;
                     }
-                    return res;
+                    Emit(t, pl, c);
+                }
+            }
+
+            void Emit(Try t, Page pl, Drawing c)
+            {
+                var g0 = pl.G[0]; var ls = pl.G.Select(v => v.Layer).Distinct().ToList();
+                var sh = new Sheet
+                {
+                    Format = t.F, Content = c, Scales = $"1:{sc}",
+                    Title = $"{What(g0.D)} {Where(g0.D.Fl)}: {(ls.Count > 1 ? "RRJETA E POSHTME DHE E SIPËRME" : LayerName(g0.Layer))}" + (pl.G.Count == 1 ? $", DREJTIMI {(g0.DirX ? "X" : "Y")}" : ""),
+                };
+                sh.Owners.Add(Owner(g0.D));
+                sh.Notes.AddRange(Notes(p, pl.G, r));
+                foreach (var wn in pl.G.SelectMany(v => v.D.Warnings).Distinct()) sh.Warnings.Add(wn);
+                if (sc != r.PlanScale && pk.View is null) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
+                res.Add((sh, g0.D.Raft));
+            }
+
+            // Tabelat në kolona: kolona e fundit (djathtas) mbi përmbledhjen, të tjerat majtas saj në gjithë lartësinë; null kur s'ka vend.
+            List<List<(BarSchedule S, string T, int From, int N)>>? Columns(List<(BarSchedule S, string T)> tabs, double hLast, double hFull)
+            {
+                int total = tabs.Sum(t => t.S.Rows.Count);
+                for (int nc = 1; nc <= 4; nc++)
+                {
+                    var cols = Enumerable.Range(0, nc).Select(_ => new List<(BarSchedule S, string T, int From, int N)>()).ToList();
+                    int c = 0; double left = nc == 1 ? hLast : hFull; bool ok = true;
+                    foreach (var (sch, title) in tabs)
+                    {
+                        int at = 0;
+                        while (at < sch.Rows.Count && ok)
+                        {
+                            double gap = cols[c].Count > 0 ? Gap : 0;
+                            int can = (int)Math.Floor((left - gap - head) / rowH), rest = sch.Rows.Count - at;
+                            // jo bisht me 1–2 rreshta në fund të kolonës
+                            if (can < Math.Min(3, rest))
+                            {
+                                if (++c >= nc) { ok = false; break; }
+                                left = c == nc - 1 ? hLast : hFull;
+                                continue;
+                            }
+                            int take = Math.Min(can, rest);
+                            if (rest - take is > 0 and < 3 && take >= 6) take -= 3 - (rest - take);
+                            cols[c].Add((sch, at == 0 ? title : title + " (vazhdim)", at, take));
+                            left -= gap + head + take * rowH; at += take;
+                        }
+                        if (!ok) break;
+                    }
+                    if (ok) return cols;      // kolona e fundit mund të mbetet pa tabelë: aty rrinë përmbledhja dhe legjenda
+                }
+                return null;
+            }
+
+            void Draw(Try t, ref Common? cm)
+            {
+                var a = t.F.Area; var n = t.N;
+                double ph = n.Rows * u.H + Gap * (n.Rows - 1), pw = n.Cols * u.W + Gap * (n.Cols - 1), sideW = t.SideW, availW = a.W - sideW - Gap;
+                double x = a.MinX + Math.Max(0, (availW - pw) / 2) - u.MinX;
+                // planet në të njëjtin vend në të gjitha fletët: blloku plan + tabela e shpimit poshtë tij (më e larta) në qendër
+                double down = t.Plans.Select(x => Math.Max(x.PtDown ? x.Pt!.Extents.H + Gap : 0, x.Det is null ? 0 : x.Det.Extents.H + Gap)).DefaultIfEmpty(0).Max();
+                if (fix is not null) { if (down > fix.Down + 0.01) return; down = fix.Down; }
+                cm = new Common(t.F, sc, n, sideW, u, down, fr);
+                double yTop = a.MaxY - Math.Max(0, (a.H - ph - down) / 2);
+                foreach (var pl in t.Plans)
+                {
+                    var c = new Drawing { Blocks = true };
+                    // X majtas ose sipër, Y pas saj; kur janë të katërta: sipër rrjeta e poshtme, poshtë e sipërmja
+                    for (int j = 0; j < pl.G.Count; j++) c.Add(views[pl.G[j]], new P2(x + j % n.Cols * (u.W + Gap), yTop - j / n.Cols * (u.H + Gap) - u.MaxY));
+                    // kolona djathtas, nga poshtë: çelësi, legjenda, përmbledhja, tabela
+                    double sx = a.MaxX - sideW, sr = sx + (pl.Cols.Count - 1) * (tableW + Gap);
+                    var ke = pl.Key.Extents; var le = pl.Leg.Extents; var se = pl.Sum.Extents;
+                    if (sr + Math.Max(le.W, se.W) > a.MaxX + 0.5) sr = a.MaxX - Math.Max(le.W, se.W);
+                    c.Add(pl.Key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
+                    double y = a.MinY + ke.H + Gap;
+                    c.Add(pl.Leg, new P2(sr - le.MinX, y - le.MinY)); y += le.H + Gap;
+                    c.Add(pl.Sum, new P2(sr - se.MinX, y - se.MinY)); y += se.H + Gap;
+                    double rowW = (pl.Pt is not null && pl.PtDown ? pl.Pt.Extents.W + 2 * Gap : 0) + (pl.Det?.Extents.W ?? 0);
+                    double dx = Math.Min(x + u.MinX, a.MinX + availW - rowW);
+                    if (pl.Pt is not null && pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(dx - pe.MinX, yTop - ph - Gap - pe.MaxY)); dx += pe.W + 2 * Gap; }
+                    if (pl.Det is not null) { var de = pl.Det.Extents; c.Add(pl.Det, new P2(dx - de.MinX, yTop - ph - Gap - de.MaxY)); }
+                    if (pl.Pt is not null && !pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(Math.Min(sr, a.MaxX - pe.W) - pe.MinX, y - pe.MinY)); y += pe.H + Gap; }
+                    for (int col = 0; col < pl.Cols.Count; col++)
+                    {
+                        bool last = col == pl.Cols.Count - 1;
+                        var ts = pl.Cols[col].Select(q => Blocks.BarTable(q.S, q.T, "kat", q.From, q.N)).ToList();
+                        double hh = ts.Sum(q => q.Extents.H) + (ts.Count - 1) * Gap;
+                        double yy = last ? y + hh : a.MaxY;
+                        foreach (var tb in ts)
+                        {
+                            var te = tb.Extents;
+                            c.Add(tb, new P2((last ? sr : sx + col * (tableW + Gap)) - te.MinX, yy - te.MaxY));
+                            yy -= te.H + Gap;
+                        }
+                    }
+                    Emit(t, pl, c);
                 }
             }
         }
@@ -970,7 +1144,7 @@ public static class SlabSheet
         // asgjë nuk nxë: A0, një pamje për fletë, me paralajmërim
         int sb = scales[^1];
         var fb = pk.Format ?? Formats.A0;
-        var frb = PlanSheet.CommonFrame(p, fls, sb, r);
+        var frb = PlanSheet.CommonFrame(p, fls, sb, r, compact: true, crop: crop);
         var aa = fb.Area;
         foreach (var s in specs)
         {

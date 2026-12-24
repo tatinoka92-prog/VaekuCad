@@ -152,7 +152,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
-| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: një fletë për çdo kat, rrjetë dhe drejtim; tabela e hekurit sipër legjendës; radieri me shtesat poshtë, shpimin, kalorësit dhe detajin e skajit; fleta e gropës së ashensorit (A2 horizontale si K.06); fletët e pilotave dhe të kokave mbi pilota (layout po/jo) |
+| `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: rrjeta e poshtme dhe e sipërme, X dhe Y, në A2/A1 me sa plane nxënë bashkë; tabela e hekurit sipër legjendës; radieri me shtesat poshtë, shpimin, kalorësit dhe detajin e skajit; fleta e gropës së ashensorit (A2 horizontale si K.06); fletët e pilotave dhe të kokave mbi pilota (layout po/jo) |
 | `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -241,7 +241,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Kolona | `VKKOLONA` | Dritarja e kolonave: lista, fleta K-K live, paneli i armimit, fleta dhe shkallët; DESIGN i vizaton në AutoCAD (`VKKOLONACAD` i vizaton direkt, pa dritare) |
 | Tra | `VKTRA` | Armimi i trarëve dhe fletët K-B (mbi rreshtin e mureve në model space), pastaj kontrolli për çdo hapësirë |
 | Mur | `VKMUR` | Dritarja e mureve (kafazi, muret, bazamenti), si te kolonat; DESIGN vizaton fletët K-M mbi rreshtin e kolonave në model space (`VKMURCAD` direkt, pa dritare) |
-| Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), një fletë për çdo kat, rrjetë (e poshtme/e sipërme) dhe drejtim (X/Y); gropa e ashensorit, pilotat dhe kokat në fletët e tyre K-TH |
+| Soletë | `VKSOLETE` | Armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP në 1:100 (mbi rreshtin e planeve në model space), rrjeta e poshtme/e sipërme, X/Y, në A2/A1 me sa plane nxënë bashkë; gropa e ashensorit, pilotat dhe kokat në fletët e tyre K-TH |
 | Themel | `VKTHEMEL` | Kontrolli i themeleve |
 | Shkallë | `VKSHKALLE` | Armimi i shkallëve dhe fletët K-SH (shih "Shkallët" më poshtë) |
 | Rampë | `VKRAMPE` | Armimi i rampave të makinave dhe fletët K-RA (shih "Rampat" më poshtë) |
@@ -375,7 +375,8 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
 
 Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit është ajo e Objektit D (K.30–K.35). Ngjyrat, kartushi, tabelat dhe sistemi janë shablloni ynë.
 
-- **Linjat:** trarët e njëpasnjëshëm në një aks dhe nivel bëhen një linjë mbi kolonat, muret ose trarët mbështetës (trau sekondar). Linjat e njëjta në disa kate marrin një markë (T1, T2 …) dhe një fletë ("× n copë").
+- **Linjat:** trarët e njëpasnjëshëm në një aks dhe nivel bëhen një linjë mbi kolonat, muret ose trarët mbështetës (trau sekondar). Linjat identike, edhe në akse dhe kate të ndryshme, marrin një markë (T1, T2 …) dhe vizatohen një herë ("Akset A, B, C; 1–4 · × n copë").
+- **Fletët:** vetëm A2 horizontale ose A1; trarët e vegjël bashkë sa të mbushet fleta; trau shumë i gjatë vazhdon në fletën tjetër.
 - **Copat çdo dy akse:**
   - hekuri vazhdues poshtë dhe sipër ndahet në copa që mbulojnë dy hapësira;
   - poshtë, mbivendosja ka qendrën te aksi i mbështetjes; sipër, në mes të hapësirës; gjatësia l0 = α6·lbd (α6 = 1.5);
@@ -498,7 +499,7 @@ Rregullat e plota: `docs/THEMELET_MODELET.md` §3 dhe §4.
 Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
 
 - **Baza** është plani K-SP i katit (akset, kuotat e jashtme, kolonat, muret, trarët, hapjet, shkallët), në 1:100 dhe në të njëjtën kornizë: fletët bien saktë njëra mbi tjetrën.
-- **Një fletë për çdo kat, rrjetë dhe drejtim:** rrjeta e poshtme X, e poshtme Y, e sipërme X, e sipërme Y. Katet identike dalin një herë ("TIP"). Radieri del si K-TH, soletat si K-S.
+- **Fletët A2 ose A1, sa më pak letër:** rrjeta e poshtme dhe e sipërme, X dhe Y. Një plan për fletë, X dhe Y bashkë, ose të katër planet e katit në një fletë kur ka pak soletë. Te ndërtesat e gjata tabelat dalin në brez nën plan. Katet identike dalin një herë ("TIP"). Radieri del si K-TH, soletat si K-S.
 - **Djathtas, nga poshtë lart:** çelësi i kuotave, legjenda, tabela përmbledhëse dhe **tabela e hekurit** (sipër legjendës). Tabela e gjatë vazhdon në kolonën fqinje.
 - **Projektimi (EC2):** panelet ndërmjet trarëve dhe mureve; një ose dy drejtime ose konsolë; momentet pl²/8…/16 dhe pl²/2; As nga momentet ose nga MIDAS kur jep më shumë; rrjeta minimale Ø8/20.
 - **Shufrat:** rrjetat nga trari në tra me këmbë (poshtë lart, sipër poshtë te skajet); gjatësitë me numra fiks (çdo 5 cm); mbi 12 m bashkime të zhvendosura; shtesat sipër mbi mbështetjet; 2Ø12 rreth hapjeve; format organike me L=var.
@@ -662,7 +663,7 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
   - Çdo rresht: pika (jeshile kalon, portokalli me dorë, e kuqe nuk kalon, gri pa armim), "K1 40×60 → 40×50", ×6 djathtas, "10Ø18 · Ø8/10/12.5/20 · THEMELI – KATI 6".
   - Poshtë rreshtit: "· ndryshuar me dorë", arsyeja kur nuk kalon ("× Hapi kritik 150 mm > 144 mm (KATI 2)"), ose "pa armim ende – shtyp Armo".
   - Te rreshti i zgjedhur: çipat e akseve (A/1 A/4 B/1 …); klikimi hap kolonën në atë aks.
-  - Fundi: "● 50 kalojnë ● 1 nuk kalon ● 1 pa armim" dhe fletët "K-K-01 … K-K-12 (A2 vertikal)".
+  - Fundi: "● 50 kalojnë ● 1 nuk kalon ● 1 pa armim" dhe fleta e hapur "Fleta K-K-04: K5, K6 (A2)".
 - **Në mes: fleta.**
   - **Fleta | Pamja | Prerjet | 3D**: e gjithë fleta, zmadhim te pamja në lartësi, zmadhim te prerjet, ose kolona/muri në 3D (e majta rrotullon, rrota zmadhon, e djathta lëviz, klikimi dyfish përshtat).
   - "K-K-01 · 12 fletë K-K" dhe − / Gjithë fleta / +.

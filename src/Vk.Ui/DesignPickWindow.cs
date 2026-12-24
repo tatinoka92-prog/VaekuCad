@@ -47,7 +47,7 @@ public sealed class DesignPickWindow : Window
         {
             Text = kind switch
             {
-                Components.Columns => "Çdo kolonë tip ka fletën e vet K-K.",
+                Components.Columns => "Kolonat e vogla (pak kate) ndajnë një fletë K-K: del fleta e plotë.",
                 Components.Walls or Components.Cores => "Një mur i kafazit ose i një grupi vizaton të gjitha fletët e grupit të tij.",
                 Components.Slabs => "Çdo kat ka fletët e veta: rrjeta e poshtme dhe e sipërme, X dhe Y.",
                 Components.Beams => "Dy trarë të shkurtër mund të jenë në një fletë: del fleta e plotë.",

@@ -198,9 +198,17 @@ public static class Columns
                     : rb.Role switch { BarRole.Long => st.Long, BarRole.Stirrup => st.Stirrups, _ => st.Other }).Add(rb);
             s.Storeys.Add(st);
         }
+        // emri i vendit është edhe çelësi i hekurit me dorë: dy kolona në vende të ndryshme nuk kanë kurrë të njëjtin emër
+        foreach (var s in stacks) s.Where = GridRef.Label(p, s.At);
+        foreach (var same in stacks.GroupBy(s => s.Where).Where(q => q.Any(s => (s.At - q.First().At).Len > 50)).ToList())
+        {
+            foreach (var s in same) s.Where = GridRef.Label(p, s.At, exact: true);
+            int k = 1;
+            foreach (var pos in same.GroupBy(s => s.Where).Where(q => q.Any(s => (s.At - q.First().At).Len > 50)).SelectMany(q => q))
+                pos.Where += $" ({k++})";
+        }
         foreach (var s in stacks)
         {
-            s.Where = GridRef.Label(p, s.At);
             foreach (var st in s.Storeys)
             {
                 st.SlabDepth = JointDepth(p, s, st, r);

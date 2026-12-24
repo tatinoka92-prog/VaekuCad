@@ -276,6 +276,56 @@ public class BeamTests
         }
     }
 
+    [Fact]
+    public void IdenticalBeamsOnDifferentAxesAreDrawnOnce()
+    {
+        var p = Demo.Joists();
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log);
+        var lines = Beams.Lines(p);
+        var g = Beams.Group(lines).First(x => x.Axes.Count > 1);
+        // i njëjti vizatim për të gjitha akset: titulli i numëron, tabela shumëzon me copat, vendndodhja i shënon të gjitha
+        Assert.StartsWith("Akset " + string.Join(", ", g.Axes), g.Where);
+        Assert.All(g.Lines, l => Assert.Equal(g.Rep.Supports.Select(x => x.Grid), l.Supports.Select(x => x.Grid)));
+        Assert.Single(g.Lines.Select(l => Math.Round(l.Length / 10)).Distinct());
+        var sheets = Pipeline.BeamSheets(p, R, log);
+        var s = sheets.Single(x => x.Owners.Contains(g.Mark));
+        var tx = s.Content.Items.OfType<Text>().ToList();
+        Assert.Contains(tx, t => t.S.StartsWith($"ELEMENTI – {g.Mark} ({g.Count} copë)"));
+        int here = g.Lines.Count(l => Math.Abs(l.Z - g.Rep.Z) < 100);
+        Assert.Equal(here, tx.Count(t => t.Layer == Layers.Highlight && t.S.Split(" / ").Contains(g.Mark)));
+        // hekuri i fletëve = hekuri i modelit
+        double model = lines.SelectMany(l => l.Rebar).Sum(x => x.Count * x.BarLength / 1000 * Urim.KgPerM(x.Dia));
+        Assert.InRange(sheets.Sum(TotalKg), model * 0.99, model * 1.01);
+        // tra me armim tjetër (me dorë) del më vete
+        var l1 = g.Lines[0];
+        l1.Elements[0].Rebar.First(x => x.Part == BeamPart.BotCont).Dia = 20;
+        Assert.DoesNotContain(Beams.Group(Beams.Lines(p)), x => x.Lines.Count == g.Lines.Count && x.Axes.SequenceEqual(g.Axes));
+    }
+
+    [Theory]
+    [InlineData("Beams"), InlineData("PlansOrganic"), InlineData("BeamLevels")]
+    public void BeamSheetsAreA2OrA1AndFilled(string demo)
+    {
+        // Urimi (raporti, dhjetor 2026): trarët vetëm A1 ose A2 horizontale, kurrë A3; të vegjlit bashkë
+        var p = (VkProject)typeof(Demo).GetMethod(demo)!.Invoke(null, typeof(Demo).GetMethod(demo)!.GetParameters().Select(x => x.DefaultValue).ToArray())!;
+        var log = new List<string>();
+        Pipeline.Detail(p, R, log);
+        var groups = Beams.Group(Beams.Lines(p));
+        var sheets = Pipeline.BeamSheets(p, R, log);
+        Assert.All(sheets, s => Assert.Contains(s.Format, new[] { Formats.A2H, Formats.A1 }));
+        Assert.All(sheets, s => Assert.Empty(s.Warnings));
+        // çdo tra në një fletë të vetme (nuk humbet, nuk përsëritet)
+        Assert.Equal(groups.Select(g => g.Mark).OrderBy(x => x, StringComparer.Ordinal), sheets.SelectMany(s => s.Owners).OrderBy(x => x, StringComparer.Ordinal));
+        // blloqet rrinë brenda fletës
+        foreach (var s in sheets)
+        {
+            var e = s.Content.Extents; var a = s.Format.Area;
+            Assert.True(e.MinX >= a.MinX - 1 && e.MaxX <= a.MaxX + 1 && e.MinY >= a.MinY - 1 && e.MaxY <= a.MaxY + 1, $"{s.Code}: {e} jashtë {a}");
+        }
+        if (demo == "PlansOrganic") Assert.Contains(sheets, s => s.Owners.Count >= 6);   // trarët e shkurtër në dy kolona pamjesh
+    }
+
     static double TotalKg(Sheet s) => s.Content.Items.OfType<Text>().Select(t => t.S)
         .Where(t => t.EndsWith(" kg") && double.TryParse(t[..^3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
         .Sum(t => double.Parse(t[..^3], System.Globalization.CultureInfo.InvariantCulture));

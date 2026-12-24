@@ -96,6 +96,13 @@ public static class TitleBlock
             }
         }
 
+        // teksti zvogëlohet (deri 1.8 mm) sa të hyjë në kutinë e tij: titulli i gjatë nuk del mbi rreshtin tjetër
+        void Fit(double top, double bot, string text, double h, double startOff)
+        {
+            while (h > 1.8 && startOff + (Wrap(text, sw - 2 * pad, h, true).Count - 1) * h * 1.45 + h > top - bot - 0.8) h = Math.Round(h - 0.2, 1);
+            Lines(top, Wrap(text, sw - 2 * pad, h, true), h, startOff, true);
+        }
+
         Row(22, "", (t, b) =>
         {
             d.T(new P2(sx0 + sw / 2, t - 4), 7, "VAEKU", Layers.Title, HA.Center, VA.Top, 0, true);
@@ -103,7 +110,7 @@ public static class TitleBlock
             d.T(new P2(sx0 + sw / 2, t - 16.5), 1.8, "STRUKTURA", Layers.Text, HA.Center, VA.Top);
         }, true);
         Row(14, "INVESTITORI", (t, b) => Lines(t, Wrap(info.Investor, sw - 2 * pad, 2.2), 2.2));
-        Row(44, "OBJEKTI", (t, b) => Lines(t, Wrap(info.Object.Length > 0 ? info.Object : info.Name, sw - 2 * pad, 3.2, true), 3.2, 6.5, true), true);
+        Row(44, "OBJEKTI", (t, b) => Fit(t, b, info.Object.Length > 0 ? info.Object : info.Name, 3.2, 6.5), true);
         Row(12, "VENDNDODHJA", (t, b) => Lines(t, Wrap(info.Location, sw - 2 * pad, 2.0), 2.0));
         Row(10, "FAZA", (t, b) => Lines(t, new[] { info.Phase }, 2.2));
 
@@ -126,7 +133,7 @@ public static class TitleBlock
             d.T(new P2(sx0 + pad, b + 2), 2.0, scales, Layers.Title);
             d.T(new P2(sx0 + sw * 0.55 + pad, b + 2), 2.0, f.Name.Replace(" vertikal", "V").Replace(" horizontal", "H"), Layers.Title);
         });
-        RowUp(24, "PËRMBAJTJA", (t, b) => Lines(t, Wrap(title, sw - 2 * pad, 2.8, true), 2.8, 6, true), true);
+        RowUp(24, "PËRMBAJTJA", (t, b) => Fit(t, b, title, 2.8, 6), true);
         RowUp(12, "KONTROLLOI", (t, b) => d.T(new P2(sx0 + pad, b + 2), 2.2, info.Checker, Layers.Title));
         RowUp(18, "PROJEKTUESI", (t, b) =>
         {

@@ -123,7 +123,7 @@ public static class ColumnPanel
         int idx = s.Storeys.FindIndex(t => t.Col.Id == id);
         var st = s.Storeys[idx];
         double cover = p.Info.CoverColumn;
-        string axis = GridRef.Label(p, s.At);
+        string axis = s.Where;
         string chosen = p.Chosen.GetValueOrDefault(ColumnDetailer.Kind + ":" + id)?.GetValueOrDefault("gjatësor") ?? "";
 
         // rregullat e katit me opsionet me dorë (si ColumnDetailer)
@@ -187,7 +187,7 @@ public static class ColumnPanel
             Verdict = mine.Count == 0 ? Status.NoRebar : mine.All(x => x.Ok) ? Status.Ok : Status.Fail,
             Reserve = Reserve(mine),
         };
-        if (g is not null) res.Axes.AddRange(g.Members.Select(m => GridRef.Label(p, m.At)));
+        if (g is not null) res.Axes.AddRange(g.Members.Select(m => m.Where));
         foreach (var t in s.Storeys) res.Storeys.Add(new PanelStorey(t.BaseName, t.Col.Id, Sec(t.Sec), t == st));
         for (int k = lo; k <= hi; k++) res.SameLevels.Add(s.Storeys[k].BaseName);
         res.Dias.AddRange(r.ColumnDia.Concat(r.ColumnDiaExtra).Append(dia).Where(x => x > 0).Distinct().OrderBy(x => x));

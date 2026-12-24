@@ -110,7 +110,6 @@ public static class LiveEdit
         if (s.Kind == ColumnDetailer.Kind && Has("K-K-"))
         {
             var sheets = Pipeline.ColumnSheets(p, Session.Rules, Session.Log, 1, Session.SheetOpt);
-            foreach (var sh in sheets) Session.SheetOfMark[sh.Title.Replace("ARMIMI I KOLONËS ", "").Split(' ')[0]] = sh.Code;
             Commands.DrawSheets(sheets, "K-K-", 0, false);
             drawn = $"{sheets.Count} fletë K-K";
         }

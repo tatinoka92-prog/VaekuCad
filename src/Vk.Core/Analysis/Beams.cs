@@ -195,7 +195,7 @@ public sealed class BeamLine
     public BeamSpan SpanAt(double s) => Spans.FirstOrDefault(x => s >= x.S0 - 1 && s <= x.S1 + 1) ?? (s < S0 + Length / 2 ? Spans[0] : Spans[^1]);
 }
 
-/// <summary>Trarë identikë (gjeometri dhe armim) në disa kate: një fletë, "n copë".</summary>
+/// <summary>Trarë identikë (gjeometri, akset e mbështetjeve dhe armim) në disa kate ose në disa akse: një vizatim, "n copë".</summary>
 public sealed class BeamGroup
 {
     public List<BeamLine> Lines { get; } = new();
@@ -203,6 +203,19 @@ public sealed class BeamGroup
     public string Mark => Rep.Mark;
     public int Count => Lines.Count;
     public List<Position> Positions { get; } = new();
+    /// <summary>Akset e linjave të grupit, në renditje ("2", "3", "4").</summary>
+    public List<string> Axes => Lines.Select(l => l.Axis).Where(a => a.Length > 0).Distinct().OrderBy(a => a, NaturalComparer.Instance).ToList();
+    /// <summary>Vendi si te linja, me të gjitha akset e grupit: "Akset 2, 3, 4, A–D".</summary>
+    public string Where
+    {
+        get
+        {
+            var ax = Axes;
+            if (ax.Count < 2) return Rep.Where;
+            var g = Rep.Supports.Where(x => x.Grid.Length > 0).Select(x => x.Grid).ToList();
+            return $"Akset {string.Join(", ", ax)}" + (g.Count >= 2 ? $"; {g[0]}–{g[^1]}" : g.Count == 1 ? $"; {g[0]}" : "");
+        }
+    }
 }
 
 public static class Beams
@@ -710,14 +723,20 @@ public static class Beams
 
     // ================================================================== grupet dhe pozicionet
 
-    /// <summary>Çelësi i gjeometrisë dhe i armimit (relativ ndaj A dhe Z): linjat me të njëjtin çelës janë identike.</summary>
+    /// <summary>
+    /// Çelësi i gjeometrisë dhe i armimit (relativ ndaj A, U dhe Z): linjat me të njëjtin çelës janë identike, edhe në akse të ndryshme.
+    /// Akset e mbështetjeve janë pjesë e çelësit (rrathët e pamjes vlejnë për të gjitha), po ashtu marka e dhënë nga modeli.
+    /// </summary>
     public static string Key(BeamLine ln)
     {
         string R(double v) => Num.K(v, 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var sb = new System.Text.StringBuilder();
-        sb.Append($"{R(ln.A.X)},{R(ln.A.Y)},{Num.K(ln.U.X * 1000, 1)},{Num.K(ln.U.Y * 1000, 1)},{R(ln.S0)},{R(ln.S1)}|");
-        foreach (var s in ln.Supports) sb.Append($"{s.Kind}:{R(s.S)}:{R(s.W)};");
-        foreach (var s in ln.Spans) sb.Append($"{R(s.B)}x{R(s.H)};");
+        // pa aks: vendi i saktë mbetet në çelës (vetëm katet bashkohen)
+        string at = ln.Axis.Length > 0 && ln.Supports.Any(s => s.Grid.Length > 0) ? "" : $"{R(ln.A.X)},{R(ln.A.Y)},{Num.K(ln.U.X * 1000, 1)},{Num.K(ln.U.Y * 1000, 1)}";
+        sb.Append($"{ln.Mark}|{at}|{R(ln.S0)},{R(ln.S1)}|");
+        foreach (var s in ln.Supports) sb.Append($"{s.Kind}:{s.Grid}:{R(s.S)}:{R(s.W)};");
+        foreach (var s in ln.Spans) sb.Append($"{R(s.B)}x{R(s.H)}@{R(s.Off)};");
+        foreach (var z in ln.Planted) sb.Append($"{z.Label}:{R(z.S0)}:{R(z.S1)};");
         foreach (var x in ln.Rebar.OrderBy(x => x.Part).ThenBy(x => ln.SOf(x.Curve[0])).ThenBy(x => x.Curve[0].Z))
             sb.Append($"{x.Part}{x.Dia}x{x.Count}:{string.Join(",", x.Curve.Select(q => $"{R(ln.SOf(q))}/{R(ln.VOf(q))}/{R(q.Z - ln.Z)}"))};");
         return sb.ToString();

@@ -110,7 +110,7 @@ public static class ColumnAnalysis
         int n = 0;
         foreach (var s in Columns.Stacks(p, r.For(p.Info)))
         {
-            string grid = GridRef.Label(p, s.At);
+            string grid = s.Where;
             foreach (var st in s.Storeys)
             {
                 if (st.Col.Profile is not null) continue;

@@ -71,9 +71,9 @@ public static partial class Components
                 var ids = g.Members.SelectMany(m => m.Storeys).Select(s => s.Col.Id).ToHashSet();
                 bool bars = g.Rep.Storeys.Any(s => s.Long.Count > 0);
                 string secs = string.Join(", ", g.Rep.Storeys.Select(s => s.Sec.Label).Distinct());
-                string where = GridRef.List(g.Members.Select(m => GridRef.Label(p, m.At)));
+                string where = GridRef.List(g.Members.Select(m => m.Where));
                 string id = g.Rep.Storeys[0].Col.Id;
-                var axes = g.Members.Select(m => GridRef.Label(p, m.At)).ToList();
+                var axes = g.Members.Select(m => m.Where).ToList();
                 var st0 = g.Rep.Storeys[0];
                 string lng = st0.Long.Count > 0 ? $"{st0.Long.Sum(x => x.Count)}Ø{st0.Long.Max(x => x.Dia):0}" : "";
                 var sps = g.Rep.Storeys.SelectMany(t => t.Stirrups).Where(x => x.Spacing > 0).ToList();
@@ -171,9 +171,8 @@ public static partial class Components
             var groups = Analysis.Columns.Group(stacks).Where(g => g.Rep.Storeys.Any(s => s.Long.Count > 0)).ToList();
             int i = groups.FindIndex(g => g.Members.Any(m => m.Storeys.Any(s => s.Col.Id == elementId)));
             if (i < 0) { log.Add("Kolona nuk ka armim gjatësor – fleta nuk ndërtohet."); return res; }
-            var sh = ColumnSheet.Make(p, groups[i], stacks, r, $"K-K-{i + 1:00}", opt);
-            opt.Apply(sh);
-            res.Add(sh);
+            res.AddRange(ColumnSheet.All(p, groups, stacks, r, 1, opt, groups[i].Mark));
+            foreach (var sh in res) opt.Apply(sh);
             return res;
         }
         if (kind is not (Walls or Cores or BasementWalls)) return OtherSheets(p, r, kind, elementId, opt, log, codes);

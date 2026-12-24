@@ -340,14 +340,11 @@ public static class Pipeline
         r = r.For(p.Info);
         var stacks = Columns.Stacks(p, r);
         var groups = Columns.Group(stacks);
-        var sheets = new List<Sheet>();
-        int no = firstNo;
-        foreach (var g in groups)
+        foreach (var g in groups.Where(g => g.Rep.Storeys.All(st => st.Long.Count == 0))) log.Add($"Kolona {g.Mark}: pa armim gjatësor – u kalua.");
+        var sheets = ColumnSheet.All(p, groups.Where(g => g.Rep.Storeys.Any(st => st.Long.Count > 0)).ToList(), stacks, r, firstNo, opt);
+        foreach (var sh in sheets)
         {
-            if (g.Rep.Storeys.All(st => st.Long.Count == 0)) { log.Add($"Kolona {g.Mark}: pa armim gjatësor – u kalua."); continue; }
-            var sh = ColumnSheet.Make(p, g, stacks, r, $"K-K-{no++:00}", opt);
             opt?.Apply(sh);
-            sheets.Add(sh);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         log.Add($"Fletët e kolonave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");

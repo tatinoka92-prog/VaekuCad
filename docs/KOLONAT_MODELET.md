@@ -316,6 +316,8 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
 
 - **Shufrat kat për kat** (rregulli i Urimit): çdo shufër del **l0 ≈ 1 m** mbi soletë (100 cm për Ø18, 110 cm për Ø20, EC2 8.7.3 me α6 = 1.5) dhe aty fillon shufra e katit sipër. Asnjë mbivendosje apo përthyerje në mes të kolonës: kthesa 1:6 është vetëm nën soletë, te nyja.
 - **Pamja 1:50** zë gjithë lartësinë e fletës, si te muret; lartësia e kolonës përcakton formatin.
+- **Kolonat e vogla bashkë (Urimi, raporti i dhjetorit 2026):** kolonat me pak kate rrinë dy ose tri në një A2 vertikale, njëra nën tjetrën, secila me pamjen, prerjet, tabelën ELEMENTI, detajet e nyjeve dhe vendndodhjen e vet ("ARMIMI I KOLONAVE K1, K2, K3"). Kolona me format ose shkallë të zgjedhur me dorë ka fletën e vet. Rregulli `columnsTogether` (Rregullat → Fletët, RF-09) e fik.
+- **Vendi i kolonës** shkruhet gjithmonë me të dy akset: "D/2", "D–E/2" ndërmjet dy akseve, "A−1.20/2" kur del 1.20 m jashtë aksit të fundit. Akset harkore maten nga qendra e tyre. Kur dy kolona do të merrnin të njëjtin emër (fuga, dy kolona ndërmjet të njëjtave akse), shkruhet largësia: "B/2−0.40" dhe "B/2+0.40"; emri është edhe çelësi i hekurit me dorë.
 - **Djathtas kolonës** (si Objekti D, K-08):
   - zinxhiri i zonave të stafave për çdo kat (nyja | zona kritike | mesi | mbivendosja);
   - **krehri i stafave**: një dhëmb për çdo stafë dhe "StØ8/10", "StØ8/20" të rrotulluar në çdo zonë.
@@ -340,7 +342,7 @@ Si detaji i arkitravës te muret, çdo fletë K-K merr detajet e nyjeve, një p�
 
 - **Tipet:** nyjet me të njëjtin seksion poshtë e sipër, të njëjtat shufra për faqe (Ø, numri) dhe të njëjtën renditje hapash stafash janë një tip. Titulli tregon katet ("KATI 4 ÷ KATI 6 (3 nyje)").
 - **Shkalla:** 1:25. Kur nuk nxënë, kalojnë në 1:50 dhe pastaj hiqen sipas radhës: këmba, pastaj maja, pastaj nyjet me më pak kate. Me `VKFLETA` / `set_sheet` (`detail_scale`) zgjidhet 1:20, 1:25 ose 1:50.
-- **Vendi:** shtylla e lirë ngjitur me shiritin e titullit, nga lart poshtë. Fleta nuk zmadhohet; kur një nyje kati nuk nxë, del paralajmërimi "Detajet e nyjeve … nuk nxënë në fletë".
+- **Vendi:** shtylla e lirë ngjitur me shiritin e titullit, nga lart poshtë. Kur nuk ka vend, skicat e stafave mblidhen më ngushtë; kur nuk nxënë as ashtu në A3, kolona kalon në A2 vertikale. Mbi A2 fleta nuk zmadhohet për detajet: del paralajmërimi "Detajet e nyjeve … nuk nxënë në fletë".
 - **Në pamje:** emri N1… shënohet brenda soletës (ose themelit) të çdo nyjeje.
 - **Nuk dalin** te kolonat e pjerrëta, me kapitel, çelik–beton, të zbrazëta, me spirale dhe te opsioni i Objektit D (mbivendosjet në mes të katit).
 

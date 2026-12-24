@@ -311,7 +311,7 @@ public static class Checker
         double cover = p.Info.CoverColumn, ac = sec.Area;
         var ec = new ElementCheck
         {
-            Cat = Cat.Column, Mark = s.Mark, Where = GridRef.Label(p, s.At), Level = st.BaseName,
+            Cat = Cat.Column, Mark = s.Mark, Where = s.Where, Level = st.BaseName,
             Section = sec.Label, At = s.At,
         };
         ec.Ids.Add(st.Col.Id);
