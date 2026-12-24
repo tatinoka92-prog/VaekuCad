@@ -3,11 +3,19 @@ Say "Windows: $([Environment]::OSVersion.VersionString) · gjuha $((Get-Culture)
 Start-Sleep 2
 Say "ekrani: $([System.Windows.Forms.SystemInformation]::VirtualScreen.Size)"
 
+# GitHub ndonjëherë përgjigjet 503 për pak sekonda: shkarkimi provohet përsëri, që prova të mos rrëzohet pa e hapur programin
+function Shkarko([scriptblock]$marrja) {
+  for ($i = 1; ; $i++) {
+    try { return & $marrja }
+    catch { if ($i -ge 5) { throw }; Say "shkarkimi nuk shkoi ($($_.Exception.Message)), provohet përsëri"; Start-Sleep (5 * $i) }
+  }
+}
+
 Step 'instalimi' {
   if ($script:only -eq 'mjetet') {
     # komandat e para që iu dhanë Urimit, fjalë për fjalë: duhet të punojnë ende
     $z = "$env:TEMP\VaekuStudio.zip"
-    Invoke-WebRequest https://github.com/tatinoka92-prog/VaekuCad/releases/download/latest/VaekuStudio.zip -OutFile $z -UseBasicParsing
+    Shkarko { Invoke-WebRequest https://github.com/tatinoka92-prog/VaekuCad/releases/download/latest/VaekuStudio.zip -OutFile $z -UseBasicParsing }
     Expand-Archive $z $env:LOCALAPPDATA -Force
     $exe = "$env:LOCALAPPDATA\VaekuStudio\VaekuStudio.exe"
     $l = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + "\Vaeku Studio.lnk")
@@ -15,7 +23,7 @@ Step 'instalimi' {
     $l.Save()
     & $exe
   }
-  else { irm https://raw.githubusercontent.com/tatinoka92-prog/VaekuCad/main/studio.ps1 | iex }   # rreshti i vetëm te README
+  else { Shkarko { irm https://raw.githubusercontent.com/tatinoka92-prog/VaekuCad/main/studio.ps1 } | iex }   # rreshti i vetëm te README
   $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'
   [void](Win $Kryesorja 40)
   "$(@(Get-ChildItem "$env:LOCALAPPDATA\VaekuStudio" -Recurse -File).Count) skedarë, $([int]((Get-ChildItem "$env:LOCALAPPDATA\VaekuStudio" -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB"
