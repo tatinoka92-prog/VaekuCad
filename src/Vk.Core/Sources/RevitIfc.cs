@@ -2,26 +2,31 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Vk.Core.Analysis;
+using Vk.Core.Rules;
 
 namespace Vk.Core.Sources;
 
 /// <summary>
 /// IFC-ja e eksportuar nga Revit-i (IFC2x3 ose IFC4) si plotësim i modelit: elementet njihen nga id-ja e Revit-it (Tag) dhe marrin
-/// çfarë mungon te vk_cad.json – dyert dhe dritaret e mureve, boshtin e mureve me hark dhe klasën e betonit të çdo elementi.
-/// Muri i modelit nuk zhvendoset; çfarë ka tashmë nuk preket.
+/// çfarë mungon te vk_cad.json – dyert dhe dritaret e mureve, boshtin e mureve me hark, klasën e betonit – dhe vendin e trupit:
+/// trari ose muri që te Revit-i është zhvendosur nga vija e vendosjes shkon aty ku është trupi, konturi i soletës merret nga trupi kur ndryshon.
 /// </summary>
-public static class RevitIfc
+public static partial class RevitIfc
 {
     public sealed class Result
     {
         /// <summary>Elementet e IFC-së me id të Revit-it, sa prej tyre gjenden te modeli dhe sa elemente të modelit mungojnë te IFC-ja.</summary>
         public int InIfc, Matched, Missing;
         public int Openings, WallsWithOpenings, Curved, Concrete;
+        /// <summary>Trarë dhe mure që u zhvendosën te vendi i trupit; soletat që morën konturin e IFC-së.</summary>
+        public int Moved, Outlines;
+        /// <summary>Konturet e planeve K-SP përballë prerjeve të IFC-së (vetëm te Complete).</summary>
+        public PlanCheck? Plan { get; internal set; }
         /// <summary>Hapje në gjithë lartësinë e murit: prerjet nga kolonat, jo dyer.</summary>
         public int FullHeight;
         public Dictionary<string, int> Classes { get; } = new();
         public List<string> Log { get; } = new();
-        public bool Any => Openings + Curved + Concrete > 0;
+        public bool Any => Openings + Curved + Concrete + Moved + Outlines > 0;
         public string Text => string.Join("\n", Log);
     }
 
@@ -32,6 +37,8 @@ public static class RevitIfc
     {
         var p = VkJson.Load(json); var r = Apply(p, ifc);
         if (r.Any) VkJson.Save(p, output);
+        var plan = Pipeline.Load(r.Any ? output : json, null, new List<string>());
+        r.Plan = Compare(plan, ifc, Urim.Default); r.Log.Add(r.Plan.Text);
         return r;
     }
 
@@ -40,9 +47,7 @@ public static class RevitIfc
         var f = Step.Read(path); var r = new Result();
         double mm = f.LengthUnit() * 1000, rad = f.AngleUnit();
         var byId = p.Elements.Where(e => e.Id.Length > 0).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
-        var items = new Dictionary<string, (long Ref, Step.Ent E)>();
-        foreach (var (id, e) in f.All)
-            if (e.A.Count > 7 && e.A[7] is string tag && tag.Length > 0 && e.A[5] is Step.Ref && e.Type != "IFCOPENINGELEMENT") items.TryAdd(tag, (id, e));
+        var items = Items(f);
         if (items.Count == 0) throw new InvalidDataException("IFC-ja nuk ka elemente me id të Revit-it (Tag). Eksportoje nga Revit-i: File → Export → IFC.");
         r.InIfc = items.Count; r.Matched = items.Keys.Count(byId.ContainsKey); r.Missing = byId.Keys.Count(k => !items.ContainsKey(k));
         if (r.Matched == 0) throw new InvalidDataException("Asnjë element i IFC-së nuk ka të njëjtën id me modelin: IFC-ja është e një projekti tjetër.");
@@ -62,6 +67,8 @@ public static class RevitIfc
             if (Math.Abs(c0 - c1) > Math.Max(300, 0.1 * c0)) continue;
             e.Path = ax.Select(q => new P3(Math.Round(q.X, 1), Math.Round(q.Y, 1), e.P1.Z)).ToList(); r.Curved++;
         }
+
+        Place(p, Bodies(f, items, byId, fit, mm), byId, r);
 
         // ---- hapjet e mureve
         var wallOf = items.ToDictionary(x => x.Value.Ref, x => x.Key); var had = byId.Values.Where(e => e.Openings.Count > 0).ToHashSet();
@@ -97,6 +104,8 @@ public static class RevitIfc
             if (!Class.IsMatch(e.Material)) { e.Material = c; r.Concrete++; }
         }
 
+        if (r.Moved > 0) r.Log.Add($"Vendi i trupit: {r.Moved} trarë/mure që te Revit-i janë zhvendosur nga vija e vendosjes.");
+        if (r.Outlines > 0) r.Log.Add($"Konturi nga IFC-ja: {r.Outlines} soleta.");
         if (r.Openings > 0) r.Log.Add($"Hapjet: {r.Openings} dyer/dritare te {r.WallsWithOpenings} mure" + (r.FullHeight > 0 ? $" ({r.FullHeight} prerje nga kolonat nuk u morën si dyer)" : "") + ".");
         if (r.Curved > 0) r.Log.Add($"Muret me hark: {r.Curved}.");
         if (r.Concrete > 0) r.Log.Add("Betoni i elementeve: " + string.Join(", ", r.Classes.OrderByDescending(x => x.Value).Select(x => $"{x.Key} te {x.Value}")) + ".");
@@ -141,12 +150,32 @@ public static class RevitIfc
         if (pr.Count < 3) return none;
         double Mid(IEnumerable<double> v) { var s = v.OrderBy(x => x).ToList(); return s[s.Count / 2]; }
         if (Mid(pr.Select(x => (x.I.XY - x.M.XY).Len)) < 20 && Math.Abs(Mid(pr.Select(x => x.I.Z - x.M.Z))) < 20) return none;
+        // një element i zhvendosur vetëm te njëri model nuk e lëviz vendin e të tjerëve: numërohen ata që pajtohen
+        if (pr.Count >= 4 && Agree(pr) is { } same) pr = same;
         P2 ci = new(pr.Average(x => x.I.X), pr.Average(x => x.I.Y)), cm = new(pr.Average(x => x.M.X), pr.Average(x => x.M.Y));
         double dot = pr.Sum(x => (x.I.XY - ci).Dot(x.M.XY - cm)), cr = pr.Sum(x => (x.I.XY - ci).Cross(x.M.XY - cm)), rot = Math.Atan2(cr, dot);
         var fr = new Frame(ci, cm, Math.Abs(rot) < 1e-5 ? 0 : rot, Mid(pr.Select(x => x.M.Z - x.I.Z)));
         double err = Mid(pr.Select(x => (fr.Of(x.I).XY - x.M.XY).Len));
         if (err > 100) throw new InvalidDataException($"Vendet e kolonave te IFC-ja nuk përputhen me modelin (ndryshim {err / 1000:0.00} m): IFC-ja është e një versioni tjetër të projektit.");
         return fr;
+    }
+
+    /// <summary>Çiftet që i shpjegon i njëjti vend (brenda 2 cm) kur janë më shumë se gjysma e të gjithëve; përndryshe null.</summary>
+    static List<(P3 I, P3 M)>? Agree(List<(P3 I, P3 M)> pr)
+    {
+        List<(P3 I, P3 M)>? best = null; int n = pr.Count, step = Math.Max(1, n / 12);
+        for (int i = 0; i < n; i += step)
+        {
+            // dyshja: elementi dhe më i largëti prej tij; te modelet e vogla provohen të gjitha
+            var with = n <= 12 ? Enumerable.Range(0, n).Where(j => j != i) : new[] { Enumerable.Range(0, n).MaxBy(j => (pr[j].I.XY - pr[i].I.XY).Len), (i + n / 2) % n }.Where(j => j != i);
+            foreach (int j in with)
+            {
+                P2 u = pr[j].I.XY - pr[i].I.XY, v = pr[j].M.XY - pr[i].M.XY; if (u.Len < 500 || Math.Abs(u.Len - v.Len) > 20) continue;
+                var fr = new Frame(pr[i].I.XY, pr[i].M.XY, Math.Atan2(u.Cross(v), u.Dot(v)), 0); var ok = pr.Where(x => (fr.Of(x.I).XY - x.M.XY).Len < 20).ToList();
+                if (ok.Count > (best?.Count ?? 0)) best = ok;
+            }
+        }
+        return best is { Count: >= 3 } b && b.Count * 2 > n ? b : null;
     }
 
     // ================================================================= gjeometria

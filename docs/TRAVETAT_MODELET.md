@@ -42,6 +42,7 @@ Në kod (dhjetor 2026):
 - Rrumbullakimet: brezi i plotë me `JoistBandStep` = 25 cm (gjysmë blloku EPS); gjatësitë e shufrave në 5 cm.
 - Ngarkesa e të kryqëzuarave ndahet me Marcus (kx·lx⁴ = ky·ly⁴ me k = 5 / 2 / 1 sipas skajeve) në vend të tabelave të pllakës.
 - Fqinji me brinjë paralele me traun nuk jep vazhdim (monkona nuk ankorohet dot në shtresë): skaji merret monolit.
+- Soleta e vizatuar në Revit deri 8 cm para faqes së traut ose murit mbështetet tek ai: drita shkon deri te faqja. Më larg se kaq skaji është i lirë (konsol).
 - Fleta K-ST me tralicë: prerja tip 1:5 (jo 1:10) që të lexohen tralica dhe shtresat; plani i tipeve në shkallën që e mban ≤ 15 cm.
 
 Shënimet:

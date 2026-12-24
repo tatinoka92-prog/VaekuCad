@@ -134,4 +134,33 @@ public class JoistRegionTests
         Assert.Contains(tx, t => t.Any(x => x.S == "shih K-ST"));
         Assert.All(tx.Where(t => t.Any(x => x.S == "shih K-ST")), t => Assert.Equal(4 * t.Count(x => x.S.StartsWith("ARMIMI I SOLETËS") && x.S.Contains("DREJTIMI") && x.H > 3), t.Count(x => x.S == "shih K-ST")));
     }
+
+    /// <summary>Dy panele 6 × 5 m me trarë 30 cm rreth tyre, çdo soletë me konturin e vet që mbaron sa gap para faqes së trarëve.</summary>
+    static VkProject TwoBays(double gap, double rot)
+    {
+        var p = new VkProject { Source = "test" }; p.Levels.Add(new Level { Name = "PERDHE", Elev = 0 }); p.Levels.Add(new Level { Name = "KATI 1", Elev = 3000 }); int id = 0;
+        P3 At(double x, double y, double z = 3000) { var q = new P2(x, y).Rot(rot); return new P3(q.X, q.Y, z); }
+        foreach (double x in new[] { 0.0, 6000, 12000 }) foreach (double y in new[] { 0.0, 5000 }) p.Elements.Add(new Element { Id = $"C{id++}", Cat = Cat.Column, B = 400, H = 400, Angle = rot, P1 = At(x, y, 0), P2 = At(x, y) });
+        void B(double x0, double y0, double x1, double y1) => p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = "T30x50", B = 300, H = 500, P1 = At(x0, y0), P2 = At(x1, y1) });
+        foreach (double y in new[] { 0.0, 5000 }) { B(0, y, 6000, y); B(6000, y, 12000, y); }
+        foreach (double x in new[] { 0.0, 6000, 12000 }) B(x, 0, x, 5000);
+        foreach (double x in new[] { 0.0, 6000 })
+        {
+            double a = 150 + gap; p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = Vk.Core.Edit.SlabTypes.TypeOf(SlabKind.JoistCross, 300), B = 300, Outline = new() { At(x + a, a), At(x + 6000 - a, a), At(x + 6000 - a, 5000 - a), At(x + a, 5000 - a) } });
+        }
+        return p;
+    }
+
+    [Theory, InlineData(0), InlineData(0.37)]
+    public void A_slab_drawn_a_little_short_of_the_beam_still_rests_on_it(double rot)
+    {
+        List<string> Ends(double gap)
+        {
+            var jf = Assert.Single(JoistDesign.Run(TwoBays(gap, rot), R)); Assert.Equal(2, jf.Panels.Count);
+            return jf.Panels.OrderBy(q => q.C.X).SelectMany(q => q.Dirs.Select(d => $"{d.Ends[0]} {d.Ends[1]} {Math.Round(d.Ln / 10)} {Math.Round(d.T[0] / 10)} {Math.Round(d.T[1] / 10)} {d.MSup[0]:0.0} {d.MSup[1]:0.0}")).ToList();
+        }
+        var full = Ends(0); Assert.Equal(1, full.Count(t => t.StartsWith("Edge Cont"))); Assert.Equal(1, full.Count(t => t.StartsWith("Cont Edge")));
+        foreach (double gap in new[] { 1.5, 2.5, 5, 30 }) Assert.Equal(full, Ends(gap));
+        Assert.All(Ends(200), t => Assert.Contains("Free", t));       // 20 cm larg: vërtet pa mbështetje
+    }
 }

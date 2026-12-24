@@ -89,7 +89,7 @@ public static class VkCad
             nRebar += Bars(doc, fi.Id.Value, hosts, w);
             w.End(); nCol++;
         }
-        // trarët (aksi i trarit = vija e vendndodhjes, zakonisht faqja e sipërme)
+        // trarët: aksi = mesi i faqes së sipërme të trupit (vija e vendndodhjes, kur trari nuk është i zhvendosur nga ajo)
         foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType())
         {
             if (!(fi.Location is LocationCurve lc)) continue;
@@ -97,7 +97,8 @@ public static class VkCad
             w.Obj();
             Common(doc, fi, w, "Beam");
             w.Num("b", b); w.Num("h", h);
-            w.P3("p1", lc.Curve.GetEndPoint(0)); w.P3("p2", lc.Curve.GetEndPoint(1));
+            var off = BeamOffset(fi, lc.Curve, b, h);
+            w.P3("p1", lc.Curve.GetEndPoint(0) + off); w.P3("p2", lc.Curve.GetEndPoint(1) + off);
             nRebar += Bars(doc, fi.Id.Value, hosts, w);
             w.End(); nBeam++;
         }
@@ -756,6 +757,29 @@ public static class VkCad
         }
         catch (Exception) { }
         return null;
+    }
+
+    /// <summary>
+    /// Sa është zhvendosur trupi i trarit nga vija e vendndodhjes (y/z justification dhe offset): nga vija te mesi i faqes së sipërme.
+    /// Zero kur trupi nuk lexohet ose nuk i ka përmasat e tipit.
+    /// </summary>
+    static XYZ BeamOffset(FamilyInstance fi, Curve axis, double b, double h)
+    {
+        try
+        {
+            XYZ p = axis.GetEndPoint(0), q = axis.GetEndPoint(1); var d = new XYZ(q.X - p.X, q.Y - p.Y, 0);
+            if (!(axis is Line) || d.GetLength() < 0.3) return XYZ.Zero;
+            var so = OwnSolid(fi, (p + q) / 2) ?? MainSolid(fi); if (so == null) return XYZ.Zero;
+            var side = XYZ.BasisZ.CrossProduct(d.Normalize());
+            var pts = so.Edges.Cast<Edge>().SelectMany(e => e.Tessellate()).ToList(); if (pts.Count == 0) return XYZ.Zero;
+            double s0 = pts.Min(x => (x - p).DotProduct(side)), s1 = pts.Max(x => (x - p).DotProduct(side)), mid = (s0 + s1) / 2;
+            var off = XYZ.Zero;
+            if (Math.Abs((s1 - s0) * FT - b) < 5 && Math.Abs(mid) * FT > 5) off += side * mid;
+            double z0 = pts.Min(x => x.Z), z1 = pts.Max(x => x.Z), dz = z1 - p.Z;
+            if (Math.Abs(p.Z - q.Z) * FT < 1 && Math.Abs((z1 - z0) * FT - h) < 5 && Math.Abs(dz) * FT > 5) off += XYZ.BasisZ * dz;
+            return off;
+        }
+        catch (Exception) { return XYZ.Zero; }
     }
 
     /// <summary>Prerja horizontale e solidit në kuotën z: kontura e jashtme (pikat globale) ose null.</summary>

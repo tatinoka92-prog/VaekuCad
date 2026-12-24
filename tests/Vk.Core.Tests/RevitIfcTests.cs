@@ -14,13 +14,14 @@ namespace Vk.Core.Tests;
 public class RevitIfcTests
 {
     /// <summary>Një IFC i vogël: kolona, një mur me derë, dritare dhe prerje në gjithë lartësinë, një mur me hark. Gjatësitë në njësinë u (mm për njësi).</summary>
-    sealed class Ifc
+    internal sealed class Ifc
     {
         readonly StringBuilder t = new(); int n = 100; readonly double u, rot; readonly P2 at;
         public Ifc(double unit = 1, double rot = 0, P2 at = default) { u = unit; this.rot = rot; this.at = at; }
         public static string F(double v) => v.ToString("0.0########", CultureInfo.InvariantCulture);
         public int Add(string s) { t.Append('#').Append(++n).Append('=').Append(s).Append(";\n"); return n; }
-        string P(double x, double y, double z) => $"IFCCARTESIANPOINT(({F(x / u)},{F(y / u)},{F(z / u)}))";
+        public double U => u;
+        public string P(double x, double y, double z) => $"IFCCARTESIANPOINT(({F(x / u)},{F(y / u)},{F(z / u)}))";
         public int Place(P2 o, double z, P2 dir, int? up = null)
         {
             if (up is null) { o = o.Rot(rot) + at; dir = dir.Rot(rot); }

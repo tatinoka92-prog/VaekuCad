@@ -6,7 +6,11 @@
   while (Get-Process VaekuStudio -ErrorAction SilentlyContinue) { [void](Read-Host 'Vaeku Studio eshte i hapur. Mbylle dhe shtyp Enter') }
   Write-Host 'Duke shkarkuar Vaeku Studio (rreth 70 MB)...'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  Invoke-WebRequest 'https://github.com/tatinoka92-prog/VaekuCad/releases/download/latest/VaekuStudio.zip' -OutFile $zip -UseBasicParsing
+  # GitHub ndonjehere pergjigjet 503 per pak sekonda: provohet perseri para se te dale gabimi
+  for ($i = 1; ; $i++) {
+    try { Invoke-WebRequest 'https://github.com/tatinoka92-prog/VaekuCad/releases/download/latest/VaekuStudio.zip' -OutFile $zip -UseBasicParsing; break }
+    catch { if ($i -ge 4) { throw }; Write-Host "Shkarkimi nuk shkoi ($($_.Exception.Message)). Po e provoj perseri..."; Start-Sleep (5 * $i) }
+  }
   Expand-Archive $zip $env:LOCALAPPDATA -Force
   Remove-Item $zip
   $sh = New-Object -ComObject WScript.Shell

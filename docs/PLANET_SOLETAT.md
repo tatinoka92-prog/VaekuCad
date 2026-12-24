@@ -106,6 +106,18 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
 
 ---
 
+### Nga IFC-ja e Revit-it (Skedari → Përditëso modelin → Plotëso nga IFC-ja e Revit-it…)
+
+Elementet njihen nga id-ja e Revit-it (IFC2x3 ose IFC4). Nga trupi i tyre merren:
+
+- **vendi**: trari ose muri që te Revit-i është i zhvendosur nga vija e vendosjes (justification, offset) shkon aty ku është trupi;
+- **konturi i soletës** me hapjet, kur ndryshon nga i modelit (pjesët që Revit-i ua lë kolonave, mureve dhe trarëve nuk hiqen);
+- dyert dhe dritaret e mureve, boshti i mureve me hark, klasa e betonit e çdo elementi.
+
+Në fund çdo kontur i planeve K-SP krahasohet me prerjen e trupave të Revit-it në të njëjtën kuotë dhe programi shkruan ku ndryshon.
+Te skajet ndryshon me qëllim: Revit-i e pret trarin para mbështetjes ose e lë të dalë përtej murit (p.sh. brenda pusit të ashensorit);
+plani e çon deri te mbështetja dhe nuk e nxjerr përtej saj.
+
 ## 0b. Armimi i soletave dhe i radierit (K-S, K-TH)
 
 Kodi: `Vk.Core/Rules/SlabDesign.cs` (projektimi) dhe `Vk.Core/Drawing/SlabSheet.cs` (fletët). Thirret me `Pipeline.SlabSheets`, me komandën `VKSOLETE`, me mjetin `draw_slabs` të Claude-it, ose me pamjet paraprake `vk-preview planet` / `organike` / `soletat` (shkruajnë edhe `soletat.txt`, me kontrollin e shpimit, shënimet dhe paralajmërimet; me `--gjurmo` edhe `soletat_gjurma.txt` me çdo vijë shufre dhe skajet e saj). Katalogu i plotë i mënyrave të armimit dhe rregullat R1–R62: `docs/SOLETAT_ARMIMI.md`.

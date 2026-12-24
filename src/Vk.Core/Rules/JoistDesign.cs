@@ -285,6 +285,14 @@ public static class JoistDesign
         return (slab ? JoistEnd.Cont : JoistEnd.Edge, tw, hs, beyond);
     }
 
+    /// <summary>Konturi i soletës që mbaron pak para faqes së traut ose murit (vizatimi në Revit, deri 8 cm): brinja shkon deri te faqja.</summary>
+    static P2 ToSupport(List<IReadOnlyList<P2>> obs, P2 face, P2 dout)
+    {
+        if (obs.Any(o => Geo.Inside(o, face + dout * 0.5))) return face;
+        double t = obs.SelectMany(o => PlanSheet.RayAll(o, face, dout)).Select(q => (q - face).Dot(dout)).Where(x => x is > 0 and <= 80).DefaultIfEmpty(0).Min();
+        return t > 0 && obs.Any(o => Geo.Inside(o, face + dout * (t + 1))) ? face + dout * t : face;
+    }
+
     static JoistPanel Geometry(VkProject p, Urim r, PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, PlanSheet.Panel pn, int index)
     {
         var bx = pn.Rect ?? Geo.BoundsOf(pn.Area.Cells).Inflate(pn.Area.G / 2);
@@ -322,6 +330,7 @@ public static class JoistDesign
                 ln = Math.Abs(w.X) > 0.5 ? bx.W : bx.H; across = Math.Abs(w.X) > 0.5 ? bx.H : bx.W;
                 f[0] = bx.Center - w * (ln / 2); f[1] = bx.Center + w * (ln / 2);
             }
+            for (int k = 0; k < 2; k++) { var to = ToSupport(obs, f[k], k == 0 ? w * -1 : w); ln += (to - f[k]).Len; f[k] = to; }
             var dr = new JoistDir { W = w, Ln = ln, Across = across, First = jp.Dirs.Count == 0 ? cross || Math.Abs(w.X) >= Math.Abs(w.Y) : false };
             for (int k = 0; k < 2; k++)
             {
