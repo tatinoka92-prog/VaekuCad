@@ -23,13 +23,32 @@ public static class Pipeline
         if (!string.IsNullOrWhiteSpace(revitJson)) { rv = VkJson.Load(revitJson); log.Add($"Revit: {rv.Elements.Count} elemente, {rv.Elements.Sum(e => e.Rebar.Count)} bashkësi shufrash."); }
         if (!string.IsNullOrWhiteSpace(midasRaw)) md = MidasSource.Load(midasRaw, log);
         if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
-        if (rv is null) { Align(md!, log); PileDesign.Normalize(md!); return md!; }
+        if (rv is null) { Align(md!, log); PileDesign.Normalize(md!); CorePits.Normalize(md!, log); log.AddRange(ModelWarnings(md!, new Urim())); return md!; }
         if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
         Align(rv, log);
         // pilotat (kolona "PILOTA…" ose nën nivelin më të ulët) dhe kokat mbi to: themele me rol
         PileDesign.Normalize(rv);
+        // muret që fillojnë brenda radierit dhe gropa e ashensorit që mungon në model
+        CorePits.Normalize(rv, log);
         RevitRebar.Normalize(rv, log);
+        log.AddRange(ModelWarnings(rv, new Urim()));
         return rv;
+    }
+
+    /// <summary>Fillimi i mesazheve që tregojnë një mungesë ose dyshim te modeli (Studio i nxjerr te faqja e projektit).</summary>
+    public const string Warn = "KUJDES: ";
+
+    /// <summary>
+    /// Mungesat e modelit që i plotëson armimi me supozime ose që e lënë një element pa mbështetje: panelet e hapura, pushimet
+    /// e shkallëve pa tra, gropat e supozuara. Llogariten nga modeli, prandaj zhduken sapo plotësohet ai.
+    /// </summary>
+    public static List<string> ModelWarnings(VkProject p, Urim r)
+    {
+        var res = PlanGaps.Warnings(p);
+        foreach (var g in StairDesign.Unsupported(p, r).GroupBy(x => x.Flight.Mark))
+            res.Add($"{Warn}shkalla {g.Key}: {(g.Count() == 1 ? "pushimi" : "pushimet")} në {string.Join(", ", g.OrderBy(x => x.Landing.Z).Select(x => Num.Level(x.Landing.Z)).Distinct())} pa tra ose mur te skaji i largët. " +
+                    $"Armimi e supozon traun {Num.Cm(StairPlate.SupposedB)}×{Num.Cm(StairPlate.SupposedH)} (në plan me vijë të ndërprerë): konfirmoje ose modeloje.");
+        return res;
     }
 
     /// <summary>Drejton planin sipas akseve dhe e afron te origjina (ModelFrame); të dhënat e këqija lajmërohen.</summary>

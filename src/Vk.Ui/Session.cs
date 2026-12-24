@@ -36,6 +36,12 @@ static class Session
     public static readonly Dictionary<string, string> SheetTitle = new();
     public static readonly Dictionary<string, string> SheetScales = new();
     public static readonly List<string> Log = new();
+    static List<string> _loaded = new();
+    /// <summary>
+    /// Vërejtjet për modelin (KUJDES…): ato të leximit dhe ato që dalin nga gjeometria e tanishme, prandaj një tra i shtuar te
+    /// plani e heq vërejtjen e vet.
+    /// </summary>
+    public static IReadOnlyList<string> Warnings { get; private set; } = Array.Empty<string>();
     /// <summary>Kyçi i projektit: dritarja e komponentëve punon në sfond mbi një kopje dhe e merr/ndryshon projektin vetëm nën këtë kyç.</summary>
     public static readonly object Gate = new();
 
@@ -55,7 +61,10 @@ static class Session
     {
         lock (Gate)
         {
-            Project = Pipeline.Load(revitJson, midasRaw, Log);
+            var log = new List<string>();
+            Project = Pipeline.Load(revitJson, midasRaw, log);
+            Log.AddRange(log);
+            _loaded = log.Where(l => l.StartsWith(Pipeline.Warn)).Except(Pipeline.ModelWarnings(Source!, new Vk.Core.Rules.Urim())).ToList();
             RevitJson = revitJson; MidasRaw = midasRaw;
             Folder = revitJson is not null ? Path.GetDirectoryName(revitJson) : midasRaw;
             Prepare();
@@ -82,7 +91,7 @@ static class Session
         {
             Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(),
                                      "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoShkalle" => Demo.StairTypes(), _ => Demo.Build() };
-            RevitJson = MidasRaw = null; Folder = null;
+            RevitJson = MidasRaw = null; Folder = null; _loaded = new();
             Prepare();
         }
     }
@@ -92,6 +101,7 @@ static class Session
     {
         lock (Gate)
         {
+            int from = Log.Count;
             Rules = RuleStore.Load(StudioRulesPath, RulesPath);
             Manual = ManualFile.Load(ManualPath);
             SheetOpt = LoadSheetOpt();
@@ -102,6 +112,8 @@ static class Session
             Info.Apply(_project.Info, Source!.Info);
             Pipeline.Detail(_project, Rules, Log, Manual);
             Checks = Pipeline.Check(Project!, Rules, Log);
+            _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).Distinct().ToList();     // edhe skedarët e prishur
+            Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
         }
         RulesChanged?.Invoke();
     }
@@ -167,6 +179,7 @@ static class Session
                 if (!ReferenceEquals(manual, Manual) && ManualPath is { } mp) manual.Save(mp);
                 Info.Apply(built.Value.P.Info, Source.Info);
                 Plan = plan.Clone(); Manual = manual; _project = built.Value.P; Checks = built.Value.Checks; Log.AddRange(log);
+                Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
             }
             SheetOpt.Plan = notes.Empty ? null : notes.Clone();
             SaveSheetOpt();

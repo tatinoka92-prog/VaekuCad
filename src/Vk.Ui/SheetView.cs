@@ -156,17 +156,10 @@ static class SheetPainter
         var tick = (u + n).Unit * 1.0;
         dc.DrawLine(tickPen, M(d.DA - tick), M(d.DA + tick));
         dc.DrawLine(tickPen, M(d.DB - tick), M(d.DB + tick));
-        var m = (d.DA + d.DB) / 2;
-        if (d.Shift != 0)
-        {
-            m += u * d.Shift;
-            var end = d.Shift > 0 ? d.DB : d.DA;
-            dc.DrawLine(thin, M(end), M(m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, d.TextH) / 2));
-        }
+        if (d.Leader is { } ld) dc.DrawLine(thin, M(ld.A), M(ld.B));
         double ang = Math.Atan2(u.Y, u.X);
         if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
-        var up = new P2(-Math.Sin(ang), Math.Cos(ang));
-        DrawText(dc, d.Value, m + up * 0.6, d.TextH, HA.Center, VA.Bottom, ang, false, ColorOf(Layers.Dim));
+        DrawText(dc, d.Value, d.TextBase, d.TextH, HA.Center, VA.Bottom, ang, false, ColorOf(Layers.Dim));
     }
 }
 

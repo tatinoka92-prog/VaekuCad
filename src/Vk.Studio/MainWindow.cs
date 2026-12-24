@@ -34,7 +34,14 @@ sealed class MainWindow : Window
     readonly ProgressBar _bar = new() { IsIndeterminate = true, Height = 3, Visibility = Visibility.Collapsed, Foreground = Ui.B(Ui.Red), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     readonly Grid _root = new();
-    bool _busy, _closing;
+    /// <summary>Vërejtjet për modelin (gropa e supozuar, paneli pa tra…): të palosura në tre rreshtat e parë.</summary>
+    readonly StackPanel _notes = new();
+    readonly Border _notesBox = new()
+    {
+        Background = new SolidColorBrush(Color.FromRgb(255, 248, 235)), BorderBrush = Ui.B(Ui.Orange), BorderThickness = new Thickness(3, 0, 0, 0),
+        Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(28, 0, 24, 14), Visibility = Visibility.Collapsed,
+    };
+    bool _busy, _closing, _allNotes;
 
     public MainWindow()
     {
@@ -135,7 +142,10 @@ sealed class MainWindow : Window
         head.Children.Add(ts);
         DockPanel.SetDock(head, Dock.Top);
         right.Children.Add(head);
-        right.Children.Add(new ScrollViewer { Content = _cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        _notesBox.Child = _notes;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_notes, "verejtjet");
+        var main = new StackPanel(); main.Children.Add(_notesBox); main.Children.Add(_cards);
+        right.Children.Add(new ScrollViewer { Content = main, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Grid.SetColumn(right, 1);
         g.Children.Add(right);
         return g;
@@ -229,6 +239,7 @@ sealed class MainWindow : Window
     {
         _cards.Children.Clear();
         var p = Session.Project;
+        ShowNotes(p is null ? Array.Empty<string>() : Session.Warnings);
         _all.Visibility = _info.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
         if (p is null)
         {
@@ -247,6 +258,26 @@ sealed class MainWindow : Window
         if (SheetKinds.Plans.Has(p)) _cards.Children.Add(Card(SheetKinds.Plans.Name, SheetKinds.Plans.Codes, SheetKinds.Plans.Icon, Components.Plan, new[] { SheetKinds.Plans }, false, null));
         foreach (var k in ComponentKinds.All)
             if (k.Has(p)) _cards.Children.Add(Card(k.Title, k.Codes, k.Icon, k.Key, k.Sheets, k.Shared, counts.GetValueOrDefault(k.Key)));
+    }
+
+    void ShowNotes(IReadOnlyList<string> all)
+    {
+        const int few = 3;
+        _notes.Children.Clear();
+        _notesBox.Visibility = all.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (all.Count == 0) { _allNotes = false; return; }
+        _notes.Children.Add(Ui.T($"⚠ {all.Count} vërejtje për modelin", 13, true, Ui.Ink, new Thickness(0, 0, 0, 4)));
+        foreach (var w in all.Take(_allNotes ? all.Count : few))
+        {
+            var t = w.StartsWith(Vk.Core.Pipeline.Warn) ? w[Vk.Core.Pipeline.Warn.Length..] : w;
+            _notes.Children.Add(new TextBlock { Text = char.ToUpper(t[0]) + t[1..], TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Ui.B(Ui.Ink), Margin = new Thickness(0, 2, 0, 2) });
+        }
+        if (all.Count <= few) return;
+        var more = Ui.Flat(_allNotes ? "Shfaq më pak" : $"Shfaqi të gjitha ({all.Count})");
+        more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 6, 0, 0);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(more, "verejtjet_te_gjitha");
+        more.Click += (_, _) => { _allNotes = !_allNotes; ShowNotes(Session.Warnings); };
+        _notes.Children.Add(more);
     }
 
     /// <param name="shared">Fletët ndahen me një dritare tjetër (K-M: muret, kafazi, bazamenti): eksporti merr vetëm të këtij lloji.</param>

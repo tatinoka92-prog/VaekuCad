@@ -199,4 +199,18 @@ public class PlanEditorTests
         var b = lb.Of(Cat.Beam).First(); var ob = SectionSuggest.For(lb, Urim.Default, new ManualFile(), b, new[] { b.Id });
         Assert.True(ob.Count >= 2); _out.WriteLine(string.Join(" | ", ob.Select(x => $"{x.B:0}x{x.H:0} {x.Status} {x.Why}")));
     }
+
+    [Fact]
+    public void Change_list_shows_the_section_before_and_after()
+    {
+        var e = Open(); var c = Inner(e); e.Click(c.A, Tol);
+        string before = $"{c.E.B / 10:0}x{c.E.H / 10:0}", after = $"{c.E.B / 10 + 10:0}x{c.E.H / 10 + 10:0}", id = c.E.Id;
+        Assert.True(e.Resize(c.E.B + 100, c.E.H + 100), e.Message);
+        var rows = PlanReport.Csv(e.S).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Nr;Ndryshimi;Kati;", rows[0]);
+        var row = Assert.Single(rows.Skip(1), q => q.Split(';')[3] == id).Split(';');
+        Assert.Equal("1", row[0]); Assert.Equal(before, row[4]); Assert.Equal(after, row[5]);
+        Assert.Equal(row[6], row[7]);                              // vendi nuk ndryshoi
+        Assert.All(rows, q => Assert.Equal(8, q.Split(';').Length));
+    }
 }

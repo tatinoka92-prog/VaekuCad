@@ -87,6 +87,7 @@ public static class Blocks
     {
         var sk = r.Sketch;
         if (sk.Count < 2) return;
+        int n0 = d.Items.Count;
         bool stirrup = r.Role == BarRole.Stirrup;
         List<P2> pts;
         if (r.Shape == "lak") { DrawLoop(d, r, cell); return; }
@@ -164,7 +165,7 @@ public static class Blocks
             }
             // këndet që s'janë 90° (L e pjerrët) shkruhen pranë emrit, se qeliza është e vogël për harqe
             var odd = n <= 8 ? Enumerable.Range(0, n).Select(Corner).Where(a => Math.Abs(a - 90) >= 2).Select(a => Math.Round(a)).Distinct().OrderBy(a => a).ToList() : new();
-            d.T(new P2(cell.MaxX, cell.MinY), 1.5, "stafë e mbyllur", Layers.Text, HA.Right, VA.Bottom);
+            CellNote(d, cell, "stafë e mbyllur", 1.5, n0, up: odd.Count == 0);
             if (odd.Count > 0)
                 d.T(new P2(cell.MaxX, cell.MinY + 2.3), 1.5, "kënde " + string.Join("/", odd.Select(a => $"{a:0}°")), Layers.Text, HA.Right, VA.Bottom);
             return;
@@ -226,6 +227,12 @@ public static class Blocks
             if (horiz && !crank) d.T(m + new P2(0, 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Bottom);
             else if (crank && nCrank >= 2)
                 d.T(new P2(m.X, Math.Min(pts[i].Y, pts[i - 1].Y) - 0.4), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Top);
+            else if (crank && (sk[i + 1] - sk[i]).Len > (sk[i - 1] - sk[i - 2]).Len)
+            {
+                // thyerja pranë skajit të majtë: etiketa djathtas saj, mbi pjesën kryesore
+                double hi = Math.Max(pts[i].Y, pts[i + 1].Y);
+                d.T(new P2(Math.Max(pts[i].X, pts[i - 1].X) + 0.4, hi + 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Left, VA.Bottom);
+            }
             else if (crank)
             {
                 var lw = pts[i].Y < pts[i - 1].Y ? pts[i] : pts[i - 1];
@@ -244,7 +251,30 @@ public static class Blocks
                 d.T(m + new P2(inner ? -0.6 : 0.6, 0), 1.5, Num.Cm5(l), Layers.Text, inner ? HA.Right : HA.Left, VA.Middle);
             }
         }
-        if (r.Note.Length > 0) d.T(new P2(cell.MaxX, cell.MinY), 1.3, r.Note, Layers.Text, HA.Right, VA.Bottom);
+        if (r.Note.Length > 0) CellNote(d, cell, r.Note, 1.3, n0);
+    }
+
+    /// <summary>
+    /// Shënimi i qelizës së skicës poshtë djathtas; kur aty është një masë e shufrës: poshtë në mes, poshtë majtas, sipër djathtas
+    /// ose sipër majtas – vendi i parë ku nuk prek masat dhe vijën (elementet e vizatuara nga <paramref name="n0"/>).
+    /// </summary>
+    static void CellNote(Drawing d, Box cell, string s, double h, int n0, bool up = true)
+    {
+        var items = d.Items.Skip(n0).ToList();
+        var texts = items.OfType<Text>().Select(t => { var b = Box.Empty; t.Extend(ref b); return b; }).ToList();
+        var segs = items.OfType<PLine>().SelectMany(p => p.Pts.Zip(p.Pts.Skip(1).Concat(p.Closed ? p.Pts.Take(1) : Array.Empty<P2>()))).ToList();
+        double w = TextMetrics.Width(s, h);
+        double Cost(HA ha, bool top)
+        {
+            double x = ha switch { HA.Right => cell.MaxX - w, HA.Center => cell.Center.X - w / 2, _ => cell.MinX }, y = top ? cell.MaxY - h : cell.MinY;
+            var b = new Box(x, y, x + w, y + h);
+            double c = texts.Sum(t => Math.Max(0, Math.Min(t.MaxX, b.MaxX) - Math.Max(t.MinX, b.MinX) + 0.2) * Math.Max(0, Math.Min(t.MaxY, b.MaxY) - Math.Max(t.MinY, b.MinY) + 0.1));
+            foreach (var (p, q) in segs) for (int i = 0; i <= 20; i++) { var z = p + (q - p) * (i / 20.0); if (z.X > b.MinX && z.X < b.MaxX && z.Y > b.MinY && z.Y < b.MaxY) { c += 0.5; break; } }
+            return Math.Round(c, 2);
+        }
+        var places = new[] { (HA.Right, false), (HA.Center, false), (HA.Left, false), (HA.Right, true), (HA.Left, true) };
+        var (a, t0) = places.Where(q => up || !q.Item2).MinBy(q => Cost(q.Item1, q.Item2));
+        d.T(new P2(a switch { HA.Right => cell.MaxX, HA.Center => cell.Center.X, _ => cell.MinX }, t0 ? cell.MaxY : cell.MinY), h, s, Layers.Text, a, t0 ? VA.Top : VA.Bottom);
     }
 
     /// <summary>
@@ -391,13 +421,7 @@ public static class Blocks
         var o = ext.Min;
         P2 M(P2 q) => (q - o) * k;
         var d = new Drawing("vendndodhja");
-        foreach (var g in p.Grids)
-        {
-            var a = M(g.A); var b = M(g.B); var u = (b - a).Unit;
-            d.L(a - u * 2, b + u * 2, Layers.Grid);
-            d.GridBubble(a - u * (2 + 2.6), g.Name, 2.6);
-            d.GridBubble(b + u * (2 + 2.6), g.Name, 2.6);
-        }
+        d.GridAxes(p.Grids, M);
         foreach (var w in p.Of(Cat.Wall))
         {
             var a = M(w.P1.XY); var b = M(w.P2.XY); var n = (b - a).Unit.Perp * Math.Max(w.B * k / 2, 0.25);

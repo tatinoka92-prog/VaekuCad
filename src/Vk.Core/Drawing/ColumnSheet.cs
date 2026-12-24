@@ -1298,10 +1298,14 @@ public static partial class ColumnSheet
             double dc = D(mid == c.First ? c.Z : Columns.CutZ(mid, r));
             var (lo, hi) = (lo0 + dc, hi0 + dc);
             cutY[c.No] = yc;
-            d.L(new P2(hi + 1, yc), new P2(hi + 6, yc), Layers.Title);
+            // numri djathtas nuk bie mbi një kuotë (kolona e pjerrët afrohet te zinxhiri): shenja shkurtohet
+            var dimBoxes = d.Items.OfType<Dim>().Select(q => q.TextBox).ToList();
+            double nw = TextMetrics.Width(c.No.ToString(), 2.5, true);
+            double mr = new[] { 6.0, 4.5, 3.0, 2.0 }.FirstOrDefault(q => !dimBoxes.Any(b => b.Overlaps(new Box(hi + q + 0.5, yc - 1.25, hi + q + 0.5 + nw, yc + 1.25), 0.2)), 6.0);
+            d.L(new P2(hi + 1, yc), new P2(hi + mr, yc), Layers.Title);
             d.L(new P2(lo - 6, yc), new P2(lo - 1, yc), Layers.Title);
             d.L(new P2(lo - 1, yc), new P2(hi + 1, yc), Layers.Thin);
-            d.T(new P2(hi + 6.5, yc), 2.5, c.No.ToString(), Layers.Title, HA.Left, VA.Middle, 0, true);
+            d.T(new P2(hi + mr + 0.5, yc), 2.5, c.No.ToString(), Layers.Title, HA.Left, VA.Middle, 0, true);
             d.T(new P2(lo - 6.5, yc), 2.5, c.No.ToString(), Layers.Title, HA.Right, VA.Middle, 0, true);
         }
 

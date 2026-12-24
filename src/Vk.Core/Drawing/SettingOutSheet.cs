@@ -355,8 +355,7 @@ public static class SettingOutSheet
             if (it is Text or Hatch { Layer: Layers.PlanCut or Layers.PlanMask }) { var b = Box.Empty; it.Extend(ref b); res.Add(b); }
             else if (it is Dim m)
             {
-                var u = (m.B - m.A).Unit; var c = (m.DA + m.DB) / 2 + u * m.Shift; double w = TextMetrics.Width(m.Value, m.TextH) / 2;
-                var b = Box.Empty; foreach (var q in new[] { c + u * w, c - u * w }) { b.Add(q); b.Add(q + m.Up * (m.TextH + 0.6)); }
+                var b = m.TextBox; b.Add(b.Min - m.Up * 0.6); b.Add(b.Max - m.Up * 0.6);
                 res.Add(b);
             }
         return res;

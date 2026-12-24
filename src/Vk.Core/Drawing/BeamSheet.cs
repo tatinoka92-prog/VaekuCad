@@ -606,17 +606,35 @@ public static class BeamSheet
             string lab = $"{sp.Label(g.Mark)}  {sp.B / 10:0}x{sp.H / 10:0}" + (sp.Sloped ? $"  i={Num.F(Math.Round(sp.Grade, 1), "0.#")}%" : "");
             double tw = TextMetrics.Width(lab, TH), xm = X(sp.Mid), yl = Y(sp.Off) + 1.2;
             var obst = plantedLab.Where(o => o.Y0 < yl + TH && o.Y1 > yl).ToList();
-            if (obst.Count > 0)
             {
-                // kolona / muri mbi tra: emërtimi te vendi më i afërt me mesin, pa prekur cungun, shenjat e prerjeve dhe etiketën e tij
+                // emërtimi te vendi më i afërt me mesin, pa prekur cungun e kolonës / murit mbi tra dhe shenjat e prerjeve me numrin e tyre
                 var cx = cutsHere.Where(c => c.Span == sp).Select(c => X(c.S)).ToList();
-                bool Free(double x) => obst.All(o => x + tw / 2 < o.X0 - 0.5 || x - tw / 2 > o.X1 + 0.5) && cx.All(c => x + tw / 2 < c - 0.8 || x - tw / 2 > c + 3.5);
+                bool Free(double x) => obst.All(o => x + tw / 2 < o.X0 - 0.5 || x - tw / 2 > o.X1 + 0.5) && cx.All(c => x + tw / 2 < c - 0.8 || x - tw / 2 > c + 4.4);
                 double lo = X(sp.Face0) + tw / 2 + 0.5, hi = X(sp.Face1) - tw / 2 - 0.5;
                 var cand = new List<double> { xm };
                 foreach (var o in obst) { cand.Add(o.X0 - 0.6 - tw / 2); cand.Add(o.X1 + 0.6 + tw / 2); }
-                foreach (var c in cx) { cand.Add(c - 0.9 - tw / 2); cand.Add(c + 3.6 + tw / 2); }
+                foreach (var c in cx) { cand.Add(c - 0.9 - tw / 2); cand.Add(c + 4.5 + tw / 2); }
                 var ok = cand.Where(x => x >= lo && x <= hi && Free(x)).OrderBy(x => Math.Abs(x - xm)).ToList();
                 if (ok.Count > 0) { d.T(new P2(ok[0], yl), TH, lab, Layers.Text, HA.Center, VA.Bottom); continue; }
+                // hapësira e shkurtër plot me shenja prerjesh: emërtimi mbi to
+                if (sp.Sloped && lab.IndexOf("  i=", StringComparison.Ordinal) is > 0 and var cut)
+                {
+                    // e pjerrëta: emri dhe pjerrësia veç e veç, kur bashkë nuk zënë vend midis shenjave të prerjeve
+                    string brief = lab[..cut], slope = lab[(cut + 2)..]; double bw = TextMetrics.Width(brief, TH), sw = TextMetrics.Width(slope, TH);
+                    List<double> Room(double w, double? not = null) => cx.SelectMany(c => new[] { c - 0.9 - w / 2, c + 4.5 + w / 2 })
+                        .Concat(not is { } o0 ? new[] { o0 - bw / 2 - 1.5 - w / 2, o0 + bw / 2 + 1.5 + w / 2 } : new[] { xm })
+                        .Where(x => x >= X(sp.Face0) + w / 2 && x <= X(sp.Face1) - w / 2 && cx.All(c => x + w / 2 < c - 0.8 || x - w / 2 > c + 4.4)
+                            && obst.All(o => x + w / 2 < o.X0 - 0.5 || x - w / 2 > o.X1 + 0.5) && (not is not { } n || Math.Abs(x - n) >= (w + bw) / 2 + 1.4))
+                        .OrderBy(x => Math.Abs(x - (not ?? xm))).ToList();
+                    if (Room(bw) is { Count: > 0 } bx)
+                    {
+                        d.T(new P2(bx[0], yl), TH, brief, Layers.Text, HA.Center, VA.Bottom);
+                        if (Room(sw, bx[0]) is { Count: > 0 } sx) d.T(new P2(sx[0], yl), TH, slope, Layers.Text, HA.Center, VA.Bottom);
+                        else d.T(new P2(bx[0], yl + TH + 0.8), TH, slope, Layers.Text, HA.Center, VA.Bottom);
+                        continue;
+                    }
+                }
+                if (obst.Count == 0 && ln.Flat) { d.T(new P2(xm, yl + 2.6), TH, lab, Layers.Text, HA.Center, VA.Bottom); continue; }
             }
             var hit = cutsHere.Where(c => c.Span == sp && X(c.S) > xm - tw / 2 - 1.5 && X(c.S) < xm + tw / 2 + 4).Select(c => X(c.S)).ToList();
             double lx0 = hit.Count > 0 ? hit.Min() - 1.5 - tw : xm - tw / 2;
@@ -1303,13 +1321,7 @@ public static class BeamSheet
         var o = ext.Min;
         P2 M(P2 q) => (q - o) * k;
         var d = new Drawing("vendndodhja");
-        foreach (var g in p.Grids)
-        {
-            var a = M(g.A); var b = M(g.B); var u = (b - a).Unit;
-            d.L(a - u * 2, b + u * 2, Layers.Grid);
-            d.GridBubble(a - u * (2 + 2.6), g.Name, 2.6);
-            d.GridBubble(b + u * (2 + 2.6), g.Name, 2.6);
-        }
+        d.GridAxes(p.Grids, M);
         foreach (var c in p.Of(Cat.Column).Where(c => c.P1.Z < rep.Z - 100 && c.P2.Z > rep.Z - 300))
         {
             double hw = Math.Max(c.B * k / 2, 0.6), hh = Math.Max(c.H * k / 2, 0.6);
@@ -1336,13 +1348,27 @@ public static class BeamSheet
             d.Add(new PLine(pts, true, Layers.Highlight));
             d.Add(new Hatch(pts, Layers.Highlight));
         }
+        // emri pranë mesit të linjës, jashtë akseve (djathtas për vertikalet, sipër për horizontalet); kur aty ka emër tjetër a rreth
+        // aksi: në anën tjetër, përgjatë traut, ose i shkruar përgjatë traut vertikal
+        var busy = d.Items.OfType<Text>().Select(t => { var q = Box.Empty; t.Extend(ref q); return q.Inflate(0.8); }).ToList();
         foreach (var (a, b, mk) in marks)
         {
-            var u = (b - a).Unit;
+            var u = (b - a).Unit; string nm = string.Join(" / ", mk);
             bool vertical = Math.Abs(u.Y) > Math.Abs(u.X);
-            // emri pranë mesit të linjës, jashtë akseve (djathtas për vertikalet, sipër për horizontalet)
-            var mid = (a + b) / 2 + (vertical ? new P2(2.2, 0) : new P2(0, 2.4));
-            d.T(mid, 2.2, string.Join(" / ", mk), Layers.Highlight, vertical ? HA.Left : HA.Center, vertical ? VA.Middle : VA.Bottom, 0, true);
+            var cands = new List<Text>();
+            foreach (var turned in vertical ? new[] { false, true } : new[] { false })
+                foreach (var q in new[] { 0.5, 0.3, 0.7, 0.15, 0.85 })
+                    foreach (var side in new[] { 1, -1 })
+                    {
+                        var c = a + (b - a) * q;
+                        cands.Add(turned ? new Text(c + new P2(side > 0 ? 3.6 : -1.4, 0), 2.2, nm, Layers.Highlight, HA.Center, VA.Bottom, Math.PI / 2, true)
+                            : vertical ? new Text(c + new P2(2.2 * side, 0), 2.2, nm, Layers.Highlight, side > 0 ? HA.Left : HA.Right, VA.Middle, 0, true)
+                            : new Text(c + new P2(0, 2.4 * side), 2.2, nm, Layers.Highlight, HA.Center, side > 0 ? VA.Bottom : VA.Top, 0, true));
+                    }
+            Box B(Text t) { var q = Box.Empty; t.Extend(ref q); return q; }
+            double Hidden(Box x) => Math.Round(busy.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY))), 1);
+            var pick = cands.MinBy(t => Hidden(B(t)))!;
+            d.Add(pick); busy.Add(B(pick).Inflate(0.3));
         }
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"VENDNDODHJA – {rep.Level}", $"SH. 1:{scale}", 3.0);

@@ -47,19 +47,22 @@ Gjendja: ✓ e bërë në plugin, ◦ e planifikuar.
 - **Anësoret:** shtytja e dheut në qetësi p = K0·(γz + q), e ngulitur te radieri dhe te fundi, M = ph²/12.
 - **Minimumi:** As,min sipas EC2 9.2.1.1 dhe 9.6.
 
-### Fleta: A2 horizontale si K.06 (si fletët e tjera K-TH)
+### Fleta: A2 vertikale (rregulli i Urimit: gropa si elementet vertikale)
 1. **Sipër:**
    - plani 1:50, me akset deri 1.2 m larg dhe flluska në të dy skajet;
    - prerjet e betonit a-a / b-b 1:50, njëra mbi tjetrën;
-   - skicat e sytheve dhe të kalorësve (sythet në shkallën 1:25);
-   - tabela ELEMENTI me tabelën përmbledhëse poshtë saj.
    Prerjet bien në mes të qelizës më të madhe, jo mbi murin ndarës.
-2. **Poshtë:** prerjet e armimit a-a dhe b-b 1:25.
+2. **Poshtë:** prerjet e armimit a-a dhe b-b 1:25, njëra nën tjetrën. Në krah të a-a: tabela ELEMENTI me përmbledhësen; në krah të b-b: skicat e sytheve dhe të kalorësve (sythet 1:25).
    - Nën secilën vizatohet U e saj, e shpalosur në shkallë dhe e rreshtuar me prerjen, me krahët dhe pjesën e mesme. Shënimi "sipër e poshtë: e njëjta formë" mbulon U-në e sipërme.
    - Poshtë U-së vjen gjatësorja që në atë prerje del pikë.
 3. Shënimet janë të shkurtra: përshkrimi, Poz. 1–2, sythet dhe gjatësoret, kalorësit, kontrollet, radieri, fitilat, betoni i varfër. Ato shkojnë te kutia e titullit.
 
-Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj në A0.
+Kur nuk nxë në A2 (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj në A0.
+
+### Gropa e supozuar (`CorePits`)
+Kur kafazi zbret nën faqen e sipërme të radierit dhe modeli nuk ka element "GROPA…", programi supozon një gropë me dritën e
+kafazit, me fund te këmba e mureve dhe me pllakë 50 cm. Tipi mban shënimin "(supozuar)" dhe del një vërejtje: thellësia dhe
+trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndron mbi radier, del vetëm vërejtja.
 
 ### Etiketat
 - Sythet: etiketa jashtë, sipër.

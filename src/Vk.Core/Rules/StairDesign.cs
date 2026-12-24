@@ -19,6 +19,9 @@ public sealed class StairPlate
     /// <summary>Mbështetja te skaji i largët i pushimit ("muri M3", "tra T2-1"…).</summary>
     public string Support { get; set; } = "";
     public bool SupportFound { get; set; }
+    /// <summary>Pushimi pa mbështetje në model: aksi i traut të pushimit që supozohet te skaji i largët (25×40, faqja te skaji).</summary>
+    public (P2 A, P2 B)? Supposed { get; set; }
+    public const double SupposedB = 250, SupposedH = 400;
     public string Name => Landing ? "pushimi" : Ground ? "radieri" : "soleta";
 }
 
@@ -174,6 +177,11 @@ public static class StairDesign
         return res;
     }
 
+    /// <summary>Pushimet pa mbështetje në model, një herë për çdo pushim (dy krahët e tij kanë të njëjtin skaj të largët).</summary>
+    public static List<(StairFlight Flight, StairPlate Landing)> Unsupported(VkProject p, Urim r) =>
+        Flights(p, r).SelectMany(f => new[] { (f, f.Lower), (f, f.Upper) }).Where(x => x.Item2.Supposed is not null)
+                     .GroupBy(x => x.Item2.Id).Select(g => g.OrderByDescending(x => x.Item2.Depth).First()).ToList();
+
     static StairPlate Plate(VkProject p, Urim r, List<Element> landings, double z, P2 at, P2 outward, double tFlight, List<Level> levels)
     {
         var probe = at + outward * 150;
@@ -206,7 +214,12 @@ public static class StairDesign
                     if (Geo.DistToSeg(far, b.P1.XY, b.P2.XY) > b.B / 2 + 300) continue;
                     pl.Support = "tra " + (b.Mark.Length > 0 ? b.Mark : b.Type); pl.SupportFound = true; break;
                 }
-            if (!pl.SupportFound) pl.Support = "tra pushimi (i supozuar)";
+            if (!pl.SupportFound)
+            {
+                pl.Support = "tra pushimi (i supozuar)";
+                var ax = at + outward * Math.Max(depth - StairPlate.SupposedB / 2, 0);
+                pl.Supposed = (ax + perp * ol.Min(q => (q - at).Dot(perp)), ax + perp * ol.Max(q => (q - at).Dot(perp)));
+            }
             return pl;
         }
         // soleta e katit (ose radieri) ku mbështetet krahu

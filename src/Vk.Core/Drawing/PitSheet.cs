@@ -51,10 +51,19 @@ public static class PitSheet
         var sum = Blocks.SummaryTable(sch);
         var notes = Notes(p, pd, r, raftRef);
 
-        // si K.06 (fletë horizontale, si K-TH): sipër plani, prerjet e betonit, skicat dhe tabelat; poshtë prerjet e armimit
+        // fleta e gropës është A2 vertikale (modeli i Urimit, RUBINI K-TH-05): plani me prerjet e betonit sipër, çdo prerje e
+        // armimit në rreshtin e vet me skicat dhe tabelat djathtas; horizontale (si K.06) vetëm kur vertikalja nuk e nxë
         var stack = Stack(Gap, ca, cb);
         var tbl = Stack(Gap, table, sum);
-        var layouts = new List<List<List<Drawing>>>
+        var tall = new List<List<List<Drawing>>>
+        {
+            new() { new() { plan, stack }, new() { ra, side }, new() { rb, tbl } },
+            new() { new() { plan, stack }, new() { ra, tbl }, new() { rb, side } },
+            new() { new() { plan, tbl }, new() { ca, cb }, new() { ra }, new() { rb, side } },
+            new() { new() { plan, side }, new() { ca, cb }, new() { ra }, new() { rb, tbl } },
+            new() { new() { plan, stack }, new() { ra, side }, new() { rb }, new() { table, sum } },
+        };
+        var wide = new List<List<List<Drawing>>>
         {
             new() { new() { plan, stack, side, tbl }, new() { ra, rb } },
             new() { new() { plan, stack, tbl }, new() { ra, rb, side } },
@@ -62,8 +71,8 @@ public static class PitSheet
         };
 
         Sheet? sheet = null;
-        foreach (var f in pk.Format is { } ff ? new[] { ff } : new[] { Formats.A2H, Formats.A1, Formats.A0 })
-        foreach (var rows in layouts)
+        foreach (var f in pk.Format is { } ff ? new[] { ff } : new[] { Formats.A2, Formats.A2H, Formats.A1V, Formats.A1, Formats.A0V, Formats.A0 })
+        foreach (var rows in f.H > f.W ? tall : wide)
         {
             var a = f.Area;
             var hs = rows.Select(rw => rw.Max(x => x.Extents.H)).ToList();
@@ -157,6 +166,8 @@ public static class PitSheet
             (pd.Dividers.Count > 0 ? $", {pd.Dividers.Count} mur ndarës {Num.Cm(pd.Dividers[0].T)} cm nën murin ndarës të kafazit ({pd.Dividers.Count + 1} ashensorë ngjitur)" : "") +
             $". Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}, mbulesa {pd.Cover:0} mm.",
         };
+        if (p.Elements.Any(e => pd.Ids.Contains(e.Id) && Analysis.CorePits.Supposed(e)))
+            n.Insert(0, $"KUJDES: gropa nuk është në model – u supozua nga muret e kafazit (fundi {Num.Level(pd.Zf)}, pllaka {Num.Cm(pd.Tf)} cm). Konfirmo thellësinë dhe trashësinë.");
         // shënimet e shkurtra (si K.06): skicat dhe tabela japin format dhe gjatësitë
         string Nr(params string[] names) => string.Join(", ", pd.Bars.Where(b => names.Contains(b.Name)).Select(b => b.Nr));
         n.Add($"Poz. {Nr("U-X", "U-Y")} (U-X, U-Y): U e poshtme me krahët lart dhe e sipërme me krahët poshtë – e njëjta formë, e zhvendosur një Ø; " +
@@ -355,7 +366,7 @@ public static class PitSheet
     /// <summary>Betoni, betoni i varfër, dheu, kuotat. <paramref name="fill"/> = prerja e betonit (me emrat e niveleve).</summary>
     static (Drawing D, Func<double, double, P2> M) Base(PitDesign pd, bool alongX, int sc, bool fill)
     {
-        var s = new Sec(pd, alongX, 650);
+        var s = new Sec(pd, alongX, 500);
         double k = 1.0 / sc;
         var d = new Drawing((fill ? "prerja " : "armimi ") + (alongX ? "a-a" : "b-b")) { Tag = $"{PitDesign.Kind}:{pd.Id}@{sc}" };
         P2 M(double u, double z) => new((u - s.UL) * k, (z - pd.Z0) * k);
@@ -455,7 +466,7 @@ public static class PitSheet
     static Drawing Rebar(PitDesign pd, bool alongX, int sc, string raftRef)
     {
         var (d, M) = Base(pd, alongX, sc, false);
-        var s = new Sec(pd, alongX, 650);
+        var s = new Sec(pd, alongX, 500);
         double k = 1.0 / sc, c = pd.Cover, dl = pd.DL, du = pd.DU, dh = pd.DH;
         var inPl = pd.Bars.First(b => b.Name == (alongX ? "U-X" : "U-Y"));
         var cross = pd.Bars.First(b => b.Name == (alongX ? "U-Y" : "U-X"));

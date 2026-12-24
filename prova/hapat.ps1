@@ -242,7 +242,13 @@ foreach ($d in @(@('^Pllakë themeli', 'radieri'), @('^Pilota dhe', 'pilotat'), 
   Step "themeli: $($d[1]), rreshti i dytë" { Tjetri $d[1] }
   Step "themeli: $($d[1]), mbyllja" { CloseWin (Arm); NoBox }
 }
-Step 'shkallët: demo të gjitha llojet' { $t = Demo '^Shkallë: të'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; "$t · $(Skeda 'shkallet' '^SHKALLËT · ' 'llojet')" }
+Step 'shkallët: vërejtjet e modelit në faqen e parë' {
+  $t = Demo '^Shkallë: të'; $k = (Get-One '^⚠ \d+ vërejtje' 'Text' 10).Name; Shot 'verejtjet'; if ($k -notmatch '(\d+)') { throw $k }; $n = [int]$Matches[1]
+  $para = @(Els '^Shkalla SHK\d+: ' 'Text').Count; if ($para -ne [Math]::Min(3, $n)) { throw "të mbyllura: $para rreshta, priteshin 3" }
+  [void](Click '^Shfaqi të gjitha' 'Button' 5); Start-Sleep -Milliseconds 500; $pas = @(Els '^Shkalla SHK\d+: ' 'Text').Count; Shot 'verejtjet_te_gjitha'; if ($pas -ne $n) { throw "të hapura: $pas nga $n" }
+  [void](Click '^Shfaq më pak$' 'Button' 5); Start-Sleep -Milliseconds 500; $m = @(Els '^Shkalla SHK\d+: ' 'Text').Count; if ($m -ne $para) { throw "pas mbylljes: $m" }; "$k · $para → $pas → $m · $t"
+}
+Step 'shkallët: demo të gjitha llojet' { $t = Main-Status '^Gati:' 5; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; "$t · $(Skeda 'shkallet' '^SHKALLËT · ' 'llojet')" }
 Step 'shkallët: rreshti i dytë' { Tjetri 'llojet' }
 }
 

@@ -119,7 +119,7 @@ public sealed class PlanNotes
                 PLine p => p with { Pts = p.Pts.Select(S).ToList(), Width = p.Width * f },
                 Circle o => o with { C = S(o.C), R = o.R * f },
                 Hatch h => h with { Boundary = h.Boundary.Select(S).ToList(), Holes = h.Holes.Select(q => (IReadOnlyList<P2>)q.Select(S).ToList()).ToList() },
-                Dim m => m with { TextH = m.TextH * f, Shift = m.Shift == 0 ? 0 : m.Shift + Math.Sign(m.Shift) * TextMetrics.Width(m.Value, m.TextH) * (f - 1) / 2 },
+                Dim m => m with { TextH = m.TextH * f, Lift = m.Lift * f, Shift = m.Shift == 0 ? 0 : m.Shift + Math.Sign(m.Shift) * TextMetrics.Width(m.Value, m.TextH) * (f - 1) / 2 },
                 _ => items[i],
             };
     }

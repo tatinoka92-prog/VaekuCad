@@ -96,18 +96,10 @@ public static class Svg
         var tick = (u + n).Unit * 1.0;
         sb.AppendLine(L(d.DA - tick, d.DA + tick).Replace("0.13", "0.35"));
         sb.AppendLine(L(d.DB - tick, d.DB + tick).Replace("0.13", "0.35"));
-        var m = (d.DA + d.DB) / 2;
-        if (d.Shift != 0)
-        {
-            // teksti jashtë shenjave: vija e kuotës zgjatet deri te teksti
-            m += u * d.Shift;
-            var end = d.Shift > 0 ? d.DB : d.DA;
-            sb.AppendLine(L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, d.TextH) / 2));
-        }
+        if (d.Leader is { } ld) sb.AppendLine(L(ld.A, ld.B));   // teksti jashtë shenjave
         double ang = Math.Atan2(u.Y, u.X);
         // teksti mbi vijën, i lexueshëm (nga poshtë ose nga e djathta)
         if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
-        var up = new P2(-Math.Sin(ang), Math.Cos(ang));
-        TextSvg(sb, new Text(m + up * 0.6, d.TextH, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), h);
+        TextSvg(sb, new Text(d.TextBase, d.TextH, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), h);
     }
 }

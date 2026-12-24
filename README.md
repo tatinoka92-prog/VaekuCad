@@ -69,6 +69,7 @@ I njëjti program vjen si `VaekuStudio.zip` te Releases → latest dhe brenda pl
 |---|---|
 | Hap projektin | Merr nga MIDAS-i i hapur (API), `vk_cad.json` nga Revit, Revit + MIDAS, dosja raw e MIDAS-it, projekt demo, projektet e fundit; skedari mund të tërhiqet mbi dritare |
 | Kartat | Një kartë për çdo lloj fletësh që ka projekti (K-K, K-M, K-B, K-SP, K-S / K-TH, K-SH, K-RA, K-PI, K-ST) me sa elemente kalojnë dhe sa jo |
+| Vërejtjet e modelit | Shiriti mbi karta: çfarë i mungon modelit dhe çfarë ka supozuar programi (pushim shkalle pa tra, brez pa tra midis dy soletave, kafaz pa gropë) |
 | Hap armimin | Dritarja e kolonave dhe e mureve, e njëjta si te pluginu |
 | Eksporto | DWG, DXF ose PDF, për një lloj fletësh ose për të gjithë projektin në një skedar |
 | Biblioteka e armimit | Modelet e stafave dhe hekurave me figurë, vendosje dhe llogaritje (më poshtë); punon edhe pa projekt |
@@ -468,6 +469,9 @@ Rregullat e plota dhe kërkimi për llojet e soletave: `docs/PLANET_SOLETAT.md`.
   - soletat në kuotë tjetër (−0.15, të ulura) kanë kuotën nën romb;
   - shkallët kanë ngjitjet dhe shigjetën; rampa ka pjerrësinë dhe kuotat; pishina ka kuotën e fundit;
   - katet identike bëhen një plan TIP.
+- **Tekstet nuk mbivendosen:** etiketat kërkojnë vend të lirë dhe kuotat e ngushta dalin anash ose një rresht më lart. Prova `SheetClashTests` e kontrollon për çdo fletë të demove.
+- **Pushimi i shkallës pa tra** te skaji i largët: trau 25x40 supozohet, vizatohet me ndërprerje me shënimin "(supozuar)" dhe del te SHËNIMET.
+- **Brezi bosh** 12÷60 cm midis dy soletave (`PlanGaps`): del si vërejtje, me aksin dhe gjerësinë, sepse zakonisht mungon trau.
 - **Planet organike:**
   - te akset radiale: qendra O dhe këndet në grade ("15°", gjithsej "75°", këndi me horizontalen);
   - te akset harkore: rrezet ("R=8.00");
@@ -489,9 +493,10 @@ Rregullat e plota: `docs/THEMELET_MODELET.md` §1.
   - kalorës Ø14, 1 copë / 2 m².
 - **Kontrollet:** fundi nga presioni i tokës (ql²/12), anësoret nga shtytja e dheut K0·(γz + q).
 - **Dy ashensorë ngjitur:** muri ndarës i kafazit zbret deri te fundi i gropës, me sythet dhe gjatësoret e veta. Gropat e njëjta dalin një herë "(×n)".
-- **Fleta:** A2 horizontale si K.06 (A1 kur nuk nxë).
-  - Sipër: plani 1:50, prerjet e betonit 1:50, skicat dhe tabelat.
-  - Poshtë: prerjet e armimit a-a dhe b-b 1:25, me U-në dhe gjatësoret e shpalosura në shkallë.
+- **Pa gropë në model:** kur kafazi zbret nën radier, gropa supozohet (fundi te këmba e mureve, pllaka 50 cm) dhe lajmërohet.
+- **Fleta:** A2 vertikale (A1 kur nuk nxë).
+  - Sipër: plani 1:50 dhe prerjet e betonit 1:50.
+  - Poshtë: prerjet e armimit a-a dhe b-b 1:25, me U-në dhe gjatësoret e shpalosura në shkallë; në krah tabelat dhe skicat.
 
 ## Pilotat dhe kokat mbi pilota (K-TH, me `VKSOLETE`)
 

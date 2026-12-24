@@ -171,21 +171,14 @@ public static class PdfExport
             L(d.A + n * Math.Sign(d.Off) * 0.8, d.DA + n * ext);
             L(d.B + n * Math.Sign(d.Off) * 0.8, d.DB + n * ext);
             L(d.DA - u * 1.2, d.DB + u * 1.2);
-            var m = (d.DA + d.DB) / 2;
-            if (d.Shift != 0)
-            {
-                m += u * d.Shift;
-                var end = d.Shift > 0 ? d.DB : d.DA;
-                L(end, m + u * Math.Sign(d.Shift) * TextMetrics.Width(d.Value, d.TextH) / 2);
-            }
+            if (d.Leader is { } ld) L(ld.A, ld.B);
             Black(0.35);
             var tick = (u + n).Unit * 1.0;
             L(d.DA - tick, d.DA + tick);
             L(d.DB - tick, d.DB + tick);
             double ang = Math.Atan2(u.Y, u.X);
             if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
-            var up = new P2(-Math.Sin(ang), Math.Cos(ang));
-            Text(new Text(m + up * 0.6, d.TextH, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), Layers.Get(Layers.Dim));
+            Text(new Text(d.TextBase, d.TextH, d.Value, Layers.Dim, HA.Center, VA.Bottom, ang), Layers.Get(Layers.Dim));
         }
 
         public void Text(Text t, Layers.Def layer)

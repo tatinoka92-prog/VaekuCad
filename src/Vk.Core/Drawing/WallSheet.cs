@@ -1291,8 +1291,7 @@ public static partial class WallSheet
                 }
                 if (st.SlabDepth > 0) chain.Add(st.Z1 - st.SlabDepth);
                 chain.Add(st.Z1);
-                for (int m = 0; m + 1 < chain.Count; m++)
-                    d.Add(new Dim(new P2(xR, Y(chain[m + 1])), new P2(xR, Y(chain[m])), 0, es, Layers.Dim));
+                d.DimRow(Enumerable.Range(0, chain.Count - 1).Select(m => new Dim(new P2(xR, Y(chain[m + 1])), new P2(xR, Y(chain[m])), 0, es, Layers.Dim)).ToList());
                 d.L(new P2(xHc, y0), new P2(xHc, y1), Layers.Thin);
                 foreach (var zz in hz) d.L(new P2(xHc, Y(zz)), new P2(xHc + 1.4, Y(zz)), Layers.Thin);
                 foreach (var (ra, rb, rs) in runs)
@@ -1353,8 +1352,7 @@ public static partial class WallSheet
             var zs = new List<double>();
             foreach (var z in drawn.SelectMany(q => new[] { q.Lo, q.Hi }).OrderBy(z => z))
                 if (zs.Count == 0 || z - zs[^1] > 25) zs.Add(z);
-            for (int j = 0; j + 1 < zs.Count; j++)
-                d.Add(new Dim(new P2(xc, Y(zs[j + 1])), new P2(xc, Y(zs[j])), 0, es, Layers.Dim));
+            d.DimRow(Enumerable.Range(0, zs.Count - 1).Select(j => new Dim(new P2(xc, Y(zs[j + 1])), new P2(xc, Y(zs[j])), 0, es, Layers.Dim)).ToList());
             foreach (var z in zs)
             {
                 var near = drawn.Where(q => Math.Abs(q.Lo - z) <= 25 || Math.Abs(q.Hi - z) <= 25).ToList();
@@ -1672,13 +1670,7 @@ public static partial class WallSheet
         var o = ext.Min;
         P2 M(P2 q) => (q - o) * k;
         var d = new Drawing("vendndodhja");
-        foreach (var g in p.Grids)
-        {
-            var a = M(g.A); var b = M(g.B); var u = (b - a).Unit;
-            d.L(a - u * 2, b + u * 2, Layers.Grid);
-            d.GridBubble(a - u * (2 + 2.6), g.Name, 2.6);
-            d.GridBubble(b + u * (2 + 2.6), g.Name, 2.6);
-        }
+        d.GridAxes(p.Grids, M);
         foreach (var c in p.Of(Cat.Column).Where(c => c.P1.Z <= res.Stacks.Select(s => s.Base.Z0).DefaultIfEmpty(0).Min() + 200))
         {
             var q = M(c.P1.XY); double h = Math.Max(c.B * k / 2, 0.5), w = Math.Max(c.H * k / 2, 0.5);
@@ -1705,7 +1697,7 @@ public static partial class WallSheet
             if (!hb.IsEmpty)
             {
                 // vendi i parë rreth grupit ku emri nuk bie mbi një mur, kolonë ose aks tjetër
-                var solid = d.Items.Where(q => q.Layer == Layers.Concrete || q.Layer == Layers.Highlight)
+                var solid = d.Items.Where(q => q.Layer == Layers.Concrete || q.Layer == Layers.Highlight || q is Text)
                                    .Select(q => { var b = Box.Empty; q.Extend(ref b); return b; }).ToList();
                 double tw = TextMetrics.Width(group, 2.0, true) + 1.6;
                 var corners = res.Stacks.Where(mark.Contains).SelectMany(s => s.Outline(s.Base)).Select(M).ToList();

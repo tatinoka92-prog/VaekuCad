@@ -699,8 +699,9 @@ public static partial class WallSheet
             double uj = fromStart ? ua + r.WallJointSpacing : ub - r.WallJointSpacing;
             double xj = X(uj);
             d.L(new P2(xj, yBot), new P2(xj, yTop), Layers.Grid);
-            d.T(new P2(xj - 1, (yBot + yTop) / 2), 1.6, $"fugë vertikale betonimi me shirit ujëndalës, çdo ≤ {Num.F(r.WallJointSpacing / 1000, "0.0")} m",
-                Layers.Text, HA.Center, VA.Bottom, Math.PI / 2);
+            string js = $"fugë vertikale betonimi me shirit ujëndalës, çdo ≤ {Num.F(r.WallJointSpacing / 1000, "0.0")} m";
+            double jw = TextMetrics.Width(js, 1.6);
+            d.T(new P2(xj - 1, Math.Max((yBot + yTop) / 2, yk + 3.4 + jw / 2)), 1.6, js, Layers.Text, HA.Center, VA.Bottom, Math.PI / 2);
             d.Add(new Dim(new P2(X(fromStart ? ua : ub), yTop + 3), new P2(xj, yTop + 3), 0, es, Layers.Dim));
         }
         foreach (var (yv, el, nm) in levels)
@@ -852,8 +853,11 @@ public static partial class WallSheet
         {
             var wst = w.Storeys.First(q => q.Z0 <= zc && q.Z1 >= zc);
             double uc = w.Local(C).X;
-            double um = uc + Math.Sign((win.U0 + win.U1) / 2 - uc) * (reach - 250);
-            d.Add(new Dim(M(w.At(um, wst.Off - wst.T / 2)), M(w.At(um, wst.Off + wst.T / 2)), 0, sc, Layers.Dim));
+            // jashtë skajit të prerë, që të mos presë etiketat e shufrave
+            double sg = Math.Sign((win.U0 + win.U1) / 2 - uc), um = uc + sg * reach;
+            var da = M(w.At(um, wst.Off - wst.T / 2)); var db = M(w.At(um, wst.Off + wst.T / 2));
+            var outw = M(w.At(um + sg * 100, wst.Off)) - M(w.At(um, wst.Off));
+            d.Add(new Dim(da, db, 6 * Math.Sign((db - da).Unit.Perp.Dot(outw)), sc, Layers.Dim));
         }
         // etiketat: nga brenda qoshes
         var inner = (s.Mid - C).Unit + (o.Mid - C).Unit;

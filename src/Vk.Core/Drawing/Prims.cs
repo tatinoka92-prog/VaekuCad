@@ -65,8 +65,33 @@ public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, str
 {
     /// <summary>Zhvendosja e tekstit përgjatë vijës së kuotës (mm letre) kur teksti nuk hyn ndërmjet shenjave.</summary>
     public double Shift { get; init; }
+    /// <summary>Teksti një rresht më lart mbi vijën e kuotës (mm letre): te segmentet fare të shkurtra pranë njëri-tjetrit.</summary>
+    public double Lift { get; init; }
     /// <summary>Lartësia e shkrimit të kuotës (mm letre).</summary>
     public double TextH { get; init; } = 1.8;
+    /// <summary>Mesi i vijës bazë të tekstit.</summary>
+    public P2 TextBase => (DA + DB) / 2 + (B - A).Unit * Shift + Up * (0.6 + Lift);
+    /// <summary>Kutia që zë teksti i kuotës (teksti i pjerrët: kutia që e përfshin).</summary>
+    public Box TextBox
+    {
+        get
+        {
+            var u = (B - A).Unit * (TextMetrics.Width(Value, TextH) / 2); var t = TextBase; var h = Up * TextH;
+            var b = Box.Empty; b.Add(t - u); b.Add(t + u); b.Add(t - u + h); b.Add(t + u + h);
+            return b;
+        }
+    }
+    /// <summary>Vija ndihmëse e tekstit jashtë vendit të tij: anash deri te fundi i tekstit, ose lart nga mesi i segmentit.</summary>
+    public (P2 A, P2 B)? Leader
+    {
+        get
+        {
+            var u = (B - A).Unit; var m = (DA + DB) / 2;
+            if (Lift > 0) return (m, m + u * Shift + Up * (0.6 + Lift - 0.3));
+            if (Shift != 0) return (Shift > 0 ? DB : DA, m + u * (Shift + Math.Sign(Shift) * TextMetrics.Width(Value, TextH) / 2));
+            return null;
+        }
+    }
     public override Prim Move(P2 d) => this with { A = A + d, B = B + d };
     public P2 N => (B - A).Unit.Perp;
     public P2 DA => A + N * Off;
@@ -80,6 +105,7 @@ public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, str
         b.Add(DA + N * ext); b.Add(DB + N * ext); b.Add(DA + Up * 3.5); b.Add(DB + Up * 3.5);
         var u = (B - A).Unit; var m = (DA + DB) / 2 + u * Shift; double w = TextMetrics.Width(Value, TextH) / 2;
         b.Add(m + u * w); b.Add(m - u * w);
+        if (Lift > 0) { var t = TextBox; b.Add(t.Min); b.Add(t.Max); }
     }
     /// <summary>Drejtimi "lart" i tekstit të kuotës: lexohet nga poshtë ose nga e djathta.</summary>
     public P2 Up
@@ -303,6 +329,62 @@ public sealed class Drawing
         L(at + new P2(0, -1.0), at + new P2(w, -1.0), Layers.Title);
         L(at + new P2(0, -1.6), at + new P2(w, -1.6), Layers.Thin);
         if (scale.Length > 0) Add(new Text(at + new P2(w + 3, 0), h * 0.7, scale, Layers.Text));
+    }
+
+    /// <summary>
+    /// Zinxhir kuotash në të njëjtën vijë. Teksti që nuk hyn ndërmjet shenjave del anash; kur aty ka tekst tjetër ("45 | 5 | 30"):
+    /// në anën tjetër, përndryshe një rresht më lart mbi segmentin e vet.
+    /// </summary>
+    public void DimRow(IReadOnlyList<Dim> dims)
+    {
+        if (dims.Count == 0) return;
+        var u = (dims[0].B - dims[0].A).Unit;
+        // vendet maten përgjatë zinxhirit (mm letre), në rritje sipas drejtimit të kuotave
+        var o = dims.OrderBy(q => ((q.DA + q.DB) / 2).Dot(u)).ToList(); int n = o.Count;
+        var len = o.Select(q => (q.B - q.A).Len).ToList(); var tw = o.Select(q => TextMetrics.Width(q.Value, q.TextH)).ToList(); var mid = o.Select(q => ((q.DA + q.DB) / 2).Dot(u)).ToList();
+        var place = new (double Shift, int Row)[n];
+        var rows = new[] { new List<(double A, double B)>(), new List<(double A, double B)>() };
+        bool Free(int i, double shift, int row) => rows[row].All(q => mid[i] + shift + tw[i] / 2 + 0.35 < q.A || mid[i] + shift - tw[i] / 2 - 0.35 > q.B);
+        void Put(int i, double shift, int row) { rows[row].Add((mid[i] + shift - tw[i] / 2, mid[i] + shift + tw[i] / 2)); place[i] = (shift, row); }
+        var narrow = Enumerable.Range(0, n).Where(i => len[i] < tw[i] + 0.8).ToList();
+        foreach (var i in Enumerable.Range(0, n).Except(narrow)) Put(i, 0, 0);
+        foreach (var i in narrow.OrderByDescending(i => len[i]))
+        {
+            bool nextWide = i + 1 < n && len[i + 1] > tw[i + 1] + tw[i] + 2;
+            int dir = i == 0 ? -1 : i == n - 1 ? 1 : nextWide ? 1 : -1;
+            double side = len[i] / 2 + tw[i] / 2 + 0.9;
+            var tries = new List<(double, int)> { (dir * side, 0), (-dir * side, 0) };
+            if (len[i] >= tw[i] + 0.1) tries.Add((0, 0));      // hyn ndërmjet shenjave, pa hapësirë anash
+            tries.Add((0, 1));
+            foreach (var q in new[] { 0.7, 1.2, 1.8, 2.5 }) { tries.Add((dir * tw[i] * q, 1)); tries.Add((-dir * tw[i] * q, 1)); }
+            var (sh, row) = tries.FirstOrDefault(q => Free(i, q.Item1, q.Item2), tries[0]);
+            Put(i, sh, row);
+        }
+        for (int i = 0; i < n; i++) Add(o[i] with { Shift = place[i].Shift, Lift = place[i].Row == 0 ? 0 : o[i].TextH + 0.7 });
+    }
+
+    /// <summary>
+    /// Akset e një plani të vogël (vendndodhja) me rrathët në të dy skajet. Ku rrathët bien njëri mbi tjetrin – akset rrezore te
+    /// qendra – mbetet rrethi i skajit të lirë; akset shumë të dendura marrin rreth një po, një jo.
+    /// </summary>
+    public void GridAxes(IEnumerable<Grid> grids, Func<P2, P2> map, double r = 2.6, double gap = 2)
+    {
+        var ends = new List<(P2 At, string Name, int G)>();
+        int i = 0;
+        foreach (var g in grids)
+        {
+            var a = map(g.A); var b = map(g.B); var u = (b - a).Unit;
+            L(a - u * gap, b + u * gap, Layers.Grid);
+            ends.Add((a - u * (gap + r), g.Name, i)); ends.Add((b + u * (gap + r), g.Name, i)); i++;
+        }
+        bool Hit(P2 x, P2 y) => (x - y).Len < 2 * r + 0.2;
+        var crowd = ends.Select(e => ends.Any(o => o.G != e.G && Hit(o.At, e.At))).ToList();
+        var kept = new List<P2>();
+        for (int j = 0; j < ends.Count; j++)
+        {
+            if (crowd[j] && (!crowd[j ^ 1] || kept.Any(q => Hit(q, ends[j].At)))) continue;
+            kept.Add(ends[j].At); GridBubble(ends[j].At, ends[j].Name, r);
+        }
     }
 
     /// <summary>Rrethi i aksit me emrin (bubble).</summary>

@@ -697,7 +697,7 @@ public sealed class Commands
             foreach (var t in f.Types.Where(t => t.Rep.Fail))
                 Ed.WriteMessage($"\n  [NUK KALON] {f.Name} {t.Mark}: {string.Join("; ", t.Rep.Checks.Where(l => !l.Ok).Select(l => l.Name + " → " + l.Fix))}");
         foreach (var w in floors.SelectMany(f => f.Panels.SelectMany(x => x.Warnings)).Distinct().Take(6)) Ed.WriteMessage("\n  Kujdes: " + w);
-        Ed.WriteMessage("\n  Ndryshimet: VKEDITO dhe kliko soletën me traveta në planin K-SP (shtesa poshtë, monkonat, rrjeta).\n");
+        Ed.WriteMessage("\n  Ndryshimet: VKEDITO dhe kliko soletën me traveta në planin K-SP (shtesa poshtë, monkonat, stafat, rrjeta).\n");
         Flush();
         VkLog.Write("HAPI", null, "VKTRAVETA mbaroi");
         ZoomToSheet(sheets[0].Code);
