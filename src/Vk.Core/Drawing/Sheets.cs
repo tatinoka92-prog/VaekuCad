@@ -38,6 +38,8 @@ public sealed class Sheet
     /// </summary>
     public string Key { get => key ?? Title; set => key = value; }
     string? key;
+    /// <summary>Çelësi i formatit dhe shkallës me dorë kur fleta e ka të vetin (prerjet e shkallës në lartësi); null = marka e elementit.</summary>
+    public string? OptKey { get; set; }
     /// <summary>
     /// Markat e elementeve që vizatohen në fletë (kolona: K1; kafazi/grupi i mureve: të gjitha muret e tij; bazamenti: BAZAMENTI):
     /// "Design" vetëm për disa elemente vizaton fletët ku bëjnë pjesë.

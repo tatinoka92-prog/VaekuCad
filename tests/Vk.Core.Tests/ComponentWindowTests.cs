@@ -132,10 +132,10 @@ public class ComponentWindowTests
         var pick = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { items[0].Mark.ToLowerInvariant() };
         Assert.Single(cols, s => s.OwnedBy(pick));
         var walls = Pipeline.WallSheets(p, R, new List<string>(), 1);
-        var witems = Components.List(p, R, Components.Walls);
+        var witems = new[] { Components.Walls, Components.Cores, Components.BasementWalls }.SelectMany(k => Components.List(p, R, k)).ToList();
         // çdo mur i listës ka të paktën një fletë; bazamenti fletën tip
         foreach (var it in witems.Where(i => i.Status != Status.NoRebar))
-            Assert.Contains(walls, s => s.OwnedBy(new HashSet<string> { it.Mark }));
+            Assert.Contains(walls, s => s.OwnedBy(new HashSet<string> { it.Owner }));
         // një mur i kafazit vizaton gjithë kafazin
         if (witems.FirstOrDefault(i => i.Group.StartsWith("KAFAZI")) is { } core)
         {
@@ -204,17 +204,26 @@ public class ComponentWindowTests
     {
         var p = Detailed(Demo.Walls());
         var log = new List<string>();
-        var items = Components.List(p, R, Components.Walls, Pipeline.Check(p, R, log));
-        Assert.Contains(items, i => i.Group.StartsWith("KAFAZI"));
-        Assert.Contains(items, i => i.Mark == Components.Basement);
+        var checks = Pipeline.Check(p, R, log);
+        // Urimi: "dritare për secilën": muret, kafazi dhe bazamenti ndahen, dhe asnjë mur nuk humbet
+        var plain = Components.List(p, R, Components.Walls, checks);
+        var items = Components.List(p, R, Components.Cores, checks);
+        var base0 = Components.List(p, R, Components.BasementWalls, checks);
+        Assert.All(items, i => Assert.StartsWith("KAFAZI", i.Group));
+        Assert.DoesNotContain(plain, i => i.Group.StartsWith("KAFAZI") || i.Owner == Components.Basement);
+        Assert.NotEmpty(base0);
+        Assert.All(base0, i => Assert.Equal(Components.Basement, i.Owner));
+        var pool = Vk.Core.Rules.PoolDesign.PoolWallIds(p);
+        var got = plain.Concat(items).Concat(base0).SelectMany(i => i.Ids).ToHashSet();
+        Assert.All(p.Of(Cat.Wall).Where(e => !pool.Contains(e.Id)), e => Assert.Contains(e.Id, got));
         var all = Pipeline.WallSheets(p, R, log, 1);
         var core = items.First(i => i.Group.StartsWith("KAFAZI"));
-        var mine = Components.Sheets(p, R, Components.Walls, core.ElementId, null, log);
+        var mine = Components.Sheets(p, R, Components.Cores, core.ElementId, null, log);
         Assert.NotEmpty(mine);
         Assert.All(mine, s => Assert.Contains(all, x => x.Title == s.Title));
         // fleta e pamjes së murit ka çelësin e markës së tij
         Assert.Contains(mine, s => s.Key == core.Mark);
-        var bs = Components.Sheets(p, R, Components.Walls, items.First(i => i.Mark == Components.Basement).ElementId, null, log);
+        var bs = Components.Sheets(p, R, Components.BasementWalls, base0[0].ElementId, null, log);
         Assert.Equal(Components.BasementKey, Assert.Single(bs).Key);
         Assert.Contains("pamja", mine.First(s => s.Key == core.Mark).Content.BlockBoxes().Keys);
     }

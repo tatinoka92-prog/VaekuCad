@@ -923,7 +923,7 @@ public static class StairHeight
     // ==================================================================================================================
 
     /// <summary>Fleta e prerjeve në lartësi për një shkallë (vertikale: A3V → A2 → A1V → A0V; 1:50, në ndërtesat shumë të larta 1:100).</summary>
-    public static Sheet? Sheet(VkProject p, Urim r, StairTower tw, List<StairCaseDesign> cases, IReadOnlyList<string> armRefs, List<string> log)
+    public static Sheet? Sheet(VkProject p, Urim r, StairTower tw, List<StairCaseDesign> cases, IReadOnlyList<string> armRefs, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var warn = new List<string>();
@@ -942,7 +942,11 @@ public static class StairHeight
             for (int i = 0; i < fl.Count && i < sc.Flights.Count; i++) bars[fl[i].Id] = (sc.Flights[i], fl[i]);
         }
         string? refTxt = armRefs.Count > 0 ? string.Join(", ", armRefs) : null;
-        foreach (var scale in new[] { 50, 100 })
+        // zgjedhja me dorë e kësaj flete ka çelësin e vet (jo të fletëve të armimit të shkallës)
+        string own = HeightKey(tw.Mark);
+        var pk = (opt ?? SheetOptions.Auto).For(own);
+        var scales = pk.View is int vs ? new[] { vs } : new[] { 50, 100 };
+        foreach (var scale in scales)
         {
             var sa = Section(p, m, tw, A, "A", scale, bars, refTxt);
             var sb = Section(p, m, tw, B, "B", scale, bars, refTxt, flightDims: false);
@@ -957,32 +961,37 @@ public static class StairHeight
                 new List<Drawing> { sa.D, sb.D, PileSheet.Beside(Gap * 1.5, key, table) },
             };
             var notes = Notes(p, tw, refTxt);
-            foreach (var f in scale == 50 ? Formats.VER : new[] { Formats.A0V })
+            foreach (var f in pk.Format is { } ff ? new[] { ff } : scale == 50 || pk.View is not null ? Formats.VER : new[] { Formats.A0V })
                 foreach (var items in layouts)
                 {
                     var content = PileSheet.Shelf(f, items);
                     if (content is null || !TitleBlock.NotesFit(f, notes)) continue;
                     return Done(f, content);
                 }
-            if (scale == 100)
-                return Done(Formats.A0V, PileSheet.Shelf(Formats.A0V, layouts[0], force: true)!, "A0 vertikal: nuk nxë.");
+            if (scale == scales[^1])
+                return Done(pk.Format ?? Formats.A0V, PileSheet.Shelf(pk.Format ?? Formats.A0V, layouts[0], force: true)!,
+                            pk.Any ? $"Zgjedhja me dorë ({pk.Text}) nuk e nxë përmbajtjen – zgjidh një format më të madh, shkallë më të vogël ose Auto." : "A0 vertikal: nuk nxë.");
 
             Sheet Done(SheetFormat f, Drawing content, string? extra = null)
             {
                 var sh = new Sheet
                 {
                     Format = f, Content = content, Scales = $"1:{scale}, 1:{ks}",
-                    Title = $"SHKALLA {tw.Mark} – PRERJET NË LARTËSI",
+                    Title = $"SHKALLA {tw.Mark} – PRERJET NË LARTËSI", Key = own, OptKey = own, Owners = { tw.Mark },
                 };
                 sh.Notes.AddRange(notes);
                 foreach (var w in warn.Concat(Warnings(tw))) sh.Warnings.Add(w);
                 if (extra is not null) sh.Warnings.Add(extra);
                 if (sa.CutCount == 0 || sb.CutCount == 0) sh.Warnings.Add("Një nga prerjet nuk pret asnjë element.");
+                opt?.Apply(sh);
                 return sh;
             }
         }
         return null;
     }
+
+    /// <summary>Çelësi i fletës së prerjeve në lartësi për zgjedhjet me dorë: "SHK1 – prerjet".</summary>
+    public static string HeightKey(string mark) => mark + " – prerjet";
 
     static IEnumerable<string> Warnings(StairTower tw) =>
         tw.Forms.Where(f => f != StairForm.Monolit).Select(f => $"{tw.Mark} – {StairForms.Name(f)}: armimi nuk llogaritet automatikisht (detaj i veçantë).");

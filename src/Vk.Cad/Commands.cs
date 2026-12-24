@@ -50,6 +50,24 @@ public sealed class VkPlugin : IExtensionApplication
         {
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             if (doc is null) return Task.FromResult("Nuk ka vizatim të hapur në AutoCAD.");
+            var k = ComponentKinds.Get(kind);
+            if (kind != Components.Columns && !k.Sheets.Contains(SheetKinds.Walls))
+            {
+                // trarët, soletat, themeli, shkallët, rampa, pishina: fletët e dritares vizatohen direkt
+                var done = new List<string>(); var errs = new List<string>();
+                lock (Session.Gate)
+                    foreach (var sk in k.Sheets)
+                        foreach (var pack in Session.PacksOf(sk, marks?.ToHashSet(StringComparer.OrdinalIgnoreCase), new List<string>(), (code, ex) => VkLog.Write("fleta " + code, ex)))
+                        {
+                            errs.AddRange(pack.Errors);
+                            if (pack.Sheets.Count == 0) continue;
+                            Commands.DrawPack(pack, layouts);
+                            if (done.Count == 0) Commands.ZoomToSheet(pack.Sheets[0].Code);
+                            done.AddRange(pack.Sheets.Select(x => x.Code));
+                        }
+                return Task.FromResult(done.Count == 0 ? "Asnjë fletë për t'u vizatuar. " + string.Join("; ", errs.Take(3))
+                    : $"U vizatuan {done.Count} fletë ({done[0]}{(done.Count > 1 ? " … " + done[^1] : "")})." + (errs.Count > 0 ? $" Kujdes, {errs.Count} nuk dolën: {string.Join("; ", errs.Take(3))}" : ""));
+            }
             string cmd = kind == Components.Columns ? "VKKOLONACAD" : "VKMURCAD";
             string list = marks is null ? "" : string.Join(",", marks);
             doc.SendStringToExecute($"{cmd} {(layouts ? "Po" : "Jo")} {list}\n", true, false, true);
@@ -330,7 +348,12 @@ public sealed class Commands
     void OpenWindow(string kind)
     {
         if (!EnsureProject()) return;
-        if (kind == Components.Walls && !Session.Project!.Of(Cat.Wall).Any()) { Ed.WriteMessage("\nMuret: asnjë mur në projekt.\n"); return; }
+        // projekt vetëm me kafaz ose vetëm me mure bazamenti: hapet skeda që ka elemente
+        if (kind == Components.Walls)
+        {
+            if (!Session.Project!.Of(Cat.Wall).Any()) { Ed.WriteMessage("\nMuret: asnjë mur në projekt.\n"); return; }
+            kind = new[] { Components.Walls, Components.Cores, Components.BasementWalls }.FirstOrDefault(k => ComponentKinds.Get(k).Has(Session.Project!)) ?? kind;
+        }
         var w = ComponentWindow.Show(kind);
         Ed.WriteMessage(w is null ? "\nDritarja nuk u hap: ngarko më parë projektin (VKIMPORT / VKMIDAS).\n"
             : $"\nDritarja e armimit – {Components.Title(kind)}: majtas lista, në mes fleta, djathtas paneli. " +

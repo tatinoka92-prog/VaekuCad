@@ -243,6 +243,7 @@ public static class StairDesign
                            .GroupBy(e => (Mark: e.Mark.Length > 0 ? e.Mark : "SHK1", Form: Vk.Core.Analysis.StairForms.Of(e))))
             log?.Add($"Shkalla {g.Key.Mark} ({Vk.Core.Analysis.StairForms.Name(g.Key.Form)}): {Unsupported(g.Key.Form)} Vizatohen prerjet në lartësi; armimi nuk llogaritet automatikisht.");
         flights = flights.Where(f => f.Form == Vk.Core.Analysis.StairForm.Monolit).ToList();
+        var told = new HashSet<string>();
         var cases = new List<StairCaseDesign>();
         var levels = p.Levels.OrderBy(l => l.Elev).ToList();
         foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level)).OrderBy(g => g.Key.Mark).ThenBy(g => g.Min(f => f.Z0)))
@@ -269,7 +270,7 @@ public static class StairDesign
             foreach (var f in sc.Flights) foreach (var w in f.Warnings) if (!sc.Warnings.Contains(w)) sc.Warnings.Add(w);
             sc.Key = Signature(sc);
             // zgjedhja e pluginit (redaktori)
-            if (sc.Flights.Count > 0 && !p.Chosen.ContainsKey($"{Kind}:{Key(sc.Mark)}"))
+            if (sc.Flights.Count > 0 && told.Add(sc.Mark))   // kati i parë i shkallës
             {
                 var f0 = sc.Flights[0];
                 p.Chosen[$"{Kind}:{Key(sc.Mark)}"] = new Dictionary<string, string>

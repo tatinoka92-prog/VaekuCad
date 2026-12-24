@@ -2004,11 +2004,15 @@ public static class PlanSheet
     /// <summary>Korniza e përbashkët e të gjitha kateve në shkallën <paramref name="sc"/>.</summary>
     public static Frame CommonFrame(VkProject p, IReadOnlyList<Floor> fls, int sc, Urim r, PlanNotes? notes = null)
     {
+        // dy kalime mbi të gjitha katet; brenda kalimit katet janë të pavarura dhe maten paralelisht
+        var own1 = new Frame[fls.Count]; var own2 = new Frame[fls.Count];
+        Parallel.For(0, fls.Count, i => { View(p, fls[i], sc, r, null, out var own, notes: notes); own1[i] = own; });
         var cb = Box.Empty; double over = 0;
-        foreach (var f in fls) { View(p, f, sc, r, null, out var own, notes: notes); cb.Add(own.Cb); }
+        foreach (var own in own1) cb.Add(own.Cb);
         // tejkalimi mbi rreshtin e kutive matet me kornizën e përbashkët (një kat me pak elementë nuk e zgjat kornizën)
         var fr = new Frame(cb, 0);
-        foreach (var f in fls) { View(p, f, sc, r, fr, out var own, notes: notes); over = Math.Max(over, own.Over); }
+        Parallel.For(0, fls.Count, i => { View(p, fls[i], sc, r, fr, out var own, notes: notes); own2[i] = own; });
+        foreach (var own in own2) over = Math.Max(over, own.Over);
         return new Frame(cb, over);
     }
 

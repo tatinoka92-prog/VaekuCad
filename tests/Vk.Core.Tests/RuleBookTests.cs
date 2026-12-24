@@ -145,7 +145,9 @@ public class RuleBookTests
         output.WriteLine("pa asnjë kontroll në demo: " + string.Join("; ", never));
         output.WriteLine("kontrolle pa rregull: " + string.Join("; ", set.Where(n => !RuleBook.All.Any(x => (x.In is null || x.In == n.Cat) && x.Checks.Any(n.Name.StartsWith))).Select(n => $"{n.Cat} {n.Name}").Distinct().Where(n => !n.Contains("MIDAS"))));
         // këto dalin vetëm kur ka gabim, kur mungon hekuri, ose me forcat e MIDAS-it: kontrollohet që emri ekziston te Checker
-        var rare = new[] { "RK-22 \"Hollësia\"", "RP-06 \"Brezat\"", "RB-02 \"Paralajmërime\"", "RK-27 \"Përkulja biaksiale\"", "RK-27 \"Seksioni mjafton\"", "RK-27 \"As nga MIDAS\"", "RK-02 \"Hekuri gjatësor\"", "RT-02 \"Hekuri gjatësor\"" };
+        var rare = new[] { "RK-22 \"Hollësia\"", "RP-06 \"Brezat\"", "RB-02 \"Paralajmërime\"", "RK-27 \"Përkulja biaksiale\"", "RK-27 \"Seksioni mjafton\"", "RK-27 \"As nga MIDAS\"", "RK-02 \"Hekuri gjatësor\"", "RT-02 \"Hekuri gjatësor\"",
+            // soletat dhe radierin pa hekur nga Revit-i i armon programi; "mungon" del vetëm kur soleta nuk projektohet dot
+            "RS-01 \"Rrjeta e poshtme\"", "RB-07 \"Rrjeta e poshtme\"" };
         Assert.Empty(never.Except(rare));
     }
 

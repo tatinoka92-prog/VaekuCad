@@ -85,13 +85,16 @@ public static class Checker
             foreach (var b in p.Of(Cat.Beam).Where(b => !lines.Any(l => l.Elements.Contains(b)) && (ids is null || ids.Contains(b.Id)))) res.Add(Beam(p, b, r));
         }
         bool In(Element e) => ids is null || ids.Contains(e.Id);
+        static bool AutoPit(Element e) => e.Rebar.Count == 0 && e.Outline.Count >= 3 && e.Cat is Cat.Slab or Cat.Foundation && Drawing.PlanSheet.KindOf(e) == Drawing.SlabKind.Pit;
         // muret dhe fundi i pishinës pa armim nga Revit i armon PoolDesign: një rresht "Pishina P1"
         var poolWalls = p.Elements.Any(e => PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0) ? PoolDesign.PoolWallIds(p) : new HashSet<string>();
         if (Want(Cat.Wall)) foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0))) res.Add(Wall(p, w, r));
         if (Want(Cat.Slab))
         {
             // rampat e projektuara nga pluginu (RampDesign) kontrollohen me rregullat e tyre
-            foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !((RampDesign.IsRamp(e) || PoolDesign.IsPoolSlab(e) || JoistDesign.IsJoistSlab(e)) && e.Rebar.Count == 0))) res.Add(Panel(p, e, r, false));
+            foreach (var e in p.Of(Cat.Slab).Where(e => In(e) && !((RampDesign.IsRamp(e) || PoolDesign.IsPoolSlab(e) || JoistDesign.IsJoistSlab(e)) && e.Rebar.Count == 0) && !SlabChecks.Designed(e) && !AutoPit(e))) res.Add(Panel(p, e, r, false));
+            // soletat pa hekur nga Revit-i i armon programi: kontrollohet armimi i projektuar
+            res.AddRange(SlabChecks.Run(p, r, e => e.Cat == Cat.Slab, ids));
             // soletat me traveta (dhe panelet bosh që plani i quan traveta) i projekton JoistDesign: një rresht për çdo tip brinje
             res.AddRange(Joists(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             if (p.Elements.Any(e => RampDesign.IsRamp(e) && e.Rebar.Count == 0))
@@ -101,8 +104,11 @@ public static class Checker
         }
         if (Want(Cat.Foundation))
         {
-            foreach (var e in p.Of(Cat.Foundation).Where(e => In(e) && !PileDesign.IsPile(e) && !PileDesign.IsCap(e) && !Footings.IsPad(e) && !Footings.IsStrip(e)))
+            foreach (var e in p.Of(Cat.Foundation).Where(e => In(e) && !PileDesign.IsPile(e) && !PileDesign.IsCap(e) && !Footings.IsPad(e) && !Footings.IsStrip(e)
+                                                             && !SlabChecks.Designed(e) && !AutoPit(e)))
                 res.Add(Panel(p, e, r, true));
+            res.AddRange(SlabChecks.Run(p, r, e => e.Cat == Cat.Foundation, ids));
+            if (p.Elements.Any(AutoPit)) res.AddRange(SlabChecks.Pits(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             if (p.Elements.Any(PileDesign.IsPile)) res.AddRange(Piles(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
             res.AddRange(FootingChecks(p, r, pads.Concat(strips)).Where(c => ids is null || c.Ids.Any(ids.Contains)));
         }
@@ -1484,7 +1490,7 @@ public static class Checker
 
     // =============================================================== soletat dhe themelet
 
-    static ElementCheck Panel(VkProject p, Element e, Urim r, bool foundation)
+    internal static ElementCheck Panel(VkProject p, Element e, Urim r, bool foundation)
     {
         double zt = e.Outline.Count > 0 ? e.Outline[0].Z : e.P1.Z;
         var box = Box.Empty; foreach (var q in e.Outline) box.Add(q.XY);

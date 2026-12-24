@@ -13,20 +13,25 @@ public static class PoolSheet
 {
     const double Gap = PileSheet.Gap;
 
-    public static List<Sheet> All(VkProject p, Urim r, List<PoolCase> cases, Func<string> next, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, List<PoolCase> cases, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
-        var res = cases.SelectMany(pc => PileSheet.Pack(new List<PoolCase> { pc }, part => Content(p, r, part[0]), next)).Select(x => x.Sheet).ToList();
-        foreach (var sh in res) foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        var res = cases.SelectMany(pc => PileSheet.Pack(new List<PoolCase> { pc }, (part, pk) => Content(p, r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-PI", x.Mark))).Select(x => x.Sheet).ToList();
+        foreach (var sh in res)
+        {
+            opt?.Apply(sh);
+            foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        }
         return res;
     }
 
-    static PileSheet.Content Content(VkProject p, Urim r, PoolCase pc)
+    static PileSheet.Content Content(VkProject p, Urim r, PoolCase pc, SheetPick pk)
     {
+        int ss = pk.View ?? 25, sp = pk.Detail ?? 50, sx = pk.Section ?? 10;
         var items = new List<Drawing>
         {
-            PileSheet.Beside(Gap * 1.5, Section(pc, r, true, 25), Section(pc, r, false, 25)),
-            PileSheet.Beside(Gap, Plan(pc, 50), Corner(pc, r, 10), Joint(pc, r, 10)),
+            PileSheet.Beside(Gap * 1.5, Section(pc, r, true, ss), Section(pc, r, false, ss)),
+            PileSheet.Beside(Gap, Plan(pc, sp), Corner(pc, r, sx), Joint(pc, r, sx)),
         };
         var sch = PileSheet.Schedule(pc.Bars.Select(b => (b, 1)));
         string tt = $"TABELA E HEKURIT – PISHINA {pc.Mark}";
@@ -34,7 +39,7 @@ public static class PoolSheet
         if (sch.Rows.Count > 10) { int half = (sch.Rows.Count + 1) / 2; t2.Add(Blocks.BarTable(sch, tt, "pish.", 0, half)); t2.Add(Blocks.BarTable(sch, tt + " (vazhdim)", "pish.", half)); }
         else t2.Add(Blocks.BarTable(sch, tt, "pish."));
         items.Add(PileSheet.Beside(Gap * 1.5, t2.ToArray()));
-        return new PileSheet.Content(items, Notes(p, r, pc), $"PISHINA {pc.Mark} – ARMIMI", "1:25, 1:50, 1:10", pc.Warnings.ToList());
+        return new PileSheet.Content(items, Notes(p, r, pc), $"PISHINA {pc.Mark} – ARMIMI", $"1:{ss}, 1:{sp}, 1:{sx}", pc.Warnings.ToList()) { Key = pc.Mark, Owners = { pc.Mark } };
     }
 
     // ==================================================================================================================

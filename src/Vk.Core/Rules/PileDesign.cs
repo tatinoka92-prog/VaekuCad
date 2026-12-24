@@ -23,6 +23,10 @@ public sealed record CagePiece(double Top, double Bot, int N, double Foot)
 /// </summary>
 public sealed class PileDesign
 {
+    /// <summary>Lloji te redaktori dhe vlerat me dorë ("pilotë:id").</summary>
+    public const string Kind = "pilotë";
+    /// <summary>A u vendos ndonjë vlerë me dorë.</summary>
+    public bool Manual { get; set; }
     public string Mark { get; set; } = "PL1";
     public List<string> Ids { get; } = new();
     public int Same => Ids.Count;
@@ -179,7 +183,8 @@ public sealed class PileDesign
             pd.AsMidas = e.Req?.AsLong ?? 0;
             if (f is null) pd.Warnings.Add($"Pilota {e.Id}: pa kokë ose radier sipër – shufrat dalin lbd mbi kokë.");
             else if (e.P2.Z < capTop - capH - 1) pd.Warnings.Add($"Pilota {e.Id}: koka {Num.Level(e.P2.Z)} nën fundin e kokës {Num.Level(capTop - capH)}.");
-            Design(pd, r, e.Req?.AsShear ?? 0);
+            Design(pd, r, e.Req?.AsShear ?? 0, p.Manual.Get(Kind, e.Id));
+            p.Chosen[$"{Kind}:{e.Id}"] = pd.Values();
             one.Add(pd);
         }
 
@@ -230,7 +235,15 @@ public sealed class PileDesign
     /// <summary>EC2 2.3.4.2(2): diametri i projektimit i pilotave të derdhura pa këmishë.</summary>
     public static double DesignDiameter(double d) => d < 400 ? d - 20 : d <= 1000 ? 0.95 * d : d - 50;
 
-    static void Design(PileDesign pd, Urim r, double asShear)
+    /// <summary>Vlerat e zgjedhura, në formën që shkruhet te paneli.</summary>
+    public Dictionary<string, string> Values() => new()
+    {
+        ["gjatësoret"] = $"{NHead}Ø{Dia:0}",
+        ["poshtë"] = $"{NLow}",
+        ["spiralja"] = $"Ø{DSp:0}/{Num.Cm5(SCr)}/{Num.Cm5(S)}",
+    };
+
+    static void Design(PileDesign pd, Urim r, double asShear, IReadOnlyDictionary<string, string> man)
     {
         double D = pd.D, c = pd.Cover, fyd = r.Fyd;
         double ac = Math.PI * D * D / 4;
@@ -263,12 +276,32 @@ public sealed class PileDesign
             pd.Warnings.Add($"As = {pd.AsHead:0} mm² nuk nxë në një rresht me hapin e lirë ≥ {clearMin:0} mm: {n}Ø{dia:0} (rrit D).");
             pd.Fail = true;
         }
+        // me dorë: Ø dhe numri i gjatësoreve, Ø e spirales (kontrolli tregon nëse mjaftojnë)
+        var mSp = ManualValues.Stirrups(man, "spiralja");
+        if (mSp is { } ms0) { pd.DSp = ms0.Dia; pd.Manual = true; }
+        if (ManualValues.Bars(man, "gjatësoret") is { } mb)
+        {
+            dia = mb.D; n = Math.Max(3, mb.N); pd.Manual = true; pd.Fail = false; pd.Warnings.RemoveAll(w => w.Contains("nuk nxë në një rresht"));
+            if (mSp is null) pd.DSp = Math.Max(dsp0, SpiralFor(dia));
+        }
+        if (pd.Manual)
+        {
+            double clr = Math.PI * (D - 2 * c - 2 * pd.DSp - dia) / n - dia;
+            if (n * Urim.Area(dia) < pd.AsHead - 1) { pd.Fail = true; pd.Warnings.Add($"Gjatësoret me dorë {n}Ø{dia:0} = {n * Urim.Area(dia):0} mm² < As = {pd.AsHead:0} mm²."); }
+            if (clr < clearMin - 1) { pd.Fail = true; pd.Warnings.Add($"Hapi i lirë i gjatësoreve {clr:0} mm < {clearMin:0} mm: betoni nuk kalon."); }
+            if (clr > r.PileClearMax + 1) pd.Warnings.Add($"Hapi i lirë i gjatësoreve {clr:0} mm > {r.PileClearMax:0} mm.");
+        }
         pd.Dia = dia; pd.NHead = n;
         double dbcF = D - 2 * c - 2 * pd.DSp - dia;
         // poshtë zonës së kokës: gjysma e shufrave kur mjafton (≥ 6, As, hapi i lirë ≤ 200)
         int half = n / 2;
         pd.NLow = n % 2 == 0 && half >= r.PileMinBars && half * Urim.Area(dia) >= pd.AsLow - 1e-6
                   && Math.PI * dbcF / half - dia <= r.PileClearMax ? half : n;
+        if (ManualValues.Int(man, "poshtë") is { } ml && ml > 0)
+        {
+            pd.NLow = Math.Min(ml, n); pd.Manual = true;
+            if (pd.NLow * Urim.Area(dia) < pd.AsLow - 1) { pd.Fail = true; pd.Warnings.Add($"Poshtë zonës së kokës {pd.NLow}Ø{dia:0} = {pd.NLow * Urim.Area(dia):0} mm² < As = {pd.AsLow:0} mm²."); }
+        }
         pd.HeadZone = Math.Min(pd.L, Num.Up(r.PileHeadZone * D, 50));
         if (pd.NLow == n) pd.HeadZone = pd.L;
 
@@ -325,6 +358,13 @@ public sealed class PileDesign
             // Asw/s i spirales: dy degë për prerje
             double need = asShear, have = 2 * Urim.Area(pd.DSp) * 1000 / pd.S;
             if (have < need) pd.S = Math.Max(pd.SCr, Num.Down(2 * Urim.Area(pd.DSp) * 1000 / need, 25));
+        }
+        if (mSp is { } msp)
+        {
+            double sc0 = pd.SCr, s0 = pd.S;
+            pd.SCr = msp.SCrit; pd.S = msp.SNormal;
+            if (pd.SCr > sc0 + 1) { pd.Fail = true; pd.Warnings.Add($"Spiralja në zonën kritike /{Num.Cm5(pd.SCr)} cm > {Num.Cm5(sc0)} cm (EC8-1 5.8.4)."); }
+            if (pd.S > s0 + 1) { pd.Fail = true; pd.Warnings.Add($"Spiralja jashtë zonës kritike /{Num.Cm5(pd.S)} cm > {Num.Cm5(s0)} cm."); }
         }
 
         // ---- unazat ngurtësuese dhe distancuesit
@@ -448,6 +488,9 @@ public sealed class CapBand
 /// </summary>
 public sealed class CapDesign
 {
+    /// <summary>Lloji te redaktori dhe vlerat me dorë ("kokë:id").</summary>
+    public const string Kind = "kokë";
+    public bool Manual { get; set; }
     public string Mark { get; set; } = "KK1";
     public List<string> Ids { get; } = new();
     public int Same => Ids.Count;
@@ -575,7 +618,8 @@ public sealed class CapDesign
             P2 cl = cw.Count > 0 ? L(new P2(cw.Sum(c => c.Req!.NEd * c.P1.X) / nCol, cw.Sum(c => c.Req!.NEd * c.P1.Y) / nCol))
                   : cd.Columns.Count > 0 ? Geo.Centroid(cd.Columns.SelectMany(q => q).ToList()) : new P2(0, 0);
             cd.C = cl;
-            Design(cd, r, under, nCol + g);
+            Design(cd, r, under, nCol + g, p.Manual.Get(Kind, f.Id));
+            p.Chosen[$"{Kind}:{f.Id}"] = cd.Values();
             if (nCol <= 0 && under.All(x => (x.Req?.NEd ?? 0) <= 0))
                 cd.Warnings.Add("Pa N te kolonat sipër dhe pa reaksione nga MIDAS: tërheqëset dolën minimale – jep NEd.");
             if (aboveW.Count > 0) cd.Warnings.Add($"Muret {string.Join(", ", aboveW.Select(w => w.Mark).Distinct())} mbi kokë: pa N, reaksionet vetëm nga kolonat.");
@@ -607,7 +651,19 @@ public sealed class CapDesign
         return new() { a - n, b - n, b + n, a + n };
     }
 
-    static void Design(CapDesign cd, Urim r, List<Element> piles, double pTot)
+    /// <summary>Vlerat e zgjedhura, në formën që shkruhet te paneli.</summary>
+    public Dictionary<string, string> Values()
+    {
+        var v = new Dictionary<string, string>
+        {
+            ["rrjeta"] = $"Ø{MeshDia:0}/{Num.Cm5(MeshS)}",
+            ["kurora"] = $"Ø{SideDia:0}/{Num.Cm5(SideS)}",
+        };
+        foreach (var g in Bands.GroupBy(b => b.Kind)) v["brezi " + g.Key] = $"{g.First().N}Ø{g.First().Dia:0}";
+        return v;
+    }
+
+    static void Design(CapDesign cd, Urim r, List<Element> piles, double pTot, IReadOnlyDictionary<string, string> man)
     {
         int n = cd.Piles.Count;
         double fyd = r.Fyd, fck = r.Fck, fcd = r.Fcd;
@@ -711,13 +767,15 @@ public sealed class CapDesign
         // ---- shufrat e brezave: gjerësia maksimale 1.5D (jo më shumë se brezi paralel fqinj dhe skaji)
         cd.MeshDia = r.CapMeshDia; cd.MeshS = r.CapMeshSpacing;
         cd.SideDia = r.CapSideDia; cd.SideS = r.CapSideSpacing;
+        if (ManualValues.Mesh(man, "rrjeta") is { } mm) { cd.MeshDia = mm.D; cd.MeshS = mm.S; cd.Manual = true; }
+        if (ManualValues.Mesh(man, "kurora") is { } mk) { cd.SideDia = mk.D; cd.SideS = mk.S; cd.Manual = true; }
         foreach (var b in cd.Bands)
         {
             double w = r.CapBandWidth * D;
             foreach (var o in cd.Bands.Where(o => o != b && Math.Abs(o.Dir.Cross(b.Dir)) < 0.05))
                 w = Math.Min(w, 0.8 * Math.Abs((o.Through - b.Through).Cross(b.Dir)));
             double edge = Math.Min(Side(cd.Outline, b.Through, b.Dir, 1), Side(cd.Outline, b.Through, b.Dir, -1));
-            b.WMax = Math.Max(2 * 75, Math.Min(w, 2 * (edge - cd.Cover - r.CapSideDia - 20)));
+            b.WMax = Math.Max(2 * 75, Math.Min(w, 2 * (edge - cd.Cover - cd.SideDia - 20)));
             b.AsReq = b.T * 1000 / fyd;
         }
         bool Select(CapBand b)
@@ -777,7 +835,36 @@ public sealed class CapDesign
                 b.Width = (b.N - 1) * b.S;
             }
         }
-        foreach (var b in cd.Bands.Where(b => b.Dia >= r.CapDia.Max() && b.S < Math.Max(75, 2.5 * b.Dia) + 1))
+        // brezat me dorë: numri dhe Ø për të gjithë brezat e drejtimit; krahasohen me As e nevojshme
+        foreach (var g in cd.Bands.GroupBy(b => b.Kind))
+        {
+            if (ManualValues.Bars(man, "brezi " + g.Key) is not { } mb) continue;
+            cd.Manual = true;
+            foreach (var b in g)
+            {
+                double need = b.T * 1000 / fyd;
+                b.Dia = mb.D; b.N = Math.Max(2, mb.N);
+                b.S = Math.Max(Math.Max(75, 2.5 * b.Dia), Math.Min(150, Num.Down((b.WMax - b.Dia) / Math.Max(1, b.N - 1), 25)));
+                b.Width = (b.N - 1) * b.S;
+                if (b.N * Urim.Area(b.Dia) < need - 1) { cd.Fail = true; cd.Warnings.Add($"Brezi {g.Key} me dorë {b.N}Ø{b.Dia:0} = {b.N * Urim.Area(b.Dia):0} mm² < As = {need:0} mm² (T = {b.T:0} kN)."); break; }
+                if (b.Width + b.Dia > b.WMax + 1) { cd.Fail = true; cd.Warnings.Add($"Brezi {g.Key}: {b.N}Ø{b.Dia:0} nuk nxë në {Num.Cm(b.WMax)} cm."); break; }
+            }
+        }
+        if (cd.Manual)
+        {
+            // As,min e prerjes me vlerat përfundimtare
+            foreach (var (kind, dir) in new[] { ("u", new P2(1, 0)), ("v", new P2(0, 1)) })
+            {
+                var bbI = Geo.BoundsOf(Inset(cd.Outline, cd.Cover));
+                double asMin = Eurocode.AsMinFlexure(kind == "u" ? bbI.H : bbI.W, cd.D, fck, r.Fyk);
+                double have = MeshRows(cd, dir, r).Count(m => m.Bottom) * Urim.Area(cd.MeshDia) + cd.Bands.Where(b => Math.Abs(b.Dir.Dot(dir)) > 0.7).Sum(b => b.N * Urim.Area(b.Dia));
+                cd.Checks.RemoveAll(x => x.StartsWith($"Drejtimi {kind}:")); cd.Warnings.RemoveAll(x => x.StartsWith($"Drejtimi {kind}:"));
+                bool ok = have >= asMin - 1;
+                cd.Checks.Add($"Drejtimi {kind}: As poshtë = {have:0} mm² {(ok ? "≥" : "<")} As,min = {asMin:0} mm² (EC2 9.2.1.1).");
+                if (!ok) { cd.Fail = true; cd.Warnings.Add($"Drejtimi {kind}: As {have:0} < As,min {asMin:0} mm² – shto brezat ose rrjetën."); }
+            }
+        }
+        foreach (var b in cd.Bands.Where(b => !cd.Manual && b.Dia >= r.CapDia.Max() && b.S < Math.Max(75, 2.5 * b.Dia) + 1))
         {
             cd.Warnings.Add($"Brezi {b.Kind}: {b.N}Ø{b.Dia:0} nuk nxë në {Num.Cm(b.WMax)} cm – dy shtresa ose rrit h.");
             cd.Fail = true;
@@ -799,7 +886,7 @@ public sealed class CapDesign
     public static List<MeshRow> MeshRows(CapDesign cd, P2 dir, Urim r)
     {
         var res = new List<MeshRow>();
-        var inner = Inset(cd.Outline, cd.Cover + r.CapSideDia);
+        var inner = Inset(cd.Outline, cd.Cover + cd.SideDia);
         var perp = dir.Perp;
         double dm = cd.MeshDia > 0 ? cd.MeshDia : r.CapMeshDia, sm = cd.MeshS > 0 ? cd.MeshSpacing(dir) : r.CapMeshSpacing;
         var off = inner.Select(q => q.Dot(perp)).ToList();
@@ -910,7 +997,7 @@ public sealed class CapDesign
         double c = cd.Cover, cb = cd.CoverBot, dm = cd.MeshDia;
         // krahët e U: nga shtresa e poshtme te e sipërmja (e njëjta formë sipër e poshtë, e zhvendosur një Ø)
         double leg = Num.Down(cd.H - cb - c - 2 * dm, 10);
-        var inner = Inset(cd.Outline, c + r.CapSideDia);
+        var inner = Inset(cd.Outline, c + cd.SideDia);
         // ---- rrjeta poshtë/sipër: U në të dy drejtimet
         foreach (var (kind, dir) in new[] { ("u", new P2(1, 0)), ("v", new P2(0, 1)) })
         {
@@ -949,12 +1036,12 @@ public sealed class CapDesign
             cd.Bars.Add(pb);
         }
         // ---- kurorat anësore: stafa horizontale të mbyllura rreth kokës
-        var ring = Inset(cd.Outline, c + r.CapSideDia / 2);
+        var ring = Inset(cd.Outline, c + cd.SideDia / 2);
         double per = Geo.Perimeter(ring);
-        double hook = r.StirrupHook(r.CapSideDia);
+        double hook = r.StirrupHook(cd.SideDia);
         cd.Bars.Add(new PitBar
         {
-            Name = "kurorë", Shape = "stafe", Role = BarRole.Stirrup, Dia = r.CapSideDia, Spacing = cd.SideS, Count = cd.SideN,
+            Name = "kurorë", Shape = "stafe", Role = BarRole.Stirrup, Dia = cd.SideDia, Spacing = cd.SideS, Count = cd.SideN,
             Length = Num.Up(per + 2 * hook, 50), Sketch = ring.ToList(), Text = Num.Cm(per), Note = "kurorë anësore",
         });
     }

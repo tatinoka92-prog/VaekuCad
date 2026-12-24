@@ -15,26 +15,34 @@ public static class JoistSheet
 {
     const double Gap = PileSheet.Gap;
 
-    public static List<Sheet> All(VkProject p, Urim r, List<JoistFloor> floors, Func<string> next, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, List<JoistFloor> floors, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
-        var res = floors.SelectMany(jf => PileSheet.Pack(new List<JoistFloor> { jf }, part => Content(p, r, part[0]), next)).Select(x => x.Sheet).ToList();
-        foreach (var sh in res) foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        var res = floors.SelectMany(jf => PileSheet.Pack(new List<JoistFloor> { jf }, (part, pk) => Content(p, r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-ST", Owner(x)))).Select(x => x.Sheet).ToList();
+        foreach (var sh in res)
+        {
+            opt?.Apply(sh);
+            foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        }
         return res;
     }
 
-    static PileSheet.Content Content(VkProject p, Urim r, JoistFloor jf)
+    /// <summary>Çelësi i fletës K-ST: "TRAVETAT KATI 1 ÷ KATI 5".</summary>
+    public static string Owner(JoistFloor jf) => "TRAVETAT " + jf.Name;
+
+    static PileSheet.Content Content(VkProject p, Urim r, JoistFloor jf, SheetPick pk)
     {
+        int sr = pk.View ?? 20, sd = pk.Section ?? 10;
         var items = new List<Drawing>();
         // një prerje tip për çdo lloj travetash (brinja, blloku, shtresa, mbushja)
         var specs = Specs(jf);
         var row1 = specs.Select((rep, q) => TipSection(p, rep, jf.Panels.Where(x => x.Spec == rep.Spec).ToList(), 5, q + 1)).ToList();
-        if (jf.Panels.Any(x => x.Dirs.Any(d => d.DistRibs > 0))) row1.Add(DistDetail(p, r, jf, 10));
-        if (jf.Panels.Any(x => x.Cross)) row1.Add(CrossDetail(p, r, jf, 10));
+        if (jf.Panels.Any(x => x.Dirs.Any(d => d.DistRibs > 0))) row1.Add(DistDetail(p, r, jf, sd));
+        if (jf.Panels.Any(x => x.Cross)) row1.Add(CrossDetail(p, r, jf, sd));
         items.Add(PileSheet.Beside(Gap * 1.5, row1.ToArray()));
         foreach (var t in jf.Types)
             foreach (var dr in t.Rep.Dirs)
-                items.Add(RibSection(p, r, jf, t, dr, 20));
+                items.Add(RibSection(p, r, jf, t, dr, sr));
         var sch = PileSheet.Schedule(jf.Bars.Select(b => (b, jf.Same)));
         string tt = $"TABELA E HEKURIT – {jf.Name}";
         var tables = new List<Drawing> { PileSheet.Stack(Gap, TypeTable(jf), Blocks.SummaryTable(sch)) };
@@ -45,7 +53,7 @@ public static class JoistSheet
         var warn = jf.Panels.SelectMany(x => x.Warnings.Select(w => $"{x.Type}: {w}")).Distinct().ToList();
         foreach (var pn in jf.Panels.Where(x => x.Fail))
             warn.Add($"{pn.Type}: nuk kalon – {string.Join("; ", pn.Checks.Where(c => !c.Ok).Select(c => $"{c.Name} {c.Value} ({c.Limit}) → {c.Fix}"))}");
-        return new PileSheet.Content(items, Notes(p, r, jf), $"SOLETA ME TRAVETA – {jf.Name} – DETAJET E ARMIMIT", "1:10, 1:20, 1:100", warn);
+        return new PileSheet.Content(items, Notes(p, r, jf), $"SOLETA ME TRAVETA – {jf.Name} – DETAJET E ARMIMIT", sr == 20 && sd == 10 ? "1:10, 1:20, 1:100" : $"1:{sr}, 1:{sd}, 1:100", warn) { Key = Owner(jf), Owners = { Owner(jf) } };
     }
 
     static string Zm(double mm) => Num.F(mm / 10, "0.#");
@@ -77,7 +85,7 @@ public static class JoistSheet
     {
         var r = rep.R;
         double k = 1.0 / scale, i = rep.I, bw = rep.Bw, h = rep.H, hb = rep.Hb, s = rep.Top, c = p.Info.CoverSlab;
-        var d = new Drawing(nr == 1 ? "prerja tip" : $"prerja tip {nr}") { Tag = $"{JoistDesign.Kind}:{rep.S.Id}@{scale}" };
+        var d = new Drawing(nr == 1 ? "prerja tip" : $"prerja tip {nr}") { Tag = $"{JoistDesign.Kind}:{rep.Key}@{scale}" };
         P2 M(double x, double z) => new(x * k, z * k);
         double x0 = -bw / 2 - 250, x1 = i + bw / 2 + 250;
         var ribs = new[] { 0.0, i };
@@ -250,7 +258,7 @@ public static class JoistSheet
         var pn = t.Rep; r = pn.R;
         double k = 1.0 / scale, h = pn.H, hb = pn.Hb, ln = dr.Ln, c = p.Info.CoverSlab, stub = 500, keep = 1400;
         string w = pn.Cross ? (Math.Abs(dr.W.X) > 0.5 ? " – X" : " – Y") : "";
-        var d = new Drawing("brinja " + t.Mark + w) { Tag = $"{JoistDesign.Kind}:{pn.S.Id}@{scale}" };
+        var d = new Drawing("brinja " + t.Mark + w) { Tag = $"{JoistDesign.Kind}:{pn.Key}@{scale}" };
         double xL = -dr.T[0] - (dr.Ends[0] == JoistEnd.Cont ? stub : 0), xR = ln + dr.T[1] + (dr.Ends[1] == JoistEnd.Cont ? stub : 0);
         bool brk = ln > 2 * keep + 700;
         double cutA = keep, cutB = ln - keep, shift = brk ? cutB - cutA - 120 : 0;

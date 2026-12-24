@@ -234,15 +234,20 @@ public static class SlabDesign
 
     public static bool Designable(SlabKind k) => k is SlabKind.Solid or SlabKind.Other or SlabKind.Raft or SlabKind.Pool or SlabKind.Ramp;
 
-    public static List<SlabFloorDesign> Run(VkProject p, Urim r, List<string>? log = null)
+    /// <param name="want">Vetëm këto plane (kontrolli i disa elementeve); null = të gjitha.</param>
+    public static List<SlabFloorDesign> Run(VkProject p, Urim r, List<string>? log = null, Func<PlanSheet.Floor, bool>? want = null)
     {
         r = r.For(p.Info);
         var res = new List<SlabFloorDesign>();
-        foreach (var fl in PlanSheet.Floors(p, r))
+        var fls = PlanSheet.Floors(p, r).Where(fl => fl.Slabs.Any(s => Designable(s.Kind)) && (want is null || want(fl))).ToList();
+        var fds = new SlabFloorDesign[fls.Count];
+        // katet janë të pavarura nga njëri-tjetri: projektohen paralelisht (gjurmimi i do me radhë)
+        if (Trace is not null)
+            for (int i = 0; i < fls.Count; i++) { Trace.Add("== " + PlanSheet.ViewTitle(fls[i])); fds[i] = Floor(p, fls[i], r); }
+        else Parallel.For(0, fls.Count, i => fds[i] = Floor(p, fls[i], r));
+        foreach (var fd in fds)
         {
-            if (!fl.Slabs.Any(s => Designable(s.Kind))) continue;
-            Trace?.Add("== " + PlanSheet.ViewTitle(fl));
-            var fd = Floor(p, fl, r);
+            var fl = fd.Fl;
             if (fd.Sets.Count == 0) continue;
             res.Add(fd);
             log?.Add($"Soletat {PlanSheet.ViewTitle(fl).Replace("PLANI I STRUKTURAVE ", "").Replace("PLANI I THEMELEVE ", "")}: " +
@@ -640,7 +645,7 @@ public static class SlabDesign
                     ch.TryAdd("poshtë " + ax, $"Ø{pd.Bot[j].D:0}/{Num.F(pd.Bot[j].S / 10, "0.#")}");
                     ch.TryAdd("sipër " + ax, $"Ø{pd.Top[j].D:0}/{Num.F(pd.Top[j].S / 10, "0.#")}");
                 }
-            p.Chosen[Kind + ":" + g.Key] = ch;
+            lock (p.Chosen) p.Chosen[Kind + ":" + g.Key] = ch;
         }
 
         // ---- 2. shufrat e rrjetave: rreshta me hap s nëpër panel, nga mbështetja në mbështetje ----

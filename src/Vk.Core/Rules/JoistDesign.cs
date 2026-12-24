@@ -60,6 +60,12 @@ public sealed class JoistPanel
 {
     public int Index { get; init; }
     public PlanSheet.SlabEl S { get; init; } = null!;
+    /// <summary>Numri i panelit brenda soletës ("" kur soleta ka vetëm një panel): trarët e ndajnë një soletë në disa panele.</summary>
+    public string Part { get; set; } = "";
+    /// <summary>Çelësi i ndryshimeve me dorë dhe shenja në fletë: soleta, ose soleta|numri i panelit.</summary>
+    public string Key => Part.Length == 0 ? S.Id : S.Id + "|" + Part;
+    /// <summary>I njëjti panel te katet që ndajnë fletën (KATI 1 dhe KATI 2 ÷ 3): ndryshimi me dorë shkon edhe atje.</summary>
+    public List<string> Twins { get; } = new();
     public Box Box { get; init; }
     public bool Cross { get; init; }
     public double I { get; init; }
@@ -138,6 +144,11 @@ public static class JoistDesign
             string name = fl.Levels.Count > 1 ? $"{fl.Levels[0].Name} ÷ {fl.Levels[^1].Name}" : fl.Levels.FirstOrDefault()?.Name ?? Num.Level(fl.Z);
             var jf = new JoistFloor { Fl = fl, Name = name, Same = Math.Max(1, fl.Levels.Count) };
             for (int i = 0; i < pns.Count; i++) jf.Panels.Add(Geometry(p, r.WithJoist(pns[i].S.Joist), fl, obstacles, pns[i], i));
+            foreach (var g in jf.Panels.GroupBy(x => x.S.Id).Where(g => g.Count() > 1))
+            {
+                int nr = 0;
+                foreach (var pn in g.OrderBy(x => -Math.Round(x.Box.Center.Y / 100)).ThenBy(x => x.Box.Center.X)) pn.Part = (++nr).ToString();
+            }
             // fqinjët
             foreach (var pn in jf.Panels)
                 foreach (var dr in pn.Dirs)
@@ -171,7 +182,7 @@ public static class JoistDesign
             {
                 var d0 = pn.Dirs[0];
                 var top = pn.Dirs.SelectMany(d => d.Top).Where(t => t.N > 0).OrderByDescending(t => t.N * Urim.Area(t.D)).FirstOrDefault();
-                p.Chosen[$"{Kind}:{pn.S.Id}"] = new Dictionary<string, string>
+                p.Chosen[$"{Kind}:{pn.Key}"] = new Dictionary<string, string>
                 {
                     ["poshtë"] = d0.NBot > 0 ? $"{d0.NBot}Ø{d0.DiaBot}" : "",
                     ["sipër"] = top.N > 0 ? $"{top.N}Ø{top.D}" : "",
@@ -193,6 +204,9 @@ public static class JoistDesign
             bool run = idx.All(i => i >= 0) && idx.Zip(idx.Skip(1), (a, b) => b - a).All(dd => dd == 1);
             string name = run && lv.Count > 1 ? $"{lv[0].Name} ÷ {lv[^1].Name}" : string.Join(", ", g.Select(x => x.Name));
             var jf = new JoistFloor { Fl = first.Fl, Name = name, Same = g.Sum(x => x.Same) };
+            foreach (var o in g.Skip(1))
+                for (int i = 0; i < first.Panels.Count && i < o.Panels.Count; i++)
+                    if (first.Panels.FirstOrDefault(x => (x.Box.Center - o.Panels[i].Box.Center).Len < 20) is { } same) same.Twins.Add(o.Panels[i].Key);
             jf.Panels.AddRange(first.Panels); jf.Types.AddRange(first.Types); jf.Bars.AddRange(first.Bars);
             merged.Add(jf);
         }
@@ -295,7 +309,8 @@ public static class JoistDesign
         if (r.JoistBrick) pn.G1 += r.JoistBrickG * pn.Hb / 1000 * (pn.Cross ? Math.Pow((i - bw) / i, 2) : (i - bw) / i);
         pn.PEd = 1.35 * (pn.G1 + r.SlabG2) + 1.5 * r.SlabQ;
         double qr = pn.PEd * i / 1000;
-        var man = p.Manual.Get(Kind, pn.S.Id);
+        var man = p.Manual.Get(Kind, pn.Key);
+        if (man.Count == 0 && pn.Part.Length > 0) man = p.Manual.Get(Kind, pn.S.Id);   // ndryshimi për gjithë soletën
         if (pn.Cross)
         {
             var (dx, dy) = (pn.Dirs[0], pn.Dirs[1]);

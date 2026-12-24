@@ -133,13 +133,12 @@ public static class PoolDesign
             if (pc is null) continue;
             Design(p, r, pc);
             res.Add(pc);
-            if (!p.Chosen.ContainsKey($"{Kind}:{pc.Id}"))
-                p.Chosen[$"{Kind}:{pc.Id}"] = new Dictionary<string, string>
-                {
-                    ["vertikale ujë"] = $"Ø{pc.DiaVW:0}/{Num.Cm5(pc.SVW)}", ["vertikale dhé"] = $"Ø{pc.DiaVE:0}/{Num.Cm5(pc.SVE)}",
-                    ["horizontale"] = $"Ø{pc.DiaH:0}/{Num.Cm5(pc.SH)}", ["fundi poshtë"] = $"Ø{pc.DiaBB:0}/{Num.Cm5(pc.SBB)}",
-                    ["fundi sipër"] = $"Ø{pc.DiaBT:0}/{Num.Cm5(pc.SBT)}",
-                };
+            p.Chosen[$"{Kind}:{pc.Id}"] = new Dictionary<string, string>
+            {
+                ["vertikale ujë"] = $"Ø{pc.DiaVW:0}/{Num.Cm5(pc.SVW)}", ["vertikale dhé"] = $"Ø{pc.DiaVE:0}/{Num.Cm5(pc.SVE)}",
+                ["horizontale"] = $"Ø{pc.DiaH:0}/{Num.Cm5(pc.SH)}", ["fundi poshtë"] = $"Ø{pc.DiaBB:0}/{Num.Cm5(pc.SBB)}",
+                ["fundi sipër"] = $"Ø{pc.DiaBT:0}/{Num.Cm5(pc.SBT)}",
+            };
         }
         if (res.Count > 0)
             log?.Add($"Pishinat: {res.Count} ({string.Join(", ", res.Select(x => $"{x.Mark} {x.Lx / 1000:0.00}×{x.Ly / 1000:0.00} m H={Num.Cm(x.H)} cm"))}), {res.Sum(x => x.Weight):0} kg hekur.");

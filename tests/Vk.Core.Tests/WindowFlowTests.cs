@@ -83,7 +83,7 @@ public class WindowFlowTests
         });
 
         var (w, wc) = Detailed(Demo.Walls());
-        var wall = Components.List(w, R, Components.Walls, wc).First(i => i.Mark != Components.Basement && i.Status != Status.NoRebar);
+        var wall = Components.List(w, R, Components.Walls, wc).First(i => i.Status != Status.NoRebar);
         var (wb, wconc) = Components.Rebar3D(w, R, Components.Walls, wall.ElementId);
         Assert.NotEmpty(wb);
         Assert.NotEmpty(wconc);

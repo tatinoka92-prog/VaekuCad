@@ -165,23 +165,31 @@ public sealed class Rebar3DView : Border
     /// Ndërton modelin nga shufrat (m, me qendër te elementi): një rrjetë për shufrat gjatësore, një për stafat, një për
     /// betonin. Thirret në sfond; gjithçka ngrihet (Freeze) që të përdoret në dritare.
     /// </summary>
-    public static (Model3DGroup? Model, Rect3D Bounds, Rect3D Focus) Build(List<Components.Bar3D> bars, List<Components.Concrete3D> conc)
+    /// <param name="conc">Betoni si trup i vërtetë (trarë të pjerrët, soleta me vrima, shkallë, rampa …) dhe a është elementi i hapur.</param>
+    /// <param name="zoom">Te kolonat dhe muret: vetëm kati i hapur; te të tjerat pamja nis nga gjithë elementi.</param>
+    public static (Model3DGroup? Model, Rect3D Bounds, Rect3D Focus) Build(List<Components.Bar3D> bars, List<(Solid S, bool Here)> conc, bool zoom = true)
     {
         if (bars.Count == 0 && conc.Count == 0) return (null, Rect3D.Empty, Rect3D.Empty);
+        var mesh = conc.Select(c => (c.S.Mesh().Tris, c.Here)).ToList();
         // qendra në plan dhe baza e elementit
-        double cx = 0, cy = 0; int n = 0;
-        foreach (var c in conc) foreach (var q in c.Outline) { cx += q.X; cy += q.Y; n++; }
-        if (n == 0) foreach (var b in bars) { cx += b.A.X; cy += b.A.Y; n++; }
+        double cx = 0, cy = 0, z0 = double.MaxValue; int n = 0;
+        foreach (var (tris, _) in mesh) foreach (var t in tris) foreach (var q in new[] { t.A, t.B, t.C }) { cx += q.X; cy += q.Y; z0 = Math.Min(z0, q.Z); n++; }
+        if (n == 0) foreach (var b in bars) { cx += b.A.X; cy += b.A.Y; z0 = Math.Min(z0, Math.Min(b.A.Z, b.B.Z)); n++; }
         cx /= Math.Max(n, 1); cy /= Math.Max(n, 1);
-        double z0 = conc.Count > 0 ? conc.Min(c => c.Z0) : bars.Min(b => Math.Min(b.A.Z, b.B.Z));
         Point3D P(double x, double y, double z) => new((x - cx) / 1000, (y - cy) / 1000, (z - z0) / 1000);
 
         var longM = new MeshGeometry3D();
         var stirM = new MeshGeometry3D();
         foreach (var b in bars)
             Tube(b.Stirrup ? stirM : longM, P(b.A.X, b.A.Y, b.A.Z), P(b.B.X, b.B.Y, b.B.Z), Math.Max(b.Dia, 6) / 1000);
-        var concM = new MeshGeometry3D();
-        foreach (var c in conc) Prism(concM, c.Outline.Select(q => P(q.X, q.Y, 0)).ToList(), (c.Z0 - z0) / 1000, (c.Z1 - z0) / 1000);
+        // betoni përreth (soletat e tjera të katit) më i tejdukshëm se elementi i hapur
+        MeshGeometry3D concM = new(), hereM = new();
+        foreach (var (tris, here) in mesh)
+        {
+            var to = here || zoom ? hereM : concM;
+            foreach (var t in tris)
+                foreach (var q in new[] { t.A, t.B, t.C }) { to.TriangleIndices.Add(to.Positions.Count); to.Positions.Add(P(q.X, q.Y, q.Z)); }
+        }
 
         var g = new Model3DGroup();
         Material Mat(Color col, double op = 1)
@@ -193,20 +201,22 @@ public sealed class Rebar3DView : Border
             mg.Freeze();
             return mg;
         }
-        foreach (var m in new[] { longM, stirM, concM }) m.Freeze();
+        foreach (var m in new[] { longM, stirM, concM, hereM }) m.Freeze();
         if (longM.Positions.Count > 0) g.Children.Add(new GeometryModel3D(longM, Mat(Color.FromRgb(200, 30, 30))));
         if (stirM.Positions.Count > 0) g.Children.Add(new GeometryModel3D(stirM, Mat(Color.FromRgb(150, 20, 20))));
-        if (concM.Positions.Count > 0)
+        foreach (var (m, op) in new[] { (concM, 0.10), (hereM, bars.Count > 0 ? 0.22 : 0.55) })
         {
-            var mat = Mat(Color.FromRgb(170, 170, 170), 0.22);
-            g.Children.Add(new GeometryModel3D(concM, mat) { BackMaterial = mat });
+            if (m.Positions.Count == 0) continue;
+            var mat = Mat(Color.FromRgb(170, 170, 170), op);
+            g.Children.Add(new GeometryModel3D(m, mat) { BackMaterial = mat });
         }
         g.Freeze();
-        // kati i hapur në panel: kolona 7 kate e gjithë në një pamje del sa një fije
         var gb = g.Bounds;
-        var here = conc.Where(c => c.Here).ToList();
-        if (here.Count == 0 || gb.IsEmpty) return (g, gb, gb);
-        double a = (here.Min(c => c.Z0) - z0) / 1000 - 0.4, e = (here.Max(c => c.Z1) - z0) / 1000 + 0.4;
+        var open = conc.Where(c => c.Here).Select(c => c.S.ZRange).ToList();
+        if (open.Count == 0 || gb.IsEmpty) return (g, gb, gb);
+        if (!zoom) return (g, gb, hereM.Bounds);
+        // kati i hapur në panel: kolona 7 kate e gjithë në një pamje del sa një fije
+        double a = (open.Min(c => c.Z0) - z0) / 1000 - 0.4, e = (open.Max(c => c.Z1) - z0) / 1000 + 0.4;
         a = Math.Max(a, gb.Z); e = Math.Min(e, gb.Z + gb.SizeZ);
         return (g, gb, e > a ? new Rect3D(gb.X, gb.Y, a, gb.SizeX, gb.SizeY, e - a) : gb);
     }
@@ -231,27 +241,6 @@ public sealed class Rebar3DView : Border
             int k1 = (k + 1) % 4;
             m.TriangleIndices.Add(i0 + k); m.TriangleIndices.Add(i0 + k1); m.TriangleIndices.Add(i0 + 4 + k1);
             m.TriangleIndices.Add(i0 + k); m.TriangleIndices.Add(i0 + 4 + k1); m.TriangleIndices.Add(i0 + 4 + k);
-        }
-    }
-
-    /// <summary>Betoni i katit: kontura e ngritur nga z0 deri z1 (anash dhe kapakët, trekëndëzim fan – kontura konvekse ose afër).</summary>
-    static void Prism(MeshGeometry3D m, List<Point3D> outline, double z0, double z1)
-    {
-        int n = outline.Count;
-        if (n < 3) return;
-        int i0 = m.Positions.Count;
-        foreach (var q in outline) m.Positions.Add(new Point3D(q.X, q.Y, z0));
-        foreach (var q in outline) m.Positions.Add(new Point3D(q.X, q.Y, z1));
-        for (int k = 0; k < n; k++)
-        {
-            int k1 = (k + 1) % n;
-            m.TriangleIndices.Add(i0 + k); m.TriangleIndices.Add(i0 + k1); m.TriangleIndices.Add(i0 + n + k1);
-            m.TriangleIndices.Add(i0 + k); m.TriangleIndices.Add(i0 + n + k1); m.TriangleIndices.Add(i0 + n + k);
-        }
-        for (int k = 1; k < n - 1; k++)
-        {
-            m.TriangleIndices.Add(i0); m.TriangleIndices.Add(i0 + k + 1); m.TriangleIndices.Add(i0 + k);
-            m.TriangleIndices.Add(i0 + n); m.TriangleIndices.Add(i0 + n + k); m.TriangleIndices.Add(i0 + n + k + 1);
         }
     }
 }

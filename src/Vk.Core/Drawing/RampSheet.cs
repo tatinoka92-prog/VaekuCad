@@ -15,20 +15,25 @@ public static class RampSheet
 {
     const double Gap = PileSheet.Gap;
 
-    public static List<Sheet> All(VkProject p, Urim r, List<RampCase> cases, Func<string> next, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, List<RampCase> cases, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
-        var res = cases.SelectMany(rc => PileSheet.Pack(new List<RampCase> { rc }, part => Content(p, r, part[0]), next)).Select(x => x.Sheet).ToList();
-        foreach (var sh in res) foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        var res = cases.SelectMany(rc => PileSheet.Pack(new List<RampCase> { rc }, (part, pk) => Content(p, r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-RA", x.Mark))).Select(x => x.Sheet).ToList();
+        foreach (var sh in res)
+        {
+            opt?.Apply(sh);
+            foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        }
         return res;
     }
 
-    static PileSheet.Content Content(VkProject p, Urim r, RampCase rc)
+    static PileSheet.Content Content(VkProject p, Urim r, RampCase rc, SheetPick pk)
     {
+        int sl = pk.View ?? 50, sp = pk.Detail ?? 100, sx = pk.Section ?? 20;
         var items = new List<Drawing>
         {
-            PileSheet.Stack(Gap, Long(rc, r, 50, null), Plan(rc, 100)),
-            PileSheet.Beside(Gap * 1.5, Cross(rc, r, 20), Detail(rc, r, false), Detail(rc, r, true)),
+            PileSheet.Stack(Gap, Long(rc, r, sl, null), Plan(rc, sp)),
+            PileSheet.Beside(Gap * 1.5, Cross(rc, r, sx), Detail(rc, r, false, sx), Detail(rc, r, true, sx)),
         };
         var sch = PileSheet.Schedule(rc.Bars.Select(b => (b, 1)));
         string tt = $"TABELA E HEKURIT – RAMPA {rc.Mark}";
@@ -36,7 +41,7 @@ public static class RampSheet
         if (sch.Rows.Count > 10) { int half = (sch.Rows.Count + 1) / 2; t2.Add(Blocks.BarTable(sch, tt, "rampë", 0, half)); t2.Add(Blocks.BarTable(sch, tt + " (vazhdim)", "rampë", half)); }
         else t2.Add(Blocks.BarTable(sch, tt, "rampë"));
         items.Add(PileSheet.Beside(Gap * 1.5, t2.ToArray()));
-        return new PileSheet.Content(items, Notes(p, r, rc), $"RAMPA {rc.Mark} – ARMIMI", "1:50, 1:100, 1:20", rc.Warnings.ToList());
+        return new PileSheet.Content(items, Notes(p, r, rc), $"RAMPA {rc.Mark} – ARMIMI", $"1:{sl}, 1:{sp}, 1:{sx}", rc.Warnings.ToList()) { Key = rc.Mark, Owners = { rc.Mark } };
     }
 
     // ==================================================================================================================
@@ -252,9 +257,8 @@ public static class RampSheet
     };
 
     /// <summary>Detaji 1:20 i një skaji: gjuri te radieri/soleta ose skaji i lirë.</summary>
-    static Drawing Detail(RampCase rc, Urim r, bool hi)
+    static Drawing Detail(RampCase rc, Urim r, bool hi, int sc = 20)
     {
-        const int sc = 20;
         double k = 1.0 / sc;
         var end = hi ? rc.EndHi : rc.EndLo;
         (double A, double B) win = hi

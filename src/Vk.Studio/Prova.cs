@@ -37,7 +37,7 @@ static class Prova
         // një dialog i papritur e bllokon provën: pas 6 minutash shkruhet hapi ku ngeci dhe programi del
         new Thread(() =>
         {
-            Thread.Sleep(TimeSpan.FromMinutes(6));
+            Thread.Sleep(TimeSpan.FromMinutes(9));
             File.WriteAllText(Path.Combine(dir, "prova.txt"), $"{rep}GABIM: prova ngeci te hapi \"{step}\"\n", new UTF8Encoding(true));
             Environment.Exit(1);
         }) { IsBackground = true }.Start();
@@ -81,6 +81,29 @@ static class Prova
                 if (!await w.DemoCore("demoPlane")) Fail("demo demoPlane");
                 await Settle();
                 Shot(w, "04_ballina_plani");
+                // çdo skedë tjetër: lista, fleta dhe 3D, pa asnjë ndryshim të paruajtur
+                foreach (var kind in ComponentKinds.All.Where(k => k.Key is not (Components.Columns or Components.Walls) && k.Has(Session.Project!)))
+                {
+                    step = "dritarja " + kind.Key;
+                    if (ComponentWindow.Show(kind.Key) is not { } c) { Fail(step); continue; }
+                    Fix(c, 1720, 980);
+                    foreach (var seg in new[] { "Fleta", "3D" })
+                    {
+                        step = $"dritarja {kind.Key} {seg}";
+                        c.ShowSegment(seg);
+                        if (!await Until(() => c.Idle, 90)) Fail($"{step}: nuk mbaroi për 90 s");
+                        await Settle();
+                        Shot(c, $"08_{kind.Key}_{seg}");
+                    }
+                    rep.AppendLine($"{kind.Key}: {c.StatusText}");
+                    if (c.StatusText.StartsWith("GABIM")) Fail($"{kind.Key}: {c.StatusText}");
+                    await Task.Delay(800);
+                    if (c.Unsaved) Fail($"{kind.Key}: dritarja thotë \"ndryshime të paruajtura\" pa prekur asgjë");
+                }
+                step = "mbyllja e dritares së komponentëve";
+                var all = new TaskCompletionSource();
+                ComponentWindow.CloseThen(all.SetResult);
+                await all.Task;
                 await PlanSteps();
                 step = "biblioteka";
                 var lib = LibraryWindow.Show("KS-02");

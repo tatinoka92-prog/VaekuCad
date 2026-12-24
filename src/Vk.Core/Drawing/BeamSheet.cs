@@ -60,11 +60,12 @@ public static class BeamSheet
     /// shtohen në të njëjtën fletë sa kohë nxënë pa e zmadhuar atë. Trau që nuk nxë as në formatin më të madh
     /// (<see cref="Urim.BeamSheetMax"/>) vazhdon në fletën tjetër, i ndarë te një aks.
     /// </summary>
-    public static List<Sheet> All(VkProject p, Urim r, Func<string> nextCode, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, Func<string> nextCode, List<string> log, SheetOptions? opt = null, ICollection<string>? only = null)
     {
         r = r.For(p.Info);
         var lines = Beams.Lines(p);
-        var groups = Beams.Group(lines).Where(g => g.Rep.Rebar.Any(x => !BeamPart.IsStirrup(x.Part))).ToList();
+        var groups = Beams.Group(lines).Where(g => g.Rep.Rebar.Any(x => !BeamPart.IsStirrup(x.Part)) && (only is null || only.Contains(g.Mark))).ToList();
+        opt ??= SheetOptions.Auto;
         var notes = Notes(p, r);
         const string plantedNote = "Kolonat / muret mbi tra: ankerat zbresin deri te hekuri poshtë i traut, me këmbë brenda stafave (lbd); nën to stafa të dendura " +
                                    "në gjatësinë e tyre + 2h nga secila anë dhe pa mbivendosje të shufrave kryesore (EC2 8.4; EC8 5.4.3.1.2(2); EC8 4.2.3.3 parregullsi në lartësi).";
@@ -77,6 +78,9 @@ public static class BeamSheet
             // vetëm në fletët ku ka tra që mban kolonë / mur
             if (its.Any(it => it.G.Lines.Any(l => l.Planted.Count > 0))) sh.Notes.Add(plantedNote);
             if (split) sh.Notes.Add("Trau vazhdon në fletën tjetër; copat që kalojnë ndarjen numërohen në tabelën e pjesës ku bie mesi i tyre.");
+            sh.Owners.AddRange(its.Select(it => it.G.Mark).Distinct());
+            sh.Key = string.Join(", ", sh.Owners) + (its.First().Part.Of > 1 ? $" – {its.First().Part.No}" : "");
+            opt.Apply(sh);
             sheets.Add(sh);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
@@ -84,6 +88,16 @@ public static class BeamSheet
         int i = 0;
         while (i < items.Count)
         {
+            var pk = opt.For("K-B", items[i].G.Mark);
+            if (pk.Any)
+            {
+                // zgjedhja me dorë: trau në fletën e vet, me formatin dhe shkallët e dhëna
+                var own = Make(p, lines, new() { items[i] }, r, pk.Format is { } ff ? new[] { ff } : fmts, pk);
+                if (own.Warnings.Count > 0) own.Warnings.Insert(0, $"Zgjedhja me dorë ({pk.Text}) nuk e nxë përmbajtjen – zgjidh një format më të madh, shkallë më të vogël ose Auto.");
+                Add(own, new[] { items[i] });
+                i++;
+                continue;
+            }
             var sh = Make(p, lines, new() { items[i] }, r, fmts);
             if (sh.Warnings.Count > 0)
             {
@@ -93,7 +107,7 @@ public static class BeamSheet
                 continue;
             }
             int n = 1;
-            while (i + n < items.Count)
+            while (i + n < items.Count && !opt.For("K-B", items[i + n].G.Mark).Any)
             {
                 var sh2 = Make(p, lines, items.Skip(i).Take(n + 1).ToList(), r, new[] { sh.Format });
                 if (sh2.Warnings.Count > 0) break;
@@ -181,9 +195,9 @@ public static class BeamSheet
     /// (numëruar në vazhdim për gjithë fletën) dhe specifikimi i stafave; djathtas tabelat, vendndodhja në cepin poshtë djathtas.
     /// Formati më i vogël nga <paramref name="fmts"/> ku nxë gjithçka.
     /// </summary>
-    static Sheet Make(VkProject p, List<BeamLine> all, List<Item> items, Urim r, SheetFormat[] fmts)
+    static Sheet Make(VkProject p, List<BeamLine> all, List<Item> items, Urim r, SheetFormat[] fmts, SheetPick? pk = null)
     {
-        const int es = 50;
+        int es = pk?.View ?? 50, ss = pk?.Section ?? SecScale;
         var left = new List<(Drawing D, bool NewBeam)>();
         var secs = new List<Drawing>();
         var sk = new List<Drawing>();
@@ -198,8 +212,8 @@ public static class BeamSheet
             string title = $"ARMIMI I TRAUT {it.G.Mark} ({ln.Where})" + (it.Part.Of > 1 ? $" – PJESA {it.Part.No}/{it.Part.Of}" : "");
             for (int k = 0; k < it.Rows.Count; k++)
                 left.Add((Elevation(p, it.G, it.Rows[k], es, r, CutNo, k == 0 ? title : null), k == 0));
-            secs.AddRange(Sections(p, it.G, it.Part, r, CutNo));
-            sk.AddRange(StirrupSketches(it.G, it.Part, r, items.Count > 1));
+            secs.AddRange(Sections(p, it.G, it.Part, r, CutNo, ss));
+            sk.AddRange(StirrupSketches(it.G, it.Part, r, items.Count > 1, ss));
             off += nos.Count;
         }
         double secW = secs.Count > 0 ? secs.Max(s => s.Extents.W) : 0;
@@ -237,12 +251,12 @@ public static class BeamSheet
             if (midW < midMin - 0.5) why ??= "pamja e trarit nuk nxë në gjerësi";
             midW = Math.Max(midW, midMin);
             var grid = Grid(secs, midW);
-            var stir = StirrupBlock(sk, midW);
+            var stir = StirrupBlock(sk, midW, ss);
             double midH = (grid?.Extents.H ?? 0) + (stir is null ? 0 : stir.Extents.H + Gap);
             if (midH > a.H + 0.5) why ??= "prerjet nuk nxënë në lartësi";
             if (leftH > a.H + 0.5) why ??= "pamja e trarit nuk nxë në lartësi";
 
-            var content = new Drawing();
+            var content = new Drawing { Blocks = true };
             // majtas: rreshtat nga lart
             double y = a.MaxY;
             for (int k = 0; k < left.Count; k++)
@@ -271,15 +285,15 @@ public static class BeamSheet
             double cwMid = Math.Max(grid?.Extents.W ?? 0, stir?.Extents.W ?? 0);
             double xm = band0 + Math.Max(0, (band1 - band0 - cwMid) / 2);
             double ym = a.MaxY;
-            if (grid is not null) { var e = grid.Extents; content.Add(grid, new P2(xm - e.MinX, ym - e.MaxY)); ym -= e.H + Gap; }
-            if (stir is not null) { var e = stir.Extents; content.Add(stir, new P2(xm - e.MinX, ym - e.MaxY)); }
+            if (grid is not null) { var e = grid.Extents; content.AddNested(grid, new P2(xm - e.MinX, ym - e.MaxY)); ym -= e.H + Gap; }
+            if (stir is not null) { var e = stir.Extents; content.AddNested(stir, new P2(xm - e.MinX, ym - e.MaxY)); }
             content.Add(key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
 
             var sh = new Sheet
             {
                 Format = f, Content = content,
                 Title = items.Count == 1 ? $"ARMIMI I TRAUT {marks}" + (p0.Of > 1 ? $" – PJESA {p0.No}/{p0.Of}" : "") : $"ARMIMI I TRARËVE {marks}",
-                Scales = $"1:{es}, 1:{SecScale}",
+                Scales = $"1:{es}, 1:{ss}",
             };
             if (why is not null) sh.Warnings.Add($"{f.Name} 1:{es}: {why}");
             best = sh;
@@ -294,7 +308,7 @@ public static class BeamSheet
         if (secs.Count == 0) return null;
         double cw = secs.Max(s => s.Extents.W);
         int nc = Math.Max(1, Math.Min(secs.Count, (int)Math.Floor((maxW + Gap) / (cw + Gap))));
-        var d = new Drawing("prerjet");
+        var d = new Drawing("prerjet") { Blocks = true };
         double y = 0;
         for (int i = 0; i < secs.Count; i += nc)
         {
@@ -310,7 +324,7 @@ public static class BeamSheet
     }
 
     /// <summary>SPECIFIKIMI I STAFAVE (si Objekti D): skicat e stafave në shkallën e prerjeve, në rreshta brenda gjerësisë.</summary>
-    static Drawing? StirrupBlock(List<Drawing> sk, double maxW)
+    static Drawing? StirrupBlock(List<Drawing> sk, double maxW, int ss)
     {
         if (sk.Count == 0) return null;
         var d = new Drawing("stafat");
@@ -324,7 +338,7 @@ public static class BeamSheet
             rowH = Math.Max(rowH, e.H);
         }
         var de = d.Extents;
-        d.ViewTitle(new P2(de.MinX, de.MaxY + 5.0), "SPECIFIKIMI I STAFAVE", $"1:{SecScale}", 3.0);
+        d.ViewTitle(new P2(de.MinX, de.MaxY + 5.0), "SPECIFIKIMI I STAFAVE", $"1:{ss}", 3.0);
         return d;
     }
 
@@ -332,7 +346,7 @@ public static class BeamSheet
     /// Skica e çdo stafe të trarit (pozicionet e pjesës): forma me brinjët jashtë–jashtë në cm, grepat 135° me gjatësinë,
     /// "(nr) StØ8 L=…"; kur fleta ka disa trarë, sipër emri i trarit.
     /// </summary>
-    static List<Drawing> StirrupSketches(BeamGroup g, Seg part, Urim r, bool withMark)
+    static List<Drawing> StirrupSketches(BeamGroup g, Seg part, Urim r, bool withMark, int ss = SecScale)
     {
         var ln = g.Rep;
         var res = new List<Drawing>();
@@ -345,7 +359,7 @@ public static class BeamSheet
             var loop = x.Curve.Select(q => new P2(ln.VOf(q), ln.ZRel(q))).ToList();
             if (loop.Count > 1 && (loop[0] - loop[^1]).Len < 1e-6) loop.RemoveAt(loop.Count - 1);
             if (loop.Count < 3) continue;
-            var d = ColumnSheet.Sketch(ps.Nr, x, loop, r, 1.0 / SecScale);
+            var d = ColumnSheet.Sketch(ps.Nr, x, loop, r, 1.0 / ss);
             if (x.Part == BeamPart.Hanger)
             {
                 var e0 = d.Extents;
@@ -359,7 +373,7 @@ public static class BeamSheet
             res.Add(d);
         }
         // vendosja e stafave të shumëfishta (si Objekti D): stafat e një zone bashkë, secila në vendin e saj
-        double k = 1.0 / SecScale;
+        double k = 1.0 / ss;
         var seen = new HashSet<string>();
         foreach (var sp in ln.Spans.Where(part.HasSpan))
             foreach (double at in new[] { sp.Face0 + 150, sp.Mid })
@@ -1074,7 +1088,7 @@ public static class BeamSheet
     }
 
     /// <summary>Prerjet e grupit (1:20), secila me titullin "PRERJA n-n" (pa kornizë).</summary>
-    static List<Drawing> Sections(VkProject p, BeamGroup g, Seg seg, Urim r, Func<int, int> cutNo)
+    static List<Drawing> Sections(VkProject p, BeamGroup g, Seg seg, Urim r, Func<int, int> cutNo, int ss = SecScale)
     {
         var ln = g.Rep;
         var res = new List<Drawing>();
@@ -1093,11 +1107,11 @@ public static class BeamSheet
         return $"StØ{Num.F(sets[0].Dia)}/{string.Join("-", all)}";
     }
 
-    internal static Drawing Section(BeamLine ln, CutAt c, List<CutAt> same, Urim r, int no)
+    internal static Drawing Section(BeamLine ln, CutAt c, List<CutAt> same, Urim r, int no, int ss = SecScale)
     {
-        double k = 1.0 / SecScale;
+        double k = 1.0 / ss;
         var sp = c.Span;
-        var d = new Drawing($"prerja{no}") { Tag = $"tra:{sp.El.Id}@{SecScale}" };
+        var d = new Drawing($"prerja{no}") { Tag = $"tra:{sp.El.Id}@{ss}" };
         double hb = sp.B / 2 * k, H = sp.H * k;
         var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
         d.Add(new Hatch(rc, Layers.ConcreteFill));
@@ -1178,10 +1192,10 @@ public static class BeamSheet
             d.T(new P2(x - 1.4, y), TH, StirrupText(ln, sp), Layers.Text, HA.Left, VA.Middle);
         }
         // kuotat
-        d.Add(new Dim(new P2(-hb, -H), new P2(hb, -H), -4, SecScale, Layers.Dim));
-        d.Add(new Dim(new P2(-hb, 0), new P2(-hb, -H), -4, SecScale, Layers.Dim));
+        d.Add(new Dim(new P2(-hb, -H), new P2(hb, -H), -4, ss, Layers.Dim));
+        d.Add(new Dim(new P2(-hb, 0), new P2(-hb, -H), -4, ss, Layers.Dim));
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4.5), $"PRERJA {no}-{no}", $"1:{SecScale}", 3.0);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4.5), $"PRERJA {no}-{no}", $"1:{ss}", 3.0);
         return d;
     }
 

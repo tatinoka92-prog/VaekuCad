@@ -17,7 +17,7 @@ public static class FootingSheet
 {
     const double Gap = PileSheet.Gap, LabelH = 1.9;
 
-    public static List<Sheet> All(VkProject p, Urim r, List<FootingDesign> pads, List<FootingDesign> strips, Func<string> next, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, List<FootingDesign> pads, List<FootingDesign> strips, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var tieMark = new Dictionary<string, string>();
@@ -25,24 +25,29 @@ public static class FootingSheet
         Beams.Group(lines);
         foreach (var ln in lines) foreach (var e in ln.Elements) if (ln.Mark.Length > 0) tieMark[e.Id] = ln.Mark;
         var all = pads.Concat(strips).ToList();
-        var res = PileSheet.Pack(all, part => Content(p, r, part, tieMark), next).Select(x => x.Sheet).ToList();
-        foreach (var sh in res) foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        var res = PileSheet.Pack(all, (part, pk) => Content(p, r, part, tieMark, pk), next, x => (opt ?? SheetOptions.Auto).For("K-TH", x.Mark)).Select(x => x.Sheet).ToList();
+        foreach (var sh in res)
+        {
+            opt?.Apply(sh);
+            foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        }
         return res;
     }
 
-    static PileSheet.Content Content(VkProject p, Urim r, List<FootingDesign> part, Dictionary<string, string> tieMark)
+    static PileSheet.Content Content(VkProject p, Urim r, List<FootingDesign> part, Dictionary<string, string> tieMark, SheetPick pk)
     {
+        int sf = pk.Section ?? 25, st = pk.Section ?? 20;
         var blocks = new List<Drawing>();
         double aw = Formats.A2H.Area.W - 2 * Gap;
         foreach (var fd in part)
         {
-            if (fd.IsStrip) { blocks.Add(StripSection(fd, r, 20)); continue; }
+            if (fd.IsStrip) { blocks.Add(StripSection(fd, r, st)); continue; }
             bool sym = Symmetric(fd);
-            var pl = Plan(p, fd, r, 25, tieMark, sym);
+            var pl = Plan(p, fd, r, sf, tieMark, sym);
             var (va, ub) = CutLines(fd);
-            var sa = Section(fd, r, true, va, 25, tieMark, sym);
+            var sa = Section(fd, r, true, va, sf, tieMark, sym);
             if (sym) { blocks.Add(PileSheet.Beside(Gap, pl, sa)); continue; }
-            var sb = Section(fd, r, false, ub, 25, tieMark, false);
+            var sb = Section(fd, r, false, ub, sf, tieMark, false);
             var bp = pl.Extents; var ba = sa.Extents; var bbx = sb.Extents;
             // rregullimi më kompakt (sipërfaqja më e vogël) që nxë në gjerësinë e A2H
             var opts = new[] { PileSheet.Beside(Gap, pl, sa, sb), PileSheet.Beside(Gap, pl, PileSheet.Stack(Gap, sa, sb)), PileSheet.Stack(Gap, pl, PileSheet.Beside(Gap, sa, sb)) };
@@ -75,7 +80,10 @@ public static class FootingSheet
                      : strips.Count == 0 ? $"THEMELET E VEÇUARA {Range(pads)} – ARMIMI"
                      : pads.Count == 0 ? $"THEMELET SHIRIT {Range(strips)} – ARMIMI"
                      : $"THEMELET {Range(pads)}, {Range(strips)} – ARMIMI";
-        return new PileSheet.Content(items, notes, title, strips.Count == 0 ? "1:25" : pads.Count == 0 ? "1:20" : "1:25, 1:20", warns);
+        return new PileSheet.Content(items, notes, title, strips.Count == 0 ? $"1:{sf}" : pads.Count == 0 ? $"1:{st}" : sf == st ? $"1:{sf}" : $"1:{sf}, 1:{st}", warns)
+        {
+            Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(),
+        };
     }
 
     static string ColText(FootingDesign fd)
@@ -189,7 +197,7 @@ public static class FootingSheet
     /// <summary>Plani i themelit 1:25: konturi, kolona, rrjeta e poshtme, akset, trarët lidhës, kuotat dhe prerjet.</summary>
     internal static Drawing Plan(VkProject p, FootingDesign fd, Urim r, int sc, Dictionary<string, string> tieMark, bool sym)
     {
-        var d = new Drawing("plani i themelit") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
+        var d = new Drawing($"plani {fd.Mark}") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         P2 M(P2 q) => q * k;
         var o = fd.Outline.Select(M).ToList();
@@ -313,7 +321,7 @@ public static class FootingSheet
         PileSheet.Cut(d, new P2(bb.MinX - extL - 1.5, va * k), new P2(bb.MaxX + extR + 1.5, va * k), new P2(0, 1), "a");
         if (!sym) PileSheet.Cut(d, new P2(ub * k, bb.MaxY + extT + 1.5), new P2(ub * k, bb.MinY - extB - 1.5), new P2(-1, 0), "b");
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"THEMELI {fd.Mark}" + (fd.Same > 1 ? $" (×{fd.Same})" : "") + " – ARMIMI POSHTË", "SH. 1:25", 3.2);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"THEMELI {fd.Mark}" + (fd.Same > 1 ? $" (×{fd.Same})" : "") + " – ARMIMI POSHTË", $"SH. 1:{sc}", 3.2);
         d.T(new P2(e.MinX, e.MaxY + 3.5), 2.0, $"{fd.Kind}, {Num.Cm(fd.Lu)}x{Num.Cm(fd.Lv)}, h={Num.Cm(fd.H)} cm, kolona {ColText(fd)}" +
             (fd.Strap.Length > 0 ? ", me tra balancues" : ""), Layers.Text, HA.Left, VA.Bottom);
         return d;
@@ -336,7 +344,7 @@ public static class FootingSheet
     /// </summary>
     internal static Drawing Section(FootingDesign fd, Urim r, bool alongU, double at, int sc, Dictionary<string, string> tieMark, bool sym)
     {
-        var d = new Drawing("prerja e themelit") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
+        var d = new Drawing($"prerja {fd.Mark} {(alongU ? "a" : "b")}") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         var dir = alongU ? new P2(1, 0) : new P2(0, 1);
         var other = alongU ? new P2(0, 1) : new P2(1, 0);
@@ -465,14 +473,14 @@ public static class FootingSheet
         if (ts2.Count > 2) d.Add(new Dim(new P2(0, yb - 5), new P2(W, yb - 5), 0, sc, Layers.Dim));
         var e = d.Extents;
         string nmS = alongU ? "a" : "b";
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nmS}-{nmS} ({fd.Mark})" + (sym ? " = b-b" : ""), "SH. 1:25", 3.0);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nmS}-{nmS} ({fd.Mark})" + (sym ? " = b-b" : ""), $"SH. 1:{sc}", 3.0);
         return d;
     }
 
     /// <summary>Prerja tip e shiritit 1:20: betoni, betoni i varfër, muri me fitilat, U tërthore, gjatësoret, kuotat.</summary>
     internal static Drawing StripSection(FootingDesign fd, Urim r, int sc)
     {
-        var d = new Drawing("prerja e shiritit") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
+        var d = new Drawing($"prerja {fd.Mark}") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         var bb = fd.Bounds;
         double v0 = bb.MinY, v1 = bb.MaxY, zT = fd.ZTop, zB = zT - fd.H, c = fd.Cover;
@@ -534,7 +542,7 @@ public static class FootingSheet
         for (int i = 1; i < vs.Count; i++) d.Add(new Dim(M(vs[i - 1], 0) with { Y = yb }, M(vs[i], 0) with { Y = yb }, 0, sc, Layers.Dim));
         if (vs.Count > 2) d.Add(new Dim(new P2(0, yb - 5), new P2(W, yb - 5), 0, sc, Layers.Dim));
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"PRERJA TIP {fd.Mark}" + (fd.Ids.Count > 1 ? $" (×{fd.Ids.Count})" : ""), "SH. 1:20", 3.0);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"PRERJA TIP {fd.Mark}" + (fd.Ids.Count > 1 ? $" (×{fd.Ids.Count})" : ""), $"SH. 1:{sc}", 3.0);
         d.T(new P2(e.MinX, e.MaxY + 3.5), 2.0, $"shirit {Num.Cm(fd.Lv)}x{Num.Cm(fd.H)} cm, L = {Num.F(fd.Length / 1000, "0.00")} m, muri t = {Num.Cm(fd.WallT)} cm",
             Layers.Text, HA.Left, VA.Bottom);
         return d;

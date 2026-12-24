@@ -15,23 +15,28 @@ public static class StairSheet
 {
     const double Gap = PileSheet.Gap, TH = 2.0;
 
-    public static List<Sheet> All(VkProject p, Urim r, List<StairCaseDesign> cases, Func<string> next, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, List<StairCaseDesign> cases, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         // një tip shkalle në fletë (pozicionet 1.. të vetat); tipet e njëjta në disa kate janë bashkuar më parë (×n)
-        var res = cases.SelectMany(sc => PileSheet.Pack(new List<StairCaseDesign> { sc }, part => Content(p, r, part), next)).Select(x => x.Sheet).ToList();
-        foreach (var sh in res) foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        var res = cases.SelectMany(sc => PileSheet.Pack(new List<StairCaseDesign> { sc }, (part, pk) => Content(p, r, part, pk), next, x => (opt ?? SheetOptions.Auto).For("K-SH", x.Mark))).Select(x => x.Sheet).ToList();
+        foreach (var sh in res)
+        {
+            opt?.Apply(sh);
+            foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        }
         return res;
     }
 
-    static PileSheet.Content Content(VkProject p, Urim r, List<StairCaseDesign> part)
+    static PileSheet.Content Content(VkProject p, Urim r, List<StairCaseDesign> part, SheetPick pk)
     {
+        int ss = pk.View ?? 25, sp = pk.Detail ?? 50, sx = pk.Section ?? 20;
         var items = new List<Drawing>();
         // rreshti i parë: prerjet e krahëve dhe plani me prerjen tërthore; i dyti: tabelat krah njëra-tjetrës
         foreach (var sc in part)
         {
-            var row = sc.Flights.Select(fd => Section(sc, fd, 25)).ToList();
-            row.Add(PileSheet.Stack(Gap, Plan(sc, 50), Cross(sc.Flights[0], 20)));
+            var row = sc.Flights.Select(fd => Section(sc, fd, ss)).ToList();
+            row.Add(PileSheet.Stack(Gap, Plan(sc, sp), Cross(sc.Flights[0], sx)));
             items.Add(PileSheet.Beside(Gap * 1.5, row.ToArray()));
         }
         var sch = PileSheet.Schedule(part.SelectMany(sc => sc.Bars.Select(b => (b, sc.Same))));
@@ -46,7 +51,10 @@ public static class StairSheet
         items.Add(PileSheet.Beside(Gap * 1.5, t2.ToArray()));
         var warns = part.SelectMany(sc => sc.Warnings.Select(w => $"{sc.Mark}: {w}")).Distinct().ToList();
         string title = part.Count == 1 ? $"SHKALLA {Name(part[0])} – ARMIMI" : $"SHKALLËT {string.Join(", ", part.Select(Name))} – ARMIMI";
-        return new PileSheet.Content(items, Notes(p, r, part), title, "1:25, 1:50, 1:20", warns);
+        return new PileSheet.Content(items, Notes(p, r, part), title, $"1:{ss}, 1:{sp}, 1:{sx}", warns)
+        {
+            Key = string.Join(", ", part.Select(x => $"{x.Mark} {x.Level}")), Owners = part.Select(x => x.Mark).Distinct().ToList(),
+        };
     }
 
     static string Name(StairCaseDesign sc) =>

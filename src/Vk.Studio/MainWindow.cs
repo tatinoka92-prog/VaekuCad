@@ -166,7 +166,7 @@ sealed class MainWindow : Window
         demo.Click += (_, _) =>
         {
             var m = new ContextMenu { PlacementTarget = demo, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-            foreach (var (k, n) in new[] { ("Demo", "Ndërtesë 7 kate: kolona, trarë, soleta"), ("demoMure", "Kafaz ashensori dhe mure bazamenti"), ("demoTra", "Trarë: hapësira të ndryshme dhe konsol"), ("demoPlane", "Plan i plotë: bodrum, rampë, pishinë, shkallë, traveta") })
+            foreach (var (k, n) in Session.Demos)
             {
                 var i = new MenuItem { Header = n };
                 i.Click += (_, _) => OpenDemo(k);
@@ -234,37 +234,39 @@ sealed class MainWindow : Window
             p.Info.Location, $"{p.Levels.Count} nivele", $"{p.Elements.Count} elemente", $"{p.Info.Concrete}, {p.Info.Steel}",
             Session.Rules.Class == Vk.Core.Rules.Ductility.DCH ? "DCH" : "DCM", Session.Folder is null ? "demo: ndryshimet nuk ruhen në skedar" : Session.Folder,
         }.Where(x => !string.IsNullOrEmpty(x)));
-        foreach (var k in SheetKinds.All)
-            if (k.Has(p)) _cards.Children.Add(Card(k, p));
+        // një kartë për çdo dritare: plani, pastaj komponentët (kolonat, trarët, muret, kafazi, soletat, themeli, shkallët …)
+        var counts = ComponentKinds.Counts(p, Session.Rules, Session.Checks);
+        if (SheetKinds.Plans.Has(p)) _cards.Children.Add(Card(SheetKinds.Plans.Name, SheetKinds.Plans.Codes, SheetKinds.Plans.Icon, Components.Plan, new[] { SheetKinds.Plans }, false, null));
+        foreach (var k in ComponentKinds.All)
+            if (k.Has(p)) _cards.Children.Add(Card(k.Title, k.Codes, k.Icon, k.Key, k.Sheets, k.Shared, counts.GetValueOrDefault(k.Key)));
     }
 
-    UIElement Card(SheetKind k, VkProject p)
+    /// <param name="shared">Fletët ndahen me një dritare tjetër (K-M: muret, kafazi, bazamenti): eksporti merr vetëm të këtij lloji.</param>
+    UIElement Card(string name, string codes, string icon, string comp, SheetKind[] kinds, bool shared, (int Ok, int Fail, int None)? n)
     {
         var body = new DockPanel { Width = 268, Height = 132 };
         var head = new StackPanel { Orientation = Orientation.Horizontal };
-        head.Children.Add(new Image { Source = Icons.Get(k.Icon, 32), Width = 30, Height = 30, Margin = new Thickness(0, 0, 10, 0) });
+        head.Children.Add(new Image { Source = Icons.Get(icon, 32), Width = 30, Height = 30, Margin = new Thickness(0, 0, 10, 0) });
         var t = new StackPanel();
-        t.Children.Add(Ui.T(k.Name, 14, true));
-        t.Children.Add(Ui.T("Fletët " + k.Codes, 11, false, Ui.Sub));
+        t.Children.Add(Ui.T(name, 14, true));
+        t.Children.Add(Ui.T("Fletët " + codes, 11, false, Ui.Sub));
         head.Children.Add(t);
         DockPanel.SetDock(head, Dock.Top);
         body.Children.Add(head);
 
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-4, 0, 0, 0) };
-        string? comp = k == SheetKinds.Columns ? Components.Columns : k == SheetKinds.Walls ? Components.Walls : k == SheetKinds.Plans ? Components.Plan : null;
-        if (comp is not null)
-        {
-            var open = Ui.Flat(comp == Components.Plan ? "Hap planin" : "Hap armimin", outlineRed: true);
-            open.Click += (_, _) => Shell.Open(comp);
-            btns.Children.Add(open);
-        }
+        var open = Ui.Flat(comp == Components.Plan ? "Hap planin" : "Hap armimin", outlineRed: true);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(open, "hap_" + comp);
+        open.Click += (_, _) => Shell.Open(comp);
+        btns.Children.Add(open);
         var exp = Ui.Flat("Eksporto  ▾");
-        exp.Click += (_, _) => OutMenu(exp, new[] { k });
+        exp.Click += (_, _) => OutMenu(exp, kinds, !shared || Session.Project is not { } live ? null
+            : Components.List(live, Session.Rules, comp, Session.Checks).Select(i => i.Owner).Distinct().ToList());
         btns.Children.Add(exp);
         DockPanel.SetDock(btns, Dock.Bottom);
         body.Children.Add(btns);
 
-        body.Children.Add(CheckLine(k));
+        body.Children.Add(CheckLine(n));
         return new Border
         {
             Child = body, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
@@ -273,28 +275,26 @@ sealed class MainWindow : Window
     }
 
     /// <summary>"● 96 kalojnë ● 3 nuk kalojnë ● 1 pa armim", nga kontrolli i projektit.</summary>
-    static UIElement CheckLine(SheetKind k)
+    static UIElement CheckLine((int Ok, int Fail, int None)? c0)
     {
-        Cat[] cats = k == SheetKinds.Columns ? new[] { Cat.Column } : k == SheetKinds.Walls ? new[] { Cat.Wall } : k == SheetKinds.Beams ? new[] { Cat.Beam }
-                   : k == SheetKinds.Slabs ? new[] { Cat.Slab, Cat.Foundation } : k == SheetKinds.Stairs ? new[] { Cat.Stair } : Array.Empty<Cat>();
         var w = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        var ch = Session.Checks.Where(c => cats.Contains(c.Cat)).ToList();
+        var ch = c0.GetValueOrDefault();
         void D(Color c, int n, string s)
         {
             if (n == 0) return;
             w.Children.Add(Ui.Dot(c, 8));
             w.Children.Add(Ui.T($"{n} {s}", 12, false, Ui.Ink, new Thickness(5, 0, 12, 0)));
         }
-        D(Ui.Green, ch.Count(c => c.Status == Status.Ok), "kalojnë");
-        D(Ui.Red, ch.Count(c => c.Status == Status.Fail), "nuk kalojnë");
-        D(Ui.Grey, ch.Count(c => c.Status == Status.NoRebar), "pa armim");
-        if (w.Children.Count == 0) w.Children.Add(Ui.T(k == SheetKinds.Plans ? "Një plan për çdo kat, 1:100" : "Kontrollet janë në fletë", 12, false, Ui.Sub));
+        D(Ui.Green, ch.Ok, "kalojnë");
+        D(Ui.Red, ch.Fail, "nuk kalojnë");
+        D(Ui.Grey, ch.None, "pa armim");
+        if (w.Children.Count == 0) w.Children.Add(Ui.T(c0 is null ? "Një plan për çdo kat, 1:100" : "Kontrollet janë në fletë", 12, false, Ui.Sub));
         return w;
     }
 
     // ================================================================= daljet
 
-    void OutMenu(Button at, SheetKind[] kinds)
+    void OutMenu(Button at, SheetKind[] kinds, List<string>? marks = null)
     {
         if (_busy || kinds.Length == 0) return;
         var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
@@ -304,12 +304,12 @@ sealed class MainWindow : Window
             i.Click += async (_, _) => await Run("EKSPORTI", "duke ndërtuar fletët…", go);
             m.Items.Add(i);
         }
-        I("DWG…", "Elementet në përmasa reale, prerjet në shkallë; një layout për çdo fletë.", () => Output.AskFile(this, kinds, null, "dwg", Say));
-        I("DXF…", "Si DWG, për programet që lexojnë DXF.", () => Output.AskFile(this, kinds, null, "dxf", Say));
-        I("PDF…", "Një faqe për çdo fletë, në madhësinë e letrës.", () => Output.AskFile(this, kinds, null, "pdf", Say));
+        I("DWG…", "Elementet në përmasa reale, prerjet në shkallë; një layout për çdo fletë.", () => Output.AskFile(this, kinds, marks, "dwg", Say));
+        I("DXF…", "Si DWG, për programet që lexojnë DXF.", () => Output.AskFile(this, kinds, marks, "dxf", Say));
+        I("PDF…", "Një faqe për çdo fletë, në madhësinë e letrës.", () => Output.AskFile(this, kinds, marks, "pdf", Say));
         m.Items.Add(new Separator());
-        I("Vizato në AutoCAD-in e hapur", "Me dëshirë: fletët shkojnë direkt në vizatimin aktiv, kur AutoCAD-i ka pluginun VaekuCad.", () => Output.ToCad(kinds, null, false));
-        I("Vizato në AutoCAD-in e hapur, me layout për çdo fletë", null, () => Output.ToCad(kinds, null, true));
+        I("Vizato në AutoCAD-in e hapur", "Me dëshirë: fletët shkojnë direkt në vizatimin aktiv, kur AutoCAD-i ka pluginun VaekuCad.", () => Output.ToCad(kinds, marks, false));
+        I("Vizato në AutoCAD-in e hapur, me layout për çdo fletë", null, () => Output.ToCad(kinds, marks, true));
         m.IsOpen = true;
     }
 

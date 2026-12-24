@@ -21,25 +21,59 @@ public static class SlabSheet
 
     sealed record ViewSpec(SlabFloorDesign D, SlabLayer Layer, bool DirX, List<SlabSet> Sets);
 
-    public static List<Sheet> All(VkProject p, Urim r, Func<bool, string> nextCode, List<string> log, List<SlabFloorDesign>? designs = null)
+    /// <summary>
+    /// Vendosja e përbashkët e kateve: formati, shkalla, sa pamje për fletë, gjerësia e kolonës djathtas dhe zona e planit.
+    /// Dritarja e soletave e ruan nga ndërtimi i plotë, që fleta e një kati (kur ndryshohet live) të dalë njësoj pa i
+    /// ndërtuar të gjitha.
+    /// </summary>
+    public sealed record Common(SheetFormat F, int Scale, int N, double SideW, Box U, double Down, PlanSheet.Frame Frame);
+
+    public static List<Sheet> All(VkProject p, Urim r, Func<bool, string> nextCode, List<string> log, List<SlabFloorDesign>? designs = null, SheetOptions? opt = null,
+                                  IDictionary<string, Common>? commons = null)
     {
         r = r.For(p.Info);
         designs ??= SlabDesign.Run(p, r, log);
         var res = new List<Sheet>();
         if (designs.Count == 0) return res;
         foreach (var fd in designs) Number(fd);
-        foreach (var (s, raft) in Layout(p, r, designs))
+        opt ??= SheetOptions.Auto;
+        // katet me të njëjtën zgjedhje me dorë vendosen bashkë (planet në të njëjtin vend, i njëjti format); zakonisht të gjitha
+        foreach (var g in designs.GroupBy(fd => opt.For(fd.Raft ? "K-TH" : "K-S", Owner(fd))).OrderBy(g => designs.IndexOf(g.First())))
+        foreach (var (s, raft) in Layout(p, r, g.ToList(), g.Key, out var cm))
         {
+            if (cm is not null && commons is not null) foreach (var fd in g) commons[Owner(fd)] = cm;
             s.Code = nextCode(raft);
+            opt.Apply(s);
             foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
             res.Add(s);
         }
         return res;
     }
 
+    /// <summary>
+    /// Fletët e një kati me vendosjen e përbashkët të ruajtur (dritarja live); null kur tabela e re nuk nxë më aty dhe duhet
+    /// ndërtimi i plotë.
+    /// </summary>
+    public static List<Sheet>? One(VkProject p, Urim r, SlabFloorDesign fd, Common cm, SheetOptions opt, Func<bool, string> nextCode)
+    {
+        r = r.For(p.Info);
+        Number(fd);
+        var pk = opt.For(fd.Raft ? "K-TH" : "K-S", Owner(fd));
+        var made = Layout(p, r, new List<SlabFloorDesign> { fd }, pk, out var got, cm);
+        if (got is null) return null;
+        foreach (var (s, raft) in made) { s.Code = nextCode(raft); opt.Apply(s); }
+        return made.Select(x => x.S).ToList();
+    }
+
     // ======================================================================================================
     // numrat e pozicioneve
     // ======================================================================================================
+
+    /// <summary>Emri i katit në listat dhe zgjedhjet me dorë: "RADIERI", "KATI 1" ose "KATI 1 ÷ KATI 5" (kat tip).</summary>
+    public static string Owner(SlabFloorDesign fd) => Owner(fd.Fl);
+    public static string Owner(PlanSheet.Floor fl) => fl.Lowest && fl.Slabs.Any(s => s.Kind == SlabKind.Raft) ? Edit.Components.RaftOwner : FloorName(fl);
+    public static string FloorName(PlanSheet.Floor fl) =>
+        fl.Levels.Count == 0 ? Num.Level(fl.Z) : fl.Typical ? $"{fl.Levels[0].Name} ÷ {fl.Levels[^1].Name}" : fl.Levels[0].Name;
 
     static int RoleOrder(SlabSet s) => s.Role switch { SlabSet.Mesh => 0, SlabSet.Extra => 1, SlabSet.Band => 2, SlabSet.Integrity => 3, SlabSet.Drop => 4, _ => 5 };
 
@@ -482,6 +516,7 @@ public static class SlabSheet
         var d = PlanSheet.View(p, v.D.Fl, sc, r, fr, out _, bare: true, title: ViewTitle(v));
         if (Studs(v)) PunchPlan(d, v, sc);
         Rebar(d, v, sc);
+        d.Name = v.DirX ? "plani X" : "plani Y";
         return d;
     }
 
@@ -791,8 +826,10 @@ public static class SlabSheet
         return sch;
     }
 
-    static List<(Sheet S, bool Raft)> Layout(VkProject p, Urim r, List<SlabFloorDesign> designs)
+    static List<(Sheet S, bool Raft)> Layout(VkProject p, Urim r, List<SlabFloorDesign> designs, SheetPick pk, out Common? common,
+                                              Common? fix = null)
     {
+        common = null;
         var res = new List<(Sheet, bool)>();
         // pamjet: për çdo kat, shtresë dhe drejtim
         var specs = new List<ViewSpec>();
@@ -807,6 +844,8 @@ public static class SlabSheet
         var fls = designs.Select(d => d.Fl).ToList();
         var scales = PlanSheet.Scales.Where(s => s >= r.PlanScale).ToList();
         if (scales.Count == 0) scales.Add(r.PlanScale);
+        if (pk.View is int vs) scales = new List<int> { vs };
+        if (fix is not null) scales = new List<int> { fix.Scale };
         // grupet e fletës: dy pamje (X, Y) të së njëjtës shtresë, ose një
         List<List<ViewSpec>> Groups(int n) => n == 1 ? specs.Select(s => new List<ViewSpec> { s }).ToList()
             : specs.GroupBy(s => (s.D, s.Layer)).SelectMany(g => g.Chunk(2).Select(c => c.ToList())).ToList();
@@ -818,14 +857,18 @@ public static class SlabSheet
         var details = designs.Select(fd => (fd, Det: fd.Raft ? RaftDetail(p, fd, r) : HeadDetail(p, fd, r))).Where(x => x.Det is not null).ToDictionary(x => x.fd, x => x.Det);
         foreach (int sc in scales)
         {
-            var fr = PlanSheet.CommonFrame(p, fls, sc, r);
-            var views = specs.ToDictionary(s => s, s => View(p, s, sc, r, fr));
-            var u = Box.Empty;
-            foreach (var v in views.Values) u.Add(v.Extents);
-            foreach (var f in Formats.HOR)
+            var fr = fix?.Frame ?? PlanSheet.CommonFrame(p, fls, sc, r);
+            // pamjet janë të pavarura: vizatohen paralelisht
+            var made = new Drawing[specs.Count];
+            Parallel.For(0, specs.Count, i => made[i] = View(p, specs[i], sc, r, fr));
+            var views = new Dictionary<ViewSpec, Drawing>(ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < specs.Count; i++) views[specs[i]] = made[i];
+            var u = fix?.U ?? Box.Empty;
+            if (fix is null) foreach (var v in made) u.Add(v.Extents);
+            foreach (var f in fix is not null ? new[] { fix.F } : pk.Format is { } ff ? new[] { ff } : Formats.HOR)
             {
                 var a = f.Area;
-                foreach (int n in specs.Count > 1 ? new[] { 2, 1 } : new[] { 1 })
+                foreach (int n in fix is not null ? new[] { fix.N } : specs.Count > 1 ? new[] { 2, 1 } : new[] { 1 })
                 {
                     double ph = n * u.H + Gap * (n - 1);
                     if (ph > a.H) continue;
@@ -833,7 +876,7 @@ public static class SlabSheet
                     // kolona djathtas për çdo fletë: tabela në kolona sa duhet; gjerësia e përbashkët (planet në të njëjtin vend)
                     var plans = new List<(List<ViewSpec> G, BarSchedule Sch, Drawing Leg, Drawing Key, Drawing Sum, int PerCol, int Cols, Drawing? Pt, bool PtDown, Drawing? Det)>();
                     bool ok = true;
-                    double sideW = 0;
+                    double sideW = fix?.SideW ?? 0;
                     foreach (var g in groups)
                     {
                         var sch = Schedule(g);
@@ -846,7 +889,7 @@ public static class SlabSheet
                         if (det is not null && ph + Gap + det.Extents.H > a.H) det = null;
                         double below = key.Extents.H + Gap + leg.Extents.H + Gap + sum.Extents.H + Gap + (pt is null || ptDown ? 0 : pt.Extents.H + Gap);
                         int perCol = (int)Math.Floor((a.H - below - head) / rowH);
-                        if (perCol < 3 || !TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0) { ok = false; break; }
+                        if (perCol < 3 || !TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0 && pk.Format is null) { ok = false; break; }
                         int cols = (int)Math.Ceiling(sch.Rows.Count / (double)perCol);
                         double w = Math.Max(Math.Max(leg.Extents.W, key.Extents.W), Math.Max(sum.Extents.W, cols * tableW + (cols - 1) * Gap));
                         if (pt is not null && !ptDown) w = Math.Max(w, pt.Extents.W);
@@ -854,6 +897,7 @@ public static class SlabSheet
                         plans.Add((g, sch, leg, key, sum, perCol, cols, pt, ptDown, det));
                     }
                     if (!ok || u.W + Gap + sideW > a.W) continue;
+                    if (fix is not null && sideW > fix.SideW + 0.01) return res;      // tabela u zgjerua: planet do zhvendoseshin
                     double availW = a.W - sideW - Gap;
                     // detaji nxë nën plan (pas tabelës së shpimit) brenda gjerësisë së lirë?
                     for (int i = 0; i < plans.Count; i++)
@@ -862,10 +906,12 @@ public static class SlabSheet
                     double x = a.MinX + Math.Max(0, (availW - u.W) / 2) - u.MinX;
                     // planet në të njëjtin vend në të gjitha fletët: blloku plan + tabela e shpimit poshtë tij (më e larta) në qendër
                     double down = plans.Select(x => Math.Max(x.PtDown ? x.Pt!.Extents.H + Gap : 0, x.Det is null ? 0 : x.Det.Extents.H + Gap)).DefaultIfEmpty(0).Max();
+                    if (fix is not null) { if (down > fix.Down + 0.01) return res; down = fix.Down; }
+                    common = new Common(f, sc, n, sideW, u, down, fr);
                     double yTop = a.MaxY - Math.Max(0, (a.H - ph - down) / 2);
                     foreach (var pl in plans)
                     {
-                        var c = new Drawing();
+                        var c = new Drawing { Blocks = true };
                         for (int j = 0; j < pl.G.Count; j++) c.Add(views[pl.G[j]], new P2(x, yTop - j * (u.H + Gap) - u.MaxY));
                         // kolona djathtas, nga poshtë: çelësi, legjenda, përmbledhja, tabela
                         double sx = a.MaxX - sideW;
@@ -891,26 +937,31 @@ public static class SlabSheet
                             Format = f, Content = c, Scales = $"1:{sc}",
                             Title = $"{What(g0.D)} {Where(g0.D.Fl)}: {LayerName(g0.Layer)}" + (pl.G.Count == 1 ? $", DREJTIMI {(g0.DirX ? "X" : "Y")}" : ""),
                         };
+                        sh.Owners.Add(Owner(g0.D));
                         sh.Notes.AddRange(Notes(p, pl.G, r));
                         foreach (var wn in pl.G.SelectMany(v => v.D.Warnings).Distinct()) sh.Warnings.Add(wn);
-                        if (sc != r.PlanScale) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
+                        if (sc != r.PlanScale && pk.View is null) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
                         res.Add((sh, g0.D.Raft));
                     }
                     return res;
                 }
             }
         }
+        if (fix is not null) return res;
         // asgjë nuk nxë: A0, një pamje për fletë, me paralajmërim
         int sb = scales[^1];
+        var fb = pk.Format ?? Formats.A0;
         var frb = PlanSheet.CommonFrame(p, fls, sb, r);
-        var aa = Formats.A0.Area;
+        var aa = fb.Area;
         foreach (var s in specs)
         {
             var v = View(p, s, sb, r, frb); var e = v.Extents;
-            var c = new Drawing(); c.Add(v, new P2(aa.MinX - e.MinX, aa.MaxY - e.MaxY));
-            var sh = new Sheet { Format = Formats.A0, Content = c, Scales = $"1:{sb}", Title = ViewTitle(s) };
+            var c = new Drawing { Blocks = true }; c.Add(v, new P2(aa.MinX - e.MinX, aa.MaxY - e.MaxY));
+            var sh = new Sheet { Format = fb, Content = c, Scales = $"1:{sb}", Title = ViewTitle(s) };
             sh.Notes.AddRange(Notes(p, new[] { s }, r));
-            sh.Warnings.Add($"Plani dhe tabela nuk nxënë as në A0 në 1:{sb}.");
+            sh.Owners.Add(Owner(s.D));
+            sh.Warnings.Add(pk.Any ? $"Zgjedhja me dorë ({pk.Text}) nuk e nxë planin me tabelën – zgjidh një format më të madh, shkallë më të vogël ose Auto."
+                                   : $"Plani dhe tabela nuk nxënë as në A0 në 1:{sb}.");
             res.Add((sh, s.D.Raft));
         }
         return res;

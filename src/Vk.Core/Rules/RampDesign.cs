@@ -122,12 +122,11 @@ public static class RampDesign
             if (rc is null) continue;
             Design(p, r, rc);
             res.Add(rc);
-            if (!p.Chosen.ContainsKey($"{Kind}:{rc.Id}"))
-                p.Chosen[$"{Kind}:{rc.Id}"] = new Dictionary<string, string>
-                {
-                    ["kryesoret"] = $"Ø{rc.DiaM:0}/{Num.Cm5(rc.SM)}", ["sipër"] = $"Ø{rc.DiaT:0}/{Num.Cm5(rc.ST)}",
-                    ["shpërndarëse"] = $"Ø{rc.DiaD:0}/{Num.Cm5(rc.SD)}",
-                };
+            p.Chosen[$"{Kind}:{rc.Id}"] = new Dictionary<string, string>
+            {
+                ["kryesoret"] = $"Ø{rc.DiaM:0}/{Num.Cm5(rc.SM)}", ["sipër"] = $"Ø{rc.DiaT:0}/{Num.Cm5(rc.ST)}",
+                ["shpërndarëse"] = $"Ø{rc.DiaD:0}/{Num.Cm5(rc.SD)}",
+            };
         }
         if (res.Count > 0)
             log?.Add($"Rampat: {res.Count} ({string.Join(", ", res.Select(x => $"{x.Mark} i={x.I * 100:0.#}% {x.SchemeName}"))}), {res.Sum(x => x.Weight):0} kg hekur.");

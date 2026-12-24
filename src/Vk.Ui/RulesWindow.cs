@@ -419,6 +419,15 @@ public sealed class RulesWindow : Window
         finally { _picShown = Math.Max(_picShown, me); }
     }
 
+    /// <summary>Dritarja ku armohet elementi me këtë markë (muret, kafazi dhe bazamenti janë dritare të ndara).</summary>
+    static string? KindOf(Cat cat, string mark)
+    {
+        if (Session.Project is not { } p) return null;
+        var c = Session.Checks.FirstOrDefault(x => x.Cat == cat && x.Mark == mark);
+        var e = c is { Ids.Count: > 0 } ? p.Elements.FirstOrDefault(x => x.Id == c.Ids[0]) : p.Elements.FirstOrDefault(x => x.Cat == cat && x.Mark == mark);
+        return e is null ? null : ComponentKinds.For(p, Session.Rules, e)?.Key;
+    }
+
     // ================================================================= elementet
 
     void Fails()
@@ -438,13 +447,13 @@ public sealed class RulesWindow : Window
             var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            string? kind = g.Key.Cat == Cat.Column ? Components.Columns : g.Key.Cat == Cat.Wall ? Components.Walls : null;
+            string? kind = KindOf(g.Key.Cat, g.Key.Mark);
             var m = Ui.T(g.Key.Mark, 12, true, kind is null ? Ui.Ink : Ui.Red);
             m.VerticalAlignment = VerticalAlignment.Top;
             if (kind is not null)
             {
                 m.Cursor = Cursors.Hand; m.TextDecorations = TextDecorations.Underline; m.ToolTip = "Hap armimin e këtij elementi";
-                m.MouseLeftButtonDown += (_, _) => ComponentWindow.Show(kind, g.Key.Mark);
+                m.MouseLeftButtonDown += (_, _) => Shell.Open(kind, g.Key.Mark, Session.Checks.FirstOrDefault(x => x.Cat == g.Key.Cat && x.Mark == g.Key.Mark)?.Ids.FirstOrDefault());
             }
             row.Children.Add(m);
             var lv = g.Select(f => f.Level).Where(l => l.Length > 0).Distinct().ToList();

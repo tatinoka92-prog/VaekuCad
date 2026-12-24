@@ -165,6 +165,32 @@ public sealed class Drawing
     /// </summary>
     public bool Blocks { get; set; }
     readonly Dictionary<string, int> blockCount = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Shton një grup vizatimesh (rresht ose shtyllë) duke i mbajtur blloqet e tij më vete: çdo prerje, plan ose tabelë e grupit
+    /// lëvizet veçmas; emrat që përsëriten marrin "#2", "#3" …. Pjesët pa bllok marrin emrin e grupit.
+    /// </summary>
+    public void AddNested(Drawing other, P2 at)
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string? own = null;
+        foreach (var p in other.Items)
+        {
+            var q = p.Move(at);
+            if (Tag is not null && q.Ref is null) q = q with { Ref = Tag };
+            string blk;
+            if (p.Blk is { } b)
+            {
+                if (!names.TryGetValue(b, out blk!))
+                {
+                    int h = b.LastIndexOf('#');
+                    names[b] = blk = NextBlock(h > 0 && int.TryParse(b[(h + 1)..], out _) ? b[..h] : b);
+                }
+            }
+            else blk = own ??= NextBlock(other.Name);
+            Items.Add(q with { Blk = blk });
+        }
+    }
     string NextBlock(string name)
     {
         name = name.Length > 0 ? name : "blloku";

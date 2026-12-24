@@ -21,7 +21,7 @@ public static partial class WallSheet
     static string TypeKey(WallStack s, WallPlan pl) =>
         $"{Math.Round(s.Base.T)}|{s.Storeys.Count}|{Math.Round(s.Hw / 50)}|{pl.DvIn}|{pl.DvOut}|{pl.Sv}|{pl.Dh}|{pl.Sh}";
 
-    public static Sheet? Basement(VkProject p, Walls.Result res, Urim r, string code)
+    public static Sheet? Basement(VkProject p, Walls.Result res, Urim r, string code, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var stacks = res.Of(WallKind.Basement).OrderBy(s => s.Mark, NaturalComparer.Instance).ToList();
@@ -42,14 +42,17 @@ public static partial class WallSheet
         var table = WallsTable(stacks, plans, types);
 
         Sheet? sheet = null;
-        var elev = BasementElevation(p, types[0], book, r, 50);
-        var corner = BasementCorner(p, res, stacks, plans, book, r, 20);
+        // me dorë: fleta, shkalla e pamjes tip dhe e detajeve (dritarja Bazamenti)
+        var pk = (opt ?? SheetOptions.Auto).For("K-M", Edit.Components.BasementKey);
+        int es = pk.View ?? 50, ds = pk.Section ?? 20;
+        var elev = BasementElevation(p, types[0], book, r, es);
+        var corner = BasementCorner(p, res, stacks, plans, book, r, ds);
         // detaji: muri i plotë (pa ndërprerje) kur nxë, përndryshe me ndërprerje te zonat pa interes
         var tries = new List<(SheetFormat F, bool Full)>();
-        foreach (var f in new[] { Formats.A2, Formats.A1V, Formats.A0V }) { tries.Add((f, true)); tries.Add((f, false)); }
+        foreach (var f in pk.Format is { } mf ? new[] { mf } : new[] { Formats.A2, Formats.A1V, Formats.A0V }) { tries.Add((f, true)); tries.Add((f, false)); }
         foreach (var (f, full) in tries)
         {
-            var sections = types.Take(3).Select(t => BasementSection(p, res, t, book, r, 20, full)).ToList();
+            var sections = types.Take(3).Select(t => BasementSection(p, res, t, book, r, ds, full)).ToList();
             // majtas: detajet dhe pamja tip (+ qoshja); djathtas: tabelat dhe vendndodhja
             // qoshja shkon djathtas (nën tabelat) kur nxë, përndryshe majtas nën pamjen
             var left = new List<Drawing>(sections) { elev };
@@ -71,7 +74,7 @@ public static partial class WallSheet
                 content = Pack(f, main, side, out why, key);
             }
             if (why is null && !TitleBlock.NotesFit(f, notes)) why = "shënimet nuk nxënë";
-            sheet = new Sheet { Code = code, Format = f, Content = content, Title = "MURET E BAZAMENTIT – DETAJI TIP DHE TABELAT", Scales = "1:20, 1:50" };
+            sheet = new Sheet { Code = code, Format = f, Content = content, Title = "MURET E BAZAMENTIT – DETAJI TIP DHE TABELAT", Scales = $"1:{ds}, 1:{es}" };
             sheet.Notes.AddRange(notes);
             if (why is null) break;
             sheet.Warnings.Clear();

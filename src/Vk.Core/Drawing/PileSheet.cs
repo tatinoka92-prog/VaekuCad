@@ -21,17 +21,21 @@ public static class PileSheet
 {
     internal const double Gap = 8, TH = 2.0;
 
-    public static List<Sheet> All(VkProject p, Urim r, List<PileDesign> piles, List<CapDesign> caps, Func<string> next, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, List<PileDesign> piles, List<CapDesign> caps, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var res = new List<Sheet>();
-        var pileSheets = Pack(piles, part => PileContent(p, r, part), next);
+        var pileSheets = Pack(piles, (part, pk) => PileContent(p, r, part, pk), next, x => (opt ?? SheetOptions.Auto).For("K-TH", x.Mark));
         var refOf = new Dictionary<string, string>();
         foreach (var (sh, part) in pileSheets) foreach (var pd in part) refOf[pd.Mark] = sh.Code;
         res.AddRange(pileSheets.Select(x => x.Sheet));
-        var capSheets = Pack(caps, part => CapContent(p, r, part, piles, refOf), next);
+        var capSheets = Pack(caps, (part, pk) => CapContent(p, r, part, piles, refOf, pk), next, x => (opt ?? SheetOptions.Auto).For("K-TH", x.Mark));
         res.AddRange(capSheets.Select(x => x.Sheet));
-        foreach (var sh in res) foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        foreach (var sh in res)
+        {
+            opt?.Apply(sh);
+            foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
+        }
         return res;
     }
 
@@ -39,43 +43,59 @@ public static class PileSheet
     // vendosja në fletë
     // ==================================================================================================================
 
-    internal sealed record Content(List<Drawing> Items, List<string> Notes, string Title, string Scales, List<string> Warnings);
+    internal sealed record Content(List<Drawing> Items, List<string> Notes, string Title, string Scales, List<string> Warnings)
+    {
+        /// <summary>Çelësi i fletës për zgjedhjet me dorë (zhvendosjet); bosh = titulli.</summary>
+        public string Key { get; init; } = "";
+        /// <summary>Markat e elementeve të fletës (Design / eksporti vetëm për disa elemente).</summary>
+        public List<string> Owners { get; init; } = new();
+    }
 
     /// <summary>
     /// Sa më shumë tipe në një fletë: për k = të gjitha … 1 provohen A2H dhe A1 (një tip i vetëm edhe A0); pjesët vendosen
     /// në rreshta nga e majta në të djathtë, me hapësirën e lirë të ndarë njëtrajtësisht.
     /// </summary>
-    internal static List<(Sheet Sheet, List<T> Part)> Pack<T>(List<T> items, Func<List<T>, Content> build, Func<string> next)
+    internal static List<(Sheet Sheet, List<T> Part)> Pack<T>(List<T> items, Func<List<T>, SheetPick, Content> build, Func<string> next,
+                                                               Func<T, SheetPick>? pick = null)
     {
         var res = new List<(Sheet, List<T>)>();
         int i = 0;
+        Sheet Of(SheetFormat f, Drawing content, Content c)
+        {
+            var sh = new Sheet { Format = f, Content = content, Scales = c.Scales, Title = c.Title };
+            if (c.Key.Length > 0) sh.Key = c.Key;
+            sh.Owners.AddRange(c.Owners);
+            sh.Notes.AddRange(c.Notes);
+            foreach (var w in c.Warnings) sh.Warnings.Add(w);
+            return sh;
+        }
         while (i < items.Count)
         {
             Sheet? best = null; int took = 0;
+            var pk = pick?.Invoke(items[i]) ?? SheetPick.Auto;
+            // tipet e fletës kanë të njëjtën zgjedhje me dorë; të tjerat kalojnë në fletën e vet
+            int same = 1;
+            while (same < 8 && i + same < items.Count && (pick?.Invoke(items[i + same]) ?? SheetPick.Auto) == pk) same++;
             // fleta më e vogël që nxë të paktën një tip; në të sa më shumë tipe
-            foreach (var f in new[] { Formats.A2H, Formats.A1, Formats.A0 })
+            foreach (var f in pk.Format is { } ff ? new[] { ff } : new[] { Formats.A2H, Formats.A1, Formats.A0 })
             {
-                for (int k = Math.Min(8, items.Count - i); k >= 1 && best is null; k--)
+                for (int k = same; k >= 1 && best is null; k--)
                 {
                     var part = items.GetRange(i, k);
-                    var c = build(part);
+                    var c = build(part, pk);
                     var content = Shelf(f, c.Items);
                     if (content is null || !TitleBlock.NotesFit(f, c.Notes)) continue;
-                    best = new Sheet { Format = f, Content = content, Scales = c.Scales, Title = c.Title };
-                    best.Notes.AddRange(c.Notes);
-                    foreach (var w in c.Warnings) best.Warnings.Add(w);
+                    best = Of(f, content, c);
                     took = k;
                 }
                 if (best is not null) break;
             }
             if (best is null)
             {
-                var part = items.GetRange(i, 1);
-                var c = build(part);
-                best = new Sheet { Format = Formats.A0, Content = Shelf(Formats.A0, c.Items, force: true)!, Scales = c.Scales, Title = c.Title };
-                best.Notes.AddRange(c.Notes);
-                foreach (var w in c.Warnings) best.Warnings.Add(w);
-                best.Warnings.Add("A0: nuk nxë.");
+                var c = build(items.GetRange(i, 1), pk);
+                var f = pk.Format ?? Formats.A0;
+                best = Of(f, Shelf(f, c.Items, force: true)!, c);
+                best.Warnings.Add(pk.Any ? $"Zgjedhja me dorë ({pk.Text}) nuk e nxë përmbajtjen – zgjidh një format më të madh, shkallë më të vogël ose Auto." : "A0: nuk nxë.");
                 took = 1;
             }
             best.Code = next();
@@ -100,7 +120,7 @@ public static class PileSheet
         var hs = rows.Select(rw => rw.Max(x => x.Extents.H)).ToList();
         bool fits = hs.Sum() + Gap * (rows.Count + 1) <= a.H && rows.All(rw => rw.Sum(x => x.Extents.W) + Gap * (rw.Count + 1) <= a.W);
         if (!fits && !force) return null;
-        var content = new Drawing();
+        var content = new Drawing { Blocks = true };
         double free = Math.Max(Gap, (a.H - hs.Sum()) / (rows.Count + 1));
         double y = a.MaxY - free;
         for (int i = 0; i < rows.Count; i++)
@@ -111,7 +131,7 @@ public static class PileSheet
             foreach (var dr in rw)
             {
                 var e = dr.Extents;
-                content.Add(dr, new P2(x - e.MinX, y - e.MaxY));
+                content.AddNested(dr, new P2(x - e.MinX, y - e.MaxY));
                 x += e.W + gapX;
             }
             y -= hs[i] + free;
@@ -122,12 +142,12 @@ public static class PileSheet
     /// <summary>Pjesët njëra nën tjetrën, të rreshtuara majtas.</summary>
     internal static Drawing Stack(double gap, params Drawing[] ds)
     {
-        var st = new Drawing();
+        var st = new Drawing { Blocks = true };
         double y = 0;
         foreach (var d in ds)
         {
             var e = d.Extents;
-            st.Add(d, new P2(-e.MinX, y - e.MaxY));
+            st.AddNested(d, new P2(-e.MinX, y - e.MaxY));
             y -= e.H + gap;
         }
         return st;
@@ -136,12 +156,12 @@ public static class PileSheet
     /// <summary>Pjesët krah njëra-tjetrës, të rreshtuara sipër.</summary>
     internal static Drawing Beside(double gap, params Drawing[] ds)
     {
-        var st = new Drawing();
+        var st = new Drawing { Blocks = true };
         double x = 0;
         foreach (var d in ds)
         {
             var e = d.Extents;
-            st.Add(d, new P2(x - e.MinX, -e.MaxY));
+            st.AddNested(d, new P2(x - e.MinX, -e.MaxY));
             x += e.W + gap;
         }
         return st;
@@ -185,14 +205,15 @@ public static class PileSheet
     // pilotat
     // ==================================================================================================================
 
-    static Content PileContent(VkProject p, Urim r, List<PileDesign> part)
+    static Content PileContent(VkProject p, Urim r, List<PileDesign> part, SheetPick pk)
     {
+        int se = pk.View ?? 50, sx = pk.Section ?? 20;
         var items = new List<Drawing>();
         foreach (var pd in part)
         {
-            var el = Elevation(pd, r, 50, 345, out bool two);
-            var s1 = Section(pd, true, 20, "1");
-            var secs = two ? Stack(Gap, s1, Section(pd, false, 20, "2")) : s1;
+            var el = Elevation(pd, r, se, 345, out bool two);
+            var s1 = Section(pd, true, sx, "1");
+            var secs = two ? Stack(Gap, s1, Section(pd, false, sx, "2")) : s1;
             items.Add(Beside(4, el, secs));
         }
         var sch = Schedule(part.SelectMany(pd => pd.Bars.Select(b => (b, pd.Same))));
@@ -203,7 +224,10 @@ public static class PileSheet
         var warns = part.SelectMany(x => x.Warnings.Select(w => $"{x.Mark}: {w}")).ToList();
         string title = part.Count == 1 ? $"PILOTA {part[0].Mark}" + (part[0].Same > 1 ? $" (×{part[0].Same})" : "") + " – ARMIMI"
                                        : $"PILOTAT {part[0].Mark}÷{part[^1].Mark} – ARMIMI";
-        return new Content(items, notes, title, "1:50, 1:20", warns);
+        return new Content(items, notes, title, $"1:{se}, 1:{sx}", warns)
+        {
+            Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(),
+        };
     }
 
     static Drawing PileTable(List<PileDesign> part)
@@ -252,7 +276,7 @@ public static class PileSheet
     /// </summary>
     static Drawing Elevation(PileDesign pd, Urim r, int sc, double maxH, out bool twoSections)
     {
-        var d = new Drawing("pilota");
+        var d = new Drawing($"pilota {pd.Mark}") { Tag = $"{PileDesign.Kind}:{pd.Ids[0]}@{sc}" };
         double k = 1.0 / sc, D = pd.D, R = D / 2;
         double zTop = pd.CapH > 0 ? pd.CapTop : pd.ZHead + pd.Anchor + 300, zBot = pd.ZTip;
         double capW = R + 450;
@@ -463,15 +487,19 @@ public static class PileSheet
         }
 
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"PILOTA {pd.Mark}" + (pd.Same > 1 ? $" (×{pd.Same})" : ""), "SH. 1:50", 3.2);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"PILOTA {pd.Mark}" + (pd.Same > 1 ? $" (×{pd.Same})" : ""), $"SH. 1:{sc}", 3.2);
         d.T(new P2(e.MinX, e.MaxY + 3.5), 2.0, $"Ø{Num.Cm(pd.D)}, L={Num.F(pd.L / 1000, "0.00")} m – {pd.CapMark}", Layers.Text, HA.Left, VA.Bottom);
         return d;
     }
 
+    /// <summary>Pamjet e panelit: prerja e zonës së kokës e pilotës 1:20 dhe plani i kokës 1:25.</summary>
+    public static Drawing SectionView(PileDesign pd) => Section(pd, true, 20, "1");
+    public static Drawing PlanView(CapDesign cd, Urim r) => Plan(cd, r, 25);
+
     /// <summary>Prerja tërthore e pilotës 1:20: gjatësoret, spiralja, unaza (me vijë të ndërprerë), mbulesa.</summary>
     static Drawing Section(PileDesign pd, bool head, int sc, string name)
     {
-        var d = new Drawing("prerja");
+        var d = new Drawing($"prerja {pd.Mark} {name}") { Tag = $"{PileDesign.Kind}:{pd.Ids[0]}@{sc}" };
         double k = 1.0 / sc, R = pd.D / 2 * k;
         var c = new P2(0, 0);
         d.Add(new Hatch(Geo.CirclePts(c, R, 48), Layers.ConcreteFill));
@@ -506,7 +534,7 @@ public static class PileSheet
         d.Add(new Dim(new P2(-R, -R - 4), new P2(R, -R - 4), 0, sc, Layers.Dim, "Ø" + Num.Cm(pd.D)));
         d.T(new P2(0, -R - 9.5), 1.7, $"mbulesa {Num.Cm5(pd.Cover)} cm", Layers.Text, HA.Center, VA.Top);
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {name}-{name}", "SH. 1:20", 3.0);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {name}-{name}", $"SH. 1:{sc}", 3.0);
         return d;
     }
 
@@ -514,15 +542,16 @@ public static class PileSheet
     // kokat
     // ==================================================================================================================
 
-    static Content CapContent(VkProject p, Urim r, List<CapDesign> part, List<PileDesign> piles, Dictionary<string, string> refOf)
+    static Content CapContent(VkProject p, Urim r, List<CapDesign> part, List<PileDesign> piles, Dictionary<string, string> refOf, SheetPick pk)
     {
+        int sc = pk.Section ?? 25;
         var items = new List<Drawing>();
         foreach (var cd in part)
         {
-            var pl = Plan(cd, r, 25);
+            var pl = Plan(cd, r, sc);
             var (va, vb) = CutLines(cd);
-            var sa = Section(cd, r, true, va, 25, piles, refOf);
-            var sb = Section(cd, r, false, vb, 25, piles, refOf);
+            var sa = Section(cd, r, true, va, sc, piles, refOf);
+            var sb = Section(cd, r, false, vb, sc, piles, refOf);
             var bp = pl.Extents; var ba = sa.Extents; var bbx = sb.Extents;
             // plani dhe prerjet: krah njëra-tjetrës kur nxënë në gjerësinë e A2H, përndryshe plani sipër
             items.Add(bp.W + ba.W + bbx.W + 2 * Gap <= Formats.A2H.Area.W - 2 * Gap ? Beside(Gap, pl, sa, sb)
@@ -538,7 +567,10 @@ public static class PileSheet
         var warns = part.SelectMany(x => x.Warnings.Select(w => $"{x.Mark}: {w}")).ToList();
         string title = part.Count == 1 ? $"KOKA MBI PILOTA {part[0].Mark}" + (part[0].Same > 1 ? $" (×{part[0].Same})" : "") + " – ARMIMI"
                                        : $"KOKAT MBI PILOTA {part[0].Mark}÷{part[^1].Mark} – ARMIMI";
-        return new Content(items, notes, title, "1:25", warns);
+        return new Content(items, notes, title, $"1:{sc}", warns)
+        {
+            Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(),
+        };
     }
 
     static Drawing CheckTable(List<CapDesign> part)
@@ -563,7 +595,7 @@ public static class PileSheet
             $"(pilotat futen {Num.Cm(part[0].Embed)} cm në kokë); beton i varfër C12/15 10 cm nën kokë.",
             "Modeli shtyllë–tërheqëse (EC2 6.5, 9.8.1): tërheqëset e përqendruara në breza 1.5·D mbi vijat e pilotave, U me krahët lart deri te " +
             "shtresa e sipërme; rrjeta e poshtme jashtë brezave, rrjeta e sipërme U me krahët poshtë (e njëjta formë, e zhvendosur një Ø).",
-            $"Kurorat anësore Ø{r.CapSideDia:0}/{Num.Cm5(r.CapSideSpacing)}: stafa horizontale të mbyllura rreth kokës, brenda U-ve.",
+            $"Kurorat anësore {string.Join(", ", part.Select(c => $"Ø{c.SideDia:0}/{Num.Cm5(c.SideS)}").Distinct())}: stafa horizontale të mbyllura rreth kokës, brenda U-ve.",
             "Kontrollet: këndi i shtyllës kolonë–pilotë θ ≥ " + $"{r.CapThetaMin:0}° (z = 0.9d), nyjet σ ≤ ν'fcd te kolona dhe ≤ 0.85ν'fcd te pilota, " +
             "prerja te faqja e kolonës me β = av/2d (EC2 6.2.2(6)), dalja ≥ D/2 + 15 cm nga qendra e pilotës.",
             "Gjatësoret e pilotave futen në kokë deri mbi rrjetën e poshtme" + (refs.Count > 0 ? $" ({string.Join(", ", refs)})" : "") +
@@ -586,7 +618,7 @@ public static class PileSheet
     /// <summary>Plani i kokës 1:25 me shufrat e poshtme: rrjeta jashtë brezave, brezat, pilotat (të fshehura), kolona.</summary>
     static Drawing Plan(CapDesign cd, Urim r, int sc)
     {
-        var d = new Drawing("plani i kokës");
+        var d = new Drawing($"plani {cd.Mark}") { Tag = $"{CapDesign.Kind}:{cd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         P2 M(P2 q) => q * k;
         var o = cd.Outline.Select(M).ToList();
@@ -605,7 +637,7 @@ public static class PileSheet
             d.L(c - new P2(rr * 0.5, 0), c + new P2(rr * 0.5, 0), Layers.Thin);
             d.L(c - new P2(0, rr * 0.5), c + new P2(0, rr * 0.5), Layers.Thin);
         }
-        var inner = CapDesign.Inset(cd.Outline, cd.Cover + r.CapSideDia);
+        var inner = CapDesign.Inset(cd.Outline, cd.Cover + cd.SideDia);
         var bb = Geo.BoundsOf(o);
         // ---- shufrat e poshtme
         var labelsR = new List<(double Y, P2 At, int Nr, string S)>();   // drejtimi u: etiketat djathtas
@@ -689,7 +721,7 @@ public static class PileSheet
         Cut(d, new P2(bb.MinX - 13, va * k), new P2(bb.MaxX + 2, va * k), new P2(0, 1), "a");
         Cut(d, new P2(ub * k, bb.MaxY + 2), new P2(ub * k, bb.MinY - 2), new P2(-1, 0), "b");
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"KOKA {cd.Mark}" + (cd.Same > 1 ? $" (×{cd.Same})" : "") + " – ARMIMI POSHTË", "SH. 1:25", 3.2);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"KOKA {cd.Mark}" + (cd.Same > 1 ? $" (×{cd.Same})" : "") + " – ARMIMI POSHTË", $"SH. 1:{sc}", 3.2);
         d.T(new P2(e.MinX, e.MaxY + 3.5), 2.0, $"{cd.Layout} {cd.PileMark} Ø{Num.Cm(cd.PileD)}, h={Num.Cm(cd.H)} cm" +
             (cd.ColumnMarks.Count > 0 ? $", kolona {string.Join(", ", cd.ColumnMarks.Distinct())}" : ""), Layers.Text, HA.Left, VA.Bottom);
         return d;
@@ -701,7 +733,7 @@ public static class PileSheet
     /// </summary>
     static Drawing Section(CapDesign cd, Urim r, bool alongU, double at, int sc, List<PileDesign> piles, Dictionary<string, string> refOf)
     {
-        var d = new Drawing("prerja e kokës");
+        var d = new Drawing($"prerja {cd.Mark} {(alongU ? "a" : "b")}") { Tag = $"{CapDesign.Kind}:{cd.Ids[0]}@{sc}" };
         double k = 1.0 / sc;
         var dir = alongU ? new P2(1, 0) : new P2(0, 1);
         var perp = dir.Perp;
@@ -788,7 +820,7 @@ public static class PileSheet
             d.T(lt + new P2(0.6, 0), 1.8, $"fitilat e kolonës {(ci < cd.ColumnMarks.Count ? cd.ColumnMarks[ci] : "")} (K-K)", Layers.Text, HA.Left, VA.Middle);
         }
         // ---- shufrat: U në rrafsh (poshtë: brezi kur prerja kalon në brez, ndryshe rrjeta; sipër: rrjeta)
-        var inner = CapDesign.Inset(cd.Outline, cd.Cover + r.CapSideDia);
+        var inner = CapDesign.Inset(cd.Outline, cd.Cover + cd.SideDia);
         var (i0, i1) = CapDesign.Clip(inner, perp * o, dir);
         string kind = alongU ? "u" : "v", okind = alongU ? "v" : "u";
         var band = cd.Bands.FirstOrDefault(b => b.Kind == kind && Math.Abs(o - b.Through.Dot(perp)) <= b.Width / 2 + 1);
@@ -827,11 +859,11 @@ public static class PileSheet
         if (side is not null && cd.SideN > 0)
             foreach (int sg in new[] { -1, 1 })
             {
-                double ts = sg < 0 ? t0 + cd.Cover + r.CapSideDia / 2 : t1 - cd.Cover - r.CapSideDia / 2;
+                double ts = sg < 0 ? t0 + cd.Cover + cd.SideDia / 2 : t1 - cd.Cover - cd.SideDia / 2;
                 for (int j = 0; j < cd.SideN; j++)
                 {
                     double z = cd.SideN == 1 ? (zs0 + zs1) / 2 : zs0 + (zs1 - zs0) * j / (cd.SideN - 1);
-                    d.Add(new Circle(M(ts, z), Math.Max(0.3, r.CapSideDia / 2 * k), Layers.Stirrup, true));
+                    d.Add(new Circle(M(ts, z), Math.Max(0.3, cd.SideDia / 2 * k), Layers.Stirrup, true));
                 }
             }
         // ---- etiketat
@@ -876,7 +908,7 @@ public static class PileSheet
         }
         if (side is not null && cd.SideN > 0)
         {
-            var q = M(t0 + cd.Cover + r.CapSideDia / 2, (zs0 + zs1) / 2);
+            var q = M(t0 + cd.Cover + cd.SideDia / 2, (zs0 + zs1) / 2);
             var lt = new P2(-4, q.Y);
             d.L(q, lt, Layers.Thin);
             Tag(d, lt, side.Nr, $"{cd.SideN}Ø{side.Dia:0}/{Num.Cm5(side.Spacing)}", false, 1.9);
@@ -893,7 +925,7 @@ public static class PileSheet
         for (int i = 1; i < ts2.Count; i++) d.Add(new Dim(M(ts2[i - 1], 0) with { Y = yb }, M(ts2[i], 0) with { Y = yb }, 0, sc, Layers.Dim));
         var e = d.Extents;
         string nm = alongU ? "a" : "b";
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nm}-{nm}", "SH. 1:25", 3.0);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nm}-{nm}", $"SH. 1:{sc}", 3.0);
         return d;
     }
 

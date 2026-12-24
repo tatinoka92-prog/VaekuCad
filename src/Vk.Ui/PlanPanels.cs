@@ -344,19 +344,16 @@ public sealed partial class PlanWindow
         var k = CheckOf(e.Id);
         c.Children.Add(Wrap(k is null ? "Ky element nuk ka kontroll armimi në program." : k.Provided.Length > 0 ? k.Provided : "Pa armim."));
         if (k is { AsReq: > 0 }) c.Children.Add(Wrap($"As e nevojshme {k.AsReq:0} mm² · e vendosur {k.AsProv:0} mm²", Ui.Sub));
-        if (RebarKind(e.Cat) is { } kind)
+        if (RebarKind(e) is { } kind)
         {
             var b = Ui.Flat($"Hap armimin ({Label(kind)})", primary: true); b.Margin = new Thickness(0, 6, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Left; b.Click += (_, _) => Guard("HAP", () => OpenRebar(e)); c.Children.Add(b);
         }
-        else c.Children.Add(Wrap("Dritarja e armimit për këtë lloj elementi po vjen; fletët dalin që tani nga ballina.", Ui.Sub, 11));
+        else c.Children.Add(Wrap("Ky element nuk armohet më vete.", Ui.Sub, 11));
     }
 
-    static string? RebarKind(Cat c)
-    {
-        string? k = c switch { Cat.Column => Components.Columns, Cat.Wall => Components.Walls, _ => null };
-        return k is not null && Shell.Has(k) ? k : null;
-    }
-    static string Label(string kind) => Shell.Tabs.FirstOrDefault(t => t.Kind == kind).Label ?? kind;
+    /// <summary>Dritarja e armimit të elementit (çdo komponent ka të vetën); një element i vizatuar tani njihet pas ruajtjes.</summary>
+    string? RebarKind(PlanEl e) => ComponentKinds.For(_s.Live, Session.Rules, e.E)?.Key;
+    static string Label(string kind) => ComponentKinds.Get(kind).Title;
 
     void CheckTab(PlanEl e, bool one)
     {
@@ -586,7 +583,7 @@ public sealed partial class PlanWindow
             var head = new StackPanel(); head.Children.Add(Ui.T($"{_s.Name(e.E)} · {Describe(e.E)} · {_level.Name}", 12.5, true));
             if (_ck.TryGetValue(e.Id, out var c)) head.Children.Add(Ui.T(c.S == Status.Fail ? "Nuk kalon: " + c.Why : c.S == Status.Ok ? "Kalon" : "Pa armim", 11.5, true, Ui.Of(c.S)));
             m.Items.Add(new MenuItem { Header = head, IsHitTestVisible = false, StaysOpenOnClick = true }); m.Items.Add(new Separator());
-            if (RebarKind(e.Cat) is { } kind) I($"Hap armimin ({Label(kind)})", "", () => OpenRebar(e), true);
+            if (RebarKind(e) is { } kind) I($"Hap armimin ({Label(kind)})", "", () => OpenRebar(e), true);
             if (c.S == Status.Fail && _ck.ContainsKey(e.Id) && e.Cat is Cat.Column or Cat.Beam or Cat.Wall && c.S == Status.Fail)
                 I("Zmadho sipas analizës…", "", () => { _tab = "Kontrolli"; RefreshRight(); });
             // elementet e lidhura: trarët mbi kolonë, kolonat e traut
@@ -615,14 +612,15 @@ public sealed partial class PlanWindow
     /// <summary>Kalon te dritarja e armimit të elementit. Ndryshimet e paruajtura ruhen më parë, që armimi të jetë i modelit të ri.</summary>
     void OpenRebar(PlanEl e)
     {
-        if (RebarKind(e.Cat) is not { } kind) { _tab = "Armimi"; RefreshRight(); return; }
+        if (RebarKind(e) is not { } kind) { _tab = "Armimi"; RefreshRight(); return; }
         void Go()
         {
-            var it = Components.List(Session.Project!, Session.Rules, kind, Session.Checks);
-            var ids = _ed.Group(e).Select(x => x.Id).ToHashSet(); ids.Add(e.Id);
-            var hit = it.FirstOrDefault(i => ids.Contains(i.ElementId));
+            // pas ruajtjes lloji mund të ketë ndryshuar (muri u bë pjesë e kafazit); soleta e katit tip gjendet nga përfaqësuesja
+            var p = Session.Project!;
+            string k = p.Elements.FirstOrDefault(x => x.Id == e.Id) is { } now && ComponentKinds.For(p, Session.Rules, now) is { } q ? q.Key : kind;
+            if (!Shell.Has(k)) { _tab = "Armimi"; RefreshRight(); return; }
             string grid = e.Cat == Cat.Column ? Vk.Core.Analysis.GridRef.Label(_s.Live, e.A) : "";
-            Shell.Open(kind, hit?.Mark ?? (grid.Length > 0 ? grid : Vk.Core.Analysis.Columns.BaseMark(e.E.Mark)), e.Id);
+            Shell.Open(k, grid.Length > 0 ? grid : Vk.Core.Analysis.Columns.BaseMark(e.E.Mark), e.Id);
         }
         if (_s.Dirty) SaveThen(Go); else Go();
     }

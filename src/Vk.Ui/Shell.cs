@@ -11,21 +11,21 @@ namespace Vk.Ui;
 /// <summary>Pjesa e përbashkët e dritareve të armimit: koka me skedat (një dritare për çdo element) dhe kalimi mes tyre.</summary>
 static class Shell
 {
-    /// <summary>Skedat në radhë; ato që projekti nuk i ka mbeten gri.</summary>
-    public static readonly (string Kind, string Label)[] Tabs =
-    {
-        (Components.Plan, "Plani i strukturave"), (Components.Columns, "Kolonat"), (Components.Walls, "Muret"),
-    };
+    /// <summary>
+    /// Skedat në radhë: plani, pastaj një dritare për çdo komponent (Urimi: "dritare për secilën nga këto"). Kryesoret mbeten gri
+    /// kur projekti nuk i ka; të tjerat (kafazi, bazamenti, rampa, pishina) dalin vetëm kur ka.
+    /// </summary>
+    public static readonly (string Kind, string Label, string Title, bool Main)[] Tabs =
+        new[] { (Components.Plan, "Plani", "Plani i strukturave", true) }
+            .Concat(ComponentKinds.All.Select(k => (k.Key, k.Tab, k.Title, k.Key is Components.Columns or Components.Beams or Components.Walls or Components.Slabs or Components.Foundations)))
+            .ToArray();
 
-    public static bool Has(string kind) => Session.Project is { } p && kind switch
-    {
-        Components.Columns => p.Of(Cat.Column).Any(), Components.Walls => p.Of(Cat.Wall).Any(), Components.Plan => p.Levels.Count > 0, _ => false,
-    };
+    public static bool Has(string kind) => Session.Project is { } p && (kind == Components.Plan ? p.Levels.Count > 0 : ComponentKinds.Find(kind)?.Has(p) == true);
 
     /// <summary>Hap dritaren e llojit; <paramref name="mark"/> = marka ose aksi, <paramref name="id"/> = elementi.</summary>
     public static void Open(string kind, string? mark = null, string? id = null)
     {
-        if (kind == Components.Plan) PlanWindow.Show(id); else ComponentWindow.Show(kind, mark);
+        if (kind == Components.Plan) PlanWindow.Show(id); else ComponentWindow.Show(kind, mark, id);
     }
 
     /// <summary>Mbyll dritaret e armimit (secila pyet për ndryshimet e veta) dhe vazhdon; "Anulo" e ndal.</summary>
@@ -49,17 +49,19 @@ static class Shell
     public static void FillTabs(StackPanel tabs, string current, Action<string> go)
     {
         tabs.Children.Clear();
-        foreach (var (kind, label) in Tabs)
+        foreach (var (kind, label, title, main) in Tabs)
         {
             bool on = kind == current, can = on || Has(kind);
+            if (!can && !main) continue;
             var b = new Button
             {
-                Content = label, Padding = new Thickness(13, 0, 13, 0), Height = 50, Background = Brushes.Transparent, Cursor = can ? Cursors.Hand : Cursors.Arrow,
+                Content = label, Padding = new Thickness(11, 0, 11, 0), Height = 50, Background = Brushes.Transparent, Cursor = can ? Cursors.Hand : Cursors.Arrow,
                 BorderBrush = Ui.B(on ? Ui.Red : Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 3),
                 Foreground = Ui.B(on ? Ui.Red : can ? Ui.Ink : Ui.Grey), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, FontSize = 13,
-                IsEnabled = can, ToolTip = can ? null : "Ky projekt nuk ka elemente të këtij lloji.",
+                IsEnabled = can, ToolTip = can ? title : $"{title}: ky projekt nuk ka elemente të këtij lloji.",
             };
             ToolTipService.SetShowOnDisabled(b, true);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(b, "skeda_" + kind);
             b.Click += (_, _) => { if (kind != current) go(kind); };
             tabs.Children.Add(b);
         }

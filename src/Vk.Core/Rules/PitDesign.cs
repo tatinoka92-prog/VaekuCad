@@ -56,6 +56,9 @@ public sealed record PitDivider(bool AlongY, double At, double T, double S0, dou
 
 public sealed class PitDesign
 {
+    /// <summary>Lloji te redaktori dhe vlerat me dorë ("gropë:id").</summary>
+    public const string Kind = "gropë";
+    public bool Manual { get; set; }
     public string Id { get; init; } = "";
     public string Mark { get; init; } = "G1";
     /// <summary>Gropat e njëjta (gjeometri dhe armim): fleta një, n gjithsej = n/gropë × Same.</summary>
@@ -147,7 +150,9 @@ public sealed class PitDesign
         if (pits.Count == 0) return res;
         var rafts = p.Elements.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft).ToList();
         // Ø e rrjetës së radierit nga projektimi i soletave (më i madhi i radierit), përndryshe nga rregullat
+        // (kontrolli, paneli dhe lista e dritares pa projektimet e gatshme: radieri projektohet këtu, që gropa të dalë njësoj si në fletë)
         double raftDia = 0, raftSp = 200;
+        if (rafts.Count > 0) designs ??= SlabDesign.Run(p, r, null, fl => fl.Lowest);
         if (designs is not null)
             foreach (var fd in designs.Where(x => x.Raft))
                 foreach (var s in fd.Sets.Where(s => s.Role == SlabSet.Mesh))
@@ -192,7 +197,8 @@ public sealed class PitDesign
             if (raft is null) pd.Warnings.Add($"Gropa {pd.Mark}: nuk u gjet radieri sipër saj – thellësia u mor 1.40 m.");
             if (Math.Abs(Geo.Area(poly)) < bb.W * bb.H * 0.97)
                 pd.Warnings.Add($"Gropa {pd.Mark}: konturi nuk është drejtkëndësh – armimi sipas drejtkëndëshit përreth.");
-            Design(p, pd, r);
+            Design(p, pd, r, p.Manual.Get(Kind, e.Id));
+            p.Chosen[$"{Kind}:{e.Id}"] = pd.Values();
             var same = res.FirstOrDefault(x => x.Key == pd.Key);
             if (same is not null) { same.Same++; same.Ids.Add(e.Id); continue; }
             res.Add(pd);
@@ -216,7 +222,13 @@ public sealed class PitDesign
         return last;
     }
 
-    static void Design(VkProject p, PitDesign pd, Urim r)
+    /// <summary>Vlerat e zgjedhura, në formën që shkruhet te paneli.</summary>
+    public Dictionary<string, string> Values() => new()
+    {
+        ["fundi"] = $"Ø{DU:0}/{Num.Cm5(SU)}", ["muret"] = $"Ø{DL:0}/{Num.Cm5(SL)}", ["gjatësoret"] = $"Ø{DH:0}/{Num.Cm5(SH)}",
+    };
+
+    static void Design(VkProject p, PitDesign pd, Urim r, IReadOnlyDictionary<string, string> man)
     {
         double fck = r.Fck, fyk = r.Fyk;
         // ---- ngarkesat: presioni neto i tokës nën radier (ngarkesat e kolonave mbi radier / sipërfaqja e tij)
@@ -249,6 +261,12 @@ public sealed class PitDesign
             sp = s;
             if (prov >= need) break;
         }
+        if (ManualValues.Mesh(man, "fundi") is { } mf)
+        {
+            du = mf.D; sp = mf.S; prov = Urim.Area(du) * 1000 / sp; pd.Manual = true;
+            dEff = pd.Tf - pd.Cover - dl0 - 1.5 * du;
+            need = Math.Max(Math.Max(WallDesign.AsBending(mSup, dEff, r), WallDesign.AsBending(mSpan, dEff, r)), Eurocode.AsMinFlexure(1000, dEff, fck, fyk));
+        }
         pd.DU = du; pd.SU = sp; pd.MFloor = mSup; pd.AsFloorReq = need; pd.AsFloorProv = prov;
         bool okF = prov >= need - 1e-6;
         pd.Checks.Add($"Fundi: q = {pd.Q:0} kN/m² (presioni neto i tokës), l = {lxm:0.00} m, M = ql²/12 = {mSup:0.0} kNm/m, " +
@@ -271,6 +289,7 @@ public sealed class PitDesign
             sl = s;
             if (wProv >= wNeed) break;
         }
+        if (ManualValues.Mesh(man, "muret") is { } mw) { dl = mw.D; sl = mw.S; wProv = Urim.Area(dl) * 1000 / sl; pd.Manual = true; }
         pd.DL = dl; pd.SL = sl; pd.AsWallReq = wNeed; pd.AsWallProv = wProv;
         bool okW = wProv >= wNeed - 1e-6;
         pd.Checks.Add($"Muret: p = K0·(γ·z + q) = {r.SoilK0:0.0}·({r.SoilGamma:0}·{zDepth:0.0} + {r.Surcharge:0}) = {pd.PWall:0} kN/m², h = {hw:0.00} m, " +
@@ -279,7 +298,16 @@ public sealed class PitDesign
         // gjatësoret ≥ 25% e vertikaleve dhe ≥ 0.001·Ac (EC2 9.6.3), hapi ≤ 200 (Urimi)
         double dh = dl >= 16 ? 14 : 12, sh = r.PitLongSpacing;
         while (Urim.Area(dh) * 1000 / sh < Math.Max(0.25 * wProv, 0.0005 * pd.Tw * 1000) && dh < 16) dh += 2;
+        double hNeed = Math.Max(0.25 * wProv, 0.0005 * pd.Tw * 1000);
+        if (ManualValues.Mesh(man, "gjatësoret") is { } mh) { dh = mh.D; sh = mh.S; pd.Manual = true; }
         pd.DH = dh; pd.SH = sh;
+        double hProv = Urim.Area(dh) * 1000 / sh;
+        if (pd.Manual)
+        {
+            bool okH = hProv >= hNeed - 1;
+            pd.Checks.Add($"Gjatësoret e mureve: As,nev = {hNeed:0} mm²/m {(okH ? "≤" : ">")} Ø{dh:0}/{Num.Cm5(sh)} = {hProv:0} mm²/m {(okH ? "✓" : "✗")}");
+            if (!okH) { pd.Fail = true; pd.Warnings.Add($"Gropa {pd.Mark}: gjatësoret Ø{dh:0}/{Num.Cm5(sh)} nuk mjaftojnë ({hNeed:0} mm²/m)."); }
+        }
 
         Positions(pd, r);
     }

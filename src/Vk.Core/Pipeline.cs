@@ -132,7 +132,7 @@ public static class Pipeline
                 foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
             }
         }
-        if (WallSheet.Basement(p, res, r, Next()) is { } bs)
+        if (WallSheet.Basement(p, res, r, Next(), opt) is { } bs)
         {
             bs.Owners.Add(Edit.Components.Basement);
             opt?.Apply(bs);
@@ -149,11 +149,11 @@ public static class Pipeline
     /// tjetër poshtë; prerjet 1:20 dhe specifikimi i stafave në mes; tabelat djathtas. Disa trarë në një fletë kur nuk e
     /// zmadhojnë atë; trau që nuk nxë as në formatin më të madh vazhdon në fletën tjetër.
     /// </summary>
-    public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         PileDesign.Normalize(p);
         int no = firstNo;
-        var sheets = BeamSheet.All(p, r, () => $"K-B-{no++:00}", log);
+        var sheets = BeamSheet.All(p, r, () => $"K-B-{no++:00}", log, opt);
         if (sheets.Count > 0)
             log.Add($"Fletët e trarëve: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
@@ -178,42 +178,46 @@ public static class Pipeline
     /// Armimi i soletave (K-S) dhe i radierit (K-TH) mbi bazën e planeve K-SP: rrjetat poshtë/sipër në X dhe Y, shtesat
     /// mbi trarë, shufrat rreth hapjeve; tabela e hekurit sipër legjendës.
     /// </summary>
-    public static List<Sheet> SlabSheets(VkProject p, Urim r, List<string> log, int firstSlab = 1, int firstRaft = 1)
+    public static List<Sheet> SlabSheets(VkProject p, Urim r, List<string> log, int firstSlab = 1, int firstRaft = 1, SheetOptions? opt = null)
     {
         PileDesign.Normalize(p);
         r = r.For(p.Info);
         int ns = firstSlab, nt = firstRaft;
         var designs = SlabDesign.Run(p, r, log);
-        var sheets = SlabSheet.All(p, r, raft => raft ? $"K-TH-{nt++:00}" : $"K-S-{ns++:00}", log, designs);
+        var sheets = SlabSheet.All(p, r, raft => raft ? $"K-TH-{nt++:00}" : $"K-S-{ns++:00}", log, designs, opt);
         // gropat e ashensorit: pas fletëve të radierit, me referencën te to për shufrat e pllakës
         var pits = PitDesign.Run(p, r, log, designs);
         if (pits.Count > 0)
         {
             var th = sheets.Where(s => s.Code.StartsWith("K-TH")).Select(s => s.Code).ToList();
-            string raftRef = th.Count == 0 ? "fletët e radierit" : th.Count == 1 ? th[0] : $"{th[0]}÷{th[^1][^2..]}";
-            sheets.AddRange(PitSheet.All(p, r, pits, () => $"K-TH-{nt++:00}", raftRef, log));
+            sheets.AddRange(PitSheet.All(p, r, pits, () => $"K-TH-{nt++:00}", RaftRef(th), log, opt));
         }
         // pilotat dhe kokat mbi pilota: pas radierit dhe gropave
         var (piles, caps) = PileDesign.Run(p, r, log);
-        if (piles.Count > 0) sheets.AddRange(PileSheet.All(p, r, piles, caps, () => $"K-TH-{nt++:00}", log));
+        if (piles.Count > 0) sheets.AddRange(PileSheet.All(p, r, piles, caps, () => $"K-TH-{nt++:00}", log, opt));
         // themelet e veçuara dhe shiritat (trarët lidhës janë te fletët K-B)
         var (pads, strips) = Footings.Run(p, r, log);
-        if (pads.Count + strips.Count > 0) sheets.AddRange(FootingSheet.All(p, r, pads, strips, () => $"K-TH-{nt++:00}", log));
+        if (pads.Count + strips.Count > 0) sheets.AddRange(FootingSheet.All(p, r, pads, strips, () => $"K-TH-{nt++:00}", log, opt));
         if (sheets.Count > 0)
             log.Add($"Armimi i soletave: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}), " +
                     $"{designs.Sum(d => d.Weight):0} kg hekur.");
         return sheets;
     }
 
+    /// <summary>Referenca te fletët e radierit në fletën e gropës: "K-TH-01÷02".</summary>
+    public static string RaftRef(IReadOnlyList<string> codes) =>
+        codes.Count == 0 ? "fletët e radierit" : codes.Count == 1 ? codes[0] : $"{codes[0]}÷{codes[^1][^2..]}";
+
     /// <summary>
     /// Armimi i shkallëve (K-SH): krahët dhe pushimet nga Revit, projektimi EC2 (gjunjët me kryqëzim), prerjet 1:25 me hekurat
     /// e shpalosur, plani 1:50, prerja tërthore dhe tabelat; shkallët e njëjta në disa kate një fletë (×n).
     /// </summary>
-    public static List<Sheet> StairSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, bool heights = true)
+    public static List<Sheet> StairSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, bool heights = true, SheetOptions? opt = null, string? only = null)
     {
         r = r.For(p.Info);
         var cases = StairDesign.Run(p, r, log);
         var towers = heights ? StairTowers.Of(p) : new List<StairTower>();
+        if (only is not null) { cases = cases.Where(c => c.Mark == only).ToList(); towers = towers.Where(t => t.Mark == only).ToList(); }
         if (cases.Count == 0 && towers.Count == 0) return new List<Sheet>();
         int n = firstNo;
         var sheets = new List<Sheet>();
@@ -223,10 +227,10 @@ public static class Pipeline
         {
             var mine = cases.Where(c => c.Mark == tw.Mark).ToList();
             string code = $"K-SH-{n++:00}";
-            var arm = mine.Count > 0 ? StairSheet.All(p, r, mine, () => $"K-SH-{n++:00}", log) : new List<Sheet>();
+            var arm = mine.Count > 0 ? StairSheet.All(p, r, mine, () => $"K-SH-{n++:00}", log, opt) : new List<Sheet>();
             done.UnionWith(mine);
             Sheet? sec = null;
-            Guard.Try(log, $"prerjet e shkallës {tw.Mark}", () => sec = StairHeight.Sheet(p, r, tw, mine, arm.Select(x => x.Code).ToList(), log));
+            Guard.Try(log, $"prerjet e shkallës {tw.Mark}", () => sec = StairHeight.Sheet(p, r, tw, mine, arm.Select(x => x.Code).ToList(), log, opt));
             if (sec is not null)
             {
                 sec.Code = code;
@@ -241,7 +245,7 @@ public static class Pipeline
             sheets.AddRange(arm);
         }
         var rest = cases.Where(c => !done.Contains(c)).ToList();
-        if (rest.Count > 0) sheets.AddRange(StairSheet.All(p, r, rest, () => $"K-SH-{n++:00}", log));
+        if (rest.Count > 0) sheets.AddRange(StairSheet.All(p, r, rest, () => $"K-SH-{n++:00}", log, opt));
         log.Add($"Shkallët: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }
@@ -250,13 +254,13 @@ public static class Pipeline
     /// Armimi i rampave (K-RA): skema tërthore/gjatësore/mbi tokë, gjunjët te radieri/soleta, skaji i lirë, prerja gjatësore 1:50
     /// me hekurat e shpalosur, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat.
     /// </summary>
-    public static List<Sheet> RampSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    public static List<Sheet> RampSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var cases = RampDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
         int n = firstNo;
-        var sheets = RampSheet.All(p, r, cases, () => $"K-RA-{n++:00}", log);
+        var sheets = RampSheet.All(p, r, cases, () => $"K-RA-{n++:00}", log, opt);
         log.Add($"Rampat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }
@@ -265,25 +269,25 @@ public static class Pipeline
     /// Armimi i pishinave (K-PI, EN 1992-3): fundi + muret si vaskë e papërshkueshme, rastet bosh/plot, minimumi kundër ngurtësimit,
     /// plasaritja wk ≤ wk1, fitilat L te nyja mur–fund, qoshet me U dhe diagonale; prerjet 1:25, plani 1:50, detajet 1:20/1:10.
     /// </summary>
-    public static List<Sheet> PoolSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    public static List<Sheet> PoolSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var cases = PoolDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
         int n = firstNo;
-        var sheets = PoolSheet.All(p, r, cases, () => $"K-PI-{n++:00}", log);
+        var sheets = PoolSheet.All(p, r, cases, () => $"K-PI-{n++:00}", log, opt);
         log.Add($"Pishinat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }
 
     /// <summary>Detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP) me panele me traveta.</summary>
-    public static List<Sheet> JoistSheets(VkProject p, Urim r, List<string> log, int firstNo = 1)
+    public static List<Sheet> JoistSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var floors = JoistDesign.Run(p, r, log);
         if (floors.Count == 0) return new List<Sheet>();
         int n = firstNo;
-        var sheets = JoistSheet.All(p, r, floors, () => $"K-ST-{n++:00}", log);
+        var sheets = JoistSheet.All(p, r, floors, () => $"K-ST-{n++:00}", log, opt);
         log.Add($"Travetat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }

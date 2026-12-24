@@ -174,6 +174,72 @@ Step 'muret: mbyllja' { CloseWin (Arm); NoBox }
 
 }
 
+# --------------------------------------------------------------- dritaret e tjera: një skedë për çdo komponent
+function Id([string]$id, [int]$sec = 10) { $c = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id); Until { (Arm).FindFirst($TS::Descendants, $c) } $sec "elementi '$id'" }
+function KlikId([string]$id) { $e = Id $id; if (-not $e.Current.IsEnabled) { return $false }; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); $true }
+function Rreshtat { @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -lt (Arm).Current.BoundingRectangle.X + 100 -and -not $_.Off } | Sort-Object T) }
+function Demo([string]$rx) { Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click $rx '' 6); $t = Main-Status '^(Gati:|GABIM)' 120; Settle; if ($t -match '^GABIM') { throw $t }; $t }
+# hap skedën: lista, fleta, pamja, prerjet, 3D
+function Skeda([string]$kind, [string]$koka, [string]$emri) {
+  if (-not (KlikId "skeda_$kind")) { throw "skeda $kind është e fikur" }; Settle 90; NoBox
+  $h = Txt $koka; $n = (Rreshtat).Count; if ($n -eq 0) { throw 'lista bosh' }; Shot "${emri}_fleta"; Dump $emri; $r = "$h · $(Txt '^K-[A-Z]+-\d')"
+  foreach ($s in 'Pamja', 'Prerjet', '3D') { if (KlikId "pamja_$s") { Settle 90; NoBox; Shot "${emri}_$s" } else { $r += " · pa $s" } }
+  [void](KlikId 'pamja_Fleta'); Settle; $r
+}
+# ndryshon fushën e parë me hap (Ø10/20 → +5 cm) ose diametrin, shikon verdiktin, ruan dhe e kthen te auto
+function Ndrysho([string]$emri) {
+  $w = (Arm).Current.BoundingRectangle; $djathtas = $w.Right - 450
+  $e = @(Els '' 'Edit' (Arm) | Where-Object { $_.L -gt $djathtas -and $_.W -lt 70 -and -not $_.Off -and $_.On } | Sort-Object T)
+  $c = @(Els '' 'ComboBox' (Arm) | Where-Object { $_.L -gt $djathtas -and -not $_.Off -and $_.On } | Sort-Object T)
+  $v0 = @(Els '^[✓×] (KALON|NUK KALON|PA ARMIM)' 'Text' (Arm) | ForEach-Object Name)[0]
+  if ($e.Count) { $was = Val $e[0]; $new = if ($was -match '^\d+$') { [string]([int]$was + 1) } elseif ($was -match '^\d+x\d+$') { $was } else { '12' }; SetBox $e[0] $new }
+  elseif ($c.Count) { [Inp]::Click([int]($c[0].L + $c[0].W - 9), $c[0].Y); Start-Sleep -Milliseconds 400; Keys '{DOWN}'; Keys '{ENTER}'; $was = 'zgjedhja'; $new = 'tjetra' }
+  else { throw 'paneli nuk ka fusha' }
+  Settle 90; NoBox; Shot "${emri}_ndryshimi"; $v1 = @(Els '^[✓×] (KALON|NUK KALON|PA ARMIM)' 'Text' (Arm) | ForEach-Object Name)[0]
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
+  "$was → $new · $v0 → $v1 · $t"
+}
+function Tjetri([string]$emri) { $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot "${emri}_rreshti2"; Txt '^K-[A-Z]+-\d' }
+
+if (Pjesa 'dritaret') {
+Step 'dritaret: demo plan i plotë' { $t = Demo '^Plan i plotë'; Dump 'ballina_plani'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; $t }
+Step 'trarët: pamjet' { Skeda 'traret' '^TRARËT · ' 'traret' }
+Step 'trarët: ndryshimi dhe ruajtja' { Ndrysho 'traret' }
+Step 'trarët: rreshti i dytë' { Tjetri 'traret' }
+Step 'soletat: pamjet' { Skeda 'soletat' '^SOLETAT · ' 'soletat' }
+Step 'soletat: ndryshimi dhe ruajtja' { Ndrysho 'soletat' }
+Step 'soletat: rreshti i dytë' { Tjetri 'soletat' }
+Step 'themeli: pamjet' { Skeda 'themeli' '^THEMELI' 'themeli' }
+Step 'themeli: ndryshimi dhe ruajtja' { Ndrysho 'themeli' }
+Step 'kafazi: pamjet' { Skeda 'kafazi' '^KAFAZI' 'kafazi' }
+Step 'kafazi: ndryshimi dhe ruajtja' { Ndrysho 'kafazi' }
+Step 'dritaret: mbyllja' { CloseWin (Arm); NoBox }
+}
+
+if (Pjesa 'dritaret2') {
+Step 'dritaret2: demo plan i plotë' { $t = Demo '^Plan i plotë'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; $t }
+Step 'bazamenti: pamjet' { Skeda 'bazamenti' '^MURET E BAZAMENTIT|^BAZAMENTI' 'bazamenti' }
+Step 'bazamenti: ndryshimi dhe ruajtja' { Ndrysho 'bazamenti' }
+Step 'shkallët: pamjet' { Skeda 'shkallet' '^SHKALLËT · ' 'shkallet' }
+Step 'shkallët: ndryshimi dhe ruajtja' { Ndrysho 'shkallet' }
+Step 'rampa: pamjet' { Skeda 'rampa' '^RAMPA' 'rampa' }
+Step 'rampa: ndryshimi dhe ruajtja' { Ndrysho 'rampa' }
+Step 'pishina: pamjet' { Skeda 'pishina' '^PISHINA' 'pishina' }
+Step 'pishina: ndryshimi dhe ruajtja' { Ndrysho 'pishina' }
+Step 'dritaret2: mbyllja' { CloseWin (Arm); NoBox }
+}
+
+if (Pjesa 'dritaret3') {
+foreach ($d in @(@('^Pllakë themeli', 'radieri'), @('^Pilota dhe', 'pilotat'), @('^Themele të', 'themelet'))) {
+  Step "themeli: demo $($d[1])" { $t = Demo $d[0]; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; "$t · $(Skeda 'themeli' '^THEMELI' $d[1])" }
+  Step "themeli: $($d[1]), ndryshimi" { Ndrysho $d[1] }
+  Step "themeli: $($d[1]), rreshti i dytë" { Tjetri $d[1] }
+  Step "themeli: $($d[1]), mbyllja" { CloseWin (Arm); NoBox }
+}
+Step 'shkallët: demo të gjitha llojet' { $t = Demo '^Shkallë: të'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; "$t · $(Skeda 'shkallet' '^SHKALLËT · ' 'llojet')" }
+Step 'shkallët: rreshti i dytë' { Tjetri 'llojet' }
+}
+
 # --------------------------------------------------------------- plani i strukturave
 if (Pjesa 'plani') {
 function Pln { Win 'Plani i strukturave$' 10 }
@@ -204,9 +270,9 @@ Step 'plani: zvarritja me maus dhe F8' {
   Kliko 520 1000; $q = Px 520 1000; $r = Px 580 1012; [Inp]::Drag($q[0], $q[1], $r[0], $r[1]); $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne 2) { throw "ndryshimet: $(Ndryshime) · $t" }
   Keys '^z'; Settle 90; Keys '{F8}'; Start-Sleep -Milliseconds 300; Shot 'plani_pa_orto'; Keys '{F8}'; "$t"
 }
-Step 'plani: seksioni 30x30 te paneli dhe kontrolli' {
-  $e = (ById 'sekB').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 20), [int]($e.Y + 12)); Keys '^a'; Keys '30{ENTER}'; Settle 90
-  $e = (ById 'sekH').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 20), [int]($e.Y + 12)); Keys '^a'; Keys '30{ENTER}'; $t = Stat; Settle 90; NoBox
+Step 'plani: diametri 30 te paneli dhe kontrolli' {
+  # kolona C/2 është e rrumbullakët: paneli ka vetëm diametrin
+  $e = (ById 'sekB').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 20), [int]($e.Y + 12)); Keys '^a'; Keys '30{ENTER}'; $t = Stat; Settle 90; NoBox
   [void](Click '^Kontrolli$' 'Button' 5 (Pln)); Settle 90; $n = Ndryshime; "$n ndryshime · $t · $(PTxt '^KONTROLLI · ')"
 }
 Step 'plani: zmadhimi sipas analizës' {
@@ -222,7 +288,7 @@ Step 'plani: tra i ri me dy klikime' {
   $n = Ndryshime; [void](Click '^\+ Tra$' 'Button' 5 (Pln)); Kliko 2400 0; Kliko 2400 550; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1) { throw "ndryshimet: $(Ndryshime), para $n · $t" }; $t
 }
 Step 'plani: soleta me traveta dhe tullë' {
-  $n = Ndryshime; Kliko 1320 1320; $s = PTxt '^soletë h='; Pick (AtRow '^Lloji i soletës$' 'ComboBox' '' 0 (Pln)) '^Traveta të kryqëzuara' ; $t = Stat; Settle 90; NoBox; [void](Click '^tullë$' 'RadioButton' 5 (Pln)); Settle 90; NoBox; Shot 'plani_traveta'
+  $n = Ndryshime; Kliko 1320 1320; $s = PTxt '^soletë h='; if (-not @(Els '^Lloji i soletës$' 'Text' (Pln)).Count) { [void](Click '^Gjeometria$' 'Button' 5 (Pln)) }; Pick (AtRow '^Lloji i soletës$' 'ComboBox' '' 0 (Pln)) '^Traveta të kryqëzuara' ; $t = Stat; Settle 90; NoBox; [void](Click '^tullë$' 'RadioButton' 5 (Pln)); Settle 90; NoBox; Shot 'plani_traveta'
   if ((Ndryshime) -le $n) { throw "ndryshimet nuk u shtuan · $s · $t" }; "$s → $(PTxt '^soletë h=') · $(PTxt '^Hapi i travetave')"
 }
 Step 'plani: shënimet, zvarritja e një etikete' {
@@ -233,7 +299,7 @@ Step 'plani: shënimet, zvarritja e një etikete' {
 }
 Step 'plani: fleta dhe 3D' {
   [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; Shot 'plani_fleta'; [void](Click '^3D$' 'Button' 5 (Pln)); Settle 90; NoBox; $t = Stat; $b = (ById 'gjendja').Current.BoundingRectangle; $w = (Pln).Current.BoundingRectangle; $x = [int]($w.X + $w.Width / 2); $y = [int]($w.Y + $w.Height / 2)
-  [Inp]::Drag($x, $y, $x + 150, $y - 60); Start-Sleep 1; NoBox; Shot 'plani_3D'; [void](Click '^Plani$' 'Button' 5 (Pln)); Settle 60; $t
+  [Inp]::Drag($x, $y, $x + 150, $y - 60); Start-Sleep 1; NoBox; Shot 'plani_3D'; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; $t
 }
 Step 'plani: ruajtja dhe kalimi te armimi i kolonës' {
   Keys '^s'; Settle 120; $t = Stat; NoBox; if ($t -notmatch '^U ruajt') { throw $t }

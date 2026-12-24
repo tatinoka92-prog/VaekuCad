@@ -17,28 +17,31 @@ public static class PitSheet
 {
     const double Gap = 8, TH = 2.0, Lean = 100;
 
-    public static List<Sheet> All(VkProject p, Urim r, List<PitDesign> pits, Func<string> nextCode, string raftRef, List<string> log)
+    public static List<Sheet> All(VkProject p, Urim r, List<PitDesign> pits, Func<string> nextCode, string raftRef, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var res = new List<Sheet>();
         foreach (var pd in pits)
         {
-            var sh = Make(p, pd, r, nextCode(), raftRef);
+            var sh = Make(p, pd, r, nextCode(), raftRef, opt);
+            opt?.Apply(sh);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
             res.Add(sh);
         }
         return res;
     }
 
-    public static Sheet Make(VkProject p, PitDesign pd, Urim r, string code, string raftRef)
+    public static Sheet Make(VkProject p, PitDesign pd, Urim r, string code, string raftRef, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
-        var plan = Plan(p, pd, r, 50);
-        var ca = Concrete(pd, true, 50);
-        var cb = Concrete(pd, false, 50);
+        var pk = (opt ?? SheetOptions.Auto).For("K-TH", pd.Mark);
+        int sp = pk.View ?? 50, sr = pk.Section ?? 25;
+        var plan = Plan(p, pd, r, sp);
+        var ca = Concrete(pd, true, sp);
+        var cb = Concrete(pd, false, sp);
         // prerjet e armimit 1:25 me U-në dhe gjatësoret e shpalosura në shkallë poshtë tyre (si K.06)
-        var ra = Rebar(pd, true, 25, raftRef);
-        var rb = Rebar(pd, false, 25, raftRef);
+        var ra = Rebar(pd, true, sr, raftRef);
+        var rb = Rebar(pd, false, sr, raftRef);
         // skicat e tjera (sythet, kalorësit, muri ndarës) në një kolonë
         var sideIdx = pd.Bars.Select((b, i) => (b, i)).Where(x => x.b.Name is "sythe" or "sythe ndarëse" or "gjatësore ndarëse" or "kalorës")
                              .Select(x => x.i).ToArray();
@@ -59,7 +62,7 @@ public static class PitSheet
         };
 
         Sheet? sheet = null;
-        foreach (var f in new[] { Formats.A2H, Formats.A1, Formats.A0 })
+        foreach (var f in pk.Format is { } ff ? new[] { ff } : new[] { Formats.A2H, Formats.A1, Formats.A0 })
         foreach (var rows in layouts)
         {
             var a = f.Area;
@@ -68,7 +71,7 @@ public static class PitSheet
             var ws = rows.Select(rw => rw.Sum(x => x.Extents.W) + Gap * (rw.Count + 1)).ToList();
             double total = hs.Sum();
             string? why = total + Gap * (rows.Count + 1) > a.H ? "lartësia" : ws.Max() > a.W ? "gjerësia" : !TitleBlock.NotesFit(f, notes) ? "shënimet" : null;
-            var content = new Drawing();
+            var content = new Drawing { Blocks = true };
             // hapësira e lirë ndahet njëtrajtësisht: ndërmjet rreshtave dhe ndërmjet pjesëve të rreshtit
             double free = Math.Max(Gap, (a.H - total) / (rows.Count + 1));
             double y = a.MaxY - free;
@@ -80,33 +83,33 @@ public static class PitSheet
                 foreach (var dr in rw)
                 {
                     var e = dr.Extents;
-                    content.Add(dr, new P2(x - e.MinX, y - e.MaxY));
+                    content.AddNested(dr, new P2(x - e.MinX, y - e.MaxY));
                     x += e.W + gapX;
                 }
                 y -= hs[i] + free;
             }
             sheet = new Sheet
             {
-                Code = code, Format = f, Content = content, Scales = "1:50, 1:25",
+                Code = code, Format = f, Content = content, Scales = $"1:{sp}, 1:{sr}", Key = pd.Mark, Owners = { pd.Mark },
                 Title = $"GROPA E ASHENSORIT {pd.Mark}" + (pd.Same > 1 ? $" (×{pd.Same})" : "") + " – ARMIMI",
             };
             sheet.Notes.AddRange(notes);
             foreach (var w in pd.Warnings) sheet.Warnings.Add(w);
             if (why is null) return sheet;
         }
-        sheet!.Warnings.Add($"{sheet.Format.Name}: nuk nxë.");
+        sheet!.Warnings.Add(pk.Any ? $"Zgjedhja me dorë ({pk.Text}) nuk e nxë përmbajtjen – zgjidh një format më të madh, shkallë më të vogël ose Auto." : $"{sheet.Format.Name}: nuk nxë.");
         return sheet;
     }
 
     /// <summary>Pjesët njëra nën tjetrën, të rreshtuara majtas.</summary>
     static Drawing Stack(double gap, params Drawing[] ds)
     {
-        var st = new Drawing();
+        var st = new Drawing { Blocks = true };
         double y = 0;
         foreach (var d in ds)
         {
             var e = d.Extents;
-            st.Add(d, new P2(-e.MinX, y - e.MaxY));
+            st.AddNested(d, new P2(-e.MinX, y - e.MaxY));
             y -= e.H + gap;
         }
         return st;
@@ -176,7 +179,7 @@ public static class PitSheet
 
     static Drawing Plan(VkProject p, PitDesign pd, Urim r, int sc)
     {
-        var d = new Drawing("plani i gropës");
+        var d = new Drawing("plani") { Tag = $"{PitDesign.Kind}:{pd.Id}@{sc}" };
         double k = 1.0 / sc;
         P2 M(double x, double y) => new(x * k, y * k);
         double xo0 = pd.X0 - pd.Tw, xo1 = pd.X1 + pd.Tw, yo0 = pd.Y0 - pd.Tw, yo1 = pd.Y1 + pd.Tw;
@@ -285,7 +288,7 @@ public static class PitSheet
         d.T(c + new P2(0, 1.2), 3.0, pd.Mark, Layers.Text, HA.Center, VA.Bottom, 0, true);
         d.T(c - new P2(0, 1.2), 2.2, $"fundi {Num.Level(pd.Zf)}", Layers.Text, HA.Center, VA.Top);
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 5), $"PLANI I GROPËS {pd.Mark}", "SH. 1:50");
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 5), $"PLANI I GROPËS {pd.Mark}", $"SH. 1:{sc}");
         return d;
     }
 
@@ -346,12 +349,15 @@ public static class PitSheet
         }
     }
 
+    /// <summary>Pamja e panelit: prerja a-a me armimin, 1:25.</summary>
+    public static Drawing RebarView(PitDesign pd, Urim r) => Rebar(pd, true, 25, "fletët e radierit");
+
     /// <summary>Betoni, betoni i varfër, dheu, kuotat. <paramref name="fill"/> = prerja e betonit (me emrat e niveleve).</summary>
     static (Drawing D, Func<double, double, P2> M) Base(PitDesign pd, bool alongX, int sc, bool fill)
     {
         var s = new Sec(pd, alongX, 650);
         double k = 1.0 / sc;
-        var d = new Drawing();
+        var d = new Drawing((fill ? "prerja " : "armimi ") + (alongX ? "a-a" : "b-b")) { Tag = $"{PitDesign.Kind}:{pd.Id}@{sc}" };
         P2 M(double u, double z) => new((u - s.UL) * k, (z - pd.Z0) * k);
         // betoni i varfër: nga vija e gërmimit deri te betoni
         var lean = new List<P2>();
@@ -442,7 +448,7 @@ public static class PitSheet
         var (d, _) = Base(pd, alongX, sc, true);
         var e = d.Extents;
         string nm = alongX ? "a" : "b";
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nm}-{nm}", "SH. 1:50", 3.0);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nm}-{nm}", $"SH. 1:{sc}", 3.0);
         return d;
     }
 
@@ -571,7 +577,7 @@ public static class PitSheet
 
         var e = d.Extents;
         string nm = alongX ? "a" : "b";
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nm}-{nm} – ARMIMI", "SH. 1:25");
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"PRERJA {nm}-{nm} – ARMIMI", $"SH. 1:{sc}");
         return d;
     }
 

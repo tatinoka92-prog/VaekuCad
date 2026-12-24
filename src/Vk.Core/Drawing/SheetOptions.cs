@@ -165,6 +165,13 @@ public sealed class SheetOptions
     public int? ViewFor(string sheet, params string[] marks) => Pick(ViewPerMark, sheet, marks) ?? (sheet == "K-K" ? ViewScale : null);
     public int? SectionFor(string sheet, params string[] marks) => Pick(SectionPerMark, sheet, marks) ?? (sheet == "K-K" ? SectionScale : null);
     public int? DetailFor(string sheet, params string[] marks) => Pick(DetailPerMark, sheet, marks) ?? (sheet == "K-K" ? DetailScale : null);
+
+    /// <summary>
+    /// Zgjedhja me dorë për një fletë të llojit <paramref name="sheet"/> (K-SH, K-TH …): markat me radhë, pastaj gjithë lloji.
+    /// </summary>
+    public SheetPick For(string sheet, params string[] marks) =>
+        new(FormatFor(sheet, marks), ViewFor(sheet, marks), SectionFor(sheet, marks), DetailFor(sheet, marks));
+
     static int? Pick(Dictionary<string, int> d, string sheet, string[] marks)
     {
         foreach (var m in marks.Append(sheet)) if (m.Length > 0 && d.TryGetValue(m, out var v) && v > 0) return v;
@@ -189,13 +196,13 @@ public sealed class SheetOptions
         }
         if (view is int v)
         {
-            if (v != 0 && !ViewScales.Contains(v)) return $"Shkalla e pamjes 1:{v} nuk lejohet (1:{string.Join(", 1:", ViewScales)}).";
+            if (v != 0 && !AllViewScales.Contains(v)) return $"Shkalla e pamjes 1:{v} nuk lejohet (1:{string.Join(", 1:", AllViewScales)}).";
             if (key.Length == 0) ViewScale = v == 0 ? null : v;
             else if (v == 0) ViewPerMark.Remove(key); else ViewPerMark[key] = v;
         }
         if (section is int c)
         {
-            if (c != 0 && !SectionScales.Contains(c)) return $"Shkalla e prerjeve 1:{c} nuk lejohet (1:{string.Join(", 1:", SectionScales)}).";
+            if (c != 0 && !AllSectionScales.Contains(c)) return $"Shkalla e prerjeve 1:{c} nuk lejohet (1:{string.Join(", 1:", AllSectionScales)}).";
             if (key.Length == 0) SectionScale = c == 0 ? null : c;
             else if (c == 0) SectionPerMark.Remove(key); else SectionPerMark[key] = c;
         }
@@ -208,6 +215,10 @@ public sealed class SheetOptions
         return null;
     }
 
+    /// <summary>Shkallët e pranuara për të gjitha llojet e fletëve (dritarja tregon vetëm ato që i duhen llojit).</summary>
+    public static readonly int[] AllViewScales = { 20, 25, 50, 75, 100, 150, 200 };
+    public static readonly int[] AllSectionScales = { 10, 20, 25, 50 };
+    /// <summary>Kolonat dhe muret.</summary>
     public static readonly int[] ViewScales = { 50, 75, 100 };
     public static readonly int[] SectionScales = { 10, 20, 25 };
     public static readonly int[] DetailScales = { 20, 25, 50 };
@@ -227,4 +238,15 @@ public sealed class SheetOptions
         };
 
     public static readonly string[] Names = { "Auto", "A3V", "A2", "A1V", "A0V", "A3", "A2H", "A1", "A0" };
+}
+
+/// <summary>
+/// Formati dhe shkallët e zgjedhura me dorë për një fletë; null = si zgjedh programi. Pamja = vizatimi kryesor (prerja gjatësore
+/// e shkallës, plani), Prerja = prerjet dhe detajet.
+/// </summary>
+public sealed record SheetPick(SheetFormat? Format = null, int? View = null, int? Section = null, int? Detail = null)
+{
+    public static readonly SheetPick Auto = new();
+    public bool Any => Format is not null || View is not null || Section is not null || Detail is not null;
+    public string Text => string.Join(", ", new[] { Format?.Name ?? "", View is int v ? $"1:{v}" : "", Section is int s ? $"1:{s}" : "" }.Where(x => x.Length > 0));
 }

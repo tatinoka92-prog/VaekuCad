@@ -318,6 +318,14 @@ public static class McpBridge
     static string KindOf(string? k) => (k ?? "").Trim().ToLowerInvariant() switch
     {
         "walls" or "wall" or "muret" or "mur" or "k-m" => Components.Walls,
+        "beams" or "beam" or "traret" or "trarët" or "tra" or "k-b" => Components.Beams,
+        "core" or "cores" or "kafazi" => Components.Cores,
+        "basement" or "bazamenti" => Components.BasementWalls,
+        "slabs" or "slab" or "soletat" or "k-s" or "k-st" => Components.Slabs,
+        "foundations" or "foundation" or "raft" or "themeli" or "k-th" => Components.Foundations,
+        "stairs" or "stair" or "shkallet" or "shkallët" or "k-sh" => Components.Stairs,
+        "ramp" or "ramps" or "rampa" or "k-ra" => Components.Ramps,
+        "pool" or "pools" or "pishina" or "k-pi" => Components.Pools,
         _ => Components.Columns,
     };
 
@@ -351,7 +359,7 @@ public static class McpBridge
             item = Components.List(p, Session.Rules, k).FirstOrDefault(i => i.Mark.Equals(mark, StringComparison.OrdinalIgnoreCase) || i.SheetKey.Equals(mark, StringComparison.OrdinalIgnoreCase));
             if (item is not null) { kind = k; break; }
         }
-        if (item is null) return McpProtocol.Text($"Elementi '{mark}' nuk u gjet te kolonat apo muret.", true);
+        if (item is null) return McpProtocol.Text($"Elementi '{mark}' nuk u gjet te asnjë dritare (kolonat, trarët, muret, kafazi, bazamenti, soletat, themeli, shkallët, rampa, pishina).", true);
         var log = new List<string>();
         var sheets = Components.Sheets(p, Session.Rules, kind, item.ElementId, Session.SheetOpt, log);
         var sh = sheets.FirstOrDefault(s => s.Key.Equals(item.SheetKey, StringComparison.OrdinalIgnoreCase)) ?? sheets.FirstOrDefault();

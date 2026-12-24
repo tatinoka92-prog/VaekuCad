@@ -29,6 +29,15 @@ public sealed record ComponentItem(string Kind, string Mark, string Group, strin
     public bool Manual { get; init; }
     /// <summary>Kontrolli i parë që nuk kalon: "Hapi kritik 150 mm > 144 mm (KATI 2)".</summary>
     public string Reason { get; init; } = "";
+    /// <summary>Të gjitha elementet që përfaqëson rreshti (kolonat e tipit në të gjitha katet, soleta e njëjtë në katet tip …).</summary>
+    public IReadOnlySet<string> Ids { get; init; } = new HashSet<string>();
+    /// <summary>Pronari i fletës për Design dhe eksportin (<see cref="Sheet.Owners"/>): marka, ose kati te soletat.</summary>
+    public string Owner { get => owner ?? Mark; init => owner = value; }
+    readonly string? owner;
+    /// <summary>Lloji i fletës: "K-K", "K-S" …</summary>
+    public string SheetType { get; init; } = "K-K";
+    /// <summary>Dallon rreshtat e listës: paneli i armimit (dy tipe travetash mund të jenë në të njëjtën soletë), përndryshe elementi.</summary>
+    public string RowKey => Ref.Length > 0 ? Ref : ElementId;
 }
 
 /// <summary>
@@ -36,17 +45,17 @@ public sealed record ComponentItem(string Kind, string Mark, string Group, strin
 /// kontrollit; asgjë nuk shkon në CAD pa DESIGN"): lista e elementeve me gjendjen e kontrollit dhe fletët e një elementi,
 /// të ndërtuara pikërisht si te VKKOLONA / VKMUR (me zgjedhjet e fletës dhe zhvendosjet me dorë).
 /// </summary>
-public static class Components
+public static partial class Components
 {
     public const string Columns = "kolonat", Walls = "muret";
     /// <summary>Skeda e planit të strukturave (dritare më vete).</summary>
     public const string Plan = "plani";
-    public static readonly string[] Kinds = { Columns, Walls };
+    public static IEnumerable<string> Kinds => ComponentKinds.All.Select(k => k.Key);
     public const string Basement = "BAZAMENTI";
 
-    public static string Title(string kind) => kind == Columns ? "Kolonat" : "Muret";
-    /// <summary>Lloji i fletës për <see cref="SheetOptions"/>.</summary>
-    public static string SheetType(string kind) => kind == Columns ? "K-K" : "K-M";
+    public static string Title(string kind) => ComponentKinds.Get(kind).Title;
+    /// <summary>Lloji i fletës për <see cref="SheetOptions"/> (i pari i skedës).</summary>
+    public static string SheetType(string kind) => ComponentKinds.Get(kind).Types[0];
 
     /// <summary>Elementet e llojit, me radhën e fletëve.</summary>
     public static List<ComponentItem> List(VkProject p, Urim r, string kind, IReadOnlyList<ElementCheck>? checks = null)
@@ -78,13 +87,23 @@ public static class Components
                     Bars = string.Join(" · ", new[] { lng, stf }.Where(x => x.Length > 0)),
                     Levels = g.Rep.Storeys.Count == 1 ? st0.BaseName : $"{st0.BaseName} – {g.Rep.Storeys[^1].BaseName}",
                     Floors = g.Rep.Storeys.Select(t => t.BaseName).ToList(),
-                    Manual = man, Reason = Reason(checks, Cat.Column, ids),
+                    Manual = man, Reason = Reason(checks, Cat.Column, ids), Ids = ids,
                 });
             }
             return res;
         }
+        switch (kind)
+        {
+            case Beams: return BeamItems(p, checks);
+            case Slabs: return SlabItems(p, r, checks);
+            case Foundations: return FoundationItems(p, r, checks);
+            case Stairs: return StairItems(p, r, checks);
+            case Ramps: return RampItems(p, r, checks);
+            case Pools: return PoolItems(p, r, checks);
+        }
         var wr = Analysis.Walls.Build(p, r, pools: false);
-        foreach (var a in Order(wr))
+        if (kind == BasementWalls) return BasementItems(p, wr, checks);
+        foreach (var a in Order(wr).Where(a => (a.Kind == WallKind.Core) == (kind == Cores)))
             foreach (var s in a.Stacks.OrderBy(x => x.Mark, NaturalComparer.Instance))
             {
                 var ids = s.Storeys.SelectMany(t => t.Els).Select(e => e.Id).ToHashSet();
@@ -102,31 +121,45 @@ public static class Components
                     Levels = s.Storeys.Count == 1 ? s.Storeys[0].BaseName : $"{s.Storeys[0].BaseName} – {s.Storeys[^1].BaseName}",
                     Floors = s.Storeys.Select(t => t.BaseName).ToList(),
                     Manual = p.Manual.Get(WallDetailer.Kind, WallDetailer.Key(s)).Count > 0, Reason = Reason(checks, Cat.Wall, ids),
+                    Ids = ids, SheetType = "K-M",
                 });
             }
-        var bs = wr.Of(WallKind.Basement).ToList();
-        if (bs.Count > 0)
+        return res;
+    }
+
+    /// <summary>
+    /// Muret e bazamentit: çdo mur ka rreshtin dhe panelin e vet, fleta është gjithmonë një – detaji tip me tabelat për të gjitha
+    /// (Urimi: "gjithmonë të më dalë një fletë … dhe tabelat të dalin për gjithë muret e bazamentit").
+    /// </summary>
+    static List<ComponentItem> BasementItems(VkProject p, Analysis.Walls.Result wr, IReadOnlyList<ElementCheck>? checks)
+    {
+        var res = new List<ComponentItem>();
+        foreach (var s in wr.Of(WallKind.Basement).OrderBy(x => x.Mark, NaturalComparer.Instance))
         {
-            var ids = bs.SelectMany(s => s.Storeys).SelectMany(t => t.Els).Select(e => e.Id).ToHashSet();
-            string id = bs[0].Storeys[0].El.Id;
-            res.Add(new ComponentItem(kind, Basement, "", $"fleta tip · {bs.Count} mure", $"{WallDetailer.Kind}:{id}", id, BasementKey,
-                                      Worst(checks, Cat.Wall, ids))
+            var ids = s.Storeys.SelectMany(t => t.Els).Select(e => e.Id).ToHashSet();
+            string id = s.Storeys[0].El.Id;
+            var vb = s.Storeys[0].Bars.Where(x => x.Role == BarRole.Long).ToList();
+            res.Add(new ComponentItem(BasementWalls, s.Mark, "FLETA TIP E BAZAMENTIT", s.Where, $"{WallDetailer.Kind}:{id}", id, BasementKey,
+                                      s.Storeys.Any(t => t.Bars.Count > 0) ? Worst(checks, Cat.Wall, ids) : Status.NoRebar)
             {
-                Copies = bs.Count, Section = "fleta tip", Levels = string.Join(", ", bs.SelectMany(s => s.Storeys).Select(t => t.BaseName).Distinct()),
-                Floors = bs.SelectMany(s => s.Storeys).Select(t => t.BaseName).Distinct().ToList(), Reason = Reason(checks, Cat.Wall, ids),
+                Ids = ids, Owner = Basement, SheetType = "K-M", Axes = s.Where.Length > 0 ? new[] { s.Where } : Array.Empty<string>(),
+                Section = $"t={Num.Cm(s.Base.T)} · L={Num.F(s.Lw / 1000, "0.00")} m",
+                Bars = vb.Count > 0 ? "vertikale Ø" + string.Join("/", vb.Select(x => x.Dia).Distinct().OrderBy(x => x).Select(x => Num.F(x))) : "",
+                Levels = string.Join(", ", s.Storeys.Select(t => t.BaseName).Distinct()), Floors = s.Storeys.Select(t => t.BaseName).Distinct().ToList(),
+                Manual = p.Manual.Get(WallDetailer.Kind, WallDetailer.Key(s)).Count > 0, Reason = Reason(checks, Cat.Wall, ids),
             });
         }
         return res;
     }
-
     /// <summary>Çelësi i fletës tip të bazamentit (titulli i saj).</summary>
     public const string BasementKey = "MURET E BAZAMENTIT – DETAJI TIP DHE TABELAT";
 
     /// <summary>
     /// Fletët e elementit (kolona: fleta e tipit; muri: fletët e grupit të tij – prerjet e kafazit dhe pamjet e mureve; bazamenti:
-    /// fleta tip), me zgjedhjet me dorë. Numrat e fletëve këtu janë të përkohshëm: DESIGN i numëron të gjitha me radhë.
+    /// fleta tip), me zgjedhjet me dorë. Te muret dhe shkallët numrat janë të përkohshëm deri sa të vijnë <paramref name="codes"/>
+    /// (<see cref="Codes"/>); DESIGN dhe eksporti i numërojnë të gjitha me radhë.
     /// </summary>
-    public static List<Sheet> Sheets(VkProject p, Urim r, string kind, string elementId, SheetOptions? opt, List<string> log)
+    public static List<Sheet> Sheets(VkProject p, Urim r, string kind, string elementId, SheetOptions? opt, List<string> log, IReadOnlyDictionary<string, string>? codes = null)
     {
         PileDesign.Normalize(p);
         r = r.For(p.Info);
@@ -143,20 +176,26 @@ public static class Components
             res.Add(sh);
             return res;
         }
+        if (kind is not (Walls or Cores or BasementWalls)) return OtherSheets(p, r, kind, elementId, opt, log, codes);
         var wr = Analysis.Walls.Build(p, r, pools: false);
         var st = wr.Stacks.FirstOrDefault(s => s.Storeys.Any(t => t.Els.Any(e => e.Id == elementId)));
         if (st is null) { log.Add("Muri nuk u gjet."); return res; }
         int no = 1;
         string Next() => $"K-M-{no++:00}";
+        void Code(Sheet x) { if (codes?.GetValueOrDefault(x.Key) is { } c) x.Code = c; }
         if (st.Kind == WallKind.Basement)
         {
-            if (WallSheet.Basement(p, wr, r, Next()) is { } b) { opt.Apply(b); res.Add(b); }
+            if (WallSheet.Basement(p, wr, r, Next(), opt) is { } b) { b.Owners.Add(Basement); opt.Apply(b); Code(b); res.Add(b); }
             return res;
         }
         var a = wr.Assemblies.FirstOrDefault(x => x.Stacks.Contains(st));
         if (a is null) return res;
         if (a.Stacks.All(s => s.Storeys.All(t => t.Bars.Count == 0))) { log.Add($"Muri {a.Mark}: pa armim."); return res; }
-        foreach (var sh in WallSheet.Assembly(p, wr, a, r, Next, opt)) { opt.Apply(sh); res.Add(sh); }
+        foreach (var sh in WallSheet.Assembly(p, wr, a, r, Next, opt))
+        {
+            sh.Owners.Add(a.Mark); sh.Owners.AddRange(a.Stacks.Select(s => s.Mark));
+            opt.Apply(sh); Code(sh); res.Add(sh);
+        }
         return res;
     }
 

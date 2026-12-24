@@ -3,7 +3,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$Out,      # dosja e raportit
   [string]$Json = '',                              # vk_cad.json i një projekti (prova e ruajtjes dhe e rihapjes)
-  [string]$Pjesa = ''                              # vetëm kjo pjesë: kolonat, muret, plani, eksporti, projekti, mjetet
+  [string]$Pjesa = ''                              # vetëm kjo pjesë: kolonat, muret, dritaret, dritaret2, dritaret3, plani, eksporti, projekti, mjetet
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing, WindowsBase

@@ -56,12 +56,26 @@ static class Session
         }
     }
 
-    /// <summary>Projekti demo ("Demo", "demoMure", "demoTra", "demoPlane"): pa dosje, asgjë nuk ruhet.</summary>
+    /// <summary>Projektet demo (<see cref="Demos"/>): pa dosje, asgjë nuk ruhet.</summary>
+    public static readonly (string Kind, string Text)[] Demos =
+    {
+        ("Demo", "Ndërtesë 7 kate: kolona, trarë, soleta"),
+        ("demoPlane", "Plan i plotë: bodrum, rampë, pishinë, shkallë, traveta"),
+        ("demoMure", "Kafaz ashensori dhe mure bazamenti"),
+        ("demoTra", "Trarë: hapësira të ndryshme dhe konsol"),
+        ("demoSoleta", "Soleta: pa trarë, me kapitele, transferuese"),
+        ("demoRadier", "Pllakë themeli me gropë ashensori, 10 kate"),
+        ("demoPilota", "Pilota dhe koka mbi pilota"),
+        ("demoThemele", "Themele të veçuara, të përbashkëta, shirit"),
+        ("demoShkalle", "Shkallë: të gjitha llojet"),
+    };
+
     public static void OpenDemo(string kind = "Demo")
     {
         lock (Gate)
         {
-            Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), _ => Demo.Build() };
+            Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(),
+                                     "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoShkalle" => Demo.StairTypes(), _ => Demo.Build() };
             RevitJson = MidasRaw = null; Folder = null;
             Prepare();
         }
