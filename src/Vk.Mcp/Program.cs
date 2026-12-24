@@ -54,7 +54,9 @@ while ((line = stdin.ReadLine()) is not null)
     if (resp is not null) stdout.WriteLine(resp.ToJsonString());
 }
 // Claude u mbyll: fik dritën menjëherë
-try { McpPipe.Send(server.Pipe, McpPresence.ByeMsg(client, pid), 500); } catch { }
+// me përgjigje: njoftimi pa pritur mund të humbiste kur ura mbyllej para se programi ta lexonte
+for (int i = 0; i < 2; i++)
+    try { if (McpPipe.Send(server.Pipe, McpPresence.ByeMsg(client, pid, 1), 500) is not null) break; } catch { }
 return 0;
 
 // tools/call → programi i hapur

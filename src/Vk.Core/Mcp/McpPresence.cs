@@ -16,6 +16,7 @@ public sealed class McpPresence
     readonly object _lock = new();
     // sipas procesit të urës (pid): emri i klientit mund të vijë pas rrahjes së parë
     readonly Dictionary<string, (string Name, DateTime At)> _seen = new();
+    readonly Dictionary<string, DateTime> _gone = new();      // urat e mbyllura (pid) dhe koha
     (string Tool, DateTime At)? _last;
 
     public static JsonObject HeartbeatMsg(string client, int pid, int id) => new()
@@ -24,11 +25,13 @@ public sealed class McpPresence
         ["params"] = new JsonObject { ["client"] = client, ["pid"] = pid },
     };
 
-    public static JsonObject ByeMsg(string client, int pid) => new()
+    /// <summary>Lajmi i mbylljes; me <paramref name="id"/> programi përgjigjet, që ura të dijë se u lexua.</summary>
+    public static JsonObject ByeMsg(string client, int pid, int? id = null)
     {
-        ["jsonrpc"] = "2.0", ["method"] = Bye,
-        ["params"] = new JsonObject { ["client"] = client, ["pid"] = pid },
-    };
+        var m = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = Bye, ["params"] = new JsonObject { ["client"] = client, ["pid"] = pid } };
+        if (id is { } i) m["id"] = i;
+        return m;
+    }
 
     /// <summary>Emri i lexueshëm nga clientInfo.name i MCP-së.</summary>
     public static string Pretty(string? clientName) => (clientName ?? "").Trim().ToLowerInvariant() switch
@@ -52,8 +55,9 @@ public sealed class McpPresence
         string key = Str(p?["pid"]) ?? "0", name = Str(p?["client"]) ?? "Claude";
         lock (_lock)
         {
-            if (method == Heartbeat) _seen[key] = (name, utcNow);
-            else _seen.Remove(key);
+            // rrahja e nisur para mbylljes mund të mbërrijë pas saj: ura e mbyllur nuk e ndez më dritën
+            if (method == Bye) { _seen.Remove(key); _gone[key] = utcNow; }
+            else if (!_gone.TryGetValue(key, out var left) || utcNow - left > Timeout) { _gone.Remove(key); _seen[key] = (name, utcNow); }
         }
         if (msg["id"] is { } id)
             response = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id.DeepClone(), ["result"] = new JsonObject() };

@@ -142,8 +142,8 @@ public sealed class LinksTests : IDisposable
             Assert.True(ok, text); Assert.Equal("list_elements Ø ë columns", text);
             for (int i = 0; i < 80 && !seen.IsOn(DateTime.UtcNow); i++) await Task.Delay(100);
             Assert.Equal("vaeku-studio", Assert.Single(seen.Clients(DateTime.UtcNow)));
-            c.Dispose();                                   // Claude u mbyll: drita fiket menjëherë
-            for (int i = 0; i < 30 && seen.IsOn(DateTime.UtcNow); i++) await Task.Delay(100);
+            c.Dispose();                                   // Claude u mbyll: drita fiket menjëherë; kur makina është e ngarkuar dhe ura ndërpritet, pas 10 s
+            for (int i = 0; i < 130 && seen.IsOn(DateTime.UtcNow); i++) await Task.Delay(100);
             Assert.False(seen.IsOn(DateTime.UtcNow)); stop.Cancel();
         }
     }

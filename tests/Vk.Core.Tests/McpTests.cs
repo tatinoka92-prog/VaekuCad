@@ -101,7 +101,11 @@ public class McpPresenceTests
         Assert.True(p.TryHandle(McpPresence.ByeMsg("Claude Desktop", 11), T0.AddSeconds(1), out var none));
         Assert.Null(none);                                       // "bye" është njoftim: pa përgjigje
         Assert.Equal(new[] { "Claude Code" }, p.Clients(T0.AddSeconds(1)));
-        p.TryHandle(McpPresence.ByeMsg("Claude Code", 22), T0.AddSeconds(1), out _);
+        // mbyllja me përgjigje; rrahja e vonuar e së njëjtës urë nuk e ndez më dritën, një urë tjetër po
+        p.TryHandle(McpPresence.ByeMsg("Claude Code", 22, 5), T0.AddSeconds(1), out var read); Assert.Equal(5, (int)read!["id"]!);
+        p.TryHandle(McpPresence.HeartbeatMsg("Claude Code", 22, 9), T0.AddSeconds(2), out _); Assert.False(p.IsOn(T0.AddSeconds(2)));
+        p.TryHandle(McpPresence.HeartbeatMsg("Claude Code", 23, 1), T0.AddSeconds(2), out _); Assert.True(p.IsOn(T0.AddSeconds(2)));
+        p.TryHandle(McpPresence.ByeMsg("Claude Code", 23), T0.AddSeconds(2), out _);
         Assert.False(p.IsOn(T0.AddSeconds(1)));
     }
 
