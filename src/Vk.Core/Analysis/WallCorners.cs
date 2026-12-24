@@ -41,8 +41,8 @@ public static class WallCorners
         var axis = s.Axis; bool cut0 = false, cut1 = false;
         foreach (int e in new[] { 0, 1 })
         {
-            if (!(e == 0 ? end0 : end1) || s.Joints.FirstOrDefault(j => j.End == e) is not { } j) continue;
-            var o = j.Other; var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 100) ?? o.Base;
+            if (!(e == 0 ? end0 : end1) || st.Ends[e] is not { } j) continue;
+            var o = j.Other; var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 100) ?? o.Storeys.MaxBy(x => Math.Min(x.Z1, st.Z1) - Math.Max(x.Z0, st.Z0))!;
             // te harku drejtimi është tangjentja në skaj
             double ue = e == 0 ? st.U0 : st.U1, uo = o.Local(s.At(ue, st.Off)).X, un = Math.Clamp(uo, ost.U0, ost.U1);
             var ds = s.Dir(ue) * (e == 0 ? 1 : -1); var dO = o.Dir(un) * (Math.Abs(uo - ost.U0) <= Math.Abs(ost.U1 - uo) ? 1 : -1);

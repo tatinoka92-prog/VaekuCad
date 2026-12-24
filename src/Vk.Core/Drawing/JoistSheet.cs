@@ -552,7 +552,7 @@ public static partial class JoistSheet
         }
         foreach (var b in fl.Beams) { var o = b.Poly.Select(M).ToList(); d.Add(new Hatch(o, Layers.PlanBeam)); d.Add(new PLine(o, true, Layers.PlanBeamEdge)); }
         foreach (var cu in fl.Cuts) { var o = cu.Poly.Select(M).ToList(); d.Add(new Hatch(o, Layers.PlanCut)); d.Add(new PLine(o, true, Layers.PlanEdge)); }
-        var obs = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+        var obs = fl.Supports;
         // gjysma e gjerësisë në një vijë tërthor brinjëve: paneli drejtkëndësh nga kutia, tjetri nga faqja në faqe në atë vend
         (P2 A, P2 B) Side(JoistPanel pn, JoistDir dr, P2 at) =>
             pn.Area is not null && PlanSheet.ClearAlong(at, dr.W.Perp, fl, obs) is { } sg ? sg : (at - dr.W.Perp * (dr.Across / 2), at + dr.W.Perp * (dr.Across / 2));

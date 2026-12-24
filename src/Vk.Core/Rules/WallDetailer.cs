@@ -460,8 +460,7 @@ public static partial class WallDetailer
         double uEnd = e == 0 ? st.U0 : st.U1;
         int sign = e == 0 ? -1 : 1;
         var free = new WallEnd { Kind = EndKind.Free, Face = uEnd, Far = uEnd, In = -sign };
-        var j = s.Joints.FirstOrDefault(x => x.End == e);
-        if (j is null) return free;
+        if (st.Ends[e] is not { } j) return free;
         var o = j.Other;
         var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 150 || (x.Z0 <= st.Z0 + 1 && x.Z1 >= st.Z1 - 1));
         if (ost is null) return free;

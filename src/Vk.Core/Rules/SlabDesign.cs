@@ -268,15 +268,15 @@ public static class SlabDesign
     {
         var fd = new SlabFloorDesign { Fl = fl };
         // kolonat e transferuara (mbi soletë, pa kolonë poshtë) nuk janë mbështetje: shufrat kalojnë poshtë tyre
-        var obstacles = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+        var obstacles = fl.Supports;
         var obsBox = obstacles.Select(o => Geo.BoundsOf(o)).ToList();
-        var supCols = fl.Cuts.Where(c => c.Column && !c.OnSlab).ToList();
-        var wallPolys = fl.Cuts.Where(c => !c.Column && !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly).ToList();
+        var supCols = fl.Cuts.Where(c => c.Column && c.Holds).ToList();
+        var wallPolys = fl.Cuts.Where(c => !c.Column && c.Holds).Select(c => (IReadOnlyList<P2>)c.Poly).ToList();
         bool Touch(PlanSheet.CutEl c)
         {
             var cb = Geo.BoundsOf(c.Poly);
             double rr = Math.Max(cb.W, cb.H) / 2 + 150;
-            return fl.Beams.Any(b => Geo.Inside(b.Poly, c.C) || Geo.DistToPoly(b.Poly, c.C) < rr);
+            return fl.Beams.Any(b => !b.Free && (Geo.Inside(b.Poly, c.C) || Geo.DistToPoly(b.Poly, c.C) < rr));
         }
         // soletë pa trarë: ≥ 2 kolona mbajtëse brenda saj që nuk takojnë asnjë tra (EC2 9.4)
         var flatSlabs = fl.Slabs.Where(sl => sl.Kind is SlabKind.Solid or SlabKind.Other
@@ -302,7 +302,7 @@ public static class SlabDesign
         // shiritat konsolë të lakuar (ballkon rreth një skaji organik): ndahen sipas segmentit të trarit/murit më të afërt
         var bands = new HashSet<int>();
         {
-            var sup = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.Column).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+            var sup = fl.Beams.Where(b => !b.Free).Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.Column && !c.Free).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
             var outAreas = new List<(PlanSheet.Panel P, PlanSheet.PanelArea A)>();
             foreach (var x in areas)
             {
@@ -472,7 +472,7 @@ public static class SlabDesign
             pd.Way = "radier";
             bool Solid(P2 x) => Geo.Inside(s.Outer, x) && !s.Holes.Any(h => Geo.Inside(h, x));
             var cols = supCols.Where(c => Solid(c.C)).ToList();
-            var walls = fl.Cuts.Where(c => !c.Column && !c.OnSlab && Solid(c.C) && c.Poly.Count == 4).ToList();
+            var walls = fl.Cuts.Where(c => !c.Column && c.Holds && Solid(c.C) && c.Poly.Count == 4).ToList();
             double area = (Math.Abs(Geo.Area(s.Outer)) - s.Holes.Sum(h => Math.Abs(Geo.Area(h)))) / 1e6;
             double q = Math.Max(r.SoilNetMin, Math.Ceiling(cols.Sum(c => c.N) / Math.Max(1, area) / 5) * 5);
             pd.PEd = q;
@@ -1309,7 +1309,7 @@ public static class SlabDesign
                 return best;
             }
             double Size(PlanSheet.CutEl x, P2 dir) => x.Poly.Max(v => v.Dot(dir)) - x.Poly.Min(v => v.Dot(dir));
-            var walls = fl.Cuts.Where(x => !x.Column && !x.OnSlab && Solid(x.C) && x.Poly.Count == 4).ToList();
+            var walls = fl.Cuts.Where(x => !x.Column && x.Holds && Solid(x.C) && x.Poly.Count == 4).ToList();
             var allCols = supCols.Where(x => Solid(x.C)).ToList();
             // kolonat e lira: jo brenda ose ngjitur me mur (muri e shpërndan ngarkesën në gjatësinë e vet)
             var cols = allCols.Where(x =>

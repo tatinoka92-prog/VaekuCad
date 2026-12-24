@@ -42,7 +42,23 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   - shigjetat tregojnë drejtimin e punës;
   - drita ndërmjet faqeve matet në të dy drejtimet.
 - **Traveta (ST h=30):** brinjë 12.5 cm çdo 62.5 cm dhe blloqe 50x50 me vijë të ndërprerë, me zinxhirët e blloqeve. Hapi përsëritet në gjithë rreshtin, prandaj kuota që do të binte mbi një etiketë nuk shkruhet; në panelin e ngushtë mbetet vetëm një zinxhir. Panelet pa soletë, të mbyllura nga trarë ose mure, bëhen traveta të kryqëzuara (`planEmptyPanelsJoist`).
-- **Soletat në kuotë tjetër:** ballkonet −0.15, panelet e ulura, soleta jashtë −0.15. Kanë ngjyrën `PlanSlabOther` dhe kuotën nën romb ("+3.25"; te plani TIP: "−0.15 nga kati").
+- **Soletat në kuotë tjetër:** ballkonet −0.15, panelet e ulura, soleta jashtë −0.15. Kanë ngjyrën `PlanSlabOther` dhe kuotën nën romb ("+3.25"; te plani TIP: "−0.15 nga kati"). Travetat mbeten traveta edhe atje.
+- **Trarët, kolonat dhe muret në kuotë tjetër:** një rregull për të gjithë, i njëjtë me soletat (`PlanSheet.LevelOf`): elementi del në planin e nivelit të vet, përndryshe te niveli më i afërt deri 60 cm (kur është në mes, ai sipër).
+  - Kuota shkruhet pas emrit: "T104-1 30x60 (-0.15)", "K27 80x50 (-0.15)".
+  - Muri që mbaron pjesërisht në 0.00 dhe pjesërisht në −0.15 del me dy pjesë. Kur muri sipër është më i shkurtër, pjesa tjetër e murit poshtë del edhe ajo.
+  - Vijat: faqja ku soleta në të njëjtën kuotë i ngjitet traut ose murit është e fshehur (beton monolit, vijë e ndërprerë); shkalla 0.00/−0.15 dhe faqja pa soletë kanë vijë të plotë.
+  - Trau që kalon poshtë soletës pa e prekur (p.sh. 50 cm nën të) vizatohet, por nuk është mbështetje e saj.
+- **Radha e pamjes (përparësia):** kolona → muri → trau → soleta (shkallët dhe rampat si soletat).
+  - Vija e elementit të parë mbetet e plotë; e tjetrit pritet te faqja e tij. Kolona brenda murit del me gjithë konturin.
+  - E njëjta radhë vlen për mbushjet, për klikimin te dritarja e planit dhe për vijat e shkallëve.
+  - Kolona 80x50 që Revit-i e ka prerë te muri i bashkuar (Join Geometry) merret me seksionin e plotë, edhe në armim (`Pipeline.CutColumns`).
+- **Trarët dalin të plotë deri te mbështetja** (`PlanSheet.ReachSupports`), secila faqe e traut më vete:
+  - trau që në model mbaron deri 25 cm para traut ose murit ku mbështetet;
+  - trau i pjerrët: skaji pritet sipas faqes së mbështetjes, jo pingul;
+  - trau më i gjerë se kolona (120x30 mbi 80x50): vazhdon përtej aksit të kolonës deri te trau ose muri anësor;
+  - dy trarë që takohen në qoshe e mbyllin qoshen. Konsola e lirë mbetet si në model.
+  - cepi i traut të pjerrët nuk del përtej murit ku trau mbaron (p.sh. brenda kafazit të ashensorit).
+- **Kolona që kalon nga një kat pa nyje** (kati i ndërmjetëm) del e prerë edhe në atë plan, si te prerja e Revit-it 1 m mbi soletë.
 - **Shkallët:**
   - ngjitjet si vija tërthore dhe vija e ecjes me shigjetë;
   - teksti "SHK1 10×17/28" përgjatë krahut;

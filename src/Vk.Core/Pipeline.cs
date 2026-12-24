@@ -25,6 +25,7 @@ public static class Pipeline
         if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
         if (rv is null) { Align(md!, log); PileDesign.Normalize(md!); CorePits.Normalize(md!, log); log.AddRange(ModelWarnings(md!, new Urim())); return md!; }
         SlabLoops(rv);
+        CutColumns(rv, log);
         if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
         Align(rv, log);
         // pilotat (kolona "PILOTA…" ose nën nivelin më të ulët) dhe kokat mbi to: themele me rol
@@ -50,6 +51,39 @@ public static class Pipeline
             if (A(e.Holes[i]) <= A(e.Outline) || !Geo.Inside(big, Geo.Centroid(e.Outline.Select(x => x.XY).ToList()))) continue;
             (e.Outline, e.Holes[i]) = (e.Holes[i], e.Outline);
         }
+    }
+
+    /// <summary>
+    /// Kolona drejtkëndëshe që Revit-i e ka prerë te muri i bashkuar (Join Geometry): seksioni merret i plotë b × h, sepse kolona ka
+    /// përparësi ndaj murit (stafat dhe shufrat shkojnë në gjithë seksionin). Kolona në formë L ose T nuk preket: pjesa që i mungon
+    /// drejtkëndëshit duhet të jetë brenda një muri.
+    /// </summary>
+    static void CutColumns(VkProject p, List<string> log)
+    {
+        var walls = p.Of(Cat.Wall).Where(w => (w.P2.XY - w.P1.XY).Len > 1 && w.B > 0).ToList(); int n = 0;
+        foreach (var c in p.Of(Cat.Column).Where(c => c.B > 0 && c.H > 0 && c.Profile is { Kind: ShapeKind.Polygon, Holes.Count: 0, Steel: null or "" } q && q.Outline.Count >= 3))
+        {
+            var o = c.Profile!.Outline; double hb = c.B / 2, hh = c.H / 2, area = Math.Abs(Geo.Area(o));
+            if (o.Any(q => Math.Abs(q.X) > hb + 3 || Math.Abs(q.Y) > hh + 3) || area > c.B * c.H * 0.995 || area < c.B * c.H * 0.2) continue;
+            double z0 = Math.Min(c.P1.Z, c.P2.Z), z1 = Math.Max(c.P1.Z, c.P2.Z);
+            var near = walls.Where(w => Math.Min(w.P1.Z, w.P2.Z) < z1 - 100 && Math.Max(w.P1.Z, w.P2.Z) + w.H > z0 + 100).Select(w =>
+            {
+                // muri i bashkuar vazhdon deri te faqja tjetër e kolonës, edhe kur boshti i tij mbaron në mes të saj
+                var d = (w.P2.XY - w.P1.XY).Unit; double x = Math.Max(c.B, c.H); var s = d.Perp * (w.B / 2); var a = w.P1.XY - d * x; var b = w.P2.XY + d * x;
+                return new List<P2> { a - s, b - s, b + s, a + s };
+            }).ToList();
+            int miss = 0, inWall = 0;
+            for (double x = -hb + 12.5; x < hb; x += 25)
+                for (double y = -hh + 12.5; y < hh; y += 25)
+                {
+                    var q = new P2(x, y); if (Geo.Inside(o, q)) continue;
+                    miss++; var g = q.Rot(c.Angle) + c.P2.XY;
+                    if (near.Any(w => Geo.Inside(w, g) || Geo.DistToPoly(w, g) < 15)) inWall++;
+                }
+            if (miss == 0 || inWall < miss * 0.9) continue;
+            c.Profile = null; n++;
+        }
+        if (n > 0) log.Add($"Kolona të prera nga muri në modelin e Revit-it, të marra me seksionin e plotë: {n}");
     }
 
     /// <summary>Fillimi i mesazheve që tregojnë një mungesë ose dyshim te modeli (Studio i nxjerr te faqja e projektit).</summary>

@@ -18,6 +18,7 @@ Katalogu i trarëve që pluginu duhet të njohë. Rregullat janë sipas **EN 199
 Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo që është zbatuar te `Vk.Core` (`Analysis/Beams.cs`, `Rules/BeamDetailer.cs`, `Checks/Checker.cs`, `Drawing/BeamSheet.cs`):
 
 - **Linjat e trarëve:** trarët e njëpasnjëshëm në të njëjtin aks dhe nivel bëhen një linjë. Mbështetjet janë kolonat, muret ose trarët (trau sekondar). Hapësirat dalin me dritën, lartësinë dhe konsolin. Linjat me të njëjtën gjeometri dhe armim në disa kate marrin të njëjtën markë (T1, T2 …) dhe një fletë.
+  - Muri është mbështetje edhe kur nuk është pingul me traun: muri i pjerrët që e pret boshtin e traut, dhe muri në drejtimin e traut kur trau mbaron te balli i tij (trau hyn 30 cm në mur). Muri që shkon përgjatë traut nuk quhet mbështetje pikë.
 - **Poshtë:** copat mbulojnë dy hapësira ("çdo dy akse"). Mbivendosja l0 ka qendrën te aksi i mbështetjes, me copat krah për krah. Stafat përgjatë saj dendësohen (shih më poshtë). Te ndryshimi i lartësisë (p.sh. 30x70 → 30x50) copat nuk mbivendosen në kuota të ndryshme: secila futet deri te faqja e largët e kolonës dhe kthehet lart.
 - **Sipër:** copat vazhduese ≈ dy hapësira, me mbivendosjen në mes të hapësirës. Shtesat mbi mbështetje shkojnë 0.3·L nga aksi (≥ W/2 + lbd). Në skaje dhe te konsoli kanë kthim poshtë.
 - **Skajet:** kthim 90° brenda mbështetjes fundore: sipër poshtë, poshtë lart, me këmbë h − 2(c + Øst).

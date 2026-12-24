@@ -556,6 +556,34 @@ public static class Beams
             if (ground ? w.P1.Z > zt + 150 || w.P1.Z < zt - 1500 : WallTop(p, w) < zt - 150 || w.P1.Z > zt - 150) continue;
             AddSupport(ln, strip ?? WallFootprint(w), SupportKind.Wall, w, bmax);
         }
+        // muret e pjerrëta ndaj traut (nën 60°) që e presin boshtin, dhe muri në drejtimin e traut, te balli i të cilit trau mbaron
+        foreach (var w in p.Of(Cat.Wall))
+        {
+            if (w.Path is not null) continue;
+            var wd = (w.P2.XY - w.P1.XY).Unit; double wl = (w.P2.XY - w.P1.XY).Len, cr = d.Cross(wd);
+            if (Math.Abs(wd.Dot(d)) <= 0.5 || wl < 1) continue;
+            double t0w = (w.P1.XY - a).Dot(d), t1w = (w.P2.XY - a).Dot(d), lo, hi;
+            if (Math.Abs(cr) > 0.17)
+            {
+                double sw = (w.P1.XY - a).Cross(wd) / cr, tw = (w.P1.XY - a).Cross(d) / cr, hw = Math.Min(500, w.B / 2 / Math.Abs(cr));
+                if (tw < -w.B / 2 || tw > wl + w.B / 2) continue;
+                lo = sw - hw; hi = sw + hw;
+                if (lo > ln.S1 + 100 || hi < ln.S0 - 100) continue;
+            }
+            else
+            {
+                if (Math.Min(Math.Abs((w.P1.XY - a).Dot(d.Perp)), Math.Abs((w.P2.XY - a).Dot(d.Perp))) > w.B / 2 + 50) continue;
+                lo = Math.Min(t0w, t1w); hi = Math.Max(t0w, t1w);
+                bool at0 = lo < ln.S0 + 100 && hi > ln.S0 - 100, at1 = hi > ln.S1 - 100 && lo < ln.S1 + 100;
+                // muri përgjatë traut (jo vetëm te skaji) nuk është mbështetje e vetme
+                if (at0 == at1 || Math.Min(hi, ln.S1) - Math.Max(lo, ln.S0) > 0.4 * (ln.S1 - ln.S0)) continue;
+                if (at0) { lo = Math.Max(lo, ln.S0 - InWall); hi = Math.Max(hi, ln.S0); } else { hi = Math.Min(hi, ln.S1 + InWall); lo = Math.Min(lo, ln.S1); }
+            }
+            double zt = Math.Max(ZAt(lo), ZAt(hi));
+            if (ground ? w.P1.Z > zt + 150 || w.P1.Z < zt - 1500 : WallTop(p, w) < zt - 150 || w.P1.Z > zt - 150) continue;
+            if (ln.Supports.Any(x => x.Lo < hi + 300 && x.Hi > lo - 300)) continue;
+            ln.Supports.Add(new BeamSupport { S = (lo + hi) / 2, W = hi - lo, Kind = SupportKind.Wall, El = w });
+        }
         // thyerjet pa mbështetje: trarët që takohen me pjerrësi ose kuotë tjetër
         for (int i = 1; i < chain.Count; i++)
         {
@@ -578,6 +606,8 @@ public static class Beams
         return ln;
     }
 
+    /// <summary>Sa hyn trau në murin e të njëjtit drejtim (mm): thellësia e mbështetjes te balli i tij.</summary>
+    const double InWall = 300;
     /// <summary>Kolona dhe muri më afër se kaq (mm) janë një mbështetje.</summary>
     const double Touch = 100;
 
@@ -585,7 +615,22 @@ public static class Beams
     {
         var sv = poly.Select(q => (S: (q - ln.A).Dot(ln.U), V: (q - ln.A).Dot(ln.V))).ToList();
         if (sv.Min(x => x.V) > bw / 2 - 1 || sv.Max(x => x.V) < -bw / 2 + 1) return;
-        double s0 = sv.Min(x => x.S), s1 = sv.Max(x => x.S);
+        // vetëm pjesa e mbështetjes nën traun: muri i pjerrët ndaj tij nuk është më i gjerë se ajo që zë gjerësia e traut
+        double s0 = double.MaxValue, s1 = double.MinValue, hb = bw / 2;
+        for (int i = 0; i < sv.Count; i++)
+        {
+            var a = sv[i]; var b = sv[(i + 1) % sv.Count];
+            double lo = 0, hi = 1, dv = b.V - a.V;
+            if (Math.Abs(dv) < 1e-9) { if (Math.Abs(a.V) > hb) continue; }
+            else
+            {
+                double ta = (-hb - a.V) / dv, tb = (hb - a.V) / dv;
+                lo = Math.Max(lo, Math.Min(ta, tb)); hi = Math.Min(hi, Math.Max(ta, tb));
+                if (lo > hi) continue;
+            }
+            foreach (double t in new[] { lo, hi }) { double s = a.S + (b.S - a.S) * t; s0 = Math.Min(s0, s); s1 = Math.Max(s1, s); }
+        }
+        if (s0 > s1) return;
         if (s1 < ln.S0 - 100 || s0 > ln.S1 + 100) return;
         if (ln.Supports.Any(x => x.Lo < s1 - 1 && x.Hi > s0 + 1)) return;   // e mbuluar nga një tjetër
         // muri ngjitur me kolonën (ose me një mur tjetër): një mbështetje e vetme, jo hapësirë me dritë zero

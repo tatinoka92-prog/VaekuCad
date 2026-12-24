@@ -166,7 +166,7 @@ public static class JoistDesign
         foreach (var fl in PlanSheet.Floors(p, r))
         {
             if (fl.Lowest || !fl.Slabs.Any(s => PlanSheet.IsJoist(s.Kind))) continue;
-            var obstacles = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+            var obstacles = fl.Supports;
             var pns = PlanSheet.Panels(fl, obstacles).Where(pn => PlanSheet.IsJoist(pn.S.Kind)).ToList();
             if (pns.Count == 0) continue;
             string name = fl.Levels.Count > 1 ? $"{fl.Levels[0].Name} ÷ {fl.Levels[^1].Name}" : fl.Levels.FirstOrDefault()?.Name ?? Num.Level(fl.Z);
@@ -361,7 +361,7 @@ public static class JoistDesign
         if (r.JoistBrick) pn.G1 += r.JoistBrickG * pn.Hb / 1000 * (pn.Cross ? Math.Pow((i - bw) / i, 2) : (i - bw) / i);
         // konsoli = ballkon: ngarkesa e ballkoneve (EC1 tab. 6.2)
         bool tip = pn.Dirs.Any(x => x.Tip >= 0);
-        pn.PEd = 1.35 * (pn.G1 + r.SlabG2) + 1.5 * (tip || pn.S.Kind == SlabKind.Other ? Math.Max(r.SlabQ, r.SlabQOther) : r.SlabQ);
+        pn.PEd = 1.35 * (pn.G1 + r.SlabG2) + 1.5 * (tip || pn.S.Off ? Math.Max(r.SlabQ, r.SlabQOther) : r.SlabQ);
         double qr = pn.PEd * i / 1000;
         var man = p.Manual.Get(Kind, pn.Key);
         if (man.Count == 0 && pn.Part.Length > 0) man = p.Manual.Get(Kind, pn.S.Id);   // ndryshimi për gjithë soletën

@@ -42,6 +42,11 @@ public sealed class WallStorey
     /// <summary>Ku është soleta lart: +1 vetëm nga +N, −1 vetëm nga −N, 0 nga të dyja anët (ose e panjohur).</summary>
     public int SlabSide { get; set; }
     public List<WallOpening> Openings { get; } = new();
+    /// <summary>
+    /// Muri me të cilin lidhet skaji 0 (U0) dhe 1 (U1) në këtë kat; null = skaj i lirë. Lidhja ndryshon nga kati në kat: muri që në bodrum
+    /// vazhdon deri te një tjetër, sipër mund të mbarojë te një qoshe tjetër.
+    /// </summary>
+    public WallJoint?[] Ends { get; } = new WallJoint?[2];
     /// <summary>Armimi i katit (Revit, rregullat VK ose me dorë).</summary>
     public List<RebarSet> Bars { get; } = new();
     public double Height => Z1 - Z0;
@@ -475,31 +480,39 @@ public static class Walls
 
     static void Join(List<WallStack> stacks)
     {
+        // kati i murit o në lartësinë e katit a (dysheme e njëjtë, përndryshe ai që e mbulon të paktën përgjysmë)
+        static WallStorey? At(WallStack o, WallStorey a) => o.Storeys.FirstOrDefault(b => Math.Abs(b.Z0 - a.Z0) < 100)
+            ?? o.Storeys.Select(b => (b, h: Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0))).Where(x => x.h >= 0.5 * a.Height).OrderByDescending(x => x.h).Select(x => x.b).FirstOrDefault();
+        // skaji i murit s (kati so) te muri o (kati oo): qoshe L ose T; null kur nuk takohen
+        static WallJoint? Meets(WallStack s, WallStorey so, int end, WallStack o, WallStorey oo, double tol)
+        {
+            var e = s.At(end == 0 ? so.U0 : so.U1, so.Off);
+            double uo = o.Local(e).X;
+            if ((s.Axis ?? o.Axis) is not null)
+            {
+                // harku që vazhdon tangjent me murin tjetër nuk është qoshe
+                if (Math.Abs(o.Local(e).Y - oo.Off) > tol || uo < oo.U0 - tol || uo > oo.U1 + tol) return null;
+                if (Math.Abs(s.Dir(end == 0 ? so.U0 : so.U1).Dot(o.Dir(uo))) > 0.95) return null;
+            }
+            else if (Columns.DistToSeg(e, o.At(oo.U0, oo.Off), o.At(oo.U1, oo.Off)) > tol) return null;
+            return new WallJoint(end, o, uo, uo - oo.U0 <= tol || oo.U1 - uo <= tol ? "L" : "T");
+        }
         foreach (var s in stacks)
             foreach (var o in stacks)
             {
                 bool curved = (s.Axis ?? o.Axis) is not null;
                 if (ReferenceEquals(s, o) || !curved && Math.Abs(s.U.Dot(o.U)) > 0.95) continue;
+                // skajet e çdo kati, sipas mureve që janë vërtet në atë kat
+                foreach (var a in s.Storeys)
+                    if (At(o, a) is { } b)
+                        for (int end = 0; end < 2; end++)
+                            if (a.Ends[end] is null && Meets(s, a, end, o, b, Math.Max(a.T, s.Base.T) / 2 + Math.Max(b.T, o.Base.T) / 2 + 30) is { } sj) a.Ends[end] = sj;
                 // kati i përbashkët më i ulët
                 var so = s.Storeys.FirstOrDefault(a => o.Storeys.Any(b => Math.Abs(b.Z0 - a.Z0) < 100));
                 var oo = so is null ? null : o.Storeys.First(b => Math.Abs(b.Z0 - so.Z0) < 100);
                 if (so is null || oo is null) continue;
                 for (int end = 0; end < 2; end++)
-                {
-                    var e = s.At(end == 0 ? so.U0 : so.U1, so.Off);
-                    var oa = o.At(oo.U0, oo.Off); var ob = o.At(oo.U1, oo.Off);
-                    double tol = oo.T / 2 + so.T / 2 + 30;
-                    double uo = o.Local(e).X;
-                    if (curved)
-                    {
-                        // harku që vazhdon tangjent me murin tjetër nuk është qoshe
-                        if (Math.Abs(o.Local(e).Y - oo.Off) > tol || uo < oo.U0 - tol || uo > oo.U1 + tol) continue;
-                        if (Math.Abs(s.Dir(end == 0 ? so.U0 : so.U1).Dot(o.Dir(uo))) > 0.95) continue;
-                    }
-                    else if (Columns.DistToSeg(e, oa, ob) > tol) continue;
-                    bool atEnd = uo - oo.U0 <= tol || oo.U1 - uo <= tol;
-                    s.Joints.Add(new WallJoint(end, o, uo, atEnd ? "L" : "T"));
-                }
+                    if (Meets(s, so, end, o, oo, oo.T / 2 + so.T / 2 + 30) is { } j) s.Joints.Add(j);
             }
         // kryqi (+): të dy muret vazhdojnë përtej takimit, asnjëri nuk mbaron aty
         for (int i = 0; i < stacks.Count; i++)

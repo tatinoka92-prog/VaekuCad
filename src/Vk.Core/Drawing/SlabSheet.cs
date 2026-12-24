@@ -673,7 +673,7 @@ public static class SlabSheet
         var fl = v.D.Fl;
         if (fl.Lowest || !fl.Slabs.Any(s => PlanSheet.IsJoist(s.Kind))) return;
         double k = 1.0 / sc;
-        var obs = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+        var obs = fl.Supports;
         foreach (var pn in PlanSheet.Panels(fl, obs).Where(x => PlanSheet.IsJoist(x.S.Kind)))
         {
             var c = pn.Pole * k; string a = $"ST h={Num.Cm(pn.S.H)}", b = "shih K-ST";

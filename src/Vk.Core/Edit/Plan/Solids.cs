@@ -488,7 +488,7 @@ public static class Solids
         var byId = all.Where(s => JoistDesign.IsJoistSlab(s.E)).ToDictionary(s => s.E.Id);
         foreach (var fl in PlanSheet.Floors(p, r))
         {
-            var obs = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+            var obs = fl.Obstacles;
             foreach (var g in PlanSheet.Panels(fl, obs).Where(q => PlanSheet.IsJoist(q.S.Kind) && q.Rect is not null && byId.ContainsKey(q.S.Id)).GroupBy(q => q.S.Id))
             {
                 // katet tip: të njëjtat brinjë te soletat e njëjta të kateve të tjera

@@ -117,6 +117,7 @@ else if (argv.Count >= 2 && argv[0] == "prerjet") p = Demo.StairTypes();
 else if (argv.Count >= 2 && argv[0] == "organike") p = Demo.PlansOrganic();
 else if (argv.Count >= 2 && argv[0] == "krahu") p = Demo.Wing();
 else if (argv.Count >= 2 && argv[0] == "harku") p = Demo.RampLoop();
+else if (argv.Count >= 2 && argv[0] == "oborri") p = Demo.SunkenYard();
 else if (argv.Count >= 2 && argv[0] == "soletat") p = Demo.SlabCases();
 else if (argv.Count >= 2 && argv[0] == "travetat") p = plansDemo ? Demo.Plans() : Demo.Joists();
 else if (argv.Count >= 2 && argv[0] == "radieri") p = floors > 0 ? Demo.Raft(floors) : Demo.Raft();
