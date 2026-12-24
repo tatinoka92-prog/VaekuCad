@@ -505,7 +505,9 @@ public static class BeamSheet
 
         // ---- kolonat / muret / trarët mbështetës
         // cungu i kolonës mbi tra: 30 cm (40 cm kur ka kolonë/mur mbi tra, për emërtimin e tij)
-        double yUp = (ln.Planted.Count > 0 ? StubUp : StubUp - 100) * k, yDn = yBot - StubDown * k;
+        // trarët në tokë: kolona nis nga maja e tyre, poshtë është betoni i varfër
+        bool ground = Beams.IsGround(ln);
+        double yUp = (ln.Planted.Count > 0 ? StubUp : StubUp - 100) * k, yDn = ground ? yBot : yBot - StubDown * k;
         foreach (var s in ln.Supports.Where(s => seg.Has(s.S)))
         {
             double x0 = X(s.Lo), x1 = X(s.Hi);
@@ -516,7 +518,7 @@ public static class BeamSheet
                 d.L(new P2(x0, yDn), new P2(x0, yUp), Layers.Concrete);
                 d.L(new P2(x1, yDn), new P2(x1, yUp), Layers.Concrete);
                 HBreak(d, new P2(x0, yUp), new P2(x1, yUp));
-                HBreak(d, new P2(x0, yDn), new P2(x1, yDn));
+                if (ground) d.L(new P2(x0, yDn), new P2(x1, yDn), Layers.Concrete); else HBreak(d, new P2(x0, yDn), new P2(x1, yDn));
             }
             else if (s.Kind == SupportKind.Beam)
             {
@@ -569,6 +571,14 @@ public static class BeamSheet
             d.L(new P2(a, yb), new P2(b, yb), Layers.Concrete);
             if (sp.Left is null) d.L(new P2(a, yt), new P2(a, yb), Layers.Concrete);
             if (sp.Right is null) d.L(new P2(b, yt), new P2(b, yb), Layers.Concrete);
+            // krahu i T-së së përmbysur: buza e sipërme e tij duket anash
+            if (sp.El.Ground is { Bf: > 0 } gb) d.L(new P2(a, yb + gb.Hf * k), new P2(b, yb + gb.Hf * k), Layers.Concrete);
+        }
+        // betoni i varfër 10 cm nën trarët në tokë
+        if (ground)
+        {
+            double xa = X(Math.Max(ln.S0, seg.S0)) - (seg.First ? 100 * k : 0), xb = X(Math.Min(ln.S1, seg.S1)) + (seg.Last ? 100 * k : 0);
+            d.Add(new PLine(new[] { new P2(xa, yBot), new P2(xa, yBot - 100 * k), new P2(xb, yBot - 100 * k), new P2(xb, yBot) }, false, Layers.Thin));
         }
         // ndryshimi i lartësisë / kuotës jashtë kolonës (te trau mbështetës ose te thyerja): faqja vertikale e hapit
         for (int i = 1; i < ln.Spans.Count; i++)
@@ -601,6 +611,12 @@ public static class BeamSheet
 
         // ---- emërtimet e hapësirave "T1-1 30x50" mbi tra, larg shenjave të prerjeve
         var cutsHere = Cuts(p, g, r).Where(c => seg.HasSpan(c.Span)).ToList();
+        // numri i prerjes djathtas vijës; majtas kur djathtas e zë kolona ose muri mbi tra
+        bool NoLeft(CutAt c)
+        {
+            double w = TextMetrics.Width(cutNo(c.No).ToString(), 2.2, true) + 0.9;
+            return c.Span.Right is { W: > 0 } && X(c.S) + w > X(c.Span.Face1) && X(c.S) - w > X(c.Span.S0);
+        }
         foreach (var sp in ln.Spans.Where(seg.HasSpan))
         {
             string lab = $"{sp.Label(g.Mark)}  {sp.B / 10:0}x{sp.H / 10:0}" + (sp.Sloped ? $"  i={Num.F(Math.Round(sp.Grade, 1), "0.#")}%" : "");
@@ -608,7 +624,7 @@ public static class BeamSheet
             var obst = plantedLab.Where(o => o.Y0 < yl + TH && o.Y1 > yl).ToList();
             {
                 // emërtimi te vendi më i afërt me mesin, pa prekur cungun e kolonës / murit mbi tra dhe shenjat e prerjeve me numrin e tyre
-                var cx = cutsHere.Where(c => c.Span == sp).Select(c => X(c.S)).ToList();
+                var cx = cutsHere.Where(c => c.Span == sp).Select(c => X(c.S) - (NoLeft(c) ? 3.7 : 0)).ToList();
                 bool Free(double x) => obst.All(o => x + tw / 2 < o.X0 - 0.5 || x - tw / 2 > o.X1 + 0.5) && cx.All(c => x + tw / 2 < c - 0.8 || x - tw / 2 > c + 4.4);
                 double lo = X(sp.Face0) + tw / 2 + 0.5, hi = X(sp.Face1) - tw / 2 - 0.5;
                 var cand = new List<double> { xm };
@@ -634,6 +650,13 @@ public static class BeamSheet
                         continue;
                     }
                 }
+                // konsoli i shkurtër në skaj: emërtimi del nga ana e lirë, mbi shenjën e prerjes, pa prekur cungun e kolonës
+                if (obst.Count == 0 && ln.Flat && hi < lo && (sp.Left is null || sp.Right is null))
+                {
+                    if (sp.Left is null) d.T(new P2(X(sp.Face1) - 0.6, yl + 2.6), TH, lab, Layers.Text, HA.Right, VA.Bottom);
+                    else d.T(new P2(X(sp.Face0) + 0.6, yl + 2.6), TH, lab, Layers.Text, HA.Left, VA.Bottom);
+                    continue;
+                }
                 if (obst.Count == 0 && ln.Flat) { d.T(new P2(xm, yl + 2.6), TH, lab, Layers.Text, HA.Center, VA.Bottom); continue; }
             }
             var hit = cutsHere.Where(c => c.Span == sp && X(c.S) > xm - tw / 2 - 1.5 && X(c.S) < xm + tw / 2 + 4).Select(c => X(c.S)).ToList();
@@ -657,7 +680,8 @@ public static class BeamSheet
         {
             double yc = Y(c.Span.Off);
             d.L(new P2(X(c.S), yc - 0.6), new P2(X(c.S), yc + 3.0), Layers.Bar);
-            d.T(new P2(X(c.S) + 0.7, yc + 0.6), 2.2, cutNo(c.No).ToString(), Layers.Bar, HA.Left, VA.Bottom, 0, true);
+            string no = cutNo(c.No).ToString(); bool left = NoLeft(c);
+            d.T(new P2(X(c.S) + (left ? -0.7 : 0.7), yc + 0.6), 2.2, no, Layers.Bar, left ? HA.Right : HA.Left, VA.Bottom, 0, true);
         }
 
         // ---- poshtë trarit (si Objekti D): zinxhiri i zonave të stafave, krehri me një dhëmb për çdo stafë, "(nr) StØ8/10"
@@ -744,12 +768,18 @@ public static class BeamSheet
         var side = pcs.Where(x => x.Part == BeamPart.Side && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         // vijat vertikale që kalojnë nëpër rreshta: akset dhe skajet e copave që mbivendosen
         List<double> Verts(IEnumerable<Piece> q) => ln.Supports.Select(x => X(x.S)).Concat(q.SelectMany(x => new[] { X(x.A), X(x.B) })).ToList();
+        // kuota e mbivendosjes me copën para saj, në rreshtin e copës
+        (double, double)? LapOf(Piece pc, params List<Piece>[] seqs)
+        {
+            foreach (var q in seqs) if (q.IndexOf(pc) is var i && i > 0 && q[i - 1].B - pc.A >= 5 && pc.A >= W(pc).Lo - 0.5 && q[i - 1].B <= W(q[i - 1]).Hi + 0.5) return (X(pc.A), X(q[i - 1].B));
+            return null;
+        }
         double yb0 = yBelow - 3.6;
         var botRows = new List<List<Piece>>();
         foreach (var pc in bot.Concat(bot2)) botRows.Add(new() { pc });
         Pack(botRows, botX, X, W, false); Pack(botRows, side, X, W, true);
         for (int i = 0; i < botRows.Count; i++)
-            foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc), Verts(bot.Concat(bot2)));
+            foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc), Verts(bot.Concat(bot2)), LapOf(pc, bot, bot2));
         LapDims(d, bot, i => yb0 - i * RowP, X, es, W); LapDims(d, bot2, i => yb0 - (bot.Count + i) * RowP, X, es, W);
         double yAx = yb0 - Math.Max(1, botRows.Count) * RowP + 1.0;
 
@@ -763,7 +793,7 @@ public static class BeamSheet
         for (int i = top2.Count - 1; i >= 0; i--) topRows.Add(new() { top2[i] });
         Pack(topRows, topX, X, W, true);
         for (int i = 0; i < topRows.Count; i++)
-            foreach (var pc in topRows[i]) PieceRow(d, pc, yt0 + i * RowP, X, k, -1, seg, W(pc), Verts(top.Concat(top2)));
+            foreach (var pc in topRows[i]) PieceRow(d, pc, yt0 + i * RowP, X, k, -1, seg, W(pc), Verts(top.Concat(top2)), LapOf(pc, top, top2));
         LapDims(d, top, i => yt0 + (top.Count - 1 - i) * RowP, X, es, W); LapDims(d, top2, i => yt0 + (top.Count + top2.Count - 1 - i) * RowP, X, es, W);
         // shtesat: kuota nga aksi deri te skajet e shufrës
         for (int i = 0; i < topRows.Count; i++)
@@ -894,7 +924,7 @@ public static class BeamSheet
     /// Një copë në rreshtin e saj: vija e kuqe me kthimet (skematike, me gjatësinë e shkruar), sipër "(nr) nØd L=…",
     /// poshtë gjatësia e pjesës së drejtë. dir = −1 kthimet poshtë (sipër trarit), +1 lart (poshtë trarit).
     /// </summary>
-    static void PieceRow(Drawing d, Piece pc, double y, Func<double, double> X, double k, int dir, Seg seg, (double Lo, double Hi) w, IReadOnlyList<double> verts)
+    static void PieceRow(Drawing d, Piece pc, double y, Func<double, double> X, double k, int dir, Seg seg, (double Lo, double Hi) w, IReadOnlyList<double> verts, (double X0, double X1)? lap = null)
     {
         // pjesa horizontale: kuota më e shpeshtë e kurbës (te trau i pjerrët forma e vërtetë)
         var cur = pc.Row ?? pc.Curve;
@@ -934,7 +964,13 @@ public static class BeamSheet
         if (pc.Part is not (BeamPart.TopExtra or BeamPart.BotExtra))
         {
             string len = Num.Cm(pc.B - pc.A); double tw = TextMetrics.Width(len, 1.8);
-            d.T(new P2(Clear(xm - tw / 2, 0, tw, x0, x1, verts), y - 0.8), 1.8, len, Layers.Text, HA.Left, VA.Top);
+            double tx = Clear(xm - tw / 2, 0, tw, x0, x1, verts), ty = y - 0.8;
+            // copa e shkurtër nën kuotën e mbivendosjes: gjatësia del te pjesa e lirë pas saj; kur s'ka vend, nën vijën e kuotës
+            if (lap is { } q && Math.Abs((q.X0 + q.X1) / 2 - tx - tw / 2) < tw / 2 + 3.2)
+            {
+                if (x1 - q.X1 >= tw + 0.5) tx = (q.X1 + x1 - tw) / 2; else ty = y - 3.4 - 0.7;
+            }
+            d.T(new P2(tx, ty), 1.8, len, Layers.Text, HA.Left, VA.Top);
         }
     }
 
@@ -1199,9 +1235,32 @@ public static class BeamSheet
         var sp = c.Span;
         var d = new Drawing($"prerja{no}") { Tag = $"tra:{sp.El.Id}@{ss}" };
         double hb = sp.B / 2 * k, H = sp.H * k;
-        var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
-        d.Add(new Hatch(rc, Layers.ConcreteFill));
-        d.Add(new PLine(rc, true, Layers.Concrete));
+        double hw = hb, wl = hb, yf = 0;   // faqja e jashtme djathtas / majtas dhe maja e krahut
+        if (sp.El.Ground is { Bf: > 0 } gb)
+        {
+            // T e përmbysur: krahu deri 25 cm nga brinja (i plotë te fleta K-TH), me vijë ndërprerjeje
+            double hf = gb.Hf * k, reach = 250;
+            double L = Math.Min(gb.Bf / 2 + gb.Off - sp.B / 2, reach) * k, R = Math.Min(gb.Bf / 2 - gb.Off - sp.B / 2, reach) * k;
+            bool cutL = gb.Bf / 2 + gb.Off - sp.B / 2 > reach + 1, cutR = gb.Bf / 2 - gb.Off - sp.B / 2 > reach + 1;
+            var t = new List<P2> { new(-hb - L, -H), new(hb + R, -H), new(hb + R, -H + hf), new(hb, -H + hf), new(hb, 0), new(-hb, 0), new(-hb, -H + hf), new(-hb - L, -H + hf) };
+            d.Add(new Hatch(t, Layers.ConcreteFill));
+            d.Add(new PLine(t.Skip(2).Append(t[7]).ToList(), false, Layers.Concrete));
+            d.L(t[0], t[1], Layers.Concrete);
+            void End(P2 a, P2 b, bool cut)
+            {
+                if (!cut) { d.L(a, b, Layers.Concrete); return; }
+                var m = (a + b) / 2;
+                d.Add(new PLine(new[] { new P2(a.X, a.Y - 0.8), new P2(a.X, m.Y - 0.6), new P2(a.X + 0.8, m.Y - 0.2), new P2(a.X - 0.8, m.Y + 0.2), new P2(a.X, m.Y + 0.6), new P2(b.X, b.Y + 0.8) }, false, Layers.Thin));
+            }
+            End(t[0], t[7], cutL); End(t[1], t[2], cutR);
+            hw = hb + R; wl = hb + L; yf = -H + hf;
+        }
+        else
+        {
+            var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
+            d.Add(new Hatch(rc, Layers.ConcreteFill));
+            d.Add(new PLine(rc, true, Layers.Concrete));
+        }
         // kolona / muri mbi tra: cungu sipër dhe ankerat deri te hekuri poshtë (pamje e projektuar në prerje)
         if (PlantedAt(ln, c.S) is { } pz)
         {
@@ -1238,7 +1297,7 @@ public static class BeamSheet
         foreach (var b in bars)
             d.Add(new Circle(new P2(b.V * k, b.Z * k), Math.Max(0.5, b.Dia / 2 * k), Layers.BarDot, true));
         // etiketat djathtas, në lartësinë e shufrave: sipër nga maja poshtë, poshtë nga fundi lart, anësoret në mes
-        double lx = hb + 3.5;
+        double lx = hw + 3.5;
         // grupet sipas shtresës (z) dhe pjesës; numrat e pozicioneve nga të gjitha prerjet me këtë numër
         string LayerKey(string part, double z) => (BeamPart.IsTop(part) ? "S" : BeamPart.IsBottom(part) ? "P" : part) + Math.Round(z / 15);
         var nrsOf = new Dictionary<string, SortedSet<int>>();
@@ -1279,7 +1338,12 @@ public static class BeamSheet
         }
         // kuotat
         d.Add(new Dim(new P2(-hb, -H), new P2(hb, -H), -4, ss, Layers.Dim));
-        d.Add(new Dim(new P2(-hb, 0), new P2(-hb, -H), -4, ss, Layers.Dim));
+        if (yf < 0)
+        {
+            d.DimRow(new List<Dim> { new(new P2(-wl, 0), new P2(-wl, yf), -4, ss, Layers.Dim), new(new P2(-wl, yf), new P2(-wl, -H), -4, ss, Layers.Dim) });
+            d.Add(new Dim(new P2(-wl, 0), new P2(-wl, -H), -8.5, ss, Layers.Dim));
+        }
+        else d.Add(new Dim(new P2(-hb, 0), new P2(-hb, -H), -4, ss, Layers.Dim));
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4.5), $"PRERJA {no}-{no}", $"1:{ss}", 3.0);
         return d;

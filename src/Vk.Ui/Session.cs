@@ -82,6 +82,7 @@ static class Session
         ("demoRadier", "Pllakë themeli me gropë ashensori, 10 kate"),
         ("demoPilota", "Pilota dhe koka mbi pilota"),
         ("demoThemele", "Themele të veçuara, të përbashkëta, shirit"),
+        ("demoTraThemeli", "Trarë themeli (T e përmbysur) nën kolona"),
         ("demoShkalle", "Shkallë: të gjitha llojet"),
     };
 
@@ -90,7 +91,7 @@ static class Session
         lock (Gate)
         {
             Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(),
-                                     "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoShkalle" => Demo.StairTypes(), _ => Demo.Build() };
+                                     "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoTraThemeli" => Demo.GroundBeams(), "demoShkalle" => Demo.StairTypes(), _ => Demo.Build() };
             RevitJson = MidasRaw = null; Folder = null; _loaded = new();
             Prepare();
         }

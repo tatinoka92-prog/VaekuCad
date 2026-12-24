@@ -62,7 +62,7 @@ public static class Checker
         r = r.For(p.Info);
         PileDesign.Normalize(p);
         bool Want(Cat c) => only is null || only == c;
-        bool footings = Want(Cat.Foundation) && p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e));
+        bool footings = Want(Cat.Foundation) && p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e)) || Want(Cat.Beam) && p.Elements.Any(Footings.IsRib);
         var (pads, strips) = footings ? Footings.Run(p, r) : (new List<FootingDesign>(), new List<FootingDesign>());
         var res = new List<ElementCheck>();
         if (Want(Cat.Column))
@@ -1161,6 +1161,24 @@ public static class Checker
     /// </summary>
     static ElementCheck BeamSpan(VkProject p, BeamLine ln, BeamSpan sp, Urim r)
     {
+        if (Beams.Flips(ln))
+        {
+            // trau i themelit punon si tra i kthyer përmbys: kontrollohet i pasqyruar, me fjalët sipër ↔ poshtë të kthyera
+            var up = Beams.UpsideDown(ln);
+            var uc = BeamSpan(p, up, up.Spans[sp.I], r);
+            for (int i = 0; i < uc.Lines.Count; i++)
+            {
+                var l = uc.Lines[i];
+                uc.Lines[i] = l with { Name = Beams.FlipWords(l.Name), Value = Beams.FlipWords(l.Value), Limit = Beams.FlipWords(l.Limit), Fix = Beams.FlipWords(l.Fix) };
+            }
+            uc.Provided = Beams.FlipWords(uc.Provided);
+            if (sp.El.Ground?.Spans.ElementAtOrDefault(sp.I) is { } g)
+            {
+                uc.Lines.Add(new("Shtypja e betonit nga prerja", "EC2 6.2.3(3)", $"VEd = {g.VEd:0} kN", $"≤ VRd,max = {g.VRdMax:0} kN", g.VEd <= g.VRdMax, "rrit gjerësinë ose lartësinë e brinjës"));
+                uc.Lines.Add(new("Momenti mbi tokë elastike", "EC2 6.1", $"μ = {g.Mu:0.000} (M poshtë {g.MBot:0}, sipër {g.MTop:0} kNm)", "≤ 0.295", g.Mu <= 0.295, "rrit lartësinë e brinjës"));
+            }
+            return uc;
+        }
         var mid = ln.A + ln.U * sp.Mid;
         // te thyerja / hapi pa mbështetje: akset e mbështetjeve fqinje dhe pjesa ("2–3 (1)")
         string GridOf(BeamSupport? x, int dir)
@@ -1186,7 +1204,7 @@ public static class Checker
         };
         ec.Ids.Add(sp.El.Id);
         var a = ln.A; var u = ln.U;
-        double cover = p.Info.CoverBeam, d = sp.H - cover - r.StirrupDia - 8;
+        double cover = Beams.Cover(p, ln), d = sp.H - cover - r.StirrupDia - 8;
         double fctm = Eurocode.Fctm(r.Fck);
         double asMin = Math.Max(Eurocode.AsMinFlexure(sp.B, d, r.Fck, r.Fyk), 0.5 * fctm / r.Fyk * sp.B * d);   // EC2 9.2.1.1 / EC8 5.4.3.1.2(5)
         var q = sp.Req;
@@ -1758,6 +1776,9 @@ public static class Checker
             var loc = x.Curve.Select(q => sp.Loc(ln.PlanOf(q), q.Z)).ToList();
             bool top = BeamPart.IsTop(x.Part);
             double band = cover + 10 + 1.5 * x.Dia + 60;
+            // shufra që është kryesisht në këtë hapësirë mund të jetë edhe në shtresën e tretë (tra balancues me shumë hekur)
+            double In(BeamSpan q) => Math.Min(q.S1, x.Curve.Max(ln.SOf)) - Math.Max(q.S0, x.Curve.Min(ln.SOf));
+            if (ln.Spans.All(q => q == sp || In(q) <= In(sp))) band += x.Dia + Math.Max(x.Dia, 25);
             double lo = Math.Max(sp.S0, loc.Min(q => q.S)), hi = Math.Min(sp.S1, loc.Max(q => q.S));
             if (hi - lo > 50)
             {

@@ -28,7 +28,7 @@ public static class BeamDetailer
         r = r.For(p.Info);
         // trarët lidhës: kërkesat EC8 (ρ ≥ 0.4 %, forca lidhëse, trau balancues) para armimit
         PileDesign.Normalize(p);
-        if (p.Elements.Any(Footings.IsTie)) Footings.Run(p, r);
+        if (p.Elements.Any(e => Footings.IsTie(e) || Footings.IsRib(e))) Footings.Run(p, r);
         foreach (var b in p.Of(Cat.Beam)) b.Rebar.RemoveAll(x => x.Origin == "auto");
         var lines = Beams.Lines(p);
         int n = 0, kept = 0, minimal = 0;
@@ -37,7 +37,15 @@ public static class BeamDetailer
             if (ln.Rebar.Any()) { kept++; continue; }
             if (ln.Spans.Count == 0) continue;
             if (!ln.Spans.Any(s => s.Req.Known)) minimal++;
-            if (Guard.Try(log, $"trau {ln.Where}", () => new Job(p, ln, r, log).Run())) n++;
+            if (Guard.Try(log, $"trau {ln.Where}", () =>
+                {
+                    if (!Beams.Flips(ln)) { new Job(p, ln, r, log).Run(); return; }
+                    // trau i themelit: armohet si tra i kthyer përmbys, pastaj hekuri pasqyrohet
+                    var up = Beams.UpsideDown(ln); var notes = new List<string>();
+                    new Job(p, up, r, notes).Run();
+                    Beams.TakeBack(ln, up);
+                    log.AddRange(notes.Select(Beams.FlipWords));
+                })) n++;
             else foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
         }
         foreach (var ln in lines.Where(l => l.Carried.Count > 0 && l.Rebar.Any() && l.Rebar.All(x => x.Origin == "auto")))
@@ -111,7 +119,7 @@ public static class BeamDetailer
         public Job(VkProject p, BeamLine ln, Urim r, List<string> log)
         {
             this.p = p; this.ln = ln; this.r = r; this.log = log;
-            c = p.Info.CoverBeam; dst = r.StirrupDia;
+            c = Beams.Cover(p, ln); dst = r.StirrupDia;
         }
 
         double AsMin(BeamSpan s)
@@ -138,9 +146,16 @@ public static class BeamDetailer
                 if (s.Left is { } a) topSup[sup.IndexOf(a)] = Math.Max(topSup[sup.IndexOf(a)], tI);
                 if (s.Right is { } b) topSup[sup.IndexOf(b)] = Math.Max(topSup[sup.IndexOf(b)], tJ);
             }
-            double tcNeed = Math.Max(Min2d14, spans.Max(s => Math.Max(AsMin(s), s.Req.Known ? s.Req.TopM : 0)));
-            tcNeed = Math.Max(tcNeed, 0.25 * topSup.DefaultIfEmpty(0).Max());   // EC8 5.5.3.1.3(5)P c: 1/4 e sipërmes vazhdon
-            double bMin = spans.Min(s => s.B);
+            // te nyja e ndarë (ndryshim gjerësie, kuotë tjetër) copat e secilës anë ankorohen më vete: çdo anë merr kërkesën e vet; te konsoli
+            // të dyja anët marrin më të madhen, sepse hapësira fqinje mban momentin e tij
+            double[] topL = (double[])topSup.Clone(), topR = (double[])topSup.Clone();
+            for (int i = 0; i < sup.Count; i++)
+                if (LeftOf(sup[i]) is { Cantilever: false } sl && RightOf(sup[i]) is { Cantilever: false } sr && Node(sup[i], -1) == Jn.Split && sl.Req.Known && sr.Req.Known)
+                    (topL[i], topR[i]) = (Math.Max(sl.Req.TopJ, AsMin(sl)), Math.Max(sr.Req.TopI, AsMin(sr)));
+            var segT = Segments(-1); var segB = Segments(+1);
+            // hekuri i vazhduar sipër për çdo pjesë; EC8 5.5.3.1.3(5)P c: 1/4 e sipërmes vazhdon
+            var tcNeed = segT.Select(g => Math.Max(Math.Max(Min2d14, g.Max(s => Math.Max(AsMin(s), s.Req.Known ? s.Req.TopM : 0))),
+                0.25 * g.Max(s => Math.Max(s.Left is { } a ? topR[sup.IndexOf(a)] : 0, s.Right is { } b ? topL[sup.IndexOf(b)] : 0)))).ToArray();
             double hMin = spans.Min(s => s.H);
 
             // EC8 5.6.2.2(2): Ø që kalon nëpër nyjet me kolonat (ρ'/ρmax ≈ 0.6 – kontrolli e llogarit me hekurin e vendosur)
@@ -158,14 +173,24 @@ public static class BeamDetailer
                 var q = s.Req;
                 double need = q.Known ? Math.Max(Math.Max(q.BotM, Math.Max(q.BotI, q.BotJ)), mn) : mn;
                 // EC8 5.4.3.1.2(4): në zonat kritike hekuri i shtypur ≥ 0.5 i tërhequri
-                if (s.Left is { } a) need = Math.Max(need, 0.5 * topSup[sup.IndexOf(a)]);
-                if (s.Right is { } b) need = Math.Max(need, 0.5 * topSup[sup.IndexOf(b)]);
+                if (s.Left is { } a) need = Math.Max(need, 0.5 * topR[sup.IndexOf(a)]);
+                if (s.Right is { } b) need = Math.Max(need, 0.5 * topL[sup.IndexOf(b)]);
                 // konsoli: poshtë shtypet te rrënja, ≥ 0.5 e sipërmes atje (EC8 5.4.3.1.2(4), si kontrolli)
                 if (s.Cantilever)
                     need = Math.Max(Math.Max(mn, q.Known ? q.BotM : 0), 0.5 * topSup[sup.IndexOf((s.Left ?? s.Right)!)]);
                 return need;
             }).ToArray();
-            int dT = 0, nTc = 0, dE = 0, dB = 0; int[] nTe = Array.Empty<int>();
+            int dT = 0, dE = 0, dB = 0; int[] nTc = Array.Empty<int>(), nTl = Array.Empty<int>(), nTr = Array.Empty<int>();
+            int Part(BeamSpan s) => segT.FindIndex(g => g.Contains(s));
+            // shtesat te secila anë e çdo mbështetjeje: çfarë mbetet pas hekurit të vazhduar të asaj pjese
+            void Extras(int d)
+            {
+                nTl = sup.Select((x, i) => LeftOf(x) is { } s ? Math.Max(0, Bars(topL[i] - nTc[Part(s)] * Urim.Area(dT), d)) : 0).ToArray();
+                nTr = sup.Select((x, i) => RightOf(x) is { } s ? Math.Max(0, Bars(topR[i] - nTc[Part(s)] * Urim.Area(dT), d)) : 0).ToArray();
+            }
+            // shtesat nxënë në dy shtresa bashkë me hekurin e vazhduar të pjesës
+            bool Room(int[] n, Func<BeamSupport, BeamSpan?> of, int d) => sup.Select((x, i) => (S: of(x), N: n[i])).Where(q => q.S is not null)
+                .All(q => q.N <= 2 * MaxPerLayer(segT[Part(q.S!)].Min(s => s.B), c, dst, d, r.MinClearSpacing) - nTc[Part(q.S!)]);
             // dy kalime: i dyti me ρ'/ρmax e hekurit të zgjedhur, kur ajo e ul Ø që lejon nyja
             for (int pass = 0; pass < 3; pass++)
             {
@@ -173,21 +198,20 @@ public static class BeamDetailer
                 // Ø kryesor i studios i pari; kur nyja nuk e lejon, më i madhi që lejon
                 if (r.BeamDiaMain > 0) dias = dias.Where(d => d >= Math.Min(r.BeamDiaMain, dias[^1])).ToArray();
                 // ---------------- sipër vazhdues
-                dT = dias[0]; nTc = Math.Max(2, Bars(tcNeed, dT));
-                foreach (var d in dias) { dT = d; nTc = Math.Max(2, Bars(tcNeed, d)); if (nTc <= 4) break; }
+                foreach (var d in dias) { dT = d; nTc = tcNeed.Select(t => Math.Max(2, Bars(t, d))).ToArray(); if (nTc.Max() <= 4) break; }
                 // ---------------- shtesat sipër
                 dE = dT;
                 foreach (var d in dias.Where(x => x >= dT))
                 {
                     dE = d;
-                    nTe = topSup.Select(t => Math.Max(0, Bars(t - nTc * Urim.Area(dT), d))).ToArray();
-                    if (nTe.DefaultIfEmpty(0).Max() <= 2 * MaxPerLayer(bMin, c, dst, d, r.MinClearSpacing) - nTc) break;
+                    Extras(d);
+                    if (Room(nTl, LeftOf, d) && Room(nTr, RightOf, d)) break;
                 }
                 // ---------------- poshtë
                 foreach (var d in dias)
                 {
                     dB = d;
-                    if (bNeed.Max(x => Math.Max(2, Bars(x, d))) <= MaxPerLayer(bMin, c, dst, d, r.MinClearSpacing)) break;
+                    if (segB.All(g => g.Max(s => Math.Max(2, Bars(bNeed[spans.IndexOf(s)], d))) <= MaxPerLayer(g.Min(s => s.B), c, dst, d, r.MinClearSpacing))) break;
                 }
                 double real = double.MaxValue;
                 foreach (var x in sup.Where(x => x.Kind == SupportKind.Column))
@@ -208,12 +232,11 @@ public static class BeamDetailer
             if (mv.Count > 0)
             {
                 manual = true;
-                if (ManualValues.Bars(mv, "sipër") is { } tc) { nTc = Math.Max(2, tc.N); dT = tc.D; }
+                if (ManualValues.Bars(mv, "sipër") is { } tc) { Array.Fill(nTc, Math.Max(2, tc.N)); dT = tc.D; }
                 int dE0 = dE;
                 if (ManualValues.Dia(mv, "shtesë Ø") is { } de) dE = de;
-                for (int k2 = 0; k2 < nTe.Length; k2++)
-                    nTe[k2] = ManualValues.Int(mv, $"shtesë {k2}") is { } ne ? ne
-                            : dE != dE0 || mv.ContainsKey("sipër") ? Math.Max(0, Bars(topSup[k2] - nTc * Urim.Area(dT), dE)) : nTe[k2];
+                if (dE != dE0 || mv.ContainsKey("sipër")) Extras(dE);
+                for (int k2 = 0; k2 < nTl.Length; k2++) if (ManualValues.Int(mv, $"shtesë {k2}") is { } ne) nTl[k2] = nTr[k2] = ne;
                 if (ManualValues.Dia(mv, "poshtë Ø") is { } db) dB = db;
                 for (int i2 = 0; i2 < bNeed.Length; i2++)
                     if (ManualValues.Int(mv, $"poshtë {i2}") is { } nb) bNeed[i2] = Math.Max(2, nb) * Urim.Area(dB);
@@ -226,21 +249,22 @@ public static class BeamDetailer
             // ---------------- hekuri gjatësor
             BottomPieces(dB, bNeed);
             TopPieces(dT, nTc);
-            TopExtras(dT, nTc, dE, nTe);
+            TopExtras(dT, dE, nTl, nTr);
             SideBars(dB, dT);
             // ---------------- stafat
             foreach (var s in spans) Stirrups(s, Math.Min(dB, dT));
             // zgjedhjet (redaktori live i tregon si vlerat aktuale, me çelësat e ndryshimeve me dorë)
+            int[] nTe = nTl.Zip(nTr, Math.Max).ToArray();
             var ch = new Dictionary<string, string>
             {
-                ["sipër"] = $"{nTc}Ø{dT}", ["shtesë Ø"] = $"Ø{dE}", ["poshtë Ø"] = $"Ø{dB}",
+                ["sipër"] = $"{nTc.Max()}Ø{dT}", ["shtesë Ø"] = $"Ø{dE}", ["poshtë Ø"] = $"Ø{dB}",
                 ["stafat"] = $"Ø{(usedDst > 0 ? usedDst : dst)}/{Num.F(usedCrit / 10, "0.#")}/{Num.F(usedMid / 10, "0.#")}",
             };
             for (int k2 = 0; k2 < nTe.Length; k2++) ch[$"shtesë {k2}"] = nTe[k2].ToString(System.Globalization.CultureInfo.InvariantCulture);
             for (int i2 = 0; i2 < bNeed.Length; i2++) ch[$"poshtë {i2}"] = Math.Max(2, Bars(bNeed[i2], dB)).ToString(System.Globalization.CultureInfo.InvariantCulture);
             p.Chosen[Kind + ":" + Key(ln)] = ch;
             int nx = nTe.Count(x => x > 0);
-            log.Add($"Trau {ln.Where} {ln.Level}{(manual ? " (me dorë)" : "")}: sipër {nTc}Ø{dT}" + (nx > 0 ? $" + shtesa Ø{dE} te {nx} mbështetje" : "") +
+            log.Add($"Trau {ln.Where} {ln.Level}{(manual ? " (me dorë)" : "")}: sipër {(nTc.Min() == nTc.Max() ? "" : nTc.Min() + "–")}{nTc.Max()}Ø{dT}" + (nx > 0 ? $" + shtesa Ø{dE} te {nx} mbështetje" : "") +
                     $", poshtë Ø{dB} në copa çdo {r.BeamPieceSpans} hapësira, stafa Ø{dst}/{Num.F(r.BeamStirrupCrit / 10)}–{Num.F(r.BeamStirrupMid / 10)}.");
         }
 
@@ -463,13 +487,15 @@ public static class BeamDetailer
             }
         }
 
-        void TopPieces(int d, int n)
+        /// <summary>Copat sipër për çdo pjesë pa nyje të ndarë; <paramref name="ns"/> = numri i shufrave të çdo pjese.</summary>
+        void TopPieces(int d, int[] ns)
         {
             double lap = r.BeamLap(d, top: true, h: ln.Hmax);
             double depth = c + dst + d / 2.0;
-            int idx = 0;
+            int idx = 0, part = 0;
             foreach (var seg in Segments(-1))
             {
+                int n = ns[part++];
                 var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, -1, depth, d, seg[0]);
                 var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, -1, depth, d, seg[^1]);
                 var nodes = new List<double> { e0.S };
@@ -499,14 +525,15 @@ public static class BeamDetailer
         /// fundore me kthim poshtë; nga ana e konsolit deri në fund me kthim. Te nyja e ndarë (shkallëzim, thyerje konkave sipër)
         /// shtesa ndahet në dy: secila anë ankorohet si te mbështetja fundore. Shtesat që takohen bashkohen.
         /// </summary>
-        void TopExtras(int dT, int nTc, int d, int[] nTe)
+        void TopExtras(int dT, int d, int[] nTl, int[] nTr)
         {
             var sup = ln.Supports;
             double d1 = c + dst + dT / 2.0;
             var bars = new List<(End A, End B, int N, double Bw, int I0, int I1)>();
             for (int i = 0; i < sup.Count; i++)
             {
-                if (nTe[i] <= 0) continue;
+                int n = Math.Max(nTl[i], nTr[i]);
+                if (n <= 0) continue;
                 var s = sup[i];
                 var left = LeftOf(s); var right = RightOf(s);
                 double anc = s.W / 2 + r.Anchorage(d);
@@ -519,13 +546,13 @@ public static class BeamDetailer
                 else b = new End(Math.Min(End1, s.S + Num.Up(Math.Max(Math.Max(r.BeamExtraFactor * right.L, anc), cantL), 50)), false);
                 if (left is not null && right is not null && Node(s, -1) == Jn.Split)
                 {
-                    bars.Add((a, EndAt(s, +1, -1, d1, d, left), nTe[i], left.B, left.I, left.I));
-                    bars.Add((EndAt(s, -1, -1, d1, d, right), b, nTe[i], right.B, right.I, right.I));
+                    if (nTl[i] > 0) bars.Add((a, EndAt(s, +1, -1, d1, d, left), nTl[i], left.B, left.I, left.I));
+                    if (nTr[i] > 0) bars.Add((EndAt(s, -1, -1, d1, d, right), b, nTr[i], right.B, right.I, right.I));
                     continue;
                 }
                 double bw = Math.Min(left?.B ?? double.MaxValue, right?.B ?? double.MaxValue);
                 int i0 = left?.I ?? right!.I, i1 = right?.I ?? left!.I;
-                bars.Add((a, b, nTe[i], bw, i0, i1));
+                bars.Add((a, b, n, bw, i0, i1));
             }
             // bashkimi i shtesave që takohen (hapësirë e shkurtër), jo përtej një nyjeje të ndarë
             bool SplitBetween(double x0, double x1) => sup.Any(x => x.S > x0 && x.S < x1 && LeftOf(x) is not null && RightOf(x) is not null && Node(x, -1) == Jn.Split);
@@ -547,7 +574,7 @@ public static class BeamDetailer
                 int left = x.N; var vs1 = Gaps(BeamPart.TopCont, q0, q1, dT, d, ref left); var vs2 = Gaps(BeamPart.TopLayer2, q0, q1, dT, d, ref left);
                 double z1 = DeepOf(BeamPart.TopCont, q0, q1, d1), z2 = DeepOf(BeamPart.TopLayer2, q0, q1, z1 + dT / 2.0 + Math.Max(r.MinClearSpacing, d) + d / 2.0);
                 var vs3 = new List<double>(); int cap2 = MaxPerLayer(x.Bw, c, dst, d, r.MinClearSpacing);
-                if (left > 0 && !ln.Rebar.Any(q => q.Part == BeamPart.TopLayer2)) { int m = Math.Min(left, cap2); vs2 = left == 1 ? new() { Slots(x.Bw, d, 2)[0] } : Slots(x.Bw, d, m); left -= m; }
+                if (left > 0 && !ContOf(BeamPart.TopLayer2, q0, q1).Any()) { int m = Math.Min(left, cap2); vs2 = left == 1 ? new() { Slots(x.Bw, d, 2)[0] } : Slots(x.Bw, d, m); left -= m; }
                 if (left > 0) vs3 = left == 1 ? new() { Slots(x.Bw, d, 2)[0] } : Slots(x.Bw, d, left);
                 // lartësia e pjesës ku bën pjesë shtesa (jo e fqinjës përtej nyjes së ndarë)
                 double h0 = ln.Spans[x.I0].H, h1 = ln.Spans[x.I1].H;
@@ -971,7 +998,7 @@ public static class BeamDetailer
     /// </summary>
     static void Hangers(BeamLine ln, VkProject p, Urim r)
     {
-        double c = p.Info.CoverBeam; int dst = r.StirrupDia, k = 0;
+        double c = Beams.Cover(p, ln); int dst = r.StirrupDia, k = 0;
         foreach (var (s, bsec, _) in ln.Carried)
         {
             var sp = ln.SpanAt(s);

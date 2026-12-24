@@ -115,6 +115,8 @@ public sealed class BeamLine
     public List<(double S, double B, BeamLine Line)> Carried { get; } = new();
     /// <summary>Kolonat dhe muret që mbillen mbi këtë tra (shufrat e pritjes zbresin deri te hekuri poshtë).</summary>
     public List<Planted> Planted { get; } = new();
+    /// <summary>Linja e kthyer përmbys (<see cref="Beams.UpsideDown"/>).</summary>
+    public bool Upside { get; init; }
 
     public P3 At(double s, double v, double z) => new(A.X + U.X * s + V.X * v, A.Y + U.Y * s + V.Y * v, z);
     /// <summary>Pika 3D e pikës s (e shtrirë) përgjatë aksit, v anash, zr pingul me aksin nga maja e hapësirës (≤ 0 poshtë).</summary>
@@ -264,6 +266,82 @@ public static class Beams
     /// <summary>Kolona arrin majën zt të trarit nga poshtë (mbështet trarin në atë kuotë, edhe kur vazhdon më lart).</summary>
     static bool ColumnAt(Element c, double zt) => c.P2.Z >= zt - 150 && c.P1.Z <= zt - 150;
 
+    /// <summary>Trarët e themelit dhe lidhësit: kolona nis nga maja e tyre (mbi themelin), nuk vjen nga poshtë.</summary>
+    static bool Ground(Element b) => Footings.IsTie(b) || Footings.IsRib(b);
+    /// <summary>Linja në nivelin e themelit: në tokë, me kolonat vetëm sipër.</summary>
+    public static bool IsGround(BeamLine ln) => ln.Elements.Count > 0 && ln.Elements.All(Ground);
+    /// <summary>Mbulesa e betonit e linjës: trarët në tokë si themelet (EC2 4.4.1.3(4)).</summary>
+    public static double Cover(VkProject p, BeamLine ln) => IsGround(ln) ? p.Info.CoverFoundation : p.Info.CoverBeam;
+    /// <summary>Kolona mbi një tra në nivelin e themelit (maja zt, fundi zb).</summary>
+    static bool StandsOn(Element c, double zt, double zb) => c.Role.Length == 0 && c.P2.Z > zt + 300 && c.P1.Z <= zt + 150 && c.P1.Z >= zb - 150;
+
+    /// <summary>
+    /// A armohet linja si tra i kthyer përmbys? Trau i themelit mban presionin e tokës nga poshtë, me kolonat si mbështetje: momentet janë
+    /// pasqyra e një trau kati. Vetëm linjat e drejta me lartësi të njëjtë; të tjerat armohen në vendin e tyre me kërkesat më të mëdha.
+    /// </summary>
+    public static bool Flips(BeamLine ln) => !ln.Upside && ln.Spans.Count > 0 && ln.Elements.All(Footings.IsRib) && ln.Flat && ln.Spans.All(s => Math.Abs(s.H - ln.Spans[0].H) < 1);
+
+    internal static string FlipPart(string p) => p switch
+    {
+        BeamPart.BotCont => BeamPart.TopCont, BeamPart.TopCont => BeamPart.BotCont, BeamPart.BotLayer2 => BeamPart.TopLayer2,
+        BeamPart.TopLayer2 => BeamPart.BotLayer2, BeamPart.TopExtra => BeamPart.BotExtra, BeamPart.BotExtra => BeamPart.TopExtra, _ => p,
+    };
+
+    static RebarSet FlipBar(RebarSet x, double zm)
+    {
+        var c = x.Copy();
+        c.Curve = x.Curve.Select(q => new P3(q.X, q.Y, 2 * zm - q.Z)).ToList();
+        c.Dist = new P3(x.Dist.X, x.Dist.Y, -x.Dist.Z);
+        c.Part = FlipPart(x.Part);
+        return c;
+    }
+
+    /// <summary>Linja e kthyer përmbys rreth mesit të lartësisë: elementet janë kopje me hekurin e pasqyruar, kërkesat sipër ↔ poshtë.</summary>
+    public static BeamLine UpsideDown(BeamLine ln)
+    {
+        double zm = ln.Z - ln.Spans[0].H / 2;
+        var map = new Dictionary<Element, Element>(ReferenceEqualityComparer.Instance);
+        foreach (var e in ln.Elements)
+        {
+            var c = e.Shell();
+            c.Rebar.AddRange(e.Rebar.Select(x => FlipBar(x, zm)));
+            map[e] = c;
+        }
+        var res = new BeamLine { Id = ln.Id, Mark = ln.Mark, Axis = ln.Axis, Level = ln.Level, Z = ln.Z, A = ln.A, U = ln.U, S0 = ln.S0, S1 = ln.S1, Upside = true };
+        res.Elements.AddRange(ln.Elements.Select(e => map[e]));
+        res.Supports.AddRange(ln.Supports);
+        foreach (var s in ln.Spans)
+        {
+            var q = s.Req;
+            res.Spans.Add(new BeamSpan
+            {
+                I = s.I, Left = s.Left, Right = s.Right, S0 = s.S0, S1 = s.S1, B = s.B, H = s.H, El = map.GetValueOrDefault(s.El) ?? s.El,
+                Z0 = s.Z0, Z1 = s.Z1, P0 = s.P0, Cos = s.Cos, Sin = s.Sin, Off = s.Off,
+                Req = q with { TopI = q.BotI, TopM = q.BotM, TopJ = q.BotJ, BotI = q.TopI, BotM = q.TopM, BotJ = q.TopJ },
+            });
+        }
+        return res;
+    }
+
+    /// <summary>Hekuri i linjës së përmbysur (i ri, "auto") kthehet te elementet e linjës së vërtetë.</summary>
+    public static void TakeBack(BeamLine ln, BeamLine upside)
+    {
+        double zm = ln.Z - ln.Spans[0].H / 2;
+        for (int i = 0; i < ln.Elements.Count; i++)
+        {
+            ln.Elements[i].Rebar.RemoveAll(x => x.Origin == "auto");
+            ln.Elements[i].Rebar.AddRange(upside.Elements[i].Rebar.Where(x => x.Origin == "auto").Select(x => FlipBar(x, zm)));
+        }
+    }
+
+    static readonly Dictionary<string, string> Words = new()
+    {
+        ["sipër"] = "poshtë", ["poshtë"] = "sipër", ["Sipër"] = "Poshtë", ["Poshtë"] = "Sipër", ["sipërm"] = "poshtëm", ["poshtëm"] = "sipërm",
+        ["sipërme"] = "poshtme", ["poshtme"] = "sipërme", ["sipërmes"] = "poshtmes", ["poshtmes"] = "sipërmes", ["sipërmja"] = "poshtmja", ["poshtmja"] = "sipërmja",
+    };
+    /// <summary>Fjalët sipër ↔ poshtë në tekstet që vijnë nga linja e përmbysur.</summary>
+    public static string FlipWords(string t) => System.Text.RegularExpressions.Regex.Replace(t, @"\w+", m => Words.GetValueOrDefault(m.Value, m.Value));
+
     /// <summary>Maja (z) e trarit të zinxhirit pranë pozitës t në plan: elementi që e mbulon, përndryshe më i afërti (zgjatur).</summary>
     static double ChainZ(List<Item> chain, double t)
     {
@@ -367,7 +445,7 @@ public static class Beams
             if (Footed(q, z0)) continue;
             foreach (var ln in res)
             {
-                if (!OnLine(ln, q, z0, out double s)) continue;
+                if (IsGround(ln) || !OnLine(ln, q, z0, out double s)) continue;
                 if (ln.Supports.Any(x => x.Kind is SupportKind.Column or SupportKind.Wall && s > x.Lo - 50 && s < x.Hi + 50)) continue;
                 var cu = ModelFrame.Dir(c.Angle);
                 double along = Math.Abs(cu.Dot(ln.U)) * c.B + Math.Abs(cu.Perp.Dot(ln.U)) * c.H;
@@ -385,7 +463,7 @@ public static class Beams
             if (Footed(mid, z0) || CarrierBeam(p, a, b, z0) is null) continue;
             foreach (var ln in res)
             {
-                if (Math.Abs((b - a).Unit.Cross(ln.U)) > 0.05) continue;
+                if (IsGround(ln) || Math.Abs((b - a).Unit.Cross(ln.U)) > 0.05) continue;
                 double va = (a - ln.A).Dot(ln.V), vb = (b - ln.A).Dot(ln.V);
                 double sa = (a - ln.A).Dot(ln.U), sb = (b - ln.A).Dot(ln.U);
                 double p0 = Math.Max(Math.Min(sa, sb), ln.PlanS(ln.S0)), p1 = Math.Min(Math.Max(sa, sb), ln.PlanS(ln.S1));
@@ -446,13 +524,14 @@ public static class Beams
         ln.Elements.AddRange(chain.Select(x => x.E));
         double bmax = chain.Max(x => x.E.B);
         double ZAt(double s) => ChainZ(chain, s + t0);
+        bool ground = chain.All(x => Ground(x.E));
         // kolonat poshtë trarit (maja e kolonës arrin majën e trarit në atë vend)
         foreach (var c in cols)
         {
             double sc = (c.P2.XY - a).Dot(d);
             if (sc < ln.S0 - 1500 || sc > ln.S1 + 1500) continue;
             double zt = Math.Max(ZAt(sc - 250), ZAt(sc + 250));
-            if (!ColumnAt(c, zt)) continue;
+            if (ground ? !StandsOn(c, zt, zt - chain.Max(x => x.E.Ground?.H ?? x.E.H)) : !ColumnAt(c, zt)) continue;
             AddSupport(ln, ColumnFootprint(c), SupportKind.Column, c, bmax);
         }
         // muret pingule (jo ato përgjatë trarit)
@@ -464,7 +543,7 @@ public static class Beams
             if (Math.Abs(den) < 1e-6) continue;
             double sw = (w.P1.XY - a).Cross(wd) / den;
             double zt = Math.Max(ZAt(sw - 250), ZAt(sw + 250));
-            if (WallTop(p, w) < zt - 150 || w.P1.Z > zt - 150) continue;
+            if (ground ? w.P1.Z > zt + 150 || w.P1.Z < zt - 1500 : WallTop(p, w) < zt - 150 || w.P1.Z > zt - 150) continue;
             AddSupport(ln, WallFootprint(w), SupportKind.Wall, w, bmax);
         }
         // thyerjet pa mbështetje: trarët që takohen me pjerrësi ose kuotë tjetër
@@ -638,7 +717,7 @@ public static class Beams
             ln.Spans.Add(new BeamSpan
             {
                 I = i, Left = defs[i].A is { } A0 ? map[A0] : null, Right = defs[i].B is { } B0 ? map[B0] : null,
-                S0 = u0[i], S1 = u1[i], B = el.B, H = el.H, El = el, Z0 = za[i], Z1 = zb[i], P0 = defs[i].S0, Cos = cos[i], Sin = sin[i],
+                S0 = u0[i], S1 = u1[i], B = el.B, H = el.Ground?.H ?? el.H, El = el, Z0 = za[i], Z1 = zb[i], P0 = defs[i].S0, Cos = cos[i], Sin = sin[i],
             });
         }
         // pamja e shtrirë: maja e vazhduar te thyerjet, kërcim te shkallëzimet; më e larta = 0
@@ -662,6 +741,16 @@ public static class Beams
     /// (ose më shumë se një hapësirë) i jep I/M/J drejtpërdrejt; kur hapësira ka disa elemente merret mbështjellësja.
     /// </summary>
     static SpanReq ReqOf(BeamLine ln, BeamSpan sp)
+    {
+        var q = ReqOfElements(ln, sp);
+        if (sp.El.Ground?.Spans.FirstOrDefault(x => Math.Abs(x.S0 - sp.S0) < 5 && Math.Abs(x.S1 - sp.S1) < 5) is not { } g) return q;
+        // trau i themelit: llogaritja mbi tokë elastike dhe, kur ka, As i MIDAS-it – më i madhi
+        var a = g.Req;
+        return !q.Known ? a : new SpanReq(Math.Max(a.TopI, q.TopI), Math.Max(a.TopM, q.TopM), Math.Max(a.TopJ, q.TopJ), Math.Max(a.BotI, q.BotI),
+                                          Math.Max(a.BotM, q.BotM), Math.Max(a.BotJ, q.BotJ), Math.Max(a.Shear, q.Shear), true);
+    }
+
+    static SpanReq ReqOfElements(BeamLine ln, BeamSpan sp)
     {
         var els = ln.Elements.Where(e => e.Req is { AsTop.Length: 3, AsBot.Length: 3 }).Select(e =>
         {
@@ -763,8 +852,8 @@ public static class Beams
             string mark = g.Rep.Mark;
             if (mark.Length == 0 || groups.Count(o => o.Rep.Mark == mark) > 1)
             {
-                // trarët lidhës të themelit: TL1, TL2…; të tjerët T1, T2…
-                string pre = g.Rep.Elements.Any(Footings.IsTie) ? "TL" : "T";
+                // trarët e themelit: TT1…; lidhësit: TL1, TL2…; të tjerët T1, T2…
+                string pre = g.Rep.Elements.Any(Footings.IsRib) ? "TT" : g.Rep.Elements.Any(Footings.IsTie) ? "TL" : "T";
                 int n = next.GetValueOrDefault(pre, 1);
                 while (taken.Contains($"{pre}{n}")) n++;
                 mark = $"{pre}{n++}";

@@ -220,6 +220,15 @@ public static class Columns
             var f = p.Elements.Where(e => e.Cat is Cat.Foundation or Cat.Slab && e.Outline.Count >= 3
                                            && Math.Abs(e.Outline[0].Z - z0) <= 150 && Inside(e.Outline, s.At))
                               .OrderByDescending(e => e.Cat == Cat.Foundation).FirstOrDefault();
+            // kolona mbi trau e themelit (T i përmbysur): fitilat zbresin deri te hekuri poshtë i krahut
+            if (Rules.GroundBeams.At(p, s.At, z0) is { Ground: { } gb } rib)
+            {
+                s.Foundation = p.Elements.FirstOrDefault(e => e.Id == gb.Flange) ?? rib;
+                s.SupportKind = "themel";
+                s.FoundTop = Math.Max(rib.P1.Z, rib.P2.Z);
+                s.FoundBot = s.FoundTop - gb.H;
+                continue;
+            }
             // kolona që fillon mbi një tra (pa themel poshtë): trau transferues është mbështetja dhe ankorimi
             var tb = f is { Cat: Cat.Foundation } ? null : TransferBeam(p, s, z0);
             if (tb is not null)

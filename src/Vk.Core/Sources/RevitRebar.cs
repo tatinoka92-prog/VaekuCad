@@ -195,6 +195,19 @@ public static class RevitRebar
     static void Beam(BeamLine ln)
     {
         if (ln.Spans.Count == 0) return;
+        if (Beams.Flips(ln))
+        {
+            // trau i themelit lexohet si tra i kthyer përmbys (shtesat janë poshtë te kolonat)
+            var up = Beams.UpsideDown(ln);
+            Beam(up);
+            for (int i = 0; i < ln.Elements.Count; i++)
+                for (int j = 0; j < ln.Elements[i].Rebar.Count; j++)
+                {
+                    var (x, u) = (ln.Elements[i].Rebar[j], up.Elements[i].Rebar[j]);
+                    x.Part = Beams.FlipPart(u.Part); x.Comment = u.Comment;
+                }
+            return;
+        }
         var lng = new List<(RebarSet X, double A, double B, double Depth, double H, bool Top)>();
         foreach (var x in ln.Rebar.Where(x => Raw(x) && x.Part.Length == 0).ToList())
         {

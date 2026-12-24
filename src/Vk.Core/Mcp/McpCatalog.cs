@@ -62,6 +62,7 @@ public static class McpCatalog
                 ("stairs", "boolean", "Every stair type (U, single, in-line, L, three flights, helical, cantilever, sawtooth, transverse) instead of the building."),
                 ("beam_levels", "boolean", "Beams at different levels and sloped beams (steps, crank, gable ridge, kink, joggle) instead of the building."),
                 ("planted", "boolean", "A column and a wall planted on transfer beams instead of the building."),
+                ("ground_beams", "boolean", "A grillage of inverted-T foundation beams under the column rows instead of the building."),
                 ("floors", "integer", "Number of storeys (default 7, models: 5, walls: 6 above ground, beams: 3, raft: 10)."))),
         new Tool("load_files",
             "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
@@ -140,6 +141,8 @@ public static class McpCatalog
             "effective area, bending 0.15c inside the column face, one-way shear, punching on the clipped control perimeter, U meshes, column " +
             "starters with the compressive anchorage check, strap beams for footings on the boundary (R = N·l/(l − e)), plan and sections 1:25 " +
             "per type with tie stubs; tie beams at foundation level (TL marks) get ρ ≥ 0.4% and the EC8 tie force on the K-B sheets. " +
+            "Inverted-T foundation beams under column rows are solved as a grillage on elastic soil (Winkler, ks × 0.5–2): the ribs get TT " +
+            "marks and K-B sheets (main bars at the bottom under the columns, at the top in the spans), the wings K-TH strip sections. " +
             "Each plan shows one representative bar per position with its " +
             "distribution line and label 'n Ø/s L=', the bar table sits above the legend and the level key. Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),

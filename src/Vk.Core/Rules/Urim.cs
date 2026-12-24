@@ -493,6 +493,8 @@ public sealed class Urim
     /// <summary>Pesha e dheut mbi themel (kN/m³) dhe kuota e tokës/soletës mbi të (mm).</summary>
     public double SoilWeight { get; set; } = 18;
     public double GroundLevel { get; set; } = -150;
+    /// <summary>Koeficienti i tokës për trarët e themelit (kN/m³; ≈ 100·σlej) – nga raporti gjeoteknik.</summary>
+    public double SoilKs { get; set; } = 20000;
     /// <summary>Diametrat e rrjetës së themelit dhe hapat (mm): Ø12…25, 10…20 cm.</summary>
     public int[] FootDia { get; set; } = { 12, 14, 16, 18, 20, 22, 25 };
     public double FootMinSpacing { get; set; } = 100;

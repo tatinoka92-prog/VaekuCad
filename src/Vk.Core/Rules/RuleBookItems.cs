@@ -363,8 +363,8 @@ public static partial class RuleBook
 
     static IEnumerable<RuleItem> FoundRules()
     {
-        RuleItem B(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how, F[]? fields = null, Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null) => new()
-        { Id = id, Group = Found, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad, Models = models ?? Array.Empty<string>(), In = Cat.Foundation, Checks = checks ?? Array.Empty<string>() };
+        RuleItem B(string id, string title, string text, string clause, Func<Urim, string>? shown, RuleHow how, F[]? fields = null, Func<Urim, string?>? bad = null, string[]? models = null, string[]? checks = null, Cat cat = Cat.Foundation) => new()
+        { Id = id, Group = Found, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad, Models = models ?? Array.Empty<string>(), In = cat, Checks = checks ?? Array.Empty<string>() };
         yield return B("RB-01", "Toka", "σ e lejuar merret nga raporti gjeoteknik. σ = N në shfrytëzim / sipërfaqja; NEd kthehet në shfrytëzim me raportin këtu.", "EC7 6.5.2", r => $"≤ {Num.F(r.SoilAllow)} kN/m²", RuleHow.Checked,
             new[] { F.N("SoilAllow", "σ e lejuar", "kN/m²", 50, 1000), F.N("SlsFactor", "NEd / N", "", 1.2, 1.5), F.N("SoilWeight", "Dheu mbi themel", "kN/m³", 14, 24), F.Cm("GroundLevel", "Kuota e tokës", -1000, 1000) }, checks: new[] { "Presioni i tokës" });
         yield return B("RB-02", "Themeli i veçuar", "Hekuri poshtë në dy drejtime nga momenti te faqja e kolonës; prerja në d, shpimi pa stafa. Kur nuk del, rritet h.", "EC2 9.8.2, 6.2.2, 6.4.4(2)", r => $"h ≥ {Cm(r.FootMinH)}", RuleHow.Checked, new[] { F.Cm("FootMinH", "Lartësia më e vogël", 25, 150) }, models: new[] { "TH-01" }, checks: new[] { "As poshtë", "As tërthore", "Prerja në d", "Prerja te faqja", "Shpimi", "Fitilat", "Paralajmërime" });
@@ -379,6 +379,8 @@ public static partial class RuleBook
         yield return B("RB-08", "Gropa e ashensorit", "Zgara sipër e poshtë me U, anësoret me sythe. Anësoret kur modeli nuk i jep: 0 = sa fundi i gropës.", "", r => $"U çdo {Cm(r.PitSpacing)}", RuleHow.Applied,
             new[] { F.Cm("PitWall", "Anësoret (0 = si fundi)", 0, 150), F.Cm("PitSpacing", "Hapi i U-ve", 7.5, 25), F.Cm("PitLongSpacing", "Hapi i gjatësoreve", 7.5, 30), F.N("PitChairArea", "Një kalorës për", "m²", 0.25, 4) });
         yield return B("RB-09", "Ankerat e kolonës", "Dalin nga themeli me këmbë jashtë dhe l0 mbi të. Ø këtu vlen kur kolona nuk ka ende armim.", "EC2 8.4.4", r => $"Ø{r.FootStarterDia} kur s'dihet", RuleHow.Applied, new[] { F.Dia("FootStarterDia", "Ø i paracaktuar") }, models: new[] { "TH-01" });
+        yield return B("RB-10", "Trarët e themelit", "T e përmbysur nën rreshtin e kolonave: skarë mbi tokë elastike (Winkler), ks × 0.5–2. Hekuri kryesor poshtë te kolonat dhe sipër në hapësira, ρ ≥ 0.4%; krahu si konsol nga faqja e brinjës. ks jepet nga raporti gjeoteknik.", "EC2 6.2.3(3), 9.2.1.1, EC8 5.8.2(5)", r => $"ks = {Num.F(r.SoilKs / 1000, "0.#")} MN/m³", RuleHow.Checked,
+            new[] { F.N("SoilKs", "Koeficienti i tokës ks", "kN/m³", 2000, 200000) }, checks: new[] { "Shtypja e betonit nga prerja", "Momenti mbi tokë elastike" }, cat: Cat.Beam);
     }
 
     static IEnumerable<RuleItem> PileRules()

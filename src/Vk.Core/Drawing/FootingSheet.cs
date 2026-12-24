@@ -24,6 +24,13 @@ public static class FootingSheet
         var lines = Beams.Lines(p);
         Beams.Group(lines);
         foreach (var ln in lines) foreach (var e in ln.Elements) if (ln.Mark.Length > 0) tieMark[e.Id] = ln.Mark;
+        // krahët e trarëve të themelit: marka e trarëve mbi ta në vend të mureve
+        foreach (var fd in strips.Where(x => x.RibH > 0))
+        {
+            fd.WallMarks.Clear();
+            fd.WallMarks.AddRange(p.Elements.Where(e => e.Ground is { } g && fd.Ids.Contains(g.Flange)).Select(e => tieMark.GetValueOrDefault(e.Id, "")).Where(m => m.Length > 0)
+                                   .Distinct().OrderBy(m => m, NaturalComparer.Instance));
+        }
         var all = pads.Concat(strips).ToList();
         var res = PileSheet.Pack(all, (part, pk) => Content(p, r, part, tieMark, pk), next, x => (opt ?? SheetOptions.Auto).For("K-TH", x.Mark)).Select(x => x.Sheet).ToList();
         foreach (var sh in res)
@@ -78,6 +85,7 @@ public static class FootingSheet
         string Range(List<FootingDesign> l) => l.Count == 1 ? l[0].Mark : $"{l[0].Mark}÷{l[^1].Mark}";
         string title = pads.Count == 1 && strips.Count == 0 ? $"THEMELI {pads[0].Mark}" + (pads[0].Same > 1 ? $" (×{pads[0].Same})" : "") + " – ARMIMI"
                      : strips.Count == 0 ? $"THEMELET E VEÇUARA {Range(pads)} – ARMIMI"
+                     : pads.Count == 0 && strips.All(x => x.RibH > 0) ? $"KRAHËT E TRARËVE TË THEMELIT {Range(strips)} – ARMIMI"
                      : pads.Count == 0 ? $"THEMELET SHIRIT {Range(strips)} – ARMIMI"
                      : $"THEMELET {Range(pads)}, {Range(strips)} – ARMIMI";
         return new PileSheet.Content(items, notes, title, strips.Count == 0 ? $"1:{sf}" : pads.Count == 0 ? $"1:{st}" : sf == st ? $"1:{sf}" : $"1:{sf}, 1:{st}", warns)
@@ -110,7 +118,7 @@ public static class FootingSheet
 
     static Drawing StripTable(List<FootingDesign> part)
     {
-        string[] head = { "Marka", "n", "B×h", "L (m)", "Muri", "n (kN/m)", "σ / σlej", "Tërthore", "Gjatësore", "V/VRd", "" };
+        string[] head = { "Marka", "n", "B×h", "L (m)", part.Any(x => x.RibH > 0) ? "Trau / muri" : "Muri", "n (kN/m)", "σ / σlej", "Tërthore", "Gjatësore", "V/VRd", "" };
         double[] w = { 11, 6, 16, 12, 20, 14, 14, 16, 16, 11, 6 };
         var rows = part.Select(fd => new[]
         {
@@ -119,13 +127,13 @@ public static class FootingSheet
             fd.NKnown ? $"{fd.NEd:0}" : "–", $"{fd.SigmaSls:0}/{fd.SigmaAllow:0}",
             $"Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)}", $"{fd.LongN}Ø{fd.LongDia:0}", Num.F(fd.VRatio, "0.00"), fd.Fail ? "✗" : "✓",
         });
-        return Blocks.Table("TABELA E THEMELEVE SHIRIT", head, w, rows);
+        return Blocks.Table(part.All(x => x.RibH > 0) ? "TABELA E KRAHËVE TË TRARËVE" : "TABELA E THEMELEVE SHIRIT", head, w, rows);
     }
 
     static List<string> Notes(VkProject p, Urim r, List<FootingDesign> part)
     {
         var f = part[0];
-        bool pads = part.Any(x => !x.IsStrip), strips = part.Any(x => x.IsStrip);
+        bool pads = part.Any(x => !x.IsStrip), strips = part.Any(x => x.IsStrip && x.RibH <= 0), ribs = part.Any(x => x.RibH > 0);
         var n = new List<string>
         {
             $"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}, mbulesa {Num.Cm5(f.Cover)} cm; beton i varfër C12/15 10 cm nën themele. " +
@@ -144,11 +152,19 @@ public static class FootingSheet
         if (part.Any(x => x.Strap.Length > 0))
             n.Add("Themelet ekscentrikë në kufirin e pronës lidhen me tra balancues drejt kolonës së brendshme: R = N·l/(l − e), trau merr M = N·e " +
                   "(sipër) dhe V = N·e/(l − e) – fletët e trarëve K-B.");
-        n.Add($"Trarët lidhës në dy drejtime (EC8-1 5.8.2, EC8-5 5.4.1.2): bw ≥ {Num.Cm(r.TieMinB)} cm, h ≥ 40/50 cm, ρ ≥ {Num.F(r.TieRhoMin * 100, "0.0")} % " +
+        if (p.Elements.Any(Footings.IsTie))
+            n.Add($"Trarët lidhës në dy drejtime (EC8-1 5.8.2, EC8-5 5.4.1.2): bw ≥ {Num.Cm(r.TieMinB)} cm, h ≥ 40/50 cm, ρ ≥ {Num.F(r.TieRhoMin * 100, "0.0")} % " +
               $"sipër e poshtë, forca ±{Num.F(r.TieCoef, "0.0")}·α·S·NEd (toka {r.GroundType}); armimi në fletët K-B.");
         if (strips)
             n.Add($"Shiritat nën mure: U tërthore me krahët lart, gjatësoret ≥ {r.StripLongRatio * 100:0} % e tërthoreve në copa ≤ {r.StockLength / 1000:0} m " +
                   "me mbivendosje l0; fitilat e murit me këmbë mbi rrjetë (K-M).");
+        if (ribs)
+        {
+            n.Add($"Trarët e themelit (T i përmbysur) llogariten si skarë mbi tokë elastike, ks = {r.SoilKs / 1000:0.#} MN/m³ me mbështjellësen 0.5–2·ks; ks konfirmohet nga raporti gjeoteknik.");
+            n.Add($"Krahu punon si konsol nga faqja e brinjës: U tërthore poshtë me këmbët lart, gjatësoret ≥ {r.StripLongRatio * 100:0} % e tërthoreve. Te kryqëzimet U-të e drejtimit më të ngarkuar " +
+                  "vazhdojnë, të tjerat ndalen 1/3 e gjerësisë brenda.");
+            n.Add("Brinja armohet te fletët K-B: poshtë te kolonat dhe sipër në hapësira; stafat e mbyllura zbresin deri te hekuri i krahut. Betonohet krahu, pastaj brinja, me sipërfaqe të ashpërsuar.");
+        }
         n.Add("Gjatësitë në cm, kuotat në m.");
         return n;
     }
@@ -490,12 +506,13 @@ public static class FootingSheet
         d.Add(new Hatch(conc, Layers.ConcreteFill));
         d.Add(new PLine(conc, true, Layers.Concrete));
         Lean(d, -100 * k, W + 100 * k, (zB - zT) * k, k);
-        // muri
-        double w0 = fd.WallV - fd.WallT / 2, w1 = fd.WallV + fd.WallT / 2, hw = 800;
+        // muri, ose brinja e traut të themelit (T i përmbysur)
+        bool rib = fd.RibH > 0;
+        double w0 = fd.WallV - fd.WallT / 2, w1 = fd.WallV + fd.WallT / 2, hw = rib ? fd.RibH : 800;
         var wp = new List<P2> { M(w0, zT), M(w1, zT), M(w1, zT + hw), M(w0, zT + hw) };
         d.Add(new Hatch(wp, Layers.ConcreteFill));
         d.L(wp[0], wp[3], Layers.Concrete); d.L(wp[1], wp[2], Layers.Concrete);
-        PileSheet.Zig(d, wp[3], wp[2]);
+        if (rib) d.L(wp[3], wp[2], Layers.Concrete); else PileSheet.Zig(d, wp[3], wp[2]);
         // U tërthore, gjatësoret mbi to
         var tr = fd.Bars.FirstOrDefault(b => b.Name == "tërthore");
         var lg = fd.Bars.FirstOrDefault(b => b.Name == "gjatësore");
@@ -508,7 +525,19 @@ public static class FootingSheet
         foreach (var v in dots) d.Add(new Circle(M(v, zl), Math.Max(0.4, fd.LongDia / 2 * k), Layers.Bar, true));
         // fitilat e murit me këmbë mbi rrjetë
         double zs = zl + fd.LongDia / 2 + 6, foot = 300;
-        foreach (int sg in new[] { -1, 1 })
+        if (rib)
+        {
+            // stafa e traut deri te hekuri poshtë dhe shufrat e tij (armimi i plotë te fletët K-B)
+            double a0 = w0 + c + 4, a1 = w1 - c - 4, b0 = zB + c + 4, b1 = zT + hw - c - 4;
+            var loop = new List<P2> { M(a0, b0), M(a1, b0), M(a1, b1), M(a0, b1) };
+            d.Add(new PLine(loop, true, Layers.Stirrup));
+            ColumnSheet.Hooks(d, loop, false, Math.Clamp(r.StirrupHook(r.StirrupDia) * k, 1.2, 3.0));
+            int nb = Math.Max(3, (int)Math.Round((a1 - a0) / 130) + 1);
+            for (int j = 0; j < nb; j++)
+                foreach (double z in new[] { b0 + 14, b1 - 14 })
+                    d.Add(new Circle(M(a0 + 14 + (a1 - a0 - 28) * j / (nb - 1), z), Math.Max(0.4, 10 * k), Layers.BarThin, true));
+        }
+        else foreach (int sg in new[] { -1, 1 })
         {
             double tx = sg < 0 ? w0 + 40 : w1 - 40;
             d.Add(new PLine(new List<P2> { M(tx - sg * foot, zs), M(tx, zs), M(tx, zT + hw - 60) }, false, Layers.BarThin));
@@ -532,10 +561,15 @@ public static class FootingSheet
         var lp = M(w1 - 40, zT + hw * 0.6);
         var lt2 = lp + new P2(5, 2);
         d.L(lp, lt2, Layers.Thin);
-        d.T(lt2 + new P2(0.6, 0), 1.8, "fitilat e murit (K-M)" + (fd.WallMarks.Count > 0 ? $" {string.Join(", ", fd.WallMarks.Take(3))}" : ""), Layers.Text, HA.Left, VA.Middle);
+        d.T(lt2 + new P2(0.6, 0), 1.8, (rib ? "armimi i traut (K-B)" : "fitilat e murit (K-M)") + (fd.WallMarks.Count > 0 ? $" {string.Join(", ", fd.WallMarks.Take(3))}" : ""), Layers.Text, HA.Left, VA.Middle);
         // kuotat
         d.LevelMark(new P2(-8, 0), Num.Level(zT), "");
         d.LevelMark(new P2(-8, (zB - zT) * k), Num.Level(zB), "");
+        if (rib)
+        {
+            d.LevelMark(new P2(-8, hw * k), Num.Level(zT + hw), "");
+            d.Add(new Dim(new P2(W + 3, 0), new P2(W + 3, hw * k), 0, sc, Layers.Dim));
+        }
         d.Add(new Dim(new P2(W + 3, (zB - zT) * k), new P2(W + 3, 0), 0, sc, Layers.Dim));
         double yb = (zB - zT - 100) * k - 6;
         var vs = new List<double> { v0, w0, w1, v1 }.Select(v => Math.Round(v)).Distinct().OrderBy(v => v).ToList();
@@ -543,7 +577,8 @@ public static class FootingSheet
         if (vs.Count > 2) d.Add(new Dim(new P2(0, yb - 5), new P2(W, yb - 5), 0, sc, Layers.Dim));
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 9), $"PRERJA TIP {fd.Mark}" + (fd.Ids.Count > 1 ? $" (×{fd.Ids.Count})" : ""), $"SH. 1:{sc}", 3.0);
-        d.T(new P2(e.MinX, e.MaxY + 3.5), 2.0, $"shirit {Num.Cm(fd.Lv)}x{Num.Cm(fd.H)} cm, L = {Num.F(fd.Length / 1000, "0.00")} m, muri t = {Num.Cm(fd.WallT)} cm",
+        d.T(new P2(e.MinX, e.MaxY + 3.5), 2.0, (rib ? $"krahu i traut të themelit {Num.Cm(fd.Lv)}x{Num.Cm(fd.H)} cm, L = {Num.F(fd.Length / 1000, "0.00")} m, trau {Num.Cm(fd.WallT)}x{Num.Cm(fd.RibH + fd.H)} cm"
+                : $"shirit {Num.Cm(fd.Lv)}x{Num.Cm(fd.H)} cm, L = {Num.F(fd.Length / 1000, "0.00")} m, muri t = {Num.Cm(fd.WallT)} cm"),
             Layers.Text, HA.Left, VA.Bottom);
         return d;
     }

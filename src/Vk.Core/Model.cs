@@ -149,6 +149,11 @@ public sealed class Element
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JoistSpec? Joist { get; set; }
     /// <summary>Kërkesat origjinale nga MIDAS-i kur Req plotësohet nga rregullat (trarët lidhës).</summary>
     [JsonIgnore] public Requirement? MidasReq { get; set; }
+    /// <summary>Trau i themelit (Role "tra themeli"): krahu, lartësia e plotë dhe kërkesat mbi tokë elastike (Rules.GroundBeams).</summary>
+    [JsonIgnore] public Rules.GroundBeam? Ground { get; set; }
+
+    /// <summary>Kopje e cekët pa armimin.</summary>
+    public Element Shell() { var c = (Element)MemberwiseClone(); c.Rebar = new(); return c; }
 
     [JsonIgnore] public double Length => (P2 - P1).Len;
 }
@@ -275,6 +280,8 @@ public sealed class RebarSet
     {
         get { double s = 0; for (int i = 1; i < Curve.Count; i++) s += (Curve[i] - Curve[i - 1]).Len; return s; }
     }
+
+    public RebarSet Copy() { var c = (RebarSet)MemberwiseClone(); c.Curve = Curve.ToList(); return c; }
 
     /// <summary>Pozita e shufrës së k-të (0..Count-1) e zhvendosur nga e para.</summary>
     public P3 Offset(int k) => Count <= 1 ? new P3(0, 0, 0) : Dist * (k / (double)(Count - 1));

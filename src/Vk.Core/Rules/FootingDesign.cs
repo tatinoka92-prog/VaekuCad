@@ -41,6 +41,8 @@ public sealed class FootingDesign
     public double WallT { get; set; }
     public double WallV { get; set; }
     public List<string> WallMarks { get; } = new();
+    /// <summary>Krahu i një trau themeli (T i përmbysur): lartësia e brinjës mbi krah; 0 = shirit nën mur.</summary>
+    public double RibH { get; set; }
     public double Length { get; set; }
     public double NEd { get; set; }
     public bool NKnown { get; set; } = true;
@@ -110,7 +112,7 @@ public sealed class FootingDesign
         if (Kind != o.Kind || Math.Abs(H - o.H) > 10 || Bars.Count != o.Bars.Count) return false;
         if (IsStrip)
             return Math.Abs(Lv - o.Lv) <= 10 && Math.Abs(WallT - o.WallT) <= 10 && Math.Abs(Math.Abs(WallV) - Math.Abs(o.WallV)) <= 10
-                   && DiaU == o.DiaU && SU == o.SU && LongN == o.LongN && LongDia == o.LongDia;
+                   && DiaV == o.DiaV && Math.Abs(SV - o.SV) < 1 && LongN == o.LongN && LongDia == o.LongDia && Math.Abs(RibH - o.RibH) <= 10;
         for (int i = 0; i < Bars.Count; i++)
         {
             var a = Bars[i]; var b = o.Bars[i];
@@ -142,6 +144,8 @@ public static class Footings
     public static bool IsPad(Element e) => e.Role == "themel";
     public static bool IsStrip(Element e) => e.Role == "shirit";
     public static bool IsTie(Element e) => e.Role == "lidhës";
+    /// <summary>Trau i themelit (brinja e T-së së përmbysur).</summary>
+    public static bool IsRib(Element e) => e.Role == GroundBeams.Role;
 
     static P3 Base(Element c) => c.P1.Z <= c.P2.Z ? c.P1 : c.P2;
 
@@ -154,6 +158,7 @@ public static class Footings
     {
         var cols = p.Of(Cat.Column).Where(c => c.Role.Length == 0).ToList();
         var walls = p.Of(Cat.Wall).ToList();
+        GroundBeams.Normalize(p, cols);
         foreach (var f in p.Elements.Where(x => x.Cat == Cat.Foundation && x.Outline.Count >= 3 && x.Role.Length == 0))
         {
             if (PlanSheet.KindOf(f) == SlabKind.Pit) continue;
@@ -168,10 +173,10 @@ public static class Footings
             else if (nc >= 1 && (FootRx.IsMatch(t) || nc <= 4 && area <= 40e6)) f.Role = "themel";
         }
         // trarët lidhës: në nivelin e themelit (≤ niveli më i ulët + 10 cm), jo mbi radier
-        var found = p.Elements.Where(x => IsPad(x) || x.Role == "kokë").ToList();
+        var found = p.Elements.Where(x => IsPad(x) || x.Role == "kokë" || IsRib(x)).ToList();
         if (found.Count == 0) return;
-        double zLow = p.Levels.Count > 0 ? p.Levels.Min(l => l.Elev) : found.Max(x => x.Outline.Max(q => q.Z));
-        double zTop = Math.Max(zLow, found.Max(x => x.Outline.Max(q => q.Z)));
+        double zLow = p.Levels.Count > 0 ? p.Levels.Min(l => l.Elev) : found.Max(ZTopOf);
+        double zTop = Math.Max(zLow, found.Max(ZTopOf));
         var rafts = p.Elements.Where(x => x.Cat == Cat.Foundation && x.Outline.Count >= 3 && x.Role.Length == 0 && PlanSheet.KindOf(x) == SlabKind.Raft)
                      .Select(x => x.Outline.Select(q => q.XY).ToList()).ToList();
         foreach (var b in p.Of(Cat.Beam).Where(b => b.Role.Length == 0))
@@ -183,6 +188,8 @@ public static class Footings
             b.Role = "lidhës";
         }
     }
+
+    static double ZTopOf(Element x) => x.Outline.Count > 0 ? x.Outline.Max(q => q.Z) : Math.Max(x.P1.Z, x.P2.Z);
 
     /// <summary>Gjatësia dhe gjerësia përgjatë brinjës më të gjatë.</summary>
     static (double Lu, double Lv) Sizes(List<P2> poly)
@@ -226,15 +233,16 @@ public static class Footings
         var pads = Group(one, "TH", log);
         foreach (var fd in pads) foreach (var id in fd.Ids) { var e = p.Elements.First(x => x.Id == id); e.Mark = fd.Mark; }
 
+        GroundBeams.Solve(p, r, log);
         var sOne = new List<FootingDesign>();
         foreach (var f in p.Elements.Where(IsStrip)) sOne.Add(Strip(p, r, f));
         var strips = new List<FootingDesign>();
-        foreach (var s in sOne.OrderByDescending(x => x.Lv))
+        foreach (var s in sOne.OrderByDescending(x => x.Lv).ThenByDescending(x => Math.Round(x.SigmaSls, 1)))   // përfaqësuesi: më i ngarkuari
         {
             var g = strips.FirstOrDefault(x => x.Matches(s));
             if (g is null) { strips.Add(s); continue; }
             g.Ids.AddRange(s.Ids); g.Length += s.Length; g.WallMarks.AddRange(s.WallMarks.Where(m => !g.WallMarks.Contains(m)));
-            g.NEd = Math.Max(g.NEd, s.NEd); g.SigmaSls = Math.Max(g.SigmaSls, s.SigmaSls);
+            g.NEd = Math.Max(g.NEd, s.NEd); g.SigmaSls = Math.Max(g.SigmaSls, s.SigmaSls); g.VRatio = Math.Max(g.VRatio, s.VRatio); g.Fail |= s.Fail;
             foreach (var w in s.Warnings) if (!g.Warnings.Contains(w)) g.Warnings.Add(w);
         }
         for (int i = 0; i < strips.Count; i++)
@@ -773,7 +781,23 @@ public static class Footings
         var o = Geo.Centroid(poly);
         P2 L(P2 g) => new((g - o).Dot(u), (g - o).Dot(u.Perp));
         var ws = p.Of(Cat.Wall).Where(w => Math.Abs(Math.Min(w.P1.Z, w.P2.Z) - top) <= 200 && Geo.Inside(poly, (w.P1.XY + w.P2.XY) / 2)).ToList();
-        var fd = new FootingDesign { Kind = "shirit", O = o, U = u, Outline = poly.Select(L).ToList(), H = h, ZTop = top, Cover = p.Info.CoverFoundation };
+        // krahu i trarëve të themelit: brinja në vend të murit; pllaka në formë skare llogaritet te krahu më i rëndë
+        var ribs = p.Elements.Where(x => IsRib(x) && x.Ground?.Flange == f.Id).ToList();
+        var rib = ribs.OrderByDescending(x => x.Ground!.SigmaMax * Math.Pow(x.Ground.Bf - x.B, 2)).FirstOrDefault();
+        var outline = poly.Select(L).ToList(); double total = 0;
+        if (rib is { Ground: { } g0 })
+        {
+            total = ribs.Sum(x => (x.P2.XY - x.P1.XY).Len);
+            u = (rib.P2.XY - rib.P1.XY).Unit.Canon;
+            var mid = (rib.P1.XY + rib.P2.XY) / 2 + (rib.P2.XY - rib.P1.XY).Unit.Perp * g0.Off;
+            var ls = poly.Select(q => (q - mid).Dot(u)).ToList();
+            bool rect = f.Holes.Count == 0 && Math.Abs(Math.Abs(Geo.Area(poly)) - (ls.Max() - ls.Min()) * g0.Bf) < 0.02 * Math.Abs(Geo.Area(poly));
+            double x0 = rect ? ls.Min() : -(rib.P2.XY - rib.P1.XY).Len / 2, x1 = rect ? ls.Max() : -x0;
+            if (rect) total = x1 - x0;
+            o = mid;
+            outline = new() { new(x0, -g0.Bf / 2), new(x1, -g0.Bf / 2), new(x1, g0.Bf / 2), new(x0, g0.Bf / 2) };
+        }
+        var fd = new FootingDesign { Kind = "shirit", O = o, U = u, Outline = outline, H = h, ZTop = top, Cover = p.Info.CoverFoundation };
         fd.Ids.Add(f.Id);
         fd.ManualV = p.Manual.Get(Kind, f.Id);
         fd.WallT = ws.Select(w => w.B).DefaultIfEmpty(250).Max();
@@ -781,12 +805,34 @@ public static class Footings
         if (Math.Abs(fd.WallV) < 5) fd.WallV = 0;
         fd.WallMarks.AddRange(ws.Select(w => w.Mark).Where(m => m.Length > 0).Distinct());
         var bb = fd.Bounds;
-        fd.Length = bb.W;
+        fd.Length = total > 0 ? total : bb.W;
+        if (rib is { Ground: { } g1 })
+        {
+            fd.WallT = rib.B; fd.RibH = g1.H - h;
+            fd.WallV = ((rib.P1.XY + rib.P2.XY) / 2 - o).Dot(u.Perp);
+            if (Math.Abs(fd.WallV) < 5) fd.WallV = 0;
+        }
         double B = bb.H, c = fd.Cover, fck = r.Fck;
         double lw = ws.Sum(w => (w.P2.XY - w.P1.XY).Len);
         double nm = ws.Sum(w => w.Req?.NEd ?? 0) / Math.Max(lw / 1000, 0.1);          // kN/m
         fd.G = 25 * B / 1000 * h / 1000 + r.SoilWeight * (B - fd.WallT) / 1000 * Math.Max(0, r.GroundLevel - top) / 1000;
-        if (nm <= 0)
+        if (rib is { Ground: { } g2 })
+        {
+            // presioni më i madh nën tra (toka elastike), si ngarkesë për metër
+            nm = Math.Max(0, g2.SigmaMax) * B / 1000;
+            fd.NKnown = g2.NKnown;
+            if (!g2.NKnown) fd.Warnings.Add("Pa NEd nga MIDAS te kolonat: presioni u vlerësua nga sipërfaqja (1.5·(G + ψ2·Q)).");
+            if (g2.SigmaMin < -1) fd.Warnings.Add($"Trau ngrihet nga toka në një pjesë (σ = {g2.SigmaMin:0} kN/m²): kontrollo gjatësinë e konsolit ose lartësinë.");
+            var worst = ribs.SelectMany(x => x.Ground!.Spans).ToList();
+            if (worst.Count > 0)
+            {
+                fd.Checks.Add($"Trau mbi tokë elastike: ks = {r.SoilKs / 1000:0.#} MN/m³ (mbështjellësja 0.5–2·ks), σ neto mesatare {g2.SigmaAvg:0}, më e madhe {g2.SigmaMax:0} kN/m²; "
+                              + $"M poshtë te kolona {worst.Max(x => x.MBot):0} kNm, M sipër në hapësirë {worst.Max(x => x.MTop):0} kNm, V = {worst.Max(x => x.VEd):0} kN.");
+                if (worst.Any(x => x.Mu > 0.295)) { fd.Warnings.Add($"Trau i themelit: μ = {worst.Max(x => x.Mu):0.00} > 0.295 – rrit lartësinë ose bw."); fd.Fail = true; }
+                if (worst.Any(x => x.VEd > x.VRdMax)) { fd.Warnings.Add($"Trau i themelit: VEd = {worst.Max(x => x.VEd):0} > VRd,max = {worst.Min(x => x.VRdMax):0} kN – rrit bw."); fd.Fail = true; }
+            }
+        }
+        else if (nm <= 0)
         {
             fd.NKnown = false;
             nm = Math.Max(0, r.SoilAllow * B / 1000 - fd.G) * r.SlsFactor;
@@ -894,7 +940,7 @@ public static class Footings
             if (t.MidasReq is null && t.Req is not null && !t.Req.Source.StartsWith("lidhës")) t.MidasReq = t.Req;
             var mid = t.MidasReq;
             double b = t.B > 0 ? t.B : 300, h = t.H > 0 ? t.H : 600;
-            double d = h - p.Info.CoverBeam - 8 - 10;
+            double d = h - p.Info.CoverFoundation - 8 - 10;
             double asMin = r.TieRhoMin * b * d;
             var ends = new[] { t.P1.XY, t.P2.XY };
             var nEnds = ends.Select(q => cols.Where(c => (Base(c).XY - q).Len < 400).Select(c => c.Req?.NEd ?? 0).DefaultIfEmpty(0).Max()).ToList();

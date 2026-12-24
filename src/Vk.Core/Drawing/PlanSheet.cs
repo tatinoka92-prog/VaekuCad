@@ -193,7 +193,7 @@ public static class PlanSheet
         // pilotat dhe kokat: markat PLn/KKn nga projektimi (shkruhen te elementet)
         PileDesign.Normalize(p);
         if (p.Elements.Any(PileDesign.IsPile)) PileDesign.Run(p, r);
-        if (p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e))) Footings.Run(p, r);
+        if (p.Elements.Any(e => Footings.IsPad(e) || Footings.IsStrip(e) || Footings.IsTie(e) || Footings.IsRib(e))) Footings.Run(p, r);
         var stacks = Columns.Stacks(p, r);
         Columns.Group(stacks);
         var wres = p.Of(Cat.Wall).Any() ? Walls.Build(p, r) : null;
@@ -1065,6 +1065,21 @@ public static class PlanSheet
                     var o = BoxOf(Ms(s.Outer));
                     foreach (var y in new[] { o.MinY + 2, o.MaxY - 2 }) { cands.Add(new P2(o.MaxX + hx, y)); cands.Add(new P2(o.MinX - hx, y)); }
                     foreach (var x in new[] { o.MaxX - 2, o.MinX + 2 }) { cands.Add(new P2(x, o.MinY - hy)); cands.Add(new P2(x, o.MaxY + hy)); }
+                    // themeli i gjatë (shirit, krahu i traut të themelit): anash tij në gjithë gjatësinë, me majën e rombit mbi buzë, jo mbi një themel tjetër
+                    var ob = Ms(s.Outer).ToList(); var e0 = Enumerable.Range(0, ob.Count).Select(i => (A: ob[i], B: ob[(i + 1) % ob.Count])).MaxBy(q => (q.B - q.A).Len);
+                    var u = (e0.B - e0.A).Unit; var n = u.Perp; var m = Geo.Centroid(ob);
+                    double hl = ob.Max(q => Math.Abs((q - m).Dot(u))), hw = ob.Max(q => Math.Abs((q - m).Dot(n)));
+                    if (hl > 3 * hw)
+                    {
+                        double ext = 1 / (Math.Abs(n.X) / hx + Math.Abs(n.Y) / hy) - 0.8;
+                        var others = fl.Slabs.Where(x => x != s && x.Kind == SlabKind.Footing).Select(x => BoxOf(Ms(x.Outer))).ToList();
+                        for (double t = 0; t < hl - hx; t += 4)
+                            foreach (double sg in new[] { 1.0, -1.0 }) foreach (double sn in new[] { 1.0, -1.0 })
+                            {
+                                var q = m + u * (t * sg) + n * (sn * (hw + ext));
+                                if (!others.Any(x => x.Overlaps(At(q), 0))) cands.Add(q);
+                            }
+                    }
                 }
                 return cands.MinBy(Hidden);
             }

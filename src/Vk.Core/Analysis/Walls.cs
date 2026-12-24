@@ -395,7 +395,14 @@ public static class Walls
                           .FirstOrDefault();
         s.Foundation = f;
         s.FoundTop = f?.Outline.Max(q => q.Z) ?? z0;
-        if (f is not null) s.FoundBot = s.FoundTop - (f.B > 0 ? f.B : r.DefaultFoundation);
+        if (Rules.GroundBeams.At(p, mid, z0) is { Ground: { } gb } rib)
+        {
+            // muri mbi trau e themelit (T i përmbysur)
+            s.Foundation = p.Elements.FirstOrDefault(e => e.Id == gb.Flange) ?? rib;
+            s.FoundTop = Math.Max(rib.P1.Z, rib.P2.Z);
+            s.FoundBot = s.FoundTop - gb.H;
+        }
+        else if (f is not null) s.FoundBot = s.FoundTop - (f.B > 0 ? f.B : r.DefaultFoundation);
         else if (WallBelow(s, stacks) is { } lw)
         {
             var um = lw.S.Local(mid).X;

@@ -159,7 +159,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - Tipet mbushin fletën me rreshta (më të lartët së pari), kështu 8 tipe dalin në 4 fletë A2H.
 - Plani K-SP i themelit: themelet me ngjyrën e themelit dhe një romb THn / h ose TSn / h për secilin.
 
-## 4. Trarët e themelit dhe lidhës (✓ lidhësit dhe trau balancues; ◦ T i përmbysur)
+## 4. Trarët e themelit dhe lidhës (✓ lidhësit, trau balancues dhe T i përmbysur)
 - **Përmasat** (EC8-1 5.8.2) [NDP]: bw ≥ 0.25 m; hw ≥ 0.40 m (≤ 3 kate) / 0.50 m.
 - **Armimi:** ρ ≥ 0.4 % sipër DHE poshtë në gjithë gjatësinë [C].
 - **Pllaka si lidhëse:** t ≥ 0.20, ρ ≥ 0.2 % [C].
@@ -172,7 +172,22 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   trau balancues edhe M = N·e (sipër te themeli ekscentrik) dhe V = N·e/(l − e).
 - Kërkesa e MIDAS-it ruhet më vete (`MidasReq`) dhe merret më e madhja; thirrjet e përsëritura nuk i mbledhin kërkesat.
 - Kontrollet: bw ≥ 25 cm, h ≥ 40/50 cm, μ ≤ 0.295 te trau balancues.
-- Trarët dalin në fletët K-B me markat TLn, me armimin si trarët e tjerë (copat çdo dy akse, stafat e mbyllura).
+- Trarët dalin në fletët K-B me markat TLn, me armimin si trarët e tjerë (copat çdo dy akse, stafat e mbyllura). Mbështetjet janë kolonat
+  mbi themelet: kolona nis nga maja e traut, prandaj njihet edhe pse nuk vjen nga poshtë.
+
+### Trarët e themelit, T i përmbysur (`GroundBeams` + `Footings.Strip` + fletët K-B dhe K-TH)
+- **Njohja:** trau mbi një pllakë themeli me krahë ≤ 1.5 m nga faqja e tij, ose trau pa pllakë ku mbështeten kolona pa themel tjetër.
+  Emrat LIDHËS / BALANCUES / TIE / STRAP mbeten trarë lidhës. Pllaka e gjerë mbetet radier.
+- **Forcat:** skarë mbi tokë elastike (Winkler). Çdo linjë ndahet në copa 10 cm; kolona te kryqëzimi ndahet ndërmjet dy linjave që ulja të
+  jetë e njëjtë, dhe sipërfaqja e përbashkët e krahëve numërohet një herë. Merret mbështjellësja për ks × 0.5, 1 dhe 2
+  (`SoilKs` = 20 MN/m³, rregulli RB-10; vlera e saktë vjen nga raporti gjeoteknik). N merret nga NEd i MIDAS-it; pa të, 1.5·(G + ψ2·Q).
+- **Brinja:** armohet si tra i kthyer përmbys: hekuri i vazhduar dhe shtesat poshtë te kolonat, shufrat e hapësirës sipër, ρ ≥ 0.4 % kudo,
+  stafat e mbyllura deri te hekuri i krahut, mbulesa e themelit. Markat TT1, TT2…
+- **Krahu:** konsol nga faqja e brinjës me presionin më të madh; U tërthore poshtë, gjatësoret ≥ 20 %. Markat TSn, prerja tip 1:20 me brinjën.
+- **Kolona:** fitilat zbresin deri te hekuri poshtë i krahut.
+- **Kontrollet:** VRd,max (cotθ = 1), μ ≤ 0.295, ngritja nga toka, σ ≤ σlej, dhe të gjitha kontrollet e trarëve me sipër ↔ poshtë të kthyera.
+- **Kufijtë:** nuk përfshihen përmbysja dhe forcat e kapacitetit nga tërmeti (EC8-1 4.4.2.6, 5.8.1), as përdredhja te kryqëzimet; linjat me
+  lartësi të ndryshme armohen pa u kthyer përmbys, me kërkesat më të mëdha.
 
 ## 5. Pilotat (✓ `PileDesign`, fletët K-TH "PILOTAT …")
 - **Llojet:**

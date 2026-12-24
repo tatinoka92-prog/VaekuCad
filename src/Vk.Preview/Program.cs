@@ -91,7 +91,7 @@ if (argv.Count >= 2 && argv[0] == "ifc")
     // IFC4 i çdo demoje, për kontrollin me lexues të pavarur
     var demos = new (string N, Func<VkProject> F)[]
     {
-        ("kolonat", () => Demo.Build()), ("modelet", () => Demo.Models()), ("muret", () => Demo.Walls()), ("radieri", () => Demo.Raft()), ("pilotat", () => Demo.Piles()), ("themelet", () => Demo.Footings()),
+        ("kolonat", () => Demo.Build()), ("modelet", () => Demo.Models()), ("muret", () => Demo.Walls()), ("radieri", () => Demo.Raft()), ("pilotat", () => Demo.Piles()), ("themelet", () => Demo.Footings()), ("trathemeli", () => Demo.GroundBeams()),
         ("traret", () => Demo.Beams()), ("kuotat", () => Demo.BeamLevels()), ("planet", () => Demo.Plans()), ("soletat", () => Demo.SlabCases()), ("travetat", () => Demo.Joists()), ("organik", () => Demo.PlansOrganic()), ("shkallet", () => Demo.StairTypes()),
     };
     Parallel.ForEach(demos, d =>
@@ -120,6 +120,7 @@ else if (argv.Count >= 2 && argv[0] == "travetat") p = plansDemo ? Demo.Plans() 
 else if (argv.Count >= 2 && argv[0] == "radieri") p = floors > 0 ? Demo.Raft(floors) : Demo.Raft();
 else if (argv.Count >= 2 && argv[0] == "pilotat") p = floors > 0 ? Demo.Piles(floors) : Demo.Piles();
 else if (argv.Count >= 2 && argv[0] == "themelet") p = floors > 0 ? Demo.Footings(floors) : Demo.Footings();
+else if (argv.Count >= 2 && argv[0] == "trathemeli") p = floors > 0 ? Demo.GroundBeams(floors) : Demo.GroundBeams();
 else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floors, lifts, apart) : Demo.Walls(lifts: lifts, apart: apart);
 else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
 

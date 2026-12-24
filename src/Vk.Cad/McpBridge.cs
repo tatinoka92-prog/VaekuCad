@@ -179,7 +179,13 @@ public static class McpBridge
         bool models = McpProtocol.Bool(a, "models", false), walls = McpProtocol.Bool(a, "walls", false), beams = McpProtocol.Bool(a, "beams", false),
              raft = McpProtocol.Bool(a, "raft", false), piles = McpProtocol.Bool(a, "piles", false), footings = McpProtocol.Bool(a, "footings", false),
              stairs = McpProtocol.Bool(a, "stairs", false), beamLevels = McpProtocol.Bool(a, "beam_levels", false),
-             planted = McpProtocol.Bool(a, "planted", false);
+             planted = McpProtocol.Bool(a, "planted", false), groundBeams = McpProtocol.Bool(a, "ground_beams", false);
+        if (groundBeams)
+        {
+            Session.Project = Demo.GroundBeams();
+            Session.RevitJson = Session.MidasRaw = null; Session.Folder = null;
+            return AfterLoad("U ngarkua demo e trarëve të themelit (skarë T të përmbysura 50x100 me krahë 120–180 cm nën 12 kolona, 6 kate).");
+        }
         if (planted)
         {
             Session.Project = Demo.PlantedOnBeams();

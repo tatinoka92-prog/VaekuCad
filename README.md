@@ -890,7 +890,7 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
   me ±2 fletë; trarët dhe soletat me 0.5–1 % të shufrave. Me rrotullim të pjerrët ndryshojnë vetëm trarët e demos
   së kolonave dhe planet organike, me < 0.5 % të shufrave.
 - Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; hapjet afër kolonave (6d), hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
-- Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat dhe trarët lidhës janë bërë; mbeten trarët e themelit (T i përmbysur) nën rreshtat e kolonave. Provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
+- Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat, trarët lidhës dhe trarët e themelit (T i përmbysur, skarë mbi tokë elastike) janë bërë. Mbetet provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
 - Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0).
 - Muret: hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: prerjet në lartësi dalin për të gjitha llojet; armimi dhe fletët e armimit janë bërë për krahët e drejtë monolitë me pushime (U, një krah, në vijë, L, tre krahë, mbi radier). Mbetet armimi automatik i shkallëve tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §6–§12); provë me shkallët e Revit-it (Runs/Landings dhe vija e ecjes e lakuar në eksport).

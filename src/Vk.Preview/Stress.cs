@@ -21,7 +21,7 @@ static class Stress
         {
             ("demo", () => Demo.Build()), ("modelet", () => Demo.Models()), ("muret", () => Demo.Walls()),
             ("muret2", () => Demo.Walls(lifts: 2, apart: true)), ("radieri", () => Demo.Raft()), ("pilotat", () => Demo.Piles()),
-            ("themelet", () => Demo.Footings()), ("trare", () => Demo.Beams()), ("gjate", () => Demo.LongBeam()),
+            ("themelet", () => Demo.Footings()), ("trathemeli", () => Demo.GroundBeams()), ("trare", () => Demo.Beams()), ("gjate", () => Demo.LongBeam()),
             ("planet", () => Demo.Plans()), ("soletat", () => Demo.SlabCases()), ("travetat", () => Demo.Joists()),
             ("organike", () => Demo.PlansOrganic()), ("shkallët", () => Demo.StairTypes()),
             ("trarët në kuota", () => Demo.BeamLevels()),

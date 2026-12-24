@@ -16,8 +16,8 @@ public enum FieldKind { Bars, Dia, Count, Mesh, Stirrups, Choice, Spacing }
 public sealed class EditField
 {
     public string Key { get; init; } = "";
-    public string Label { get; init; } = "";
-    public string Group { get; init; } = "";
+    public string Label { get; set; } = "";
+    public string Group { get; set; } = "";
     public FieldKind Kind { get; init; }
     public string Auto { get; set; } = "";
     public string Value { get; set; } = "";
@@ -645,6 +645,8 @@ public sealed class EditSession
         view.Fields.Add(F("poshtë Ø", "Poshtë Ø", "Poshtë", FieldKind.Dia, "", dias));
         for (int i = 0; i < ln.Spans.Count; i++)
             view.Fields.Add(F($"poshtë {i}", $"Poshtë, hapësira {ln.Spans[i].Label(ln.Mark.Length > 0 ? ln.Mark : "T")}", "Poshtë", FieldKind.Count, "numri i shufrave (≥ 2)"));
+        // trau i themelit armohet i kthyer përmbys: "shtesat" janë poshtë te kolonat, shufrat e hapësirës sipër
+        if (Beams.Flips(ln)) foreach (var f in view.Fields) { f.Label = Beams.FlipWords(f.Label); f.Group = Beams.FlipWords(f.Group); }
         view.Fields.Add(F("stafat", "Stafat Ø / kritike / mesi (cm)", "Stafat", FieldKind.Stirrups, "p.sh. Ø8/10/20", new[] { 8, 10, 12 }));
         var sc = F(Scope, "Zbato te", "Shtrirja", FieldKind.Choice);
         Scopes(sc, GroupAll + (ln.Mark.Length > 0 ? " " + ln.Mark : ""));
