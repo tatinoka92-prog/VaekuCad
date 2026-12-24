@@ -470,9 +470,10 @@ static class Prova
         {
             var el = win.Content is Canvas cv ? (FrameworkElement)cv.Children[0] : (FrameworkElement)win.Content;
             const double k = 1.25;
-            var bmp = new RenderTargetBitmap((int)(el.ActualWidth * k), (int)(el.ActualHeight * k), 96 * k, 96 * k, PixelFormats.Pbgra32);
+            double w = el.ActualWidth + el.Margin.Left + el.Margin.Right, h = el.ActualHeight + el.Margin.Top + el.Margin.Bottom;
+            var bmp = new RenderTargetBitmap((int)(w * k), (int)(h * k), 96 * k, 96 * k, PixelFormats.Pbgra32);
             var dv = new DrawingVisual();
-            using (var dc = dv.RenderOpen()) dc.DrawRectangle(win.Background, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            using (var dc = dv.RenderOpen()) dc.DrawRectangle(win.Background, null, new Rect(0, 0, w, h));
             bmp.Render(dv);
             bmp.Render(el);
             var enc = new PngBitmapEncoder();

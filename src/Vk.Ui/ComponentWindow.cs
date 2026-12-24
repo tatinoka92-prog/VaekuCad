@@ -440,6 +440,7 @@ public sealed class ComponentWindow : Window
         _view3d.Visibility = d3 ? Visibility.Visible : Visibility.Collapsed;
         _sheetView.Visibility = d3 ? Visibility.Collapsed : Visibility.Visible;
         if (d3) _status.Text = "3D: e majta rrotullon, rrota zmadhon, e djathta lëviz; klik dyfish = gjithë elementi ose vetëm ky kat.";
+        else if (_status.Text.StartsWith("3D:")) _status.Text = Hint;
         if (d3) { if (_model3d is null && _item is not null) Post(Lvl.Hint, "3D…", Job3D); return; }
         var sc = _sheetView.Scene;
         if (sc is null) return;

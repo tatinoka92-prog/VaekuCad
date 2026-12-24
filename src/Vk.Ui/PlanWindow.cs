@@ -465,7 +465,7 @@ public sealed partial class PlanWindow : Window
         _v3.Visibility = s == "3D" ? Visibility.Visible : Visibility.Collapsed;
         _tools.IsEnabled = _toggles.IsEnabled = s == "Plani"; _tools.Opacity = s == "Plani" ? 1 : 0.45;
         if (s == "Fleta") Sheet(false);
-        if (s == "3D") Draw3D();
+        if (s == "3D") Draw3D(); else if (StatusText.StartsWith("3D:")) Say("");
         if (s == "Plani") _cv.Focus();
         Prompt();
     }

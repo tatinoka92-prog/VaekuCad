@@ -63,6 +63,10 @@ public class SolidsTests
             Assert.Equal(p.Elements.Count(e => e.Cat == Cat.Column), Regex.Matches(x, @"=IFCCOLUMN\(").Count);
             Assert.Equal(p.Elements.Count(e => e.Cat == Cat.Beam), Regex.Matches(x, @"=IFCBEAM\(").Count);
             Assert.True(a.Volume > 100);
+            // betoni: i njëjti si te tabelat Excel, pa pjesët që i numërojnë fqinjët
+            double Sum(string q) => Regex.Matches(x, $@"IFCQUANTITYVOLUME\('{q}',\$,\$,([\d.E+-]+),").Sum(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+            double net = Vk.Core.Schedule.ConcreteTakeoff.Of(p, Urim.Default).Where(c => c.What != Vk.Core.Schedule.ConcreteTakeoff.Lean).Sum(c => c.Volume);
+            Assert.Equal(net, a.Volume, 2); Assert.Equal(net, Sum("NetVolume"), 2); Assert.True(Sum("GrossVolume") > net);
         }
         finally { Directory.Delete(dir, true); }
     }

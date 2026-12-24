@@ -6,6 +6,7 @@ using Vk.Core.Analysis;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
 using Vk.Core.Rules;
+using Vk.Core.Schedule;
 
 namespace Vk.Export;
 
@@ -38,7 +39,14 @@ public static class IfcExport
         int _oh, _body, _axis, _foot, _z, _x;
         public int Count; public double Volume;
 
-        public Writer(VkProject p, Urim r, string name) { _p = p; _r = r.For(p.Info); _name = name; }
+        /// <summary>Betoni i çdo elementi pa pjesët që i numërojnë fqinjët (mm³), i njëjti si te tabelat Excel.</summary>
+        readonly Dictionary<string, double> _net;
+
+        public Writer(VkProject p, Urim r, string name)
+        {
+            _p = p; _r = r.For(p.Info); _name = name;
+            _net = ConcreteTakeoff.Of(p, r).Where(c => c.What != ConcreteTakeoff.Lean).GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.Sum(c => c.Volume) * 1e9);
+        }
 
         static string F(double v)
         {
@@ -223,7 +231,8 @@ public static class IfcExport
                 _ => $",.{enumv}.)",
             };
             int id = Add(head + tail);
-            Count++; Volume += s.Volume;
+            double net = _net.GetValueOrDefault(e.Id, s.Volume);
+            Count++; Volume += net;
 
             // hapjet e murit
             int k = 0;
@@ -253,11 +262,11 @@ public static class IfcExport
             if (e.B > 0) own.Add(Prop("b (cm)", $"IFCREAL({F(e.B / 10)})"));
             if (e.H > 0) own.Add(Prop("h (cm)", $"IFCREAL({F(e.H / 10)})"));
             double kg = e.Rebar.Sum(x => x.Count * x.Length / 1000 * Urim.KgPerM(x.Dia));
-            if (kg > 0.5) { own.Add(Prop("Hekuri (kg)", $"IFCREAL({F(Math.Round(kg, 1))})")); own.Add(Prop("Hekuri (kg/m3)", $"IFCREAL({F(Math.Round(kg / Math.Max(1e-3, s.Volume / 1e9), 0))})")); }
+            if (kg > 0.5) { own.Add(Prop("Hekuri (kg)", $"IFCREAL({F(Math.Round(kg, 1))})")); own.Add(Prop("Hekuri (kg/m3)", $"IFCREAL({F(Math.Round(kg / Math.Max(1e-3, net / 1e9), 0))})")); }
             if (e.Joist is { } j) own.Add(Prop("Travetat", $"IFCLABEL({S($"{Num.Cm5(j.Rib)}+{Num.Cm5(j.Block)} cm, {(j.Brick ? "tullë" : "polisterol")}")})"));
             Pset(id, e.Id, "VAEKU", own);
-            int q = Add($"IFCQUANTITYVOLUME('NetVolume',$,$,{F9(s.Volume / 1e9)},$)");
-            int eq = Add($"IFCELEMENTQUANTITY({Gid("Q|" + e.Id)},#{_oh},'Qto_{(cls switch { "IFCCOLUMN" => "Column", "IFCBEAM" => "Beam", "IFCWALL" => "Wall", "IFCSTAIRFLIGHT" => "StairFlight", "IFCPILE" => "Pile", "IFCFOOTING" => "Footing", _ => "Slab" })}BaseQuantities',$,$,(#{q}))");
+            int q0 = Add($"IFCQUANTITYVOLUME('GrossVolume',$,$,{F9(s.Parts.Sum(x => x.Volume) / 1e9)},$)"), q = Add($"IFCQUANTITYVOLUME('NetVolume',$,$,{F9(net / 1e9)},$)");
+            int eq = Add($"IFCELEMENTQUANTITY({Gid("Q|" + e.Id)},#{_oh},'Qto_{(cls switch { "IFCCOLUMN" => "Column", "IFCBEAM" => "Beam", "IFCWALL" => "Wall", "IFCSTAIRFLIGHT" => "StairFlight", "IFCPILE" => "Pile", "IFCFOOTING" => "Footing", _ => "Slab" })}BaseQuantities',$,$,(#{q0},#{q}))");
             Add($"IFCRELDEFINESBYPROPERTIES({Gid("RQ|" + e.Id)},#{_oh},$,$,(#{id}),#{eq})");
             return id;
         }

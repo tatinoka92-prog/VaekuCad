@@ -23,7 +23,7 @@ using Ui = Vk.Ui.Ui;   // klasa e ngjyrave dhe butonave (emri i hapësirës Vk.U
 /// </summary>
 sealed partial class MainWindow : Window
 {
-    readonly StackPanel _recents = new();
+    readonly StackPanel _recents = new(), _recentsBox = new();
     readonly StackPanel _sources = new() { Margin = new Thickness(14, 14, 14, 0) };
     readonly StackPanel _tools = new() { Margin = new Thickness(14, 0, 14, 0) };   // punojnë edhe pa projekt
     readonly StackPanel _lights = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
@@ -128,8 +128,9 @@ sealed partial class MainWindow : Window
         var left = new StackPanel();
         left.Children.Add(_sources);
         left.Children.Add(_tools);
-        left.Children.Add(Ui.T("PROJEKTET E FUNDIT", 11, true, Ui.Sub, new Thickness(18, 20, 14, 6)));
-        left.Children.Add(_recents);
+        _recentsBox.Children.Add(Ui.T("PROJEKTET E FUNDIT", 11, true, Ui.Sub, new Thickness(18, 20, 14, 6)));
+        _recentsBox.Children.Add(_recents);
+        left.Children.Add(_recentsBox);
         var lb = new Border
         {
             Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 0, 1, 0),
@@ -174,15 +175,16 @@ sealed partial class MainWindow : Window
     /// <summary>Butoni i gjerë i shtyllës majtas: ikona, teksti dhe shpjegimi i shkurtër.</summary>
     static Button Wide(string icon, string text, string note, Action go)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        sp.Children.Add(new Image { Source = Icons.Get(icon, 32), Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0) });
-        var t = new StackPanel { Width = 196 };
+        var sp = new DockPanel();   // teksti merr gjerësinë që mbetet (edhe kur del shiriti i lëvizjes) dhe kalon në rresht tjetër
+        var img = new Image { Source = Icons.Get(icon, 32), Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(img, Dock.Left); sp.Children.Add(img);
+        var t = new StackPanel();
         t.Children.Add(new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Ui.B(Ui.Ink), TextWrapping = TextWrapping.Wrap });
         t.Children.Add(new TextBlock { Text = note, FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(t);
         var b = new Button
         {
-            Content = sp, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 8, 8, 8), Margin = new Thickness(0, 0, 0, 8),
+            Content = sp, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 8, 8), Margin = new Thickness(0, 0, 0, 8),
             Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
         };
         b.Click += (_, _) => go();
@@ -279,6 +281,7 @@ sealed partial class MainWindow : Window
         var p = Session.Project;
         ShowNotes(p is null ? Array.Empty<string>() : Session.Warnings);
         _all.Visibility = _info.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
+        _recentsBox.Visibility = _all.Visibility;   // pa projekt të hapur dalin vetëm në mes (ShowRecents)
         if (p is null)
         {
             _title.Text = "Hap një projekt për të filluar";
