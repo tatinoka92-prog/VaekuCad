@@ -36,6 +36,8 @@ public enum EndKind
     CornerOther,
     /// <summary>Kryqëzim T: ky mur takon trupin e një tjetri.</summary>
     Tee,
+    /// <summary>Koloncina në trup: një mur tjetër e takon (T) ose e kalon (+) këtë mur aty.</summary>
+    Mid,
 }
 
 /// <summary>Skaji i murit në një kat.</summary>
@@ -65,6 +67,10 @@ public sealed class WallZone
     public double HoopB { get; set; }
     /// <summary>Gjatësia e elementit skajor (lc, mm) dhe gjatësia e shtyllës që e përcakton.</summary>
     public double Lc { get; set; }
+    /// <summary>Katrori i takimit me murin tjetër (vetëm EndKind.Mid) dhe nëse shufrat e tij i ka ky mur.</summary>
+    public double CoreA { get; set; }
+    public double CoreB { get; set; }
+    public bool Own { get; set; } = true;
     public double Min => Math.Min(HoopA, HoopB);
     public double Max => Math.Max(HoopA, HoopB);
 }
@@ -342,24 +348,33 @@ public static class WallDetailer
         {
             double len = b - a;
             WallZone? za = null, zb = null;
+            var mids = new List<WallZone>();
             if (pl.Seismic)
             {
                 double lc = WallDesign.BoundaryLength(len, st.T);
                 za = Zone(ea, a, lc, pl, c, r);
                 zb = Zone(eb, b, lc, pl, c, r);
-                // shtylla e shkurtër: një element skajor i vetëm në gjithë gjatësinë
-                if (za.Bars.Count > 0 && zb.Bars.Count > 0 && zb.Bars.Min() - za.Bars.Max() < r.WallEndBarSpacing + 1)
+                bool Joined() => za.Bars.Count > 0 && zb.Bars.Count > 0 && zb.Bars.Min() - za.Bars.Max() < r.WallEndBarSpacing + 1;
+                var all = Mids(L, pl, a, b, c, r);
+                // bashkimet në trup (T, +): koloncina që kapet me skajin bëhet një me të, përndryshe zonë më vete
+                if (!Joined())
+                    foreach (var m in all)
+                    {
+                        if (za.Bars.Count > 0 && m.Bars[0] - za.Bars.Max() < r.WallEndBarSpacing + 1) za = Merge(za, m);
+                        else if (zb.Bars.Count > 0 && zb.Bars.Min() - m.Bars[^1] < r.WallEndBarSpacing + 1) zb = Merge(zb, m);
+                        else mids.Add(m);
+                    }
+                // shtylla e shkurtër (ose e mbushur nga bashkimi): një element skajor i vetëm në gjithë gjatësinë
+                if (Joined())
                 {
                     var whole = new WallZone { End = ea, Lc = len };
-                    double x0 = za.Bars.Min(), x1 = zb.Bars.Max();
-                    int n = Math.Max(2, (int)Math.Ceiling((x1 - x0) / r.WallEndBarSpacing - 1e-9) + 1);
-                    for (int i = 0; i < n; i++) whole.Bars.Add(x0 + (x1 - x0) * i / (n - 1));
-                    whole.HoopA = za.HoopA; whole.HoopB = zb.HoopA;
+                    Fill(whole.Bars, za.Bars.Min(), zb.Bars.Max(), all, r.WallEndBarSpacing);
+                    whole.HoopA = Math.Min(za.Min, zb.Min); whole.HoopB = Math.Max(za.Max, zb.Max);
                     L.Zones.Add(whole);
                     foreach (var u in whole.Bars) L.Us.Add((u, whole));
                     continue;
                 }
-                L.Zones.Add(za); L.Zones.Add(zb);
+                L.Zones.Add(za); L.Zones.AddRange(mids); L.Zones.Add(zb);
                 foreach (var u in za.Bars) L.Us.Add((u, za));
             }
             // trupi
@@ -367,12 +382,89 @@ public static class WallDetailer
             double xa = za is { Bars.Count: > 0 } ? za.Bars.Max() : a + EndInset(ea, pl, c, dv);
             double xb = zb is { Bars.Count: > 0 } ? zb.Bars.Min() : b - EndInset(eb, pl, c, dv);
             if (za is null) L.Us.Add((xa, null));
-            int ni = Math.Max(0, (int)Math.Ceiling((xb - xa) / pl.Sv - 1e-9) - 1);
-            for (int i = 1; i <= ni; i++) L.Us.Add((xa + (xb - xa) * i / (ni + 1), null));
+            foreach (var m in mids.Append(null))
+            {
+                double xe = m?.Bars[0] ?? xb;
+                int ni = Math.Max(0, (int)Math.Ceiling((xe - xa) / pl.Sv - 1e-9) - 1);
+                for (int i = 1; i <= ni; i++) L.Us.Add((xa + (xe - xa) * i / (ni + 1), null));
+                if (m is null) break;
+                foreach (var u in m.Bars) L.Us.Add((u, m));
+                xa = m.Bars[^1];
+            }
             if (zb is null) L.Us.Add((xb, null));
             if (zb is not null) foreach (var u in zb.Bars) L.Us.Add((u, zb));
         }
         L.Us.Sort((x, y) => x.U.CompareTo(y.U));
+    }
+
+    /// <summary>
+    /// Koloncinat në trupin e shtyllës a..b: ku një mur tjetër e takon (T) ose e kalon (+). Shufrat vihen në katrorin e takimit
+    /// te vijat e vertikaleve të murit tjetër, që stafat e të dy krahëve të kapin të njëjtat shufra, dhe në të dy krahët.
+    /// Te kryqi shufrat e katrorit i ka vetëm njëri mur.
+    /// </summary>
+    static List<WallZone> Mids(WallLevel L, WallPlan pl, double a, double b, double c, Urim r)
+    {
+        var res = new List<WallZone>();
+        if (!r.WallJointColumns) return res;
+        var s = pl.S; var st = L.St;
+        foreach (var j in s.Joints.Where(x => x.End == -1 && x.Other.Kind != WallKind.Basement).OrderBy(x => x.OtherU))
+        {
+            var o = j.Other;
+            var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 150 || (x.Z0 <= st.Z0 + 1 && x.Z1 >= st.Z1 - 1));
+            double sin = Math.Abs(o.U.Cross(s.U));
+            if (ost is null || sin < 0.3) continue;
+            double uo = j.OtherU + (ost.Off - o.Base.Off) * o.N.Dot(s.U), half = ost.T / 2 / sin;
+            if (Columns.DistToSeg(s.At(uo, st.Off), o.At(ost.U0, ost.Off), o.At(ost.U1, ost.Off)) > st.T / 2 + ost.T / 2 + 30) continue;
+            if (uo - half < a + 50 || uo + half > b - 50) continue;
+            double lc = WallDesign.BoundaryLength(b - a, st.T);
+            double arm = Math.Max(r.WallJointArm, Num.Up((lc - 2 * half) / 2, 50));
+            double x0 = Math.Max(a + c + pl.Dst, uo - half - arm) + pl.De / 2.0, x1 = Math.Min(b - c - pl.Dst, uo + half + arm) - pl.De / 2.0;
+            double w = half - c - (pl.Crank ? pl.Dst + pl.Dh : Math.Max(pl.Dh, pl.Dst)) - pl.De / 2.0;
+            if (w < 20 || x0 > uo - w - 20 || x1 < uo + w + 20) continue;
+            bool own = j.Kind != "+" || NaturalComparer.Instance.Compare(s.Id, o.Id) < 0;
+            var z = new WallZone
+            {
+                End = new WallEnd { Kind = EndKind.Mid, Face = uo, Far = uo, In = +1, Other = o, OtherT = ost.T, OtherDir = o.U },
+                Lc = x1 - x0 + pl.De - (own ? 0 : 2 * half), CoreA = uo - w, CoreB = uo + w, Own = own,
+            };
+            Fill(z.Bars, x0, x1, new[] { z }, r.WallEndBarSpacing);
+            double h = pl.De / 2.0 + pl.Dst / 2.0;
+            z.HoopA = z.Bars[0] - h; z.HoopB = z.Bars[^1] + h;
+            res.Add(z);
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Shufrat e skajit nga x0 te x1 me hap ≤ smax, me shufra të detyruara te katrorët e bashkimeve (vijat e murit tjetër).
+    /// Kur shufrat e katrorit i ka muri tjetër (kryqi), aty nuk vihen.
+    /// </summary>
+    static void Fill(List<double> bars, double x0, double x1, IReadOnlyList<WallZone> mids, double smax)
+    {
+        void Run(double p, double q, bool last)
+        {
+            int n = Math.Max(1, (int)Math.Ceiling((q - p) / smax - 1e-9));
+            for (int i = 1; i <= (last ? n : n - 1); i++) bars.Add(p + (q - p) * i / n);
+        }
+        bars.Add(x0);
+        double at = x0;
+        foreach (var m in mids.Where(m => m.CoreA > x0 + 60 && m.CoreB < x1 - 60).OrderBy(m => m.CoreA))
+        {
+            Run(at, m.CoreA, m.Own);
+            if (m.Own) Run(m.CoreA, m.CoreB, true);
+            at = m.CoreB;
+        }
+        Run(at, x1, true);
+    }
+
+    /// <summary>Koloncina e bashkimit pranë skajit: një element i vetëm, me shufrat e të dyve dhe stafën rreth të gjithëve.</summary>
+    static WallZone Merge(WallZone end, WallZone m)
+    {
+        var bars = end.Bars.Where(u => (u < m.Bars[0] || u > m.Bars[^1]) && m.Bars.All(q => Math.Abs(q - u) > 60)).Concat(m.Bars).OrderBy(u => u).ToList();
+        double lo = Math.Min(end.Min, m.Min), hi = Math.Max(end.Max, m.Max);
+        var z = new WallZone { End = end.End, Lc = Math.Max(end.Lc, hi - lo), HoopA = end.End.In > 0 ? lo : hi, HoopB = end.End.In > 0 ? hi : lo };
+        z.Bars.AddRange(end.End.In > 0 ? bars : Enumerable.Reverse(bars));
+        return z;
     }
 
     /// <summary>Largësia nga faqja e skajit te vertikalja e parë e trupit (pa element skajor).</summary>
@@ -700,6 +792,7 @@ public static class WallDetailer
                 {
                     if (hoops && HoopRow(st, a, b, ea, eb, z0 + zOff, items)) continue;
                     double z = crank ? z0 + zOff : z0;
+                    var path = crank ? CrankPath(L, a, b, run, gap) : null;
                     var za = crank ? ZoneNear(L, a, ea) : null;
                     var zb = crank ? ZoneNear(L, b, eb) : null;
                     foreach (var f in new[] { +1, -1 })
@@ -708,24 +801,25 @@ public static class WallDetailer
                         double ua = za is not null ? HEnd(ea, a, c) : HStart(ea, a, c);
                         double ub = zb is not null ? HEnd(eb, b, c) : HStart(eb, b, c);
                         int dir = ub >= ua ? 1 : -1;
-                        // thyerja: bari kalon brenda stafës pak para elementit skajor (1:5)
-                        double? e0 = za is null ? null : (dir > 0 ? za.Max : za.Min) + dir * gap;
-                        double? e1 = zb is null ? null : (dir > 0 ? zb.Min : zb.Max) - dir * gap;
-                        bool flat = e0 is not null && e1 is not null && (e1.Value - e0.Value) * dir < 2 * run + 50;
+                        // thyerja: bari kalon brenda stafës pak para elementit skajor ose koloncinës së bashkimit (1:5)
+                        double At(double u)
+                        {
+                            for (int q = 1; q < path!.Count; q++)
+                                if (u <= path[q].U) return path[q - 1].In + (path[q].In - path[q - 1].In) * (u - path[q - 1].U) / Math.Max(1e-6, path[q].U - path[q - 1].U);
+                            return path[^1].In;
+                        }
                         var pieces = Split(ua, ub, pl.Dh).ToList();
                         for (int i = 0; i < pieces.Count; i++)
                         {
                             var (x0, x1) = pieces[i];
                             var pts = new List<(double U, double V, double Z)>();
-                            if (flat) { pts.Add((x0, vin, z)); pts.Add((x1, vin, z)); }
+                            if (path is null) { pts.Add((x0, v, z)); pts.Add((x1, v, z)); }
                             else
                             {
-                                if (i == 0 && e0 is { } p0 && (p0 + dir * run - x1) * dir < 0)
-                                { pts.Add((x0, vin, z)); pts.Add((p0, vin, z)); pts.Add((p0 + dir * run, v, z)); }
-                                else pts.Add((x0, v, z));
-                                if (i == pieces.Count - 1 && e1 is { } p1 && (p1 - dir * run - pts[^1].U) * dir > 0)
-                                { pts.Add((p1 - dir * run, v, z)); pts.Add((p1, vin, z)); pts.Add((x1, vin, z)); }
-                                else pts.Add((x1, v, z));
+                                pts.Add((x0, v + (vin - v) * At(x0), z));
+                                foreach (var q in dir > 0 ? path : Enumerable.Reverse(path))
+                                    if ((q.U - x0) * dir > 1 && (x1 - q.U) * dir > 1) pts.Add((q.U, v + (vin - v) * q.In, z));
+                                pts.Add((x1, v + (vin - v) * At(x1), z));
                             }
                             items.Add((z, new Bar(WallPart.Hor, pl.Dh, pts.Count > 2 ? "kthese" : "drejt", pts, -1)));
                         }
@@ -736,6 +830,31 @@ public static class WallDetailer
                     }
                 }
             Emit(L, items, 2);
+        }
+
+        /// <summary>
+        /// Vija e horizontales përgjatë intervalit a..b: 1 = brenda stafës (te elementet skajore dhe koloncinat e bashkimeve),
+        /// 0 = në trup jashtë vertikaleve; kalimi ka gjatësinë run dhe mbaron gap para stafës. Zonat e afërta bashkohen.
+        /// </summary>
+        static List<(double U, double In)> CrankPath(WallLevel L, double a, double b, double run, double gap)
+        {
+            double lo = Math.Min(a, b) - 1000, hi = Math.Max(a, b) + 1000;
+            var regs = new List<(double A, double B)>();
+            foreach (var zn in L.Zones.Where(q => q.Max > Math.Min(a, b) - 60 && q.Min < Math.Max(a, b) + 60).OrderBy(q => q.Min))
+            {
+                double x0 = zn.Min - gap, x1 = zn.Max + gap;
+                if (regs.Count > 0 && x0 - regs[^1].B < 2 * run + 50) regs[^1] = (regs[^1].A, Math.Max(regs[^1].B, x1));
+                else regs.Add((x0, x1));
+            }
+            var path = new List<(double U, double In)>();
+            if (regs.Count == 0 || regs[0].A - run > lo) path.Add((lo, 0));
+            foreach (var (x0, x1) in regs)
+            {
+                if (path.Count > 0) { path.Add((x0 - run, 0)); path.Add((x0, 1)); } else path.Add((Math.Min(lo, x0), 1));
+                path.Add((x1, 1)); path.Add((x1 + run, 0));
+            }
+            path.Add((Math.Max(hi, path[^1].U + 1), 0));
+            return path;
         }
 
         /// <summary>

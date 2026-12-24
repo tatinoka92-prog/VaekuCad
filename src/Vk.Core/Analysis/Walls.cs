@@ -48,7 +48,10 @@ public sealed class WallStorey
     public double Length => U1 - U0;
 }
 
-/// <summary>Lidhja e murit me një mur tjetër në plan: qoshe (L), T ose kryq.</summary>
+/// <summary>
+/// Lidhja e murit me një mur tjetër në plan: qoshe (L), T ose kryq (+). OtherU: te End 0/1 vendi përgjatë murit tjetër;
+/// te End = −1 vendi përgjatë këtij muri ku e takon ose e kalon tjetri.
+/// </summary>
 public sealed record WallJoint(int End, WallStack Other, double OtherU, string Kind)
 {
     /// <summary>0 = fillimi (U0), 1 = fundi (U1), −1 = në trup (muri tjetër takon këtë në mes).</summary>
@@ -463,6 +466,21 @@ public static class Walls
                     bool atEnd = uo - oo.U0 <= tol || oo.U1 - uo <= tol;
                     s.Joints.Add(new WallJoint(end, o, uo, atEnd ? "L" : "T"));
                 }
+            }
+        // kryqi (+): të dy muret vazhdojnë përtej takimit, asnjëri nuk mbaron aty
+        for (int i = 0; i < stacks.Count; i++)
+            for (int j = i + 1; j < stacks.Count; j++)
+            {
+                var s = stacks[i]; var o = stacks[j];
+                double cr = s.U.Cross(o.U);
+                if (Math.Abs(cr) < 0.3 || !s.Storeys.Any(a => o.Storeys.Any(b => Math.Abs(b.Z0 - a.Z0) < 100))) continue;
+                if (s.Joints.Any(x => ReferenceEquals(x.Other, o)) || o.Joints.Any(x => ReferenceEquals(x.Other, s))) continue;
+                var w = o.At(0, o.Base.Off) - s.At(0, s.Base.Off);
+                double us = w.Cross(o.U) / cr, uo = w.Cross(s.U) / cr;
+                double ts = o.Base.T / 2 + 30, to = s.Base.T / 2 + 30;
+                if (us < s.U0 + ts || us > s.U1 - ts || uo < o.U0 + to || uo > o.U1 - to) continue;
+                s.Joints.Add(new WallJoint(-1, o, us, "+"));
+                o.Joints.Add(new WallJoint(-1, s, uo, "+"));
             }
         // muri që takohet në trup nga një tjetër (T): shënohet edhe te ai (End = −1)
         foreach (var s in stacks)

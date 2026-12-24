@@ -113,6 +113,12 @@ public sealed class Urim
     public int WallThinDia { get; set; } = 10;
     /// <summary>Hapi maksimal i shufrave të elementit skajor (mm).</summary>
     public double WallEndBarSpacing { get; set; } = 150;
+    /// <summary>
+    /// Bashkimet e mureve (T, +) armohen si koloncina: muri që kalon merr te takimi shufrat e skajit dhe stafat e mbyllura,
+    /// si qoshet (L) dhe skajet. Krahu më i vogël i koloncinës përtej faqes së murit tjetër (mm).
+    /// </summary>
+    public bool WallJointColumns { get; set; } = true;
+    public double WallJointArm { get; set; } = 150;
     /// <summary>EC8 5.4.3.4.2(8): ρ ≥ 0.5% në elementin skajor.</summary>
     public double RhoWallBoundary { get; set; } = 0.005;
     /// <summary>Stafat e skajit jashtë hcr (mm).</summary>
@@ -356,6 +362,12 @@ public sealed class Urim
     public int[] SlabSpacing { get; set; } = { 200, 150, 125, 100 };
     /// <summary>Diametrat e radierit (mm).</summary>
     public int[] RaftDia { get; set; } = { 12, 14, 16, 18, 20 };
+    /// <summary>
+    /// Rrjeta bazë e radierit, e njëjtë poshtë e sipër në të dy drejtimet (p.sh. Ø16/12); shtesat vihen vetëm ku duhet më
+    /// shumë. Ø 0 = automatik (rrjeta më e vogël që mjafton). Kur baza nuk mjafton në hapësirë, zgjidhet automatikja me paralajmërim.
+    /// </summary>
+    public int RaftMeshDia { get; set; } = 0;
+    public double RaftMeshSpacing { get; set; } = 120;
     /// <summary>Rrjeta minimale e soletës (Ø8/20): drejtimi dytësor dhe rrjeta e sipërme.</summary>
     public double SlabMinDia { get; set; } = 8;
     public double SlabMinSpacing { get; set; } = 200;

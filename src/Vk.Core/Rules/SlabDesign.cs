@@ -612,6 +612,13 @@ public static class SlabDesign
                 pd.AsTop[j] = top;
                 pd.Bot[j] = Pick(pd.AsBot[j], dias, r.SlabSpacing);
                 pd.Top[j] = Pick(pd.AsTop[j], dias, r.SlabSpacing);
+                if (s.Kind == SlabKind.Raft && r.RaftMeshDia > 0 && r.RaftMeshSpacing > 0)
+                {
+                    double basis = Urim.Area(r.RaftMeshDia) * 1000 / r.RaftMeshSpacing;
+                    if (basis >= pd.AsBot[j] - 1) pd.Bot[j] = pd.Top[j] = (r.RaftMeshDia, r.RaftMeshSpacing);
+                    else
+                        fd.Warnings.Add($"Radieri {s.Type}: rrjeta bazë Ø{r.RaftMeshDia}/{Num.F(r.RaftMeshSpacing / 10, "0.#")} jep {basis:0} mm²/m, duhen {pd.AsBot[j]:0} mm²/m: u vu Ø{pd.Bot[j].D:0}/{Num.F(pd.Bot[j].S / 10, "0.#")}.");
+                }
                 // ndryshimet me dorë (redaktori live): rrjetat e soletës sipas drejtimit global X/Y; kontrolli i gjykon
                 var mv = s.Id.Length > 0 ? p.Manual.Get(Kind, s.Id) : null;
                 if (mv is { Count: > 0 })

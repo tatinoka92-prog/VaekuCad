@@ -207,6 +207,8 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
 - Pamja 1:50 zë gjithë lartësinë e fletës dhe e përcakton formatin (A3V → A2 → A1V → A0V); shkalla nuk zvogëlohet për ta futur në fletë më të vogël.
 - Një prerje për çdo kat (muret, kafazi, kolonat), jo "KATI 1 ÷ KATI 5".
 - Fletët e prerjeve në plan janë horizontale: A2 horizontal ose A1, ai me më pak letër (pastaj me më pak fletë); prerjet krah për krah, vendndodhja në cepin poshtë djathtas.
+- Koloncinat e bashkimeve: ku një mur e takon (T) ose e kalon (+) një tjetër, muri që kalon merr shufrat e skajit (Ø16–20) dhe stafat e mbyllura në katrorin e takimit dhe në të dy krahët: gjithsej lc ≥ max(0.15·lw; 1.5·bw), krahu ≥ 15 cm (rregulli RM-07). Horizontalet thyhen brenda stafave si te skajet. Kur bashkimi është pranë skajit, qoshes ose derës, të dyja bëhen një element i vetëm. Te kryqi shufrat e katrorit i ka vetëm njëri mur, që të mos dalin dyfish.
+- Muret që lidhen me kafazin numërohen dhe armohen bashkë me të. Kuotat dhe skicat e çdo muri vihen te ana e lirë e tij; kur aty del një mur tjetër, zhvendosen jashtë tij. Në pamje, muret e lidhura dalin me vija të ndërprera dhe emrin poshtë.
 - Kafazi me dy ashensorë: muri ndarës takon murin jugor dhe verior në trup (T). Te çdo T ka element skajor me stafa të mbyllura; horizontalet e murit ndarës thyhen brenda tij. Etiketa "Ø12/20" e trupit vihet në mes të pjesës më të gjatë të trupit, larg T-ve.
 
 ## Si i njeh pluginu muret

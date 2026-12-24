@@ -292,6 +292,17 @@ public static partial class WallSheet
             {
                 var c = Pack(f, bl.ToList(), new List<Drawing>(), out why, key(kh), even: true);
                 if (why is null) return c;
+                // vendndodhja te cepi i lirë: prerjet zënë gjithë lartësinë kur asnjë vijë e tyre nuk hyn te këndi i saj
+                var bl2 = bl.ToList();
+                var free = Pack(f, bl2, new List<Drawing>(), out var w2, null, even: true);
+                if (w2 is not null) continue;
+                var kd = key(kh); var ke = kd.Extents;
+                var at = new P2(f.Area.MaxX - ke.MaxX, f.Area.MinY - ke.MinY);
+                var corner = new Box(f.Area.MaxX - ke.W, f.Area.MinY, f.Area.MaxX, f.Area.MinY + ke.H).Inflate(Gap / 2);
+                if (free.Items.Any(it => { var ib = Box.Empty; it.Extend(ref ib); return ib.Overlaps(corner); })) continue;
+                free.Add(kd, at);
+                why = null;
+                return free;
             }
             return null;
         }
@@ -494,7 +505,15 @@ public static partial class WallSheet
         foreach (var s in a.Stacks) foreach (var q in s.Outline(s.Base)) bb.Add(q);
         var o = bb.Center;
         P2 M(P2 q) => (q - o) * k;
+        // "jashtë" matet nga qendra e kafazit të mbyllur: krahët e lidhur me të nuk e zhvendosin
         var center = o;
+        var ring = a.Stacks.Where(s => s.Joints.Any(j => j.End == 0) && s.Joints.Any(j => j.End == 1)).ToList();
+        if (ring.Count >= 3 && ring.Count < a.Stacks.Count)
+        {
+            var rb = Box.Empty;
+            foreach (var s in ring) foreach (var q in s.Outline(s.Base)) rb.Add(q);
+            center = rb.Center;
+        }
 
         var rects = new List<List<P2>>();
         var items = new List<(WallStack S, WallPlan Pl, WallLevel L)>();
@@ -549,13 +568,11 @@ public static partial class WallSheet
                 if (!hs.Add(key)) continue;
                 d.Add(new PLine(pts, false, Layers.Bar));
             }
-            if (around) SectionLabelsAround(d, s, pl, L, zc, outSide, M);
-            else SectionLabels(d, s, pl, L, book, zc, outSide, M, k, sc);
+            if (!around) SectionLabels(d, s, pl, L, book, zc, outSide, M, k, sc);
         }
         // kuotat: gjatësia e çdo muri nga jashtë, dyert, trashësia
-        foreach (var (s, pl, L) in items)
+        void Chain(Drawing to, WallStack s, WallLevel L, int outSide, double off)
         {
-            int outSide = OutSide(a, s, center);
             var st = L.St;
             double vOut = st.Off + outSide * st.T / 2;
             var cuts = new List<double> { L.Ue0, L.Ue1 };
@@ -564,12 +581,17 @@ public static partial class WallSheet
             if (around)
                 foreach (var z in L.Zones.Where(z => z.Lc > 0))
                 {
-                    bool atStart = Math.Abs(z.Min - L.Ue0) < Math.Abs(z.Max - L.Ue1);
-                    double ed = atStart ? L.Ue0 + z.Lc : L.Ue1 - z.Lc;
+                    if (z.End.Kind == EndKind.Mid)
+                    {
+                        cuts.Add(L.Ue0 + Math.Round((z.Bars[0] - pl0(s).De / 2.0 - L.Ue0) / 10) * 10);
+                        cuts.Add(L.Ue0 + Math.Round((z.Bars[^1] + pl0(s).De / 2.0 - L.Ue0) / 10) * 10);
+                        continue;
+                    }
+                    // lc matet nga faqja e skajit të vet (skaji i murit ose ana e derës), drejt brenda
+                    double ed = z.End.Face + z.End.In * z.Lc;
                     if (ed > L.Ue0 + 30 && ed < L.Ue1 - 30) cuts.Add(ed);
                 }
             cuts = cuts.Select(x => Math.Round(x)).Distinct().OrderBy(x => x).ToList();
-            double off = around ? 11 : 9;
             for (int i = 0; i + 1 < cuts.Count; i++)
             {
                 var pa = M(s.At(cuts[i], vOut)); var pb = M(s.At(cuts[i + 1], vOut));
@@ -577,15 +599,70 @@ public static partial class WallSheet
                 // kuota nga ana e jashtme
                 var n = dim.N; var outN = s.N * outSide;
                 double sg = n.Dot(outN) >= 0 ? 1 : -1;
-                d.Add(dim with { Off = sg * off });
+                to.Add(dim with { Off = sg * off });
             }
             if (cuts.Count > 2)
             {
                 var pa = M(s.At(cuts[0], vOut)); var pb = M(s.At(cuts[^1], vOut));
                 var dim = new Dim(pa, pb, 0, sc, Layers.Dim);
                 double sg = dim.N.Dot(s.N * outSide) >= 0 ? 1 : -1;
-                d.Add(dim with { Off = sg * (off + 6) });
+                to.Add(dim with { Off = sg * (off + 6) });
             }
+        }
+        WallPlan pl0(WallStack s) => plans[s];
+        if (!around) foreach (var (s, pl, L) in items) Chain(d, s, L, OutSide(a, s, center), 9);
+        else
+        {
+            // kafazi me mure të lidhura: kuotat dhe skicat e çdo muri vihen te ana e lirë; kur një mur tjetër del aty,
+            // zhvendosen jashtë tij, që të mos bien mbi beton ose mbi skicat e murit fqinj
+            const double tol = 1.5;
+            var walls = items.SelectMany(it => SolidAt(it.L, zc).Select(x => (it.S, B: Geo.BoundsOf(PlanRect(it.S, it.L.St, x.Item1, x.Item2).Select(M).ToList())))).ToList();
+            var busy = new List<Box>();
+            bool Hits(Box b, WallStack own) => busy.Concat(walls.Where(q => !Between(own, q.S)).Select(q => q.B)).Any(q => b.MinX < q.MaxX - tol && b.MaxX > q.MinX + tol && b.MinY < q.MaxY - tol && b.MaxY > q.MinY + tol);
+            // muri ndarës brenda kafazit: skicat e tij rrinë në hapësirën mes dy mureve ku takohet (mund të dalin mbi to)
+            static bool Between(WallStack own, WallStack q) => own.Joints.Count(j => j.End >= 0 && j.Kind == "T") == 2
+                                                               && own.Joints.Any(j => j.End >= 0 && ReferenceEquals(j.Other, q));
+            foreach (var it in items.OrderByDescending(x => x.S.Joints.Count(j => j.End >= 0 && j.Kind == "T") == 2))
+            {
+                var (s, _, L) = it;
+                int nat = OutSide(a, s, center);
+                (double Cost, int Side, double Dc, double Db, Drawing Band)? best = null;
+                foreach (int side in new[] { nat, -nat })
+                {
+                    var outN = s.N * side;
+                    double vOut = L.St.Off + side * L.St.T / 2;
+                    var p0 = M(s.At(L.Ue0, vOut)); var p1 = M(s.At(L.Ue1, vOut));
+                    Box Strip(double y0, double y1) { var b = Box.Empty; foreach (var q in new[] { p0, p1 }) { b.Add(q + outN * y0); b.Add(q + outN * y1); } return b; }
+                    double dc = 0;
+                    while (dc < 400 && Hits(Strip(5 + dc, 20 + dc), s)) dc += 2;
+                    var band = new Drawing();
+                    AroundBands(band, it, side, 24, book, zc, M);
+                    double db = dc;
+                    if (band.Items.Count > 0)
+                    {
+                        var e0b = band.Extents;
+                        while (db < 400 && Hits(new Box(e0b.MinX + outN.X * db, e0b.MinY + outN.Y * db, e0b.MaxX + outN.X * db, e0b.MaxY + outN.Y * db), s)) db += 2;
+                    }
+                    double cost = Math.Max(dc, db) + (side == nat ? 0 : 12);
+                    if (best is null || cost < best.Value.Cost) best = (cost, side, dc, db, band);
+                    if (cost == 0) break;
+                }
+                var w = best!.Value;
+                var n = s.N * w.Side;
+                Chain(d, s, L, w.Side, 11 + w.Dc);
+                double vb = L.St.Off + w.Side * L.St.T / 2;
+                var sb = Box.Empty;
+                foreach (var u in new[] { L.Ue0, L.Ue1 }) foreach (var y in new[] { 8 + w.Dc, 19 + w.Dc }) sb.Add(M(s.At(u, vb)) + n * y);
+                busy.Add(sb);
+                if (w.Band.Items.Count > 0)
+                {
+                    d.Add(w.Band, n * w.Db);
+                    var bx = w.Band.Extents;
+                    busy.Add(new Box(bx.MinX + n.X * w.Db, bx.MinY + n.Y * w.Db, bx.MaxX + n.X * w.Db, bx.MaxY + n.Y * w.Db));
+                }
+            }
+            foreach (var (s, pl, L) in items)
+                SectionLabelsAround(d, s, pl, L, zc, OutSide(a, s, center), M, walls.Select(q => q.B).Concat(busy).ToList());
         }
         // trashësia e murit të parë
         if (items.Count > 0)
@@ -595,7 +672,6 @@ public static partial class WallSheet
             var pa = M(s.At(um + 300, st.Off - st.T / 2)); var pb = M(s.At(um + 300, st.Off + st.T / 2));
             d.Add(new Dim(pa, pb, 0, sc, Layers.Dim) with { Off = 0 });
         }
-        if (around) AroundBands(d, items, a, center, book, zc, M);
         d.Declutter();
         // legjenda e grupeve të vertikaleve (○ ◐ ●) mbi prerjen
         var e0 = d.Extents;
@@ -908,6 +984,17 @@ public static partial class WallSheet
         if (s.OnSlab) d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, "SOLETË", Layers.Text, HA.Center, VA.Top);
         if (s.OnBeam && s.Foundation is { } fb)
             d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, $"MURI MBI TRA {(fb.Mark.Length > 0 ? fb.Mark + " " : "")}{Num.F(fb.B / 10)}x{Num.F(fb.H / 10)}", Layers.Text, HA.Center, VA.Top);
+
+        // muret që e takojnë (T) ose e kalojnë (+) këtë mur: vija të ndërprera në lartësinë e tyre, emri nën themel
+        foreach (var j in s.Joints.Where(j => j.End == -1).GroupBy(j => Math.Round(j.OtherU / 50)).Select(g => g.First()))
+        {
+            double z0 = Math.Max(s.Bottom, j.Other.Bottom), z1 = Math.Min(s.Top, j.Other.Top), ht = j.Other.Base.T / 2;
+            if (z1 <= z0) continue;
+            foreach (var u in new[] { j.OtherU - ht, j.OtherU + ht }) d.L(new P2(X(u), Y(z0)), new P2(X(u), Y(z1)), Layers.Hidden);
+            int cut = j.Other.Mark.LastIndexOf("– ", StringComparison.Ordinal);
+            if (!s.OnWall && !s.OnSlab && !s.OnBeam)
+                d.T(new P2(X(j.OtherU), Y(s.FoundBot) - 1.2), 1.7, cut >= 0 ? j.Other.Mark[(cut + 2)..] : j.Other.Mark, Layers.Text, HA.Center, VA.Top);
+        }
 
         double xDim = -fw - 3, xLev = xDim - 17;
         // kolona e etiketave të katit (djathtas murit), pastaj korsitë e vertikaleve
@@ -1242,13 +1329,21 @@ public static partial class WallSheet
     }
 
     /// <summary>Etiketat e prerjes së kafazit si K-15: "nØd" pingul te çdo element skajor (midis murit dhe kuotave), "Ø12/20" brenda.</summary>
-    static void SectionLabelsAround(Drawing d, WallStack s, WallPlan pl, WallLevel L, double zc, int outSide, Func<P2, P2> M)
+    static void SectionLabelsAround(Drawing d, WallStack s, WallPlan pl, WallLevel L, double zc, int outSide, Func<P2, P2> M, List<Box> busy)
     {
         var st = L.St;
         var outN = s.N * outSide;
         double vOut = st.Off + outSide * st.T / 2, vIn = st.Off - outSide * st.T / 2;
+        // aty ku del një mur tjetër (T, +): nga ana e brendshme, ose anash tij
+        bool Free(P2 q) => !busy.Any(w => w.Inflate(1.2).Contains(q));
         foreach (var z in L.Zones)
-            d.T(M(s.At(z.Bars.Average(), vOut)) + outN * 4.8, 1.7, $"{2 * z.Bars.Count}Ø{pl.De}", Layers.Text, HA.Center, VA.Middle, Angle(outN));
+        {
+            var spots = new List<P2>();
+            foreach (var du in new[] { 0.0, 200, -200, 300, -300 })
+                foreach (var (v, dir) in new[] { (vOut, outN), (vIn, outN * -1) })
+                    spots.Add(M(s.At(z.Bars.Average() + du, v)) + dir * 4.8);
+            d.T(spots.Where(Free).DefaultIfEmpty(spots[0]).First(), 1.7, $"{2 * z.Bars.Count}Ø{pl.De}", Layers.Text, HA.Center, VA.Middle, Angle(outN));
+        }
         // vendet ku një mur tjetër takon këtë në trup (T): trupi ndahet aty
         var tees = s.Joints.Where(j => j.End == -1).Select(j => (U: j.OtherU, H: j.Other.Base.T / 2 + 150)).ToList();
         var web = L.Us.Where(x => x.Zone is null).Select(x => x.U).Where(u => tees.All(t => Math.Abs(u - t.U) > t.H)).OrderBy(x => x).ToList();
@@ -1261,6 +1356,8 @@ public static partial class WallSheet
         double uc = (run[0] + run[^1]) / 2;
         double um = run.OrderBy(x => Math.Abs(x - uc)).First();
         string vt = pl.DvIn == pl.DvOut ? $"Ø{pl.DvIn}/{Num.Cm5(pl.Sv)}" : $"Ø{pl.Dv(outSide)}/{Num.Cm5(pl.Sv)} + Ø{pl.Dv(-outSide)}/{Num.Cm5(pl.Sv)}";
+        bool Side(P2 at) => Free(at) && Free(at + s.U * 4.5) && Free(at - s.U * 4.5);
+        if (!Side(M(s.At(um, vIn)) - outN * 6.6) && Side(M(s.At(um, vOut)) + outN * 6.6)) { outN = outN * -1; vIn = vOut; }
         var a0 = M(s.At(um, vIn)); var a1 = a0 - outN * 5;
         d.L(a0, a1, Layers.Thin);
         d.T(a1 - outN * 1.6, 1.7, vt, Layers.Text, HA.Center, VA.Middle, Angle(s.U));
@@ -1271,12 +1368,11 @@ public static partial class WallSheet
     /// drejt njëra-tjetrës, brinjët dhe "(nr) ShØ12/20 L=") dhe më tej skicat e stafave dhe lidhëseve në shkallën e prerjes,
     /// secila pranë vendit ku vihet, me "(nr) StØ8/10(20)" dhe "L=".
     /// </summary>
-    static void AroundBands(Drawing d, List<(WallStack S, WallPlan Pl, WallLevel L)> items, WallAssembly a, P2 center, WallBook book, double zc, Func<P2, P2> M)
+    static void AroundBands(Drawing d, (WallStack S, WallPlan Pl, WallLevel L) item, int outSide, double y0, WallBook book, double zc, Func<P2, P2> M)
     {
-        const double y0 = 24, gap = 9, c = 1.5;
-        foreach (var (s, pl, L) in items)
+        const double gap = 9, c = 1.5;
+        var (s, pl, L) = item;
         {
-            int outSide = OutSide(a, s, center);
             var st = L.St;
             var outN = s.N * outSide;
             double vOut = st.Off + outSide * st.T / 2;
@@ -1332,7 +1428,7 @@ public static partial class WallSheet
                                           Sp: g.Select(b => b.Spacing).Where(x => x > 0).Distinct().OrderBy(x => x).ToList()))
                             .Select(x => (x.Nr, x.B, x.Sp, Uc: x.B.Curve.Average(q => s.Local(q.XY).X)))
                             .OrderBy(x => x.Uc).ToList();
-            if (sk.Count == 0) continue;
+            if (sk.Count == 0) return;
             var o = M(s.At(0, vOut));
             double T(P2 q) => (q - o).Dot(s.U);
             double W(P2 q) => (q - o).Dot(outN);
@@ -1462,10 +1558,26 @@ public static partial class WallSheet
             foreach (var s in res.Stacks.Where(mark.Contains)) foreach (var q in s.Outline(s.Base)) hb.Add(M(q));
             if (!hb.IsEmpty)
             {
-                var at = new P2(hb.MaxX, hb.MaxY);
-                var tx = at + new P2(6, 5);
-                d.L(at, tx, Layers.Thin);
-                d.T(tx + new P2(0.8, 0), 2.0, group, Layers.Text, HA.Left, VA.Middle, 0, true);
+                // vendi i parë rreth grupit ku emri nuk bie mbi një mur, kolonë ose aks tjetër
+                var solid = d.Items.Where(q => q.Layer == Layers.Concrete || q.Layer == Layers.Highlight)
+                                   .Select(q => { var b = Box.Empty; q.Extend(ref b); return b; }).ToList();
+                double tw = TextMetrics.Width(group, 2.0, true) + 1.6;
+                var corners = res.Stacks.Where(mark.Contains).SelectMany(s => s.Outline(s.Base)).Select(M).ToList();
+                (P2 At, P2 Tx, bool Right)? pick = null; int least = int.MaxValue;
+                foreach (var off in new[] { new P2(6, 5), new P2(6, 9), new P2(10, 7), new P2(4, 13), new P2(14, 4), new P2(16, 11), new P2(6, 18) })
+                    foreach (var (sx, sy) in new[] { (1, 1), (-1, 1), (1, -1), (-1, -1) })
+                    {
+                        var at = new P2(sx > 0 ? hb.MaxX : hb.MinX, sy > 0 ? hb.MaxY : hb.MinY);
+                        var tx = at + new P2(off.X * sx, off.Y * sy);
+                        // vija treguese shkon te cepi më i afërt i mureve të grupit (kutia e grupit mund ta ketë cepin bosh)
+                        at = corners.OrderBy(q => (q - tx).Len).First();
+                        var tb = sx > 0 ? new Box(tx.X, tx.Y - 1.4, tx.X + tw, tx.Y + 1.4) : new Box(tx.X - tw, tx.Y - 1.4, tx.X, tx.Y + 1.4);
+                        int n = solid.Count(q => q.Overlaps(tb, 1.0));
+                        if (n < least) { least = n; pick = (at, tx, sx > 0); }
+                    }
+                var (pa, pt, right) = pick!.Value;
+                d.L(pa, pt, Layers.Thin);
+                d.T(pt + new P2(right ? 0.8 : -0.8, 0), 2.0, group, Layers.Text, right ? HA.Left : HA.Right, VA.Middle, 0, true);
             }
         }
         var e = d.Extents;

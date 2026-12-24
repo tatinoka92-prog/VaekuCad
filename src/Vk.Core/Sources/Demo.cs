@@ -250,8 +250,10 @@ public static class Demo
     /// në çdo kat mbi tokë, kolona dhe soleta. Si Revit: një mur për kat, aksi i mureve takohet te qoshet.
     /// <paramref name="lifts"/> = 2: dy ashensorë krah për krah në një kafaz me murin ndarës të përbashkët (T te të dy
     /// skajet), me nga një derë për çdo ashensor; me <paramref name="apart"/> dy kafaze të veçantë.
+    /// Me <paramref name="wings"/> kafazit i shtohen mure të lidhura: një mur që del nga muri lindor (T) dhe një mur
+    /// tërthor që kalon mbi murin verior (kryq), që koloncinat e bashkimeve të shihen të gjitha.
     /// </summary>
-    public static VkProject Walls(int floorsAbove = 6, int lifts = 1, bool apart = false)
+    public static VkProject Walls(int floorsAbove = 6, int lifts = 1, bool apart = false, bool wings = false)
     {
         var p = new VkProject { Source = "demo" };
         p.Info = new ProjectInfo
@@ -321,6 +323,16 @@ public static class Demo
         if (lifts <= 1) Core(9000, 7500, 1);
         else if (!apart) Core(9000, 7500, lifts);
         else { Core(9000, 7500, 1); for (int i = 1; i < lifts; i++) Core(3000, 12500 - (i - 1) * 6000, 1); }
+        if (wings)
+        {
+            double hx = (2400 - 250) / 2.0 * Math.Max(1, lifts), hy = (2600 - 250) / 2.0;
+            for (int f = 0; f < nst; f++)
+            {
+                Wall("MUR 25", 250, new P2(9000 + hx, 7500), new P2(9000 + hx + 2500, 7500), f);
+                double xc = lifts > 1 ? 9000 - hx / 2 : 9000;
+                Wall("MUR 25", 250, new P2(xc, 7500 + hy - 900), new P2(xc, 7500 + hy + 2400), f);
+            }
+        }
         // M1: mur i drejtë 3 m në aksin 2, nga radieri deri lart
         for (int f = 0; f < nst; f++) Wall("MUR 25", 250, new P2(6000, 1000), new P2(6000, 4000), f);
         // M2: mur L (4.0 + 2.5 m), dritare 120/150 në krahun e gjatë në çdo kat mbi tokë
