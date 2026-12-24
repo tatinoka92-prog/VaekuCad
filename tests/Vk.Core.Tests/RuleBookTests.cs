@@ -149,7 +149,9 @@ public class RuleBookTests
             // soletat dhe radierin pa hekur nga Revit-i i armon programi; "mungon" del vetëm kur soleta nuk projektohet dot
             "RS-01 \"Rrjeta e poshtme\"", "RB-07 \"Rrjeta e poshtme\"",
             // muret i armon programi të gjitha; "mungon" del vetëm kur muri nuk njihet
-            "RM-02 \"Rrjeta vertikale\"" };
+            "RM-02 \"Rrjeta vertikale\"",
+            // vetëm për hekurin e modeluar në Revit (RevitRebarTests): programi i vendos vetë fitilat
+            "RK-21 \"Fitilat te themeli\"", "RK-21 \"Fitilat: mbivendosja mbi themel\"" };
         Assert.Empty(never.Except(rare));
     }
 

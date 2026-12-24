@@ -28,6 +28,7 @@ public static class Pipeline
         Align(rv, log);
         // pilotat (kolona "PILOTA…" ose nën nivelin më të ulët) dhe kokat mbi to: themele me rol
         PileDesign.Normalize(rv);
+        RevitRebar.Normalize(rv, log);
         return rv;
     }
 

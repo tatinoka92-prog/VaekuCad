@@ -183,6 +183,15 @@ Ura punon vetëm në kompjuterin ku është AutoCAD-i. Një seancë Claude në c
    var c = VkLoad.Check("vk_cadexport"); if (!c.StartsWith("OK")) return c;
    return VkLoad.Run(new[]{"vk_cadexport"}, "VkCad.Export", app, D + "\\cad\\vk_cad.json") + "";
    ```
+   Hekuri i modeluar në Revit lexohet nga gjeometria e tij (`Sources/RevitRebar.cs`), pa pasur nevojë për komente:
+   - stafat me grepa ose me harqe përkuljeje bëhen unaza të mbyllura; lidhësja me një krah bëhet stafë e hapur C;
+   - dy bashkësi të së njëjtës stafë me hap 2s, të zhvendosura me s, lexohen si një bashkësi me hap s dhe grepa të alternuar;
+   - fitilat e modeluar te radieri ose themeli kalojnë te kolona ose muri mbi ta; te mbivendosja numërohet një shufër, jo dy;
+   - shufrat e trarëve dhe të mureve marrin pjesën e tyre sipas vendit (sipër, poshtë, shtesë, anësore, stafë, varëse; skaj, trup, arkitra …).
+
+   Kur kolona nuk ka fitila në themel, kontrolli thotë "mungojnë: n shufra nisin te kuota e themelit". Shpërndarja e stafave në eksport
+   merret tani nga `GetBarPositionTransform`: versioni i vjetër i `vk_cadexport.cs` i jepte të gjitha stafat në një kuotë, prandaj **zëvendëso
+   skedarin te `skriptet\moduli` dhe rieksporto**.
 2. **MIDAS.** Ka dy rrugë:
    - **Një klik:** hap modelin në MIDAS Gen NX, lidhe API-në (Apps → API Settings → Connect) dhe shtyp **Merr nga MIDAS** (`VKMIDAS`).
      - Pluginu e gjen vetë `.env` te dosja `midas_api_tools`. Nëse s'e gjen, të pyet një herë dhe e mban mend.

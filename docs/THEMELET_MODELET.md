@@ -210,7 +210,9 @@ Kur nuk nxë në A2H (p.sh. dy ashensorë ngjitur), fleta kalon në A1, pastaj n
 - **NRd** = Ac,red·fck/(γc·kf) + As·fyd me diametrin e reduktuar (EC2 2.3.4.2) dhe kf = 1.1; kapaciteti gjeoteknik mbetet te raporti gjeoteknik.
 - **Grupimi:** pilotat me të njëjtin D, gjatësi, kokë dhe armim janë një tip PLn (×n).
 
-### Fleta K-TH e pilotave (A2 horizontale → A1)
+### Fleta K-TH e pilotave (vertikale: A2 → A1; një tip i vetëm edhe A3 kur nxë)
+- Pilota është element vertikal, prandaj fleta është vertikale si te kolonat. Deri 3 tipe në një A2: pamja, prerja nën të, tabelat në
+  brezin e poshtëm. Me 3 tipe pamja ndërpritet në pjesën e njëtrajtshme, vetëm sa të nxërë brezi i tabelave.
 - Për çdo tip: pamja 1:50 me copat e kafazit, spiralen zig-zag, unazat, kuotat (sipër kokës, fundi, maja), zinxhirët e zonave
   të spirales dhe të copave me l0, ankorimin në kokë; prerja 1-1 (dhe 2-2 kur gjysma vazhdon) 1:20.
 - Tabela e pilotave (marka, n, Ø, L, koka, maja, gjatësoret, spiralja, NEd/NRd), tabela e hekurit dhe përmbledhja, shënimet.

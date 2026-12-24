@@ -678,7 +678,14 @@ public static class VkCad
                     if (c0.Count == 0) continue;
                     var pts = Poly(c0);
                     XYZ dist = XYZ.Zero;
-                    if (last > first)
+                    if (rb.IsRebarShapeDriven())
+                    {
+                        // te bashkësitë me formë GetCenterlineCurves jep të njëjtat vija për çdo indeks: vendin e shufrës e jep transformimi
+                        var acc = rb.GetShapeDrivenAccessor(); var t0 = acc.GetBarPositionTransform(first); var p0 = pts[0];
+                        if (last > first) dist = acc.GetBarPositionTransform(last).OfPoint(p0) - t0.OfPoint(p0);
+                        pts = pts.Select(q => t0.OfPoint(q)).ToList();
+                    }
+                    else if (last > first)
                     {
                         var cl = rb.GetCenterlineCurves(false, false, true, MultiplanarOption.IncludeOnlyPlanarCurves, last);
                         if (cl.Count > 0) dist = cl[0].GetEndPoint(0) - c0[0].GetEndPoint(0);

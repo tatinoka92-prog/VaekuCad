@@ -160,13 +160,15 @@ public class PileTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Sheets_show_pile_elevations_sections_and_cap_details_on_horizontal_sheets()
+    public void Sheets_show_piles_on_vertical_and_caps_on_horizontal_sheets()
     {
         var sh = Sheets.Value;
         foreach (var s in sh) output.WriteLine($"{s.Code} {s.Format.Name} {s.Title}");
         Assert.Contains(sh, s => s.Title.StartsWith("PILOTA"));
         Assert.Contains(sh, s => s.Title.StartsWith("KOKA"));
-        Assert.All(sh, s => Assert.Contains(s.Format, new[] { Formats.A2H, Formats.A1 }));
+        // pilota është element vertikal (fletë vertikale, si kolona); kokat janë horizontale si themeli
+        Assert.All(sh, s => Assert.Contains(s.Format, s.Title.StartsWith("PILOTA") ? new[] { Formats.A3V, Formats.A2 } : new[] { Formats.A2H, Formats.A1 }));
+        Assert.Equal(2, sh.Count(s => s.Title.StartsWith("PILOTA")));      // 5 tipe në 2 fletë A2
         Assert.Equal(5, sh.Where(s => s.Title.StartsWith("PILOTA")).SelectMany(Texts).Count(t => t.StartsWith("PILOTA PL") && !t.Contains("ARMIMI")));
         Assert.Equal(5, sh.Where(s => s.Title.StartsWith("KOKA")).SelectMany(Texts).Count(t => t.StartsWith("KOKA KK") && !t.Contains("MBI PILOTA")));
         var all = sh.SelectMany(Texts).ToList();

@@ -509,7 +509,8 @@ public static class Columns
     }
 
     /// <summary>Pozitat e shufrave gjatësore në prerjen z (koordinata lokale u,v).</summary>
-    public static List<(P2 At, double Dia, RebarSet Set)> BarsAt(ColumnStack s, Storey st, double z)
+    /// <remarks>Te mbivendosja (fitili dhe shufra e kolonës krah për krah) numërohet vetëm shufra që vazhdon lart; <paramref name="laps"/> = të dyja.</remarks>
+    public static List<(P2 At, double Dia, RebarSet Set)> BarsAt(ColumnStack s, Storey st, double z, bool laps = false)
     {
         var res = new List<(P2 At, double Dia, RebarSet Set)>();
         // copat e zhvendosura (Objekti D) kalojnë katet: merren të gjitha copat e kolonës që presin z; në mbivendosje
@@ -535,7 +536,25 @@ public static class Columns
                 break;
             }
         }
+        if (!laps) res.RemoveAll(a => res.Any(b => LapsInto(a.Set, b.Set) && (a.At - b.At).Len <= (a.Dia + b.Dia) / 2 + 10));
         return res;
+    }
+
+    /// <summary>Shufra a mbaron brenda gjatësisë së b-së, që nis më lart se a dhe vazhdon sipër saj.</summary>
+    static bool LapsInto(RebarSet a, RebarSet b)
+    {
+        if (ReferenceEquals(a, b)) return false;
+        double a0 = a.Curve.Min(q => q.Z), a1 = a.Curve.Max(q => q.Z), b0 = b.Curve.Min(q => q.Z), b1 = b.Curve.Max(q => q.Z);
+        return b1 > a1 + 100 && b0 > a0 + 100 && b0 < a1 - 100;
+    }
+
+    /// <summary>Të gjitha shufrat e bashkësisë mbivendosen te maja me shufra që vazhdojnë lart: nuk është ndalim në nyje.</summary>
+    public static bool LappedAtTop(ColumnStack s, RebarSet x)
+    {
+        double z = x.Curve.Max(q => q.Z) - 20; var up = s.Storeys.SelectMany(t => t.Long).Distinct().Where(y => LapsInto(x, y)).ToList(); if (up.Count == 0) return false;
+        var at = s.Storeys.SelectMany(t => BarsAt(s, t, z, laps: true)).ToList();
+        var mine = at.Where(b => ReferenceEquals(b.Set, x)).ToList();
+        return mine.Count > 0 && mine.All(m => at.Any(b => up.Contains(b.Set) && (b.At - m.At).Len <= (b.Dia + m.Dia) / 2 + 30));
     }
 
     /// <summary>Kuota ku pritet prerja e katit: mbi mbivendosjen, nën kthesën.</summary>

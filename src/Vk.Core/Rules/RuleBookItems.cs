@@ -210,7 +210,7 @@ public static partial class RuleBook
         yield return K("RK-20", "Shufrat kat për kat", "Çdo shufër del l0 mbi soletë dhe aty fillon shufra e katit tjetër. \"Po\" = mënyra e Objektit D: dy grupe të zhvendosura, me mbivendosje në mes të katit.", "", r => r.ColumnVertStagger ? "grupe të zhvendosura" : "l0 mbi çdo soletë",
             RuleHow.Applied, new[] { F.Flag("ColumnVertStagger", "Grupe të zhvendosura") }, models: new[] { "HE-03" });
         yield return K("RK-21", "Këmba në themel dhe kthimi në majë", "max(15Ø; vlera këtu), i kontrolluar me lbd. Asnjë skaj shufre nuk mbetet i lirë.", "EC2 8.4.4", r => $"≥ {Cm(r.FootMin)} / {Cm(r.TopHookMin)}", RuleHow.Checked,
-            new[] { F.Cm("FootMin", "Këmba", 10, 100), F.Cm("TopHookMin", "Kthimi në majë", 10, 100) }, models: new[] { "TH-01" }, checks: new[] { "Ankorimi në themel", "Ankorimi në majë" });
+            new[] { F.Cm("FootMin", "Këmba", 10, 100), F.Cm("TopHookMin", "Kthimi në majë", 10, 100) }, models: new[] { "TH-01" }, checks: new[] { "Ankorimi në themel", "Fitilat te themeli", "Fitilat: mbivendosja mbi themel", "Ankorimi në majë" });
         yield return K("RK-22", "Hollësia dhe rendi i dytë", "l0 = faktori × lartësia e lirë. Kur λ > 20·A·B·C/√n shtohet M2 me lakimin nominal. Kornizë e lëvizshme: C = 0.7.", "EC2 5.8.3, 5.8.8", r => $"l0 = {Num.F(r.ColumnL0Factor)}·l, φef = {Num.F(r.ColumnPhiEf)}",
             RuleHow.Checked, new[] { F.N("ColumnL0Factor", "l0 / l", "", 0.5, 3), F.N("ColumnPhiEf", "φef", "", 0, 4), F.Flag("ColumnSway", "Kornizë e lëvizshme") },
             r => If(r.ColumnSway && r.ColumnL0Factor <= 1, "kornizë e lëvizshme: l0 > l"), checks: new[] { "Hollësia" });

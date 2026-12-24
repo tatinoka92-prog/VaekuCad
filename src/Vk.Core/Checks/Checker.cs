@@ -427,7 +427,7 @@ public static class Checker
             double far = 0;
             foreach (var b in bars.Where((b, k) => !held[k]))
                 far = Math.Max(far, restrained.Count > 0 ? restrained.Min(q => (q - b.At).Len) : double.MaxValue);
-            ec.Lines.Add(new("Shufrat e lira ≤ 150 mm nga një shufër e mbajtur", "EC2 9.5.3(6)", far > 0 ? $"{far:0} mm" : "të gjitha të mbajtura",
+            ec.Lines.Add(new("Shufrat e lira ≤ 150 mm nga një shufër e mbajtur", "EC2 9.5.3(6)", far > 1e6 ? "asnjë e mbajtur" : far > 0 ? $"{far:0} mm" : "të gjitha të mbajtura",
                 "≤ 150 mm", far <= 150 + 5, "shto stafë të brendshme"));
         }
 
@@ -450,7 +450,7 @@ public static class Checker
             if (up.Long.Count > 0)
             {
                 double zs = up.Z0 + 10;
-                var at = Columns.BarsAt(s, st, zs).Concat(Columns.BarsAt(s, up, zs)).ToList();
+                var at = Columns.BarsAt(s, st, zs, laps: true).Concat(Columns.BarsAt(s, up, zs, laps: true)).ToList();
                 var fresh = at.Where(b => b.Set.Curve.Min(q => q.Z) >= up.Z0 - 1).ToList();      // fillojnë te soleta
                 var old = at.Where(b => b.Set.Curve.Min(q => q.Z) < up.Z0 - 1).ToList();         // vijnë nga poshtë
                 double dl = Math.Max(dMax, up.Long.Select(x => x.Dia).DefaultIfEmpty(dMax).Max());
@@ -506,11 +506,34 @@ public static class Checker
                     "zgjero traun transferues sa kolona ose përdor varëse"));
             }
             else
-                ec.Lines.Add(new("Ankorimi në themel", "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat këmbën në themel (lbd = {need:0} mm)"));
+            {
+                // hekuri nga Revit-i: shufrat e katit nisin te maja e themelit dhe mbivendosen me fitilat e modeluara te themeli
+                var dowel = st.Long.Where(x => x.Curve.Min(q => q.Z) < s.FoundTop - 50).ToList();
+                var flat = st.Long.Where(x => { double z = x.Curve.Min(q => q.Z); return z >= s.FoundTop - 50 && z < s.FoundTop + 1; }).ToList();
+                if (flat.Count > 0)
+                {
+                    var at = Columns.BarsAt(s, st, s.FoundTop + 10, laps: true); var old = at.Where(b => dowel.Contains(b.Set)).ToList(); var fresh = at.Where(b => flat.Contains(b.Set)).ToList();
+                    int alone = 0; double ov = double.MaxValue, l0 = r.Lap(dMax);
+                    foreach (var b in fresh)
+                    {
+                        var mate = old.Where(o => (o.At - b.At).Len <= (o.Dia + b.Dia) / 2 + 30).OrderBy(o => (o.At - b.At).Len).FirstOrDefault();
+                        if (mate.Set is null) alone++; else ov = Math.Min(ov, Math.Min(mate.Set.Curve.Max(q => q.Z), b.Set.Curve.Max(q => q.Z)) - s.FoundTop);
+                    }
+                    if (alone > 0)
+                        ec.Lines.Add(new("Fitilat te themeli", "EC2 8.7.2, 9.8", dowel.Count == 0 ? $"mungojnë: {alone} shufra nisin te kuota e themelit" : $"{alone} shufra pa fitil", "çdo shufër me fitil", false,
+                            $"vendos fitila L te themeli: {need / 10:0} cm poshtë kuotës dhe {l0 / 10:0} cm sipër saj (në Revit nuk janë modeluar ose janë larg shufrave)"));
+                    else
+                        ec.Lines.Add(new("Fitilat: mbivendosja mbi themel", $"EC2 8.7.3 (α6={r.LapAlpha6:0.0})", $"{ov:0} mm", $"≥ {l0:0} mm", ov >= l0 - 10, $"zgjat fitilat sipër në {l0:0} mm"));
+                }
+                if (dowel.Count > 0) anc = dowel.Min(x => LengthBelow(x.Curve, s.FoundTop));
+                if (dowel.Count > 0 || flat.Count == 0)
+                    ec.Lines.Add(new("Ankorimi në themel", "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat këmbën në themel (lbd = {need:0} mm)"));
+            }
         }
         // shufrat që mbarojnë në nyjen lart (kati i fundit, ose ndalim te reduktimi > 75 mm)
         var ending = s.Storeys.SelectMany(t => t.Long).Distinct()
-                      .Where(x => { double top = x.Curve.Max(q => q.Z); return top <= st.Z1 + 1 && top > st.Z1 - st.JointDepth; }).ToList();
+                      .Where(x => { double top = x.Curve.Max(q => q.Z); return top <= st.Z1 + 1 && top > st.Z1 - st.JointDepth; })
+                      .Where(x => x.Origin.Length > 0 || !Columns.LappedAtTop(s, x)).ToList();
         if (ending.Count > 0)
         {
             double anc = ending.Min(x => LengthAbove(x.Curve, st.Z1 - st.JointDepth));
@@ -599,7 +622,8 @@ public static class Checker
         string tag = ColumnDetailer.CorbelTag(st, c);
         string nm = $"Konsola {c.Face.Trim()} ({Num.Level(c.Top)})";
         var sets = st.Other.Where(x => x.Partition == ColumnDetailer.CorbelPartition && x.Comment.EndsWith(tag)).ToList();
-        var ties = sets.Where(x => x.Shape == "lak").ToList();
+        // lidhja kryesore: laqet (dy krahë) ose, nga Revit-i, shufra të veçuara (një krah)
+        var ties = sets.Where(x => x.Role != BarRole.Stirrup).ToList();
         if (ties.Count == 0 || c.Depth <= 0 || c.Length <= 0)
         {
             ec.Lines.Add(new($"{nm}: armimi", "EC2 J.3", "mungon", "lidhje me laqe + lidhëse", false,
@@ -609,7 +633,7 @@ public static class Checker
         var links = sets.Where(x => x.Role == BarRole.Stirrup).ToList();
         int dia = (int)ties.Max(x => x.Dia), dl = links.Count > 0 ? (int)links.Max(x => x.Dia) : r.StirrupDia;
         var d = CorbelDesign.Design(c, st.Sec, cover, r, dia, dl, dst, dbL);
-        int legs = ties.Sum(x => 2 * x.Count);
+        int legs = ties.Sum(x => (x.Shape == "lak" ? 2 : 1) * x.Count);
         double asProv = legs * Urim.Area(dia);
         string hNote = c.HEdDefault ? ", HEd = 0.2·FEd praktikë" : "";
 
@@ -619,7 +643,7 @@ public static class Checker
             $"{Num.F(d.TanTheta, "0.00")}{(d.TanTheta > 2.5 ? $" → ac,ef = z0/2.5 = {d.AcEff:0} mm" : "")}", "1.0 ≤ tanθ ≤ 2.5",
             d.TanTheta >= 1 - 1e-9, "rrit lartësinë hc ose afro ngarkesën te kolona"));
         ec.Lines.Add(new($"{nm}: lidhja kryesore As ≥ Ftd/fyd, Ftd = FEd·ac/z0 + HEd(1 + aH/z0)", "EC2 6.5.3, J.3 (fig. J.5)",
-            $"{asProv:0} mm² ({legs}Ø{dia} në {ties.Sum(x => x.Count)} laqe)", $"≥ {d.AsReq:0} mm² (Ftd = {d.Ftd:0} kN{hNote})",
+            $"{asProv:0} mm² ({legs}Ø{dia}{(ties.All(x => x.Shape == "lak") ? $" në {ties.Sum(x => x.Count)} laqe" : "")})", $"≥ {d.AsReq:0} mm² (Ftd = {d.Ftd:0} kN{hNote})",
             asProv >= d.AsReq - 1, $"shto laqe ose rrit Ø (As ≥ {d.AsReq:0} mm²)"));
         ec.Lines.Add(new($"{nm}: nyja nën pllakë (CCT) σ = FEd/(a·b)", "EC2 6.5.4(4)b",
             $"{Num.F(d.SigmaPlate, "0.0")} MPa ({Num.Cm(d.PlateA)}x{Num.Cm(d.PlateB)} cm)", $"≤ k2·ν'·fcd = {Num.F(d.SigmaPlateRd, "0.0")} MPa",
@@ -699,9 +723,10 @@ public static class Checker
             for (int k = 1; k + 1 < c.Count; k++)
             {
                 var a = c[k]; var b = c[k + 1];
-                double dz = b.Z - a.Z, dh = (b.XY - a.XY).Len;
-                if (dz <= 1 || dh < 1 || dh / dz <= 1.0 / 12) continue;
+                // sipas boshtit të kolonës: shufra e drejtë e një kolone të pjerrët nuk është kthesë
                 var la = s.Local(a); var lb = s.Local(b);
+                double dz = b.Z - a.Z, dh = new P2(lb.X - la.X, lb.Y - la.Y).Len;
+                if (dz <= 1 || dh < 1 || dh / dz <= 1.0 / 12) continue;
                 bends.Add((new P2(lb.X - la.X, lb.Y - la.Y), x.Dia, x.Count, a.Z));
                 break;
             }
@@ -1823,12 +1848,10 @@ public static class Checker
     static List<List<P2>> HoopsAt(ColumnStack s, Storey st, double z)
     {
         var sets = st.Stirrups.Where(x => x.Curve.Count >= 4 || x.Shape == "C").ToList();
-        var inZ = sets.Where(x => { double z0 = x.Curve.Min(q => q.Z); return z >= z0 - 1 && z <= z0 + x.Dist.Z + 1; }).ToList();
-        if (inZ.Count == 0 && sets.Count > 0)
-        {
-            double z0 = sets.Min(x => x.Curve.Min(q => q.Z));
-            inZ = sets.Where(x => Math.Abs(x.Curve.Min(q => q.Z) - z0) < 5).ToList();
-        }
+        // stafat e zonës ku bie prerja; ndërmjet dy zonave (ose kur stafa e brendshme është një Ø më lart) merret zona më e afërt
+        double Off(RebarSet x) { double z0 = x.Curve.Min(q => q.Z); return Math.Max(0, Math.Max(z0 - z, z - z0 - x.Dist.Z)); }
+        double near = sets.Select(Off).DefaultIfEmpty(0).Min();
+        var inZ = sets.Where(x => Off(x) <= near + 1 || near <= 1 && Off(x) <= 3 * x.Dia || near > 1 && Off(x) <= near + 3 * x.Dia).ToList();
         return inZ.Select(x => x.Curve.Select(q => s.Local(q)).Select(q => new P2(q.X, q.Y)).ToList()).ToList();
     }
 

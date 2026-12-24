@@ -4,7 +4,7 @@ using Vk.Core.Schedule;
 namespace Vk.Core.Drawing;
 
 /// <summary>
-/// Fletët K-TH të pilotave dhe të kokave mbi pilota (horizontale si fletët e tjera të themelit: A2H → A1 → A0).
+/// Fletët K-TH të pilotave (vertikale, si kolonat: A3V → A2 → A1V) dhe të kokave mbi pilota (horizontale si fletët e tjera të themelit: A2H → A1 → A0).
 /// <para>
 /// PILOTAT – ARMIMI: për çdo tip pilote pamja 1:50 në gjithë gjatësinë (me ndërprerje kur pilota është shumë e gjatë):
 /// pjesa e kokës/radierit, gjatësoret e çdo cope kafazi me mbivendosjen, spiralja me hapin e dendur në zonën kritike, unazat
@@ -25,7 +25,7 @@ public static class PileSheet
     {
         r = r.For(p.Info);
         var res = new List<Sheet>();
-        var pileSheets = Pack(piles, (part, pk) => PileContent(p, r, part, pk), next, x => (opt ?? SheetOptions.Auto).For("K-TH", x.Mark));
+        var pileSheets = Pack(piles, (part, pk) => PileContent(p, r, part, pk), next, x => (opt ?? SheetOptions.Auto).For("K-TH", x.Mark), vertical: true);
         var refOf = new Dictionary<string, string>();
         foreach (var (sh, part) in pileSheets) foreach (var pd in part) refOf[pd.Mark] = sh.Code;
         res.AddRange(pileSheets.Select(x => x.Sheet));
@@ -58,7 +58,7 @@ public static class PileSheet
     /// në rreshta nga e majta në të djathtë, me hapësirën e lirë të ndarë njëtrajtësisht.
     /// </summary>
     internal static List<(Sheet Sheet, List<T> Part)> Pack<T>(List<T> items, Func<List<T>, SheetPick, Content> build, Func<string> next,
-                                                               Func<T, SheetPick>? pick = null)
+                                                               Func<T, SheetPick>? pick = null, bool vertical = false)
     {
         var res = new List<(Sheet, List<T>)>();
         int i = 0;
@@ -79,7 +79,7 @@ public static class PileSheet
             int same = 1;
             while (same < 8 && i + same < items.Count && (pick?.Invoke(items[i + same]) ?? SheetPick.Auto) == pk) same++;
             // fleta më e vogël që nxë të paktën një tip; në të sa më shumë tipe
-            foreach (var f in pk.Format is { } ff ? new[] { ff } : new[] { Formats.A2H, Formats.A1, Formats.A0 })
+            foreach (var f in pk.Format is { } ff ? new[] { ff } : vertical ? new[] { Formats.A2, Formats.A1V, Formats.A0V } : new[] { Formats.A2H, Formats.A1, Formats.A0 })
             {
                 for (int k = same; k >= 1 && best is null; k--)
                 {
@@ -90,16 +90,17 @@ public static class PileSheet
                     best = Of(f, content, c);
                     took = k;
                     // tipi i fundit (ose i vetëm) që nxë edhe në A3 merr fletën e vogël
-                    if (f == Formats.A2H && pk.Format is null && TitleBlock.NotesFit(Formats.A3, c.Notes)
-                        && BestShelf(Formats.A3, c) is { } small)
-                        best = Of(Formats.A3, small, c);
+                    var a3 = vertical ? Formats.A3V : Formats.A3;
+                    if (f == (vertical ? Formats.A2 : Formats.A2H) && pk.Format is null && TitleBlock.NotesFit(a3, c.Notes)
+                        && BestShelf(a3, c) is { } small)
+                        best = Of(a3, small, c);
                 }
                 if (best is not null) break;
             }
             if (best is null)
             {
                 var c = build(items.GetRange(i, 1), pk);
-                var f = pk.Format ?? Formats.A0;
+                var f = pk.Format ?? (vertical ? Formats.A0V : Formats.A0);
                 best = Of(f, Shelf(f, c.Items, force: true)!, c);
                 best.Warnings.Add(pk.Any ? $"Zgjedhja me dorë ({pk.Text}) nuk e nxë përmbajtjen – zgjidh një format më të madh, shkallë më të vogël ose Auto." : "A0: nuk nxë.");
                 took = 1;
@@ -235,25 +236,35 @@ public static class PileSheet
     static Content PileContent(VkProject p, Urim r, List<PileDesign> part, SheetPick pk)
     {
         int se = pk.View ?? 50, sx = pk.Section ?? 20;
-        var items = new List<Drawing>();
-        foreach (var pd in part)
-        {
-            var el = Elevation(pd, r, se, 345, out bool two);
-            var s1 = Section(pd, true, sx, "1");
-            var secs = two ? Stack(Gap, s1, Section(pd, false, sx, "2")) : s1;
-            items.Add(Beside(4, el, secs));
-        }
+        var items = new List<Drawing>(); var elev = new List<Drawing>(); var cuts = new List<Drawing>();
         var sch = Schedule(part.SelectMany(pd => pd.Bars.Select(b => (b, pd.Same))));
         var table = Blocks.BarTable(sch, "TABELA E HEKURIT – PILOTAT " + string.Join(", ", part.Select(x => x.Mark)), "pil.");
-        var sum = Blocks.SummaryTable(sch);
-        items.Add(Stack(Gap, PileTable(part), table, sum));
+        var sum = Blocks.SummaryTable(sch); var list = PileTable(part);
+        // prerja 2-2 duhet kur poshtë ka më pak shufra ose spirale tjetër: e thotë pamja
+        Drawing Cuts(PileDesign pd, bool two) { var s1 = Section(pd, true, sx, "1"); return two ? Stack(Gap, s1, Section(pd, false, sx, "2")) : s1; }
+        var one = part.Select(pd => { Elevation(pd, r, se, 345, out bool two); return Cuts(pd, two); }).ToList();
+        // tre e më shumë tipe në një fletë: pamja shkurtohet me ndërprerje në pjesën e njëtrajtshme sa të nxërë brezi i tabelave
+        double band = Math.Max(table.Extents.H, list.Extents.H + Gap + sum.Extents.H), maxH = part.Count < 3 ? 345
+            : Math.Clamp(Formats.A2.Area.H - 4 * Gap - one.Max(x => x.Extents.H) - band - 8, 240, 345);
+        foreach (var (pd, secs) in part.Zip(one))
+        {
+            var el = Elevation(pd, r, se, maxH, out _);
+            items.Add(Beside(4, el, secs)); elev.Add(el); cuts.Add(secs);
+        }
+        // një tip: tabelat nën prerje, krah pamjes; dy ose më shumë: prerja nën pamjen e vet dhe brezi i tabelave poshtë
+        var alt = new List<List<Drawing>>
+        {
+            part.Count == 1 ? new() { Beside(Gap, elev[0], Stack(Gap, cuts[0], list, table, sum)) }
+                            : new() { Stack(Gap, Beside(2 * Gap, elev.Select((e, i) => Stack(Gap, e, cuts[i])).ToArray()), Beside(Gap, table, Stack(Gap, list, sum))) },
+        };
+        items.Add(Stack(Gap, list, table, sum));
         var notes = PileNotes(p, r, part);
         var warns = part.SelectMany(x => x.Warnings.Select(w => $"{x.Mark}: {w}")).ToList();
         string title = part.Count == 1 ? $"PILOTA {part[0].Mark}" + (part[0].Same > 1 ? $" (×{part[0].Same})" : "") + " – ARMIMI"
                                        : $"PILOTAT {part[0].Mark}÷{part[^1].Mark} – ARMIMI";
         return new Content(items, notes, title, $"1:{se}, 1:{sx}", warns)
         {
-            Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(),
+            Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(), Alt = alt,
         };
     }
 
@@ -304,6 +315,7 @@ public static class PileSheet
     static Drawing Elevation(PileDesign pd, Urim r, int sc, double maxH, out bool twoSections)
     {
         var d = new Drawing($"pilota {pd.Mark}") { Tag = $"{PileDesign.Kind}:{pd.Ids[0]}@{sc}" };
+        const double gapP = 9;
         double k = 1.0 / sc, D = pd.D, R = D / 2;
         double zTop = pd.CapH > 0 ? pd.CapTop : pd.ZHead + pd.Anchor + 300, zBot = pd.ZTip;
         double capW = R + 450;
@@ -320,8 +332,14 @@ public static class PileSheet
                 if (iv.Count > 0 && q.Hi >= iv[^1].Lo - 1500) iv[^1] = (iv[^1].Hi, Math.Min(iv[^1].Lo, q.Lo));
                 else iv.Add(q);
             }
+            // ndërprerja vetëm sa duhet: vendi që mbetet i kthehet pilotës, i ndarë te ndërprerjet (së paku 1 m e prerë)
+            double slack = maxH / k - iv.Sum(q => q.Hi - q.Lo) - gapP / k * (iv.Count - 1);
+            for (int i = 0; i + 1 < iv.Count && slack > 0; i++)
+            {
+                double add = Math.Clamp(iv[i].Lo - iv[i + 1].Hi - 1000, 0, slack / (iv.Count - 1 - i)); slack -= add;
+                iv[i] = (iv[i].Hi, iv[i].Lo - add);
+            }
         }
-        const double gapP = 9;
         double Y(double z)
         {
             double y = 0;
