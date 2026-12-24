@@ -1,5 +1,5 @@
 # Prova e Vaeku Studio si përdorues, në Windows të pastër: shkarkon versionin "latest", e instalon dhe e përdor me klikime.
-# Pesë pjesë njëkohësisht, secila në makinën e vet. Niset pas çdo ndërtimi, me dorë, ose kur ndryshon vetë prova.
+# Gjashtë pjesë njëkohësisht, secila në makinën e vet. Niset pas çdo ndërtimi, me dorë, ose kur ndryshon vetë prova.
 # Raporti dhe pamjet: botimi "prova-ui".
 name: Prova si përdorues (Windows)
 
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pjesa: [kolonat, muret, eksporti, projekti, mjetet]
+        pjesa: [kolonat, muret, plani, eksporti, projekti, mjetet]
     steps:
       - uses: actions/checkout@v4
 

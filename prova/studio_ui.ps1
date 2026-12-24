@@ -3,7 +3,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$Out,      # dosja e raportit
   [string]$Json = '',                              # vk_cad.json i një projekti (prova e ruajtjes dhe e rihapjes)
-  [string]$Pjesa = ''                              # vetëm kjo pjesë: kolonat, muret, eksporti, projekti, mjetet
+  [string]$Pjesa = ''                              # vetëm kjo pjesë: kolonat, muret, plani, eksporti, projekti, mjetet
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing, WindowsBase
@@ -45,6 +45,7 @@ public static class Inp {
     return r.ToArray(); }
   public static void Move(int x, int y) { SetCursorPos(x, y); Thread.Sleep(60); mouse_event(1, 1, 0, 0, UIntPtr.Zero); mouse_event(1, -1, 0, 0, UIntPtr.Zero); Thread.Sleep(60); }
   public static void Click(int x, int y) { Move(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
+  public static void Right(int x, int y) { Move(x, y); mouse_event(8, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); mouse_event(16, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
   public static void Drag(int x, int y, int x2, int y2) { Move(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(100);
     for (int i = 1; i <= 12; i++) { SetCursorPos(x + (x2 - x) * i / 12, y + (y2 - y) * i / 12); Thread.Sleep(30); } mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(120); }
   public static void Wheel(int x, int y, int n) { Move(x, y); for (int i = 0; i < Math.Abs(n); i++) { mouse_event(0x800, 0, 0, n > 0 ? 120 : -120, UIntPtr.Zero); Thread.Sleep(40); } }
@@ -135,7 +136,7 @@ function Dump([string]$name) {
 }
 
 function SaveAs([string]$path) {
-  $d = Win '^(Eksporto fletët|Eksporto tabelën|Ruaj|Eksporti)' 20; Start-Sleep -Milliseconds 700
+  $d = Win '^(Eksporto fletët|Eksporto tabelën|Eksporto modelin|Lista e ndryshimeve|Ruaj|Eksporti)' 20; Start-Sleep -Milliseconds 700
   Keys '^a'; Paste $path; Keys '{ENTER}'
 }
 function Main-Status([string]$rx, [int]$sec) { (Get-One $rx 'Text' $sec (Win '^Vaeku Studio$')).Name }

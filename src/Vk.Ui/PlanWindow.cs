@@ -1,0 +1,792 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+using System.Windows.Threading;
+using Vk.Core;
+using Vk.Core.Checks;
+using Vk.Core.Drawing;
+using Vk.Core.Edit;
+using Vk.Core.Rules;
+using Grid = System.Windows.Controls.Grid;
+
+namespace Vk.Ui;
+
+/// <summary>
+/// Dritarja "Plani i strukturave": majtas katet, shtresat dhe ndryshimet; në mes plani (ose fleta K-SP, ose 3D) me mjetet e lëvizjes;
+/// djathtas gjeometria, armimi, kontrolli dhe ndikimi i elementit. Modeli burim nuk preket: ndryshimet ruhen te vk_plani.json dhe shënimet
+/// te vk_fletet.json. Paneli i djathtë është te PlanPanels.cs.
+/// </summary>
+public sealed partial class PlanWindow : Window
+{
+    static PlanWindow? _one;
+
+    PlanSession _s = null!;
+    PlanEditor _ed = null!;
+    readonly PlanCanvas _cv = new();
+    readonly Rebar3DView _v3 = new() { EmptyText = "3D…" };
+    readonly SheetView _sv = new() { AllowMove = false, Placeholder = "duke ndërtuar fletën…" };
+
+    // ---------------- koka, mesi
+    readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal }, _lights = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+    readonly StackPanel _segs = new() { Orientation = Orientation.Horizontal }, _modes = new() { Orientation = Orientation.Horizontal };
+    readonly WrapPanel _tools = new() { Margin = new Thickness(8, 4, 8, 4) };
+    readonly TextBlock _title = Ui.T("", 12.5, true, null, new Thickness(12, 0, 6, 0)), _prompt = Ui.T("", 12.5, false, Ui.Sub), _busy = Ui.T("", 11, false, Ui.Orange, new Thickness(0, 0, 8, 0));
+    readonly StackPanel _toggles = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 0, 4) };
+    readonly TextBlock _coords = new() { FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), Foreground = Ui.B(Ui.Ink) };
+    // ---------------- majtas
+    readonly TextBlock _leftHead = Ui.T("", 12, true, null, new Thickness(12, 12, 8, 6));
+    readonly TextBox _search = new() { Margin = new Thickness(12, 0, 12, 8), Padding = new Thickness(6, 4, 4, 4), BorderBrush = Ui.B(Ui.Line) };
+    readonly TextBlock _searchHint = Ui.T("Kërko: K3, T9-2, S20, B/4…", 12, false, Ui.Grey, new Thickness(22, 0, 0, 8));
+    readonly StackPanel _floors = new(), _changes = new();
+    readonly TextBlock _changesHead = Ui.T("", 11, true, Ui.Sub, new Thickness(12, 10, 8, 4));
+    readonly WrapPanel _layersBox = new() { Margin = new Thickness(12, 2, 8, 6) };
+    readonly StackPanel _checkFoot = new() { Margin = new Thickness(12, 6, 12, 6) };
+    // ---------------- poshtë
+    readonly TextBlock _source = Ui.T("", 11, false, Ui.Sub, new Thickness(12, 0, 12, 0)), _status = Ui.T("", 11.5, false, Ui.Sub);
+    readonly Button _save = Ui.Flat("Ruaj ndryshimet"), _out = Ui.Flat("Eksporto  ▾", primary: Host.Standalone), _design = Ui.Flat("Design → AutoCAD", primary: !Host.Standalone);
+
+    string _seg = "Plani", _tab = "Gjeometria", _filter = "fail";
+    bool _check, _closed, _own, _closeOk, _asking;
+    PlanLayers _layers = PlanLayers.All;
+    Level _level = new();
+    readonly DispatcherTimer _recheck = new() { Interval = TimeSpan.FromMilliseconds(600) }, _lightTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    // ---------------- puna në sfond
+    int _drawJob, _sheetJob, _jobs;
+    bool _checking, _checkAgain;
+    (VkProject P, List<ElementCheck> Checks)? _built; int _builtFor = -1;
+    readonly Dictionary<string, (Status S, string Why)> _ck = new();
+    List<ElSolid>? _solids; int _solidsFor = -1;
+
+    Action? _afterClose;
+
+    // ================================================================= hapja, mbyllja
+
+    /// <summary>Hap (ose sjell përpara) dritaren; <paramref name="id"/> = elementi që zgjidhet.</summary>
+    public static PlanWindow? Show(string? id = null)
+    {
+        if (Session.Project is null || Session.Source is null) return null;
+        if (_one is null || _one._closed)
+        {
+            _one = new PlanWindow();
+            Host.ShowModeless(_one);
+        }
+        else
+        {
+            if (!_one.IsVisible) ((Window)_one).Show();
+            if (_one.WindowState == WindowState.Minimized) _one.WindowState = WindowState.Normal;
+            _one.Activate();
+        }
+        if (id is not null) _one.GoTo(id);
+        return _one;
+    }
+
+    public static void CloseThen(Action then)
+    {
+        if (_one is not { _closed: false } w) { then(); return; }
+        if (w._asking) { w.Activate(); return; }
+        w._afterClose = then;
+        w.Close();
+    }
+
+    internal static PlanWindow? Current => _one is { _closed: false } w ? w : null;
+    internal bool Idle => _jobs == 0 && !_checking && !_recheck.IsEnabled;
+    internal string StatusText => _status.Text;
+    internal PlanEditor Editor => _ed;
+    internal PlanSession Plan => _s;
+    internal void ShowSegment(string s) => Segment(s);
+    internal void ShowCheck(bool on) => CheckMode(on);
+    internal void ShowNotes(bool on) => NotesMode(on);
+
+    PlanWindow()
+    {
+        Title = Host.Standalone ? $"{Host.Name} – Plani i strukturave" : "VAEKU – Plani i strukturave";
+        Icon = Icons.Get(Icons.Plan, 32);
+        Ui.Theme(this);
+        Width = Math.Min(1760, SystemParameters.WorkArea.Width * 0.94); Height = Math.Min(1040, SystemParameters.WorkArea.Height * 0.92);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if (SystemParameters.WorkArea.Width < 1500) WindowState = WindowState.Maximized;
+        Background = Ui.B(Ui.Paper); FontFamily = new FontFamily("Segoe UI");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_coords, "koordinatat");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_search, "kerko");
+
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var head = Shell.Header(_tabs, _lights); root.Children.Add(head);
+        var body = Body(); Grid.SetRow(body, 1); root.Children.Add(body);
+        var bottom = Bottom(); Grid.SetRow(bottom, 2); root.Children.Add(bottom);
+        Content = root;
+
+        _cv.MenuAsked += e => Guard("MENUJA", () => Menu(e));
+        _cv.Opened += e => Guard("HAP", () => OpenRebar(e));
+        _cv.NotePicked += () => Guard("SHËNIMI", RefreshRight);
+        _cv.NoteMoved += (k, v) => Guard("SHËNIMI", () => { _s.EditNotes(n => n.Move(k, v.X, v.Y)); NotesChanged(); });
+        _cv.Moved += Coords;
+        _v3.Picked += (id, right) => Guard("3D", () => Pick3D(id, right));
+        _recheck.Tick += (_, _) => { _recheck.Stop(); Recheck(); };
+        _lightTimer.Tick += (_, _) => Shell.FillLights(_lights);
+        PreviewKeyDown += OnKeys;
+        PreviewTextInput += (_, e) => { if (_seg == "Plani" && !_cv.NotesMode && Keyboard.FocusedElement is not TextBox && e.Text.Length == 1 && _ed.Type(e.Text[0])) { _cv.Focus(); e.Handled = true; } };
+        Attach(true);
+        Loaded += (_, _) => { Shell.FillLights(_lights); _lightTimer.Start(); _cv.Focus(); };
+        Session.RulesChanged += Outside;
+        Closing += OnClosing;
+        Closed += (_, _) =>
+        {
+            _closed = true; _lightTimer.Stop(); _recheck.Stop(); Session.RulesChanged -= Outside;
+            if (_afterClose is { } go) { _afterClose = null; Dispatcher.BeginInvoke(go); }
+        };
+    }
+
+    void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closeOk || !_s.Dirty) return;
+        MessageBoxResult r; _asking = true;
+        try { r = MessageBox.Show(this, $"Ndryshimet e planit ({_s.File.Ops.Count} gjithsej) nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
+        finally { _asking = false; }
+        if (r == MessageBoxResult.No) return;
+        e.Cancel = true;
+        if (r == MessageBoxResult.Cancel) { _afterClose = null; return; }
+        SaveThen(() => { _closeOk = true; Close(); });
+    }
+
+    /// <summary>Projekt ose rregulla të reja nga jashtë (ngjarja vjen edhe nga fijet e sfondit).</summary>
+    void Outside() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_own || _closed) return;
+        Guard("RIFRESKIMI", () =>
+        {
+            if (Session.Source is null) return;
+            if (!ReferenceEquals(Session.Source, _s.Source)) { Attach(true); return; }
+            _s.Use(Session.Rules, Session.Manual); _ed.Refresh(true);
+            _builtFor = _s.Dirty ? -1 : _s.Version; if (!_s.Dirty) TakeSession();
+            Redraw(false); FillLeft(); RefreshRight(); if (_builtFor < 0) _recheck.Start();
+        });
+    });
+
+    /// <summary>Merr projektin e sesionit: gjeometria burim me ndryshimet e ruajtura.</summary>
+    void Attach(bool fit)
+    {
+        lock (Session.Gate)
+        {
+            _s = new PlanSession(Session.Source!, Session.Plan, Session.SheetOpt.Plan, Session.Rules, Session.Manual);
+            _built = null;
+        }
+        var fl = _s.Floors();
+        var start = fl.FirstOrDefault(f => !f.Lowest && f.Beams.Count > 0) ?? fl.LastOrDefault();
+        _level = start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault() ?? new Level();
+        var old = _ed;
+        _ed = new PlanEditor(_s, _level);
+        if (old is not null) { _ed.Ortho = old.Ortho; _ed.SnapOn = old.SnapOn; _ed.Polar = old.Polar; _ed.TrackOn = old.TrackOn; _ed.StepOn = old.StepOn; _ed.Modes = old.Modes; }
+        else _ed.Ortho = true;
+        _ed.Changed += () => { Prompt(); LiveRight(); };
+        _ed.Applied += GeometryChanged;
+        _cv.Attach(_ed);
+        TakeSession();
+        Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
+        _source.Text = $"Burimi: {(Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {_s.Live.Info.Concrete}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
+        Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit);
+        if (_s.Log.Count > 0) Say("Kujdes: " + string.Join(" · ", _s.Log.Take(2)));
+    }
+
+    /// <summary>Kontrolli i projektit të ruajtur vlen edhe këtu derisa të ndryshojë gjeometria.</summary>
+    void TakeSession() { lock (Session.Gate) SetBuilt((Session.Project!, Session.Checks), _s.Version); }
+
+    void SetBuilt((VkProject, List<ElementCheck>) b, int version)
+    {
+        _built = b; _builtFor = version; _ck.Clear();
+        static int Rank(Status s) => s switch { Status.Fail => 2, Status.NoRebar => 1, _ => 0 };
+        foreach (var c in b.Item2)
+        {
+            var bad = c.Lines.FirstOrDefault(l => !l.Ok); string why = c.Status == Status.NoRebar ? "pa armim" : bad is null ? "" : $"{bad.Name}: {bad.Value}{(bad.Limit.Length > 0 ? $" ({bad.Limit})" : "")}";
+            foreach (var id in c.Ids) if (!_ck.TryGetValue(id, out var o) || Rank(c.Status) > Rank(o.S)) _ck[id] = (c.Status, why);
+        }
+        if (_check) _cv.SetCheck(_ck);
+    }
+
+    void Guard(string what, Action a)
+    {
+        try { a(); }
+        catch (Exception ex) { VkLog.Write("PLANI-" + what, ex); Say("GABIM: " + ex.GetBaseException().Message + $" (detajet te {VkLog.PathText})"); }
+    }
+
+    void Say(string s) => _status.Text = s;
+
+    // ================================================================= puna në sfond
+
+    void Busy() => _busy.Text = _checking ? "duke armuar dhe kontrolluar…" : _jobs > 0 ? "duke vizatuar…" : "";
+
+    /// <summary>Vizaton planin e katit në sfond; rezultati i vjetër hidhet kur ka një më të ri.</summary>
+    async void Redraw(bool fit)
+    {
+        int job = ++_drawJob; _jobs++; Busy();
+        try
+        {
+            var (live, fl, notes, r, layers) = (_s.Live, _ed.Floor, _s.Notes.Clone(), _s.Rules.For(_s.Live.Info), _layers);
+            double w = _cv.MinW;
+            var res = await Task.Run(() =>
+            {
+                if (fl is null) return (Items: new List<Prim>(), Pick: new PlanNotePick(Array.Empty<Prim>()), G: (DrawingGroup?)null);
+                var d = PlanSheet.View(live, fl, 100, r, null, out _, notes: notes);
+                var items = layers == PlanLayers.All ? d.Items : d.Items.Where(p => (PlanLayer.Of(p) & layers) != 0).ToList();
+                return (Items: items, Pick: new PlanNotePick(items), G: (DrawingGroup?)SheetPainter.Build(items, w));
+            });
+            if (job != _drawJob || _closed) return;
+            _cv.Show(res.Items, res.Pick, res.G, w, fit);
+            if (_cv.NotesMode) RefreshRight();
+        }
+        catch (Exception ex) { VkLog.Write("PLANI", ex); Say("GABIM te plani: " + ex.GetBaseException().Message); }
+        finally { _jobs--; Busy(); }
+    }
+
+    /// <summary>Armon dhe kontrollon projektin me ndryshimet e paruajtura (pas 0.6 s qetësi). Një herë njëkohësisht.</summary>
+    async void Recheck()
+    {
+        if (_closed) return;
+        if (_checking) { _checkAgain = true; return; }
+        _checking = true; Busy();
+        try
+        {
+            int v = _s.Version; var s = _s; var (src, file, r) = (_s.Source, _s.File.Clone(), _s.Rules); var man = _s.ManualFor(file);
+            var b = await Task.Run(() => PlanSession.Build(src, file, r, man));
+            if (_closed || v != _s.Version || s != _s) { _checkAgain = true; return; }
+            SetBuilt((b.P, b.Checks), v);
+            FillLeft(); RefreshRight();
+        }
+        catch (Exception ex) { VkLog.Write("PLANI-KONTROLLI", ex); Say("GABIM te armimi: " + ex.GetBaseException().Message); }
+        finally { _checking = false; Busy(); if (_checkAgain) { _checkAgain = false; if (!_closed) Recheck(); } }
+    }
+
+    async void Sheet(bool keep)
+    {
+        int job = ++_sheetJob; _jobs++; Busy();
+        try
+        {
+            var p = PlanEdit.GeoClone(_s.Live); var r = _s.Rules; var opt = new SheetOptions { Plan = _s.Notes.Clone() };
+            int k = _s.Floors().FindIndex(f => f.Levels.Contains(_level)); double w = SheetScene.MinW(0.9);
+            var sc = await Task.Run(() =>
+            {
+                var l = Pipeline.PlanSheets(p, r, new List<string>(), 1, opt);
+                if (k < 0 || k >= l.Count) return null;
+                var x = new SheetScene(l[k], p.Info); x.Warm(w); return x;
+            });
+            if (job != _sheetJob || _closed) return;
+            _sv.Show(sc, keep);
+        }
+        catch (Exception ex) { VkLog.Write("PLANI-FLETA", ex); Say("GABIM te fleta: " + ex.GetBaseException().Message); }
+        finally { _jobs--; Busy(); }
+    }
+
+    int _job3;
+    async void Draw3D()
+    {
+        int job = ++_job3; _jobs++; Busy();
+        try
+        {
+            int v = _s.Version; var live = _s.Live; var r = _s.Rules.For(live.Info); var have = _solidsFor == v ? _solids : null; var layers = _layers;
+            var sel = _ed.Sel.ToHashSet(); var here = _ed.Lv.Els.Where(e => !e.Below).Select(e => e.Id).ToHashSet(); var ck = _check ? new Dictionary<string, (Status, string)>(_ck) : null;
+            var res = await Task.Run(() =>
+            {
+                var so = have ?? Solids.Of(live, r);
+                bool Vis(ElSolid s) => s.E.Cat switch { Cat.Column or Cat.Wall => (layers & PlanLayers.Columns) != 0, Cat.Beam => (layers & PlanLayers.Beams) != 0, _ => (layers & PlanLayers.Slabs) != 0 };
+                return (so, m: Building3D.Build(so, Vis, sel, here, ck));
+            });
+            if (_closed) return;
+            _solids = res.so; _solidsFor = v;
+            if (job != _job3) return;
+            _v3.Parts = res.m?.Parts;
+            _v3.Show(res.m?.Group, res.m?.Bounds ?? Rect3D.Empty, res.m?.Focus ?? Rect3D.Empty);
+            Say($"3D: {res.so.Count} elemente, {Num.F(res.so.Sum(s => s.Volume) / 1e9, "0.0")} m³ beton · e majta rrotullon, rrota zmadhon, e djathta lëviz · klik = zgjidh, klik dyfish = kati / gjithë godina");
+        }
+        catch (Exception ex) { VkLog.Write("PLANI-3D", ex); Say("GABIM te 3D: " + ex.GetBaseException().Message); }
+        finally { _jobs--; Busy(); }
+    }
+
+    void Pick3D(string? id, bool right)
+    {
+        if (id is null) { _ed.Select(Array.Empty<string>()); Draw3D(); RefreshRight(); return; }
+        if (_ed.Lv.Get(id) is null || _ed.Lv.Get(id)!.Below) OpenLevelOf(id);
+        _ed.Select(new[] { id }); RefreshRight(); Draw3D();
+        if (right && _ed.Lv.Get(id) is { } e) Menu(e);
+    }
+
+    // ================================================================= ndryshimet
+
+    void GeometryChanged() => Guard("NDRYSHIMI", () =>
+    {
+        _solids = null; Redraw(false); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
+        FillLeft(); RefreshRight(); Prompt(); _recheck.Stop(); _recheck.Start();
+        string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
+        Say(_ed.Message + warn);
+    });
+
+    void NotesChanged() { Redraw(false); if (_seg == "Fleta") Sheet(true); FillChanges(); RefreshRight(); SaveState(); }
+
+    void Undo() { int v = _s.Version; _ed.Undo(); if (v == _s.Version) NotesChanged(); }
+    void Redo() { int v = _s.Version; _ed.Redo(); if (v == _s.Version) NotesChanged(); }
+
+    void SaveState() { _save.IsEnabled = _s.Dirty; _save.Foreground = Ui.B(_s.Dirty ? Ui.Red : Ui.Ink); _save.BorderBrush = Ui.B(_s.Dirty ? Ui.Red : Ui.Line); }
+
+    /// <summary>Ruan: armon projektin me ndryshimet (kur s'është bërë tashmë) dhe ua jep dritareve të tjera.</summary>
+    async void SaveThen(Action? then)
+    {
+        if (!_s.Dirty) { Say("Asgjë për të ruajtur."); then?.Invoke(); return; }
+        _jobs++; IsEnabled = false; Say("duke ruajtur…");
+        try
+        {
+            var file = _s.File.Clone(); var notes = _s.Notes.Clone(); var man = _s.ManualFor(file); int v = _s.Version;
+            if (_builtFor != v || _built is null)
+            {
+                var (src, r) = (_s.Source, _s.Rules);
+                var b = await Task.Run(() => PlanSession.Build(src, file, r, man));
+                SetBuilt((b.P, b.Checks), v);
+            }
+            _own = true;
+            try { Session.ApplyPlan(file, notes, man, _built); } finally { _own = false; }
+            _s.Saved();
+            ComponentWindow.RefreshAll();
+            FillLeft(); RefreshRight();
+            Say(Session.PlanPath is { } pp ? $"U ruajt: {file.Ops.Count} ndryshime te {Path.GetFileName(pp)}. Kolonat, muret dhe fletët e marrin modelin e ri."
+                                           : $"U ruajt në këtë sesion ({file.Ops.Count} ndryshime; demo: pa skedar).");
+            IsEnabled = true;
+            then?.Invoke();
+        }
+        catch (Exception ex) { VkLog.Write("PLANI-RUAJTJA", ex); _afterClose = null; Say("GABIM: nuk u ruajt – " + ex.GetBaseException().Message); }
+        finally { IsEnabled = true; _jobs--; Busy(); _cv.Focus(); }
+    }
+
+    // ================================================================= tastiera
+
+    void OnKeys(object? sender, KeyEventArgs e)
+    {
+        var k = e.Key == Key.System ? e.SystemKey : e.Key; bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0, shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        bool text = Keyboard.FocusedElement is TextBox;
+        void Did() => e.Handled = true;
+        Guard("TASTI", () =>
+        {
+            if (ctrl && k == Key.S) { SaveThen(null); Did(); return; }
+            if (ctrl && k == Key.F) { _search.Focus(); _search.SelectAll(); Did(); return; }
+            switch (k)
+            {
+                case Key.F3: _ed.SnapOn = !_ed.SnapOn; Toggled(); Did(); return;
+                case Key.F8: _ed.Ortho = !_ed.Ortho; if (_ed.Ortho) _ed.Polar = false; Toggled(); Did(); return;
+                case Key.F9: _ed.StepOn = !_ed.StepOn; Toggled(); Did(); return;
+                case Key.F10: _ed.Polar = !_ed.Polar; if (_ed.Polar) _ed.Ortho = false; Toggled(); Did(); return;
+                case Key.F11: _ed.TrackOn = !_ed.TrackOn; Toggled(); Did(); return;
+                case Key.F12: _cv.Dyn = !_cv.Dyn; Toggled(); Did(); return;
+            }
+            if (text) return;   // në kutitë e panelit tastet janë të tyret
+            if (ctrl && k == Key.Z) { Undo(); Did(); return; }
+            if (ctrl && k == Key.Y) { Redo(); Did(); return; }
+            if (_seg != "Plani") return;
+            if (_cv.NotesMode) { if (NoteKey(k, shift)) Did(); return; }
+            string? name = k switch { Key.Enter => "Enter", Key.Escape => "Escape", Key.Tab => "Tab", Key.Back => "Back", Key.Delete => "Delete", _ => null };
+            if (k == Key.Space && _ed.Busy) name = "Enter";
+            if (name is not null) { bool was = _ed.Tool != PlanTool.Select || _ed.Busy; if (_ed.Key(name)) { Did(); ToolsRow(); RefreshRight(); } else if (name == "Tab" && was) Did(); return; }
+            (int X, int Y)? n = k switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, 1), Key.Down => (0, -1), _ => null };
+            if (n is { } a) { _ed.Nudge(a.X, a.Y, shift); Did(); return; }
+            if (ctrl && k == Key.C) { Tool(PlanTool.Copy); Did(); return; }
+            if (ctrl || (Keyboard.Modifiers & ModifierKeys.Alt) != 0) return;
+            PlanTool? t = k switch { Key.M => PlanTool.Move, Key.C => PlanTool.Copy, Key.S => PlanTool.Stretch, Key.R => PlanTool.Rotate, _ => null };
+            if (t is { } tt) { Tool(tt); Did(); }
+        });
+    }
+
+    bool NoteKey(Key k, bool shift)
+    {
+        if (k == Key.Escape) { if (_cv.Note is null) NotesMode(false); else _cv.PickNote(null); return true; }
+        if (_cv.Note is not { } n) return false;
+        double s = shift ? 5 : 1;
+        P2? v = k switch { Key.Left => new P2(-s, 0), Key.Right => new P2(s, 0), Key.Up => new P2(0, s), Key.Down => new P2(0, -s), _ => null };
+        if (v is { } d) { _s.EditNotes(x => x.Move(n, d.X, d.Y)); NotesChanged(); return true; }
+        if (k == Key.Delete) { _s.EditNotes(x => x.Edit(n, y => y.Off = true)); NotesChanged(); Say($"{PlanNotes.Name(PlanNotes.ClassOf(n))}: shënimi u fik (kthehet me Ctrl+Z ose te paneli)."); return true; }
+        return false;
+    }
+
+    // ================================================================= pamja
+
+    void Tool(PlanTool t)
+    {
+        if (_cv.NotesMode) NotesMode(false);
+        if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate) _ed.Start(t); else _ed.SetTool(t);
+        ToolsRow(); RefreshRight(); Prompt(); _cv.Focus();
+    }
+
+    void Toggled() { Toggles(); _cv.InvalidateVisual(); if (_tab == "Gjeometria") RefreshRight(); }
+
+    void Prompt()
+    {
+        int i = _s.Floors().FindIndex(f => f.Levels.Contains(_level));
+        var f = _ed.Floor; string name = f is { Typical: true } ? $"{f.Levels[0].Name} ÷ {f.Levels[^1].Name}" : _level.Name;
+        _title.Text = $"{(i >= 0 ? $"K-SP-{i + 1:00} · " : "")}{name} {Num.Level(_level.Elev)}";
+        _prompt.Text = _cv.NotesMode ? "Kap një etiketë ose rresht kuotash dhe zvarrite · shigjetat 1 mm · Del e fik" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
+        _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
+    }
+
+    void Coords()
+    {
+        var q = _ed.Busy || _ed.Tool != PlanTool.Select ? _ed.Cursor : _cv.At;
+        _coords.Text = $"X {Num.F(q.X / 10, "0.0")} · Y {Num.F(q.Y / 10, "0.0")} cm · 1:100";
+    }
+
+    void Segment(string s)
+    {
+        _seg = s; Segs();
+        _cv.Visibility = s == "Plani" ? Visibility.Visible : Visibility.Collapsed;
+        _sv.Visibility = s == "Fleta" ? Visibility.Visible : Visibility.Collapsed;
+        _v3.Visibility = s == "3D" ? Visibility.Visible : Visibility.Collapsed;
+        _tools.IsEnabled = _toggles.IsEnabled = s == "Plani"; _tools.Opacity = s == "Plani" ? 1 : 0.45;
+        if (s == "Fleta") Sheet(false);
+        if (s == "3D") Draw3D();
+        if (s == "Plani") _cv.Focus();
+        Prompt();
+    }
+
+    void CheckMode(bool on)
+    {
+        _check = on; _cv.SetCheck(on ? _ck : null); Segs(); FillLeft();
+        if (on && _ed.One is not null) _tab = "Kontrolli";
+        RefreshRight(); if (_seg == "3D") Draw3D();
+    }
+
+    void NotesMode(bool on)
+    {
+        if (on) { _ed.SetTool(PlanTool.Select); if (_seg != "Plani") Segment("Plani"); }
+        _cv.SetNotes(on); ToolsRow(); RefreshRight(); Prompt(); _cv.Focus();
+    }
+
+    static Button Seg(string text, bool on, Action go)
+    {
+        var b = new Button
+        {
+            Content = text, Padding = new Thickness(12, 3, 12, 3), BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Background = on ? Ui.B(Ui.Red) : Brushes.White,
+            Foreground = on ? Brushes.White : Ui.B(Ui.Ink), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
+        };
+        b.Click += (_, _) => go();
+        return b;
+    }
+
+    void Segs()
+    {
+        _segs.Children.Clear(); _modes.Children.Clear();
+        foreach (var s in new[] { "Plani", "Fleta", "3D" }) _segs.Children.Add(Seg(s, s == _seg, () => Guard("PAMJA", () => Segment(s))));
+        _modes.Children.Add(Seg("Normale", !_check, () => Guard("PAMJA", () => CheckMode(false))));
+        _modes.Children.Add(Seg("Kontrolli", _check, () => Guard("PAMJA", () => CheckMode(true))));
+    }
+
+    void ToolsRow()
+    {
+        _tools.Children.Clear();
+        void T(string text, PlanTool t, string tip)
+        {
+            bool on = !_cv.NotesMode && _ed.Tool == t;
+            var b = new Button { Content = text, Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = tip, FontSize = 12, Background = on ? Ui.B(Ui.Red) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Ink), BorderBrush = Ui.B(on ? Ui.Red : Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
+            b.Click += (_, _) => Guard("MJETI", () => Tool(t));
+            _tools.Children.Add(b);
+        }
+        T("Zgjidh", PlanTool.Select, "Kliko ose tërhiq një dritare (Esc)");
+        T("Lëviz", PlanTool.Move, "M: pika bazë, pastaj distanca në cm");
+        T("Kopjo", PlanTool.Copy, "C ose Ctrl+C");
+        T("Shtrij", PlanTool.Stretch, "S: skaji i traut ose murit, kulmi ose brinja e soletës");
+        T("Rrotullo", PlanTool.Rotate, "R: këndi në gradë");
+        T("+ Kolonë", PlanTool.Column, "Përmasat te paneli; ngjitet te kryqëzimi i akseve");
+        T("+ Tra", PlanTool.Beam, "Dy pika; Ctrl vazhdon nga skaji");
+        T("+ Mur", PlanTool.Wall, "Dy pika; Ctrl vazhdon nga skaji");
+        T("+ Soletë", PlanTool.Slab, "Kulmet me radhë, Enter e mbyll");
+        T("Çarje", PlanTool.Hole, "Hapje në soletë: dy cepa, ose 80 Tab 60");
+        var del = new Button { Content = "Fshi", Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = "Del", FontSize = 12, Background = Brushes.White, Foreground = Ui.B(Ui.Red), BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1) };
+        del.Click += (_, _) => Guard("FSHI", () => { if (_cv.NotesMode) NoteKey(Key.Delete, false); else _ed.Delete(); _cv.Focus(); });
+        _tools.Children.Add(del);
+        _tools.Children.Add(Ui.T("KAP", 11, true, Ui.Sub, new Thickness(14, 0, 6, 0)));
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(Seg("Elementet", !_cv.NotesMode, () => Guard("KAP", () => NotesMode(false))));
+        sp.Children.Add(Seg("Shënimet", _cv.NotesMode, () => Guard("KAP", () => NotesMode(true))));
+        _tools.Children.Add(new Border { Child = sp, BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center });
+    }
+
+    void Toggles()
+    {
+        _toggles.Children.Clear();
+        void T(string text, string key, bool on, string tip, Action flip)
+        {
+            var c = on ? Color.FromRgb(21, 101, 192) : Color.FromRgb(200, 200, 200);
+            var b = new Button { Content = $"{text} {key}", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(2, 0, 2, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = tip, Background = on ? Ui.B(c) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Sub), BorderBrush = Ui.B(c), BorderThickness = new Thickness(1), FontWeight = FontWeights.SemiBold, Focusable = false };
+            b.Click += (_, _) => { flip(); Toggled(); };
+            _toggles.Children.Add(b);
+        }
+        T("ORTO", "F8", _ed.Ortho, "Lëvizja vetëm sipas X ose Y (Shift e kthen për një çast)", () => { _ed.Ortho = !_ed.Ortho; if (_ed.Ortho) _ed.Polar = false; });
+        T("NGJITJA", "F3", _ed.SnapOn, "Cepat, meset, qendrat, kryqëzimet, faqet, akset (zgjidhen te paneli)", () => _ed.SnapOn = !_ed.SnapOn);
+        T("POLAR", "F10", _ed.Polar, "Këndet çdo 15°", () => { _ed.Polar = !_ed.Polar; if (_ed.Polar) _ed.Ortho = false; });
+        T("GJURMIMI", "F11", _ed.TrackOn, "Rreshtim me elementet e tjera", () => _ed.TrackOn = !_ed.TrackOn);
+        T("DYN", "F12", _cv.Dyn, "Kutia e distancës pranë mausit", () => _cv.Dyn = !_cv.Dyn);
+        T("HAPI 5 cm", "F9", _ed.StepOn, "Distancat rrumbullakosen me 5 cm", () => _ed.StepOn = !_ed.StepOn);
+    }
+
+    void LayersRow()
+    {
+        _layersBox.Children.Clear();
+        foreach (var (l, name) in new[] { (PlanLayers.Columns, "Kolonat dhe muret"), (PlanLayers.Beams, "Trarët"), (PlanLayers.Slabs, "Soletat"), (PlanLayers.Notes, "Akset dhe kuotat") })
+        {
+            var c = new CheckBox { Content = name, IsChecked = (_layers & l) != 0, Margin = new Thickness(0, 2, 12, 2), ToolTip = "Vetëm në ekran: fleta nuk ndryshon" };
+            c.Click += (_, _) => Guard("SHTRESAT", () => { _layers ^= l; Redraw(false); if (_seg == "3D") Draw3D(); });
+            _layersBox.Children.Add(c);
+        }
+    }
+
+    UIElement Body()
+    {
+        var g = new Grid();
+        foreach (var w in new[] { new GridLength(300), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(400) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        g.ColumnDefinitions[0].MinWidth = 220; g.ColumnDefinitions[2].MinWidth = 320; g.ColumnDefinitions[4].MinWidth = 320;
+        void Put(UIElement e, int c) { Grid.SetColumn(e, c); g.Children.Add(e); }
+        Put(Left(), 0);
+        Put(new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Ui.Line) }, 1);
+        Put(Middle(), 2);
+        Put(new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Ui.Line) }, 3);
+        Put(Right(), 4);
+        return g;
+    }
+
+    UIElement Left()
+    {
+        var g = new Grid { Background = Brushes.White };
+        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1.4, GridUnitType.Star), GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
+        void Put(UIElement e, int r) { Grid.SetRow(e, r); g.Children.Add(e); }
+        Put(_leftHead, 0);
+        var sg = new Grid(); sg.Children.Add(_search); _searchHint.IsHitTestVisible = false; sg.Children.Add(_searchHint); Put(sg, 1);
+        Put(new ScrollViewer { Content = _floors, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, 2);
+        Put(_checkFoot, 3);
+        var ly = new StackPanel(); ly.Children.Add(Ui.T("SHTRESAT", 11, true, Ui.Sub, new Thickness(12, 8, 8, 2))); ly.Children.Add(_layersBox); ly.Children.Add(_changesHead);
+        Put(new Border { Child = ly, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }, 4);
+        Put(new ScrollViewer { Content = _changes, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, 5);
+        Put(new Border { Child = new TextBlock { Text = "Ctrl+Z zbrapset, Ctrl+Y përsëritet. ↶ kthen vetëm atë ndryshim.", TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(12, 6, 12, 8) }, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }, 6);
+        _search.TextChanged += (_, _) => { _searchHint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Guard("KËRKIMI", FillLeft); };
+        _search.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { _search.Text = ""; _cv.Focus(); e.Handled = true; }
+            if (e.Key == Key.Enter && Found().FirstOrDefault() is { E: not null } f) { GoTo(f.E.Id); e.Handled = true; }
+        };
+        return g;
+    }
+
+    UIElement Middle()
+    {
+        var g = new Grid { Background = Ui.B(Color.FromRgb(228, 229, 231)) };
+        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
+        void Put(UIElement e, int r) { Grid.SetRow(e, r); g.Children.Add(e); }
+        static Border Line(UIElement e, double top, double bottom) => new() { Child = e, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, top, 0, bottom) };
+        static Border Frame(UIElement e, Thickness m) => new() { Child = e, BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Margin = m, VerticalAlignment = VerticalAlignment.Center };
+
+        var top = new DockPanel { Height = 42 };
+        var zoom = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        Button Z(string s, string tip, Action a)
+        {
+            var b = new Button { Content = s, MinWidth = 28, Height = 26, Margin = new Thickness(2, 0, 2, 0), Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Cursor = Cursors.Hand, Padding = new Thickness(8, 0, 8, 0), ToolTip = tip };
+            b.Click += (_, _) => a(); return b;
+        }
+        zoom.Children.Add(_busy);
+        zoom.Children.Add(Frame(_modes, new Thickness(0, 0, 10, 0)));
+        zoom.Children.Add(Z("−", "Zvogëlo", () => Zoom(1 / 1.3)));
+        zoom.Children.Add(Z("Gjithë plani", "Përshtat (klik dyfish me butonin e mesit)", () => { if (_seg == "3D") _v3.Fit(); else if (_seg == "Fleta") _sv.Fit(); else _cv.Fit(); }));
+        zoom.Children.Add(Z("+", "Zmadho", () => Zoom(1.3)));
+        DockPanel.SetDock(zoom, Dock.Right); top.Children.Add(zoom);
+        var seg = Frame(_segs, new Thickness(12, 0, 0, 0)); DockPanel.SetDock(seg, Dock.Left); top.Children.Add(seg);
+        DockPanel.SetDock(_title, Dock.Left); top.Children.Add(_title);
+        top.Children.Add(_prompt);
+        Put(Line(top, 0, 1), 0);
+        Put(Line(_tools, 0, 1), 1);
+        var host = new Grid(); host.Children.Add(_cv); host.Children.Add(_sv); host.Children.Add(_v3);
+        _sv.Visibility = _v3.Visibility = Visibility.Collapsed;
+        Put(host, 2);
+        var foot = new DockPanel(); DockPanel.SetDock(_coords, Dock.Right); foot.Children.Add(_coords); foot.Children.Add(_toggles);
+        Put(Line(foot, 1, 0), 3);
+        return g;
+        void Zoom(double k) { if (_seg == "3D") _v3.Zoom(k); else if (_seg == "Fleta") _sv.ZoomBy(k); else _cv.ZoomBy(k); }
+    }
+
+    UIElement Bottom()
+    {
+        var g = new Grid { Background = Brushes.White, MinHeight = 48 };
+        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        g.Children.Add(_source);
+        _status.TextWrapping = TextWrapping.Wrap; _status.TextTrimming = TextTrimming.CharacterEllipsis; _status.MaxHeight = 34; _status.Margin = new Thickness(8, 0, 8, 0);
+        Grid.SetColumn(_status, 1); g.Children.Add(_status);
+        var b = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 10, 6) };
+        _save.ToolTip = "Ctrl+S: ndryshimet te vk_plani.json; projekti riarmohet dhe fletët e tjera e marrin modelin e ri";
+        _save.Click += (_, _) => SaveThen(null);
+        _out.Click += (_, _) => Guard("EKSPORTO", OutMenu);
+        _design.ToolTip = "Vizaton planet K-SP në AutoCAD-in e hapur";
+        _design.Click += (_, _) => SaveFirst(async () => { if (Host.Design is { } d) Say(await d(Components.Plan, null, false)); });
+        b.Children.Add(_save); if (Host.Standalone) { b.Children.Add(_design); b.Children.Add(_out); } else { b.Children.Add(_out); b.Children.Add(_design); }
+        Grid.SetColumn(b, 2); g.Children.Add(b);
+        return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) };
+    }
+
+    /// <summary>Fletët dhe dritaret e tjera marrin projektin e ruajtur: ndryshimet ruhen më parë.</summary>
+    void SaveFirst(Func<Task> go)
+    {
+        async void Go() { _jobs++; try { await go(); } catch (Exception ex) { VkLog.Write("PLANI-DALJA", ex); Say("GABIM: " + ex.GetBaseException().Message); } finally { _jobs--; Busy(); } }
+        if (_s.Dirty) SaveThen(Go); else Go();
+    }
+
+    void OutMenu()
+    {
+        var m = new ContextMenu { PlacementTarget = _out, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        void I(string h, string tip, Action go) { var i = new MenuItem { Header = h, ToolTip = tip }; i.Click += (_, _) => Guard("EKSPORTO", go); m.Items.Add(i); }
+        if (Host.ExportSheets is { } ex) I("Planet K-SP: DWG, DXF ose PDF…", "Të gjitha katet; ndryshimet ruhen më parë", () => SaveFirst(async () => Say(await ex(this, Components.Plan, null))));
+        if (Host.SaveIfc is { } ifc) I("Modeli 3D: IFC4…", "Për Revit, ArchiCAD, Tekla: gjeometria me ndryshimet", () => SaveFirst(async () => Say(await ifc(this, _s.Live, _s.Rules.For(_s.Live.Info), $"VAEKU_MODELI_{DateTime.Now:yyyyMMdd}"))));
+        I("Lista e ndryshimeve për MIDAS / Revit (CSV)…", "Çdo ndryshim me elementet e tij: programi nuk shkruan vetë te MIDAS-i ose Revit-i", ChangesOut);
+        m.IsOpen = true;
+    }
+
+    void ChangesOut()
+    {
+        if (_s.File.Ops.Count == 0) { Say("Nuk ka ndryshime në plan."); return; }
+        var d = new Microsoft.Win32.SaveFileDialog { Title = "Lista e ndryshimeve", Filter = "CSV (*.csv)|*.csv", FileName = "VAEKU_ndryshimet_plani.csv", InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
+        if (d.ShowDialog(this) != true) return;
+        File.WriteAllText(d.FileName, PlanReport.Csv(_s), new System.Text.UTF8Encoding(true));
+        Say($"U ruajt lista me {_s.File.Ops.Count} ndryshime: {d.FileName}");
+    }
+
+    // ================================================================= majtas
+
+    Status? FloorStatus(PlanSheet.Floor f)
+    {
+        var ids = f.Cuts.Where(c => !c.Below).Select(c => c.Id).Concat(f.Beams.Select(b => b.Id)).Concat(f.Slabs.Select(s => s.Id));
+        Status? w = null;
+        foreach (var id in ids) if (_ck.TryGetValue(id, out var c)) { if (c.S == Status.Fail) return Status.Fail; if (w is null || c.S == Status.NoRebar) w = c.S; }
+        return w;
+    }
+
+    IEnumerable<(PlanSheet.Floor F, Element E, string Name)> Found()
+    {
+        string q = _search.Text.Trim(); if (q.Length == 0) yield break;
+        var by = _s.Live.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+        foreach (var f in _s.Floors().OrderByDescending(f => f.Levels.Contains(_level)))   // kati i hapur i pari
+            foreach (var id in f.Cuts.Where(c => !c.Below).Select(c => c.Id).Concat(f.Beams.Select(b => b.Id)).Concat(f.Slabs.Select(s => s.Id)).Where(i => i.Length > 0).Distinct())
+                if (by.TryGetValue(id, out var e) && _s.Name(e) is var n && n.Contains(q, StringComparison.OrdinalIgnoreCase)) yield return (f, e, n);
+    }
+
+    /// <summary>Hap katin e elementit, e zgjedh dhe e sjell në mes.</summary>
+    void GoTo(string id)
+    {
+        if (_ed.Lv.Get(id) is not { Below: false }) OpenLevelOf(id);
+        _ed.Select(new[] { id }); if (_seg == "Fleta") Segment("Plani");
+        if (_ed.One is { } e) { _cv.FitModel(Geo.BoundsOf(e.Poly)); RefreshRight(); }
+        _cv.Focus();
+    }
+
+    void OpenLevelOf(string id)
+    {
+        var f = _s.Floors().FirstOrDefault(f => f.Cuts.Any(c => !c.Below && c.Id == id) || f.Beams.Any(b => b.Id == id) || f.Slabs.Any(s => s.Id == id));
+        if (f is not null) { OpenLevel(f.Levels[0], false); return; }
+        // element i një kati tjetër të grupit TIP
+        var e = _s.Live.Elements.FirstOrDefault(x => x.Id == id); if (e is null) return;
+        var lv = _s.Live.Levels.OrderBy(l => Math.Abs(l.Elev - e.P1.Z)).FirstOrDefault(); if (lv is not null) OpenLevel(lv, false);
+    }
+
+    void OpenLevel(Level l, bool fit)
+    {
+        _level = l; _ed.Open(l); Redraw(fit); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
+        ToolsRow(); FillLeft(); RefreshRight(); Prompt();
+    }
+
+    static Border RowOf(UIElement child, bool on, Action go, string name)
+    {
+        var b = new Border { Child = child, Padding = new Thickness(12, 7, 8, 7), Cursor = Cursors.Hand, Background = on ? Ui.B(Ui.RedSoft) : Brushes.White, BorderBrush = Ui.B(on ? Ui.Red : Ui.Line), BorderThickness = new Thickness(on ? 3 : 0, 0, 0, 1) };
+        b.MouseLeftButtonDown += (_, e) => { go(); e.Handled = true; };
+        System.Windows.Automation.AutomationProperties.SetName(b, name);
+        return b;
+    }
+
+    static UIElement Row2(Color dot, string head, string right, string sub, string? note = null, Color? noteColor = null, Color? rightColor = null)
+    {
+        var g = new DockPanel();
+        var rt = Ui.T(right, 11, false, rightColor ?? Ui.Sub); rt.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(rt, Dock.Right); g.Children.Add(rt);
+        var d = Ui.Dot(dot); d.VerticalAlignment = VerticalAlignment.Top; d.Margin = new Thickness(0, 5, 7, 0); DockPanel.SetDock(d, Dock.Left); g.Children.Add(d);
+        var sp = new StackPanel(); sp.Children.Add(Ui.T(head, 12.5, true));
+        if (sub.Length > 0) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap });
+        if (note is { Length: > 0 }) sp.Children.Add(new TextBlock { Text = note, FontSize = 11, Foreground = Ui.B(noteColor ?? Ui.Orange), TextWrapping = TextWrapping.Wrap });
+        g.Children.Add(sp); return g;
+    }
+
+    void FillLeft()
+    {
+        SaveState(); _floors.Children.Clear(); _checkFoot.Children.Clear();
+        var fl = _s.Floors();
+        if (_search.Text.Trim().Length > 0)
+        {
+            var hits = Found().Take(60).ToList();
+            _leftHead.Text = hits.Count == 0 ? "ASNJË ELEMENT" : $"KËRKIMI · {hits.Count}{(hits.Count == 60 ? "+" : "")} elemente";
+            foreach (var (f, e, n) in hits)
+                _floors.Children.Add(RowOf(Row2(Ui.Of(_ck.TryGetValue(e.Id, out var c) ? c.S : null), n, f.Levels[0].Name, Describe(e)), _ed.Sel.Contains(e.Id), () => GoTo(e.Id), n));
+        }
+        else if (_check) FillCheck();
+        else
+        {
+            _leftHead.Text = $"PLANI I STRUKTURAVE · {fl.Count} {(fl.Count == 1 ? "plan" : "plane")}, {_s.Live.Levels.Count} nivele";
+            for (int i = fl.Count - 1; i >= 0; i--)
+            {
+                var f = fl[i]; bool on = f.Levels.Contains(_level); int ch = _s.File.Ops.Count(o => f.Levels.Any(l => l.Name == o.Level));
+                string name = f.Typical ? $"{f.Levels[0].Name} ÷ {f.Levels[^1].Name} (TIP)" : f.Levels[0].Name;
+                string lev = f.Typical ? $"{Num.Level(f.Levels[0].Elev)} ÷ {Num.Level(f.Levels[^1].Elev)}" : Num.Level(f.Levels[0].Elev);
+                var parts = new List<string> { lev };
+                void N(int n, string one, string many) { if (n > 0) parts.Add($"{n} {(n == 1 ? one : many)}"); }
+                N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Count, "tra", "trarë"); N(f.Slabs.Count, "soletë", "soleta"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
+                _floors.Children.Add(RowOf(Row2(Ui.Of(FloorStatus(f)), name, $"K-SP-{i + 1:00}", string.Join(" · ", parts), ch > 0 ? $"{ch} ndryshime" : null), on, () => { if (!on) Guard("KATI", () => OpenLevel(f.Levels[0], true)); }, name));
+            }
+        }
+        FillChanges();
+    }
+
+    void FillCheck()
+    {
+        var els = _ed.Lv.Els.Where(e => !e.Below && _ck.ContainsKey(e.Id)).ToList();
+        int bad = els.Count(e => _ck[e.Id].S == Status.Fail), none = els.Count(e => _ck[e.Id].S == Status.NoRebar);
+        _leftHead.Text = $"KONTROLLI · {_level.Name} {Num.Level(_level.Elev)}";
+        var chips = new WrapPanel { Margin = new Thickness(10, 0, 8, 6) };
+        foreach (var (k, t) in new[] { ("fail", $"Nuk kalojnë ({bad})"), ("none", $"Pa armim ({none})"), ("all", $"Të gjitha ({els.Count})") })
+        {
+            var b = Seg(t, _filter == k, () => { _filter = k; FillLeft(); }); b.BorderThickness = new Thickness(1); b.BorderBrush = Ui.B(Ui.Line); b.Margin = new Thickness(2); b.FontSize = 11; chips.Children.Add(b);
+        }
+        _floors.Children.Add(chips);
+        var show = els.Where(e => _filter == "all" || _ck[e.Id].S == (_filter == "fail" ? Status.Fail : Status.NoRebar)).OrderBy(e => e.Cat).ToList();
+        if (show.Count == 0) _floors.Children.Add(new TextBlock { Text = _filter == "fail" ? "Të gjitha elementet e këtij kati kalojnë." : "Asnjë.", Margin = new Thickness(14, 8, 8, 8), Foreground = Ui.B(_filter == "fail" ? Ui.Green : Ui.Sub), TextWrapping = TextWrapping.Wrap });
+        foreach (var e in show)
+        {
+            var c = _ck[e.Id]; string n = _s.Name(e.E);
+            _floors.Children.Add(RowOf(Row2(Ui.Of(c.S), n, c.S == Status.Fail ? "NUK KALON" : c.S == Status.Ok ? "kalon" : "", Describe(e.E), c.Why, c.S == Status.Fail ? Ui.Red : Ui.Sub, c.S == Status.Fail ? Ui.Red : Ui.Green), _ed.Sel.Contains(e.Id), () => Guard("ZGJEDHJA", () => { _ed.Select(new[] { e.Id }); _tab = "Kontrolli"; if (_seg == "3D") Draw3D(); FillLeft(); RefreshRight(); }), n));
+        }
+        if (els.Any(e => _ck[e.Id].S == Status.Fail && e.Cat is Cat.Column or Cat.Beam or Cat.Wall && _ck[e.Id].S == Status.Fail))
+        {
+            var b = Ui.Flat("Zmadho të gjitha sipas analizës", primary: true); b.Margin = new Thickness(0, 0, 0, 4); b.Click += (_, _) => EnlargeAll();
+            _checkFoot.Children.Add(b);
+            _checkFoot.Children.Add(new TextBlock { Text = "Seksioni rritet me hap 5 cm derisa elementi kalon; vlen për gjithë kolonën ose katet TIP.", FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap });
+        }
+    }
+
+    void FillChanges()
+    {
+        SaveState(); _changes.Children.Clear(); int n = _s.File.Ops.Count;
+        _changesHead.Text = n == 0 ? "NDRYSHIMET · asnjë" : $"NDRYSHIMET · {n}";
+        for (int i = n - 1; i >= 0; i--)
+        {
+            var o = _s.File.Ops[i]; int ix = i;
+            var d = new DockPanel { Margin = new Thickness(12, 2, 8, 2) };
+            var u = new Button { Content = "↶", Width = 24, Height = 22, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Foreground = Ui.B(Color.FromRgb(21, 101, 192)), Cursor = Cursors.Hand, ToolTip = "Kthe vetëm këtë ndryshim", Padding = new Thickness(0) };
+            u.Click += (_, _) => Guard("KTHIMI", () => { int k = _ed.Remove(ix); if (k > 1) Say($"U kthyen {k} ndryshime: {k - 1} mbështeteshin tek ai."); });
+            DockPanel.SetDock(u, Dock.Right); d.Children.Add(u);
+            var lv = Ui.T(o.Level, 10.5, false, Ui.Grey, new Thickness(6, 0, 6, 0)); DockPanel.SetDock(lv, Dock.Right); d.Children.Add(lv);
+            d.Children.Add(new TextBlock { Text = o.Text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+            _changes.Children.Add(d);
+        }
+        int nn = _s.Notes.Items.Count + _s.Notes.Off.Count + _s.Notes.Scale.Count;
+        if (nn > 0) _changes.Children.Add(Ui.T($"Shënimet: {nn} ndryshime (te KAP → Shënimet)", 11, false, Ui.Sub, new Thickness(12, 4, 8, 4)));
+    }
+}

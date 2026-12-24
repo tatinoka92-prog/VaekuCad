@@ -39,6 +39,8 @@ public sealed record ComponentItem(string Kind, string Mark, string Group, strin
 public static class Components
 {
     public const string Columns = "kolonat", Walls = "muret";
+    /// <summary>Skeda e planit të strukturave (dritare më vete).</summary>
+    public const string Plan = "plani";
     public static readonly string[] Kinds = { Columns, Walls };
     public const string Basement = "BAZAMENTI";
 

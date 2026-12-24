@@ -81,6 +81,7 @@ static class Prova
                 if (!await w.DemoCore("demoPlane")) Fail("demo demoPlane");
                 await Settle();
                 Shot(w, "04_ballina_plani");
+                await PlanSteps();
                 step = "biblioteka";
                 var lib = LibraryWindow.Show("KS-02");
                 Fix(lib, 1560, 920);
@@ -164,6 +165,61 @@ static class Prova
         rep.AppendLine(code == 0 ? "NË RREGULL" : "DËSHTOI");
         File.WriteAllText(Path.Combine(dir, "prova.txt"), rep.ToString(), new UTF8Encoding(true));
         return code;
+
+        // dritarja e planit: pamjet, lëvizja me distancë të shkruar, hapja, kontrolli, shënimet, 3D, ruajtja
+        async Task PlanSteps()
+        {
+            step = "plani: hapja";
+            if (PlanWindow.Show() is not { } w) { Fail("dritarja e planit nuk u hap"); return; }
+            Fix(w, 1720, 980);
+            async Task Pl(string tag)
+            {
+                step = "plani " + tag;
+                if (!await Until(() => w.Idle, 90)) Fail($"plani {tag}: nuk mbaroi për 90 s");
+                await Settle();
+                Shot(w, "07_plani_" + tag);
+                rep.AppendLine($"plani {tag}: {w.StatusText}");
+                if (w.StatusText.StartsWith("GABIM")) Fail($"plani {tag}: {w.StatusText}");
+            }
+            await Pl("hapja");
+            if (w.Plan.Dirty) Fail("plani: ndryshime të paruajtura pa prekur asgjë");
+            var ed = w.Editor;
+            var col = ed.Lv.Els.Where(e => e.Cat == Vk.Core.Cat.Column && !e.Below).OrderBy(e => (e.A - new Vk.Core.P2(5000, 10000)).Len).First();
+            PlanWindow.Show(col.Id);
+            await Pl("kolona");
+            ed.Start(PlanTool.Move);
+            ed.Move(col.A + new Vk.Core.P2(700, 40), 60);
+            foreach (var ch in "20") ed.Type(ch);
+            await Pl("levizja");
+            ed.Key("Enter");
+            if (!ed.Message.Contains("20") && w.Plan.File.Ops.Count != 1) Fail("plani: lëvizja 20 cm nuk u bë: " + ed.Message);
+            await Pl("pas_levizjes");
+            ed.Resize(300, 300);
+            w.ShowCheck(true);
+            await Pl("kontrolli");
+            ed.Select(Array.Empty<string>());
+            var slab = ed.Lv.Els.Where(e => e.Cat == Vk.Core.Cat.Slab).OrderByDescending(e => Math.Abs(Vk.Core.Geo.Area(e.Poly))).First();
+            w.ShowCheck(false);
+            ed.Select(new[] { slab.Id });
+            if (!ed.SetSlab(SlabKind.JoistCross, 300, new Vk.Core.JoistSpec { Fill = "tullë" })) Fail("plani: soleta me traveta: " + ed.Message);
+            await Pl("traveta");
+            w.ShowSegment("3D");
+            await Pl("3D");
+            w.ShowSegment("Fleta");
+            await Pl("fleta");
+            w.ShowSegment("Plani");
+            w.ShowNotes(true);
+            await Pl("shenimet");
+            w.ShowNotes(false);
+            int n = w.Plan.File.Ops.Count;
+            while (w.Plan.CanUndo) ed.Undo();
+            await Pl("zbrapsja");
+            if (n != 3 || w.Plan.File.Ops.Count != 0) Fail($"plani: {n} ndryshime para zbrapsjes (duhej 3), {w.Plan.File.Ops.Count} pas saj");
+            step = "plani: mbyllja";
+            var closed = new TaskCompletionSource();
+            PlanWindow.CloseThen(closed.SetResult);
+            await closed.Task;
+        }
 
         async Task<bool> Until(Func<bool> ok, int seconds)
         {

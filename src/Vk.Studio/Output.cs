@@ -79,6 +79,23 @@ static class Output
     public static Task<string> AskFile(Window owner, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, string ext, Action<string>? busy = null) =>
         AskFile(owner, kinds.Count == 1 ? kinds[0].Codes.Replace(", ", "_") : "PROJEKTI", ext, () => Build(kinds, Set(marks), new List<string>()), busy);
 
+    /// <summary>Modeli 3D në IFC4 (Revit, ArchiCAD, Tekla, BIMcollab).</summary>
+    public static async Task<string> AskIfc(Window owner, Vk.Core.VkProject p, Vk.Core.Rules.Urim r, string name)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Eksporto modelin IFC4", Filter = "IFC4 (*.ifc)|*.ifc", AddExtension = true, FileName = name,
+            InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dlg.ShowDialog(owner) != true) return "Eksporti u anulua.";
+        try
+        {
+            var res = await Task.Run(() => IfcExport.Write(dlg.FileName, p, r, p.Info.Object is { Length: > 0 } o ? o : p.Info.Name));
+            return $"U ruajt modeli IFC4: {res.Elements} elemente, {res.Storeys} kate, {res.Volume:0.0} m³ beton, {res.Path}.";
+        }
+        catch (IOException ex) { return $"Skedari nuk u ruajt ({ex.Message}). Nëse është i hapur diku, mbylle dhe provo sërish."; }
+    }
+
     /// <summary>I njëjti dialog për çdo paketë; <paramref name="what"/> = pjesa e mesit e emrit të skedarit.</summary>
     public static async Task<string> AskFile(Window owner, string what, string ext, Func<IReadOnlyList<SheetPack>> build, Action<string>? busy = null)
     {

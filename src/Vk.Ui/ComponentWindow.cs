@@ -190,61 +190,9 @@ public sealed class ComponentWindow : Window
 
     // ================================================================= ndërtimi i pamjes
 
-    UIElement Header()
-    {
-        var g = new Grid { Background = Brushes.White, Height = 50 };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var logo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        logo.Children.Add(Ui.T(Host.Name == "AutoCAD" ? "VAEKU" : Host.Name.ToUpperInvariant(), 18, true, Ui.DarkRed));
-        logo.Children.Add(Ui.T("Armimi – dritarja e komponentëve", 13, false, Ui.Sub, new Thickness(12, 2, 0, 0)));
-        Grid.SetColumn(logo, 0); g.Children.Add(logo);
-        Grid.SetColumn(_tabs, 1); g.Children.Add(_tabs);
-        Grid.SetColumn(_lights, 2); g.Children.Add(_lights);
-        return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 0, 0, 1) };
-    }
-
-    static readonly (string Kind, string Label)[] TabDefs =
-    {
-        (Components.Columns, "Kolonat"), (Components.Walls, "Muret"), ("trarët", "Trarët"), ("soletat", "Soletat"), ("plani", "Plani i strukturave"),
-    };
-
-    void Tabs()
-    {
-        _tabs.Children.Clear();
-        foreach (var (kind, label) in TabDefs)
-        {
-            bool on = kind == _kind, can = Components.Kinds.Contains(kind);
-            var b = new Button
-            {
-                Content = label, Padding = new Thickness(14, 0, 14, 0), Height = 50, Background = Brushes.Transparent, Cursor = can ? Cursors.Hand : Cursors.Arrow,
-                BorderBrush = Ui.B(on ? Ui.Red : Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 3),
-                Foreground = Ui.B(on ? Ui.Red : can ? Ui.Ink : Ui.Grey), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, FontSize = 13,
-                IsEnabled = can, ToolTip = can ? null : "Së shpejti: trarët, soletat dhe plani vijnë pas kolonave dhe mureve.",
-            };
-            ToolTipService.SetShowOnDisabled(b, true);
-            string k = kind;
-            b.Click += (_, _) => { if (k != _kind) SwitchKind(k); };
-            _tabs.Children.Add(b);
-        }
-    }
-
-    void Lights()
-    {
-        _lights.Children.Clear();
-        void L(string s, bool on, string tip, bool optional = false)
-        {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = tip };
-            p.Children.Add(Ui.Dot(on ? Ui.Green : optional ? Ui.Grey : Ui.Red, 8));
-            p.Children.Add(Ui.T(s, 12, false, on ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
-            _lights.Children.Add(p);
-        }
-        var link = Host.Link();
-        if (link.Text.Length > 0) L(link.Text, link.On, link.Tip, Host.Standalone);
-        L("MIDAS", Session.MidasRaw is not null, Session.MidasRaw ?? "Pa të dhëna nga MIDAS");
-        L("Revit", Session.RevitJson is not null, Session.RevitJson ?? "Pa vk_cad.json nga Revit");
-    }
+    UIElement Header() => Shell.Header(_tabs, _lights);
+    void Tabs() => Shell.FillTabs(_tabs, _kind, k => { if (Components.Kinds.Contains(k)) SwitchKind(k); else Shell.Open(k); });
+    void Lights() => Shell.FillLights(_lights);
 
     UIElement Body()
     {

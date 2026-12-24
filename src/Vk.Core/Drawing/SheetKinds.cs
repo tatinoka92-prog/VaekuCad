@@ -42,7 +42,7 @@ public static class SheetKinds
     public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, Slabs, Stairs, Ramps, Pools, Joists };
 
     /// <summary>Lloji i skedës së dritares së komponentëve (kolonat / muret).</summary>
-    public static SheetKind Of(string component) => component == Components.Walls ? Walls : Columns;
+    public static SheetKind Of(string component) => component switch { Components.Walls => Walls, Components.Plan => Plans, _ => Columns };
 
     /// <summary>
     /// Paketat e llojit, një për çdo prefiks: radieri K-TH- dhe soletat K-S- ndajnë rreshtin, soletat nisin pas radierit (si te

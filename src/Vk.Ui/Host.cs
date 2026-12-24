@@ -35,6 +35,9 @@ public static class Host
     /// </summary>
     public static Func<Window, string, IReadOnlyCollection<string>?, Task<string>>? ExportSheets { get; set; }
 
+    /// <summary>Ruan modelin 3D si IFC4: dritarja, projekti, rregullat, emri i propozuar i skedarit. Null = ky program nuk shkruan IFC.</summary>
+    public static Func<Window, Vk.Core.VkProject, Vk.Core.Rules.Urim, string, Task<string>>? SaveIfc { get; set; }
+
     /// <summary>Vizaton në AutoCAD paketa të ndërtuara (biblioteka K-BIB); e dyta = layout për çdo fletë. Kthen tekstin për shiritin poshtë.</summary>
     public static Func<SheetPack, bool, Task<string>>? DrawPack { get; set; }
 

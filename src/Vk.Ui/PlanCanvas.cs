@@ -1,0 +1,414 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Vk.Core;
+using Vk.Core.Checks;
+using Vk.Core.Drawing;
+using Vk.Core.Edit;
+
+namespace Vk.Ui;
+
+/// <summary>
+/// Plani i strukturave në ekran: vizatimi K-SP (figurë e ruajtur, që mausi të jetë i shpejtë) dhe sipër tij gjendja e
+/// <see cref="PlanEditor"/>: zgjedhja, 9 pikat e kapjes, hijet blu, ngjitjet, distanca pranë mausit, kontrolli me ngjyra. Rrota zmadhon,
+/// butoni i mesit lëviz planin, e majta punon, e djathta hap menunë. Letra: mm = plani / 100.
+/// </summary>
+sealed class PlanCanvas : FrameworkElement
+{
+    const double Sc = 100, Margin0 = 0.2;
+    public PlanEditor? Ed { get; private set; }
+    IReadOnlyList<Prim> _items = Array.Empty<Prim>();
+    PlanNotePick _pick = new(Array.Empty<Prim>());
+    readonly Dictionary<double, DrawingGroup> _groups = new();
+    double _zoom = 1; Point _pan; bool _fitted;
+    BitmapSource? _bmp; double _bmpZoom; Point _bmpPan;
+    readonly DispatcherTimer _render = new() { Interval = TimeSpan.FromMilliseconds(130) };
+
+    enum Drag { None, Pan, Window, Press, Note }
+    Drag _mode; Point _down, _panAtDown, _mouse; bool _moved, _inside, _rightPan;
+    string? _hover, _noteHover; P2 _noteDrag;
+
+    /// <summary>Kapen shënimet (etiketat, kuotat) në vend të elementeve.</summary>
+    public bool NotesMode { get; private set; }
+    /// <summary>Elementet me ngjyrën e kontrollit; arsyeja e shkurtër te ato që nuk kalojnë.</summary>
+    public IReadOnlyDictionary<string, (Status S, string Why)>? Check { get; private set; }
+    /// <summary>Kutia pranë mausit (F12).</summary>
+    public bool Dyn { get; set; } = true;
+    public string? Note { get; private set; }
+    public PlanNotePick Pick => _pick;
+
+    public event Action<PlanEl?>? MenuAsked;
+    public event Action<PlanEl>? Opened;
+    public event Action? NotePicked;
+    /// <summary>Shënimi u zvarrit: çelësi dhe zhvendosja (mm letre).</summary>
+    public event Action<string, P2>? NoteMoved;
+    public event Action? Moved;
+
+    public PlanCanvas()
+    {
+        Focusable = true; ClipToBounds = true;
+        FocusVisualStyle = null;
+        _render.Tick += (_, _) => { _render.Stop(); RenderNow(); };
+        SizeChanged += (_, _) => { if (!_fitted) Fit(); else RequestRender(); };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(this, "plani");
+    }
+
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
+
+    // ================================================================= përmbajtja
+
+    public void Attach(PlanEditor ed)
+    {
+        if (Ed is not null) Ed.Changed -= InvalidateVisual;
+        Ed = ed; ed.Changed += InvalidateVisual;
+        Note = _noteHover = _hover = null;
+    }
+
+    /// <summary>Vizatimi i ri i planit (i ndërtuar në sfond). <paramref name="fit"/> = kat tjetër: gjithë plani.</summary>
+    public void Show(IReadOnlyList<Prim> items, PlanNotePick pick, DrawingGroup? warm, double warmW, bool fit)
+    {
+        _items = items; _pick = pick; _groups.Clear();
+        if (warm is not null) _groups[warmW] = warm;
+        if (Note is not null && !pick.Has(Note)) { Note = null; NotePicked?.Invoke(); }
+        if (fit || !_fitted) Fit(); else RenderNow();
+    }
+
+    public void SetNotes(bool on) { NotesMode = on; Note = _noteHover = _hover = null; Cursor = null; InvalidateVisual(); NotePicked?.Invoke(); }
+    public void SetCheck(IReadOnlyDictionary<string, (Status, string)>? c) { Check = c; InvalidateVisual(); }
+    public void PickNote(string? n) { Note = n; InvalidateVisual(); NotePicked?.Invoke(); }
+
+    public double MinW => SheetScene.MinW(_zoom);
+    public double Tol => 9 / _zoom * Sc;
+    /// <summary>Kursori në plan (mm).</summary>
+    public P2 At => ToModel(_mouse);
+
+    public Point ToPx(P2 m) => new(_pan.X + m.X / Sc * _zoom, _pan.Y - m.Y / Sc * _zoom);
+    P2 ToModel(Point p) => new((p.X - _pan.X) / _zoom * Sc, -(p.Y - _pan.Y) / _zoom * Sc);
+    P2 ToPaper(Point p) => new((p.X - _pan.X) / _zoom, -(p.Y - _pan.Y) / _zoom);
+
+    // ================================================================= pamja
+
+    public void Fit()
+    {
+        var b = Box.Empty; foreach (var p in _items) p.Extend(ref b);
+        if (_items.Count == 0 || b.W <= 0) { InvalidateVisual(); return; }
+        FitPaper(b, 14);
+    }
+
+    /// <summary>Përshtat një kuti plani (mm), p.sh. elementin e gjetur te kërkimi.</summary>
+    public void FitModel(Box m, double around = 4000) => FitPaper(new Box((m.MinX - around) / Sc, (m.MinY - around) / Sc, (m.MaxX + around) / Sc, (m.MaxY + around) / Sc), 0);
+
+    void FitPaper(Box b, double pad)
+    {
+        if (ActualWidth < 20 || ActualHeight < 20) { _fitted = false; return; }
+        _zoom = Math.Clamp(Math.Min((ActualWidth - 2 * pad) / b.W, (ActualHeight - 2 * pad) / b.H), 0.05, 60);
+        _pan = new Point(ActualWidth / 2 - b.Center.X * _zoom, ActualHeight / 2 + b.Center.Y * _zoom);
+        _fitted = true;
+        RenderNow();
+    }
+
+    public void ZoomBy(double f) => ZoomAt(new Point(ActualWidth / 2, ActualHeight / 2), f);
+    void ZoomAt(Point p, double f)
+    {
+        double nz = Math.Clamp(_zoom * f, 0.05, 60); f = nz / _zoom;
+        _pan = new Point(p.X - (p.X - _pan.X) * f, p.Y - (p.Y - _pan.Y) * f); _zoom = nz;
+        RequestRender(); InvalidateVisual();
+    }
+
+    void RequestRender() { _render.Stop(); _render.Start(); }
+
+    void RenderNow()
+    {
+        _render.Stop();
+        if (ActualWidth < 10 || ActualHeight < 10) return;
+        double mx = ActualWidth * Margin0, my = ActualHeight * Margin0, dpi = VisualTreeHelper.GetDpi(this).DpiScaleX, w = MinW;
+        if (!_groups.TryGetValue(w, out var g)) _groups[w] = g = SheetPainter.Build(_items, w);
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.PushTransform(new MatrixTransform(_zoom, 0, 0, _zoom, _pan.X + mx, _pan.Y + my));
+            dc.DrawDrawing(g);
+            dc.Pop();
+        }
+        var rtb = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling((ActualWidth + 2 * mx) * dpi)), Math.Max(1, (int)Math.Ceiling((ActualHeight + 2 * my) * dpi)), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+        rtb.Render(dv); rtb.Freeze();
+        _bmp = rtb; _bmpZoom = _zoom; _bmpPan = new Point(_pan.X + mx, _pan.Y + my);
+        InvalidateVisual();
+    }
+
+    // ================================================================= vizatimi i shtresës sipër
+
+    static readonly Color Blue = Color.FromRgb(21, 101, 192), Snap = Color.FromRgb(0, 135, 60), Amber = Color.FromRgb(216, 132, 12);
+    static Brush Br(Color c, double a = 1) => SheetPainter.BrushOf(c, a);
+    static Pen Pn(Color c, double w, bool dash = false) { var p = new Pen(Br(c), w); if (dash) p.DashStyle = new DashStyle(new[] { 5.0, 3.0 }, 0); p.Freeze(); return p; }
+    static readonly Typeface Ui0 = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    FormattedText Ft(string s, double size, Brush b) => new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Ui0, size, b, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+    Geometry Shape(IReadOnlyList<P2> pts, IEnumerable<IReadOnlyList<P2>>? holes = null, bool open = false)
+    {
+        var g = new StreamGeometry { FillRule = FillRule.EvenOdd };
+        using (var c = g.Open())
+        {
+            void F(IReadOnlyList<P2> l) { c.BeginFigure(ToPx(l[0]), true, !open); c.PolyLineTo(l.Skip(1).Select(ToPx).ToList(), true, true); }
+            if (pts.Count > 1) F(pts);
+            if (holes is not null) foreach (var h in holes) if (h.Count > 2) F(h);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>Etiketë e vogël me sfond (pasojat, kontrolli), brenda dritares.</summary>
+    void Tag(DrawingContext dc, string s, Point at, Color c, List<Rect> used)
+    {
+        var ft = Ft(s, 11.5, Brushes.White);
+        var r = new Rect(at.X, at.Y, ft.Width + 12, ft.Height + 4);
+        for (int i = 0; i < 8 && used.Any(u => u.IntersectsWith(r)); i++) r.Y += r.Height + 2;
+        r.X = Math.Clamp(r.X, 2, Math.Max(2, ActualWidth - r.Width - 2)); r.Y = Math.Clamp(r.Y, 2, Math.Max(2, ActualHeight - r.Height - 2));
+        used.Add(r);
+        dc.DrawRoundedRectangle(Br(c), null, r, 3, 3);
+        dc.DrawText(ft, new Point(r.X + 6, r.Y + 2));
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        if (_bmp is not null)
+        {
+            double k = _zoom / _bmpZoom;
+            dc.DrawImage(_bmp, new Rect(_pan.X - k * _bmpPan.X, _pan.Y - k * _bmpPan.Y, _bmp.Width * k, _bmp.Height * k));
+        }
+        if (Ed is not { } ed) return;
+        var used = new List<Rect>();
+        if (Check is { } ck) DrawCheck(dc, ed, ck, used);
+        if (NotesMode) { DrawNotes(dc); return; }
+
+        // elementi nën maus, zgjedhja
+        if (_hover is not null && ed.Lv.Get(_hover) is { } hv && !ed.Sel.Contains(_hover)) dc.DrawGeometry(null, Pn(Blue, 1.2, true), Shape(hv.Poly));
+        foreach (var e in ed.Selected) dc.DrawGeometry(Br(Blue, e.Plate ? 0.07 : 0.16), Pn(Blue, 2), Shape(e.Poly, e.Holes));
+        if (ed.SelHole is { } sh && ed.Lv.HoleAt(sh.At) is { } hh) dc.DrawGeometry(Br(Blue, 0.10), Pn(Blue, 2), Shape(hh.El.Holes[hh.Hole]));
+
+        // hijet: çdo element që ndryshon, në vendin e ri
+        foreach (var g in ed.Ghost)
+        {
+            bool main = ed.Sel.Contains(g.Id) || ed.Lv.Get(g.Id) is null;
+            dc.DrawGeometry(Br(main ? Color.FromRgb(224, 140, 90) : Blue, main ? 0.35 : 0.06), Pn(Blue, main ? 1.8 : 1.2, !main), Shape(g.Poly, g.Holes));
+        }
+        if (ed.GhostPoly.Count > 1) dc.DrawGeometry(Br(Blue, 0.12), Pn(Blue, 1.8), Shape(ed.GhostPoly, null, ed.GhostOpen));
+        foreach (var q in ed.Points) dc.DrawRectangle(Br(Blue), null, Sq(ToPx(q), 3));
+
+        // vija nga pika bazë, gjurma e ngjitjes
+        var from = ed.Points.Count > 0 ? ed.Points[^1] : ed.Base;
+        var cur = ToPx(ed.Cursor);
+        if (from is { } f && _inside)
+        {
+            var a = ToPx(f);
+            if (ed.Tool != PlanTool.Hole) dc.DrawLine(Pn(Blue, 1, true), a, cur);
+            if (ed.Tool == PlanTool.Rotate) dc.DrawEllipse(null, Pn(Blue, 1, true), a, 42, 42);
+        }
+        if (ed.TrackLine is { } tl) { dc.DrawLine(Pn(Snap, 1, true), ToPx(tl.From), ToPx(tl.To)); Cross(dc, ToPx(tl.From), 5, Pn(Snap, 1.4)); }
+
+        // pikat e kapjes
+        if (ed.One is { } one && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate && ed.One is { } o1)
+            foreach (var (at, kind, i) in ed.GripsOf(o1))
+            {
+                var p = ToPx(at); bool hot = ed.Base is { } bb && (bb - at).Len < 1 || ed.Base is null && kind == "lëviz" && !o1.Plate && i == ed.Grip;
+                dc.DrawRectangle(hot ? Br(Ui.Red) : kind is "skaji" or "brinja" ? Br(Color.FromRgb(120, 180, 240)) : Br(Blue), Pn(Colors.White, 1), Sq(p, 4.5));
+            }
+
+        // pasojat pranë elementeve
+        if (ed.Preview is { } pv)
+            foreach (var x in pv.Effects.Where(x => x.Id.Length > 0).Take(9))
+                if ((ed.Ghost.FirstOrDefault(g => g.Id == x.Id) ?? ed.Lv.Get(x.Id)) is { } el && !ed.Sel.Contains(x.Id))
+                { var p = ToPx(el.C); Tag(dc, $"{x.Name} · {x.What} {x.Value}".TrimEnd(), new Point(p.X + 10, p.Y + 8), x.Impact switch { Impact.Bad => Ui.Red, Impact.Warn => Amber, _ => Blue }, used); }
+
+        if (ed.Hit is { } hit && _inside) DrawSnap(dc, hit);
+        if (_mode == Drag.Window)
+        {
+            bool cross = _mouse.X < _down.X;
+            dc.DrawRectangle(Br(cross ? Snap : Blue, 0.10), Pn(cross ? Snap : Blue, 1, cross), new Rect(_down, _mouse));
+        }
+        if (_inside && Dyn && ed.Readout() is { } rd) DrawInput(dc, ed, rd, cur);
+    }
+
+    static Rect Sq(Point p, double r) => new(p.X - r, p.Y - r, 2 * r, 2 * r);
+    static void Cross(DrawingContext dc, Point p, double r, Pen pen) { dc.DrawLine(pen, new Point(p.X - r, p.Y), new Point(p.X + r, p.Y)); dc.DrawLine(pen, new Point(p.X, p.Y - r), new Point(p.X, p.Y + r)); }
+
+    void DrawCheck(DrawingContext dc, PlanEditor ed, IReadOnlyDictionary<string, (Status S, string Why)> ck, List<Rect> used)
+    {
+        foreach (var e in ed.Lv.Els.Where(e => !e.Below).OrderBy(e => e.Plate ? 0 : e.Cat == Cat.Beam ? 1 : 2))
+        {
+            if (!ck.TryGetValue(e.Id, out var c)) continue;
+            var col = Ui.Of(c.S);
+            if (e.Plate && c.S == Status.Ok) continue;   // soletat që kalojnë mbeten si në plan
+            dc.DrawGeometry(Br(col, e.Plate ? 0.18 : e.Cat == Cat.Column ? 0.85 : 0.45), Pn(col, 1), Shape(e.Poly, e.Holes));
+        }
+        foreach (var e in ed.Lv.Els.Where(e => !e.Below && ck.TryGetValue(e.Id, out var c) && c.S == Status.Fail))
+        { var p = ToPx(e.C); Tag(dc, ed.S.Name(e.E) + " ✗", new Point(p.X + 8, p.Y - 24), Ui.Red, used); }
+    }
+
+    void DrawNotes(DrawingContext dc)
+    {
+        Rect R(Box b) => new(new Point(_pan.X + b.MinX * _zoom - 3, _pan.Y - b.MaxY * _zoom - 3), new Point(_pan.X + b.MaxX * _zoom + 3, _pan.Y - b.MinY * _zoom + 3));
+        if (_noteHover is not null && _noteHover != Note && _pick.Has(_noteHover)) dc.DrawRectangle(null, Pn(Blue, 1, true), R(_pick.BoxOf(_noteHover)));
+        if (Note is null || !_pick.Has(Note)) return;
+        dc.DrawRectangle(Br(Blue, 0.08), Pn(Blue, 1.6), R(_pick.BoxOf(Note)));
+        if (_mode != Drag.Note || !_moved) return;
+        dc.PushTransform(new MatrixTransform(_zoom, 0, 0, _zoom, _pan.X, _pan.Y));
+        dc.PushOpacity(0.75);
+        SheetPainter.Paint(dc, _pick.Moved(Note, _noteDrag), MinW);
+        dc.Pop(); dc.Pop();
+        var ft = Ft($"{Num.F(_noteDrag.X, "0.#")}; {Num.F(_noteDrag.Y, "0.#")} mm", 11.5, Br(Blue));
+        dc.DrawText(ft, new Point(_mouse.X + 14, _mouse.Y + 12));
+    }
+
+    void DrawSnap(DrawingContext dc, SnapHit h)
+    {
+        var p = ToPx(h.At); var pen = Pn(Snap, 2);
+        if (h.A is { } a && h.B is { } b) dc.DrawLine(Pn(Snap, 1, true), ToPx(a), ToPx(b));
+        switch (h.Mode)
+        {
+            case SnapMode.End: dc.DrawRectangle(null, pen, Sq(p, 6)); break;
+            case SnapMode.Center: dc.DrawEllipse(null, pen, p, 7, 7); break;
+            case SnapMode.Mid: dc.DrawGeometry(null, pen, Tri(p, 7)); break;
+            case SnapMode.Cross: dc.DrawLine(pen, new Point(p.X - 6, p.Y - 6), new Point(p.X + 6, p.Y + 6)); dc.DrawLine(pen, new Point(p.X - 6, p.Y + 6), new Point(p.X + 6, p.Y - 6)); break;
+            case SnapMode.Perp: dc.DrawLine(pen, new Point(p.X - 6, p.Y - 6), new Point(p.X - 6, p.Y + 6)); dc.DrawLine(pen, new Point(p.X - 6, p.Y + 6), new Point(p.X + 6, p.Y + 6)); break;
+            default: dc.DrawEllipse(Br(Snap), null, p, 3.5, 3.5); break;
+        }
+        dc.DrawText(Ft(h.Label.Length > 0 ? h.Label : PlanSnap.Name(h.Mode), 11, Br(Snap)), new Point(p.X + 11, p.Y + 6));
+    }
+    static Geometry Tri(Point p, double r)
+    {
+        var g = new StreamGeometry();
+        using (var c = g.Open()) { c.BeginFigure(new Point(p.X, p.Y - r), false, true); c.PolyLineTo(new[] { new Point(p.X + r, p.Y + r * 0.8), new Point(p.X - r, p.Y + r * 0.8) }, true, true); }
+        g.Freeze(); return g;
+    }
+
+    /// <summary>Kutia pranë mausit: distanca në cm (ajo që shkruhet) dhe këndi, si Dynamic Input i AutoCAD-it.</summary>
+    void DrawInput(DrawingContext dc, PlanEditor ed, (string A, string B) rd, Point at)
+    {
+        string t = ed.Typed; int cut = t.IndexOfAny(new[] { '<', ';' });
+        bool second = cut >= 0;
+        string a = t.Length == 0 ? rd.A : second ? t[..cut] : t, b = second ? t[(cut + 1)..] : rd.B;
+        double x = at.X + 18, y = at.Y - 40;
+        double w = (rd.B.Length > 0 ? 160 : 90); if (x + w > ActualWidth) x = at.X - w - 12; if (y < 4) y = at.Y + 26;
+        void Field(string s, string unit, bool on, bool typed)
+        {
+            var ft = Ft(s + (on && typed ? "|" : ""), 14, on ? Br(Blue) : Br(Ui.Ink));
+            double fw = Math.Max(52, ft.Width + 14);
+            dc.DrawRoundedRectangle(Brushes.White, Pn(on ? Blue : Color.FromRgb(150, 150, 150), on ? 2 : 1), new Rect(x, y, fw, 24), 3, 3);
+            dc.DrawText(ft, new Point(x + 6, y + 2));
+            x += fw + 4;
+            if (unit.Length > 0) { var u = Ft(unit, 12, Br(Blue)); dc.DrawText(u, new Point(x, y + 4)); x += u.Width + 8; }
+        }
+        bool rot = ed.Tool == PlanTool.Rotate;
+        Field(a, rot ? (t.Length > 0 ? "°" : "") : "cm", !second, t.Length > 0);
+        if (rd.B.Length > 0) Field(b, ed.Tool == PlanTool.Hole ? "cm" : "", second, true);
+    }
+
+    // ================================================================= mausi
+
+    bool Shift => (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+    bool Ctrl => (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e) { ZoomAt(e.GetPosition(this), Math.Pow(1.18, e.Delta / 120.0)); Track(); e.Handled = true; }
+    protected override void OnMouseEnter(MouseEventArgs e) { _inside = true; InvalidateVisual(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { _inside = false; _hover = _noteHover = null; InvalidateVisual(); }
+
+    void Track() { if (Ed is not null && !NotesMode && (Ed.Busy || Ed.Tool != PlanTool.Select)) Ed.Move(ToModel(_mouse), Tol, Shift, Ctrl); }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        Focus();
+        var p = _mouse = e.GetPosition(this);
+        _down = p; _panAtDown = _pan; _moved = false; _rightPan = e.ChangedButton == MouseButton.Right;
+        e.Handled = true;
+        if (e.ChangedButton == MouseButton.Middle && e.ClickCount == 2) { Fit(); return; }
+        if (e.ChangedButton is MouseButton.Middle or MouseButton.Right) { _mode = Drag.Pan; CaptureMouse(); return; }
+        if (e.ChangedButton != MouseButton.Left || Ed is not { } ed) return;
+        var q = ToModel(p);
+        if (NotesMode)
+        {
+            Note = _pick.At(ToPaper(p), 4 / _zoom); _noteDrag = default; NotePicked?.Invoke();
+            _mode = Note is null ? Drag.Pan : Drag.Note; CaptureMouse(); InvalidateVisual(); return;
+        }
+        if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.One is { } o && ed.Lv.At(q, Tol * 0.4).Any(x => x.Id == o.Id)) { _mode = Drag.None; Opened?.Invoke(o); return; }
+        bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && ed.One is { } s && ed.GripsOf(s).Any(g => (g.At - q).Len <= Tol);
+        if (ed.Tool == PlanTool.Select && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
+        ed.Click(q, Tol, Shift, Ctrl);
+        _mode = ed.Busy ? Drag.Press : Drag.None;   // edhe zvarritja punon: lëshimi është pika e dytë
+        if (_mode == Drag.Press) CaptureMouse();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        var p = _mouse = e.GetPosition(this); _inside = true;
+        if (!_moved && (p - _down).Length > 5) _moved = _mode != Drag.None;
+        switch (_mode)
+        {
+            case Drag.Pan: if (_moved) { _pan = _panAtDown + (p - _down); RequestRender(); InvalidateVisual(); } return;
+            case Drag.Window: InvalidateVisual(); return;
+            case Drag.Note:
+            {
+                var d = (p - _down) / _zoom; var v = new P2(Math.Round(d.X * 2) / 2, Math.Round(-d.Y * 2) / 2);
+                if (Shift) v = Math.Abs(v.X) > Math.Abs(v.Y) ? new P2(v.X, 0) : new P2(0, v.Y);
+                _noteDrag = Note is not null && _pick.DimNormal(Note) is { } n ? n * v.Dot(n) : v;
+                InvalidateVisual(); return;
+            }
+        }
+        if (Ed is not { } ed) return;
+        if (NotesMode)
+        {
+            var n = _pick.At(ToPaper(p), 4 / _zoom);
+            if (n != _noteHover) { _noteHover = n; Cursor = n is null ? null : Cursors.SizeAll; InvalidateVisual(); }
+        }
+        else
+        {
+            Cursor = ed.Tool == PlanTool.Select && !ed.Busy ? null : Cursors.Cross;
+            if (ed.Busy || ed.Tool != PlanTool.Select) { ed.Move(ToModel(p), Tol, Shift, Ctrl); if (!ed.Busy) SetHover(ed, p); else _hover = null; }
+            else SetHover(ed, p);
+        }
+        Moved?.Invoke();
+    }
+
+    void SetHover(PlanEditor ed, Point p)
+    {
+        var h = ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate ? ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault()?.Id : null;
+        if (h != _hover) { _hover = h; InvalidateVisual(); }
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        var p = _mouse = e.GetPosition(this); var mode = _mode; _mode = Drag.None;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        e.Handled = true;
+        if (Ed is not { } ed) return;
+        switch (mode)
+        {
+            case Drag.Pan:
+                if (_moved || !_rightPan || e.ChangedButton != MouseButton.Right) break;
+                if (NotesMode) { Note = _pick.At(ToPaper(p), 4 / _zoom); NotePicked?.Invoke(); MenuAsked?.Invoke(null); break; }
+                // e djathta gjatë një veprimi: soleta mbyllet, të tjerat anulohen
+                if (ed.Busy) { if (!(ed.Tool == PlanTool.Slab && ed.Points.Count > 2 && ed.Key("Enter"))) ed.Key("Escape"); break; }
+                if (ed.Tool != PlanTool.Select) { ed.SetTool(PlanTool.Select); break; }
+                var under = ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault();
+                if (under is not null && !ed.Sel.Contains(under.Id)) ed.Select(new[] { under.Id });
+                MenuAsked?.Invoke(under);
+                break;
+            case Drag.Window:
+                if (_moved) ed.Window(ToModel(_down), ToModel(p), Shift); else ed.Click(ToModel(p), Tol, Shift, Ctrl);
+                break;
+            case Drag.Press:
+                if (_moved && ed.Busy && ed.Tool != PlanTool.Slab) ed.Click(ToModel(p), Tol, Shift, Ctrl);
+                break;
+            case Drag.Note:
+                if (_moved && Note is not null && _noteDrag.Len >= 0.5) NoteMoved?.Invoke(Note, _noteDrag);
+                break;
+        }
+        InvalidateVisual();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e) { if (_mode != Drag.None && Mouse.LeftButton == MouseButtonState.Released && Mouse.RightButton == MouseButtonState.Released && Mouse.MiddleButton == MouseButtonState.Released) { _mode = Drag.None; InvalidateVisual(); } }
+}

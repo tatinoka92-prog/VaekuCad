@@ -69,10 +69,10 @@ sealed class MainWindow : Window
         Session.RulesChanged += () => Dispatcher.BeginInvoke(() => { if (!_busy && !_closing) ShowProject(); });
         Closing += (_, e) =>
         {
-            // dritarja e armimit pyet vetë për ndryshimet e paruajtura; pastaj mbyllet edhe ballina
-            if (_closing || ComponentWindow.Current is null) return;
+            // dritaret e armimit pyesin vetë për ndryshimet e paruajtura; pastaj mbyllet edhe ballina
+            if (_closing || !Shell.AnyOpen) return;
             e.Cancel = true;
-            ComponentWindow.CloseThen(() => { _closing = true; Close(); });
+            Shell.CloseThen(() => { _closing = true; Close(); });
         };
         AllowDrop = true;
         Drop += (_, e) =>
@@ -251,11 +251,11 @@ sealed class MainWindow : Window
         body.Children.Add(head);
 
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-4, 0, 0, 0) };
-        string? comp = k == SheetKinds.Columns ? Components.Columns : k == SheetKinds.Walls ? Components.Walls : null;
+        string? comp = k == SheetKinds.Columns ? Components.Columns : k == SheetKinds.Walls ? Components.Walls : k == SheetKinds.Plans ? Components.Plan : null;
         if (comp is not null)
         {
-            var open = Ui.Flat("Hap armimin", outlineRed: true);
-            open.Click += (_, _) => ComponentWindow.Show(comp);
+            var open = Ui.Flat(comp == Components.Plan ? "Hap planin" : "Hap armimin", outlineRed: true);
+            open.Click += (_, _) => Shell.Open(comp);
             btns.Children.Add(open);
         }
         var exp = Ui.Flat("Eksporto  ▾");
@@ -355,7 +355,7 @@ sealed class MainWindow : Window
     }
 
     /// <summary>Hap projektin në sfond (dritarja e armimit mbyllet më parë, me pyetjen e ruajtjes).</summary>
-    public void Open(string? revit, string? midas) => ComponentWindow.CloseThen(async () => await OpenCore(revit, midas));
+    public void Open(string? revit, string? midas) => Shell.CloseThen(async () => await OpenCore(revit, midas));
 
     async Task<bool> OpenCore(string? revit, string? midas)
     {
@@ -371,7 +371,7 @@ sealed class MainWindow : Window
         return ok;
     }
 
-    public void OpenDemo(string kind) => ComponentWindow.CloseThen(async () => await DemoCore(kind));
+    public void OpenDemo(string kind) => Shell.CloseThen(async () => await DemoCore(kind));
 
     internal async Task<bool> DemoCore(string kind)
     {
@@ -390,7 +390,7 @@ sealed class MainWindow : Window
     /// Modeli nga MIDAS-i i hapur (API) → Dokumentet\VAEKU\MIDAS\raw, si VKMIDAS. Çelësi gjendet vetë ose zgjidhet një herë skedari i
     /// tij; vlera nuk shfaqet dhe nuk ruhet.
     /// </summary>
-    void FromMidas() => ComponentWindow.CloseThen(async () =>
+    void FromMidas() => Shell.CloseThen(async () =>
     {
         var set = VkSettings.Load();
         var env = VkSettings.FindKey(set.MidasEnv, new List<string>());

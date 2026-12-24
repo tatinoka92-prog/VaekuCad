@@ -15,7 +15,13 @@ namespace Vk.Ui;
 /// </summary>
 static class Session
 {
-    public static VkProject? Project;
+    static VkProject? _project;
+    /// <summary>Projekti i armuar. Kush e vendos nga jashtë (hapja, demo, MIDAS) jep modelin burim: <see cref="Prepare"/> e armon një kopje.</summary>
+    public static VkProject? Project { get => _project; set => _project = Source = value; }
+    /// <summary>Modeli siç erdhi nga Revit/MIDAS, para ndryshimeve të planit dhe para armimit.</summary>
+    public static VkProject? Source { get; private set; }
+    /// <summary>Ndryshimet e planit të strukturave (vk_plani.json), të zbatuara te <see cref="Project"/>.</summary>
+    public static PlanFile Plan = new();
     public static string? RevitJson, MidasRaw, Folder;
     public static Urim Rules = Urim.Default;
     public static ManualFile Manual = new();
@@ -35,6 +41,7 @@ static class Session
     public static string StudioRulesPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VAEKU", RuleStore.FileName);
     /// <summary>U hap një projekt ose ndryshuan rregullat, dhe projekti u armua (thirret në fillin që e bëri).</summary>
     public static event Action? RulesChanged;
+    public static string? PlanPath => Folder is null ? null : Path.Combine(Folder, PlanFile.FileName);
     public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
 
     /// <summary>Ngarkon projektin nga Revit (vk_cad.json) dhe/ose MIDAS (dosja raw) dhe e përgatit.</summary>
@@ -69,7 +76,9 @@ static class Session
             Manual = ManualFile.Load(ManualPath);
             SheetOpt = LoadSheetOpt();
             if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
-            Pipeline.Detail(Project!, Rules, Log, Manual);
+            Plan = LoadPlan();
+            _project = PlanSession.Geometry(Source!, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
+            Pipeline.Detail(_project, Rules, Log, Manual);
             Checks = Pipeline.Check(Project!, Rules, Log);
         }
         RulesChanged?.Invoke();
@@ -99,6 +108,45 @@ static class Session
                 Checks = Pipeline.Check(Project, Rules, Log);
                 throw;
             }
+        }
+        RulesChanged?.Invoke();
+    }
+
+    /// <summary>Ndryshimet e planit nga skedari. Një skedar i prishur ruhet mënjanë (nuk mbishkruhet) dhe projekti hapet pa to.</summary>
+    static PlanFile LoadPlan()
+    {
+        try { return PlanFile.Load(PlanPath); }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            string keep = PlanPath + ".prishur";
+            try { File.Copy(PlanPath!, keep, true); } catch (IOException) { }
+            Log.Add($"KUJDES: {PlanFile.FileName} nuk u lexua ({ex.Message}); kopja te {keep}. Projekti u hap pa ndryshimet e planit.");
+            return new PlanFile();
+        }
+    }
+
+    /// <summary>
+    /// Ruan ndryshimet e planit dhe shënimet dhe i zbaton te projekti: riarmohet, rikontrollohet dhe dritaret e tjera e marrin modelin e
+    /// ri. <paramref name="ready"/> = projekti i ndërtuar tashmë në sfond për të njëjtat ndryshime (përndryshe ndërtohet këtu).
+    /// </summary>
+    public static void ApplyPlan(PlanFile plan, PlanNotes notes, ManualFile manual, (VkProject P, List<ElementCheck> Checks)? ready = null)
+    {
+        lock (Gate)
+        {
+            if (Source is null) throw new InvalidOperationException("Asnjë projekt i hapur.");
+            bool geo = JsonSerializer.Serialize(plan, VkJson.Options) != JsonSerializer.Serialize(Plan, VkJson.Options) || !ReferenceEquals(manual, Manual);
+            if (geo)
+            {
+                var log = new List<string>();
+                var built = ready;
+                if (built is null) { var b = PlanSession.Build(Source, plan, Rules, manual); built = (b.P, b.Checks); log = b.Log; }
+                // skedarët para gjendjes: kur ruajtja dështon, projekti mbetet siç ishte
+                if (PlanPath is { } pp) plan.Save(pp);
+                if (!ReferenceEquals(manual, Manual) && ManualPath is { } mp) manual.Save(mp);
+                Plan = plan.Clone(); Manual = manual; _project = built.Value.P; Checks = built.Value.Checks; Log.AddRange(log);
+            }
+            SheetOpt.Plan = notes.Empty ? null : notes.Clone();
+            SaveSheetOpt();
         }
         RulesChanged?.Invoke();
     }

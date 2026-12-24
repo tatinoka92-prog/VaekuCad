@@ -18,6 +18,13 @@ public sealed class Rebar3DView : Border
     readonly Viewport3D _vp = new() { ClipToBounds = true };
     readonly PerspectiveCamera _cam = new() { FieldOfView = 40, NearPlaneDistance = 0.05, FarPlaneDistance = 2000 };
     readonly ModelVisual3D _content = new();
+    /// <summary>Copat e modelit për klikimin: rrjeta → (kulmi i parë, elementi), në rritje. Null = 3D pa zgjedhje.</summary>
+    public IReadOnlyDictionary<MeshGeometry3D, List<(int First, string Id)>>? Parts { get; set; }
+    /// <summary>Klikim pa lëvizje mbi një element (id, ose null në bosh); true = butoni i djathtë.</summary>
+    public event Action<string?, bool>? Picked;
+    public string EmptyText { get => _empty.Text; set => _empty.Text = value; }
+    bool _movedNow;
+
     readonly TextBlock _empty = new() { Text = "3D: zgjidh një element me armim.", Foreground = Brushes.DimGray, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     Point3D _target;
     bool _whole;         // gjithë elementi, jo vetëm kati i hapur në panel
@@ -43,20 +50,25 @@ public sealed class Rebar3DView : Border
         MouseDown += (_, e) =>
         {
             Focus();
-            _last = e.GetPosition(this);
+            _last = e.GetPosition(this); _movedNow = false;
             if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2) { _whole = _auto && !_whole; Fit(); return; }
             _rot = e.ChangedButton == MouseButton.Left;
             _pan = e.ChangedButton is MouseButton.Right or MouseButton.Middle;
             CaptureMouse();
         };
-        MouseUp += (_, _) => { _rot = _pan = false; ReleaseMouseCapture(); };
+        MouseUp += (_, e) =>
+        {
+            bool click = !_movedNow && (_rot || _pan);
+            _rot = _pan = false; ReleaseMouseCapture();
+            if (click && Parts is not null && (e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Right)) Picked?.Invoke(IdAt(e.GetPosition(_vp)), e.ChangedButton == MouseButton.Right);
+        };
         MouseMove += (_, e) =>
         {
             if (!_rot && !_pan) return;
             var p = e.GetPosition(this);
             var d = p - _last; _last = p;
             if (d.LengthSquared < 0.5) return;   // kapja e mausit jep një lëvizje zero: klikimi dyfish do ta humbte pamjen
-            _auto = false;
+            _auto = false; _movedNow = true;
             if (_rot) { _yaw -= d.X * 0.4; _pitch = Math.Clamp(_pitch + d.Y * 0.4, -85, 85); }
             else
             {
@@ -69,6 +81,21 @@ public sealed class Rebar3DView : Border
         SizeChanged += (_, _) => { if (_auto) Fit(); };
         MouseWheel += (_, e) => { _auto = false; _dist = Math.Clamp(_dist * (e.Delta > 0 ? 0.85 : 1.18), 0.3, 500); Update(); };
         Focusable = true;
+    }
+
+    /// <summary>Elementi i parë nën pikë (vijat e brinjëve kalohen).</summary>
+    string? IdAt(Point p)
+    {
+        string? id = null;
+        VisualTreeHelper.HitTest(_vp, null, r =>
+        {
+            if (r is not RayMeshGeometry3DHitTestResult { MeshHit: { } m } h || Parts is null || !Parts.TryGetValue(m, out var parts) || parts.Count == 0) return HitTestResultBehavior.Continue;
+            int lo = 0, hi = parts.Count - 1;
+            while (lo < hi) { int k = (lo + hi + 1) / 2; if (parts[k].First <= h.VertexIndex1) lo = k; else hi = k - 1; }
+            id = parts[lo].Id;
+            return HitTestResultBehavior.Stop;
+        }, new PointHitTestParameters(p));
+        return id;
     }
 
     Box3D _bounds = Box3D.Empty, _focus = Box3D.Empty;
