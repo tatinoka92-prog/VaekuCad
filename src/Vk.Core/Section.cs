@@ -449,6 +449,36 @@ public static class Geo
         return c;
     }
 
+    /// <summary>
+    /// Qelizat (nga <paramref name="o"/>, hapi <paramref name="g"/>) me qendër brenda poligonit marrin vlerën <paramref name="value"/>. Rezultati
+    /// është i njëjtë me <see cref="Inside(IReadOnlyList{P2}, P2)"/> për çdo qelizë, por rreshti pritet vetëm një herë me çdo brinjë.
+    /// </summary>
+    public static void Raster(bool[,] cell, P2 o, double g, IReadOnlyList<P2> poly, bool value)
+    {
+        int nx = cell.GetLength(0), ny = cell.GetLength(1); if (poly.Count < 3) return;
+        var bb = BoundsOf(poly); var xs = new List<double>();
+        int j0 = Math.Max(0, (int)Math.Floor((bb.MinY - o.Y) / g) - 1), j1 = Math.Min(ny - 1, (int)Math.Ceiling((bb.MaxY - o.Y) / g) + 1);
+        for (int j = j0; j <= j1; j++)
+        {
+            double y = o.Y + (j + 0.5) * g; xs.Clear();
+            for (int i = 0, k = poly.Count - 1; i < poly.Count; k = i++)
+            {
+                var a = poly[i]; var b = poly[k];
+                if ((a.Y > y) != (b.Y > y)) xs.Add((b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X);
+            }
+            if (xs.Count == 0) continue;
+            xs.Sort();
+            int i0 = Math.Max(0, (int)Math.Floor((xs[0] - o.X) / g) - 1), n = 0;
+            for (int i = i0; i < nx; i++)
+            {
+                double x = o.X + (i + 0.5) * g;
+                while (n < xs.Count && !(x < xs[n])) n++;
+                if (n == xs.Count) break;
+                if ((xs.Count - n) % 2 == 1) cell[i, j] = value;
+            }
+        }
+    }
+
     public static double DistToSeg(P2 p, P2 a, P2 b)
     {
         var ab = b - a; double l2 = ab.Dot(ab);

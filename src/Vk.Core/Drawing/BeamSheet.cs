@@ -54,6 +54,34 @@ public static class BeamSheet
     sealed record Item(BeamGroup G, List<Seg> Rows, Seg Part);
 
     /// <summary>
+    /// Vizatimet e çdo trari, të mbajtura gjatë ndërtimit të fletëve: fleta mbushet duke provuar trarët një nga një, dhe pa këtë çdo provë
+    /// i vizatonte nga e para edhe trarët që janë tashmë në fletë. Vizatimi varet nga trau, numri i prerjes së parë dhe shkallët.
+    /// </summary>
+    sealed class Memo
+    {
+        readonly Dictionary<BeamGroup, List<CutAt>> _cuts = new(ReferenceEqualityComparer.Instance);
+        readonly Dictionary<(object It, int Off, int Es, int Ss), (List<Drawing> Rows, List<Drawing> Secs, int N)> _of = new();
+        readonly Dictionary<(object It, int Ss, bool Mark), List<Drawing>> _sk = new();
+        readonly Dictionary<(object It, SheetFormat F), List<Drawing>> _tabs = new();
+
+        public (List<Drawing> Rows, List<Drawing> Secs, int N) Of(VkProject p, Item it, int off, int es, int ss, Urim r)
+        {
+            if (_of.TryGetValue((it, off, es, ss), out var v)) return v;
+            if (!_cuts.TryGetValue(it.G, out var cuts)) _cuts[it.G] = cuts = Cuts(p, it.G, r);
+            // prerjet e kësaj pjese, numëruar në vazhdim të trarëve të mëparshëm të fletës
+            var nos = cuts.Where(c => it.Part.HasSpan(c.Span)).Select(c => c.No).Distinct().OrderBy(x => x).ToList();
+            int CutNo(int no) => off + nos.IndexOf(no) + 1;
+            string title = $"ARMIMI I TRAUT {it.G.Mark} ({it.G.Where})" + (it.Part.Of > 1 ? $" – PJESA {it.Part.No}/{it.Part.Of}" : "");
+            var rows = it.Rows.Select((s, k) => Elevation(p, it.G, s, es, r, CutNo, k == 0 ? title : null, cuts)).ToList();
+            return _of[(it, off, es, ss)] = (rows, Sections(p, it.G, it.Part, r, CutNo, ss, cuts), nos.Count);
+        }
+
+        public List<Drawing> Sketches(Item it, int ss, bool mark, Urim r) => _sk.TryGetValue((it, ss, mark), out var v) ? v : _sk[(it, ss, mark)] = StirrupSketches(it.G, it.Part, r, mark, ss);
+
+        public List<Drawing> Tables(Item it, SheetFormat f) => _tabs.TryGetValue((it, f), out var v) ? v : _tabs[(it, f)] = BeamSheet.Tables(it.G, it.Part, f);
+    }
+
+    /// <summary>
     /// Fletët e të gjitha grupeve të trarëve (Urimi, si Objekti D K.30/K.31): pamjet majtas, rresht pas rreshti
     /// (≤ <see cref="Urim.BeamRowSpans"/> hapësira për rresht, pjesa tjetër poshtë); prerjet dhe specifikimi i stafave në mes;
     /// tabelat djathtas; vendndodhja në fund. Trau i parë i fletës zgjedh formatin më të vogël horizontal ku nxë; trarët pasues
@@ -70,7 +98,7 @@ public static class BeamSheet
         const string plantedNote = "Kolonat / muret mbi tra: ankerat zbresin deri te hekuri poshtë i traut, me këmbë brenda stafave (lbd); nën to stafa të dendura " +
                                    "në gjatësinë e tyre + 2h nga secila anë dhe pa mbivendosje të shufrave kryesore (EC2 8.4; EC8 5.4.3.1.2(2); EC8 4.2.3.3 parregullsi në lartësi).";
         var fmts = Formats.HOR.Where(f => f.W <= MaxFormat(r).W + 1 && f.W >= Math.Min(MinFormat(r).W, MaxFormat(r).W) - 1).ToArray();
-        var sheets = new List<Sheet>();
+        var sheets = new List<Sheet>(); var memo = new Memo();
         void Add(Sheet sh, IEnumerable<Item> its, bool split = false)
         {
             sh.Code = nextCode();
@@ -84,7 +112,7 @@ public static class BeamSheet
             sheets.Add(sh);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
-        var items = groups.Select(g => new Item(g, Rows(g.Rep, r.BeamRowSpans), Seg.Whole(g.Rep))).ToList();
+        var items = groups.Select(g => new Item(g, Rows(g.Rep, r.BeamRowSpans, opt.CutsFor(g.Mark)), Seg.Whole(g.Rep))).ToList();
         int i = 0;
         while (i < items.Count)
         {
@@ -92,17 +120,17 @@ public static class BeamSheet
             if (pk.Any)
             {
                 // zgjedhja me dorë: trau në fletën e vet, me formatin dhe shkallët e dhëna
-                var own = Make(p, lines, new() { items[i] }, r, pk.Format is { } ff ? new[] { ff } : fmts, pk);
+                var own = Make(p, lines, new() { items[i] }, r, pk.Format is { } ff ? new[] { ff } : fmts, memo, pk);
                 if (own.Warnings.Count > 0) own.Warnings.Insert(0, $"Zgjedhja me dorë ({pk.Text}) nuk e nxë përmbajtjen – zgjidh një format më të madh, shkallë më të vogël ose Auto.");
                 Add(own, new[] { items[i] });
                 i++;
                 continue;
             }
-            var sh = Make(p, lines, new() { items[i] }, r, fmts);
+            var sh = Make(p, lines, new() { items[i] }, r, fmts, memo);
             if (sh.Warnings.Count > 0)
             {
                 // shumë i gjatë: rreshtat ndahen në fletë pasuese
-                foreach (var part in SplitSheets(p, lines, items[i], r, fmts)) Add(Make(p, lines, new() { part }, r, fmts), new[] { part }, true);
+                foreach (var part in SplitSheets(p, lines, items[i], r, fmts, memo)) Add(Make(p, lines, new() { part }, r, fmts, memo), new[] { part }, true);
                 i++;
                 continue;
             }
@@ -117,7 +145,7 @@ public static class BeamSheet
                 {
                     var it = items[j];
                     if (on.Contains(it) || tried.Contains(it) || opt.For("K-B", it.G.Mark).Any || pass == 1 && LevelKey(it.G) != lv) continue;
-                    var sh2 = Make(p, lines, on.Append(it).ToList(), r, new[] { sh.Format });
+                    var sh2 = Make(p, lines, on.Append(it).ToList(), r, new[] { sh.Format }, memo);
                     if (sh2.Warnings.Count > 0) { miss++; tried.Add(it); continue; }
                     sh = sh2; on.Add(it);
                 }
@@ -148,9 +176,17 @@ public static class BeamSheet
     /// Rreshtat e pamjes: ≤ <paramref name="n"/> hapësira për rresht (Urimi: "maksimumi 2 akse, pjesa tjetër poshtë"), të ndarë te
     /// akset; konsolat nuk numërohen, rrinë në rreshtin e hapësirës fqinje.
     /// </summary>
-    internal static List<Seg> Rows(BeamLine ln, int n)
+    internal static List<Seg> Rows(BeamLine ln, int n, IReadOnlyList<double>? cuts = null)
     {
         n = Math.Max(1, n);
+        if (cuts is not null)
+        {
+            // prerjet me dorë: secila te aksi më i afërt (modeli mund të ketë ndryshuar pak); ajo që nuk ka më aks pranë lihet
+            var at = Joints(ln); var use = new SortedSet<double>();
+            foreach (var c in cuts) if (at.Count > 0 && at.MinBy(s => Math.Abs(s - c)) is var j && Math.Abs(j - c) <= CutTol) use.Add(j);
+            var e = use.Prepend(ln.S0).Append(ln.S1).ToList();
+            return Enumerable.Range(0, e.Count - 1).Select(k => new Seg(e[k], e[k + 1], k + 1, e.Count - 1)).ToList();
+        }
         var groups = new List<List<BeamSpan>> { new() };
         int full = 0;
         // thyerja pa mbështetje nuk është aks: hapësira aks–aks numërohet një herë dhe rreshti nuk ndahet te thyerja
@@ -170,15 +206,20 @@ public static class BeamSheet
         return res;
     }
 
+    const double CutTol = 500;
+
+    /// <summary>Akset ku pamja e traut mund të pritet: mbështetjet e brendshme (thyerja pa mbështetje nuk është aks).</summary>
+    internal static List<double> Joints(BeamLine ln) => ln.Spans.Skip(1).Where(sp => sp.Left is not { Kind: SupportKind.Knee }).Select(sp => sp.S0).ToList();
+
     /// <summary>
     /// Trau që nuk nxë as në formatin më të madh: rreshtat ndahen në fletë pasuese. Numri i fletëve nga mbushja sa më e madhe;
     /// pastaj rreshtat ndahen sa më njëlloj (p.sh. 3 + 3, jo 4 + 2), që çdo fletë të dalë e mbushur.
     /// </summary>
-    static List<Item> SplitSheets(VkProject p, List<BeamLine> all, Item it, Urim r, SheetFormat[] fmts)
+    static List<Item> SplitSheets(VkProject p, List<BeamLine> all, Item it, Urim r, SheetFormat[] fmts, Memo memo)
     {
         var big = new[] { fmts[^1] };
         int n = it.Rows.Count;
-        bool Fits(int a, int b) => Make(p, all, new() { Part(it, a, b, a == 0 ? 1 : 2, 3) }, r, big).Warnings.Count == 0;
+        bool Fits(int a, int b) => Make(p, all, new() { Part(it, a, b, a == 0 ? 1 : 2, 3) }, r, big, memo).Warnings.Count == 0;
         var greedy = new List<(int A, int B)>();
         int a0 = 0;
         while (a0 < n)
@@ -212,26 +253,22 @@ public static class BeamSheet
     /// (numëruar në vazhdim për gjithë fletën) dhe specifikimi i stafave; djathtas tabelat, vendndodhja në cepin poshtë djathtas.
     /// Formati më i vogël nga <paramref name="fmts"/> ku nxë gjithçka.
     /// </summary>
-    static Sheet Make(VkProject p, List<BeamLine> all, List<Item> items, Urim r, SheetFormat[] fmts, SheetPick? pk = null)
+    static Sheet Make(VkProject p, List<BeamLine> all, List<Item> items, Urim r, SheetFormat[] fmts, Memo memo, SheetPick? pk = null)
     {
         int es = pk?.View ?? 50, ss = pk?.Section ?? SecScale;
         var left = new List<(Drawing D, bool NewBeam)>();
         var secs = new List<Drawing>();
         var sk = new List<Drawing>();
         int off = 0;
+        var rowOf = new Dictionary<Drawing, (Item It, Seg Row)>(ReferenceEqualityComparer.Instance);
         foreach (var it in items)
         {
-            var ln = it.G.Rep;
-            // prerjet e kësaj pjese, numëruar në vazhdim të trarëve të mëparshëm të fletës
-            var nos = Cuts(p, it.G, r).Where(c => it.Part.HasSpan(c.Span)).Select(c => c.No).Distinct().OrderBy(v => v).ToList();
-            int o = off;
-            int CutNo(int no) => o + nos.IndexOf(no) + 1;
-            string title = $"ARMIMI I TRAUT {it.G.Mark} ({it.G.Where})" + (it.Part.Of > 1 ? $" – PJESA {it.Part.No}/{it.Part.Of}" : "");
-            for (int k = 0; k < it.Rows.Count; k++)
-                left.Add((Elevation(p, it.G, it.Rows[k], es, r, CutNo, k == 0 ? title : null), k == 0));
-            secs.AddRange(Sections(p, it.G, it.Part, r, CutNo, ss));
-            sk.AddRange(StirrupSketches(it.G, it.Part, r, items.Count > 1, ss));
-            off += nos.Count;
+            var one = memo.Of(p, it, off, es, ss, r);
+            for (int q = 0; q < one.Rows.Count; q++) rowOf[one.Rows[q]] = (it, it.Rows[q]);
+            left.AddRange(one.Rows.Select((d, k) => (d, k == 0)));
+            secs.AddRange(one.Secs);
+            sk.AddRange(memo.Sketches(it, ss, items.Count > 1, r));
+            off += one.N;
         }
         double secW = secs.Count > 0 ? secs.Max(s => s.Extents.W) : 0;
         double skW = sk.Count > 0 ? sk.Max(s => s.Extents.W) : 0;
@@ -254,7 +291,7 @@ public static class BeamSheet
             var a = f.Area;
             string? why = null;
             // ---- djathtas: tabelat në kolona nga e djathta, njëra nën tjetrën; vendndodhja gjithmonë në cepin poshtë djathtas
-            var tabs = items.SelectMany(t => Tables(t.G, t.Part, f)).ToList();
+            var tabs = items.SelectMany(t => memo.Tables(t, f)).ToList();
             var key = KeyPlan(p, all, items.Select(t => (t.G, t.Part.S0, t.Part.S1)).ToList(), Math.Max(tabs.Max(b => b.Extents.W), 100), 90);
             var ke = key.Extents;
             double colH = a.H - ke.H - Gap;
@@ -288,7 +325,7 @@ public static class BeamSheet
             if (midH > a.H + 0.5) why ??= "prerjet nuk nxënë në lartësi";
             if (leftH > a.H + 0.5) why ??= "pamja e trarit nuk nxë në lartësi";
 
-            var content = new Drawing { Blocks = true };
+            var content = new Drawing { Blocks = true }; var rowsAt = new List<BeamRow>();
             // majtas: rreshtat nga lart
             double xc = a.MinX;
             foreach (var c in vc)
@@ -301,6 +338,8 @@ public static class BeamSheet
                     {
                         var e = d.Extents;
                         content.Add(d, new P2(xc + x0, y - e.MaxY));
+                        var (it, row) = rowOf[d];
+                        rowsAt.Add(new BeamRow(d.Name, it.G.Mark, row.No, row.Of, xc + x0, y - e.H, y, Joints(it.G.Rep).Where(s => s > row.S0 + 1 && s < row.S1 - 1).ToList(), row.S0, es));
                         y -= e.H + RowGap;
                     }
                     y -= BeamGap - RowGap;
@@ -336,6 +375,7 @@ public static class BeamSheet
                 Title = items.Count == 1 ? $"ARMIMI I TRAUT {marks}" + (p0.Of > 1 ? $" – PJESA {p0.No}/{p0.Of}" : "") : $"ARMIMI I TRARËVE {marks}",
                 Scales = $"1:{es}, 1:{ss}",
             };
+            sh.Rows.AddRange(rowsAt);
             if (why is not null) sh.Warnings.Add($"{f.Name} 1:{es}: {why}");
             best = sh;
             if (why is null) return sh;
@@ -487,7 +527,7 @@ public static class BeamSheet
     /// Pamja e trarit: akset, kolonat e prera, trau me stafat si viza dhe shufrat në vendin e tyre, emërtimet e hapësirave,
     /// shenjat e prerjeve, zinxhiri i zonave të stafave me krehrin, copat sipër dhe poshtë shkallë-shkallë, zinxhiri i akseve.
     /// </summary>
-    static Drawing Elevation(VkProject p, BeamGroup g, Seg seg, int es, Urim r, Func<int, int> cutNo, string? title)
+    static Drawing Elevation(VkProject p, BeamGroup g, Seg seg, int es, Urim r, Func<int, int> cutNo, string? title, List<CutAt> cuts)
     {
         var ln = g.Rep;
         double k = 1.0 / es;
@@ -610,7 +650,7 @@ public static class BeamSheet
                 d.Add(new PLine(cl.Select(c => new P2(X(c.S), Y(c.Z))).ToList(), false, pc.Part == BeamPart.Side ? Layers.BarThin : Layers.Bar));
 
         // ---- emërtimet e hapësirave "T1-1 30x50" mbi tra, larg shenjave të prerjeve
-        var cutsHere = Cuts(p, g, r).Where(c => seg.HasSpan(c.Span)).ToList();
+        var cutsHere = cuts.Where(c => seg.HasSpan(c.Span)).ToList();
         // numri i prerjes djathtas vijës; majtas kur djathtas e zë kolona ose muri mbi tra
         bool NoLeft(CutAt c)
         {
@@ -1210,11 +1250,11 @@ public static class BeamSheet
     }
 
     /// <summary>Prerjet e grupit (1:20), secila me titullin "PRERJA n-n" (pa kornizë).</summary>
-    static List<Drawing> Sections(VkProject p, BeamGroup g, Seg seg, Urim r, Func<int, int> cutNo, int ss = SecScale)
+    static List<Drawing> Sections(VkProject p, BeamGroup g, Seg seg, Urim r, Func<int, int> cutNo, int ss, List<CutAt> cuts)
     {
         var ln = g.Rep;
         var res = new List<Drawing>();
-        foreach (var q in Cuts(p, g, r).Where(c => seg.HasSpan(c.Span)).GroupBy(c => c.No).OrderBy(q => q.Key))
+        foreach (var q in cuts.Where(c => seg.HasSpan(c.Span)).GroupBy(c => c.No).OrderBy(q => q.Key))
             res.Add(Section(ln, q.First(), q.ToList(), r, cutNo(q.Key)));
         return res;
     }

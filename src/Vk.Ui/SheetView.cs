@@ -276,6 +276,9 @@ public sealed class SheetScene
 /// </summary>
 public sealed class SheetView : FrameworkElement
 {
+    /// <summary>Një vend ku pamja mund të pritet: x e vijës dhe kufijtë e rreshtit (mm letre).</summary>
+    public sealed record CutLine(string Block, string Mark, double S, double X, double X0, double X1, double Y0, double Y1);
+
     SheetScene? _scene;
     double _zoom = 1;          // px për mm
     Point _pan;                // pika (0,0) e fletës në ekran
@@ -308,7 +311,25 @@ public sealed class SheetView : FrameworkElement
     public event Action? SelectionChanged;
     /// <summary>Ctrl+Z mbi fletën.</summary>
     public event Action? UndoAsked;
+    /// <summary>U klikua një vijë prerjeje (mënyra "Prit").</summary>
+    public event Action<CutLine>? CutPicked;
+    /// <summary>Mënyra "Prit" mbaroi pa prerje (Esc ose butoni i djathtë).</summary>
+    public event Action? CutEnded;
     public bool AllowMove { get; set; } = true;
+
+    /// <summary>
+    /// Vijat ku mund të pritet pamja (mm letre). Kur ka, miu tregon vijën më të afërt të rreshtit dhe klikimi e pret; Esc del.
+    /// </summary>
+    public IReadOnlyList<CutLine>? CutLines { get => _cuts; set { _cuts = value; _cutAt = null; _hover = null; Cursor = value is null ? Cursors.Arrow : Cursors.Cross; InvalidateVisual(); } }
+    IReadOnlyList<CutLine>? _cuts;
+    CutLine? _cutAt;
+    CutLine? CutNear(Point p)
+    {
+        if (_cuts is null || _cuts.Count == 0) return null;
+        var q = ToSheet(p);
+        var row = _cuts.Where(c => q.Y >= c.Y0 - 3 && q.Y <= c.Y1 + 3 && q.X >= c.X0 - 5 && q.X <= c.X1 + 5).ToList();
+        return row.Count == 0 ? null : row.MinBy(c => Math.Abs(c.X - q.X));
+    }
     /// <summary>Blloqet e zgjedhura, sipas radhës.</summary>
     public IReadOnlyList<string> Selected => _sel;
     public SheetScene? Scene => _scene;
@@ -340,6 +361,7 @@ public sealed class SheetView : FrameworkElement
     {
         bool same = _scene is not null && scene is not null && Math.Abs(_scene.W - scene.W) < 0.1 && Math.Abs(_scene.H - scene.H) < 0.1;
         _scene = scene;
+        if (_cuts is not null) { CutLines = null; CutEnded?.Invoke(); }
         _drag = new Vector();
         _bmp = null;
         _hover = null;
@@ -524,6 +546,13 @@ public sealed class SheetView : FrameworkElement
         if (_hover is not null && !IsSel(_hover)) Frame(_hover, Color.FromArgb(140, 30, 110, 200), 1, true);
         // te grupi, i pari (baza e rreshtimit) del portokalli
         for (int i = _sel.Count - 1; i >= 0; i--) Frame(_sel[i], i == 0 && _sel.Count > 1 ? BaseOrange : SelBlue, 2, false);
+        if (_cuts is not null)
+            foreach (var c in _cuts)
+            {
+                bool on = ReferenceEquals(c, _cutAt);
+                var pen = new Pen(new SolidColorBrush(on ? Color.FromRgb(200, 20, 20) : Color.FromArgb(110, 200, 20, 20)), (on ? 2.5 : 1.2) / _zoom) { DashStyle = DashStyles.Dash };
+                dc.DrawLine(pen, new Point(c.X, -c.Y1 - 2), new Point(c.X, -c.Y0 + 2));
+            }
         var live = _mode == DragMode.Window && _moved ? InWindow(_down, _mouse, _mouse.X < _down.X) : null;
         if (live is not null) foreach (var k in live) if (!IsSel(k)) Frame(k, SelBlue, 1.2, true);
         dc.Pop();
@@ -551,6 +580,12 @@ public sealed class SheetView : FrameworkElement
         if (_mode != DragMode.None) return;   // një buton tjetër gjatë tërheqjes
         var p = _mouse = e.GetPosition(this);
         bool left = e.ChangedButton == MouseButton.Left;
+        if (_cuts is not null && e.ChangedButton != MouseButton.Middle)
+        {
+            if (!left) { CutLines = null; CutEnded?.Invoke(); return; }
+            if (CutNear(p) is { } cut) { CutLines = null; CutPicked?.Invoke(cut); }
+            return;
+        }
         string? hit = left ? HitBlock(p) : null;
         // klikimi dyfish përshtat fletën vetëm në bosh: mbi një bllok pamja nuk lëviz
         if (left && e.ClickCount == 2 && hit is null && (_emptyClick || !AllowMove)) { Fit(); return; }
@@ -593,6 +628,7 @@ public sealed class SheetView : FrameworkElement
             InvalidateVisual();
             return;
         }
+        if (_cuts is not null) { var c = CutNear(p); if (!ReferenceEquals(c, _cutAt)) { _cutAt = c; InvalidateVisual(); } return; }
         var h = HitBlock(p);
         if (h != _hover)
         {
@@ -641,6 +677,7 @@ public sealed class SheetView : FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (!AllowMove || _scene is null) return;
+        if (_cuts is not null && e.Key == Key.Escape) { CutLines = null; CutEnded?.Invoke(); e.Handled = true; return; }
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         if (ctrl && e.Key == Key.Z) { UndoAsked?.Invoke(); e.Handled = true; return; }
         if (ctrl && e.Key == Key.A) { Select(_scene.Boxes.Keys.ToList()); e.Handled = true; return; }

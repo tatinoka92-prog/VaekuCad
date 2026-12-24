@@ -51,6 +51,8 @@ public sealed class Sheet
     public SheetFormat Format { get; set; } = Formats.A2;
     public Drawing Content { get; set; } = new();
     public List<string> Warnings { get; } = new();
+    /// <summary>Rreshtat e pamjes së trarëve në fletë (K-B), në vendet e programit: ku mund të priten dhe me cilin bashkohen (<see cref="BeamRows"/>).</summary>
+    public List<BeamRow> Rows { get; } = new();
     /// <summary>Shënimet teknike: në shiritin e titullit (si te Union Bank), jo në zonën e vizatimit.</summary>
     public List<string> Notes { get; } = new();
 

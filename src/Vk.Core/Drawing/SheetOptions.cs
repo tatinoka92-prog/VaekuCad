@@ -37,6 +37,23 @@ public sealed class SheetOptions
     /// </summary>
     public Dictionary<string, List<string>> Hidden { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Ndarja me dorë e pamjes së traut në rreshta ("Prit" dhe "Bashko" te fleta): marka → vendet e prerjes (mm nga fillimi i traut, te
+    /// akset). Listë bosh = i gjithë trau në një rresht; pa zë = sipas rregullit (<see cref="Rules.Urim.BeamRowSpans"/>).
+    /// </summary>
+    public Dictionary<string, List<double>> BeamCuts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Prerjet me dorë të traut (pa dallim shkronjash të mëdha/të vogla); null = sipas rregullit.</summary>
+    public List<double>? CutsFor(string mark) => BeamCuts.FirstOrDefault(kv => kv.Key.Equals(mark, StringComparison.OrdinalIgnoreCase)).Value;
+
+    /// <summary>Vendos prerjet e traut; null e kthen te rregulli.</summary>
+    public void SetCuts(string mark, IEnumerable<double>? cuts)
+    {
+        var k = BeamCuts.Keys.FirstOrDefault(x => x.Equals(mark, StringComparison.OrdinalIgnoreCase));
+        if (k is not null) BeamCuts.Remove(k);
+        if (cuts is not null) BeamCuts[mark] = cuts.ToList();
+    }
+
     /// <summary>Shënimet e planit të strukturave të ndryshuara me dorë: etiketat dhe kuotat e lëvizura, të zvogëluara ose të fikura.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public PlanNotes? Plan { get; set; }
 
@@ -46,8 +63,9 @@ public sealed class SheetOptions
     public List<string>? HiddenFor(string sheetKey) =>
         Hidden.FirstOrDefault(kv => kv.Key.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)).Value;
 
-    /// <summary>Ka diçka të ndryshuar me dorë te fleta (zhvendosje ose blloqe të fshira).</summary>
+    /// <summary>Ka diçka të ndryshuar me dorë te fleta (zhvendosje, blloqe të fshira ose rreshta trarësh të prerë/bashkuar).</summary>
     public bool HasEdits(string sheetKey) => MovesFor(sheetKey) is { Count: > 0 } || HiddenFor(sheetKey) is { Count: > 0 };
+    public bool HasEdits(Sheet s) => HasEdits(s.Key) || s.Rows.Any(r => CutsFor(r.Mark) is not null);
 
     /// <summary>Fsheh një bllok të fletës (ruhet te zgjedhjet).</summary>
     public void HideBlock(string sheetKey, string block)
@@ -82,7 +100,19 @@ public sealed class SheetOptions
     }
 
     /// <summary>Gjendja e blloqeve të një flete (zhvendosjet dhe të fshirat), për "kthe mbrapsht" (Ctrl+Z).</summary>
-    public sealed record Edits(string SheetKey, Dictionary<string, double[]>? Moves, List<string>? Hidden);
+    public sealed record Edits(string SheetKey, Dictionary<string, double[]>? Moves, List<string>? Hidden)
+    {
+        /// <summary>Prerjet e trarëve të fletës (null = sipas rregullit): prerja mund ta ndryshojë çelësin e fletës, prandaj ruhen me markë.</summary>
+        public Dictionary<string, List<double>?> Cuts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Gjendja i përket fletës: i njëjti çelës, ose një tra i përbashkët.</summary>
+        public bool Of(Sheet s) => SheetKey.Equals(s.Key, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
+    }
+
+    /// <summary>Gjendja e plotë e fletës, me prerjet e trarëve të saj.</summary>
+    public Edits Snapshot(Sheet s) => Snapshot(s.Key) with
+    {
+        Cuts = s.Rows.Select(r => r.Mark).Distinct().ToDictionary(m => m, m => CutsFor(m)?.ToList(), StringComparer.OrdinalIgnoreCase),
+    };
 
     /// <summary>Kopja e gjendjes së tanishme të fletës.</summary>
     public Edits Snapshot(string sheetKey) => new(sheetKey,
@@ -95,6 +125,22 @@ public sealed class SheetOptions
         ClearMoves(e.SheetKey);
         if (e.Moves is { Count: > 0 }) Moves[e.SheetKey] = e.Moves.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
         if (e.Hidden is { Count: > 0 }) Hidden[e.SheetKey] = new List<string>(e.Hidden);
+        foreach (var kv in e.Cuts) SetCuts(kv.Key, kv.Value);
+    }
+
+    /// <summary>
+    /// Pas prerjes ose bashkimit fleta mund të ketë çelës tjetër (një tra kaloi në fletën pasuese): zhvendosjet dhe blloqet e fshira të
+    /// trarëve të tjerë barten te fleta e re. Kthen true kur u bart diçka (fleta duhet rindërtuar).
+    /// </summary>
+    public bool Carry(string oldKey, Sheet now, string cutMark)
+    {
+        if (oldKey.Equals(now.Key, StringComparison.OrdinalIgnoreCase) || HasEdits(now.Key)) return false;
+        var own = now.Rows.Where(r => r.Mark.Equals(cutMark, StringComparison.OrdinalIgnoreCase)).Select(r => r.Block).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var has = now.Content.BlockBoxes().Keys.Where(k => !own.Contains(k)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool any = false;
+        foreach (var kv in MovesFor(oldKey)?.ToList() ?? new()) if (has.Contains(kv.Key) && kv.Value is { Length: 2 } v) { MoveBlock(now.Key, kv.Key, v[0], v[1]); any = true; }
+        foreach (var b in HiddenFor(oldKey)?.ToList() ?? new()) if (has.Contains(b)) { HideBlock(now.Key, b); any = true; }
+        return any;
     }
 
     /// <summary>Kthen blloqet e fletës në vendet e pluginit (edhe ato të fshira); false kur nuk kishte ndryshime.</summary>

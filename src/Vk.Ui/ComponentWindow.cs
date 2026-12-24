@@ -319,6 +319,7 @@ public sealed class ComponentWindow : Window
         }
         O("Vlen për", _applies);
         opt.Children.Add(AlignBar());
+        opt.Children.Add(_cutBar = CutBar());
         foreach (var cb in _scales.Select(x => x.Box).Prepend(_fmt))
         {
             cb.IsEditable = true; cb.IsReadOnly = true;   // kutia tregon tekstin e shkurtër, lista përshkrimet
@@ -340,6 +341,8 @@ public sealed class ComponentWindow : Window
         _sheetView.BlockClicked += (_, rf) => Guard("ELEMENTI", () => PanelFor(rf));
         _sheetView.BlocksDeleted += k => Guard("FSHIJ", () => Deleted(k));
         _sheetView.UndoAsked += () => Guard("MBRAPSHT", UndoSheet);
+        _sheetView.CutPicked += c => Guard("PRIT", () => CutRow(c));
+        _sheetView.CutEnded += () => Guard("PRIT", SelectionText);
         _sheetView.SelectionChanged += () => Guard("ZGJEDHJA", SelectionText);
         _sheetView.HoverChanged += k => { if (k is null) SelectionText(); else _status.Text = $"Blloku: {SheetOptions.BlockName(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Ctrl+klik e shton te grupi; Delete e fshin nga fleta."; };
         _resetMoves.Click += (_, _) => Guard("VENDET", ResetMoves);
@@ -387,6 +390,85 @@ public sealed class ComponentWindow : Window
         A("vh", "↕↔ Të dyja", "Rreshta dhe kolona njëkohësisht: çdo rresht në një vijë horizontale dhe çdo kolonë në një vijë vertikale.", AlignMode.Both);
         return one;
     }
+
+    // ================================================================= rreshtat e traut: Prit dhe Bashko
+
+    StackPanel _cutBar = null!;
+    Button _cut = null!, _join = null!;
+
+    /// <summary>"Prit" dhe "Bashko" te fleta e trarëve (Urimi): pamja e traut ndahet te një aks, ose dy pjesë bëhen një rresht.</summary>
+    StackPanel CutBar()
+    {
+        var one = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 1, 0, 1), Visibility = Visibility.Collapsed };
+        one.Children.Add(Ui.T("Trau në fletë", 12, false, Ui.Sub, new Thickness(6, 0, 4, 0)));
+        Button B(string id, string text, string tip, Action a)
+        {
+            var b = new Button { Content = text, Height = 24, Margin = new Thickness(2, 0, 2, 0), Padding = new Thickness(8, 0, 8, 0), Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Cursor = Cursors.Hand, ToolTip = tip };
+            ToolTipService.SetShowOnDisabled(b, true);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(b, id);
+            b.Click += (_, _) => Guard(text.ToUpperInvariant(), a);
+            one.Children.Add(b); return b;
+        }
+        _cut = B("trau_prit", "✂ Prit", "Ndaj pamjen e traut te një aks: kliko butonin, pastaj vijën e kuqe ku do ta presësh. Pjesa tjetër vazhdon në rreshtin poshtë dhe lëviz më vete.\nTrau dhe armimi i tij nuk ndryshojnë. Ctrl+Z e kthen.", CutMode);
+        _join = B("trau_bashko", "⧉ Bashko", "Bashko pjesët e traut në një rresht: zgjidh rreshtat me Ctrl+klik (ose vetëm njërin: bashkohet me atë poshtë tij).\nTrau dhe armimi i tij nuk ndryshojnë. Ctrl+Z e kthen.", JoinRows);
+        return one;
+    }
+
+    /// <summary>Rreshtat e traut që janë zgjedhur në fletë.</summary>
+    List<BeamRow> SelectedRows() => Picked is { } s ? _sheetView.Selected.Select(k => s.Rows.FirstOrDefault(r => r.Block.Equals(k, StringComparison.OrdinalIgnoreCase))).OfType<BeamRow>().ToList() : new();
+
+    void CutBarState()
+    {
+        var s = Picked;
+        _cutBar.Visibility = _kind == Components.Beams && s is { Rows.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        if (_cutBar.Visibility != Visibility.Visible) return;
+        _cut.IsEnabled = s!.Rows.Any(r => r.Joints.Count > 0);
+        _join.IsEnabled = s.Rows.Any(r => r.Of > 1);
+    }
+
+    void CutMode()
+    {
+        if (Picked is not { } s) return;
+        if (_sheetView.CutLines is not null) { _sheetView.CutLines = null; SelectionText(); return; }
+        var mv = Session.SheetOpt.MovesFor(s.Key); var hid = Session.SheetOpt.HiddenFor(s.Key); var boxes = _sheetView.Scene?.Boxes;
+        var lines = new List<SheetView.CutLine>();
+        foreach (var r in s.Rows)
+        {
+            if (hid?.Contains(r.Block, StringComparer.OrdinalIgnoreCase) == true || boxes is null || !boxes.TryGetValue(r.Block, out var bb)) continue;
+            var d = mv?.FirstOrDefault(kv => kv.Key.Equals(r.Block, StringComparison.OrdinalIgnoreCase)).Value;
+            double dx = d is { Length: 2 } ? d[0] : 0;
+            foreach (var j in r.Joints) lines.Add(new(r.Block, r.Mark, j, r.XOf(j) + dx, bb.MinX, bb.MaxX, bb.MinY, bb.MaxY));
+        }
+        if (lines.Count == 0) { _status.Text = "Asnjë rresht i kësaj flete nuk ka aks ku të pritet."; return; }
+        _sheetView.CutLines = lines;
+        _sheetView.Focus();
+        _status.Text = "PRIT: kliko vijën e kuqe te aksi ku do të ndahet trau (Esc e lë).";
+    }
+
+    void CutRow(SheetView.CutLine c) => EditRows(c.Mark, (o, key) => BeamRows.Cut(Session.Project!, Session.Rules, o, c.Mark, c.S, key), $"{c.Mark}: u pre; pjesa tjetër vazhdon në rreshtin poshtë. Ctrl+Z e kthen.");
+
+    void JoinRows()
+    {
+        var rows = SelectedRows();
+        if (rows.Count == 0) { _status.Text = "BASHKO: zgjidh më parë një rresht të traut (bashkohet me atë poshtë tij) ose disa me Ctrl+klik."; return; }
+        EditRows(rows[0].Mark, (o, key) => BeamRows.Join(Session.Project!, Session.Rules, o, rows, key), $"{rows[0].Mark}: pjesët u bashkuan në një rresht. Ctrl+Z e kthen.");
+    }
+
+    /// <summary>Ndryshon rreshtat e traut, e ruan dhe rindërton fletën; kur nuk bëhet, arsyeja del poshtë dhe asgjë nuk ndryshon.</summary>
+    void EditRows(string mark, Func<SheetOptions, string, string?> edit, string done)
+    {
+        if (Picked is not { } s || Session.Project is null) return;
+        var before = Session.SheetOpt.Snapshot(s);
+        if (edit(Session.SheetOpt, s.Key) is { } why) { Session.SheetOpt.Restore(before); _status.Text = why; return; }
+        Remember(before);
+        Session.SaveSheetOpt();
+        _cutOf = (s.Key, mark);
+        PostSheets();
+        _status.Text = done;
+    }
+    /// <summary>Çelësi i fletës para prerjes dhe trau: fleta e re merr zhvendosjet e blloqeve të tjera.</summary>
+    (string Key, string Mark)? _cutOf;
+
     readonly List<Button> _aligns = new();
     string? _aligning;
 
@@ -395,6 +477,7 @@ public sealed class ComponentWindow : Window
     {
         var l = _sheetView.Selected;
         foreach (var b in _aligns) b.IsEnabled = l.Count > 1;
+        CutBarState();
         _status.Text = l.Count switch
         {
             0 => Hint,
@@ -890,6 +973,16 @@ public sealed class ComponentWindow : Window
             int idx = keep ? _sheets.FindIndex(x => x.Key == keepKey) : -1;
             if (idx < 0 && _item is not null) idx = _sheets.FindIndex(x => x.Key.Equals(_item.SheetKey, StringComparison.OrdinalIgnoreCase));
             _sheetIdx = _sheets.Count == 0 ? -1 : Math.Max(0, idx);
+            if (_cutOf is { } was)
+            {
+                _cutOf = null;
+                int at = _sheets.FindIndex(x => x.Rows.Any(q => q.Mark.Equals(was.Mark, StringComparison.OrdinalIgnoreCase)));
+                if (at >= 0)
+                {
+                    if (idx < 0) { _sheetIdx = at; keep = true; }
+                    if (Session.SheetOpt.Carry(was.Key, _sheets[_sheetIdx], was.Mark)) { Session.SaveSheetOpt(); PostSheets(); }
+                }
+            }
             FillSheetPick();
             ShowSheet(keepView: keep && (!s.Fresh || s.Saved || s.KeepView));
             if (s.Message is { } m) _warn.Text = m;
@@ -960,7 +1053,8 @@ public sealed class ComponentWindow : Window
         _sheetText.Text = s is null ? "—" : Col ? $"{s.Code} · {total} fletë K-K" : _sheets.Count > 1 ? $"{s.Code} · {_sheets.Count} fletë për {who}" : $"{s.Code} · {who}";
         Segs();
         _warn.Text = s is null ? "" : string.Join("\n", s.Warnings.Select(w => "! " + w));
-        _resetMoves.Visibility = s is not null && Session.SheetOpt.HasEdits(s.Key) ? Visibility.Visible : Visibility.Collapsed;
+        _resetMoves.Visibility = s is not null && Session.SheetOpt.HasEdits(s) ? Visibility.Visible : Visibility.Collapsed;
+        CutBarState();
         if (!keepView && _seg is "Pamja" or "Prerjet") Segment(_seg);
     }
 
@@ -1265,7 +1359,7 @@ public sealed class ComponentWindow : Window
         string block = moves.Keys.First();
         var m = Session.SheetOpt.MovesFor(s.Key);
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
-        _resetMoves.Visibility = Session.SheetOpt.HasEdits(s.Key) ? Visibility.Visible : Visibility.Collapsed;
+        _resetMoves.Visibility = Session.SheetOpt.HasEdits(s) ? Visibility.Visible : Visibility.Collapsed;
         if (_aligning is { } how) _status.Text = $"{how.TrimStart('↕', '↔', ' ')}: u rreshtuan {_sheetView.Selected.Count} blloqe (Ctrl+Z i kthen).";
         else if (moves.Count > 1) _status.Text = $"{moves.Count} blloqe: zhvendosur bashkë {moves[block].X:0.#} / {moves[block].Y:0.#} mm (Ctrl+Z i kthen).";
         else _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{SheetOptions.BlockName(block)}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{SheetOptions.BlockName(block)}: në vendin e pluginit.";
@@ -1289,10 +1383,11 @@ public sealed class ComponentWindow : Window
     // Ctrl+Z për blloqet e fletës: gjendja para çdo zhvendosjeje, rreshtimi ose fshirjeje
     readonly List<SheetOptions.Edits> _undo = new();
     VkProject? _undoOf;
-    void Remember(Sheet s)
+    void Remember(Sheet s) => Remember(Session.SheetOpt.Snapshot(s));
+    void Remember(SheetOptions.Edits e)
     {
         if (!ReferenceEquals(_undoOf, Session.Project)) { _undo.Clear(); _undoOf = Session.Project; }
-        _undo.Add(Session.SheetOpt.Snapshot(s.Key));
+        _undo.Add(e);
         if (_undo.Count > 100) _undo.RemoveAt(0);
     }
 
@@ -1300,7 +1395,7 @@ public sealed class ComponentWindow : Window
     {
         if (Picked is not { } s) return;
         if (!ReferenceEquals(_undoOf, Session.Project)) _undo.Clear();
-        int i = _undo.FindLastIndex(x => x.SheetKey.Equals(s.Key, StringComparison.OrdinalIgnoreCase));
+        int i = _undo.FindLastIndex(x => x.Of(s));
         if (i < 0) { _status.Text = "Asnjë ndryshim i blloqeve të kësaj flete për t'u kthyer."; return; }
         Session.SheetOpt.Restore(_undo[i]);
         _undo.RemoveAt(i);
@@ -1314,7 +1409,9 @@ public sealed class ComponentWindow : Window
         var s = Picked;
         if (s is null) return;
         Remember(s);
-        if (Session.SheetOpt.ClearMoves(s.Key)) Session.SaveSheetOpt();
+        bool any = Session.SheetOpt.ClearMoves(s.Key);
+        foreach (var m in s.Rows.Select(r => r.Mark).Distinct()) if (Session.SheetOpt.CutsFor(m) is not null) { Session.SheetOpt.SetCuts(m, null); any = true; }
+        if (any) Session.SaveSheetOpt();
         PostSheets();
         _status.Text = "Blloqet u kthyen në vendet e pluginit (edhe ato të fshira).";
     }
