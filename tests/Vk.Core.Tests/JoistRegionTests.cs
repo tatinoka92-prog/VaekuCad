@@ -1,0 +1,134 @@
+using Vk.Core;
+using Vk.Core.Drawing;
+using Vk.Core.Rules;
+using Vk.Core.Sources;
+using Xunit;
+
+namespace Vk.Core.Tests;
+
+/// <summary>Panelet bosh të mbyllura nga trarët kudo që janë (trarë dytësorë, panel L, trapez) dhe vijat e betonit monolit në plan.</summary>
+public class JoistRegionTests
+{
+    internal static VkProject Model()
+    {
+        var p = new VkProject { Source = "test" };
+        p.Levels.Add(new Level { Name = "PERDHE", Elev = 0 }); p.Levels.Add(new Level { Name = "KATI 1", Elev = 3000 });
+        int g = 0; foreach (var x in new[] { 0.0, 6000, 12000 }) p.Grids.Add(new Grid { Name = (++g).ToString(), A = new P2(x, -1000), B = new P2(x, 11000) });
+        g = 0; foreach (var y in new[] { 0.0, 5000, 10000 }) p.Grids.Add(new Grid { Name = ((char)('A' + g++)).ToString(), A = new P2(-1000, y), B = new P2(15000, y) });
+        int id = 0;
+        void C(double x, double y) => p.Elements.Add(new Element { Id = $"C{id++}", Cat = Cat.Column, B = 400, H = 400, P1 = new P3(x, y, 0), P2 = new P3(x, y, 3000) });
+        void B(double x0, double y0, double x1, double y1) => p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, B = 300, H = 500, P1 = new P3(x0, y0, 3000), P2 = new P3(x1, y1, 3000) });
+        void W(double x0, double y0, double x1, double y1) => p.Elements.Add(new Element { Id = $"W{id++}", Cat = Cat.Wall, B = 250, H = 3000, P1 = new P3(x0, y0, 0), P2 = new P3(x1, y1, 0) });
+        foreach (var (x, y) in new[] { (0.0, 0.0), (6000, 0), (12000, 0), (0, 5000), (6000, 5000), (12000, 5000), (0, 10000), (6000, 10000), (3000, 10000), (3000, 7500), (6000, 7500), (12000, 8000) }) C(x, y);
+        B(0, 0, 6000, 0); B(6000, 0, 12000, 0); B(0, 5000, 6000, 5000); B(6000, 5000, 12000, 5000); B(0, 0, 0, 5000); B(0, 5000, 0, 10000); B(6000, 0, 6000, 5000); B(12000, 0, 12000, 5000);
+        B(9000, 0, 9000, 5000);                                                  // tra dytësor jashtë akseve
+        B(0, 10000, 3000, 10000); B(3000, 7500, 3000, 10000); B(3000, 7500, 6000, 7500); B(6000, 5000, 6000, 7500);   // paneli L
+        B(6000, 7500, 6000, 10000); B(6000, 10000, 12000, 8000); B(12000, 5000, 12000, 8000);                          // paneli trapez
+        W(12600, 0, 14600, 0); W(12600, 2000, 14600, 2000); W(12600, 0, 12600, 2000); W(14600, 0, 14600, 2000);       // pusi: mbetet bosh
+        p.Elements.Add(new Element { Id = "S1", Cat = Cat.Slab, Type = "S20", B = 200, Outline = new() { new P3(0, 0, 3000), new P3(6000, 0, 3000), new P3(6000, 5000, 3000), new P3(0, 5000, 3000) } });
+        return p;
+    }
+
+    static readonly Urim R = new();
+
+    static List<PlanSheet.SlabEl> Auto(VkProject p, Urim r) =>
+        PlanSheet.Floors(p, r).Where(f => !f.Lowest).SelectMany(f => f.Slabs).Where(s => s.Mark == "ST" && s.Id.Length == 0).ToList();
+
+    static double Area(IReadOnlyList<P2> q) => Math.Abs(Geo.Area(q)) / 1e6;
+
+    [Fact]
+    public void Empty_panels_follow_the_beams_not_the_axes()
+    {
+        var a = Auto(Model(), R).OrderBy(s => Area(s.Outer)).ToList();
+        Assert.Equal(4, a.Count);                                              // dy copat te trau dytësor, L-ja dhe trapezi; pusi mbetet bosh
+        foreach (var s in a) Assert.DoesNotContain(s.Outer, q => q.X > 12400);
+        Assert.All(a.Take(2), s => { Assert.Equal(4, s.Outer.Count); Assert.Equal(2.9 * 4.9, Area(s.Outer), 2); });
+        // L = 5.7×2.2 + 2.7×2.5 (faqe–faqe) plus futja nën trarë; jo kutia e plotë 5.7×4.7
+        var l = a.Single(s => s.Outer.Count == 6); Assert.Equal(5.9 * 2.4 + 2.9 * 2.5, Area(l.Outer), 2); Assert.Equal(6, l.Outer.Count);
+        Assert.Equal(3, a.Count(s => s.Outer.Count == 4));
+        // skaji i soletës bie brenda trarëve, jo në dritë
+        var fl = PlanSheet.Floors(Model(), R).First(f => !f.Lowest);
+        foreach (var s in a)
+            foreach (var q in s.Outer)
+                Assert.True(fl.Beams.Any(b => Geo.Inside(b.Poly, q)) || fl.Cuts.Any(c => Geo.Inside(c.Poly, q)), $"{q.X:0},{q.Y:0}");
+    }
+
+    [Fact]
+    public void Every_joist_panel_on_the_plan_is_reinforced()
+    {
+        // soleta e madhe e katit zëvendësohet me një copë të vogël: të gjitha panelet e tjera dalin me traveta
+        var missing = Demo.Plans();
+        foreach (var e in missing.Elements.Where(e => e.Cat == Cat.Slab && e.Type == "Soletë 20").ToList())
+        {
+            double z = e.Outline[0].Z; e.Outline.Clear(); e.Openings.Clear();
+            e.Outline.AddRange(new[] { new P3(0, 0, z), new P3(5000, 0, z), new P3(5000, 5500, z), new P3(0, 5500, z) });
+        }
+        Assert.True(Auto(missing, R).Count > 8, $"{Auto(missing, R).Count} panele");
+        foreach (var p in new[] { Model(), Demo.Plans(), Demo.Joists(), Demo.Joists(true), Demo.PlansOrganic(), missing })
+        {
+            // katet me traveta të njëjta ndajnë fletën (Same): krahasohet shuma për të gjitha nivelet
+            int plan = 0;
+            foreach (var fl in PlanSheet.Floors(p, R).Where(f => !f.Lowest))
+            {
+                var obs = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+                plan += fl.Levels.Count * PlanSheet.Panels(fl, obs).Count(x => PlanSheet.IsJoist(x.S.Kind));
+            }
+            Assert.Equal(plan, JoistDesign.Run(p, R).Sum(x => x.Panels.Count * x.Same));
+        }
+    }
+
+    [Fact]
+    public void Irregular_panels_are_designed_for_the_longest_rib()
+    {
+        var jf = JoistDesign.Run(Model(), R).Single();
+        var free = jf.Panels.Where(x => x.Area is not null).OrderBy(x => x.C.X).ToList();
+        Assert.Equal(2, free.Count);
+        Assert.All(free, x => Assert.Contains(x.Warnings, w => w.Contains("nuk është drejtkëndësh")));
+        Assert.Equal(5700, free[0].Dirs[0].Ln, 0); Assert.Equal(4700, free[0].Dirs[1].Ln, 0);     // L
+        Assert.Equal(5700, free[1].Dirs[0].Ln, 0); Assert.InRange(free[1].Dirs[1].Ln, 4300, 4750); // trapezi
+        // asnjë skaj nuk është i lirë: çdo brinjë mbaron në tra
+        Assert.All(jf.Panels.SelectMany(x => x.Dirs), d => Assert.DoesNotContain(JoistEnd.Free, d.Ends));
+        // L-ja ka më pak brinjë se kutia e saj e plotë
+        Assert.True(free[0].Dirs[0].Ribs < 5.7 / 0.625 && free[0].Dirs[1].Ribs < 5.7 / 0.625);
+        Assert.InRange(free[0].Part01, 0.65, 0.80);
+    }
+
+    [Fact]
+    public void Blocks_stay_inside_an_irregular_panel()
+    {
+        var p = Model(); var fl = PlanSheet.Floors(p, R).First(f => !f.Lowest);
+        var d = PlanSheet.View(p, fl, 100, R);
+        var blocks = d.Items.OfType<PLine>().Where(x => x.Layer == Layers.PlanBlock && x.Closed && x.Pts.Count == 4).ToList();
+        Assert.True(blocks.Count > 40, $"{blocks.Count} blloqe");
+        foreach (var b in blocks)
+            foreach (var q in b.Pts.Select(v => v * 100))
+                Assert.DoesNotContain(fl.Beams, x => Geo.Inside(x.Poly, q) && Geo.DistToPoly(x.Poly, q) > 5);
+        // asnjë bllok te pjesa bosh e L-së ose jashtë traut të pjerrët
+        Assert.DoesNotContain(blocks, b => { var c = Geo.Centroid(b.Pts) * 100; return c.X is > 3000 and < 6000 && c.Y > 7500 || c.Y > 10000 - (c.X - 6000) / 3 && c.X > 6000; });
+    }
+
+    [Fact]
+    public void Monolithic_concrete_has_no_split_lines()
+    {
+        var p = Model(); var fl = PlanSheet.Floors(p, R).First(f => !f.Lowest);
+        var d = PlanSheet.View(p, fl, 100, R);
+        var edge = d.Items.OfType<PLine>().Where(x => x.Layer == Layers.PlanEdge).SelectMany(x => x.Pts.Zip(x.Pts.Skip(1), (a, b) => (A: a * 100, B: b * 100))).ToList();
+        Assert.NotEmpty(edge);
+        // asnjë vijë e plotë brenda një trau (larg faqeve)
+        foreach (var (a, b) in edge)
+        {
+            var m = (a + b) / 2;
+            Assert.DoesNotContain(fl.Beams, x => Geo.Inside(x.Poly, m) && Geo.DistToPoly(x.Poly, m) > 20);
+        }
+        // faqja e jashtme e trarit skajor shihet nga lart: vijë e plotë; faqja nga soleta: e ndërprerë
+        Assert.Contains(edge, e => Math.Abs(e.A.Y + 150) < 2 && Math.Abs(e.B.Y + 150) < 2 && (e.B - e.A).Len > 4000);
+        Assert.DoesNotContain(edge, e => Math.Abs(e.A.Y - 150) < 2 && Math.Abs(e.B.Y - 150) < 2 && e.A.X < 5800 && (e.B - e.A).Len > 1000);
+    }
+
+    [Fact]
+    public void Slab_sheets_point_to_the_joist_sheet()
+    {
+        var p = Model(); var sheets = Pipeline.SlabSheets(p, R, new List<string>());
+        Assert.Contains(sheets, s => s.Build(p.Info).Items.OfType<Text>().Count(t => t.S == "shih K-ST") == 4);
+    }
+}

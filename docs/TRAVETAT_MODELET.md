@@ -312,6 +312,14 @@ Shënimet:
 - **Të dhënat** nga emri "hb+s" ose "h=": i (62.5 EPS / 50 tulla), bw (12.5 / 12).
 - **Drejtimi:** nga `NJË DREJTIM`, ose hapësira më e shkurtër.
 
+**Panelet bosh** (pa soletë në model): kati rasterizohet çdo 100 mm; zona e mbyllur nga trarët/muret që nuk del jashtë bëhet panel me traveta. Nuk mbushen
+hapjet e soletave, vendi i shkallëve dhe pusi i ashensorit (rrethuar kryesisht nga mure). Konturi del nga faqet e sakta të trarëve.
+
+**Panelet jo-drejtkëndëshe** (L, trapez, trarë të pjerrët):
+- drejtimi i brinjëve = ai i shumicës së mbështetjeve (një tra i vetëm i pjerrët nuk i rrotullon travetat);
+- llogaritja dhe tabela janë për brinjën më të gjatë; numri i brinjëve = gjatësia e përgjithshme / brinja më e gjatë (rrumbullakuar lart);
+- në plan hyjnë vetëm blloqet e plota; pjesa te trau i pjerrët derdhet e plotë; shufrat priten sipas formës (paralajmërim në fletë).
+
 ### R-TR2 Kontrollet gjeometrike
 - s ≥ 4 cm (≥ 5 kur ag·S ≥ 0.25 g).
 - bw ≥ max(i/8, 8 cm).

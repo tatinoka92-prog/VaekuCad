@@ -80,6 +80,7 @@ public static class PlanLayer
                 PlanNotes.Axis => PlanLayers.Notes,
                 _ => PlanLayers.Slabs,
             };
+        if (p.Ref?.StartsWith("tra:") == true) return PlanLayers.Beams;
         if (p.Layer is Layers.PlanBeam or Layers.PlanBeamEdge) return p.Ref?.StartsWith("mur") == true ? PlanLayers.Columns : PlanLayers.Beams;
         if (p.Layer is Layers.PlanCut or Layers.Concrete) return PlanLayers.Columns;
         if (p.Ref is not null || p.Layer is Layers.PlanEdge or Layers.Thin or Layers.PlanBlock or Layers.PlanPool or Layers.PlanSlab or Layers.PlanSlabOther) return PlanLayers.Slabs;

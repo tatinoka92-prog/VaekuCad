@@ -36,6 +36,7 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   - Kuotat aks–faqe dalin për çdo aks që kalon nga kolona, edhe aks i pjerrët ose harkor.
 - **Elementet nën soletë**, që mbarojnë në këtë nivel (p.sh. muret e bodrumit nën përdhesë), vizatohen si trarët. Kur ka soletë sipër janë të fshehur (me ndërprerje); kur nuk ka soletë sipër, shihen.
 - **Trarët:** faqet me vijë të ndërprerë dhe etiketa "T12-3 30x50" nga ana e brendshme.
+  Faqja pa soletë ngjitur (skaji i godinës, hapja) shihet nga lart: vijë e plotë. Skaji i soletës brenda traut nuk vizatohet, sepse betoni është monolit.
 - **Panelet e soletës:**
   - rombi "S20 / h=20" në qendrën e panelit (pika më larg faqeve);
   - shigjetat tregojnë drejtimin e punës;

@@ -132,7 +132,7 @@ public static partial class JoistSheet
 
         // ---- etiketat: krehër sipër (shufrat e brinjëve majtas, rrjeta djathtas), krehër poshtë, stafa majtas
         double yT = M(0, h).Y, yB = M(0, 0).Y, xl = M(x0, 0).X, xr = M(x1, 0).X;
-        bool X = Math.Abs(dr.W.X) > 0.5;
+        bool X = dr.First;
         if (nTop > 0)
         {
             double y = yT + 5;
@@ -238,7 +238,7 @@ public static partial class JoistSheet
         PileSheet.Zig(d, M(0, y0 - 40), M(0, y1 + 40)); PileSheet.Zig(d, M(W, y0 - 40), M(W, y1 + 40));
 
         // ---- etiketat
-        bool X = Math.Abs(dr.W.X) > 0.5;
+        bool X = dr.First;
         double top = M(0, y1).Y + 4, bot = M(0, y0).Y - 4;
         // shufrat e brinjëve: treguesi vertikal nëpër tre brinjët, dy etiketa (sipër / poshtë)
         double xv = (mx[1] + mx[2]) / 2;

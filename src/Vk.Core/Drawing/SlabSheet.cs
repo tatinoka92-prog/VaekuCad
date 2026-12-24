@@ -515,9 +515,28 @@ public static class SlabSheet
     {
         var d = PlanSheet.View(p, v.D.Fl, sc, r, fr, out _, bare: true, title: ViewTitle(v));
         if (Studs(v)) PunchPlan(d, v, sc);
+        JoistMarks(d, v, sc);
         Rebar(d, v, sc);
         d.Name = v.DirX ? "plani X" : "plani Y";
         return d;
+    }
+
+    /// <summary>Panelet me traveta nuk armohen këtu: shenja "ST h=30 – shih K-ST" në mes të secilit, që plani të mos duket sikur mungon hekuri.</summary>
+    static void JoistMarks(Drawing d, ViewSpec v, int sc)
+    {
+        var fl = v.D.Fl;
+        if (fl.Lowest || !fl.Slabs.Any(s => PlanSheet.IsJoist(s.Kind))) return;
+        double k = 1.0 / sc;
+        var obs = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+        foreach (var pn in PlanSheet.Panels(fl, obs).Where(x => PlanSheet.IsJoist(x.S.Kind)))
+        {
+            var c = pn.Pole * k; string a = $"ST h={Num.Cm(pn.S.H)}", b = "shih K-ST";
+            double w = Math.Max(TextMetrics.Width(a, 2.2, true), TextMetrics.Width(b, 1.8));
+            double across = pn.Rect is { } bx ? bx.W * k : 2 * pn.R * k; double rot = across < w + 2 ? 90 : 0;
+            var up = rot == 0 ? new P2(0, 1) : new P2(-1, 0);
+            d.T(c + up * 0.5, 2.2, a, Layers.PlanBlock, HA.Center, VA.Bottom, rot, true);
+            d.T(c - up * 0.5, 1.8, b, Layers.PlanBlock, HA.Center, VA.Top, rot);
+        }
     }
 
     /// <summary>Shufrat e një pamjeje: përfaqësuesja, shpërndarja dhe etiketa për çdo pozicion.</summary>

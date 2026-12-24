@@ -178,14 +178,14 @@ public static class Checker
             {
                 var rep = t.Rep;
                 if (t.Panels.All(x => p.Elements.FirstOrDefault(e => e.Id == x.S.Id) is { Rebar.Count: > 0 })) continue;
-                var at = rep.Box.Center;
+                var at = rep.C;
                 var d0 = rep.Dirs[0];
                 var ec = new ElementCheck
                 {
                     Cat = Cat.Slab, Mark = $"Traveta {t.Mark}", Where = GridRef.Label(p, at, 1e9), Level = jf.Name,
                     Section = $"h={Num.Cm(rep.H)} ({Num.Cm(rep.Hb)}+{Num.Cm(rep.Top)}), i={rep.I / 10:0.#}, {t.Panels.Count} panel{(t.Panels.Count == 1 ? "" : "e")}",
                     At = at, Origin = rep.Manual ? "dore" : "auto", HasRebar = true,
-                    Provided = string.Join("; ", rep.Dirs.Select(d => (rep.Cross ? (Math.Abs(d.W.X) > 0.5 ? "X: " : "Y: ") : "") +
+                    Provided = string.Join("; ", rep.Dirs.Select(d => (rep.Cross ? (d.First ? "X: " : "Y: ") : "") +
                                                                      $"poshtë {d.BotText}, sipër {d.TopText(0)}/{d.TopText(1)}, lidhëse 1Ø{d.TieDia}")) + $"; rrjeta Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)}",
                     AsReq = d0.AsBot, AsProv = d0.AsBotProv,
                 };

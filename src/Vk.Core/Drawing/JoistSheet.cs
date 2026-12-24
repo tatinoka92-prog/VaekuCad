@@ -268,7 +268,7 @@ public static partial class JoistSheet
     {
         var pn = t.Rep; r = pn.R;
         double k = 1.0 / scale, h = pn.H, hb = pn.Hb, ln = dr.Ln, c = p.Info.CoverSlab, stub = 500, keep = 1400;
-        string w = pn.Cross ? (Math.Abs(dr.W.X) > 0.5 ? " – X" : " – Y") : "";
+        string w = pn.Cross ? (dr.First ? " – X" : " – Y") : "";
         var d = new Drawing("brinja " + t.Mark + w) { Tag = $"{JoistDesign.Kind}:{pn.Key}@{scale}" };
         double xL = -dr.T[0] - (dr.Ends[0] == JoistEnd.Cont ? stub : 0), xR = ln + dr.T[1] + (dr.Ends[1] == JoistEnd.Cont ? stub : 0);
         bool brk = ln > 2 * keep + 700;
@@ -506,7 +506,7 @@ public static partial class JoistSheet
         foreach (var t in jf.Types)
             foreach (var dr in t.Rep.Dirs)
             {
-                string w = t.Rep.Cross ? (Math.Abs(dr.W.X) > 0.5 ? "X" : "Y") : (Math.Abs(dr.W.X) > 0.5 ? "X" : "Y");
+                string w = t.Rep.Cross ? (dr.First ? "X" : "Y") : (dr.First ? "X" : "Y");
                 string band = dr.Band.Any(b => b > 0) ? string.Join(" / ", dr.Band.Select(b => b > 0 ? Num.Cm(b) : "–")) : "–";
                 rows.Add(new[]
                 {
@@ -543,42 +543,44 @@ public static partial class JoistSheet
         double k = 1.0 / scale;
         var d = new Drawing("plani i tipeve");
         P2 M(P2 q) => new(q.X * k, q.Y * k);
+        var mono = new PlanSheet.Mono(fl);
         foreach (var s in fl.Slabs)
         {
             var o = s.Outer.Select(M).ToList();
             d.Add(new Hatch(o, Layers.PlanSlab) { Holes = s.Holes.Select(hh => (IReadOnlyList<P2>)hh.Select(M).ToList()).ToList() });
-            d.Add(new PLine(o, true, Layers.PlanEdge));
+            foreach (var (q, closed) in mono.Edge(s, s.Outer)) d.Add(new PLine(q.Select(M).ToList(), closed, Layers.PlanEdge));
         }
         foreach (var b in fl.Beams) { var o = b.Poly.Select(M).ToList(); d.Add(new Hatch(o, Layers.PlanBeam)); d.Add(new PLine(o, true, Layers.PlanBeamEdge)); }
         foreach (var cu in fl.Cuts) { var o = cu.Poly.Select(M).ToList(); d.Add(new Hatch(o, Layers.PlanCut)); d.Add(new PLine(o, true, Layers.PlanEdge)); }
+        var obs = fl.Beams.Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(c => !c.OnSlab).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+        // gjysma e gjerësisë në një vijë tërthor brinjëve: paneli drejtkëndësh nga kutia, tjetri nga faqja në faqe në atë vend
+        (P2 A, P2 B) Side(JoistPanel pn, JoistDir dr, P2 at) =>
+            pn.Area is not null && PlanSheet.ClearAlong(at, dr.W.Perp, fl, obs) is { } sg ? sg : (at - dr.W.Perp * (dr.Across / 2), at + dr.W.Perp * (dr.Across / 2));
         foreach (var pn in jf.Panels)
         {
-            var bx = pn.Box;
             // brezat e plotë
             foreach (var dr in pn.Dirs)
                 for (int e = 0; e < 2; e++)
                 {
                     if (dr.Band[e] <= 0) continue;
-                    var f = bx.Center + dr.W * ((e == 0 ? -1 : 1) * dr.Ln / 2);
-                    var g = f - dr.W * ((e == 0 ? -1 : 1) * dr.Band[e]);
-                    var n = dr.W.Perp * (dr.Across / 2);
-                    d.Add(new Hatch(new List<P2> { M(f - n), M(f + n), M(g + n), M(g - n) }, Layers.PlanSlabOther));
-                    d.Add(new PLine(new List<P2> { M(g - n), M(g + n) }, false, Layers.Hidden));
+                    var f = dr.Face[e]; var g = f - dr.W * ((e == 0 ? -1 : 1) * dr.Band[e]);
+                    var (fa, fb) = Side(pn, dr, f - dr.W * ((e == 0 ? -1 : 1) * 60)); var (ga, gb) = Side(pn, dr, g);
+                    d.Add(new Hatch(new List<P2> { M(fa), M(fb), M(gb), M(ga) }, Layers.PlanSlabOther));
+                    d.Add(new PLine(new List<P2> { M(ga), M(gb) }, false, Layers.Hidden));
                 }
             // brinjët shpërndarëse
             foreach (var dr in pn.Dirs)
                 for (int j = 1; j <= dr.DistRibs; j++)
                 {
-                    var q = bx.Center + dr.W * (-dr.Ln / 2 + dr.Ln * j / (dr.DistRibs + 1));
-                    var n = dr.W.Perp * (dr.Across / 2);
-                    d.L(M(q - n), M(q + n), Layers.Bar);
+                    var (qa, qb) = Side(pn, dr, dr.Face[0] + dr.W * (dr.Ln * j / (dr.DistRibs + 1)));
+                    d.L(M(qa), M(qb), Layers.Bar);
                 }
             // drejtimi i brinjëve: shigjeta e dyfishtë
-            var cc = M(bx.Center);
+            var cc = M(pn.C);
             foreach (var dr in pn.Dirs)
             {
                 double L = Math.Min(dr.Ln * 0.6 * k, 22);
-                var u = dr.W; var a = cc - u * (L / 2); var b = cc + u * (L / 2);
+                var u = dr.W; var mid = pn.Area is null ? cc : M((dr.Face[0] + dr.Face[1]) / 2); var a = mid - u * (L / 2); var b = mid + u * (L / 2);
                 d.L(a, b, Layers.Title);
                 foreach (var (tip, dd) in new[] { (a, u), (b, u * -1) })
                     d.Add(new Hatch(new List<P2> { tip, tip + dd * 1.8 + u.Perp * 0.7, tip + dd * 1.8 - u.Perp * 0.7 }, Layers.Title));
