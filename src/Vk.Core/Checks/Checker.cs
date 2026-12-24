@@ -1540,7 +1540,9 @@ public static class Checker
                 .Where(x => x.Partition == tag && WallPart.IsVertical(x.Part) && x.Curve.Min(q => q.Z) < zm && x.Curve.Max(q => q.Z) > zm).ToList();
             mesh.AddRange(cut);
         }
-        var n0 = (b - a).Unit.Perp;
+        var n0 = (b - a).Unit.Perp; var axis = CurveAxis.Of(e);
+        // vendi në mur: u përgjatë boshtit (edhe me hark), v nga faqja
+        P2 Local(P2 q) => axis?.Local(q) ?? new P2((q - a).Dot((b - a).Unit), (q - a).Dot(n0));
         var grp = Meshes(mesh.Where(x => x.Part != WallPart.HorHoop), x =>
         {
             var dir = MainDir(x.Curve);
@@ -1548,7 +1550,7 @@ public static class Checker
             // faqja: mesi i segmentit më të gjatë (U-ja e horizontaleve fillon nga faqja tjetër)
             int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(j => (x.Curve[j] - x.Curve[j - 1]).Len).First();
             var mid = ((x.Curve[i] + x.Curve[i - 1]) * 0.5).XY;
-            string side = (mid - a).Dot(n0) >= 0 ? "+" : "-";
+            string side = Local(mid).Y >= 0 ? "+" : "-";
             return kind + side;
         });
         // stafa e mbyllur e horizontaleve (stili VAEKU) jep një shufër në secilën faqe
@@ -1556,9 +1558,15 @@ public static class Checker
             foreach (var k in new[] { "H+", "H-" })
                 if (!grp.TryGetValue(k, out var cur) || kv.Value.As < cur.As) grp[k] = kv.Value;
         // muret e armuara nga programi: As dhe hapi i vërtetë i trupit nga pozitat e shufrave që presin mesin e katit
+        var holes = src.Openings.Count > 0 ? src.Openings : e.Openings; bool stubs = false;
         if (cut is { Count: > 0 })
+        {
+            // shtyllëzat pranë dyerve (≤ 4·t, pa vertikale trupi) janë kolona: As mbi gjatësinë e plotë, stafat në vend të horizontaleve
+            var doors = holes.Where(o => o.Sill < 50).ToList(); double solid = doors.Count > 0 ? e.PlanLength - doors.Sum(o => o.Width) : 0, zb = Math.Min(e.P1.Z, e.P2.Z);
+            stubs = doors.Count > 0 && !cut.Any(x => x.Part == WallPart.Vert) && !hz.Any(x => x.Curve.Min(q => q.Z) < zb + doors.Min(o => o.Head) - 100);
             foreach (var f in new[] { "+", "-" })
-                if (WebMesh(cut, a, (b - a).Unit, n0, f == "+" ? 1 : -1, src.Openings.Concat(e.Openings).Any()) is { } wm) grp["V" + f] = wm;
+                if (WebMesh(cut, Local, f == "+" ? 1 : -1, holes.Count > 0, solid) is { } wm) grp["V" + f] = wm;
+        }
         if (grp.Count == 0)
         {
             ec.Lines.Add(new("Rrjeta vertikale + horizontale", "EC2 9.6.2 / 9.6.3", "mungon", $"Asv ≥ {vmin:0} mm²/m", false,
@@ -1579,11 +1587,23 @@ public static class Checker
         // DCH: të dyja rrjetat ≤ min(250, 25Ø)
         double dw = mesh.Select(x => x.Dia).DefaultIfEmpty(10).Min(); bool hs = r.Class == Ductility.DCH;
         double lv = hs ? WallDesign.BodyMax(t, r.Class, dw) : Math.Min(3 * t, 400), lh = hs ? Math.Min(250, 25 * dw) : 400;
-        ec.Lines.Add(new("Hapi vertikal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.2(3)", $"{sv:0} mm", $"≤ {lv:0} mm", sv <= lv + 5, "ul hapin vertikal"));
-        double hneed = Math.Max(0.25 * asv, hminAbs);
-        ec.Lines.Add(new("Asw horizontal", "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
-            $"horizontal: duhen {hneed:0} mm²/m (p.sh. {Mesh(hneed / 2, 400)} në çdo faqe)"));
-        ec.Lines.Add(new("Hapi horizontal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.3(2)", $"{sh:0} mm", $"≤ {lh:0} mm", sh <= lh + 5, "ul hapin horizontal"));
+        if (stubs)
+        {
+            double dl = cut!.Where(x => WallPart.IsVertical(x.Part)).Select(x => x.Dia).DefaultIfEmpty(16).Min(), lim = Math.Min(Math.Min(20 * dl, t), 400);
+            // hapi më i madh ndërmjet stafave të së njëjtës shtyllëz
+            double gap = src.Rebar.Where(x => x.Part == WallPart.Hoop).GroupBy(x => (Math.Round(x.Curve.Min(q => q.X) / 20), Math.Round(x.Curve.Min(q => q.Y) / 20), Math.Round(x.Curve.Max(q => q.X) / 20)))
+                .Select(g => g.SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => x.Curve[0].Z + x.Offset(k).Z)).OrderBy(z => z).ToList())
+                .Where(z => z.Count > 1).Select(z => z.Zip(z.Skip(1), (u, v) => v - u).Max()).DefaultIfEmpty(0).Max();
+            ec.Lines.Add(new("Shtyllëzat pranë derës (≤ 4t, si kolonë): stafat e mbyllura", "EC2 9.6.1(1), 9.5.3(3)", gap > 0 ? $"{gap:0} mm" : "mungojnë", $"≤ {lim:0} mm", gap > 0 && gap <= lim + 5, "dendëso stafat e shtyllëzave"));
+        }
+        else
+        {
+            ec.Lines.Add(new("Hapi vertikal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.2(3)", $"{sv:0} mm", $"≤ {lv:0} mm", sv <= lv + 5, "ul hapin vertikal"));
+            double hneed = Math.Max(0.25 * asv, hminAbs);
+            ec.Lines.Add(new("Asw horizontal", "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
+                $"horizontal: duhen {hneed:0} mm²/m (p.sh. {Mesh(hneed / 2, 400)} në çdo faqe)"));
+            ec.Lines.Add(new("Hapi horizontal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.3(2)", $"{sh:0} mm", $"≤ {lh:0} mm", sh <= lh + 5, "ul hapin horizontal"));
+        }
         // muri që mbillet mbi tra: ankerat zbresin në tra deri te hekuri poshtë (lbd brenda stafave të traut)
         double zw = Math.Min(e.P1.Z, e.P2.Z); var mw = (a + b) * 0.5;
         bool below = p.Of(Cat.Wall).Any(o => o != e && Math.Abs(Math.Min(o.P1.Z, o.P2.Z) + o.H - zw) < 100 && Columns.DistToSeg(mw, o.P1.XY, o.P2.XY) <= o.B / 2 + 50)
@@ -1667,22 +1687,24 @@ public static class Checker
     /// Rrjeta vertikale e një faqeje nga pozitat e shufrave në prerjen e mesit të katit: As/m e trupit (shufrat jashtë elementeve
     /// skajore me gjerësinë që u takon) dhe hapi më i madh. Boshllëku mbi 60 cm në mur me hapje është dera, jo hapi.
     /// </summary>
-    static MeshInfo? WebMesh(IEnumerable<RebarSet> cut, P2 a, P2 u, P2 n, int face, bool openings)
+    /// <param name="solid">Gjatësia pa dyert (0 = pa dyer): kur s'ka asnjë vertikale trupi, As shpërndahet mbi të.</param>
+    static MeshInfo? WebMesh(IEnumerable<RebarSet> cut, Func<P2, P2> local, int face, bool openings, double solid)
     {
         var at = new SortedDictionary<long, (double Dia, bool Web)>();
         foreach (var x in cut)
             for (int k = 0; k < Math.Max(1, x.Count); k++)
             {
                 int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(j => (x.Curve[j] - x.Curve[j - 1]).Len).First();
-                var q = (x.Curve[i] + x.Offset(k)).XY - a;
-                if ((q.Dot(n) >= 0 ? 1 : -1) != face) continue;
+                var q = local(x.CurveAt(k)[i].XY);
+                if ((q.Y >= 0 ? 1 : -1) != face) continue;
                 bool web = x.Part == WallPart.Vert || x.Part == WallPart.Starter && x.Group == 3;
-                long key = (long)Math.Round(q.Dot(u));
+                long key = (long)Math.Round(q.X);
                 at[key] = at.TryGetValue(key, out var o) ? (Math.Max(o.Dia, x.Dia), o.Web && web) : (x.Dia, web);
             }
         var l = at.ToList();
         if (l.Count < 2) return null;
-        if (!l.Any(x => x.Value.Web)) l = l.Select(x => KeyValuePair.Create(x.Key, (x.Value.Dia, true))).ToList();
+        bool body = l.Any(x => x.Value.Web);
+        if (!body) l = l.Select(x => KeyValuePair.Create(x.Key, (x.Value.Dia, true))).ToList();
         double Gap(int i) { double g = l[i + 1].Key - l[i].Key; return openings && g > 600 ? 0 : g; }
         double asSum = 0, w = 0, s = 0;
         for (int i = 0; i < l.Count; i++)
@@ -1693,6 +1715,7 @@ public static class Checker
         }
         if (w <= 0) return null;
         double dia = l.Where(x => x.Value.Web).Max(x => x.Value.Dia);
+        if (!body && solid > 0) return new MeshInfo(asSum * 1000 / solid, s, $"{l.Count}Ø{dia:0}");
         return new MeshInfo(asSum * 1000 / w, s, $"Ø{dia:0}/{s / 10:0.#}");
     }
 

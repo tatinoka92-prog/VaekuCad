@@ -107,9 +107,10 @@ public sealed class PlanSession
     /// </summary>
     public PlanResult Do(IReadOnlyList<PlanOp> ops, string? merge = null)
     {
+        var t0 = DateTime.UtcNow;      // koha matet nga fundi i ndryshimit të fundit te fillimi i këtij: llogaritja e një projekti të madh nuk është pushim
         var (p, res) = Try(ops);
         if (!res.Ok || ops.Count == 0) return res;
-        bool join = merge is not null && _merge is { } m && m.Key == merge && (DateTime.UtcNow - m.At).TotalSeconds < 2 && ops.Count == 1 && File.Ops.Count > 0
+        bool join = merge is not null && _merge is { } m && m.Key == merge && (t0 - m.At).TotalSeconds < 2 && ops.Count == 1 && File.Ops.Count > 0
                     && File.Ops[^1] is var last && last.Kind == ops[0].Kind && last.Ids.SequenceEqual(ops[0].Ids);
         if (!join) Push();
         _redo.Clear();
@@ -119,8 +120,8 @@ public sealed class PlanSession
             if (o.V.Len < 0.01) File.Ops.RemoveAt(File.Ops.Count - 1);
         }
         else File.Ops.AddRange(ops.Select(o => o.Copy()));
-        _merge = merge is null ? null : (merge, DateTime.UtcNow);
         Set(p);
+        _merge = merge is null ? null : (merge, DateTime.UtcNow);
         return res;
     }
 

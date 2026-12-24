@@ -109,7 +109,8 @@ public static partial class WallSheet
                     if ((ts[k + 1] - ts[k]) * len < 0.5) continue;
                     var m = a + dv * ((ts[k] + ts[k + 1]) / 2);
                     var probe = m + outward * 2;
-                    bool inner = polys.Where((_, j) => j != i).Any(Q => Geo.Inside(Q, probe));
+                    // edhe copa e shkurtër krejt brenda një tjetri (pika 2 mm larg mund të dalë matanë tij)
+                    bool inner = polys.Where((_, j) => j != i).Any(Q => Geo.Inside(Q, probe) || Geo.Inside(Q, m + outward * 0.3) && Geo.Inside(Q, m - outward * 0.3));
                     if (!inner) res.Add((a + dv * ts[k], a + dv * ts[k + 1]));
                 }
             }
@@ -702,11 +703,7 @@ public static partial class WallSheet
                 var pts = b.Curve.Select(q => M(q.XY)).ToList();
                 var key = string.Join(";", pts.Select(q => $"{Math.Round(q.X, 1)},{Math.Round(q.Y, 1)}"));
                 if (!seen.Add(key)) continue;
-                d.Add(new PLine(pts, true, Layers.Stirrup));
-                // grepat 135° te qoshja e parë
-                var c0 = pts[0]; var cen = Geo.Centroid(pts.Take(pts.Count - 1).ToList());
-                var into = (cen - c0).Unit;
-                d.L(c0, c0 + into * Math.Min(2.0, 70 * k * 2), Layers.Stirrup);
+                StirrupInPlan(d, b, pts, k);
             }
             // horizontalet, kapëset U dhe L-të në rreshtin e prerjes
             var hs = new HashSet<string>();
@@ -966,9 +963,10 @@ public static partial class WallSheet
             double um = z.Bars.Average();
             int n = 2 * z.Bars.Count;
             var vs = bars.FirstOrDefault(b => b.Part == WallPart.EndVert && BarsAtZ(b, zc).Any(q => Math.Abs(s.Local(q.XY).X - um) < Math.Abs(z.Bars[^1] - z.Bars[0]) / 2 + 1));
-            string hoop = string.Join(" / ", bars.Where(b => b.Part == WallPart.Hoop && Math.Abs(s.Local(b.Curve[0].XY).X - z.Min) < 2)
-                                             .Select(b => Num.Cm5(b.Spacing)).Distinct());
-            var hs = bars.FirstOrDefault(b => b.Part == WallPart.Hoop && Math.Abs(s.Local(b.Curve[0].XY).X - z.Min) < 2);
+            // te kthesa: një etiketë për të dy krahët, te muri që e mban stafën
+            if (z.Bend is { } bend) { if (!bend.Owner(pl) && others.Count > 1) continue; n = bend.Bars; }
+            var outer = WallBend.Outer(pl, L, z); var hs = outer.FirstOrDefault();
+            string hoop = string.Join(" / ", outer.Select(b => Num.Cm5(b.Spacing)).Distinct());
             Label(s.At(Free(um), vOut), outN, lab + 6, $"{n}Ø{pl.De}" + (hs is not null ? $" + StØ{hs.Dia}/{hoop}" : ""), hs is not null && book.PosOf.TryGetValue(hs, out var hp) ? hp : 0);
         }
         // trupi: vertikalet dhe horizontalet në çdo faqe
@@ -1098,11 +1096,53 @@ public static partial class WallSheet
     /// Skica e një pozicioni në shkallën k: stafa e mbyllur me grepat 135° dhe përmasat jashtë–jashtë; shufra e hapur
     /// (U, L, kapëse) me gjatësinë e çdo brinje. Brinjët në 5 mm.
     /// </summary>
+    /// <summary>Stafa në prerje: e mbyllur me grepin 135° te qoshja e parë, ose stafa C me grepat rreth dy shufrave.</summary>
+    static void StirrupInPlan(Drawing d, RebarSet b, List<P2> pts, double k)
+    {
+        if (b.Shape == "C" && pts.Count == 2) { d.Add(new PLine(Hoop.TiePath(pts[0], pts[1], Math.Max(0.5, 12 * k), Math.Min(2.0, 80 * k)), false, Layers.Stirrup)); return; }
+        d.Add(new PLine(pts, true, Layers.Stirrup));
+        var c0 = pts[0]; var into = pts.Count > 6 ? ((pts[1] - c0).Unit + (pts[^2] - c0).Unit).Unit : (Geo.Centroid(pts.Take(pts.Count - 1).ToList()) - c0).Unit;
+        d.L(c0, c0 + into * Math.Min(2.0, 70 * k * 2), Layers.Stirrup);
+    }
+
+    /// <summary>Skica e stafës C ose e stafës me shumë brinjë: çdo brinjë jashtë–jashtë dhe këndi i thyerjes.</summary>
+    static void BentSketch(Drawing d, List<P2> pts, List<P2> real, double k, double dia, string layer = Layers.Bar)
+    {
+        int n = pts.Count;
+        if (n == 2)
+        {
+            var path = Hoop.TiePath(pts[0], pts[1], Math.Max(0.5, 12 * k), 1.6); d.Add(new PLine(path, false, layer));
+            var nn = (pts[1] - pts[0]).Unit.Perp * -1;
+            d.T((pts[0] + pts[1]) / 2 + nn * 1.4, 1.4, Num.Cm5((real[1] - real[0]).Len + dia), Layers.Text, HA.Center, VA.Middle, Upright((pts[1] - pts[0]).Unit));
+            return;
+        }
+        d.Add(new PLine(pts, true, layer));
+        var i0 = ((pts[1] - pts[0]).Unit + (pts[^1] - pts[0]).Unit).Unit; d.L(pts[0], pts[0] + i0 * 1.8, layer);
+        double sg = Geo.Area(real) > 0 ? 1 : -1; var outer = Geo.Offset(real, -sg * dia / 2.0);
+        for (int i = 0; i < n; i++)
+        {
+            P2 a = pts[i], e = pts[(i + 1) % n]; var u = (e - a).Unit; var nn = new P2(u.Y, -u.X) * sg;
+            if ((e - a).Len >= 1) d.T((a + e) / 2 + nn * 1.3, 1.4, Num.Cm5((outer[(i + 1) % n] - outer[i]).Len), Layers.Text, HA.Center, VA.Middle, Upright(u));
+            // këndi i thyerjes, brenda stafës te kulmi i dalë
+            var w = (pts[(i - 1 + n) % n] - a).Unit; double ang = Math.Acos(Math.Clamp(u.Dot(w), -1, 1)) * 180 / Math.PI;
+            if (Math.Abs(ang - 90) > 2 && (pts[(i - 1 + n) % n] - a).Cross(e - a) * sg < 0) d.T(a + (u + w).Unit * 2.6, 1.3, $"{ang:0}°", Layers.Text, HA.Center, VA.Middle);
+        }
+    }
+
+    /// <summary>Këndi i shkrimit përgjatë u, gjithmonë i lexueshëm.</summary>
+    static double Upright(P2 u) { double a = Math.Atan2(u.Y, u.X); return a > Math.PI / 2 + 0.01 ? a - Math.PI : a <= -Math.PI / 2 + 0.01 ? a + Math.PI : a; }
+
     static Drawing TrueSketch(Position ps, double k)
     {
         var d = new Drawing();
         var sk = ps.Sketch;
         if (sk.Count < 2) return d;
+        if (ps.Role == BarRole.Stirrup && (sk.Count == 2 || sk.Count > 5))
+        {
+            // stafa C dhe stafa e thyer te kthesa e murit
+            var bs = Box.Empty; foreach (var q in sk) bs.Add(q); var ln = sk.Select(q => (q - bs.Min) * k).ToList();
+            BentSketch(d, ln, sk, k, ps.Dia); return d;
+        }
         if (ps.Role == BarRole.Stirrup)
         {
             var pts = sk.Select(q => q * k).ToList();
@@ -1313,7 +1353,7 @@ public static partial class WallSheet
             var hoops = st.Bars.Where(b => b.Part == WallPart.Hoop).ToList();
             if (zn0 is not null && hoops.Count > 0)
             {
-                var hz = hoops.Where(b => Math.Abs(s.Local(b.Curve[0].XY).X - zn0.Min) < 2)
+                var hz = WallBend.Outer(pl, L, zn0)
                               .SelectMany(b => Enumerable.Range(0, b.Count).Select(j => Math.Round(b.Curve[0].Z + b.Offset(j).Z)))
                               .Distinct().OrderBy(q => q).ToList();
                 // brenda murit të bazamentit (OnWall): krehri i vet me një hap
@@ -1655,10 +1695,12 @@ public static partial class WallSheet
                 rowH = Math.Max(rowH, shh + 7.5);
                 var shift = s.U * (start + (slot - sw) / 2 - t0) + outN * (rowW - w0);
                 var q2 = pp.Select(q => q + shift).ToList();
-                d.Add(new PLine(q2, closed, Layers.Bar));
+                bool bent = closed && (q2.Count == 2 || q2.Count > 5);
+                if (!bent) d.Add(new PLine(q2, closed, Layers.Bar));
                 var bx = Box.Empty; foreach (var q in q2) bx.Add(q);
                 var cen = bx.Center;
-                if (closed)
+                if (bent) BentSketch(d, q2, b.Curve.Take(pp.Count).Select(q => q.XY).ToList(), pp.Count > 1 ? (pp[1] - pp[0]).Len / Math.Max(1, (b.Curve[1] - b.Curve[0]).Len) : 1.0 / 25, b.Dia);
+                else if (closed)
                 {
                     // grepat 135° te qoshja e parë, brinjët jashtë–jashtë (përgjatë murit nga ana e murit, tërthor anash)
                     var h0 = q2[0]; var into = (cen - h0).Unit;
@@ -1800,13 +1842,15 @@ public static partial class WallSheet
 
     static List<string> Notes(VkProject p, WallAssembly a, Dictionary<WallStack, WallPlan> plans, Urim r)
     {
-        var pl = plans[a.Stacks[0]];
+        // muret e bazamentit të kafazit nuk kanë skaje sizmike: vlerat i jep muri i parë sizmik
+        var sm = a.Stacks.Select(x => plans[x]).Where(x => x.Seismic).ToList(); var pl = sm.FirstOrDefault() ?? plans[a.Stacks[0]];
+        string Every(Func<WallPlan, double> f) { var v = sm.Select(f).DefaultIfEmpty(f(pl)).ToList(); return v.Max() - v.Min() < 2.6 ? Num.Cm5(v.Max()) : $"{Num.Cm5(v.Min())}–{Num.Cm5(v.Max())}"; }
         var n = new List<string>
         {
             $"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}. Shtresa mbrojtëse {Num.F(p.Info.CoverWall / 10)} cm.",
             $"Mbivendosja e vertikaleve mbi çdo soletë: Ø12 {Num.Cm(r.WallLap(12))} cm, Ø16 {Num.Cm(r.WallLap(16))} cm, Ø20 {Num.Cm(r.WallLap(20))} cm (EC2 8.7.3, α6 = 1.5).",
             "Vetëm stafa dhe lidhëse të mbyllura me grepa 135° (10Ø); asnjë lidhëse me një degë.",
-            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Num.Cm5(pl.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Num.Cm5(pl.SNorm)} cm.{Axial(a, plans)}",
+            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Every(x => x.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Every(x => x.SNorm)} cm.{Axial(a, plans)}",
             r.WallHorHoops
                 ? "Horizontalet: stafa të mbyllura për çdo krah muri, deri te faqja e jashtme; te qoshet dhe T-të stafat e të dy krahëve mbivendosen. Kur stafa del > 12 m: dy U (një për faqe), përndryshe shufra me mbivendosje dhe kapëse U te skajet."
                 : "Horizontalet në trup janë shufra shpërndarëse të drejta në të dy faqet. Stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit. Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me shufra L (jashtë dhe brenda) të mbivendosura l0 në të dy krahët.",
@@ -1819,6 +1863,8 @@ public static partial class WallSheet
         };
         if (a.Stacks.FirstOrDefault(s => s.OnWall) is { } ow)
             n.Add($"Muri fillon mbi murin e bazamentit{(ow.WallBaseMark.Length > 0 ? " " + ow.WallBaseMark : "")}: elementet skajore me stafat e tyre zbresin brenda tij deri te rrjeta e poshtme e themelit; vertikalet e trupit ankorohen l0. Betonohen bashkë me murin e bazamentit.");
+        if (sm.Any(x => x.Levels.Any(L => L.Piers.Any(q => L.Stub(q.A, q.B)))))
+            n.Add("Shtyllëzat pranë dyerve me gjatësi ≤ 4t armohen si kolonë (EC2 9.6.1): vertikale dhe stafa të mbyllura në gjithë lartësinë, pa horizontale trupi.");
         if (a.Stacks.Any(s => s.Storeys.Any(st => st.Openings.Any(o => !o.IsDoor))))
             n.Add($"Rreth dritareve: 2Ø{r.OpeningBarDia} në çdo anë dhe faqe, diagonale Ø{r.OpeningDiagDia} në qoshet, zgjatur ≥ {Num.Cm(Math.Max(r.WallLap(r.OpeningBarDia), 600))} cm.");
         return n;

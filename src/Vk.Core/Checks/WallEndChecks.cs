@@ -71,7 +71,7 @@ internal sealed class WallEndChecks
         var hoops = new List<(double A, double B, double W, double Dia, List<double> Z)>();
         foreach (var x in bars.Where(x => (x.Part == WallPart.Hoop || x.Part.Length == 0 && x.Shape == "stafe") && x.Curve.Count >= 4))
         {
-            if (x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 60) continue;
+            if (x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 60 || L.Zones.Any(z => z.Bend is { } b && (x.Curve[0].XY - b.Ring[0]).Len < 5)) continue;
             var q = x.Curve.Select(c => s.Local(c.XY)).ToList();
             double a = q.Min(c => c.X), b = q.Max(c => c.X), w = q.Max(c => c.Y) - q.Min(c => c.Y);
             if (w < st.T / 3 || b - a < 50) continue;
@@ -79,6 +79,13 @@ internal sealed class WallEndChecks
             if (zs.Count == 0) continue;
             int i = hoops.FindIndex(o => Math.Abs(o.A - a) < 12 && Math.Abs(o.B - b) < 12);
             if (i >= 0) hoops[i].Z.AddRange(zs); else hoops.Add((a, b, w, x.Dia, zs));
+        }
+        // stafa e thyer te kthesa: për këtë krah punon si drejtkëndësh nga skaji i saj deri te kthesa, edhe kur e mban muri tjetër
+        foreach (var z in L.Zones.Where(z => z.Bend is not null))
+        {
+            var ring = WallBend.Outer(pl, L, z); if (ring.Count == 0) continue;
+            var zs = ring.SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => x.Curve[0].Z + x.Offset(k).Z)).Where(q => q >= z0 - 1 && q <= z1 + 1).ToList();
+            int d = (int)Math.Round(ring[0].Dia); if (zs.Count > 0) hoops.Add((z.Min, z.Max, pl.VHoop(st, 1, d) - pl.VHoop(st, -1, d), d, zs));
         }
         if (hoops.Count == 0) return l;
         verts ??= p.Of(Cat.Wall).SelectMany(o => o.Rebar).Where(x => x.Curve.Count > 0 && x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 700).ToList();
@@ -105,7 +112,7 @@ internal sealed class WallEndChecks
             var us = vs.Select(v => v.U).OrderBy(u => u).ToList();
             var pier = L.Piers.Where(q => q.B > a && q.A < b).OrderByDescending(q => Math.Min(q.B, b) - Math.Max(q.A, a)).FirstOrDefault();
             double pa = pier.B > pier.A ? pier.A : st.U0, pb = pier.B > pier.A ? pier.B : st.U1;
-            var c = WallConfinement.Of(us, cl.Select(h => (h.A, h.B)).ToList(), b0, dst, dv, sMax, L.Nu, omV, st.T, pb - pa, r);
+            var c = WallConfinement.Of(us, cl.Select(h => (h.A, h.B)).ToList(), b0, dst, dv, sMax, L.Nu, L.Stub(pa, pb) ? 0 : omV, st.T, pb - pa, r);
             l.Add(new End(c, sMax, a < pa + 150 || b > pb - 150, a < pa + 150 && b > pb - 150));
         }
         return l;

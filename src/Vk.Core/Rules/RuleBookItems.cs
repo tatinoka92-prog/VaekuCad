@@ -311,6 +311,9 @@ public static partial class RuleBook
         yield return M("RM-19", "Çarjet dhe fugat", "wk ≤ 0.3 mm, 0.2 mm kur duhet i papërshkueshëm. Fugat e tkurrjes ulin hekurin horizontal që kërkojnë çarjet e hershme.", "EC2 7.3, EN 1992-3", r => $"wk = {Num.F(r.CrackWidth)} mm, fuga çdo {Num.F(r.WallJointSpacing / 1000)} m", RuleHow.Applied,
             new[] { F.N("CrackWidth", "wk", "mm", 0.05, 0.4), F.N("EarlyAgeFct", "fct,eff / fctm", "", 0.3, 1), F.Metre("WallJointSpacing", "Fuga çdo", 3, 30) }, r => If(r.CrackWidth > 0.3, "mbi 0.3 mm"));
         yield return M("RM-20", "Forca aksiale e murit", "νd = NEd/(Ac·fcd) ≤ 0.40 (DCH 0.35). NEd e situatës sizmike (G + ψ2·Q) vlerësohet nga sipërfaqja e ndikimit, kat për kat; te kafazi ndahet në gjithë prerjen. N nga përmbysja sizmike nuk hyn: kur e ke nga analiza, jepe me dorë te paneli i murit (NEd).", "EC8 5.4.3.4.1(2), 5.5.3.4.1(2)", r => Dch(r) ? "≤ 0.35" : "≤ 0.40", RuleHow.Checked, checks: new[] { "νd i murit" });
+        yield return M("RM-21", "Ku muri ndryshon kënd", "Koloncinë me stafa në të dy krahët, në gjithë lartësinë. Mbi 100° stafa është një e vetme e mbyllur që thyhet bashkë me murin, me një vertikale në secilën faqe te kthesa të lidhura me stafë C; te këndet më të vogla stafat e dy krahëve kapërthehen.", "EC2 9.6.4, EC8 5.4.3.4.2, praktika e VAEKU-t", r => r.WallJointColumns ? "stafë e thyer mbi 100°" : "pa koloncinë",
+            bad: r => If(!r.WallJointColumns, "kthesat e murit pa koloncinë"), models: new[] { "MU-02" });
+        yield return M("RM-22", "Shtyllëzat pranë derës", "Pjesa e murit deri në 4 herë trashësinë llogaritet si kolonë: vertikale në të dy faqet dhe stafa të mbyllura me hap ≤ min(20Ø; t; 40 cm).", "EC2 9.6.1(1), 9.5.3(3)", _ => "≤ min(20Ø; t; 40 cm)", RuleHow.Checked, checks: new[] { "Shtyllëzat pranë derës" });
     }
 
     static IEnumerable<RuleItem> SlabRules()

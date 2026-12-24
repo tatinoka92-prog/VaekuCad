@@ -43,7 +43,7 @@ public sealed class WallBook
                 {
                     Nr = byKey.Count + 1, Role = x.Role, Dia = x.Dia, Shape = x.Shape,
                     Length = Num.Up(x.BarLength, 10), Sketch = Sketch(s, x), Sample = x,
-                    Note = WallPart.Name(x.Part),
+                    Note = WallPart.Name(x.Part) + (Radius(s, x) is { } rad ? rad > 0 ? $", hark R={Num.Cm(rad)}" : ", hark" : ""),
                 };
                 byKey[key] = pos;
                 b.Positions.Add(pos);
@@ -83,14 +83,35 @@ public sealed class WallBook
     {
         var sb = new StringBuilder();
         sb.Append(x.Role).Append('|').Append(x.Dia.ToString(CultureInfo.InvariantCulture)).Append('|').Append(x.Shape).Append('|');
-        for (int i = 1; i < x.Curve.Count; i++) sb.Append(Num.K((x.Curve[i] - x.Curve[i - 1]).Len, 10)).Append(',');
-        sb.Append('|').Append(Num.K(x.BarLength, 10));
+        // te muri me hark brinjët maten në vijën e hapur, që e njëjta stafë të mos dalë me dy numra brenda dhe jashtë harkut
+        var c = s.Axis is null ? x.Curve : Local(s, x).Select(q => new P3(q.U, q.V, q.Z)).ToList();
+        for (int i = 1; i < c.Count; i++) sb.Append(Num.K((c[i] - c[i - 1]).Len, 10)).Append(',');
+        sb.Append('|').Append(Num.K(x.BarLength, 10)); if (Radius(s, x) is { } rad) sb.Append("|R").Append(Num.K(rad, 10));
         return sb.ToString();
+    }
+
+    /// <summary>Rrezja (mm, plotë në cm) e shufrës që ndjek murin me hark; 0 kur boshti nuk është rreth; null kur shufra nuk lakohet.</summary>
+    static double? Radius(WallStack s, RebarSet x)
+    {
+        if (s.Axis is not { } ax || x.Curve.Count < 3 || x.Role == BarRole.Stirrup || x.Shape == "U" || x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 1) return null;
+        return ax.R is null ? 0 : Math.Round((x.Curve[x.Curve.Count / 2].XY - ax.Center).Len / 10) * 10;
     }
 
     /// <summary>Koordinatat lokale (u, v, z) të kurbës së shufrës së parë.</summary>
     public static List<(double U, double V, double Z)> Local(WallStack s, RebarSet x) =>
-        x.Curve.Select(q => { var l = s.Local(q.XY); return (l.X, l.Y, q.Z); }).ToList();
+        Unbent(s, x.Curve.Select(q => { var l = s.Local(q.XY); return (l.X, l.Y, q.Z); }).ToList());
+
+    /// <summary>Muri me hark: kulmet e harkut nuk janë kthesa të shufrës (te vija e hapur ajo është e drejtë).</summary>
+    static List<(double U, double V, double Z)> Unbent(WallStack s, List<(double U, double V, double Z)> c)
+    {
+        if (s.Axis is null) return c;
+        for (int i = c.Count - 2; i > 0; i--)
+        {
+            var (a, b, e) = (new P3(c[i - 1].U, c[i - 1].V, c[i - 1].Z), new P3(c[i].U, c[i].V, c[i].Z), new P3(c[i + 1].U, c[i + 1].V, c[i + 1].Z)); double l = (e - a).Len;
+            if (l > 1 && (b - a).Len + (e - b).Len - l < 0.05) c.RemoveAt(i);
+        }
+        return c;
+    }
 
     /// <summary>
     /// Skica 2D (mm reale) për tabelën: stafat në rrafshin e tyre; shufrat e hapura si (anësor, gjatësor) me boshtin

@@ -63,8 +63,10 @@ public class WallOnWallTests
         Assert.All(ck, c => Assert.True(c.HasRebar, c.Where + " " + c.Level));
         Assert.All(ck, c => Assert.True(c.Lines.All(l => l.Ok), c.Where + " " + c.Level + ": " + string.Join("; ", c.Lines.Where(l => !l.Ok))));
         // hapi i trupit është ai i vërteti (Ø12 çdo ≤ 20 cm), edhe kur vertikalet ndahen në grupe rreth dyerve
-        Assert.All(ck.Where(c => c.Mark.Contains("ASHENSORI")), c =>
-            Assert.InRange(double.Parse(c.Lines.Single(l => l.Name == "Hapi vertikal").Value.Split(' ')[0]), 100, 205));
+        // muri me derë ka vetëm shtyllëza (≤ 4t): kontrollohen si kolona, me stafa të mbyllura në vend të rrjetës
+        var lift = ck.Where(c => c.Mark.Contains("ASHENSORI")).ToList(); bool Stub(ElementCheck c) => c.Lines.Any(l => l.Name.StartsWith("Shtyllëzat pranë derës"));
+        Assert.Contains(lift, Stub); Assert.Contains(lift, c => !Stub(c));
+        Assert.All(lift.Where(c => !Stub(c)), c => Assert.InRange(double.Parse(c.Lines.Single(l => l.Name == "Hapi vertikal").Value.Split(' ')[0]), 100, 205));
     }
 
     [Fact]

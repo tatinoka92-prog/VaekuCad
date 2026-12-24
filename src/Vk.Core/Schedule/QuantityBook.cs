@@ -227,7 +227,7 @@ public static class QuantityBook
     static (Drawing.Drawing? D, Box Cell, string Shape) Picture(BarRow b)
     {
         bool st = b.Role == BarRole.Stirrup || b.Shape is "C" or "lak";
-        string shape = b.Shape == "kthese" ? "me kthesë" : b.Shape;
+        string shape = b.Shape == "kthese" ? "me kthesë" : b.Shape == "hark" ? "me hark" : b.Shape;
         if (b.Sketch.Count < 2) return (null, default, shape);
         var cell = new Box(0, 0, 40, st ? 12.5 : b.Sketch.Count == 2 ? 6 : 9.5); var inner = new Box(2, st ? 1.4 : 1.8, 38, st ? 10 : 6.9);
         var d = new Drawing.Drawing("skica");

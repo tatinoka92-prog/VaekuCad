@@ -37,18 +37,25 @@ public static class WallCorners
     /// </summary>
     public static List<P2> Outline(WallStack s, WallStorey st, double a, double b, bool end0, bool end1)
     {
-        // harku që vazhdon drejt me murin tjetër: 1 cm brenda tij, që të mos mbetet vijë ndarëse
-        if (s.Axis is not null) return s.Outline(st, end0 ? a - 10 : a, end1 ? b + 10 : b);
-        var q = s.Outline(st, a, b);   // a−, b−, b+, a+
+        var q = s.Outline(st, a, b);   // a− … b−, b+ … a+ (te harku me pikat e tij ndërmjet)
+        var axis = s.Axis; bool cut0 = false, cut1 = false;
         foreach (int e in new[] { 0, 1 })
         {
-            if (!(e == 0 ? end0 : end1) || s.Joints.FirstOrDefault(j => j.End == e && j.Other.Axis is null) is not { } j) continue;
+            if (!(e == 0 ? end0 : end1) || s.Joints.FirstOrDefault(j => j.End == e) is not { } j) continue;
             var o = j.Other; var ost = o.Storeys.FirstOrDefault(x => Math.Abs(x.Z0 - st.Z0) < 100) ?? o.Base;
-            var ds = e == 0 ? s.U : s.U * -1; var bp = o.At(ost.U0, ost.Off);
-            double uo = o.Local(s.At(e == 0 ? st.U0 : st.U1, st.Off)).X; var dO = Math.Abs(uo - ost.U0) <= Math.Abs(ost.U1 - uo) ? o.U : o.U * -1;
-            if (Cut(s.At(a, st.Off), ds, st.T, bp, dO, ost.T, j.Kind == "T", true) is not { } c) continue;
+            // te harku drejtimi është tangjentja në skaj
+            double ue = e == 0 ? st.U0 : st.U1, uo = o.Local(s.At(ue, st.Off)).X, un = Math.Clamp(uo, ost.U0, ost.U1);
+            var ds = s.Dir(ue) * (e == 0 ? 1 : -1); var dO = o.Dir(un) * (Math.Abs(uo - ost.U0) <= Math.Abs(ost.U1 - uo) ? 1 : -1);
+            if (Cut(s.At(axis is null ? a : ue, st.Off), ds, st.T, o.At(un, ost.Off), dO, ost.T, j.Kind == "T", true) is not { } c) continue;
             // majtas drejtimit brenda murit: te skaji 0 faqja +N, te skaji 1 faqja −N
-            if (e == 0) { q[3] = c.Left; q[0] = c.Right; } else { q[1] = c.Left; q[2] = c.Right; }
+            int n = q.Count;
+            if (e == 0) { q[n - 1] = c.Left; q[0] = c.Right; cut0 = true; } else { q[n / 2 - 1] = c.Left; q[n / 2] = c.Right; cut1 = true; }
+        }
+        // harku që vazhdon drejt me murin tjetër: 1 cm brenda tij, që të mos mbetet vijë ndarëse
+        if (axis is not null && (end0 && !cut0 || end1 && !cut1))
+        {
+            var w = s.Outline(st, end0 && !cut0 ? a - 10 : a, end1 && !cut1 ? b + 10 : b); int n = q.Count;
+            if (w.Count == n) { if (!cut0) { q[0] = w[0]; q[n - 1] = w[n - 1]; } if (!cut1) { q[n / 2 - 1] = w[n / 2 - 1]; q[n / 2] = w[n / 2]; } }
         }
         return q;
     }

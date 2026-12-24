@@ -690,11 +690,11 @@ public sealed class EditSession
         var body = new[] { 10, 12, 14, 16 };
         view.Fields.Add(F("vertikale", "Vertikalet e trupit Ø / hapi (cm)", "Trupi", FieldKind.Mesh, "p.sh. Ø12/20", body));
         view.Fields.Add(F("horizontale", "Horizontalet Ø / hapi (cm)", "Trupi", FieldKind.Mesh, "p.sh. Ø10/20", body));
-        if (pl.Seismic)
+        if (pl.Seismic || pl.Levels.Any(x => x.Zones.Count > 0))
         {
             view.Fields.Add(F("skajet Ø", "Elementet skajore Ø", "Skajet", FieldKind.Dia, "", r.WallEndDia.Concat(new[] { 14, 22 }).Distinct().OrderBy(x => x)));
             view.Fields.Add(F("stafat", "Stafat e skajeve Ø / kritike / mesi (cm)", "Skajet", FieldKind.Stirrups, "p.sh. Ø8/10/15", new[] { 8, 10 }));
-            view.Fields.Add(F("NEd", "NEd te baza e murit, G + ψ2·Q (kN)", "Skajet", FieldKind.Spacing, "bosh = vlerësim nga sipërfaqja"));
+            if (pl.Seismic) view.Fields.Add(F("NEd", "NEd te baza e murit, G + ψ2·Q (kN)", "Skajet", FieldKind.Spacing, "bosh = vlerësim nga sipërfaqja"));
         }
         // kati i klikuar: të gjitha kontrollet; katet e tjera (ndryshimi zbatohet për gjithë murin): vetëm ato që nuk kalojnë
         foreach (var ec in Checker.Run(p, r, Cat.Wall, s.Storeys.SelectMany(t => t.Els).Select(e => e.Id).ToHashSet()))
@@ -775,12 +775,18 @@ public sealed class EditSession
         {
             double hv = t / 2 - ci - pl.DstOf(L) / 2.0;
             var hoop = new List<P2> { M(z.Min, -hv), M(z.Max, -hv), M(z.Max, hv), M(z.Min, hv) };
+            if (z.Bend is { } bd)
+            {
+                // stafa e përbashkët me murin tjetër: pjesa e këtij krahu deri te kthesa
+                var q = bd.Ring.Select(pl.S.Local).ToList(); var arm = bd.Owner(pl) ? new[] { q[1], q[0], q[5], q[4] } : new[] { q[1], q[2], q[3], q[4] };
+                d.Add(new PLine(arm.Select(x => M(x.X, x.Y - off)).ToList(), false, Layers.Stirrup)); continue;
+            }
             d.Add(new PLine(hoop, true, Layers.Stirrup));
         }
         // vertikalet
         foreach (var (u, z) in L.Us.Where(x => !cut || x.U <= ca || x.U >= cb))
             foreach (var f in new[] { +1, -1 })
-                d.Add(new Circle(M(u, pl.VVert(L.St, f, z is not null) - off), Math.Max(0.45, (z is not null ? pl.De : pl.Dv(f)) / 2.0 * k), Layers.BarDot, true));
+                d.Add(new Circle(M(z?.At(u, f) ?? u, pl.VVert(L.St, f, z is not null) - off), Math.Max(0.45, (z is not null ? pl.De : pl.Dv(f)) / 2.0 * k), Layers.BarDot, true));
         double w = M(u1, 0).X;
         d.Add(new Dim(M(u0, lo), M(u1, lo), -6, sc, Layers.Dim, cut ? Num.Cm(u1 - u0) : null));
         d.Add(new Dim(M(uo1, -t / 2), M(uo1, t / 2), -6, sc, Layers.Dim));

@@ -241,7 +241,7 @@ public sealed class RebarSet
     public int Count { get; set; } = 1;
     /// <summary>Hapi (mm); 0 kur shufrat nuk kanë hap të njëtrajtshëm.</summary>
     public double Spacing { get; set; }
-    /// <summary>drejt | kthese | L | U | stafe | kapak | tjeter</summary>
+    /// <summary>drejt | kthese | hark (shufra e drejtë që ndjek murin me hark) | L | U | stafe | kapak | tjeter</summary>
     public string Shape { get; set; } = "drejt";
     /// <summary>Gjatësia e një shufre (mm). Nëse 0, llogaritet nga vija qendrore.</summary>
     public double Length { get; set; }
@@ -313,7 +313,7 @@ public sealed class RebarSet
             var b = Box.Empty; foreach (var p in Curve) b.Add(p.XY);
             double xy = Math.Max(b.W, b.H);
             // U dhe L në plan (kapëset e mureve, L e qosheve) dhe horizontalet e thyera janë shufra të hapura, jo stafa
-            if (zr < 1 && Curve.Count >= 4 && Shape is not ("U" or "L" or "kthese")) return BarRole.Stirrup;
+            if (zr < 1 && Curve.Count >= 4 && Shape is not ("U" or "L" or "kthese" or "hark")) return BarRole.Stirrup;
             if (zr > 3 * xy) return BarRole.Long;
             // fitili me këmbë të gjatë (themel i hollë): pjesa më e gjatë është vertikale dhe është shumica e shufrës
             var m = Curve.Zip(Curve.Skip(1)).Select(g => g.Second - g.First).OrderByDescending(v => v.Len).First();

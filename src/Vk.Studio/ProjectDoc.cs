@@ -116,6 +116,23 @@ static class ProjectDoc
         }
     }
 
+    /// <summary>Çfarë i mungon modelit merret nga IFC-ja e Revit-it (dyert e mureve, muret me hark, betoni i çdo elementi); ndryshimet mbeten.</summary>
+    public static string Complete(string ifc)
+    {
+        lock (Io)
+        {
+            if (!CanUpdate || _w is not { Revit: { } json } o) throw new InvalidOperationException("Plotësohet vetëm një projekt i ruajtur si .vaeku, me model nga Revit-i.");
+            string next = Path.Combine(o.Dir, "ifc-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                var r = Vk.Core.Sources.RevitIfc.Complete(json, ifc, next);
+                if (r.Any) Update(next, null);
+                return string.Join(" ", r.Log);
+            }
+            finally { if (System.IO.File.Exists(next)) System.IO.File.Delete(next); }
+        }
+    }
+
     /// <summary>Projekti mbyllet; çfarë nuk është ruajtur humbet (pyetjen e bën dritarja kryesore).</summary>
     public static void Close()
     {

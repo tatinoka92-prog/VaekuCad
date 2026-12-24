@@ -52,6 +52,9 @@ sealed partial class MainWindow
         I(up, "Nga Revit-i i hapur", () => PullRevit(true, false));
         I(up, "Nga Revit (vk_cad.json)…", () => { if (PickRevit() is { } r) Update(r, null); });
         I(up, "Nga dosja raw e MIDAS-it…", () => { if (PickMidas() is { } r) Update(null, r); });
+        up.Items.Add(new Separator());
+        I(up, "Plotëso nga IFC-ja e Revit-it…", () => { if (PickIfc(owner) is { } r) Shell.CloseThen(async () => await CompleteCore(r)); }, on: can,
+            tip: "Dyert dhe dritaret e mureve, muret me hark dhe betoni i çdo elementi, kur mungojnë te vk_cad.json. Elementet njihen nga id-ja e Revit-it.");
         m.Items.Add(new Separator());
         double now = VkSettings.Load().AutosaveMinutes;
         var au = I(m, "Ruajtja automatike", null, tip: ProjectDoc.AutoAt is { } at0 ? $"E fundit: {at0:HH:mm:ss}" : "Ndryshimet që janë ende në dritare ruhen vetë, që të rikuperohen pas një mbylljeje të papritur. Skedari yt nuk preket.");
@@ -214,6 +217,19 @@ sealed partial class MainWindow
             ProjectDoc.Update(revit, midas);
             return "Modeli u përditësua, ndryshimet mbetën. " + Summary();
         }));
+        AfterOpen(ok);
+        return ok;
+    }
+
+    static string? PickIfc(Window owner)
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "IFC-ja e eksportuar nga Revit-i", Filter = "IFC (*.ifc)|*.ifc", InitialDirectory = Folder() };
+        return d.ShowDialog(owner) == true ? d.FileName : null;
+    }
+
+    internal async Task<bool> CompleteCore(string ifc)
+    {
+        bool ok = await Run("PLOTËSIMI NGA IFC", $"duke lexuar {Path.GetFileName(ifc)}…", () => Task.Run(() => ProjectDoc.Complete(ifc)));
         AfterOpen(ok);
         return ok;
     }

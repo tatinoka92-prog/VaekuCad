@@ -158,8 +158,8 @@ public sealed class ProjectFileTests : IDisposable
         var f = F("vk_manual.json"); Man().Save(f);
         using (var r = File.Open(f, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            var t = Task.Run(() => { Thread.Sleep(150); r.Dispose(); });
-            Man("5Ø20").Save(f); t.Wait();
+            var t = new Thread(() => { Thread.Sleep(150); r.Dispose(); }); t.Start();      // fill i vetin: Task.Run pret radhën kur testet punojnë bashkë
+            Man("5Ø20").Save(f); t.Join();
         }
         Assert.Equal("5Ø20", ManualFile.Load(f).Get("tra", "T1|A")["poshte"]);
         Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));

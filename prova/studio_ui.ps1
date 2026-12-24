@@ -111,13 +111,17 @@ function Paste([string]$t) { [System.Windows.Forms.Clipboard]::SetText($t); Keys
 
 # dritarja ka mbaruar: asnjë "duke …" dhe tekstet nuk ndryshojnë për 1.2 s
 function Settle([int]$sec = 60) {
-  $end = (Get-Date).AddSeconds($sec); $last = ''; $since = Get-Date; $was = @(); $diff = ''; $n = 0
+  $end = (Get-Date).AddSeconds($sec); $last = ''; $since = Get-Date; $was = @(); $diff = ''; $hist = @(); $n = 0
   while ($true) {
     $q0 = Get-Date; $t = @(Els '.' 'Text'); $rd = ((Get-Date) - $q0).TotalSeconds; if ($rd -gt 12) { Say "    KUJDES: dritarja nuk u përgjigj për $([math]::Round($rd)) s" }; $h = ($t | ForEach-Object Name) -join '|'
     $busy = @($t | Where-Object { $_.Name -match '^(duke |3D…$)' -and -not $_.Off }).Count -gt 0
-    $n++; if ($h -ne $last -and $last) { $nm = @($t | ForEach-Object Name); $diff = (@($nm | Where-Object { $was -notcontains $_ }) | Select-Object -First 4) -join ' | ' }; $was = @($t | ForEach-Object Name)
+    $n++; if ($h -ne $last -and $last) {
+      # çfarë u shtua (+), çfarë iku (−), edhe kur i njëjti tekst del më shumë herë; përndryshe vetëm renditja
+      $nm = @($t | ForEach-Object Name); $ch = @(Compare-Object @($was) @($nm) | Select-Object -First 6 | ForEach-Object { "$(if ($_.SideIndicator -eq '=>') { '+' } else { '−' })$($_.InputObject)" })
+      $diff = "$($was.Count)→$($nm.Count) " + $(if ($ch.Count) { $ch -join ' | ' } else { 'renditja' }); $hist = @(@($hist) + $diff | Select-Object -Last 3)
+    }; $was = @($t | ForEach-Object Name)
     if ($h -ne $last -or $busy) { $last = $h; $since = Get-Date } elseif (((Get-Date) - $since).TotalMilliseconds -gt 1200) { return }
-    if ((Get-Date) -gt $end -and $n -ge 6) { throw "dritarja nuk u qetësua për $sec s ($n lexime, në punë: $busy, ndryshoi: '$diff'): $(($t | Where-Object { $_.Name -match '…' } | ForEach-Object Name) -join ' / ')" }
+    if ((Get-Date) -gt $end -and $n -ge 6) { throw "dritarja nuk u qetësua për $sec s ($n lexime, në punë: $busy, ndryshoi: '$($hist -join ' // ')'): $(($t | Where-Object { $_.Name -match '…' } | ForEach-Object Name) -join ' / ')" }
     Start-Sleep -Milliseconds 250
   }
 }
