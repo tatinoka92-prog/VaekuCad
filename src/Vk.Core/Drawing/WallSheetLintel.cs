@@ -264,6 +264,7 @@ public static partial class WallSheet
             double sp = hoops.Count > 1 ? Math.Abs(U(hoops[1].B.Curve[0] + hoops[1].B.Offset(hoops[1].J)) - U(hb.Curve[0] + hb.Offset(hoops[0].J))) : hb.Spacing;
             dr.T(new P2(xl2 + 0.8, y), 1.8, $"StØ{Num.F(hb.Dia)}/{Num.Cm5(sp)}", Layers.Text, HA.Left, VA.Middle);
         }
+        dr.LineGaps(Drawing.GapLayers);
         return dr;
     }
 }

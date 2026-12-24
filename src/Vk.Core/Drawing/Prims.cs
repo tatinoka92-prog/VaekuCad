@@ -291,6 +291,76 @@ public sealed class Drawing
         return moved;
     }
 
+    /// <summary>
+    /// Ndërpret vijat e holla që kalojnë përmes një teksti, një kuote ose një flluske (vija ndalet para tekstit dhe vazhdon pas tij), që shkrimi të
+    /// lexohet pa pasur nevojë për maskë. Vijat që vetëm e prekin tekstin (nënvizimet, fundi i shigjetës) nuk ndryshojnë. Thirret pas <see cref="Declutter"/>.
+    /// </summary>
+    public int LineGaps(IReadOnlyCollection<string> layers, double pad = 0.5)
+    {
+        // kutitë në koordinatat e tekstit: (qendra, drejtimi, gjysmë-gjerësia, gjysmë-lartësia); flluskat: rrathët bosh me një numër në qendër
+        var boxes = new List<(P2 C, P2 U, double Hw, double Hh)>(); var texts = Items.OfType<Text>().Where(t => t.S.Trim().Length > 0).ToList();
+        foreach (var t in texts)
+        {
+            double w = t.Width, x = t.Ha switch { HA.Left => w / 2, HA.Center => 0, _ => -w / 2 }, y = t.Va switch { VA.Bottom => t.H / 2, VA.Middle => 0, _ => -t.H / 2 };
+            boxes.Add((t.At + new P2(x, y).Rot(t.Rot), new P2(1, 0).Rot(t.Rot), w / 2, t.H / 2));
+        }
+        foreach (var m in Items.OfType<Dim>()) boxes.Add((m.TextBase + m.Up * (m.TextH / 2), (m.B - m.A).Unit, TextMetrics.Width(m.Value, m.TextH) / 2, m.TextH / 2));
+        var rings = Items.OfType<Circle>().Where(c => !c.Fill && c.R is > 1 and < 4 && texts.Any(t => (t.At - c.C).Len < 0.05)).ToList();
+        int cut = 0; var res = new List<Prim>(Items.Count);
+        foreach (var it in Items)
+        {
+            // vija treguese me thyerje: copat e saj një nga një, vetëm kur njëra prej tyre pret një tekst
+            if (it is PLine { Closed: false, Width: 0 } pl && layers.Contains(pl.Layer))
+            {
+                var parts = new List<Prim>(); int before = cut;
+                for (int i = 0; i + 1 < pl.Pts.Count; i++) Cut(new Line(pl.Pts[i], pl.Pts[i + 1], pl.Layer) { Ref = pl.Ref, Blk = pl.Blk, Note = pl.Note }, parts);
+                if (cut > before) res.AddRange(parts); else res.Add(pl);
+            }
+            else if (it is Line l0 && layers.Contains(l0.Layer)) Cut(l0, res);
+            else res.Add(it);
+        }
+        if (cut > 0) { Items.Clear(); Items.AddRange(res); }
+        return cut;
+
+        void Cut(Line l, List<Prim> into)
+        {
+            if ((l.B - l.A).Len < 1e-6) { into.Add(l); return; }
+            double len = (l.B - l.A).Len; var gaps = new List<(double A, double B)>();
+            foreach (var (c, u, hw, hh) in boxes)
+                if (Inside(l, c, u, hw * 0.88, hh * 0.6) is not null && Inside(l, c, u, hw + pad, hh + pad) is { } g) gaps.Add(g);
+            foreach (var c in rings)
+            {
+                var e = (l.B - l.A).Unit; double m = (c.C - l.A).Dot(e), h = ((c.C - l.A) - e * m).Len;
+                if (h > c.R * 0.85) continue;
+                double q = Math.Sqrt(c.R * c.R - h * h);
+                if (m + q > 0.05 && m - q < len - 0.05) gaps.Add(((m - q) / len, (m + q) / len));
+            }
+            if (gaps.Count == 0) { into.Add(l); return; }
+            cut++; double at = 0;
+            foreach (var (a, b) in gaps.OrderBy(x => x.A).Append((1.0, 1.0)))
+            {
+                if ((a - at) * len > 0.3) into.Add(l with { A = l.A + (l.B - l.A) * at, B = l.A + (l.B - l.A) * Math.Min(a, 1) });
+                at = Math.Max(at, b);
+            }
+        }
+
+        // pjesa e vijës (0…1) brenda kutisë së rrotulluar
+        static (double A, double B)? Inside(Line l, P2 c, P2 u, double hw, double hh)
+        {
+            var a = l.A - c; var e = l.B - l.A; double t0 = 0, t1 = 1;
+            foreach (var (p, q, h) in new[] { (a.Dot(u), e.Dot(u), hw), (a.Dot(u.Perp), e.Dot(u.Perp), hh) })
+            {
+                if (Math.Abs(q) < 1e-9) { if (Math.Abs(p) > h) return null; continue; }
+                double s0 = (-h - p) / q, s1 = (h - p) / q;
+                t0 = Math.Max(t0, Math.Min(s0, s1)); t1 = Math.Min(t1, Math.Max(s0, s1));
+            }
+            return t1 - t0 > 1e-6 ? (t0, t1) : null;
+        }
+    }
+
+    /// <summary>Vijat që mund të ndërpriten rreth teksteve: të hollat, akset, kuotat, nivelet dhe shufrat në pamje (vija e hollë).</summary>
+    public static readonly string[] GapLayers = { Layers.Thin, Layers.Hidden, Layers.Grid, Layers.Dim, Layers.Level, Layers.BarThin };
+
     // ---- ndihmës ----
     public Line L(P2 a, P2 b, string layer) => Add(new Line(a, b, layer));
     public PLine Rect(P2 a, P2 b, string layer, double w = 0) =>
@@ -317,6 +387,7 @@ public sealed class Drawing
     public void LaneTag(double x, double y, double lo, double hi, int nr, double r, double gap, double h, string text)
     {
         double len = gap + TextMetrics.Width(text, h);
+        if (hi - lo < len + r) lo = hi - len - r - 3;   // shufra më e shkurtër se etiketa: del poshtë saj, jo mbi grepin lart
         // pengesat pranë korsisë së etiketës, si interval kuotash
         var no = new List<(double A, double B)>(); double x0 = x - r - 0.2, x1 = x + r + 0.2;
         void Seg(P2 a, P2 b)
@@ -425,8 +496,8 @@ public sealed class Drawing
     /// <summary>Rrethi i aksit me emrin (bubble).</summary>
     public void GridBubble(P2 c, string name, double r = 3.0)
     {
-        Add(new Circle(c, r, Layers.Grid));
-        Add(new Text(c, r * 0.95, name, Layers.Grid, HA.Center, VA.Middle));
+        Add(new Circle(c, r, Layers.GridHead));
+        Add(new Text(c, r * 0.95, name, Layers.GridHead, HA.Center, VA.Middle));
     }
 }
 
@@ -443,6 +514,8 @@ public static class Layers
     public const string Stirrup = "VK-STAFA";
     public const string BarThin = "VK-HEKUR-HOLLE";
     public const string Grid = "VK-AKSE";
+    /// <summary>Rrethi dhe emri i aksit: vijë e plotë (vija e aksit është vijë-pikë).</summary>
+    public const string GridHead = "VK-AKSE-RRATHE";
     public const string Dim = "VK-KUOTA";
     public const string Level = "VK-NIVELE";
     public const string Table = "VK-TABELA";
@@ -494,6 +567,7 @@ public static class Layers
         new(Stirrup,      14, 133,  0,   0, 0.30, "Continuous"),
         new(BarThin,      14, 133,  0,   0, 0.18, "Continuous"),
         new(Grid,         8, 110, 110, 110, 0.18, "CENTER"),
+        new(GridHead,     8, 110, 110, 110, 0.18, "Continuous"),
         new(Dim,          7,   0,   0,   0, 0.18, "Continuous"),
         new(Level,        7,   0,   0,   0, 0.18, "DASHED"),
         new(Table,        7,   0,   0,   0, 0.25, "Continuous"),

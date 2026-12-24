@@ -311,7 +311,10 @@ public static partial class ColumnSheet
                     if (Math.Abs(p[i + 1].X - p[i].X) > 0.3 && Math.Abs(p[i + 1].Y - p[i].Y) > 0.3)
                     {
                         var m = (p[i] + p[i + 1]) / 2;
-                        dr.T(new P2(m.X - lb.Side * 1.4, m.Y), 1.6, "1:6", Layers.Text, lb.Side > 0 ? HA.Right : HA.Left, VA.Middle);
+                        // ndërmjet dy stafave, sa më afër mesit të kthesës
+                        var ties = G.Hoops.Select(h => Y(h.Z)).ToList();
+                        double ym = Enumerable.Range(0, 17).Select(j => m.Y + (j + 1) / 2 * (j % 2 == 0 ? -0.25 : 0.25)).OrderByDescending(q => Math.Min(1.2, ties.Select(t => Math.Abs(t - q)).DefaultIfEmpty(9).Min())).ThenBy(q => Math.Abs(q - m.Y)).First();
+                        dr.T(new P2(m.X - lb.Side * 1.4, ym), 1.6, "1:6", Layers.Text, lb.Side > 0 ? HA.Right : HA.Left, VA.Middle);
                         break;
                     }
             }

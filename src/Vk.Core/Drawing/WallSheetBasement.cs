@@ -237,9 +237,10 @@ public static partial class WallSheet
             var list = items.OrderByDescending(i => i.Want).ToList();
             var ys = new double[list.Count];
             double lim = maxY;
+            double High(int i) => Math.Max(list[i].Lines.Length * h * 1.45, list[i].Pos > 0 ? 3.4 : 0);   // flluskat (Ø4) nuk preken
             for (int i = 0; i < list.Count; i++)
             {
-                double hh = list[i].Lines.Length * h * 1.45;
+                double hh = High(i);
                 ys[i] = Math.Min(list[i].Want + hh / 2 - h * 0.5, lim);
                 lim = ys[i] - hh - 1.2;
             }
@@ -247,7 +248,7 @@ public static partial class WallSheet
             double floor = minY;
             for (int i = list.Count - 1; i >= 0; i--)
             {
-                double hh = list[i].Lines.Length * h * 1.45;
+                double hh = High(i);
                 if (ys[i] - hh < floor) ys[i] = floor + hh;
                 floor = ys[i] + 1.2;
             }
@@ -514,7 +515,8 @@ public static partial class WallSheet
         d.Add(new Dim(new P2(X(0), yT), new P2(X(t), yT), 0, sc, Layers.Dim));
         double yC = map.Y(z0 + 900);
         d.Add(new Dim(new P2(X(0), yC), new P2(X(pl.CoverOut), yC), 3.5, sc, Layers.Dim, Num.Cm5(pl.CoverOut)));
-        d.Add(new Dim(new P2(X(t - pl.CoverIn), yC), new P2(X(t), yC), 3.5, sc, Layers.Dim, Num.Cm5(pl.CoverIn)));
+        double ciw = TextMetrics.Width(Num.Cm5(pl.CoverIn), 1.8), cil = X(t) - X(t - pl.CoverIn);   // mbulesa e hollë: vlera jashtë murit
+        d.Add(new Dim(new P2(X(t - pl.CoverIn), yC), new P2(X(t), yC), 3.5, sc, Layers.Dim, Num.Cm5(pl.CoverIn)) { Shift = cil < ciw + 1 ? cil / 2 + ciw / 2 + 0.8 : 0 });
         d.Add(new Dim(new P2(X(t + 120), map.Y(ft)), new P2(X(t + 120), map.Y(zk)), 0, sc, Layers.Dim));
         d.Add(new Dim(new P2(X(xIn - 120), map.Y(fb)), new P2(X(xIn - 120), map.Y(ft)), 0, sc, Layers.Dim));
         d.Add(new Dim(new P2(X(-toe), map.Y(fb - screed - lean) - 3), new P2(X(0), map.Y(fb - screed - lean) - 3), 0, sc, Layers.Dim));
@@ -523,7 +525,7 @@ public static partial class WallSheet
         d.LevelMark(new P2(xL, map.Y(fb)), Num.Level(fb), "fundi i themelit", false);
         d.LevelMark(new P2(xL, map.Y(ft)), Num.Level(ft), st0.BaseName, false);
         foreach (var st in s.Storeys) d.LevelMark(new P2(xL, map.Y(st.Z1)), Num.Level(st.Z1), st.TopName, false);
-        d.LevelMark(new P2(X(xOut) + 6, map.Y(zt - 0.02 * 500)), Num.Level(zt), "TERRENI", false);
+        d.LevelMark(new P2(X(xOut) + 6, map.Y(zt - 0.02 * 500)), $"{Num.Level(zt)}  TERRENI", "", false);   // një rresht: poshtë kalon vija e tokës
 
         // ---------------------------------------------------------- etiketat
         var right = new Callouts();
@@ -569,6 +571,7 @@ public static partial class WallSheet
         left.Draw(d, X(xOut) - 4, false, 1.8);
 
         d.Declutter();
+        d.LineGaps(Drawing.GapLayers);
         var e = d.Extents;
         var who = string.Join(", ", bt.Stacks.Select(x => x.Mark));
         var lines = TitleBlock.Wrap($"Tipi {bt.Name} · t = {Num.Cm(t)} cm · H = {Num.F(s.Hw / 1000, "0.00")} m · vlen për: {who}", Math.Max(e.W, 120), 2.5);
@@ -661,8 +664,6 @@ public static partial class WallSheet
                 double xt = xText;
                 foreach (var nr in hor.Select(b => book.PosOf.GetValueOrDefault(b)).Where(x => x > 0).Distinct().OrderBy(x => x).Take(3))
                 { d.Bubble(new P2(xt + 2, yr), nr); xt += 5; }
-                var bg = new[] { new P2(xt - 0.5, yr - 1.4), new P2(xt + 52, yr - 1.4), new P2(xt + 52, yr + 1.4), new P2(xt - 0.5, yr + 1.4) };
-                d.Add(new Hatch(bg, Layers.ConcreteFill));
                 d.T(new P2(xt, yr), 1.8, $"{rowsN}+{rowsN}Ø{pl.Dh}/{Num.Cm5(pl.Sh)} horizontale", Layers.Text, HA.Left, VA.Middle);
             }
             d.Add(new Dim(new P2(xDim, y1), new P2(xDim, y0), -4, es, Layers.Dim));
@@ -676,11 +677,12 @@ public static partial class WallSheet
                 var sk = WallBook.Sketch(s, set);
                 double zf = set.Curve[0].Z;
                 var pts = sk.Select(q => new P2(lx + Wx(q.X, k), Y(zf + q.Y))).ToList();
-                d.Add(new PLine(pts, false, Layers.Bar));
                 int best = 1; double bl = 0;
                 for (int m = 1; m < pts.Count; m++) { double l = (pts[m] - pts[m - 1]).Len; if (l > bl) { bl = l; best = m; } }
+                double back = lx - pts[best].X; pts = pts.Select(q => q + new P2(back, 0)).ToList();   // pjesa vertikale në korsinë e vet
+                d.Add(new PLine(pts, false, Layers.Bar));
                 double yl = Math.Min(pts[best - 1].Y, pts[best].Y) + Math.Min(r.WallLap(set.Dia) * k + 3, bl * 0.4);
-                double xl = lx + 3.2;
+                double xl = lx + 3.2;   // këmba del djathtas, poshtë etiketës
                 d.Bubble(new P2(xl, yl), vsets[j].Key, 1.8);
                 // fleta tip: hapi në vend të numrit (numri i shufrave të çdo muri del në tabelë)
                 d.T(new P2(xl, yl + 2.6), 1.7, $"Ø{Num.F(set.Dia)}/{Num.Cm5(pl.Sv)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle, Math.PI / 2);
@@ -699,9 +701,9 @@ public static partial class WallSheet
             double uj = fromStart ? ua + r.WallJointSpacing : ub - r.WallJointSpacing;
             double xj = X(uj);
             d.L(new P2(xj, yBot), new P2(xj, yTop), Layers.Grid);
-            string js = $"fugë vertikale betonimi me shirit ujëndalës, çdo ≤ {Num.F(r.WallJointSpacing / 1000, "0.0")} m";
+            string js = $"fugë vertikale + shirit ujëndalës, çdo ≤ {Num.F(r.WallJointSpacing / 1000, "0.0")} m";
             double jw = TextMetrics.Width(js, 1.6);
-            d.T(new P2(xj - 1, Math.Max((yBot + yTop) / 2, yk + 3.4 + jw / 2)), 1.6, js, Layers.Text, HA.Center, VA.Bottom, Math.PI / 2);
+            d.T(new P2(xj - 1, Math.Max((yBot + Y(s.Base.Z1 - s.Base.SlabDepth)) / 2, yk + 3.4 + jw / 2)), 1.6, js, Layers.Text, HA.Center, VA.Bottom, Math.PI / 2);
             d.Add(new Dim(new P2(X(fromStart ? ua : ub), yTop + 3), new P2(xj, yTop + 3), 0, es, Layers.Dim));
         }
         foreach (var (yv, el, nm) in levels)
@@ -710,6 +712,7 @@ public static partial class WallSheet
             d.L(new P2(xLev, yv), new P2(laneMax + 2, yv), Layers.Level);
         }
         d.Declutter();
+        d.LineGaps(Drawing.GapLayers);
         var e = d.Extents;
         var lines = TitleBlock.Wrap($"Tipi {bt.Name} · {s.Mark} si shembull (copë tip) · t = {Num.Cm(s.Base.T)} cm · parë nga brenda", Math.Max(e.W, 100), 2.5);
         double ty = e.MaxY + 4;
@@ -818,7 +821,7 @@ public static partial class WallSheet
             }
         }
         // shufrat: horizontalet dhe L-të në rreshtin zc, vertikalet si pika
-        var labels = new Dictionary<int, (P2 At, RebarSet Set, double Len)>();
+        var labels = new Dictionary<int, (P2 A, P2 B, RebarSet Set, double Len)>();
         foreach (var w in new[] { s, o })
         {
             var wst = w.Storeys.First(q => q.Z0 <= zc && q.Z1 >= zc);
@@ -838,7 +841,7 @@ public static partial class WallSheet
                                 d.L(M(ca), M(cb), Layers.Bar);
                                 int pos = book.PosOf.GetValueOrDefault(b);
                                 double len = (cb - ca).Len;
-                                if (pos > 0 && (!labels.TryGetValue(pos, out var cur) || len > cur.Len)) labels[pos] = (M((ca + cb) / 2), b, len);
+                                if (pos > 0 && (!labels.TryGetValue(pos, out var cur) || len > cur.Len)) labels[pos] = (M(ca), M(cb), b, len);
                             }
                     }
                 }
@@ -859,15 +862,22 @@ public static partial class WallSheet
             var outw = M(w.At(um + sg * 100, wst.Off)) - M(w.At(um, wst.Off));
             d.Add(new Dim(da, db, 6 * Math.Sign((db - da).Unit.Perp.Dot(outw)), sc, Layers.Dim));
         }
-        // etiketat: nga brenda qoshes
+        // etiketat: në hapësirën e lirë brenda qoshes, në shtyllë; shufrat e murit që shkon horizontalisht në fletë më sipër (vija ndihmëse vertikale),
+        // të tjerat më poshtë (vija ndihmëse horizontale), që vijat të mos kryqëzohen
         var inner = (s.Mid - C).Unit + (o.Mid - C).Unit;
-        foreach (var (pos, (at, set, _)) in labels.OrderBy(x => x.Key))
+        double qx = inner.X >= 0 ? 1 : -1, qy = inner.Y > 0 ? 1 : -1, half = Math.Max(st.T, o.Storeys.First(q => q.Z0 <= zc && q.Z1 >= zc).T) / 2 * k + 200 * k;
+        var flat = labels.Where(x => Math.Abs((x.Value.B - x.Value.A).X) >= Math.Abs((x.Value.B - x.Value.A).Y)).OrderBy(x => x.Key).ToList();
+        var steep = labels.Except(flat).OrderBy(x => x.Key).ToList(); int row = 0;
+        foreach (var (pos, (sa, sb, set, _)) in flat.Concat(steep))
         {
-            var dir = inner.Unit;
-            var to = at + dir * 9 + new P2(0, (pos % 3) * 3.2);
-            d.L(at, to, Layers.Thin);
+            bool f = row < flat.Count, rt = qx > 0;
+            var to = new P2(qx * (half + (f ? (flat.Count - 1 - row) * 5 : 0)), qy * (half + row * 5)); row++;
+            // pika në shufër përballë flluskës, jo më afër se 2 mm nga fundi
+            var e1 = (sb - sa).Unit; double ln = (sb - sa).Len, tq = Math.Abs(f ? e1.X : e1.Y) < 0.05 ? ln / 2 : (f ? (to.X - sa.X) / e1.X : (to.Y - sa.Y) / e1.Y);
+            var at = sa + e1 * Math.Clamp(tq, Math.Min(2, ln / 2), Math.Max(ln - 2, ln / 2));
+            var ld = (to + new P2(rt ? 2.2 : -2.2, 0)) - at;
+            if (ld.Len > 2) d.L(at, at + ld.Unit * (ld.Len - 2), Layers.Thin);
             d.Add(new Circle(at, 0.3, Layers.Thin, true));
-            bool rt = to.X >= at.X;
             d.Bubble(to + new P2(rt ? 2.2 : -2.2, 0), pos);
             string txt = set.Part == WallPart.Corner ? $"L Ø{set.Dia}/{Num.Cm5(pl.Sh)} (krahët ≥ l0 = {Num.Cm(r.WallLap(set.Dia))})" : $"Ø{set.Dia}/{Num.Cm5(pl.Sh)} {WallPart.Name(set.Part)}";
             d.T(to + new P2(rt ? 5 : -5, 0), 1.8, txt, Layers.Text, rt ? HA.Left : HA.Right, VA.Middle);

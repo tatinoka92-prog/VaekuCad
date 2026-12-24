@@ -92,6 +92,8 @@ public sealed class WallLevel
     public List<WallZone> Zones { get; } = new();
     /// <summary>Pozitat u të vertikaleve (të njëjta në të dy faqet) dhe elementi skajor ku bien.</summary>
     public List<(double U, WallZone? Zone)> Us { get; } = new();
+    /// <summary>Dyert dhe dritaret që i pret rrafshi horizontal në kuotën z.</summary>
+    public IEnumerable<WallOpening> OpeningsAt(double z) => Doors.Concat(Windows).Where(o => z >= o.Z0 - 1 && z <= o.Z1 + 1);
     public WallOpening? DoorAt(double u) => Doors.FirstOrDefault(d => u > d.U0 + 1 && u < d.U1 - 1);
     public WallOpening? WindowAt(double u) => Windows.FirstOrDefault(d => u > d.U0 + 1 && u < d.U1 - 1);
     public bool Solid(double u) => u >= Ue0 - 1 && u <= Ue1 + 1 && DoorAt(u) is null;

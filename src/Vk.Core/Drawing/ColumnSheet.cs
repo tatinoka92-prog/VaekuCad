@@ -717,7 +717,7 @@ public static partial class ColumnSheet
     /// <summary>
     /// Shenja e këndit: hark me qendër c nga drejtimi u (kundër akrepave) me hapje deg, dhe teksti "120°" në përgjysmore.
     /// </summary>
-    static void AngleMark(Drawing d, P2 c, P2 u, double deg, double rad, double th)
+    static void AngleMark(Drawing d, P2 c, P2 u, double deg, double rad, double th, double hook = 0)
     {
         double a0 = Math.Atan2(u.Y, u.X), sw = deg * Math.PI / 180;
         int n = Math.Max(6, (int)(deg / 6));
@@ -728,6 +728,7 @@ public static partial class ColumnSheet
         double tw = TextMetrics.Width(txt, th);
         // teksti jashtë harkut, aq larg sa të mos prekë krahët e këndit
         double dist = Math.Max(rad + th * 0.9, (tw / 2 + 0.5) / Math.Max(0.2, Math.Sin(sw / 2)));
+        if (hook > 0) dist = Math.Max(dist, hook + 0.5 + Math.Abs(bis.X) * tw / 2 + Math.Abs(bis.Y) * th / 2);   // pas grepave të stafës
         d.T(c + bis * dist, th, txt, Layers.Text, HA.Center, VA.Middle);
     }
 
@@ -825,6 +826,8 @@ public static partial class ColumnSheet
         var hook = Hooks(d, pts, round, hl, outward);
         const double th = 1.8;
         var cen = Geo.Centroid(pts);
+        // teksti gjithmonë jashtë stafës: "lart" i tij është drejtimi (-sin, cos) i rrotullimit, jo gjithmonë lart në fletë
+        static VA Out(P2 n, double ang) => n.Dot(new P2(-Math.Sin(ang), Math.Cos(ang))) > 0 ? VA.Bottom : VA.Top;
         if (round)
         {
             double rr = pts.Average(q => (q - cen).Len);
@@ -848,7 +851,7 @@ public static partial class ColumnSheet
                     if (n.Dot(m - cen) < 0) n = n * -1;
                     double ang = Math.Atan2(u.Y, u.X);
                     if (ang > Math.PI / 2 + 1e-6) ang -= Math.PI; else if (ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
-                    d.T(m + n * 0.9, 1.6, Num.Cm5((b - a).Len / k + dia), Layers.Text, HA.Center, n.Y >= -0.01 ? VA.Bottom : VA.Top, ang);
+                    d.T(m + n * 0.9, 1.6, Num.Cm5((b - a).Len / k + dia), Layers.Text, HA.Center, Out(n, ang), ang);
                 }
             }
             else if (rect)
@@ -872,7 +875,7 @@ public static partial class ColumnSheet
                     if (n.Dot(m - cen) < 0) n = n * -1;
                     double ang = Math.Atan2(u.Y, u.X);
                     if (ang > Math.PI / 2 + 1e-6) ang -= Math.PI; else if (ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
-                    d.T(m + n * 0.9, 1.6, Num.Cm5(lenOut / k), Layers.Text, HA.Center, n.Y >= -0.01 ? VA.Bottom : VA.Top, ang);
+                    d.T(m + n * 0.9, 1.6, Num.Cm5(lenOut / k), Layers.Text, HA.Center, Out(n, ang), ang);
                 }
                 // këndet që s'janë 90° (L e pjerrët: 60°/120°, 45°/135°): hark + gradët brenda qoshes
                 for (int i = 0; i < pts.Count; i++)
@@ -884,7 +887,7 @@ public static partial class ColumnSheet
                     // nga brinja e njërës anë drejt tjetrës, kundër akrepave (brenda stafës)
                     var ua = (pa - b).Unit; var un = (pn - b).Unit;
                     var u0 = ua.Cross(un) > 0 ? ua : un;
-                    AngleMark(d, b, u0, Math.Round(deg), 2.2, 1.5);
+                    AngleMark(d, b, u0, Math.Round(deg), 2.2, 1.5, (b - hook.At).Len < 0.05 ? hl : 0);
                 }
                 foreach (var (ac, ar) in hp.Arcs)
                     d.T(ac, 1.6, "R" + Num.Cm5(ar / k), Layers.Text, HA.Center, VA.Middle);
