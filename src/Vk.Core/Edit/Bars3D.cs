@@ -420,18 +420,12 @@ public static class Bars3D
             int nb = Math.Max(0, (int)Math.Floor((2 * wide - pn.Bw) / pn.I + 1e-9));
             var bars = JoistDesign.RibBars(r, pn, dr, cov);
             var (sb, sh) = JoistDesign.StirrupBox(pn.Bw, pn, cov);
-            foreach (var off in Centred(nb + 1, pn.I))
+            // panel jo-drejtkëndësh: çdo brinjë nga faqja në faqe, në vendin e saj mes blloqeve
+            var ribs = pn.Area is not null ? pn.Lines[pn.Dirs.IndexOf(dr)].Select(l => (O: l.A, L: l.Ln)) : Centred(nb + 1, pn.I).Select(off => (O: bx.Center + n * off - w * half, L: 2 * half));
+            foreach (var (at, len) in ribs)
             {
-                var mid = bx.Center + n * off; double a = -half, b = half;
-                if (pn.Area is not null)
-                {
-                    // panel jo-drejtkëndësh: brinja nga skaji në skaj të zonës
-                    var inside = Enumerable.Range(0, (int)(2 * half / 50) + 1).Select(i => -half + i * 50.0).Where(t => pn.Area.Contains(mid + w * t)).ToList();
-                    if (inside.Count < 4) continue;
-                    a = inside.Min(); b = inside.Max();
-                }
-                double shift = b - a - dr.Ln;
-                P3 Q(double x, double side, double z) => At(mid + w * (a + (x > dr.Ln / 2 ? x + shift : x)) + n * side, z0 + z);
+                double shift = len - dr.Ln;
+                P3 Q(double x, double side, double z) => At(at + w * (x > dr.Ln / 2 ? x + shift : x) + n * side, z0 + z);
                 foreach (var (_, _, cnt, dia, path, _) in bars)
                     foreach (var side in Every(-pn.Bw / 2 + cov + dr.StDia + dia / 2.0, pn.Bw / 2 - cov - dr.StDia - dia / 2.0, cnt)) o.Add(dia, false, path.Select(q => Q(q.X, side, q.Y)).ToList());
                 if (r.JoistPrecast && dr.NBase > 0)
@@ -466,6 +460,18 @@ public static class Bars3D
                     foreach (var t in Centred((int)Math.Floor((dr.Across - 100) / r.JoistStirrupSpacing) + 1, r.JoistStirrupSpacing))
                         o.Add(dr.StDia, true, new[] { D(-db / 2, t, cov), D(db / 2, t, cov), D(db / 2, t, cov + dh), D(-db / 2, t, cov + dh) }, true);
                 }
+            }
+        }
+        // konsolat e cepave: shufrat sipër te çdo brinjë e zonës
+        foreach (var dr in pn.Zones)
+        {
+            var w = dr.W; var n = w.Perp;
+            foreach (var (tip, root) in dr.ZoneRibs)
+            {
+                var o0 = dr.Tip == 0 ? tip : root; double shift = (root - tip).Len - dr.Ln;
+                foreach (var (_, _, cnt, dia, path, _) in JoistDesign.RibBars(r, pn, dr, cov))
+                    foreach (var side in Every(-pn.Bw / 2 + cov + dr.StDia + dia / 2.0, pn.Bw / 2 - cov - dr.StDia - dia / 2.0, cnt))
+                        o.Add(dia, false, path.Select(q => At(o0 + w * (q.X > dr.Ln / 2 ? q.X + shift : q.X) + n * side, z0 + q.Y)).ToList());
             }
         }
         // rrjeta e shtresës: hyn 20 cm në trarë

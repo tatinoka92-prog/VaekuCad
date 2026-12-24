@@ -190,6 +190,13 @@ sealed class PlanCanvas : FrameworkElement
         // elementi nën maus, zgjedhja
         if (_hover is not null && ed.Lv.Get(_hover) is { } hv && !ed.Sel.Contains(_hover)) dc.DrawGeometry(null, Pn(Blue, 1.2, true), Shape(hv.Poly));
         foreach (var e in ed.Selected) dc.DrawGeometry(Br(Blue, e.Plate ? 0.07 : 0.16), Pn(Blue, 2), Shape(e.Poly, e.Holes));
+        // travetat: drejtimi i brinjëve te paneli që ndryshon komanda "Këndi i travetave"
+        foreach (var (p0, p1) in ed.JoistArrows())
+        {
+            var a = ToPx(p0); var b = ToPx(p1); var u = b - a; if (u.Length < 14) continue; u.Normalize(); var n = new Vector(-u.Y, u.X); var pen = Pn(Blue, 2);
+            dc.DrawLine(pen, a, b);
+            foreach (var (t, s) in new[] { (a, 1.0), (b, -1.0) }) { dc.DrawLine(pen, t, t + u * (9 * s) + n * 5); dc.DrawLine(pen, t, t + u * (9 * s) - n * 5); }
+        }
         if (ed.SelHole is { } sh && ed.Lv.HoleAt(sh.At) is { } hh) dc.DrawGeometry(Br(Blue, 0.10), Pn(Blue, 2), Shape(hh.El.Holes[hh.Hole]));
 
         // hijet: çdo element që ndryshon, në vendin e ri

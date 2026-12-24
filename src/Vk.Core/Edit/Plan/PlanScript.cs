@@ -69,7 +69,7 @@ public static class PlanScript
             double N(string k) => McpProtocol.Num(a, k, 0) * 10;
             string what = (McpProtocol.Str(a, "do") ?? "").ToLowerInvariant();
             bool ok;
-            if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "delete")
+            if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete")
             {
                 var ids = (a["ids"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() ?? new();
                 if (McpProtocol.Str(a, "id") is { } one) ids.Add(one);
@@ -99,6 +99,27 @@ public static class PlanScript
                     if (ed.Selected.All(e => e.Cat != Cat.Slab)) return Stop("elementet nuk janë soleta");
                     ok = ed.SetSlab(k.Value, N("h") > 0 ? N("h") : ed.Selected.First(e => e.Cat == Cat.Slab).E.B, null); break;
                 }
+                case "joists":
+                {
+                    ok = true; var any = false; ed.JoistWhole = a["x"] is null || a["y"] is null;
+                    if (!ed.JoistWhole) ed.PanelAt(new P2(N("x"), N("y")));
+                    if (a["angle"] is { } g)
+                    {
+                        any = true; string t = g.ToString().Trim();
+                        double? deg = t.Length == 0 || t.StartsWith("auto", StringComparison.OrdinalIgnoreCase) ? null : McpProtocol.Num(a, "angle", double.NaN);
+                        if (deg is { } dg && double.IsNaN(dg)) return Stop($"këndi '{t}' nuk lexohet (gradë ose auto)");
+                        ok = ed.SetJoistAngle(deg);
+                    }
+                    if (ok && a["start"] is { } st0)
+                    {
+                        any = true;
+                        if (st0 is JsonArray { Count: >= 2 } sa) ok = ed.SetJoistStart(new P2(McpProtocol.Num(new JsonObject { ["v"] = sa[0]?.DeepClone() }, "v", 0) * 10, McpProtocol.Num(new JsonObject { ["v"] = sa[1]?.DeepClone() }, "v", 0) * 10));
+                        else ok = ed.SetJoistStart(null);
+                    }
+                    if (ok && McpProtocol.Bool(a, "all_floors", false)) { any = true; ok = ed.JoistsToAllFloors(); }
+                    if (!any) return Stop("mungon angle (gradë ose auto), start ([x, y] ose center) ose all_floors");
+                    break;
+                }
                 case "delete": { int v = s.Version; ed.Delete(); ok = s.Version != v; break; }
                 case "add_column":
                     if (N("b") > 0) { ed.ColB = N("b"); ed.ColRound = N("h") <= 0; ed.ColH = N("h") > 0 ? N("h") : ed.ColB; }
@@ -118,7 +139,7 @@ public static class PlanScript
                     if (N("h") > 0) ed.SlabH = N("h");
                     ok = ed.Add(PlanTool.Slab, pts); break;
                 }
-                default: return Stop($"'{what}' nuk njihet (move, copy, stretch, rotate, size, slab, delete, add_column, add_beam, add_wall, add_slab, opening)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, stretch, rotate, size, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

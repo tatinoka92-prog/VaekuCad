@@ -27,6 +27,24 @@ public static partial class JoistSheet
         return res;
     }
 
+    /// <summary>I njëjti paralajmërim te shumë tipe del një herë: "TR1–TR7, TR9: …".</summary>
+    internal static List<string> Together(IEnumerable<(string Type, string Text)> all)
+    {
+        static int No(string t) => int.TryParse(new string(t.Where(char.IsDigit).ToArray()), out int n) ? n : 0;
+        var res = new List<string>();
+        foreach (var g in all.Distinct().GroupBy(x => x.Text))
+        {
+            var t = g.Select(x => x.Type).Distinct().OrderBy(No).ThenBy(x => x).ToList(); var parts = new List<string>();
+            for (int i = 0; i < t.Count;)
+            {
+                int j = i; while (j + 1 < t.Count && No(t[j + 1]) == No(t[j]) + 1) j++;
+                parts.Add(j - i >= 2 ? $"{t[i]}–{t[j]}" : string.Join(", ", t.Skip(i).Take(j - i + 1))); i = j + 1;
+            }
+            res.Add($"{string.Join(", ", parts)}: {g.Key}");
+        }
+        return res;
+    }
+
     /// <summary>Çelësi i fletës K-ST: "TRAVETAT KATI 1 ÷ KATI 5".</summary>
     public static string Owner(JoistFloor jf) => "TRAVETAT " + jf.Name;
 
@@ -47,7 +65,7 @@ public static partial class JoistSheet
             items.Add(PileSheet.Beside(Gap * 1.5, row1.ToArray()));
         }
         var head = items;
-        var ribs = jf.Types.SelectMany(t => t.Rep.Dirs.Select(dr => RibSection(p, r, jf, t, dr, sr))).ToList();
+        var ribs = jf.Types.SelectMany(t => t.Rep.Dirs.Concat(t.Rep.Zones).Select(dr => RibSection(p, r, jf, t, dr, sr))).ToList();
         var sch = PileSheet.Schedule(jf.Bars.Select(b => (b, jf.Same)));
         string tt = $"TABELA E HEKURIT – {jf.Name}";
         var tables = new List<Drawing> { PileSheet.Stack(Gap, TypeTable(jf), Blocks.SummaryTable(sch)) };
@@ -58,7 +76,7 @@ public static partial class JoistSheet
             head.Concat(per == 1 ? ribs : ribs.OrderBy(x => byLen ? Math.Round(x.Extents.W / 25) : 0).Chunk(per).Select(g => PileSheet.Stack(Gap, g)))
                 .Append(PileSheet.Beside(Gap * 1.5, tables.ToArray())).Append(KeyPlan(p, r, jf)).ToList();
         items = Order(1);
-        var warn = jf.Panels.SelectMany(x => x.Warnings.Select(w => $"{x.Type}: {w}")).Distinct().ToList();
+        var warn = Together(jf.Panels.SelectMany(x => x.Warnings.Select(w => (x.Type, w))));
         foreach (var pn in jf.Panels.Where(x => x.Fail))
             warn.Add($"{pn.Type}: nuk kalon – {string.Join("; ", pn.Checks.Where(c => !c.Ok).Select(c => $"{c.Name} {c.Value} ({c.Limit}) → {c.Fix}"))}");
         return new PileSheet.Content(items, Notes(p, r, jf), $"SOLETA ME TRAVETA – {jf.Name} – DETAJET E ARMIMIT", $"1:{Math.Min(sr, sd)}, 1:{Math.Max(sr, sd)}, 1:{KeyScale(jf)}", warn)
@@ -268,7 +286,7 @@ public static partial class JoistSheet
     {
         var pn = t.Rep; r = pn.R;
         double k = 1.0 / scale, h = pn.H, hb = pn.Hb, ln = dr.Ln, c = p.Info.CoverSlab, stub = 500, keep = 1400;
-        string w = pn.Cross ? (dr.First ? " – X" : " – Y") : "";
+        string w = dr.Zone ? " – CEPI I LIRË" + (pn.Zones.Count > 1 ? $" {pn.Zones.IndexOf(dr) + 1}" : "") : pn.Cross ? (dr.First ? " – X" : " – Y") : "";
         var d = new Drawing("brinja " + t.Mark + w) { Tag = $"{JoistDesign.Kind}:{pn.Key}@{scale}" };
         double xL = -dr.T[0] - (dr.Ends[0] == JoistEnd.Cont ? stub : 0), xR = ln + dr.T[1] + (dr.Ends[1] == JoistEnd.Cont ? stub : 0);
         bool brk = ln > 2 * keep + 700;
@@ -504,9 +522,9 @@ public static partial class JoistSheet
         var rows = new List<string[]>();
         var specs = Specs(jf); bool many = specs.Count > 1;
         foreach (var t in jf.Types)
-            foreach (var dr in t.Rep.Dirs)
+            foreach (var dr in t.Rep.Dirs.Concat(t.Rep.Zones))
             {
-                string w = t.Rep.Cross ? (dr.First ? "X" : "Y") : (dr.First ? "X" : "Y");
+                string w = (dr.First ? "X" : "Y") + (dr.Zone ? " cepi" : "");
                 string band = dr.Band.Any(b => b > 0) ? string.Join(" / ", dr.Band.Select(b => b > 0 ? Num.Cm(b) : "–")) : "–";
                 rows.Add(new[]
                 {
@@ -577,7 +595,7 @@ public static partial class JoistSheet
                 }
             // drejtimi i brinjëve: shigjeta e dyfishtë
             var cc = M(pn.C);
-            foreach (var dr in pn.Dirs)
+            foreach (var dr in pn.Dirs.Concat(pn.Zones))
             {
                 double L = Math.Min(dr.Ln * 0.6 * k, 22);
                 var u = dr.W; var mid = pn.Area is null ? cc : M((dr.Face[0] + dr.Face[1]) / 2); var a = mid - u * (L / 2); var b = mid + u * (L / 2);

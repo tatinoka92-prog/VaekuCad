@@ -1023,6 +1023,7 @@ public sealed class EditSession
         bool pre = pn.R.JoistPrecast;
         view.Fields.Add(F("poshtë", pre ? "Shtesa poshtë për brinjë (mbi travetën)" : "Shufrat poshtë për brinjë", "Brinja", FieldKind.Bars, pre ? "p.sh. 1Ø12; bosh = sipas programit" : "p.sh. 2Ø14; bosh = sipas programit", dias));
         view.Fields.Add(F("sipër", "Shufrat sipër te mbështetjet për brinjë", "Brinja", FieldKind.Bars, "p.sh. 2Ø12", dias));
+        if (pn.Zones.Count > 0) view.Fields.Add(F("konsola", "Shufrat sipër te cepi i lirë (konsol) për brinjë", "Brinja", FieldKind.Bars, "p.sh. 2Ø16", dias));
         if (!pre) view.Fields.Add(F("stafat", "Stafat Ø / te mbështetja / mesi (cm)", "Brinja", FieldKind.Stirrups, pn.Cross ? "bosh = një për çdo bllok; p.sh. Ø8/10/31" : "p.sh. Ø8/25 ose Ø8/10/25", new[] { 6, 8, 10 }));
         view.Fields.Add(F("rrjeta", "Rrjeta e shtresës Ø / hapi (cm)", "Shtresa", FieldKind.Mesh, "Ø6/20 ose Ø8/20 (sizmike)", new[] { 6, 8, 10 }));
         if (withoutOwnPass) liveSame = t.Panels.Count;

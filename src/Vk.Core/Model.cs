@@ -180,7 +180,21 @@ public sealed class JoistSpec
     /// <summary>Traveta të parapërgatitura me tralicë (true), të derdhura në vend (false), si te rregullat (null).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Precast { get; set; }
     [JsonIgnore] public bool Brick => Fill.StartsWith("tull", StringComparison.OrdinalIgnoreCase);
-    public JoistSpec Copy() => (JoistSpec)MemberwiseClone();
+    /// <summary>Këndi i travetave dhe nisja e blloqeve, të vëna me dorë te panelet e kësaj solete (dritarja e planit); bosh = automatik.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<JoistTurn>? Turns { get; set; }
+    public JoistSpec Copy() { var c = (JoistSpec)MemberwiseClone(); c.Turns = Turns?.Select(t => t.Copy()).ToList(); return c; }
+}
+
+/// <summary>Këndi i travetave me dorë për një panel (<see cref="At"/>: një pikë brenda tij) ose për gjithë soletën (At bosh).</summary>
+public sealed class JoistTurn
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public P2? At { get; set; }
+    /// <summary>Gradë nga X, kundër orës; bosh = automatik (sipas trarëve).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? Angle { get; set; }
+    /// <summary>Cepi ku nis blloku i parë; bosh = blloqet të qendërzuara te paneli.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public P2? Start { get; set; }
+    [JsonIgnore] public bool Empty => Angle is null && Start is null;
+    public JoistTurn Copy() => (JoistTurn)MemberwiseClone();
 }
 
 /// <summary>

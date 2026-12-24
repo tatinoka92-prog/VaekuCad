@@ -489,16 +489,22 @@ public static class Solids
         foreach (var fl in PlanSheet.Floors(p, r))
         {
             var obs = fl.Obstacles;
-            foreach (var g in PlanSheet.Panels(fl, obs).Where(q => PlanSheet.IsJoist(q.S.Kind) && q.Rect is not null && byId.ContainsKey(q.S.Id)).GroupBy(q => q.S.Id))
+            foreach (var g in PlanSheet.Panels(fl, obs).Where(q => PlanSheet.IsJoist(q.S.Kind) && byId.ContainsKey(q.S.Id)).GroupBy(q => q.S.Id))
             {
                 // katet tip: të njëjtat brinjë te soletat e njëjta të kateve të tjera
                 var src = byId[g.Key]; var el = src.E;
                 var same = new List<ElSolid> { src };
                 foreach (var l in fl.Levels.Skip(1)) if (PlanLevel.Twin(p, el, fl.Levels[0], l) is { } tw && byId.TryGetValue(tw.Id, out var ts)) same.Add(ts);
                 var jr = r.WithJoist(g.First().S.Joist); double h = g.First().S.H, top = Math.Min(jr.JoistTopping, h - 50), rib = jr.JoistRib, m = rib + jr.JoistBlock;
-                var blocks = new List<List<P2>>(); var fields = new List<Box>(); var strips = new List<Box>();
+                var blocks = new List<List<P2>>(); var loose = new List<List<P2>>(); var fields = new List<Box>(); var strips = new List<Box>();
                 foreach (var pn in g)
                 {
+                    if (pn.Rect is null)
+                    {
+                        // panel i pjerrët, me hark ose me këndin e vënë me dorë: blloqet si në plan
+                        var free = PlanSheet.Blocks(pn, jr, obs).List; blocks.AddRange(free); loose.AddRange(free);
+                        continue;
+                    }
                     var bx = pn.Rect!.Value; bool one = pn.S.Kind == SlabKind.JoistOne, ay = PlanSheet.JoistAlongY(pn.S, bx);
                     List<(double A, double B)> Lay(double x0, double len) { int n = (int)Math.Floor((len - rib) / m + 1e-9); var q = new List<(double, double)>(); if (n <= 0) return q; double band = (len - n * jr.JoistBlock - (n - 1) * rib) / 2; for (int i = 0; i < n; i++) q.Add((x0 + band + i * m, x0 + band + i * m + jr.JoistBlock)); return q; }
                     var xs = one && !ay ? new List<(double A, double B)> { (bx.MinX + rib, bx.MaxX - rib) } : Lay(bx.MinX, bx.W);
@@ -520,7 +526,7 @@ public static class Solids
                     s.Parts.Add(Solid.Up(b.Outer, zt - h, zt - top, b.Holes.Select(x => (IReadOnlyList<P2>)x).Concat(blocks)));   // brinjët dhe brezat: pllaka pa blloqet
                     static List<P2> Rc(Box q) => new() { new(q.MinX, q.MinY), new(q.MaxX, q.MinY), new(q.MaxX, q.MaxY), new(q.MinX, q.MaxY) };
                     s.Solid3D = strips.Select(q => Solid.Up(Rc(q), zt - h, zt - top)).Append(s.Parts[0])
-                        .Append(Solid.Up(b.Outer, zt - h, zt - top, b.Holes.Select(x => (IReadOnlyList<P2>)x).Concat(fields.Select(q => (IReadOnlyList<P2>)Rc(q))))).ToList();
+                        .Append(Solid.Up(b.Outer, zt - h, zt - top, b.Holes.Select(x => (IReadOnlyList<P2>)x).Concat(loose).Concat(fields.Select(q => (IReadOnlyList<P2>)Rc(q))))).ToList();
                 }
             }
         }

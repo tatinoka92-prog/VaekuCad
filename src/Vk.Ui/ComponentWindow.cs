@@ -333,7 +333,8 @@ public sealed class ComponentWindow : Window
         host.Children.Add(_view3d);
         Put(host, 2);
         var warn = new StackPanel { Background = Brushes.White };
-        warn.Children.Add(_warn);
+        // paralajmërimet nuk e mbulojnë fletën: katër rreshta, pjesa tjetër me rrotë
+        warn.Children.Add(new ScrollViewer { Content = _warn, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         warn.Children.Add(_resetMoves);
         Put(warn, 3);
 
@@ -1137,7 +1138,7 @@ public sealed class ComponentWindow : Window
         var dot = Ui.Dot(Ui.Of(it.Status, it.Manual));
         dot.VerticalAlignment = VerticalAlignment.Top; dot.Margin = new Thickness(0, 5, 0, 0);
         var txt = new StackPanel();
-        var l1 = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+        var l1 = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(Ui.Ink) };   // rreshti i zgjedhur ka sfond të çelët
         l1.Inlines.Add(new System.Windows.Documents.Run(it.Mark) { FontWeight = FontWeights.SemiBold });
         if (it.Section.Length > 0) l1.Inlines.Add(new System.Windows.Documents.Run("  " + it.Section));
         txt.Children.Add(l1);

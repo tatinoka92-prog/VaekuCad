@@ -225,8 +225,56 @@ public sealed partial class PlanWindow
             }
             case Cat.Wall: Card("Trashësia").Children.Add(Ui.Row("t", Line(Num0("sekB", el.B, v => Size(v, 0), 100, 2000), Unit("cm")), null, 62)); break;
             case Cat.Foundation: Card("Trashësia").Children.Add(Ui.Row("h", Line(Num0("sekB", el.B, v => Size(v, 0), 200, 4000), Unit("cm")), null, 62)); break;
-            case Cat.Slab: SlabCard(PlanSheet.KindOf(el), el.B, el.Joist, (k, h, j) => { if (!_ed.SetSlab(k, h, j)) Say(_ed.Message); }, el); break;
+            case Cat.Slab: SlabCard(PlanSheet.KindOf(el), el.B, el.Joist, (k, h, j) => { if (!_ed.SetSlab(k, h, j)) Say(_ed.Message); }, el); JoistCard(e); break;
         }
+    }
+
+    /// <summary>Këndi i travetave: automatik, sipas aksit, traut ose skajit, me dy pika ose me gradë; nisja e blloqeve dhe katet e tjera.</summary>
+    void JoistCard(PlanEl e)
+    {
+        if (_ed.Joists(e) is not { } st) return;
+        var c = Card("Këndi i travetave", st.Manual ? "me dorë" : "automatik");
+        void Go(string id, string text, string tip, Action go, StackPanel row, bool on = false)
+        {
+            var b = Ui.Flat(text, on); b.Padding = new Thickness(8, 3, 8, 3); b.Margin = new Thickness(0, 0, 4, 4); b.ToolTip = tip;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(b, id);
+            b.Click += (_, _) => Guard("TRAVETAT", go); row.Children.Add(b);
+        }
+        void Pick(PlanTool t) { _ed.SetTool(t); ToolsRow(); Prompt(); _cv.Focus(); }
+        void Done(bool ok) { if (!ok) Say(_ed.Message); }
+        string first = Num.F(Math.Round(st.Angle, 1), "0.#");
+        var box = new TextBox { Text = first, Width = 58, Height = 24, TextAlignment = TextAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(2, 0, 4, 0) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(box, "kendiTravetave");
+        void Typed()
+        {
+            if (box.Text.Trim() == first) return;
+            if (!Read(box.Text.Replace("°", ""), out var v) || Math.Abs(v) > 360) { Say($"'{box.Text}': shkruaj gradë, p.sh. 21.3"); box.Text = first; return; }
+            first = box.Text.Trim(); Guard("TRAVETAT", () => Done(_ed.SetJoistAngle(v)));
+        }
+        box.LostKeyboardFocus += (_, _) => Typed();
+        box.PreviewKeyDown += (_, k) => { if (k.Key == Key.Enter) { k.Handled = true; Typed(); } if (k.Key == Key.Escape) { box.Text = first; _cv.Focus(); k.Handled = true; } };
+        var auto = new StackPanel { Orientation = Orientation.Horizontal };
+        Go("travetatAuto", "Automatik", "Sipas trarëve ku mbështeten; kur nuk janë paralelë, sipas hapësirës më të shkurtër", () => Done(_ed.SetJoistAngle(null)), auto, !st.Manual);
+        c.Children.Add(Ui.Row("Këndi", Line(box, Unit("° nga X"), auto), null, 84));
+        var by = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        Go("travetatAksi", "Sipas aksit", "Kliko mbi një aks", () => Pick(PlanTool.JoistAxis), by);
+        Go("travetatTrau", "Sipas traut / skajit", "Kliko mbi një tra, mur ose skaj të soletës", () => Pick(PlanTool.JoistEdge), by);
+        Go("travetatPika", "Dy pika", "Kliko dy pika: drejtimi i brinjëve", () => Pick(PlanTool.JoistLine), by);
+        c.Children.Add(by);
+        if (st.Panels > 1)
+            c.Children.Add(Ui.Row("Vlen për", Line(Radio("panelin e klikuar", !_ed.JoistWhole, () => { _ed.JoistWhole = false; RefreshRight(); }, "travetatPaneli"),
+                Radio($"gjithë soletën ({st.Panels} panele)", _ed.JoistWhole, () => { _ed.JoistWhole = true; RefreshRight(); }, "travetatPaneli")), null, 84));
+        var start = new StackPanel { Orientation = Orientation.Horizontal };
+        Go("travetatNisja", st.Start is null ? "Vendos cepin" : "Ndrysho cepin", "Kliko cepin e bllokut të parë: copat e prera mbeten te brezi", () => Pick(PlanTool.JoistStart), start);
+        if (st.Start is not null) Go("travetatQendra", "Në mes", "Blloqet të qendërzuara te paneli", () => Done(_ed.SetJoistStart(null)), start);
+        c.Children.Add(Ui.Row("Blloku i parë", start, null, 84));
+        if (st.Others > 0)
+        {
+            var all = new StackPanel { Orientation = Orientation.Horizontal };
+            Go("travetatKatet", $"Zbato te {st.Others} kate të tjera", "Këndi dhe blloku i parë shkojnë te panelet e njëjta në të gjitha katet", () => Done(_ed.JoistsToAllFloors()), all);
+            c.Children.Add(all);
+        }
+        c.Children.Add(Wrap("Këndi ndryshon planin K-SP, dritat, hekurin, kontrollin dhe fletën K-ST.", Ui.Sub, 11));
     }
 
     static bool Joisty(SlabKind k) => k is SlabKind.JoistCross or SlabKind.JoistOne or SlabKind.Waffle;

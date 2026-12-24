@@ -318,8 +318,25 @@ hapjet e soletave, vendi i shkallëve dhe pusi i ashensorit (rrethuar kryesisht 
 
 **Panelet jo-drejtkëndëshe** (L, trapez, trarë të pjerrët):
 - drejtimi i brinjëve = ai i shumicës së mbështetjeve (një tra i vetëm i pjerrët nuk i rrotullon travetat);
-- llogaritja dhe tabela janë për brinjën më të gjatë; numri i brinjëve = gjatësia e përgjithshme / brinja më e gjatë (rrumbullakuar lart);
+- çdo brinjë shihet më vete, nga faqja në faqe: ku mbështetet, ku është konsol dhe kush e mban;
+- llogaritja dhe tabela janë për brinjën më të ngarkuar (l²/8, /11 ose /16) nga ato me dy mbështetje; numri i brinjëve = gjatësia e përgjithshme / kjo brinjë
+  (rrumbullakuar lart);
+- **cepi i lirë** (pjesa ku asnjë brinjë nuk ka dy mbështetje, p.sh. pranë kafazit): konsol në drejtimin më të shkurtër, deri te mbështetja ose te brinjët pingul që
+  mbahen vetë, me shufrat e veta sipër ("te cepi i lirë", fusha "konsola"). Ku nuk mban asnjë drejtim: "Mbështetja e brinjëve" nuk kalon → shto tra;
+- **ballkoni në L**: çdo pjesë mbahet nga mbështetja më e afërt, pa ndarje ngarkese;
+- vazhdimi te trau merret me dritën e brinjës përballë, në atë vend (jo me më të gjatën e fqinjit);
+- rripi më i ngushtë se një bllok me brinjët e tij (buza e soletës përtej traut) derdhet i plotë: nuk ka traveta dhe nuk është vazhdim;
+- edhe paneli drejtkëndësh me një anë të mbështetur vetëm përgjysmë trajtohet kështu;
 - në plan hyjnë vetëm blloqet e plota; pjesa te trau i pjerrët derdhet e plotë; shufrat priten sipas formës (paralajmërim në fletë).
+
+**Këndi me dorë** (Plani i strukturave → soleta → karta "Këndi i travetave"):
+- *Automatik*: sipas trarëve ku mbështeten; kur nuk janë paralelë, sipas hapësirës më të shkurtër;
+- *Sipas aksit*, *Sipas traut / skajit* (klik), *Dy pika*, ose gradët te kutia;
+- *Blloku i parë*: cepi ku nis rrjeta e blloqeve, që copat e prera të mbeten te brezi; *Në mes* i qendërzon;
+- vlen për panelin e klikuar ose për gjithë soletën, dhe me një klik për panelet e njëjta në të gjitha katet;
+- këndi ruhet te modeli (jo te vizatimi): dritat, hekuri, kontrolli, K-SP, K-ST, 3D/IFC dhe sasitë dalin me të. Mbetet kur ndryshon blloku ose trashësia dhe
+  ndjek soletën kur ajo lëviz ose rrotullohet;
+- Claude: `edit_plan` me `{"do":"joists","ids":[…],"angle":21.3 | "auto","start":[x,y] | "center","x":…,"y":…,"all_floors":true}`.
 
 ### R-TR2 Kontrollet gjeometrike
 - s ≥ 4 cm (≥ 5 kur ag·S ≥ 0.25 g).

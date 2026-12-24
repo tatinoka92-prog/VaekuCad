@@ -206,7 +206,8 @@ public static class Checker
                     Section = $"h={Num.Cm(rep.H)} ({Num.Cm(rep.Hb)}+{Num.Cm(rep.Top)}), i={rep.I / 10:0.#}, {t.Panels.Count} panel{(t.Panels.Count == 1 ? "" : "e")}",
                     At = at, Origin = rep.Manual ? "dore" : "auto", HasRebar = true,
                     Provided = string.Join("; ", rep.Dirs.Select(d => (rep.Cross ? (d.First ? "X: " : "Y: ") : "") +
-                                                                     $"poshtë {d.BotText}, sipër {d.TopText(0)}/{d.TopText(1)}, lidhëse 1Ø{d.TieDia}")) + $"; rrjeta Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)}",
+                                                                     $"poshtë {d.BotText}, sipër {d.TopText(0)}/{d.TopText(1)}, lidhëse 1Ø{d.TieDia}")) +
+                               string.Concat(rep.Zones.Select(z => $"; cepi i lirë {(rep.Cross ? (z.First ? "X " : "Y ") : "")}{Num.Cm(z.Ln)} cm: sipër {z.TopText(1 - z.Tip)}")) + $"; rrjeta Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)}",
                     AsReq = d0.AsBot, AsProv = d0.AsBotProv,
                 };
                 ec.Ids.AddRange(t.Panels.Select(x => x.S.Id).Where(x => x.Length > 0).Distinct());

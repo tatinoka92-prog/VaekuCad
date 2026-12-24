@@ -4,14 +4,14 @@ using Vk.Core.Rules;
 
 namespace Vk.Core.Edit;
 
-public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Column, Beam, Wall, Slab, Hole }
+public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Column, Beam, Wall, Slab, Hole, JoistAxis, JoistEdge, JoistLine, JoistStart }
 
 /// <summary>
 /// Mausi dhe tastiera e planit të strukturave, pa ekran (dritarja vetëm i vizaton gjendjet e tij): zgjedhja, 9 pikat e kapjes,
 /// lëvizja me pikë bazë, distanca në cm pranë mausit, orto (F8), ngjitja (F3), polar (F10), gjurmimi (F11), hapi (F9), elementet e reja
 /// dhe hapjet. Pikat në mm plani; <c>tol</c> = sa mm plani është afërsia në ekran (sipas zmadhimit).
 /// </summary>
-public sealed class PlanEditor
+public sealed partial class PlanEditor
 {
     public PlanSession S { get; }
     public Level Level { get; private set; } = new();
@@ -146,6 +146,7 @@ public sealed class PlanEditor
         // klikimi i dytë në të njëjtin vend: elementi tjetër poshtë
         int i = Sel.Count == 1 ? at.FindIndex(e => e.Id == Sel[0]) : -1;
         var pick = at[(i + 1) % at.Count];
+        _at[pick.Id] = q;
         if (add) { if (!Sel.Remove(pick.Id)) Sel.Add(pick.Id); return; }
         Sel.Clear(); Sel.Add(pick.Id);
     }
@@ -154,13 +155,13 @@ public sealed class PlanEditor
     public void Window(P2 a, P2 b, bool add)
     {
         var w = Geo.BoundsOf(new[] { a, b });
-        if (!add) Sel.Clear();
+        if (!add) { Sel.Clear(); _at.Clear(); }
         foreach (var e in Lv.InWindow(w, b.X < a.X)) if (!Sel.Contains(e.Id)) Sel.Add(e.Id);
         SelHole = null; Message = Sel.Count > 0 ? $"{Sel.Count} elemente të zgjedhura" : "";
         Changed?.Invoke();
     }
 
-    public void Select(IEnumerable<string> ids) { Sel.Clear(); Sel.AddRange(ids.Where(i => Lv.Get(i) is not null)); SelHole = null; Changed?.Invoke(); }
+    public void Select(IEnumerable<string> ids) { Sel.Clear(); _at.Clear(); Sel.AddRange(ids.Where(i => Lv.Get(i) is not null)); SelHole = null; Changed?.Invoke(); }
 
     /// <summary>Të gjitha si ky: e njëjta kategori, i njëjti seksion.</summary>
     public void SelectLike(PlanEl e) => Select(Lv.Els.Where(o => o.Cat == e.Cat && Math.Abs(o.E.B - e.E.B) < 1 && Math.Abs(o.E.H - e.E.H) < 1 && (!e.Plate || PlanSheet.KindOf(o.E) == PlanSheet.KindOf(e.E))).Select(o => o.Id));
@@ -217,7 +218,7 @@ public sealed class PlanEditor
     {
         var q = _raw; Hit = null; TrackLine = null;
         var from = From; bool rect = Tool == PlanTool.Hole;
-        bool wants = Tool != PlanTool.Select || Base is not null;
+        bool wants = Tool is not (PlanTool.Select or PlanTool.JoistAxis or PlanTool.JoistEdge) || Base is not null;
         ISet<string>? skip = Base is not null && Tool is PlanTool.Move or PlanTool.Stretch or PlanTool.Rotate ? MovingIds() : null;
         if (wants && SnapOn && _snap is not null) Hit = _snap.Find(q, _tol, Modes, from, skip);
         bool ortho = OrthoNow && !rect && from is not null && Tool != PlanTool.Rotate;
@@ -248,6 +249,7 @@ public sealed class PlanEditor
     public void Click(P2 q, double tol, bool shift = false, bool ctrl = false)
     {
         Move(q, tol, false, ctrl);
+        if (JoistClick()) { Track(); Update(); return; }
         switch (Tool)
         {
             case PlanTool.Select when Base is null:
@@ -438,6 +440,7 @@ public sealed class PlanEditor
     void Commit(P2 q)
     {
         if (Tool == PlanTool.Rotate) { Rotate(AngleTo(q)); return; }
+        if (IsJoistTool(Tool)) { Cursor = q; JoistClick(); return; }
         PlanOp? op; bool add = Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole;
         if (add)
         {
@@ -576,7 +579,8 @@ public sealed class PlanEditor
             q = f + v;
         }
         PlanOp? op = null;
-        if (Base is { } b && (Sel.Count > 0 || SelHole is not null))
+        if (IsJoistTool(Tool)) JoistGhost();
+        else if (Base is { } b && (Sel.Count > 0 || SelHole is not null))
         {
             if (Tool == PlanTool.Rotate)
             {
@@ -617,6 +621,10 @@ public sealed class PlanEditor
         PlanTool.Select => Sel.Count == 0 ? "Kliko një element · tërhiq një dritare për disa · klik djathtas për menunë" : "Kap një nga pikat blu ose shtyp M · shigjetat: 1 cm (Shift 10 cm) · Del: fshi",
         PlanTool.Move or PlanTool.Copy or PlanTool.Stretch => Sel.Count == 0 && SelHole is null ? "Zgjidh elementin" : Base is null ? "Pika bazë: kap një pikë" : "Pika e dytë: kliko ose shkruaj distancën në cm → Enter · Tab = këndi",
         PlanTool.Rotate => Sel.Count == 0 ? "Zgjidh elementin" : Base is null ? "Qendra e rrotullimit" : "Këndi: kliko ose shkruaj gradët → Enter",
+        PlanTool.JoistAxis => "Këndi i travetave: kliko mbi aksin",
+        PlanTool.JoistEdge => "Këndi i travetave: kliko mbi traun, murin ose skajin e soletës",
+        PlanTool.JoistLine => Points.Count == 0 ? "Këndi i travetave: pika e parë" : "Këndi i travetave: pika e dytë",
+        PlanTool.JoistStart => "Kliko cepin ku nis blloku i parë",
         PlanTool.Column => "Kliko vendin e kolonës (ngjitet te kryqëzimi i akseve)",
         PlanTool.Beam => Points.Count == 0 ? "Trau: pika e parë" : "Trau: pika e dytë, ose distanca në cm → Enter (Ctrl: vazhdon)",
         PlanTool.Wall => Points.Count == 0 ? "Muri: pika e parë" : "Muri: pika e dytë, ose distanca në cm → Enter (Ctrl: vazhdon)",

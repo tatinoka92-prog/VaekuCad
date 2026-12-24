@@ -28,7 +28,7 @@ public static class PlanEdit
         Id = e.Id, Cat = e.Cat, Mark = e.Mark, Type = e.Type, B = e.B, H = e.H, P1 = e.P1, P2 = e.P2, Angle = e.Angle,
         Outline = e.Outline.ToList(), Holes = e.Holes.Select(h => h.ToList()).ToList(), Steps = e.Steps, Path = e.Path?.ToList(),
         Profile = e.Profile, Capital = e.Capital, Corbels = e.Corbels, Openings = e.Openings, BaseLevel = e.BaseLevel, TopLevel = e.TopLevel,
-        Material = e.Material, SrcB = e.SrcB, SrcH = e.SrcH, Req = e.Req, MidasIds = e.MidasIds, Role = e.Role, Joist = e.Joist,
+        Material = e.Material, SrcB = e.SrcB, SrcH = e.SrcH, Req = e.Req, MidasIds = e.MidasIds, Role = e.Role, Joist = e.Joist?.Copy(),
     };
 
     /// <summary>Zbaton gjithë listën; ndryshimet që nuk zbatohen dot (elementi nuk ekziston më) shënohen në log dhe kalohen.</summary>
@@ -66,6 +66,7 @@ public static class PlanEdit
             case PlanKinds.Delete: Delete(x); break;
             case PlanKinds.Section: SectionOf(x); break;
             case PlanKinds.Slab: SlabOf(x); break;
+            case PlanKinds.Joists: JoistsOf(x); break;
             case PlanKinds.Hole: Hole(x); break;
             case PlanKinds.HoleMove: HoleMove(x); break;
             case PlanKinds.HoleDelete: HoleDelete(x); break;
@@ -111,6 +112,7 @@ public static class PlanEdit
         for (int i = 0; i < e.Outline.Count; i++) e.Outline[i] = Add(e.Outline[i], v);
         foreach (var h in e.Holes) for (int i = 0; i < h.Count; i++) h[i] = Add(h[i], v);
         if (e.Path is { } path) for (int i = 0; i < path.Count; i++) path[i] = Add(path[i], v);
+        if (e.Joist?.Turns is { } turns) foreach (var t in turns) { t.At += v; t.Start += v; }
     }
 
     /// <summary>Aksi i një trau ose muri para dhe pas ndryshimit.</summary>
@@ -416,6 +418,13 @@ public static class PlanEdit
             for (int i = 0; i < e.Outline.Count; i++) e.Outline[i] = At(Turn(e.Outline[i].XY, c, a), e.Outline[i].Z);
             foreach (var h in e.Holes) for (int i = 0; i < h.Count; i++) h[i] = At(Turn(h[i].XY, c, a), h[i].Z);
             if (e.Path is { } path) for (int i = 0; i < path.Count; i++) path[i] = At(Turn(path[i].XY, c, a), path[i].Z);
+            if (e.Joist?.Turns is { } turns)
+                foreach (var t in turns)
+                {
+                    if (t.At is { } q) t.At = Turn(q, c, a);
+                    if (t.Start is { } s) t.Start = Turn(s, c, a);
+                    if (t.Angle is { } g) t.Angle = Math.Round(Math.IEEERemainder(g + x.Op.Angle, 180), 3);
+                }
             x.Res.Changed.Add(e.Id);
             if (e.Cat is Cat.Beam or Cat.Wall) lines.Add(new LineMove(e, a0, b0, e.P1.XY, e.P2.XY));
         }
@@ -543,12 +552,53 @@ public static class PlanEdit
             var k0 = PlanSheet.KindOf(e); double b0 = e.B;
             if (op.Type is { Length: > 0 } t) { e.Type = t; if (Regex.IsMatch(e.Mark, @"^(S\d*|ST|HC|SP|SK|SW|SB)$")) e.Mark = ""; }
             if (op.B > 0) e.B = op.B;
-            e.Joist = op.Joist?.Copy();
+            // këndi me dorë i paneleve mbetet edhe kur ndryshon blloku ose trashësia
+            var turns = e.Joist?.Turns; e.Joist = op.Joist?.Copy();
             var k1 = PlanSheet.KindOf(e);
+            if (e.Joist is { } js) js.Turns = turns; else if (turns is not null && PlanSheet.IsJoist(k1)) e.Joist = new JoistSpec { Turns = turns };
             x.Say(e, k0 == k1 ? "lloji i soletës" : $"{SlabTypes.Name(k0)} → {SlabTypes.Name(k1)}", $"h = {Cm(b0)} → {Cm(e.B)} cm");
             x.Res.Changed.Add(e.Id);
         }
         if (x.Res.Changed.Count == 0) x.Res.Error = "lloji ndryshon vetëm te soletat";
+    }
+
+    /// <summary>Këndi i travetave dhe cepi i bllokut të parë, te panelet ku bien pikat (pa pika: gjithë soleta).</summary>
+    static void JoistsOf(Ctx x)
+    {
+        var op = x.Op;
+        foreach (var e in x.Set.Where(e => e.Cat is Cat.Slab && PlanSheet.IsJoist(PlanSheet.KindOf(e))))
+        {
+            var o = e.Outline.Select(q => q.XY).ToList();
+            var at = op.Poly is { Count: > 0 } l ? l.Where(q => Geo.Inside(o, q)).Select(q => (P2?)q).ToList() : new List<P2?> { null };
+            if (at.Count == 0) continue;
+            var j = e.Joist?.Copy() ?? new JoistSpec(); var turns = j.Turns ??= new();
+            foreach (var q in at)
+            {
+                if (q is null) { var keep = turns.LastOrDefault(t => t.At is null); turns.RemoveAll(t => t != keep); }   // gjithë soleta: zëvendëson vlerat e paneleve
+                var t = turns.LastOrDefault(v => q is { } a ? v.At is { } b && (a - b).Len < 1 : v.At is null);
+                if (t is null)
+                {
+                    // paneli merr vlerat e gjithë soletës dhe pastaj ndryshon më vete
+                    var all = turns.LastOrDefault(v => v.At is null);
+                    turns.Add(t = new JoistTurn { At = q, Angle = all?.Angle, Start = all?.Start });
+                }
+                switch (op.Type)
+                {
+                    case JoistOps.Auto: t.Angle = null; break;
+                    case JoistOps.Angle: t.Angle = op.Angle; break;
+                    case JoistOps.Start: t.Start = op.Base; break;
+                    case JoistOps.Centre: t.Start = null; break;
+                    default: x.Res.Error = $"travetat: '{op.Type}' nuk njihet"; return;
+                }
+            }
+            // vlera bosh mbetet vetëm kur mban një panel larg vlerës së gjithë soletës
+            if (!turns.Any(t => t.At is null && !t.Empty)) turns.RemoveAll(t => t.Empty);
+            if (turns.Count == 0) j.Turns = null;
+            e.Joist = e.Joist is null && j.Turns is null ? null : j;
+            x.Say(e, op.Type is JoistOps.Start or JoistOps.Centre ? "nisja e blloqeve" : "këndi i travetave", op.Type switch { JoistOps.Angle => Num.F(op.Angle, "0.##") + "°", JoistOps.Auto => "automatik", JoistOps.Centre => "të qendërzuara", _ => "me dorë" });
+            x.Res.Changed.Add(e.Id);
+        }
+        if (x.Res.Changed.Count == 0) x.Res.Error = "këndi i travetave vlen vetëm te soletat me traveta";
     }
 
     static void Hole(Ctx x)

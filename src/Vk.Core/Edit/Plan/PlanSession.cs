@@ -99,6 +99,9 @@ public sealed class PlanSession
         return (p, all);
     }
 
+    /// <summary>Ora për bashkimin e shigjetave (provat vënë të vetën).</summary>
+    internal Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+
     public PlanResult Do(PlanOp op, string? merge = null) => Do(new[] { op }, merge);
 
     /// <summary>
@@ -107,7 +110,7 @@ public sealed class PlanSession
     /// </summary>
     public PlanResult Do(IReadOnlyList<PlanOp> ops, string? merge = null)
     {
-        var t0 = DateTime.UtcNow;      // koha matet nga fundi i ndryshimit të fundit te fillimi i këtij: llogaritja e një projekti të madh nuk është pushim
+        var t0 = Clock();      // koha matet nga fundi i ndryshimit të fundit te fillimi i këtij: llogaritja e një projekti të madh nuk është pushim
         var (p, res) = Try(ops);
         if (!res.Ok || ops.Count == 0) return res;
         bool join = merge is not null && _merge is { } m && m.Key == merge && (t0 - m.At).TotalSeconds < 2 && ops.Count == 1 && File.Ops.Count > 0
@@ -121,7 +124,7 @@ public sealed class PlanSession
         }
         else File.Ops.AddRange(ops.Select(o => o.Copy()));
         Set(p);
-        _merge = merge is null ? null : (merge, DateTime.UtcNow);
+        _merge = merge is null ? null : (merge, Clock());
         return res;
     }
 

@@ -58,9 +58,10 @@ public class PlanEditorTests
     [Fact]
     public void Arrows_join_into_one_change()
     {
-        var e = Open(); var c = Inner(e); e.Click(c.A, Tol);
-        for (int i = 0; i < 5; i++) e.Nudge(1, 0, false);
+        var e = Open(); var c = Inner(e); e.Click(c.A, Tol); var now = DateTime.UtcNow; e.S.Clock = () => now;   // ora e provës: pa varësi nga ngarkesa e makinës
+        for (int i = 0; i < 5; i++) { now += TimeSpan.FromSeconds(1); e.Nudge(1, 0, false); }
         Assert.Single(e.S.File.Ops); Assert.Equal(c.A.X + 50, e.Lv.Get(c.Id)!.A.X, 3);
+        now += TimeSpan.FromSeconds(3); e.Nudge(1, 0, false); Assert.Equal(2, e.S.File.Ops.Count); e.Undo();   // pas një pushimi: ndryshim më vete
         e.Undo(); Assert.Empty(e.S.File.Ops); Assert.Equal(c.A.X, e.Lv.Get(c.Id)!.A.X, 3);
     }
 

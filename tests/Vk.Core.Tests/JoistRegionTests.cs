@@ -78,14 +78,14 @@ public class JoistRegionTests
     }
 
     [Fact]
-    public void Irregular_panels_are_designed_for_the_longest_rib()
+    public void Irregular_panels_are_designed_for_the_most_loaded_rib()
     {
         var jf = JoistDesign.Run(Model(), R).Single();
         var free = jf.Panels.Where(x => x.Area is not null).OrderBy(x => x.C.X).ToList();
         Assert.Equal(2, free.Count);
-        Assert.All(free, x => Assert.Contains(x.Warnings, w => w.Contains("nuk është drejtkëndësh")));
+        Assert.All(free, x => Assert.Contains(x.Warnings, w => w.Contains("gjatësi të ndryshme")));
         Assert.Equal(5700, free[0].Dirs[0].Ln, 0); Assert.Equal(4700, free[0].Dirs[1].Ln, 0);     // L
-        Assert.Equal(5700, free[1].Dirs[0].Ln, 0); Assert.InRange(free[1].Dirs[1].Ln, 4300, 4750); // trapezi
+        Assert.InRange(free[1].Dirs[0].Ln, 5200, 5701); Assert.InRange(free[1].Dirs[1].Ln, 4300, 4750); // trapezi
         // asnjë skaj nuk është i lirë: çdo brinjë mbaron në tra
         Assert.All(jf.Panels.SelectMany(x => x.Dirs), d => Assert.DoesNotContain(JoistEnd.Free, d.Ends));
         // L-ja ka më pak brinjë se kutia e saj e plotë
