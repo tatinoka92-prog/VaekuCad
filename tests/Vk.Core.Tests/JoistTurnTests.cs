@@ -179,7 +179,18 @@ public class JoistTurnTests
         double Vol(string id) => Solids.Of(s.Live, R).Single(x => x.E.Id == id).Parts.Sum(b => b.Volume) / 1e9;
         double v0 = Vol("S1"), full = 14 * 6 * 0.3;
         At(ed, 3500, 3000); ed.SetJoistAngle(20); double v1 = Vol("S1");
-        Assert.True(v0 < 0.75 * full && v1 < 0.75 * full && v1 > v0, $"{v0:0.00} {v1:0.00} {full:0.00}");
+        // paneli i kthyer: blloqet e prera e mbushin deri te brezi 12.5 cm, jo më shumë se blloqe/hap² e dritës pa brezat (5.7 × 6.7 m)
+        double most = (5.70 - 0.25) * (6.70 - 0.25) * 0.64 * 0.25;
+        Assert.True(v0 < 0.65 * full && v1 < 0.65 * full, $"{v0:0.00} {v1:0.00} {full:0.00}");
+        Assert.InRange(5.0 + v0 - v1, 0.93 * most, 1.02 * most);
+        // te trarët dalin copa trekëndëshe dhe trapeze, jo vetëm blloqe të plota
+        var kinds = new List<int>();
+        foreach (var deg in new[] { 20.0, 45 })
+        {
+            ed.SetJoistAngle(deg); var fl = s.FloorOf(ed.Level)!; var pn = PlanSheet.PanelAreas(fl, fl.Supports, only: "S1").Select(x => x.P).OrderBy(x => x.Pole.X).First();
+            kinds.AddRange(PlanSheet.Blocks(pn, R, fl.Supports).List.Where(b => Math.Abs(Geo.Area(b)) < 249000).Select(b => b.Count));
+        }
+        Assert.True(kinds.Count(k => k == 3) >= 2 && kinds.Count(k => k == 4) >= 8 && kinds.Count(k => k == 5) >= 20, string.Join(" ", kinds.GroupBy(k => k).Select(g => $"{g.Key}:{g.Count()}")));
     }
 
     // ---- brinjët e paneleve me forma të lira

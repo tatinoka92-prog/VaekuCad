@@ -265,7 +265,7 @@ public sealed partial class PlanWindow
             c.Children.Add(Ui.Row("Vlen për", Line(Radio("panelin e klikuar", !_ed.JoistWhole, () => { _ed.JoistWhole = false; RefreshRight(); }, "travetatPaneli"),
                 Radio($"gjithë soletën ({st.Panels} panele)", _ed.JoistWhole, () => { _ed.JoistWhole = true; RefreshRight(); }, "travetatPaneli")), null, 84));
         var start = new StackPanel { Orientation = Orientation.Horizontal };
-        Go("travetatNisja", st.Start is null ? "Vendos cepin" : "Ndrysho cepin", "Kliko cepin e bllokut të parë: copat e prera mbeten te brezi", () => Pick(PlanTool.JoistStart), start);
+        Go("travetatNisja", st.Start is null ? "Vendos cepin" : "Ndrysho cepin", "Kliko cepin e bllokut të parë: rrjeta e blloqeve nis aty, te skajet blloqet priten", () => Pick(PlanTool.JoistStart), start);
         if (st.Start is not null) Go("travetatQendra", "Në mes", "Blloqet të qendërzuara te paneli", () => Done(_ed.SetJoistStart(null)), start);
         c.Children.Add(Ui.Row("Blloku i parë", start, null, 84));
         if (st.Others > 0)

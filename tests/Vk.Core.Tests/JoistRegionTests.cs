@@ -107,6 +107,50 @@ public class JoistRegionTests
         Assert.DoesNotContain(blocks, b => { var c = Geo.Centroid(b.Pts) * 100; return c.X is > 3000 and < 6000 && c.Y > 7500 || c.Y > 10000 - (c.X - 6000) / 3 && c.X > 6000; });
     }
 
+    /// <summary>Urimi: brinjët vazhdojnë deri te trau, blloqet te trau i pjerrët priten (trekëndësh, trapez) dhe nuk hiqen.</summary>
+    [Fact]
+    public void Blocks_are_cut_along_an_inclined_beam()
+    {
+        var p = Model(); var fl = PlanSheet.Floors(p, R).First(f => !f.Lowest); var obs = fl.Obstacles;
+        var pn = PlanSheet.Panels(fl, obs).Single(q => PlanSheet.IsJoist(q.S.Kind) && q.Pole.X > 6000 && q.Pole.Y > 5000);
+        var bl = PlanSheet.Blocks(pn, R, obs); double rib = R.JoistRib, blk = R.JoistBlock;
+        P2 a = new(6000, 10000), b = new(12000, 8000), n = (b - a).Unit.Perp; double Gap(P2 q) => -(q - a).Dot(n) - 150;     // nga faqja e traut të pjerrët
+        var cut = bl.List.Where(x => Math.Abs(Geo.Area(x)) < blk * blk - 1).ToList();
+        var skew = cut.Where(x => x.Any(q => Math.Abs(Gap(q) - rib) < 2)).ToList();
+        Assert.True(skew.Count >= 6, $"{skew.Count} të prera nga {cut.Count}"); Assert.Contains(skew, x => x.Count is 4 or 5);
+        // ana paralele me brinjët: gjysmë blloku ose më shumë, përndryshe beton
+        Assert.All(cut.Except(skew), x => { var z = Geo.BoundsOf(x); Assert.True(Math.Min(z.W, z.H) >= blk / 2 - 1, $"{z.W:0}×{z.H:0}"); });
+        // brezi i plotë: sa brinja, i njëjtë përgjatë gjithë traut; asnjë bllok nuk futet te ai
+        Assert.Equal(rib, bl.List.SelectMany(x => x).Min(Gap), 0);
+        foreach (var x in skew) Assert.True(x.Count(q => Math.Abs(Gap(q) - rib) < 2) == 2, string.Join(" ", x.Select(q => $"{Gap(q):0}")));
+        // brinjët mbeten: mes dy blloqeve ka gjithmonë 12.5 cm
+        foreach (var x in bl.List) foreach (var y in bl.List) if (x != y) Assert.DoesNotContain(x, q => Geo.Inside(y, q) || Geo.DistToPoly(y, q) < rib - 1);
+        // sipër trupit të blloqeve të plota nuk mbetet zonë e zbrazët: përgjatë traut mbulohet sa raporti bllok / hap
+        int on = 0, all = 0; for (double t = 400; t < (b - a).Len - 400; t += 25) { all++; var q = a + (b - a).Unit * t - n * (150 + rib + 60); if (bl.List.Any(x => Geo.Inside(x, q))) on++; }
+        Assert.InRange((double)on / all, 0.45, 0.80);
+        // sasitë: ato të prera kanë rreshtin e vet
+        Assert.Equal("50x50x25 cm", Schedule.QuantityBook.BlockSize(bl.List.First(x => !cut.Contains(x)), blk, 250)); Assert.StartsWith("të prera", Schedule.QuantityBook.BlockSize(cut[0], blk, 250));
+    }
+
+    [Fact]
+    public void One_way_strips_run_to_the_inclined_beam()
+    {
+        var p = Model(); foreach (var (x0, y0, x1, y1) in new[] { (6000.0, 5000.0, 12000.0, 8000.0) })
+            p.Elements.Add(new Element { Id = "SJ", Cat = Cat.Slab, Type = "TRAVETA NJËDREJTIMËSHE 30", B = 300, Joist = new JoistSpec { Dir = "y" },
+                                         Outline = new() { new P3(x0, y0, 3000), new P3(x1, y0, 3000), new P3(x1, y1, 3000), new P3(x0, 10000, 3000) } });
+        var fl = PlanSheet.Floors(p, R).First(f => !f.Lowest); var obs = fl.Obstacles;
+        var pn = PlanSheet.Panels(fl, obs).Single(q => q.S.Id == "SJ"); var bl = PlanSheet.Blocks(pn, R, obs);
+        P2 a = new(6000, 10000), n = (new P2(12000, 8000) - a).Unit.Perp;
+        Assert.True(bl.List.Count >= 7, $"{bl.List.Count}");
+        // çdo shirit: poshtë drejt, 12.5 cm nga trau; sipër i prerë sipas traut të pjerrët, brenda brezit 12.5 cm
+        foreach (var g in bl.List.GroupBy(x => Math.Round(Geo.Centroid(x).X / 100)))
+        {
+            Assert.Equal(5150 + R.JoistRib, g.SelectMany(x => x).Min(q => q.Y), 0);
+            var up = g.SelectMany(x => x).OrderByDescending(q => (q - a).Dot(n)).Take(2).ToList();
+            Assert.All(up, q => Assert.Equal(150 + R.JoistRib, -(q - a).Dot(n), 0));
+        }
+    }
+
     [Fact]
     public void Monolithic_concrete_has_no_split_lines()
     {

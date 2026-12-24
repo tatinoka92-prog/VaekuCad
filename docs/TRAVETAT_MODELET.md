@@ -332,7 +332,7 @@ hapjet e soletave, vendi i shkallëve dhe pusi i ashensorit (rrethuar kryesisht 
 **Këndi me dorë** (Plani i strukturave → soleta → karta "Këndi i travetave"):
 - *Automatik*: sipas trarëve ku mbështeten; kur nuk janë paralelë, sipas hapësirës më të shkurtër;
 - *Sipas aksit*, *Sipas traut / skajit* (klik), *Dy pika*, ose gradët te kutia;
-- *Blloku i parë*: cepi ku nis rrjeta e blloqeve, që copat e prera të mbeten te brezi; *Në mes* i qendërzon;
+- *Blloku i parë*: cepi ku nis rrjeta e blloqeve; *Në mes* i qendërzon;
 - vlen për panelin e klikuar ose për gjithë soletën, dhe me një klik për panelet e njëjta në të gjitha katet;
 - këndi ruhet te modeli (jo te vizatimi): dritat, hekuri, kontrolli, K-SP, K-ST, 3D/IFC dhe sasitë dalin me të. Mbetet kur ndryshon blloku ose trashësia dhe
   ndjek soletën kur ajo lëviz ose rrotullohet;

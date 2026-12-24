@@ -53,7 +53,7 @@ public enum SlabKind
 /// planit (A3 → A2H → A1 → A0); 1:150 / 1:200 vetëm kur plani nuk nxë as në A0. Poshtë: legjenda, tabela e elementeve
 /// (me fletët ku detajohen) dhe çelësi i kuotave në cepin poshtë djathtas.
 /// </summary>
-public static class PlanSheet
+public static partial class PlanSheet
 {
     const double ZTol = 60, Drop = 600;
     internal const double Gap = 8;
@@ -2575,8 +2575,8 @@ public static class PlanSheet
     }
 
     /// <summary>
-    /// Travetat në një panel që nuk është drejtkëndësh sipas akseve (trarë të pjerrët, panel me kthesë): blloqet e plota që hyjnë në dritë,
-    /// sipas drejtimit të panelit; njëdrejtimëshe në shirita nga faqja në faqe. Pjesa pa blloqe derdhet e plotë.
+    /// Travetat në një panel që nuk është drejtkëndësh sipas akseve (trarë të pjerrët, panel me kthesë): blloqet sipas drejtimit të panelit,
+    /// të prera te trau i pjerrët (<see cref="Blocks"/>); njëdrejtimëshe në shirita nga faqja në faqe. Pjesa pa blloqe derdhet e plotë.
     /// </summary>
     /// <returns>true kur paneli është i plotë sipas drejtimit të vet dhe mori zinxhirët e travetave.</returns>
     static bool JoistsFree(Drawing d, Panel pn, int sc, Urim r, List<IReadOnlyList<P2>> obstacles, Floor fl, List<Box> occupied, bool dims, double th, Action<int, string> tag)
@@ -2619,52 +2619,6 @@ public static class PlanSheet
             return true;
         }
         return false;
-    }
-
-    /// <summary>Blloqet e një paneli të çfarëdoshëm (mm reale), në rrjetën e vet: <c>Put</c> = vendet (i, j) te të kryqëzuarat.</summary>
-    internal static (List<List<P2>> List, HashSet<(int I, int J)> Put, P2 U, double Cu, double Cv, bool Cross) Blocks(Panel pn, Urim r, List<IReadOnlyList<P2>> obstacles)
-    {
-        double rib = r.JoistRib, blk = r.JoistBlock, m = rib + blk;
-        var dirs = JoistDirs(pn); var a = pn.Area; var list = new List<List<P2>>(); var put = new HashSet<(int I, int J)>();
-        var u = dirs[0]; var v = u.Perp;
-        double cu = pn.Grid(u, blk), cv = pn.Grid(v, blk);
-        var bb = Geo.BoundsOf(a.Cells).Inflate(300);
-        var obs = obstacles.Where(o => Geo.BoundsOf(o).Overlaps(bb)).Concat(pn.S.Holes).ToList();
-        bool Free(P2 q) => Geo.Inside(pn.S.Outer, q) && !obs.Any(o => Geo.Inside(o, q));
-        bool Fits(double x0, double x1, double y0, double y1)
-        {
-            P2 At(double x, double y) => u * x + v * y;
-            if (!a.Contains(At((x0 + x1) / 2, (y0 + y1) / 2))) return false;
-            foreach (var x in new[] { x0, (x0 + x1) / 2, x1 }) foreach (var y in new[] { y0, (y0 + y1) / 2, y1 }) if (!Free(At(x, y))) return false;
-            return !obs.Any(o => o.Any(q => q.Dot(u) > x0 && q.Dot(u) < x1 && q.Dot(v) > y0 && q.Dot(v) < y1));
-        }
-        void Block(double x0, double x1, double y0, double y1) =>
-            list.Add(new List<P2> { u * x0 + v * y0, u * x1 + v * y0, u * x1 + v * y1, u * x0 + v * y1 });
-        double umin = a.Cells.Min(q => q.Dot(u)), umax = a.Cells.Max(q => q.Dot(u)), vmin = a.Cells.Min(q => q.Dot(v)), vmax = a.Cells.Max(q => q.Dot(v));
-        int j0 = (int)Math.Floor((vmin - cv) / m) - 1, j1 = (int)Math.Ceiling((vmax - cv) / m) + 1;
-        if (dirs.Length == 2)
-        {
-            int i0 = (int)Math.Floor((umin - cu) / m) - 1, i1 = (int)Math.Ceiling((umax - cu) / m) + 1;
-            for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++)
-                if (Fits(cu + i * m - blk / 2, cu + i * m + blk / 2, cv + j * m - blk / 2, cv + j * m + blk / 2)) { Block(cu + i * m - blk / 2, cu + i * m + blk / 2, cv + j * m - blk / 2, cv + j * m + blk / 2); put.Add((i, j)); }
-            return (list, put, u, cu, cv, true);
-        }
-        // një drejtim: shiriti i blloqeve rritet me hapa 100 mm sa kohë që është i lirë; brinjët shpërndarëse e ndajnë
-        for (int j = j0; j <= j1; j++)
-        {
-            double y0 = cv + j * m - blk / 2, y1 = y0 + blk, from = double.NaN;
-            for (double x = umin - 100; x <= umax + 200; x += 100)
-            {
-                bool ok = Fits(x, x + 100, y0, y1);
-                if (ok && double.IsNaN(from)) from = x;
-                if (ok || double.IsNaN(from)) continue;
-                double a0 = from + (Free(u * (from - 50) + v * ((y0 + y1) / 2)) ? 0 : rib / 2), a1 = x, len = a1 - a0; from = double.NaN;
-                if (len < 300) continue;
-                int nd = Rules.JoistDesign.DistRibs(len); double wd = r.JoistPrecast ? rib : r.JoistDistWidth, piece = (len - nd * wd) / (nd + 1);
-                for (int q = 0; q <= nd; q++) Block(a0 + q * (piece + wd), a0 + q * (piece + wd) + piece, y0, y1);
-            }
-        }
-        return (list, put, u, cu, cv, false);
     }
 
     /// <summary>Travetat njëdrejtimëshe shkojnë sipas Y-it: drita e shkurtër, përveç kur soleta e ka drejtimin të zgjedhur.</summary>

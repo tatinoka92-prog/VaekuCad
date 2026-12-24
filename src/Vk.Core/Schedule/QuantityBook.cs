@@ -287,10 +287,21 @@ public static class QuantityBook
             var jr = r.For(p.Info).WithJoist(s.E.Joist);
             foreach (var h in s.Parts[1].Holes.Skip(s.Parts[0].Holes.Count))
             {
-                var b = Geo.BoundsOf(h); double lo = Math.Min(b.W, b.H), hi = Math.Max(b.W, b.H);
-                q.Add((jr.JoistBrick ? "Blloqe tulle" : "Blloqe polisteroli", hi > 2.5 * lo ? $"{Num.Cm(lo)}x{Num.Cm(s.Parts[1].Depth)} cm (shirita)" : $"{Num.Cm(b.W)}x{Num.Cm(b.H)}x{Num.Cm(s.Parts[1].Depth)} cm", Math.Abs(Geo.Area(h)) * s.Parts[1].Depth / 1e9));
+                q.Add((jr.JoistBrick ? "Blloqe tulle" : "Blloqe polisteroli", BlockSize(h, jr.JoistBlock, s.Parts[1].Depth), Math.Abs(Geo.Area(h)) * s.Parts[1].Depth / 1e9));
             }
         }
         return q.GroupBy(b => (b.What, b.Size)).Select(g => (g.Key.What, g.Key.Size, g.Count(), g.Sum(b => b.V))).ToList();
+    }
+
+    /// <summary>Përmasat e një blloku në drejtimin e vet; ai i prerë te trau i pjerrët ose te skaji numërohet më vete, me emrin e bllokut të plotë.</summary>
+    internal static string BlockSize(IReadOnlyList<P2> h, double full, double depth)
+    {
+        var e = Enumerable.Range(0, h.Count).Select(i => h[(i + 1) % h.Count] - h[i]).ToList();
+        bool rect = h.Count == 4 && Math.Abs(e[0].Unit.Dot(e[1].Unit)) < 0.01 && Math.Abs(e[0].Len - e[2].Len) < 2 && Math.Abs(e[1].Len - e[3].Len) < 2;
+        double lo = rect ? Math.Min(e[0].Len, e[1].Len) : 0, hi = rect ? Math.Max(e[0].Len, e[1].Len) : 0;
+        if (rect && hi > 2.5 * lo) return $"{Num.Cm(lo)}x{Num.Cm(depth)} cm (shirita)";
+        // kolona e parë e bllokut: ana sipas X-it, si më parë
+        if (rect && Math.Abs(lo - full) < 5) return $"{Num.Cm(Math.Abs(e[0].X) >= Math.Abs(e[0].Y) ? e[0].Len : e[1].Len)}x{Num.Cm(Math.Abs(e[0].X) >= Math.Abs(e[0].Y) ? e[1].Len : e[0].Len)}x{Num.Cm(depth)} cm";
+        return $"të prera (nga {Num.Cm(full)}x{Num.Cm(depth)} cm)";
     }
 }

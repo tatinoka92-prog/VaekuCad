@@ -42,6 +42,9 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   - shigjetat tregojnë drejtimin e punës;
   - drita ndërmjet faqeve matet në të dy drejtimet.
 - **Traveta (ST h=30):** brinjë 12.5 cm çdo 62.5 cm dhe blloqe 50x50 me vijë të ndërprerë, me zinxhirët e blloqeve. Hapi përsëritet në gjithë rreshtin, prandaj kuota që do të binte mbi një etiketë nuk shkruhet; në panelin e ngushtë mbetet vetëm një zinxhir. Panelet pa soletë, të mbyllura nga trarë ose mure, bëhen traveta të kryqëzuara (`planEmptyPanelsJoist`).
+  - **Trau i pjerrët ose me hark (Urimi):** brinjët vazhdojnë deri te trau dhe blloqet e skajit priten sipas tij (trekëndësh, trapez), nuk hiqen. Pranë traut mbetet brez i plotë sa gjerësia e brinjës (12.5 cm). Pjesa më e ngushtë se 10 cm ose më e vogël se 10 % e bllokut derdhet beton.
+  - Anash trarëve paralelë me brinjët pritet vetëm deri te gjysma e bllokut; më pak se aq derdhet i plotë. Panelet drejtkëndëshe mbeten me blloqe të plota, të qendërzuara (`PlanSheet.Blocks`).
+  - Te Excel-i blloqet e prera kanë rreshtin e vet: "të prera (nga 50x25 cm)", me numrin dhe vëllimin.
 - **Soletat në kuotë tjetër:** ballkonet −0.15, panelet e ulura, soleta jashtë −0.15. Kanë ngjyrën `PlanSlabOther` dhe kuotën nën romb ("+3.25"; te plani TIP: "−0.15 nga kati"). Travetat mbeten traveta edhe atje.
 - **Trarët, kolonat dhe muret në kuotë tjetër:** një rregull për të gjithë, i njëjtë me soletat (`PlanSheet.LevelOf`): elementi del në planin e nivelit të vet, përndryshe te niveli më i afërt deri 60 cm (kur është në mes, ai sipër).
   - Kuota shkruhet pas emrit: "T104-1 30x60 (-0.15)", "K27 80x50 (-0.15)".
