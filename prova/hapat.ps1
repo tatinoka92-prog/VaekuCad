@@ -130,7 +130,7 @@ Step 'fleta: shkalla e pamjes 1:75 dhe kthimi te auto' {
 }
 Step 'kolonat: ruajtja te kati tjetër nuk prek THEMELI-n' {
   $b0 = Txt '^Gjithsej '; [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $b3 = Txt '^Gjithsej '
-  Keys '^s'; Start-Sleep -Milliseconds 500; Settle; NoBox; [void](Click '^THEMELI$' 'Button' 5 (Arm)); Settle; NoBox; $b1 = Txt '^Gjithsej '
+  Keys '^s'; Start-Sleep -Milliseconds 500; Settle; NoBox; [void](Click '(?-i)^THEMELI$' 'Button' 5 (Arm)); Settle; NoBox; $b1 = Txt '^Gjithsej '
   if ($b0 -ne $b1) { throw "THEMELI para: $b0, pas ruajtjes te KATI 3: $b1" }; "THEMELI $b1 · KATI 3 $b3"
 }
 Step 'kolonat: kati tjetër dhe kolona tjetër' {
@@ -175,19 +175,20 @@ Step 'muret: mbyllja' { CloseWin (Arm); NoBox }
 }
 
 # --------------------------------------------------------------- dritaret e tjera: një skedë për çdo komponent
-function Id([string]$id, [int]$sec = 10) { $c = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id); Until { (Arm).FindFirst($TS::Descendants, $c) } $sec "elementi '$id'" }
+function Id([string]$id, [int]$sec = 10) { $kushti = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id); Until { (Arm).FindFirst($TS::Descendants, $kushti) } $sec "elementi '$id'" }
 function KlikId([string]$id) { $e = Id $id; if (-not $e.Current.IsEnabled) { return $false }; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); $true }
 function Rreshtat { @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -lt (Arm).Current.BoundingRectangle.X + 100 -and -not $_.Off } | Sort-Object T) }
 function Demo([string]$rx) { Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click $rx '' 6); $t = Main-Status '^(Gati:|GABIM)' 120; Settle; if ($t -match '^GABIM') { throw $t }; $t }
 # hap skedën: lista, fleta, pamja, prerjet, 3D
 function Skeda([string]$kind, [string]$koka, [string]$emri) {
-  if (-not (KlikId "skeda_$kind")) { throw "skeda $kind është e fikur" }; Settle 90; NoBox
-  $h = Txt $koka; $n = (Rreshtat).Count; if ($n -eq 0) { throw 'lista bosh' }; Shot "${emri}_fleta"; Dump $emri; $r = "$h · $(Txt '^K-[A-Z]+-\d')"
+  $script:skeda = ''; if (-not (KlikId "skeda_$kind")) { throw "skeda $kind është e fikur" }; Settle 90; NoBox
+  $h = Txt "(?-i)(?:$koka)"; $script:skeda = $emri; $n = (Rreshtat).Count; if ($n -eq 0) { throw 'lista bosh' }; Shot "${emri}_fleta"; Dump $emri; $r = "$h · $(Txt '^K-[A-Z]+-\d')"
   foreach ($s in 'Pamja', 'Prerjet', '3D') { if (KlikId "pamja_$s") { Settle 90; NoBox; Shot "${emri}_$s" } else { $r += " · pa $s" } }
   [void](KlikId 'pamja_Fleta'); Settle; $r
 }
 # ndryshon fushën e parë me hap (Ø10/20 → +5 cm) ose diametrin, shikon verdiktin, ruan dhe e kthen te auto
 function Ndrysho([string]$emri) {
+  if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }
   $w = (Arm).Current.BoundingRectangle; $djathtas = $w.Right - 450
   $e = @(Els '' 'Edit' (Arm) | Where-Object { $_.L -gt $djathtas -and $_.W -lt 70 -and -not $_.Off -and $_.On } | Sort-Object T)
   $c = @(Els '' 'ComboBox' (Arm) | Where-Object { $_.L -gt $djathtas -and -not $_.Off -and $_.On } | Sort-Object T)
@@ -199,7 +200,7 @@ function Ndrysho([string]$emri) {
   [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
   "$was → $new · $v0 → $v1 · $t"
 }
-function Tjetri([string]$emri) { $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot "${emri}_rreshti2"; Txt '^K-[A-Z]+-\d' }
+function Tjetri([string]$emri) { if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }; $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot "${emri}_rreshti2"; Txt '^K-[A-Z]+-\d' }
 
 if (Pjesa 'dritaret') {
 Step 'dritaret: demo plan i plotë' { $t = Demo '^Plan i plotë'; Dump 'ballina_plani'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; $t }
@@ -288,7 +289,7 @@ Step 'plani: tra i ri me dy klikime' {
   $n = Ndryshime; [void](Click '^\+ Tra$' 'Button' 5 (Pln)); Kliko 2400 0; Kliko 2400 550; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1) { throw "ndryshimet: $(Ndryshime), para $n · $t" }; $t
 }
 Step 'plani: soleta me traveta dhe tullë' {
-  $n = Ndryshime; Kliko 1320 1320; $s = PTxt '^soletë h='; if (-not @(Els '^Lloji i soletës$' 'Text' (Pln)).Count) { [void](Click '^Gjeometria$' 'Button' 5 (Pln)) }; Pick (AtRow '^Lloji i soletës$' 'ComboBox' '' 0 (Pln)) '^Traveta të kryqëzuara' ; $t = Stat; Settle 90; NoBox; [void](Click '^tullë$' 'RadioButton' 5 (Pln)); Settle 90; NoBox; Shot 'plani_traveta'
+  $n = Ndryshime; Kliko 1320 1320; $s = PTxt '^soletë h='; if (-not @(Els '^Lloji i soletës$' 'Text' (Pln)).Count) { [void](Click '^Gjeometria$' 'Button' 5 (Pln)) }; $q = (ById 'llojiSoletes').Current.BoundingRectangle; Pick ([pscustomobject]@{ L = $q.X; W = $q.Width; Y = [int]($q.Y + $q.Height / 2) }) '^Traveta të kryqëzuara' ; $t = Stat; Settle 90; NoBox; [void](Click '^tullë$' 'RadioButton' 5 (Pln)); Settle 90; NoBox; Shot 'plani_traveta'
   if ((Ndryshime) -le $n) { throw "ndryshimet nuk u shtuan · $s · $t" }; "$s → $(PTxt '^soletë h=') · $(PTxt '^Hapi i travetave')"
 }
 Step 'plani: shënimet, zvarritja e një etikete' {
