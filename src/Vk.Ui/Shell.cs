@@ -116,19 +116,31 @@ static class Shell
 
     public static void FillLights(StackPanel lights)
     {
+        var l = new List<Light>();
+        if (Host.Claude?.Invoke() is { } cl) l.Add(new(cl.On, cl.Text, cl.Tip, true));
+        var link = Host.Link();
+        if (link.Text.Length > 0) l.Add(new(link.On, link.Text, link.Tip, Host.Standalone));
+        l.Add(new(Session.MidasRaw is not null, "MIDAS", Session.MidasTip));
+        l.Add(new(Session.RevitJson is not null, "Revit", Session.RevitTip));
+        SetLights(lights, l);
+    }
+
+    /// <summary>Një dritë e lidhjes: ndezur ose jo, teksti, shpjegimi dhe a është me dëshirë (gri, jo e kuqe, kur nuk është lidhur).</summary>
+    public readonly record struct Light(bool On, string Text, string Tip, bool Optional = false);
+
+    /// <summary>Vizaton dritat vetëm kur diçka ndryshoi: thirret çdo 2 s, dhe rindërtimi do të mbyllte shpjegimin nën maus ose do ta humbte klikimin.</summary>
+    public static void SetLights(StackPanel lights, IReadOnlyList<Light> now)
+    {
+        if (lights.Tag is IReadOnlyList<Light> was && was.SequenceEqual(now)) return;
+        lights.Tag = now;
         lights.Children.Clear();
-        void L(string s, bool on, string tip, bool optional = false)
+        foreach (var l in now)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = tip };
-            p.Children.Add(Ui.Dot(on ? Ui.Green : optional ? Ui.Grey : Ui.Red, 8));
-            p.Children.Add(Ui.T(s, 12, false, on ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = l.Tip };
+            p.Children.Add(Ui.Dot(l.On ? Ui.Green : l.Optional ? Ui.Grey : Ui.Red, 8));
+            p.Children.Add(Ui.T(l.Text, 12, false, l.On ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
             Clickable(p);
             lights.Children.Add(p);
         }
-        if (Host.Claude?.Invoke() is { } cl) L(cl.Text, cl.On, cl.Tip, true);
-        var link = Host.Link();
-        if (link.Text.Length > 0) L(link.Text, link.On, link.Tip, Host.Standalone);
-        L("MIDAS", Session.MidasRaw is not null, Session.MidasTip);
-        L("Revit", Session.RevitJson is not null, Session.RevitTip);
     }
 }

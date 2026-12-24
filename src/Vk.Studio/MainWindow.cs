@@ -258,19 +258,12 @@ sealed partial class MainWindow : Window
 
     void Lights()
     {
-        _lights.Children.Clear();
-        void L((bool On, string Text, string Tip) l, bool optional = false)
+        var (cl, cad) = (ClaudeBridge.Light(), Output.Link());
+        Shell.SetLights(_lights, new Shell.Light[]
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = l.Tip };
-            p.Children.Add(Ui.Dot(l.On ? Ui.Green : optional ? Ui.Grey : Ui.Red, 8));
-            p.Children.Add(Ui.T(l.Text, 12, false, l.On ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
-            Shell.Clickable(p);
-            _lights.Children.Add(p);
-        }
-        L(ClaudeBridge.Light(), optional: true);
-        L(Output.Link(), optional: true);
-        L((Session.MidasRaw is not null, "MIDAS", Session.MidasTip));
-        L((Session.RevitJson is not null, "Revit", Session.RevitTip));
+            new(cl.On, cl.Text, cl.Tip, true), new(cad.On, cad.Text, cad.Tip, true),
+            new(Session.MidasRaw is not null, "MIDAS", Session.MidasTip), new(Session.RevitJson is not null, "Revit", Session.RevitTip),
+        });
     }
 
     /// <summary>Titulli dhe kartat e projektit të ngarkuar (ose ftesa për të hapur një).</summary>
