@@ -237,7 +237,7 @@ public sealed partial class PlanWindow
         var c = Card("Lloji i soletës");
         if (el is not null && !SlabTypes.All.Any(t => t.Kind == kind) && kind is not SlabKind.Other) { c.Children.Add(Wrap(SlabTypes.Name(kind))); c.Children.Add(Ui.Row("Trashësia", Line(Num0("sekB", h, v => _ed.Resize(v, 0), 80, 2000), Unit("cm")), null, 84)); return; }
         var shown = kind == SlabKind.Other ? SlabKind.Solid : kind;
-        var cb = new ComboBox { Width = 250 }; System.Windows.Automation.AutomationProperties.SetAutomationId(cb, "llojiSoletes");
+        var cb = new ComboBox { Width = 250, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 4) }; System.Windows.Automation.AutomationProperties.SetAutomationId(cb, "llojiSoletes");
         foreach (var t in SlabTypes.All) cb.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Kind, IsSelected = t.Kind == shown });
         cb.SelectionChanged += (_, _) =>
         {

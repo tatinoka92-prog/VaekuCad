@@ -371,10 +371,10 @@ public static partial class Components
     static List<ComponentItem> RampItems(VkProject p, Urim r, IReadOnlyList<ElementCheck>? checks) =>
         RampDesign.Run(p, r).Select(c =>
         {
-            var ids = new HashSet<string> { c.Id };
+            var ids = c.Ids.ToHashSet();
             return new ComponentItem(Ramps, c.Mark, "", c.SchemeName, $"{RampDesign.Kind}:{c.Id}", c.Id, c.Mark, StatusOf(checks, Ramps, ids, c.Fail))
             {
-                Ids = ids, SheetType = "K-RA", Section = $"i={Num.F(c.I * 100, "0.#")}% · {Num.F(c.Lh / 1000, "0.00")}×{Num.F(c.B / 1000, "0.00")} m · h={Num.Cm(c.H)}",
+                Ids = ids, SheetType = "K-RA", Section = $"i={c.SlopeText}% · {Num.F(c.Lh / 1000, "0.00")}×{Num.F(c.B / 1000, "0.00")} m · h={Num.Cm(c.H)}",
                 Bars = ChosenText(p, RampDesign.Kind, c.Id, "kryesoret", "sipër"), Levels = $"{Num.Level(c.ZBot)} → {Num.Level(c.ZTop)}", Floors = new[] { c.Level },
                 Manual = c.Manual, Reason = ReasonOf(checks, Ramps, ids),
             };
@@ -455,7 +455,7 @@ public static partial class Components
                 return Pipeline.StairSheets(p, r, log, no, opt: opt, only: c.Mark);
             }
             case Ramps:
-                return RampDesign.Run(p, r).FirstOrDefault(x => x.Id == elementId) is { } rc ? Mine(Pipeline.RampSheets(p, r, log, opt: opt), rc.Mark) : new();
+                return RampDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(elementId)) is { } rc ? Mine(Pipeline.RampSheets(p, r, log, opt: opt), rc.Mark) : new();
             case Pools:
                 return PoolDesign.Run(p, r).FirstOrDefault(x => x.Id == elementId || x.Ids.Contains(elementId) || x.WallIds.Contains(elementId)) is { } pc
                     ? Mine(Pipeline.PoolSheets(p, r, log, opt: opt), pc.Mark) : new();

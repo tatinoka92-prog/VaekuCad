@@ -143,4 +143,143 @@ public class RampTests
         s2.Commit();
         Assert.False(RampDesign.Run(p, R).Single().Manual);
     }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // kalimet dhe makina
+    // ------------------------------------------------------------------------------------------------------------------
+
+    static Element Ramp(VkProject p) => p.Elements.Single(RampDesign.IsRamp);
+    static VkProject WithRamp(params (double S, double Z)[] top)
+    {
+        // rampa e demos me një kontur të ri: pika te thyerjet në të dy anët
+        var p = Demo.Plans(); var e = Ramp(p); var rc = RampDesign.Shapes(p, R).Single();
+        double k = rc.Lh / top[^1].S;
+        P3 At(double s, double z, double w) { var q = rc.PlanAt(s * k, w); return new P3(q.X, q.Y, rc.ZBot + z); }
+        e.Outline.Clear();
+        foreach (var t in top) e.Outline.Add(At(t.S, t.Z, -rc.B / 2));
+        foreach (var t in top.Reverse()) e.Outline.Add(At(t.S, t.Z, rc.B / 2));
+        return p;
+    }
+
+    [Fact]
+    public void Steep_ramp_gets_half_slope_transitions_and_the_car_clears_them()
+    {
+        var rc = RampDesign.Run(Demo.Plans(), R).Single();
+        Assert.Equal("10/20/10", rc.SlopeText);
+        Assert.Equal(new[] { 0.0, 3000, 14000, 17000 }, rc.Prof.Top.Select(q => Math.Round(q.X)).ToArray());
+        Assert.Equal(new[] { 0.0, 300, 2500, 2800 }, rc.Prof.Top.Select(q => Math.Round(q.Y)).ToArray());
+        Assert.True(rc.Belly.Gap >= 20 && rc.Bumper.Gap >= 20);
+        // pa kalime: e njëjta rampë me një pjerrësi (16.5 %) prek me fund te kurrizi
+        var flat = new Urim { RampTransitions = false };
+        var one = RampDesign.Run(Demo.Plans(), flat).Single();
+        Assert.False(one.Prof.HasTransitions);
+        Assert.True(one.Belly.Gap < rc.Belly.Gap, $"{one.Belly.Gap:0} / {rc.Belly.Gap:0}");
+        Assert.Contains(one.Checks, c => c.Name.StartsWith("Makina te kurrizi") && !c.Ok);
+        Assert.True(one.Fail);
+    }
+
+    [Theory]
+    [InlineData(20000, 1600, 1)]      // 8 %: pa kalime
+    [InlineData(17000, 2800, 3)]
+    [InlineData(25000, 3000, 3)]      // 12 %
+    public void Transitions_keep_the_end_levels(double lh, double dz, int segs)
+    {
+        var pr = RampProfile.Choose(R, lh, dz);
+        Assert.Equal(segs, pr.Count);
+        Assert.Equal(lh, pr.Lh, 6); Assert.Equal(dz, pr.Dz, 6);
+        Assert.Equal(dz, pr.Segs.Sum(x => (x.S1 - x.S0) * x.I), 6);
+        if (segs == 3) Assert.True(pr.MaxKink <= pr.MaxSlope / 2 + 1e-9);
+        Assert.True(pr.Fits(RampCar.Of(R)));
+    }
+
+    [Fact]
+    public void Clearance_matches_the_wheelbase_formula_on_a_single_crest()
+    {
+        // kurriz i vetëm me thyerje φ (rad), baza W: fundi afrohet më shumë kur kulmi është te mesi → h − W/4·φ (kënde të vogla)
+        var car = RampCar.Of(R);
+        var pr = new RampProfile(new[] { new P2(0, 0), new P2(20000, 3000) });
+        double fi = Math.Atan(0.15);
+        Assert.InRange(pr.Drive(car).Belly.Gap, car.Clear - car.Base / 4 * fi * 1.10, car.Clear - car.Base / 4 * fi * 0.90);
+    }
+
+    [Fact]
+    public void Modelled_transitions_are_read_from_the_outline()
+    {
+        var p = WithRamp((0, 0), (4000, 400), (13000, 2400), (17000, 2800));
+        var rc = RampDesign.Run(p, R).Single();
+        Assert.True(rc.Prof.FromModel);
+        Assert.Equal(3, rc.Prof.Count);
+        Assert.Equal(4000, rc.Prof.Top[1].X, 0); Assert.Equal(400, rc.Prof.Top[1].Y, 0);
+        Assert.DoesNotContain(rc.Warnings, w => w.Contains("modeli e ka rampën me një pjerrësi"));
+        // redaktori: kalimet janë të modelit, nuk ndryshohen te paneli
+        var v = RebarEditor.Open(p, R, "rampë:" + rc.Id)!.View;
+        Assert.DoesNotContain(v.Fields, f => f.Key.StartsWith("kalimi"));
+    }
+
+    [Fact]
+    public void Several_sloped_slabs_in_a_row_are_one_ramp()
+    {
+        var p = Demo.Plans(); var e = Ramp(p); var rc = RampDesign.Shapes(p, R).Single();
+        var top = new (double S, double Z)[] { (0, 0), (3000, 300), (14000, 2500), (17000, 2800) };
+        P3 At((double S, double Z) t, double w) { var q = rc.PlanAt(t.S, w); return new P3(q.X, q.Y, rc.ZBot + t.Z); }
+        p.Elements.Remove(e);
+        for (int i = 0; i < 3; i++)
+            p.Elements.Add(new Element { Id = $"R-{i}", Cat = Cat.Slab, Mark = i == 0 ? "R1" : "", Type = e.Type, B = e.B, BaseLevel = e.BaseLevel, TopLevel = e.TopLevel, Material = e.Material,
+                                         Outline = { At(top[i], -rc.B / 2), At(top[i + 1], -rc.B / 2), At(top[i + 1], rc.B / 2), At(top[i], rc.B / 2) } });
+        var one = RampDesign.Run(p, R).Single();
+        Assert.Equal(new[] { "R-0", "R-1", "R-2" }, one.Ids.ToArray());
+        Assert.Equal(17000, one.Lh, 0); Assert.Equal("10/20/10", one.SlopeText);
+        // një rresht në kontroll dhe në listën e dritares, cilado soletë që klikohet hap të njëjtën rampë
+        Assert.Single(Checker.Run(p, R, Cat.Slab, one.Ids.ToHashSet()));
+        Assert.Single(Components.List(p, R, "rampa"));
+        Assert.Equal("RAMPA R1", RebarEditor.Open(p, R, "rampë:R-2")!.View.Title);
+        // plani: një shënim i vetëm
+        var tx = Pipeline.PlanSheets(p, R, new List<string>()).SelectMany(x => x.Build(new ProjectInfo()).Items.OfType<Text>()).Where(t => t.S.StartsWith("RAMPË")).ToList();
+        Assert.All(tx, t => Assert.Contains("i=10/20/10%", t.S));
+    }
+
+    [Fact]
+    public void Transitions_can_be_set_by_hand()
+    {
+        var p = Demo.Plans(); var id = Ramp(p).Id;
+        var s = RebarEditor.Open(p, R, "rampë:" + id)!;
+        Assert.Equal("300", s.View.Fields.Single(f => f.Key == "kalimi poshtë").Value);
+        var v = s.Update(new Dictionary<string, string> { ["kalimi poshtë"] = "350", ["kalimi sipër"] = "400" });
+        Assert.Contains("i=", v.Section);
+        s.Commit();
+        var rc = RampDesign.Run(p, R).Single();
+        Assert.Equal(3500, rc.Prof.Top[1].X, 0); Assert.Equal(13000, rc.Prof.Top[2].X, 0); Assert.Equal(2800, rc.Prof.Dz, 3);
+        // pa kalime me dorë: makina prek, paneli e tregon
+        var s2 = RebarEditor.Open(p, R, "rampë:" + id)!;
+        var v2 = s2.Update(new Dictionary<string, string> { ["kalimi poshtë"] = "0", ["kalimi sipër"] = "0" });
+        Assert.Contains(v2.Checks, c => !c.Ok && c.Name.StartsWith("Makina te kurrizi"));
+    }
+
+    [Fact]
+    public void Headroom_under_a_slab_is_checked_along_the_ramp()
+    {
+        var p = Demo.Plans(); var rc = RampDesign.Shapes(p, R).Single();
+        // soletë 20 cm mbi mesin e rampës: faqja e poshtme 2.05 m mbi sipërfaqe te s = 9 m
+        double s0 = 9000, z = rc.ZBot + rc.Prof.Z(s0) + 2050 + 200;
+        P3 At(double s, double w) { var q = rc.PlanAt(s, w); return new P3(q.X, q.Y, z); }
+        p.Elements.Add(new Element { Id = "MBI", Cat = Cat.Slab, Mark = "S9", Type = "S20", B = 200, Outline = { At(7000, -1500), At(s0, -1500), At(s0, 1500), At(7000, 1500) } });
+        var c = RampDesign.Run(p, R).Single();
+        Assert.NotNull(c.Head);
+        Assert.InRange(c.Head!.Value.Free, 1990, 2110);
+        Assert.Contains(c.Checks, x => x.Name.StartsWith("Lartësia e lirë") && !x.Ok && x.Value.Contains("S9"));
+    }
+
+    [Fact]
+    public void Plan_3D_and_sheet_show_the_same_profile()
+    {
+        var p = Demo.Plans(); var id = Ramp(p).Id;
+        var solid = Solids.Of(p, R).Single(x => x.E.Id == id);
+        Assert.Equal(3, solid.Parts.Count);
+        var sh = Pipeline.RampSheets(p, R, new List<string>()).Single();
+        var tx = sh.Build(new ProjectInfo()).Items.OfType<Text>().Select(t => t.S).ToList();
+        Assert.Contains(tx, t => t.StartsWith("PROFILI I RAMPËS"));
+        Assert.Contains("i = 20 %", tx); Assert.Equal(2, tx.Count(t => t == "i = 10 %"));
+        Assert.Contains(tx, t => t.StartsWith("fundi: mbeten"));
+        Assert.Equal(Formats.A2H.Name, sh.Format.Name);
+    }
 }

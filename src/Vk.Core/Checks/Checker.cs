@@ -124,16 +124,16 @@ public static class Checker
     {
         foreach (var rc in RampDesign.Run(p, r))
         {
-            if (p.Elements.FirstOrDefault(e => e.Id == rc.Id) is { Rebar.Count: > 0 }) continue;
+            if (p.Elements.Any(e => e.Rebar.Count > 0 && rc.Ids.Contains(e.Id))) continue;
             var at = rc.PlanAt(rc.Lh / 2, 0);
             var ec = new ElementCheck
             {
                 Cat = Cat.Slab, Mark = $"Rampa {rc.Mark}", Where = GridRef.Label(p, at, 1e9), Level = rc.Level,
-                Section = $"h={Num.Cm(rc.H)} i={rc.I * 100:0.#}% B={Num.Cm(rc.B)}", At = at, Origin = rc.Manual ? "dore" : "auto", HasRebar = true,
+                Section = $"h={Num.Cm(rc.H)} i={rc.SlopeText}% B={Num.Cm(rc.B)}", At = at, Origin = rc.Manual ? "dore" : "auto", HasRebar = true,
                 Provided = $"Ø{rc.DiaM:0}/{Num.Cm5(rc.SM)} kryesoret, Ø{rc.DiaT:0}/{Num.Cm5(rc.ST)} sipër, Ø{rc.DiaD:0}/{Num.Cm5(rc.SD)}",
                 AsReq = rc.AsReq, AsProv = rc.AsProvM,
             };
-            ec.Ids.Add(rc.Id);
+            ec.Ids.AddRange(rc.Ids);
             ec.Lines.AddRange(rc.Checks);
             yield return ec;
         }

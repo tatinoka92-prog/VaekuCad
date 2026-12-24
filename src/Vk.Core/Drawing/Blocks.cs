@@ -28,7 +28,8 @@ public static class Blocks
         double x = 0;
         for (int i = 0; i < w.Length; i++)
         {
-            d.T(new P2(x + w[i] / 2, y - hh / 2), 1.8, head[i], Layers.Text, HA.Center, VA.Middle, 0, true);
+            // titulli i kolonës zvogëlohet kur nuk nxë (p.sh. "n/rampë")
+            d.T(new P2(x + w[i] / 2, y - hh / 2), Math.Min(1.8, 1.8 * (w[i] - 1) / Math.Max(1, TextMetrics.Width(head[i], 1.8, true))), head[i], Layers.Text, HA.Center, VA.Middle, 0, true);
             x += w[i];
             if (i < w.Length - 1) d.L(new P2(x, y), new P2(x, y - hh - rh * rows.Count), Layers.Table);
         }
@@ -229,6 +230,12 @@ public static class Blocks
             {
                 var lw = pts[i].Y < pts[i - 1].Y ? pts[i] : pts[i - 1];
                 d.T(new P2(Math.Min(pts[i].X, pts[i - 1].X) - 0.4, lw.Y + 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Right, VA.Bottom);
+            }
+            else if (Math.Abs(pts[i].X - pts[i - 1].X) > 1.2 * Math.Abs(pts[i].Y - pts[i - 1].Y))
+            {
+                // brinja skajore pak e pjerrët (p.sh. kalimi i rampës): etiketa mbi vijë, aq lart sa të mos e presë
+                double sl = Math.Abs((pts[i].Y - pts[i - 1].Y) / (pts[i].X - pts[i - 1].X)); string t = Num.Cm5(l);
+                d.T(m + new P2(0, 0.5 + sl * t.Length * 0.55), 1.5, t, Layers.Text, HA.Center, VA.Bottom);
             }
             else
             {

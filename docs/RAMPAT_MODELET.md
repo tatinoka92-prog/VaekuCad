@@ -18,7 +18,7 @@ Etiketat:
 Gjendja:
 - ✓ e bërë në plugin (`RampDesign`, `RampSheet`, `VKRAMPE`, fletët K-RA);
 - ◦ e planifikuar;
-- plani K-SP e vizaton rampën ("RAMPË R1 i=16.5%", kuotat në të dy skajet); armimi del në fletët K-RA, jo më te K-S.
+- plani K-SP e vizaton rampën ("RAMPË R1 i=10/20/10%", kuotat në skaje dhe te kalimet); armimi del në fletët K-RA, jo më te K-S.
 
 Shënimet:
 - `i` = pjerrësia (tg α);
@@ -46,6 +46,18 @@ Shënimet:
   - pjerrësia e kalimit = i/2 (tipike 7–10 %) për ≥ 3.0–3.6 m (një makinë) në të dy skajet;
   - ose një kurbë vertikale me rreze ≥ 15–20 m.
   - Burimet e tjera: Singapori 1:20 për 1–1.5 m; India 1:8 maksimumi, 1:10 pa kalim.
+- **✓ Kalimet në plugin** (`RampProfile`, rregulli RL-09, vlerat ndryshohen te Rregullat):
+  - kur modeli e ka rampën me një pjerrësi dhe i > 10 %, skajet marrin gjysmën e pjerrësisë së mesit në 3.00 m poshtë dhe 3.00 m sipër;
+    kuotat e skajeve nuk ndryshojnë, prandaj mesi bëhet më i pjerrët: im = Δz / (Lh − (l1 + l2)/2);
+  - kur modeli i ka vetë thyerjet (pikat në kontur, ose disa soleta të pjerrëta njëra pas tjetrës), lexohen ato;
+  - te paneli ndryshohen me dorë: "kalimi poshtë", "kalimi sipër" (cm; 0 = pa kalim) dhe "pjerrësia e kalimit" (%);
+  - fleta K-RA, plani K-SP, 3D dhe IFC marrin të njëjtin profil.
+- **✓ Makina** kalohet çdo 5 cm mbi gjithë profilin, në të dy drejtimet:
+  - fundi te kurrizi dhe parakolpët te lugina duhet të mbeten ≥ 2 cm mbi beton [P];
+  - baza 3.00 m, konsola 0.95 m para dhe 1.15 m pas, parakolpët 18 / 20 cm: SUV e madhe [U, vlera të zgjedhura prej nesh];
+  - fundi 12 cm mbi tokë, si makina B85 e AS/NZS 2890.1 (baza e saj 2.80 m) [P];
+  - shembull: 17 m, Δz = 2.80 m: me një pjerrësi (16.5 %) prek (−0.3 cm); me 10/20/10 % mbeten 4.5 cm te kurrizi dhe 8.5 cm te lugina.
+- **✓ Lartësia e lirë** ≥ 2.20 m, nga vija e rrotave (jo nga pllaka) te faqja e poshtme e soletave dhe trarëve mbi rampë [P].
 - **Gjerësia** [P, udhëzuesi CNI 2020]:
   - drejt, një drejtim: 3.00–3.65 m;
   - dy drejtime: 5.50–7.00 m;

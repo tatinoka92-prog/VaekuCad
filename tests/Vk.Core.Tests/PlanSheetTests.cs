@@ -121,7 +121,7 @@ public class PlanSheetTests
         var sheets = Sheets(Demo.Plans());
         var g = sheets.First(s => s.Title.Contains("PERDHE"));
         var tx = Texts(g);
-        Assert.Contains(tx, t => t.StartsWith("RAMPË R1") && t.Contains("i=16.5%"));
+        Assert.Contains(tx, t => t.StartsWith("RAMPË R1") && t.Contains("i=10/20/10%"));
         Assert.Contains("PISHINA", tx); Assert.Contains("-1.50", tx);
         Assert.Contains("-0.15", tx);
         Assert.Contains(tx, t => t.StartsWith("SHK1") && t.Contains("×"));

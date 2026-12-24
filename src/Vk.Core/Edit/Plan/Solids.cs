@@ -179,6 +179,7 @@ public static class Solids
         var levels = p.Levels.OrderBy(l => l.Elev).ToList();
         var res = new List<ElSolid>();
         var plates = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3).ToList();
+        var ramps = plates.Any(RampDesign.IsRamp) ? RampDesign.Shapes(p, r) : new List<RampCase>();
         foreach (var e in p.Elements)
         {
             var s = new ElSolid { E = e };
@@ -191,7 +192,7 @@ public static class Solids
                 case Cat.Slab or Cat.Foundation:
                     if (PileDesign.IsPile(e)) s.Parts.Add(new Solid
                     { O = new P3(e.P1.X, e.P1.Y, Math.Min(e.P1.Z, e.P2.Z)), Outer = Geo.CirclePts(new P2(0, 0), e.B / 2, 24), Round = (new P2(0, 0), e.B / 2), Depth = Math.Abs(e.P2.Z - e.P1.Z) });
-                    else if (e.Outline.Count >= 3) Plate(s, e, r, plates);
+                    else if (e.Outline.Count >= 3) Plate(s, e, r, plates, ramps);
                     break;
             }
             if (s.Parts.Count == 0) continue;
@@ -286,26 +287,39 @@ public static class Solids
         }
     }
 
-    static void Plate(ElSolid s, Element e, Urim r, List<Element> plates)
+    static void Plate(ElSolid s, Element e, Urim r, List<Element> plates, List<RampCase> ramps)
     {
         var kind = PlanSheet.KindOf(e);
         double t = e.B > 0 ? e.B : kind is SlabKind.Raft or SlabKind.Footing ? r.DefaultFoundation : PlanSheet.IsJoist(kind) ? r.JoistDepth : r.DefaultSlab;
         var o = Ccw(e.Outline.Select(q => q.XY).ToList());
         var holes = e.Holes.Where(h => h.Count >= 3).Select(h => h.Select(q => q.XY).ToList()).ToList();
         double zs = e.Outline.Max(q => q.Z), zl = e.Outline.Min(q => q.Z);
-        if (zs - zl > 20 && Plane(e.Outline) is { } pl)
+        if (ramps.FirstOrDefault(c => c.Ids[0] == e.Id && c.Prof.HasTransitions && !c.Prof.FromModel) is { } rc && holes.Count == 0)
+        {
+            // rampa me kalime: një pllakë e pjerrët për çdo pjesë të profilit (si fleta K-RA)
+            for (int k = 0; k < rc.Prof.Count; k++)
+            {
+                double a = rc.Prof.Top[k].X, b = rc.Prof.Top[k + 1].X;
+                var cut = Strip(o, rc.Base, rc.Up, a, b);
+                if (cut.Count < 3) continue;
+                Inclined(cut.Select(q => new P3(q.X, q.Y, rc.ZBot + rc.Prof.Z((q - rc.Base).Dot(rc.Up)))).ToList(), new P3(-rc.Up.X * rc.Prof.Slope(k), -rc.Up.Y * rc.Prof.Slope(k), 1), new());
+            }
+            return;
+        }
+        if (zs - zl > 20 && Plane(e.Outline) is { } pl) { Inclined(e.Outline, pl, holes); return; }
+        void Inclined(List<P3> outline, P3 n, List<List<P2>> holes)
         {
             // rampa / soleta e pjerrët: profili në rrafshin e saj, shtytja vertikale poshtë
-            var n = pl; var u = new P3(1, 0, -n.X / n.Z); double lu = u.Len; u = u * (1 / lu);
-            var v = Solid.Cross(n, u); var p0 = e.Outline[0];
+            double ln = n.Len; n = n * (1 / ln);
+            var u = new P3(1, 0, -n.X / n.Z); double lu = u.Len; u = u * (1 / lu);
+            var v = Solid.Cross(n, u); var p0 = outline[0];
             P2 Loc(P3 q) { var d = q - p0; return new P2(Solid.Dot(d, u), Solid.Dot(d, v)); }
             double Zat(P2 q) => p0.Z - (n.X * (q.X - p0.X) + n.Y * (q.Y - p0.Y)) / n.Z;
             s.Parts.Add(new Solid
             {
-                O = p0, U = u, V = v, Outer = Ccw(e.Outline.Select(Loc).ToList()), D = new P3(0, 0, -1), Depth = t,
+                O = p0, U = u, V = v, Outer = Ccw(outline.Select(Loc).ToList()), D = new P3(0, 0, -1), Depth = t,
                 Holes = holes.Select(h => h.Select(q => Loc(new P3(q.X, q.Y, Zat(q)))).ToList()).ToList(),
             });
-            return;
         }
         if (kind == SlabKind.Pit)
         {
@@ -326,6 +340,24 @@ public static class Solids
                 if (Geo.Inside(o, c) && !holes.Any(h => Geo.Inside(h, c))) holes.Add(gp);
             }
         s.Parts.Add(Solid.Up(o, zs - t, zs, holes));
+    }
+
+    /// <summary>Pjesa e konturit ndërmjet s = a dhe s = b gjatë drejtimit <paramref name="u"/> nga pika <paramref name="o"/>.</summary>
+    static List<P2> Strip(List<P2> poly, P2 o, P2 u, double a, double b)
+    {
+        foreach (var (lim, sign) in new[] { (a, 1.0), (b, -1.0) })
+        {
+            var res = new List<P2>(); double S(P2 q) => ((q - o).Dot(u) - lim) * sign;
+            for (int i = 0; i < poly.Count; i++)
+            {
+                var p = poly[i]; var q = poly[(i + 1) % poly.Count]; double sp = S(p), sq = S(q);
+                if (sp >= 0) res.Add(p);
+                if (sp > 0 != sq > 0 && Math.Abs(sp - sq) > 1e-9) res.Add(p + (q - p) * (sp / (sp - sq)));
+            }
+            poly = res;
+            if (poly.Count == 0) break;
+        }
+        return Geo.Clean(poly, 1);
     }
 
     /// <summary>Normalja e rrafshit të konturit (e drejtuar lart); null kur pikat nuk janë në një rrafsh (±2 cm).</summary>

@@ -118,6 +118,8 @@ public static class PlanSheet
     {
         /// <summary>Travetat e zgjedhura për këtë solet; null = rregullat.</summary>
         public JoistSpec? Joist { get; init; }
+        /// <summary>Rampa: profili me kalimet (i njëjti me fletën K-RA).</summary>
+        public RampCase? Ramp { get; init; }
     }
     /// <summary>Krah ose pushim shkalle: gjurma, shtegu i ngjitjes From → To, kuotat, numri i ngjitjeve (0 = pushim).</summary>
     public sealed record PileEl(P2 C, double D, string Mark);
@@ -181,6 +183,7 @@ public static class PlanSheet
     /// <summary>Planet e projektit, nga poshtë lart; katet identikë të njëpasnjëshëm bashkohen në një plan TIP.</summary>
     public static List<Floor> Floors(VkProject p, Urim r)
     {
+        List<RampCase>? ramps = null;
         var levels = p.Levels.OrderBy(l => l.Elev).ToList();
         if (levels.Count == 0) return new();
         // pilotat dhe kokat: markat PLn/KKn nga projektimi (shkruhen te elementet)
@@ -317,7 +320,8 @@ public static class PlanSheet
                 if (kind == SlabKind.Ramp)
                 {
                     var down = Slope(e.Outline);
-                    fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, zl, down, e.Id));
+                    ramps ??= RampDesign.Shapes(p, r);
+                    fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, zl, down, e.Id) { Ramp = ramps.FirstOrDefault(c => c.Ids.Contains(e.Id)) });
                 }
                 else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, Id: e.Id, Wall: kind == SlabKind.Pit ? (e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : hh) : 0) { Joist = IsJoist(kind) ? e.Joist : null });
             }
@@ -1696,11 +1700,21 @@ public static class PlanSheet
         var n = dn.Perp;
         var tri = new List<P2> { lo, lo - dn * 2.2 + n * 0.8, lo - dn * 2.2 - n * 0.8 };
         d.Add(new Hatch(tri, Layers.Text)); d.Add(new PLine(tri, true, Layers.Text));
-        double i = (s.Z - s.ZLow) / Math.Max(1, span / k) * 100;
+        // rampa me disa soleta në model: shënimi vetëm te e para; thyerjet e kalimeve me kuotat e tyre
+        if (s.Ramp is { } rc && rc.Ids[0] != s.Id && rc.Ids.Count > 1) return;
+        string i = s.Ramp?.SlopeText ?? Num.F((s.Z - s.ZLow) / Math.Max(1, span / k) * 100, "0.#");
+        if (s.Ramp is { } rp)
+            for (int j = 1; j < rp.Prof.Count; j++)
+            {
+                var t = rp.Prof.Top[j]; var q0 = rp.PlanAt(t.X, -rp.B / 2) * k; var q1 = rp.PlanAt(t.X, rp.B / 2) * k;
+                d.L(q0, q1, Layers.Text);
+                var side = q0 + (q1 - q0).Unit * 3.2 + rp.Up * (j == 1 ? 1.6 : -1.6);
+                d.T(side, 1.7, Num.Level(rp.ZBot + t.Y), Layers.Text, HA.Center, VA.Middle, 0, true);
+            }
         double rot = Math.Atan2(dn.Y, dn.X); var nr = n;
         if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; nr = n * -1; }
         var mid = (hi + lo) / 2;
-        var a = d.T(mid + nr * 0.9, 2.2, $"RAMPË {s.Mark}   i={i:0.#}%", Layers.Text, HA.Center, VA.Bottom, rot, true);
+        var a = d.T(mid + nr * 0.9, 2.2, $"RAMPË {s.Mark}   i={i}%", Layers.Text, HA.Center, VA.Bottom, rot, true);
         var b = d.T(mid - nr * 0.9, 1.8, $"h={Num.Cm(s.H)}", Layers.Text, HA.Center, VA.Top, rot);
         var hiT = d.T(hi - dn * 1.0, 2.0, Num.Level(s.Z), Layers.Text, HA.Center, VA.Middle, 0, true);
         var loT = d.T(lo + dn * 2.0, 2.0, Num.Level(s.ZLow), Layers.Text, HA.Center, VA.Middle, 0, true);

@@ -82,7 +82,9 @@ public static class RebarEditor
     {
         if (Parse(reference) is not { } q || !Kinds.Contains(q.Kind)) return null;
         if (!live.Elements.Any(e => e.Id == q.Id)) return null;
-        var s = new EditSession(live, r, q.Kind, q.Id, reference, type, q.Level);
+        // rampa me disa soleta: ndryshimet ruhen te e para, cilado që klikohet
+        string id = q.Kind == RampDesign.Kind ? RampDesign.Shapes(live, r).FirstOrDefault(c => c.Ids.Contains(q.Id))?.Id ?? q.Id : q.Id;
+        var s = new EditSession(live, r, q.Kind, id, reference, type, q.Level);
         return s.Valid ? s : null;
     }
 
@@ -840,20 +842,26 @@ public sealed class EditSession
     /// <summary>Rampa: kryesoret poshtë, rrjeta e sipërme dhe shpërndarëset; prerja tërthore 1:20 si pamje.</summary>
     Dictionary<string, string> RampView(VkProject p, EditView view)
     {
-        var rc = RampDesign.Run(p, r).FirstOrDefault(x => x.Id == Id);
+        var rc = RampDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(Id));
         if (rc is null) { view.Notes.Add("Elementi nuk është rampë me pjerrësi (kuotat e konturit)."); view.Title = "RAMPA"; return new(); }
         bool tr = rc.Scheme == RampScheme.Transverse;
         view.Title = $"RAMPA {rc.Mark}";
-        view.Section = $"h={Num.Cm(rc.H)} B={Num.Cm(rc.B)} i={rc.I * 100:0.#}%";
+        view.Section = $"h={Num.Cm(rc.H)} B={Num.Cm(rc.B)} i={rc.SlopeText}%";
         view.Where = $"{Num.Level(rc.ZBot)} → {Num.Level(rc.ZTop)}, skema {rc.SchemeName}";
         var dias = new[] { 10, 12, 14, 16, 20 };
         view.Fields.Add(F("kryesoret", tr ? "Kryesoret poshtë (tërthore): Ø / hapi (cm)" : "Kryesoret poshtë (gjatë pjerrësisë): Ø / hapi (cm)",
                           "Poshtë", FieldKind.Mesh, "p.sh. Ø12/15", dias));
         view.Fields.Add(F("shpërndarëse", tr ? "Shpërndarëse poshtë (gjatë pjerrësisë)" : "Shpërndarëse poshtë (tërthore)", "Poshtë", FieldKind.Mesh, "≥ 20 % dhe ≥ Ø10/20", dias));
         view.Fields.Add(F("sipër", tr ? "Sipër tërthore (me këmbë në mur): Ø / hapi (cm)" : "Sipër gjatë pjerrësisë: Ø / hapi (cm)", "Sipër", FieldKind.Mesh, "rrjetë e plotë ≥ Ø10/20", dias));
-        AddChecks(view, Checker.Run(p, r, Cat.Slab, new HashSet<string> { rc.Id }));
+        if (!rc.Prof.FromModel)
+        {
+            view.Fields.Add(F("kalimi poshtë", "Kalimi poshtë: gjatësia (cm)", "Kalimet (makina të mos prekë)", FieldKind.Spacing, "0 = pa kalim; zakonisht 300"));
+            view.Fields.Add(F("kalimi sipër", "Kalimi sipër: gjatësia (cm)", "Kalimet (makina të mos prekë)", FieldKind.Spacing, "0 = pa kalim; zakonisht 300"));
+            view.Fields.Add(F("pjerrësia e kalimit", "Pjerrësia e kalimit (%)", "Kalimet (makina të mos prekë)", FieldKind.Spacing, "gjysma e pjerrësisë së mesit; mesi llogaritet vetë"));
+        }
+        AddChecks(view, Checker.Run(p, r, Cat.Slab, rc.Ids.ToHashSet()));
         foreach (var w in rc.Warnings) view.Notes.Add(w);
-        view.Preview = RampSheet.CrossView(rc, r);
+        view.Preview = RampSheet.PanelView(rc, r);
         view.PreviewScale = 20;
         return p.Chosen.GetValueOrDefault(Kind + ":" + Id) ?? new();
     }

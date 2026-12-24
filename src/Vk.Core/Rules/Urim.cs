@@ -286,6 +286,24 @@ public sealed class Urim
     public double RampLive { get; set; } = 2.5;
     /// <summary>Pjerrësia maksimale %: 15 garazh publik/i madh, 20 privat (vlera e paracaktuar: privat, banesa).</summary>
     public double RampMaxSlope { get; set; } = 20;
+    /// <summary>
+    /// Kalimet e rampës: kur pjerrësia kalon RampKink (%), skajet marrin gjysmën e pjerrësisë së mesit në RampTransLow (poshtë) dhe
+    /// RampTransHigh (sipër), mm, që makina të mos prekë.
+    /// </summary>
+    public bool RampTransitions { get; set; } = true;
+    public double RampKink { get; set; } = 10;
+    public double RampTransLow { get; set; } = 3000;
+    public double RampTransHigh { get; set; } = 3000;
+    /// <summary>Makina e llogaritjes (mm): SUV e madhe, baza 3.00 m, fundi 12 cm mbi tokë; mbetet e lirë së paku RampCarGap.</summary>
+    public double RampCarBase { get; set; } = 3000;
+    public double RampCarFront { get; set; } = 950;
+    public double RampCarRear { get; set; } = 1150;
+    public double RampCarClear { get; set; } = 120;
+    public double RampCarBumperFront { get; set; } = 180;
+    public double RampCarBumperRear { get; set; } = 200;
+    public double RampCarGap { get; set; } = 20;
+    /// <summary>Lartësia e lirë mbi rampë (mm), e matur mbi vijën e rrotave.</summary>
+    public double RampHeadroom { get; set; } = 2200;
     /// <summary>Mbulesa sipër (35 + thellësia e vijave kundër rrëshqitjes) dhe poshtë, mm; rampa e hapur me kripë: 55.</summary>
     public double RampCoverTop { get; set; } = 35;
     public double RampGroove { get; set; } = 10;

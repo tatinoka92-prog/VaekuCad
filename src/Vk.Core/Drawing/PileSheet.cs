@@ -49,6 +49,8 @@ public static class PileSheet
         public string Key { get; init; } = "";
         /// <summary>Markat e elementeve të fletës (Design / eksporti vetëm për disa elemente).</summary>
         public List<string> Owners { get; init; } = new();
+        /// <summary>Rregullime të tjera të të njëjtave pjesë: provohen para se fleta të rritet.</summary>
+        public List<List<Drawing>> Alt { get; init; } = new();
     }
 
     /// <summary>
@@ -83,7 +85,7 @@ public static class PileSheet
                 {
                     var part = items.GetRange(i, k);
                     var c = build(part, pk);
-                    var content = Shelf(f, c.Items);
+                    var content = Shelf(f, c.Items) ?? c.Alt.Select(x => Shelf(f, x)).FirstOrDefault(x => x is not null);
                     if (content is null || !TitleBlock.NotesFit(f, c.Notes)) continue;
                     best = Of(f, content, c);
                     took = k;
