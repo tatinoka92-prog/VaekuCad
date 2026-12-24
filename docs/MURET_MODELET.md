@@ -50,6 +50,15 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 - Stafat e skajit: Ø8 (Ø10 kur dbL ≥ 20). Brenda hcr hapi del nga formula (≈ 10 cm për t = 25–30 cm). Mbi hcr 15–20 cm.
 - Trupi: Ø12/20 në çdo faqe për t = 25–30 cm. Ø10/20 për t ≤ 20 cm.
 
+**NEd, νd dhe ngujimi (si i llogarit programi):**
+- NEd e situatës sizmike (G + ψ2·Q, ψ2 = 0.3) vlerësohet kat për kat nga sipërfaqja e ndikimit (`Takedown`): çdo pikë e soletës shkon te kolona ose muri më i afërt. Te kafazi ngarkesa ndahet në gjithë prerjen.
+- N nga përmbysja sizmike **nuk hyn** në vlerësim. Kur e ke nga analiza, shkruaje te paneli i murit: "NEd te baza e murit". Katet e tjera merren në të njëjtin raport.
+- νd ≤ 0.15: mjaftojnë stafat sipas hapit të EC2/EC8, pa llogaritje.
+- νd > 0.15: programi ul hapin e stafave në zonën kritike deri 7.5 cm, pastaj kalon te Ø10 dhe Ø12, derisa α·ωwd të kalojë. Skaji zgjatet kur xu·(1 − εcu2/εcu2,c) është më i madh se bërthama e ngujuar.
+- Mbi zonën kritike (në DCH një kat më lart) skaji kthehet te max(0.15·lw; 1.5·bw) dhe stafat te Ø i zakonshëm. Mbeten shufrat e para të katit poshtë, që mbivendosja të jetë drejt; të tjerat kthehen në soletë.
+- Muri merret drejtkëndësh edhe te L, T dhe kafazi: fllanxha do ta ulte xu, pra rezultati është në anën e sigurt.
+- Kontrolli (`WallEndChecks`) i lexon stafat dhe shufrat nga armimi i vërtetë i murit, edhe kur vjen nga Revit-i.
+
 ## 3. Muret me fllanxha dhe kafazi i ashensorit
 
 | Situata | Si armohet | Burimi |

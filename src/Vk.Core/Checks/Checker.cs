@@ -96,8 +96,13 @@ public static class Checker
                 foreach (var st in Walls.Build(p, r, pools: false).Stacks.SelectMany(s => s.Storeys))
                     if (st.Els.FirstOrDefault(x => x.Rebar.Count > 0) is { } src)
                         foreach (var x in st.Els.Where(x => x.Rebar.Count == 0)) carrier.TryAdd(x.Id, src);
+            var ends = new WallEndChecks(p, r);
             foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0)))
-                res.Add(Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w));
+            {
+                var ec = Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w);
+                ec.Lines.AddRange(ends.Of(w, ec.AsProv));
+                res.Add(ec);
+            }
         }
         if (Want(Cat.Slab))
         {

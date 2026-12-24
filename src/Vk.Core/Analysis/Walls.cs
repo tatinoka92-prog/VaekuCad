@@ -148,6 +148,8 @@ public static class Walls
     {
         public IEnumerable<WallStack> Of(WallKind k) => Stacks.Where(s => s.Kind == k);
         public IEnumerable<WallAssembly> Cores => Assemblies.Where(a => a.Kind == WallKind.Core);
+        /// <summary>N (kN) në këmbën e çdo elementi vertikal (Takedown); mbushet kur e kërkon armimi i mureve.</summary>
+        public Dictionary<string, double>? Loads { get; set; }
     }
 
     /// <summary>Muret e projektit, me armimin e elementeve të shpërndarë te katet.</summary>

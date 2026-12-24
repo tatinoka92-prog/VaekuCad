@@ -343,7 +343,9 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 **Muret** (vetëm rrjeta e trupit; arkitrat, kapëset U, L-të e qosheve dhe shufrat e hapjeve nuk hyjnë në ρ):
 - ρv ≥ 0.2%;
 - sv ≤ min(3t, 400);
-- horizontalet ≥ max(25% vert., 0.1%), me hap ≤ 400.
+- horizontalet ≥ max(25% vert., 0.1%), me hap ≤ 400;
+- νd = NEd/(Ac·fcd) ≤ 0.40 (DCH 0.35), me NEd të vlerësuar nga sipërfaqja e ndikimit ose të dhënë me dorë te paneli;
+- kur νd > 0.15: ngujimi α·ωwd i skajeve, ωwd ≥ 0.08 (DCH 0.12) dhe gjatësia e skajit lc në zonën kritike (EC8 5.4.3.4.2).
 
 ## Fletët e mureve (`VKMUR`, K-M)
 

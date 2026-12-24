@@ -1,0 +1,125 @@
+using Vk.Core.Analysis;
+using Vk.Core.Rules;
+
+namespace Vk.Core.Checks;
+
+/// <summary>
+/// Forca aksiale dhe skajet e mureve sizmike në zonën kritike (EC8 5.4.3.4.1(2), 5.4.3.4.2(4), (6), (12)). Stafat dhe shufrat
+/// lexohen nga armimi i vërtetë i murit (nga programi, me dorë ose nga Revit), jo nga vlerat e projektimit.
+/// </summary>
+internal sealed class WallEndChecks
+{
+    readonly VkProject p; readonly Urim r;
+    Walls.Result? res;
+    readonly Dictionary<string, (WallStack S, int K)> at = new();
+    readonly Dictionary<WallStack, WallPlan> plans = new();
+    List<RebarSet>? verts;
+
+    public WallEndChecks(VkProject p, Urim r) { this.p = p; this.r = r; }
+
+    /// <param name="asv">Vertikalet e trupit në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
+    public IEnumerable<CheckLine> Of(Element w, double asv)
+    {
+        if (res is null)
+        {
+            res = Walls.Build(p, r, pools: false);
+            foreach (var s in res.Stacks)
+                for (int k = 0; k < s.Storeys.Count; k++)
+                    foreach (var e in s.Storeys[k].Els) at.TryAdd(e.Id, (s, k));
+        }
+        if (!at.TryGetValue(w.Id, out var a) || a.S.Kind == WallKind.Basement) yield break;
+        if (!plans.TryGetValue(a.S, out var pl)) plans[a.S] = pl = WallDetailer.Plan(p, res, a.S, r);
+        if (!pl.Seismic || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L || L.NEd <= 0) yield break;
+        bool h = r.Class == Ductility.DCH; double nu = L.Nu, max = WallConfinement.NuMax(r.Class);
+        yield return new("νd i murit", h ? "EC8 5.5.3.4.1(2)" : "EC8 5.4.3.4.1(2)", $"{nu:0.00} (N = {L.NEd:0} kN, {pl.NFrom})", $"≤ {max:0.00}", nu <= max + 0.005,
+            "zmadho trashësinë ose gjatësinë e murit, ose klasën e betonit");
+        var bars = a.S.Storeys[a.K].Els.SelectMany(e => e.Rebar).ToList();
+        if (!L.Critical || bars.Count == 0) yield break;
+
+        const string conf = "Ngujimi i skajeve α·ωwd", rf = "EC8 5.4.3.4.2(4)";
+        if (nu <= WallConfinement.NuFree)
+        {
+            yield return new(conf, "EC8 5.4.3.4.2(12)", $"νd = {nu:0.00}", "≤ 0.15: mjaftojnë stafat e EC2", true);
+            yield break;
+        }
+        var ends = Ends(pl, L, bars, asv);
+        if (ends.Count == 0)
+        {
+            yield return new(conf, rf, "pa stafa në skaje", $"νd = {nu:0.00} > 0.15", false, "vendos stafa të mbyllura në skajet e murit brenda zonës kritike");
+            yield break;
+        }
+        var c = ends.OrderBy(x => x.C.Alpha * x.C.Omega - x.C.Need).First();
+        yield return new(conf, rf, $"{c.C.Alpha * c.C.Omega:0.000} (α = {c.C.Alpha:0.00}, ωwd = {c.C.Omega:0.00}, stafa çdo {c.S / 10:0.#} cm)", $"≥ {Math.Max(0, c.C.Need):0.000}",
+            c.C.Alpha * c.C.Omega >= c.C.Need - 0.0005, "dendëso stafat e skajit ose rrit Ø e tyre");
+        double om = ends.Min(x => x.C.Omega), omin = c.C.OmegaMin;
+        yield return new("ωwd i skajeve", h ? "EC8 5.5.3.4.5(9)" : "EC8 5.4.3.2.2(9)", $"{om:0.000}", $"≥ {omin:0.00}", om >= omin - 0.0005, "dendëso stafat e skajit ose rrit Ø e tyre");
+        // gjatësia e ngujuar ndaj zonës ku shkërmoqet betoni: vetëm te skajet që nuk e zënë tërë shtyllën
+        var len = ends.Where(x => x.AtEnd && !x.Whole).OrderByDescending(x => x.C.LcStrain - x.C.H0).ToList();
+        if (len.Count > 0)
+            yield return new("Gjatësia e skajit lc", "EC8 5.4.3.4.2(6)", $"{len[0].C.H0 / 10:0} cm", $"≥ {len[0].C.LcStrain / 10:0} cm (xu = {len[0].C.Xu / 10:0} cm)",
+                len[0].C.H0 >= len[0].C.LcStrain - 10, "zgjat elementin skajor të murit");
+    }
+
+    sealed record End(WallConfined C, double S, bool AtEnd, bool Whole);
+
+    /// <summary>Elementet skajore të gjetura nga stafat e vërteta të katit, brenda zonës kritike.</summary>
+    List<End> Ends(WallPlan pl, WallLevel L, List<RebarSet> bars, double asv)
+    {
+        var s = pl.S; var st = L.St; var l = new List<End>();
+        double z0 = Math.Max(st.Z0, pl.CritBot), z1 = Math.Min(st.Z1, pl.CritTop);
+        // stafat e mbyllura horizontale: shtrirja përgjatë murit, gjerësia dhe kuotat e copave
+        var hoops = new List<(double A, double B, double W, double Dia, List<double> Z)>();
+        foreach (var x in bars.Where(x => (x.Part == WallPart.Hoop || x.Part.Length == 0 && x.Shape == "stafe") && x.Curve.Count >= 4))
+        {
+            if (x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 60) continue;
+            var q = x.Curve.Select(c => s.Local(c.XY)).ToList();
+            double a = q.Min(c => c.X), b = q.Max(c => c.X), w = q.Max(c => c.Y) - q.Min(c => c.Y);
+            if (w < st.T / 3 || b - a < 50) continue;
+            var zs = Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => x.Curve[0].Z + x.Offset(k).Z).Where(z => z >= z0 - 1 && z <= z1 + 1).ToList();
+            if (zs.Count == 0) continue;
+            int i = hoops.FindIndex(o => Math.Abs(o.A - a) < 12 && Math.Abs(o.B - b) < 12);
+            if (i >= 0) hoops[i].Z.AddRange(zs); else hoops.Add((a, b, w, x.Dia, zs));
+        }
+        if (hoops.Count == 0) return l;
+        verts ??= p.Of(Cat.Wall).SelectMany(o => o.Rebar).Where(x => x.Curve.Count > 0 && x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 700).ToList();
+        double zm = (z0 + z1) / 2;
+        var at = new List<(double U, double Dia)>();
+        foreach (var x in verts.Where(x => x.Curve.Min(q => q.Z) < zm && x.Curve.Max(q => q.Z) > zm))
+        {
+            int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(j => Math.Abs(x.Curve[j].Z - x.Curve[j - 1].Z)).First();
+            for (int k = 0; k < Math.Max(1, x.Count); k++)
+            {
+                var q = s.Local((x.Curve[i] + x.Offset(k)).XY);
+                if (q.Y > st.Off && q.Y < st.Off + st.T / 2 && q.X > st.U0 - 600 && q.X < st.U1 + 600) at.Add((q.X, x.Dia));
+            }
+        }
+        double omV = WallConfinement.OmegaV(asv, st.T, r);
+        foreach (var cl in Clusters(hoops))
+        {
+            double a = cl.Min(h => h.A), b = cl.Max(h => h.B), b0 = cl.Min(h => h.W);
+            // hapi më i madh ndërmjet dy stafave të të njëjtit drejtkëndësh
+            double sMax = cl.Max(h => { var z = h.Z.Distinct().OrderBy(v => v).ToList(); return z.Count < 2 ? z1 - z0 : z.Zip(z.Skip(1), (u, v) => v - u).Max(); });
+            var vs = at.Where(v => v.U > a && v.U < b).ToList();
+            if (vs.Count < 2) continue;
+            int dst = (int)Math.Round(cl.Min(h => h.Dia)), dv = (int)Math.Round(vs.Max(v => v.Dia));
+            var us = vs.Select(v => v.U).OrderBy(u => u).ToList();
+            var pier = L.Piers.Where(q => q.B > a && q.A < b).OrderByDescending(q => Math.Min(q.B, b) - Math.Max(q.A, a)).FirstOrDefault();
+            double pa = pier.B > pier.A ? pier.A : st.U0, pb = pier.B > pier.A ? pier.B : st.U1;
+            var c = WallConfinement.Of(us, cl.Select(h => (h.A, h.B)).ToList(), b0, dst, dv, sMax, L.Nu, omV, st.T, pb - pa, r);
+            l.Add(new End(c, sMax, a < pa + 150 || b > pb - 150, a < pa + 150 && b > pb - 150));
+        }
+        return l;
+    }
+
+    static IEnumerable<List<(double A, double B, double W, double Dia, List<double> Z)>> Clusters(List<(double A, double B, double W, double Dia, List<double> Z)> hoops)
+    {
+        List<(double A, double B, double W, double Dia, List<double> Z)>? cur = null; double end = 0;
+        foreach (var h in hoops.OrderBy(h => h.A))
+        {
+            if (cur is not null && h.A < end) { cur.Add(h); end = Math.Max(end, h.B); continue; }
+            if (cur is not null) yield return cur;
+            cur = new() { h }; end = h.B;
+        }
+        if (cur is not null) yield return cur;
+    }
+}

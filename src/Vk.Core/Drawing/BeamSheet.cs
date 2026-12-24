@@ -742,12 +742,14 @@ public static class BeamSheet
         var bot2 = pcs.Where(x => x.Part == BeamPart.BotLayer2 && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         var botX = pcs.Where(x => x.Part == BeamPart.BotExtra && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         var side = pcs.Where(x => x.Part == BeamPart.Side && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
+        // vijat vertikale që kalojnë nëpër rreshta: akset dhe skajet e copave që mbivendosen
+        List<double> Verts(IEnumerable<Piece> q) => ln.Supports.Select(x => X(x.S)).Concat(q.SelectMany(x => new[] { X(x.A), X(x.B) })).ToList();
         double yb0 = yBelow - 3.6;
         var botRows = new List<List<Piece>>();
         foreach (var pc in bot.Concat(bot2)) botRows.Add(new() { pc });
         Pack(botRows, botX, X, W, false); Pack(botRows, side, X, W, true);
         for (int i = 0; i < botRows.Count; i++)
-            foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc));
+            foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc), Verts(bot.Concat(bot2)));
         LapDims(d, bot, i => yb0 - i * RowP, X, es, W); LapDims(d, bot2, i => yb0 - (bot.Count + i) * RowP, X, es, W);
         double yAx = yb0 - Math.Max(1, botRows.Count) * RowP + 1.0;
 
@@ -761,7 +763,7 @@ public static class BeamSheet
         for (int i = top2.Count - 1; i >= 0; i--) topRows.Add(new() { top2[i] });
         Pack(topRows, topX, X, W, true);
         for (int i = 0; i < topRows.Count; i++)
-            foreach (var pc in topRows[i]) PieceRow(d, pc, yt0 + i * RowP, X, k, -1, seg, W(pc));
+            foreach (var pc in topRows[i]) PieceRow(d, pc, yt0 + i * RowP, X, k, -1, seg, W(pc), Verts(top.Concat(top2)));
         LapDims(d, top, i => yt0 + (top.Count - 1 - i) * RowP, X, es, W); LapDims(d, top2, i => yt0 + (top.Count + top2.Count - 1 - i) * RowP, X, es, W);
         // shtesat: kuota nga aksi deri te skajet e shufrës
         for (int i = 0; i < topRows.Count; i++)
@@ -892,7 +894,7 @@ public static class BeamSheet
     /// Një copë në rreshtin e saj: vija e kuqe me kthimet (skematike, me gjatësinë e shkruar), sipër "(nr) nØd L=…",
     /// poshtë gjatësia e pjesës së drejtë. dir = −1 kthimet poshtë (sipër trarit), +1 lart (poshtë trarit).
     /// </summary>
-    static void PieceRow(Drawing d, Piece pc, double y, Func<double, double> X, double k, int dir, Seg seg, (double Lo, double Hi) w)
+    static void PieceRow(Drawing d, Piece pc, double y, Func<double, double> X, double k, int dir, Seg seg, (double Lo, double Hi) w, IReadOnlyList<double> verts)
     {
         // pjesa horizontale: kuota më e shpeshtë e kurbës (te trau i pjerrët forma e vërtetë)
         var cur = pc.Row ?? pc.Curve;
@@ -924,12 +926,30 @@ public static class BeamSheet
         if (cut1) ContMark(d, new P2(x1, y), +1, seg.SheetEnd ? "fleta tjetër" : "vazhdon poshtë");
         // etiketa sipër vijës
         var lab = LabelOf(pc);
-        double lx = LabelLeft(pc, x0, x1, cut0, cut1);
+        double lx = LabelLeft(pc, x0, x1, cut0, cut1), lw = TextMetrics.Width(lab, TH);
+        lx = Clear(lx, 4.6, lw, x0, x1, verts);
         d.Bubble(new P2(lx - 2.6, y + 1.0 + TH / 2), pc.Nr, 1.9);
         d.T(new P2(lx, y + 1.0), TH, lab, Layers.Text, HA.Left, VA.Bottom);
         // gjatësia e pjesës së drejtë poshtë vijës (shtesat kanë kuotat nga aksi)
         if (pc.Part is not (BeamPart.TopExtra or BeamPart.BotExtra))
-            d.T(new P2(xm, y - 0.8), 1.8, Num.Cm(pc.B - pc.A), Layers.Text, HA.Center, VA.Top);
+        {
+            string len = Num.Cm(pc.B - pc.A); double tw = TextMetrics.Width(len, 1.8);
+            d.T(new P2(Clear(xm - tw / 2, 0, tw, x0, x1, verts), y - 0.8), 1.8, len, Layers.Text, HA.Left, VA.Top);
+        }
+    }
+
+    /// <summary>
+    /// Skaji i majtë i një teksti mbi shufrën x0..x1 (me vend para tij për numrin), i zhvendosur sa pak të duhet që vijat
+    /// vertikale (akset, skajet e mbivendosjeve) të mos e presin.
+    /// </summary>
+    static double Clear(double lx, double before, double w, double x0, double x1, IReadOnlyList<double> verts)
+    {
+        int Hit(double q) => verts.Count(v => v > q - before - 1 && v < q + w + 1);
+        double best = lx; int cost = Hit(lx);
+        for (double s = 1; cost > 0 && (lx - s - before >= x0 || lx + s + w <= x1); s += 1)
+            foreach (var q in new[] { lx - s, lx + s })
+                if (q - before >= x0 && q + w <= x1 && Hit(q) is var c && c < cost) { best = q; cost = c; }
+        return best;
     }
 
     /// <summary>Kuota e majës së trarit: trekëndësh i vogël mbi vijë dhe "+3.20".</summary>

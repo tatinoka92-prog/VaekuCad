@@ -310,6 +310,41 @@ public sealed class Drawing
         Add(new Text(c, nr >= 100 ? r * 0.78 : r * 1.05, nr.ToString(), layer, HA.Center, VA.Middle));
     }
 
+    /// <summary>
+    /// Etiketa pranë një shufre vertikale: flluska dhe mbi të teksti i rrotulluar. Vihet pasi janë vizatuar vijat: ngrihet (ose ulet)
+    /// sa pak të jetë e mundur, ndërmjet lo dhe hi, që asnjë vijë, kuotë ose tekst të mos e presë.
+    /// </summary>
+    public void LaneTag(double x, double y, double lo, double hi, int nr, double r, double gap, double h, string text)
+    {
+        double len = gap + TextMetrics.Width(text, h);
+        // pengesat pranë korsisë së etiketës, si interval kuotash
+        var no = new List<(double A, double B)>(); double x0 = x - r - 0.2, x1 = x + r + 0.2;
+        void Seg(P2 a, P2 b)
+        {
+            if (Math.Max(a.X, b.X) < x0 || Math.Min(a.X, b.X) > x1) return;
+            double Yat(double q) => Math.Abs(b.X - a.X) < 1e-6 ? a.Y : a.Y + (b.Y - a.Y) * Math.Clamp((q - a.X) / (b.X - a.X), 0, 1);
+            double u = Math.Abs(b.X - a.X) < 1e-6 ? Math.Min(a.Y, b.Y) : Math.Min(Yat(x0), Yat(x1)), v = Math.Abs(b.X - a.X) < 1e-6 ? Math.Max(a.Y, b.Y) : Math.Max(Yat(x0), Yat(x1));
+            no.Add((u, v));
+        }
+        void Bx(Box b) { if (b.MaxX > x0 && b.MinX < x1) no.Add((b.MinY, b.MaxY)); }
+        foreach (var it in Items)
+            switch (it)
+            {
+                case Line l: Seg(l.A, l.B); break;
+                case PLine p: for (int i = 0; i + 1 < p.Pts.Count + (p.Closed ? 1 : 0); i++) Seg(p.Pts[i], p.Pts[(i + 1) % p.Pts.Count]); break;
+                case Circle c: Bx(new Box(c.C.X - c.R, c.C.Y - c.R, c.C.X + c.R, c.C.Y + c.R)); break;
+                case Text t: { var b = Box.Empty; t.Extend(ref b); Bx(b); break; }
+                case Dim m: Seg(m.DA, m.DB); Bx(m.TextBox); break;
+            }
+        double Hit(double q) => no.Sum(n => Math.Max(0, Math.Min(n.B, q + len) - Math.Max(n.A, q - r) + 0.6));
+        double best = y, cost = Hit(y);
+        for (double s = 0.5; cost > 0 && (y + s + len <= hi || y - s - r >= lo); s += 0.5)
+            foreach (var q in new[] { y + s, y - s })
+                if (q + len <= hi && q - r >= lo && Hit(q) is var c && c < cost - 1e-6) { best = q; cost = c; }
+        Bubble(new P2(x, best), nr, r);
+        Add(new Text(new P2(x, best + gap), h, text, Layers.Text, HA.Left, VA.Middle, Math.PI / 2));
+    }
+
     /// <summary>Shenja e nivelit: trekëndësh + kuota + emri.</summary>
     public void LevelMark(P2 at, string elev, string name, bool left = true)
     {

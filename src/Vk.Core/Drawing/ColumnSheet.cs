@@ -1001,6 +1001,7 @@ public static partial class ColumnSheet
         // korsitë e grupeve: këmbët dhe grepat kthehen djathtas, prandaj korsia e parë nuk lë vend majtas për to
         double laneX0 = stag ? Math.Max(xHc + 6, fw + 1.5) : Math.Max(xHc + 7, fw + 1.5) + footLeft;
         double laneMax = laneX0;
+        var tags = new List<Action>();
 
         var drawn = new List<(double X, double Lo, double Hi)>();   // shufrat e vizatuara në korsi (kat për kat)
         var levels = new List<double>();
@@ -1066,8 +1067,10 @@ public static partial class ColumnSheet
             if (i == 0 || s.Storeys[i - 1].Sec.Key != st.Sec.Key)
             {
                 double yk = yb + 2.5;
-                if (lo < -0.3) d.Add(new Dim(new P2(lo + db, yk), new P2(db, yk), 0, es, Layers.Dim));
-                if (hi > 0.3) d.Add(new Dim(new P2(db, yk), new P2(hi + db, yk), 0, es, Layers.Dim));
+                // numrat jashtë kolonës: brenda i presin shufrat
+                Dim Out(Dim q, int side) => q with { Shift = side * ((q.B - q.A).Len / 2 + TextMetrics.Width(q.Value, q.TextH) / 2 + 1.2) };
+                if (lo < -0.3) d.Add(Out(new Dim(new P2(lo + db, yk), new P2(db, yk), 0, es, Layers.Dim), -1));
+                if (hi > 0.3) d.Add(Out(new Dim(new P2(db, yk), new P2(hi + db, yk), 0, es, Layers.Dim), 1));
             }
 
             // shufrat brenda konturit: të gjitha shufrat e faqes së pamjes, në vendet e tyre si në prerje (shufrat e faqes së
@@ -1198,8 +1201,7 @@ public static partial class ColumnSheet
             var a = pts[best - 1]; var b = pts[best];
             double yl = Math.Min(a.Y, b.Y) + Math.Min(lift, bl * 0.45);
             double xl = lx + 3.6;
-            d.Bubble(new P2(xl, yl), nr);
-            d.T(new P2(xl, yl + 3), 2.0, $"{n}Ø{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle, Math.PI / 2);
+            tags.Add(() => d.LaneTag(xl, yl, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y), nr, 2.0, 3, 2.0, $"{n}Ø{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}"));
         }
 
         if (stag)
@@ -1312,6 +1314,7 @@ public static partial class ColumnSheet
         foreach (var (_, c, no) in corb) cutY[no] = Y(c.Top);
 
         foreach (var yv in levels) d.L(new P2(xLev, yv), new P2(laneMax + 2, yv), Layers.Level);
+        foreach (var t in tags) t();   // etiketat e shufrave pas të gjitha vijave
 
         d.Declutter();
         var e = d.Extents;

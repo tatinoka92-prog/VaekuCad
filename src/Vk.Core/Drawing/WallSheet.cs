@@ -811,8 +811,13 @@ public static partial class WallSheet
         if (items.Count > 0)
         {
             var (s, pl, L) = items[0];
-            var st = L.St; double um = (L.Ue0 + L.Ue1) / 2;
-            var pa = M(s.At(um + 300, st.Off - st.T / 2)); var pb = M(s.At(um + 300, st.Off + st.T / 2));
+            // vendi i numrit: në hapësirën ndërmjet dy vertikaleve, më afër mesit të murit
+            var st = L.St; double um = (L.Ue0 + L.Ue1) / 2 + 300;
+            var us = L.Us.Select(x => x.U).OrderBy(x => x).ToList();
+            var gap = Enumerable.Range(1, Math.Max(0, us.Count - 1)).Where(i => us[i] - us[i - 1] >= 4.4 * sc && L.DoorAt((us[i] + us[i - 1]) / 2) is null)
+                                .OrderBy(i => Math.Abs((us[i] + us[i - 1]) / 2 - um)).Select(i => (us[i] + us[i - 1]) / 2 + 1.2 * sc).ToList();
+            if (gap.Count > 0) um = gap[0];
+            var pa = M(s.At(um, st.Off - st.T / 2)); var pb = M(s.At(um, st.Off + st.T / 2));
             d.Add(new Dim(pa, pb, 0, sc, Layers.Dim) with { Off = 0 });
         }
         d.Declutter();
@@ -911,6 +916,9 @@ public static partial class WallSheet
             d.T(new P2(x, a1.Y), 1.8, text, Layers.Text, right ? HA.Left : HA.Right, VA.Middle);
         }
         var bars = st.Bars;
+        // vija e etiketës nuk kalon mbi numrat e kuotave (në mes të murit, të shtyllave dhe të dyerve)
+        var nums = L.Piers.Select(q => (q.A + q.B) / 2).Concat(L.Doors.Select(o => (o.U0 + o.U1) / 2)).Append((st.U0 + st.U1) / 2).ToList();
+        double Free(double u) => new[] { 0.0, 1, -1, 2, -2, 3, -3 }.Select(i => u + i * 1.5 * sc).FirstOrDefault(x => nums.All(m => Math.Abs(m - x) >= 3 * sc), u);
         // elementet skajore: numri i shufrave dhe stafat
         foreach (var z in L.Zones)
         {
@@ -920,7 +928,7 @@ public static partial class WallSheet
             string hoop = string.Join(" / ", bars.Where(b => b.Part == WallPart.Hoop && Math.Abs(s.Local(b.Curve[0].XY).X - z.Min) < 2)
                                              .Select(b => Num.Cm5(b.Spacing)).Distinct());
             var hs = bars.FirstOrDefault(b => b.Part == WallPart.Hoop && Math.Abs(s.Local(b.Curve[0].XY).X - z.Min) < 2);
-            Label(s.At(um, vOut), outN, lab + 6, $"{n}Ø{pl.De}" + (hs is not null ? $" + StØ{hs.Dia}/{hoop}" : ""), hs is not null && book.PosOf.TryGetValue(hs, out var hp) ? hp : 0);
+            Label(s.At(Free(um), vOut), outN, lab + 6, $"{n}Ø{pl.De}" + (hs is not null ? $" + StØ{hs.Dia}/{hoop}" : ""), hs is not null && book.PosOf.TryGetValue(hs, out var hp) ? hp : 0);
         }
         // trupi: vertikalet dhe horizontalet në çdo faqe
         var web = L.Us.Where(x => x.Zone is null).Select(x => x.U).ToList();
@@ -928,7 +936,7 @@ public static partial class WallSheet
         {
             double um = web[web.Count / 2];
             string vt = pl.DvIn == pl.DvOut ? $"2×Ø{pl.DvIn}/{Num.Cm5(pl.Sv)}" : $"Ø{pl.Dv(outSide)}/{Num.Cm5(pl.Sv)} + Ø{pl.Dv(-outSide)}/{Num.Cm5(pl.Sv)}";
-            Label(s.At(um, vOut), outN, lab, vt + " vertikale");
+            Label(s.At(Free(um), vOut), outN, lab, vt + " vertikale");
             var hh = bars.Where(b => b.Part == WallPart.HorHoop).OrderBy(b => Math.Abs(b.Curve[0].Z - zc)).FirstOrDefault();
             var hu = bars.Where(b => b.Part == WallPart.HorU).OrderBy(b => Math.Abs(b.Curve[0].Z - zc)).FirstOrDefault();
             if (hh is not null && book.PosOf.TryGetValue(hh, out var hp))
@@ -1179,6 +1187,7 @@ public static partial class WallSheet
                         .DefaultIfEmpty(0).Max();
         bool grouped = pl.Levels.Any(L => L.St.Bars.Any(b => WallPart.IsVertical(b.Part) && b.Group > 0));
         double laneX0 = xLab + labW, laneW = 9, laneGW = 17, laneMax = laneX0;
+        var tags = new List<Action>();
         var drawn = new List<(double X, double Lo, double Hi)>();   // korsitë kat për kat: për zinxhirin djathtas
         double lapLab = pl.Levels.SelectMany(L => L.St.Bars).Where(b => WallPart.IsVertical(b.Part)).Select(b => r.WallLap((int)Math.Round(b.Dia))).DefaultIfEmpty(0).Max();
         var levels = new List<(double Y, string Elev, string Name)> { (Y(b0.St.Z0), Num.Level(b0.St.Z0), b0.St.BaseName) };
@@ -1271,7 +1280,7 @@ public static partial class WallSheet
                     hz = hz.Where(z => z >= st.Z0 - 1).ToList();
                     d.L(new P2(xHc, Y(s.WallBase)), new P2(xHc, y0), Layers.Thin);
                     foreach (var zz in hb) d.L(new P2(xHc, Y(zz)), new P2(xHc + 1.4, Y(zz)), Layers.Thin);
-                    d.T(new P2(xHc + 3.6, (Y(hb[0]) + Y(hb[^1])) / 2), 1.6, $"StØ{pl.Dst}/{Num.Cm5(hb[1] - hb[0])}", Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
+                    d.T(new P2(xHc + 3.6, (Y(hb[0]) + Y(hb[^1])) / 2), 1.6, $"StØ{pl.DstOf(pl.Levels.First(x => x.St == st))}/{Num.Cm5(hb[1] - hb[0])}", Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
                 }
                 var runs = new List<(double A, double B, double S)>();
                 for (int m = 0; m < hz.Count; m++)
@@ -1296,7 +1305,7 @@ public static partial class WallSheet
                 foreach (var zz in hz) d.L(new P2(xHc, Y(zz)), new P2(xHc + 1.4, Y(zz)), Layers.Thin);
                 foreach (var (ra, rb, rs) in runs)
                 {
-                    string tx = $"StØ{pl.Dst}/{Num.Cm5(rs)}";
+                    string tx = $"StØ{pl.DstOf(pl.Levels.First(x => x.St == st))}/{Num.Cm5(rs)}";
                     if ((rb - ra) * k < tx.Length * 1.05 + 1) continue;
                     d.T(new P2(xHc + 3.6, (Y(ra) + Y(rb)) / 2), 1.6, tx, Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
                 }
@@ -1432,6 +1441,7 @@ public static partial class WallSheet
             d.LevelMark(new P2(xLev + 4, yv), el, nm);
             d.L(new P2(xLev, yv), new P2(laneMax + 2, yv), Layers.Level);
         }
+        foreach (var t in tags) t();   // etiketat e shufrave pas të gjitha vijave
         d.Declutter();
         var e = d.Extents;
         var lines = TitleBlock.Wrap($"{s.Where}  ·  t = {Num.Cm(s.Base.T)} cm  ·  L = {Num.F((uMax - uMin) / 1000, "0.00")} m  ·  {(core ? "parë nga jashtë" : "pamje")}", Math.Max(e.W, 80), 2.2);
@@ -1458,8 +1468,8 @@ public static partial class WallSheet
             // dhe vijat e zinxhirit djathtas (fundet e shufrave të të gjitha Ø-ve)
             double yl = Math.Min(pts[best - 1].Y, pts[best].Y) + Math.Min(Math.Max(lapLab * k, 0) + 3.5, bl * 0.45);
             double xl = lx + 3.2;
-            d.Bubble(new P2(xl, yl), nr, 1.8);
-            d.T(new P2(xl, yl + 2.6), 1.7, $"{n}Ø{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle, Math.PI / 2);
+            double ya = Math.Min(pts[best - 1].Y, pts[best].Y), yb = Math.Max(pts[best - 1].Y, pts[best].Y);
+            tags.Add(() => d.LaneTag(xl, yl, ya, yb, nr, 1.8, 2.6, 1.7, $"{n}Ø{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}"));
         }
     }
 
@@ -1725,6 +1735,15 @@ public static partial class WallSheet
 
     // ------------------------------------------------------------------ shënimet
 
+    /// <summary>νd më e madhe te baza dhe nga vjen; ngujimi kur νd &gt; 0.15.</summary>
+    static string Axial(WallAssembly a, Dictionary<WallStack, WallPlan> plans)
+    {
+        var top = a.Stacks.Where(s => plans.ContainsKey(s)).SelectMany(s => plans[s].Levels.Where(L => L.Critical).Select(L => (P: plans[s], L))).OrderByDescending(x => x.L.Nu).FirstOrDefault();
+        if (top.P is null || top.L.Nu <= 0) return "";
+        return $" νd = {Num.F(top.L.Nu, "0.00")} ({(top.P.NFrom == "me dorë" ? "NEd e dhënë" : "NEd e vlerësuar, G + 0.3Q")})" +
+               (top.L.Nu > WallConfinement.NuFree ? ": ngujimi α·ωwd sipas (4)." : " ≤ 0.15.");
+    }
+
     static List<string> Notes(VkProject p, WallAssembly a, Dictionary<WallStack, WallPlan> plans, Urim r)
     {
         var pl = plans[a.Stacks[0]];
@@ -1733,7 +1752,7 @@ public static partial class WallSheet
             $"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}. Shtresa mbrojtëse {Num.F(p.Info.CoverWall / 10)} cm.",
             $"Mbivendosja e vertikaleve mbi çdo soletë: Ø12 {Num.Cm(r.WallLap(12))} cm, Ø16 {Num.Cm(r.WallLap(16))} cm, Ø20 {Num.Cm(r.WallLap(20))} cm (EC2 8.7.3, α6 = 1.5).",
             "Vetëm stafa dhe lidhëse të mbyllura me grepa 135° (10Ø); asnjë lidhëse me një degë.",
-            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Num.Cm5(pl.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Num.Cm5(pl.SNorm)} cm.",
+            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Num.Cm5(pl.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Num.Cm5(pl.SNorm)} cm.{Axial(a, plans)}",
             r.WallHorHoops
                 ? "Horizontalet: stafa të mbyllura për çdo krah muri, deri te faqja e jashtme; te qoshet dhe T-të stafat e të dy krahëve mbivendosen. Kur stafa del > 12 m: dy U (një për faqe), përndryshe shufra me mbivendosje dhe kapëse U te skajet."
                 : "Horizontalet në trup janë shufra shpërndarëse të drejta në të dy faqet. Stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit. Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me shufra L (jashtë dhe brenda) të mbivendosura l0 në të dy krahët.",

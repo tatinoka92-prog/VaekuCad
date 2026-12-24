@@ -692,6 +692,7 @@ public sealed class EditSession
         {
             view.Fields.Add(F("skajet Ø", "Elementet skajore Ø", "Skajet", FieldKind.Dia, "", r.WallEndDia.Concat(new[] { 14, 22 }).Distinct().OrderBy(x => x)));
             view.Fields.Add(F("stafat", "Stafat e skajeve Ø / kritike / mesi (cm)", "Skajet", FieldKind.Stirrups, "p.sh. Ø8/10/15", new[] { 8, 10 }));
+            view.Fields.Add(F("NEd", "NEd te baza e murit, G + ψ2·Q (kN)", "Skajet", FieldKind.Spacing, "bosh = vlerësim nga sipërfaqja"));
         }
         // kati i klikuar: të gjitha kontrollet; katet e tjera (ndryshimi zbatohet për gjithë murin): vetëm ato që nuk kalojnë
         foreach (var ec in Checker.Run(p, r, Cat.Wall, s.Storeys.SelectMany(t => t.Els).Select(e => e.Id).ToHashSet()))
@@ -770,7 +771,7 @@ public sealed class EditSession
         // stafat e skajeve
         foreach (var z in L.Zones)
         {
-            double hv = t / 2 - ci - pl.Dst / 2.0;
+            double hv = t / 2 - ci - pl.DstOf(L) / 2.0;
             var hoop = new List<P2> { M(z.Min, -hv), M(z.Max, -hv), M(z.Max, hv), M(z.Min, hv) };
             d.Add(new PLine(hoop, true, Layers.Stirrup));
         }
@@ -792,7 +793,7 @@ public sealed class EditSession
         }
         d.Add(new Text(new P2(0, ty), 2.5, $"vertikale Ø{pl.DvIn}/{Num.F(pl.Sv / 10, "0.#")}, horizontale Ø{pl.Dh}/{Num.F(pl.Sh / 10, "0.#")}", Layers.Text));
         if (L.Zones.Count > 0)
-            d.Add(new Text(new P2(0, ty + 4), 2.5, $"skajet {L.Zones.Sum(z => z.Bars.Count) * 2}Ø{pl.De}, stafa Ø{pl.Dst}/{Num.F(pl.SCrit / 10, "0.#")}–{Num.F(pl.SNorm / 10, "0.#")}", Layers.Text));
+            d.Add(new Text(new P2(0, ty + 4), 2.5, $"skajet {L.Zones.Sum(z => z.Bars.Count) * 2}Ø{pl.De}, stafa Ø{pl.DstOf(L)}/{Num.F(pl.SCrit / 10, "0.#")}–{Num.F(pl.SNorm / 10, "0.#")}", Layers.Text));
         return d;
     }
 
