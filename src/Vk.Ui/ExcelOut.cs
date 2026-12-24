@@ -19,7 +19,7 @@ public static class ExcelOut
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Eksporto tabelat në Excel", Filter = Filter, AddExtension = true, FileName = FileName(component),
-            InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            InitialDirectory = Session.OutFolder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if ((owner is null ? dlg.ShowDialog() : dlg.ShowDialog(owner)) != true) return "Eksporti u anulua.";
         busy?.Invoke($"duke llogaritur betonin dhe hekurin për {Path.GetFileName(dlg.FileName)}…");

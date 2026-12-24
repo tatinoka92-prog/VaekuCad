@@ -54,8 +54,6 @@ public static class RuleStore
         }
         if (Path.GetDirectoryName(file) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
         // shkrim i plotë ose aspak: skedari i vjetër mbetet kur shkrimi ndërpritet
-        var tmp = file + ".tmp";
-        File.WriteAllText(tmp, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-        File.Move(tmp, file, true);
+        Sources.SafeFile.Write(file, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
     }
 }

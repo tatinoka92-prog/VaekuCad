@@ -57,6 +57,7 @@ public static class Inp {
 $AE = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $CT = [System.Windows.Automation.ControlType]
 New-Item -ItemType Directory -Force $Out | Out-Null
 $script:rep = New-Object System.Collections.Generic.List[string]; $script:bad = 0; $script:n = 0; $script:p = $null; $script:only = $Pjesa
+$Kryesorja = '(^| – )Vaeku Studio$'      # "Vaeku Studio" ose "Godina.vaeku* – Vaeku Studio"
 
 function Pjesa([string]$x) { -not $script:only -or $script:only -eq $x }
 function Say([string]$s) { $script:rep.Add($s); Write-Host $s; [IO.File]::WriteAllLines("$Out\raporti.txt", $script:rep, (New-Object Text.UTF8Encoding $true)) }
@@ -154,7 +155,7 @@ function Xl-Sheets([string]$path) {
   try { $r = New-Object IO.StreamReader($z.GetEntry('xl/workbook.xml').Open(), [Text.Encoding]::UTF8); $x = [xml]$r.ReadToEnd(); $r.Close() } finally { $z.Dispose() }
   @($x.workbook.sheets.sheet | ForEach-Object { $_.name })
 }
-function Main-Status([string]$rx, [int]$sec) { (Get-One $rx 'Text' $sec (Win '^Vaeku Studio$')).Name }
+function Main-Status([string]$rx, [int]$sec) { (Get-One $rx 'Text' $sec (Win $Kryesorja)).Name }
 
 . "$PSScriptRoot\hapat.ps1"
 

@@ -7,7 +7,7 @@ using Vk.Core.Drawing;
 namespace Vk.Studio;
 
 /// <summary>
-/// Hyrja e Vaeku Studio. Argumentet (të gjitha me dëshirë): vk_cad.json, --revit skedari, --midas dosja raw, --demo [lloji],
+/// Hyrja e Vaeku Studio. Argumentet (të gjitha me dëshirë): projekti .vaeku ose vk_cad.json, --revit skedari, --midas dosja raw, --demo [lloji],
 /// --biblioteka (hap edhe bibliotekën e armimit), --rregullat (hap edhe rregullat konstruktive), --prova dosja (prova e pakontrolluar: demo, pamjet PNG dhe eksportet; kodi i daljes 0 = në rregull).
 /// </summary>
 static class Program
@@ -42,6 +42,7 @@ static class Program
         {
             VkLog.Write("GABIM", e.Exception);
             e.Handled = true;
+            (app.MainWindow as MainWindow)?.AutosaveNow();
             MessageBox.Show($"{e.Exception.GetBaseException().Message}\n\nDetajet janë te {VkLog.PathText}.", Name, MessageBoxButton.OK, MessageBoxImage.Warning);
         };
         Output.Watch();
@@ -50,23 +51,27 @@ static class Program
         Host.OpenLinks = () => LinksWindow.Show(w);
         w = new MainWindow();
         app.MainWindow = w;
+        app.SessionEnding += (_, _) => w.SessionEnding();
         ClaudeBridge.Start(w);
         Task.Run(Links.RefreshAtStart);
-        w.Loaded += (_, _) =>
+        w.Loaded += async (_, _) =>
         {
             if (a.Library) Vk.Ui.LibraryWindow.Show();
             if (a.Rules) Vk.Ui.RulesWindow.Show();
+            // puna e mbetur nga një mbyllje e papritur ka përparësi ndaj argumenteve
+            if (await w.AskRecover(false)) return;
             if (a.Demo is { } d) w.OpenDemo(d);
+            else if (a.File is { } f) w.OpenPath(Path.GetFullPath(f));
             else if (a.Revit is not null || a.Midas is not null) w.Open(a.Revit, a.Midas);
         };
         return app.Run(w);
     }
 
-    sealed record Args(string? Revit, string? Midas, string? Demo, string? Prova, bool Library, bool Rules)
+    sealed record Args(string? Revit, string? Midas, string? Demo, string? Prova, bool Library, bool Rules, string? File)
     {
         public static Args Parse(string[] v)
         {
-            string? revit = null, midas = null, demo = null, prova = null; bool lib = false, rules = false;
+            string? revit = null, midas = null, demo = null, prova = null, file = null; bool lib = false, rules = false;
             for (int i = 0; i < v.Length; i++)
             {
                 string? Next() => i + 1 < v.Length && !v[i + 1].StartsWith("--") ? v[++i] : null;
@@ -78,10 +83,13 @@ static class Program
                     case "--biblioteka": lib = true; break;
                     case "--rregullat": rules = true; break;
                     case "--prova": prova = Next() ?? Path.Combine(Path.GetTempPath(), "VaekuStudio_prova"); break;
-                    default: if (v[i].EndsWith(".json", StringComparison.OrdinalIgnoreCase)) revit = v[i]; break;
+                    default:
+                        if (v[i].EndsWith(".json", StringComparison.OrdinalIgnoreCase)) revit = v[i];
+                        else if (Vk.Core.Edit.ProjectArchive.Is(v[i])) file = v[i];
+                        break;
                 }
             }
-            return new Args(revit, midas, demo, prova, lib, rules);
+            return new Args(revit, midas, demo, prova, lib, rules, file);
         }
     }
 }

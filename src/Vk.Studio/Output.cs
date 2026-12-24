@@ -93,7 +93,7 @@ static class Output
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Eksporto modelin IFC4", Filter = "IFC4 (*.ifc)|*.ifc", AddExtension = true, FileName = name,
-            InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            InitialDirectory = Session.OutFolder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(owner) != true) return "Eksporti u anulua.";
         try
@@ -111,7 +111,7 @@ static class Output
         {
             Title = "Eksporto fletët", Filter = SheetExport.Filter, FilterIndex = ext switch { "dxf" => 2, "pdf" => 3, _ => 1 }, AddExtension = true,
             FileName = $"VAEKU_{what}_{DateTime.Now:yyyyMMdd}",
-            InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            InitialDirectory = Session.OutFolder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(owner) != true) return "Eksporti u anulua.";
         busy?.Invoke($"duke ndërtuar dhe ruajtur {Path.GetFileName(dlg.FileName)}…");

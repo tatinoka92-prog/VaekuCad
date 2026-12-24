@@ -66,11 +66,11 @@ static class ProjectTools
             foreach (var l in c.Lines.Where(l => details || !l.Ok))
                 sb.AppendLine($"    {(l.Ok ? "✓" : "✗")} {l.Full}{(l.Ok || l.Fix.Length == 0 ? "" : " → " + l.Fix)}");
         }
-        if (Session.Folder is not null)
+        if (Session.OutFolder is { } dir)
         {
-            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.txt"), Checker.Report(Session.Checks));
-            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.csv"), Checker.Csv(Session.Checks), new UTF8Encoding(true));
-            sb.AppendLine($"Raporti: {Path.Combine(Session.Folder, "kontrolli.txt")}");
+            File.WriteAllText(Path.Combine(dir, "kontrolli.txt"), Checker.Report(Session.Checks));
+            File.WriteAllText(Path.Combine(dir, "kontrolli.csv"), Checker.Csv(Session.Checks), new UTF8Encoding(true));
+            sb.AppendLine($"Raporti: {Path.Combine(dir, "kontrolli.txt")}");
         }
         return McpProtocol.Text(sb.ToString() + TakeLog());
     }
@@ -214,7 +214,7 @@ static class ProjectTools
             sb.AppendLine($"[{c.Verdict}] {c.Where} {c.Level}: {c.Provided} → {c.Need}");
             foreach (var l in c.Lines.Where(l => !l.Ok)) sb.AppendLine($"    ✗ {l.Full}");
         }
-        sb.AppendLine("U ruajt" + (Session.ManualPath is null ? " në këtë sesion (demo: pa skedar)." : " në vk_manual.json.") + (next.Length > 0 ? " " + next : ""));
+        sb.AppendLine($"U ruajt {Session.SavedTo("vk_manual.json")}." + (next.Length > 0 ? " " + next : ""));
         return McpProtocol.Text(sb + TakeLog());
     }
 
@@ -347,7 +347,7 @@ static class ProjectTools
         if (rules is null) return McpProtocol.Text(err, true);
         if (Session.Project is null) { Session.Rules = rules; return McpProtocol.Text("Rregullat u ndryshuan vetëm në këtë sesion (asnjë projekt i hapur)."); }
         Session.ApplyRules(rules);
-        return McpProtocol.Text((Session.RulesPath is { } f ? $"Rregullat u ruajtën te {f}" : "Rregullat u ndryshuan në këtë sesion (demo: pa skedar)") +
+        return McpProtocol.Text($"Rregullat u ruajtën {Session.SavedTo(Session.RulesPath ?? "")}" +
                                 " dhe projekti u riarmua e u rikontrollua.\n" + Totals() + TakeLog());
     }
 

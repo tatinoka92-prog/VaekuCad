@@ -40,11 +40,50 @@ static class Shell
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var logo = Ui.T(Host.Name == "AutoCAD" ? "VAEKU" : Host.Name.ToUpperInvariant(), 18, true, Ui.DarkRed, new Thickness(16, 0, 14, 0));
-        g.Children.Add(logo);
+        var left = new StackPanel { Orientation = Orientation.Horizontal };
+        left.Children.Add(logo);
+        if (FileButton() is { } file) left.Children.Add(file);
+        g.Children.Add(left);
         Grid.SetColumn(tabs, 1); g.Children.Add(tabs);
         Grid.SetColumn(lights, 2); g.Children.Add(lights);
         return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 0, 0, 1) };
     }
+
+    /// <summary>Butoni "Skedari" (Hap, Ruaj, Ruaj si …), kur programi i ka.</summary>
+    public static Button? FileButton()
+    {
+        if (Host.FileMenu is not { } menu) return null;
+        var b = new Button
+        {
+            Content = "Skedari  ▾", Padding = new Thickness(11, 0, 11, 0), Height = 50, Background = Brushes.Transparent, Cursor = Cursors.Hand, FontSize = 13,
+            BorderThickness = new Thickness(0), Foreground = Ui.B(Ui.Ink), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Hap, ruaj, ruaj si, projektet e fundit",
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(b, "skedari");
+        b.Click += (_, _) => menu(b);
+        return b;
+    }
+
+    /// <summary>Ctrl+O, Ctrl+Shift+S, dhe Ctrl+S kur dritarja vetë s'ka çfarë të ruajë (<paramref name="own"/> = ka).</summary>
+    public static bool FileKey(Window w, KeyEventArgs e, bool own)
+    {
+        if (Host.FileKey is not { } go) return false;
+        string? what = (e.Key, Keyboard.Modifiers) switch
+        {
+            (Key.O, ModifierKeys.Control) => "hap",
+            (Key.S, ModifierKeys.Control) => own ? null : "ruaj",
+            (Key.S, ModifierKeys.Control | ModifierKeys.Shift) => "ruaj si",
+            _ => null,
+        };
+        if (what is null) return false;
+        e.Handled = true; go(what, w);
+        return true;
+    }
+
+    /// <summary>I njëjti mesazh te shiriti poshtë i çdo dritareje të hapur.</summary>
+    public static void Say(string s) { PlanWindow.Current?.Note(s); ComponentWindow.Current?.Note(s); }
+
+    /// <summary>Ruan ndryshimet e papërfunduara të dritareve të hapura (pa pyetur) dhe vazhdon; kur një ruajtje dështon, ndalet.</summary>
+    public static void SaveThen(Action then) => PlanWindow.SaveAll(() => ComponentWindow.SaveAll(then));
 
     public static void FillTabs(StackPanel tabs, string current, Action<string> go)
     {
@@ -89,7 +128,7 @@ static class Shell
         if (Host.Claude?.Invoke() is { } cl) L(cl.Text, cl.On, cl.Tip, true);
         var link = Host.Link();
         if (link.Text.Length > 0) L(link.Text, link.On, link.Tip, Host.Standalone);
-        L("MIDAS", Session.MidasRaw is not null, Session.MidasRaw ?? "Pa të dhëna nga MIDAS");
-        L("Revit", Session.RevitJson is not null, Session.RevitJson ?? "Pa vk_cad.json nga Revit");
+        L("MIDAS", Session.MidasRaw is not null, Session.MidasTip);
+        L("Revit", Session.RevitJson is not null, Session.RevitTip);
     }
 }

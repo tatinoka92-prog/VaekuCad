@@ -201,6 +201,16 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
     `SheetView.cs` (fleta si figurë, rivizatim i mprehtë pas 140 ms), `EditorView` për muret.
   - MCP: `open_window`, `move_block`. Për trarët, soletat dhe planet do të shtohet një `kind` i ri te `Components`.
 
+- **Skedari `.vaeku`, ruajtja automatike dhe rikuperimi (Vaeku Studio):**
+  - Vk.Core: `Edit/ProjectArchive.cs` (zip: modeli, `midas/`, skedarët `vk_*.json`, koka), `Edit/WorkFolder.cs` (dosja e punës, vula që tregon
+    ndryshimet, punët e mbetura), `Sources/SafeFile.cs` (shkrimi i plotë, pastaj zëvendësimi, me `.bak`).
+  - Vk.Ui: `Session.Working` / `DocFile` / `OutFolder` / `MoveTo`; `Host.SaveDoc`, `FileMenu`, `FileKey`; `Shell.FileButton`, `SaveThen`; te dritaret
+    `Draft()` dhe `Restore`/`Show(draft)`.
+  - Vk.Studio: `ProjectDoc.cs` (gjendja; `Io` merret gjithmonë para `Session.Gate`), `MainWindow.File.cs` (menuja, pyetjet), `RecoveryWindow.cs`.
+  - Një skedar i ri pranë projektit (`vk_….json`) duhet shtuar te lista e `WorkFolder`, përndryshe nuk hyn te `.vaeku`.
+  - Testet: `ProjectFileTests`; te `--prova` hapi `skedari`; në Windows pjesa `projekti` (programi mbyllet me forcë dhe rikuperohet).
+  - Mbetet: pluginu i AutoCAD-it nuk e hap `.vaeku`.
+
 - **Lidhjet e Vaeku Studio (MIDAS, Revit, Claude, ChatGPT):**
   - Vk.Core: `Mcp/StudioCatalog.cs` (mjetet), `McpServer.cs`, `McpConfig.cs` (JSON i Claude-it, TOML i Codex-it), `McpClient.cs` (klient stdio), `RevitMcp.cs`
     (eksporti nga Revit-i me serverin e përdoruesit), `BridgeFile.cs`, `Sources/SecretFile.cs` (DPAPI), `Edit/Plan/PlanScript.cs` (plani me numra).

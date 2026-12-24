@@ -17,17 +17,17 @@ Step 'instalimi' {
   }
   else { irm https://raw.githubusercontent.com/tatinoka92-prog/VaekuCad/main/studio.ps1 | iex }   # rreshti i vetëm te README
   $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'
-  [void](Win '^Vaeku Studio$' 40)
+  [void](Win $Kryesorja 40)
   "$(@(Get-ChildItem "$env:LOCALAPPDATA\VaekuStudio" -Recurse -File).Count) skedarë, $([int]((Get-ChildItem "$env:LOCALAPPDATA\VaekuStudio" -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB"
 }
 if (Pjesa 'kolonat') {
 Step 'mbyllja dhe hapja nga ikona në desktop' {
-  CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(10000)
+  CloseWin (Win $Kryesorja); [void]$script:p.WaitForExit(10000)
   if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }
   $script:p = $null
   Invoke-Item ([Environment]::GetFolderPath('Desktop') + '\Vaeku Studio.lnk')
   $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'
-  [void](Win '^Vaeku Studio$' 40); Settle; Dump 'ballina'
+  [void](Win $Kryesorja 40); Settle; Dump 'ballina'
 }
 Step 'projekti demo me 7 kate' {
   [void](Click 'Projekt demo' 'Text'); [void](Click '^Ndërtesë 7 kate' ''); Main-Status '^(Gati:|GABIM)' 120
@@ -75,6 +75,8 @@ function Box([string]$press = '', [int]$sec = 5) {
 }
 # verdikti i panelit: "✓ KALON …" ose "× NUK KALON …" (jo numëruesi "0 nuk kalon")
 function Banner { Txt '^[✓×] (KALON|NUK KALON)' }
+# hap një demo nga Ballina; ndryshimet e demos së mëparshme nuk ruhen (programi pyet për to)
+function Demo([string]$rx) { Front (Win $Kryesorja); [void](Click 'Projekt demo' 'Text'); [void](Click $rx '' 6); if (Box '^(No|Jo)$' 2) { Start-Sleep 1 }; $t = Main-Status '^(Gati:|GABIM)' 120; Settle; if ($t -match '^GABIM') { throw $t }; $t }
 function NoBox { $t = Box '' 0; if ($t) { Keys '{ESC}'; throw "dialog i papritur: $t" } }
 # blloku i fletës nën maus: kërkon me radhë pika derisa shiriti poshtë shkruan "Blloku: …"
 function FindBlock([string]$rx) {
@@ -166,14 +168,14 @@ Step 'fleta: shkalla e pamjes 1:75 dhe kthimi te auto' {
 }
 Step 'kolonat: ruajtja te kati tjetër nuk prek THEMELI-n' {
   $b0 = Txt '^Gjithsej '; [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $b3 = Txt '^Gjithsej '
-  Keys '^s'; Start-Sleep -Milliseconds 500; Settle; NoBox; [void](Click '(?-i)^THEMELI$' 'Button' 5 (Arm)); Settle; NoBox; $b1 = Txt '^Gjithsej '
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); Start-Sleep -Milliseconds 500; Settle; NoBox; [void](Click '(?-i)^THEMELI$' 'Button' 5 (Arm)); Settle; NoBox; $b1 = Txt '^Gjithsej '
   if ($b0 -ne $b1) { throw "THEMELI para: $b0, pas ruajtjes te KATI 3: $b1" }; "THEMELI $b1 · KATI 3 $b3"
 }
 Step 'kolonat: kati tjetër dhe kolona tjetër' {
   [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $f3 = Txt '^KATI 3 · h'
   $k = @(Els '^K2  ' 'Text' (Arm))[0]; [Inp]::Click($k.X, $k.Y); Settle; NoBox; $t = Txt '^K\d+ – '; if ($t -notmatch '^K2') { throw $t }; "$f3 · $t"
 }
-Step 'kolonat: kërkimi' { $e = @(Els '' 'Edit' (Arm) | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'K3'; Start-Sleep 1; $n = @(Els '^K\d+  ' 'Text' (Arm)).Count; Keys '^a'; Keys '{DELETE}'; Start-Sleep 1; $m = @(Els '^K\d+  ' 'Text' (Arm)).Count; if ($n -ne 1 -or $m -lt 3) { throw "K3 → $n rreshta, pa kërkim $m" }; "1 nga $m" }
+Step 'kolonat: kërkimi' { $e = @(Els '' 'Edit' (Arm) | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'K3'; [void](Until { @(Els '^K\d+  ' 'Text' (Arm)).Count -eq 1 } 10 'vetëm rreshti K3'); $t = @(Els '^K\d+  ' 'Text' (Arm))[0].Name; if ($t -notmatch '^K3') { throw $t }; Keys '^a'; Keys '{DELETE}'; [void](Until { @(Els '^K\d+  ' 'Text' (Arm)).Count -ge 3 } 10 'lista pa kërkim'); "$t nga $(@(Els '^K\d+  ' 'Text' (Arm)).Count)" }
 Step 'eksporti i një kolone (DWG)' {
   [void](Click '^Eksporto në CAD' 'Button' 5 (Arm)); [void](Click '^Vetëm K' 'Button' 8); [void](Click '^Eksporto…$' 'Button' 5); SaveAs "$Out\K2.dwg"
   $t = Txt '^(U ruajtën|GABIM|Asnjë|Skedari është)'; if (-not (Test-Path "$Out\K2.dwg")) { throw $t }; "$t $([int]((Get-Item "$Out\K2.dwg").Length / 1KB)) KB"
@@ -197,7 +199,7 @@ Step 'mbyllja me ndryshime të paruajtura' {
 # --------------------------------------------------------------- muret
 if (Pjesa 'muret') {
 Step 'muret: demo me kafaz ashensori' {
-  Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click '^Kafaz ashensori' ''); $t = Main-Status '^(Gati:|GABIM)' 120; Settle
+  $t = Demo '^Kafaz ashensori'
   [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; if (@(Els '^MURET · ' 'Text' (Arm)).Count -eq 0) { [void](Click '^Muret$' 'Button' 5 (Arm)); Settle 90 }; NoBox; Dump 'muret'; "$t · $(Txt '^MURET')"
 }
 Step 'muret: ndryshimi i rrjetës dhe ruajtja' {
@@ -218,7 +220,6 @@ Step 'muret: mbyllja' { CloseWin (Arm); NoBox }
 function Id([string]$id, [int]$sec = 10) { $kushti = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id); Until { (Arm).FindFirst($TS::Descendants, $kushti) } $sec "elementi '$id'" }
 function KlikId([string]$id) { $e = Id $id; if (-not $e.Current.IsEnabled) { return $false }; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); $true }
 function Rreshtat { @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -lt (Arm).Current.BoundingRectangle.X + 100 -and -not $_.Off } | Sort-Object T) }
-function Demo([string]$rx) { Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click $rx '' 6); $t = Main-Status '^(Gati:|GABIM)' 120; Settle; if ($t -match '^GABIM') { throw $t }; $t }
 # hap skedën: lista, fleta, pamja, prerjet, 3D
 function Skeda([string]$kind, [string]$koka, [string]$emri) {
   $script:skeda = ''; if (-not (KlikId "skeda_$kind")) { throw "skeda $kind është e fikur" }; Settle 90; NoBox
@@ -303,7 +304,7 @@ function Ndryshime { $t = PTxt '^NDRYSHIMET · '; if ($t -match '(\d+)$') { [int
 function Kerko([string]$q) { $e = (ById 'kerko').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 60), [int]($e.Y + $e.Height / 2)); Keys '^a'; Keys $q; Start-Sleep -Milliseconds 500; Keys '{ENTER}'; Keys '^f'; Keys '{ESC}'; Settle 90; NoBox }
 
 Step 'plani: hapja' {
-  Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click '^Plan i plotë' ''); [void](Main-Status '^(Gati:|GABIM)' 120); Settle; Shot 'plani_ballina'
+  [void](Demo '^Plan i plotë'); Shot 'plani_ballina'
   [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; Dump 'plani'; "$(PTxt '^PLANI I STRUKTURAVE') · $(PTxt '^K-SP-')"
 }
 Step 'plani: kërkimi C/2' { Kerko 'C/2'; $t = PTxt '^K\d+ C/2$'; "$t · $(PTxt '^kolonë ') · $(Harta)" }
@@ -367,15 +368,15 @@ Step 'plani: mbyllja me ndryshime të paruajtura' {
 
 # --------------------------------------------------------------- eksporti i gjithë projektit
 if (Pjesa 'eksporti') {
-Step 'plani i plotë: hapja' { Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click '^Plan i plotë' ''); $t = Main-Status '^(Gati:|GABIM)' 120; Settle; $t }
+Step 'plani i plotë: hapja' { Demo '^Plan i plotë' }
 foreach ($x in 'DWG', 'DXF', 'PDF') {
   Step "eksporti i projektit $x" {
-    Front (Win '^Vaeku Studio$'); [void](Click '^Eksporto projektin' 'Button'); [void](Click "^$x…$" ''); $f = "$Out\projekti.$($x.ToLower())"; SaveAs $f
+    Front (Win $Kryesorja); [void](Click '^Eksporto projektin' 'Button'); [void](Click "^$x…$" ''); $f = "$Out\projekti.$($x.ToLower())"; SaveAs $f
     $t = Main-Status '^(U ruajtën|GABIM|Asnjë|Skedari është)' 180; if (-not (Test-Path $f)) { throw $t }; "$t $([math]::Round((Get-Item $f).Length / 1MB, 1)) MB"
   }
 }
 Step 'tabelat e projektit në Excel' {
-  Front (Win '^Vaeku Studio$'); [void](Click '^Eksporto projektin' 'Button'); [void](Click '^Excel: tabelat' ''); $f = "$Out\projekti.xlsx"; SaveAs $f
+  Front (Win $Kryesorja); [void](Click '^Eksporto projektin' 'Button'); [void](Click '^Excel: tabelat' ''); $f = "$Out\projekti.xlsx"; SaveAs $f
   $t = Main-Status '^(U ruajtën tabelat|GABIM|Skedari nuk)' 180; if (-not (Test-Path $f)) { throw $t }
   $s = Xl-Sheets $f; foreach ($n in 'PËRMBLEDHJA', 'BETONI', 'HEKURI KOLONAT', 'HEKURI THEMELI', 'PRERJA 12 m', 'KONTROLLI') { if ($s -notcontains $n) { throw "mungon $n te: $($s -join ', ')" } }
   "$($s.Count) fletë, $([int]((Get-Item $f).Length / 1KB)) KB"
@@ -386,7 +387,7 @@ Step 'tabelat e projektit në Excel' {
 # --------------------------------------------------------------- projekt i vërtetë: hapja, ruajtja, rihapja
 if ((Pjesa 'projekti') -and $Json) {
   Step 'projekti nga Revit (vk_cad.json)' {
-    Front (Win '^Vaeku Studio$'); [void](Click '^Revit…$' 'Text'); $d = Win '^Eksporti nga Revit$' 15; Start-Sleep -Milliseconds 700; Paste $Json; Keys '{ENTER}'
+    Front (Win $Kryesorja); [void](Click '^Revit…$' 'Text'); $d = Win '^Eksporti nga Revit$' 15; Start-Sleep -Milliseconds 700; Paste $Json; Keys '{ENTER}'
     $t = Main-Status '^(Gati:|GABIM|Nuk gjendet)' 120; Settle; if ($t -notmatch '^Gati') { throw $t }; $t
   }
   Step 'projekti: të dhënat e tabelës ruhen pranë projektit' {
@@ -402,32 +403,83 @@ if ((Pjesa 'projekti') -and $Json) {
     $m = Join-Path (Split-Path $Json) 'vk_manual.json'; if (-not (Test-Path $m)) { throw "vk_manual.json nuk u krijua: $t" }; "$($script:k1) · $t"
   }
   Step 'projekti: rregulli i ri ruhet pranë tij' {
-    CloseWin (Arm); Front (Win '^Vaeku Studio$'); [void](Click '^Rregullat konstruktive$' 'Text'); $r = Win 'Rregullat konstruktive$'; Settle 60
+    CloseWin (Arm); Front (Win $Kryesorja); [void](Click '^Rregullat konstruktive$' 'Text'); $r = Win 'Rregullat konstruktive$'; Settle 60
     $e = @(Els '' 'Edit' $r | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'RK-11'; Start-Sleep 1; [void](Click '^Hapi i stafave në mes$' 'Text' 8 $r); Start-Sleep 1; Dump 'rregulli'
     $e = @(Els '' 'Edit' $r | Where-Object { $_.L -gt $r.Current.BoundingRectangle.Right - 400 } | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys '^a'; Keys '17,5'; Start-Sleep -Milliseconds 900; Shot 'rregulli_i_ri'
     [void](Click '^Zbato te projekti$' 'Button' 5 $r); $t = (Get-One '(u zbatua|u zbatuan|dështoi)' 'Text' 60 $r).Name; NoBox; CloseWin $r; [void](Box '' 1)
     if (-not (Test-Path (Join-Path (Split-Path $Json) 'vk_rregullat.json'))) { throw "vk_rregullat.json nuk u krijua: $t" }; $t
   }
   Step 'projekti: programi mbyllet, rihapet, ndryshimet janë aty' {
-    CloseWin (Win '^Vaeku Studio$'); [void](Box '' 1); [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; $script:p = $null
+    CloseWin (Win $Kryesorja); [void](Box '' 1); [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; $script:p = $null
     Invoke-Item ([Environment]::GetFolderPath('Desktop') + '\Vaeku Studio.lnk'); $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'
-    [void](Win '^Vaeku Studio$' 40); Settle; $q = @(Els '^Revit · ' 'Text')[0]; if (-not $q) { throw 'te "Projektet e fundit" nuk ka asgjë' }; [Inp]::Click($q.X, $q.Y)
+    [void](Win $Kryesorja 40); Settle; Shot 'ballina_me_te_fundit'; [void](Click '^Revit · ' 'Text' 10)
     $t = Main-Status '^(Gati:|GABIM)' 120; Settle; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; $k = Txt '^Gjithsej '
     if ($k -ne $script:k1) { throw "para mbylljes '$($script:k1)', pas rihapjes '$k'" }; "$k · $(Txt '^Me dorë') · mesi $(Val (AtRow '^Mesi$' 'Edit')) cm"
   }
   Step 'projekti: mbyllja e dritares' { CloseWin (Arm); NoBox }
+
+  # skedari .vaeku: ruajtja, dyklikimi, programi që mbyllet me forcë, rikuperimi, .bak
+  $vaeku = "$env:TEMP\prova skedari\Godina.vaeku"; [void](New-Item -ItemType Directory -Force (Split-Path $vaeku))
+  function Skedari([string[]]$rruga) {   # menuja "Skedari ▾" te Ballina, pastaj zërat me radhë
+    $w = Win $Kryesorja; Front $w; $b = (ById 'skedari' $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 500
+    foreach ($z in $rruga) { [void](Click $z 'MenuItem' 8); Start-Sleep -Milliseconds 500 }
+  }
+  function Titulli([string]$rx, [int]$sec = 15) { Until { $t = (Win $Kryesorja).Current.Name; if ($t -match $rx) { $t } } $sec "titulli '$rx'" }
+  function Mbyll-Program { CloseWin (Win $Kryesorja); $q = Box '' 2; if ($q) { throw "pyeti pa pasur ndryshime: $q" }; [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; $script:p = $null }
+  function Nis-Program([string]$cfare) { Invoke-Item $cfare; $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'; [void](Win $Kryesorja 40) }
+  function Hap-K1 { [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; Txt '^Gjithsej ' }
+  Step 'skedari: Ruaj te një skedar .vaeku' {
+    $a = Titulli '^vk_cad\.json – '; Skedari @(); Shot 'skedari_menuja'; Dump 'skedari_menuja'; Keys '{ESC}'
+    Skedari '^Ruaj$'; SaveAs $vaeku; $t = Main-Status '^(U ruajt te|GABIM|Ruajtja u anulua)' 60; NoBox; if (-not (Test-Path $vaeku)) { throw $t }
+    "$a → $(Titulli '^Godina\.vaeku – ') · $([int]((Get-Item $vaeku).Length / 1KB)) KB"
+  }
+  Step 'skedari: "Ruaj ndryshimet" te dritarja shkon edhe te skedari' {
+    $k = Hap-K1; if ($k -ne $script:k1) { throw "pas ruajtjes si .vaeku: '$k', para saj '$($script:k1)'" }; $h = (Get-FileHash $vaeku).Hash
+    $b = AtRow '^Shufra sipas h' 'Button' '^\+$'; [Inp]::Click($b.X, $b.Y); Settle; $script:k2 = Txt '^Gjithsej '; [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $t = Txt '^(U ruajt|GABIM)'; Settle; NoBox
+    if ((Get-FileHash $vaeku).Hash -eq $h) { throw "skedari nuk ndryshoi · $t" }; if (-not (Test-Path "$vaeku.bak")) { throw 'ruajtja e mëparshme (.bak) mungon' }
+    CloseWin (Arm); NoBox; "$k → $($script:k2) · $t · $(Titulli '^Godina\.vaeku – ')"
+  }
+  Step 'skedari: programi mbyllet, dyklikimi mbi skedar e hap' {
+    Mbyll-Program
+    # ruajtja automatike çdo 3 sekonda, që hapi tjetër të mos presë 2 minuta
+    $c = "$env:APPDATA\VAEKU\vk_cad.json"; $s = if (Test-Path $c) { [IO.File]::ReadAllText($c) } else { '{ "AutosaveMinutes": 2 }' }; if ($s -notmatch '"AutosaveMinutes"') { $s = $s -replace '^\s*\{', '{ "AutosaveMinutes": 2,' }
+    [IO.File]::WriteAllText($c, ($s -replace '"AutosaveMinutes":\s*[\d.]+', '"AutosaveMinutes": 0.05'))
+    Nis-Program $vaeku; $t = Titulli '^Godina\.vaeku – ' 60; [void](Main-Status '^(Gati:|GABIM)' 60); Settle; $k = Hap-K1; if ($k -ne $script:k2) { throw "para mbylljes '$($script:k2)', pas rihapjes '$k'" }; "$t · $k"
+  }
+  Step 'skedari: programi mbyllet me forcë, puna rikuperohet' {
+    $b = AtRow '^Shufra sipas b' 'Button' '^\+$'; [Inp]::Click($b.X, $b.Y); Settle; $k3 = Txt '^Gjithsej '; if ($k3 -eq $script:k2) { throw 'numri i shufrave nuk ndryshoi' }; $a = Main-Status '^Ruajtur automatikisht' 20; $h = (Get-FileHash $vaeku).Hash
+    $script:p.Kill(); [void]$script:p.WaitForExit(10000); $script:p = $null; Start-Sleep 1
+    Nis-Program ([Environment]::GetFolderPath('Desktop') + '\Vaeku Studio.lnk'); $r = Win '^Rikuperimi i punës$' 20; Start-Sleep 1; Shot 'rikuperimi'; Dump 'rikuperimi'
+    $q = (ById 'rikupero' $r).Current.BoundingRectangle; [Inp]::Click([int]($q.X + $q.Width / 2), [int]($q.Y + $q.Height / 2)); [void](Win 'Armimi$' 60); Settle 90; NoBox; $k = Txt '^Gjithsej '; Shot 'pas_rikuperimit'
+    if ($k -ne $k3) { throw "para mbylljes me forcë '$k3', pas rikuperimit '$k'" }; if ((Get-FileHash $vaeku).Hash -ne $h) { throw 'skedari ndryshoi pa e ruajtur përdoruesi' }
+    Keys '^s'; $t = Txt '^(U ruajt|GABIM)'; Settle; NoBox; if ((Get-FileHash $vaeku).Hash -eq $h) { throw "pas Ctrl+S skedari nuk ndryshoi · $t" }; CloseWin (Arm); NoBox; "$a · $k3 = $k · $t · $(Titulli '^Godina\.vaeku – ')"
+  }
+  Step 'skedari: modeli i ri nga Revit te i njëjti projekt' {
+    Skedari '^Përditëso modelin$', '^Nga Revit \(vk_+cad\.json\)…$'; [void](Win '^Eksporti nga Revit$' 15); Start-Sleep -Milliseconds 700; Paste $Json; Keys '{ENTER}'
+    $t = Main-Status '^(Modeli u përditësua|GABIM|Nuk gjendet)' 120; Settle; NoBox; if ($t -notmatch '^Modeli') { throw $t }; $k = Hap-K1; CloseWin (Arm); NoBox; if ($k -eq $script:k1) { throw "hekuri me dorë i skedarit humbi: $k" }
+    Start-Sleep 2; $a = Titulli '^Godina\.vaeku'; if ($a -match '\*') { Skedari '^Ruaj$'; [void](Main-Status '^U ruajt te' 60) }; "$k · $t · $a → $(Titulli '^Godina\.vaeku – ')"
+  }
+  Step 'skedari: ruajtja e mëparshme (.bak) me Ctrl+O, pastaj "T''i ruaj?"' {
+    Front (Win $Kryesorja); Keys '^o'; [void](Win '^Hap projektin$' 15); Start-Sleep -Milliseconds 700; Keys '^a'; Paste "$vaeku.bak"; Keys '{ENTER}'
+    $t = Main-Status '(ruajtja e mëparshme|^GABIM)' 60; if ($t -match '^GABIM') { throw $t }; Settle; $a = Titulli '^pa emër\* – '; Shot 'skedari_bak'
+    [void](Click 'Projekt demo' 'Text'); [void](Click '^Ndërtesë 7 kate' '' 6); $q = Box 'Cancel|Anulo' 6; if ($q -notmatch 'nuk janë ruajtur te skedari') { throw "nuk pyeti për ndryshimet: '$q'" }; Start-Sleep 1; [void](Titulli '^pa emër\* – ' 2)
+    [void](Demo '^Ndërtesë 7 kate'); "$a · $q · $(Titulli '^pa emër – ')"
+  }
+  Step 'skedari: hapja nga "Projektet e fundit"' {
+    Front (Win $Kryesorja); Skedari '^Mbyll projektin$'; if (Box '' 1) { throw 'pyeti para mbylljes pa pasur ndryshime' }; [void](Titulli '^Vaeku Studio$'); Shot 'pa_projekt'; [void](Click '^Godina\.vaeku · ' 'Text' 10); if (Box '' 1) { throw 'pyeti pa projekt të hapur' }; $t = Titulli '^Godina\.vaeku' 60; Settle; "$t · $(Main-Status '^(Gati:|GABIM)' 30)"
+  }
 }
 
 # --------------------------------------------------------------- MIDAS i mbyllur
 if (Pjesa 'mjetet') {
 Step 'MIDAS pa çelës: hapet dritarja Lidhjet' {
-  Front (Win '^Vaeku Studio$'); [void](Click '^Merr nga MIDAS-i i hapur$' 'Text'); $w = Win '^Lidhjet$' 30; Start-Sleep 1; NoBox; $t = (ById 'midas_gjendja' $w).Current.Name; Shot 'lidhjet_pa_celes'
+  Front (Win $Kryesorja); [void](Click '^Merr nga MIDAS-i i hapur$' 'Text'); $w = Win '^Lidhjet$' 30; Start-Sleep 1; NoBox; $t = (ById 'midas_gjendja' $w).Current.Name; Shot 'lidhjet_pa_celes'
   if ($t -notmatch '^Pa çelës') { throw $t }; Keys '{ESC}'; Start-Sleep 1; "$t · $(Main-Status '^Mungon çelësi' 10)"
 }
 
 # --------------------------------------------------------------- biblioteka
 Step 'biblioteka: kërkimi, vlera, eksporti' {
-  Front (Win '^Vaeku Studio$'); [void](Click '^Biblioteka e armimit$' 'Text'); $b = Win 'Biblioteka e armimit$'; Settle 60
+  Front (Win $Kryesorja); [void](Click '^Biblioteka e armimit$' 'Text'); $b = Win 'Biblioteka e armimit$'; Settle 60
   $e = @(Els '' 'Edit' $b | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'romb'; Start-Sleep 1; [void](Click 'romb' 'Text' 8 $b); Settle 60
   $n = AtRow '^NEd$' 'Edit' '' 0 $b; SetBox $n '9000'; Settle 60; $v = (Get-One '^(KALON|NUK KALON):' 'Text' 10 $b).Name; Shot 'biblioteka_NEd_9000'; if ($v -notmatch 'NUK KALON') { throw "NEd = 9000 kN: $v" }
   [void](Click '^Eksporto' 'Button' 5 $b); [void](Click '^DWG…$' '' 5); SaveAs "$Out\biblioteka_romb.dwg"; $t = (Get-One '^(U ruajtën|GABIM|Asnjë)' 'Text' 60 $b).Name; CloseWin $b; NoBox; "$v · $t"
@@ -435,7 +487,7 @@ Step 'biblioteka: kërkimi, vlera, eksporti' {
 
 # --------------------------------------------------------------- ekran laptopi
 Step 'ekrani 1366x768 (laptop)' {
-  $r = [Inp]::Screen(1366, 768); Start-Sleep 2; Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click '^Ndërtesë 7 kate' ''); [void](Main-Status '^(Gati:|GABIM)' 120); Settle; Shot 'laptop_ballina'
+  $r = [Inp]::Screen(1366, 768); Start-Sleep 2; [void](Demo '^Ndërtesë 7 kate'); Shot 'laptop_ballina'
   [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; Shot 'laptop_armimi'; CloseWin (Arm); NoBox; $r
 }
 }
@@ -460,7 +512,7 @@ function LKlik([string]$id) {
 }
 function LRez([string]$id, [int]$sec = 60) { Until { $t = LTxt $id; if ($t -match '^[✓✗] ') { $t } } $sec "rezultati te $id" }
 Step 'lidhjet: dritarja nga Ballina' {
-  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); $w = Lid; Start-Sleep 1; Dump 'lidhjet'
+  Front (Win $Kryesorja); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); $w = Lid; Start-Sleep 1; Dump 'lidhjet'
   $g = 'midas', 'revit', 'claude', 'gpt', 'autocad' | ForEach-Object { LTxt "${_}_gjendja" }; if (@($g | Where-Object { -not $_ }).Count) { throw 'një kartë pa gjendje' }
   if ($g[0] -notmatch '^Pa çelës') { throw $g[0] }; if ($g[1] -notmatch '^Përdor serverin') { throw $g[1] }; $g[0]
 }
@@ -478,12 +530,12 @@ Step 'midas: merr modelin nga API-ja' {
   "$t · $(@(Get-Content $ditM).Count) kërkesa · $((Get-ChildItem "$dok\VAEKU\MIDAS\raw" -Filter *.json | ForEach-Object BaseName) -join ', ')"
 }
 Step 'revit: prova e serverit dhe modeli me MCP' {
-  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); [void](Lid); LKlik 'revit_provo'; $a = LRez 'revit_rezultati'; if ($a -notmatch '^✓') { throw $a }; Shot 'revit_provo'
-  LKlik 'revit_merr'; Start-Sleep 2; $t = Main-Status '^(Gati:|GABIM|Revit)' 180; Settle; NoBox; if ($t -notmatch '^Gati') { throw $t }
+  Front (Win $Kryesorja); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); [void](Lid); LKlik 'revit_provo'; $a = LRez 'revit_rezultati'; if ($a -notmatch '^✓') { throw $a }; Shot 'revit_provo'
+  LKlik 'revit_merr'; Start-Sleep 2; $t = Main-Status '^(Gati:|GABIM|Revit-i )' 180; Settle; NoBox; if ($t -notmatch '^Gati') { throw $t }
   if (-not (Test-Path "$dok\VAEKU\Revit\PROVA REVIT\vk_cad.json")) { throw 'vk_cad.json nuk është te dosja e dokumentit' }; "$a · $t"
 }
 Step 'chatgpt: lidhja dhe shkëputja te config.toml' {
-  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); [void](Lid); $para = [IO.File]::ReadAllText($toml); LKlik 'gpt_lidh'; $t = LRez 'gpt_rezultati'; $x = [IO.File]::ReadAllText($toml)
+  Front (Win $Kryesorja); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); [void](Lid); $para = [IO.File]::ReadAllText($toml); LKlik 'gpt_lidh'; $t = LRez 'gpt_rezultati'; $x = [IO.File]::ReadAllText($toml)
   if ($x -notmatch '\[mcp_servers\.vaeku-studio\]' -or -not $x.StartsWith($para.TrimEnd())) { throw "config.toml: $x" }
   Start-Sleep 1; LKlik 'gpt_shkeput'; [void](Until { if ((LTxt 'gpt_rezultati') -match 'u hoq') { 1 } } 20 'shkëputja'); if ([IO.File]::ReadAllText($toml).TrimEnd() -ne $para.TrimEnd()) { throw 'config.toml nuk u kthye siç ishte' }; $t
 }
@@ -531,12 +583,12 @@ Step 'claude: plani, rregullat, sasitë, DWG' {
 }
 Step 'claude: mbyllja e urës, drita fiket' {
   $script:uh.Close(); [void]$script:u.WaitForExit(5000); if (-not $script:u.HasExited) { throw 'ura nuk u mbyll' }
-  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); $t = Until { $q = LTxt 'claude_gjendja'; if ($q -notmatch '^I lidhur tani') { $q } } 15 'drita e fikur'; Keys '{ESC}'; $t
+  Front (Win $Kryesorja); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); $t = Until { $q = LTxt 'claude_gjendja'; if ($q -notmatch '^I lidhur tani') { $q } } 15 'drita e fikur'; Keys '{ESC}'; $t
 }
 Step 'claude: start e hap programin e mbyllur' {
-  CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; $script:p = $null
+  CloseWin (Win $Kryesorja); [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; $script:p = $null
   [void](Ura-Nis); $a = ''; try { $a = Mjeti 'status' } catch { $a = "$_" }; if ($a -notmatch 'nuk është i hapur') { throw $a }
-  $t = Mjeti 'start'; $script:p = Get-Process VaekuStudio | Select-Object -First 1; [void](Win '^Vaeku Studio$' 40); $script:uh.Close(); [void]$script:u.WaitForExit(5000); if ($script:p.HasExited) { throw 'programi u mbyll bashkë me urën' }; $t
+  $t = Mjeti 'start'; $script:p = Get-Process VaekuStudio | Select-Object -First 1; [void](Win $Kryesorja 40); $script:uh.Close(); [void]$script:u.WaitForExit(5000); if ($script:p.HasExited) { throw 'programi u mbyll bashkë me urën' }; $t
 }
 Step 'midas: çelësi mbetet pas rihapjes' {
   [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); LKlik 'midas_provo'; $t = LRez 'midas_rezultati'; if ($t -notmatch '^✓') { throw $t }; LKlik 'midas_hiq'; Start-Sleep 1; if (Test-Path "$env:APPDATA\VAEKU\midas.key") { throw 'çelësi nuk u fshi' }; Keys '{ESC}'; $t
@@ -544,11 +596,20 @@ Step 'midas: çelësi mbetet pas rihapjes' {
 try { $midas.Kill() } catch { }
 }
 Step 'mbyllja e programit' {
-  CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(10000)
+  # një demo me ndryshime të ruajtura te dritaret, por ende pa skedar: programi pyet; "Anulo" e lë hapur, "Jo" e mbyll. Pa ndryshime nuk pyet.
+  $pyet = $script:only -in 'kolonat', 'muret', 'dritaret', 'dritaret2', 'plani'
+  CloseWin (Win $Kryesorja); $q = Box '' $(if ($pyet) { 6 } else { 1 })
+  if ($pyet) {
+    if ($q -notmatch 'nuk janë ruajtur te skedari') { throw "nuk pyeti për ndryshimet pa skedar: '$q'" }; Shot 'mbyllja_pyetja'
+    [void](Box 'Cancel|Anulo' 2); Start-Sleep 1; CloseWin (Win $Kryesorja 5); [void](Box '^(No|Jo)$' 6)
+  }
+  elseif ($q -and $script:only) { [void](Box '^(No|Jo)$' 2); throw "pyeti pa pasur ndryshime: $q" }
+  elseif ($q) { [void](Box '^(No|Jo)$' 2) }
+  [void]$script:p.WaitForExit(10000)
   if (-not $script:p.HasExited) {
     # gjendja për diagnozë: a përgjigjet programi, cilat dritare janë hapur, a e mbyll një kërkesë e dytë
     $script:p.Refresh(); $d = "përgjigjet: $($script:p.Responding) · dritaret: $((Tops | ForEach-Object { $_.Current.Name }) -join ' | ')"; Shot 'mbyllja_1'
-    CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(20000); throw "programi nuk u mbyll me kërkesën e parë ($d) · me të dytën: $(if ($script:p.HasExited) { 'po' } else { 'jo' })"
+    CloseWin (Win $Kryesorja); [void]$script:p.WaitForExit(20000); throw "programi nuk u mbyll me kërkesën e parë ($d) · me të dytën: $(if ($script:p.HasExited) { 'po' } else { 'jo' })"
   }
-  "kodi $($script:p.ExitCode)"
+  "kodi $($script:p.ExitCode)$(if ($q) { " · $q" })"
 }

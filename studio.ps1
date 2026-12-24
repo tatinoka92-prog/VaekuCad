@@ -13,6 +13,10 @@
   foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
     $l = $sh.CreateShortcut("$d\Vaeku Studio.lnk"); $l.TargetPath = $exe; $l.Save()
   }
+  # skedaret e projektit (.vaeku) hapen me dyklikim; vetem per kete perdorues
+  $k = 'HKCU:\Software\Classes'; $v = [ordered]@{ '.vaeku' = 'VaekuStudio.Projekt'; 'VaekuStudio.Projekt' = 'Projekt i Vaeku Studio'
+    'VaekuStudio.Projekt\DefaultIcon' = "`"$exe`",0"; 'VaekuStudio.Projekt\shell\open\command' = "`"$exe`" `"%1`"" }
+  foreach ($n in $v.Keys) { [void](New-Item "$k\$n" -Force); Set-Item "$k\$n" $v[$n] }
   Write-Host 'Gati. Ikona "Vaeku Studio" eshte ne desktop.'
   Start-Process $exe
 }

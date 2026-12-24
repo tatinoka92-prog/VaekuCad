@@ -24,6 +24,21 @@ public static class Host
     /// <summary>Klikimi mbi dritat hap dritaren "Lidhjet"; null = dritat vetëm tregojnë.</summary>
     public static Action? OpenLinks { get; set; }
 
+    /// <summary>
+    /// Pas "Ruaj" te një dritare: projekti shkon edhe te skedari i tij .vaeku, kur ka. Thirret në sfond; kthen pse nuk u ruajt, ose null.
+    /// Null = ky program nuk ka skedarë projekti (pluginu ruan pranë burimit).
+    /// </summary>
+    public static Func<string?>? SaveDoc { get; set; }
+
+    /// <summary>Menuja "Skedari" te koka e çdo dritareje (Hap, Ruaj, Ruaj si …); null = butoni nuk shfaqet.</summary>
+    public static Action<System.Windows.Controls.Button>? FileMenu { get; set; }
+
+    /// <summary>Tastet e menusë "Skedari" nga çdo dritare: "hap", "ruaj", "ruaj si".</summary>
+    public static Action<string, Window>? FileKey { get; set; }
+
+    /// <summary>Windows-i po mbyllet: asnjë dritare nuk pyet, sepse puna është ruajtur për rikuperim.</summary>
+    public static bool Ending { get; set; }
+
     /// <summary>Program më vete (Vaeku Studio): fletët dalin në skedar dhe AutoCAD-i është me dëshirë.</summary>
     public static bool Standalone => Name != "AutoCAD";
 

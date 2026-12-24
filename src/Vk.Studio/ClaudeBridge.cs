@@ -66,22 +66,23 @@ static class ClaudeBridge
                 "window_image" => Ui(WindowImage),
                 "open_window" => Ui(() => OpenWindow(a)),
 
-                "load_midas" => Change(name, "merr modelin nga MIDAS-i…", () => LoadMidas(a), load: true),
-                "load_revit" => Change(name, "merr modelin nga Revit-i…", () => LoadRevit(a), load: true),
-                "load_files" => Change(name, "hap projektin…", () => LoadFiles(a), load: true),
-                "load_demo" => McpProtocol.Str(a, "kind") is null ? Demos() : Change(name, "hap projektin demo…", () => LoadDemo(a), load: true),
+                "load_midas" => Load(name, "merr modelin nga MIDAS-i…", a, () => LoadMidas(a)),
+                "load_revit" => Load(name, "merr modelin nga Revit-i…", a, () => LoadRevit(a)),
+                "load_files" => Load(name, "hap projektin…", a, () => LoadFiles(a)),
+                "load_demo" => McpProtocol.Str(a, "kind") is null ? Demos() : Load(name, "hap projektin demo…", a, () => LoadDemo(a)),
+                "save_project" => Change(name, "ruan projektin…", () => SaveProject(a)),
 
                 // prova pa ruajtje lexon vetëm; ruajtja kalon nga dritarja
                 "edit_rebar" => McpProtocol.Bool(a, "apply", false) || McpProtocol.Bool(a, "reset", false)
-                    ? Change(name, "ndryshon hekurin…", Gated(() => ProjectTools.EditRebar(a, ProjectTools.Commit))) : Read(() => ProjectTools.EditRebar(a, _ => { })),
-                "set_column_rebar" => Change(name, "ndryshon hekurin e kolonës…", Gated(() => ProjectTools.SetColumnRebar(a))),
+                    ? Edit(name, "ndryshon hekurin…", () => ProjectTools.EditRebar(a, ProjectTools.Commit)) : Read(() => ProjectTools.EditRebar(a, _ => { })),
+                "set_column_rebar" => Edit(name, "ndryshon hekurin e kolonës…", () => ProjectTools.SetColumnRebar(a)),
                 "edit_plan" => McpProtocol.Bool(a, "apply", false) || a["undo"] is not null
-                    ? Change(name, "ndryshon planin e strukturave…", Gated(() => EditPlan(a))) : Read(() => EditPlan(a)),
-                "set_sheet" => Change(name, "ndryshon fletën…", Gated(() => ProjectTools.SetSheet(a))),
+                    ? Edit(name, "ndryshon planin e strukturave…", () => EditPlan(a)) : Read(() => EditPlan(a)),
+                "set_sheet" => Edit(name, "ndryshon fletën…", () => ProjectTools.SetSheet(a)),
                 "move_block" => McpProtocol.Str(a, "block") is null && !McpProtocol.Bool(a, "reset", false)
-                    ? Read(() => ProjectTools.MoveBlock(a)) : Change(name, "lëviz bllokun e fletës…", Gated(() => ProjectTools.MoveBlock(a))),
-                "set_rules" => Change(name, "zbaton rregullat…", Gated(() => ProjectTools.SetRules(a))),
-                "set_project" => Change(name, "ndryshon të dhënat e projektit…", Gated(() => ProjectTools.SetProject(a))),
+                    ? Read(() => ProjectTools.MoveBlock(a)) : Edit(name, "lëviz bllokun e fletës…", () => ProjectTools.MoveBlock(a)),
+                "set_rules" => Edit(name, "zbaton rregullat…", () => ProjectTools.SetRules(a)),
+                "set_project" => Edit(name, "ndryshon të dhënat e projektit…", () => ProjectTools.SetProject(a)),
 
                 "export" => Export(name, a),
                 "export_excel" => Excel(name, a),
@@ -109,6 +110,40 @@ static class ClaudeBridge
 
     static JsonObject Change(string what, string busy, Func<JsonObject> work, bool load = false) => Ui(() => _w.FromClaude(what, busy, work, load));
 
+    /// <summary>Një ndryshim i ruajtur nga Claude vlen si "Ruaj" te dritarja: projekti që ka skedar .vaeku ruhet edhe te ai.</summary>
+    static JsonObject Edit(string what, string busy, Func<JsonObject> work) => Change(what, busy, () =>
+    {
+        var r = Read(work);
+        if (r["isError"]?.GetValue<bool>() != true && ProjectDoc.SaveQuiet() is { } why)
+            (r["content"] as JsonArray)?.Add(new JsonObject { ["type"] = "text", ["text"] = $"KUJDES: ndryshimi u bë, por skedari nuk u ruajt: {why}" });
+        return r;
+    });
+
+    /// <summary>Hapja e një projekti tjetër refuzohet kur ai i hapur ka ndryshime jashtë skedarit, veç kur përdoruesi e ka thënë.</summary>
+    static JsonObject Load(string what, string busy, JsonObject a, Func<JsonObject> work) =>
+        !McpProtocol.Bool(a, "discard", false) && !McpProtocol.Bool(a, "update", false) && ProjectDoc.Dirty
+            ? Text($"Nuk u bë: projekti i hapur ({ProjectDoc.Title}) ka ndryshime që nuk janë ruajtur te skedari. Pyet përdoruesin: save_project i ruan, discard=true i hedh poshtë.", true)
+            : Change(what, busy, work, load: true);
+
+    /// <summary>Modeli i ri: te projekti i hapur (update) ose si projekt i ri.</summary>
+    static void Take(JsonObject a, string? revit, string? midas)
+    {
+        if (McpProtocol.Bool(a, "update", false)) ProjectDoc.Update(revit, midas); else ProjectDoc.Link(revit, midas);
+    }
+
+    static JsonObject SaveProject(JsonObject a)
+    {
+        if (Session.Project is null) return ProjectTools.NeedProject();
+        string? path = McpProtocol.Str(a, "path"), was = ProjectDoc.File;
+        if (path is null && was is null) return Text("Projekti nuk ka ende skedar: jep path, p.sh. C:\\Projekte\\Godina.vaeku.", true);
+        bool same = path is null || string.Equals(path, was, StringComparison.OrdinalIgnoreCase);
+        if (same && ProjectDoc.ChangedOutside(was!) is { } t && !McpProtocol.Bool(a, "overwrite", false))
+            return Text($"{was} u ndryshua nga dikush tjetër më {t:dd.MM HH:mm}, pasi u hap këtu. Pyet përdoruesin: path tjetër, ose overwrite=true.", true);
+        if (!same) path = Target(a, "Projekti", ProjectArchive.Ext.TrimStart('.'));
+        ProjectDoc.Save(path ?? was!);
+        return Text($"U ruajt projekti: {ProjectDoc.File}");
+    }
+
     // ================================================================= gjendja
 
     static string State()
@@ -120,7 +155,8 @@ static class ClaudeBridge
             else
             {
                 sb.AppendLine($"Projekti: {(p.Info.Object.Length > 0 ? p.Info.Object.Replace('\n', ' ') : p.Info.Name)}");
-                sb.AppendLine($"Burimi: {(Session.RevitJson is null && Session.MidasRaw is null ? "demo (asgjë nuk ruhet në skedar)" : string.Join(" + ", new[] { Session.RevitJson, Session.MidasRaw }.Where(x => x is not null)))}");
+                sb.AppendLine($"Skedari: {ProjectDoc.File ?? (ProjectDoc.Linked ? "i hapur drejt nga burimi (save_project e bën .vaeku)" : "ende asnjë (save_project)")}{(ProjectDoc.Dirty ? ", me ndryshime të paruajtura" : "")}");
+                sb.AppendLine($"Burimi: {(Session.RevitJson is null && Session.MidasRaw is null ? "demo" : string.Join(" + ", Session.Working ? new[] { Session.RevitJson is null ? null : "Revit", Session.MidasRaw is null ? null : "MIDAS" }.Where(x => x is not null) : new[] { Session.RevitJson, Session.MidasRaw }.Where(x => x is not null)))}");
                 sb.AppendLine($"Katet: {string.Join(", ", p.Levels.OrderBy(l => l.Elev).Select(l => $"{l.Name} {l.Elev / 1000:+0.00;-0.00;0.00}"))}");
                 sb.AppendLine($"Elementet: {string.Join(", ", p.Elements.GroupBy(e => e.Cat).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))}");
                 sb.AppendLine($"Rregullat: {p.Info.Concrete}, {p.Info.Steel}, {Session.Rules.Class}; ndryshime në plan: {Session.Plan.Ops.Count}; kolona me hekur me dorë: {Session.Manual.Columns.Count}");
@@ -158,12 +194,12 @@ static class ClaudeBridge
         if (folder is not null)
         {
             if (!File.Exists(Path.Combine(folder, "NODE.json"))) return Text($"Te {folder} nuk ka NODE.json: duhet dosja raw e MIDAS-it.", true);
-            Session.Log.Clear(); Session.Open(null, folder);
+            Take(a, null, folder);
             return Loaded($"U ngarkua dosja {folder}");
         }
         var raw = VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
         var got = Links.PullMidas(raw).GetAwaiter().GetResult();
-        Session.Log.Clear(); Session.Open(null, raw);
+        Take(a, null, raw);
         return Loaded($"U morën nga MIDAS-i: {string.Join(", ", got)}");
     }
 
@@ -174,20 +210,26 @@ static class ClaudeBridge
         string? raw = null;
         if (McpProtocol.Bool(a, "with_midas", false))
         {
-            raw = Session.MidasRaw ?? VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
+            raw = Links.Raw;
             if (!File.Exists(Path.Combine(raw, "NODE.json"))) return Text($"Modeli i Revit-it u mor ({path}), por te {raw} nuk ka tabela të MIDAS-it. Thirr load_midas më parë ose load_files.", true);
         }
-        Session.Log.Clear(); Session.Open(path, raw);
+        Take(a, path, raw);
         return Loaded($"U mor nga Revit-i: {path}\n{text}");
     }
 
     static JsonObject LoadFiles(JsonObject a)
     {
         string? revit = McpProtocol.Str(a, "revit_json"), midas = McpProtocol.Str(a, "midas_raw");
-        if (revit is null && midas is null) return Text("Jep revit_json dhe/ose midas_raw.", true);
+        if (McpProtocol.Str(a, "project_file") is { } file)
+        {
+            if (!File.Exists(file)) return Text($"Skedari {file} nuk ekziston.", true);
+            ProjectDoc.Open(file);
+            return Loaded($"U hap {file}.");
+        }
+        if (revit is null && midas is null) return Text("Jep project_file (.vaeku), ose revit_json dhe/ose midas_raw.", true);
         if (revit is not null && !File.Exists(revit)) return Text($"Skedari {revit} nuk ekziston.", true);
         if (midas is not null && !Directory.Exists(midas)) return Text($"Dosja {midas} nuk ekziston.", true);
-        Session.Log.Clear(); Session.Open(revit, midas);
+        Take(a, revit, midas);
         return Loaded("U hap projekti.");
     }
 
@@ -197,7 +239,7 @@ static class ClaudeBridge
     {
         var k = McpProtocol.Str(a, "kind")!;
         if (Session.Demos.All(d => !d.Kind.Equals(k, StringComparison.OrdinalIgnoreCase))) return Text($"Demo '{k}' nuk ekziston.\n" + Demos()["content"]![0]!["text"], true);
-        Session.Log.Clear(); Session.OpenDemo(Session.Demos.First(d => d.Kind.Equals(k, StringComparison.OrdinalIgnoreCase)).Kind);
+        ProjectDoc.Demo(Session.Demos.First(d => d.Kind.Equals(k, StringComparison.OrdinalIgnoreCase)).Kind);
         return Loaded("U hap projekti demo.");
     }
 
@@ -339,7 +381,7 @@ static class ClaudeBridge
         var b = PlanSession.Build(s.Source, s.File, s.Rules, man);
         text += "\n" + PlanScript.Compare(Session.Checks, b.Checks);
         if (apply) Session.ApplyPlan(s.File, s.Notes, man, (b.P, b.Checks));
-        return Text(text + (apply ? "\nU ruajt" + (Session.PlanPath is null ? " në këtë sesion (demo: pa skedar)." : $" te {PlanFile.FileName}; fletët dhe dritaret e marrin planin e ri.")
+        return Text(text + (apply ? $"\nU ruajt {Session.SavedTo(PlanFile.FileName)}; fletët dhe dritaret e marrin planin e ri."
                                   : "\nVetëm provë: thirr me apply=true për ta ruajtur."));
     }
 
@@ -400,7 +442,7 @@ static class ClaudeBridge
             if (File.Exists(given) && !McpProtocol.Bool(a, "overwrite", false)) throw new InvalidOperationException($"{given} ekziston. Pyet përdoruesin, pastaj thirr me overwrite=true ose me emër tjetër.");
             return given;
         }
-        var dir = Session.Folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "VAEKU");
+        var dir = Session.OutFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "VAEKU");
         Directory.CreateDirectory(dir);
         for (int i = 1; ; i++)
         {

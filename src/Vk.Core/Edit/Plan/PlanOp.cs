@@ -75,9 +75,7 @@ public sealed class PlanFile
     public void Save(string path)
     {
         if (Ops.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, VkJson.Options));
-        File.Move(tmp, path, true);
+        Sources.SafeFile.Write(path, JsonSerializer.Serialize(this, VkJson.Options));
     }
 
     public PlanFile Clone() => new() { Ops = Ops.Select(o => o.Copy()).ToList() };

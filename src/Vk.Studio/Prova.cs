@@ -45,6 +45,9 @@ static class Prova
         }) { IsBackground = true }.Start();
         void Fail(string s) { code = 1; rep.AppendLine("GABIM: " + s); }
         app.DispatcherUnhandledException += (_, e) => { e.Handled = true; Fail(e.Exception.ToString()); };
+        // punët e përdoruesit nuk preken: prova ka dosjen e vet të punës
+        var temp = Path.Combine(Path.GetTempPath(), "VaekuStudio_prova_" + Environment.ProcessId);
+        ProjectDoc.Root = Path.Combine(temp, "Punimi");
         var w = new MainWindow();
         Fix(w, 1280, 800);
         app.MainWindow = w;
@@ -182,6 +185,9 @@ static class Prova
                     rep.AppendLine(text);
                     if (text.Contains("nuk dolën") || !File.Exists(Path.Combine(dir, $"projekti.{ext}"))) Fail("eksporti " + ext);
                 }
+                await FileSteps(w);
+                step = "demo demoPlane (Claude)";
+                if (!await w.DemoCore("demoPlane")) Fail(step);
                 await BridgeSteps(w);
                 foreach (var comp in new[] { null, Components.Columns })
                 {
@@ -195,9 +201,110 @@ static class Prova
             app.Shutdown();
         };
         app.Run(w);
+        try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch (IOException) { }
         rep.AppendLine(code == 0 ? "NË RREGULL" : "DËSHTOI");
         File.WriteAllText(Path.Combine(dir, "prova.txt"), rep.ToString(), new UTF8Encoding(true));
         return code;
+
+        // skedari .vaeku: ruajtja, hapja, .bak, përditësimi i modelit, ruajtja automatike dhe rikuperimi pas një mbylljeje të papritur
+        async Task FileSteps(MainWindow main)
+        {
+            Directory.CreateDirectory(temp);
+            string file = Path.Combine(temp, "Prova e skedarit.vaeku");
+            void Is(bool ok, string what) { if (!ok) Fail($"skedari: {what}"); }
+            static Task Bg(Action go) => Task.Run(go);
+            static Task Rebar(string mark, string bars) => Bg(() => { lock (Session.Gate) ProjectTools.SetColumnRebar(A(("target", mark), ("longitudinal", bars), ("stirrups", "8/10/15"))); });
+            async Task Close()     // pa pyetur: ndryshimet e provës hidhen poshtë
+            {
+                Host.Ending = true;
+                var done = new TaskCompletionSource(); Shell.CloseThen(done.SetResult); await done.Task;
+                Host.Ending = false;
+            }
+
+            step = "skedari: demo";
+            if (!await main.DemoCore("Demo")) Fail(step);
+            Is(!ProjectDoc.Dirty && ProjectDoc.File is null, "demoja e sapohapur thotë \"e paruajtur\"");
+            await Rebar("K1", "12Ø20");
+            Is(ProjectDoc.Dirty, "hekuri me dorë nuk e bëri projektin të paruajtur");
+            step = "skedari: ruajtja";
+            await Bg(() => ProjectDoc.Save(file));
+            Is(File.Exists(file) && !ProjectDoc.Dirty && ProjectDoc.File == file && Session.DocFile == file, "ruajtja e parë");
+            await Rebar("K2", "12Ø20");
+            Is(ProjectDoc.Dirty, "ndryshimi i dytë nuk u pa");
+            Is(await Task.Run(ProjectDoc.SaveQuiet) is null && !ProjectDoc.Dirty && File.Exists(file + ".bak"), "ruajtja pas dritares ose .bak");
+            step = "skedari: mbyllja dhe hapja";
+            await Bg(ProjectDoc.Close);
+            Is(Session.Project is null && ProjectDoc.Title == "", "mbyllja e projektit");
+            Is(await main.FileCore(file) && Session.Manual.Columns.Count == 2 && !ProjectDoc.Dirty, $"hapja: {Session.Manual.Columns.Count} kolona me dorë");
+            await Settle(); Shot(main, "11_skedari_ballina");
+            Is(await main.FileCore(file + ".bak") && Session.Manual.Columns.Count == 1 && ProjectDoc.File is null && ProjectDoc.Dirty, $"hapja e .bak: {Session.Manual.Columns.Count} kolona me dorë");
+            await File.WriteAllTextAsync(Path.Combine(temp, "i prishur.vaeku"), "kjo nuk është zip");
+            Is(!await main.FileCore(Path.Combine(temp, "i prishur.vaeku")) && Session.Manual.Columns.Count == 1, "skedari i prishur duhej refuzuar dhe projekti të mbetej");
+
+            // ndryshime ende në dritare → ruajtja automatike → programi "rrëzohet" → rikuperimi
+            step = "skedari: rikuperimi";
+            if (!await main.FileCore(file)) Fail(step);
+            var row = Components.List(Session.Project!, Session.Rules, Components.Columns, Session.Checks).First(i => i.Ref.Length > 0);
+            var draft = new PanelDraft(Components.Columns, row.Ref, row.Mark, new() { ["stafat"] = "Ø8/10/45" });
+            var cw = ComponentWindow.Show(Components.Columns, draft: draft)!; Fix(cw, 1720, 980);
+            if (!await Until(() => cw.Idle, 90)) Fail("skedari: dritarja e kolonave nuk mbaroi");
+            await Settle(); Shot(cw, "11_skedari_paneli");
+            var kept = ComponentWindow.Draft();
+            Is(cw.Unsaved && kept is not null && kept.Ref == row.Ref && kept.Values.GetValueOrDefault("stafat") == "Ø8/10/45", $"paneli i rikthyer: {cw.StatusText} / {kept?.Values.GetValueOrDefault("stafat")}");
+            var pw = PlanWindow.Show()!; Fix(pw, 1720, 980);
+            if (!await Until(() => pw.Idle, 90)) Fail("skedari: plani nuk mbaroi");
+            pw.Editor.Select(new[] { pw.Editor.Lv.Els.First(e => e.Cat == Vk.Core.Cat.Column && !e.Below).Id }); pw.Editor.By(new Vk.Core.P2(150, 0), PlanTool.Move);
+            Is(PlanWindow.Draft()?.File.Ops.Count == 1, "plani i paruajtur nuk u pa");
+            main.AutosaveNow();
+            Is(ProjectDoc.AutoAt is not null, "ruajtja automatike nuk shkroi");
+            // "rrëzimi": një kopje e dosjes së punës me një proces që nuk ekziston
+            string work = Session.Folder!, dead = work + "_rrezuar";
+            Directory.CreateDirectory(dead);
+            foreach (var f in Directory.GetFiles(work)) File.Copy(f, Path.Combine(dead, Path.GetFileName(f)));
+            var state = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(dead, WorkFolder.StateName)))!;
+            state["pid"] = 1; state["started"] = "2001-01-01T00:00:00Z";
+            await File.WriteAllTextAsync(Path.Combine(dead, WorkFolder.StateName), state.ToJsonString());
+            await Close(); await Bg(ProjectDoc.Close);
+            var lost = await Task.Run(ProjectDoc.Lost);
+            Is(lost.Count == 1, $"{lost.Count} punë për rikuperim, duhej 1");
+            if (lost.Count == 0) return;
+            var rec = new RecoveryWindow(lost) { ShowInTaskbar = true, WindowStartupLocation = WindowStartupLocation.CenterScreen }; rec.Show(); await Settle(); Shot(rec, "11_skedari_rikuperimi"); rec.Close();
+            Is(await main.RecoverCore(lost[0]), "rikuperimi dështoi");
+            cw = ComponentWindow.Current; pw = PlanWindow.Current;
+            if (cw is null || pw is null) { Fail("skedari: rikuperimi nuk hapi dy dritaret"); return; }
+            if (!await Until(() => cw.Idle && pw.Idle, 90)) Fail("skedari: dritaret e rikuperuara nuk mbaruan");
+            await Settle();
+            Is(cw.Unsaved && ComponentWindow.Draft()?.Values.GetValueOrDefault("stafat") == "Ø8/10/45" && pw.Plan.Dirty && pw.Plan.File.Ops.Count == 1 && ProjectDoc.File == file && !ProjectDoc.Dirty,
+               $"pas rikuperimit: paneli {cw.StatusText}, plani {pw.Plan.File.Ops.Count} ndryshime, skedari {ProjectDoc.File}");
+            step = "skedari: ruajtja nga menuja";
+            await main.SaveCurrent();     // si Ctrl+S: së pari dritaret, pastaj skedari
+            Is(!cw.Unsaved && !pw.Plan.Dirty && !ProjectDoc.Dirty && Session.Plan.Ops.Count == 1, $"Ruaj: paneli i paruajtur {cw.Unsaved}, plani {pw.Plan.Dirty}, skedari {ProjectDoc.Dirty}; {cw.StatusText}");
+            Is(Session.Manual.Columns.Any(c => c.Stirrups.Contains("10/45")), "ruajtja e planit e hodhi poshtë ndryshimin e panelit");
+            Is((await Task.Run(ProjectDoc.Lost)).Count == 0, "puna e rikuperuar ofrohet përsëri");
+
+            // projekt nga burimi → .vaeku → modeli i ri, ndryshimet mbeten
+            step = "skedari: përditësimi i modelit";
+            await Close();
+            string src = Path.Combine(temp, "burimi"), json = Path.Combine(src, "vk_cad.json"), file2 = Path.Combine(temp, "Nga burimi.vaeku");
+            Directory.CreateDirectory(src);
+            var model = Vk.Core.Sources.Demo.Build(); model.Info.Object = "PROVA E SKEDARIT"; Vk.Core.VkJson.Save(model, json);
+            await Bg(() => ProjectDoc.Link(json, null));
+            Is(ProjectDoc.Linked && !ProjectDoc.Dirty && Session.DocFile is null, "hapja nga burimi");
+            await Rebar("K1", "12Ø20");
+            Is(File.Exists(Path.Combine(src, "vk_manual.json")) && !ProjectDoc.Dirty, "te projekti nga burimi ndryshimet ruhen pranë tij");
+            await Bg(() => ProjectDoc.Save(file2));
+            Is(!ProjectDoc.Linked && ProjectDoc.CanUpdate && Session.Working, "projekti nga burimi nuk kaloi te skedari");
+            int levels = Session.Project!.Levels.Count; var before = await File.ReadAllTextAsync(Path.Combine(src, "vk_manual.json"));
+            model.Info.Object = "MODELI I RI"; Vk.Core.VkJson.Save(model, json);
+            await Rebar("K2", "12Ø20");
+            Is(await File.ReadAllTextAsync(Path.Combine(src, "vk_manual.json")) == before, "pas ruajtjes si .vaeku ndryshimet shkruhen ende te burimi");
+            Is(await main.UpdateCore(json, null) && Session.Project!.Info.Object == "MODELI I RI" && Session.Manual.Columns.Count == 2 && Session.Project.Levels.Count == levels && ProjectDoc.File == file2 && ProjectDoc.Dirty,
+               $"përditësimi: {Session.Project!.Info.Object}, {Session.Manual.Columns.Count} kolona me dorë, skedari {ProjectDoc.File}");
+            rep.AppendLine($"skedari: {new FileInfo(file).Length / 1024} KB, {new FileInfo(file2).Length / 1024} KB; {ProjectDoc.Title}{(ProjectDoc.Dirty ? "*" : "")}");
+            await Bg(ProjectDoc.Close);
+        }
+
+        static JsonObject A(params (string K, JsonNode? V)[] v) { var o = new JsonObject(); foreach (var (k, x) in v) o[k] = x; return o; }
 
         // mjetet e Claude-it nga kanali i vërtetë, si ura: leximi, provat, ruajtja, pamjet; pastaj dritarja "Lidhjet"
         async Task BridgeSteps(MainWindow main)
@@ -218,7 +325,6 @@ static class Prova
                 rep.AppendLine($"Claude {name}: {text.Split('\n')[0]}");
                 return text;
             }
-            static JsonObject A(params (string K, JsonNode? V)[] v) { var o = new JsonObject(); foreach (var (k, x) in v) o[k] = x; return o; }
 
             var st = await Tool("status");
             if (!st.Contains("demo")) Fail("Claude status: " + st);
@@ -259,8 +365,19 @@ static class Prova
             await Tool("export", A(("format", "dwg"), ("kind", "beams"), ("path", Path.Combine(dir, "claude_T1.dwg"))), bad: true);
             await Tool("export_excel", A(("path", Path.Combine(dir, "claude.xlsx"))));
             await Tool("export_ifc", A(("path", Path.Combine(dir, "claude.ifc"))));
-            await Tool("load_demo", A(("kind", "nuk ka")), bad: true);
+            // demoja ka hekurin me dorë të Claude-it: pa e ruajtur, një projekt tjetër hapet vetëm kur përdoruesi e thotë
+            await Tool("load_demo", A(("kind", "nuk ka"), ("discard", true)), bad: true);
+            await Tool("load_demo", A(("kind", "Demo")), bad: true);
+            var mine = Path.Combine(dir, "claude.vaeku");
+            await Tool("save_project", bad: true);
+            await Tool("save_project", A(("path", mine)));
+            if (!File.Exists(mine) || ProjectDoc.Dirty) Fail("Claude save_project: skedari mungon ose projekti mbeti i paruajtur");
             await Tool("load_demo", A(("kind", "Demo")));
+            await Tool("load_files", A(("project_file", mine)));
+            if (Session.Manual.Columns.Count != 1) Fail("Claude load_files: hekuri me dorë nuk u kthye nga skedari");
+            await Tool("set_column_rebar", A(("target", one.Mark), ("longitudinal", "14Ø20"), ("stirrups", "8/10/15")));
+            if (ProjectDoc.Dirty) Fail("Claude: ndryshimi i ruajtur nuk shkoi te skedari");
+            await Tool("load_demo", A(("kind", "Demo"), ("discard", true)));
             if (Shell.AnyOpen) Fail("Claude load_demo: dritaret e projektit të vjetër mbetën hapur");
             step = "Lidhjet";
             var lw = LinksWindow.Show(main);

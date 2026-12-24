@@ -67,7 +67,8 @@ I njëjti program vjen si `VaekuStudio.zip` te Releases → latest dhe brenda pl
 
 | Pjesa | Çfarë bën |
 |---|---|
-| Hap projektin | Merr nga MIDAS-i i hapur (API), merr nga Revit-i i hapur (MCP), `vk_cad.json` nga Revit, Revit + MIDAS, dosja raw e MIDAS-it, projekt demo, projektet e fundit; skedari mund të tërhiqet mbi dritare |
+| Hap projektin | Merr nga MIDAS-i i hapur (API), merr nga Revit-i i hapur (MCP), `vk_cad.json` nga Revit, Revit + MIDAS, dosja raw e MIDAS-it, projekt demo, projektet e fundit, një skedar `.vaeku`; skedari mund të tërhiqet mbi dritare |
+| Skedari | Hap, Ruaj, Ruaj si, përditëso modelin, ruajtja automatike, rikuperimi (më poshtë) |
 | Kartat | Një kartë për çdo lloj fletësh që ka projekti (K-K, K-M, K-B, K-SP, K-S / K-TH, K-SH, K-RA, K-PI, K-ST) me sa elemente kalojnë dhe sa jo |
 | Vërejtjet e modelit | Shiriti mbi karta: çfarë i mungon modelit dhe çfarë ka supozuar programi (pushim shkalle pa tra, brez pa tra midis dy soletave, kafaz pa gropë) |
 | Hap armimin | Dritarja e kolonave dhe e mureve, e njëjta si te pluginu |
@@ -76,13 +77,33 @@ I njëjti program vjen si `VaekuStudio.zip` te Releases → latest dhe brenda pl
 | Rregullat konstruktive | Rregullat EC2/EC8 dhe të studios me vlerat që ndryshohen (më poshtë); punon edhe pa projekt |
 | Vizato në AutoCAD-in e hapur | Me dëshirë: fletët shkojnë direkt në vizatim, përmes pluginit (drita "AutoCAD i lidhur") |
 
-Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--biblioteka] [--rregullat] [--prova dosja]`.
+Rreshti i komandës: `VaekuStudio.exe [projekti.vaeku | vk_cad.json] [--revit skedari] [--midas dosja] [--demo] [--biblioteka] [--rregullat] [--prova dosja]`.
 `--prova` hap projektet demo, ruan pamjet e dritareve si PNG, eksporton gjithçka dhe del me 0 ose 1; e përdor CI-ja, dhe
 pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova).
 
 **Prova si përdorues** (`prova/`, workflow "Prova si përdorues"): pas çdo ndërtimi, dhjetë Windows të pastër e instalojnë
 programin nga interneti dhe e përdorin me maus dhe tastierë: ndryshojnë armimin, zvarritin blloqe, ruajnë, mbyllin e rihapin
-projektin, eksportojnë me dialogun e Windows-it. Raporti dhe pamja e ekranit pas çdo hapi: [Releases → prova-ui](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova-ui).
+projektin, e mbyllin programin me forcë dhe rikuperojnë punën, eksportojnë me dialogun e Windows-it. Raporti dhe pamja e ekranit pas çdo hapi: [Releases → prova-ui](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova-ui).
+
+## Skedari i projektit `.vaeku` (Vaeku Studio)
+
+Menuja **Skedari** është lart majtas te Ballina dhe te çdo dritare armimi. Një skedar `.vaeku` mban gjithë projektin: modelin (Revit dhe/ose
+MIDAS), hekurin me dorë, ndryshimet e planit, rregullat, fletët dhe të dhënat e projektit. Dyklikimi mbi të e hap programin.
+
+| Komanda | Çfarë bën |
+|---|---|
+| Hap (Ctrl+O), Projektet e fundit | Hap një `.vaeku`, ruajtjen e mëparshme `.vaeku.bak` ose një `vk_cad.json` |
+| Ruaj (Ctrl+S), Ruaj si (Ctrl+Shift+S) | Edhe ndryshimet që janë ende te dritaret hyjnë te skedari. Kur projekti ka skedar, "Ruaj ndryshimet" te një dritare e përditëson vetë. |
+| Përditëso modelin | Modeli i ri nga MIDAS-i ose Revit-i te i njëjti projekt; plani, hekuri me dorë, rregullat dhe fletët mbeten |
+| Ruajtja automatike | Çdo 2 minuta (1, 5, 10 ose joaktive) ruhen ndryshimet që janë ende te dritaret. Skedari yt nuk preket derisa të shtypësh Ruaj. |
+| Rikupero punë të paruajtura | Pas një mbylljeje të papritur programi e ofron vetë në nisjen tjetër: rikupero, hidh poshtë ose më vonë |
+
+- Ruajtja e mëparshme mbetet pranë si `.vaeku.bak`. Skedari zëvendësohet vetëm kur i riu është shkruar i plotë.
+- Kur mbyll projektin ose programin me ndryshime që skedari nuk i ka, programi pyet: Po, Jo ose Anulo.
+- Kur skedari u ndryshua nga dikush tjetër (p.sh. në një dosje të përbashkët), programi pyet para se ta zëvendësojë.
+- Një projekt i hapur drejt nga `vk_cad.json` ose nga dosja raw i ruan ndryshimet pranë burimit, si te pluginu. Pas "Ruaj si" punon te skedari `.vaeku`, dhe burimi nuk preket më.
+- Pluginu i AutoCAD-it nuk e hap ende `.vaeku`; fletët shkojnë te AutoCAD me "Vizato në AutoCAD-in e hapur" ose me DWG.
+- Puna e hapur ndodhet te `%LOCALAPPDATA%\VAEKU\Punimi` dhe fshihet kur projekti mbyllet normalisht.
 
 ## Biblioteka e armimit (Vaeku Studio, `VKBIBLIOTEKA`)
 
@@ -132,11 +153,12 @@ Claude punon mbi projektin që ke hapur, dhe ti e shikon direkt. Mjetet:
 
 - lexojnë: `status`, `check`, `list_elements`, `list_sheets`, `sheet_image`, `window_image`, `get_rules`, `quantities`, `read_log`;
 - hapin: `start` (programin e mbyllur), `load_midas`, `load_revit`, `load_files`, `load_demo`, `open_window`;
+- ruajnë: `save_project` (te një skedar `.vaeku`);
 - ndryshojnë: `edit_rebar`, `set_column_rebar`, `edit_plan`, `set_sheet`, `move_block`, `set_rules`, `set_project`;
 - nxjerrin: `export` (DWG, DXF, dhe PDF vetëm kur e kërkon ti), `export_excel`, `export_ifc`, `draw_in_autocad`.
 
 `edit_rebar` dhe `edit_plan` pa `apply` vetëm provojnë. Kur ke ndryshime të paruajtura në një dritare, Claude refuzohet derisa t'i ruash ose
-t'i hedhësh poshtë. Asnjë skedar ekzistues nuk mbishkruhet pa `overwrite`. Shembuj: *"Cilat kolona nuk kalojnë? Trego fletën e K1."*,
+t'i hedhësh poshtë; as projekt tjetër nuk hap mbi ndryshime që skedari `.vaeku` nuk i ka, pa ta thënë ti. Asnjë skedar ekzistues nuk mbishkruhet pa `overwrite`. Shembuj: *"Cilat kolona nuk kalojnë? Trego fletën e K1."*,
 *"Zhvendos K2 20 cm djathtas dhe më thuaj çfarë ndryshon."*
 
 Ura është `VkMcp.exe --studio`, e kopjuar te `%LOCALAPPDATA%\VAEKU\Claude`, që përditësimi i programit të mos e prishë lidhjen. Kanali është

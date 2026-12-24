@@ -258,6 +258,7 @@ public static class McpBridge
     {
         if (Session.Project is null) return NeedProject();
         string kind = StudioCatalog.Component(McpProtocol.Str(a, "kind")) is { } k0 && k0 != Components.Plan ? k0 : Components.Columns;
+        if (ComponentWindow.Current is { Unsaved: true }) return McpProtocol.Text("Te dritarja e armimit ka ndryshime të paruajtura: përdoruesi duhet t'i ruajë ose t'i hedhë poshtë.", true);
         var w = ComponentWindow.Show(kind, McpProtocol.Str(a, "mark"));
         if (w is null) return McpProtocol.Text("Dritarja nuk u hap.", true);
         var items = Components.List(Session.Project, Session.Rules, kind, Session.Checks);

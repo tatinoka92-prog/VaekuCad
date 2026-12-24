@@ -24,6 +24,9 @@ static class Links
         return t;
     }
 
+    /// <summary>Dosja e tabelave të marra nga MIDAS-i; jo ajo e punës, që humbet kur mbyllet projekti.</summary>
+    public static string Raw => (Session.Working ? null : Session.MidasRaw) ?? VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
+
     // ================================================================= Revit
 
     /// <summary>Ku lexohen serverët MCP që përdoruesi ka te Claude: Claude Desktop dhe Claude Code.</summary>
@@ -56,7 +59,7 @@ static class Links
     public static async Task<(bool Ok, string Text, string? Path)> PullRevit()
     {
         if (RevitServer() is not { } e) return (false, NoRevit, null);
-        var current = Session.RevitJson;
+        var current = Session.Working ? null : Session.RevitJson;     // te projekti me skedar modeli i ri hyn me "Përditëso", jo mbi kopjen e punës
         var (res, path) = await Task.Run(() => RevitMcp.ExportAsync(e, RevitDir, tmp => RevitMcp.Place(tmp, current, RevitDir), TimeSpan.FromMinutes(20)));
         VkLog.Write("REVIT", null, res.Text);
         return (res.Ok, res.Ok ? res.Text : "Revit: " + res.Text, path);

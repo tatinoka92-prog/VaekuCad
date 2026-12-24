@@ -56,8 +56,6 @@ public sealed class ProjectFile
     public void Save(string path)
     {
         if (Empty) { if (File.Exists(path)) File.Delete(path); return; }
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, VkJson.Options));
-        File.Move(tmp, path, true);
+        Sources.SafeFile.Write(path, JsonSerializer.Serialize(this, VkJson.Options));
     }
 }

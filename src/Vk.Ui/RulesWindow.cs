@@ -583,12 +583,12 @@ public sealed class RulesWindow : Window
     internal Task ApplyCore() => Run("duke riarmuar projektin me rregullat e reja…", async () =>
     {
         var r = _r.Copy(); int before = Session.Checks.Count(c => c.Status == Status.Fail), n = Changed;
-        await Task.Run(() => Session.ApplyRules(r));
+        var failed = await Task.Run(() => { Session.ApplyRules(r); return Host.SaveDoc?.Invoke(); });
         _was = r;
         ComponentWindow.RefreshAll();
         Results(); Fails();
         int now = Session.Checks.Count(c => c.Status == Status.Fail);
-        return (n == 1 ? "Vlera e re u zbatua" : $"{n} vlera u zbatuan") + (Session.Folder is null ? " (demo: vetëm në këtë sesion)" : " te projekti dhe u ruajtën pranë tij") + $". Elemente që nuk kalojnë: {before} → {now}.";
+        return (n == 1 ? "Vlera e re u zbatua" : $"{n} vlera u zbatuan") + (Session.Folder is null ? " (demo: vetëm në këtë sesion)" : Session.Working ? " te projekti" : " te projekti dhe u ruajtën pranë tij") + $". Elemente që nuk kalojnë: {before} → {now}." + (failed is null ? "" : $" KUJDES, skedari nuk u ruajt: {failed}");
     });
 
     void OutMenu()

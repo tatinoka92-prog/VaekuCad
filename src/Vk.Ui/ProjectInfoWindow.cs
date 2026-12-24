@@ -76,7 +76,7 @@ public sealed class ProjectInfoWindow : Window
             Text = $"Betoni {Session.Project!.Info.Concrete} dhe çeliku {Session.Project.Info.Steel} vijnë nga {(Session.Rules.Concrete is null ? "modeli" : "rregullat")}; ndryshohen te \"Rregullat konstruktive\".",
             FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
         });
-        _note.Text = Session.InfoPath is null ? "Projekti demo: të dhënat vlejnë vetëm derisa programi të mbyllet." : $"Ruhen te {Session.InfoPath}.";
+        _note.Text = Session.InfoPath is null ? "Projekti demo: të dhënat vlejnë vetëm derisa programi të mbyllet." : Session.Working ? "Ruhen me projektin." : $"Ruhen te {Session.InfoPath}.";
         root.Children.Add(_note);
 
         var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };

@@ -21,7 +21,7 @@ using Ui = Vk.Ui.Ui;   // klasa e ngjyrave dhe butonave (emri i hapësirës Vk.U
 /// Ballina e Vaeku Studio: majtas burimet (MIDAS, Revit, demo) dhe projektet e fundit; në mes një kartë për çdo lloj fletësh me
 /// kontrollin KALON / NUK KALON, hapjen e dritares së armimit dhe eksportin; lart eksporti i gjithë projektit; poshtë gjendja.
 /// </summary>
-sealed class MainWindow : Window
+sealed partial class MainWindow : Window
 {
     readonly StackPanel _recents = new();
     readonly StackPanel _sources = new() { Margin = new Thickness(14, 14, 14, 0) };
@@ -48,6 +48,7 @@ sealed class MainWindow : Window
     public MainWindow()
     {
         Title = Program.Name;
+        Host.SaveDoc = ProjectDoc.SaveQuiet; Host.FileMenu = FileMenu; Host.FileKey = FileKey;
         // ikona e dritares = ikona e programit (vaeku.ico)
         Ui.Theme(this);
         System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");
@@ -73,24 +74,33 @@ sealed class MainWindow : Window
         FillRecents();
         ShowProject();
         Lights();
-        _timer.Tick += (_, _) => Lights();
+        _timer.Tick += (_, _) => { Lights(); ShowTitle(); };
         _timer.Start();
+        _auto.Tick += (_, _) => OnAutosave();
+        Autosave();
+        PreviewKeyDown += (_, e) => Shell.FileKey(this, e, false);
         // rregullat e reja e riarmojnë projektin: kartat tregojnë kontrollin e ri
         Session.RulesChanged += () => Dispatcher.BeginInvoke(() => { if (!_busy && !_closing) ShowProject(); });
         Closing += (_, e) =>
         {
-            // dritaret e armimit pyesin vetë për ndryshimet e paruajtura; pastaj mbyllet edhe ballina
-            VkLog.Write("MBYLLJA", null, _closing || !Shell.AnyOpen ? "programi mbyllet" : "pas dritareve të hapura");
-            if (_closing || !Shell.AnyOpen) return;
+            // dritaret e armimit pyesin vetë për ndryshimet e paruajtura, pastaj ballina për skedarin
+            bool wait = !_closing && _busy && !_closeWhenDone;
+            bool ask = !_closing && !_busy && (Shell.AnyOpen || ProjectDoc.Dirty);
+            VkLog.Write("MBYLLJA", null, wait ? "pas punës që po bëhet" : ask ? "pas dritareve të hapura dhe pyetjes për skedarin" : "programi mbyllet");
+            if (!wait && !ask)
+            {
+                if (!_closing && _busy) SessionEnding();     // u klikua dy herë gjatë një pune: ajo që nuk është ruajtur ofrohet në nisjen tjetër
+                _closing = true; return;
+            }
             e.Cancel = true;
-            Shell.CloseThen(() => { _closing = true; Close(); });
+            if (wait) { _closeWhenDone = true; Say("Programi mbyllet sapo të mbarojë puna. Klikoje sërish mbylljen për ta mbyllur menjëherë."); return; }
+            LeaveThen(() => { _closing = true; Close(); });
         };
+        Closed += (_, _) => { _timer.Stop(); _auto.Stop(); if (!Host.Ending) ProjectDoc.Leave(); };
         AllowDrop = true;
         Drop += (_, e) =>
         {
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } f)
-                if (Directory.Exists(f[0])) Open(null, f[0]);
-                else if (f[0].EndsWith(".json", StringComparison.OrdinalIgnoreCase)) Open(f[0], null);
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } f) OpenPath(f[0]);
         };
     }
 
@@ -105,6 +115,7 @@ sealed class MainWindow : Window
         logo.Children.Add(Ui.T("VAEKU STUDIO", 18, true, Ui.DarkRed));
         logo.Children.Add(Ui.T("Armimi i strukturave", 13, false, Ui.Sub, new Thickness(12, 2, 0, 0)));
         g.Children.Add(logo);
+        if (Shell.FileButton() is { } file) { file.HorizontalAlignment = HorizontalAlignment.Left; file.Margin = new Thickness(18, 0, 0, 0); g.Children.Add(file); }
         return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
@@ -137,7 +148,13 @@ sealed class MainWindow : Window
         _info.VerticalAlignment = VerticalAlignment.Top;
         _info.ToolTip = "Objekti, investitori, faza, projektuesi dhe data në tabelën e çdo flete";
         System.Windows.Automation.AutomationProperties.SetAutomationId(_info, "te_dhenat");
-        _info.Click += (_, _) => { if (!_busy && ProjectInfoWindow.Ask(this)) Say("Të dhënat e projektit u ruajtën: dalin në çdo fletë."); };
+        _info.Click += async (_, _) =>
+        {
+            if (_busy || !ProjectInfoWindow.Ask(this)) return;
+            var failed = await Task.Run(ProjectDoc.SaveQuiet);
+            Say(failed is null ? "Të dhënat e projektit u ruajtën: dalin në çdo fletë." : $"Të dhënat dalin në çdo fletë, por skedari nuk u ruajt: {failed}");
+            ShowProject();
+        };
         DockPanel.SetDock(_info, Dock.Right);
         head.Children.Add(_info);
         var ts = new StackPanel { Margin = new Thickness(0, 0, 20, 0) };
@@ -176,17 +193,10 @@ sealed class MainWindow : Window
     {
         _sources.Children.Add(Ui.T("HAP PROJEKTIN", 11, true, Ui.Sub, new Thickness(4, 0, 0, 8)));
         _sources.Children.Add(Wide(Icons.Midas, "Merr nga MIDAS-i i hapur", "Nyjet, elementet, seksionet dhe forcat me API", FromMidas));
-        _sources.Children.Add(Wide(Icons.Import, "Merr nga Revit-i i hapur", "Modeli dhe armimi me MCP, si te Claude", () =>
-        {
-            if (Links.RevitServer() is null) LinksWindow.Show(this); else FromRevit(false);
-        }));
-        _sources.Children.Add(Wide(Icons.Import, "Revit…", "Skedari vk_cad.json", () => { if (PickRevit() is { } r) Open(r, null); }));
-        _sources.Children.Add(Wide(Icons.Import, "Revit + MIDAS…", "Gjeometria nga Revit, forcat nga MIDAS", () =>
-        {
-            if (PickRevit() is not { } r) return;
-            if (PickMidas() is { } m) Open(r, m);
-        }));
-        _sources.Children.Add(Wide(Icons.Import, "Dosja raw e MIDAS-it…", "Të dhënat e marra më parë (NODE.json…)", () => { if (PickMidas() is { } m) Open(null, m); }));
+        _sources.Children.Add(Wide(Icons.Import, "Merr nga Revit-i i hapur", "Modeli dhe armimi me MCP, si te Claude", FromRevitOrLinks));
+        _sources.Children.Add(Wide(Icons.Import, "Revit…", "Skedari vk_cad.json", OpenRevit));
+        _sources.Children.Add(Wide(Icons.Import, "Revit + MIDAS…", "Gjeometria nga Revit, forcat nga MIDAS", OpenBoth));
+        _sources.Children.Add(Wide(Icons.Import, "Dosja raw e MIDAS-it…", "Të dhënat e marra më parë (NODE.json…)", OpenRaw));
         var demo = Wide(Icons.Info, "Projekt demo  ▾", "Për ta provuar pa projekt", () => { });
         demo.Click += (_, _) =>
         {
@@ -212,20 +222,36 @@ sealed class MainWindow : Window
         _recents.Children.Clear();
         var list = Recents.Load();
         if (list.Count == 0) { _recents.Children.Add(Ui.T("Ende asnjë.", 12, false, Ui.Grey, new Thickness(18, 0, 0, 0))); return; }
+        foreach (var r in list) _recents.Children.Add(RecentRow(r, 18));
+    }
+
+    Button RecentRow(RecentProject r, double left)
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(Ui.T(r.Name.Length > 0 ? r.Name : Path.GetFileName(r.Where), 12, true, r.Exists ? Ui.Ink : Ui.Grey));
+        sp.Children.Add(Ui.T(r.Exists ? $"{r.Source} · {r.At:dd.MM.yyyy HH:mm}" : $"{r.Source} · skedari nuk gjendet më", 11, false, Ui.Sub));
+        var b = new Button
+        {
+            Content = sp, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(left, 5, 10, 5), Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0), Cursor = Cursors.Hand, IsEnabled = r.Exists, ToolTip = r.Where,
+        };
+        b.Click += (_, _) => OpenRecent(r);
+        return b;
+    }
+
+    /// <summary>Pa projekt të hapur, projektet e fundit janë në mes: te kolona majtas dalin nën fund të dritares.</summary>
+    void ShowRecents()
+    {
+        var list = Recents.Load();
+        if (list.Count == 0) return;
+        var s = new StackPanel { Width = 560, Margin = new Thickness(10, 0, 0, 0) };
+        s.Children.Add(Ui.T("PROJEKTET E FUNDIT", 11, true, Ui.Sub, new Thickness(0, 6, 0, 4)));
         foreach (var r in list)
         {
-            var sp = new StackPanel();
-            sp.Children.Add(Ui.T(r.Name.Length > 0 ? r.Name : Path.GetFileName(r.Where), 12, true, r.Exists ? Ui.Ink : Ui.Grey));
-            string src = r.Revit is not null && r.Midas is not null ? "Revit + MIDAS" : r.Revit is not null ? "Revit" : "MIDAS";
-            sp.Children.Add(Ui.T(r.Exists ? $"{src} · {r.At:dd.MM.yyyy HH:mm}" : $"{src} · skedari nuk gjendet më", 11, false, Ui.Sub));
-            var b = new Button
-            {
-                Content = sp, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(18, 5, 10, 5), Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0), Cursor = Cursors.Hand, IsEnabled = r.Exists, ToolTip = r.Where,
-            };
-            b.Click += (_, _) => Open(r.Revit, r.Midas);
-            _recents.Children.Add(b);
+            var row = RecentRow(r, 14); row.Padding = new Thickness(14, 9, 14, 9);
+            s.Children.Add(new Border { Child = row, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 0, 6) });
         }
+        _cards.Children.Add(s);
     }
 
     void Lights()
@@ -241,28 +267,30 @@ sealed class MainWindow : Window
         }
         L(ClaudeBridge.Light(), optional: true);
         L(Output.Link(), optional: true);
-        L((Session.MidasRaw is not null, "MIDAS", Session.MidasRaw ?? "Pa të dhëna nga MIDAS"));
-        L((Session.RevitJson is not null, "Revit", Session.RevitJson ?? "Pa vk_cad.json nga Revit"));
+        L((Session.MidasRaw is not null, "MIDAS", Session.MidasTip));
+        L((Session.RevitJson is not null, "Revit", Session.RevitTip));
     }
 
     /// <summary>Titulli dhe kartat e projektit të ngarkuar (ose ftesa për të hapur një).</summary>
     void ShowProject()
     {
         _cards.Children.Clear();
+        ShowTitle();
         var p = Session.Project;
         ShowNotes(p is null ? Array.Empty<string>() : Session.Warnings);
         _all.Visibility = _info.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
         if (p is null)
         {
             _title.Text = "Hap një projekt për të filluar";
-            _sub.Text = "Majtas: merr modelin nga MIDAS-i i hapur, hap vk_cad.json nga Revit, ose provo një projekt demo. Skedari mund të tërhiqet edhe këtu.";
+            _sub.Text = "Majtas: merr modelin nga MIDAS-i i hapur, hap vk_cad.json nga Revit, ose provo një projekt demo. Projekti i ruajtur (.vaeku) hapet me Skedari → Hap, ose tërhiqe këtu.";
+            ShowRecents();
             return;
         }
         _title.Text = p.Info.Object is { Length: > 0 } o ? o.Replace('\n', ' ') : p.Info.Name is { Length: > 0 } n ? n : "Projekt pa emër";
         _sub.Text = string.Join("  ·  ", new[]
         {
             p.Info.Location, $"{p.Levels.Count} nivele", $"{p.Elements.Count} elemente", $"{p.Info.Concrete}, {p.Info.Steel}",
-            Session.Rules.Class == Vk.Core.Rules.Ductility.DCH ? "DCH" : "DCM", Session.Folder is null ? "demo: ndryshimet nuk ruhen në skedar" : Session.Folder,
+            Session.Rules.Class == Vk.Core.Rules.Ductility.DCH ? "DCH" : "DCM", Session.DocFile ?? (Session.Working ? "ende pa skedar: Skedari → Ruaj" : Session.Folder),
         }.Where(x => !string.IsNullOrEmpty(x)));
         // një kartë për çdo dritare: plani, pastaj komponentët (kolonat, trarët, muret, kafazi, soletat, themeli, shkallët …)
         var counts = ComponentKinds.Counts(p, Session.Rules, Session.Checks);
@@ -392,6 +420,7 @@ sealed class MainWindow : Window
         {
             _busy = false; _bar.Visibility = Visibility.Collapsed;
             _sources.IsEnabled = _recents.IsEnabled = _cards.IsEnabled = _all.IsEnabled = true;
+            if (_closeWhenDone) { _closeWhenDone = false; _ = Dispatcher.BeginInvoke(Close, DispatcherPriority.Background); }
         }
     }
 
@@ -414,28 +443,30 @@ sealed class MainWindow : Window
         return null;
     }
 
-    /// <summary>Hap projektin në sfond (dritarja e armimit mbyllet më parë, me pyetjen e ruajtjes).</summary>
-    public void Open(string? revit, string? midas) => Shell.CloseThen(async () => await OpenCore(revit, midas));
+    void OpenRevit() { if (PickRevit() is { } r) Open(r, null); }
+    void OpenBoth() { if (PickRevit() is { } r && PickMidas() is { } m) Open(r, m); }
+    void OpenRaw() { if (PickMidas() is { } m) Open(null, m); }
+
+    /// <summary>Hap projektin drejt nga burimi, në sfond (projekti i hapur mbyllet më parë, me pyetjen e ruajtjes).</summary>
+    public void Open(string? revit, string? midas) => LeaveThen(async () => await OpenCore(revit, midas));
 
     async Task<bool> OpenCore(string? revit, string? midas)
     {
         if ((revit is not null && !File.Exists(revit)) || (midas is not null && !Directory.Exists(midas))) { Say($"Nuk gjendet: {revit ?? midas}"); return false; }
         bool ok = await Run("HAPJA", "duke ngarkuar dhe armuar projektin…", () => Task.Run(() =>
         {
-            Session.Log.Clear();
-            Session.Open(revit, midas);
+            ProjectDoc.Link(revit, midas);
             return Summary();
         }));
-        if (ok) AddRecent();
-        FillRecents(); ShowProject(); Lights();
+        AfterOpen(ok);
         return ok;
     }
 
-    public void OpenDemo(string kind) => Shell.CloseThen(async () => await DemoCore(kind));
+    public void OpenDemo(string kind) => LeaveThen(async () => await DemoCore(kind));
 
     internal async Task<bool> DemoCore(string kind)
     {
-        bool ok = await Run("DEMO", "duke ndërtuar projektin demo…", () => Task.Run(() => { Session.Log.Clear(); Session.OpenDemo(kind); return Summary(); }));
+        bool ok = await Run("DEMO", "duke ndërtuar projektin demo…", () => Task.Run(() => { ProjectDoc.Demo(kind); return Summary(); }));
         ShowProject(); Lights();
         return ok;
     }
@@ -449,7 +480,13 @@ sealed class MainWindow : Window
     /// <summary>
     /// Modeli nga MIDAS-i i hapur (API) → Dokumentet\VAEKU\MIDAS\raw, si VKMIDAS. Pa çelës, ose kur MIDAS-i nuk e pranon, hapet "Lidhjet".
     /// </summary>
-    public void FromMidas() => Shell.CloseThen(async () =>
+    public void FromMidas()
+    {
+        if (!_busy && IntoOpen("MIDAS-i") is { } into) PullMidas(into);
+    }
+
+    /// <param name="into">Te projekti i hapur (ndryshimet mbeten); përndryshe projekt i ri.</param>
+    void PullMidas(bool into) => (into ? Shell.CloseThen : (Action<Action>)LeaveThen)(async () =>
     {
         var raw = VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
         bool links = false;
@@ -460,18 +497,26 @@ sealed class MainWindow : Window
             catch (MidasSource.RefusedException ex) { VkLog.Write("MIDAS", ex); links = true; return ex.Message; }
         });
         if (links) { LinksWindow.Show(this); return; }
-        if (got) await OpenCore(null, raw);
+        if (got) await (into ? UpdateCore(null, raw) : OpenCore(null, raw));
     });
 
     /// <summary>Modeli dhe armimi nga Revit-i i hapur, me serverin MCP të zgjedhur te "Lidhjet".</summary>
-    public void FromRevit(bool withForces) => Shell.CloseThen(async () =>
+    public void FromRevit(bool withForces)
     {
-        string? path = null; var raw = Session.MidasRaw ?? VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
+        if (!_busy && IntoOpen("Revit-i") is { } into) PullRevit(into, withForces);
+    }
+
+    void FromRevitOrLinks() { if (Links.RevitServer() is null) LinksWindow.Show(this); else FromRevit(false); }
+
+    void PullRevit(bool into, bool withForces) => (into ? Shell.CloseThen : (Action<Action>)LeaveThen)(async () =>
+    {
+        string? path = null; var raw = Links.Raw;
         await Run("REVIT", "duke marrë modelin nga Revit-i (mund të zgjasë disa minuta)…", async () =>
         {
             var r = await Links.PullRevit(); path = r.Path; return r.Text;
         });
-        if (path is not null) await OpenCore(path, withForces && File.Exists(Path.Combine(raw, "NODE.json")) ? raw : null);
+        var forces = withForces && File.Exists(Path.Combine(raw, "NODE.json")) ? raw : null;
+        if (path is not null) await (into ? UpdateCore(path, forces) : OpenCore(path, forces));
     });
 
     // ================================================================= Claude
@@ -497,10 +542,7 @@ sealed class MainWindow : Window
             var t = res["content"]?[0]?["text"]?.GetValue<string>() ?? "";
             return $"Claude ({what}): {t.Split('\n')[0]}";
         });
-        if (load && !ReferenceEquals(was, Session.Project) && (Session.RevitJson ?? Session.MidasRaw) is not null) { AddRecent(); FillRecents(); }
-        ShowProject(); Lights(); ComponentWindow.RefreshAll();
+        AfterOpen(load && !ReferenceEquals(was, Session.Project)); ComponentWindow.RefreshAll();
         return res ?? McpProtocol.Text($"GABIM në {what}: {_status.Text}", !ok);
     }
-
-    static void AddRecent() => Recents.Add(Session.RevitJson, Session.MidasRaw, Session.Project?.Info.Object is { Length: > 0 } o ? o : Session.Project?.Info.Name ?? "");
 }

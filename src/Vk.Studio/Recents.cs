@@ -1,13 +1,16 @@
 using System.IO;
 using System.Text.Json;
+using Vk.Core.Sources;
 
 namespace Vk.Studio;
 
-/// <summary>Një projekt i hapur më parë: rrugët e burimeve, emri dhe koha.</summary>
-public sealed record RecentProject(string? Revit, string? Midas, string Name, DateTime At)
+/// <summary>Një projekt i hapur më parë: skedari .vaeku ose rrugët e burimeve, emri dhe koha.</summary>
+public sealed record RecentProject(string? Revit, string? Midas, string Name, DateTime At, string? Doc = null)
 {
-    public bool Exists => (Revit is null || File.Exists(Revit)) && (Midas is null || Directory.Exists(Midas));
-    public string Where => Revit ?? Midas ?? "";
+    public bool Exists => Doc is not null ? File.Exists(Doc) : (Revit is null || File.Exists(Revit)) && (Midas is null || Directory.Exists(Midas));
+    public string Where => Doc ?? Revit ?? Midas ?? "";
+    /// <summary>"Godina.vaeku", ose nga erdhi: "Revit + MIDAS".</summary>
+    public string Source => Doc is not null ? Path.GetFileName(Doc) : Revit is not null && Midas is not null ? "Revit + MIDAS" : Revit is not null ? "Revit" : "MIDAS";
 }
 
 /// <summary>Projektet e fundit (deri në 8), te %APPDATA%\VAEKU\studio.json.</summary>
@@ -21,15 +24,15 @@ public static class Recents
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }
 
-    public static void Add(string? revit, string? midas, string name)
+    public static void Add(RecentProject p)
     {
-        if (revit is null && midas is null) return;
-        bool Same(RecentProject r) => string.Equals(r.Revit, revit, StringComparison.OrdinalIgnoreCase) && string.Equals(r.Midas, midas, StringComparison.OrdinalIgnoreCase);
-        var list = Load().Where(r => !Same(r)).Prepend(new RecentProject(revit, midas, name, DateTime.Now)).Take(8).ToList();
+        if (p.Where.Length == 0) return;
+        static bool Eq(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        var list = Load().Where(r => !(Eq(r.Doc, p.Doc) && (p.Doc is not null || Eq(r.Revit, p.Revit) && Eq(r.Midas, p.Midas)))).Prepend(p).Take(8).ToList();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.Write(FilePath, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VkLog.Write("STUDIO", ex); }
     }

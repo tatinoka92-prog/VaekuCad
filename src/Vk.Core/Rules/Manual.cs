@@ -210,7 +210,7 @@ public sealed class ManualFile
         return JsonSerializer.Deserialize<ManualFile>(File.ReadAllText(path), VkJson.Options) ?? new ManualFile();
     }
 
-    public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, VkJson.Options));
+    public void Save(string path) => Sources.SafeFile.Write(path, JsonSerializer.Serialize(this, VkJson.Options));
 
     /// <summary>Specifikimi i fundit që përputhet (i futuri më vonë fiton).</summary>
     public ManualSpec? For(string revitMark, string grid, string level) =>

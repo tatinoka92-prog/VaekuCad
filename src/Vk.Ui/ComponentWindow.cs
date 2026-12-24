@@ -99,12 +99,13 @@ public sealed class ComponentWindow : Window
     /// Hap (ose sjell përpara) dritaren në skedën e llojit; <paramref name="mark"/> (marka, grupi ose aksi) ose
     /// <paramref name="id"/> (elementi i klikuar në plan) zgjedh rreshtin.
     /// </summary>
-    public static ComponentWindow? Show(string kind, string? mark = null, string? id = null)
+    /// <param name="draft">Ndryshimet e paruajtura të panelit nga ruajtja automatike: rikthehen si të paruajtura.</param>
+    public static ComponentWindow? Show(string kind, string? mark = null, string? id = null, PanelDraft? draft = null)
     {
         if (Session.Project is null) return null;
         if (_one is null || _one._closed)
         {
-            _one = new ComponentWindow { _kind = kind, _pendingMark = mark, _pendingId = id };
+            _one = new ComponentWindow { _kind = kind, _pendingMark = mark, _pendingId = id, _pendingDraft = draft };
             _one.Tabs();
             Host.ShowModeless(_one);   // Loaded → Reload
         }
@@ -114,9 +115,14 @@ public sealed class ComponentWindow : Window
             if (!w.IsVisible) w.Show();
             if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
             w.Activate();
-            w._pendingMark = mark; w._pendingId = id;
-            if (w._kind != kind) w.SwitchKind(kind);
-            else w.Reload(detail: false);
+            void Go()
+            {
+                w._pendingMark = mark; w._pendingId = id; w._pendingDraft = draft;
+                if (w._kind != kind) w.SwitchKind(kind);
+                else w.Reload(detail: false);
+            }
+            // një element tjetër (p.sh. nga plani): ndryshimet e paruajtura pyeten; pa zgjedhje të re paneli mbetet ku është
+            if (w._kind == kind && mark is null && id is null && draft is null) Go(); else w.Ask(Go, null);
         }
         return _one;
     }
@@ -144,7 +150,19 @@ public sealed class ComponentWindow : Window
     internal bool Idle => _running == 0 && _item is not null;
     internal string StatusText => _status.Text;
     internal bool Unsaved => _dirty;
+    internal void Note(string s) => _status.Text = s;
     internal void ShowSegment(string s) => Segment(s);
+
+    PanelDraft? _pendingDraft;
+    /// <summary>Ndryshimet e panelit që nuk janë ruajtur ende, për ruajtjen automatike; null = asnjë.</summary>
+    public static PanelDraft? Draft() =>
+        _one is { _closed: false, _dirty: true, _session: { } s } w ? new PanelDraft(w._kind, s.Ref, w._view?.Title ?? w._item?.Mark ?? "", w.CurrentValues()) : null;
+
+    /// <summary>Ruan panelin e hapur, kur ka ndryshime, dhe vazhdon.</summary>
+    internal static void SaveAll(Action then)
+    {
+        if (_one is { _closed: false, _dirty: true, _session: not null } w) w.Save(null, then); else then();
+    }
 
     Action? _afterClose;
     bool _closeOk, _closing;
@@ -152,7 +170,7 @@ public sealed class ComponentWindow : Window
     /// <summary>Mbyllja me ndryshime të paruajtura: pyet, si kur kalon te një element tjetër.</summary>
     void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_closeOk || !_dirty || _session is null) return;
+        if (_closeOk || !_dirty || _session is null || Host.Ending) return;
         MessageBoxResult r;
         _closing = true;
         try { r = MessageBox.Show(this, $"Ndryshimet e {_view?.Title ?? _item?.Mark} nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
@@ -194,7 +212,11 @@ public sealed class ComponentWindow : Window
 
         Loaded += (_, _) => { Lights(); _lightTimer.Start(); Reload(detail: false); };
         _lightTimer.Tick += (_, _) => Lights();
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { Save(); e.Handled = true; } };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (Shell.FileKey(this, e, _dirty)) return;
+            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { Save(); e.Handled = true; }
+        };
     }
 
     // ================================================================= ndërtimi i pamjes
@@ -542,6 +564,10 @@ public sealed class ComponentWindow : Window
         public bool Codes;
         public string? Message;
         public bool Fresh, Saved;
+        /// <summary>Vlerat e panelit u rikthyen nga ruajtja automatike dhe nuk janë ruajtur ende.</summary>
+        public bool Restored;
+        /// <summary>Pse projekti nuk u ruajt te skedari .vaeku.</summary>
+        public string? DocError;
         public Action? Then;
     }
 
@@ -660,6 +686,8 @@ public sealed class ComponentWindow : Window
         if (Session.Project is null) { _status.Text = $"Asnjë projekt i ngarkuar ({Host.LoadHint})."; return; }
         string kind = _kind;
         string? mark = _pendingMark, id = _pendingId; _pendingMark = _pendingId = null;
+        // modeli ndryshoi nga jashtë (plani, rregullat): ndryshimet e paruajtura të panelit i jepen të njëjtit element te modeli i ri
+        var draft = _pendingDraft ?? (mark is null && id is null ? Draft() : null); _pendingDraft = null;
         string? keepId = _item?.RowKey, keepRef = _session?.Ref;
         var opt = CloneOpt();
         _right.IsEnabled = false;
@@ -680,8 +708,12 @@ public sealed class ComponentWindow : Window
                   ?? items.FirstOrDefault(i => i.Axes.Any(a => a.Equals(mark, StringComparison.OrdinalIgnoreCase)));
             it ??= keepId is null ? null : items.FirstOrDefault(i => i.RowKey == keepId);
             it ??= items.FirstOrDefault();
+            if (draft is not null && RebarEditor.Parse(draft.Ref) is { } q)
+                if ((items.FirstOrDefault(i => i.Ref == draft.Ref) ?? items.FirstOrDefault(i => i.Ids.Contains(q.Id))) is { } was) { it = was; at = draft.Ref; }
+                else { snap.Message = $"Ndryshimi i paruajtur i {draft.Title} nuk u rikthye: elementi nuk është më te modeli."; draft = null; }
             bool same = it is not null && it.RowKey == keepId && keepRef is not null;
             WOpen(snap, it, at ?? (same ? keepRef : null), opt);
+            if (draft is not null && _wSession is not null) { _wSession.Update(draft.Values); WSnapSession(snap); WSheets(snap, opt); snap.Restored = true; }
             return snap;
         });
     }
@@ -844,7 +876,7 @@ public sealed class ComponentWindow : Window
             _view = s.View;
             _values = s.Values;
             _autoOf = s.Auto;
-            if (s.Fresh || s.Saved) _dirty = false;
+            if (s.Fresh || s.Saved) _dirty = s.Restored;
             ShowPanel(s.Fresh || s.Saved);
             _right.IsEnabled = true;
         }
@@ -873,7 +905,8 @@ public sealed class ComponentWindow : Window
         if (s.Items is not null || s.Fresh || s.Saved) FillList();
         Footer();
         if (s.Saved)
-            _status.Text = s.Message ?? (Session.ManualPath is null ? "U ruajt në projekt (demo: pa skedar)." + Next : "U ruajt te vk_manual.json." + Next);
+            _status.Text = s.Message ?? (s.DocError is { } de ? $"U ruajt në projekt, por jo te skedari: {de}" : $"U ruajt {Session.SavedTo("vk_manual.json")}.{Next}");
+        if (s.Restored) _status.Text = $"U rikthyen ndryshimet e paruajtura të {_view?.Title ?? _item?.Mark}: shikoji dhe shtyp \"Ruaj ndryshimet\".";
         if (_pendingView is { } pv && s.HasSession) { _pendingView = null; pv.TrySetResult(_view); }
     }
 
@@ -1330,14 +1363,20 @@ public sealed class ComponentWindow : Window
     {
         if (_session is null || _item is null) { then?.Invoke(); return; }
         var vals = values ?? CurrentValues();
-        string rf = _session.Ref;
+        string rf = _session.Ref, title = _view?.Title ?? _item.Mark;
         var it = _item;
         var opt = CloneOpt();
         _status.Text = "duke ruajtur…";
         Post(Lvl.Open, "duke ruajtur…", () =>
         {
-            if (_wSession is null || _wSession.Ref != rf) return null;
             var snap = new Snap { Saved = true, Then = then };
+            lock (Session.Gate)
+            {
+                // projekti u ringarkua ndërkohë: vlerat i jepen të njëjtit element te modeli i ri
+                if (Session.Project is not null && !ReferenceEquals(Session.Project, _wLive)) { WBase(false, snap); _wSession = null; }
+                if (_wSession?.Ref != rf && _wBase is not null) _wSession = RebarEditor.Open(_wBase, Session.Rules, rf, type: _wKind != Components.Columns);
+            }
+            if (_wSession is null) { snap.Message = $"Ndryshimet e {title} nuk u ruajtën: elementi nuk është më te modeli."; return snap; }
             if (!Same(vals, _wSession.Values)) _wSession.Update(vals);
             lock (Session.Gate)
             {
@@ -1358,6 +1397,7 @@ public sealed class ComponentWindow : Window
                 _wBase = RebarEditor.Clone(live, chosen: true);
                 _wCodes = null;
             }
+            snap.DocError = Host.SaveDoc?.Invoke();
             snap.Items = Components.List(_wBase, Session.Rules, _wKind, snap.Checks);
             var item = snap.Items.FirstOrDefault(i => i.RowKey == it.RowKey) ?? snap.Items.FirstOrDefault(i => i.Ids.Contains(it.ElementId)) ?? snap.Items.FirstOrDefault(i => i.Mark == it.Mark) ?? it;
             _wItem = item;
@@ -1378,7 +1418,7 @@ public sealed class ComponentWindow : Window
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Eksporto tabelën", Filter = ExcelOut.Filter + "|Vetëm lista e elementeve (*.csv)|*.csv", FileName = ExcelOut.FileName(_kind), AddExtension = true,
-            InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            InitialDirectory = Session.OutFolder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dlg.ShowDialog(this) != true) return;
         if (Path.GetExtension(dlg.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase))

@@ -25,6 +25,18 @@ static class Session
     /// <summary>Të dhënat e projektit për tabelën e fletës (vk_projekti.json), të zbatuara te <see cref="Project"/>.</summary>
     public static ProjectFile Info = new();
     public static string? RevitJson, MidasRaw, Folder;
+    /// <summary>Skedari i projektit (.vaeku) te Vaeku Studio; null = i hapur drejt nga burimi, ose ende pa skedar.</summary>
+    public static string? DocFile;
+    /// <summary><see cref="Folder"/> është dosja e punës e programit (jo e përdoruesit): ndryshimet dalin në disk me Skedari → Ruaj.</summary>
+    public static bool Working;
+    /// <summary>Dosja ku përdoruesi pret skedarët që nxjerr programi: pranë .vaeku-t ose pranë burimit; null = projekti s'ka ende vend.</summary>
+    public static string? OutFolder => DocFile is { } f ? Path.GetDirectoryName(f) : Working ? null : Folder;
+    /// <summary>Nga erdhi modeli, për dritat MIDAS dhe Revit; te dosja e punës rruga nuk i thotë gjë përdoruesit.</summary>
+    public static string MidasTip => MidasRaw is null ? "Pa të dhëna nga MIDAS" : Working ? "Tabelat e MIDAS-it janë brenda projektit" : MidasRaw;
+    public static string RevitTip => RevitJson is null ? "Pa vk_cad.json nga Revit" : Working ? "Modeli i Revit-it është brenda projektit" : RevitJson;
+    /// <summary>Ku shkoi një ruajtje e dritareve, për mesazhin: "te vk_manual.json", "te Godina.vaeku" …</summary>
+    public static string SavedTo(string side) =>
+        DocFile is { } f ? $"te {Path.GetFileName(f)}" : Working ? "në projekt (ende pa skedar: Skedari → Ruaj)" : Folder is null ? "në projekt (demo: pa skedar)" : "te " + side;
     public static Urim Rules = Urim.Default;
     public static ManualFile Manual = new();
     public static SheetOptions SheetOpt = new();
@@ -56,19 +68,52 @@ static class Session
     public static string? InfoPath => Folder is null ? null : Path.Combine(Folder, ProjectFile.FileName);
     public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
 
-    /// <summary>Ngarkon projektin nga Revit (vk_cad.json) dhe/ose MIDAS (dosja raw) dhe e përgatit.</summary>
-    public static void Open(string? revitJson, string? midasRaw)
+    /// <summary>
+    /// Ngarkon projektin nga Revit (vk_cad.json) dhe/ose MIDAS (dosja raw) dhe e përgatit. Ndryshimet lexohen pranë burimit, ose te
+    /// <paramref name="work"/> (dosja e punës e Vaeku Studio) kur projekti vjen nga skedari <paramref name="doc"/>. Kur hapja dështon,
+    /// projekti i mëparshëm mbetet i hapur siç ishte.
+    /// </summary>
+    public static void Open(string? revitJson, string? midasRaw, string? work = null, string? doc = null) => Whole(() =>
+    {
+        var log = new List<string>();
+        Project = Pipeline.Load(revitJson, midasRaw, log);
+        Log.AddRange(log);
+        _loaded = log.Where(l => l.StartsWith(Pipeline.Warn)).Except(Pipeline.ModelWarnings(Source!, new Vk.Core.Rules.Urim())).ToList();
+        RevitJson = revitJson; MidasRaw = midasRaw;
+        Folder = work ?? (revitJson is not null ? Path.GetDirectoryName(revitJson) : midasRaw); Working = work is not null; DocFile = doc;
+    });
+
+    /// <summary>Hapja si një e tërë: burimi, pastaj ndryshimet dhe armimi; një gabim e kthen sesionin te projekti i mëparshëm.</summary>
+    static void Whole(Action load)
     {
         lock (Gate)
         {
-            var log = new List<string>();
-            Project = Pipeline.Load(revitJson, midasRaw, log);
-            Log.AddRange(log);
-            _loaded = log.Where(l => l.StartsWith(Pipeline.Warn)).Except(Pipeline.ModelWarnings(Source!, new Vk.Core.Rules.Urim())).ToList();
-            RevitJson = revitJson; MidasRaw = midasRaw;
-            Folder = revitJson is not null ? Path.GetDirectoryName(revitJson) : midasRaw;
-            Prepare();
+            var was = (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings);
+            try { load(); Read(); }
+            catch
+            {
+                (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings) = was;
+                throw;
+            }
         }
+        RulesChanged?.Invoke();
+    }
+
+    /// <summary>Mbyll projektin: programi mbetet pa projekt, si në nisje.</summary>
+    public static void Close()
+    {
+        lock (Gate)
+        {
+            _project = Source = null; RevitJson = MidasRaw = Folder = DocFile = null; Working = false; _loaded = new();
+            Rules = Urim.Default; Manual = new(); SheetOpt = new(); Plan = new(); Info = new(); Checks = new(); Warnings = Array.Empty<string>(); Log.Clear();
+        }
+        RulesChanged?.Invoke();
+    }
+
+    /// <summary>Projekti i hapur drejt nga burimi (ose demo) kaloi te një skedar .vaeku: ndryshimet e tjera shkojnë te dosja e punës.</summary>
+    public static void MoveTo(string work, string? revitJson, string? midasRaw, string doc)
+    {
+        lock (Gate) { Folder = work; Working = true; RevitJson = revitJson; MidasRaw = midasRaw; DocFile = doc; }
     }
 
     /// <summary>Projektet demo (<see cref="Demos"/>): pa dosje, asgjë nuk ruhet.</summary>
@@ -86,37 +131,35 @@ static class Session
         ("demoShkalle", "Shkallë: të gjitha llojet"),
     };
 
-    public static void OpenDemo(string kind = "Demo")
+    public static void OpenDemo(string kind = "Demo", string? work = null, string? doc = null) => Whole(() =>
     {
-        lock (Gate)
-        {
-            Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(),
-                                     "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoTraThemeli" => Demo.GroundBeams(), "demoShkalle" => Demo.StairTypes(), _ => Demo.Build() };
-            RevitJson = MidasRaw = null; Folder = null; _loaded = new();
-            Prepare();
-        }
-    }
+        Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(),
+                                 "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoTraThemeli" => Demo.GroundBeams(), "demoShkalle" => Demo.StairTypes(), _ => Demo.Build() };
+        RevitJson = MidasRaw = null; Folder = work; Working = work is not null; DocFile = doc; _loaded = new();
+    });
 
     /// <summary>Pas ngarkimit: rregullat, hekuri me dorë, formatet; armimi dhe kontrolli.</summary>
     public static void Prepare()
     {
-        lock (Gate)
-        {
-            int from = Log.Count;
-            Rules = RuleStore.Load(StudioRulesPath, RulesPath);
-            Manual = ManualFile.Load(ManualPath);
-            SheetOpt = LoadSheetOpt();
-            if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
-            Plan = LoadPlan();
-            Info = LoadInfo();
-            _project = PlanSession.Geometry(Source!, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
-            Info.Apply(_project.Info, Source!.Info);
-            Pipeline.Detail(_project, Rules, Log, Manual);
-            Checks = Pipeline.Check(Project!, Rules, Log);
-            _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).Distinct().ToList();     // edhe skedarët e prishur
-            Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
-        }
+        lock (Gate) Read();
         RulesChanged?.Invoke();
+    }
+
+    static void Read()
+    {
+        int from = Log.Count;
+        Rules = RuleStore.Load(StudioRulesPath, RulesPath);
+        Manual = LoadSide(ManualPath, ManualFile.Load, "hekurin me dorë");
+        SheetOpt = LoadSheetOpt();
+        if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
+        Plan = LoadSide(PlanPath, PlanFile.Load, "ndryshimet e planit");
+        Info = LoadSide(InfoPath, ProjectFile.Load, "të dhënat e projektit");
+        _project = PlanSession.Geometry(Source!, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
+        Info.Apply(_project.Info, Source!.Info);
+        Pipeline.Detail(_project, Rules, Log, Manual);
+        Checks = Pipeline.Check(Project!, Rules, Log);
+        _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).Distinct().ToList();     // edhe skedarët e prishur
+        Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
     }
 
     /// <summary>
@@ -147,16 +190,16 @@ static class Session
         RulesChanged?.Invoke();
     }
 
-    /// <summary>Ndryshimet e planit nga skedari. Një skedar i prishur ruhet mënjanë (nuk mbishkruhet) dhe projekti hapet pa to.</summary>
-    static PlanFile LoadPlan()
+    /// <summary>Një skedar ndryshimesh. I prishuri ruhet mënjanë (nuk mbishkruhet) dhe projekti hapet pa të, me vërejtje.</summary>
+    static T LoadSide<T>(string? path, Func<string?, T> load, string what) where T : new()
     {
-        try { return PlanFile.Load(PlanPath); }
+        try { return load(path); }
         catch (Exception ex) when (ex is JsonException or IOException)
         {
-            string keep = PlanPath + ".prishur";
-            try { File.Copy(PlanPath!, keep, true); } catch (IOException) { }
-            Log.Add($"KUJDES: {PlanFile.FileName} nuk u lexua ({ex.Message}); kopja te {keep}. Projekti u hap pa ndryshimet e planit.");
-            return new PlanFile();
+            string keep = path + ".prishur";
+            try { File.Copy(path!, keep, true); } catch (IOException) { }
+            Log.Add($"KUJDES: {Path.GetFileName(path)} nuk u lexua ({ex.Message}); kopja te {keep}. Projekti u hap pa {what}.");
+            return new T();
         }
     }
 
@@ -188,19 +231,6 @@ static class Session
         RulesChanged?.Invoke();
     }
 
-    /// <summary>Të dhënat e projektit nga skedari; një skedar i prishur ruhet mënjanë dhe projekti hapet me ato të modelit.</summary>
-    static ProjectFile LoadInfo()
-    {
-        try { return ProjectFile.Load(InfoPath); }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            string keep = InfoPath + ".prishur";
-            try { File.Copy(InfoPath!, keep, true); } catch (IOException) { }
-            Log.Add($"KUJDES: {ProjectFile.FileName} nuk u lexua ({ex.Message}); kopja te {keep}.");
-            return new ProjectFile();
-        }
-    }
-
     /// <summary>Ruan të dhënat e projektit dhe i shkruan te fletët (armimi nuk preket).</summary>
     public static void SaveInfo(ProjectFile info)
     {
@@ -224,7 +254,7 @@ static class Session
 
     public static void SaveSheetOpt()
     {
-        if (SheetOptPath is { } path) File.WriteAllText(path, JsonSerializer.Serialize(SheetOpt, VkJson.Options));
+        if (SheetOptPath is { } path) SafeFile.Write(path, JsonSerializer.Serialize(SheetOpt, VkJson.Options));
     }
 
     /// <summary>Paketat e fletëve të llojit (vetëm <paramref name="only"/>, ose të gjitha), gati për AutoCAD, DWG, DXF ose PDF.</summary>

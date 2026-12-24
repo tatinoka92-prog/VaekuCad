@@ -46,6 +46,9 @@ public sealed class PlanSession
     string Stamp() => JsonSerializer.Serialize(File, VkJson.Options) + JsonSerializer.Serialize(Notes, VkJson.Options);
     public void Saved() => _saved = Stamp();
 
+    /// <summary>Kthen ndryshime të paruajtura (rikuperimi): mbeten të paruajtura dhe zbrapsen me një hap.</summary>
+    public void Restore(PlanFile file, PlanNotes notes) { Push(); _redo.Clear(); _merge = null; File = file.Clone(); Notes = notes.Clone(); Rebuild(); }
+
     /// <summary>Rregulla ose hekur me dorë të ri nga dritaret e tjera: plani rillogaritet, ndryshimet dhe zbrapsja mbeten.</summary>
     public void Use(Urim rules, ManualFile manual) { Rules = rules; _manual = manual; Rebuild(); }
 

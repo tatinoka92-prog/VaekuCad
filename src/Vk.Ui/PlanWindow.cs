@@ -92,9 +92,25 @@ public sealed partial class PlanWindow : Window
         w.Close();
     }
 
+    /// <summary>Ndryshimet e planit që nuk janë ruajtur ende, për ruajtjen automatike; null = asnjë.</summary>
+    public static PlanDraft? Draft() => _one is { _closed: false } w && w._s.Dirty ? new PlanDraft(w._s.File.Clone(), w._s.Notes.Clone()) : null;
+
+    /// <summary>Hap planin me ndryshimet e paruajtura nga ruajtja automatike (mbeten të paruajtura; Ctrl+Z i heq).</summary>
+    public static void Restore(PlanDraft d)
+    {
+        if (Show() is not { } w) return;
+        w._s.Restore(d.File, d.Notes); w._ed.Refresh(true);
+        w.GeometryChanged(); w.SaveState();
+        w.Say("U rikthyen ndryshimet e paruajtura të planit: shikoji dhe shtyp \"Ruaj ndryshimet\".");
+    }
+
+    /// <summary>Ruan planin e hapur, kur ka ndryshime, dhe vazhdon.</summary>
+    internal static void SaveAll(Action then) { if (_one is { _closed: false } w && w._s.Dirty) w.SaveThen(then); else then(); }
+
     internal static PlanWindow? Current => _one is { _closed: false } w ? w : null;
     internal bool Idle => _jobs == 0 && !_checking && !_recheck.IsEnabled;
     internal string StatusText => _status.Text;
+    internal void Note(string s) => Say(s);
     internal PlanEditor Editor => _ed;
     internal PlanSession Plan => _s;
     internal void ShowSegment(string s) => Segment(s);
@@ -146,7 +162,7 @@ public sealed partial class PlanWindow : Window
 
     void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_closeOk || !_s.Dirty) return;
+        if (_closeOk || !_s.Dirty || Host.Ending) return;
         MessageBoxResult r; _asking = true;
         try { r = MessageBox.Show(this, $"Ndryshimet e planit ({_s.File.Ops.Count} gjithsej) nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
         finally { _asking = false; }
@@ -354,10 +370,11 @@ public sealed partial class PlanWindow : Window
             _own = true;
             try { Session.ApplyPlan(file, notes, man, _built); } finally { _own = false; }
             _s.Saved();
+            var failed = Host.SaveDoc is { } doc ? await Task.Run(doc) : null;
             ComponentWindow.RefreshAll();
             FillLeft(); RefreshRight();
-            Say(Session.PlanPath is { } pp ? $"U ruajt: {file.Ops.Count} ndryshime te {Path.GetFileName(pp)}. Kolonat, muret dhe fletët e marrin modelin e ri."
-                                           : $"U ruajt në këtë sesion ({file.Ops.Count} ndryshime; demo: pa skedar).");
+            Say(failed is not null ? $"U ruajtën {file.Ops.Count} ndryshime në projekt, por jo te skedari: {failed}"
+                : $"U ruajt {Session.SavedTo(PlanFile.FileName)}: {file.Ops.Count} ndryshime. Kolonat, muret dhe fletët e marrin modelin e ri.");
             IsEnabled = true;
             then?.Invoke();
         }
@@ -374,6 +391,7 @@ public sealed partial class PlanWindow : Window
         void Did() => e.Handled = true;
         Guard("TASTI", () =>
         {
+            if (Shell.FileKey(this, e, _s.Dirty)) return;
             if (ctrl && k == Key.S) { SaveThen(null); Did(); return; }
             if (ctrl && k == Key.F) { _search.Focus(); _search.SelectAll(); Did(); return; }
             switch (k)
@@ -653,7 +671,7 @@ public sealed partial class PlanWindow : Window
     void ChangesOut()
     {
         if (_s.File.Ops.Count == 0) { Say("Nuk ka ndryshime në plan."); return; }
-        var d = new Microsoft.Win32.SaveFileDialog { Title = "Lista e ndryshimeve", Filter = "CSV (*.csv)|*.csv", FileName = "VAEKU_ndryshimet_plani.csv", InitialDirectory = Session.Folder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
+        var d = new Microsoft.Win32.SaveFileDialog { Title = "Lista e ndryshimeve", Filter = "CSV (*.csv)|*.csv", FileName = "VAEKU_ndryshimet_plani.csv", InitialDirectory = Session.OutFolder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
         if (d.ShowDialog(this) != true) return;
         File.WriteAllText(d.FileName, PlanReport.Csv(_s), new System.Text.UTF8Encoding(true));
         Say($"U ruajt lista me {_s.File.Ops.Count} ndryshime: {d.FileName}");

@@ -22,12 +22,17 @@ public static class StudioCatalog
         "Every call acts on the program the user has open in front of them, so they see the result live. " +
         "Typical flow: status (start if it is closed) → load_midas / load_revit / load_files / load_demo → check → list_elements → " +
         "sheet_image to look at a sheet → edit_rebar, edit_plan, set_rules or set_sheet to change things → check again → export or export_excel. " +
+        "A project is one .vaeku file (model and all changes): save_project writes it, load_files opens it. A project that already has a file is saved to it after every applied change. " +
         "Always try a change first (apply=false) and apply it when the user agreed. Export PDF only when the user explicitly asks for PDF. " +
         "Call every column, wall and beam by its mark. Answer the user in Albanian; results and messages are in Albanian. Lengths: cm in edit_plan, mm of paper in move_block.";
 
     static readonly string Kinds = "columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools or plan";
     static JsonObject Obj(params (string Name, string Type, string Desc)[] props) => McpCatalog.Obj(props);
     static JsonObject Need(string[] required, params (string Name, string Type, string Desc)[] props) => McpCatalog.Obj(props, required);
+
+    // para listës: fushat statike merren me radhë
+    static readonly (string, string, string) Update = ("update", "boolean", "Put the new model into the open .vaeku project and keep its plan changes, manual rebar, rules and sheets (default false = a new project)."),
+        Discard = ("discard", "boolean", "Drop the changes of the open project that are not saved in its file. Only when the user says so (default false = refuse).");
 
     public static readonly IReadOnlyList<Tool> Tools = new[]
     {
@@ -38,15 +43,18 @@ public static class StudioCatalog
         new Tool("load_midas",
             "Load the structural model from the MIDAS Gen NX that is open and connected to its API. The key is the one saved in the " +
             "\"Lidhjet\" window (never returned). Replaces the open project; it is designed and checked at once.",
-            Obj(("raw_folder", "string", "Load this folder of MIDAS tables from disk instead of asking MIDAS (optional)."))),
+            Obj(("raw_folder", "string", "Load this folder of MIDAS tables from disk instead of asking MIDAS (optional)."), Update, Discard)),
         new Tool("load_revit",
             "Export the model and its rebar from the open Revit (through the user's own Revit MCP server, chosen in the \"Lidhjet\" window) " +
             "to vk_cad.json and load it. with_midas=true also takes the forces from the MIDAS tables downloaded before.",
-            Obj(("with_midas", "boolean", "Geometry from Revit, forces from the MIDAS tables already on disk (default false)."))),
-        new Tool("load_files", "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
-            Obj(("revit_json", "string", "Full path of vk_cad.json."), ("midas_raw", "string", "Full path of the MIDAS raw folder."))),
+            Obj(("with_midas", "boolean", "Geometry from Revit, forces from the MIDAS tables already on disk (default false)."), Update, Discard)),
+        new Tool("load_files", "Open a saved project (.vaeku), or load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
+            Obj(("project_file", "string", "Full path of the .vaeku project; the other two are then not used."), ("revit_json", "string", "Full path of vk_cad.json."),
+                ("midas_raw", "string", "Full path of the MIDAS raw folder."), Update, Discard)),
         new Tool("load_demo", "Load a built-in demo project. Without kind: returns the list of demos.",
-            Obj(("kind", "string", "Demo key from the list, e.g. Demo, demoPlane, demoMure."))),
+            Obj(("kind", "string", "Demo key from the list, e.g. Demo, demoPlane, demoMure."), Discard)),
+        new Tool("save_project", "Save the open project (model, plan changes, manual rebar, rules, sheets) to one .vaeku file. Without path: to the file it was opened from.",
+            Obj(("path", "string", "Full path of the .vaeku file; needed the first time."), ("overwrite", "boolean", "Replace another existing file (default false)."))),
         new Tool("check",
             "Reinforcement check of the loaded project (pass / fail / no rebar and what is missing), with the failing EC2/EC8 lines.",
             Obj(("category", "string", "column, beam, wall, slab, foundation or all (default all)."),

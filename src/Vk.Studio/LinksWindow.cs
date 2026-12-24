@@ -159,7 +159,7 @@ sealed class LinksWindow : Window
             _server.ItemsSource = _servers.Select(e => e.ToString()).ToList();
             _server.SelectedIndex = Links.RevitServer() is { } cur ? _servers.FindIndex(e => e.Name == cur.Name && e.Command == cur.Command) : -1;
             _server.IsEnabled = _servers.Count > 0;
-            var raw = Session.MidasRaw ?? set.MidasRaw ?? VkSettings.DefaultRaw;
+            var raw = Links.Raw;
             bool has = File.Exists(Path.Combine(raw, "NODE.json"));
             _forces.IsEnabled = has; if (!has) _forces.IsChecked = false;
             _forces.ToolTip = has ? raw : "Ende asnjë tabelë: merr më parë modelin nga MIDAS-i.";
@@ -174,9 +174,9 @@ sealed class LinksWindow : Window
         var key = MidasKey();
         _midas.Set(Session.MidasRaw is not null ? Ui.Green : key.Length > 0 ? Ui.Orange : Ui.Grey,
             (key.Length > 0 ? $"Çelësi: {key}." : "Pa çelës. Te MIDAS-i i hapur: Apps → API Settings → Connect, kopjo MAPI-Key dhe ngjite këtu.") +
-            (Session.MidasRaw is { } r ? $"\nProjekti i hapur ka të dhënat nga {r}." : ""));
+            (Session.MidasRaw is { } r ? Session.Working ? "\nProjekti i hapur i ka brenda tabelat e MIDAS-it." : $"\nProjekti i hapur ka të dhënat nga {r}." : ""));
         _revit.Set(Session.RevitJson is not null ? Ui.Green : _servers.Count > 0 && _server.SelectedIndex >= 0 ? Ui.Orange : Ui.Grey,
-            Session.RevitJson is { } j ? $"Projekti i hapur erdhi nga {j}." : _servers.Count == 0 ? Links.NoRevit
+            Session.RevitJson is { } j ? Session.Working ? "Projekti i hapur e ka brenda modelin e Revit-it." : $"Projekti i hapur erdhi nga {j}." : _servers.Count == 0 ? Links.NoRevit
             : _server.SelectedIndex < 0 ? "Zgjidh serverin e Revit-it." : "Përdor serverin që ke te Claude. Revit-i duhet i hapur me modelin, dhe moduli vk_cadexport te skriptet\\moduli.");
         var on = ClaudeBridge.Presence.Clients(DateTime.UtcNow);
         Ai(_claude, Links.Client.Claude, on.Where(c => !c.Contains("ChatGPT")).ToList(), "Claude Desktop");
