@@ -45,7 +45,7 @@ public static class McpBridge
     {
         VkLog.Write("MCP", null, "thirrje " + name);
         Presence.Called(name, DateTime.UtcNow);
-        if (name == "read_log") return ReadLog(args);
+        if (name == "read_log") return ProjectTools.ReadLog(args);
         if (_ui is null) return McpProtocol.Text("Ura nuk është nisur.", true);
         var r = _ui.Invoke(() => { lock (Session.Gate) return Execute(name, args); }, DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromMinutes(30));
         return r ?? McpProtocol.Text("AutoCAD-i nuk u përgjigj (i zënë?). Provo sërish.", true);
@@ -70,7 +70,7 @@ public static class McpBridge
                 "load_midas" => LoadMidas(a),
                 "load_demo" => LoadDemo(a),
                 "load_files" => LoadFiles(a),
-                "check" => Check(a),
+                "check" => ProjectTools.Check(a),
                 "self_test" => McpProtocol.Text(Vk.Core.Checks.SelfTest.Report(Session.Project ?? Demo.Build(), Session.Rules, Commands.Version).Text),
                 "draw_columns" => DrawColumns(a),
                 "draw_walls" => DrawWalls(a),
@@ -86,14 +86,14 @@ public static class McpBridge
                 "draw_pack" => DrawPack(a),
                 "list_sheets" => McpProtocol.Text(SheetList()),
                 "sheet_image" => SheetImage(doc, a),
-                "set_column_rebar" => SetColumnRebar(a),
-                "edit_rebar" => EditRebar(a),
-                "set_sheet" => SetSheet(a),
+                "set_column_rebar" => ProjectTools.SetColumnRebar(a, "Thirr draw_columns për t'i rivizatuar fletët."),
+                "edit_rebar" => ProjectTools.EditRebar(a, LiveEdit.CommitFromMcp),
+                "set_sheet" => Refreshed(ProjectTools.SetSheet(a, "Rivizato fletët (draw_columns / draw_walls).")),
                 "open_window" => OpenWindow(a),
-                "move_block" => MoveBlock(a),
-                "get_rules" => McpProtocol.Text(JsonSerializer.Serialize(Session.Rules, VkJson.Options)),
-                "set_rules" => SetRules(a),
-                "set_project" => SetProject(a),
+                "move_block" => Refreshed(ProjectTools.MoveBlock(a)),
+                "get_rules" => ProjectTools.GetRules(a),
+                "set_rules" => ProjectTools.SetRules(a),
+                "set_project" => ProjectTools.SetProject(a),
                 "draw_index" => McpProtocol.Text(Commands.SheetIndexCore(McpProtocol.Bool(a, "layouts", false)) + TakeLog()),
                 "run_command" => RunCommand(doc, a),
                 _ => McpProtocol.Text("Mjet i panjohur: " + name, true),
@@ -108,15 +108,11 @@ public static class McpBridge
         }
     }
 
-    static string TakeLog()
-    {
-        var t = string.Join("\n", Session.Log.Select(l => "  " + l));
-        Session.Log.Clear();
-        return t.Length == 0 ? "" : "\nMesazhet:\n" + t;
-    }
-
-    static JsonObject NeedProject() =>
-        McpProtocol.Text("Asnjë projekt i ngarkuar – thirr load_midas, load_demo ose load_files.", true);
+    static string TakeLog() => ProjectTools.TakeLog();
+    static JsonObject NeedProject() => ProjectTools.NeedProject();
+    static HashSet<string>? Marks(JsonObject a) => ProjectTools.Marks(a);
+    /// <summary>Dritarja e hapur e armimit merr ndryshimin.</summary>
+    static JsonObject Refreshed(JsonObject r) { ComponentWindow.RefreshAll(); return r; }
 
     static JsonObject StatusInfo(Document doc)
     {
@@ -149,16 +145,8 @@ public static class McpBridge
         string got = "";
         if (McpProtocol.Bool(a, "pull", true))
         {
-            var tried = new List<string>();
-            string? env = VkSettings.FindKey(set.MidasEnv, tried);
-            if (env is null)
-                return McpProtocol.Text("Nuk e gjeta çelësin e MIDAS-it (rresht MAPI_KEY=…)" +
-                    (tried.Count > 0 ? " te: " + string.Join("; ", tried) : " (asnjë midas_api_tools\\.env ose keys.txt)") +
-                    ". Jep një herë VKMIDAS në AutoCAD që ta zgjedhësh; pastaj mbahet mend.", true);
-            if (env.Length == 0) env = null;
-            else if (!string.Equals(env, set.MidasEnv, StringComparison.OrdinalIgnoreCase)) { set.MidasEnv = env; set.Save(); }
             List<string> tables;
-            try { tables = Task.Run(() => MidasSource.PullAsync(raw, env)).GetAwaiter().GetResult(); }
+            try { tables = Task.Run(() => MidasLink.PullAsync(raw)).GetAwaiter().GetResult(); }
             catch (System.Exception ex)
             {
                 return McpProtocol.Text("GABIM MIDAS: " + ex.GetBaseException().Message +
@@ -223,47 +211,6 @@ public static class McpBridge
         return AfterLoad("U ngarkua projekti nga " + string.Join(" + ", new[] { revit, midas }.Where(x => x is not null)));
     }
 
-    static readonly Dictionary<string, Cat> Cats = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["column"] = Cat.Column, ["beam"] = Cat.Beam, ["wall"] = Cat.Wall, ["slab"] = Cat.Slab, ["foundation"] = Cat.Foundation,
-        ["kolona"] = Cat.Column, ["trare"] = Cat.Beam, ["mure"] = Cat.Wall, ["soleta"] = Cat.Slab, ["themele"] = Cat.Foundation,
-    };
-
-    static JsonObject Check(JsonObject a)
-    {
-        if (Session.Project is null) return NeedProject();
-        Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
-        IEnumerable<ElementCheck> list = Session.Checks;
-        var cat = McpProtocol.Str(a, "category");
-        if (cat is not null && !cat.Equals("all", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!Cats.TryGetValue(cat, out var c)) return McpProtocol.Text($"Kategori e panjohur: {cat}.", true);
-            list = list.Where(x => x.Cat == c);
-        }
-        if (McpProtocol.Str(a, "where") is { } w)
-            list = list.Where(x => x.Mark.Equals(w, StringComparison.OrdinalIgnoreCase) || x.Where.Equals(w, StringComparison.OrdinalIgnoreCase));
-        var all = list.ToList();
-        bool onlyFail = McpProtocol.Bool(a, "only_failing", true), details = McpProtocol.Bool(a, "details", false);
-        var sb = new StringBuilder();
-        sb.AppendLine($"{all.Count(x => x.Status == Status.Ok)} kalojnë, {all.Count(x => x.Status == Status.Fail)} nuk kalojnë, " +
-                      $"{all.Count(x => x.Status == Status.NoRebar)} pa armim (nga {all.Count}).");
-        int n = 0;
-        foreach (var c in all.Where(x => !onlyFail || x.Status != Status.Ok))
-        {
-            if (++n > 200 || sb.Length > 60000) { sb.AppendLine("… (më shumë: përdor category/where)"); break; }
-            sb.AppendLine($"[{c.Verdict}] {c.CatName} {c.Mark} {c.Where} {c.Level} {c.Section}: {c.Provided} → {c.Need}");
-            foreach (var l in c.Lines.Where(l => details || !l.Ok))
-                sb.AppendLine($"    {(l.Ok ? "✓" : "✗")} {l.Full}{(l.Ok || l.Fix.Length == 0 ? "" : " → " + l.Fix)}");
-        }
-        if (Session.Folder is not null)
-        {
-            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.txt"), Checker.Report(Session.Checks));
-            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.csv"), Checker.Csv(Session.Checks), new UTF8Encoding(true));
-            sb.AppendLine($"Raporti: {Path.Combine(Session.Folder, "kontrolli.txt")}");
-        }
-        return McpProtocol.Text(sb.ToString() + TakeLog());
-    }
-
     static JsonObject DrawColumns(JsonObject a)
     {
         if (Session.Project is null) return NeedProject();
@@ -306,47 +253,11 @@ public static class McpBridge
     static HashSet<string>? TypicalMarks(JsonObject a, SheetKind kind) =>
         (McpProtocol.Str(a, "marks") ?? "").Trim().ToLowerInvariant() is "typical" or "tipikë" or "tipike" ? Typical.Marks(kind, Session.Project!, Session.Rules) : null;
 
-    /// <summary>"K1, K3" → {K1, K3}; bosh = null (të gjitha).</summary>
-    static HashSet<string>? Marks(JsonObject a)
-    {
-        var s = (McpProtocol.Str(a, "marks") ?? "").Trim();
-        if (s.Length == 0 || s == "*") return null;
-        var h = s.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return h.Count == 0 ? null : h;
-    }
-
-    static JsonObject SetSheet(JsonObject a)
-    {
-        string mark = McpProtocol.Str(a, "mark") ?? "";
-        int? view = a["view_scale"] is null ? null : McpProtocol.Int(a, "view_scale", 0);
-        int? sec = a["section_scale"] is null ? null : McpProtocol.Int(a, "section_scale", 0);
-        int? det = a["detail_scale"] is null ? null : McpProtocol.Int(a, "detail_scale", 0);
-        var err = Session.SheetOpt.Set(mark, McpProtocol.Str(a, "format"), view, sec, det);
-        if (err is not null) return McpProtocol.Text(err, true);
-        Commands.SaveSheetOpt();
-        ComponentWindow.RefreshAll();
-        return McpProtocol.Text("U ruajt. Zgjedhjet me dorë:\n" + Commands.SheetOptText() + "\nRivizato fletët (draw_columns / draw_walls).");
-    }
-
-    static string KindOf(string? k) => (k ?? "").Trim().ToLowerInvariant() switch
-    {
-        "walls" or "wall" or "muret" or "mur" or "k-m" => Components.Walls,
-        "beams" or "beam" or "traret" or "trarët" or "tra" or "k-b" => Components.Beams,
-        "core" or "cores" or "kafazi" => Components.Cores,
-        "basement" or "bazamenti" => Components.BasementWalls,
-        "slabs" or "slab" or "soletat" or "k-s" or "k-st" => Components.Slabs,
-        "foundations" or "foundation" or "raft" or "themeli" or "k-th" => Components.Foundations,
-        "stairs" or "stair" or "shkallet" or "shkallët" or "k-sh" => Components.Stairs,
-        "ramp" or "ramps" or "rampa" or "k-ra" => Components.Ramps,
-        "pool" or "pools" or "pishina" or "k-pi" => Components.Pools,
-        _ => Components.Columns,
-    };
-
     /// <summary>Hap dritaren e komponentëve në AutoCAD (Urimi e sheh dhe e kontrollon), me listën e elementeve.</summary>
     static JsonObject OpenWindow(JsonObject a)
     {
         if (Session.Project is null) return NeedProject();
-        string kind = KindOf(McpProtocol.Str(a, "kind"));
+        string kind = StudioCatalog.Component(McpProtocol.Str(a, "kind")) is { } k0 && k0 != Components.Plan ? k0 : Components.Columns;
         var w = ComponentWindow.Show(kind, McpProtocol.Str(a, "mark"));
         if (w is null) return McpProtocol.Text("Dritarja nuk u hap.", true);
         var items = Components.List(Session.Project, Session.Rules, kind, Session.Checks);
@@ -354,59 +265,6 @@ public static class McpBridge
                                    "Asgjë nuk vizatohet pa DESIGN (ose draw_columns / draw_walls).\n");
         foreach (var it in items) sb.AppendLine($"  {it.Mark,-10} {it.Verdict,-10} {(it.Group.Length > 0 ? it.Group + " · " : "")}{it.Sub}");
         return McpProtocol.Text(sb.ToString());
-    }
-
-    /// <summary>
-    /// Zhvendos me dorë një bllok të fletës së një elementi (si tërheqja në dritare). Pa "block": kthen blloqet e fletës
-    /// me pozicionet e tyre. reset=true i kthen të gjitha në vendet e pluginit.
-    /// </summary>
-    static JsonObject MoveBlock(JsonObject a)
-    {
-        var p = Session.Project;
-        if (p is null) return NeedProject();
-        string mark = (McpProtocol.Str(a, "mark") ?? "").Trim();
-        if (mark.Length == 0) return McpProtocol.Text("Jep markën e elementit (K1, MURI 1, M1, BAZAMENTI).", true);
-        ComponentItem? item = null; string kind = Components.Columns;
-        foreach (var k in Components.Kinds)
-        {
-            item = Components.List(p, Session.Rules, k).FirstOrDefault(i => i.Mark.Equals(mark, StringComparison.OrdinalIgnoreCase) || i.SheetKey.Equals(mark, StringComparison.OrdinalIgnoreCase));
-            if (item is not null) { kind = k; break; }
-        }
-        if (item is null) return McpProtocol.Text($"Elementi '{mark}' nuk u gjet te asnjë dritare (kolonat, trarët, muret, kafazi, bazamenti, soletat, themeli, shkallët, rampa, pishina).", true);
-        var log = new List<string>();
-        var sheets = Components.Sheets(p, Session.Rules, kind, item.ElementId, Session.SheetOpt, log);
-        var sh = sheets.FirstOrDefault(s => s.Key.Equals(item.SheetKey, StringComparison.OrdinalIgnoreCase)) ?? sheets.FirstOrDefault();
-        if (sh is null) return McpProtocol.Text($"{mark}: pa fletë. " + string.Join(" ", log), true);
-        string Blocks(Sheet s) => string.Join("\n", s.Content.BlockBoxes().OrderByDescending(b => b.Value.MaxY).ThenBy(b => b.Value.MinX)
-            .Select(b => $"  {b.Key,-16} x {b.Value.MinX:0.#}–{b.Value.MaxX:0.#}  y {b.Value.MinY:0.#}–{b.Value.MaxY:0.#} mm"));
-        if (McpProtocol.Bool(a, "reset", false))
-        {
-            Session.SheetOpt.ClearMoves(sh.Key);
-            Commands.SaveSheetOpt();
-            ComponentWindow.RefreshAll();
-            return McpProtocol.Text($"{sh.Key}: blloqet u kthyen në vendet e pluginit (edhe ato të fshira).");
-        }
-        string block = (McpProtocol.Str(a, "block") ?? "").Trim();
-        var boxes = sh.Content.BlockBoxes();
-        if (block.Length == 0 || !boxes.ContainsKey(block))
-            return McpProtocol.Text($"Fleta {sh.Key} ({sh.Format.Name}, fusha {sh.Format.Area.MinX:0}–{sh.Format.Area.MaxX:0} × {sh.Format.Area.MinY:0}–{sh.Format.Area.MaxY:0} mm). " +
-                                    (block.Length > 0 ? $"Blloku '{block}' nuk ekziston. " : "") + "Blloqet:\n" + Blocks(sh), block.Length > 0);
-        if (McpProtocol.Bool(a, "delete", false))
-        {
-            Session.SheetOpt.HideBlock(sh.Key, block);
-            Commands.SaveSheetOpt();
-            var left = Components.Sheets(p, Session.Rules, kind, item.ElementId, Session.SheetOpt, log).FirstOrDefault(s => s.Key == sh.Key) ?? sh;
-            ComponentWindow.RefreshAll();
-            return McpProtocol.Text($"{sh.Key}: '{block}' u fshi nga fleta (ruhet në vk_fletet.json; reset=true e kthen).\nBlloqet tani:\n" + Blocks(left));
-        }
-        double dx = McpProtocol.Num(a, "dx", 0), dy = McpProtocol.Num(a, "dy", 0);
-        Session.SheetOpt.MoveBlock(sh.Key, block, dx, dy);
-        Commands.SaveSheetOpt();
-        var after = Components.Sheets(p, Session.Rules, kind, item.ElementId, Session.SheetOpt, log).FirstOrDefault(s => s.Key == sh.Key) ?? sh;
-        ComponentWindow.RefreshAll();
-        return McpProtocol.Text($"{sh.Key}: '{block}' u zhvendos {dx:0.#} / {dy:0.#} mm (ruhet në vk_fletet.json; vlen edhe në DESIGN / draw_*).\n" +
-                                (after.Warnings.Count > 0 ? "Paralajmërime:\n" + string.Join("\n", after.Warnings.Select(w => "  " + w)) + "\n" : "") +
-                                "Blloqet tani:\n" + Blocks(after));
     }
 
     static JsonObject DrawWalls(JsonObject a)
@@ -572,107 +430,11 @@ public static class McpBridge
         return McpProtocol.Image(ms.ToArray(), $"{code} ({at.F.Name}), {w}×{h} px, siç e shfaq AutoCAD-i.");
     }
 
-    static JsonObject SetColumnRebar(JsonObject a)
-    {
-        if (Session.Project is null) return NeedProject();
-        var target = McpProtocol.Str(a, "target");
-        if (target is null) return McpProtocol.Text("Jep target: marka (K1) ose aksi (B/3).", true);
-        var (hit, error) = Commands.ApplyManual(target, McpProtocol.Str(a, "level") ?? "*",
-                                                McpProtocol.Str(a, "longitudinal") ?? "", McpProtocol.Str(a, "stirrups") ?? "");
-        if (error is not null) return McpProtocol.Text(error, true);
-        if (hit.Count == 0) return McpProtocol.Text($"Asnjë kolonë nuk u gjet për '{target}'. Përdor markën nga fleta (K1) ose aksin (B/3).", true);
-        var sb = new StringBuilder();
-        foreach (var c in hit)
-        {
-            sb.AppendLine($"[{c.Verdict}] {c.Where} {c.Level}: {c.Provided} → {c.Need}");
-            foreach (var l in c.Lines.Where(l => !l.Ok)) sb.AppendLine($"    ✗ {l.Full}");
-        }
-        sb.AppendLine("U ruajt në vk_manual.json. Thirr draw_columns për t'i rivizatuar fletët.");
-        return McpProtocol.Text(sb + TakeLog());
-    }
-
-    static JsonObject EditRebar(JsonObject a)
-    {
-        if (Session.Project is null) return NeedProject();
-        var rf = McpProtocol.Str(a, "element");
-        if (rf is null) return McpProtocol.Text("Jep element: kolonë:id, tra:id, mur:id, soletë:id ose themel:id.", true);
-        Session.Project.Manual = Session.Manual;
-        var s = Vk.Core.Edit.RebarEditor.Open(Session.Project, Session.Rules, rf);
-        if (s is null) return McpProtocol.Text($"'{rf}' nuk u gjet ose nuk redaktohet (llojet: kolonë, tra, mur, soletë, themel).", true);
-        if (a["reset"]?.GetValue<bool>() == true) s.Reset();
-        if (a["values"] is JsonObject vals)
-        {
-            var d = s.Values.ToDictionary(x => x.Key, x => x.Value);
-            foreach (var kv in vals) d[kv.Key] = kv.Value?.ToString() ?? "";
-            s.Update(d);
-        }
-        bool apply = a["apply"]?.GetValue<bool>() == true || a["reset"]?.GetValue<bool>() == true;
-        if (apply) { LiveEdit.CommitFromMcp(s); s = Vk.Core.Edit.RebarEditor.Open(Session.Project, Session.Rules, rf) ?? s; }
-        var v = s.View;
-        var sb = new StringBuilder();
-        sb.AppendLine($"{v.Title} · {v.Where} · {v.Section} → {v.Verdict} ({v.Checks.Count(c => c.Ok)}/{v.Checks.Count})");
-        foreach (var f in v.Fields)
-            sb.AppendLine($"  {f.Key} = {(f.Value.Length > 0 ? f.Value : "—")}{(f.Manual ? "  (me dorë; pluginu: " + f.Auto + ")" : "")}" +
-                          (f.Options.Count > 0 && f.Kind == Vk.Core.Edit.FieldKind.Choice ? "  [" + string.Join(" | ", f.Options) + "]" : ""));
-        foreach (var c in v.Checks.Where(c => !c.Ok)) sb.AppendLine($"  ✗ {c.Full} → {c.Fix}");
-        foreach (var n in v.Notes) sb.AppendLine("  ! " + n);
-        foreach (var dbar in v.Drawn) sb.AppendLine("  ✎ " + dbar);
-        sb.AppendLine(apply ? "U ruajt dhe u rivizatua." : "Vetëm provë: thirr me apply=true për ta ruajtur.");
-        return McpProtocol.Text(sb + TakeLog());
-    }
-
-    static JsonObject SetProject(JsonObject a)
-    {
-        if (Session.Project is not { } p) return McpProtocol.Text("Asnjë projekt i hapur.", true);
-        var f = JsonSerializer.Deserialize<ProjectFile>(JsonSerializer.Serialize(Session.Info, VkJson.Options), VkJson.Options) ?? new();
-        int n = 0;
-        foreach (var (name, _, _, set, _) in ProjectFile.Fields)
-            if (a[name] is JsonValue v) { var s = v.ToString().Trim(); set(f, s.Length == 0 ? null : s); n++; }
-        if (n > 0) Session.SaveInfo(f);
-        return McpProtocol.Text(string.Join("\n", ProjectFile.Fields.Select(x => $"{x.Label}: {x.Model(p.Info)}")) + $"\nBetoni: {p.Info.Concrete}; çeliku: {p.Info.Steel}");
-    }
-
-    static JsonObject SetRules(JsonObject a)
-    {
-        if (a["rules"] is not JsonObject patch) return McpProtocol.Text("Jep rules si objekt JSON.", true);
-        string? file = Session.RulesPath;
-        var cur = file is not null ? Vk.Core.Rules.RuleStore.Read(file) : JsonNode.Parse(JsonSerializer.Serialize(Session.Rules, VkJson.Options)) as JsonObject ?? new JsonObject();
-        foreach (var kv in patch)
-        {
-            // "LapFactor" dhe "lapFactor" janë e njëjta fushë
-            if (cur.Select(x => x.Key).FirstOrDefault(k => k.Equals(kv.Key, StringComparison.OrdinalIgnoreCase)) is { } old) cur.Remove(old);
-            cur[kv.Key] = kv.Value?.DeepClone();
-        }
-        var rules = JsonSerializer.Deserialize<Urim>(cur.ToJsonString(), VkJson.Options)
-                    ?? throw new InvalidOperationException("rregullat nuk lexohen");
-        if (file is not null)
-        {
-            File.WriteAllText(file, cur.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            if (Session.Project is not null) return AfterLoad($"Rregullat u ruajtën te {file}.");
-            Session.Rules = rules;
-            return McpProtocol.Text($"Rregullat u ruajtën te {file}.");
-        }
-        if (Session.Project is null) { Session.Rules = rules; return McpProtocol.Text("Rregullat u ndryshuan (vetëm në këtë sesion)."); }
-        Session.ApplyRules(rules);
-        return McpProtocol.Text("Rregullat u ndryshuan për këtë sesion (projekt demo, pa dosje) dhe projekti u rikontrollua.\n" +
-                                Commands.InfoText().Trim('\n') + TakeLog());
-    }
-
     static JsonObject RunCommand(Document doc, JsonObject a)
     {
         var cmd = McpProtocol.Str(a, "command");
         if (cmd is null) return McpProtocol.Text("Jep command.", true);
         doc.SendStringToExecute(cmd.TrimEnd() + " ", true, false, true);
         return McpProtocol.Text($"U dërgua në AutoCAD: {cmd}. Ekzekutohet pas kësaj thirrjeje; rezultati shihet në AutoCAD ose me status/read_log.");
-    }
-
-    static JsonObject ReadLog(JsonObject a)
-    {
-        int n = Math.Clamp(McpProtocol.Int(a, "lines", 80), 1, 2000);
-        if (!File.Exists(VkLog.Path)) return McpProtocol.Text("Log-u është bosh.");
-        string[] lines;
-        using (var fs = new FileStream(VkLog.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-        using (var sr = new StreamReader(fs)) lines = sr.ReadToEnd().Split('\n');
-        return McpProtocol.Text(string.Join("\n", lines.TakeLast(n)));
     }
 }

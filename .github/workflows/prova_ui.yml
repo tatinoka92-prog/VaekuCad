@@ -1,5 +1,5 @@
 # Prova e Vaeku Studio si përdorues, në Windows të pastër: shkarkon versionin "latest", e instalon dhe e përdor me klikime.
-# Nëntë pjesë njëkohësisht, secila në makinën e vet. Niset pas çdo ndërtimi, me dorë, ose kur ndryshon vetë prova.
+# Dhjetë pjesë njëkohësisht, secila në makinën e vet. Niset pas çdo ndërtimi, me dorë, ose kur ndryshon vetë prova.
 # Raporti dhe pamjet: botimi "prova-ui".
 name: Prova si përdorues (Windows)
 
@@ -27,17 +27,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pjesa: [kolonat, muret, dritaret, dritaret2, dritaret3, plani, eksporti, projekti, mjetet]
+        pjesa: [kolonat, muret, dritaret, dritaret2, dritaret3, plani, eksporti, projekti, mjetet, lidhjet]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
-        if: matrix.pjesa == 'projekti'
+        if: matrix.pjesa == 'projekti' || matrix.pjesa == 'lidhjet'
         with:
           dotnet-version: '8.0.x'
 
       - name: Projekti i provës (vk_cad.json)
-        if: matrix.pjesa == 'projekti'
+        if: matrix.pjesa == 'projekti' || matrix.pjesa == 'lidhjet'
         shell: pwsh
         run: dotnet run --project src/Vk.Preview -c Release -- demo "$PWD/out/projekti" | Select-Object -Last 3
 

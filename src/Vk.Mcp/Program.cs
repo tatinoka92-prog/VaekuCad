@@ -1,27 +1,33 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Vk.Core.Mcp;
 
-// VkMcp.exe – server MCP (stdio) që i kalon thirrjet e Claude-it pluginit VAEKU brenda AutoCAD-it.
-//   VkMcp.exe            ura (e nis Claude Desktop / Claude Code)
-//   VkMcp.exe --install  e shton te konfigurimi i Claude Desktop
-//   VkMcp.exe --test     kontrollon nëse AutoCAD-i me pluginun përgjigjet
+// VkMcp.exe – server MCP (stdio) që i kalon thirrjet e Claude-it (ose ChatGPT-së) programit VAEKU në të njëjtin kompjuter.
+//   VkMcp.exe                          ura me pluginun në AutoCAD (e nis Claude Desktop / Claude Code)
+//   VkMcp.exe --studio "VaekuStudio.exe"  ura me Vaeku Studio; mjeti "start" e hap programin kur është i mbyllur
+//   VkMcp.exe --install                e shton te konfigurimi i Claude Desktop (Vaeku Studio e bën vetë nga dritarja "Lidhjet")
+//   VkMcp.exe --test                   kontrollon nëse programi përgjigjet
 
 var utf8 = new UTF8Encoding(false);
 string version = typeof(McpCatalog).Assembly.GetName().Version?.ToString(3) ?? "0";
+int at = Array.IndexOf(args, "--studio");
+bool studio = at >= 0;
+string? exe = studio && at + 1 < args.Length && !args[at + 1].StartsWith("--") ? args[at + 1] : null;
+var server = studio ? StudioCatalog.Server : McpCatalog.Server;
 
 if (args.Contains("--install")) return Install();
 if (args.Contains("--test")) return Test();
 
-// drita "Claude i lidhur" te pluginu: rrahje zemre çdo 3 s sa kohë që Claude e mban urën hapur
+// drita "Claude i lidhur" te programi: rrahje zemre çdo 3 s sa kohë që Claude e mban urën hapur
 string client = "Claude";
 int pid = Environment.ProcessId;
 new Thread(() =>
 {
     for (int n = 1; ; n++)
     {
-        try { McpPipe.Send(McpCatalog.PipeName, McpPresence.HeartbeatMsg(client, pid, n), 500); } catch { }
+        try { McpPipe.Send(server.Pipe, McpPresence.HeartbeatMsg(client, pid, n), 500); } catch { }
         Thread.Sleep(McpPresence.Interval);
     }
 }) { IsBackground = true, Name = "VAEKU heartbeat" }.Start();
@@ -40,7 +46,7 @@ while ((line = stdin.ReadLine()) is not null)
         {
             if (msg["method"]?.GetValue<string>() == "initialize")
                 client = McpPresence.Pretty(msg["params"]?["clientInfo"]?["name"]?.GetValue<string>());
-            resp = McpProtocol.Handle(msg, Forward, version);
+            resp = McpProtocol.Handle(msg, Forward, version, server);
         }
         else resp = McpProtocol.Error(null, -32600, "Invalid request");
     }
@@ -48,76 +54,72 @@ while ((line = stdin.ReadLine()) is not null)
     if (resp is not null) stdout.WriteLine(resp.ToJsonString());
 }
 // Claude u mbyll: fik dritën menjëherë
-try { McpPipe.Send(McpCatalog.PipeName, McpPresence.ByeMsg(client, pid), 500); } catch { }
+try { McpPipe.Send(server.Pipe, McpPresence.ByeMsg(client, pid), 500); } catch { }
 return 0;
 
-// tools/call → pluginu në AutoCAD
-static JsonObject Forward(string name, JsonObject args)
+// tools/call → programi i hapur
+JsonObject Forward(string name, JsonObject a)
 {
-    var req = new JsonObject
-    {
-        ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
-        ["params"] = new JsonObject { ["name"] = name, ["arguments"] = args.DeepClone() },
-    };
+    if (studio && name == StudioCatalog.Start && Start() is { } problem) return McpProtocol.Text(problem, true);
     JsonObject? r;
-    try { r = McpPipe.Send(McpCatalog.PipeName, req); }
-    catch (Exception e) { return McpProtocol.Text("Lidhja me AutoCAD-in u ndërpre: " + e.Message, true); }
+    try { r = McpPipe.Send(server.Pipe, CallMsg(name, a)); }
+    catch (Exception e) { return McpProtocol.Text($"Lidhja me {(studio ? "Vaeku Studio" : "AutoCAD-in")} u ndërpre: " + e.Message, true); }
     if (r is null)
-        return McpProtocol.Text("AutoCAD-i nuk është hapur ose pluginu VAEKU nuk është ngarkuar. " +
-                                "Hap AutoCAD 2025 (pluginu ngarkohet vetë, skeda \"VAEKU Armimi\") dhe provo sërish.", true);
+        return McpProtocol.Text(studio
+            ? "Vaeku Studio nuk është i hapur. Thirr mjetin \"start\" për ta hapur."
+            : "AutoCAD-i nuk është hapur ose pluginu VAEKU nuk është ngarkuar. " +
+              "Hap AutoCAD 2025 (pluginu ngarkohet vetë, skeda \"VAEKU Armimi\") dhe provo sërish.", true);
     if (r["result"] is JsonObject res) return (JsonObject)res.DeepClone();
-    return McpProtocol.Text("GABIM nga pluginu: " + (r["error"]?["message"]?.GetValue<string>() ?? r.ToJsonString()), true);
+    return McpProtocol.Text($"GABIM nga {(studio ? "programi" : "pluginu")}: " + (r["error"]?["message"]?.GetValue<string>() ?? r.ToJsonString()), true);
 }
 
-static int Test()
+static JsonObject CallMsg(string name, JsonObject a) => new()
 {
-    var r = McpPipe.Send(McpCatalog.PipeName, new JsonObject
+    ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
+    ["params"] = new JsonObject { ["name"] = name, ["arguments"] = a.DeepClone() },
+};
+
+// hap Vaeku Studio dhe pret sa të përgjigjet; null = gati
+string? Start()
+{
+    if (CadClient.IsUp(server.Pipe)) return null;
+    if (exe is null || !File.Exists(exe)) return "Vaeku Studio nuk gjendet" + (exe is null ? "" : $" te {exe}") + ". Hape vetë programin; te \"Lidhjet\" shtyp sërish \"Lidh\".";
+    // jo si fëmijë i urës: programi mbetet i hapur edhe kur mbyllet Claude, dhe nuk i trashëgon kanalet e saj
+    try { using var p = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! }); }
+    catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return "Vaeku Studio nuk u hap: " + e.Message; }
+    for (var end = DateTime.UtcNow.AddSeconds(60); DateTime.UtcNow < end; Thread.Sleep(300))
+        if (CadClient.IsUp(server.Pipe)) return null;
+    return "Vaeku Studio u nis, por nuk u përgjigj për 60 s.";
+}
+
+int Test()
+{
+    var r = McpPipe.Send(server.Pipe, CallMsg("status", new JsonObject()));
+    if (r is null)
     {
-        ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
-        ["params"] = new JsonObject { ["name"] = "status", ["arguments"] = new JsonObject() },
-    });
-    if (r is null) { Console.WriteLine("AutoCAD-i me pluginun VAEKU nuk përgjigjet. Hap AutoCAD-in dhe provo sërish."); return 1; }
+        Console.WriteLine(studio ? "Vaeku Studio nuk përgjigjet. Hape programin dhe provo sërish." : "AutoCAD-i me pluginun VAEKU nuk përgjigjet. Hap AutoCAD-in dhe provo sërish.");
+        return 1;
+    }
     Console.WriteLine(r["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? r.ToJsonString());
     return 0;
 }
 
-static int Install()
+int Install()
 {
-    string exe = Environment.ProcessPath ?? throw new InvalidOperationException("rruga e VkMcp.exe");
-    var cmdArgs = new JsonArray();
+    string me = Environment.ProcessPath ?? throw new InvalidOperationException("rruga e VkMcp.exe");
+    var a = new List<string>();
     // e nisur me "dotnet VkMcp.dll": regjistro dotnet + dll-në
-    if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-        cmdArgs.Add(typeof(McpCatalog).Assembly.Location.Replace("Vk.Core.dll", "VkMcp.dll"));
-    string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-    string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    var targets = new List<string> { Path.Combine(roaming, "Claude", "claude_desktop_config.json") };
-    var pk = Path.Combine(local, "Packages");
-    if (Directory.Exists(pk))
-        foreach (var d in Directory.GetDirectories(pk, "Claude_*"))
-            targets.Add(Path.Combine(d, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json"));
-    var existing = targets.Where(t => Directory.Exists(Path.GetDirectoryName(t))).ToList();
-    if (existing.Count == 0) existing.Add(targets[0]);
-    foreach (var f in existing)
+    if (Path.GetFileNameWithoutExtension(me).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) a.Add(Path.Combine(AppContext.BaseDirectory, "VkMcp.dll"));
+    if (studio) { a.Add("--studio"); if (exe is not null) a.Add(exe); }
+    var files = McpConfig.ClaudeFiles();
+    if (files.Count == 0) files.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "claude_desktop_config.json"));
+    foreach (var f in files)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(f)!);
-        JsonObject root;
-        if (File.Exists(f))
-        {
-            File.Copy(f, f + ".bak", true);
-            root = JsonNode.Parse(File.ReadAllText(f), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject ?? new JsonObject();
-        }
-        else root = new JsonObject();
-        if (root["mcpServers"] is not JsonObject servers) root["mcpServers"] = servers = new JsonObject();
-        servers[McpCatalog.ServerName] = new JsonObject { ["command"] = exe, ["args"] = cmdArgs.DeepClone() };
-        File.WriteAllText(f, root.ToJsonString(new JsonSerializerOptions
-        {
-            WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        }), new UTF8Encoding(false));
-        Console.WriteLine($"U shtua \"{McpCatalog.ServerName}\" te {f}");
+        try { Console.WriteLine($"{(McpConfig.Register(f, server.Name, me, a.ToArray()) ? "U shtua" : "Ishte tashmë")} \"{server.Name}\" te {f}"); }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { Console.WriteLine("GABIM: " + e.Message); return 1; }
     }
     Console.WriteLine();
     Console.WriteLine("Claude Desktop: mbylle plotësisht (edhe nga ikona pranë orës) dhe hape sërish.");
-    Console.WriteLine("Claude Code:    claude mcp add " + McpCatalog.ServerName + " -s user -- \"" + exe + "\"" +
-                      string.Concat(cmdArgs.Select(x => " \"" + x!.GetValue<string>() + "\"")));
+    Console.WriteLine($"Claude Code:    claude mcp add {server.Name} -s user -- \"{me}\"" + string.Concat(a.Select(x => $" \"{x}\"")));
     return 0;
 }

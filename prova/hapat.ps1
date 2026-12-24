@@ -420,9 +420,9 @@ if ((Pjesa 'projekti') -and $Json) {
 
 # --------------------------------------------------------------- MIDAS i mbyllur
 if (Pjesa 'mjetet') {
-Step 'MIDAS i mbyllur: mesazhi' {
-  Front (Win '^Vaeku Studio$'); [void](Click '^Merr nga MIDAS-i i hapur$' 'Text'); Start-Sleep 3; Shot 'midas_dialogu'; $w = Box '' 2; if ($w) { Keys '{ESC}' }; Start-Sleep 1
-  "dialogu: $(if ($w) { $w.Substring(0, [Math]::Min(90, $w.Length)) } else { 'asnjë' }) · $(Main-Status '^(Çelësi|GABIM|Te )' 30)"
+Step 'MIDAS pa çelës: hapet dritarja Lidhjet' {
+  Front (Win '^Vaeku Studio$'); [void](Click '^Merr nga MIDAS-i i hapur$' 'Text'); $w = Win '^Lidhjet$' 30; Start-Sleep 1; NoBox; $t = (ById 'midas_gjendja' $w).Current.Name; Shot 'lidhjet_pa_celes'
+  if ($t -notmatch '^Pa çelës') { throw $t }; Keys '{ESC}'; Start-Sleep 1; "$t · $(Main-Status '^Mungon çelësi' 10)"
 }
 
 # --------------------------------------------------------------- biblioteka
@@ -438,6 +438,110 @@ Step 'ekrani 1366x768 (laptop)' {
   $r = [Inp]::Screen(1366, 768); Start-Sleep 2; Front (Win '^Vaeku Studio$'); [void](Click 'Projekt demo' 'Text'); [void](Click '^Ndërtesë 7 kate' ''); [void](Main-Status '^(Gati:|GABIM)' 120); Settle; Shot 'laptop_ballina'
   [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; Shot 'laptop_armimi'; CloseWin (Arm); NoBox; $r
 }
+}
+# --------------------------------------------------------------- Lidhjet: MIDAS, Revit, Claude, ChatGPT (me një MIDAS dhe një Revit të rremë)
+if ((Pjesa 'lidhjet') -and $Json) {
+$celesi = 'PROVA' + [guid]::NewGuid().ToString('N'); $ditM = "$Out\midas_kerkesat.txt"; $dok = [Environment]::GetFolderPath('MyDocuments')
+$cfg = "$env:APPDATA\Claude\claude_desktop_config.json"; $toml = "$env:USERPROFILE\.codex\config.toml"; $utf8 = New-Object Text.UTF8Encoding $false
+$midas = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSScriptRoot\midas_rreme.ps1`"", '-Porta', '5123', '-Celesi', $celesi, '-Ditari', "`"$ditM`"" -PassThru -WindowStyle Hidden
+[void](New-Item -ItemType Directory -Force (Split-Path $cfg), (Split-Path $toml))
+[IO.File]::WriteAllText($cfg, (@{ globalShortcut = 'Ctrl+Space'; mcpServers = @{ 'rvt-mcp' = @{ command = 'powershell'; args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\revit_rreme.ps1", '-Json', $Json) } } } | ConvertTo-Json -Depth 8), $utf8)
+[IO.File]::WriteAllText($toml, "model = `"o`"`n`n[mcp_servers.tjeter]`ncommand = 'x.exe'`n", $utf8)
+function Lid { Win '^Lidhjet$' 20 }
+function LTxt([string]$id) { (ById $id (Lid)).Current.Name }
+# butoni ose fusha me këtë id; kur është poshtë, dritarja rrotullohet deri te ai
+function LKlik([string]$id) {
+  $w = (Lid).Current.BoundingRectangle
+  foreach ($i in 1..12) {
+    $b = (ById $id (Lid)).Current.BoundingRectangle; if (-not $b.IsEmpty -and $b.Top -gt $w.Top + 40 -and $b.Bottom -lt $w.Bottom - 12) { break }
+    [Inp]::Wheel([int]($w.X + $w.Width / 2), [int]($w.Y + $w.Height / 2), $(if (-not $b.IsEmpty -and $b.Top -le $w.Top + 40) { 1 } else { -1 })); Start-Sleep -Milliseconds 250
+  }
+  [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 300
+}
+function LRez([string]$id, [int]$sec = 60) { Until { $t = LTxt $id; if ($t -match '^[✓✗] ') { $t } } $sec "rezultati te $id" }
+Step 'lidhjet: dritarja nga Ballina' {
+  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); $w = Lid; Start-Sleep 1; Dump 'lidhjet'
+  $g = 'midas', 'revit', 'claude', 'gpt', 'autocad' | ForEach-Object { LTxt "${_}_gjendja" }; if (@($g | Where-Object { -not $_ }).Count) { throw 'një kartë pa gjendje' }
+  if ($g[0] -notmatch '^Pa çelës') { throw $g[0] }; if ($g[1] -notmatch '^Përdor serverin') { throw $g[1] }; $g[0]
+}
+Step 'midas: çelësi i gabuar nuk ruhet' {
+  LKlik 'midas_adresa'; Keys '^a'; Paste 'http://127.0.0.1:5123/gen'; LKlik 'midas_celesi'; Paste 'GABIM1234567890'; LKlik 'midas_ruaj'; $t = LRez 'midas_rezultati'
+  if ($t -notmatch 'nuk u ruajt') { throw $t }; if (Test-Path "$env:APPDATA\VAEKU\midas.key") { throw 'çelësi i gabuar u ruajt' }; $t
+}
+Step 'midas: çelësi i ri provohet dhe ruhet i shifruar' {
+  LKlik 'midas_celesi'; Keys '^a'; Paste "MAPI-Key: $celesi"; LKlik 'midas_ruaj'; $t = Until { $q = LTxt 'midas_rezultati'; if ($q -match '^✓') { $q } } 30 'çelësi i saktë'
+  if ($t -notmatch 'KORNIZA E PROVES') { throw $t }; $k = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$env:APPDATA\VAEKU\midas.key")); if ($k.Contains($celesi)) { throw 'çelësi u ruajt i lexueshëm' }
+  if ((Els '' '' (Lid) | ForEach-Object Name) -match $celesi) { throw 'çelësi duket në ekran' }; $t
+}
+Step 'midas: merr modelin nga API-ja' {
+  LKlik 'midas_merr'; $t = Main-Status '^(Gati:|GABIM)' 120; Settle; NoBox; if ($t -notmatch '^Gati') { throw $t }
+  "$t · $(@(Get-Content $ditM).Count) kërkesa · $((Get-ChildItem "$dok\VAEKU\MIDAS\raw" -Filter *.json | ForEach-Object BaseName) -join ', ')"
+}
+Step 'revit: prova e serverit dhe modeli me MCP' {
+  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); [void](Lid); LKlik 'revit_provo'; $a = LRez 'revit_rezultati'; if ($a -notmatch '^✓') { throw $a }; Shot 'revit_provo'
+  LKlik 'revit_merr'; Start-Sleep 2; $t = Main-Status '^(Gati:|GABIM|Revit)' 180; Settle; NoBox; if ($t -notmatch '^Gati') { throw $t }
+  if (-not (Test-Path "$dok\VAEKU\Revit\PROVA REVIT\vk_cad.json")) { throw 'vk_cad.json nuk është te dosja e dokumentit' }; "$a · $t"
+}
+Step 'chatgpt: lidhja dhe shkëputja te config.toml' {
+  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); [void](Lid); $para = [IO.File]::ReadAllText($toml); LKlik 'gpt_lidh'; $t = LRez 'gpt_rezultati'; $x = [IO.File]::ReadAllText($toml)
+  if ($x -notmatch '\[mcp_servers\.vaeku-studio\]' -or -not $x.StartsWith($para.TrimEnd())) { throw "config.toml: $x" }
+  Start-Sleep 1; LKlik 'gpt_shkeput'; [void](Until { if ((LTxt 'gpt_rezultati') -match 'u hoq') { 1 } } 20 'shkëputja'); if ([IO.File]::ReadAllText($toml).TrimEnd() -ne $para.TrimEnd()) { throw 'config.toml nuk u kthye siç ishte' }; $t
+}
+Step 'claude: Lidh shton vetëm Vaeku Studio' {
+  LKlik 'claude_lidh'; $t = LRez 'claude_rezultati'; if ($t -notmatch '^✓') { throw $t }; $c = [IO.File]::ReadAllText($cfg) | ConvertFrom-Json
+  if ($c.globalShortcut -ne 'Ctrl+Space' -or -not $c.mcpServers.'rvt-mcp') { throw 'cilësimet e tjera nuk mbetën' }; $script:ura = $c.mcpServers.'vaeku-studio'; if (-not (Test-Path $script:ura.command)) { throw "ura mungon: $($script:ura.command)" }
+  "$t · $($script:ura.command) $($script:ura.args -join ' ')"
+}
+# ura siç e nis Claude Desktop: komanda dhe argumentet e konfigurimit, JSON-RPC me stdin/stdout
+function Ura-Nis {
+  $si = New-Object Diagnostics.ProcessStartInfo $script:ura.command, (($script:ura.args | ForEach-Object { "`"$_`"" }) -join ' '); $si.UseShellExecute = $false; $si.RedirectStandardInput = $si.RedirectStandardOutput = $true; $si.CreateNoWindow = $true; $si.StandardOutputEncoding = $utf8
+  $script:u = [Diagnostics.Process]::Start($si); $script:uh = New-Object IO.StreamWriter($script:u.StandardInput.BaseStream, $utf8); $script:uh.AutoFlush = $true; $script:ui = 0
+  $r = Ura 'initialize' @{ protocolVersion = '2025-06-18'; capabilities = @{}; clientInfo = @{ name = 'claude-ai'; version = '1' } }; $script:uh.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}'); $r
+}
+function Ura([string]$m, $p, [int]$sec = 120) {
+  $script:ui++; $script:uh.WriteLine((@{ jsonrpc = '2.0'; id = $script:ui; method = $m; params = $p } | ConvertTo-Json -Depth 20 -Compress)); $rt = $script:u.StandardOutput.ReadLineAsync()
+  if (-not $rt.Wait($sec * 1000)) { throw "ura nuk u përgjigj për $sec s ($m)" }; $r = $rt.Result | ConvertFrom-Json; if ($r.error) { throw "$m : $($r.error.message)" }; $r.result
+}
+# një mjet: teksti i tij; $png = ku ruhet pamja
+function Mjeti([string]$n, $a = @{}, [string]$png = '') {
+  $r = Ura 'tools/call' @{ name = $n; arguments = $a }; $t = @($r.content | Where-Object type -eq 'text' | ForEach-Object text) -join ' '; if ($r.isError) { throw "$n : $t" }
+  if ($png) { $i = @($r.content | Where-Object type -eq 'image')[0]; if (-not $i) { throw "$n pa pamje" }; [IO.File]::WriteAllBytes("$Out\$png.png", [Convert]::FromBase64String($i.data)) }; $t
+}
+Step 'claude: ura e vërtetë, drita jeshile' {
+  $r = Ura-Nis; $m = @((Ura 'tools/list' @{}).tools).Count; $t = Until { $q = LTxt 'claude_gjendja'; if ($q -match '^I lidhur tani') { $q } } 20 'drita jeshile'; Shot 'drita'; Keys '{ESC}'
+  "$($r.serverInfo.name), $m mjete · $t"
+}
+Step 'claude: gjendja, elementet, fleta si pamje' {
+  $a = Mjeti 'status'; if ($a -notmatch 'PROVA REVIT') { throw $a }; $l = Mjeti 'list_elements' @{ kind = 'columns' }; if ($l -notmatch '\| (kolonë:\S+) \|') { throw $l }; $script:ref = $Matches[1]
+  $f = Mjeti 'sheet_image' @{ kind = 'columns'; mark = 'K1' } 'claude_K1'; "$(($a -split "`n")[0]) · $($script:ref) · $f"
+}
+Step 'claude: hekuri i K1 shihet direkt te dritarja' {
+  [void](Mjeti 'open_window' @{ kind = 'columns'; mark = 'K1' }); $n0 = Txt '^Gjithsej '; $t = Mjeti 'set_column_rebar' @{ target = 'K1'; longitudinal = '12Ø20'; stirrups = '8/10/15' }; Settle 60; NoBox; $n1 = Txt '^Gjithsej '
+  if ($n1 -notmatch '12Ø20') { throw "te dritarja: $n0 → $n1 · $t" }; if (-not (Test-Path "$dok\VAEKU\Revit\PROVA REVIT\vk_manual.json")) { throw 'vk_manual.json nuk u ruajt' }
+  [void](Mjeti 'window_image' @{} 'claude_dritarja'); "$n0 → $n1 · $(($t -split "`n")[0])"
+}
+Step 'claude: ndryshimet e paruajtura nuk preken' {
+  $b = AtRow '^Shufra sipas b' 'Button' '^\+$'; [Inp]::Click($b.X, $b.Y); Settle; $gab = ''; try { $gab = Mjeti 'set_rules' @{ rules = @{ class = 'DCH' } } } catch { $gab = "$_" }; if ($gab -notmatch 'paruajtura') { throw $gab }
+  CloseWin (Arm); $q = Box '^(No|Jo)$' 5; "$gab · $q"
+}
+Step 'claude: plani, rregullat, sasitë, DWG' {
+  $l = Mjeti 'list_elements' @{ kind = 'plan' }; if ($l -notmatch '(?m)^  (\S+) \| K1') { throw $l }; $id = $Matches[1]; $p = Mjeti 'edit_plan' @{ steps = @(@{ do = 'move'; ids = @($id); dx = 15 }) }; if ($p -notmatch 'Vetëm provë') { throw $p }
+  $r = Mjeti 'set_rules' @{ rules = @{ class = 'DCH' } }; $q = Mjeti 'quantities'; if ($q -notmatch 'GJITHSEJ') { throw $q }; $d = Mjeti 'export' @{ format = 'dwg'; kind = 'columns'; marks = 'K1'; path = "$Out\claude_K1.dwg" }; if (-not (Test-Path "$Out\claude_K1.dwg")) { throw $d }
+  "$(($p -split "`n")[0]) · $(($r -split "`n")[0]) · $d"
+}
+Step 'claude: mbyllja e urës, drita fiket' {
+  $script:uh.Close(); [void]$script:u.WaitForExit(5000); if (-not $script:u.HasExited) { throw 'ura nuk u mbyll' }
+  Front (Win '^Vaeku Studio$'); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); $t = Until { $q = LTxt 'claude_gjendja'; if ($q -notmatch '^I lidhur tani') { $q } } 15 'drita e fikur'; Keys '{ESC}'; $t
+}
+Step 'claude: start e hap programin e mbyllur' {
+  CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; $script:p = $null
+  [void](Ura-Nis); $a = ''; try { $a = Mjeti 'status' } catch { $a = "$_" }; if ($a -notmatch 'nuk është i hapur') { throw $a }
+  $t = Mjeti 'start'; $script:p = Get-Process VaekuStudio | Select-Object -First 1; [void](Win '^Vaeku Studio$' 40); $script:uh.Close(); [void]$script:u.WaitForExit(5000); if ($script:p.HasExited) { throw 'programi u mbyll bashkë me urën' }; $t
+}
+Step 'midas: çelësi mbetet pas rihapjes' {
+  [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); LKlik 'midas_provo'; $t = LRez 'midas_rezultati'; if ($t -notmatch '^✓') { throw $t }; LKlik 'midas_hiq'; Start-Sleep 1; if (Test-Path "$env:APPDATA\VAEKU\midas.key") { throw 'çelësi nuk u fshi' }; Keys '{ESC}'; $t
+}
+try { $midas.Kill() } catch { }
 }
 Step 'mbyllja e programit' {
   CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(10000)

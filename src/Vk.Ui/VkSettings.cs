@@ -5,12 +5,16 @@ namespace Vk.Ui;
 
 /// <summary>
 /// Cilësimet e pluginit që mbahen mend ndërmjet hapjeve të AutoCAD-it (%APPDATA%\VAEKU\vk_cad.json):
-/// ku është .env i MIDAS-it dhe ku ruhen tabelat. Çelësi vetë nuk ruhet këtu.
+/// ku është .env i MIDAS-it, adresa e API-së dhe ku ruhen tabelat. Çelësi vetë nuk ruhet këtu (shih <see cref="MidasLink"/>).
 /// </summary>
 public sealed class VkSettings
 {
     public string? MidasEnv { get; set; }
     public string? MidasRaw { get; set; }
+    /// <summary>Adresa e API-së së MIDAS-it; null = ajo e zakonshmja.</summary>
+    public string? MidasUrl { get; set; }
+    /// <summary>Emri i serverit MCP të Revit-it te konfigurimi i Claude-it, kur ka më shumë se një (dritarja "Lidhjet").</summary>
+    public string? RevitServer { get; set; }
     /// <summary>Trashësitë e vërteta të vijave edhe në ekran; false = vija të holla gjatë punës.</summary>
     public bool LineWeights { get; set; }
 

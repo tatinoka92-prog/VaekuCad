@@ -1,0 +1,158 @@
+using System.Text.Json.Nodes;
+using Vk.Core.Drawing;
+using Vk.Core.Edit;
+
+namespace Vk.Core.Mcp;
+
+using Tool = McpCatalog.Tool;
+
+/// <summary>
+/// Mjetet që Vaeku Studio (programi më vete, pa AutoCAD) i jep Claude-it ose ChatGPT-së. Ura është e njëjta (VkMcp.exe --studio),
+/// kanali i vetë: pluginu në AutoCAD dhe programi mund të jenë të lidhur njëkohësisht.
+/// </summary>
+public static class StudioCatalog
+{
+    public const string ServerName = "vaeku-studio";
+    public const string PipeName = "VAEKU_Studio_MCP";
+    /// <summary>I vetmi mjet që e kryen vetë ura: hap programin kur është i mbyllur.</summary>
+    public const string Start = "start";
+
+    public const string Instructions =
+        "Bridge to VAEKU STUDIO, the user's standalone Windows program that reinforces concrete buildings (Albanian practice, EC2/EC8). " +
+        "Every call acts on the program the user has open in front of them, so they see the result live. " +
+        "Typical flow: status (start if it is closed) → load_midas / load_revit / load_files / load_demo → check → list_elements → " +
+        "sheet_image to look at a sheet → edit_rebar, edit_plan, set_rules or set_sheet to change things → check again → export or export_excel. " +
+        "Always try a change first (apply=false) and apply it when the user agreed. Export PDF only when the user explicitly asks for PDF. " +
+        "Call every column, wall and beam by its mark. Answer the user in Albanian; results and messages are in Albanian. Lengths: cm in edit_plan, mm of paper in move_block.";
+
+    static readonly string Kinds = "columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools or plan";
+    static JsonObject Obj(params (string Name, string Type, string Desc)[] props) => McpCatalog.Obj(props);
+    static JsonObject Need(string[] required, params (string Name, string Type, string Desc)[] props) => McpCatalog.Obj(props, required);
+
+    public static readonly IReadOnlyList<Tool> Tools = new[]
+    {
+        new Tool("status",
+            "State of Vaeku Studio: version, loaded project (levels, element counts, rules), check totals, open window and unsaved changes, " +
+            "and the links to MIDAS, Revit and AutoCAD.", Obj(), true),
+        new Tool(Start, "Open Vaeku Studio on the user's computer when it is not running, and wait until it answers.", Obj()),
+        new Tool("load_midas",
+            "Load the structural model from the MIDAS Gen NX that is open and connected to its API. The key is the one saved in the " +
+            "\"Lidhjet\" window (never returned). Replaces the open project; it is designed and checked at once.",
+            Obj(("raw_folder", "string", "Load this folder of MIDAS tables from disk instead of asking MIDAS (optional)."))),
+        new Tool("load_revit",
+            "Export the model and its rebar from the open Revit (through the user's own Revit MCP server, chosen in the \"Lidhjet\" window) " +
+            "to vk_cad.json and load it. with_midas=true also takes the forces from the MIDAS tables downloaded before.",
+            Obj(("with_midas", "boolean", "Geometry from Revit, forces from the MIDAS tables already on disk (default false)."))),
+        new Tool("load_files", "Load a Revit export (vk_cad.json) and/or a MIDAS raw folder from disk.",
+            Obj(("revit_json", "string", "Full path of vk_cad.json."), ("midas_raw", "string", "Full path of the MIDAS raw folder."))),
+        new Tool("load_demo", "Load a built-in demo project. Without kind: returns the list of demos.",
+            Obj(("kind", "string", "Demo key from the list, e.g. Demo, demoPlane, demoMure."))),
+        new Tool("check",
+            "Reinforcement check of the loaded project (pass / fail / no rebar and what is missing), with the failing EC2/EC8 lines.",
+            Obj(("category", "string", "column, beam, wall, slab, foundation or all (default all)."),
+                ("only_failing", "boolean", "Only elements that do not pass (default true)."),
+                ("where", "string", "Filter: element mark (K1) or grid location (B/3)."),
+                ("details", "boolean", "Include every check line, not just the failing ones.")), true),
+        new Tool("list_elements",
+            "Elements of one component window: mark, place, size, verdict and the reference (kind:id) that edit_rebar takes. " +
+            "kind=plan lists the elements of one floor with their ids and coordinates in cm, for edit_plan.",
+            Need(new[] { "kind" }, ("kind", "string", $"One of: {Kinds}."),
+                ("level", "string", "Only for plan: the storey name (default: the first storey above the foundation)."),
+                ("only_failing", "boolean", "Only elements that do not pass (default false).")), true),
+        new Tool("list_sheets", "Sheets of one component (or of the whole project): code, format, scales, title and warnings. Building all of them takes a while.",
+            Obj(("kind", "string", $"One of: {Kinds}, cutting; empty = the whole project.")), true),
+        new Tool("sheet_image",
+            "Picture (PNG) of a sheet as it will be printed. Give code (K-K-01, K-SP-02), or kind and mark (columns, K1).",
+            Obj(("code", "string", "Sheet code."), ("kind", "string", $"One of: {Kinds}, cutting."), ("mark", "string", "Element mark, e.g. K1 or MURI 1."),
+                ("block", "string", "Zoom to one block of the sheet (names from move_block), optional."),
+                ("width", "integer", "Image width in pixels (default 1600, max 3000).")), true),
+        new Tool("open_window", "Open the component window in the program so the user sees the element: list, sheet and rebar panel.",
+            Need(new[] { "kind" }, ("kind", "string", $"One of: {Kinds}."), ("mark", "string", "Element to select (K1, MURI 1), optional."))),
+        new Tool("window_image", "Picture (PNG) of what the program shows now: the open component or plan window, or the start page.", Obj(), true),
+        new Tool("edit_rebar",
+            "Reinforcement of one element, the same fields as the panel of its window. element = the reference kind:id from list_elements. " +
+            "Without values it returns the fields (key, program value, current value), the EC2/EC8/MIDAS checks and the verdict. " +
+            "values = {key: value} recalculates (columns {\"gjatësor\":\"4x4Ø20\",\"stafat\":\"Ø8/10/15\"}, beams {\"sipër\":\"2Ø16\",\"poshtë 1\":\"4\"}, " +
+            "walls {\"vertikale\":\"Ø12/20\"}, slabs {\"poshtë X\":\"Ø10/15\"}, stairs {\"kryesoret\":\"Ø12/15\"}); an empty value returns the field to " +
+            "the program. apply=true saves; reset=true removes the element's manual values.",
+            Need(new[] { "element" }, ("element", "string", "Element reference, e.g. kolonë:C12, tra:B7, mur:W3, soletë:S1, themel:F2."),
+                ("values", "object", "Field values to try (keys as returned without values)."),
+                ("apply", "boolean", "Save the values (default false = only try)."),
+                ("reset", "boolean", "Remove the element's manual values (back to the program)."))),
+        new Tool("set_column_rebar",
+            "Enter the reinforcement of a column by hand for one storey or all of them; it is checked at once. Empty longitudinal and stirrups remove it.",
+            Need(new[] { "target" }, ("target", "string", "Column mark (K1) or grid location (B/3)."),
+                ("level", "string", "Storey name (e.g. KATI 1) or * for all (default *)."),
+                ("longitudinal", "string", "Longitudinal bars: 12Ø20, 12d20 or 4x3d20."),
+                ("stirrups", "string", "Stirrups: 8/10/15 = Ø8 at 10 cm in critical zones, 15 cm in the middle."))),
+        new Tool("edit_plan",
+            "Change the structural plan (columns, beams, walls, slabs) without touching the Revit/MIDAS source; beams and slabs follow what moves. " +
+            "steps is a list, done as one action: {\"do\":\"move\",\"ids\":[…],\"dx\":20,\"dy\":0,\"follow\":true}, {\"do\":\"copy\",…}, " +
+            "{\"do\":\"stretch\",\"ids\":[…],\"end\":1|2,\"dx\":…,\"dy\":…}, {\"do\":\"rotate\",\"ids\":[…],\"angle\":15}, " +
+            "{\"do\":\"size\",\"ids\":[…],\"b\":40,\"h\":60} (walls and slabs: b = thickness), {\"do\":\"slab\",\"ids\":[…],\"type\":\"solid|joists|cross|flat\",\"h\":30}, " +
+            "{\"do\":\"delete\",\"ids\":[…]}, {\"do\":\"add_column\",\"x\":…,\"y\":…,\"b\":40,\"h\":40}, {\"do\":\"add_beam\"|\"add_wall\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…,\"b\":30,\"h\":50}, " +
+            "{\"do\":\"add_slab\",\"points\":[[x,y],…],\"h\":20}, {\"do\":\"opening\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…}. All lengths in cm, ids and coordinates from " +
+            "list_elements kind=plan. Without steps: the list of changes made so far. undo = the number of a change in that list to remove. " +
+            "Returns the consequences (what is lengthened, what no longer passes). apply=true saves, otherwise only a trial.",
+            Obj(("level", "string", "Storey name (default: the first storey above the foundation)."), ("steps", "array", "The changes, in order."),
+                ("all_storeys", "boolean", "Columns and walls: every storey (default true) or only this one."),
+                ("undo", "integer", "Remove change number N of the saved list."), ("apply", "boolean", "Save (default false = only try)."))),
+        new Tool("set_sheet",
+            "Choose the sheet format and the drawing scales by hand for one element or a whole sheet type: mark = K1, MURI 1, KAFAZI 1, or a sheet type " +
+            "(K-K, K-M, K-B…); empty mark = all columns. Auto / 0 removes the choice. A choice that does not fit gives a sheet warning. Returns the saved choices.",
+            Obj(("mark", "string", "Element mark or sheet type; empty = all columns."),
+                ("format", "string", string.Join(", ", SheetOptions.Names) + "."),
+                ("view_scale", "integer", "Elevation scale: 50, 75 or 100; 0 = automatic."),
+                ("section_scale", "integer", "Section scale: 10, 20 or 25; 0 = automatic."),
+                ("detail_scale", "integer", "Detail scale: 20, 25 or 50; 0 = automatic."))),
+        new Tool("move_block",
+            "Move one block of an element's sheet (elevation, a section, a stirrup sketch, the table…), as dragging it with the mouse. Without block: lists " +
+            "the blocks with their positions (mm on the sheet, origin bottom-left). delete=true removes the block, reset=true puts everything back.",
+            Need(new[] { "mark" }, ("mark", "string", "Element mark (K1, MURI 1, M1) or BAZAMENTI."), ("block", "string", "Block name; empty = list the blocks."),
+                ("dx", "number", "To the right in mm of paper (negative = left)."), ("dy", "number", "Up in mm of paper (negative = down)."),
+                ("delete", "boolean", "Remove the block from the sheet."), ("reset", "boolean", "Put all blocks of the sheet back."))),
+        new Tool("get_rules", "The reinforcement rules in use (concrete, steel, ductility class, covers, diameters…) as JSON.",
+            Obj(("search", "string", "Only the rules whose key contains this text (optional).")), true),
+        new Tool("set_rules", "Change reinforcement rules of this project: the given object is merged into the rules, then the project is re-designed and re-checked. " +
+            "Example: {\"class\":\"DCH\",\"concrete\":\"C30/37\"}.",
+            Need(new[] { "rules" }, ("rules", "object", "Partial rules object (keys as returned by get_rules)."))),
+        new Tool("set_project",
+            "Title-block data written on every sheet. Only the given keys change; an empty string restores the value of the model. Returns the current values.",
+            Obj(ProjectFile.Fields.Select(f => (f.Name, "string", f.Label + ".")).ToArray())),
+        new Tool("quantities", "Steel by group and diameter (kg), concrete and formwork by group, and the cutting of 12 m bars with its waste.", Obj(), true),
+        new Tool("export_excel", "Write the steel and concrete tables of the whole structure, or of one component, to an Excel file (.xlsx).",
+            Obj(("path", "string", "Full path of the file (optional: a dated name in the project folder)."), ("kind", "string", $"One of: {Kinds}; empty = the whole structure."),
+                ("overwrite", "boolean", "Replace an existing file (default false)."))),
+        new Tool("export",
+            "Write sheets to a DWG or DXF file (AutoCAD 2018; elements in real size, sections to scale, one layout per sheet), or to PDF only when the user explicitly asked for PDF.",
+            Need(new[] { "format" }, ("format", "string", "dwg, dxf or pdf."), ("path", "string", "Full path of the file (optional: a dated name in the project folder)."),
+                ("kind", "string", $"One of: {Kinds}, cutting; empty = the whole project."), ("marks", "string", "Only these marks, comma separated (K1, K3); empty = all."),
+                ("overwrite", "boolean", "Replace an existing file (default false)."))),
+        new Tool("export_ifc", "Write the 3D model to IFC4 (Revit, ArchiCAD, Tekla).",
+            Obj(("path", "string", "Full path of the file (optional)."), ("overwrite", "boolean", "Replace an existing file (default false)."))),
+        new Tool("draw_in_autocad", "Draw sheets directly in the AutoCAD that is open with the VaekuCad plugin (they replace the previous VAEKU sheets of the same kind).",
+            Obj(("kind", "string", $"One of: {Kinds}, cutting; empty = the whole project."), ("marks", "string", "Only these marks, comma separated; empty = all."),
+                ("layouts", "boolean", "Also one paper-space layout per sheet (default false)."))),
+        new Tool("read_log", "Last lines of the program log (%LOCALAPPDATA%\\VAEKU\\VaekuStudio.log): errors with stack traces and steps.",
+            Obj(("lines", "integer", "Number of lines (default 80).")), true),
+    };
+
+    public static readonly McpServer Server = new(ServerName, PipeName, "Vaeku Studio", Instructions, Tools);
+
+    /// <summary>Emri anglisht i komponentit te mjetet → skeda e dritares ("plan" → plani). Null = i panjohur; "cutting" nuk ka dritare.</summary>
+    public static string? Component(string? k) => (k ?? "").Trim().ToLowerInvariant() switch
+    {
+        "columns" or "column" or "kolonat" or "kolona" or "kolonë" or "k-k" => Components.Columns,
+        "walls" or "wall" or "muret" or "mur" or "k-m" => Components.Walls,
+        "beams" or "beam" or "traret" or "trarët" or "tra" or "k-b" => Components.Beams,
+        "cores" or "core" or "kafazi" or "ashensori" => Components.Cores,
+        "basement" or "bazamenti" => Components.BasementWalls,
+        "slabs" or "slab" or "soletat" or "k-s" or "k-st" => Components.Slabs,
+        "foundations" or "foundation" or "raft" or "themeli" or "k-th" => Components.Foundations,
+        "stairs" or "stair" or "shkallet" or "shkallët" or "k-sh" => Components.Stairs,
+        "ramps" or "ramp" or "rampa" or "k-ra" => Components.Ramps,
+        "pools" or "pool" or "pishina" or "k-pi" => Components.Pools,
+        "plan" or "plans" or "plani" or "k-sp" or "k-kp" => Components.Plan,
+        _ => null,
+    };
+}

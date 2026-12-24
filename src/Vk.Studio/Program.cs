@@ -45,8 +45,13 @@ static class Program
             MessageBox.Show($"{e.Exception.GetBaseException().Message}\n\nDetajet janë te {VkLog.PathText}.", Name, MessageBoxButton.OK, MessageBoxImage.Warning);
         };
         Output.Watch();
-        var w = new MainWindow();
+        MainWindow w = null!;
+        Host.Claude = ClaudeBridge.Light;
+        Host.OpenLinks = () => LinksWindow.Show(w);
+        w = new MainWindow();
         app.MainWindow = w;
+        ClaudeBridge.Start(w);
+        Task.Run(Links.RefreshAtStart);
         w.Loaded += (_, _) =>
         {
             if (a.Library) Vk.Ui.LibraryWindow.Show();

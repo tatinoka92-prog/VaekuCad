@@ -10,9 +10,10 @@ public static class McpProtocol
 {
     public static readonly string[] Versions = { "2025-06-18", "2025-03-26", "2024-11-05" };
 
-    /// <summary>Përgjigjja për një mesazh; null për njoftimet (pa id).</summary>
-    public static JsonObject? Handle(JsonObject msg, Func<string, JsonObject, JsonObject> call, string version)
+    /// <summary>Përgjigjja për një mesazh; null për njoftimet (pa id). <paramref name="server"/> = null: pluginu i AutoCAD-it.</summary>
+    public static JsonObject? Handle(JsonObject msg, Func<string, JsonObject, JsonObject> call, string version, McpServer? server = null)
     {
+        server ??= McpCatalog.Server;
         var id = msg["id"]?.DeepClone();
         string method = msg["method"]?.GetValue<string>() ?? "";
         if (id is null) return null;                       // njoftim (p.sh. notifications/initialized)
@@ -20,10 +21,10 @@ public static class McpProtocol
         {
             JsonNode result = method switch
             {
-                "initialize" => Initialize(msg["params"] as JsonObject, version),
+                "initialize" => Initialize(msg["params"] as JsonObject, version, server),
                 "ping" => new JsonObject(),
-                "tools/list" => new JsonObject { ["tools"] = McpCatalog.ToolsJson() },
-                "tools/call" => Call(msg["params"] as JsonObject, call),
+                "tools/list" => new JsonObject { ["tools"] = server.ToolsJson() },
+                "tools/call" => Call(msg["params"] as JsonObject, call, server),
                 _ => throw new McpError(-32601, $"Method not found: {method}"),
             };
             return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result };
@@ -32,22 +33,22 @@ public static class McpProtocol
         catch (Exception e) { return Error(id, -32603, e.Message); }
     }
 
-    static JsonObject Initialize(JsonObject? p, string version)
+    static JsonObject Initialize(JsonObject? p, string version, McpServer server)
     {
         string want = p?["protocolVersion"]?.GetValue<string>() ?? Versions[0];
         return new JsonObject
         {
             ["protocolVersion"] = Versions.Contains(want) ? want : Versions[0],
             ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-            ["serverInfo"] = new JsonObject { ["name"] = McpCatalog.ServerName, ["version"] = version },
-            ["instructions"] = McpCatalog.Instructions,
+            ["serverInfo"] = new JsonObject { ["name"] = server.Name, ["version"] = version },
+            ["instructions"] = server.Instructions,
         };
     }
 
-    static JsonObject Call(JsonObject? p, Func<string, JsonObject, JsonObject> call)
+    static JsonObject Call(JsonObject? p, Func<string, JsonObject, JsonObject> call, McpServer server)
     {
         string name = p?["name"]?.GetValue<string>() ?? throw new McpError(-32602, "Missing tool name");
-        if (McpCatalog.Tools.All(t => t.Name != name)) throw new McpError(-32602, $"Unknown tool: {name}");
+        if (server.Tools.All(t => t.Name != name)) throw new McpError(-32602, $"Unknown tool: {name}");
         var args = p?["arguments"] as JsonObject ?? new JsonObject();
         try { return call(name, args); }
         catch (Exception e) { return Text("GABIM: " + e.GetBaseException().Message, true); }

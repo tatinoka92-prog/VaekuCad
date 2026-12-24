@@ -21,9 +21,9 @@ public static class McpCatalog
 
     public sealed record Tool(string Name, string Description, JsonObject Schema, bool ReadOnly = false);
 
-    static JsonObject Obj(params (string Name, string Type, string Desc)[] props) => Obj(props, Array.Empty<string>());
+    internal static JsonObject Obj(params (string Name, string Type, string Desc)[] props) => Obj(props, Array.Empty<string>());
 
-    static JsonObject Obj((string Name, string Type, string Desc)[] props, string[] required)
+    internal static JsonObject Obj((string Name, string Type, string Desc)[] props, string[] required)
     {
         var p = new JsonObject();
         foreach (var (n, t, d) in props) p[n] = new JsonObject { ["type"] = t, ["description"] = d };
@@ -284,11 +284,6 @@ public static class McpCatalog
             Obj(("lines", "integer", "Number of lines (default 80).")), true),
     };
 
-    public static JsonArray ToolsJson() => new(Tools.Select(t => (JsonNode)new JsonObject
-    {
-        ["name"] = t.Name,
-        ["description"] = t.Description,
-        ["inputSchema"] = t.Schema.DeepClone(),
-        ["annotations"] = new JsonObject { ["readOnlyHint"] = t.ReadOnly },
-    }).ToArray());
+    /// <summary>Serveri i pluginit në AutoCAD.</summary>
+    public static readonly McpServer Server = new(ServerName, PipeName, "AutoCAD", Instructions, Tools);
 }

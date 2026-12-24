@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -7,6 +8,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
+using Vk.Core.Mcp;
 
 namespace Vk.Studio;
 
@@ -180,6 +182,7 @@ static class Prova
                     rep.AppendLine(text);
                     if (text.Contains("nuk dolën") || !File.Exists(Path.Combine(dir, $"projekti.{ext}"))) Fail("eksporti " + ext);
                 }
+                await BridgeSteps(w);
                 foreach (var comp in new[] { null, Components.Columns })
                 {
                     step = "eksporti Excel " + comp;
@@ -195,6 +198,78 @@ static class Prova
         rep.AppendLine(code == 0 ? "NË RREGULL" : "DËSHTOI");
         File.WriteAllText(Path.Combine(dir, "prova.txt"), rep.ToString(), new UTF8Encoding(true));
         return code;
+
+        // mjetet e Claude-it nga kanali i vërtetë, si ura: leximi, provat, ruajtja, pamjet; pastaj dritarja "Lidhjet"
+        async Task BridgeSteps(MainWindow main)
+        {
+            step = "Claude: nisja";
+            var pipe = "VAEKU_Studio_PROVA_" + Environment.ProcessId;
+            ClaudeBridge.Start(main, pipe);
+            if (!await Until(() => CadClient.IsUp(pipe, 100), 20)) { Fail("Claude: kanali nuk u hap"); return; }
+            async Task<string> Tool(string name, JsonObject? a = null, bool bad = false, string? png = null)
+            {
+                step = "Claude: " + name;
+                var r = await Task.Run(() => McpPipe.Send(pipe, new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = name, ["arguments"] = a ?? new JsonObject() } }));
+                var content = r?["result"]?["content"] as JsonArray;
+                var text = content?.FirstOrDefault(c => c?["type"]?.ToString() == "text")?["text"]?.ToString() ?? r?.ToJsonString() ?? "pa përgjigje";
+                if (content?.FirstOrDefault(c => c?["type"]?.ToString() == "image") is { } im && png is not null) File.WriteAllBytes(Path.Combine(dir, $"09_claude_{png}.png"), Convert.FromBase64String(im["data"]!.ToString()));
+                else if (png is not null) Fail($"Claude {name}: pa pamje: {text}");
+                if ((r?["result"]?["isError"]?.GetValue<bool>() ?? true) != bad) Fail($"Claude {name}: {(bad ? "duhej refuzuar" : "gabim")}: {text}");
+                rep.AppendLine($"Claude {name}: {text.Split('\n')[0]}");
+                return text;
+            }
+            static JsonObject A(params (string K, JsonNode? V)[] v) { var o = new JsonObject(); foreach (var (k, x) in v) o[k] = x; return o; }
+
+            var st = await Tool("status");
+            if (!st.Contains("demo")) Fail("Claude status: " + st);
+            foreach (var k in ComponentKinds.All.Where(k => k.Has(Session.Project!)))
+                if (!(await Tool("list_elements", A(("kind", KeyFor(k.Key))))).Contains(" | ")) Fail("Claude list_elements bosh: " + k.Key);
+            static string KeyFor(string key) => "columns walls beams cores basement slabs foundations stairs ramps pools".Split(' ').First(n => StudioCatalog.Component(n) == key);
+            await Tool("list_sheets", A(("kind", "columns")));
+            await Tool("sheet_image", A(("code", "K-SP-02"), ("width", 1800)), png: "plani");
+            await Tool("sheet_image", A(("kind", "columns"), ("mark", "K1")), png: "K1");
+            await Tool("sheet_image", A(("kind", "columns"), ("mark", "K1"), ("block", "prerja 1-1")), png: "K1_prerja");
+            await Tool("sheet_image", A(("code", "K-K-99")), bad: true);
+            var one = Components.List(Session.Project!, Session.Rules, Components.Columns, Session.Checks).First(i => i.Ref.Length > 0);
+            await Tool("edit_rebar", A(("element", one.Ref)));
+            await Tool("edit_rebar", A(("element", one.Ref), ("values", A(("stafat", "Ø8/10/45")))));
+            if (Session.Manual.Columns.Count != 0) Fail("Claude: prova pa apply u ruajt");
+            await Tool("set_column_rebar", A(("target", one.Mark), ("longitudinal", "12Ø20"), ("stirrups", "8/10/15")));
+            if (Session.Manual.Columns.Count == 0) Fail("Claude: hekuri i kolonës nuk u ruajt");
+            var plan = await Tool("list_elements", A(("kind", "plan")));
+            var id = Session.Project!.Elements.First(e => e.Cat == Vk.Core.Cat.Column && plan.Contains($"  {e.Id} | ")).Id;
+            JsonArray Move() => new(A(("do", "move"), ("ids", new JsonArray(id)), ("dx", 20)));
+            await Tool("edit_plan", A(("steps", Move())));
+            if (Session.Plan.Ops.Count != 0) Fail("Claude: prova e planit u ruajt");
+            await Tool("edit_plan", A(("steps", Move()), ("apply", true)));
+            if (Session.Plan.Ops.Count != 1) Fail("Claude: ndryshimi i planit nuk u ruajt");
+            await Tool("edit_plan", A(("undo", 1)));
+            if (Session.Plan.Ops.Count != 0) Fail("Claude: ndryshimi i planit nuk u hoq");
+            await Tool("open_window", A(("kind", "beams"), ("mark", "T1")));
+            await Tool("window_image", png: "dritarja");
+            await Tool("open_window", A(("kind", "plan")));
+            // ndryshime të paruajtura të përdoruesit: Claude nuk punon mbi to
+            var pw = PlanWindow.Current!; pw.Editor.Select(new[] { id }); pw.Editor.By(new Vk.Core.P2(100, 0), PlanTool.Move);
+            await Tool("set_rules", A(("rules", A(("class", "DCH")))), bad: true);
+            pw.Editor.Undo();
+            await Tool("get_rules", A(("search", "class")));
+            await Tool("check");
+            await Tool("quantities");
+            await Tool("export", A(("format", "dwg"), ("kind", "beams"), ("marks", "T1"), ("path", Path.Combine(dir, "claude_T1.dwg"))));
+            await Tool("export", A(("format", "dwg"), ("kind", "beams"), ("path", Path.Combine(dir, "claude_T1.dwg"))), bad: true);
+            await Tool("export_excel", A(("path", Path.Combine(dir, "claude.xlsx"))));
+            await Tool("export_ifc", A(("path", Path.Combine(dir, "claude.ifc"))));
+            await Tool("load_demo", A(("kind", "nuk ka")), bad: true);
+            await Tool("load_demo", A(("kind", "Demo")));
+            if (Shell.AnyOpen) Fail("Claude load_demo: dritaret e projektit të vjetër mbetën hapur");
+            step = "Lidhjet";
+            var lw = LinksWindow.Show(main);
+            await Settle();
+            Shot(lw, "10_lidhjet");
+            foreach (var c in new[] { "midas", "revit", "claude", "gpt", "autocad" }) if (lw.Text(c).Length == 0) Fail("Lidhjet: gjendja bosh te " + c);
+            lw.Close();
+            await Tool("load_demo", A(("kind", "demoPlane")));
+        }
 
         // dritarja e planit: pamjet, lëvizja me distancë të shkruar, hapja, kontrolli, shënimet, 3D, ruajtja
         async Task PlanSteps()

@@ -507,6 +507,43 @@ public sealed class PlanEditor
         return Do(new[] { new PlanOp { Kind = PlanKinds.Slab, Ids = Ids(els), B = h, Type = same ? null : SlabTypes.TypeOf(kind, h), Joist = joist?.Copy(), Level = Level.Name, Text = $"{NameOf(els)} → {SlabTypes.Name(kind)} h={Cm(h)}" } });
     }
 
+    // ---- me numra, pa miun (mjeti edit_plan i Claude-it): të njëjtat ndryshime dhe të njëjtat pasoja
+
+    /// <summary>Lëviz, kopjon ose shtrin zgjedhjen (mm). <paramref name="end"/>: skaji 1 ose 2 i trarit a murit te shtrirja.</summary>
+    public bool By(P2 v, PlanTool t, int end = 0)
+    {
+        Cancel(); Tool = PlanTool.Select;
+        if (Sel.Count == 0 || v.Len < 0.5) { Message = "Zhvendosja është zero"; return false; }
+        if (t == PlanTool.Stretch && One is not { Line: true }) { Message = "Shtrirja: një tra ose një mur"; return false; }
+        if (t == PlanTool.Stretch) _end = end == 2 ? 2 : 1;
+        try { return Do(new[] { MoveOp(v, t) }); } finally { _end = 0; }
+    }
+
+    /// <summary>Rrotullon zgjedhjen rreth pikës (null = qendra e elementit të parë), gradë kundër orës.</summary>
+    public bool Turn(double deg, P2? about = null)
+    {
+        Cancel(); Tool = PlanTool.Select;
+        if (Selected.FirstOrDefault() is not { } e || Math.Abs(deg) < 0.01) { Message = "Këndi është zero"; return false; }
+        Base = about ?? e.C;
+        try { return Do(new[] { RotateOp(deg) }); } finally { Base = null; }
+    }
+
+    /// <summary>Shton një kolonë (1 pikë), tra, mur ose hapje (2 pika) ose soletë (konturi), me përmasat e panelit.</summary>
+    public bool Add(PlanTool t, IReadOnlyList<P2> pts)
+    {
+        int need = t switch { PlanTool.Column => 1, PlanTool.Slab => 3, _ => 2 };
+        Cancel();
+        if (pts.Count < need) { Message = $"Duhen {need} pika"; return false; }
+        Tool = t;
+        try
+        {
+            Points.AddRange(t == PlanTool.Slab ? pts : pts.Take(need - 1));
+            if (AddOp(pts[^1]) is { } op) return Do(new[] { op });
+            Message = t == PlanTool.Hole ? "Hapja bie jashtë soletave" : "Elementi nuk u shtua"; return false;
+        }
+        finally { Points.Clear(); Tool = PlanTool.Select; }
+    }
+
     /// <summary>Disa ndryshime të gatshme si një veprim (p.sh. zmadhimi i të gjitha kolonave që nuk kalojnë).</summary>
     public bool Apply(IReadOnlyList<PlanOp> ops) { Cancel(); Tool = PlanTool.Select; return Do(ops); }
 

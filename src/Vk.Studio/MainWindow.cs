@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,6 +9,7 @@ using Vk.Core;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
+using Vk.Core.Mcp;
 using Vk.Core.Sources;
 using Grid = System.Windows.Controls.Grid;
 
@@ -174,6 +176,10 @@ sealed class MainWindow : Window
     {
         _sources.Children.Add(Ui.T("HAP PROJEKTIN", 11, true, Ui.Sub, new Thickness(4, 0, 0, 8)));
         _sources.Children.Add(Wide(Icons.Midas, "Merr nga MIDAS-i i hapur", "Nyjet, elementet, seksionet dhe forcat me API", FromMidas));
+        _sources.Children.Add(Wide(Icons.Import, "Merr nga Revit-i i hapur", "Modeli dhe armimi me MCP, si te Claude", () =>
+        {
+            if (Links.RevitServer() is null) LinksWindow.Show(this); else FromRevit(false);
+        }));
         _sources.Children.Add(Wide(Icons.Import, "Revit…", "Skedari vk_cad.json", () => { if (PickRevit() is { } r) Open(r, null); }));
         _sources.Children.Add(Wide(Icons.Import, "Revit + MIDAS…", "Gjeometria nga Revit, forcat nga MIDAS", () =>
         {
@@ -195,6 +201,8 @@ sealed class MainWindow : Window
         };
         _sources.Children.Add(demo);
         _tools.Children.Add(Ui.T("MJETET", 11, true, Ui.Sub, new Thickness(4, 12, 0, 8)));
+        var links = Wide(Icons.Links, "Lidhjet: MIDAS, Revit, Claude", "Çelësi i MIDAS-it, Revit me MCP, Claude ose ChatGPT direkt me programin", () => LinksWindow.Show(this));
+        System.Windows.Automation.AutomationProperties.SetAutomationId(links, "lidhjet"); _tools.Children.Add(links);
         _tools.Children.Add(Wide(Icons.Library, "Biblioteka e armimit", $"{Vk.Core.Library.LibCatalog.All.Count} modele stafash dhe hekurash: ku, si vendosen, si llogariten", () => LibraryWindow.Show()));
         _tools.Children.Add(Wide(Icons.Rules, "Rregullat konstruktive", $"{Vk.Core.Rules.RuleBook.All.Count} rregulla EC2/EC8 dhe të studios; vlerat i ndryshon vetë", () => RulesWindow.Show()));
     }
@@ -228,8 +236,10 @@ sealed class MainWindow : Window
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = l.Tip };
             p.Children.Add(Ui.Dot(l.On ? Ui.Green : optional ? Ui.Grey : Ui.Red, 8));
             p.Children.Add(Ui.T(l.Text, 12, false, l.On ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
+            Shell.Clickable(p);
             _lights.Children.Add(p);
         }
+        L(ClaudeBridge.Light(), optional: true);
         L(Output.Link(), optional: true);
         L((Session.MidasRaw is not null, "MIDAS", Session.MidasRaw ?? "Pa të dhëna nga MIDAS"));
         L((Session.RevitJson is not null, "Revit", Session.RevitJson ?? "Pa vk_cad.json nga Revit"));
@@ -416,7 +426,7 @@ sealed class MainWindow : Window
             Session.Open(revit, midas);
             return Summary();
         }));
-        if (ok) Recents.Add(revit, midas, Session.Project?.Info.Object is { Length: > 0 } o ? o : Session.Project?.Info.Name ?? "");
+        if (ok) AddRecent();
         FillRecents(); ShowProject(); Lights();
         return ok;
     }
@@ -437,37 +447,60 @@ sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// Modeli nga MIDAS-i i hapur (API) → Dokumentet\VAEKU\MIDAS\raw, si VKMIDAS. Çelësi gjendet vetë ose zgjidhet një herë skedari i
-    /// tij; vlera nuk shfaqet dhe nuk ruhet.
+    /// Modeli nga MIDAS-i i hapur (API) → Dokumentet\VAEKU\MIDAS\raw, si VKMIDAS. Pa çelës, ose kur MIDAS-i nuk e pranon, hapet "Lidhjet".
     /// </summary>
-    void FromMidas() => Shell.CloseThen(async () =>
+    public void FromMidas() => Shell.CloseThen(async () =>
     {
-        var set = VkSettings.Load();
-        var env = VkSettings.FindKey(set.MidasEnv, new List<string>());
-        if (env is null)
-        {
-            var d = new Microsoft.Win32.OpenFileDialog { Title = "Skedari me çelësin e MIDAS-it (rreshti MAPI_KEY=…), vetëm herën e parë", Filter = "env (*.env;*.txt)|*.env;*.txt|Të gjithë (*.*)|*.*" };
-            if (d.ShowDialog(this) != true) { Say("Çelësi i MIDAS-it nuk u gjet: te MIDAS, Apps → API Settings e jep, ruaje te midas_api_tools\\.env."); return; }
-            env = d.FileName;
-            if (MidasSource.KeyIn(env) is null) { Say($"Te {env} nuk ka rresht MAPI_KEY=…"); return; }
-        }
-        if (env.Length == 0) env = null;
-        else if (!string.Equals(env, set.MidasEnv, StringComparison.OrdinalIgnoreCase)) { set.MidasEnv = env; set.Save(); }
-        var raw = set.MidasRaw ?? VkSettings.DefaultRaw;
+        var raw = VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
+        bool links = false;
         bool got = await Run("MIDAS", "duke marrë modelin nga MIDAS-i…", async () =>
         {
-            List<string> t;
-            try { t = await Task.Run(() => MidasSource.PullAsync(raw, env)); }
-            catch (Exception ex)
-            {
-                VkLog.Write("MIDAS", ex);
-                if (ex.GetBaseException().Message.Contains("MAPI_KEY")) { set.MidasEnv = null; set.Save(); }
-                throw new InvalidOperationException(ex.GetBaseException().Message + " – kontrollo që MIDAS-i është i hapur dhe i lidhur (Apps → API Settings → Connect).");
-            }
-            if (!t.Contains("NODE") || !t.Contains("ELEM"))
-                throw new InvalidOperationException($"MIDAS nuk dha nyjet dhe elementet (u morën: {string.Join(", ", t)}). A është modeli i hapur?");
-            return $"U morën {string.Join(", ", t)}.";
+            if (await Task.Run(() => MidasLink.Find(out _)) is null) { links = true; return "Mungon çelësi i MIDAS-it: ngjite te \"Lidhjet\"."; }
+            try { return $"U morën {string.Join(", ", await Links.PullMidas(raw))}."; }
+            catch (MidasSource.RefusedException ex) { VkLog.Write("MIDAS", ex); links = true; return ex.Message; }
         });
+        if (links) { LinksWindow.Show(this); return; }
         if (got) await OpenCore(null, raw);
     });
+
+    /// <summary>Modeli dhe armimi nga Revit-i i hapur, me serverin MCP të zgjedhur te "Lidhjet".</summary>
+    public void FromRevit(bool withForces) => Shell.CloseThen(async () =>
+    {
+        string? path = null; var raw = Session.MidasRaw ?? VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
+        await Run("REVIT", "duke marrë modelin nga Revit-i (mund të zgjasë disa minuta)…", async () =>
+        {
+            var r = await Links.PullRevit(); path = r.Path; return r.Text;
+        });
+        if (path is not null) await OpenCore(path, withForces && File.Exists(Path.Combine(raw, "NODE.json")) ? raw : null);
+    });
+
+    // ================================================================= Claude
+
+    /// <summary>Programi pret përgjigjen e përdoruesit te një dialog (ruaj si, po/jo): Claude nuk punon ndërkohë.</summary>
+    internal bool Dialog => System.Windows.Interop.ComponentDispatcher.IsThreadModal;
+    internal bool Busy => _busy;
+
+    /// <summary>
+    /// Një kërkesë e Claude-it që ndryshon projektin ose shkruan skedar: me shiritin e punës, si klikimi i përdoruesit. Refuzohet kur ka
+    /// ndryshime të paruajtura, që puna e përdoruesit të mos humbasë. <paramref name="load"/> = hap projekt tjetër (dritaret mbyllen).
+    /// </summary>
+    internal async Task<JsonObject> FromClaude(string what, string busy, Func<JsonObject> work, bool load)
+    {
+        if (Dialog) return McpProtocol.Text("Te Vaeku Studio është i hapur një dialog që pret përgjigjen e përdoruesit.", true);
+        if (_busy) return McpProtocol.Text("Vaeku Studio është duke punuar. Provo sërish pas pak.", true);
+        if (ClaudeBridge.Unsaved() is { } u) return McpProtocol.Text($"Nuk u bë: {u}. Përdoruesi duhet t'i ruajë ose t'i hedhë poshtë më parë.", true);
+        if (load) { var closed = new TaskCompletionSource(); Shell.CloseThen(closed.SetResult); await closed.Task; }
+        JsonObject? res = null; var was = Session.Project;
+        bool ok = await Run("CLAUDE " + what, "Claude " + busy, async () =>
+        {
+            res = await Task.Run(work);
+            var t = res["content"]?[0]?["text"]?.GetValue<string>() ?? "";
+            return $"Claude ({what}): {t.Split('\n')[0]}";
+        });
+        if (load && !ReferenceEquals(was, Session.Project) && (Session.RevitJson ?? Session.MidasRaw) is not null) { AddRecent(); FillRecents(); }
+        ShowProject(); Lights(); ComponentWindow.RefreshAll();
+        return res ?? McpProtocol.Text($"GABIM në {what}: {_status.Text}", !ok);
+    }
+
+    static void AddRecent() => Recents.Add(Session.RevitJson, Session.MidasRaw, Session.Project?.Info.Object is { Length: > 0 } o ? o : Session.Project?.Info.Name ?? "");
 }

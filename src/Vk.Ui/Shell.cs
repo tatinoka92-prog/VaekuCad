@@ -67,6 +67,14 @@ static class Shell
         }
     }
 
+    /// <summary>Drita e klikueshme: hap "Lidhjet" kur programi e ka atë dritare.</summary>
+    public static void Clickable(StackPanel light)
+    {
+        if (Host.OpenLinks is not { } open) return;
+        light.Cursor = Cursors.Hand; light.Background = Brushes.Transparent;
+        light.MouseLeftButtonUp += (_, e) => { e.Handled = true; open(); };
+    }
+
     public static void FillLights(StackPanel lights)
     {
         lights.Children.Clear();
@@ -75,8 +83,10 @@ static class Shell
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), ToolTip = tip };
             p.Children.Add(Ui.Dot(on ? Ui.Green : optional ? Ui.Grey : Ui.Red, 8));
             p.Children.Add(Ui.T(s, 12, false, on ? Ui.Ink : Ui.Sub, new Thickness(5, 0, 0, 0)));
+            Clickable(p);
             lights.Children.Add(p);
         }
+        if (Host.Claude?.Invoke() is { } cl) L(cl.Text, cl.On, cl.Tip, true);
         var link = Host.Link();
         if (link.Text.Length > 0) L(link.Text, link.On, link.Tip, Host.Standalone);
         L("MIDAS", Session.MidasRaw is not null, Session.MidasRaw ?? "Pa të dhëna nga MIDAS");

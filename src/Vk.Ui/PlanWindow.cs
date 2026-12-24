@@ -164,11 +164,15 @@ public sealed partial class PlanWindow : Window
         {
             if (Session.Source is null) return;
             if (!ReferenceEquals(Session.Source, _s.Source)) { Attach(true); return; }
+            // plani u ndryshua nga jashtë (Claude): merret ai i ri, që ruajtja këtu të mos e kthejë mbrapsht
+            if (!_s.Dirty && Stamp(Session.Plan) != Stamp(_s.File)) { var at = _level.Name; Attach(false); if (_s.Live.Levels.FirstOrDefault(l => l.Name == at) is { } l0) OpenLevel(l0, false); return; }
             _s.Use(Session.Rules, Session.Manual); _ed.Refresh(true);
             _builtFor = _s.Dirty ? -1 : _s.Version; if (!_s.Dirty) TakeSession();
             Redraw(false); FillLeft(); RefreshRight(); if (_builtFor < 0) _recheck.Start();
         });
     });
+
+    static string Stamp(PlanFile f) => System.Text.Json.JsonSerializer.Serialize(f, VkJson.Options);
 
     /// <summary>Merr projektin e sesionit: gjeometria burim me ndryshimet e ruajtura.</summary>
     void Attach(bool fit)

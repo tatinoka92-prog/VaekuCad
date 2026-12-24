@@ -273,6 +273,7 @@ public static class VkCad
         var pi = doc.ProjectInformation;
         w.Key("info"); w.Obj();
         w.Str("name", pi?.Name ?? doc.Title);
+        w.Str("doc", doc.Title);   // emri i skedarit .rvt: dosja e projektit te Vaeku Studio
         w.Str("object", pi?.BuildingName ?? "");
         w.Str("location", pi?.Address ?? "");
         w.Str("investor", pi?.ClientName ?? "");

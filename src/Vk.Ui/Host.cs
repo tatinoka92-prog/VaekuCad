@@ -18,6 +18,12 @@ public static class Host
     /// <summary>Drita e parë lart djathtas: te pluginu Claude, te Vaeku Studio AutoCAD-i. Thirret çdo 2 s: duhet të jetë e shpejtë.</summary>
     public static Func<(bool On, string Text, string Tip)> Link { get; set; } = () => (false, "", "");
 
+    /// <summary>Drita e Claude-it / ChatGPT-së te Vaeku Studio; null te pluginu (atje <see cref="Link"/> është vetë Claude).</summary>
+    public static Func<(bool On, string Text, string Tip)>? Claude { get; set; }
+
+    /// <summary>Klikimi mbi dritat hap dritaren "Lidhjet"; null = dritat vetëm tregojnë.</summary>
+    public static Action? OpenLinks { get; set; }
+
     /// <summary>Program më vete (Vaeku Studio): fletët dalin në skedar dhe AutoCAD-i është me dëshirë.</summary>
     public static bool Standalone => Name != "AutoCAD";
 

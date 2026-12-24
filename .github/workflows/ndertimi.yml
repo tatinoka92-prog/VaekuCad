@@ -84,6 +84,12 @@ jobs:
           Remove-Item $s -Recurse -Force
           dotnet publish src/Vk.Studio/Vk.Studio.csproj -c Release -r win-x64 --self-contained true -p:DebugType=none -o $s
           if ($LASTEXITCODE -ne 0) { throw "publikimi i Vaeku Studio dështoi" }
+          # ura që nis Claude (Lidhjet): një skedar i vetëm, pa kërkuar .NET, brenda të dy paketave
+          dotnet publish src/Vk.Mcp/Vk.Mcp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -p:JsonSerializerIsReflectionEnabledByDefault=true -p:DebugType=none -o out/ura
+          if ($LASTEXITCODE -ne 0) { throw "publikimi i urës dështoi" }
+          $tools = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & out/ura/VkMcp.exe --studio "nuk_ka.exe"
+          if ("$tools" -notmatch '"sheet_image"') { throw "ura e publikuar nuk përgjigjet: $tools" }
+          foreach ($d in $s, "$b/Contents/Studio") { New-Item -ItemType Directory -Force "$d/Claude" | Out-Null; Copy-Item out/ura/VkMcp.exe "$d/Claude" }
           if (-not (Test-Path "$s/coreclr.dll") -or -not (Test-Path "$s/PresentationFramework.dll")) { throw "Vaeku Studio pa .NET brenda" }
           foreach ($f in "Contents/VaekuCad.dll", "Contents/Vk.Core.dll", "Contents/Vk.Ui.dll", "Contents/VkMcp.exe", "Contents/Studio/VaekuStudio.exe", "Contents/Studio/ACadSharp.dll") {
             if (-not (Test-Path "$b/$f")) { throw "Mungon te paketa: $f" }

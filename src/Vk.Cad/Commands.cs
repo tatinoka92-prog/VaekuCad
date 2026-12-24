@@ -293,26 +293,22 @@ public sealed class Commands
     {
         var set = VkSettings.Load();
         var tried = new List<string>();
-        string? env = VkSettings.FindKey(set.MidasEnv, tried);
-        if (env is null)
+        if (MidasLink.Find(out _, tried) is null)
         {
-            Ed.WriteMessage("\nNuk e gjeta çelësin e MIDAS-it (rresht MAPI_KEY=…)" +
-                            (tried.Count > 0 ? " te:\n  " + string.Join("\n  ", tried) : " (asnjë midas_api_tools\\.env ose keys.txt).") );
+            Ed.WriteMessage("\nNuk ka çelës të MIDAS-it" + (tried.Count > 0 ? " te:\n  " + string.Join("\n  ", tried) : " (asnjë midas_api_tools\\.env ose keys.txt)") +
+                            ".\nMund ta ngjitësh te Vaeku Studio → Lidhjet, ose zgjidh skedarin që ka rreshtin MAPI_KEY=…");
             var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh skedarin me MAPI_KEY (një herë, pastaj mbahet mend)") { Filter = "env (*.env;*.txt;*.*)|*.env;*.txt;*.*" });
             if (r.Status != PromptStatus.OK) return;
-            env = r.StringResult;
-            if (MidasSource.KeyIn(env) is null) { Ed.WriteMessage($"\nTe {env} nuk ka rresht MAPI_KEY=… (çelësi nuk u shfaq).\n"); return; }
+            if (MidasSource.KeyIn(r.StringResult) is null) { Ed.WriteMessage($"\nTe {r.StringResult} nuk ka rresht MAPI_KEY=… (çelësi nuk u shfaq).\n"); return; }
+            set.MidasEnv = r.StringResult; set.Save();
         }
-        if (env.Length == 0) env = null;
-        else if (!string.Equals(env, set.MidasEnv, StringComparison.OrdinalIgnoreCase)) { set.MidasEnv = env; set.Save(); }
         var raw = set.MidasRaw ?? VkSettings.DefaultRaw;
         Ed.WriteMessage($"\nPo marr modelin nga MIDAS-i…");
         List<string> got;
-        try { got = Task.Run(() => MidasSource.PullAsync(raw, env)).GetAwaiter().GetResult(); }
+        try { got = Task.Run(() => MidasLink.PullAsync(raw)).GetAwaiter().GetResult(); }
         catch (System.Exception ex)
         {
             var msg = ex.GetBaseException().Message;
-            if (msg.Contains("MAPI_KEY")) { set.MidasEnv = null; set.Save(); }
             Ed.WriteMessage("\nGABIM MIDAS: " + msg +
                             "\n  Kontrollo që MIDAS-i është i hapur dhe i lidhur (Apps → API Settings → Connect).\n");
             return;
@@ -760,7 +756,7 @@ public sealed class Commands
         var sr = Ed.GetString(new PromptStringOptions("\nStafat (8/10/15 = Ø8, 10 cm në zonat kritike, 15 cm në mes; Enter = sipas rregullave)"));
         if (sr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
 
-        var (hit, error) = ApplyManual(target, level, lg.StringResult?.Trim() ?? "", sr.StringResult?.Trim() ?? "");
+        var (hit, error) = ProjectTools.ApplyManual(target, level, lg.StringResult?.Trim() ?? "", sr.StringResult?.Trim() ?? "");
         if (error is not null) { Ed.WriteMessage("\n" + error + "\n"); return; }
         Flush();
         foreach (var c in hit)
@@ -789,35 +785,6 @@ public sealed class Commands
     });
 
     [CommandMethod("VKPRERJA")] public void Cutting() => Safe("VKPRERJA", CuttingCore);
-    /// <summary>
-    /// Hekuri me dorë për një kolonë (marka ose aksi; kati ose *): ruhet te vk_manual.json, projekti riarmohet
-    /// dhe rikontrollohet. Kthen kontrollet e kolonave të prekura, ose gabimin kur teksti nuk kuptohet.
-    /// </summary>
-    internal static (List<ElementCheck> Hit, string? Error) ApplyManual(string target, string level, string lng, string stir)
-    {
-        var p = Session.Project!;
-        var r = Session.Rules.For(p.Info);
-        target = target.Trim().ToUpperInvariant();
-        level = string.IsNullOrWhiteSpace(level) ? "*" : level.Trim();
-        var groups = Columns.Group(Columns.Stacks(p, r));
-        var spec = new ManualSpec { Target = target, Level = level, Long = lng.Trim(), Stirrups = stir.Trim() };
-        var grp = groups.FirstOrDefault(g => g.Mark.Equals(target, StringComparison.OrdinalIgnoreCase));
-        if (grp is not null) spec.Locations = grp.Members.Select(m => m.Where).ToList();
-        if (spec.Long.Length > 0 && ManualSpec.ParseLong(spec.Long, 400, 400) is null) return (new(), $"'{spec.Long}' nuk kuptohet. Shembuj: 12Ø20, 12d20, 4x3d20.");
-        if (spec.Stirrups.Length > 0 && ManualSpec.ParseStirrups(spec.Stirrups) is null) return (new(), $"'{spec.Stirrups}' nuk kuptohet. Shembuj: 8/10/15, Ø8/10.");
-
-        Session.Manual.Columns.RemoveAll(c => c.Target.Equals(spec.Target, StringComparison.OrdinalIgnoreCase) && c.Level.Equals(spec.Level, StringComparison.OrdinalIgnoreCase));
-        if (spec.Long.Length > 0 || spec.Stirrups.Length > 0) Session.Manual.Columns.Add(spec);
-        if (Session.ManualPath is not null) Session.Manual.Save(Session.ManualPath);
-
-        Session.Log.Clear();
-        Pipeline.Detail(p, Session.Rules, Session.Log, Session.Manual);
-        Session.Checks = Pipeline.Check(p, Session.Rules, Session.Log);
-        var hit = Session.Checks.Where(c => c.Cat == Cat.Column && (c.Where.Equals(target, StringComparison.OrdinalIgnoreCase)
-                     || spec.Locations.Contains(c.Where)) && (level == "*" || c.Level.Equals(level, StringComparison.OrdinalIgnoreCase))).ToList();
-        return (hit, null);
-    }
-
     void CuttingCore()
     {
         if (!EnsureProject()) return;
@@ -874,20 +841,7 @@ public sealed class Commands
     }
 
     /// <summary>Zgjedhjet me dorë të fletëve, një rresht për çdo element.</summary>
-    internal static string SheetOptText()
-    {
-        var o = Session.SheetOpt;
-        var keys = o.PerMark.Keys.Concat(o.ViewPerMark.Keys).Concat(o.SectionPerMark.Keys).Concat(o.DetailPerMark.Keys)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, NaturalComparer.Instance).ToList();
-        var sb = new System.Text.StringBuilder();
-        static string Sc(int? x) => x is int a ? $"1:{a}" : "Auto";
-        string Line(string k, string? f, int? v, int? s, int? d) => $"  {k}: {f ?? "Auto"}, pamja {Sc(v)}, prerjet {Sc(s)}, detajet {Sc(d)}";
-        static int? Get(Dictionary<string, int> m, string k) => m.TryGetValue(k, out var x) ? x : null;
-        sb.AppendLine(Line("të gjitha kolonat", o.Format, o.ViewScale, o.SectionScale, o.DetailScale));
-        foreach (var k in keys)
-            sb.AppendLine(Line(k, o.PerMark.GetValueOrDefault(k), Get(o.ViewPerMark, k), Get(o.SectionPerMark, k), Get(o.DetailPerMark, k)));
-        return sb.ToString().TrimEnd();
-    }
+    internal static string SheetOptText() => ProjectTools.SheetOptText();
 
     // ================================================================= ndihmëse
 

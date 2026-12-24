@@ -36,6 +36,7 @@ public sealed class McpPresence
         "" => "Claude",
         "claude-ai" or "claude desktop" => "Claude Desktop",
         "claude-code" or "claude code" => "Claude Code",
+        var c when c.Contains("codex") || c.Contains("chatgpt") || c.Contains("openai") => "ChatGPT / Codex",
         _ => clientName!.Trim(),
     };
 

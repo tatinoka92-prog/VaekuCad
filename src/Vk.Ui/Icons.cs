@@ -14,7 +14,7 @@ public static class Icons
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
         Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Joist = "joist", Plan = "plan", Survey = "survey",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
-        Library = "library", Rules = "rules", Table = "table",
+        Library = "library", Rules = "rules", Table = "table", Links = "links",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
     static readonly Dictionary<(string, int), ImageSource> Cache = new();
@@ -227,6 +227,11 @@ public static class Icons
                 dc.DrawRectangle(Steel, null, new Rect(3, 4, 26, 6));
                 foreach (double y in new[] { 16.0, 22 }) dc.DrawLine(P(ConcreteDark, 1), new Point(3, y), new Point(29, y));
                 foreach (double x in new[] { 11.0, 20 }) dc.DrawLine(P(ConcreteDark, 1), new Point(x, 10), new Point(x, 28));
+                break;
+            case Links:
+                // dy hallka të lidhura
+                dc.DrawRoundedRectangle(null, P(Steel, 3), new Rect(3, 11, 15, 10), 5, 5);
+                dc.DrawRoundedRectangle(null, P(Ok, 3), new Rect(14, 11, 15, 10), 5, 5);
                 break;
             case Import:
                 dc.DrawRectangle(Concrete, edge, new Rect(3, 16, 26, 13));

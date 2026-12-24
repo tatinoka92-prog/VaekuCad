@@ -201,12 +201,21 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
     `SheetView.cs` (fleta si figurë, rivizatim i mprehtë pas 140 ms), `EditorView` për muret.
   - MCP: `open_window`, `move_block`. Për trarët, soletat dhe planet do të shtohet një `kind` i ri te `Components`.
 
+- **Lidhjet e Vaeku Studio (MIDAS, Revit, Claude, ChatGPT):**
+  - Vk.Core: `Mcp/StudioCatalog.cs` (mjetet), `McpServer.cs`, `McpConfig.cs` (JSON i Claude-it, TOML i Codex-it), `McpClient.cs` (klient stdio), `RevitMcp.cs`
+    (eksporti nga Revit-i me serverin e përdoruesit), `BridgeFile.cs`, `Sources/SecretFile.cs` (DPAPI), `Edit/Plan/PlanScript.cs` (plani me numra).
+  - Vk.Ui: `ProjectTools.cs` (mjetet e përbashkëta të pluginit dhe të Studio-s), `MidasLink.cs` (çelësi), `SheetImage.cs`.
+  - Vk.Studio: `ClaudeBridge.cs`, `Links.cs`, `LinksWindow.cs`. Leximet në fillin e kanalit nën `Session.Gate`; çdo ndryshim me `MainWindow.FromClaude`.
+    Asnjëherë `Gate` në dorë kur pritet dritarja.
+  - Mjet i ri: `StudioCatalog.Tools` + `ClaudeBridge.Call`. Testet: `LinksTests` (me `FakeRevit` si server i rremë), `PlanScriptTests`; në Windows pjesa
+    `lidhjet` e provës, me `prova/midas_rreme.ps1` dhe `prova/revit_rreme.ps1`.
+
 - **Ura me Claude (MCP):**
   - `src/Vk.Core/Mcp/` mban katalogun e mjeteve, JSON-RPC-në dhe kanalin `VAEKU_AutoCAD_MCP`;
   - `src/Vk.Cad/McpBridge.cs` ekzekuton mjetet në AutoCAD, nisur nga `Initialize`;
   - `src/Vk.Mcp` = `VkMcp.exe` (stdio ↔ kanal, `--install`, `--test`).
   - Drita jeshile/e kuqe: `McpPresence` (Vk.Core, sinjal çdo 3 s nga VkMcp, skadon pas 10 s, "bye" kur mbyllet) dhe `src/Vk.Cad/ClaudeLight.cs` (ribbon + shiriti i poshtëm, `VKCLAUDE`).
-  - Mjet i ri: shtoje te `McpCatalog.Tools` dhe te `McpBridge.Execute`. Setup-i për Urimin është te README, "Lidhja me Claude".
+  - Mjet i ri: shtoje te `McpCatalog.Tools` dhe te `McpBridge.Execute`. Setup-i për Urimin është te README, "Lidhja me Claude te AutoCAD".
   - Në këtë PC, Claude Code mund ta përdorë vetë: `claude mcp add vaeku-autocad -s user -- "%APPDATA%\Autodesk\ApplicationPlugins\VaekuCad.bundle\Contents\VkMcp.exe"`.
 
 - Rregullat janë te `src/Vk.Core/Rules/`:

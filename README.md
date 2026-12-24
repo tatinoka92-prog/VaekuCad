@@ -15,7 +15,7 @@ Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** d
 | `src/Vk.Ui` | Dritaret e përbashkëta (WPF, pa AutoCAD): armimi i kolonave dhe mureve, fleta live, 3D, paneli, ikonat |
 | `src/Vk.Studio` | **Vaeku Studio** (`VaekuStudio.exe`): programi më vete, pa AutoCAD |
 | `src/Vk.Cad` | Pluginu i AutoCAD-it: komandat, ribbon-i, paleta e kontrollit, stilet VK-* dhe vizatimi në DWG |
-| `src/Vk.Mcp` | `VkMcp.exe`: ura MCP që lidh Claude Desktop / Claude Code me pluginun në AutoCAD (shih "Lidhja me Claude") |
+| `src/Vk.Mcp` | `VkMcp.exe`: ura MCP që lidh Claude Desktop / Claude Code me pluginun në AutoCAD (shih "Lidhja me Claude te AutoCAD") dhe me Vaeku Studio (shih "Lidhjet e Vaeku Studio") |
 | `src/Vk.Export` | Eksporti i fletëve pa AutoCAD: DWG, DXF (ACadSharp, MIT) dhe PDF vektorial; `SheetPack` (paketa e fletëve, `.vkpack`) është te `Vk.Core` |
 | `src/Vk.Preview` | Mjet rreshti komandash që nxjerr fletët në SVG, plus `kontrolli.txt` dhe `prerja.txt`, pa AutoCAD |
 | `revit/vk_cadexport.cs` | Moduli i Revit-it, për `vk_loader`, që shkruan `vk_cad.json` |
@@ -67,7 +67,7 @@ I njëjti program vjen si `VaekuStudio.zip` te Releases → latest dhe brenda pl
 
 | Pjesa | Çfarë bën |
 |---|---|
-| Hap projektin | Merr nga MIDAS-i i hapur (API), `vk_cad.json` nga Revit, Revit + MIDAS, dosja raw e MIDAS-it, projekt demo, projektet e fundit; skedari mund të tërhiqet mbi dritare |
+| Hap projektin | Merr nga MIDAS-i i hapur (API), merr nga Revit-i i hapur (MCP), `vk_cad.json` nga Revit, Revit + MIDAS, dosja raw e MIDAS-it, projekt demo, projektet e fundit; skedari mund të tërhiqet mbi dritare |
 | Kartat | Një kartë për çdo lloj fletësh që ka projekti (K-K, K-M, K-B, K-SP, K-S / K-TH, K-SH, K-RA, K-PI, K-ST) me sa elemente kalojnë dhe sa jo |
 | Vërejtjet e modelit | Shiriti mbi karta: çfarë i mungon modelit dhe çfarë ka supozuar programi (pushim shkalle pa tra, brez pa tra midis dy soletave, kafaz pa gropë) |
 | Hap armimin | Dritarja e kolonave dhe e mureve, e njëjta si te pluginu |
@@ -80,7 +80,7 @@ Rreshti i komandës: `VaekuStudio.exe [vk_cad.json] [--revit skedari] [--midas d
 `--prova` hap projektet demo, ruan pamjet e dritareve si PNG, eksporton gjithçka dhe del me 0 ose 1; e përdor CI-ja, dhe
 pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova).
 
-**Prova si përdorues** (`prova/`, workflow "Prova si përdorues"): pas çdo ndërtimi, pesë Windows të pastër e instalojnë
+**Prova si përdorues** (`prova/`, workflow "Prova si përdorues"): pas çdo ndërtimi, dhjetë Windows të pastër e instalojnë
 programin nga interneti dhe e përdorin me maus dhe tastierë: ndryshojnë armimin, zvarritin blloqe, ruajnë, mbyllin e rihapin
 projektin, eksportojnë me dialogun e Windows-it. Raporti dhe pamja e ekranit pas çdo hapi: [Releases → prova-ui](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova-ui).
 
@@ -116,7 +116,33 @@ Një libër me të gjitha rregullat me të cilat programi armon dhe kontrollon: 
 
 Radha e vlerave: e paracaktuara VAEKU ← studio ← projekti. Skedari i projektit mban edhe vlerat që studio kishte ndryshuar kur u ruajt, që një projekt i vjetër të mos ndryshojë kur ndryshon studio. Ruajtja nga dritarja i heq komentet `//` të skedarit.
 
-## Lidhja me Claude (ura MCP)
+## Lidhjet e Vaeku Studio: MIDAS, Revit, Claude, ChatGPT
+
+Dritarja **Lidhjet** hapet nga Ballina (MJETET → "Lidhjet: MIDAS, Revit, Claude") ose me klik mbi dritat lart djathtas. Çdo lidhje ka
+dritën e vet: jeshile = punon tani, portokalli = mungon një hap, gri = e palidhur.
+
+| Lidhja | Si |
+|---|---|
+| **MIDAS** (API) | Te MIDAS-i i hapur: Apps → API Settings → Connect, kopjo MAPI-Key, ngjite te "Çelësi i ri" dhe shtyp **Ruaj dhe provo**. Çelësi i ri provohet para se të ruhet; një çelës që MIDAS-i nuk e pranon nuk e zëvendëson atë që punon. Ruhet i shifruar vetëm për përdoruesin tënd të Windows-it (`%APPDATA%\VAEKU\midas.key`) dhe nuk shfaqet asnjëherë. Pa të përdoret `MAPI_KEY` ose `midas_api_tools\.env`, si më parë. |
+| **Revit** (MCP) | Programi përdor serverin MCP të Revit-it që ke te Claude Desktop ose Claude Code (zgjidhet te lista). **Merr modelin nga Revit-i i hapur** thërret modulin `vk_cadexport` dhe hap modelin. I njëjti dokument e përditëson skedarin e projektit të hapur (i vjetri mbetet `.bak`; hekuri me dorë, plani dhe rregullat mbeten); një dokument tjetër shkon te `Dokumentet\VAEKU\Revit\<dokumenti>`. |
+| **Claude** | Shtyp **Lidh**, pastaj mbylle Claude Desktop plotësisht (edhe nga ikona pranë orës) dhe hape sërish. Shton vetëm serverin `vaeku-studio` te `claude_desktop_config.json` dhe lë një `.bak`. **Shkëput** e heq. |
+| **ChatGPT** | Vetëm nëpërmjet Codex-it në këtë kompjuter (`%USERPROFILE%\.codex\config.toml`); faqja chatgpt.com nuk lidhet me programe në kompjuter. Nuk është provuar ende me aplikacionin e vërtetë. |
+
+Claude punon mbi projektin që ke hapur, dhe ti e shikon direkt. Mjetet:
+
+- lexojnë: `status`, `check`, `list_elements`, `list_sheets`, `sheet_image`, `window_image`, `get_rules`, `quantities`, `read_log`;
+- hapin: `start` (programin e mbyllur), `load_midas`, `load_revit`, `load_files`, `load_demo`, `open_window`;
+- ndryshojnë: `edit_rebar`, `set_column_rebar`, `edit_plan`, `set_sheet`, `move_block`, `set_rules`, `set_project`;
+- nxjerrin: `export` (DWG, DXF, dhe PDF vetëm kur e kërkon ti), `export_excel`, `export_ifc`, `draw_in_autocad`.
+
+`edit_rebar` dhe `edit_plan` pa `apply` vetëm provojnë. Kur ke ndryshime të paruajtura në një dritare, Claude refuzohet derisa t'i ruash ose
+t'i hedhësh poshtë. Asnjë skedar ekzistues nuk mbishkruhet pa `overwrite`. Shembuj: *"Cilat kolona nuk kalojnë? Trego fletën e K1."*,
+*"Zhvendos K2 20 cm djathtas dhe më thuaj çfarë ndryshon."*
+
+Ura është `VkMcp.exe --studio`, e kopjuar te `%LOCALAPPDATA%\VAEKU\Claude`, që përditësimi i programit të mos e prishë lidhjen. Kanali është
+lokal (named pipe `VAEKU_Studio_MCP`), vetëm për përdoruesin tënd. Pluginu i AutoCAD-it ka urën e vet, më poshtë; të dyja punojnë njëkohësisht.
+
+## Lidhja me Claude te AutoCAD (ura MCP e pluginit)
 
 Pluginu ka brenda një urë lokale: Claude (Claude Desktop ose Claude Code në të njëjtin kompjuter)
 mund të ngarkojë modelin nga MIDAS-i, të kontrollojë armimin, të vizatojë kolonat dhe prerjen,

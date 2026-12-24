@@ -20,18 +20,16 @@ public static class MidasSource
     // ------------------------------------------------------------------ API
 
     /// <summary>
-    /// Shkarkon tabelat nga MIDAS (duhet MIDAS i hapur dhe i lidhur). Çelësi lexohet nga
-    /// variabli MAPI_KEY ose nga një .env (MAPI_KEY=…); nuk shkruhet asgjëkundi.
+    /// Shkarkon tabelat nga MIDAS (duhet MIDAS i hapur dhe i lidhur). Çelësi: <paramref name="key"/> (ai i dritares "Lidhjet"),
+    /// përndryshe variabli MAPI_KEY ose një .env (MAPI_KEY=…); këtu nuk shkruhet asgjëkundi.
     /// </summary>
     public static async Task<List<string>> PullAsync(string rawDir, string? envFile = null, string? baseUrl = null,
-                                                      CancellationToken ct = default)
+                                                      CancellationToken ct = default, string? key = null, HttpMessageHandler? handler = null)
     {
-        var key = ApiKey(envFile) ?? throw new InvalidOperationException(
+        key ??= ApiKey(envFile) ?? throw new InvalidOperationException(
             "Mungon çelësi MAPI_KEY" + (envFile is { Length: > 0 } ? $": te {envFile} nuk ka rresht MAPI_KEY=…" : " (variabël mjedisi ose .env te midas_api_tools)") + ".");
+        using var http = Client(key, baseUrl, TimeSpan.FromMinutes(5), handler);
         Directory.CreateDirectory(rawDir);
-        using var http = new HttpClient { BaseAddress = new Uri((baseUrl ?? DefaultBase).TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
-        http.DefaultRequestHeaders.Add("MAPI-Key", key);
-        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         var got = new List<string>();
         foreach (var t in DbTables)
         {
@@ -39,8 +37,7 @@ public static class MidasSource
             var body = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
             {
-                if (body.Contains("client does not exist", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("MIDAS nuk është i lidhur me API-në (\"client does not exist\"): hape MIDAS dhe lidhe.");
+                if (Refused(resp.StatusCode, body) is { } why) throw new RefusedException(why);
                 continue;
             }
             await File.WriteAllTextAsync(Path.Combine(rawDir, t + ".json"), body, ct);
@@ -60,6 +57,80 @@ public static class MidasSource
             }
         }
         return got;
+    }
+
+    static HttpClient Client(string key, string? baseUrl, TimeSpan timeout, HttpMessageHandler? handler)
+    {
+        key = CleanKey(key) ?? throw new InvalidOperationException("Çelësi i MIDAS-it nuk ka formën e duhur: kopjoje përsëri nga MIDAS-i (Apps → API Settings).");
+        var url = CleanUrl(baseUrl, out var bad) ?? throw new InvalidOperationException(bad);
+        var http = handler is null ? new HttpClient() : new HttpClient(handler, false);
+        http.BaseAddress = new Uri(url + "/"); http.Timeout = timeout;
+        http.DefaultRequestHeaders.TryAddWithoutValidation("MAPI-Key", key);
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return http;
+    }
+
+    /// <summary>Çelësi siç u ngjit: pa "MAPI-Key:", thonjëza, hapësira ose rresht të ri. Null = nuk është çelës.</summary>
+    public static string? CleanKey(string? pasted)
+    {
+        var s = (pasted ?? "").Trim();
+        var m = System.Text.RegularExpressions.Regex.Match(s, @"^\W*(?:MAPI|MIDAS|API)[\w\-]*KEY\W*[:=]\s*(.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (m.Success) s = m.Groups[1].Value;
+        s = new string(s.Trim().Trim('"', '\'').Where(c => !char.IsWhiteSpace(c)).ToArray());
+        return s.Length is >= 8 and <= 4096 && s.All(c => c is > ' ' and < (char)127) ? s : null;
+    }
+
+    /// <summary>Adresa e API-së siç shkruhet te MIDAS → API Settings; bosh = ajo e zakonshmja. Vetëm https, që çelësi të mos dalë i hapur.</summary>
+    public static string? CleanUrl(string? url, out string error)
+    {
+        error = "";
+        var s = (url ?? "").Trim().Trim('"', '\'').TrimEnd('/');
+        if (s.Length == 0) return DefaultBase;
+        if (!s.Contains("://")) s = "https://" + s;
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var u) || u.Host.Length == 0 || u.UserInfo.Length > 0 || u.Query.Length > 0) { error = $"Adresa '{url}' nuk lexohet. Shembull: {DefaultBase}"; return null; }
+        if (u.Scheme != Uri.UriSchemeHttps && !u.IsLoopback) { error = "Adresa duhet të fillojë me https:// (çelësi nuk dërgohet në një lidhje të hapur)."; return null; }
+        return u.AbsolutePath.Trim('/').Length == 0 ? s + "/gen" : s;     // vetëm serveri: MIDAS Gen NX
+    }
+
+    /// <summary>Gjendja e lidhjes me MIDAS-in.</summary>
+    public enum LinkState { Ok, BadKey, NotConnected, Offline, Other }
+    public sealed record Link(LinkState State, string Text);
+    /// <summary>MIDAS-i nuk e pranoi lidhjen: çelësi i gabuar ose MIDAS-i i palidhur.</summary>
+    public sealed class RefusedException(Link link) : InvalidOperationException(link.Text) { public LinkState State { get; } = link.State; }
+
+    /// <summary>Përgjigjja që i ndal të gjitha kërkesat: çelësi i gabuar, ose MIDAS-i i palidhur.</summary>
+    static Link? Refused(System.Net.HttpStatusCode code, string body) =>
+        body.Contains("client does not exist", StringComparison.OrdinalIgnoreCase)
+            ? new(LinkState.NotConnected, "MIDAS nuk është i lidhur me API-në (\"client does not exist\"): te MIDAS-i i hapur, Apps → API Settings → Connect. Nëse është i lidhur, çelësi është i një lidhjeje tjetër: kopjoje përsëri.")
+        : code is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
+            ? new(LinkState.BadKey, "MIDAS nuk e pranoi çelësin (ka ndryshuar ose ka skaduar): te MIDAS-i, Apps → API Settings, kopjo MAPI-Key dhe ngjite te dritarja \"Lidhjet\".")
+        : null;
+
+    /// <summary>Provon çelësin: njësitë dhe emri i projektit të hapur te MIDAS. Asgjë nuk ndryshon te modeli.</summary>
+    public static async Task<Link> PingAsync(string key, string? baseUrl = null, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    {
+        try
+        {
+            using var http = Client(key, baseUrl, TimeSpan.FromSeconds(30), handler);
+            var resp = await http.GetAsync("db/UNIT", ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+                return Refused(resp.StatusCode, body) ?? new(LinkState.Other, $"MIDAS u përgjigj me gabim {(int)resp.StatusCode}. Kontrollo adresën dhe që modeli është i hapur.");
+            string name = "";
+            try
+            {
+                var pj = await http.GetAsync("db/PJCF", ct);
+                if (pj.IsSuccessStatusCode && JsonDocument.Parse(await pj.Content.ReadAsStringAsync(ct)).RootElement is { ValueKind: JsonValueKind.Object } root
+                    && root.TryGetProperty("PJCF", out var t) && t.ValueKind == JsonValueKind.Object)
+                    foreach (var row in t.EnumerateObject())
+                        if (row.Value.ValueKind == JsonValueKind.Object && (Str(row.Value, "PROJECT") is { Length: > 0 } s || (s = Str(row.Value, "TITLE")).Length > 0)) { name = s; break; }
+            }
+            catch (JsonException) { }
+            return new(LinkState.Ok, "MIDAS u përgjigj: i lidhur" + (name.Length > 0 ? $", projekti \"{name}\"." : "."));
+        }
+        catch (InvalidOperationException ex) { return new(LinkState.Other, ex.Message); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        { return new(LinkState.Offline, "Serveri i MIDAS-it nuk arrihet: " + (ex is TaskCanceledException ? "nuk u përgjigj për 30 s" : ex.GetBaseException().Message) + ". Kontrollo internetin dhe adresën."); }
     }
 
     /// <summary>
