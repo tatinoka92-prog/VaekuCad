@@ -74,8 +74,22 @@ public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, str
     public string Value => Override ?? Num.Cm((B - A).Len * Scale);
     public override void Extend(ref Box b)
     {
-        b.Add(A); b.Add(B); b.Add(DA + N * 3.5); b.Add(DB + N * 3.5);
-        if (Shift != 0) { var u = (B - A).Unit; var m = (DA + DB) / 2 + u * Shift; b.Add(m + u * 2.5); b.Add(m - u * 2.5); }
+        b.Add(A); b.Add(B);
+        // vijat ndihmëse 1.5 mm pas vijës së kuotës; teksti gjithmonë në anën e lexueshme (jo në anën e N kur B është majtas A-së)
+        double ext = Off >= 0 ? 1.5 : -1.5;
+        b.Add(DA + N * ext); b.Add(DB + N * ext); b.Add(DA + Up * 3.5); b.Add(DB + Up * 3.5);
+        var u = (B - A).Unit; var m = (DA + DB) / 2 + u * Shift; double w = TextMetrics.Width(Value, TextH) / 2;
+        b.Add(m + u * w); b.Add(m - u * w);
+    }
+    /// <summary>Drejtimi "lart" i tekstit të kuotës: lexohet nga poshtë ose nga e djathta.</summary>
+    public P2 Up
+    {
+        get
+        {
+            var u = (B - A).Unit;
+            double ang = Math.Atan2(u.Y, u.X);
+            return ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6 ? u.Perp * -1 : u.Perp;
+        }
     }
 }
 

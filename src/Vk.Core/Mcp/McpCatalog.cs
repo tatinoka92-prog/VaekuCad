@@ -189,7 +189,7 @@ public static class McpCatalog
             "'traveta:<slab id>' (fields poshtë, sipër, rrjeta).",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_cutting",
-            "Cutting plan of the bars from 12 m stock with minimum waste; draws sheet K-PR-01 and returns the summary per diameter.",
+            "Reinforcement quantities of the whole project (all element kinds) and the cutting plan from 12 m stock with minimum waste; draws sheets K-PR-01… and returns the summary per diameter.",
             Obj()),
         new Tool("draw_pack",
             "Draw a sheet pack (.vkpack) that Vaeku Studio built: finished sheets with their place in model space. AutoCAD computes " +

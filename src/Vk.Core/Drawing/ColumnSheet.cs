@@ -147,20 +147,27 @@ public static partial class ColumnSheet
         }
 
         /// <summary>Një provë vendosjeje në kutinë <paramref name="a"/>; Why = arsyeja kur nuk nxë.</summary>
-        (Drawing Content, string? Why, string? Joints, List<int> Scales) Try(Box a, double[] slots, int mode, int es, int sc, int ti, Func<string?>? extra = null)
+        (Drawing Content, string? Why, string? Joints, List<int> Scales, int Ds) Try(Box a, double[] slots, int mode, int es, int sc, int ti, Func<string?>? extra = null)
         {
             var res = TryIn(a, slots, mode, es, sc, ti, 0, extra);
-            if (res.Why is not null || res.Joints is null) return res;
-            // detajet e nyjeve pa vend: skicat e stafave mblidhen më ngushtë dhe lënë një shtyllë të lirë ngjitur me shiritin e titullit
+            int first = jForced ?? JointScale;
+            if (res.Why is not null || (res.Joints is null && (jtypes.Count == 0 || res.Ds == first))) return res;
+            // detajet e nyjeve pa vend (ose vetëm në 1:50): skicat e stafave mblidhen më ngushtë dhe lënë një shtyllë të lirë ngjitur me shiritin e titullit
+            // shtylla më e gjerë e detajeve; pastaj pa këmbën, që është më e gjerë dhe gjen vend diku tjetër
+            var mid = jprio.Where(i => jtypes[i][0].Kind != JointKind.Base).ToList();
             foreach (var ds in jForced is int jf ? new[] { jf } : new[] { JointScale, 50 })
             {
-                var alt = TryIn(a, slots, mode, es, sc, ti, Enumerable.Range(0, jtypes.Count).Max(i => Det(i, ds).Extents.W) + 6, extra);
-                if (alt.Why is null && alt.Joints is null) return alt;
+                foreach (var set in mid.Count > 0 && mid.Count < jtypes.Count ? new[] { jprio, mid } : new[] { jprio })
+                {
+                    var alt = TryIn(a, slots, mode, es, sc, ti, set.Max(i => Det(i, ds).Extents.W) + 4, extra);
+                    if (alt.Why is null && alt.Joints is null && (res.Joints is not null || alt.Ds == first)) return alt;
+                }
+                if (res.Joints is null) break;          // nxënë në 1:50: shtylla e lirë vlen vetëm kur i kthen në 1:25
             }
             return res;
         }
 
-        (Drawing Content, string? Why, string? Joints, List<int> Scales) TryIn(Box a, double[] slots, int mode, int es, int sc, int ti, double reserve, Func<string?>? extra)
+        (Drawing Content, string? Why, string? Joints, List<int> Scales, int Ds) TryIn(Box a, double[] slots, int mode, int es, int sc, int ti, double reserve, Func<string?>? extra)
         {
             var table = tables[ti];
             var (elev, cutY) = ElevAt(es);
@@ -180,7 +187,7 @@ public static partial class ColumnSheet
             if (why is null) jds = PlaceJoints(content, a, ew, es, elev, out jwarn);
             var scs = new List<int> { es, sc };
             if (jds > 0 && !scs.Contains(jds)) scs.Add(jds);
-            return (content, why, jwarn, scs);
+            return (content, why, jwarn, scs, jds);
         }
 
         /// <summary>Fleta më vete e tipit.</summary>
@@ -205,7 +212,7 @@ public static partial class ColumnSheet
             {
                 // A3 pa vend për të gjitha detajet e nyjeve: A2 (formati i kolonave të Urimit) kur aty nxënë të gjitha
                 if (small is not null && (fmt.Name != Formats.A2.Name || es != 50)) continue;
-                var (content, why, jwarn, scs) = Try(fmt.Area, ElevSlots(fmt), mode, es, sc, ti,
+                var (content, why, jwarn, scs, _) = Try(fmt.Area, ElevSlots(fmt), mode, es, sc, ti,
                     () => TitleBlock.NotesFit(fmt, Notes) ? null : "shënimet nuk nxënë në shiritin e titullit");
                 sheet = new Sheet
                 {
@@ -243,20 +250,20 @@ public static partial class ColumnSheet
             foreach (var mode in new[] { 2, 0 })
                 foreach (var ti in new[] { 0, 1 })
                 {
-                    var (content, why, joints, scs) = Try(new Box(0, 0, w, h), ShareSlots, mode, 50, 20, ti);
+                    var (content, why, joints, scs, _) = Try(new Box(0, 0, w, h), ShareSlots, mode, 50, 20, ti);
                     if (why is null && joints is null) return (content, scs);
                 }
             return null;
         }
 
         double? _min;
-        /// <summary>Lartësia më e vogël e rripit (hapi 8 mm); +∞ kur nuk nxë as në <paramref name="maxH"/>.</summary>
+        /// <summary>Lartësia më e vogël e rripit (hapi 4 mm); +∞ kur nuk nxë as në <paramref name="maxH"/>.</summary>
         public double MinH(double w, double maxH)
         {
             if (_min is { } m) return m;
             if (!CanShare(maxH)) return (_min = double.PositiveInfinity).Value;
             double lo = Math.Ceiling(ElevAt(50).D.Extents.H / 10) * 10;
-            for (double h = lo; h <= maxH; h += 8) if (Strip(w, h) is not null) return (_min = h).Value;
+            for (double h = lo; h <= maxH; h += 4) if (Strip(w, h) is not null) return (_min = h).Value;
             return (_min = double.PositiveInfinity).Value;
         }
     }
@@ -274,7 +281,7 @@ public static partial class ColumnSheet
         opt ??= SheetOptions.Auto;
         var parts = groups.Select(g => new Parts(p, g, all, r, opt)).ToList();
         var area = Formats.A2.Area;
-        const double sep = 10;                                                 // drita ndërmjet dy kolonave
+        const double sep = 8;                                                  // drita ndërmjet dy kolonave
         var packs = new List<List<int>>();
         var used = new bool[parts.Count];
         double H(int i) => parts[i].MinH(area.W, area.H * 0.7);
@@ -397,7 +404,8 @@ public static partial class ColumnSheet
         var ee = elev.Extents;
         var eo = new P2(a.MinX - ee.MinX, a.MaxY - ee.MaxY);
         res.Add(elev, eo);
-        if (ee.W > ew + 0.5) why = "pamja është më e gjerë se slotit e saj";
+        if (ee.W > ew + 0.5) why = "pamja është më e gjerë se vendi i saj";
+        if (ee.H > a.H + 0.5) why ??= "pamja nuk nxë në lartësi";
         if (sx < right.MinX - 0.5 || a.MaxX - ke.W < right.MinX - 0.5) why ??= "përmbledhja dhe VENDNDODHJA nuk nxënë djathtas";
 
         double floorY;
@@ -416,12 +424,13 @@ public static partial class ColumnSheet
         }
         else
         {
-            if (ee.H > a.H + 0.5) why ??= "pamja nuk nxë në lartësi";
             res.Add(table, new P2(right.MinX - te.MinX, rowTop + Gap - te.MinY));
             if (te.W > right.W + 0.5) why ??= "tabela është më e gjerë se zona djathtas";
             floorY = rowTop + Gap + te.H + Gap;
         }
         var region = new Box(right.MinX, floorY, right.MaxX, a.MaxY);
+        // drita ndërmjet prerjeve: më e ngushtë vetëm kur përndryshe nuk nxënë (rripi i fletës së përbashkët, shtylla e lirë e detajeve)
+        double rg = Math.Clamp((region.H - rows.Sum(x => x.D.Extents.H)) / Math.Max(1, rows.Count - 1) - 0.01, 4, Gap);
 
         // prerjet: radha nga lart poshtë sipas kuotës së prerjes
         var order = Enumerable.Range(0, rows.Count).OrderByDescending(i => cutY[cuts[i].No]).ToList();
@@ -436,7 +445,7 @@ public static partial class ColumnSheet
         {
             // shpërndarje njëtrajtëse në gjithë shtyllën: hapësira e lirë ndahet në n+1 pjesë të barabarta
             double total = order.Sum(i => rows[i].D.Extents.H);
-            double g = Math.Max(Gap, (region.H - total) / (order.Count + 1));
+            double g = Math.Max(rg, (region.H - total) / (order.Count + 1));
             double y = region.MaxY - g;
             foreach (var i in order) { want[i] = y; y -= rows[i].D.Extents.H + g; }
         }
@@ -446,7 +455,7 @@ public static partial class ColumnSheet
         {
             var e = rows[i].D.Extents;
             top[i] = Math.Min(want[i], limit);
-            limit = top[i] - e.H - Gap;
+            limit = top[i] - e.H - rg;
         }
         // nga poshtë lart: asnjë prerje nën kufirin e tabelave
         double floor = region.MinY;
@@ -454,7 +463,7 @@ public static partial class ColumnSheet
         {
             var e = rows[i].D.Extents;
             if (top[i] - e.H < floor) top[i] = floor + e.H;
-            floor = top[i] + Gap;
+            floor = top[i] + rg;
         }
         foreach (var i in order)
         {

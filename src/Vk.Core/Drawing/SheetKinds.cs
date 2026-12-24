@@ -39,7 +39,11 @@ public static class SheetKinds
     public static readonly SheetKind Joists = new("Soletat me traveta", new[] { "K-ST-" }, "joist",
         p => p.Of(Cat.Slab).Any() || p.Of(Cat.Beam).Any(), (p, r, o, l) => Pipeline.JoistSheets(p, r, l, opt: o));
 
-    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, Slabs, Stairs, Ramps, Pools, Joists };
+    /// <summary>Hekuri i projektit dhe plani i prerjes: nga të gjitha elementet, prandaj vjen i fundit.</summary>
+    public static readonly SheetKind Cutting = new("Hekuri dhe prerja", new[] { "K-PR-" }, "cut",
+        p => p.Elements.Count > 0, (p, r, o, l) => Pipeline.CuttingSheets(p, r, l, out _));
+
+    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, Slabs, Stairs, Ramps, Pools, Joists, Cutting };
 
     /// <summary>Fletët që prodhon një skedë e dritares së armimit (soletat: K-S dhe K-ST).</summary>
     public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans } : ComponentKinds.Get(component).Sheets;

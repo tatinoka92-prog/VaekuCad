@@ -1039,11 +1039,49 @@ public sealed class CapDesign
         var ring = Inset(cd.Outline, c + cd.SideDia / 2);
         double per = Geo.Perimeter(ring);
         double hook = r.StirrupHook(cd.SideDia);
+        // më e gjatë se shufra 12 m: copa të hapura me mbivendosje në mes të brinjëve të gjata (dy U te koka drejtkëndëshe)
+        if (Num.Up(per + 2 * hook, 50) > r.StockLength)
+        {
+            double lap = Num.Up(r.Lap(cd.SideDia), 50);
+            int n = Math.Max(2, (int)Math.Ceiling(per / (r.StockLength - lap)));
+            var half = Along(ring, -lap / 2, per / n + lap);
+            cd.Bars.Add(new PitBar
+            {
+                Name = "kurorë", Shape = "U", Role = BarRole.Long, Dia = cd.SideDia, Spacing = cd.SideS, Count = n * cd.SideN,
+                Length = Num.Up(per / n + lap, 50), Sketch = Edit.DrawnBars.ProfileSketch(half, false),
+                Text = string.Join("+", Enumerable.Range(1, half.Count - 1).Select(i => Num.Cm((half[i] - half[i - 1]).Len))),
+                Note = $"kurorë në {n} copa, l0={Num.Cm(lap)}",
+            });
+            return;
+        }
         cd.Bars.Add(new PitBar
         {
             Name = "kurorë", Shape = "stafe", Role = BarRole.Stirrup, Dia = cd.SideDia, Spacing = cd.SideS, Count = cd.SideN,
             Length = Num.Up(per + 2 * hook, 50), Sketch = ring.ToList(), Text = Num.Cm(per), Note = "kurorë anësore",
         });
+    }
+
+    /// <summary>
+    /// Pjesa e konturit të mbyllur me gjatësi <paramref name="len"/>, që nis <paramref name="from"/> mm pas mesit të brinjës më
+    /// të gjatë (negative = para tij).
+    /// </summary>
+    internal static List<P2> Along(IReadOnlyList<P2> ring, double from, double len)
+    {
+        int n = ring.Count, e0 = Enumerable.Range(0, n).OrderByDescending(i => Math.Round((ring[(i + 1) % n] - ring[i]).Len)).First();
+        double per = Geo.Perimeter(ring);
+        double at = (ring[(e0 + 1) % n] - ring[e0]).Len / 2 + from;    // nga kulmi e0
+        while (at < 0) at += per;
+        var res = new List<P2>();
+        double pos = 0, end = at + len;
+        for (int i = 0; pos < end && i < 3 * n; i++)
+        {
+            P2 a = ring[(e0 + i) % n], b = ring[(e0 + i + 1) % n];
+            double l = (b - a).Len;
+            if (res.Count == 0 && at < pos + l) res.Add(a + (b - a).Unit * (at - pos));
+            if (res.Count > 0) res.Add(end < pos + l ? a + (b - a).Unit * (end - pos) : b);
+            pos += l;
+        }
+        return res;
     }
 
     /// <summary>Poligoni i ngushtuar nga brenda me <paramref name="d"/> (konturi CCW).</summary>

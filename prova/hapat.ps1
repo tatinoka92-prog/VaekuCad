@@ -45,10 +45,15 @@ function Txt([string]$rx) { (Get-One $rx 'Text' 10 (Arm)).Name }
 # elementi i tipit $type në rreshtin e etiketës $label, djathtas saj; $k = i sati
 function AtRow([string]$label, [string]$type, [string]$name = '', [int]$k = 0, $root = $null) {
   if (-not $root) { $root = Arm }
-  $l = Get-One $label 'Text' 10 $root
-  $r = @(Els $name $type $root | Where-Object { [Math]::Abs($_.Y - $l.Y) -le 14 -and $_.X -gt $l.L -and $_.L -lt $l.L + 440 -and -not $_.Off } | Sort-Object L)
-  if ($r.Count -le $k) { throw "te rreshti '$($l.Name)' nuk ka $type '$name'" }
-  $r[$k]
+  # etiketa dhe fusha lexohen në dy çaste: kur paneli po rirregullohet, provohet sërish me etiketën e re
+  $end = (Get-Date).AddSeconds(8)
+  while ($true) {
+    $l = Get-One $label 'Text' 10 $root
+    $r = @(Els $name $type $root | Where-Object { [Math]::Abs($_.Y - $l.Y) -le 14 -and $_.X -gt $l.L -and $_.L -lt $l.L + 440 -and -not $_.Off } | Sort-Object L)
+    if ($r.Count -gt $k) { return $r[$k] }
+    if ((Get-Date) -gt $end) { throw "te rreshti '$($l.Name)' nuk ka $type '$name'" }
+    Start-Sleep -Milliseconds 300
+  }
 }
 function Val($e) { $e.El.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
 function SetBox($e, [string]$v) { [Inp]::Click($e.X, $e.Y); Keys '^a'; Keys $v; Keys '{ENTER}'; Start-Sleep -Milliseconds 400 }

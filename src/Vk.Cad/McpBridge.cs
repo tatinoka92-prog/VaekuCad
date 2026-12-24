@@ -520,15 +520,14 @@ public static class McpBridge
     static JsonObject DrawCutting()
     {
         if (Session.Project is null) return NeedProject();
-        var plans = Pipeline.CutPlans(Session.Project, Session.Rules, Session.Log);
-        if (plans.Count == 0) return McpProtocol.Text("Nuk ka hekur për të prerë (vizato më parë kolonat).");
-        var sheet = Pipeline.CuttingSheet(plans);
+        var sheets = Pipeline.CuttingSheets(Session.Project, Session.Rules, Session.Log, out var plans);
+        if (sheets.Count == 0) return McpProtocol.Text("Nuk ka hekur për të prerë (projekti nuk ka elemente të armuara).");
         double y = -(Session.SheetAt.Values.Select(v => v.F.H).DefaultIfEmpty(594).Max() + 100);
-        Commands.DrawSheets(new List<Sheet> { sheet }, "K-PR-", y, false);
+        Commands.DrawSheets(sheets, "K-PR-", y, false);
         if (Session.Folder is not null)
             File.WriteAllText(Path.Combine(Session.Folder, "prerja.txt"), Vk.Core.Schedule.Cutting.Report(plans));
-        Commands.ZoomToSheet(sheet.Code);
-        var sb = new StringBuilder($"U vizatua {sheet.Code}.\n");
+        Commands.ZoomToSheet(sheets[0].Code);
+        var sb = new StringBuilder($"U vizatuan {string.Join(", ", sheets.Select(s => s.Code))} (hekuri i të gjitha elementeve).\n");
         foreach (var pl in plans)
             sb.AppendLine($"  Ø{pl.Dia:0}: {pl.Bars} shufra 12 m, firo {pl.ScrapPct(1000):0.0}% (mbetje të përdorshme {pl.ReusableM(1000):0} m)");
         return McpProtocol.Text(sb + TakeLog());

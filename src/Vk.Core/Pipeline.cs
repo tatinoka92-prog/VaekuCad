@@ -302,35 +302,29 @@ public static class Pipeline
         return res;
     }
 
-    /// <summary>Plani i prerjes nga shufrat 12 m për të gjitha elementet e armuara.</summary>
-    public static List<CutPlan> CutPlans(VkProject p, Urim r, List<string> log)
+    /// <summary>Plani i prerjes nga shufrat 12 m për të gjitha elementet e armuara (dhe hekurat e vizatuar me dorë).</summary>
+    public static List<CutPlan> CutPlans(VkProject p, Urim r, List<string> log) => CutPlans(p, r, log, out _);
+
+    /// <param name="parts">Hekuri i çdo elementi, për tabelën e sasive.</param>
+    public static List<CutPlan> CutPlans(VkProject p, Urim r, List<string> log, out List<QuantityPart> parts)
     {
-        PileDesign.Normalize(p);
         r = r.For(p.Info);
-        var groups = Columns.Group(Columns.Stacks(p, r));
-        // edhe hekurat e vizatuar me dorë (VKHEKURVIZ)
-        var plans = Cutting.Optimize(Cutting.PiecesOf(groups).Concat(Edit.DrawnBars.Pieces(p.Manual.Drawn, r)), r.StockLength);
+        parts = Quantities.All(p, r, log);
+        var plans = Cutting.Optimize(Quantities.Pieces(parts), r.StockLength);
         double kg = plans.Sum(x => x.BoughtKg), w = plans.Sum(x => x.ScrapM(1000) * Urim.KgPerM(x.Dia));
-        log.Add($"Prerja: {plans.Sum(x => x.Bars)} shufra 12 m, firo e vërtetë {w:0} kg ({(kg > 0 ? 100 * w / kg : 0):0.0}%).");
+        log.Add($"Prerja: {plans.Sum(x => x.Bars)} shufra 12 m, {kg / 1000:0.0} t, firo e vërtetë {w:0} kg ({(kg > 0 ? 100 * w / kg : 0):0.0}%).");
         return plans;
     }
 
-    /// <summary>Fleta e planit të prerjes (tabela në majtas-lart, formati më i vogël vertikal që e nxë).</summary>
-    public static Sheet CuttingSheet(List<CutPlan> plans, string code = "K-PR-01")
+    /// <summary>Fletët K-PR: hekuri i projektit (kg për çdo Ø dhe grup) dhe plani i prerjes nga shufrat 12 m.</summary>
+    public static List<Sheet> CuttingSheets(VkProject p, Urim r, List<string> log, out List<CutPlan> plans, int firstNo = 1)
     {
-        var t = Blocks.CuttingTable(plans);
-        var e = t.Extents;
-        foreach (var f in Formats.VER)
-        {
-            var a = f.Area;
-            if (e.W > a.W || e.H > a.H) continue;
-            var c = new Drawing.Drawing(); c.Add(t, new P2(a.MinX - e.MinX, a.MaxY - e.MaxY));
-            return new Sheet { Code = code, Format = f, Content = c, Title = "PLANI I PRERJES SË HEKURIT", Scales = "—" };
-        }
-        var big = Formats.A0V; var cc = new Drawing.Drawing(); cc.Add(t, new P2(big.Area.MinX - e.MinX, big.Area.MaxY - e.MaxY));
-        var sh = new Sheet { Code = code, Format = big, Content = cc, Title = "PLANI I PRERJES SË HEKURIT", Scales = "—" };
-        sh.Warnings.Add("Plani i prerjes nuk nxë në A0 vertikal.");
-        return sh;
+        plans = CutPlans(p, r, log, out var parts);
+        if (plans.Count == 0) return new();
+        int n = firstNo;
+        var sheets = CuttingSheet.All(plans, parts, r.For(p.Info), () => $"K-PR-{n++:00}");
+        foreach (var s in sheets) foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
+        return sheets;
     }
 
     /// <summary>Fletët K-K për çdo grup kolonash identike.</summary>

@@ -167,7 +167,7 @@ Merret nga projekti i studios "Objekt shërbimi dhe banimi 7–8 kate me 2 kate 
 
 Kontrolli: kur përdoret opsioni `wallHorHoops`, stafa e mbyllur numërohet si një shufër në secilën faqe (As horizontal i dy faqeve).
 
-Fletët: prerjet në plan janë gjithmonë 1:25; fleta mbushet me prerje me radhë dhe pastaj vazhdon fleta tjetër; vendndodhja rri gjithmonë në cepin poshtë djathtas të fletës.
+Fletët: prerjet në plan janë gjithmonë 1:25; fleta mbushet me prerje me radhë (muri i vetëm: në fletën e vet, pas pamjes) dhe pastaj vazhdon fleta tjetër; vendndodhja rri gjithmonë në cepin poshtë djathtas të fletës.
 
 ## 10. Mënyra e armimit si te projekti i referencës "Objekti D" (dhjetor 2026)
 
@@ -206,7 +206,11 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
 
 - Pamja 1:50 zë gjithë lartësinë e fletës dhe e përcakton formatin (A3V → A2 → A1V → A0V); shkalla nuk zvogëlohet për ta futur në fletë më të vogël.
 - Një prerje për çdo kat (muret, kafazi, kolonat), jo "KATI 1 ÷ KATI 5".
-- Fletët e prerjeve në plan janë horizontale: A2 horizontal ose A1, ai me më pak letër (pastaj me më pak fletë); prerjet krah për krah, vendndodhja në cepin poshtë djathtas.
+- **Prerjet mbushin fletën e murit (raporti i dhjetorit 2026):** muri i vetëm ka në fletën e vet pamjen, tabelën ELEMENTI dhe aq prerje sa nxënë. Fleta zmadhohet (deri A1V) vetëm kur gjithsej del më pak letër sesa me fletë më vete për prerjet; ato që mbeten shkojnë në fletë horizontale A3, A2H ose A1. Kur pamja dhe tabelat nuk nxënë krah për krah, tabelat dhe prerjet mbushin vendin e lirë rreth pamjes.
+- **Prerja e murit të vetëm vizatohet gjithmonë horizontale**, në të njëjtin drejtim si pamja: majtas në prerje = majtas në pamje. Pamja shihet nga poshtë planit; muri vertikal në plan shihet nga e djathta.
+- **Skicat e stafave dalin një herë për fletë:** prerja me të njëjtat pozicione shkruan "Skicat 9, 10, 11: si te prerja 1-1".
+- **Kafazi i ulët:** kur dy mure nxënë në një A2 vertikale, rrinë njëri nën tjetrin ("KAFAZI – MURI 1, MURI 2"), secili me tabelën, përmbledhjen, arkitrat dhe vendndodhjen e vet. Muri me format ose shkallë të zgjedhur me dorë ka fletën e vet.
+- **Prerjet e kafazit** janë në fletë horizontale: A2 horizontal ose A1, ai me më pak letër; fleta e fundit merr formatin më të vogël që nxë. Vendndodhja në cepin poshtë djathtas.
 - Koloncinat e bashkimeve: ku një mur e takon (T) ose e kalon (+) një tjetër, muri që kalon merr shufrat e skajit (Ø16–20) dhe stafat e mbyllura në katrorin e takimit dhe në të dy krahët: gjithsej lc ≥ max(0.15·lw; 1.5·bw), krahu ≥ 15 cm (rregulli RM-07). Horizontalet thyhen brenda stafave si te skajet. Kur bashkimi është pranë skajit, qoshes ose derës, të dyja bëhen një element i vetëm. Te kryqi shufrat e katrorit i ka vetëm njëri mur, që të mos dalin dyfish.
 - Muret që lidhen me kafazin numërohen dhe armohen bashkë me të. Kuotat dhe skicat e çdo muri vihen te ana e lirë e tij; kur aty del një mur tjetër, zhvendosen jashtë tij. Në pamje, muret e lidhura dalin me vija të ndërprera dhe emrin poshtë.
 - Kafazi me dy ashensorë: muri ndarës takon murin jugor dhe verior në trup (T). Te çdo T ka element skajor me stafa të mbyllura; horizontalet e murit ndarës thyhen brenda tij. Etiketa "Ø12/20" e trupit vihet në mes të pjesës më të gjatë të trupit, larg T-ve.

@@ -87,7 +87,8 @@ public class StairTests
         var sheets = all.Where(s => s.Title.Contains("ARMIMI")).ToList();
         Assert.Equal(StairDesign.Run(p, R).Count, sheets.Count);
         Assert.Equal(all.Count - 1, sheets.Count);
-        Assert.All(sheets, s => Assert.Equal(Formats.A1.Name, s.Format.Name));
+        Assert.All(sheets, s => Assert.Equal(Formats.A2H.Name, s.Format.Name));
+        Assert.DoesNotContain(sheets.SelectMany(s => s.Warnings), w => w.Contains("nxë"));
         Assert.Empty(Pipeline.StairSheets(p, R, new List<string>(), heights: false).Where(s => !s.Title.Contains("ARMIMI")));
         var info = new ProjectInfo { Object = "PROVË" };
         var d = sheets[0].Build(info);

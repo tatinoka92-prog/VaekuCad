@@ -355,50 +355,6 @@ public static class Blocks
         return d;
     }
 
-    /// <summary>PLANI I PRERJES: për çdo Ø skemat e prerjes së shufrave 12 m, numri i shufrave dhe firo.</summary>
-    public static Drawing CuttingTable(List<CutPlan> plans, double reusableMin = 1000)
-    {
-        var rows = new List<string[]>();
-        var bars = new List<(int Row, CutPattern P, double Stock)>();
-        foreach (var p in plans)
-        {
-            if (p.Bars > 0 || p.Coil.Count == 0)
-                rows.Add(new[] { "Ø" + Num.F(p.Dia), "", $"{p.Bars} shufra 12 m  –  {p.BoughtKg:0} kg", "", $"firo {p.ScrapPct(reusableMin):0.0}%, mbetje ≥1 m: {p.ReusableM(reusableMin):0} m" });
-            foreach (var t in p.Patterns.OrderByDescending(x => x.Reps))
-            {
-                bars.Add((rows.Count, t, p.Stock));
-                rows.Add(new[] { "", $"{t.Reps}×", t.Text, $"{(p.Stock - t.Used) / 1000:0.00}",
-                                 string.Join(", ", t.Parts.Select(x => x.Piece.Label).SelectMany(l => l.Split(", ")).Distinct()), "" });
-            }
-            if (p.Coil.Count > 0)
-                rows.Add(new[] { "Ø" + Num.F(p.Dia), "rrotull", $"spirale {p.CoilM:0.0} m  –  {p.CoilKg:0} kg",
-                                 "", string.Join(", ", p.Coil.Select(c => c.Label).Distinct()), "" });
-        }
-        double kg = plans.Sum(p => p.BoughtKg), skg = plans.Sum(p => p.ScrapM(reusableMin) * Urim.KgPerM(p.Dia));
-        var total = new[] { "TOTALI", "", $"{plans.Sum(p => p.Bars)} shufra 12 m  –  {kg:0} kg", "", $"firo {skg:0} kg ({(kg > 0 ? 100 * skg / kg : 0):0.0}%)", "" };
-        double[] w = { 12.0, 12, 62, 16, 62, 52 };
-        const double rh = 5.5, hh = 7;
-        var d = Table("PLANI I PRERJES SË HEKURIT (SHUFRA 12 m)",
-            new[] { "Ø", "Herë", "Skema e prerjes (m)", "Mbetja (m)", "Pozicionet", "Shufra 12 m" },
-            w, rows, total, rh, new[] { HA.Center, HA.Center, HA.Left, HA.Center, HA.Left, HA.Left });
-        // skica e shufrës 12 m: copat me hekur të kuq, mbetja gri, vija ndarëse te çdo prerje
-        double x0 = w.Take(5).Sum() + 2, bw = w[5] - 4;
-        foreach (var (row, t, stock) in bars)
-        {
-            double y = -hh - rh * row - rh / 2, k = bw / stock, x = x0;
-            foreach (var (piece, n) in t.Parts)
-                for (int i = 0; i < n; i++)
-                {
-                    double l = piece.Length * k;
-                    d.L(new P2(x, y), new P2(x + l, y), Layers.Bar);
-                    d.L(new P2(x + l, y - 1.2), new P2(x + l, y + 1.2), Layers.Text);
-                    x += l;
-                }
-            if (x < x0 + bw - 0.2) d.L(new P2(x, y), new P2(x0 + bw, y), Layers.Hidden);
-        }
-        return d;
-    }
-
     /// <summary>SHËNIME: rreshta të numëruar me dhëmbëzim të varur.</summary>
     public static Drawing Notes(IReadOnlyList<string> notes, double width, string title = "SHËNIME")
     {

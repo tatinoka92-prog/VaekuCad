@@ -153,10 +153,10 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
 | `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: rrjeta e poshtme dhe e sipërme, X dhe Y, në A2/A1 me sa plane nxënë bashkë; tabela e hekurit sipër legjendës; radieri me shtesat poshtë, shpimin, kalorësit dhe detajin e skajit; fleta e gropës së ashensorit (A2 horizontale si K.06); fletët e pilotave dhe të kokave mbi pilota (layout po/jo) |
-| `draw_cutting` | fleta K-PR-01 dhe firoja për çdo diametër |
+| `draw_cutting` | fletët K-PR: hekuri i të gjithë projektit, plani i prerjes dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
-| `draw_stairs` | fletët K-SH: për çdo shkallë së pari prerjet e objektit në lartësi A-A/B-B 1:50 (fletë vertikale), pastaj armimi: një tip shkalle në fletë A1 (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
+| `draw_stairs` | fletët K-SH: për çdo shkallë së pari prerjet e objektit në lartësi A-A/B-B 1:50 (fletë vertikale), pastaj armimi: një tip shkalle në fletë A2 horizontale (katet e njëjta ×n), prerjet e krahëve 1:25 me hekurat e shpalosur, plani 1:50, prerja tërthore, tabelat (layout po/jo) |
 | `draw_ramps` | armimi i rampave K-RA: një rampë në fletë (formati më i vogël horizontal), prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat (layout po/jo) |
 | `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
 | `draw_joists` | detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP), fragmentet 1:20, prerjet në hapësirë dhe në mbështetje 1:10, stafat, prerjet gjatë brinjëve 1:20, tabela e brinjëve, tabela e hekurit dhe plani i tipeve (layout po/jo) |
@@ -269,7 +269,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 
 | Ikona | Komanda | Çfarë bën |
 |---|---|---|
-| Prerja | `VKPRERJA` | Plani i prerjes nga shufrat 12 m: fleta K-PR-01 dhe `prerja.txt` |
+| Prerja | `VKPRERJA` | Plani i prerjes nga shufrat 12 m: fletët K-PR (të gjitha elementet) dhe `prerja.txt` |
 | Fleta | `VKFLETA` | Formati i fletës dhe shkallët (pamja, prerjet, detajet e nyjeve/arkitrave): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M) |
 
 `VKNDIHME` jep listën e komandave në rreshtin e komandave.
@@ -333,7 +333,7 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 
 Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
 
-- **Prerjet në plan (kafazi dhe muret e tjera):** gjithmonë **1:25**, një për çdo tip kati. Fleta mbushet me prerje me radhë sa nxë (A3 → A2), pastaj vazhdon fleta tjetër. Skicat e stafave, kapëseve U dhe L-ve janë në shkallën e prerjes, me brinjët në cm, në krah ose poshtë prerjes, sipas vendosjes që mbush më mirë fletën.
+- **Prerjet në plan (kafazi dhe muret e tjera):** gjithmonë **1:25**, një për çdo tip kati. Te muri i vetëm prerjet dalin në fletën e murit, pas pamjes, horizontale dhe në të njëjtin drejtim si pamja; ato që nuk nxënë dhe prerjet e kafazit mbushin fletë horizontale (A3, A2 ose A1). Skicat e stafave, kapëseve U dhe L-ve janë në shkallën e prerjes, me brinjët në cm, në krah ose poshtë prerjes; kur përsëriten në të njëjtën fletë, shkruhet "si te prerja n-n".
 - **Vendndodhja** rri gjithmonë **në cepin poshtë djathtas** të fletës (Urimi): te fletët e prerjeve, të mureve, të bazamentit, të kolonave dhe të trarëve.
 - **Kafazi i ashensorit:**
   - çdo mur i kafazit në fletën e vet: pamja nga jashtë 1:50 (1:75 kur nuk nxë), me etiketat për çdo kat, korsitë e vertikaleve "nØd L=", tabela e hekurit të atij muri, përmbledhja dhe vendndodhja.
@@ -353,7 +353,8 @@ Rregullat e plota dhe kërkimi: `docs/MURET_MODELET.md`.
 - **Formati i fletëve (Urimi, dhjetor 2026):**
   - pamja e murit dhe e kolonës mbetet **1:50** dhe zë gjithë lartësinë e fletës: lartësia e elementit përcakton formatin (pak kate → A3 vertikal, më shumë → A2 → A1 vertikal → A0 vertikal); 1:75 vetëm kur 1:50 nuk nxë as në A0 vertikal;
   - **një prerje për çdo kat** te muret, kafazi dhe kolonat (`wallSectionEveryStorey`, `columnSectionEveryStorey`), sepse hekurat mund të ndryshojnë nga kati në kat;
-  - fletët e prerjeve në plan të mureve dhe të kafazit janë **horizontale** (A3 → A2 horizontal / A1, ai me më pak letër), prerjet krah për krah me hapësirë të barabartë; fleta mbushet sa nxë, pastaj fleta tjetër; vendndodhja në cepin poshtë djathtas;
+  - dy mure të një kafazi të ulët rrinë bashkë në një A2 vertikale;
+  - fletët e prerjeve në plan janë **horizontale** (A3, A2 horizontal ose A1, ai me më pak letër), prerjet krah për krah me hapësirë të barabartë; fleta mbushet sa nxë, pastaj fleta tjetër; vendndodhja në cepin poshtë djathtas;
   - te kolona, kur prerjet janë shumë, ELEMENTI shkon poshtë djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj.
 - **Kolonat, pamja (Urimi, dhjetor 2026):**
   - shufrat **kat për kat**: secila del l0 ≈ 1 m mbi soletë dhe aty fillon shufra e katit sipër, pa mbivendosje apo përthyerje në mes të kolonës;
@@ -533,7 +534,7 @@ Shkallët vijnë nga Revit-i: krahët (elemente `Stair` me ngritje) dhe pushimet
 - **Projekton** krahun dhe pushimin si një pllakë të thyer (EC2): ngarkesa krahu 25·(t/cosα + r/2), pushimi 25·t, veshja 1.5 dhe e përkohshmja 4.0 kN/m²; `Mhap = 0.8·M0` dhe `Mmb = M0·8/12` kur të dy skajet janë monolitë; l/d (7.4.2), VRd,c (6.2.2), As,min, hapi ≤ min(2t, 250), shpërndarëset ≥ 20 %.
 - **Gjunjët** si në katalog (`docs/SHKALLET_MODELET.md` §5): në faqen konkave shufrat kryqëzohen dhe vazhdojnë drejt deri te mbulesa e faqes tjetër me ≥ lbd pas pikës ku priten faqet; në faqen konvekse shufër e përkulur; 2Ø8 shtesë te çdo gju. Krahu mbi radier futet drejt në radier ≥ lbd.
 - **Pozicionet** për krah: kryesoret poshtë, poshtë pushimi/soleta → krah, sipër te gjuri i poshtëm, sipër pushimi/soleta → krah, sipër te gjuri i sipërm, shpërndarëse Ø8/20 poshtë e Ø8/25 sipër, 2Ø8 te gjunjët; pushimi tërthor Ø8/20 në të dy faqet. Gjatësitë në 5 cm.
-- **Fleta K-SH** (A1 horizontale, si RUBINI K-SH-04): prerja gjatësore e çdo krahu 1:25 me betonin, shkelësit, mbështetjen dhe hekurat në formën e vërtetë, plus hekurat e shpalosur jashtë prerjes me brinjët (cm) dhe "(n) nØd/s L="; plani 1:50 me vijat e prerjeve a-a/b-b; prerja tërthore 1:20; tabela e të dhënave (pEd, MEd, As, l/d, V/VRd), tabela e hekurit me skicat dhe përmbledhja. Një tip shkalle në fletë; shkallët e njëjta në disa kate bashkohen (×n).
+- **Fleta K-SH** (A2 horizontale, edhe për shkallën me tre krahë; A1 vetëm kur nuk nxë; përmbajtja si RUBINI K-SH-04): prerja gjatësore e çdo krahu 1:25 me betonin, shkelësit, mbështetjen dhe hekurat në formën e vërtetë, plus hekurat e shpalosur jashtë prerjes me brinjët (cm) dhe "(n) nØd/s L="; plani 1:50 me vijat e prerjeve a-a/b-b; prerja tërthore 1:20; tabela e të dhënave (pEd, MEd, As, l/d, V/VRd), tabela e hekurit me skicat dhe përmbledhja. Një tip shkalle në fletë; shkallët e njëjta në disa kate bashkohen (×n).
 - **Ndryshimet**: `VKEDITO` dhe kliko krahun në fletë ose në plan → kryesoret, sipër te gjunjët, shpërndarëset (Ø/hapi). Kontrollet dalin te `VKKONTROLLO` (kategoria Shkallë).
 - **Prerjet në lartësi** (fleta e parë e çdo shkalle, p.sh. K-SH-01 "SHKALLA SHK1 – PRERJET NË LARTËSI"): dy prerje të objektit nëpër shkallë, nga radieri deri te kati i fundit, në 1:50:
   - **A-A gjatësore** përgjatë krahut më të gjatë, **B-B tërthore** nëpër mes të krahëve (te shkalla L: përgjatë krahut të dytë; te helikoidalja: nëpër qendër, pingul me njëra-tjetrën);
@@ -646,12 +647,12 @@ Hekuri ruhet në `vk_manual.json` (shembulli: `docs/shembuj/vk_manual.json`), ko
 - Copat e çdo diametri priten nga shufrat 12 m me një algoritëm që minimizon firon: procedura sekuenciale heuristike me knapsack.
 - Skemat e njëjta bashkohen, p.sh. "120× 2×4.21 + 3.47".
 - Mbetjet ≥ 1 m numërohen veçmas, si "të ripërdorshme". **Firo** quhet vetëm ajo nën 1 m.
-- Fleta K-PR-01 ka:
-  - tabelën (Ø, herë, skema, mbetja, pozicionet);
-  - skicën e shufrës 12 m për çdo skemë;
-  - totalin në kg.
-
-Në projektin demo, firoja doli 95 kg (0.8%).
+- Hyjnë **të gjitha elementet**: themeli (radieri, gropa, pilotat, kokat, themelet), kolonat, muret, trarët, soletat, travetat, shkallët, rampat, pishinat dhe hekurat e vizatuar me dorë. Burimi është i njëjti me tabelat e fletëve.
+- Fletët K-PR (A2 horizontale, e fundit A3 kur mjafton) kanë:
+  - **HEKURI I PROJEKTIT**: kg për çdo Ø dhe grup elementesh, gjatësia, shufrat 12 m, blerja, mbetja ≥ 1 m dhe firoja;
+  - **PLANI I PRERJES**: herë, skema, mbetja, skica e shufrës 12 m dhe pozicionet ("K1-3" = marka dhe numri në tabelën e saj). Kur pozicionet nuk nxënë në kolonë, shkruhet "… +n"; lista e plotë është te `prerja.txt`.
+- Copa më e gjatë se 12 m del me të kuqe dhe si paralajmërim. Kurorat e kokave të mëdha ndahen vetë në copa me mbivendosje.
+- Në Vaeku Studio fletët dalin me **Eksporto projektin**.
 
 ## Dritarja e komponentëve (`VKKOLONA`, `VKMUR`)
 
@@ -841,8 +842,8 @@ Dalin fletët `K-K-*.svg` dhe `K-PR-01.svg`, plus `kontrolli.txt`, `kontrolli.cs
   së kolonave dhe planet organike, me < 0.5 % të shufrave.
 - Soletat dhe radieri (K-S, K-TH): provë në AutoCAD; hapjet afër kolonave (6d), hekuri me dorë për soletat (shih `docs/SOLETAT_ARMIMI.md`, rregullat "—").
 - Themelet (`docs/THEMELET_MODELET.md`): gropa e ashensorit, radieri, pilotat, kokat, themelet e veçuara, shiritat dhe trarët lidhës janë bërë; mbeten trarët e themelit (T i përmbysur) nën rreshtat e kolonave. Provë me familjet "Pile Cap" dhe `WallFoundation` të Revit-it.
-- Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0); trarët te prerja K-PR.
-- Muret: prerja e hekurit (K-PR) ende vetëm për kolonat; hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
+- Trarët: T/L me soletën (beff), trau i lartë, hapjet, përdredhja, trau i lakuar dhe ai transferues (`docs/TRARET_MODELET.md` §0).
+- Muret: hapjet e mureve duhen shtuar në eksportin e Revit-it (`wall.FindInserts`).
 - Shkallët: prerjet në lartësi dalin për të gjitha llojet; armimi dhe fletët e armimit janë bërë për krahët e drejtë monolitë me pushime (U, një krah, në vijë, L, tre krahë, mbi radier). Mbetet armimi automatik i shkallëve tërthore ndërmjet mureve, konsol, helikoidale dhe "sharrë" (`docs/SHKALLET_MODELET.md` §6–§12); provë me shkallët e Revit-it (Runs/Landings dhe vija e ecjes e lakuar në eksport).
 - Rampat: armimi dhe fleta K-RA janë bërë për rampat e drejta (tërthore mbi mure, gjatësore, mbi tokë). Mbeten rampat e lakuara/helikoidale (§4), kanali i kullimit me hollim (§6) dhe kalimet me pjerrësi të ndryshme brenda një soletë (konturi me disa plane); provë me rampat e Revit-it.
 - Pishinat: armimi dhe fleta K-PI janë bërë për vaskën drejtkëndëshe në tokë. Mbeten pishina e varur (projektimi si trarë të lartë), kanali i tejderdhjes, shkallët e brendshme, format jo drejtkëndëshe dhe vrimat në vizatim; provë me pishinat e Revit-it.

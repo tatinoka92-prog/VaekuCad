@@ -9,7 +9,7 @@ namespace Vk.Core.Drawing;
 public static class SheetRows
 {
     public const double Columns = 0, Walls = 1400, Beams = 2800, Plans = 4200, Slabs = 5600,
-                        Stairs = 7000, Ramps = 8000, Pools = 9000, Joists = 10000, Rules = 11000, Library = 12000;
+                        Stairs = 7000, Ramps = 8000, Pools = 9000, Joists = 10000, Rules = 11000, Library = 12000, Cutting = 13000;
     public const double Gap = 50;
 
     /// <summary>Rreshti sipas prefiksit të kodit (K-K-, K-M- …); i panjohuri bie mbi të gjithë.</summary>
@@ -26,6 +26,7 @@ public static class SheetRows
         "K-PI-" => Pools,
         "K-ST-" => Joists,
         "K-BIB-" => Library,
+        "K-PR-" => Cutting,
         _ => 20000,
     };
 }

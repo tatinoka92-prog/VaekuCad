@@ -56,7 +56,7 @@ public static partial class WallSheet
             // majtas: detajet dhe pamja tip (+ qoshja); djathtas: tabelat dhe vendndodhja
             // qoshja shkon djathtas (nën tabelat) kur nxë, përndryshe majtas nën pamjen
             var left = new List<Drawing>(sections) { elev };
-            var right = Tables(sched, "ELEMENTI – MURET E BAZAMENTIT (gjithsej)", f);
+            var right = Tables(sched, "ELEMENTI – MURET E BAZAMENTIT (gjithsej)", f.Area.H);
             right.Add(table);
             if (corner is not null) right.Add(corner);
             var content = TwoColumns(f, left, right, out var why, key);
@@ -70,7 +70,7 @@ public static partial class WallSheet
                 var main = new List<Drawing>(sections) { elev };
                 if (corner is not null) main.Add(corner);
                 main.Add(table);
-                var side = Tables(sched, "ELEMENTI – MURET E BAZAMENTIT (gjithsej)", f);
+                var side = Tables(sched, "ELEMENTI – MURET E BAZAMENTIT (gjithsej)", f.Area.H);
                 content = Pack(f, main, side, out why, key);
             }
             if (why is null && !TitleBlock.NotesFit(f, notes)) why = "shënimet nuk nxënë";
@@ -91,10 +91,11 @@ public static partial class WallSheet
     /// <summary>
     /// Dy kolona: majtas pamjet/detajet, djathtas tabelat. "foot" (vendndodhja) rri gjithmonë në cepin poshtë djathtas.
     /// </summary>
-    static Drawing TwoColumns(SheetFormat f, List<Drawing> left, List<Drawing> right, out string? why, Drawing? foot = null)
+    static Drawing TwoColumns(SheetFormat f, List<Drawing> left, List<Drawing> right, out string? why, Drawing? foot = null) => TwoColumns(f.Area, left, right, out why, foot);
+
+    static Drawing TwoColumns(Box a, List<Drawing> left, List<Drawing> right, out string? why, Drawing? foot = null)
     {
         why = null;
-        var a = f.Area;
         var res = new Drawing { Blocks = true };
         double lw = left.Max(b => b.Extents.W), rw = Math.Max(right.Count > 0 ? right.Max(b => b.Extents.W) : 0, foot?.Extents.W ?? 0);
         if (lw + Gap + rw > a.W + 0.5) { why = "dy kolonat nuk nxënë në gjerësi"; return res; }

@@ -51,7 +51,7 @@ public static class SelfTest
         Stage("K-RA", () => Build("K-RA", Pipeline.RampSheets(p, rules, log)));
         Stage("K-PI", () => Build("K-PI", Pipeline.PoolSheets(p, rules, log)));
         Stage("K-ST", () => Build("K-ST", Pipeline.JoistSheets(p, rules, log)));
-        Stage("K-PR", () => { var c = Pipeline.CutPlans(p, rules, log); Build("K-PR", new List<Sheet> { Pipeline.CuttingSheet(c) }); return c.Count; });
+        Stage("K-PR", () => Build("K-PR", Pipeline.CuttingSheets(p, rules, log, out _)));
         return res;
     }
 

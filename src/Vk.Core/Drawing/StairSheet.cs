@@ -31,29 +31,42 @@ public static class StairSheet
     static PileSheet.Content Content(VkProject p, Urim r, List<StairCaseDesign> part, SheetPick pk)
     {
         int ss = pk.View ?? 25, sp = pk.Detail ?? 50, sx = pk.Section ?? 20;
-        var items = new List<Drawing>();
-        // rreshti i parë: prerjet e krahëve dhe plani me prerjen tërthore; i dyti: tabelat krah njëra-tjetrës
-        foreach (var sc in part)
-        {
-            var row = sc.Flights.Select(fd => Section(sc, fd, ss)).ToList();
-            row.Add(PileSheet.Stack(Gap, Plan(sc, sp), Cross(sc.Flights[0], sx)));
-            items.Add(PileSheet.Beside(Gap * 1.5, row.ToArray()));
-        }
+        // prerjet e krahëve me radhë, pastaj plani me prerjen tërthore, pastaj tabelat: rreshtat thyhen vetë sipas gjerësisë së
+        // fletës (Urimi: fleta më e vogël që nxë – A2 horizontale në vend të A1/A0)
+        var draws = part.Select(sc => (Cuts: sc.Flights.Select(fd => Section(sc, fd, ss)).ToList(), Plan: Plan(sc, sp), Cross: Cross(sc.Flights[0], sx))).ToList();
         var sch = PileSheet.Schedule(part.SelectMany(sc => sc.Bars.Select(b => (b, sc.Same))));
         string tt = "TABELA E HEKURIT – " + string.Join(", ", part.Select(Name));
-        int half = (sch.Rows.Count + 1) / 2;
-        var tabs = sch.Rows.Count > 10
-            ? new[] { Blocks.BarTable(sch, tt, "shk.", 0, half), Blocks.BarTable(sch, tt + " (vazhdim)", "shk.", half) }
-            : new[] { Blocks.BarTable(sch, tt, "shk.") };
+        // tabela në 1, 2 ose 3 kolona
+        Drawing[] Tabs(int n)
+        {
+            int per = (sch.Rows.Count + n - 1) / n;
+            return Enumerable.Range(0, n).Select(k => Blocks.BarTable(sch, k == 0 ? tt : tt + " (vazhdim)", "shk.", k * per, per)).ToArray();
+        }
+        var tabs = Tabs(sch.Rows.Count > 10 ? 2 : 1);
         var sum = Blocks.SummaryTable(sch);
-        var t2 = new List<Drawing> { PileSheet.Stack(Gap, DataTable(part), sum) };
-        t2.AddRange(tabs);
-        items.Add(PileSheet.Beside(Gap * 1.5, t2.ToArray()));
+        var data = DataTable(part);
+        var a = draws.SelectMany(x => x.Cuts.Append(PileSheet.Stack(Gap, x.Plan, x.Cross))).ToList();
+        var b = draws.SelectMany(x => x.Cuts.Append(x.Plan).Append(x.Cross)).ToList();
+        var items = a.Append(PileSheet.Stack(Gap, data, sum)).Concat(tabs).ToList();
+        var alt = new List<List<Drawing>>
+        {
+            // krahu i parë me planin, i dyti me të dhënat: kur dy prerjet nuk nxënë krah për krah
+            draws.SelectMany(x => x.Cuts.Take(1).Append(PileSheet.Stack(Gap, x.Plan, x.Cross)).Concat(x.Cuts.Skip(1))).Append(PileSheet.Stack(Gap, data, sum)).Concat(tabs).ToList(),
+            a.Concat(tabs).Append(PileSheet.Stack(Gap, data, sum)).ToList(),
+            b.Append(PileSheet.Stack(Gap, data, sum)).Concat(tabs).ToList(),
+            draws.SelectMany(x => x.Cuts.Append(x.Plan)).Append(PileSheet.Stack(Gap, draws.Select(x => x.Cross).Append(data).Append(sum).ToArray())).Concat(tabs).ToList(),
+            a.Append(data).Append(sum).Concat(tabs).ToList(),
+        };
+        if (sch.Rows.Count > 12)
+        {
+            var three = Tabs(3);
+            foreach (var l in alt.Prepend(items).ToList()) alt.Add(l.Where(x => !tabs.Contains(x)).Concat(three).ToList());
+        }
         var warns = part.SelectMany(sc => sc.Warnings.Select(w => $"{sc.Mark}: {w}")).Distinct().ToList();
         string title = part.Count == 1 ? $"SHKALLA {Name(part[0])} – ARMIMI" : $"SHKALLËT {string.Join(", ", part.Select(Name))} – ARMIMI";
         return new PileSheet.Content(items, Notes(p, r, part), title, $"1:{ss}, 1:{sp}, 1:{sx}", warns)
         {
-            Key = string.Join(", ", part.Select(x => $"{x.Mark} {x.Level}")), Owners = part.Select(x => x.Mark).Distinct().ToList(),
+            Key = string.Join(", ", part.Select(x => $"{x.Mark} {x.Level}")), Owners = part.Select(x => x.Mark).Distinct().ToList(), Alt = alt,
         };
     }
 

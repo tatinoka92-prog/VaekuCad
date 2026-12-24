@@ -746,17 +746,16 @@ public sealed class Commands
     {
         if (!EnsureProject()) return;
         Session.Log.Clear();
-        var plans = Pipeline.CutPlans(Session.Project!, Session.Rules, Session.Log);
-        if (plans.Count == 0) { Ed.WriteMessage("\nNuk ka hekur për të prerë.\n"); return; }
-        var sheet = Pipeline.CuttingSheet(plans);
+        var sheets = Pipeline.CuttingSheets(Session.Project!, Session.Rules, Session.Log, out var plans);
+        if (sheets.Count == 0) { Ed.WriteMessage("\nNuk ka hekur për të prerë.\n"); return; }
         double y = -(Session.SheetAt.Values.Select(v => v.F.H).DefaultIfEmpty(594).Max() + 100);
-        DrawSheets(new List<Sheet> { sheet }, "K-PR-", y, true);
+        DrawSheets(sheets, "K-PR-", y, true);
         if (Session.Folder is not null)
             File.WriteAllText(Path.Combine(Session.Folder, "prerja.txt"), Vk.Core.Schedule.Cutting.Report(plans));
         foreach (var pl in plans)
             Ed.WriteMessage($"\n  Ø{pl.Dia:0}: {pl.Bars} shufra 12 m, firo {pl.ScrapPct(1000):0.0}% (mbetje të përdorshme {pl.ReusableM(1000):0} m)");
         Flush();
-        ZoomToSheet(sheet.Code);
+        ZoomToSheet(sheets[0].Code);
     }
 
     [CommandMethod("VKFLETA")] public void SheetFormat() => Safe("VKFLETA", SheetFormatCore);

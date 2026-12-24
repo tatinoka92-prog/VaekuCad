@@ -85,10 +85,14 @@ public static class PileSheet
                 {
                     var part = items.GetRange(i, k);
                     var c = build(part, pk);
-                    var content = Shelf(f, c.Items) ?? c.Alt.Select(x => Shelf(f, x)).FirstOrDefault(x => x is not null);
+                    var content = BestShelf(f, c);
                     if (content is null || !TitleBlock.NotesFit(f, c.Notes)) continue;
                     best = Of(f, content, c);
                     took = k;
+                    // tipi i fundit (ose i vetëm) që nxë edhe në A3 merr fletën e vogël
+                    if (f == Formats.A2H && pk.Format is null && TitleBlock.NotesFit(Formats.A3, c.Notes)
+                        && BestShelf(Formats.A3, c) is { } small)
+                        best = Of(Formats.A3, small, c);
                 }
                 if (best is not null) break;
             }
@@ -107,7 +111,21 @@ public static class PileSheet
         return res;
     }
 
-    internal static Drawing? Shelf(SheetFormat f, List<Drawing> items, bool force = false)
+    /// <summary>Rregullimi i parë që nxë dhe i mban copat e tabelës së hekurit në një rresht; përndryshe i pari që nxë.</summary>
+    static Drawing? BestShelf(SheetFormat f, Content c)
+    {
+        Drawing? any = null;
+        foreach (var l in c.Alt.Prepend(c.Items))
+        {
+            var d = Shelf(f, l);
+            if (d is null) continue;
+            if (Rows(f, l).Count(rw => rw.Any(x => x.Name == "tabela")) <= 1) return d;
+            any ??= d;
+        }
+        return any;
+    }
+
+    static List<List<Drawing>> Rows(SheetFormat f, List<Drawing> items)
     {
         var a = f.Area;
         var rows = new List<List<Drawing>>();
@@ -119,6 +137,13 @@ public static class PileSheet
             cur.Add(d); w += dw;
         }
         if (cur.Count > 0) rows.Add(cur);
+        return rows;
+    }
+
+    internal static Drawing? Shelf(SheetFormat f, List<Drawing> items, bool force = false)
+    {
+        var a = f.Area;
+        var rows = Rows(f, items);
         var hs = rows.Select(rw => rw.Max(x => x.Extents.H)).ToList();
         bool fits = hs.Sum() + Gap * (rows.Count + 1) <= a.H && rows.All(rw => rw.Sum(x => x.Extents.W) + Gap * (rw.Count + 1) <= a.W);
         if (!fits && !force) return null;

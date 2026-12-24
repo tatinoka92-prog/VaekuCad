@@ -38,9 +38,10 @@ public class WallLintelTests
             Assert.NotEmpty(names);
             Assert.Equal(names.Count, names.Distinct().Count());
             // çdo etiketë "arkitra …" e pamjes tregon detajin e vet, dhe çdo detaj ka prerjen a-a
-            Assert.All(t.Where(x => x.StartsWith("arkitra ")), x => Assert.Matches(@"– detaji A\d+", x));
+            var refs = t.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^detaji A\d+")).ToList();
+            Assert.Equal(t.Count(x => x.StartsWith("arkitra ")), refs.Count);
             Assert.Equal(names.Count, t.Count(x => x == "PRERJA a-a"));
-            foreach (var n in t.Where(x => x.StartsWith("arkitra ")).Select(x => x[(x.IndexOf("detaji ") + 7)..]))
+            foreach (var n in refs.Select(x => x[7..]))
                 Assert.Contains(n, names);
             // shufrat e arkitrës me gjatësi, stafat me hap, zgjatjet l0 dhe dera në kuota
             Assert.Contains(t, x => System.Text.RegularExpressions.Regex.IsMatch(x, @"^\d+Ø16 L=\d+$"));

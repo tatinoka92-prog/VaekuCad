@@ -206,7 +206,7 @@ if (beamInfo)
 var checks = Pipeline.Check(p, rules, log);
 File.WriteAllText(Path.Combine(outDir, "kontrolli.txt"), Vk.Core.Checks.Checker.Report(checks));
 File.WriteAllText(Path.Combine(outDir, "kontrolli.csv"), Vk.Core.Checks.Checker.Csv(checks));
-var cuts = Pipeline.CutPlans(p, rules, log);
+var cutSheets = Pipeline.CuttingSheets(p, rules, log, out var cuts);
 File.WriteAllText(Path.Combine(outDir, "prerja.txt"), Vk.Core.Schedule.Cutting.Report(cuts));
 var opt = new Vk.Core.Drawing.SheetOptions();
 int fi = Array.IndexOf(args, "--format");
@@ -218,7 +218,7 @@ sheets.AddRange(Pipeline.PlanSheets(p, rules, log));
 sheets.AddRange(Pipeline.SlabSheets(p, rules, log));
 sheets.AddRange(Pipeline.StairSheets(p, rules, log));
 sheets.AddRange(Pipeline.RampSheets(p, rules, log));
-sheets.Add(Pipeline.CuttingSheet(cuts));
+sheets.AddRange(cutSheets);
 foreach (var s in sheets)
 {
     var d = s.Build(p.Info);
