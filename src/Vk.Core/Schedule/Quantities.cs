@@ -131,5 +131,7 @@ public static class Quantities
 
     /// <summary>Copat për prerje: çdo rresht i tabelave, me etiketën "K1-3".</summary>
     public static List<CutPiece> Pieces(IEnumerable<QuantityPart> parts) =>
-        parts.SelectMany(q => q.Sched.Rows.Where(x => x.Total > 0).Select(x => new CutPiece($"{q.Mark}-{x.Nr}", x.Dia, x.LengthMm, x.Total, q.Coil(x)))).ToList();
+        parts.SelectMany(q => q.Sched.Rows.Where(x => x.Total > 0).SelectMany(x => x.Lengths is { Count: > 0 } ls
+            ? ls.GroupBy(l => l).Select(g => new CutPiece($"{q.Mark}-{x.Nr}", x.Dia, g.Key, g.Count() * x.Elements, q.Coil(x)))
+            : new[] { new CutPiece($"{q.Mark}-{x.Nr}", x.Dia, x.LengthMm, x.Total, q.Coil(x)) })).ToList();
 }

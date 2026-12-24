@@ -337,6 +337,10 @@ public sealed class Urim
     public double RampCarBumperFront { get; set; } = 180;
     public double RampCarBumperRear { get; set; } = 200;
     public double RampCarGap { get; set; } = 20;
+    /// <summary>Makina te kthesa (mm): gjerësia, rrezja më e vogël e cepit të jashtëm dhe hapësira anësore nga secila anë.</summary>
+    public double RampCarWidth { get; set; } = 1900;
+    public double RampCarTurn { get; set; } = 6000;
+    public double RampCarSide { get; set; } = 250;
     /// <summary>Lartësia e lirë mbi rampë (mm), e matur mbi vijën e rrotave.</summary>
     public double RampHeadroom { get; set; } = 2200;
     /// <summary>Mbulesa sipër (35 + thellësia e vijave kundër rrëshqitjes) dhe poshtë, mm; rampa e hapur me kripë: 55.</summary>

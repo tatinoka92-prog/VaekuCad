@@ -902,10 +902,13 @@ public sealed class EditSession
         view.Section = $"h={Num.Cm(rc.H)} B={Num.Cm(rc.B)} i={rc.SlopeText}%";
         view.Where = $"{Num.Level(rc.ZBot)} → {Num.Level(rc.ZTop)}, skema {rc.SchemeName}";
         var dias = new[] { 10, 12, 14, 16, 20 };
-        view.Fields.Add(F("kryesoret", tr ? "Kryesoret poshtë (tërthore): Ø / hapi (cm)" : "Kryesoret poshtë (gjatë pjerrësisë): Ø / hapi (cm)",
+        // te harku: tërthor = radiale (hapi te R jashtë), gjatë = sipas harkut
+        bool arc = rc.Arc is not null; string cross = arc ? "radiale, hapi te R jashtë" : "tërthore", along = arc ? "sipas harkut" : "gjatë pjerrësisë";
+        if (arc) view.Section += $" R={Num.F((rc.Arc!.Rm - rc.B / 2) / 1000, "0.00")}/{Num.F((rc.Arc.Rm + rc.B / 2) / 1000, "0.00")} m";
+        view.Fields.Add(F("kryesoret", $"Kryesoret poshtë ({(tr ? cross : along)}): Ø / hapi (cm)",
                           "Poshtë", FieldKind.Mesh, "p.sh. Ø12/15", dias));
-        view.Fields.Add(F("shpërndarëse", tr ? "Shpërndarëse poshtë (gjatë pjerrësisë)" : "Shpërndarëse poshtë (tërthore)", "Poshtë", FieldKind.Mesh, "≥ 20 % dhe ≥ Ø10/20", dias));
-        view.Fields.Add(F("sipër", tr ? "Sipër tërthore (me këmbë në mur): Ø / hapi (cm)" : "Sipër gjatë pjerrësisë: Ø / hapi (cm)", "Sipër", FieldKind.Mesh, "rrjetë e plotë ≥ Ø10/20", dias));
+        view.Fields.Add(F("shpërndarëse", $"Shpërndarëse poshtë ({(tr ? along : cross)})", "Poshtë", FieldKind.Mesh, "≥ 20 % dhe ≥ Ø10/20", dias));
+        view.Fields.Add(F("sipër", tr ? $"Sipër {(arc ? "radiale" : "tërthore")} (me këmbë në mur): Ø / hapi (cm)" : $"Sipër {along}: Ø / hapi (cm)", "Sipër", FieldKind.Mesh, "rrjetë e plotë ≥ Ø10/20", dias));
         if (!rc.Prof.FromModel)
         {
             view.Fields.Add(F("kalimi poshtë", "Kalimi poshtë: gjatësia (cm)", "Kalimet (makina të mos prekë)", FieldKind.Spacing, "0 = pa kalim; zakonisht 300"));

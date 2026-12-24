@@ -24,8 +24,16 @@ public sealed class PitBar
     public string Note { get; set; } = "";
     /// <summary>Forma e vërtetë në prerje (mm, koordinatat e prerjes) – shkallët: vizatohet në prerje dhe e shpalosur.</summary>
     public List<P2> Path { get; set; } = new();
+    /// <summary>Rampa në hark: çdo shufër e pozicionit me vendin, rrezen dhe gjatësinë e vet (Length = mesatarja).</summary>
+    public List<ArcRun>? Runs { get; set; }
     public double Weight => Count * Length / 1000 * Urim.KgPerM(Dia);
 }
+
+/// <summary>
+/// Një shufër e lakuar sipas harkut të rampës: largësia W nga vija e mesit (majtas ngjitjes +), rrezja, gjatësia e prerjes dhe
+/// rruga (s, z) me s të matur te vija e mesit.
+/// </summary>
+public sealed record ArcRun(double W, double R, double Length, List<P2> Path);
 
 /// <summary>
 /// Gropa e ashensorit (si Objekti D K.06, Union Bank K-TH-02 dhe RUBINI K-TH-05 i Urimit):

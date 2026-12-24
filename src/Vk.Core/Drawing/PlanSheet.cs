@@ -318,7 +318,8 @@ public static class PlanSheet
                 {
                     var down = Slope(e.Outline);
                     ramps ??= RampDesign.Shapes(p, r);
-                    fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, zl, down, e.Id) { Ramp = ramps.FirstOrDefault(c => c.Ids.Contains(e.Id)) });
+                    var rc = ramps.FirstOrDefault(c => c.Ids.Contains(e.Id));       // emri si në fletën K-RA: një numërim për gjithë projektin
+                    fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, rc?.Mark ?? mark, e.Type, zl, down, e.Id) { Ramp = rc });
                 }
                 else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, Id: e.Id, Wall: kind == SlabKind.Pit ? (e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : hh) : 0) { Joist = IsJoist(kind) ? e.Joist : null });
             }
@@ -2559,6 +2560,7 @@ public static class PlanSheet
     /// <summary>Rampa: shigjeta poshtë pjerrësisë nga skaji i sipërm te i poshtmi, kuotat në skaje, "RAMPË R1 i=16.5% h=25".</summary>
     static void Ramp(Drawing d, SlabEl s, Floor fl, double k, List<Box> occupied)
     {
+        if (s.Ramp is { Arc: not null } ac) { occupied.AddRange(RampSheet.ArcMarks(d, ac, (x, w) => ac.PlanAt(x, w) * k)); return; }
         var poly = s.Outer.Select(q => q * k).ToList();
         var dn = s.Down.Len < 1e-9 ? new P2(0, -1) : s.Down.Unit;
         var c = InteriorPoint(poly);

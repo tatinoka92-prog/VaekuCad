@@ -145,7 +145,7 @@ public static class TextMetrics
         Set("ABEKPSVXYËË", 667); Set("CDHNRUÇ", 722); Set("FTZ", 611); Set("GOQØ", 778);
         Set("I", 278); Set("J", 500); Set("L", 556); Set("M", 833); Set("W", 944);
         Set("abdeghnopquëø", 556); Set("ckszvxyç", 500); Set("fijlt", 250); Set("r", 333); Set("m", 833); Set("w", 722);
-        Set("%", 889); Set("&", 667); Set("*", 389); Set("–", 556); Set("—", 1000); Set("≥≤", 549); Set("°", 400); Set("²", 333);
+        Set("%", 889); Set("&", 667); Set("*", 389); Set("–", 556); Set("—", 1000); Set("→←", 1000); Set("≥≤", 549); Set("°", 400); Set("²", 333);
         Set("\"", 355);
         return d;
     }

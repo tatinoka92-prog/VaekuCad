@@ -63,7 +63,7 @@ public static class VkCad
         w.Arr("elements");
         // kapitelet / pllakat e trashësimit si elemente më vete (emri i tipit ose i familjes: KAPITEL, CAPITAL, DROP, TRASHESIM…)
         var caps = CapitalParts(doc);
-        int nCap = 0, nProf = 0;
+        int nCap = 0, nProf = 0, nDoor = 0, nSlope = 0;
         // kolonat
         foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType())
         {
@@ -82,7 +82,8 @@ public static class VkCad
             w.Num("angle", lp.Rotation, "0.############");
             w.Str("baseLevel", LevelName(doc, fi, BuiltInParameter.FAMILY_BASE_LEVEL_PARAM));
             w.Str("topLevel", LevelName(doc, fi, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM));
-            var solid = MainSolid(fi);
+            // prerja merret nga gjeometria para bashkimeve: muri ose trau i bashkuar nuk e pret kolonën
+            var solid = OwnSolid(fi, lp.Point) ?? MainSolid(fi);
             if (ProfileOf(solid, lp.Point, lp.Rotation, (z0 + z1) / 2, b, h, w)) nProf++;
             if (CapitalOf(fi, solid, lp.Point, lp.Rotation, z1 * FT, caps, w)) nCap++;
             nRebar += Bars(doc, fi.Id.Value, hosts, w);
@@ -111,6 +112,14 @@ public static class VkCad
             w.Num("b", wl.Width * FT); w.Num("h", (bb.Max.Z - bb.Min.Z) * FT);
             var a = lc.Curve.GetEndPoint(0); var e = lc.Curve.GetEndPoint(1);
             w.P3("p1", new XYZ(a.X, a.Y, bb.Min.Z)); w.P3("p2", new XYZ(e.X, e.Y, bb.Min.Z));
+            // muri me hark: boshti i copëzuar nga p1 te p2
+            if (!(lc.Curve is Line))
+            {
+                w.Arr("path");
+                foreach (var q in lc.Curve.Tessellate()) w.P3v(new XYZ(q.X, q.Y, bb.Min.Z));
+                w.EndArr();
+            }
+            nDoor += Openings(doc, wl, lc.Curve, bb, w);
             nRebar += Bars(doc, wl.Id.Value, hosts, w);
             w.End(); nWall++;
         }
@@ -125,8 +134,12 @@ public static class VkCad
             Common(doc, fl, w, found ? "Foundation" : "Slab");
             double t = fl.get_Parameter(BuiltInParameter.FLOOR_ATTR_THICKNESS_PARAM)?.AsDouble() ?? (bb.Max.Z - bb.Min.Z);
             w.Num("b", t * FT);
+            // soleta e pjerrët (rampa): çdo pikë e konturit me kuotën e vet, dhe pikat ku thyhet pjerrësia
+            var slope = SlopedTop(fl);
+            var loop = Outline(doc, fl);
+            if (slope.Count > 0) { loop = WithKnees(loop, slope); nSlope++; }
             w.Arr("outline");
-            foreach (var p in Outline(doc, fl)) w.P3v(new XYZ(p.X, p.Y, bb.Max.Z));
+            foreach (var p in loop) w.P3v(new XYZ(p.X, p.Y, slope.Count > 0 ? TopZ(slope, p) : bb.Max.Z));
             w.EndArr();
             // hapjet e soletës (shahti, shkallët, vrimat): konturat e tjera të skicës
             var holes = Holes(doc, fl);
@@ -223,8 +236,9 @@ public static class VkCad
                 w.Arr("outline");
                 foreach (var p in LoopPts(run.GetFootprintBoundary())) w.P3v(new XYZ(p.X, p.Y, z0));
                 w.EndArr();
-                // krahu i lakuar (helikoidal/spirale): vija e ecjes e copëzuar, z rritet njëtrajtësisht me gjatësinë
-                if (path0.Any(cv => !(cv is Line)))
+                // krahu i lakuar (helikoidal/spirale) ose me kthesë (L me shkelës të kthyer): vija e ecjes e copëzuar, z rritet
+                // njëtrajtësisht me gjatësinë; vija fillim–fund do ta nxirrte shkelësin më të ngushtë
+                if (path0.Any(cv => !(cv is Line)) || Turns(path0))
                 {
                     var pts = new List<XYZ>();
                     foreach (var cv in path0)
@@ -265,7 +279,7 @@ public static class VkCad
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         File.WriteAllText(path, w.ToString(), new UTF8Encoding(false));
-        return $"OK vk_cad.json: {nCol} kolona ({nProf} me profil jo-drejtkëndësh, {nCap} me kapitel), {nBeam} trarë, {nWall} mure, {nSlab} soleta/themele, {nStair} krahë/pushime shkallësh, {nRebar} bashkësi shufrash → {path}";
+        return $"OK vk_cad.json: {nCol} kolona ({nProf} me profil jo-drejtkëndësh, {nCap} me kapitel), {nBeam} trarë, {nWall} mure ({nDoor} hapje), {nSlab} soleta/themele ({nSlope} të pjerrëta), {nStair} krahë/pushime shkallësh, {nRebar} bashkësi shufrash → {path}";
     }
 
     static void Info(Document doc, JW w)
@@ -279,10 +293,12 @@ public static class VkCad
         w.Str("investor", pi?.ClientName ?? "");
         w.Str("engineer", pi?.Author ?? "");
         w.Str("date", pi?.IssueDate ?? "");
-        // klasa e betonit: materiali më i shpeshtë i kolonave/trarëve (p.sh. "C30/37")
-        var conc = new FilteredElementCollector(doc).OfClass(typeof(Material)).Cast<Material>()
-            .Select(m => m.Name).FirstOrDefault(n => System.Text.RegularExpressions.Regex.IsMatch(n, @"C\d{2}/\d{2}"));
-        if (conc != null) w.Str("concrete", System.Text.RegularExpressions.Regex.Match(conc, @"C\d{2}/\d{2}").Value);
+        // klasa e betonit e projektit: më e shpeshta te kolonat, trarët dhe muret (jo emri i parë i listës së materialeve, që
+        // mund të jetë betoni i varfër C12/15); çdo element ka edhe klasën e vet ("material")
+        var conc = new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_Walls, BuiltInCategory.OST_Floors }
+            .SelectMany(c => new FilteredElementCollector(doc).OfCategory(c).WhereElementIsNotElementType()).Select(e => ConcreteOf(doc, e)).Where(c => c.Length > 0)
+            .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        if (conc != null) w.Str("concrete", conc);
         w.End();
     }
 
@@ -293,6 +309,35 @@ public static class VkCad
         w.Str("mark", e.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "");
         var t = doc.GetElement(e.GetTypeId());
         w.Str("type", t?.Name ?? "");
+        var c = ConcreteOf(doc, e);
+        if (c.Length > 0) w.Str("material", c);
+    }
+
+    static readonly System.Text.RegularExpressions.Regex Class = new System.Text.RegularExpressions.Regex(@"C\s?(\d{2,3})\s?/\s?(\d{2,3})");
+
+    /// <summary>Klasa e betonit të elementit ("C35/45") nga materiali strukturor, shtresa mbajtëse e tipit ose materialet e gjeometrisë.</summary>
+    static string ConcreteOf(Document doc, Element e)
+    {
+        string Of(ElementId id)
+        {
+            if (id == null || id == ElementId.InvalidElementId || !(doc.GetElement(id) is Material m)) return "";
+            var x = Class.Match(m.Name ?? "");
+            return x.Success ? $"C{x.Groups[1].Value}/{x.Groups[2].Value}" : "";
+        }
+        try
+        {
+            string c = e is FamilyInstance fi ? Of(fi.StructuralMaterialId) : "";
+            if (c.Length > 0) return c;
+            if (doc.GetElement(e.GetTypeId()) is HostObjAttributes ht && ht.GetCompoundStructure() is CompoundStructure cs)
+            {
+                int k = cs.StructuralMaterialIndex;
+                if (k >= 0 && k < cs.LayerCount && (c = Of(cs.GetMaterialId(k))).Length > 0) return c;
+                foreach (var ly in cs.GetLayers().OrderByDescending(l => l.Width)) if ((c = Of(ly.MaterialId)).Length > 0) return c;
+            }
+            foreach (var id in e.GetMaterialIds(false)) if ((c = Of(id)).Length > 0) return c;
+        }
+        catch (Exception) { }
+        return "";
     }
 
     static (double b, double h) Size(FamilyInstance fi)
@@ -341,6 +386,157 @@ public static class VkCad
                 if (pts.Count == 0 || pts[pts.Count - 1].DistanceTo(tp[i]) > 1e-4) pts.Add(tp[i]);
         }
         return pts;
+    }
+
+    /// <summary>Vija e ecjes ndryshon drejtim (krahë në L me shkelës të kthyer).</summary>
+    static bool Turns(List<Curve> path)
+    {
+        XYZ d0 = null;
+        foreach (var cv in path)
+        {
+            var d = cv.GetEndPoint(1) - cv.GetEndPoint(0);
+            if (d.GetLength() < 1e-3) continue;
+            d = d.Normalize();
+            if (d0 != null && d0.DotProduct(d) < 0.995) return true;
+            d0 = d;
+        }
+        return false;
+    }
+
+    // ---------------- hapjet e murit ----------------
+
+    /// <summary>
+    /// "openings" e murit: dyert, dritaret, hapjet dhe vrimat e skicës. Largësia matet gjatë boshtit nga p1 (te harku sipas lakimit),
+    /// lartësitë nga baza e murit.
+    /// </summary>
+    static int Openings(Document doc, Wall wl, Curve axis, BoundingBoxXYZ bb, JW w)
+    {
+        double len = axis.Length * FT, zb = bb.Min.Z, hw = (bb.Max.Z - bb.Min.Z) * FT;
+        var res = new List<(double U0, double U1, double Z0, double Z1)>();
+        double U(XYZ p)
+        {
+            var o = axis.GetEndPoint(0);
+            var r = axis.Project(new XYZ(p.X, p.Y, o.Z));
+            if (r == null) return 0;
+            double t = r.Parameter - axis.GetEndParameter(0);
+            return (axis is Arc a ? t * a.Radius : t) * FT;
+        }
+        void Add(double u0, double u1, double z0, double z1)
+        {
+            u0 = Math.Max(0, u0); u1 = Math.Min(len, u1); z0 = Math.Max(0, z0); z1 = Math.Min(hw, z1);
+            if (u1 - u0 < 200 || z1 - z0 < 200 || z0 < 50 && z1 > hw - 50) return;   // hapja në gjithë lartësinë nuk është derë
+            if (res.Any(q => Math.Abs(q.U0 - u0) < 20 && Math.Abs(q.Z0 - z0) < 20 && Math.Abs(q.Z1 - z1) < 20)) return;
+            res.Add((u0, u1, z0, z1));
+        }
+        void Box(IEnumerable<XYZ> pts)
+        {
+            var l = pts.ToList();
+            if (l.Count < 2) return;
+            var us = l.Select(U).ToList();
+            Add(us.Min(), us.Max(), (l.Min(p => p.Z) - zb) * FT, (l.Max(p => p.Z) - zb) * FT);
+        }
+        foreach (var id in wl.FindInserts(true, false, false, true))
+        {
+            try
+            {
+                var e = doc.GetElement(id);
+                if (e is Opening op) { Box(op.IsRectBoundary ? op.BoundaryRect : op.BoundaryCurves.Cast<Curve>().SelectMany(c => c.Tessellate())); continue; }
+                if (!(e is FamilyInstance fi) || !(fi.Location is LocationPoint lp)) continue;
+                double P(params BuiltInParameter[] ps)
+                {
+                    foreach (var p in ps)
+                        foreach (var x in new Element[] { fi, fi.Symbol })
+                            if (x?.get_Parameter(p) is Parameter q && q.StorageType == StorageType.Double && q.AsDouble() > 0) return q.AsDouble() * FT;
+                    return 0;
+                }
+                double b = P(BuiltInParameter.FAMILY_ROUGH_WIDTH_PARAM, BuiltInParameter.DOOR_WIDTH, BuiltInParameter.WINDOW_WIDTH, BuiltInParameter.FAMILY_WIDTH_PARAM);
+                double h = P(BuiltInParameter.FAMILY_ROUGH_HEIGHT_PARAM, BuiltInParameter.DOOR_HEIGHT, BuiltInParameter.WINDOW_HEIGHT, BuiltInParameter.FAMILY_HEIGHT_PARAM);
+                if (b <= 0 || h <= 0) continue;
+                double sill = fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM)?.AsDouble() ?? 0;
+                double z0 = ((doc.GetElement(fi.LevelId) as Level)?.Elevation + sill ?? lp.Point.Z) - zb, u = U(lp.Point);
+                Add(u - b / 2, u + b / 2, z0 * FT, z0 * FT + h);
+            }
+            catch (Exception) { /* futja pa gjeometri: kaloje */ }
+        }
+        // muri me profil të redaktuar: vrimat e skicës
+        if (doc.GetElement(wl.SketchId) is Sketch sk && sk.Profile.Size > 1)
+        {
+            var loops = sk.Profile.Cast<CurveArray>().Select(ca => ca.Cast<Curve>().SelectMany(c => c.Tessellate()).ToList()).Where(l => l.Count > 3)
+                .OrderByDescending(l => { var us = l.Select(U).ToList(); return (us.Max() - us.Min()) * (l.Max(p => p.Z) - l.Min(p => p.Z)); });
+            foreach (var l in loops.Skip(1)) Box(l);
+        }
+        if (res.Count == 0) return 0;
+        double R5(double v) => Math.Round(v / 5) * 5;
+        w.Arr("openings");
+        foreach (var q in res.OrderBy(q => q.U0))
+        {
+            bool door = q.Z0 < 100;
+            w.Obj(); w.Num("offset", R5(q.U0)); w.Num("width", R5(q.U1 - q.U0)); w.Num("sill", door ? 0 : R5(q.Z0)); w.Num("head", R5(q.Z1)); w.Str("kind", door ? "derë" : "dritare"); w.End();
+        }
+        w.EndArr();
+        return res.Count;
+    }
+
+    // ---------------- soletat e pjerrëta ----------------
+
+    /// <summary>Trekëndëshat e faqes së sipërme kur soleta është e pjerrët (≥ 1 cm ndryshim kuote); bosh kur është e rrafshët.</summary>
+    static List<XYZ[]> SlopedTop(Floor fl)
+    {
+        var res = new List<XYZ[]>();
+        try
+        {
+            foreach (var rf in HostObjectUtils.GetTopFaces(fl))
+            {
+                if (!(fl.GetGeometryObjectFromReference(rf) is Face f)) continue;
+                var m = f.Triangulate();
+                for (int i = 0; i < m.NumTriangles; i++) { var t = m.get_Triangle(i); res.Add(new[] { t.get_Vertex(0), t.get_Vertex(1), t.get_Vertex(2) }); }
+            }
+        }
+        catch (Exception) { return new List<XYZ[]>(); }
+        if (res.Count == 0) return res;
+        double z0 = res.Min(t => t.Min(p => p.Z)), z1 = res.Max(t => t.Max(p => p.Z));
+        if ((z1 - z0) * FT < 10) res.Clear();
+        return res;
+    }
+
+    /// <summary>Kuota e faqes së sipërme te pika (në plan): nga trekëndëshi që e përmban, ose nga ai më i afërti kur pika bie te buza.</summary>
+    static double TopZ(List<XYZ[]> tris, XYZ p)
+    {
+        double best = double.MaxValue, z = 0;
+        foreach (var t in tris)
+        {
+            double x1 = t[1].X - t[0].X, y1 = t[1].Y - t[0].Y, x2 = t[2].X - t[0].X, y2 = t[2].Y - t[0].Y, det = x1 * y2 - x2 * y1;
+            if (Math.Abs(det) < 1e-9) continue;
+            double px = p.X - t[0].X, py = p.Y - t[0].Y, u = (px * y2 - x2 * py) / det, v = (x1 * py - px * y1) / det;
+            double cu = Math.Max(0, Math.Min(1, u)), cv = Math.Max(0, Math.Min(1 - cu, v));   // pika më e afërt brenda trekëndëshit
+            double qx = cu * x1 + cv * x2 - px, qy = cu * y1 + cv * y2 - py, d = qx * qx + qy * qy;
+            if (d >= best) continue;
+            best = d; z = t[0].Z + cu * (t[1].Z - t[0].Z) + cv * (t[2].Z - t[0].Z);
+        }
+        return z;
+    }
+
+    /// <summary>Konturi me pikat ku thyhet pjerrësia mbi brinjët e tij (kalimet e rampës), që skica nuk i ka.</summary>
+    static List<XYZ> WithKnees(List<XYZ> loop, List<XYZ[]> tris)
+    {
+        var res = new List<XYZ>(); var top = tris.SelectMany(t => t).ToList();
+        for (int i = 0; i < loop.Count; i++)
+        {
+            XYZ a = loop[i], b = loop[(i + 1) % loop.Count], d = new XYZ(b.X - a.X, b.Y - a.Y, 0);
+            double l = d.GetLength();
+            res.Add(a);
+            if (l * FT < 100) continue;
+            d = d / l;
+            var on = top.Select(q => (S: (q.X - a.X) * d.X + (q.Y - a.Y) * d.Y, W: Math.Abs((q.Y - a.Y) * d.X - (q.X - a.X) * d.Y), Q: q))
+                        .Where(q => q.W * FT < 5 && q.S * FT > 50 && (l - q.S) * FT > 50).OrderBy(q => q.S).ToList();
+            double za = TopZ(tris, a), zb = TopZ(tris, b), last = 0;
+            foreach (var q in on)
+            {
+                if ((q.S - last) * FT < 50 || Math.Abs(q.Q.Z - (za + (zb - za) * q.S / l)) * FT < 3) continue;   // në vijë me skajet: nuk është thyerje
+                res.Add(new XYZ(a.X + d.X * q.S, a.Y + d.Y * q.S, 0)); last = q.S;
+            }
+        }
+        return res;
     }
 
     /// <summary>Sipërfaqja e konturit në plan: i jashtmi është ai me sipërfaqen më të madhe (një hapje me shumë kthesa mund të ketë perimetër më të gjatë).</summary>
@@ -538,6 +734,28 @@ public static class VkCad
         }
         try { Walk(e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine })); } catch (Exception) { }
         return best;
+    }
+
+    /// <summary>
+    /// Solidi i kolonës para bashkimeve dhe prerjeve nga elementet e tjera, në koordinata globale (GetOriginalGeometry e jep te
+    /// koordinatat e familjes); null kur nuk lexohet ose nuk bie te kolona.
+    /// </summary>
+    static Solid OwnSolid(FamilyInstance fi, XYZ at)
+    {
+        try
+        {
+            var ge = fi.GetOriginalGeometry(new Options { DetailLevel = ViewDetailLevel.Fine });
+            foreach (var g in new[] { ge?.GetTransformed(fi.GetTransform()), ge })
+            {
+                if (g == null) continue;
+                var so = g.OfType<Solid>().Concat(g.OfType<GeometryInstance>().SelectMany(x => x.GetInstanceGeometry().OfType<Solid>())).Where(x => x.Volume > 1e-6).OrderByDescending(x => x.Volume).FirstOrDefault();
+                if (so == null) continue;
+                var c = so.ComputeCentroid();
+                if (Math.Abs(c.X - at.X) < 5 && Math.Abs(c.Y - at.Y) < 5) return so;
+            }
+        }
+        catch (Exception) { }
+        return null;
     }
 
     /// <summary>Prerja horizontale e solidit në kuotën z: kontura e jashtme (pikat globale) ose null.</summary>

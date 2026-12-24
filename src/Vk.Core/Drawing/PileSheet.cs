@@ -224,7 +224,7 @@ public static class PileSheet
     {
         var s = new BarSchedule();
         foreach (var (b, same) in bars.OrderBy(x => x.B.Nr))
-            s.Rows.Add(new BarRow(b.Nr, b.Dia, b.Shape, b.Role, b.Length, b.Count, same, b.Sketch) { Note = b.Note });
+            s.Rows.Add(new BarRow(b.Nr, b.Dia, b.Shape, b.Role, b.Length, b.Count, same, b.Sketch) { Note = b.Note, Lengths = b.Runs?.Select(x => x.Length).ToList() });
         s.Summarize();
         return s;
     }

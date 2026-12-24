@@ -188,6 +188,15 @@ public static class Blocks
         // këmbët/kthimet horizontale (z e njëjtë) vizatohen vertikalisht në skicë
         pts = sk.Select(Map).ToList();
         d.Add(new PLine(pts, false, Layers.Bar));
+        if (r.Shape == "hark" && sk.Count > 8)
+        {
+            // harku i vërtetë: pa brinjë; rrezet dhe gjatësitë te shënimi
+            d.Items.RemoveAt(d.Items.Count - 1);
+            d.Add(new PLine(sk.Select(p => new P2(cell.MinX + 3 + (p.Y - zmin) * (cell.W - 6) / Math.Max(zmax - zmin, 1), cell.MinY + cell.H * (0.5 + 0.5 * p.X / wmax))).ToList(), false, Layers.Bar));
+            d.T(new P2(cell.Center.X, cell.MinY + cell.H * 0.82), 1.4, r.Lengths is { Count: > 1 } ls ? $"{Num.Cm(ls.Min())}…{Num.Cm(ls.Max())}" : Num.Cm(r.LengthMm), Layers.Text, HA.Center, VA.Top);
+            if (r.Note.Length > 0) CellNote(d, cell, r.Note, 1.3, n0);
+            return;
+        }
         // brinjët në 5 mm; diferenca nga L (shumëfish i 5 cm) shkon te brinja më e gjatë, që shuma të jetë L
         var seg = Enumerable.Range(1, sk.Count - 1).Select(i => Num.Round((sk[i] - sk[i - 1]).Len, 5)).ToList();
         if (seg.Count > 0)

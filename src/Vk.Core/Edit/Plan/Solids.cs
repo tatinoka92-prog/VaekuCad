@@ -310,6 +310,11 @@ public static class Solids
         if (ramps.FirstOrDefault(c => c.Ids[0] == e.Id && c.Prof.HasTransitions && !c.Prof.FromModel) is { } rc && holes.Count == 0)
         {
             // rampa me kalime: një pllakë e pjerrët për çdo pjesë të profilit (si fleta K-RA)
+            if (rc.Arc is { } arc)
+            {
+                foreach (var f in arc.With(rc.Prof.Top.Select(q => (q.X / rc.Lh, rc.ZBot + q.Y))).Facets(o)) if (Plane(f) is { } fp) Inclined(f, fp, new());
+                return;
+            }
             for (int k = 0; k < rc.Prof.Count; k++)
             {
                 double a = rc.Prof.Top[k].X, b = rc.Prof.Top[k + 1].X;

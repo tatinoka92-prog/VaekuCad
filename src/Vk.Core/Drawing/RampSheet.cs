@@ -12,7 +12,7 @@ namespace Vk.Core.Drawing;
 /// - detajet 1:20 të skajeve (gjuri te radieri/soleta, skaji i lirë me U dhe 2Ø12);
 /// - tabela e të dhënave, TABELA E HEKURIT, përmbledhja; shënimet në shiritin e titullit.
 /// </summary>
-public static class RampSheet
+public static partial class RampSheet
 {
     const double Gap = PileSheet.Gap;
     /// <summary>Sa shihet radieri para fillimit të rampës në prerjen gjatësore (mm).</summary>
@@ -32,14 +32,15 @@ public static class RampSheet
 
     static PileSheet.Content Content(VkProject p, Urim r, RampCase rc, SheetPick pk)
     {
-        int sl = pk.View ?? 50, sp = pk.Detail ?? 100, sx = pk.Section ?? 20;
-        Drawing lg = Long(rc, r, sl, null), prof = Profile(rc, r, sp), plan = Plan(rc, sp), cross = Cross(rc, r, sx), d1 = Detail(rc, r, false, sx), d2 = Detail(rc, r, true, sx);
+        int sl = pk.View ?? 50, sp = pk.Detail ?? 100, sx = pk.Section ?? 20; bool arc = rc.Arc is not null;
+        Drawing lg = Long(rc, r, sl, null), prof = Profile(rc, r, sp), plan = arc ? ArcPlan(rc, sp) : Plan(rc, sp), cross = Cross(rc, r, sx), d1 = Detail(rc, r, false, sx), d2 = Detail(rc, r, true, sx);
         var sch = PileSheet.Schedule(rc.Bars.Select(b => (b, 1)));
         string tt = $"TABELA E HEKURIT – RAMPA {rc.Mark}";
         var bars = new List<Drawing>();
         if (sch.Rows.Count > 12) { int half = (sch.Rows.Count + 1) / 2; bars.Add(Blocks.BarTable(sch, tt, "rampë", 0, half)); bars.Add(Blocks.BarTable(sch, tt + " (vazhdim)", "rampë", half)); }
         else bars.Add(Blocks.BarTable(sch, tt, "rampë"));
         Drawing data = DataTable(rc), sum = Blocks.SummaryTable(sch);
+        if (arc) return ArcContent();
         var items = new List<Drawing>
         {
             PileSheet.Stack(Gap, lg, PileSheet.Beside(Gap * 1.5, prof, plan)),
@@ -52,7 +53,23 @@ public static class RampSheet
             new() { PileSheet.Beside(Gap, new[] { lg }.Concat(bars).ToArray()), PileSheet.Beside(Gap, prof, plan), PileSheet.Beside(Gap, cross, d1, d2), PileSheet.Beside(Gap, data, sum) },
             new() { PileSheet.Beside(Gap, new[] { lg, PileSheet.Stack(Gap, sum, data) }), PileSheet.Beside(Gap, prof, plan), PileSheet.Beside(Gap, new[] { cross, d1, d2 }.Concat(bars).ToArray()) },
         };
-        return new PileSheet.Content(items, Notes(p, r, rc), $"RAMPA {rc.Mark} – ARMIMI", $"1:{sl}, 1:{sp}, 1:{sx}", rc.Warnings.ToList()) { Key = rc.Mark, Owners = { rc.Mark }, Alt = alt };
+        return Done(items, alt);
+
+        PileSheet.Content Done(List<Drawing> rows, List<List<Drawing>> other) =>
+            new(rows, Notes(p, r, rc), $"RAMPA {rc.Mark} – ARMIMI", $"1:{sl}, 1:{sp}, 1:{sx}", rc.Warnings.ToList()) { Key = rc.Mark, Owners = { rc.Mark }, Alt = other };
+
+        // harku: planet e armimit poshtë dhe sipër, tabela e rrezeve; prerja e shtrirë sipas vijës së mesit
+        PileSheet.Content ArcContent()
+        {
+            Drawing b0 = ArcBars(rc, false, sl), b1 = ArcBars(rc, true, sl); var rad = RadiusTable(rc);
+            var tables = bars.Concat(rad is null ? Array.Empty<Drawing>() : new[] { rad }).ToArray();
+            return Done(new() { PileSheet.Beside(Gap * 1.5, plan, b0, b1), PileSheet.Beside(Gap * 1.5, lg, prof), PileSheet.Beside(Gap * 1.5, cross, d1, d2), PileSheet.Beside(Gap * 1.5, new[] { PileSheet.Stack(Gap, data, sum) }.Concat(tables).ToArray()) },
+                        new()
+                        {
+                            new() { PileSheet.Beside(Gap, plan, b0, b1), PileSheet.Beside(Gap, lg, prof, cross), PileSheet.Beside(Gap, d1, d2, PileSheet.Stack(Gap, sum, data)), PileSheet.Beside(Gap, tables) },
+                            new() { PileSheet.Beside(Gap, new[] { plan, b0, b1 }), PileSheet.Beside(Gap, new[] { PileSheet.Stack(Gap, lg, PileSheet.Beside(Gap, d1, d2)), PileSheet.Stack(Gap, prof, cross) }.Concat(tables).ToArray()), PileSheet.Beside(Gap, data, sum) },
+                        });
+        }
     }
 
     // ==================================================================================================================
@@ -64,6 +81,9 @@ public static class RampSheet
         public List<P2> Concrete = new();
         public List<(PitBar B, List<P2> P)> Lines = new();
         public List<(P2 C, double D, PitBar B)> Dots = new();
+        public List<List<P2>> Coming = new();
+        /// <summary>Rampa mbi radier: radieri poshtë dhe mbushja ndërmjet tyre.</summary>
+        public List<P2> Raft = new(), Fill = new();
         public double SMin, SMax;
     }
 
@@ -71,12 +91,14 @@ public static class RampSheet
     {
         var g = new LongGeo();
         double Lh = rc.Lh, Dz = rc.Dz, stub = 1200;
+        bool filled = rc.Fill is not null && rc.EndLo is RampEnd.Thick or RampEnd.Free;      // pllaka ulet mbi radierin, nuk hyn në të
         var poly = g.Concrete; var under = rc.Bottom;
         double sR0 = Math.Max(rc.RaftS0, RaftStub), sR1 = rc.RaftS1;
         switch (rc.EndLo)
         {
-            case RampEnd.Thick: poly.Add(new P2(sR0, 0)); break;
+            case RampEnd.Thick when !filled: poly.Add(new P2(sR0, 0)); break;
             case RampEnd.Slab: poly.Add(new P2(-stub, 0)); break;
+            case RampEnd.Ramp: poly.Add(new P2(-stub, rc.Prof.Z(-stub))); break;
         }
         poly.AddRange(rc.Prof.Top);
         double hiX = Lh;           // deri ku shkon faqja e poshtme e rampës (më tej soleta sipër)
@@ -87,10 +109,28 @@ public static class RampSheet
             if (sm >= Lh) poly.Add(new P2(Math.Min(sm, Lh + stub), Dz - rc.THi));
             else { poly.Add(new P2(Lh, Dz - rc.THi)); poly.Add(under[^1]); }
         }
-        else poly.Add(under[^1]);
+        else
+        {
+            if (rc.EndHi == RampEnd.Ramp)
+            {
+                double z = rc.Prof.Z(Lh + stub);
+                poly.Add(new P2(Lh + stub, z)); poly.Add(new P2(Lh + stub, z - rc.THi * Math.Sqrt(1 + rc.Prof.After * rc.Prof.After)));
+            }
+            poly.Add(under[^1]);
+        }
         double loX = 0;
         var lo = new List<P2>();
-        switch (rc.EndLo)
+        if (filled)
+        {
+            // faqja e poshtme deri aty ku takon radierin, pastaj mbi të deri te fillimi
+            double zr = rc.FillZ, sm = zr > under[0].Y ? Math.Clamp(RampProfile.AtZ(under, zr).Q.X, 0, Lh) : 0;
+            if (sm > 1) lo.Add(new P2(sm, zr)); else lo.Add(under[0]);
+            if (zr < -1) lo.Add(new P2(0, Math.Max(zr, under[0].Y)));
+            loX = sm; double t = Math.Min(rc.FillT, 500), end = Lh + (rc.EndHi == RampEnd.Free ? 300 : stub);
+            g.Raft = new() { new P2(-stub, zr), new P2(end, zr), new P2(end, zr - t), new P2(-stub, zr - t) };
+            g.Fill = new() { new P2(sm, zr) }; g.Fill.AddRange(under.Where(q => q.X > sm + 1)); g.Fill.Add(new P2(Lh, zr));
+        }
+        else switch (rc.EndLo)
         {
             case RampEnd.Thick:
             {
@@ -108,11 +148,14 @@ public static class RampSheet
                 lo.Add(new P2(-stub, -rc.TLo));
                 break;
             }
+            case RampEnd.Ramp:
+                lo.Add(under[0]); lo.Add(new P2(-stub, rc.Prof.Z(-stub) - rc.TLo * Math.Sqrt(1 + rc.Prof.Before * rc.Prof.Before)));
+                break;
             default: lo.Add(under[0]); break;
         }
         for (int j = under.Count - 2; j >= 1; j--) if (under[j].X > loX + 1 && under[j].X < hiX) poly.Add(under[j]);
         poly.AddRange(lo);
-        g.SMin = poly.Min(q => q.X); g.SMax = poly.Max(q => q.X);
+        g.SMin = poly.Concat(g.Raft).Min(q => q.X); g.SMax = poly.Concat(g.Raft).Max(q => q.X);
         // shufrat: gjatësoret (vija), tërthoret (pika te shtresat e tyre)
         for (int k = 0; k < rc.Bars.Count; k++)
         {
@@ -128,7 +171,7 @@ public static class RampSheet
                 }
                 continue;
             }
-            if (!rc.CrossBars.Contains(k)) { g.Lines.Add((b, b.Path)); continue; }
+            if (!rc.CrossBars.Contains(k)) { g.Lines.Add((b, b.Runs is { } rs ? rs[rs.Count / 2].Path : b.Path)); continue; }
             if (b.Name.StartsWith("2Ø12"))
             {
                 // dy shufra te qoshet e U-së
@@ -140,17 +183,16 @@ public static class RampSheet
                 }
                 continue;
             }
-            bool top = b.Path.Count > 2;
-            double zLay = top ? b.Path[1].Y : b.Path[0].Y;        // nga faqja e poshtme e pllakës
-            var ln = RampDesign.Layer(rc, rc.H - zLay);
-            int n = b.Count;
-            var rg = rc.CrossRange.TryGetValue(k, out var rr) ? rr : (30.0, RampProfile.Length(ln) - 30);
-            for (int j = 0; j < n; j++)
-            {
-                double t = rg.Item1 + j * b.Spacing; if (t > rg.Item2 + 1) break;
-                g.Dots.Add((RampProfile.Along(ln, t).Q, b.Dia, b));
-            }
+            var ln = RampDesign.Layer(rc, rc.H - b.Path.Max(q => q.Y));        // nga faqja e poshtme e pllakës
+            foreach (double t in rc.CrossPlaces(k, RampProfile.Length(ln))) g.Dots.Add((RampProfile.Along(ln, t).Q, b.Dia, b));
         }
+        // shufrat e rampës së poshtme që hyjnë në këtë (mbivendosja e bashkimit)
+        if (rc.Low is { } low)
+            foreach (var b in low.Bars.Where((b, i) => !low.CrossBars.Contains(i) && !low.ClipAt.ContainsKey(i)))
+            {
+                var path = b.Runs is { } rs ? rs[rs.Count / 2].Path : b.Path;
+                if (path.Max(q => q.X) > low.Lh + 100) g.Coming.Add(path.Select(q => q - new P2(low.Lh, low.Dz)).ToList());
+            }
         return g;
     }
 
@@ -206,6 +248,31 @@ public static class RampSheet
         P2 M(P2 q) => new((q.X - a) * k, q.Y * k);
         var cp = ClipX(g.Concrete, a, b).Select(M).ToList();
         cp = Geo.Clean(cp, 0.01);
+        if (g.Raft.Count > 0)
+        {
+            var rp = ClipX(g.Raft, a, b).Select(M).ToList(); var fp = ClipX(g.Fill, a, b).Select(M).ToList(); double zr = rc.FillZ, t = g.Raft[0].Y - g.Raft[^1].Y;
+            Box? name = null;
+            if (fp.Count >= 3 && rc.Fill > 150)
+            {
+                double sx = win is null ? rc.Lh * 0.9 : b - 450, zu = RampProfile.AtS(rc.Bottom, Math.Clamp(sx, 0, rc.Lh)).Q.Y; if (win is not null && sx > rc.Lh) (sx, zu) = ((a + rc.Lh) / 2, rc.Bottom[^1].Y);
+                if ((zu - zr) * k > 3) { var bx = Box.Empty; d.T(M(new P2(sx, (zu + zr) / 2)), 1.6, "mbushje", Layers.Text, HA.Center, VA.Middle).Extend(ref bx); name = bx.Inflate(0.6); }
+            }
+            if (fp.Count >= 3)
+            {
+                // zhavorri: kokrra në rrjetë të zhvendosur, brenda konturit
+                d.Add(new PLine(fp, true, Layers.Thin)); var fb = Geo.BoundsOf(fp); int row = 0;
+                for (double y = fb.MinY + 0.9; y < fb.MaxY; y += 1.7, row++)
+                    for (double x = fb.MinX + 1 + (row % 2) * 1.3; x < fb.MaxX; x += 2.6)
+                    {
+                        var c = new P2(x, y); double q = 0.32 + 0.12 * ((row * 7 + (int)(x * 3)) % 3);
+                        if (Geo.Inside(fp, c) && fp.Select((v, i) => Geo.DistToSeg(c, v, fp[(i + 1) % fp.Count])).Min() > q + 0.15 && !(name is { } nb && nb.Overlaps(new Box(x - q, y - q, x + q, y + q), 0))) d.Add(new Circle(c, q, Layers.Gravel));
+                    }
+            }
+            d.Add(new Hatch(rp, Layers.ConcreteFill)); d.L(M(new P2(a, zr)), M(new P2(b, zr)), Layers.Concrete);
+            foreach (double x in new[] { a, b }) PileSheet.Zig(d, M(new P2(x, zr - t)) - new P2(0, 1), M(new P2(x, zr)) + new P2(0, 1));
+            PileSheet.Zig(d, M(new P2(a, zr - t)), M(new P2(b, zr - t)));
+            d.T(M(new P2(win is null ? rc.Lh * 0.4 : (a + b) / 2, zr - t * 0.62)), 1.6, $"radieri {Num.Level(rc.ZBot + zr)}, t = {Num.Cm(rc.FillT)} (K-TH)", Layers.Text, HA.Center, VA.Middle);
+        }
         d.Add(new Hatch(cp, Layers.ConcreteFill));
         d.Add(new PLine(cp, true, Layers.Concrete));
         // prerjet e cungjeve
@@ -213,61 +280,74 @@ public static class RampSheet
         foreach (double x in new[] { a, b })
         {
             var ys = cp.Where(q => Math.Abs(q.X - (x - a) * k) < 0.01).Select(q => q.Y).ToList();
-            if (ys.Count >= 2 && (win is not null || x == g.SMin && rc.EndLo is RampEnd.Thick or RampEnd.Slab || x == g.SMax && rc.EndHi is RampEnd.Slab or RampEnd.Thick))
+            if (ys.Count >= 2 && !(x == a && g.Raft.Count > 0) && (win is not null || x == g.SMin && rc.EndLo is RampEnd.Thick or RampEnd.Slab or RampEnd.Ramp || x == g.SMax && rc.EndHi is RampEnd.Slab or RampEnd.Thick or RampEnd.Ramp))
                 PileSheet.Zig(d, new P2((x - a) * k, ys.Min() - 1.2), new P2((x - a) * k, ys.Max() + 1.2));
         }
-        if (rc.EndLo == RampEnd.Thick && rc.RaftS1 < rc.Lh && rc.RaftS1 <= b && rc.RaftS1 >= a)
+        if (rc.EndLo == RampEnd.Thick && g.Raft.Count == 0 && rc.RaftS1 < rc.Lh && rc.RaftS1 <= b && rc.RaftS1 >= a)
             d.T(M(new P2((Math.Min(RampProfile.AtZ(rc.Bottom, 0).Q.X, rc.RaftS1) + Math.Max(rc.RaftS0, RaftStub)) / 2, -rc.TLo / 2)), 1.6, "radieri", Layers.Text, HA.Center, VA.Middle);
         // hekurat
         foreach (var (bar, path) in g.Lines)
             foreach (var piece in ClipLine(path, a, b)) d.Add(new PLine(piece.Select(M).ToList(), false, Layers.Bar));
+        foreach (var path in g.Coming) foreach (var piece in ClipLine(path, a, b)) d.Add(new PLine(piece.Select(M).ToList(), false, Layers.Bar));
         double R(double dia) => Math.Max(0.3, dia / 2 * k);
         foreach (var (c, dia, _) in g.Dots.Where(x => x.C.X >= a && x.C.X <= b)) d.Add(new Circle(M(c), R(dia), Layers.Bar, true));
         P2 Dir(double sx) => RampProfile.Along(rc.Prof.Top, RampProfile.AtS(rc.Prof.Top, Math.Clamp(sx, 0, rc.Lh)).T).U;   // pjerrësia te s
         if (win is null)
         {
+            d.LevelMark(M(rc.EndLo == RampEnd.Ramp ? new P2(0, 0) : new P2(rc.EndLo == RampEnd.Free ? 300 : -600, 0)), rc.Low is { } lw ? $"{lw.Mark} → {Num.Level(rc.ZBot)}" : $"{Num.Level(rc.ZBot)}  {rc.LoName}", "", rc.EndLo == RampEnd.Ramp);
+            d.LevelMark(M(new P2(rc.EndHi == RampEnd.Ramp ? rc.Lh : rc.Lh - 300, rc.Dz)), rc.High is { } hw ? $"{Num.Level(rc.ZTop)} → {hw.Mark}" : $"{Num.Level(rc.ZTop)}  {rc.HiName}", "", false);
             // etiketat e tërthoreve (pika): poshtë në hapësirën nën pllakë, sipër mbi pllakë (skajet e lira – te detaji 2)
-            foreach (var grp in g.Dots.Where(x => !x.B.Name.StartsWith("2Ø12")).GroupBy(x => x.B.Nr))
+            // mbi radier: etiketat e shtresës së poshtme dalin nën radier
+            void UnderRaft(P2 at, int nr, string s) { var lt = new P2(M(at).X + 2, M(g.Raft[^1]).Y - 5); d.L(M(at), lt, Layers.Thin); PileSheet.Tag(d, lt, nr, s, true, 1.8); }
+            string cr = rc.Arc is null ? "tërthore" : "radiale (hapi te R jashtë)";
+            foreach (var grp in g.Dots.Where(x => !x.B.Name.StartsWith("2Ø12")).GroupBy(x => x.B.Nr).Where(x => rc.Arc is null || MainCross(rc).Contains(x.Key)))
             {
                 var bar = grp.First().B;
                 bool topDot = bar.Path.Count > 2;
+                if (!topDot && g.Raft.Count > 0) { UnderRaft(grp.ElementAt((int)(grp.Count() * 0.75)).C, bar.Nr, $"Ø{bar.Dia:0}/{Num.Cm5(bar.Spacing)} {cr}"); continue; }
                 var list = grp.ToList();
                 var pick = list[Math.Min(list.Count - 1, (int)(list.Count * (topDot ? 0.62 : 0.55)))];
                 var at = M(pick.C);
                 double off = topDot ? (pick.C.Y - rc.Prof.Z(pick.C.X)) * k : 0;
                 // teksti horizontal: sipër mbi pllakë aq sa të mos e presë pjerrësia (≈ 35 mm tekst)
-                var lt = at + (topDot ? Dir(pick.C.X).Perp * (6 + off + 35 * rc.IMax) : new P2(2, -7));
-                d.L(at, lt, Layers.Thin);
-                PileSheet.Tag(d, lt, bar.Nr, $"Ø{bar.Dia:0}/{Num.Cm5(bar.Spacing)} tërthore", true, 1.8);
+                FreeText(d, topDot ? new[] { 0.0, 5, 10 } : new[] { 0.0, -5 }, (t, up) =>
+                {
+                    var lt = at + (topDot ? Dir(pick.C.X).Perp * (6 + off + 35 * rc.IMax + up) : new P2(2, -7 + up));
+                    t.L(at, lt, Layers.Thin);
+                    PileSheet.Tag(t, lt, bar.Nr, $"Ø{bar.Dia:0}/{Num.Cm5(bar.Spacing)} {cr}", true, 1.8);
+                });
             }
             // gjatësoret: etiketa gjatë shufrës (sipër mbi pllakë, poshtë nën të), copat në vende të ndryshme
-            foreach (var (bar, path) in g.Lines.Where(x => !x.B.Name.StartsWith("U ") && !x.B.Name.StartsWith("kapëse")))
+            foreach (var (bar, path) in g.Lines.Where(x => !x.B.Name.StartsWith("U ") && !x.B.Name.StartsWith("kapëse") && !Band(x.B)))
             {
                 bool top = bar.Name.StartsWith("sipër") || bar.Name.StartsWith("kryesoret sipër");
-                double t = top ? 0.5 : 0.8;
-                var (q0, ua0) = RampProfile.Along(path, RampProfile.Length(path) * t);
-                var q = M(q0); var nrm = ua0.Perp;
-                var lt = q + nrm * (top ? 5.5 : -5.5);
-                d.L(q, lt, Layers.Thin);
-                string str = $"{bar.Count}Ø{bar.Dia:0}/{Num.Cm5(bar.Spacing)} L={Num.Cm(bar.Length)}";
-                var tx = d.T(lt + nrm * (top ? 0.4 : -0.4) + ua0 * 2.6, 1.9, str, Layers.Bar, HA.Left, top ? VA.Bottom : VA.Top, Math.Atan2(ua0.Y, ua0.X));
-                d.Bubble(lt + ua0 * 0.4 + nrm * (top ? 1.6 : -1.6), bar.Nr, 1.8);
+                string str = $"{bar.Count}Ø{bar.Dia:0}/{Num.Cm5(bar.Spacing)} L={(bar.Runs is null ? Num.Cm(bar.Length) : bar.Text)}";
+                if (!top && g.Raft.Count > 0) { UnderRaft(RampProfile.Along(path, RampProfile.Length(path) * 0.3).Q, bar.Nr, str); continue; }
+                FreeText(d, top ? new[] { 0.5, 0.35, 0.65, 0.2, 0.75, 0.05 } : new[] { 0.8, 0.65, 0.5, 0.35, 0.2, 0.05 }, (dt, t) =>
+                {
+                    var (q0, ua0) = RampProfile.Along(path, RampProfile.Length(path) * t);
+                    var q = M(q0); var nrm = ua0.Perp;
+                    var lt = q + nrm * (top ? 5.5 : -5.5);
+                    dt.L(q, lt, Layers.Thin);
+                    dt.T(lt + nrm * (top ? 0.4 : -0.4) + ua0 * 2.6, 1.9, str, Layers.Bar, HA.Left, top ? VA.Bottom : VA.Top, Math.Atan2(ua0.Y, ua0.X));
+                    dt.Bubble(lt + ua0 * 0.4 + nrm * (top ? 1.6 : -1.6), bar.Nr, 1.8);
+                });
             }
             // pjerrësia e çdo pjese, kuotat dhe dimensionet
             foreach (var (s0, s1, i) in rc.Prof.Segs)
             {
-                double sm = (s0 + s1) / 2, ang = Math.Atan(i);
+                double ang = Math.Atan(i), w = (s1 - s0) * k, half = Math.Min(12, w * 0.3);
                 var ua = new P2(Math.Cos(ang), Math.Sin(ang)); var up = ua.Perp;
-                var mid = M(new P2(sm, rc.Prof.Z(sm))) + up * 3.0;
-                double w = (s1 - s0) * k;
-                d.T(mid, w > 40 ? 2.4 : 2.0, $"i = {Num.F(i * 100, "0.#")} %", Layers.Text, HA.Center, VA.Bottom, ang, true);
-                double half = Math.Min(12, w * 0.3);
-                var a0 = mid + up * 4.4 + ua * half; var a1 = mid + up * 4.4 - ua * half;
-                d.L(a0, a1, Layers.Text);
-                d.Add(new Hatch(new List<P2> { a1, a1 + ua * 2 + ua.Perp * 0.7, a1 + ua * 2 - ua.Perp * 0.7 }, Layers.Text));
+                FreeText(d, new[] { 0.5, 0.35, 0.65, 0.2, 0.8 }, (t, at) =>
+                {
+                    double sm = s0 + (s1 - s0) * at;
+                    var mid = M(new P2(sm, rc.Prof.Z(sm))) + up * 3.0;
+                    t.T(mid, w > 40 ? 2.4 : 2.0, $"i = {Num.F(i * 100, "0.#")} %", Layers.Text, HA.Center, VA.Bottom, ang, true);
+                    var a0 = mid + up * 4.4 + ua * half; var a1 = mid + up * 4.4 - ua * half;
+                    t.L(a0, a1, Layers.Text);
+                    t.Add(new Hatch(new List<P2> { a1, a1 + ua * 2 + ua.Perp * 0.7, a1 + ua * 2 - ua.Perp * 0.7 }, Layers.Text));
+                });
             }
-            d.LevelMark(M(new P2(rc.EndLo == RampEnd.Free ? 300 : -600, 0)), $"{Num.Level(rc.ZBot)}  {rc.LoName}", "", false);
-            d.LevelMark(M(new P2(rc.Lh - 300, rc.Dz)), $"{Num.Level(rc.ZTop)}  {rc.HiName}", "", false);
             var e = d.Extents;
             double yD = e.MinY - 6;
             if (rc.Prof.HasTransitions)
@@ -275,14 +355,35 @@ public static class RampSheet
                 foreach (var (s0, s1, _) in rc.Prof.Segs) d.Add(new Dim(new P2(M(new P2(s0, 0)).X, yD), new P2(M(new P2(s1, 0)).X, yD), 0, scale, Layers.Dim));
                 yD -= 7;
             }
-            d.Add(new Dim(new P2(M(new P2(0, 0)).X, yD), new P2(M(new P2(rc.Lh, 0)).X, yD), 0, scale, Layers.Dim, $"Lh = {Num.Cm(rc.Lh)}"));
+            d.Add(new Dim(new P2(M(new P2(0, 0)).X, yD), new P2(M(new P2(rc.Lh, 0)).X, yD), 0, scale, Layers.Dim, $"Lh = {Num.Cm(rc.Lh)}" + (rc.Arc is null ? "" : $" (e shtrirë, R {Num.Cm(Math.Round(rc.Arc.Rm))})")));
             double xV = e.MaxX + 5;
             d.Add(new Dim(new P2(xV, M(new P2(0, rc.Dz)).Y), new P2(xV, M(new P2(0, 0)).Y), 0, scale, Layers.Dim, $"Δz = {Num.Cm(rc.Dz)}"));
             var ee = d.Extents;
-            d.ViewTitle(new P2(ee.MinX, ee.MaxY + 4), $"PRERJA a-a – GJATË RAMPËS {rc.Mark}", $"SH. 1:{scale}");
+            d.ViewTitle(new P2(ee.MinX, ee.MaxY + 4), rc.Arc is null ? $"PRERJA a-a – GJATË RAMPËS {rc.Mark}" : $"PRERJA E SHTRIRË a-a – SIPAS VIJËS SË MESIT, RAMPA {rc.Mark}", $"SH. 1:{scale}");
         }
         return d;
     }
+
+    /// <summary>Vizaton etiketën në vendin e parë ku shkrimet e saj nuk bien mbi të tjerat; kur s'ka, në të parin.</summary>
+    static void FreeText(Drawing d, double[] places, Action<Drawing, double> draw)
+    {
+        static IEnumerable<Box> Boxes(Drawing x) => x.Items.OfType<Text>().Select(t => { var b = Box.Empty; t.Extend(ref b); return b; });
+        var taken = Boxes(d).ToList(); Drawing? first = null;
+        foreach (double p in places)
+        {
+            var t = new Drawing(); draw(t, p); first ??= t;
+            if (Boxes(t).Any(b => taken.Any(o => o.Overlaps(b, 0.3)))) continue;
+            first = t; break;
+        }
+        foreach (var x in first!.Items) d.Add(x);
+    }
+
+    /// <summary>Shufrat shtesë të brezit të brendshëm (hapi 0): në prerjen gjatësore bien mbi shpërndarëset, etiketa vetëm te prerja dhe plani.</summary>
+    static bool Band(PitBar b) => b.Runs is not null && b.Spacing <= 0;
+
+    /// <summary>Hark: pozicioni radial më i shumtë i çdo shtrese, që prerja e shtrirë të mbajë një etiketë poshtë dhe një sipër.</summary>
+    static HashSet<int> MainCross(RampCase rc) =>
+        rc.CrossBars.Where(rc.CrossKind.ContainsKey).GroupBy(i => rc.CrossKind[i].Top).Select(g => rc.Bars[g.Where(i => !rc.CrossKind[i].Short).MaxBy(i => rc.Bars[i].Count)].Nr).ToHashSet();
 
     static PitBar Shift(PitBar b, double dx) => new()
     {
@@ -307,7 +408,7 @@ public static class RampSheet
         foreach (var (bar, path) in g.Lines)
             foreach (var piece in ClipLine(path, win.A, win.B))
             {
-                if (!seen.Add(bar.Nr) || RampDesignLen(piece) < 300) continue;
+                if (Band(bar) || !seen.Add(bar.Nr) || RampDesignLen(piece) < 300) continue;
                 if (bar.Name.StartsWith("U "))
                 {
                     // U: te mesi i këmbës së sipërme, flluska mbi pllakë
@@ -325,7 +426,7 @@ public static class RampSheet
                 d.L(at, lt, Layers.Thin);
                 d.Bubble(lt, bar.Nr, 1.8);
             }
-        foreach (var grp in g.Dots.Where(x => x.C.X > win.A + 200 && x.C.X < win.B - 200).GroupBy(x => x.B.Nr))
+        foreach (var grp in g.Dots.Where(x => x.C.X > win.A + 200 && x.C.X < win.B - 200).GroupBy(x => x.B.Nr).Where(x => rc.Arc is null || MainCross(rc).Contains(x.Key) || x.First().B.Name.StartsWith("2Ø12")))
         {
             var c0 = grp.First();
             if (c0.B.Name.StartsWith("2Ø12"))
@@ -345,16 +446,19 @@ public static class RampSheet
         // shënimi i ankorimit / kryqëzimit
         string what = end switch
         {
+            RampEnd.Thick when g.Raft.Count > 0 => "pllaka ulet mbi radier; rrjeta e poshtme fillon aty ku pllaka ka trashësinë e plotë, e sipërmja te fillimi",
             RampEnd.Thick => $"gjatësoret futen drejt në {rc.LoName} ≥ lbd",
             RampEnd.Slab => (hi ? rc.KneeHi : rc.KneeLo) > 6 ? "faqja konkave: kryqëzim ≥ max(lbd, 40Ø); konvekse e përkulur" : "Δα ≤ 6°: shufrat ndjekin thyerjen + kapëse U Ø8/20",
             RampEnd.Free => "skaj i lirë: U me këmbë ≥ 2h + 2Ø12 (EC2 9.3.1.4)",
+            RampEnd.Ramp when hi => $"gjatësoret vazhdojnë në rampën {rc.High?.Mark} me mbivendosje l0; te këndi i futur Δα > 6° kryqëzohen",
+            RampEnd.Ramp => $"gjatësoret e rampës {rc.Low?.Mark} hyjnë këtu me mbivendosje l0; betonohen pa ndërprerje ose me nyje pune këtu",
             _ => "mbështetje: shufrat ankorohen në tra/mur ≥ lbd",
         };
         var e = d.Extents;
         d.T(new P2(e.MinX, e.MinY - 3), 1.7, what, Layers.Text, HA.Left, VA.Top);
         var ee = d.Extents;
-        string title = hi ? (end == RampEnd.Free ? "DETAJI 2 – SKAJI SIPËR" : "DETAJI 2 – GJURI SIPËR")
-                          : end switch { RampEnd.Thick => "DETAJI 1 – GJURI TE RADIERI", RampEnd.Free => "DETAJI 1 – SKAJI POSHTË", _ => "DETAJI 1 – GJURI POSHTË" };
+        string title = end == RampEnd.Ramp ? (hi ? $"DETAJI 2 – BASHKIMI ME RAMPËN {rc.High?.Mark}" : $"DETAJI 1 – BASHKIMI ME RAMPËN {rc.Low?.Mark}") : hi ? (end == RampEnd.Free ? "DETAJI 2 – SKAJI SIPËR" : "DETAJI 2 – GJURI SIPËR")
+                          : end switch { RampEnd.Thick when g.Raft.Count > 0 => "DETAJI 1 – FILLIMI MBI RADIER", RampEnd.Thick => "DETAJI 1 – GJURI TE RADIERI", RampEnd.Free => "DETAJI 1 – SKAJI POSHTË", _ => "DETAJI 1 – GJURI POSHTË" };
         d.ViewTitle(new P2(ee.MinX, ee.MaxY + 4), title, $"SH. 1:{sc}");
         return d;
     }
@@ -375,8 +479,11 @@ public static class RampSheet
         P2 M(double t, double z) => new(t * k, z * k);
         var slab = new List<P2> { M(0, 0), M(B, 0), M(B, h), M(0, h) };
         d.Add(new Hatch(slab, Layers.ConcreteFill));
-        bool wl = rc.Walls.Any(w => w.Left), wr = rc.Walls.Any(w => !w.Left);
-        double tL = wl ? rc.Walls.Where(w => w.Left).Max(w => w.T) : 0, tR = wr ? rc.Walls.Where(w => !w.Left).Max(w => w.T) : 0;
+        // te harku prerja bëhet në një vend të caktuar: muret dhe shufrat radiale që janë aty
+        double sb = CrossPlace(rc); bool ground = rc.Arc is not null && rc.Scheme == RampScheme.Ground;
+        var here = rc.Arc is null ? rc.Walls : rc.Walls.Where(w => !ground && w.Beam is null && sb >= w.S0 - 60 && sb <= w.S1 + 60).ToList();
+        bool wl = here.Any(w => w.Left), wr = here.Any(w => !w.Left);
+        double tL = wl ? here.Where(w => w.Left).Max(w => w.T) : 0, tR = wr ? here.Where(w => !w.Left).Max(w => w.T) : 0;
         // konturi: pllaka me muret si një trup
         var outl = new List<P2>();
         if (wl) { outl.AddRange(new[] { M(-tL, -700), M(0, -700), M(0, 0) }); } else outl.Add(M(0, 0));
@@ -390,13 +497,21 @@ public static class RampSheet
         if (wr) { PileSheet.Zig(d, M(B - 60, -700), M(B + tR + 60, -700)); PileSheet.Zig(d, M(B - 60, h + 700), M(B + tR + 60, h + 700)); }
         // tërthoret (vija) me etiketat
         var cross = rc.CrossBars.Select(i => rc.Bars[i]).Where(b => !b.Name.StartsWith("2Ø12")).ToList();
+        if (rc.Arc is not null)
+        {
+            // grupi i asaj ane: shufra e gjatë dhe ajo që ndalet para harkut të brendshëm
+            var near = rc.CrossBars.Where(rc.CrossKind.ContainsKey).GroupBy(i => (rc.CrossKind[i].Top, rc.CrossKind[i].Short)).Select(g => g.MinBy(i => rc.CrossAt[i].Min(t => Math.Abs(t - sb)))).ToList();
+            cross = near.Select(i => rc.Bars[i]).ToList();
+        }
+        int ct = 0, cb = 0;
         foreach (var b in cross)
         {
             var pts = b.Path.Select(q => M(q.X, q.Y)).ToList();
             d.Add(new PLine(pts, false, Layers.Bar));
-            bool top = b.Path.Count > 2;
-            var mid = M(B * 0.35, top ? b.Path[1].Y : b.Path[0].Y);
-            var lt = new P2(mid.X + 4, top ? h * k + 7 : -8);
+            bool top = b.Path.Count > 2; int j = top ? ct++ : cb++, lane = rc.Arc is null || cross.Count(x => x.Path.Count > 2 == top) < 2 ? 0 : rc.InnerLeft ? j : 1 - j;   // majtas më lart: vijat nuk presin tekstet
+            double xm = rc.Arc is null ? B * 0.35 : (b.Path.Min(q => q.X) + b.Path.Max(q => q.X)) / 2 + (rc.InnerLeft ? 1 : -1) * B * (0.12 - 0.22 * j);
+            var mid = M(xm, b.Path.Max(q => q.Y));
+            var lt = new P2(mid.X + 4, top ? h * k + 7 + 5 * lane : -8 - 5 * lane);
             d.L(mid, lt, Layers.Thin);
             PileSheet.Tag(d, lt, b.Nr, $"{b.Count}Ø{b.Dia:0}/{Num.Cm5(b.Spacing)} L={Num.Cm(b.Length)}", true, 1.8);
         }
@@ -404,6 +519,7 @@ public static class RampSheet
         var longs = rc.Bars.Where((b, i) => !rc.CrossBars.Contains(i) && !b.Name.StartsWith("U ") && !b.Name.StartsWith("kapëse")).GroupBy(b => b.Name).Select(g => g.First()).ToList();
         foreach (var b in longs)
         {
+            if (rc.Arc is not null) { ArcDots(b); continue; }
             bool top = b.Name.StartsWith("sipër") || b.Name.StartsWith("kryesoret sipër");
             var ln = cross.FirstOrDefault(x => (x.Path.Count > 2) == top);
             double zl = ln is null ? (top ? h - rc.CoverTop - b.Dia / 2 : rc.CoverBot + b.Dia / 2)
@@ -424,14 +540,30 @@ public static class RampSheet
                 PileSheet.Tag(d, lt, b.Nr, $"Ø{b.Dia:0}/{Num.Cm5(b.Spacing)} gjatësore" + (nrs.Count > 1 ? $" (poz. {string.Join("+", nrs)})" : ""), true, 1.8);
             }
         }
-        d.Add(new Dim(new P2(0, -22), new P2(B * k, -22), 0, scale, Layers.Dim, $"B = {Num.Cm(B)}"));
+        double yB = rc.Arc is null ? -22 : Math.Min(-22, d.Extents.MinY - 6);
+        d.Add(new Dim(new P2(0, yB), new P2(B * k, yB), 0, scale, Layers.Dim, $"B = {Num.Cm(B)}"));
+        if (rc.Arc is { } arc)
+            foreach (var (x, rad, what) in new[] { (rc.InnerLeft ? 0 : B * k, arc.R0, "brenda"), (rc.InnerLeft ? B * k : 0, arc.R1, "jashtë") })
+                d.T(new P2(x, yB - 2.5), 1.9, $"R {what} = {Num.Cm(Math.Round(rad))}", Layers.Dim, x == 0 ? HA.Left : HA.Right, VA.Top);
+        void ArcDots(PitBar b)
+        {
+            bool top = b.Name.StartsWith("sipër") || b.Name.StartsWith("kryesoret sipër");
+            var ln = cross.FirstOrDefault(x => (x.Path.Count > 2) == top); if (ln is null || b.Runs is null) return;
+            double zl = ln.Path.Max(q => q.Y) + (ln.Dia / 2 + b.Dia / 2) * (top ? -1 : 1); var same = rc.Bars.Where(x => x.Name == b.Name).ToList();
+            var runs = same.SelectMany(x => x.Runs!).Select(x => x.W).Distinct().OrderBy(w => w).ToList();
+            foreach (double w in runs) d.Add(new Circle(M(B / 2 - w, zl), Math.Max(0.3, b.Dia / 2 * k), Layers.Bar, true));
+            bool band = Band(b); double wp = runs[(int)((runs.Count - 1) * (band ? 0.5 : rc.InnerLeft ? 0.3 : 0.7))]; var pc = M(B / 2 - wp, zl);
+            var lt = new P2(pc.X + 3, top ? h * k + (band ? 22 : 17) : band ? -23 : -18);
+            d.L(pc, lt, Layers.Thin);
+            PileSheet.Tag(d, lt, b.Nr, band ? $"+{runs.Count}Ø{b.Dia:0} brezi i brendshëm" : $"Ø{b.Dia:0}/{Num.Cm5(b.Spacing)} sipas harkut" + (same.Count > 1 ? $" (poz. {string.Join("+", same.Select(x => x.Nr))})" : ""), true, 1.8);
+        }
         double xd = wr ? (B + tR) * k + 4 : B * k + 4;
         d.Add(new Dim(new P2(xd, h * k), new P2(xd, 0), 0, scale, Layers.Dim));
-        if (wl) d.T(M(-tL / 2, -760), 1.6, rc.Walls.First(w => w.Left).Name, Layers.Text, HA.Center, VA.Top);
-        if (wr) d.T(M(B + tR / 2, -760), 1.6, rc.Walls.First(w => !w.Left).Name, Layers.Text, HA.Center, VA.Top);
+        if (wl) d.T(M(-tL / 2, -760), 1.6, here.First(w => w.Left).Name, Layers.Text, HA.Center, VA.Top);
+        if (wr) d.T(M(B + tR / 2, -760), 1.6, here.First(w => !w.Left).Name, Layers.Text, HA.Center, VA.Top);
         d.T(M(B / 2, h / 2), 1.6, $"mbulesa sipër {Num.Cm(rc.CoverTop)} cm (me vijat), poshtë {Num.Cm(rc.CoverBot)} cm", Layers.Text, HA.Center, VA.Middle);
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), "PRERJA b-b – TËRTHOR", $"SH. 1:{scale}");
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), rc.Arc is null ? "PRERJA b-b – TËRTHOR" : "PRERJA b-b – SIPAS RREZES", $"SH. 1:{scale}");
         return d;
     }
 
@@ -446,7 +578,7 @@ public static class RampSheet
         var d = new Drawing("profili") { Tag = $"{RampDesign.Kind}:{rc.Id}@{scale}" };
         P2 M(double x, double z) => new(x * k, z * k);
         double a = Math.Min(-flat, rc.Bumper.X1 - car.Length * 0.4), b = Math.Max(Lh + flat, Math.Max(rc.Belly.X2, rc.Belly.X1 + car.Base) + car.Length * 0.4);
-        var top = new List<P2> { M(a, 0) }; top.AddRange(pr.Top.Select(q => M(q.X, q.Y))); top.Add(M(b, pr.Dz));
+        var top = pr.Knees.Where(q => q.X > a && q.X < b).Select(q => q.X).Concat(new[] { a, b }).OrderBy(x => x).Select(x => M(x, pr.Z(x))).ToList();   // edhe rampat fqinje
         var body = pr.Top.Select(q => M(q.X, q.Y)).Concat(rc.Bottom.AsEnumerable().Reverse().Select(q => M(q.X, q.Y))).ToList();
         d.Add(new Hatch(body, Layers.ConcreteFill));
         d.Add(new PLine(top, false, Layers.Concrete));
@@ -562,7 +694,7 @@ public static class RampSheet
         {
             new[]
             {
-                rc.Mark, rc.SchemeName, Num.F(rc.L / 1000, "0.00"), Num.Cm(rc.H), rc.SlopeText, Num.F(rc.PEd, "0.0"), Num.F(rc.MSpan, "0.0"),
+                rc.Mark, rc.SchemeName, Num.F(rc.L / 1000, "0.00"), Num.Cm(rc.H), rc.SlopeText + (rc.Arc is null ? "" : $" ({Num.F(rc.IMax * rc.Arc.Rm / rc.Arc.R0 * 100, "0.#")})"), Num.F(rc.PEd, "0.0"), Num.F(rc.MSpan, "0.0"),
                 Num.F(rc.MSup, "0.0"), $"{rc.AsReq:0}", $"Ø{rc.DiaM:0}/{Num.Cm5(rc.SM)}", $"Ø{rc.DiaT:0}/{Num.Cm5(rc.ST)}", $"Ø{rc.DiaD:0}/{Num.Cm5(rc.SD)}",
                 $"{rc.SM:0}/{rc.SMaxCrack:0}", Num.F(rc.VEd / Math.Max(rc.VRdc, 1e-6), "0.00"), rc.Fail ? "✗" : "✓",
             },
@@ -579,6 +711,9 @@ public static class RampSheet
             $"Ngarkesat kat. F (makina ≤ 30 kN): g = 25·h + {Num.F(r.RampFinish, "0.0")} kN/m², q = {Num.F(r.RampLive, "0.0")} kN/m², Qk = 2×10 kN (kontroll lokal); pEd = 1.35g + 1.5q.",
             rc.Scheme switch
             {
+                RampScheme.Transverse when rc.Band is not null => "Skema: shufrat radiale punojnë ndërmjet murit të jashtëm dhe brezit 1 m të skajit të brendshëm (Mhap = Mmb = pEd·l²/10); brezi i brendshëm shkon sipas " +
+                                         "harkut ndërmjet dy skajeve të rampës dhe mban reaksionin e tyre. Kryesoret hyjnë në mur ≥ 10Ø, ato sipër me këmbë ≥ lbd.",
+                RampScheme.Ground when rc.Fill is not null => "Rampë mbi radier: hapësira poshtë mbushet me zhavorr të ngjeshur ose beton C12/15 para betonimit; nyje e ndarë 2 cm nga muret anësore.",
                 RampScheme.Transverse => "Skema: pllakë tërthore mbi dy muret anësore, Mhap = pEd·l²/10, Mmb = pEd·l²/12; kryesoret tërthore poshtë hyjnë në mur ≥ 10Ø, " +
                                          "ato sipër me këmbë poshtë në mur ≥ lbd; gjatë pjerrësisë shpërndarëse ≥ 20 % dhe ≥ Ø10/20.",
                 RampScheme.Longitudinal => "Skema: pllakë gjatë pjerrësisë ndërmjet mbështetjeve të skajeve, Mhap = pEd·l²/10, Mmb = pEd·l²/12 (monolite).",
@@ -588,10 +723,19 @@ public static class RampSheet
             rc.Prof.HasTransitions
                 ? $"Kalimet: pjerrësia në skaje është gjysma e asaj të mesit ({rc.SlopeText} %), që makina të mos prekë (baza {Num.F(r.RampCarBase / 1000, "0.00")} m, fundi {Num.Cm(r.RampCarClear)} cm). " +
                   $"Kuotat e thyerjeve: {string.Join(", ", rc.Prof.Top.Skip(1).SkipLast(1).Select(q => Num.Level(rc.ZBot + q.Y)))}. Skajet e thyerjeve lëmohen në ±50 cm."
+                : (rc.Low ?? rc.High) is not null
+                ? $"Kalimet 3 m vendosen vetëm ku duhen: te skajet e kësaj rampe pjerrësia ndryshon ≤ {Num.F(rc.Prof.MaxKink * 100, "0.#")} % (makina kalon, mbeten {Num.F(Math.Min(rc.Belly.Gap, rc.Bumper.Gap) / 10, "0.0")} cm)."
                 : $"Pa kalime: ndryshimi i pjerrësisë {Num.F(rc.Prof.MaxKink * 100, "0.#")} % (makina kalon, mbeten {Num.F(Math.Min(rc.Belly.Gap, rc.Bumper.Gap) / 10, "0.0")} cm).",
             "Gjunjët: te radieri gjatësoret futen drejt ≥ lbd; te soleta faqja konkave kryqëzohet ≥ max(lbd, 40Ø), konvekse e përkulur; skaji i lirë me U (këmbë ≥ 2h) + 2Ø12.",
             "Kanal kullimi tërthor me grilë EN 1433 C250 në fund të rampës, para soletës së garazhit; pjerrësi tërthore 1–2 % drejt kanalit anësor.",
         };
+        if (RouteText(rc) is { } route) n.Insert(0, $"Rruga e rampave: {route}. Te bashkimet gjatësoret e rampës së poshtme vazhdojnë në të sipërmen me mbivendosje l0.");
+        if (rc.Arc is { } a)
+        {
+            n.Insert(1, $"Hark: R brenda {Meters(a.R0)}, jashtë {Meters(a.R1)}, këndi {Num.F(Math.Abs(a.Sweep) * 180 / Math.PI, "0.#")}°. Pjerrësia {Num.F(rc.IMax * 100, "0.#")} % matet te vija e mesit; te skaji i brendshëm {Num.F(rc.IMax * a.Rm / a.R0 * 100, "0.#")} %.");
+            n.Insert(2, "Hapi i shufrave radiale matet te harku i jashtëm" + (rc.CrossKind.Values.Any(q => q.Short) ? "; çdo e dyta ndalet para harkut të brendshëm, ku shufrat dendësohen" : "") +
+                        ". Shufrat sipas harkut kanë secila rrezen dhe gjatësinë e vet (tabela); ato me * porositen të parapërkulura.");
+        }
         if (rc.Bars.Any(b => !string.IsNullOrEmpty(b.Note) && b.Note.StartsWith("mbivendosje")))
             n.Add("Gjatësoret mbi 12 m: dy copa me mbivendosje (EC2 8.7), bashkimet e shtresës së poshtme dhe të sipërme të zhvendosura.");
         return n;

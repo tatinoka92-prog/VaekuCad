@@ -125,7 +125,7 @@ public class RuleBookTests
     {
         var log = new List<string>();
         var names = new List<(Cat Cat, string Name)>(); int cols = 0;
-        var demos = new[] { Demo.Build(), Demo.Models(), Demo.Walls(), Demo.Beams(), Demo.Plans(), Demo.Raft(), Demo.Piles(), Demo.Footings(), Demo.GroundBeams(), Demo.SlabCases(), Demo.Joists(), Demo.StairTypes(), Demo.PlantedOnBeams() };
+        var demos = new[] { Demo.Build(), Demo.Models(), Demo.Walls(), Demo.Beams(), Demo.Plans(), Demo.Raft(), Demo.Piles(), Demo.Footings(), Demo.GroundBeams(), Demo.SlabCases(), Demo.Joists(), Demo.StairTypes(), Demo.PlantedOnBeams(), Demo.RampLoop() }.Concat(RampArcTests.Faulty());
         foreach (var (p, dch) in demos.Select(d => (d, false)).Append((Demo.Build(), true)))
         {
             var r = new Urim { Class = dch ? Ductility.DCH : Ductility.DCM };

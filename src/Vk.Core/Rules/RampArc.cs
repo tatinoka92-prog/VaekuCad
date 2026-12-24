@@ -104,6 +104,12 @@ public sealed class RampArc
         return Enumerable.Range(0, n).All(i => Math.Abs(arc.Z(pts[i]) - outline[i].Z) < 40) ? arc : null;
     }
 
+    /// <summary>I njëjti hark me një profil tjetër (kalimet që shton programi): vendi t dhe kuota.</summary>
+    public RampArc With(IEnumerable<(double T, double Z)> profile)
+    {
+        var a = new RampArc { C = C, R0 = R0, R1 = R1, A0 = A0, Sweep = Sweep }; a._z.AddRange(profile); return a;
+    }
+
     static P2? Circle(P2 a, P2 b, P2 c)
     {
         double d = 2 * (b - a).Cross(c - a); if (Math.Abs(d) < 2e4) return null;

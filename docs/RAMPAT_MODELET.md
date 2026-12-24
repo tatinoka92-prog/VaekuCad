@@ -322,11 +322,35 @@ Te çdo thyerje:
 - Δα ≤ 6° → shufra e vazhdueshme e përkulur + kapëse U Ø8/20 në 2 × 25 cm rreth thyerjes.
 - Faqja konvekse: shufra e përkulur (mandrina 4Ø/7Ø).
 
-### R-RA9 Rampa e lakuar
-- Kryesoret radiale me hap të matur te rrezja e jashtme ≤ smax.
-- Shufër shtesë (nga rrezja mesatare deri te skaji i jashtëm) kur hapi i jashtëm > smax.
-- Unazat me hap konstant.
-- Gjatësitë në cm të plota sipas harkut.
+### R-RA9 Rampa e lakuar dhe rruga e rampave ✓
+Modeli i provës: `Demo.RampLoop` (dy nënkate, gjashtë rampa në hark dhe të drejta).
+
+**Gjeometria**
+- Harqet gjenden nga konturi: qendra, R brenda, R jashtë, këndi. Largësia matet te vija e mesit (gjatësia e shtrirë).
+- Pjerrësia jepet te vija e mesit, te skaji i brendshëm dhe te rrota e brendshme e makinës.
+
+**Rruga**
+- Rampat njëra pas tjetrës (skaji në të njëjtin vend, kuota ± 6 cm, i njëjti drejtim) janë një rrugë e vetme.
+- Te bashkimi hekuri gjatësor i rampës së poshtme vazhdon te e sipërmja me mbivendosje l0.
+- Kalimet vihen vetëm ku pjerrësia e rrugës ndryshon më shumë se 10 % ose ku makina prek; te kalimi merret mesatarja e dy pjerrësive fqinje.
+- Kur kalimet do ta çonin rampën mbi 20 % dhe makina kalon edhe pa to, rampa mbetet me një pjerrësi.
+
+**Skema**
+- Mure në të dy anët: radiale ndërmjet mureve.
+- Mur vetëm jashtë: radiale ndërmjet murit dhe një brezi 1 m te skaji i brendshëm. Brezi shkon sipas harkut ndërmjet dy skajeve të rampës dhe mban reaksionin e radialeve (M = q·l²/10).
+- Skaj i jashtëm pa mur ≥ 50 cm: kontrollohet si brez me M = q·l²/8. Kur nuk kalon, programi kërkon tra ose mur.
+- Hapësira poshtë ≤ 80 cm mbi radier: rampë mbi mbushje.
+
+**Hekuri**
+- Radialet: hapi matet te harku i jashtëm. Çdo e dyta ndalet para harkut të brendshëm, ku shufrat dendësohen; atje kontrollohet hapi ≥ 5 cm.
+- Sipas harkut: çdo shufër ka rrezen dhe gjatësinë e vet (shumëfish i 5 cm, ≤ 12 m). Tabela "GJATËSITË SIPAS RREZES" i jep një nga një; * = e parapërkulur.
+- Pesha dhe prerja nga 12 m llogariten me gjatësinë e vërtetë të secilës.
+
+**Makina te kthesa**
+- Rrezja e jashtme ≥ 6.00 + 0.25 m (rrethi i kthesës i një makine, supozim); nën 7.00 m del paralajmërim (DM 1/2/1986, 3.7.2, një kah).
+- Gjerësia ≥ makina 1.90 m + zgjerimi i kthesës + 2 × 0.25 m.
+
+**Lartësia e lirë** matet vetëm te pjesa e mbuluar vërtet, nga vija e çatisë deri te faqja e poshtme (edhe e pjerrët) e rampës, soletës ose traut sipër.
 
 ### R-RA10 Kanali
 - Hollimi = hkanal + 15 cm.

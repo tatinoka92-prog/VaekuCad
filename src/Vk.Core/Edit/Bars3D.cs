@@ -288,6 +288,13 @@ public static class Bars3D
 
     static void Ramp(Set o, RampCase rc)
     {
+        // te harku shufra ndjek kthesën: pika çdo ≈ 30 cm
+        static List<P2> Fine(List<P2> path)
+        {
+            var res = new List<P2> { path[0] };
+            for (int j = 1; j < path.Count; j++) { int n = Math.Max(1, (int)Math.Ceiling((path[j] - path[j - 1]).Len / 300)); for (int a = 1; a <= n; a++) res.Add(path[j - 1] + (path[j] - path[j - 1]) * ((double)a / n)); }
+            return res;
+        }
         double cEnd = 50, half = rc.B / 2;
         P3 G(double s, double w, double z) => At(rc.PlanAt(s, w), rc.ZBot + z);
         for (int i = 0; i < rc.Bars.Count; i++)
@@ -297,10 +304,10 @@ public static class Bars3D
             {
                 // t nga faqja e murit të majtë → w; lartësia pingul me pllakën
                 P3 T(P2 q, P2 on, P2 u, double lay) { var x = on + u.Perp * (q.Y - lay); return G(x.X, half - q.X, x.Y); }
-                if (rc.CrossRange.TryGetValue(i, out var rg))
+                if (rc.CrossRange.ContainsKey(i))
                 {
                     double lay = b.Path.Max(q => q.Y); var ln = RampDesign.Layer(rc, rc.H - lay);
-                    for (int k = 0; k < b.Count; k++) { var (q, u) = RampProfile.Along(ln, rg.T0 + k * b.Spacing); o.Add(b.Dia, false, b.Path.Select(v => T(v, q, u, lay)).ToList()); }
+                    foreach (double t in rc.CrossPlaces(i, RampProfile.Length(ln))) { var (q, u) = RampProfile.Along(ln, t); o.Add(b.Dia, false, b.Path.Select(v => T(v, q, u, lay)).ToList()); }
                 }
                 else
                 {
@@ -318,7 +325,8 @@ public static class Bars3D
                     foreach (var w in Centred(b.Count / 2, 2 * half / Math.Max(1, b.Count / 2)))
                         o.Add(b.Dia, true, b.Path.Select(q => G(s0 + q.X, w, rc.Prof.Z(Math.Clamp(s0 + q.X, 0, rc.Lh)) - rc.H + q.Y)).ToList());
             }
-            else foreach (var w in Centred(b.Count, b.Spacing)) o.Add(b.Dia, false, b.Path.Select(q => G(q.X, w, q.Y)).ToList());
+            else if (b.Runs is { } runs) foreach (var x in runs) o.Add(b.Dia, false, Fine(x.Path).Select(q => G(q.X, x.W, q.Y)).ToList());
+            else foreach (var w in Centred(b.Count, b.Spacing)) foreach (var run in new[] { rc.Arc is null ? b.Path : Fine(b.Path) }) o.Add(b.Dia, false, run.Select(q => G(q.X, w, q.Y)).ToList());
         }
     }
 

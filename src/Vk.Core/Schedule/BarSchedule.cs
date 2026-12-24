@@ -11,6 +11,8 @@ public sealed record BarRow(int Nr, double Dia, string Shape, BarRole Role, doub
     public string Note { get; init; } = "";
     /// <summary>Kodi i formës BS 8666 (kolona opsionale "Kodi").</summary>
     public string Code { get; init; } = "";
+    /// <summary>Gjatësitë e çdo shufre kur nuk janë të njëjta (LengthMm = mesatarja): prerja nga 12 m i merr një nga një.</summary>
+    public List<double>? Lengths { get; init; }
     public int Total => PerElement * Elements;
     public double TotalM => Total * LengthMm / 1000.0;
     public double Weight => TotalM * Urim.KgPerM(Dia);
