@@ -25,16 +25,24 @@ static class Output
         ? (true, "AutoCAD i lidhur", "AutoCAD-i me pluginun VaekuCad është hapur: fletët dërgohen direkt në vizatim.")
         : (false, "AutoCAD (me dëshirë)", "Nuk duhet për punën: DWG, DXF dhe PDF dalin pa AutoCAD. Kur AutoCAD-i me pluginun VaekuCad është i hapur, fletët mund të shkojnë direkt në vizatim.");
 
-    static List<SheetPack> Build(IReadOnlyList<SheetKind> kinds, ICollection<string>? only, List<string> log)
+    static List<SheetPack> Build(IReadOnlyList<SheetKind> kinds, ICollection<string>? only, List<string> log, bool typical = false)
     {
         var packs = new List<SheetPack>();
         foreach (var k in kinds)
-            try { packs.AddRange(Session.PacksOf(k, only, log, (code, ex) => VkLog.Write("fleta " + code, ex))); }
+            try { packs.AddRange(Session.PacksOf(k, only, log, (code, ex) => VkLog.Write("fleta " + code, ex), typical)); }
             catch (Exception ex)
             {
                 // një lloj që dështon nuk i ndal të tjerat
                 VkLog.Write("fletët " + k.Codes, ex);
                 packs.Add(new SheetPack { Prefix = k.Prefixes[0], Partial = true, Errors = { $"{k.Name} ({k.Codes}): {ex.GetBaseException().Message}" } });
+            }
+        // projekti i plotë (me planin e prerjes, që mbledh gjithçka) nis me kopertinën dhe listën e fletëve
+        if (only is null && kinds.Contains(SheetKinds.Cutting) && Session.Project is { } p)
+            try { return CoverSheet.Whole(packs, p, Session.Rules, typical); }
+            catch (Exception ex)
+            {
+                VkLog.Write("K-00", ex);
+                packs.Add(new SheetPack { Prefix = CoverSheet.Prefix, Partial = true, Errors = { $"kopertina dhe lista e fletëve: {ex.GetBaseException().Message}" } });
             }
         return packs;
     }
@@ -45,8 +53,8 @@ static class Output
         notes.Count == 0 ? "" : $" Kujdes, {notes.Count} nuk dolën: {string.Join("; ", notes.Take(3))}{(notes.Count > 3 ? "…" : "")}";
 
     /// <summary>Dërgon fletët te AutoCAD-i i hapur (vetëm këto marka, ose të gjitha).</summary>
-    public static Task<string> ToCad(IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, bool layouts) =>
-        Draw(() => Build(kinds, Set(marks), new List<string>()), layouts);
+    public static Task<string> ToCad(IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, bool layouts, bool typical = false) =>
+        Draw(() => Build(kinds, Set(marks), new List<string>(), typical), layouts);
 
     /// <summary>Dërgon te AutoCAD-i i hapur paketa që ndërtohen në sfond (fletët e projektit ose të bibliotekës).</summary>
     public static Task<string> Draw(Func<IReadOnlyList<SheetPack>> build, bool layouts) => Task.Run(() =>
@@ -63,8 +71,8 @@ static class Output
     });
 
     /// <summary>Shkruan fletët në skedarin e dhënë; formati nga prapashtesa.</summary>
-    public static Task<string> ToFile(string path, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks) =>
-        ToFile(path, () => Build(kinds, Set(marks), new List<string>()));
+    public static Task<string> ToFile(string path, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, bool typical = false) =>
+        ToFile(path, () => Build(kinds, Set(marks), new List<string>(), typical));
 
     public static Task<string> ToFile(string path, Func<IReadOnlyList<SheetPack>> build) => Task.Run(() =>
     {
@@ -76,8 +84,8 @@ static class Output
     });
 
     /// <summary>Dialogu "Ruaj si" dhe eksporti. <paramref name="ext"/> = formati i parazgjedhur (dwg, dxf, pdf).</summary>
-    public static Task<string> AskFile(Window owner, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, string ext, Action<string>? busy = null) =>
-        AskFile(owner, kinds.Count == 1 ? kinds[0].Codes.Replace(", ", "_") : "PROJEKTI", ext, () => Build(kinds, Set(marks), new List<string>()), busy);
+    public static Task<string> AskFile(Window owner, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, string ext, Action<string>? busy = null, bool typical = false) =>
+        AskFile(owner, (kinds.Count == 1 ? kinds[0].Codes.Replace(", ", "_") : "PROJEKTI") + (typical ? "_oponenca" : ""), ext, () => Build(kinds, Set(marks), new List<string>(), typical), busy);
 
     /// <summary>Modeli 3D në IFC4 (Revit, ArchiCAD, Tekla, BIMcollab).</summary>
     public static async Task<string> AskIfc(Window owner, Vk.Core.VkProject p, Vk.Core.Rules.Urim r, string name)

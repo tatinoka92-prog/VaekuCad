@@ -80,6 +80,25 @@ public static class CadLayouts
         }
     }
 
+    /// <summary>Skedat e layout-eve në rendin e dhënë (kështu i rendit edhe PUBLISH).</summary>
+    public static void Arrange(Database db, IReadOnlyList<string> names, List<string> log)
+    {
+        try
+        {
+            using var tr = db.TransactionManager.StartTransaction();
+            var dict = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
+            var others = new List<Layout>();
+            foreach (DBDictionaryEntry e in dict)
+                if (tr.GetObject(e.Value, OpenMode.ForRead) is Layout { ModelType: false } l && !names.Contains(l.LayoutName)) others.Add(l);
+            int tab = 1;
+            foreach (var n in names)
+                if (dict.Contains(n) && tr.GetObject(dict.GetAt(n), OpenMode.ForWrite) is Layout l) l.TabOrder = tab++;
+            foreach (var l in others.OrderBy(l => l.TabOrder)) { l.UpgradeOpen(); l.TabOrder = tab++; }
+            tr.Commit();
+        }
+        catch (Exception ex) { log.Add($"rendi i layout-eve nuk u vendos ({ex.Message})."); }
+    }
+
     /// <summary>PDF, letër ISO e plotë sipas formatit, mm, shkalla 1:1.</summary>
     static void PageSetup(Layout lay, SheetFormat f)
     {

@@ -76,6 +76,7 @@ public static class McpBridge
                 "draw_walls" => DrawWalls(a),
                 "draw_beams" => DrawBeams(a),
                 "draw_plans" => DrawPlans(a),
+                "draw_setting_out" => McpProtocol.Text(Commands.SettingOutCore(McpProtocol.Bool(a, "layouts", false)) + "\n" + TakeLog()),
                 "draw_slabs" => DrawSlabs(a),
                 "draw_stairs" => DrawStairs(a),
                 "draw_ramps" => DrawRamps(a),
@@ -92,6 +93,8 @@ public static class McpBridge
                 "move_block" => MoveBlock(a),
                 "get_rules" => McpProtocol.Text(JsonSerializer.Serialize(Session.Rules, VkJson.Options)),
                 "set_rules" => SetRules(a),
+                "set_project" => SetProject(a),
+                "draw_index" => McpProtocol.Text(Commands.SheetIndexCore(McpProtocol.Bool(a, "layouts", false)) + TakeLog()),
                 "run_command" => RunCommand(doc, a),
                 _ => McpProtocol.Text("Mjet i panjohur: " + name, true),
             };
@@ -264,8 +267,9 @@ public static class McpBridge
         Session.SheetOpt.Format = name == "Auto" ? null : name;
         Commands.SaveSheetOpt();
         Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
-        var sheets = Pipeline.ColumnSheets(Session.Project, Session.Rules, Session.Log, 1, Session.SheetOpt);
-        var only = Marks(a);
+        var typ = TypicalMarks(a, SheetKinds.Columns);
+        var sheets = Pipeline.ColumnSheets(Session.Project, Session.Rules, Session.Log, 1, Session.SheetOpt, typ);
+        var only = typ is null ? Marks(a) : null;
         Commands.DrawSheets(sheets, "K-K-", 0, McpProtocol.Bool(a, "layouts", false), 0, only);
         if (only is not null) sheets = sheets.Where(s => s.OwnedBy(only)).ToList();
         Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
@@ -291,6 +295,10 @@ public static class McpBridge
         foreach (var e in pack.Errors) sb.AppendLine("  GABIM: " + e);
         return McpProtocol.Text(sb + TakeLog());
     }
+
+    /// <summary>marks = "typical": vetëm përfaqësuesit e çdo prerjeje (oponenca), të rigrupuar në fletë; projekti është armuar më parë.</summary>
+    static HashSet<string>? TypicalMarks(JsonObject a, SheetKind kind) =>
+        (McpProtocol.Str(a, "marks") ?? "").Trim().ToLowerInvariant() is "typical" or "tipikë" or "tipike" ? Typical.Marks(kind, Session.Project!, Session.Rules) : null;
 
     /// <summary>"K1, K3" → {K1, K3}; bosh = null (të gjitha).</summary>
     static HashSet<string>? Marks(JsonObject a)
@@ -418,8 +426,11 @@ public static class McpBridge
         if (Session.Project is null) return NeedProject();
         if (!Session.Project.Of(Cat.Beam).Any()) return McpProtocol.Text("Projekti nuk ka trarë.");
         Pipeline.Detail(Session.Project, Session.Rules, Session.Log, Session.Manual);
-        var sheets = Pipeline.BeamSheets(Session.Project, Session.Rules, Session.Log);
-        Commands.DrawSheets(sheets, "K-B-", Commands.BeamRowY, McpProtocol.Bool(a, "layouts", false));
+        var typ = TypicalMarks(a, SheetKinds.Beams);
+        var sheets = Pipeline.BeamSheets(Session.Project, Session.Rules, Session.Log, opt: Session.SheetOpt, only: typ);
+        var only = typ is null ? Marks(a) : null;
+        Commands.DrawSheets(sheets, "K-B-", Commands.BeamRowY, McpProtocol.Bool(a, "layouts", false), 0, only);
+        if (only is not null) sheets = sheets.Where(s => s.OwnedBy(only)).ToList();
         Session.Checks = Pipeline.Check(Session.Project, Session.Rules, Session.Log);
         var beams = Session.Checks.Where(c => c.Cat == Cat.Beam).ToList();
         if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
@@ -445,7 +456,7 @@ public static class McpBridge
     {
         if (Session.Project is null) return NeedProject();
         if (Session.Project.Levels.Count == 0) return McpProtocol.Text("Projekti nuk ka nivele.");
-        var sheets = Pipeline.SlabSheets(Session.Project, Session.Rules, Session.Log);
+        var sheets = Pipeline.SlabSheets(Session.Project, Session.Rules, Session.Log, opt: Session.SheetOpt);
         Commands.DrawSlabSheets(sheets, McpProtocol.Bool(a, "layouts", false));
         if (sheets.Count > 0) Commands.ZoomToSheet(sheets[0].Code);
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-S/K-TH (baza K-SP, i njëjti format dhe pozicion; tabela e hekurit sipër legjendës).\n");
@@ -456,7 +467,7 @@ public static class McpBridge
     static JsonObject DrawStairs(JsonObject a)
     {
         if (Session.Project is null) return NeedProject();
-        var sheets = Pipeline.StairSheets(Session.Project, Session.Rules, Session.Log);
+        var sheets = Pipeline.StairSheets(Session.Project, Session.Rules, Session.Log, opt: Session.SheetOpt);
         if (sheets.Count == 0) return McpProtocol.Text("Projekti nuk ka krahë shkalle.\n" + TakeLog());
         Commands.DrawSheets(sheets, "K-SH-", Commands.StairRowY, McpProtocol.Bool(a, "layouts", false));
         Commands.ZoomToSheet(sheets[0].Code);
@@ -472,7 +483,7 @@ public static class McpBridge
     static JsonObject DrawRamps(JsonObject a)
     {
         if (Session.Project is null) return NeedProject();
-        var sheets = Pipeline.RampSheets(Session.Project, Session.Rules, Session.Log);
+        var sheets = Pipeline.RampSheets(Session.Project, Session.Rules, Session.Log, opt: Session.SheetOpt);
         if (sheets.Count == 0) return McpProtocol.Text("Projekti nuk ka rampa me pjerrësi.\n" + TakeLog());
         Commands.DrawSheets(sheets, "K-RA-", Commands.RampRowY, McpProtocol.Bool(a, "layouts", false));
         Commands.ZoomToSheet(sheets[0].Code);
@@ -487,7 +498,7 @@ public static class McpBridge
     static JsonObject DrawJoists(JsonObject a)
     {
         if (Session.Project is null) return NeedProject();
-        var sheets = Pipeline.JoistSheets(Session.Project, Session.Rules, Session.Log);
+        var sheets = Pipeline.JoistSheets(Session.Project, Session.Rules, Session.Log, opt: Session.SheetOpt);
         if (sheets.Count == 0) return McpProtocol.Text("Projekti nuk ka soleta me traveta (TRAVET/ST/BLLOK/EPS) ose panele bosh të mbyllura nga trarë.\n" + TakeLog());
         Commands.DrawSheets(sheets, "K-ST-", Commands.JoistRowY, McpProtocol.Bool(a, "layouts", false));
         Commands.ZoomToSheet(sheets[0].Code);
@@ -504,7 +515,7 @@ public static class McpBridge
     static JsonObject DrawPools(JsonObject a)
     {
         if (Session.Project is null) return NeedProject();
-        var sheets = Pipeline.PoolSheets(Session.Project, Session.Rules, Session.Log);
+        var sheets = Pipeline.PoolSheets(Session.Project, Session.Rules, Session.Log, opt: Session.SheetOpt);
         if (sheets.Count == 0) return McpProtocol.Text("Projekti nuk ka pishina (soletë PISHIN/POOL me 4 mure).\n" + TakeLog());
         Commands.DrawSheets(sheets, "K-PI-", Commands.PoolRowY, McpProtocol.Bool(a, "layouts", false));
         Commands.ZoomToSheet(sheets[0].Code);
@@ -535,7 +546,7 @@ public static class McpBridge
 
     static string SheetList() => Session.SheetAt.Count == 0
         ? "Asnjë fletë e vizatuar – thirr draw_columns."
-        : string.Join("\n", Session.SheetAt.OrderBy(k => k.Key, Vk.Core.Analysis.NaturalComparer.Instance).Select(k =>
+        : string.Join("\n", CoverSheet.Sorted(Session.SheetAt, k => k.Key).Select(k =>
             $"{k.Key}  {k.Value.F.Name} {k.Value.F.W:0}×{k.Value.F.H:0} mm  te ({k.Value.O.X:0}, {k.Value.O.Y:0})" +
             $"  {Session.SheetTitle.GetValueOrDefault(k.Key, "").Replace('\n', ' ')}"));
 
@@ -602,6 +613,17 @@ public static class McpBridge
         foreach (var dbar in v.Drawn) sb.AppendLine("  ✎ " + dbar);
         sb.AppendLine(apply ? "U ruajt dhe u rivizatua." : "Vetëm provë: thirr me apply=true për ta ruajtur.");
         return McpProtocol.Text(sb + TakeLog());
+    }
+
+    static JsonObject SetProject(JsonObject a)
+    {
+        if (Session.Project is not { } p) return McpProtocol.Text("Asnjë projekt i hapur.", true);
+        var f = JsonSerializer.Deserialize<ProjectFile>(JsonSerializer.Serialize(Session.Info, VkJson.Options), VkJson.Options) ?? new();
+        int n = 0;
+        foreach (var (name, _, _, set, _) in ProjectFile.Fields)
+            if (a[name] is JsonValue v) { var s = v.ToString().Trim(); set(f, s.Length == 0 ? null : s); n++; }
+        if (n > 0) Session.SaveInfo(f);
+        return McpProtocol.Text(string.Join("\n", ProjectFile.Fields.Select(x => $"{x.Label}: {x.Model(p.Info)}")) + $"\nBetoni: {p.Info.Concrete}; çeliku: {p.Info.Steel}");
     }
 
     static JsonObject SetRules(JsonObject a)

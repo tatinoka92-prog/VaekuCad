@@ -29,6 +29,7 @@ sealed class MainWindow : Window
     readonly TextBlock _sub = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(0, 4, 0, 0) };
     readonly WrapPanel _cards = new() { Margin = new Thickness(18, 0, 8, 18) };
     readonly Button _all = Ui.Flat("Eksporto projektin  ▾", primary: true);
+    readonly Button _info = Ui.Flat("Të dhënat e projektit…");
     readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(16, 8, 16, 8) };
     readonly ProgressBar _bar = new() { IsIndeterminate = true, Height = 3, Visibility = Visibility.Collapsed, Foreground = Ui.B(Ui.Red), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -122,6 +123,13 @@ sealed class MainWindow : Window
         _all.Click += (_, _) => OutMenu(_all, SheetKinds.All.Where(k => Session.Project is { } p && k.Has(p)).ToArray());
         DockPanel.SetDock(_all, Dock.Right);
         head.Children.Add(_all);
+        _info.Padding = new Thickness(14, 7, 14, 7);
+        _info.VerticalAlignment = VerticalAlignment.Top;
+        _info.ToolTip = "Objekti, investitori, faza, projektuesi dhe data në tabelën e çdo flete";
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_info, "te_dhenat");
+        _info.Click += (_, _) => { if (!_busy && ProjectInfoWindow.Ask(this)) Say("Të dhënat e projektit u ruajtën: dalin në çdo fletë."); };
+        DockPanel.SetDock(_info, Dock.Right);
+        head.Children.Add(_info);
         var ts = new StackPanel { Margin = new Thickness(0, 0, 20, 0) };
         ts.Children.Add(_title); ts.Children.Add(_sub);
         head.Children.Add(ts);
@@ -221,14 +229,14 @@ sealed class MainWindow : Window
     {
         _cards.Children.Clear();
         var p = Session.Project;
-        _all.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
+        _all.Visibility = _info.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
         if (p is null)
         {
             _title.Text = "Hap një projekt për të filluar";
             _sub.Text = "Majtas: merr modelin nga MIDAS-i i hapur, hap vk_cad.json nga Revit, ose provo një projekt demo. Skedari mund të tërhiqet edhe këtu.";
             return;
         }
-        _title.Text = p.Info.Object is { Length: > 0 } o ? o : p.Info.Name is { Length: > 0 } n ? n : "Projekt pa emër";
+        _title.Text = p.Info.Object is { Length: > 0 } o ? o.Replace('\n', ' ') : p.Info.Name is { Length: > 0 } n ? n : "Projekt pa emër";
         _sub.Text = string.Join("  ·  ", new[]
         {
             p.Info.Location, $"{p.Levels.Count} nivele", $"{p.Elements.Count} elemente", $"{p.Info.Concrete}, {p.Info.Steel}",
@@ -298,15 +306,22 @@ sealed class MainWindow : Window
     {
         if (_busy || kinds.Length == 0) return;
         var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        void I(string h, string? tip, Func<Task<string>> go)
+        void I(string h, string? tip, Func<Task<string>> go, ItemsControl? to = null)
         {
             var i = new MenuItem { Header = h, ToolTip = tip };
             i.Click += async (_, _) => await Run("EKSPORTI", "duke ndërtuar fletët…", go);
-            m.Items.Add(i);
+            (to ?? m).Items.Add(i);
         }
         I("DWG…", "Elementet në përmasa reale, prerjet në shkallë; një layout për çdo fletë.", () => Output.AskFile(this, kinds, marks, "dwg", Say));
         I("DXF…", "Si DWG, për programet që lexojnë DXF.", () => Output.AskFile(this, kinds, marks, "dxf", Say));
         I("PDF…", "Një faqe për çdo fletë, në madhësinë e letrës.", () => Output.AskFile(this, kinds, marks, "pdf", Say));
+        if (marks is null && (kinds.Contains(SheetKinds.Columns) || kinds.Contains(SheetKinds.Beams)))
+        {
+            var op = new MenuItem { Header = "Për oponencë (vetëm tipikët)", ToolTip = "Kolonat dhe trarët: një përfaqësues për çdo prerje, ai me më shumë hekur; pjesa tjetër e projektit e plotë. Lista e fletëve tregon cilat marka mbulon secili." };
+            foreach (var x in new[] { "dwg", "dxf", "pdf" }) I(x.ToUpperInvariant() + "…", null, () => Output.AskFile(this, kinds, marks, x, Say, true), op);
+            I("Vizato në AutoCAD-in e hapur", null, () => Output.ToCad(kinds, marks, false, true), op);
+            m.Items.Add(op);
+        }
         m.Items.Add(new Separator());
         I("Vizato në AutoCAD-in e hapur", "Me dëshirë: fletët shkojnë direkt në vizatimin aktiv, kur AutoCAD-i ka pluginun VaekuCad.", () => Output.ToCad(kinds, marks, false));
         I("Vizato në AutoCAD-in e hapur, me layout për çdo fletë", null, () => Output.ToCad(kinds, marks, true));

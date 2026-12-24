@@ -152,7 +152,10 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_walls` | fletët K-M: kafazi, muret, fleta tip e bazamentit (layout po/jo) |
 | `draw_beams` | fletët K-B: pamja e traut me copat çdo dy akse, prerjet 1:20, tabelat (layout po/jo) |
 | `draw_plans` | planet e strukturave K-SP në 1:100: të gjitha katet në të njëjtin format dhe pozicion (layout po/jo) |
+| `draw_setting_out` | plani i piketimit K-KP: themeli në 1:100 dhe tabelat e largësive nga akset (kolonat, muret, themelet, çdo pilotë), pikat e topografit (layout po/jo) |
 | `draw_slabs` | armimi i soletave K-S dhe i radierit K-TH mbi bazën K-SP: rrjeta e poshtme dhe e sipërme, X dhe Y, në A2/A1 me sa plane nxënë bashkë; tabela e hekurit sipër legjendës; radieri me shtesat poshtë, shpimin, kalorësit dhe detajin e skajit; fleta e gropës së ashensorit (A2 horizontale si K.06); fletët e pilotave dhe të kokave mbi pilota (layout po/jo) |
+| `draw_index` | K-00 kopertina, lista e fletëve që janë në vizatim, specifikimet teknike; me dëshirë një layout për çdo fletë në rendin e listës |
+| `set_project` | të dhënat e tabelës së fletës (objekti, investitori, vendndodhja, faza, projektuesi, kontrolloi, data), ruhen te `vk_projekti.json` |
 | `draw_cutting` | fletët K-PR: hekuri i të gjithë projektit, plani i prerjes dhe firoja për çdo diametër |
 | `list_sheets` / `sheet_image` | lista e fletëve / figurë PNG e një flete siç e shfaq AutoCAD-i |
 | `set_column_rebar` | hekur me dorë për një kolonë (si `VKHEKUR`), ruhet te `vk_manual.json` |
@@ -253,6 +256,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | Ikona | Komanda | Çfarë bën |
 |---|---|---|
 | Plan | `VKPLAN` | Planet e strukturave K-SP në 1:100 (mbi rreshtin e trarëve në model space). Të gjitha katet në të njëjtin format dhe pozicion: zhvendose një fletë me gjerësinë + 50 mm dhe bie saktë mbi tjetrën |
+| Plani i piketimit | `VKPIKETIM` | K-KP: themeli në 1:100 me largësitë e çdo kolone, muri, themeli dhe pilote nga akset (shih "Plani i piketimit") |
 
 **Paneli "Kontrolli"**
 
@@ -271,6 +275,8 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 |---|---|---|
 | Prerja | `VKPRERJA` | Plani i prerjes nga shufrat 12 m: fletët K-PR (të gjitha elementet) dhe `prerja.txt` |
 | Fleta | `VKFLETA` | Formati i fletës dhe shkallët (pamja, prerjet, detajet e nyjeve/arkitrave): për të gjitha kolonat, për një element (K1, MURI 1, KAFAZI 1) ose për një lloj flete (K-K, K-M) |
+| Lista e fletëve | `VKLISTA` | K-00 kopertina, K-01 lista e fletëve të vizatuara në këtë sesion dhe specifikimet teknike; një layout për çdo fletë, në rendin e listës (gati për PUBLISH) |
+| Të dhënat e projektit | `VKPROJEKTI` | Objekti, investitori, vendndodhja, faza, projektuesi, kontrolloi dhe data: vendosen një herë dhe dalin në tabelën e çdo flete |
 
 `VKNDIHME` jep listën e komandave në rreshtin e komandave.
 
@@ -411,6 +417,30 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - te K-B dalin cungu me ankerat dhe një prerje nëpër të.
 
   Provë: `vk-preview mbi-tra dalja/` (kolonë 40x40 në mes të traut 50x90, mur t=25 mbi traun 40x80). Te Claude: `load_demo` me `planted=true`.
+
+## Kopertina, lista e fletëve dhe të dhënat e projektit
+
+- **Të dhënat e projektit** (Vaeku Studio: butoni "Të dhënat e projektit…"; AutoCAD: `VKPROJEKTI`) vendosen një herë dhe ruhen te `vk_projekti.json` pranë `vk_cad.json`. Një fushë e zbrazur merr sërish vlerën e modelit.
+- **Klasa e betonit dhe e çelikut** në shënimet e të gjitha fletëve është ajo me të cilën armohet: e rregullave, kur e ke ndryshuar atje, përndryshe e modelit.
+- **Eksporto projektin** (DWG, DXF, PDF) i fillon fletët me K-00 KOPERTINA, K-01 LISTA E FLETËVE dhe SPECIFIKIMET TEKNIKE (materialet, shtresat mbrojtëse, mbivendosjet për çdo Ø, kthesat), të gjitha A3. Fletët dalin në rendin e listës: K-KP, K-SP, K-TH, K-K, K-M, K-B, K-S, K-ST, K-SH, K-RA, K-PI, K-PR.
+- Në AutoCAD lista ndërtohet nga fletët që janë vizatuar në këtë sesion: vizatoji më parë, pastaj `VKLISTA`.
+
+### Për oponencë: kolonat dhe trarët vetëm tipikë
+
+- **Eksporto projektin → Për oponencë (vetëm tipikët)**: planet, themeli, muret, soletat dhe shkallët dalin të plota; nga kolonat dhe trarët del një përfaqësues për çdo prerje dhe skemë (një hapësirë, i vazhduar, me konsol, i pjerrët, që mban kolonë).
+- Përfaqësuesi është ai me më shumë hekur për metër. Markat mbeten ato të projektit; fletët rigrupohen, prandaj numrat K-B dhe K-K mund të jenë të tjerë nga ata të projektit të zbatimit.
+- Lista e fletëve tregon për çdo përfaqësues prerjen, sa copë janë dhe cilat marka mbulon.
+- Te dritarja "Cilat fletë vizatohen / eksportohen?" butoni **Vetëm tipikët** i shënon ata; me Claude: `draw_columns` / `draw_beams` me `marks = "typical"`.
+
+## Plani i piketimit (`VKPIKETIM`, K-KP)
+
+- Plani i nivelit më të ulët në **1:100**: akset, zinxhirët, kuotat aks–faqe te çdo kolonë, themelet, kokat dhe pilotat. Trarët, soletat dhe shkallët nuk dalin.
+- **Tabelat** në të njëjtën fletë, djathtas ose poshtë planit; zgjidhet letra më e vogël, dhe vetëm kur nuk nxënë vazhdojnë te K-KP-02:
+  - kolonat, themelet dhe kokat: largësia e faqeve nga aksi vertikal ("majtas | djathtas") dhe nga ai horizontal ("poshtë | lart"); ato me largësi të njëjta janë një rresht me numrin dhe kryqëzimet; kolona e rrotulluar ka këndin (∠);
+  - muret: trashësia, aksi, faqet, gjatësia dhe fillimi–fundi ("1+15 ÷ 3−15");
+  - pilotat: një rresht për secilën, me të njëjtin numër si në plan; X dhe Y nga aksi te qendra, kreu dhe maja.
+- **Pikat P1–P4** te qoshet e akseve (te planet radiale: qendra e harqeve): koordinatat lokale janë gati, X/Y KRGJSH-2010 i plotëson topografi.
+- Kur forma është e gjitha në njërën anë të aksit, shkruhen të dyja faqet me shenjë: "+130 ÷ +170".
 
 ## Planet e strukturave (`VKPLAN`, K-SP)
 

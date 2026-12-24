@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Vk.Core.Edit;
 
 namespace Vk.Core.Mcp;
 
@@ -14,7 +15,7 @@ public static class McpCatalog
 
     public const string Instructions =
         "Bridge to the VAEKU reinforcement plugin running inside the user's AutoCAD (Albanian practice, EC2/EC8). " +
-        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_slabs / draw_stairs / draw_ramps / draw_pools / draw_joists → sheet_image to look at a sheet → " +
+        "Typical flow: status → load_midas (or load_demo / load_files) → check → draw_columns / draw_walls / draw_beams / draw_plans / draw_setting_out / draw_slabs / draw_stairs / draw_ramps / draw_pools / draw_joists → sheet_image to look at a sheet → " +
         "set_column_rebar / set_rules to change things → draw_columns again. Results and messages are in Albanian. " +
         "Every call runs in the user's live AutoCAD drawing; draw_* replace the VAEKU sheets in model space.";
 
@@ -81,7 +82,7 @@ public static class McpCatalog
             "Design the columns and draw the column sheets K-K in model space (replaces the previous K-K sheets; with marks only those " +
             "columns' sheets, in their usual place, the others are left as they are). Returns the sheet list.",
             Obj(("format", "string", "Sheet format: Auto (default), A3, A2, A1, A1V, A0, A0V."),
-                ("marks", "string", "Only these column marks, comma separated (K1,K3); empty = all."),
+                ("marks", "string", "Only these column marks, comma separated (K1,K3); empty = all; \"typical\" = one representative per section (the most reinforced), for design review."),
                 ("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_walls",
             "Reinforce the walls and draw the wall sheets K-M in model space (replaces the previous K-M sheets): lift core with one " +
@@ -101,7 +102,8 @@ public static class McpCatalog
             "Layout like Objekti D: elevations on the left (at most 2 spans per row, the rest continues below), " +
             "sections and stirrup details in the middle, tables on the right; several beams per sheet when they fit without a " +
             "larger format; a beam too long for the largest format continues on the next sheet. Returns the sheet list.",
-            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+            Obj(("marks", "string", "Only these beam marks, comma separated (T1,T3); empty = all; \"typical\" = one representative per section and scheme, for design review."),
+                ("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_plans",
             "Draw the structural floor plans K-SP in model space (replaces the previous K-SP sheets), like Union Bank K-KP-07 with its " +
             "exact colours: cut columns and walls orange, beams under the slab grey and dashed, slabs cream with the diamond mark and " +
@@ -109,6 +111,11 @@ public static class McpCatalog
             "outer dimension chains starting 2 m from the building, radial grids with angles in degrees and arc grids with radii. " +
             "Always 1:100 (1:150/1:200 only if A0 is not enough); identical floors become one TYPICAL plan. Every plan uses the same " +
             "sheet format and the same position, so the floors lie exactly on top of each other. Returns the sheet list.",
+            Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
+        new Tool("draw_setting_out",
+            "Draw the setting-out plan K-KP: the foundation level at 1:100 with grids and axis-to-face dimensions, and the tables of offsets " +
+            "from the grids for columns, walls, footings or pile caps and every pile (numbered in the plan), plus the surveyor's points P " +
+            "(X/Y KRGJSH-2010 left empty). Returns the sheet list.",
             Obj(("layouts", "boolean", "Also create one paper-space layout per sheet (default false)."))),
         new Tool("draw_slabs",
             "Design and draw the slab and raft reinforcement sheets K-S / K-TH in model space (replaces the previous ones), plus one " +
@@ -253,6 +260,20 @@ public static class McpCatalog
             "Change reinforcement rules: the given JSON object is merged into vk_rregullat.json of the project, then the project is " +
             "re-designed and re-checked. Example: {\"class\":\"DCH\",\"concrete\":\"C30/37\"}.",
             Obj(new[] { ("rules", "object", "Partial rules object (keys as returned by get_rules).") }, new[] { "rules" })),
+        new Tool("draw_index",
+            "Draw the front sheets K-00 cover, K-01 list of the sheets already in the drawing (natural sort) and the technical specifications; " +
+            "optionally one layout per sheet, in the order of the list.",
+            Obj(("layouts", "boolean", "Create one layout per sheet, ordered like the list (default false)."))),
+        new Tool("set_project",
+            "Title-block data of the project (vk_projekti.json), written on every sheet: object, investor, location, phase, engineer, checker, date. " +
+            "Only the given keys change; an empty string restores the value of the model. Returns the current values. Concrete and steel come from set_rules.",
+            Obj(ProjectFile.Fields.Select(f => (f.Name, "string", f.Name switch
+            {
+                "phase" => "Project phase, e.g. " + string.Join(", ", ProjectFile.Phases.Take(2)) + ".",
+                "object" => "Name of the building as it must appear on the sheets (\\n = new line).",
+                "date" => "Date as text, e.g. 12.2026.",
+                _ => f.Label + ".",
+            })).ToArray(), Array.Empty<string>())),
         new Tool("run_command",
             "Send a command line to AutoCAD, e.g. \"_.ZOOM _E\" or \"VKKONTROLLO\". It runs asynchronously after this call returns.",
             Obj(new[] { ("command", "string", "Command line text (a trailing space/Enter is added).") }, new[] { "command" })),

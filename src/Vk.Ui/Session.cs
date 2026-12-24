@@ -22,6 +22,8 @@ static class Session
     public static VkProject? Source { get; private set; }
     /// <summary>Ndryshimet e planit të strukturave (vk_plani.json), të zbatuara te <see cref="Project"/>.</summary>
     public static PlanFile Plan = new();
+    /// <summary>Të dhënat e projektit për tabelën e fletës (vk_projekti.json), të zbatuara te <see cref="Project"/>.</summary>
+    public static ProjectFile Info = new();
     public static string? RevitJson, MidasRaw, Folder;
     public static Urim Rules = Urim.Default;
     public static ManualFile Manual = new();
@@ -32,6 +34,7 @@ static class Session
     public static readonly Dictionary<string, string> SheetOfMark = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Titulli i çdo flete të vizatuar, siç shkruhet te shiriti i titullit.</summary>
     public static readonly Dictionary<string, string> SheetTitle = new();
+    public static readonly Dictionary<string, string> SheetScales = new();
     public static readonly List<string> Log = new();
     /// <summary>Kyçi i projektit: dritarja e komponentëve punon në sfond mbi një kopje dhe e merr/ndryshon projektin vetëm nën këtë kyç.</summary>
     public static readonly object Gate = new();
@@ -44,6 +47,7 @@ static class Session
     /// <summary>U hap një projekt ose ndryshuan rregullat, dhe projekti u armua (thirret në fillin që e bëri).</summary>
     public static event Action? RulesChanged;
     public static string? PlanPath => Folder is null ? null : Path.Combine(Folder, PlanFile.FileName);
+    public static string? InfoPath => Folder is null ? null : Path.Combine(Folder, ProjectFile.FileName);
     public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
 
     /// <summary>Ngarkon projektin nga Revit (vk_cad.json) dhe/ose MIDAS (dosja raw) dhe e përgatit.</summary>
@@ -93,7 +97,9 @@ static class Session
             SheetOpt = LoadSheetOpt();
             if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
             Plan = LoadPlan();
+            Info = LoadInfo();
             _project = PlanSession.Geometry(Source!, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
+            Info.Apply(_project.Info, Source!.Info);
             Pipeline.Detail(_project, Rules, Log, Manual);
             Checks = Pipeline.Check(Project!, Rules, Log);
         }
@@ -159,10 +165,37 @@ static class Session
                 // skedarët para gjendjes: kur ruajtja dështon, projekti mbetet siç ishte
                 if (PlanPath is { } pp) plan.Save(pp);
                 if (!ReferenceEquals(manual, Manual) && ManualPath is { } mp) manual.Save(mp);
+                Info.Apply(built.Value.P.Info, Source.Info);
                 Plan = plan.Clone(); Manual = manual; _project = built.Value.P; Checks = built.Value.Checks; Log.AddRange(log);
             }
             SheetOpt.Plan = notes.Empty ? null : notes.Clone();
             SaveSheetOpt();
+        }
+        RulesChanged?.Invoke();
+    }
+
+    /// <summary>Të dhënat e projektit nga skedari; një skedar i prishur ruhet mënjanë dhe projekti hapet me ato të modelit.</summary>
+    static ProjectFile LoadInfo()
+    {
+        try { return ProjectFile.Load(InfoPath); }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            string keep = InfoPath + ".prishur";
+            try { File.Copy(InfoPath!, keep, true); } catch (IOException) { }
+            Log.Add($"KUJDES: {ProjectFile.FileName} nuk u lexua ({ex.Message}); kopja te {keep}.");
+            return new ProjectFile();
+        }
+    }
+
+    /// <summary>Ruan të dhënat e projektit dhe i shkruan te fletët (armimi nuk preket).</summary>
+    public static void SaveInfo(ProjectFile info)
+    {
+        lock (Gate)
+        {
+            if (Project is null) throw new InvalidOperationException("Asnjë projekt i hapur.");
+            if (InfoPath is { } path) info.Save(path);
+            Info = info;
+            Info.Apply(Project.Info, Source!.Info);
         }
         RulesChanged?.Invoke();
     }
@@ -181,12 +214,12 @@ static class Session
     }
 
     /// <summary>Paketat e fletëve të llojit (vetëm <paramref name="only"/>, ose të gjitha), gati për AutoCAD, DWG, DXF ose PDF.</summary>
-    public static List<SheetPack> PacksOf(SheetKind kind, ICollection<string>? only, List<string> log, Action<string, Exception>? failed = null)
+    public static List<SheetPack> PacksOf(SheetKind kind, ICollection<string>? only, List<string> log, Action<string, Exception>? failed = null, bool typical = false)
     {
         lock (Gate)
         {
             if (Project is null) return new List<SheetPack>();
-            return SheetKinds.Packs(kind, Project, Rules, SheetOpt, Manual, only, log, failed);
+            return SheetKinds.Packs(kind, Project, Rules, SheetOpt, Manual, only, log, failed, typical);
         }
     }
 }

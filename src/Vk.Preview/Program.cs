@@ -215,6 +215,7 @@ var sheets = argv[0] is "muret" or "radieri" or "pilotat" or "themelet" ? new Li
 sheets.AddRange(Pipeline.WallSheets(p, rules, log));
 sheets.AddRange(Pipeline.BeamSheets(p, rules, log));
 sheets.AddRange(Pipeline.PlanSheets(p, rules, log));
+sheets.AddRange(Pipeline.SettingOutSheets(p, rules, log));
 sheets.AddRange(Pipeline.SlabSheets(p, rules, log));
 sheets.AddRange(Pipeline.StairSheets(p, rules, log));
 sheets.AddRange(Pipeline.RampSheets(p, rules, log));

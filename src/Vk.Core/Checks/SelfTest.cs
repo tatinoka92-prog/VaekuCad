@@ -46,6 +46,7 @@ public static class SelfTest
         Stage("K-M", () => Build("K-M", Pipeline.WallSheets(p, rules, log)));
         Stage("K-B", () => Build("K-B", Pipeline.BeamSheets(p, rules, log)));
         Stage("K-SP", () => Build("K-SP", Pipeline.PlanSheets(p, rules, log)));
+        Stage("K-KP", () => Build("K-KP", Pipeline.SettingOutSheets(p, rules, log)));
         Stage("K-S/K-TH", () => Build("K-S", Pipeline.SlabSheets(p, rules, log)));
         Stage("K-SH", () => Build("K-SH", Pipeline.StairSheets(p, rules, log)));
         Stage("K-RA", () => Build("K-RA", Pipeline.RampSheets(p, rules, log)));

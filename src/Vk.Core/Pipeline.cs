@@ -91,13 +91,24 @@ public static class Pipeline
         return n;
     }
 
+    /// <summary>
+    /// Rregullat e projektit: betoni dhe çeliku që mungojnë merren nga modeli, dhe ata të dhënë shkruhen te të dhënat e projektit,
+    /// që shënimet e çdo flete të thonë të njëjtën klasë me llogaritjen.
+    /// </summary>
+    static Urim Rules(VkProject p, Urim r)
+    {
+        // rregulla e kopjuar më parë nga modeli (For) nuk është e dhënë nga përdoruesi: mos e shkruaj si të tillë
+        if (r.Concrete != p.Info.Concrete || r.Steel != p.Info.Steel) p.Info.Materials(r.Concrete, r.Steel);
+        return r.For(p.Info);
+    }
+
     /// <summary>Plotëson armimin që mungon sipas rregullave të Urimit: trarët, kolonat dhe muret.</summary>
     public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
         if (manual is not null) p.Manual = manual;
         manual = p.Manual;
         PileDesign.Normalize(p);
-        r = r.For(p.Info);
+        r = Rules(p, r);
         // seksionet e kolonave të ndryshuara në plugin: para trarëve (faqet e mbështetjeve) dhe kolonave
         ColumnAnalysis.ApplySections(p, manual, r);
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve
@@ -114,7 +125,7 @@ public static class Pipeline
     public static List<Sheet> WallSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         PileDesign.Normalize(p);
-        r = r.For(p.Info);
+        r = Rules(p, r);
         var res = Walls.Build(p, r, pools: false);
         var sheets = new List<Sheet>();
         int no = firstNo;
@@ -149,11 +160,11 @@ public static class Pipeline
     /// tjetër poshtë; prerjet 1:20 dhe specifikimi i stafave në mes; tabelat djathtas. Disa trarë në një fletë kur nuk e
     /// zmadhojnë atë; trau që nuk nxë as në formatin më të madh vazhdon në fletën tjetër.
     /// </summary>
-    public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
+    public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null, ICollection<string>? only = null)
     {
         PileDesign.Normalize(p);
         int no = firstNo;
-        var sheets = BeamSheet.All(p, r, () => $"K-B-{no++:00}", log, opt);
+        var sheets = BeamSheet.All(p, r, () => $"K-B-{no++:00}", log, opt, only);
         if (sheets.Count > 0)
             log.Add($"Fletët e trarëve: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
@@ -166,11 +177,22 @@ public static class Pipeline
     public static List<Sheet> PlanSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         PileDesign.Normalize(p);
-        r = r.For(p.Info);
+        r = Rules(p, r);
         int no = firstNo;
         var sheets = PlanSheet.All(p, r, () => $"K-SP-{no++:00}", log, opt?.Plan);
         if (sheets.Count > 0)
             log.Add($"Planet e strukturave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        return sheets;
+    }
+
+    /// <summary>Fletët K-KP: plani i piketimit të themelit 1:100 me tabelat e largësive nga akset (kolonat, muret, themelet, pilotat).</summary>
+    public static List<Sheet> SettingOutSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
+    {
+        PileDesign.Normalize(p);
+        r = Rules(p, r);
+        int no = firstNo;
+        var sheets = SettingOutSheet.All(p, r, () => $"K-KP-{no++:00}", opt);
+        if (sheets.Count > 0) log.Add($"Plani i piketimit: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
         return sheets;
     }
 
@@ -181,7 +203,7 @@ public static class Pipeline
     public static List<Sheet> SlabSheets(VkProject p, Urim r, List<string> log, int firstSlab = 1, int firstRaft = 1, SheetOptions? opt = null)
     {
         PileDesign.Normalize(p);
-        r = r.For(p.Info);
+        r = Rules(p, r);
         int ns = firstSlab, nt = firstRaft;
         var designs = SlabDesign.Run(p, r, log);
         var sheets = SlabSheet.All(p, r, raft => raft ? $"K-TH-{nt++:00}" : $"K-S-{ns++:00}", log, designs, opt);
@@ -214,7 +236,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> StairSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, bool heights = true, SheetOptions? opt = null, string? only = null)
     {
-        r = r.For(p.Info);
+        r = Rules(p, r);
         var cases = StairDesign.Run(p, r, log);
         var towers = heights ? StairTowers.Of(p) : new List<StairTower>();
         if (only is not null) { cases = cases.Where(c => c.Mark == only).ToList(); towers = towers.Where(t => t.Mark == only).ToList(); }
@@ -256,7 +278,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> RampSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
-        r = r.For(p.Info);
+        r = Rules(p, r);
         var cases = RampDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
         int n = firstNo;
@@ -271,7 +293,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> PoolSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
-        r = r.For(p.Info);
+        r = Rules(p, r);
         var cases = PoolDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
         int n = firstNo;
@@ -283,7 +305,7 @@ public static class Pipeline
     /// <summary>Detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP) me panele me traveta.</summary>
     public static List<Sheet> JoistSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
-        r = r.For(p.Info);
+        r = Rules(p, r);
         var floors = JoistDesign.Run(p, r, log);
         if (floors.Count == 0) return new List<Sheet>();
         int n = firstNo;
@@ -308,7 +330,7 @@ public static class Pipeline
     /// <param name="parts">Hekuri i çdo elementi, për tabelën e sasive.</param>
     public static List<CutPlan> CutPlans(VkProject p, Urim r, List<string> log, out List<QuantityPart> parts)
     {
-        r = r.For(p.Info);
+        r = Rules(p, r);
         parts = Quantities.All(p, r, log);
         var plans = Cutting.Optimize(Quantities.Pieces(parts), r.StockLength);
         double kg = plans.Sum(x => x.BoughtKg), w = plans.Sum(x => x.ScrapM(1000) * Urim.KgPerM(x.Dia));
@@ -328,14 +350,14 @@ public static class Pipeline
     }
 
     /// <summary>Fletët K-K për çdo grup kolonash identike.</summary>
-    public static List<Sheet> ColumnSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
+    public static List<Sheet> ColumnSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null, ICollection<string>? only = null)
     {
         PileDesign.Normalize(p);
-        r = r.For(p.Info);
+        r = Rules(p, r);
         var stacks = Columns.Stacks(p, r);
         var groups = Columns.Group(stacks);
         foreach (var g in groups.Where(g => g.Rep.Storeys.All(st => st.Long.Count == 0))) log.Add($"Kolona {g.Mark}: pa armim gjatësor – u kalua.");
-        var sheets = ColumnSheet.All(p, groups.Where(g => g.Rep.Storeys.Any(st => st.Long.Count > 0)).ToList(), stacks, r, firstNo, opt);
+        var sheets = ColumnSheet.All(p, groups.Where(g => g.Rep.Storeys.Any(st => st.Long.Count > 0) && (only is null || only.Contains(g.Mark))).ToList(), stacks, r, firstNo, opt);
         foreach (var sh in sheets)
         {
             opt?.Apply(sh);

@@ -115,7 +115,7 @@ public static class LiveEdit
         }
         else if (s.Kind == BeamDetailer.Kind && Has("K-B-"))
         {
-            var sheets = Pipeline.BeamSheets(p, Session.Rules, Session.Log);
+            var sheets = Pipeline.BeamSheets(p, Session.Rules, Session.Log, opt: Session.SheetOpt);
             Commands.DrawSheets(sheets, "K-B-", Commands.BeamRowY, false);
             drawn = $"{sheets.Count} fletë K-B";
         }
@@ -127,31 +127,31 @@ public static class LiveEdit
         }
         else if ((s.Kind == SlabDesign.Kind || s.Kind == Footings.Kind) && (Has("K-S-") || Has("K-TH-")))
         {
-            var sheets = Pipeline.SlabSheets(p, Session.Rules, Session.Log);
+            var sheets = Pipeline.SlabSheets(p, Session.Rules, Session.Log, opt: Session.SheetOpt);
             Commands.DrawSlabSheets(sheets, false);
             drawn = $"{sheets.Count} fletë K-S/K-TH";
         }
         else if (s.Kind == StairDesign.Kind && Has("K-SH-"))
         {
-            var sheets = Pipeline.StairSheets(p, Session.Rules, Session.Log);
+            var sheets = Pipeline.StairSheets(p, Session.Rules, Session.Log, opt: Session.SheetOpt);
             Commands.DrawSheets(sheets, "K-SH-", Commands.StairRowY, false);
             drawn = $"{sheets.Count} fletë K-SH";
         }
         else if (s.Kind == RampDesign.Kind && Has("K-RA-"))
         {
-            var sheets = Pipeline.RampSheets(p, Session.Rules, Session.Log);
+            var sheets = Pipeline.RampSheets(p, Session.Rules, Session.Log, opt: Session.SheetOpt);
             Commands.DrawSheets(sheets, "K-RA-", Commands.RampRowY, false);
             drawn = $"{sheets.Count} fletë K-RA";
         }
         else if (s.Kind == PoolDesign.Kind && Has("K-PI-"))
         {
-            var sheets = Pipeline.PoolSheets(p, Session.Rules, Session.Log);
+            var sheets = Pipeline.PoolSheets(p, Session.Rules, Session.Log, opt: Session.SheetOpt);
             Commands.DrawSheets(sheets, "K-PI-", Commands.PoolRowY, false);
             drawn = $"{sheets.Count} fletë K-PI";
         }
         else if (s.Kind == JoistDesign.Kind && Has("K-ST-"))
         {
-            var sheets = Pipeline.JoistSheets(p, Session.Rules, Session.Log);
+            var sheets = Pipeline.JoistSheets(p, Session.Rules, Session.Log, opt: Session.SheetOpt);
             Commands.DrawSheets(sheets, "K-ST-", Commands.JoistRowY, false);
             drawn = $"{sheets.Count} fletë K-ST";
         }

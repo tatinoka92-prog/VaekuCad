@@ -58,7 +58,8 @@ public static class VkRibbon
             Small("Stilet VK", "VKSTIL", Icons.Style, "Shtresat, tekstet dhe kuotat VAEKU.")));
 
         tab.Panels.Add(Panel("Planet",
-            Big("Planet e\nstrukturave", "VKPLAN", Icons.Plan, "Planet e strukturave K-SP në 1:100 si Union Bank K-KP-07: kolonat dhe muret e prera, trarët e fshehur, soletat me rombin dhe dritat, traveta me blloqe, shkallët, rampa, pishina, soletat në kuotë tjetër, akset me kuotat (zinxhiri i parë 2 m larg), planet organike me grade dhe rreze. Të gjitha katet në të njëjtin format dhe pozicion: bien saktë njëri mbi tjetrin.")));
+            Big("Planet e\nstrukturave", "VKPLAN", Icons.Plan, "Planet e strukturave K-SP në 1:100 si Union Bank K-KP-07: kolonat dhe muret e prera, trarët e fshehur, soletat me rombin dhe dritat, traveta me blloqe, shkallët, rampa, pishina, soletat në kuotë tjetër, akset me kuotat (zinxhiri i parë 2 m larg), planet organike me grade dhe rreze. Të gjitha katet në të njëjtin format dhe pozicion: bien saktë njëri mbi tjetrin."),
+            Big("Plani i\npiketimit", "VKPIKETIM", Icons.Survey, "Plani i piketimit K-KP: themeli në 1:100 me akset dhe kuotat aks–faqe; tabelat e largësive nga akset për kolonat, muret, themelet, kokat dhe çdo pilotë (me numër në plan); pikat P për topografin (X/Y KRGJSH-2010 bosh).")));
 
         tab.Panels.Add(Panel("Elementet",
             Big("Kolonat", "VKKOLONA", Icons.Column, "Dritarja e kolonave: lista me KALON / NUK KALON, fleta K-K live (blloqet lëvizen me dorë), paneli i armimit, fleta dhe shkallët; DESIGN i vizaton në AutoCAD."),
@@ -81,7 +82,9 @@ public static class VkRibbon
             Big("Hekur\nme dorë", "VKHEKUR", Icons.Manual, "Fut vetë hekurin e një kolone (p.sh. 12Ø20, Ø8/10/15); pluginu e kontrollon.")));
 
         tab.Panels.Add(Panel("Prodhimi",
-            Big("Prerja\n12 m", "VKPRERJA", Icons.Cut, "Plani i prerjes nga shufrat 12 m me firo minimale (K-PR-01)."),
+            Big("Prerja\n12 m", "VKPRERJA", Icons.Cut, "Hekuri i të gjithë projektit dhe plani i prerjes nga shufrat 12 m me firo minimale (K-PR)."),
+            Big("Lista e\nfletëve", "VKLISTA", Icons.Format, "K-00 kopertina, lista e fletëve të vizatuara dhe specifikimet teknike; një layout për çdo fletë, në rendin e listës."),
+            Big("Të dhënat e\nprojektit", "VKPROJEKTI", Icons.Edit, "Tabela e fletës: objekti, investitori, vendndodhja, faza, projektuesi, data. Vendosen një herë për projektin."),
             Big("Formati\ni fletës", "VKFLETA", Icons.Format, "Zgjidh me dorë formatin e fletës (për të gjitha ose për një markë).")));
     }
 

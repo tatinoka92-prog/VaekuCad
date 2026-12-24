@@ -28,6 +28,8 @@ public static class SheetKinds
         p => p.Of(Cat.Beam).Any(), (p, r, o, l) => Pipeline.BeamSheets(p, r, l, opt: o));
     public static readonly SheetKind Plans = new("Planet e strukturave", new[] { "K-SP-" }, "plan",
         p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.PlanSheets(p, r, l, opt: o));
+    public static readonly SheetKind SettingOut = new("Plani i piketimit", new[] { "K-KP-" }, "plan",
+        p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.SettingOutSheets(p, r, l, opt: o));
     public static readonly SheetKind Slabs = new("Soletat dhe themelet", new[] { "K-TH-", "K-S-" }, "slab",
         p => p.Of(Cat.Slab).Any() || p.Of(Cat.Foundation).Any(), (p, r, o, l) => Pipeline.SlabSheets(p, r, l, opt: o));
     public static readonly SheetKind Stairs = new("Shkallët", new[] { "K-SH-" }, "stair",
@@ -43,22 +45,24 @@ public static class SheetKinds
     public static readonly SheetKind Cutting = new("Hekuri dhe prerja", new[] { "K-PR-" }, "cut",
         p => p.Elements.Count > 0, (p, r, o, l) => Pipeline.CuttingSheets(p, r, l, out _));
 
-    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, Slabs, Stairs, Ramps, Pools, Joists, Cutting };
+    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, SettingOut, Slabs, Stairs, Ramps, Pools, Joists, Cutting };
 
     /// <summary>Fletët që prodhon një skedë e dritares së armimit (soletat: K-S dhe K-ST).</summary>
-    public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans } : ComponentKinds.Get(component).Sheets;
+    public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans, SettingOut } : ComponentKinds.Get(component).Sheets;
 
     /// <summary>
     /// Paketat e llojit, një për çdo prefiks: radieri K-TH- dhe soletat K-S- ndajnë rreshtin, soletat nisin pas radierit (si te
-    /// VKSOLETE). <paramref name="only"/> = vetëm fletët e këtyre markave. Projekti armohet para ndërtimit.
+    /// VKSOLETE). <paramref name="only"/> = vetëm fletët e këtyre markave; <paramref name="typical"/> = te kolonat dhe trarët vetëm
+    /// përfaqësuesit (<see cref="Typical"/>). Projekti armohet para ndërtimit.
     /// </summary>
     public static List<SheetPack> Packs(SheetKind k, VkProject p, Urim r, SheetOptions opt, ManualFile manual, ICollection<string>? only,
-                                        List<string> log, Action<string, Exception>? failed = null)
+                                        List<string> log, Action<string, Exception>? failed = null, bool typical = false)
     {
         var packs = new List<SheetPack>();
         if (!k.Has(p)) return packs;
         Pipeline.Detail(p, r, log, manual);
-        var sheets = k.Build(p, r, opt, log);
+        var typ = typical && only is null ? Typical.Marks(k, p, r) : null;
+        var sheets = typ is null ? k.Build(p, r, opt, log) : Typical.Sheets(k, p, r, opt, log, typ);
         double x0 = 0;
         foreach (var pre in k.Prefixes)
         {

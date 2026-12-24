@@ -142,6 +142,7 @@ public sealed class Commands
             "\n  VKKOLONACAD / VKMURCAD   vizaton fletët K-K / K-M direkt (pa dritare)" +
             "\n  VKTRA / VKTHEMEL   armimi i trarëve; kontrolli i themeleve" +
             "\n  VKPLAN       planet e strukturave K-SP në 1:100 (ngjyrat Union Bank; katet bien saktë njëri mbi tjetrin)" +
+            "\n  VKPIKETIM    plani i piketimit K-KP: themeli 1:100 dhe tabelat e largësive nga akset (kolonat, muret, themelet, pilotat), pikat e topografit" +
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
             "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
             "\n  VKRAMPE      armimi i rampave K-RA: skema tërthore/gjatësore, gjunjët, skaji i lirë; prerja 1:50, plani, prerja tërthore dhe detajet 1:20" +
@@ -153,12 +154,14 @@ public sealed class Commands
             "\n  VKEDITOLIVE  ndiz/fik hapjen e paletës me një klikim mbi elementin" +
             "\n  VKHEKURVIZ   vizato vetë një hekur (PLINE) dhe zgjidhe: pluginu e njeh (Ø, sasia, forma, L, tabela, prerja 12 m)" +
             "\n  VKHEKURVIZPASTRO  heq nga lista hekurat me dorë që i ke fshirë nga vizatimi" +
-            "\n  VKPRERJA     plani i prerjes nga shufrat 12 m (firo minimale), fleta K-PR-01" +
+            "\n  VKPRERJA     hekuri i të gjithë projektit dhe plani i prerjes nga shufrat 12 m (firo minimale), fletët K-PR" +
             "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
             "\n  VKPROVA      vetëprova: armimi, kontrolli dhe të gjitha fletët pa vizatuar; raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt" +
             "\n  VKSTUDIO     hap Vaeku Studio, programin më vete (dritaret e armimit, eksporti DWG / DXF / PDF)" +
             "\n  VKBIBLIOTEKA biblioteka e stafave dhe hekurave: figura, ku përdoret, si vendoset, llogaritja EC2/EC8 me vlerat e tua" +
             "\n  VKRREGULLAT  rregullat konstruktive EC2/EC8 dhe të studios: vlera, neni, cilat elemente nuk i plotësojnë; vlerat ndryshohen dhe projekti riarmohet" +
+            "\n  VKLISTA      K-00 kopertina, lista e fletëve të vizatuara, specifikimet; një layout për çdo fletë në rendin e listës" +
+            "\n  VKPROJEKTI   tabela e fletës: objekti, investitori, faza, projektuesi, data (një herë për projektin)" +
             "\n  VKSTIL / VKINFO / VKRIBBON\n");
     }
 
@@ -183,6 +186,42 @@ public sealed class Commands
 
     /// <summary>Rregullat konstruktive (RulesWindow): libri EC2/EC8 me vlerat e studios që ndryshohen. Nuk i duhet projekt.</summary>
     [CommandMethod("VKRREGULLAT")] public void Rules() => Safe("VKRREGULLAT", () => RulesWindow.Show());
+
+    /// <summary>K-00 kopertina, lista e fletëve të vizatuara dhe specifikimet; pastaj një layout për çdo fletë, në rendin e listës.</summary>
+    [CommandMethod("VKLISTA")] public void SheetIndex() => Safe("VKLISTA", () =>
+    {
+        var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë të vizatuar, në rendin e listës? [Po/Jo]", "Po Jo") { AllowNone = true };
+        lk.Keywords.Default = "Po";
+        var lr = Ed.GetKeywords(lk);
+        if (lr.Status == PromptStatus.Cancel) return;
+        Ed.WriteMessage("\n" + SheetIndexCore(lr.StringResult != "Jo") + "\n");
+        Flush();
+    });
+
+    internal static string SheetIndexCore(bool layouts)
+    {
+        if (Session.Project is not { } p) return "Hap më parë projektin (Revit ose MIDAS).";
+        var list = Session.SheetAt.Where(x => !x.Key.StartsWith(CoverSheet.Prefix))
+            .Select(x => new CoverSheet.Entry(x.Key, Session.SheetTitle.GetValueOrDefault(x.Key, "").Replace('\n', ' '), x.Value.F.Name, Session.SheetScales.GetValueOrDefault(x.Key, ""))).ToList();
+        if (list.Count == 0) return "Vizato më parë fletët: lista ndërtohet nga ato që janë në vizatim.";
+        DrawPack(CoverSheet.Pack(p, Session.Rules, list), false);
+        if (!layouts) return $"K-00 dhe lista me {list.Count} fletë u vizatuan.";
+        var db = AcApp.DocumentManager.MdiActiveDocument.Database;
+        var codes = CoverSheet.Sorted(Session.SheetAt.Keys, k => k).ToList();
+        int n = 0;
+        foreach (var c in codes)
+            try { CadLayouts.Create(db, Session.SheetAt[c].F, c, Session.SheetAt[c].O, Session.Log); n++; }
+            catch (System.Exception ex) { Session.Log.Add($"{c}: layout-i dështoi ({ex.Message})."); }
+        CadLayouts.Arrange(db, codes, Session.Log);
+        return $"K-00, lista dhe {n} layout-e në rendin e listës. PDF: komanda PUBLISH, ose Vaeku Studio → Eksporto projektin → PDF.";
+    }
+
+    /// <summary>Tabela e fletës: objekti, investitori, faza, projektuesi, data – një herë për projektin (vk_projekti.json).</summary>
+    [CommandMethod("VKPROJEKTI")] public void ProjectData() => Safe("VKPROJEKTI", () =>
+    {
+        if (Session.Project is null) { Ed.WriteMessage("\nHap më parë projektin (Revit ose MIDAS).\n"); return; }
+        if (ProjectInfoWindow.Ask(null)) Ed.WriteMessage("\nTë dhënat u ruajtën: dalin në fletët që vizatohen tani e tutje.\n");
+    });
 
     [CommandMethod("VKSTIL")] public void Style() => Safe("VKSTIL", StyleCore);
     void StyleCore()
@@ -400,7 +439,7 @@ public sealed class Commands
 
         Session.Log.Clear();
         Pipeline.Detail(Session.Project!, Session.Rules, Session.Log, Session.Manual);
-        var sheets = Pipeline.BeamSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.BeamSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         // fletët e trarëve rreshtohen mbi ato të mureve
         DrawSheets(sheets, "K-B-", BeamRowY, layouts);
         Session.Checks = Pipeline.Check(Session.Project!, Session.Rules, Session.Log);
@@ -497,6 +536,29 @@ public sealed class Commands
         if (sheets.Count > 0) ZoomToSheet(sheets[0].Code);
     }
 
+    /// <summary>K-KP: plani i piketimit të themelit me tabelat e largësive nga akset (për topografin).</summary>
+    [CommandMethod("VKPIKETIM")] public void SettingOut() => Safe("VKPIKETIM", () =>
+    {
+        if (!EnsureProject()) return;
+        var lk = new PromptKeywordOptions("\nKrijo layout për çdo fletë? [Po/Jo]", "Po Jo") { AllowNone = true };
+        lk.Keywords.Default = "Jo";
+        var lr = Ed.GetKeywords(lk);
+        if (lr.Status is not (PromptStatus.OK or PromptStatus.None)) return;
+        Session.Log.Clear();
+        Ed.WriteMessage("\n" + SettingOutCore(lr.Status == PromptStatus.OK && lr.StringResult == "Po") + "\n");
+        Flush();
+    });
+
+    internal static string SettingOutCore(bool layouts)
+    {
+        if (Session.Project is not { } p) return "Hap më parë projektin (Revit ose MIDAS).";
+        var sheets = Pipeline.SettingOutSheets(p, Session.Rules, Session.Log, opt: Session.SheetOpt);
+        if (sheets.Count == 0) return "Projekti nuk ka kolona, mure ose pilota për t'u piketuar.";
+        DrawSheets(sheets, "K-KP-", SheetRows.SettingOut, layouts);
+        ZoomToSheet(sheets[0].Code);
+        return $"U vizatuan {sheets.Count} fletë K-KP ({string.Join(", ", sheets.Select(s => $"{s.Code} {s.Format.Name}"))}).";
+    }
+
     /// <summary>Rreshti i fletëve të planeve në model space: mbi trarët.</summary>
     internal const double PlanRowY = 4200;
     [CommandMethod("VKSOLETE")] public void Slabs() => Safe("VKSOLETE", SlabsCore);
@@ -511,7 +573,7 @@ public sealed class Commands
         bool layouts = lr.Status == PromptStatus.OK && lr.StringResult == "Po";
 
         Session.Log.Clear();
-        var sheets = Pipeline.SlabSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.SlabSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         DrawSlabSheets(sheets, layouts);
         Ed.WriteMessage($"\nU vizatuan {sheets.Count} fletë armimi soletash/radieri në {sheets.FirstOrDefault()?.Scales ?? "1:100"} " +
                         $"({sheets.Count(s => s.Code.StartsWith("K-S-"))} K-S, {sheets.Count(s => s.Code.StartsWith("K-TH-"))} K-TH; " +
@@ -545,7 +607,7 @@ public sealed class Commands
             return;
         }
         Session.Log.Clear();
-        var sheets = Pipeline.StairSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.StairSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         DrawSheets(sheets, "K-SH-", StairRowY, false);
         var cases = StairDesign.Run(Session.Project!, Session.Rules);
         Ed.WriteMessage($"\nShkallët: {cases.Sum(c => c.Flights.Count * c.Same)} krahë, {cases.Count} tipe, {cases.Sum(c => c.Weight):0} kg hekur; " +
@@ -572,7 +634,7 @@ public sealed class Commands
             return;
         }
         Session.Log.Clear();
-        var sheets = Pipeline.RampSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.RampSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         DrawSheets(sheets, "K-RA-", RampRowY, false);
         var cases = RampDesign.Run(Session.Project!, Session.Rules);
         Ed.WriteMessage($"\nRampat: {cases.Count} ({string.Join(", ", cases.Select(c => $"{c.Mark} i={c.I * 100:0.#}% {c.SchemeName}"))}), {cases.Sum(c => c.Weight):0} kg hekur; " +
@@ -599,7 +661,7 @@ public sealed class Commands
             return;
         }
         Session.Log.Clear();
-        var sheets = Pipeline.PoolSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.PoolSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         DrawSheets(sheets, "K-PI-", PoolRowY, false);
         var cases = PoolDesign.Run(Session.Project!, Session.Rules);
         Ed.WriteMessage($"\nPishinat: {cases.Count} ({string.Join(", ", cases.Select(c => $"{c.Mark} {c.Lx / 1000:0.00}×{c.Ly / 1000:0.00} m H={Num.Cm(c.H)}"))}), {cases.Sum(c => c.Weight):0} kg hekur; " +
@@ -621,7 +683,7 @@ public sealed class Commands
     {
         if (!EnsureProject()) return;
         Session.Log.Clear();
-        var sheets = Pipeline.JoistSheets(Session.Project!, Session.Rules, Session.Log);
+        var sheets = Pipeline.JoistSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         if (sheets.Count == 0)
         {
             Ed.WriteMessage("\nTravetat: projekti nuk ka soleta me traveta (tipi TRAVET/ST 30/BLLOK/EPS) ose panele bosh të mbyllura nga trarë.\n");
@@ -857,7 +919,7 @@ public sealed class Commands
                 if (erased > 0) Session.Log.Add($"U fshinë {erased} entitete të fletëve {(pack.Partial ? string.Join(", ", codes) : pack.Prefix + "…")} të mëparshme.");
                 foreach (var k in Session.SheetAt.Keys.Where(k => pack.Partial ? codes.Contains(k) : k.StartsWith(pack.Prefix)).ToList())
                 {
-                    Session.SheetAt.Remove(k); Session.SheetTitle.Remove(k);
+                    Session.SheetAt.Remove(k); Session.SheetTitle.Remove(k); Session.SheetScales.Remove(k);
                     foreach (var m in Session.SheetOfMark.Where(x => x.Value == k).Select(x => x.Key).ToList()) Session.SheetOfMark.Remove(m);
                 }
                 var rnd = new CadRenderer(db, tr, ms);
@@ -866,7 +928,7 @@ public sealed class Commands
                     VkLog.Write("HAPI", null, $"vizatoj {s.Code} ({s.Format.Name})");
                     rnd.Draw(s.Drawing, s.Origin, s.Code);
                     placed.Add(s);
-                    Session.SheetAt[s.Code] = (s.Origin, s.Format); Session.SheetTitle[s.Code] = s.Title;
+                    Session.SheetAt[s.Code] = (s.Origin, s.Format); Session.SheetTitle[s.Code] = s.Title; Session.SheetScales[s.Code] = s.Scales;
                     if (pack.Prefix == "K-K-") foreach (var m in s.Owners) Session.SheetOfMark[m] = s.Code;
                     foreach (var w in s.Warnings) Session.Log.Add($"{s.Code}: {w}");
                 }

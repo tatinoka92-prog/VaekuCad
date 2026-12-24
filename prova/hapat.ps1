@@ -309,7 +309,7 @@ Step 'plani: fleta dhe 3D' {
 }
 Step 'plani: ruajtja dhe kalimi te armimi i kolonës' {
   Keys '^s'; Settle 120; $t = Stat; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
-  Kerko 'C/2'; [void](Harta); $q = Px 520 1000; [Inp]::Move($q[0], $q[1]); [Inp]::Right($q[0], $q[1]); Start-Sleep -Milliseconds 600; Shot 'plani_menuja'; [void](Click '^Hap armimin' '' 6); [void](Arm); Settle 90; NoBox; "$t · $(Txt '^K\d+ – ')"; CloseWin (Arm)
+  Kerko 'C/2'; [void](Harta); $q = Px 520 1000; [Inp]::Move($q[0], $q[1]); [Inp]::Right($q[0], $q[1]); Start-Sleep -Milliseconds 600; Shot 'plani_menuja'; [void](Click '^Hap armimin \(' '' 6); [void](Arm); Settle 90; NoBox; "$t · $(Txt '^K\d+ – ')"; CloseWin (Arm)
 }
 Step 'plani: eksporti IFC4 dhe lista e ndryshimeve' {
   Front (Pln); [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Modeli 3D: IFC4' '' 5); SaveAs "$Out\modeli.ifc"; Settle 90; $t = Stat; if (-not (Test-Path "$Out\modeli.ifc")) { throw $t }
@@ -339,6 +339,13 @@ if ((Pjesa 'projekti') -and $Json) {
   Step 'projekti nga Revit (vk_cad.json)' {
     Front (Win '^Vaeku Studio$'); [void](Click '^Revit…$' 'Text'); $d = Win '^Eksporti nga Revit$' 15; Start-Sleep -Milliseconds 700; Paste $Json; Keys '{ENTER}'
     $t = Main-Status '^(Gati:|GABIM|Nuk gjendet)' 120; Settle; if ($t -notmatch '^Gati') { throw $t }; $t
+  }
+  Step 'projekti: të dhënat e tabelës ruhen pranë projektit' {
+    [void](Click '^Të dhënat e projektit…$' 'Button'); $w = Win 'Të dhënat e projektit$'
+    $b = (ById 'projekti_investor' $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + 40), [int]($b.Y + $b.Height / 2)); Keys '^a'; Keys 'Investitori Prova'; Shot 'te_dhenat'
+    $b = (ById 'projekti_ruaj' $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); $t = Main-Status '^(Të dhënat e projektit u ruajtën|GABIM)' 60; Settle; NoBox
+    $m = Join-Path (Split-Path $Json) 'vk_projekti.json'; if (-not (Test-Path $m)) { throw "vk_projekti.json nuk u krijua: $t" }
+    if ((Get-Content $m -Raw -Encoding UTF8) -notmatch 'Investitori Prova') { throw 'investitori nuk u ruajt' }; $t
   }
   Step 'projekti: ndryshimi i K1 dhe ruajtja në skedar' {
     [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; $b = AtRow '^Shufra sipas b' 'Button' '^\+$'; [Inp]::Click($b.X, $b.Y); Settle

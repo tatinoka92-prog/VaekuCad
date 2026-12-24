@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Vk.Core.Checks;
+using Vk.Core.Drawing;
 using Vk.Core.Edit;
 
 namespace Vk.Ui;
@@ -65,6 +66,14 @@ public sealed class DesignPickWindow : Window
         }
         quick.Children.Add(Q("Asnjë", _ => false));
         quick.Children.Add(Q("Ato që kalojnë", i => i.Status == Status.Ok));
+        // oponenca: një përfaqësues për çdo prerje (Urimi: "kolonat dhe trarët vetëm tipikë")
+        if (kd.Sheets.FirstOrDefault(k => k == SheetKinds.Columns || k == SheetKinds.Beams) is { } sk && Session.Project is { } prj)
+        {
+            HashSet<string>? typ = null;
+            var tb = Q("Vetëm tipikët", i => (typ ??= Typical.Marks(sk, prj, Session.Rules)) is not { } t || t.Contains(i.Owner));
+            tb.ToolTip = "Për oponencë: nga çdo prerje vetëm elementi me më shumë hekur për metër.";
+            quick.Children.Add(tb);
+        }
         if (current is not null) quick.Children.Add(Q($"Vetëm {(byOwner.Any(g => g.Count() > 1 && g.Key == current.Owner) ? current.Owner : current.Mark)}", i => i.Owner == current.Owner));
         head.Children.Add(quick);
         head.Children.Add(_all);

@@ -12,7 +12,7 @@ namespace Vk.Ui;
 public static class Icons
 {
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
-        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Joist = "joist", Plan = "plan",
+        Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Joist = "joist", Plan = "plan", Survey = "survey",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
         Library = "library", Rules = "rules",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
@@ -103,6 +103,16 @@ public static class Icons
                     foreach (var y in new[] { 6.0, 16, 26 }) dc.DrawRectangle(col, P(Ink, 0.8), new Rect(x - 2, y - 2, 4, 4));
                 var axis = new Pen(Ink, 0.6) { DashStyle = new DashStyle(new[] { 6.0, 2, 1, 2 }, 0) }; axis.Freeze();
                 foreach (var v in new[] { 6.0, 16, 26 }) { dc.DrawLine(axis, new Point(v, 0.5), new Point(v, 31.5)); dc.DrawLine(axis, new Point(0.5, v), new Point(31.5, v)); }
+                break;
+            }
+            case Survey:
+            {
+                // piketimi: kolona te kryqi i akseve, pika e topografit
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(226, 154, 105)), edge, new Rect(5, 13, 14, 14));
+                var axis = new Pen(Ink, 0.8) { DashStyle = new DashStyle(new[] { 6.0, 2, 1, 2 }, 0) }; axis.Freeze();
+                dc.DrawLine(axis, new Point(11, 1), new Point(11, 31)); dc.DrawLine(axis, new Point(1, 21), new Point(31, 21));
+                dc.DrawEllipse(Brushes.White, P(Ink, 1.4), new Point(24, 8), 5, 5);
+                dc.DrawLine(P(Ink, 1), new Point(17, 8), new Point(31, 8)); dc.DrawLine(P(Ink, 1), new Point(24, 1), new Point(24, 15));
                 break;
             }
             case Stair:

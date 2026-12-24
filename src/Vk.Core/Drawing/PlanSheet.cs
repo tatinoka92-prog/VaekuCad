@@ -923,6 +923,7 @@ public static class PlanSheet
             foreach (var c in fl.Cuts.Where(c => c.Column && On(PlanNotes.AxisFace)))
             {
                 var cen = Geo.Centroid(c.Poly);
+                var chains = new List<(string Grid, P2 Qd, List<P2> Pts)>();
                 foreach (var g in p.Grids)
                 {
                     P2 o, n;
@@ -948,12 +949,19 @@ public static class PlanSheet
                     if (0 > v0 + 1 && 0 < v1 - 1) vals.Add(0);
                     vals = vals.OrderBy(v => v).ToList();
                     var pts = vals.Select(v => M(o + n * v + qd * sMax)).ToList();
-                    double off = Math.Abs(qd.Y) > 0.7 ? 2.8 : 5.5;
+                    chains.Add((g.Name, qd, pts));
+                }
+                // zinxhiri i poshtëm afër kolonës; ai anash aq larg sa të kalojë tekstin e tij që del jashtë këndit ("20 | 30")
+                double tf = 1.8 * Z(PlanNotes.AxisFace), side = 5.5;
+                foreach (var (i, ch) in chains.OrderByDescending(q => Math.Abs(q.Qd.Y)).Select((q, i) => (i, q)))
+                {
+                    bool below = i == 0 && Math.Abs(ch.Qd.Y) > 0.7;
+                    double off = below ? 2.8 : side;
                     int n0 = d.Items.Count;
-                    Chain(d, pts, -off, sc, null, 1.8 * Z(PlanNotes.AxisFace));
-                    Tag(n0, PlanNotes.AxisFace, $"{c.Id}|{g.Name}");
-                    var bx = Geo.BoundsOf(pts.Concat(pts.Select(q => q + qd * (off + 2.2)))).Inflate(Math.Abs(qd.Y) > 0.7 ? 2.5 : 1);
-                    occupied.Add(bx);
+                    Chain(d, ch.Pts, -off, sc, null, tf);
+                    if (below) side = Math.Max(side, d.Items.Skip(n0).OfType<Dim>().Where(m => m.Shift != 0).Select(m => 0.9 + TextMetrics.Width(m.Value, tf)).DefaultIfEmpty(0).Max() + 0.6 + tf * 1.35);
+                    Tag(n0, PlanNotes.AxisFace, $"{c.Id}|{ch.Grid}");
+                    occupied.Add(Geo.BoundsOf(ch.Pts.Concat(ch.Pts.Select(q => q + ch.Qd * (off + 2.2)))).Inflate(Math.Abs(ch.Qd.Y) > 0.7 ? 2.5 : 1));
                 }
             }
 

@@ -45,8 +45,12 @@ public sealed class ProjectInfo
     public string Checker { get; set; } = "";
     public string Phase { get; set; } = "PROJEKT ZBATIMI";
     public string Date { get; set; } = "";
+    /// <summary>Betoni dhe çeliku që shkruhen në fletë: të rregullave kur janë dhënë, përndryshe të modelit (<see cref="Materials"/>).</summary>
     public string Concrete { get; set; } = "C30/37";
     public string Steel { get; set; } = "B500C";
+    /// <summary>Siç erdhën nga Revit/MIDAS, para se rregullat t'i zëvendësonin (null = ende të pazëvendësuara).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ModelConcrete { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ModelSteel { get; set; }
     public double CoverColumn { get; set; } = 30;
     public double CoverBeam { get; set; } = 30;
     public double CoverWall { get; set; } = 25;
@@ -56,6 +60,16 @@ public sealed class ProjectInfo
     public double FrameRotation { get; set; }
     /// <summary>Ku ishte origjina e re (kryqëzimi i parë i akseve) në koordinatat e modelit origjinal (mm).</summary>
     public P2 FrameOrigin { get; set; }
+
+    /// <summary>
+    /// Një klasë betoni dhe çeliku kudo: ajo e rregullave (vk_rregullat.json) edhe në shënimet e fletëve, jo ajo që gjendet te
+    /// modeli (p.sh. betoni i varfër nga Revit-i). Kur rregulli hiqet, kthehet ajo e modelit.
+    /// </summary>
+    public void Materials(string? concrete, string? steel)
+    {
+        if (concrete is not null || ModelConcrete is not null) { ModelConcrete ??= Concrete; Concrete = concrete ?? ModelConcrete; }
+        if (steel is not null || ModelSteel is not null) { ModelSteel ??= Steel; Steel = steel ?? ModelSteel; }
+    }
 }
 
 public sealed class Level
