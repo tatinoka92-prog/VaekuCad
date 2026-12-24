@@ -30,7 +30,7 @@ public sealed class CheckRow
         Statusi = e.Verdict, Elementi = e.CatName, Marka = e.Mark, Akset = e.Where, Kati = e.Level, Seksioni = e.Section,
         Vendosur = e.Provided, AsNev = e.AsReq > 0 ? $"{e.AsReq:0}" : "", AsVend = e.AsProv > 0 ? $"{e.AsProv:0}" : "",
         Duhet = e.Need, Burimi = e.Origin, Status = e.Status, Source = e,
-        Detajet = string.Join("\n", e.Lines.Select(l => $"{(l.Ok ? "✓" : "✗")} {l.Name}: {l.Value}  (kufiri {l.Limit})  –  {l.Ref}{(l.Ok || l.Fix.Length == 0 ? "" : "  →  " + l.Fix)}")),
+        Detajet = string.Join("\n", e.Lines.Select(l => $"{(l.Ok ? "✓" : "✗")} {l.Full}{(l.Ok || l.Fix.Length == 0 ? "" : "  →  " + l.Fix)}")),
     };
 }
 

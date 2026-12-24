@@ -23,6 +23,12 @@ public sealed class StairPlate
     public (P2 A, P2 B)? Supposed { get; set; }
     public const double SupposedB = 250, SupposedH = 400;
     public string Name => Landing ? "pushimi" : Ground ? "radieri" : "soleta";
+    /// <summary>E njëjta pllakë me trashësi tjetër (vetëm për llogaritjen e trashësisë së nevojshme).</summary>
+    internal StairPlate At(double t) => new()
+    {
+        Landing = Landing, Ground = Ground, Z = Z, T = t, Depth = Depth, Width = Width, Id = Id, Outline = Outline,
+        Support = Support, SupportFound = SupportFound, Supposed = Supposed,
+    };
 }
 
 /// <summary>Krahu i shkallës: n ngritje me lartësi r, shkelës g, gjerësi B, pllakë t (pingul me pjerrësinë).</summary>
@@ -58,6 +64,16 @@ public sealed class StairFlight
     public double Slope => R / G;
     /// <summary>Trashësia vertikale e pllakës t/cosα.</summary>
     public double Tv => T / CosA;
+    /// <summary>I njëjti krah me pllakë t; pushimi monolit me të (e njëjta trashësi) trashet bashkë.</summary>
+    internal StairFlight At(double t)
+    {
+        StairPlate Pl(StairPlate x) => x.Landing && Math.Abs(x.T - T) < 1 ? x.At(t) : x;
+        return new()
+        {
+            Id = Id, Mark = Mark, Type = Type, Level = Level, N = N, R = R, G = G, B = B, T = t, Z0 = Z0, Z1 = Z1, From = From, To = To,
+            Outline = Outline, Lower = Pl(Lower), Upper = Pl(Upper), Form = Form, W0 = W0, W1 = W1,
+        };
+    }
 }
 
 /// <summary>Projektimi i një krahu (me pllakat e skajeve): skema, momentet, shufrat dhe kontrollet.</summary>
@@ -100,6 +116,11 @@ public sealed class FlightDesign
     public List<CheckLine> Checks { get; } = new();
     public List<string> Warnings { get; } = new();
     public bool Fail => Checks.Any(c => !c.Ok);
+    /// <summary>Kur krahu nuk kalon: trashësia më e vogël (hapi 1 cm) me të cilën kalon; 0 = kalon, ose trashësia nuk e zgjidh.</summary>
+    public double TNeed { get; set; }
+    /// <summary>Kontrollet që nuk kalojnë, shkurt ("l/30, ulja l/d").</summary>
+    public string Why => string.Join(", ", Checks.Where(c => !c.Ok).Select(c => c.Name.StartsWith("Trashësia") ? (MonoLo && MonoHi ? "l/30" : "l/25")
+        : c.Name.StartsWith("Ulja") ? "ulja l/d" : c.Name.Split(" (")[0]));
     public double AsProvB => Urim.Area(DiaB) * 1000 / SB;
     public double AsProvT => Urim.Area(DiaT) * 1000 / ST;
 }
@@ -269,6 +290,13 @@ public static class StairDesign
             for (int i = 0; i < fl.Count; i++)
             {
                 var fd = Design(p, r, fl[i], i, man);
+                if (fd.Fail)
+                {
+                    for (double t = Math.Ceiling(fl[i].T / 10 + 0.05) * 10; t <= fl[i].T + 200 && fd.TNeed == 0; t += 10)
+                        if (!Design(p, r, fl[i].At(t), i, man).Fail) fd.TNeed = t;
+                    fd.Warnings.Insert(0, $"krahu {fd.Cut} nuk kalon me t = {Num.Cm(fl[i].T)} cm (l = {fd.L / 1000:0.00} m; {fd.Why}): " +
+                        (fd.TNeed > 0 ? $"duhen t = {Num.Cm(fd.TNeed)} cm – rrite pllakën te modeli ose shto një mbështetje." : "nuk mjafton as pllaka më e trashë; ndrysho skemën ose hekurin."));
+                }
                 sc.Flights.Add(fd);
                 sc.Ids.Add(fl[i].Id);
             }

@@ -167,8 +167,54 @@ public class ComponentKindsTests
             var (bars, solids) = Components.Model3D(p, R, it, it.ElementId);
             Assert.True(solids.Count > 0, $"{k.Key}: 3D pa beton");
             Assert.Contains(solids, s => s.Here);
-            if (k.Key is "traret" or "soletat" or "themeli" or "kolonat") Assert.True(bars.Count > 0, $"{k.Key}: 3D pa hekur");
+            if (k.Key is not "plani") Assert.True(bars.Count > 0, $"{k.Key}: 3D pa hekur");
         }
+    }
+
+    /// <summary>Hekuri në 3D është ai i tabelës së fletës: pesha për çdo element del njësoj (pa grepat, mbivendosjet dhe rrumbullakimet).</summary>
+    [Theory, InlineData("Footings"), InlineData("Piles"), InlineData("GroundBeams"), InlineData("Walls"), InlineData("StairTypes"), InlineData("Plans"), InlineData("Joists")]
+    public void Three_d_bars_weigh_as_the_steel_table(string demo)
+    {
+        var p = Demo0(demo); Pipeline.Detail(p, R, new List<string>());
+        var r = R.For(p.Info); var bad = new List<string>(); int n = 0;
+        double Kg(string kind, string id, string part = "") => Bars3D.Of(p, R, kind, id, part)!.Value.Bars.Sum(b => (b.B - b.A).Len / 1000 * Urim.KgPerM(b.Dia));
+        void Same(string what, double d, double t, double lo = 0.92, double hi = 1.05) { n++; if (d < lo * t || d > hi * t) bad.Add($"{what}: 3D {d:0} kg, tabela {t:0} kg"); }
+        double Sum(IEnumerable<PitBar> bars) => bars.Sum(b => b.Weight);
+        var (pads, strips) = Footings.Run(p, r);
+        foreach (var f in pads) Same(f.Mark, Kg(Footings.Kind, f.Ids[0]), Sum(f.Bars));
+        foreach (var f in strips) Same(f.Mark, Kg(Footings.Kind, f.Ids[0]), Sum(f.Bars) * f.Lu / f.Length);
+        var (piles, caps) = PileDesign.Run(p, r);
+        foreach (var f in caps) Same(f.Mark, Kg(CapDesign.Kind, f.Ids[0]), Sum(f.Bars));
+        foreach (var f in piles) Same(f.Mark, Kg(PileDesign.Kind, f.Ids[0]), Sum(f.Bars));
+        foreach (var f in PitDesign.Run(p, r)) Same(f.Mark, Kg(PitDesign.Kind, f.Id), Sum(f.Bars));
+        foreach (var f in StairDesign.Run(p, r)) Same(f.Title, Kg(StairDesign.Kind, f.Ids[0]), Sum(f.Bars));
+        foreach (var f in RampDesign.Run(p, r)) Same(f.Mark, Kg(RampDesign.Kind, f.Ids[0]), Sum(f.Bars));
+        foreach (var f in PoolDesign.Run(p, r)) Same(f.Mark, Kg(PoolDesign.Kind, f.Id), Sum(f.Bars));
+        // travetat: hekuri sipër mbi tra u përket dy paneleve, te tabela numërohet një herë
+        foreach (var f in JoistDesign.Run(p, r)) Same(f.Name, f.Panels.Sum(q => Kg(JoistDesign.Kind, q.S.Id, q.Part)), Sum(f.Bars), 0.92, 1.2);
+        Assert.True(n > 0 && bad.Count == 0, string.Join("\n", bad));
+    }
+
+    /// <summary>Shkalla në 3D dhe IFC: n ngritës, n − 1 shkelës; shufrat kryesore të krahut qëndrojnë brenda betonit.</summary>
+    [Theory, InlineData("StairTypes"), InlineData("Plans")]
+    public void Stair_bars_lie_inside_the_concrete_of_the_flight(string demo)
+    {
+        var p = Demo0(demo); Pipeline.Detail(p, R, new List<string>());
+        var solids = Solids.Of(p, R).ToDictionary(s => s.E.Id); int n = 0;
+        foreach (var fd in StairDesign.Run(p, R).SelectMany(c => c.Flights).Where(f => f.F.Form == Vk.Core.Analysis.StairForm.Monolit))
+        {
+            var f = fd.F; var s = Assert.Single(solids[f.Id].Parts); var poly = s.Outer;
+            Assert.Equal(f.Lh, poly.Where(q => q.Y > 0).Where(q => Math.Abs(q.Y - (f.N - 1) * f.R) < 1).Max(q => q.X), 1);   // shkelësi i fundit mbaron te pushimi
+            var path = fd.Bars[0].Path;
+            for (int i = 1; i < path.Count; i++)
+                for (int k = 0; k <= 20; k++)
+                {
+                    var q = path[i - 1] + (path[i] - path[i - 1]) * (k / 20.0);
+                    if (q.X < 50 || q.X > f.Lh - 50 || (!f.Lower.Landing && q.Y < 30)) continue;   // poshtë zeros: brenda pllakës ku nis krahu
+                    Assert.True(Geo.Inside(poly, q) && Geo.DistToPoly(poly, q) > 15, $"{demo} {f.Id}: shufra jashtë betonit te s = {q.X:0}, z = {q.Y:0}"); n++;
+                }
+        }
+        Assert.True(n > 0);
     }
 
     [Fact]

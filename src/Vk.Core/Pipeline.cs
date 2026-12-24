@@ -48,6 +48,16 @@ public static class Pipeline
         foreach (var g in StairDesign.Unsupported(p, r).GroupBy(x => x.Flight.Mark))
             res.Add($"{Warn}shkalla {g.Key}: {(g.Count() == 1 ? "pushimi" : "pushimet")} në {string.Join(", ", g.OrderBy(x => x.Landing.Z).Select(x => Num.Level(x.Landing.Z)).Distinct())} pa tra ose mur te skaji i largët. " +
                     $"Armimi e supozon traun {Num.Cm(StairPlate.SupposedB)}×{Num.Cm(StairPlate.SupposedH)} (në plan me vijë të ndërprerë): konfirmoje ose modeloje.");
+        // krahët që nuk kalojnë: trashësia e nevojshme, një rresht për çdo shkallë
+        foreach (var g in StairDesign.Run(p, r).SelectMany(c => c.Flights.Where(f => f.Fail).Select(f => (Case: c, Flight: f))).GroupBy(x => x.Case.Mark))
+        {
+            var ts = g.Select(x => x.Flight.F.T).Distinct().OrderBy(t => t).Select(Num.Cm);
+            double need = g.Max(x => x.Flight.TNeed); int n = g.Sum(x => x.Case.Same);
+            res.Add($"{Warn}shkalla {g.Key}: {(n == 1 ? "1 krah nuk kalon" : n + " krahë nuk kalojnë")} me t = {string.Join(" / ", ts)} cm " +
+                    $"(l deri {g.Max(x => x.Flight.L) / 1000:0.00} m; {string.Join(", ", g.SelectMany(x => x.Flight.Why.Split(", ")).Distinct())}). " +
+                    (need > 0 && g.All(x => x.Flight.TNeed > 0) ? $"Duhen t = {Num.Cm(need)} cm: rrite pllakën te modeli ose shto një mbështetje."
+                        : "Trashësia vetëm nuk mjafton: shto një mbështetje ose ndrysho skemën."));
+        }
         return res;
     }
 

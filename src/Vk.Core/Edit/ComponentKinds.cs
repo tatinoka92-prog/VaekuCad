@@ -528,7 +528,7 @@ public static partial class Components
     public static (List<Bar3D> Bars, List<(Solid S, bool Here)> Solids) Model3D(VkProject p, Urim r, ComponentItem it, string elementId, int maxBars = 40000)
     {
         r = r.For(p.Info);
-        var bars = new List<Bar3D>();
+        var bars = new List<Bar3D>(); var around = new List<Solid>();
         var ids = it.Ids.Count > 0 ? it.Ids : new HashSet<string> { it.ElementId };
         if (it.Kind is Columns or Walls or Cores or BasementWalls)
         {
@@ -570,7 +570,14 @@ public static partial class Components
                     }
             }
         }
+        else if (RebarEditor.Parse(it.Ref) is { } rf && Bars3D.Of(p, r, rf.Kind, elementId, rf.Level) is { } dz)
+        {
+            // themelet, pilotat, gropa, shkallët, rampa, pishina, travetat: shufrat nga projektimi i fletës
+            bars = dz.Bars.Count > maxBars ? dz.Bars.Take(maxBars).ToList() : dz.Bars; ids = dz.Ids; around = dz.Around;
+            if (!ids.Contains(elementId)) elementId = ids.First();
+        }
         var solids = Solids.Of(p, r).Where(s => ids.Contains(s.E.Id)).SelectMany(s => s.Solid3D.Select(x => (x, s.E.Id == elementId))).ToList();
+        solids.AddRange(around.Select(x => (x, false)));
         return (bars, solids);
     }
 

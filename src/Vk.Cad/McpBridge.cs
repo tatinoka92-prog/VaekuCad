@@ -253,7 +253,7 @@ public static class McpBridge
             if (++n > 200 || sb.Length > 60000) { sb.AppendLine("… (më shumë: përdor category/where)"); break; }
             sb.AppendLine($"[{c.Verdict}] {c.CatName} {c.Mark} {c.Where} {c.Level} {c.Section}: {c.Provided} → {c.Need}");
             foreach (var l in c.Lines.Where(l => details || !l.Ok))
-                sb.AppendLine($"    {(l.Ok ? "✓" : "✗")} {l.Name}: {l.Value} (kufiri {l.Limit}, {l.Ref}){(l.Ok || l.Fix.Length == 0 ? "" : " → " + l.Fix)}");
+                sb.AppendLine($"    {(l.Ok ? "✓" : "✗")} {l.Full}{(l.Ok || l.Fix.Length == 0 ? "" : " → " + l.Fix)}");
         }
         if (Session.Folder is not null)
         {
@@ -585,7 +585,7 @@ public static class McpBridge
         foreach (var c in hit)
         {
             sb.AppendLine($"[{c.Verdict}] {c.Where} {c.Level}: {c.Provided} → {c.Need}");
-            foreach (var l in c.Lines.Where(l => !l.Ok)) sb.AppendLine($"    ✗ {l.Name}: {l.Value} (kufiri {l.Limit}, {l.Ref})");
+            foreach (var l in c.Lines.Where(l => !l.Ok)) sb.AppendLine($"    ✗ {l.Full}");
         }
         sb.AppendLine("U ruajt në vk_manual.json. Thirr draw_columns për t'i rivizatuar fletët.");
         return McpProtocol.Text(sb + TakeLog());
@@ -614,7 +614,7 @@ public static class McpBridge
         foreach (var f in v.Fields)
             sb.AppendLine($"  {f.Key} = {(f.Value.Length > 0 ? f.Value : "—")}{(f.Manual ? "  (me dorë; pluginu: " + f.Auto + ")" : "")}" +
                           (f.Options.Count > 0 && f.Kind == Vk.Core.Edit.FieldKind.Choice ? "  [" + string.Join(" | ", f.Options) + "]" : ""));
-        foreach (var c in v.Checks.Where(c => !c.Ok)) sb.AppendLine($"  ✗ {c.Name}: {c.Value} ({c.Limit}, {c.Ref}) → {c.Fix}");
+        foreach (var c in v.Checks.Where(c => !c.Ok)) sb.AppendLine($"  ✗ {c.Full} → {c.Fix}");
         foreach (var n in v.Notes) sb.AppendLine("  ! " + n);
         foreach (var dbar in v.Drawn) sb.AppendLine("  ✎ " + dbar);
         sb.AppendLine(apply ? "U ruajt dhe u rivizatua." : "Vetëm provë: thirr me apply=true për ta ruajtur.");

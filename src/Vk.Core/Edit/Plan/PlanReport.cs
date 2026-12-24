@@ -12,7 +12,7 @@ public static class PlanReport
         var now = s.Live.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
         static string Q(string v) => v.Contains(';') || v.Contains('"') ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
         static string N(double mm) => Num.F(Math.Round(mm / 10, 1), "0.#");
-        static string Size(Element? e) => e is null ? "" : e.Cat is Cat.Column or Cat.Beam && e.H > 0 ? $"{N(e.B)}x{N(e.H)}" : N(e.B);
+        static string Size(Element? e) => e is null ? "" : e.Cat == Cat.Column && Section.Of(e).Kind == ShapeKind.Circle ? $"Ø{N(e.B)}" : e.Cat is Cat.Column or Cat.Beam && e.H > 0 ? $"{N(e.B)}x{N(e.H)}" : N(e.B);
         static string At(Element? e) => e is null ? "" : e.Cat is Cat.Slab or Cat.Foundation or Cat.Stair && e.Outline.Count > 0 ? $"{e.Outline.Count} kulme"
             : e.Cat == Cat.Column ? $"({N(e.P1.X)}, {N(e.P1.Y)})" : $"({N(e.P1.X)}, {N(e.P1.Y)}) - ({N(e.P2.X)}, {N(e.P2.Y)})";
         var b = new StringBuilder("Nr;Ndryshimi;Kati;Elementi (id);Seksioni para (cm);Seksioni pas (cm);Vendi para (cm);Vendi pas (cm)\r\n");

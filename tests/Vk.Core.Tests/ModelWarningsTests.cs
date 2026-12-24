@@ -33,6 +33,25 @@ public class ModelWarningsTests
         Assert.DoesNotContain(StairDesign.Unsupported(p, r), x => x.Flight.Mark == "SHK1");
     }
 
+    /// <summary>Krahu që nuk kalon thotë sa cm duhen, dhe me ato cm në model kalon vërtet (raporti, E).</summary>
+    [Fact]
+    public void A_flight_that_fails_names_the_thickness_that_passes()
+    {
+        var p = Demo.StairTypes(); var r = new Urim();
+        void Thick(double t) { foreach (var e in p.Of(Cat.Stair).Where(e => e.Mark == "SHK1")) e.B = t; }
+        Assert.DoesNotContain(StairDesign.Run(p, r).Where(c => c.Mark == "SHK1"), c => c.Fail);
+        Thick(120);
+        var bad = StairDesign.Run(p, r).Where(c => c.Mark == "SHK1").SelectMany(c => c.Flights).Where(f => f.Fail).ToList();
+        Assert.NotEmpty(bad); Assert.All(bad, f => Assert.True(f.TNeed > 120, f.Why));
+        double need = bad.Max(f => f.TNeed);
+        var one = Assert.Single(Pipeline.ModelWarnings(p, r), x => x.Contains("shkalla SHK1:") && x.Contains("nuk kalo"));
+        Assert.Contains($"Duhen t = {need / 10:0} cm", one); Assert.Contains("me t = 12 cm", one);
+        Assert.Contains(bad[0].Warnings, w => w.Contains("nuk kalon me t = 12 cm") && w.Contains($"duhen t = {bad[0].TNeed / 10:0} cm"));
+        Thick(need - 10); Assert.Contains(StairDesign.Run(p, r).Where(c => c.Mark == "SHK1"), c => c.Fail);
+        Thick(need); Assert.DoesNotContain(StairDesign.Run(p, r).Where(c => c.Mark == "SHK1"), c => c.Fail);
+        Assert.DoesNotContain(Pipeline.ModelWarnings(p, r), x => x.Contains("shkalla SHK1:") && x.Contains("nuk kalo"));
+    }
+
     [Fact]
     public void Plan_draws_the_supposed_landing_beam_dashed_and_says_so_in_the_notes()
     {
@@ -42,5 +61,16 @@ public class ModelWarningsTests
         Assert.Contains(s.Content.Items.OfType<PLine>(), l => l.Layer == Layers.PlanBeamEdge && l.Closed);
         var all = s.Build(p.Info).Items.OfType<Text>().Select(t => t.S).ToList();
         Assert.Contains(all, t => t.Contains("KUJDES: trau i pushimit"));
+    }
+
+    /// <summary>Kontrollet që e kanë kufirin brenda tekstit nuk lënë "()" bosh në panel, në AutoCAD ose te Claude.</summary>
+    [Fact]
+    public void A_check_without_a_limit_prints_no_empty_brackets()
+    {
+        var a = new Vk.Core.Checks.CheckLine("Këndi i shtyllës", "EC2 6.5.4", "43° ≥ 40°", "", true);
+        Assert.Equal("43° ≥ 40°", a.Text); Assert.Equal("Këndi i shtyllës: 43° ≥ 40° (EC2 6.5.4)", a.Full);
+        var b = new Vk.Core.Checks.CheckLine("As poshtë", "", "1539", "≥ 1270", true);
+        Assert.Equal("As poshtë: 1539  (≥ 1270)", b.Line); Assert.Equal("As poshtë: 1539 (kufiri ≥ 1270)", b.Full);
+        Assert.Equal("Drejtimi u: As = 80 ≥ 72", new Vk.Core.Checks.CheckLine("Drejtimi u: As = 80 ≥ 72", "", "", "", true).Full);
     }
 }

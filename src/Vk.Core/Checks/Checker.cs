@@ -7,7 +7,22 @@ namespace Vk.Core.Checks;
 public enum Status { Ok, Fail, NoRebar }
 
 /// <summary>Një kontroll: çfarë është vendosur, kufiri, referenca e normës dhe si ndreqet.</summary>
-public sealed record CheckLine(string Name, string Ref, string Value, string Limit, bool Ok, string Fix = "");
+public sealed record CheckLine(string Name, string Ref, string Value, string Limit, bool Ok, string Fix = "")
+{
+    /// <summary>"1539 mm²/m  (≥ 1270 mm²/m)"; pa kllapa bosh kur kontrolli e ka kufirin brenda tekstit.</summary>
+    public string Text => Limit.Length > 0 ? $"{Value}  ({Limit})".Trim() : Value;
+    /// <summary>Emri me vlerën: "As poshtë u: 1539 mm²/m  (≥ 1270 mm²/m)".</summary>
+    public string Line => Text.Length > 0 ? $"{Name}: {Text}" : Name;
+    /// <summary>E njëjta me referencën e rregullit: "(kufiri ≥ 40°, EC2 6.5.4)".</summary>
+    public string Full
+    {
+        get
+        {
+            string q = string.Join(", ", new[] { Limit.Length > 0 ? "kufiri " + Limit : "", Ref }.Where(x => x.Length > 0));
+            return (Value.Length > 0 ? $"{Name}: {Value}" : Name) + (q.Length > 0 ? $" ({q})" : "");
+        }
+    }
+}
 
 /// <summary>Rezultati i kontrollit për një element (kolona: për kat).</summary>
 public sealed class ElementCheck
@@ -1970,7 +1985,7 @@ public static class Checker
                 sb.AppendLine($"[{e.Verdict}] {e.Mark} {e.Where} {e.Level} {e.Section}  {e.Provided}  ({e.Origin})");
                 sb.AppendLine($"    → {e.Need}");
                 foreach (var l in e.Lines.Where(l => !l.Ok))
-                    sb.AppendLine($"    ✗ {l.Name}: {l.Value} (kufiri {l.Limit}) – {l.Ref}");
+                    sb.AppendLine($"    ✗ {l.Full}");
             }
         }
         return sb.ToString();

@@ -303,10 +303,13 @@ Step 'plani: soleta me traveta dhe tullë' {
   if ((Ndryshime) -le $n) { throw "ndryshimet nuk u shtuan · $s · $t" }; "$s → $(PTxt '^soletë h=') · $(PTxt '^Hapi i travetave')"
 }
 Step 'plani: shënimet, zvarritja e një etikete' {
+  # Esc në fund edhe kur hapi dështon: mënyra "Shënimet" e hapur do të prishte hapat pasues
+  try {
   [void](Click '^Shënimet$' 'Button' 5 (Pln)); Start-Sleep 1; Kerko 'B/5'; [void](Harta); $c = Px 2150 550; $ok = $false
   foreach ($d in (40, -40), (45, -30), (40, 40), (-60, 40), (30, -50), (60, -60), (0, -50), (-50, -40)) { $q = ($c[0] + $d[0]), ($c[1] + $d[1]); [Inp]::Click($q[0], $q[1]); Start-Sleep -Milliseconds 400; if (@(Els '^Shënimi i zgjedhur$' 'Text' (Pln)).Count) { $ok = $true; break } }
   if (-not $ok) { throw 'asnjë shënim nën maus' }; [Inp]::Drag($q[0], $q[1], $q[0] + 60, $q[1] - 40); Settle 60; NoBox; $z = @(Els ' mm$' 'Text' (Pln))[0]
-  [void](Click '^A\+$' 'Button' 5 (Pln)); Settle 60; "zhvendosja $($z.Name)"; Keys '{ESC}'; Keys '{ESC}'; Start-Sleep 1
+  [void](Click '^A\+$' 'Button' 5 (Pln)); Settle 60; "zhvendosja $($z.Name)"
+  } finally { Keys '{ESC}'; Keys '{ESC}'; Start-Sleep 1 }
 }
 Step 'plani: fleta dhe 3D' {
   [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; Shot 'plani_fleta'; [void](Click '^3D$' 'Button' 5 (Pln)); Settle 90; NoBox; $t = Stat; $b = (ById 'gjendja').Current.BoundingRectangle; $w = (Pln).Current.BoundingRectangle; $x = [int]($w.X + $w.Width / 2); $y = [int]($w.Y + $w.Height / 2)
@@ -395,4 +398,12 @@ Step 'ekrani 1366x768 (laptop)' {
   [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; Shot 'laptop_armimi'; CloseWin (Arm); NoBox; $r
 }
 }
-Step 'mbyllja e programit' { CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; "kodi $($script:p.ExitCode)" }
+Step 'mbyllja e programit' {
+  CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(10000)
+  if (-not $script:p.HasExited) {
+    # gjendja për diagnozë: a përgjigjet programi, cilat dritare janë hapur, a e mbyll një kërkesë e dytë
+    $script:p.Refresh(); $d = "përgjigjet: $($script:p.Responding) · dritaret: $((Tops | ForEach-Object { $_.Current.Name }) -join ' | ')"; Shot 'mbyllja_1'
+    CloseWin (Win '^Vaeku Studio$'); [void]$script:p.WaitForExit(20000); throw "programi nuk u mbyll me kërkesën e parë ($d) · me të dytën: $(if ($script:p.HasExited) { 'po' } else { 'jo' })"
+  }
+  "kodi $($script:p.ExitCode)"
+}

@@ -122,7 +122,11 @@ function Settle([int]$sec = 60) {
 function Win([string]$rx, [int]$sec = 20) { Until { foreach ($w in (Tops)) { if ($w.Current.Name -match $rx) { return $w }; foreach ($c in @($w.FindAll($TS::Children, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $CT::Window))))) { if ($c.Current.Name -match $rx) { return $c } } } } $sec "dritarja '$rx'" }
 function Front($w) { [void][Inp]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle); Start-Sleep -Milliseconds 300 }
 function CloseWin($w) { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Start-Sleep -Milliseconds 500 }
-function ById([string]$id, $root = $null) { if (-not $root) { $root = Pln }; $e = $root.FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id))); if (-not $e) { throw "nuk gjendet '$id'" }; $e }
+# ndërsa dritarja është e zënë, UIA kthen ndonjëherë pemën e paplotë: provohet deri në 10 s
+function ById([string]$id, $root = $null) {
+  $c = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id); $end = (Get-Date).AddSeconds(10)
+  while ($true) { $r = if ($root) { $root } else { Pln }; $e = $r.FindFirst($TS::Descendants, $c); if ($e) { return $e }; if ((Get-Date) -gt $end) { throw "nuk gjendet '$id'" }; Start-Sleep -Milliseconds 400 }
+}
 
 function Step([string]$name, [scriptblock]$do) {
   $script:n++; $sw = [Diagnostics.Stopwatch]::StartNew()

@@ -40,6 +40,21 @@ public class SheetClashTests
                     yield return $"'{t[i].S}' mbi '{t[j].S}' te ({t[i].B.Center.X:0}, {t[i].B.Center.Y:0})";
     }
 
+    /// <summary>Soleta e plotë e kthyer në traveta te dritarja e planit: zinxhirët e travetave nuk bien mbi etiketat.</summary>
+    [Theory, InlineData(SlabKind.JoistCross), InlineData(SlabKind.JoistOne)]
+    public void A_slab_changed_to_joists_keeps_the_texts_apart(SlabKind kind)
+    {
+        var p = Demo.Plans(); var r = new Urim();
+        foreach (var g in p.Elements.Where(e => e.Cat == Cat.Slab && PlanSheet.KindOf(e) == SlabKind.Solid).GroupBy(e => Math.Round(e.Outline[0].Z)).ToList())
+        {
+            var e = g.OrderByDescending(x => Math.Abs(Geo.Area(x.Outline.Select(q => q.XY).ToList()))).First();
+            Assert.True(PlanEdit.Apply(p, new PlanOp { Kind = PlanKinds.Slab, Ids = { e.Id }, Type = SlabTypes.TypeOf(kind, 300), B = 300 }).Ok);
+        }
+        Pipeline.Detail(p, r, new());
+        var bad = SheetKinds.Plans.Build(p, r, SheetOptions.Auto, new()).SelectMany(s => Clashes(s.Content).Select(c => $"{s.Code}: {c}")).ToList();
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
     [Fact]
     public void Narrow_dimensions_next_to_each_other_do_not_share_the_same_place()
     {

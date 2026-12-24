@@ -290,7 +290,8 @@ public sealed class EditorView : UserControl
                 var (num, dia) = SplitBars(f.Value);
                 var tb = Box(num, 60);
                 var cb = Combo(f.Options, dia, 70, true);
-                tb.TextChanged += (_, _) => Changed();
+                // kush shkruan numrin te një fushë bosh merr Ø-në e parë të listës
+                tb.TextChanged += (_, _) => { if (tb.Text.Trim().Length > 0 && cb.Text.Trim().Length == 0) cb.SelectedItem = f.Options.FirstOrDefault(); Changed(); };
                 Hook(cb);
                 panel.Children.Add(tb); panel.Children.Add(cb);
                 _readers[f.Key] = () => tb.Text.Trim().Length == 0 ? "" : $"{tb.Text.Trim()}{Dia(cb.Text)}";
@@ -305,7 +306,8 @@ public sealed class EditorView : UserControl
                 Hook(cb); tb.TextChanged += (_, _) => Changed();
                 panel.Children.Add(cb); panel.Children.Add(new TextBlock { Text = " / ", VerticalAlignment = VerticalAlignment.Center }); panel.Children.Add(tb);
                 panel.Children.Add(new TextBlock { Text = " cm", VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.Gray });
-                _readers[f.Key] = () => cb.Text.Trim().Length == 0 ? "" : $"{Dia(cb.Text)}/{tb.Text.Trim()}";
+                // pa Ø ose pa hap ende nuk është zgjedhje: vlen automatiku
+                _readers[f.Key] = () => cb.Text.Trim().Length == 0 || tb.Text.Trim().Length == 0 ? "" : $"{Dia(cb.Text)}/{tb.Text.Trim()}";
                 return panel;
             }
             case FieldKind.Stirrups:
@@ -319,7 +321,7 @@ public sealed class EditorView : UserControl
                 panel.Children.Add(cb);
                 panel.Children.Add(new TextBlock { Text = " kr ", VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.Gray }); panel.Children.Add(a);
                 panel.Children.Add(new TextBlock { Text = " mes ", VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.Gray }); panel.Children.Add(b);
-                _readers[f.Key] = () => cb.Text.Trim().Length == 0 ? "" : $"{Dia(cb.Text)}/{a.Text.Trim()}" + (b.Text.Trim().Length > 0 ? "/" + b.Text.Trim() : "");
+                _readers[f.Key] = () => cb.Text.Trim().Length == 0 || a.Text.Trim().Length == 0 ? "" : $"{Dia(cb.Text)}/{a.Text.Trim()}" + (b.Text.Trim().Length > 0 ? "/" + b.Text.Trim() : "");
                 return panel;
             }
             default:
@@ -343,7 +345,8 @@ public sealed class EditorView : UserControl
         var cb = new ComboBox { Width = w, IsEditable = editable, Margin = new Thickness(0, 0, 2, 0) };
         foreach (var o in options) cb.Items.Add(o);
         if (value.Length > 0 && !options.Contains(value) && editable) cb.Text = value;
-        else cb.SelectedItem = value.Length > 0 ? value : options.FirstOrDefault();
+        else if (value.Length > 0) cb.SelectedItem = value;
+        else if (!editable) cb.SelectedItem = options.FirstOrDefault();   // fusha e lirë pa vlerë rri bosh: automatiku nuk ka hekur aty
         if (editable && value.Length > 0) cb.Text = value;
         return cb;
     }
@@ -388,8 +391,8 @@ public sealed class EditorView : UserControl
             DockPanel.SetDock(mark, Dock.Left);
             row.Children.Add(mark);
             var txt = new TextBlock { TextWrapping = TextWrapping.Wrap, ToolTip = c.Ref };
-            txt.Inlines.Add(new System.Windows.Documents.Run(c.Name + ": ") { FontWeight = c.Ok ? FontWeights.Normal : FontWeights.SemiBold });
-            txt.Inlines.Add(new System.Windows.Documents.Run($"{c.Value}  ({c.Limit})"));
+            txt.Inlines.Add(new System.Windows.Documents.Run(c.Text.Length > 0 ? c.Name + ": " : c.Name) { FontWeight = c.Ok ? FontWeights.Normal : FontWeights.SemiBold });
+            if (c.Text.Length > 0) txt.Inlines.Add(new System.Windows.Documents.Run(c.Text));
             if (!c.Ok && c.Fix.Length > 0) txt.Inlines.Add(new System.Windows.Documents.Run("  →  " + c.Fix) { Foreground = new SolidColorBrush(Color.FromRgb(190, 30, 30)) });
             row.Children.Add(txt);
             _checks.Children.Add(row);

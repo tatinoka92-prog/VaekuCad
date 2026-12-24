@@ -765,7 +765,7 @@ public sealed class Commands
         foreach (var c in hit)
         {
             Ed.WriteMessage($"\n  [{c.Verdict}] {c.Where} {c.Level}: {c.Provided} → {c.Need}");
-            foreach (var l in c.Lines.Where(l => !l.Ok)) Ed.WriteMessage($"\n        ✗ {l.Name}: {l.Value} (kufiri {l.Limit}, {l.Ref})");
+            foreach (var l in c.Lines.Where(l => !l.Ok)) Ed.WriteMessage($"\n        ✗ {l.Full}");
         }
         Ed.WriteMessage(hit.Count == 0 ? $"\nAsnjë kolonë nuk u gjet për '{target}'. Përdor markën nga fleta (K1) ose aksin (B/3).\n"
                                        : "\nHekuri u ruajt në vk_manual.json. Rigjenero fletët me VKKOLONA.\n");

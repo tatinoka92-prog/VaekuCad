@@ -912,7 +912,7 @@ public sealed class ComponentWindow : Window
         {
             string q = _search.Text.Trim().Replace("x", "×").Replace("X", "×");
             int nc = _items.Sum(i => i.Copies);
-            _leftHead.Text = K.Title.ToUpperInvariant() + " · " + (_kind == Components.Foundations ? $"{_items.Count} elemente" : _kind == Components.Slabs || nc == _items.Count ? $"{_items.Count} {(_items.Count == 1 ? K.One : K.Many)}" : $"{_items.Count} tipe, {nc} {K.Many}");
+            _leftHead.Text = K.Title.ToUpperInvariant() + " · " + (_kind == Components.Foundations ? $"{_items.Count} {(_items.Count == 1 ? "element" : "elemente")}" : _kind == Components.Slabs || nc == _items.Count ? $"{_items.Count} {(_items.Count == 1 ? K.One : K.Many)}" : $"{_items.Count} tipe, {nc} {K.Many}");
             _list.Items.Clear();
             string? lastGroup = null;
             foreach (var it in _items)

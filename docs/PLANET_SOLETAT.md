@@ -41,7 +41,7 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   - rombi "S20 / h=20" në qendrën e panelit (pika më larg faqeve);
   - shigjetat tregojnë drejtimin e punës;
   - drita ndërmjet faqeve matet në të dy drejtimet.
-- **Traveta (ST h=30):** brinjë 12.5 cm çdo 62.5 cm dhe blloqe 50x50 me vijë të ndërprerë, me zinxhirët e blloqeve. Panelet pa soletë, të mbyllura nga trarë ose mure, bëhen traveta të kryqëzuara (`planEmptyPanelsJoist`).
+- **Traveta (ST h=30):** brinjë 12.5 cm çdo 62.5 cm dhe blloqe 50x50 me vijë të ndërprerë, me zinxhirët e blloqeve. Hapi përsëritet në gjithë rreshtin, prandaj kuota që do të binte mbi një etiketë nuk shkruhet; në panelin e ngushtë mbetet vetëm një zinxhir. Panelet pa soletë, të mbyllura nga trarë ose mure, bëhen traveta të kryqëzuara (`planEmptyPanelsJoist`).
 - **Soletat në kuotë tjetër:** ballkonet −0.15, panelet e ulura, soleta jashtë −0.15. Kanë ngjyrën `PlanSlabOther` dhe kuotën nën romb ("+3.25"; te plani TIP: "−0.15 nga kati").
 - **Shkallët:**
   - ngjitjet si vija tërthore dhe vija e ecjes me shigjetë;

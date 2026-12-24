@@ -736,6 +736,7 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
   - Me të gjitha, rivizatohen të gjitha fletët. Me disa, vizatohen vetëm fletët e tyre, në vendin e zakonshëm në model space, dhe të tjerat nuk preken.
   - Një mur i kafazit vizaton gjithë kafazin.
   - Nga rreshti i komandës: `VKKOLONACAD` → Po/Jo → "K1,K3" (Enter = të gjitha).
+- **3D.** Betoni dhe hekuri i elementit te çdo skedë: kolonat, trarët, muret dhe kafazi me shufrat e vendosura në model; soletat, radieri, themelet, shiritat, kokat, pilotat, gropa, shkallët, rampa, pishina dhe travetat me shufrat e projektimit, secila në kuotën dhe shtresën e saj. Pesha e hekurit në 3D përputhet me tabelën e fletës (test automatik); mbivendosjet e copave mbi 12 m vizatohen si shufër e vazhduar. Shkalla në 3D dhe IFC ka n ngritës dhe n − 1 shkelës, me faqen e poshtme dhe gjunjët si te prerjet K-SH.
 - **Shpejtësia.** Çdo llogaritje (armimi i panelit, fleta, 3D, ruajtja) bëhet në sfond mbi një kopje të projektit; shfaqet vetëm rezultati i fundit dhe dritarja nuk ngrin. Ruajtja riarmon dhe rikontrollon vetëm kolonën (ose tipin) e ndryshuar. Fleta vizatohet si figurë dhe lëviz pa u rivizatuar.
 - Claude e hap me `open_window`, lëviz blloqet me `move_block` (dhe i fshin me `delete=true`) dhe vizaton vetëm disa elemente me `draw_columns` / `draw_walls` `marks="K1,K3"`. Dritarja e hapur rifreskohet vetë pas `set_sheet`, `move_block` dhe `VKIMPORT`.
 

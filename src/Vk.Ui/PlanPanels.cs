@@ -371,7 +371,7 @@ public sealed partial class PlanWindow
         {
             var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = l.Ref };
             var ic = Ui.T(l.Ok ? "✓" : "✗", 12, true, l.Ok ? Ui.Green : Ui.Red); ic.Width = 18; DockPanel.SetDock(ic, Dock.Left); g.Children.Add(ic);
-            var v = new TextBlock { Text = l.Limit.Length > 0 ? $"{l.Value}  ({l.Limit})" : l.Value, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 190, TextAlignment = TextAlignment.Right, Foreground = Ui.B(l.Ok ? Ui.Ink : Ui.Red) }; DockPanel.SetDock(v, Dock.Right); g.Children.Add(v);
+            var v = new TextBlock { Text = l.Text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 190, TextAlignment = TextAlignment.Right, Foreground = Ui.B(l.Ok ? Ui.Ink : Ui.Red) }; DockPanel.SetDock(v, Dock.Right); g.Children.Add(v);
             g.Children.Add(new TextBlock { Text = l.Name, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 6, 0) });
             c.Children.Add(g);
         }

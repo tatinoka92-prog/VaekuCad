@@ -1085,6 +1085,10 @@ public static class PlanSheet
             }
             var panels = PanelAreas(fl, obstacles, marks: true).Select(x => x.P).ToList();
             var nth = new Dictionary<string, int>();
+            // trarët e shkurtër kanë pak vende për etiketën: te katet me traveta shkruhen para zinxhirëve, që i lënë vendin
+            var named = new HashSet<BeamEl>();
+            if (On(PlanNotes.Beam) && panels.Any(x => x.Rect is not null && IsJoist(x.S.Kind)))
+                foreach (var b in fl.Beams.Where(b => b.Ln * k < TextMetrics.Width(b.Label + " " + b.Size, 1.6 * Z(PlanNotes.Beam)) + 3)) { named.Add(b); BeamLabel(b); }
             foreach (var pn in panels)
             {
                 var s = pn.S;
@@ -1213,7 +1217,8 @@ public static class PlanSheet
                     Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center);
                 }
             }
-            foreach (var b in fl.Beams.Where(_ => On(PlanNotes.Beam)))
+            foreach (var b in fl.Beams) if (On(PlanNotes.Beam) && !named.Contains(b)) BeamLabel(b);
+            void BeamLabel(BeamEl b)
             {
                 var u = b.U; double rot = Math.Atan2(u.Y, u.X);
                 if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; u = u * -1; }
@@ -1222,7 +1227,7 @@ public static class PlanSheet
                 string t = b.Label + " " + b.Size;
                 double h = 1.6 * Z(PlanNotes.Beam), tw = TextMetrics.Width(t, h);
                 if (b.Ln * k < tw + 3) { t = b.Label; tw = TextMetrics.Width(t, h); }
-                if (b.Ln * k < tw + 2) continue;
+                if (b.Ln * k < tw + 2) return;
                 double off = b.W / 2 * k + 0.7;
                 var centre = M(Geo.BoundsOf(fl.Slabs.SelectMany(x => x.Outer).DefaultIfEmpty(b.Mid)).Center);
                 int first = (centre - mid).Dot(n) >= 0 ? 1 : -1;
@@ -1947,27 +1952,36 @@ public static class PlanSheet
         // zinxhirët: rreshti nën qendër dhe kolona djathtas qendrës (larg rombit)
         if (!dims) return;
         var c = clear.Center;
+        // tekstet e vizatuara deri tani (etiketat e trarëve, kolonave, kuotat) brenda ose pranë panelit
+        List<Box> Texts()
+        {
+            var near = new Box(clear.MinX * k, clear.MinY * k, clear.MaxX * k, clear.MaxY * k).Inflate(4);
+            return d.Items.OfType<Text>().Select(t => { var b = Box.Empty; t.Extend(ref b); return b; }).Concat(d.Items.OfType<Dim>().Select(q => q.TextBox)).Where(b => b.Overlaps(near)).ToList();
+        }
         double Hidden(Box b) => occupied.Sum(o => Math.Max(0, Math.Min(o.MaxX, b.MaxX) - Math.Max(o.MinX, b.MinX)) * Math.Max(0, Math.Min(o.MaxY, b.MaxY) - Math.Max(o.MinY, b.MinY)));
-        int rowI = Enumerable.Range(0, by.Count).OrderBy(i => Math.Round(Hidden(new Box(clear.MinX * k - 3, (by[i].A + by[i].B) / 2 * k - 3.5, clear.MaxX * k + 3, (by[i].A + by[i].B) / 2 * k + 2.5)), 1))
+        int rowI = Enumerable.Range(0, by.Count).OrderBy(i => Math.Round(Hidden(new Box(clear.MinX * k - 3, (by[i].A + by[i].B) / 2 * k - 5, clear.MaxX * k + 3, (by[i].A + by[i].B) / 2 * k + 2.5)), 1))
                                 .ThenBy(i => Math.Abs((by[i].A + by[i].B) / 2 - (c.Y - 9 * sc))).First();
-        if (!one || !alongY)
+        // paneli me një rresht të vetëm blloqesh: vetëm zinxhiri i drejtimit tjetër, dy zinxhirë do të kryqëzoheshin në të njëjtin vend
+        bool noX = !one && bx.Count == 1 && by.Count > 1, noY = !one && by.Count == 1;
+        if ((!one || !alongY) && !noX)
         {
             var rowY = by[rowI];
             double y = (rowY.A + rowY.B) / 2 * k;
             int n0 = d.Items.Count;
-            JoistChains(d, bx, clear.MinX, clear.MaxX, y, sc, true, null, th);
+            JoistChains(d, bx, clear.MinX, clear.MaxX, y, sc, true, null, th, Texts());
             tag?.Invoke(n0, "x");
             occupied.Add(new Box(clear.MinX * k, y - 5, clear.MaxX * k, y + 2.5));
             occupied.AddRange(d.Items.Skip(n0).OfType<Dim>().Where(q => q.Lift > 0).Select(q => q.TextBox));
         }
-        if (!one || alongY)
+        if ((!one || alongY) && !noY)
         {
-            var colX = bx.OrderBy(q => Math.Round(Hidden(new Box((q.A + q.B) / 2 * k - 2.5, clear.MinY * k - 3, (q.A + q.B) / 2 * k + 0.5, clear.MaxY * k + 3)), 1)).ThenBy(q => Math.Abs((q.A + q.B) / 2 - (c.X + 12 * sc))).First();
+            var colX = bx.OrderBy(q => Math.Round(Hidden(new Box((q.A + q.B) / 2 * k - 2.5, clear.MinY * k - 3, (q.A + q.B) / 2 * k + 5, clear.MaxY * k + 3)), 1)).ThenBy(q => Math.Abs((q.A + q.B) / 2 - (c.X + 12 * sc))).First();
             double x = (colX.A + colX.B) / 2 * k;
             // kolona e zinxhirëve kalon rreshtin e zinxhirëve horizontalë pa kuota (si te Objekti D)
-            double? skip = !one || !alongY ? (by[rowI].A + by[rowI].B) / 2 : null;
+            double? skip = (!one || !alongY) && !noX ? (by[rowI].A + by[rowI].B) / 2 : null;
+            if (skip is { } sk && by.All(q => q.A < sk + 5.5 * sc && q.B > sk - 5.5 * sc)) return;   // panel i ngushtë: kryqëzimi do të linte vetëm skajet
             int n0 = d.Items.Count;
-            JoistChains(d, by, clear.MinY, clear.MaxY, x, sc, false, skip, th);
+            JoistChains(d, by, clear.MinY, clear.MaxY, x, sc, false, skip, th, Texts());
             tag?.Invoke(n0, "y");
             occupied.Add(new Box(x - 2.5, clear.MinY * k, x + 5, clear.MaxY * k));
             occupied.AddRange(d.Items.Skip(n0).OfType<Dim>().Where(q => q.Lift > 0).Select(q => q.TextBox));
@@ -2027,7 +2041,7 @@ public static class PlanSheet
     internal static bool JoistAlongY(SlabEl s, Box clear) => s.Joist?.Dir switch { "x" => false, "y" => true, _ => clear.W >= clear.H };
 
     /// <summary>Dy zinxhirë: blloqet me brezat e plotë (përmes rreshtit) dhe brinjët (3 mm më tej), si Objekti D.</summary>
-    static void JoistChains(Drawing d, List<(double A, double B)> blocks, double f0, double f1, double at, int sc, bool horiz, double? skip, double th = 1.8)
+    static void JoistChains(Drawing d, List<(double A, double B)> blocks, double f0, double f1, double at, int sc, bool horiz, double? skip, double th = 1.8, List<Box>? texts = null)
     {
         bool Skip(double a, double b) => skip is { } q && a < q + 5.5 * sc && b > q - 5.5 * sc;
         double k = 1.0 / sc;
@@ -2038,7 +2052,17 @@ public static class PlanSheet
             string val = Num.Cm5(b - a);
             double l = (b - a) * k, tw = TextMetrics.Width(val, th);
             // brezi i ngushtë te trau: teksti një rresht më lart, mbi vendin e vet (paneli fqinj ka brezin e tij pranë)
-            d.Add(new Dim(Pt(a, off), Pt(b, off), 0, sc, Layers.Dim, val) { Lift = l < tw + 0.6 && edge ? th + 0.7 : 0, TextH = th });
+            var dm = new Dim(Pt(a, off), Pt(b, off), 0, sc, Layers.Dim, val) { Lift = l < tw + 0.6 && edge ? th + 0.7 : 0, TextH = th };
+            // hapi përsëritet në gjithë rreshtin: kuota që do të binte mbi një etiketë nuk shkruhet
+            bool Busy(Dim q) { var tb = q.TextBox; return texts is not null && texts.Any(o => Math.Min(o.MaxX, tb.MaxX) - Math.Max(o.MinX, tb.MinX) > 0.3 && Math.Min(o.MaxY, tb.MaxY) - Math.Max(o.MinY, tb.MinY) > 0.3); }
+            if (Busy(dm))
+            {
+                if (!edge) return;
+                // brezi te trau shkruhet gjithmonë: një rresht më lart kur vendi i vet është i zënë
+                var up = new Dim(dm.A, dm.B, 0, sc, Layers.Dim, val) { Lift = th + 0.7, TextH = th };
+                if (!Busy(up)) dm = up;
+            }
+            d.Add(dm);
         }
         D(f0, blocks[0].A, 0, true);
         foreach (var (a, b) in blocks) if (!Skip(a, b)) D(a, b, 0);

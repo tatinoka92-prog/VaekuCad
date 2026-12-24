@@ -180,6 +180,7 @@ public static class Solids
         var res = new List<ElSolid>();
         var plates = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3).ToList();
         var ramps = plates.Any(RampDesign.IsRamp) ? RampDesign.Shapes(p, r) : new List<RampCase>();
+        var flights = p.Elements.Any(e => e.Cat == Cat.Stair && e.Outline.Count >= 3) ? StairDesign.Flights(p, r).GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First()) : new();
         foreach (var e in p.Elements)
         {
             var s = new ElSolid { E = e };
@@ -188,7 +189,7 @@ public static class Solids
                 case Cat.Column: Column(s, e); break;
                 case Cat.Beam: Beam(s, e); break;
                 case Cat.Wall: Wall(s, e); break;
-                case Cat.Stair: if (e.Outline.Count >= 3) Stair(s, e); break;
+                case Cat.Stair: if (e.Outline.Count >= 3) Stair(s, e, flights.GetValueOrDefault(e.Id)); break;
                 case Cat.Slab or Cat.Foundation:
                     if (PileDesign.IsPile(e)) s.Parts.Add(new Solid
                     { O = new P3(e.P1.X, e.P1.Y, Math.Min(e.P1.Z, e.P2.Z)), Outer = Geo.CirclePts(new P2(0, 0), e.B / 2, 24), Round = (new P2(0, 0), e.B / 2), Depth = Math.Abs(e.P2.Z - e.P1.Z) });
@@ -370,38 +371,61 @@ public static class Solids
         return q.All(x => Math.Abs(Solid.Dot(x - q[0], n)) < 20) ? n : null;
     }
 
-    static void Stair(ElSolid s, Element e)
+    /// <summary>
+    /// Shkalla: n ngritës dhe n − 1 shkelës – shkelësi i fundit është pllaka ku arrin krahu. Profili është ai i prerjeve K-SH:
+    /// faqja poshtë me t pingul me pjerrësinë, e prerë te fundi i pllakës së poshtme dhe me pykën nën pllakën e sipërme.
+    /// </summary>
+    static void Stair(ElSolid s, Element e, StairFlight? f)
     {
         double t = e.B > 0 ? e.B : 180;
         var a = e.P1.Z <= e.P2.Z ? e.P1 : e.P2; var b = e.P1.Z <= e.P2.Z ? e.P2 : e.P1;
         var o = Ccw(e.Outline.Select(q => q.XY).ToList());
         if (!StairForms.IsFlight(e)) { double z = Math.Max(a.Z, b.Z); s.Parts.Add(Solid.Up(o, z - t, z)); return; }
-        double rise = b.Z - a.Z; int n = Math.Max(1, e.Steps > 0 ? e.Steps : (int)Math.Round(rise / 170)); double hr = rise / n;
         if (StairForms.Curved(e))
         {
             // krahu i lakuar: çdo shkelje një copë, nga skaji i brendshëm te i jashtmi
+            double rise = b.Z - a.Z; int n = Math.Max(2, e.Steps > 1 ? e.Steps : (int)Math.Round(rise / 175)), m = n - 1; double hr = rise / n;
             var path = e.Path!.ToList(); if (path[0].Z > path[^1].Z) path.Reverse();
-            double w = Geo.Area(o) / Math.Max(1, PathLen(path));
-            P2 Pt(double q) { double f = Math.Clamp(q, 0, 1) * (path.Count - 1); int i = Math.Min(path.Count - 2, (int)f); return path[i].XY + (path[i + 1].XY - path[i].XY) * (f - i); }
-            for (int i = 0; i < n; i++)
+            double l = Math.Max(1, PathLen(path)), w = Geo.Area(o) / l, tv = t * Math.Sqrt(1 + Math.Pow(hr * m / l, 2));
+            P2 Pt(double q) { double x = Math.Clamp(q, 0, 1) * (path.Count - 1); int i = Math.Min(path.Count - 2, (int)x); return path[i].XY + (path[i + 1].XY - path[i].XY) * (x - i); }
+            for (int i = 0; i < m; i++)
             {
-                double q0 = (double)i / n, q1 = (double)(i + 1) / n; var c0 = Pt(q0); var c1 = Pt(q1);
-                var t0 = (Pt(q0 + 0.5 / n) - Pt(q0 - 0.5 / n)).Unit.Perp * (w / 2); var t1 = (Pt(q1 + 0.5 / n) - Pt(q1 - 0.5 / n)).Unit.Perp * (w / 2);
-                double z = a.Z + (i + 1) * hr;
-                s.Parts.Add(Solid.Up(Ccw(new() { c0 - t0, c1 - t1, c1 + t1, c0 + t0 }), z - hr - t, z));
+                double q0 = (double)i / m, q1 = (double)(i + 1) / m; var c0 = Pt(q0); var c1 = Pt(q1);
+                var t0 = (Pt(q0 + 0.5 / m) - Pt(q0 - 0.5 / m)).Unit.Perp * (w / 2); var t1 = (Pt(q1 + 0.5 / m) - Pt(q1 - 0.5 / m)).Unit.Perp * (w / 2);
+                s.Parts.Add(Solid.Up(Ccw(new() { c0 - t0, c1 - t1, c1 + t1, c0 + t0 }), a.Z + Math.Max((i + 0.5) * hr - tv, -t), a.Z + (i + 1) * hr));
             }
             return;
         }
-        var u = (b - a).XY.Unit; var nn = u.Perp;
-        var us = o.Select(q => q.Dot(u)).ToList(); var vs = o.Select(q => q.Dot(nn)).ToList();
-        double u0 = us.Min(), run = us.Max() - u0, v0 = vs.Min(), wd = vs.Max() - v0; if (run < 1 || wd < 1) return;
-        double g = run / n, cos = run / Math.Sqrt(run * run + rise * rise), tv = t / cos;
-        // profili: dhëmbët sipër, pllaka me trashësi t pingul me pjerrësinë poshtë
-        var pts = new List<P2> { new(0, 0) };
-        for (int i = 0; i < n; i++) { pts.Add(new P2(i * g, (i + 1) * hr)); pts.Add(new P2((i + 1) * g, (i + 1) * hr)); }
-        pts.Add(new P2(run, rise - tv)); pts.Add(new P2(0, -tv));
-        var or = u * u0 + nn * v0;
-        s.Parts.Add(new Solid { O = new P3(or.X, or.Y, a.Z), U = new P3(u.X, u.Y, 0), V = new P3(0, 0, 1), Outer = Ccw(Geo.Clean(pts)), D = new P3(nn.X, nn.Y, 0), Depth = wd });
+        if (f is null || f.N < 2 || f.G < 1 || f.W1 - f.W0 < 1) return;
+        var nn = f.Dir.Perp; var or = f.From + nn * f.W0;
+        foreach (var pts in Profiles(f))
+            s.Parts.Add(new Solid { O = new P3(or.X, or.Y, f.Z0), U = new P3(f.Dir.X, f.Dir.Y, 0), V = new P3(0, 0, 1), Outer = Ccw(Geo.Clean(pts)), D = new P3(nn.X, nn.Y, 0), Depth = f.W1 - f.W0 });
+    }
+
+    /// <summary>Profilet e krahut të drejtë në prerjen gjatësore: s nga ngritja e parë, z nga nisja (si te K-SH).</summary>
+    static IEnumerable<List<P2>> Profiles(StairFlight f)
+    {
+        int n = f.N; double g = f.G, hr = f.R, t = f.T, lh = f.Lh, zu = f.Z1 - f.Z0, sl = f.Slope, tv = f.Tv, zl = zu - f.Upper.T;
+        if (f.Form == StairForm.Konsol)
+        {
+            for (int i = 0; i < n - 1; i++) { double z = (i + 1) * hr; yield return new() { new(i * g, z - t), new((i + 1) * g, z - t), new((i + 1) * g, z), new(i * g, z) }; }
+            yield break;
+        }
+        var top = new List<P2> { new(0, 0) };
+        for (int i = 0; i < n - 1; i++) { top.Add(new P2(i * g, (i + 1) * hr)); top.Add(new P2((i + 1) * g, (i + 1) * hr)); }
+        if (f.Form == StairForm.Sharre && t < g - 20)
+        {
+            // pllaka e palosur: faqja poshtë = profili i shkallëve i zhvendosur (+t, −t)
+            top.Add(new P2(lh, zl)); top.Add(new P2(lh + t, zl)); top.Add(new P2(lh + t, (n - 1) * hr - t));
+            for (int i = n - 2; i >= 0; i--) { top.Add(new P2(i * g + t, (i + 1) * hr - t)); top.Add(new P2(i * g + t, i * hr - t)); }
+            top.Add(new P2(0, -t));
+            yield return top; yield break;
+        }
+        double s1 = (zl + tv) / sl;
+        if (s1 > lh + 1) { top.Add(new P2(lh, zl)); top.Add(new P2(s1, zl)); } else top.Add(new P2(lh, sl * lh - tv));
+        double z0 = !f.Lower.Landing && (f.Lower.Ground || f.Lower.T > 1.5 * t) ? 0 : -f.Lower.T, s0 = (tv + z0) / sl;
+        if (s0 > 1) { top.Add(new P2(s0, z0)); top.Add(new P2(0, z0)); } else top.Add(new P2(0, -tv));
+        yield return top;
     }
 
     /// <summary>Soletat me traveta: pllaka e shtresës dhe brinjët në çdo panel, me brezin e plotë te trarët (jo pllakë e plotë h).</summary>

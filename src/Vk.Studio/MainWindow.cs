@@ -78,6 +78,7 @@ sealed class MainWindow : Window
         Closing += (_, e) =>
         {
             // dritaret e armimit pyesin vetë për ndryshimet e paruajtura; pastaj mbyllet edhe ballina
+            VkLog.Write("MBYLLJA", null, _closing || !Shell.AnyOpen ? "programi mbyllet" : "pas dritareve të hapura");
             if (_closing || !Shell.AnyOpen) return;
             e.Cancel = true;
             Shell.CloseThen(() => { _closing = true; Close(); });
