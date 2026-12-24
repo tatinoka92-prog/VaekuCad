@@ -54,6 +54,8 @@ sealed class PlanCanvas : FrameworkElement
         _render.Tick += (_, _) => { _render.Stop(); RenderNow(); };
         SizeChanged += (_, _) => { if (!_fitted) Fit(); else RequestRender(); };
         System.Windows.Automation.AutomationProperties.SetAutomationId(this, "plani");
+        Loaded += (_, _) => { SheetPainter.ThinChanged -= RenderNow; SheetPainter.ThinChanged += RenderNow; RequestRender(); };
+        Unloaded += (_, _) => SheetPainter.ThinChanged -= RenderNow;
     }
 
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);

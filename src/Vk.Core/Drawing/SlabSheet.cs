@@ -144,9 +144,8 @@ public static class SlabSheet
             int nr = 0;
             foreach (var s in sets)
             {
-                if (!s.Var && byKey.TryGetValue(s.Key, out int n)) { s.Nr = n; continue; }
-                s.Nr = ++nr;
-                if (!s.Var) byKey[s.Key] = nr;
+                if (byKey.TryGetValue(s.Key, out int n)) { s.Nr = n; continue; }
+                byKey[s.Key] = s.Nr = ++nr;
             }
         }
         // kalorësit e radierit: numri pas pozicioneve të shtresës së sipërme (i mbajnë ato)
@@ -938,7 +937,7 @@ public static class SlabSheet
                  : "Rrjeta e poshtme dhe e sipërme shtrihen nga tra në tra; te skajet e lira dhe te hapjet shufrat mbyllen me këmbë (formë U). " +
                    "Rrjeta e sipërme kthehet poshtë te trarët anësorë dhe kalon mbi trarët e brendshëm me mbivendosje.",
             "Mbivendosja e shufrave (EC2 8.7): " + string.Join(", ", dias.Select(dd => $"Ø{dd:0} = {Num.Cm(Num.Up(r.Lap(dd), 50))} cm")) +
-            ". Shufrat mbi 12 m priten; bashkimet e rreshtave fqinjë zhvendosen 1.3·l0.",
+            ". Rreshtat mbi 12 m kanë shufra të plota 12 m; pritet vetëm shufra e parë ose e fundit dhe bashkimet e rreshtave fqinjë zhvendosen ≥ 1.3·l0.",
         };
         if (!raft)
         {

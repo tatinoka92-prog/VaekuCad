@@ -11,6 +11,8 @@ public sealed class VkSettings
 {
     public string? MidasEnv { get; set; }
     public string? MidasRaw { get; set; }
+    /// <summary>Trashësitë e vërteta të vijave edhe në ekran; false = vija të holla gjatë punës.</summary>
+    public bool LineWeights { get; set; }
 
     static string FilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VAEKU", "vk_cad.json");

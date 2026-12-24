@@ -81,6 +81,22 @@ public sealed class SheetOptions
         if (m.Count == 0) Moves.Remove(Moves.Keys.First(x0 => x0.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)));
     }
 
+    /// <summary>Gjendja e blloqeve të një flete (zhvendosjet dhe të fshirat), për "kthe mbrapsht" (Ctrl+Z).</summary>
+    public sealed record Edits(string SheetKey, Dictionary<string, double[]>? Moves, List<string>? Hidden);
+
+    /// <summary>Kopja e gjendjes së tanishme të fletës.</summary>
+    public Edits Snapshot(string sheetKey) => new(sheetKey,
+        MovesFor(sheetKey) is { } m ? m.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.OrdinalIgnoreCase) : null,
+        HiddenFor(sheetKey) is { } h ? new List<string>(h) : null);
+
+    /// <summary>Kthen gjendjen e ruajtur me <see cref="Snapshot"/>.</summary>
+    public void Restore(Edits e)
+    {
+        ClearMoves(e.SheetKey);
+        if (e.Moves is { Count: > 0 }) Moves[e.SheetKey] = e.Moves.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
+        if (e.Hidden is { Count: > 0 }) Hidden[e.SheetKey] = new List<string>(e.Hidden);
+    }
+
     /// <summary>Kthen blloqet e fletës në vendet e pluginit (edhe ato të fshira); false kur nuk kishte ndryshime.</summary>
     public bool ClearMoves(string sheetKey)
     {

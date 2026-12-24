@@ -93,7 +93,7 @@ public sealed class ComponentWindow : Window
     readonly Button _design = Ui.Flat("Design → AutoCAD", primary: !Host.Standalone);
     readonly MenuItem _layouts = new() { Header = "Krijo edhe layout për çdo fletë", IsCheckable = true };
 
-    static string Hint => Host.Standalone ? "Klik në fletë → zgjidhet në panel · blloqet i tërheq me maus" : "Klik në fletë → zgjidhet në panel · AutoCAD nuk preket deri te \"Design\"";
+    static string Hint => Host.Standalone ? "Klik në fletë → zgjidhet në panel · blloqet i tërheq me maus · Ctrl+klik ose dritare me maus = disa bashkë" : "Klik në fletë → zgjidhet në panel · AutoCAD nuk preket deri te \"Design\"";
 
     /// <summary>
     /// Hap (ose sjell përpara) dritaren në skedën e llojit; <paramref name="mark"/> (marka, grupi ose aksi) ose
@@ -265,6 +265,7 @@ public sealed class ComponentWindow : Window
             return b;
         }
         zoom.Children.Add(_busy);
+        zoom.Children.Add(ThinToggle());
         zoom.Children.Add(Z("−", () => { if (_seg == "3D") _view3d.Zoom(1 / 1.25); else _sheetView.ZoomBy(1 / 1.25); }));
         zoom.Children.Add(Z("Gjithë fleta", () => Segment("Fleta")));
         zoom.Children.Add(Z("+", () => { if (_seg == "3D") _view3d.Zoom(1.25); else _sheetView.ZoomBy(1.25); }));
@@ -295,6 +296,7 @@ public sealed class ComponentWindow : Window
             one.Children.Add(l); one.Children.Add(cb); opt.Children.Add(one);
         }
         O("Vlen për", _applies);
+        opt.Children.Add(AlignBar());
         foreach (var cb in _scales.Select(x => x.Box).Prepend(_fmt))
         {
             cb.IsEditable = true; cb.IsReadOnly = true;   // kutia tregon tekstin e shkurtër, lista përshkrimet
@@ -312,10 +314,12 @@ public sealed class ComponentWindow : Window
         warn.Children.Add(_resetMoves);
         Put(warn, 3);
 
-        _sheetView.BlockMoved += (k, dx, dy) => Guard("LËVIZ", () => Moved(k, dx, dy));
+        _sheetView.BlocksMoved += m => Guard("LËVIZ", () => Moved(m));
         _sheetView.BlockClicked += (_, rf) => Guard("ELEMENTI", () => PanelFor(rf));
-        _sheetView.BlockDeleted += k => Guard("FSHIJ", () => Deleted(k));
-        _sheetView.HoverChanged += k => _status.Text = k is null ? Hint : $"Blloku: {SheetOptions.BlockName(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Delete e fshin nga fleta.";
+        _sheetView.BlocksDeleted += k => Guard("FSHIJ", () => Deleted(k));
+        _sheetView.UndoAsked += () => Guard("MBRAPSHT", UndoSheet);
+        _sheetView.SelectionChanged += () => Guard("ZGJEDHJA", SelectionText);
+        _sheetView.HoverChanged += k => { if (k is null) SelectionText(); else _status.Text = $"Blloku: {SheetOptions.BlockName(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Ctrl+klik e shton te grupi; Delete e fshin nga fleta."; };
         _resetMoves.Click += (_, _) => Guard("VENDET", ResetMoves);
         _sheetPick.SelectionChanged += (_, _) =>
         {
@@ -323,6 +327,58 @@ public sealed class ComponentWindow : Window
             _sheetIdx = _sheetPick.SelectedIndex; ShowSheet(false); ShowOptions();
         };
         return g;
+    }
+
+    /// <summary>Butoni "Vija të holla" (si Thin Lines te Revit): vetëm për ekranin, i njëjtë për të gjitha dritaret dhe mbahet mend.</summary>
+    internal static Button ThinToggle()
+    {
+        var b = new Button { MinWidth = 28, Height = 26, Margin = new Thickness(2, 0, 10, 0), Cursor = Cursors.Hand, Padding = new Thickness(8, 0, 8, 0), Content = "Vija të holla" };
+        b.ToolTip = "Gjatë punës çdo vijë del e hollë. Trashësitë e vërteta dalin në PDF dhe në printim; te DWG/DXF rrinë te shtresat.\nKlik: shfaq trashësitë edhe në ekran.";
+        System.Windows.Automation.AutomationProperties.SetAutomationId(b, "vijat_e_holla");
+        void Look()
+        {
+            bool on = SheetPainter.Thin;
+            b.Background = on ? Ui.B(Color.FromRgb(21, 101, 192)) : Brushes.White; b.Foreground = on ? Brushes.White : Ui.B(Ui.Ink); b.BorderBrush = Ui.B(on ? Color.FromRgb(21, 101, 192) : Ui.Line);
+        }
+        Look();
+        b.Loaded += (_, _) => { SheetPainter.ThinChanged -= Look; SheetPainter.ThinChanged += Look; Look(); };
+        b.Unloaded += (_, _) => SheetPainter.ThinChanged -= Look;
+        b.Click += (_, _) => { SheetPainter.Thin = !SheetPainter.Thin; var s = VkSettings.Load(); s.LineWeights = !SheetPainter.Thin; s.Save(); };
+        return b;
+    }
+
+    /// <summary>Rreshtimi i blloqeve të zgjedhura: vertikalisht, horizontalisht ose të dyja bashkë.</summary>
+    UIElement AlignBar()
+    {
+        var one = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 1, 0, 1) };
+        one.Children.Add(Ui.T("Rreshto", 12, false, Ui.Sub, new Thickness(6, 0, 4, 0)));
+        void A(string id, string text, string tip, AlignMode mode)
+        {
+            var b = new Button { Content = text, Height = 24, Margin = new Thickness(2, 0, 2, 0), Padding = new Thickness(8, 0, 8, 0), Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Cursor = Cursors.Hand, IsEnabled = false, ToolTip = tip + "\nZgjidh dy ose më shumë blloqe: Ctrl+klik, ose tërhiq një dritare me maus në vend bosh. I pari (portokalli) mbetet në vend." };
+            ToolTipService.SetShowOnDisabled(b, true);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(b, "rreshto_" + id);
+            b.Click += (_, _) => Guard("RRESHTO", () => { _aligning = text; try { if (!_sheetView.Align(mode)) _status.Text = $"{_sheetView.Selected.Count} blloqe: janë tashmë të rreshtuara."; } finally { _aligning = null; } _sheetView.Focus(); });
+            _aligns.Add(b); one.Children.Add(b);
+        }
+        A("v", "↕ Vertikalisht", "Blloqet njëri mbi tjetrin, në të njëjtën vijë vertikale (prerjet sipas mesit të betonit, tabelat sipas skajit të majtë).", AlignMode.Column);
+        A("h", "↔ Horizontalisht", "Blloqet njëri pranë tjetrit, në të njëjtën vijë horizontale (prerjet sipas mesit të betonit, tabelat sipas skajit të sipërm).", AlignMode.Row);
+        A("vh", "↕↔ Të dyja", "Rreshta dhe kolona njëkohësisht: çdo rresht në një vijë horizontale dhe çdo kolonë në një vijë vertikale.", AlignMode.Both);
+        return one;
+    }
+    readonly List<Button> _aligns = new();
+    string? _aligning;
+
+    /// <summary>Teksti poshtë për zgjedhjen e tanishme dhe butonat e rreshtimit.</summary>
+    void SelectionText()
+    {
+        var l = _sheetView.Selected;
+        foreach (var b in _aligns) b.IsEnabled = l.Count > 1;
+        _status.Text = l.Count switch
+        {
+            0 => Hint,
+            1 => $"Zgjedhur: {SheetOptions.BlockName(l[0])} – Ctrl+klik shton blloqe të tjera; shigjetat e lëvizin 1 mm (Shift = 5 mm).",
+            _ => $"Zgjedhur {l.Count} blloqe: {string.Join(", ", l.Take(4).Select(SheetOptions.BlockName))}{(l.Count > 4 ? " …" : "")} – tërhiqi bashkë, rreshtoji me butonat sipër, Delete i fshin.",
+        };
     }
 
     void Segs()
@@ -662,7 +718,8 @@ public sealed class ComponentWindow : Window
         var opt = CloneOpt();
         _right.IsEnabled = false;
         _model3d = null;
-        Post(Lvl.Open, "duke hapur panelin…", () => { var snap = new Snap(); WOpen(snap, it, reference, opt); return snap; });
+        // fleta është e njëjta: zmadhimi dhe vendi i pamjes mbeten siç i la përdoruesi
+        Post(Lvl.Open, "duke hapur panelin…", () => { var snap = new Snap { KeepView = true }; WOpen(snap, it, reference, opt); return snap; });
     }
 
     /// <summary>Kolona e tipit në një aks tjetër (çipat e akseve te lista), në të njëjtin kat.</summary>
@@ -761,6 +818,14 @@ public sealed class ComponentWindow : Window
     Sheet? Picked => _sheetIdx >= 0 && _sheetIdx < _sheets.Count ? _sheets[_sheetIdx] : null;
 
     void Apply(Snap s)
+    {
+        // klikimi mbi një prerje ndërron panelin; tastiera mbetet te fleta (shigjetat, Delete, Ctrl+Z)
+        bool onSheet = _sheetView.IsKeyboardFocused;
+        ApplyCore(s);
+        if (onSheet && !_sheetView.IsKeyboardFocused) _sheetView.Focus();
+    }
+
+    void ApplyCore(Snap s)
     {
         if (s.Has3D) { _model3d = s.Model; _view3d.Show(s.Model, s.Bounds, s.Focus); return; }
         if (s.ViewFmt is not null) { _viewFmt = s.ViewFmt; ShowOptions(); return; }
@@ -1156,34 +1221,65 @@ public sealed class ComponentWindow : Window
     }
 
     /// <summary>Blloku u tërhoq në fletë: zhvendosja ruhet dhe fleta nuk rindërtohet (pamja është zhvendosur tashmë).</summary>
-    void Moved(string block, double dx, double dy)
+    void Moved(IReadOnlyDictionary<string, P2> moves)
     {
         var s = Picked;
-        if (s is null) return;
-        Session.SheetOpt.MoveBuilt(s, block, dx, dy);
+        if (s is null || moves.Count == 0) return;
+        Remember(s);
+        foreach (var kv in moves) Session.SheetOpt.MoveBuilt(s, kv.Key, kv.Value.X, kv.Value.Y);
         Session.SaveSheetOpt();
+        string block = moves.Keys.First();
         var m = Session.SheetOpt.MovesFor(s.Key);
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Session.SheetOpt.HasEdits(s.Key) ? Visibility.Visible : Visibility.Collapsed;
-        _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{SheetOptions.BlockName(block)}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{SheetOptions.BlockName(block)}: në vendin e pluginit.";
+        if (_aligning is { } how) _status.Text = $"{how.TrimStart('↕', '↔', ' ')}: u rreshtuan {_sheetView.Selected.Count} blloqe (Ctrl+Z i kthen).";
+        else if (moves.Count > 1) _status.Text = $"{moves.Count} blloqe: zhvendosur bashkë {moves[block].X:0.#} / {moves[block].Y:0.#} mm (Ctrl+Z i kthen).";
+        else _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{SheetOptions.BlockName(block)}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{SheetOptions.BlockName(block)}: në vendin e pluginit.";
     }
 
     /// <summary>Blloku u fshi me Delete: ruhet te vk_fletet.json dhe vlen edhe te Design; "↺" e kthen.</summary>
-    void Deleted(string block)
+    void Deleted(IReadOnlyList<string> blocks)
     {
         var s = Picked;
-        if (s is null) return;
-        Session.SheetOpt.HideBuilt(s, block);
+        if (s is null || blocks.Count == 0) return;
+        Remember(s);
+        foreach (var b in blocks) Session.SheetOpt.HideBuilt(s, b);
         Session.SaveSheetOpt();
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Visibility.Visible;
-        _status.Text = $"{SheetOptions.BlockName(block)}: u fshi nga fleta (vlen edhe te eksporti). \"↺ blloqet në vendet e pluginit\" e kthen.";
+        _status.Text = blocks.Count == 1
+            ? $"{SheetOptions.BlockName(blocks[0])}: u fshi nga fleta (vlen edhe te eksporti). Ctrl+Z ose \"↺ blloqet në vendet e pluginit\" e kthen."
+            : $"{blocks.Count} blloqe: u fshinë nga fleta (vlen edhe te eksporti). Ctrl+Z ose \"↺ blloqet në vendet e pluginit\" i kthen.";
+    }
+
+    // Ctrl+Z për blloqet e fletës: gjendja para çdo zhvendosjeje, rreshtimi ose fshirjeje
+    readonly List<SheetOptions.Edits> _undo = new();
+    VkProject? _undoOf;
+    void Remember(Sheet s)
+    {
+        if (!ReferenceEquals(_undoOf, Session.Project)) { _undo.Clear(); _undoOf = Session.Project; }
+        _undo.Add(Session.SheetOpt.Snapshot(s.Key));
+        if (_undo.Count > 100) _undo.RemoveAt(0);
+    }
+
+    void UndoSheet()
+    {
+        if (Picked is not { } s) return;
+        if (!ReferenceEquals(_undoOf, Session.Project)) _undo.Clear();
+        int i = _undo.FindLastIndex(x => x.SheetKey.Equals(s.Key, StringComparison.OrdinalIgnoreCase));
+        if (i < 0) { _status.Text = "Asnjë ndryshim i blloqeve të kësaj flete për t'u kthyer."; return; }
+        Session.SheetOpt.Restore(_undo[i]);
+        _undo.RemoveAt(i);
+        Session.SaveSheetOpt();
+        PostSheets();
+        _status.Text = "U kthye ndryshimi i fundit i blloqeve të fletës.";
     }
 
     void ResetMoves()
     {
         var s = Picked;
         if (s is null) return;
+        Remember(s);
         if (Session.SheetOpt.ClearMoves(s.Key)) Session.SaveSheetOpt();
         PostSheets();
         _status.Text = "Blloqet u kthyen në vendet e pluginit (edhe ato të fshira).";
@@ -1196,6 +1292,12 @@ public sealed class ComponentWindow : Window
         if (RebarEditor.Parse(reference) is not { } q) return;
         string rf = $"{q.Kind}:{q.Id}{(q.Level.Length > 0 ? "|" + q.Level : "")}";
         if (_session is not null && (_session.Ref == rf || _session.Id == q.Id && q.Level.Length == 0)) return;
+        // zgjedhja e një blloku nuk e ndërpret punën: me ndryshime të paruajtura paneli mbetet ku është
+        if (_dirty && _session is not null)
+        {
+            _status.Text = $"Paneli mbeti te {_view?.Title ?? _item.Mark}: ka ndryshime të paruajtura. Ruaji me Ctrl+S dhe kliko sërish prerjen.";
+            return;
+        }
         if (Col || RebarEditor.Parse(_item.Ref)?.Kind is { } mine && mine == q.Kind && (_item.Ref == rf || _item.Ids.Contains(q.Id) && q.Level.Length == 0)) { Ask(() => OpenRef(rf), null); return; }
         // një element tjetër i së njëjtës fletë (soleta S15 e katit, muri tjetër i kafazit): zgjidhet në listë, fleta mbetet ku është
         var it = _items.FirstOrDefault(i => i.Ref == rf) ?? _items.FirstOrDefault(i => RebarEditor.Parse(i.Ref)?.Kind == q.Kind && i.Ids.Contains(q.Id));

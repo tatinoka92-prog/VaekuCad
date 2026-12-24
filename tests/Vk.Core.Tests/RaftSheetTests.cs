@@ -92,6 +92,8 @@ public class RaftSheetTests
                     Assert.True(ov >= lap - 30, $"{shape} {g.Key} T={row.Key}: mbivendosja {ov:0} < {lap:0}");
                     Assert.Equal(0, l[i - 1].B.LegE); Assert.Equal(0, l[i].B.LegS);
                 }
+                // rregulli i Urimit: prerja vetëm te shufra e parë dhe e fundit, në mes shufra të plota 12 m
+                Assert.All(l.Skip(1).Take(Math.Max(0, l.Count - 2)), x => Assert.Equal(12000, x.B.Length));
                 joints.Add((row.Key, l.Skip(1).Select((x, i) => (l[i].B.E.Dot(x.W) + x.B.S.Dot(x.W)) / 2).ToList()));
             }
             // rreshtat fqinjë nuk bashkohen në të njëjtin vend (EC2 8.7.2: larg 1.3·l0): vetëm për copat e plota
@@ -99,5 +101,32 @@ public class RaftSheetTests
             for (int i = 1; i < joints.Count; i++) foreach (var a in joints[i].At) { all++; if (joints[i - 1].At.Any(b => Math.Abs(a - b) < lap)) bad++; }
             Assert.True(bad <= 0.05 * all, $"{shape} {g.Key}: {bad} nga {all} bashkime krah njëri-tjetrit");
         }
+        // firoja e rrjetave (më parë mbi 20%, sepse çdo copë dilte rreth 8–10 m)
+        var cut = Vk.Core.Schedule.Cutting.Optimize(fd.Sets.Where(s => s.Role == SlabSet.Mesh).SelectMany(s => s.Bars).GroupBy(b => b.Length).Select(g => new Vk.Core.Schedule.CutPiece("", 16, g.Key, g.Count())));
+        Assert.True(cut.Sum(c => c.WasteM) < 0.09 * cut.Sum(c => c.BoughtM), $"{shape}: firo {cut.Sum(c => c.WasteM) / cut.Sum(c => c.BoughtM):P1}");
+    }
+
+    [Fact]
+    public void A_rectangular_raft_is_cut_only_at_the_row_ends_and_the_rest_are_full_12_m_bars()
+    {
+        var fd = SlabDesign.Run(Raft(), new Urim()).Single(f => f.Raft);
+        foreach (var g in fd.Sets.Where(s => s.Role == SlabSet.Mesh).GroupBy(s => (s.Layer, s.DirX)))
+        {
+            var lengths = g.SelectMany(s => s.Bars).GroupBy(b => b.Length).ToDictionary(x => x.Key, x => x.Count());
+            // X (30 m): e shkurtra në një skaj, tjetra e plotë; Y (21.5 m): dy të plota nuk mjaftojnë, priten të dy skajet
+            Assert.Equal(g.Key.DirX ? 2 : 3, lengths.Count); Assert.Contains(12000, lengths.Keys);
+            int rows = g.SelectMany(s => s.Bars).Select(b => Math.Round(b.T)).Distinct().Count();
+            Assert.All(lengths.Where(x => x.Key != 12000), x => Assert.Equal(rows, x.Value));
+        }
+    }
+
+    [Theory, InlineData(12950), InlineData(17000), InlineData(20500), InlineData(23800), InlineData(24000), InlineData(31750), InlineData(47300), InlineData(100000)]
+    public void Row_ends_stay_within_the_market_bar_and_keep_the_joints_apart(double total)
+    {
+        double lap = 800, shift = 1050, minP = 1850;
+        var (n, a, b) = SlabDesign.RowEnds(total, lap, 12000, 12000, minP, shift);
+        Assert.InRange(a, minP, 12000); Assert.InRange(b, a + shift, 12000);
+        Assert.Equal(total, a + b + (n - 2) * 12000 - (n - 1) * lap, 3);
+        Assert.Equal(0, a % 50, 6);
     }
 }

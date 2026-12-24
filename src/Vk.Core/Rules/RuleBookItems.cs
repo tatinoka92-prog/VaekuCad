@@ -129,7 +129,7 @@ public static partial class RuleBook
         yield return new()
         {
             Id = "RH-09", Group = Bars, Title = "Shufra në treg", How = RuleHow.Checked,
-            Text = "Shufrat vijnë 12 m. Asnjë pozicion nuk del më i gjatë dhe lista e prerjes ul firon.",
+            Text = "Shufrat vijnë 12 m. Asnjë pozicion nuk del më i gjatë dhe lista e prerjes ul firon. Rrjetat e gjata (pllaka e themelit, soletat) kanë në mes shufra të plota: pritet vetëm e para dhe e fundit e çdo rreshti.",
             Fields = new[] { F.Metre("StockLength", "Shufra e tregut", 6, 18), F.Metre("MaxBarLength", "Pozicioni më i gjatë", 3, 18) },
             Shown = r => $"≤ {Num.F(r.MaxBarLength / 1000)} m",
             Bad = r => If(r.MaxBarLength > r.StockLength, "pozicioni më i gjatë se shufra e tregut"),

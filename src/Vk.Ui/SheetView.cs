@@ -16,6 +16,14 @@ namespace Vk.Ui;
 static class SheetPainter
 {
     static readonly object Lock = new();
+
+    static volatile bool _thin = !VkSettings.Load().LineWeights;
+    /// <summary>
+    /// Vijat e holla gjatë punës (si "Thin Lines" te Revit): çdo vijë 1 piksel në çdo zmadhim. Vlen vetëm për ekranin; PDF-ja, DWG-ja
+    /// dhe printimi mbajnë trashësitë e vërteta të shtresave.
+    /// </summary>
+    public static bool Thin { get => _thin; set { if (_thin == value) return; _thin = value; ThinChanged?.Invoke(); } }
+    public static event Action? ThinChanged;
     static readonly Dictionary<string, Color> Colors0 = new();
     static readonly Dictionary<(Color, double), Brush> Brushes0 = new();
 
@@ -52,7 +60,10 @@ static class SheetPainter
 
     static Point M(P2 p) => new(p.X, -p.Y);
 
-    /// <summary>Grupi i ngrirë i vizatimit; <paramref name="minW"/> = trashësia minimale e vijës (mm, sipas zmadhimit).</summary>
+    /// <summary>
+    /// Grupi i ngrirë i vizatimit; <paramref name="minW"/> = trashësia minimale e vijës (mm, sipas zmadhimit); negative = vija të holla:
+    /// të gjitha me këtë trashësi (<see cref="SheetScene.MinW"/>).
+    /// </summary>
     public static DrawingGroup Build(IReadOnlyList<Prim> items, double minW)
     {
         var g = new DrawingGroup();
@@ -64,9 +75,10 @@ static class SheetPainter
     public static void Paint(DrawingContext dc, IReadOnlyList<Prim> items, double minW)
     {
         var pens = new Dictionary<(string, double), Pen>();
+        bool thin = minW < 0; minW = Math.Abs(minW);
         Pen PenOf(string layer, double w)
         {
-            w = Math.Max(w, minW);
+            w = thin ? minW : Math.Max(w, minW);
             if (pens.TryGetValue((layer, w), out var p)) return p;
             p = new Pen(BrushOf(ColorOf(layer)), w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
             double[] mm = Lt(layer) switch { "CENTER" => new[] { 8, 1.5, 1.5, 1.5 }, "HIDDEN" => new[] { 2.0, 1.0 }, "DASHED" => new[] { 3, 1.5 }, _ => Array.Empty<double>() };
@@ -243,16 +255,23 @@ public sealed class SheetScene
         lock (_gBlocks) foreach (var k in _gBlocks.Keys.Where(k => k.Item1.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList()) _gBlocks.Remove(k);
     }
 
-    /// <summary>Trashësia minimale e vijës për zmadhimin (px/mm): rreth 1 piksel (0.84–1.19), në hapa ×√2 që grupet të ripërdoren.</summary>
-    public static double MinW(double zoom) => Math.Clamp(Math.Pow(2, Math.Round(2 * Math.Log2(1.0 / Math.Max(zoom, 1e-3))) / 2), 1.0 / 64, 8);
+    /// <summary>
+    /// Trashësia minimale e vijës për zmadhimin (px/mm): rreth 1 piksel (0.84–1.19), në hapa ×√2 që grupet të ripërdoren. Me vijat e
+    /// holla kthehet negative: të gjitha vijat marrin këtë trashësi, dhe grupet e dy mënyrave ruhen veç e veç.
+    /// </summary>
+    public static double MinW(double zoom) => (SheetPainter.Thin ? -1 : 1) * Math.Clamp(Math.Pow(2, Math.Round(2 * Math.Log2(1.0 / Math.Max(zoom, 1e-3))) / 2), 1.0 / 64, 8);
 }
 
 /// <summary>
-/// Fleta në mes të dritares. Rrota e miut zmadhon, butoni i mesit / i djathtë (ose e majta në bosh) e lëviz fletën,
-/// klikimi dyfish e përshtat. E majta mbi një bllok e zgjedh dhe e tërheq; shigjetat e lëvizin 1 mm (Shift: 5 mm); Delete e fshin nga fleta.
+/// Fleta në mes të dritares. Rrota e miut zmadhon, butoni i mesit ose i djathtë e lëviz fletën, klikimi dyfish në bosh e përshtat.
+/// <para>
+/// E majta mbi një bllok e zgjedh; Ctrl (ose Shift) e shton ose e heq nga grupi; e majta në bosh hap dritaren e zgjedhjes si në AutoCAD
+/// (majtas → djathtas: blloqet brenda; djathtas → majtas: edhe ato që prek). Grupi tërhiqet bashkë; shigjetat e lëvizin 1 mm
+/// (Shift: 5 mm); Delete e fshin nga fleta; <see cref="Align"/> e rreshton; Ctrl+Z kthen mbrapsht.
+/// </para>
 /// <para>
 /// Shpejtësia: fleta vizatohet një herë në një figurë (bitmap) të madhësisë së ekranit; gjatë lëvizjes dhe zmadhimit
-/// zhvendoset vetëm figura, dhe rivizatohet e mprehtë kur miu ndalon. Blloku i zgjedhur vizatohet më vete, sipër.
+/// zhvendoset vetëm figura, dhe rivizatohet e mprehtë kur miu ndalon. Blloqet e zgjedhura vizatohen më vete, sipër.
 /// </para>
 /// </summary>
 public sealed class SheetView : FrameworkElement
@@ -261,34 +280,42 @@ public sealed class SheetView : FrameworkElement
     double _zoom = 1;          // px për mm
     Point _pan;                // pika (0,0) e fletës në ekran
     bool _fitted;
-    string? _selected, _hover;
-    enum DragMode { None, Pan, Block }
+    readonly List<string> _sel = new();   // sipas radhës së zgjedhjes: i pari është baza e rreshtimit
+    string? _hover;
+    enum DragMode { None, Pan, Block, Window }
     DragMode _mode;
-    Point _down, _panAtDown;
-    Vector _drag;              // zhvendosja e bllokut gjatë tërheqjes (mm letre, Y lart)
-    bool _moved;
+    Point _down, _panAtDown, _mouse;
+    Vector _drag;              // zhvendosja e blloqeve gjatë tërheqjes (mm letre, Y lart)
+    bool _moved, _add, _emptyClick;
 
     // figura e fletës
     BitmapSource? _bmp;
     double _bmpZoom;
     Point _bmpPan;             // ku ishte (0,0) e fletës brenda figurës (në DIP)
-    string? _bmpWithout;       // blloku që nuk është në figurë (vizatohet më vete)
+    HashSet<string> _bmpWithout = new();   // blloqet që nuk janë në figurë (vizatohen më vete)
     const double Margin0 = 0.15;
     readonly DispatcherTimer _render = new() { Interval = TimeSpan.FromMilliseconds(140) };
 
-    /// <summary>Blloku u zhvendos me dorë (mm letre, Y lart); skena është zhvendosur tashmë.</summary>
-    public event Action<string, double, double>? BlockMoved;
-    /// <summary>Blloku i zgjedhur u fshi me Delete; skena e ka hequr tashmë.</summary>
-    public event Action<string>? BlockDeleted;
-    /// <summary>Klikim (pa tërheqje) mbi një bllok: emri dhe shenja e elementit të tij (p.sh. "kolonë:C12@20").</summary>
+    /// <summary>Blloqet u zhvendosën (mm letre, Y lart) me tërheqje, me shigjeta ose me rreshtim; skena është zhvendosur tashmë.</summary>
+    public event Action<IReadOnlyDictionary<string, P2>>? BlocksMoved;
+    /// <summary>Blloqet e zgjedhura u fshinë me Delete; skena i ka hequr tashmë.</summary>
+    public event Action<IReadOnlyList<string>>? BlocksDeleted;
+    /// <summary>Klikim (pa tërheqje, pa Ctrl) mbi një bllok: emri dhe shenja e elementit të tij (p.sh. "kolonë:C12@20").</summary>
     public event Action<string, string?>? BlockClicked;
-    /// <summary>Blloku nën mi ose i zgjedhur (për shiritin poshtë).</summary>
+    /// <summary>Blloku nën mi (për shiritin poshtë).</summary>
     public event Action<string?>? HoverChanged;
+    /// <summary>Zgjedhja ndryshoi.</summary>
+    public event Action? SelectionChanged;
+    /// <summary>Ctrl+Z mbi fletën.</summary>
+    public event Action? UndoAsked;
     public bool AllowMove { get; set; } = true;
-    public string? Selected => _selected;
+    /// <summary>Blloqet e zgjedhura, sipas radhës.</summary>
+    public IReadOnlyList<string> Selected => _sel;
     public SheetScene? Scene => _scene;
     /// <summary>Zmadhimi aktual (px për mm).</summary>
     public double Zoom => _zoom;
+    /// <summary>Pika (0,0) e fletës në ekran (px).</summary>
+    public Point Pan => _pan;
     public string Placeholder { get; set; } = "Zgjidh një element majtas.";
 
     public SheetView()
@@ -297,9 +324,18 @@ public sealed class SheetView : FrameworkElement
         ClipToBounds = true;
         _render.Tick += (_, _) => { _render.Stop(); RenderNow(); };
         SizeChanged += (_, _) => { if (_scene is null) return; if (!_fitted) Fit(); else RequestRender(); };
+        Loaded += (_, _) => { SheetPainter.ThinChanged -= Repaint; SheetPainter.ThinChanged += Repaint; if (_fitted) RequestRender(); };
+        Unloaded += (_, _) => SheetPainter.ThinChanged -= Repaint;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(this, "fleta");
     }
 
-    /// <summary>Shfaq fletën; <paramref name="keepView"/> mban zmadhimin kur formati nuk ndryshon.</summary>
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
+
+    void Repaint() => RenderNow();
+
+    bool IsSel(string k) => _sel.Contains(k, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Shfaq fletën; <paramref name="keepView"/> mban zmadhimin dhe vendin kur formati nuk ndryshon.</summary>
     public void Show(SheetScene? scene, bool keepView)
     {
         bool same = _scene is not null && scene is not null && Math.Abs(_scene.W - scene.W) < 0.1 && Math.Abs(_scene.H - scene.H) < 0.1;
@@ -307,8 +343,8 @@ public sealed class SheetView : FrameworkElement
         _drag = new Vector();
         _bmp = null;
         _hover = null;
-        if (scene is null) { InvalidateVisual(); return; }
-        if (_selected is not null && !scene.Boxes.ContainsKey(_selected)) _selected = null;
+        if (scene is null) { _sel.Clear(); SelectionChanged?.Invoke(); InvalidateVisual(); return; }
+        if (_sel.RemoveAll(k => !scene.Boxes.ContainsKey(k)) > 0) SelectionChanged?.Invoke();
         if (!(keepView && same) || !_fitted) Fit();
         else RenderNow();
     }
@@ -349,7 +385,7 @@ public sealed class SheetView : FrameworkElement
 
     void RequestRender() { _render.Stop(); _render.Start(); }
 
-    /// <summary>Vizaton fletën (pa bllokun e zgjedhur) në figurën e ekranit, me pak tepricë rreth e rrotull.</summary>
+    /// <summary>Vizaton fletën (pa blloqet e zgjedhura) në figurën e ekranit, me pak tepricë rreth e rrotull.</summary>
     void RenderNow()
     {
         _render.Stop();
@@ -365,7 +401,7 @@ public sealed class SheetView : FrameworkElement
             dc.DrawRectangle(Brushes.White, null, new Rect(0, -_scene.H, _scene.W, _scene.H));
             dc.DrawDrawing(_scene.Fixed(minW));
             foreach (var k in _scene.BlockKeys)
-                if (!k.Equals(_selected, StringComparison.OrdinalIgnoreCase)) dc.DrawDrawing(_scene.BlockGroup(k, minW));
+                if (!IsSel(k)) dc.DrawDrawing(_scene.BlockGroup(k, minW));
             dc.Pop();
         }
         var rtb = new RenderTargetBitmap(Math.Max(1, pw), Math.Max(1, ph), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
@@ -374,11 +410,15 @@ public sealed class SheetView : FrameworkElement
         _bmp = rtb;
         _bmpZoom = _zoom;
         _bmpPan = new Point(_pan.X + mx, _pan.Y + my);
-        _bmpWithout = _selected;
+        _bmpWithout = new HashSet<string>(_sel, StringComparer.OrdinalIgnoreCase);
+        // gjendja e pamjes për lexuesit e ekranit dhe provat automatike
+        System.Windows.Automation.AutomationProperties.SetItemStatus(this, string.Create(CultureInfo.InvariantCulture, $"zmadhimi {_zoom:0.###} vendi {_pan.X:0};{_pan.Y:0} zgjedhur {_sel.Count}"));
         InvalidateVisual();
     }
 
     P2 ToSheet(Point p) => new((p.X - _pan.X) / _zoom, -(p.Y - _pan.Y) / _zoom);
+    /// <summary>Pika e fletës (mm) në ekran (px), p.sh. për provat.</summary>
+    public Point ToScreen(P2 q) => new(_pan.X + q.X * _zoom, _pan.Y - q.Y * _zoom);
 
     string? HitBlock(Point p)
     {
@@ -394,8 +434,51 @@ public sealed class SheetView : FrameworkElement
         return best;
     }
 
+    // ================================================================= zgjedhja
+
+    /// <summary>Zgjedh blloqet (ato që nuk janë në fletë lihen jashtë).</summary>
+    public void Select(IEnumerable<string> keys)
+    {
+        var n = keys.Where(k => _scene?.Boxes.ContainsKey(k) == true).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (n.SequenceEqual(_sel, StringComparer.OrdinalIgnoreCase)) return;
+        _sel.Clear(); _sel.AddRange(n);
+        RenderNow();   // figura pa blloqet e zgjedhura, që tërheqja të jetë e lehtë
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Blloqet në dritaren e zgjedhjes (px të ekranit): brenda saj, ose me <paramref name="crossing"/> edhe ato që prek.</summary>
+    List<string> InWindow(Point a, Point b, bool crossing)
+    {
+        if (_scene is null) return new();
+        var w = Box.Empty; w.Add(ToSheet(a)); w.Add(ToSheet(b));
+        return _scene.Boxes.Where(kv => crossing ? w.Overlaps(kv.Value) : w.Contains(kv.Value.Min) && w.Contains(kv.Value.Max))
+                           .OrderByDescending(kv => Math.Round(kv.Value.MaxY / 10)).ThenBy(kv => kv.Value.MinX).Select(kv => kv.Key).ToList();
+    }
+
+    /// <summary>Rreshton blloqet e zgjedhura me të parin (<see cref="SheetAlign"/>); false kur nuk kishte çfarë të lëvizej.</summary>
+    public bool Align(AlignMode mode)
+    {
+        if (_scene is null || _sel.Count < 2) return false;
+        var mv = SheetAlign.Moves(_sel.Select(k => SheetAlign.Of(k, _scene.Block(k))).ToList(), mode, _scene.Sheet.Format.Area);
+        if (mv.Count == 0) return false;
+        Shift(mv);
+        return true;
+    }
+
+    void Shift(IReadOnlyDictionary<string, P2> mv)
+    {
+        foreach (var kv in mv) _scene!.Shift(kv.Key, new Vector(kv.Value.X, kv.Value.Y));
+        InvalidateVisual();
+        BlocksMoved?.Invoke(mv);
+    }
+
+    void Shift(P2 d) => Shift(_sel.ToDictionary(k => k, _ => d, StringComparer.OrdinalIgnoreCase));
+
+    // ================================================================= vizatimi
+
     static readonly Brush Back = Frozen(new SolidColorBrush(Color.FromRgb(214, 216, 220)));
     static readonly Brush Shadow = Frozen(new SolidColorBrush(Color.FromArgb(60, 0, 0, 0)));
+    static readonly Color SelBlue = Color.FromRgb(20, 100, 200), BaseOrange = Color.FromRgb(214, 110, 0), CrossGreen = Color.FromRgb(46, 125, 50);
     static Brush Frozen(Brush b) { b.Freeze(); return b; }
 
     protected override void OnRender(DrawingContext dc)
@@ -421,10 +504,11 @@ public sealed class SheetView : FrameworkElement
         }
         dc.PushTransform(new MatrixTransform(_zoom, 0, 0, _zoom, _pan.X, _pan.Y));
         double minW = SheetScene.MinW(_zoom);
-        // blloku i zgjedhur (që nuk është në figurë) vizatohet më vete, me zhvendosjen e tërheqjes
-        if (_bmpWithout is { } wk && s.Boxes.ContainsKey(wk))
+        // blloqet e zgjedhura (që nuk janë në figurë) vizatohen më vete, me zhvendosjen e tërheqjes
+        foreach (var wk in _bmpWithout)
         {
-            bool moving = wk == _selected && _mode == DragMode.Block;
+            if (!s.Boxes.ContainsKey(wk)) continue;
+            bool moving = _mode == DragMode.Block && IsSel(wk);
             if (moving) dc.PushTransform(new TranslateTransform(_drag.X, -_drag.Y));
             dc.DrawDrawing(s.BlockGroup(wk, minW));
             if (moving) dc.Pop();
@@ -432,15 +516,27 @@ public sealed class SheetView : FrameworkElement
         void Frame(string key, Color c, double w, bool dash)
         {
             if (!s.Boxes.TryGetValue(key, out var b)) return;
-            var off = key == _selected && _mode == DragMode.Block ? _drag : new Vector();
+            var off = _mode == DragMode.Block && IsSel(key) ? _drag : new Vector();
             var pen = new Pen(new SolidColorBrush(c), w / _zoom);
             if (dash) pen.DashStyle = DashStyles.Dash;
             dc.DrawRectangle(null, pen, new Rect(b.MinX + off.X - 1, -(b.MaxY + off.Y) - 1, b.W + 2, b.H + 2));
         }
-        if (_hover is not null && _hover != _selected) Frame(_hover, Color.FromArgb(140, 30, 110, 200), 1, true);
-        if (_selected is not null) Frame(_selected, Color.FromRgb(20, 100, 200), 2, false);
+        if (_hover is not null && !IsSel(_hover)) Frame(_hover, Color.FromArgb(140, 30, 110, 200), 1, true);
+        // te grupi, i pari (baza e rreshtimit) del portokalli
+        for (int i = _sel.Count - 1; i >= 0; i--) Frame(_sel[i], i == 0 && _sel.Count > 1 ? BaseOrange : SelBlue, 2, false);
+        var live = _mode == DragMode.Window && _moved ? InWindow(_down, _mouse, _mouse.X < _down.X) : null;
+        if (live is not null) foreach (var k in live) if (!IsSel(k)) Frame(k, SelBlue, 1.2, true);
         dc.Pop();
+        if (live is null) return;
+        bool cross = _mouse.X < _down.X;
+        var col = cross ? CrossGreen : SelBlue;
+        var wp = new Pen(new SolidColorBrush(col), 1); if (cross) wp.DashStyle = DashStyles.Dash;
+        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(26, col.R, col.G, col.B)), wp, new Rect(_down, _mouse));
     }
+
+    // ================================================================= miu dhe tastiera
+
+    static bool Adding => (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0;
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
@@ -451,29 +547,34 @@ public sealed class SheetView : FrameworkElement
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         Focus();
-        var p = e.GetPosition(this);
-        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2) { Fit(); e.Handled = true; return; }
-        _down = p; _panAtDown = _pan; _drag = new Vector(); _moved = false;
-        string? hit = e.ChangedButton == MouseButton.Left ? HitBlock(p) : null;
+        e.Handled = true;
+        if (_mode != DragMode.None) return;   // një buton tjetër gjatë tërheqjes
+        var p = _mouse = e.GetPosition(this);
+        bool left = e.ChangedButton == MouseButton.Left;
+        string? hit = left ? HitBlock(p) : null;
+        // klikimi dyfish përshtat fletën vetëm në bosh: mbi një bllok pamja nuk lëviz
+        if (left && e.ClickCount == 2 && hit is null && (_emptyClick || !AllowMove)) { Fit(); return; }
+        _down = p; _panAtDown = _pan; _drag = new Vector(); _moved = false; _add = Adding;
+        if (left) _emptyClick = hit is null;
         if (hit is not null)
         {
+            if (_add)
+            {
+                Select(IsSel(hit) ? _sel.Where(k => !k.Equals(hit, StringComparison.OrdinalIgnoreCase)).ToList() : _sel.Append(hit).ToList());
+                InvalidateVisual();
+                return;
+            }
+            if (!IsSel(hit)) Select(new[] { hit });
             _mode = DragMode.Block;
-            if (_selected != hit) { _selected = hit; RenderNow(); }   // figura pa bllokun, që tërheqja të jetë e lehtë
-            HoverChanged?.Invoke(hit);
         }
-        else
-        {
-            if (e.ChangedButton == MouseButton.Left && _selected is not null) { _selected = null; HoverChanged?.Invoke(null); RequestRender(); }
-            _mode = DragMode.Pan;
-        }
+        else _mode = left && AllowMove && _scene is not null ? DragMode.Window : DragMode.Pan;
         CaptureMouse();
         InvalidateVisual();
-        e.Handled = true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        var p = e.GetPosition(this);
+        var p = _mouse = e.GetPosition(this);
         if (_mode == DragMode.Pan)
         {
             _pan = _panAtDown + (p - _down);
@@ -481,9 +582,10 @@ public sealed class SheetView : FrameworkElement
             InvalidateVisual();
             return;
         }
+        if (_mode != DragMode.None && (p - _down).Length > 3) _moved = true;
+        if (_mode == DragMode.Window) { InvalidateVisual(); return; }
         if (_mode == DragMode.Block)
         {
-            if ((p - _down).Length > 3) _moved = true;
             if (!_moved) return;
             var d = (p - _down) / _zoom;
             // hap 0.5 mm, që blloqet të rreshtohen lehtë
@@ -496,62 +598,70 @@ public sealed class SheetView : FrameworkElement
         {
             _hover = h;
             Cursor = h is null ? Cursors.Arrow : Cursors.SizeAll;
-            HoverChanged?.Invoke(h ?? _selected);
+            HoverChanged?.Invoke(h);
             InvalidateVisual();
         }
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (IsMouseCaptured) ReleaseMouseCapture();
         var mode = _mode;
         _mode = DragMode.None;
-        if (mode == DragMode.Block && _selected is not null && _scene is not null)
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        if (mode == DragMode.Block && _sel.Count > 0 && _scene is not null)
         {
-            if (_moved && _drag.Length >= 0.5)
+            var d = _drag; _drag = new Vector();
+            if (_moved && d.Length >= 0.5) Shift(new P2(d.X, d.Y));
+            else if (!_moved && HitBlock(_down) is { } hit)
             {
-                var key = _selected; var d = _drag;
-                _scene.Shift(key, d);
-                _drag = new Vector();
-                BlockMoved?.Invoke(key, d.X, d.Y);
-            }
-            else if (!_moved)
-            {
+                Select(new[] { hit });   // klik mbi një bllok të grupit: mbetet vetëm ai
                 // shenja e elementit: ajo që përsëritet më shumë në bllok (prerja e një kati, pamja e kolonës / murit)
-                var rf = _scene.Block(_selected).Where(x => x.Ref is not null).GroupBy(x => x.Ref!).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
-                BlockClicked?.Invoke(_selected, rf);
+                var rf = _scene.Block(hit).Where(x => x.Ref is not null).GroupBy(x => x.Ref!).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                BlockClicked?.Invoke(hit, rf);
             }
+        }
+        else if (mode == DragMode.Window)
+        {
+            var p = e.GetPosition(this);
+            var got = _moved ? InWindow(_down, p, p.X < _down.X) : new List<string>();
+            Select(_add ? _sel.Concat(got).ToList() : got);
         }
         _drag = new Vector();
         InvalidateVisual();
     }
 
+    /// <summary>Kapja e miut u humb (p.sh. u hap një dritare tjetër): tërheqja anulohet.</summary>
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        if (_mode == DragMode.None) return;
+        _mode = DragMode.None; _drag = new Vector();
+        InvalidateVisual();
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (_selected is null || !AllowMove || _scene is null) return;
+        if (!AllowMove || _scene is null) return;
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        if (ctrl && e.Key == Key.Z) { UndoAsked?.Invoke(); e.Handled = true; return; }
+        if (ctrl && e.Key == Key.A) { Select(_scene.Boxes.Keys.ToList()); e.Handled = true; return; }
+        if (e.Key == Key.Escape && _mode is DragMode.Block or DragMode.Window) { _mode = DragMode.None; _drag = new Vector(); if (IsMouseCaptured) ReleaseMouseCapture(); InvalidateVisual(); e.Handled = true; return; }
+        if (_sel.Count == 0) return;
         if (e.Key is Key.Delete or Key.Back)
         {
-            var key = _selected;
-            _scene.Remove(key);
-            _selected = null; _hover = null;
+            var keys = _sel.ToList();
+            foreach (var k in keys) _scene.Remove(k);
+            _hover = null;
+            Select(Array.Empty<string>());
             HoverChanged?.Invoke(null);
-            BlockDeleted?.Invoke(key);
-            RenderNow();
-            InvalidateVisual();
+            BlocksDeleted?.Invoke(keys);
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape) { _selected = null; HoverChanged?.Invoke(null); RequestRender(); InvalidateVisual(); e.Handled = true; return; }
+        if (e.Key == Key.Escape) { Select(Array.Empty<string>()); e.Handled = true; return; }
         double s = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 5 : 1;
-        Vector? d = e.Key switch
-        {
-            Key.Left => new Vector(-s, 0), Key.Right => new Vector(s, 0), Key.Up => new Vector(0, s), Key.Down => new Vector(0, -s),
-            _ => null,
-        };
+        P2? d = e.Key switch { Key.Left => new P2(-s, 0), Key.Right => new P2(s, 0), Key.Up => new P2(0, s), Key.Down => new P2(0, -s), _ => null };
         if (d is not { } v) return;
-        _scene.Shift(_selected, v);
-        BlockMoved?.Invoke(_selected, v.X, v.Y);
-        InvalidateVisual();
+        Shift(v);
         e.Handled = true;
     }
 }

@@ -592,6 +592,7 @@ public sealed partial class PlanWindow : Window
         }
         zoom.Children.Add(_busy);
         zoom.Children.Add(Frame(_modes, new Thickness(0, 0, 10, 0)));
+        zoom.Children.Add(ComponentWindow.ThinToggle());
         zoom.Children.Add(Z("−", "Zvogëlo", () => Zoom(1 / 1.3)));
         zoom.Children.Add(Z("Gjithë plani", "Përshtat (klik dyfish me butonin e mesit)", () => { if (_seg == "3D") _v3.Fit(); else if (_seg == "Fleta") _sv.Fit(); else _cv.Fit(); }));
         zoom.Children.Add(Z("+", "Zmadho", () => Zoom(1.3)));

@@ -120,6 +120,35 @@ Step 'fleta: fshirja me Delete dhe kthimi' {
   $b = FindBlock '^Blloku: vendndodhja'; [Inp]::Click($b.X, $b.Y); Start-Sleep -Milliseconds 400; Keys '{DELETE}'; $t = Txt 'u fshi nga fleta'; Shot 'fleta_pas_fshirjes'
   [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$t"
 }
+# zmadhimi dhe vendi i fletës (ItemStatus i pamjes): "zmadhimi 3.2 vendi 10;900 zgjedhur 1"
+function FletaTani { $f = (Arm).FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'fleta'))); $f.Current.ItemStatus }
+Step 'fleta: zgjedhja e një prerjeje nuk e lëviz pamjen' {
+  $b = FindBlock '^Blloku: prerja'; [Inp]::Wheel($b.X, $b.Y, 5); Start-Sleep -Milliseconds 700; $a = FletaTani
+  $done = 0
+  foreach ($n in 1..2) {
+    $b = FindBlock '^Blloku: prerja'; [Inp]::Click($b.X, $b.Y); Settle; NoBox; $c = FletaTani
+    if (($a -replace ' zgjedhur.*', '') -ne ($c -replace ' zgjedhur.*', '')) { throw "pamja lëvizi: para '$a', pas '$c'" }
+    if ($c -notmatch 'zgjedhur 1') { throw "prerja nuk mbeti e zgjedhur: $c" }; $done++
+  }
+  Shot 'fleta_prerja_e_zgjedhur'; [void](Click '^Fleta$' 'Button' 5 (Arm)); Settle; "$done klikime · $c"
+}
+Step 'fleta: grupi me Ctrl, Align vertikalisht, Ctrl+Z' {
+  $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::Drag($p1.X, $p1.Y, $p1.X - 40, $p1.Y); Start-Sleep -Milliseconds 400; [void](Txt 'zhvendosur ')
+  $p2 = FindBlock '^Blloku: prerja 2-2'; [Inp]::Click($p2.X, $p2.Y); Settle; NoBox
+  $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::CtrlClick($p1.X, $p1.Y); Start-Sleep -Milliseconds 400; $n = Txt '^Zgjedhur 2 blloqe'; Shot 'fleta_grupi'
+  [void](Click '^↕ Vertikalisht$' 'Button' 5 (Arm)); $t = Txt 'u rreshtuan 2 blloqe'; Shot 'fleta_align_vertikalisht'
+  Keys '^z'; $u = Txt '^U kthye ndryshimi'; Settle; NoBox; "$n // $t // $u"
+}
+Step 'fleta: dritarja e zgjedhjes me maus dhe Align të dyja' {
+  $f = (Arm).FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'fleta'))).Current.BoundingRectangle
+  [Inp]::Drag([int]$f.X + 4, [int]$f.Y + 4, [int]$f.Right - 6, [int]$f.Bottom - 6); Start-Sleep -Milliseconds 500; $n = Txt '^Zgjedhur \d+ blloqe'; Shot 'fleta_dritarja_e_zgjedhjes'
+  Keys '{ESC}'; Start-Sleep -Milliseconds 300; if ((FletaTani) -notmatch 'zgjedhur 0') { throw "Esc nuk e hoqi zgjedhjen: $(FletaTani)" }
+  $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::Click($p1.X, $p1.Y); Settle; $p2 = FindBlock '^Blloku: prerja 2-2'; [Inp]::CtrlClick($p2.X, $p2.Y); Start-Sleep -Milliseconds 300; $p3 = FindBlock '^Blloku: prerja 3-3'; [Inp]::CtrlClick($p3.X, $p3.Y); Start-Sleep -Milliseconds 300
+  [void](Click '^↕↔ Të dyja$' 'Button' 5 (Arm)); $t = Txt '(u rreshtuan|janë tashmë)'; Keys '{ESC}'; [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$n // $t"
+}
+Step 'vijat e holla: ndezur, fikur, ndezur' {
+  Shot 'vijat_e_holla'; [void](Click '^Vija të holla$' 'Button' 5 (Arm)); Start-Sleep 1; Shot 'vijat_trashesia_reale'; [void](Click '^Vija të holla$' 'Button' 5 (Arm)); Start-Sleep -Milliseconds 500; NoBox
+}
 Step 'fleta: zmadhimi me rrotë, Prerjet, 3D' {
   $w = (Arm).Current.BoundingRectangle; $x = [int]($w.X + 800); $y = [int]($w.Y + 400)
   [Inp]::Wheel($x, $y, 6); Start-Sleep 1; Shot 'fleta_e_zmadhuar'

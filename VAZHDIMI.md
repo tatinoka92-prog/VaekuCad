@@ -76,7 +76,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
   - Këmbët e stafave sipas b/h: `ManualSpec.LegsB/LegsH` → `ColumnDesign.ByLegs`, vetëm çifte të mbyllura.
 - **Fleta K-K:** si Union Bank, A2, ngritja 1:50, prerjet 1:20, tabela, përmbledhja, vendndodhja.
   - Skicat e stafave janë blloqe "stafaN", një për çdo lloj stafe.
-  - Blloqet fshihen me Delete (`SheetOptions.Hidden`).
+  - Blloqet fshihen me Delete (`SheetOptions.Hidden`); zgjedhja e grupit dhe rreshtimi: `Drawing/SheetAlign.cs` + `SheetView` (`_sel`, `Align`), kthimi `SheetOptions.Snapshot/Restore`; vijat e holla `SheetPainter.Thin`.
   - Design zgjedh elementet (`Sheet.Owners`, `VKKOLONACAD` → "K1,K3").
 - **Prerja K-PR-01:** shufra 12 m, firo ≈ 0.2%.
 

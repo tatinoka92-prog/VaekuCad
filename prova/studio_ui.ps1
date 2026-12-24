@@ -45,6 +45,8 @@ public static class Inp {
     return r.ToArray(); }
   public static void Move(int x, int y) { SetCursorPos(x, y); Thread.Sleep(60); mouse_event(1, 1, 0, 0, UIntPtr.Zero); mouse_event(1, -1, 0, 0, UIntPtr.Zero); Thread.Sleep(60); }
   public static void Click(int x, int y) { Move(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
+  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  public static void CtrlClick(int x, int y) { Move(x, y); keybd_event(17, 0, 0, UIntPtr.Zero); Thread.Sleep(60); try { Click(x, y); } finally { keybd_event(17, 0, 2, UIntPtr.Zero); Thread.Sleep(60); } }
   public static void Right(int x, int y) { Move(x, y); mouse_event(8, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(50); mouse_event(16, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
   public static void Drag(int x, int y, int x2, int y2) { Move(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(100);
     for (int i = 1; i <= 12; i++) { SetCursorPos(x + (x2 - x) * i / 12, y + (y2 - y) * i / 12); Thread.Sleep(30); } mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(120); }

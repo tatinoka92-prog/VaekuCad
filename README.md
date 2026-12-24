@@ -558,6 +558,7 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
   - shtesa sipër mbi çdo kolonë (0.30·l nga faqja), shufra integriteti poshtë nëpër kolona;
   - kontrolli i shpimit për çdo kolonë: para kunjave dendësohen shtesat; kur duhen, dalin kunjat me kokë në shina (SHn)
     me tabelën "KONTROLLI I SHPIMIT".
+- **Prerja e rrjetave të gjata** (radieri dhe çdo soletë mbi 12 m): në çdo rresht shufrat e mesit janë të plota 12 m, pritet vetëm e para dhe e fundit; bashkimet e rreshtave fqinjë zhvendosen ≥ 1.3·l0 (`SlabDesign.CutRows`).
 - **Radieri** (K-TH) është soletë pa trarë e përmbysur nën presionin neto të tokës q = max(100 kN/m², ΣN/A):
   - rrjetat e njëjta poshtë e sipër, me U te skajet;
   - shtesat poshtë nën kolonat dhe nën muret, ndërmjet shufrave të rrjetës; kur janë 5 a më shumë pozicione (`raftExtraSheetMin`) dalin në fletën e tyre, bashkë me tabelën e shpimit;
@@ -718,7 +719,10 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
   - **Fleta | Pamja | Prerjet | 3D**: e gjithë fleta, zmadhim te pamja në lartësi, zmadhim te prerjet, ose kolona/muri në 3D (e majta rrotullon, rrota zmadhon, e djathta lëviz, klikimi dyfish përshtat).
   - "K-K-01 · 12 fletë K-K" dhe − / Gjithë fleta / +.
   - **FLETA DHE SHKALLA**: Fleta (Auto = më e vogla që e nxë, A3 … A0 vertikal), Pamja (Auto, 1:50, 1:75, 1:100, me fletën që del për secilën), Prerjet (Auto, 1:10, 1:20, 1:25) dhe **Vlen për** (kjo kolonë/ky tip, grupi i kafazit, ose të gjitha K-K / K-M). Ruhet në `vk_fletet.json`.
-  - Rrota zmadhon, butoni i mesit ose i djathtë lëviz fletën. E majta mbi një bllok (pamja, prerja 1-1, skica e stafës ⑥, tabela, nyja N1, arkitra …) e tërheq; shigjetat 1 mm, Shift 5 mm. **Delete** e fshin bllokun nga fleta. Zhvendosjet dhe fshirjet ruhen te `vk_fletet.json` dhe vlejnë te Design. "↺ blloqet në vendet e pluginit" i kthen të gjitha, edhe ato të fshira.
+  - Rrota zmadhon, butoni i mesit ose i djathtë lëviz fletën. E majta mbi një bllok (pamja, prerja 1-1, skica e stafës ⑥, tabela, nyja N1, arkitra …) e tërheq; shigjetat 1 mm, Shift 5 mm. **Delete** e fshin bllokun nga fleta. Zgjedhja e një prerjeje nuk e lëviz pamjen.
+  - **Zgjedhje grupi:** Ctrl + klik shton ose heq një bllok; me të majtën në vend bosh hapet dritarja e zgjedhjes (majtas → djathtas vetëm blloqet brenda saj, djathtas → majtas edhe ato që prek); Ctrl+A të gjitha, Esc asnjë. Grupi tërhiqet, zhvendoset me shigjeta dhe fshihet bashkë; Ctrl+Z e kthen hapin e fundit.
+  - **Rreshtimi (Align):** ↕ Vertikalisht, ↔ Horizontalisht, ↕↔ Të dyja. Blloku i zgjedhur i pari (korniza portokalli) nuk lëviz; prerjet rreshtohen sipas qendrës së betonit, tabelat dhe skicat sipas skajit.
+  - **Vija të holla:** në ekran të gjitha vijat janë të holla, si "Thin Lines" i Revit-it. Butoni tregon trashësitë reale; PDF-ja i ka gjithmonë reale, DWG dhe DXF i mbajnë te shtresat. Zhvendosjet dhe fshirjet ruhen te `vk_fletet.json` dhe vlejnë te Design. "↺ blloqet në vendet e pluginit" i kthen të gjitha, edhe ato të fshira.
   - Skicat e stafave janë blloqe më vete ("stafa6" …). Del vetëm një skicë për çdo lloj stafe të kolonës, te prerja e parë ku shfaqet, jo një për çdo kat.
   - Klikimi mbi një prerje e kalon panelin te kati i saj.
 - **Djathtas: paneli i kolonës.**
