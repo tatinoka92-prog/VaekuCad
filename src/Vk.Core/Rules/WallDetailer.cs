@@ -227,6 +227,8 @@ public static class WallDetailer
             zb = below?.Z1 ?? zb;
             critBot = below?.Z0 ?? s.Base.Z0;
         }
+        // mbi murin e bazamentit: zona kritike vazhdon brenda tij deri te themeli
+        if (s.OnWall) critBot = s.WallBase;
         var above = s.Storeys.Where(st => st.Z0 >= zb - 1).ToList();
         double hw = s.Top - zb, hs = above.Count > 0 ? above[0].Height : s.Base.Height;
         double lwMax = s.Storeys.Max(st => st.Length);
@@ -665,6 +667,12 @@ public static class WallDetailer
                 foot = Math.Max(Math.Min(foot, Num.Down(avail, 10)), 0);
                 if (foot < 4 * d) foot = 0;
             }
+            if (s.OnWall)
+            {
+                // mbi murin e bazamentit: skajet zbresin brenda tij deri te rrjeta e poshtme e themelit; trupi ankorohet l0
+                if (zone) dir = -f;
+                else { foot = 0; zf = Math.Max(zf, st.Z0 - Lap(d)); }
+            }
             double zt = st.Z0 + pl.Kicker + Lap(d);
             if (foot <= 0) return new Bar(WallPart.Starter, d, "drejt", new() { (u, v, zf), (u, v, zt) }, +1);
             return new Bar(WallPart.Starter, d, "L", new() { (u, v + dir * foot, zf), (u, v, zf), (u, v, zt) }, +1);
@@ -864,7 +872,7 @@ public static class WallDetailer
                     rects.Add((bars[i] - pl.De / 2.0 - dst / 2.0, bars[i + 1] + pl.De / 2.0 + dst / 2.0));
                 foreach (var (a, b) in rects)
                 {
-                    foreach (var (z0, n, sp) in HoopRuns(st))
+                    foreach (var (z0, n, sp) in HoopRuns(st).Concat(BaseRuns(L)))
                     {
                         var rect = new List<(double, double, double)> { (a, st.Off - vv, z0), (b, st.Off - vv, z0), (b, st.Off + vv, z0), (a, st.Off + vv, z0), (a, st.Off - vv, z0) };
                         double per = 2 * (Math.Abs(b - a) + 2 * vv);
@@ -875,6 +883,14 @@ public static class WallDetailer
                 }
             }
             Emit(L, items, 2);
+        }
+
+        /// <summary>Stafat e skajeve brenda murit të bazamentit (OnWall), nga themeli deri te fillimi i murit.</summary>
+        IEnumerable<(double Z0, int N, double S)> BaseRuns(WallLevel L)
+        {
+            if (L.K != 0 || !s.OnWall) yield break;
+            double a = s.WallBase + 50, b = L.St.Z0 - 50;
+            if (b > a + 1) yield return (a, (int)Math.Floor((b - a) / pl.SCrit + 1e-9) + 1, pl.SCrit);
         }
 
         /// <summary>Stafat e skajit në kat: në zonën kritike me SCrit, pastaj me SNorm.</summary>

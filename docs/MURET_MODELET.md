@@ -126,6 +126,7 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 | Faqja hyn më shumë | shufrat poshtë ndalen me ankorim lbd në soletë; ankera të rinj futen lbd në murin poshtë |
 | Maja e murit | kapëse U Ø12 të mbivendosura l0 me vertikalet, ose vertikalet kthehen 90° në soletë me krah ≥ lbd. Elementet skajore mbyllen me stafa. Rregulli i Urimit: asnjë shufër nuk mbaron në ajër. |
 | Ankerat nga radieri | L e mbështetur te rrjeta e poshtme. Krahu 20–30Ø (≥ 300 mm). Del mbi kunjë l0 (+100 mm tolerancë). DCH: në hcr shmang mbivendosjen e shufrave të skajit ose përdor bashkues. |
+| Diafragma mbi murin e bazamentit (më të gjatë) | armohet më vete nga ±0.00: shufrat dhe stafat e elementeve skajore zbresin brenda murit të bazamentit deri te rrjeta e poshtme e themelit (stafat me hapin kritik); vertikalet e trupit ankorohen l0. Muri i bazamentit armohet si mur dheu. (praktikë; EC8 s'ka rregull për zonën kritike në bazament) |
 | Muri mbi tra transferues | EC8 4.2.3.3: sistemi anësor duhet të vazhdojë pa ndërprerje. Përndryshe ndërtesa është e parregullt në lartësi dhe q ulet 20%. Trau projektohet me kapacitet. |
 
 **Pluginu (dhjetor 2026):** muri që fillon mbi tra (pa mur ose themel poshtë) e merr traun si bazë. Ankerat zbresin deri mbi hekurin poshtë të traut me këmbë drejt brendisë, brenda stafave, pa kunjë. Kontrolli i murit shton "Ankerat në traun …", ndërsa trau merr stafa të dendura nën mur dhe kontrollin e gjerësisë (shih TRARET_MODELET §12).
@@ -221,6 +222,7 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
    - **Kafaz:** emri përmban ASHENSOR/KAFAZ/LIFT/CORE, ose ≥ 3 mure të lidhura brenda 1.2–5.5 m.
    - **Bazament:** të gjitha katet nën tokë dhe dheu në njërën anë (s'ka element tjetër të bazamentit përpara faqes), ose emri PODRUM/BAZAMENT/MP.
    - Të tjerat: **mur sizmik**.
+   - Kur muri i katit poshtë është krejt nën tokë, të paktën dy herë më i gjatë dhe pa hapje poshtë murit lart, ai është **mur tjetër**: muri i bazamentit dhe diafragma mbi të armohen dhe vizatohen veç e veç.
 4. **Fletët:**
    - Kafazi: prerje në plan dhe pamje vertikale për çdo mur.
    - Bazamenti: **një fletë tip** me tabelën e të gjitha mureve të bazamentit dhe prerjen tip me izolimin.

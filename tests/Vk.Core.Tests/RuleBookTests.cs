@@ -147,7 +147,9 @@ public class RuleBookTests
         // këto dalin vetëm kur ka gabim, kur mungon hekuri, ose me forcat e MIDAS-it: kontrollohet që emri ekziston te Checker
         var rare = new[] { "RK-22 \"Hollësia\"", "RP-06 \"Brezat\"", "RB-02 \"Paralajmërime\"", "RK-27 \"Përkulja biaksiale\"", "RK-27 \"Seksioni mjafton\"", "RK-27 \"As nga MIDAS\"", "RK-02 \"Hekuri gjatësor\"", "RT-02 \"Hekuri gjatësor\"",
             // soletat dhe radierin pa hekur nga Revit-i i armon programi; "mungon" del vetëm kur soleta nuk projektohet dot
-            "RS-01 \"Rrjeta e poshtme\"", "RB-07 \"Rrjeta e poshtme\"" };
+            "RS-01 \"Rrjeta e poshtme\"", "RB-07 \"Rrjeta e poshtme\"",
+            // muret i armon programi të gjitha; "mungon" del vetëm kur muri nuk njihet
+            "RM-02 \"Rrjeta vertikale\"" };
         Assert.Empty(never.Except(rare));
     }
 

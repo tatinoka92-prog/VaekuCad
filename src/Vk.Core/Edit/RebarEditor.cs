@@ -704,29 +704,68 @@ public sealed class EditSession
         return p.Chosen.GetValueOrDefault(Kind + ":" + key) ?? new();
     }
 
-    /// <summary>Prerja në plan e murit në një kat: betoni, vertikalet në të dy faqet, stafat e skajeve dhe horizontalet.</summary>
+    /// <summary>
+    /// Prerja në plan e murit në një kat: betoni, vertikalet dhe horizontalet te vendi i tyre (muri sizmik: horizontalet jashtë;
+    /// muri i bazamentit: vertikalet jashtë), stafat e skajeve. Muri i gjatë tregohet me të dy skajet dhe mesin e ndërprerë.
+    /// </summary>
     static Drawing WallSketch(WallPlan pl, WallLevel L, int sc)
     {
         double k = 1.0 / sc, t = L.St.T;
         var d = new Drawing("prerja e murit");
         double u0 = L.Ue0, u1 = L.Ue1;
-        P2 M(double u, double v) => new((u - u0) * k, v * k);
-        var rc = new List<P2> { M(u0, -t / 2), M(u1, -t / 2), M(u1, t / 2), M(u0, t / 2) };
-        d.Add(new Hatch(rc, Layers.ConcreteFill));
-        d.Add(new PLine(rc, true, Layers.Concrete));
+        // mesi i ndërprerë: nga ca deri te cb (të dyja në mes të hapit të vertikaleve), hapësira në letër 5 mm
+        const double keep = 1500;
+        double ca = u1, cb = u1;
+        if (u1 - u0 > 2 * keep + 600 && !L.Doors.Any(o => o.U1 > u0 + keep && o.U0 < u1 - keep) && !L.Zones.Any(z => z.Max > u0 + keep && z.Min < u1 - keep))
+        {
+            var us = L.Us.Select(x => x.U).OrderBy(x => x).ToList();
+            double Mid(double u) { int n = us.FindIndex(x => x > u); return n > 0 ? (us[n - 1] + us[n]) / 2 : u; }
+            ca = Mid(u0 + keep); cb = Mid(u1 - keep);
+        }
+        bool cut = cb > ca + 1;
+        double skip = cut ? cb - ca - 5 / k : 0;
+        P2 M(double u, double v) => new((u - u0 - (cut && u >= cb - 1 ? skip : 0)) * k, v * k);
+        // muri tjetër te qoshja ose te T-ja: betoni është një (pa vijë ndarëse), krahu i tij ndërpritet pas 25 cm
+        const double stub = 250;
+        bool Side(WallEnd e, int f) => e.Other is not null && (e.Kind == EndKind.Tee || Math.Sign(e.OtherDir.Dot(pl.S.N)) == f);
+        static double Outer(WallEnd e) => e.Kind is EndKind.CornerOther or EndKind.Tee ? e.Far : e.Face;
+        double FaceAt(WallEnd e, int f) => e.Other is null ? e.Face
+            : e.Kind == EndKind.CornerOwn ? (Side(e, f) ? e.Face + e.In * e.OtherT : e.Face)
+            : Side(e, f) ? e.Face : e.Far;
+        double uo0 = Outer(L.E0), uo1 = Outer(L.E1);
+        var parts = cut ? new[] { (A: uo0, B: ca), (A: cb, B: uo1) } : new[] { (A: uo0, B: uo1) };
+        foreach (var (a, b) in parts)
+        {
+            d.Add(new Hatch(new List<P2> { M(a, -t / 2), M(b, -t / 2), M(b, t / 2), M(a, t / 2) }, Layers.ConcreteFill));
+            foreach (var f in new[] { +1, -1 })
+                d.Add(new Line(M(a <= uo0 + 1 ? FaceAt(L.E0, f) : a, f * t / 2), M(b >= uo1 - 1 ? FaceAt(L.E1, f) : b, f * t / 2), Layers.Concrete));
+            if (a <= uo0 + 1) d.Add(new Line(M(a, -t / 2), M(a, t / 2), Layers.Concrete)); else ColumnSheet.Break(d, M(a, -t / 2), M(a, t / 2));
+            if (b >= uo1 - 1) d.Add(new Line(M(b, -t / 2), M(b, t / 2), Layers.Concrete)); else ColumnSheet.Break(d, M(b, -t / 2), M(b, t / 2));
+        }
+        foreach (var e in new[] { L.E0, L.E1 })
+            foreach (var f in new[] { +1, -1 })
+            {
+                if (!Side(e, f)) continue;
+                double xa = e.Face, xb = e.Kind == EndKind.CornerOwn ? e.Face + e.In * e.OtherT : e.Far, v0 = f * t / 2, v1 = f * (t / 2 + stub);
+                d.Add(new Hatch(new List<P2> { M(xa, v0), M(xb, v0), M(xb, v1), M(xa, v1) }, Layers.ConcreteFill));
+                d.Add(new Line(M(xa, v0), M(xa, v1), Layers.Concrete)); d.Add(new Line(M(xb, v0), M(xb, v1), Layers.Concrete));
+                ColumnSheet.Break(d, M(xa, v1), M(xb, v1));
+            }
+        double lo = -t / 2 - (Side(L.E0, -1) || Side(L.E1, -1) ? stub : 0), up = t / 2 + (Side(L.E0, +1) || Side(L.E1, +1) ? stub : 0);
         foreach (var o in L.Doors)
         {
             var gap = new List<P2> { M(o.U0, -t / 2), M(o.U1, -t / 2), M(o.U1, t / 2), M(o.U0, t / 2) };
             d.Add(new Hatch(gap, Layers.PlanMask));
             d.Add(new Line(M(o.U0, -t / 2), M(o.U1, t / 2), Layers.Thin));
         }
-        double ci = pl.CoverIn > 0 ? pl.CoverIn : 30, co = pl.CoverOut > 0 ? pl.CoverOut : ci;
-        double vIn = t / 2 - ci - pl.Dh - pl.DvIn / 2.0, vOut = -(t / 2 - co - pl.Dh - pl.DvOut / 2.0);
-        // horizontalet (vija jashtë vertikaleve)
+        double ci = pl.CoverIn > 0 ? pl.CoverIn : 30, off = L.St.Off;
+        // horizontalet: jashtë vertikaleve te muri sizmik, brenda tyre te muri i bazamentit
         foreach (var (a, b, _, _) in L.Piers.Count > 0 ? L.Piers : new List<(double, double, WallEnd, WallEnd)> { (u0, u1, L.E0, L.E1) })
         {
-            d.Add(new Line(M(a + co, vIn + pl.DvIn / 2.0 + pl.Dh / 2.0), M(b - co, vIn + pl.DvIn / 2.0 + pl.Dh / 2.0), Layers.Bar));
-            d.Add(new Line(M(a + co, vOut - pl.DvOut / 2.0 - pl.Dh / 2.0), M(b - co, vOut - pl.DvOut / 2.0 - pl.Dh / 2.0), Layers.Bar));
+            double a1 = (a <= u0 + 1 ? uo0 : a) + ci, b1 = (b >= u1 - 1 ? uo1 : b) - ci;
+            foreach (var (x0, x1) in cut ? new[] { (a1, ca), (cb, b1) } : new[] { (a1, b1) })
+                foreach (var f in new[] { +1, -1 })
+                    d.Add(new Line(M(x0, pl.VHor(L.St, f) - off), M(x1, pl.VHor(L.St, f) - off), Layers.Bar));
         }
         // stafat e skajeve
         foreach (var z in L.Zones)
@@ -736,16 +775,21 @@ public sealed class EditSession
             d.Add(new PLine(hoop, true, Layers.Stirrup));
         }
         // vertikalet
-        foreach (var (u, z) in L.Us)
+        foreach (var (u, z) in L.Us.Where(x => !cut || x.U <= ca || x.U >= cb))
+            foreach (var f in new[] { +1, -1 })
+                d.Add(new Circle(M(u, pl.VVert(L.St, f, z is not null) - off), Math.Max(0.45, (z is not null ? pl.De : pl.Dv(f)) / 2.0 * k), Layers.BarDot, true));
+        double w = M(u1, 0).X;
+        d.Add(new Dim(M(u0, lo), M(u1, lo), -6, sc, Layers.Dim, cut ? Num.Cm(u1 - u0) : null));
+        d.Add(new Dim(M(uo1, -t / 2), M(uo1, t / 2), -6, sc, Layers.Dim));
+        double ty = up * k + 4, tb = lo * k - 10;
+        if (pl.Earth != 0)
         {
-            double dv = z is not null ? pl.De : pl.DvIn;
-            double rr = Math.Max(0.45, dv / 2 * k);
-            d.Add(new Circle(M(u, vIn), rr, Layers.BarDot, true));
-            d.Add(new Circle(M(u, vOut), rr, Layers.BarDot, true));
+            // muri i bazamentit: faqja nga dheu dhe faqja e brendshme mund të kenë armim të ndryshëm
+            d.Add(new Text(new P2(w / 2, pl.Earth > 0 ? ty : tb), 2.5, $"nga dheu: vertikale {pl.VText(pl.Earth)}", Layers.Text, HA.Center, pl.Earth > 0 ? VA.Bottom : VA.Top));
+            d.Add(new Text(new P2(w / 2, pl.Earth > 0 ? tb : ty), 2.5, $"brenda: vertikale {pl.VText(-pl.Earth)}", Layers.Text, HA.Center, pl.Earth > 0 ? VA.Top : VA.Bottom));
+            d.Add(new Text(new P2(w / 2, ty + 5), 2.5, $"horizontale {pl.HText} në të dy faqet", Layers.Text, HA.Center, VA.Bottom));
+            return d;
         }
-        d.Add(new Dim(M(u0, -t / 2), M(u1, -t / 2), -6, sc, Layers.Dim));
-        d.Add(new Dim(M(u1, -t / 2), M(u1, t / 2), -6, sc, Layers.Dim));
-        double ty = t / 2 * k + 4;
         d.Add(new Text(new P2(0, ty), 2.5, $"vertikale Ø{pl.DvIn}/{Num.F(pl.Sv / 10, "0.#")}, horizontale Ø{pl.Dh}/{Num.F(pl.Sh / 10, "0.#")}", Layers.Text));
         if (L.Zones.Count > 0)
             d.Add(new Text(new P2(0, ty + 4), 2.5, $"skajet {L.Zones.Sum(z => z.Bars.Count) * 2}Ø{pl.De}, stafa Ø{pl.Dst}/{Num.F(pl.SCrit / 10, "0.#")}–{Num.F(pl.SNorm / 10, "0.#")}", Layers.Text));

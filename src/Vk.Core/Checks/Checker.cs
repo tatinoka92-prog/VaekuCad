@@ -88,7 +88,17 @@ public static class Checker
         static bool AutoPit(Element e) => e.Rebar.Count == 0 && e.Outline.Count >= 3 && e.Cat is Cat.Slab or Cat.Foundation && Drawing.PlanSheet.KindOf(e) == Drawing.SlabKind.Pit;
         // muret dhe fundi i pishinës pa armim nga Revit i armon PoolDesign: një rresht "Pishina P1"
         var poolWalls = p.Elements.Any(e => PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0) ? PoolDesign.PoolWallIds(p) : new HashSet<string>();
-        if (Want(Cat.Wall)) foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0))) res.Add(Wall(p, w, r));
+        if (Want(Cat.Wall))
+        {
+            // elementet e modelit në të njëjtën vijë dhe kat janë një mur: armimi i murit ruhet te elementi i parë
+            var carrier = new Dictionary<string, Element>();
+            if (p.Of(Cat.Wall).Any(w => In(w) && w.Rebar.Count == 0 && !poolWalls.Contains(w.Id)) && p.Of(Cat.Wall).Any(w => w.Rebar.Count > 0))
+                foreach (var st in Walls.Build(p, r, pools: false).Stacks.SelectMany(s => s.Storeys))
+                    if (st.Els.FirstOrDefault(x => x.Rebar.Count > 0) is { } src)
+                        foreach (var x in st.Els.Where(x => x.Rebar.Count == 0)) carrier.TryAdd(x.Id, src);
+            foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0)))
+                res.Add(Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w));
+        }
         if (Want(Cat.Slab))
         {
             // rampat e projektuara nga pluginu (RampDesign) kontrollohen me rregullat e tyre
@@ -1408,7 +1418,7 @@ public static class Checker
 
     // =============================================================== muret
 
-    static ElementCheck Wall(VkProject p, Element e, Urim r)
+    static ElementCheck Wall(VkProject p, Element e, Urim r, Element src)
     {
         var a = e.P1.XY; var b = e.P2.XY;
         var ec = new ElementCheck
@@ -1421,16 +1431,18 @@ public static class Checker
         double t = e.B;
         double vmin = 0.002 * t * 1000, hminAbs = 0.001 * t * 1000;
         // vetëm rrjeta (vertikalet dhe horizontalet e trupit); arkitrat, kapëset, L-të dhe shufrat e hapjeve jo
-        var mesh = e.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "C" or "kapak" or "rreth" or "spirale")).ToList();
+        var mesh = src.Rebar.Where(x => x.Part.Length > 0 ? WallPart.IsMesh(x.Part) : x.Shape is not ("stafe" or "C" or "kapak" or "rreth" or "spirale")).ToList();
         // vertikalet në grupe kalojnë katet: merren të gjitha copat e murit që presin mesin e katit
-        string? tag = e.Rebar.Select(x => x.Partition).FirstOrDefault(x => x.StartsWith(WallDetailer.Tag));
-        var hz = e.Rebar.Where(x => WallPart.IsHor(x.Part)).ToList();
+        string? tag = src.Rebar.Select(x => x.Partition).FirstOrDefault(x => x.StartsWith(WallDetailer.Tag));
+        var hz = src.Rebar.Where(x => WallPart.IsHor(x.Part)).ToList();
+        List<RebarSet>? cut = null;
         if (tag is not null && hz.Count > 0)
         {
             double z0 = hz.Min(x => x.Curve.Min(q => q.Z)), z1 = hz.Max(x => x.Curve.Max(q => q.Z) + x.Dist.Z), zm = (z0 + z1) / 2;
             mesh.RemoveAll(x => WallPart.IsVertical(x.Part));
-            mesh.AddRange(p.Of(Cat.Wall).SelectMany(o => o.Rebar)
-                .Where(x => x.Partition == tag && WallPart.IsVertical(x.Part) && x.Curve.Min(q => q.Z) < zm && x.Curve.Max(q => q.Z) > zm));
+            cut = p.Of(Cat.Wall).SelectMany(o => o.Rebar)
+                .Where(x => x.Partition == tag && WallPart.IsVertical(x.Part) && x.Curve.Min(q => q.Z) < zm && x.Curve.Max(q => q.Z) > zm).ToList();
+            mesh.AddRange(cut);
         }
         var n0 = (b - a).Unit.Perp;
         var grp = Meshes(mesh.Where(x => x.Part != WallPart.HorHoop), x =>
@@ -1447,6 +1459,10 @@ public static class Checker
         foreach (var kv in Meshes(mesh.Where(x => x.Part == WallPart.HorHoop), _ => "H"))
             foreach (var k in new[] { "H+", "H-" })
                 if (!grp.TryGetValue(k, out var cur) || kv.Value.As < cur.As) grp[k] = kv.Value;
+        // muret e armuara nga programi: As dhe hapi i vërtetë i trupit nga pozitat e shufrave që presin mesin e katit
+        if (cut is { Count: > 0 })
+            foreach (var f in new[] { "+", "-" })
+                if (WebMesh(cut, a, (b - a).Unit, n0, f == "+" ? 1 : -1, src.Openings.Concat(e.Openings).Any()) is { } wm) grp["V" + f] = wm;
         if (grp.Count == 0)
         {
             ec.Lines.Add(new("Rrjeta vertikale + horizontale", "EC2 9.6.2 / 9.6.3", "mungon", $"Asv ≥ {vmin:0} mm²/m", false,
@@ -1454,7 +1470,7 @@ public static class Checker
             return ec;
         }
         ec.HasRebar = true;
-        ec.Origin = Origin(e.Rebar);
+        ec.Origin = Origin(src.Rebar);
         double asv = grp.Where(g => g.Key[0] == 'V').Sum(g => g.Value.As), ash = grp.Where(g => g.Key[0] == 'H').Sum(g => g.Value.As);
         double sv = grp.Where(g => g.Key[0] == 'V').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
         double sh = grp.Where(g => g.Key[0] == 'H').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
@@ -1551,6 +1567,39 @@ public static class Checker
     sealed record MeshInfo(double As, double S, string Text);
 
     /// <summary>Rrjetat sipas grupit (drejtimi/faqja): merret bashkësia më e dobët e çdo grupi (As/m minimal).</summary>
+    /// <summary>
+    /// Rrjeta vertikale e një faqeje nga pozitat e shufrave në prerjen e mesit të katit: As/m e trupit (shufrat jashtë elementeve
+    /// skajore me gjerësinë që u takon) dhe hapi më i madh. Boshllëku mbi 60 cm në mur me hapje është dera, jo hapi.
+    /// </summary>
+    static MeshInfo? WebMesh(IEnumerable<RebarSet> cut, P2 a, P2 u, P2 n, int face, bool openings)
+    {
+        var at = new SortedDictionary<long, (double Dia, bool Web)>();
+        foreach (var x in cut)
+            for (int k = 0; k < Math.Max(1, x.Count); k++)
+            {
+                int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(j => (x.Curve[j] - x.Curve[j - 1]).Len).First();
+                var q = (x.Curve[i] + x.Offset(k)).XY - a;
+                if ((q.Dot(n) >= 0 ? 1 : -1) != face) continue;
+                bool web = x.Part == WallPart.Vert || x.Part == WallPart.Starter && x.Group == 3;
+                long key = (long)Math.Round(q.Dot(u));
+                at[key] = at.TryGetValue(key, out var o) ? (Math.Max(o.Dia, x.Dia), o.Web && web) : (x.Dia, web);
+            }
+        var l = at.ToList();
+        if (l.Count < 2) return null;
+        if (!l.Any(x => x.Value.Web)) l = l.Select(x => KeyValuePair.Create(x.Key, (x.Value.Dia, true))).ToList();
+        double Gap(int i) { double g = l[i + 1].Key - l[i].Key; return openings && g > 600 ? 0 : g; }
+        double asSum = 0, w = 0, s = 0;
+        for (int i = 0; i < l.Count; i++)
+        {
+            if (!l[i].Value.Web) continue;
+            double g0 = i > 0 ? Gap(i - 1) : 0, g1 = i + 1 < l.Count ? Gap(i) : 0;
+            asSum += Urim.Area(l[i].Value.Dia); w += (g0 + g1) / 2; s = Math.Max(s, Math.Max(g0, g1));
+        }
+        if (w <= 0) return null;
+        double dia = l.Where(x => x.Value.Web).Max(x => x.Value.Dia);
+        return new MeshInfo(asSum * 1000 / w, s, $"Ø{dia:0}/{s / 10:0.#}");
+    }
+
     static Dictionary<string, MeshInfo> Meshes(IEnumerable<RebarSet> sets, Func<RebarSet, string> key)
     {
         var res = new Dictionary<string, MeshInfo>();

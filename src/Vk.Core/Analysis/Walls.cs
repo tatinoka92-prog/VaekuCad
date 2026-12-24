@@ -75,6 +75,15 @@ public sealed class WallStack
     public bool OnSlab => Foundation is { Cat: Cat.Slab };
     /// <summary>Muri fillon mbi tra (tra transferues): Foundation është trau.</summary>
     public bool OnBeam => Foundation is { Cat: Cat.Beam };
+    /// <summary>
+    /// Muri fillon mbi një mur më të gjatë të bazamentit (diafragma mbi murin perimetral): Foundation është muri poshtë,
+    /// FoundTop maja e tij, FoundBot fundi i themelit nën të. Skajet e murit zbresin brenda tij deri te themeli.
+    /// </summary>
+    public bool OnWall => Foundation is { Cat: Cat.Wall };
+    /// <summary>OnWall: këmba e murit poshtë (kuota e sipërme e themelit) dhe trashësia e tij.</summary>
+    public double WallBase { get; set; }
+    public double WallBaseT { get; set; }
+    public string WallBaseMark { get; set; } = "";
     public double FoundTop { get; set; }
     public double FoundBot { get; set; }
     /// <summary>Muri i bazamentit: +1 dheu në anën +N, −1 në anën −N, 0 = s'ka dhe.</summary>
@@ -153,6 +162,7 @@ public static class Walls
             ln.Tmin = Math.Min(ln.Tmin, pn.T);
         }
         var levels = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
+        double zg = Ground(p);
         var stacks = new List<WallStack>();
         foreach (var ln in lines)
         {
@@ -166,7 +176,7 @@ public static class Walls
                 foreach (var pc in band.OrderByDescending(x => x.U1 - x.U0))
                 {
                     // muri i katit poshtë në të njëjtën vijë, që mbivendoset të paktën gjysmën
-                    var prev = chains.Where(c => !used.Contains(c) && Math.Abs(c[^1].B1 - pc.B0) < 5)
+                    var prev = chains.Where(c => !used.Contains(c) && Math.Abs(c[^1].B1 - pc.B0) < 5 && !Carries(c[^1], pc, zg))
                                      .Select(c => (c, ov: Math.Min(c[^1].U1, pc.U1) - Math.Max(c[^1].U0, pc.U0)))
                                      .Where(x => x.ov >= 0.5 * Math.Min(x.c[^1].U1 - x.c[^1].U0, pc.U1 - pc.U0))
                                      .OrderByDescending(x => x.ov).Select(x => x.c).FirstOrDefault();
@@ -192,13 +202,27 @@ public static class Walls
         }
         stacks = stacks.OrderBy(s => s.Bottom).ThenBy(s => s.Mid.Y).ThenBy(s => s.Mid.X).ToList();
         for (int i = 0; i < stacks.Count; i++) stacks[i].Id = $"W{i + 1}";
-        foreach (var s in stacks) Finish(p, s, r);
+        foreach (var s in stacks) Finish(p, s, r, stacks);
         Join(stacks);
         var asm = Assemble(stacks);
         Classify(p, stacks, asm);
         Name(p, stacks, asm);
+        foreach (var s in stacks.Where(s => s.OnWall))
+            s.WallBaseMark = stacks.FirstOrDefault(o => o.Storeys.Any(x => x.Els.Contains(s.Foundation!)))?.Mark ?? "";
         Distribute(stacks);
         return new Result(stacks, asm);
+    }
+
+    /// <summary>
+    /// Muri i katit poshtë është një tjetër mur (muri i bazamentit), jo vazhdimi i murit lart: krejt nën tokë, të paktën dy
+    /// herë më i gjatë, dhe e mban murin lart në gjithë gjatësinë pa hapje poshtë tij. Atëherë muri lart armohet më vete.
+    /// </summary>
+    static bool Carries(Piece lo, Piece up, double zg)
+    {
+        double ll = lo.U1 - lo.U0, lu = up.U1 - up.U0;
+        return lo.B1 <= zg + 300 && ll >= 2 * lu && ll - lu >= 2000
+               && lo.U0 <= up.U0 + up.T && lo.U1 >= up.U1 - up.T
+               && lo.Ops.All(o => o.U1 <= up.U0 + 50 || o.U0 >= up.U1 - 50);
     }
 
     // ------------------------------------------------------------------ copat
@@ -339,7 +363,25 @@ public static class Walls
 
     // ------------------------------------------------------------------ themeli, soletat
 
-    static void Finish(VkProject p, WallStack s, Urim r)
+    /// <summary>Muri poshtë (paralel, me majën te këmba e këtij muri) që e mban gjithë gjatësinë dhe trashësinë, pa hapje.</summary>
+    static (WallStack S, WallStorey St)? WallBelow(WallStack s, List<WallStack> stacks)
+    {
+        foreach (var o in stacks)
+        {
+            if (ReferenceEquals(o, s) || Math.Abs(o.U.Cross(s.U)) > 0.02) continue;
+            var st = o.Storeys[^1];
+            if (Math.Abs(st.Z1 - s.Base.Z0) > 100) continue;
+            var a = o.Local(s.At(s.U0, s.Base.Off)); var b = o.Local(s.At(s.U1, s.Base.Off));
+            double u0 = Math.Min(a.X, b.X), u1 = Math.Max(a.X, b.X);
+            if (u0 < st.U0 - s.Base.T || u1 > st.U1 + s.Base.T) continue;
+            if (Math.Abs((a.Y + b.Y) / 2 - st.Off) + s.Base.T / 2 > st.T / 2 + 30) continue;
+            if (st.Openings.Any(x => x.U1 > u0 + 50 && x.U0 < u1 - 50)) continue;
+            return (o, st);
+        }
+        return null;
+    }
+
+    static void Finish(VkProject p, WallStack s, Urim r, List<WallStack> stacks)
     {
         var mid = s.At((s.U0 + s.U1) / 2, s.Base.Off);
         var z0 = s.Base.Z0;
@@ -349,6 +391,19 @@ public static class Walls
         s.Foundation = f;
         s.FoundTop = f?.Outline.Max(q => q.Z) ?? z0;
         if (f is not null) s.FoundBot = s.FoundTop - (f.B > 0 ? f.B : r.DefaultFoundation);
+        else if (WallBelow(s, stacks) is { } lw)
+        {
+            var um = lw.S.Local(mid).X;
+            s.Foundation = lw.St.Els.FirstOrDefault(e =>
+            {
+                double ea = lw.S.Local(e.P1.XY).X, eb = lw.S.Local(e.P2.XY).X;
+                return um >= Math.Min(ea, eb) - 1 && um <= Math.Max(ea, eb) + 1;
+            }) ?? lw.St.El;
+            s.FoundTop = lw.St.Z1;
+            s.FoundBot = lw.S.FoundBot;
+            s.WallBase = lw.S.OnWall ? lw.S.WallBase : lw.S.Base.Z0;
+            s.WallBaseT = lw.St.T;
+        }
         else if (Beams.CarrierBeam(p, s.At(s.U0, s.Base.Off), s.At(s.U1, s.Base.Off), z0) is { } bm)
         {
             // muri mbi tra (tra transferues): vertikalet zbresin deri te hekuri poshtë i traut me këmbë

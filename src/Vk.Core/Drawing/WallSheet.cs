@@ -899,6 +899,12 @@ public static partial class WallSheet
         d.Add(new Hatch(fr, Layers.ConcreteFill));
         d.L(fr[0], fr[1], Layers.Concrete); d.L(fr[3], fr[2], Layers.Concrete);
         Break(d, fr[0], fr[3]); Break(d, fr[1], fr[2]);
+        if (s.OnWall)
+        {
+            // muri i bazamentit vazhdon në të dyja anët; themeli nën të
+            d.L(new P2(-fw, Y(s.WallBase)), new P2(fw, Y(s.WallBase)), Layers.Concrete);
+            d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, $"MURI MBI MURIN E BAZAMENTIT {s.WallBaseMark} t={Num.F(s.WallBaseT / 10)}", Layers.Text, HA.Center, VA.Top);
+        }
         if (s.OnSlab) d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, "SOLETË", Layers.Text, HA.Center, VA.Top);
         if (s.OnBeam && s.Foundation is { } fb)
             d.T(new P2(0, Y(s.FoundBot) - 1.2), 2.0, $"MURI MBI TRA {(fb.Mark.Length > 0 ? fb.Mark + " " : "")}{Num.F(fb.B / 10)}x{Num.F(fb.H / 10)}", Layers.Text, HA.Center, VA.Top);
@@ -944,6 +950,11 @@ public static partial class WallSheet
         var drawn = new List<(double X, double Lo, double Hi)>();   // korsitë kat për kat: për zinxhirin djathtas
         double lapLab = pl.Levels.SelectMany(L => L.St.Bars).Where(b => WallPart.IsVertical(b.Part)).Select(b => r.WallLap((int)Math.Round(b.Dia))).DefaultIfEmpty(0).Max();
         var levels = new List<(double Y, string Elev, string Name)> { (Y(b0.St.Z0), Num.Level(b0.St.Z0), b0.St.BaseName) };
+        if (s.OnWall)
+        {
+            levels.Insert(0, (Y(s.WallBase), Num.Level(s.WallBase), p.LevelAt(s.WallBase)?.Name ?? ""));
+            d.Add(new Dim(new P2(xDim, Y(b0.St.Z0)), new P2(xDim, Y(s.WallBase)), -4, es, Layers.Dim));
+        }
         int vf = view;    // faqja e dukshme (+1/−1 sipas N)
 
         for (int i = 0; i < pl.Levels.Count; i++)
@@ -1021,6 +1032,15 @@ public static partial class WallSheet
                 var hz = hoops.Where(b => Math.Abs(s.Local(b.Curve[0].XY).X - zn0.Min) < 2)
                               .SelectMany(b => Enumerable.Range(0, b.Count).Select(j => Math.Round(b.Curve[0].Z + b.Offset(j).Z)))
                               .Distinct().OrderBy(q => q).ToList();
+                // brenda murit të bazamentit (OnWall): krehri i vet me një hap
+                var hb = i == 0 && s.OnWall ? hz.Where(z => z < st.Z0 - 1).ToList() : new List<double>();
+                if (hb.Count > 1)
+                {
+                    hz = hz.Where(z => z >= st.Z0 - 1).ToList();
+                    d.L(new P2(xHc, Y(s.WallBase)), new P2(xHc, y0), Layers.Thin);
+                    foreach (var zz in hb) d.L(new P2(xHc, Y(zz)), new P2(xHc + 1.4, Y(zz)), Layers.Thin);
+                    d.T(new P2(xHc + 3.6, (Y(hb[0]) + Y(hb[^1])) / 2), 1.6, $"StØ{pl.Dst}/{Num.Cm5(hb[1] - hb[0])}", Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
+                }
                 var runs = new List<(double A, double B, double S)>();
                 for (int m = 0; m < hz.Count; m++)
                 {
@@ -1156,7 +1176,10 @@ public static partial class WallSheet
         if (pl.Seismic && pl.CritTop > pl.CritBot)
         {
             double xc = xDim - 9;
-            d.Add(new Dim(new P2(xc, Y(Math.Min(pl.CritTop, s.Top))), new P2(xc, Y(pl.CritBot)), -3, es, Layers.Dim, $"hcr={Num.F(pl.Hcr / 1000, "0.00")}"));
+            // hcr matet nga baza (themeli ose ±0.00); pjesa brenda bazamentit armohet njësoj dhe shënohet më vete
+            double zh = Math.Max(pl.CritBot, pl.CritTop - pl.Hcr);
+            d.Add(new Dim(new P2(xc, Y(Math.Min(pl.CritTop, s.Top))), new P2(xc, Y(zh)), -3, es, Layers.Dim, $"hcr={Num.F(pl.Hcr / 1000, "0.00")}"));
+            if (zh > pl.CritBot + 300) d.Add(new Dim(new P2(xc, Y(zh)), new P2(xc, Y(pl.CritBot)), -3, es, Layers.Dim, "hcr – bazamenti"));
             d.L(new P2(xc + 1, Y(pl.CritTop)), new P2(fw, Y(pl.CritTop)), Layers.Hidden);
         }
         // kapëset U lart
@@ -1471,6 +1494,8 @@ public static partial class WallSheet
                 ? $"Arkitrat mbi dyer: shufrat lart e poshtë zgjaten l0 përtej anëve dhe kthehen 90° ({Num.Cm(r.WallHook(r.LintelDia))} cm); shufra anësore Ø{r.LintelSkinDia} çdo ≤ {Num.Cm(r.LintelSkinSpacing)} cm kur arkitra > 50 cm; stafa të mbyllura në gjithë hapjen."
                 : "Arkitrat mbi dyer: shufrat lart e poshtë zgjaten l0 përtej anëve; stafa të mbyllura në gjithë hapjen.",
         };
+        if (a.Stacks.FirstOrDefault(s => s.OnWall) is { } ow)
+            n.Add($"Muri fillon mbi murin e bazamentit{(ow.WallBaseMark.Length > 0 ? " " + ow.WallBaseMark : "")}: elementet skajore me stafat e tyre zbresin brenda tij deri te rrjeta e poshtme e themelit; vertikalet e trupit ankorohen l0. Betonohen bashkë me murin e bazamentit.");
         if (a.Stacks.Any(s => s.Storeys.Any(st => st.Openings.Any(o => !o.IsDoor))))
             n.Add($"Rreth dritareve: 2Ø{r.OpeningBarDia} në çdo anë dhe faqe, diagonale Ø{r.OpeningDiagDia} në qoshet, zgjatur ≥ {Num.Cm(Math.Max(r.WallLap(r.OpeningBarDia), 600))} cm.");
         return n;
