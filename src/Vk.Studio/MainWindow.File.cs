@@ -223,7 +223,8 @@ sealed partial class MainWindow
     /// <summary>"Godina.vaeku* – Vaeku Studio"; ylli = ka ndryshime që nuk janë te skedari.</summary>
     async void ShowTitle()
     {
-        if (_titling || _busy || _closing) return;
+        // para se dritarja të hapet (te konstruktori) nuk ka ende ku të kthehet "await": titullin e vendos kohëmatësi
+        if (_titling || _busy || _closing || !IsLoaded) return;
         _titling = true;
         try
         {
