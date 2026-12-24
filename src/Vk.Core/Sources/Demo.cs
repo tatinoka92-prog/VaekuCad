@@ -1114,7 +1114,7 @@ public static class Demo
             {
                 // ballkoni: konsola 1.50 m në akset 2–5 dhe trau i skajit 25x40
                 foreach (var x in gx.Skip(1).Take(4)) Beam(new P2(x, gy[0]), new P2(x, -1500 + 125), 300, 500);
-                Beam(new P2(gx[1], -1500 + 125), new P2(gx[4], -1500 + 125), 250, 400);
+                for (int i = 1; i < 4; i++) Beam(new P2(gx[i], -1500 + 125), new P2(gx[i + 1], -1500 + 125), 250, 400);
                 p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë ballkoni 15", B = 150, Outline = Poly(z - 150, gx[1] - 150, -1500, gx[4] + 150, -1500, gx[4] + 150, 0, gx[1] - 150, 0) });
             }
             // soleta 20 cm; panelet 5–6 / C–D me traveta në KATI 1–3; hapja e ashensorit dhe e shkallëve (jo te taraca)

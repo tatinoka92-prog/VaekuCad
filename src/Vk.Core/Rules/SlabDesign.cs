@@ -800,6 +800,8 @@ public static class SlabDesign
                     double lap = r.Lap(dia);
                     var bars = new List<(int Piece, SlabBar B)>();
                     var ls = Lines(pi, j, sp);
+                    var longs = new List<LongRow>();
+                    double tRow = ls.Count > 0 ? ls.Min(x => x.T) : 0;
                     for (int li = 0; li < ls.Count; li++)
                     {
                         var ln = ls[li];
@@ -842,22 +844,9 @@ public static class SlabDesign
                             bars.Add((0, new SlabBar(ln.T, pa_, pb_, la, lb, total, ln.EA.K, ln.EB.K)));
                             continue;
                         }
-                        // rezerva për zhvendosjen 1.3·lap të rreshtave tek: asnjë copë > 12 m
-                        double lapU = Num.Up(lap, 50), shiftMax = Num.Up(1.3 * lapU, 50);
-                        int np = (int)Math.Ceiling((lr - lapU) / (r.MaxBarLength - leg - lapU - shiftMax));
-                        double step = (lr + (np - 1) * lapU) / np;
-                        double shift = li % 2 == 1 ? Math.Min(shiftMax, Num.Down(step / 3, 50)) : 0;
-                        double a0 = 0;
-                        for (int k = 0; k < np; k++)
-                        {
-                            double a1 = k == np - 1 ? lr : Num.Round(a0 + step + (k == 0 ? shift : 0), 50);
-                            var sa = pa_ + w * a0; var sb = pa_ + w * a1;
-                            double lk = a1 - a0 + (k == 0 ? Math.Abs(la) : 0) + (k == np - 1 ? Math.Abs(lb) : 0);
-                            bars.Add((k, new SlabBar(ln.T, sa, sb, k == 0 ? la : 0, k == np - 1 ? lb : 0, lk,
-                                                     k == 0 ? ln.EA.K : SlabEnd.Free, k == np - 1 ? ln.EB.K : SlabEnd.Free, true)));
-                            a0 = a1 - lapU;
-                        }
+                        longs.Add(new LongRow(ln.T, (int)Math.Round((ln.T - tRow) / sp), pa_, pb_, la, lb, lr, ln.EA.K, ln.EB.K, slope > 1e-4));
                     }
+                    CutRows(longs, bars, w, sp, Num.Up(lap, 50), r.MaxBarLength, leg);
                     Group(fd, bars, layer, SlabSet.Mesh, w, dia, sp, pi);
                 }
             }
@@ -1816,6 +1805,104 @@ public static class SlabDesign
             res.Add((new PlanSheet.Panel(pn.S, pole, pn.R, nrm, 0, 0, null), area));
         }
         return res.Count > 0 ? res : null;
+    }
+
+    /// <summary>
+    /// Një rresht i rrjetës më i gjatë se shufra 12 m: skajet, këmbët, gjatësia pa këmbë dhe numri i rreshtit (bashkimet tek/çift).
+    /// <paramref name="RateA"/>, <paramref name="RateB"/>: sa lëviz skaji nga një rresht te fqinji (skaj i pjerrët); 0 = skaj i drejtë.
+    /// </summary>
+    sealed record LongRow(double T, int Row, P2 A, P2 B, double LegA, double LegB, double L, SlabEnd KA, SlabEnd KB, bool Alone)
+    {
+        public double RateA { get; set; }
+        public double RateB { get; set; }
+    }
+
+    /// <summary>Vijat e bashkimeve: për rreshtat çift (0) dhe tek (1), fundi i copës k dhe fillimi i copës pas saj.</summary>
+    sealed record LapGrid(double A, List<(double End, double Next)>[] Joints);
+
+    /// <summary>
+    /// Prerja e rreshtave mbi 12 m në copa me mbivendosje; rreshtat tek e zhvendosin bashkimin 1.3·l0. Bashkimet i cakton rreshti më i
+    /// gjatë; të tjerët (te skaji i pjerrët, pranë hapjeve) përdorin të njëjtat vija kur nuk u duhen më shumë copa se vetëm: copat e
+    /// mesit janë të njëjta dhe ndryshon vetëm copa te skaji. Kur skaji ndryshon pak nga pak, ajo copë ka gjatësi çdo 50 cm dhe pjesa
+    /// tjetër hyn te mbivendosja; kështu radieri trapez ka pak pozicione, jo një për çdo 5 cm.
+    /// </summary>
+    static void CutRows(List<LongRow> rows, List<(int, SlabBar)> bars, P2 w, double sp, double lapU, double maxL, double leg)
+    {
+        const double Module = 500;
+        double shiftMax = Num.Up(1.3 * lapU, 50), minP = Math.Max(1500, 2 * lapU), minS = lapU + 300;
+        // sa lëviz çdo skaj nga rreshti fqinj (më i vogli nga të dy anët: një shkallë e konturit nuk është pjerrësi)
+        foreach (var q in rows)
+        {
+            double ra = double.MaxValue, rb = double.MaxValue;
+            foreach (int side in new[] { -1, 1 })
+            {
+                var near = rows.Where(x => Math.Abs(x.T - q.T - side * sp) < 0.3 * sp && Math.Min(x.B.Dot(w), q.B.Dot(w)) > Math.Max(x.A.Dot(w), q.A.Dot(w))).ToList();
+                if (near.Count == 0) continue;
+                ra = Math.Min(ra, near.Min(x => Math.Abs((x.A - q.A).Dot(w)))); rb = Math.Min(rb, near.Min(x => Math.Abs((x.B - q.B).Dot(w))));
+            }
+            // rrumbullakimi i gjatësisë e lëviz skajin deri 2.5 cm: jo pjerrësi; e butë = të paktën 4 shufra për çdo 50 cm
+            q.RateA = ra == double.MaxValue ? 0 : ra; q.RateB = rb == double.MaxValue ? 0 : rb;
+        }
+        double Grid(double rate, double end, Func<LongRow, double> at)
+        {
+            if (rate * 8 > Module) return 50;
+            // skaji i drejtë: shumica e rreshtave në të njëjtin vend
+            return rows.Count(x => Math.Abs(at(x) - end) < 30) >= 0.5 * rows.Count(x => Math.Abs(at(x) - end) < 1500) ? 50 : Module;
+        }
+        var grids = new List<LapGrid>();
+        foreach (var q in rows.OrderByDescending(x => Math.Round(x.L)).ThenBy(x => x.T))
+        {
+            // sa copa i duhen vetëm; rezerva për zhvendosjen 1.3·l0 të rreshtave tek: asnjë copë > 12 m
+            int np = (int)Math.Ceiling((q.L - lapU) / (maxL - leg - lapU - shiftMax));
+            double step = (q.L + (np - 1) * lapU) / np;
+            double a = q.A.Dot(w), la = Math.Abs(q.LegA), lb = Math.Abs(q.LegB);
+            double qa = q.Alone ? 50 : Grid(q.RateA, a, x => x.A.Dot(w)), qb = q.Alone ? 50 : Grid(q.RateB, a + q.L, x => x.B.Dot(w));
+            List<(int K, double S, double E)>? Cut(LapGrid g, int gi, int most, double min)
+            {
+                double s0 = a - g.A, e1 = s0 + q.L;
+                var js = g.Joints[q.Row % 2 != 0 ? 1 : 0].Select((j, k) => (j.End, j.Next, K: k)).Where(j => j.End >= s0 + min && j.Next <= e1 - min).ToList();
+                if (js.Count + 1 > most || js.Count == 0) return null;
+                var res = new List<(int, double, double)>();
+                for (int i = 0; i <= js.Count; i++)
+                {
+                    double s = i == 0 ? s0 : js[i - 1].Next, e = i == js.Count ? e1 : js[i].End;
+                    if (i == 0) e = s0 + Num.Up(e - s0 + la - 0.5, qa) - la;
+                    if (i == js.Count) s = e1 - (Num.Up(e1 - s + lb - 0.5, qb) - lb);
+                    if (e - s + (i == 0 ? la : 0) + (i == js.Count ? lb : 0) > maxL + 0.5) return null;
+                    res.Add((100 * gi + (i == js.Count ? js[i - 1].K + 1 : js[i].K), s, e));
+                }
+                return res;
+            }
+            List<(int K, double S, double E)>? pcs = null; double org = 0;
+            // te skaji i pjerrët (pak rreshta) lejohet edhe një copë më shumë ose më e shkurtër, që bashkimet të mbeten në të njëjtat vija
+            bool slant = q.RateA > 26 || q.RateB > 26;
+            foreach (var (more, min) in slant ? new[] { (0, minP), (0, minS), (1, minP), (1, minS) } : new[] { (0, minP) })
+                if (!q.Alone) for (int gi = 0; gi < grids.Count && pcs is null; gi++) { pcs = Cut(grids[gi], gi, np + more, min); org = grids[gi].A; }
+            if (pcs is null)
+            {
+                var j = new[] { new List<(double, double)>(), new List<(double, double)>() };
+                for (int par = 0; par < 2; par++)
+                {
+                    double a0 = 0, shift = par == 1 ? Math.Min(shiftMax, Num.Down(step / 3, 50)) : 0;
+                    for (int k = 0; k < np - 1; k++) { double a1 = Num.Round(a0 + step + (k == 0 ? shift : 0), 50); a0 = a1 - lapU; j[par].Add((a1, a0)); }
+                }
+                grids.Add(new LapGrid(a, j)); org = a;
+                pcs = Cut(grids[^1], grids.Count - 1, np, minS);
+                if (pcs is null)
+                {
+                    // copat pikërisht sipas ndarjes së vet, pa hapin 50 cm
+                    var js = j[q.Row % 2 != 0 ? 1 : 0]; pcs = new();
+                    for (int k = 0; k < np; k++) pcs.Add((100 * (grids.Count - 1) + k, k == 0 ? 0 : js[k - 1].Item2, k == np - 1 ? q.L : js[k].Item1));
+                }
+            }
+            for (int i = 0; i < pcs.Count; i++)
+            {
+                var (k, s0, e0) = pcs[i]; bool f = i == 0, z = i == pcs.Count - 1;
+                double lk = Num.Round(e0 - s0, 50) + (f ? la : 0) + (z ? lb : 0);
+                bars.Add((k, new SlabBar(q.T, q.A + w * (s0 - (a - org)), q.A + w * (e0 - (a - org)), f ? q.LegA : 0, z ? q.LegB : 0, lk,
+                                         f ? q.KA : SlabEnd.Free, z ? q.KB : SlabEnd.Free, true)));
+            }
+        }
     }
 
     /// <summary>

@@ -52,9 +52,9 @@ public static class BeamDetailer
     public static double Leg(double h, double cover, double dst) => Math.Max(150, Num.Down(h - 2 * (cover + dst), 50));
 
     /// <summary>Numri maksimal i shufrave në një shtresë (EC2 8.2: hapësira e lirë ≥ max(Ø; 20; dg + 5 = 25)).</summary>
-    public static int MaxPerLayer(double b, double cover, double dst, double dia)
+    public static int MaxPerLayer(double b, double cover, double dst, double dia, double clear = 25)
     {
-        double smin = Math.Max(dia, 25);
+        double smin = Math.Max(dia, clear);
         return Math.Max(2, (int)Math.Floor((b - 2 * cover - 2 * dst - dia) / (dia + smin) + 1e-9) + 1);
     }
 
@@ -104,6 +104,8 @@ public static class BeamDetailer
         readonly double c; int dst;
         int k;
         bool manual; double sCritOv, sMidOv, usedCrit, usedMid; int usedDst;
+        /// <summary>Stafat që kërkon prerja: Ø dhe numri i degëve për çdo hapësirë.</summary>
+        readonly Dictionary<BeamSpan, (int Dia, int Legs)> shear = new();
         /// <summary>Zonat e mbivendosjes së copave vazhduese (s0, s1): stafat aty ≤ min(bw/4, 100) (EC8 5.6.3(4)).</summary>
         readonly List<(double A, double B)> lapZones = new();
         public Job(VkProject p, BeamLine ln, Urim r, List<string> log)
@@ -149,23 +151,7 @@ public static class BeamDetailer
                 bool interior = spans.Count(s => s.Left == x || s.Right == x) >= 2;
                 dJoint = Math.Min(dJoint, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, interior, 0.6, Beams.NuJoint(p, x, ln.TopAtSupport(x), r)));
             }
-            var dias = r.BeamDia.Where(d => d <= dJoint + 0.01).DefaultIfEmpty(r.BeamDia.Min()).ToArray();
-
-            // ---------------- sipër vazhdues
-            int dT = dias[0], nTc = Math.Max(2, Bars(tcNeed, dT));
-            foreach (var d in dias) { dT = d; nTc = Math.Max(2, Bars(tcNeed, d)); if (nTc <= 4) break; }
-            // ---------------- shtesat sipër
-            int dE = dT;
-            var nTe = topSup.Select(t => Math.Max(0, Bars(t - nTc * Urim.Area(dT), dE))).ToArray();
-            int cap = 2 * MaxPerLayer(bMin, c, dst, dE) - nTc;
-            foreach (var d in dias.Where(x => x >= dT))
-            {
-                dE = d;
-                nTe = topSup.Select(t => Math.Max(0, Bars(t - nTc * Urim.Area(dT), d))).ToArray();
-                cap = 2 * MaxPerLayer(bMin, c, dst, d) - nTc;
-                if (nTe.DefaultIfEmpty(0).Max() <= cap) break;
-            }
-            // ---------------- poshtë
+            // ---------------- kërkesa poshtë
             var bNeed = spans.Select(s =>
             {
                 double mn = Math.Max(AsMin(s), Min2d14);
@@ -179,11 +165,40 @@ public static class BeamDetailer
                     need = Math.Max(Math.Max(mn, q.Known ? q.BotM : 0), 0.5 * topSup[sup.IndexOf((s.Left ?? s.Right)!)]);
                 return need;
             }).ToArray();
-            int dB = dias[0];
-            foreach (var d in dias)
+            int dT = 0, nTc = 0, dE = 0, dB = 0; int[] nTe = Array.Empty<int>();
+            // dy kalime: i dyti me ρ'/ρmax e hekurit të zgjedhur, kur ajo e ul Ø që lejon nyja
+            for (int pass = 0; pass < 3; pass++)
             {
-                dB = d;
-                if (bNeed.Max(x => Math.Max(2, Bars(x, d))) <= MaxPerLayer(bMin, c, dst, d)) break;
+                var dias = r.BeamDia.Append(r.BeamDiaMain).Where(d => d > 0 && d <= dJoint + 0.05).Distinct().OrderBy(d => d).DefaultIfEmpty(r.BeamDia.Min()).ToArray();
+                // Ø kryesor i studios i pari; kur nyja nuk e lejon, më i madhi që lejon
+                if (r.BeamDiaMain > 0) dias = dias.Where(d => d >= Math.Min(r.BeamDiaMain, dias[^1])).ToArray();
+                // ---------------- sipër vazhdues
+                dT = dias[0]; nTc = Math.Max(2, Bars(tcNeed, dT));
+                foreach (var d in dias) { dT = d; nTc = Math.Max(2, Bars(tcNeed, d)); if (nTc <= 4) break; }
+                // ---------------- shtesat sipër
+                dE = dT;
+                foreach (var d in dias.Where(x => x >= dT))
+                {
+                    dE = d;
+                    nTe = topSup.Select(t => Math.Max(0, Bars(t - nTc * Urim.Area(dT), d))).ToArray();
+                    if (nTe.DefaultIfEmpty(0).Max() <= 2 * MaxPerLayer(bMin, c, dst, d, r.MinClearSpacing) - nTc) break;
+                }
+                // ---------------- poshtë
+                foreach (var d in dias)
+                {
+                    dB = d;
+                    if (bNeed.Max(x => Math.Max(2, Bars(x, d))) <= MaxPerLayer(bMin, c, dst, d, r.MinClearSpacing)) break;
+                }
+                double real = double.MaxValue;
+                foreach (var x in sup.Where(x => x.Kind == SupportKind.Column))
+                    foreach (var s in spans.Where(s => s.Left == x || s.Right == x))
+                    {
+                        double rc = Math.Max(2, Bars(bNeed[spans.IndexOf(s)], dB)) * Urim.Area(dB) / (s.B * (s.H - c - dst - 8));
+                        real = Math.Min(real, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, spans.Count(o => o.Left == x || o.Right == x) >= 2,
+                                                                   rc / Eurocode.RhoMax(rc, r.Fck, r.Fyk, r.MuPhi), Beams.NuJoint(p, x, ln.TopAtSupport(x), r)));
+                    }
+                if (Math.Max(dT, Math.Max(dE, dB)) <= real + 0.05 || real >= dJoint || dias[0] <= r.BeamDia.Min()) break;
+                dJoint = real;
             }
             // stafat: Ø10 kur shufrat janë ≥ Ø25 (EC8 5.6.1, dbw ≥ dbL/4)
             if (Math.Max(dT, Math.Max(dE, dB)) >= 25) dst = Math.Max(dst, 10);
@@ -205,6 +220,9 @@ public static class BeamDetailer
                 if (ManualValues.Stirrups(mv, "stafat") is { } st) { dst = st.Dia; sCritOv = st.SCrit; sMidOv = st.SNormal; }
             }
 
+            // ---------------- Ø dhe degët e stafave sipas prerjes; shufrat vendosen brenda stafës më të trashë të linjës
+            foreach (var s in spans) shear[s] = sCritOv > 0 ? (dst, 0) : ShearPick(s);
+            dst = Math.Max(dst, shear.Values.Max(x => x.Dia));
             // ---------------- hekuri gjatësor
             BottomPieces(dB, bNeed);
             TopPieces(dT, nTc);
@@ -424,16 +442,22 @@ public static class BeamDetailer
                 double legs = Leg(seg.Max(q => q.H), c, dst);
                 var sp0 = Split(nodes, lap, legs);
                 for (int i = 1; i < sp0.Count; i++) lapZones.Add((sp0[i].A, sp0[i - 1].B));
+                bool sideways = true;
+                foreach (var (a, b, _, _) in sp0) foreach (var q in seg.Where(q => q.S1 > a + 1 && q.S0 < b - 1)) if (LapSide(q.B, d, Layers(q.B, d, Math.Max(2, Bars(need[q.I], d))).N1, 1).Up > 0) sideways = false;
                 foreach (var (a, b, s0, s1) in sp0)
                 {
                     var cov = seg.Where(q => q.S1 > a + 1 && q.S0 < b - 1).ToList();
                     if (cov.Count == 0) cov = new() { ln.SpanAt((a + b) / 2) };
                     int n = Math.Max(2, cov.Max(q => Bars(need[q.I], d)));
                     double bw = cov.Min(q => q.B);
-                    double sh = idx % 2 == 1 ? d : 0;   // copat fqinje mbivendosen krah njëra-tjetrës
                     var ea = s0 ? e0 : new End(a, false); var eb = s1 ? e1 : new End(b, false);
-                    Piece(BeamPart.BotCont, d, n, ea, eb, seg[0].I, seg[^1].I, +1, depth, bw, +1,
-                          Leg(HIn(seg, a + 1), c, dst), Leg(HIn(seg, b - 1), c, dst), sh);
+                    // sa nxë shtresa e parë (EC2 8.2); të tjerat në shtresën e dytë, me këmbën 5 cm më të shkurtër
+                    var (n1, n2) = Layers(bw, d, n);
+                    double l0 = Leg(HIn(seg, a + 1), c, dst), l1 = Leg(HIn(seg, b - 1), c, dst);
+                    var (sh, up) = LapSide(bw, d, n1, idx);
+                    Piece(BeamPart.BotCont, d, n1, ea, eb, seg[0].I, seg[^1].I, +1, depth + up, bw, +1, up > 0 ? l0 - 50 : l0, up > 0 ? l1 - 50 : l1, sh);
+                    var (sh2, up2) = LapSide(bw, d, n2, idx);
+                    if (n2 > 0) Piece(BeamPart.BotLayer2, d, n2, ea, eb, seg[0].I, seg[^1].I, +1, depth + (sideways ? 0 : d) + d + Math.Max(d, r.MinClearSpacing) + up2, bw, +1, l0 - 50, l1 - 50, sh2);
                     idx++;
                 }
             }
@@ -453,13 +477,18 @@ public static class BeamDetailer
                 nodes.Add(e1.S);
                 var pcs = Split(nodes, lap, Leg(seg[0].H, c, dst));
                 for (int i = 1; i < pcs.Count; i++) lapZones.Add((pcs[i].A, pcs[i - 1].B));
+                var (n1, n2) = Layers(seg.Min(q => q.B), d, n);
+                bool stacked = pcs.Count > 1 && LapSide(seg.Min(q => q.B), d, n1, 1).Up > 0;
                 foreach (var (a, b, s0, s1) in pcs)
                 {
                     var cov = seg.Where(q => q.S1 > a + 1 && q.S0 < b - 1).DefaultIfEmpty(ln.SpanAt((a + b) / 2)).ToList();
                     double bw = cov.Min(q => q.B);
                     double h0 = HIn(seg, a + 1), h1 = HIn(seg, b - 1);
                     var ea = s0 ? e0 : new End(a, false); var eb = s1 ? e1 : new End(b, false);
-                    Piece(BeamPart.TopCont, d, n, ea, eb, seg[0].I, seg[^1].I, -1, depth, bw, -1, Leg(h0, c, dst), Leg(h1, c, dst), idx % 2 == 1 ? d : 0);
+                    var (sh, up) = LapSide(bw, d, n1, idx); double lg0 = Leg(h0, c, dst), lg1 = Leg(h1, c, dst);
+                    Piece(BeamPart.TopCont, d, n1, ea, eb, seg[0].I, seg[^1].I, -1, depth + up, bw, -1, up > 0 ? lg0 - 50 : lg0, up > 0 ? lg1 - 50 : lg1, sh);
+                    var (sh2, up2) = LapSide(bw, d, n2, idx);
+                    if (n2 > 0) Piece(BeamPart.TopLayer2, d, n2, ea, eb, seg[0].I, seg[^1].I, -1, depth + (stacked ? d : 0) + d + Math.Max(d, r.MinClearSpacing) + up2, bw, -1, lg0 - 50, lg1 - 50, sh2);
                     idx++;
                 }
             }
@@ -473,7 +502,7 @@ public static class BeamDetailer
         void TopExtras(int dT, int nTc, int d, int[] nTe)
         {
             var sup = ln.Supports;
-            double d1 = c + dst + dT / 2.0, d2 = d1 + dT / 2.0 + Math.Max(25, d) + d / 2.0;
+            double d1 = c + dst + dT / 2.0;
             var bars = new List<(End A, End B, int N, double Bw, int I0, int I1)>();
             for (int i = 0; i < sup.Count; i++)
             {
@@ -513,19 +542,13 @@ public static class BeamDetailer
             }
             foreach (var x in merged)
             {
-                // vendet: fillimisht në boshllëqet e shtresës së parë, pastaj shtresa e dytë
-                var cont = Slots(x.Bw, dT, nTc);
-                int perGap = Math.Max(0, (int)Math.Floor((cont.Count > 1 ? cont[1] - cont[0] : 0) / (d + Math.Max(d, 25)) + 1e-9) - 1);
-                var gaps = Enumerable.Range(0, Math.Max(0, cont.Count - 1)).OrderBy(g => Math.Abs(g - (cont.Count - 2) / 2.0)).ToList();
-                var vs1 = new List<double>();
-                int left = x.N;
-                foreach (var g in gaps)
-                {
-                    int m = Math.Min(perGap, left);
-                    if (m <= 0) break;
-                    for (int j = 1; j <= m; j++) vs1.Add(cont[g] + (cont[g + 1] - cont[g]) * j / (m + 1));
-                    left -= m;
-                }
+                // shtresa e parë, pastaj e dyta (ku mund të ketë edhe shufra vazhduese), pastaj e treta
+                double q0 = Math.Max(x.A.S, ln.Spans[x.I0].S0), q1 = Math.Min(x.B.S, ln.Spans[x.I1].S1);
+                int left = x.N; var vs1 = Gaps(BeamPart.TopCont, q0, q1, dT, d, ref left); var vs2 = Gaps(BeamPart.TopLayer2, q0, q1, dT, d, ref left);
+                double z1 = DeepOf(BeamPart.TopCont, q0, q1, d1), z2 = DeepOf(BeamPart.TopLayer2, q0, q1, z1 + dT / 2.0 + Math.Max(r.MinClearSpacing, d) + d / 2.0);
+                var vs3 = new List<double>(); int cap2 = MaxPerLayer(x.Bw, c, dst, d, r.MinClearSpacing);
+                if (left > 0 && !ln.Rebar.Any(q => q.Part == BeamPart.TopLayer2)) { int m = Math.Min(left, cap2); vs2 = left == 1 ? new() { Slots(x.Bw, d, 2)[0] } : Slots(x.Bw, d, m); left -= m; }
+                if (left > 0) vs3 = left == 1 ? new() { Slots(x.Bw, d, 2)[0] } : Slots(x.Bw, d, left);
                 // lartësia e pjesës ku bën pjesë shtesa (jo e fqinjës përtej nyjes së ndarë)
                 double h0 = ln.Spans[x.I0].H, h1 = ln.Spans[x.I1].H;
                 // shtesa mbi 12 m (konsol i gjatë): copa me mbivendosje l0 (ngjitje e dobët)
@@ -536,13 +559,8 @@ public static class BeamDetailer
                     var ea = st0 ? x.A : new End(sa, false); var eb = st1 ? x.B : new End(sb, false);
                     foreach (var v in vs1.OrderBy(v => v))
                         Bar(BeamPart.TopExtra, d, ea, eb, x.I0, x.I1, -1, d1, v, -1, Leg(h0, c, dst), Leg(h1, c, dst));
-                    if (left > 0)
-                    {
-                        var vs2 = Slots(x.Bw, d, Math.Max(2, left));
-                        if (left == 1) vs2 = new() { vs2[0] };
-                        foreach (var v in vs2.Take(left))
-                            Bar(BeamPart.TopExtra, d, ea, eb, x.I0, x.I1, -1, d2, v, -1, Leg(h0, c, dst) - 50, Leg(h1, c, dst) - 50);
-                    }
+                    foreach (var (vs, z) in new[] { (vs2, z2), (vs3, z2 + d + Math.Max(r.MinClearSpacing, d)) })
+                        foreach (var v in vs.OrderBy(v => v)) Bar(BeamPart.TopExtra, d, ea, eb, x.I0, x.I1, -1, z, v, -1, Leg(h0, c, dst) - 50, Leg(h1, c, dst) - 50);
                 }
             }
         }
@@ -592,6 +610,52 @@ public static class BeamDetailer
                             run[0].I, run[^1].I, -1, dep, -w, 0, 0, 0, setCount: 2, dist: 2 * w);
                     }
             }
+        }
+
+        /// <summary>Copat vazhduese të pjesës <paramref name="part"/> përgjatë s0–s1 (jo ato të fqinjës që vetëm ankorohen aty: nën një të katërtën).</summary>
+        IEnumerable<RebarSet> ContOf(string part, double s0, double s1) => ln.Rebar.Where(q => q.Part == part && Math.Min(q.Curve.Max(z => ln.SOf(z)), s1) - Math.Max(q.Curve.Min(z => ln.SOf(z)), s0) > 0.25 * (s1 - s0));
+
+        /// <summary>
+        /// Vendet e shtesave Ø<paramref name="d"/> në boshllëqet e shufrave vazhduese të një shtrese, me hapësirë të lirë ≥ max(Ø; 25 mm);
+        /// sipas copës që kalon aty (ajo e zhvendosur nga brenda ka boshllëqe më të ngushta). <paramref name="left"/>: sa mbeten pa vend.
+        /// </summary>
+        List<double> Gaps(string part, double s0, double s1, int dT, int d, ref int left)
+        {
+            var res = new List<double>();
+            var cont = ContOf(part, s0, s1).Select(q => Enumerable.Range(0, q.Count).Select(i => ln.VOf(q.Curve[0] + q.Offset(i))).OrderBy(v => v).ToList())
+                                           .Where(q => q.Count > 1).OrderBy(q => q[^1] - q[0]).FirstOrDefault();
+            if (cont is null) return res;
+            double free = Math.Max(Math.Max(d, dT), r.MinClearSpacing); int per = 0;
+            while (cont[1] - cont[0] - dT - (per + 1) * d >= (per + 2) * free - 0.5) per++;
+            foreach (var g in Enumerable.Range(0, cont.Count - 1).OrderBy(g => Math.Abs(g - (cont.Count - 2) / 2.0)))
+            {
+                int m = Math.Min(per, left); if (m <= 0) break;
+                for (int j = 1; j <= m; j++) res.Add(cont[g] + (cont[g + 1] - cont[g]) * j / (m + 1));
+                left -= m;
+            }
+            return res;
+        }
+
+        /// <summary>Thellësia (nga faqja e sipërme) e copës vazhduese më të ulët të një shtrese aty; <paramref name="def"/> kur nuk ka.</summary>
+        double DeepOf(string part, double s0, double s1, double def)
+            => ContOf(part, s0, s1).Select(q => -q.Curve.Zip(q.Curve.Skip(1)).Where(g => Math.Abs(ln.SOf(g.First) - ln.SOf(g.Second)) > 100).Select(g => ln.ZRel(g.First)).DefaultIfEmpty(-def).Max()).DefaultIfEmpty(def).Max();
+
+        /// <summary>Ndarja e n shufrave në dy shtresa: sa nxë e para (EC2 8.2(2)); e dyta të paktën 2 (në qoshet e stafës).</summary>
+        (int N1, int N2) Layers(double bw, int d, int n)
+        {
+            int cap = MaxPerLayer(bw, c, dst, d, r.MinClearSpacing); if (n <= cap) return (n, 0);
+            int n2 = Math.Max(2, n - cap); return (Math.Max(2, n - n2), n2);
+        }
+
+        /// <summary>
+        /// Copa çift (e dyta, e katërta …) mbivendoset me fqinjen në kontakt: krah saj (zhvendosur Ø nga brenda), ose mbi të / nën të kur
+        /// zhvendosja anash do ta ngushtonte hapësirën e lirë nën max(Ø; 25 mm) (EC2 8.2(2)).
+        /// </summary>
+        (double Side, double Up) LapSide(double bw, int d, int n, int idx)
+        {
+            if (idx % 2 == 0 || n <= 0) return (0, 0);
+            double w = bw / 2 - c - dst - d / 2.0;
+            return n < 2 || 2 * (w - d) / (n - 1) - d >= Math.Max(d, r.MinClearSpacing) - 0.5 ? (d, 0) : (0, d);
         }
 
         /// <summary>Copë me n shufra të barabarta në gjerësinë bw; kthimet: dir = +1 lart (poshtë), −1 poshtë (sipër).</summary>
@@ -689,6 +753,38 @@ public static class BeamDetailer
         /// </summary>
         void Stirrups(BeamSpan s, int dbl)
         {
+            int line = dst; dst = shear[s].Dia;
+            StirrupsOf(s, dbl);
+            dst = line;
+        }
+
+        /// <summary>Asw/s (mm²/m) që kërkon prerja: MIDAS, ose NEd i kolonës që mbillet mbi hapësirë kur MIDAS-i nuk e jep.</summary>
+        double ShearNeed(BeamSpan s)
+        {
+            if (s.Req is { Known: true, Shear: > 0 } q) return q.Shear;
+            double d = s.H - c - dst - 10;
+            return ln.Planted.Where(z => z.N > 0 && z.S > s.Face0 && z.S < s.Face1)
+                     .Select(z => Checks.Checker.PlantedShear(s, z) * 1e6 / (0.9 * d * r.Fyk / 1.15)).DefaultIfEmpty(0).Max();
+        }
+
+        /// <summary>
+        /// Stafa më e thjeshtë që e mban prerjen me hap ≥ 7.5 cm: Ø e studios, pastaj Ø deri <see cref="Urim.BeamStirrupDiaMax"/>, pastaj
+        /// dy degë më shumë (largësia ndërmjet tyre ≥ <see cref="Urim.BeamLegMin"/>). Kur asnjëra nuk mjafton, ajo me më shumë çelik:
+        /// hapi zbret deri 5 cm dhe kontrolli thotë nëse prerja e traut është e vogël.
+        /// </summary>
+        (int Dia, int Legs) ShearPick(BeamSpan s)
+        {
+            int legs = Loops(s, 0).Count * 2; double need = ShearNeed(s);
+            if (need <= 0) return (dst, 0);
+            var dias = new[] { dst, Math.Max(dst, r.BeamStirrupDiaMax) }.Distinct().ToList();
+            var all = new List<(int Dia, int Legs)>();
+            for (int n = legs; n == legs || (s.B - 2 * c - dst) / (n - 1) >= r.BeamLegMin; n += 2) all.AddRange(dias.Select(d => (d, n)));
+            foreach (var x in all) if (x.Legs * Urim.Area(x.Dia) * 1000 / need >= 75) return x;
+            return all.OrderByDescending(x => x.Legs * Urim.Area(x.Dia)).First();
+        }
+
+        void StirrupsOf(BeamSpan s, int dbl)
+        {
             bool dch = r.Class == Ductility.DCH;
             double hw = s.H, d = s.H - c - dst - 10;
             double lcr = dch ? 1.5 * hw : hw;
@@ -697,14 +793,13 @@ public static class BeamDetailer
             double smid = Math.Min(Num.Down(0.75 * d, 25), r.BeamStirrupMid);
             if (sCritOv > 0) scr = sCritOv;
             if (sMidOv > 0) smid = sMidOv;
-            var loops = Loops(s);
+            var loops = Loops(s, shear[s].Legs);
             int legs = loops.Count * 2;
             if (sCritOv <= 0 && s.Req is { Known: true, Shear: > 0 } q)
             {
                 double sv = legs * Urim.Area(dst) * 1000 / q.Shear;
                 if (sv < scr) scr = Math.Max(50, Num.Down(sv, 25));
                 if (sv < smid) smid = Math.Max(scr, Num.Down(sv, 25));
-                if (sv < 75 && dst < 10) { dst = 10; loops = Loops(s); Stirrups(s, dbl); dst = r.StirrupDia; return; }
             }
             // thyerja pa mbështetje: stafat e devijimit Asw = 2·As·fyd·sin(Δθ/2)/fywd brenda ±h/2 (≥ 3 të mbyllura, praktikë)
             if (sCritOv <= 0)
@@ -751,16 +846,23 @@ public static class BeamDetailer
                 for (int i = 1; i < nm; i++) xs.Add((ga + gap * i / nm, "M", smid));
                 foreach (var x in right) xs.Add((x, dense1 ? "R" : "M", dense1 ? scr : smid));
             }
+            // zona e re fillon dhe mbaron te një stafë ekzistuese: asnjë hap më i madh se ai i zonës fqinje
+            void Snap(ref double a, ref double b)
+            {
+                double a1 = a, b1 = b;
+                a = xs.Where(x => x.X <= a1 + 1).Select(x => x.X).DefaultIfEmpty(a1).Max(); b = xs.Where(x => x.X >= b1 - 1).Select(x => x.X).DefaultIfEmpty(b1).Min();
+            }
             // EC8 5.6.3(4): përgjatë mbivendosjes hapi ≤ min(h/4; 100), h = përmasa më e vogël e prerjes
             if (r.BeamLapStirrups)
             {
-                double slap = Math.Max(50, Num.Down(Math.Min(Math.Min(s.B, s.H) / 4, 100), 25));
+                double slap = Math.Max(50, Num.Down(Math.Min(Math.Min(s.B, s.H) / 4, 100), 5));
                 foreach (var (za, zb0) in lapZones.OrderBy(z => z.A))
                 {
                     double a0 = Math.Max(za, f0 + first), b0 = Math.Min(zb0, f1 - first);
                     if (b0 - a0 < 50) continue;
                     // vetëm ku hapi i zonës është më i madh se kufiri
                     if (xs.Where(x => x.X > a0 - x.S && x.X < b0 + x.S).All(x => x.S <= slap)) continue;
+                    Snap(ref a0, ref b0);
                     xs.RemoveAll(x => x.X > a0 - 1 && x.X < b0 + 1);
                     int np = Math.Max(1, (int)Math.Ceiling((b0 - a0) / slap - 1e-9));
                     for (int i = 0; i <= np; i++) xs.Add((a0 + (b0 - a0) * i / np, "P", slap));
@@ -788,6 +890,7 @@ public static class BeamDetailer
                 if (dense0 && a0 - (f0 + l0) < 3 * smid) a0 = f0 + first;
                 if (dense1 && (f1 - l1) - b0 < 3 * smid) b0 = f1 - first;
                 if (xs.Where(x => x.X > a0 - x.S && x.X < b0 + x.S).All(x => x.S <= sk)) continue;
+                Snap(ref a0, ref b0);
                 xs.RemoveAll(x => x.X > a0 - 1 && x.X < b0 + 1);
                 int np = Math.Max(1, (int)Math.Ceiling((b0 - a0) / sk - 1e-9));
                 for (int i = 0; i <= np; i++) xs.Add((a0 + (b0 - a0) * i / np, "K", sk));
@@ -844,14 +947,14 @@ public static class BeamDetailer
         }
 
         /// <summary>Stafat e prerjes (v0, v1): një e jashtme; b − 2c &gt; 30 cm → stafa të brendshme që ndajnë degët njëtrajtësisht.</summary>
-        List<(double A, double B)> Loops(BeamSpan s)
+        List<(double A, double B)> Loops(BeamSpan s, int legsMin)
         {
             double wo = s.B / 2 - c - dst / 2.0;
             int nl = 2 + 2 * (int)Math.Ceiling(Math.Max(0, s.B - 2 * c - r.BeamLegSpacing) / r.BeamLegSpacing - 1e-9);
             // EC2 9.2.2(8): largësia tërthore e degëve ≤ 0.75d ≤ 600 mm (trarët e gjerë e të ulët, p.sh. 70x30)
             double st = Math.Min(Math.Min(r.BeamLegSpacing, 0.75 * (s.H - c - dst - 10)), 600);
             int need = (int)Math.Ceiling(2 * wo / st - 1e-9) + 1;
-            nl = Math.Max(nl, need + need % 2);
+            nl = Math.Max(Math.Max(nl, need + need % 2), legsMin);
             var res = new List<(double, double)> { (-wo, wo) };
             if (nl > 2)
             {

@@ -249,7 +249,6 @@ Step 'shkallët: rreshti i dytë' { Tjetri 'llojet' }
 # --------------------------------------------------------------- plani i strukturave
 if (Pjesa 'plani') {
 function Pln { Win 'Plani i strukturave$' 10 }
-function ById([string]$id, $root = $null) { if (-not $root) { $root = Pln }; $e = $root.FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id))); if (-not $e) { throw "nuk gjendet '$id'" }; $e }
 function Stat { (ById 'gjendja').Current.Name }
 function PTxt([string]$rx, [int]$sec = 10) { (Get-One $rx 'Text' $sec (Pln)).Name }
 function Cxy { $t = (ById 'koordinatat').Current.Name; if ($t -notmatch '^X (-?[\d.]+) · Y (-?[\d.]+)') { throw "koordinatat: '$t'" }; $i = [Globalization.CultureInfo]::InvariantCulture; [double]::Parse($Matches[1], $i), [double]::Parse($Matches[2], $i) }

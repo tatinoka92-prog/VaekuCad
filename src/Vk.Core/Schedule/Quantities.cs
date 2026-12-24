@@ -62,7 +62,7 @@ public static class Quantities
             var designs = SlabDesign.Run(p, r);
             foreach (var fd in designs)
             {
-                SlabSheet.Number(fd);
+                SlabSheet.Number(fd, SlabSheet.OwnExtras(fd, r));
                 foreach (var layer in new[] { SlabLayer.Bottom, SlabLayer.Top }) Add(fd.Raft ? Raft : Slabs, SlabMark(fd, layer), Floor(fd, layer));
             }
             foreach (var pit in PitDesign.Run(p, r, null, designs)) Add(Raft, pit.Mark, PileSheet.Schedule(pit.Bars.Select(b => (b, pit.Same))));

@@ -19,6 +19,11 @@ public sealed class Urim
     /// <summary>Diametrat rezervë kur 18/20/22 nuk mjaftojnë (seksione të ngarkuara).</summary>
     public int[] ColumnDiaExtra { get; set; } = { 25, 28 };
     public int[] BeamDia { get; set; } = { 16, 18, 20 };
+    /// <summary>
+    /// Ø gjatësor i trarëve që provohet i pari (Urimi, raporti dhjetor 2026: "nuk dua hekur 16 në trarë", Ø20). Më i vogël merret vetëm
+    /// kur kolona është e ngushtë për të (EC8 5.6.2.2). 0 = më i vogli nga <see cref="BeamDia"/> që mjafton.
+    /// </summary>
+    public int BeamDiaMain { get; set; } = 20;
     public int[] WallEndDia { get; set; } = { 16, 18, 20 };
     public int WallBodyDia { get; set; } = 12;
     public int StirrupDia { get; set; } = 8;
@@ -196,6 +201,10 @@ public sealed class Urim
     public double BeamSkinSpacing { get; set; } = 300;
     /// <summary>Gjerësia mbi të cilën trau merr stafë të dytë brenda (4 degë): b − 2c &gt; kjo vlerë.</summary>
     public double BeamLegSpacing { get; set; } = 300;
+    /// <summary>Stafa më e trashë e trarëve (Urimi: ≤ Ø10). Kur Ø8 me hap 7.5 cm nuk e mban prerjen, kalon në këtë Ø, pastaj në më shumë degë.</summary>
+    public int BeamStirrupDiaMax { get; set; } = 10;
+    /// <summary>Largësia më e vogël ndërmjet degëve kur shtohen për prerjen (që betoni të kalojë).</summary>
+    public double BeamLegMin { get; set; } = 80;
     /// <summary>EC8 5.6.3(4): stafa ≤ min(h/4; 100 mm) përgjatë mbivendosjeve të copave vazhduese (h = përmasa më e vogël).</summary>
     public bool BeamLapStirrups { get; set; } = true;
     /// <summary>
@@ -388,6 +397,11 @@ public sealed class Urim
     /// </summary>
     public int RaftMeshDia { get; set; } = 0;
     public double RaftMeshSpacing { get; set; } = 120;
+    /// <summary>
+    /// Shtesat e poshtme të radierit dalin në fletë K-TH më vete (X dhe Y bashkë) kur janë të paktën kaq grupe; më pak se kaq
+    /// mbeten te fleta e rrjetës, që të mos dalë fletë bosh. 0 = gjithmonë te fleta e rrjetës.
+    /// </summary>
+    public int RaftExtraSheetMin { get; set; } = 5;
     /// <summary>Rrjeta minimale e soletës (Ø8/20): drejtimi dytësor dhe rrjeta e sipërme.</summary>
     public double SlabMinDia { get; set; } = 8;
     public double SlabMinSpacing { get; set; } = 200;

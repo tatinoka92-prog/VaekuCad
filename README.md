@@ -395,7 +395,9 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
   - dendur max(lcr; drita/4) me Ø8/10 pranë mbështetjeve, Ø8/20 në mes;
   - **te mbivendosjet ≤ min(h/4; 10 cm)** (EC8 5.6.3(4); për b = 30 cm del 7.5 cm, `beamLapStirrups`);
   - stafa e brendshme për b > 36 cm; stafa varëse ku mbështetet trau sekondar; hekur anësor Ø12/30 për h ≥ 60 cm.
-- **Ø nëpër nyje:** detajuesi ul Ø kur nuk kalon kolonën sipas EC8 5.6.2.2(2).
+  - kur prerja (Asw/s) kërkon më shumë se Ø8 me këtë hap: Ø10 (`beamStirrupDiaMax`), pastaj edhe 2 degë; hapi nuk zbret nën 7.5 cm dhe degët nuk janë më afër se 8 cm (`beamLegMin`).
+- **Ø kryesor 20** (`beamDiaMain`): detajuesi e ul vetëm kur nuk kalon kolonën sipas EC8 5.6.2.2(2). Me 0 zgjedh Ø-në më të vogël që mjafton (Ø16 e lart).
+- **Hapësira e lirë ≥ max(Ø; 25 mm)** (EC2 8.2(2)), edhe te mbivendosjet: shufrat që nuk nxënë kalojnë në shtresë të dytë, me copat, numrat dhe mbivendosjet e veta në fletë; kontrolli e tregon për çdo hapësirë të trarit.
 - **Fleta (horizontale, A3 → A2H → A1 → A0), e organizuar si Objekti D K.30/K.31:**
   - **majtas pamjet 1:50**, njëra nën tjetrën. Çdo rresht ka **jo më shumë se 2 hapësira** (`beamRowSpans`); pjesa tjetër e trarit **vazhdon poshtë**, e ndarë te një aks. Copa që del pak përtej ndarjes (mbivendosja) vizatohet e tëra në rreshtin ku ka pjesën më të madhe; copa e gjatë pritet te aksi me "→ vazhdon poshtë" / "nga rreshti sipër ←";
   - në pamje: akset sipër e poshtë, kolonat e prera, etiketat "T7-1 30x70", shenjat e prerjeve mbi tra; **nën tra zinxhiri i zonave dhe krehri** me një dhëmb për çdo stafë dhe "(nr) StØ8/10" për çdo zonë; copat shkallë-shkallë sipër dhe poshtë;
@@ -542,7 +544,8 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
     me tabelën "KONTROLLI I SHPIMIT".
 - **Radieri** (K-TH) është soletë pa trarë e përmbysur nën presionin neto të tokës q = max(100 kN/m², ΣN/A):
   - rrjetat e njëjta poshtë e sipër, me U te skajet;
-  - shtesat poshtë nën kolonat dhe nën muret, ndërmjet shufrave të rrjetës;
+  - shtesat poshtë nën kolonat dhe nën muret, ndërmjet shufrave të rrjetës; kur janë 5 a më shumë pozicione (`raftExtraSheetMin`) dalin në fletën e tyre, bashkë me tabelën e shpimit;
+  - te konturet e pjerrëta ose me hark rreshtat e rrjetës ndajnë të njëjtat vija mbivendosjeje, që të ketë pak pozicione (shufra të plota 12 m, skajet me hap 50 cm);
   - shpimi nën çdo kolonë me reaksionin e tokës brenda perimetrit (EC2 6.4.4(2)), tabela "SHPIMI NËN KOLONAT";
   - kalorësit (Ø16/Ø20/Ø22, 1 copë/m²) në tabelën e hekurit dhe detaji 1:20 i skajit (betoni i varfër, hidroizolimi, U, kalorësi, muri me fitilat).
 - **Kapitelet dhe pllakat e trashësimit** (nga kolona poshtë soletës):

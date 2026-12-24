@@ -12,7 +12,8 @@ namespace Vk.Core.Tests;
 /// <summary>Trarët në kuota të ndryshme dhe në pjerrësi: njohja, armimi te nyjet, stafat, kontrolli dhe fletët K-B.</summary>
 public class BeamLevelTests(ITestOutputHelper output)
 {
-    static readonly Urim R = Urim.Default;
+    // gjeometria e kthimeve kontrollohet me Ø16 (Ø kryesor 0 = më i vogli që mjafton)
+    static readonly Urim R = new() { BeamDiaMain = 0 };
 
     static (VkProject P, List<BeamLine> L) Detailed()
     {

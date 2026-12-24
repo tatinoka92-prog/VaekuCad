@@ -126,8 +126,9 @@ public class BeamPlantedTests(ITestOutputHelper output)
         var pz = a.Planted.Single();
         Assert.Equal(2000, pz.N, 1);
         var sp = a.SpanAt(pz.S);
-        // VEd = N/2 = 1000 kN, 4 degë Ø8, z = 0.9d, fywd = 435, cotθ = 1 → s ≈ 67 → 50 mm
-        Assert.Contains(a.Rebar, x => x.Part == BeamPart.Stirrup && x.Comment == $"z{sp.I}:K:50");
+        // VEd = N/2 = 1000 kN, 4 degë, z = 0.9d, fywd = 435, cotθ = 1: Ø8 do të donte 6.7 cm (< 7.5), prandaj Ø10 çdo 10 cm
+        Assert.Contains(a.Rebar, x => x.Part == BeamPart.Stirrup && x.Comment.StartsWith($"z{sp.I}:") && x.Dia == 10);
+        Assert.All(a.Rebar.Where(x => x.Part == BeamPart.Stirrup && x.Comment.StartsWith($"z{sp.I}:K:")), x => Assert.True(x.Spacing <= 101));
         var ec = Checker.Run(p, R).Single(c => c.Cat == Cat.Beam && c.Ids.Contains(sp.El.Id) && c.Level == a.Level);
         var ln = Assert.Single(ec.Lines, l => l.Name.StartsWith("Asw/s nga NEd"));
         Assert.True(ln.Ok, $"{ln.Value} {ln.Limit}");

@@ -1219,6 +1219,10 @@ public static class Checker
         // EC8 5.5.3.1.3(5)P b vetëm te DCH; te DCM kur Urimi e kërkon (beamMin2d14)
         if (r.Class == Ductility.DCH || r.BeamMin2d14)
             ec.Lines.Add(new("Të paktën 2Ø14 sipër e poshtë", r.Class == Ductility.DCH ? "EC8 5.5.3.1.3(5)P b" : "praktikë (EC8 DCH 5.5.3.1.3(5)P b)", $"{mn:0} mm²", $"≥ {two14:0} mm²", mn >= two14 - 1, "shto montazh 2Ø14"));
+        // EC2 8.2(2): hapësira e lirë ndërmjet shufrave të një shtrese; dy copa që mbivendosen krah njëra-tjetrës numërohen një
+        var (gap, gapMin) = xs.Select(x => ClearGap(ln, lng, x, r)).OrderBy(g => g.Gap - g.Min).First();
+        if (gap < double.MaxValue)
+            ec.Lines.Add(new("Hapësira e lirë ndërmjet shufrave", "EC2 8.2(2)", $"{Math.Max(0, gap):0} mm", $"≥ {gapMin:0} mm", gap >= gapMin - 1, "më pak shufra në shtresë (shtresë e dytë), Ø më i madh ose tra më i gjerë"));
         double asMax = 0.04 * sp.B * sp.H, mx = Math.Max(top.Max(), bot.Max());
         ec.Lines.Add(new("As,max", "EC2 9.2.1.1(3)", $"{mx:0} mm²", $"≤ {asMax:0} mm²", mx <= asMax, "rrit seksionin e trarit"));
         // EC8: në zonat kritike hekuri i shtypur ≥ 0.5 i tërhequri
@@ -1267,7 +1271,7 @@ public static class Checker
                 if (splits.Any(q => q > pcs[i].A + 1 && q < pcs[i - 1].B - 1)) continue;
                 double cm = (pcs[i - 1].B + pcs[i].A) / 2;
                 if (cm < sp.S0 - (sp.Left?.W ?? 0) / 2 || cm >= sp.S1 - (sp.Right?.W ?? 0) / 2) continue;
-                if (grp.Key.Part is not (BeamPart.BotCont or BeamPart.TopCont or BeamPart.Side)) continue;
+                if (grp.Key.Part is not (BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2 or BeamPart.Side)) continue;
                 // EC2 8.4.2(2): ngjitje e dobët sipër; te shufrat anësore vetëm më afër se 30 cm nga faqja e sipërme
                 bool poor = grp.Key.Part == BeamPart.Side ? pcs[i].D > -300 : grp.Key.Top;
                 double need = r.BeamLap(Math.Max(pcs[i].Dia, pcs[i - 1].Dia), poor, sp.H);
@@ -1339,6 +1343,35 @@ public static class Checker
         return ec;
     }
 
+    /// <summary>Hapësira e lirë më e vogël ndërmjet shufrave gjatësore të së njëjtës shtresë në prerjen s (pa hekurin anësor), dhe kufiri i saj.</summary>
+    static (double Gap, double Min) ClearGap(BeamLine ln, List<RebarSet> lng, double s, Urim r)
+    {
+        var at = new List<(double V, double Z, double D, int Set)>();
+        for (int k = 0; k < lng.Count; k++)
+        {
+            var x = lng[k]; if (x.Part == BeamPart.Side) continue;
+            for (int i = 0; i < Math.Max(1, x.Count); i++)
+                for (int j = 0; j + 1 < x.Curve.Count; j++)
+                {
+                    var a = x.Curve[j] + x.Offset(i); var b = x.Curve[j + 1] + x.Offset(i); double sa = ln.SOf(a), sb = ln.SOf(b);
+                    if (Math.Abs(sb - sa) < 1 || s < Math.Min(sa, sb) || s > Math.Max(sa, sb)) continue;
+                    var q = a + (b - a) * ((s - sa) / (sb - sa)); at.Add((ln.VOf(q), ln.ZRel(q), x.Dia, k)); break;
+                }
+        }
+        double gap = double.MaxValue, min = r.MinClearSpacing;
+        foreach (var layer in at.OrderBy(q => q.Z).Aggregate(new List<List<(double V, double Z, double D, int Set)>>(), (acc, q) => { if (acc.Count > 0 && q.Z - acc[^1][^1].Z < 12) acc[^1].Add(q); else acc.Add(new() { q }); return acc; }))
+        {
+            var keep = new List<(double V, double Z, double D, int Set)>();
+            foreach (var q in layer.OrderBy(q => q.V)) if (!keep.Any(o => o.Set != q.Set && Math.Abs(o.V - q.V) <= (o.D + q.D) / 2 + 3)) keep.Add(q);
+            for (int i = 1; i < keep.Count; i++)
+            {
+                double g = keep[i].V - keep[i - 1].V - (keep[i].D + keep[i - 1].D) / 2, m = Math.Max(Math.Max(keep[i].D, keep[i - 1].D), r.MinClearSpacing);
+                if (g - m < gap - min) { gap = g; min = m; }
+            }
+        }
+        return (gap, min);
+    }
+
     /// <summary>
     /// Kolona / muri që mbillet mbi hapësirë: stafa të dendura nën të (±2h, EC8 5.4.3.1.2(2)), pa mbivendosje të shufrave kryesore nën të,
     /// trau më i gjerë se elementi, prerja nga NEd kur MIDAS s'jep Asw, dhe shënimi i parregullsisë (EC8 4.2.3.3).
@@ -1355,7 +1388,7 @@ public static class Checker
                 gk <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} nën {pz.Kind}n dhe {reach / 10:0} cm nga secila anë"));
             // skajet e copave kryesore nën elementin (jashtë zonave të mbështetjeve); muri i gjatë: vetëm poshtë
             bool AtSupport(double x) => ln.Supports.Any(z => z.Kind != SupportKind.Knee && x > z.Lo - 2 * sp.H && x < z.Hi + 2 * sp.H);
-            int ends = all.Where(x => x.Part == BeamPart.BotCont || (!pz.Wall && x.Part == BeamPart.TopCont))
+            int ends = all.Where(x => x.Part is BeamPart.BotCont or BeamPart.BotLayer2 || (!pz.Wall && x.Part is BeamPart.TopCont or BeamPart.TopLayer2))
                           .SelectMany(x => new[] { ln.SOf(x.Curve[0]), ln.SOf(x.Curve[^1]) })
                           .Count(x => x > pz.S0 - 50 && x < pz.S1 + 50 && !AtSupport(x));
             ec.Lines.Add(new($"Pa mbivendosje të shufrave kryesore nën {who}", "EC2 8.7.2(2), praktika", ends == 0 ? "asnjë" : $"{ends} skaje", "asnjë",
@@ -1634,7 +1667,7 @@ public static class Checker
                 if (cz is null || cz < zMin) continue;
                 if (cz > zc) { at += Urim.Area(z.Dia); dt.Add(z.Dia); } else { ab += Urim.Area(z.Dia); db.Add(z.Dia); }
             }
-            if (z.Part is BeamPart.BotCont or BeamPart.TopCont)
+            if (z.Part is BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2)
             {
                 if (at > 0) parts[(z.Part, true)] = Math.Max(parts.GetValueOrDefault((z.Part, true)), at);
                 if (ab > 0) parts[(z.Part, false)] = Math.Max(parts.GetValueOrDefault((z.Part, false)), ab);
@@ -1693,7 +1726,7 @@ public static class Checker
             // shufra e faqes: e kësaj hapësire vetëm kur brenda saj rri te faqja (sipër/poshtë) e hapësirës;
             // shufrat e pjesës fqinje (hap, konsol në kuotë tjetër, kryqëzim te thyerja) që hyjnë brenda kafazit nuk numërohen
             var loc = x.Curve.Select(q => sp.Loc(ln.PlanOf(q), q.Z)).ToList();
-            bool top = x.Part is BeamPart.TopCont or BeamPart.TopExtra;
+            bool top = BeamPart.IsTop(x.Part);
             double band = cover + 10 + 1.5 * x.Dia + 60;
             double lo = Math.Max(sp.S0, loc.Min(q => q.S)), hi = Math.Min(sp.S1, loc.Max(q => q.S));
             if (hi - lo > 50)

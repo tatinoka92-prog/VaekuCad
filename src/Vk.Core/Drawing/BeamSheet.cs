@@ -721,27 +721,30 @@ public static class BeamSheet
 
         // ---- copat poshtë: shkallë-shkallë (copa e parë më afër trarit), pastaj shtesat dhe anësoret
         var bot = pcs.Where(x => x.Part == BeamPart.BotCont && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
+        var bot2 = pcs.Where(x => x.Part == BeamPart.BotLayer2 && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         var botX = pcs.Where(x => x.Part == BeamPart.BotExtra && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         var side = pcs.Where(x => x.Part == BeamPart.Side && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         double yb0 = yBelow - 3.6;
         var botRows = new List<List<Piece>>();
-        foreach (var pc in bot) botRows.Add(new() { pc });
+        foreach (var pc in bot.Concat(bot2)) botRows.Add(new() { pc });
         Pack(botRows, botX, X, W, false); Pack(botRows, side, X, W, true);
         for (int i = 0; i < botRows.Count; i++)
             foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc));
-        LapDims(d, bot, i => yb0 - i * RowP, X, es, W);
+        LapDims(d, bot, i => yb0 - i * RowP, X, es, W); LapDims(d, bot2, i => yb0 - (bot.Count + i) * RowP, X, es, W);
         double yAx = yb0 - Math.Max(1, botRows.Count) * RowP + 1.0;
 
         // ---- copat sipër: shkallë-shkallë (copa e fundit më afër trarit), shtesat sipër tyre
         var top = pcs.Where(x => x.Part == BeamPart.TopCont && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
+        var top2 = pcs.Where(x => x.Part == BeamPart.TopLayer2 && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         var topX = pcs.Where(x => x.Part == BeamPart.TopExtra && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         double yt0 = yUp + Leg + 2.0;
         var topRows = new List<List<Piece>>();
         for (int i = top.Count - 1; i >= 0; i--) topRows.Add(new() { top[i] });
+        for (int i = top2.Count - 1; i >= 0; i--) topRows.Add(new() { top2[i] });
         Pack(topRows, topX, X, W, true);
         for (int i = 0; i < topRows.Count; i++)
             foreach (var pc in topRows[i]) PieceRow(d, pc, yt0 + i * RowP, X, k, -1, seg, W(pc));
-        LapDims(d, top, i => yt0 + (top.Count - 1 - i) * RowP, X, es, W);
+        LapDims(d, top, i => yt0 + (top.Count - 1 - i) * RowP, X, es, W); LapDims(d, top2, i => yt0 + (top.Count + top2.Count - 1 - i) * RowP, X, es, W);
         // shtesat: kuota nga aksi deri te skajet e shufrës
         for (int i = 0; i < topRows.Count; i++)
             foreach (var pc in topRows[i].Where(q => q.Part == BeamPart.TopExtra))

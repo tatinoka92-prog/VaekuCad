@@ -81,15 +81,17 @@ public class RaftTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Four_A2_landscape_sheets_with_the_punching_table_once_the_chair_and_the_edge_detail()
+    public void Four_A2_landscape_mesh_sheets_and_one_with_the_extras_and_the_punching_table()
     {
         var sh = Sheets.Value;
-        Assert.Equal(4, sh.Count);
+        Assert.Equal(5, sh.Count);
         Assert.All(sh, s => Assert.Equal(Formats.A2H.Name, s.Format.Name));
         var tx = sh.Select(Texts).ToList();
         Assert.Single(tx, t => t.Contains("SHPIMI NËN KOLONAT (EC2 6.4.4)"));
-        Assert.Contains("SHPIMI NËN KOLONAT (EC2 6.4.4)", tx[0]);
-        Assert.All(tx, t => Assert.Contains("DETAJ – SKAJI I RADIERIT", t));
+        // shpimi dhe shtesat e poshtme kanë fletën e tyre, pas katër rrjetave
+        Assert.Contains("SHPIMI NËN KOLONAT (EC2 6.4.4)", tx[4]);
+        Assert.Contains("SHTESAT E POSHTME", sh[4].Title);
+        Assert.All(tx.Take(4), t => Assert.Contains("DETAJ – SKAJI I RADIERIT", t));
         // kalorësit në tabelën e fletës së parë të rrjetës së sipërme, me shënimin e tyre vetëm aty
         int top = sh.FindIndex(s => s.Title.Contains("RRJETA E SIPËRME"));
         Assert.True(top >= 0);

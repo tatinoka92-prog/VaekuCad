@@ -777,7 +777,7 @@ public static class Beams
         return groups;
     }
 
-    static readonly string[] PartOrder = { BeamPart.BotCont, BeamPart.TopCont, BeamPart.TopExtra, BeamPart.BotExtra, BeamPart.Side, BeamPart.Stirrup, BeamPart.Hanger };
+    static readonly string[] PartOrder = { BeamPart.BotCont, BeamPart.BotLayer2, BeamPart.TopCont, BeamPart.TopLayer2, BeamPart.TopExtra, BeamPart.BotExtra, BeamPart.Side, BeamPart.Stirrup, BeamPart.Hanger };
 
     /// <summary>Pozicionet e grupit: copat e njëjta (Ø, forma, gjatësia) marrin të njëjtin numër; numri shkruhet te Mark i çdo bashkësie.</summary>
     static void Positions(BeamGroup g)
@@ -852,8 +852,12 @@ public static class BeamPart
 {
     /// <summary>Poshtë, vazhdues (copat çdo dy akse, mbivendosje mbi mbështetje).</summary>
     public const string BotCont = "PV";
+    /// <summary>Poshtë, shtresa e dytë: kur shufrat nuk nxënë në një shtresë (EC2 8.2).</summary>
+    public const string BotLayer2 = "P2";
     /// <summary>Sipër, vazhdues (copat me mbivendosje në mes të hapësirës).</summary>
     public const string TopCont = "SV";
+    /// <summary>Sipër, vazhdues, shtresa e dytë: kur shufrat nuk nxënë në një shtresë (EC2 8.2).</summary>
+    public const string TopLayer2 = "S2";
     /// <summary>Shtesë sipër mbi mbështetje.</summary>
     public const string TopExtra = "SS";
     /// <summary>Shtesë poshtë në hapësirë.</summary>
@@ -866,6 +870,6 @@ public static class BeamPart
     public const string Hanger = "VA";
 
     public static bool IsStirrup(string p) => p is Stirrup or Hanger;
-    public static bool IsTop(string p) => p is TopCont or TopExtra;
-    public static bool IsBottom(string p) => p is BotCont or BotExtra;
+    public static bool IsTop(string p) => p is TopCont or TopLayer2 or TopExtra;
+    public static bool IsBottom(string p) => p is BotCont or BotLayer2 or BotExtra;
 }
