@@ -809,8 +809,9 @@ public static partial class WallSheet
         if (!around)
         {
             foreach (var (s, pl, L) in items) Chain(d, s, L, OutSide(a, s, center), 9);
+            var leaders = new List<(P2 A, P2 B)>();
             foreach (var (s, pl, L) in items)   // pas kuotave, që t'u shmangen
-                SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc, solids.Where(q => !ReferenceEquals(q.S, s)).Select(q => q.Poly).Concat(next.Select(n => n.Poly)).ToList(), cols.Select(c => c.Poly).ToList());
+                SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc, solids.Where(q => !ReferenceEquals(q.S, s)).Select(q => q.Poly).Concat(next.Select(n => n.Poly)).ToList(), cols.Select(c => c.Poly).ToList(), leaders);
         }
         else
         {
@@ -960,7 +961,19 @@ public static partial class WallSheet
         return (mid - center).Dot(s.N) >= 0 ? 1 : -1;
     }
 
-    static void SectionLabels(Drawing d, WallStack s, WallPlan pl, WallLevel L, WallBook book, double zc, int outSide, Func<P2, P2> M, Func<P2, P2> D, double k, int sc, List<List<P2>> others, List<List<P2>> columns)
+    /// <summary>A e pret segmenti kutinë.</summary>
+    static bool Cuts(P2 a, P2 b, Box q)
+    {
+        double t0 = 0, t1 = 1; var v = b - a;
+        foreach (var (p, w, lo, hi) in new[] { (a.X, v.X, q.MinX, q.MaxX), (a.Y, v.Y, q.MinY, q.MaxY) })
+        {
+            if (Math.Abs(w) < 1e-9) { if (p <= lo || p >= hi) return false; continue; }
+            double x = (lo - p) / w, y = (hi - p) / w; if (x > y) (x, y) = (y, x); t0 = Math.Max(t0, x); t1 = Math.Min(t1, y); if (t0 >= t1) return false;
+        }
+        return true;
+    }
+
+    static void SectionLabels(Drawing d, WallStack s, WallPlan pl, WallLevel L, WallBook book, double zc, int outSide, Func<P2, P2> M, Func<P2, P2> D, double k, int sc, List<List<P2>> others, List<List<P2>> columns, List<(P2 A, P2 B)> leaders)
     {
         var st = L.St;
         var outN = D(s.N * outSide);
@@ -983,30 +996,40 @@ public static partial class WallSheet
             }
             it.Extend(ref q); return q.Overlaps(b, 0.4);
         });
+        // vijat e etiketave të vendosura: vija nuk pret shkrim, shkrimi nuk bie mbi vijë
+        bool Crossed(Box b) { var g = b.Inflate(0.3); return leaders.Any(l => Cuts(l.A, l.B, g)); }
+        bool Struck(P2 a, P2 b) => d.Items.Any(it =>
+        {
+            // vija e etiketës e shtrirë mbi një vijë kuote nuk dallohet prej saj
+            if (it is Dim m) return Cuts(a, b, m.TextBox) || (b - a).Len > 1 && Math.Abs((m.DB - m.DA).Unit.Cross((b - a).Unit)) < 0.02 && Math.Abs((a - m.DA).Cross((m.DB - m.DA).Unit)) < 1.2 && Math.Min(Math.Max((a - m.DA).Dot((m.DB - m.DA).Unit), (b - m.DA).Dot((m.DB - m.DA).Unit)), (m.DB - m.DA).Len) - Math.Max(Math.Min((a - m.DA).Dot((m.DB - m.DA).Unit), (b - m.DA).Dot((m.DB - m.DA).Unit)), 0) > 2;
+            if (it is not (Text or Circle { Fill: false })) return false; var q = Box.Empty; it.Extend(ref q); return Cuts(a, b, q.Inflate(0.2));
+        });
+        // vija nëpër një mur tjetër ose ngjitur me faqen e tij
+        bool Along(P2 a, P2 v, double q) => q > 3 && Enumerable.Range(0, (int)(q - 3) + 1).Select(i => a + v * (3 + i)).Any(z => others.Any(o => Geo.Inside(o, z) || Geo.DistToPoly(o, z) < 1));
         void Label(P2 at, P2 dir, double dist, string text, int pos = 0)
         {
-            double tw = TextMetrics.Width(text, 1.8) + (pos > 0 ? 6 : 1);
-            // rreshti i parë i lirë: jo mbi një tekst, flluskë ose vijë kuote
-            Box At(double q) { bool right = dir.X >= -0.3; var c = M(at) + dir * q; return right ? new Box(c.X + 0.3, c.Y - (pos > 0 ? 2.1 : 1.1), c.X + tw, c.Y + (pos > 0 ? 2.1 : 1.1)) : new Box(c.X - tw, c.Y - (pos > 0 ? 2.1 : 1.1), c.X - 0.3, c.Y + (pos > 0 ? 2.1 : 1.1)); }
-            double free = Enumerable.Range(0, 9).Select(i => dist + 1.5 * i).FirstOrDefault(q => !Busy(At(q)), -1);
-            if (free < 0)
+            // në një rresht, ose në dy kur mes dy mureve nuk nxë: numri i shufrave, pastaj stafat
+            string[] one = { text }, two = text.IndexOf(" + ", StringComparison.Ordinal) is > 0 and var cut ? new[] { text[..cut], text[(cut + 3)..] } : one;
+            Box At(P2 p, P2 v, double q, string[] ls)
             {
-                // mes dy mureve s'ka vend (këndi i ngushtë): etiketa kalon te faqja tjetër e murit
-                var (at0, dir0) = (at, dir); var l = s.Local(at);
-                at = s.At(l.X, 2 * st.Off - l.Y); dir = dir * -1;
-                free = Enumerable.Range(0, 14).Select(i => dist + 1.5 * i).FirstOrDefault(q => !Busy(At(q)), -1);
-                if (free < 0) { (at, dir) = (at0, dir0); free = dist; }
+                double tw = ls.Max(l => TextMetrics.Width(l, 1.8)) + (pos > 0 ? 6 : 1), h = Math.Max(pos > 0 ? 2.1 : 1.1, ls.Length * 1.3 - 0.2); var c = M(p) + v * q;
+                return v.X >= -0.3 ? new Box(c.X + 0.3, c.Y - h, c.X + tw, c.Y + h) : new Box(c.X - tw, c.Y - h, c.X - 0.3, c.Y + h);
             }
-            dist = free; bool right = dir.X >= -0.3;
+            double Row(P2 p, P2 v, double from, int n, string[] ls, bool strict) => Enumerable.Range(0, n).Select(i => from + 1.5 * i).FirstOrDefault(q => At(p, v, q, ls) is var b && !Busy(b) && (!strict || !Crossed(b) && !Struck(M(p), M(p) + v * q) && !Along(M(p), v, q)), -1);
+            // mes dy mureve s'ka vend (këndi i ngushtë): etiketa kalon te faqja tjetër e murit
+            var lc = s.Local(at); var at2 = s.At(lc.X, 2 * st.Off - lc.Y); var dir2 = dir * -1; var row = one; double free = -1;
+            foreach (var (p, v, from, n, ls, strict) in new[] { (at, dir, dist, 18, one, true), (s.At(lc.X + 2.5 * sc, lc.Y), dir, dist, 18, one, true), (s.At(lc.X - 2.5 * sc, lc.Y), dir, dist, 18, one, true), (at2, dir2, dist, 14, one, true), (at, dir, 4.0, 12, two, true), (at2, dir2, 4.0, 12, two, true), (at, dir, dist, 9, one, false), (at2, dir2, dist, 14, one, false) })
+                if ((ls.Length > 1 || ReferenceEquals(ls, one)) && (free = Row(p, v, from, n, ls, strict)) >= 0) { (at, dir, row) = (p, v, ls); break; }
+            dist = free < 0 ? dist : free; bool right = dir.X >= -0.3;
             var a0 = M(at); var a1 = a0 + dir * dist;
-            d.L(a0, a1, Layers.Thin);
+            d.L(a0, a1, Layers.Thin); leaders.Add((a0, a1));
             double x = a1.X + (right ? 1 : -1);
             if (pos > 0)
             {
                 d.Bubble(new P2(x + (right ? 2 : -2), a1.Y), pos);
                 x += right ? 5 : -5;
             }
-            d.T(new P2(x, a1.Y), 1.8, text, Layers.Text, right ? HA.Left : HA.Right, VA.Middle);
+            for (int i = 0; i < row.Length; i++) d.T(new P2(x, a1.Y + (row.Length - 1) * 1.3 - 2.6 * i), 1.8, row[i], Layers.Text, right ? HA.Left : HA.Right, VA.Middle);
         }
         var bars = st.Bars;
         // vija e etiketës nuk kalon mbi numrat e kuotave (në mes të murit, të shtyllave dhe të dyerve)

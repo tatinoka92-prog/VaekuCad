@@ -77,6 +77,22 @@ public class WallGroupsTests
     }
 
     [Fact]
+    public void Section_labels_do_not_cross_each_other()
+    {
+        // kafazi me dy mure të lidhura: vijat e etiketave nuk presin shkrimin e një etikete tjetër dhe shkrimet nuk bien mbi njëri-tjetrin
+        var p = Grouped(Demo.Walls(wings: true), "KAFAZI", Enumerable.Range(1, 6).Select(i => $"KAFAZI – MURI {i}").ToArray());
+        var sheets = Sheets(p).Where(s => s.Title.Contains("KAFAZI") && s.Title.Contains("PRERJ")).ToList(); Assert.NotEmpty(sheets); int n = 0;
+        foreach (var s in sheets)
+        {
+            var texts = s.Content.Items.OfType<Text>().Where(t => t.H == 1.8 && t.S.Contains('Ø')).Select(t => { var b = Box.Empty; t.Extend(ref b); return (t.S, B: b.Inflate(-0.2)); }).ToList(); n += texts.Count;
+            foreach (var l in s.Content.Items.OfType<Line>().Where(l => l.Layer == Layers.Thin))
+                Assert.DoesNotContain(texts, t => Enumerable.Range(0, 101).Select(i => l.A + (l.B - l.A) * (i / 100.0)).Any(q => t.B.Contains(q)));
+            for (int i = 0; i < texts.Count; i++) for (int j = 0; j < i; j++) Assert.False(texts[i].B.Overlaps(texts[j].B), $"{s.Code}: {texts[i].S} mbi {texts[j].S}");
+        }
+        output.WriteLine($"{sheets.Count} fletë, {n} etiketa"); Assert.True(n > 40);
+    }
+
+    [Fact]
     public void Grouped_walls_keep_their_joint_columns_doors_and_pass()
     {
         var p = Grouped(Demo.Walls(3, wings: true), "GRUPI 1", "M2", "M3", "KAFAZI – MURI 3"); var r = new Urim(); var log = new List<string>(); Pipeline.Detail(p, r, log); var w = Build(p); var g = Assert.Single(w.Assemblies, a => a.Group is not null);
