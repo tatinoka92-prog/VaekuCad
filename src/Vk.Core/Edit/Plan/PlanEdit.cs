@@ -532,7 +532,7 @@ public static class PlanEdit
                         x.Res.Changed.Add(e.Id);
                         continue;
                     }
-                    x.Say(e, "forma e veçantë: përmasat ndryshohen te burimi (Revit)", "", Impact.Warn);
+                    x.Say(e, e.Id.StartsWith("vk", StringComparison.Ordinal) ? "forma e veçantë: fshije dhe vizatoje me përmasat e reja" : "forma e veçantë: përmasat ndryshohen te burimi (Revit)", "", Impact.Warn);
                     continue;
                 }
                 int g = op.Anchor ?? 4; int gi = g % 3 - 1, gj = g / 3 - 1;
@@ -785,8 +785,9 @@ public static class PlanEdit
             {
                 case PlanKinds.AddColumn:
                     e.Cat = Cat.Column; e.P1 = At(q[0], z0); e.P2 = At(q[0], z1); e.Angle = op.Angle * Math.PI / 180;
-                    e.Type = op.Type ?? $"K {Cm(op.B)}x{Cm(op.H)}";
-                    if (op.H <= 0) { e.H = op.B; e.Profile = new Profile { Kind = ShapeKind.Circle, D = op.B }; e.Type = op.Type ?? $"K Ø{Cm(op.B)}"; }
+                    e.Type = op.Type ?? ColShapes.TypeOf(op.B, op.H, op.Shape);
+                    if (op.H <= 0) { e.H = op.B; e.Profile = new Profile { Kind = ShapeKind.Circle, D = op.B }; }
+                    else if (op.Shape is { Count: > 2 } sh) e.Profile = new Profile { Kind = Section.FromOutline(sh).Kind, Outline = sh.ToList() };
                     break;
                 case PlanKinds.AddBeam:
                     if (q.Count < 2 || (q[1] - q[0]).Len < 100) { x.Res.Error = "trau ka nevojë për dy pika"; return; }
@@ -795,6 +796,7 @@ public static class PlanEdit
                 case PlanKinds.AddWall:
                     if (q.Count < 2 || (q[1] - q[0]).Len < 100) { x.Res.Error = "muri ka nevojë për dy pika"; return; }
                     e.Cat = Cat.Wall; e.P1 = At(q[0], z0); e.P2 = At(q[1], z0); e.H = z1 - z0; e.Type = op.Type ?? $"MUR {Cm(op.B)}";
+                    if (op.Shape is { Count: > 2 } ax) e.Path = ax.Select(v => At(v, z0)).ToList();
                     break;
                 default:
                     var o = Geo.Clean(q);

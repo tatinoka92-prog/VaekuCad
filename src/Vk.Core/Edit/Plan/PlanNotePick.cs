@@ -140,7 +140,7 @@ public sealed class PlanNotePick
 
 /// <summary>Shtresat e planit në ekran: fshehja e tyre nuk prek fletën.</summary>
 [Flags]
-public enum PlanLayers { None = 0, Columns = 1, Beams = 2, Slabs = 4, Notes = 8, All = Columns | Beams | Slabs | Notes }
+public enum PlanLayers { None = 0, Columns = 1, Beams = 2, Slabs = 4, Notes = 8, Lines = 16, All = Columns | Beams | Slabs | Notes | Lines }
 
 public static class PlanLayer
 {
@@ -154,6 +154,7 @@ public static class PlanLayer
                 PlanNotes.Axis => PlanLayers.Notes,
                 _ => PlanLayers.Slabs,
             };
+        if (p.Layer is Layers.PlanLine or Layers.PlanLineDash) return PlanLayers.Lines;
         if (p.Ref?.StartsWith("tra:") == true) return PlanLayers.Beams;
         if (p.Layer is Layers.PlanBeam or Layers.PlanBeamEdge) return p.Ref?.StartsWith("mur") == true ? PlanLayers.Columns : PlanLayers.Beams;
         if (p.Layer is Layers.PlanCut or Layers.Concrete) return PlanLayers.Columns;

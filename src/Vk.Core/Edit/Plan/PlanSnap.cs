@@ -28,7 +28,8 @@ public sealed class PlanSnap
         SnapMode.Face => "faqja e elementit", SnapMode.Axis => "aksi", _ => "",
     };
 
-    public PlanSnap(VkProject p, PlanLevel level)
+    /// <param name="lines">Vijat ndihmëse të këtij plani; te ngjitja njihen me id "~v1".</param>
+    public PlanSnap(VkProject p, PlanLevel level, IEnumerable<PlanLine>? lines = null)
     {
         foreach (var e in level.Els)
         {
@@ -76,6 +77,27 @@ public sealed class PlanSnap
             for (int j = i + 1; j < beams.Count; j++)
                 if (Geo.Intersect(beams[i].A, beams[i].B, beams[j].A, beams[j].B, out var x)) _pts.Add((x, SnapMode.Cross, beams[i].Id));
         }
+        // vijat: skajet, meset, qendrat dhe kryqëzimet me akset, trarët dhe njëra-tjetrën
+        var drawn = new List<(P2 A, P2 B, string Id)>();
+        foreach (var l in lines ?? Array.Empty<PlanLine>())
+        {
+            string id = "~" + l.Id; var own = new List<(P2 A, P2 B)>();
+            if (l.Round) { _pts.Add((l.C, SnapMode.Center, id)); for (int k = 0; k < 4; k++) _pts.Add((l.C + new P2(l.R, 0).Rot(k * Math.PI / 2), SnapMode.End, id)); }
+            else
+            {
+                foreach (var v in l.P) _pts.Add((v, SnapMode.End, id));
+                if (l.Form != LineForm.Spline) foreach (var (a, b, path) in l.Edges()) _pts.Add((path is null ? (a + b) / 2 : path[path.Count / 2], SnapMode.Mid, id));
+                if (l.Ring) _pts.Add((Geo.Centroid(l.Pts()), SnapMode.Center, id));
+            }
+            var q = l.Pts(); for (int i = 1; i < q.Count; i++) own.Add((q[i - 1], q[i])); if (l.Ring && q.Count > 2) own.Add((q[^1], q[0]));
+            foreach (var (a, b) in own)
+            {
+                _segs.Add((a, b, SnapMode.Face, id)); var box = Geo.BoundsOf(new[] { a, b });
+                foreach (var (c, d, oid) in axes.Select(x => (x.A, x.B, "")).Concat(beams.Select(x => (x.A, x.B, x.Id))).Concat(drawn))
+                    if (Math.Max(c.X, d.X) >= box.MinX - 1 && Math.Min(c.X, d.X) <= box.MaxX + 1 && Math.Max(c.Y, d.Y) >= box.MinY - 1 && Math.Min(c.Y, d.Y) <= box.MaxY + 1 && Geo.Intersect(a, b, c, d, out var x)) _pts.Add((x, SnapMode.Cross, oid.StartsWith('~') || oid.Length == 0 ? id : oid));
+            }
+            drawn.AddRange(own.Select(s => (s.A, s.B, id)));
+        }
     }
 
     /// <summary>
@@ -118,7 +140,7 @@ public sealed class PlanSnap
             double t = Math.Clamp((q - a).Dot(u) / (L * L), 0, 1);
             var x = a + u * t; double d = (x - q).Len;
             if (d > bd - (m == SnapMode.Axis ? 0 : 0.01)) continue;
-            best = new SnapHit(x, m, Name(m), a, b); bd = d;
+            best = new SnapHit(x, m, id.StartsWith('~') ? "vija" : Name(m), a, b); bd = d;
         }
         return best;
     }

@@ -560,6 +560,9 @@ public static class Layers
     public const string PlanPool = "VK-PLAN-PISHINE";
     /// <summary>Gjurma dhe emri i kullave te katet e përbashkëta (blu).</summary>
     public const string PlanTower = "VK-PLAN-KULLA";
+    /// <summary>Vijat e vizatuara me dorë te plani (moduli "Vija") që dalin edhe te fleta.</summary>
+    public const string PlanLine = "VK-PLAN-VIJA";
+    public const string PlanLineDash = "VK-PLAN-VIJA-NDERPRERE";
 
     /// <summary>Emri, ngjyra ACI, RGB, trashësia (mm), tipi i vijës.</summary>
     public sealed record Def(string Name, short Aci, byte R, byte G, byte B, double Lw, string Ltype);
@@ -598,6 +601,8 @@ public static class Layers
         new(PlanBeam,     254, 220, 217, 208, 0.00, "Continuous"),
         new(PlanBeamEdge, 7,   0,   0,   0, 0.18, "HIDDEN"),
         new(PlanCut,      30, 226, 154, 105, 0.00, "Continuous"),
+        new(PlanLine,     7,   0,   0,   0, 0.25, "Continuous"),
+        new(PlanLineDash, 7,   0,   0,   0, 0.25, "HIDDEN"),
         new(PlanEdge,     7,   0,   0,   0, 0.25, "Continuous"),
         new(PlanGrid,     7,   0,   0,   0, 0.18, "CENTER"),
         new(PlanBlock,    8, 110, 110, 110, 0.13, "HIDDEN"),

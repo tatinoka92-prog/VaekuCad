@@ -263,7 +263,7 @@ public static partial class PlanSheet
                 var sec = st.Sec;
                 var loc = sec.Kind == ShapeKind.Circle ? Geo.CirclePts(sec.Center, sec.D / 2, 40) : sec.Outline.ToList();
                 var poly = loc.Select(q => s.Global(q.X, q.Y, zc).XY).ToList();
-                string size = sec.Kind == ShapeKind.Circle ? $"Ø{Num.Cm(sec.D)}"
+                string size = sec.Kind == ShapeKind.Circle ? $"Ø{Num.Cm(sec.D)}" : sec.Regular ? sec.Label
                             : (sec.Name.Length > 0 ? sec.Name + " " : "") + $"{Num.Cm(sec.B)}x{Num.Cm(sec.H)}";
                 // kolona e transferuar: fillon këtu dhe asnjë kat i saj nuk mbaron këtu (pa kolonë poshtë në të njëjtin vend)
                 bool onSlab = above && !through && L != all[0] && !s.Storeys.Any(x => At(x.Z1))
@@ -1993,7 +1993,31 @@ public static partial class PlanSheet
             Tag(n0, PlanNotes.Title, lev, null, true, new P2(tx, ty + 4.2));
         }
         notes.Apply(d);
+        // vijat e vizatuara me dorë që kërkohen te fleta: brenda pamjes, që të mos e zmadhojnë
+        foreach (var l in notes.Lines.Where(l => l.Print && fl.Levels.Any(l.On)))
+        {
+            var q = l.Pts().Select(v => v * k).ToList(); if (l.Ring && q.Count > 2) q.Add(q[0]);
+            foreach (var run in Clip(q, all)) d.Add(new PLine(run, false, l.Dash ? Layers.PlanLineDash : Layers.PlanLine));
+        }
         return d;
+    }
+
+    /// <summary>Pjesët e një vije brenda një kutie.</summary>
+    static List<List<P2>> Clip(IReadOnlyList<P2> p, Box b)
+    {
+        var res = new List<List<P2>>();
+        for (int i = 1; i < p.Count; i++)
+        {
+            P2 a = p[i - 1], v = p[i] - a; double t0 = 0, t1 = 1; bool on = true;
+            foreach (var (d, lo, hi) in new[] { (v.X, b.MinX - a.X, b.MaxX - a.X), (v.Y, b.MinY - a.Y, b.MaxY - a.Y) })
+            {
+                if (Math.Abs(d) < 1e-9) { if (lo > 0 || hi < 0) on = false; continue; }
+                t0 = Math.Max(t0, Math.Min(lo / d, hi / d)); t1 = Math.Min(t1, Math.Max(lo / d, hi / d));
+            }
+            if (!on || t0 >= t1) continue; var (s, e) = (a + v * t0, a + v * t1);
+            if (res.Count > 0 && (res[^1][^1] - s).Len < 1e-6) res[^1].Add(e); else res.Add(new() { s, e });
+        }
+        return res;
     }
 
     /// <summary>Vendi (mm letre) i zinxhirëve dhe rrathëve të akseve kur ka dy rrjeta: etiketat nuk bien aty.</summary>

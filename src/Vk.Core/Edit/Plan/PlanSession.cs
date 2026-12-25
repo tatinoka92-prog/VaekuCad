@@ -259,7 +259,27 @@ public sealed class PlanSession
     void Push() => _undo.Push(new State(File.Clone(), Notes.Clone()));
 
     /// <summary>Ndryshon shënimet (etiketat, kuotat) si një veprim që zbrapset.</summary>
-    public void EditNotes(Action<PlanNotes> f) { Push(); _redo.Clear(); _merge = null; f(Notes); }
+    public void EditNotes(Action<PlanNotes> f, string? merge = null)
+    {
+        // shigjetat e njëpasnjëshme mbi të njëjtat vija: një hap zbrapsjeje
+        bool join = merge is not null && _merge is { } m && m.Key == merge && (Clock() - m.At).TotalSeconds < 2 && _undo.Count > 0;
+        if (!join) Push();
+        _redo.Clear(); f(Notes); _merge = merge is null ? null : (merge, Clock());
+    }
+
+    /// <summary>Disa ndryshime njëri pas tjetrit (secili sheh rezultatin e atij para) si një veprim i vetëm; kur njëri dështon nuk mbetet asnjë.</summary>
+    public bool Group(Func<bool> f)
+    {
+        int depth = _undo.Count; var redo = _redo.Reverse().ToList();
+        bool ok = f();
+        if (ok) { while (_undo.Count > depth + 1) _undo.Pop(); return true; }
+        if (_undo.Count > depth)
+        {
+            while (_undo.Count > depth + 1) _undo.Pop();
+            Step(_undo, _redo); _redo.Clear(); foreach (var s in redo) _redo.Push(s);
+        }
+        return false;
+    }
 
     public bool Undo() => Step(_undo, _redo);
     public bool Redo() => Step(_redo, _undo);

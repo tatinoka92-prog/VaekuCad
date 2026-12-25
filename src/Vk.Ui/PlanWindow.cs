@@ -51,6 +51,8 @@ public sealed partial class PlanWindow : Window
     string _seg = "Plani", _tab = "Gjeometria", _filter = "fail";
     bool _check, _closed, _own, _closeOk, _asking;
     PlanLayers _layers = PlanLayers.All;
+    /// <summary>Fleta e fundit kishte vija të vizatuara me dorë.</summary>
+    bool _printed;
     /// <summary>Kati i hapur: ndjek redaktorin edhe kur katet ndryshojnë emër, kuotë ose fshihen.</summary>
     Level _level => _ed?.Level ?? new();
     readonly DispatcherTimer _recheck = new() { Interval = TimeSpan.FromMilliseconds(600) }, _lightTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -209,6 +211,7 @@ public sealed partial class PlanWindow : Window
         _ed.Changed += () => { Prompt(); LiveRight(); };
         _ed.Applied += GeometryChanged;
         _ed.OpeningAsked += AskOpening;
+        _ed.LinesChanged += () => Guard("VIJA", () => { bool sheet = _s.Notes.Lines.Any(l => l.Print) || _printed; _printed = _s.Notes.Lines.Any(l => l.Print); if (sheet) NotesChanged(); else { FillChanges(); RefreshRight(); } _cv.InvalidateVisual(); Say(_ed.Message); });
         _cv.Attach(_ed);
         TakeSession();
         Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
@@ -566,7 +569,7 @@ public sealed partial class PlanWindow : Window
         {
             bool on = !_cv.NotesMode && _ed.Tool == t && (t != PlanTool.Wall || _ed.Basement == basement);
             var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(new Border { Child = PlanIcons.Of(icon, on), Margin = new Thickness(0, 0, 5, 0) }); s.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-            var b = B(draw, s, tip, () => { _ed.Basement = basement; Tool(t); }, on); System.Windows.Automation.AutomationProperties.SetName(b, text);
+            var b = B(draw, s, tip, () => { _ed.Basement = basement; if (t == PlanTool.Line) _ed.Into = LineTo.None; Tool(t); }, on); System.Windows.Automation.AutomationProperties.SetName(b, text);
         }
         T(edit, "Zgjidh", PlanTool.Select, "Kliko ose tërhiq një dritare (Esc)");
         T(edit, "Lëviz", PlanTool.Move, "M: pika bazë, pastaj distanca në cm");
@@ -584,6 +587,7 @@ public sealed partial class PlanWindow : Window
         D("+ Soletë", PlanTool.Slab, "soleta", "Kulmet me radhë, Enter e mbyll");
         D("+ Hapje", PlanTool.Opening, "hapja", "Derë ose dritare në mur: kliko murin; përmasat dhe lartësia nga dyshemeja te dritarja");
         D("Çarje", PlanTool.Hole, "carja", "Hapje në soletë: dy cepa, ose 80 Tab 60");
+        D("Vija", PlanTool.Line, "vija", "Vijë, polilinjë, spline, katror, rreth: ndihmëse mbi plan, ose bëhet kolonë, tra, mur, soletë");
         edit.Children.Add(Ui.T("KAP", 11, true, Ui.Sub, new Thickness(14, 5, 6, 0)));
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         sp.Children.Add(Seg("Elementet", !_cv.NotesMode, () => Guard("KAP", () => NotesMode(false))));
@@ -612,10 +616,10 @@ public sealed partial class PlanWindow : Window
     void LayersRow()
     {
         _layersBox.Children.Clear();
-        foreach (var (l, name) in new[] { (PlanLayers.Columns, "Kolonat dhe muret"), (PlanLayers.Beams, "Trarët"), (PlanLayers.Slabs, "Soletat"), (PlanLayers.Notes, "Akset dhe kuotat") })
+        foreach (var (l, name) in new[] { (PlanLayers.Columns, "Kolonat dhe muret"), (PlanLayers.Beams, "Trarët"), (PlanLayers.Slabs, "Soletat"), (PlanLayers.Notes, "Akset dhe kuotat"), (PlanLayers.Lines, "Vijat") })
         {
             var c = new CheckBox { Content = name, IsChecked = (_layers & l) != 0, Margin = new Thickness(0, 2, 12, 2), ToolTip = "Vetëm në ekran: fleta nuk ndryshon" };
-            c.Click += (_, _) => Guard("SHTRESAT", () => { _layers ^= l; Redraw(false); if (_seg == "3D") Draw3D(); });
+            c.Click += (_, _) => Guard("SHTRESAT", () => { _layers ^= l; _cv.ShowLines = (_layers & PlanLayers.Lines) != 0; Redraw(false); if (_seg == "3D") Draw3D(); });
             _layersBox.Children.Add(c);
         }
     }
@@ -888,6 +892,7 @@ public sealed partial class PlanWindow : Window
             d.Children.Add(new TextBlock { Text = o.Text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
             _changes.Children.Add(d);
         }
+        int nl = _s.Notes.Lines.Count; if (nl > 0) _changes.Children.Add(Ui.T($"Vijat: {nl}{(nl == _ed.Lines.Count() ? "" : $", {_ed.Lines.Count()} në këtë kat")}", 11, false, Ui.Sub, new Thickness(12, 4, 8, 0)));
         int nn = _s.Notes.Items.Count + _s.Notes.Off.Count + _s.Notes.Scale.Count;
         if (nn > 0) _changes.Children.Add(Ui.T($"Shënimet: {nn} ndryshime (te KAP → Shënimet)", 11, false, Ui.Sub, new Thickness(12, 4, 8, 4)));
     }

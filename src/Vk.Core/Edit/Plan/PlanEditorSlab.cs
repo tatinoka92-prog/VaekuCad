@@ -33,7 +33,7 @@ public sealed partial class PlanEditor
     public bool ArcOpen => _arcOpen;
 
     /// <summary>Kutia pranë mausit pret një rreze (jo një distancë).</summary>
-    public bool RadiusField => _arcOpen || Tool == PlanTool.Slab && SlabForm == SlabForm.Circle && Points.Count == 1 || ContourArc;
+    public bool RadiusField => _arcOpen || CircleNow && Points.Count == 1 || ContourArc || LineArc;
     bool ContourArc => Tool == PlanTool.Stretch && _edgeKind.Length > 0 && EdgeMode == ContourMode.Arc && Base is not null;
 
     double? TypedR() => Typed.Length > 0 && double.TryParse(Typed.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && Math.Abs(v) >= 1 ? v * 10 : null;
@@ -83,6 +83,7 @@ public sealed partial class PlanEditor
     /// <summary>Klikimi kur vizatohet soleta; true kur u mor.</summary>
     bool SlabClick(double tol)
     {
+        if (Tool == PlanTool.Line) { if (PolyNow && _arcOpen) CloseArc(Cursor); else if (LineForm is LineForm.Poly or LineForm.Spline && Points.Count > 2 && (Cursor - Points[0]).Len < tol) { if (ArcNext && PolyNow) AddPoint(Points[0]); else LineFinish(true); } else LinePoint(Cursor); return true; }
         if (Tool != PlanTool.Slab) return false;
         switch (SlabForm)
         {
@@ -102,7 +103,7 @@ public sealed partial class PlanEditor
     void AddPoint(P2 q)
     {
         if (Points.Count > 0 && (q - Points[^1]).Len < 5) return;
-        Points.Add(q); _bulge.Add(0); _arcOpen = ArcNext && Points.Count > 1;
+        Points.Add(q); _bulge.Add(0); _arcOpen = ArcNext && PolyNow && Points.Count > 1;
     }
 
     void CloseArc(P2 q)
@@ -117,17 +118,17 @@ public sealed partial class PlanEditor
     /// <summary>Heq pikën e fundit të vizatuar (Backspace), si "U" te polilinja.</summary>
     bool DropPoint()
     {
-        if (Points.Count == 0 || Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area)) return false;
+        if (Points.Count == 0 || Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area or PlanTool.Line)) return false;
         Points.RemoveAt(Points.Count - 1); if (_bulge.Count > Points.Count) _bulge.RemoveAt(_bulge.Count - 1); if (_bulge.Count > 0) _bulge[^1] = 0; _arcOpen = false; return true;
     }
 
     /// <summary>Numri i shkruar te soleta e re: distanca te polilinja, përmasat te drejtkëndëshi, rrezja te harku dhe te rrethi, dalja te konsoli.</summary>
     bool SlabEnter()
     {
-        if (Tool != PlanTool.Slab) return false;
-        if (SlabForm == SlabForm.Cantilever) { if (TypedR() is not { } d || d < 200) { Message = $"'{Typed}' nuk lexohet: shkruaj daljen në cm (të paktën 20)"; return true; } CantOut = d; Typed = ""; Hover(); if (CantAt is not null) Finish(); return true; }
+        if (Tool is not (PlanTool.Slab or PlanTool.Line)) return false;
+        if (Tool == PlanTool.Slab && SlabForm == SlabForm.Cantilever) { if (TypedR() is not { } d || d < 200) { Message = $"'{Typed}' nuk lexohet: shkruaj daljen në cm (të paktën 20)"; return true; } CantOut = d; Typed = ""; Hover(); if (CantAt is not null) Finish(); return true; }
         if (_arcOpen) { if (TypedR() is null) { Message = $"'{Typed}' nuk lexohet: shkruaj rrezen në cm"; return true; } CloseArc(Cursor); return true; }
-        if (SlabForm == SlabForm.Circle && Points.Count == 1) { if (TypedR() is null) { Message = $"'{Typed}' nuk lexohet: shkruaj rrezen në cm"; return true; } Finish(); return true; }
+        if (CircleNow && Points.Count == 1) { if (TypedR() is null) { Message = $"'{Typed}' nuk lexohet: shkruaj rrezen në cm"; return true; } Finish(); return true; }
         return false;
     }
 
@@ -216,7 +217,7 @@ public sealed partial class PlanEditor
         bool ok = Do(new[] { ShapeOp(e, what, b, default, 0, false, what == ContourOps.Remove ? "kulmi hiqet" : "harku drejtohet") });
         Drop(); Update(); return ok;
     }
-    void Drop() { Base = null; _edgeKind = ""; _end = 0; EdgeMode = ContourMode.Move; Tool = PlanTool.Select; Typed = ""; Ghost.Clear(); Preview = null; }
+    void Drop() { Base = null; _edgeKind = ""; _lineGrip = null; _end = 0; EdgeMode = ContourMode.Move; Tool = PlanTool.Select; Typed = ""; Ghost.Clear(); Preview = null; }
 
     PlanOp ShapeOp(PlanEl e, string type, P2 at, P2 v, double r, bool big, string text) =>
         new() { Kind = PlanKinds.Outline, Type = type, Ids = Ids(new[] { e }), Base = at, Dx = R(v).X, Dy = R(v).Y, R = Math.Round(r, 1), End = big ? 1 : 0, Level = Level.Name, Text = $"{S.Name(e.E)} {text}" };
@@ -256,7 +257,8 @@ public sealed partial class PlanEditor
     double RadiusNow(P2 q)
     {
         if (_arcOpen) { double k = ArcBulge(q); return k == 0 ? 0 : Contour.RadiusOf((Points[^1] - Points[^2]).Len, k); }
-        if (Tool == PlanTool.Slab && Points.Count == 1) return Math.Round((q - Points[0]).Len / 10) * 10;
+        if (LineArc) return LineRadius(q);
+        if (CircleNow && Points.Count == 1) return Math.Round((q - Points[0]).Len / 10) * 10;
         return EdgeOp(q) is { } o ? Math.Abs(o.R) : 0;
     }
 

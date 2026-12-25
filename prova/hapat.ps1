@@ -380,6 +380,13 @@ Step 'plani: matja dhe filtri' {
   Kliko 1050 0; Keys '{ENTER}'; Start-Sleep -Milliseconds 400; $a = (ById 'matja').Current.Name; Shot 'plani_matja'; Keys '{ESC}'; Keys '{ESC}'; if ($a -notmatch '^5\.\d\d m') { throw "matja: '$a'" }
   [void](Click '^Filtri$' 'Button' 5 (Pln)); Settle 30; $f = PTxt '^\d+ nga \d+$'; Shot 'plani_filtri'; Keys '{ESC}'; Keys '{ESC}'; "$a · $f"
 }
+Step 'plani: vija – drejtkëndësh me përmasa, pastaj bëhet kolonë' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^Vija$' 'Button' 5 (Pln)); KK 'vijaDrejt'; Kliko 800 250; $q = Px 880 310; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_vija'
+  Keys '60{TAB}40{ENTER}'; Settle 30; $t = Stat; if ($t -notmatch 'drejtkëndësh 60×40 cm') { throw "vija: $t" }; if ((Ndryshime) -ne $n) { throw "vija nuk është ndryshim i modelit: $(Ndryshime), para $n" }
+  Keys '{ESC}'; Keys '{ESC}'; Kliko 815 250; KK 'vijaKolone'; Settle 90; NoBox; $u = Stat; Shot 'plani_vija_kolone'; if ((Ndryshime) -ne $n + 1 -or $u -notmatch 'K 60x40') { throw "kolona nga vija: $(Ndryshime), para $n · $u" }
+  Keys '^z'; Settle 90; Keys '^z'; Settle 30; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
+}
 Step 'plani: konsoli nga skaji, pastaj skaji bëhet hark' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); $b = (ById 'formaKonsol').Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400
   $q = Px -20 775; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_konsoli'; Kliko -20 775; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ konsol 150 cm') { throw "konsoli: $(Ndryshime), para $n · $t" }

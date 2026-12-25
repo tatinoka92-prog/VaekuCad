@@ -46,8 +46,52 @@ public static class PlanScript
                 if (e.Cat == Cat.Wall && !e.Below) foreach (var o in e.E.Openings.Where(o => pl.OnFloor(e, o)))
                     sb.AppendLine($"      hapje {o.Kind} {Cm(o.Width)}x{Cm(o.Head - o.Sill)}, {Cm(Math.Max(0, PlanOpenings.BaseOf(e.E) + o.Sill - lv.Elev))} nga dyshemeja, qendra {At(PlanOpenings.At(e.E, o.Offset + o.Width / 2))}");
             }
+        var lines = s.Notes.Lines.Where(l => l.On(lv)).ToList();
+        if (lines.Count > 0) sb.AppendLine("Vijat ndihmëse (convert_line i kthen në element):");
+        foreach (var l in lines) sb.AppendLine($"  {l.Id} | {l.Text()}{(l.All ? " | në çdo kat" : "")}{(l.Print ? " | te fleta" : "")} | {string.Join(" ", l.P.Take(12).Select(At))}{(l.P.Count > 12 ? " …" : "")}");
         return (true, sb.ToString().TrimEnd());
     }
+
+    /// <summary>Vija nga hapi add_line: forma, pikat [x, y, R] (R = pjesa deri te tjetra është hark, + jashtë/majtas …), qendra dhe rrezja.</summary>
+    static (PlanLine? L, string Why) Drawn(JsonObject a, Func<string, double> n)
+    {
+        string f = (McpProtocol.Str(a, "form") ?? "").Trim().ToLowerInvariant(); var pts = (a["points"] as JsonArray)?.OfType<JsonArray>().Where(q => q.Count >= 2).ToList() ?? new();
+        double V(JsonArray q, int i) => q.Count > i ? McpProtocol.Num(new JsonObject { ["v"] = q[i]?.DeepClone() }, "v", 0) * 10 : 0;
+        LineForm? form = f switch { "" => n("radius") > 0 ? LineForm.Circle : pts.Count > 2 ? LineForm.Poly : pts.Count == 0 && a["x2"] is not null || pts.Count == 2 ? LineForm.Line : null, "line" => LineForm.Line, "polyline" or "poly" => LineForm.Poly,
+            "spline" => LineForm.Spline, "rect" or "rectangle" or "square" => LineForm.Rect, "circle" => LineForm.Circle, _ => null };
+        if (form is null) return (null, f.Length == 0 ? "mungon form (line, polyline, spline, rect, circle) ose points" : $"forma '{f}' nuk njihet (line, polyline, spline, rect, circle)");
+        var l = new PlanLine { Form = form.Value, Dash = McpProtocol.Bool(a, "dash", false), Print = McpProtocol.Bool(a, "print", false), All = McpProtocol.Bool(a, "all", false), P = pts.Select(q => new P2(V(q, 0), V(q, 1))).ToList() };
+        P2 p1 = new(n("x"), n("y")), p2 = new(n("x2"), n("y2"));
+        switch (form)
+        {
+            case LineForm.Circle: if (l.P.Count == 0) l.P.Add(p1); l.P.RemoveRange(1, l.P.Count - 1); l.R = n("radius"); break;
+            case LineForm.Line: if (l.P.Count < 2) l.P = new() { p1, p2 }; if (l.P.Count > 2) l.Form = LineForm.Poly; break;
+            case LineForm.Rect:
+            {
+                // dy cepa, ose cepi x, y me b × h dhe këndin
+                l.Closed = true; if (l.P.Count == 4) break; double g = McpProtocol.Num(a, "angle", 0) * Math.PI / 180; if (l.P.Count == 2) (p1, p2) = (l.P[0], l.P[1]);
+                P2 d = n("b") > 0 ? new P2(n("b"), n("h") > 0 ? n("h") : n("b")) : (p2 - p1).Rot(-g); if (Math.Min(Math.Abs(d.X), Math.Abs(d.Y)) < 10) return (null, "drejtkëndëshi ka nevojë për dy cepa (x, y, x2, y2) ose x, y, b, h");
+                l.P = new[] { new P2(0, 0), new P2(d.X, 0), d, new P2(0, d.Y) }.Select(q => p1 + q.Rot(g)).ToList(); break;
+            }
+            default:
+                l.Closed = McpProtocol.Bool(a, "closed", false) && l.P.Count > 2;
+                if (form == LineForm.Poly && pts.Any(q => V(q, 2) != 0))
+                {
+                    // + = harku del në të djathtë të drejtimit (jashtë, kur kontura shkon kundër orës)
+                    double side = l.Closed && Geo.Area(l.P) < 0 ? -1 : 1; l.Bulge = new();
+                    for (int i = 0; i < l.P.Count; i++)
+                    {
+                        double r = V(pts[i], 2); bool last = i == l.P.Count - 1 && !l.Closed; double k = r == 0 || last ? 0 : Contour.BulgeOf((l.P[(i + 1) % l.P.Count] - l.P[i]).Len, r * side);
+                        if (r != 0 && !last && k == 0) return (null, $"rrezja {Num.F(Math.Abs(r) / 10, "0.#")} cm është më e vogël se gjysma e pjesës {i + 1}"); l.Bulge.Add(k);
+                    }
+                }
+                break;
+        }
+        return l.Error.Length > 0 ? (null, l.Error) : (l, "");
+    }
+
+    static LineTo? ToOf(string s) => s.Trim().ToLowerInvariant() switch
+    { "" or "line" => LineTo.None, "column" => LineTo.Column, "beam" => LineTo.Beam, "wall" => LineTo.Wall, "basement" or "basement_wall" => LineTo.Basement, "slab" => LineTo.Slab, "opening" or "hole" => LineTo.Hole, _ => null };
 
     /// <summary>"PERDHE 0.00 h=300, KATI 1 +3.00 h=300, TARRACA +6.00": kuota dhe lartësia e çdo kati.</summary>
     public static string Storeys(LevelTable t) => string.Join(", ", t.Rows.Select(r => $"{r.Name} {Num.Level(r.Elev)}{(t.Height(r) is { } h ? $" h={Cm(h)}" : "")}{(r.Tower.Length > 0 ? $" [{r.Tower}]" : "")}"));
@@ -163,6 +207,14 @@ public static class PlanScript
                 }
                 extra += q.Count - 2; return true;
             }
+            // përmasat e elementit që del nga një vijë; te trau dhe muri edhe vija e vendosjes
+            string? Dims(LineTo t)
+            {
+                if (t is LineTo.Column or LineTo.Hole) return null;
+                if (t == LineTo.Slab) { if (N("hw") > 0) ed.SlabH = N("hw"); ed.SlabDrop = N("drop"); return null; }
+                if (t == LineTo.Beam) { if (N("bw") > 0) ed.BeamB = N("bw"); if (N("hw") > 0) ed.BeamH = N("hw"); } else { ed.Basement = t == LineTo.Basement; if (N("bw") > 0) ed.WallT = N("bw"); }
+                return LineOf();
+            }
             string what = (McpProtocol.Str(a, "do") ?? "").ToLowerInvariant();
             bool ok;
             if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete" or "copy_to_levels" or "height")
@@ -237,6 +289,11 @@ public static class PlanScript
                 case "delete": { int v = s.Version; ed.Delete(); ok = s.Version != v; break; }
                 case "add_column":
                     if (N("b") > 0) { ed.ColB = N("b"); ed.ColRound = N("h") <= 0; ed.ColH = N("h") > 0 ? N("h") : ed.ColB; }
+                    ed.ColForm = S("shape").Trim().ToLowerInvariant() switch { "" => ed.ColRound ? ColForm.Round : ColForm.Rect, "rect" => ColForm.Rect, "round" or "circle" => ColForm.Round, "l" => ColForm.L, "t" => ColForm.T, "plus" or "+" or "cross" => ColForm.Plus,
+                        "u" => ColForm.U, "oval" => ColForm.Oval, "hex" => ColForm.Hex, "oct" => ColForm.Oct, _ => (ColForm)(-1) };
+                    if ((int)ed.ColForm < 0) return Stop($"forma '{a["shape"]}' nuk njihet (rect, round, l, t, plus, u, oval, hex, oct)");
+                    if (N("t") > 0) ed.ColT = N("t"); ed.ColMirror = McpProtocol.Bool(a, "mirror", false);
+                    if (ed.ColForm is not (ColForm.Rect or ColForm.Round) && ed.ColOutline is null) return Stop($"përmasat nuk japin formën {ColShapes.Name(ed.ColForm)}: krahu t = {Cm(ed.ColT)} cm duhet më i vogël se b dhe h");
                     ed.ColAngle = McpProtocol.Num(a, "angle", 0); ed.NewOff0 = N("base"); ed.NewOff1 = N("top");
                     switch (S("point").ToLowerInvariant())
                     {
@@ -255,6 +312,24 @@ public static class PlanScript
                     if (LineOf() is { } wrong) return Stop(wrong);
                     ed.NewOff0 = N("base"); ed.NewOff1 = N("top");
                     ok = Lines(PlanTool.Wall); break;
+                case "add_line":
+                {
+                    // vija ndihmëse, ose drejt e në element (into): kolona me polilinjë, traret përgjatë një vije, muret me hark
+                    if (ToOf(S("into")) is not { } into) return Stop($"into '{a["into"]}' nuk njihet (column, beam, wall, basement, slab, opening)");
+                    var (l, bad1) = Drawn(a, N); if (l is null) return Stop(bad1); l.Level = lv.Id;
+                    if (into == LineTo.None) { if (!ed.AddLine(l)) return Stop(ed.Message); done++; sb.AppendLine($"{done}. {ed.Message} [{l.Id}]"); continue; }
+                    if (into is LineTo.Column or LineTo.Slab or LineTo.Hole && l.Form is LineForm.Poly or LineForm.Spline) l.Closed = l.P.Count > 2;
+                    if (Dims(into) is { } bad2) return Stop(bad2); ok = ed.ConvertLines(new[] { l }, into, false, false); break;
+                }
+                case "convert_line" or "delete_line":
+                {
+                    var ids = (a["ids"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() ?? new(); if (McpProtocol.Str(a, "id") is { } one2) ids.Add(one2);
+                    var miss = ids.Where(i => !ed.Lines.Any(l => l.Id == i)).ToList(); if (ids.Count == 0 || miss.Count > 0) return Stop(ids.Count == 0 ? "mungon id i vijës (nga list_elements kind=plan)" : $"nuk janë vija të planit {lv.Name}: {string.Join(", ", miss)}");
+                    ed.SelectLines(ids);
+                    if (what == "delete_line") { ed.Delete(); done++; sb.AppendLine($"{done}. {ed.Message}"); continue; }
+                    var to = ToOf(S("to")) ?? LineTo.None; if (to == LineTo.None) return Stop("mungon to (column, beam, wall, basement, slab, opening)");
+                    if (Dims(to) is { } bad3) return Stop(bad3); ok = ed.ConvertSelected(to, McpProtocol.Bool(a, "keep", false)); break;
+                }
                 case "add_opening" or "edit_opening" or "delete_opening":
                 {
                     // hapja e murit: muri me id, vendi me pikë (x, y) ose largësia nga skaji 1 (from); ndryshimi dhe fshirja: pika brenda saj
@@ -323,7 +398,7 @@ public static class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, add_opening, edit_opening, delete_opening, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, opening, add_opening, edit_opening, delete_opening, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

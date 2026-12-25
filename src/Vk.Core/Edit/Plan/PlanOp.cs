@@ -57,6 +57,8 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<P2>? Poly { get; set; }
     /// <summary>Elementet e reja: një çift kuotash (poshtë, lart) për çdo id te <see cref="New"/>; trari dhe soleta: kuota e sipërme.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<double[]>? Z { get; set; }
+    /// <summary>+kolonë: kontura e seksionit në boshtet e saj (origjina = <see cref="Poly"/>[0]); +mur: boshti me hark në plan. Null = drejtkëndësh, rreth ose vijë e drejtë.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<P2>? Shape { get; set; }
     /// <summary>Ndryshimi "katet": çfarë ndryshon te çdo kat.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<LevelEdit>? Levels { get; set; }
     /// <summary>Ndryshimet e kullave (zonat, kopja, emri, fshirja).</summary>

@@ -134,6 +134,11 @@ public sealed class Section
         _ => Math.Min(B, H),
     };
 
+    /// <summary>Shumëkëndësh i rregullt (6-, 8-këndësh…): ka një përmasë të vetme, ndërmjet brinjëve paralele.</summary>
+    public bool Regular => Kind == ShapeKind.Polygon && Outline.Count > 4 && Geo.IsConvex(Outline) && Arms is null
+        && Enumerable.Range(0, Outline.Count).Select(i => (Outline[(i + 1) % Outline.Count] - Outline[i]).Len).ToList() is var s && s.Max() - s.Min() < 0.03 * s.Max()
+        && Outline.Select(q => (q - Center).Len).ToList() is var r && r.Max() - r.Min() < 0.03 * r.Max();
+
     /// <summary>Teksti i prerjes për fletët: 40x60, Ø60, L 80x80/30, ovale 150x50, 6-këndësh 60.</summary>
     public string Label
     {

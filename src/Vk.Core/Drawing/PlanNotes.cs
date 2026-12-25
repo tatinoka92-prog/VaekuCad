@@ -68,8 +68,13 @@ public sealed class PlanNotes
     public HashSet<string> Off { get; set; } = new();
     public Dictionary<string, NoteEdit> Items { get; set; } = new();
 
+    /// <summary>Vijat ndihmëse (moduli "Vija"): të gjitha katet, me radhën si u vizatuan.</summary>
+    public List<Edit.PlanLine> Lines { get; set; } = new();
+
     public static readonly PlanNotes None = new();
-    [JsonIgnore] public bool Empty => Off.Count == 0 && Items.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
+    [JsonIgnore] public bool Empty => Lines.Count == 0 && Plain;
+    /// <summary>Asnjë etiketë ose kuotë e ndryshuar (vijat nuk numërohen).</summary>
+    [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
 
     public double ScaleOf(string cls) => Scale.TryGetValue(cls, out var v) && v is >= 0.4 and <= 2.5 ? v : 1;
     public void SetScale(string cls, double v) { if (Math.Abs(v - 1) < 0.005) Scale.Remove(cls); else Scale[cls] = Math.Clamp(v, 0.4, 2.5); }
@@ -84,7 +89,7 @@ public sealed class PlanNotes
         if (e.Empty) Items.Remove(note);
     }
 
-    /// <summary>Kthen gjithçka te vendet e programit (ose vetëm një lloj).</summary>
+    /// <summary>Kthen shënimet te vendet e programit (ose vetëm një lloj); vijat mbeten.</summary>
     public void Reset(string? cls = null)
     {
         if (cls is null) { Scale.Clear(); Off.Clear(); Items.Clear(); return; }
@@ -105,7 +110,10 @@ public sealed class PlanNotes
         }
     }
 
-    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()) };
+    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Lines = Lines.Select(l => l.Copy()).ToList() };
+
+    /// <summary>Id e lirë për një vijë të re: "v1", "v2" …</summary>
+    public string NextLine() { int i = 1; while (Lines.Any(l => l.Id == $"v{i}")) i++; return $"v{i}"; }
 
     /// <summary>
     /// Zbaton ndryshimet e veçanta te plani i vizatuar. Rreshti i kuotave lëviz vetëm pingul me veten, brenda elementit që mat; etiketa e

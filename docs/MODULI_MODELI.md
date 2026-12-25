@@ -17,7 +17,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 11 | Shkalla: këndi ndryshon; sheshpushimi me kënd, i thyer ose me hark | – |
 | 12 | Muret e bazamentit me ikonë më vete | gati: **+ Mur bazamenti** |
 | 13 | Matja: largësi, sipërfaqe | gati: **Mat**, **Sipërfaqe** |
-| 14 | Vijat: vijë, polilinjë, spline, katror, rreth | – |
+| 14 | Vijat: vijë, polilinjë, spline, katror, rreth; kthimi i tyre në kolonë, tra, mur, soletë | gati: **Vija**; format e kolonës te **+ Kolonë** |
 | 15 | Filtri i zgjedhjes sipas elementit, përmasave etj. | gati: **Filtri** ose Ctrl+A |
 | 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | – |
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | – |
@@ -157,3 +157,31 @@ Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan
 Claude: `edit_plan` me `add_slab {points [[x,y,R],…], h, drop, corner_radius | shape circle}`, `add_cantilever {x, y, out, whole, h, drop}`, `contour {id, op, x, y, radius}`.
 
 Kodi: `Edit/Plan/Contour.cs`, `Edit/Plan/PlanEditorSlab.cs`, `Edit/Plan/PlanEdit.cs` (`Outline`), `Vk.Ui/PlanPanelsSlab.cs`.
+
+## 7. Vija dhe format e kolonës
+
+**Vija** vizaton **vijë**, **polilinjë** (vija dhe harqe, Tab i ndërron), **spline**, **katror / drejtkëndësh** (60 Tab 40, edhe me këndin e akseve) dhe
+**rreth**. Vija nuk është pjesë e strukturës: ngjitja e kap (skajet, meset, qendrat, kryqëzimet me akset), ruhet me projektin, dhe te fleta, DWG ose PDF
+del vetëm kur shënohet "del edhe te fleta". Zgjidhet, lëvizet, kopjohet, rrotullohet dhe fshihet si elementet, edhe bashkë me to; pikat e kapjes
+ndryshojnë kulmet, harqet dhe rrezen. Duket në katin e vet ose në çdo kat; shtresa "Vijat" i fsheh.
+
+**Ktheje në** (vija e zgjedhur), ose **Bëhet** (sapo mbaron së vizatuari), një Ctrl+Z:
+
+| Elementi | Çfarë merr |
+|---|---|
+| kolonë | konturën e mbyllur: drejtkëndësh (edhe me kënd), rreth, L, T, + ose çdo poligon; në katet e kolonës më të afërt |
+| tra | përgjatë vijës, i ndarë te kolonat dhe muret; harku bëhet me pjesë të drejta (shigjeta deri 5 cm) |
+| mur, mur bazamenti | përgjatë vijës; harku bëhet mur me hark, kontura e mbyllur bëhet kafaz; "faqja e jashtme" = vija e vizatuar |
+| soletë, çarje | konturën e mbyllur, edhe me harqe |
+
+Përmasat (b×h, t, h, kuota) janë ato të mjeteve **+ Tra**, **+ Mur**, **+ Soletë**. Kur nuk bëhet (konturë e hapur, kolonë nën 15 cm, konturë që pret
+vetveten) thuhet arsyeja dhe vija mbetet siç ishte.
+
+**+ Kolonë** ka format: drejtkëndëshe, rrethore, L, T, +, U, ovale, 6- dhe 8-këndësh, me përmasat, trashësinë e krahut, këndin dhe pasqyrimin; **Vizatoje me
+polilinjë…** e jep formën me dorë. Armimi, 3D, IFC dhe fletët marrin të njëjtën formë. Kolona me formë të veçantë nuk ndryshon përmasa pasi vendoset:
+fshihet dhe vizatohet sërish.
+
+Claude: `edit_plan` me `add_line {form, points | x, y, x2, y2 | radius | b, h, angle, closed, into}`, `convert_line {ids, to, keep}`, `delete_line {ids}`,
+`add_column {shape, b, h, t, mirror}`.
+
+Kodi: `Edit/Plan/PlanLines.cs` (`PlanLine`, `ColShapes`), `Edit/Plan/PlanEditorLines.cs`, `Vk.Ui/PlanPanelsLines.cs`.

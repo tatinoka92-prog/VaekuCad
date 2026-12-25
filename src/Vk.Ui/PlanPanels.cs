@@ -98,10 +98,11 @@ public sealed partial class PlanWindow
         _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null;
         if (_cv.NotesMode) { NotesPanel(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
-        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.OpeningOf() is { } op) { OpeningPanel(op); Foot(); return; }
         var sel = _ed.Selected.ToList();
+        if (sel.Count == 0 && _ed.SelLines.Count > 0) { LinesPanel(); Foot(); return; }
         if (sel.Count == 0) { Nothing(); Foot(); return; }
         var e = sel[0]; bool one = sel.Count == 1;
         var head = new StackPanel { Orientation = Orientation.Horizontal };
@@ -145,7 +146,7 @@ public sealed partial class PlanWindow
     string _rightState = "";
     void LiveRight()
     {
-        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.ArcNext}|{_ed.SlabForm}";
+        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.ArcNext}|{_ed.SlabForm}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
         if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool != PlanTool.Rotate)
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }
@@ -572,7 +573,7 @@ public sealed partial class PlanWindow
     {
         var (t, sub) = _ed.Tool switch
         {
-            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => _ed.SlabForm == SlabForm.Cantilever ? ("Konsol i ri", "kliko skajin") : ("Soletë e re", _ed.SlabForm switch { SlabForm.Rect => "dy cepa", SlabForm.Circle => "qendra dhe rrezja", _ => "kulmet me radhë" }), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
+            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Line => (_ed.Into == LineTo.None ? "Vijë e re" : $"{Cap(PlanEditor.NameOf(_ed.Into))} me vijë", LineForms.First(f => f.Form == _ed.LineForm).Name), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => _ed.SlabForm == SlabForm.Cantilever ? ("Konsol i ri", "kliko skajin") : ("Soletë e re", _ed.SlabForm switch { SlabForm.Rect => "dy cepa", SlabForm.Circle => "qendra dhe rrezja", _ => "kulmet me radhë" }), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
         };
         _rightHead.Children.Add(Line(Ui.T(t, 16, true), Ui.T(sub, 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
         void Set(Action f) { f(); if (_ed.Tool == PlanTool.Column || _ed.Busy) _ed.Move(_ed.Cursor, 0.001); RefreshRight(); }
@@ -580,13 +581,7 @@ public sealed partial class PlanWindow
         {
             case PlanTool.Column:
             {
-                var c = Card("Seksioni");
-                c.Children.Add(Line(Radio("drejtkëndëshe", !_ed.ColRound, () => Set(() => _ed.ColRound = false), "forma"), Radio("rrethore", _ed.ColRound, () => Set(() => _ed.ColRound = true), "forma")));
-                if (_ed.ColRound) c.Children.Add(Ui.Row("Ø", Line(Num0("reB", _ed.ColB, v => Set(() => _ed.ColB = v), 200, 3000), Unit("cm")), null, 62));
-                else c.Children.Add(Ui.Row("b × h", Line(Num0("reB", _ed.ColB, v => Set(() => _ed.ColB = v), 200, 3000), Unit("×"), Num0("reH", _ed.ColH, v => Set(() => _ed.ColH = v), 200, 3000), Unit("cm")), null, 62));
-                var a = new TextBox { Text = Num.F(_ed.ColAngle, "0.#"), Width = 58, Height = 24, TextAlignment = TextAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center };
-                a.LostKeyboardFocus += (_, _) => { if (Read(a.Text, out var v) && Math.Abs(v) <= 360) _ed.ColAngle = v; else a.Text = Num.F(_ed.ColAngle, "0.#"); };
-                if (!_ed.ColRound) c.Children.Add(Ui.Row("Këndi", Line(a, Unit("°")), null, 62));
+                ColumnForm(Set);
                 var g = Card("Pika bazë", "ku bie kursori");
                 g.Children.Add(Line(Five(_ed.Grip, i => Set(() => _ed.Grip = i)), Wrap(PlanEl.GripNames[Math.Clamp(_ed.Grip, 0, 8)] + "\nTab: pika tjetër", Ui.Sub)));
                 NewHeight(Set);
@@ -630,6 +625,7 @@ public sealed partial class PlanWindow
                 SlabCard(_ed.NewSlab, _ed.SlabH, _ed.NewJoist, (k, h, j) => { _ed.NewSlab = k; _ed.SlabH = h; _ed.NewJoist = j; RefreshRight(); }, null);
                 Storeys0(); break;
             case PlanTool.Opening: NewOpeningPanel(Set); break;
+            case PlanTool.Line: NewLinePanel(Set); break;
             default:
                 Card("Si vizatohet").Children.Add(Wrap("Kliko cepin e parë, pastaj cepin e dytë. Përmasat mund t'i shkruash: 80 Tab 60 Enter = 80×60 cm. Hapja pret soletën dhe armimi rreth saj llogaritet vetë. Një hapje kliko dhe Del e fshin.")); break;
         }
@@ -725,7 +721,7 @@ public sealed partial class PlanWindow
         if (_s.Notes.Off.Count + _s.Notes.Items.Values.Count(x => x.Off) > 0) all.Children.Add(Wrap("Shënimet e fikura nuk dalin as në fletë, as në DWG / PDF.", Ui.Sub, 11));
         var h = Card("Si punohet");
         h.Children.Add(Wrap("Zvarrit etiketën me maus (Shift: vetëm X ose Y); doreza e rrethit mbi të e rrotullon (Shift: kënd i lirë), R e kthen 0° / 90°. Ctrl ose dritarja me maus zgjedh disa bashkë. Rreshti i kuotave lëviz vetëm paralel, pa dalë nga elementi që mat. Etiketa e larguar merr vijë drejt elementit. Vlen edhe për fletën K-SP, DWG dhe PDF.", Ui.Sub, 11.5));
-        var re = Ui.Flat("Kthe të gjitha shënimet"); re.IsEnabled = !_s.Notes.Empty; re.Click += (_, _) => Do(x => x.Reset()); _rightFoot.Children.Add(re);
+        var re = Ui.Flat("Kthe të gjitha shënimet"); re.IsEnabled = !_s.Notes.Plain; re.Click += (_, _) => Do(x => x.Reset()); _rightFoot.Children.Add(re);
         var ok = Ui.Flat("Mbaro (Esc)", primary: true); ok.Click += (_, _) => Guard("KAP", () => NotesMode(false)); _rightFoot.Children.Add(ok);
     }
 
