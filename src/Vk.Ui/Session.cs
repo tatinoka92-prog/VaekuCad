@@ -129,12 +129,13 @@ static class Session
         ("demoThemele", "Themele të veçuara, të përbashkëta, shirit"),
         ("demoTraThemeli", "Trarë themeli (T e përmbysur) nën kolona"),
         ("demoShkalle", "Shkallë: të gjitha llojet"),
+        ("demoKullat", "Dy objekte mbi një nëntokë: moduli Kullat"),
     };
 
     public static void OpenDemo(string kind = "Demo", string? work = null, string? doc = null) => Whole(() =>
     {
         Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(),
-                                 "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoTraThemeli" => Demo.GroundBeams(), "demoShkalle" => Demo.StairTypes(), _ => Demo.Build() };
+                                 "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoTraThemeli" => Demo.GroundBeams(), "demoShkalle" => Demo.StairTypes(), "demoKullat" => Demo.TwoBuildings(), _ => Demo.Build() };
         RevitJson = MidasRaw = null; Folder = work; Working = work is not null; DocFile = doc; _loaded = new();
     });
 

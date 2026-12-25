@@ -1075,7 +1075,7 @@ public static class Checker
         var ec = new ElementCheck
         {
             Cat = Cat.Beam, Mark = e.Mark.Length > 0 ? e.Mark : e.Type, Where = $"{GridRef.Label(p, a)} – {GridRef.Label(p, bpt)}",
-            Level = p.LevelAt(Math.Max(e.P1.Z, e.P2.Z), 150)?.Name ?? Num.Level(Math.Max(e.P1.Z, e.P2.Z)),
+            Level = p.LevelAt(Math.Max(e.P1.Z, e.P2.Z), (e.P1.XY + e.P2.XY) / 2, 150)?.Name ?? Num.Level(Math.Max(e.P1.Z, e.P2.Z)),
             Section = $"{e.B / 10:0}x{e.H / 10:0}", At = (a + bpt) * 0.5,
         };
         ec.Ids.Add(e.Id);
@@ -1521,7 +1521,7 @@ public static class Checker
         var ec = new ElementCheck
         {
             Cat = Cat.Wall, Mark = e.Mark.Length > 0 ? e.Mark : e.Type, Where = $"{GridRef.Label(p, a)} – {GridRef.Label(p, b)}",
-            Level = e.BaseLevel.Length > 0 ? e.BaseLevel : p.LevelAt(e.P1.Z, 150)?.Name ?? Num.Level(e.P1.Z),
+            Level = e.BaseLevel.Length > 0 ? e.BaseLevel : p.LevelAt(e.P1.Z, e.P1.XY, 150)?.Name ?? Num.Level(e.P1.Z),
             Section = $"t={e.B / 10:0}", At = (a + b) * 0.5,
         };
         ec.Ids.Add(e.Id);
@@ -1631,7 +1631,7 @@ public static class Checker
         var ec = new ElementCheck
         {
             Cat = foundation ? Cat.Foundation : Cat.Slab, Mark = e.Mark.Length > 0 ? e.Mark : e.Type,
-            Where = GridRef.Label(p, at, 1e9), Level = p.LevelAt(zt, 700)?.Name ?? Num.Level(zt),
+            Where = GridRef.Label(p, at, 1e9), Level = p.LevelAt(zt, at, 700)?.Name ?? Num.Level(zt),
             Section = (foundation && Drawing.PlanSheet.KindOf(e) == Drawing.SlabKind.Pit ? "gropë ashensori " : "") + $"h={e.B / 10:0}", At = at,
         };
         ec.Ids.Add(e.Id);

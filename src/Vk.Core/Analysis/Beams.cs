@@ -229,9 +229,9 @@ public static class Beams
     /// <summary>Kuota e majës së murit (si te Walls).</summary>
     internal static double WallTop(VkProject p, Element e)
     {
-        var lv = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
-        double z0 = e.P1.Z;
-        return e.H > 0 ? z0 + e.H : p.Levels.FirstOrDefault(l => l.Name == e.TopLevel)?.Elev ?? lv.FirstOrDefault(z => z > z0 + 100, z0 + 3000);
+        double z0 = e.P1.Z; if (e.H > 0) return z0 + e.H;
+        var lv = p.LevelsAt((e.P1.XY + e.P2.XY) / 2).Select(l => l.Elev).ToList();
+        return p.Levels.FirstOrDefault(l => l.Name == e.TopLevel)?.Elev ?? lv.FirstOrDefault(z => z > z0 + 100, z0 + 3000);
     }
 
     /// <summary>Konturi i kolonës në plan (koordinata globale) në majë të saj.</summary>
@@ -363,10 +363,10 @@ public static class Beams
         var cols = p.Of(Cat.Column).ToList();
         var res = new List<BeamLine>();
         // grupet kolineare në plan (drejtimi dhe largësia nga origjina)
-        var groups = new List<List<Item>>();
+        var groups = new List<List<Item>>(); var split = Edit.PlanTowers.Splitter(p);
         foreach (var it in beams.OrderBy(x => Math.Round(Math.Atan2(x.D.Y, x.D.X), 3)).ThenBy(x => x.Off))
         {
-            var g = groups.FirstOrDefault(q => Math.Abs(q[0].D.Cross(it.D)) < 0.02 && Math.Abs(q[0].Off - it.Off) < OffTol);
+            var g = groups.FirstOrDefault(q => Math.Abs(q[0].D.Cross(it.D)) < 0.02 && Math.Abs(q[0].Off - it.Off) < OffTol && split(q[0].E) == split(it.E));
             if (g is null) groups.Add(new() { it }); else g.Add(it);
         }
         foreach (var grp in groups)
@@ -602,7 +602,7 @@ public static class Beams
             if (Math.Abs(gd.Unit.Cross(d)) > 0.02) continue;
             if (Math.Abs((a - g.A).Dot(gd.Unit.Perp)) <= 300) { ln.Axis = g.Name; break; }
         }
-        ln.Level = p.LevelAt(ln.Z, 150)?.Name ?? p.LevelAt(chain.Min(x => Math.Min(x.Z0, x.Z1)), 150)?.Name ?? Num.Level(ln.Z);
+        ln.Level = p.LevelAt(ln.Z, a + d * (ln.Length / 2), 150)?.Name ?? p.LevelAt(chain.Min(x => Math.Min(x.Z0, x.Z1)), a + d * (ln.Length / 2), 150)?.Name ?? Num.Level(ln.Z);
         return ln;
     }
 

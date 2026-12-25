@@ -171,9 +171,10 @@ public static class StairDesign
         var res = new List<StairFlight>();
         var all = p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3).ToList();
         var landings = all.Where(e => !IsFlight(e)).ToList();
-        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
+        var book = new LevelBook(p);
         foreach (var e in all.Where(IsFlight))
         {
+            var levels = book.For(e);
             // krahët e lakuar (helikoidale) nuk janë krahë të drejtë: vizatohen vetëm në prerjet në lartësi
             if (Vk.Core.Analysis.StairForms.Curved(e)) continue;
             bool up = e.P1.Z <= e.P2.Z;
@@ -279,9 +280,10 @@ public static class StairDesign
         flights = flights.Where(f => f.Form == Vk.Core.Analysis.StairForm.Monolit).ToList();
         var told = new HashSet<string>();
         var cases = new List<StairCaseDesign>();
-        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
-        foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level)).OrderBy(g => g.Key.Mark).ThenBy(g => g.Min(f => f.Z0)))
+        var book = new LevelBook(p);
+        foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level, Tower: p.TowerAt((f.From + f.To) / 2)?.Name ?? "")).OrderBy(g => g.Key.Mark).ThenBy(g => g.Key.Tower).ThenBy(g => g.Min(f => f.Z0)))
         {
+            var levels = book.Of(grp.Key.Tower);
             var fl = grp.OrderBy(f => f.Z0).ThenBy(f => f.Id).ToList();
             double z0 = fl.Min(f => f.Z0), z1 = fl.Max(f => f.Z1);
             var to = levels.FirstOrDefault(l => Math.Abs(l.Elev - z1) < 60)?.Name ?? Num.Level(z1);

@@ -258,7 +258,7 @@ public static partial class Components
         var st = StatusOf(checks, kind, ids, false);
         return new ComponentItem(kind, mark, group, $"{Num.F(area, "0.#")} m²", $"{SlabDesign.Kind}:{s.Id}", s.Id, owner, st)
         {
-            Ids = ids, Owner = owner, SheetType = fl.Lowest && s.Kind == SlabKind.Raft ? "K-TH" : "K-S", Copies = Math.Max(1, fl.Levels.Count),
+            Ids = ids, Owner = owner, SheetType = fl.Lowest && s.Kind == SlabKind.Raft ? "K-TH" : "K-S", Copies = fl.Copies,
             Section = $"h={Num.Cm(s.H)} · {Num.F(area, "0.#")} m²", Bars = ChosenText(p, SlabDesign.Kind, s.Id, "poshtë X", "poshtë Y"),
             Levels = GridRef.Label(p, bb.Center, 1e9), Floors = fl.Levels.Select(l => l.Name).ToList(),
             Manual = IsManual(p, SlabDesign.Kind, s.Id), Reason = ReasonOf(checks, kind, ids),

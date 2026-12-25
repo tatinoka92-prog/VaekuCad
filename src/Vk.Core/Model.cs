@@ -40,7 +40,53 @@ public sealed class VkProject
     /// <summary>Kulla ku bie një pikë e planit; null = jashtë kullave (vetëm kate të përbashkëta) ose projekt pa kulla.</summary>
     public Tower? TowerAt(P2 q) => Towers?.FirstOrDefault(t => t.Zone.Count >= 3 && Geo.Inside(t.Zone, q));
 
+    /// <summary>Katet që vlejnë te një vend i planit, nga poshtë lart: të përbashkëtat dhe ato të kullës që qëndron aty.</summary>
+    public List<Level> LevelsAt(P2 q) => Towers is { Count: > 0 } ? LevelsOf(TowerAt(q)?.Name ?? "") : Levels.OrderBy(l => l.Elev).ToList();
+    /// <summary>Niveli më i afërt me kuotën z te një vend i planit (dy kulla mund të kenë kate në të njëjtën kuotë).</summary>
+    public Level? LevelAt(double z, P2 q, double tol = 60) => Towers is { Count: > 0 }
+        ? LevelsAt(q).Where(l => Math.Abs(l.Elev - z) <= tol).OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault() : LevelAt(z, tol);
+    /// <summary>Akset që vlejnë te një vend i planit: kulla me akse të vetat ka vetëm ato.</summary>
+    public List<Grid> GridsAt(P2 q) => TowerAt(q) is { } t && Grids.Any(g => g.Tower == t.Name) ? Grids.Where(g => g.Tower == t.Name).ToList() : Grids.Where(g => g.Tower.Length == 0).ToList();
+
+    /// <summary>
+    /// Projekti siç shihet nga një kullë: katet e saj me të përbashkëtat dhe akset e saj (ato të projektit priten 3 m jashtë zonës). Elementet
+    /// janë të gjitha. Te "" (pjesa e përbashkët) dhe te projekti pa kulla: vetë projekti.
+    /// </summary>
+    public VkProject Scope(string tower)
+    {
+        if (tower.Length == 0 || Towers?.FirstOrDefault(t => t.Name == tower) is not { } tw) return this;
+        var b = Geo.BoundsOf(tw.Zone);
+        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Whole = Whole ?? this };
+        foreach (var (k, v) in Chosen) c.Chosen[k] = v;
+        return c;
+    }
+
+    /// <summary>Te pamja e një kulle (<see cref="Scope"/>): projekti i plotë me të gjitha kullat.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] internal VkProject? Whole { get; private init; }
+
     public Tower? TowerOf(Element e) => Towers is not { Count: > 0 } ? null : TowerAt(e.Outline.Count >= 3 ? Geo.Centroid(e.Outline.Select(q => q.XY).ToList()) : (e.P1.XY + e.P2.XY) / 2);
+}
+
+/// <summary>
+/// Katet sipas vendit në plan. Te një projekt me disa kulla dy kate të ndryshme mund të jenë në të njëjtën kuotë: elementi i kullës A
+/// krahasohet vetëm me katet e përbashkëta dhe ato të A-së. Pa kulla: të gjitha katet, pa asnjë llogaritje.
+/// </summary>
+public sealed class LevelBook
+{
+    readonly VkProject _p; readonly Dictionary<string, List<Level>> _by = new(); readonly bool _one;
+    /// <summary>Të gjitha katet nga poshtë lart; te kullat: të përbashkëtat, pastaj kulla pas kulle.</summary>
+    public List<Level> All { get; }
+    public LevelBook(VkProject p)
+    {
+        _p = p; _one = p.Towers is not { Count: > 0 };
+        if (_one) { All = p.Levels.OrderBy(l => l.Elev).ToList(); return; }
+        foreach (var t in p.Towers!) _by[t.Name] = p.LevelsOf(t.Name);
+        _by[""] = p.LevelsOf(""); All = _by[""].ToList();
+        foreach (var t in p.Towers!) All.AddRange(p.Levels.Where(l => l.Tower == t.Name).OrderBy(l => l.Elev));
+    }
+    public List<Level> Of(string tower) => _one ? All : _by.GetValueOrDefault(tower) ?? _by[""];
+    public List<Level> At(P2 q) => _one ? All : Of(_p.TowerAt(q)?.Name ?? "");
+    public List<Level> For(Element e) => _one ? All : Of(_p.TowerOf(e)?.Name ?? "");
 }
 
 public sealed class ProjectInfo
@@ -102,6 +148,12 @@ public sealed class Tower
     public string Name { get; set; } = "";
     /// <summary>Zona në plan (kontur i mbyllur): elementet brenda saj, mbi katet e përbashkëta, i takojnë kullës.</summary>
     public List<P2> Zone { get; set; } = new();
+    /// <summary>Kulla tip: e njëjtë me këtë kullë (një projekt, dy ose më shumë ndërtime); "" = kullë më vete ose variant.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Like { get => _like; set => _like = value ?? ""; }
+    string _like = "";
+    /// <summary>Çelësi i kopjes (id-të e elementeve të saj mbarojnë me "@çelësi"); "" = kullë nga modeli.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Key { get => _key; set => _key = value ?? ""; }
+    string _key = "";
 }
 
 public sealed class Grid
@@ -111,6 +163,9 @@ public sealed class Grid
     public P2 B { get; set; }
     /// <summary>Aksi harkor: qendra e harkut (harku nga A te B, kundër orës); null = aks i drejtë.</summary>
     public P2? C { get; set; }
+    /// <summary>Kulla së cilës i takon aksi; "" = i gjithë projekti.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Tower { get => _tower; set => _tower = value ?? ""; }
+    string _tower = "";
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<Cat>))]

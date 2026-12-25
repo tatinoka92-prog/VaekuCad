@@ -33,7 +33,9 @@ public sealed class LevelTable
 
     public static LevelTable Of(VkProject p, PlanFile? file = null)
     {
-        var t = new LevelTable(p.Levels.OrderBy(l => l.Elev).ToList());
+        // kullat tip ndjekin origjinalin: katet e tyre nuk ndryshohen më vete
+        var typed = (p.Towers ?? new()).Where(x => x.Like.Length > 0).Select(x => x.Name).ToHashSet();
+        var t = new LevelTable(p.Levels.Where(l => !typed.Contains(l.Tower)).OrderBy(l => l.Elev).ToList());
         foreach (var l in t._was) t.Rows.Add(new LevelRow { Key = l.Id, Name = l.Name, Elev = l.Elev, Tower = l.Tower, Was = l });
         t._used.UnionWith(p.Levels.Select(l => l.Id));
         if (file is not null) t._used.UnionWith(file.Ops.Where(o => o.Levels is not null).SelectMany(o => o.Levels!).Select(e => e.Key));
@@ -62,8 +64,15 @@ public sealed class LevelTable
     bool Under(LevelRow r) => Ground is { } g && r.Elev < g.Elev;
     /// <summary>Sa kate ka nën përdhesë (nëntoka).</summary>
     public int Below => Rows.Count(Under);
-    /// <summary>Sa kate ka mbi përdhesë.</summary>
-    public int Above => Rows.Count(r => Ground is { } g && r.Elev > g.Elev);
+    /// <summary>Sa kate ka mbi përdhesë; te kullat ato të kullës që shihet (<see cref="Tower"/>).</summary>
+    public int Above => Shown.Count(r => Ground is { } g && r.Elev > g.Elev);
+
+    /// <summary>Kulla që shihet dhe numërohet në tabelë; "" = të gjitha.</summary>
+    public string Tower { get; set; } = "";
+    /// <summary>Kullat që kanë kate të vetat (kullat tip nuk janë këtu: ndjekin origjinalin).</summary>
+    public List<string> Towers => _was.Select(l => l.Tower).Concat(Rows.Select(r => r.Tower)).Where(t => t.Length > 0).Distinct().OrderBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList();
+    /// <summary>Rreshtat e kullës që shihet: katet e përbashkëta dhe të vetat.</summary>
+    public List<LevelRow> Shown => Tower.Length == 0 ? Rows : Rows.Where(r => r.Tower.Length == 0 || r.Tower == Tower).ToList();
 
     static readonly Regex Roof = new(@"TARR|ÇATI|KULM|MBULES|KAFAZ|ASHENS|DHOM|ROOF", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     /// <summary>Tarraca, çatia dhe dhoma e ashensorit: katet e reja futen poshtë tyre.</summary>
@@ -139,8 +148,9 @@ public sealed class LevelTable
     }
 
     /// <summary>Numri i kateve mbi përdhesë dhe i nëntokave: shtohen ose hiqen katet tip (tarraca mbetet sipër, themeli poshtë).</summary>
-    public void SetCount(int above, int below, double? height = null, string tower = "")
+    public void SetCount(int above, int below, double? height = null, string? tower = null)
     {
+        tower ??= Tower;
         above = Math.Clamp(above, 0, 200); below = Math.Clamp(below, 0, 20);
         bool Mine(LevelRow r) => tower.Length == 0 || r.Tower == tower || r.Tower.Length == 0;
         List<LevelRow> Up() => Ground is { } g ? Rows.Where(r => r.Elev > g.Elev && Mine(r)).ToList() : new();

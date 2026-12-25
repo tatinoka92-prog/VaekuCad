@@ -367,6 +367,13 @@ Step 'plani: Katet – kat i ri, lartësia dhe Ctrl+Z' {
   if ($b -notmatch '^KATET · (\d+)' -or [int]$Matches[1] -ne $n0 + 1) { throw "$a → $b · $t" }; if ((Ndryshime) -ne $c0 + 1) { throw "ndryshimet: $(Ndryshime), para $c0" }
   Keys '^z'; Settle 120; NoBox; $z = PTxt '^KATET · '; if ($z -ne $a) { throw "pas Ctrl+Z: $z, para: $a" }; "$a → $b → $z · $t"
 }
+Step 'plani: Kullat – gjetja, kopja tip dhe Ctrl+Z' {
+  function KK([string]$id, $w) { $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $a = PTxt '^KATET · '; $c0 = Ndryshime
+  KK 'kullat' (Pln); $w = Win ' Kullat$' 15; Settle 60; NoBox; KK 'kullat_gjej' $w; Settle 120; NoBox; KK 'kulla_tip' $w; Settle 120; NoBox; Shot 'plani_kullat'
+  KK 'kullat_mbyll' $w; Settle 120; NoBox; $b = PTxt '^KATET · '; Shot 'plani_kullat_pas'; if ((Ndryshime) -ne $c0 + 2) { throw "ndryshimet: $(Ndryshime), para $c0 · $b" }
+  Keys '^z'; Settle 120; Keys '^z'; Settle 120; NoBox; $z = PTxt '^KATET · '; if ($z -ne $a) { throw "pas Ctrl+Z: $z, para: $a" }; "$a → $b → $z"
+}
 Step 'plani: ruajtja dhe kalimi te armimi i kolonës' {
   Keys '^s'; Settle 120; $t = Stat; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
   Kerko 'C/2'; [void](Harta); $q = Px 520 1000; [Inp]::Move($q[0], $q[1]); [Inp]::Right($q[0], $q[1]); Start-Sleep -Milliseconds 600; Shot 'plani_menuja'; [void](Click '^Hap armimin \(' '' 6); [void](Arm); Settle 90; NoBox; "$t · $(Txt '^K\d+ – ')"; CloseWin (Arm)

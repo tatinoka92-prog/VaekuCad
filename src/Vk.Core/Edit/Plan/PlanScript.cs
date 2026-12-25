@@ -35,6 +35,7 @@ public static class PlanScript
         var pl = PlanLevel.Of(s.Live, lv); var sb = new StringBuilder();
         sb.AppendLine($"{lv.Name} ({Num.F(lv.Elev / 1000, "0.00")} m), {pl.Els.Count} elemente. Koordinatat në cm; id | emri | përmasat | vendi.");
         sb.AppendLine("Katet: " + Storeys(s.Levels()));
+        if (s.Live.Towers is { Count: > 0 }) sb.AppendLine("Kullat: " + Towers(s));
         foreach (var g in pl.Els.GroupBy(e => e.Cat).OrderBy(g => g.Key))
             foreach (var e in g.OrderBy(e => s.Name(e.E), NaturalComparer.Instance))
             {
@@ -49,6 +50,39 @@ public static class PlanScript
     /// <summary>"PERDHE 0.00 h=300, KATI 1 +3.00 h=300, TARRACA +6.00": kuota dhe lartësia e çdo kati.</summary>
     public static string Storeys(LevelTable t) => string.Join(", ", t.Rows.Select(r => $"{r.Name} {Num.Level(r.Elev)}{(t.Height(r) is { } h ? $" h={Cm(h)}" : "")}{(r.Tower.Length > 0 ? $" [{r.Tower}]" : "")}"));
 
+    /// <summary>"KULLA A (5 kate, +3.00 deri +15.00), KULLA C (tip i KULLA A, …)".</summary>
+    public static string Towers(PlanSession s) => s.Live.Towers is not { Count: > 0 } l ? "projekti është një objekt i vetëm" : string.Join(", ", l.Select(t =>
+        $"{t.Name} ({(t.Like.Length > 0 ? $"tip i {t.Like}, " : s.TowerOp(t.Name) is { Tower: { } w } ? $"variant i {w.From}, " : "")}{PlanTowers.Range(s.Live, t.Name)}, qendra {At(Geo.BoundsOf(t.Zone).Center)})"));
+
+    /// <summary>Hapat e kullave: gjetja, kopja (tip ose variant), zhvendosja, emri, lidhja, fshirja. Null = u zbatua; ndryshe arsyeja.</summary>
+    static string? Towers(PlanEditor ed, string what, JsonObject a, Func<string, double> n)
+    {
+        var s = ed.S; var l = s.Live.Towers ?? new(); string list = l.Count > 0 ? "kullat: " + string.Join(", ", l.Select(t => t.Name)) : "projekti nuk ka ende kulla: nise me towers";
+        string? Name(string key) => (McpProtocol.Str(a, key) ?? "").Trim() is { Length: > 0 } q ? (l.FirstOrDefault(t => t.Name.Equals(q, StringComparison.OrdinalIgnoreCase)) ?? l.FirstOrDefault(t => t.Name.Contains(q, StringComparison.OrdinalIgnoreCase)))?.Name : null;
+        string? Go(Func<PlanResult> f, string text) => ed.Towers(f, text) is { Ok: false } r ? r.Error : null;
+        bool Tip() => !(McpProtocol.Str(a, "type") ?? "tip").Trim().StartsWith("var", StringComparison.OrdinalIgnoreCase);
+        if (what == "towers")
+        {
+            if (l.Count > 0) return "projekti është ndarë tashmë; " + list;
+            Level? g = McpProtocol.Str(a, "ground") is { Length: > 0 } gs ? LevelOf(s.Live, gs) : null; if (g is null && a["ground"] is not null) return NoLevel(s.Live, McpProtocol.Str(a, "ground"));
+            var z = PlanTowers.Propose(s.Live, g); if (z.Count == 0) return "mbi këtë kat nuk ka strukturë";
+            return Go(() => s.Do(PlanTowers.Split(s.Live, z, g)), $"U gjetën {z.Count} kulla: {string.Join(", ", z.Select(t => t.Name))}");
+        }
+        if (Name(what == "tower_add" ? "from" : "name") is not { } t) return $"kulla '{McpProtocol.Str(a, what == "tower_add" ? "from" : "name")}' nuk u gjet; {list}";
+        var v = new P2(n("dx"), n("dy")); double deg = McpProtocol.Num(a, "angle", 0);
+        switch (what)
+        {
+            case "tower_add":
+                string nm = McpProtocol.Str(a, "name")?.Trim() is { Length: > 0 } w ? w : PlanTowers.FreeName(s.Live);
+                if (a["dx"] is null && a["dy"] is null) v = PlanTowers.Spot(s.Live, t);
+                return Go(() => s.Do(PlanTowers.Copy(s, t, nm, v, deg, Tip())), $"+{nm} si {t} ({(Tip() ? "tip" : "variant")})");
+            case "tower_move": return v.Len < 0.05 && deg == 0 ? "mungon dx, dy ose angle" : Go(() => s.MoveTower(t, v, deg), $"{t} u zhvendos");
+            case "tower_rename": return McpProtocol.Str(a, "rename")?.Trim() is { Length: > 0 } to ? Go(() => s.RenameTower(t, to), $"{t} quhet {to}") : "mungon rename";
+            case "tower_link": return Go(() => s.Link(t, Tip()), Tip() ? $"{t} ndjek origjinalin" : $"{t} ndryshohet më vete");
+            default: return Go(() => s.DeleteTower(t), $"{t} u fshi");
+        }
+    }
+
     /// <summary>Hapat e kateve: numri, kat i ri, fshirja, lartësia, kuota dhe emri. Null = u ndryshua tabela; ndryshe arsyeja.</summary>
     static string? Levels(LevelTable t, string what, JsonObject a, Func<string, double> n)
     {
@@ -57,6 +91,7 @@ public static class PlanScript
             string s = (McpProtocol.Str(a, key) ?? "").Trim(); if (s.Length == 0) return null;
             return t.Rows.FirstOrDefault(r => r.Name.Equals(s, StringComparison.OrdinalIgnoreCase)) ?? t.Rows.FirstOrDefault(r => r.Name.Contains(s, StringComparison.OrdinalIgnoreCase));
         }
+        if (t.Towers is { Count: > 0 } tws) t.Tower = McpProtocol.Str(a, "tower") is { Length: > 0 } tq ? tws.FirstOrDefault(x => x.Contains(tq.Trim(), StringComparison.OrdinalIgnoreCase)) ?? tws[0] : tws[0];
         double? h = n("h") > 0 ? n("h") : null; string? name = McpProtocol.Str(a, "name"); string list = "katet: " + string.Join(", ", t.Rows.Select(r => r.Name));
         switch (what)
         {
@@ -186,7 +221,10 @@ public static class PlanScript
                     ok = ed.SetLevels(t); if (ok) lv = ed.Level;
                     break;
                 }
-                default: return Stop($"'{what}' nuk njihet (move, copy, stretch, rotate, size, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, levels, level_add, level_delete, level_set, level_names)");
+                case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
+                    if (Towers(ed, what, a, N) is { } no) return Stop(no);
+                    ok = true; lv = ed.Level; break;
+                default: return Stop($"'{what}' nuk njihet (move, copy, stretch, rotate, size, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

@@ -556,6 +556,8 @@ public static class Layers
     public const string PlanMask = "VK-PLAN-MASKE";
     /// <summary>Fundi i pishinës (blu e çelët).</summary>
     public const string PlanPool = "VK-PLAN-PISHINE";
+    /// <summary>Gjurma dhe emri i kullave te katet e përbashkëta (blu).</summary>
+    public const string PlanTower = "VK-PLAN-KULLA";
 
     /// <summary>Emri, ngjyra ACI, RGB, trashësia (mm), tipi i vijës.</summary>
     public sealed record Def(string Name, short Aci, byte R, byte G, byte B, double Lw, string Ltype);
@@ -599,6 +601,7 @@ public static class Layers
         new(PlanBlock,    8, 110, 110, 110, 0.13, "HIDDEN"),
         new(PlanMask,     7, 255, 255, 255, 0.00, "Continuous"),
         new(PlanPool,     4, 207, 226, 238, 0.00, "Continuous"),
+        new(PlanTower,    5,  21, 101, 192, 0.35, "CENTER"),
     };
 
     public static Def Get(string name) => All.FirstOrDefault(d => d.Name == name) ?? All[3];

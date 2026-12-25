@@ -82,19 +82,19 @@ public sealed class PlanLevel
 
     public static PlanLevel Of(VkProject p, Level level)
     {
-        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
+        var book = new LevelBook(p); bool one = p.Towers is not { Count: > 0 };
         double z = level.Elev;
         var res = new PlanLevel { Level = level };
         // kolonat dhe muret: kati sipër kuotës; ato që mbarojnë këtu vetëm kur sipër tyre nuk vazhdon asnjë
         foreach (var cat in new[] { Cat.Column, Cat.Wall })
         {
-            var all = p.Of(cat).Where(e => e.Role.Length == 0).ToList();
+            var all = p.Of(cat).Where(e => e.Role.Length == 0 && (one || book.For(e).Contains(level))).ToList();
             // si te plani K-SP (PlanSheet.LevelOf): edhe ato në kuotë tjetër deri 60 cm (pjesa e ulur −0.15)
-            bool At(double q) => PlanSheet.LevelOf(q, levels) == level;
-            var above = all.Where(e => Math.Abs(Base(e) - z) <= Tol || At(Base(e)) && !At(Top(e))
-                                       || Base(e) < z && Top(e) > z + 1000 && !At(Base(e)) && !At(Top(e))).ToList();      // kalon nga ky kat (Through)
+            bool At(Element e, double q) => PlanSheet.LevelOf(q, book.For(e)) == level;
+            var above = all.Where(e => Math.Abs(Base(e) - z) <= Tol || At(e, Base(e)) && !At(e, Top(e))
+                                       || Base(e) < z && Top(e) > z + 1000 && !At(e, Base(e)) && !At(e, Top(e))).ToList();      // kalon nga ky kat (Through)
             foreach (var e in above) res.Els.Add(Make(e, false));
-            foreach (var e in all.Where(e => At(Top(e)) && !above.Contains(e)))
+            foreach (var e in all.Where(e => At(e, Top(e)) && !above.Contains(e)))
             {
                 var c = Mid(e, true);
                 if (above.Any(o => cat == Cat.Column ? Geo.Inside(PlanEl.Outline(o), c) || (o.P1.XY - c).Len < 50
@@ -102,11 +102,11 @@ public sealed class PlanLevel
                 res.Els.Add(Make(e, true));
             }
         }
-        foreach (var e in p.Of(Cat.Beam).Where(e => PlanSheet.LevelOf(Math.Max(e.P1.Z, e.P2.Z), levels) == level)) res.Els.Add(Make(e, false));
+        foreach (var e in p.Of(Cat.Beam).Where(e => PlanSheet.LevelOf(Math.Max(e.P1.Z, e.P2.Z), book.For(e)) == level)) res.Els.Add(Make(e, false));
         foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3))
-            if (PlanSheet.Owner(e, levels) == level) res.Els.Add(Make(e, false));
+            if (PlanSheet.Owner(e, book.For(e)) == level) res.Els.Add(Make(e, false));
         foreach (var e in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3))
-            if (levels.LastOrDefault(l => l.Elev <= Math.Min(e.P1.Z, e.P2.Z) + Tol) == level) res.Els.Add(Make(e, false));
+            if (book.For(e).LastOrDefault(l => l.Elev <= Math.Min(e.P1.Z, e.P2.Z) + Tol) == level) res.Els.Add(Make(e, false));
         return res;
     }
 

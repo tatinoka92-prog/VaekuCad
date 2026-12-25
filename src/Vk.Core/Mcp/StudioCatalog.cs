@@ -103,6 +103,8 @@ public static class StudioCatalog
             "Storeys: {\"do\":\"levels\",\"above\":6,\"below\":2,\"h\":300} (how many storeys above and below the ground floor), " +
             "{\"do\":\"level_add\",\"above\"|\"below\":\"KATI 2\",\"name\":\"…\",\"h\":320,\"count\":1} (same structure as that storey), {\"do\":\"level_delete\",\"name\":\"KATI 2\"}, " +
             "{\"do\":\"level_set\",\"name\":\"KATI 1\",\"h\":350,\"elev\":…,\"rename\":\"MEZANIN\"}, {\"do\":\"level_names\"} (KATI -1, PERDHE, KATI 1 …). " +
+            "Towers (several buildings on one shared basement): {\"do\":\"towers\",\"ground\":\"PERDHE\"} finds them in the model, {\"do\":\"tower_add\",\"from\":\"KULLA A\",\"type\":\"tip\" (follows the original) or \"variant\",\"dx\":…,\"dy\":…,\"angle\":…}, " +
+            "{\"do\":\"tower_move\",\"name\":\"KULLA B\",\"dx\":…,\"dy\":…,\"angle\":…}, {\"do\":\"tower_rename\",\"name\":…,\"rename\":…}, {\"do\":\"tower_link\",\"name\":…,\"type\":\"variant\"}, {\"do\":\"tower_delete\",\"name\":…}; the level steps take \"tower\". " +
             "All lengths in cm, ids and coordinates from " +
             "list_elements kind=plan. Without steps: the list of changes made so far. undo = the number of a change in that list to remove. " +
             "Returns the consequences (what is lengthened, what no longer passes). apply=true saves, otherwise only a trial.",

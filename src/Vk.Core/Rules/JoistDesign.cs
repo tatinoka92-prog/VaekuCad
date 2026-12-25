@@ -182,7 +182,7 @@ public static partial class JoistDesign
             var pns = PlanSheet.Panels(fl, obstacles).Where(pn => PlanSheet.IsJoist(pn.S.Kind)).ToList();
             if (pns.Count == 0) continue;
             string name = fl.Levels.Count > 1 ? $"{fl.Levels[0].Name} ÷ {fl.Levels[^1].Name}" : fl.Levels.FirstOrDefault()?.Name ?? Num.Level(fl.Z);
-            var jf = new JoistFloor { Fl = fl, Name = name, Same = Math.Max(1, fl.Levels.Count) };
+            var jf = new JoistFloor { Fl = fl, Name = name, Same = fl.Copies };
             for (int i = 0; i < pns.Count; i++) jf.Panels.Add(Geometry(p, r.WithJoist(pns[i].S.Joist), fl, obstacles, pns[i], i));
             foreach (var g in jf.Panels.GroupBy(x => x.S.Id).Where(g => g.Count() > 1))
             {
@@ -254,12 +254,12 @@ public static partial class JoistDesign
         }
         // katet me të njëjtat panele dhe brinjë (p.sh. KATI 1 dhe KATI 2 ÷ 3 që ndryshojnë vetëm diku tjetër): një fletë
         var merged = new List<JoistFloor>();
-        foreach (var g in res.GroupBy(FloorSig))
+        foreach (var g in res.GroupBy(x => (FloorSig(x), x.Fl.Levels.FirstOrDefault()?.Tower)))
         {
             var first = g.First();
             if (g.Count() == 1) { merged.Add(first); continue; }
             var lv = g.SelectMany(x => x.Fl.Levels).OrderBy(l => l.Elev).ToList();
-            var idx = lv.Select(l => p.Levels.OrderBy(q => q.Elev).ToList().FindIndex(q => q.Name == l.Name)).ToList();
+            var idx = lv.Select(l => p.LevelsOf(l.Tower).FindIndex(q => q.Name == l.Name)).ToList();
             bool run = idx.All(i => i >= 0) && idx.Zip(idx.Skip(1), (a, b) => b - a).All(dd => dd == 1);
             string name = run && lv.Count > 1 ? $"{lv[0].Name} ÷ {lv[^1].Name}" : string.Join(", ", g.Select(x => x.Name));
             var jf = new JoistFloor { Fl = first.Fl, Name = name, Same = g.Sum(x => x.Same) };

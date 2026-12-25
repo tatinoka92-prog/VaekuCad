@@ -916,7 +916,17 @@ public static class BeamDetailer
                 // afër zonës së dendur te mbështetja (< 3 hapa mesi, pra ≤ 2 stafa mesi ndërmjet): bashkohen
                 if (dense0 && a0 - (f0 + l0) < 3 * smid) a0 = f0 + first;
                 if (dense1 && (f1 - l1) - b0 < 3 * smid) b0 = f1 - first;
-                if (xs.Where(x => x.X > a0 - x.S && x.X < b0 + x.S).All(x => x.S <= sk)) continue;
+                if (xs.Where(x => x.X > a0 - x.S && x.X < b0 + x.S).All(x => x.S <= sk))
+                {
+                    // zonat janë të dendura, por mes dy zonave (mbështetja – mbivendosja) mund të ketë mbetur një hap mesi: mbushet
+                    var near = xs.Where(x => x.X > a0 - sk && x.X < b0 + sk).Select(x => x.X).OrderBy(x => x).ToList();
+                    for (int i = 1; i < near.Count; i++)
+                    {
+                        double gap = near[i] - near[i - 1]; int n = (int)Math.Ceiling(gap / sk - 0.05);
+                        for (int k = 1; k < n; k++) { xs.Add((near[i - 1] + gap * k / n, "K", sk)); planted = true; }
+                    }
+                    continue;
+                }
                 Snap(ref a0, ref b0);
                 xs.RemoveAll(x => x.X > a0 - 1 && x.X < b0 + 1);
                 int np = Math.Max(1, (int)Math.Ceiling((b0 - a0) / sk - 1e-9));

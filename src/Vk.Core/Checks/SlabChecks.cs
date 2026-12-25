@@ -22,7 +22,7 @@ public static class SlabChecks
     public static List<string> Same(VkProject p, PlanSheet.Floor fl, PlanSheet.SlabEl s)
     {
         var res = new List<string> { s.Id };
-        if (fl.Levels.Count < 2) return res;
+        if (fl.Levels.Count < 2) return Edit.PlanTowers.WithTips(p, res);
         var c = Geo.Centroid(s.Outer); double a = Math.Abs(Geo.Area(s.Outer)), dz = s.Z - fl.Levels[0].Elev;
         foreach (var e in p.Elements)
         {
@@ -32,7 +32,7 @@ public static class SlabChecks
             var poly = e.Outline.Select(q => q.XY).ToList();
             if ((Geo.Centroid(poly) - c).Len <= 60 && Math.Abs(Math.Abs(Geo.Area(poly)) - a) <= 0.01 * a) res.Add(e.Id);
         }
-        return res;
+        return Edit.PlanTowers.WithTips(p, res);
     }
 
     /// <summary>Plani dhe soleta që e përfaqëson elementin (edhe kur elementi është në një kat tjetër të grupit tip).</summary>

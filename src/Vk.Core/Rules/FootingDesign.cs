@@ -931,7 +931,7 @@ public static class Footings
     static void Ties(VkProject p, Urim r, List<Element> ties, List<Element> cols, Dictionary<string, (double M, double V, double E, P2 At)> strap, List<string>? log)
     {
         if (ties.Count == 0) return;
-        int storeys = Math.Max(1, p.Levels.Count(l => l.Elev >= -100) - 1);
+        int storeys = Math.Max(1, new LevelBook(p) is var bk && p.Towers is { Count: > 0 } tws ? tws.Max(t => bk.Of(t.Name).Count(l => l.Elev >= -100)) - 1 : p.Levels.Count(l => l.Elev >= -100) - 1);
         double hMin = storeys <= 3 ? 400 : 500;
         double alpha = r.SeismicAg;
         var bad = new List<string>();

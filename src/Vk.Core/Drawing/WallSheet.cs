@@ -1276,7 +1276,7 @@ public static partial class WallSheet
         var levels = new List<(double Y, string Elev, string Name)> { (Y(b0.St.Z0), Num.Level(b0.St.Z0), b0.St.BaseName) };
         if (s.OnWall)
         {
-            levels.Insert(0, (Y(s.WallBase), Num.Level(s.WallBase), p.LevelAt(s.WallBase)?.Name ?? ""));
+            levels.Insert(0, (Y(s.WallBase), Num.Level(s.WallBase), p.LevelAt(s.WallBase, s.Mid)?.Name ?? ""));
             d.Add(new Dim(new P2(xDim, Y(b0.St.Z0)), new P2(xDim, Y(s.WallBase)), -4, es, Layers.Dim));
         }
         int vf = view;    // faqja e dukshme (+1/−1 sipas N)

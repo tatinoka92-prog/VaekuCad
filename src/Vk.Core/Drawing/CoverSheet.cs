@@ -113,7 +113,8 @@ public static class CoverSheet
             ("Elementet", string.Join(", ", new (Cat C, string N)[] { (Cat.Column, "kolona"), (Cat.Beam, "trarë"), (Cat.Wall, "mure") }
                 .Select(c => (N: p.Of(c.C).Count(), c.N)).Where(c => c.N > 0).Select(c => $"{c.N} {c.Item2}"))),
         };
-        double yb = a.MinY + 12 + 4 * 7;
+        if (p.Towers is { Count: > 0 } tw) facts.Add(("Kullat", string.Join(", ", tw.Select(t => t.Like.Length > 0 ? $"{t.Name} (si {t.Like})" : t.Name))));
+        double yb = a.MinY + 12 + Math.Max(4, facts.Count) * 7;
         d.L(new P2(cx - w / 2, yb + 8), new P2(cx + w / 2, yb + 8), Layers.Frame);
         void Col(double x, double cw, List<(string K, string V)> q)
         {

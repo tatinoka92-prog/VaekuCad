@@ -187,7 +187,7 @@ public static class Pipeline
     public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
         if (manual is not null) p.Manual = manual;
-        manual = p.Manual;
+        manual = p.Manual = Edit.PlanTowers.Mirror(p, p.Manual);
         PileDesign.Normalize(p);
         r = Rules(p, r);
         // seksionet e kolonave të ndryshuara në plugin: para trarëve (faqet e mbështetjeve) dhe kolonave

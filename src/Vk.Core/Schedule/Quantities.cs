@@ -106,7 +106,7 @@ public static class Quantities
     /// <summary>Rreshtat pikërisht si në tabelën e fletës (skica, L mesatare te L=var).</summary>
     static BarSchedule SheetRows(SlabFloorDesign fd, SlabLayer layer)
     {
-        int el = Math.Max(1, fd.Fl.Levels.Count);
+        int el = fd.Fl.Copies;
         var s = SlabDesign.Schedule(fd.Sets.Where(x => x.Layer == layer), el);
         if (layer == SlabLayer.Top && fd.Chair is { } ch) s.Rows.Add(new BarRow(ch.Nr, ch.Dia, "kalorës", BarRole.Long, ch.Length, ch.Count, el, ch.Sketch) { Note = "kalorës" });
         s.Summarize();
@@ -119,7 +119,7 @@ public static class Quantities
     /// </summary>
     static BarSchedule Floor(SlabFloorDesign fd, SlabLayer layer)
     {
-        int el = Math.Max(1, fd.Fl.Levels.Count);
+        int el = fd.Fl.Copies;
         var s = new BarSchedule();
         foreach (var g in fd.Sets.Where(x => x.Layer == layer).GroupBy(x => x.Nr).OrderBy(g => g.Key))
             foreach (var l in g.SelectMany(x => x.Bars.Select(b => (x.Dia, x.Shape, L: Math.Ceiling(b.Length / 50 - 1e-6) * 50))).GroupBy(b => (b.Dia, b.L, b.Shape)))

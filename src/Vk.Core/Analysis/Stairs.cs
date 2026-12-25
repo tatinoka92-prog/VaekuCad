@@ -91,6 +91,9 @@ public static class StairForms
 public sealed class StairTower
 {
     public string Mark { get; init; } = "";
+    /// <summary>Kulla ku ngrihet; "" = pjesa e përbashkët ose projekt me një objekt.</summary>
+    public string Tower { get; init; } = "";
+    public string Name => Tower.Length > 0 ? $"{Mark} – {Tower}" : Mark;
     public List<Element> Flights { get; } = new();
     public List<Element> Landings { get; } = new();
     public IEnumerable<Element> All => Flights.Concat(Landings);
@@ -109,10 +112,13 @@ public static class StairTowers
     public static List<StairTower> Of(VkProject p)
     {
         var res = new List<StairTower>();
-        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
-        foreach (var g in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3).GroupBy(e => e.Mark.Length > 0 ? e.Mark : "SHK1").OrderBy(g => g.Key, NaturalComparer.Instance))
+        var book = new LevelBook(p);
+        // çdo kullë ka shkallën e vet; ajo e kullës tip është e njëjtë me të parën dhe nuk vizatohet përsëri
+        foreach (var g in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3).GroupBy(e => (Mark: e.Mark.Length > 0 ? e.Mark : "SHK1", Tower: p.TowerOf(e))).Where(g => g.Key.Tower is not { Like.Length: > 0 })
+                              .OrderBy(g => g.Key.Mark, NaturalComparer.Instance).ThenBy(g => g.Key.Tower?.Name ?? "", NaturalComparer.Instance))
         {
-            var t = new StairTower { Mark = g.Key };
+            var levels = book.Of(g.Key.Tower?.Name ?? "");
+            var t = new StairTower { Mark = g.Key.Mark, Tower = g.Key.Tower?.Name ?? "" };
             foreach (var e in g) (StairForms.IsFlight(e) ? t.Flights : t.Landings).Add(e);
             if (t.Flights.Count == 0) continue;
             foreach (var f in t.Flights) t.Forms.Add(StairForms.Of(f));

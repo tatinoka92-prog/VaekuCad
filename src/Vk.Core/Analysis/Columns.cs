@@ -191,8 +191,8 @@ public static class Columns
                 Sec = sec.Map(q => { var l = s.Local(new P3(at.X + q.Rot(c.Angle).X, at.Y + q.Rot(c.Angle).Y, c.P1.Z)); return new P2(l.X, l.Y); }),
             };
             if (st.Inclined) s.Inclined = true;
-            st.BaseName = c.BaseLevel.Length > 0 ? c.BaseLevel : p.LevelAt(st.Z0)?.Name ?? Num.Level(st.Z0);
-            st.TopName = c.TopLevel.Length > 0 ? c.TopLevel : p.LevelAt(st.Z1)?.Name ?? Num.Level(st.Z1);
+            st.BaseName = c.BaseLevel.Length > 0 ? c.BaseLevel : p.LevelAt(st.Z0, at)?.Name ?? Num.Level(st.Z0);
+            st.TopName = c.TopLevel.Length > 0 ? c.TopLevel : p.LevelAt(st.Z1, at)?.Name ?? Num.Level(st.Z1);
             foreach (var rb in c.Rebar)
                 (rb.Partition is ColumnDetailer.CapitalPartition or ColumnDetailer.CorbelPartition ? st.Other
                     : rb.Role switch { BarRole.Long => st.Long, BarRole.Stirrup => st.Stirrups, _ => st.Other }).Add(rb);

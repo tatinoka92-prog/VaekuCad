@@ -35,7 +35,8 @@ public static class PlanEdit
     public static int ApplyAll(VkProject p, PlanFile file, List<string>? log = null)
     {
         int n = 0;
-        foreach (var op in file.Ops)
+        // kullat tip dalin në fund: janë gjithmonë kopje e kullës së tyre pas të gjitha ndryshimeve
+        foreach (var op in file.Ops.OrderBy(o => o.Tower is { Link: true } ? 1 : 0))
         {
             PlanResult res;
             try { res = Apply(p, op); }
@@ -50,6 +51,7 @@ public static class PlanEdit
     public static PlanResult Apply(VkProject p, PlanOp op, Func<Element, string>? name = null)
     {
         var x = new Ctx(p, op, name ?? DefaultName);
+        if (op.Kind is PlanKinds.Towers or PlanKinds.TowerCopy or PlanKinds.TowerEdit or PlanKinds.TowerDelete) { PlanTowers.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Levels) { PlanLevels.Apply(p, op.Levels ?? new(), x.Res); return x.Res; }
         bool add = op.Kind is PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab;
         if (!add)
@@ -414,23 +416,28 @@ public static class PlanEdit
         foreach (var e in x.Set)
         {
             var a0 = e.P1.XY; var b0 = e.P2.XY;
-            e.P1 = At(Turn(a0, c, a), e.P1.Z); e.P2 = At(Turn(b0, c, a), e.P2.Z);
-            if (e.Cat == Cat.Column) e.Angle = Math.IEEERemainder(e.Angle + a, 2 * Math.PI);
-            for (int i = 0; i < e.Outline.Count; i++) e.Outline[i] = At(Turn(e.Outline[i].XY, c, a), e.Outline[i].Z);
-            foreach (var h in e.Holes) for (int i = 0; i < h.Count; i++) h[i] = At(Turn(h[i].XY, c, a), h[i].Z);
-            if (e.Path is { } path) for (int i = 0; i < path.Count; i++) path[i] = At(Turn(path[i].XY, c, a), path[i].Z);
-            if (e.Joist?.Turns is { } turns)
-                foreach (var t in turns)
-                {
-                    if (t.At is { } q) t.At = Turn(q, c, a);
-                    if (t.Start is { } s) t.Start = Turn(s, c, a);
-                    if (t.Angle is { } g) t.Angle = Math.Round(Math.IEEERemainder(g + x.Op.Angle, 180), 3);
-                }
+            Place(e, q => Turn(q, c, a), a, x.Op.Angle);
             x.Res.Changed.Add(e.Id);
             if (e.Cat is Cat.Beam or Cat.Wall) lines.Add(new LineMove(e, a0, b0, e.P1.XY, e.P2.XY));
         }
         if (!x.Op.Alone) Follow(x, lines, cols, set);
         Supports(x, lines, cols, set);
+    }
+
+    /// <summary>Elementi te vendi i ri: <paramref name="f"/> për çdo pikë të planit, a = rrotullimi (rad), deg = i njëjti në gradë.</summary>
+    internal static void Place(Element e, Func<P2, P2> f, double a, double deg)
+    {
+        e.P1 = At(f(e.P1.XY), e.P1.Z); e.P2 = At(f(e.P2.XY), e.P2.Z);
+        if (e.Cat == Cat.Column) e.Angle = Math.IEEERemainder(e.Angle + a, 2 * Math.PI);
+        for (int i = 0; i < e.Outline.Count; i++) e.Outline[i] = At(f(e.Outline[i].XY), e.Outline[i].Z);
+        foreach (var h in e.Holes) for (int i = 0; i < h.Count; i++) h[i] = At(f(h[i].XY), h[i].Z);
+        if (e.Path is { } path) for (int i = 0; i < path.Count; i++) path[i] = At(f(path[i].XY), path[i].Z);
+        foreach (var t in e.Joist?.Turns ?? new())
+        {
+            if (t.At is { } q) t.At = f(q);
+            if (t.Start is { } s) t.Start = f(s);
+            if (t.Angle is { } g) t.Angle = Math.Round(Math.IEEERemainder(g + deg, 180), 3);
+        }
     }
 
     static P2 PlanCenter(Element e) => e.Cat switch
@@ -719,7 +726,7 @@ public static class PlanEdit
     {
         var op = x.Op; var ids = op.New ?? new(); var zs = op.Z ?? new();
         if (ids.Count == 0 || op.Poly is null) { x.Res.Error = "mungojnë të dhënat e elementit të ri"; return; }
-        string LevelAt(double z) => x.P.LevelAt(z)?.Name ?? "";
+        string LevelAt(double z) => x.P.LevelAt(z, op.Poly is { Count: > 0 } at ? at[0] : default)?.Name ?? "";
         for (int i = 0; i < ids.Count; i++)
         {
             if (x.P.Elements.Any(e => e.Id == ids[i])) continue;

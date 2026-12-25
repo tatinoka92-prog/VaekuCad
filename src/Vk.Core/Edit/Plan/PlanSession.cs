@@ -92,6 +92,14 @@ public sealed class PlanSession
     static ManualFile Renamed(ManualFile m, Dictionary<string, string> from, Dictionary<string, string> to)
     {
         var map = PlanLevels.Renames(from, to);
+        // kati që u nda në kulla: hekuri me dorë vlen te secila ("KATI 1" → "KULLA A · KATI 1" dhe "KULLA B · KATI 1")
+        var split = from.Select(f => (f.Value, To: to.Where(t => !from.ContainsKey(t.Key) && t.Key.StartsWith(f.Key + "@@", StringComparison.Ordinal) && t.Key.IndexOf('@', f.Key.Length + 2) < 0).Select(t => t.Value).ToList())).Where(x => x.To.Count > 0).ToList();
+        if (split.Count > 0 && m.Columns.Any(c => split.Any(x => string.Equals(x.Value.Trim(), c.Level.Trim(), StringComparison.OrdinalIgnoreCase))))
+        {
+            m = m.Clone();
+            foreach (var (was, l) in split) foreach (var c in m.Columns.Where(c => string.Equals(was.Trim(), c.Level.Trim(), StringComparison.OrdinalIgnoreCase)).ToList())
+                foreach (var nm in l) { var q = JsonSerializer.Deserialize<ManualSpec>(JsonSerializer.Serialize(c, VkJson.Options), VkJson.Options)!; q.Level = nm; m.Columns.Add(q); }
+        }
         if (map.Count == 0 || !m.Columns.Any(c => map.ContainsKey(c.Level.Trim()))) return m;
         m = m.Clone();
         foreach (var c in m.Columns) if (map.TryGetValue(c.Level.Trim(), out var n)) c.Level = n;
@@ -110,14 +118,101 @@ public sealed class PlanSession
     public (VkProject P, PlanResult Res) Try(IReadOnlyList<PlanOp> ops)
     {
         var p = PlanEdit.GeoClone(Live); var all = new PlanResult();
-        foreach (var op in ops)
+        // kullat tip hiqen para ndryshimit dhe dalin përsëri nga origjinali i ndryshuar
+        var typed = Typed(File); if (typed.Count > 0) PlanTowers.Strip(p, typed);
+        foreach (var op in ops.Where(o => o.Tower is not { Link: true }).Concat(typed).Concat(ops.Where(o => o.Tower is { Link: true })))
         {
+            bool old = typed.Contains(op);
+            if (!old && PlanTowers.Locked(op, typed) is { } why) { all.Error = why; break; }
             var r = PlanEdit.Apply(p, op, NameOf(p));
-            foreach (var e in r.Effects) if (!all.Effects.Any(f => f.Name == e.Name && f.What == e.What && f.Value == e.Value)) all.Effects.Add(e);
+            if (!old) foreach (var e in r.Effects) if (!all.Effects.Any(f => f.Name == e.Name && f.What == e.What && f.Value == e.Value)) all.Effects.Add(e);
             all.Changed.UnionWith(r.Changed);
             if (!r.Ok) { all.Error = r.Error; break; }
         }
         return (p, all);
+    }
+
+    static List<PlanOp> Typed(PlanFile f) => f.Ops.Where(o => o.Tower is { Link: true }).ToList();
+
+    // ------------------------------------------------------------------------------------------------ kullat
+
+    /// <summary>Kati që hapet për këtë kat: te kulla tip ai përkatës i origjinalit (kulla tip nuk ndryshohet dhe nuk vizatohet më vete).</summary>
+    public Level Home(Level l)
+    {
+        if (l.Tower.Length == 0 || Live.Towers?.FirstOrDefault(t => t.Name == l.Tower) is not { Like.Length: > 0 } tip) return l;
+        return Live.Levels.Where(x => x.Tower == tip.Like).OrderBy(x => Math.Abs(x.Elev - l.Elev)).FirstOrDefault() ?? l;
+    }
+
+    /// <summary>Elementi origjinal i një elementi të kullës tip ("C12@t1" → "C12"); të tjerët mbeten vetë.</summary>
+    public string Home(string id)
+    {
+        foreach (var t in Live.Towers ?? new()) if (t.Like.Length > 0 && t.Key.Length > 0 && id.EndsWith("@" + t.Key, StringComparison.Ordinal) && Live.Elements.Any(e => e.Id == id[..^(t.Key.Length + 1)])) return id[..^(t.Key.Length + 1)];
+        return id;
+    }
+
+    /// <summary>Ndryshimi që e ka krijuar kullën si kopje; null = kullë nga ndarja e modelit.</summary>
+    public PlanOp? TowerOp(string name) => Live.Towers?.FirstOrDefault(t => t.Name == name) is { Key.Length: > 0 } t ? File.Ops.LastOrDefault(o => o.Kind == PlanKinds.TowerCopy && o.Tower?.Key == t.Key) : null;
+
+    /// <summary>
+    /// Kulla e kopjuar si tip (ndjek origjinalin) ose si variant (mbetet si është tani dhe ndryshohet më vete). Varianti që bëhet tip i
+    /// humb ndryshimet e veta.
+    /// </summary>
+    public PlanResult Link(string name, bool on)
+    {
+        var res = new PlanResult();
+        if (TowerOp(name) is not { } op) { res.Error = $"{name} nuk është kopje e një kulle tjetër"; return res; }
+        if (op.Tower!.Link == on) { res.Error = on ? $"{name} është tashmë tip" : $"{name} është tashmë variant"; return res; }
+        var f = File.Clone(); int i = File.Ops.IndexOf(op); var o = f.Ops[i]; f.Ops.RemoveAt(i); o.Tower!.Link = on; o.Tower.Name = name;
+        if (on)
+        {
+            // ndryshimet e variantit bien: elementet, katet dhe emrat e tij vijnë nga origjinali
+            bool Own(string id) => PlanTowers.Tagged(id, o.Tower.Key);
+            int n = f.Ops.RemoveAll(x => x.Ids.Count > 0 && x.Ids.All(Own) || x.Levels is { Count: > 0 } l && l.All(e => Own(e.Key) || e.Tower == name) || x.Tower is { } t && x.Kind == PlanKinds.TowerEdit && t.Name == name);
+            foreach (var x in f.Ops) { x.Ids.RemoveAll(Own); x.Levels?.RemoveAll(e => Own(e.Key) || e.Tower == name); }
+            if (n > 0) res.Effects.Add(new PlanEffect("", name, n == 1 ? "një ndryshim i variantit hiqet" : $"{n} ndryshime të variantit hiqen", "", Impact.Warn));
+            f.Ops.Insert(Math.Min(i, f.Ops.Count), o);
+        }
+        else f.Ops.Add(o);
+        o.Text = $"+{name} si {o.Tower.From}{(on ? " (tip)" : " (variant)")}";
+        return Replace(f, res);
+    }
+
+    /// <summary>Zhvendos ose rrotullon një kullë. Te kulla tip ndryshon vendi i kopjes, te të tjerat lëvizin elementet e saj.</summary>
+    public PlanResult MoveTower(string name, P2 v, double angle = 0)
+    {
+        if (TowerOp(name) is not { Tower.Link: true, Base: { } c } op) return Do(PlanTowers.Move(Live, name, v, angle));
+        var f = File.Clone(); var o = f.Ops[File.Ops.IndexOf(op)]; var at = Geo.BoundsOf(Live.Towers!.First(t => t.Name == name).Zone).Center;
+        var to = at + (c + op.V - at).Rot(angle * Math.PI / 180) + v;
+        o.Dx = Math.Round(to.X - c.X, 1); o.Dy = Math.Round(to.Y - c.Y, 1); o.Angle = Math.Round(Math.IEEERemainder(op.Angle + angle, 360), 4);
+        return Replace(f, new PlanResult());
+    }
+
+    public PlanResult RenameTower(string name, string to)
+    {
+        if (TowerOp(name) is not { Tower.Link: true } op) return Do(PlanTowers.Rename(name, to));
+        var f = File.Clone(); var o = f.Ops[File.Ops.IndexOf(op)]; o.Tower!.Name = to.Trim(); o.Text = $"+{to.Trim()} si {o.Tower.From} (tip)";
+        return Replace(f, new PlanResult());
+    }
+
+    /// <summary>Kulla fshihet; kopja hiqet bashkë me ndryshimin që e krijoi.</summary>
+    public PlanResult DeleteTower(string name)
+    {
+        if (Live.Towers?.FirstOrDefault(t => t.Like == name) is { } tip) return new PlanResult { Error = $"{tip.Name} është tip i {name}: bëje variant ose fshije atë më parë" };
+        if (TowerOp(name) is not { } op) return Do(PlanTowers.Delete(name));
+        Remove(File.Ops.IndexOf(op)); var res = new PlanResult(); res.Effects.Add(new PlanEffect("", name, "fshihet", "")); return res;
+    }
+
+    /// <summary>Vë listën e re të ndryshimeve si një veprim, kur kullat e saj zbatohen të gjitha.</summary>
+    PlanResult Replace(PlanFile f, PlanResult res)
+    {
+        var p = PlanEdit.GeoClone(Source);
+        foreach (var op in f.Ops.OrderBy(o => o.Tower is { Link: true } ? 1 : 0))
+        {
+            var r = PlanEdit.Apply(p, op); res.Changed.UnionWith(r.Changed);
+            if (!r.Ok && op.Tower is not null) { res.Error = r.Error; return res; }
+        }
+        Push(); _redo.Clear(); _merge = null; var names = PlanLevels.Names(Source, File); File = f; NotesFollow(names); Rebuild();
+        return res;
     }
 
     /// <summary>Ora për bashkimin e shigjetave (provat vënë të vetën).</summary>
@@ -131,6 +226,13 @@ public sealed class PlanSession
     /// </summary>
     public PlanResult Do(IReadOnlyList<PlanOp> ops, string? merge = null)
     {
+        if (ops.Count == 1 && ops[0] is { Kind: PlanKinds.TowerEdit, Tower: { } nm } && nm.Name != nm.From && Typed(File).Any(o => o.Tower!.From == nm.From))
+        {
+            // kullat tip zbatohen në fund: ato e kërkojnë origjinalin me emrin e ri
+            var f = File.Clone(); f.Ops.Add(ops[0].Copy());
+            foreach (var o in Typed(f).Where(o => o.Tower!.From == nm.From)) { o.Tower!.From = nm.Name; o.Text = $"+{o.Tower.Name} si {nm.Name} (tip)"; }
+            var ren = new PlanResult(); ren.Effects.Add(new PlanEffect("", nm.From, "quhet", nm.Name)); return Replace(f, ren);
+        }
         var t0 = Clock();      // koha matet nga fundi i ndryshimit të fundit te fillimi i këtij: llogaritja e një projekti të madh nuk është pushim
         var (p, res) = Try(ops);
         if (!res.Ok || ops.Count == 0) return res;
@@ -145,7 +247,7 @@ public sealed class PlanSession
         }
         else
         {
-            var names = ops.Any(o => o.Kind == PlanKinds.Levels) ? PlanLevels.Names(Source, File) : null;
+            var names = ops.Any(o => o.Kind == PlanKinds.Levels || o.Tower is not null) ? PlanLevels.Names(Source, File) : null;
             File.Ops.AddRange(ops.Select(o => o.Copy()));
             if (names is not null) NotesFollow(names);
         }
@@ -183,15 +285,26 @@ public sealed class PlanSession
         var gone = new HashSet<string>(File.Ops[index].New ?? new());
         // kati i ri që hiqet merr me vete elementet e tij ("C12@k3", "C12@k3p") dhe ndryshimet mbi to
         var levels = (File.Ops[index].Levels ?? new()).Where(l => l.New).Select(l => l.Key).ToHashSet();
+        // kulla që hiqet merr me vete ndryshimet mbi të (elementet dhe katet e saj, emrin, kopjet e saj)
+        var towers = new HashSet<string>(); if (File.Ops[index].Tower is { } tw) { if (tw.Key.Length > 0) levels.Add(tw.Key); foreach (var z in File.Ops[index].Kind == PlanKinds.Towers ? tw.Zones?.Select(q => q.Name) ?? Array.Empty<string>() : File.Ops[index].Kind == PlanKinds.TowerCopy ? new[] { tw.Name } : Array.Empty<string>()) towers.Add(z); }
+        var back = File.Ops[index] is { Kind: PlanKinds.TowerEdit, Tower: { } te } && te.Name != te.From ? te : null;
         bool Gone(string id) => gone.Contains(id) || levels.Count > 0 && id.Split('@').Skip(1).Any(t => levels.Contains(t) || t.EndsWith('p') && levels.Contains(t[..^1]));
         File.Ops.RemoveAt(index); int n = 1;
+        if (back is not null) foreach (var o in Typed(File).Where(o => o.Tower!.From == back.Name)) { o.Tower!.From = back.From; o.Text = $"+{o.Tower.Name} si {back.From} (tip)"; }
         for (int i = index; i < File.Ops.Count; i++)
         {
             var o = File.Ops[i];
-            if (o.Levels is { } le && levels.Count > 0)
+            if (o.Tower is { } ot)
             {
-                foreach (var l in le.Where(l => l.New && l.Like is { } k && levels.Contains(k))) l.Like = null;
-                le.RemoveAll(l => levels.Contains(l.Key));
+                if (back is not null && ot.From == back.Name) { ot.From = back.From; if (ot.Name == back.Name) ot.Name = back.From; }
+                if (towers.Contains(ot.From)) { if (ot.Key.Length > 0) levels.Add(ot.Key); if (ot.Name.Length > 0) towers.Add(ot.Name); File.Ops.RemoveAt(i--); n++; }
+                continue;
+            }
+            if (back is not null) foreach (var l in o.Levels ?? new()) if (l.Tower == back.Name) l.Tower = back.From;
+            if (o.Levels is { } le && (levels.Count > 0 || towers.Count > 0))
+            {
+                foreach (var l in le.Where(l => l.New && l.Like is { } k && (levels.Contains(k) || Gone(k)))) l.Like = null;
+                le.RemoveAll(l => levels.Contains(l.Key) || Gone(l.Key) || l.Tower is { } lt && towers.Contains(lt));
                 if (le.Count == 0) { File.Ops.RemoveAt(i--); n++; }
                 continue;
             }
@@ -250,7 +363,7 @@ public sealed class PlanSession
     Func<Element, string> NameOf(VkProject p) { Floors(); return e => Name(e); }
 
     /// <summary>Niveli i zakonshëm i një plani: i pari i grupit TIP.</summary>
-    public PlanSheet.Floor? FloorOf(Level l) => Floors().FirstOrDefault(f => f.Levels.Contains(l)) ?? (Live.Levels.Contains(l) ? Blank(l) : null);
+    public PlanSheet.Floor? FloorOf(Level l) => Floors().FirstOrDefault(f => f.Has(l)) ?? (Live.Levels.Contains(l) ? Blank(l) : null);
 
     /// <summary>Kati pa asnjë element (sapo u shtua): vetëm akset, që të vizatohet mbi të.</summary>
     PlanSheet.Floor Blank(Level l) { var f = new PlanSheet.Floor { Z = l.Elev, Lowest = Live.Levels.All(x => x.Elev >= l.Elev) }; f.Levels.Add(l); return f; }

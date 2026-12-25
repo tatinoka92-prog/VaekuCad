@@ -33,12 +33,12 @@ sealed class LevelsWindow : Window
 
     LevelsWindow(PlanEditor ed)
     {
-        _ed = ed; _t = ed.S.Levels(); _view = new SectionView(ed.S.Live, r => Pick(r));
+        _ed = ed; _t = ed.S.Levels(); _t.Tower = Own(ed); _view = new SectionView(ed.S.Live, r => Pick(r));
         Title = "Vaeku Studio – Katet"; Width = 1130; Height = 740; MinWidth = 920; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Ui.B(Ui.Paper); FontFamily = new FontFamily("Segoe UI"); ShowInTaskbar = false; Ui.Theme(this);
         _above = Box("katet_mbi", 44, "Sa kate ka mbi përdhesë", Count); _below = Box("katet_nen", 44, "Sa nëntoka ka", Count);
         _typ = Box("katet_tip", 54, "Lartësia që marrin katet e reja (cm)", () => { });
-        var last = _t.Rows.LastOrDefault(r => _t.Height(r) is not null && !LevelTable.IsRoof(r.Name)); _typ.Text = Cm(last is null ? 3000 : _t.Height(last)!.Value);
+        var last = _t.Shown.LastOrDefault(r => _t.Height(r) is not null && !LevelTable.IsRoof(r.Name)); _typ.Text = Cm(last is null ? 3000 : _t.Height(last)!.Value);
 
         var root = new DockPanel { Margin = new Thickness(16, 12, 16, 14) };
         var head = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) }; DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
@@ -52,6 +52,14 @@ sealed class LevelsWindow : Window
                 if (d > 0) head.Children.Add(b); head.Children.Add(k);
             }
             head.Children.Add(new Border { Width = 18 });
+        }
+        if (_t.Towers is { Count: > 0 } tws)
+        {
+            // çdo kullë ka katet e veta: tabela tregon të përbashkëtat dhe ato të kullës së zgjedhur
+            var cb = new ComboBox { Height = 24, MinWidth = 110, ItemsSource = tws, SelectedItem = _t.Tower, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0), ToolTip = "Katet e cilës kullë shihen; nëntoka është e përbashkët. Kullat tip ndjekin origjinalin." };
+            AutomationProperties.SetAutomationId(cb, "katet_kulla");
+            cb.SelectionChanged += (_, _) => { if (cb.SelectedItem is string t && t != _t.Tower) { _t.Tower = t; if (_sel is { } s && !_t.Shown.Contains(s)) _sel = _t.Shown.LastOrDefault(); Fill(); Refresh(); } };
+            head.Children.Add(Ui.T("Kulla", 12, false, Ui.Sub, new Thickness(0, 0, 6, 0))); head.Children.Add(cb);
         }
         Counter("Mbi përdhesë", _above, () => _t.Above, n => SetCount(n, _t.Below)); Counter("Nëntoka", _below, () => _t.Below, n => SetCount(_t.Above, n));
         head.Children.Add(Ui.T("Lartësia e katit të ri", 12, false, Ui.Sub, new Thickness(0, 0, 6, 0))); head.Children.Add(_typ); head.Children.Add(Ui.T("cm", 12, false, Ui.Sub, new Thickness(5, 0, 0, 0)));
@@ -82,9 +90,17 @@ sealed class LevelsWindow : Window
         right.Children.Add(_view);
         Content = root;
         if (_t.Rows.Any(r => r.Name.StartsWith("NËNTOK", StringComparison.OrdinalIgnoreCase))) _under.SelectedIndex = 1;
-        _sel = _t.Rows.FirstOrDefault(r => r.Key == ed.Level.Id) ?? _t.Rows.LastOrDefault();
+        _sel = _t.Shown.FirstOrDefault(r => r.Key == ed.Level.Id) ?? _t.Shown.LastOrDefault();
         Fill(); Refresh();
         Loaded += (_, _) => _ui.FirstOrDefault(u => u.R == _sel)?.Frame.BringIntoView();
+    }
+
+    /// <summary>Kulla e katit të hapur te plani (te kulla tip origjinali i saj); "" = projekt me një objekt.</summary>
+    static string Own(PlanEditor ed)
+    {
+        if (ed.S.Live.Towers is not { Count: > 0 } l) return "";
+        string t = ed.Level.Tower; if (l.FirstOrDefault(x => x.Name == t) is { Like.Length: > 0 } tip) t = tip.Like;
+        return t.Length > 0 ? t : l[0].Name;
     }
 
     // ================================================================= pjesët
@@ -118,14 +134,14 @@ sealed class LevelsWindow : Window
     }
 
     double? Typical() => Read(_typ.Text, out var v) && v is >= 10 and <= 2000 ? v * 10 : null;
-    LevelRow Sel() => _sel is { } s && _t.Rows.Contains(s) ? s : _t.Rows[^1];
+    LevelRow Sel() => _sel is { } s && _t.Rows.Contains(s) ? s : _t.Shown[^1];
 
     // ================================================================= tabela
 
     void Fill()
     {
-        _rows.Children.Clear(); _ui.Clear(); int i = _t.Rows.Count;
-        foreach (var r in Enumerable.Reverse(_t.Rows).ToList())
+        _rows.Children.Clear(); _ui.Clear(); var shown = _t.Shown; int i = shown.Count;
+        foreach (var r in Enumerable.Reverse(shown).ToList())
         {
             i--; var g = Line(); g.Margin = new Thickness(7, 2, 10, 2); RowUi? u = null;
             var name = Box($"kati_emri_{i}", double.NaN, "Emri i katit", () => { if (u!.Name.Text.Trim() != r.Name) Change(() => r.Name = u.Name.Text.Trim()); });
@@ -196,7 +212,7 @@ sealed class LevelsWindow : Window
                 var r = u.R; bool ren = r.Was is { } w && w.Name != r.Name; double? h = _t.Height(r); bool moved = r.Was is { } w2 && Math.Abs(w2.Elev - r.Elev) > 0.5;
                 u.Name.Text = r.Name; u.Name.Foreground = Ui.B(r.New || ren ? Blue : Ui.Ink); u.Name.FontWeight = r == _t.Ground ? FontWeights.SemiBold : FontWeights.Normal;
                 u.Height.Text = Hs(r); u.Height.IsEnabled = h is not null; u.Elev.Text = Zs(r); u.Elev.Foreground = Ui.B(r.New || moved ? Blue : Ui.Ink);
-                u.What.Text = r.New ? r.Like is { } k ? $"i ri, si {_t.Rows.FirstOrDefault(x => x.Key == k)?.Name ?? k}" : "i ri, bosh" : r.Was is { } l && fl.FirstOrDefault(f => f.Levels.Contains(l)) is { } f0 ? Holds(f0) : "bosh";
+                u.What.Text = r.New ? r.Like is { } k ? $"i ri, si {_t.Rows.FirstOrDefault(x => x.Key == k)?.Name ?? k}" : "i ri, bosh" : r.Was is { } l && fl.FirstOrDefault(f => f.Has(l)) is { } f0 ? Holds(f0) : "bosh";
                 u.What.Foreground = Ui.B(r.New ? Blue : Ui.Sub);
             }
             Paint(); Effects();
@@ -244,12 +260,13 @@ sealed class LevelsWindow : Window
         public SectionView(VkProject p, Action<LevelRow> pick)
         {
             _pick = pick; ClipToBounds = true; Cursor = Cursors.Hand; AutomationProperties.SetAutomationId(this, "katet_prerja");
-            var lv = p.Levels.OrderBy(l => l.Elev).ToList();
-            foreach (var l in lv)
+            foreach (var l in p.Levels.OrderBy(l => l.Elev))
             {
-                var x = p.Of(Cat.Slab).Concat(p.Of(Cat.Foundation)).Where(e => e.Outline.Count > 2 && PlanSheet.Owner(e, lv) == l).SelectMany(e => e.Outline.Select(q => q.X)).ToList();
-                var up = p.Of(Cat.Column).Where(e => Math.Min(e.P1.Z, e.P2.Z) < l.Elev + 700 && Math.Max(e.P1.Z, e.P2.Z) > l.Elev + 900).Select(e => e.P1.X).ToList();
-                if (x.Count == 0) x = p.Of(Cat.Beam).Where(e => PlanSheet.LevelOf(Math.Max(e.P1.Z, e.P2.Z), lv) == l).SelectMany(e => new[] { e.P1.X, e.P2.X }).Concat(up).ToList();
+                var lv = p.LevelsOf(l.Tower);
+                bool In(Element e) => p.Towers is not { Count: > 0 } || l.Tower.Length == 0 || p.TowerOf(e)?.Name == l.Tower;
+                var x = p.Of(Cat.Slab).Concat(p.Of(Cat.Foundation)).Where(e => e.Outline.Count > 2 && In(e) && PlanSheet.Owner(e, lv) == l).SelectMany(e => e.Outline.Select(q => q.X)).ToList();
+                var up = p.Of(Cat.Column).Where(e => In(e) && Math.Min(e.P1.Z, e.P2.Z) < l.Elev + 700 && Math.Max(e.P1.Z, e.P2.Z) > l.Elev + 900).Select(e => e.P1.X).ToList();
+                if (x.Count == 0) x = p.Of(Cat.Beam).Where(e => In(e) && PlanSheet.LevelOf(Math.Max(e.P1.Z, e.P2.Z), lv) == l).SelectMany(e => new[] { e.P1.X, e.P2.X }).Concat(up).ToList();
                 if (x.Count > 0) _ext[l.Id] = (x.Min(), x.Max(), up.Select(c => Math.Round(c / 1000) * 1000).Distinct().OrderBy(c => c).ToList());
             }
             _x0 = _ext.Count > 0 ? _ext.Values.Min(e => e.X0) : 0; _x1 = _ext.Count > 0 ? _ext.Values.Max(e => e.X1) : 10000;
@@ -259,14 +276,14 @@ sealed class LevelsWindow : Window
 
         (double K, double Y0) Fit()
         {
-            double lo = _t!.Rows.Min(r => r.Elev), hi = _t.Rows.Max(r => r.Elev), k = (ActualHeight - 56) / Math.Max(3000, hi - lo); k = Math.Min(k, 0.05);
+            double lo = _t!.Shown.Min(r => r.Elev), hi = _t.Shown.Max(r => r.Elev), k = (ActualHeight - 56) / Math.Max(3000, hi - lo); k = Math.Min(k, 0.05);
             return (k, ActualHeight - 28 + lo * k);
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             if (_t is null || _t.Rows.Count == 0) return;
-            var (k, y0) = Fit(); double z = (y0 - e.GetPosition(this).Y) / k; _pick(_t.Rows.LastOrDefault(r => r.Elev <= z + 200) ?? _t.Rows[0]);
+            var (k, y0) = Fit(); double z = (y0 - e.GetPosition(this).Y) / k; _pick(_t.Shown.LastOrDefault(r => r.Elev <= z + 200) ?? _t.Shown[0]);
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -282,7 +299,7 @@ sealed class LevelsWindow : Window
             if (_t.Rows[0].Elev < -200) dc.DrawRectangle(Ui.B(Color.FromRgb(243, 238, 228)), null, new Rect(new Point(8, Y(0)), new Point(ActualWidth - 8, ActualHeight - 6)));
             dc.DrawLine(P(Color.FromRgb(150, 120, 80), 1.2), new Point(8, Y(0)), new Point(ActualWidth - 168, Y(0)));
             double last = double.MaxValue, lastH = double.MaxValue;
-            foreach (var r in _t.Rows)
+            foreach (var r in _t.Shown)
             {
                 bool has = _ext.TryGetValue(r.New ? r.Like ?? "" : r.Key, out var e); double y = Y(r.Elev); var next = _t.Next(r);
                 if (!has) { e = (_x0, _x1, new()); }

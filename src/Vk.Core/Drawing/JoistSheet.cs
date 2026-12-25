@@ -18,7 +18,7 @@ public static partial class JoistSheet
     public static List<Sheet> All(VkProject p, Urim r, List<JoistFloor> floors, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
-        var res = floors.SelectMany(jf => PileSheet.Pack(new List<JoistFloor> { jf }, (part, pk) => Content(p, r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-ST", Owner(x)))).Select(x => x.Sheet).ToList();
+        var res = floors.SelectMany(jf => PileSheet.Pack(new List<JoistFloor> { jf }, (part, pk) => Content(p.Scope(jf.Fl.Tower), r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-ST", Owner(x)))).Select(x => x.Sheet).ToList();
         foreach (var sh in res)
         {
             opt?.Apply(sh);

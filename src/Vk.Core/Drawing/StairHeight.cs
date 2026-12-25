@@ -684,7 +684,7 @@ public static class StairHeight
 
         // ---- kuotat, nivelet, akset
         var e0 = d.Extents;
-        foreach (var lv in p.Levels.Where(l => l.Elev >= z0 && l.Elev <= z1).OrderBy(l => l.Elev))
+        foreach (var lv in p.LevelsOf(tw.Tower).Where(l => l.Elev >= z0 && l.Elev <= z1))
             d.LevelMark(new P2(t0 * k - 3, lv.Elev * k), Num.Level(lv.Elev), lv.Name, true);
         // pushimet e prera: kuota mbi pushim
         foreach (var ld in tw.Landings)
@@ -692,7 +692,7 @@ public static class StairHeight
             var mine = cut.Where(x => x.Pc.El == ld.Id).ToList();
             if (mine.Count == 0) continue;
             var bb = Geo.BoundsOf(mine.SelectMany(x => x.Pg.P));
-            if (p.Levels.Any(l => Math.Abs(l.Elev - ld.P1.Z) < 30)) continue;
+            if (p.LevelsOf(tw.Tower).Any(l => Math.Abs(l.Elev - ld.P1.Z) < 30)) continue;
             d.LevelMark(M(new P2(bb.Center.X, bb.MaxY)) + new P2(0, 0.2), Num.Level(ld.P1.Z), "", false);
         }
         // vertikalet djathtas: krahët (n×r) dhe katet
@@ -703,7 +703,7 @@ public static class StairHeight
             int n = x.N > 0 ? x.N : Math.Max(1, (int)Math.Round((x.Z1 - x.Z0) / 175));
             d.Add(new Dim(new P2(xV, x.Z1 * k), new P2(xV, x.Z0 * k), 0, scale, Layers.Dim, $"{n}×{Num.F((x.Z1 - x.Z0) / n / 10, "0.0#")}={Num.Cm(x.Z1 - x.Z0)}"));
         }
-        var lvs = p.Levels.Select(l => l.Elev).Where(z => z >= tw.Z0 - 30 && z <= tw.Z1 + 30).OrderBy(z => z).ToList();
+        var lvs = p.LevelsOf(tw.Tower).Select(l => l.Elev).Where(z => z >= tw.Z0 - 30 && z <= tw.Z1 + 30).OrderBy(z => z).ToList();
         for (int i = 0; i + 1 < lvs.Count; i++) d.Add(new Dim(new P2(xS, lvs[i + 1] * k), new P2(xS, lvs[i] * k), 0, scale, Layers.Dim));
         // horizontalet poshtë: akset dhe skajet e shkallës së prerë
         var marks = new List<(double T, string? Ov, double To)>();
@@ -740,7 +740,7 @@ public static class StairHeight
         foreach (var (t, nm) in gridT) d.GridBubble(new P2(t * k, yD - 9), nm, 3);
         var ee = d.Extents;
         bool sub = nBars > 0 && barsRef is not null;
-        d.ViewTitle(new P2(ee.MinX, ee.MaxY + (sub ? 8 : 5)), $"PRERJA {name}-{name} – SHKALLA {tw.Mark}", $"SH. 1:{scale}");
+        d.ViewTitle(new P2(ee.MinX, ee.MaxY + (sub ? 8 : 5)), $"PRERJA {name}-{name} – SHKALLA {tw.Name}", $"SH. 1:{scale}");
         if (sub) d.T(new P2(ee.MinX, ee.MaxY + 2), 1.8, $"hekurat e krahëve të prerë sipas {barsRef}", Layers.Text);
         return new SectionResult(d, cut.Select(x => x.Pc.El).Distinct().Count(), seenCount);
     }
@@ -901,7 +901,7 @@ public static class StairHeight
             PileSheet.Cut(d, M(x.A), M(x.B), pl.V, nm);
         }
         var ext = d.Extents;
-        d.ViewTitle(new P2(ext.MinX, ext.MaxY + 5), $"PLANI – SHKALLA {tw.Mark} ({st.Level})", $"SH. 1:{scale}");
+        d.ViewTitle(new P2(ext.MinX, ext.MaxY + 5), $"PLANI – SHKALLA {tw.Name} ({st.Level})", $"SH. 1:{scale}");
         return d;
     }
 
@@ -943,7 +943,7 @@ public static class StairHeight
         }
         string? refTxt = armRefs.Count > 0 ? string.Join(", ", armRefs) : null;
         // zgjedhja me dorë e kësaj flete ka çelësin e vet (jo të fletëve të armimit të shkallës)
-        string own = HeightKey(tw.Mark);
+        string own = HeightKey(tw.Name);
         var pk = (opt ?? SheetOptions.Auto).For(own);
         var scales = pk.View is int vs ? new[] { vs } : new[] { 50, 100 };
         foreach (var scale in scales)
@@ -977,7 +977,7 @@ public static class StairHeight
                 var sh = new Sheet
                 {
                     Format = f, Content = content, Scales = $"1:{scale}, 1:{ks}",
-                    Title = $"SHKALLA {tw.Mark} – PRERJET NË LARTËSI", Key = own, OptKey = own, Owners = { tw.Mark },
+                    Title = $"SHKALLA {tw.Name} – PRERJET NË LARTËSI", Key = own, OptKey = own, Owners = { tw.Mark },
                 };
                 sh.Notes.AddRange(notes);
                 foreach (var w in warn.Concat(Warnings(tw))) sh.Warnings.Add(w);
@@ -1019,7 +1019,7 @@ public static class StairHeight
                 f.Count.ToString(), $"{n}×{Num.F(rr / 10, "0.0#")} / {Num.Cm(g)}", Num.Cm(B), Num.Cm(f.Average(e => e.B)),
             };
         });
-        return Blocks.Table($"TË DHËNAT E SHKALLËS {tw.Mark} (cm)", head, w, rows);
+        return Blocks.Table($"TË DHËNAT E SHKALLËS {tw.Name} (cm)", head, w, rows);
     }
 
     static double CurvedWidth(Element e)

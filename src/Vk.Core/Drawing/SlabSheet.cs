@@ -53,19 +53,20 @@ public static class SlabSheet
         // katet me të njëjtën zgjedhje me dorë vendosen bashkë (planet në të njëjtin vend, i njëjti format); zakonisht të gjitha
         // kati shumë më i vogël se të tjerët (kulla e shkallës, tarraca mbi ashensor) del më vete, me akset e tij: fletë e vogël, jo bosh
         double Size(SlabFloorDesign fd) { var b = PlanSheet.FloorBox(fd.Fl); return b.W * b.H; }
-        double big = designs.Max(Size);
-        bool Small(SlabFloorDesign fd) => Size(fd) < 0.45 * big;
-        foreach (var g in designs.GroupBy(fd => (Pick: opt.For(fd.Raft ? "K-TH" : "K-S", Owner(fd)), Own: Small(fd) ? Owner(fd) : "")).OrderBy(g => designs.IndexOf(g.First())))
+        // çdo kullë me kornizën, akset dhe katet e veta
+        var big = designs.GroupBy(fd => fd.Fl.Tower).ToDictionary(g => g.Key, g => g.Max(Size));
+        bool Small(SlabFloorDesign fd) => Size(fd) < 0.45 * big[fd.Fl.Tower];
+        foreach (var g in designs.GroupBy(fd => (Pick: opt.For(fd.Raft ? "K-TH" : "K-S", Owner(fd)), Own: Small(fd) ? Owner(fd) : "", fd.Fl.Tower)).OrderBy(g => designs.IndexOf(g.First())))
         {
-            var fds = g.ToList(); bool crop = g.Key.Own.Length > 0;
-            var made = Layout(p, r, fds, g.Key.Pick, out var cm, crop: crop);
+            var fds = g.ToList(); bool crop = g.Key.Own.Length > 0; var ps = p.Scope(g.Key.Tower);
+            var made = Layout(ps, r, fds, g.Key.Pick, out var cm, crop: crop);
             var split = fds.Where(fd => OwnExtras(fd, r)).ToList();
             if (split.Count > 0)
             {
                 // plani i shtesave në të njëjtin vend dhe format si rrjetat; kur tabelat nuk nxënë ashtu, vendosja e vet
                 Common? ec = null; List<(Sheet S, bool Raft)>? ex = null;
-                if (cm is { N.N: 1 }) { ex = Layout(p, r, split, g.Key.Pick, out ec, cm, crop, add: true); if (ec is null) ex = null; }
-                ex ??= Layout(p, r, split, g.Key.Pick, out ec, crop: crop, add: true);
+                if (cm is { N.N: 1 }) { ex = Layout(ps, r, split, g.Key.Pick, out ec, cm, crop, add: true); if (ec is null) ex = null; }
+                ex ??= Layout(ps, r, split, g.Key.Pick, out ec, crop: crop, add: true);
                 made.InsertRange(made.FindLastIndex(x => x.Raft) + 1, ex);      // pas rrjetave të radierit
                 if (cm is not null) cm = cm with { Extras = ec };
             }
@@ -98,7 +99,7 @@ public static class SlabSheet
     /// </summary>
     public static List<Sheet>? One(VkProject p, Urim r, SlabFloorDesign fd, Common cm, SheetOptions opt, Func<bool, string> nextCode)
     {
-        r = r.For(p.Info);
+        r = r.For(p.Info); p = p.Scope(fd.Fl.Tower);
         bool split = OwnExtras(fd, r);
         if (split != cm.Extras is not null) return null;      // shtesat hynë ose dolën nga fleta e tyre: ndërtimi i plotë
         Number(fd, split);
@@ -991,7 +992,7 @@ public static class SlabSheet
             all.Summarize();
             return all;
         }
-        int el = Math.Max(1, vs[0].D.Fl.Levels.Count);
+        int el = vs[0].D.Fl.Copies;
         var sch = SlabDesign.Schedule(vs.SelectMany(v => v.Sets), el);
         // kalorësit e radierit: te fleta e rrjetës së sipërme X
         if (vs.FirstOrDefault(v => v.Layer == SlabLayer.Top && v.DirX && v.D.Chair is not null) is { } cv)

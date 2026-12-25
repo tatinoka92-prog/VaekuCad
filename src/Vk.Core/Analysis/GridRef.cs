@@ -43,7 +43,7 @@ public static class GridRef
     static List<List<(string Name, double T, bool Covers)>> Families(VkProject p, P2 at)
     {
         var all = new List<(string Name, double T, bool Covers, P2 U)>();
-        foreach (var g in p.Grids)
+        foreach (var g in p.Towers is { Count: > 0 } ? p.GridsAt(at) : p.Grids)
         {
             if (g.Name.Length == 0) continue;
             if (g.C is { } c)

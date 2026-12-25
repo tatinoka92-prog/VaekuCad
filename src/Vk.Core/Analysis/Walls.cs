@@ -151,6 +151,8 @@ public static class Walls
         public double Tmin = double.MaxValue;
         public CurveAxis? Axis;
         public List<Panel> Panels { get; } = new();
+        /// <summary>E njëjta vijë vetëm me disa nga copat.</summary>
+        public Line With(IEnumerable<Panel> some) { var l = new Line { D = D, C = C, Tmin = Tmin, Axis = Axis }; l.Panels.AddRange(some); return l; }
         public double Uof(P2 q) => Axis?.Local(q).X ?? D.Dot(q);
         /// <summary>Muret me hark bashkohen kat mbi kat vetëm kur kanë të njëjtin bosht.</summary>
         public bool Same(CurveAxis? a) => Axis is null || a is null ? ReferenceEquals(Axis, a)
@@ -181,14 +183,16 @@ public static class Walls
             ln.Panels.Add(pn);
             ln.Tmin = Math.Min(ln.Tmin, pn.T);
         }
-        var levels = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
+        var book = new LevelBook(p); var split = Edit.PlanTowers.Splitter(p);
         double zg = Ground(p);
         var stacks = new List<WallStack>();
         foreach (var ln in lines)
         {
             // u e matur nga origjina e vijës (pika e vijës më afër 0,0)
             var o = ln.Axis?.Pts[0] ?? ln.D.Perp * ln.C;
-            var pieces = Pieces(ln, levels);
+            // vija që kalon nga dy kulla: çdo kullë me katet e veta
+            var pieces = book.All.Count == 0 || p.Towers is not { Count: > 0 } ? Pieces(ln, book.All.Select(l => l.Elev).ToList())
+                : ln.Panels.GroupBy(x => split(x.E)).SelectMany(g => Pieces(ln.With(g), book.Of(g.Key).Select(l => l.Elev).ToList())).ToList();
             var chains = new List<List<Piece>>();
             foreach (var band in pieces.GroupBy(x => x.B0).OrderBy(g => g.Key))
             {
@@ -213,8 +217,8 @@ public static class Walls
                     var st = new WallStorey { Z0 = pc.B0, Z1 = pc.B1, U0 = pc.U0, U1 = pc.U1, T = pc.T, Off = pc.C - ln.C };
                     st.Els.AddRange(pc.Els);
                     st.Openings.AddRange(pc.Ops);
-                    st.BaseName = p.LevelAt(st.Z0)?.Name ?? Num.Level(st.Z0);
-                    st.TopName = p.LevelAt(st.Z1)?.Name ?? Num.Level(st.Z1);
+                    st.BaseName = p.LevelAt(st.Z0, s.At((pc.U0 + pc.U1) / 2, st.Off))?.Name ?? Num.Level(st.Z0);
+                    st.TopName = p.LevelAt(st.Z1, s.At((pc.U0 + pc.U1) / 2, st.Off))?.Name ?? Num.Level(st.Z1);
                     s.Storeys.Add(st);
                 }
                 stacks.Add(s);
@@ -249,7 +253,7 @@ public static class Walls
 
     static List<Panel> Panels(VkProject p, bool pools)
     {
-        var lv = p.Levels.Select(l => l.Elev).OrderBy(z => z).ToList();
+        var book = new LevelBook(p);
         var res = new List<Panel>();
         // muret e pishinës (pa armim nga Revit) i armon PoolDesign në fletët K-PI
         var pool = !pools && p.Elements.Any(e => Rules.PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0) ? Rules.PoolDesign.PoolWallIds(p) : new HashSet<string>();
@@ -260,7 +264,7 @@ public static class Walls
             if ((b - a).Len < 50) continue;
             double z0 = e.P1.Z;
             double z1 = e.H > 0 ? z0 + e.H
-                : p.Levels.FirstOrDefault(l => l.Name == e.TopLevel)?.Elev ?? lv.FirstOrDefault(z => z > z0 + 100, z0 + 3000);
+                : p.Levels.FirstOrDefault(l => l.Name == e.TopLevel)?.Elev ?? book.For(e).Select(l => l.Elev).FirstOrDefault(z => z > z0 + 100, z0 + 3000);
             if (z1 <= z0 + 50) continue;
             var d = (b - a).Unit;
             d = d.Canon;

@@ -5,7 +5,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | # | Kërkesa | Gjendja |
 |---|---|---|
 | 1 | Katet: sa janë, lartësitë, emrat; kat i ri sipër, poshtë, ndërmjet; fshirja | gati: butoni **Katet…** te Plani i strukturave |
-| 2 | Kullat: disa objekte mbi nëntokë të përbashkët; emër për secilën; kulla tip ose 2–3 variante; plani paraqet kullën | në punë (`Level.Tower`) |
+| 2 | Kullat: disa objekte mbi nëntokë të përbashkët; emër për secilën; kulla tip ose 2–3 variante; plani paraqet kullën | gati |
 | 3 | Trau me një vijë nga kolona e parë te e fundit: kolonat dhe muret e ndajnë vetë në pjesë | – |
 | 4 | Vija e vendosjes: mesi, faqja e jashtme ose e brendshme (mure dhe elemente të tjera) | – |
 | 5 | Trau dhe kolona me 5 pika vendosjeje (qendra dhe 4 qoshet) | – |
@@ -47,3 +47,23 @@ Veprimi "katet" (`PlanOp` me `Levels`) ndryshon nivelet dhe elementet e ndjekin:
   katit shkon me shkallën, në të njëjtin raport.
 - **Kati i fshirë:** hiqen trarët, soletat, kolonat dhe muret e tij; ato poshtë zgjaten deri te kati tjetër kur kuotat nuk ulen.
 - Refuzohet: kat pa emër, dy kate me të njëjtin emër, kat që kalon mbi tjetrin ose më afër se 10 cm.
+
+## 2. Kullat
+
+Plani i strukturave → **Kullat…** (pranë "Katet…"). Disa objekte mbi të njëjtën nëntokë: secili me emrin dhe katet e veta. Çdo veprim
+zbatohet menjëherë dhe kthehet me një Ctrl+Z.
+
+- **Gjej kullat**: programi i ndan vetë objektet që ngrihen mbi katin e fundit të përbashkët (pjesët që nuk preken mes tyre).
+- **+ Kullë tip**: kopje që ndjek origjinalin – çdo ndryshim te KULLA A vlen edhe te KULLA C; planet dhe armimi vizatohen një herë, me të dy emrat në titull.
+- **+ Kullë variant**: nis si origjinali dhe pastaj ndryshohet më vete. Tipi kthehet në variant dhe anasjelltas me një klik.
+- **Vendi**: kulla zvarritet te pamja e vendosjes (kapet te kolonat e nëntokës dhe te akset) ose jepet me metra dhe kënd. Kopja e re del vetë aty ku
+  bie mbi kolonat e nëntokës; mbi një kullë tjetër nuk vendoset.
+- **Katet…** te kulla e zgjedhur: numri, lartësia dhe emrat e kateve të saj; katet e përbashkëta mbeten.
+- Lista e planeve grupohet: KULLA A · ×2 (KULLA C), KULLA B, KATET E PËRBASHKËTA.
+- Planet e kateve të përbashkëta tregojnë gjurmën dhe emrin e çdo kulle; fleta e kullës ka skemën VENDNDODHJA E KULLËS.
+- Kolonat dhe muret e nëntokës nën kullën e re shtohen kur atje nuk ka; trarët ku bie një mur a kolonë marrin stafa të dendura.
+- Claude: `edit_plan` me `towers`, `tower_add {from, type, dx, dy, angle}`, `tower_move`, `tower_rename`, `tower_link`, `tower_delete`; te `levels…` jepet `tower`.
+
+Si punon (`Edit/Plan/PlanTowers.cs`, `Vk.Ui/TowersWindow.cs`): çdo kat i kullës mban emrin e saj (`Level.Tower`), dhe kulla mban konturin e vet
+(`VkProject.Towers`). Elementi i takon kullës ku bie, prandaj dy kate në të njëjtën kuotë nuk përzihen. Kulla tip nuk ka ndryshime të vetat: zbatohet
+gjithmonë e fundit, mbi modelin e ndryshuar të origjinalit. Kur kulla zhvendoset, hapjet e shkallëve te soletat e përbashkëta nuk lëvizin vetë (programi e thotë).

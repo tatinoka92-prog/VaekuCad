@@ -9,7 +9,8 @@ public static class PlanKinds
 {
     public const string Move = "lëviz", Copy = "kopjo", Stretch = "shtrij", Rotate = "rrotullo", Delete = "fshi", Section = "seksioni",
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
-        Vertex = "kulmi", Edge = "brinja", Joists = "travetat", Levels = "katet";
+        Vertex = "kulmi", Edge = "brinja", Joists = "travetat", Levels = "katet",
+        Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
 }
 
 /// <summary>
@@ -51,6 +52,8 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<double[]>? Z { get; set; }
     /// <summary>Ndryshimi "katet": çfarë ndryshon te çdo kat.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<LevelEdit>? Levels { get; set; }
+    /// <summary>Ndryshimet e kullave (zonat, kopja, emri, fshirja).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TowerSpec? Tower { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>

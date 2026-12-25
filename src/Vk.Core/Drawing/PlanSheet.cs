@@ -149,6 +149,18 @@ public static partial class PlanSheet
     public sealed class Floor
     {
         public List<Level> Levels { get; } = new();
+        /// <summary>Katet e njëjta të kullave tip: nuk vizatohen, por numërohen (<see cref="Copies"/>).</summary>
+        public List<Level> Twins { get; } = new();
+        /// <summary>Te kati i përbashkët: kullat që ngrihen mbi të.</summary>
+        public List<Tower> Over { get; } = new();
+        /// <summary>Sa herë ndërtohet ky kat (katet TIP dhe kullat tip).</summary>
+        public int Copies => Math.Max(1, Levels.Count + Twins.Count);
+        /// <summary>Kulla e planit; "" = kat i përbashkët ose projekt me një objekt.</summary>
+        public string Tower => Levels.Count > 0 ? Levels[0].Tower : "";
+        /// <summary>"KATI 1 ÷ KATI 3"; te kullat "KULLA A · KATI 1 ÷ KATI 3", dhe me kullat tip "KULLA A, KULLA C · KATI 1".</summary>
+        public string Label => Levels.Count == 0 ? "" : (Tower.Length == 0 ? "" : string.Join(", ", Twins.Select(l => l.Tower).Prepend(Tower).Distinct()) + " · ")
+                             + (Levels.Count > 1 ? $"{Edit.PlanTowers.Short(Levels[0])} ÷ {Edit.PlanTowers.Short(Levels[^1])}" : Edit.PlanTowers.Short(Levels[0]));
+        public bool Has(Level l) => Levels.Contains(l) || Twins.Contains(l);
         public double Z { get; set; }
         public bool Lowest { get; set; }
         public List<CutEl> Cuts { get; } = new();
@@ -208,8 +220,8 @@ public static partial class PlanSheet
     public static List<Floor> Floors(VkProject p, Urim r)
     {
         List<RampCase>? ramps = null;
-        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
-        if (levels.Count == 0) return new();
+        var book = new LevelBook(p); var all = book.All;
+        if (all.Count == 0) return new();
         // pilotat dhe kokat: markat PLn/KKn nga projektimi (shkruhen te elementet)
         PileDesign.Normalize(p);
         if (p.Elements.Any(PileDesign.IsPile)) PileDesign.Run(p, r);
@@ -227,16 +239,21 @@ public static partial class PlanSheet
         var under = p.Of(Cat.Wall).Where(e => e.H > 500).Select(e => (E: e, P: Edit.PlanEl.Outline(e))).ToList();
         var unsupported = StairDesign.Unsupported(p, r);
         var res = new List<Floor>();
-        foreach (var L in levels)
+        // kulla tip ka të njëjtin plan me kullën e saj: ai vizatohet një herë (Twins)
+        var typed = (p.Towers ?? new()).Where(t => t.Like.Length > 0).ToDictionary(t => t.Name, t => t.Like);
+        foreach (var L in all.Where(l => !typed.ContainsKey(l.Tower)))
         {
-            var fl = new Floor { Z = L.Elev, Lowest = L == levels[0] };
+            var fl = new Floor { Z = L.Elev, Lowest = L == all[0] };
             fl.Levels.Add(L);
+            if (L.Tower.Length > 0) fl.Twins.AddRange(p.Levels.Where(l => typed.GetValueOrDefault(l.Tower) == L.Tower && Math.Abs(l.Elev - L.Elev) < 1));
+            else if (p.Towers is { Count: > 0 } over) fl.Over.AddRange(over.Where(t => t.Zone.Count > 2));
             double z = L.Elev;
-            bool At(double q) => LevelOf(q, levels) == L;
 
             // kolonat: kati sipër nivelit (prerja 1 m mbi soletë); te taraca kati poshtë
             foreach (var s in stacks)
             {
+                var levels = book.At(s.At); if (!levels.Contains(L)) continue;
+                bool At(double q) => LevelOf(q, levels) == L;
                 var (st, above) = StoreyAt(s.Storeys, x => x.Z0, x => x.Z1, L, levels);
                 // kolona e pandërprerë që kalon nga ky kat (p.sh. kati i ndërmjetëm): e prerë, si të tjerat
                 bool through = st is null && (st = s.Storeys.FirstOrDefault(x => x.Z0 < z && x.Z1 > z + 1000)) is not null;
@@ -249,7 +266,7 @@ public static partial class PlanSheet
                 string size = sec.Kind == ShapeKind.Circle ? $"Ø{Num.Cm(sec.D)}"
                             : (sec.Name.Length > 0 ? sec.Name + " " : "") + $"{Num.Cm(sec.B)}x{Num.Cm(sec.H)}";
                 // kolona e transferuar: fillon këtu dhe asnjë kat i saj nuk mbaron këtu (pa kolonë poshtë në të njëjtin vend)
-                bool onSlab = above && !through && L != levels[0] && !s.Storeys.Any(x => At(x.Z1))
+                bool onSlab = above && !through && L != all[0] && !s.Storeys.Any(x => At(x.Z1))
                               && !stacks.Any(o => o != s && o.Storeys.Any(x => At(x.Z1))
                                                   && Geo.Inside(poly, o.Global(0, 0, z).XY))
                               && !under.Any(w => At(Edit.PlanLevel.Top(w.E)) && (Geo.Inside(w.P, s.Global(0, 0, z).XY) || Geo.DistToPoly(w.P, s.Global(0, 0, z).XY) < 50));
@@ -274,6 +291,8 @@ public static partial class PlanSheet
             if (wres is not null)
                 foreach (var s in wres.Stacks)
                 {
+                    var levels = book.At(s.Mid); if (!levels.Contains(L)) continue;
+                    bool At(double q) => LevelOf(q, levels) == L;
                     var (st, above) = StoreyAt(s.Storeys, x => x.Z0, x => x.Z1, L, levels);
                     bool through = st is null && (st = s.Storeys.FirstOrDefault(x => x.Z0 < z && x.Z1 > z + 1000)) is not null;
                     if (st is null) continue;
@@ -313,6 +332,7 @@ public static partial class PlanSheet
             foreach (var ln in lines)
                 foreach (var sp in ln.Spans)
                 {
+                    var levels = book.For(sp.El); if (!levels.Contains(L)) continue;
                     double zt = sp.Sloped ? ln.Z : Math.Max(sp.Z0, sp.Z1);
                     var own = LevelOf(zt, levels); if (own is null) { zt = ln.Z; own = LevelOf(zt, levels); }
                     if (own != L) continue;
@@ -335,7 +355,7 @@ public static partial class PlanSheet
             // soletat dhe radieri që i takojnë këtij plani (shih Owner): në kuotë, të ulura/ngritura ≤ 60 cm, rampat, pishinat
             foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3))
             {
-                if (Owner(e, levels) != L) continue;
+                if (Owner(e, book.For(e)) != L) continue;
                 double zs = e.Outline.Max(q => q.Z), zl = e.Outline.Min(q => q.Z);
                 var kind = KindOf(e);
                 bool offLevel = kind is not (SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing) && Math.Abs(zs - z) > ZTol;
@@ -380,7 +400,7 @@ public static partial class PlanSheet
             foreach (var e in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3))
             {
                 double z0 = Math.Min(e.P1.Z, e.P2.Z), z1 = Math.Max(e.P1.Z, e.P2.Z);
-                var own = levels.LastOrDefault(l => l.Elev <= z0 + ZTol);
+                var own = book.For(e).LastOrDefault(l => l.Elev <= z0 + ZTol);
                 if (own != L) continue;
                 var from = e.P1.Z <= e.P2.Z ? e.P1.XY : e.P2.XY; var to = e.P1.Z <= e.P2.Z ? e.P2.XY : e.P1.XY;
                 int steps = e.Steps > 0 ? e.Steps : z1 - z0 > 100 ? (int)Math.Round((z1 - z0) / 170) : 0;
@@ -395,7 +415,7 @@ public static partial class PlanSheet
             }
 
             // trarët e pushimit që mungojnë në model: me vijë të ndërprerë, si te fleta e shkallës
-            foreach (var (_, ld) in unsupported.Where(x => ReferenceEquals(levels.LastOrDefault(l => l.Elev <= x.Landing.Z + ZTol), L)))
+            foreach (var (_, ld) in unsupported.Where(x => ReferenceEquals(book.At(x.Landing.Outline.Count >= 3 ? Geo.Centroid(x.Landing.Outline) : x.Flight.From).LastOrDefault(l => l.Elev <= x.Landing.Z + ZTol), L)))
             {
                 var (a, b) = ld.Supposed!.Value; var n = (b - a).Unit.Perp * (StairPlate.SupposedB / 2);
                 fl.Supposed.Add(new() { a - n, b - n, b + n, a + n });
@@ -449,7 +469,7 @@ public static partial class PlanSheet
         foreach (var fl in res)
         {
             var last = merged.LastOrDefault();
-            if (last is not null && !last.Lowest && !fl.Lowest && last.Sig == fl.Sig) { last.Levels.Add(fl.Levels[0]); continue; }
+            if (last is not null && !last.Lowest && !fl.Lowest && last.Sig == fl.Sig && last.Tower == fl.Tower) { last.Levels.Add(fl.Levels[0]); last.Twins.AddRange(fl.Twins); continue; }
             merged.Add(fl);
         }
         return merged;
@@ -1076,10 +1096,10 @@ public static partial class PlanSheet
     public static string ViewTitle(Floor fl)
     {
         if (fl.Lowest && fl.Slabs.Any(s => s.Kind == SlabKind.Raft))
-            return $"PLANI I THEMELEVE NË KUOTËN {Num.Level(fl.Z)} m ({fl.Levels[0].Name})";
-        if (!fl.Typical) return $"PLANI I STRUKTURAVE NË KUOTËN {Num.Level(fl.Z)} m ({fl.Levels[0].Name})";
+            return $"PLANI I THEMELEVE NË KUOTËN {Num.Level(fl.Z)} m ({fl.Label})";
+        if (!fl.Typical) return $"PLANI I STRUKTURAVE NË KUOTËN {Num.Level(fl.Z)} m ({fl.Label})";
         return $"PLANI I STRUKTURAVE TIP NË KUOTAT {Num.Level(fl.Levels[0].Elev)} ÷ {Num.Level(fl.Levels[^1].Elev)} m " +
-               $"({fl.Levels[0].Name} ÷ {fl.Levels[^1].Name})";
+               $"({fl.Label})";
     }
 
     /// <summary>Pamja e plotë e një plani në shkallën 1:sc, me kuotat, akset dhe titullin; koordinatat në mm letre.</summary>
@@ -1288,6 +1308,9 @@ public static partial class PlanSheet
         if (ax is not null) grids = grids.Where(g => !axAll!.Has(g) || ax.Of(g) is not null).ToList();
         var obstacles = fl.Obstacles;
 
+        // gjurma e kullave mbi katin e përbashkët: nën etiketat, që kutitë e tyre ta mbulojnë; emrat vendosen në fund
+        bool over1 = !bare && fl.Over.Count > 0 && On(PlanNotes.Tower);
+        if (over1) foreach (var t in fl.Over) d.Add(new PLine(Ms(t.Zone), true, Layers.PlanTower));
         if (!bare)
         {
             // ---- 4. kuotat aks–faqe te çdo kolonë (si "45 | 45" te Union Bank), për çdo aks që kalon nga kolona:
@@ -1750,6 +1773,21 @@ public static partial class PlanSheet
                 var pick = cands.FirstOrDefault(q => !full.Any(o => o.Overlaps(TB(q), 0.3)), cands[0]);
                 d.Add(new Text(new P2(pick.X, pick.Y), th, h.Tag, Layers.PlanBeamEdge, pick.Ha, pick.Va) { Note = $"{PlanNotes.Head}|{c.Id}" });
                 full.Add(TB(pick)); occupied.Add(TB(pick));
+            }
+        }
+
+        // ---- 6c. emrat e kullave mbi katin e përbashkët, pranë gjurmës së secilës ----
+        if (over1)
+        {
+            var full = new List<Box>(occupied); foreach (var it in d.Items.Where(x => x is Text or Dim)) { var bx = Box.Empty; it.Extend(ref bx); full.Add(bx); }
+            foreach (var t in fl.Over)
+            {
+                int n0 = d.Items.Count;
+                double th = 2.8 * Z(PlanNotes.Tower), w = TextMetrics.Width(t.Name, th, true) + 1, h = th + 0.6; var b = BoxOf(Ms(t.Zone));
+                var cands = new[] { b.MaxY - h, b.MaxY + h, b.MinY + h, b.MinY - h }.SelectMany(y => new[] { 0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92 }.Select(u => new P2(b.MinX + w / 2 + 1 + (b.W - w - 2) * u, y)))
+                                                                         .Concat(Enumerable.Range(1, 9).Select(i => new P2(b.Center.X, b.MinY + b.H * i / 10))).ToArray();
+                Place(d, cands, w, h, full, at => { d.Add(new Hatch(new List<P2> { at + new P2(-w / 2, -h / 2), at + new P2(w / 2, -h / 2), at + new P2(w / 2, h / 2), at + new P2(-w / 2, h / 2) }, Layers.PlanMask)); d.T(at, th, t.Name, Layers.PlanTower, HA.Center, VA.Middle, 0, true); });
+                occupied.Add(full[^1]); Tag(n0, PlanNotes.Tower, t.Name);
             }
         }
 
@@ -3280,6 +3318,7 @@ public static partial class PlanSheet
             var c = b.Center; double hx = 5, hy = 2.6;
             d.Add(new PLine(new List<P2> { c + new P2(hx, 0), c + new P2(0, hy), c + new P2(-hx, 0), c + new P2(0, -hy) }, true, Layers.Text));
         });
+        if (fls.Any(f => f.Over.Count > 0)) Row("Gjurma e kullës mbi këtë kat", b => d.L(new P2(b.MinX - 1, b.Center.Y), new P2(b.MaxX + 1, b.Center.Y), Layers.PlanTower));
         Row("Aksi i strukturës", b =>
         {
             d.L(new P2(b.MinX - 1, b.Center.Y), new P2(b.MaxX + 1, b.Center.Y), Layers.PlanGrid);
@@ -3293,14 +3332,15 @@ public static partial class PlanSheet
         var d = new Drawing("celesi");
         d.T(new P2(0, 3), 3.0, "ÇELËSI I KUOTAVE", Layers.Title, HA.Left, VA.Bottom, 0, true);
         var mine = fls.SelectMany(f => f.Levels).ToHashSet();
-        var lv = p.Levels.OrderByDescending(l => l.Elev).ToList();
+        // te kullat: katet e përbashkëta dhe ato të kullës së kësaj flete, pa emrin e saj përpara
+        var lv = p.LevelsOf(fls.Select(f => f.Tower).FirstOrDefault(t => t.Length > 0) ?? "").OrderByDescending(l => l.Elev).ToList();
         double y = -3, x0 = 22, x1 = 46;
         foreach (var l in lv)
         {
             bool hi = mine.Contains(l);
             if (hi) d.Add(new Hatch(new List<P2> { new(x0, y - 0.9), new(x1, y - 0.9), new(x1, y + 0.9), new(x0, y + 0.9) }, Layers.PlanCut));
             d.L(new P2(x0, y), new P2(x1, y), hi ? Layers.Concrete : Layers.Thin);
-            d.T(new P2(x0 - 1.5, y), 1.9, l.Name, Layers.Text, HA.Right, VA.Middle, 0, hi);
+            d.T(new P2(x0 - 1.5, y), 1.9, Edit.PlanTowers.Short(l), Layers.Text, HA.Right, VA.Middle, 0, hi);
             d.T(new P2(x1 + 1.5, y), 1.9, Num.Level(l.Elev), Layers.Text, HA.Left, VA.Middle, 0, hi);
             if (hi) d.T(new P2(x1 + 13, y), 2.2, "◄", Layers.Text, HA.Left, VA.Middle, 0, true);
             y -= 5;
@@ -3308,7 +3348,26 @@ public static partial class PlanSheet
         // vija vertikale e ndërtesës
         d.L(new P2(x0 + 3, -3), new P2(x0 + 3, y + 5), Layers.Thin);
         d.L(new P2(x1 - 3, -3), new P2(x1 - 3, y + 5), Layers.Thin);
+        if (fls.FirstOrDefault(f => f.Tower.Length > 0) is { } own && (p.Whole ?? p) is { Towers.Count: > 0 } all) TowerKey(d, all, own, new P2(0, y - 6));
         return d;
+    }
+
+    /// <summary>VENDNDODHJA E KULLËS: nëntoka e përbashkët dhe kullat; ato të kësaj flete të mbushura me portokalli.</summary>
+    static void TowerKey(Drawing d, VkProject p, Floor fl, P2 at)
+    {
+        const double W = 62, H = 42; var tw = p.Towers!; double z0 = Edit.PlanTowers.Base(p); var mine = fl.Twins.Select(l => l.Tower).Append(fl.Tower).ToHashSet();
+        var low = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count > 2 && e.Outline.Max(q => q.Z) <= z0 + 60).Select(e => e.Outline.Select(q => q.XY).ToList()).OrderByDescending(q => Math.Abs(Geo.Area(q))).Take(3).ToList();
+        var b = Geo.BoundsOf(low.Concat(tw.Select(t => t.Zone)).SelectMany(q => q)); double k = Math.Min(W / Math.Max(1, b.W), H / Math.Max(1, b.H));
+        d.T(at, 3.0, mine.Count > 1 ? "VENDNDODHJA E KULLAVE" : "VENDNDODHJA E KULLËS", Layers.Title, HA.Left, VA.Bottom, 0, true);
+        P2 M(P2 q) => at + new P2((q.X - b.MinX) * k, -4 - (b.MaxY - q.Y) * k);
+        foreach (var q in low) d.Add(new Hatch(q.Select(M).ToList(), Layers.PlanSlabOther));
+        foreach (var q in low) d.Add(new PLine(q.Select(M).ToList(), true, Layers.PlanEdge));
+        foreach (var t in tw)
+        {
+            var q = t.Zone.Select(M).ToList(); bool on = mine.Contains(t.Name); if (on) d.Add(new Hatch(q, Layers.PlanCut));
+            d.Add(new PLine(q, true, Layers.PlanEdge)); var c = Geo.BoundsOf(q); double th = Math.Clamp((c.W - 1) / Math.Max(1, TextMetrics.Width(t.Name, 1, true)), 1.2, 2.2);
+            d.T(c.Center, th, t.Name, Layers.Text, HA.Center, VA.Middle, 0, on);
+        }
     }
 
     // ======================================================================================================
@@ -3370,8 +3429,8 @@ public static partial class PlanSheet
     /// </summary>
     public static List<Sheet> All(VkProject p, Urim r, Func<string> nextCode, List<string> log, PlanNotes? notes = null)
     {
-        var fls = Floors(p, r);
-        var sheets = Layout(p, r, fls, notes);
+        // çdo kullë me kornizën e vet: planet e saj bien njëri mbi tjetrin, në fletën më të vogël që i mban
+        var sheets = Floors(p, r).GroupBy(f => f.Tower).SelectMany(g => Layout(p.Scope(g.Key), r, g.ToList(), notes)).ToList();
         foreach (var s in sheets)
         {
             s.Code = nextCode();
@@ -3452,7 +3511,7 @@ public static partial class PlanSheet
                 {
                     Format = pk.F, Content = c, Scales = $"1:{sc}",
                     Title = grp.Count == 1 ? ViewTitle(grp[0]) : "PLANET E STRUKTURAVE: " + string.Join("; ", grp.Select(fl => fl.Typical
-                                ? $"{fl.Levels[0].Name} ÷ {fl.Levels[^1].Name} (TIP)" : $"{fl.Levels[0].Name} {Num.Level(fl.Z)}")),
+                                ? $"{fl.Label} (TIP)" : $"{fl.Label} {Num.Level(fl.Z)}")),
                 };
                 sh.Notes.AddRange(Notes(p, grp, r));
                 if (sc != r.PlanScale) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");

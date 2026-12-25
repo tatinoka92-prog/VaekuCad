@@ -70,6 +70,13 @@ public static class PlanLevels
     /// <summary>Emri i çdo kati (sipas çelësit) pas ndryshimeve të planit.</summary>
     public static Dictionary<string, string> Names(VkProject source, PlanFile file)
     {
+        if (source.Towers is { Count: > 0 } || file.Ops.Any(o => o.Tower is not null))
+        {
+            // te kullat katet kopjohen dhe riemërtohen me to: i njëjti zbatim mbi një model vetëm me kate
+            var q = new VkProject { Levels = source.Levels.ToList(), Towers = source.Towers?.ToList() };
+            PlanEdit.ApplyAll(q, new PlanFile { Ops = file.Ops.Where(o => o.Tower is not null || o.Kind == PlanKinds.Levels).ToList() });
+            return q.Levels.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First().Name);
+        }
         var n = source.Levels.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First().Name);
         foreach (var e in file.Ops.Where(o => o.Kind == PlanKinds.Levels).SelectMany(o => o.Levels ?? new()))
             if (e.Gone) n.Remove(e.Key);

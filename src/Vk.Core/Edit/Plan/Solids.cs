@@ -176,7 +176,7 @@ public static class Solids
     {
         r = r.For(p.Info);
         PileDesign.Normalize(p);
-        var levels = p.Levels.OrderBy(l => l.Elev).ToList();
+        var book = new LevelBook(p);
         var res = new List<ElSolid>();
         var plates = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3).ToList();
         var ramps = plates.Any(RampDesign.IsRamp) ? RampDesign.Shapes(p, r) : new List<RampCase>();
@@ -200,7 +200,7 @@ public static class Solids
             if (s.Parts.Count == 0) continue;
             if (s.Solid3D.Count == 0) s.Solid3D = s.Parts;
             double z = e.Cat is Cat.Slab or Cat.Foundation ? e.Outline.Count > 0 ? e.Outline.Max(q => q.Z) : e.P2.Z : e.Cat == Cat.Beam ? Math.Max(e.P1.Z, e.P2.Z) : s.Parts.Min(x => x.ZRange.Z0);
-            s.Level = levels.LastOrDefault(l => l.Elev <= z + 300) ?? levels.FirstOrDefault();
+            var levels = book.For(e); s.Level = levels.LastOrDefault(l => l.Elev <= z + 300) ?? levels.FirstOrDefault();
             res.Add(s);
         }
         Ribs(p, r, res);
@@ -517,16 +517,20 @@ public static class Solids
                     foreach (var (x0, x1) in xs) foreach (var (y0, y1) in ys) blocks.Add(new() { new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1) });
                 }
                 if (blocks.Count == 0) continue;
-                foreach (var s in same)
+                // kullat tip: të njëjtat brinjë, të zhvendosura dhe të rrotulluara me kullën
+                var every = same.Select(x => (S: x, T: (Func<P2, P2>?)null)).ToList();
+                foreach (var t in PlanTowers.Tips(p, fl.Tower)) foreach (var x in same) if (byId.TryGetValue($"{x.E.Id}@{t.Key}", out var ts)) every.Add((ts, PlanTowers.Map(p, t)));
+                foreach (var (s, T) in every)
                 {
                     if (s.Parts.Count != 1) continue;
+                    IReadOnlyList<P2> At(IReadOnlyList<P2> q) => T is null ? q : q.Select(T).ToList();
                     var b = s.Parts[0]; double zt = b.O.Z + b.Depth;
                     s.Parts.Clear();
                     s.Parts.Add(Solid.Up(b.Outer, zt - top, zt, b.Holes));                                              // shtresa
-                    s.Parts.Add(Solid.Up(b.Outer, zt - h, zt - top, b.Holes.Select(x => (IReadOnlyList<P2>)x).Concat(blocks)));   // brinjët dhe brezat: pllaka pa blloqet
+                    s.Parts.Add(Solid.Up(b.Outer, zt - h, zt - top, b.Holes.Select(x => (IReadOnlyList<P2>)x).Concat(blocks.Select(At))));   // brinjët dhe brezat: pllaka pa blloqet
                     static List<P2> Rc(Box q) => new() { new(q.MinX, q.MinY), new(q.MaxX, q.MinY), new(q.MaxX, q.MaxY), new(q.MinX, q.MaxY) };
-                    s.Solid3D = strips.Select(q => Solid.Up(Rc(q), zt - h, zt - top)).Append(s.Parts[0])
-                        .Append(Solid.Up(b.Outer, zt - h, zt - top, b.Holes.Select(x => (IReadOnlyList<P2>)x).Concat(loose).Concat(fields.Select(q => (IReadOnlyList<P2>)Rc(q))))).ToList();
+                    s.Solid3D = strips.Select(q => Solid.Up(At(Rc(q)), zt - h, zt - top)).Append(s.Parts[0])
+                        .Append(Solid.Up(b.Outer, zt - h, zt - top, b.Holes.Select(x => (IReadOnlyList<P2>)x).Concat(loose.Select(At)).Concat(fields.Select(q => At(Rc(q)))))).ToList();
                 }
             }
         }

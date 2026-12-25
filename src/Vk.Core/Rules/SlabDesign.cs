@@ -197,7 +197,7 @@ public sealed class SlabFloorDesign
     /// <summary>Radieri: presioni neto i tokës (kN/m²) dhe kalorësit.</summary>
     public double Q { get; set; }
     public RaftChair? Chair { get; set; }
-    public double Weight => (Sets.Sum(s => s.Weight) + Punch.Sum(z => z.Weight) + (Chair?.Weight ?? 0)) * Math.Max(1, Fl.Levels.Count);
+    public double Weight => (Sets.Sum(s => s.Weight) + Punch.Sum(z => z.Weight) + (Chair?.Weight ?? 0)) * Fl.Copies;
 }
 
 /// <summary>

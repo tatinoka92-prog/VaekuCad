@@ -81,13 +81,13 @@ public sealed partial class PlanEditor
 
     public PlanEditor(PlanSession s, Level level) { S = s; Open(level); }
 
-    public void Open(Level level) { Level = level; Cancel(); Sel.Clear(); SelHole = null; Refresh(true); }
+    public void Open(Level level) { Level = S.Home(level); Cancel(); Sel.Clear(); SelHole = null; Refresh(true); }
 
     /// <summary>Rilexon planin pas një ndryshimi të gjeometrisë (edhe zbrapsje).</summary>
     public void Refresh(bool force = false)
     {
         if (!force && _version == S.Version) return;
-        _version = S.Version; Level = Same(S.Live.Levels, Level);
+        _version = S.Version; Level = S.Home(Same(S.Live.Levels, Level));
         Lv = PlanLevel.Of(S.Live, Level); _snap = new PlanSnap(S.Live, Lv); Floor = S.FloorOf(Level);
         Sel.RemoveAll(id => Lv.Get(id) is null);
         if (SelHole is { } h && Lv.HoleAt(h.At)?.El.Id != h.Slab) SelHole = null;
@@ -104,6 +104,21 @@ public sealed partial class PlanEditor
         if (t.ToOp() is not { } op) { Message = "Katet nuk kanë ndryshuar"; return false; }
         op.Level = Level.Name;
         return Do(new[] { op });
+    }
+
+    /// <summary>Një veprim i modulit "Kullat" mbi seancën: rilexon planin dhe njofton dritaren.</summary>
+    public PlanResult Towers(Func<PlanResult> f, string text)
+    {
+        Cancel(); Tool = PlanTool.Select; int v = S.Version; var r = f();
+        if (!r.Ok) { Message = "Nuk u zbatua: " + r.Error; Last = null; Changed?.Invoke(); return r; }
+        Last = r; Message = text; if (v != S.Version) { Refresh(); Applied?.Invoke(); }
+        return r;
+    }
+
+    /// <summary>Hap një kat të kullës, kur i hapuri është i përbashkët ose i një kulle tjetër.</summary>
+    public void OpenTower(string name)
+    {
+        if (Level.Tower != name && S.Live.Levels.Where(l => l.Tower == name).OrderBy(l => l.Elev).FirstOrDefault() is { } l) { Open(l); Applied?.Invoke(); }
     }
 
     public IEnumerable<PlanEl> Selected => Sel.Select(id => Lv.Get(id)).OfType<PlanEl>();
@@ -440,7 +455,7 @@ public sealed partial class PlanEditor
     {
         var near = Lv.Els.Where(e => e.Cat == Cat.Column).OrderBy(e => (e.A - q).Len).ToList();
         if (near.Count == 0) near = Lv.Els.Where(e => e.Cat == Cat.Wall).OrderBy(e => (e.C - q).Len).ToList();
-        var lv = S.Live.Levels.OrderBy(l => l.Elev).ToList(); int k = lv.IndexOf(Level);
+        var lv = S.Live.LevelsOf(Level.Tower); int k = lv.IndexOf(Level);
         if (near.Count == 0)
         {
             if (!All && k + 1 < lv.Count) return new() { (Level.Elev, lv[k + 1].Elev) };
