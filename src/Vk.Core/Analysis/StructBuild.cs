@@ -24,6 +24,8 @@ internal sealed class StructBuild
         public Func<P2, P2> To = q => q, Back = q => q;
         public List<PlanSheet.SlabEl> Slabs = new(); public HashSet<int> Free = new(); public List<object> Raw = new();
         public List<(int A, int B, string Elem, bool Beam)> Edges = new(); public List<Face> Faces = new();
+        /// <summary>Pilotat nën themelet e këtij kati: pika e planit → (pllaka, kN/m).</summary>
+        public Dictionary<int, (string Slab, double K)> Piles = new();
     }
     internal sealed class Face { public int[] P = Array.Empty<int>(); public P2 C; public PlanSheet.SlabEl? Slab; public bool Out; public int Plate; }
     sealed class WallEl { public Element E = null!; public List<int> Chain = new(); public double Z0, Z1; public Func<P2, double> U = null!; }
@@ -219,6 +221,8 @@ internal sealed class StructBuild
         var l = walls.SelectMany(w => Enumerable.Range(0, w.Chain.Count - 1).Select(i => new Seg(w.Chain[i], w.Chain[i + 1], w.E.Id, Kind.Wall))).Concat(beams).ToList();
         var free = new HashSet<int>(); foreach (var k in pl.Links.Links.Where(k => k.Kind != LinkKind.Open && k.Host.Length > 0)) free.Add(Pt(k.Kind == LinkKind.Direct ? k.Node : k.HostCat == Cat.Column ? k.Axis : k.Node, _o.Merge));
         var tied = pl.Links.Links.Where(k => k.Kind == LinkKind.Rigid && k.HostCat == Cat.Column).Select(k => Pt(k.Node, _o.Merge)).ToHashSet(); if (!pl.Extra) foreach (var c in _cols.Where(c => c.Z0 <= pl.Z + 1 && c.Z1 >= pl.Z - 1 && _book.For(c.E).Contains(pl.Lv.Level))) if (!tied.Contains(c.Pt)) free.Add(c.Pt);
+        // koka e çdo pilote është nyje e pllakës: aty mban susta e saj
+        pl.Piles.Clear(); foreach (var s in pl.Slabs.Where(s => s.Kind is SlabKind.Raft or SlabKind.Cap)) if (_p.Elements.FirstOrDefault(e => e.Id == s.Id) is { } cap) foreach (var q in PlanEdit.PilesOf(_p, cap)) { int k = Pt(q.P2.XY, _o.Merge); free.Add(k); double b = _r.PileCap(q.B, q.P2.Z - q.P1.Z) / Math.Max(1, _r.PileSettle) * 1000; pl.Piles[k] = (s.Id, b + (pl.Piles.TryGetValue(k, out var was) ? was.K : 0)); }
         l = Planar(l, free); if (pl.Slabs.Count > 0) { l.AddRange(Outline(pl, l, walls, free)); foreach (var k in pl.Links.Links.Where(k => k.Kind == LinkKind.Rigid)) { int a = Pt(k.Axis, _o.Merge), b = Pt(k.Node, _o.Merge); if (a != b) l.Add(new Seg(a, b, "", Kind.Tie)); } l = Planar(l, free); var ties = Ties(pl, l, walls); if (ties.Count > 0) { l.AddRange(ties); l = Planar(l, free); } }
         pl.Free = free; pl.Edges = l.Select(e => (e.A, e.B, e.Elem, e.Kind == Kind.Beam)).ToList(); _kinds[pl] = l;
     }
@@ -434,7 +438,11 @@ internal sealed class StructBuild
     void Supports()
     {
         var area = new Dictionary<int, double>(); var t = _m.Plates.ToDictionary(x => x.Id);
-        foreach (var pl in _planes) foreach (var f in pl.Faces.Where(f => !f.Out && Raft(f.Slab!, pl))) { var p = t[f.Plate]; foreach (int n in p.N) area[n] = area.GetValueOrDefault(n) + p.Area / p.N.Length; }
+        // pllaka mbi pilota: susta e çdo pilote te koka e saj, jo toka nën pllakë
+        var on = _planes.ToDictionary(pl => pl, pl => pl.Piles.Where(x => _node.ContainsKey((x.Key, (int)Math.Round(pl.Z)))).ToList());
+        foreach (var pl in _planes) foreach (var (k, x) in on[pl]) _m.Springs[_node[(k, (int)Math.Round(pl.Z))]] = Math.Round(x.K, 1);
+        _m.Piles = on.Values.Sum(x => x.Count); var capped = _planes.SelectMany(pl => pl.Faces.Where(f => !f.Out && f.Slab is { } s && on[pl].Any(x => x.Value.Slab == s.Id))).SelectMany(f => t[f.Plate].N).ToHashSet();
+        foreach (var pl in _planes) foreach (var f in pl.Faces.Where(f => !f.Out && Raft(f.Slab!, pl) && !on[pl].Any(x => x.Value.Slab == f.Slab!.Id))) { var p = t[f.Plate]; foreach (int n in p.N) area[n] = area.GetValueOrDefault(n) + p.Area / p.N.Length; }
         foreach (var (n, a) in area) _m.Springs[n] = Math.Round(a / 1e6 * _r.SoilKs, 1);
         // këmbët e tjera që nuk i mban asgjë poshtë: themeli i vet
         var low = new Dictionary<int, double>(); var foot = _walls.GroupBy(w => w.E.Id).ToDictionary(g => g.Key, g => g.First().Z0); foreach (var b in _m.Bars.Where(b => b.Cat == Cat.Column)) Low(b.A, b.B, true);
@@ -442,7 +450,7 @@ internal sealed class StructBuild
         // fundi i vërtetë i elementit, jo pjesa mbi një derë
         void Low(int a, int b, bool at) { low[b] = double.MaxValue; if (at && !low.ContainsKey(a)) low[a] = _m.At(a).Z; }
         var held = _m.Bars.Where(b => b.Cat == Cat.Beam).SelectMany(b => new[] { b.A, b.B }).Concat(_m.Rigids.SelectMany(r => r.Slaves)).ToHashSet(); var slab = _m.Plates.Where(p => p.Cat == Cat.Slab).SelectMany(p => p.N).ToHashSet(); var air = new List<int>();
-        foreach (var (n, z) in low.Where(x => x.Value < double.MaxValue && !_m.Springs.ContainsKey(x.Key)))
+        foreach (var (n, z) in low.Where(x => x.Value < double.MaxValue && !_m.Springs.ContainsKey(x.Key) && !capped.Contains(x.Key)))
         {
             // ka kat poshtë saj: ose e mban trau dhe soleta, ose i mungon mbështetja
             var q = _m.At(n).XY; bool below = _planes.Any(pl => pl.Z < z - 1500 && pl.Slabs.Any(s => Geo.Inside(s.Outer, q))); if (!below) _m.Fixed.Add(n); else if (!held.Contains(n) && !slab.Contains(n)) air.Add(n);

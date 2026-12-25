@@ -478,7 +478,7 @@ public static partial class Demo
                 {
                     Id = $"P{id++}", Cat = Cat.Column, Type = $"PILOTA D{d / 10:0}", B = d, H = d,
                     Profile = new Profile { Kind = ShapeKind.Circle, D = d },
-                    P1 = new P3(at.X + q.X, at.Y + q.Y, top - h + 100), P2 = new P3(at.X + q.X, at.Y + q.Y, tip),
+                    P1 = new P3(at.X + q.X, at.Y + q.Y, top - h + 100), P2 = new P3(at.X + q.X, at.Y + q.Y, d > 700 ? tip - 3000 : tip),     // D80 e vetme mban gjithë kolonën: më e gjatë
                 });
         }
         static List<P2> Rect(double a, double b) => new() { new(-a / 2, -b / 2), new(a / 2, -b / 2), new(a / 2, b / 2), new(-a / 2, b / 2) };

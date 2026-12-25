@@ -43,7 +43,7 @@ public sealed partial class PlanWindow
         {
             "kolone" => ("Kolonë e re", line ? "me polilinjë" : at), "tra" => ("Tra i ri", _ed.Split || line ? "ndahet te mbështetjet" : at), "mur" => ("Mur i ri", at), "bazament" => ("Muret e bazamentit", "kundër dheut"), "kafaz" => ("Kafaz i ri", at),
             "solete" => (_ed.SlabForm == SlabForm.Cantilever ? "Ballkon i ri" : "Soletë e re", at), "traveta" => ("Soletë me traveta", SlabTypes.Name(_ed.NewSlab).ToLowerInvariant()), "shkalle" => ("Shkallë e re", _ed.StairBoxNow ? "dy cepa" : "nisja dhe drejtimi"),
-            "hapje" => ("Hapje e re", "në soletë"), "dere" => (_ed.NewOpening.Kind == "derë" ? "Derë në mur" : "Dritare në mur", at), "germim" => ("Gërmimi", "mbrojtja e gropës"), _ => ("Vijë e re", LineForms.First(f => f.Form == _ed.LineForm).Name),
+            "hapje" => ("Hapje e re", "në soletë"), "dere" => (_ed.NewOpening.Kind == "derë" ? "Derë në mur" : "Dritare në mur", at), "germim" => ("Gërmimi", "mbrojtja e gropës"), "radier" or "themel" or "pilote" => FoundHead(rib), _ => ("Vijë e re", LineForms.First(f => f.Form == _ed.LineForm).Name),
         };
         Head(t, sub);
         switch (rib)
@@ -58,6 +58,7 @@ public sealed partial class PlanWindow
             case "dere": NewOpeningPanel(Set); break;
             case "shkalle": NewStairPanel(Set); break;
             case "germim": NewDigPanel(Set); break;
+            case "radier" or "themel" or "pilote": FoundForm(rib, Set); break;
             default: NewLinePanel(Set); break;
         }
         if (rib != "germim" && !(rib == "vija" && _ed.Into == LineTo.None)) LiveCards();
@@ -172,7 +173,7 @@ public sealed partial class PlanWindow
         if (_sum.Text != sum) _sum.Text = sum; ActEnabled(); if (_ckBody is null || _lkBody is null) return;
         string seen = string.Join("|", ck) + "§" + string.Join("|", lk); if (seen == _ckSeen) return; _ckSeen = seen; _ckBody.Children.Clear(); _lkBody.Children.Clear();
         foreach (var c in ck) _ckBody.Children.Add(CheckLine(c));
-        if (ck.Count == 0) _ckBody.Children.Add(Hint(_ed.Tool is PlanTool.Column or PlanTool.Opening ? "Afro mausin në plan: del këtu para se të klikosh." : "Nis vizatimin: përmasat dhe rregullat EC2/EC8 dalin këtu para se ta vendosësh."));
+        if (ck.Count == 0) _ckBody.Children.Add(Hint(_ed.Tool is PlanTool.Column or PlanTool.Opening ? "Afro mausin në plan: del këtu para se të klikosh." : _ed.Tool == PlanTool.Found ? _ed.Message.Length > 0 ? _ed.Message : "Asgjë nuk mungon këtu: kolonat dhe muret kanë themelin e tyre, ose nuk janë vizatuar ende." : "Nis vizatimin: përmasat dhe rregullat EC2/EC8 dalin këtu para se ta vendosësh."));
         foreach (var l in lk)
         {
             var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2) }; var dot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = Ui.B(l.Ok ? Blue : Ui.Red), Margin = new Thickness(3, 6, 9, 0), VerticalAlignment = VerticalAlignment.Top };
@@ -206,7 +207,7 @@ public sealed partial class PlanWindow
         _ => Rib() switch
         {
             "kolone" => "Vendos kolonën", "tra" => _ed.Split ? "Vendos trarët" : "Vendos traun", "mur" => "Vendos murin", "bazament" => "Vendos murin", "kafaz" => "Vendos kafazin", "solete" => _ed.SlabForm == SlabForm.Cantilever ? "Vendos ballkonin" : "Vendos soletën", "traveta" => "Vendos travetat",
-            "aks" => "Vendos aksin", "ngarkese" => _ed.LoadMode == LoadMode.Zone ? "Mbyll zonën" : "Mbaro vijën", "shkalle" => "Vendos shkallën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "vija" => "Mbaro vijën", _ => "Zbato",
+            "aks" => "Vendos aksin", "ngarkese" => _ed.LoadMode == LoadMode.Zone ? "Mbyll zonën" : "Mbaro vijën", "shkalle" => "Vendos shkallën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "radier" or "themel" or "pilote" => FoundGo(Rib()), "vija" => "Mbaro vijën", _ => "Zbato",
         },
     };
 

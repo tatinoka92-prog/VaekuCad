@@ -128,6 +128,21 @@ public class StructModelTests
         var bar = m.Bars.First(b => b.Elem == "K1"); var s = t["SECT"][bar.Sec.ToString()]!["SECT_BEFORE"]!["SECT_I"]!["vSIZE"]!.AsArray(); Assert.Equal(0.6, (double)s[0]!, 3); Assert.Equal(0.4, (double)s[1]!, 3); Assert.Equal(0, bar.Angle);
     }
 
+    [Fact]
+    public void Every_name_fits_what_midas_accepts()
+    {
+        // MIDAS i vërtetë nuk e pranoi "C30/37 pllaka trav": emri i materialit ka deri 16 shkronja
+        foreach (var p in new[] { Demo.Plans(), Demo.Towers(), Demo.Models(), Demo.PlansOrganic() })
+        {
+            var t = Read(MidasExport.Tables(StructModel.Of(p, new Urim()), new Urim()));
+            foreach (var (table, field) in new[] { ("MATL", "NAME"), ("SECT", "SECT_NAME"), ("THIK", "NAME"), ("STLD", "NAME"), ("LCOM-GEN", "NAME"), ("LCOM-CONC", "NAME"), ("STOR", "STORY_NAME") })
+            {
+                var names = t[table].Select(x => (string)x.Value![field]!).ToList(); Assert.All(names, n => { Assert.InRange(n.Length, 1, MidasExport.MaxName); Assert.All(n, c => Assert.True(char.IsAscii(c), n)); }); Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            }
+        }
+        var used = new HashSet<string>(); Assert.Equal("KULLA B TARRACA", MidasExport.Name("KULLA B · TARRACA B", used)); Assert.Equal("KULLA B TARRAC~2", MidasExport.Name("KULLA B · TARRACA", used)); Assert.Equal("K e zbrazet 120x", MidasExport.Name("K e zbrazët 120x120/25", used));
+    }
+
     // ================================================================= dërgimi
 
     /// <summary>MIDAS i rremë: ruan tabelat, i kthen mbrapsht dhe mund të refuzojë një prej tyre.</summary>
@@ -167,6 +182,8 @@ public class StructModelTests
     public async Task A_refused_table_stops_the_sending_and_says_which_one()
     {
         var f = new Fake { Refuse = "CONS" }; var ex = await Assert.ThrowsAsync<MidasSend.RejectedException>(() => Go(f, "C:\\a.mgbx")); Assert.Equal("/db/CONS", ex.Table); Assert.Contains("wrong data", ex.Message); Assert.Contains("përgjysmuar", ex.Message); Assert.DoesNotContain(f.Calls, c => c.Contains("doc/"));
+        // një tabelë e refuzuar para nyjeve e lë dokumentin bosh: thuhet ashtu dhe dërgimi mund të përsëritet aty
+        f = new Fake { Refuse = "MATL" }; ex = await Assert.ThrowsAsync<MidasSend.RejectedException>(() => Go(f)); Assert.Contains("ende bosh", ex.Message); f.Refuse = ""; Assert.True((await Go(f)).Analysed);
         // kombinimet e projektimit nuk e ndalin: modeli është i plotë edhe pa to
         f = new Fake { Refuse = "LCOM-CONC" }; var r = await Go(f); Assert.True(r.Analysed); Assert.Contains("LCOM-CONC", Assert.Single(r.Notes));
     }

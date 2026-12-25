@@ -100,7 +100,7 @@ public sealed partial class PlanWindow
         _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
-        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Axis) { AxisPanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Load) { LoadsPanel(); Foot(); return; }

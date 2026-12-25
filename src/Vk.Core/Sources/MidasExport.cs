@@ -18,6 +18,16 @@ public static class MidasExport
     /// <summary>Sa rreshta shkojnë në një kërkesë: tabelat e mëdha ndahen që programi të mos presë gjatë një përgjigje.</summary>
     const int Chunk = 4000;
     const double G = 9.806;
+    /// <summary>MIDAS Gen NX nuk pranon më shumë se 16 shkronja te emri i materialit; i njëjti kufi mbahet për çdo emër që dërgohet.</summary>
+    public const int MaxName = 16;
+
+    /// <summary>Emri siç e pranon MIDAS: pa ë dhe ç, deri <see cref="MaxName"/> shkronja, i ndryshëm nga ata që janë te <paramref name="used"/>.</summary>
+    internal static string Name(string text, HashSet<string> used)
+    {
+        var sb = new System.Text.StringBuilder(); foreach (var c in text.Replace('ë', 'e').Replace('Ë', 'E').Replace('ç', 'c').Replace('Ç', 'C').Normalize(System.Text.NormalizationForm.FormD)) if (c is >= ' ' and <= '~') sb.Append(c); else if (c == '×') sb.Append('x'); else if (c == 'Ø') sb.Append('D');
+        string s = System.Text.RegularExpressions.Regex.Replace(sb.ToString(), " +", " ").Trim(); if (s.Length == 0) s = "-"; string Cut(string x, int n) => (x.Length <= n ? x : x[..n]).TrimEnd();
+        string r = Cut(s, MaxName); for (int i = 2; !used.Add(r); i++) r = Cut(s, MaxName - 1 - i.ToString().Length) + "~" + i; return r;
+    }
 
     static readonly JsonSerializerOptions Opt = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -34,11 +44,12 @@ public static class MidasExport
 
         // shufrat marrin betonin nga biblioteka (që MIDAS t'i projektojë), pllakat një material me E të plasaritur
         int nm = m.Materials.Count; var plateMat = m.Plates.Select(p => p.Mat).ToHashSet(); var barMat = m.Bars.Select(b => b.Mat).ToHashSet();
-        Put("MATL", Props, m.Materials.Where(x => barMat.Contains(x.Id)).Select(x => (x.Id, D(("TYPE", "CONC"), ("NAME", x.Class), ("DAMP_RAT", 0.05), ("PARAM", new[] { D(("P_TYPE", 1), ("STANDARD", "EN04(RC)"), ("CODE", ""), ("DB", x.Class)) }))))
-            .Concat(m.Materials.Where(x => plateMat.Contains(x.Id)).Select(x => (nm + x.Id, D(("TYPE", "CONC"), ("NAME", $"{x.Class} pllaka{(x.Gamma > 0 ? "" : " trav")}"), ("DAMP_RAT", 0.05), ("PARAM", new[] { D(("P_TYPE", 2), ("ELAST", R(x.E * 1000 * cr, 0)), ("POISN", 0.2), ("THERMAL", 1e-5), ("DEN", x.Gamma), ("MASS", R(x.Gamma / G, 6))) }))))));
-        Put("SECT", Props, m.Sections.Select(s => (s.Id, D(("SECTTYPE", "DBUSER"), ("SECT_NAME", s.Name), ("SECT_BEFORE", D(("SHAPE", s.Round ? "SR" : "SB"), ("DATATYPE", 2), ("SECT_I", D(("vSIZE", s.Round ? new[] { R(s.H / 1000) } : new[] { R(s.H / 1000), R(s.B / 1000) }))),
+        var mats = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var secs = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var thks = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var tiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Put("MATL", Props, m.Materials.Where(x => barMat.Contains(x.Id)).Select(x => (x.Id, D(("TYPE", "CONC"), ("NAME", Name(x.Class, mats)), ("DAMP_RAT", 0.05), ("PARAM", new[] { D(("P_TYPE", 1), ("STANDARD", "EN04(RC)"), ("CODE", ""), ("DB", x.Class)) }))))
+            .Concat(m.Materials.Where(x => plateMat.Contains(x.Id)).Select(x => (nm + x.Id, D(("TYPE", "CONC"), ("NAME", Name($"{x.Class} {(x.Gamma > 0 ? "pllaka" : "traveta")}", mats)), ("DAMP_RAT", 0.05), ("PARAM", new[] { D(("P_TYPE", 2), ("ELAST", R(x.E * 1000 * cr, 0)), ("POISN", 0.2), ("THERMAL", 1e-5), ("DEN", x.Gamma), ("MASS", R(x.Gamma / G, 6))) }))))));
+        Put("SECT", Props, m.Sections.Select(s => (s.Id, D(("SECTTYPE", "DBUSER"), ("SECT_NAME", Name(s.Name, secs)), ("SECT_BEFORE", D(("SHAPE", s.Round ? "SR" : "SB"), ("DATATYPE", 2), ("SECT_I", D(("vSIZE", s.Round ? new[] { R(s.H / 1000) } : new[] { R(s.H / 1000), R(s.B / 1000) }))),
             ("OFFSET_PT", "CC"), ("OFFSET_CENTER", 0), ("USER_OFFSET_REF", 0), ("HORZ_OFFSET_OPT", 0), ("USERDEF_OFFSET_YI", 0), ("USERDEF_OFFSET_YJ", 0), ("VERT_OFFSET_OPT", 0), ("USERDEF_OFFSET_ZI", 0), ("USERDEF_OFFSET_ZJ", 0), ("USE_SHEAR_DEFORM", true), ("USE_WARPING_EFFECT", false)))))));
-        Put("THIK", Props, m.Thicknesses.Select(t => (t.Id, D(("NAME", t.Name), ("TYPE", "VALUE"), ("bINOUT", false), ("T_IN", R(t.T / 1000)), ("T_OUT", R(t.T / 1000)), ("OFFSET", 0), ("O_VALUE", 0)))));
+        Put("THIK", Props, m.Thicknesses.Select(t => (t.Id, D(("NAME", Name(t.Name, thks)), ("TYPE", "VALUE"), ("bINOUT", false), ("T_IN", R(t.T / 1000)), ("T_OUT", R(t.T / 1000)), ("OFFSET", 0), ("O_VALUE", 0)))));
 
         Put("NODE", Nodes, m.Nodes.Select(n => (n.Id, D(("X", R(n.P.X / 1000)), ("Y", R(n.P.Y / 1000)), ("Z", R(n.P.Z / 1000))))));
         Put("ELEM", Bars, m.Bars.Select(b => (b.Id, D(("TYPE", "BEAM"), ("MATL", b.Mat), ("SECT", b.Sec), ("NODE", new[] { b.A, b.B }), ("ANGLE", b.Angle), ("STYPE", 0)))));
@@ -66,7 +77,7 @@ public static class MidasExport
         }
         string Anal(string n) => n is "EX" or "EY" ? "RS" : m.Combos.Any(c => c.Name == n) ? "CB" : "ST"; int q = 1;
         foreach (string t in new[] { "LCOM-GEN", "LCOM-CONC" }) { q = 1; Put(t, Quake, m.Combos.Where(c => t == "LCOM-GEN" || c.Kind != "MBESHTJELLESE").Select(c => (q++, D(("NAME", t == "LCOM-GEN" ? c.Name : "c" + c.Name), ("ACTIVE", t == "LCOM-GEN" ? "ACTIVE" : c.Kind == "SGJP" ? "SERVICE" : "STRENGTH"), ("iTYPE", c.Kind == "MBESHTJELLESE" ? 1 : 0), ("DESC", c.Kind), ("vCOMB", Items(c.Parts.Select(x => D(("ANAL", Anal(x.Case)), ("LCNAME", x.Case), ("FACTOR", R(x.F, 4))))))))).ToList()); }
-        k = 1; Put("STOR", Quake, m.Stories.Select(s => (k++, D(("STORY_NAME", s.Name.Length > 0 ? s.Name : $"Z{s.Z / 1000:0.00}"), ("STORY_LEVEL", R(s.Z / 1000)), ("bFLOOR_DIAPHRAGM", false)))).ToList());
+        k = 1; Put("STOR", Quake, m.Stories.Select(s => (k++, D(("STORY_NAME", Name(s.Name.Length > 0 ? s.Name : $"Z{s.Z / 1000:0.00}", tiers)), ("STORY_LEVEL", R(s.Z / 1000)), ("bFLOOR_DIAPHRAGM", false)))).ToList());
         return res.Where(t => t.Count > 0).ToList();
     }
 }

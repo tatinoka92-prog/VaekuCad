@@ -28,9 +28,13 @@ public static class Takedown
             ? (Axis is null ? Columns.DistToSeg(q, A, B) : (Axis.At(Math.Clamp(Axis.Local(q).X, 0, Axis.Len)) - q).Len) - E.B / 2 : (q - A).Len - Math.Min(E.B, E.H > 0 ? E.H : E.B) / 2;
     }
 
-    /// <summary>N (kN, shtypja pozitive) në këmbën e çdo kolone dhe muri, sipas id-së së elementit.</summary>
-    public static Dictionary<string, double> Of(VkProject p, Urim r)
+    /// <summary>
+    /// N (kN, shtypja pozitive) në këmbën e çdo kolone dhe muri, sipas id-së së elementit. <paramref name="live"/>: pjesa e ngarkesës së
+    /// përkohshme; null = ψ2 e përdorimit (situata sizmike), 1 = e plotë (G + Q, për përmasimin e themeleve).
+    /// </summary>
+    public static Dictionary<string, double> Of(VkProject p, Urim r, double? live = null)
     {
+        double psi = live ?? Psi2;
         r = r.For(p.Info);
         var posts = new List<Post>();
         foreach (var e in p.Elements)
@@ -49,12 +53,12 @@ public static class Takedown
         // ngarkesat sipas kuotës: (kuota, pika, kN)
         var loads = new List<(double Z, P2 At, double N)>();
         var slabs = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && PlanSheet.KindOf(e) is not SlabKind.Pit).ToList();
-        var drawn = p.Loads is null ? null : new Drawn(p, r);
-        foreach (var e in slabs) Area(e.Outline, e.Holes, SlabLoad(e, r), drawn?.On(e));
+        var drawn = p.Loads is null ? null : new Drawn(p, r, live);
+        foreach (var e in slabs) Area(e.Outline, e.Holes, SlabLoad(e, r, psi), drawn?.On(e));
         if (drawn is not null) loads.AddRange(drawn.Lines());
         foreach (var e in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3))
             // pllaka e pjerrët me shkallaret: ≈ 25·(h/cosθ + ngjitja/2)
-            Area(e.Outline, e.Holes, 25 * ((e.B > 0 ? e.B : 180) * (e.Steps > 0 ? 1.18 : 1) + (e.Steps > 0 ? 85 : 0)) / 1000 + r.StairFinish + Psi2 * r.StairLive);
+            Area(e.Outline, e.Holes, 25 * ((e.B > 0 ? e.B : 180) * (e.Steps > 0 ? 1.18 : 1) + (e.Steps > 0 ? 85 : 0)) / 1000 + r.StairFinish + psi * r.StairLive);
         foreach (var b in p.Of(Cat.Beam))
         {
             double L = (b.P2 - b.P1).Len; if (L < 100 || b.B <= 0) continue;
@@ -127,9 +131,9 @@ public static class Takedown
     sealed class Drawn
     {
         readonly VkProject _p; readonly Urim _r; readonly Dictionary<string, Func<P2, double>> _on = new(); readonly List<(double, P2, double)> _l = new();
-        public Drawn(VkProject p, Urim r)
+        public Drawn(VkProject p, Urim r, double? share)
         {
-            _p = p; _r = r;
+            _p = p; _r = r; double psi = share ?? Psi2;
             foreach (var fl in PlanSheet.Floors(p, r)) foreach (var lv in fl.Levels.Where(l => Loads.On(p, l.Id).Any()))
             {
                 var plan = LoadPlan.Of(p, fl, lv, r);
@@ -139,14 +143,14 @@ public static class Takedown
                     var zones = Loads.On(p, lv.Id).Where(x => x.Kind == LoadKinds.Zone && x.Pts.Count >= 3).ToList();
                     _on[id] = q =>
                     {
-                        var f = plan.FieldAt(q) is { } own && l.Contains(own) ? own : l.MinBy(x => (x.At - q).Len - x.R)!; double g2 = f.G2, live = f.Item is null ? Psi2 * r.SlabQ : f.Q * f.Use.Psi2;
-                        if (zones.LastOrDefault(z => Geo.Inside(z.Pts, q)) is { } zn) { var u = Loads.Use(zn.Use); g2 = zn.G ?? g2; live = (zn.Q ?? u.Of(r)) * u.Psi2; }
-                        return g2 + live - r.SlabG2 - Psi2 * r.SlabQ;
+                        var f = plan.FieldAt(q) is { } own && l.Contains(own) ? own : l.MinBy(x => (x.At - q).Len - x.R)!; double g2 = f.G2, live = f.Item is null ? psi * r.SlabQ : f.Q * (share ?? f.Use.Psi2);
+                        if (zones.LastOrDefault(z => Geo.Inside(z.Pts, q)) is { } zn) { var u = Loads.Use(zn.Use); g2 = zn.G ?? g2; live = (zn.Q ?? u.Of(r)) * (share ?? u.Psi2); }
+                        return g2 + live - r.SlabG2 - psi * r.SlabQ;
                     };
                 }
                 foreach (var i in plan.Items)
                 {
-                    var it = i.Item; double n = i.G + Psi2 * i.Q; if (it.Kind == LoadKinds.Point) { _l.Add((lv.Elev, it.Pts[0], n)); continue; }
+                    var it = i.Item; double n = i.G + psi * i.Q; if (it.Kind == LoadKinds.Point) { _l.Add((lv.Elev, it.Pts[0], n)); continue; }
                     for (int k = 1; k < it.Pts.Count; k++) { var v = it.Pts[k] - it.Pts[k - 1]; int m = Math.Max(1, (int)Math.Ceiling(v.Len / Grid)); for (int j = 0; j < m; j++) _l.Add((lv.Elev, it.Pts[k - 1] + v * ((j + 0.5) / m), n * v.Len / 1000 / m)); }
                 }
             }
@@ -155,21 +159,21 @@ public static class Takedown
         public IEnumerable<(double, P2, double)> Lines() => _l;
     }
 
-    /// <summary>G + ψ2·Q e soletës (kN/m²).</summary>
-    static double SlabLoad(Element e, Urim r)
+    /// <summary>G + ψ·Q e soletës (kN/m²).</summary>
+    static double SlabLoad(Element e, Urim r, double psi)
     {
         double h = e.B > 0 ? e.B : r.DefaultSlab; var k = PlanSheet.KindOf(e);
         switch (k)
         {
             case SlabKind.Pool: return 25 * h / 1000 + r.SlabQPool;      // uji është i përhershëm në situatën sizmike
-            case SlabKind.Ramp: return 25 * h / 1000 + r.RampFinish + Psi2 * r.RampLive;
+            case SlabKind.Ramp: return 25 * h / 1000 + r.RampFinish + psi * r.RampLive;
             case SlabKind.JoistCross or SlabKind.JoistOne:
             {
                 var j = r.WithJoist(e.Joist); double i = j.JoistRib + j.JoistBlock, hb = Math.Max(0, h - j.JoistTopping), a = j.JoistRib / i;
                 double rib = k == SlabKind.JoistCross ? 2 * a - a * a : a;
-                return 25 * (j.JoistTopping + hb * rib) / 1000 + r.SlabG2 + Psi2 * r.SlabQ;
+                return 25 * (j.JoistTopping + hb * rib) / 1000 + r.SlabG2 + psi * r.SlabQ;
             }
-            default: return 25 * h / 1000 + r.SlabG2 + Psi2 * r.SlabQ;
+            default: return 25 * h / 1000 + r.SlabG2 + psi * r.SlabQ;
         }
     }
 

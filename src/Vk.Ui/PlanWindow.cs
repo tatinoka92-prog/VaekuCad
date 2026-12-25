@@ -149,7 +149,7 @@ public sealed partial class PlanWindow : Window
         _recheck.Tick += (_, _) => { _recheck.Stop(); Recheck(); };
         _lightTimer.Tick += (_, _) => Shell.FillLights(_lights);
         PreviewKeyDown += OnKeys;
-        PreviewTextInput += (_, e) => { if (_seg == "Plani" && !_cv.NotesMode && Keyboard.FocusedElement is not TextBox && e.Text.Length == 1 && _ed.Type(e.Text[0])) { _cv.Focus(); e.Handled = true; } };
+        PreviewTextInput += (_, e) => { if (_seg == "Plani" && !_cv.NotesMode && Keyboard.FocusedElement is not TextBox && e.Text.Length == 1 && (_ed.Tool == PlanTool.Found && e.Text[0] is '+' or '-' or '=' && FoundKey(e.Text[0]) || _ed.Type(e.Text[0]))) { _cv.Focus(); e.Handled = true; } };
         Attach(true);
         Loaded += (_, _) => { Shell.FillLights(_lights); _lightTimer.Start(); _cv.Focus(); };
         Session.RulesChanged += Outside;
@@ -225,7 +225,7 @@ public sealed partial class PlanWindow : Window
 
     void SetBuilt((VkProject, List<ElementCheck>) b, int version)
     {
-        _built = b; _builtFor = version; _ck.Clear(); _worst.Clear();
+        _built = b; _builtFor = version; _ed.Detailed = b.Item1; _ck.Clear(); _worst.Clear(); if (_ed.Tool == PlanTool.Found) { _cv.InvalidateVisual(); FillChecks(); }
         static int Rank(Status s) => s switch { Status.Fail => 2, Status.NoRebar => 1, _ => 0 };
         foreach (var c in b.Item2)
         {
@@ -434,6 +434,7 @@ public sealed partial class PlanWindow : Window
             if (ctrl && k == Key.A) { _ed.SetTool(PlanTool.Select); SelectAll(); Did(); return; }
             if (ctrl || (Keyboard.Modifiers & ModifierKeys.Alt) != 0) return;
             if (k == Key.K && _ed.Tool == PlanTool.Load) { _ed.SpreadLoads(); Say(_ed.Message); Did(); return; }
+            if (_ed.Tool == PlanTool.Found && k is Key.R or Key.B && FoundKey(k == Key.R ? 'R' : 'B')) { Did(); return; }
             PlanTool? t = k switch { Key.M => PlanTool.Move, Key.C => PlanTool.Copy, Key.S => PlanTool.Stretch, Key.R => PlanTool.Rotate, _ => null };
             if (t is { } tt) { Tool(tt); Did(); }
         });
@@ -496,8 +497,15 @@ public sealed partial class PlanWindow : Window
     {
         if (_cv.NotesMode) NotesMode(false);
         if (_seg != "Plani") Segment("Plani");
+        if (t == PlanTool.Slab && _ed.NewSlab == SlabKind.Raft) NewKind(SlabKind.Solid);     // radieri ka butonin e vet
         if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate) _ed.Start(t); else _ed.SetTool(t);
         ToolsRow(); RefreshRight(); Prompt(); _cv.Focus();
+    }
+
+    /// <summary>+ − R B te themelet: numri i pilotave, rrotullimi i kokës, themeli i përbashkët.</summary>
+    bool FoundKey(char c)
+    {
+        if (_ed.Tool != PlanTool.Found || !_ed.FoundKey(c)) return false; ToolsRow(); RefreshRight(); Prompt(); _cv.InvalidateVisual(); return true;
     }
 
     void Toggled() { Toggles(); _cv.InvalidateVisual(); }

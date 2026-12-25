@@ -277,6 +277,7 @@ sealed partial class PlanCanvas : FrameworkElement
         foreach (var l in ed.GhostLinks) DrawLink(dc, l, true);
         if (ed.Tool == PlanTool.Axis) DrawAxes(dc, ed, used);
         if (ed.Tool == PlanTool.Load) DrawLoads(dc, ed, used);
+        if (ed.Tool == PlanTool.Found) DrawFound(dc, ed, used);
         foreach (var (a, b, s) in ed.GhostDims) DimLine(dc, ToPx(a), ToPx(b), s, Blue);
         if (ed.Measured is { } ms) DrawMeasure(dc, ms.Pts, ms.Closed, ms.Text, false);
         if (ed.Tool is PlanTool.Measure or PlanTool.Area && ed.Points.Count > 0) { var l = ed.Points.ToList(); if ((ed.Cursor - l[^1]).Len >= 1) l.Add(ed.Cursor); if (l.Count > 1) DrawMeasure(dc, l, ed.Tool == PlanTool.Area, PlanEditor.MeasureOf(l, ed.Tool == PlanTool.Area), true); }
@@ -670,7 +671,7 @@ sealed partial class PlanCanvas : FrameworkElement
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.One is { } o && ed.Lv.At(q, Tol * 0.4).Any(x => x.Id == o.Id)) { _mode = Drag.None; Opened?.Invoke(o); return; }
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.Lv.OpeningAt(q) is { } od && (ed.SelOpening is { } was && (was.At - od.At).Len < 1 || ed.One?.Id == od.El.Id)) { _mode = Drag.None; if (ed.SelectOpening(q)) ed.AskOpening(); return; }
         bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && ed.OnGrip(q, Tol);
-        if ((ed.Tool == PlanTool.Select || ed.Tool == PlanTool.Load && ed.LoadMode == LoadMode.Field) && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
+        if ((ed.Tool == PlanTool.Select || ed.Tool == PlanTool.Load && ed.LoadMode == LoadMode.Field || ed.Tool == PlanTool.Found && ed.FoundMode is not (FoundMode.Raft or FoundMode.Ties or FoundMode.PileGrid)) && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
         ed.Click(q, Tol, Shift, Ctrl);
         _mode = ed.Busy ? Drag.Press : Drag.None;   // edhe zvarritja punon: lëshimi është pika e dytë
         if (_mode == Drag.Press) CaptureMouse();

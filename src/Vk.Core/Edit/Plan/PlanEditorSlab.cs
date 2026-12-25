@@ -77,7 +77,7 @@ public sealed partial class PlanEditor
     }
 
     /// <summary>"+ konsol 150 cm, h=20 · 30.4 m²", "+ soletë h=20 në −15 cm · 24.0 m²".</summary>
-    string NewSlabText(List<P2> poly) => (SlabForm switch { SlabForm.Cantilever => $"+ konsol {Cm(CantOut)} cm", SlabForm.Circle => "+ soletë rrethore", _ => "+ soletë" }) + (NewSlab == SlabKind.Solid ? "" : " me traveta") + $" h={Cm(SlabH)}"
+    string NewSlabText(List<P2> poly) => (SlabForm switch { SlabForm.Cantilever => $"+ konsol {Cm(CantOut)} cm", SlabForm.Circle => "+ soletë rrethore", _ => "+ soletë" }).Replace("soletë", NewSlab == SlabKind.Raft ? "radier" : "soletë") + (NewSlab is SlabKind.Solid or SlabKind.Raft ? "" : " me traveta") + $" h={Cm(NewSlab == SlabKind.Raft ? RaftH : SlabH)}"
         + (SlabDrop == 0 ? "" : $" në {(SlabDrop < 0 ? "−" : "+")}{Cm(Math.Abs(SlabDrop))} cm") + $" · {Num.F(Math.Abs(Geo.Area(poly)) / 1e6, "0.0")} m²";
 
     /// <summary>Klikimi kur vizatohet soleta; true kur u mor.</summary>

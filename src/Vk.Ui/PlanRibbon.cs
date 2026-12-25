@@ -63,7 +63,7 @@ public sealed partial class PlanWindow
     /// <summary>Mjeti i ndezur, si emër ikone; te "Vija" që bëhet element, ikona e atij elementi.</summary>
     string Rib() => _cv.NotesMode ? "shenim" : _ed.Tool switch
     {
-        PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere",
+        PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => _ed.NewSlab == SlabKind.Raft ? "radier" : Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere", PlanTool.Found => FoundRib(),
         PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
         PlanTool.Line => _ed.Into switch { LineTo.Column => "kolone", LineTo.Beam => "tra", LineTo.Wall => _core ? "kafaz" : "mur", LineTo.Basement => "bazament", LineTo.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", LineTo.Hole => "hapje", _ => "vija" },
         _ => _ed.OneDig is not null ? "gropa" : "",
@@ -107,11 +107,14 @@ public sealed partial class PlanWindow
         Big(el, "tra", "Tra", "+ Tra", "Dy pika, nga kolona e parë te e fundit: ndahet vetë te çdo kolonë dhe mur", () => Is("tra"), () => Tool(PlanTool.Beam));
         Big(el, "mur", "Mur", "+ Mur", "Dy pika; vazhdon nga skaji", () => Is("mur"), () => { _ed.Basement = false; Tool(PlanTool.Wall); });
         Big(el, "kafaz", "Kafaz", "+ Kafaz", "Kafazi i ashensorit: dy cepat e pusit, ose polilinjë; muret bashkohen dhe armohen si kafaz", () => Is("kafaz"), () => { _ed.RectAngle = 0; Into(LineTo.Wall, LineForm.Rect, core: true); });
-        Big(el, "solete", "Soletë", "+ Soletë", "Kulmet me radhë, Enter e mbyll; edhe drejtkëndësh, rreth ose ballkon", () => Is("solete"), () => { if (Joisty(_ed.NewSlab)) NewKind(SlabKind.Solid); Tool(PlanTool.Slab); });
+        Big(el, "solete", "Soletë", "+ Soletë", "Kulmet me radhë, Enter e mbyll; edhe drejtkëndësh, rreth ose ballkon", () => Is("solete"), () => { if (Joisty(_ed.NewSlab) || _ed.NewSlab == SlabKind.Raft) NewKind(SlabKind.Solid); Tool(PlanTool.Slab); });
         Big(el, "traveta", "Traveta", "+ Traveta", "Soletë me traveta: e kryqëzuar ose në një drejtim, me polisterol ose tullë", () => Is("traveta"), () => { if (!Joisty(_ed.NewSlab)) NewKind(SlabKind.JoistCross); Tool(PlanTool.Slab); });
         Big(el, "shkalle", "Shkallë", "+ Shkallë", "Një krah, në vijë, U, L, me kënd ose tre krahë; hapja në soletë krijohet vetë", () => Is("shkalle"), () => Tool(PlanTool.Stair));
 
         var fd = Group("Themelet dhe gropa");
+        Big(fd, "radier", "Radier", "+ Radier", "Pllaka e themelit: kontura del nga muret e bazamentit ose nga kolonat, ose me polilinjë", () => Is("radier"), () => Found(FoundMode.Raft), "radier");
+        Big(fd, "themel", "Themel", "+ Themel", "Kliko kolonat: madhësia del nga forca dhe nga toka; shiritat nën mure dhe trarët lidhës", () => Is("themel"), () => Found(FoundRib() == "themel" ? _ed.FoundMode : FoundMode.Pads), "themel");
+        Big(fd, "pilote", "Pilotë", "+ Pilotë", "Kliko kolonën: koka me aq pilota sa do forca e saj; shirit nën mur ose rrjetë nën radier", () => Is("pilote"), () => Found(FoundRib() == "pilote" ? _ed.FoundMode : FoundMode.Caps), "pilote");
         Big(fd, "bazament", "Bazament", "+ Mur bazamenti", "Muri kundër dheut: vetëm katet nën tokë, dheu jashtë", () => Is("bazament"), () => { _ed.Basement = true; Tool(PlanTool.Wall); });
         Big(fd, "germim", "Gërmim", "Gërmim", "Gropa dhe mbrojtja e saj: pilota të kafshuara, berlinez, diafragmë, palankola, shpat…; del vetë rreth radierit", () => Is("germim"), () => Tool(PlanTool.Dig));
 
@@ -232,6 +235,7 @@ public sealed partial class PlanWindow
             case "kafaz":
                 M("Drejtkëndësh", null, L(LineForm.Rect), "Dy cepat e pusit, ose 180 Tab 210", () => Into(LineTo.Wall, LineForm.Rect, false, true)); M("Polilinjë", null, L(LineForm.Poly) || L(LineForm.Poly, true), "Muret me radhë: U, L, dy qeli", () => Into(LineTo.Wall, LineForm.Poly, false, true));
                 M("Rreth", null, L(LineForm.Circle), "Qendra dhe rrezja", () => Into(LineTo.Wall, LineForm.Circle, false, true)); break;
+            case "radier" or "themel" or "pilote": FoundModes(Rib(), M); break;
             case "solete" or "traveta":
                 foreach (var (f, n, id, tip) in new[] { (SlabForm.Poly, "Polilinjë", "formaPoli", "Kulmet me radhë; Tab = hark, Enter e mbyll"), (SlabForm.Rect, "Drejtkëndësh", "formaDrejt", "Dy cepa, ose 500 Tab 300"), (SlabForm.Circle, "Rreth", "formaRreth", "Qendra dhe rrezja"), (SlabForm.Cantilever, "Ballkon", "formaKonsol", "Konsol nga një skaj: afro mausin te skaji i soletës") })
                     M(n, id, !line && _ed.SlabForm == f, tip, () => { _ed.SlabForm = f; if (_ed.Tool != PlanTool.Slab) Tool(PlanTool.Slab); });
@@ -279,6 +283,7 @@ public sealed partial class PlanWindow
                 starts.Add(("Nga Revit", "Merr strukturën që ekziston dhe vazhdo mbi të.", Session.RevitJson is not null && !blank, () => make("revit"), "nisjaRevit"));
                 starts.Add(("Si një objekt i mëparshëm", like ? $"Akset, katet dhe rregullat nga {NewProject.From(_s.Source)}." : "Merr rregullat, akset dhe katet nga një .vaeku.", like, () => make("vaeku"), "nisjaVaeku")); break;
             }
+            case "radier" or "themel" or "pilote": FoundGallery(kind, ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "ngarkese": LoadGallery(ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "kolone":
                 title = "MODELET E KOLONAVE";

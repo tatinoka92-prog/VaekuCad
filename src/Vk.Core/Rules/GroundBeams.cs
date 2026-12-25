@@ -265,7 +265,7 @@ public static class GroundBeams
         double N(Element e)
         {
             // baza: shtypja më e madhe e projektimit; pa MIDAS vlerësohet nga sipërfaqja e ndikimit
-            if (e.Req is { NEd: > 0 } q) return q.NEd * 1000;
+            if (e.Req is { Foot: > 0 } q) return q.Foot * 1000;
             known = false;
             take ??= Takedown.Of(p, r);
             return take.GetValueOrDefault(e.Id) * UlsOverTakedown * 1000;

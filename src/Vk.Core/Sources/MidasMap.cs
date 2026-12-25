@@ -77,6 +77,8 @@ public sealed class MidasMap
     public static string BasisOf(VkProject p, Rules.Urim r)
     {
         string s = JsonSerializer.Serialize(new { p.Loads, p.Midas, r.Concrete, r.SlabG2, r.SlabQ, r.SlabEdgeG, r.SlabQOther, r.SlabQPool, r.SlabPartition, r.SlabLineFactor, r.RampFinish, r.RampLive, r.StairFinish, r.StairLive, r.MasonryG, r.AeratedG, r.PlasterG, r.DrywallG, r.FacadeG, r.SeismicAg, r.GroundType, r.SpectrumQ, r.ImportanceI, r.SnowS, r.WindVb, r.WindTerrain, r.SoilKs, r.CrackedE }, VkJson.Options);
+        // pilotat hyjnë vetëm kur projekti i ka: dërgimet e vjetra pa to mbeten të vlefshme
+        if (p.Of(Cat.Foundation).Any(Rules.PileDesign.IsPile)) s += Num.F(r.PileCap(600, r.PileLength) / Math.Max(1, r.PileSettle), "0.###") + "|" + Num.F(r.PileLength);
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..24];
     }
 

@@ -288,6 +288,8 @@ public static class Checker
             ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.F(cd.NodeRatio, "0.00"), "≤ 1.00", cd.NodeRatio <= 1, "rrit h ose D"));
             if (cd.Piles.Count > 1 && cd.Columns.Count > 0)
                 ec.Lines.Add(new("Prerja te faqja e kolonës", "EC2 6.2.2(6)", Num.F(cd.VRatio, "0.00"), "≤ 1.00", cd.VRatio <= 1, "rrit h"));
+            if (cd.PileCapacity > 0)
+                ec.Lines.Add(new("Aftësia e pilotës", "EC7 7.6.2", $"{cd.PileN:0} kN", $"≤ {cd.PileCapacity:0} kN", cd.PileN <= cd.PileCapacity + 0.5, "shto pilota ose zgjati"));
             if (cd.Fail && ec.Lines.All(l => l.Ok))
                 ec.Lines.Add(new("Brezat / As,min", "EC2 9.8.1", "jo", "po", false, string.Join("; ", cd.Warnings)));
             yield return ec;

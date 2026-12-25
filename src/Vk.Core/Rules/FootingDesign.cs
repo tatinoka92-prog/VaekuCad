@@ -37,6 +37,9 @@ public sealed class FootingDesign
     public List<List<P2>> Columns { get; init; } = new();
     public List<string> ColumnMarks { get; init; } = new();
     public List<double> NCol { get; init; } = new();
+    /// <summary>N në shfrytëzim e kolonave ose e murit (kN, kN/m); <see cref="Served"/>: G + Q nga analiza, jo NEd / 1.40.</summary>
+    public double NServe { get; set; }
+    public bool Served { get; set; }
     /// <summary>Shiriti: trashësia e murit dhe largësia e boshtit të tij nga qendra (v); gjatësia e të gjithë shiritave të tipit.</summary>
     public double WallT { get; set; }
     public double WallV { get; set; }
@@ -169,7 +172,7 @@ public static class Footings
             int nc = cols.Count(c => Math.Abs(Base(c).Z - top) <= 200 && Geo.Inside(poly, Base(c).XY));
             var ws = walls.Where(w => Math.Abs(Math.Min(w.P1.Z, w.P2.Z) - top) <= 200 && Geo.Inside(poly, (w.P1.XY + w.P2.XY) / 2)).ToList();
             var (lu, lv) = Sizes(poly);
-            if (ws.Count > 0 && nc == 0 && (StripRx.IsMatch(t) || lu >= 2.5 * lv)) f.Role = "shirit";
+            if (ws.Count > 0 && (nc == 0 && lu >= 2.5 * lv || StripRx.IsMatch(t))) f.Role = "shirit";
             else if (nc >= 1 && (FootRx.IsMatch(t) || nc <= 4 && area <= 40e6)) f.Role = "themel";
         }
         // trarët lidhës: në nivelin e themelit (≤ niveli më i ulët + 10 cm), jo mbi radier
@@ -308,7 +311,7 @@ public static class Footings
             O = o, U = u, Outline = poly.Select(L).ToList(), H = h, ZTop = top, Cover = p.Info.CoverFoundation,
             Columns = above.Select(c => Analysis.Beams.ColumnFootprint(c).Select(L).ToList()).ToList(),
             ColumnMarks = above.Select(c => c.Mark).ToList(),
-            NCol = above.Select(c => c.Req?.NEd ?? 0).ToList(),
+            NCol = above.Select(c => c.Req?.Foot ?? 0).ToList(), NServe = above.Sum(c => c.Req?.Serve(r.SlsFactor) ?? 0), Served = above.Any(c => c.Req is { NSls: > 0 }),
         };
         fd.Ids.Add(f.Id);
         fd.ManualV = p.Manual.Get(Kind, f.Id);
@@ -438,7 +441,7 @@ public static class Footings
         if (n <= 0)
         {
             fd.NKnown = false;
-            n = Math.Max(0, r.SoilAllow * Am - fd.G) * r.SlsFactor;
+            n = Math.Max(0, r.SoilAllow * Am - fd.G) * r.SlsFactor; fd.NServe = n / r.SlsFactor;
             fd.Warnings.Add("Pa N te kolona: themeli u projektua me kapacitetin e tokës (σlej) – jep NEd nga MIDAS.");
             if (fd.NCol.Count > 0) for (int i = 0; i < fd.NCol.Count; i++) fd.NCol[i] = n / fd.NCol.Count;
         }
@@ -459,10 +462,10 @@ public static class Footings
         fd.EffV = (Math.Max(bb.MinY, cv - bv / 2), Math.Min(bb.MaxY, cv + bv / 2));
         double aEff = A * (fd.EffU.B - fd.EffU.A) / bb.W * (fd.EffV.B - fd.EffV.A) / bb.H;
         fd.SigmaAllow = r.SoilAllow;
-        fd.SigmaSls = (R / r.SlsFactor + fd.G) / (aEff / 1e6);
+        double rs = R * fd.NServe / Math.Max(1e-6, n); fd.SigmaSls = (rs + fd.G) / (aEff / 1e6);
         fd.SigmaEd = R / (aEff / 1e6);
         bool okS = fd.SigmaSls <= r.SoilAllow + 0.5;
-        fd.Checks.Add($"Toka: σ = (NEd/{Num.F(r.SlsFactor, "0.00")} + G)/A' = ({R / r.SlsFactor:0} + {fd.G:0})/{Num.F(aEff / 1e6, "0.00")} = {fd.SigmaSls:0} kN/m² "
+        fd.Checks.Add($"Toka: σ = ({(fd.Served ? "N" : "NEd/" + Num.F(r.SlsFactor, "0.00"))} + G)/A' = ({rs:0} + {fd.G:0})/{Num.F(aEff / 1e6, "0.00")} = {fd.SigmaSls:0} kN/m² "
                       + (okS ? "≤" : ">") + $" σlej = {r.SoilAllow:0} kN/m²" + (Math.Abs(e.X) + Math.Abs(e.Y) > 10 ? $" (A' = B'·L', e = {Num.Cm(e.Len)} cm, EC7 Aneksi D)." : "."));
         if (!okS) { fd.Warnings.Add($"σ = {fd.SigmaSls:0} > σlej = {r.SoilAllow:0} kN/m²: rrit përmasat e themelit."); fd.Fail = true; }
         if (Math.Abs(e.X) > bb.W / 6 + 1 || Math.Abs(e.Y) > bb.H / 6 + 1)
@@ -814,12 +817,18 @@ public static class Footings
         }
         double B = bb.H, c = fd.Cover, fck = r.Fck;
         double lw = ws.Sum(w => (w.P2.XY - w.P1.XY).Len);
-        double nm = ws.Sum(w => w.Req?.NEd ?? 0) / Math.Max(lw / 1000, 0.1);          // kN/m
+        // kolonat brenda murit të bazamentit: muri i lartë e shpërndan forcën e tyre mbi gjithë shiritin; kolona e qoshes ndahet mes dy shiritave
+        P2 At(Element k) => (k.P1.Z <= k.P2.Z ? k.P1 : k.P2).XY; var cs = rib is not null || ws.Count == 0 ? new List<Element>() : p.Of(Cat.Column).Where(k => k.Role.Length == 0 && Math.Abs(Math.Min(k.P1.Z, k.P2.Z) - top) <= 200 && Geo.Inside(poly, At(k))).ToList();
+        double Share(Element k) => 1.0 / Math.Max(1, p.Elements.Count(x => IsStrip(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), At(k))));
+        double nc = cs.Sum(k => (k.Req?.Foot ?? 0) * Share(k));
+        double nm = (ws.Sum(w => w.Req?.Foot ?? 0) + nc) / Math.Max(lw / 1000, 0.1);          // kN/m
+        fd.NServe = (ws.Sum(w => w.Req?.Serve(r.SlsFactor) ?? 0) + cs.Sum(k => (k.Req?.Serve(r.SlsFactor) ?? 0) * Share(k))) / Math.Max(lw / 1000, 0.1); fd.Served = ws.Concat(cs).Any(e => e.Req is { NSls: > 0 });
+        if (nc > 0) fd.Checks.Add($"{cs.Count} kolona mbi mur ({string.Join(", ", cs.Select(k => k.Mark).Where(m => m.Length > 0).Distinct().Take(4))}): N = {nc:0} kN shpërndahet nga muri në gjithë gjatësinë.");
         fd.G = 25 * B / 1000 * h / 1000 + r.SoilWeight * (B - fd.WallT) / 1000 * Math.Max(0, r.GroundLevel - top) / 1000;
         if (rib is { Ground: { } g2 })
         {
             // presioni më i madh nën tra (toka elastike), si ngarkesë për metër
-            nm = Math.Max(0, g2.SigmaMax) * B / 1000;
+            nm = Math.Max(0, g2.SigmaMax) * B / 1000; fd.NServe = nm / r.SlsFactor; fd.Served = false;
             fd.NKnown = g2.NKnown;
             if (!g2.NKnown) fd.Warnings.Add("Pa NEd nga MIDAS te kolonat: presioni u vlerësua nga sipërfaqja (1.5·(G + ψ2·Q)).");
             if (g2.SigmaMin < -1) fd.Warnings.Add($"Trau ngrihet nga toka në një pjesë (σ = {g2.SigmaMin:0} kN/m²): kontrollo gjatësinë e konsolit ose lartësinë.");
@@ -835,17 +844,17 @@ public static class Footings
         else if (nm <= 0)
         {
             fd.NKnown = false;
-            nm = Math.Max(0, r.SoilAllow * B / 1000 - fd.G) * r.SlsFactor;
+            nm = Math.Max(0, r.SoilAllow * B / 1000 - fd.G) * r.SlsFactor; fd.NServe = nm / r.SlsFactor;
             fd.Warnings.Add("Pa N te muri: shiriti u projektua me kapacitetin e tokës (σlej).");
         }
         fd.NEd = nm;
         fd.SigmaAllow = r.SoilAllow;
         double e = fd.WallV;
         double bEff = Math.Max(B - 2 * Math.Abs(e), 0.25 * B);
-        fd.SigmaSls = (nm / r.SlsFactor + fd.G) / (bEff / 1000);
+        fd.SigmaSls = (fd.NServe + fd.G) / (bEff / 1000);
         fd.SigmaEd = nm / (bEff / 1000);
         bool okS = fd.SigmaSls <= r.SoilAllow + 0.5;
-        fd.Checks.Add($"Toka: σ = (n/{Num.F(r.SlsFactor, "0.00")} + g)/B' = {fd.SigmaSls:0} kN/m² " + (okS ? "≤" : ">") + $" σlej = {r.SoilAllow:0} kN/m² (n = {nm:0} kN/m).");
+        fd.Checks.Add($"Toka: σ = ({(fd.Served ? "nk" : "n/" + Num.F(r.SlsFactor, "0.00"))} + g)/B' = {fd.SigmaSls:0} kN/m² " + (okS ? "≤" : ">") + $" σlej = {r.SoilAllow:0} kN/m² ({(fd.Served ? $"nk = {fd.NServe:0}" : $"n = {nm:0}")} kN/m).");
         if (!okS) { fd.Warnings.Add($"σ = {fd.SigmaSls:0} > σlej: rrit gjerësinë."); fd.Fail = true; }
         // konsoli nga faqja e murit + 0.15t
         double l1 = bb.MaxY - (e + fd.WallT / 2), l2 = (e - fd.WallT / 2) - bb.MinY;
@@ -943,7 +952,7 @@ public static class Footings
             double d = h - p.Info.CoverFoundation - 8 - 10;
             double asMin = r.TieRhoMin * b * d;
             var ends = new[] { t.P1.XY, t.P2.XY };
-            var nEnds = ends.Select(q => cols.Where(c => (Base(c).XY - q).Len < 400).Select(c => c.Req?.NEd ?? 0).DefaultIfEmpty(0).Max()).ToList();
+            var nEnds = ends.Select(q => cols.Where(c => (Base(c).XY - q).Len < 400).Select(c => c.Req?.Foot ?? 0).DefaultIfEmpty(0).Max()).ToList();
             double nMean = nEnds.Where(x => x > 0).DefaultIfEmpty(0).Average();
             double nTie = r.TieCoef * alpha * r.SoilS * nMean;
             double asN = nTie * 1000 / r.Fyd;

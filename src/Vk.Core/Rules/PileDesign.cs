@@ -513,6 +513,11 @@ public sealed class CapDesign
     public List<string> ColumnMarks { get; init; } = new();
     public P2 C { get; set; }
     public double NCol { get; set; }
+    /// <summary>Pilota më e ngarkuar në shfrytëzim me peshën e kokës (kN) dhe aftësia e saj nga raporti (<see cref="Urim.PileCap"/>); 0 = forca nuk njihet.</summary>
+    public double PileN { get; set; }
+    public double PileCapacity { get; set; }
+    /// <summary>Mbi kokë ka një mur (edhe me kolona brenda tij): pilotat nën to e marrin forcën drejtpërdrejt, pa shtyllë të pjerrët.</summary>
+    public bool WallOnly { get; set; }
     public double D { get; set; }
     public double Z { get; set; }
     public double ThetaMin { get; set; }
@@ -611,18 +616,27 @@ public sealed class CapDesign
             };
             cd.Ids.Add(f.Id);
             // ngarkesa: N e kolonave (kati i parë) dhe pesha e kokës ×1.35; muret pa N
-            double nCol = above.Sum(c => c.Req?.NEd ?? 0);
+            double nCol = above.Sum(c => c.Req?.Foot ?? 0);
+            // shiriti mbi pilota nën mure: N e murit, dhe pilotat që janë nën të e marrin drejtpërdrejt
+            // (kolonat brenda murit e japin forcën te ai; ajo e qoshes ndahet mes shiritave të saj)
+            cd.WallOnly = aboveW.Count > 0 && above.All(c => aboveW.Any(w => Geo.DistToSeg(c.P1.XY, w.P1.XY, w.P2.XY) < w.B / 2 + Math.Min(c.B, c.H > 0 ? c.H : c.B) / 2));
+            if (cd.WallOnly) nCol = aboveW.Sum(w => w.Req?.Foot ?? 0) + above.Sum(c => (c.Req?.Foot ?? 0) / Math.Max(1, p.Elements.Count(x => PileDesign.IsCap(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c.P1.XY))));
             cd.NCol = nCol;
             double g = 1.35 * 25 * Math.Abs(Geo.Area(poly)) / 1e6 * h / 1000;
-            var cw = above.Where(c => (c.Req?.NEd ?? 0) > 0).ToList();
-            P2 cl = cw.Count > 0 ? L(new P2(cw.Sum(c => c.Req!.NEd * c.P1.X) / nCol, cw.Sum(c => c.Req!.NEd * c.P1.Y) / nCol))
+            var cw = cd.WallOnly ? new List<Element>() : above.Where(c => (c.Req?.Foot ?? 0) > 0).ToList();
+            P2 cl = cw.Count > 0 ? L(new P2(cw.Sum(c => c.Req!.Foot * c.P1.X) / nCol, cw.Sum(c => c.Req!.Foot * c.P1.Y) / nCol))
                   : cd.Columns.Count > 0 ? Geo.Centroid(cd.Columns.SelectMany(q => q).ToList()) : new P2(0, 0);
             cd.C = cl;
             Design(cd, r, under, nCol + g, p.Manual.Get(Kind, f.Id));
+            if (nCol > 0)
+            {
+                double ns = cd.WallOnly ? aboveW.Sum(w => w.Req?.Serve(r.SlsFactor) ?? 0) + above.Sum(c => (c.Req?.Serve(r.SlsFactor) ?? 0) / Math.Max(1, p.Elements.Count(x => PileDesign.IsCap(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c.P1.XY)))) : above.Sum(c => c.Req?.Serve(r.SlsFactor) ?? 0);
+                cd.PileN = cd.R.DefaultIfEmpty(0).Max() * (ns + g / 1.35) / (nCol + g); cd.PileCapacity = under.Min(x => r.PileCap(x.B, Math.Abs(x.P2.Z - x.P1.Z)));
+            }
             p.Chosen[$"{Kind}:{f.Id}"] = cd.Values();
             if (nCol <= 0 && under.All(x => (x.Req?.NEd ?? 0) <= 0))
                 cd.Warnings.Add("Pa N te kolonat sipër dhe pa reaksione nga MIDAS: tërheqëset dolën minimale – jep NEd.");
-            if (aboveW.Count > 0) cd.Warnings.Add($"Muret {string.Join(", ", aboveW.Select(w => w.Mark).Distinct())} mbi kokë: pa N, reaksionet vetëm nga kolonat.");
+            if (aboveW.Count > 0 && !(cd.WallOnly && nCol > 0)) cd.Warnings.Add($"Muret {string.Join(", ", aboveW.Select(w => w.Mark).Distinct())} mbi kokë: pa N, reaksionet vetëm nga kolonat.");
             one.Add(cd);
         }
         var res = new List<CapDesign>();
@@ -632,8 +646,13 @@ public sealed class CapDesign
             var f = res.FirstOrDefault(x => x.Matches(c));
             if (f is null) { res.Add(c); continue; }
             f.Ids.AddRange(c.Ids); f.PileIds.AddRange(c.PileIds); f.R.AddRange(c.R);
-            f.NCol = Math.Max(f.NCol, c.NCol);
+            f.NCol = Math.Max(f.NCol, c.NCol); f.PileN = Math.Max(f.PileN, c.PileN); if (c.PileCapacity > 0) f.PileCapacity = f.PileCapacity > 0 ? Math.Min(f.PileCapacity, c.PileCapacity) : c.PileCapacity;
             foreach (var w in c.Warnings) if (!f.Warnings.Contains(w)) f.Warnings.Add(w);
+        }
+        foreach (var c in res.Where(c => c.PileCapacity > 0))
+        {
+            bool ok = c.PileN <= c.PileCapacity + 0.5; c.Checks.Add($"Aftësia e pilotës: {c.PileN:0} kN në shfrytëzim {(ok ? "≤" : ">")} {c.PileCapacity:0} kN (raporti gjeologjik, rregulli RP-08).");
+            if (!ok) { c.Fail = true; c.Warnings.Add($"Pilota mban {c.PileN:0} > {c.PileCapacity:0} kN: shto pilota ose zgjati."); }
         }
         int nr = 1;
         for (int i = 0; i < res.Count; i++)
@@ -694,7 +713,7 @@ public sealed class CapDesign
             var t = ri / len;
             double w = cd.Columns.Count == 0 ? 0 : cd.Columns.SelectMany(c => c).Select(q => (q - cd.C).Dot(t)).DefaultIfEmpty(0).Max()
                                                     - cd.Columns.SelectMany(c => c).Select(q => (q - cd.C).Dot(t)).DefaultIfEmpty(0).Min();
-            double li = Math.Max(0, len - w / 4);
+            double li = Math.Max(0, len - w / 4); if (cd.WallOnly) li = cd.Columns.Min(c => Geo.Inside(c, cd.Piles[i]) ? 0 : Geo.DistToPoly(c, cd.Piles[i]));
             double th = Math.Atan2(cd.Z, li) * 180 / Math.PI;
             cd.ThetaMin = Math.Min(cd.ThetaMin, th);
             H.Add(t * (cd.R[i] * li / cd.Z));

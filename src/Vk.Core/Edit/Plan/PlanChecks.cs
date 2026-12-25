@@ -31,7 +31,9 @@ public sealed partial class PlanEditor
             case PlanTool.Wall when Points.Count > 0: WallNow(Points[^1], _to, c, k); break;
             case PlanTool.Column when GhostPoly.Count > 2: ColumnNow(AddOp(Cursor), c, k); break;
             case PlanTool.Slab when SlabForm == SlabForm.Cantilever: CantNow(c); break;
+            case PlanTool.Slab when NewSlab == SlabKind.Raft: if (Points.Count > 0 && SlabPoly(_to) is { Count: > 2 } rp && !PlanEdit.SelfCuts(rp)) { FoundHot.Clear(); FoundHot.Add(RaftGhost(rp, "polilinja")); FoundNow(c, k); FoundHot.Clear(); } break;
             case PlanTool.Slab when Points.Count > 0: SlabNow(SlabPoly(_to), c); break;
+            case PlanTool.Found: FoundNow(c, k); break;
             case PlanTool.Hole when Points.Count > 0: var h = Geo.BoundsOf(new[] { Points[0], _to }); HoleNow(new() { h.Min, new(h.MaxX, h.MinY), h.Max, new(h.MinX, h.MaxY) }, c); break;
             case PlanTool.Opening: DoorNow(c); break;
             case PlanTool.Stair: c.AddRange(StairChecks().Select(x => new DrawCheck(x.Name, x.Value, "", x.Ok))); break;
@@ -48,6 +50,7 @@ public sealed partial class PlanEditor
     public bool CanPlace => Typed.Length > 0 || Tool switch
     {
         PlanTool.Column => GhostPoly.Count > 2, PlanTool.Opening => NewAt is not null, PlanTool.Slab when SlabForm == SlabForm.Cantilever => CantAt is not null, PlanTool.Slab when SlabForm == SlabForm.Poly => Points.Count > 2 || _arcOpen && Points.Count > 1,
+        PlanTool.Found => FoundMode == FoundMode.Ties ? Points.Count > 0 || FoundTies.Count > 0 : FoundPicked.Count > 0 || Proposal().All.Count > 0,
         PlanTool.Dig => DigForm == DigForm.Raft || DigForm == DigForm.Rect && Points.Count > 0 || Points.Count > 2, PlanTool.Line when LineForm is LineForm.Poly or LineForm.Spline => Points.Count > 1, _ => Busy,
     };
 

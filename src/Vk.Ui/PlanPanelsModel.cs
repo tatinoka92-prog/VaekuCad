@@ -164,7 +164,7 @@ public sealed partial class PlanWindow
         _gallery.Children.Add(LeftHead("MODELI ANALITIK")); if (_sm is not { } m) { _gallery.Children.Add(new Border { Child = Hint(_smError.Length > 0 ? _smError : "duke u ndërtuar…"), Margin = new Thickness(16, 0, 12, 8) }); return; }
         void N(string text, string v) => _gallery.Children.Add(LeftRow(Ui.T(text, 12.5, false), Ui.T(v, 12.5, true)));
         N("Kolona", Kn0(m.Count(Cat.Column))); N("Trarë", Kn0(m.Count(Cat.Beam))); N("Mure", Kn0(m.Count(Cat.Wall))); N("Soleta", Kn0(m.Count(Cat.Slab))); N("Lidhje të ngurta", Kn0(m.Rigids.Sum(x => x.Slaves.Count)));
-        N("Mbështetje poshtë", m.Springs.Count > 0 ? m.Fixed.Count > 0 ? $"radier + {m.Fixed.Count} nyje" : "radier mbi tokë" : $"{m.Fixed.Count} nyje"); _gallery.Children.Add(new Border { Height = 8 });
+        N("Mbështetje poshtë", string.Join(" + ", new[] { m.Springs.Count > m.Piles ? "themeli mbi tokë" : "", m.Piles > 0 ? $"{m.Piles} pilota" : "", m.Fixed.Count > 0 || m.Springs.Count == 0 ? $"{m.Fixed.Count} nyje" : "" }.Where(x => x.Length > 0))); _gallery.Children.Add(new Border { Height = 8 });
     }
 
     // ================================================================= djathtas, hapi 4

@@ -20,7 +20,9 @@ public sealed class PlanEl
     public P2 B { get; init; }
     public bool Below { get; init; }
     public bool Line => Cat is Cat.Beam or Cat.Wall;
-    public bool Plate => Cat is Cat.Slab or Cat.Foundation;
+    public bool Plate => Cat == Cat.Slab || Cat == Cat.Foundation && !Pile;
+    /// <summary>Pilotë: rreth nën themel; zgjidhet para pllakës, por pas kolonës dhe murit.</summary>
+    public bool Pile => E.Role == "pilotë";
     public P2 C => (A + B) / 2;
 
     /// <summary>
@@ -65,6 +67,8 @@ public sealed class PlanEl
                 var a = e.P1.XY; var b = e.P2.XY; var n = (b - a).Unit.Perp * (e.B / 2);
                 return new() { a - n, b - n, b + n, a + n };
             }
+            case Cat.Foundation when e.Role == "pilotë":
+                return Geo.CirclePts(e.P2.XY, Math.Max(e.B, e.H) / 2, 32);
             default:
                 return e.Outline.Select(q => q.XY).ToList();
         }
@@ -106,6 +110,9 @@ public sealed class PlanLevel
         foreach (var e in p.Of(Cat.Beam).Where(e => PlanSheet.LevelOf(Math.Max(e.P1.Z, e.P2.Z), book.For(e)) == level)) res.Els.Add(Make(e, false));
         foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3))
             if (PlanSheet.Owner(e, book.For(e)) == level) res.Els.Add(Make(e, false));
+        // pilotat: te kati i themelit që mbajnë (koka e pilotës është nën kuotën e tij)
+        foreach (var e in p.Of(Cat.Foundation).Where(e => e.Role == "pilotë"))
+            if (book.For(e).OrderBy(l => l.Elev).FirstOrDefault(l => l.Elev >= e.P2.Z - 1) == level) res.Els.Add(Make(e, false));
         foreach (var e in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3))
             if (book.For(e).LastOrDefault(l => l.Elev <= Math.Min(e.P1.Z, e.P2.Z) + Tol) == level) res.Els.Add(Make(e, false));
         return res;
@@ -134,7 +141,7 @@ public sealed class PlanLevel
     public List<PlanEl> At(P2 q, double tol = 0)
     {
         bool Hit(PlanEl e) => e.Poly.Count >= 3 && (Geo.Inside(e.Poly, q) && !e.Holes.Any(h => Geo.Inside(h, q)) || tol > 0 && !e.Plate && Geo.DistToPoly(e.Poly, q) <= tol);
-        int Rank(PlanEl e) => e.Cat switch { Cat.Column => 0, Cat.Wall => 1, Cat.Beam => 2, Cat.Stair => 3, _ => 4 };
+        int Rank(PlanEl e) => e.Cat switch { Cat.Column => 0, Cat.Wall => 1, Cat.Beam => 2, Cat.Stair => 3, _ => e.Pile ? 3 : 4 };
         return Els.Where(Hit).OrderBy(Rank).ThenBy(e => e.Plate ? Math.Abs(Geo.Area(e.Poly)) : 0).ToList();
     }
 

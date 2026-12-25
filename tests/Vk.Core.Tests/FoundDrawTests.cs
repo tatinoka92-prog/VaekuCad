@@ -1,0 +1,182 @@
+using Vk.Core.Analysis;
+using Vk.Core.Checks;
+using Vk.Core.Drawing;
+using Vk.Core.Edit;
+using Vk.Core.Rules;
+using Vk.Core.Sources;
+using Xunit;
+
+namespace Vk.Core.Tests;
+
+/// <summary>Themelet nga zero: radieri nga muret, themelet nën kolona, shiritat, trarët lidhës dhe kokat me pilota, sipas forcës dhe tokës.</summary>
+public class FoundDrawTests
+{
+    static readonly double[] X = { 0, 6000, 12000, 17000, 23000 }, Y = { 0, 5500, 11000, 16500 };
+
+    /// <summary>Projekt bosh me kolona, trarë dhe soleta në çdo kat; <paramref name="walls"/>: edhe muret e bazamentit.</summary>
+    static PlanEditor Built(bool walls = false)
+    {
+        var s = new PlanSession(NewProject.Create(), new PlanFile(), null, new Urim()); var ys = s.Live.Grids.Where(g => Math.Abs(g.A.Y - g.B.Y) < 1).Select(g => g.A.Y).OrderBy(y => y).ToArray(); var xs = s.Live.Grids.Where(g => Math.Abs(g.A.X - g.B.X) < 1).Select(g => g.A.X).OrderBy(x => x).ToArray();
+        var e = new PlanEditor(s, s.Live.Levels.First(l => l.Name == "PERDHE")) { All = true, SnapOn = true };
+        e.SetTool(PlanTool.Column); foreach (var x in xs) foreach (var y in ys) e.Click(new P2(x, y), 50);
+        var from = s.Live.Levels.Where(l => l.Elev >= -1).ToList();
+        foreach (var l in from)
+        {
+            e.Open(l); e.All = false; e.SetTool(PlanTool.Beam); foreach (var y in ys) { e.Click(new P2(xs[0], y), 50); e.Click(new P2(xs[^1], y), 50); e.Key("Escape"); if (e.Tool != PlanTool.Beam) e.SetTool(PlanTool.Beam); }
+            foreach (var x in xs) { e.Click(new P2(x, ys[0]), 50); e.Click(new P2(x, ys[^1]), 50); e.Key("Escape"); if (e.Tool != PlanTool.Beam) e.SetTool(PlanTool.Beam); }
+            e.SetTool(PlanTool.Slab); e.SlabForm = SlabForm.Rect; e.Click(new P2(xs[0], ys[0]), 50); e.Click(new P2(xs[^1], ys[^1]), 50);
+        }
+        if (walls)
+        {
+            e.Open(s.Live.Levels.First(l => l.Name == "PERDHE")); e.SetTool(PlanTool.Wall); e.Basement = true; var c = new[] { new P2(xs[0], ys[0]), new P2(xs[^1], ys[0]), new P2(xs[^1], ys[^1]), new P2(xs[0], ys[^1]), new P2(xs[0], ys[0]) };
+            foreach (var q in c) e.Click(q, 50); e.Key("Escape"); e.Basement = false;
+        }
+        Assert.True(e.OpenFound()); e.All = true; return e;
+    }
+
+    static List<Element> Found(PlanEditor e) => e.S.Live.Of(Cat.Foundation).ToList();
+
+    [Fact]
+    public void Themelet_dalin_nga_forca_dhe_toka_me_trare_lidhes()
+    {
+        var e = Built(); int cols = FoundDraw.Feet(e.S.Live, e.FoundZ).Count; Assert.True(cols >= 12); Assert.Equal(e.S.Live.Levels[0].Name, e.Level.Name);
+        e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; Assert.Equal(cols, e.FoundAll.Sum(g => g.On.Count)); Assert.All(e.FoundAll, g => Assert.True(g.Ok, g.Why)); Assert.All(e.FoundAll, g => Assert.InRange(g.Pad!.Sigma, 100, 200.5));
+        // kolona e mesit mban më shumë se ajo e qoshes: themeli i saj është më i madh
+        var by = e.FoundAll.ToDictionary(g => FoundDraw.Base(g.On[0]).XY); P2 mid = by.Keys.OrderBy(q => (q - new P2(12000, 5500)).Len).First(), corner = by.Keys.OrderBy(q => q.Len).First(); Assert.True(by[mid].Pad!.N > 2 * by[corner].Pad!.N); Assert.True(by[mid].Pad!.B > by[corner].Pad!.B);
+        e.Move(new P2(-9000, -9000), 50); var (ck, lk, sum) = e.Drawing(); Assert.Contains(ck, x => x.Name.StartsWith("Presioni") && x.Ok); Assert.Contains("themele", sum); Assert.NotEmpty(lk); Assert.True(e.CanPlace);
+        e.Key("Enter"); Assert.Equal(cols, Found(e).Count); Assert.All(Found(e), f => Assert.True(Footings.IsPad(f))); var ties = e.S.Live.Of(Cat.Beam).Where(b => b.Type.StartsWith("TRA LIDHËS")).ToList(); Assert.Equal(2 * cols - 5 - 4 + 0, ties.Count);
+        // një veprim, që zbrapset i gjithi
+        Assert.Single(e.S.File.Ops, o => o.Kind == PlanKinds.AddEls); e.Undo(); Assert.Empty(Found(e)); Assert.DoesNotContain(e.S.Live.Of(Cat.Beam), b => b.Type.StartsWith("TRA LIDHËS")); e.Redo(); Assert.Equal(cols, Found(e).Count);
+        // llogaritja e fletës K-TH i pranon
+        var r = Footings.Run(PlanEdit.GeoClone(e.S.Live), e.S.Rules); Assert.Equal(cols, r.Pads.Sum(x => x.Ids.Count));
+    }
+
+    [Fact]
+    public void Nje_kolone_klikohet_dhe_themeli_e_ndjek()
+    {
+        var e = Built(); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.Move(new P2(6100, 5400), 200); Assert.Single(e.FoundHot); Assert.Contains("kN · ", e.FoundHot[0].Text); e.Click(new P2(6000, 5500), 200); Assert.Single(Found(e)); var f = Found(e)[0]; Assert.Equal(PlanTool.Found, e.Tool);
+        Assert.StartsWith("THEMEL I VEÇUAR", f.Type); Assert.Contains("+ themel", e.Message); var c0 = Geo.BoundsOf(f.Outline.Select(q => q.XY)).Center; Assert.Equal(6000, c0.X, 0); Assert.Equal(5500, c0.Y, 0);
+        // kolona lëviz 40 cm: themeli me të
+        var col = FoundDraw.Feet(e.S.Live, e.FoundZ).First(c => (c.P1.XY - new P2(6000, 5500)).Len < 1); e.SetTool(PlanTool.Select); e.Select(new[] { col.Id }); Assert.True(e.By(new P2(400, 0), PlanTool.Move)); var c1 = Geo.BoundsOf(Found(e)[0].Outline.Select(q => q.XY)).Center; Assert.Equal(6400, c1.X, 0);
+        // përmasa me dorë: 300×300, zëvendëson të vjetrin
+        e.SetTool(PlanTool.Found); e.PadNew = e.PadNew with { B = 3000, L = 3000 }; e.Click(new P2(6400, 5500), 200); Assert.Single(Found(e)); Assert.Equal(3000, Geo.BoundsOf(Found(e)[0].Outline.Select(q => q.XY)).W, 0);
+    }
+
+    [Fact]
+    public void Disa_kolona_me_Shift_dhe_themel_i_perbashket()
+    {
+        var e = Built(); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.Click(new P2(0, 0), 200, true); e.Click(new P2(0, 5500), 200, true); Assert.Equal(2, e.FoundPicked.Count); Assert.Equal(2, e.FoundHot.Count); Assert.Empty(Found(e));
+        Assert.True(e.FoundKey('b')); Assert.Single(Found(e)); Assert.StartsWith("THEMEL I PËRBASHKËT", Found(e)[0].Type); Assert.Empty(e.FoundPicked);
+        e.Window(new P2(11000, -1000), new P2(24000, 1000), false); Assert.Equal(3, e.FoundPicked.Count); e.Key("Escape"); Assert.Empty(e.FoundPicked); Assert.Equal(PlanTool.Found, e.Tool);
+    }
+
+    [Fact]
+    public void Radieri_del_nga_muret_e_bazamentit()
+    {
+        var e = Built(true); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Raft; var g = Assert.Single(e.FoundAll); Assert.Equal("muret e bazamentit", g.Why); Assert.Equal(4, g.Poly.Count);
+        var bb = Geo.BoundsOf(g.Poly); Assert.Equal(-650, bb.MinX, 0); Assert.Equal(-650, bb.MinY, 0); e.Click(new P2(3000, 3000), 100); var f = Assert.Single(Found(e)); Assert.Equal("Radier 80", f.Type); Assert.Equal(SlabKind.Raft, PlanSheet.KindOf(f)); Assert.Equal(e.FoundZ, f.Outline[0].Z);
+        Assert.Empty(e.FoundAll); Assert.Contains("Radieri është vizatuar", e.Prompt);
+        // pilotat nën radier
+        e.FoundMode = FoundMode.PileGrid; Assert.Single(e.FoundAll); e.Key("Enter"); var piles = Found(e).Where(PileDesign.IsPile).ToList(); Assert.True(piles.Count > 40); Assert.All(piles, q => Assert.True(Geo.Inside(g.Poly, q.P2.XY)));
+        // në plan pilotat zgjidhen para radierit
+        Assert.Equal(piles[0].Id, e.Lv.At(piles[0].P2.XY, 10).First(x => x.Cat == Cat.Foundation).Id);
+    }
+
+    [Fact]
+    public void Kokat_me_pilota_dhe_numri_i_tyre()
+    {
+        var e = Built(); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Caps; Assert.All(e.FoundAll, g => Assert.True(g.Ok, g.Why)); Assert.All(e.FoundAll, g => Assert.True(g.Cap!.N + g.Cap.G <= g.Cap.Capacity + 0.5));
+        e.Move(new P2(12000, 5500), 200); int n = e.FoundHot[0].Piles.Count; Assert.True(e.FoundKey('+')); Assert.True(e.FoundHot[0].Piles.Count > n); Assert.True(e.FoundKey('-')); Assert.Equal(n, e.FoundHot[0].Piles.Count); e.PileNew = e.PileNew with { Count = 0 };
+        e.Click(new P2(12000, 5500), 200); Assert.Equal(1 + n, Found(e).Count); var cap = Found(e).Single(f => !PileDesign.IsPile(f)); Assert.True(PileDesign.IsCap(cap));
+        // koka lëviz me kolonën, pilotat me kokën
+        var col = FoundDraw.Feet(e.S.Live, e.FoundZ).First(c => (c.P1.XY - new P2(12000, 5500)).Len < 1); var was = Found(e).Where(PileDesign.IsPile).Select(q => q.P2.X).ToList(); e.SetTool(PlanTool.Select); e.Select(new[] { col.Id }); Assert.True(e.By(new P2(-300, 0), PlanTool.Move));
+        Assert.Equal(was.Select(x => Math.Round(x - 300)), Found(e).Where(PileDesign.IsPile).Select(q => Math.Round(q.P2.X)));
+        // koka më e lartë: pilotat zbresin
+        double top = Found(e).First(PileDesign.IsPile).P2.Z; var c1 = Found(e).Single(f => !PileDesign.IsPile(f)); Assert.True(e.S.Do(new PlanOp { Kind = PlanKinds.Section, Ids = new() { c1.Id }, B = c1.B + 200, Text = "h" }).Ok); Assert.Equal(top - 200, Found(e).First(PileDesign.IsPile).P2.Z, 0); Assert.Contains($"h{Num.Cm(c1.B + 200)}", Found(e).Single(f => !PileDesign.IsPile(f)).Type);
+    }
+
+    /// <summary>
+    /// Me forcat e analizës themeli i propozuar kalon edhe te kontrolli: toka me G + Q (jo NEd e tërmetit / 1.40), betoni me kombinimin më të
+    /// madh, lartësia me fitilat që ka kolona e armuar.
+    /// </summary>
+    [Fact]
+    public void Themeli_i_vizatuar_me_forcat_e_analizes_kalon_te_kontrolli()
+    {
+        var e = Built(); var f = new MidasForces { When = DateTime.Now, Cases = { "G1", "QA", "EX" }, Types = { "D", "L", "RS" } };
+        f.Combos.Add(new("SGJK1", "SGJK", new[] { 1.35, 1.5, 0 })); f.Combos.Add(new("SGJP1", "SGJP", new double[] { 1, 1, 0 })); f.Combos.Add(new("SIZ1", "SIZ", new[] { 1, 0.3, 1 }));
+        foreach (var c in e.S.Live.Of(Cat.Column))
+        {
+            double top = Math.Max(c.P1.Z, c.P2.Z), k = Math.Max(0.1, (17000 - Math.Min(c.P1.Z, c.P2.Z)) / 20200); double[] Row(double n, double m) => new[] { -n, 0, 0, 0, m, 0, -n, 0, 0, 0, -m, 0 };
+            f.Members[c.Id] = new MemberForces { S = new[] { 0, top - Math.Min(c.P1.Z, c.P2.Z) }, F = new() { Row(1000 * k, 10), Row(300 * k, 5), Row(100 * k, 330 * k) } };
+        }
+        e.S.Source.Results = f; e.S.Live.Results = f; var foot = FoundDraw.Feet(e.S.Live, e.FoundZ)[0]; var n = FootLoads.Of(e.S.Live, e.S.Rules)[foot];
+        Assert.True(n.Midas); Assert.Equal(1300, n.N, 0); Assert.Equal(1800, n.Uls, 0);
+        var built = PlanSession.Build(e.S.Source, e.S.File, e.S.Rules, new ManualFile()).P; double dia = built.Elements.First(x => x.Id == foot.Id).Rebar.Max(b => b.Dia); Assert.True(dia >= 25, $"Ø{dia}");
+        e.Detailed = built; e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.Move(new P2(-90000, -90000), 50); e.Place(); Assert.Equal(20, Found(e).Count);
+        var checks = PlanSession.Build(e.S.Source, e.S.File, e.S.Rules, new ManualFile()).Checks; var pads = checks.Where(c => c.Cat == Cat.Foundation).ToList(); Assert.NotEmpty(pads);
+        Assert.All(pads, c => Assert.True(c.Status == Status.Ok, $"{c.Mark}: " + string.Join("; ", c.Lines.Where(l => !l.Ok).Select(l => $"{l.Name} {l.Value} {l.Limit}")))); Assert.Contains(pads, c => c.Lines.Any(l => l.Name == "Presioni i tokës"));
+    }
+
+    [Fact]
+    public void Fshirja_e_kokes_merr_pilotat_dhe_themeli_pa_kolone_tregohet()
+    {
+        var e = Built(); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Caps; e.WithTies = false; e.Click(new P2(12000, 5500), 200); e.FoundMode = FoundMode.Pads; e.Click(new P2(6000, 5500), 200); int all = Found(e).Count; var cap = Found(e).Single(PileDesign.IsCap);
+        e.SetTool(PlanTool.Select); e.Select(new[] { cap.Id }); e.Delete(); Assert.Single(Found(e)); Assert.True(all > 3); e.Undo(); Assert.Equal(all, Found(e).Count);
+        var col = FoundDraw.Feet(e.S.Live, e.FoundZ).First(c => (c.P1.XY - new P2(6000, 5500)).Len < 1); var r = e.S.Do(new PlanOp { Kind = PlanKinds.Delete, Ids = new() { col.Id }, Text = "−" }); Assert.Contains(r.Effects, i => i.ToString()!.Contains("mbetet pa kolonën") && i.Id == Found(e).Single(Footings.IsPad).Id);
+    }
+
+    [Fact]
+    public void Shiriti_nen_mur_dhe_trau_lidhes_me_dore()
+    {
+        var e = Built(true); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; Assert.Equal(6, e.FoundAll.Count); e.FoundMode = FoundMode.Strips; Assert.Equal(4, e.FoundAll.Count); Assert.All(e.FoundAll, g => Assert.True(g.Ok, g.Why)); Assert.Equal(6, e.FoundAll.Max(g => g.On.Count)); e.Click(new P2(3000, 0), 200); var f = Assert.Single(Found(e)); Assert.StartsWith("THEMEL SHIRIT", f.Type); Assert.True(Footings.IsStrip(f)); e.Key("Enter"); Assert.Equal(4, Found(e).Count); Assert.Empty(e.FoundAll);
+        e.FoundMode = FoundMode.Pads; e.WithTies = false; e.Click(new P2(6000, 5500), 100); e.Click(new P2(12000, 5500), 100); e.FoundMode = FoundMode.Ties; Assert.Single(e.FoundTies); e.Click(new P2(6000, 5500), 100); e.Click(new P2(12000, 5500), 100);
+        var t = Assert.Single(e.S.Live.Of(Cat.Beam), b => b.Type.StartsWith("TRA LIDHËS")); Assert.Equal(6000, (t.P2.XY - t.P1.XY).Len, 0); Assert.Equal(e.FoundZ, t.P1.Z); e.Move(new P2(9000, 9000), 100); Assert.Empty(e.FoundTies);
+    }
+
+    [Fact]
+    public void Te_kufiri_themeli_eshte_ekscentrik_me_tra_balancues()
+    {
+        var e = Built(); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.PadNew = e.PadNew with { Side = PadSide.Left }; e.Move(new P2(0, 5500), 200); var g = e.FoundHot[0]; var bb = Geo.BoundsOf(g.Poly); Assert.Equal(FoundDraw.Base(g.On[0]).X - g.On[0].B / 2, bb.MinX, 0); Assert.NotNull(g.Pad!.Strap);
+        e.Click(new P2(0, 5500), 200); Assert.Contains(e.S.Live.Of(Cat.Beam), b => b.Type.StartsWith("TRA BALANCUES"));
+    }
+
+    [Fact]
+    public void Radieri_me_polilinje_eshte_themel_jo_solete()
+    {
+        var e = Built(); e.SetTool(PlanTool.Slab); e.NewSlab = SlabKind.Raft; e.RaftH = 700; e.SlabForm = SlabForm.Poly; foreach (var q in new[] { new P2(-1000, -1000), new P2(24000, -1000), new P2(24000, 12000), new P2(-1000, 12000) }) e.Click(q, 10); e.Key("Enter");
+        var f = Assert.Single(Found(e)); Assert.Equal("Radier 70", f.Type); Assert.Equal(700, f.B); Assert.Equal(e.FoundZ, f.Outline[0].Z); Assert.Contains("radier", e.S.File.Ops[^1].Text);
+        // ruhet dhe lexohet njësoj
+        var p = PlanEdit.GeoClone(e.S.Source); PlanEdit.ApplyAll(p, e.S.File.Clone()); Assert.Single(p.Of(Cat.Foundation));
+    }
+}
+
+/// <summary>Themelet e vizatuara te modeli i MIDAS-it: pllakat mbi tokë dhe kokat mbi susta pilotash.</summary>
+public class FoundModelTests
+{
+    static VkProject Frame()
+    {
+        var p = NewProject.Create(new StartSpec()); p.Elements.Clear(); double z = p.Levels.Min(l => l.Elev), t = p.Levels.Where(l => l.Elev > z + 1).Min(l => l.Elev); int i = 0;
+        foreach (var x in new[] { 0.0, 6000 }) foreach (var y in new[] { 0.0, 5500 }) p.Elements.Add(new Element { Id = $"k{i++}", Cat = Cat.Column, Mark = $"K{i}", Type = "K40x40", B = 400, H = 400, P1 = new(x, y, z), P2 = new(x, y, t), BaseLevel = p.Levels.First(l => l.Elev == z).Id, TopLevel = p.Levels.First(l => l.Elev == t).Id });
+        void Beam(string id, double x0, double y0, double x1, double y1) => p.Elements.Add(new Element { Id = id, Cat = Cat.Beam, Mark = id, Type = "T30x50", B = 300, H = 500, P1 = new(x0, y0, t), P2 = new(x1, y1, t), BaseLevel = p.Levels.First(l => l.Elev == t).Id });
+        Beam("t1", 0, 0, 6000, 0); Beam("t2", 0, 5500, 6000, 5500); Beam("t3", 0, 0, 0, 5500); Beam("t4", 6000, 0, 6000, 5500);
+        p.Elements.Add(new Element { Id = "s1", Cat = Cat.Slab, Mark = "S1", Type = "Soletë 18", B = 180, Outline = new() { new(0, 0, t), new(6000, 0, t), new(6000, 5500, t), new(0, 5500, t) }, BaseLevel = p.Levels.First(l => l.Elev == t).Id });
+        return p;
+    }
+
+    [Fact]
+    public void Koka_mban_mbi_sustat_e_pilotave_jo_mbi_toke()
+    {
+        var p = Frame(); var r = new Urim(); double z = p.Levels.Min(l => l.Elev); var feet = FoundDraw.Feet(p, z); Assert.Equal(4, feet.Count); var n = FootLoads.Of(p, r);
+        var caps = FoundDraw.Caps(p, r, n, feet, new PileSpec(Count: 4), z, out _); Assert.Equal(4, caps.Count); int k = 0; foreach (var c in caps) p.Elements.AddRange(FoundDraw.Elements(c, r, z, Enumerable.Range(0, 5).Select(_ => $"f{k++}").ToList()));
+        PileDesign.Normalize(p); var m = StructModel.Of(p, r); Assert.Equal(16, m.Piles); Assert.Equal(16, m.Springs.Count); Assert.All(m.Springs.Values, v => Assert.Equal(1100 / 10.0 * 1000, v, 0)); Assert.Empty(m.Fixed); Assert.DoesNotContain(m.Issues, i => i.Kind == IssueKind.Error);
+        // një pilotë Ø80 me 22 m mban më shumë dhe është më e ngurtë
+        Assert.Equal(1790, r.PileCap(800, 22000));
+    }
+
+    [Fact]
+    public void Themeli_i_vecuar_mban_mbi_toke()
+    {
+        var p = Frame(); var r = new Urim(); double z = p.Levels.Min(l => l.Elev); var pads = FoundDraw.Pads(p, r, FootLoads.Of(p, r), FoundDraw.Feet(p, z), new PadSpec(2000, 2000, 500), z, out _); int k = 0; foreach (var c in pads) p.Elements.Add(FoundDraw.Make(c, $"f{k++}", z));
+        PileDesign.Normalize(p); var m = StructModel.Of(p, r); Assert.Equal(0, m.Piles); Assert.Equal(4 * 4 * r.SoilKs, m.Springs.Values.Sum(), 0); Assert.Empty(m.Fixed);
+    }
+}

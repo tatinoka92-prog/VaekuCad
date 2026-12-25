@@ -78,9 +78,20 @@ public static class ForceDesign
 
     static void Column(Element e, MidasForces f, MemberForces m, List<MidasForces.Mix> mix)
     {
-        var list = f.ColumnRows.GetOrAdd(e.Id, _ => Rows(m, mix)); if (ReferenceEquals(e.Req?.Forces, list)) return;
+        var list = f.ColumnRows.GetOrAdd(e.Id, _ => Rows(m, mix)); if (!ReferenceEquals(e.Req?.Forces, list)) e.Req = Needs(e, f, m, list);
+    }
+
+    static Requirement Needs(Element e, MidasForces f, MemberForces m, List<ColumnForce> list)
+    {
         var sei = list.Where(x => x.Seismic).ToList(); var sl = sei.Count > 0 ? sei : list;
-        e.Req = new Requirement { Forces = list, NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(Math.Max(0, sl.Min(x => x.N))), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(e.Id, _ => new()) };
+        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(Math.Max(0, sl.Min(x => x.N))), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(e.Id, _ => new()) };
+    }
+
+    /// <summary>Forcat e kolonave nga analiza e fundit, pa i ndryshuar elementet: për themelet që vizatohen te plani.</summary>
+    public static IEnumerable<(Element E, Requirement Req)> Columns(VkProject p)
+    {
+        if (p.Results is not { } f || f.Members.Count == 0 || f.Mixes is not { Count: > 0 } mix) yield break;
+        foreach (var e in p.Of(Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m)) yield return (e, Needs(e, f, m, f.ColumnRows.GetOrAdd(e.Id, _ => Rows(m, mix))));
     }
 
     /// <summary>

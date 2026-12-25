@@ -266,7 +266,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   me U-të, kurorën, pilotat e prera me gjatësoret deri te ankorimi dhe fitilat e kolonës.
 - Tabela e hekurit, përmbledhja, tabela "KONTROLLI I KOKAVE" (n, pilotat, h, θmin, R max, nyja, V/VRd) dhe shënimet.
 - **Plani K-SP** i nivelit më të ulët: pilotat me vijë të ndërprerë dhe kryq, marka PLn një herë për kokë, kokat me rombin KKn / h.
-- **Preview:** `pilotat` (7 kate, 15 koka me 1/2/3/4/6 pilota Ø60/Ø80 deri −18.00): 5 tipe pilotash, 5 tipe kokash, 19 t hekur.
+- **Preview:** `pilotat` (7 kate, 15 koka me 1/2/3/4/6 pilota Ø60/Ø80 deri −18.00 dhe −21.00): 5 tipe pilotash, 5 tipe kokash, 19 t hekur.
 
 ## 7. Fletët e themelit
 1. Plani i themelit.

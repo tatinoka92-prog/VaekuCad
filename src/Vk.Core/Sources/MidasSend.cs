@@ -77,6 +77,7 @@ public static class MidasSend
     {
         progress?.Report(new(Check, 0, 1)); var open = await LookAsync(key, baseUrl, handler, ct); if (!open.Ready) throw new InvalidOperationException(open.Text); progress?.Report(new(Check, 1, 1));
         using var http = MidasSource.Client(key, baseUrl, TimeSpan.FromMinutes(10), handler); var notes = new List<string>(); var pause = wait ?? TimeSpan.FromSeconds(3);
+        bool built = false;
         foreach (var step in tables.GroupBy(t => t.Step))
         {
             int done = 0, all = step.Sum(t => t.Count); progress?.Report(new(step.Key, 0, all));
@@ -84,8 +85,8 @@ public static class MidasSend
             {
                 try { await Send(http, HttpMethod.Put, t.Path, t.Json, pause, ct); }
                 catch (RejectedException ex) when (Optional.Contains(t.Path)) { notes.Add(ex.Message); }
-                catch (RejectedException ex) { throw new RejectedException(ex.Table, ex.Message + " Modeli te MIDAS mbeti i përgjysmuar: mbylle pa e ruajtur, hap një dokument të ri dhe dërgoje përsëri."); }
-                done += t.Count; progress?.Report(new(step.Key, done, all));
+                catch (RejectedException ex) { throw new RejectedException(ex.Table, ex.Message + (built ? " Modeli te MIDAS mbeti i përgjysmuar: mbylle pa e ruajtur, hap një dokument të ri dhe dërgoje përsëri." : " Te MIDAS nuk u krijua asnjë nyje: dokumenti është ende bosh.")); }
+                built |= t.Path is "/db/NODE" or "/db/ELEM"; done += t.Count; progress?.Report(new(step.Key, done, all));
             }
         }
         int nodes = tables.Where(t => t.Path == "/db/NODE").Sum(t => t.Count), elems = tables.Where(t => t.Path == "/db/ELEM").Sum(t => t.Count), gn = await Count(http, "NODE", ct), ge = await Count(http, "ELEM", ct);

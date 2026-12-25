@@ -11,7 +11,8 @@ public static class PlanKinds
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
         Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia", Split = "ndaj",
         Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje", AddStair = "+shkallë", Stair = "shkalla",
-        Grids = "akset", Materials = "materialet", Loads = "ngarkesat", Midas = "modeli analitik", Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
+        Grids = "akset", Materials = "materialet", Loads = "ngarkesat", Midas = "modeli analitik", Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë",
+        AddEls = "+elemente", Mirror = "pasqyro";
 }
 
 /// <summary>Ndryshimet e konturës së soletës: brinja bëhet hark ose drejtohet, harku në kulm, kulm i ri, kulmi hiqet.</summary>
@@ -88,6 +89,11 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double R { get; set; }
     /// <summary>"+shkallë" dhe "shkalla": parametrat e shkallës së një kati; <see cref="Z"/>[0] = kuota ku nis dhe ku mbërrin.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StairSpec? Stair { get; set; }
+    /// <summary>"+elemente": elementet e reja të plota (themeli me trarët e tij, koka me pilotat); id-të e tyre janë te <see cref="New"/>, ato te
+    /// <see cref="Ids"/> hiqen, sepse zëvendësohen.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Element>? Els { get; set; }
+    /// <summary>+soletë: pllakë themeli (radier), jo solete kati.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ground { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>

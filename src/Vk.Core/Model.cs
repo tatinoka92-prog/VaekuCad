@@ -337,10 +337,17 @@ public sealed class Requirement
     /// <summary>Trau: mbështjellëset nga forcat e MIDAS-it, përgjatë gjithë gjatësisë.</summary>
     [JsonIgnore] public Analysis.BeamDemand? Beam { get; set; }
 
+    /// <summary>N në shfrytëzim (G + Q, kN) kur e jep analiza; 0 = e panjohur → <see cref="Foot"/> / <see cref="Rules.Urim.SlsFactor"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double NSls { get; set; }
+    /// <summary>Forca që i jepet themelit: shtypja më e madhe e të gjitha kombinimeve; <see cref="NEd"/> i kolonës është vetëm ai i tërmetit (νd).</summary>
+    [JsonIgnore] public double Foot => Forces is { Count: > 0 } f ? Math.Max(NEd, f.Max(x => x.N)) : NEd;
+    /// <summary>N për tokën: G + Q, ose N e tërmetit / <paramref name="factor"/> kur është më e madhe (në tërmet toka lejohet deri factor·σlej).</summary>
+    public double Serve(double factor) => NSls > 0 ? Math.Max(NSls, (Forces?.Where(x => x.Seismic).Select(x => x.N).DefaultIfEmpty(0).Max() ?? 0) / factor) : Foot / factor;
+
     /// <summary>Kopje e pavarur; swap = ndërron drejtimet b ↔ h të forcave (kolona e Revit-it e kthyer 90° ndaj MIDAS-it).</summary>
     public Requirement Clone(bool swap) => new()
     {
-        AsLong = AsLong, AsTop = AsTop?.ToArray(), AsBot = AsBot?.ToArray(), AsShear = AsShear, NEd = NEd, NEdMin = NEdMin,
+        AsLong = AsLong, AsTop = AsTop?.ToArray(), AsBot = AsBot?.ToArray(), AsShear = AsShear, NEd = NEd, NEdMin = NEdMin, NSls = NSls,
         Source = Source, MidasAs = MidasAs, Beam = Beam, Cache = swap ? null : Cache,
         Forces = Forces?.Select(f => swap ? f.Swapped() : f.Copy()).ToList(),
     };

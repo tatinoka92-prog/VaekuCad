@@ -535,6 +535,16 @@ public sealed class Urim
     public double CapThetaMin { get; set; } = 40;
     /// <summary>Dalja minimale e kokës nga faqja e pilotës (mm).</summary>
     public double CapEdgeMin { get; set; } = 150;
+    /// <summary>Pilota që vizatohet nga zero: aftësia në shfrytëzim (kN, nga raporti gjeoteknik), gjatësia (mm) dhe largësia mes boshteve, kaq herë D.</summary>
+    public double PileCapacity { get; set; } = 1100;
+    /// <summary>Aftësia e një pilote me diametër dhe gjatësi tjetër (kN), sipas sipërfaqes anësore: Ø60 me gjatësinë e zakonshme ka <see cref="PileCapacity"/>.</summary>
+    public double PileCap(double d, double length) => Math.Max(10, Math.Round(PileCapacity * d / 600 * (length > 0 ? length : PileLength) / PileLength / 10) * 10);
+    public double PileLength { get; set; } = 18000;
+    public double PileSpacing { get; set; } = 3;
+    /// <summary>Ulja e pilotës nën aftësinë e saj të plotë (mm): jep sustën vertikale te MIDAS, Kp = aftësia / ulja.</summary>
+    public double PileSettle { get; set; } = 10;
+    /// <summary>Sa del radieri jashtë faqes së murit ose të kolonës së skajit (mm).</summary>
+    public double RaftOut { get; set; } = 500;
 
     // ---- themelet e veçuara, shiritat dhe trarët lidhës (K-TH, K-B) ----
     /// <summary>Sforcimi i lejuar i tokës në shfrytëzim (kN/m²; 2.0 kg/cm²) – nga raporti gjeoteknik.</summary>

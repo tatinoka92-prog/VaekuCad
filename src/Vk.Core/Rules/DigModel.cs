@@ -221,7 +221,7 @@ public sealed class Dig
     }
 
     /// <summary>Heq dhëmbëzimet e vogla (nën 1.5 m) duke e çuar konturën vetëm jashtë: gropa nuk hyn kurrë te radieri.</summary>
-    static List<P2> Smooth(List<P2> raw, double tol = 1500)
+    internal static List<P2> Smooth(List<P2> raw, double tol = 1500)
     {
         var p = raw.ToList(); if (Geo.Area(p) < 0) p.Reverse();
         for (int guard = 0; guard < 400 && p.Count > 4; guard++)

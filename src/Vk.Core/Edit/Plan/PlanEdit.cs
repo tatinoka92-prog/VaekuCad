@@ -10,7 +10,7 @@ namespace Vk.Core.Edit;
 /// shkurtohen, pingul mbeten në aks ose e ndjekin); trau dhe muri marrin me vete skajin e soletave dhe trarët që mbështeten mbi ta.
 /// Të njëjtat funksione përdor edhe pamja live gjatë tërheqjes me maus (mbi <see cref="GeoClone"/>).
 /// </summary>
-public static class PlanEdit
+public static partial class PlanEdit
 {
     const double ZTol = 60;
 
@@ -66,7 +66,7 @@ public static class PlanEdit
             var w0 = p.Of(Cat.Wall).Where(w => w.Openings.Count > 0).ToDictionary(w => w, w => (w.P1.XY, w.P2.XY));
             PlanGrids.Apply(p, op, x.Res, x.Name); if (x.Res.Ok) PlanOpenings.Keep(p, w0, x.Res, x.Name); return x.Res;
         }
-        bool add = op.Kind is PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab or PlanKinds.AddStair;
+        bool add = op.Kind is PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab or PlanKinds.AddStair or PlanKinds.AddEls;
         if (!add)
         {
             x.Set = op.Ids.Select(id => p.Elements.FirstOrDefault(e => e.Id == id)).OfType<Element>().ToList();
@@ -98,6 +98,7 @@ public static class PlanEdit
             case PlanKinds.Outline: Outline(x); break;
             case PlanKinds.AddStair or PlanKinds.Stair: StairPlan.Apply(p, op, x.Res, x.Name); break;
             case PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab: Add(x); break;
+            case PlanKinds.AddEls: AddWhole(x); break;
             default: x.Res.Error = $"lloj i panjohur ndryshimi '{op.Kind}'"; break;
         }
         PlanOpenings.Keep(p, walls, x.Res, x.Name);
@@ -163,6 +164,7 @@ public static class PlanEdit
         var cols = p.Of(Cat.Column).Where(c => c.Role.Length == 0).Select(c => (E: c, Poly: PlanEl.Outline(c), C1: c.P1.XY, C2: c.P2.XY)).ToList();
         var lines = x.Set.Where(e => e.Cat is Cat.Beam or Cat.Wall).Select(e => new LineMove(e, e.P1.XY, e.P2.XY, e.P1.XY + d1(e), e.P2.XY + d2(e))).ToList();
         foreach (var l in lines) if (l.L1 < 100) { x.Res.Error = "elementi do dilte më i shkurtër se 10 cm"; return; }
+        var was = x.Set.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Role.Length == 0).ToDictionary(e => e, e => (e.P1.XY, e.P2.XY));
 
         foreach (var e in x.Set)
         {
@@ -177,6 +179,7 @@ public static class PlanEdit
         var moved = cols.Where(c => set.Contains(c.E)).ToList();
         if (moved.Count > 0) AttachToColumns(x, moved, cols, set, d1);
         Follow(x, lines, cols, set);
+        FoundFollow(x, was, set, (e, q) => e.Cat == Cat.Wall && (q - was[e].Item2).Len < (q - was[e].Item1).Len ? q + d2(e) : q + d1(e), false);
         Supports(x, lines, cols, set);
     }
 
@@ -436,7 +439,7 @@ public static class PlanEdit
         var c = x.Op.Base ?? PlanCenter(x.Set[0]);
         var set = x.Set.ToHashSet();
         var cols = x.P.Of(Cat.Column).Where(q => q.Role.Length == 0).Select(q => (E: q, Poly: PlanEl.Outline(q), C1: q.P1.XY, C2: q.P2.XY)).ToList();
-        var lines = new List<LineMove>();
+        var lines = new List<LineMove>(); var was = x.Set.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Role.Length == 0).ToDictionary(e => e, e => (e.P1.XY, e.P2.XY));
         foreach (var e in x.Set)
         {
             var a0 = e.P1.XY; var b0 = e.P2.XY;
@@ -444,7 +447,7 @@ public static class PlanEdit
             x.Res.Changed.Add(e.Id);
             if (e.Cat is Cat.Beam or Cat.Wall) lines.Add(new LineMove(e, a0, b0, e.P1.XY, e.P2.XY));
         }
-        if (!x.Op.Alone) Follow(x, lines, cols, set);
+        if (!x.Op.Alone) { Follow(x, lines, cols, set); FoundFollow(x, was, set, (e, q) => Turn(q, c, a), true); }
         Supports(x, lines, cols, set);
     }
 
@@ -508,6 +511,7 @@ public static class PlanEdit
                                                      && Near(PlanEl.Outline(o), q.XY, 60));
                     if (!other) x.Say(b, $"mbetet pa mbështetjen {x.Name(c)}", "", Impact.Bad);
                 }
+        FoundLeft(x, set);
         foreach (var e in x.Set) { p.Elements.Remove(e); x.Res.Changed.Add(e.Id); }
     }
 
@@ -548,7 +552,7 @@ public static class PlanEdit
             double b0 = e.B, h0 = e.H, b1 = op.B > 0 ? op.B : b0, h1 = op.H > 0 ? op.H : h0;
             if (e.Cat is Cat.Slab or Cat.Foundation)
             {
-                e.B = b1; Renumber(e, b0, b1);
+                e.B = b1; if (e.Cat == Cat.Foundation) Thicken(x, e, b0); else Renumber(e, b0, b1);
                 x.Say(e, "trashësia", $"h = {Cm(b0)} → {Cm(b1)} cm");
             }
             else if (e.Cat == Cat.Wall)
@@ -846,13 +850,28 @@ public static class PlanEdit
                     var o = Geo.Clean(q);
                     if (o.Count < 3 || Math.Abs(Geo.Area(o)) < 1e5 || SelfCuts(o)) { x.Res.Error = "konturi i soletës nuk është i vlefshëm"; return; }
                     if (Geo.Area(o) < 0) o.Reverse();
-                    e.Cat = Cat.Slab; e.Outline = o.Select(v => At(v, z0)).ToList(); e.H = 0; e.Type = op.Type ?? $"Soletë {Cm(op.B)}"; e.TopLevel = ""; e.Joist = op.Joist?.Copy();
+                    e.Cat = op.Ground ? Cat.Foundation : Cat.Slab; e.Outline = o.Select(v => At(v, z0)).ToList(); e.H = 0; e.Type = op.Type ?? $"Soletë {Cm(op.B)}"; e.TopLevel = ""; e.Joist = op.Joist?.Copy();
                     break;
             }
             x.P.Elements.Add(e);
             x.Res.Changed.Add(e.Id);
-            if (e.Cat != Cat.Slab) x.Say(e, "element i ri, pa forca nga MIDAS-i", "armimi minimal", Impact.Warn);
+            if (e.Cat is not (Cat.Slab or Cat.Foundation)) x.Say(e, "element i ri, pa forca nga MIDAS-i", "armimi minimal", Impact.Warn);
         }
+    }
+
+    /// <summary>Elemente të gatshme (themele, koka me pilota, trarë lidhës …): hyjnë siç janë; ato që zëvendësojnë hiqen.</summary>
+    static void AddWhole(Ctx x)
+    {
+        if (x.Op.Els is not { Count: > 0 } els) { x.Res.Error = "mungojnë të dhënat e elementit të ri"; return; }
+        foreach (var id in x.Op.Ids) if (x.P.Elements.FirstOrDefault(e => e.Id == id) is { } old) { x.Say(old, "zëvendësohet", ""); x.P.Elements.Remove(old); }
+        foreach (var src in els)
+        {
+            if (x.P.Elements.Any(e => e.Id == src.Id)) continue;
+            var e = Fresh(src, src.Id); e.Mark = src.Mark; e.BaseLevel = src.BaseLevel; e.TopLevel = src.TopLevel; if (e.BaseLevel.Length == 0) e.BaseLevel = x.P.LevelAt(e.Outline.Count > 0 ? e.Outline.Max(q => q.Z) : e.P2.Z, Mid(e))?.Name ?? "";
+            x.P.Elements.Add(e); x.Res.Changed.Add(e.Id);
+        }
+        Rules.PileDesign.Normalize(x.P); Rules.Footings.Normalize(x.P);
+        static P2 Mid(Element e) => e.Outline.Count > 0 ? Geo.BoundsOf(e.Outline.Select(q => q.XY)).Center : (e.P1.XY + e.P2.XY) / 2;
     }
 }
 
@@ -877,5 +896,5 @@ public static class SlabTypes
         SlabKind.Cap => "Kokë pilotash", SlabKind.Footing => "Themel", _ => "Soletë",
     };
 
-    public static string TypeOf(SlabKind k, double h) => $"{All.FirstOrDefault(x => x.Kind == k).Type ?? "Soletë"} {Num.F(h / 10, "0.#")}";
+    public static string TypeOf(SlabKind k, double h) => k == SlabKind.Raft ? $"Radier {Num.F(h / 10, "0.#")}" : $"{All.FirstOrDefault(x => x.Kind == k).Type ?? "Soletë"} {Num.F(h / 10, "0.#")}";
 }
