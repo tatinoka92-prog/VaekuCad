@@ -614,6 +614,16 @@ public static partial class WallSheet
         double wz = pl.Levels.SelectMany(l => l.Zones).Where(z => Math.Min(Math.Abs(z.Min - (fromStart ? ua : ub)), Math.Abs(z.Max - (fromStart ? ua : ub))) < 200).Select(z => (z.Max - z.Min) * k + 4).DefaultIfEmpty(0).Max();
         if (cap is not null) wz = Math.Max(wz, more * k + 8);
         double xText = Math.Min(xCorner + (xCorner <= xJoint ? Math.Max(0, wz - 8) : 0), xJoint) + 8;
+        double xNote = xText;
+        // etiketat (rrathët dhe teksti) në pjesën e lirë të murit: jo mbi brezin e një kolone dhe jo mbi fugën
+        double wText = 10 + TextMetrics.Width($"Ø{pl.DvIn}/{Num.Cm5(pl.Sv)} brenda + Ø{pl.DvOut}/{Num.Cm5(pl.Sv)} nga dheu", 1.8);
+        var bands = s.Storeys.SelectMany(st => st.Columns).Select(c => (A: Math.Min(X(c.U0), X(c.U1)), B: Math.Max(X(c.U0), X(c.U1)))).ToList();
+        if (bands.Count > 0)
+        {
+            if (xJoint > xa + 1 && xJoint < xb - 1) bands.Add((xJoint - 2.5, xJoint + 1));
+            bool Free(double x) => x >= xa && x + wText <= xb && bands.All(b => b.B < x - 0.5 || b.A > x + wText + 0.5);
+            if (!Free(xText)) xText = bands.Select(b => b.B + 2).Where(Free).OrderBy(x => Math.Abs(x - xText)).FirstOrDefault(xText);
+        }
         // themeli
         var fr = new[] { new P2(xa - 6, Y(s.FoundBot)), new P2(xb + 6, Y(s.FoundBot)), new P2(xb + 6, Y(s.FoundTop)), new P2(xa - 6, Y(s.FoundTop)) };
         d.Add(new Hatch(fr, Layers.ConcreteFill));
@@ -727,7 +737,7 @@ public static partial class WallSheet
         // kicker dhe fugat
         double yk = Y(s.Base.Z0 + pl.Kicker);
         d.L(new P2(xa, yk), new P2(xb, yk), Layers.Thin);
-        d.T(new P2(xCorner <= xJoint ? Math.Max(xa + 1, xText - 7) : xa + 1, yk + 0.8), 1.6, pl.Kicker > 0 ? $"fugë betonimi mbi kicker {Num.Cm(pl.Kicker)} cm + shirit ujëndalës" : "fugë betonimi + shirit ujëndalës", Layers.Text);
+        d.T(new P2(xCorner <= xJoint ? Math.Max(xa + 1, xNote - 7) : xa + 1, yk + 0.8), 1.6, pl.Kicker > 0 ? $"fugë betonimi mbi kicker {Num.Cm(pl.Kicker)} cm + shirit ujëndalës" : "fugë betonimi + shirit ujëndalës", Layers.Text);
         if (L0.Lw > r.WallJointSpacing)
         {
             double xj = xJoint;
