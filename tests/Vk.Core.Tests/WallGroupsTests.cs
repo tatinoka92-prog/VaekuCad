@@ -77,6 +77,16 @@ public class WallGroupsTests
     }
 
     [Fact]
+    public void The_change_says_what_was_grouped()
+    {
+        // muret e kafazit pa emër në model: lista e ndryshimeve nuk shkruan "Muri, Muri, Muri"
+        var ed = Ed(Demo.Walls(wings: true), "KATI 1"); var core = ed.WallsNow.Stacks.Where(s => s.Mark.StartsWith("KAFAZI")).ToList(); Assert.Equal(6, core.Count);
+        ed.Select(ed.Here(core).Select(e => e.Id).ToList()); Assert.True(ed.GroupWalls(), ed.Message); Assert.Equal("KAFAZI: 6 mure armohen bashkë", ed.S.File.Ops[^1].Text);
+        ed.S.Undo(); ed.Select(ed.Here(core.Take(2)).Select(e => e.Id).ToList()); if (ed.PickedWalls()!.Can) { Assert.True(ed.GroupWalls(), ed.Message); Assert.DoesNotContain("Muri,", ed.S.File.Ops[^1].Text); Assert.Contains("MURI", ed.S.File.Ops[^1].Text); }
+        output.WriteLine(ed.S.File.Ops[^1].Text);
+    }
+
+    [Fact]
     public void Section_labels_do_not_cross_each_other()
     {
         // kafazi me dy mure të lidhura: vijat e etiketave nuk presin shkrimin e një etikete tjetër dhe shkrimet nuk bien mbi njëri-tjetrin

@@ -25,7 +25,8 @@ public sealed partial class PlanEditor
     public WallAssembly? AssemblyOf(PlanEl e) => e.Cat == Cat.Wall && WallGroups.StackOf(WallsNow, e.Id) is { } s ? WallsNow.Assemblies.FirstOrDefault(a => a.Id == s.Assembly) : null;
 
     static IEnumerable<string> IdsOf(IEnumerable<WallStack> l) => l.SelectMany(s => s.Storeys).SelectMany(t => t.Els).Select(e => e.Id).Distinct();
-    string NameOf(WallStack s) => S.Name(s.Storeys.SelectMany(t => t.Els).FirstOrDefault(e => Lv.Get(e.Id) is not null) ?? s.Base.El);
+    // muri pa emër në model quhet si në fletën e armimit, jo vetëm "Muri"
+    string NameOf(WallStack s) { var e = s.Storeys.SelectMany(t => t.Els).FirstOrDefault(e => Lv.Get(e.Id) is not null) ?? s.Base.El; var n = S.Name(e); return e.Mark.Length == 0 && n == PlanEdit.DefaultName(e) ? s.Mark : n; }
     string NamesOf(IReadOnlyCollection<WallStack> l) => string.Join(", ", l.Take(6).Select(NameOf)) + (l.Count > 6 ? $" dhe {l.Count - 6} të tjera" : "");
 
     /// <summary>Çfarë bën grupimi me zgjedhjen e tanishme; null kur nuk ka asnjë mur të zgjedhur.</summary>
@@ -45,7 +46,7 @@ public sealed partial class PlanEditor
     public bool GroupWalls()
     {
         if (PickedWalls() is not { } w) { Message = "Zgjidh muret që do të armohen bashkë"; Changed?.Invoke(); return false; } if (!w.Can) { Message = w.Why; Changed?.Invoke(); return false; }
-        string name = w.Into?.Name ?? WallGroups.NameFor(S.Live, WallsNow, w.Stacks); bool ok = GroupDo(IdsOf(w.Stacks).ToList(), new() { Name = name }, w.Into is null ? $"{name}: {NamesOf(w.Stacks)} armohen bashkë" : $"{name}: + {NamesOf(w.Stacks.Where(s => !IdsOf(new[] { s }).Any(w.Into.Walls.Contains)).ToList())}");
+        string name = w.Into?.Name ?? WallGroups.NameFor(S.Live, WallsNow, w.Stacks); bool ok = GroupDo(IdsOf(w.Stacks).ToList(), new() { Name = name }, w.Into is null ? $"{name}: {(w.Stacks.Count > 4 ? $"{w.Stacks.Count} mure" : NamesOf(w.Stacks))} armohen bashkë" : $"{name}: + {NamesOf(w.Stacks.Where(s => !IdsOf(new[] { s }).Any(w.Into.Walls.Contains)).ToList())}");
         if (ok) { int n = S.Live.WallGroups?.FirstOrDefault(g => g.Name == name) is { } made ? StacksOf(made).Count : w.Stacks.Count; Message = $"{name}: {n} mure armohen bashkë"; Changed?.Invoke(); } return ok;
     }
 
