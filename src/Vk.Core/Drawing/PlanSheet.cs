@@ -167,6 +167,8 @@ public static partial class PlanSheet
         public List<BeamEl> Beams { get; } = new();
         public List<SlabEl> Slabs { get; } = new();
         public List<StairEl> Stairs { get; } = new();
+        /// <summary>Shtrirja e rrjetës së akseve kur objekti po vizatohet nga fillimi: akset dhe kuotat dalin të plota edhe pa asnjë element; bosh te fletët.</summary>
+        public List<P2> Site { get; set; } = new();
         /// <summary>Pilotat nën themel (vetëm te plani më i ulët): qendra, D dhe marka PLn.</summary>
         public List<PileEl> Piles { get; } = new();
         /// <summary>Trarët e pushimit që nuk janë në model (supozohen nga armimi i shkallës): konturi në plan.</summary>
@@ -233,7 +235,7 @@ public static partial class PlanSheet
         var poolOf = p.Elements.Where(e => Rules.PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0)
             .SelectMany(sl => Rules.PoolDesign.WallsOf(p, sl).Select(w => (W: w.Id, S: sl.Id))).GroupBy(x => x.W).ToDictionary(g => g.Key, g => g.First().S);
         var lines = Beams.Lines(p);
-        Beams.Group(lines);
+        Beams.Group(lines); Beams.NameBare(lines);
 
         // muret poshtë një kolone që fillon në kat: kolona qëndron mbi mur, jo mbi soletë
         var under = p.Of(Cat.Wall).Where(e => e.H > 500).Select(e => (E: e, P: Edit.PlanEl.Outline(e))).ToList();
@@ -2047,6 +2049,7 @@ public static partial class PlanSheet
         foreach (var s in fl.Slabs) foreach (var q in s.Outer) ext.Add(q);
         foreach (var c in fl.Cuts) foreach (var q in c.Poly) ext.Add(q);
         foreach (var b in fl.Beams) foreach (var q in b.Poly) ext.Add(q);
+        foreach (var q in fl.Site) ext.Add(q);
         return ext;
     }
 

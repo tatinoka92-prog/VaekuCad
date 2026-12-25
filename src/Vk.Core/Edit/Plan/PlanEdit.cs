@@ -53,6 +53,17 @@ public static class PlanEdit
         var x = new Ctx(p, op, name ?? DefaultName);
         if (op.Kind is PlanKinds.Towers or PlanKinds.TowerCopy or PlanKinds.TowerEdit or PlanKinds.TowerDelete) { PlanTowers.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Levels) { PlanLevels.Apply(p, op.Levels ?? new(), x.Res); return x.Res; }
+        if (op.Kind == PlanKinds.Materials)
+        {
+            // kopje: Info është i përbashkët me burimin
+            var now = p.Info.Copy(); now.ModelConcrete = now.ModelSteel = null; if (op.Concrete is { Length: > 0 } cc) now.Concrete = cc; if (op.Steel is { Length: > 0 } ss) now.Steel = ss;
+            if (now.Concrete != p.Info.Concrete) x.Res.Effects.Add(new PlanEffect("", "Betoni", $"{p.Info.Concrete} → {now.Concrete}", "")); if (now.Steel != p.Info.Steel) x.Res.Effects.Add(new PlanEffect("", "Hekuri", $"{p.Info.Steel} → {now.Steel}", "")); p.Info = now; return x.Res;
+        }
+        if (op.Kind == PlanKinds.Grids)
+        {
+            var w0 = p.Of(Cat.Wall).Where(w => w.Openings.Count > 0).ToDictionary(w => w, w => (w.P1.XY, w.P2.XY));
+            PlanGrids.Apply(p, op, x.Res, x.Name); if (x.Res.Ok) PlanOpenings.Keep(p, w0, x.Res, x.Name); return x.Res;
+        }
         bool add = op.Kind is PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab or PlanKinds.AddStair;
         if (!add)
         {

@@ -126,8 +126,20 @@ public static class PlanAxes
     static readonly Func<Family, IEnumerable<(List<(Grid G, double At)> Axes, P2 M, P2 N, List<(Grid G, double At)> Cross)>> Dirs =
         f => new[] { (f.Across, f.U, f.V, f.Along), (f.Along, f.V, f.U, f.Across) };
 
+    /// <summary>Shtrirja e rrjetës: kontura që përfshin kryqëzimet e akseve (pa kryqëzime: skajet e tyre).</summary>
+    public static List<P2> Site(IReadOnlyList<Grid> grids)
+    {
+        var pts = new List<P2>(); var seg = grids.Select(g => g.C is null ? new List<P2> { g.A, g.B } : PlanSheet.ArcPts(g, 32)).ToList();
+        for (int i = 0; i < seg.Count; i++)
+            for (int j = i + 1; j < seg.Count; j++)
+                for (int a = 1; a < seg[i].Count; a++)
+                    for (int b = 1; b < seg[j].Count; b++) if (Geo.Intersect(seg[i][a - 1], seg[i][a], seg[j][b - 1], seg[j][b], out var x)) pts.Add(x);
+        if (pts.Count < 3) pts.AddRange(seg.SelectMany(s => s));
+        return Rules.Dig.Hull(pts);
+    }
+
     static List<List<P2>> Contours(IEnumerable<PlanSheet.Floor> fls) =>
-        fls.SelectMany(f => f.Slabs.Select(s => s.Outer).Concat(f.Beams.Select(b => b.Poly)).Concat(f.Cuts.Select(c => c.Poly)).Concat(f.Stairs.Select(t => t.Poly))).Where(q => q.Count >= 3).ToList();
+        fls.SelectMany(f => f.Slabs.Select(s => s.Outer).Concat(f.Beams.Select(b => b.Poly)).Concat(f.Cuts.Select(c => c.Poly)).Concat(f.Stairs.Select(t => t.Poly)).Append(f.Site)).Where(q => q.Count >= 3).ToList();
 
     /// <summary>Vendosja e akseve dhe zinxhirëve për katet <paramref name="fls"/> në shkallën <paramref name="sc"/>; null = mjafton mënyra e zakonshme.</summary>
     /// <param name="compact">Fletët e armimit: një zinxhir për çdo drejtim (lart / majtas kur mundet).</param>
@@ -157,6 +169,7 @@ public static class PlanAxes
                     double lo = nodes.Count > 0 ? nodes[0] : h0, hi = nodes.Count > 0 ? nodes[^1] : h1;
                     foreach (var e in on.OrderBy(e => e.N0)) if (e.N0 < hi + 10000) hi = Math.Max(hi, e.N1);
                     foreach (var e in on.OrderByDescending(e => e.N1)) if (e.N1 > lo - 10000) lo = Math.Min(lo, e.N0);
+                    if (fls.Any(x => x.Site.Count > 0)) { lo = Math.Min(lo, h0); hi = Math.Max(hi, h1); }
                     double fl = lo, fh = hi; var o = m * at + n * ((lo + hi) / 2);
                     foreach (var q in polys)
                         foreach (var x in PlanSheet.RayAll(q, o, n).Concat(PlanSheet.RayAll(q, o, n * -1))) { fl = Math.Min(fl, x.Dot(n)); fh = Math.Max(fh, x.Dot(n)); }
@@ -254,6 +267,7 @@ public static class PlanAxes
     /// <summary>A ka aksi punë në këtë kat: një kolonë, mur a tra i rrjetës së vet mbi të, ose soletë nën të (≥ 1 m).</summary>
     static bool On(Family f, P2 a, P2 b, PlanSheet.Floor fl)
     {
+        if (fl.Site.Count > 0) return true;
         var m = (b - a).Unit; var n = m.Perp; double at = a.Dot(n), a0 = a.Dot(m) - 1000, a1 = b.Dot(m) + 1000;
         bool Touch(List<P2> q) => q.Min(x => x.Dot(n)) - 150 <= at && q.Max(x => x.Dot(n)) + 150 >= at && q.Max(x => x.Dot(m)) > a0 && q.Min(x => x.Dot(m)) < a1;
         return fl.Cuts.Any(c => f.Fits(c.Poly) && Touch(c.Poly)) || fl.Beams.Any(x => f.Fits(x.U) && Touch(x.Poly))

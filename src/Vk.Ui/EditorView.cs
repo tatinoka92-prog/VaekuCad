@@ -196,8 +196,8 @@ public sealed class EditorView : UserControl
         {
             _title.Text = v.Title;
             _sub.Text = string.Join("  ·  ", new[] { v.Where, v.Section }.Where(x => x.Length > 0));
-            _verdictText.Text = v.Verdict + (v.Checks.Count > 0 ? $"   {v.Checks.Count(c => c.Ok)}/{v.Checks.Count}" : "");
-            _verdict.Background = new SolidColorBrush(v.Checks.Count == 0 ? Colors.Gray : v.Pass ? Color.FromRgb(30, 140, 60) : Color.FromRgb(190, 30, 30));
+            _verdictText.Text = v.Verdict + (v.Checks.Count > 0 ? $"   {v.Checks.Count(c => c.Ok)}/{v.Checks.Count}" + (v.NoForces ? "  ·  " + EditView.NoForcesText : "") : "");
+            _verdict.Background = new SolidColorBrush(v.Checks.Count == 0 ? Colors.Gray : v.Pass ? v.NoForces ? Ui.Orange : Color.FromRgb(30, 140, 60) : Color.FromRgb(190, 30, 30));
             string sig = string.Join("|", v.Fields.Select(f => $"{f.Key}:{f.Kind}:{string.Join(",", f.Options)}"));
             if (keepEditors && sig == _sig && _readers.Count > 0)
             {

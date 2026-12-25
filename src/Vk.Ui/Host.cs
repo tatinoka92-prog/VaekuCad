@@ -36,6 +36,11 @@ public static class Host
     /// <summary>Tastet e menusë "Skedari" nga çdo dritare: "hap", "ruaj", "ruaj si".</summary>
     public static Action<string, Window>? FileKey { get; set; }
 
+    /// <summary>
+    /// Kartat "Nisja e projektit" te hapi 1: "bosh", "revit" ose "vaeku" (si një objekt i mëparshëm). Null = ky program nuk krijon projekte (pluginu).
+    /// </summary>
+    public static Action<string>? NewProject { get; set; }
+
     /// <summary>Windows-i po mbyllet: asnjë dritare nuk pyet, sepse puna është ruajtur për rikuperim.</summary>
     public static bool Ending { get; set; }
 

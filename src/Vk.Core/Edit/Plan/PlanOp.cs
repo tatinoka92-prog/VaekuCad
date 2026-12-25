@@ -11,7 +11,7 @@ public static class PlanKinds
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
         Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia", Split = "ndaj",
         Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje", AddStair = "+shkallë", Stair = "shkalla",
-        Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
+        Grids = "akset", Materials = "materialet", Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
 }
 
 /// <summary>Ndryshimet e konturës së soletës: brinja bëhet hark ose drejtohet, harku në kulm, kulm i ri, kulmi hiqet.</summary>
@@ -47,7 +47,7 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double H { get; set; }
     /// <summary>Zmadhimi i seksionit: pika e kapjes që nuk lëviz (0…8, 4 = qendra; shih <see cref="PlanEl.Grips"/>).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Anchor { get; set; }
-    /// <summary>Trarët pingul me lëvizjen e kolonës: e ndjekin kolonën (true) ose mbeten në aks me jashtëqendërsi (false).</summary>
+    /// <summary>Trarët pingul me lëvizjen e kolonës: e ndjekin kolonën (true) ose mbeten në aks me jashtëqendërsi (false); te akset: elementet ndjekin aksin.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Follow { get; set; }
     /// <summary>False: lëviz vetëm elementi, asgjë nuk e ndjek (soletat, trarët mbi të).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Alone { get; set; }
@@ -63,6 +63,11 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<P2>? Shape { get; set; }
     /// <summary>Ndryshimi "katet": çfarë ndryshon te çdo kat.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<LevelEdit>? Levels { get; set; }
+    /// <summary>Ndryshimi "akset": akset e reja, të zhvendosura, të riemërtuara ose të hequra; <see cref="Follow"/> = elementet i ndjekin.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<GridEdit>? Grids { get; set; }
+    /// <summary>Ndryshimi "materialet": betoni dhe hekuri i projektit; null = nuk ndryshon.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Concrete { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Steel { get; set; }
     /// <summary>Ndryshimet e kullave (zonat, kopja, emri, fshirja).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TowerSpec? Tower { get; set; }
     /// <summary>"kopjo në kate": çelësat e kateve (<see cref="Vk.Core.Level.Id"/>); <see cref="New"/> ka një id për çdo element dhe kat (elementi i parë në të gjitha katet, pastaj i dyti).</summary>

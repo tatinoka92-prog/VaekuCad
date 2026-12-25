@@ -156,7 +156,7 @@ public sealed class ComponentWindow : Window
     PanelDraft? _pendingDraft;
     /// <summary>Ndryshimet e panelit që nuk janë ruajtur ende, për ruajtjen automatike; null = asnjë.</summary>
     public static PanelDraft? Draft() =>
-        _one is { _closed: false, _dirty: true, _session: { } s } w ? new PanelDraft(w._kind, s.Ref, w._view?.Title ?? w._item?.Mark ?? "", w.CurrentValues()) : null;
+        _one is { _closed: false, _dirty: true, _session: { } s } w ? new PanelDraft(w._kind, s.Ref, w._view?.Title ?? w._item?.Mark ?? "", w.CurrentValues()) : _one is { _closed: false } o ? o._pendingDraft : null;
 
     /// <summary>Ruan panelin e hapur, kur ka ndryshime, dhe vazhdon.</summary>
     internal static void SaveAll(Action then)
@@ -1207,7 +1207,7 @@ public sealed class ComponentWindow : Window
                                : $"Fletët {(_item is null ? K.Codes : _item.SheetType)}" + (fmt.Length > 0 ? $" ({fmt})" : "");
         // shiriti poshtë: burimi dhe Design
         string src = Session.MidasRaw is { } m ? "MIDAS (" + Safe(() => MidasSource.Stamp(m)) + ")" : "";
-        string rv = Session.RevitJson is { } rj ? $"Revit ({Path.GetFileName(rj)})" : "";
+        string rv = NewProject.Is(Session.Source) ? "i vizatuar te programi" : Session.RevitJson is { } rj ? $"Revit ({Path.GetFileName(rj)})" : "";
         var info = Session.Project?.Info;
         string mat = info is null ? "" : $"{info.Concrete}, {info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
         _source.Text = "Burimi: " + string.Join(" · ", new[] { src.Replace(" ()", ""), rv, mat }.Where(x => x.Length > 0).DefaultIfEmpty("demo"));

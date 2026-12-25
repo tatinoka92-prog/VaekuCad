@@ -48,7 +48,7 @@ sealed partial class MainWindow : Window
     public MainWindow()
     {
         Title = Program.Name;
-        Host.SaveDoc = ProjectDoc.SaveQuiet; Host.FileMenu = FileMenu; Host.FileKey = FileKey;
+        Host.SaveDoc = () => { var why = ProjectDoc.SaveQuiet(); Drafts(); return why; }; Host.FileMenu = FileMenu; Host.FileKey = FileKey;
         // ikona e dritares = ikona e programit (vaeku.ico)
         Ui.Theme(this);
         System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");
@@ -193,7 +193,11 @@ sealed partial class MainWindow : Window
 
     void Sources()
     {
-        _sources.Children.Add(Ui.T("HAP PROJEKTIN", 11, true, Ui.Sub, new Thickness(4, 0, 0, 8)));
+        _sources.Children.Add(Ui.T("NISJA E PROJEKTIT", 11, true, Ui.Sub, new Thickness(4, 0, 0, 8)));
+        var fresh = Wide(Icons.Plan, "Projekt i ri bosh", "Akset dhe katet, pastaj vizato strukturën nga fillimi", () => FromNothing());
+        System.Windows.Automation.AutomationProperties.SetAutomationId(fresh, "projektIRi"); _sources.Children.Add(fresh);
+        _sources.Children.Add(Wide(Icons.Plan, "Si një objekt i mëparshëm…", "Akset, katet dhe rregullat nga një .vaeku", FromAnother));
+        _sources.Children.Add(Ui.T("NGA NJË MODEL QË EKZISTON", 11, true, Ui.Sub, new Thickness(4, 8, 0, 8)));
         _sources.Children.Add(Wide(Icons.Midas, "Merr nga MIDAS-i i hapur", "Nyjet, elementet, seksionet dhe forcat me API", FromMidas));
         _sources.Children.Add(Wide(Icons.Import, "Merr nga Revit-i i hapur", "Modeli dhe armimi me MCP, si te Claude", FromRevitOrLinks));
         _sources.Children.Add(Wide(Icons.Import, "Revit…", "Skedari vk_cad.json", OpenRevit));
@@ -262,7 +266,7 @@ sealed partial class MainWindow : Window
         Shell.SetLights(_lights, new Shell.Light[]
         {
             new(cl.On, cl.Text, cl.Tip, true), new(cad.On, cad.Text, cad.Tip, true),
-            new(Session.MidasRaw is not null, "MIDAS", Session.MidasTip), new(Session.RevitJson is not null, "Revit", Session.RevitTip),
+            new(Session.MidasRaw is not null, "MIDAS", Session.MidasTip), new(Session.FromRevit, "Revit", Session.RevitTip),
         });
     }
 
@@ -278,11 +282,11 @@ sealed partial class MainWindow : Window
         if (p is null)
         {
             _title.Text = "Hap një projekt për të filluar";
-            _sub.Text = "Majtas: merr modelin nga MIDAS-i i hapur, hap vk_cad.json nga Revit, ose provo një projekt demo. Projekti i ruajtur (.vaeku) hapet me Skedari → Hap, ose tërhiqe këtu.";
+            _sub.Text = "Majtas: nis një projekt bosh dhe vizatoje vetë, merr modelin nga MIDAS-i ose Revit-i, ose provo një projekt demo. Projekti i ruajtur (.vaeku) hapet me Skedari → Hap, ose tërhiqe këtu.";
             ShowRecents();
             return;
         }
-        _title.Text = p.Info.Object is { Length: > 0 } o ? o.Replace('\n', ' ') : p.Info.Name is { Length: > 0 } n ? n : "Projekt pa emër";
+        _title.Text = ProjectDoc.Heading;
         _sub.Text = string.Join("  ·  ", new[]
         {
             p.Info.Location, $"{p.Levels.Count} nivele", $"{p.Elements.Count} elemente", $"{p.Info.Concrete}, {p.Info.Steel}",
@@ -292,7 +296,7 @@ sealed partial class MainWindow : Window
         var counts = ComponentKinds.Counts(p, Session.Rules, Session.Checks);
         if (SheetKinds.Plans.Has(p)) _cards.Children.Add(Card(SheetKinds.Plans.Name, SheetKinds.Plans.Codes, SheetKinds.Plans.Icon, Components.Plan, new[] { SheetKinds.Plans }, false, null));
         foreach (var k in ComponentKinds.All)
-            if (k.Has(p)) _cards.Children.Add(Card(k.Title, k.Codes, k.Icon, k.Key, k.Sheets, k.Shared, counts.GetValueOrDefault(k.Key)));
+            if (k.Has(p)) _cards.Children.Add(Card(k.Title, k.Codes, k.Icon, k.Key, k.Sheets, k.Shared, counts.GetValueOrDefault(k.Key), Unloaded(p, k)));
     }
 
     void ShowNotes(IReadOnlyList<string> all)
@@ -316,7 +320,7 @@ sealed partial class MainWindow : Window
     }
 
     /// <param name="shared">Fletët ndahen me një dritare tjetër (K-M: muret, kafazi, bazamenti): eksporti merr vetëm të këtij lloji.</param>
-    UIElement Card(string name, string codes, string icon, string comp, SheetKind[] kinds, bool shared, (int Ok, int Fail, int None)? n)
+    UIElement Card(string name, string codes, string icon, string comp, SheetKind[] kinds, bool shared, (int Ok, int Fail, int None)? n, bool unloaded = false)
     {
         var body = new DockPanel { Width = 268, Height = 132 };
         var head = new StackPanel { Orientation = Orientation.Horizontal };
@@ -340,13 +344,19 @@ sealed partial class MainWindow : Window
         DockPanel.SetDock(btns, Dock.Bottom);
         body.Children.Add(btns);
 
-        body.Children.Add(CheckLine(n));
+        var st = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; st.Children.Add(CheckLine(n));
+        if (unloaded) { var u = Ui.T("armim minimal, pa forca nga analiza", 11.5, false, Ui.Orange, new Thickness(0, 4, 0, 0)); u.ToolTip = "Modeli nuk ka ende rezultate nga MIDAS: hekuri është minimumi i EC2/EC8 dhe i rregullave të tua."; st.Children.Add(u); }
+        body.Children.Add(st);
         return new Border
         {
             Child = body, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
             Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(10, 0, 4, 14),
         };
     }
+
+    /// <summary>Kolonat, trarët ose muret pa asnjë forcë nga analiza: "kalojnë" do të thotë vetëm armimi minimal.</summary>
+    static bool Unloaded(Vk.Core.VkProject p, ComponentKind k) => k.Cats.Length > 0 && k.Cats.All(c => c is Vk.Core.Cat.Column or Vk.Core.Cat.Beam or Vk.Core.Cat.Wall)
+        && p.Elements.Where(e => k.Cats.Contains(e.Cat)).All(e => e.Req is null);
 
     /// <summary>"● 96 kalojnë ● 3 nuk kalojnë ● 1 pa armim", nga kontrolli i projektit.</summary>
     static UIElement CheckLine((int Ok, int Fail, int None)? c0)
@@ -437,6 +447,24 @@ sealed partial class MainWindow : Window
         if (File.Exists(Path.Combine(d.FolderName, "NODE.json"))) return d.FolderName;
         Say($"Te {d.FolderName} nuk ka NODE.json: zgjidh dosjen raw të MIDAS-it.");
         return null;
+    }
+
+    /// <summary>Projekt i ri nga fillimi: hapet menjëherë te hapi 1, ku shkruhen hapësirat e akseve dhe katet.</summary>
+    public void FromNothing(string? like = null) => LeaveThen(async () => await NewCore(like));
+
+    void FromAnother()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Si një objekt i mëparshëm: akset, katet dhe rregullat e tij", InitialDirectory = Folder(), Filter = "Projekt i Vaeku Studio (*.vaeku)|*.vaeku" };
+        if (d.ShowDialog(this) == true) FromNothing(d.FileName);
+    }
+
+    /// <summary>Kartat "Nisja e projektit" te hapi 1 i planit.</summary>
+    public void StartFrom(string what) { if (_busy) Note("Programi është duke punuar: provo sërish pas pak."); else if (what == "revit") OpenRevit(); else if (what == "vaeku") FromAnother(); else FromNothing(); }
+
+    internal async Task<bool> NewCore(string? like = null, bool open = true)
+    {
+        bool ok = await Run("PROJEKT I RI", "duke krijuar projektin…", () => Task.Run(() => { ProjectDoc.New(like); return like is null ? "Projekt i ri bosh: shkruaj hapësirat e akseve dhe katet." : $"Projekt i ri me akset, katet dhe rregullat nga {Path.GetFileName(like)}."; }));
+        ShowProject(); Lights(); if (ok && open) PlanWindow.ShowAxes(); return ok;
     }
 
     void OpenRevit() { if (PickRevit() is { } r) Open(r, null); }

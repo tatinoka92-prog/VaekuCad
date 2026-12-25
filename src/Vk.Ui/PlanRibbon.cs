@@ -63,7 +63,7 @@ public sealed partial class PlanWindow
     string Rib() => _cv.NotesMode ? "shenim" : _ed.Tool switch
     {
         PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere",
-        PlanTool.Stair => "shkalle", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
+        PlanTool.Axis => "aks", PlanTool.Stair => "shkalle", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
         PlanTool.Line => _ed.Into switch { LineTo.Column => "kolone", LineTo.Beam => "tra", LineTo.Wall => _core ? "kafaz" : "mur", LineTo.Basement => "bazament", LineTo.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", LineTo.Hole => "hapje", _ => "vija" },
         _ => _ed.OneDig is not null ? "gropa" : "",
     };
@@ -97,6 +97,7 @@ public sealed partial class PlanWindow
         bool Is(string k) => Rib() == k; bool ToolIs(PlanTool t) => !_cv.NotesMode && _ed.Tool == t; Func<bool> never = () => false;
 
         var grid = Group("Rrjeta");
+        Big(grid, "aks", "Aks", "+ Aks", "Hapësirat e akseve, aks i ri me dy pika, rrjetë e kthyer ose me hark; katet dhe materialet", () => Is("aks"), () => Tool(PlanTool.Axis), "aks");
         Big(grid, "kat", "Katet", "Katet…", "Numri i kateve, lartësitë dhe emrat; kat i ri, nëntokë, fshirja", never, () => { if (LevelsWindow.Ask(this, _ed)) _cv.Focus(); }, "katet");
         Big(grid, "kulla", "Kullat", "Kullat…", "Disa objekte mbi të njëjtën nëntokë: tip ose variant, vendi, emri dhe katet e secilit", never, () => { TowersWindow.Ask(this, _ed); _cv.Focus(); }, "kullat");
 
@@ -160,7 +161,8 @@ public sealed partial class PlanWindow
             b.Background = on ? Ui.B(Ui.RedSoft) : big ? Brushes.Transparent : Brushes.White; b.BorderBrush = Ui.B(on ? Ui.Red : big ? Colors.Transparent : Color.FromRgb(220, 220, 220));
             if (t is not null) { t.Foreground = Ui.B(on ? Ui.Red : Color.FromRgb(51, 51, 51)); t.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; }
         }
-        StepsRow(); ModeBar(); FillGallery();
+        if (_ed.Tool != PlanTool.Axis && _ed.GridPreview is not null) { _ed.GridPreview = null; _newGrid = null; _gridKind = ""; }
+        StepsRow(); ModeBar(); FillGallery(); StripRow(); if (_axisView != (_ed.Tool == PlanTool.Axis)) Redraw(_cv.Whole);
     }
 
     /// <summary>Ikonat që zgjedhin vijën si mjet: ç'bëhet, si vizatohet, dhe a nis me hark.</summary>
@@ -177,7 +179,7 @@ public sealed partial class PlanWindow
 
     void StepsRow()
     {
-        _steps.Children.Clear(); int now = _check ? 4 : _ed.LinksOn ? 3 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
+        _steps.Children.Clear(); int now = _check ? 4 : _ed.LinksOn ? 3 : _ed.Tool == PlanTool.Axis ? 1 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
         void Step(int n, string text, string tip, Action? go)
         {
             bool done = n < now, on = n == now; var c = done ? Ui.Green : on ? Ui.Red : Color.FromRgb(119, 119, 119);
@@ -189,8 +191,8 @@ public sealed partial class PlanWindow
             if (n > 1) _steps.Children.Add(new Border { Width = 26, Height = 1.5, Background = Ui.B(Color.FromRgb(204, 204, 204)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) });
             _steps.Children.Add(b);
         }
-        Step(1, "Katet", "Numri i kateve, lartësitë dhe emrat", () => { if (LevelsWindow.Ask(this, _ed)) _cv.Focus(); });
-        Step(2, "Vizato", "Elementet e strukturës në plan", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); StepsRow(); });
+        Step(1, "Akset dhe katet", "Hapësirat e akseve, katet, kati tip dhe materialet", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); Tool(PlanTool.Axis); });
+        Step(2, "Vizato", "Elementet e strukturës në plan", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); if (_ed.Tool == PlanTool.Axis) Tool(PlanTool.Column); StepsRow(); });
         Step(3, "Lidhjet analitike", "Aksi analitik, lidhjet e ngurta dhe nyjet si shkojnë në analizë", () => { if (_check) CheckMode(false); if (_seg != "Plani") Segment("Plani"); ShowLinks(true); StepsRow(); });
         Step(4, "Kontrolli", "Elementet që kalojnë dhe ato që nuk kalojnë", () => { CheckMode(true); StepsRow(); });
         Step(5, "Armimi dhe fletët", "Dritaret e armimit: kolonat, trarët, muret, soletat …", next is null ? null : () => Shell.Open(next));
@@ -251,7 +253,7 @@ public sealed partial class PlanWindow
 
     void FillGallery()
     {
-        var kind = _cv.NotesMode ? "" : Rib(); var title = ""; var all = new List<Model>(); (string Icon, string Title, string Sub, bool On, Action Go, string Id)? key = null; var sizes = new List<(string Text, bool On, Action Go)>(); string sizesTitle = "SEKSIONET E MIA";
+        var kind = _cv.NotesMode ? "" : Rib(); var title = ""; var all = new List<Model>(); (string Icon, string Title, string Sub, bool On, Action Go, string Id)? key = null; var sizes = new List<(string Text, bool On, Action Go)>(); string sizesTitle = "SEKSIONET E MIA"; var starts = new List<(string Title, string Sub, bool On, Action Go, string Id)>();
         bool line = _ed.Tool == PlanTool.Line; bool L(LineForm f, bool? arc = null) => line && _ed.LineForm == f && (arc is null || _ed.ArcNext == arc);
         void Set(Action f) { f(); if (_ed.Tool == PlanTool.Column || _ed.Busy) _ed.Move(_ed.Cursor, 0.001); }
         void Add(string icon, string name, string? id, bool on, Action go, string tip = "") => all.Add(new(icon, name, id, on, go, tip));
@@ -259,6 +261,13 @@ public sealed partial class PlanWindow
         double flat = FlatDepth();
         switch (kind)
         {
+            case "aks" when Host.NewProject is { } make:
+            {
+                title = "NISJA E PROJEKTIT"; bool blank = NewProject.Is(_s.Source), like = NewProject.From(_s.Source).Length > 0;
+                starts.Add(("Bosh", "Shkruaj hapësirat e akseve dhe lartësitë e kateve.", blank && !like, () => { if (blank && _s.Live.Elements.Count == 0 && !_s.Dirty && !like) Say("Projekti është bosh: shkruaj hapësirat te paneli djathtas, ose tërhiq akset."); else make("bosh"); }, "nisjaBosh"));
+                starts.Add(("Nga Revit", "Merr strukturën që ekziston dhe vazhdo mbi të.", Session.RevitJson is not null && !blank, () => make("revit"), "nisjaRevit"));
+                starts.Add(("Si një objekt i mëparshëm", like ? $"Akset, katet dhe rregullat nga {NewProject.From(_s.Source)}." : "Merr rregullat, akset dhe katet nga një .vaeku.", like, () => make("vaeku"), "nisjaVaeku")); break;
+            }
             case "kolone":
                 title = "MODELET E KOLONAVE";
                 foreach (var (f, n) in ColShapes.All) Add("g-kol-" + f, f is ColForm.L or ColForm.T or ColForm.U or ColForm.Plus ? "Në " + n : f == ColForm.Rect ? "Katrore" : Cap(n), "kolona" + f, !line && _ed.ColForm == f, () => { if (line) Tool(PlanTool.Column); Set(() => _ed.ColForm = f); });
@@ -336,12 +345,18 @@ public sealed partial class PlanWindow
             case "mat":
                 title = "ÇFARË MATET"; Add("g-mat-gjat", "Gjatësia", "matGjatesi", _ed.Tool == PlanTool.Measure, () => Tool(PlanTool.Measure)); Add("g-mat-sip", "Sipërfaqja", "matSiperfaqe", _ed.Tool == PlanTool.Area, () => Tool(PlanTool.Area)); break;
         }
-        string seen = $"{kind}|{key?.Title}{key?.Sub}{key?.On}|{string.Join(";", all.Select(m => $"{m.Name}{m.On}{m.Tip}{m.Fits}"))}|{string.Join(";", sizes.Select(x => x.Text + x.On))}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}|{_level.Name}|{_ed.GetHashCode()}";
-        LeftMode(all.Count > 0); if (seen == _galSeen) return; _galSeen = seen; _gallery.Children.Clear(); if (all.Count == 0) return;
+        string seen = $"{kind}|{string.Join(";", starts.Select(x => x.Sub + x.On))}|{key?.Title}{key?.Sub}{key?.On}|{string.Join(";", all.Select(m => $"{m.Name}{m.On}{m.Tip}{m.Fits}"))}|{string.Join(";", sizes.Select(x => x.Text + x.On))}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}|{_level.Name}|{_ed.GetHashCode()}";
+        LeftMode(all.Count + starts.Count > 0); if (seen == _galSeen) return; _galSeen = seen; _gallery.Children.Clear(); if (all.Count + starts.Count == 0) return;
 
         void Done(string what, Action go) => Guard(what, () => { go(); ToolsRow(); RefreshRight(); Prompt(); _cv.Focus(); });
         TextBlock Head(string t) => Ui.T(t, 12, true, Color.FromRgb(51, 51, 51), new Thickness(16, 13, 8, 8));
         _gallery.Children.Add(Head(title));
+        foreach (var (t, sub, on, go, id) in starts)
+        {
+            var b = new Button { Content = Col(Ui.T(t, 13, true, on ? Ui.Red : Ui.Ink), new TextBlock { Text = sub, FontSize = 11.5, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) }), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(11, 8, 8, 9), Margin = new Thickness(12, 0, 12, 8), Cursor = Cursors.Hand, Focusable = false, Background = Ui.B(on ? Ui.RedSoft : Colors.White), BorderBrush = Ui.B(on ? Ui.Red : Color.FromRgb(221, 221, 221)), BorderThickness = new Thickness(1) };
+            AutomationProperties.SetName(b, t); AutomationProperties.SetAutomationId(b, id); b.Click += (_, _) => Guard("NISJA", go); _gallery.Children.Add(b);
+        }
+        if (all.Count == 0) return;
         var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Margin = new Thickness(9, 0, 9, 0) };
         foreach (var m in all) g.Children.Add(Tile(m, () => Done("MODELI", m.Go)));
         _gallery.Children.Add(g);

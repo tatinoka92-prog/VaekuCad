@@ -156,7 +156,7 @@ public class PlanLevelsTests
         t.SetHeight(t.Rows[2], 4200); Assert.Equal("KATI -2:-6.0 KATI -1:-3.0 PERDHE:0.0 KATI 1:4.2 TARRACA:7.2", Show(t));
         t.SetHeight(t.Rows[1], 3500); Assert.Equal("KATI -2:-6.5 KATI -1:-3.5 PERDHE:0.0 KATI 1:4.2 TARRACA:7.2", Show(t));
         t.SetHeight(t.Rows[4], 9999); Assert.Equal(7200, t.Rows[4].Elev);            // i fundit nuk ka lartësi
-        Assert.Equal("Katet: KATI -1: 3.00 → 3.50 m · PERDHE: 3.00 → 4.20 m", t.Text());
+        Assert.Equal("Katet: KATI -1 ÷ PERDHE: 3.00 → 3.50 m · PERDHE ÷ KATI 1: 3.00 → 4.20 m", t.Text());
         Assert.Equal(new[] { "KATI -2", "KATI -1", "KATI 1", "TARRACA" }, t.Edits().Select(e => e.Key));
     }
 

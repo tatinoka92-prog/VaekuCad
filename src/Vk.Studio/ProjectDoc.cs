@@ -27,7 +27,7 @@ static class ProjectDoc
     /// <summary>I hapur drejt nga vk_cad.json ose nga dosja raw.</summary>
     public static bool Linked => _w?.State.Linked == true;
     /// <summary>Modeli mund të merret sërish nga burimi pa humbur ndryshimet (projekt me skedar, jo demo).</summary>
-    public static bool CanUpdate => _w is { State: { Linked: false, Demo: null } };
+    public static bool CanUpdate => _w is { State: { Linked: false, Demo: null } } && !NewProject.Is(Session.Source);
     /// <summary>Kur u ruajtën automatikisht ndryshimet që janë ende në dritare; null = nuk ka.</summary>
     public static DateTime? AutoAt { get; private set; }
 
@@ -50,6 +50,30 @@ static class ProjectDoc
     public static void Link(string? revit, string? midas) => Enter(new WorkState { LinkRevit = revit, LinkMidas = midas }, Load);
 
     public static void Demo(string kind) => Enter(new WorkState { Demo = kind }, w => { Load(w); w.State.SavedStamp = w.Stamp(); });
+
+    /// <summary>
+    /// Projekt bosh që vizatohet nga fillimi: akset, katet dhe materialet. <paramref name="like"/> = një .vaeku nga i cili merren akset, katet dhe rregullat
+    /// (me ndryshimet e planit të tij), pa elementet.
+    /// </summary>
+    public static void New(string? like = null) => Enter(new WorkState(), w =>
+    {
+        VkProject p;
+        if (like is null) p = NewProject.Create();
+        else
+        {
+            var o = WorkFolder.Create(Path.Combine(Root, "si"));
+            try
+            {
+                if (ProjectArchive.Extract(like, o).Demo is { } demo) throw new InvalidOperationException($"{Path.GetFileName(like)} është projekt demo ({demo}): zgjidh një projekt të vërtetë.");
+                var log = new List<string>(); var src = Pipeline.Load(o.Revit, o.Midas, log); var now = PlanSession.Geometry(src, PlanFile.Load(Path.Combine(o.Dir, PlanFile.FileName)), log);
+                ProjectFile.Load(Path.Combine(o.Dir, ProjectFile.FileName)).Apply(now.Info, src.Info); p = NewProject.Like(now, from: Path.GetFileName(like));
+                string rules = Path.Combine(o.Dir, RuleStore.FileName); if (System.IO.File.Exists(rules)) System.IO.File.Copy(rules, Path.Combine(w.Dir, RuleStore.FileName), true);
+            }
+            finally { Drop(o); }
+        }
+        string tmp = Path.Combine(w.Dir, "i_ri.tmp"); VkJson.Save(p, tmp); try { w.SetModel(tmp, null); } finally { System.IO.File.Delete(tmp); }
+        Load(w); w.State.SavedStamp = w.Stamp();
+    });
 
     /// <summary>Nga skedari .vaeku; nga ruajtja e mëparshme (.bak) hapet si projekt pa emër, që të mos e zëvendësojë vetë kopjen.</summary>
     public static void Open(string path)
@@ -90,11 +114,15 @@ static class ProjectDoc
     static void Take(WorkFolder w)
     {
         w.State.Name = Named(); w.SaveState();
-        var old = _w; _w = w; _draft = ""; AutoAt = null;
+        // pas rikuperimit drafti i vjetër është ende te gjendja: ruajtja automatike e parë e shkruan nga e para (ose e heq)
+        var old = _w; _w = w; _draft = w.State.Panel is null && w.State.Plan is null ? "" : "?"; AutoAt = null;
         if (old is not null && !ReferenceEquals(old, w)) Drop(old);
     }
 
-    static string Named() => Session.Project is not { } p ? "" : (p.Info.Object.Length > 0 ? p.Info.Object : p.Info.Name).Replace('\n', ' ').Trim();
+    static string Named() => Session.Project is not { } p ? "" : new[] { p.Info.Object, p.Info.Name }.Select(s => s.Replace('\n', ' ').Trim()).FirstOrDefault(s => s.Length > 0 && !(s[0] == '[' && s[^1] == ']')) ?? "";
+
+    /// <summary>Emri që shihet: objekti nga të dhënat e projektit (jo vendmbajtësi "[EMRI I PROJEKTIT]"), përndryshe skedari.</summary>
+    public static string Heading => Named() is { Length: > 0 } n ? n : File is { } f ? Path.GetFileNameWithoutExtension(f) : "Projekt pa emër";
 
     static void Drop(WorkFolder w)
     {

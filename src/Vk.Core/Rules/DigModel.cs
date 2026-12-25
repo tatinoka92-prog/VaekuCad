@@ -247,7 +247,7 @@ public sealed class Dig
         static P2? Meet(P2 a, P2 b, P2 c, P2 d) { var u = b - a; var v = d - c; double k = u.Cross(v); if (Math.Abs(k) < 1e-6 * u.Len * v.Len) return null; double t = (c - a).Cross(v) / k; double s = (c - a).Cross(u) / k; return t >= 1 - 1e-9 && s >= 1 - 1e-9 ? a + u * t : null; }
     }
 
-    static List<P2> Hull(IEnumerable<P2> pts)
+    internal static List<P2> Hull(IEnumerable<P2> pts)
     {
         var s = pts.OrderBy(q => q.X).ThenBy(q => q.Y).ToList(); if (s.Count < 3) return s;
         List<P2> Half(IEnumerable<P2> l) { var h = new List<P2>(); foreach (var q in l) { while (h.Count > 1 && (h[^1] - h[^2]).Cross(q - h[^1]) <= 0) h.RemoveAt(h.Count - 1); h.Add(q); } h.RemoveAt(h.Count - 1); return h; }

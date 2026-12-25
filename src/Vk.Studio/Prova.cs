@@ -281,6 +281,8 @@ static class Prova
             Is(!cw.Unsaved && !pw.Plan.Dirty && !ProjectDoc.Dirty && Session.Plan.Ops.Count == 1, $"Ruaj: paneli i paruajtur {cw.Unsaved}, plani {pw.Plan.Dirty}, skedari {ProjectDoc.Dirty}; {cw.StatusText}");
             Is(Session.Manual.Columns.Any(c => c.Stirrups.Contains("10/45")), "ruajtja e planit e hodhi poshtë ndryshimin e panelit");
             Is((await Task.Run(ProjectDoc.Lost)).Count == 0, "puna e rikuperuar ofrohet përsëri");
+            bool clean = await Until(() => JsonNode.Parse(File.ReadAllText(Path.Combine(Session.Folder!, WorkFolder.StateName)))! is { } g && g["plan"] is null && g["panel"] is null, 20);
+            Is(clean, "drafti i ruajtur mbeti te dosja e punës: do ofrohej si punë e paruajtur");
 
             // projekt nga burimi → .vaeku → modeli i ri, ndryshimet mbeten
             step = "skedari: përditësimi i modelit";

@@ -22,6 +22,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | gati: shtresa **Lidhjet analitike**, karta **Lidhja analitike** |
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | gati: **Gërmim**, fletët K-GR |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
+| 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapi 1 (akset, katet, materialet) dhe hapi 2 (vizatimi) gati; ngarkesat, dërgimi dhe kthimi i forcave janë në punë |
 
 ## 0. Shiriti, galeria dhe paneli
 
@@ -34,6 +35,22 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
   praktikë, për t'u parë.
 - **Poshtë** përmbledhja e elementit (përmasat, katet, betoni) dhe butoni **Vendos … (Enter)**.
 - Rreshtat i llogarit `PlanEditor.Drawing()` (`Edit/Plan/PlanChecks.cs`) me elementin e vërtetë të provës, pa e shtuar te modeli.
+
+## Hapi 1: projekt i ri, akset, katet, materialet
+
+Vaeku Studio → **Projekt i ri bosh** (Ctrl+N). Hapet plani me akset 1–5 / A–D dhe katet THEMELI … TARRACA; çdo gjë ndryshohet te paneli djathtas.
+
+- **Akset**: hapësirat shkruhen me radhë, `6 6 5 6` ose `3x5.50` (metra). Më shumë numra = akse të reja, më pak = akset e fundit hiqen.
+  Klik mbi aks: emri, largësia para dhe pas, fshirja; tërhiqet me maus; dy klikime në plan = aks i ri. Kur lëviz një aks, elementet që janë
+  në të e ndjekin (kutia "elementet ndjekin aksin që lëviz").
+- **Rrjetë tjetër**: e drejtë, e kthyer me kënd ose me hark (rreze dhe harqe), me parapamje para se të shtohet.
+- **Katet**: emri dhe lartësia në tabelë, ose kuota që tërhiqet te figura "Katet në lartësi". **+ Kat sipër** hyn poshtë tarracës, **+ Nëntokë**
+  mbi themel. **Kati tip**: ç'vizatohet te kati tip del vetë te katet e lidhura me të (kolona "tip", ose "Më vete" për ta ndarë).
+- **Materialet e para**: betoni, hekuri dhe duktiliteti për gjithë projektin.
+- **Si një objekt i mëparshëm**: akset, katet dhe rregullat nga një `.vaeku`, pa strukturën e tij.
+- Pa rezultate nga MIDAS armimi është ai minimal i EC2/EC8: dritaret dhe kartat e shkruajnë "armim minimal, pa forca nga analiza".
+
+Kodi: `Edit/Plan/NewProject.cs`, `PlanGrids.cs`, `PlanEditorAxes.cs`, `Vk.Ui/PlanPanelsAxes.cs`. Prova në Windows: pjesa `fillimi`.
 
 ## 1. Katet
 

@@ -949,6 +949,20 @@ public static class Beams
         return groups;
     }
 
+    /// <summary>Linjat ende pa armim (sapo të vizatuara): marka të përkohshme T1, T2… me të njëjtën renditje si <see cref="Group"/>, që në plan të kenë emër.</summary>
+    public static void NameBare(List<BeamLine> lines)
+    {
+        var taken = new HashSet<string>(lines.Select(l => l.Mark)); int n = 1;
+        foreach (var g in lines.Where(l => l.Mark.Length == 0).GroupBy(Key).Select(g => (Rep: g.OrderByDescending(l => l.Z).First(), All: g.ToList()))
+                               .OrderBy(g => g.Rep.Axis.Length > 0 && char.IsDigit(g.Rep.Axis[0]) ? 1 : 0).ThenBy(g => g.Rep.Axis, NaturalComparer.Instance)
+                               .ThenBy(g => g.Rep.A.X).ThenBy(g => g.Rep.A.Y).ThenByDescending(g => g.Rep.Z))
+        {
+            string pre = g.Rep.Elements.Any(Footings.IsRib) ? "TT" : g.Rep.Elements.Any(Footings.IsTie) ? "TL" : "T";
+            while (!taken.Add($"{pre}{n}")) n++;
+            foreach (var l in g.All) l.Mark = $"{pre}{n}";
+        }
+    }
+
     static readonly string[] PartOrder = { BeamPart.BotCont, BeamPart.BotLayer2, BeamPart.TopCont, BeamPart.TopLayer2, BeamPart.TopExtra, BeamPart.BotExtra, BeamPart.Side, BeamPart.Stirrup, BeamPart.Hanger };
 
     /// <summary>Pozicionet e grupit: copat e njëjta (Ø, forma, gjatësia) marrin të njëjtin numër; numri shkruhet te Mark i çdo bashkësie.</summary>

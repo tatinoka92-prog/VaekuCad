@@ -394,7 +394,12 @@ public sealed class PlanSession
     Func<Element, string> NameOf(VkProject p) { Floors(); return e => Name(e); }
 
     /// <summary>Niveli i zakonshëm i një plani: i pari i grupit TIP.</summary>
-    public PlanSheet.Floor? FloorOf(Level l) => Floors().FirstOrDefault(f => f.Has(l)) ?? (Live.Levels.Contains(l) ? Blank(l) : null);
+    public PlanSheet.Floor? FloorOf(Level l)
+    {
+        var f = Floors().FirstOrDefault(f => f.Has(l)) ?? (Live.Levels.Contains(l) ? Blank(l) : null);
+        if (f is not null && (NewProject.Is(Source) || f.Slabs.Count + f.Cuts.Count + f.Beams.Count == 0)) f.Site = PlanAxes.Site(Live.Scope(f.Tower).Grids);
+        return f;
+    }
 
     /// <summary>Kati pa asnjë element (sapo u shtua): vetëm akset, që të vizatohet mbi të.</summary>
     PlanSheet.Floor Blank(Level l) { var f = new PlanSheet.Floor { Z = l.Elev, Lowest = Live.Levels.All(x => x.Elev >= l.Elev) }; f.Levels.Add(l); return f; }

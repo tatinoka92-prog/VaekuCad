@@ -33,7 +33,9 @@ static class Session
     public static string? OutFolder => DocFile is { } f ? Path.GetDirectoryName(f) : Working ? null : Folder;
     /// <summary>Nga erdhi modeli, për dritat MIDAS dhe Revit; te dosja e punës rruga nuk i thotë gjë përdoruesit.</summary>
     public static string MidasTip => MidasRaw is null ? "Pa të dhëna nga MIDAS" : Working ? "Tabelat e MIDAS-it janë brenda projektit" : MidasRaw;
-    public static string RevitTip => RevitJson is null ? "Pa vk_cad.json nga Revit" : Working ? "Modeli i Revit-it është brenda projektit" : RevitJson;
+    /// <summary>Modeli erdhi nga Revit-i (jo i vizatuar te programi).</summary>
+    public static bool FromRevit => RevitJson is not null && !NewProject.Is(Source);
+    public static string RevitTip => !FromRevit ? RevitJson is null ? "Pa vk_cad.json nga Revit" : "Projekti është vizatuar te programi" : Working ? "Modeli i Revit-it është brenda projektit" : RevitJson;
     /// <summary>Ku shkoi një ruajtje e dritareve, për mesazhin: "te vk_manual.json", "te Godina.vaeku" …</summary>
     public static string SavedTo(string side) =>
         DocFile is { } f ? $"te {Path.GetFileName(f)}" : Working ? "në projekt (ende pa skedar: Skedari → Ruaj)" : Folder is null ? "në projekt (demo: pa skedar)" : "te " + side;

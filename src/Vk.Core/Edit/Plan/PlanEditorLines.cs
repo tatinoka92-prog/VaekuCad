@@ -344,7 +344,7 @@ public sealed partial class PlanEditor
 
     PlanOp SlabOp(List<P2> poly)
     {
-        var zs = Levels().Select(l => new[] { l.Elev + SlabDrop }).ToList();
+        var zs = SlabZ(poly);
         return new PlanOp { Kind = PlanKinds.AddSlab, New = S.NewIds(zs.Count), Z = zs, Poly = poly.Select(R).ToList(), B = SlabH, Type = SlabTypes.TypeOf(NewSlab, SlabH), Joist = NewJoist?.Copy(), Level = Level.Name, Text = NewSlabText(poly) };
     }
 

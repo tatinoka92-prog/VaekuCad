@@ -456,7 +456,7 @@ sealed class ColumnPanelView : StackPanel
             _banner.Background = Ui.B(n == 0 ? Color.FromRgb(238, 238, 238) : pass ? Ui.GreenSoft : Ui.RedSoft);
             _bannerText.Foreground = Ui.B(n == 0 ? Ui.Sub : pass ? Ui.Green : Ui.Red);
             _bannerText.Text = n == 0 ? "— pa kontroll (pa armim)"
-                : pass ? $"✓ KALON  {n} kontrolle" + (d.Reserve.Length > 0 ? $" · rezerva më e vogël {d.Reserve}" : "")
+                : pass ? $"✓ KALON  {n} kontrolle" + (d.Reserve.Length > 0 ? $" · rezerva më e vogël {d.Reserve}" : "") + (v.NoForces ? " · " + EditView.NoForcesText : "")
                 : $"× NUK KALON  {n - ok} nga {n} kontrolle";
             _checks.Children.Clear();
             foreach (var c in d.Checks.OrderBy(c => c.Ok))

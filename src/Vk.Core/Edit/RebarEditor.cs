@@ -47,6 +47,9 @@ public sealed class EditView
     /// <summary>Kolonat: të dhënat e panelit të dritares së komponentëve (kartat).</summary>
     public ColumnPanelData? Column { get; set; }
     public bool Pass => Checks.All(c => c.Ok);
+    /// <summary>Kolonë, tra ose mur pa forca nga analiza (p.sh. sapo i vizatuar): armimi është minimali i rregullave, kontrollet nuk thonë se mjafton për ngarkesat.</summary>
+    public bool NoForces { get; init; }
+    public const string NoForcesText = "armim minimal, pa forca nga analiza";
     public bool HasManual => Fields.Any(f => f.Manual);
     public string Verdict => Checks.Count == 0 ? "—" : Pass ? "KALON" : "NUK KALON";
 }
@@ -434,7 +437,7 @@ public sealed class EditSession
         lastEval = p;
         var log = new List<string>();
         var el = p.Elements.First(e => e.Id == Id);
-        var view = new EditView { Ref = Ref, Kind = Kind, Id = Id };
+        var view = new EditView { Ref = Ref, Kind = Kind, Id = Id, NoForces = el is { Cat: Cat.Column or Cat.Beam or Cat.Wall, Req: null } };
 
         if (Kind == ColumnDetailer.Kind)
         {

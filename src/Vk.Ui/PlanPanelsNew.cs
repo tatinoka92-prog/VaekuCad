@@ -102,7 +102,7 @@ public sealed partial class PlanWindow
         c.Children.Add(Check("ndahet te çdo kolonë dhe mur", "vijaNdaj", _ed.Split, v => set(() => _ed.Split = v)));
         if (_ed.Tool == PlanTool.Line) { ArcCard(set); return; }
         c.Children.Add(Check("vazhdon nga skaji i fundit", "vijaVazhdo", _ed.ChainBeams, v => _ed.ChainBeams = v));
-        if (_ed.Floor is { Typical: true } f) ForFloors(c, $"{f.Levels[0].Name} ÷ {f.Levels[^1].Name}");
+        if (_ed.LinkedText is { Length: > 0 } lt) ForFloors(c, lt);
     }
 
     // ================================================================= muri, bazamenti, kafazi
@@ -146,7 +146,7 @@ public sealed partial class PlanWindow
         c.Children.Add(Ui.Row("Kuota", Line(Num0("soletaZbr", _ed.SlabDrop, v => set(() => _ed.SlabDrop = v), -600, 600), Unit("cm nga kati (−15 = poshtë)")), null, LabelW));
         if (_ed.Tool == PlanTool.Slab && _ed.SlabForm is SlabForm.Poly or SlabForm.Rect) c.Children.Add(Ui.Row("Hark në kënde", Line(Num0("soletaR", _ed.SlabRound, v => set(() => _ed.SlabRound = v), 0, 20000), Unit("cm rreze (0 = të mprehta)")), null, LabelW));
         if (_ed.Tool == PlanTool.Slab && _ed.SlabForm == SlabForm.Poly) c.Children.Add(Ui.Row("Brinja tjetër", Chips(("Vijë", "brinjaVije", !_ed.ArcNext, () => set(() => _ed.ArcNext = false)), ("Hark", "brinjaHark", _ed.ArcNext, () => set(() => _ed.ArcNext = true))), null, LabelW));
-        if (_ed.Floor is { Typical: true } f) ForFloors(c, $"{f.Levels[0].Name} ÷ {f.Levels[^1].Name}");
+        if (_ed.LinkedText is { Length: > 0 } lt) ForFloors(c, lt);
         c.Children.Add(Hint(_ed.SlabForm switch { SlabForm.Cantilever => "Afro mausin te skaji i soletës, edhe me hark, dhe kliko.", SlabForm.Rect => "Dy cepa, ose përmasat: 500 Tab 300 Enter = 5.00×3.00 m.", SlabForm.Circle => "Kliko qendrën, pastaj rrezen me maus ose në cm.", _ => "Kulmet me radhë; Tab kalon te harku, Enter e mbyll." }));
     }
 
@@ -206,15 +206,20 @@ public sealed partial class PlanWindow
         _ => Rib() switch
         {
             "kolone" => "Vendos kolonën", "tra" => _ed.Split ? "Vendos trarët" : "Vendos traun", "mur" => "Vendos murin", "bazament" => "Vendos murin", "kafaz" => "Vendos kafazin", "solete" => _ed.SlabForm == SlabForm.Cantilever ? "Vendos ballkonin" : "Vendos soletën", "traveta" => "Vendos travetat",
-            "shkalle" => "Vendos shkallën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "vija" => "Mbaro vijën", _ => "Zbato",
+            "aks" => "Vendos aksin", "shkalle" => "Vendos shkallën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "vija" => "Mbaro vijën", _ => "Zbato",
         },
     };
 
     void Foot()
     {
-        string go = _cv.NotesMode || _seg != "Plani" ? "" : GoText(); _act.Children.Clear(); _go = null; bool on = go.Length > 0; if (!on) _sum.Text = "";
+        string go = _cv.NotesMode || _seg != "Plani" ? "" : GoText(); _act.Children.Clear(); _go = null; _out.Visibility = _design.Visibility = Visibility.Visible; bool on = go.Length > 0, step = on && _ed.Tool == PlanTool.Axis && !_ed.Busy; if (!on) _sum.Text = "";
         _act.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (_fileButtons is not null) _fileButtons.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _source.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sum.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return;
+        if (step)       // hapi 1 pa vizatim në punë: vazhdon te vizatimi
+        {
+            var next = Ui.Flat("Vazhdo: Vizato  →", primary: true); AutomationProperties.SetAutomationId(next, "vazhdoVizato"); next.Click += (_, _) => Guard("HAPI", () => Tool(PlanTool.Column)); next.Focusable = false;
+            next.Padding = new Thickness(16, 7, 16, 8); next.Margin = new Thickness(8, 0, 0, 0); next.FontWeight = FontWeights.SemiBold; _act.Children.Add(next); if (_fileButtons is not null) _fileButtons.Visibility = Visibility.Visible; _out.Visibility = _design.Visibility = Visibility.Collapsed; return;
+        }
         var no = Ui.Flat("Anulo (Esc)"); no.Click += (_, _) => Guard("ANULO", () => { _ed.Key("Escape"); ToolsRow(); RefreshRight(); _cv.Focus(); });
         _go = Ui.Flat(go + " (Enter)", primary: true); AutomationProperties.SetAutomationId(_go, _ed.Tool == PlanTool.Dig && _ed.DigForm == DigForm.Raft ? "gropaKrijo" : "vendos");
         _go.Click += (_, _) => Guard("VENDOS", () => { if (_ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch ? !ApplyFields() : true) _ed.Place(); ToolsRow(); RefreshRight(); _cv.Focus(); });

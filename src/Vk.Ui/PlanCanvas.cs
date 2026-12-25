@@ -23,13 +23,15 @@ sealed class PlanCanvas : FrameworkElement
     IReadOnlyList<Prim> _items = Array.Empty<Prim>();
     PlanNotePick _pick = new(Array.Empty<Prim>());
     readonly Dictionary<double, DrawingGroup> _groups = new();
+    /// <summary>Plani duket i tëri (pa zmadhim ose zhvendosje me dorë).</summary>
+    public bool Whole => _whole;
     double _zoom = 1; Point _pan; bool _fitted, _whole;
     BitmapSource? _bmp; double _bmpZoom; Point _bmpPan;
     readonly DispatcherTimer _render = new() { Interval = TimeSpan.FromMilliseconds(130) };
 
     enum Drag { None, Pan, Window, Press, Note, NoteWindow, NoteTurn }
     Drag _mode; Point _down, _panAtDown, _mouse; bool _moved, _inside, _rightPan;
-    string? _hover, _noteHover; P2 _noteDrag; double _noteDeg; bool _keep;
+    string? _hover, _noteHover; (string Name, string Tower)? _axisHover; P2 _noteDrag; double _noteDeg; bool _keep;
 
     /// <summary>Kapen shënimet (etiketat, kuotat) në vend të elementeve.</summary>
     public bool NotesMode { get; private set; }
@@ -79,7 +81,7 @@ sealed class PlanCanvas : FrameworkElement
     /// <summary>Vizatimi i ri i planit (i ndërtuar në sfond). <paramref name="fit"/> = kat tjetër: gjithë plani.</summary>
     public void Show(IReadOnlyList<Prim> items, PlanNotePick pick, DrawingGroup? warm, double warmW, bool fit)
     {
-        _items = items; _pick = pick; _groups.Clear(); _digGroups.Clear();
+        _items = items; _pick = pick; _groups.Clear(); _digGroups.Clear(); _axisEnds = null;
         if (warm is not null) _groups[warmW] = warm;
         if (_notes.RemoveAll(n => !pick.Has(n)) > 0) NotePicked?.Invoke();
         if (fit || !_fitted) Fit(); else RenderNow();
@@ -112,8 +114,9 @@ sealed class PlanCanvas : FrameworkElement
     public void Fit()
     {
         var b = Box.Empty; foreach (var p in _items) p.Extend(ref b); if (_items.Count > 0 && _digItems is not null) foreach (var p in _digItems) p.Extend(ref b);
+        if (Ed is { Tool: PlanTool.Axis } ax) foreach (var g in ax.PreviewAxes) foreach (var q in PlanEditor.AxisPts(g)) b.Add(q * (1.0 / Sc));     // rrjeta që po plotësohet te paneli
         if (_items.Count == 0 || b.W <= 0) { InvalidateVisual(); return; }
-        FitPaper(b, 14);
+        FitPaper(b, Ed?.Tool == PlanTool.Axis ? 40 : 14);
     }
 
     /// <summary>Përshtat një kuti plani (mm), p.sh. elementin e gjetur te kërkimi.</summary>
@@ -164,7 +167,10 @@ sealed class PlanCanvas : FrameworkElement
     static Brush Br(Color c, double a = 1) => SheetPainter.BrushOf(c, a);
     static Pen Pn(Color c, double w, bool dash = false) { var p = new Pen(Br(c), w); if (dash) p.DashStyle = new DashStyle(new[] { 5.0, 3.0 }, 0); p.Freeze(); return p; }
     static readonly Typeface Ui0 = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-    FormattedText Ft(string s, double size, Brush b) => new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Ui0, size, b, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+    FormattedText Ft(string s, double size, Brush b, bool bold = false)
+    {
+        var t = new FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Ui0, size, b, VisualTreeHelper.GetDpi(this).PixelsPerDip); if (bold) t.SetFontWeight(FontWeights.Bold); return t;
+    }
 
     Geometry Shape(IReadOnlyList<P2> pts, IEnumerable<IReadOnlyList<P2>>? holes = null, bool open = false)
     {
@@ -259,6 +265,7 @@ sealed class PlanCanvas : FrameworkElement
             }
         foreach (var s in ed.GhostStairs) DrawStair(dc, s);
         foreach (var l in ed.GhostLinks) DrawLink(dc, l, true);
+        if (ed.Tool == PlanTool.Axis) DrawAxes(dc, ed, used);
         foreach (var (a, b, s) in ed.GhostDims) DimLine(dc, ToPx(a), ToPx(b), s, Blue);
         if (ed.Measured is { } ms) DrawMeasure(dc, ms.Pts, ms.Closed, ms.Text, false);
         if (ed.Tool is PlanTool.Measure or PlanTool.Area && ed.Points.Count > 0) { var l = ed.Points.ToList(); if ((ed.Cursor - l[^1]).Len >= 1) l.Add(ed.Cursor); if (l.Count > 1) DrawMeasure(dc, l, ed.Tool == PlanTool.Area, PlanEditor.MeasureOf(l, ed.Tool == PlanTool.Area), true); }
@@ -381,14 +388,73 @@ sealed class PlanCanvas : FrameworkElement
     }
 
     /// <summary>Kuotë e vogël mbi ekran: vija me dy presje dhe teksti mbi të.</summary>
-    void DimLine(DrawingContext dc, Point a, Point b, string s, Color c)
+    void DimLine(DrawingContext dc, Point a, Point b, string s, Color c, double size = 11.5)
     {
         double len = (b - a).Length; if (len < 2) return; dc.DrawLine(Pn(c, 1), a, b);
         foreach (var q in new[] { a, b }) dc.DrawLine(Pn(c, 1.6), new Point(q.X - 3.5, q.Y + 3.5), new Point(q.X + 3.5, q.Y - 3.5));
-        var ft = Ft(s, 11.5, Br(c)); double ang = Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI; if (ang > 90.01) ang -= 180; if (ang <= -89.99) ang += 180;
+        if (s.Length == 0) return; var ft = Ft(s, size, Br(c), size > 12); double ang = Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI; if (ang >= 89.99) ang -= 180; if (ang < -90.01) ang += 180;
         dc.PushTransform(new TranslateTransform((a.X + b.X) / 2, (a.Y + b.Y) / 2)); dc.PushTransform(new RotateTransform(ang));
         dc.DrawRectangle(Br(Colors.White, 0.85), null, new Rect(-ft.Width / 2 - 2, -ft.Height - 2, ft.Width + 4, ft.Height)); dc.DrawText(ft, new Point(-ft.Width / 2, -ft.Height - 2)); dc.Pop(); dc.Pop();
     }
+
+    /// <summary>Mjeti "Aks": aksi nën maus, i zgjedhuri, ai që po lëviz ose vizatohet dhe rrjeta që po plotësohet te paneli.</summary>
+    void DrawAxes(DrawingContext dc, PlanEditor ed, List<Rect> used)
+    {
+        Geometry Way(IReadOnlyList<P2> l) => Shape(l, null, true);
+        void Bubble(P2 at, P2 from, string name, Color c, bool fill)
+        {
+            var p = ToPx(at); var q = ToPx(from); var u = p - q; if (u.Length < 1) return; u.Normalize(); double r = Math.Max(12, 5 + name.Length * 4.2); var m = p + u * r; dc.DrawEllipse(Brushes.White, Pn(c, fill ? 2.6 : 1.5), m, r, r);
+            var ft = Ft(name, 12.5, Br(c), true); dc.DrawText(ft, new Point(m.X - ft.Width / 2, m.Y - ft.Height / 2));
+        }
+        // rrathët te koka e çdo aksi dhe hapësirat në anën tjetër, me madhësi ekrani: lexohen edhe kur plani duket i tëri
+        var ends = AxisEnds(ed); var sel = ed.SelGrid; bool moving = ed.GhostAxis.Count > 1 && ed.Points.Count == 0;
+        foreach (var (g, hf) in ends) if (!(moving && g == sel)) Bubble(hf.Head, hf.Foot, g.Name, g == sel ? Blue : Ui.Ink, g == sel);
+        foreach (var f in PlanGrids.Families(ed.S.Live, ed.AxisTower))
+        {
+            var ax = f.Axes.Where(ends.ContainsKey).ToList(); if (ax.Count < 2) continue; var head = (ends[ax[0]].Head - ends[ax[0]].Foot).Unit;
+            // hapësirat dalin përballë rrathëve; kur aty është rrjeta tjetër (krahu i kthyer), te rrathët
+            double foot = ax.Count(g => AxisInside(ed, g, ends[g].Foot)) * 2 > ax.Count ? ax.Min(g => ends[g].Head.Dot(head)) - 9 / _zoom * Sc : ax.Max(g => ends[g].Foot.Dot(head)) + 9 / _zoom * Sc;
+            for (int i = 1; i < ax.Count; i++)
+            {
+                double at0 = f.At(ax[i - 1]), at1 = f.At(ax[i]); var a = f.N * at0 + head * foot; var b = f.N * at1 + head * foot; var pa = ToPx(a); var pb = ToPx(b);
+                DimLine(dc, pa, pb, (pb - pa).Length > 34 ? Num.F(Math.Abs(at1 - at0) / 1000, "0.00") : "", Blue, 12.5);
+            }
+        }
+        foreach (var g in ed.PreviewAxes) { var l = PlanEditor.AxisPts(g); dc.DrawGeometry(null, Pn(Blue, 1.2, true), Way(l)); Bubble(l[^1], l[^2], g.Name, Blue, false); }
+        if (_axisHover is { } h && !ed.Busy && ed.S.Live.Grids.FirstOrDefault(g => g.Name == h.Name && g.Tower == h.Tower) is { } hg && hg != ed.SelGrid) dc.DrawGeometry(null, new Pen(Br(Blue, 0.35), 5), Way(PlanEditor.AxisPts(hg)));
+        if (sel is not null && ed.GhostAxis.Count < 2) dc.DrawGeometry(null, Pn(Blue, 2), Way(ends.TryGetValue(sel, out var se) ? new[] { se.Foot, se.Head } : PlanEditor.AxisPts(sel)));
+        if (ed.GhostAxis.Count < 2) return;
+        IReadOnlyList<P2> k = ed.GhostAxis; if (moving && sel is not null && ends.TryGetValue(sel, out var was)) { var n = (was.Head - was.Foot).Unit.Perp; var by = n * ((k[0] + k[^1]) / 2 - (sel.A + sel.B) / 2).Dot(n); k = new[] { was.Foot + by, was.Head + by }; }
+        dc.DrawGeometry(null, Pn(Blue, 2), Way(k)); if (ed.GhostAxisName.Length == 0) return;
+        Bubble(k[^1], k[^2], ed.GhostAxisName, Blue, true); var e = ToPx(k[^1]); var w = e - ToPx(k[^2]); if (w.Length > 1) w.Normalize();
+        Tag(dc, ed.Points.Count > 0 ? $"Aks i ri: {ed.GhostAxisName}" : $"Aksi {ed.GhostAxisName} · po lëvizet", new Point(e.X + w.X * 30 - 40 * Math.Abs(w.Y) + 4, Math.Max(4, e.Y + w.Y * 30 - 20)), Blue, used);
+    }
+
+    /// <summary>Skajet e çdo aksi të drejtë siç dalin në plan (mm reale): koka lart ose majtas, ku rri rrethi; te harqet fundi i harkut.</summary>
+    Dictionary<Vk.Core.Grid, (P2 Head, P2 Foot)> AxisEnds(PlanEditor ed)
+    {
+        if (_axisEnds is { } was && was.Of == ed.S.Live) return was.Ends;
+        var res = new Dictionary<Vk.Core.Grid, (P2, P2)>(); var lines = _items.OfType<Line>().Where(l => l.Layer == Layers.PlanGrid).Select(l => (A: l.A * Sc, B: l.B * Sc)).ToList();
+        foreach (var g in ed.S.Live.Grids.Where(g => g.Tower == ed.AxisTower))
+        {
+            if (g.C is not null) { var l = PlanEditor.AxisPts(g); res[g] = (l[^1], l[^2]); continue; }
+            var u = (g.B - g.A).Unit; var on = lines.Where(l => Math.Abs((l.A - g.A).Cross(u)) < 5 && Math.Abs((l.B - g.A).Cross(u)) < 5).ToList(); if (on.Count == 0) continue;
+            if (Math.Abs(u.Y) >= Math.Abs(u.X) ? u.Y < 0 : u.X > 0) u = u * -1;
+            var q = on.SelectMany(l => new[] { l.A, l.B }).ToList(); res[g] = (q.MaxBy(x => x.Dot(u)), q.MinBy(x => x.Dot(u)));
+        }
+        // rrethi rri në anën e lirë: kur koka bie brenda rrjetës tjetër, gjithë grupi kthehet
+        foreach (var f in PlanGrids.Families(ed.S.Live, ed.AxisTower))
+        {
+            var ax = f.Axes.Where(res.ContainsKey).ToList();
+            if (ax.Count(g => AxisInside(ed, g, res[g].Item1)) > ax.Count(g => AxisInside(ed, g, res[g].Item2))) foreach (var g in ax) res[g] = (res[g].Item2, res[g].Item1);
+        }
+        _axisEnds = (ed.S.Live, res); return res;
+    }
+
+    /// <summary>A bie pika brenda një rrjete tjetër (jo asaj të aksit).</summary>
+    static bool AxisInside(PlanEditor ed, Vk.Core.Grid g, P2 q) => PlanAxes.Families(ed.S.Live.Grids.Where(x => x.Tower == ed.AxisTower)).Any(f => !f.Has(g) && f.Across.Count > 1 && f.Along.Count > 1
+        && q.Dot(f.U) > f.Across.Min(a => a.At) && q.Dot(f.U) < f.Across.Max(a => a.At) && q.Dot(f.V) > f.Along.Min(a => a.At) && q.Dot(f.V) < f.Along.Max(a => a.At));
+    (VkProject Of, Dictionary<Vk.Core.Grid, (P2, P2)> Ends)? _axisEnds;
 
     /// <summary>Matja: vijat me gjatësinë e secilës, sipërfaqja e ngjyrosur dhe shuma.</summary>
     void DrawMeasure(DrawingContext dc, IReadOnlyList<P2> pts, bool area, string text, bool live)
@@ -594,7 +660,7 @@ sealed class PlanCanvas : FrameworkElement
         }
         else
         {
-            Cursor = ed.Tool == PlanTool.Select && !ed.Busy ? null : Cursors.Cross;
+            Cursor = ed.Tool == PlanTool.Select && !ed.Busy ? null : ed.Tool == PlanTool.Axis && _axisHover is not null && !ed.Busy ? Cursors.SizeAll : Cursors.Cross;
             if (ed.Busy || ed.Tool != PlanTool.Select) { ed.Move(ToModel(p), Tol, Shift, Ctrl); if (!ed.Busy) SetHover(ed, p); else _hover = null; }
             else SetHover(ed, p);
         }
@@ -603,6 +669,7 @@ sealed class PlanCanvas : FrameworkElement
 
     void SetHover(PlanEditor ed, Point p)
     {
+        (string, string)? ax = ed.Tool == PlanTool.Axis && ed.GridAt(ToModel(p), Tol) is { } gr ? (gr.Name, gr.Tower) : null; if (ax != _axisHover) { _axisHover = ax; InvalidateVisual(); }
         var h = ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate ? ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault()?.Id : null;
         List<P2>? op = ed.Tool is PlanTool.Select or PlanTool.Move && (h is null || ed.Lv.Get(h)?.Cat == Cat.Wall) && ed.Lv.OpeningAt(ToModel(p)) is { } x ? PlanOpenings.Band(x.El.E, x.El.E.Openings[x.Index].Offset, x.El.E.Openings[x.Index].Offset + x.El.E.Openings[x.Index].Width) : null;
         if (op is not null) h = null;

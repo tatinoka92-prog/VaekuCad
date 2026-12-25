@@ -117,6 +117,8 @@ public sealed class ProjectInfo
     /// <summary>Ku ishte origjina e re (kryqëzimi i parë i akseve) në koordinatat e modelit origjinal (mm).</summary>
     public P2 FrameOrigin { get; set; }
 
+    public ProjectInfo Copy() => (ProjectInfo)MemberwiseClone();
+
     /// <summary>
     /// Një klasë betoni dhe çeliku kudo: ajo e rregullave (vk_rregullat.json) edhe në shënimet e fletëve, jo ajo që gjendet te
     /// modeli (p.sh. betoni i varfër nga Revit-i). Kur rregulli hiqet, kthehet ajo e modelit.
@@ -139,6 +141,9 @@ public sealed class Level
     /// <summary>Çelësi që mbetet kur kati riemërtohet te plani; "" = emri nga burimi.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Key { get => _key; set => _key = value ?? ""; }
     string _key = "";
+    /// <summary>Kati tip që përsërit ky kat (çelësi i tij): ç'vizatohet te njëri del edhe te tjetri; "" = kat më vete.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Tip { get => _tip; set => _tip = value ?? ""; }
+    string _tip = "";
     [JsonIgnore] public string Id => _key.Length > 0 ? _key : Name;
 }
 

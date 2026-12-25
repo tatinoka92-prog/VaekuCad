@@ -51,6 +51,7 @@ static class Program
         Host.OpenLinks = () => LinksWindow.Show(w);
         w = new MainWindow();
         app.MainWindow = w;
+        Host.NewProject = w.StartFrom;
         app.SessionEnding += (_, _) => w.SessionEnding();
         ClaudeBridge.Start(w);
         Task.Run(Links.RefreshAtStart);

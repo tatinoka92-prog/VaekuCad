@@ -202,7 +202,7 @@ public sealed partial class PlanWindow : Window
         var fl = _s.Floors();
         var start = fl.FirstOrDefault(f => !f.Lowest && f.Beams.Count > 0) ?? fl.LastOrDefault();
         var old = _ed;
-        _ed = new PlanEditor(_s, start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault() ?? new Level());
+        _ed = new PlanEditor(_s, start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault(l => _s.Live.Levels.Any(o => o.Tip == l.Name)) ?? _s.Live.Levels.FirstOrDefault() ?? new Level());     // projekti bosh hapet te kati tip
         if (old is not null) { _ed.Ortho = old.Ortho; _ed.SnapOn = old.SnapOn; _ed.Polar = old.Polar; _ed.TrackOn = old.TrackOn; _ed.StepOn = old.StepOn; _ed.Modes = old.Modes; }
         else _ed.Ortho = true;
         _ed.Changed += () => { Prompt(); LiveRight(); }; _ckWait.Tick += (_, _) => Guard("KONTROLLI", FillChecks);
@@ -213,9 +213,10 @@ public sealed partial class PlanWindow : Window
         _cv.Attach(_ed);
         TakeSession();
         Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
-        _source.Text = $"Burimi: {(Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {_s.Live.Info.Concrete}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
+        _source.Text = $"Burimi: {(NewProject.Is(Session.Source) ? "i vizatuar te programi" : Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {_s.Live.Info.Concrete}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
         Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit); RedrawDig();
-        if (_s.Log.Count > 0) Say("Kujdes: " + string.Join(" · ", _s.Log.Take(2)));
+        // "34 nga 34 ndryshime" nuk është vërejtje
+        if (_s.Log.Where(l => !System.Text.RegularExpressions.Regex.IsMatch(l, @": (\d+) nga \1 ndryshime")).Take(2).ToList() is { Count: > 0 } warn) Say("Kujdes: " + string.Join(" · ", warn));
     }
 
     /// <summary>Kontrolli i projektit të ruajtur vlen edhe këtu derisa të ndryshojë gjeometria.</summary>
@@ -246,6 +247,7 @@ public sealed partial class PlanWindow : Window
     void Busy() => _busy.Text = _checking ? "duke armuar dhe kontrolluar…" : _jobs > 0 ? "duke vizatuar…" : "";
 
     /// <summary>Vizaton planin e katit në sfond; rezultati i vjetër hidhet kur ka një më të ri.</summary>
+    bool _axisView;
     async void Redraw(bool fit)
     {
         int job = ++_drawJob; _jobs++; Busy();
@@ -253,6 +255,7 @@ public sealed partial class PlanWindow : Window
         {
             var (live, fl, notes, r, layers) = (_s.Live, _ed.Floor, _s.Notes.Clone(), _s.Rules.For(_s.Live.Info), _layers);
             double w = _cv.MinW; if (_ed.DigsShown) notes.Off.Add(PlanNotes.Outer);     // vendin rreth objektit e merr gropa
+            if (_axisView = _ed.Tool == PlanTool.Axis) { notes.Off.Add(PlanNotes.Outer); notes.Off.Add(PlanNotes.Axis); notes.Off.Add(PlanNotes.Title); }   // rrathët dhe hapësirat i vizaton mjeti, me madhësi ekrani
             var res = await Task.Run(() =>
             {
                 if (fl is null) return (Items: new List<Prim>(), Pick: new PlanNotePick(Array.Empty<Prim>()), G: (DrawingGroup?)null);
@@ -346,8 +349,8 @@ public sealed partial class PlanWindow : Window
 
     void GeometryChanged() => Guard("NDRYSHIMI", () =>
     {
-        _solids = null; Redraw(false); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
-        FillLeft(); RefreshRight(); Prompt(); _recheck.Stop(); _recheck.Start();
+        _solids = null; Redraw(_ed.Tool == PlanTool.Axis && _cv.Whole); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
+        FillLeft(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start();
         string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
         Say(_ed.Message + warn);
     });
@@ -378,6 +381,7 @@ public sealed partial class PlanWindow : Window
             _s.Saved();
             var failed = Host.SaveDoc is { } doc ? await Task.Run(doc) : null;
             ComponentWindow.RefreshAll();
+            Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k)); StepsRow();     // projekti i nisur bosh tani ka kolona, trarë, soleta
             FillLeft(); RefreshRight();
             Say(failed is not null ? $"U ruajtën {file.Ops.Count} ndryshime në projekt, por jo te skedari: {failed}"
                 : $"U ruajt {Session.SavedTo(PlanFile.FileName)}: {file.Ops.Count} ndryshime. Kolonat, muret dhe fletët e marrin modelin e ri.");
@@ -650,7 +654,7 @@ public sealed partial class PlanWindow : Window
         at.MouseLeftButtonUp += (_, e) => { e.Handled = true; Guard("KATI", () => FloorMenu(at)); }; DockPanel.SetDock(at, Dock.Left); top.Children.Add(at);
         top.Children.Add(_prompt);
         Put(Line(top, 0, 1), 0);
-        var host = new Grid(); host.Children.Add(_cv); host.Children.Add(_sv); host.Children.Add(_v3);
+        var host = new DockPanel(); var strip = Strip(); DockPanel.SetDock(strip, Dock.Right); host.Children.Add(strip); var views = new Grid(); host.Children.Add(views); views.Children.Add(_cv); views.Children.Add(_sv); views.Children.Add(_v3);
         _sv.Visibility = _v3.Visibility = Visibility.Collapsed;
         Put(host, 1);
 
@@ -685,7 +689,7 @@ public sealed partial class PlanWindow : Window
     UIElement Bottom()
     {
         var g = new Grid { Background = Brushes.White, MinHeight = 50 };
-        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         g.Children.Add(_source);
         _status.TextWrapping = TextWrapping.Wrap; _status.TextTrimming = TextTrimming.CharacterEllipsis; _status.MaxHeight = 34; _status.Margin = new Thickness(8, 0, 8, 0);
         Grid.SetColumn(_status, 1); g.Children.Add(_status);
@@ -696,7 +700,7 @@ public sealed partial class PlanWindow : Window
         _design.ToolTip = "Vizaton planet K-SP në AutoCAD-in e hapur";
         _design.Click += (_, _) => SaveFirst(async () => { if (Host.Design is { } d) Say(await d(Components.Plan, null, false)); });
         foreach (var x in new[] { _save, _out, _design }) { x.Padding = new Thickness(15, 7, 15, 8); x.FontWeight = FontWeights.SemiBold; }
-        _fileButtons = b; Grid.SetColumn(_act, 2); g.Children.Add(_act); _act.Visibility = _sum.Visibility = Visibility.Collapsed; _sum.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(_sum);
+        _fileButtons = b; Grid.SetColumn(_act, 3); g.Children.Add(_act); _act.Visibility = _sum.Visibility = Visibility.Collapsed; _sum.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(_sum);
         b.Children.Add(_save); if (Host.Standalone) { b.Children.Add(_design); b.Children.Add(_out); } else { b.Children.Add(_out); b.Children.Add(_design); }
         Grid.SetColumn(b, 2); g.Children.Add(b);
         return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -827,6 +831,15 @@ public sealed partial class PlanWindow : Window
                     void N(int n, string one, string many) { if (n > 0) parts.Add($"{n} {(n == 1 ? one : many)}"); }
                     N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Select(x => x.Id).Distinct().Count(), "tra", "trarë"); N(f.Slabs.Select(x => x.Id).Distinct().Count(), "soletë", "soleta"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
                     _floors.Children.Add(RowOf(Row2(Ui.Of(FloorStatus(f)), name, $"K-SP-{i + 1:00}", string.Join(" · ", parts), ch > 0 ? $"{ch} ndryshime" : null), on, () => { if (!on) Guard("KATI", () => OpenLevel(f.Levels[0], true)); }, name));
+                    if (!on || !f.Typical) continue;
+                    // katet e njëjta një nga një: hapet vetëm njëri, p.sh. për ta bërë ndryshe
+                    var each = new WrapPanel { Margin = new Thickness(18, 4, 6, 6) };
+                    foreach (var l in f.Levels.AsEnumerable().Reverse())
+                    {
+                        var b = Seg(PlanTowers.Short(l), l == _level, () => { if (l != _level) Guard("KATI", () => OpenLevel(l, false)); }); b.FontSize = 10.5; b.Padding = new Thickness(6, 2, 6, 3); b.Margin = new Thickness(2); b.BorderThickness = new Thickness(1); b.BorderBrush = Ui.B(Ui.Line);
+                        System.Windows.Automation.AutomationProperties.SetName(b, "hap " + PlanTowers.Short(l)); each.Children.Add(b);
+                    }
+                    _floors.Children.Add(each);
                 }
                 Blank(double.MinValue);
             }
@@ -863,6 +876,7 @@ public sealed partial class PlanWindow : Window
     void FillChanges()
     {
         SaveState(); _changes.Children.Clear(); var steps = _s.File.Steps(); int n = steps.Count;
+        System.Windows.Automation.AutomationProperties.SetItemStatus(_status, $"{n} ndryshime");     // lexohet edhe kur lista është nën galeri
         _changesHead.Text = n == 0 ? "NDRYSHIMET · asnjë" : $"NDRYSHIMET · {n}";
         for (int i = n - 1; i >= 0; i--)
         {

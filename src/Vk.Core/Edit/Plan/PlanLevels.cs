@@ -21,6 +21,8 @@ public sealed class LevelEdit
     /// <summary>Kati i ri e merr strukturën nga ky kat (çelësi); null = kat bosh.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Like { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Tower { get; set; }
+    /// <summary>Kati tip që përsërit (çelësi); "" = më vete.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Tip { get; set; }
 }
 
 /// <summary>
@@ -101,9 +103,11 @@ public static partial class PlanLevels
         if (ed.Count == 0) { res.Error = "katet nuk gjenden në model"; return; }
         LevelEdit? E(Level l) => ed.GetValueOrDefault(l.Id);
         var now = new List<(Level L, Level? Was, LevelEdit? Ed)>();
-        foreach (var l in old) if (E(l) is not { Gone: true }) now.Add((new Level { Name = E(l)?.Name ?? l.Name, Elev = E(l)?.Elev ?? l.Elev, Key = l.Id, Tower = E(l)?.Tower ?? l.Tower }, l, E(l)));
-        foreach (var e in ed.Values.Where(e => e.New && !e.Gone)) now.Add((new Level { Name = e.Name ?? e.Key, Elev = e.Elev ?? 0, Key = e.Key, Tower = e.Tower ?? "" }, null, e));
+        foreach (var l in old) if (E(l) is not { Gone: true }) now.Add((new Level { Name = E(l)?.Name ?? l.Name, Elev = E(l)?.Elev ?? l.Elev, Key = l.Id, Tower = E(l)?.Tower ?? l.Tower, Tip = E(l)?.Tip ?? l.Tip }, l, E(l)));
+        foreach (var e in ed.Values.Where(e => e.New && !e.Gone)) now.Add((new Level { Name = e.Name ?? e.Key, Elev = e.Elev ?? 0, Key = e.Key, Tower = e.Tower ?? "", Tip = e.Tip ?? "" }, null, e));
         now = now.OrderBy(x => x.L.Elev).ToList();
+        // kati tip që u fshi: i pari nga ata që e përsërisnin bëhet tipi i të tjerëve
+        foreach (var g in now.Select(x => x.L).Where(l => l.Tip.Length > 0 && now.All(x => x.L.Id != l.Tip)).GroupBy(l => l.Tip).ToList()) { var head = g.First(); foreach (var l in g) l.Tip = l == head ? "" : head.Id; }
         if (Refuse(now.Select(x => x.L).ToList(), now.Where(x => x.Was is not null).Select(x => (x.Was!, x.L)).ToList()) is { } why) { res.Error = why; return; }
 
         var newOf = now.Where(x => x.Was is not null).ToDictionary(x => x.Was!, x => x.L);
@@ -276,6 +280,7 @@ public static partial class PlanLevels
             if (was.Name != l.Name) Say(was.Name, "quhet", l.Name);
             double h0 = Height(old, was), h1 = Height(now.Select(x => x.L), l);
             if (h0 > 0 && h1 > 0 && Math.Abs(h0 - h1) > 0.5) Say(l.Name, "lartësia", $"{Num.F(h0 / 1000, "0.00")} → {Num.F(h1 / 1000, "0.00")} m");
+            if (was.Tip != l.Tip) Say(l.Name, l.Tip.Length > 0 ? "përsërit" : "kat më vete", now.FirstOrDefault(x => x.L.Id == l.Tip).L?.Name ?? "");
             if (was.Tower != l.Tower) Say(l.Name, "kalon te", l.Tower.Length > 0 ? l.Tower : "të përbashkëtat");
         }
         foreach (var l in old.Where(l => now.All(x => x.Was != l))) Say(l.Name, "fshihet", drop.Count == 0 ? "" : $"{drop.Count(e => e.Cat == Cat.Column)} kolona, {drop.Count(e => e.Cat == Cat.Beam)} trarë, {drop.Count(e => e.Cat == Cat.Wall)} mure, {drop.Count(e => e.Cat == Cat.Slab)} soleta");

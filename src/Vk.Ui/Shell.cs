@@ -63,12 +63,13 @@ static class Shell
         return b;
     }
 
-    /// <summary>Ctrl+O, Ctrl+Shift+S, dhe Ctrl+S kur dritarja vetë s'ka çfarë të ruajë (<paramref name="own"/> = ka).</summary>
+    /// <summary>Ctrl+N, Ctrl+O, Ctrl+Shift+S, dhe Ctrl+S kur dritarja vetë s'ka çfarë të ruajë (<paramref name="own"/> = ka).</summary>
     public static bool FileKey(Window w, KeyEventArgs e, bool own)
     {
         if (Host.FileKey is not { } go) return false;
         string? what = (e.Key, Keyboard.Modifiers) switch
         {
+            (Key.N, ModifierKeys.Control) => "i ri",
             (Key.O, ModifierKeys.Control) => "hap",
             (Key.S, ModifierKeys.Control) => own ? null : "ruaj",
             (Key.S, ModifierKeys.Control | ModifierKeys.Shift) => "ruaj si",
@@ -121,7 +122,7 @@ static class Shell
         var link = Host.Link();
         if (link.Text.Length > 0) l.Add(new(link.On, link.Text, link.Tip, Host.Standalone));
         l.Add(new(Session.MidasRaw is not null, "MIDAS", Session.MidasTip));
-        l.Add(new(Session.RevitJson is not null, "Revit", Session.RevitTip));
+        l.Add(new(Session.FromRevit, "Revit", Session.RevitTip));
         SetLights(lights, l);
     }
 

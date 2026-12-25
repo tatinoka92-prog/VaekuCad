@@ -297,7 +297,7 @@ Step 'shkallët: rreshti i dytë' { Tjetri 'llojet' }
 }
 
 # --------------------------------------------------------------- plani i strukturave
-if (Pjesa 'plani') {
+if ((Pjesa 'plani') -or (Pjesa 'fillimi')) {
 function Pln { Win 'Plani i strukturave$' 10 }
 function Stat { (ById 'gjendja').Current.Name }
 function PTxt([string]$rx, [int]$sec = 10) { (Get-One $rx 'Text' $sec (Pln)).Name }
@@ -308,9 +308,38 @@ function Harta { $b = (ById 'plani').Current.BoundingRectangle; $x1 = [int]($b.X
   $script:m = [pscustomobject]@{ x1 = $x1; y1 = $y1; a = $p1[0]; b = $p1[1]; kx = ($x2 - $x1) / ($p2[0] - $p1[0]); ky = ($y2 - $y1) / ($p2[1] - $p1[1]) }; "1 cm = $([math]::Round($script:m.kx, 3)) px" }
 function Px([double]$x, [double]$y) { [int][math]::Round($script:m.x1 + ($x - $script:m.a) * $script:m.kx), [int][math]::Round($script:m.y1 + ($y - $script:m.b) * $script:m.ky) }
 function Kliko([double]$x, [double]$y) { $q = Px $x $y; [Inp]::Click($q[0], $q[1]); Start-Sleep -Milliseconds 250 }
-function Ndryshime { $t = PTxt '^NDRYSHIMET · '; if ($t -match '(\d+)$') { [int]$Matches[1] } else { 0 } }
+# numri i ndryshimeve lexohet te shiriti i gjendjes: lista vetë është nën galeri sa kohë që një mjet është i ndezur
+function Ndryshime { $t = (ById 'gjendja').Current.ItemStatus; if ($t -match '^(\d+) ndryshime') { [int]$Matches[1] } else { throw "numri i ndryshimeve: '$t'" } }
 function Kerko([string]$q) { $e = (ById 'kerko').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 60), [int]($e.Y + $e.Height / 2)); Keys '^a'; Keys $q; Start-Sleep -Milliseconds 500; Keys '{ENTER}'; Keys '^f'; Keys '{ESC}'; Settle 90; NoBox }
 
+}
+if (Pjesa 'fillimi') {
+# një objekt nga fillimi, pa Revit dhe pa MIDAS: akset, katet, kolonat, trarët, soleta, ruajtja, rihapja
+$nga0 = "$env:TEMP\prova fillimi\NgaZero.vaeku"; [void](New-Item -ItemType Directory -Force (Split-Path $nga0)); if (Test-Path $nga0) { Remove-Item $nga0 }
+function KId([string]$id, $w = $null) { if (-not $w) { $w = Pln }; $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+Step 'nga zero: projekti bosh hapet te akset dhe katet' {
+  Front (Win $Kryesorja); KId 'projektIRi' (Win $Kryesorja); [void](Win 'Plani i strukturave$' 60); Settle 90; NoBox; Shot 'zero_bosh'; Dump 'zero'
+  $a = (ById 'hapesirat0').Current.Name; KId 'hapesirat0'; Keys '^a'; Keys '6 5.5 5 6{ENTER}'; Settle 60; NoBox; $n = Ndryshime; Shot 'zero_akset'; if ($n -ne 1) { throw "akset: $n ndryshime · $(Stat)" }
+  $h = (ById 'kati1Lartesia').Current.BoundingRectangle; [Inp]::Click([int]($h.X + $h.Width / 2), [int]($h.Y + $h.Height / 2)); Keys '^a'; Keys '3.60{ENTER}'; Settle 60; NoBox; $m = Ndryshime; Shot 'zero_katet'; if ($m -ne 2) { throw "lartësia: $m ndryshime · $(Stat)" }; "$n → $m · $(Stat)"
+}
+Step 'nga zero: kolona dhe trarë mbi akse' {
+  KId 'vazhdoVizato'; Settle 30; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); $n = Ndryshime
+  foreach ($y in 0, 550) { foreach ($x in 0, 600, 1150) { Kliko $x $y } }; Settle 90; NoBox; $k = Ndryshime; Shot 'zero_kolonat'; if ($k -ne $n + 6) { throw "kolonat: $k, para $n · $(Stat)" }
+  [void](Click '^\+ Tra$' 'Button' 5 (Pln)); foreach ($y in 0, 550) { Kliko 0 $y; Kliko 1150 $y }; Settle 90; $t = Stat; foreach ($x in 0, 600, 1150) { Kliko $x 0; Kliko $x 550 }; Settle 90; NoBox; $b = Ndryshime; Shot 'zero_traret'
+  if ($b -ne $k + 5 -or $t -notmatch '^\+ tra .*2 pjesë') { throw "trarët: $b, para $k · $t" }; "$k · $b · $t"
+}
+Step 'nga zero: soleta, ruajtja dhe skedat e armimit' {
+  $n = Ndryshime; [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); KId 'formaDrejt'; Kliko 0 0; Kliko 1150 550; $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soletë') { throw "soleta: $(Ndryshime), para $n · $t" }
+  Keys '{ESC}'; Keys '{ESC}'; Keys '^s'; Settle 120; $u = Stat; NoBox; Shot 'zero_ruajtur'; if ($u -notmatch '^U ruajt') { throw $u }
+  KId 'skeda_traret'; [void](Arm); Settle 90; NoBox; $v = Txt 'pa forca nga analiza'; Shot 'zero_armimi'; if ($v -notmatch '^KALON') { throw "trau: $v" }; CloseWin (Arm); NoBox; "$t · $v"
+}
+Step 'nga zero: skedari .vaeku rihapet i plotë' {
+  CloseWin (Pln); NoBox; $w = Win $Kryesorja; Front $w; Keys '^s'; SaveAs $nga0; $t = Main-Status '^(U ruajt te|GABIM|Ruajtja u anulua)' 60; NoBox; if (-not (Test-Path $nga0)) { throw $t }
+  Keys '^o'; [void](Win '^Hap projektin$' 15); Start-Sleep -Milliseconds 700; Keys '^a'; Paste $nga0; Keys '{ENTER}'; $g = Main-Status '^(Gati:|GABIM)' 60; Settle; if ($g -match '^GABIM') { throw $g }
+  [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; $k = PTxt '^KATET · '; Shot 'zero_rihapur'; CloseWin (Pln); NoBox; "$t · $g · $k"
+}
+}
+if (Pjesa 'plani') {
 Step 'plani: hapja' {
   [void](Demo '^Plan i plotë'); Shot 'plani_ballina'
   [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; Dump 'plani'; "$(PTxt '^KATET ·') · $(PTxt '^K-SP-')"
@@ -343,7 +372,7 @@ Step 'plani: tra i ri me dy klikime' {
   $n = Ndryshime; [void](Click '^\+ Tra$' 'Button' 5 (Pln)); Kliko 2400 0; Kliko 2400 550; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1) { throw "ndryshimet: $(Ndryshime), para $n · $t" }; $t
 }
 Step 'plani: soleta me traveta dhe tullë' {
-  $n = Ndryshime; Kliko 1320 1320; $s = PTxt '^soletë h='; if (-not @(Els '^Lloji i soletës$' 'Text' (Pln)).Count) { [void](Click '^Gjeometria$' 'Button' 5 (Pln)) }; $q = (ById 'llojiSoletes').Current.BoundingRectangle; Pick ([pscustomobject]@{ L = $q.X; W = $q.Width; Y = [int]($q.Y + $q.Height / 2) }) '^Traveta të kryqëzuara' ; $t = Stat; Settle 90; NoBox; [void](Click '^tullë$' 'RadioButton' 5 (Pln)); Settle 90; NoBox; Shot 'plani_traveta'
+  $n = Ndryshime; Kliko 1320 1320; $s = PTxt '^soletë h='; if (-not @(Els '^Lloji i soletës$' 'Text' (Pln)).Count) { [void](Click '^Gjeometria$' 'Button' 5 (Pln)) }; $q = (ById 'llojiSoletes').Current.BoundingRectangle; Pick ([pscustomobject]@{ L = $q.X; W = $q.Width; Y = [int]($q.Y + $q.Height / 2) }) '^Traveta të kryqëzuara' ; $t = Stat; Settle 90; NoBox; [void](Click '^Tullë$' 'Button' 5 (Pln)); Settle 90; NoBox; Shot 'plani_traveta'
   if ((Ndryshime) -le $n) { throw "ndryshimet nuk u shtuan · $s · $t" }; "$s → $(PTxt '^soletë h=') · $(PTxt '^Hapi i travetave')"
 }
 Step 'plani: shënimet, zvarritja e një etikete' {

@@ -13,6 +13,8 @@ public sealed class LevelRow
     public string Tower { get; set; } = "";
     /// <summary>Kat i ri: çelësi i katit që i jep strukturën; null = bosh.</summary>
     public string? Like { get; set; }
+    /// <summary>Kati tip që përsërit (çelësi); "" = më vete.</summary>
+    public string Tip { get; set; } = "";
     /// <summary>Kati si është në model; null = kat i ri.</summary>
     public Level? Was { get; init; }
     public bool New => Was is null;
@@ -36,7 +38,7 @@ public sealed class LevelTable
         // kullat tip ndjekin origjinalin: katet e tyre nuk ndryshohen më vete
         var typed = (p.Towers ?? new()).Where(x => x.Like.Length > 0).Select(x => x.Name).ToHashSet();
         var t = new LevelTable(p.Levels.Where(l => !typed.Contains(l.Tower)).OrderBy(l => l.Elev).ToList());
-        foreach (var l in t._was) t.Rows.Add(new LevelRow { Key = l.Id, Name = l.Name, Elev = l.Elev, Tower = l.Tower, Was = l });
+        foreach (var l in t._was) t.Rows.Add(new LevelRow { Key = l.Id, Name = l.Name, Elev = l.Elev, Tower = l.Tower, Tip = l.Tip, Was = l });
         t._used.UnionWith(p.Levels.Select(l => l.Id));
         if (file is not null) t._used.UnionWith(file.Ops.Where(o => o.Levels is not null).SelectMany(o => o.Levels!).Select(e => e.Key));
         return t;
@@ -58,6 +60,16 @@ public sealed class LevelTable
     public double? Height(LevelRow r) => Next(r) is { } n ? n.Elev - r.Elev : null;
     /// <summary>Lartësia që merr një kat i ri mbi këtë: e tij, ose te kati i fundit ajo e katit poshtë.</summary>
     public double Typical(LevelRow r) => Height(r) ?? (Prev(r) is { } p ? r.Elev - p.Elev : 3000);
+
+    /// <summary>Lidh katin me katin tip (null = më vete): çka vizatohet te njëri del edhe te tjetri. Ata që përsërisnin këtë kat kalojnë te tipi i ri.</summary>
+    public void SetTip(LevelRow r, LevelRow? to)
+    {
+        string old = r.Tip; r.Tip = "";
+        if (to is null || to == r) return; string root = to.Tip.Length > 0 && to.Tip != r.Key ? to.Tip : to.Key; if (Rows.FirstOrDefault(x => x.Key == root) is { } h) h.Tip = "";
+        foreach (var x in Rows.Where(x => x.Tip == r.Key)) x.Tip = x.Key == root ? "" : root; r.Tip = root;
+    }
+    /// <summary>Kati tip të cilin e përsëritin të tjerë.</summary>
+    public bool IsTip(LevelRow r) => Rows.Any(x => x.Tip == r.Key);
 
     /// <summary>Përdhesa: kati me kuotën më afër ±0.00.</summary>
     public LevelRow? Ground => Rows.Where(r => r.Tower.Length == 0 || Rows.All(x => x.Tower.Length > 0)).OrderBy(r => Math.Abs(r.Elev)).FirstOrDefault();
@@ -127,6 +139,8 @@ public sealed class LevelTable
     {
         // struktura vjen nga kati i modelit; kati i ri mbi një kat të ri e merr nga i njëjti
         var n = new LevelRow { Key = NewKey(), Elev = z, Tower = like.Tower, Like = empty ? null : like.New ? like.Like : like.Key };
+        // kati i ri pranë një kati tip është edhe ai i tillë
+        n.Tip = empty ? "" : like.Tip.Length > 0 ? like.Tip : Rows.Any(x => x.Tip == like.Key) ? like.Key : "";
         n.Name = name is not null ? free ? Free(name, n) : name : Suggest(n, like); Rows.Add(n); Sort(); return n;
     }
 
@@ -238,12 +252,13 @@ public sealed class LevelTable
         var l = new List<LevelEdit>();
         foreach (var r in Rows)
         {
-            if (r.Was is not { } w) { l.Add(new LevelEdit { Key = r.Key, New = true, Name = r.Name.Trim(), Elev = Math.Round(r.Elev, 1), Like = r.Like, Tower = r.Tower.Length > 0 ? r.Tower : null }); continue; }
+            if (r.Was is not { } w) { l.Add(new LevelEdit { Key = r.Key, New = true, Name = r.Name.Trim(), Elev = Math.Round(r.Elev, 1), Like = r.Like, Tower = r.Tower.Length > 0 ? r.Tower : null, Tip = r.Tip.Length > 0 ? r.Tip : null }); continue; }
             var e = new LevelEdit { Key = r.Key };
             if (r.Name.Trim() != w.Name) e.Name = r.Name.Trim();
             if (Math.Abs(r.Elev - w.Elev) > 0.5) e.Elev = Math.Round(r.Elev, 1);
             if (r.Tower != w.Tower) e.Tower = r.Tower;
-            if (e.Name is not null || e.Elev is not null || e.Tower is not null) l.Add(e);
+            if (r.Tip != w.Tip) e.Tip = r.Tip;
+            if (e.Name is not null || e.Elev is not null || e.Tower is not null || e.Tip is not null) l.Add(e);
         }
         l.AddRange(_was.Where(w => Rows.All(r => r.Was != w)).Select(w => new LevelEdit { Key = w.Id, Gone = true }));
         return l;
@@ -252,7 +267,7 @@ public sealed class LevelTable
     /// <summary>Ndryshimi për modelin; null = asgjë nuk ka ndryshuar.</summary>
     public PlanOp? ToOp() => Edits() is { Count: > 0 } e ? new PlanOp { Kind = PlanKinds.Levels, Levels = e, Text = Text() } : null;
 
-    /// <summary>"+KATI 5 · KATI 1: 3.23 → 3.50 m · KATI 2 quhet MEZANIN" për listën e ndryshimeve.</summary>
+    /// <summary>"+KATI 5 · KATI 1 ÷ KATI 2: 3.23 → 3.50 m · KATI 2 quhet MEZANIN" për listën e ndryshimeve.</summary>
     public string Text()
     {
         var s = new List<string>();
@@ -260,9 +275,10 @@ public sealed class LevelTable
         if (_was.Where(w => Rows.All(r => r.Was != w)).Select(w => w.Name).ToList() is { Count: > 0 } del) s.Add("−" + (del.Count > 3 ? $"{del.Count} kate" : string.Join(", ", del)));
         var old = Before;
         var h = Rows.Where(r => r.Was is not null).Select(r => (r, a: old.Height(old.Rows.First(o => o.Was == r.Was)), b: Height(r))).Where(x => x.a is not null && x.b is not null && Math.Abs(x.a.Value - x.b.Value) > 0.5).ToList();
-        s.AddRange(h.Count > 3 ? new[] { $"lartësia te {h.Count} kate" } : h.Select(x => $"{x.r.Name}: {M(x.a!.Value)} → {M(x.b!.Value)} m"));
+        s.AddRange(h.Count > 3 ? new[] { $"lartësia te {h.Count} kate" } : h.Select(x => $"{x.r.Name}{(Next(x.r) is { } up ? " ÷ " + up.Name : "")}: {M(x.a!.Value)} → {M(x.b!.Value)} m"));
         var nm = Rows.Where(r => r.Was is { } w && w.Name != r.Name.Trim()).ToList();
         s.AddRange(nm.Count > 2 ? new[] { $"emra të rinj te {nm.Count} kate" } : nm.Select(r => $"{r.Was!.Name} quhet {r.Name.Trim()}"));
+        if (Rows.Where(r => r.Was is { } w && w.Tip != r.Tip).ToList() is { Count: > 0 } tp) s.Add(tp.Count > 2 ? $"kati tip te {tp.Count} kate" : string.Join(", ", tp.Select(r => r.Tip.Length > 0 ? $"{r.Name} = {Rows.FirstOrDefault(x => x.Key == r.Tip)?.Name}" : $"{r.Name} më vete")));
         if (s.Count == 0) s.Add("kuotat e kateve");
         return "Katet: " + string.Join(" · ", s);
         static string M(double mm) => Num.F(mm / 1000, "0.00");

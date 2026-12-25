@@ -30,6 +30,9 @@ sealed partial class MainWindow
         }
 
         var ri = I(m, "Projekt i ri", null);
+        I(ri, "Bosh: akset, katet, pastaj vizato", () => FromNothing(), "Ctrl+N");
+        I(ri, "Si një objekt i mëparshëm (.vaeku)…", FromAnother);
+        ri.Items.Add(new Separator());
         I(ri, "Nga MIDAS-i i hapur", FromMidas);
         I(ri, "Nga Revit-i i hapur", FromRevitOrLinks);
         I(ri, "Nga Revit (vk_cad.json)…", OpenRevit);
@@ -67,11 +70,11 @@ sealed partial class MainWindow
         m.IsOpen = true;
     }
 
-    /// <summary>Ctrl+O, Ctrl+S, Ctrl+Shift+S nga çdo dritare.</summary>
+    /// <summary>Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S nga çdo dritare.</summary>
     public void FileKey(string what, Window owner)
     {
         if (_busy) { Note("Programi është duke punuar: provo sërish pas pak."); return; }
-        if (what == "hap") AskOpen(owner); else _ = SaveFile(owner, what == "ruaj si");
+        if (what == "i ri") FromNothing(); else if (what == "hap") AskOpen(owner); else _ = SaveFile(owner, what == "ruaj si");
     }
 
     /// <summary>Mesazhi te Ballina dhe te dritaret e hapura, sepse menuja punon nga të gjitha.</summary>
@@ -172,7 +175,7 @@ sealed partial class MainWindow
             try { await Task.Run(() => ProjectDoc.Save(path)); return $"U ruajt te {path}."; }
             catch (Exception ex) { why = ex.GetBaseException().Message; throw; }
         });
-        if (ok) Shell.Say($"U ruajt te {path}.");
+        if (ok) { Shell.Say($"U ruajt te {path}."); Drafts(); }
         else MessageBox.Show(owner, $"Projekti nuk u ruajt te {path}.\n\n{why ?? "Programi është duke punuar: provo sërish pas pak."}\n\nNdryshimet janë ende te programi: ruaji me Skedari → Ruaj si, te një vend tjetër.", "VAEKU", MessageBoxButton.OK, MessageBoxImage.Warning);
         AfterOpen(ok);
         return ok;
@@ -273,6 +276,9 @@ sealed partial class MainWindow
         catch (Exception ex) { VkLog.Write("RUAJTJA AUTOMATIKE", ex); }
         finally { _autosaving = false; }
     }
+
+    /// <summary>Pas çdo ruajtjeje drafti i dritareve rishkruhet: ajo që u ruajt nuk ofrohet më si punë e paruajtur.</summary>
+    void Drafts() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, OnAutosave);
 
     /// <summary>Menjëherë dhe pa sfond: Windows-i po mbyllet ose programi ka një gabim të papritur.</summary>
     public void AutosaveNow()
