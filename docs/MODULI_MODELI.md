@@ -25,6 +25,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapat 1–6 gati (akset, vizatimi, ngarkesat, modeli analitik, dërgimi, forcat te kolonat dhe trarët); dërgimi dhe kthimi presin provën me MIDAS të vërtetë; muret, soletat dhe themelet ende pa forca |
 | 20 | Qendra e masës dhe ekscentriciteti duken gjatë gjithë punës, pa dërguar te MIDAS | gati: CM, CR, ex, ey, drifti (kapitulli 9a) |
 | 21 | Pikat dhe vijat analitike lëvizin me dorë ose vetë, që elementet të takohen në një nyje; struktura nuk lëviz | gati: hapi 4 → Plani, **Vendosi vetë**, karta **Pikat analitike** (kapitulli 9) |
+| 22 | Grupimi i mureve: muret e lidhura që zgjidhen armohen bashkë, me koloncinat dhe hapjet | gati: **Ctrl+G**, karta **Armohen bashkë** (kapitulli 5a) |
 
 ## 0. Shiriti, galeria dhe paneli
 
@@ -306,6 +307,21 @@ Mjetet janë në dy rreshta: **NDRYSHO** (zgjidh, lëviz, kopjo, filtri, matja�
 
 **Filtri**: Ctrl+A ose zgjedhje me dritare, pastaj karta **Filtri i zgjedhjes**: elementi, përmasat dhe sa copë. Shenja e mban ose e heq; klikimi i
 emrit mban vetëm atë. Kështu ndryshohen p.sh. të gjitha kolonat 40×50 bashkë.
+
+### 5a. Grupi i mureve
+
+Zgjidh një mur, pastaj të tjerët me Ctrl + klik ose me dritare. Karta **Armohen bashkë** tregon sa takime me koloncinë, sa kolona si skaje dhe sa hapje ka;
+**Grupo n muret** ose **Ctrl+G** i bën grup.
+
+- **Zgjidh muret e lidhura** (karta ose klik djathtas) i merr vetë të gjitha muret që takohen me murin e zgjedhur. Muret e bazamentit dhe ato që lidhen vetëm
+  me tra shtohen me Ctrl.
+- Grupi duket në plan me vijë vjollcë dhe etiketën "GRUPI 1 · 3 mure" kur zgjidhet njëri nga muret.
+- Emri ndryshohet te karta. **Nxirr këtë mur** e heq nga grupi; **Shpërbëje** ose **Ctrl+Shift+G** i kthen muret te bashkimi automatik.
+- Mur i ri me Ctrl te një grup dhe Ctrl+G: hyn te i njëjti grup.
+- Skeda **Muret**: grupi del me emrin e vet, me prerjen e përbashkët dhe pamjet; muret e tjera janë te "Më vete".
+- Ruhet te projekti; Ctrl+Z e kthen. Rregullat e armimit: `MURET_MODELET.md`, "Grupi i mureve".
+
+Claude: `edit_plan` me `group_walls {ids, name}` dhe `ungroup_walls {ids, only}`.
 
 Claude: `edit_plan` me `add_opening {id, x, y | from, w, h, sill, kind}`, `edit_opening`, `delete_opening`, `add_wall {basement}`, `measure {points, area}`.
 

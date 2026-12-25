@@ -248,6 +248,26 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
    - Kafazi: prerje në plan dhe pamje vertikale për çdo mur.
    - Bazamenti: **një fletë tip** me tabelën e të gjitha mureve të bazamentit dhe prerjen tip me izolimin.
    - Muret sizmike: pamje dhe prerje për çdo grup të njëjtë.
+   - Muri i bazamentit që takon mure të tjera (kafazin, diafragmat) armohet dhe numërohet vetëm te fleta tip, jo edhe te muret që takon.
+   - Te prerja e një bashkësie dalin edhe 80 cm e para të mureve fqinje që armohen diku tjetër, me vijë këputjeje dhe emrin e tyre.
+
+## Grupi i mureve (zgjedhja e Urimit)
+
+Kërkesa: "tek muret funksioni i grupimit, që unë zgjedh ca mure që janë të lidhur me njëra-tjetrën dhe ato armohen bashkë me koloncinat, me hapjet
+e nevojshme". Pa grup, programi i bashkon vetë muret që takohen (L, T, +). Me grup vendos Urimi:
+
+| Çfarë | Rregulli |
+|---|---|
+| Kush hyn | Muret që takohen, mbajnë të njëjtën kolonë, qëndrojnë njëri mbi tjetrin ose i lidh një tra. Muret e palidhura refuzohen me arsyen. |
+| Sa kate | Muri hyn i gjithë, në të gjitha katet e tij, edhe kur zgjidhet vetëm në një kat. |
+| Armimi | Koloncinat te qoshet, L, T, + si zakonisht; te kolona skajin e mban kolona. Hapjet me arkitrat dhe shufrat rreth tyre. |
+| Fletët | Një prerje e përbashkët për çdo kat, pastaj pamja e secilit mur (një mur, një fletë), me tabelën e grupit. |
+| Muret jashtë grupit | Nuk armohen aty; te prerja duket fillimi i tyre. |
+| Muri i bazamentit | Kur Urimi e fut në një grup, del nga fleta tip dhe armohet me grupin. |
+| Emrat | Emri i grupit jepet lirisht ("GRUPI 1", "BËRTHAMA B"); grupi me një kafaz brenda merr emrin e kafazit. Muret e mbajnë emrin e tyre. |
+| N te baza | Mesatarja e σ mbi muret e grupit që takohen, si te kafazi (zgjedhje e programit, jo e normës). |
+
+Kodi: `Analysis/WallGroups.cs`, `Edit/Plan/PlanEditorGroups.cs`, `Drawing/WallSheet.cs` (`Neighbours`), testet `WallGroupsTests.cs`.
 
 ---
 

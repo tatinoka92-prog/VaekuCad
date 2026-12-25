@@ -386,7 +386,8 @@ public static partial class WallDetailer
         double Load(WallStorey st) => st.Els.Sum(e => load.GetValueOrDefault(e.Id));
         static double Area(WallStorey st) => Math.Max(1, st.Length - st.Openings.Where(o => o.Z0 <= st.Z0 + 50).Sum(o => o.U1 - o.U0)) * st.T;
         var s = pl.S; double given = ManualValues.Num(p.Manual.Get(Kind, Key(s)), "NEd") ?? 0;
-        var core = res.Assemblies.FirstOrDefault(a => a.Kind == WallKind.Core && a.Stacks.Contains(s));
+        // kafazi, dhe muret e grupit që takohen: një seksion
+        var core = res.Assemblies.FirstOrDefault(a => a.Together && a.Stacks.Contains(s)) is { } asm ? asm.Kind == WallKind.Core ? asm.Stacks : WallGroups.OneSection(asm, s) : null;
         pl.NFrom = given > 0 ? "me dorë" : "vlerësim nga sipërfaqja, G + 0.3Q";
         double n0 = Load(s.Base);
         foreach (var L in pl.Levels)
@@ -398,7 +399,7 @@ public static partial class WallDetailer
             if (given <= 0 && core is not null)
             {
                 // kafazi: ngarkesa ndahet në gjithë seksionin
-                var same = core.Stacks.SelectMany(x => x.Storeys).Where(x => x.Z0 < L.St.Z0 + 150 && x.Z1 > L.St.Z0 + 150).ToList();
+                var same = core.SelectMany(x => x.Storeys).Where(x => x.Z0 < L.St.Z0 + 150 && x.Z1 > L.St.Z0 + 150).ToList();
                 double na = same.Sum(Load), aa = same.Sum(Area);
                 if (aa > 0) L.NEd = Math.Max(L.NEd, na * a / aa);
             }

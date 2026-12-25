@@ -151,10 +151,14 @@ public sealed class WallStack
 /// <summary>Muret e lidhura në plan (L, T, U, kafaz).</summary>
 public sealed class WallAssembly
 {
-    public int Id { get; init; }
+    public int Id { get; set; }
     public List<WallStack> Stacks { get; } = new();
     public WallKind Kind { get; set; }
     public string Mark { get; set; } = "";
+    /// <summary>Grupi që zgjodhi përdoruesi; null = muret u bashkuan vetë sepse takohen.</summary>
+    public WallGroup? Group { get; set; }
+    /// <summary>Kafazi ose grupi i zgjedhur: një prerje e përbashkët për çdo kat, pastaj pamja e çdo muri nga jashtë.</summary>
+    public bool Together => Kind == WallKind.Core || Group is not null;
     public double Bottom => Stacks.Min(s => s.Bottom);
     public double Top => Stacks.Max(s => s.Top);
 }
@@ -188,6 +192,10 @@ public static class Walls
     public sealed record Result(List<WallStack> Stacks, List<WallAssembly> Assemblies)
     {
         public IEnumerable<WallStack> Of(WallKind k) => Stacks.Where(s => s.Kind == k);
+        /// <summary>Te cilat fletë del muri: sipas llojit të tij; muret që përdoruesi i ka grupuar dalin të gjitha te fleta e grupit.</summary>
+        public WallKind SheetOf(WallStack s) => Assemblies.FirstOrDefault(a => a.Id == s.Assembly) is { Group: not null } g ? g.Kind : s.Kind;
+        /// <summary>Muret e fletës tip të bazamentit.</summary>
+        public IEnumerable<WallStack> Typical => Stacks.Where(s => SheetOf(s) == WallKind.Basement);
         public IEnumerable<WallAssembly> Cores => Assemblies.Where(a => a.Kind == WallKind.Core);
         /// <summary>N (kN) në këmbën e çdo elementi vertikal (Takedown); mbushet kur e kërkon armimi i mureve.</summary>
         public Dictionary<string, double>? Loads { get; set; }
@@ -253,9 +261,11 @@ public static class Walls
         foreach (var s in stacks) Finish(p, s, r, stacks);
         Join(stacks);
         if (r.WallColumnEnds) AtColumns(p, stacks);
-        var asm = Assemble(stacks);
-        Classify(p, stacks, asm);
+        (Dictionary<WallStack, string>, List<WallAssembly>)? alone = p.WallGroups is { Count: > 0 } ? Alone(p, stacks) : null;
+        var asm = Assemble(p, stacks);
+        asm = Classify(p, stacks, asm);
         Name(p, stacks, asm);
+        if (alone is { } names) KeepNames(names, stacks, asm);
         foreach (var s in stacks.Where(s => s.OnWall))
             s.WallBaseMark = stacks.FirstOrDefault(o => o.Storeys.Any(x => x.Els.Contains(s.Foundation!)))?.Mark ?? "";
         Distribute(stacks);
@@ -601,17 +611,19 @@ public static class Walls
                     j.Other.Joints.Add(new WallJoint(-1, s, j.Other.Local(s.At(j.AtStart ? s.U0 : s.U1)).X, "T"));
     }
 
-    static List<WallAssembly> Assemble(List<WallStack> stacks)
+    static List<WallAssembly> Assemble(VkProject p, List<WallStack> stacks, bool groups = true)
     {
+        // grupi i përdoruesit: muret e tij bashkë, pa fqinjët që nuk u zgjodhën
+        var mine = groups ? WallGroups.Map(p, stacks) : new(ReferenceEqualityComparer.Instance);
         var parent = stacks.ToDictionary(s => s, s => s, ReferenceEqualityComparer.Instance as IEqualityComparer<WallStack>);
         WallStack Find(WallStack x) { while (!ReferenceEquals(parent[x], x)) x = parent[x] = parent[parent[x]]; return x; }
-        foreach (var s in stacks) foreach (var j in s.Joints) parent[Find(s)] = Find(j.Other);
+        foreach (var s in stacks) foreach (var j in s.Joints) if (ReferenceEquals(mine.GetValueOrDefault(s), mine.GetValueOrDefault(j.Other))) parent[Find(s)] = Find(j.Other);
+        foreach (var g in mine.GroupBy(x => x.Value)) { var f = g.First().Key; foreach (var x in g) parent[Find(x.Key)] = Find(f); }
         var res = new List<WallAssembly>();
         foreach (var g in stacks.GroupBy(Find, ReferenceEqualityComparer.Instance as IEqualityComparer<WallStack>))
         {
-            var a = new WallAssembly { Id = res.Count + 1 };
-            a.Stacks.AddRange(g);
-            foreach (var s in g) s.Assembly = a.Id;
+            var a = new WallAssembly();
+            a.Stacks.AddRange(g); if (a.Stacks.Count > 1) a.Group = mine.GetValueOrDefault(a.Stacks[0]);
             res.Add(a);
         }
         return res;
@@ -629,29 +641,38 @@ public static class Walls
     public static double Ground(VkProject p) =>
         p.Levels.Where(l => Math.Abs(l.Elev) <= 1500).OrderBy(l => Math.Abs(l.Elev)).Select(l => l.Elev).DefaultIfEmpty(0).First();
 
-    static void Classify(VkProject p, List<WallStack> stacks, List<WallAssembly> asm)
+    static bool CoreWord(WallStack s) => CoreWords.Any(w => Words(s).Contains(w));
+
+    /// <summary>Kafazi: sipas emrit, ose të paktën 3 mure të lidhura (U ose kuti) me përmasa ashensori në plan (<paramref name="shape"/>).</summary>
+    static bool IsCore(List<WallStack> l, out bool shape)
+    {
+        var u = l[0].U;
+        var bb = Box.Empty;
+        foreach (var s in l) foreach (var q in s.Outline(s.Base)) bb.Add(new P2(q.Dot(u), q.Dot(u.Perp)));
+        shape = l.Count >= 3 && bb.W is >= 1200 and <= 5500 && bb.H is >= 1200 and <= 5500 && l.Count(s => s.Joints.Count >= 1) >= 3;
+        return shape || l.Any(CoreWord);
+    }
+
+    /// <summary>
+    /// Lloji i çdo muri dhe i çdo bashkimi. Muret e bazamentit dalin te fleta e tyre tip: bashkimi me mure sizmike ose me kafazin ndahet aty,
+    /// që i njëjti mur të mos vizatohet dhe të mos numërohet dy herë. Grupi i përdoruesit nuk ndahet.
+    /// </summary>
+    static List<WallAssembly> Classify(VkProject p, List<WallStack> stacks, List<WallAssembly> asm)
     {
         double zg = Ground(p);
+        // kafazi që takon muret e bazamentit ose është grupuar me to: muri kundër dheut mbetet mur bazamenti
+        var loose = new HashSet<WallStack>(ReferenceEqualityComparer.Instance as IEqualityComparer<WallStack>);
         foreach (var a in asm)
         {
-            bool hint = a.Stacks.Any(s => CoreWords.Any(w => Words(s).Contains(w)));
-            // kafazi: të paktën 3 mure të lidhura (U ose kuti) me përmasa ashensori në plan
-            var u = a.Stacks[0].U;
-            var bb = Box.Empty;
-            foreach (var s in a.Stacks) foreach (var q in s.Outline(s.Base)) bb.Add(new P2(q.Dot(u), q.Dot(u.Perp)));
-            bool shape = a.Stacks.Count >= 3 && bb.W is >= 1200 and <= 5500 && bb.H is >= 1200 and <= 5500
-                         && a.Stacks.Count(s => s.Joints.Count >= 1) >= 3;
-            if (hint || shape)
-            {
-                a.Kind = WallKind.Core;
-                foreach (var s in a.Stacks) s.Kind = WallKind.Core;
-            }
+            if (!IsCore(a.Stacks, out bool shape)) continue;
+            a.Kind = WallKind.Core;
+            foreach (var s in a.Stacks) { s.Kind = WallKind.Core; if ((a.Group is not null || !shape) && !CoreWord(s)) loose.Add(s); }
         }
         // bazamenti: muri krejt nën tokë, në perimetër (dheu në njërën anë) ose me emër "PODRUM/MP"
         var others = new List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)>();
         foreach (var s in stacks) others.Add((s.At(s.U0, s.Base.Off), s.At(s.U1, s.Base.Off), s.Base.Z0, s.Top, s));
         foreach (var c in p.Of(Cat.Column)) others.Add((c.P1.XY, c.P1.XY, c.P1.Z, c.P2.Z, null));
-        foreach (var s in stacks.Where(s => s.Kind != WallKind.Core))
+        foreach (var s in stacks.Where(s => s.Kind != WallKind.Core || loose.Contains(s)))
         {
             bool below = s.Storeys.All(st => st.Z1 <= zg + 300);
             bool hint = BasementWords.Any(w => Words(s).Contains(w));
@@ -661,8 +682,33 @@ public static class Walls
             s.Kind = WallKind.Basement;
             s.EarthSide = side != 0 ? side : -1;
         }
-        foreach (var a in asm.Where(a => a.Kind != WallKind.Core))
-            a.Kind = a.Stacks.All(s => s.Kind == WallKind.Basement) ? WallKind.Basement : WallKind.Seismic;
+        var res = new List<WallAssembly>();
+        foreach (var a in asm)
+        {
+            int n = a.Stacks.Count(s => s.Kind == WallKind.Basement);
+            if (a.Group is not null || n == 0 || n == a.Stacks.Count) { if (a.Kind != WallKind.Core) a.Kind = n > 0 && a.Group is null ? WallKind.Basement : WallKind.Seismic; res.Add(a); continue; }
+            foreach (var part in Joined(a.Stacks.Where(s => s.Kind != WallKind.Basement).ToList()).Concat(Joined(a.Stacks.Where(s => s.Kind == WallKind.Basement).ToList())))
+            {
+                var b = new WallAssembly { Kind = part[0].Kind == WallKind.Basement ? WallKind.Basement : IsCore(part, out _) ? WallKind.Core : WallKind.Seismic };
+                b.Stacks.AddRange(part); foreach (var s in part) s.Kind = b.Kind; res.Add(b);
+            }
+        }
+        for (int i = 0; i < res.Count; i++) { res[i].Id = i + 1; foreach (var s in res[i].Stacks) s.Assembly = i + 1; }
+        return res;
+    }
+
+    /// <summary>Pjesët që takohen me njëra-tjetrën vetëm nëpërmjet mureve të listës, me radhën e saj.</summary>
+    static List<List<WallStack>> Joined(List<WallStack> l)
+    {
+        var res = new List<List<WallStack>>(); var left = new List<WallStack>(l);
+        while (left.Count > 0)
+        {
+            var part = new List<WallStack> { left[0] }; left.RemoveAt(0);
+            for (int i = 0; i < part.Count; i++)
+                foreach (var s in left.Where(s => s.Joints.Any(j => ReferenceEquals(j.Other, part[i])) || part[i].Joints.Any(j => ReferenceEquals(j.Other, s))).ToList()) { part.Add(s); left.Remove(s); }
+            res.Add(part.OrderBy(l.IndexOf).ToList());
+        }
+        return res;
     }
 
     /// <summary>Ana e dheut: ana ku përpara murit (në shiritin e tij) nuk ka asnjë element tjetër të bazamentit.</summary>
@@ -695,7 +741,7 @@ public static class Walls
         var cores = asm.Where(a => a.Kind == WallKind.Core).OrderBy(a => a.Stacks.Min(s => s.Mid.Y)).ToList();
         foreach (var a in cores)
         {
-            a.Mark = cores.Count == 1 ? "KAFAZI" : $"KAFAZI {++core}";
+            core++; a.Mark = a.Group?.Name ?? (cores.Count == 1 ? "KAFAZI" : $"KAFAZI {core}");
             // muret e kafazit: radhë sipas këndit rreth qendrës, nga poshtë (jug) kundër orës
             var c = new P2(a.Stacks.Average(s => s.Mid.X), a.Stacks.Average(s => s.Mid.Y));
             int i = 0;
@@ -724,7 +770,26 @@ public static class Walls
             var a = GridRef.Label(p, s.At(s.U0, s.Base.Off)); var b = GridRef.Label(p, s.At(s.U1, s.Base.Off));
             s.Where = a == b ? a : $"{a} – {b}";
         }
-        foreach (var a in asm.Where(a => a.Kind != WallKind.Core)) a.Mark = string.Join("+", a.Stacks.Select(s => s.Mark));
+        foreach (var a in asm.Where(a => a.Kind != WallKind.Core)) a.Mark = a.Group?.Name ?? string.Join("+", a.Stacks.Select(s => s.Mark));
+    }
+
+    /// <summary>Emrat që do të kishin muret dhe bashkësitë e tyre pa grupet e përdoruesit.</summary>
+    static (Dictionary<WallStack, string> Marks, List<WallAssembly> Asm) Alone(VkProject p, List<WallStack> stacks)
+    {
+        var asm = Classify(p, stacks, Assemble(p, stacks, false)); Name(p, stacks, asm);
+        var marks = new Dictionary<WallStack, string>(ReferenceEqualityComparer.Instance); foreach (var s in stacks) { marks[s] = s.Mark; s.Mark = ""; s.Kind = WallKind.Seismic; s.EarthSide = 0; }
+        return (marks, asm);
+    }
+
+    /// <summary>Grupimi nuk ua ndërron emrin mureve: MP-1 mbetet MP-1, muri i kafazit mbetet muri i kafazit.</summary>
+    static void KeepNames((Dictionary<WallStack, string> Marks, List<WallAssembly> Asm) alone, List<WallStack> stacks, List<WallAssembly> asm)
+    {
+        foreach (var s in stacks) s.Mark = alone.Marks[s];
+        foreach (var a in asm)
+        {
+            if (a.Group is not null) continue;
+            var was = alone.Asm.First(x => x.Stacks.Contains(a.Stacks[0])); a.Mark = was.Stacks.Count == a.Stacks.Count || a.Kind == WallKind.Core ? was.Mark : string.Join("+", a.Stacks.Select(s => s.Mark));
+        }
     }
 
     /// <summary>Aksi mbi të cilin shtrihet muri (paralel, brenda 400 mm), nëse ka.</summary>

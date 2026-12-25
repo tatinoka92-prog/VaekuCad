@@ -1118,7 +1118,10 @@ public sealed class ComponentWindow : Window
                         .Replace("x", "×").Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
                 if (it.Group.Length > 0 && it.Group != lastGroup)
                     _list.Items.Add(new ListBoxItem { Content = Ui.T(it.Group, 11, true, Ui.Sub, new Thickness(10, 8, 0, 2)), IsEnabled = false, Focusable = false });
-                lastGroup = it.Group.Length > 0 ? it.Group : lastGroup;
+                // muri pa grup pas një grupi: titulli i mësipërm nuk vlen për të
+                else if (it.Group.Length == 0 && !string.IsNullOrEmpty(lastGroup) && _kind == Components.Walls)
+                    _list.Items.Add(new ListBoxItem { Content = Ui.T("Më vete", 11, true, Ui.Sub, new Thickness(10, 8, 0, 2)), IsEnabled = false, Focusable = false });
+                lastGroup = _kind == Components.Walls || it.Group.Length > 0 ? it.Group : lastGroup;
                 bool sel = _item is not null && it.RowKey == _item.RowKey;
                 var li = new ListBoxItem { Tag = it, Content = Row(it, sel), Padding = new Thickness(0), BorderThickness = new Thickness(0) };
                 _list.Items.Add(li);

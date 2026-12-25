@@ -22,6 +22,8 @@ public sealed class VkProject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Analysis.LoadItem>? Loads { get; set; }
     /// <summary>Vendimet për modelin analitik (hapi 4): çfarë nuk shkon te MIDAS dhe cilat vërejtje u pranuan. Zëvendësohet kur ndryshon.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Analysis.MidasChoice? Midas { get; set; }
+    /// <summary>Muret që përdoruesi i grupoi të armohen bashkë; null = vetëm bashkimet që gjen programi. Lista zëvendësohet kur ndryshon.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Analysis.WallGroup>? WallGroups { get; set; }
 
     /// <summary>Forcat e analizës së fundit te MIDAS (hapi 6), të lidhura me elementet sipas Id. E përbashkët për të gjitha kopjet; nuk ndryshohet.</summary>
     [JsonIgnore] public Sources.MidasForces? Results { get; set; }
@@ -63,7 +65,7 @@ public sealed class VkProject
     {
         if (tower.Length == 0 || Towers?.FirstOrDefault(t => t.Name == tower) is not { } tw) return this;
         var b = Geo.BoundsOf(tw.Zone);
-        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Midas = Midas, Whole = Whole ?? this };
+        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Midas = Midas, WallGroups = WallGroups, Whole = Whole ?? this };
         foreach (var (k, v) in Chosen) c.Chosen[k] = v;
         return c;
     }
@@ -74,7 +76,7 @@ public sealed class VkProject
     /// <summary>I njëjti projekt me vetëm këto elemente (të njëjtat objekte, jo kopje).</summary>
     internal VkProject With(List<Element> only)
     {
-        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas, Results = Results }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; return c;
+        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas, WallGroups = WallGroups, Results = Results }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; return c;
     }
 
     public Tower? TowerOf(Element e) => Towers is not { Count: > 0 } ? null : TowerAt(e.Outline.Count >= 3 ? Geo.Centroid(e.Outline.Select(q => q.XY).ToList()) : (e.P1.XY + e.P2.XY) / 2);

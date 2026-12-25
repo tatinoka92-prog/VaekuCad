@@ -108,7 +108,7 @@ public static partial class Components
             {
                 var ids = s.Storeys.SelectMany(t => t.Els).Select(e => e.Id).ToHashSet();
                 bool bars = s.Storeys.Any(t => t.Bars.Count > 0);
-                string group = a.Kind == WallKind.Core ? a.Mark : a.Stacks.Count > 1 ? a.Mark : "";
+                string group = a.Together ? a.Mark : a.Stacks.Count > 1 ? a.Mark : "";
                 string id = s.Storeys[0].El.Id;
                 string sub = $"t={Num.Cm(s.Base.T)} · L={Num.F(s.Lw / 1000, "0.00")} m · {s.Storeys.Count} kate{(s.Where.Length > 0 ? " · " + s.Where : "")}";
                 var vb = s.Storeys[0].Bars.Where(x => x.Role == BarRole.Long).ToList();
@@ -134,7 +134,7 @@ public static partial class Components
     static List<ComponentItem> BasementItems(VkProject p, Analysis.Walls.Result wr, IReadOnlyList<ElementCheck>? checks)
     {
         var res = new List<ComponentItem>();
-        foreach (var s in wr.Of(WallKind.Basement).OrderBy(x => x.Mark, NaturalComparer.Instance))
+        foreach (var s in wr.Typical.OrderBy(x => x.Mark, NaturalComparer.Instance))
         {
             var ids = s.Storeys.SelectMany(t => t.Els).Select(e => e.Id).ToHashSet();
             string id = s.Storeys[0].El.Id;
@@ -182,7 +182,7 @@ public static partial class Components
         int no = 1;
         string Next() => $"K-M-{no++:00}";
         void Code(Sheet x) { if (codes?.GetValueOrDefault(x.Key) is { } c) x.Code = c; }
-        if (st.Kind == WallKind.Basement)
+        if (wr.SheetOf(st) == WallKind.Basement)
         {
             if (WallSheet.Basement(p, wr, r, Next(), opt) is { } b) { b.Owners.Add(Basement); opt.Apply(b); Code(b); res.Add(b); }
             return res;

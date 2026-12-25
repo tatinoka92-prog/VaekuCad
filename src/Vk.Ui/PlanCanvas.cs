@@ -236,6 +236,7 @@ sealed partial class PlanCanvas : FrameworkElement
 
         // elementi nën maus, zgjedhja
         if (_hover is not null && ed.Lv.Get(_hover) is { } hv && !ed.Sel.Contains(_hover)) dc.DrawGeometry(null, Pn(Blue, 1.2, true), Shape(hv.Poly));
+        DrawGroups(dc, ed, used);
         foreach (var e in ed.Selected) dc.DrawGeometry(Br(Blue, e.Plate ? 0.07 : 0.16), Pn(Blue, 2), Shape(e.Poly, e.Holes));
         // travetat: drejtimi i brinjëve te paneli që ndryshon komanda "Këndi i travetave"
         foreach (var (p0, p1) in ed.JoistArrows())

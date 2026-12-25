@@ -154,7 +154,7 @@ public static partial class WallSheet
         var plans = new Dictionary<WallStack, WallPlan>(ReferenceEqualityComparer.Instance);
         foreach (var s in a.Stacks) plans[s] = WallDetailer.Plan(p, res, s, r);
         var book = WallBook.Number(a.Stacks);
-        bool core = a.Kind == WallKind.Core;
+        bool core = a.Together;
         string name = core ? a.Mark : $"MURI {a.Mark}";
         var types = SectionTypes(a, plans, book, r.WallSectionEveryStorey);
         var notes = Notes(p, a, plans, r);
@@ -635,7 +635,39 @@ public static partial class WallSheet
 
     // ------------------------------------------------------------------ prerja horizontale
 
-    static Drawing SectionBlock(VkProject p, WallAssembly a, Dictionary<WallStack, WallPlan> plans, WallBook book, SecType t, int no, int sc, Urim r, out string sig, double fitW = 0, int like = -1)
+    /// <summary>Muret që takojnë këtë bashkim por armohen gjetkë: 80 cm e para prej tyre në lartësinë e prerjes dhe skajet ku këputen.</summary>
+    static List<(WallStack S, List<P2> Poly, List<(P2 A, P2 B, P2 Out)> Cuts)> Neighbours(WallAssembly a, List<(WallStack S, WallLevel L)> items, double zc)
+    {
+        const double reach = 800;
+        var res = new List<(WallStack, List<P2>, List<(P2, P2, P2)>)>();
+        var at = items.SelectMany(i => i.S.Joints.Where(j => !a.Stacks.Contains(j.Other)).Select(j => (j.Other, U: j.OtherU, Half: i.L.St.T / 2))).ToList();
+        var own = items.SelectMany(i => SolidAt(i.L, zc).Select(x => PlanRect(i.S, i.L.St, x.Item1, x.Item2)).Concat(i.L.St.Columns.Select(ColumnRect).Select(c => c.ToList()))).ToList();
+        foreach (var g in at.GroupBy(x => x.Other, ReferenceEqualityComparer.Instance as IEqualityComparer<WallStack>))
+        {
+            var o = g.Key; if (o.Storeys.FirstOrDefault(x => x.Z0 <= zc + 1 && x.Z1 >= zc - 1) is not { } st) continue;
+            // takimet pranë njëri-tjetrit bëhen një copë
+            var spans = new List<(double A, double B)>();
+            foreach (var x in g.OrderBy(x => x.U))
+            {
+                // në këtë kat njëri prej dy mureve mund të mos arrijë deri te takimi
+                var hit = o.At(Math.Clamp(x.U, st.U0, st.U1), st.Off); double near = st.T / 2 + x.Half + 60; if (!own.Any(w => Geo.Inside(w, hit) || Geo.DistToPoly(w, hit) < near)) continue;
+                double u0 = x.U - x.Half - reach, u1 = x.U + x.Half + reach; foreach (var c in st.Columns.Where(c => c.U0 <= x.U + x.Half && c.U1 >= x.U - x.Half)) { u0 = Math.Min(u0, c.U0 - reach / 2); u1 = Math.Max(u1, c.U1 + reach / 2); }
+                if (spans.Count > 0 && u0 < spans[^1].B + reach) spans[^1] = (spans[^1].A, Math.Max(u1, spans[^1].B)); else spans.Add((u0, u1));
+            }
+            foreach (var (s0, s1) in spans)
+            {
+                // deri te skaji i murit kur është afër; hapja e murit fqinj e mbaron copën
+                double u0 = s0 < st.U0 + 200 ? st.U0 : s0, u1 = s1 > st.U1 - 200 ? st.U1 : s1, um = Math.Clamp((s0 + s1) / 2, st.U0, st.U1); if (u1 - u0 < 50) continue; bool end0 = u0 <= st.U0 + 1, end1 = u1 >= st.U1 - 1;
+                foreach (var w in st.Openings.Where(w => zc >= w.Z0 && zc <= w.Z1)) { if (w.U1 <= um && w.U1 > u0) { u0 = w.U1; end0 = true; } else if (w.U0 >= um && w.U0 < u1) { u1 = w.U0; end1 = true; } }
+                if (u1 - u0 < 50) continue; var q = WallCorners.Outline(o, st, u0, u1, u0 <= st.U0 + 1, u1 >= st.U1 - 1); var cuts = new List<(P2, P2, P2)>();
+                if (!end0) cuts.Add((o.At(u0, st.Off - st.T / 2), o.At(u0, st.Off + st.T / 2), o.Dir(u0) * -1)); if (!end1) cuts.Add((o.At(u1, st.Off - st.T / 2), o.At(u1, st.Off + st.T / 2), o.Dir(u1)));
+                res.Add((o, q, cuts));
+            }
+        }
+        return res;
+    }
+
+    static Drawing SectionBlock(VkProject p, WallAssembly a, Dictionary<WallStack, WallPlan> plans, WallBook book, SecType t, int no, int sc, Urim r, out string sig, double fitW = 0, int like = -1, bool list = false)
     {
         sig = "";
         var refS = a.Stacks.OrderByDescending(s => s.Storeys.Count).First();
@@ -675,10 +707,20 @@ public static partial class WallSheet
         // kolonat që muret takojnë: një beton me murin, me emrin e tyre
         var cols = items.SelectMany(it => it.L.St.Columns.Select(c => (it.S, C: c))).GroupBy(x => x.C.El.Id).Select(g => (g.First().S, g.First().C, Poly: ColumnRect(g.First().C).Select(M).ToList())).ToList();
         foreach (var c in cols) rects.Add(c.Poly);
+        // muri fqinj që armohet te një fletë tjetër (jashtë grupit, ose mur bazamenti): fillimi i tij, me vijë këputjeje dhe emrin
+        var next = Neighbours(a, items.Select(i => (i.S, i.L)).ToList(), zc).Select(n => (n.S, Poly: n.Poly.Select(M).ToList(), Cuts: n.Cuts.Select(c => (A: M(c.A), B: M(c.B), Out: D(c.Out))).ToList())).ToList();
+        foreach (var n in next) rects.Add(n.Poly);
         // kafazi si K-15 (Objekti D): horizontalet dhe skicat e stafave rreth prerjes, pranë vendit ku vihen
-        bool around = a.Kind == WallKind.Core && r.WallCoreAround && items.Count > 1;
+        bool around = !list && a.Together && r.WallCoreAround && items.Count > 1;
         foreach (var rc in rects) d.Add(new Hatch(rc, Layers.ConcreteFill));
-        foreach (var (ea, eb) in UnionEdges(rects)) d.L(ea, eb, Layers.Concrete);
+        var ends = next.SelectMany(n => n.Cuts).ToList();
+        foreach (var (ea, eb) in UnionEdges(rects)) if (!ends.Any(c => Geo.DistToSeg((ea + eb) * 0.5, c.A, c.B) < 0.05 && Math.Abs((eb - ea).Unit.Cross((c.B - c.A).Unit)) < 0.05)) d.L(ea, eb, Layers.Concrete);
+        foreach (var n in next)
+            foreach (var c in n.Cuts)
+            {
+                PileSheet.Zig(d, c.A - (c.B - c.A).Unit * 1.5, c.B + (c.B - c.A).Unit * 1.5); var at = (c.A + c.B) * 0.5 + c.Out * 2;
+                d.T(at, 1.8, n.S.Mark, Layers.Text, Math.Abs(c.Out.X) < 0.5 ? HA.Center : c.Out.X > 0 ? HA.Left : HA.Right, Math.Abs(c.Out.X) >= 0.5 ? VA.Middle : c.Out.Y > 0 ? VA.Bottom : VA.Top);
+            }
         // te qoshja shufrat e dy mureve priten në mes të kolonës: emri vihet mbi to, me sfond
         void Names() { foreach (var c in cols) ColumnName(d, c.C, c.Poly, mask: items.Count(it => it.L.St.Columns.Any(x => x.El == c.C.El)) > 1); }
 
@@ -768,7 +810,7 @@ public static partial class WallSheet
         {
             foreach (var (s, pl, L) in items) Chain(d, s, L, OutSide(a, s, center), 9);
             foreach (var (s, pl, L) in items)   // pas kuotave, që t'u shmangen
-                SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc, solids.Where(q => !ReferenceEquals(q.S, s)).Select(q => q.Poly).ToList(), cols.Select(c => c.Poly).ToList());
+                SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc, solids.Where(q => !ReferenceEquals(q.S, s)).Select(q => q.Poly).Concat(next.Select(n => n.Poly)).ToList(), cols.Select(c => c.Poly).ToList());
         }
         else
         {
@@ -777,7 +819,8 @@ public static partial class WallSheet
             const double tol = 1.5;
             var walls = items.SelectMany(it => SolidAt(it.L, zc).Select(x => (it.S, B: Geo.BoundsOf(PlanRect(it.S, it.L.St, x.Item1, x.Item2).Select(M).ToList())))).ToList();
             var busy = new List<Box>();
-            bool Hits(Box b, WallStack own) => busy.Concat(walls.Where(q => !Between(own, q.S)).Select(q => q.B)).Any(q => b.MinX < q.MaxX - tol && b.MaxX > q.MinX + tol && b.MinY < q.MaxY - tol && b.MaxY > q.MinY + tol);
+            var posts = cols.Select(c => Geo.BoundsOf(c.Poly)).Concat(next.Select(n => Geo.BoundsOf(n.Poly.Concat(n.Cuts.Select(c => (c.A + c.B) * 0.5 + c.Out * 5))))).ToList();
+            bool Hits(Box b, WallStack own) => busy.Concat(posts.Where(_ => a.Group is not null)).Concat(walls.Where(q => !Between(own, q.S)).Select(q => q.B)).Any(q => b.MinX < q.MaxX - tol && b.MaxX > q.MinX + tol && b.MinY < q.MaxY - tol && b.MaxY > q.MinY + tol);
             // muri ndarës brenda kafazit: skicat e tij rrinë në hapësirën mes dy mureve ku takohet (mund të dalin mbi to)
             static bool Between(WallStack own, WallStack q) => own.Joints.Count(j => j.End >= 0 && j.Kind == "T") == 2
                                                                && own.Joints.Any(j => j.End >= 0 && ReferenceEquals(j.Other, q));
@@ -807,6 +850,8 @@ public static partial class WallSheet
                     if (cost == 0) break;
                 }
                 var w = best!.Value;
+                // grupi me mure të gjata: kur skicat do binin larg murit të tyre, dalin në listë nën prerje, me numrat te muri
+                if (a.Group is not null && Math.Max(w.Dc, w.Db) > 60) return SectionBlock(p, a, plans, book, t, no, sc, r, out sig, fitW, like, true);
                 var n = s.N * w.Side;
                 Chain(d, s, L, w.Side, 11 + w.Dc);
                 double vb = L.St.Off + w.Side * L.St.T / 2;
@@ -830,8 +875,10 @@ public static partial class WallSheet
             // vendi i numrit: në hapësirën ndërmjet dy vertikaleve, më afër mesit të murit
             var st = L.St; double um = (L.Ue0 + L.Ue1) / 2 + 300;
             var us = L.Us.Select(x => x.U).OrderBy(x => x).ToList();
+            // larg murit që e takon: aty kalon zinxhiri i kuotave i atij muri
+            var meet = around ? new() : items.Where(i => !ReferenceEquals(i.S, s)).SelectMany(i => new[] { i.S.At(i.L.Ue0), i.S.At(i.L.Ue1) }).Select(q => s.Local(q)).Where(q => Math.Abs(q.Y) < 800).Select(q => q.X).ToList();
             var gap = Enumerable.Range(1, Math.Max(0, us.Count - 1)).Where(i => us[i] - us[i - 1] >= 4.4 * sc && L.ColumnAt((us[i] + us[i - 1]) / 2) is null && L.OpeningsAt(zc).All(w => (us[i] + us[i - 1]) / 2 < w.U0 || (us[i] + us[i - 1]) / 2 > w.U1))
-                                .OrderBy(i => Math.Abs((us[i] + us[i - 1]) / 2 - um)).Select(i => (us[i] + us[i - 1]) / 2 + 1.2 * sc).ToList();
+                                .OrderBy(i => meet.Any(x => Math.Abs((us[i] + us[i - 1]) / 2 - x) < 22 * sc) ? 1 : 0).ThenBy(i => Math.Abs((us[i] + us[i - 1]) / 2 - um)).Select(i => (us[i] + us[i - 1]) / 2 + 1.2 * sc).ToList();
             if (gap.Count > 0) um = gap[0];
             var pa = M(s.At(um, st.Off - st.T / 2)); var pb = M(s.At(um, st.Off + st.T / 2));
             d.Add(new Dim(pa, pb, 0, sc, Layers.Dim) with { Off = 0 });

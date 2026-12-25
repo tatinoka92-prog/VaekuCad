@@ -12,7 +12,7 @@ public static class PlanKinds
         Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia", Split = "ndaj",
         Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje", AddStair = "+shkallë", Stair = "shkalla",
         Grids = "akset", Materials = "materialet", Loads = "ngarkesat", Midas = "modeli analitik", Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë",
-        AddEls = "+elemente", Mirror = "pasqyro";
+        AddEls = "+elemente", Mirror = "pasqyro", WallGroup = "grup muresh";
 }
 
 /// <summary>
@@ -25,6 +25,15 @@ public sealed class ArraySpec
     public int M { get; set; } = 1;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dx2 { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dy2 { get; set; }
+}
+
+/// <summary>Grupi i mureve: <see cref="PlanOp.Ids"/> hyjnë te grupi <see cref="Name"/> (i ri kur nuk ka të tillë) dhe dalin nga çdo grup tjetër.</summary>
+public sealed class WallGroupEdit
+{
+    public string Name { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? NewName { get; set; }
+    /// <summary>Muret dalin nga grupi; pa mure shpërbëhet i gjithë grupi.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Off { get; set; }
 }
 
 /// <summary>Ndryshimet e konturës së soletës: brinja bëhet hark ose drejtohet, harku në kulm, kulm i ri, kulmi hiqet.</summary>
@@ -110,6 +119,8 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ground { get; set; }
     /// <summary>"kopjo": varg kopjesh (rresht, rrjetë ose në rreth); null = një kopje. Te <see cref="New"/> kopjet janë njëra pas tjetrës, secila në rendin e <see cref="Ids"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ArraySpec? Array { get; set; }
+    /// <summary>Ndryshimi "grup muresh".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WallGroupEdit? Group { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>

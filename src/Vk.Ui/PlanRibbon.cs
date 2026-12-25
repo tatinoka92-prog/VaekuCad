@@ -148,6 +148,7 @@ public sealed partial class PlanWindow
         Small(ed, "n-zbraps", "Zbraps", "Ctrl+Z", never, () => { Undo(); _cv.Focus(); });
         Small(ed, "n-perserit", "Përsërit", "Ctrl+Y", never, () => { Redo(); _cv.Focus(); });
         Small(ed, "n-fshi", "Fshi", "Del", never, () => NoteOr(() => NoteKey(Key.Delete, false), _ed.Delete));
+        Small(ed, "n-grupo", "Grupo muret", "Ctrl+G: muret e lidhura që ke zgjedhur armohen dhe dalin në fletë bashkë, me koloncinat dhe hapjet; Ctrl+Shift+G i ndan", () => _ed.PickedWalls()?.Group is not null, () => { if (_ed.PickedWalls()?.Group is not null) UngroupWalls(); else GroupWalls(); _cv.Focus(); }, "grupo");
 
         var mt = Group("Mat", true);
         Small(mt, "m-mat", "Mat", "Largësia pikë pas pike (Enter e mbaron)", () => ToolIs(PlanTool.Measure), () => Tool(PlanTool.Measure));

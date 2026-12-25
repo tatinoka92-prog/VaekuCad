@@ -106,7 +106,7 @@ public static class SectionSuggest
         }
         foreach (var sup in p.Elements.Where(x => x.Cat is Cat.Column or Cat.Wall && !set.Contains(x)))
             if (set.Where(x => x.Cat == Cat.Beam).ToList().Any(b => On(sup, b.P1) || On(sup, b.P2))) set.Add(sup);
-        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, Results = p.Results };
+        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, WallGroups = p.WallGroups, Results = p.Results };
         c.Elements.AddRange(p.Elements.Where(set.Contains));
         return c;
     }

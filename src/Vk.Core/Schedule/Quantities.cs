@@ -47,7 +47,7 @@ public static class Quantities
         {
             var w = Analysis.Walls.Build(p, r, pools: false);
             foreach (var a in w.Assemblies.Where(a => a.Kind != WallKind.Basement)) Add(Walls, a.Mark, WallBook.Number(a.Stacks).Schedule());
-            var bas = w.Of(WallKind.Basement).OrderBy(s => s.Mark, NaturalComparer.Instance).ToList();
+            var bas = w.Typical.OrderBy(s => s.Mark, NaturalComparer.Instance).ToList();
             if (bas.Count > 0) Add(Walls, "MB", WallBook.Number(bas).Schedule(), "Muret e bazamentit: " + string.Join(", ", bas.Select(s => s.Mark)));
         });
         if (p.Of(Cat.Beam).Any()) Try("trarët", () =>

@@ -442,6 +442,7 @@ public sealed partial class PlanWindow : Window
             (int X, int Y)? n = k switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, 1), Key.Down => (0, -1), _ => null };
             if (n is { } a) { _ed.Nudge(a.X, a.Y, shift); Did(); return; }
             if (ctrl && k == Key.C) { Tool(PlanTool.Copy); Did(); return; }
+            if (ctrl && k == Key.G) { if (shift) UngroupWalls(); else GroupWalls(); Did(); return; }
             if (ctrl && k == Key.A) { _ed.SetTool(PlanTool.Select); SelectAll(); Did(); return; }
             if (ctrl || (Keyboard.Modifiers & ModifierKeys.Alt) != 0) return;
             if (k == Key.K && _ed.Tool == PlanTool.Load) { _ed.SpreadLoads(); Say(_ed.Message); Did(); return; }

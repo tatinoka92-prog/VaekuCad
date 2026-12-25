@@ -24,7 +24,7 @@ public static partial class WallSheet
     public static Sheet? Basement(VkProject p, Walls.Result res, Urim r, string code, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
-        var stacks = res.Of(WallKind.Basement).OrderBy(s => s.Mark, NaturalComparer.Instance).ToList();
+        var stacks = res.Typical.OrderBy(s => s.Mark, NaturalComparer.Instance).ToList();
         if (stacks.Count == 0) return null;
         var plans = new Dictionary<WallStack, WallPlan>(ReferenceEqualityComparer.Instance);
         foreach (var s in stacks) plans[s] = WallDetailer.Plan(p, res, s, r);

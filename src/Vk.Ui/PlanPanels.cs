@@ -165,6 +165,7 @@ public sealed partial class PlanWindow
         FilterCard();
         if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e);
         if (one) NodesCard(e);
+        WallGroupCard(sel);
         if (_ed.Tool == PlanTool.Mirror) MirrorCard(); else if (_ed.Tool == PlanTool.Array) ArrayCard();
         else if (e.Cat != Cat.Stair && !(_ed.NodesOn && _ed.Tool == PlanTool.Select))
         {
@@ -710,6 +711,12 @@ public sealed partial class PlanWindow
             // elementet e lidhura: trarët mbi kolonë, kolonat e traut
             foreach (var b in Linked(e).Take(6)) I($"Zgjidh {_s.Name(b.E)}", "", () => { _ed.Select(new[] { b.Id }); RefreshRight(); });
             if (_ed.Stair is { Spec: { } sp }) foreach (var (ld, i) in _ed.Stair.Els.Where(x => !Vk.Core.Analysis.StairForms.IsFlight(x) && _ed.Lv.Get(x.Id) is not null).Select((x, i) => (x, i))) I(sp.Legs.Count > 2 ? $"Kontura e sheshpushimit {i + 1}" : "Kontura e sheshpushimit", "", () => { _ed.Select(new[] { ld.Id }); RefreshRight(); });
+            if (e.Cat == Cat.Wall && _seg == "Plani" && _ed.PickedWalls() is { Stacks.Count: > 0 } wp)
+            {
+                if (wp.Can) I(wp.Into is { } wi ? $"Shto te {wi.Name}" : $"Grupo {wp.Stacks.Count} muret (armohen bashkë)", "Ctrl+G", GroupWalls);
+                if (wp.Group is not null) { I("Zgjidh gjithë grupin", "", () => WallsLike(e, false)); I($"Shpërbëje {wp.Group.Name}", "Ctrl+Shift+G", () => UngroupWalls()); }
+                else if (wp.Stacks.Count == 1) I("Zgjidh muret e lidhura", "", () => WallsLike(e, true));
+            }
             I("Zgjidh të gjitha si ky", "", () => { _ed.SelectLike(e); RefreshRight(); });
             if (_seg != "3D") I("Shiko në 3D", "", () => Segment("3D")); else I("Shiko në plan", "", () => { Segment("Plani"); GoTo(e.Id); });
             m.Items.Add(new Separator());

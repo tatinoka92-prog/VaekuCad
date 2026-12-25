@@ -41,12 +41,13 @@ public static class ComponentKinds
         long sig = 17;
         foreach (var e in p.Elements)
             if (e.Cat is Cat.Wall or Cat.Slab) unchecked { sig = sig * 31 + HashCode.Combine(e.Cat, e.P1.X, e.P1.Y, e.P1.Z, e.P2.X, e.P2.Y, e.H, e.Type.GetHashCode()); }
+        foreach (var g in p.WallGroups ?? new()) foreach (var id in g.Walls) unchecked { sig = sig * 31 + HashCode.Combine(g.Name, id); }
         lock (WallKinds)
         {
             if (!WallKinds.TryGetValue(p, out var c) || c.Sig != sig)
             {
                 HashSet<WallKind> set;
-                try { set = Walls.Build(p, Urim.Default.For(p.Info), pools: false).Stacks.Select(s => s.Kind).ToHashSet(); }
+                try { var w = Walls.Build(p, Urim.Default.For(p.Info), pools: false); set = w.Stacks.Select(w.SheetOf).ToHashSet(); }
                 catch { set = new() { WallKind.Seismic }; }
                 WallKinds.AddOrUpdate(p, c = new WallSet(sig, set));
             }
@@ -114,8 +115,9 @@ public static class ComponentKinds
         {
             var d = new Dictionary<string, ComponentKind>();
             if (p.Elements.Any(PoolDesign.IsPoolSlab)) foreach (var id in PoolDesign.PoolWallIds(p)) d[id] = Pools;
-            foreach (var s in Walls.Build(p, r.For(p.Info), pools: false).Stacks)
-                foreach (var x in s.Storeys.SelectMany(t => t.Els)) d.TryAdd(x.Id, s.Kind switch { WallKind.Core => Cores, WallKind.Basement => Basement, _ => Walls0 });
+            var w = Walls.Build(p, r.For(p.Info), pools: false);
+            foreach (var s in w.Stacks)
+                foreach (var x in s.Storeys.SelectMany(t => t.Els)) d.TryAdd(x.Id, w.SheetOf(s) switch { WallKind.Core => Cores, WallKind.Basement => Basement, _ => Walls0 });
             return d;
         }
         return e => For(p, e, () => walls ??= Walls1());

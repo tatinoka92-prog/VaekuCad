@@ -518,12 +518,19 @@ Step 'plani: Kullat – gjetja, kopja tip dhe Ctrl+Z' {
 }
 Step 'plani: pikat analitike – nyja me numra, me maus, me Delete dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
-  $n = Ndryshime; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 4' 'Button' 5 (Pln)); Settle 120; NoBox; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; [void](ById 'pikatKarta' (Pln)); Shot 'plani_pikat'
+  $n = Ndryshime; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 4' 'Button' 5 (Pln)); Settle 120; NoBox; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; [void](ById 'pikatVete' (Pln)); Shot 'plani_pikat'
   Kerko 'C/2'; KK 'nyjaX'; Keys '^a'; Keys '8{ENTER}'; $t = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch 'nyja analitike') { throw "numri: $(Ndryshime), para $n · $t" }; Shot 'plani_pikat_nyja'
   Keys '^z'; Settle 120; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }
   [void](Harta); $q = Px 500 1000; $r = Px 518 1014; [Inp]::Drag($q[0], $q[1], $r[0], $r[1]); $u = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $u -notmatch 'nyja analitike') { throw "mausi: $(Ndryshime), para $n · $u" }
   Keys '{DELETE}'; $v = Stat; Settle 120; NoBox; [void](PTxt '^K\d+ C/2$'); if ((Ndryshime) -ne $n + 2) { throw "Delete: $(Ndryshime), para $n · $v" }; Shot 'plani_pikat_delete'
   Keys '^z'; Settle 120; Keys '^z'; Settle 120; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 2' 'Button' 5 (Pln)); Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u · $v"
+}
+Step 'plani: grupi i mureve – muret e lidhura, Ctrl+G, Ctrl+Shift+G dhe Ctrl+Z' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; Keys '{ESC}'; Kerko 'MURI 1'; KK 'grupiLidhura'; $s = Stat; if ($s -notmatch '^(\d+) mure të lidhura') { throw "muret e lidhura: $s" }; Shot 'plani_grupi_para'
+  Keys '^g'; Settle 120; NoBox; $t = Stat; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^KAFAZI: 4 mure armohen bashkë') { throw "Ctrl+G: $(Ndryshime), para $n · $t" }; [void](ById 'grupiEmri' (Pln)); Shot 'plani_grupi'
+  Keys '^+g'; Settle 120; NoBox; $u = Stat; if ((Ndryshime) -ne $n + 2 -or $u -notmatch 'u shpërbë') { throw "Ctrl+Shift+G: $(Ndryshime), para $n · $u" }
+  Keys '^z'; Settle 120; Keys '^z'; Settle 120; Keys '{ESC}'; Keys '{ESC}'; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$s · $t · $u"
 }
 Step 'plani2: mbyllja pa ndryshime' {
   if ((Ndryshime) -ne 0) { throw "mbetën $(Ndryshime) ndryshime" }; CloseWin (Pln); if (Box '' 2) { throw 'pyeti para mbylljes pa pasur ndryshime' }
