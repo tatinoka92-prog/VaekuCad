@@ -13,7 +13,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 7 | Lartësia e murit ose e kolonës: shtohet ose zbritet, lart dhe poshtë | gati: karta **Lartësia** |
 | 8 | Muri që takon kolonë nuk krijon koloncinë; qoshja, L, T, + dhe çdo thyerje këndi po | gati |
 | 9 | Kafazi formohet nga muret; hapjet e mureve edhe në plan (lëvizen; dritare me përmasat dhe lartësinë nga dyshemeja) | gati: **+ Mur**, **+ Hapje** |
-| 10 | Soleta: konsol, polilinjë me hark në kënd, pikë e re në mes, vija bëhet hark me rreze | – |
+| 10 | Soleta: konsol, polilinjë me hark në kënd, pikë e re në mes, vija bëhet hark me rreze | gati: **+ Soletë**, pikat e konturës |
 | 11 | Shkalla: këndi ndryshon; sheshpushimi me kënd, i thyer ose me hark | – |
 | 12 | Muret e bazamentit me ikonë më vete | gati: **+ Mur bazamenti** |
 | 13 | Matja: largësi, sipërfaqe | gati: **Mat**, **Sipërfaqe** |
@@ -130,3 +130,30 @@ Claude: `edit_plan` me `add_opening {id, x, y | from, w, h, sill, kind}`, `edit_
 
 Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan/PlanFilter.cs`, `Edit/Plan/LineDraw.cs` (`Shaft`),
 `Vk.Ui/OpeningWindow.cs`, `Vk.Ui/PlanPanelsTools.cs`.
+
+## 6. Soleta: polilinjë, hark, konsol
+
+**+ Soletë** vizaton në katër mënyra, që zgjidhen te paneli:
+
+- **polilinjë**: kulmet me radhë, me klikime ose distanca. Tab kalon nga vija te harku: klikohet fundi i harkut, pastaj një pikë e tij ose shkruhet rrezja në cm.
+  Backspace heq pikën e fundit, Enter e mbyll;
+- **drejtkëndësh**: dy cepa ose përmasat (500 Tab 300); **rreth**: qendra dhe rrezja;
+- **konsol nga një skaj**: afrohet mausi te skaji i lirë i një solete (edhe me hark), shihet konsoli, klikimi e vendos. Dalja matet nga faqja e jashtme e traut ose
+  murit; skaji merret i tëri ose vetëm mes dy mbështetjeve. Hekuri kryesor i konsolit llogaritet sipër dhe hyn në fushën fqinje.
+
+"Hark në kënde" i rrumbullakos të gjitha këndet e soletës së re me një rreze. "Kuota" e ul ose e ngre nga kati (−15 cm te ballkoni ose terraca).
+
+**Kontura e soletës që ka** ndryshohet te pikat e saj. Klikohet kulmi, mesi i brinjës ose harku, pastaj zgjidhet te paneli (ose me Tab):
+
+| Pika | Çfarë bën |
+|---|---|
+| mesi i brinjës | lëviz brinjën · shto një pikë këtu · bëje hark (me maus ose me rreze) |
+| kulmi | lëviz · hark në kulm me rreze · hiqet (Delete) |
+| harku (pika portokalli) | ndryshon rrezen · lëviz · drejtohet |
+
+- Harku ruhet si hark: kur lëviz kulmi ose brinja, forma e tij mbetet. Njihen edhe harqet që vijnë nga Revit-i ose IFC-ja si pika të dendura.
+- Rrezja më e vogël se gjysma e brinjës, ose harku që nuk nxë në kulm, nuk pranohet; thuhet vlera e lejuar.
+
+Claude: `edit_plan` me `add_slab {points [[x,y,R],…], h, drop, corner_radius | shape circle}`, `add_cantilever {x, y, out, whole, h, drop}`, `contour {id, op, x, y, radius}`.
+
+Kodi: `Edit/Plan/Contour.cs`, `Edit/Plan/PlanEditorSlab.cs`, `Edit/Plan/PlanEdit.cs` (`Outline`), `Vk.Ui/PlanPanelsSlab.cs`.

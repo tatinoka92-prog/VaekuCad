@@ -380,6 +380,12 @@ Step 'plani: matja dhe filtri' {
   Kliko 1050 0; Keys '{ENTER}'; Start-Sleep -Milliseconds 400; $a = (ById 'matja').Current.Name; Shot 'plani_matja'; Keys '{ESC}'; Keys '{ESC}'; if ($a -notmatch '^5\.\d\d m') { throw "matja: '$a'" }
   [void](Click '^Filtri$' 'Button' 5 (Pln)); Settle 30; $f = PTxt '^\d+ nga \d+$'; Shot 'plani_filtri'; Keys '{ESC}'; Keys '{ESC}'; "$a · $f"
 }
+Step 'plani: konsoli nga skaji, pastaj skaji bëhet hark' {
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); $b = (ById 'formaKonsol').Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400
+  $q = Px -20 775; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_konsoli'; Kliko -20 775; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ konsol 150 cm') { throw "konsoli: $(Ndryshime), para $n · $t" }
+  [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); Kliko -100 500; Settle 30; Kliko -170 775; Keys '{TAB}{TAB}'; $q = Px -260 775; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_harku'; Keys '1200{ENTER}'; $u = Stat; Settle 90; NoBox
+  if ((Ndryshime) -ne $n + 2 -or $u -notmatch 'hark R 1200 cm') { throw "harku: $(Ndryshime), para $n · $u" }; Shot 'plani_harku_pas'; Keys '{ESC}'; Keys '^z'; Settle 90; Keys '^z'; Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
+}
 Step 'plani: maja e kolonës 15 cm më poshtë' {
   $n = Ndryshime; Kerko 'C/2'; $e = (ById 'majaZbr').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 20), [int]($e.Y + 12)); Keys '^a'; Keys '-15{ENTER}'; $t = Stat; Settle 90; NoBox; Shot 'plani_lartesia'
   if ((Ndryshime) -ne $n + 1) { throw "ndryshimet: $(Ndryshime), para $n · $t" }; Keys '^z'; Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime)" }; $t

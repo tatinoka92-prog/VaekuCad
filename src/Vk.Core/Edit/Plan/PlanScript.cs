@@ -280,9 +280,38 @@ public static class PlanScript
                 case "opening": ok = ed.Add(PlanTool.Hole, new[] { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) }); break;
                 case "add_slab":
                 {
-                    var pts = Pts();
+                    if (N("h") > 0) ed.SlabH = N("h"); double drop0 = ed.SlabDrop; ed.SlabDrop = N("drop");
+                    try
+                    {
+                        // pika [x, y, R]: brinja prej saj te pika tjetër është hark me rreze R (cm; + jashtë, − brenda)
+                        var c = new Contour(); foreach (var q in Pts()) c.N.Add(new Contour.Node { P = q });
+                        if (S("shape") == "circle") { double cr = N("radius"); if (cr < 100) return Stop("mungon radius (cm)"); var o = new P2(N("x"), N("y")); c.N.Clear(); foreach (int k in new[] { -1, 1 }) c.N.Add(new Contour.Node { P = o + new P2(k * cr, 0), Bulge = 1 }); }
+                        else if (c.Count == 0 && a["x2"] is not null) { var b = Geo.BoundsOf(new[] { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) }); foreach (var q in new[] { b.Min, new P2(b.MaxX, b.MinY), b.Max, new P2(b.MinX, b.MaxY) }) c.N.Add(new Contour.Node { P = q }); }
+                        else if (c.Count > 2)
+                        {
+                            double side = Geo.Area(c.N.Select(q => q.P).ToList()) > 0 ? 1 : -1; int i = 0;
+                            foreach (var q in ((JsonArray)a["points"]!).OfType<JsonArray>().Where(q => q.Count >= 2))
+                            {
+                                double ar = q.Count > 2 ? McpProtocol.Num(new JsonObject { ["v"] = q[2]?.DeepClone() }, "v", 0) * 10 : 0;
+                                if (ar != 0 && (c.N[i].Bulge = Contour.BulgeOf(c.Chord(i), ar * side)) == 0) return Stop($"rrezja {Num.F(Math.Abs(ar) / 10, "0.#")} cm është më e vogël se gjysma e brinjës {i + 1}");
+                                i++;
+                            }
+                        }
+                        if (N("corner_radius") > 0) c.FilletAll(N("corner_radius"));
+                        ok = ed.Add(PlanTool.Slab, c.Points()); break;
+                    }
+                    finally { ed.SlabDrop = drop0; }
+                }
+                case "add_cantilever":
                     if (N("h") > 0) ed.SlabH = N("h");
-                    ok = ed.Add(PlanTool.Slab, pts); break;
+                    ok = ed.AddCantilever(new P2(N("x"), N("y")), N("out") > 0 ? N("out") : 1500, McpProtocol.Bool(a, "whole", true), N("drop")); break;
+                case "contour":
+                {
+                    string? t = S("op") switch { "arc" => ContourOps.Arc, "line" => ContourOps.Line, "corner" => ContourOps.Corner, "insert" => ContourOps.Insert, "remove" => ContourOps.Remove, _ => null };
+                    if (t is null) return Stop($"op '{S("op")}' nuk njihet (arc, line, corner, insert, remove)");
+                    if (ed.Lv.Get(S("id")) is not { Plate: true } sl) return Stop("mungon id i një solete të këtij plani");
+                    if (t is ContourOps.Arc or ContourOps.Corner && N("radius") == 0) return Stop("mungon radius (cm)");
+                    ok = ed.Reshape(sl, t, new P2(N("x"), N("y")), new P2(N("dx"), N("dy")), N("radius"), McpProtocol.Bool(a, "major", false)); break;
                 }
                 case "levels" or "level_add" or "level_delete" or "level_set" or "level_names":
                 {

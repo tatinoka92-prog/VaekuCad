@@ -79,6 +79,7 @@ public static class PlanEdit
             case PlanKinds.HoleDelete: HoleDelete(x); break;
             case PlanKinds.Vertex: Vertex(x); break;
             case PlanKinds.Edge: Edge(x); break;
+            case PlanKinds.Outline: Outline(x); break;
             case PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab: Add(x); break;
             default: x.Res.Error = $"lloj i panjohur ndryshimi '{op.Kind}'"; break;
         }
@@ -683,15 +684,17 @@ public static class PlanEdit
         if (x.Res.Changed.Count == 0) x.Res.Error = "hapja nuk gjendet më";
     }
 
-    /// <summary>Kulmi i konturit të soletës më afër pikës bazë, i zhvendosur.</summary>
+    /// <summary>Kulmi i konturit të soletës më afër pikës bazë, i zhvendosur; harku pranë tij ruan formën.</summary>
     static void Vertex(Ctx x)
     {
         foreach (var s in x.Set.Where(s => s.Outline.Count >= 3))
         {
             if (x.Op.Base is not { } q) continue;
-            int i = Enumerable.Range(0, s.Outline.Count).MinBy(k => (s.Outline[k].XY - q).Len);
-            if ((s.Outline[i].XY - q).Len > 100) continue;
-            Replace(x, s, i, pts => pts[i] += x.Op.V);
+            var o = s.Outline.Select(v => v.XY).ToList(); var c = Contour.Of(o); int i = c.NodeAt(q);
+            if (i >= 0) { c.N[i].P += x.Op.V; Replace(x, s, c.Points()); continue; }
+            // kulm i vjetër brenda një harku (ndryshime të ruajtura para se harqet të njiheshin)
+            i = Enumerable.Range(0, o.Count).MinBy(k => (o[k] - q).Len); if ((o[i] - q).Len > 100) continue;
+            o[i] += x.Op.V; Replace(x, s, o);
         }
         if (x.Res.Changed.Count == 0 && x.Res.Error.Length == 0) x.Res.Error = "kulmi nuk gjendet më";
     }
@@ -702,29 +705,68 @@ public static class PlanEdit
         foreach (var s in x.Set.Where(s => s.Outline.Count >= 3))
         {
             if (x.Op.Base is not { } q) continue;
-            var o = s.Outline.Select(v => v.XY).ToList(); int n = o.Count;
-            int i = Enumerable.Range(0, n).MinBy(k => Geo.DistToSeg(q, o[k], o[(k + 1) % n]));
-            if (Geo.DistToSeg(q, o[i], o[(i + 1) % n]) > 100) continue;
-            var nrm = (o[(i + 1) % n] - o[i]).Unit.Perp; var v = nrm * x.Op.V.Dot(nrm);
-            Replace(x, s, i, pts =>
-            {
-                P2 a = o[i] + v, b = o[(i + 1) % n] + v, u = (b - a).Unit;
-                P2 Cut(P2 far, P2 near, P2 moved) { var d = (near - far).Unit; double den = d.Cross(u); return Math.Abs(den) < 0.05 ? moved : far + d * ((a - far).Cross(u) / den); }
-                pts[i] = Cut(o[(i - 1 + n) % n], o[i], a);
-                pts[(i + 1) % n] = Cut(o[(i + 2) % n], o[(i + 1) % n], b);
-            });
+            var c = Contour.Of(s.Outline.Select(v => v.XY).ToList()); int n = c.Count, i = n < 3 ? -1 : c.EdgeAt(q);
+            if (i < 0) continue;
+            P2 p0 = c[i], p1 = c[i + 1], nrm = (p1 - p0).Unit.Perp, v = nrm * x.Op.V.Dot(nrm), a = p0 + v, b = p1 + v, u = (b - a).Unit;
+            // fqinji i drejtë zgjatet ose shkurtohet; pranë një harku kulmi lëviz me brinjën
+            P2 Cut(P2 far, P2 near, P2 moved, bool straight) { var d = (near - far).Unit; double den = d.Cross(u); return !straight || Math.Abs(den) < 0.05 ? moved : far + d * ((a - far).Cross(u) / den); }
+            P2 na = Cut(c[i - 1], p0, a, c.N[(i - 1 + n) % n].Bulge == 0), nb = Cut(c[i + 2], p1, b, c.N[(i + 1) % n].Bulge == 0);
+            c.N[i].P = na; c.N[(i + 1) % n].P = nb; Replace(x, s, c.Points());
         }
         if (x.Res.Changed.Count == 0 && x.Res.Error.Length == 0) x.Res.Error = "brinja nuk gjendet më";
     }
 
-    static void Replace(Ctx x, Element s, int i, Action<List<P2>> edit)
+    /// <summary>Harqet dhe kulmet e konturës: brinja bëhet hark me rreze, harku drejtohet, harku në kulm, kulm i ri, kulmi hiqet.</summary>
+    static void Outline(Ctx x)
     {
-        var pts = s.Outline.Select(v => v.XY).ToList(); double a0 = Geo.Area(pts);
-        var np = pts.ToList(); edit(np); double a1 = Geo.Area(np);
-        if (Math.Sign(a0) != Math.Sign(a1) || SelfCuts(np)) { x.Res.Error = "konturi do priste veten"; return; }
-        for (int k = 0; k < np.Count; k++) s.Outline[k] = At(np[k], s.Outline[k].Z);
+        var op = x.Op; bool node = op.Type is ContourOps.Corner or ContourOps.Remove;
+        foreach (var s in x.Set.Where(s => s.Outline.Count >= 3))
+        {
+            if (op.Base is not { } q) continue;
+            var c = Contour.Of(s.Outline.Select(v => v.XY).ToList()); int i = node ? c.NodeAt(q) : c.EdgeAt(q); if (i < 0) continue;
+            string r = $"R {Num.F(Math.Abs(op.R) / 1000, "0.00")} m";
+            switch (op.Type)
+            {
+                case ContourOps.Arc:
+                    double side = Geo.Area(c.Points()) > 0 ? 1 : -1, b = Contour.BulgeOf(c.Chord(i), op.R * side, op.End == 1);
+                    if (b == 0) { x.Res.Error = $"rrezja duhet të paktën {Cm(Math.Ceiling(c.Chord(i) / 20) * 10)} cm (gjysma e brinjës)"; return; }
+                    c.N[i].Bulge = b; if (!Replace(x, s, c.Points())) return; x.Say(s, "brinja bëhet hark", r); break;
+                case ContourOps.Line:
+                    c.N[i].Bulge = 0; if (!Replace(x, s, c.Points())) return; x.Say(s, "harku drejtohet", ""); break;
+                case ContourOps.Corner:
+                    if (c.Fillet(i, op.R) is { Length: > 0 } why) { x.Res.Error = why; return; }
+                    if (!Replace(x, s, c.Points())) return; x.Say(s, "hark në kulm", r); break;
+                case ContourOps.Insert: c.Insert(i, q + op.V); if (!Replace(x, s, c.Points())) return; x.Say(s, "kulm i ri", ""); break;
+                case ContourOps.Remove:
+                    if (c.Count <= 3) { x.Res.Error = "soletës i duhen të paktën tre kulme"; return; }
+                    c.Remove(i); if (!Replace(x, s, c.Points())) return; x.Say(s, "kulmi hiqet", ""); break;
+                default: x.Res.Error = $"kontura: '{op.Type}' nuk njihet"; return;
+            }
+        }
+        if (x.Res.Changed.Count == 0 && x.Res.Error.Length == 0) x.Res.Error = node ? "kulmi nuk gjendet më" : "brinja nuk gjendet më";
+    }
+
+    static bool Replace(Ctx x, Element s, List<P2> np)
+    {
+        var pts = s.Outline.Select(v => v.XY).ToList(); double a0 = Geo.Area(pts), a1 = Geo.Area(np);
+        if (Math.Sign(a0) != Math.Sign(a1) || SelfCuts(np)) { x.Res.Error = "konturi do priste veten"; return false; }
+        if (np.Count == s.Outline.Count) for (int k = 0; k < np.Count; k++) s.Outline[k] = At(np[k], s.Outline[k].Z);
+        else if (PlaneOf(s.Outline) is { } z) s.Outline = np.Select(q => At(q, z(q))).ToList();
+        else { x.Res.Error = "soleta e përkulur në lartësi ndryshohet vetëm te kulmet"; return false; }
         x.Res.Changed.Add(s.Id);
         x.Say(s, "konturi", $"{Num.F(Math.Abs(a0) / 1e6, "0.0")} → {Num.F(Math.Abs(a1) / 1e6, "0.0")} m²");
+        foreach (var h in s.Holes.Where(h => h.Count >= 3 && h.Any(q => !Geo.Inside(np, q.XY) && Geo.DistToPoly(np, q.XY) > 5))) { x.Say(s, "një hapje del jashtë konturit", "", Impact.Warn); break; }
+        return true;
+    }
+
+    /// <summary>Kuota e soletës si rrafsh (e sheshtë ose e pjerrët); null kur kulmet nuk janë në një rrafsh.</summary>
+    static Func<P2, double>? PlaneOf(List<P3> o)
+    {
+        if (o.All(q => Math.Abs(q.Z - o[0].Z) < 0.5)) { double z = o[0].Z; return _ => z; }
+        // tre kulmet me trekëndëshin më të madh nga i pari
+        var a = o[0]; var b = o.MaxBy(q => (q.XY - a.XY).Len); var c = o.MaxBy(q => Math.Abs((q.XY - a.XY).Cross(b.XY - a.XY))); double d = (b.XY - a.XY).Cross(c.XY - a.XY); if (Math.Abs(d) < 1e4) return null;
+        double At(P2 q) => a.Z + (q - a.XY).Cross(c.XY - a.XY) / d * (b.Z - a.Z) + (b.XY - a.XY).Cross(q - a.XY) / d * (c.Z - a.Z);
+        return o.All(q => Math.Abs(At(q.XY) - q.Z) < 5) ? At : null;
     }
 
     static void Add(Ctx x)

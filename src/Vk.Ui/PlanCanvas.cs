@@ -23,7 +23,7 @@ sealed class PlanCanvas : FrameworkElement
     IReadOnlyList<Prim> _items = Array.Empty<Prim>();
     PlanNotePick _pick = new(Array.Empty<Prim>());
     readonly Dictionary<double, DrawingGroup> _groups = new();
-    double _zoom = 1; Point _pan; bool _fitted;
+    double _zoom = 1; Point _pan; bool _fitted, _whole;
     BitmapSource? _bmp; double _bmpZoom; Point _bmpPan;
     readonly DispatcherTimer _render = new() { Interval = TimeSpan.FromMilliseconds(130) };
 
@@ -59,7 +59,7 @@ sealed class PlanCanvas : FrameworkElement
         Focusable = true; ClipToBounds = true;
         FocusVisualStyle = null;
         _render.Tick += (_, _) => { _render.Stop(); RenderNow(); };
-        SizeChanged += (_, _) => { if (!_fitted) Fit(); else RequestRender(); };
+        SizeChanged += (_, _) => { if (!_fitted || _whole) Fit(); else RequestRender(); };     // plani i tërë mbetet i tërë edhe kur ndryshon dritarja
         System.Windows.Automation.AutomationProperties.SetAutomationId(this, "plani");
         Loaded += (_, _) => { SheetPainter.ThinChanged -= RenderNow; SheetPainter.ThinChanged += RenderNow; RequestRender(); };
         Unloaded += (_, _) => SheetPainter.ThinChanged -= RenderNow;
@@ -116,7 +116,7 @@ sealed class PlanCanvas : FrameworkElement
         if (ActualWidth < 20 || ActualHeight < 20) { _fitted = false; return; }
         _zoom = Math.Clamp(Math.Min((ActualWidth - 2 * pad) / b.W, (ActualHeight - 2 * pad) / b.H), 0.05, 60);
         _pan = new Point(ActualWidth / 2 - b.Center.X * _zoom, ActualHeight / 2 + b.Center.Y * _zoom);
-        _fitted = true;
+        _fitted = _whole = true;
         RenderNow();
     }
 
@@ -124,7 +124,7 @@ sealed class PlanCanvas : FrameworkElement
     void ZoomAt(Point p, double f)
     {
         double nz = Math.Clamp(_zoom * f, 0.05, 60); f = nz / _zoom;
-        _pan = new Point(p.X - (p.X - _pan.X) * f, p.Y - (p.Y - _pan.Y) * f); _zoom = nz;
+        _pan = new Point(p.X - (p.X - _pan.X) * f, p.Y - (p.Y - _pan.Y) * f); _zoom = nz; _whole = false;
         RequestRender(); InvalidateVisual();
     }
 
@@ -247,7 +247,7 @@ sealed class PlanCanvas : FrameworkElement
         if (from is { } f && _inside)
         {
             var a = ToPx(f);
-            if (ed.Tool != PlanTool.Hole) dc.DrawLine(Pn(Blue, 1, true), a, cur);
+            if (ed.Tool != PlanTool.Hole && !(ed.Tool == PlanTool.Slab && (ed.SlabForm == SlabForm.Rect || ed.ArcOpen))) dc.DrawLine(Pn(Blue, 1, true), a, cur);
             if (ed.Tool == PlanTool.Rotate) dc.DrawEllipse(null, Pn(Blue, 1, true), a, 42, 42);
         }
         if (ed.TrackLine is { } tl) { dc.DrawLine(Pn(Snap, 1, true), ToPx(tl.From), ToPx(tl.To)); Cross(dc, ToPx(tl.From), 5, Pn(Snap, 1.4)); }
@@ -257,6 +257,7 @@ sealed class PlanCanvas : FrameworkElement
             foreach (var (at, kind, i) in ed.GripsOf(o1))
             {
                 var p = ToPx(at); bool hot = ed.Base is { } bb && (bb - at).Len < 1 || ed.Base is null && kind == "lëviz" && !o1.Plate && i == ed.Grip;
+                if (kind == "harku") { dc.DrawEllipse(hot ? Br(Ui.Red) : Br(Color.FromRgb(224, 140, 60)), Pn(Colors.White, 1), p, 5.5, 5.5); continue; }     // rrezja e harkut
                 dc.DrawRectangle(hot ? Br(Ui.Red) : kind is "skaji" or "brinja" ? Br(Color.FromRgb(120, 180, 240)) : Br(Blue), Pn(Colors.White, 1), Sq(p, 4.5));
             }
 
@@ -468,7 +469,7 @@ sealed class PlanCanvas : FrameworkElement
         if (!_moved && (p - _down).Length > 5) _moved = _mode != Drag.None;
         switch (_mode)
         {
-            case Drag.Pan: if (_moved) { _pan = _panAtDown + (p - _down); RequestRender(); InvalidateVisual(); } return;
+            case Drag.Pan: if (_moved) { _whole = false; _pan = _panAtDown + (p - _down); RequestRender(); InvalidateVisual(); } return;
             case Drag.Window: InvalidateVisual(); return;
             case Drag.Note:
             {

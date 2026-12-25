@@ -97,6 +97,7 @@ public sealed partial class PlanWindow
     {
         _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null;
         if (_cv.NotesMode) { NotesPanel(); return; }
+        if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.OpeningOf() is { } op) { OpeningPanel(op); Foot(); return; }
@@ -144,7 +145,7 @@ public sealed partial class PlanWindow
     string _rightState = "";
     void LiveRight()
     {
-        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}";
+        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.ArcNext}|{_ed.SlabForm}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
         if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool != PlanTool.Rotate)
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }
@@ -164,7 +165,7 @@ public sealed partial class PlanWindow
             var row = new DockPanel();
             if (!e.Plate) { var pick = GripPicker(_ed.Grip, i => { _ed.Grip = i; if (_ed.Tool is PlanTool.Move or PlanTool.Copy) _ed.Start(_ed.Tool); _cv.InvalidateVisual(); RefreshRight(); }); DockPanel.SetDock(pick, Dock.Left); row.Children.Add(pick); }
             var txt = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            txt.Children.Add(Wrap(e.Plate ? "Kap një kulm ose një brinjë në plan dhe tërhiqe; qendra lëviz gjithë soletën." : $"{Cap(PlanEl.GripNames[_ed.Grip])} (e kuqe = pika që kape)", null, 12));
+            txt.Children.Add(Wrap(e.Plate ? "Kliko një pikë blu në plan: kulmi, mesi i brinjës ose harku. Pastaj zgjidh: lëviz, shto pikë ose bëj hark. Qendra lëviz gjithë soletën." : $"{Cap(PlanEl.GripNames[_ed.Grip])} (e kuqe = pika që kape)", null, 12));
             if (!e.Plate) txt.Children.Add(Wrap("Kap cilëndo në plan ose këtu.", Ui.Sub, 11));
             row.Children.Add(txt); c.Children.Add(row);
             _dx = Num0("dx", 0, _ => { }, -1e6, 1e6, MoveByFields); _dy = Num0("dy", 0, _ => { }, -1e6, 1e6, MoveByFields);
@@ -569,7 +570,7 @@ public sealed partial class PlanWindow
     {
         var (t, sub) = _ed.Tool switch
         {
-            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => ("Soletë e re", "kulmet me radhë"), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
+            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => _ed.SlabForm == SlabForm.Cantilever ? ("Konsol i ri", "kliko skajin") : ("Soletë e re", _ed.SlabForm switch { SlabForm.Rect => "dy cepa", SlabForm.Circle => "qendra dhe rrezja", _ => "kulmet me radhë" }), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
         };
         _rightHead.Children.Add(Line(Ui.T(t, 16, true), Ui.T(sub, 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
         void Set(Action f) { f(); if (_ed.Tool == PlanTool.Column || _ed.Busy) _ed.Move(_ed.Cursor, 0.001); RefreshRight(); }
@@ -623,7 +624,9 @@ public sealed partial class PlanWindow
                 break;
             }
             case PlanTool.Slab:
-                SlabCard(_ed.NewSlab, _ed.SlabH, _ed.NewJoist, (k, h, j) => { _ed.NewSlab = k; _ed.SlabH = h; _ed.NewJoist = j; RefreshRight(); }, null); break;
+                NewSlabForm(Set);
+                SlabCard(_ed.NewSlab, _ed.SlabH, _ed.NewJoist, (k, h, j) => { _ed.NewSlab = k; _ed.SlabH = h; _ed.NewJoist = j; RefreshRight(); }, null);
+                Storeys0(); break;
             case PlanTool.Opening: NewOpeningPanel(Set); break;
             default:
                 Card("Si vizatohet").Children.Add(Wrap("Kliko cepin e parë, pastaj cepin e dytë. Përmasat mund t'i shkruash: 80 Tab 60 Enter = 80×60 cm. Hapja pret soletën dhe armimi rreth saj llogaritet vetë. Një hapje kliko dhe Del e fshin.")); break;

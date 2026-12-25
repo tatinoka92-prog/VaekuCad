@@ -9,9 +9,15 @@ public static class PlanKinds
 {
     public const string Move = "lëviz", Copy = "kopjo", Stretch = "shtrij", Rotate = "rrotullo", Delete = "fshi", Section = "seksioni",
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
-        Vertex = "kulmi", Edge = "brinja", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia",
+        Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia",
         Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje",
         Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
+}
+
+/// <summary>Ndryshimet e konturës së soletës: brinja bëhet hark ose drejtohet, harku në kulm, kulm i ri, kulmi hiqet.</summary>
+public static class ContourOps
+{
+    public const string Arc = "hark", Line = "drejt", Corner = "hark në kulm", Insert = "+kulm", Remove = "-kulm";
 }
 
 /// <summary>
@@ -64,6 +70,9 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Up1 { get; set; }
     /// <summary>Hapja në mur: përmasat e reja (<see cref="Base"/> = qendra e saj në plan, <see cref="Up0"/> = sa nga dyshemeja niste); null = vetëm zhvendosja.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public OpeningSpec? Open { get; set; }
+    /// <summary>"kontura": rrezja e harkut (mm); te brinja + = harku jashtë soletës, − = brenda saj. <see cref="Type"/> thotë çfarë bëhet
+    /// (<see cref="ContourOps"/>), <see cref="Base"/> është pika te brinja ose te kulmi, <see cref="End"/> = 1 harku mbi gjysmërreth.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double R { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>
