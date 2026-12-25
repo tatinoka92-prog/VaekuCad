@@ -141,8 +141,9 @@ public sealed partial class PlanWindow : Window
 
         _cv.MenuAsked += e => Guard("MENUJA", () => Menu(e));
         _cv.Opened += e => Guard("HAP", () => OpenRebar(e));
-        _cv.NotePicked += () => Guard("SHËNIMI", RefreshRight);
-        _cv.NoteMoved += (k, v) => Guard("SHËNIMI", () => { _s.EditNotes(n => n.Move(k, v.X, v.Y)); NotesChanged(); });
+        _cv.NotePicked += () => Guard("SHËNIMI", () => { RefreshRight(); if (_cv.NotesMode) Prompt(); });
+        _cv.NotesMoved += (l, v) => Guard("SHËNIMI", () => MoveNotes(l, v));
+        _cv.NotesTurned += (l, a) => Guard("SHËNIMI", () => TurnNotes(l, a));
         _cv.Moved += Coords;
         _v3.Picked += (id, right) => Guard("3D", () => Pick3D(id, right));
         _recheck.Tick += (_, _) => { _recheck.Stop(); Recheck(); };
@@ -255,7 +256,7 @@ public sealed partial class PlanWindow : Window
                 if (fl is null) return (Items: new List<Prim>(), Pick: new PlanNotePick(Array.Empty<Prim>()), G: (DrawingGroup?)null);
                 var d = PlanSheet.View(live, fl, 100, r, null, out _, notes: notes);
                 var items = layers == PlanLayers.All ? d.Items : d.Items.Where(p => (PlanLayer.Of(p) & layers) != 0).ToList();
-                return (Items: items, Pick: new PlanNotePick(items), G: (DrawingGroup?)SheetPainter.Build(items, w));
+                return (Items: items, Pick: new PlanNotePick(items, d.Notes, notes), G: (DrawingGroup?)SheetPainter.Build(items, w));
             });
             if (job != _drawJob || _closed) return;
             _cv.Show(res.Items, res.Pick, res.G, w, fit);
@@ -423,13 +424,53 @@ public sealed partial class PlanWindow : Window
     bool NoteKey(Key k, bool shift)
     {
         if (k == Key.Escape) { if (_cv.Note is null) NotesMode(false); else _cv.PickNote(null); return true; }
-        if (_cv.Note is not { } n) return false;
-        double s = shift ? 5 : 1;
+        if (_cv.Note is null) return false;
+        var l = _cv.Notes.ToList(); double s = shift ? 5 : 1;
         P2? v = k switch { Key.Left => new P2(-s, 0), Key.Right => new P2(s, 0), Key.Up => new P2(0, s), Key.Down => new P2(0, -s), _ => null };
-        if (v is { } d) { _s.EditNotes(x => x.Move(n, d.X, d.Y)); NotesChanged(); return true; }
-        if (k == Key.Delete) { _s.EditNotes(x => x.Edit(n, y => y.Off = true)); NotesChanged(); Say($"{PlanNotes.Name(PlanNotes.ClassOf(n))}: shënimi u fik (kthehet me Ctrl+Z ose te paneli)."); return true; }
+        if (v is { } d) { MoveNotes(l, d); return true; }
+        if (k == Key.R && _cv.Pick.CanTurn(l[0])) { TurnNotes(l, _cv.Pick.Pose(l[0]).Rot > 45 ? 0 : 90); return true; }
+        if (k == Key.Delete)
+        {
+            _s.EditNotes(x => { foreach (var n in l) x.Edit(n, y => y.Off = true); }); NotesChanged();
+            Say(l.Count > 1 ? $"{l.Count} shënime u fikën (kthehen me Ctrl+Z ose te paneli)." : $"{PlanNotes.Name(PlanNotes.ClassOf(l[0]))}: shënimi u fik (kthehet me Ctrl+Z ose te paneli)."); return true;
+        }
         return false;
     }
+
+    /// <summary>Lëviz shënimet bashkë (një Ctrl+Z); rreshti i kuotave ndalet te skaji i elementit që mat.</summary>
+    void MoveNotes(IReadOnlyList<string> l, P2 v)
+    {
+        var info = _cv.Pick.Info; (int Moved, int Stopped) r = default;
+        // vetëm kuota: lëvizja përgjatë vijës së saj nuk bën asgjë
+        if (l.All(n => info.TryGetValue(n, out var i) && i.N is { } nr && Math.Abs(v.Dot(nr)) < 0.05)) { Say("Kuota lëviz vetëm paralel me veten."); return; }
+        var probe = _s.Notes.Clone(); r = probe.MoveAll(l, info, v);
+        if (r.Moved > 0) { _s.EditNotes(x => x.MoveAll(l, info, v)); NotesChanged(); }
+        if (r.Stopped > 0) Say("Kuota është te skaji i elementit që mat: nuk del jashtë tij.");
+    }
+
+    void TurnNotes(IReadOnlyList<string> l, double deg)
+    {
+        var turn = l.Where(_cv.Pick.CanTurn).ToList(); if (turn.Count == 0) { Say("Rreshti i kuotave nuk rrotullohet: ndjek elementin që mat."); return; }
+        _s.EditNotes(x => { foreach (var n in turn) x.Edit(n, y => y.Angle = _cv.Pick.AngleFor(n, deg)); }); NotesChanged();
+        Say($"{(turn.Count > 1 ? $"{turn.Count} etiketa" : "Etiketa")}: {Num.F(deg, "0.#")}°");
+    }
+
+    /// <summary>Etiketa sipas drejtimit të elementit të vet (trau, muri, soleta e pjerrët).</summary>
+    void AlongElement(IReadOnlyList<string> l)
+    {
+        var go = l.Where(n => _cv.Pick.CanTurn(n) && _cv.Pick.Info.TryGetValue(n, out var i) && i.Dir is not null).ToList();
+        if (go.Count == 0) { Say("Ky shënim nuk ka drejtim elementi."); return; }
+        _s.EditNotes(x => { foreach (var n in go) { var d = _cv.Pick.Info[n].Dir!.Value; x.Edit(n, y => y.Angle = _cv.Pick.AngleFor(n, PlanNotePick.Upright(Math.Atan2(d.Y, d.X) * 180 / Math.PI))); } }); NotesChanged();
+    }
+
+    /// <summary>Etiketat në qendër të elementit të tyre: rombi në qendër të panelit të soletës.</summary>
+    void ToMiddle(IReadOnlyList<string> l, bool on = true)
+    {
+        int n = 0; _s.EditNotes(x => n = x.ToMiddle(l, _cv.Pick.Info, on)); NotesChanged();
+        Say(n == 0 ? "Ky shënim nuk ka qendër elementi." : on ? $"{n} {(n == 1 ? "etiketë" : "etiketa")} në qendër të elementit." : $"{n} etiketa te vendi i programit.");
+    }
+
+    void AlignNotes(NoteAlign how) { var l = _cv.Notes.ToList(); _s.EditNotes(x => x.Align(_cv.Pick, l, how)); NotesChanged(); }
 
     // ================================================================= pamja
 
@@ -447,7 +488,7 @@ public sealed partial class PlanWindow : Window
         int i = _s.Floors().FindIndex(f => f.Levels.Contains(_level));
         var f = _ed.Floor; string name = f is { Typical: true } ? $"{f.Levels[0].Name} ÷ {f.Levels[^1].Name}" : _level.Name;
         _title.Text = $"{(i >= 0 ? $"K-SP-{i + 1:00} · " : "")}{name} {Num.Level(_level.Elev)}";
-        _prompt.Text = _cv.NotesMode ? "Kap një etiketë ose rresht kuotash dhe zvarrite · shigjetat 1 mm · Del e fik" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
+        _prompt.Text = _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
         _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
     }
 

@@ -109,6 +109,22 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
 
 ---
 
+### Etiketat, shkrimet dhe kuotat lëvizin me maus (dritarja e planit: KAP → Shënimet)
+
+Vlen për çdo shkrim të planit: etiketat e kolonave, mureve, kafazit dhe trarëve, rombet e soletave, shënimet e shkallëve, dritat, titulli dhe
+të gjitha kuotat. Në modalitetin "Elementet": klik i djathtë mbi etiketën → "Kap etiketën".
+
+- **Lëviz:** zvarrit; Shift vetëm X ose Y; shigjetat e tastierës. Etiketa e larguar merr vijë drejt elementit.
+- **Rrotullo:** rrethi mbi etiketë (kapet te 0°, 45°, 90° dhe te këndi i elementit; Shift i lirë), këndi me shifra, R = 0°/90°, "Sipas elementit".
+  Shigjetat e rombit mbeten në drejtimin e mbajtjes së soletës: rrotullohet vetëm shkrimi.
+- **Në qendër të soletës:** për të zgjedhurat ose "Të gjitha në qendër të soletës". Kuota e travetave që do kalonte nën romb zhvendoset vetë, paralel.
+- **Disa bashkë:** Ctrl, dritare me maus ose "Zgjidh të gjitha si kjo"; rreshtimi majtas, qendër, djathtas, lart, poshtë bëhet me të parën.
+- **Kuota lëviz vetëm paralel me elementin që mat** dhe ndalet para se të dalë jashtë tij: ajo e travetave dhe e dritës brenda panelit, aks–faqe pranë
+  kolonës, ajo e murit pranë murit. Drita e panelit matet sërish në vendin e ri.
+- "Kthe në vend" e kthen te vendi i programit. Çdo veprim është një Ctrl+Z; ruhen në `.vaeku` dhe dalin njësoj në fletë, DWG, DXF dhe PDF.
+
+Kodi: `Drawing/PlanNotes.cs`, `Edit/Plan/PlanNotePick.cs`, `Vk.Ui/PlanCanvas.cs`.
+
 ### Nga IFC-ja e Revit-it (Skedari → Përditëso modelin → Plotëso nga IFC-ja e Revit-it…)
 
 Elementet njihen nga id-ja e Revit-it (IFC2x3 ose IFC4). Nga trupi i tyre merren:

@@ -569,16 +569,50 @@ public sealed partial class PlanWindow
         Button Small(string t, string tip, Action go) { var b = Ui.Flat(t); b.Padding = new Thickness(7, 1, 7, 1); b.Margin = new Thickness(2, 0, 0, 0); b.ToolTip = tip; b.Click += (_, _) => go(); return b; }
         if (_cv.Note is { } n)
         {
+            var l = _cv.Notes.ToList(); bool many = l.Count > 1, label = l.Any(_cv.Pick.CanTurn);
             string cls = PlanNotes.ClassOf(n); _s.Notes.Items.TryGetValue(n, out var ed); double sc = ed?.Scale ?? 1;
-            var c = Card("Shënimi i zgjedhur", PlanNotes.Name(cls));
-            string txt = string.Join(" ", _cv.Pick.Items(n).OfType<Text>().Select(t => t.S)) is { Length: > 0 } s ? s : $"rresht me {_cv.Pick.Items(n).OfType<Dim>().Count()} kuota";
-            c.Children.Add(Wrap(txt));
-            c.Children.Add(Ui.Row("Zhvendosja", Ui.T(ed is null ? "0" : $"{Num.F(ed.Dx, "0.#")}; {Num.F(ed.Dy, "0.#")} mm", 12), null, 84));
-            c.Children.Add(Ui.Row("Madhësia", Line(Small("A−", "Zvogëlo këtë", () => Do(x => x.Edit(n, y => y.Scale = Math.Max(0.4, y.Scale - 0.1)))), Ui.T($"{sc * 100:0}%", 12, true, null, new Thickness(8, 0, 6, 0)), Small("A+", "Zmadho këtë", () => Do(x => x.Edit(n, y => y.Scale = Math.Min(2.5, y.Scale + 0.1))))), null, 84));
+            var c = Card(many ? $"{l.Count} shënime të zgjedhura" : "Shënimi i zgjedhur", many ? "e para = referenca" : PlanNotes.Name(cls));
+            string Txt(string k) => string.Join(" ", _cv.Pick.Items(k).OfType<Text>().Select(t => t.S)) is { Length: > 0 } s ? s : $"rresht me {_cv.Pick.Items(k).OfType<Dim>().Count()} kuota";
+            c.Children.Add(Wrap(many ? string.Join(" · ", l.Take(6).Select(Txt)) + (l.Count > 6 ? " …" : "") : Txt(n)));
+            void Each(Action<NoteEdit> f, IEnumerable<string>? of = null) => Do(x => { foreach (var k in of ?? l) x.Edit(k, f); });
+            if (!many) c.Children.Add(Ui.Row("Zhvendosja", Ui.T(ed is null ? "0" : _cv.Pick.DimNormal(n) is not null ? $"{Num.F(new P2(ed.Dx, ed.Dy).Len, "0.#")} mm paralel" : $"{Num.F(ed.Dx, "0.#")}; {Num.F(ed.Dy, "0.#")} mm" + (ed.Mid ? " nga qendra" : ""), 12), null, 84));
+            c.Children.Add(Ui.Row("Madhësia", Line(Small("A−", "Zvogëlo", () => Each(y => y.Scale = Math.Max(0.4, y.Scale - 0.1))), Ui.T($"{sc * 100:0}%", 12, true, null, new Thickness(8, 0, 6, 0)), Small("A+", "Zmadho", () => Each(y => y.Scale = Math.Min(2.5, y.Scale + 0.1)))), null, 84));
+            if (label)
+            {
+                var first = l.First(_cv.Pick.CanTurn); double rot = _cv.Pick.Pose(first).Rot;
+                var tb = new TextBox { Text = Num.F(rot, "0.#"), Width = 46, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Këndi i shkrimit në gradë (Enter)" };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(tb, "kendi_etiketes");
+                tb.KeyDown += (_, e) =>
+                {
+                    if (e.Key != System.Windows.Input.Key.Enter) return; e.Handled = true;
+                    if (double.TryParse(tb.Text.Replace(',', '.').Trim('°', ' '), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && Math.Abs(v) <= 360) Guard("SHËNIMET", () => TurnNotes(l, PlanNotePick.Upright(v)));
+                    else Say("Këndi nuk lexohet: shkruaj p.sh. 90 ose 21.3");
+                };
+                c.Children.Add(Ui.Row("Rrotullimi", Line(tb, Ui.T("°", 12, false, null, new Thickness(2, 0, 4, 0)), Small("0°", "Horizontale", () => TurnNotes(l, 0)), Small("90°", "Vertikale (R)", () => TurnNotes(l, 90)), Small("Sipas elementit", "Në drejtimin e traut, murit ose soletës", () => AlongElement(l))), null, 84));
+                bool mid = l.Where(_cv.Pick.CanTurn).All(k => _s.Notes.Items.TryGetValue(k, out var q) && q.Mid);
+                c.Children.Add(Ui.Row("Vendi", Line(Small(cls == PlanNotes.Slab ? "Në qendër të soletës" : "Në qendër të elementit", "Etiketa shkon në qendër dhe e ndjek elementin kur ndryshon", () => ToMiddle(l, true)), mid ? Small("Vendi i programit", "Heq vendosjen në qendër", () => ToMiddle(l, false)) : Ui.T("", 11)), null, 84));
+            }
+            else c.Children.Add(Wrap("Kuota lëviz vetëm paralel, brenda elementit që mat" + (cls == PlanNotes.Span ? "; drita matet sërish në vendin e ri." : "."), Ui.Sub, 11));
+            if (many)
+            {
+                var al = new WrapPanel { Margin = new Thickness(-2, 6, 0, 0) };
+                foreach (var (t, how, tip) in new[] { ("Majtas", NoteAlign.Left, "Skajet e majta me të parën"), ("Qendër |", NoteAlign.CenterX, "Një mbi një"), ("Djathtas", NoteAlign.Right, "Skajet e djathta me të parën"), ("Lart", NoteAlign.Top, "Skajet e sipërme me të parën"), ("Qendër —", NoteAlign.CenterY, "Në një rresht"), ("Poshtë", NoteAlign.Bottom, "Skajet e poshtme me të parën") })
+                    al.Children.Add(Small(t, tip, () => Guard("SHËNIMET", () => AlignNotes(how))));
+                c.Children.Add(Wrap("Rreshto me të parën", Ui.Sub, 11)); c.Children.Add(al);
+            }
             var row = new WrapPanel { Margin = new Thickness(-2, 6, 0, 0) };
-            row.Children.Add(Small("Fike", "Vetëm këtë (Del)", () => Do(x => x.Edit(n, y => y.Off = true))));
-            row.Children.Add(Small("Kthe në vend", "Vendi dhe madhësia automatike", () => Do(x => x.Items.Remove(n))));
-            row.Children.Add(Small("Fike të gjitha si kjo", PlanNotes.Name(cls), () => Do(x => x.SetOff(cls, true))));
+            row.Children.Add(Small("Fike", many ? "Të zgjedhurat (Del)" : "Vetëm këtë (Del)", () => Each(y => y.Off = true)));
+            row.Children.Add(Small("Kthe në vend", "Vendi, këndi dhe madhësia automatike", () => Do(x => { foreach (var k in l) x.Items.Remove(k); })));
+            if (!many) row.Children.Add(Small("Fike të gjitha si kjo", PlanNotes.Name(cls), () => Do(x => x.SetOff(cls, true))));
+            row.Children.Add(Small("Zgjidh të gjitha si kjo", PlanNotes.Name(cls), () => _cv.PickNotes(l.Concat(_cv.Pick.Keys.Where(k => PlanNotes.ClassOf(k) == cls)))));
+            c.Children.Add(row);
+        }
+        var rh = _cv.Pick.Keys.Where(k => PlanNotes.ClassOf(k) == PlanNotes.Slab).ToList();
+        if (rh.Count > 0 && _cv.Notes.Count == 0)
+        {
+            var c = Card("Rombet e soletave", $"{rh.Count} te ky plan"); var row = new WrapPanel { Margin = new Thickness(-2, 0, 0, 0) };
+            row.Children.Add(Small("Të gjitha në qendër të soletës", "Çdo romb në qendër të panelit të vet", () => Guard("SHËNIMET", () => ToMiddle(rh))));
+            if (rh.Any(k => _s.Notes.Items.TryGetValue(k, out var q) && q.Mid)) row.Children.Add(Small("Vendi i programit", "Rombet larg kuotave dhe etiketave", () => Guard("SHËNIMET", () => ToMiddle(rh, false))));
             c.Children.Add(row);
         }
         var all = Card("Të gjitha sipas llojit", "shiko · madhësia");
@@ -595,7 +629,7 @@ public sealed partial class PlanWindow
         }
         if (_s.Notes.Off.Count + _s.Notes.Items.Values.Count(x => x.Off) > 0) all.Children.Add(Wrap("Shënimet e fikura nuk dalin as në fletë, as në DWG / PDF.", Ui.Sub, 11));
         var h = Card("Si punohet");
-        h.Children.Add(Wrap("Zvarrit etiketën ose rreshtin e kuotave me maus (Shift: vetëm X ose Y). Rreshti i kuotave lëviz pingul me veten. Etiketa e larguar merr vijë drejt elementit. Vlen edhe për fletën K-SP.", Ui.Sub, 11.5));
+        h.Children.Add(Wrap("Zvarrit etiketën me maus (Shift: vetëm X ose Y); doreza e rrethit mbi të e rrotullon (Shift: kënd i lirë), R e kthen 0° / 90°. Ctrl ose dritarja me maus zgjedh disa bashkë. Rreshti i kuotave lëviz vetëm paralel, pa dalë nga elementi që mat. Etiketa e larguar merr vijë drejt elementit. Vlen edhe për fletën K-SP, DWG dhe PDF.", Ui.Sub, 11.5));
         var re = Ui.Flat("Kthe të gjitha shënimet"); re.IsEnabled = !_s.Notes.Empty; re.Click += (_, _) => Do(x => x.Reset()); _rightFoot.Children.Add(re);
         var ok = Ui.Flat("Mbaro (Esc)", primary: true); ok.Click += (_, _) => Guard("KAP", () => NotesMode(false)); _rightFoot.Children.Add(ok);
     }
@@ -611,13 +645,27 @@ public sealed partial class PlanWindow
             var i = new MenuItem { Header = h, InputGestureText = key, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, IsEnabled = on };
             i.Click += (_, _) => Guard("MENUJA", go); m.Items.Add(i); return i;
         }
+        // etiketa nën mausin kapet direkt, pa kaluar më parë te "Shënimet"
+        void NoteItem()
+        {
+            if (_seg != "Plani" || _cv.NoteUnder is not { } k) return;
+            string t = string.Join(" ", _cv.Pick.Items(k).OfType<Text>().Select(x => x.S)); if (t.Length > 26) t = t[..25] + "…";
+            I(t.Length > 0 ? $"Kap etiketën \"{t}\"" : "Kap këtë rresht kuotash", "", () => { NotesMode(true); _cv.PickNote(k); }); m.Items.Add(new Separator());
+        }
         if (_cv.NotesMode)
         {
+            if (_cv.Note is { } nn && _cv.Pick.CanTurn(nn))
+            {
+                var l = _cv.Notes.ToList();
+                I(PlanNotes.ClassOf(nn) == PlanNotes.Slab ? "Në qendër të soletës" : "Në qendër të elementit", "", () => ToMiddle(l), true);
+                I("Rrotullo 0° / 90°", "R", () => NoteKey(Key.R, false)); I("Sipas drejtimit të elementit", "", () => AlongElement(l)); m.Items.Add(new Separator());
+            }
             if (_cv.Note is { } n) { I("Fike këtë shënim", "Del", () => NoteKey(Key.Delete, false)); I("Fike të gjitha si kjo", "", () => { _s.EditNotes(x => x.SetOff(PlanNotes.ClassOf(n), true)); NotesChanged(); }); I("Kthe në vend", "", () => { _s.EditNotes(x => x.Items.Remove(n)); NotesChanged(); }); m.Items.Add(new Separator()); }
             I("Mbaro shënimet", "Esc", () => NotesMode(false));
         }
         else if (e is null)
         {
+            NoteItem();
             I("Gjithë plani", "", () => _cv.Fit());
             I("Shiko në 3D", "", () => Segment("3D")); I("Shiko fletën", "", () => Segment("Fleta"));
             m.Items.Add(new Separator());
@@ -631,6 +679,7 @@ public sealed partial class PlanWindow
             var head = new StackPanel(); head.Children.Add(Ui.T($"{_s.Name(e.E)} · {Describe(e.E)} · {_level.Name}", 12.5, true));
             if (_ck.TryGetValue(e.Id, out var c)) head.Children.Add(Ui.T(c.S == Status.Fail ? "Nuk kalon: " + c.Why : c.S == Status.Ok ? "Kalon" : "Pa armim", 11.5, true, Ui.Of(c.S)));
             m.Items.Add(new MenuItem { Header = head, IsHitTestVisible = false, StaysOpenOnClick = true }); m.Items.Add(new Separator());
+            NoteItem();
             if (RebarKind(e) is { } kind) I($"Hap armimin ({Label(kind)})", "", () => OpenRebar(e), true);
             if (c.S == Status.Fail && _ck.ContainsKey(e.Id) && e.Cat is Cat.Column or Cat.Beam or Cat.Wall && c.S == Status.Fail)
                 I("Zmadho sipas analizës…", "", () => { _tab = "Kontrolli"; RefreshRight(); });

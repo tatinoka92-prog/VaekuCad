@@ -16,6 +16,8 @@ public sealed class VkProject
     public List<Level> Levels { get; set; } = new();
     public List<Grid> Grids { get; set; } = new();
     public List<Element> Elements { get; set; } = new();
+    /// <summary>Kullat (objektet) mbi katet e përbashkëta; null = një objekt i vetëm.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Tower>? Towers { get; set; }
 
     public IEnumerable<Element> Of(Cat c) => Elements.Where(e => e.Cat == c);
 
@@ -31,6 +33,14 @@ public sealed class VkProject
     /// <summary>Niveli më i afërt me kuotën z (brenda tolerancës), përndryshe null.</summary>
     public Level? LevelAt(double z, double tol = 60) =>
         Levels.Where(l => Math.Abs(l.Elev - z) <= tol).OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault();
+
+    /// <summary>Katet e një kulle nga poshtë lart, me të përbashkëtat; "" = vetëm të përbashkëtat (te një objekt i vetëm: të gjitha).</summary>
+    public List<Level> LevelsOf(string tower) => Levels.Where(l => l.Tower.Length == 0 || l.Tower == tower).OrderBy(l => l.Elev).ToList();
+
+    /// <summary>Kulla ku bie një pikë e planit; null = jashtë kullave (vetëm kate të përbashkëta) ose projekt pa kulla.</summary>
+    public Tower? TowerAt(P2 q) => Towers?.FirstOrDefault(t => t.Zone.Count >= 3 && Geo.Inside(t.Zone, q));
+
+    public Tower? TowerOf(Element e) => Towers is not { Count: > 0 } ? null : TowerAt(e.Outline.Count >= 3 ? Geo.Centroid(e.Outline.Select(q => q.XY).ToList()) : (e.P1.XY + e.P2.XY) / 2);
 }
 
 public sealed class ProjectInfo
@@ -77,6 +87,21 @@ public sealed class Level
     public string Name { get; set; } = "";
     /// <summary>Kuota në mm (0 = ±0.00).</summary>
     public double Elev { get; set; }
+    /// <summary>Kulla së cilës i takon kati; "" = i përbashkët (nëntoka) ose projekt me një objekt.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Tower { get => _tower; set => _tower = value ?? ""; }
+    string _tower = "";
+    /// <summary>Çelësi që mbetet kur kati riemërtohet te plani; "" = emri nga burimi.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string Key { get => _key; set => _key = value ?? ""; }
+    string _key = "";
+    [JsonIgnore] public string Id => _key.Length > 0 ? _key : Name;
+}
+
+/// <summary>Një kullë (objekt) e projektit: ngrihet mbi katet e përbashkëta, me katet, lartësitë dhe emrat e vet.</summary>
+public sealed class Tower
+{
+    public string Name { get; set; } = "";
+    /// <summary>Zona në plan (kontur i mbyllur): elementet brenda saj, mbi katet e përbashkëta, i takojnë kullës.</summary>
+    public List<P2> Zone { get; set; } = new();
 }
 
 public sealed class Grid

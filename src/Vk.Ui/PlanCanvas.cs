@@ -27,9 +27,9 @@ sealed class PlanCanvas : FrameworkElement
     BitmapSource? _bmp; double _bmpZoom; Point _bmpPan;
     readonly DispatcherTimer _render = new() { Interval = TimeSpan.FromMilliseconds(130) };
 
-    enum Drag { None, Pan, Window, Press, Note }
+    enum Drag { None, Pan, Window, Press, Note, NoteWindow, NoteTurn }
     Drag _mode; Point _down, _panAtDown, _mouse; bool _moved, _inside, _rightPan;
-    string? _hover, _noteHover; P2 _noteDrag;
+    string? _hover, _noteHover; P2 _noteDrag; double _noteDeg; bool _keep;
 
     /// <summary>Kapen shënimet (etiketat, kuotat) në vend të elementeve.</summary>
     public bool NotesMode { get; private set; }
@@ -37,14 +37,21 @@ sealed class PlanCanvas : FrameworkElement
     public IReadOnlyDictionary<string, (Status S, string Why)>? Check { get; private set; }
     /// <summary>Kutia pranë mausit (F12).</summary>
     public bool Dyn { get; set; } = true;
-    public string? Note { get; private set; }
+    readonly List<string> _notes = new();
+    /// <summary>Shënimet e zgjedhura; i pari është referenca e rreshtimit.</summary>
+    public IReadOnlyList<string> Notes => _notes;
+    public string? Note => _notes.Count > 0 ? _notes[0] : null;
+    /// <summary>Shënimi nën mausin, edhe kur kapen elementet.</summary>
+    public string? NoteUnder => _pick.At(ToPaper(_mouse), 1.5 / _zoom);
     public PlanNotePick Pick => _pick;
 
     public event Action<PlanEl?>? MenuAsked;
     public event Action<PlanEl>? Opened;
     public event Action? NotePicked;
-    /// <summary>Shënimi u zvarrit: çelësi dhe zhvendosja (mm letre).</summary>
-    public event Action<string, P2>? NoteMoved;
+    /// <summary>Shënimet u zvarritën: çelësat dhe zhvendosja (mm letre).</summary>
+    public event Action<IReadOnlyList<string>, P2>? NotesMoved;
+    /// <summary>Shënimet u rrotulluan: çelësat dhe këndi i ri i shkrimit (gradë).</summary>
+    public event Action<IReadOnlyList<string>, double>? NotesTurned;
     public event Action? Moved;
 
     public PlanCanvas()
@@ -66,7 +73,7 @@ sealed class PlanCanvas : FrameworkElement
     {
         if (Ed is not null) Ed.Changed -= InvalidateVisual;
         Ed = ed; ed.Changed += InvalidateVisual;
-        Note = _noteHover = _hover = null;
+        _notes.Clear(); _noteHover = _hover = null;
     }
 
     /// <summary>Vizatimi i ri i planit (i ndërtuar në sfond). <paramref name="fit"/> = kat tjetër: gjithë plani.</summary>
@@ -74,13 +81,14 @@ sealed class PlanCanvas : FrameworkElement
     {
         _items = items; _pick = pick; _groups.Clear();
         if (warm is not null) _groups[warmW] = warm;
-        if (Note is not null && !pick.Has(Note)) { Note = null; NotePicked?.Invoke(); }
+        if (_notes.RemoveAll(n => !pick.Has(n)) > 0) NotePicked?.Invoke();
         if (fit || !_fitted) Fit(); else RenderNow();
     }
 
-    public void SetNotes(bool on) { NotesMode = on; Note = _noteHover = _hover = null; Cursor = null; InvalidateVisual(); NotePicked?.Invoke(); }
+    public void SetNotes(bool on) { NotesMode = on; _notes.Clear(); _noteHover = _hover = null; Cursor = null; InvalidateVisual(); NotePicked?.Invoke(); }
     public void SetCheck(IReadOnlyDictionary<string, (Status, string)>? c) { Check = c; InvalidateVisual(); }
-    public void PickNote(string? n) { Note = n; InvalidateVisual(); NotePicked?.Invoke(); }
+    public void PickNote(string? n) => PickNotes(n is null ? Array.Empty<string>() : new[] { n });
+    public void PickNotes(IEnumerable<string> l) { _notes.Clear(); _notes.AddRange(l.Where(_pick.Has).Distinct()); InvalidateVisual(); NotePicked?.Invoke(); }
 
     public double MinW => SheetScene.MinW(_zoom);
     public double Tol => 9 / _zoom * Sc;
@@ -260,17 +268,62 @@ sealed class PlanCanvas : FrameworkElement
 
     void DrawNotes(DrawingContext dc)
     {
-        Rect R(Box b) => new(new Point(_pan.X + b.MinX * _zoom - 3, _pan.Y - b.MaxY * _zoom - 3), new Point(_pan.X + b.MaxX * _zoom + 3, _pan.Y - b.MinY * _zoom + 3));
-        if (_noteHover is not null && _noteHover != Note && _pick.Has(_noteHover)) dc.DrawRectangle(null, Pn(Blue, 1, true), R(_pick.BoxOf(_noteHover)));
-        if (Note is null || !_pick.Has(Note)) return;
-        dc.DrawRectangle(Br(Blue, 0.08), Pn(Blue, 1.6), R(_pick.BoxOf(Note)));
+        Geometry R(string n)
+        {
+            var q = _pick.Outline(n, 3 / _zoom).Select(p => new Point(_pan.X + p.X * _zoom, _pan.Y - p.Y * _zoom)).ToList(); var g = new StreamGeometry();
+            using (var c = g.Open()) { c.BeginFigure(q[0], true, true); c.PolyLineTo(q.Skip(1).ToList(), true, false); }
+            g.Freeze(); return g;
+        }
+        if (_noteHover is not null && !_notes.Contains(_noteHover) && _pick.Has(_noteHover)) dc.DrawGeometry(null, Pn(Blue, 1, true), R(_noteHover));
+        // e para (referenca e rreshtimit) me vijë më të trashë
+        foreach (var n in _notes.Where(_pick.Has)) dc.DrawGeometry(Br(Blue, 0.08), Pn(Blue, n == Note && _notes.Count > 1 ? 2.6 : 1.4), R(n));
+        if (_mode == Drag.NoteWindow && _moved)
+        {
+            bool cross = _mouse.X < _down.X; var c = cross ? Color.FromRgb(46, 140, 74) : Blue;
+            dc.DrawRectangle(Br(c, 0.10), Pn(c, 1, cross), new Rect(_down, _mouse)); return;
+        }
+        if (_mode == Drag.NoteTurn && _moved)
+        {
+            Ghost(dc, _notes.Where(_pick.CanTurn).SelectMany(n => _pick.Turned(n, _noteDeg)));
+            Hint(dc, $"{Num.F(_noteDeg, "0.#")}°"); return;
+        }
+        if (Handle() is { } h && _mode != Drag.Note)
+        {
+            var u = h.At - h.C; u.Normalize(); dc.DrawLine(Pn(Blue, 1), h.At - u * 21, h.At); dc.DrawEllipse(Brushes.White, Pn(Blue, 1.8), h.At, 6, 6);
+            dc.DrawEllipse(Br(Blue), null, h.At, 2, 2);
+        }
         if (_mode != Drag.Note || !_moved) return;
-        dc.PushTransform(new MatrixTransform(_zoom, 0, 0, _zoom, _pan.X, _pan.Y));
-        dc.PushOpacity(0.75);
-        SheetPainter.Paint(dc, _pick.Moved(Note, _noteDrag), MinW);
+        Ghost(dc, _notes.SelectMany(n => _pick.Moved(n, _noteDrag)));
+        Hint(dc, $"{Num.F(_noteDrag.X, "0.#")}; {Num.F(_noteDrag.Y, "0.#")} mm");
+    }
+
+    void Ghost(DrawingContext dc, IEnumerable<Prim> items)
+    {
+        dc.PushTransform(new MatrixTransform(_zoom, 0, 0, _zoom, _pan.X, _pan.Y)); dc.PushOpacity(0.75);
+        SheetPainter.Paint(dc, items.ToList(), MinW);
         dc.Pop(); dc.Pop();
-        var ft = Ft($"{Num.F(_noteDrag.X, "0.#")}; {Num.F(_noteDrag.Y, "0.#")} mm", 11.5, Br(Blue));
-        dc.DrawText(ft, new Point(_mouse.X + 14, _mouse.Y + 12));
+    }
+
+    void Hint(DrawingContext dc, string s) => dc.DrawText(Ft(s, 11.5, Br(Blue)), new Point(_mouse.X + 14, _mouse.Y + 12));
+
+    /// <summary>Doreza e rrotullimit e etiketës së zgjedhur: mbi shkrimin, në drejtimin e tij.</summary>
+    (Point C, Point At)? Handle()
+    {
+        if (Note is not { } n || !_pick.CanTurn(n)) return null;
+        var (c, rot) = _pick.Pose(n); var up = new P2(0, 1).Rot(rot * Math.PI / 180);
+        double r = _pick.Outline(n).Max(p => (p - c).Dot(up)) + 24 / _zoom; var q = c + up * r;
+        return (new Point(_pan.X + c.X * _zoom, _pan.Y - c.Y * _zoom), new Point(_pan.X + q.X * _zoom, _pan.Y - q.Y * _zoom));
+    }
+
+    /// <summary>Këndi i shkrimit kur doreza është te mausi: ngjitet te 0°, 45°, 90° dhe drejtimi i elementit; Shift = i lirë.</summary>
+    double DegAt(Point p)
+    {
+        var (c, _) = _pick.Pose(Note!); var q = ToPaper(p) - c;
+        double a = PlanNotePick.Upright(Math.Atan2(q.Y, q.X) * 180 / Math.PI - 90);
+        if (Shift) return Math.Round(a, 1);
+        var at = new List<double> { 0, 45, -45, 90, -90 };
+        if (_pick.Info.TryGetValue(Note!, out var i) && i.Dir is { } d) { double e = PlanNotePick.Upright(Math.Atan2(d.Y, d.X) * 180 / Math.PI); at.Add(e); at.Add(PlanNotePick.Upright(e + 90)); }
+        double near = at.MinBy(x => Math.Abs(x - a)); return Math.Abs(near - a) <= 4 ? PlanNotePick.Upright(Math.Round(near, 2)) : Math.Round(a);
     }
 
     void DrawSnap(DrawingContext dc, SnapHit h)
@@ -340,8 +393,15 @@ sealed class PlanCanvas : FrameworkElement
         var q = ToModel(p);
         if (NotesMode)
         {
-            Note = _pick.At(ToPaper(p), 4 / _zoom); _noteDrag = default; NotePicked?.Invoke();
-            _mode = Note is null ? Drag.Pan : Drag.Note; CaptureMouse(); InvalidateVisual(); return;
+            _noteDrag = default; CaptureMouse();
+            if (Handle() is { } g && (g.At - p).Length <= 10) { _mode = Drag.NoteTurn; _noteDeg = _pick.Pose(Note!).Rot; return; }
+            var hit = _pick.At(ToPaper(p), 4 / _zoom); _keep = false;
+            if (hit is null) { _mode = Drag.NoteWindow; return; }          // klik ose dritare: vendoset te lëshimi
+            _mode = Drag.Note;
+            if (Shift || Ctrl) { if (!_notes.Remove(hit)) _notes.Add(hit); else _mode = Drag.None; }
+            else if (_notes.Contains(hit)) { _keep = _notes.Count > 1; InvalidateVisual(); return; }     // zvarritet gjithë grupi; klik pa lëvizje = vetëm kjo
+            else { _notes.Clear(); _notes.Add(hit); }
+            NotePicked?.Invoke(); InvalidateVisual(); return;
         }
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.One is { } o && ed.Lv.At(q, Tol * 0.4).Any(x => x.Id == o.Id)) { _mode = Drag.None; Opened?.Invoke(o); return; }
         bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && ed.One is { } s && ed.GripsOf(s).Any(g => (g.At - q).Len <= Tol);
@@ -363,15 +423,18 @@ sealed class PlanCanvas : FrameworkElement
             {
                 var d = (p - _down) / _zoom; var v = new P2(Math.Round(d.X * 2) / 2, Math.Round(-d.Y * 2) / 2);
                 if (Shift) v = Math.Abs(v.X) > Math.Abs(v.Y) ? new P2(v.X, 0) : new P2(0, v.Y);
-                _noteDrag = Note is not null && _pick.DimNormal(Note) is { } n ? n * v.Dot(n) : v;
+                _noteDrag = _notes.Count == 1 ? _pick.Allowed(_notes[0], v) : v;
                 InvalidateVisual(); return;
             }
+            case Drag.NoteWindow: InvalidateVisual(); return;
+            case Drag.NoteTurn: if (_moved && Note is not null) _noteDeg = DegAt(p); InvalidateVisual(); return;
         }
         if (Ed is not { } ed) return;
         if (NotesMode)
         {
             var n = _pick.At(ToPaper(p), 4 / _zoom);
-            if (n != _noteHover) { _noteHover = n; Cursor = n is null ? null : Cursors.SizeAll; InvalidateVisual(); }
+            bool turn = Handle() is { } g && (g.At - p).Length <= 10; Cursor = turn ? Cursors.Hand : n is null ? null : Cursors.SizeAll;
+            if (n != _noteHover) { _noteHover = n; InvalidateVisual(); }
         }
         else
         {
@@ -398,7 +461,7 @@ sealed class PlanCanvas : FrameworkElement
         {
             case Drag.Pan:
                 if (_moved || !_rightPan || e.ChangedButton != MouseButton.Right) break;
-                if (NotesMode) { Note = _pick.At(ToPaper(p), 4 / _zoom); NotePicked?.Invoke(); MenuAsked?.Invoke(null); break; }
+                if (NotesMode) { var at = _pick.At(ToPaper(p), 4 / _zoom); if (at is null || !_notes.Contains(at)) PickNote(at); MenuAsked?.Invoke(null); break; }
                 // e djathta gjatë një veprimi: soleta mbyllet, të tjerat anulohen
                 if (ed.Busy) { if (!(ed.Tool == PlanTool.Slab && ed.Points.Count > 2 && ed.Key("Enter"))) ed.Key("Escape"); break; }
                 if (ed.Tool != PlanTool.Select) { ed.SetTool(PlanTool.Select); break; }
@@ -413,8 +476,19 @@ sealed class PlanCanvas : FrameworkElement
                 if (_moved && ed.Busy && ed.Tool != PlanTool.Slab) ed.Click(ToModel(p), Tol, Shift, Ctrl);
                 break;
             case Drag.Note:
-                if (_moved && Note is not null && _noteDrag.Len >= 0.5) NoteMoved?.Invoke(Note, _noteDrag);
+                if (_moved && _notes.Count > 0 && _noteDrag.Len >= 0.5) NotesMoved?.Invoke(_notes.ToList(), _noteDrag);
+                else if (!_moved && _keep) PickNote(_pick.At(ToPaper(p), 4 / _zoom));
                 break;
+            case Drag.NoteTurn:
+                if (_moved && Note is not null) NotesTurned?.Invoke(_notes.Where(_pick.CanTurn).ToList(), _noteDeg);
+                break;
+            case Drag.NoteWindow:
+            {
+                var (q0, q1) = (ToPaper(_down), ToPaper(p)); var w = Box.Empty; w.Add(q0); w.Add(q1);
+                var got = _moved ? _pick.InWindow(w, p.X < _down.X) : new List<string>();
+                PickNotes(Shift || Ctrl ? _notes.Concat(got).ToList() : got);
+                break;
+            }
         }
         InvalidateVisual();
     }

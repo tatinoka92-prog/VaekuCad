@@ -17,7 +17,7 @@ public static class PlanEdit
     /// <summary>Kopje e lehtë vetëm e gjeometrisë, për pamjen live (pa hekurin; kërkesat janë të përbashkëta, nuk ndryshohen).</summary>
     public static VkProject GeoClone(VkProject p)
     {
-        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual };
+        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers };
         c.Elements.Capacity = p.Elements.Count + 8;
         foreach (var e in p.Elements) c.Elements.Add(GeoClone(e));
         return c;
@@ -50,6 +50,7 @@ public static class PlanEdit
     public static PlanResult Apply(VkProject p, PlanOp op, Func<Element, string>? name = null)
     {
         var x = new Ctx(p, op, name ?? DefaultName);
+        if (op.Kind == PlanKinds.Levels) { PlanLevels.Apply(p, op.Levels ?? new(), x.Res); return x.Res; }
         bool add = op.Kind is PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab;
         if (!add)
         {
@@ -437,6 +438,14 @@ public static class PlanEdit
         Cat.Column => e.P1.XY, Cat.Beam or Cat.Wall => (e.P1.XY + e.P2.XY) / 2, _ => Geo.BoundsOf(e.Outline.Select(q => q.XY)).Center,
     };
 
+    /// <summary>Kopje me id të re. Elementi i ri nuk është në modelin e MIDAS-it: pa forca, armohet me minimumet.</summary>
+    internal static Element Fresh(Element src, string id)
+    {
+        var e = GeoClone(src);
+        e.Id = id; e.Openings = src.Openings.ToList(); e.Corbels = src.Corbels.ToList(); e.Req = null; e.MidasIds = new();
+        return e;
+    }
+
     static void Copy(Ctx x)
     {
         var nw = x.Op.New ?? new();
@@ -444,10 +453,7 @@ public static class PlanEdit
         {
             var src = x.P.Elements.FirstOrDefault(e => e.Id == x.Op.Ids[i]);
             if (src is null || x.P.Elements.Any(e => e.Id == nw[i])) continue;
-            var e = GeoClone(src);
-            e.Id = nw[i]; e.Openings = src.Openings.ToList(); e.Corbels = src.Corbels.ToList();
-            // elementi i ri nuk është në modelin e MIDAS-it: pa forca, armohet me minimumet
-            e.Req = null; e.MidasIds = new(); e.Mark = src.Cat is Cat.Slab or Cat.Stair ? src.Mark : "";
+            var e = Fresh(src, nw[i]); e.Mark = src.Cat is Cat.Slab or Cat.Stair ? src.Mark : "";
             Shift(e, x.Op.V);
             x.P.Elements.Add(e);
             x.Res.Changed.Add(e.Id);

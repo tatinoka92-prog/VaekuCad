@@ -1,5 +1,6 @@
 using Vk.Core;
 using Vk.Core.Drawing;
+using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Vk.Core.Sources;
 using Vk.Export;
@@ -95,6 +96,169 @@ public class PlanNotesTests
             Assert.Equal(row[i].A, r2[i].A); Assert.Equal(row[i].Value, r2[i].Value);
             Assert.Equal(row[i].DA.Y - 12, r2[i].DA.Y, 6); Assert.Equal(row[i].DA.X, r2[i].DA.X, 6);
         }
+    }
+
+    static PlanNotePick Pick(PlanNotes n, int i = 1) { var d = View(n, i); return new PlanNotePick(d.Items, d.Notes, n); }
+    static string Print(IEnumerable<Prim> l) => string.Join("\n", l.Select(x => { var b = Box.Empty; x.Extend(ref b); return $"{x.GetType().Name} {b.MinX:0.00} {b.MinY:0.00} {b.MaxX:0.00} {b.MaxY:0.00} {(x as Text)?.Rot:0.000} {(x as Dim)?.Value}"; }));
+
+    [Fact]
+    public void Etiketa_rrotullohet_rreth_qendrës_së_vet()
+    {
+        var pk = Pick(new PlanNotes());
+        foreach (var cls in new[] { PlanNotes.Column, PlanNotes.Beam, PlanNotes.Slab })
+        {
+            var key = pk.Keys.First(k => PlanNotes.ClassOf(k) == cls); Assert.True(pk.CanTurn(key));
+            var (c, rot) = pk.Pose(key); var n = new PlanNotes(); n.Edit(key, e => e.Angle = pk.AngleFor(key, 30));
+            var q = Pick(n); var (c2, rot2) = q.Pose(key);
+            Assert.Equal(30, rot2, 3); Assert.InRange((c - c2).Len, 0, 0.01);
+            // pamja gjatë zvarritjes = ajo që vizatohet pastaj
+            Assert.Equal(Print(q.Items(key)), Print(pk.Turned(key, 30)));
+            // edhe nga një etiketë tashmë e rrotulluar; kthimi te këndi i vet nuk lë gjurmë
+            Assert.Equal(Print(pk.Items(key)), Print(q.Turned(key, rot)));
+            n.Edit(key, e => e.Angle = q.AngleFor(key, rot)); Assert.True(n.Empty);
+        }
+        Assert.False(pk.CanTurn(pk.Keys.First(k => PlanNotes.ClassOf(k) == PlanNotes.Span)));
+    }
+
+    [Fact]
+    public void Rombi_rrotullohet_por_shigjetat_mbajnë_drejtimin_e_punës()
+    {
+        var a = View(null); var key = Of(a, PlanNotes.Slab).First(x => x is Line { Fix: true }).Note!;
+        var n = new PlanNotes(); n.Edit(key, e => e.Angle = 45); var b = View(n);
+        List<P2> Dirs(Vk.Core.Drawing.Drawing d) => d.Items.OfType<Line>().Where(x => x.Note == key && x.Fix).Select(x => (x.B - x.A).Unit).ToList();
+        var (d0, d1) = (Dirs(a), Dirs(b)); Assert.NotEmpty(d0); Assert.Equal(d0.Count, d1.Count);
+        for (int i = 0; i < d0.Count; i++) Assert.InRange((d0[i] - d1[i]).Len, 0, 1e-6);
+        // shigjeta nis te maja e re e rombit, jo brenda tij
+        var frame = b.Items.OfType<PLine>().First(x => x.Note == key && x.Closed && !x.Fix).Pts;
+        Assert.All(b.Items.OfType<Line>().Where(x => x.Note == key && x.Fix), l => Assert.False(Geo.Inside(frame, l.A + (l.B - l.A).Unit * 0.2)));
+    }
+
+    [Fact]
+    public void Rombi_vendoset_në_qendër_të_soletës()
+    {
+        var pk = Pick(new PlanNotes()); var slabs = pk.Keys.Where(k => PlanNotes.ClassOf(k) == PlanNotes.Slab).ToList(); Assert.True(slabs.Count > 2);
+        var n = new PlanNotes(); foreach (var k in slabs) n.Move(k, 9, -7);
+        Assert.Equal(slabs.Count, n.ToMiddle(slabs.Append(pk.Keys.First(k => PlanNotes.ClassOf(k) == PlanNotes.Span)), pk.Info));
+        var d = View(n); var q = new PlanNotePick(d.Items, d.Notes, n);
+        Assert.All(slabs, k => Assert.InRange((q.Pose(k).C - q.Info[k].Home!.Value).Len, 0, 0.01));
+        Assert.All(slabs, k => Assert.DoesNotContain(q.Items(k), x => x is Circle { Fill: true }));      // pa vijë: etiketa është brenda soletës
+        n.ToMiddle(slabs, pk.Info, false); Assert.True(n.Empty);
+    }
+
+    [Fact]
+    public void Kuotat_i_lirojnë_vendin_rombit_në_qendër()
+    {
+        int moved = 0, free = 0, hit = 0;
+        for (int i = 0; i < F.Count; i++)
+        {
+            var pk = Pick(new PlanNotes(), i); var slabs = pk.Keys.Where(k => PlanNotes.ClassOf(k) == PlanNotes.Slab).ToList(); if (slabs.Count == 0) continue;
+            var n = new PlanNotes(); n.ToMiddle(slabs, pk.Info); var q = Pick(n, i);
+            foreach (var k in slabs)
+            {
+                string pid = k[(PlanNotes.Slab.Length + 1)..]; var f = Geo.BoundsOf(q.Items(k).OfType<PLine>().First(x => x.Closed && !x.Fix).Pts);
+                foreach (var key in q.Keys.Where(x => x.StartsWith($"{PlanNotes.Joist}|{pid}|") || x.StartsWith($"{PlanNotes.Span}|{pid}|")))
+                {
+                    var dims = q.Items(key).OfType<Dim>().ToList(); var u = (dims[0].B - dims[0].A).Unit; if (Math.Abs(u.X * u.Y) > 0.02) continue;
+                    if (Math.Abs(q.Info[key].W) > 0.05) moved++;
+                    if (dims.Any(m => m.TextBox.Overlaps(f) || new Box(Math.Min(m.DA.X, m.DB.X) - 0.05, Math.Min(m.DA.Y, m.DB.Y) - 0.05, Math.Max(m.DA.X, m.DB.X) + 0.05, Math.Max(m.DA.Y, m.DB.Y) + 0.05).Overlaps(f))) hit++; else free++;
+                    // pas zhvendosjes vetë, lëvizja me dorë nis nga vendi ku duket kuota
+                    if (Math.Abs(q.Info[key].W) > 0.05)
+                    {
+                        var m = n.Clone(); m.MoveAll(new[] { key }, q.Info, q.DimNormal(key)!.Value * 1); var d1 = View(m, i).Items.OfType<Dim>().First(x => x.Note == key);
+                        Assert.InRange((d1.DA - dims[0].DA).Len, 0, key.StartsWith(PlanNotes.Joist) ? 1.01 : 60);
+                    }
+                }
+            }
+        }
+        Assert.True(moved > 0, "asnjë kuotë nuk u zhvendos"); Assert.True(hit <= free * 0.05, $"{hit} kuota mbi rombin, {free} të lira, {moved} u zhvendosën");
+    }
+
+    [Fact]
+    public void Kuota_e_dritës_lëviz_paralel_pa_dalë_nga_paneli()
+    {
+        for (int i = 0; i < F.Count; i++)
+        {
+            var pk = Pick(new PlanNotes(), i);
+            foreach (var key in pk.Keys.Where(k => PlanNotes.ClassOf(k) == PlanNotes.Span).Take(6))
+            {
+                var d0 = Assert.IsType<Dim>(Assert.Single(pk.Items(key))); var u = (d0.B - d0.A).Unit;
+                foreach (double w in new[] { 6.0, -6, 900, -900 })
+                {
+                    var n = new PlanNotes(); var want = d0.N * w + u * 40; var go = pk.Allowed(key, want); n.Move(key, go.X, go.Y);
+                    Assert.InRange(Math.Abs(go.Dot(u)), 0, 1e-9); Assert.True(go.Len <= Math.Abs(w) + 1e-9);
+                    var d1 = View(n, i).Items.OfType<Dim>().Single(x => x.Note == key);
+                    Assert.InRange(Math.Abs((d1.B - d1.A).Unit.Cross(u)), 0, 1e-6);
+                    // edhe ndryshimi i shkruar me dorë te skedari ndalet te i njëjti vend
+                    var far = new PlanNotes(); far.Move(key, want.X, want.Y); var d2 = View(far, i).Items.OfType<Dim>().Single(x => x.Note == key);
+                    Assert.InRange((d1.A - d2.A).Len, 0, 0.51); Assert.Equal(d1.Value, d2.Value);
+                    // mesi i kuotës mbetet në beton të soletës, jo mbi tra ose jashtë
+                    Assert.Contains(F[i].Slabs, s => Geo.Inside(s.Outer, (d1.A + d1.B) / 2 * 100));
+                    Assert.Equal(Num.Cm5((d1.B - d1.A).Len * 100), d1.Value);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Kuotat_pranë_kolonës_dhe_travetave_nuk_largohen_nga_elementi()
+    {
+        var pk = Pick(new PlanNotes());
+        foreach (var cls in new[] { PlanNotes.AxisFace, PlanNotes.WallDim, PlanNotes.Joist })
+            foreach (var key in pk.Keys.Where(k => PlanNotes.ClassOf(k) == cls).Take(8))
+                foreach (double s in new[] { 1, -1 })
+                {
+                    var go = pk.Allowed(key, pk.DimNormal(key)!.Value * (s * 500));
+                    double span = cls == PlanNotes.Joist ? 120 : 60; Assert.InRange(go.Len, 0, span);
+                }
+        var outer = pk.Keys.First(k => PlanNotes.ClassOf(k) == PlanNotes.Outer); Assert.Equal(500, pk.Allowed(outer, pk.DimNormal(outer)!.Value * 500).Len, 6);
+    }
+
+    [Fact]
+    public void Kuota_e_pjerrët_kapet_te_vija_jo_te_kutia()
+    {
+        var p = Demo.Wing(); var r = Urim.Default.For(p.Info); int n = 0;
+        foreach (var fl in PlanSheet.Floors(p, r).Where(f => !f.Empty))
+        {
+            var d = PlanSheet.View(p, fl, 100, r); var pk = new PlanNotePick(d.Items, d.Notes);
+            foreach (var key in pk.Keys)
+            {
+                var dims = pk.Items(key).OfType<Dim>().ToList(); if (dims.Count == 0) continue;
+                var m = dims.MaxBy(x => (x.DB - x.DA).Len)!; var u = (m.DB - m.DA).Unit; double L = (m.DB - m.DA).Len;
+                if (Math.Abs(u.X * u.Y) < 0.05 || L < 30) continue;
+                n++; var o = pk.Outline(key);
+                Assert.Equal(key, new PlanNotePick(pk.Items(key), d.Notes).At((m.DA + m.DB) / 2)); Assert.True(Geo.Inside(o, (m.DA + m.DB) / 2));
+                var off = (m.DA + m.DB) / 2 + u.Perp * 8; Assert.Null(new PlanNotePick(pk.Items(key), d.Notes).At(off)); Assert.False(Geo.Inside(o, off));
+            }
+        }
+        Assert.True(n > 5, $"{n} kuota të pjerrëta");
+    }
+
+    [Fact]
+    public void Etiketat_e_zgjedhura_rreshtohen_me_të_parën()
+    {
+        var pk = Pick(new PlanNotes()); var l = pk.Keys.Where(k => PlanNotes.ClassOf(k) == PlanNotes.Column).Take(4).ToList(); Assert.True(l.Count >= 3);
+        foreach (var how in Enum.GetValues<NoteAlign>())
+        {
+            var n = new PlanNotes(); n.Align(pk, l, how); Assert.False(n.Items.ContainsKey(l[0]));
+            double At(string k)
+            {
+                // kutia e etiketës pa vijën drejt kolonës
+                var b = Box.Empty; foreach (var x in View(n).Items.Where(x => x.Note == k && x is PLine or Text && x.Note == k)) x.Extend(ref b);
+                return how switch { NoteAlign.Left => b.MinX, NoteAlign.Right => b.MaxX, NoteAlign.CenterX => b.Center.X, NoteAlign.Top => b.MaxY, NoteAlign.Bottom => b.MinY, _ => b.Center.Y };
+            }
+            var at = l.Select(At).ToList(); Assert.All(at, v => Assert.Equal(at[0], v, 1));
+        }
+    }
+
+    [Fact]
+    public void Këndi_dhe_qendra_ruhen_vetëm_kur_përdoren()
+    {
+        var n = new PlanNotes(); n.Move("kolona|1", 3, 0); var opt = new SheetOptions { Plan = n };
+        string J(SheetOptions o) => System.Text.Json.JsonSerializer.Serialize(o);
+        Assert.DoesNotContain("Angle", J(opt)); Assert.DoesNotContain("Mid", J(opt));
+        n.Edit("kolona|1", e => { e.Angle = 21.3; e.Mid = true; });
+        var q = System.Text.Json.JsonSerializer.Deserialize<SheetOptions>(J(opt))!.Plan!.Items["kolona|1"];
+        Assert.Equal((3.0, 21.3, true), (q.Dx, q.Angle, q.Mid)); Assert.Equal(21.3, n.Clone().Items["kolona|1"].Angle);
     }
 
     [Fact]

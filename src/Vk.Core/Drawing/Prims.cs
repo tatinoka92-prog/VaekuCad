@@ -18,6 +18,8 @@ public abstract record Prim(string Layer)
     public string? Blk { get; init; }
     /// <summary>Etiketa ose rreshti i kuotave ku bën pjesë, te plani i strukturave: "lloji|id" (<see cref="PlanNotes"/>).</summary>
     public string? Note { get; init; }
+    /// <summary>Pjesë e etiketës që nuk rrotullohet me të: shigjetat e soletës mbajnë drejtimin e punës.</summary>
+    public bool Fix { get; init; }
     public abstract Prim Move(P2 d);
     public abstract void Extend(ref Box b);
 }
@@ -163,6 +165,9 @@ public sealed class Drawing
 {
     public string Name { get; set; } = "";
     public List<Prim> Items { get; } = new();
+
+    /// <summary>Te plani i strukturave: vendi i vetë i çdo shënimi dhe sa mund të lëvizë.</summary>
+    public Dictionary<string, NoteInfo> Notes { get; } = new();
 
     public Drawing(string name = "") { Name = name; }
 
