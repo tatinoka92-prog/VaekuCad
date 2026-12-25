@@ -77,7 +77,10 @@ public static class MidasExport
         }
         string Anal(string n) => n is "EX" or "EY" ? "RS" : m.Combos.Any(c => c.Name == n) ? "CB" : "ST"; int q = 1;
         foreach (string t in new[] { "LCOM-GEN", "LCOM-CONC" }) { q = 1; Put(t, Quake, m.Combos.Where(c => t == "LCOM-GEN" || c.Kind != "MBESHTJELLESE").Select(c => (q++, D(("NAME", t == "LCOM-GEN" ? c.Name : "c" + c.Name), ("ACTIVE", t == "LCOM-GEN" ? "ACTIVE" : c.Kind == "SGJP" ? "SERVICE" : "STRENGTH"), ("iTYPE", c.Kind == "MBESHTJELLESE" ? 1 : 0), ("DESC", c.Kind), ("vCOMB", Items(c.Parts.Select(x => D(("ANAL", Anal(x.Case)), ("LCNAME", x.Case), ("FACTOR", R(x.F, 4))))))))).ToList()); }
-        k = 1; Put("STOR", Quake, m.Stories.Select(s => (k++, D(("STORY_NAME", Name(s.Name.Length > 0 ? s.Name : $"Z{s.Z / 1000:0.00}", tiers)), ("STORY_LEVEL", R(s.Z / 1000)), ("bFLOOR_DIAPHRAGM", false)))).ToList());
+        k = 1; Put("STOR", Quake, m.Stories.Select(s => (k++, D(("STORY_NAME", Name(s.Name.Length > 0 ? s.Name : $"Z{s.Z / 1000:0.00}", tiers)), ("STORY_LEVEL", R(s.Z / 1000)), ("bFLOOR_DIAPHRAGM", false),
+            // MIDAS e refuzon tabelën ("Wrong Field") kur mungon qoftë një nga fushat e erës dhe të sizmikës; ne i dërgojmë ato si ngarkesa më vete
+            ("WIND_FLOOR_WIDTH_X", 0), ("WIND_FLOOR_WIDTH_Y", 0), ("WIND_CENTER_X", 0), ("WIND_CENTER_Y", 0), ("WIND_ECCENT_X", 0), ("WIND_ECCENT_Y", 0), ("SEIS_ACC_ECCENT_X", 0), ("SEIS_ACC_ECCENT_Y", 0),
+            ("SEIS_INHERENT_ECCENT_X", 0), ("SEIS_INHERENT_ECCENT_Y", 0), ("SEIS_TORSIONAL_AMP_FACTOR_X", 1), ("SEIS_TORSIONAL_AMP_FACTOR_Y", 1)))).ToList());
         return res.Where(t => t.Count > 0).ToList();
     }
 }

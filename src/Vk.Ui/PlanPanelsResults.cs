@@ -202,7 +202,16 @@ public sealed partial class PlanWindow
         _gallery.Children.Add(LeftHead("NDËRTESA")); void N(string a, string v, string tip, bool? ok = null) { var l = Ui.T(a, 12.5, false); l.ToolTip = tip; var row = Line(Ui.T(v, 12.5, true, ok == false ? Ui.Red : null), Ui.T(ok is not { } y ? "" : y ? " ✓" : " ✗", 12.5, true, ok == true ? Ui.Green : Ui.Red)); _gallery.Children.Add(LeftRow(l, row)); }
         var ms = f.Modes; N("T1 · T2 · T3", ms.Count == 0 ? "–" : string.Join(" · ", ms.Take(3).Select(x => x.T.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))) + " s", "Periodat e lëkundjes nga MIDAS");
         var w = drifts.MaxBy(d => d.Ratio); N("Zhvendosja e katit", w is null ? "–" : (100 * w.Ratio).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " %", w is null ? "Zhvendosjet nuk u morën" : $"dr·ν/h te {w.Level}; kufiri {100 * w.Limit:0.0#} % (EC8 4.4.3.2)", w?.Ok);
-        double mx = ms.Sum(x => x.MassX), my = ms.Sum(x => x.MassY); N("Masa modale X, Y", mx + my < 1 ? "–" : $"{mx:0} · {my:0} %", "EC8 4.3.3.3.1(3): të paktën 90 % në çdo drejtim", mx + my < 1 ? null : Math.Min(mx, my) >= 89.95); _gallery.Children.Add(new Border { Height = 10 });
+        double mx = ms.Sum(x => x.MassX), my = ms.Sum(x => x.MassY); N("Masa modale X, Y", mx + my < 1 ? "–" : $"{mx:0} · {my:0} %", "EC8 4.3.3.3.1(3): të paktën 90 % në çdo drejtim", mx + my < 1 ? null : Math.Min(mx, my) >= 89.95);
+        if (f.Balance.Count > 0) N("Reaksionet", $"{Kn0(Held(f, true))} kN", HeldTip(f), f.Balance.All(b => b.Ok)); _gallery.Children.Add(new Border { Height = 10 });
+    }
+
+    /// <summary>Ngarkesa vertikale (pesha, shtresat, përdorimi, bora): e dërguara nga programi ose ajo që mbajnë mbështetjet te MIDAS.</summary>
+    static double Held(MidasForces f, bool midas) => f.Balance.Sum(b => midas ? b.Got[2] : -b.Load[2]);
+    static string HeldTip(MidasForces f)
+    {
+        static string V(double[] v, int s) => string.Join(" / ", v.Select(x => Math.Round(s * x, 1) is var y && y == 0 ? "0" : y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
+        return "Shuma e reaksioneve te MIDAS ndaj ngarkesës që dërgoi programi, X / Y / Z në kN\n" + string.Join("\n", f.Balance.Select(b => $"{(b.Ok ? "✓" : "✗")} {b.Case}: MIDAS {V(b.Got, 1)} · programi {V(b.Load, -1)}"));
     }
 
     // ================================================================= sipër dhe nën pamjen
@@ -241,7 +250,9 @@ public sealed partial class PlanWindow
         if (f is not null)
         {
             int nc = _s.Live.Of(Cat.Column).Count(e => f.Members.ContainsKey(e.Id)), nb = _s.Live.Of(Cat.Beam).Count(e => f.Members.ContainsKey(e.Id)); if (_pullOk != true) c.Children.Add(Wrap($"Marrë më {f.When:dd.MM.yyyy HH:mm}, nga modeli i dërguar më {f.Sent:dd.MM.yyyy HH:mm}.", null, 12));
-            c.Children.Add(Ui.Row("Kanë forca", Ui.T($"{nc} kolona · {nb} trarë", 12.5, true), null, 92)); foreach (var t in f.Notes) c.Children.Add(Marked("!", Ui.Orange, Wrap(t, null, 12)));
+            c.Children.Add(Ui.Row("Kanë forca", Ui.T($"{nc} kolona · {nb} trarë", 12.5, true), null, 92));
+            if (f.Balance.Count > 0) { bool ok = f.Balance.All(b => b.Ok); var w = Line(Ui.T($"{Kn0(Held(f, true))} kN nga {Kn0(Held(f, false))} kN", 12.5, true, ok ? null : Ui.Red), Ui.T(ok ? " ✓" : " ✗", 12.5, true, ok ? Ui.Green : Ui.Red)); c.Children.Add(Ui.Row("Reaksionet", new Border { Child = Id(w, "rezReaksionet"), Background = Brushes.Transparent, ToolTip = HeldTip(f) }, null, 92)); }
+            foreach (var t in f.Notes) c.Children.Add(Marked("!", Ui.Orange, Wrap(t, null, 12)));
         }
         else if (!_pulling && _pullOk is null) c.Children.Add(Wrap(m is null ? "Projekti nuk është dërguar ende te MIDAS. Dërgoje te hapi 5, dhe pas analizës forcat kthehen këtu te të njëjtat elemente." : $"Modeli u dërgua më {m.When:dd.MM.yyyy HH:mm}{(m.File.Length > 0 ? $" ({Path.GetFileName(m.File.Replace('\\', '/'))})" : "")}. {(!m.CanPull ? "Ishte një version i vjetër i programit: dërgoje përsëri te hapi 5, që forcat të gjejnë elementet e tyre." : m.Analysed ? "Analiza u krye: merri forcat." : "Bëje analizën te MIDAS (F5), pastaj merri forcat.")}", null, 12.5));
         if (NewerSent) c.Children.Add(Marked("!", Ui.Orange, Wrap($"Modeli u dërgua përsëri më {m!.When:dd.MM.yyyy HH:mm}: merri forcat e reja.", null, 12)));
@@ -263,7 +274,7 @@ public sealed partial class PlanWindow
         RebarCard();
     }
 
-    int PullPercent() { double done = 0; foreach (var s in MidasForces.Steps) if (_pulled.TryGetValue(s, out var p) && p.Total > 0) done += (s == MidasForces.Forces ? 70.0 : 10.0) * p.Done / p.Total; return (int)Math.Clamp(done, 0, 100); }
+    int PullPercent() { double done = 0; foreach (var s in MidasForces.Steps) if (_pulled.TryGetValue(s, out var p) && p.Total > 0) done += (s == MidasForces.Forces ? 70.0 : 7.5) * p.Done / p.Total; return (int)Math.Clamp(done, 0, 100); }
 
     // ================================================================= djathtas, një element
 

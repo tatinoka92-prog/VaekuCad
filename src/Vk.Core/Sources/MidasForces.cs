@@ -20,6 +20,13 @@ public sealed class MemberForces
 /// <summary>Një formë lëkundjeje: perioda (s) dhe masa modale (%) sipas X dhe Y.</summary>
 public sealed record MidasMode(int No, double T, double MassX, double MassY);
 
+/// <summary>Ekuilibri i një rasti: ngarkesa që dërgoi programi dhe reaksionet që dha MIDAS (kN: X, Y, Z). Me shenja të kundërta, shuma del zero.</summary>
+public sealed record MidasBalance(string Case, double[] Load, double[] Got)
+{
+    /// <summary>Kufiri: 0.5 % e ngarkesës, por jo nën 1 kN.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Ok => Load.Length == 3 && Got.Length == 3 && Enumerable.Range(0, 3).All(i => Math.Abs(Load[i] + Got[i]) <= Math.Max(1, 0.005 * Math.Sqrt(Load.Sum(v => v * v))));
+}
+
 /// <summary>
 /// Rezultatet e analizës (midas_forcat.json te dosja e projektit, edhe brenda .vaeku). Merren për çdo rast ngarkese veç dhe kombinohen këtu:
 /// spektri i reagimit nuk ka shenjë, prandaj N, My dhe Mz të tërmetit duhen provuar me të gjitha shenjat, jo me ato që jep një kombinim i gatshëm.
@@ -38,6 +45,8 @@ public sealed class MidasForces
     public List<ComboRow> Combos { get; set; } = new();
     public Dictionary<string, MemberForces> Members { get; set; } = new();
     public List<MidasMode> Modes { get; set; } = new();
+    /// <summary>Kontrolli i analizës: për çdo rast statik reaksionet e MIDAS-it duhet të mbajnë saktësisht ngarkesën e dërguar. Bosh = nuk u mor.</summary>
+    public List<MidasBalance> Balance { get; set; } = new();
     public double Q { get; set; } = 1;
     public double GammaI { get; set; } = 1;
     public List<string> Notes { get; set; } = new();
@@ -86,8 +95,8 @@ public sealed class MidasForces
 
     // ================================================================= marrja
 
-    public const string Look = "Modeli te MIDAS", Forces = "Forcat e kolonave dhe trarëve", Moves = "Zhvendosjet", Modal = "Periodat dhe masat";
-    public static readonly string[] Steps = { Look, Forces, Moves, Modal };
+    public const string Look = "Modeli te MIDAS", Forces = "Forcat e kolonave dhe trarëve", Moves = "Zhvendosjet", Modal = "Periodat dhe masat", Hold = "Reaksionet dhe ngarkesat";
+    public static readonly string[] Steps = { Look, Forces, Moves, Modal, Hold };
     const int Chunk = 200;
 
     /// <summary>
@@ -114,10 +123,10 @@ public sealed class MidasForces
         }
         if (bars.Count == 0) throw new InvalidOperationException("Modeli i dërguar nuk ka kolona ose trarë.");
 
-        // si i quan MIDAS rastet te tabelat: pyetet me një element, pa emra
+        // si i quan MIDAS rastet te tabelat: pyetet me një element, pa emra. Rasti statik kërkohet si "G1(ST)", por kthehet "G1"
         var labels = res.Cases.Select((c, i) => $"{c}({(res.Types[i] == "RS" ? "RS" : "ST")})").ToArray(); var probe = await Table(http, "BEAMFORCE", new[] { bars.Keys.Min() }, null, true, ct, quiet: true);
         foreach (var row in probe) { string l = row.Text("LOAD"); int i = l.LastIndexOf('('); if (i > 0 && res.Cases.IndexOf(l[..i].Trim()) is >= 0 and var k && l.IndexOf(':', i) < 0) labels[k] = l; }
-        var no = labels.Select((l, i) => (l, i)).ToDictionary(x => Flat(x.l), x => x.i);
+        var no = new Dictionary<string, int>(); for (int i = 0; i < labels.Length; i++) { no.TryAdd(Flat(labels[i]), i); no.TryAdd(Flat(res.Cases[i]), i); }
 
         var ids = bars.Keys.OrderBy(i => i).ToList(); int done = 0; progress?.Report(new(Forces, 0, ids.Count)); var got = new int[res.Cases.Count];
         foreach (var part in ids.Chunk(Chunk))
@@ -133,7 +142,7 @@ public sealed class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); return res;
+        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); await Reactions(http, res, map, labels, no, progress, ct); return res;
     }
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
@@ -182,6 +191,27 @@ public sealed class MidasForces
             if (res.Modes.Count == 0) throw new InvalidOperationException("tabela nuk u kuptua"); if (mx.Count == 0) res.Notes.Add("Masat modale nuk u lexuan: shihi te MIDAS (Results → Vibration Mode Shapes)."); progress?.Report(new(Modal, 1, 1));
         }
         catch (Exception ex) when (Soft(ex, ct)) { res.Notes.Add("Periodat nuk u morën: " + ex.GetBaseException().Message); progress?.Report(new(Modal, 0, 1, "nuk u morën")); }
+    }
+
+    /// <summary>Shuma e reaksioneve te mbështetjet për çdo rast statik. Kur nuk e mban ngarkesën, modeli i analizuar nuk është ai i programit.</summary>
+    static async Task Reactions(HttpClient http, MidasForces res, MidasMap map, string[] labels, Dictionary<string, int> no, IProgress<MidasProgress>? progress, CancellationToken ct)
+    {
+        var stat = Enumerable.Range(0, res.Cases.Count).Where(i => res.Types[i] != "RS" && map.Sums.ContainsKey(res.Cases[i])).ToList(); if (stat.Count == 0 || map.Base.Count == 0) return; int done = 0; progress?.Report(new(Hold, 0, map.Base.Count));
+        try
+        {
+            var sum = stat.ToDictionary(i => i, _ => new double[3]); int got = 0;
+            foreach (var part in map.Base.Chunk(Chunk))
+            {
+                // rreshti i shumës që shton MIDAS në fund të tabelës nuk ka numër nyjeje
+                var keys = part.ToHashSet(); foreach (var row in await Table(http, "REACTIONG", part, stat.Select(i => labels[i]).ToList(), false, ct))
+                    if (no.TryGetValue(Flat(row.Text("LOAD")), out int c) && sum.TryGetValue(c, out var s) && keys.Contains((int)row.Num("NODE"))) { got++; s[0] += row.Num("FX"); s[1] += row.Num("FY"); s[2] += row.Num("FZ"); }
+                done += part.Length; progress?.Report(new(Hold, done, map.Base.Count));
+            }
+            if (got < map.Base.Count * stat.Count) throw new InvalidOperationException("tabela nuk është e plotë");
+            foreach (int i in stat) res.Balance.Add(new(res.Cases[i], map.Sums[res.Cases[i]], sum[i].Select(v => Math.Round(v, 2)).ToArray())); var bad = res.Balance.Where(b => !b.Ok).ToList();
+            if (bad.Count > 0) res.Notes.Add($"Reaksionet nuk e mbajnë ngarkesën te {(bad.Count == 1 ? "rasti" : "rastet")} {string.Join(", ", bad.Select(b => b.Case))}: modeli te MIDAS është ndryshuar pas dërgimit. Dërgoje përsëri te hapi 5.");
+        }
+        catch (Exception ex) when (Soft(ex, ct)) { res.Balance.Clear(); res.Notes.Add("Reaksionet nuk u morën: " + ex.GetBaseException().Message); progress?.Report(new(Hold, 0, map.Base.Count, "nuk u morën")); }
     }
 
     static bool Soft(Exception ex, CancellationToken ct) => ex is InvalidOperationException and not MidasSource.RefusedException or JsonException or HttpRequestException || ex is TaskCanceledException && !ct.IsCancellationRequested;

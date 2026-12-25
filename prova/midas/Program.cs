@@ -12,6 +12,9 @@ using Vk.Ui;
 //   tabelat <modeli> <dosja>           tabelat që do të dërgoheshin, pa MIDAS
 //   dergo   <modeli> <dosja>           dërgon te dokumenti bosh, e ruan te <dosja>\<modeli>.mgbx dhe nis analizën
 //   merr    <dosja>                    forcat e modelit të dërguar → midas_forcat.json
+//   tabele  <modeli> <dosja> <TABELA>  dërgon përsëri një tabelë të vetme, vetëm kur te MIDAS është hapur modeli i kësaj prove
+//   analizo <dosja>                    përsërit analizën, vetëm kur te MIDAS është hapur modeli i kësaj prove
+//   permbledh <dosja>                  shumat e reaksioneve dhe të forcave për çdo rast, për krahasim me llogaritjen e pavarur
 //   lexo    <dosja> <TABELA,…>         tabelat e modelit siç i kthen MIDAS (GET db/…)
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
 Console.OutputEncoding = Encoding.UTF8;
@@ -35,8 +38,21 @@ try
         case "merr":
         {
             var map = MidasMap.Load(args[1]) ?? throw new InvalidOperationException("Dosja nuk ka midas_elementet.json."); var f = await MidasForces.PullAsync(Key(), url, map, progress); f.Save(args[1]);
-            Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {f.Members.Count} elemente, rastet {string.Join(" ", f.Cases)}"); foreach (var x in f.Modes.Take(12)) Console.WriteLine($"  forma {x.No}: T={x.T:0.0000} s, masa X {x.MassX:0.00} %, Y {x.MassY:0.00} %"); foreach (var n in f.Notes) Console.WriteLine("  shënim: " + n); return 0;
+            Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {f.Members.Count} elemente, rastet {string.Join(" ", f.Cases)}"); foreach (var x in f.Modes) Console.WriteLine($"  forma {x.No}: T={x.T:0.0000} s, masa X {x.MassX:0.00} %, Y {x.MassY:0.00} %"); foreach (var n in f.Notes) Console.WriteLine("  shënim: " + n); return 0;
         }
+        case "tabele":
+        {
+            var (_, _, _, tables) = Build(args[1], args[2]); var map = MidasMap.Load(args[2]) ?? throw new InvalidOperationException("Dosja nuk ka midas_elementet.json."); var o = await MidasSend.LookAsync(Key(), url);
+            if (o.State != MidasSource.LinkState.Ok || o.Nodes != map.Nodes || o.Elements != map.Elements) throw new InvalidOperationException($"Te MIDAS nuk është hapur modeli i provës ({map.Nodes} nyje, {map.Elements} elemente). {o.Text}");
+            foreach (var t in tables.Where(t => t.Path.EndsWith("/" + args[3], StringComparison.OrdinalIgnoreCase))) { var (code, body) = await Call(HttpMethod.Put, t.Path.TrimStart('/'), t.Json); Console.WriteLine($"{t.Path}: {code}, {Cut(body, 300)}"); } return 0;
+        }
+        case "analizo":
+        {
+            var map = MidasMap.Load(args[1]) ?? throw new InvalidOperationException("Dosja nuk ka midas_elementet.json."); var o = await MidasSend.LookAsync(Key(), url);
+            if (o.State != MidasSource.LinkState.Ok || o.Nodes != map.Nodes || o.Elements != map.Elements) throw new InvalidOperationException($"Te MIDAS nuk është hapur modeli i provës ({map.Nodes} nyje, {map.Elements} elemente). {o.Text}");
+            var (code, body) = await Call(HttpMethod.Post, "doc/ANAL", "{\"Assign\":{}}"); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] analiza: {code}, {Cut(body, 300)}"); return 0;
+        }
+        case "permbledh": Sums(args[1]); return 0;
         case "lexo":
             foreach (var t in args[2].Split(',')) { var (code, body) = await Call(HttpMethod.Get, "db/" + t, null); await File.WriteAllTextAsync(Path.Combine(args[1], $"db_{t}.json"), body); Console.WriteLine($"{t}: {code}, {body.Length} shkronja, {Cut(body)}"); }
             return 0;
@@ -57,6 +73,19 @@ static string Cut(string s, int n = 160) => s.Length <= n ? s : s[..n] + "…";
 async Task<(int, string)> Call(HttpMethod how, string path, string? json)
 {
     using var http = MidasSource.Client(Key(), url, TimeSpan.FromMinutes(10), null); using var q = new HttpRequestMessage(how, path); if (json is not null) q.Content = new StringContent(json, Encoding.UTF8, "application/json"); using var r = await http.SendAsync(q); return ((int)r.StatusCode, await r.Content.ReadAsStringAsync());
+}
+
+// Për çdo rast: reaksionet ndaj ngarkesës (kN) dhe norma e çdo force √Σf² te kolonat dhe trarët. Dy llogaritje që japin të njëjtat norma japin të njëjtat forca.
+void Sums(string dir)
+{
+    var f = MidasForces.Load(dir) ?? throw new InvalidOperationException("Dosja nuk ka midas_forcat.json: bëj më parë \"merr\"."); static string N(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).PadLeft(10);
+    Console.WriteLine("rasti | reaksioni X, Y, Z | ngarkesa e programit X, Y, Z"); foreach (var b in f.Balance) Console.WriteLine($"{b.Case,-4}|{string.Concat(b.Got.Select(N))} |{string.Concat(b.Load.Select(N))} {(b.Ok ? "po" : "JO")}");
+    Console.WriteLine("rasti | √Σ: N, Vy, Vz, T, My, Mz | zhvendosja më e madhe dx, dy e kolonave (mm)");
+    for (int i = 0; i < f.Cases.Count; i++)
+    {
+        var s = new double[6]; foreach (var m in f.Members.Values) for (int k = 0; k < m.F[i].Length; k++) s[k % 6] += m.F[i][k] * m.F[i][k]; var mv = f.Members.Values.Where(m => m.D is not null).Select(m => m.D![i]).ToList();
+        Console.WriteLine($"{f.Cases[i],-4}|{string.Concat(s.Select(v => N(Math.Sqrt(v))))} |{N(mv.Select(x => Math.Abs(x[3])).DefaultIfEmpty().Max())}{N(mv.Select(x => Math.Abs(x[4])).DefaultIfEmpty().Max())}");
+    }
 }
 
 (VkProject, Urim, StructModel, List<MidasTable>) Build(string name, string dir)

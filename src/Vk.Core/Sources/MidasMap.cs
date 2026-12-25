@@ -33,6 +33,10 @@ public sealed class MidasMap
     public Dictionary<string, string> Cases { get; set; } = new();
     /// <summary>Faktorët e çdo kombinimi: kombinimi → rasti → faktori.</summary>
     public Dictionary<string, Dictionary<string, double>> Factors { get; set; } = new();
+    /// <summary>Shuma e ngarkesës së çdo rasti statik siç u dërgua (kN: X, Y, Z; poshtë = negative), me peshën vetjake te G1.</summary>
+    public Dictionary<string, double[]> Sums { get; set; } = new();
+    /// <summary>Nyjet e mbështetura: shuma e reaksioneve të tyre krahasohet me <see cref="Sums"/>.</summary>
+    public List<int> Base { get; set; } = new();
     /// <summary>Forma e çdo elementi kur u dërgua (<see cref="ShapeOf"/>): prej saj dihet çfarë ndryshoi pas analizës.</summary>
     public Dictionary<string, string> Shapes { get; set; } = new();
     /// <summary>Ngarkesat, sizmika dhe betoni me të cilat u bë analiza (<see cref="BasisOf"/>).</summary>
@@ -61,7 +65,8 @@ public sealed class MidasMap
         foreach (var g in m.Plates.GroupBy(b => b.Elem)) res.Plates[g.Key] = g.Select(b => b.Id).ToList();
         foreach (var c in m.Combos) { res.Combos[c.Name] = c.Kind; if (c.Kind != "MBESHTJELLESE") res.Factors[c.Name] = c.Parts.GroupBy(x => x.Case).ToDictionary(x => x.Key, x => x.Sum(y => y.F)); }
         foreach (var c in m.Cases) res.Cases[c.Name] = c.Type; if (m.Spectrum.Count > 0) res.Cases["EX"] = res.Cases["EY"] = "RS";
-        foreach (var e in p.Elements) res.Shapes[e.Id] = ShapeOf(e); return res;
+        var at0 = m.NodeLoads.ToLookup(x => x.Key.Case, x => x.Value); foreach (var c in m.Cases) res.Sums[c.Name] = new[] { at0[c.Name].Sum(v => v.X), at0[c.Name].Sum(v => v.Y), -(c.Name == "G1" ? m.ModelWeight : m.Total(c.Name)) }.Select(v => Math.Round(v, 2)).ToArray();
+        res.Base = m.Fixed.Concat(m.Springs.Keys).Distinct().Order().ToList(); foreach (var e in p.Elements) res.Shapes[e.Id] = ShapeOf(e); return res;
     }
 
     /// <summary>Çdo gjë e një elementi që ndikon te analiza: vendi, përmasat, forma dhe betoni i tij.</summary>

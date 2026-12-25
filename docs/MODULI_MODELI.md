@@ -117,8 +117,8 @@ Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjell
 
 **Kujdes, para përdorimit në projekt:**
 
-- Dërgimi është provuar vetëm me një server prove që imiton API-në e MIDAS-it. Prova e parë me MIDAS Gen NX të vërtetë u ndal te emri i një materiali
-  (MIDAS pranon deri 16 shkronja); emrat tani shkurtohen vetë. Një dërgim i plotë me MIDAS-in e vërtetë nuk është bërë ende.
+- Me MIDAS Gen NX të vërtetë është provuar vetëm një kornizë e vogël dykatëshe (tabela më poshtë); modelet e tjera vetëm me një server prove që imiton
+  API-në e tij. MIDAS pranon deri 16 shkronja te emri i materialit: emrat shkurtohen vetë.
 - `prova/midas` është mjeti i asaj prove: `MidasProva dergo kornize <dosja>` dërgon një ndërtesë të njohur te dokumenti bosh, e analizon dhe
   `MidasProva merr <dosja>` merr forcat, që krahasohen me llogaritjen e pavarur.
 - ag, bora, era, γI, q, koeficientët ψ dhe susta e dheut janë vlera nisjeje: kontrollohen me aneksin kombëtar, sistemin e strukturës dhe raportin gjeologjik.
@@ -446,3 +446,24 @@ Ende jo: gropa në 3D dhe IFC; kur radieri ndryshon, gropa nuk ndjek vetë (buto
 Claude: `edit_plan` me `dig {id, points, by_base, space, depth, water, soil, sides}` dhe `delete_dig {id}`; `list_elements kind: plan` jep çdo anë me kontrollet.
 
 Kodi: `Rules/DigModel.cs`, `Rules/DigDesign.cs`, `Rules/DigWall.cs`, `Drawing/DigSheet.cs`, `Edit/Plan/PlanEditorDig.cs`, `Vk.Ui/PlanPanelsDig.cs`.
+
+### Prova me MIDAS Gen NX të vërtetë (25.12.2026)
+
+Modeli `kornize` i mjetit `prova/midas`: dy kate, 6 × 5 m, kolona 40x40, trarë 30x50, soletë 20 cm; 290 nyje, 336 elemente, 8 raste, 30 kombinime.
+U dërgua te një dokument bosh, u ruajt dhe u analizua nga programi; forcat u kthyen te 16 elementet. Dërgimi me analizë zgjati 33 s.
+
+| Çfarë | MIDAS | Programi / llogaritësi i pavarur |
+|---|---|---|
+| Pesha vetjake G1 | 518.40 kN | 518.40 kN |
+| G2 / Q / bora | 180.00 / 120.00 / 24.00 kN | 180.00 / 120.00 / 24.00 kN |
+| Era X / Y | 16.25 / 19.26 kN | 16.25 / 19.26 kN |
+| T1 / T2 / T3 | 0.3463 / 0.3355 / 0.2199 s | 0.346 / 0.335 / 0.219 s |
+| N, My, Mz (norma e të gjitha shufrave, G dhe Q) | | ndryshim deri 0.3 % |
+| My nga tërmeti EX, Mz nga EY | | ndryshim 0.2 % dhe 0.0 % |
+| Prerja Vz e trarëve | | ndryshim 1.6–2.8 % nga G dhe Q, deri 7 % nga përdredhja e rastit |
+
+Llogaritësi i pavarur është një program tjetër me elemente të fundme që lexon të njëjtat tabela; arsyeja e mundshme e ndryshimit te Vz janë pllakat,
+që te ai llogariten si të holla (nuk është vërtetuar). Forcat shumë të vogla (deri 5 kN: N nga përdredhja e rastit, Vy anësore nga EX) ndryshojnë deri 23 %. Prova gjeti dy gabime, të ndrequra: tabela e kateve `STOR` kërkon të gjitha fushat, dhe rasti `G1(ST)` kthehet si `G1`.
+
+Pas çdo marrjeje të forcave programi krahason vetë reaksionet e MIDAS-it me ngarkesën që dërgoi (hapi 6, "Reaksionet"). Muret, radieri, pilotat dhe
+modelet e mëdha nuk janë provuar ende te MIDAS-i i vërtetë, vetëm te ai i simuluar.

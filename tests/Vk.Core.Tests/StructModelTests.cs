@@ -140,6 +140,8 @@ public class StructModelTests
                 var names = t[table].Select(x => (string)x.Value![field]!).ToList(); Assert.All(names, n => { Assert.InRange(n.Length, 1, MidasExport.MaxName); Assert.All(n, c => Assert.True(char.IsAscii(c), n)); }); Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             }
         }
+        // katet pranohen vetëm me të gjitha fushat e MIDAS-it, edhe ato që mbeten zero
+        var tier = Read(MidasExport.Tables(StructModel.Of(Room(), Rules()), Rules()))["STOR"].First().Value!.AsObject(); foreach (var k in new[] { "WIND_FLOOR_WIDTH_X", "WIND_ECCENT_Y", "SEIS_ACC_ECCENT_X", "SEIS_INHERENT_ECCENT_Y", "SEIS_TORSIONAL_AMP_FACTOR_X" }) Assert.True(tier.ContainsKey(k), k);
         var used = new HashSet<string>(); Assert.Equal("KULLA B TARRACA", MidasExport.Name("KULLA B · TARRACA B", used)); Assert.Equal("KULLA B TARRAC~2", MidasExport.Name("KULLA B · TARRACA", used)); Assert.Equal("K e zbrazet 120x", MidasExport.Name("K e zbrazët 120x120/25", used));
     }
 

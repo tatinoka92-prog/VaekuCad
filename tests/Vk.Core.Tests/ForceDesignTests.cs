@@ -41,8 +41,10 @@ public class ForceDesignTests
 
     sealed class Midas : HttpMessageHandler
     {
-        public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true; public int Extra; public readonly List<string> Asked = new();
+        public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; public double Lost; public int Extra; public readonly List<string> Asked = new();
         readonly Dictionary<int, StructModel.Bar> _bar; public Midas(VkProject p, StructModel m) { P = p; M = m; _bar = m.Bars.ToDictionary(b => b.Id); }
+        /// <summary>MIDAS Gen NX: rasti statik kërkohet si "G1(ST)" dhe kthehet "G1"; spektri mbetet "EX(RS)".</summary>
+        static string Shown(string l) => l.EndsWith("(ST)") ? l[..^4] : l;
         static string F(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
@@ -62,14 +64,23 @@ public class ForceDesignTests
                         double[] f; var q = M.At(node);
                         if (e.Cat == Cat.Beam) { double l = (e.P2 - e.P1).XY.Len / 1000, x = (q - e.P1).XY.Len / 1000; f = new[] { 0, 0, Truth.V(c, x, l), 0, Sign * Truth.M(c, x, l), 0 }; }
                         else { double s = q.Z / 3000; f = new[] { Truth.N(c), c == "EY" ? 40 : 0, c == "EX" ? 50 : 0, 0, c == "EX" ? 150 - 40 * s : 0, c == "EY" ? 120 - 40 * s : 0 }; }
-                        rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), full, part + node + "]" }.Concat(f.Select(F)).Select(x => (JsonNode)x!).ToArray()));
+                        rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), part + node + "]" }.Concat(f.Select(F)).Select(x => (JsonNode)x!).ToArray()));
                     }
                 }
             }
             else if (type == "DISPLACEMENTG")
             {
                 head = new[] { "Index", "Node", "Load", "DX", "DY", "DZ", "RX", "RY", "RZ" }; if (!Moves) return Say("{\"error\":{\"message\":\"no table\"}}", HttpStatusCode.BadRequest);
-                foreach (var id in keys) foreach (var full in loads) { double z = M.At(id).Z / 3000, x = full.StartsWith("EX") ? 0.004 * z : 0, y = full.StartsWith("EY") ? 0.003 * z : 0; rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), full, F(x), F(y), "0", "0", "0", "0" }.Select(v => (JsonNode)v!).ToArray())); }
+                foreach (var id in keys) foreach (var full in loads) { double z = M.At(id).Z / 3000, x = full.StartsWith("EX") ? 0.004 * z : 0, y = full.StartsWith("EY") ? 0.003 * z : 0; rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), F(x), F(y), "0", "0", "0", "0" }.Select(v => (JsonNode)v!).ToArray())); }
+            }
+            else if (type == "REACTIONG")
+            {
+                head = new[] { "Index", "Node", "Load", "FX", "FY", "FZ", "MX", "MY", "MZ" }; if (!Holds) return Say("{\"error\":{\"message\":\"no table\"}}", HttpStatusCode.BadRequest); double n = M.Fixed.Count + M.Springs.Count;
+                foreach (var full in loads) foreach (var id in keys)
+                {
+                    string c = full[..full.IndexOf('(')]; var l = M.NodeLoads.Where(x => x.Key.Case == c).Select(x => x.Value).ToList(); double z = c == "G1" ? M.ModelWeight - Lost : M.Total(c);
+                    rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), F(-l.Sum(v => v.X) / n), F(-l.Sum(v => v.Y) / n), F(z / n), "0", "0", "0" }.Select(v => (JsonNode)v!).ToArray()));
+                }
             }
             else
             {
@@ -120,6 +131,19 @@ public class ForceDesignTests
         Assert.Contains("version të vjetër", await No(_ => { }, m => m.At.Clear()));
         // pa zhvendosjet dhe periodat forcat përdoren, dhe shkruhet çfarë mungon
         fake.Moves = fake.Modal = false; var r = await Pull(map, fake); Assert.Equal(2, r.Notes.Count); Assert.All(r.Members.Values, m => Assert.Null(m.D)); Assert.Empty(r.Modes); p.Results = r; Assert.Empty(ForceDesign.Drifts(p, Rules()));
+    }
+
+    [Fact]
+    public async Task Reactions_must_hold_what_the_program_sent()
+    {
+        var wind = Rules(); wind.WindVb = 25; var (_, map, fake) = Sent(wind); Assert.Equal(4, map.Base.Count); Assert.Equal(-fake.M.ModelWeight, map.Sums["G1"][2], 1); Assert.True(map.Sums["WX"][0] > 1 && Math.Abs(map.Sums["WX"][2]) < 0.01);
+        var f = await Pull(map, fake); Assert.Empty(f.Notes); Assert.Equal(map.Cases.Count(c => c.Value != "RS"), f.Balance.Count); Assert.All(f.Balance, b => Assert.True(b.Ok, b.Case)); Assert.DoesNotContain(f.Balance, b => b.Case is "EX" or "EY");
+        // dikush fshiu një soletë te MIDAS: pesha që mbajnë mbështetjet është më e vogël
+        fake.Lost = 0.02 * fake.M.ModelWeight; f = await Pull(map, fake); Assert.Equal("G1", Assert.Single(f.Balance, b => !b.Ok).Case); Assert.Contains("rasti G1", Assert.Single(f.Notes));
+        // pa tabelën e reaksioneve forcat merren njësoj; dërgimet e vjetra, pa shumat, nuk e kërkojnë
+        fake.Holds = false; f = await Pull(map, fake); Assert.Empty(f.Balance); Assert.Contains("Reaksionet nuk u morën", Assert.Single(f.Notes)); map.Sums.Clear(); f = await Pull(map, fake); Assert.Empty(f.Notes); Assert.Empty(f.Balance);
+        // ajo që dha MIDAS i vërtetë për modelin e provës (dy kate, 6 × 5 m)
+        Assert.True(new MidasBalance("G1", new[] { 0, 0, -518.40 }, new[] { 0, 0, 518.40 }).Ok); Assert.False(new MidasBalance("WX", new[] { 16.25, 0, 0 }, new[] { 16.25, 0, 0 }).Ok);
     }
 
     [Fact]
