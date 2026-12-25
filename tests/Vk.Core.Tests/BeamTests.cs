@@ -159,6 +159,17 @@ public class BeamTests
         Assert.All(ch.Where(c => c.Cat == Cat.Column), c => Assert.True(c.Status == Status.Ok, $"{c.Where} {c.Level}: {c.Need}"));
     }
 
+    /// <summary>Trau i lartë me hekur anësor Ø12: hapi kritik nga shufrat kryesore, jo 8·12 = 96 mm me hapin 100 mm "në rregull".</summary>
+    [Fact]
+    public void Side_bars_do_not_set_the_critical_stirrup_spacing()
+    {
+        var p = Demo.Beams(); foreach (var b in p.Of(Cat.Beam)) b.H = Math.Max(b.H, 700); Pipeline.Detail(p, R, new List<string>());
+        var side = p.Of(Cat.Beam).SelectMany(b => b.Rebar).Where(x => x.Part == BeamPart.Side).ToList(); Assert.NotEmpty(side); Assert.Contains(side, x => x.Dia <= 12);
+        static double Mm(string t) => double.Parse(new string(t.Where(char.IsDigit).ToArray()));
+        var crit = Checker.Run(p, R).Where(c => c.Cat == Cat.Beam).SelectMany(c => c.Lines).Where(l => l.Name.StartsWith("Hapi i stafave në zonën kritike")).ToList(); Assert.NotEmpty(crit);
+        Assert.All(crit, l => { Assert.True(l.Ok); Assert.True(Mm(l.Value) <= Mm(l.Limit), $"{l.Value} {l.Limit}"); Assert.True(Mm(l.Limit) > 96, l.Limit); });
+    }
+
     [Fact]
     public void ManualUnderReinforcedBeamFails()
     {

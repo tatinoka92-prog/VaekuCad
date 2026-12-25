@@ -1142,7 +1142,7 @@ public static class Checker
             return ec;
         }
         int dst = (int)stirr.Max(x => x.Dia);
-        double dbl = lng.Min(x => x.Dia);
+        double dbl = MainDia(lng);
         var xsS = stirr.SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => Math.Round(Centroid(x.Curve, x.Offset(k)).Sub(a).Dot(u))))
                        .Distinct().OrderBy(v => v).ToList();
         double lcr = r.Class == Ductility.DCH ? 1.5 * e.H : e.H;
@@ -1170,6 +1170,12 @@ public static class Checker
         }
         return ec;
     }
+
+    /// <summary>
+    /// dbL për hapin kritik të stafave (EC8 5.4.3.1.2(6)): shufra më e hollë kryesore, sipër ose poshtë, e njëjta që merr edhe projektimi
+    /// (BeamDetailer). Hekuri anësor në mes të lartësisë nuk është shufër e shtypur dhe nuk e përcakton hapin.
+    /// </summary>
+    static double MainDia(IEnumerable<RebarSet> lng) { var l = lng.ToList(); var m = l.Where(x => x.Part != BeamPart.Side).ToList(); return (m.Count > 0 ? m : l).Min(x => x.Dia); }
 
     /// <summary>
     /// Kontrolli i një hapësire të linjës së trarit: As sipër/poshtë te I, M, J (faqja + min(0.1·ln; 50 cm)) kundrejt MIDAS-it,
@@ -1357,7 +1363,7 @@ public static class Checker
             return ec;
         }
         int dst = (int)spSt.Max(x => x.Dia);
-        double dbl = lng.Min(x => x.Dia);
+        double dbl = MainDia(lng);
         var xsS = spSt.Where(x => x.Part != BeamPart.Hanger)
                       .SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => Math.Round(ln.SOf(Centroid(x.Curve, x.Offset(k))))))
                       .Distinct().OrderBy(v => v).ToList();
