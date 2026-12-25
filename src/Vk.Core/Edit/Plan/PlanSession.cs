@@ -17,6 +17,8 @@ public sealed class PlanSession
     readonly Stack<State> _undo = new(), _redo = new();
     ManualFile _manual;
     string _saved = "";
+    /// <summary>Emrat e kateve (çelësi → emri) me të cilët është shkruar hekuri me dorë, dhe ata të ndryshimeve të ruajtura.</summary>
+    Dictionary<string, string> _manNames = new(), _savedNames = new();
     (string Key, DateTime At)? _merge;
 
     public VkProject Source { get; }
@@ -39,18 +41,19 @@ public sealed class PlanSession
     public PlanSession(VkProject source, PlanFile file, PlanNotes? notes, Urim rules, ManualFile? manual = null)
     {
         Source = source; File = file.Clone(); Notes = notes?.Clone() ?? new PlanNotes(); Rules = rules; _manual = manual ?? source.Manual;
+        _manNames = PlanLevels.Names(Source, File);
         Rebuild();
         Saved();
     }
 
     string Stamp() => JsonSerializer.Serialize(File, VkJson.Options) + JsonSerializer.Serialize(Notes, VkJson.Options);
-    public void Saved() => _saved = Stamp();
+    public void Saved() { _saved = Stamp(); _savedNames = PlanLevels.Names(Source, File); }
 
     /// <summary>Kthen ndryshime të paruajtura (rikuperimi): mbeten të paruajtura dhe zbrapsen me një hap.</summary>
     public void Restore(PlanFile file, PlanNotes notes) { Push(); _redo.Clear(); _merge = null; File = file.Clone(); Notes = notes.Clone(); Rebuild(); }
 
     /// <summary>Rregulla ose hekur me dorë të ri nga dritaret e tjera: plani rillogaritet, ndryshimet dhe zbrapsja mbeten.</summary>
-    public void Use(Urim rules, ManualFile manual) { Rules = rules; _manual = manual; Rebuild(); }
+    public void Use(Urim rules, ManualFile manual) { Rules = rules; _manual = manual; _manNames = _savedNames; Rebuild(); }
 
     void Rebuild()
     {
@@ -71,17 +74,35 @@ public sealed class PlanSession
     /// </summary>
     public ManualFile ManualFor(PlanFile file)
     {
+        var names = PlanLevels.Names(Source, file);
         var ids = file.Ops.Where(o => o.Kind == PlanKinds.Section).SelectMany(o => o.Ids).ToHashSet();
-        if (ids.Count == 0 || !_manual.Columns.Any(c => c.Section.Length > 0)) return _manual;
-        var m = _manual.Clone();
+        if (ids.Count == 0 || !_manual.Columns.Any(c => c.Section.Length > 0)) return Renamed(_manual, _manNames, names);
+        var src = Source.Levels.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First().Name);
+        var m = Renamed(_manual, _manNames, src).Clone();
         foreach (var s in Columns.Stacks(Source, Rules.For(Source.Info)))
         {
             string grid = s.Where;
             foreach (var st in s.Storeys.Where(t => ids.Contains(t.Col.Id)))
                 foreach (var sp in m.Columns.Where(c => c.Section.Length > 0 && m.For(Columns.BaseMark(st.Col.Mark), grid, st.BaseName) == c)) sp.Section = "";
         }
+        return Renamed(m, src, names);
+    }
+
+    /// <summary>Hekuri me dorë me emrat e rinj të kateve ("KATI 1" i futur para riemërtimit vlen për të njëjtin kat).</summary>
+    static ManualFile Renamed(ManualFile m, Dictionary<string, string> from, Dictionary<string, string> to)
+    {
+        var map = PlanLevels.Renames(from, to);
+        if (map.Count == 0 || !m.Columns.Any(c => map.ContainsKey(c.Level.Trim()))) return m;
+        m = m.Clone();
+        foreach (var c in m.Columns) if (map.TryGetValue(c.Level.Trim(), out var n)) c.Level = n;
         return m;
     }
+
+    /// <summary>Shënimet e planit (etiketat e lëvizura) ndjekin katin kur ai merr emër tjetër.</summary>
+    void NotesFollow(Dictionary<string, string> before) => Notes.RenameLevels(PlanLevels.Renames(before, PlanLevels.Names(Source, File)));
+
+    /// <summary>Tabela e kateve e modelit të tanishëm.</summary>
+    public LevelTable Levels() => LevelTable.Of(this);
 
     // ------------------------------------------------------------------------------------------------ ndryshimet
 
@@ -122,7 +143,12 @@ public sealed class PlanSession
             var o = File.Ops[^1]; o.Dx += ops[0].Dx; o.Dy += ops[0].Dy; o.Text = ops[0].Text;
             if (o.V.Len < 0.01) File.Ops.RemoveAt(File.Ops.Count - 1);
         }
-        else File.Ops.AddRange(ops.Select(o => o.Copy()));
+        else
+        {
+            var names = ops.Any(o => o.Kind == PlanKinds.Levels) ? PlanLevels.Names(Source, File) : null;
+            File.Ops.AddRange(ops.Select(o => o.Copy()));
+            if (names is not null) NotesFollow(names);
+        }
         Set(p);
         _merge = merge is null ? null : (merge, Clock());
         return res;
@@ -153,13 +179,24 @@ public sealed class PlanSession
     {
         if (index < 0 || index >= File.Ops.Count) return 0;
         Push(); _redo.Clear(); _merge = null;
+        var names = PlanLevels.Names(Source, File);
         var gone = new HashSet<string>(File.Ops[index].New ?? new());
+        // kati i ri që hiqet merr me vete elementet e tij ("C12@k3", "C12@k3p") dhe ndryshimet mbi to
+        var levels = (File.Ops[index].Levels ?? new()).Where(l => l.New).Select(l => l.Key).ToHashSet();
+        bool Gone(string id) => gone.Contains(id) || levels.Count > 0 && id.Split('@').Skip(1).Any(t => levels.Contains(t) || t.EndsWith('p') && levels.Contains(t[..^1]));
         File.Ops.RemoveAt(index); int n = 1;
         for (int i = index; i < File.Ops.Count; i++)
         {
             var o = File.Ops[i];
-            if (gone.Count == 0 || !o.Ids.Any(gone.Contains)) continue;
-            var keep = Enumerable.Range(0, o.Ids.Count).Where(k => !gone.Contains(o.Ids[k])).ToList();
+            if (o.Levels is { } le && levels.Count > 0)
+            {
+                foreach (var l in le.Where(l => l.New && l.Like is { } k && levels.Contains(k))) l.Like = null;
+                le.RemoveAll(l => levels.Contains(l.Key));
+                if (le.Count == 0) { File.Ops.RemoveAt(i--); n++; }
+                continue;
+            }
+            if (gone.Count == 0 && levels.Count == 0 || !o.Ids.Any(Gone)) continue;
+            var keep = Enumerable.Range(0, o.Ids.Count).Where(k => !Gone(o.Ids[k])).ToList();
             if (o.New is { } nw && o.Kind == PlanKinds.Copy)
             {
                 foreach (var k in Enumerable.Range(0, Math.Min(nw.Count, o.Ids.Count)).Except(keep)) gone.Add(nw[k]);
@@ -168,6 +205,7 @@ public sealed class PlanSession
             o.Ids = keep.Select(k => o.Ids[k]).ToList();
             if (o.Ids.Count == 0) { File.Ops.RemoveAt(i--); n++; }
         }
+        NotesFollow(names);
         Rebuild();
         return n;
     }
@@ -212,7 +250,10 @@ public sealed class PlanSession
     Func<Element, string> NameOf(VkProject p) { Floors(); return e => Name(e); }
 
     /// <summary>Niveli i zakonshëm i një plani: i pari i grupit TIP.</summary>
-    public PlanSheet.Floor? FloorOf(Level l) => Floors().FirstOrDefault(f => f.Levels.Contains(l));
+    public PlanSheet.Floor? FloorOf(Level l) => Floors().FirstOrDefault(f => f.Levels.Contains(l)) ?? (Live.Levels.Contains(l) ? Blank(l) : null);
+
+    /// <summary>Kati pa asnjë element (sapo u shtua): vetëm akset, që të vizatohet mbi të.</summary>
+    PlanSheet.Floor Blank(Level l) { var f = new PlanSheet.Floor { Z = l.Elev, Lowest = Live.Levels.All(x => x.Elev >= l.Elev) }; f.Levels.Add(l); return f; }
 
     // ------------------------------------------------------------------------------------------------ armimi dhe kontrolli
 

@@ -34,7 +34,7 @@ public static class PlanScript
         if (LevelOf(s.Live, level) is not { } lv) return (false, NoLevel(s.Live, level));
         var pl = PlanLevel.Of(s.Live, lv); var sb = new StringBuilder();
         sb.AppendLine($"{lv.Name} ({Num.F(lv.Elev / 1000, "0.00")} m), {pl.Els.Count} elemente. Koordinatat në cm; id | emri | përmasat | vendi.");
-        sb.AppendLine("Katet: " + string.Join(", ", s.Live.Levels.OrderBy(l => l.Elev).Select(l => l.Name)));
+        sb.AppendLine("Katet: " + Storeys(s.Levels()));
         foreach (var g in pl.Els.GroupBy(e => e.Cat).OrderBy(g => g.Key))
             foreach (var e in g.OrderBy(e => s.Name(e.E), NaturalComparer.Instance))
             {
@@ -44,6 +44,46 @@ public static class PlanScript
                 sb.AppendLine($"  {e.Id} | {s.Name(e.E)} | {size} | {place}{(e.Below ? " | mbaron këtu" : "")}");
             }
         return (true, sb.ToString().TrimEnd());
+    }
+
+    /// <summary>"PERDHE 0.00 h=300, KATI 1 +3.00 h=300, TARRACA +6.00": kuota dhe lartësia e çdo kati.</summary>
+    public static string Storeys(LevelTable t) => string.Join(", ", t.Rows.Select(r => $"{r.Name} {Num.Level(r.Elev)}{(t.Height(r) is { } h ? $" h={Cm(h)}" : "")}{(r.Tower.Length > 0 ? $" [{r.Tower}]" : "")}"));
+
+    /// <summary>Hapat e kateve: numri, kat i ri, fshirja, lartësia, kuota dhe emri. Null = u ndryshua tabela; ndryshe arsyeja.</summary>
+    static string? Levels(LevelTable t, string what, JsonObject a, Func<string, double> n)
+    {
+        LevelRow? Row(string key)
+        {
+            string s = (McpProtocol.Str(a, key) ?? "").Trim(); if (s.Length == 0) return null;
+            return t.Rows.FirstOrDefault(r => r.Name.Equals(s, StringComparison.OrdinalIgnoreCase)) ?? t.Rows.FirstOrDefault(r => r.Name.Contains(s, StringComparison.OrdinalIgnoreCase));
+        }
+        double? h = n("h") > 0 ? n("h") : null; string? name = McpProtocol.Str(a, "name"); string list = "katet: " + string.Join(", ", t.Rows.Select(r => r.Name));
+        switch (what)
+        {
+            case "levels":
+                if (a["above"] is null && a["below"] is null) return "mungon above ose below (numri i kateve mbi dhe nën përdhesë)";
+                string? word = t.Pattern();
+                t.SetCount(McpProtocol.Int(a, "above", t.Above), McpProtocol.Int(a, "below", t.Below), h);
+                if (McpProtocol.Bool(a, "names", word is not null)) t.AutoName(under: word ?? "KATI");
+                return null;
+            case "level_add":
+            {
+                bool under = a["below"] is not null; if ((under ? Row("below") : Row("above")) is not { } r) return $"mungon above ose below (emri i një kati); {list}";
+                int c = Math.Clamp(McpProtocol.Int(a, "count", 1), 1, 100); bool empty = McpProtocol.Bool(a, "empty", false);
+                for (int i = 0; i < c; i++) r = under ? t.AddBelow(r, h, c == 1 ? name : null, empty) : t.AddAbove(r, h, c == 1 ? name : null, empty);
+                return null;
+            }
+            case "level_delete": return Row("name") is { } d ? t.Remove(d, McpProtocol.Bool(a, "close", true)) : $"kati '{name}' nuk u gjet; {list}";
+            case "level_set":
+            {
+                if (Row("name") is not { } r) return $"kati '{name}' nuk u gjet; {list}";
+                if (h is { } hh) { if (t.Next(r) is null) return $"{r.Name} është kati i fundit: nuk ka lartësi, ndryshoji kuotën (elev)"; t.SetHeight(r, hh); }
+                if (a["elev"] is not null) t.SetElev(r, n("elev"));
+                if (McpProtocol.Str(a, "rename") is { Length: > 0 } nn) r.Name = nn.Trim();
+                return null;
+            }
+            default: t.AutoName(McpProtocol.Str(a, "word") ?? "KATI", McpProtocol.Str(a, "ground") ?? "PERDHE", McpProtocol.Str(a, "under") ?? "KATI", McpProtocol.Bool(a, "keep_roof", true)); return null;
+        }
     }
 
     /// <summary>Ndryshimet e ruajtura, me numrin për undo.</summary>
@@ -139,7 +179,14 @@ public static class PlanScript
                     if (N("h") > 0) ed.SlabH = N("h");
                     ok = ed.Add(PlanTool.Slab, pts); break;
                 }
-                default: return Stop($"'{what}' nuk njihet (move, copy, stretch, rotate, size, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening)");
+                case "levels" or "level_add" or "level_delete" or "level_set" or "level_names":
+                {
+                    var t = s.Levels(); if (Levels(t, what, a, N) is { } why) return Stop(why);
+                    if (t.Error is { } err) return Stop(err);
+                    ok = ed.SetLevels(t); if (ok) lv = ed.Level;
+                    break;
+                }
+                default: return Stop($"'{what}' nuk njihet (move, copy, stretch, rotate, size, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, levels, level_add, level_delete, level_set, level_names)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

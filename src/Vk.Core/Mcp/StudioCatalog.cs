@@ -99,7 +99,11 @@ public static class StudioCatalog
             "{\"do\":\"stretch\",\"ids\":[…],\"end\":1|2,\"dx\":…,\"dy\":…}, {\"do\":\"rotate\",\"ids\":[…],\"angle\":15}, " +
             "{\"do\":\"size\",\"ids\":[…],\"b\":40,\"h\":60} (walls and slabs: b = thickness), {\"do\":\"slab\",\"ids\":[…],\"type\":\"solid|joists|cross|flat\",\"h\":30}, " +
             "{\"do\":\"delete\",\"ids\":[…]}, {\"do\":\"add_column\",\"x\":…,\"y\":…,\"b\":40,\"h\":40}, {\"do\":\"add_beam\"|\"add_wall\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…,\"b\":30,\"h\":50}, " +
-            "{\"do\":\"add_slab\",\"points\":[[x,y],…],\"h\":20}, {\"do\":\"opening\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…}. All lengths in cm, ids and coordinates from " +
+            "{\"do\":\"add_slab\",\"points\":[[x,y],…],\"h\":20}, {\"do\":\"opening\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…}. " +
+            "Storeys: {\"do\":\"levels\",\"above\":6,\"below\":2,\"h\":300} (how many storeys above and below the ground floor), " +
+            "{\"do\":\"level_add\",\"above\"|\"below\":\"KATI 2\",\"name\":\"…\",\"h\":320,\"count\":1} (same structure as that storey), {\"do\":\"level_delete\",\"name\":\"KATI 2\"}, " +
+            "{\"do\":\"level_set\",\"name\":\"KATI 1\",\"h\":350,\"elev\":…,\"rename\":\"MEZANIN\"}, {\"do\":\"level_names\"} (KATI -1, PERDHE, KATI 1 …). " +
+            "All lengths in cm, ids and coordinates from " +
             "list_elements kind=plan. Without steps: the list of changes made so far. undo = the number of a change in that list to remove. " +
             "Returns the consequences (what is lengthened, what no longer passes). apply=true saves, otherwise only a trial.",
             Obj(("level", "string", "Storey name (default: the first storey above the foundation)."), ("steps", "array", "The changes, in order."),

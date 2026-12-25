@@ -313,7 +313,7 @@ function Kerko([string]$q) { $e = (ById 'kerko').Current.BoundingRectangle; [Inp
 
 Step 'plani: hapja' {
   [void](Demo '^Plan i plotë'); Shot 'plani_ballina'
-  [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; Dump 'plani'; "$(PTxt '^PLANI I STRUKTURAVE') · $(PTxt '^K-SP-')"
+  [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; Dump 'plani'; "$(PTxt '^KATET ·') · $(PTxt '^K-SP-')"
 }
 Step 'plani: kërkimi C/2' { Kerko 'C/2'; $t = PTxt '^K\d+ C/2$'; "$t · $(PTxt '^kolonë ') · $(Harta)" }
 Step 'plani: 20 cm djathtas me tastierë' {
@@ -358,6 +358,14 @@ Step 'plani: shënimet, zvarritja e një etikete' {
 Step 'plani: fleta dhe 3D' {
   [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; Shot 'plani_fleta'; [void](Click '^3D$' 'Button' 5 (Pln)); Settle 90; NoBox; $t = Stat; $b = (ById 'gjendja').Current.BoundingRectangle; $w = (Pln).Current.BoundingRectangle; $x = [int]($w.X + $w.Width / 2); $y = [int]($w.Y + $w.Height / 2)
   [Inp]::Drag($x, $y, $x + 150, $y - 60); Start-Sleep 1; NoBox; Shot 'plani_3D'; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; $t
+}
+Step 'plani: Katet – kat i ri, lartësia dhe Ctrl+Z' {
+  function KK([string]$id, $w) { $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $a = PTxt '^KATET · '; if ($a -notmatch '^KATET · (\d+)') { throw $a }; $n0 = [int]$Matches[1]; $c0 = Ndryshime
+  KK 'katet' (Pln); $w = Win ' Katet$' 15; Settle 60; NoBox; KK 'katet_mbi_plus' $w; Settle 60; KK 'kati_lartesia_0' $w; Keys '^a'; Keys '340{ENTER}'; Settle 60; Shot 'plani_katet'
+  if (-not (ById 'katet_zbato' $w).Current.IsEnabled) { throw 'Zbato është e fikur' }; KK 'katet_zbato' $w; Settle 120; NoBox; $t = Stat; $b = PTxt '^KATET · '; Shot 'plani_katet_pas'
+  if ($b -notmatch '^KATET · (\d+)' -or [int]$Matches[1] -ne $n0 + 1) { throw "$a → $b · $t" }; if ((Ndryshime) -ne $c0 + 1) { throw "ndryshimet: $(Ndryshime), para $c0" }
+  Keys '^z'; Settle 120; NoBox; $z = PTxt '^KATET · '; if ($z -ne $a) { throw "pas Ctrl+Z: $z, para: $a" }; "$a → $b → $z · $t"
 }
 Step 'plani: ruajtja dhe kalimi te armimi i kolonës' {
   Keys '^s'; Settle 120; $t = Stat; NoBox; if ($t -notmatch '^U ruajt') { throw $t }

@@ -92,6 +92,19 @@ public sealed class PlanNotes
         foreach (var k in Items.Keys.Where(k => ClassOf(k) == cls).ToList()) Items.Remove(k);
     }
 
+    /// <summary>Kati mori emër tjetër: shënimet e tij ("kuota-mur|KATI 1|M2|v") ndjekin emrin e ri.</summary>
+    public void RenameLevels(IReadOnlyDictionary<string, string> names)
+    {
+        if (names.Count == 0) return;
+        Items = Items.GroupBy(kv => New(kv.Key)).ToDictionary(g => g.Key, g => g.First().Value);
+        string New(string key)
+        {
+            int i = key.IndexOf('|'); if (i < 0) return key;
+            string id = key[(i + 1)..]; int j = id.IndexOfAny(new[] { '|', '@' }); string lev = j < 0 ? id : id[..j];
+            return names.TryGetValue(lev, out var n) ? key[..(i + 1)] + n + (j < 0 ? "" : id[j..]) : key;
+        }
+    }
+
     public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()) };
 
     /// <summary>

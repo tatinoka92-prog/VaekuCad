@@ -67,6 +67,25 @@ public static class PlanLevels
 
     static P3 Z(P3 q, double z) => new(q.X, q.Y, z);
 
+    /// <summary>Emri i çdo kati (sipas çelësit) pas ndryshimeve të planit.</summary>
+    public static Dictionary<string, string> Names(VkProject source, PlanFile file)
+    {
+        var n = source.Levels.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First().Name);
+        foreach (var e in file.Ops.Where(o => o.Kind == PlanKinds.Levels).SelectMany(o => o.Levels ?? new()))
+            if (e.Gone) n.Remove(e.Key);
+            else if (e.New) n[e.Key] = e.Name ?? e.Key;
+            else if (e.Name is { } nm && n.ContainsKey(e.Key)) n[e.Key] = nm;
+        return n;
+    }
+
+    /// <summary>Emri i vjetër → emri i ri, vetëm për katet që quhen ndryshe.</summary>
+    public static Dictionary<string, string> Renames(Dictionary<string, string> from, Dictionary<string, string> to)
+    {
+        var m = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, a) in from) if (to.TryGetValue(k, out var b) && a != b) m.TryAdd(a.Trim(), b.Trim());
+        return m;
+    }
+
     internal static void Apply(VkProject p, IReadOnlyList<LevelEdit> edits, PlanResult res)
     {
         var old = p.Levels.OrderBy(l => l.Elev).ToList(); var by = old.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First());
@@ -116,11 +135,15 @@ public static class PlanLevels
             }
             // kati poshtë (i vjetër) ndalet te soleta e re
             if (lower.Was is { } lw && upper.L is not null)
-                foreach (var x in at.Where(x => x.Own is null && x.E.Role.Length == 0 && x.Lo == lw && x.Hi is not null && ch.Next(lw) == x.Hi)) stop.TryAdd(x.E, n);
-            // kolonat, muret, shkallët: ato që ngrihen mbi katin model; mbi katin e fundit nuk ka, merren ato poshtë tij
-            var up = upper.L is null ? (From: lower.L, To: n) : (From: n, To: upper.L);
+                foreach (var x in at.Where(x => (x.Own is null || x.E.Cat == Cat.Stair) && x.E.Role.Length == 0 && x.Lo == lw && x.Hi is not null && ch.Next(lw) == x.Hi)) stop.TryAdd(x.E, n);
+            // kolonat, muret, shkallët: ato që ngrihen mbi katin model; mbi katin e fundit nuk ka, merren ato poshtë tij. Kati i ri nën
+            // modelin e vet (nëntokë e re) përsërit katin që është nën model: muret e bazamentit, jo kolonat e përdhesës
+            // mbi katin e fundit të modelit çdo kat i ri sjell atë që e mban (kati poshtë tij), edhe kur janë disa njëri mbi tjetrin
+            bool over = !mine.Skip(i + 1).Any(x => x.Was is not null);
+            var up = over ? (From: lower.L, To: n) : (From: n, To: upper.L);
             if (up.From is null) continue;
-            var stand = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null && x.Lo == src && x.Hi is { } h && h != src && ch.Next(src) == h || x.E.Cat == Cat.Stair && x.Own == src && x.Hi is not null)).ToList();
+            bool under = newOf.TryGetValue(src, out var srcNow) && n.Elev < srcNow.Elev && ch.Prev(src) is not null;
+            var stand = under ? new() : at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null && x.Lo == src && x.Hi is { } h && h != src && ch.Next(src) == h || x.E.Cat == Cat.Stair && x.Own == src && x.Hi is not null)).ToList();
             Level? top = ch.Next(src), bot = src;
             if (stand.Count == 0 && ch.Prev(src) is { } pr)
             { top = src; bot = pr; stand = at.Where(x => Mine(x) && x.E.Role.Length == 0 && (x.Own is null || x.E.Cat == Cat.Stair) && x.Lo == pr && x.Hi == src).ToList(); }
@@ -129,7 +152,7 @@ public static class PlanLevels
             double M(double z) => PlanSheet.LevelOf(z, new[] { bot, top }) is { } l ? z + (l == bot ? t0 - z0 : t1 - z1) : t0 + (z - z0) * (t1 - t0) / (z1 - z0);
             foreach (var x in stand)
             {
-                var q = Take(x.E, n.Key + (upper.L is null ? "p" : "")); Lift(q, M);
+                var q = Take(x.E, n.Key + (over ? "p" : "")); Lift(q, M);
                 q.BaseLevel = up.From.Name; q.TopLevel = up.To.Name; Fits(q, x.E, res);
             }
         }
@@ -145,8 +168,9 @@ public static class PlanLevels
             if (x.Own is { } o && e.Cat != Cat.Stair && !(e.Outline.Count > 0 && PlanSheet.KindOf(e) == SlabKind.Ramp)) { double d = x.C.Shift(o); Lift(e, z => z + d); }
             else if (stop.TryGetValue(e, out var st))
             {
-                var hi = x.Hi!; double d = st.Elev - hi.Elev;
-                Lift(e, z => x.C.Of(z) == hi ? z + d : x.C.Map(z));
+                // ndalet te soleta e re; pushimi dhe krahët e shkallës në mes të katit ndahen në të njëjtin raport
+                Level lo = x.Lo!, hi = x.Hi!; double b0 = lo.Elev + x.C.Shift(lo), k = (st.Elev - b0) / (hi.Elev - lo.Elev);
+                Lift(e, z => x.C.Of(z) is { } l ? l == hi ? z + st.Elev - hi.Elev : x.C.Map(z) : b0 + (z - lo.Elev) * k);
             }
             else Lift(e, x.C.Map);
             if (rename.TryGetValue(e.BaseLevel, out var bn)) e.BaseLevel = bn;
@@ -199,7 +223,13 @@ public static class PlanLevels
                 double z0 = e.Outline.Select(q => q.Z).Append(e.P1.Z).Append(e.P2.Z).Min(); var lo = c.Old.LastOrDefault(l => l.Elev <= z0 + 60);
                 return (e, c, lo, lo, lo is null ? null : c.Next(lo));
             }
-            default: return (e, c, PlanSheet.Owner(e, c.Old), null, null);
+            default:
+            {
+                if (PlanSheet.Owner(e, c.Old) is { } own) return (e, c, own, null, null);
+                // soleta në mes të katit (pushimi i shkallës): shkon me katin ku qëndron, si shkalla
+                double z = e.Outline.Select(q => q.Z).Append(e.P1.Z).Max(); var lo = Under(e) || PlanSheet.KindOf(e) == SlabKind.Ramp ? null : c.Old.LastOrDefault(l => l.Elev <= z);
+                return lo is not null && c.Next(lo) is { } hi ? (e, c, null, lo, hi) : (e, c, null, null, null);
+            }
         }
     }
 

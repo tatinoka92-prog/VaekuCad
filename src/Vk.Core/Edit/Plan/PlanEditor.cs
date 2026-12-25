@@ -87,10 +87,23 @@ public sealed partial class PlanEditor
     public void Refresh(bool force = false)
     {
         if (!force && _version == S.Version) return;
-        _version = S.Version;
+        _version = S.Version; Level = Same(S.Live.Levels, Level);
         Lv = PlanLevel.Of(S.Live, Level); _snap = new PlanSnap(S.Live, Lv); Floor = S.FloorOf(Level);
         Sel.RemoveAll(id => Lv.Get(id) is null);
         if (SelHole is { } h && Lv.HoleAt(h.At)?.El.Id != h.Slab) SelHole = null;
+    }
+
+    /// <summary>I njëjti kat pas një ndryshimi të kateve (çelësi i tij); kur u fshi, ai më afër në lartësi.</summary>
+    public static Level Same(IReadOnlyList<Level> levels, Level l) =>
+        levels.Contains(l) ? l : levels.FirstOrDefault(x => x.Id == l.Id) ?? levels.OrderBy(x => Math.Abs(x.Elev - l.Elev)).FirstOrDefault() ?? l;
+
+    /// <summary>Zbaton tabelën e kateve si një veprim i vetëm (një Ctrl+Z).</summary>
+    public bool SetLevels(LevelTable t)
+    {
+        Cancel(); Tool = PlanTool.Select;
+        if (t.ToOp() is not { } op) { Message = "Katet nuk kanë ndryshuar"; return false; }
+        op.Level = Level.Name;
+        return Do(new[] { op });
     }
 
     public IEnumerable<PlanEl> Selected => Sel.Select(id => Lv.Get(id)).OfType<PlanEl>();

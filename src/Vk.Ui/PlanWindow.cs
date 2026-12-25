@@ -51,7 +51,8 @@ public sealed partial class PlanWindow : Window
     string _seg = "Plani", _tab = "Gjeometria", _filter = "fail";
     bool _check, _closed, _own, _closeOk, _asking;
     PlanLayers _layers = PlanLayers.All;
-    Level _level = new();
+    /// <summary>Kati i hapur: ndjek redaktorin edhe kur katet ndryshojnë emër, kuotë ose fshihen.</summary>
+    Level _level => _ed?.Level ?? new();
     readonly DispatcherTimer _recheck = new() { Interval = TimeSpan.FromMilliseconds(600) }, _lightTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     // ---------------- puna në sfond
@@ -201,9 +202,8 @@ public sealed partial class PlanWindow : Window
         }
         var fl = _s.Floors();
         var start = fl.FirstOrDefault(f => !f.Lowest && f.Beams.Count > 0) ?? fl.LastOrDefault();
-        _level = start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault() ?? new Level();
         var old = _ed;
-        _ed = new PlanEditor(_s, _level);
+        _ed = new PlanEditor(_s, start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault() ?? new Level());
         if (old is not null) { _ed.Ortho = old.Ortho; _ed.SnapOn = old.SnapOn; _ed.Polar = old.Polar; _ed.TrackOn = old.TrackOn; _ed.StepOn = old.StepOn; _ed.Modes = old.Modes; }
         else _ed.Ortho = true;
         _ed.Changed += () => { Prompt(); LiveRight(); };
@@ -621,7 +621,9 @@ public sealed partial class PlanWindow : Window
         var g = new Grid { Background = Brushes.White };
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1.4, GridUnitType.Star), GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
         void Put(UIElement e, int r) { Grid.SetRow(e, r); g.Children.Add(e); }
-        Put(_leftHead, 0);
+        var lh = new DockPanel(); var kt = Ui.Flat("Katet…"); kt.Padding = new Thickness(10, 3, 10, 3); kt.Margin = new Thickness(0, 9, 8, 3); kt.ToolTip = "Numri i kateve, lartësitë dhe emrat; kat i ri, nëntokë, fshirja";
+        System.Windows.Automation.AutomationProperties.SetAutomationId(kt, "katet"); kt.Click += (_, _) => Guard("KATET", () => { if (LevelsWindow.Ask(this, _ed)) _cv.Focus(); });
+        DockPanel.SetDock(kt, Dock.Right); lh.Children.Add(kt); lh.Children.Add(_leftHead); Put(lh, 0);
         var sg = new Grid(); sg.Children.Add(_search); _searchHint.IsHitTestVisible = false; sg.Children.Add(_searchHint); Put(sg, 1);
         Put(new ScrollViewer { Content = _floors, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, 2);
         Put(_checkFoot, 3);
@@ -757,7 +759,7 @@ public sealed partial class PlanWindow : Window
 
     void OpenLevel(Level l, bool fit)
     {
-        _level = l; _ed.Open(l); Redraw(fit); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
+        _ed.Open(l); Redraw(fit); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
         ToolsRow(); FillLeft(); RefreshRight(); Prompt();
     }
 
@@ -794,10 +796,12 @@ public sealed partial class PlanWindow : Window
         else if (_check) FillCheck();
         else
         {
-            _leftHead.Text = $"PLANI I STRUKTURAVE · {fl.Count} {(fl.Count == 1 ? "plan" : "plane")}, {_s.Live.Levels.Count} nivele";
+            _leftHead.Text = $"KATET · {_s.Live.Levels.Count} · {fl.Count} {(fl.Count == 1 ? "plan" : "plane")}";
+            var blank = _s.Live.Levels.Where(l => fl.All(f => !f.Levels.Contains(l))).OrderByDescending(l => l.Elev).ToList();
+            void Blank(double above) { while (blank.Count > 0 && blank[0].Elev > above) { var l = blank[0]; blank.RemoveAt(0); bool sel = l == _level; _floors.Children.Add(RowOf(Row2(Ui.Line, l.Name, "", $"{Num.Level(l.Elev)} · bosh"), sel, () => { if (!sel) Guard("KATI", () => OpenLevel(l, true)); }, l.Name)); } }
             for (int i = fl.Count - 1; i >= 0; i--)
             {
-                var f = fl[i]; bool on = f.Levels.Contains(_level); int ch = _s.File.Ops.Count(o => f.Levels.Any(l => l.Name == o.Level));
+                var f = fl[i]; Blank(f.Levels[^1].Elev); bool on = f.Levels.Contains(_level); int ch = _s.File.Ops.Count(o => f.Levels.Any(l => l.Name == o.Level || l.Id == o.Level));
                 string name = f.Typical ? $"{f.Levels[0].Name} ÷ {f.Levels[^1].Name} (TIP)" : f.Levels[0].Name;
                 string lev = f.Typical ? $"{Num.Level(f.Levels[0].Elev)} ÷ {Num.Level(f.Levels[^1].Elev)}" : Num.Level(f.Levels[0].Elev);
                 var parts = new List<string> { lev };
@@ -805,6 +809,7 @@ public sealed partial class PlanWindow : Window
                 N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Count, "tra", "trarë"); N(f.Slabs.Count, "soletë", "soleta"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
                 _floors.Children.Add(RowOf(Row2(Ui.Of(FloorStatus(f)), name, $"K-SP-{i + 1:00}", string.Join(" · ", parts), ch > 0 ? $"{ch} ndryshime" : null), on, () => { if (!on) Guard("KATI", () => OpenLevel(f.Levels[0], true)); }, name));
             }
+            Blank(double.MinValue);
         }
         FillChanges();
     }
