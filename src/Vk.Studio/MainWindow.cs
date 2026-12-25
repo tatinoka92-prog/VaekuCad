@@ -142,7 +142,7 @@ sealed partial class MainWindow : Window
         var head = new DockPanel { Margin = new Thickness(28, 20, 24, 16) };
         _all.Padding = new Thickness(16, 7, 16, 7);
         _all.VerticalAlignment = VerticalAlignment.Top;
-        _all.Click += (_, _) => OutMenu(_all, SheetKinds.All.Where(k => Session.Project is { } p && k.Has(p)).ToArray());
+        _all.Click += (_, _) => OutMenu(_all, SheetKinds.All.Where(k => Session.Project is { } p && k.In(p, Session.SheetOpt)).ToArray());
         DockPanel.SetDock(_all, Dock.Right);
         head.Children.Add(_all);
         _info.Padding = new Thickness(14, 7, 14, 7);

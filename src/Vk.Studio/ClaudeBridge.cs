@@ -270,11 +270,11 @@ static class ClaudeBridge
     static IReadOnlyList<SheetKind>? Kinds(JsonObject a, out string? comp)
     {
         var s = McpProtocol.Str(a, "kind"); comp = null;
-        if (s is null || s == "*" || s.Equals("all", StringComparison.OrdinalIgnoreCase)) return SheetKinds.All.Where(k => k.Has(Session.Project!)).ToList();
+        if (s is null || s == "*" || s.Equals("all", StringComparison.OrdinalIgnoreCase)) return SheetKinds.All.Where(k => k.In(Session.Project!, Session.SheetOpt)).ToList();
         if (s.ToLowerInvariant() is "cutting" or "prerja" or "k-pr") return new[] { SheetKinds.Cutting };
         if (StudioCatalog.Component(s) is not { } c) return null;
         comp = c;
-        return c == Components.Plan ? new[] { SheetKinds.Plans, SheetKinds.SettingOut } : ComponentKinds.Get(c).Sheets;
+        return c == Components.Plan ? new[] { SheetKinds.Plans, SheetKinds.SettingOut, SheetKinds.Digs } : ComponentKinds.Get(c).Sheets;
     }
 
     /// <summary>Kafazi, muret dhe bazamenti ndajnë fletët K-M: pa marka merren vetëm ato të skedës.</summary>

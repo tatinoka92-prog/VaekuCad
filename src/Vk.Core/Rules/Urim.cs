@@ -194,6 +194,25 @@ public sealed class Urim
     public int BeamRowSpans { get; set; } = 2;
     /// <summary>Modeli analitik: aksi i traut ose murit deri kaq larg nyjes së kolonës çohet te nyja; mbi këtë bëhet lidhje e ngurtë (mm).</summary>
     public double AnalyticMerge { get; set; } = 50;
+
+    // ---- gërmimi dhe mbrojtja e gropës ----
+    /// <summary>Vendi i punës mes radierit dhe mbrojtjes; betoni i varfër nën radier (mm).</summary>
+    public double DigSpace { get; set; } = 1200;
+    public double DigLean { get; set; } = 100;
+    /// <summary>Tepërgërmimi (% e thellësisë, deri 50 cm; EC7 9.3.2.2).</summary>
+    public double DigOver { get; set; } = 10;
+    /// <summary>Fërkimi mur–dhe si pjesë e φ′ (EC7 9.5.1).</summary>
+    public double DigDelta { get; set; } = 0.67;
+    /// <summary>Ngarkesa e një kati të fqinjit (kN/m²).</summary>
+    public double DigFloorLoad { get; set; } = 12;
+    /// <summary>Zhvendosja e lejuar pranë fqinjit (mm).</summary>
+    public double DigMoveNear { get; set; } = 20;
+    /// <summary>Gabimi i vertikalitetit të shpimit (% e gjatësisë).</summary>
+    public double DigTol { get; set; } = 0.5;
+    /// <summary>Vrima e ankerit (mm).</summary>
+    public double DigAnchorHole { get; set; } = 150;
+    /// <summary>Berlinezi: profili betonohet nën gropë, dheu punon mbi gjithë vrimën.</summary>
+    public bool DigBerlinConcrete { get; set; } = true;
     /// <summary>Shtesat sipër mbi mbështetje: largësia nga aksi = faktori × hapësira aks–aks (praktikë 0.25–0.33).</summary>
     public double BeamExtraFactor { get; set; } = 0.30;
     /// <summary>Hapi i stafave në zonat e dendura pranë mbështetjeve (praktikë VAEKU / Objekti D: 10 cm), ≤ kufiri i EC8.</summary>

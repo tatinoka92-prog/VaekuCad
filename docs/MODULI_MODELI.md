@@ -20,7 +20,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 14 | Vijat: vijë, polilinjë, spline, katror, rreth; kthimi i tyre në kolonë, tra, mur, soletë | gati: **Vija**; format e kolonës te **+ Kolonë** |
 | 15 | Filtri i zgjedhjes sipas elementit, përmasave etj. | gati: **Filtri** ose Ctrl+A |
 | 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | gati: shtresa **Lidhjet analitike**, karta **Lidhja analitike** |
-| 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | – |
+| 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | gati: **Gërmim**, fletët K-GR |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
 
 ## 1. Katet
@@ -253,3 +253,51 @@ Ende jo: dërgimi i modelit te MIDAS; sot programi vetëm lexon prej tij.
 Claude: `list_elements` me `kind: plan` jep përmbledhjen e katit dhe çdo lidhje që nuk është direkte.
 
 Kodi: `Analysis/Analytic.cs`, `Edit/Plan/PlanEditorLinks.cs`, `Vk.Ui/PlanPanelsLinks.cs`.
+
+## 10. Gërmimi dhe mbrojtja e gropës
+
+Butoni **Gërmim** te Plani i strukturave. Gropa duket te nëntokat dhe te kati i tokës, nën planin; modeli i strukturës nuk ndryshon.
+
+- **Kontura**: rreth radierit (ose themeleve) me vendin e punës 120 cm, drejtkëndësh, ose polilinjë. Vija mund të jetë faqja e gropës ose kontura e themelit.
+- **Me maus**: kulmet, anët dhe mesi janë doreza; gjatësia shkruhet në cm. Klik te një anë e zgjedh vetëm atë, Shift ose Ctrl zgjedh disa.
+- **Çdo anë ka mbrojtjen e vet**, me fqinjin dhe rrugën e saj. Kutitë thonë pse mënyra shkon ose jo me vendin (uji, fqinji, thellësia).
+- **Programi i zgjedh përmasat** më të vogla që kalojnë çdo kontroll dhe i ndryshon me gropën. Një numër me dorë i mban siç janë; "Le t’i zgjedhë programi" i liron.
+
+| Mënyra | Kur |
+|---|---|
+| Shpat i lirë, me berma | ka vend, pa ujë |
+| Berlinez (profile HEB dhe dërrasa) | pa ujë, larg fqinjit |
+| **Pilota të kafshuara**: 1 pa armim, 1 me armim (ose 2 pa) | kudo, edhe me ujë dhe te fqinji |
+| Pilota tangjente, me hapësirë, në dy rreshta | pa ujë |
+| Diafragmë | gropë e thellë, ujë |
+| Palankola | ujë, dhe i butë, larg fqinjit |
+| Gozhdim toke | pa ujë, dhe që qëndron vetë |
+| Mikropilota | vend i ngushtë për makineri |
+| Jet grouting | dhe i butë, ujë |
+| Me parcela 1-3-2-4 | nën themelin e fqinjit, deri 4 m |
+
+Muri mbahet si konsol, me ankera, me puntela ose nga soletat (top-down).
+
+**Llogaritja** (EC7, mënyra 1, për çdo anë):
+
+- Kombinimi 1: veprimet × 1.35. Kombinimi 2: tan φ′ dhe c′ / 1.25, ngarkesat e ndryshueshme × 1.3.
+- Gërmohet 10 % më poshtë, deri 50 cm (9.3.2.2). Fërkimi mur–dhe 2/3 φ.
+- Ngulitja me ekuilibër kufi. Momenti, prerja dhe zhvendosja me faza gërmimi, dheu si susta mes shtytjes aktive dhe pasive.
+- Zhvendosja: deri 2 cm te fqinji më afër se dy thellësi; përndryshe H/200, nga 2.5 deri 5 cm.
+- Pilotat e kafshuara: hapi deri 0.85 e diametrit, dhe kafshimi mbetet edhe në fund me gabim shpimi 0.5 %.
+- Hekuri i pilotës: të paktën 6 shufra, 8 deri 20 cm mes tyre (EC2 9.8.5), spirale; 50 cm brenda traut të kokës.
+- Ankerat: kavo 0.6″, trupi deri 12 m, koka e lirë të paktën 5 m. Me ujë kontrollohet ngritja e fundit.
+
+**Fletët K-GR**: plani i gërmimit me tabelat (anët, dheu, vëllimet, renditja e shpimit) dhe një prerje për çdo lloj ane, me dheun, detajin në plan,
+diagramet, fazat, kontrollet dhe hekurin. Dalin te skeda **Fleta** kur gropa është e zgjedhur dhe te eksporti; në AutoCAD me `VKGERMIM`.
+Rregullat: **RL-10** dhe **RL-11**.
+
+**Kujdes, vlera për t’u konfirmuar nga projektuesi:** dheu i listës (γ, φ′, c′, Eoed) dhe lidhja e ankerave janë vlera të zakonshme për fazën e parë, jo
+raport gjeologjik; "Vlerat e raportit gjeologjik…" i zëvendëson. Tabelat e palankolave dhe të tubave, formula e sustës së dheut dhe kufiri 4 m i parcelave
+janë marrë nga praktika, jo nga teksti i një standardi. Qëndrueshmëria e përgjithshme (rrëshqitja e thellë) dhe tërmeti nuk llogariten.
+
+Ende jo: gropa në 3D dhe IFC; kur radieri ndryshon, gropa nuk ndjek vetë (butoni "Sipas radierit").
+
+Claude: `edit_plan` me `dig {id, points, by_base, space, depth, water, soil, sides}` dhe `delete_dig {id}`; `list_elements kind: plan` jep çdo anë me kontrollet.
+
+Kodi: `Rules/DigModel.cs`, `Rules/DigDesign.cs`, `Rules/DigWall.cs`, `Drawing/DigSheet.cs`, `Edit/Plan/PlanEditorDig.cs`, `Vk.Ui/PlanPanelsDig.cs`.

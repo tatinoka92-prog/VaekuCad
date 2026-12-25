@@ -4,7 +4,7 @@ using Vk.Core.Rules;
 
 namespace Vk.Core.Edit;
 
-public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Column, Beam, Wall, Slab, Hole, JoistAxis, JoistEdge, JoistLine, JoistStart, Opening, Measure, Area, Line, Stair }
+public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Column, Beam, Wall, Slab, Hole, JoistAxis, JoistEdge, JoistLine, JoistStart, Opening, Measure, Area, Line, Stair, Dig }
 
 /// <summary>
 /// Mausi dhe tastiera e planit të strukturave, pa ekran (dritarja vetëm i vizaton gjendjet e tij): zgjedhja, 9 pikat e kapjes,
@@ -184,17 +184,19 @@ public sealed partial class PlanEditor
     {
         Cancel();
         Tool = t; Message = "";
-        if (t is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Line or PlanTool.Stair) { Sel.Clear(); SelLines.Clear(); SelHole = null; }
+        if (t is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Line or PlanTool.Stair or PlanTool.Dig) { Sel.Clear(); SelLines.Clear(); SelHole = null; NoDig(); }
         Update();
     }
 
-    void Cancel() { Base = null; Points.Clear(); _bulge.Clear(); _arcOpen = false; CantAt = null; EdgeMode = ContourMode.Move; Typed = ""; _edgeKind = ""; _lineGrip = null; _stairGrip = null; StairDraft = null; GhostStairs.Clear(); _end = 0; Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLines.Clear(); GhostLine = null; LineNote = ""; GhostOpen = false; Preview = null; Hit = null; TrackLine = null; NewAt = null; GhostDims.Clear(); }
+    void Cancel() { Base = null; Points.Clear(); _bulge.Clear(); _arcOpen = false; CantAt = null; EdgeMode = ContourMode.Move; Typed = ""; _edgeKind = ""; _lineGrip = null; _stairGrip = null; _digGrip = null; StairDraft = null; GhostStairs.Clear(); _end = 0; Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLines.Clear(); GhostLine = null; LineNote = ""; GhostOpen = false; Preview = null; Hit = null; TrackLine = null; NewAt = null; GhostDims.Clear(); }
 
     void Pick(P2 q, double tol, bool add)
     {
         Message = "";
         if (PickLine(q, tol, add)) return;
         var at = Lv.At(q, tol);
+        if ((at.Count == 0 || at.All(e => e.Plate)) && Lv.HoleAt(q) is null && PickDig(q, tol * 2, add)) return;
+        if (!add || at.Count > 0) NoDig();
         // hapja e murit nën pikë; klikimi i dytë në të njëjtin vend merr vetë murin
         if (!add && Lv.OpeningAt(q) is { } op && (at.Count == 0 || at[0].Cat == Cat.Wall) && !(SelOpening is { } was && was.Wall == op.El.Id && (was.At - op.At).Len < 1))
         { Sel.Clear(); SelHole = null; SelOpening = (op.El.Id, op.At, op.Sill); return; }
@@ -220,14 +222,14 @@ public sealed partial class PlanEditor
     public void Window(P2 a, P2 b, bool add)
     {
         var w = Geo.BoundsOf(new[] { a, b });
-        if (!add) { Sel.Clear(); SelLines.Clear(); _at.Clear(); }
+        if (!add) { Sel.Clear(); SelLines.Clear(); _at.Clear(); } NoDig();
         foreach (var e in Lv.InWindow(w, b.X < a.X)) if (!Sel.Contains(e.Id)) Sel.Add(e.Id);
         WindowLines(w, b.X < a.X);
         SelHole = null; Message = Sel.Count > 0 ? $"{Sel.Count} elemente{(SelLines.Count > 0 ? $" dhe {LineCount(SelLines.Count)}" : "")} të zgjedhura" : SelLines.Count > 0 ? $"{LineCount(SelLines.Count)} të zgjedhura" : "";
         Changed?.Invoke();
     }
 
-    public void Select(IEnumerable<string> ids) { Sel.Clear(); SelLines.Clear(); _at.Clear(); Sel.AddRange(ids.Where(i => Lv.Get(i) is not null)); SelHole = null; Changed?.Invoke(); }
+    public void Select(IEnumerable<string> ids) { Sel.Clear(); SelLines.Clear(); NoDig(); _at.Clear(); Sel.AddRange(ids.Where(i => Lv.Get(i) is not null)); SelHole = null; Changed?.Invoke(); }
 
     /// <summary>Të gjitha si ky: e njëjta kategori, i njëjti seksion.</summary>
     public void SelectLike(PlanEl e) => Select(Lv.Els.Where(o => o.Cat == e.Cat && Math.Abs(o.E.B - e.E.B) < 1 && Math.Abs(o.E.H - e.E.H) < 1 && (!e.Plate || PlanSheet.KindOf(o.E) == PlanSheet.KindOf(e.E))).Select(o => o.Id));
@@ -265,6 +267,7 @@ public sealed partial class PlanEditor
     {
         if (SelOpening is { } so) return (so.At - q).Len <= tol ? (so.At, "lëviz", 4) : null;
         if (OneLine is { } ln) { var lg = ln.Grips().Where(x => (x.At - q).Len <= tol).OrderBy(x => (x.At - q).Len).ToList(); return lg.Count > 0 ? lg[0] : null; }
+        if (OneDig is { } dg) { var gg = GripsOf(dg).Where(x => (x.At - q).Len <= tol).OrderBy(x => (x.At - q).Len).ToList(); return gg.Count > 0 ? gg[0] : null; }
         if (Stair is { Spec: { } sp }) { var sg = StairGrips(sp).Where(x => (x.At - q).Len <= tol).OrderBy(x => (x.At - q).Len).ToList(); return sg.Count > 0 ? sg[0] : null; }
         if (One is not { } e) return null;
         var g = GripsOf(e).Where(x => (x.At - q).Len <= tol).OrderBy(x => (x.At - q).Len).ToList();
@@ -325,17 +328,19 @@ public sealed partial class PlanEditor
         if (JoistClick()) { Track(); Update(); return; }
         if (Tool is PlanTool.Measure or PlanTool.Area) { MeasureClick(tol); Track(); Update(); return; }
         if (Tool == PlanTool.Opening) { OpeningClick(); return; }
+        if (Tool == PlanTool.Dig) { DigClick(); Track(); Update(); return; }
         if (SlabClick(tol)) { Track(); Hover(); Update(); return; }
         switch (Tool)
         {
             case PlanTool.Select when Base is null:
                 if (!shift && GripAt(q, tol) is { } g) { StartGrip(g); break; }
-                Pick(q, tol * 0.4, shift);
+                Pick(q, tol * 0.4, shift || ctrl);      // Shift ose Ctrl: disa bashkë, si te fleta
                 break;
             case PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate:
                 if (Base is null)
                 {
-                    if (Sel.Count == 0 && SelLines.Count == 0 && SelHole is null && SelOpening is null) { Pick(q, tol * 0.4, false); if (Sel.Count == 1) Message = ""; break; }
+                    if (Sel.Count == 0 && SelLines.Count == 0 && SelHole is null && SelOpening is null && OneDig is null) { Pick(q, tol * 0.4, false); if (Sel.Count == 1) Message = ""; break; }
+                    if (OneDig is { } dn && GripAt(q, tol) is null) { StartDig(GripsOf(dn)[^1]); break; }
                     if (GripAt(q, tol) is { } g2) StartGrip(g2, Tool);
                     else if (Tool == PlanTool.Stretch) StartStretch(Cursor);
                     else Base = Cursor;
@@ -354,6 +359,7 @@ public sealed partial class PlanEditor
     void StartGrip((P2 At, string Kind, int Index) g, PlanTool tool = PlanTool.Select)
     {
         if (g.Kind.StartsWith('~')) { StartLineGrip(g, tool); return; }
+        if (g.Kind.StartsWith('^')) { StartDig(g); return; }
         if (g.Kind.StartsWith('§')) { if (tool is PlanTool.Select or PlanTool.Stretch) StartStairGrip(g); else Base = g.At; return; }
         _edgeKind = g.Kind is "kulmi" or "brinja" or "harku" && tool is PlanTool.Select or PlanTool.Stretch ? g.Kind : "";
         Base = g.At; EdgeMode = g.Kind == "harku" ? ContourMode.Arc : ContourMode.Move;
@@ -362,6 +368,8 @@ public sealed partial class PlanEditor
         Grip = g.Index;
         if (tool == PlanTool.Select) Tool = PlanTool.Move;
     }
+
+    void StartDig((P2 At, string Kind, int Index) g) { Base = g.At; _digGrip = (g.Kind, g.Index); Tool = g.Kind == "^lëviz" ? PlanTool.Move : PlanTool.Stretch; }
 
     void StartStretch(P2 q)
     {
@@ -374,6 +382,7 @@ public sealed partial class PlanEditor
     public void Start(PlanTool t)
     {
         SetTool(t);
+        if (OneDig is { } dg) { if (t == PlanTool.Move) StartDig(GripsOf(dg)[^1]); else if (t != PlanTool.Stretch) { Tool = PlanTool.Select; Message = "Gropa: lëvize (M) ose kap një pikë blu"; } Update(); return; }
         if (SelHole is { } h) { Base = h.At; Update(); return; }
         if (SelOpening is { } o) { if (t == PlanTool.Move) Base = o.At; else Tool = PlanTool.Select; Update(); return; }
         if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate && Selected.FirstOrDefault() is { } e) { Base = BasePoint(e); Update(); }
@@ -405,14 +414,15 @@ public sealed partial class PlanEditor
                 if (Tool == PlanTool.Slab && Points.Count > 2) { if (_arcOpen) CloseArc(Cursor); if (Points.Count > 2) Finish(); Update(); return true; }
                 if (Tool is PlanTool.Measure or PlanTool.Area) { if (!Busy) return false; MeasureEnd(); Update(); return true; }
                 if (Tool == PlanTool.Line) { if (Points.Count == 0) return false; LineEnd(); Track(); Update(); return true; }
+                if (Tool == PlanTool.Dig) { DigEnd(); Track(); Update(); return true; }
                 if (Busy && Tool != PlanTool.Slab) { Commit(Cursor); Track(); Update(); return true; }
                 return false;
             case "Escape":
                 if (Typed.Length > 0) Typed = "";
-                else if (Busy) { bool keep = Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Measure or PlanTool.Area or PlanTool.Line or PlanTool.Stair; Cancel(); if (!keep) Tool = PlanTool.Select; }
+                else if (Busy) { bool keep = Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Measure or PlanTool.Area or PlanTool.Line or PlanTool.Stair or PlanTool.Dig; Cancel(); if (!keep) Tool = PlanTool.Select; }
                 else if (Measured is not null) Measured = null;
                 else if (Tool != PlanTool.Select) Tool = PlanTool.Select;
-                else { Sel.Clear(); SelLines.Clear(); SelHole = null; }
+                else { Sel.Clear(); SelLines.Clear(); SelHole = null; NoDig(); }
                 Track(); Message = ""; Update(); return true;
             case "Delete": if (EdgeKind == "kulmi") EdgeOnce(ContourOps.Remove); else Delete(); return true;
         }
@@ -422,8 +432,9 @@ public sealed partial class PlanEditor
     /// <summary>Shigjetat: 1 cm (Shift 10 cm); shtypjet e njëpasnjëshme janë një ndryshim.</summary>
     public void Nudge(int x, int y, bool big)
     {
-        if (Busy || Sel.Count == 0 && SelLines.Count == 0 && SelOpening is null) return;
+        if (Busy || Sel.Count == 0 && SelLines.Count == 0 && SelOpening is null && OneDig is null) return;
         var v = new P2(x, y) * (big ? 100 : 10);
+        if (OneDig is not null) { EditDig(c => { c.P = c.P.Select(p => R(p + v)).ToList(); c.FromRaft = false; }, VText(v), "gropa-shigjetat"); return; }
         if (SelLines.Count > 0) { Shift(v, PlanTool.Move, "vija-shigjetat"); return; }
         Do(new[] { MoveOp(v) }, "shigjetat");
     }
@@ -438,6 +449,7 @@ public sealed partial class PlanEditor
             Typed = ""; Rotate(a); return;
         }
         if (StairGrip) { if (_stairGrip!.Value.Kind == "§pushimi" ? TypedR() is null : TypedDeg() is null) { Message = $"'{t}' nuk lexohet: shkruaj {(_stairGrip.Value.Kind == "§pushimi" ? "thellësinë në cm" : "këndin në gradë")}"; Update(); return; } Commit(Cursor); Typed = ""; Update(); return; }
+        if (DigEdge) { if (TypedR() is null) { Message = $"'{t}' nuk lexohet: shkruaj sa cm lëviz ana"; Update(); return; } Commit(Cursor); Typed = ""; Update(); return; }
         if (SlabEnter()) { Track(); Hover(); Update(); return; }
         if (LineArc) { if (TypedR() is null) { Message = $"'{t}' nuk lexohet: shkruaj rrezen në cm"; Update(); return; } Commit(Cursor); Typed = ""; Update(); return; }
         if (ContourArc) { if (TypedR() is null) { Message = $"'{t}' nuk lexohet: shkruaj rrezen në cm"; Update(); return; } Commit(Cursor); Typed = ""; Update(); return; }
@@ -449,6 +461,7 @@ public sealed partial class PlanEditor
         if (Tool is PlanTool.Measure or PlanTool.Area) { Points.Add(f + v); Cursor = f + v; Update(); return; }
         if (Tool == PlanTool.Slab) { Cursor = f + v; if (SlabForm == SlabForm.Rect && Points.Count > 0) Finish(); else AddPoint(f + v); Update(); return; }
         if (Tool == PlanTool.Line) { Cursor = f + v; LinePoint(f + v); Update(); return; }
+        if (Tool == PlanTool.Dig) { Cursor = f + v; DigPoint(f + v); Update(); return; }
         Commit(f + v); Update();
     }
 
@@ -703,6 +716,7 @@ public sealed partial class PlanEditor
         else
         {
             if (Base is not { } b) return;
+            if (DigGrip) { DigGripTo(q); return; }
             if (LineGrip) { LineGripTo(q); return; }
             if (StairGrip) { StairGripTo(q); return; }
             if (_edgeKind.Length > 0 && EdgeMode != ContourMode.Move)
@@ -753,6 +767,7 @@ public sealed partial class PlanEditor
         if (SelHole is { } h) { Do(new[] { new PlanOp { Kind = PlanKinds.HoleDelete, Ids = Ids(new[] { Lv.Get(h.Slab)! }), Base = h.At, Level = Level.Name, Text = $"− hapja në {S.Name(Lv.Get(h.Slab)!.E)}" } }); return; }
         if (SelOpening is not null) { DeleteOpening(); return; }
         if (SelLines.Count > 0) { DeleteLines(); return; }
+        if (OneDig is not null) { DeleteDig(); return; }
         if (Sel.Count == 0) return;
         Cancel(); Tool = PlanTool.Select;
         Do(new[] { new PlanOp { Kind = PlanKinds.Delete, Ids = Ids(Selected), Level = Level.Name, Text = $"− {NameOf(Selected)}" } });
@@ -880,8 +895,8 @@ public sealed partial class PlanEditor
         return true;
     }
 
-    public void Undo() { Cancel(); Tool = PlanTool.Select; if (S.Undo()) { LinesBack(); Last = null; Message = "U kthye mbrapsht"; Applied?.Invoke(); } }
-    public void Redo() { Cancel(); Tool = PlanTool.Select; if (S.Redo()) { LinesBack(); Last = null; Message = "U përsërit"; Applied?.Invoke(); } }
+    public void Undo() { Cancel(); Tool = PlanTool.Select; if (S.Undo()) { DigsRead(); LinesBack(); DigsChanged?.Invoke(); Last = null; Message = "U kthye mbrapsht"; Applied?.Invoke(); } }
+    public void Redo() { Cancel(); Tool = PlanTool.Select; if (S.Redo()) { DigsRead(); LinesBack(); DigsChanged?.Invoke(); Last = null; Message = "U përsërit"; Applied?.Invoke(); } }
     public int Remove(int index) { Cancel(); Tool = PlanTool.Select; int n = S.Remove(index); if (n > 0) { Refresh(); Last = null; Applied?.Invoke(); } return n; }
 
     // ================================================================= pamja e provës
@@ -891,7 +906,7 @@ public sealed partial class PlanEditor
     {
         Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLine = null; GhostOpen = false; Preview = null; GhostDims.Clear(); GhostLines.Clear(); GhostStairs.Clear(); StairDraft = null; GhostLinks.Clear();
         var q = Cursor;
-        if (Typed.Length > 0 && Tool != PlanTool.Rotate && !RadiusField && !StairGrip && From is { } f && PlanSnap.Typed(Typed, Cursor - f) is { } v)
+        if (Typed.Length > 0 && Tool != PlanTool.Rotate && !RadiusField && !StairGrip && !DigEdge && From is { } f && PlanSnap.Typed(Typed, Cursor - f) is { } v)
         {
             if (RectNow && Typed.Contains(';') && !Typed.StartsWith('@')) v = BoxBy(v, Cursor - f);
             q = f + v;
@@ -902,6 +917,8 @@ public sealed partial class PlanEditor
         else if (Tool == PlanTool.Opening) OpeningGhost();
         else if (Tool == PlanTool.Stair || StairGrip) StairGhost(q);
         else if (Tool == PlanTool.Line) { if (Points.Count > 0) LineShape(q); }
+        else if (DigGrip) DigGhost(q);
+        else if (Tool == PlanTool.Dig) { if (Points.Count > 0) { if (DigForm == DigForm.Rect) GhostPoly.AddRange(RectPts(Points[0], q)); else { GhostPoly.AddRange(Points); GhostPoly.Add(q); GhostOpen = GhostPoly.Count < 3; } } }
         else if (Base is not null && SelLines.Count > 0) LinesGhost(q);
         else if (Base is { } b && (Sel.Count > 0 || SelHole is not null || SelOpening is not null))
         {
@@ -939,6 +956,7 @@ public sealed partial class PlanEditor
         if (From is not { } f || Tool == PlanTool.Select) return null;
         if (StairGrip) return StairPull(Cursor) is { } sp ? (sp.A, sp.B) : null;
         if (RadiusField) return (Cm(RadiusNow(Cursor)), "R");
+        if (DigEdge) return (Cm(DigPull(Cursor)), "cm");
         if (Tool == PlanTool.Rotate) return (Num.F(AngleTo(Cursor), "0.#") + "°", "");
         var v = Cursor - f;
         if (RectNow) { v = v.Rot(-RectRot); return (Cm(Math.Abs(v.X)), Cm(Math.Abs(v.Y))); }
@@ -952,6 +970,9 @@ public sealed partial class PlanEditor
         PlanTool.Select when SelOpening is not null => "Kap pikën e hapjes ose shtyp M · shigjetat: 1 cm (Shift 10 cm) · klik i dyfishtë: dritarja · Del: fshi",
         PlanTool.Select when Stair is not null => "Tërhiq skajin e krahut (këndi) ose të sheshpushimit (thellësia) · kliko përsëri sheshpushimin: kontura e tij · Del: fshi",
         PlanTool.Select when OneLanding => "Sheshpushimi: kap kulmin, brinjën ose harkun · kliko jashtë për ta mbyllur",
+        PlanTool.Select when OneDig is not null => "Kliko një anë (Shift ose Ctrl: disa) dhe zgjidh mbrojtjen te paneli · kap kulmin ose brinjën · M: lëviz · Del: fshi",
+        PlanTool.Stretch or PlanTool.Move when DigGrip => DigGripPrompt(),
+        PlanTool.Dig => DigPrompt(),
         PlanTool.Select when OneLine is not null => "Kap një pikë blu: kulmi, harku ose qendra · shigjetat: 1 cm · Del: fshi · te paneli: ktheje në element",
         PlanTool.Select => Sel.Count == 0 && SelLines.Count == 0 ? "Kliko një element · tërhiq një dritare për disa · klik djathtas për menunë" : "Kap një nga pikat blu ose shtyp M · shigjetat: 1 cm (Shift 10 cm) · Del: fshi",
         PlanTool.Stretch when StairGrip => StairGripPrompt(),

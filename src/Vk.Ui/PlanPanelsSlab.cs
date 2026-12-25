@@ -9,7 +9,7 @@ namespace Vk.Ui;
 /// <summary>Paneli i konturës së soletës: soleta e re (polilinjë, drejtkëndësh, rreth, konsol) dhe pika e kapur (lëviz, shto pikë, hark).</summary>
 public sealed partial class PlanWindow
 {
-    static RadioButton Id(RadioButton r, string id) { AutomationProperties.SetAutomationId(r, id); return r; }
+    static T Id<T>(T r, string id) where T : DependencyObject { AutomationProperties.SetAutomationId(r, id); return r; }
 
     void NewSlabForm(Action<Action> set)
     {

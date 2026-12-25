@@ -35,9 +35,9 @@ public sealed partial class PlanEditor
     static string LineCount(int n) => n == 1 ? "1 vijë" : $"{n} vija";
 
     bool PolyNow => Tool == PlanTool.Slab && SlabForm == SlabForm.Poly || Tool == PlanTool.Line && LineForm == LineForm.Poly;
-    bool RectNow => Tool == PlanTool.Hole || Tool == PlanTool.Slab && SlabForm == SlabForm.Rect || Tool == PlanTool.Line && LineForm == LineForm.Rect || StairBoxNow;
+    bool RectNow => Tool == PlanTool.Hole || Tool == PlanTool.Slab && SlabForm == SlabForm.Rect || Tool == PlanTool.Line && LineForm == LineForm.Rect || Tool == PlanTool.Dig && DigForm == DigForm.Rect || StairBoxNow;
     bool CircleNow => Tool == PlanTool.Slab && SlabForm == SlabForm.Circle || Tool == PlanTool.Line && LineForm == LineForm.Circle;
-    double RectRot => Tool == PlanTool.Line ? RectAngle * Math.PI / 180 : Tool == PlanTool.Stair ? StairRot * Math.PI / 180 : 0;
+    double RectRot => Tool is PlanTool.Line or PlanTool.Dig ? RectAngle * Math.PI / 180 : Tool == PlanTool.Stair ? StairRot * Math.PI / 180 : 0;
     /// <summary>Përmasat e shkruara (gjerësi; lartësi) nga ana e kursorit, në drejtimin e drejtkëndëshit.</summary>
     P2 BoxBy(P2 v, P2 to) { var d = to.Rot(-RectRot); return new P2(Math.Abs(v.X) * (d.X < 0 ? -1 : 1), Math.Abs(v.Y) * (d.Y < 0 ? -1 : 1)).Rot(RectRot); }
 
@@ -64,7 +64,7 @@ public sealed partial class PlanEditor
         if (add) { if (!SelLines.Remove(at[0].Id)) SelLines.Add(at[0].Id); return true; }
         int i = SelLines.Count == 1 && Sel.Count == 0 ? at.FindIndex(l => l.Id == SelLines[0]) : -1;
         if (i == at.Count - 1 && Lv.At(q, tol).Count > 0) return false;
-        Sel.Clear(); SelLines.Clear(); SelHole = null; SelLines.Add(at[(i + 1) % at.Count].Id); return true;
+        Sel.Clear(); SelLines.Clear(); SelHole = null; NoDig(); SelLines.Add(at[(i + 1) % at.Count].Id); return true;
     }
 
     void WindowLines(Box w, bool cross)
@@ -143,7 +143,6 @@ public sealed partial class PlanEditor
         if (l.Error is { Length: > 0 } why) { Message = Cap1(why); return false; }
         l.Id = S.Notes.NextLine(); if (l.Level.Length == 0) l.Level = Level.Id;
         EditLines(x => x.Add(l), "+ " + l.Text()); return true;
-        static string Cap1(string s) => char.ToUpper(s[0]) + s[1..];
     }
 
     /// <summary>Pamja e vijës që po vizatohet; kur do bëhet element, edhe gjurma e tij.</summary>

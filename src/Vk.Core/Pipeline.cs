@@ -277,6 +277,15 @@ public static class Pipeline
         return sheets;
     }
 
+    /// <summary>Fletët K-GR: plani i gërmimit me mbrojtjen e çdo ane dhe prerjet me dheun, fazat, kontrollin dhe diagramet; bosh pa gropa.</summary>
+    public static List<Sheet> DigSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
+    {
+        if (opt?.Plan is not { Digs.Count: > 0 } notes) return new();
+        r = Rules(p, r); int no = firstNo; var sheets = DigSheet.All(p, r, () => $"K-GR-{no++:00}", notes, opt);
+        if (sheets.Count > 0) log.Add($"Gërmimi: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
+        return sheets;
+    }
+
     /// <summary>
     /// Armimi i soletave (K-S) dhe i radierit (K-TH) mbi bazën e planeve K-SP: rrjetat poshtë/sipër në X dhe Y, shtesat
     /// mbi trarë, shufrat rreth hapjeve; tabela e hekurit sipër legjendës.

@@ -19,7 +19,7 @@ public static class CoverSheet
     /// <summary>Rendi i vizatimeve në listë dhe në PDF: planet, themelet, elementet vertikale, trarët, soletat, pjesa tjetër.</summary>
     static readonly (string Prefix, string Name)[] Order =
     {
-        ("K-0", "TË PËRGJITHSHME"), ("K-KP-", "PIKETIMI"), ("K-SP-", "PLANET E STRUKTURAVE"), ("K-TH-", "THEMELET"), ("K-K-", "KOLONAT"), ("K-M-", "MURET"),
+        ("K-0", "TË PËRGJITHSHME"), ("K-KP-", "PIKETIMI"), ("K-GR-", "GËRMIMI"), ("K-SP-", "PLANET E STRUKTURAVE"), ("K-TH-", "THEMELET"), ("K-K-", "KOLONAT"), ("K-M-", "MURET"),
         ("K-B-", "TRARËT"), ("K-S-", "SOLETAT"), ("K-ST-", "SOLETAT ME TRAVETA"), ("K-SH-", "SHKALLËT"), ("K-RA-", "RAMPAT"), ("K-PI-", "PISHINAT"),
         ("K-PR-", "HEKURI DHE PRERJA"), ("K-RR-", "RREGULLAT"), ("K-BIB-", "BIBLIOTEKA"),
     };

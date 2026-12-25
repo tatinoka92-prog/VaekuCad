@@ -143,6 +143,7 @@ public sealed class Commands
             "\n  VKTRA / VKTHEMEL   armimi i trarëve; kontrolli i themeleve" +
             "\n  VKPLAN       planet e strukturave K-SP në 1:100 (ngjyrat Union Bank; katet bien saktë njëri mbi tjetrin)" +
             "\n  VKPIKETIM    plani i piketimit K-KP: themeli 1:100 dhe tabelat e largësive nga akset (kolonat, muret, themelet, pilotat), pikat e topografit" +
+            "\n  VKGERMIM     gërmimi K-GR: plani i gropës me mbrojtjen e çdo ane dhe prerjet (gropa vizatohet te dritarja Plani)" +
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
             "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
             "\n  VKRAMPE      armimi i rampave K-RA: skema tërthore/gjatësore, gjunjët, skaji i lirë; prerja 1:50, plani, prerja tërthore dhe detajet 1:20" +
@@ -555,6 +556,14 @@ public sealed class Commands
         ZoomToSheet(sheets[0].Code);
         return $"U vizatuan {sheets.Count} fletë K-KP ({string.Join(", ", sheets.Select(s => $"{s.Code} {s.Format.Name}"))}).";
     }
+
+    /// <summary>K-GR: plani i gërmimit dhe prerjet e mbrojtjes; gropa vizatohet te dritarja Plani, butoni "Gërmim".</summary>
+    [CommandMethod("VKGERMIM")] public void Dig() => Safe("VKGERMIM", () =>
+    {
+        if (!EnsureProject()) return; Session.Log.Clear(); var sheets = Pipeline.DigSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
+        if (sheets.Count == 0) { Ed.WriteMessage("\nS'ka gropë: vizatoje te dritarja Plani i strukturave, butoni \"Gërmim\".\n"); return; }
+        DrawSheets(sheets, "K-GR-", SheetRows.Digs, false); ZoomToSheet(sheets[0].Code); Flush();
+    });
 
     /// <summary>Rreshti i fletëve të planeve në model space: mbi trarët.</summary>
     internal const double PlanRowY = 4200;

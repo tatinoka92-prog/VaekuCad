@@ -12,6 +12,10 @@ public sealed record SheetKind(string Name, string[] Prefixes, string Icon, Func
 {
     /// <summary>"K-K" ose "K-TH, K-S".</summary>
     public string Codes => string.Join(", ", Prefixes.Select(p => p.TrimEnd('-')));
+    /// <summary>Çfarë duhet te planet përveç modelit (gropa); null = mjafton modeli.</summary>
+    public Func<SheetOptions, bool>? Needs { get; init; }
+    /// <summary>A del ndonjë fletë e këtij lloji nga projekti me këto rregullime.</summary>
+    public bool In(VkProject p, SheetOptions opt) => Has(p) && Needs?.Invoke(opt) != false;
 }
 
 /// <summary>
@@ -30,6 +34,8 @@ public static class SheetKinds
         p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.PlanSheets(p, r, l, opt: o));
     public static readonly SheetKind SettingOut = new("Plani i piketimit", new[] { "K-KP-" }, "plan",
         p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.SettingOutSheets(p, r, l, opt: o));
+    public static readonly SheetKind Digs = new("Gërmimi", new[] { "K-GR-" }, "plan",
+        p => p.Levels.Count > 0, (p, r, o, l) => Pipeline.DigSheets(p, r, l, opt: o)) { Needs = o => o.Plan?.Digs.Count > 0 };
     public static readonly SheetKind Slabs = new("Soletat dhe themelet", new[] { "K-TH-", "K-S-" }, "slab",
         p => p.Of(Cat.Slab).Any() || p.Of(Cat.Foundation).Any(), (p, r, o, l) => Pipeline.SlabSheets(p, r, l, opt: o));
     public static readonly SheetKind Stairs = new("Shkallët", new[] { "K-SH-" }, "stair",
@@ -45,10 +51,10 @@ public static class SheetKinds
     public static readonly SheetKind Cutting = new("Hekuri dhe prerja", new[] { "K-PR-" }, "cut",
         p => p.Elements.Count > 0, (p, r, o, l) => Pipeline.CuttingSheets(p, r, l, out _));
 
-    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, SettingOut, Slabs, Stairs, Ramps, Pools, Joists, Cutting };
+    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, SettingOut, Digs, Slabs, Stairs, Ramps, Pools, Joists, Cutting };
 
     /// <summary>Fletët që prodhon një skedë e dritares së armimit (soletat: K-S dhe K-ST).</summary>
-    public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans, SettingOut } : ComponentKinds.Get(component).Sheets;
+    public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans, SettingOut, Digs } : ComponentKinds.Get(component).Sheets;
 
     /// <summary>
     /// Paketat e llojit, një për çdo prefiks: radieri K-TH- dhe soletat K-S- ndajnë rreshtin, soletat nisin pas radierit (si te
@@ -59,7 +65,7 @@ public static class SheetKinds
                                         List<string> log, Action<string, Exception>? failed = null, bool typical = false)
     {
         var packs = new List<SheetPack>();
-        if (!k.Has(p)) return packs;
+        if (!k.In(p, opt)) return packs;
         Pipeline.Detail(p, r, log, manual);
         var typ = typical && only is null ? Typical.Marks(k, p, r) : null;
         var sheets = typ is null ? k.Build(p, r, opt, log) : Typical.Sheets(k, p, r, opt, log, typ);

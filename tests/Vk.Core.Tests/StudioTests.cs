@@ -12,18 +12,21 @@ namespace Vk.Core.Tests;
 /// <summary>Vaeku Studio: llojet e fletëve, dërgimi te AutoCAD-i (plugin i simuluar) dhe eksporti në skedar.</summary>
 public class StudioTests
 {
-    static List<SheetPack> Packs(SheetKind k, VkProject p, ICollection<string>? only = null) =>
-        SheetKinds.Packs(k, p, Urim.Default, new SheetOptions(), new ManualFile(), only, new List<string>());
+    static List<SheetPack> Packs(SheetKind k, VkProject p, ICollection<string>? only = null, SheetOptions? opt = null) =>
+        SheetKinds.Packs(k, p, Urim.Default, opt ?? new SheetOptions(), new ManualFile(), only, new List<string>());
 
     [Fact]
     public void Every_kind_of_the_full_demo_builds_in_its_own_row_without_overlap()
     {
         var p = Demo.Plans();
-        var packs = new List<SheetPack>();
+        var packs = new List<SheetPack>(); var opt = new SheetOptions();
+        // gropa nuk vjen nga modeli: pa të, lloji "Gërmimi" nuk ofrohet
+        Assert.False(SheetKinds.Digs.In(p, opt)); Assert.Empty(Packs(SheetKinds.Digs, p, opt: opt));
+        var dig = Dig.AroundRaft(p, Urim.Default)!; dig.Id = "g1"; opt.Plan = new PlanNotes(); opt.Plan.Digs.Add(dig.Tidy()); Assert.True(SheetKinds.Digs.In(p, opt));
         foreach (var k in SheetKinds.All)
         {
-            var mine = Packs(k, p);
-            Assert.True(!k.Has(p) || mine.Count > 0, k.Name);
+            var mine = Packs(k, p, opt: opt);
+            Assert.True(!k.In(p, opt) || mine.Count > 0, k.Name);
             Assert.All(mine, x => Assert.Empty(x.Errors));
             Assert.All(mine, x => Assert.Contains(x.Prefix, k.Prefixes));
             packs.AddRange(mine);

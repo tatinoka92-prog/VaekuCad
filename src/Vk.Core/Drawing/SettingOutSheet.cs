@@ -10,7 +10,8 @@ namespace Vk.Core.Drawing;
 /// </summary>
 public static class SettingOutSheet
 {
-    const double Gap = 9, TW = 124, Th = 1.9, Rh = 5.2, Hh = 9;
+    internal const double TW = 124;
+    const double Gap = 9, Th = 1.9, Rh = 5.2, Hh = 9;
 
     /// <summary>Largësitë e një forme nga aksi më i afërt: T0, T1 = faqet sipas +X ose +Y (mm; aksi = 0).</summary>
     public sealed record Offset(string Axis, double T0, double T1)
@@ -59,7 +60,7 @@ public static class SettingOutSheet
 
     // ------------------------------------------------------------------ tabelat
 
-    sealed class Table
+    internal sealed class Table
     {
         public string Title = "", Name = "tabela";
         public string[] Head = Array.Empty<string>();
@@ -112,7 +113,7 @@ public static class SettingOutSheet
         }
     }
 
-    static double[] Widths(params double[] w) { double rest = TW - w.Sum(); return w.Append(rest).ToArray(); }
+    internal static double[] Widths(params double[] w) { double rest = TW - w.Sum(); return w.Append(rest).ToArray(); }
 
     static List<Table> Tables(VkProject p, Urim r, PlanSheet.Floor fl)
     {
@@ -306,7 +307,7 @@ public static class SettingOutSheet
     /// <summary>Letra gjithsej; me letër pothuaj të njëjtë, një fletë e mbushur para dy fletëve gjysmë bosh.</summary>
     static double Paper(List<Sheet> s) => s.Sum(x => x.Format.W * x.Format.H) * (1 + 0.15 * (s.Count - 1));
 
-    static List<Sheet> Layout(SheetFormat f, Drawing plan, int sc, List<Table> tb, Drawing detail)
+    internal static List<Sheet> Layout(SheetFormat f, Drawing plan, int sc, List<Table> tb, Drawing? detail)
     {
         var a = f.Area; var pe = plan.Extents;
         // djathtas planit: kolona sa lartësia e fletës; poshtë planit: kolona në hapësirën e mbetur
@@ -320,7 +321,7 @@ public static class SettingOutSheet
         for (int i = 0; i < nb; i++) slots.Add(new Slot(a.MinX + i * (TW + bg), a.MinY + hb, a.MinY));
         var first = new Sheet { Format = f, Content = new Drawing { Blocks = true } };
         var at = Flow(tb, detail, (0, 0), slots, first.Content, out bool done);
-        first.Scales = done ? $"1:{sc}, 1:20" : $"1:{sc}";
+        first.Scales = done && detail is not null ? $"1:{sc}, 1:20" : $"1:{sc}";
         // plani: në mes të pjesës së vet; lart kur ka tabela poshtë
         bool under = first.Content.Items.Count > 0 && first.Content.Extents.MinX < a.MinX + wl - 1 && nb > 0 && slots.Skip(nr).Any(s => first.Content.Items.OfType<Text>().Any(t => Math.Abs(t.At.X - s.X) < 0.1));
         plan.Name = "plani";

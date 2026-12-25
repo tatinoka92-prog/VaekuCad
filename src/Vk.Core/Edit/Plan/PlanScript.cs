@@ -12,7 +12,7 @@ namespace Vk.Core.Edit;
 /// Plani i strukturave me numra, për Claude-in dhe ChatGPT-në: lista e elementeve të një kati me id dhe koordinata, dhe një listë
 /// ndryshimesh (mjeti edit_plan). Kalon nga i njëjti redaktor si miu, prandaj trarët, soletat dhe katet TIP ndjekin njësoj. Gjatësitë në cm.
 /// </summary>
-public static class PlanScript
+public static partial class PlanScript
 {
     static string Cm(double mm) => Num.F(Math.Round(mm / 10, 1), "0.#");
     static string At(P2 q) => $"({Cm(q.X)}; {Cm(q.Y)})";
@@ -59,6 +59,7 @@ public static class PlanScript
         string Who(string id) => s.Live.Elements.FirstOrDefault(e => e.Id == id) is { } e ? $"{s.Name(e)} [{id}]" : id;
         foreach (var l in an.Links.Where(l => l.Kind != Vk.Core.Analysis.LinkKind.Direct).OrderBy(l => l.Ok).Take(60))
             sb.AppendLine($"  {Who(l.Elem)}{(l.Host.Length > 0 ? $" te {Who(l.Host)} | e = {Cm(l.E.Len)} cm, {Vk.Core.Analysis.Analytic.Name(l.Kind)}{(l.Ok ? "" : $", mbi bc/4 = {Cm(l.Limit)} cm (EC8 5.4.1.2.1)")}" : $" | {Vk.Core.Analysis.Analytic.Name(l.Kind)} te {At(l.Axis)}")}");
+        var digs = new PlanEditor(s, lv).Digs.ToList(); if (digs.Count > 0) sb.AppendLine("Gërmimi (dig me id e ndryshon, delete_dig e heq; fletët K-GR):"); foreach (var d in digs) DigText(s, d, sb);
         var lines = s.Notes.Lines.Where(l => l.On(lv)).ToList();
         if (lines.Count > 0) sb.AppendLine("Vijat ndihmëse (convert_line i kthen në element):");
         foreach (var l in lines) sb.AppendLine($"  {l.Id} | {l.Text()}{(l.All ? " | në çdo kat" : "")}{(l.Print ? " | te fleta" : "")} | {string.Join(" ", l.P.Take(12).Select(At))}{(l.P.Count > 12 ? " …" : "")}");
@@ -375,6 +376,11 @@ public static class PlanScript
                     if (into is LineTo.Column or LineTo.Slab or LineTo.Hole && l.Form is LineForm.Poly or LineForm.Spline) l.Closed = l.P.Count > 2;
                     if (Dims(into) is { } bad2) return Stop(bad2); ok = ed.ConvertLines(new[] { l }, into, false, false); break;
                 }
+                case "dig" or "delete_dig":
+                {
+                    var txt = new StringBuilder(); if (DigStep(ed, what, a, Pts(), txt) is { } bad4) return Stop(bad4);
+                    done++; sb.AppendLine($"{done}. {ed.Message}"); sb.Append(txt); continue;
+                }
                 case "convert_line" or "delete_line":
                 {
                     var ids = (a["ids"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() ?? new(); if (McpProtocol.Str(a, "id") is { } one2) ids.Add(one2);
@@ -452,7 +458,7 @@ public static class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, dig, delete_dig, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

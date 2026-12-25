@@ -79,10 +79,18 @@ sealed class PlanCanvas : FrameworkElement
     /// <summary>Vizatimi i ri i planit (i ndërtuar në sfond). <paramref name="fit"/> = kat tjetër: gjithë plani.</summary>
     public void Show(IReadOnlyList<Prim> items, PlanNotePick pick, DrawingGroup? warm, double warmW, bool fit)
     {
-        _items = items; _pick = pick; _groups.Clear();
+        _items = items; _pick = pick; _groups.Clear(); _digGroups.Clear();
         if (warm is not null) _groups[warmW] = warm;
         if (_notes.RemoveAll(n => !pick.Has(n)) > 0) NotePicked?.Invoke();
         if (fit || !_fitted) Fit(); else RenderNow();
+    }
+
+    // gropat e gërmimit: nën planin, që elementet dhe akset të duken sipër shpatit dhe pilotave
+    IReadOnlyList<Prim>? _digItems; readonly Dictionary<double, DrawingGroup> _digGroups = new();
+    public void ShowDigs(IReadOnlyList<Prim>? items, DrawingGroup? warm)
+    {
+        if (items is null && _digItems is null) return; bool first = _digItems is null && items is not null;
+        _digItems = items; _digGroups.Clear(); if (warm is not null) _digGroups[MinW] = warm; if (first && _whole) Fit(); else RenderNow();
     }
 
     public void SetNotes(bool on) { NotesMode = on; _notes.Clear(); _noteHover = _hover = null; Cursor = null; InvalidateVisual(); NotePicked?.Invoke(); }
@@ -103,7 +111,7 @@ sealed class PlanCanvas : FrameworkElement
 
     public void Fit()
     {
-        var b = Box.Empty; foreach (var p in _items) p.Extend(ref b);
+        var b = Box.Empty; foreach (var p in _items) p.Extend(ref b); if (_items.Count > 0 && _digItems is not null) foreach (var p in _digItems) p.Extend(ref b);
         if (_items.Count == 0 || b.W <= 0) { InvalidateVisual(); return; }
         FitPaper(b, 14);
     }
@@ -140,6 +148,7 @@ sealed class PlanCanvas : FrameworkElement
         using (var dc = dv.RenderOpen())
         {
             dc.PushTransform(new MatrixTransform(_zoom, 0, 0, _zoom, _pan.X + mx, _pan.Y + my));
+            if (_digItems is not null) { if (!_digGroups.TryGetValue(w, out var dg)) _digGroups[w] = dg = SheetPainter.Build(_digItems, w); dc.DrawDrawing(dg); }
             dc.DrawDrawing(g);
             dc.Pop();
         }
@@ -200,6 +209,13 @@ sealed class PlanCanvas : FrameworkElement
         foreach (var l in ed.GhostLines) dc.DrawGeometry(l.Ring ? Br(Blue, 0.08) : null, Pn(Blue, 2, true), Shape(l.Pts(), null, !l.Ring));
 
         if (ed.LinksOn) DrawLinks(dc, ed);
+
+        // gropa e zgjedhur: gjithë kontura, anët e zgjedhura më të trasha
+        if (ed.OneDig is { } dig)
+        {
+            dc.DrawGeometry(null, Pn(Blue, 2), Shape(dig.P)); foreach (int i in ed.SelSides) if (i < dig.P.Count) dc.DrawLine(new Pen(Br(Blue, 0.45), 9), ToPx(dig.Edge(i).A), ToPx(dig.Edge(i).B));
+        }
+        if (_digHover is { } dh && ed.Digs.FirstOrDefault(g => g.Id == dh.Id) is { } hd && dh.Side < hd.P.Count && !(ed.OneDig?.Id == dh.Id && ed.SelSides.Contains(dh.Side))) dc.DrawLine(new Pen(Br(Blue, 0.3), 7), ToPx(hd.Edge(dh.Side).A), ToPx(hd.Edge(dh.Side).B));
 
         // elementi nën maus, zgjedhja
         if (_hover is not null && ed.Lv.Get(_hover) is { } hv && !ed.Sel.Contains(_hover)) dc.DrawGeometry(null, Pn(Blue, 1.2, true), Shape(hv.Poly));
@@ -267,6 +283,13 @@ sealed class PlanCanvas : FrameworkElement
                 var p = ToPx(at); bool hot = ed.Base is { } bb && (bb - at).Len < 1 || ed.Base is null && kind == "lëviz" && !o1.Plate && i == ed.Grip;
                 if (kind == "harku") { dc.DrawEllipse(hot ? Br(Ui.Red) : Br(Color.FromRgb(224, 140, 60)), Pn(Colors.White, 1), p, 5.5, 5.5); continue; }     // rrezja e harkut
                 dc.DrawRectangle(hot ? Br(Ui.Red) : kind is "skaji" or "brinja" ? Br(Color.FromRgb(120, 180, 240)) : Br(Blue), Pn(Colors.White, 1), Sq(p, 4.5));
+            }
+
+        if (ed.OneDig is { } od && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Stretch && ed.OneDig is { } o4)
+            foreach (var (at, kind, _) in PlanEditor.GripsOf(o4))
+            {
+                var p = ToPx(at); bool hot = ed.Base is { } bb && (bb - at).Len < 1;
+                dc.DrawRectangle(hot ? Br(Ui.Red) : kind == "^kulmi" ? Br(Blue) : Br(Color.FromRgb(120, 180, 240)), Pn(Colors.White, 1), Sq(p, 4.5));
             }
 
         if (ed.OneLine is { } ol && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate && ed.OneLine is { } o2)
@@ -348,7 +371,7 @@ sealed class PlanCanvas : FrameworkElement
 
     /// <summary>Vijat e vizatuara me dorë duken (shtresa "Vijat").</summary>
     public bool ShowLines { get; set; } = true;
-    string? _lineHover;
+    string? _lineHover; (string Id, int Side)? _digHover;
     static readonly Color LineInk = Color.FromRgb(140, 60, 160);
     void DrawLine(DrawingContext dc, PlanLine l, int mark)
     {
@@ -586,6 +609,8 @@ sealed class PlanCanvas : FrameworkElement
         string? ln = ShowLines && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Rotate ? ed.Lines.Select(l => (l.Id, D: l.Dist(ToModel(p)))).Where(x => x.D <= Tol * 0.4).OrderBy(x => x.D).Select(x => x.Id).FirstOrDefault() : null;
         if (ln is not null) { h = null; op = null; }
         if (ln != _lineHover) { _lineHover = ln; InvalidateVisual(); }
+        var dg = ln is null && op is null && ed.Tool == PlanTool.Select && !ed.Busy && (h is null || ed.Lv.Get(h) is { Plate: true }) ? ed.DigAt(ToModel(p), Tol * 0.8) : null;
+        if (dg is not null) h = null; if (dg != _digHover) { _digHover = dg; InvalidateVisual(); }
         if (h != _hover || op is null != _opening is null || op is not null && (op[0] - _opening![0]).Len > 1) { _hover = h; _opening = op; InvalidateVisual(); }
     }
 
@@ -609,7 +634,7 @@ sealed class PlanCanvas : FrameworkElement
                 MenuAsked?.Invoke(under);
                 break;
             case Drag.Window:
-                if (_moved) ed.Window(ToModel(_down), ToModel(p), Shift); else ed.Click(ToModel(p), Tol, Shift, Ctrl);
+                if (_moved) ed.Window(ToModel(_down), ToModel(p), Shift || Ctrl); else ed.Click(ToModel(p), Tol, Shift, Ctrl);
                 break;
             case Drag.Press:
                 if (_moved && ed.Busy && ed.Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area or PlanTool.Line)) ed.Click(ToModel(p), Tol, Shift, Ctrl);

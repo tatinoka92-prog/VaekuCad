@@ -212,11 +212,12 @@ public sealed partial class PlanWindow : Window
         _ed.Applied += GeometryChanged;
         _ed.OpeningAsked += AskOpening;
         _ed.LinesChanged += () => Guard("VIJA", () => { bool sheet = _s.Notes.Lines.Any(l => l.Print) || _printed; _printed = _s.Notes.Lines.Any(l => l.Print); if (sheet) NotesChanged(); else { FillChanges(); RefreshRight(); } _cv.InvalidateVisual(); Say(_ed.Message); });
+        _ed.DigsChanged += DigsChanged; _digs.Clear(); _digWas = false;
         _cv.Attach(_ed);
         TakeSession();
         Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
         _source.Text = $"Burimi: {(Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {_s.Live.Info.Concrete}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
-        Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit);
+        Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit); RedrawDig();
         if (_s.Log.Count > 0) Say("Kujdes: " + string.Join(" · ", _s.Log.Take(2)));
     }
 
@@ -254,7 +255,7 @@ public sealed partial class PlanWindow : Window
         try
         {
             var (live, fl, notes, r, layers) = (_s.Live, _ed.Floor, _s.Notes.Clone(), _s.Rules.For(_s.Live.Info), _layers);
-            double w = _cv.MinW;
+            double w = _cv.MinW; if (_ed.DigsShown) notes.Off.Add(PlanNotes.Outer);     // vendin rreth objektit e merr gropa
             var res = await Task.Run(() =>
             {
                 if (fl is null) return (Items: new List<Prim>(), Pick: new PlanNotePick(Array.Empty<Prim>()), G: (DrawingGroup?)null);
@@ -294,14 +295,17 @@ public sealed partial class PlanWindow : Window
         try
         {
             var p = PlanEdit.GeoClone(_s.Live); var r = _s.Rules; var opt = new SheetOptions { Plan = _s.Notes.Clone() };
-            int k = _s.Floors().FindIndex(f => f.Has(_level)); double w = SheetScene.MinW(0.9);
+            int k = _s.Floors().FindIndex(f => f.Has(_level)); double w = SheetScene.MinW(0.9); var dig = _ed.OneDig; string key = DigKey(dig);
             var sc = await Task.Run(() =>
             {
-                var l = Pipeline.PlanSheets(p, r, new List<string>(), 1, opt);
-                if (k < 0 || k >= l.Count) return null;
-                var x = new SheetScene(l[k], p.Info); x.Warm(w); return x;
+                Sheet? one;
+                if (dig is not null) { var g = Pipeline.DigSheets(p, r, new List<string>(), 1, opt); one = g.FirstOrDefault(s => s.Key == key) ?? g.FirstOrDefault(s => s.Key == dig.Name); }      // gropa e zgjedhur: fleta K-GR e saj
+                else { var l = Pipeline.PlanSheets(p, r, new List<string>(), 1, opt); one = k < 0 || k >= l.Count ? null : l[k]; }
+                if (one is null) return null;
+                var x = new SheetScene(one, p.Info); x.Warm(w); return x;
             });
             if (job != _sheetJob || _closed) return;
+            _digCode = dig is null ? "" : sc?.Sheet.Code ?? ""; Prompt();
             _sv.Show(sc, keep);
         }
         catch (Exception ex) { VkLog.Write("PLANI-FLETA", ex); Say("GABIM te fleta: " + ex.GetBaseException().Message); }
@@ -345,7 +349,7 @@ public sealed partial class PlanWindow : Window
 
     void GeometryChanged() => Guard("NDRYSHIMI", () =>
     {
-        _solids = null; Redraw(false); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
+        _solids = null; Redraw(false); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
         FillLeft(); RefreshRight(); Prompt(); _recheck.Stop(); _recheck.Start();
         string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
         Say(_ed.Message + warn);
@@ -492,7 +496,7 @@ public sealed partial class PlanWindow : Window
     {
         int i = _s.Floors().FindIndex(f => f.Has(_level));
         var f = _ed.Floor; string name = f?.Has(_level) == true && _level.Tower.Length > 0 || f is { Typical: true } ? f.Label : _level.Name;
-        _title.Text = $"{(i >= 0 ? $"K-SP-{i + 1:00} · " : "")}{name} {Num.Level(_level.Elev)}";
+        _title.Text = _seg == "Fleta" && _ed.OneDig is { } dg && _digCode.Length > 0 ? $"{_digCode} · {dg.Name}" : $"{(i >= 0 ? $"K-SP-{i + 1:00} · " : "")}{name} {Num.Level(_level.Elev)}";
         _prompt.Text = _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
         _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
     }
@@ -589,6 +593,7 @@ public sealed partial class PlanWindow : Window
         D("Çarje", PlanTool.Hole, "carja", "Hapje në soletë: dy cepa, ose 80 Tab 60");
         D("+ Shkallë", PlanTool.Stair, "shkalla", "Një krah, në vijë, U, L, me kënd ose tre krahë; hapja në soletë krijohet vetë");
         D("Vija", PlanTool.Line, "vija", "Vijë, polilinjë, spline, katror, rreth: ndihmëse mbi plan, ose bëhet kolonë, tra, mur, soletë");
+        D("Gërmim", PlanTool.Dig, "germimi", "Gropa dhe mbrojtja e saj: pilota të kafshuara, berlinez, diafragmë, palankola, shpat…; del vetë rreth radierit");
         edit.Children.Add(Ui.T("KAP", 11, true, Ui.Sub, new Thickness(14, 5, 6, 0)));
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         sp.Children.Add(Seg("Elementet", !_cv.NotesMode, () => Guard("KAP", () => NotesMode(false))));
@@ -623,7 +628,7 @@ public sealed partial class PlanWindow : Window
             c.Click += (_, _) => Guard("SHTRESAT", () => { _layers ^= l; _cv.ShowLines = (_layers & PlanLayers.Lines) != 0; Redraw(false); if (_seg == "3D") Draw3D(); });
             _layersBox.Children.Add(c);
         }
-        LinksRow();
+        DigsRow(); LinksRow();
     }
 
     UIElement Body()
@@ -787,7 +792,7 @@ public sealed partial class PlanWindow : Window
 
     void OpenLevel(Level l, bool fit)
     {
-        _ed.Open(l); Redraw(fit); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
+        _ed.Open(l); _digWas = _ed.DigsShown; Redraw(fit); RedrawDig(); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
         ToolsRow(); FillLeft(); RefreshRight(); Prompt();
     }
 
@@ -895,6 +900,7 @@ public sealed partial class PlanWindow : Window
             _changes.Children.Add(d);
         }
         int nl = _s.Notes.Lines.Count; if (nl > 0) _changes.Children.Add(Ui.T($"Vijat: {nl}{(nl == _ed.Lines.Count() ? "" : $", {_ed.Lines.Count()} në këtë kat")}", 11, false, Ui.Sub, new Thickness(12, 4, 8, 0)));
+        foreach (var g in _s.Notes.Digs) _changes.Children.Add(Ui.T($"{g.Name}: {Num.F(g.Area / 1e6, "0")} m², {Num.F(g.H / 1000, "0.00")} m", 11, false, Ui.Sub, new Thickness(12, 4, 8, 0)));
         int nn = _s.Notes.Items.Count + _s.Notes.Off.Count + _s.Notes.Scale.Count;
         if (nn > 0) _changes.Children.Add(Ui.T($"Shënimet: {nn} ndryshime (te KAP → Shënimet)", 11, false, Ui.Sub, new Thickness(12, 4, 8, 4)));
     }

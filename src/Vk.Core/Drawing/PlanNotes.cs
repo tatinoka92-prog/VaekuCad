@@ -71,8 +71,12 @@ public sealed class PlanNotes
     /// <summary>Vijat ndihmëse (moduli "Vija"): të gjitha katet, me radhën si u vizatuan.</summary>
     public List<Edit.PlanLine> Lines { get; set; } = new();
 
+    /// <summary>Gropat e gërmimit me mbrojtjen e çdo ane (moduli "Gërmimi").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Rules.Dig>? Pits { get => Digs.Count > 0 ? Digs : null; set => Digs = value ?? new(); }
+    [JsonIgnore] public List<Rules.Dig> Digs { get; private set; } = new();
+
     public static readonly PlanNotes None = new();
-    [JsonIgnore] public bool Empty => Lines.Count == 0 && Plain;
+    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Plain;
     /// <summary>Asnjë etiketë ose kuotë e ndryshuar (vijat nuk numërohen).</summary>
     [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
 
@@ -110,9 +114,10 @@ public sealed class PlanNotes
         }
     }
 
-    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Lines = Lines.Select(l => l.Copy()).ToList() };
+    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList() };
 
     /// <summary>Id e lirë për një vijë të re: "v1", "v2" …</summary>
+    public string NextDig() { int i = 1; while (Digs.Any(d => d.Id == $"g{i}")) i++; return $"g{i}"; }
     public string NextLine() { int i = 1; while (Lines.Any(l => l.Id == $"v{i}")) i++; return $"v{i}"; }
 
     /// <summary>

@@ -83,6 +83,13 @@ public static class Num
         if (Math.Abs(m) < 0.005) return "±0.00";
         return (m > 0 ? "+" : "") + m.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }
+    /// <summary>"1–4, 6, 9–10" nga numrat e renditur.</summary>
+    public static string Runs(IEnumerable<int> l)
+    {
+        var s = l.Distinct().OrderBy(x => x).ToList(); var res = new List<string>();
+        for (int i = 0; i < s.Count;) { int j = i; while (j + 1 < s.Count && s[j + 1] == s[j] + 1) j++; res.Add(j == i ? $"{s[i]}" : j == i + 1 ? $"{s[i]}, {s[j]}" : $"{s[i]}–{s[j]}"); i = j + 1; }
+        return string.Join(", ", res);
+    }
     public static string F(double v, string fmt = "0.##") => v.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
 }
 

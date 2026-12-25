@@ -32,7 +32,7 @@ public class SheetClashTests
     /// Kuota që lexohet gabim: teksti i një segmenti qëndron në vijë te një segment tjetër, teksti i të cilit është diku tjetër
     /// ("25 | 42.5 | 90" që dilte "42.5 | 25 | 90").
     /// </summary>
-    static IEnumerable<string> Misread(Vk.Core.Drawing.Drawing d)
+    internal static IEnumerable<string> Misread(Vk.Core.Drawing.Drawing d)
     {
         var all = d.Items.OfType<Dim>().ToList();
         foreach (var a in all.Where(q => q.Shift != 0 && q.Lift == 0))
@@ -47,7 +47,7 @@ public class SheetClashTests
     }
 
     /// <summary>Tekstet horizontale dhe vertikale (të pjerrëtave u mbivendoset kutia, jo shkrimi) dhe tekstet e kuotave.</summary>
-    static IEnumerable<string> Clashes(Vk.Core.Drawing.Drawing d)
+    internal static IEnumerable<string> Clashes(Vk.Core.Drawing.Drawing d)
     {
         static bool Square(double a) { var q = Math.Abs(a) % (Math.PI / 2); return q < 0.02 || q > Math.PI / 2 - 0.02; }
         var t = d.Items.OfType<Text>().Where(x => Square(x.Rot)).Select(x => { var b = Box.Empty; x.Extend(ref b); return (x.S, B: b); })

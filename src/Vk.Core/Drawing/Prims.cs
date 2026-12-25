@@ -542,6 +542,8 @@ public static class Layers
     public const string Soil = "VK-DHE";
     public const string Gravel = "VK-ZHAVORR";
     public const string LeanFill = "VK-BETON-VARFER";
+    /// <summary>Gërmimi: dheu i mbushur te prerja dhe shpatet, vija e ujit.</summary>
+    public const string DigFill = "VK-GERMIM-DHE", Water = "VK-UJE";
     /// <summary>
     /// Plani i strukturave (K-SP), ngjyrat e matura nga Union Bank K-KP-07: soleta bezhë, trarët nën soletë gri me
     /// vijë të ndërprerë, elementet e prera (kolona, mure) portokalli, akset vijë-pikë e zezë.
@@ -596,6 +598,8 @@ public static class Layers
         new(Soil,         34, 140, 100,  60, 0.13, "Continuous"),
         new(Gravel,       8, 110, 110, 110, 0.13, "Continuous"),
         new(LeanFill,     252, 215, 215, 215, 0.00, "Continuous"),
+        new(DigFill,      254, 233, 222, 200, 0.00, "Continuous"),
+        new(Water,        5,  21, 101, 192, 0.25, "HIDDEN"),
         new(PlanSlab,     254, 243, 237, 226, 0.00, "Continuous"),
         new(PlanSlabOther, 254, 240, 238, 235, 0.00, "Continuous"),
         new(PlanBeam,     254, 220, 217, 208, 0.00, "Continuous"),

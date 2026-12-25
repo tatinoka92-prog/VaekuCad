@@ -401,6 +401,13 @@ Step 'plani: lidhjet analitike – shtresa dhe karta e kolonës' {
   Kerko 'C/2'; Settle 30; NoBox; $k = PTxt '^Lidhja analitike$'; $d = PTxt '^(direkt|e ngurtë)'; Shot 'plani_lidhjet'; if (-not $k -or -not $d) { throw "karta: '$k' · '$d'" }
   KK 'lidhjet'; Keys '{ESC}'; Settle 30; NoBox; if ((Ndryshime) -ne $n) { throw "lidhjet ndryshuan modelin: $(Ndryshime), para $n" }; "$s · $d"
 }
+Step 'plani: gërmimi – pilota të kafshuara, uji, fleta K-GR dhe Ctrl+Z' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; Keys '{ESC}'; [void](Click '^Gërmim$' 'Button' 5 (Pln)); Settle 30; KK 'gropaKrijo'; Settle 90; NoBox; $t = Stat; $a = PTxt '^\d+ m² · '; Shot 'plani_gropa'; if ($t -notmatch '^\+ GROPA 1' -or -not $a) { throw "gropa: $t · $a" }
+  KK 'gropaSecant'; Settle 90; NoBox; $u = Stat; $c = @(Els '^Kafshimi në fund$' 'Text' (Pln)).Count; Shot 'plani_gropa_pilotat'; if (-not $c) { throw "kontrolli i kafshimit mungon: $u" }
+  [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; $f = PTxt '^K-GR-01 · GROPA 1'; Shot 'plani_gropa_fleta'; [void](Click '^Plani$' 'Button' 5 (Pln)); Settle 60; if (-not $f) { throw 'fleta K-GR-01 nuk doli' }
+  Keys '^z'; Settle 60; Keys '^z'; Settle 60; NoBox; if (@(Els '^GROPA 1$' 'Text' (Pln)).Count) { throw 'gropa mbeti pas Ctrl+Z' }; if ((Ndryshime) -ne $n) { throw "gropa ndryshoi modelin: $(Ndryshime), para $n" }; "$t · $u · $f"
+}
 Step 'plani: konsoli nga skaji, pastaj skaji bëhet hark' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); $b = (ById 'formaKonsol').Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400
   $q = Px -20 775; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_konsoli'; Kliko -20 775; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ konsol 150 cm') { throw "konsoli: $(Ndryshime), para $n · $t" }
