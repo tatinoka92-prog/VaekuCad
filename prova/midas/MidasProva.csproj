@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Prova e lidhjes me MIDAS-in e vërtetë: një ndërtesë e njohur dërgohet te dokumenti bosh, analizohet dhe rezultatet krahasohen. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>MidasProva</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vk.Core\Vk.Core.csproj" />
+    <ProjectReference Include="..\..\src\Vk.Ui\Vk.Ui.csproj" />
+  </ItemGroup>
+</Project>

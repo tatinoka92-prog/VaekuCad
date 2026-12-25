@@ -1,0 +1,100 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using Vk.Core;
+using Vk.Core.Analysis;
+using Vk.Core.Rules;
+using Vk.Core.Sources;
+using Vk.Ui;
+
+// Prova e lidhjes me MIDAS Gen NX. Shkruan vetëm te një dokument bosh; modeli i hapur nuk preket. Çelësi nuk shfaqet asnjëherë.
+//   shiko                              çfarë është hapur te MIDAS (vetëm lexon)
+//   tabelat <modeli> <dosja>           tabelat që do të dërgoheshin, pa MIDAS
+//   dergo   <modeli> <dosja>           dërgon te dokumenti bosh, e ruan te <dosja>\<modeli>.mgbx dhe nis analizën
+//   merr    <dosja>                    forcat e modelit të dërguar → midas_forcat.json
+//   lexo    <dosja> <TABELA,…>         tabelat e modelit siç i kthen MIDAS (GET db/…)
+//   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
+Console.OutputEncoding = Encoding.UTF8;
+if (args.Length == 0) { Console.WriteLine("shiko | tabelat | dergo | merr | lexo | rezultat"); return 1; }
+var url = Environment.GetEnvironmentVariable("VK_MIDAS_URL") ?? VkSettings.Load().MidasUrl; var sw = Stopwatch.StartNew();
+string Key() => MidasLink.Find(out _) ?? throw new InvalidOperationException("Mungon çelësi i MIDAS-it.");
+var progress = new Say(sw);
+try
+{
+    switch (args[0])
+    {
+        case "shiko": { var o = await MidasSend.LookAsync(Key(), url); Console.WriteLine($"{o.State}: {o.Text} (nyje {o.Nodes}, elemente {o.Elements})"); return o.State == MidasSource.LinkState.Ok ? 0 : 2; }
+        case "tabelat": { Build(args[1], args[2]); return 0; }
+        case "dergo":
+        {
+            var (p, r, m, tables) = Build(args[1], args[2]); foreach (var c in MidasSend.Before(m)) Console.WriteLine($"  {(c.Ok ? "po" : c.Stops ? "JO" : "kujdes")}: {c.Text}"); if (MidasSend.Before(m).Any(c => !c.Ok && c.Stops)) return 3;
+            var res = await MidasSend.RunAsync(Key(), url, tables, Path.Combine(Path.GetFullPath(args[2]), args[1] + ".mgbx"), true, progress);
+            var map = MidasMap.Of(m, p, DateTime.Now, r); map.File = res.File; map.Analysed = res.Analysed; map.Save(args[2]);
+            Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {res.Nodes} nyje, {res.Elements} elemente, skedari {res.File}, analiza {(res.Analysed ? "po" : "jo")}"); foreach (var n in res.Notes) Console.WriteLine("  shënim: " + n); return 0;
+        }
+        case "merr":
+        {
+            var map = MidasMap.Load(args[1]) ?? throw new InvalidOperationException("Dosja nuk ka midas_elementet.json."); var f = await MidasForces.PullAsync(Key(), url, map, progress); f.Save(args[1]);
+            Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {f.Members.Count} elemente, rastet {string.Join(" ", f.Cases)}"); foreach (var x in f.Modes.Take(12)) Console.WriteLine($"  forma {x.No}: T={x.T:0.0000} s, masa X {x.MassX:0.00} %, Y {x.MassY:0.00} %"); foreach (var n in f.Notes) Console.WriteLine("  shënim: " + n); return 0;
+        }
+        case "lexo":
+            foreach (var t in args[2].Split(',')) { var (code, body) = await Call(HttpMethod.Get, "db/" + t, null); await File.WriteAllTextAsync(Path.Combine(args[1], $"db_{t}.json"), body); Console.WriteLine($"{t}: {code}, {body.Length} shkronja, {Cut(body)}"); }
+            return 0;
+        case "rezultat":
+        {
+            var map = MidasMap.Load(args[1]); var keys = args[3] switch { "shufrat" => map!.Bars.Values.SelectMany(x => x).Order().ToArray(), "nyjet" => Enumerable.Range(1, map!.Nodes).ToArray(), var s => s.Split(',').Select(int.Parse).ToArray() };
+            var a = new Dictionary<string, object> { ["TABLE_NAME"] = "SS_Table", ["TABLE_TYPE"] = args[2], ["UNIT"] = new { FORCE = "kN", DIST = "m" }, ["STYLES"] = new { FORMAT = "Fixed", PLACE = 6 }, ["NODE_ELEMS"] = new { KEYS = keys } };
+            if (args.Length > 4 && args[4] != "-") a["LOAD_CASE_NAMES"] = args[4].Split(','); if (args.Length > 5) a["PARTS"] = args[5].Split(',');
+            var (code, body) = await Call(HttpMethod.Post, "post/table", JsonSerializer.Serialize(new { Argument = a })); var f = Path.Combine(args[1], $"rez_{args[2]}.json"); await File.WriteAllTextAsync(f, body); Console.WriteLine($"{args[2]}: {code}, {body.Length} shkronja → {f}\n{Cut(body, 900)}"); return 0;
+        }
+        default: Console.WriteLine("Nuk e njoh: " + args[0]); return 1;
+    }
+}
+catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException or IOException) { Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] GABIM: {ex.GetBaseException().Message}"); return 4; }
+
+static string Cut(string s, int n = 160) => s.Length <= n ? s : s[..n] + "…";
+
+async Task<(int, string)> Call(HttpMethod how, string path, string? json)
+{
+    using var http = MidasSource.Client(Key(), url, TimeSpan.FromMinutes(10), null); using var q = new HttpRequestMessage(how, path); if (json is not null) q.Content = new StringContent(json, Encoding.UTF8, "application/json"); using var r = await http.SendAsync(q); return ((int)r.StatusCode, await r.Content.ReadAsStringAsync());
+}
+
+(VkProject, Urim, StructModel, List<MidasTable>) Build(string name, string dir)
+{
+    Directory.CreateDirectory(dir); var p = Models.Of(name); var r = new Urim().For(p.Info); var m = StructModel.Of(p, r); var t = MidasExport.Tables(m, r); int k = 0;
+    foreach (var f in Directory.GetFiles(dir, "t??_*.json")) File.Delete(f); foreach (var x in t) File.WriteAllText(Path.Combine(dir, $"t{k++:00}_{x.Path[(x.Path.LastIndexOf('/') + 1)..].ToUpperInvariant()}.json"), x.Json);
+    var sums = m.Cases.ToDictionary(c => c.Name, c => { var f = m.NodeLoads.Where(x => x.Key.Case == c.Name).Select(x => x.Value).ToList(); return new[] { f.Sum(x => x.X), f.Sum(x => x.Y), -m.Total(c.Name) - (c.Name == "G1" ? m.SelfWeight : 0) }; });
+    File.WriteAllText(Path.Combine(dir, "modeli.json"), JsonSerializer.Serialize(new { Modeli = name, m.Concrete, m.ModelWeight, m.SelfWeight, Shuma = sums, Themeli = m.Fixed.Concat(m.Springs.Keys).Order().ToArray(), Nyje = m.Nodes.Count, Shufra = m.Bars.Count, Pllaka = m.Plates.Count, Gjetjet = m.Issues.Select(i => i.Kind + ": " + i.Text) }, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+    Console.WriteLine($"{name}: {m.Nodes.Count} nyje, {m.Bars.Count} shufra, {m.Plates.Count} pllaka, {m.Cases.Count} raste, {m.Combos.Count} kombinime, {t.Count} tabela, pesha {m.ModelWeight:0} kN"); return (p, r, m, t);
+}
+
+/// <summary>Ecuria në një rresht për çdo hap.</summary>
+sealed class Say(Stopwatch sw) : IProgress<MidasProgress>
+{
+    public void Report(MidasProgress p) { if (p.Done == 0 || p.Done >= p.Total || p.Note.Length > 0) Console.WriteLine($"[{sw.Elapsed.TotalSeconds,5:0.0} s] {p.Step}: {p.Done} nga {p.Total} {p.Note}"); }
+}
+
+/// <summary>Ndërtesat e provës: një kornizë që llogaritet edhe me dorë dhe modelet e shembujve.</summary>
+static class Models
+{
+    public static VkProject Of(string name) => name switch
+    {
+        "kornize" => Frame(), "plane" => Demo.Plans(), "organike" => Demo.PlansOrganic(), "mure" => Demo.Walls(), "radier" => Demo.Raft(), "pilota" => Demo.Piles(), "themele" => Demo.Footings(), "kolona" => Demo.Models(), "kulla" => Demo.Towers(),
+        _ => throw new InvalidOperationException("Modelet: kornize, plane, organike, mure, radier, pilota, themele, kolona, kulla"),
+    };
+
+    /// <summary>Dy kate 3 m, një fushë 6 × 5 m, kolona 40x40, trarë 30x50, soletë 20 cm.</summary>
+    static VkProject Frame()
+    {
+        var p = new VkProject { Info = { Name = "Kornizë prove", Concrete = "C30/37" } }; string[] lv = { "THEMELI", "KATI 1", "KATI 2" };
+        for (int i = 0; i < 3; i++) p.Levels.Add(new Level { Name = lv[i], Elev = 3000 * i });
+        for (int f = 1; f <= 2; f++)
+        {
+            double z = 3000 * f; P3 At(double x, double y, double h) => new(x, y, h); int n = 0;
+            foreach (var (x, y) in new[] { (0.0, 0.0), (6000, 0), (6000, 5000), (0, 5000) }) p.Elements.Add(new Element { Id = $"K{++n}-{f}", Cat = Cat.Column, Mark = "K" + n, Type = "K 40x40", B = 400, H = 400, P1 = At(x, y, z - 3000), P2 = At(x, y, z) });
+            var c = new[] { At(0, 0, z), At(6000, 0, z), At(6000, 5000, z), At(0, 5000, z) }; for (int i = 0; i < 4; i++) p.Elements.Add(new Element { Id = $"T{i + 1}-{f}", Cat = Cat.Beam, Mark = $"T{f}-{i + 1}", Type = "T 30x50", B = 300, H = 500, P1 = c[i], P2 = c[(i + 1) % 4] });
+            p.Elements.Add(new Element { Id = $"S1-{f}", Cat = Cat.Slab, Mark = "S1", Type = "S20", B = 200, Outline = { At(150, 150, z), At(5850, 150, z), At(5850, 4850, z), At(150, 4850, z) } });
+        }
+        return p;
+    }
+}

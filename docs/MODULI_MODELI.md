@@ -117,7 +117,10 @@ Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjell
 
 **Kujdes, para përdorimit në projekt:**
 
-- Dërgimi është provuar vetëm me një server prove që imiton API-në e MIDAS-it, jo ende me MIDAS Gen NX të vërtetë. Prova e parë bëhet me një objekt të vogël.
+- Dërgimi është provuar vetëm me një server prove që imiton API-në e MIDAS-it. Prova e parë me MIDAS Gen NX të vërtetë u ndal te emri i një materiali
+  (MIDAS pranon deri 16 shkronja); emrat tani shkurtohen vetë. Një dërgim i plotë me MIDAS-in e vërtetë nuk është bërë ende.
+- `prova/midas` është mjeti i asaj prove: `MidasProva dergo kornize <dosja>` dërgon një ndërtesë të njohur te dokumenti bosh, e analizon dhe
+  `MidasProva merr <dosja>` merr forcat, që krahasohen me llogaritjen e pavarur.
 - ag, bora, era, γI, q, koeficientët ψ dhe susta e dheut janë vlera nisjeje: kontrollohen me aneksin kombëtar, sistemin e strukturës dhe raportin gjeologjik.
 - Shkallët dhe rampat shkojnë si ngarkesë, jo si pllaka. Seksionet jo drejtkëndore shkojnë si drejtkëndësh i barazvlershëm (me vërejtje). Shtytja e dheut
   mbi muret e bazamentit nuk është në model.
