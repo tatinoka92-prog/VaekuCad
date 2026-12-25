@@ -101,6 +101,9 @@ public sealed partial class PlanEditor
     public PlanResult? Last { get; private set; }
     public string Message { get; private set; } = "";
     public bool Busy => Base is not null || Points.Count > 0;
+    VkProject? _trial;
+    /// <summary>Modeli me ndryshimin që po bëhet (elementi nën maus, muri që po vizatohet) para se të vendoset; null kur nuk ka.</summary>
+    public VkProject? Trial => Busy || Ghost.Count > 0 || GhostPoly.Count > 0 ? _trial : null;
 
     /// <summary>Gjeometria u ndryshua (ripikturohet plani) dhe pamja e veprimit u ndryshua (vetëm shtresa sipër).</summary>
     public event Action? Applied;
@@ -114,7 +117,7 @@ public sealed partial class PlanEditor
     public void Refresh(bool force = false)
     {
         if (!force && _version == S.Version) return;
-        _version = S.Version; Level = S.Home(Same(S.Live.Levels, Level));
+        _version = S.Version; _trial = null; Level = S.Home(Same(S.Live.Levels, Level));
         Lv = PlanLevel.Of(S.Live, Level); LinesRead(); Floor = S.FloorOf(Level);
         Sel.RemoveAll(id => Lv.Get(id) is null);
         if (SelHole is { } h && Lv.HoleAt(h.At)?.El.Id != h.Slab) SelHole = null;
@@ -219,7 +222,7 @@ public sealed partial class PlanEditor
         Update();
     }
 
-    void Cancel() { Base = null; Points.Clear(); _bulge.Clear(); _arcOpen = false; CantAt = null; EdgeMode = ContourMode.Move; Typed = ""; _edgeKind = ""; _lineGrip = null; _stairGrip = null; _digGrip = null; StairDraft = null; RampDraft = null; RampNote = ""; TextDraft = null; _textEl = null; GhostStairs.Clear(); _end = 0; Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLines.Clear(); GhostLine = null; LineNote = ""; GhostOpen = false; Preview = null; Hit = null; TrackLine = null; NewAt = null; GhostDims.Clear(); }
+    void Cancel() { _trial = null; Base = null; Points.Clear(); _bulge.Clear(); _arcOpen = false; CantAt = null; EdgeMode = ContourMode.Move; Typed = ""; _edgeKind = ""; _lineGrip = null; _stairGrip = null; _digGrip = null; StairDraft = null; RampDraft = null; RampNote = ""; TextDraft = null; _textEl = null; GhostStairs.Clear(); _end = 0; Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLines.Clear(); GhostLine = null; LineNote = ""; GhostOpen = false; Preview = null; Hit = null; TrackLine = null; NewAt = null; GhostDims.Clear(); }
 
     void Pick(P2 q, double tol, bool add)
     {
@@ -1027,7 +1030,7 @@ public sealed partial class PlanEditor
         }
         if (op is not null)
         {
-            var (p, res) = S.Try(new[] { op }); Preview = res;
+            var (p, res) = S.Try(new[] { op }); Preview = res; _trial = res.Ok ? p : null;
             foreach (var e in PlanLevel.Of(p, Level).Els) if (res.Changed.Contains(e.Id)) Ghost.Add(e);
             if (res.Ok) LinksLive(p, res.Changed);
             if (SelOpening is { } so && op.Kind == PlanKinds.OpeningEdit && Lv.Get(so.Wall) is { } sw) { double u = PlanOpenings.Local(sw.E, so.At + op.V).X; if (Lv.OpeningAt(so.At) is { } was) { Ghost.Clear(); OpeningShape(sw, u, was.El.E.Openings[was.Index].Width, was.El.E.Openings[was.Index]); } }

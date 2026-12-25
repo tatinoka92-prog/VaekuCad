@@ -54,6 +54,23 @@ internal sealed class StructBuild
         return _m;
     }
 
+    /// <summary>
+    /// Vetëm vijat: kolonat, muret dhe trarët me pikat ku takohen, pa pllaka dhe pa ngarkesa. Është i njëjti skelet që shkon te MIDAS; mbi të
+    /// llogariten qendrat e kateve gjatë punës (<see cref="Centers"/>).
+    /// </summary>
+    internal StructBuild Lines()
+    {
+        FindPlanes(); Columns(); Walls(); Beams(); var slabs = _planes.Select(pl => pl.Slabs).ToList(); foreach (var pl in _planes) pl.Slabs = new();
+        for (int k = 0; k < 5; k++) { int n = _pts.Count, w = _onWall.Count; foreach (var pl in _planes) Net(pl); foreach (var x in _walls) x.Chain = Split(x.Chain); if (n == _pts.Count && w == _onWall.Count) break; }
+        for (int i = 0; i < _planes.Count; i++) _planes[i].Slabs = slabs[i]; return this;
+    }
+    internal IEnumerable<(Element E, int Pt, double Z0, double Z1)> ColumnLines => _cols.Select(c => (c.E, c.Pt, c.Z0, c.Z1));
+    internal IEnumerable<(Element E, IReadOnlyList<int> Chain, double Z0, double Z1, Func<P2, double> U)> WallLines => _walls.Select(w => (w.E, (IReadOnlyList<int>)w.Chain, w.Z0, w.Z1, w.U));
+    internal bool Has(Plane pl, Element e) => _book.For(e).Contains(pl.Lv.Level);
+    internal int PtOf(P2 q) => Pt(q, _o.Merge);
+    internal bool OnGround(PlanSheet.SlabEl s, Plane pl) => Raft(s, pl);
+    internal static double WaffleT(double h, Urim j) => Waffle(h, j);
+
     // ================================================================= pikat
 
     static (int, int) Cell(P2 q) => ((int)Math.Floor(q.X / 100), (int)Math.Floor(q.Y / 100));

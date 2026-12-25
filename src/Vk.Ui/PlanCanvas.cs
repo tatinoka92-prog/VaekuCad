@@ -225,6 +225,7 @@ sealed partial class PlanCanvas : FrameworkElement
         foreach (var l in ed.GhostLines) dc.DrawGeometry(l.Ring ? Br(Blue, 0.08) : null, Pn(Blue, 2, true), Shape(l.Pts(), null, !l.Ring));
 
         if (ed.LinksOn) DrawLinks(dc, ed);
+        DrawCenters(dc);
 
         // gropa e zgjedhur: gjithë kontura, anët e zgjedhura më të trasha
         if (ed.OneDig is { } dig)

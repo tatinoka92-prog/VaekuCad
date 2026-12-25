@@ -418,6 +418,15 @@ Step 'plani: kafazi me katër mure, dera me dritare' {
   if ((Ndryshime) -ne $n + 5) { throw "dera: $(Ndryshime), para $n · $u" }; Shot 'plani_kafazi'
   for ($i = 0; $i -lt 5; $i++) { Keys '^z'; Settle 90; NoBox }; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
 }
+Step 'plani: qendra e masës dhe e ngurtësisë lëviz me murin që vizatohet' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; Keys '{ESC}'; $a = "$((ById 'qendraEx' (Pln)).Current.Name) · $((ById 'qendraEy' (Pln)).Current.Name)"; if ($a -notmatch '^\d+ cm · \d+ cm$') { throw "qendrat: '$a'" }
+  [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Mur$' 'Button' 5 (Pln)); Kliko 650 150; $q = Px 800 155; [Inp]::Move($q[0], $q[1]); $w = PTxt '^ishte ' 30; Settle 60
+  $u = "$((ById 'qendraEx' (Pln)).Current.Name) · $((ById 'qendraEy' (Pln)).Current.Name)"; Shot 'plani_qendrat'; if ((Ndryshime) -ne $n) { throw "qendrat ndryshuan modelin: $(Ndryshime), para $n" }
+  [Inp]::Click($q[0], $q[1]); Keys '{ESC}'; Keys '{ESC}'; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1) { throw "muri: $(Ndryshime), para $n · $(Stat)" }; $v = "$((ById 'qendraEx' (Pln)).Current.Name) · $((ById 'qendraEy' (Pln)).Current.Name)"; if ($v -ne $u) { throw "gjatë vizatimit '$u', pas vendosjes '$v'" }
+  Keys '^z'; Settle 90; NoBox; $b = "$((ById 'qendraEx' (Pln)).Current.Name) · $((ById 'qendraEy' (Pln)).Current.Name)"; if ($b -ne $a) { throw "pas Ctrl+Z: '$b', para '$a'" }
+  KK 'qendrat'; Settle 30; if (@(Els '^Ekscentriciteti ' 'Text' (Pln) | Where-Object { -not $_.Off }).Count) { throw 'kutia e qendrave nuk u fsheh' }; KK 'qendrat'; Settle 60; NoBox; [void](PTxt '^Ekscentriciteti ' 15); "$a → $u ($w)"
+}
 Step 'plani: matja dhe filtri' {
   [void](Harta); [void](Click '^Mat$' 'Button' 5 (Pln)); Kliko 500 0; $q = Px 1050 0; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; $a = (ById 'matja').Current.Name; if ($a -notmatch '^5\.\d\d m') { throw "matja live: '$a'" }
   Kliko 1050 0; Keys '{ENTER}'; Start-Sleep -Milliseconds 400; $a = (ById 'matja').Current.Name; Shot 'plani_matja'; Keys '{ESC}'; Keys '{ESC}'; if ($a -notmatch '^5\.\d\d m') { throw "matja: '$a'" }
@@ -744,9 +753,12 @@ Step 'mbyllja e programit' {
   elseif ($q) { [void](Box '^(No|Jo)$' 2) }
   [void]$script:p.WaitForExit(10000)
   if (-not $script:p.HasExited) {
-    # gjendja për diagnozë: a përgjigjet programi, cilat dritare janë hapur, a e mbyll një kërkesë e dytë
-    $script:p.Refresh(); $d = "përgjigjet: $($script:p.Responding) · dritaret: $((Tops | ForEach-Object { $_.Current.Name }) -join ' | ')"; Shot 'mbyllja_1'
-    CloseWin (Win $Kryesorja); [void]$script:p.WaitForExit(20000); throw "programi nuk u mbyll me kërkesën e parë ($d) · me të dytën: $(if ($script:p.HasExited) { 'po' } else { 'jo' })"
+    # gjendja për diagnozë; pastaj ✕ me maus, si përdoruesi. Kërkesa e UIA-s ndonjëherë nuk arrin te programi (atëherë ditari nuk ka asnjë rresht MBYLLJA): vlen klikimi.
+    $w = Win $Kryesorja; $s = try { "$($w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Current.WindowInteractionState)" } catch { "$_" }; $l = "$env:LOCALAPPDATA\VAEKU\VaekuStudio.log"
+    $a = [bool](@(Get-Content $l -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 4) -match 'MBYLLJA'); $script:p.Refresh()
+    $d = "kërkesa arriti: $a · dritarja: e ndezur $($w.Current.IsEnabled), $s · përgjigjet: $($script:p.Responding) · dritaret: $((Tops | ForEach-Object { $_.Current.Name }) -join ' | ')"; Shot 'mbyllja_1'
+    Front $w; $b = $w.Current.BoundingRectangle; [Inp]::Click([int]($b.Right - 24), [int]($b.Y + 16)); if (Box '' 3) { [void](Box '^(No|Jo)$' 2) }; [void]$script:p.WaitForExit(20000)
+    if ($a -or -not $script:p.HasExited) { throw "programi nuk u mbyll me kërkesën e parë ($d) · me ✕: $(if ($script:p.HasExited) { 'po' } else { 'jo' })" }; Say "    KUJDES: mbyllja u bë me ✕, kërkesa e parë nuk arriti te programi ($d)"
   }
   "kodi $($script:p.ExitCode)$(if ($q) { " · $q" })"
 }

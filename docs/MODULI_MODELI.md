@@ -23,6 +23,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | gati: **Gërmim**, fletët K-GR |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
 | 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapat 1–6 gati (akset, vizatimi, ngarkesat, modeli analitik, dërgimi, forcat te kolonat dhe trarët); dërgimi dhe kthimi presin provën me MIDAS të vërtetë; muret, soletat dhe themelet ende pa forca |
+| 20 | Qendra e masës dhe ekscentriciteti duken gjatë gjithë punës, pa dërguar te MIDAS | gati: CM, CR, ex, ey, drifti (kapitulli 9a) |
 
 ## 0. Shiriti, galeria dhe paneli
 
@@ -470,6 +471,36 @@ Lidhjet e gjithë ndërtesës dhe dërgimi: hapat 4 dhe 5 më sipër.
 Claude: `list_elements` me `kind: plan` jep përmbledhjen e katit dhe çdo lidhje që nuk është direkte.
 
 Kodi: `Analysis/Analytic.cs`, `Edit/Plan/PlanEditorLinks.cs`, `Vk.Ui/PlanPanelsLinks.cs`.
+
+## 9a. Qendra e masës dhe e ngurtësisë gjatë punës
+
+Struktura rregullohet para se të shkojë te MIDAS: plani tregon gjatë gjithë kohës ku është **CM** (qendra e masës, rreth blu i ndarë në katër) dhe
+**CR** (qendra e ngurtësisë, romb i kuq) i katit që mbajnë kolonat dhe muret e këtij plani.
+
+- **Ndërsa vizaton ose lëviz** një mur, kolonë, tra a soletë, dy pikat lëvizin para klikimit; vendi i vjetër mbetet i zbehtë me shigjetë, dhe kutia shkruan
+  "ishte …". Pas klikimit ose Ctrl+Z numrat vlejnë për modelin e ri.
+- **Fusha me vija** rreth CR është ±0.30·r: sa kohë CM është brenda saj, ekscentriciteti pranohet. Jashtë saj gjithçka del me të kuqe.
+- **Kutia** poshtë majtas: ex dhe ey në cm me kufirin, rrezja e përdredhjes r kundrejt ls, drifti më i madh i katit, T1 dhe a është lëkundje apo
+  përdredhje. Klikimi kalon te plani poshtë kutisë; kutia zbehet kur mausi është aty.
+- **Karta "Qendrat e kateve"** djathtas (kur s'është zgjedhur gjë): gjithë katet; klikimi mbi një kat hap planin që e mban.
+- Shtresa **Qendrat CM · CR** te SHTRESAT i ndez dhe i fik (mbahet mend). Në fletë dhe në eksport nuk dalin.
+
+| Kontrolli | Kufiri | Burimi |
+|---|---|---|
+| ex, ey | ≤ 0.30·rx, 0.30·ry | EC8 4.2.3.2(6) |
+| r | ≥ ls (rrezja e inercisë së masës) | EC8 4.2.3.2(6): ndryshe ndërtesa përdridhet lehtë, q ulet (5.2.2.1) |
+| Drifti dr·ν / h | ≤ 0.50 % (rregulli **RG-10**) | EC8 4.4.3.2, ν = 0.5; te kolona ose muri që lëviz më shumë |
+| T1 | lëkundje në X ose Y | përdredhja si formë e parë del me të kuqe |
+
+**Si llogaritet** (`Analysis/Centers.cs`): kolonat, muret dhe trarët, bashkë me një rrip solete, bëhen kornizë hapësinore me ngurtësi 0.5·E·I; çdo kat
+lëviz si pllakë e ngurtë (ux, uy, θ). CR është pika ku një forcë në atë kat nuk e përdredh. Masa është G + ψ2·Q nga ngarkesat e hapit 3 (ose vlerat e
+rregullave kur s'janë vënë). Format e lëkundjes dhe spektri i projektit japin driftin (CQC).
+
+**Është vlerësim**: baza merret e ngulur, katet të ngurta, shkallët dhe rampat nuk mbajnë. Kundrejt një modeli me elemente të fundme të demove CR del
+mesatarisht 1 – 3 % të brinjës së ndërtesës larg (ndonjë kat deri 6 %) dhe tri periodat e para brenda rreth 12 %. Te ndërtesa me krah të gjatë CR del 9 %
+larg (deri 16 %), sepse atje soleta përkulet në planin e vet. Numrat e projektit vijnë nga analiza (hapat 5 dhe 6).
+
+Kodi: `Analysis/Centers.cs`, `Vk.Ui/PlanPanelsCenters.cs`, `Vk.Ui/PlanCanvasCenters.cs`; modeli me elementin nën maus është `PlanEditor.Trial`.
 
 ## 10. Gërmimi dhe mbrojtja e gropës
 

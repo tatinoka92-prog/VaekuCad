@@ -97,7 +97,7 @@ public sealed partial class PlanWindow
     void RefreshRight()
     {
         if (_stage == 6) ResultsPicked();
-        _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
+        _centersCard = false; _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found or PlanTool.Ramp or PlanTool.Text) { NewPanel(); Foot(); return; }
@@ -574,7 +574,7 @@ public sealed partial class PlanWindow
             c.Children.Add(Ui.Row(Cap(CatName(g.Key, g.Count())), Ui.T(g.Count().ToString(), 12, true), g.Key == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
         }
         if (!_ed.Lv.Els.Any(e => !e.Below)) c.Children.Add(Hint("Kati është ende bosh: zgjidh Kolonë, Tra, Mur ose Soletë te shiriti dhe vizato mbi akset."));
-        if (_check) RebarCard(); LinksFloor(); DigsFloor(); KeysCard();
+        CentersCard(); if (_check) RebarCard(); LinksFloor(); DigsFloor(); KeysCard();
     }
 
     // ================================================================= shënimet

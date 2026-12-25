@@ -19,6 +19,8 @@ public sealed class VkSettings
     public double AutosaveMinutes { get; set; } = 2;
     /// <summary>Trashësitë e vërteta të vijave edhe në ekran; false = vija të holla gjatë punës.</summary>
     public bool LineWeights { get; set; }
+    /// <summary>Qendra e masës dhe e ngurtësisë mbi plan gjatë punës.</summary>
+    public bool Centers { get; set; } = true;
 
     static string FilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VAEKU", "vk_cad.json");

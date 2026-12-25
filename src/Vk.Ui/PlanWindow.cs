@@ -194,7 +194,7 @@ public sealed partial class PlanWindow : Window
             if (!_s.Dirty && Stamp(Session.Plan) != Stamp(_s.File)) { var at = _level.Name; Attach(false); if (_s.Live.Levels.FirstOrDefault(l => l.Name == at) is { } l0) OpenLevel(l0, false); return; }
             _s.Use(Session.Rules, Session.Manual); _ed.Refresh(true);
             _builtFor = _s.Dirty ? -1 : _s.Version; if (!_s.Dirty) TakeSession();
-            Redraw(false); FillLeft(); RefreshRight(); if (_builtFor < 0) _recheck.Start(); if (_stage > 0) { FillGallery(); Struct(); }
+            Redraw(false); FillLeft(); RefreshRight(); if (_builtFor < 0) _recheck.Start(); if (_stage > 0) { FillGallery(); Struct(); } NewCenters(false);
         });
     });
 
@@ -214,7 +214,7 @@ public sealed partial class PlanWindow : Window
         _ed = new PlanEditor(_s, start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault(l => _s.Live.Levels.Any(o => o.Tip == l.Name)) ?? _s.Live.Levels.FirstOrDefault() ?? new Level());     // projekti bosh hapet te kati tip
         if (old is not null) { _ed.Ortho = old.Ortho; _ed.SnapOn = old.SnapOn; _ed.Polar = old.Polar; _ed.TrackOn = old.TrackOn; _ed.StepOn = old.StepOn; _ed.Modes = old.Modes; }
         else _ed.Ortho = true;
-        _ed.Changed += () => { Prompt(); LiveRight(); }; _ckWait.Tick += (_, _) => Guard("KONTROLLI", FillChecks);
+        _ed.Changed += () => { Prompt(); LiveRight(); LiveCenters(); }; _ckWait.Tick += (_, _) => Guard("KONTROLLI", FillChecks);
         _ed.Applied += GeometryChanged;
         _ed.OpeningAsked += AskOpening;
         _ed.LinesChanged += () => Guard("VIJA", () => { bool sheet = _s.Notes.Lines.Any(l => l.Print) || _printed; _printed = _s.Notes.Lines.Any(l => l.Print); if (sheet) NotesChanged(); else { FillChanges(); RefreshRight(); } _cv.InvalidateVisual(); Say(_ed.Message); });
@@ -224,7 +224,7 @@ public sealed partial class PlanWindow : Window
         TakeSession();
         Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
         _source.Text = $"Burimi: {(NewProject.Is(Session.Source) ? "i vizatuar te programi" : Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {_s.Live.Info.Concrete}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
-        Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit); RedrawDig();
+        Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit); RedrawDig(); NewCenters(true);
         // "34 nga 34 ndryshime" nuk është vërejtje
         if (_s.Log.Where(l => !System.Text.RegularExpressions.Regex.IsMatch(l, @": (\d+) nga \1 ndryshime")).Take(2).ToList() is { Count: > 0 } warn) Say("Kujdes: " + string.Join(" · ", warn));
     }
@@ -366,7 +366,7 @@ public sealed partial class PlanWindow : Window
     void GeometryChanged() => Guard("NDRYSHIMI", () =>
     {
         _solids = null; Redraw(_ed.Tool == PlanTool.Axis && _cv.Whole); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
-        FillLeft(); if (_stage > 0) Struct(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start();
+        FillLeft(); if (_stage > 0) Struct(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start(); LiveCenters();
         string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
         Say(_ed.Message + warn);
     });
@@ -555,7 +555,7 @@ public sealed partial class PlanWindow : Window
         _sv.Visibility = s == "Fleta" ? Visibility.Visible : Visibility.Collapsed;
         _v3.Visibility = s == "3D" ? Visibility.Visible : Visibility.Collapsed;
         _toggles.IsEnabled = s == "Plani"; ToolsRow();
-        UnderRow(); if (s == "Fleta") Sheet(false);
+        ShowCenters(); UnderRow(); if (s == "Fleta") Sheet(false);
         if (s == "3D") Draw3D(); else if (StatusText.StartsWith("3D:")) Say("");
         if (s == "Plani") _cv.Focus();
         Prompt(); Foot();
@@ -571,7 +571,7 @@ public sealed partial class PlanWindow : Window
     void NotesMode(bool on)
     {
         if (on) { _ed.SetTool(PlanTool.Select); if (_seg != "Plani") Segment("Plani"); }
-        _cv.SetNotes(on); ToolsRow(); RefreshRight(); Prompt(); _cv.Focus();
+        _cv.SetNotes(on); ShowCenters(); ToolsRow(); RefreshRight(); Prompt(); _cv.Focus();
     }
 
     static Button Seg(string text, bool on, Action go)
@@ -624,7 +624,7 @@ public sealed partial class PlanWindow : Window
             c.Click += (_, _) => Guard("SHTRESAT", () => { _layers ^= l; _cv.ShowLines = (_layers & PlanLayers.Lines) != 0; Redraw(false); if (_seg == "3D") Draw3D(); });
             _layersBox.Children.Add(c);
         }
-        DigsRow(); LinksRow();
+        DigsRow(); LinksRow(); CentersRow();
     }
 
     UIElement Body()
@@ -685,7 +685,7 @@ public sealed partial class PlanWindow : Window
         at.MouseLeftButtonUp += (_, e) => { e.Handled = true; Guard("KATI", () => FloorMenu(at)); }; DockPanel.SetDock(at, Dock.Left); top.Children.Add(at);
         top.Children.Add(_prompt);
         Put(Line(top, 0, 1), 0);
-        var host = new DockPanel(); var strip = Strip(); DockPanel.SetDock(strip, Dock.Right); host.Children.Add(strip); var views = _views; host.Children.Add(views); views.Children.Add(_cv); views.Children.Add(_sv); views.Children.Add(_v3);
+        var host = new DockPanel(); var strip = Strip(); DockPanel.SetDock(strip, Dock.Right); host.Children.Add(strip); var views = _views; host.Children.Add(views); views.Children.Add(_cv); CentersBox(); views.Children.Add(_sv); views.Children.Add(_v3);
         _sv.Visibility = _v3.Visibility = Visibility.Collapsed;
         Put(host, 1);
 
@@ -804,7 +804,7 @@ public sealed partial class PlanWindow : Window
     void OpenLevel(Level l, bool fit)
     {
         _ed.Open(l); _digWas = _ed.DigsShown; Redraw(fit); RedrawDig(); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
-        ToolsRow(); FillLeft(); RefreshRight(); Prompt(); if (_stage == 6) ResultPlan(); else if (_stage > 0) FillNet();
+        ShowCenters(); ToolsRow(); FillLeft(); RefreshRight(); Prompt(); if (_stage == 6) ResultPlan(); else if (_stage > 0) FillNet();
     }
 
     static Border RowOf(UIElement child, bool on, Action go, string name)

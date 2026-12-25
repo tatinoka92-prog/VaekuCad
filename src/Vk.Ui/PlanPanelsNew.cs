@@ -174,7 +174,7 @@ public sealed partial class PlanWindow
     /// <summary>Provon elementin nën maus dhe rishkruan rreshtat; thirret pasi mausi ndalet një çast.</summary>
     void FillChecks()
     {
-        _ckWait.Stop(); var (ck, lk, sum) = _seg == "Plani" && !_cv.NotesMode ? _ed.Drawing() : (new(), new(), "");
+        _ckWait.Stop(); var (ck, lk, sum) = _seg == "Plani" && !_cv.NotesMode ? _ed.Drawing() : (new(), new(), ""); LiveCenters();   // modeli i provës për vendin ku ndaloi mausi del këtu
         if (_sum.Text != sum) _sum.Text = sum; ActEnabled(); if (_ckBody is null || _lkBody is null) return;
         string seen = string.Join("|", ck) + "§" + string.Join("|", lk); if (seen == _ckSeen) return; _ckSeen = seen; _ckBody.Children.Clear(); _lkBody.Children.Clear();
         foreach (var c in ck) _ckBody.Children.Add(CheckLine(c));

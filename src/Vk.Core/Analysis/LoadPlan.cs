@@ -72,6 +72,55 @@ public sealed class LoadPlan
         return null;
     }
 
+    /// <summary>Pesha sizmike e një solete, G1 + G2 + ψ2·Q: shuma (kN), momenti i parë (kN·m) dhe i dyti rreth zeros (kN·m²).</summary>
+    public readonly record struct Mass(double W, P2 S, double I)
+    {
+        public Mass Add(double w, P2 at) { var q = at / 1000; return new(W + w, S + q * w, I + w * q.Dot(q)); }
+        public static Mass operator +(Mass a, Mass b) => new(a.W + b.W, a.S + b.S, a.I + b.I);
+        public P2 At => W > 0 ? S * (1000 / W) : default;
+        /// <summary>Rrezja e inercisë rreth qendrës (mm).</summary>
+        public double Radius => W > 0 ? Math.Sqrt(Math.Max(0, I / W - (S / W).Dot(S / W))) * 1000 : 0;
+    }
+
+    /// <summary>Pesha sizmike sipas soletave, e mbledhur qelizë pas qelize: edhe pjesa nën trarë dhe zonat me ngarkesë tjetër.</summary>
+    public Dictionary<PlanSheet.SlabEl, Mass> Masses(VkProject p, Urim r)
+    {
+        var res = new Dictionary<PlanSheet.SlabEl, Mass>(); var zones = Loads.On(p, Level.Id).Where(l => l.Kind == LoadKinds.Zone && l.Pts.Count >= 3).Select(z => (Z: z, B: Geo.BoundsOf(z.Pts))).ToList();
+        foreach (var (o, g, own, first) in _own)
+        {
+            Mass m = default; double a = g * g / 1e6;
+            for (int i = 0; i < own.GetLength(0); i++)
+            {
+                // rreshti i qelizave: shumat mblidhen sipas fushës, që të mos shumëzohet për çdo qelizë
+                double x = (o.X + (i + 0.5) * g) / 1000; int run = 0; double n = 0, sy = 0, syy = 0; void Flush() { if (n == 0) return; var f = Fields[first + run - 1]; double w = (f.G1 + f.G2 + f.Use.Psi2 * f.Q) * a; m = new(m.W + w * n, m.S + new P2(x * n, sy) * w, m.I + w * (x * x * n + syy)); n = sy = syy = 0; }
+                for (int j = 0; j < own.GetLength(1); j++)
+                {
+                    int k = own[i, j]; if (k != run) { Flush(); run = k; } if (k == 0) continue; double y = (o.Y + (j + 0.5) * g) / 1000;
+                    if (zones.Count > 0 && zones.LastOrDefault(z => x * 1000 > z.B.MinX && x * 1000 < z.B.MaxX && y * 1000 > z.B.MinY && y * 1000 < z.B.MaxY && Geo.Inside(z.Z.Pts, new P2(x, y) * 1000)).Z is { } zn)
+                    {
+                        var f = Fields[first + k - 1]; var use = zn.Use.Length > 0 ? Loads.Use(zn.Use) : f.Use; m = m.Add((f.G1 + (zn.G ?? f.G2) + use.Psi2 * (zn.Q ?? (zn.Use.Length > 0 ? use.Of(r) : f.Q))) * a, new P2(x, y) * 1000); continue;
+                    }
+                    n++; sy += y; syy += y * y;
+                }
+                Flush();
+            }
+            res[Fields[first].Slab] = m;
+        }
+        return res;
+    }
+
+    /// <summary>Muret ndarëse, vijat dhe pikat e katit: G + ψ2·Q te vendi i vet.</summary>
+    public Mass Lines()
+    {
+        Mass m = default;
+        foreach (var it in Items)
+        {
+            double w = it.G + 0.3 * it.Q; var q = it.Item.Pts; if (it.Item.Kind == LoadKinds.Point) { if (q.Count > 0) m = m.Add(w, q[0]); continue; }
+            for (int i = 1; i < q.Count; i++) { var v = q[i] - q[i - 1]; int n = Math.Max(1, (int)Math.Ceiling(v.Len / 500)); for (int k = 0; k < n; k++) m = m.Add(w * v.Len / n / 1000, q[i - 1] + v * ((k + 0.5) / n)); }
+        }
+        return m;
+    }
+
     /// <summary>Betoni i katit × 25 (kN): soletat, trarët, shkallët dhe themelet në këtë kuotë, dhe kolonat e muret që ngrihen mbi të deri te kati tjetër.</summary>
     public static double Concrete(VkProject p, Level lv, Urim r)
     {

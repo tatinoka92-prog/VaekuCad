@@ -67,7 +67,7 @@ public sealed partial class PlanEditor
     {
         void Bad(string why) => c.Add(new(char.ToUpper(why[0]) + why[1..], "", "", false));
         if (ops.Count == 0) { if (LineNote.Length > 0) Bad(LineNote); return null; }
-        var (p, res) = S.Try(ops); if (!res.Ok) { if (res.Error.Length > 0) Bad(res.Error); return null; }
+        var (p, res) = S.Try(ops); if (!res.Ok) { if (res.Error.Length > 0) Bad(res.Error); return null; } _trial = p;
         var lv = PlanLevel.Of(p, Same(p.Levels, Level)); var ids = ops.SelectMany(o => o.New ?? new()).ToHashSet();
         return (p, lv, lv.Els.Where(e => ids.Contains(e.Id)).ToList(), Analytic.Floor(p, lv, S.Rules.AnalyticMerge));
     }
