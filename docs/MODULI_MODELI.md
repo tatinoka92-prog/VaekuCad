@@ -142,6 +142,9 @@ programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te eleme
 - Majtas: elementet që nuk kalojnë, ata në kufi, periodat, zhvendosja më e madhe, masa modale. Klikimi e çon pamjen tek elementi.
 - **Ndryshoje këtu**: seksioni i ri provohet menjëherë me forcat që ka; **Gjeje vetë** kërkon më të voglin që kalon (hapi 5 cm); **Vendos** e ndryshon te
   katet e zgjedhura, edhe te të gjitha kolonat e tjera me të njëjtin emër e masë.
+- **Themelet me forcat e reja**: themelet e veçuara vizatohen para analizës, me ngarkesat e soletave dhe fitila të hollë. Pas analizës kolona ka tjetër forcë
+  dhe hekur më të trashë, që do më shumë lartësi në themel. **Përshtati të gjitha** (ose **Vendos …** te një themel) i rrit aq sa duhet: gjerësia dhe lartësia
+  me hap 10 cm, ato me të njëjtat përmasa mbeten një tip, asnjë nuk zvogëlohet. Kur dy themele do të prekeshin, programi e thotë dhe nuk i ndryshon.
 - Pas ndryshimit forcat janë ende të modelit të mëparshëm: programi thotë sa ndryshime nuk janë dërguar. **Dërgo përsëri** (te një dokument bosh), pastaj
   **Merr forcat**.
 
@@ -469,12 +472,12 @@ Pas çdo marrjeje të forcave programi krahason vetë reaksionet e MIDAS-it me n
 
 **Ndërtesat e mëdha** (të njëjtit shembuj që përdor edhe programi), secila në një dokument të ri bosh:
 
-| Modeli | Nyje / elemente | Dërgimi me analizë | Reaksionet e 8 rasteve | T1 MIDAS / llogaritësi | Norma e N dhe My nga G1 |
+| Modeli | Nyje / elemente | Dërgimi me analizë | Reaksionet e 8 rasteve | T1 MIDAS / llogaritësi | Ndryshimi i N, My, Mz nga G1 (norma) |
 |---|---|---|---|---|---|
-| Mure dhe kafaz (`mure`) | 14 837 / 14 984 | 151 s | të barabarta | 1.184 / 1.160 s | N brenda 2 %, trarët brenda 4 % |
-| Pilota me koka (`pilota`) | 12 446 / 11 824 | 132 s | të barabarta | 2.314 / 2.200 s | N 0.3 %, My 7 % |
-| Radier mbi tokë (`radier`) | 31 244 / 30 345 | 395 s | të barabarta | 2.769 / 2.670 s | N 0.2 %, My 7 % |
-| Themele të veçuara, trarë lidhës (`themele`) | 5 842 / 5 639 | 76 s | të barabarta | 1.078 / 1.040 s | N 0.4 %, My 0.1 % |
+| Mure dhe kafaz (`mure`) | 14 837 / 14 984 | 151 s | të barabarta | 1.184 / 1.160 s | 0.1 %, 10 %, 8 % |
+| Pilota me koka (`pilota`) | 12 446 / 11 824 | 132 s | të barabarta | 2.314 / 2.200 s | 0.3 %, 7 %, 8 % |
+| Radier mbi tokë (`radier`) | 31 244 / 30 345 | 395 s | të barabarta | 2.769 / 2.670 s | 0.2 %, 7 %, 7 % |
+| Themele të veçuara, trarë lidhës (`themele`) | 5 842 / 5 639 | 76 s | të barabarta | 1.078 / 1.040 s | 0.4 %, 0.1 %, 3.5 % |
 
 "Të barabarta" = ndryshim nën 0.02 kN. Momentet e kolonave ndryshojnë më shumë aty ku një soletë pa trarë mbështetet direkt mbi kolonë (deri 14 % te kolonat e
 skajit): ngurtësia e soletës në një pikë varet nga madhësia e rrjetës, sot 50 cm. Prej saj vjen edhe ndryshimi i periodave 3–5 % dhe i forcave të tërmetit deri 10 %.

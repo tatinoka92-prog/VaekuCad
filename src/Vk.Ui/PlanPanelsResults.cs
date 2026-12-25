@@ -271,7 +271,13 @@ public sealed partial class PlanWindow
             var x = Card("Zhvendosja e kateve", $"kufiri {(100 * dr[0].Limit).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture)} %"); foreach (var q in dr) x.Children.Add(LeftRowIn(Ui.T(q.Level, 12, false, Ui.Sub, new Thickness(0, 1, 0, 1)), Line(Ui.T($"{q.Dr:0} mm · {(100 * q.Ratio).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} %", 12.5, true, q.Ok ? null : Ui.Red), Ui.T(q.Ok ? " ✓" : " ✗", 12.5, true, q.Ok ? Ui.Green : Ui.Red))));
             x.Children.Add(Hint("dr nga tërmeti i projektimit; përqindja është dr·ν/h (EC8 4.4.3.2)."));
         }
-        if (f is not null) Card("Ende pa forca").Children.Add(Hint("Nga MIDAS marrin forca kolonat dhe trarët. Muret, soletat dhe themelet armohen ende me llogaritjet e programit dhe sasitë minimale."));
+        if (f is not null && Fresh && _ed.PadsToFit is { Count: > 0 } pads)
+        {
+            var x = Card("Themelet me forcat e reja", $"{pads.Count} nuk {(pads.Count == 1 ? "kalon" : "kalojnë")}"); PadRows(x, pads);
+            var b = Ui.Flat(pads.Count == 1 ? "Përshtate" : "Përshtati të gjitha", primary: true); b.Padding = new Thickness(11, 4, 11, 5); b.Margin = new Thickness(0, 6, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Left; b.Focusable = false; b.IsEnabled = pads.All(q => q.New.Ok); b.Click += (_, _) => Guard("THEMELET", () => { if (!_ed.FitPads()) Say(_ed.Message); }); x.Children.Add(Id(b, "rezThemelet"));
+            x.Children.Add(Hint("U vizatuan para analizës. Rriten vetëm aq sa duhet; ato me të njëjtat përmasa mbeten një tip."));
+        }
+        if (f is not null) Card("Ende pa forca").Children.Add(Hint("Nga MIDAS marrin forca kolonat dhe trarët; themelet e veçuara dhe kokat e pilotave marrin forcën normale të kolonës së tyre. Muret, soletat dhe radieri armohen ende me llogaritjet e programit dhe sasitë minimale."));
         RebarCard();
     }
 
@@ -288,7 +294,9 @@ public sealed partial class PlanWindow
         if (!one) { Card("Rezultati").Children.Add(Wrap("Zgjidh një element.", Ui.Sub)); return; }
         var f = Forces; var ck = _worst.GetValueOrDefault(e.Id); var now = _built?.P.Elements.FirstOrDefault(x => x.Id == e.Id); bool has = f?.Members.ContainsKey(e.Id) == true;
         var c = Card("Nga MIDAS", !Fresh ? "duke rillogaritur…" : ""); void N(string a, string v, Color? col = null, string tip = "") { var l = Ui.T(a, 12.5, false, Ui.Sub, new Thickness(0, 2, 0, 2)); if (tip.Length > 0) l.ToolTip = tip; c.Children.Add(LeftRowIn(l, Ui.T(v, 12.5, true, col))); }
-        if (!has) c.Children.Add(Hint(e.Cat is Cat.Column or Cat.Beam ? f is null ? "Forcat e këtij elementi dalin pasi modeli analizohet te MIDAS dhe forcat merren këtu." : "Ky element nuk ishte te modeli i analizuar: dërgoje përsëri." : "Muret, soletat dhe themelet nuk marrin ende forca nga MIDAS: armohen me llogaritjet e programit."));
+        var over = e.Cat == Cat.Foundation && f is not null && e.E.Outline.Count >= 3 ? FoundDraw.Feet(_s.Live, e.E.Outline.Max(q => q.Z)).Where(x => Geo.Inside(e.E.Outline.Select(q => q.XY).ToList(), FoundDraw.Foot(x))).ToList() : new(); var foot = over.Count > 0 && _ed.FootN.Midas(over) ? _ed.FootN : null;
+        if (foot is not null) { string of = over.Count == 1 ? "e kolonës" : $"e {over.Count} kolonave"; N($"N {of}, G + Q", $"{Kn0(foot.Sum(over))} kN", null, "Për presionin e tokës"); N($"NEd {of}", $"{Kn0(over.Sum(x => foot[x].Uls))} kN", null, "Kombinimi më i madh, për betonin dhe hekurin; momentet e këmbës nuk merren ende"); }
+        else if (!has) c.Children.Add(Hint(e.Cat is Cat.Column or Cat.Beam ? f is null ? "Forcat e këtij elementi dalin pasi modeli analizohet te MIDAS dhe forcat merren këtu." : "Ky element nuk ishte te modeli i analizuar: dërgoje përsëri." : "Muret, soletat dhe radieri nuk marrin ende forca nga MIDAS: armohen me llogaritjet e programit."));
         else if (e.Cat == Cat.Column && now?.Req is { Analysis: { } an } rq)
         {
             N("NEd, shtypja më e madhe", $"{Kn0(an.NMax)} kN"); if (rq.Forces.Any(x => x.Seismic)) N("NEd me tërmetin", $"{Kn0(an.NEd)} kN", null, "Shtypja më e madhe te kombinimet sizmike");
@@ -303,9 +311,28 @@ public sealed partial class PlanWindow
         if (Since().Changed.Contains(e.Id) && has) c.Children.Add(Marked("!", Ui.Orange, Wrap("Elementi ndryshoi pas analizës: forcat janë ende të atij të vjetrit.", null, 12)));
 
         if (e.Cat is Cat.Column or Cat.Beam && (e.E.Profile is null || e.E.Profile.Kind == ShapeKind.Circle)) TryCard(e, ck);
+        if (e.Cat == Cat.Foundation && Fresh && _ed.PadsToFit.FirstOrDefault(x => x.Old.Id == e.Id) is { New: { } to } fit)
+        {
+            var same = _ed.PadsToFit.Where(x => x.Old.Type == fit.Old.Type && x.New.Size == to.Size).ToList(); var k = Card("Ndryshoje këtu"); PadRows(k, same);
+            k.Children.Add(Ui.Row("Presioni", Ui.T($"{to.Sigma:0} ≤ {to.Allow:0} kPa", 12.5, true, to.Sigma <= to.Allow + 0.5 ? Ui.Green : Ui.Red), null, LabelW)); if (to.Punch > 0) k.Children.Add(Ui.Row("Shpimi", Ui.T($"{Num.F(to.Punch, "0.00")} ≤ 1.00", 12.5, true, to.Punch <= 1 ? Ui.Green : Ui.Red), null, LabelW));
+            var b = Ui.Flat(same.Count == 1 ? $"Vendos {to.Size}" : $"Vendos {to.Size} te {same.Count} themelet", primary: true); b.Padding = new Thickness(11, 4, 11, 5); b.Margin = new Thickness(0, 6, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Left; b.Focusable = false; b.IsEnabled = same.All(q => q.New.Ok); b.Click += (_, _) => Guard("THEMELET", () => { if (!_ed.FitPads(new[] { e.Id })) Say(_ed.Message); }); k.Children.Add(Id(b, "rezThemeli"));
+        }
         var p = Card("Pastaj"); int i = 0; foreach (var t in new[] { "Dërgo modelin përsëri te një dokument bosh i MIDAS-it.", "Merri forcat e reja: kthehen te të njëjtat elemente.", "Armimi, fletët dhe sasitë e ndjekin modelin vetë." }) p.Children.Add(Marked((++i).ToString(), Ui.Sub, Wrap(t, null, 12)));
         if (RebarKind(e) is { } kind) { var b = Ui.Flat($"Hap te {Label(kind)} (armimi)"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 6, 0, 0); b.Click += (_, _) => Guard("HAP", () => OpenRebar(e)); p.Children.Add(Id(b, "rezArmimi")); }
     }
+
+    /// <summary>Një rresht për çdo tip themeli: "TH1 · 6 themele   390×390×80 → 400×400×90", dhe pse kur nuk ka zgjidhje.</summary>
+    void PadRows(Panel to, IEnumerable<(Element Old, PadPlan New)> l)
+    {
+        foreach (var g in l.GroupBy(x => (x.Old.Type, x.New.Size)))
+        {
+            var (old, now) = g.First(); string was = LastSize.Match(old.Type).Value.Replace('x', '×'); int n = g.Count(); var t = Ui.T($"{_s.Name(old)}{(n > 1 ? $" · {n} themele" : "")}", 12.5, false, Blue, new Thickness(0, 2, 0, 0)); t.Cursor = Cursors.Hand; string id = old.Id; t.MouseLeftButtonDown += (_, a) => { a.Handled = true; Guard("THEMELET", () => ShowResult(id)); };
+            to.Children.Add(t); to.Children.Add(Line(Ui.T(was, 12.5, false, Ui.Sub), Ui.T("  →  ", 12.5, false, Ui.Sub), Ui.T(now.Size, 12.5, true), Ui.T(g.All(x => x.New.Ok) ? " ✓" : " ✗", 12.5, true, g.All(x => x.New.Ok) ? Ui.Green : Ui.Red)));
+            foreach (var why in g.Where(x => !x.New.Ok).Select(x => x.New.Why).Distinct().Take(2)) to.Children.Add(Wrap(char.ToUpper(why[0]) + why[1..], Ui.Red, 12));
+        }
+    }
+
+    static readonly System.Text.RegularExpressions.Regex LastSize = new(@"\d+(?:[x×]\d+)+$");
 
     // ================================================================= "Ndryshoje këtu"
 

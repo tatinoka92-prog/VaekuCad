@@ -102,19 +102,50 @@ public class FoundDrawTests
     [Fact]
     public void Themeli_i_vizatuar_me_forcat_e_analizes_kalon_te_kontrolli()
     {
-        var e = Built(); var f = new MidasForces { When = DateTime.Now, Cases = { "G1", "QA", "EX" }, Types = { "D", "L", "RS" } };
+        var e = Built(); Analysed(e); var foot = FoundDraw.Feet(e.S.Live, e.FoundZ)[0]; var n = FootLoads.Of(e.S.Live, e.S.Rules)[foot];
+        Assert.True(n.Midas); Assert.Equal(1300, n.N, 0); Assert.Equal(1800, n.Uls, 0);
+        var built = PlanSession.Build(e.S.Source, e.S.File, e.S.Rules, new ManualFile()).P; double dia = built.Elements.First(x => x.Id == foot.Id).Rebar.Max(b => b.Dia); Assert.True(dia >= 25, $"Ø{dia}");
+        e.Detailed = built; e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.Move(new P2(-90000, -90000), 50); e.Place(); Assert.Equal(20, Found(e).Count);
+        PadsOk(e); Assert.Empty(e.PadsToFit);
+    }
+
+    /// <summary>Kontrolli i plotë i projektit: çdo themel kalon.</summary>
+    static void PadsOk(PlanEditor e)
+    {
+        var checks = PlanSession.Build(e.S.Source, e.S.File, e.S.Rules, new ManualFile()).Checks; var pads = checks.Where(c => c.Cat == Cat.Foundation).ToList(); Assert.NotEmpty(pads);
+        Assert.All(pads, c => Assert.True(c.Status == Status.Ok, $"{c.Mark}: " + string.Join("; ", c.Lines.Where(l => !l.Ok).Select(l => $"{l.Name} {l.Value} {l.Limit}")))); Assert.Contains(pads, c => c.Lines.Any(l => l.Name == "Presioni i tokës"));
+    }
+
+    /// <summary>
+    /// Themelet e vizatuara para analizës: forcat e reja (dhe fitilat më të trashë të kolonave) i nxjerrin të kuqe; "Përshtati" i rrit sa
+    /// duhet, me të njëjtin id e emër, tipi mbetet një, dhe një ↶ i kthen.
+    /// </summary>
+    [Fact]
+    public void Themelet_para_analizes_pershtaten_me_forcat_e_reja()
+    {
+        var e = Built(); Assert.Empty(e.PadsToFit); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.WithTies = false; e.Move(new P2(-90000, -90000), 50); e.Place(); Assert.Equal(20, Found(e).Count);
+        var was = Found(e).ToDictionary(x => x.Id, x => (x.Type, x.B, Area: Math.Abs(Geo.Area(x.Outline.Select(q => q.XY).ToList())))); int types = was.Values.Select(x => x.Type).Distinct().Count(); Assert.True(types > 1);
+        Analysed(e); e.Detailed = PlanSession.Build(e.S.Source, e.S.File, e.S.Rules, new ManualFile()).P;
+        var fit = e.PadsToFit; Assert.NotEmpty(fit); Assert.All(fit, x => Assert.True(x.New.Ok, x.New.Why)); Assert.All(fit.GroupBy(x => x.Old.Type), g => Assert.Single(g.Select(x => x.New.Size).Distinct()));
+        // vetëm tipi i themelit të zgjedhur, pastaj të gjitha
+        var one = fit[0].Old; int same = fit.Count(x => x.Old.Type == one.Type); Assert.True(e.FitPads(new[] { one.Id })); Assert.Equal(same, Found(e).Count(x => x.Type != was[x.Id].Type)); Assert.Equal(fit.Count - same, e.PadsToFit.Count);
+        if (e.PadsToFit.Count > 0) Assert.True(e.FitPads()); Assert.Empty(e.PadsToFit); Assert.False(e.FitPads());
+        Assert.Equal(was.Keys.OrderBy(x => x), Found(e).Select(x => x.Id).OrderBy(x => x)); Assert.True(Found(e).Select(x => x.Type).Distinct().Count() <= types);
+        Assert.All(Found(e), x => { Assert.True(x.B >= was[x.Id].B); Assert.True(Math.Abs(Geo.Area(x.Outline.Select(q => q.XY).ToList())) >= was[x.Id].Area - 1); }); PadsOk(e);
+        while (Found(e).Any(x => x.Type != was[x.Id].Type)) Assert.True(e.S.Undo()); Assert.Equal(20, Found(e).Count);
+    }
+
+    /// <summary>Forca si nga MIDAS për çdo kolonë: te këmba 1000 + 300 kN dhe momenti i tërmetit 330 kNm.</summary>
+    static void Analysed(PlanEditor e)
+    {
+        var f = new MidasForces { When = DateTime.Now, Cases = { "G1", "QA", "EX" }, Types = { "D", "L", "RS" } };
         f.Combos.Add(new("SGJK1", "SGJK", new[] { 1.35, 1.5, 0 })); f.Combos.Add(new("SGJP1", "SGJP", new double[] { 1, 1, 0 })); f.Combos.Add(new("SIZ1", "SIZ", new[] { 1, 0.3, 1 }));
         foreach (var c in e.S.Live.Of(Cat.Column))
         {
             double top = Math.Max(c.P1.Z, c.P2.Z), k = Math.Max(0.1, (17000 - Math.Min(c.P1.Z, c.P2.Z)) / 20200); double[] Row(double n, double m) => new[] { -n, 0, 0, 0, m, 0, -n, 0, 0, 0, -m, 0 };
             f.Members[c.Id] = new MemberForces { S = new[] { 0, top - Math.Min(c.P1.Z, c.P2.Z) }, F = new() { Row(1000 * k, 10), Row(300 * k, 5), Row(100 * k, 330 * k) } };
         }
-        e.S.Source.Results = f; e.S.Live.Results = f; var foot = FoundDraw.Feet(e.S.Live, e.FoundZ)[0]; var n = FootLoads.Of(e.S.Live, e.S.Rules)[foot];
-        Assert.True(n.Midas); Assert.Equal(1300, n.N, 0); Assert.Equal(1800, n.Uls, 0);
-        var built = PlanSession.Build(e.S.Source, e.S.File, e.S.Rules, new ManualFile()).P; double dia = built.Elements.First(x => x.Id == foot.Id).Rebar.Max(b => b.Dia); Assert.True(dia >= 25, $"Ø{dia}");
-        e.Detailed = built; e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.Move(new P2(-90000, -90000), 50); e.Place(); Assert.Equal(20, Found(e).Count);
-        var checks = PlanSession.Build(e.S.Source, e.S.File, e.S.Rules, new ManualFile()).Checks; var pads = checks.Where(c => c.Cat == Cat.Foundation).ToList(); Assert.NotEmpty(pads);
-        Assert.All(pads, c => Assert.True(c.Status == Status.Ok, $"{c.Mark}: " + string.Join("; ", c.Lines.Where(l => !l.Ok).Select(l => $"{l.Name} {l.Value} {l.Limit}")))); Assert.Contains(pads, c => c.Lines.Any(l => l.Name == "Presioni i tokës"));
+        e.S.Source.Results = f; e.S.Live.Results = f;
     }
 
     [Fact]

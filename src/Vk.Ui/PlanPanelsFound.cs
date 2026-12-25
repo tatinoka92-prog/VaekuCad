@@ -124,7 +124,7 @@ public sealed partial class PlanWindow
         c.Children.Add(strip ? Ui.Row("Gjerësia", Line(Num0("themelB", p.B, v => set(() => _ed.PadNew = _ed.PadNew with { B = v }), 0, 12000), Unit("cm")), null, LabelW)
             : Ui.Row("Përmasat", Line(Num0("themelB", p.B, v => set(() => _ed.PadNew = _ed.PadNew with { B = v, L = _ed.PadNew.L > 0 ? _ed.PadNew.L : v }), 0, 12000), Unit("×"), Num0("themelL", p.L, v => set(() => _ed.PadNew = _ed.PadNew with { L = v, B = _ed.PadNew.B > 0 ? _ed.PadNew.B : v }), 0, 12000), Unit("cm")), null, LabelW));
         c.Children.Add(Ui.Row("Lartësia", Line(Num0("themelH", p.H, v => set(() => _ed.PadNew = _ed.PadNew with { H = v }), 0, 4000), Unit("cm")), null, LabelW));
-        if (!strip) c.Children.Add(Ui.Row("Kolona", Chips(PadSides.Select(x => (x.Name, x.Id, p.Side == x.Side, (Action)(() => set(() => _ed.PadNew = _ed.PadNew with { Side = x.Side })))).ToArray()), null, LabelW));
+        if (!strip) { c.Children.Add(Ui.T("Vendi i kolonës te themeli", 12.5, false, Ui.Sub, new Thickness(0, 6, 0, 3))); c.Children.Add(Chips(PadSides.Select(x => (x.Name, x.Id, p.Side == x.Side, (Action)(() => set(() => _ed.PadNew = _ed.PadNew with { Side = x.Side })))).ToArray())); }
         c.Children.Add(Hint(strip ? "Shiriti mban murin dhe kolonat brenda tij. Muret që mbyllin një pus marrin një pllakë të përbashkët."
             : p.Side != PadSide.Mid ? "Faqja e kolonës te kufiri: momenti i ekscentricitetit shkon te trau balancues deri te kolona tjetër." : "Përmasat rrumbullakohen në 10 cm; B bashkon kolonat e zgjedhura në një themel."));
     }

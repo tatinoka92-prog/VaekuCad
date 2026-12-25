@@ -171,7 +171,7 @@ public sealed partial class PlanEditor
     List<(P2 A, P2 B)> TiesFor(IReadOnlyList<FoundGhost>? l)
     {
         double z = Proposal().Z; var all = FoundDraw.Ties(S.Live, z, PadNew.TieB, l?.Select(g => (IReadOnlyList<P2>)g.Poly)); if (l is null) return all;
-        var straps = l.Select(g => g.Pad?.Strap).OfType<(P2 A, P2 B)>().ToList();
+        var straps = l.Select(g => g.Pad?.Strap).Where(x => x.HasValue).Select(x => x!.Value).ToList();
         return all.Where(t => l.Any(g => Geo.Inside(g.Poly, t.A) || Geo.Inside(g.Poly, t.B)) && !straps.Any(s => (s.A - t.A).Len + (s.B - t.B).Len < 1500 || (s.A - t.B).Len + (s.B - t.A).Len < 1500)).ToList();
     }
 
@@ -246,6 +246,26 @@ public sealed partial class PlanEditor
         Message = FoundPicked.Count > 0 ? $"{FoundPicked.Count} të zgjedhura: Enter i vendos" : ""; Update();
     }
 
+    // ================================================================= përshtatja me forcat e analizës
+
+    (int Version, object? Loads, List<(Element Old, PadPlan New)> L)? _fit;
+
+    /// <summary>Themelet e veçuara që nuk kalojnë me forcat e tanishme, me përmasat që u duhen (themelet e të njëjtit tip rriten bashkë).</summary>
+    public IReadOnlyList<(Element Old, PadPlan New)> PadsToFit
+    {
+        get { var n = FootN; if (_fit is not { } f || f.Version != S.Version || !ReferenceEquals(f.Loads, n)) _fit = f = (S.Version, n, FoundDraw.Fit(S.Live, S.Rules, n)); return f.L; }
+    }
+
+    /// <summary>Vendos përmasat e reja të këtyre themeleve (null = të gjitha që nuk kalojnë). Themeli mban emrin dhe vendin e vet.</summary>
+    public bool FitPads(IReadOnlyCollection<string>? only = null)
+    {
+        var all = PadsToFit; var l = only is null ? all.ToList() : all.Where(x => only.Contains(x.Old.Id) || all.Any(o => only.Contains(o.Old.Id) && o.Old.Type == x.Old.Type && o.New.Size == x.New.Size)).ToList();
+        if (l.Count == 0) { Message = "Asnjë themel nuk ka nevojë të rritet"; Changed?.Invoke(); return false; }
+        var els = l.Select(x => { var e = FoundDraw.Make(x.New, x.Old.Id, x.Old.Outline.Max(q => q.Z)); e.Mark = x.Old.Mark; e.BaseLevel = x.Old.BaseLevel; e.TopLevel = x.Old.TopLevel; e.Material = x.Old.Material; return e; }).ToList();
+        string t = l.Count == 1 ? $"{S.Name(l[0].Old)} → {l[0].New.Size}" : $"{l.Count} themele sipas forcave";
+        return Apply(new[] { new PlanOp { Kind = PlanKinds.AddEls, Els = els, New = els.Select(e => e.Id).ToList(), Ids = els.Select(e => e.Id).ToList(), Level = FoundLevel.Name, Text = t } });
+    }
+
     // ================================================================= vendosja
 
     bool PutFound(IReadOnlyList<FoundGhost> l, List<(P2 A, P2 B)> ties)
@@ -267,7 +287,7 @@ public sealed partial class PlanEditor
     /// <summary>"9 themele · 15 trarë lidhës", "themel 260×260×60 nën K5 · 2 trarë lidhës", "3 koka · 9 pilota Ø60".</summary>
     string FoundText(IReadOnlyList<FoundGhost> l, int ties)
     {
-        string Under(FoundGhost g) => g.On.Count == 0 ? "" : $" nën {string.Join(" + ", g.On.Take(3).Select(e => $"{S.Name(e)}{(e.Cat == Cat.Column && GridRef.Label(S.Live, FoundDraw.Base(e).XY) is { Length: > 0 } at ? " " + at : "")}"))}";
+        string Under(FoundGhost g) => g.On.Count == 0 ? "" : $" nën {string.Join(" + ", g.On.Take(3).Select(e => Spot(e)))}";
         var s = new List<string>(); int piles = l.Sum(g => g.Piles.Count);
         if (l.Count > 0) s.Add(FoundMode switch
         {
@@ -281,13 +301,16 @@ public sealed partial class PlanEditor
         return string.Join(" · ", s);
     }
 
+    /// <summary>Emri i kolonës me vendin e saj në akse, një herë: "K1 C/2".</summary>
+    string Spot(Element e) { string n = S.Name(e), at = e.Cat == Cat.Column ? GridRef.Label(S.Live, FoundDraw.Base(e).XY) : ""; return at.Length == 0 || n.Contains(at) ? n : n + " " + at; }
+
     string FoundPrompt() => FoundMode switch
     {
         FoundMode.Raft => FoundAll.Count > 0 ? $"Radieri nga {FoundAll[0].Why}: kliko ose Enter për ta vendosur" : NothingFound(),
-        FoundMode.Pads => FoundAll.Count == 0 && FoundHot.Count == 0 ? NothingFound() + " · kliko një kolonë për ta ndryshuar themelin" : "Kliko kolonën · Shift ose dritare: disa · Enter: të gjitha që mungojnë · B: themel i përbashkët",
+        FoundMode.Pads => FoundAll.Count == 0 && FoundHot.Count == 0 ? "Asnjë kolonë pa themel · kliko një për ta ndryshuar" : "Kliko kolonën · Shift: disa · Enter: të gjitha · B: një themel i përbashkët",
         FoundMode.Strips => FoundAll.Count == 0 ? NothingFound() : "Kliko murin · Shift ose dritare: disa · Enter: të gjithë muret pa themel",
         FoundMode.Ties => Points.Count > 0 ? "Trau lidhës: kliko themelin tjetër" : "Kliko dy themele, ose Enter: të gjithë trarët lidhës që mungojnë",
-        FoundMode.Caps => FoundAll.Count == 0 && FoundHot.Count == 0 ? NothingFound() : "Kliko kolonën · Shift ose dritare: disa · + / −: pilota · R: rrotullo · Enter: të gjitha që mungojnë",
+        FoundMode.Caps => FoundAll.Count == 0 && FoundHot.Count == 0 ? NothingFound() : "Kliko kolonën · Shift: disa · Enter: të gjitha · + / −: pilota · R: rrotullo",
         FoundMode.WallCaps => FoundAll.Count == 0 ? NothingFound() : "Kliko murin · Enter: të gjithë muret pa themel",
         _ => FoundAll.Count == 0 ? NothingFound() : "Kliko radierin ose Enter: pilotat nën të · R: rrotullo rrjetën",
     };
@@ -304,7 +327,7 @@ public sealed partial class PlanEditor
             Load(rk.Midas, rk.N); c.Add(new("Presioni mesatar", Kn1(rk.Sigma), $"≤ {Kn1(rk.Allow)} kPa", rk.Sigma <= rk.Allow + 0.5)); c.Add(new("Forca larg qendrës", Cm(rk.E), $"≤ {Cm(rk.Kern)} cm", rk.E <= rk.Kern));
             if (rk.Worst is { } w)
             {
-                c.Add(new($"Shpimi te {S.Name(w)} {GridRef.Label(S.Live, FoundDraw.Base(w).XY)}".TrimEnd() + $" me {Cm(RaftH)} cm", Num.F(rk.Punch, "0.00"), "≤ 1.00", rk.Punch <= 1, true, rk.Punch <= 1 ? "" : "Me stafa shpimi llogaritet te fleta K-TH; ose rrit trashësinë."));
+                c.Add(new($"Shpimi te {Spot(w)}" + $" me {Cm(RaftH)} cm", Num.F(rk.Punch, "0.00"), "≤ 1.00", rk.Punch <= 1, true, rk.Punch <= 1 ? "" : "Me stafa shpimi llogaritet te fleta K-TH; ose rrit trashësinë."));
                 if (rk.Punch > 1) c.Add(new("… kalon me trashësi", Cm(rk.NeedH), "cm", true));
             }
             k.Add(new("Pllakë mbi susta: " + Kn1(r.SoilKs / 1000) + " MN/m³", true)); k.Add(new("Kolonat dhe muret: nyje të përbashkëta", true)); k.Add(new("Njihet si themel, jo si soletë kati", true)); return;
@@ -316,7 +339,7 @@ public sealed partial class PlanEditor
             if (pads.Any(f => f.Punch > 0)) c.Add(new(Most("Shpimi"), Num.F(pads.Max(f => f.Punch), "0.00"), "≤ 1.00", pads.All(f => f.Punch <= 1))); if (pads.Any(f => f.Shear > 0)) c.Add(new(Most("Prerja"), Num.F(pads.Max(f => f.Shear), "0.00"), "≤ 1.00", pads.All(f => f.Shear <= 1)));
             foreach (var g in pads.Where(f => !f.Ok && f.Why.Length > 0).GroupBy(f => f.Why)) c.Add(new(many ? $"{g.Count()} {(g.Count() == 1 ? "themel nuk kalon" : "themele nuk kalojnë")}" : "Nuk kalon", "", "", false, false, char.ToUpper(g.Key[0]) + g.Key[1..]));
             if (pads.All(f => f.Ok)) c.Add(new("Themelet nuk mbivendosen", "po", "", true));
-            if (FoundMode == FoundMode.Pads) c.Add(new("Trarë lidhës (sizmikë)", ties > 0 ? $"{Cm(PadNew.TieB)}×{Cm(PadNew.TieH)}" : WithTies ? "pa fqinj" : "pa ta", "", WithTies, true, WithTies ? "" : "EC8 5.8.2: themelet e veçuara lidhen me trarë në dy drejtime."));
+            if (FoundMode == FoundMode.Pads) c.Add(new("Trarë lidhës (sizmikë)", ties > 0 ? $"{Cm(PadNew.TieB)}×{Cm(PadNew.TieH)}" : WithTies ? "kur vihet fqinji" : "pa ta", "", WithTies, true, WithTies ? "" : "EC8 5.8.2: themelet e veçuara lidhen me trarë në dy drejtime."));
             k.Add(new("Susta nga toka nën gjithë themelin", true)); k.Add(new(pads.All(f => f.On.All(e => e.Cat == Cat.Wall)) ? "Muri: nyje të përbashkëta me themelin" : "Kolona te qendra e themelit", true)); if (ties > 0) k.Add(new("Trarët lidhës: nga kolona në kolonë", true)); return;
         }
         if (l.Count > 0 && l[0].Cap is not null)

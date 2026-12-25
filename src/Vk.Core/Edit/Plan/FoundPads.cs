@@ -81,6 +81,49 @@ public static partial class FoundDraw
         return res;
     }
 
+    /// <summary>
+    /// Themelet e veçuara që nuk kalojnë me forcat e tanishme (pas analizës), të rritura aq sa duhet: gjerësia me hap 10 cm derisa toka mban,
+    /// lartësia derisa kalojnë shpimi, prerja, përkulja dhe ankerat. Themelet me të njëjtat përmasa rriten bashkë, që tipi të mbetet një;
+    /// asnjë nuk zvogëlohet. Kthen vetëm ato që ndryshojnë, me themelin që zëvendësojnë.
+    /// </summary>
+    public static List<(Element Old, PadPlan New)> Fit(VkProject p, Urim r, FootLoads n)
+    {
+        r = r.For(p.Info); var all = Plates(p).Where(Footings.IsPad).ToList(); var res = new List<(Element Old, PadPlan New)>(); double Top(Element f) => f.Outline.Max(q => q.Z);
+        var jobs = all.Select(f => { var o = f.Outline.Select(q => q.XY).ToList(); var on = Feet(p, Top(f)).Where(c => Geo.Inside(o, Base(c).XY)).ToList(); return (F: f, Poly: o, On: on, Size: SizeOf(p, on, o)); }).Where(j => j.On.Count is > 0 and <= 4 && j.Size.B > 0).ToList();
+        foreach (var g in jobs.GroupBy(j => (B: Math.Round(j.Size.B), L: Math.Round(j.Size.L), H: Math.Round(j.F.B), Many: j.On.Count > 1)))
+        {
+            if (g.All(j => Now(j.F, j.On))) continue;
+            double b = g.Key.B, l = g.Key.L, h = g.Key.H; List<PadPlan> made = new();
+            for (int i = 0; i < 60; i++)
+            {
+                made = g.Select(j => Pad(p, r, n, j.On, new PadSpec(b, l, h, j.Size.Side), Top(j.F))).ToList(); if (g.Zip(made).All(x => x.Second.Ok || x.First.Size.Side != PadSide.Mid && x.Second.Strap is null)) break;
+                if (made.Any(m => m.Sigma > m.Allow + 0.5)) { b += PadStep; l += PadStep; } else if (h < MaxPadH) h += PadStep; else break;
+            }
+            res.AddRange(g.Zip(made, (j, m) => (j.F, m)));
+        }
+        // ata që tani preken me një fqinj
+        var gone = res.Select(x => x.Old).ToHashSet(); var stay = all.Where(f => !gone.Contains(f)).Select(f => f.Outline.Select(q => q.XY).ToList()).ToList();
+        for (int i = 0; i < res.Count; i++) if (res.Where((o, j) => j != i && Touch(res[i].New.Poly, o.New.Poly)).Any() || stay.Any(o => Touch(res[i].New.Poly, o))) res[i] = (res[i].Old, With(res[i].New, false, "themelet mbivendosen: këtu duhet themel i përbashkët ose radier"));
+        return res;
+
+        // themeli siç është vizatuar, me forcat e tanishme
+        bool Now(Element f, List<Element> on)
+        {
+            var o = f.Outline.Select(q => q.XY).ToList(); var ties = p.Of(Cat.Beam).Where(e => e.Type.Contains("BALANCUES") && Math.Abs(e.P1.Z - Top(f)) <= 300 && (Geo.Inside(o, e.P1.XY) || Geo.Inside(o, e.P2.XY))).ToList();
+            var held = on.Concat(Feet(p, Top(f)).Where(c => !on.Contains(c) && ties.Any(t => (t.P1.XY - Base(c).XY).Len < 300 || (t.P2.XY - Base(c).XY).Len < 300))).ToList();
+            return Footings.Run(Trial(p, r, n, held, ties.Prepend(f)), r).Pads.FirstOrDefault() is { Fail: false };
+        }
+    }
+
+    /// <summary>Përmasat e një themeli drejtkëndësh në boshtet e kolonës së tij, dhe faqja e kolonës që bie te kufiri; B = 0 kur ka formë tjetër.</summary>
+    static (double B, double L, PadSide Side) SizeOf(VkProject p, List<Element> on, List<P2> poly)
+    {
+        if (on.Count == 0) return default; double a = AngleOf(p, on); var c = Base(on[0]).XY; var b = Geo.BoundsOf(poly.Select(q => (q - c).Rot(-a))); double w = b.MaxX - b.MinX, l = b.MaxY - b.MinY;
+        if (Math.Abs(Math.Abs(Geo.Area(poly)) - w * l) > 0.01 * w * l) return default; if (on.Count > 1) return (w, l, PadSide.Mid);
+        var k = Geo.BoundsOf(Beams.ColumnFootprint(on[0]).Select(q => (q - c).Rot(-a))); bool At(double x, double y) => Math.Abs(x - y) < 30;
+        return (w, l, At(b.MinX, k.MinX) ? PadSide.Left : At(b.MaxX, k.MaxX) ? PadSide.Right : At(b.MinY, k.MinY) ? PadSide.Down : At(b.MaxY, k.MaxY) ? PadSide.Up : PadSide.Mid);
+    }
+
     static PadPlan With(PadPlan p, bool ok, string why) => new()
     { On = p.On, Poly = p.Poly, B = p.B, L = p.L, H = p.H, N = p.N, Midas = p.Midas, Sigma = p.Sigma, Allow = p.Allow, Punch = p.Punch, Shear = p.Shear, Ok = ok, Why = why, Strip = p.Strip, Core = p.Core, Strap = p.Strap };
 

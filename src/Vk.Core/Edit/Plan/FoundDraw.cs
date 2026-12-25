@@ -47,6 +47,8 @@ public sealed record RaftCheck(double N, bool Midas, double Area, double Sigma, 
 public static partial class FoundDraw
 {
     internal static P3 Base(Element c) => c.P1.Z <= c.P2.Z ? c.P1 : c.P2;
+    /// <summary>Këmba e kolonës në plan.</summary>
+    public static P2 Foot(Element c) => Base(c).XY;
     internal static double Up(double v, double step) => Math.Ceiling(v / step - 1e-6) * step;
     internal static P3 At(P2 q, double z) => new(Math.Round(q.X, 1), Math.Round(q.Y, 1), z);
 
