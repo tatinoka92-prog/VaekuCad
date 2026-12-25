@@ -94,7 +94,7 @@ static class Shell
             if (!can && !main) continue;
             var b = new Button
             {
-                Content = label, Padding = new Thickness(11, 0, 11, 0), Height = 50, Background = Brushes.Transparent, Cursor = can ? Cursors.Hand : Cursors.Arrow,
+                Content = label, Tag = "skeda", Padding = new Thickness(11, 0, 11, 0), Height = 50, Background = Brushes.Transparent, Cursor = can ? Cursors.Hand : Cursors.Arrow,
                 BorderBrush = Ui.B(on ? Ui.Red : Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 3),
                 Foreground = Ui.B(on ? Ui.Red : can ? Ui.Ink : Ui.Grey), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, FontSize = 13,
                 IsEnabled = can, ToolTip = can ? title : $"{title}: ky projekt nuk ka elemente të këtij lloji.",

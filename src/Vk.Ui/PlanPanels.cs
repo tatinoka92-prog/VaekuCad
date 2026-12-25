@@ -31,6 +31,7 @@ public sealed partial class PlanWindow
         var sv = new ScrollViewer { Content = _right, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 10, 0, 0) };
         Grid.SetRow(sv, 1); g.Children.Add(sv);
         var foot = new Border { Child = _rightFoot, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) };
+        _rightFoot.LayoutUpdated += (_, _) => { var v = _rightFoot.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (foot.Visibility != v) foot.Visibility = v; };
         Grid.SetRow(foot, 2); g.Children.Add(foot);
         return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1, 0, 0, 0) };
     }
@@ -95,8 +96,8 @@ public sealed partial class PlanWindow
 
     void RefreshRight()
     {
-        _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null;
-        if (_cv.NotesMode) { NotesPanel(); return; }
+        _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
+        if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
@@ -115,7 +116,7 @@ public sealed partial class PlanWindow
         foreach (var t in new[] { "Gjeometria", "Armimi", "Kontrolli", "Ndikimi" })
         {
             bool on = t == _tab;
-            var b = new Button { Content = t, Background = Brushes.Transparent, BorderBrush = Ui.B(on ? Ui.Red : Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 2), Padding = new Thickness(8, 3, 8, 5), Foreground = Ui.B(on ? Ui.Red : Ui.Ink), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Cursor = Cursors.Hand };
+            var b = new Button { Content = t, Tag = "skeda", Background = Brushes.Transparent, BorderBrush = Ui.B(on ? Ui.Red : Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 2), Padding = new Thickness(8, 3, 8, 5), Foreground = Ui.B(on ? Ui.Red : Ui.Ink), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Cursor = Cursors.Hand };
             b.Click += (_, _) => { _tab = t; Guard("PANELI", RefreshRight); };
             tabs.Children.Add(b);
         }
@@ -135,25 +136,17 @@ public sealed partial class PlanWindow
         Cat.Column => n == 1 ? "kolonë" : "kolona", Cat.Beam => n == 1 ? "tra" : "trarë", Cat.Wall => n == 1 ? "mur" : "mure", Cat.Slab => n == 1 ? "soletë" : "soleta", Cat.Stair => "shkallë", _ => n == 1 ? "themel" : "themele",
     };
 
-    void Foot()
-    {
-        bool busy = _ed.Busy || _ed.Tool != PlanTool.Select;
-        var no = Ui.Flat("Anulo (Esc)"); no.IsEnabled = busy; no.Click += (_, _) => Guard("ANULO", () => { _ed.Key("Escape"); ToolsRow(); RefreshRight(); _cv.Focus(); });
-        var yes = Ui.Flat("Zbato (Enter)", primary: true); yes.IsEnabled = _ed.Busy; yes.Click += (_, _) => Guard("ZBATO", () => { if (!ApplyFields()) _ed.Key("Enter"); ToolsRow(); RefreshRight(); _cv.Focus(); });
-        _rightFoot.Children.Add(no); _rightFoot.Children.Add(yes);
-    }
-
     /// <summary>Paneli ndjek veprimin (mausin) pa u rindërtuar; rindërtohet vetëm kur ndryshon zgjedhja ose mjeti.</summary>
     string _rightState = "";
     void LiveRight()
     {
-        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}{_ed.DigForm}";
+        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.Loc}{_ed.Grip}{_ed.Upstand}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}{_ed.DigForm}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
         if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool != PlanTool.Rotate)
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }
         if (_measureNow is { } now && _ed.Tool is PlanTool.Measure or PlanTool.Area) now.Text = _ed.MeasureNow;
         if (_fx is not null) FillEffects();
-        FillStair();
+        if (_go is not null) { ActEnabled(); if (!_ckWait.IsEnabled) _ckWait.Start(); }
     }
 
     // ================================================================= gjeometria
@@ -184,8 +177,6 @@ public sealed partial class PlanWindow
         if (_ed.SelHole is null) FloorsCard(sel);
         if ((one || _ed.Stair is not null) && _ed.SelHole is null) { FxCard(e); }
         ScopeCard(e);
-        SnapCard();
-        if (one) KeysCard();
     }
 
     static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
@@ -200,14 +191,6 @@ public sealed partial class PlanWindow
         // si të shkruhej pranë mausit: "20;-15" (cm)
         foreach (var ch in FormattableString.Invariant($"@{x:0.##};{y:0.##}")) _ed.Type(ch);
         return _ed.Key("Enter");
-    }
-
-    /// <summary>Katet ku shkon trau i ri: grupi TIP ose vetëm ky.</summary>
-    void Storeys0()
-    {
-        if (_ed.Floor is not { Typical: true } f) return;
-        var s = Card("Vlen për");
-        s.Children.Add(Radio($"{f.Levels[0].Name} ÷ {f.Levels[^1].Name}", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio("vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
     }
 
     CheckBox Check(string text, string id, bool on, Action<bool> set)
@@ -298,14 +281,6 @@ public sealed partial class PlanWindow
         if (CopyFloorsWindow.Ask(this, _ed, what)) { ToolsRow(); RefreshRight(); } _cv.Focus();
     }
 
-    /// <summary>Zbritja nga kati te kolona dhe muri i ri.</summary>
-    void NewHeight(Action<Action> set)
-    {
-        var c = Card("Lartësia", "nga kati në kat");
-        c.Children.Add(Ui.Row("Maja", Line(Num0("reMaja", _ed.NewOff1, v => set(() => _ed.NewOff1 = v), -5000, 5000), Unit("cm nga kati sipër")), null, 62));
-        c.Children.Add(Ui.Row("Fundi", Line(Num0("reFundi", _ed.NewOff0, v => set(() => _ed.NewOff0 = v), -5000, 5000), Unit("cm nga ky kat")), null, 62));
-    }
-
     /// <summary>Këndi i travetave: automatik, sipas aksit, traut ose skajit, me dy pika ose me gradë; nisja e blloqeve dhe katet e tjera.</summary>
     void JoistCard(PlanEl e)
     {
@@ -357,7 +332,7 @@ public sealed partial class PlanWindow
     static bool Joisty(SlabKind k) => k is SlabKind.JoistCross or SlabKind.JoistOne or SlabKind.Waffle;
 
     /// <summary>Lloji i soletës, trashësia dhe travetat: drejtimi, mbushja, blloku, brinja, kapaku.</summary>
-    void SlabCard(SlabKind kind, double h, JoistSpec? joist, Action<SlabKind, double, JoistSpec?> set, Element? el)
+    void SlabCard(SlabKind kind, double h, JoistSpec? joist, Action<SlabKind, double, JoistSpec?> set, Element? el, Action<StackPanel>? more = null)
     {
         var c = Card("Lloji i soletës");
         if (el is not null && !SlabTypes.All.Any(t => t.Kind == kind) && kind is not SlabKind.Other) { c.Children.Add(Wrap(SlabTypes.Name(kind))); c.Children.Add(Ui.Row("Trashësia", Line(Num0("sekB", h, v => _ed.Resize(v, 0), 80, 2000), Unit("cm")), null, 84)); return; }
@@ -372,17 +347,18 @@ public sealed partial class PlanWindow
             Guard("SOLETA", () => set(k, nh, Joisty(k) ? joist ?? new JoistSpec() : null));
         };
         c.Children.Add(cb);
-        c.Children.Add(Ui.Row("Trashësia h", Line(Num0("sekB", h, v => set(shown, v, joist), 80, 1500), Unit("cm")), null, 84));
+        c.Children.Add(Ui.Row(Joisty(shown) ? "Lartësia h" : "Trashësia h", Line(Num0("sekB", h, v => set(shown, v, joist), 80, 1500), Unit("cm")), null, LabelW)); more?.Invoke(c);
         if (!Joisty(shown)) return;
+        c = Card("Travetat");
         var r = _s.Rules.WithJoist(joist); var j = joist?.Copy() ?? new JoistSpec();
         void J(Action<JoistSpec> f) { f(j); set(shown, h, j); }
         if (shown == SlabKind.JoistOne)
-            c.Children.Add(Ui.Row("Drejtimi", Line(Radio("drita e shkurtër", j.Dir.Length == 0, () => J(q => q.Dir = ""), "dir"), Radio("X", j.Dir == "x", () => J(q => q.Dir = "x"), "dir"), Radio("Y", j.Dir == "y", () => J(q => q.Dir = "y"), "dir")), null, 84));
+            c.Children.Add(Ui.Row("Drejtimi", Chips(("Drita e shkurtër", "travetaVete", j.Dir.Length == 0, () => J(q => q.Dir = "")), ("X", "travetaX", j.Dir == "x", () => J(q => q.Dir = "x")), ("Y", "travetaY", j.Dir == "y", () => J(q => q.Dir = "y"))), null, LabelW));
         if (shown != SlabKind.Waffle)
-            c.Children.Add(Ui.Row("Mbushja", Line(Radio("polisterol", !r.JoistBrick, () => J(q => q.Fill = "polisterol"), "mbushja"), Radio("tullë", r.JoistBrick, () => J(q => q.Fill = "tullë"), "mbushja")), null, 84));
-        c.Children.Add(Ui.Row(shown == SlabKind.Waffle ? "Kaseta" : "Blloku", Line(Num0("blloku", r.JoistBlock, v => J(q => q.Block = v), 200, 1500), Unit("cm = hapësira mes travetave")), null, 84));
-        c.Children.Add(Ui.Row("Traveta b", Line(Num0("brinja", r.JoistRib, v => J(q => q.Rib = v), 80, 400), Unit("cm")), null, 84));
-        c.Children.Add(Ui.Row("Kapaku", Line(Num0("kapaku", r.JoistTopping, v => J(q => q.Topping = v), 40, 200), Unit("cm beton sipër")), null, 84));
+            c.Children.Add(Ui.Row("Mbushja", Chips(("Polisterol", "mbushjaPoli", !r.JoistBrick, () => J(q => q.Fill = "polisterol")), ("Tullë", "mbushjaTulle", r.JoistBrick, () => J(q => q.Fill = "tullë"))), null, LabelW));
+        c.Children.Add(Ui.Row(shown == SlabKind.Waffle ? "Kaseta" : "Blloku", Line(Num0("blloku", r.JoistBlock, v => J(q => q.Block = v), 200, 1500), Unit("cm = hapësira mes travetave")), null, LabelW));
+        c.Children.Add(Ui.Row("Traveta b", Line(Num0("brinja", r.JoistRib, v => J(q => q.Rib = v), 80, 400), Unit("cm")), null, LabelW));
+        c.Children.Add(Ui.Row("Kapaku", Line(Num0("kapaku", r.JoistTopping, v => J(q => q.Topping = v), 40, 200), Unit("cm beton sipër")), null, LabelW));
         c.Children.Add(Wrap($"Hapi i travetave {Cm(r.JoistBlock + r.JoistRib)} cm · h = {Cm(h)} = {Cm(h - r.JoistTopping)} + {Cm(r.JoistTopping)}", Ui.Sub, 11));
     }
 
@@ -401,19 +377,6 @@ public sealed partial class PlanWindow
             c.Children.Add(Line(Radio("mbeten në aks", !_ed.Follow, () => { _ed.Follow = false; Again(); }, "ndjek"), Radio("ndjekin kolonën", _ed.Follow, () => { _ed.Follow = true; Again(); }, "ndjek")));
         }
         void Again() { if (_ed.Busy) _ed.Move(_ed.Cursor, 0.001); }
-    }
-
-    void SnapCard()
-    {
-        var c = Card("Ngjitja (F3) · Orto (F8)", "si në AutoCAD");
-        var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-        foreach (var (m, n) in new[] { (SnapMode.End, "□ Fundi / cepi"), (SnapMode.Mid, "△ Mesi"), (SnapMode.Center, "○ Qendra"), (SnapMode.Cross, "✕ Kryqëzimi"), (SnapMode.Perp, "⊥ Pingul"), (SnapMode.Face, "▭ Faqja e elementit"), (SnapMode.Axis, "⌖ Akset") })
-        {
-            var b = new CheckBox { Content = n, IsChecked = (_ed.Modes & m) != 0, IsEnabled = _ed.SnapOn, Margin = new Thickness(0, 2, 4, 2) };
-            b.Click += (_, _) => _ed.Modes ^= m;
-            g.Children.Add(b);
-        }
-        c.Children.Add(g);
     }
 
     void KeysCard()
@@ -585,71 +548,6 @@ public sealed partial class PlanWindow
 
     // ================================================================= element i ri / asgjë e zgjedhur
 
-    void NewPanel()
-    {
-        var (t, sub) = _ed.Tool switch
-        {
-            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Line => (_ed.Into == LineTo.None ? "Vijë e re" : $"{Cap(PlanEditor.NameOf(_ed.Into))} me vijë", LineForms.First(f => f.Form == _ed.LineForm).Name), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Dig => ("Gërmim", _ed.DigForm switch { DigForm.Raft => "rreth radierit", DigForm.Rect => "dy cepa", _ => "kulmet me radhë" }), PlanTool.Stair => ("Shkallë e re", _ed.StairBoxNow ? "dy cepa" : "nisja dhe drejtimi"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => _ed.SlabForm == SlabForm.Cantilever ? ("Konsol i ri", "kliko skajin") : ("Soletë e re", _ed.SlabForm switch { SlabForm.Rect => "dy cepa", SlabForm.Circle => "qendra dhe rrezja", _ => "kulmet me radhë" }), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
-        };
-        _rightHead.Children.Add(Line(Ui.T(t, 16, true), Ui.T(sub, 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
-        void Set(Action f) { f(); if (_ed.Tool == PlanTool.Column || _ed.Busy) _ed.Move(_ed.Cursor, 0.001); RefreshRight(); }
-        switch (_ed.Tool)
-        {
-            case PlanTool.Column:
-            {
-                ColumnForm(Set);
-                var g = Card("Pika bazë", "ku bie kursori");
-                g.Children.Add(Line(Five(_ed.Grip, i => Set(() => _ed.Grip = i)), Wrap(PlanEl.GripNames[Math.Clamp(_ed.Grip, 0, 8)] + "\nTab: pika tjetër", Ui.Sub)));
-                NewHeight(Set);
-                var s = Card("Vlen për");
-                s.Children.Add(Radio("të gjitha katet, si kolona më e afërt", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio("vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
-                break;
-            }
-            case PlanTool.Beam:
-            {
-                Card("Seksioni").Children.Add(Ui.Row("b × h", Line(Num0("reB", _ed.BeamB, v => Set(() => _ed.BeamB = v), 150, 2000), Unit("×"), Num0("reH", _ed.BeamH, v => Set(() => _ed.BeamH = v), 150, 3000), Unit("cm")), null, 62));
-                // 5 pikat e seksionit: majtas = faqja e jashtme, djathtas = e brendshme; poshtë = trau i përmbysur
-                var c = Card("Pika e vendosjes", "vija që klikon");
-                int on = _ed.Loc == LineLoc.Mid ? 4 : (_ed.Loc == LineLoc.Outer ? 0 : 2) + (_ed.Upstand ? 0 : 6);
-                c.Children.Add(Line(Five(on, i => Set(() => { _ed.Loc = i == 4 ? LineLoc.Mid : i % 3 == 0 ? LineLoc.Outer : LineLoc.Inner; _ed.Upstand = i < 3; })),
-                                    Wrap($"{_ed.LocName}\n{(_ed.Upstand ? "fundi me fundin e soletës" : "maja me soletën")}\nTab: pika tjetër", Ui.Sub)));
-                c.Children.Add(Ui.T("majtas: jashtë · djathtas: brenda objektit", 11, false, Ui.Sub, new Thickness(0, 4, 0, 0)));
-                c.Children.Add(Ui.Row("Largësia", Line(Num0("vijaLarg", _ed.LocOff, v => Set(() => _ed.LocOff = v), -5000, 5000), Unit("cm")), null, 62));
-                var d = Card("Me një vijë");
-                d.Children.Add(Check("ndahet te çdo kolonë dhe mur", "vijaNdaj", _ed.Split, v => Set(() => _ed.Split = v)));
-                d.Children.Add(Check("vazhdon nga skaji i fundit", "vijaVazhdo", _ed.ChainBeams, v => _ed.ChainBeams = v));
-                Storeys0(); break;
-            }
-            case PlanTool.Wall:
-            {
-                Card("Trashësia").Children.Add(Ui.Row("t", Line(Num0("reB", _ed.WallT, v => Set(() => _ed.WallT = v), 100, 2000), Unit("cm")), null, 62));
-                var c = Card("Vija e vendosjes", "Tab e ndërron");
-                foreach (var (l, n, id) in new[] { (LineLoc.Mid, "mesi i murit", "vijaMesi"), (LineLoc.Outer, "faqja e jashtme (muri rritet brenda)", "vijaJashte"), (LineLoc.Inner, "faqja e brendshme (muri rritet jashtë)", "vijaBrenda") })
-                {
-                    var r = Radio(n, _ed.Loc == l, () => Set(() => _ed.Loc = l), "vija"); System.Windows.Automation.AutomationProperties.SetAutomationId(r, id); c.Children.Add(r);
-                }
-                c.Children.Add(Ui.Row("Largësia", Line(Num0("vijaLarg", _ed.LocOff, v => Set(() => _ed.LocOff = v), -5000, 5000), Unit("cm")), null, 62));
-                c.Children.Add(Check("vazhdon nga skaji i fundit", "vijaVazhdo", _ed.ChainWalls, v => _ed.ChainWalls = v));
-                NewHeight(Set);
-                var s = Card("Vlen për");
-                s.Children.Add(Radio(_ed.Basement ? "të gjitha katet nën tokë" : "të gjitha katet, si kolona më e afërt", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio(_ed.Basement ? "vetëm një kat nëntokë" : "vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
-                if (_ed.Basement) Card("Muri i bazamentit").Children.Add(Wrap("Kliko perimetrin me radhë. Dheu është jashtë; muri armohet si tip (MP) me hidroizolimin, drenazhin dhe fugën e betonimit te fleta e bazamentit.", Ui.Sub, 11));
-                break;
-            }
-            case PlanTool.Slab:
-                NewSlabForm(Set);
-                SlabCard(_ed.NewSlab, _ed.SlabH, _ed.NewJoist, (k, h, j) => { _ed.NewSlab = k; _ed.SlabH = h; _ed.NewJoist = j; RefreshRight(); }, null);
-                Storeys0(); break;
-            case PlanTool.Opening: NewOpeningPanel(Set); break;
-            case PlanTool.Line: NewLinePanel(Set); break;
-            case PlanTool.Dig: NewDigPanel(Set); break;
-            case PlanTool.Stair: NewStairPanel(Set); break;
-            default:
-                Card("Si vizatohet").Children.Add(Wrap("Kliko cepin e parë, pastaj cepin e dytë. Përmasat mund t'i shkruash: 80 Tab 60 Enter = 80×60 cm. Hapja pret soletën dhe armimi rreth saj llogaritet vetë. Një hapje kliko dhe Del e fshin.")); break;
-        }
-        SnapCard();
-    }
-
     void Nothing()
     {
         if (_ed.SelHole is not null)
@@ -657,7 +555,7 @@ public sealed partial class PlanWindow
             _rightHead.Children.Add(Ui.T("Hapje në soletë", 16, true));
             var d = Card("Hapja"); d.Children.Add(Wrap("M ose butoni Lëviz e zhvendos · Del e fshin.", Ui.Sub));
             var b = Ui.Flat("Fshi hapjen", outlineRed: true); b.HorizontalAlignment = HorizontalAlignment.Left; b.Click += (_, _) => Guard("FSHI", () => _ed.Delete()); d.Children.Add(b);
-            SnapCard(); return;
+            return;
         }
         _rightHead.Children.Add(Line(Ui.T(_level.Name, 16, true), Ui.T(Num.Level(_level.Elev), 13, false, Ui.Sub, new Thickness(10, 2, 0, 0))));
         var c = Card("Kati");
@@ -666,7 +564,7 @@ public sealed partial class PlanWindow
             var kinds = g.Key is Cat.Column or Cat.Beam ? string.Join(", ", g.GroupBy(e => e.E.Profile is { Kind: ShapeKind.Circle } ? $"Ø{Cm(e.E.B)}" : $"{Cm(e.E.B)}×{Cm(e.E.H)}").OrderByDescending(x => x.Count()).Take(4).Select(x => x.Key)) : string.Join(", ", g.Select(e => $"{(e.Plate ? "h=" : "t=")}{Cm(e.E.B)}").Distinct().Take(4));
             c.Children.Add(Ui.Row(Cap(CatName(g.Key, g.Count())), Ui.T(g.Count().ToString(), 12, true), g.Key == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
         }
-        LinksFloor(); DigsFloor(); SnapCard(); KeysCard();
+        LinksFloor(); DigsFloor(); KeysCard();
     }
 
     // ================================================================= shënimet

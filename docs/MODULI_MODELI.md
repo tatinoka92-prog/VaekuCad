@@ -23,6 +23,18 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | gati: **Gërmim**, fletët K-GR |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
 
+## 0. Shiriti, galeria dhe paneli
+
+- **Shiriti** ka ikonat e elementeve në grupe (Rrjeta, Elementet, Themelet dhe gropa, Hapjet, Vizato, Ndrysho, Mat, Zgjidh, Fleta). Ç'nuk
+  është ndërtuar nuk ka ikonë.
+- **Majtas** del galeria e modeleve të mjetit të ndezur (kolona katrore, L, T, + …; muri me radhë ose me hark; shkalla U, L …) dhe
+  përmasat që përdoren më shpesh. Esc e kthen listën e shtresave dhe të ndryshimeve.
+- **Djathtas** paneli i elementit të ri: seksioni, vendosja, **Kontrolli gjatë vizatimit** (para klikimit: l/12 e trarit, L/t e murit, raporti i
+  kolonës, trarët që do priste hapja, ulja e soletës) dhe **Lidhja analitike**. E kuqe = rregull EC2/EC8 që nuk plotësohet; portokalli =
+  praktikë, për t'u parë.
+- **Poshtë** përmbledhja e elementit (përmasat, katet, betoni) dhe butoni **Vendos … (Enter)**.
+- Rreshtat i llogarit `PlanEditor.Drawing()` (`Edit/Plan/PlanChecks.cs`) me elementin e vërtetë të provës, pa e shtuar te modeli.
+
 ## 1. Katet
 
 Plani i strukturave → **Katet…** (sipër listës së kateve). Dritarja ka tabelën majtas dhe prerjen e objektit djathtas; asgjë nuk ndryshon

@@ -56,7 +56,7 @@ sealed partial class PlanWindow
         var b = Ui.Flat("Dritarja e hapjes…"); b.Padding = new Thickness(10, 4, 10, 4); AutomationProperties.SetAutomationId(b, "hapjaDritarja"); b.Click += (_, _) => Guard("HAPJA", _ed.AskOpening);
         var x = Ui.Flat("Fshi hapjen", outlineRed: true); x.Padding = new Thickness(10, 4, 10, 4); AutomationProperties.SetAutomationId(x, "hapjaFshi"); x.Click += (_, _) => Guard("FSHI", () => { _ed.DeleteOpening(); _cv.Focus(); });
         Card("Veprime").Children.Add(Line(b, x));
-        ScopeOpening(i.Wall.E); SnapCard();
+        ScopeOpening(i.Wall.E);
     }
 
     // ================================================================= matja
@@ -70,7 +70,6 @@ sealed partial class PlanWindow
         var c = Card("Rezultati"); var t = _measureNow = Wrap(_ed.MeasureNow, null, 14); AutomationProperties.SetAutomationId(t, "matja"); c.Children.Add(t);
         Card("Si matet").Children.Add(Wrap(area ? "Kliko kulmet; Enter, klik djathtas ose klik mbi të parin e mbyll. Del sipërfaqja, perimetri dhe çdo brinjë."
                                                : "Kliko pikën e parë dhe të dytën; vazhdo për një vijë me disa pjesë. Enter ose klik djathtas e mbaron. Pikat ngjiten te cepat, akset dhe faqet; distanca edhe shkruhet.", Ui.Sub));
-        SnapCard();
     }
 
     // ================================================================= filtri i zgjedhjes

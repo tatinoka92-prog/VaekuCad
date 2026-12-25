@@ -32,17 +32,17 @@ public sealed partial class PlanWindow : Window
     // ---------------- koka, mesi
     readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal }, _lights = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
     readonly StackPanel _segs = new() { Orientation = Orientation.Horizontal }, _modes = new() { Orientation = Orientation.Horizontal };
-    readonly StackPanel _tools = new() { Margin = new Thickness(8, 3, 8, 3) };
-    readonly TextBlock _title = Ui.T("", 12.5, true, null, new Thickness(12, 0, 6, 0)), _prompt = Ui.T("", 12.5, false, Ui.Sub), _busy = Ui.T("", 11, false, Ui.Orange, new Thickness(0, 0, 8, 0));
-    readonly StackPanel _toggles = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 0, 4) };
+    readonly TextBlock _title = Ui.T("", 13, true, null, new Thickness(10, 0, 0, 0)), _prompt = Ui.T("", 12.5, false, Ui.Sub, new Thickness(8, 0, 8, 0)), _busy = Ui.T("", 11, false, Ui.Orange, new Thickness(0, 0, 8, 0));
+    readonly StackPanel _toggles = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 5, 0, 5) };
     readonly TextBlock _coords = new() { FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), Foreground = Ui.B(Ui.Ink) };
     // ---------------- majtas
-    readonly TextBlock _leftHead = Ui.T("", 12, true, null, new Thickness(12, 12, 8, 6));
-    readonly TextBox _search = new() { Margin = new Thickness(12, 0, 12, 8), Padding = new Thickness(6, 4, 4, 4), BorderBrush = Ui.B(Ui.Line) };
+    readonly TextBlock _leftHead = Ui.T("", 12, true, Color.FromRgb(51, 51, 51), new Thickness(16, 13, 8, 8));
+    readonly TextBox _search = new() { Margin = new Thickness(12, 0, 12, 8), Padding = new Thickness(6, 5, 4, 5), ToolTip = "Ctrl+F; Enter hap të parin" };
     readonly TextBlock _searchHint = Ui.T("Kërko: K3, T9-2, S20, B/4…", 12, false, Ui.Grey, new Thickness(22, 0, 0, 8));
     readonly StackPanel _floors = new(), _changes = new();
-    readonly TextBlock _changesHead = Ui.T("", 11, true, Ui.Sub, new Thickness(12, 10, 8, 4));
-    readonly WrapPanel _layersBox = new() { Margin = new Thickness(12, 2, 8, 6) };
+    readonly Border _galleryBox = new() { BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 0, 0, 1), Visibility = Visibility.Collapsed };
+    readonly TextBlock _changesHead = Ui.T("", 12, true, Color.FromRgb(51, 51, 51), new Thickness(16, 10, 8, 4));
+    readonly WrapPanel _layersBox = new() { Margin = new Thickness(16, 2, 8, 6) };
     readonly StackPanel _checkFoot = new() { Margin = new Thickness(12, 6, 12, 6) };
     // ---------------- poshtë
     readonly TextBlock _source = Ui.T("", 11, false, Ui.Sub, new Thickness(12, 0, 12, 0)), _status = Ui.T("", 11.5, false, Ui.Sub);
@@ -134,12 +134,9 @@ public sealed partial class PlanWindow : Window
         System.Windows.Automation.AutomationProperties.SetAutomationId(_search, "kerko");
 
         var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var head = Shell.Header(_tabs, _lights); root.Children.Add(head);
-        var body = Body(); Grid.SetRow(body, 1); root.Children.Add(body);
-        var bottom = Bottom(); Grid.SetRow(bottom, 2); root.Children.Add(bottom);
+        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) root.RowDefinitions.Add(new RowDefinition { Height = h });
+        void Put(UIElement e, int r) { Grid.SetRow(e, r); root.Children.Add(e); }
+        Put(Shell.Header(_tabs, _lights), 0); Put(StepsBand(), 1); Put(RibbonBand(), 2); Put(Body(), 3); Put(Bottom(), 4);
         Content = root;
 
         _cv.MenuAsked += e => Guard("MENUJA", () => Menu(e));
@@ -208,7 +205,7 @@ public sealed partial class PlanWindow : Window
         _ed = new PlanEditor(_s, start?.Levels[0] ?? _s.Live.Levels.FirstOrDefault() ?? new Level());
         if (old is not null) { _ed.Ortho = old.Ortho; _ed.SnapOn = old.SnapOn; _ed.Polar = old.Polar; _ed.TrackOn = old.TrackOn; _ed.StepOn = old.StepOn; _ed.Modes = old.Modes; }
         else _ed.Ortho = true;
-        _ed.Changed += () => { Prompt(); LiveRight(); };
+        _ed.Changed += () => { Prompt(); LiveRight(); }; _ckWait.Tick += (_, _) => Guard("KONTROLLI", FillChecks);
         _ed.Applied += GeometryChanged;
         _ed.OpeningAsked += AskOpening;
         _ed.LinesChanged += () => Guard("VIJA", () => { bool sheet = _s.Notes.Lines.Any(l => l.Print) || _printed; _printed = _s.Notes.Lines.Any(l => l.Print); if (sheet) NotesChanged(); else { FillChanges(); RefreshRight(); } _cv.InvalidateVisual(); Say(_ed.Message); });
@@ -486,11 +483,23 @@ public sealed partial class PlanWindow : Window
     void Tool(PlanTool t)
     {
         if (_cv.NotesMode) NotesMode(false);
+        if (_seg != "Plani") Segment("Plani");
         if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate) _ed.Start(t); else _ed.SetTool(t);
         ToolsRow(); RefreshRight(); Prompt(); _cv.Focus();
     }
 
-    void Toggled() { Toggles(); _cv.InvalidateVisual(); if (_tab == "Gjeometria") RefreshRight(); }
+    void Toggled() { Toggles(); _cv.InvalidateVisual(); }
+
+    /// <summary>Pikat ku ngjitet mausi (si OSNAP te AutoCAD): menuja e butonit SNAP.</summary>
+    void SnapMenu(UIElement at)
+    {
+        var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        foreach (var (k, n) in new[] { (SnapMode.End, "□  Fundi / cepi"), (SnapMode.Mid, "△  Mesi"), (SnapMode.Center, "○  Qendra"), (SnapMode.Cross, "✕  Kryqëzimi"), (SnapMode.Perp, "⊥  Pingul"), (SnapMode.Face, "▭  Faqja e elementit"), (SnapMode.Axis, "⌖  Akset") })
+        {
+            var i = new MenuItem { Header = n, IsCheckable = true, IsChecked = (_ed.Modes & k) != 0, StaysOpenOnClick = true }; i.Click += (_, _) => { _ed.Modes ^= k; if (!_ed.SnapOn) { _ed.SnapOn = true; Toggled(); } }; m.Items.Add(i);
+        }
+        m.IsOpen = true;
+    }
 
     void Prompt()
     {
@@ -513,11 +522,11 @@ public sealed partial class PlanWindow : Window
         _cv.Visibility = s == "Plani" ? Visibility.Visible : Visibility.Collapsed;
         _sv.Visibility = s == "Fleta" ? Visibility.Visible : Visibility.Collapsed;
         _v3.Visibility = s == "3D" ? Visibility.Visible : Visibility.Collapsed;
-        _tools.IsEnabled = _toggles.IsEnabled = s == "Plani"; _tools.Opacity = s == "Plani" ? 1 : 0.45;
+        _toggles.IsEnabled = s == "Plani"; ToolsRow();
         if (s == "Fleta") Sheet(false);
         if (s == "3D") Draw3D(); else if (StatusText.StartsWith("3D:")) Say("");
         if (s == "Plani") _cv.Focus();
-        Prompt();
+        Prompt(); Foot();
     }
 
     void CheckMode(bool on)
@@ -537,8 +546,8 @@ public sealed partial class PlanWindow : Window
     {
         var b = new Button
         {
-            Content = text, Padding = new Thickness(12, 3, 12, 3), BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Background = on ? Ui.B(Ui.Red) : Brushes.White,
-            Foreground = on ? Brushes.White : Ui.B(Ui.Ink), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
+            Content = text, Padding = new Thickness(12, 4, 12, 5), BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Background = on ? Ui.B(Ui.Red) : Brushes.White, FontSize = 12.5,
+            Foreground = on ? Brushes.White : Ui.B(Color.FromRgb(68, 68, 68)), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
         };
         b.Click += (_, _) => go();
         return b;
@@ -552,67 +561,20 @@ public sealed partial class PlanWindow : Window
         _modes.Children.Add(Seg("Kontrolli", _check, () => Guard("PAMJA", () => CheckMode(true))));
     }
 
-    /// <summary>Dy rreshta: zgjedhja, ndryshimi dhe matja; poshtë elementet që vizatohen, me ikonën e tyre.</summary>
-    void ToolsRow()
-    {
-        _tools.Children.Clear();
-        WrapPanel Row(string name)
-        {
-            var w = new WrapPanel(); var t = Ui.T(name, 10.5, true, Ui.Sub, new Thickness(4, 0, 4, 0)); t.Width = 58; t.VerticalAlignment = VerticalAlignment.Center; w.Children.Add(t); _tools.Children.Add(w); return w;
-        }
-        Button B(WrapPanel to, object content, string tip, Action go, bool on = false, Color? ink = null, string? id = null)
-        {
-            var b = new Button { Content = content, Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(2, 1, 2, 1), Cursor = Cursors.Hand, ToolTip = tip, FontSize = 12, Background = on ? Ui.B(Ui.Red) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(ink ?? Ui.Ink), BorderBrush = Ui.B(on ? Ui.Red : Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
-            if (id is not null) System.Windows.Automation.AutomationProperties.SetAutomationId(b, id);
-            b.Click += (_, _) => Guard("MJETI", go); to.Children.Add(b); return b;
-        }
-        var edit = Row("NDRYSHO"); var draw = Row("VIZATO");
-        void T(WrapPanel to, string text, PlanTool t, string tip) => B(to, text, tip, () => Tool(t), !_cv.NotesMode && _ed.Tool == t);
-        // mjeti i vizatimit: ikona dhe emri; emri mbetet i njëjtë edhe për lexuesit e ekranit
-        void D(string text, PlanTool t, string icon, string tip, bool basement = false)
-        {
-            bool on = !_cv.NotesMode && _ed.Tool == t && (t != PlanTool.Wall || _ed.Basement == basement);
-            var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(new Border { Child = PlanIcons.Of(icon, on), Margin = new Thickness(0, 0, 5, 0) }); s.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-            var b = B(draw, s, tip, () => { _ed.Basement = basement; if (t == PlanTool.Line) _ed.Into = LineTo.None; Tool(t); }, on); System.Windows.Automation.AutomationProperties.SetName(b, text);
-        }
-        T(edit, "Zgjidh", PlanTool.Select, "Kliko ose tërhiq një dritare (Esc)");
-        T(edit, "Lëviz", PlanTool.Move, "M: pika bazë, pastaj distanca në cm");
-        T(edit, "Kopjo", PlanTool.Copy, "C ose Ctrl+C");
-        T(edit, "Shtrij", PlanTool.Stretch, "S: skaji i traut ose murit, kulmi ose brinja e soletës");
-        T(edit, "Rrotullo", PlanTool.Rotate, "R: këndi në gradë");
-        B(edit, "Fshi", "Del", () => { if (_cv.NotesMode) NoteKey(Key.Delete, false); else _ed.Delete(); _cv.Focus(); }, false, Ui.Red);
-        B(edit, "Filtri", "Ctrl+A: zgjedh gjithë katin; te paneli mbaj vetëm elementin dhe përmasat që do", () => { if (_cv.NotesMode) NotesMode(false); _ed.SetTool(PlanTool.Select); SelectAll(); }, false, null, "filtri");
-        T(edit, "Mat", PlanTool.Measure, "Largësia pikë pas pike (Enter e mbaron)");
-        T(edit, "Sipërfaqe", PlanTool.Area, "Sipërfaqja dhe perimetri: kulmet me radhë (Enter e mbyll)");
-        D("+ Kolonë", PlanTool.Column, "kolona", "Përmasat te paneli; ngjitet te kryqëzimi i akseve");
-        D("+ Tra", PlanTool.Beam, "trau", "Dy pika, nga kolona e parë te e fundit: ndahet vetë te çdo kolonë dhe mur");
-        D("+ Mur", PlanTool.Wall, "muri", "Dy pika; vazhdon nga skaji. Katër mure bashkë = kafazi i ashensorit");
-        D("+ Mur bazamenti", PlanTool.Wall, "bazamenti", "Muri kundër dheut: vetëm katet nën tokë, dheu jashtë", true);
-        D("+ Soletë", PlanTool.Slab, "soleta", "Kulmet me radhë, Enter e mbyll");
-        D("+ Hapje", PlanTool.Opening, "hapja", "Derë ose dritare në mur: kliko murin; përmasat dhe lartësia nga dyshemeja te dritarja");
-        D("Çarje", PlanTool.Hole, "carja", "Hapje në soletë: dy cepa, ose 80 Tab 60");
-        D("+ Shkallë", PlanTool.Stair, "shkalla", "Një krah, në vijë, U, L, me kënd ose tre krahë; hapja në soletë krijohet vetë");
-        D("Vija", PlanTool.Line, "vija", "Vijë, polilinjë, spline, katror, rreth: ndihmëse mbi plan, ose bëhet kolonë, tra, mur, soletë");
-        D("Gërmim", PlanTool.Dig, "germimi", "Gropa dhe mbrojtja e saj: pilota të kafshuara, berlinez, diafragmë, palankola, shpat…; del vetë rreth radierit");
-        edit.Children.Add(Ui.T("KAP", 11, true, Ui.Sub, new Thickness(14, 5, 6, 0)));
-        var sp = new StackPanel { Orientation = Orientation.Horizontal };
-        sp.Children.Add(Seg("Elementet", !_cv.NotesMode, () => Guard("KAP", () => NotesMode(false))));
-        sp.Children.Add(Seg("Shënimet", _cv.NotesMode, () => Guard("KAP", () => NotesMode(true))));
-        edit.Children.Add(new Border { Child = sp, BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center });
-    }
-
     void Toggles()
     {
         _toggles.Children.Clear();
-        void T(string text, string key, bool on, string tip, Action flip)
+        void T(string text, string key, bool on, string tip, Action flip, Action<UIElement>? menu = null)
         {
             var c = on ? Color.FromRgb(21, 101, 192) : Color.FromRgb(200, 200, 200);
-            var b = new Button { Content = $"{text} {key}", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(2, 0, 2, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = tip, Background = on ? Ui.B(c) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Sub), BorderBrush = Ui.B(c), BorderThickness = new Thickness(1), FontWeight = FontWeights.SemiBold, Focusable = false };
+            var b = new Button { Content = $"{text} {key}", Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(0, 0, 6, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = tip, Background = on ? Ui.B(c) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Sub), BorderBrush = Ui.B(c), BorderThickness = new Thickness(1), FontWeight = FontWeights.SemiBold, Focusable = false };
             b.Click += (_, _) => { flip(); Toggled(); };
-            _toggles.Children.Add(b);
+            _toggles.Children.Add(b); if (menu is null) return;
+            b.MouseRightButtonUp += (_, e) => { e.Handled = true; menu(b); }; b.Margin = new Thickness(0, 0, 1, 0);
+            var d = new Button { Content = "▾", Padding = new Thickness(4, 2, 4, 3), Margin = new Thickness(0, 0, 6, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = "Cilat pika kapen", Background = b.Background, Foreground = b.Foreground, BorderBrush = b.BorderBrush, BorderThickness = new Thickness(1), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(d, "Pikat e ngjitjes"); d.Click += (_, _) => menu(d); _toggles.Children.Add(d);
         }
         T("ORTO", "F8", _ed.Ortho, "Lëvizja vetëm sipas X ose Y (Shift e kthen për një çast)", () => { _ed.Ortho = !_ed.Ortho; if (_ed.Ortho) _ed.Polar = false; });
-        T("NGJITJA", "F3", _ed.SnapOn, "Cepat, meset, qendrat, kryqëzimet, faqet, akset (zgjidhen te paneli)", () => _ed.SnapOn = !_ed.SnapOn);
+        T("NGJITJA", "F3", _ed.SnapOn, "Cepat, meset, qendrat, kryqëzimet, faqet, akset · klik djathtas ose ▾: cilat pika", () => _ed.SnapOn = !_ed.SnapOn, SnapMenu);
         T("POLAR", "F10", _ed.Polar, "Këndet çdo 15°", () => { _ed.Polar = !_ed.Polar; if (_ed.Polar) _ed.Ortho = false; });
         T("GJURMIMI", "F11", _ed.TrackOn, "Rreshtim me elementet e tjera", () => _ed.TrackOn = !_ed.TrackOn);
         T("DYN", "F12", _cv.Dyn, "Kutia e distancës pranë mausit", () => _cv.Dyn = !_cv.Dyn);
@@ -634,35 +596,33 @@ public sealed partial class PlanWindow : Window
     UIElement Body()
     {
         var g = new Grid();
-        foreach (var w in new[] { new GridLength(300), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(400) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-        g.ColumnDefinitions[0].MinWidth = 220; g.ColumnDefinitions[2].MinWidth = 320; g.ColumnDefinitions[4].MinWidth = 320;
+        foreach (var w in new[] { new GridLength(284), GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(384) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+        g.ColumnDefinitions[0].MinWidth = 236; g.ColumnDefinitions[2].MinWidth = 320; g.ColumnDefinitions[4].MinWidth = 330;
         void Put(UIElement e, int c) { Grid.SetColumn(e, c); g.Children.Add(e); }
         Put(Left(), 0);
-        Put(new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Ui.Line) }, 1);
+        Put(new GridSplitter { Width = 3, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Color.FromRgb(232, 232, 232)) }, 1);
         Put(Middle(), 2);
-        Put(new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Ui.Line) }, 3);
+        Put(new GridSplitter { Width = 3, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Color.FromRgb(232, 232, 232)) }, 3);
         Put(Right(), 4);
         return g;
     }
 
+    readonly Grid _left = new() { Background = Brushes.White }; readonly List<UIElement> _leftRest = new();
+
+    /// <summary>Majtas: galeria e modeleve kur një mjet vizatimi është ndezur, poshtë saj katet; përndryshe katet, shtresat dhe ndryshimet.</summary>
     UIElement Left()
     {
-        var g = new Grid { Background = Brushes.White };
-        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1.4, GridUnitType.Star), GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
+        var g = _left;
+        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
         void Put(UIElement e, int r) { Grid.SetRow(e, r); g.Children.Add(e); }
-        var lh = new DockPanel(); var kt = Ui.Flat("Katet…"); kt.Padding = new Thickness(10, 3, 10, 3); kt.Margin = new Thickness(0, 9, 8, 3); kt.ToolTip = "Numri i kateve, lartësitë dhe emrat; kat i ri, nëntokë, fshirja";
-        System.Windows.Automation.AutomationProperties.SetAutomationId(kt, "katet"); kt.Click += (_, _) => Guard("KATET", () => { if (LevelsWindow.Ask(this, _ed)) _cv.Focus(); });
-        DockPanel.SetDock(kt, Dock.Right); lh.Children.Add(kt);
-        var kl = Ui.Flat("Kullat…"); kl.Padding = kt.Padding; kl.Margin = new Thickness(0, 9, 4, 3); kl.ToolTip = "Disa objekte mbi të njëjtën nëntokë: tip ose variant, vendi, emri dhe katet e secilit";
-        System.Windows.Automation.AutomationProperties.SetAutomationId(kl, "kullat"); kl.Click += (_, _) => Guard("KULLAT", () => { TowersWindow.Ask(this, _ed); _cv.Focus(); });
-        DockPanel.SetDock(kl, Dock.Right); lh.Children.Add(kl); lh.Children.Add(_leftHead); Put(lh, 0);
-        var sg = new Grid(); sg.Children.Add(_search); _searchHint.IsHitTestVisible = false; sg.Children.Add(_searchHint); Put(sg, 1);
-        Put(new ScrollViewer { Content = _floors, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, 2);
-        Put(_checkFoot, 3);
-        var ly = new StackPanel(); ly.Children.Add(Ui.T("SHTRESAT", 11, true, Ui.Sub, new Thickness(12, 8, 8, 2))); ly.Children.Add(_layersBox); ly.Children.Add(_changesHead);
-        Put(new Border { Child = ly, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }, 4);
-        Put(new ScrollViewer { Content = _changes, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, 5);
-        Put(new Border { Child = new TextBlock { Text = "Ctrl+Z zbrapset, Ctrl+Y përsëritet. ↶ kthen vetëm atë ndryshim.", TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(12, 6, 12, 8) }, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }, 6);
+        static ScrollViewer Scroll(UIElement e) => new() { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        _galleryBox.Child = Scroll(_gallery); Put(_galleryBox, 0); Put(_leftHead, 1);
+        var sg = new Grid(); sg.Children.Add(_search); _searchHint.IsHitTestVisible = false; sg.Children.Add(_searchHint); Put(sg, 2);
+        Put(Scroll(_floors), 3); Put(_checkFoot, 4);
+        var ly = new StackPanel(); ly.Children.Add(Ui.T("SHTRESAT", 12, true, Color.FromRgb(51, 51, 51), new Thickness(16, 10, 8, 4))); ly.Children.Add(_layersBox); ly.Children.Add(_changesHead);
+        var layers = new Border { Child = ly, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }; Put(layers, 5);
+        var ch = Scroll(_changes); ch.MaxHeight = 210; ch.Margin = new Thickness(0, 0, 0, 8); Put(ch, 6); _leftRest.Add(layers); _leftRest.Add(ch);
+        g.SizeChanged += (_, _) => _galleryBox.MaxHeight = Math.Max(220, g.ActualHeight * 0.72);
         _search.TextChanged += (_, _) => { _searchHint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Guard("KËRKIMI", FillLeft); };
         _search.KeyDown += (_, e) =>
         {
@@ -675,42 +635,56 @@ public sealed partial class PlanWindow : Window
     UIElement Middle()
     {
         var g = new Grid { Background = Ui.B(Color.FromRgb(228, 229, 231)) };
-        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
+        foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
         void Put(UIElement e, int r) { Grid.SetRow(e, r); g.Children.Add(e); }
-        static Border Line(UIElement e, double top, double bottom) => new() { Child = e, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, top, 0, bottom) };
-        static Border Frame(UIElement e, Thickness m) => new() { Child = e, BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Margin = m, VerticalAlignment = VerticalAlignment.Center };
+        static Border Line(UIElement e, double top, double bottom) => new() { Child = e, Background = Brushes.White, BorderBrush = Ui.B(Color.FromRgb(230, 230, 230)), BorderThickness = new Thickness(0, top, 0, bottom) };
+        static Border Frame(UIElement e, Thickness m) => new() { Child = e, BorderBrush = Ui.B(Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = m, VerticalAlignment = VerticalAlignment.Center };
 
-        var top = new DockPanel { Height = 42 };
-        var zoom = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        // sipër: pamja, mënyra e vizatimit, kati dhe udhëzimi; djathtas kontrolli
+        var top = new DockPanel { Height = 41 };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; right.Children.Add(_busy); right.Children.Add(Frame(_modes, new Thickness(0, 0, 14, 0)));
+        DockPanel.SetDock(right, Dock.Right); top.Children.Add(right);
+        var seg = Frame(_segs, new Thickness(14, 0, 0, 0)); DockPanel.SetDock(seg, Dock.Left); top.Children.Add(seg);
+        _drawFrame.Child = _draw; DockPanel.SetDock(_drawFrame, Dock.Left); top.Children.Add(_drawFrame);
+        var at = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Kati: kliko për të hapur një tjetër" }; at.Children.Add(_title); at.Children.Add(Ui.T("▾", 10, false, Ui.Sub, new Thickness(4, 1, 0, 0)));
+        at.MouseLeftButtonUp += (_, e) => { e.Handled = true; Guard("KATI", () => FloorMenu(at)); }; DockPanel.SetDock(at, Dock.Left); top.Children.Add(at);
+        top.Children.Add(_prompt);
+        Put(Line(top, 0, 1), 0);
+        var host = new Grid(); host.Children.Add(_cv); host.Children.Add(_sv); host.Children.Add(_v3);
+        _sv.Visibility = _v3.Visibility = Visibility.Collapsed;
+        Put(host, 1);
+
+        // poshtë: ndihmat e vizatimit; djathtas koordinatat dhe zmadhimi
         Button Z(string s, string tip, Action a)
         {
-            var b = new Button { Content = s, MinWidth = 28, Height = 26, Margin = new Thickness(2, 0, 2, 0), Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Cursor = Cursors.Hand, Padding = new Thickness(8, 0, 8, 0), ToolTip = tip };
+            var b = new Button { Content = s, MinWidth = 26, Height = 23, Margin = new Thickness(0, 0, 4, 0), Background = Brushes.White, BorderBrush = Ui.B(Edge), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Padding = new Thickness(8, 0, 8, 1), ToolTip = tip, FontSize = 11.5, Focusable = false };
             b.Click += (_, _) => a(); return b;
         }
-        zoom.Children.Add(_busy);
-        zoom.Children.Add(Frame(_modes, new Thickness(0, 0, 10, 0)));
-        zoom.Children.Add(ComponentWindow.ThinToggle());
+        var zoom = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        zoom.Children.Add(_coords); var thin = ComponentWindow.ThinToggle(); thin.Height = 23; thin.FontSize = 11.5; thin.Margin = new Thickness(0, 0, 4, 0); zoom.Children.Add(thin);
         zoom.Children.Add(Z("−", "Zvogëlo", () => Zoom(1 / 1.3)));
         zoom.Children.Add(Z("Gjithë plani", "Përshtat (klik dyfish me butonin e mesit)", () => { if (_seg == "3D") _v3.Fit(); else if (_seg == "Fleta") _sv.Fit(); else _cv.Fit(); }));
         zoom.Children.Add(Z("+", "Zmadho", () => Zoom(1.3)));
-        DockPanel.SetDock(zoom, Dock.Right); top.Children.Add(zoom);
-        var seg = Frame(_segs, new Thickness(12, 0, 0, 0)); DockPanel.SetDock(seg, Dock.Left); top.Children.Add(seg);
-        DockPanel.SetDock(_title, Dock.Left); top.Children.Add(_title);
-        top.Children.Add(_prompt);
-        Put(Line(top, 0, 1), 0);
-        Put(Line(_tools, 0, 1), 1);
-        var host = new Grid(); host.Children.Add(_cv); host.Children.Add(_sv); host.Children.Add(_v3);
-        _sv.Visibility = _v3.Visibility = Visibility.Collapsed;
-        Put(host, 2);
-        var foot = new DockPanel(); DockPanel.SetDock(_coords, Dock.Right); foot.Children.Add(_coords); foot.Children.Add(_toggles);
-        Put(Line(foot, 1, 0), 3);
+        var foot = new DockPanel { ClipToBounds = true }; DockPanel.SetDock(zoom, Dock.Right); foot.Children.Add(zoom); foot.Children.Add(_toggles);
+        Put(Line(foot, 1, 0), 2);
         return g;
         void Zoom(double k) { if (_seg == "3D") _v3.Zoom(k); else if (_seg == "Fleta") _sv.ZoomBy(k); else _cv.ZoomBy(k); }
     }
 
+    /// <summary>Katet te titulli i planit: hapen edhe ndërsa majtas është galeria.</summary>
+    void FloorMenu(UIElement at)
+    {
+        var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var l in _s.Live.Levels.OrderByDescending(l => l.Elev))
+        {
+            bool on = l == _level; var i = new MenuItem { Header = $"{l.Name}   {Num.Level(l.Elev)}", IsChecked = on, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal }; i.Click += (_, _) => Guard("KATI", () => { if (!on) OpenLevel(l, false); _cv.Focus(); }); m.Items.Add(i);
+        }
+        m.IsOpen = true;
+    }
+
     UIElement Bottom()
     {
-        var g = new Grid { Background = Brushes.White, MinHeight = 48 };
+        var g = new Grid { Background = Brushes.White, MinHeight = 50 };
         foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         g.Children.Add(_source);
         _status.TextWrapping = TextWrapping.Wrap; _status.TextTrimming = TextTrimming.CharacterEllipsis; _status.MaxHeight = 34; _status.Margin = new Thickness(8, 0, 8, 0);
@@ -721,6 +695,8 @@ public sealed partial class PlanWindow : Window
         _out.Click += (_, _) => Guard("EKSPORTO", OutMenu);
         _design.ToolTip = "Vizaton planet K-SP në AutoCAD-in e hapur";
         _design.Click += (_, _) => SaveFirst(async () => { if (Host.Design is { } d) Say(await d(Components.Plan, null, false)); });
+        foreach (var x in new[] { _save, _out, _design }) { x.Padding = new Thickness(15, 7, 15, 8); x.FontWeight = FontWeights.SemiBold; }
+        _fileButtons = b; Grid.SetColumn(_act, 2); g.Children.Add(_act); _act.Visibility = _sum.Visibility = Visibility.Collapsed; _sum.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(_sum);
         b.Children.Add(_save); if (Host.Standalone) { b.Children.Add(_design); b.Children.Add(_out); } else { b.Children.Add(_out); b.Children.Add(_design); }
         Grid.SetColumn(b, 2); g.Children.Add(b);
         return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -902,6 +878,6 @@ public sealed partial class PlanWindow : Window
         int nl = _s.Notes.Lines.Count; if (nl > 0) _changes.Children.Add(Ui.T($"Vijat: {nl}{(nl == _ed.Lines.Count() ? "" : $", {_ed.Lines.Count()} në këtë kat")}", 11, false, Ui.Sub, new Thickness(12, 4, 8, 0)));
         foreach (var g in _s.Notes.Digs) _changes.Children.Add(Ui.T($"{g.Name}: {Num.F(g.Area / 1e6, "0")} m², {Num.F(g.H / 1000, "0.00")} m", 11, false, Ui.Sub, new Thickness(12, 4, 8, 0)));
         int nn = _s.Notes.Items.Count + _s.Notes.Off.Count + _s.Notes.Scale.Count;
-        if (nn > 0) _changes.Children.Add(Ui.T($"Shënimet: {nn} ndryshime (te KAP → Shënimet)", 11, false, Ui.Sub, new Thickness(12, 4, 8, 4)));
+        if (nn > 0) _changes.Children.Add(Ui.T($"Shënimet: {nn} ndryshime (te shiriti: Shënimet)", 11, false, Ui.Sub, new Thickness(12, 4, 8, 4)));
     }
 }

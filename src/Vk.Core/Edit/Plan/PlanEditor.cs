@@ -416,6 +416,9 @@ public sealed partial class PlanEditor
                 if (Tool == PlanTool.Line) { if (Points.Count == 0) return false; LineEnd(); Track(); Update(); return true; }
                 if (Tool == PlanTool.Dig) { DigEnd(); Track(); Update(); return true; }
                 if (Busy && Tool != PlanTool.Slab) { Commit(Cursor); Track(); Update(); return true; }
+                if (Tool == PlanTool.Column && GhostPoly.Count > 2) { Commit(Cursor); Track(); Update(); return true; }
+                if (Tool == PlanTool.Opening && NewAt is not null) { OpeningClick(); return true; }
+                if (Tool == PlanTool.Slab && CantAt is not null) { Finish(); Track(); Hover(); Update(); return true; }
                 return false;
             case "Escape":
                 if (Typed.Length > 0) Typed = "";
@@ -911,7 +914,7 @@ public sealed partial class PlanEditor
             if (RectNow && Typed.Contains(';') && !Typed.StartsWith('@')) v = BoxBy(v, Cursor - f);
             q = f + v;
         }
-        PlanOp? op = null;
+        _to = q; PlanOp? op = null;
         if (IsJoistTool(Tool)) JoistGhost();
         else if (Tool is PlanTool.Measure or PlanTool.Area) { if (Points.Count > 0) { GhostPoly.AddRange(Points); GhostPoly.Add(q); GhostOpen = Tool == PlanTool.Measure || Points.Count < 2; } }
         else if (Tool == PlanTool.Opening) OpeningGhost();

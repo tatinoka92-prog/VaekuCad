@@ -12,6 +12,10 @@
     <InternalsVisibleTo Include="VaekuCad" />
     <InternalsVisibleTo Include="VaekuStudio" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- ikonat e shiritit dhe figurat e modeleve: i lexon SvgIcons.cs -->
+    <EmbeddedResource Include="Ikonat.svg" LogicalName="Vk.Ui.Ikonat.svg" />
+  </ItemGroup>
   <!-- Si te Vk.Cad: në Windows UseWPF; në Linux (vetëm kontrolli i kompilimit) DLL-të ref të WindowsDesktop. -->
   <Target Name="VkHiqUsingWinForms" BeforeTargets="GenerateGlobalUsings">
     <ItemGroup>

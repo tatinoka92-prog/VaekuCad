@@ -19,25 +19,21 @@ public sealed partial class PlanWindow
 
     void NewLinePanel(Action<Action> set)
     {
-        var c = Card("Si vizatohet");
-        foreach (var row in new[] { LineForms.Take(3), LineForms.Skip(3) })
-            c.Children.Add(Line(row.Select(f => (UIElement)Id(Radio(f.Name, _ed.LineForm == f.Form, () => Guard("VIJA", () => { _ed.LineForm = f.Form; RefreshRight(); _cv.Focus(); }), "vijaForma"), f.Id)).ToArray()));
+        var c = Card("Vija");
         switch (_ed.LineForm)
         {
-            case LineForm.Line: c.Children.Add(Wrap("Pikë pas pike; distanca edhe shkruhet (300 Enter, ose 300 Tab 45 Enter me kënd). Esc e mbaron.", Ui.Sub, 11)); break;
+            case LineForm.Line: c.Children.Add(Hint("Pikë pas pike; distanca edhe shkruhet: 300 Enter, ose 300 Tab 45 Enter me kënd. Esc e mbaron.")); break;
             case LineForm.Poly:
-                c.Children.Add(Ui.Row("Pjesa tjetër", Line(Id(Radio("vijë", !_ed.ArcNext, () => set(() => _ed.ArcNext = false), "brinjaRe"), "brinjaVije"), Id(Radio("hark", _ed.ArcNext, () => set(() => _ed.ArcNext = true), "brinjaRe"), "brinjaHark"), Unit("Tab")), null, 84));
-                c.Children.Add(Wrap("Kliko pikën e parë për ta mbyllur; Enter e lë të hapur (te kolona, soleta dhe çarja e mbyll). Backspace heq pikën e fundit.", Ui.Sub, 11)); break;
-            case LineForm.Spline: c.Children.Add(Wrap("Lakore e lëmuar nëpër pikat që klikon. Enter e mbaron, klik mbi të parën e mbyll.", Ui.Sub, 11)); break;
+                c.Children.Add(Ui.Row("Pjesa tjetër", Chips(("Vijë", "brinjaVije", !_ed.ArcNext, () => set(() => _ed.ArcNext = false)), ("Hark", "brinjaHark", _ed.ArcNext, () => set(() => _ed.ArcNext = true))), null, LabelW));
+                c.Children.Add(Hint("Kliko pikën e parë për ta mbyllur; Enter e lë të hapur. Backspace heq pikën e fundit.")); break;
+            case LineForm.Spline: c.Children.Add(Hint("Lakore e lëmuar nëpër pikat që klikon. Enter e mbaron, klik mbi të parën e mbyll.")); break;
             case LineForm.Rect:
-                c.Children.Add(Ui.Row("Këndi", Line(Deg("vijaKendi", _ed.RectAngle, v => set(() => _ed.RectAngle = v)), Unit("°"), GridAngles(a => set(() => _ed.RectAngle = a))), null, 62));
-                c.Children.Add(Wrap("Dy cepa me maus, ose përmasat: 60 Tab 40 Enter = 60×40 cm.", Ui.Sub, 11)); break;
-            case LineForm.Circle: c.Children.Add(Wrap("Kliko qendrën, pastaj rrezen me maus ose në cm.", Ui.Sub, 11)); break;
+                c.Children.Add(Ui.Row("Këndi", Line(Deg("vijaKendi", _ed.RectAngle, v => set(() => _ed.RectAngle = v)), Unit("°"), GridAngles(a => set(() => _ed.RectAngle = a))), null, LabelW));
+                c.Children.Add(Hint("Dy cepa me maus, ose përmasat: 60 Tab 40 Enter = 60×40 cm.")); break;
+            case LineForm.Circle: c.Children.Add(Hint("Kliko qendrën, pastaj rrezen me maus ose në cm.")); break;
         }
         var t = Card("Bëhet", "sapo mbaron");
-        t.Children.Add(Id(Radio("mbetet vijë ndihmëse", _ed.Into == LineTo.None, () => set(() => _ed.Into = LineTo.None), "vijaBehet"), "vijaMbetet"));
-        foreach (var row in new[] { LineTargets.Take(4), LineTargets.Skip(4) })
-            t.Children.Add(Line(row.Select(x => (UIElement)Id(Radio(x.Name.ToLowerInvariant(), _ed.Into == x.To, () => set(() => _ed.Into = x.To), "vijaBehet"), x.Id + "Re")).ToArray()));
+        t.Children.Add(Chips(LineTargets.Select(x => (x.Name, x.Id + "Re", _ed.Into == x.To, (Action)(() => set(() => _ed.Into = x.To)))).Prepend(("Vijë ndihmëse", "vijaMbetet", _ed.Into == LineTo.None, () => set(() => _ed.Into = LineTo.None))).ToArray()));
         if (_ed.Into != LineTo.None) { t.Children.Add(Wrap(Sizes(_ed.Into) + "\n" + (_ed.Into is LineTo.Column ? "Përmasat i jep vija; lartësia si kolona më e afërt." : "Përmasat ndryshohen te mjeti i vet."), Ui.Sub, 11)); return; }
         var s = Card("Pamja");
         s.Children.Add(Check("vijë e ndërprerë", "vijaNder", _ed.LineDash, v => _ed.LineDash = v)); s.Children.Add(Check("del edhe te fleta, DWG dhe PDF", "vijaFleta", _ed.LinePrint, v => _ed.LinePrint = v)); s.Children.Add(Check("duket në çdo kat", "vijaKatet", _ed.LineAll, v => _ed.LineAll = v));
@@ -102,7 +98,6 @@ public sealed partial class PlanWindow
         s.Children.Add(Check("vijë e ndërprerë", "vijaNder", l.All(x => x.Dash), v => _ed.SetLines(x => x.Dash = v))); s.Children.Add(Check("del edhe te fleta, DWG dhe PDF", "vijaFleta", l.All(x => x.Print), v => _ed.SetLines(x => x.Print = v)));
         s.Children.Add(Check("duket në çdo kat", "vijaKatet", l.All(x => x.All), v => _ed.SetLines(x => { x.All = v; if (!v) x.Level = _level.Id; })));
         var del = Ui.Flat(l.Count == 1 ? "Fshi vijën" : "Fshi vijat", outlineRed: true); del.HorizontalAlignment = HorizontalAlignment.Left; del.Margin = new Thickness(0, 6, 0, 0); del.Click += (_, _) => Guard("FSHI", () => { _ed.Delete(); RefreshRight(); _cv.Focus(); }); s.Children.Add(del);
-        SnapCard();
     }
 
     // ================================================================= forma e kolonës
@@ -110,19 +105,20 @@ public sealed partial class PlanWindow
     /// <summary>Karta "Seksioni" e kolonës së re: forma, përmasat, krahu, këndi; "me polilinjë" kalon te vija që bëhet kolonë.</summary>
     void ColumnForm(Action<Action> set)
     {
-        var c = Card("Seksioni"); var g = new WrapPanel();
-        foreach (var (f, name) in ColShapes.All) { var r = Id(Radio(name, _ed.ColForm == f, () => set(() => _ed.ColForm = f), "forma"), "kolona" + f); r.Margin = new Thickness(0, 2, 12, 2); g.Children.Add(r); }
-        c.Children.Add(g);
-        if (_ed.ColRound || ColShapes.Regular(_ed.ColForm)) c.Children.Add(Ui.Row(_ed.ColRound ? "Ø" : "Mes faqeve", Line(Num0("reB", _ed.ColB, v => set(() => _ed.ColB = v), 200, 3000), Unit("cm")), null, 74));
-        else c.Children.Add(Ui.Row("b × h", Line(Num0("reB", _ed.ColB, v => set(() => _ed.ColB = v), 200, 3000), Unit("×"), Num0("reH", _ed.ColH, v => set(() => _ed.ColH = v), 200, 3000), Unit("cm")), null, 74));
+        bool line = _ed.Tool == PlanTool.Line; if (line) { var p = Card("Seksioni", "me polilinjë"); p.Children.Add(Ui.Row("Brinja tjetër", Chips(("Vijë", "brinjaVije", !_ed.ArcNext, () => set(() => _ed.ArcNext = false)), ("Hark", "brinjaHark", _ed.ArcNext, () => set(() => _ed.ArcNext = true))), null, LabelW)); p.Children.Add(Hint("Kulmet e kolonës me radhë; Enter e mbyll dhe bëhet kolonë. Lartësia si kolona më e afërt.")); return; }
+        var c = Card("Seksioni", _ed.ColRound ? "rrethore" : ColShapes.All.First(x => x.Form == _ed.ColForm).Name);
+        if (_ed.ColRound || ColShapes.Regular(_ed.ColForm)) c.Children.Add(Ui.Row(_ed.ColRound ? "Diametri" : "Mes faqeve", Line(Num0("reB", _ed.ColB, v => set(() => _ed.ColB = v), 200, 3000), Unit("cm")), null, LabelW));
+        else
+        {
+            c.Children.Add(Ui.Row("Gjerësia b", Line(Num0("reB", _ed.ColB, v => set(() => _ed.ColB = v), 200, 3000), Unit("cm")), null, LabelW));
+            c.Children.Add(Ui.Row("Lartësia h", Line(Num0("reH", _ed.ColH, v => set(() => _ed.ColH = v), 200, 3000), Unit("cm")), null, LabelW));
+        }
         if (ColShapes.Arms(_ed.ColForm))
         {
             var t = (StackPanel)Line(Num0("reT", _ed.ColT, v => set(() => _ed.ColT = v), 150, 1500), Unit("cm")); if (_ed.ColForm == ColForm.L) t.Children.Add(Check("e pasqyruar", "kolonaPasqyre", _ed.ColMirror, v => set(() => _ed.ColMirror = v)));
-            c.Children.Add(Ui.Row("Krahu t", t, null, 74));
+            c.Children.Add(Ui.Row("Krahu t", t, null, LabelW));
         }
         if (_ed.ColForm is not (ColForm.Rect or ColForm.Round) && _ed.ColOutline is null) c.Children.Add(Wrap(_ed.ColForm == ColForm.Oval ? "Ovalja do njërën përmasë më të madhe se tjetrën: tani vihet drejtkëndëshe." : "Krahu duhet më i vogël se b dhe h: tani vihet drejtkëndëshe.", Ui.Red, 11));
-        if (!_ed.ColRound) c.Children.Add(Ui.Row("Këndi", Line(Deg("reKendi", _ed.ColAngle, v => set(() => _ed.ColAngle = v)), Unit("°"), GridAngles(a => set(() => _ed.ColAngle = a))), null, 74));
-        var b = Ui.Flat("Vizatoje me polilinjë…"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 6, 0, 0); b.ToolTip = "Kulmet e kolonës me radhë, edhe me harqe; Enter e mbyll dhe bëhet kolonë"; AutomationProperties.SetAutomationId(b, "kolonaPoli");
-        b.Click += (_, _) => Guard("KOLONA", () => { _ed.LineForm = LineForm.Poly; _ed.Into = LineTo.Column; Tool(PlanTool.Line); }); c.Children.Add(b);
+        if (!_ed.ColRound) c.Children.Add(Ui.Row("Këndi", Line(Deg("reKendi", _ed.ColAngle, v => set(() => _ed.ColAngle = v)), Unit("°"), GridAngles(a => set(() => _ed.ColAngle = a))), null, LabelW));
     }
 }

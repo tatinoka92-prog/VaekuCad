@@ -51,12 +51,7 @@ public sealed partial class PlanWindow
 
     void NewStairPanel(Action<Action> set)
     {
-        var f = Card("Forma"); var g = new WrapPanel();
-        foreach (var (s, name, id, tip) in StairShapes) { var r = Id(Radio(name, _ed.StairShape == s, () => Guard("SHKALLA", () => { _ed.StairShape = s; RefreshRight(); _cv.Focus(); }), "shkForma"), id); r.ToolTip = tip; g.Children.Add(r); }
-        f.Children.Add(g);
-
-        bool boxy = _ed.StairShape is StairShape.One or StairShape.Line or StairShape.U, box = boxy && _ed.StairBox; var v = Card("Vendosja");
-        if (boxy) v.Children.Add(Line(Id(Radio("kuti (dy cepa)", _ed.StairBox, () => Guard("SHKALLA", () => { _ed.StairBox = true; RefreshRight(); }), "shkVend"), "shkKuti"), Id(Radio("pikë dhe drejtim", !_ed.StairBox, () => Guard("SHKALLA", () => { _ed.StairBox = false; RefreshRight(); }), "shkVend"), "shkPike")));
+        bool boxy = _ed.StairShape is StairShape.One or StairShape.Line or StairShape.U, box = boxy && _ed.StairBox; var v = Card("Vendosja", box ? "dy cepa" : "nisja dhe drejtimi");
         if (box)
         {
             v.Children.Add(Ui.Row("Këndi", Line(Deg("shkKutiKendi", _ed.StairRot, x => set(() => _ed.StairRot = x)), Unit("°"), GridAngles(a => set(() => _ed.StairRot = a))), null, 74));

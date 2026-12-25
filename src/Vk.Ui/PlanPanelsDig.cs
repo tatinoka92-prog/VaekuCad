@@ -63,14 +63,12 @@ public sealed partial class PlanWindow
 
     void NewDigPanel(Action<Action> set)
     {
-        var c = Card("Si vizatohet");
-        c.Children.Add(Line(new[] { (DigForm.Raft, "rreth radierit", "gropaRadier"), (DigForm.Rect, "drejtkëndësh", "gropaDrejt"), (DigForm.Poly, "polilinjë", "gropaPoli") }.Select(f => (UIElement)Id(Radio(f.Item2, _ed.DigForm == f.Item1, () => Guard("GROPA", () => { _ed.DigForm = f.Item1; RefreshRight(); _cv.Focus(); }), "gropaForma"), f.Item3)).ToArray()));
+        var c = Card("Gropa", _ed.DigForm == DigForm.Raft ? "sipas radierit" : "");
         double sp = _ed.DigSpace > 0 ? _ed.DigSpace : _s.Rules.DigSpace;
         c.Children.Add(Ui.Row("Vendi i punës", Line(Num0("gropaPuna", sp, v => set(() => _ed.DigSpace = v), 200, 10000), Unit("cm mes themelit dhe mbrojtjes")), null, 96));
         if (_ed.DigForm == DigForm.Raft)
         {
             c.Children.Add(Wrap("Kontura, thellësia dhe vendi i punës dalin vetë nga radieri ose themelet; pastaj lëvizen me maus.", Ui.Sub, 11));
-            var go = Id(Ui.Flat("Krijo gropën", primary: true), "gropaKrijo"); go.HorizontalAlignment = HorizontalAlignment.Left; go.Margin = new Thickness(0, 6, 0, 2); go.Click += (_, _) => Guard("GROPA", () => { _ed.AddDig(); ToolsRow(); RefreshRight(); _cv.Focus(); }); c.Children.Add(go);
         }
         else
         {
@@ -79,9 +77,7 @@ public sealed partial class PlanWindow
             c.Children.Add(Wrap(_ed.DigForm == DigForm.Rect ? "Dy cepa me maus, ose përmasat: 1800 Tab 1200 Enter." : "Kulmet me radhë; Enter ose klik te kulmi i parë e mbyll. Backspace heq kulmin e fundit.", Ui.Sub, 11));
         }
         var m = Card("Mbrojtja", _ed.DigNew is null ? "programi zgjedh" : DigSide.NameOf(_ed.DigNew.Value));
-        m.Children.Add(Id(Radio("programi e zgjedh për çdo anë", _ed.DigNew is null, () => set(() => _ed.DigNew = null), "gropaMb"), "gropaVete"));
-        m.Children.Add(Gallery(k => _ed.DigNew == k, null, (k, _) => set(() => _ed.DigNew = k), holds: false));
-        m.Children.Add(Wrap("Pastaj kliko një anë në plan për t’i dhënë mbrojtje tjetër.", Ui.Sub, 11));
+        m.Children.Add(Wrap("Mënyrat janë majtas. Pasi krijohet, kliko një anë në plan për t’i dhënë mbrojtje tjetër.", Ui.Sub, 11));
     }
 
     // ================================================================= mënyrat
@@ -92,27 +88,6 @@ public sealed partial class PlanWindow
         (DigKind.Diaphragm, "Diafragmë"), (DigKind.SheetPile, "Palankola"), (DigKind.Nails, "Gozhdim toke"), (DigKind.Micropiles, "Mikropilota"), (DigKind.Jet, "Jet grouting"), (DigKind.Panels, "Me parcela"),
     };
     static readonly (DigHold Hold, string Name)[] DigHolds = { (DigHold.None, "Konsol"), (DigHold.Anchors, "Ankera"), (DigHold.Struts, "Puntela"), (DigHold.Slabs, "Top-down") };
-
-    /// <summary>Kutitë e mënyrave: ikona, emri dhe pse shkon ose jo me vendin; e zgjedhura me të kuqe.</summary>
-    WrapPanel Gallery(Func<DigKind, bool> on, IReadOnlyList<(DigKind Kind, bool Ok, string Why)>? why, Action<DigKind, DigHold?> go, bool holds)
-    {
-        var g = new WrapPanel { Margin = new Thickness(-2, 2, -2, 2) };
-        foreach (var (k, name) in DigKinds)
-        {
-            var y = why?.FirstOrDefault(x => x.Kind == k); bool sel = on(k), no = y is { Ok: false };
-            g.Children.Add(Tile(PlanIcons.Dig(k.ToString()), name, y?.Why ?? "", sel, no, "gropa" + k, () => go(k, null)));
-        }
-        return g;
-    }
-
-    Button Tile(UIElement icon, string name, string sub, bool on, bool no, string id, Action go)
-    {
-        var s = new StackPanel { Width = 73 }; s.Children.Add(icon);
-        s.Children.Add(new TextBlock { Text = name, FontSize = 11, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Ui.B(on ? Ui.Red : no ? Ui.Sub : Ui.Ink), TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 0) });
-        if (sub.Length > 0) s.Children.Add(new TextBlock { Text = sub, FontSize = 9.5, Foreground = Ui.B(no ? Ui.Red : Ui.Green), TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        var b = new Button { Content = s, Padding = new Thickness(1, 4, 1, 4), Margin = new Thickness(on ? 1.5 : 2), Background = Ui.B(on ? Ui.RedSoft : Colors.White), BorderBrush = Ui.B(on ? Ui.Red : Ui.Line), BorderThickness = new Thickness(on ? 1.5 : 1), Cursor = Cursors.Hand, ToolTip = sub.Length > 0 ? $"{name}: {sub}" : name, Focusable = false };
-        AutomationProperties.SetAutomationId(b, id); AutomationProperties.SetName(b, name); b.Click += (_, _) => Guard("GROPA", go); return b;
-    }
 
     // ================================================================= gropa e zgjedhur
 
@@ -130,7 +105,8 @@ public sealed partial class PlanWindow
         // ---- mënyra
         var c = Card("Mënyra e mbrojtjes", who); bool same = sides.All(i => d.Sides[i].Kind == s.Kind); var why = DigDesign.Suggest(d, one ? sides[0] : sides.MaxBy(i => d.Sides[i].HasNear ? 1e6 - d.Sides[i].Near : 0));
         if (!whole) c.Children.Add(Link("← gjithë gropa", "gropaGjithe", () => PickDig(d.Id)));
-        c.Children.Add(Gallery(k => same && s.Kind == k, why, (k, h) => Fresh(() => _ed.SetSide(k, h)), true));
+        c.Children.Add(Ui.T(same ? DigSide.NameOf(s.Kind) : "disa mënyra", 13, true, Ui.Red, new Thickness(0, 0, 0, 2)));
+        if (same && why.FirstOrDefault(x => x.Kind == s.Kind) is { Why.Length: > 0 } y) c.Children.Add(Wrap(y.Why, y.Ok ? Ui.Green : Ui.Red, 11.5)); c.Children.Add(Hint("Ndërroje te galeria majtas."));
         if (sides.Any(i => d.Sides[i].CanHold))
         {
             bool sameHold = sides.All(i => d.Sides[i].Held == s.Held); var row = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) }; row.Children.Add(Ui.T("Mbahet", 12, false, Ui.Sub, new Thickness(0, 3, 10, 0)));

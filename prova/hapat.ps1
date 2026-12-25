@@ -438,7 +438,7 @@ Step 'plani: ruajtja dhe kalimi te armimi i kolonës' {
   Kerko 'C/2'; [void](Harta); $q = Px 520 1000; [Inp]::Move($q[0], $q[1]); [Inp]::Right($q[0], $q[1]); Start-Sleep -Milliseconds 600; Shot 'plani_menuja'; [void](Click '^Hap armimin \(' '' 6); [void](Arm); Settle 90; NoBox; "$t · $(Txt '^K\d+ – ')"; CloseWin (Arm)
 }
 Step 'plani: eksporti IFC4 dhe lista e ndryshimeve' {
-  Front (Pln); [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Modeli 3D: IFC4' '' 5); SaveAs "$Out\modeli.ifc"; Settle 90; $t = Stat; if (-not (Test-Path "$Out\modeli.ifc")) { throw $t }
+  Front (Pln); Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400; [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Modeli 3D: IFC4' '' 5); SaveAs "$Out\modeli.ifc"; Settle 90; $t = Stat; if (-not (Test-Path "$Out\modeli.ifc")) { throw $t }
   [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Lista e ndryshimeve' '' 5); SaveAs "$Out\ndryshimet.csv"; Start-Sleep 1; "$t · $((Get-Content "$Out\ndryshimet.csv" -Encoding UTF8).Count - 1) rreshta CSV"
 }
 Step 'plani: mbyllja me ndryshime të paruajtura' {
