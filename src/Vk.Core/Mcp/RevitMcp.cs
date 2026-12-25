@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Vk.Core.Mcp;
 
 /// <summary>
-/// Vaeku Studio → Revit me MCP: i njëjti server që Urimi ka te Claude për Revit-in. Programi e nis vetë, i dërgon thirrjen e modulit
+/// VAEKU struct → Revit me MCP: i njëjti server që Urimi ka te Claude për Revit-in. Programi e nis vetë, i dërgon thirrjen e modulit
 /// vk_cadexport (me vk_loader) dhe merr vk_cad.json. Serveri dhe modulet mbeten të përdoruesit: programi vetëm i thërret.
 /// </summary>
 public static class RevitMcp

@@ -1,4 +1,4 @@
-﻿# Prova e Vaeku Studio si përdorues: UI Automation për të gjetur butonat, maus dhe tastierë e vërtetë për t'i shtypur.
+﻿# Prova e VAEKU struct si përdorues: UI Automation për të gjetur butonat, maus dhe tastierë e vërtetë për t'i shtypur.
 # Punon në Windows PowerShell 5.1 (ai që ka çdo Windows). Raporti: $Out\raporti.txt, një pamje e ekranit për çdo hap.
 param(
   [Parameter(Mandatory = $true)][string]$Out,      # dosja e raportit
@@ -57,7 +57,7 @@ public static class Inp {
 $AE = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $CT = [System.Windows.Automation.ControlType]
 New-Item -ItemType Directory -Force $Out | Out-Null
 $script:rep = New-Object System.Collections.Generic.List[string]; $script:bad = 0; $script:n = 0; $script:p = $null; $script:only = $Pjesa
-$Kryesorja = '(^| – )Vaeku Studio$'      # "Vaeku Studio" ose "Godina.vaeku* – Vaeku Studio"
+$Kryesorja = '(^| – )VAEKU struct$'      # "VAEKU struct" ose "Godina.vaeku* – VAEKU struct"
 
 function Pjesa([string]$x) { -not $script:only -or $script:only -eq $x }
 function Say([string]$s) { $script:rep.Add($s); Write-Host $s; [IO.File]::WriteAllLines("$Out\raporti.txt", $script:rep, (New-Object Text.UTF8Encoding $true)) }

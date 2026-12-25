@@ -6,8 +6,8 @@ using Vk.Core.Mcp;
 
 // VkMcp.exe – server MCP (stdio) që i kalon thirrjet e Claude-it (ose ChatGPT-së) programit VAEKU në të njëjtin kompjuter.
 //   VkMcp.exe                          ura me pluginun në AutoCAD (e nis Claude Desktop / Claude Code)
-//   VkMcp.exe --studio "VaekuStudio.exe"  ura me Vaeku Studio; mjeti "start" e hap programin kur është i mbyllur
-//   VkMcp.exe --install                e shton te konfigurimi i Claude Desktop (Vaeku Studio e bën vetë nga dritarja "Lidhjet")
+//   VkMcp.exe --studio "VaekuStudio.exe"  ura me VAEKU struct; mjeti "start" e hap programin kur është i mbyllur
+//   VkMcp.exe --install                e shton te konfigurimi i Claude Desktop (VAEKU struct e bën vetë nga dritarja "Lidhjet")
 //   VkMcp.exe --test                   kontrollon nëse programi përgjigjet
 
 var utf8 = new UTF8Encoding(false);
@@ -65,10 +65,10 @@ JsonObject Forward(string name, JsonObject a)
     if (studio && name == StudioCatalog.Start && Start() is { } problem) return McpProtocol.Text(problem, true);
     JsonObject? r;
     try { r = McpPipe.Send(server.Pipe, CallMsg(name, a)); }
-    catch (Exception e) { return McpProtocol.Text($"Lidhja me {(studio ? "Vaeku Studio" : "AutoCAD-in")} u ndërpre: " + e.Message, true); }
+    catch (Exception e) { return McpProtocol.Text($"Lidhja me {(studio ? "VAEKU struct" : "AutoCAD-in")} u ndërpre: " + e.Message, true); }
     if (r is null)
         return McpProtocol.Text(studio
-            ? "Vaeku Studio nuk është i hapur. Thirr mjetin \"start\" për ta hapur."
+            ? "VAEKU struct nuk është i hapur. Thirr mjetin \"start\" për ta hapur."
             : "AutoCAD-i nuk është hapur ose pluginu VAEKU nuk është ngarkuar. " +
               "Hap AutoCAD 2025 (pluginu ngarkohet vetë, skeda \"VAEKU Armimi\") dhe provo sërish.", true);
     if (r["result"] is JsonObject res) return (JsonObject)res.DeepClone();
@@ -81,17 +81,17 @@ static JsonObject CallMsg(string name, JsonObject a) => new()
     ["params"] = new JsonObject { ["name"] = name, ["arguments"] = a.DeepClone() },
 };
 
-// hap Vaeku Studio dhe pret sa të përgjigjet; null = gati
+// hap VAEKU struct dhe pret sa të përgjigjet; null = gati
 string? Start()
 {
     if (CadClient.IsUp(server.Pipe)) return null;
-    if (exe is null || !File.Exists(exe)) return "Vaeku Studio nuk gjendet" + (exe is null ? "" : $" te {exe}") + ". Hape vetë programin; te \"Lidhjet\" shtyp sërish \"Lidh\".";
+    if (exe is null || !File.Exists(exe)) return "VAEKU struct nuk gjendet" + (exe is null ? "" : $" te {exe}") + ". Hape vetë programin; te \"Lidhjet\" shtyp sërish \"Lidh\".";
     // jo si fëmijë i urës: programi mbetet i hapur edhe kur mbyllet Claude, dhe nuk i trashëgon kanalet e saj
     try { using var p = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! }); }
-    catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return "Vaeku Studio nuk u hap: " + e.Message; }
+    catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return "VAEKU struct nuk u hap: " + e.Message; }
     for (var end = DateTime.UtcNow.AddSeconds(60); DateTime.UtcNow < end; Thread.Sleep(300))
         if (CadClient.IsUp(server.Pipe)) return null;
-    return "Vaeku Studio u nis, por nuk u përgjigj për 60 s.";
+    return "VAEKU struct u nis, por nuk u përgjigj për 60 s.";
 }
 
 int Test()
@@ -99,7 +99,7 @@ int Test()
     var r = McpPipe.Send(server.Pipe, CallMsg("status", new JsonObject()));
     if (r is null)
     {
-        Console.WriteLine(studio ? "Vaeku Studio nuk përgjigjet. Hape programin dhe provo sërish." : "AutoCAD-i me pluginun VAEKU nuk përgjigjet. Hap AutoCAD-in dhe provo sërish.");
+        Console.WriteLine(studio ? "VAEKU struct nuk përgjigjet. Hape programin dhe provo sërish." : "AutoCAD-i me pluginun VAEKU nuk përgjigjet. Hap AutoCAD-in dhe provo sërish.");
         return 1;
     }
     Console.WriteLine(r["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? r.ToJsonString());

@@ -24,7 +24,7 @@ public sealed class StartSpec
 }
 
 /// <summary>
-/// Projekti bosh i Vaeku Studio: akset, katet dhe materialet, pa asnjë element. Çdo gjë tjetër vizatohet te plani dhe ruhet si ndryshim i tij,
+/// Projekti bosh i VAEKU struct: akset, katet dhe materialet, pa asnjë element. Çdo gjë tjetër vizatohet te plani dhe ruhet si ndryshim i tij,
 /// njësoj si te një projekt i ardhur nga Revit-i.
 /// </summary>
 public static class NewProject

@@ -7,12 +7,12 @@ using Vk.Core.Drawing;
 namespace Vk.Studio;
 
 /// <summary>
-/// Hyrja e Vaeku Studio. Argumentet (të gjitha me dëshirë): projekti .vaeku ose vk_cad.json, --revit skedari, --midas dosja raw, --demo [lloji],
+/// Hyrja e VAEKU struct. Argumentet (të gjitha me dëshirë): projekti .vaeku ose vk_cad.json, --revit skedari, --midas dosja raw, --demo [lloji],
 /// --biblioteka (hap edhe bibliotekën e armimit), --rregullat (hap edhe rregullat konstruktive), --prova dosja (prova e pakontrolluar: demo, pamjet PNG dhe eksportet; kodi i daljes 0 = në rregull).
 /// </summary>
 static class Program
 {
-    public const string Name = "Vaeku Studio";
+    public const string Name = "VAEKU struct";
     public static string Version => typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "";
 
     [STAThread]

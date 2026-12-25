@@ -6,7 +6,7 @@ using Vk.Export;
 
 namespace Vk.Studio;
 
-/// <summary>Daljet e Vaeku Studio: fletët te AutoCAD-i i hapur ose në skedar DWG / DXF / PDF. Ndërtimi bëhet në sfond.</summary>
+/// <summary>Daljet e VAEKU struct: fletët te AutoCAD-i i hapur ose në skedar DWG / DXF / PDF. Ndërtimi bëhet në sfond.</summary>
 static class Output
 {
     static volatile bool _cadUp;

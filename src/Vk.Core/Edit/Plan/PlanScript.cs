@@ -63,6 +63,8 @@ public static partial class PlanScript
         var lines = s.Notes.Lines.Where(l => l.On(lv)).ToList();
         if (lines.Count > 0) sb.AppendLine("Vijat ndihmëse (convert_line i kthen në element):");
         foreach (var l in lines) sb.AppendLine($"  {l.Id} | {l.Text()}{(l.All ? " | në çdo kat" : "")}{(l.Print ? " | te fleta" : "")} | {string.Join(" ", l.P.Take(12).Select(At))}{(l.P.Count > 12 ? " …" : "")}");
+        var texts = s.Notes.Texts.Where(t => t.On(lv)).ToList(); if (texts.Count > 0) sb.AppendLine("Shkrimet dhe shënimet e përdoruesit (delete_text i heq):");
+        foreach (var t in texts) sb.AppendLine($"  {t.Id} | \"{t.Text.Replace("\n", " / ")}\" | {At(t.At)}{(t.Tip is { } tp ? $" | shigjeta te {(t.El is { } el ? Who(el) : At(tp))}" : "")}{(t.All ? " | në çdo kat" : "")}");
         return (true, sb.ToString().TrimEnd());
     }
 
@@ -370,6 +372,17 @@ public static partial class PlanScript
                     P2 p0 = new(N("x"), N("y")); double an = McpProtocol.Num(a, "angle", 0) * Math.PI / 180; ok = ed.AddStair(sh, p0, box ? new P2(N("x2"), N("y2")) : p0 + new P2(1000 * Math.Cos(an), 1000 * Math.Sin(an)), box);
                     break;
                 }
+                case "add_ramp":
+                {
+                    RampForm? f = S("shape").ToLowerInvariant() switch { "line" => RampForm.Line, "" or "corner" => RampForm.Corner, "turn" => RampForm.Turn, "spiral" => RampForm.Spiral, "poly" => RampForm.Poly, _ => null };
+                    if (f is null) return Stop($"shape '{a["shape"]}' nuk njihet (line, corner, turn, spiral, poly)");
+                    RampSides? sd = S("walls").ToLowerInvariant() switch { "" or "both" => RampSides.Both, "outer" => RampSides.Outer, "none" => RampSides.None, _ => null }; if (sd is null) return Stop($"walls '{a["walls"]}' nuk njihet (both, outer, none)");
+                    RampLine? rl = S("line").ToLowerInvariant() switch { "" or "mid" or "center" => RampLine.Mid, "left" => RampLine.Left, "right" => RampLine.Right, _ => null }; if (rl is null) return Stop($"line '{a["line"]}' nuk njihet (mid, left, right)");
+                    var pts = Pts(); int need = f is RampForm.Line or RampForm.Spiral ? 2 : 3; if (pts.Count < need) return Stop($"points: duhen të paktën {need} pika për shape '{(S("shape").Length > 0 ? S("shape") : "corner")}'");
+                    var df = new RampSpec(); double Or(string k, double d) => N(k) > 0 ? N(k) : d;
+                    ok = ed.AddRamp(f.Value, pts, new RampSpec(Or("width", df.W), Or("t", df.T), Or("radius", df.R), sd.Value, Or("wall", df.WallT), McpProtocol.Bool(a, "opening", true)), McpProtocol.Num(a, "sweep", 360), S("from"), S("to"), rl.Value);
+                    break;
+                }
                 case "set_stair":
                 {
                     if (!ed.SelectStair(S("id"))) return Stop($"'{S("id")}' nuk është shkallë në {lv.Name}"); if (ed.Stair is not { Spec: { } now }) return Stop("shkalla ka krahë të lakuar: ndryshohet te Revit-i");
@@ -396,6 +409,18 @@ public static partial class PlanScript
                     if (into == LineTo.None) { if (!ed.AddLine(l)) return Stop(ed.Message); done++; sb.AppendLine($"{done}. {ed.Message} [{l.Id}]"); continue; }
                     if (into is LineTo.Column or LineTo.Slab or LineTo.Hole && l.Form is LineForm.Poly or LineForm.Spline) l.Closed = l.P.Count > 2;
                     if (Dims(into) is { } bad2) return Stop(bad2); ok = ed.ConvertLines(new[] { l }, into, false, false); break;
+                }
+                case "add_text":
+                {
+                    // shkrim i lirë, ose shënim me shigjetë te një element (id) ose te pika (to)
+                    var t = new PlanText { Text = S("text"), At = new P2(N("x"), N("y")), H = Math.Clamp(McpProtocol.Num(a, "size", PlanText.H0), 1, 10), Angle = McpProtocol.Num(a, "angle", 0), Frame = McpProtocol.Bool(a, "frame", false), All = McpProtocol.Bool(a, "all", false), Level = lv.Id };
+                    if (a["to"] is JsonArray { Count: > 1 } to) t.Tip = new P2(McpProtocol.Num(new JsonObject { ["v"] = to[0]?.DeepClone() }, "v", 0) * 10, McpProtocol.Num(new JsonObject { ["v"] = to[1]?.DeepClone() }, "v", 0) * 10);
+                    if (S("id") is { Length: > 0 } tid) { if (ed.Lv.Get(tid) is not { } te) return Stop($"elementi '{tid}' nuk është te ky plan"); t.Tip ??= PlanText.Middle(te.E); t.Tie(te.E); t.Dot = te.Plate; }
+                    if (!ed.AddText(t.Hang(t.At, PlanEditor.TextScale))) return Stop(ed.Message); done++; sb.AppendLine($"{done}. {ed.Message} [{t.Id}]"); continue;
+                }
+                case "delete_text":
+                {
+                    string id = S("id"); if (s.Notes.TextOf($"{PlanNotes.Own}|{id}") is not { } t) return Stop($"shkrimi '{id}' nuk ekziston"); ed.SetText(t.Key, ""); done++; sb.AppendLine($"{done}. {ed.Message}"); continue;
                 }
                 case "dig" or "delete_dig":
                 {
@@ -479,7 +504,7 @@ public static partial class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, dig, delete_dig, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, add_text, delete_text, dig, delete_dig, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

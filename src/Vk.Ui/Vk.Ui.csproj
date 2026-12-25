@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Dritaret e VAEKU (WPF), pa AutoCAD: dritarja e komponentëve, paneli i kolonës, fleta live, 3D, redaktori, sesioni.
-       I përdorin edhe pluginu i AutoCAD-it (VaekuCad) edhe programi më vete Vaeku Studio. Lidhjet me AutoCAD-in
+       I përdorin edhe pluginu i AutoCAD-it (VaekuCad) edhe programi më vete VAEKU struct. Lidhjet me AutoCAD-in
        kalojnë vetëm nga Host (hapja e dritares, Design, drita e Claude). -->
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>

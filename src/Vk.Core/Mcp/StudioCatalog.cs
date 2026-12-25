@@ -7,7 +7,7 @@ namespace Vk.Core.Mcp;
 using Tool = McpCatalog.Tool;
 
 /// <summary>
-/// Mjetet që Vaeku Studio (programi më vete, pa AutoCAD) i jep Claude-it ose ChatGPT-së. Ura është e njëjta (VkMcp.exe --studio),
+/// Mjetet që VAEKU struct (programi më vete, pa AutoCAD) i jep Claude-it ose ChatGPT-së. Ura është e njëjta (VkMcp.exe --studio),
 /// kanali i vetë: pluginu në AutoCAD dhe programi mund të jenë të lidhur njëkohësisht.
 /// </summary>
 public static class StudioCatalog
@@ -18,7 +18,7 @@ public static class StudioCatalog
     public const string Start = "start";
 
     public const string Instructions =
-        "Bridge to VAEKU STUDIO, the user's standalone Windows program that reinforces concrete buildings (Albanian practice, EC2/EC8). " +
+        "Bridge to VAEKU struct, the user's standalone Windows program that reinforces concrete buildings (Albanian practice, EC2/EC8). " +
         "Every call acts on the program the user has open in front of them, so they see the result live. " +
         "Typical flow: status (start if it is closed) → load_midas / load_revit / load_files / load_demo → check → list_elements → " +
         "sheet_image to look at a sheet → edit_rebar, edit_plan, set_rules or set_sheet to change things → check again → export or export_excel. " +
@@ -37,9 +37,9 @@ public static class StudioCatalog
     public static readonly IReadOnlyList<Tool> Tools = new[]
     {
         new Tool("status",
-            "State of Vaeku Studio: version, loaded project (levels, element counts, rules), check totals, open window and unsaved changes, " +
+            "State of VAEKU struct: version, loaded project (levels, element counts, rules), check totals, open window and unsaved changes, " +
             "and the links to MIDAS, Revit and AutoCAD.", Obj(), true),
-        new Tool(Start, "Open Vaeku Studio on the user's computer when it is not running, and wait until it answers.", Obj()),
+        new Tool(Start, "Open VAEKU struct on the user's computer when it is not running, and wait until it answers.", Obj()),
         new Tool("load_midas",
             "Load the structural model from the MIDAS Gen NX that is open and connected to its API. The key is the one saved in the " +
             "\"Lidhjet\" window (never returned). Replaces the open project; it is designed and checked at once.",
@@ -103,6 +103,7 @@ public static class StudioCatalog
             "{\"do\":\"add_line\",\"form\":\"line|polyline|spline|rect|circle\",\"points\":[[x,y] or [x,y,R],…],\"closed\":true,\"x\":…,\"y\":…,\"radius\":…,\"b\":…,\"h\":…,\"angle\":…,\"dash\":false,\"print\":false,\"all\":false} (guide line on the plan, not structure; " +
             "\"into\":\"column|beam|wall|basement|slab|opening\" turns it into that element at once: a column of any outline, beams or straight and curved walls along it, with \"bw\",\"hw\" = beam section, \"bw\" = wall thickness, \"hw\",\"drop\" = slab thickness and level), " +
             "{\"do\":\"convert_line\",\"ids\":[\"v1\"],\"to\":\"column|beam|wall|basement|slab|opening\",\"keep\":false}, {\"do\":\"delete_line\",\"ids\":[…]}, " +
+            "{\"do\":\"add_text\",\"text\":\"…\",\"x\":…,\"y\":…,\"id\":\"element id\" or \"to\":[x,y],\"size\":2.5,\"angle\":0,\"frame\":false,\"all\":false} (free text on the plan and the sheet; with id or to = a note with an arrow that follows the element; size in mm on paper), {\"do\":\"delete_text\",\"id\":\"s1\"}, " +
             "{\"do\":\"mirror\",\"ids\":[…],\"axis\":\"3\" | \"x\":…,\"y\":…,\"angle\":90,\"keep\":true} (across a grid axis or a line; elements on the axis are not doubled), {\"do\":\"array\",\"ids\":[…],\"n\":4,\"dx\":600,\"dy\":0} (n counts the original; add \"m\" and \"row\" for a grid, or \"x\",\"y\" of the centre and \"angle\" in total for a ring), " +
             "{\"do\":\"copy_to_levels\",\"ids\":[…],\"to\":[\"KATI 2\",…]|\"all\"|\"above\"|\"below\",\"replace\":false} (columns and walls take the height of each storey), {\"do\":\"split\",\"ids\":[…]} (a beam modelled over several columns becomes one beam per span, so that a single span can be moved), " +
             "{\"do\":\"height\",\"ids\":[…],\"base\":-15,\"top\":-15} (column or wall end above + or below − its storey level; or \"h\":320 = new height; add_column and add_wall also take base and top), " +
@@ -114,7 +115,9 @@ public static class StudioCatalog
             "{\"do\":\"edit_opening\",\"x\":…,\"y\":… (a point in it),\"dx\":…,\"dy\":…,\"w\":…,\"h\":…,\"sill\":…}, {\"do\":\"delete_opening\",\"x\":…,\"y\":…}, " +
             "{\"do\":\"add_stair\",\"shape\":\"one|line|u|l|angle|three\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":… (box, for one, line, u) | \"angle\":0 (first riser centre and direction of climb),\"turn\":60,\"right\":false,\"width\":120,\"tread\":30,\"t\":18,\"risers\":0,\"gap\":10,\"landing\":\"straight|skew|cut|arc\",\"depth\":120,\"radius\":…,\"skew\":15,\"opening\":true} " +
             "(stair with its landing and the opening in the slab above, on every storey with a slab above it; risers 0 = from the storey height), " +
-            "{\"do\":\"set_stair\",\"id\":\"any part of it\",\"turn\":120 (angle between the flights),\"flight\":1 (which turn),\"steps\":[9,10], …the fields of add_stair} (the opening follows; \"angle\" turns the first flight), {\"do\":\"measure\",\"points\":[[x,y],…],\"area\":false}. " +
+            "{\"do\":\"set_stair\",\"id\":\"any part of it\",\"turn\":120 (angle between the flights),\"flight\":1 (which turn),\"steps\":[9,10], …the fields of add_stair} (the opening follows; \"angle\" turns the first flight), " +
+            "{\"do\":\"add_ramp\",\"shape\":\"line|corner|turn|spiral|poly\",\"points\":[[x,y],…] (line: start, end; corner: start, corner, end; turn: start, where the 180° bend begins, a point on the side it turns to; spiral: centre, start; poly: all corners),\"width\":350,\"t\":20,\"radius\":800 (outer),\"sweep\":360 (spiral, degrees, + left),\"walls\":\"both|outer|none\",\"wall\":25,\"line\":\"mid|left|right\",\"from\":\"storey name\",\"to\":\"storey name\",\"opening\":true} " +
+            "(car ramp between two storeys: slabs in slope, side walls, and the opening above where the headroom needs it; default from the open storey down to the one below), {\"do\":\"measure\",\"points\":[[x,y],…],\"area\":false}. " +
             "Excavation: {\"do\":\"dig\",\"id\":\"g1\" (to change one; without it a new pit),\"points\":[[x,y],…] (inner face of the pit; without them: around the raft),\"by_base\":false (points are the foundation outline),\"space\":120,\"depth\":490,\"water\":340|false (cm below ground)," +
             "\"soil\":[{\"name\":\"mbushje|argjilë e butë|argjilë mesatare|argjilë e ngurtë|lym|rërë e shkrifët|rërë mesatare|rërë e dendur|zhavorr|flish i tjetërsuar|shkëmb i butë\",\"t\":150,\"gamma\":19,\"phi\":30,\"c\":5,\"e\":20}] (top down; values of the geological report when known, kN/m³, °, kPa, MPa)," +
             "\"sides\":[{\"side\":1 (0 = all),\"kind\":\"auto|slope|berms|berlin|secant|tangent|spaced|two_rows|diaphragm|sheet_pile|micropiles|jet|nails|panels\",\"hold\":\"auto|none|anchors|struts|slabs\",\"near\":150|false (neighbour, cm away),\"floors\":5,\"near_depth\":150,\"load\":10,\"d\":80,\"step\":65,\"plain\":1,\"len\":1000,\"rows\":1,\"along\":260,\"profile\":\"HEB240\",\"bars\":\"10Ø20\"}]} " +
@@ -170,7 +173,7 @@ public static class StudioCatalog
             Obj(("lines", "integer", "Number of lines (default 80).")), true),
     };
 
-    public static readonly McpServer Server = new(ServerName, PipeName, "Vaeku Studio", Instructions, Tools);
+    public static readonly McpServer Server = new(ServerName, PipeName, "VAEKU struct", Instructions, Tools);
 
     /// <summary>Emri anglisht i komponentit te mjetet → skeda e dritares ("plan" → plani). Null = i panjohur; "cutting" nuk ka dritare.</summary>
     public static string? Component(string? k) => (k ?? "").Trim().ToLowerInvariant() switch

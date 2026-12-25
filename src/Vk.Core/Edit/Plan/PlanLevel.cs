@@ -109,7 +109,7 @@ public sealed class PlanLevel
         }
         foreach (var e in p.Of(Cat.Beam).Where(e => PlanSheet.LevelOf(Math.Max(e.P1.Z, e.P2.Z), book.For(e)) == level)) res.Els.Add(Make(e, false));
         foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3))
-            if (PlanSheet.Owner(e, book.For(e)) == level) res.Els.Add(Make(e, false));
+            if (PlanSheet.Owner(e, book) == level) res.Els.Add(Make(e, false));
         // pilotat: te kati i themelit që mbajnë (koka e pilotës është nën kuotën e tij)
         foreach (var e in p.Of(Cat.Foundation).Where(e => e.Role == "pilotë"))
             if (book.For(e).OrderBy(l => l.Elev).FirstOrDefault(l => l.Elev >= e.P2.Z - 1) == level) res.Els.Add(Make(e, false));

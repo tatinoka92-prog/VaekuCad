@@ -79,7 +79,7 @@ static class ProjectDoc
     public static void Open(string path)
     {
         bool bak = ProjectArchive.IsBackup(path);
-        if (!bak && WorkFolder.OpenElsewhere(Root, path) is not null) throw new InvalidOperationException($"{Path.GetFileName(path)} është i hapur te një dritare tjetër e Vaeku Studio.");
+        if (!bak && WorkFolder.OpenElsewhere(Root, path) is not null) throw new InvalidOperationException($"{Path.GetFileName(path)} është i hapur te një dritare tjetër e VAEKU struct.");
         path = Path.GetFullPath(path);
         Enter(new WorkState { File = bak ? null : path }, w =>
         {
@@ -203,7 +203,7 @@ static class ProjectDoc
         lock (Io)
         {
             if (_w is not { } w || Session.Project is null) throw new InvalidOperationException("Asnjë projekt i hapur.");
-            if (WorkFolder.OpenElsewhere(Root, path) is not null) throw new InvalidOperationException($"{Path.GetFileName(path)} është i hapur te një dritare tjetër e Vaeku Studio.");
+            if (WorkFolder.OpenElsewhere(Root, path) is not null) throw new InvalidOperationException($"{Path.GetFileName(path)} është i hapur te një dritare tjetër e VAEKU struct.");
             var s = w.State; bool link = s.Linked;
             if (link) { w.SetModel(s.LinkRevit, s.LinkMidas); w.SetEdits(Session.Folder!); }
             // rregullat e studios që kanë vlerë të ndryshme shkojnë me projektin: te një kompjuter tjetër armimi del i njëjti

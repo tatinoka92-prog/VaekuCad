@@ -5,7 +5,7 @@ using Vk.Core.Schedule;
 
 namespace Vk.Ui;
 
-/// <summary>Tabelat e hekurit dhe të betonit në Excel (.xlsx), njësoj nga Vaeku Studio dhe nga pluginu. Excel-i nuk duhet të jetë i instaluar.</summary>
+/// <summary>Tabelat e hekurit dhe të betonit në Excel (.xlsx), njësoj nga VAEKU struct dhe nga pluginu. Excel-i nuk duhet të jetë i instaluar.</summary>
 public static class ExcelOut
 {
     public const string Filter = "Excel: tabelat e hekurit dhe të betonit (*.xlsx)|*.xlsx";

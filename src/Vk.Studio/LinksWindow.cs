@@ -193,7 +193,7 @@ sealed class LinksWindow : Window
         bool reg = Links.Registered(c);
         card.Set(on.Count > 0 ? Ui.Green : reg ? Ui.Orange : Ui.Grey,
             on.Count > 0 ? $"I lidhur tani: {string.Join(", ", on)}.{(ClaudeBridge.Presence.LastCall is { } l ? $" Kërkesa e fundit: {l.Tool}, {l.At.ToLocalTime():HH:mm}." : "")}"
-            : reg ? $"Vaeku Studio është te {name}, por {name} nuk është i hapur ose nuk është rinisur pas lidhjes. Mbylle plotësisht (edhe nga ikona pranë orës) dhe hape sërish."
+            : reg ? $"VAEKU struct është te {name}, por {name} nuk është i hapur ose nuk është rinisur pas lidhjes. Mbylle plotësisht (edhe nga ikona pranë orës) dhe hape sërish."
             : c == Links.Client.Claude ? "Pas lidhjes i thua Claude-it, p.sh.: \"Kontrollo kolonat dhe trego fletën e K1\". Ai sheh projektin e hapur, ndryshon hekurin ose planin dhe ti e shikon direkt këtu."
             : "ChatGPT lidhet me programet e kompjuterit vetëm nga Codex-i (aplikacioni ose komanda codex), jo nga faqja chatgpt.com. Kjo lidhje ende nuk është provuar me aplikacionin e vërtetë.");
         card.Buttons.Children[1].Visibility = reg ? Visibility.Visible : Visibility.Collapsed;

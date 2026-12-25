@@ -159,7 +159,7 @@ public sealed class Commands
             "\n  VKPRERJA     hekuri i të gjithë projektit dhe plani i prerjes nga shufrat 12 m (firo minimale), fletët K-PR" +
             "\n  VKFLETA      zgjidh formatin e fletës (për të gjitha ose për një markë)" +
             "\n  VKPROVA      vetëprova: armimi, kontrolli dhe të gjitha fletët pa vizatuar; raporti te %LOCALAPPDATA%\\VAEKU\\VKPROVA.txt" +
-            "\n  VKSTUDIO     hap Vaeku Studio, programin më vete (dritaret e armimit, eksporti DWG / DXF / PDF)" +
+            "\n  VKSTUDIO     hap VAEKU struct, programin më vete (dritaret e armimit, eksporti DWG / DXF / PDF)" +
             "\n  VKBIBLIOTEKA biblioteka e stafave dhe hekurave: figura, ku përdoret, si vendoset, llogaritja EC2/EC8 me vlerat e tua" +
             "\n  VKRREGULLAT  rregullat konstruktive EC2/EC8 dhe të studios: vlera, neni, cilat elemente nuk i plotësojnë; vlerat ndryshohen dhe projekti riarmohet" +
             "\n  VKLISTA      K-00 kopertina, lista e fletëve të vizatuara, specifikimet; një layout për çdo fletë në rendin e listës" +
@@ -170,17 +170,17 @@ public sealed class Commands
     [CommandMethod("VKRIBBON")] public void Ribbon() => Safe("VKRIBBON", RibbonCore);
     void RibbonCore() { VkRibbon.Build(); Ed.WriteMessage("\nSkeda VAEKU Armimi u rikrijua.\n"); }
 
-    /// <summary>Hap Vaeku Studio (programi më vete, te dosja Studio pranë pluginit) me projektin e ngarkuar këtu.</summary>
+    /// <summary>Hap VAEKU struct (programi më vete, te dosja Studio pranë pluginit) me projektin e ngarkuar këtu.</summary>
     [CommandMethod("VKSTUDIO")] public void Studio() => Safe("VKSTUDIO", StudioCore);
     void StudioCore()
     {
         var exe = Path.Combine(Path.GetDirectoryName(typeof(Commands).Assembly.Location) ?? "", "Studio", "VaekuStudio.exe");
-        if (!File.Exists(exe)) { Ed.WriteMessage($"\nVaeku Studio nuk u gjet te {exe}. Instalo versionin e fundit të VaekuCad.bundle.\n"); return; }
+        if (!File.Exists(exe)) { Ed.WriteMessage($"\nVAEKU struct nuk u gjet te {exe}. Instalo versionin e fundit të VaekuCad.bundle.\n"); return; }
         var si = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
         if (Session.RevitJson is { } r) { si.ArgumentList.Add("--revit"); si.ArgumentList.Add(r); }
         if (Session.MidasRaw is { } m) { si.ArgumentList.Add("--midas"); si.ArgumentList.Add(m); }
         System.Diagnostics.Process.Start(si)?.Dispose();
-        Ed.WriteMessage("\nVaeku Studio po hapet. Fletët e tij vijnë këtu me \"Design → AutoCAD\".\n");
+        Ed.WriteMessage("\nVAEKU struct po hapet. Fletët e tij vijnë këtu me \"Design → AutoCAD\".\n");
     }
 
     /// <summary>Biblioteka e stafave dhe hekurave (LibraryWindow): modelet, vendosja dhe llogaritja. Nuk i duhet projekt.</summary>
@@ -215,7 +215,7 @@ public sealed class Commands
             try { CadLayouts.Create(db, Session.SheetAt[c].F, c, Session.SheetAt[c].O, Session.Log); n++; }
             catch (System.Exception ex) { Session.Log.Add($"{c}: layout-i dështoi ({ex.Message})."); }
         CadLayouts.Arrange(db, codes, Session.Log);
-        return $"K-00, lista dhe {n} layout-e në rendin e listës. PDF: komanda PUBLISH, ose Vaeku Studio → Eksporto projektin → PDF.";
+        return $"K-00, lista dhe {n} layout-e në rendin e listës. PDF: komanda PUBLISH, ose VAEKU struct → Eksporto projektin → PDF.";
     }
 
     /// <summary>Tabela e fletës: objekti, investitori, faza, projektuesi, data – një herë për projektin (vk_projekti.json).</summary>
@@ -297,7 +297,7 @@ public sealed class Commands
         if (MidasLink.Find(out _, tried) is null)
         {
             Ed.WriteMessage("\nNuk ka çelës të MIDAS-it" + (tried.Count > 0 ? " te:\n  " + string.Join("\n  ", tried) : " (asnjë midas_api_tools\\.env ose keys.txt)") +
-                            ".\nMund ta ngjitësh te Vaeku Studio → Lidhjet, ose zgjidh skedarin që ka rreshtin MAPI_KEY=…");
+                            ".\nMund ta ngjitësh te VAEKU struct → Lidhjet, ose zgjidh skedarin që ka rreshtin MAPI_KEY=…");
             var r = Ed.GetFileNameForOpen(new PromptOpenFileOptions("\nZgjidh skedarin me MAPI_KEY (një herë, pastaj mbahet mend)") { Filter = "env (*.env;*.txt;*.*)|*.env;*.txt;*.*" });
             if (r.Status != PromptStatus.OK) return;
             if (MidasSource.KeyIn(r.StringResult) is null) { Ed.WriteMessage($"\nTe {r.StringResult} nuk ka rresht MAPI_KEY=… (çelësi nuk u shfaq).\n"); return; }
@@ -877,7 +877,7 @@ public sealed class Commands
     }
 
     /// <summary>
-    /// Vizaton një paketë fletësh të ndërtuara (nga komandat e pluginit ose nga Vaeku Studio): fshin më parë fletët me të njëjtin
+    /// Vizaton një paketë fletësh të ndërtuara (nga komandat e pluginit ose nga VAEKU struct): fshin më parë fletët me të njëjtin
     /// prefiks (paketa e pjesshme: vetëm të njëjtat kode) dhe i vendos aty ku thotë paketa; layout-et sipas dëshirës.
     /// </summary>
     internal static void DrawPack(SheetPack pack, bool layouts)

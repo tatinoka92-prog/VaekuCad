@@ -1,7 +1,7 @@
 namespace Vk.Core.Mcp;
 
 /// <summary>
-/// Vendi i qëndrueshëm i urës VkMcp.exe (%LOCALAPPDATA%\VAEKU\Claude): Claude e nis nga aty, prandaj përditësimi i Vaeku Studio nuk e
+/// Vendi i qëndrueshëm i urës VkMcp.exe (%LOCALAPPDATA%\VAEKU\Claude): Claude e nis nga aty, prandaj përditësimi i VAEKU struct nuk e
 /// prish lidhjen dhe nuk pengohet nga ura që Claude e mban të hapur.
 /// </summary>
 public static class BridgeFile

@@ -50,7 +50,7 @@ public sealed class PackSheet
 }
 
 /// <summary>
-/// Paketa e fletëve të gatshme: Vaeku Studio i ndërton dhe ia dërgon pluginit në AutoCAD (ose i shkruan në DXF/PDF).
+/// Paketa e fletëve të gatshme: VAEKU struct i ndërton dhe ia dërgon pluginit në AutoCAD (ose i shkruan në DXF/PDF).
 /// Pluginu nuk llogarit asgjë: vetëm i vizaton, ku i thotë paketa. Ruhet si skedar binar (i shpejtë, pa humbje).
 /// </summary>
 public sealed class SheetPack

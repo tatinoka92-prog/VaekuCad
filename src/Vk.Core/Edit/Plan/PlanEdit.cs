@@ -75,7 +75,10 @@ public static partial class PlanEdit
         }
         var walls = p.Of(Cat.Wall).Where(w => w.Openings.Count > 0).ToDictionary(w => w, w => (w.P1.XY, w.P2.XY));
         // shkalla e lëvizur, e kopjuar ose e fshirë merr me vete hapjen e saj në soletë
-        var shafts = op.Stair is { Hole: true } || op.Stair is null && op.Kind is PlanKinds.Move or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.Rotate or PlanKinds.Mirror or PlanKinds.Delete or PlanKinds.Vertex or PlanKinds.Edge or PlanKinds.Outline && x.Set.Any(e => e.Cat == Cat.Stair) ? StairPlan.Shafts(p, op.Ids) : null;
+        List<StairPlan.Shaft>? shafts = null; Func<IEnumerable<string>, List<StairPlan.Shaft>> find = l => StairPlan.Shafts(p, l); bool carry = op.Kind is PlanKinds.Move or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.Rotate or PlanKinds.Mirror or PlanKinds.Delete or PlanKinds.Vertex or PlanKinds.Edge or PlanKinds.Outline;
+        if (op.Stair is { Hole: true } || op.Stair is null && carry && x.Set.Any(e => e.Cat == Cat.Stair)) shafts = find(op.Ids);
+        // rampa po ashtu: hapja del nga lartësia e lirë mbi të
+        else if (op.Cut || carry && x.Set.Any(Rules.RampDesign.IsRamp)) { find = l => RampPlan.Shafts(p, l, Rules.Urim.Default.RampHeadroom + 100); shafts = find(op.Ids); }
         switch (op.Kind)
         {
             case PlanKinds.Opening or PlanKinds.OpeningEdit or PlanKinds.OpeningDelete: PlanOpenings.Apply(p, op, x.Res, x.Set, x.Name); return x.Res;
@@ -103,7 +106,7 @@ public static partial class PlanEdit
             default: x.Res.Error = $"lloj i panjohur ndryshimi '{op.Kind}'"; break;
         }
         PlanOpenings.Keep(p, walls, x.Res, x.Name);
-        if (shafts is not null && x.Res.Ok) StairPlan.Holes(p, shafts, StairPlan.Shafts(p, op.Ids.Concat(op.New ?? new()).Concat(x.Res.Changed).Concat(shafts.SelectMany(s => s.Key.Split(',')))), x.Res, x.Name);
+        if (shafts is not null && x.Res.Ok) StairPlan.Holes(p, shafts, find(op.Ids.Concat(op.New ?? new()).Concat(x.Res.Changed).Concat(shafts.SelectMany(s => s.Key.Split(',')))), x.Res, x.Name);
         return x.Res;
     }
 

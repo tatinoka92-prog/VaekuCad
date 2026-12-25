@@ -5,7 +5,7 @@ using Vk.Core.Sources;
 namespace Vk.Studio;
 
 /// <summary>
-/// Lidhjet e Vaeku Studio pa dritare: MIDAS (API), Revit (serveri MCP i përdoruesit), Claude dhe ChatGPT (ura VkMcp.exe). E njëjta punë
+/// Lidhjet e VAEKU struct pa dritare: MIDAS (API), Revit (serveri MCP i përdoruesit), Claude dhe ChatGPT (ura VkMcp.exe). E njëjta punë
 /// nga dritarja "Lidhjet", nga Ballina dhe nga mjetet e Claude-it.
 /// </summary>
 static class Links
@@ -47,7 +47,7 @@ static class Links
         return all.FirstOrDefault(e => e.Name == VkSettings.Load().RevitServer) ?? RevitMcp.Guess(all).FirstOrDefault();
     }
 
-    public const string NoRevit = "Te Claude nuk ka asnjë server MCP të Revit-it. Lidhe më parë Revit-in me Claude Desktop, si zakonisht; Vaeku Studio përdor të njëjtin server. " +
+    public const string NoRevit = "Te Claude nuk ka asnjë server MCP të Revit-it. Lidhe më parë Revit-in me Claude Desktop, si zakonisht; VAEKU struct përdor të njëjtin server. " +
                                   "Pa të: te Revit-i, moduli vk_cadexport shkruan vk_cad.json dhe hapet me \"Revit…\".";
 
     static string RevitDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "VAEKU", "Revit");
@@ -88,21 +88,21 @@ static class Links
     public static bool Registered(Client c) => File.Exists(Bridge) && Files(c) is { Count: > 0 } f &&
         f.All(x => c == Client.Claude ? McpConfig.Has(x, StudioCatalog.ServerName, Bridge) : McpConfig.HasCodex(x, StudioCatalog.ServerName, Bridge));
 
-    /// <summary>E shton Vaeku Studio te programi. Teksti: çfarë u bë dhe çfarë duhet bërë, ose pse nuk u bë.</summary>
+    /// <summary>E shton VAEKU struct te programi. Teksti: çfarë u bë dhe çfarë duhet bërë, ose pse nuk u bë.</summary>
     public static (bool Ok, string Text) Connect(Client c)
     {
         var files = Files(c); string name = c == Client.Claude ? "Claude Desktop" : "ChatGPT / Codex";
         if (files.Count == 0)
             return (false, c == Client.Claude ? "Claude Desktop nuk u gjet në këtë kompjuter. Instaloje, hape një herë, pastaj shtyp sërish \"Lidh\"."
                                               : "Nuk u gjet dosja .codex: instalo Codex-in (ose aplikacionin ChatGPT që e përfshin), hape një herë, pastaj shtyp sërish \"Lidh\".");
-        if (Shipped is null && !File.Exists(Bridge)) return (false, "Ura VkMcp.exe mungon te ky instalim. Përditëso Vaeku Studio nga ikona e instalimit (studio.ps1).");
+        if (Shipped is null && !File.Exists(Bridge)) return (false, "Ura VkMcp.exe mungon te ky instalim. Përditëso VAEKU struct nga ikona e instalimit (studio.ps1).");
         try
         {
             if (Shipped is { } s) BridgeFile.Refresh(s, Bridge);
             bool changed = false;
             foreach (var f in files) changed |= c == Client.Claude ? McpConfig.Register(f, StudioCatalog.ServerName, Bridge, BridgeArgs) : McpConfig.RegisterCodex(f, StudioCatalog.ServerName, Bridge, BridgeArgs);
             VkLog.Write("LIDHJET", null, $"{name}: {(changed ? "u shtua" : "ishte")} te {string.Join("; ", files)}");
-            return (true, $"Vaeku Studio u shtua te {name}. Tani mbylle {name} plotësisht (edhe nga ikona pranë orës) dhe hape sërish: drita bëhet jeshile.");
+            return (true, $"VAEKU struct u shtua te {name}. Tani mbylle {name} plotësisht (edhe nga ikona pranë orës) dhe hape sërish: drita bëhet jeshile.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -117,7 +117,7 @@ static class Links
         try
         {
             foreach (var f in Files(c)) _ = c == Client.Claude ? McpConfig.Remove(f, StudioCatalog.ServerName) : McpConfig.RemoveCodex(f, StudioCatalog.ServerName);
-            return (true, $"Vaeku Studio u hoq nga {name}. Lidhja pushon kur ta mbyllësh dhe ta hapësh sërish.");
+            return (true, $"VAEKU struct u hoq nga {name}. Lidhja pushon kur ta mbyllësh dhe ta hapësh sërish.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return (false, ex.Message); }
     }

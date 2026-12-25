@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Vaeku Studio: programi më vete (pa AutoCAD). Hap projektin nga Revit / MIDAS, dritarja e armimit, eksporti në
+  <!-- VAEKU struct: programi më vete (pa AutoCAD). Hap projektin nga Revit / MIDAS, dritarja e armimit, eksporti në
        DWG / DXF / PDF dhe dërgimi i fletëve te AutoCAD-i i hapur. VaekuStudio.zip e ka .NET-in brenda (publikimi self-contained). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -7,8 +7,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>VaekuStudio</AssemblyName>
     <RootNamespace>Vk.Studio</RootNamespace>
-    <Product>Vaeku Studio</Product>
-    <AssemblyTitle>Vaeku Studio</AssemblyTitle>
+    <Product>VAEKU struct</Product>
+    <AssemblyTitle>VAEKU struct</AssemblyTitle>
     <Company>VAEKU</Company>
     <ApplicationIcon>vaeku.ico</ApplicationIcon>
     <!-- WPF kërkon kulturën "en-us" (Directory.Build.props e ka invariante për bërthamën): pa këtë programi nuk niset. -->

@@ -19,7 +19,7 @@ Shkurtimet: Ø ose dbL = diametri i shufrës gjatësore; Øst ose dbw = diametri
 
 ## 1. Tabela përmbledhëse
 
-"Ngujim" = a llogaritet stafa në ngujimin e EC8 (mban shufra dhe hyn në ωwd). "Pluginu" = a e prodhon VaekuCad sot. "Biblioteka" = modelet që e tregojnë te **Biblioteka e armimit** (Vaeku Studio ose komanda `VKBIBLIOTEKA`): figura, ku përdoret, si vendoset dhe llogaritja me vlerat e tua.
+"Ngujim" = a llogaritet stafa në ngujimin e EC8 (mban shufra dhe hyn në ωwd). "Pluginu" = a e prodhon VaekuCad sot. "Biblioteka" = modelet që e tregojnë te **Biblioteka e armimit** (VAEKU struct ose komanda `VKBIBLIOTEKA`): figura, ku përdoret, si vendoset dhe llogaritja me vlerat e tua.
 
 | # | Lloji (shqip / English) | Ku përdoret | Neni EC2 / EC8 | Ngujim EC8 | Pluginu | Biblioteka |
 |---|---|---|---|---|---|---|

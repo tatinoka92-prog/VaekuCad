@@ -100,13 +100,15 @@ public sealed partial class PlanWindow
         _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
-        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found or PlanTool.Ramp or PlanTool.Text) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Axis) { AxisPanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Load) { LoadsPanel(); Foot(); return; }
         if (_ed.OpeningOf() is { } op) { OpeningPanel(op); Foot(); return; }
         var sel = _ed.Selected.ToList();
+        if (sel.Count == 0 && _cv.Notes.Count > 0) { TextsPanel(); Foot(); return; }
         if (sel.Count == 0 && _ed.SelLines.Count > 0) { LinesPanel(); Foot(); return; }
+        if (sel.Count == 0 && AxesPicked() is { Count: > 0 } ax && _ed.SelHole is null && _ed.OneDig is null) { AxisEndsPanel(ax); Foot(); return; }
         if (_ed.OneDig is { } dig) { DigPanel(dig); Foot(); return; }
         if (sel.Count == 0 && _stage > 0 && _ed.SelHole is null) { if (_stage == 4) LinksStage(); else if (_stage == 6) ResultsStage(); else MidasStage(); Foot(); return; }
         if (sel.Count == 0) { Nothing(); Foot(); return; }
@@ -582,7 +584,8 @@ public sealed partial class PlanWindow
         _rightHead.Children.Add(Line(Ui.T("Shënimet", 16, true), Ui.T("etiketat dhe kuotat e planit", 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
         void Do(Action<PlanNotes> f) => Guard("SHËNIMET", () => { _s.EditNotes(f); NotesChanged(); });
         Button Small(string t, string tip, Action go) { var b = Ui.Flat(t); b.Padding = new Thickness(7, 1, 7, 1); b.Margin = new Thickness(2, 0, 0, 0); b.ToolTip = tip; b.Click += (_, _) => go(); return b; }
-        if (_cv.Note is { } n)
+        if (_cv.Notes.Count > 0 && _cv.Notes.Select(_s.Notes.TextOf).ToList() is var own && own.All(x => x is not null)) TextCards(own.OfType<PlanText>().ToList());
+        else if (_cv.Note is { } n)
         {
             var l = _cv.Notes.ToList(); bool many = l.Count > 1, label = l.Any(_cv.Pick.CanTurn);
             string cls = PlanNotes.ClassOf(n); _s.Notes.Items.TryGetValue(n, out var ed); double sc = ed?.Scale ?? 1;
@@ -677,6 +680,11 @@ public sealed partial class PlanWindow
             }
             if (_cv.Note is { } n) { I("Fike këtë shënim", "Del", () => NoteKey(Key.Delete, false)); I("Fike të gjitha si kjo", "", () => { _s.EditNotes(x => x.SetOff(PlanNotes.ClassOf(n), true)); NotesChanged(); }); I("Kthe në vend", "", () => { _s.EditNotes(x => x.Items.Remove(n)); NotesChanged(); }); m.Items.Add(new Separator()); }
             I("Mbaro shënimet", "Esc", () => NotesMode(false));
+        }
+        else if (e is null && _cv.Notes.Count > 0)
+        {
+            var l = _cv.Notes.ToList(); if (l.Count == 1) I("Ndrysho tekstin", "Enter", () => EditText(l[0]), true); I("Rrotullo 0° / 90°", "R", () => NoteKey(Key.R, false)); if (l.Any(n => _cv.Pick.Info.TryGetValue(n, out var i) && i.Dir is not null)) I("Sipas drejtimit të elementit", "", () => AlongElement(l));
+            I("Kopjo", "Ctrl+C", CopyTexts); m.Items.Add(new Separator()); I("Fshi", "Del", () => NoteKey(Key.Delete, false));
         }
         else if (e is null)
         {

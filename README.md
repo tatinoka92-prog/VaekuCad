@@ -13,9 +13,9 @@ Plugin për AutoCAD 2025/2026 (.NET 8). Merr modelin dhe armimin nga **Revit** d
 |---|---|
 | `src/Vk.Core` | Bërthama, pa AutoCAD: modeli, rregullat EC2/EC8, armimi i kolonave, kontrolli, prerja dhe vizatimi abstrakt i fletëve |
 | `src/Vk.Ui` | Dritaret e përbashkëta (WPF, pa AutoCAD): armimi i kolonave dhe mureve, fleta live, 3D, paneli, ikonat |
-| `src/Vk.Studio` | **Vaeku Studio** (`VaekuStudio.exe`): programi më vete, pa AutoCAD |
+| `src/Vk.Studio` | **VAEKU struct** (`VaekuStudio.exe`): programi më vete, pa AutoCAD |
 | `src/Vk.Cad` | Pluginu i AutoCAD-it: komandat, ribbon-i, paleta e kontrollit, stilet VK-* dhe vizatimi në DWG |
-| `src/Vk.Mcp` | `VkMcp.exe`: ura MCP që lidh Claude Desktop / Claude Code me pluginun në AutoCAD (shih "Lidhja me Claude te AutoCAD") dhe me Vaeku Studio (shih "Lidhjet e Vaeku Studio") |
+| `src/Vk.Mcp` | `VkMcp.exe`: ura MCP që lidh Claude Desktop / Claude Code me pluginun në AutoCAD (shih "Lidhja me Claude te AutoCAD") dhe me VAEKU struct (shih "Lidhjet e VAEKU struct") |
 | `src/Vk.Export` | Eksporti i fletëve pa AutoCAD: DWG, DXF (ACadSharp, MIT) dhe PDF vektorial; `SheetPack` (paketa e fletëve, `.vkpack`) është te `Vk.Core` |
 | `src/Vk.Preview` | Mjet rreshti komandash që nxjerr fletët në SVG, plus `kontrolli.txt` dhe `prerja.txt`, pa AutoCAD |
 | `revit/vk_cadexport.cs` | Moduli i Revit-it, për `vk_loader`, që shkruan `vk_cad.json` |
@@ -54,10 +54,10 @@ dotnet test  tests\Vk.Core.Tests -c Release
 
 **Ngarkim i përkohshëm:** `NETLOAD` → `VaekuCad.dll`. Nëse ribbon-i nuk shfaqet, jep `VKRIBBON`.
 
-## Vaeku Studio (programi më vete)
+## VAEKU struct (programi më vete)
 
 Programi kryesor: punon pa AutoCAD, hap projektin, tregon dritaret e armimit dhe nxjerr fletët në DWG, DXF ose PDF.
-Instalimi dhe përditësimi, në PowerShell (del ikona "Vaeku Studio" në desktop; nuk do as AutoCAD, as .NET të instaluar):
+Instalimi dhe përditësimi, në PowerShell (del ikona "VAEKU struct" në desktop; nuk do as AutoCAD, as .NET të instaluar):
 
 ```powershell
 irm https://raw.githubusercontent.com/tatinoka92-prog/VaekuCad/main/studio.ps1 | iex
@@ -85,7 +85,7 @@ pamjet botohen te [Releases → prova](https://github.com/tatinoka92-prog/VaekuC
 programin nga interneti dhe e përdorin me maus dhe tastierë: ndryshojnë armimin, zvarritin blloqe, ruajnë, mbyllin e rihapin
 projektin, e mbyllin programin me forcë dhe rikuperojnë punën, eksportojnë me dialogun e Windows-it. Raporti dhe pamja e ekranit pas çdo hapi: [Releases → prova-ui](https://github.com/tatinoka92-prog/VaekuCad/releases/tag/prova-ui).
 
-## Skedari i projektit `.vaeku` (Vaeku Studio)
+## Skedari i projektit `.vaeku` (VAEKU struct)
 
 Menuja **Skedari** është lart majtas te Ballina dhe te çdo dritare armimi. Një skedar `.vaeku` mban gjithë projektin: modelin (Revit dhe/ose
 MIDAS), hekurin me dorë, ndryshimet e planit, rregullat, fletët dhe të dhënat e projektit. Dyklikimi mbi të e hap programin.
@@ -105,7 +105,7 @@ MIDAS), hekurin me dorë, ndryshimet e planit, rregullat, fletët dhe të dhëna
 - Pluginu i AutoCAD-it nuk e hap ende `.vaeku`; fletët shkojnë te AutoCAD me "Vizato në AutoCAD-in e hapur" ose me DWG.
 - Puna e hapur ndodhet te `%LOCALAPPDATA%\VAEKU\Punimi` dhe fshihet kur projekti mbyllet normalisht.
 
-## Biblioteka e armimit (Vaeku Studio, `VKBIBLIOTEKA`)
+## Biblioteka e armimit (VAEKU struct, `VKBIBLIOTEKA`)
 
 50 modele (43 që përdoren dhe 7 vetëm për njohje), me të 23 llojet e stafave të Eurokodit ([STAFAT_EUROKODI.md](docs/STAFAT_EUROKODI.md)):
 
@@ -123,7 +123,7 @@ MIDAS), hekurin me dorë, ndryshimet e planit, rregullat, fletët dhe të dhëna
 - "Eksporto": një model ose gjithë biblioteka, në DWG, DXF, PDF ose direkt në AutoCAD. Çdo model ka gjithmonë të njëjtin kod dhe të njëjtin vend.
 - Vlerat që nuk u konfirmuan dot në tekstin e standardit janë shënuar në fletë "kontrolloje në tekst".
 
-## Rregullat konstruktive (Vaeku Studio, `VKRREGULLAT`)
+## Rregullat konstruktive (VAEKU struct, `VKRREGULLAT`)
 
 Një libër me të gjitha rregullat me të cilat programi armon dhe kontrollon: materialet, hekurat, kolonat, trarët, muret, soletat, travetat, themelet, pilotat, shkallët, rampat, pishinat dhe fletët.
 
@@ -137,7 +137,7 @@ Një libër me të gjitha rregullat me të cilat programi armon dhe kontrollon: 
 
 Radha e vlerave: e paracaktuara VAEKU ← studio ← projekti. Skedari i projektit mban edhe vlerat që studio kishte ndryshuar kur u ruajt, që një projekt i vjetër të mos ndryshojë kur ndryshon studio. Ruajtja nga dritarja i heq komentet `//` të skedarit.
 
-## Lidhjet e Vaeku Studio: MIDAS, Revit, Claude, ChatGPT
+## Lidhjet e VAEKU struct: MIDAS, Revit, Claude, ChatGPT
 
 Dritarja **Lidhjet** hapet nga Ballina (MJETET → "Lidhjet: MIDAS, Revit, Claude") ose me klik mbi dritat lart djathtas. Çdo lidhje ka
 dritën e vet: jeshile = punon tani, portokalli = mungon një hap, gri = e palidhur.
@@ -212,7 +212,7 @@ e mban hapur; pa sinjal për 10 s, ose kur Claude mbyllet, drita kthehet e kuqe.
 | `draw_ramps` | armimi i rampave K-RA: një rampë në fletë (formati më i vogël horizontal), prerja gjatësore 1:50, plani 1:100, prerja tërthore dhe detajet 1:20, tabelat (layout po/jo) |
 | `draw_pools` | armimi i pishinave K-PI (EN 1992-3): një pishinë në fletë (formati më i vogël horizontal), prerjet a-a/b-b 1:25, plani 1:50, detajet e qoshes dhe të nyjes mur–fund 1:10, tabelat (layout po/jo) |
 | `draw_joists` | detajet e soletave me traveta K-ST: një fletë për çdo plan (ose plan TIP), fragmentet 1:20, prerjet në hapësirë dhe në mbështetje 1:10, stafat, prerjet gjatë brinjëve 1:20, tabela e brinjëve, tabela e hekurit dhe plani i tipeve (layout po/jo) |
-| `draw_pack` | vizaton një paketë fletësh `.vkpack` të ndërtuar jashtë AutoCAD-it; e përdor Vaeku Studio për "Vizato në AutoCAD" |
+| `draw_pack` | vizaton një paketë fletësh `.vkpack` të ndërtuar jashtë AutoCAD-it; e përdor VAEKU struct për "Vizato në AutoCAD" |
 | `edit_rebar` | redaktori live (si klikimi në AutoCAD): fushat, kontrollet dhe vendimi i një elementi (`kolonë:id`, `tra:id`, `mur:id`, `soletë:id`, `themel:id`, `shkallë:id`, `rampë:id`, `pishinë:id`, `traveta:id`); `values` provon vlera të reja, `apply` i ruan dhe rivizaton, `reset` kthen pluginin |
 | `open_window` | hap në AutoCAD dritaren e komponentëve (`columns` / `walls`, me `mark` për elementin) dhe kthen listën me KALON / NUK KALON; asgjë nuk vizatohet pa DESIGN |
 | `move_block` | zhvendos me dorë një bllok të fletës së një elementi (`pamja`, `prerja1`…, `tabela`, `permbledhje`, `vendndodhja`, `nyja N1`…, `arkitra`) me `dx`/`dy` në mm letre; pa `block` kthen blloqet dhe pozicionet; `reset` i kthen në vend; ruhet në `vk_fletet.json` |
@@ -290,7 +290,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 | MIDAS | `VKMIDAS` | Shkarkon tabelat nga MIDAS (API) |
 | Info | `VKINFO` | Përmbledhje: versioni (0.1.0+commit), numri i elementeve, rrotullimi dhe origjina e planit, betoni, çeliku, klasa, mbivendosja Ø20, formati |
 | Vetëprova | `VKPROVA` | Kalon projektin e ngarkuar (ose demon) nëpër armimin, kontrollin dhe të gjitha fletët pa vizatuar. Tregon fazën ose fletën që dështon, me rreshtin e kodit. Raporti ruhet te `%LOCALAPPDATA%\VAEKU\VKPROVA.txt`; për Claude-in është mjeti `self_test` |
-| Vaeku Studio | `VKSTUDIO` | Hap programin më vete me projektin e ngarkuar |
+| VAEKU struct | `VKSTUDIO` | Hap programin më vete me projektin e ngarkuar |
 | Biblioteka | `VKBIBLIOTEKA` | Biblioteka e stafave dhe hekurave: figura, ku përdoret, si vendoset, llogaritja EC2/EC8 me vlerat e tua |
 | Rregullat konstruktive | `VKRREGULLAT` | Rregullat EC2/EC8 dhe të studios: vlera, neni, cilat elemente nuk i plotësojnë; vlerat ndryshohen dhe projekti riarmohet |
 | Stil | `VKSTIL` | Krijon shtresat VK-*, tekstet dhe kuotat VK-1-10 … VK-1-100 |
@@ -484,7 +484,7 @@ Rregullat e plota dhe kërkimi: `docs/TRARET_MODELET.md`. Mënyra e armimit ësh
 
 ## Kopertina, lista e fletëve dhe të dhënat e projektit
 
-- **Të dhënat e projektit** (Vaeku Studio: butoni "Të dhënat e projektit…"; AutoCAD: `VKPROJEKTI`) vendosen një herë dhe ruhen te `vk_projekti.json` pranë `vk_cad.json`. Një fushë e zbrazur merr sërish vlerën e modelit.
+- **Të dhënat e projektit** (VAEKU struct: butoni "Të dhënat e projektit…"; AutoCAD: `VKPROJEKTI`) vendosen një herë dhe ruhen te `vk_projekti.json` pranë `vk_cad.json`. Një fushë e zbrazur merr sërish vlerën e modelit.
 - **Klasa e betonit dhe e çelikut** në shënimet e të gjitha fletëve është ajo me të cilën armohet: e rregullave, kur e ke ndryshuar atje, përndryshe e modelit.
 - **Eksporto projektin** (DWG, DXF, PDF) i fillon fletët me K-00 KOPERTINA, K-01 LISTA E FLETËVE dhe SPECIFIKIMET TEKNIKE (materialet, shtresat mbrojtëse, mbivendosjet për çdo Ø, kthesat), të gjitha A3. Fletët dalin në rendin e listës: K-KP, K-SP, K-TH, K-K, K-M, K-B, K-S, K-ST, K-SH, K-RA, K-PI, K-PR.
 - Në AutoCAD lista ndërtohet nga fletët që janë vizatuar në këtë sesion: vizatoji më parë, pastaj `VKLISTA`.
@@ -743,7 +743,7 @@ Pranohen edhe `%%C`, `FI`, `Φ`, `ø` dhe `D` në vend të `Ø`, dhe presja në 
 
 Hekuri ruhet në `vk_manual.json` (shembulli: `docs/shembuj/vk_manual.json`), kolona riarmohet dhe kontrollohet menjëherë. Elementet me hekur të futur me dorë shënohen "(dorë)". Kur dy specifikime përputhen, fiton i fundit.
 
-## Tabelat në Excel (`VKEXCEL`, Vaeku Studio: Eksporto projektin → Excel)
+## Tabelat në Excel (`VKEXCEL`, VAEKU struct: Eksporto projektin → Excel)
 
 Një skedar `.xlsx` për gjithë strukturën, ose vetëm për një lloj elementi (karta → Eksporto, ose "Eksporto tabelën" te dritarja e armimit). Excel-i nuk duhet të jetë i instaluar.
 
@@ -774,7 +774,7 @@ Kodi: `Vk.Core/Schedule/ConcreteTakeoff.cs`, `QuantityBook.cs`, `Xlsx.cs` (shkru
   - **HEKURI I PROJEKTIT**: kg për çdo Ø dhe grup elementesh, gjatësia, shufrat 12 m, blerja, mbetja ≥ 1 m dhe firoja;
   - **PLANI I PRERJES**: herë, skema, mbetja, skica e shufrës 12 m dhe pozicionet ("K1-3" = marka dhe numri në tabelën e saj). Kur pozicionet nuk nxënë në kolonë, shkruhet "… +n"; lista e plotë është te `prerja.txt`.
 - Copa më e gjatë se 12 m del me të kuqe dhe si paralajmërim. Kurorat e kokave të mëdha ndahen vetë në copa me mbivendosje.
-- Në Vaeku Studio fletët dalin me **Eksporto projektin** (DWG, DXF, PDF; tabelat edhe në Excel).
+- Në VAEKU struct fletët dalin me **Eksporto projektin** (DWG, DXF, PDF; tabelat edhe në Excel).
 
 ## Dritarja e komponentëve (`VKKOLONA`, `VKMUR`)
 
@@ -845,7 +845,7 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
 
 ## Eksporti DWG / DXF / PDF (pa AutoCAD)
 
-Fletët dalin edhe pa AutoCAD, nga e njëjta `Drawing` që vizaton pluginu (`Vk.Export`, e përdor Vaeku Studio).
+Fletët dalin edhe pa AutoCAD, nga e njëjta `Drawing` që vizaton pluginu (`Vk.Export`, e përdor VAEKU struct).
 
 - **PDF** (`PdfExport.Write`): një faqe për çdo fletë, në madhësinë e vërtetë të letrës (A2 = 420×594 mm), vektorial. Ka ngjyrat VK, trashësitë e vijave, mbushjet, kuotat dhe tekstet (Helvetica; ë, ç, Ø, ≥ dhe shkronjat greke).
 - **DWG dhe DXF** (`CadExport.Write`, AutoCAD 2018), me **materialet në përmasa reale dhe prerjet në shkallë**:

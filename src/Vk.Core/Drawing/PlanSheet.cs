@@ -357,7 +357,7 @@ public static partial class PlanSheet
             // soletat dhe radieri që i takojnë këtij plani (shih Owner): në kuotë, të ulura/ngritura ≤ 60 cm, rampat, pishinat
             foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3))
             {
-                if (Owner(e, book.For(e)) != L) continue;
+                if (Owner(e, book) != L) continue;
                 double zs = e.Outline.Max(q => q.Z), zl = e.Outline.Min(q => q.Z);
                 var kind = KindOf(e);
                 bool offLevel = kind is not (SlabKind.Ramp or SlabKind.Pool or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing) && Math.Abs(zs - z) > ZTol;
@@ -494,6 +494,20 @@ public static partial class PlanSheet
         if (exact is not null) return exact;
         if (kind == SlabKind.Ramp) return levels.OrderBy(l => Math.Abs(l.Elev - zs)).First();
         return LevelOf(zs, levels);
+    }
+
+    /// <summary>
+    /// Si sipër, por rampa del te plani ku duket nga sipër: te kati i parë mbi të, kur aty nuk e mbulon soleta (jashtë objektit,
+    /// ose nën hapjen e vet); pjesa nën soletë mbetet te kati poshtë.
+    /// </summary>
+    public static Level? Owner(Element e, LevelBook book)
+    {
+        var lv = book.For(e); var near = Owner(e, lv); if (e.Outline.Count < 3 || KindOf(e) != SlabKind.Ramp) return near;
+        double zs = e.Outline.Max(q => q.Z); var up = lv.FirstOrDefault(l => l.Elev >= zs - Drop); if (up is null || near is null || up.Elev <= near.Elev) return near;
+        var poly = e.Outline.Select(q => q.XY).ToList(); var bb = Geo.BoundsOf(poly);
+        var pts = (from i in Enumerable.Range(0, 12) from j in Enumerable.Range(0, 12) select new P2(bb.Min.X + bb.W * (i + 0.5) / 12, bb.Min.Y + bb.H * (j + 0.5) / 12)).Where(q => Geo.Inside(poly, q)).ToList();
+        var over = book.Project.Of(Cat.Slab).Where(s => s.Outline.Count >= 3 && KindOf(s) != SlabKind.Ramp && LevelOf(s.Outline.Max(q => q.Z), lv) == up).Select(s => (Outer: s.Outline.Select(q => q.XY).ToList(), Holes: s.Holes.Select(h => h.Select(q => q.XY).ToList()).ToList())).ToList();
+        return pts.Count(q => over.Any(s => Geo.Inside(s.Outer, q) && !s.Holes.Any(h => Geo.Inside(h, q)))) * 2 > pts.Count ? near : up;
     }
 
     /// <summary>
@@ -1135,7 +1149,7 @@ public static partial class PlanSheet
         double Z(string cls) => notes.ScaleOf(cls);
         bool On(string cls) => !notes.Off.Contains(cls);
         NoteInfo Info(string key) => d.Notes.TryGetValue(key, out var x) ? x : d.Notes[key] = new NoteInfo();
-        void Tag(int from, string cls, string id, P2? anchor = null, bool scale = false, P2? home = null, P2? dir = null)
+        void Tag(int from, string cls, string id, P2? anchor = null, bool scale = false, P2? home = null, P2? dir = null, IEnumerable<List<P2>>? shape = null)
         {
             string key = cls + "|" + id; double f = Z(cls);
             for (int i = from; i < d.Items.Count; i++) if (d.Items[i].Note is null) d.Items[i] = d.Items[i] with { Note = key };
@@ -1144,6 +1158,7 @@ public static partial class PlanSheet
             if (anchor is not null) info.Anchor = anchor;
             if ((home ?? anchor) is { } hm) info.Home = hm;
             if (dir is { } dr) info.Dir = dr;
+            if (shape is not null) info.Shape = shape.ToList();
         }
         // rreshti i kuotave pranë elementit: lëviz përgjatë out-it nga lo te hi (mm letre), pra mbetet te elementi
         void Along(string key, P2 outward, double lo, double hi) => Info(key).Limit = w =>
@@ -1427,7 +1442,7 @@ public static partial class PlanSheet
                 var c = (o[0] + o[2]) * 0.5;
                 var spots = new[] { 0, 0.5, -0.5, 1.0, -1.0 }.Select(q => new Text(c + u * (q * slack), h, s, Layers.Text, HA.Center, VA.Middle, rot));
                 var (t, tb) = spots.Select(q => { var b = Box.Empty; q.Extend(ref b); return (T: q, B: b); }).MinBy(q => occupied.Count(z => z.Overlaps(q.B, 0.1)));
-                d.Add(t); occupied.Add(tb); Tag(n0, PlanNotes.Stair, $"{lev}|supozuar|{io}", c);
+                d.Add(t); occupied.Add(tb); Tag(n0, PlanNotes.Stair, $"{lev}|supozuar|{io}", c, shape: new[] { o });
             }
             // ---- 6. etiketat: kolonat (kuti stadium), muret, kafazi, trarët ----
             // vendet që etiketat e elementeve të pjerrëta i shmangin: betoni i prerë, shkallët (shumë) dhe trarët (më pak)
@@ -1441,7 +1456,7 @@ public static partial class PlanSheet
                 {
                     int m0 = d.Items.Count;
                     LabelNear(d, Ms(c.Poly), t, 1.8 * Z(PlanNotes.Column), occupied, taken, 1);
-                    Tag(m0, PlanNotes.Column, c.Id, M(Geo.Centroid(c.Poly)), dir: c.Poly.Select((q, i) => c.Poly[(i + 1) % c.Poly.Count] - q).MaxBy(v => v.Len).Unit.Canon); continue;
+                    Tag(m0, PlanNotes.Column, c.Id, M(Geo.Centroid(c.Poly)), dir: c.Poly.Select((q, i) => c.Poly[(i + 1) % c.Poly.Count] - q).MaxBy(v => v.Len).Unit.Canon, shape: new[] { Ms(c.Poly) }); continue;
                 }
                 double th = 1.8 * Z(PlanNotes.Column), w = Stadium.Width(t, th), h = Stadium.Height(th); int n0 = d.Items.Count;
                 var cands = new[]
@@ -1451,7 +1466,7 @@ public static partial class PlanSheet
                     new P2(pb.MaxX + 6.5 + w / 2, pb.Center.Y + h), new P2(pb.Center.X, pb.MinY - 7 - h / 2),
                 };
                 Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text));
-                Tag(n0, PlanNotes.Column, c.Id, M(Geo.Centroid(c.Poly)));
+                Tag(n0, PlanNotes.Column, c.Id, M(Geo.Centroid(c.Poly)), shape: new[] { Ms(c.Poly) });
             }
             // ---- 3. panelet: rombi i soletës, drita ndërmjet faqeve në drejtimin e panelit, travetat me blloqet ----
             // vendi i rombit: poli i panelit; kur aty ka kuotë, etiketë a mur: pika më e afërt e lirë brenda panelit, te themelet e
@@ -1605,7 +1620,7 @@ public static partial class PlanSheet
                         return len;
                     }
                     mk = SlabMark(d, at, s.Mark, SlabH(s), extra, ways, l1 * k / f, l2 * k / f, u1, (at - cc).Len > 0.01 ? Room : null);
-                    Tag(n0, PlanNotes.Slab, pid, null, true, single ? cc : Middle(pn), u1);
+                    Tag(n0, PlanNotes.Slab, pid, null, true, single ? cc : Middle(pn), u1, new[] { Ms(s.Outer) });
                     if (Math.Abs(f - 1) > 0.005) { var bb = Box.Empty; foreach (var it in d.Items.Skip(n0)) it.Extend(ref bb); mk = new Mark(bb, mk.ReachDir * f, mk.ReachPerp * f); }
                     occupied.Add(mk.Box);
                 }
@@ -1651,7 +1666,7 @@ public static partial class PlanSheet
                 int ways = s.Kind is SlabKind.Raft or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
                 int n0 = d.Items.Count;
                 occupied.Add(SlabMark(d, M(c), s.Mark, SlabH(s), OtherLevel(fl, s), ways, bb.W, bb.H, new P2(1, 0)).Box);
-                Tag(n0, PlanNotes.Slab, s.Id + "#1", null, true, M(c), new P2(1, 0));
+                Tag(n0, PlanNotes.Slab, s.Id + "#1", null, true, M(c), new P2(1, 0), new[] { Ms(s.Outer) });
             }
 
             // pilotat: marka PLn një herë për çdo grup (koka), në anën e lirë
@@ -1665,7 +1680,7 @@ public static partial class PlanSheet
                 double ox = rr * 0.75 + 0.5 + w / 2, oy = rr * 0.75 + h / 2;
                 var cands = new[] { c + new P2(ox, oy), c + new P2(-ox, oy), c + new P2(ox, -oy), c + new P2(-ox, -oy), c + new P2(0, -rr - 0.8 - h / 2), c + new P2(0, rr + 0.8 + h / 2), c + new P2(rr + 0.8 + w / 2, 0), c + new P2(-rr - 0.8 - w / 2, 0), c + new P2(0, -rr / 2), c + new P2(0, rr / 2) };
                 Place(d, cands, w, h, occupied, at => d.T(at, th, pl.Mark, Layers.Text, HA.Center, VA.Middle));
-                Tag(n0, PlanNotes.Pile, $"{pl.Mark}@{Math.Round(pl.C.X / 100)},{Math.Round(pl.C.Y / 100)}", c);
+                Tag(n0, PlanNotes.Pile, $"{pl.Mark}@{Math.Round(pl.C.X / 100)},{Math.Round(pl.C.Y / 100)}", c, shape: new[] { Enumerable.Range(0, 24).Select(i => c + new P2(rr, 0).Rot(i * Math.PI / 12)).ToList() });
             }
 
             var wallDone = new HashSet<string>();
@@ -1675,7 +1690,7 @@ public static partial class PlanSheet
                 if (!wallDone.Add(key) || !On(kaf is not null ? PlanNotes.Core : PlanNotes.Wall)) continue;
                 int n0 = d.Items.Count;
                 var parts = fl.Cuts.Where(x => !x.Column && (kaf is not null ? CoreOf(x) == kaf : x.Mark == c.Mark)).ToList();
-                var bb = BoxOf(parts.SelectMany(x => Ms(x.Poly)));
+                var bb = BoxOf(parts.SelectMany(x => Ms(x.Poly))); IEnumerable<List<P2>> Own() => parts.Select(x => Ms(x.Poly));
                 // kuota e murit në kuotë tjetër, kur e kanë të gjitha copat e emrit
                 string lv = parts.All(x => Math.Abs(x.Dz - c.Dz) <= ZTol) ? OtherLevel(fl, c.Dz) : "";
                 // muri i pjerrët: etiketa paralele me të, jashtë faqes; kafazi me emra muresh: një etiketë për të gjithë
@@ -1683,19 +1698,19 @@ public static partial class PlanSheet
                 if (kaf is null && c.Arc is { } ar)
                 {
                     LabelArc(d, Ms(c.Poly), $"{c.Mark} {c.Size}" + (ar > 0 ? $" R={Num.Cm(ar)}" : "") + lv, 1.8 * Z(PlanNotes.Wall), occupied, taken);
-                    Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center);
+                    Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center, shape: Own());
                 }
                 else if (kaf is null && Math.Min(Math.Abs(wu.X), Math.Abs(wu.Y)) > 0.02)
                 {
                     LabelAlong(d, parts.SelectMany(x => Ms(x.Poly)).ToList(), wu, $"{c.Mark} {c.Size}{lv}", 1.8 * Z(PlanNotes.Wall), occupied, taken);
-                    Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center, dir: wu);
+                    Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center, dir: wu, shape: Own());
                 }
                 else if (kaf is not null && !c.Core)
                 {
                     string t = parts.Select(x => x.Size).Distinct().Count() == 1 ? $"{kaf}  t={c.Size}" : kaf;
                     double th = 2.0 * Z(PlanNotes.Core); if (Shaft(parts) is { } sh && sh.R * k * 1.7 > Stadium.Width(kaf, th) / 2 && !fl.Slabs.Any(s => Geo.Inside(s.Outer, sh.C) && !s.Holes.Any(q => Geo.Inside(q, sh.C)))) LabelNear(d, new List<P2> { sh.C * k }, kaf, th, occupied, new(), 0);
                     else LabelNear(d, parts.SelectMany(x => Ms(x.Poly)).ToList(), t, th, occupied, taken, 1);
-                    Tag(n0, PlanNotes.Core, $"{lev}|{key}", bb.Center);
+                    Tag(n0, PlanNotes.Core, $"{lev}|{key}", bb.Center, shape: Own());
                 }
                 else if (c.Core)
                 {
@@ -1703,7 +1718,7 @@ public static partial class PlanSheet
                     double th = 2.0 * Z(PlanNotes.Core), w = Stadium.Width(t, th), h = Stadium.Height(th);
                     var cands = new[] { bb.Center, new P2(bb.Center.X, bb.MinY - 2 - h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y), new P2(bb.MinX - 2 - w / 2, bb.Center.Y) };
                     Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text));
-                    Tag(n0, PlanNotes.Core, $"{lev}|{key}", bb.Center);
+                    Tag(n0, PlanNotes.Core, $"{lev}|{key}", bb.Center, shape: Own());
                 }
                 else
                 {
@@ -1722,7 +1737,7 @@ public static partial class PlanSheet
                     var (lx, ly) = horiz ? (w, h) : (h, w);
                     bool OnStair(P2 q) => fl.Stairs.Any(x => BoxOf(Ms(x.Poly)).Overlaps(new Box(q.X - lx / 2, q.Y - ly / 2, q.X + lx / 2, q.Y + ly / 2), 0));
                     Place(d, cands.OrderBy(q => OnStair(q) ? 1 : 0).ToArray(), lx, ly, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text, horiz ? 0 : Math.PI / 2));
-                    Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center);
+                    Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center, shape: Own());
                 }
             }
             foreach (var b in fl.Beams) if (On(PlanNotes.Beam) && !named.Contains(b)) BeamLabel(b);
@@ -1766,7 +1781,7 @@ public static partial class PlanSheet
                 foreach (var far in new[] { 3.5, 7.0 }) foreach (var side in new[] { first, -first }) fits.Add(SpotAt(0, side, off + far));   // trau i shkurtër: pak më larg
                 var spot = fits.MinBy(z => Math.Round(occupied.Sum(o => Math.Max(0, Math.Min(o.MaxX, z.B.MaxX + 0.3) - Math.Max(o.MinX, z.B.MinX - 0.3)) * Math.Max(0, Math.Min(o.MaxY, z.B.MaxY + 0.3) - Math.Max(o.MinY, z.B.MinY - 0.3))), 1));
                 d.T(spot.At, h, t, Layers.Text, HA.Center, VA.Bottom, rot);
-                Tag(d.Items.Count - 1, PlanNotes.Beam, b.Id.Length > 0 ? $"{b.Id}|{b.Label}" : $"{lev}|{b.Label}", mid, dir: u);
+                Tag(d.Items.Count - 1, PlanNotes.Beam, b.Id.Length > 0 ? $"{b.Id}|{b.Label}" : $"{lev}|{b.Label}", mid, dir: u, shape: new[] { Ms(b.Poly) });
                 occupied.Add(spot.B);
             }
         }
@@ -1910,12 +1925,22 @@ public static partial class PlanSheet
         var gridItems = new Drawing();
         double bt = 2.6 * Z(PlanNotes.Axis), bh = Stadium.Height(bt);
         var bubbles = new List<Box>();
-        void Bubble(P2 at, string name, double bw)
+        var placed = new List<Box>();
+        // vija e aksit dhe treguesit te skajet: vendi i programit, pastaj zgjatja dhe treguesit me dorë (AxisEdit); kthen kutinë e skajit g0
+        P2 Axis(Grid g, P2 g0, P2 g1, bool h0, bool h1, double bw, double pad, bool first1 = true, P2? arc = null)
         {
-            var bx = new Box(at.X - bw / 2, at.Y - bh / 2, at.X + bw / 2, at.Y + bh / 2);
-            if (bubbles.Any(o => o.Overlaps(bx, 0.5))) return;   // akset që takohen (tufë radiale): kutia vetëm në anën e lirë
-            bubbles.Add(bx);
-            if (On(PlanNotes.Axis)) Stadium.Draw(d, at, name, bt, Layers.Text, 0, true, bw);
+            var u0 = (g1 - g0).Unit; string key = PlanNotes.AxisKey(g); bool flip = arc is null && (Math.Abs(u0.Y) >= Math.Abs(u0.X) ? u0.Y < 0 : u0.X < 0);
+            var auto = new AxisMark(key, g.Name, flip ? g1 : g0, flip ? g0 : g1, arc, flip ? h1 : h0, flip ? h0 : h1, 0, 0, bw, bh, pad, sc); notes.Axes.TryGetValue(key, out var ed);
+            var mk = auto; if (ed is not null) { var (qa, qb, da, db) = AxisMark.Slide(auto.A, auto.B, arc, ed.A * k, ed.B * k); mk = auto with { A = qa, B = qb, ExtA = da * sc, ExtB = db * sc }; }
+            if (arc is null) gridItems.L(flip ? mk.B : mk.A, flip ? mk.A : mk.B, Layers.PlanGrid); else gridItems.Add(new PLine(ed is null ? ArcPts(g, 64).Select(M).ToList() : mk.Pts(), false, Layers.PlanGrid));
+            bool Put(bool b)
+            {
+                bool? hand = b ? ed?.HeadB : ed?.HeadA; if (hand == false || hand is null && !auto.Head(b)) return false;
+                // akset që takohen (tufë radiale): kutia vetëm në anën e lirë
+                var at0 = auto.BoxOf(b); bool free = !placed.Any(o => o.Overlaps(at0, 0.5)); if (free) placed.Add(at0); if (hand is null && !free && Math.Abs(mk.Ext(b)) < 0.5) return false;
+                bubbles.Add(mk.BoxOf(b)); if (On(PlanNotes.Axis)) Stadium.Draw(d, mk.Bubble(b), g.Name, bt, Layers.Text, 0, true, bw); return true;
+            }
+            bool one = flip ? !first1 : first1; bool x0 = Put(one), x1 = Put(!one); d.Axes.Add(mk with { HeadA = one ? x1 : x0, HeadB = one ? x0 : x1 }); return mk.Bubble(flip);
         }
         var ringBox = new Box(gb.MinX - ring, gb.MinY - ring1, gb.MaxX + ring1, gb.MaxY + ring);
         foreach (var g in grids.OrderBy(g => g.C is null ? 0 : 1))
@@ -1925,36 +1950,23 @@ public static partial class PlanSheet
             double bw = Math.Max(Stadium.Width(g.Name, bt, true), bh * 1.6);
             if (ax?.Of(g) is { } al)
             {
-                var u = (al.B - al.A).Unit; var g0 = M(al.A); var g1 = M(al.B);
-                gridItems.L(g0, g1, Layers.PlanGrid);
-                double gext = Math.Abs(u.X) * bw / 2 + Math.Abs(u.Y) * bh / 2 + 0.5;
-                if (al.AtB) Bubble(g1 + u * gext, g.Name, bw);
-                if (al.AtA) Bubble(g0 - u * gext, g.Name, bw);
+                Axis(g, M(al.A), M(al.B), al.AtA, al.AtB, bw, 0.5);
             }
             else if (vert)
             {
                 double y0 = gb.MinY - ring1, y1 = gb.MaxY + ring;
-                gridItems.L(new P2(a.X, y0), new P2(a.X, y1), Layers.PlanGrid);
-                Bubble(new P2(a.X, y1 + bh / 2), g.Name, bw);
-                Bubble(new P2(a.X, y0 - bh / 2), g.Name, bw);
+                Axis(g, new P2(a.X, y0), new P2(a.X, y1), true, true, bw, 0);
             }
             else if (hor)
             {
                 double x0 = gb.MinX - ring, x1 = gb.MaxX + ring1;
-                gridItems.L(new P2(x0, a.Y), new P2(x1, a.Y), Layers.PlanGrid);
-                Bubble(new P2(x0 - bw / 2, a.Y), g.Name, bw);
-                Bubble(new P2(x1 + bw / 2, a.Y), g.Name, bw);
+                Axis(g, new P2(x0, a.Y), new P2(x1, a.Y), true, true, bw, 0, false);
             }
             else if (g.C is { } gc)
             {
                 // aksi harkor: harku me kutitë në skaje (sipas tangjentes) dhe rrezja "R=8.00" në mes
-                var arc = ArcPts(g, 64).Select(M).ToList();
-                gridItems.Add(new PLine(arc, false, Layers.PlanGrid));
-                var t0 = (arc[0] - arc[1]).Unit; var t1 = (arc[^1] - arc[^2]).Unit;
-                Bubble(arc[0] + t0 * (Math.Abs(t0.X) * bw / 2 + Math.Abs(t0.Y) * bh / 2 + 0.5), g.Name, bw);
-                Bubble(arc[^1] + t1 * (Math.Abs(t1.X) * bw / 2 + Math.Abs(t1.Y) * bh / 2 + 0.5), g.Name, bw);
+                var b0 = Axis(g, a, b, true, true, bw, 0.5, false, M(gc));
                 // rrezja nën kutinë e skajit të parë (jashtë ndërtesës)
-                var b0 = arc[0] + t0 * (Math.Abs(t0.X) * bw / 2 + Math.Abs(t0.Y) * bh / 2 + 0.5);
                 d.T(b0 - new P2(0, bh / 2 + 0.8), 1.8, $"R={Num.Level((g.A - gc).Len).TrimStart('+')}", Layers.Text, HA.Center, VA.Top, 0, true);
             }
             else
@@ -1968,10 +1980,7 @@ public static partial class PlanSheet
                     return hits.Count < 2 ? q : (dir.Dot(u) > 0 ? hits[1] : hits[0]);
                 }
                 var g0 = End(a, u * -1); var g1 = End(b, u);
-                gridItems.L(g0, g1, Layers.PlanGrid);
-                double gext = Math.Abs(u.X) * bw / 2 + Math.Abs(u.Y) * bh / 2 + 0.5;
-                Bubble(g1 + u * gext, g.Name, bw);
-                Bubble(g0 - u * gext, g.Name, bw);
+                Axis(g, g0, g1, true, true, bw, 0.5);
             }
         }
         occupied.AddRange(bubbles);
@@ -1997,7 +2006,7 @@ public static partial class PlanSheet
             int n0 = d.Items.Count; TitleCentered(d, new P2(tx, ty), title ?? ViewTitle(fl), $"SH. 1:{sc}");
             Tag(n0, PlanNotes.Title, lev, null, true, new P2(tx, ty + 4.2));
         }
-        notes.Apply(d);
+        notes.Apply(d); notes.DrawTexts(d, p, fl.Levels, sc);
         // vijat e vizatuara me dorë që kërkohen te fleta: brenda pamjes, që të mos e zmadhojnë
         foreach (var l in notes.Lines.Where(l => l.Print && fl.Levels.Any(l.On)))
         {
@@ -2919,13 +2928,13 @@ public static partial class PlanSheet
         {
             var near = Enumerable.Range(0, poly.Count).Select(i => Foot(poly[i], poly[(i + 1) % poly.Count], best.At)).MinBy(q => (q - best.At).Len);
             var v = near - best.At; double edge = Math.Min(Math.Abs(v.X) < 1e-9 ? 1e9 : w / 2 / Math.Abs(v.X), Math.Abs(v.Y) < 1e-9 ? 1e9 : h / 2 / Math.Abs(v.Y));
-            if (edge < 1 && v.Len * (1 - edge) > 2.2) { d.L(best.At + v * edge, near, Layers.Thin); d.Add(new Circle(near, 0.35, Layers.Text) { Fill = true }); }
+            if (edge < 1 && v.Len * (1 - edge) > 2.2) { d.Add(new Line(best.At + v * edge, near, Layers.Thin) { Lead = true }); d.Add(new Circle(near, 0.35, Layers.Text) { Fill = true, Lead = true }); }
         }
         Stadium.Draw(d, best.At, text, th, Layers.Text);
         occupied.AddRange(LabelBoxes(best.At, w, h, 0));
     }
 
-    static P2 Foot(P2 a, P2 b, P2 q) { var v = b - a; double t = v.Len < 1e-9 ? 0 : Math.Clamp((q - a).Dot(v) / v.Dot(v), 0, 1); return a + v * t; }
+    internal static P2 Foot(P2 a, P2 b, P2 q) { var v = b - a; double t = v.Len < 1e-9 ? 0 : Math.Clamp((q - a).Dot(v) / v.Dot(v), 0, 1); return a + v * t; }
 
     /// <summary>Etiketa e një muri të pjerrët: paralele me të, jashtë faqes, në anën dhe vendin më të lirë përgjatë tij.</summary>
     /// <summary>Etiketa e murit me hark: jashtë harkut, te mesi i tij, paralele me tangjenten atje.</summary>

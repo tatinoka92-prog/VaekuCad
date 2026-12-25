@@ -127,7 +127,7 @@ public static class IfcExport
         {
             string now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture), ver = typeof(IfcExport).Assembly.GetName().Version?.ToString(3) ?? "1.0";
             int org = Add("IFCORGANIZATION($,'VAEKU',$,$,$)"), per = Add("IFCPERSON($,'VAEKU',$,$,$,$,$,$)");
-            int pao = Add($"IFCPERSONANDORGANIZATION(#{per},#{org},$)"), app = Add($"IFCAPPLICATION(#{org},{S(ver)},'Vaeku Studio','VaekuStudio')");
+            int pao = Add($"IFCPERSONANDORGANIZATION(#{per},#{org},$)"), app = Add($"IFCAPPLICATION(#{org},{S(ver)},'VAEKU struct','VaekuStudio')");
             _oh = Add($"IFCOWNERHISTORY(#{pao},#{app},$,$,$,$,$,{DateTimeOffset.UtcNow.ToUnixTimeSeconds()})");
             _z = Add("IFCDIRECTION((0.,0.,1.))"); _x = Add("IFCDIRECTION((1.,0.,0.))");
             int org0 = Pt(new P3(0, 0, 0)), wcs = Add($"IFCAXIS2PLACEMENT3D(#{org0},#{_z},#{_x})");
@@ -167,7 +167,7 @@ public static class IfcExport
             foreach (var ((cls, nm), t) in _types) Add($"IFCRELDEFINESBYTYPE({Gid($"tipi|{cls}|{nm}")},#{_oh},$,$,{L(t.Of)},#{t.Id})");
             foreach (var (m, els) in _matOf) Add($"IFCRELASSOCIATESMATERIAL({Gid("materiali|" + _mat.First(k => k.Value == m).Key)},#{_oh},$,$,{L(els)},#{m})");
             return "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [DesignTransferView_V1.0]'),'2;1');\n" +
-                   $"FILE_NAME({S(file)},'{now}',(''),('VAEKU'),'Vaeku Studio {ver}','Vaeku Studio','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n{_sb}ENDSEC;\nEND-ISO-10303-21;\n";
+                   $"FILE_NAME({S(file)},'{now}',(''),('VAEKU'),'VAEKU struct {ver}','VAEKU struct','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n{_sb}ENDSEC;\nEND-ISO-10303-21;\n";
         }
 
         void Grid(int bld, int pb)

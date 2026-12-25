@@ -484,7 +484,11 @@ public static class StairPlan
     static void AddIfNew(this List<PlanEffect> l, PlanEffect e) { if (!l.Any(x => x.Name == e.Name && x.What == e.What && x.Value == e.Value)) l.Add(e); }
 
     /// <summary>Një shkallë e një kati me gjurmën e saj, para dhe pas ndryshimit.</summary>
-    internal sealed record Shaft(string Key, double Z, List<P2> Foot, string Mark, string Id);
+    internal sealed record Shaft(string Key, double Z, List<P2> Foot, string Mark, string Id)
+    {
+        /// <summary>Për kë hapet soleta: "shkallën" ose "rampën".</summary>
+        public string For { get; init; } = "shkallën"; public string Of => For == "rampën" ? "rampës" : "shkallës"; public string From => For == "rampën" ? "rampa" : "shkalla";
+    }
 
     /// <summary>Shkallët që kanë njërin nga elementet <paramref name="ids"/>.</summary>
     internal static List<Shaft> Shafts(VkProject p, IEnumerable<string> ids) => Groups(p, ids.ToHashSet()).Where(g => g.Any(StairForms.IsFlight)).Select(g =>
@@ -501,8 +505,8 @@ public static class StairPlan
             foreach (var s in Slabs(a.Z))
             {
                 if (s.Holes.Count == 0) continue; var cut = Region2.And(new[] { Region2.Of(Ring(s.Outline)) }, new[] { Region2.Of(a.Foot) }).Where(x => Geo.Area(x) > 5e4).ToList(); if (cut.Count == 0) continue;
-                int n = s.Holes.RemoveAll(h => h.Count > 2 && cut.Any(c => Same(Ring(h), Geo.Clean(c), 25))); if (n > 0) { res.Changed.Add(s.Id); if (come.Count == 0) Say(s, "hapja e shkallës mbyllet", ""); }
-                else if (come.Count == 0 && s.Holes.Any(h => h.Count > 2 && Common(Ring(h), a.Foot) > 0.5 * Math.Abs(Geo.Area(a.Foot)))) Say(s, "hapja mbetet, ka përmasa të tjera nga shkalla", "");
+                int n = s.Holes.RemoveAll(h => h.Count > 2 && cut.Any(c => Same(Ring(h), Geo.Clean(c), 25))); if (n > 0) { res.Changed.Add(s.Id); if (come.Count == 0) Say(s, $"hapja e {a.Of} mbyllet", ""); }
+                else if (come.Count == 0 && s.Holes.Any(h => h.Count > 2 && Common(Ring(h), a.Foot) > 0.5 * Math.Abs(Geo.Area(a.Foot)))) Say(s, $"hapja mbetet, ka përmasa të tjera nga {a.From}", "");
             }
         foreach (var b in come)
             foreach (var s in Slabs(b.Z))
@@ -512,11 +516,11 @@ public static class StairPlan
                 {
                     var hit = s.Holes.Where(h => h.Count > 2 && Common(Ring(h), c) > 1e4).ToList(); double open = hit.Sum(h => Common(Ring(h), c)), area = Math.Abs(Geo.Area(c));
                     if (open > 0.97 * area) continue;                                                                // hapja është tashmë aty
-                    if (area > 0.95 * all) { Say(s, "mbulohet e gjitha nga shkalla", "fshije soletën ose lëviz shkallën", Impact.Bad); continue; }
+                    if (area > 0.95 * all) { Say(s, $"mbulohet e gjitha nga {b.From}", $"fshije soletën ose lëviz {b.For}", Impact.Bad); continue; }
                     var ring = hit.Count == 0 ? c : Outer(hit.Select(h => Region2.Of(Ring(h))).Append(Region2.Of(c)).ToList()); if (ring.Count < 3) continue;
                     foreach (var h in hit) s.Holes.Remove(h); double z = s.Outline.Max(q => q.Z); s.Holes.Add(ring.Select(q => new P3(Math.Round(q.X, 2), Math.Round(q.Y, 2), z)).ToList()); res.Changed.Add(s.Id);
-                    var bb = Geo.BoundsOf(ring); Say(s, hit.Count > 0 ? "hapja zgjerohet për shkallën" : "hapet për shkallën", $"{Cm(bb.W)}×{Cm(bb.H)} cm");
-                    foreach (var beam in p.Of(Cat.Beam).Where(e => Math.Abs(e.P1.Z - z) <= 650)) { int k = 0; for (int i = 1; i < 20; i++) if (Geo.Inside(ring, beam.P1.XY + (beam.P2.XY - beam.P1.XY) * (i / 20.0)) && Geo.DistToPoly(ring, beam.P1.XY + (beam.P2.XY - beam.P1.XY) * (i / 20.0)) > beam.B / 2) k++; if (k > 0) Say(beam, "kalon mbi shkallën", "", Impact.Bad); }
+                    var bb = Geo.BoundsOf(ring); Say(s, hit.Count > 0 ? $"hapja zgjerohet për {b.For}" : $"hapet për {b.For}", $"{Cm(bb.W)}×{Cm(bb.H)} cm");
+                    foreach (var beam in p.Of(Cat.Beam).Where(e => Math.Abs(e.P1.Z - z) <= 650)) { int k = 0; for (int i = 1; i < 20; i++) if (Geo.Inside(ring, beam.P1.XY + (beam.P2.XY - beam.P1.XY) * (i / 20.0)) && Geo.DistToPoly(ring, beam.P1.XY + (beam.P2.XY - beam.P1.XY) * (i / 20.0)) > beam.B / 2) k++; if (k > 0) Say(beam, $"kalon mbi {b.For}", "", Impact.Bad); }
                 }
             }
         List<Element> Slabs(double z) => p.Of(Cat.Slab).Where(s => s.Outline.Count > 2 && s.Role.Length == 0 && PlanSheet.KindOf(s) != SlabKind.Ramp && Math.Abs(s.Outline.Max(q => q.Z) - z) <= 200).ToList();

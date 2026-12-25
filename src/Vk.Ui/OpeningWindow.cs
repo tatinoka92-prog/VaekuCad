@@ -25,7 +25,7 @@ sealed class OpeningWindow : Window
 
     OpeningWindow(PlanEditor ed, OpeningInfo i)
     {
-        _ed = ed; _i = i; Title = "Vaeku Studio – Hapja e murit"; Width = 940; Height = 560; MinWidth = 760; MinHeight = 460; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        _ed = ed; _i = i; Title = "VAEKU struct – Hapja e murit"; Width = 940; Height = 560; MinWidth = 760; MinHeight = 460; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Ui.B(Ui.Paper); FontFamily = new FontFamily("Segoe UI"); ShowInTaskbar = false; Ui.Theme(this);
         // majtas në pamje = majtas (ose poshtë) në plan
         var d = i.Wall.B - i.Wall.A; bool vertical = Math.Abs(d.Y) > Math.Abs(d.X); _flip = vertical ? d.Y < 0 : d.X < 0;

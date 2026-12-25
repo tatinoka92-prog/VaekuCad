@@ -1,4 +1,4 @@
-# Moduli "Modeli": vizatimi i strukturës te Vaeku Studio
+# Moduli "Modeli": vizatimi i strukturës te VAEKU struct
 
 Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, mure, soleta…); lidhjet analitike dalin vetë.
 
@@ -27,7 +27,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 ## 0. Shiriti, galeria dhe paneli
 
 - **Shiriti** ka ikonat e elementeve në grupe (Rrjeta, Elementet, Themelet dhe gropa, Hapjet, Ngarkesat, Vizato, Ndrysho, Mat, Zgjidh, Fleta). Ç'nuk
-  është ndërtuar nuk ka ikonë.
+  është ndërtuar (pishina) nuk ka ikonë.
 - **Majtas** del galeria e modeleve të mjetit të ndezur (kolona katrore, L, T, + …; muri me radhë ose me hark; shkalla U, L …) dhe
   përmasat që përdoren më shpesh. Esc e kthen listën e shtresave dhe të ndryshimeve.
 - **Djathtas** paneli i elementit të ri: seksioni, vendosja, **Kontrolli gjatë vizatimit** (para klikimit: l/12 e trarit, L/t e murit, raporti i
@@ -38,11 +38,14 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 
 ## Hapi 1: projekt i ri, akset, katet, materialet
 
-Vaeku Studio → **Projekt i ri bosh** (Ctrl+N). Hapet plani me akset 1–5 / A–D dhe katet THEMELI … TARRACA; çdo gjë ndryshohet te paneli djathtas.
+VAEKU struct → **Projekt i ri bosh** (Ctrl+N). Hapet plani me akset 1–5 / A–D dhe katet THEMELI … TARRACA; çdo gjë ndryshohet te paneli djathtas.
 
 - **Akset**: hapësirat shkruhen me radhë, `6 6 5 6` ose `3x5.50` (metra). Më shumë numra = akse të reja, më pak = akset e fundit hiqen.
   Klik mbi aks: emri, largësia para dhe pas, fshirja; tërhiqet me maus; dy klikime në plan = aks i ri. Kur lëviz një aks, elementet që janë
   në të e ndjekin (kutia "elementet ndjekin aksin që lëviz").
+- **Skajet dhe treguesit**: klik mbi emrin e aksit → rrethi i bardhë te skaji zvarritet vetëm përgjatë aksit (zgjatet ose shkurtohet, ngjitet te
+  skajet e akseve fqinje); katrori pranë emrit ndez ose fik treguesin e atij skaji. Te paneli: **Dy | Lart | Poshtë | Asnjë** (te akset horizontale
+  majtas/djathtas), sa cm zgjatet çdo skaj, "Të gjithë paralelët njësoj", "Kthe si ishte". Vlen për çdo kat dhe fletë K-SP; elementet nuk lëvizin.
 - **Rrjetë tjetër**: e drejtë, e kthyer me kënd ose me hark (rreze dhe harqe), me parapamje para se të shtohet.
 - **Katet**: emri dhe lartësia në tabelë, ose kuota që tërhiqet te figura "Katet në lartësi". **+ Kat sipër** hyn poshtë tarracës, **+ Nëntokë**
   mbi themel. **Kati tip**: ç'vizatohet te kati tip del vetë te katet e lidhura me të (kolona "tip", ose "Më vete" për ta ndarë).
@@ -398,6 +401,45 @@ Claude: `edit_plan` me `add_stair {shape, x, y, x2, y2 | angle, turn, right, wid
 `set_stair {id, turn, flight, steps, …}`.
 
 Kodi: `Edit/Plan/StairPlan.cs`, `Edit/Plan/PlanEditorStairs.cs`, `Rules/StairDesign.cs` (`SkewPlate`), `Vk.Ui/PlanPanelsStairs.cs`.
+
+## 8a. Rampa
+
+Butoni **Rampë** hap planin e katit ku del rampa (nga kati më i ulët kalon te ai sipër) dhe e lidh me katin poshtë. "Nis nga" dhe "Mbaron te"
+ndërrohen te paneli; Tab para klikimit të parë kthen drejtimin.
+
+| Modeli | Çfarë klikohet |
+|---|---|
+| E drejtë | ku nis, ku mbaron |
+| Me kthesë | ku nis, ku kthen, ku mbaron; harku del nga rrezja jashtë |
+| Kthesë 180° | ku nis, ku fillon kthesa, ana ku kthehet |
+| Spirale | qendra dhe ku nis; këndi te paneli |
+| Disa kthesa | polilinjë, çdo kulm bëhet hark; Enter e mbaron |
+
+- Klikohet **vija e mesit** ose një **skaj** (p.sh. faqja e murit); Tab gjatë vizatimit ndërron vijën, dhe gjatësia shkruhet në cm.
+- Gjatë vizatimit duken pjesët me pjerrësinë e tyre (kalimet me portokalli), muret, hapja, makina 4.90 × 1.90 m dhe prerja gjatësore.
+- Kontrollet janë ato të fletës K-RA: pjerrësia, kalimet, kurrizi dhe lugina nën makinë, rrezja, gjerësia te kthesa, lartësia e lirë, trashësia;
+  dhe kolonat ose muret që mbeten brenda rampës.
+- Muret anash vihen kat për kat. Ku ka tashmë një mur (p.sh. ai i bazamentit), ai e mban rampën dhe i riu nuk vihet.
+- Hapja në soletën sipër pritet vetëm ku mungon lartësia e lirë, dhe ndjek rampën kur ajo lëviz, rrotullohet, kopjohet ose fshihet.
+- Te K-SP rampa del te plani ku duket nga sipër; pjesa që e mbulon soleta del te kati poshtë (`PlanSheet.Owner`).
+- Kodi: `Edit/Plan/RampDraw.cs`, `PlanEditorRamp.cs`; me skript: `add_ramp`.
+
+## 8b. Shkrimi dhe shënimi
+
+Shiriti → grupi **Shkruaj**: **Shkrim** (shkrim i lirë kudo në plan) dhe **Shënim** (shkrim me shigjetë).
+
+- **Shkrim**: klik te vendi, shkruaj, Enter. **Shënim**: klik elementin ose pikën ku tregon shigjeta, klik vendin e shkrimit, shkruaj, Enter.
+  Shift+Enter hap rresht të ri, Esc anulon, klikimi jashtë kutisë e mbaron.
+- Shigjeta ndalet te faqja e kolonës, murit ose traut; te soleta mbaron me pikë. Shënimi mbetet i lidhur: kur elementi lëviz, lëviz edhe ai.
+  Kur elementi fshihet, shënimi mbetet ku ishte.
+- Më pas: klik e zgjedh; zvarrit e lëviz; rrethi mbi të ose R e rrotullon; katrori blu te maja e çon shigjetën te një element tjetër; klik i dyfishtë
+  ndryshon tekstin; Ctrl+C bën kopje; Del e fshin. Te paneli: lartësia (2, 2.5, 3.5, 5 mm në letër), këndi, korniza, "del në çdo kat".
+- **Etiketat e programit** (kolona, mur, tra) nuk shkëputen: e larguar merr vijë deri te elementi, edhe gjatë zvarritjes, dhe e ndjek kur ai lëviz.
+- Çdo veprim është një Ctrl+Z; ruhen në `.vaeku` dhe dalin njësoj në fletën K-SP, DWG, DXF dhe PDF.
+- Claude: hapat `add_text` (text, x, y; id = te elementi ose to = te pika; size, angle, frame, all) dhe `delete_text` (id).
+
+Kodi: `Drawing/PlanTexts.cs`, `Edit/Plan/PlanEditorText.cs`, `Vk.Ui/PlanCanvasText.cs`, `PlanPanelsText.cs`; akset: `Drawing/AxisEnds.cs`,
+`Vk.Ui/PlanCanvasAxes.cs`. Testet: `PlanTextsTests`, `AxisEndsTests`, `PlanNotesTests`. Prova në Windows: pjesët `rampa` dhe `shkrimi`.
 
 ## 9. Lidhjet analitike
 

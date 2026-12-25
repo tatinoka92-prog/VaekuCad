@@ -118,7 +118,7 @@ public sealed partial class PlanEditor
     /// <summary>Heq pikën e fundit të vizatuar (Backspace), si "U" te polilinja.</summary>
     bool DropPoint()
     {
-        if (Points.Count == 0 || Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area or PlanTool.Line or PlanTool.Dig)) return false;
+        if (Points.Count == 0 || Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area or PlanTool.Line or PlanTool.Dig or PlanTool.Ramp)) return false;
         Points.RemoveAt(Points.Count - 1); if (_bulge.Count > Points.Count) _bulge.RemoveAt(_bulge.Count - 1); if (_bulge.Count > 0) _bulge[^1] = 0; _arcOpen = false; return true;
     }
 

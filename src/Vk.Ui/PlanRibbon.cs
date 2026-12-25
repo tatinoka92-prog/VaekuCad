@@ -15,7 +15,7 @@ namespace Vk.Ui;
 /// <summary>
 /// Shiriti i mjeteve si te mockup-et "Moduli Modeli": hapat e punës, ikonat e elementeve në grupe, ikonat e vogla të vijave dhe të
 /// ndryshimit; majtas galeria e modeleve të mjetit që është ndezur, sipër planit mënyrat e vizatimit. Çdo buton bën diçka: ç'nuk është
-/// ndërtuar ende (rampa, pishina …) nuk ka ikonë.
+/// ndërtuar ende (pishina …) nuk ka ikonë.
 /// </summary>
 public sealed partial class PlanWindow
 {
@@ -64,7 +64,7 @@ public sealed partial class PlanWindow
     string Rib() => _cv.NotesMode ? "shenim" : _ed.Tool switch
     {
         PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => _ed.NewSlab == SlabKind.Raft ? "radier" : Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere", PlanTool.Found => FoundRib(),
-        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
+        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Ramp => "rampe", PlanTool.Text => "shkrim", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
         PlanTool.Line => _ed.Into switch { LineTo.Column => "kolone", LineTo.Beam => "tra", LineTo.Wall => _core ? "kafaz" : "mur", LineTo.Basement => "bazament", LineTo.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", LineTo.Hole => "hapje", _ => "vija" },
         _ => _ed.OneDig is not null ? "gropa" : "",
     };
@@ -110,6 +110,7 @@ public sealed partial class PlanWindow
         Big(el, "solete", "Soletë", "+ Soletë", "Kulmet me radhë, Enter e mbyll; edhe drejtkëndësh, rreth ose ballkon", () => Is("solete"), () => { if (Joisty(_ed.NewSlab) || _ed.NewSlab == SlabKind.Raft) NewKind(SlabKind.Solid); Tool(PlanTool.Slab); });
         Big(el, "traveta", "Traveta", "+ Traveta", "Soletë me traveta: e kryqëzuar ose në një drejtim, me polisterol ose tullë", () => Is("traveta"), () => { if (!Joisty(_ed.NewSlab)) NewKind(SlabKind.JoistCross); Tool(PlanTool.Slab); });
         Big(el, "shkalle", "Shkallë", "+ Shkallë", "Një krah, në vijë, U, L, me kënd ose tre krahë; hapja në soletë krijohet vetë", () => Is("shkalle"), () => Tool(PlanTool.Stair));
+        Big(el, "rampe", "Rampë", "+ Rampë", "Kliko ku nis, ku kthen dhe ku mbaron: pjerrësia, kalimet, muret anash dhe hapja në soletë dalin vetë", () => Is("rampe"), Ramp, "rampe");
 
         var fd = Group("Themelet dhe gropa");
         Big(fd, "radier", "Radier", "+ Radier", "Pllaka e themelit: kontura del nga muret e bazamentit ose nga kolonat, ose me polilinjë", () => Is("radier"), () => Found(FoundMode.Raft), "radier");
@@ -155,6 +156,10 @@ public sealed partial class PlanWindow
         var pk = Group("Zgjidh", true);
         Small(pk, "z-filtri", "Filtri", "Ctrl+A: zgjedh gjithë katin; te paneli mbaj vetëm elementin dhe përmasat që do", never, () => { if (_cv.NotesMode) NotesMode(false); if (_seg != "Plani") Segment("Plani"); _ed.SetTool(PlanTool.Select); SelectAll(); }, "filtri");
         Small(pk, "z-zgjidh", "Zgjidh", "Kliko ose tërhiq një dritare (Esc)", () => ToolIs(PlanTool.Select), () => Tool(PlanTool.Select));
+
+        var tx = Group("Shkruaj", true);
+        Small(tx, "v-shkrim", "Shkrim", "Shkrim i lirë kudo në plan; del edhe te fleta, DWG dhe PDF", () => ToolIs(PlanTool.Text) && _ed.TextKind == TextKind.Free, () => Write(TextKind.Free), "shkrim");
+        Small(tx, "v-shenim", "Shënim", "Shënim me shigjetë te një element: mbetet i lidhur me të", () => ToolIs(PlanTool.Text) && _ed.TextKind == TextKind.Arrow, () => Write(TextKind.Arrow), "shenimShigjete");
 
         var nt = Group("Fleta", false, true);
         Big(nt, "shenim", "Shënimet", "Shënimet", "Etiketat dhe kuotat e fletës: zvarriti, rrotullo, ndrysho madhësinë, fiki. Klik përsëri kthehet te elementet", () => _cv.NotesMode, () => NotesMode(!_cv.NotesMode));
@@ -238,6 +243,9 @@ public sealed partial class PlanWindow
                 M("Drejtkëndësh", null, L(LineForm.Rect), "Dy cepat e pusit, ose 180 Tab 210", () => Into(LineTo.Wall, LineForm.Rect, false, true)); M("Polilinjë", null, L(LineForm.Poly) || L(LineForm.Poly, true), "Muret me radhë: U, L, dy qeli", () => Into(LineTo.Wall, LineForm.Poly, false, true));
                 M("Rreth", null, L(LineForm.Circle), "Qendra dhe rrezja", () => Into(LineTo.Wall, LineForm.Circle, false, true)); break;
             case "radier" or "themel" or "pilote": FoundModes(Rib(), M); break;
+            case "rampe": RampModes(M); break;
+            case "shkrim":
+                M("Shkrim i lirë", null, _ed.TextKind == TextKind.Free, "Kliko vendin dhe shkruaj", () => _ed.TextKind = TextKind.Free); M("Shënim me shigjetë", null, _ed.TextKind == TextKind.Arrow, "Kliko elementin, pastaj vendin e shkrimit", () => _ed.TextKind = TextKind.Arrow); break;
             case "solete" or "traveta":
                 foreach (var (f, n, id, tip) in new[] { (SlabForm.Poly, "Polilinjë", "formaPoli", "Kulmet me radhë; Tab = hark, Enter e mbyll"), (SlabForm.Rect, "Drejtkëndësh", "formaDrejt", "Dy cepa, ose 500 Tab 300"), (SlabForm.Circle, "Rreth", "formaRreth", "Qendra dhe rrezja"), (SlabForm.Cantilever, "Ballkon", "formaKonsol", "Konsol nga një skaj: afro mausin te skaji i soletës") })
                     M(n, id, !line && _ed.SlabForm == f, tip, () => { _ed.SlabForm = f; if (_ed.Tool != PlanTool.Slab) Tool(PlanTool.Slab); });
@@ -286,6 +294,7 @@ public sealed partial class PlanWindow
                 starts.Add(("Si një objekt i mëparshëm", like ? $"Akset, katet dhe rregullat nga {NewProject.From(_s.Source)}." : "Merr rregullat, akset dhe katet nga një .vaeku.", like, () => make("vaeku"), "nisjaVaeku")); break;
             }
             case "radier" or "themel" or "pilote": FoundGallery(kind, ref title, ref sizesTitle, Add, Sz, k => key = k); break;
+            case "rampe": RampGallery(ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "ngarkese": LoadGallery(ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "kolone":
                 title = "MODELET E KOLONAVE";

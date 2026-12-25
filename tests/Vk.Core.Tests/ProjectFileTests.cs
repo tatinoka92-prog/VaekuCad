@@ -40,7 +40,7 @@ public sealed class ProjectFileTests : IDisposable
         new ProjectFile { Object = "Godina e provës" }.Save(Path.Combine(w.Dir, ProjectFile.FileName));
         File.SetLastWriteTime(Path.Combine(w.Midas!, "NODE.json"), new DateTime(2026, 3, 5, 10, 20, 30));
         var file = F("Projekti im.vaeku");
-        ProjectArchive.Save(file, w, new ArchiveHead { Program = "Vaeku Studio 1", Name = "Godina e provës", Saved = DateTime.UtcNow });
+        ProjectArchive.Save(file, w, new ArchiveHead { Program = "VAEKU struct 1", Name = "Godina e provës", Saved = DateTime.UtcNow });
         Assert.False(File.Exists(file + ".tmp")); Assert.False(File.Exists(file + ".bak"));
 
         var x = WorkFolder.Create(Root);
@@ -87,8 +87,8 @@ public sealed class ProjectFileTests : IDisposable
             File.Delete(f); using var z = ZipFile.Open(f, ZipArchiveMode.Create);
             foreach (var (n, t) in files.Prepend((ProjectArchive.HeadName, JsonSerializer.Serialize(h, VkJson.Options)))) { using var s = new StreamWriter(z.CreateEntry(n).Open()); s.Write(t); }
         }
-        Zip(new ArchiveHead { Format = ProjectArchive.Format + 1, Program = "Vaeku Studio 9", Demo = "Demo" });
-        Assert.Contains("version më të ri (Vaeku Studio 9)", Assert.Throws<InvalidDataException>(() => ProjectArchive.Extract(f, w)).Message);
+        Zip(new ArchiveHead { Format = ProjectArchive.Format + 1, Program = "VAEKU struct 9", Demo = "Demo" });
+        Assert.Contains("version më të ri (VAEKU struct 9)", Assert.Throws<InvalidDataException>(() => ProjectArchive.Extract(f, w)).Message);
         Zip(new ArchiveHead());
         Assert.Contains("nuk ka model", Assert.Throws<InvalidDataException>(() => ProjectArchive.Extract(f, w)).Message);
         // emrat e huaj nuk dalin jashtë dosjes së punës

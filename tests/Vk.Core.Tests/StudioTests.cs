@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Vk.Core.Tests;
 
-/// <summary>Vaeku Studio: llojet e fletëve, dërgimi te AutoCAD-i (plugin i simuluar) dhe eksporti në skedar.</summary>
+/// <summary>VAEKU struct: llojet e fletëve, dërgimi te AutoCAD-i (plugin i simuluar) dhe eksporti në skedar.</summary>
 public class StudioTests
 {
     static List<SheetPack> Packs(SheetKind k, VkProject p, ICollection<string>? only = null, SheetOptions? opt = null) =>

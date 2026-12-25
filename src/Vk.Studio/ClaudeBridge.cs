@@ -13,7 +13,7 @@ using Vk.Export;
 namespace Vk.Studio;
 
 /// <summary>
-/// Claude ose ChatGPT direkt me Vaeku Studio: dëgjon në kanalin lokal (<see cref="StudioCatalog.PipeName"/>) dhe kryen mjetet e
+/// Claude ose ChatGPT direkt me VAEKU struct: dëgjon në kanalin lokal (<see cref="StudioCatalog.PipeName"/>) dhe kryen mjetet e
 /// katalogut mbi projektin e hapur. Leximet dhe provat bëhen në sfond nën kyçin e projektit; çdo ndryshim kalon nga dritarja
 /// kryesore, me shiritin e punës, dhe refuzohet kur përdoruesi ka diçka të paruajtur ose programi është i zënë.
 /// </summary>
@@ -27,7 +27,7 @@ static class ClaudeBridge
         _w = w;
         new Thread(() =>
         {
-            // dy Vaeku Studio të hapur: Claude flet vetëm me të parin; i dyti e merr kanalin kur i pari mbyllet
+            // dy VAEKU struct të hapur: Claude flet vetëm me të parin; i dyti e merr kanalin kur i pari mbyllet
             while (CadClient.IsUp(pipe)) Thread.Sleep(3000);
             McpPipe.Serve(pipe, msg => Presence.TryHandle(msg, DateTime.UtcNow, out var r) ? r : McpProtocol.Handle(msg, Call, Program.Version, StudioCatalog.Server),
                           ex => VkLog.Write("MCP", ex), CancellationToken.None);
@@ -39,7 +39,7 @@ static class ClaudeBridge
     {
         var c = Presence.Clients(DateTime.UtcNow);
         if (c.Count == 0) return (false, "Claude", "Claude ose ChatGPT nuk është i lidhur. Kliko: Lidhjet.");
-        return (true, string.Join(", ", c), "I lidhur me Vaeku Studio" + (Presence.LastCall is { } l ? $". Kërkesa e fundit: {l.Tool}, {l.At.ToLocalTime():HH:mm:ss}" : "") + ".");
+        return (true, string.Join(", ", c), "I lidhur me VAEKU struct" + (Presence.LastCall is { } l ? $". Kërkesa e fundit: {l.Tool}, {l.At.ToLocalTime():HH:mm:ss}" : "") + ".");
     }
 
     // ================================================================= thirrjet
@@ -55,7 +55,7 @@ static class ClaudeBridge
             return name switch
             {
                 "status" => Status(),
-                StudioCatalog.Start => Text("Vaeku Studio është i hapur.\n" + State()),
+                StudioCatalog.Start => Text("VAEKU struct është i hapur.\n" + State()),
                 "read_log" => ProjectTools.ReadLog(a),
                 "check" => Read(() => ProjectTools.Check(a)),
                 "list_elements" => Read(() => Elements(a)),

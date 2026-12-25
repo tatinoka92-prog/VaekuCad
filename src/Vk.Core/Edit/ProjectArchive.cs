@@ -74,7 +74,7 @@ public static class ProjectArchive
     static ZipArchive Open(string path)
     {
         try { return ZipFile.OpenRead(path); }
-        catch (InvalidDataException) { throw new InvalidDataException($"{Path.GetFileName(path)} nuk është projekt i Vaeku Studio, ose është i prishur.{Backup(path)}"); }
+        catch (InvalidDataException) { throw new InvalidDataException($"{Path.GetFileName(path)} nuk është projekt i VAEKU struct, ose është i prishur.{Backup(path)}"); }
     }
 
     static string Backup(string path) => File.Exists(path + ".bak") ? $" Ruajtja e mëparshme është pranë tij: {Path.GetFileName(path)}.bak; hapet me Skedari → Hap." : "";
@@ -85,8 +85,8 @@ public static class ProjectArchive
         if (zip.GetEntry(HeadName) is { } e)
             try { using var r = new StreamReader(e.Open()); h = JsonSerializer.Deserialize<ArchiveHead>(r.ReadToEnd(), VkJson.Options); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException) { }
-        if (h is null) throw new InvalidDataException($"{Path.GetFileName(path)} nuk është projekt i Vaeku Studio, ose është i prishur.{Backup(path)}");
-        if (h.Format > Format) throw new InvalidDataException($"{Path.GetFileName(path)} është ruajtur me një version më të ri ({h.Program}). Përditëso Vaeku Studio dhe hape sërish.");
+        if (h is null) throw new InvalidDataException($"{Path.GetFileName(path)} nuk është projekt i VAEKU struct, ose është i prishur.{Backup(path)}");
+        if (h.Format > Format) throw new InvalidDataException($"{Path.GetFileName(path)} është ruajtur me një version më të ri ({h.Program}). Përditëso VAEKU struct dhe hape sërish.");
         return h;
     }
 

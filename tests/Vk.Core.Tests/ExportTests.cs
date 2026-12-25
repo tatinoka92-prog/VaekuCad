@@ -8,7 +8,7 @@ using Xunit;
 namespace Vk.Core.Tests;
 
 /// <summary>
-/// Vaeku Studio: paketa e fletëve (Studio → pluginu në AutoCAD), DXF dhe PDF pa AutoCAD. Me VK_EXPORT_DIR skedarët
+/// VAEKU struct: paketa e fletëve (Studio → pluginu në AutoCAD), DXF dhe PDF pa AutoCAD. Me VK_EXPORT_DIR skedarët
 /// ruhen edhe aty, për t'i parë me sy.
 /// </summary>
 public class ExportTests

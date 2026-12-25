@@ -34,6 +34,7 @@ public sealed partial class PlanEditor
             case PlanTool.Slab when NewSlab == SlabKind.Raft: if (Points.Count > 0 && SlabPoly(_to) is { Count: > 2 } rp && !PlanEdit.SelfCuts(rp)) { FoundHot.Clear(); FoundHot.Add(RaftGhost(rp, "polilinja")); FoundNow(c, k); FoundHot.Clear(); } break;
             case PlanTool.Slab when Points.Count > 0: SlabNow(SlabPoly(_to), c); break;
             case PlanTool.Found: FoundNow(c, k); break;
+            case PlanTool.Ramp: RampNow(c, k); break;
             case PlanTool.Hole when Points.Count > 0: var h = Geo.BoundsOf(new[] { Points[0], _to }); HoleNow(new() { h.Min, new(h.MaxX, h.MinY), h.Max, new(h.MinX, h.MaxY) }, c); break;
             case PlanTool.Opening: DoorNow(c); break;
             case PlanTool.Stair: c.AddRange(StairChecks().Select(x => new DrawCheck(x.Name, x.Value, "", x.Ok))); break;

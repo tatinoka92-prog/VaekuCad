@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Eksporti i fletëve pa AutoCAD: DWG dhe DXF (ACadSharp, MIT) dhe PDF vektorial (i shkruar këtu, pa varësi).
-       E përdor Vaeku Studio; pluginu i AutoCAD-it nuk e ngarkon. -->
+       E përdor VAEKU struct; pluginu i AutoCAD-it nuk e ngarkon. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Vk.Export</RootNamespace>

@@ -11,7 +11,7 @@ namespace Vk.Ui;
 
 /// <summary>
 /// Gjendja e sesionit: projekti i ngarkuar, burimet, hekuri me dorë dhe zgjedhjet e fletëve. E njëjta në pluginun e AutoCAD-it
-/// dhe në Vaeku Studio.
+/// dhe në VAEKU struct.
 /// </summary>
 static class Session
 {
@@ -25,7 +25,7 @@ static class Session
     /// <summary>Të dhënat e projektit për tabelën e fletës (vk_projekti.json), të zbatuara te <see cref="Project"/>.</summary>
     public static ProjectFile Info = new();
     public static string? RevitJson, MidasRaw, Folder;
-    /// <summary>Skedari i projektit (.vaeku) te Vaeku Studio; null = i hapur drejt nga burimi, ose ende pa skedar.</summary>
+    /// <summary>Skedari i projektit (.vaeku) te VAEKU struct; null = i hapur drejt nga burimi, ose ende pa skedar.</summary>
     public static string? DocFile;
     /// <summary><see cref="Folder"/> është dosja e punës e programit (jo e përdoruesit): ndryshimet dalin në disk me Skedari → Ruaj.</summary>
     public static bool Working;
@@ -72,7 +72,7 @@ static class Session
 
     /// <summary>
     /// Ngarkon projektin nga Revit (vk_cad.json) dhe/ose MIDAS (dosja raw) dhe e përgatit. Ndryshimet lexohen pranë burimit, ose te
-    /// <paramref name="work"/> (dosja e punës e Vaeku Studio) kur projekti vjen nga skedari <paramref name="doc"/>. Kur hapja dështon,
+    /// <paramref name="work"/> (dosja e punës e VAEKU struct) kur projekti vjen nga skedari <paramref name="doc"/>. Kur hapja dështon,
     /// projekti i mëparshëm mbetet i hapur siç ishte.
     /// </summary>
     public static void Open(string? revitJson, string? midasRaw, string? work = null, string? doc = null) => Whole(() =>

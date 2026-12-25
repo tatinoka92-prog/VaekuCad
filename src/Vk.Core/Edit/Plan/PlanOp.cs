@@ -104,6 +104,8 @@ public sealed class PlanOp
     /// <summary>"+elemente": elementet e reja të plota (themeli me trarët e tij, koka me pilotat); id-të e tyre janë te <see cref="New"/>, ato te
     /// <see cref="Ids"/> hiqen, sepse zëvendësohen.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Element>? Els { get; set; }
+    /// <summary>"+elemente" me rampë: soleta sipër saj hapet aty ku lartësia e lirë nuk del.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Cut { get; set; }
     /// <summary>+soletë: pllakë themeli (radier), jo solete kati.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ground { get; set; }
     /// <summary>"kopjo": varg kopjesh (rresht, rrjetë ose në rreth); null = një kopje. Te <see cref="New"/> kopjet janë njëra pas tjetrës, secila në rendin e <see cref="Ids"/>.</summary>

@@ -1554,7 +1554,7 @@ public sealed class ComponentWindow : Window
         SavedThen("Design", Go);
     }
 
-    /// <summary>"Eksporto fletët…": zgjedhja e elementeve, pastaj programi (Vaeku Studio) i shkruan në DWG / DXF / PDF.</summary>
+    /// <summary>"Eksporto fletët…": zgjedhja e elementeve, pastaj programi (VAEKU struct) i shkruan në DWG / DXF / PDF.</summary>
     void SheetsOut()
     {
         async void Go()

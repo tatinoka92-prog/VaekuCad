@@ -1,4 +1,4 @@
-# Prova e Vaeku Studio si përdorues, në Windows të pastër: shkarkon versionin "latest", e instalon dhe e përdor me klikime.
+# Prova e VAEKU struct si përdorues, në Windows të pastër: shkarkon versionin "latest", e instalon dhe e përdor me klikime.
 # Njëmbëdhjetë pjesë njëkohësisht, secila në makinën e vet. Niset pas çdo ndërtimi, me dorë, ose kur ndryshon vetë prova.
 # Raporti dhe pamjet: botimi "prova-ui".
 name: Prova si përdorues (Windows)
@@ -75,5 +75,5 @@ jobs:
           cat raporti.txt
           mv raporti.txt d/
           gh release delete prova-ui --yes --cleanup-tag || true
-          gh release create prova-ui d/* --prerelease --target "$GITHUB_SHA" --title "Prova si përdorues e Vaeku Studio" --notes-file d/raporti.txt
+          gh release create prova-ui d/* --prerelease --target "$GITHUB_SHA" --title "Prova si përdorues e VAEKU struct" --notes-file d/raporti.txt
           gh release edit prova-ui --draft=false

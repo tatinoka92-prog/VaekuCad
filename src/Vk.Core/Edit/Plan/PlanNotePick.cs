@@ -20,6 +20,7 @@ public sealed class PlanNotePick
         foreach (var p in items)
         {
             if (p.Note is not { } n) continue;
+            if (p.Lead) continue;     // vija treguese nuk kapet dhe nuk lëviz me shkrimin
             (_of.TryGetValue(n, out var l) ? l : _of[n] = new()).Add(p);
             // kuota: vija e saj dhe shkrimi (jo vijat ndihmëse, që kalojnë mbi gjithë planin); etiketa: kutia e pjesëve të saj
             var b = Box.Empty;
@@ -44,12 +45,14 @@ public sealed class PlanNotePick
     }
 
     /// <summary>Shënimi nën pikën <paramref name="q"/> (letër, mm): kutia më e vogël që e përmban.</summary>
-    public string? At(P2 q, double tol = 0.6)
+    /// <param name="only">Kapen vetëm shënimet e këtij lloji (<see cref="PlanNotes.Own"/>).</param>
+    public string? At(P2 q, double tol = 0.6, string? only = null)
     {
         string? best = null; double ba = double.MaxValue;
         void Try(string n, double area) { if (area < ba) { ba = area; best = n; } }
         foreach (var (n, l) in _of)
         {
+            if (only is not null && PlanNotes.ClassOf(n) != only) continue;
             foreach (var b in _hit.TryGetValue(n, out var hb) ? hb : new()) { var i = b.Inflate(tol); if (i.Contains(q)) Try(n, i.W * i.H); }
             // kuota kapet te vija dhe te shkrimi i saj; e pjerrëta ka kuti të madhe bosh, që nuk vlen
             foreach (var d in l.OfType<Dim>())
@@ -97,10 +100,13 @@ public sealed class PlanNotePick
     /// <summary>Shënimi i zhvendosur me <paramref name="v"/>, si do të dalë pas lëshimit.</summary>
     public List<Prim> Moved(string note, P2 v)
     {
-        var w = Allowed(note, v); var l = Items(note);
+        var w = Allowed(note, v); var l = Items(note); if (_info.TryGetValue(note, out var mine) && mine.Redraw is { } again) return again(w, null);
         if (_info.TryGetValue(note, out var i) && i.N is { } n) return PlanNotes.Slide(l, i, w.Dot(n), i.W + w.Dot(n));
-        return l.Select(p => p is Dim d && Math.Abs(d.Off) > 1e-9 ? d with { Off = d.Off + w.Dot(d.N) } : p.Move(w)).ToList();
+        return Led(note, l.Select(p => p is Dim d && Math.Abs(d.Off) > 1e-9 ? d with { Off = d.Off + w.Dot(d.N) } : p.Move(w)).ToList());
     }
+
+    /// <summary>Etiketa në vendin e ri bashkë me vijën treguese deri te elementi i saj.</summary>
+    List<Prim> Led(string note, List<Prim> l) { if (_info.TryGetValue(note, out var i) && i.N is null) l.AddRange(PlanNotes.Leader(l, i)); return l; }
 
     /// <summary>Etiketat rrotullohen, rreshtat e kuotave jo.</summary>
     public bool CanTurn(string note) => Has(note) && DimNormal(note) is null;
@@ -108,10 +114,10 @@ public sealed class PlanNotePick
     /// <summary>Qendra e etiketës siç është tani (rreth saj rrotullohet) dhe këndi i shkrimit (gradë, −90 … 90).</summary>
     public (P2 C, double Rot) Pose(string note)
     {
-        var l = Items(note).Where(p => !(p is Line && p.Layer == Layers.Thin && !Items(note).OfType<PLine>().Any(q => q.Closed))).ToList();
+        var l = Items(note);
         if (l.Count == 0) return default;
         double r = (l.OfType<Text>().FirstOrDefault()?.Rot ?? 0) * 180 / Math.PI;
-        return (PlanNotes.Centre(l), Upright(r));
+        return (_info.TryGetValue(note, out var i) && i.Redraw is not null ? i.C : PlanNotes.Centre(l), Upright(r));
     }
 
     /// <summary>I njëjti drejtim, i lexueshëm nga poshtë ose nga e djathta: −90 &lt; këndi ≤ 90.</summary>
@@ -123,8 +129,9 @@ public sealed class PlanNotePick
     /// <summary>Etiketa e rrotulluar që shkrimi të dalë në këndin <paramref name="deg"/>, si do të dalë pas lëshimit.</summary>
     public List<Prim> Turned(string note, double deg)
     {
+        if (_info.TryGetValue(note, out var mine) && mine.Redraw is { } again) return again(default, deg);
         double now = _notes.Items.TryGetValue(note, out var e) ? e.Angle : 0;
-        return PlanNotes.Turn(Items(note), Pose(note).C, AngleFor(note, deg) - now);
+        return Led(note, PlanNotes.Turn(Items(note), Pose(note).C, AngleFor(note, deg) - now));
     }
 
     /// <summary>Shënimet që preken nga dritarja e zgjedhjes (mm letre); <paramref name="crossing"/> = edhe ata pjesërisht brenda.</summary>
@@ -151,7 +158,7 @@ public static class PlanLayer
             {
                 PlanNotes.Column or PlanNotes.Wall or PlanNotes.Core or PlanNotes.Head => PlanLayers.Columns,
                 PlanNotes.Beam => PlanLayers.Beams,
-                PlanNotes.Axis => PlanLayers.Notes,
+                PlanNotes.Axis or PlanNotes.Own => PlanLayers.Notes,
                 _ => PlanLayers.Slabs,
             };
         if (p.Layer is Layers.PlanLine or Layers.PlanLineDash) return PlanLayers.Lines;

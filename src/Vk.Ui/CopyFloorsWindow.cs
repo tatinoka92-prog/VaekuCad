@@ -18,7 +18,7 @@ sealed class CopyFloorsWindow : Window
 
     CopyFloorsWindow(PlanEditor ed, string what)
     {
-        Title = "Vaeku Studio – Kopjo në kate"; Width = 460; MaxHeight = 760; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "VAEKU struct – Kopjo në kate"; Width = 460; MaxHeight = 760; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Ui.B(Ui.Paper); FontFamily = new FontFamily("Segoe UI"); ShowInTaskbar = false; Ui.Theme(this);
         var list = ed.CopyTargets(); bool up = list.Any(t => t.H > 0); double z = ed.Level.Elev;
         var boxes = new List<(CheckBox C, Level L)>(); var ok = Ui.Flat("Kopjo", primary: true); AutomationProperties.SetAutomationId(ok, "kopjo_ok");

@@ -4,7 +4,7 @@ using Vk.Core.Drawing;
 namespace Vk.Core.Mcp;
 
 /// <summary>
-/// Vaeku Studio → AutoCAD: fletët e gatshme i dërgohen pluginit VaekuCad nga i njëjti kanal lokal që përdor Claude
+/// VAEKU struct → AutoCAD: fletët e gatshme i dërgohen pluginit VaekuCad nga i njëjti kanal lokal që përdor Claude
 /// (named pipe, vetëm përdoruesi aktual). Pluginu vetëm i vizaton (mjeti draw_pack).
 /// </summary>
 public static class CadClient

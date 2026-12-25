@@ -34,7 +34,7 @@ sealed class LevelsWindow : Window
     LevelsWindow(PlanEditor ed)
     {
         _ed = ed; _t = ed.S.Levels(); _t.Tower = Own(ed); _view = new SectionView(ed.S.Live, r => Pick(r));
-        Title = "Vaeku Studio – Katet"; Width = 1130; Height = 740; MinWidth = 920; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "VAEKU struct – Katet"; Width = 1130; Height = 740; MinWidth = 920; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Ui.B(Ui.Paper); FontFamily = new FontFamily("Segoe UI"); ShowInTaskbar = false; Ui.Theme(this);
         _above = Box("katet_mbi", 44, "Sa kate ka mbi përdhesë", Count); _below = Box("katet_nen", 44, "Sa nëntoka ka", Count);
         _typ = Box("katet_tip", 54, "Lartësia që marrin katet e reja (cm)", () => { });

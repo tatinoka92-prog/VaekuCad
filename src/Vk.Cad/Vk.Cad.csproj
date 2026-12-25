@@ -45,7 +45,7 @@
     <ProjectReference Include="..\Vk.Ui\Vk.Ui.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- dritaret dhe sesioni janë te Vk.Ui (të përbashkëta me Vaeku Studio) -->
+    <!-- dritaret dhe sesioni janë te Vk.Ui (të përbashkëta me VAEKU struct) -->
     <Using Include="Vk.Ui" />
   </ItemGroup>
   <ItemGroup>

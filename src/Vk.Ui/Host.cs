@@ -4,21 +4,21 @@ using Vk.Core.Drawing;
 namespace Vk.Ui;
 
 /// <summary>
-/// Lidhjet e dritareve me programin që i mban: pluginu i AutoCAD-it ose Vaeku Studio. Dritaret nuk dinë asgjë për AutoCAD-in;
+/// Lidhjet e dritareve me programin që i mban: pluginu i AutoCAD-it ose VAEKU struct. Dritaret nuk dinë asgjë për AutoCAD-in;
 /// gjithçka që i përket atij kalon nga këtu.
 /// </summary>
 public static class Host
 {
-    /// <summary>"AutoCAD" (pluginu) ose "Vaeku Studio".</summary>
+    /// <summary>"AutoCAD" (pluginu) ose "VAEKU struct".</summary>
     public static string Name { get; set; } = "AutoCAD";
 
     /// <summary>Hap dritaren pa e bllokuar programin (AutoCAD: ShowModelessWindow).</summary>
     public static Action<Window> ShowModeless { get; set; } = w => w.Show();
 
-    /// <summary>Drita e parë lart djathtas: te pluginu Claude, te Vaeku Studio AutoCAD-i. Thirret çdo 2 s: duhet të jetë e shpejtë.</summary>
+    /// <summary>Drita e parë lart djathtas: te pluginu Claude, te VAEKU struct AutoCAD-i. Thirret çdo 2 s: duhet të jetë e shpejtë.</summary>
     public static Func<(bool On, string Text, string Tip)> Link { get; set; } = () => (false, "", "");
 
-    /// <summary>Drita e Claude-it / ChatGPT-së te Vaeku Studio; null te pluginu (atje <see cref="Link"/> është vetë Claude).</summary>
+    /// <summary>Drita e Claude-it / ChatGPT-së te VAEKU struct; null te pluginu (atje <see cref="Link"/> është vetë Claude).</summary>
     public static Func<(bool On, string Text, string Tip)>? Claude { get; set; }
 
     /// <summary>Klikimi mbi dritat hap dritaren "Lidhjet"; null = dritat vetëm tregojnë.</summary>
@@ -44,7 +44,7 @@ public static class Host
     /// <summary>Windows-i po mbyllet: asnjë dritare nuk pyet, sepse puna është ruajtur për rikuperim.</summary>
     public static bool Ending { get; set; }
 
-    /// <summary>Program më vete (Vaeku Studio): fletët dalin në skedar dhe AutoCAD-i është me dëshirë.</summary>
+    /// <summary>Program më vete (VAEKU struct): fletët dalin në skedar dhe AutoCAD-i është me dëshirë.</summary>
     public static bool Standalone => Name != "AutoCAD";
 
     /// <summary>Si ngarkohet projekti në këtë program (për mesazhet).</summary>

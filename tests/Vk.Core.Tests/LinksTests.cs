@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Vk.Core.Tests;
 
-/// <summary>Lidhjet e Vaeku Studio: konfigurimi i Claude-it dhe ChatGPT-së, ura, MIDAS (çelësi, prova) dhe Revit me MCP.</summary>
+/// <summary>Lidhjet e VAEKU struct: konfigurimi i Claude-it dhe ChatGPT-së, ura, MIDAS (çelësi, prova) dhe Revit me MCP.</summary>
 public sealed class LinksTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("vk_lidhje_").FullName;

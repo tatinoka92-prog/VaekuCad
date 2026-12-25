@@ -18,7 +18,7 @@ namespace Vk.Studio;
 using Ui = Vk.Ui.Ui;   // klasa e ngjyrave dhe butonave (emri i hapësirës Vk.Ui e mbulon)
 
 /// <summary>
-/// Ballina e Vaeku Studio: majtas burimet (MIDAS, Revit, demo) dhe projektet e fundit; në mes një kartë për çdo lloj fletësh me
+/// Ballina e VAEKU struct: majtas burimet (MIDAS, Revit, demo) dhe projektet e fundit; në mes një kartë për çdo lloj fletësh me
 /// kontrollin KALON / NUK KALON, hapjen e dritares së armimit dhe eksportin; lart eksporti i gjithë projektit; poshtë gjendja.
 /// </summary>
 sealed partial class MainWindow : Window
@@ -112,7 +112,7 @@ sealed partial class MainWindow : Window
         DockPanel.SetDock(_lights, Dock.Right);
         g.Children.Add(_lights);
         var logo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        logo.Children.Add(Ui.T("VAEKU STUDIO", 18, true, Ui.DarkRed));
+        logo.Children.Add(Ui.Logo());
         logo.Children.Add(Ui.T("Armimi i strukturave", 13, false, Ui.Sub, new Thickness(12, 2, 0, 0)));
         g.Children.Add(logo);
         if (Shell.FileButton() is { } file) { file.HorizontalAlignment = HorizontalAlignment.Left; file.Margin = new Thickness(18, 0, 0, 0); g.Children.Add(file); }
@@ -455,7 +455,7 @@ sealed partial class MainWindow : Window
 
     void FromAnother()
     {
-        var d = new Microsoft.Win32.OpenFileDialog { Title = "Si një objekt i mëparshëm: akset, katet dhe rregullat e tij", InitialDirectory = Folder(), Filter = "Projekt i Vaeku Studio (*.vaeku)|*.vaeku" };
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Si një objekt i mëparshëm: akset, katet dhe rregullat e tij", InitialDirectory = Folder(), Filter = "Projekt i VAEKU struct (*.vaeku)|*.vaeku" };
         if (d.ShowDialog(this) == true) FromNothing(d.FileName);
     }
 
@@ -556,8 +556,8 @@ sealed partial class MainWindow : Window
     /// </summary>
     internal async Task<JsonObject> FromClaude(string what, string busy, Func<JsonObject> work, bool load)
     {
-        if (Dialog) return McpProtocol.Text("Te Vaeku Studio është i hapur një dialog që pret përgjigjen e përdoruesit.", true);
-        if (_busy) return McpProtocol.Text("Vaeku Studio është duke punuar. Provo sërish pas pak.", true);
+        if (Dialog) return McpProtocol.Text("Te VAEKU struct është i hapur një dialog që pret përgjigjen e përdoruesit.", true);
+        if (_busy) return McpProtocol.Text("VAEKU struct është duke punuar. Provo sërish pas pak.", true);
         if (ClaudeBridge.Unsaved() is { } u) return McpProtocol.Text($"Nuk u bë: {u}. Përdoruesi duhet t'i ruajë ose t'i hedhë poshtë më parë.", true);
         if (load) { var closed = new TaskCompletionSource(); Shell.CloseThen(closed.SetResult); await closed.Task; }
         JsonObject? res = null; var was = Session.Project;

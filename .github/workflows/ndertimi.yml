@@ -1,5 +1,5 @@
 # Ndërton pluginin në Windows me çdo ndryshim në main dhe e boton si "latest":
-# https://github.com/tatinoka92-prog/VaekuCad/releases/tag/latest → VaekuCad.bundle.zip (me Vaeku Studio brenda) dhe VaekuStudio.zip
+# https://github.com/tatinoka92-prog/VaekuCad/releases/tag/latest → VaekuCad.bundle.zip (me VAEKU struct brenda) dhe VaekuStudio.zip
 # Botimi "prova" mban pamjet PNG të dritareve nga prova automatike (projektet demo).
 name: Ndërtimi (Windows)
 
@@ -38,10 +38,10 @@ jobs:
       - name: Ndërtimi i urës MCP (VkMcp.exe)
         run: dotnet build src/Vk.Mcp/Vk.Mcp.csproj -c Release
 
-      - name: Ndërtimi i Vaeku Studio
+      - name: Ndërtimi i VAEKU struct
         run: dotnet build src/Vk.Studio/Vk.Studio.csproj -c Release
 
-      - name: Prova e Vaeku Studio (demo, dritaret, eksportet)
+      - name: Prova e VAEKU struct (demo, dritaret, eksportet)
         shell: pwsh
         timeout-minutes: 12
         run: |
@@ -64,7 +64,7 @@ jobs:
           # gabimi 5xx i GitHub-it gjatë ngarkimit nuk është gabim i programit: provohet deri në tri herë
           for i in 1 2 3; do
             gh release create prova out/prova/*.png out/prova/*.txt --prerelease --target "$GITHUB_SHA" \
-              --title "Prova automatike e Vaeku Studio" --notes-file out/prova/prova.txt && break
+              --title "Prova automatike e VAEKU struct" --notes-file out/prova/prova.txt && break
             [ $i = 3 ] && exit 1; sleep 20; gh release delete prova --yes --cleanup-tag || true
           done
           # GitHub-i ndonjëherë e lë draft kur etiketa e vjetër sapo është fshirë: atëherë askush nuk e shkarkon dot
@@ -87,14 +87,14 @@ jobs:
           # programi më vete e ka .NET-in brenda: punon edhe në një kompjuter pa AutoCAD
           Remove-Item $s -Recurse -Force
           dotnet publish src/Vk.Studio/Vk.Studio.csproj -c Release -r win-x64 --self-contained true -p:DebugType=none -o $s
-          if ($LASTEXITCODE -ne 0) { throw "publikimi i Vaeku Studio dështoi" }
+          if ($LASTEXITCODE -ne 0) { throw "publikimi i VAEKU struct dështoi" }
           # ura që nis Claude (Lidhjet): një skedar i vetëm, pa kërkuar .NET, brenda të dy paketave
           dotnet publish src/Vk.Mcp/Vk.Mcp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true -p:TrimMode=partial -p:JsonSerializerIsReflectionEnabledByDefault=true -p:DebugType=none -o out/ura
           if ($LASTEXITCODE -ne 0) { throw "publikimi i urës dështoi" }
           $tools = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & out/ura/VkMcp.exe --studio "nuk_ka.exe"
           if ("$tools" -notmatch '"sheet_image"') { throw "ura e publikuar nuk përgjigjet: $tools" }
           foreach ($d in $s, "$b/Contents/Studio") { New-Item -ItemType Directory -Force "$d/Claude" | Out-Null; Copy-Item out/ura/VkMcp.exe "$d/Claude" }
-          if (-not (Test-Path "$s/coreclr.dll") -or -not (Test-Path "$s/PresentationFramework.dll")) { throw "Vaeku Studio pa .NET brenda" }
+          if (-not (Test-Path "$s/coreclr.dll") -or -not (Test-Path "$s/PresentationFramework.dll")) { throw "VAEKU struct pa .NET brenda" }
           foreach ($f in "Contents/VaekuCad.dll", "Contents/Vk.Core.dll", "Contents/Vk.Ui.dll", "Contents/VkMcp.exe", "Contents/Studio/VaekuStudio.exe", "Contents/Studio/ACadSharp.dll") {
             if (-not (Test-Path "$b/$f")) { throw "Mungon te paketa: $f" }
           }
@@ -114,8 +114,8 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           for i in 1 2 3; do
           gh release create latest out/VaekuCad.bundle.zip out/VaekuStudio.zip --prerelease --target "$GITHUB_SHA" \
-            --title "Vaeku Studio – versioni i fundit" \
-            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Vaeku Studio (programi më vete): VaekuStudio.zip, ose studio.ps1 te README. Pluginu i AutoCAD-it: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025." && break
+            --title "VAEKU struct – versioni i fundit" \
+            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. VAEKU struct (programi më vete): VaekuStudio.zip, ose studio.ps1 te README. Pluginu i AutoCAD-it: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025." && break
           [ $i = 3 ] && exit 1; sleep 20; gh release delete latest --yes --cleanup-tag || true
           done
           gh release edit latest --draft=false

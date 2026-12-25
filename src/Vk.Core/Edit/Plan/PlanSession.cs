@@ -250,6 +250,8 @@ public sealed class PlanSession
             var names = ops.Any(o => o.Kind == PlanKinds.Levels || o.Tower is not null) ? PlanLevels.Names(Source, File) : null;
             File.Ops.AddRange(ops.Select((o, i) => { var c = o.Copy(); c.With = i > 0; return c; }));
             if (names is not null) NotesFollow(names);
+            // skajet e akseve ndjekin emrin e ri të aksit
+            Notes.RenameAxes(ops.Where(o => o.Grids is not null).SelectMany(o => o.Grids!).Where(g => !g.New && !string.IsNullOrEmpty(g.To)).GroupBy(g => PlanNotes.AxisKey(g.Name, g.Tower ?? "")).ToDictionary(g => g.Key, g => PlanNotes.AxisKey(g.First().To!, g.First().Tower ?? "")));
         }
         Set(p);
         _merge = merge is null ? null : (merge, Clock());

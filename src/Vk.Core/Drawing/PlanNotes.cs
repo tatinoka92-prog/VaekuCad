@@ -13,7 +13,12 @@ public sealed class NoteEdit
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Angle { get; set; }
     /// <summary>Etiketa nis nga qendra e elementit (soletës, traut …), jo nga vendi i zgjedhur nga programi; ndjek elementin kur ndryshon.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Mid { get; set; }
-    [JsonIgnore] public bool Empty => Math.Abs(Dx) < 0.05 && Math.Abs(Dy) < 0.05 && Math.Abs(Scale - 1) < 0.005 && !Off && !Mid && Math.Abs(Angle) < 0.05;
+    /// <summary>
+    /// Dx, Dy maten nga qendra e elementit (kolona, muri, trau …), jo nga vendi i programit: etiketa e lëvizur me dorë shkon bashkë me
+    /// elementin dhe nuk kërcen kur programi do ta vinte gjetkë.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Tie { get; set; }
+    [JsonIgnore] public bool Empty => !Tie && Math.Abs(Dx) < 0.05 && Math.Abs(Dy) < 0.05 && Math.Abs(Scale - 1) < 0.005 && !Off && !Mid && Math.Abs(Angle) < 0.05;
     public NoteEdit Copy() => (NoteEdit)MemberwiseClone();
 }
 
@@ -22,6 +27,8 @@ public sealed class NoteInfo
 {
     /// <summary>Elementi ku shkon vija e etiketës së larguar; null = pa vijë.</summary>
     public P2? Anchor { get; set; }
+    /// <summary>Kontura e elementit (mm letre): vija treguese mbaron te faqja e tij.</summary>
+    public IReadOnlyList<IReadOnlyList<P2>>? Shape { get; set; }
     /// <summary>Qendra e elementit: vendi i komandës "Në qendër".</summary>
     public P2? Home { get; set; }
     /// <summary>Drejtimi i elementit, për "sipas elementit".</summary>
@@ -35,6 +42,11 @@ public sealed class NoteInfo
     public Func<double, double>? Limit { get; set; }
     /// <summary>Kuota e dritës matet sërish në vendin e ri (paneli i pjerrët e ka tjetër).</summary>
     public Func<double, Dim?>? Measure { get; set; }
+    /// <summary>Shkrimi i përdoruesit (<see cref="PlanText"/>): shkalla e planit dhe rivizatimi i tij i zhvendosur (mm letre) ose në kënd tjetër.</summary>
+    public int Sc { get; set; }
+    public Func<P2, double?, List<Prim>>? Redraw { get; set; }
+    /// <summary>Maja e shigjetës së shënimit (mm letre).</summary>
+    public P2? Tip { get; set; }
 }
 
 /// <summary>Rreshtimi i etiketave të zgjedhura me të parën.</summary>
@@ -45,10 +57,10 @@ public enum NoteAlign { Left, CenterX, Right, Top, CenterY, Bottom }
 /// (sipas llojit, <see cref="Classes"/>) ose vetëm për njërën (<see cref="Items"/>, çelësi "lloji|id" si te <see cref="Prim.Note"/>).
 /// Ruhen te zgjedhjet e fletëve (vk_fletet.json) dhe zbatohen njësoj në ekran, në fletën K-SP, DWG, DXF dhe PDF.
 /// </summary>
-public sealed class PlanNotes
+public sealed partial class PlanNotes
 {
     public const string Column = "kolona", Wall = "mur", Core = "kafaz", Beam = "tra", Slab = "soletë", AxisFace = "aks-faqe", WallDim = "kuota-mur", Span = "drita",
-                        Joist = "traveta", Outer = "kuota-jashtë", Axis = "akse", Pile = "pilota", Head = "koka", Stair = "shkallë", Ramp = "rampa", Radial = "harqe", Title = "titulli", Tower = "kulla";
+                        Joist = "traveta", Outer = "kuota-jashtë", Axis = "akse", Pile = "pilota", Head = "koka", Stair = "shkallë", Ramp = "rampa", Radial = "harqe", Title = "titulli", Tower = "kulla", Own = "shkrim";
 
     /// <summary>Llojet me emrin për përdoruesin; Dim = kuota (jo etiketa).</summary>
     public static readonly (string Key, string Name, bool Dim)[] Classes =
@@ -56,7 +68,7 @@ public sealed class PlanNotes
         (Column, "Etiketat e kolonave", false), (Wall, "Etiketat e mureve", false), (Core, "Etiketa e kafazit", false), (Beam, "Etiketat e trarëve", false),
         (Slab, "Rombet e soletave", false), (Stair, "Shënimet e shkallëve", false), (Ramp, "Shënimet e rampës", false), (Pile, "Etiketat e pilotave", false), (Head, "Etiketat e kapitelave", false),
         (AxisFace, "Kuotat aks–faqe te kolonat", true), (WallDim, "Kuotat e mureve dhe kafazit", true), (Span, "Dritat e paneleve", true), (Joist, "Kuotat e travetave", true),
-        (Outer, "Kuotat e jashtme", true), (Radial, "Këndet dhe rrezet", true), (Axis, "Kutitë e akseve", false), (Tower, "Gjurma dhe emri i kullave", false), (Title, "Titulli i planit", false),
+        (Outer, "Kuotat e jashtme", true), (Radial, "Këndet dhe rrezet", true), (Axis, "Kutitë e akseve", false), (Tower, "Gjurma dhe emri i kullave", false), (Title, "Titulli i planit", false), (Own, "Shkrimet dhe shënimet e mia", false),
     };
     public static string Name(string cls) => Classes.FirstOrDefault(c => c.Key == cls).Name ?? cls;
     public static bool IsDim(string cls) => Classes.FirstOrDefault(c => c.Key == cls).Dim;
@@ -76,9 +88,9 @@ public sealed class PlanNotes
     [JsonIgnore] public List<Rules.Dig> Digs { get; private set; } = new();
 
     public static readonly PlanNotes None = new();
-    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Plain;
+    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Texts.Count == 0 && Plain;
     /// <summary>Asnjë etiketë ose kuotë e ndryshuar (vijat nuk numërohen).</summary>
-    [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
+    [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Axes.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
 
     public double ScaleOf(string cls) => Scale.TryGetValue(cls, out var v) && v is >= 0.4 and <= 2.5 ? v : 1;
     public void SetScale(string cls, double v) { if (Math.Abs(v - 1) < 0.005) Scale.Remove(cls); else Scale[cls] = Math.Clamp(v, 0.4, 2.5); }
@@ -87,6 +99,7 @@ public sealed class PlanNotes
     public void Move(string note, double dx, double dy) => Edit(note, e => { e.Dx = Math.Round(e.Dx + dx, 2); e.Dy = Math.Round(e.Dy + dy, 2); });
     public void Edit(string note, Action<NoteEdit> f)
     {
+        if (ClassOf(note) == Own) { if (TextOf(note) is { } mine) EditText(mine, f); return; }
         if (!Items.TryGetValue(note, out var e)) Items[note] = e = new NoteEdit();
         f(e);
         e.Scale = Math.Clamp(e.Scale, 0.4, 2.5);
@@ -96,8 +109,8 @@ public sealed class PlanNotes
     /// <summary>Kthen shënimet te vendet e programit (ose vetëm një lloj); vijat mbeten.</summary>
     public void Reset(string? cls = null)
     {
-        if (cls is null) { Scale.Clear(); Off.Clear(); Items.Clear(); return; }
-        Scale.Remove(cls); Off.Remove(cls);
+        if (cls is null) { Scale.Clear(); Off.Clear(); Items.Clear(); Axes.Clear(); return; }
+        if (cls == Axis) Axes.Clear(); Scale.Remove(cls); Off.Remove(cls);
         foreach (var k in Items.Keys.Where(k => ClassOf(k) == cls).ToList()) Items.Remove(k);
     }
 
@@ -114,7 +127,7 @@ public sealed class PlanNotes
         }
     }
 
-    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList() };
+    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList() };
 
     /// <summary>Id e lirë për një vijë të re: "v1", "v2" …</summary>
     public string NextDig() { int i = 1; while (Digs.Any(d => d.Id == $"g{i}")) i++; return $"g{i}"; }
@@ -122,7 +135,7 @@ public sealed class PlanNotes
 
     /// <summary>
     /// Zbaton ndryshimet e veçanta te plani i vizatuar. Rreshti i kuotave lëviz vetëm pingul me veten, brenda elementit që mat; etiketa e
-    /// larguar mbi 6 mm merr vijë drejt elementit (<see cref="NoteInfo.Anchor"/>).
+    /// lëvizur mbetet e lidhur me elementin: kur largohet nga faqja e tij merr vijë treguese (<see cref="Leader"/>).
     /// </summary>
     internal void Apply(Drawing d)
     {
@@ -137,7 +150,7 @@ public sealed class PlanNotes
         {
             var e = Items[n];
             if (e.Off) { gone.UnionWith(ix); continue; }
-            if (Math.Abs(e.Scale - 1) > 0.005) ScaleAbout(d.Items, ix, e.Scale);
+            if (Math.Abs(e.Scale - 1) > 0.005) ScaleAbout(d.Items, ix.Where(i => !d.Items[i].Lead).ToList(), e.Scale);
             var info = d.Notes[n]; var v = new P2(e.Dx, e.Dy);
             if (info.N is { } nrm)
             {
@@ -148,22 +161,42 @@ public sealed class PlanNotes
                 for (int k = 0; k < ix.Count; k++) d.Items[ix[k]] = moved[k];
                 continue;
             }
-            if (e.Mid && info.Home is { } home) v += home - info.C;
+            if (e.Tie && info.Anchor is { } tie) v += tie - info.C; else if (e.Mid && info.Home is { } home) v += home - info.C;
             if (Math.Abs(e.Angle) > 0.05)
             {
                 var turned = Turn(ix.Select(i => d.Items[i]).ToList(), info.C, e.Angle);
                 for (int k = 0; k < ix.Count; k++) d.Items[ix[k]] = turned[k];
             }
-            if (v.Len < 0.05) continue;
-            foreach (var i in ix) d.Items[i] = d.Items[i].Move(v);
-            if (v.Len > 6 && !e.Mid && info.Anchor is { } a)
-            {
-                var b = Box.Empty; foreach (var i in ix) d.Items[i].Extend(ref b);
-                var q = new P2(Math.Clamp(a.X, b.MinX, b.MaxX), Math.Clamp(a.Y, b.MinY, b.MaxY));
-                if ((q - a).Len > 1) { d.Items.Add(new Line(q, a, Layers.Thin) { Note = n }); d.Items.Add(new Circle(a, 0.4, Layers.Thin, true) { Note = n }); }
-            }
+            bool same = v.Len < 0.05 && Math.Abs(e.Angle) <= 0.05 && Math.Abs(e.Scale - 1) <= 0.005; if (same) continue;
+            foreach (var i in ix) if (d.Items[i].Lead) gone.Add(i); else d.Items[i] = d.Items[i].Move(v);
+            d.Items.AddRange(Leader(ix.Where(i => !gone.Contains(i)).Select(i => d.Items[i]).ToList(), info));
         }
         if (gone.Count > 0) { int i = 0; d.Items.RemoveAll(_ => gone.Contains(i++)); }
+    }
+
+    /// <summary>
+    /// Vija treguese nga buza e etiketës te faqja më e afërt e elementit të saj; asgjë kur etiketa është mbi të ose ngjitur me të
+    /// (deri 2.2 mm). E njëjtë gjatë zvarritjes, në fletë dhe në DWG.
+    /// </summary>
+    internal static List<Prim> Leader(IReadOnlyList<Prim> own, NoteInfo info)
+    {
+        var res = new List<Prim>(); var shape = info.Shape ?? (info.Anchor is { } a ? new[] { new[] { a } } : null); var l = own.Where(p => !p.Lead && !p.Fix).ToList(); if (shape is null || l.Count == 0) return res;
+        var frame = FrameOf(l); if (frame.Count < 3) return res; var c = Centre(l);
+        if (shape.Any(s => s.Count > 2 && (Geo.Inside(s, c) || frame.Any(q => Geo.Inside(s, q)) || s.Any(q => Geo.Inside(frame, q))))) return res;
+        P2 On(IReadOnlyList<P2> s, P2 q) => s.Count == 1 ? s[0] : Enumerable.Range(0, s.Count).Select(i => PlanSheet.Foot(s[i], s[(i + 1) % s.Count], q)).MinBy(x => (x - q).Len);
+        // ngjitur me elementin: largësia më e vogël mes kornizës dhe konturës
+        double gap = shape.Min(s => Math.Min(frame.Min(q => (On(s, q) - q).Len), s.Min(q => (On(frame, q) - q).Len))); if (gap <= 2.2) return res;
+        var near = shape.Select(s => On(s, c)).MinBy(q => (q - c).Len); var u = (near - c).Unit; double edge = PlanSheet.RayAll(frame, c, u).Select(q => (q - c).Dot(u)).DefaultIfEmpty(0).Max(); if ((near - c).Len - edge < 1) return res;
+        string? note = l[0].Note; res.Add(new Line(c + u * edge, near, Layers.Thin) { Note = note, Lead = true }); res.Add(new Circle(near, 0.35, Layers.Text) { Fill = true, Note = note, Lead = true }); return res;
+    }
+
+    /// <summary>Korniza e etiketës: ajo e vizatuar (elipsi, rombi) ose kutia e shkrimit, e kthyer si ai.</summary>
+    static List<P2> FrameOf(IReadOnlyList<Prim> l)
+    {
+        if (l.OfType<PLine>().FirstOrDefault(p => p.Closed) is { } f) return f.Pts.ToList();
+        if (l.OfType<Text>().ToList() is not { Count: > 0 } ts) return new(); double a = ts[0].Rot; var b = Box.Empty;
+        foreach (var t in ts) (t with { At = t.At.Rot(-a), Rot = t.Rot - a }).Extend(ref b);
+        b = b.Inflate(0.4); return new[] { b.Min, new P2(b.MaxX, b.MinY), b.Max, new P2(b.MinX, b.MaxY) }.Select(q => q.Rot(a)).ToList();
     }
 
     /// <summary>
@@ -215,7 +248,7 @@ public sealed class PlanNotes
     /// <summary>Qendra e etiketës: pa shigjetat dhe pa vijat; rombi me kuotë poshtë rrotullohet rreth rombit.</summary>
     internal static P2 Centre(IEnumerable<Prim> items)
     {
-        var l = items.Where(p => !p.Fix).ToList();
+        var l = items.Where(p => !p.Fix && !p.Lead).ToList();
         if (l.OfType<PLine>().FirstOrDefault(p => p.Closed) is { } frame) return Geo.BoundsOf(frame.Pts).Center;
         var b = Box.Empty; foreach (var p in l.Where(p => p is not Line).DefaultIfEmpty(l[0])) p.Extend(ref b);
         return b.Center;
@@ -262,7 +295,7 @@ public sealed class PlanNotes
     public int ToMiddle(IEnumerable<string> notes, IReadOnlyDictionary<string, NoteInfo> info, bool on = true)
     {
         int n = 0;
-        foreach (var k in notes.Where(k => info.TryGetValue(k, out var i) && i.Home is not null && i.N is null).ToList()) { Edit(k, e => { e.Mid = on; e.Dx = e.Dy = 0; }); n++; }
+        foreach (var k in notes.Where(k => info.TryGetValue(k, out var i) && i.Home is not null && i.N is null).ToList()) { Edit(k, e => { e.Mid = on; e.Tie = false; e.Dx = e.Dy = 0; }); n++; }
         return n;
     }
 
@@ -275,7 +308,18 @@ public sealed class PlanNotes
         int m = 0, s = 0;
         foreach (var k in notes.ToList())
         {
-            if (!info.TryGetValue(k, out var i) || i.N is not { } n) { Move(k, v.X, v.Y); m++; continue; }
+            if (TextOf(k) is { } mine) { var g = v * (info.TryGetValue(k, out var ti) && ti.Sc > 0 ? ti.Sc : 100); mine.At = new P2(Math.Round(mine.At.X + g.X, 1), Math.Round(mine.At.Y + g.Y, 1)); m++; continue; }
+            if (!info.TryGetValue(k, out var i) || i.N is not { } n)
+            {
+                if (i?.Anchor is { } a)
+                    Edit(k, x =>
+                    {
+                        // vendi i sotëm, i matur nga elementi
+                        var at = new P2(x.Dx, x.Dy) + (x.Tie ? default : (x.Mid && i.Home is { } h ? h : i.C) - a) + v; (x.Tie, x.Mid, x.Dx, x.Dy) = (true, false, Math.Round(at.X, 2), Math.Round(at.Y, 2));
+                    });
+                else Move(k, v.X, v.Y);
+                m++; continue;
+            }
             double now = Items.TryGetValue(k, out var e) && new P2(e.Dx, e.Dy).Len >= 0.05 ? new P2(e.Dx, e.Dy).Dot(n) : i.W, want = now + v.Dot(n), to = i.Limit is { } lim ? lim(want) : want;
             if (Math.Abs(to - want) > 0.05) s++;
             if (Math.Abs(to - now) < 0.05) continue;

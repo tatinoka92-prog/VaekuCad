@@ -15,7 +15,7 @@ public sealed class VkSettings
     public string? MidasUrl { get; set; }
     /// <summary>Emri i serverit MCP të Revit-it te konfigurimi i Claude-it, kur ka më shumë se një (dritarja "Lidhjet").</summary>
     public string? RevitServer { get; set; }
-    /// <summary>Vaeku Studio: sa shpesh ruhen automatikisht ndryshimet që janë ende në dritare, në minuta; 0 = kurrë.</summary>
+    /// <summary>VAEKU struct: sa shpesh ruhen automatikisht ndryshimet që janë ende në dritare, në minuta; 0 = kurrë.</summary>
     public double AutosaveMinutes { get; set; } = 2;
     /// <summary>Trashësitë e vërteta të vijave edhe në ekran; false = vija të holla gjatë punës.</summary>
     public bool LineWeights { get; set; }

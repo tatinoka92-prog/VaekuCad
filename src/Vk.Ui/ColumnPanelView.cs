@@ -34,6 +34,16 @@ static class Ui
         Status.Fail => Red, Status.NoRebar => Grey, Status.Ok => manual ? Orange : Green, _ => Line,
     };
 
+    /// <summary>Logoja e VAEKU-t dhe emri i programit te koka e çdo dritareje: "VAEKU struct" (te pluginu vetëm "VAEKU").</summary>
+    public static StackPanel Logo(Thickness margin = default)
+    {
+        var t = new TextBlock { FontSize = 18, Foreground = B(DarkRed), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        t.Inlines.Add(new System.Windows.Documents.Run("VAEKU") { FontWeight = FontWeights.Bold });
+        if (Host.Standalone) t.Inlines.Add(new System.Windows.Documents.Run(" struct"));
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = margin, VerticalAlignment = VerticalAlignment.Center };
+        p.Children.Add(SvgIcons.Of("logo", 31, 34)); p.Children.Add(t); return p;
+    }
+
     public static TextBlock T(string s, double size = 12, bool bold = false, Color? c = null, Thickness? m = null) => new()
     {
         Text = s, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = B(c ?? Ink),

@@ -32,7 +32,7 @@ public sealed partial class PlanWindow
     readonly Border _under = new() { Background = Brushes.White, BorderBrush = Ui.B(Color.FromRgb(230, 230, 230)), BorderThickness = new Thickness(0, 1, 0, 0), Visibility = Visibility.Collapsed };
 
     bool ModelNow => _sm is not null && ReferenceEquals(_smFor.S, _s) && _smFor.V == _s.Version && ReferenceEquals(_smFor.R, _s.Rules);
-    static bool Draws(PlanTool t) => !PlanEditor.Edits(t);
+    static bool Draws(PlanTool t) => !PlanEditor.Edits(t) && t != PlanTool.Text;
 
     // ================================================================= hyrja, dalja
 
@@ -40,7 +40,7 @@ public sealed partial class PlanWindow
     void Stage(int n)
     {
         if (n > 0 && Draws(_ed.Tool)) _ed.SetTool(PlanTool.Select);     // para hapit: një mjet vizatimi do ta mbyllte përsëri (ToolsRow)
-        bool was = _stage > 0, other = _stage != n; if (_stage == 6 && n != 6) ResultsOff(); if (other) Say(""); _stage = n; _galSeen = "";
+        bool was = _stage > 0, other = _stage != n; if (_stage == 6 && n != 6) ResultsOff(); if (other) Say(""); _stage = n; _cv.AxesOn = n == 0; _galSeen = "";
         if (n == 0) { if (!was) return; _glow.Clear(); _ed.LinksOn = false; _cv.Net = null; _cv.Veil = 0.5; _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); LeftMode(false); LayersRow(); UnderRow(); return; }
         if (_check) CheckMode(false); if (_cv.NotesMode) NotesMode(false); if (other) _ed.Select(Array.Empty<string>()); if (!was) _look = "Analitik";
         ShowLook(); LayersRow(); if (n == 6) { _glow.Clear(); ResultsOn(); _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); } Segment(was && _seg != "Fleta" ? _seg : "3D"); RefreshRight(); UnderRow(); Prompt(); Struct(); if (n == 5) LookMidas();

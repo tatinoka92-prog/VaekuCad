@@ -19,7 +19,7 @@ public sealed record SheetKind(string Name, string[] Prefixes, string Icon, Func
 }
 
 /// <summary>
-/// Të gjitha llojet e fletëve, në rendin e rreshtave në model space. Vaeku Studio i ndërton këtu dhe i dërgon te AutoCAD-i
+/// Të gjitha llojet e fletëve, në rendin e rreshtave në model space. VAEKU struct i ndërton këtu dhe i dërgon te AutoCAD-i
 /// (si paketë) ose i shkruan në DWG / DXF / PDF; pluginu ndërton të njëjtat fletë me komandat e veta.
 /// </summary>
 public static class SheetKinds

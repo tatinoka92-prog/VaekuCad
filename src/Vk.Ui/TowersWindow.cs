@@ -36,7 +36,7 @@ sealed class TowersWindow : Window
     TowersWindow(PlanEditor ed)
     {
         _ed = ed; _from = ed.S.File.Ops.Count; _view = new SiteView(Pick, Drop);
-        Title = "Vaeku Studio – Kullat"; Width = 1130; Height = 740; MinWidth = 900; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "VAEKU struct – Kullat"; Width = 1130; Height = 740; MinWidth = 900; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Ui.B(Ui.Paper); FontFamily = new FontFamily("Segoe UI"); ShowInTaskbar = false; Ui.Theme(this);
 
         var root = new DockPanel { Margin = new Thickness(16, 12, 16, 14) };

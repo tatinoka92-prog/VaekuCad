@@ -87,7 +87,7 @@ sealed partial class MainWindow
         var d = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Hap projektin", InitialDirectory = Folder(),
-            Filter = "Projekt i Vaeku Studio (*.vaeku)|*.vaeku|Ruajtja e mëparshme (*.vaeku.bak)|*.vaeku.bak|Eksporti nga Revit (*.json)|*.json",
+            Filter = "Projekt i VAEKU struct (*.vaeku)|*.vaeku|Ruajtja e mëparshme (*.vaeku.bak)|*.vaeku.bak|Eksporti nga Revit (*.json)|*.json",
         };
         if (d.ShowDialog(owner) == true) OpenPath(d.FileName);
     }
@@ -186,10 +186,10 @@ sealed partial class MainWindow
         string name = ProjectDoc.File is { } f ? Path.GetFileName(f) : Clean(_title.Text) + ProjectArchive.Ext;
         while (true)
         {
-            var d = new Microsoft.Win32.SaveFileDialog { Title = "Ruaj projektin", Filter = "Projekt i Vaeku Studio (*.vaeku)|*.vaeku", AddExtension = true, DefaultExt = ProjectArchive.Ext, FileName = name, InitialDirectory = Folder() };
+            var d = new Microsoft.Win32.SaveFileDialog { Title = "Ruaj projektin", Filter = "Projekt i VAEKU struct (*.vaeku)|*.vaeku", AddExtension = true, DefaultExt = ProjectArchive.Ext, FileName = name, InitialDirectory = Folder() };
             if (d.ShowDialog(owner) != true) return null;
             if (WorkFolder.OpenElsewhere(ProjectDoc.Root, d.FileName) is null) return d.FileName;
-            MessageBox.Show(owner, $"{Path.GetFileName(d.FileName)} është i hapur te një dritare tjetër e Vaeku Studio. Zgjidh një emër tjetër.", "VAEKU", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(owner, $"{Path.GetFileName(d.FileName)} është i hapur te një dritare tjetër e VAEKU struct. Zgjidh një emër tjetër.", "VAEKU", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -239,7 +239,7 @@ sealed partial class MainWindow
 
     // ================================================================= titulli, ruajtja automatike
 
-    /// <summary>"Godina.vaeku* – Vaeku Studio"; ylli = ka ndryshime që nuk janë te skedari.</summary>
+    /// <summary>"Godina.vaeku* – VAEKU struct"; ylli = ka ndryshime që nuk janë te skedari.</summary>
     async void ShowTitle()
     {
         // para se dritarja të hapet (te konstruktori) nuk ka ende ku të kthehet "await": titullin e vendos kohëmatësi

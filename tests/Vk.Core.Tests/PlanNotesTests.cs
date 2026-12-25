@@ -112,9 +112,9 @@ public class PlanNotesTests
             var q = Pick(n); var (c2, rot2) = q.Pose(key);
             Assert.Equal(30, rot2, 3); Assert.InRange((c - c2).Len, 0, 0.01);
             // pamja gjatë zvarritjes = ajo që vizatohet pastaj
-            Assert.Equal(Print(q.Items(key)), Print(pk.Turned(key, 30)));
+            Assert.Equal(Print(q.Items(key)), Print(pk.Turned(key, 30).Where(x => !x.Lead)));
             // edhe nga një etiketë tashmë e rrotulluar; kthimi te këndi i vet nuk lë gjurmë
-            Assert.Equal(Print(pk.Items(key)), Print(q.Turned(key, rot)));
+            Assert.Equal(Print(pk.Items(key)), Print(q.Turned(key, rot).Where(x => !x.Lead)));
             n.Edit(key, e => e.Angle = q.AngleFor(key, rot)); Assert.True(n.Empty);
         }
         Assert.False(pk.CanTurn(pk.Keys.First(k => PlanNotes.ClassOf(k) == PlanNotes.Span)));
@@ -280,5 +280,48 @@ public class PlanNotesTests
         var dxf = File.ReadAllText(f);
         Assert.Contains("H1.35", dxf);
         dir.Delete(true);
+    }
+
+    /// <summary>Etiketa e kolonës, murit dhe traut nuk shkëputet: vija treguese mbaron te faqja e elementit edhe gjatë zvarritjes.</summary>
+    [Theory]
+    [InlineData(PlanNotes.Column)]
+    [InlineData(PlanNotes.Wall)]
+    [InlineData(PlanNotes.Beam)]
+    [InlineData(PlanNotes.Core)]
+    public void Vija_treguese_mbetet_te_elementi(string cls)
+    {
+        int fl = Enumerable.Range(0, F.Count).First(i => Of(View(null, i), cls).Count > 0); var a = View(null, fl); int n = 0;
+        foreach (var key in Of(a, cls).Select(x => x.Note!).Distinct().Take(6))
+        {
+            var pick = new PlanNotePick(a.Items, a.Notes); var info = a.Notes[key]; Assert.NotNull(info.Shape); double Off(P2 q) => info.Shape!.Min(s => Enumerable.Range(0, s.Count).Min(i => (PlanSheet.Foot(s[i], s[(i + 1) % s.Count], q) - q).Len));
+            foreach (var v in new[] { new P2(18, 9), new P2(-25, 14), new P2(4, -30) })
+            {
+                var ghost = pick.Moved(key, v); var notes = new PlanNotes(); notes.MoveAll(new[] { key }, a.Notes, v); var g = View(notes, fl).Items.Where(x => x.Note == key).ToList();
+                foreach (var l in new[] { ghost, g })
+                {
+                    var led = l.Where(x => x.Lead).ToList(); if (led.Count == 0) continue; n++; Assert.Equal(2, led.Count);
+                    Assert.InRange(Off(led.OfType<Line>().Single().B), 0, 0.01); Assert.InRange(Off(led.OfType<Circle>().Single().C), 0, 0.01);
+                }
+                Assert.Equal(ghost.Count(x => x.Lead), g.Count(x => x.Lead)); var (c0, c1) = (PlanNotes.Centre(ghost), PlanNotes.Centre(g)); Assert.InRange((c0 - c1).Len, 0, 0.02);
+                // mbrapsht te vendi i vet: pa vijë të re
+                notes.MoveAll(new[] { key }, a.Notes, v * -1); Assert.InRange((PlanNotes.Centre(View(notes, fl).Items.Where(x => x.Note == key)) - PlanNotes.Centre(a.Items.Where(x => x.Note == key))).Len, 0, 0.03);
+            }
+        }
+        Assert.True(n >= 4, $"{cls}: vetëm {n} vija");
+    }
+
+    /// <summary>Kolona lëviz: etiketa e vendosur me dorë shkon bashkë me të, sa herë dhe kudo.</summary>
+    [Fact]
+    public void Etiketa_e_vendosur_me_dorë_ndjek_kolonën()
+    {
+        var a = View(null); var col = F[1].Cuts.First(c => c.Column && Of(a, PlanNotes.Column).Any(x => x.Note == $"{PlanNotes.Column}|{c.Id}")); string key = $"{PlanNotes.Column}|{col.Id}"; var notes = new PlanNotes(); notes.MoveAll(new[] { key }, a.Notes, new P2(9, 11));
+        P2 Rel(VkProject p, Vk.Core.Drawing.Drawing d) { var e = p.Elements.Single(x => x.Id == col.Id); return PlanNotes.Centre(d.Items.Where(x => x.Note == key)) - e.P1.XY * 0.01; }
+        var was = Rel(P, View(notes));
+        foreach (var (dx, dy) in new[] { (700.0, 0.0), (-450, 900), (1500, -1200) })
+        {
+            var p = PlanEdit.GeoClone(P); var res = PlanEdit.Apply(p, new PlanOp { Kind = PlanKinds.Move, Ids = { col.Id }, Dx = dx, Dy = dy }); Assert.True(res.Ok, res.Error);
+            var fl = PlanSheet.Floors(p, R).First(f => f.Levels.Any(l => l.Id == F[1].Levels[0].Id)); var d = PlanSheet.View(p, fl, 100, R, null, out _, notes: notes); Assert.InRange((Rel(p, d) - was).Len, 0, 0.05);
+        }
+        var back = notes.Clone(); Assert.True(back.Items[key].Tie); back.ToMiddle(new[] { key }, a.Notes, false); Assert.True(back.Empty);
     }
 }

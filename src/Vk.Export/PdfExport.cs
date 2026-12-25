@@ -41,7 +41,7 @@ public static class PdfExport
                           "/CharProcs << /majtas 8 0 R /djathtas 9 0 R >> >>");
         w.Stream(8, Encoding.Latin1.GetBytes("720 0 0 0 720 720 d1 60 350 m 660 660 l 660 40 l h f"), "");
         w.Stream(9, Encoding.Latin1.GetBytes("720 0 0 0 720 720 d1 660 350 m 60 660 l 60 40 l h f"), "");
-        w.Obj(info, $"<< /Title {PdfWriter.Str(title)} /Producer (Vaeku Studio) /CreationDate (D:{DateTime.Now:yyyyMMddHHmmss}) >>");
+        w.Obj(info, $"<< /Title {PdfWriter.Str(title)} /Producer (VAEKU struct) /CreationDate (D:{DateTime.Now:yyyyMMddHHmmss}) >>");
         for (int i = 0; i < list.Count; i++)
         {
             var s = list[i];

@@ -4,7 +4,7 @@ using Vk.Core.Sources;
 namespace Vk.Ui;
 
 /// <summary>
-/// Çelësi dhe adresa e API-së së MIDAS-it, njësoj për Vaeku Studio dhe për pluginun. Radha: çelësi i ngjitur te dritarja "Lidhjet"
+/// Çelësi dhe adresa e API-së së MIDAS-it, njësoj për VAEKU struct dhe për pluginun. Radha: çelësi i ngjitur te dritarja "Lidhjet"
 /// (i shifruar, vetëm për këtë përdorues të Windows-it), variabli MAPI_KEY, pastaj midas_api_tools\.env. Vlera nuk shfaqet asnjëherë.
 /// </summary>
 public static class MidasLink
@@ -35,7 +35,7 @@ public static class MidasLink
     {
         var tried = new List<string>();
         var key = Find(out _, tried) ?? throw new InvalidOperationException(
-            "Nuk ka çelës të MIDAS-it. Te Vaeku Studio: Lidhjet → MIDAS, ngjit MAPI-Key (te MIDAS-i: Apps → API Settings)" +
+            "Nuk ka çelës të MIDAS-it. Te VAEKU struct: Lidhjet → MIDAS, ngjit MAPI-Key (te MIDAS-i: Apps → API Settings)" +
             (tried.Count > 0 ? $". Pa çelës janë edhe: {string.Join("; ", tried)}." : "."));
         return MidasSource.PullAsync(raw, baseUrl: VkSettings.Load().MidasUrl, key: key);
     }

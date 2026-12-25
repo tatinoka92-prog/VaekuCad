@@ -13,7 +13,7 @@ using Vk.Core.Rules;
 namespace Vk.Ui;
 
 /// <summary>
-/// Mjetet e Claude-it që punojnë mbi projektin e hapur dhe nuk kanë të bëjnë me AutoCAD-in: të njëjtat te pluginu dhe te Vaeku Studio.
+/// Mjetet e Claude-it që punojnë mbi projektin e hapur dhe nuk kanë të bëjnë me AutoCAD-in: të njëjtat te pluginu dhe te VAEKU struct.
 /// Thirren nën <see cref="Session.Gate"/>; rifreskimi i dritareve i mbetet thirrësit.
 /// </summary>
 static class ProjectTools

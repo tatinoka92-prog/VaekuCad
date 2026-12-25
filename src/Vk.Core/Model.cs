@@ -89,6 +89,7 @@ public sealed class LevelBook
     readonly VkProject _p; readonly Dictionary<string, List<Level>> _by = new(); readonly bool _one;
     /// <summary>Të gjitha katet nga poshtë lart; te kullat: të përbashkëtat, pastaj kulla pas kulle.</summary>
     public List<Level> All { get; }
+    public VkProject Project => _p;
     public LevelBook(VkProject p)
     {
         _p = p; _one = p.Towers is not { Count: > 0 };

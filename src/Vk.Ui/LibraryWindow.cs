@@ -102,7 +102,7 @@ public sealed class LibraryWindow : Window
         DockPanel.SetDock(_out, Dock.Right);
         g.Children.Add(_out);
         var t = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
-        t.Children.Add(Ui.T(Host.Name == "AutoCAD" ? "VAEKU" : Host.Name.ToUpperInvariant(), 18, true, Ui.DarkRed));
+        t.Children.Add(Ui.Logo());
         t.Children.Add(Ui.T("Biblioteka e stafave dhe hekurave", 14, false, Ui.Sub, new Thickness(12, 2, 0, 0)));
         g.Children.Add(t);
         return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 0, 0, 1) };
@@ -434,7 +434,7 @@ public sealed class LibraryWindow : Window
         finally { _busy = false; _out.IsEnabled = true; }
     }
 
-    // ================================================================= për provën pa njeri (Vaeku Studio --prova)
+    // ================================================================= për provën pa njeri (VAEKU struct --prova)
 
     internal bool Idle => _shown == _ask && _e is not null && !_delay.IsEnabled && _rows.All(r => r.Pic.Source is not null);
     internal string VerdictText => _verdict.Text;

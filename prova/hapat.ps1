@@ -18,7 +18,7 @@ Step 'instalimi' {
     Shkarko { Invoke-WebRequest https://github.com/tatinoka92-prog/VaekuCad/releases/download/latest/VaekuStudio.zip -OutFile $z -UseBasicParsing }
     Expand-Archive $z $env:LOCALAPPDATA -Force
     $exe = "$env:LOCALAPPDATA\VaekuStudio\VaekuStudio.exe"
-    $l = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + "\Vaeku Studio.lnk")
+    $l = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + "\VAEKU struct.lnk")
     $l.TargetPath = $exe
     $l.Save()
     & $exe
@@ -33,7 +33,7 @@ Step 'mbyllja dhe hapja nga ikona në desktop' {
   CloseWin (Win $Kryesorja); [void]$script:p.WaitForExit(10000)
   if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }
   $script:p = $null
-  Invoke-Item ([Environment]::GetFolderPath('Desktop') + '\Vaeku Studio.lnk')
+  Invoke-Item ([Environment]::GetFolderPath('Desktop') + '\VAEKU struct.lnk')
   $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'
   [void](Win $Kryesorja 40); Settle; Dump 'ballina'
 }
@@ -438,6 +438,18 @@ Step 'plani: shkalla – U në kuti, këndi 90° dhe sheshpushimi me hark' {
   KK 'pushHark'; $v = Stat; Settle 120; NoBox; Shot 'plani_shkalla_hark'; if ((Ndryshime) -ne $n + 3 -or $v -notmatch 'me hark') { throw "harku: $(Ndryshime), para $n · $v" }
   Keys '{ESC}'; foreach ($i in 1, 2, 3) { Keys '^z'; Settle 90 }; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u · $v"
 }
+Step 'plani: rampa e drejtë me dy klikime' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Rampë$' 'Button' 5 (Pln)); KK 'rampaDrejt'; Kliko -330 2000; $q = Px -330 100; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 700; Shot 'plani_rampa'
+  Kliko -330 100; $t = Stat; Settle 120; NoBox; Keys '{ESC}'; Keys '{ESC}'; Shot 'plani_rampa_pas'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ rampë \d') { throw "rampa: $(Ndryshime), para $n · $t" }
+  Keys '^z'; Settle 120; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; $t
+}
+Step 'plani: shkrimi i lirë dhe shënimi me shigjetë te kolona' {
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^Shkrim$' 'Button' 5 (Pln)); Kliko 700 230; [void](ById 'shkrimiKutia' (Pln)); Keys 'Prova 123{ENTER}'; Start-Sleep -Milliseconds 400; $t = Stat; Settle 60; NoBox
+  if ($t -notmatch '^\+ shkrim "Prova 123"') { throw "shkrimi: $t" }; Keys '{ESC}'; [void](Click '^Shënim$' 'Button' 5 (Pln)); Kliko 500 0; Kliko 760 330; [void](ById 'shkrimiKutia' (Pln)); Keys 'Kolona 1{ENTER}'; Start-Sleep -Milliseconds 400; $u = Stat; Settle 60; NoBox; Shot 'plani_shkrimi'
+  if ($u -notmatch '^\+ shënim "Kolona 1"') { throw "shënimi: $u" }; if ((Ndryshime) -ne $n) { throw "shkrimet ndryshuan modelin: $(Ndryshime), para $n" }
+  Keys '{ESC}'; Keys '{ESC}'; Keys '^z'; Settle 60; Keys '^z'; Settle 60; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
+}
 Step 'plani: lidhjet analitike – shtresa dhe karta e kolonës' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; Keys '{ESC}'; KK 'lidhjet'; Settle 30; NoBox; $s = PTxt '^\d+ direkt'; Shot 'plani_lidhjet_kati'; if (-not $s) { throw 'përmbledhja e lidhjeve mungon' }
@@ -536,7 +548,7 @@ if ((Pjesa 'projekti') -and $Json) {
   }
   Step 'projekti: programi mbyllet, rihapet, ndryshimet janë aty' {
     CloseWin (Win $Kryesorja); [void](Box '' 1); [void]$script:p.WaitForExit(10000); if (-not $script:p.HasExited) { throw 'programi nuk u mbyll' }; $script:p = $null
-    Invoke-Item ([Environment]::GetFolderPath('Desktop') + '\Vaeku Studio.lnk'); $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'
+    Invoke-Item ([Environment]::GetFolderPath('Desktop') + '\VAEKU struct.lnk'); $script:p = Until { Get-Process VaekuStudio -ErrorAction SilentlyContinue | Select-Object -First 1 } 20 'procesi VaekuStudio'
     [void](Win $Kryesorja 40); Settle; Shot 'ballina_me_te_fundit'; [void](Click '^Revit · ' 'Text' 10)
     $t = Main-Status '^(Gati:|GABIM)' 120; Settle; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; $k = Txt '^Gjithsej '
     if ($k -ne $script:k1) { throw "para mbylljes '$($script:k1)', pas rihapjes '$k'" }; "$k · $(Txt '^Me dorë') · mesi $(Val (AtRow '^Mesi$' 'Edit')) cm"
@@ -574,7 +586,7 @@ if ((Pjesa 'projekti') -and $Json) {
   Step 'skedari: programi mbyllet me forcë, puna rikuperohet' {
     $b = AtRow '^Shufra sipas b' 'Button' '^\+$'; [Inp]::Click($b.X, $b.Y); Settle; $k3 = Txt '^Gjithsej '; if ($k3 -eq $script:k2) { throw 'numri i shufrave nuk ndryshoi' }; $a = Main-Status '^Ruajtur automatikisht' 20; $h = (Get-FileHash $vaeku).Hash
     $script:p.Kill(); [void]$script:p.WaitForExit(10000); $script:p = $null; Start-Sleep 1
-    Nis-Program ([Environment]::GetFolderPath('Desktop') + '\Vaeku Studio.lnk'); $r = Win '^Rikuperimi i punës$' 20; Start-Sleep 1; Shot 'rikuperimi'; Dump 'rikuperimi'
+    Nis-Program ([Environment]::GetFolderPath('Desktop') + '\VAEKU struct.lnk'); $r = Win '^Rikuperimi i punës$' 20; Start-Sleep 1; Shot 'rikuperimi'; Dump 'rikuperimi'
     $q = (ById 'rikupero' $r).Current.BoundingRectangle; [Inp]::Click([int]($q.X + $q.Width / 2), [int]($q.Y + $q.Height / 2)); [void](Win 'Armimi$' 60); Settle 90; NoBox; $k = Txt '^Gjithsej '; Shot 'pas_rikuperimit'
     if ($k -ne $k3) { throw "para mbylljes me forcë '$k3', pas rikuperimit '$k'" }; if ((Get-FileHash $vaeku).Hash -ne $h) { throw 'skedari ndryshoi pa e ruajtur përdoruesi' }
     Keys '^s'; $t = Txt '^(U ruajt|GABIM)'; Settle; NoBox; if ((Get-FileHash $vaeku).Hash -eq $h) { throw "pas Ctrl+S skedari nuk ndryshoi · $t" }; CloseWin (Arm); NoBox; "$a · $k3 = $k · $t · $(Titulli '^Godina\.vaeku – ')"
@@ -591,7 +603,7 @@ if ((Pjesa 'projekti') -and $Json) {
     [void](Demo '^Ndërtesë 7 kate'); "$a · $q · $(Titulli '^pa emër – ')"
   }
   Step 'skedari: hapja nga "Projektet e fundit"' {
-    Front (Win $Kryesorja); Skedari '^Mbyll projektin$'; if (Box '' 1) { throw 'pyeti para mbylljes pa pasur ndryshime' }; [void](Titulli '^Vaeku Studio$'); Shot 'pa_projekt'; [void](Click '^Godina\.vaeku · ' 'Text' 10); if (Box '' 1) { throw 'pyeti pa projekt të hapur' }; $t = Titulli '^Godina\.vaeku' 60; Settle; "$t · $(Main-Status '^(Gati:|GABIM)' 30)"
+    Front (Win $Kryesorja); Skedari '^Mbyll projektin$'; if (Box '' 1) { throw 'pyeti para mbylljes pa pasur ndryshime' }; [void](Titulli '^VAEKU struct$'); Shot 'pa_projekt'; [void](Click '^Godina\.vaeku · ' 'Text' 10); if (Box '' 1) { throw 'pyeti pa projekt të hapur' }; $t = Titulli '^Godina\.vaeku' 60; Settle; "$t · $(Main-Status '^(Gati:|GABIM)' 30)"
   }
 }
 
@@ -664,7 +676,7 @@ Step 'chatgpt: lidhja dhe shkëputja te config.toml' {
   if ($x -notmatch '\[mcp_servers\.vaeku-studio\]' -or -not $x.StartsWith($para.TrimEnd())) { throw "config.toml: $x" }
   Start-Sleep 1; LKlik 'gpt_shkeput'; [void](Until { if ((LTxt 'gpt_rezultati') -match 'u hoq') { 1 } } 20 'shkëputja'); if ([IO.File]::ReadAllText($toml).TrimEnd() -ne $para.TrimEnd()) { throw 'config.toml nuk u kthye siç ishte' }; $t
 }
-Step 'claude: Lidh shton vetëm Vaeku Studio' {
+Step 'claude: Lidh shton vetëm VAEKU struct' {
   LKlik 'claude_lidh'; $t = LRez 'claude_rezultati'; if ($t -notmatch '^✓') { throw $t }; $c = [IO.File]::ReadAllText($cfg) | ConvertFrom-Json
   if ($c.globalShortcut -ne 'Ctrl+Space' -or -not $c.mcpServers.'rvt-mcp') { throw 'cilësimet e tjera nuk mbetën' }; $script:ura = $c.mcpServers.'vaeku-studio'; if (-not (Test-Path $script:ura.command)) { throw "ura mungon: $($script:ura.command)" }
   "$t · $($script:ura.command) $($script:ura.args -join ' ')"

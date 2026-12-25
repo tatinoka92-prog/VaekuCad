@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Vk.Core;
+using Vk.Core.Drawing;
 using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Grid = System.Windows.Controls.Grid;
@@ -75,6 +76,39 @@ public sealed partial class PlanWindow
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) }; double step = n is not null ? Math.Round(a / 2 / 50) * 50 : p is not null ? b : 5000;
         if (g.C is null) { var add = Ui.Flat("+ Aks pas tij"); add.Margin = new Thickness(0, 0, 8, 0); add.ToolTip = n is null ? $"Me të njëjtën hapësirë, {Cm(step)} cm" : $"Në mes, {Cm(step)} cm nga ky"; AutomationProperties.SetAutomationId(add, "aksiShto"); add.Click += (_, _) => Guard("AKSI", () => { if (!_ed.AddBeside(step)) Say(_ed.Message); _cv.Focus(); }); row.Children.Add(add); }
         var del = Ui.Flat("Fshi aksin", outlineRed: true); del.Margin = new Thickness(0); AutomationProperties.SetAutomationId(del, "aksiFshi"); del.Click += (_, _) => Guard("AKSI", () => { _ed.DeleteGrid(); _cv.Focus(); }); row.Children.Add(del); c.Children.Add(row);
+        if (_cv.AxesNow.Get(PlanNotes.AxisKey(g)) is { } mk) AxisEndsCard(new() { mk });
+    }
+
+    // ================================================================= skajet dhe treguesit e aksit
+
+    List<AxisMark> AxesPicked() => _cv.AxisSel.Select(_cv.AxesNow.Get).OfType<AxisMark>().ToList();
+    void EditAxes(IEnumerable<string> keys, Action<AxisEdit> f) { var l = keys.ToList(); _s.EditNotes(n => { foreach (var k in l) n.EditAxis(k, f); }); NotesChanged(); }
+    void PullAxes(IReadOnlyList<(AxisMark M, bool B)> ends, double by)
+    {
+        _s.EditNotes(n => n.PullAxes(ends, by)); NotesChanged(); double cm = by * 10;
+        Say($"{(ends.Count > 1 ? $"{ends.Count} akse" : $"Aksi {ends[0].M.Name}")}: {(cm >= 0 ? "zgjatje +" : "shkurtim −")}{Num.F(Math.Abs(cm), "0")} cm {ends[0].M.EndName(ends[0].B).ToLowerInvariant()}. Vlen për çdo kat dhe për fletën.");
+    }
+
+    void AxisEndsPanel(List<AxisMark> l)
+    {
+        _rightHead.Children.Add(Line(Ui.T(l.Count == 1 ? $"Aksi {l[0].Name}" : $"{l.Count} akse", 16, true), Ui.T(l.Count == 1 ? l[0].C is null ? "skajet dhe treguesit" : "me hark" : string.Join(", ", l.Take(8).Select(m => m.Name)) + (l.Count > 8 ? " …" : ""), 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
+        AxisEndsCard(l);
+        var h = Card("Si punohet"); h.Children.Add(Wrap("Rrethi i bardhë te skaji zvarritet vetëm përgjatë aksit dhe ngjitet te akset fqinje. Katrori pranë emrit ndez ose fik treguesin. Hapësirat, emrat dhe aksi i ri janë te hapi 1.", Ui.Sub, 11));
+    }
+
+    /// <summary>Treguesit (dy, një, asnjë) dhe zgjatja e çdo skaji; me disa akse vlen për të gjithë.</summary>
+    void AxisEndsCard(List<AxisMark> l)
+    {
+        var c = Card("Skajet e aksit", "për çdo kat dhe fletë"); var m = l[0]; var keys = l.Select(x => x.Key).ToList(); string N(bool b) => l.All(x => x.EndName(b) == m.EndName(b)) ? m.EndName(b) : b ? "Lart / djathtas" : "Poshtë / majtas";
+        bool Is(bool a, bool b) => l.All(x => x.HeadA == a && x.HeadB == b); void Heads(bool a, bool b) => EditAxes(keys, e => { e.HeadA = a; e.HeadB = b; });
+        c.Children.Add(Ui.Row("Treguesit", Chips(("Dy", "treguesDy", Is(true, true), () => Heads(true, true)), (N(true), "treguesB", Is(false, true), () => Heads(false, true)), (N(false), "treguesA", Is(true, false), () => Heads(true, false)), ("Asnjë", "treguesAsnje", Is(false, false), () => Heads(false, false))), null, LabelW));
+        foreach (bool b in new[] { true, false }) c.Children.Add(Ui.Row(N(b), Line(Num0(b ? "aksiZgjatB" : "aksiZgjatA", m.Ext(b), v => EditAxes(keys, e => e.Set(b, v)), -200000, 200000), Unit("cm  (+ zgjat, − shkurton)")), null, LabelW));
+        var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) }; Button B(string t, string id, string tip, Action go) { var x = Ui.Flat(t); x.Margin = new Thickness(0, 0, 8, 6); x.ToolTip = tip; AutomationProperties.SetAutomationId(x, id); x.Click += (_, _) => Guard("AKSI", () => { go(); _cv.Focus(); }); row.Children.Add(x); return x; }
+        var par = _cv.AxesNow.All.Where(o => o.Key != m.Key && o.Parallel(m)).ToList();
+        if (par.Count > 0) B("Të gjithë paralelët njësoj", "aksiBarazo", $"Skajet dhe treguesit e {par.Count} akseve paralele dalin në një vijë me aksin {m.Name}", () => { _s.EditNotes(n => n.LevelAxes(m, par)); NotesChanged(); Say($"{par.Count} akse paralele: skajet në një vijë me aksin {m.Name}."); });
+        if (par.Count > 0 && _ed.Tool == PlanTool.Select && l.Count == 1) B("Zgjidh paralelët", "aksiParalele", "Zvarriten bashkë", () => _cv.PickAxes(par.Select(o => o.Key).Prepend(m.Key)));
+        var back = B("Kthe si ishte", "aksiKthe", "Skajet dhe treguesit e programit", () => { _s.EditNotes(n => { foreach (var k in keys) n.Axes.Remove(k); }); NotesChanged(); }); back.IsEnabled = keys.Any(_s.Notes.Axes.ContainsKey);
+        c.Children.Add(row);
     }
 
     /// <summary>Rrjetë e dytë: e drejtë, e kthyer me kënd ose me hark, me origjinën te një pikë e planit.</summary>

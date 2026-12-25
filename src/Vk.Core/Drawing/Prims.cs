@@ -20,6 +20,8 @@ public abstract record Prim(string Layer)
     public string? Note { get; init; }
     /// <summary>Pjesë e etiketës që nuk rrotullohet me të: shigjetat e soletës mbajnë drejtimin e punës.</summary>
     public bool Fix { get; init; }
+    /// <summary>Vija treguese e etiketës (dhe pika e saj): nuk lëviz me shkrimin, por vihet sërish nga etiketa te elementi.</summary>
+    public bool Lead { get; init; }
     public abstract Prim Move(P2 d);
     public abstract void Extend(ref Box b);
 }
@@ -168,6 +170,8 @@ public sealed class Drawing
 
     /// <summary>Te plani i strukturave: vendi i vetë i çdo shënimi dhe sa mund të lëvizë.</summary>
     public Dictionary<string, NoteInfo> Notes { get; } = new();
+    /// <summary>Te plani i strukturave: akset siç dalin, me skajet dhe treguesit (për t'i zgjatur me maus).</summary>
+    public List<AxisMark> Axes { get; } = new();
 
     public Drawing(string name = "") { Name = name; }
 

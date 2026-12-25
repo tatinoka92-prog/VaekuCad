@@ -234,7 +234,7 @@ public static class McpBridge
         return McpProtocol.Text(sb + TakeLog());
     }
 
-    /// <summary>Paketa e fletëve nga Vaeku Studio: vetëm vizatohet, në vendin që thotë paketa.</summary>
+    /// <summary>Paketa e fletëve nga VAEKU struct: vetëm vizatohet, në vendin që thotë paketa.</summary>
     static JsonObject DrawPack(JsonObject a)
     {
         var path = McpProtocol.Str(a, "path");

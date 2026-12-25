@@ -3,7 +3,7 @@ using System.IO;
 namespace Vk.Ui;
 
 /// <summary>
-/// Ditari i gabimeve: %LOCALAPPDATA%\VAEKU\VaekuCad.log (Vaeku Studio: VaekuStudio.log). Çdo gabim i papritur shkruhet me "stack trace",
+/// Ditari i gabimeve: %LOCALAPPDATA%\VAEKU\VaekuCad.log (VAEKU struct: VaekuStudio.log). Çdo gabim i papritur shkruhet me "stack trace",
 /// që të gjendet ku ndodhi edhe kur AutoCAD-i mbyllet. Skedari nuk rritet përtej ~1 MB.
 /// </summary>
 public static class VkLog

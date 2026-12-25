@@ -39,7 +39,7 @@ static class Shell
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var logo = Ui.T(Host.Name == "AutoCAD" ? "VAEKU" : Host.Name.ToUpperInvariant(), 18, true, Ui.DarkRed, new Thickness(16, 0, 14, 0));
+        var logo = Ui.Logo(new Thickness(16, 0, 14, 0));
         var left = new StackPanel { Orientation = Orientation.Horizontal };
         left.Children.Add(logo);
         if (FileButton() is { } file) left.Children.Add(file);
