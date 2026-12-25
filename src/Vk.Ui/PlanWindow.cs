@@ -558,6 +558,7 @@ public sealed partial class PlanWindow : Window
         ShowCenters(); UnderRow(); if (s == "Fleta") Sheet(false);
         if (s == "3D") Draw3D(); else if (StatusText.StartsWith("3D:")) Say("");
         if (s == "Plani") _cv.Focus();
+        if (_stage == 4 && _ed.Sel.Count == 0) RefreshRight();
         Prompt(); Foot();
     }
 

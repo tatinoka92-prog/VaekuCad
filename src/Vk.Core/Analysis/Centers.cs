@@ -74,7 +74,17 @@ public sealed class Centers
         }
     }
 
-    public static Centers Of(VkProject p, Urim r, Cache? cache = null) => new CenterSolve(p, r.For(p.Info), cache).Run();
+    public static Centers Of(VkProject p, Urim r, Cache? cache = null) => new CenterSolve(Bodies(p, r), r.For(p.Info), cache).Run();
+
+    /// <summary>
+    /// CM dhe CR janë të strukturës, jo të pikave: nyja e zhvendosur brenda seksionit nuk i lëviz. Nga pikat me dorë mbetet vetëm skaji i zgjatur ose i
+    /// shkurtuar, sepse ai vendos nëse trau ose muri takohet me fqinjin.
+    /// </summary>
+    static VkProject Bodies(VkProject p, Urim r)
+    {
+        if (p.Midas?.Nodes is not { Count: > 0 } l) return p; var lines = p.Elements.Where(e => e.Cat is Cat.Beam or Cat.Wall).Select(e => e.Id).ToHashSet();
+        return NodeMoves.With(p, l.Where(m => lines.Contains(m.Elem) && Math.Abs(m.Dx) > r.AnalyticMerge).Select(m => new NodeMove { Elem = m.Elem, End = m.End, Dx = m.Dx }));
+    }
 }
 
 /// <summary>Matrica të plota sipas rreshtave dhe faktorizimi me blloqe: nyjet e çdo kati janë një bllok.</summary>
@@ -224,6 +234,7 @@ internal sealed class CenterSolve
                 int m = _b.PtOf(l.Node), s = l.Cat == Cat.Column ? _cols.FirstOrDefault(c => c.E.Id == l.Elem)?.Pts[0] ?? -1 : _b.PtOf(l.Axis); if (s < 0 || m == s || !n.ContainsKey(m) || !n.ContainsKey(s)) continue;
                 int a = Root(n, m), b = Root(n, s); if (a != b) n[b].Root = a;
             }
+            foreach (var (_, up, lo) in _b.Stands.Where(x => Math.Abs(x.Z - _k[k].P.Z) < 1)) if (n.ContainsKey(up) && n.ContainsKey(lo) && Root(n, lo) is var a && Root(n, up) is var b && a != b) n[b].Root = a;
             foreach (int pt in n.Keys) { int o = Root(n, pt); n[pt].D = (_b.At(pt) - _b.At(o)) / 1000; if (n[pt].Vertical) n[o].Vertical = true; }
         }
         var under = _cols.Concat(_walls).SelectMany(x => x.Pts.Select(q => (x.K1, q))).ToHashSet();

@@ -148,7 +148,7 @@ public sealed partial class PlanWindow
     string _rightState = "";
     void LiveRight()
     {
-        string st = _ed.Tool == PlanTool.Load ? LoadState() : _ed.Tool == PlanTool.Axis ? $"aks|{_ed.SelGrid?.Name}|{_ed.SelGrid?.Tower}|{_ed.Busy}|{_s.Version}|{_level.Id}" : $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.Loc}{_ed.Grip}{_ed.Upstand}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}{_ed.DigForm}";
+        string st = _ed.Tool == PlanTool.Load ? LoadState() : _ed.Tool == PlanTool.Axis ? $"aks|{_ed.SelGrid?.Name}|{_ed.SelGrid?.Tower}|{_ed.Busy}|{_s.Version}|{_level.Id}" : $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.Loc}{_ed.Grip}{_ed.Upstand}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}|{_ed.NodePick}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}{_ed.DigForm}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
         if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool is not (PlanTool.Rotate or PlanTool.Mirror or PlanTool.Array))
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }
@@ -164,8 +164,9 @@ public sealed partial class PlanWindow
         var e = sel[0]; bool one = sel.Count == 1; var cats = sel.Select(x => x.Cat).Distinct().ToList();
         FilterCard();
         if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e);
+        if (one) NodesCard(e);
         if (_ed.Tool == PlanTool.Mirror) MirrorCard(); else if (_ed.Tool == PlanTool.Array) ArrayCard();
-        else if (e.Cat != Cat.Stair)
+        else if (e.Cat != Cat.Stair && !(_ed.NodesOn && _ed.Tool == PlanTool.Select))
         {
             var c = Card(_ed.Tool switch { PlanTool.Copy => "Kopjo (C) · pika bazë", PlanTool.Rotate => "Rrotullo (R)", PlanTool.Stretch => "Shtrij (S)", _ => "Lëviz (M) · pika bazë" }, e.Plate ? "kulmet, brinjët, qendra" : "9 pika kapjeje");
             var row = new DockPanel();

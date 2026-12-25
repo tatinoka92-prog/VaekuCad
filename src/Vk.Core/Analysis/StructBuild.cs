@@ -31,13 +31,13 @@ internal sealed class StructBuild
     sealed class WallEl { public Element E = null!; public List<int> Chain = new(); public double Z0, Z1; public Func<P2, double> U = null!; }
     sealed class ColEl { public Element E = null!; public int Pt; public double Z0, Z1; }
 
-    readonly VkProject _p; readonly Urim _r; readonly StructOptions _o; readonly StructModel _m; readonly LevelBook _book;
+    readonly Dictionary<string, NodeMove> _mv; readonly VkProject _p; readonly Urim _r; readonly StructOptions _o; readonly StructModel _m; readonly LevelBook _book;
     readonly List<P2> _pts = new(); readonly Dictionary<(int, int), List<int>> _grid = new(); readonly HashSet<int> _onWall = new();
     readonly Dictionary<(int, int), int[]> _sub = new(); readonly Dictionary<(int, int), int> _node = new(); readonly Dictionary<int, SortedSet<int>> _at = new();
     readonly List<Plane> _planes = new(); readonly List<WallEl> _walls = new(); readonly List<ColEl> _cols = new(); readonly List<(int M, int S)> _rigid = new();
     int _next = 1;
 
-    public StructBuild(VkProject p, Urim r, StructOptions o) { _p = p; _r = r; _o = o; _m = new StructModel { Options = o }; _book = new LevelBook(p); }
+    public StructBuild(VkProject p, Urim r, StructOptions o) { _p = p; _r = r; _o = o; _mv = NodeMoves.Of(p); _m = new StructModel { Options = o }; _book = new LevelBook(p); }
     internal IReadOnlyList<Plane> Planes => _planes;
     internal P2 At(int pt) => _pts[pt];
 
@@ -60,9 +60,25 @@ internal sealed class StructBuild
     /// </summary>
     internal StructBuild Lines()
     {
-        FindPlanes(); Columns(); Walls(); Beams(); var slabs = _planes.Select(pl => pl.Slabs).ToList(); foreach (var pl in _planes) pl.Slabs = new();
+        FindPlanes(); Columns(); Walls(); Beams(); Stand(); var slabs = _planes.Select(pl => pl.Slabs).ToList(); foreach (var pl in _planes) pl.Slabs = new();
         for (int k = 0; k < 5; k++) { int n = _pts.Count, w = _onWall.Count; foreach (var pl in _planes) Net(pl); foreach (var x in _walls) x.Chain = Split(x.Chain); if (n == _pts.Count && w == _onWall.Count) break; }
         for (int i = 0; i < _planes.Count; i++) _planes[i].Slabs = slabs[i]; return this;
+    }
+    /// <summary>
+    /// Muri që qëndron mbi trupin e murit poshtë, por jo mbi vijën e tij (faqet në një vijë, trashësi të ndryshme): skaji i tij dhe pika përballë te muri
+    /// poshtë. Te modeli i plotë i lidh soleta; te vlerësimi i qendrave lëvizin bashkë.
+    /// </summary>
+    internal readonly List<(double Z, int Up, int Low)> Stands = new();
+    void Stand()
+    {
+        foreach (var up in _walls.ToList()) foreach (var lo in _walls.Where(w => Math.Abs(w.Z1 - up.Z0) < 1).ToList()) foreach (int k in new[] { up.Chain[0], up.Chain[^1] })
+                {
+                    if (lo.Chain.Contains(k)) continue; for (int i = 0; i + 1 < lo.Chain.Count; i++)
+                    {
+                        P2 a = _pts[lo.Chain[i]], v = _pts[lo.Chain[i + 1]] - a; double l = v.Len; if (l < 1) continue; v = v / l; double t = (_pts[k] - a).Dot(v), d = Math.Abs(v.Cross(_pts[k] - a)); if (d <= _o.Merge || d > lo.E.B / 2 + 20 || t < -100 || t > l + 100) continue;
+                        int q = Pt(a + v * Math.Clamp(t, 0, l), _o.Merge); if (q == k) break; _onWall.Add(q); Stands.Add((up.Z0, k, q)); break;
+                    }
+                }
     }
     internal IEnumerable<(Element E, int Pt, double Z0, double Z1)> ColumnLines => _cols.Select(c => (c.E, c.Pt, c.Z0, c.Z1));
     internal IEnumerable<(Element E, IReadOnlyList<int> Chain, double Z0, double Z1, Func<P2, double> U)> WallLines => _walls.Select(w => (w.E, (IReadOnlyList<int>)w.Chain, w.Z0, w.Z1, w.U));
@@ -145,7 +161,7 @@ internal sealed class StructBuild
     {
         foreach (var e in _p.Of(Cat.Column).Where(e => e.Role.Length == 0 && e.P2.Z - e.P1.Z > 300).OrderBy(e => e.P1.Z).ThenBy(e => e.Id, StringComparer.Ordinal))
         {
-            double z0 = SnapZ(e, e.P1.Z), z1 = SnapZ(e, e.P2.Z); if (z1 - z0 < 300) continue; _cols.Add(new ColEl { E = e, Pt = Pt(Geo.Centroid(PlanEl.Outline(e)), _o.Merge), Z0 = z0, Z1 = z1 });
+            double z0 = SnapZ(e, e.P1.Z), z1 = SnapZ(e, e.P2.Z); if (z1 - z0 < 300) continue; _cols.Add(new ColEl { E = e, Pt = Pt(NodeMoves.Column(e, PlanEl.Outline(e), _mv), _o.Merge), Z0 = z0, Z1 = z1 });
         }
     }
 
@@ -174,7 +190,7 @@ internal sealed class StructBuild
         foreach (var w in _walls)
             foreach (var op in w.E.Openings) foreach (double u in new[] { op.Offset, op.Offset + op.Width })
                 {
-                    double l = CurveAxis.Of(w.E)?.Len ?? (w.E.P2.XY - w.E.P1.XY).Len; if (u < 60 || u > l - 60) continue; var q = CurveAxis.Of(w.E)?.At(u) ?? w.E.P1.XY + (w.E.P2.XY - w.E.P1.XY).Unit * u; _onWall.Add(Pt(q, 100));
+                    double l = CurveAxis.Of(w.E)?.Len ?? (w.E.P2.XY - w.E.P1.XY).Len; if (u < 60 || u > l - 60) continue; var q = CurveAxis.Of(w.E)?.At(u) ?? w.E.P1.XY + (w.E.P2.XY - w.E.P1.XY).Unit * u; if (_mv.Count > 0 && axes.TryGetValue(w.E.Id, out var ax) && (_mv.ContainsKey(NodeMove.KeyOf(w.E.Id, 0)) || _mv.ContainsKey(NodeMove.KeyOf(w.E.Id, 1)))) q = Analytic.On(ax, q); _onWall.Add(Pt(q, 100));
                 }
         // lidhjet e mureve me kolonat: nyja e murit te aksi i vet
         foreach (var l in _planes.SelectMany(pl => pl.Links.Links).Where(l => l.Cat == Cat.Wall)) _onWall.Add(Pt(l.Kind == LinkKind.Rigid ? l.Axis : l.Node, _o.Merge));
@@ -504,7 +520,7 @@ internal sealed class StructBuild
         void S(string title, IEnumerable<ALink> of, Func<List<ALink>, string> text) { var l = of.ToList(); if (l.Count > 0) _m.Solved.Add(new(title, text(l), l.Count, l.Select(x => x.Elem).Distinct().ToList())); }
         string Rigid(List<ALink> l, string direct) { var r = l.Where(x => x.Kind == LinkKind.Rigid).ToList(); return r.Count == 0 ? direct : $"{r.Count} me lidhje të ngurtë, deri {Cm(r.Max(x => x.E.Len))} cm; {(r.Count == l.Count ? "përdredhja llogaritet" : "të tjerat direkt në nyje")}"; }
         bool To(ALink l, Cat c, Cat host) => l.Cat == c && l.HostCat == host && l.Kind is LinkKind.Direct or LinkKind.Rigid;
-        S("Trarët te kolonat", all.Where(l => To(l, Cat.Beam, Cat.Column)), l => Rigid(l, "Nyja është në mes të kolonës")); S("Trarët te muret", all.Where(l => To(l, Cat.Beam, Cat.Wall)), _ => "Nyje e përbashkët me rrjetën e murit"); S("Trarët mbi trarë", all.Where(l => To(l, Cat.Beam, Cat.Beam)), _ => "Trau që mban ndahet në nyjen e tyre");
+        S("Trarët te kolonat", all.Where(l => To(l, Cat.Beam, Cat.Column)), l => Rigid(l, "Direkt te nyja e kolonës")); S("Trarët te muret", all.Where(l => To(l, Cat.Beam, Cat.Wall)), _ => "Nyje e përbashkët me rrjetën e murit"); S("Trarët mbi trarë", all.Where(l => To(l, Cat.Beam, Cat.Beam)), _ => "Trau që mban ndahet në nyjen e tyre");
         S("Muret që takohen", all.Where(l => To(l, Cat.Wall, Cat.Wall)), _ => "Nyje të përbashkëta në gjithë lartësinë"); S("Muret te kolonat", all.Where(l => To(l, Cat.Wall, Cat.Column)), l => Rigid(l, "Nyje të përbashkëta në gjithë lartësinë"));
         S("Kolonat mbi kolona", all.Where(l => To(l, Cat.Column, Cat.Column)), l => Rigid(l, "E njëjta nyje në çdo kat")); S("Kolonat mbi tra", all.Where(l => To(l, Cat.Column, Cat.Beam)), _ => "Trau ndahet në nyjen e kolonës së mbjellur"); S("Kolonat mbi mur", all.Where(l => To(l, Cat.Column, Cat.Wall)), _ => "Nyje te rrjeta e murit");
         S("Skajet e lira", all.Where(l => l.Kind == LinkKind.Free), _ => "Konsolat mbeten pa mbështetje në fund");

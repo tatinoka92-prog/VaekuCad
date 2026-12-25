@@ -41,7 +41,7 @@ public sealed partial class PlanWindow
     {
         if (n > 0 && Draws(_ed.Tool)) _ed.SetTool(PlanTool.Select);     // para hapit: një mjet vizatimi do ta mbyllte përsëri (ToolsRow)
         bool was = _stage > 0, other = _stage != n; if (_stage == 6 && n != 6) ResultsOff(); if (other) Say(""); _stage = n; _cv.AxesOn = n == 0; _galSeen = "";
-        if (n == 0) { if (!was) return; _glow.Clear(); _ed.LinksOn = false; _cv.Net = null; _cv.Veil = 0.5; _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); LeftMode(false); LayersRow(); UnderRow(); return; }
+        if (n == 0) { if (!was) return; _glow.Clear(); _ed.LinksOn = _ed.NodesOn = false; _cv.Net = null; _cv.Veil = 0.5; _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); LeftMode(false); LayersRow(); UnderRow(); return; }
         if (_check) CheckMode(false); if (_cv.NotesMode) NotesMode(false); if (other) _ed.Select(Array.Empty<string>()); if (!was) _look = "Analitik";
         ShowLook(); LayersRow(); if (n == 6) { _glow.Clear(); ResultsOn(); _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); } Segment(was && _seg != "Fleta" ? _seg : "3D"); RefreshRight(); UnderRow(); Prompt(); Struct(); if (n == 5) LookMidas();
     }
@@ -51,7 +51,7 @@ public sealed partial class PlanWindow
 
     /// <summary>Pamja tregon modelin analitik, jo trupat (hapat 4 dhe 5).</summary>
     bool Lines3 => _stage is 4 or 5 && _look != "Fizik";
-    void ShowLook() { _ed.LinksOn = Lines3; _cv.Veil = _look == "Analitik" ? 0.82 : 0.5; FillNet(); }
+    void ShowLook() { _ed.LinksOn = Lines3; _ed.NodesOn = Lines3 && _stage == 4; _cv.Veil = _look == "Analitik" ? 0.82 : 0.5; FillNet(); }
 
     // ================================================================= modeli në sfond
 
@@ -63,8 +63,8 @@ public sealed partial class PlanWindow
         try
         {
             var key = (S: _s, V: _s.Version, R: _s.Rules); var live = _s.Live;
-            var res = await System.Threading.Tasks.Task.Run(() => { var m = StructModel.Of(live, key.R); return (M: m, Checks: MidasSend.Before(m)); });
-            if (_closed) return; _sm = res.M; _smChecks = res.Checks; _smFor = key; _smError = "";
+            var res = await System.Threading.Tasks.Task.Run(() => { var m = StructModel.Of(live, key.R); return (M: m, Checks: MidasSend.Before(m), Fit: NodeMoves.Best(live, key.R)); });
+            if (_closed) return; _sm = res.M; _smChecks = res.Checks; _fit = res.Fit; _smFor = key; _smError = "";
         }
         catch (Exception ex) { VkLog.Write("PLANI-MODELI", ex); _sm = null; _smFor = (_s, _s.Version, _s.Rules); _smError = ex.GetBaseException().Message; Say("GABIM te modeli analitik: " + _smError); }
         finally { _smBusy = false; _jobs--; Busy(); }
@@ -197,6 +197,7 @@ public sealed partial class PlanWindow
         }
         if (todo.Count > 25) c.Children.Add(Ui.T($"… edhe {todo.Count - 25}", 11, false, Ui.Sub));
 
+        NodesFloor();
         var ok = Card("Zgjidhur vetë", $"{m.Solved.Count} lloje"); foreach (var x in m.Solved)
         {
             bool on = _glow.Count > 0 && _issueAt == x.Title + x.Text; var t = Ui.T($"{x.Title} · {x.Count}", 12.5, true, on ? Ui.Red : Ui.Ink); t.Cursor = Cursors.Hand; t.ToolTip = "Kliko: theksohen në 3D";

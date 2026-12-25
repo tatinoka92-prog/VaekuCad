@@ -20,7 +20,8 @@ public static class PlanFixes
     {
         if (op.Midas is not { } d) { res.Error = "nuk ka asnjë vendim"; return; }
         List<string> Set(IEnumerable<string> old, IEnumerable<string> add, IEnumerable<string>? off) => old.Concat(add).Distinct().Where(x => off?.Contains(x) != true).ToList(); var now = p.Midas ?? new();
-        var c = new MidasChoice { Skip = Set(now.Skip, d.Skip, d.Back), Ok = Set(now.Ok, d.Ok, d.Reopen) }; p.Midas = c.Skip.Count + c.Ok.Count > 0 ? c : null; res.Changed.Add(""); res.Effects.Add(new PlanEffect("", "Modeli analitik", op.Text, ""));
+        var off = d.Auto?.ToHashSet(); var put = (d.Nodes ?? new()).Select(m => m.Key).ToHashSet(); var nodes = (now.Nodes ?? new()).Where(m => off?.Contains("*") != true && off?.Contains(m.Key) != true && !put.Contains(m.Key)).Concat(d.Nodes ?? new()).ToList();
+        var c = new MidasChoice { Skip = Set(now.Skip, d.Skip, d.Back), Ok = Set(now.Ok, d.Ok, d.Reopen), Nodes = nodes.Count > 0 ? nodes : null }; p.Midas = c.Skip.Count + c.Ok.Count + nodes.Count > 0 ? c : null; res.Changed.Add(""); res.Effects.Add(new PlanEffect("", "Modeli analitik", op.Text, ""));
     }
 
     static PlanOp Choice(string text, string level, MidasChoice c) => new() { Kind = PlanKinds.Midas, Midas = c, Level = level, Text = text };

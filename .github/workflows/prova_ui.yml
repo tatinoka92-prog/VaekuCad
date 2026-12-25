@@ -1,5 +1,5 @@
 # Prova e VAEKU struct si përdorues, në Windows të pastër: shkarkon versionin "latest", e instalon dhe e përdor me klikime.
-# Njëmbëdhjetë pjesë njëkohësisht, secila në makinën e vet. Niset pas çdo ndërtimi, me dorë, ose kur ndryshon vetë prova.
+# Dymbëdhjetë pjesë njëkohësisht, secila në makinën e vet. Niset pas çdo ndërtimi, me dorë, ose kur ndryshon vetë prova.
 # Raporti dhe pamjet: botimi "prova-ui".
 name: Prova si përdorues (Windows)
 
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pjesa: [kolonat, muret, dritaret, dritaret2, dritaret3, fillimi, plani, eksporti, projekti, mjetet, lidhjet]
+        pjesa: [kolonat, muret, dritaret, dritaret2, dritaret3, fillimi, plani, plani2, eksporti, projekti, mjetet, lidhjet]
     steps:
       - uses: actions/checkout@v4
 

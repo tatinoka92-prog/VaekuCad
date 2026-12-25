@@ -24,6 +24,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
 | 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapat 1–6 gati (akset, vizatimi, ngarkesat, modeli analitik, dërgimi, forcat te kolonat dhe trarët); dërgimi dhe kthimi presin provën me MIDAS të vërtetë; muret, soletat dhe themelet ende pa forca |
 | 20 | Qendra e masës dhe ekscentriciteti duken gjatë gjithë punës, pa dërguar te MIDAS | gati: CM, CR, ex, ey, drifti (kapitulli 9a) |
+| 21 | Pikat dhe vijat analitike lëvizin me dorë ose vetë, që elementet të takohen në një nyje; struktura nuk lëviz | gati: hapi 4 → Plani, **Vendosi vetë**, karta **Pikat analitike** (kapitulli 9) |
 
 ## 0. Shiriti, galeria dhe paneli
 
@@ -94,7 +95,8 @@ rrjetë, radieri mbi susta, skajet e poshtme të kolonave të inkastruara. Pamja
   nuk takon asgjë është gabim dhe e ndal dërgimin: **Mos e dërgo** (mbetet te plani dhe te fletët) ose **Fshije**. Klikimi mbi rresht e hap në 3D me katet
   sipër të prera; klikimi i dytë kthen gjithë modelin. **Prano propozimet** i zbaton të gjitha bashkë; Ctrl+Z i kthen.
 - **Rregullat e lidhjes** (rregulli **RG-08**): bashko nyjet deri 5 cm, pyet deri 30 cm, rrjeta 50 cm, ngurtësia e plasaritur 0.5 E (EC8 4.3.1(7)).
-- Trau me aksin larg qendrës së kolonës merr lidhje të ngurtë, që përdredhja të llogaritet.
+- Trau me aksin larg qendrës së kolonës merr lidhje të ngurtë, që përdredhja të llogaritet. Te **Plani** pikat dhe vijat lëvizen me dorë, ose
+  **Vendosi vetë** i bashkon (kapitulli 9).
 
 ## Hapi 5: dërgimi te MIDAS
 
@@ -466,11 +468,31 @@ Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te 
 - Trau me aksin mbi bc/4 nga aksi i kolonës (EC8 5.4.1.2.1) del me të kuqe; pa zgjedhje, paneli i rendit të gjitha dhe klikimi shkon te trau.
 - 5 cm është rregulli **RG-08** (Rregullat → Materialet dhe klasa).
 
+### Pikat dhe vijat me dorë (hapi 4 → Plani)
+
+Te hapi **4 Lidhjet analitike**, pamja **Plani**, pikat dhe vijat analitike kapen me maus. Lëviz vetëm modeli që shkon te MIDAS; kolonat, trarët dhe muret
+mbeten ku u vizatuan, në plan dhe në fletë.
+
+- **Pika e kolonës** zvarritet brenda seksionit të saj. Ngjitet te qendra, te akset e trarëve dhe mureve që vijnë, te kryqëzimi i tyre, te cepat dhe mesi i
+  faqeve. E merr gjithë kolona, nga themeli te taraca.
+- **Skaji i traut ose i murit** zgjatet ose shkurtohet, deri 2 m jashtë trupit. Ngjitet te nyja e kolonës, te akset e tjera dhe te vendi automatik.
+- **Vija e tërë** (pika në mes) lëviz anash brenda trashësisë. Muret që qëndrojnë mbi njëri-tjetrin, edhe muri i bazamentit që i mban, kanë një vijë
+  të vetme: lëvizin bashkë, sa lejon më i holli.
+- Gjatë zvarritjes duket modeli i ri dhe sa lidhje të ngurta mbeten ("32 → 30"). Shigjetat lëvizin 1 cm, me Shift 10 cm; **Delete** e kthen pikën te vendi
+  automatik; Esc e lë; Ctrl+Z e zbrapset me një hap. Karta **Pikat analitike** merr numrat në cm.
+- **Vendosi vetë** çon pikat ku takohen akset, për gjithë projektin; **Kthe të gjitha te automatiku** i heq. Propozimi i zëvendëson edhe pikat me dorë.
+
+**Çfarë ndryshon në llogari.** Vendi automatik (nyja në mes të kolonës dhe lidhja e ngurtë te aksi i traut) e mban momentin V·e nga ekscentriciteti. Kur nyja
+çohet te aksi i traut, ai moment nuk hyn më te kolona: modeli del më i thjeshtë, por jo më i saktë. Prandaj **Vendosi vetë** nuk e largon nyjen më shumë se
+një të katërtën e seksionit (kufiri bc/4 është zgjedhje e VAEKU-t, sipas frymës së EC8 5.4.1.2.1), dhe kontrolli i ekscentricitetit mbetet mbi strukturën e
+vërtetë. Kopjet dhe pjesët e një trau të prerë marrin vendin automatik; vija e murit me hark nuk lëviz me dorë.
+
 Lidhjet e gjithë ndërtesës dhe dërgimi: hapat 4 dhe 5 më sipër.
 
 Claude: `list_elements` me `kind: plan` jep përmbledhjen e katit dhe çdo lidhje që nuk është direkte.
 
-Kodi: `Analysis/Analytic.cs`, `Edit/Plan/PlanEditorLinks.cs`, `Vk.Ui/PlanPanelsLinks.cs`.
+Kodi: `Analysis/Analytic.cs`, `Analysis/NodeMoves.cs`, `Edit/Plan/PlanEditorLinks.cs`, `Edit/Plan/PlanEditorNodes.cs`, `Vk.Ui/PlanPanelsLinks.cs`,
+`Vk.Ui/PlanPanelsNodes.cs`, `Vk.Ui/PlanCanvasNodes.cs`.
 
 ## 9a. Qendra e masës dhe e ngurtësisë gjatë punës
 
@@ -495,6 +517,9 @@ Struktura rregullohet para se të shkojë te MIDAS: plani tregon gjatë gjithë 
 **Si llogaritet** (`Analysis/Centers.cs`): kolonat, muret dhe trarët, bashkë me një rrip solete, bëhen kornizë hapësinore me ngurtësi 0.5·E·I; çdo kat
 lëviz si pllakë e ngurtë (ux, uy, θ). CR është pika ku një forcë në atë kat nuk e përdredh. Masa është G + ψ2·Q nga ngarkesat e hapit 3 (ose vlerat e
 rregullave kur s'janë vënë). Format e lëkundjes dhe spektri i projektit japin driftin (CQC).
+
+Pikat analitike të zhvendosura me dorë ose me **Vendosi vetë** (kapitulli 9) nuk i ndryshojnë CM dhe CR, sepse struktura rri ku ishte; vetëm skaji i zgjatur
+ose i shkurtuar mbi 5 cm hyn në llogari.
 
 **Është vlerësim**: baza merret e ngulur, katet të ngurta, shkallët dhe rampat nuk mbajnë. Kundrejt një modeli me elemente të fundme të demove CR del
 mesatarisht 1 – 3 % të brinjës së ndërtesës larg (ndonjë kat deri 6 %) dhe tri periodat e para brenda rreth 12 %. Te ndërtesa me krah të gjatë CR del 9 %

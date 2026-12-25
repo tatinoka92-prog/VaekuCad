@@ -297,7 +297,7 @@ Step 'shkallët: rreshti i dytë' { Tjetri 'llojet' }
 }
 
 # --------------------------------------------------------------- plani i strukturave
-if ((Pjesa 'plani') -or (Pjesa 'fillimi')) {
+if ((Pjesa 'plani') -or (Pjesa 'plani2') -or (Pjesa 'fillimi')) {
 function Pln { Win 'Plani i strukturave$' 10 }
 function Stat { (ById 'gjendja').Current.Name }
 function PTxt([string]$rx, [int]$sec = 10) { (Get-One $rx 'Text' $sec (Pln)).Name }
@@ -432,6 +432,25 @@ Step 'plani: matja dhe filtri' {
   Kliko 1050 0; Keys '{ENTER}'; Start-Sleep -Milliseconds 400; $a = (ById 'matja').Current.Name; Shot 'plani_matja'; Keys '{ESC}'; Keys '{ESC}'; if ($a -notmatch '^5\.\d\d m') { throw "matja: '$a'" }
   [void](Click '^Filtri$' 'Button' 5 (Pln)); Settle 30; $f = PTxt '^\d+ nga \d+$'; Shot 'plani_filtri'; Keys '{ESC}'; Keys '{ESC}'; "$a · $f"
 }
+Step 'plani: ruajtja dhe kalimi te armimi i kolonës' {
+  Keys '^s'; Settle 120; $t = Stat; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
+  Kerko 'C/2'; [void](Harta); $q = Px 520 1000; [Inp]::Move($q[0], $q[1]); [Inp]::Right($q[0], $q[1]); Start-Sleep -Milliseconds 600; Shot 'plani_menuja'; [void](Click '^Hap armimin \(' '' 6); [void](Arm); Settle 90; NoBox; "$t · $(Txt '^K\d+ – ')"; CloseWin (Arm)
+}
+Step 'plani: eksporti IFC4 dhe lista e ndryshimeve' {
+  Front (Pln); Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400; [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Modeli 3D: IFC4' '' 5); SaveAs "$Out\modeli.ifc"; Settle 90; $t = Stat; if (-not (Test-Path "$Out\modeli.ifc")) { throw $t }
+  [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Lista e ndryshimeve' '' 5); SaveAs "$Out\ndryshimet.csv"; Start-Sleep 1; "$t · $((Get-Content "$Out\ndryshimet.csv" -Encoding UTF8).Count - 1) rreshta CSV"
+}
+Step 'plani: mbyllja me ndryshime të paruajtura' {
+  Kerko 'C/2'; Keys '{RIGHT}'; Settle 90; CloseWin (Pln); $t = Box 'Cancel|Anulo' 6; if (-not $t) { throw 'nuk pyeti' }; Start-Sleep -Milliseconds 600; CloseWin (Pln); [void](Box '^(No|Jo|&No)$' 6); Start-Sleep 1
+  if (@(Tops | Where-Object { $_.Current.Name -match 'Plani i strukturave$' }).Count) { throw 'dritarja nuk u mbyll' }; $t
+}
+
+}
+# vazhdimi i planit, në makinë tjetër njëkohësisht: çdo hap nis nga demo e paprekur dhe kthehet te ajo me Ctrl+Z
+if (Pjesa 'plani2') {
+Step 'plani2: hapja' {
+  [void](Demo '^Plan i plotë'); [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; Kerko 'C/2'; "$(PTxt '^KATET ·') · $(PTxt '^K\d+ C/2$') · $(Harta)"
+}
 Step 'plani: vija – drejtkëndësh me përmasa, pastaj bëhet kolonë' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^Vija$' 'Button' 5 (Pln)); KK 'vijaDrejt'; Kliko 800 250; $q = Px 880 310; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_vija'
@@ -497,20 +516,21 @@ Step 'plani: Kullat – gjetja, kopja tip dhe Ctrl+Z' {
   KK 'kullat_mbyll' $w; Settle 120; NoBox; $b = PTxt '^KATET · '; Shot 'plani_kullat_pas'; if ((Ndryshime) -ne $c0 + 2) { throw "ndryshimet: $(Ndryshime), para $c0 · $b" }
   Keys '^z'; Settle 120; Keys '^z'; Settle 120; NoBox; $z = PTxt '^KATET · '; if ($z -ne $a) { throw "pas Ctrl+Z: $z, para: $a" }; "$a → $b → $z"
 }
-Step 'plani: ruajtja dhe kalimi te armimi i kolonës' {
-  Keys '^s'; Settle 120; $t = Stat; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
-  Kerko 'C/2'; [void](Harta); $q = Px 520 1000; [Inp]::Move($q[0], $q[1]); [Inp]::Right($q[0], $q[1]); Start-Sleep -Milliseconds 600; Shot 'plani_menuja'; [void](Click '^Hap armimin \(' '' 6); [void](Arm); Settle 90; NoBox; "$t · $(Txt '^K\d+ – ')"; CloseWin (Arm)
+Step 'plani: pikat analitike – nyja me numra, me maus, me Delete dhe Ctrl+Z' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 4' 'Button' 5 (Pln)); Settle 120; NoBox; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; [void](ById 'pikatKarta' (Pln)); Shot 'plani_pikat'
+  Kerko 'C/2'; KK 'nyjaX'; Keys '^a'; Keys '8{ENTER}'; $t = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch 'nyja analitike') { throw "numri: $(Ndryshime), para $n · $t" }; Shot 'plani_pikat_nyja'
+  Keys '^z'; Settle 120; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }
+  [void](Harta); $q = Px 500 1000; $r = Px 518 1014; [Inp]::Drag($q[0], $q[1], $r[0], $r[1]); $u = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $u -notmatch 'nyja analitike') { throw "mausi: $(Ndryshime), para $n · $u" }
+  Keys '{DELETE}'; $v = Stat; Settle 120; NoBox; [void](PTxt '^K\d+ C/2$'); if ((Ndryshime) -ne $n + 2) { throw "Delete: $(Ndryshime), para $n · $v" }; Shot 'plani_pikat_delete'
+  Keys '^z'; Settle 120; Keys '^z'; Settle 120; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 2' 'Button' 5 (Pln)); Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u · $v"
 }
-Step 'plani: eksporti IFC4 dhe lista e ndryshimeve' {
-  Front (Pln); Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400; [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Modeli 3D: IFC4' '' 5); SaveAs "$Out\modeli.ifc"; Settle 90; $t = Stat; if (-not (Test-Path "$Out\modeli.ifc")) { throw $t }
-  [void](Click '^Eksporto' 'Button' 5 (Pln)); [void](Click '^Lista e ndryshimeve' '' 5); SaveAs "$Out\ndryshimet.csv"; Start-Sleep 1; "$t · $((Get-Content "$Out\ndryshimet.csv" -Encoding UTF8).Count - 1) rreshta CSV"
+Step 'plani2: mbyllja pa ndryshime' {
+  if ((Ndryshime) -ne 0) { throw "mbetën $(Ndryshime) ndryshime" }; CloseWin (Pln); if (Box '' 2) { throw 'pyeti para mbylljes pa pasur ndryshime' }
+  if (@(Tops | Where-Object { $_.Current.Name -match 'Plani i strukturave$' }).Count) { throw 'dritarja nuk u mbyll' }; 'u mbyll'
 }
-Step 'plani: mbyllja me ndryshime të paruajtura' {
-  Kerko 'C/2'; Keys '{RIGHT}'; Settle 90; CloseWin (Pln); $t = Box 'Cancel|Anulo' 6; if (-not $t) { throw 'nuk pyeti' }; Start-Sleep -Milliseconds 600; CloseWin (Pln); [void](Box '^(No|Jo|&No)$' 6); Start-Sleep 1
-  if (@(Tops | Where-Object { $_.Current.Name -match 'Plani i strukturave$' }).Count) { throw 'dritarja nuk u mbyll' }; $t
 }
 
-}
 
 # --------------------------------------------------------------- eksporti i gjithë projektit
 if (Pjesa 'eksporti') {

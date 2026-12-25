@@ -21,10 +21,10 @@ public sealed partial class PlanWindow
         AutomationProperties.SetAutomationId(c, "lidhjet"); c.Click += (_, _) => Guard("LIDHJET", () => ShowLinks(c.IsChecked == true)); _layersBox.Children.Add(c);
     }
 
-    void ShowLinks(bool on) { _ed.LinksOn = on; LayersRow(); RefreshRight(); _cv.InvalidateVisual(); }
+    void ShowLinks(bool on) { _ed.LinksOn = on; if (!on) _ed.NodesOn = false; LayersRow(); RefreshRight(); _cv.InvalidateVisual(); }
 
     static Color LinkColor(ALink l) => !l.Ok ? Ui.Red : l.Kind switch { LinkKind.Rigid => Ui.Green, LinkKind.Free => Ui.Sub, _ => Blue };
-    static string LinkText(ALink l) => l.Kind == LinkKind.Open ? "nuk lidhet" : !l.Ok ? $"e ngurtë ✗ > {Cm(l.Limit)}" : Analytic.Name(l.Kind);
+    static string LinkText(ALink l) => l.Kind == LinkKind.Open ? "nuk lidhet" : !l.Ok ? $"{(l.Kind == LinkKind.Rigid ? "e ngurtë" : $"e {Cm(l.Real ?? l.E.Len)}")} ✗ > {Cm(l.Limit)}" : Analytic.Name(l.Kind);
 
     /// <summary>Tabela: elementi, ex, ey, lidhja. Te kolona ex ndjek anën b dhe ey anën h; te muri dhe trau janë X, Y të planit.</summary>
     void LinksCard(PlanEl e)
@@ -60,7 +60,7 @@ public sealed partial class PlanWindow
         foreach (var l in bad.Take(20))
         {
             string N(string id) => _s.Live.Elements.FirstOrDefault(q => q.Id == id) is { } e ? _s.Name(e) : id;
-            c.Children.Add(RowOf(Row2(Ui.Red, N(l.Elem) + (l.Host.Length > 0 ? $" te {N(l.Host)}" : ""), l.Host.Length > 0 ? $"{Cm(l.E.Len)} > {Cm(l.Limit)} cm" : "", l.Kind == LinkKind.Open ? "nuk lidhet me asgjë" : "aksi mbi bc/4 nga aksi i kolonës", null, null, Ui.Red), false, () => GoTo(l.Elem), N(l.Elem)));
+            c.Children.Add(RowOf(Row2(Ui.Red, N(l.Elem) + (l.Host.Length > 0 ? $" te {N(l.Host)}" : ""), l.Host.Length > 0 ? $"{Cm(l.Real ?? l.E.Len)} > {Cm(l.Limit)} cm" : "", l.Kind == LinkKind.Open ? "nuk lidhet me asgjë" : "aksi mbi bc/4 nga aksi i kolonës", null, null, Ui.Red), false, () => GoTo(l.Elem), N(l.Elem)));
         }
         if (bad.Count > 20) c.Children.Add(Ui.T($"… edhe {bad.Count - 20}", 11, false, Ui.Sub));
         c.Children.Add(Wrap("Blu: aksi analitik · jeshile: lidhje e ngurtë · pika e kuqe: nyja · rreth bosh: skaj i lirë.", Ui.Sub, 11));

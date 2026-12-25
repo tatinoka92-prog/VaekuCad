@@ -38,6 +38,10 @@ public sealed class MidasChoice
     public List<string> Skip { get; set; } = new();
     /// <summary>Vërejtjet e pranuara (<see cref="StructIssue.Key"/>).</summary>
     public List<string> Ok { get; set; } = new();
+    /// <summary>Pikat analitike të vendosura me dorë; te një ndryshim: ato që vendosen tani.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<NodeMove>? Nodes { get; set; }
+    /// <summary>Vetëm te një ndryshim: pikat që kthehen te vendi automatik (<see cref="NodeMove.Key"/>); "*" = të gjitha.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? Auto { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? Back { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? Reopen { get; set; }
 }

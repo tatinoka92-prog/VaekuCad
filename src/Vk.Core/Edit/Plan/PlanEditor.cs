@@ -228,7 +228,7 @@ public sealed partial class PlanEditor
     {
         Message = "";
         if (PickLine(q, tol, add)) return;
-        var at = Lv.At(q, tol);
+        var at = Under(q, tol);
         if ((at.Count == 0 || at.All(e => e.Plate)) && Lv.HoleAt(q) is null && PickDig(q, tol * 2, add)) return;
         if (!add || at.Count > 0) NoDig();
         // hapja e murit nën pikë; klikimi i dytë në të njëjtin vend merr vetë murin
@@ -301,6 +301,7 @@ public sealed partial class PlanEditor
 
     (P2 At, string Kind, int Index)? GripAt(P2 q, double tol)
     {
+        if (NodesNow) return null;          // pamja analitike: kapen pikat e modelit, jo trupat
         if (SelOpening is { } so) return (so.At - q).Len <= tol ? (so.At, "lëviz", 4) : null;
         if (OneLine is { } ln) { var lg = ln.Grips().Where(x => (x.At - q).Len <= tol).OrderBy(x => (x.At - q).Len).ToList(); return lg.Count > 0 ? lg[0] : null; }
         if (OneDig is { } dg) { var gg = GripsOf(dg).Where(x => (x.At - q).Len <= tol).OrderBy(x => (x.At - q).Len).ToList(); return gg.Count > 0 ? gg[0] : null; }
@@ -457,6 +458,7 @@ public sealed partial class PlanEditor
 
     public bool Key(string key)
     {
+        if (NodeKey(key)) return true;
         switch (key)
         {
             case "Back": if (Typed.Length == 0) { if (!DropPoint()) return false; Track(); Update(); return true; } Typed = Typed[..^1]; Update(); return true;
@@ -499,6 +501,7 @@ public sealed partial class PlanEditor
     /// <summary>Shigjetat: 1 cm (Shift 10 cm); shtypjet e njëpasnjëshme janë një ndryshim.</summary>
     public void Nudge(int x, int y, bool big)
     {
+        if (NodeNudge(x, y, big)) return;
         if (Tool == PlanTool.Axis && !Busy && SelGrid is { } ag)
         {
             var n = ag.C is null ? FamilyOf(ag)?.N ?? new P2(1, 0) : new P2(1, 0); double by = new P2(x, y).Dot(n) * (big ? 100 : 10); if (Math.Abs(by) >= 0.5 && AxisOp(ag, by) is { } aop) Do(new[] { aop }, "aksi-shigjetat"); return;
@@ -1059,6 +1062,9 @@ public sealed partial class PlanEditor
     /// <summary>Çfarë pritet tani, për rreshtin e gjendjes.</summary>
     public string Prompt => Tool switch
     {
+        PlanTool.Select when Pull is { } pull => pull.Snap.Length > 0 ? $"Te {pull.Snap} · lësho për ta vendosur · Esc anulon" : "Brenda trupit të elementit · lësho për ta vendosur · Esc anulon",
+        PlanTool.Select when NodesOn && NodePick is not null => "Zvarrite ose shkruaj numrat te paneli · shigjetat: 1 cm (Shift 10 cm) · Del: vendi automatik",
+        PlanTool.Select when NodesOn => "Zvarrit një pikë: nyja e kolonës (e kuqe) ose skaji i vijës (blu); struktura nuk lëviz",
         PlanTool.Select when SelOpening is not null => "Kap pikën e hapjes ose shtyp M · shigjetat: 1 cm (Shift 10 cm) · klik i dyfishtë: dritarja · Del: fshi",
         PlanTool.Select when Stair is not null => "Tërhiq skajin e krahut (këndi) ose të sheshpushimit (thellësia) · kliko përsëri sheshpushimin: kontura e tij · Del: fshi",
         PlanTool.Select when OneLanding => "Sheshpushimi: kap kulmin, brinjën ose harkun · kliko jashtë për ta mbyllur",
