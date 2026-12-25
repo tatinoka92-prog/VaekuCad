@@ -137,8 +137,8 @@ public class McpPresenceTests
         }
         Assert.NotNull(resp!["result"]);
         Assert.True(p.IsOn(DateTime.UtcNow));
-        McpPipe.Send(pipe, McpPresence.ByeMsg("Claude Desktop", 7), 2000);
-        for (int i = 0; i < 50 && p.IsOn(DateTime.UtcNow); i++) Thread.Sleep(20);
+        // si ura: mbyllja pret përgjigjen, që drita të jetë fikur me siguri (edhe kur makina është e ngarkuar)
+        Assert.NotNull(McpPipe.Send(pipe, McpPresence.ByeMsg("Claude Desktop", 7, 99), 10000)?["result"]);
         Assert.False(p.IsOn(DateTime.UtcNow));
         cts.Cancel();
     }
