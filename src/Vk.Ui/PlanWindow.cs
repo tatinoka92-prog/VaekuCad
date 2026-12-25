@@ -168,7 +168,7 @@ public sealed partial class PlanWindow : Window
     {
         if (_closeOk || !_s.Dirty || Host.Ending) return;
         MessageBoxResult r; _asking = true;
-        try { r = MessageBox.Show(this, $"Ndryshimet e planit ({_s.File.Ops.Count} gjithsej) nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
+        try { r = MessageBox.Show(this, $"Ndryshimet e planit ({_s.File.Steps().Count} gjithsej) nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
         finally { _asking = false; }
         if (r == MessageBoxResult.No) return;
         e.Cancel = true;
@@ -337,7 +337,7 @@ public sealed partial class PlanWindow : Window
     {
         if (id is null) { _ed.Select(Array.Empty<string>()); Draw3D(); RefreshRight(); return; }
         id = _s.Home(id); if (_ed.Lv.Get(id) is null || _ed.Lv.Get(id)!.Below) OpenLevelOf(id);
-        _ed.Select(new[] { id }); RefreshRight(); Draw3D();
+        if (!_ed.SelectStair(id)) _ed.Select(new[] { id }); RefreshRight(); Draw3D();
         if (right && _ed.Lv.Get(id) is { } e) Menu(e);
     }
 
@@ -587,6 +587,7 @@ public sealed partial class PlanWindow : Window
         D("+ Soletë", PlanTool.Slab, "soleta", "Kulmet me radhë, Enter e mbyll");
         D("+ Hapje", PlanTool.Opening, "hapja", "Derë ose dritare në mur: kliko murin; përmasat dhe lartësia nga dyshemeja te dritarja");
         D("Çarje", PlanTool.Hole, "carja", "Hapje në soletë: dy cepa, ose 80 Tab 60");
+        D("+ Shkallë", PlanTool.Stair, "shkalla", "Një krah, në vijë, U, L, me kënd ose tre krahë; hapja në soletë krijohet vetë");
         D("Vija", PlanTool.Line, "vija", "Vijë, polilinjë, spline, katror, rreth: ndihmëse mbi plan, ose bëhet kolonë, tra, mur, soletë");
         edit.Children.Add(Ui.T("KAP", 11, true, Ui.Sub, new Thickness(14, 5, 6, 0)));
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
@@ -742,7 +743,7 @@ public sealed partial class PlanWindow : Window
         var d = new Microsoft.Win32.SaveFileDialog { Title = "Lista e ndryshimeve", Filter = "CSV (*.csv)|*.csv", FileName = "VAEKU_ndryshimet_plani.csv", InitialDirectory = Session.OutFolder is { } f && Directory.Exists(f) ? f : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
         if (d.ShowDialog(this) != true) return;
         File.WriteAllText(d.FileName, PlanReport.Csv(_s), new System.Text.UTF8Encoding(true));
-        Say($"U ruajt lista me {_s.File.Ops.Count} ndryshime: {d.FileName}");
+        Say($"U ruajt lista me {_s.File.Steps().Count} ndryshime: {d.FileName}");
     }
 
     // ================================================================= majtas
@@ -837,7 +838,7 @@ public sealed partial class PlanWindow : Window
                 }
                 for (int i = fl.Count - 1; i >= 0; i--)
                 {
-                    var f = fl[i]; if (f.Tower != tower) continue; Blank(f.Levels[^1].Elev); bool on = f.Has(_level); int ch = _s.File.Ops.Count(o => f.Levels.Any(l => l.Name == o.Level || l.Id == o.Level));
+                    var f = fl[i]; if (f.Tower != tower) continue; Blank(f.Levels[^1].Elev); bool on = f.Has(_level); int ch = _s.File.Steps().Count(o => f.Levels.Any(l => l.Name == o.Level || l.Id == o.Level));
                     string name = f.Typical ? $"{PlanTowers.Short(f.Levels[0])} ÷ {PlanTowers.Short(f.Levels[^1])} (TIP)" : PlanTowers.Short(f.Levels[0]);
                     string lev = f.Typical ? $"{Num.Level(f.Levels[0].Elev)} ÷ {Num.Level(f.Levels[^1].Elev)}" : Num.Level(f.Levels[0].Elev);
                     var parts = new List<string> { lev };
@@ -879,14 +880,14 @@ public sealed partial class PlanWindow : Window
 
     void FillChanges()
     {
-        SaveState(); _changes.Children.Clear(); int n = _s.File.Ops.Count;
+        SaveState(); _changes.Children.Clear(); var steps = _s.File.Steps(); int n = steps.Count;
         _changesHead.Text = n == 0 ? "NDRYSHIMET · asnjë" : $"NDRYSHIMET · {n}";
         for (int i = n - 1; i >= 0; i--)
         {
-            var o = _s.File.Ops[i]; int ix = i;
+            var o = steps[i]; int ix = o.Index;
             var d = new DockPanel { Margin = new Thickness(12, 2, 8, 2) };
             var u = new Button { Content = "↶", Width = 24, Height = 22, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Foreground = Ui.B(Color.FromRgb(21, 101, 192)), Cursor = Cursors.Hand, ToolTip = "Kthe vetëm këtë ndryshim", Padding = new Thickness(0) };
-            u.Click += (_, _) => Guard("KTHIMI", () => { int k = _ed.Remove(ix); if (k > 1) Say($"U kthyen {k} ndryshime: {k - 1} mbështeteshin tek ai."); });
+            u.Click += (_, _) => Guard("KTHIMI", () => { int k = _ed.Remove(ix) - o.Count; if (k > 0) Say($"U kthye bashkë me {k} ndryshime që mbështeteshin tek ai."); });
             DockPanel.SetDock(u, Dock.Right); d.Children.Add(u);
             var lv = Ui.T(o.Level, 10.5, false, Ui.Grey, new Thickness(6, 0, 6, 0)); DockPanel.SetDock(lv, Dock.Right); d.Children.Add(lv);
             d.Children.Add(new TextBlock { Text = o.Text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });

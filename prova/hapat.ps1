@@ -370,9 +370,9 @@ Step 'plani: kafazi me katër mure, dera me dritare' {
   function KK([string]$id, $w) { $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Mur$' 'Button' 5 (Pln)); Kliko 650 150
   foreach ($h in (800, 155, 200), (845, 300, 220), (700, 365, 200), (655, 200, 220)) { $q = Px $h[0] $h[1]; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 300; Keys "$($h[2]){ENTER}"; Settle 90; NoBox }
-  $t = Stat; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 5) { throw "katër mure dhe hapja e soletave: $(Ndryshime), para $n · $t" }
+  $t = Stat; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 4) { throw "katër mure dhe hapja e soletave: $(Ndryshime), para $n · $t" }
   [void](Click '^\+ Hapje$' 'Button' 5 (Pln)); $q = Px 750 150; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Kliko 750 150; $w = Win ' Hapja e murit$' 15; KK 'hapja_gjeresia' $w; Keys '^a'; Keys '100{TAB}'; KK 'hapja_mes' $w; Shot 'plani_hapja_murit'; KK 'hapja_ok' $w; Settle 120; NoBox; $u = Stat; Keys '{ESC}'; Keys '{ESC}'
-  if ((Ndryshime) -ne $n + 6) { throw "dera: $(Ndryshime), para $n · $u" }; Shot 'plani_kafazi'
+  if ((Ndryshime) -ne $n + 5) { throw "dera: $(Ndryshime), para $n · $u" }; Shot 'plani_kafazi'
   for ($i = 0; $i -lt 5; $i++) { Keys '^z'; Settle 90; NoBox }; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
 }
 Step 'plani: matja dhe filtri' {
@@ -386,6 +386,14 @@ Step 'plani: vija – drejtkëndësh me përmasa, pastaj bëhet kolonë' {
   Keys '60{TAB}40{ENTER}'; Settle 30; $t = Stat; if ($t -notmatch 'drejtkëndësh 60×40 cm') { throw "vija: $t" }; if ((Ndryshime) -ne $n) { throw "vija nuk është ndryshim i modelit: $(Ndryshime), para $n" }
   Keys '{ESC}'; Keys '{ESC}'; Kliko 815 250; KK 'vijaKolone'; Settle 90; NoBox; $u = Stat; Shot 'plani_vija_kolone'; if ((Ndryshime) -ne $n + 1 -or $u -notmatch 'K 60x40') { throw "kolona nga vija: $(Ndryshime), para $n · $u" }
   Keys '^z'; Settle 90; Keys '^z'; Settle 30; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
+}
+Step 'plani: shkalla – U në kuti, këndi 90° dhe sheshpushimi me hark' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Shkallë$' 'Button' 5 (Pln)); Kliko 1645 1040; $q = Px 1900 1520; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 500; Shot 'plani_shkalla'
+  Kliko 1900 1520; $t = Stat; Settle 120; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ shkallë SHK\d+ U') { throw "shkalla: $(Ndryshime), para $n · $t" }
+  Kliko 1710 1250; Settle 30; KK 'shkKendi'; Keys '^a'; Keys '90{ENTER}'; $u = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 2 -or $u -notmatch 'këndi mes krahëve 90°') { throw "këndi: $(Ndryshime), para $n · $u" }
+  KK 'pushHark'; $v = Stat; Settle 120; NoBox; Shot 'plani_shkalla_hark'; if ((Ndryshime) -ne $n + 3 -or $v -notmatch 'me hark') { throw "harku: $(Ndryshime), para $n · $v" }
+  Keys '{ESC}'; foreach ($i in 1, 2, 3) { Keys '^z'; Settle 90 }; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u · $v"
 }
 Step 'plani: konsoli nga skaji, pastaj skaji bëhet hark' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); $b = (ById 'formaKonsol').Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400

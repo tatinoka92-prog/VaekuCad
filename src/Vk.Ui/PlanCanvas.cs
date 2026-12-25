@@ -239,6 +239,7 @@ sealed class PlanCanvas : FrameworkElement
                 dc.DrawRectangle(Br(Colors.White, 0.85), null, new Rect(-ft.Width / 2 - 3, -w - ft.Height - 3, ft.Width + 6, ft.Height)); dc.DrawText(ft, new Point(-ft.Width / 2, -w - ft.Height - 3));
                 dc.Pop(); dc.Pop();
             }
+        foreach (var s in ed.GhostStairs) DrawStair(dc, s);
         foreach (var (a, b, s) in ed.GhostDims) DimLine(dc, ToPx(a), ToPx(b), s, Blue);
         if (ed.Measured is { } ms) DrawMeasure(dc, ms.Pts, ms.Closed, ms.Text, false);
         if (ed.Tool is PlanTool.Measure or PlanTool.Area && ed.Points.Count > 0) { var l = ed.Points.ToList(); if ((ed.Cursor - l[^1]).Len >= 1) l.Add(ed.Cursor); if (l.Count > 1) DrawMeasure(dc, l, ed.Tool == PlanTool.Area, PlanEditor.MeasureOf(l, ed.Tool == PlanTool.Area), true); }
@@ -251,7 +252,7 @@ sealed class PlanCanvas : FrameworkElement
         if (from is { } f && _inside)
         {
             var a = ToPx(f);
-            if (ed.Tool != PlanTool.Hole && !(ed.Tool == PlanTool.Slab && ed.SlabForm == SlabForm.Rect || ed.Tool == PlanTool.Line && ed.LineForm is LineForm.Rect or LineForm.Spline || ed.ArcOpen)) dc.DrawLine(Pn(Blue, 1, true), a, cur);
+            if (ed.Tool != PlanTool.Hole && !(ed.Tool == PlanTool.Slab && ed.SlabForm == SlabForm.Rect || ed.Tool == PlanTool.Line && ed.LineForm is LineForm.Rect or LineForm.Spline || ed.StairBoxNow || ed.StairHot is not null || ed.ArcOpen)) dc.DrawLine(Pn(Blue, 1, true), a, cur);
             if (ed.Tool == PlanTool.Rotate) dc.DrawEllipse(null, Pn(Blue, 1, true), a, 42, 42);
         }
         if (ed.TrackLine is { } tl) { dc.DrawLine(Pn(Snap, 1, true), ToPx(tl.From), ToPx(tl.To)); Cross(dc, ToPx(tl.From), 5, Pn(Snap, 1.4)); }
@@ -273,6 +274,15 @@ sealed class PlanCanvas : FrameworkElement
                 dc.DrawRectangle(hot ? Br(Ui.Red) : kind == "~lëviz" ? Br(Color.FromRgb(120, 180, 240)) : Br(Blue), Pn(Colors.White, 1), Sq(p, 4.5));
             }
 
+        // shkalla: cepat e nisjes (katrorë), skajet e krahëve (rrethi portokalli: këndi), skaji i sheshpushimit (thellësia)
+        if (ed.Stair is { Spec: { } sp } && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate && ed.Stair is { Spec: { } sq })
+            foreach (var (at, kind, _) in ed.StairGrips(sq))
+            {
+                var p = ToPx(at); bool hot = (ed.StairHot ?? ed.Base) is { } bb && (bb - at).Len < 1;
+                if (kind == "§krahu") { dc.DrawEllipse(hot ? Br(Ui.Red) : Br(Color.FromRgb(224, 140, 60)), Pn(Colors.White, 1), p, 6, 6); continue; }
+                dc.DrawRectangle(hot ? Br(Ui.Red) : kind == "§pushimi" ? Br(Color.FromRgb(120, 180, 240)) : Br(Blue), Pn(Colors.White, 1), Sq(p, 4.5));
+            }
+
         // pasojat pranë elementeve
         if (ed.Preview is { } pv)
             foreach (var x in pv.Effects.Where(x => x.Id.Length > 0).Take(9))
@@ -286,6 +296,22 @@ sealed class PlanCanvas : FrameworkElement
             dc.DrawRectangle(Br(cross ? Snap : Blue, 0.10), Pn(cross ? Snap : Blue, 1, cross), new Rect(_down, _mouse));
         }
         if (_inside && Dyn && ed.Readout() is { } rd) DrawInput(dc, ed, rd, cur);
+    }
+
+    /// <summary>Shkalla që po vizatohet: krahët me ngritjet, sheshpushimet, vija e ngjitjes me shigjetë dhe numri i ngritjeve.</summary>
+    void DrawStair(DrawingContext dc, StairPlan.Layout s)
+    {
+        var fill = Br(Color.FromRgb(224, 140, 90), 0.28); var thin = Pn(Blue, 1); var way = new List<Point>();
+        foreach (var l in s.Lands) dc.DrawGeometry(fill, Pn(Blue, 1.8), Shape(l.Poly, null));
+        foreach (var (g, i) in s.Legs.Select((x, i) => (x, i)))
+        {
+            dc.DrawGeometry(fill, Pn(Blue, 1.8), Shape(g.Poly, null)); var n = g.Dir.Perp * (g.W / 2);
+            for (int k = 0; k < g.N; k++) { var q = g.From + g.Dir * (g.G * k); dc.DrawLine(thin, ToPx(q - n), ToPx(q + n)); }
+            if (i > 0 && i - 1 < s.Lands.Count) way.Add(ToPx(s.Lands[i - 1].Pivot)); way.Add(ToPx(g.From)); way.Add(ToPx(g.To));
+            var ft = Ft($"{g.N}", 12, Br(Blue)); var m = ToPx(g.From + (g.To - g.From) * 0.5 + n * 0.5); dc.DrawRectangle(Br(Colors.White, 0.85), null, new Rect(m.X - ft.Width / 2 - 3, m.Y - ft.Height / 2, ft.Width + 6, ft.Height)); dc.DrawText(ft, new Point(m.X - ft.Width / 2, m.Y - ft.Height / 2));
+        }
+        var red = Pn(Ui.Red, 1.6); for (int i = 1; i < way.Count; i++) dc.DrawLine(red, way[i - 1], way[i]);
+        if (way.Count > 1) { var u = way[^1] - way[^2]; if (u.Length > 1) { u.Normalize(); var w = new Vector(-u.Y, u.X); dc.DrawLine(red, way[^1], way[^1] - u * 9 + w * 4.5); dc.DrawLine(red, way[^1], way[^1] - u * 9 - w * 4.5); } dc.DrawEllipse(Br(Ui.Red), null, way[0], 3, 3); }
     }
 
     /// <summary>Vijat e vizatuara me dorë duken (shtresa "Vijat").</summary>
@@ -439,9 +465,9 @@ sealed class PlanCanvas : FrameworkElement
             x += fw + 4;
             if (unit.Length > 0) { var u = Ft(unit, 12, Br(Blue)); dc.DrawText(u, new Point(x, y + 4)); x += u.Width + 8; }
         }
-        bool rot = ed.Tool == PlanTool.Rotate;
+        bool rot = ed.TypesDegrees;
         Field(a, rot ? (t.Length > 0 ? "°" : "") : "cm", !second, t.Length > 0);
-        if (rd.B.Length > 0) Field(b, ed.Tool == PlanTool.Hole ? "cm" : "", second, true);
+        if (rd.B.Length > 0) Field(b, ed.Tool == PlanTool.Hole || ed.StairBoxNow ? "cm" : "", second, true);
     }
 
     // ================================================================= mausi
@@ -547,7 +573,7 @@ sealed class PlanCanvas : FrameworkElement
                 if (ed.Tool != PlanTool.Select) { ed.SetTool(PlanTool.Select); break; }
                 if (ShowLines && _lineHover is { } lh) { if (!ed.SelLines.Contains(lh)) ed.SelectLines(new[] { lh }); MenuAsked?.Invoke(null); break; }
                 var under = ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault();
-                if (under is not null && !ed.Sel.Contains(under.Id)) ed.Select(new[] { under.Id });
+                if (under is not null && !ed.Sel.Contains(under.Id) && !ed.SelectStair(under.Id)) ed.Select(new[] { under.Id });
                 MenuAsked?.Invoke(under);
                 break;
             case Drag.Window:

@@ -37,7 +37,7 @@ public sealed partial class PlanWindow
     void EdgePanel()
     {
         string k = _ed.EdgeKind; var e = _ed.One; if (e is null) return;
-        _rightHead.Children.Add(Line(Ui.T(k switch { "kulmi" => "Kulmi", "harku" => "Harku", _ => "Brinja" }, 16, true), Ui.T(_s.Name(e.E) + " · kontura e soletës", 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
+        _rightHead.Children.Add(Line(Ui.T(k switch { "kulmi" => "Kulmi", "harku" => "Harku", _ => "Brinja" }, 16, true), Ui.T(_s.Name(e.E) + (e.Cat == Cat.Stair ? " · kontura e sheshpushimit" : " · kontura e soletës"), 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
         var c = Card("Çfarë bëhet", "Tab e ndërron");
         void Mode(string text, string id, ContourMode m) => c.Children.Add(Id(Radio(text, _ed.EdgeMode == m, () => Guard("KONTURA", () => { _ed.SetEdgeMode(m); RefreshRight(); _cv.Focus(); }), "kontura"), id));
         Mode(k == "kulmi" ? "lëviz kulmin" : "lëviz brinjën", "konturaLeviz", ContourMode.Move);

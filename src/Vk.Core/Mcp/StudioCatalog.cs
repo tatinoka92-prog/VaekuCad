@@ -110,7 +110,10 @@ public static class StudioCatalog
             "{\"do\":\"contour\",\"id\":\"slab id\",\"op\":\"arc|line|corner|insert|remove\",\"x\":…,\"y\":… (point on the side or the corner),\"radius\":300,\"dx\":0,\"dy\":0,\"major\":false} (arc = the side becomes an arc, corner = rounds the corner, insert = new corner at x+dx,y+dy), " +
             "{\"do\":\"opening\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…} (opening in a slab), " +
             "{\"do\":\"add_opening\",\"id\":\"wall id\",\"x\":…,\"y\":… (centre) | \"from\":… (cm from wall end 1 to the near jamb),\"w\":90,\"h\":210,\"sill\":0,\"kind\":\"door|window\"} (door or window in a wall; sill = height above the floor), " +
-            "{\"do\":\"edit_opening\",\"x\":…,\"y\":… (a point in it),\"dx\":…,\"dy\":…,\"w\":…,\"h\":…,\"sill\":…}, {\"do\":\"delete_opening\",\"x\":…,\"y\":…}, {\"do\":\"measure\",\"points\":[[x,y],…],\"area\":false}. " +
+            "{\"do\":\"edit_opening\",\"x\":…,\"y\":… (a point in it),\"dx\":…,\"dy\":…,\"w\":…,\"h\":…,\"sill\":…}, {\"do\":\"delete_opening\",\"x\":…,\"y\":…}, " +
+            "{\"do\":\"add_stair\",\"shape\":\"one|line|u|l|angle|three\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":… (box, for one, line, u) | \"angle\":0 (first riser centre and direction of climb),\"turn\":60,\"right\":false,\"width\":120,\"tread\":30,\"t\":18,\"risers\":0,\"gap\":10,\"landing\":\"straight|skew|cut|arc\",\"depth\":120,\"radius\":…,\"skew\":15,\"opening\":true} " +
+            "(stair with its landing and the opening in the slab above, on every storey with a slab above it; risers 0 = from the storey height), " +
+            "{\"do\":\"set_stair\",\"id\":\"any part of it\",\"turn\":120 (angle between the flights),\"flight\":1 (which turn),\"steps\":[9,10], …the fields of add_stair} (the opening follows; \"angle\" turns the first flight), {\"do\":\"measure\",\"points\":[[x,y],…],\"area\":false}. " +
             "Storeys: {\"do\":\"levels\",\"above\":6,\"below\":2,\"h\":300} (how many storeys above and below the ground floor), " +
             "{\"do\":\"level_add\",\"above\"|\"below\":\"KATI 2\",\"name\":\"…\",\"h\":320,\"count\":1} (same structure as that storey), {\"do\":\"level_delete\",\"name\":\"KATI 2\"}, " +
             "{\"do\":\"level_set\",\"name\":\"KATI 1\",\"h\":350,\"elev\":…,\"rename\":\"MEZANIN\"}, {\"do\":\"level_names\"} (KATI -1, PERDHE, KATI 1 …). " +

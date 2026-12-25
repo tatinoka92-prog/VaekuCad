@@ -53,7 +53,7 @@ public static class PlanEdit
         var x = new Ctx(p, op, name ?? DefaultName);
         if (op.Kind is PlanKinds.Towers or PlanKinds.TowerCopy or PlanKinds.TowerEdit or PlanKinds.TowerDelete) { PlanTowers.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Levels) { PlanLevels.Apply(p, op.Levels ?? new(), x.Res); return x.Res; }
-        bool add = op.Kind is PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab;
+        bool add = op.Kind is PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab or PlanKinds.AddStair;
         if (!add)
         {
             x.Set = op.Ids.Select(id => p.Elements.FirstOrDefault(e => e.Id == id)).OfType<Element>().ToList();
@@ -61,6 +61,8 @@ public static class PlanEdit
             if (x.Set.Count < op.Ids.Count) x.Say(x.Set[0], "një pjesë e elementeve nuk gjendet më në model", $"{x.Set.Count} nga {op.Ids.Count}", Impact.Warn);
         }
         var walls = p.Of(Cat.Wall).Where(w => w.Openings.Count > 0).ToDictionary(w => w, w => (w.P1.XY, w.P2.XY));
+        // shkalla e lëvizur, e kopjuar ose e fshirë merr me vete hapjen e saj në soletë
+        var shafts = op.Stair is { Hole: true } || op.Stair is null && op.Kind is PlanKinds.Move or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.Rotate or PlanKinds.Delete or PlanKinds.Vertex or PlanKinds.Edge or PlanKinds.Outline && x.Set.Any(e => e.Cat == Cat.Stair) ? StairPlan.Shafts(p, op.Ids) : null;
         switch (op.Kind)
         {
             case PlanKinds.Opening or PlanKinds.OpeningEdit or PlanKinds.OpeningDelete: PlanOpenings.Apply(p, op, x.Res, x.Set, x.Name); return x.Res;
@@ -80,10 +82,12 @@ public static class PlanEdit
             case PlanKinds.Vertex: Vertex(x); break;
             case PlanKinds.Edge: Edge(x); break;
             case PlanKinds.Outline: Outline(x); break;
+            case PlanKinds.AddStair or PlanKinds.Stair: StairPlan.Apply(p, op, x.Res, x.Name); break;
             case PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab: Add(x); break;
             default: x.Res.Error = $"lloj i panjohur ndryshimi '{op.Kind}'"; break;
         }
         PlanOpenings.Keep(p, walls, x.Res, x.Name);
+        if (shafts is not null && x.Res.Ok) StairPlan.Holes(p, shafts, StairPlan.Shafts(p, op.Ids.Concat(op.New ?? new()).Concat(x.Res.Changed).Concat(shafts.SelectMany(s => s.Key.Split(',')))), x.Res, x.Name);
         return x.Res;
     }
 

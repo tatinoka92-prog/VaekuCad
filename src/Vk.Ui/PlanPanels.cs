@@ -86,7 +86,7 @@ public sealed partial class PlanWindow
             Cat.Wall => $"mur t={Cm(e.B)} · {L()}",
             Cat.Slab => $"soletë h={Cm(e.B)} · {SlabTypes.Name(PlanSheet.KindOf(e))}",
             Cat.Foundation => $"themel h={Cm(e.B)}",
-            Cat.Stair => "shkallë",
+            Cat.Stair => Vk.Core.Analysis.StairForms.IsFlight(e) ? $"krahu, {e.Steps} ngritje" : "sheshpushimi",
             _ => "",
         };
     }
@@ -95,20 +95,20 @@ public sealed partial class PlanWindow
 
     void RefreshRight()
     {
-        _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null;
+        _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null;
         if (_cv.NotesMode) { NotesPanel(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
-        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.OpeningOf() is { } op) { OpeningPanel(op); Foot(); return; }
         var sel = _ed.Selected.ToList();
         if (sel.Count == 0 && _ed.SelLines.Count > 0) { LinesPanel(); Foot(); return; }
         if (sel.Count == 0) { Nothing(); Foot(); return; }
-        var e = sel[0]; bool one = sel.Count == 1;
+        var e = sel[0]; var stair = _ed.Stair; bool one = sel.Count == 1 || stair is not null;
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         string name = one ? _s.Name(e.E) : $"{sel.Count} elemente";
         head.Children.Add(Ui.T(name, 16, true));
-        head.Children.Add(Ui.T(one ? $"{Describe(e.E)} · {_level.Name}" : string.Join(", ", sel.GroupBy(x => x.Cat).Select(g => $"{g.Count()} {CatName(g.Key, g.Count())}")), 12, false, Ui.Sub, new Thickness(10, 3, 0, 0)));
+        head.Children.Add(Ui.T(stair is not null ? $"{(stair.Spec is { } sc ? $"shkallë {sc.Shape} · {string.Join(" + ", sc.Legs.Select(l => l.N))} ngritje" : "shkallë")} · {_level.Name}" : one ? $"{Describe(e.E)} · {_level.Name}" : string.Join(", ", sel.GroupBy(x => x.Cat).Select(g => $"{g.Count()} {CatName(g.Key, g.Count())}")), 12, false, Ui.Sub, new Thickness(10, 3, 0, 0)));
         _rightHead.Children.Add(head);
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 8, 0, -8) };
         foreach (var t in new[] { "Gjeometria", "Armimi", "Kontrolli", "Ndikimi" })
@@ -146,12 +146,13 @@ public sealed partial class PlanWindow
     string _rightState = "";
     void LiveRight()
     {
-        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.ArcNext}|{_ed.SlabForm}";
+        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
         if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool != PlanTool.Rotate)
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }
         if (_measureNow is { } now && _ed.Tool is PlanTool.Measure or PlanTool.Area) now.Text = _ed.MeasureNow;
         if (_fx is not null) FillEffects();
+        FillStair();
     }
 
     // ================================================================= gjeometria
@@ -160,6 +161,7 @@ public sealed partial class PlanWindow
     {
         var e = sel[0]; bool one = sel.Count == 1; var cats = sel.Select(x => x.Cat).Distinct().ToList();
         FilterCard();
+        if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e);
         if (e.Cat != Cat.Stair)
         {
             var c = Card(_ed.Tool switch { PlanTool.Copy => "Kopjo (C) · pika bazë", PlanTool.Rotate => "Rrotullo (R)", PlanTool.Stretch => "Shtrij (S)", _ => "Lëviz (M) · pika bazë" }, e.Plate ? "kulmet, brinjët, qendra" : "9 pika kapjeje");
@@ -176,7 +178,7 @@ public sealed partial class PlanWindow
         if (cats.Count == 1) Section(sel, e);
         if (cats.All(k => k is Cat.Column or Cat.Wall)) HeightCard(sel);
         if (_ed.SelHole is null) FloorsCard(sel);
-        if (one && _ed.SelHole is null) { FxCard(e); }
+        if ((one || _ed.Stair is not null) && _ed.SelHole is null) { FxCard(e); }
         ScopeCard(e);
         SnapCard();
         if (one) KeysCard();
@@ -573,7 +575,7 @@ public sealed partial class PlanWindow
     {
         var (t, sub) = _ed.Tool switch
         {
-            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Line => (_ed.Into == LineTo.None ? "Vijë e re" : $"{Cap(PlanEditor.NameOf(_ed.Into))} me vijë", LineForms.First(f => f.Form == _ed.LineForm).Name), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => _ed.SlabForm == SlabForm.Cantilever ? ("Konsol i ri", "kliko skajin") : ("Soletë e re", _ed.SlabForm switch { SlabForm.Rect => "dy cepa", SlabForm.Circle => "qendra dhe rrezja", _ => "kulmet me radhë" }), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
+            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Line => (_ed.Into == LineTo.None ? "Vijë e re" : $"{Cap(PlanEditor.NameOf(_ed.Into))} me vijë", LineForms.First(f => f.Form == _ed.LineForm).Name), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Stair => ("Shkallë e re", _ed.StairBoxNow ? "dy cepa" : "nisja dhe drejtimi"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => _ed.SlabForm == SlabForm.Cantilever ? ("Konsol i ri", "kliko skajin") : ("Soletë e re", _ed.SlabForm switch { SlabForm.Rect => "dy cepa", SlabForm.Circle => "qendra dhe rrezja", _ => "kulmet me radhë" }), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
         };
         _rightHead.Children.Add(Line(Ui.T(t, 16, true), Ui.T(sub, 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
         void Set(Action f) { f(); if (_ed.Tool == PlanTool.Column || _ed.Busy) _ed.Move(_ed.Cursor, 0.001); RefreshRight(); }
@@ -626,6 +628,7 @@ public sealed partial class PlanWindow
                 Storeys0(); break;
             case PlanTool.Opening: NewOpeningPanel(Set); break;
             case PlanTool.Line: NewLinePanel(Set); break;
+            case PlanTool.Stair: NewStairPanel(Set); break;
             default:
                 Card("Si vizatohet").Children.Add(Wrap("Kliko cepin e parë, pastaj cepin e dytë. Përmasat mund t'i shkruash: 80 Tab 60 Enter = 80×60 cm. Hapja pret soletën dhe armimi rreth saj llogaritet vetë. Një hapje kliko dhe Del e fshin.")); break;
         }
@@ -776,6 +779,7 @@ public sealed partial class PlanWindow
                 I("Zmadho sipas analizës…", "", () => { _tab = "Kontrolli"; RefreshRight(); });
             // elementet e lidhura: trarët mbi kolonë, kolonat e traut
             foreach (var b in Linked(e).Take(6)) I($"Zgjidh {_s.Name(b.E)}", "", () => { _ed.Select(new[] { b.Id }); RefreshRight(); });
+            if (_ed.Stair is { Spec: { } sp }) foreach (var (ld, i) in _ed.Stair.Els.Where(x => !Vk.Core.Analysis.StairForms.IsFlight(x) && _ed.Lv.Get(x.Id) is not null).Select((x, i) => (x, i))) I(sp.Legs.Count > 2 ? $"Kontura e sheshpushimit {i + 1}" : "Kontura e sheshpushimit", "", () => { _ed.Select(new[] { ld.Id }); RefreshRight(); });
             I("Zgjidh të gjitha si ky", "", () => { _ed.SelectLike(e); RefreshRight(); });
             if (_seg != "3D") I("Shiko në 3D", "", () => Segment("3D")); else I("Shiko në plan", "", () => { Segment("Plani"); GoTo(e.Id); });
             m.Items.Add(new Separator());

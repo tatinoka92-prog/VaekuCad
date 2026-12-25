@@ -10,7 +10,7 @@ public static class PlanKinds
     public const string Move = "lëviz", Copy = "kopjo", Stretch = "shtrij", Rotate = "rrotullo", Delete = "fshi", Section = "seksioni",
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
         Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia",
-        Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje",
+        Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje", AddStair = "+shkallë", Stair = "shkalla",
         Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
 }
 
@@ -32,6 +32,8 @@ public sealed class PlanOp
     public List<string> Ids { get; set; } = new();
     /// <summary>Elementet e reja (kopjo, +kolonë, +tra …): id-ja e re për çdo element; te kopja në rendin e <see cref="Ids"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? New { get; set; }
+    /// <summary>Vjen bashkë me ndryshimin para tij (shkalla në çdo kat, vija që u bë disa mure): një rresht i listës, një ↶.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool With { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dx { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dy { get; set; }
     /// <summary>Rrotullimi (gradë, kundër orës).</summary>
@@ -75,6 +77,8 @@ public sealed class PlanOp
     /// <summary>"kontura": rrezja e harkut (mm); te brinja + = harku jashtë soletës, − = brenda saj. <see cref="Type"/> thotë çfarë bëhet
     /// (<see cref="ContourOps"/>), <see cref="Base"/> është pika te brinja ose te kulmi, <see cref="End"/> = 1 harku mbi gjysmërreth.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double R { get; set; }
+    /// <summary>"+shkallë" dhe "shkalla": parametrat e shkallës së një kati; <see cref="Z"/>[0] = kuota ku nis dhe ku mbërrin.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StairSpec? Stair { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>
@@ -85,6 +89,9 @@ public sealed class PlanOp
 }
 
 /// <summary>Ndryshimet e planit të projektit (vk_plani.json).</summary>
+/// <summary>Një veprim i listës së ndryshimeve: ndryshimi i parë i tij, sa janë, teksti dhe kati ku u bë.</summary>
+public sealed record PlanStep(int Index, int Count, string Text, string Level);
+
 public sealed class PlanFile
 {
     public const string FileName = "vk_plani.json";
@@ -102,6 +109,20 @@ public sealed class PlanFile
     {
         if (Ops.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
         Sources.SafeFile.Write(path, JsonSerializer.Serialize(this, VkJson.Options));
+    }
+
+    /// <summary>Ndryshimet siç i sheh përdoruesi: ato që u bënë bashkë janë një rresht.</summary>
+    public List<PlanStep> Steps()
+    {
+        var res = new List<PlanStep>();
+        for (int i = 0; i < Ops.Count;)
+        {
+            int n = 1; while (i + n < Ops.Count && Ops[i + n].With) n++; var o = Ops[i]; string t = o.Text;
+            if (n > 1 && Ops.Skip(i).Take(n).All(x => x.Kind == o.Kind && x.Stair is not null)) t = $"{(o.Kind == PlanKinds.AddStair ? $"+ shkallë {o.Stair!.Mark} {o.Stair.Shape}" : t)} · {n} kate";
+            else if (n > 1 && Ops.Skip(i).Take(n).Any(x => x.Text != t)) t += n == 2 ? " + 1 tjetër" : $" + {n - 1} të tjera";
+            res.Add(new PlanStep(i, n, t, o.Level)); i += n;
+        }
+        return res;
     }
 
     public PlanFile Clone() => new() { Ops = Ops.Select(o => o.Copy()).ToList() };

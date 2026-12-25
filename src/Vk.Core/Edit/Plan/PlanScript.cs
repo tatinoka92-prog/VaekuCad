@@ -46,10 +46,30 @@ public static class PlanScript
                 if (e.Cat == Cat.Wall && !e.Below) foreach (var o in e.E.Openings.Where(o => pl.OnFloor(e, o)))
                     sb.AppendLine($"      hapje {o.Kind} {Cm(o.Width)}x{Cm(o.Head - o.Sill)}, {Cm(Math.Max(0, PlanOpenings.BaseOf(e.E) + o.Sill - lv.Elev))} nga dyshemeja, qendra {At(PlanOpenings.At(e.E, o.Offset + o.Width / 2))}");
             }
+        var stairs = StairPlan.Groups(s.Live, pl.Els.Where(e => e.Cat == Cat.Stair).Select(e => e.Id).ToHashSet());
+        if (stairs.Count > 0) sb.AppendLine("Shkallët (set_stair merr id-në e çdo pjese):");
+        foreach (var g in stairs)
+        {
+            var (z0, z1) = StairPlan.Span(g); var c = StairPlan.Read(g); string ids = string.Join(", ", g.Select(e => e.Id));
+            sb.AppendLine(c is null ? $"  {g[0].Mark} | {ids} | krahë të lakuar (ndryshohen te Revit-i)"
+                : $"  {g[0].Mark} | {ids} | {c.Shape}, {string.Join("+", c.Legs.Select(l => l.N))} ngritje {Num.F((z1 - z0) / Math.Max(1, c.N) / 10, "0.0")}/{Cm(c.G)}, krahu {Cm(c.W)}, t={Cm(c.T)} | nis te {At(c.At)}, drejtimi {Num.F(c.Angle, "0.#")}°" +
+                  string.Concat(c.Legs.Skip(1).Select((l, i) => $" | kthesa {Num.F(l.Turn, "0.#")}°, sheshpushimi {l.Land!.Form switch { LandForm.Cut => "i thyer", LandForm.Arc => "me hark", LandForm.Skew => $"me kënd {Num.F(l.Land.Skew, "0.#")}°", LandForm.Free => "me dorë", _ => "i drejtë" }}")));
+        }
         var lines = s.Notes.Lines.Where(l => l.On(lv)).ToList();
         if (lines.Count > 0) sb.AppendLine("Vijat ndihmëse (convert_line i kthen në element):");
         foreach (var l in lines) sb.AppendLine($"  {l.Id} | {l.Text()}{(l.All ? " | në çdo kat" : "")}{(l.Print ? " | te fleta" : "")} | {string.Join(" ", l.P.Take(12).Select(At))}{(l.P.Count > 12 ? " …" : "")}");
         return (true, sb.ToString().TrimEnd());
+    }
+
+    static StairShape? ShapeAs(string s) => s.Trim().ToLowerInvariant() switch { "" or "u" => StairShape.U, "one" or "single" => StairShape.One, "line" or "straight" => StairShape.Line, "l" => StairShape.L, "angle" => StairShape.Angle, "three" => StairShape.Three, _ => null };
+
+    /// <summary>Sheshpushimi nga hapi: landing (straight, skew, cut, arc), depth, radius (prerja ose harku), skew në gradë.</summary>
+    static string? Land(JsonObject a, Func<string, double> n, StairLand l)
+    {
+        string f = (McpProtocol.Str(a, "landing") ?? "").Trim().ToLowerInvariant();
+        LandForm? form = f switch { "" => a["skew"] is not null ? LandForm.Skew : l.Form, "straight" => LandForm.Straight, "skew" or "angle" => LandForm.Skew, "cut" or "broken" => LandForm.Cut, "arc" => LandForm.Arc, _ => null };
+        if (form is null) return $"landing '{f}' nuk njihet (straight, skew, cut, arc)"; l.Form = form.Value; if (a["depth"] is not null) l.D = n("depth");
+        l.R = l.Form is LandForm.Cut or LandForm.Arc ? a["radius"] is not null ? n("radius") : l.R : 0; l.Skew = l.Form == LandForm.Skew ? McpProtocol.Num(a, "skew", l.Skew == 0 ? 15 : l.Skew) : 0; return null;
     }
 
     /// <summary>Vija nga hapi add_line: forma, pikat [x, y, R] (R = pjesa deri te tjetra është hark, + jashtë/majtas …), qendra dhe rrezja.</summary>
@@ -169,7 +189,7 @@ public static class PlanScript
 
     /// <summary>Ndryshimet e ruajtura, me numrin për undo.</summary>
     public static string Changes(PlanFile f) => f.Ops.Count == 0 ? "Plani nuk ka ndryshime: është siç erdhi nga Revit/MIDAS."
-        : $"{f.Ops.Count} ndryshime:\n" + string.Join("\n", f.Ops.Select((o, i) => $"  {i + 1}. [{o.Level}] {o.Text}"));
+        : $"{f.Steps().Count} ndryshime:\n" + string.Join("\n", f.Steps().Select(o => $"  {o.Index + 1}. [{o.Level}] {o.Text}"));
 
     /// <summary>
     /// Zbaton hapat te sesioni me radhë; në të parin që nuk zbatohet ndalet dhe asnjë nuk mbetet. Teksti: çdo hap dhe pasojat e tij.
@@ -312,6 +332,36 @@ public static class PlanScript
                     if (LineOf() is { } wrong) return Stop(wrong);
                     ed.NewOff0 = N("base"); ed.NewOff1 = N("top");
                     ok = Lines(PlanTool.Wall); break;
+                case "add_stair":
+                {
+                    // kuti (x, y, x2, y2) ose nisja e ngjitjes me drejtimin (x, y, angle)
+                    if (ShapeAs(S("shape")) is not { } sh) return Stop($"shape '{a["shape"]}' nuk njihet (one, line, u, l, angle, three)");
+                    if (a["x"] is null || a["y"] is null) return Stop("mungon x, y");
+                    bool box = a["x2"] is not null; if (box && sh is not (StairShape.One or StairShape.Line or StairShape.U)) return Stop("kutia vlen për one, line dhe u; për të tjerat jep x, y dhe angle");
+                    (ed.StairLand.Form, ed.StairLand.D, ed.StairLand.R, ed.StairLand.Skew) = (LandForm.Straight, 0, 0, 0); if (Land(a, N, ed.StairLand) is { } bad4) return Stop(bad4);
+                    ed.StairW = N("width") > 0 ? N("width") : 1200; ed.StairG = N("tread") > 0 ? N("tread") : 300; ed.StairT = N("t") > 0 ? N("t") : 180; ed.StairGap = a["gap"] is null ? 100 : N("gap");
+                    ed.StairN = McpProtocol.Int(a, "risers", 0); ed.StairHole = McpProtocol.Bool(a, "opening", true); ed.StairRot = box ? McpProtocol.Num(a, "angle", 0) : 0; ed.StairTurn = Math.Abs(McpProtocol.Num(a, "turn", 60)); ed.StairRight = McpProtocol.Bool(a, "right", McpProtocol.Num(a, "turn", 1) < 0);
+                    P2 p0 = new(N("x"), N("y")); double an = McpProtocol.Num(a, "angle", 0) * Math.PI / 180; ok = ed.AddStair(sh, p0, box ? new P2(N("x2"), N("y2")) : p0 + new P2(1000 * Math.Cos(an), 1000 * Math.Sin(an)), box);
+                    break;
+                }
+                case "set_stair":
+                {
+                    if (!ed.SelectStair(S("id"))) return Stop($"'{S("id")}' nuk është shkallë në {lv.Name}"); if (ed.Stair is not { Spec: { } now }) return Stop("shkalla ka krahë të lakuar: ndryshohet te Revit-i");
+                    int k = McpProtocol.Int(a, "flight", 1); if (a["turn"] is not null || a["landing"] is not null || a["depth"] is not null || a["radius"] is not null || a["skew"] is not null) if (a["shape"] is null && (k < 1 || k >= now.Legs.Count)) return Stop($"flight {k}: shkalla ka {now.Legs.Count - 1} kthesa");
+                    StairShape? to2 = null; if (a["shape"] is not null && (to2 = ShapeAs(S("shape"))) is null) return Stop($"shape '{a["shape"]}' nuk njihet (one, line, u, l, angle, three)");
+                    string? why = null; var by = (a["steps"] as JsonArray)?.Select(x => McpProtocol.Int(new JsonObject { ["v"] = x?.DeepClone() }, "v", 0)).ToList();
+                    ok = ed.SetStair(c =>
+                    {
+                        if (to2 is { } z) c.Take(StairPlan.Reshape(c, z, Math.Abs(McpProtocol.Num(a, "turn", 60)), a["right"] is null ? null : McpProtocol.Bool(a, "right", false)));
+                        if (a["angle"] is not null) { if (McpProtocol.Bool(a, "keep_landing", false)) StairPlan.SetFirst(c, McpProtocol.Num(a, "angle", 0)); else c.Angle = StairPlan.Norm(McpProtocol.Num(a, "angle", 0)); }
+                        if (a["turn"] is not null && k < c.Legs.Count) { double v = McpProtocol.Num(a, "turn", 0); if (v > 0 && c.Legs[k].Turn < 0 && a["right"] is null) v = -v; if (a["right"] is not null) v = Math.Abs(v) * (McpProtocol.Bool(a, "right", false) ? -1 : 1); StairPlan.SetTurn(c, k, v); }
+                        if (N("width") > 0) StairPlan.SetWidth(c, N("width")); if (N("tread") > 0) foreach (var l in c.Legs) l.G = N("tread"); if (N("t") > 0) c.T = c.TLand = N("t"); if (a["gap"] is not null && k < c.Legs.Count) c.Legs[k].Gap = N("gap");
+                        if (by is { Count: > 0 }) { if (by.Count != c.Legs.Count || by.Any(x => x < 1)) why = $"steps: duhen {c.Legs.Count} numra"; else for (int i = 0; i < by.Count; i++) c.Legs[i].N = by[i]; } else if (McpProtocol.Int(a, "risers", 0) is > 1 and var n) StairPlan.SetRisers(c, n);
+                        if (k < c.Legs.Count) { var l = c.Legs[k].Land ??= new(); if (N("depth") > 0) StairPlan.SetDepth(c, k, N("depth")); if (a["landing"] is not null || a["radius"] is not null || a["skew"] is not null) { var t = new StairLand { Form = l.Form, R = l.R, Skew = l.Skew }; why ??= Land(a, N, t); if (why is null) StairPlan.SetForm(c, k, t.Form, t.R, t.Skew); } }
+                    }, "me numra");
+                    if (why is not null) { if (ok) { s.Undo(); } return Stop(why); }
+                    break;
+                }
                 case "add_line":
                 {
                     // vija ndihmëse, ose drejt e në element (into): kolona me polilinjë, traret përgjatë një vije, muret me hark
@@ -398,7 +448,7 @@ public static class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, opening, add_opening, edit_opening, delete_opening, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

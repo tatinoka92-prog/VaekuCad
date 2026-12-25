@@ -248,7 +248,7 @@ public sealed class PlanSession
         else
         {
             var names = ops.Any(o => o.Kind == PlanKinds.Levels || o.Tower is not null) ? PlanLevels.Names(Source, File) : null;
-            File.Ops.AddRange(ops.Select(o => o.Copy()));
+            File.Ops.AddRange(ops.Select((o, i) => { var c = o.Copy(); c.With = i > 0; return c; }));
             if (names is not null) NotesFollow(names);
         }
         Set(p);
@@ -271,8 +271,8 @@ public sealed class PlanSession
     public bool Group(Func<bool> f)
     {
         int depth = _undo.Count; var redo = _redo.Reverse().ToList();
-        bool ok = f();
-        if (ok) { while (_undo.Count > depth + 1) _undo.Pop(); return true; }
+        int from = File.Ops.Count; bool ok = f();
+        if (ok) { while (_undo.Count > depth + 1) _undo.Pop(); for (int i = from + 1; i < File.Ops.Count; i++) File.Ops[i].With = true; return true; }
         if (_undo.Count > depth)
         {
             while (_undo.Count > depth + 1) _undo.Pop();
@@ -302,6 +302,19 @@ public sealed class PlanSession
         if (index < 0 || index >= File.Ops.Count) return 0;
         Push(); _redo.Clear(); _merge = null;
         var names = PlanLevels.Names(Source, File);
+        // veprimi me disa ndryshime (shkalla në çdo kat) kthehet i gjithi, nga i fundit te i pari
+        var head = new Dictionary<PlanOp, PlanOp>(); foreach (var o in File.Ops) head[o] = o.With && head.Count > 0 ? head.Values.Last() : o;
+        int k = 1, n = 0; while (index + k < File.Ops.Count && File.Ops[index + k].With) k++;
+        while (k-- > 0) n += Take(index + k);
+        for (int i = 0; i < File.Ops.Count; i++) File.Ops[i].With = i > 0 && head[File.Ops[i]] == head[File.Ops[i - 1]];
+        NotesFollow(names);
+        Rebuild();
+        return n;
+    }
+
+    /// <summary>Heq ndryshimin <paramref name="index"/> dhe ato që varen prej tij, pa rillogaritur modelin.</summary>
+    int Take(int index)
+    {
         var gone = new HashSet<string>(File.Ops[index].New ?? new());
         // kati i ri që hiqet merr me vete elementet e tij ("C12@k3", "C12@k3p") dhe ndryshimet mbi to
         var levels = (File.Ops[index].Levels ?? new()).Where(l => l.New).Select(l => l.Key).ToHashSet();
@@ -338,8 +351,6 @@ public sealed class PlanSession
             o.Ids = keep.Select(k => o.Ids[k]).ToList();
             if (o.Ids.Count == 0) { File.Ops.RemoveAt(i--); n++; }
         }
-        NotesFollow(names);
-        Rebuild();
         return n;
     }
 

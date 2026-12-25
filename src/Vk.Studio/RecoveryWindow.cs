@@ -77,7 +77,7 @@ sealed class RecoveryWindow : Window
     {
         var l = new List<string>();
         if (!w.State.Linked && w.Dirty) l.Add("ndryshime që nuk janë te skedari");
-        if (w.State.Plan is { } p) l.Add($"plani i strukturave ({p.File.Ops.Count} ndryshime)");
+        if (w.State.Plan is { } p) l.Add($"plani i strukturave ({p.File.Steps().Count} ndryshime)");
         if (w.State.Panel is { } r) l.Add($"hekuri i {r.Title}");
         return string.Join(", ", l);
     }

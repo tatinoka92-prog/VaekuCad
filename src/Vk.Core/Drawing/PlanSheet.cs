@@ -1211,7 +1211,10 @@ public static partial class PlanSheet
         // trau i pushimit që nuk është në model: kontur i ndërprerë me shënimin brenda, kur e nxë
         foreach (var q in fl.Supposed)
         {
-            var o = Ms(q); d.Add(new PLine(o, true, Layers.PlanBeamEdge));
+            var o = Ms(q); var land = fl.Stairs.FirstOrDefault(s => s.Steps <= 1 && Geo.Inside(s.Poly, (q[0] + q[2]) / 2));
+            // te sheshpushimi me hark ose i thyer brezi mbaron te kontura
+            if (land is not null && q.Any(x => !Geo.Inside(land.Poly, x) && Geo.DistToPoly(land.Poly, x) > 5)) { var cut = Geo.Clean(ClipConvex(Ms(land.Poly), Geo.Area(o) < 0 ? o.AsEnumerable().Reverse().ToList() : o), 0.01); if (cut.Count > 2) o = cut; }
+            d.Add(new PLine(o, true, Layers.PlanBeamEdge));
         }
         // pilotat (nën themel, të fshehura): rrethi me vijë të ndërprerë dhe kryqi në qendër
         foreach (var pl in fl.Piles)
@@ -2211,8 +2214,11 @@ public static partial class PlanSheet
         double k = 1.0 / sc;
         var fanCs = Fans(p).Select(f => f.O).ToList();
         var done = new List<(P2 C, double R)>();
+        // te hapja e shkallës rrezja nuk pritet nga konturet e krahëve dhe të sheshpushimit
+        var lines = fl.Stairs.SelectMany(t => t.Poly.Select((q, i) => (A: q * k, B: t.Poly[(i + 1) % t.Poly.Count] * k))).ToList();
+        bool Cross(Box b) => lines.Any(e => new P2[] { new(b.MinX, b.MinY), new(b.MaxX, b.MinY), new(b.MaxX, b.MaxY), new(b.MinX, b.MaxY) } is var c && Enumerable.Range(0, 4).Any(i => Geo.Intersect(e.A, e.B, c[i], c[(i + 1) % 4], out _)));
         foreach (var s in fl.Slabs.Where(s => s.Kind != SlabKind.Ramp))
-            foreach (var poly in s.Holes.Prepend(s.Outer))
+            foreach (var (poly, hole) in s.Holes.Select(h => (h, true)).Prepend((s.Outer, false)))
             {
                 int n = poly.Count;
                 if (n < 5) continue;
@@ -2225,17 +2231,19 @@ public static partial class PlanSheet
                     var cen = a + new P2((c - a).Y * A2 - (b - a).Y * C2, (b - a).X * C2 - (c - a).X * A2) * (1 / den);
                     return (cen, (cen - b).Len);
                 }
-                int i0 = 0;
+                int i0 = 0, first = done.Count;
                 while (i0 < n)
                 {
                     var c0 = Circ(i0);
                     if (c0 is null || c0.Value.R < 1000 || c0.Value.R > 200000) { i0++; continue; }
+                    // pikat ruhen me 0.1 mm: te harqet e vogla (hapja e shkallës) rrezja nga tri pika lëviz disa mm
+                    double chord = (poly[(i0 + 1) % n] - poly[i0]).Len, tolR = c0.Value.R * Math.Clamp(0.3 * c0.Value.R / Math.Max(1, chord * chord), 0.003, 0.03);
                     int j = i0 + 1;
-                    while (j < n && Circ(j) is { } cj && (cj.C - c0.Value.C).Len < 0.003 * c0.Value.R && Math.Abs(cj.R - c0.Value.R) < 0.003 * c0.Value.R) j++;
+                    while (j < n && Circ(j) is { } cj && (cj.C - c0.Value.C).Len < tolR && Math.Abs(cj.R - c0.Value.R) < tolR) j++;
                     // hark i vërtetë: ≥ 6 pika në të njëjtin rreth dhe ≥ 10° (vala e lirë nuk është hark)
                     double sweep = j - i0 >= 2 ? Math.Abs(Deg(poly[(i0 - 1 + n) % n] - c0.Value.C, poly[Math.Min(j, n - 1) % n] - c0.Value.C)) : 0;
                     if (sweep > 180) sweep = 360 - sweep;
-                    if (j - i0 >= 5 && sweep >= 15 && !done.Any(q => (q.C - c0.Value.C).Len < 50 && Math.Abs(q.R - c0.Value.R) < 20))
+                    if (j - i0 >= 5 && sweep >= 15 && !done.Any(q => (q.C - c0.Value.C).Len < 50 && Math.Abs(q.R - c0.Value.R) < 20) && !(hole && done.Skip(first).Any(q => Math.Abs(q.R - c0.Value.R) < 20)))
                     {
                         done.Add(c0.Value);
                         var cc = c0.Value.C * k;
@@ -2243,9 +2251,9 @@ public static partial class PlanSheet
                         string t = $"R={Num.Level(c0.Value.R).TrimStart('+')}" + (fromO ? " (O)" : "");
                         double tw = TextMetrics.Width(t, 1.8, true);
                         // pika e harkut ku etiketa nuk zë kutitë e akseve, kuotat apo etiketat e tjera (mesi, pastaj 1/3, 2/3, …)
-                        P2 m = default, dir = default, tail = default; bool found = false;
+                        P2 m = default, dir = default, tail = default; bool found = false, clear = false;
                         var cands = from side in new[] { 1, -1 }
-                                    from len in new[] { 7.0, 13 }
+                                    from len in hole ? new[] { 7.0, 13, 3.5, 18 } : new[] { 7.0, 13 }
                                     from fr in new[] { 0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9 }
                                     select (side, len, fr);
                         foreach (var (side, len, fr) in cands)
@@ -2257,10 +2265,11 @@ public static partial class PlanSheet
                             var tq = mq + dq * len; var at = tq + dq * 0.6;
                             var bx = dq.X >= 0 ? new Box(at.X, at.Y - 1.2, at.X + tw, at.Y + 1.2) : new Box(at.X - tw, at.Y - 1.2, at.X, at.Y + 1.2);
                             var lb = Geo.BoundsOf(new[] { mq, tq }).Inflate(0.3);
-                            bool free = !occupied.Any(o => o.Overlaps(bx, 0.5) || o.Overlaps(lb, 0));
+                            bool free = !occupied.Any(o => o.Overlaps(bx, 0.5) || o.Overlaps(lb, 0)) && !(hole && Cross(bx.Inflate(0.3)));
                             if (!found || free) { m = mq; dir = dq; tail = tq; found = true; }
-                            if (free) break;
+                            if (free) { clear = true; break; }
                         }
+                        if (hole && !clear) { i0 = Math.Max(j, i0 + 1); continue; }     // hapja pa vend të lirë: rrezja lexohet te fleta e shkallës
                         d.L(m, tail, Layers.Text);
                         var tri = new List<P2> { m, m + dir * 1.6 + dir.Perp * 0.5, m + dir * 1.6 - dir.Perp * 0.5 };
                         d.Add(new Hatch(tri, Layers.Text)); d.Add(new PLine(tri, true, Layers.Text));

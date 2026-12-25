@@ -278,8 +278,14 @@ public static class Bars3D
             for (int i = 0; i < b.Count / 2; i++)
                 foreach (double z in new[] { ld.Z - ld.T + c + fd.DiaB + b.Dia / 2, ld.Z - c - fd.DiaT - b.Dia / 2 })
                 {
-                    var q = f.From + f.Dir * (s0 + c + dir * i * b.Spacing);
-                    o.Add(b.Dia, true, At(q + perp * w0, z), At(q + perp * w1, z));
+                    var q = f.From + f.Dir * (s0 + c + dir * i * b.Spacing); double a = w0, e = w1;
+                    if (ld.Skew)
+                    {
+                        // kontura e pjerrët ose me hark: shufra nis dhe mbaron te brinja, me mbulesë
+                        var cut = new List<double>(); for (int j = 0; j < ld.Outline.Count; j++) if (Geo.Intersect(q + perp * (w0 - 1000), q + perp * (w1 + 1000), ld.Outline[j], ld.Outline[(j + 1) % ld.Outline.Count], out var x)) cut.Add((x - q).Dot(perp));
+                        if (cut.Count < 2) continue; a = cut.Min() + c; e = cut.Max() - c; if (e - a < 200) continue;
+                    }
+                    o.Add(b.Dia, true, At(q + perp * a, z), At(q + perp * e, z));
                 }
         }
     }

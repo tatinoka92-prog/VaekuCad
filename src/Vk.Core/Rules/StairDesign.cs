@@ -14,6 +14,10 @@ public sealed class StairPlate
     public double Depth { get; init; }
     /// <summary>Pushimi: gjerësia tërthore (e të gjithë pushimit, mm).</summary>
     public double Width { get; init; }
+    /// <summary>Kontura me brinjë të pjerrëta ose me hark ndaj krahut: shufrat priten sipas konturës.</summary>
+    public bool Skew { get; init; }
+    /// <summary>Trau i supozuar ndjek kordën e skajit me hark ose të thyer, jo një brinjë të drejtë.</summary>
+    public bool Chord { get; set; }
     public string Id { get; init; } = "";
     public List<P2> Outline { get; init; } = new();
     /// <summary>Mbështetja te skaji i largët i pushimit ("muri M3", "tra T2-1"…).</summary>
@@ -26,7 +30,7 @@ public sealed class StairPlate
     /// <summary>E njëjta pllakë me trashësi tjetër (vetëm për llogaritjen e trashësisë së nevojshme).</summary>
     internal StairPlate At(double t) => new()
     {
-        Landing = Landing, Ground = Ground, Z = Z, T = t, Depth = Depth, Width = Width, Id = Id, Outline = Outline,
+        Landing = Landing, Ground = Ground, Z = Z, T = t, Depth = Depth, Width = Width, Skew = Skew, Chord = Chord, Id = Id, Outline = Outline,
         Support = Support, SupportFound = SupportFound, Supposed = Supposed,
     };
 }
@@ -192,25 +196,102 @@ public static class StairDesign
                 Id = e.Id, Mark = e.Mark.Length > 0 ? e.Mark : "SHK1", Type = e.Type, Level = lv?.Name ?? Num.Level(z0),
                 N = n, R = (z1 - z0) / n, G = g, B = w1 - w0, T = t, Z0 = z0, Z1 = z1, From = from, To = to, Outline = ol,
                 Form = Vk.Core.Analysis.StairForms.Of(e), W0 = w0, W1 = w1,
-                Lower = Plate(p, r, landings, z0, from, dir * -1, t, levels),
-                Upper = Plate(p, r, landings, z1, to, dir, t, levels),
+                Lower = Plate(p, r, landings, z0, from, dir * -1, t, levels, -w1, -w0),
+                Upper = Plate(p, r, landings, z1, to, dir, t, levels, w0, w1),
             });
         }
         return res;
     }
 
-    /// <summary>Pushimet pa mbështetje në model, një herë për çdo pushim (dy krahët e tij kanë të njëjtin skaj të largët).</summary>
+    /// <summary>
+    /// Pushimet pa mbështetje në model, një herë për çdo pushim (dy krahët e tij kanë të njëjtin skaj të largët). Kur krahu i dytë
+    /// kthehet me kënd te një pushim jo-drejtkëndësh, skajet e largëta janë dy: dalin të dy trarët. Kur ata do të kryqëzoheshin brenda
+    /// pushimit (skaj me hark ose i thyer), del një tra i vetëm që i mban të dy krahët.
+    /// </summary>
     public static List<(StairFlight Flight, StairPlate Landing)> Unsupported(VkProject p, Urim r) =>
         Flights(p, r).SelectMany(f => new[] { (f, f.Lower), (f, f.Upper) }).Where(x => x.Item2.Supposed is not null)
-                     .GroupBy(x => x.Item2.Id).Select(g => g.OrderByDescending(x => x.Item2.Depth).First()).ToList();
+                     .GroupBy(x => x.Item2.Id).SelectMany(g =>
+                     {
+                         var o = g.OrderByDescending(x => x.Item2.Depth).ToList(); var res = o.Take(1).ToList();
+                         foreach (var x in o.Skip(1).Where(x => x.Item2.Skew)) if (res.All(y => Math.Abs(Axis(x.Item2).Dot(Axis(y.Item2))) < 0.94)) res.Add(x);
+                         return res.Count == 2 && Common(res[0], res[1]) is { } one ? new() { one } : res;
+                     }).ToList();
 
-    static StairPlate Plate(VkProject p, Urim r, List<Element> landings, double z, P2 at, P2 outward, double tFlight, List<Level> levels)
+    /// <summary>Një tra për të dy krahët, kur trarët e tyre kryqëzohen brenda pushimit: kalon ku vijat e mesit të krahëve dalin te skaji i largët.</summary>
+    static (StairFlight, StairPlate)? Common((StairFlight F, StairPlate L) x, (StairFlight F, StairPlate L) y)
+    {
+        var ol = x.L.Outline; var (a, b) = x.L.Supposed!.Value; var (c, d) = y.L.Supposed!.Value; double h = StairPlate.SupposedB / 2;
+        if (!x.L.Chord || !y.L.Chord || ol.Count < 3 || !Geo.Intersect(a, b, c, d, out var q) || !Geo.Inside(ol, q) && Geo.DistToPoly(ol, q) > h) return null;
+        P2? Far((StairFlight F, StairPlate L) z)
+        {
+            var o = (z.F.To - z.F.From).Unit; bool up = ReferenceEquals(z.F.Upper, z.L); var at = (up ? z.F.To : z.F.From) + o.Perp * ((z.F.W0 + z.F.W1) / 2); if (!up) o *= -1; P2? far = null;
+            for (int i = 0; i < ol.Count; i++) if (Geo.Intersect(at + o * 5, at + o * 1e5, ol[i], ol[(i + 1) % ol.Count], out var s) && (far is null || (s - at).Len > (far.Value - at).Len)) far = s;
+            return far;
+        }
+        if (Far(x) is not { } p || Far(y) is not { } r || (r - p).Len < 300) return null;
+        var u = (r - p).Unit; var n = (Geo.Centroid(ol) - p).Dot(u.Perp) >= 0 ? u.Perp : u.Perp * -1; var (l, e) = Chord(ol, (p + r) / 2 + n * h, u); if ((e - l).Len < 300) return null;
+        x.L.Supposed = (l, e); return x;
+    }
+
+    static P2 Axis(StairPlate x) => (x.Supposed!.Value.B - x.Supposed.Value.A).Unit;
+
+    /// <summary>Kontura me brinjë as paralele as pingul me krahun (sheshpushim me kënd, i thyer ose me hark).</summary>
+    static bool Oblique(List<P2> ol, P2 dir)
+    {
+        for (int i = 0; i < ol.Count; i++) { var e = ol[(i + 1) % ol.Count] - ol[i]; if (e.Len > 60 && Math.Abs(e.Unit.Dot(dir)) is > 0.026 and < 0.99966) return true; }
+        return false;
+    }
+
+    /// <summary>
+    /// Pushimi jo-drejtkëndësh: thellësia matet në vazhdim të krahut (9 rreze mbi gjerësinë e tij), mbështetja kërkohet te skaji ku
+    /// dalin rrezet; kur mungon, trau supozohet përgjatë atij skaji, ose te korda kur skaji është hark.
+    /// </summary>
+    static StairPlate SkewPlate(VkProject p, Element ld, List<P2> ol, double z, P2 at, P2 o, double t, double w0, double w1)
+    {
+        var perp = o.Perp; var c = Geo.Centroid(ol); var hits = new List<(P2 P, int E)>(); double mid = (w0 + w1) / 2, w = w1 - w0;
+        for (int k = 0; k < 9; k++)
+        {
+            var q = at + perp * (mid + w * (k - 4) * 0.123) + o * 5; (P2 P, int E) best = (default, -1); double d0 = -1;
+            for (int i = 0; i < ol.Count; i++) if (Geo.Intersect(q, q + o * 1e5, ol[i], ol[(i + 1) % ol.Count], out var x) && (x - q).Len > d0) { d0 = (x - q).Len; best = (x, i); }
+            if (best.E >= 0) hits.Add(best);
+        }
+        double all = ol.Max(q => (q - at).Dot(o)), depth = hits.Count > 0 ? hits.Max(h => (h.P - at).Dot(o)) : Math.Max(0, all);
+        var pl = new StairPlate { Landing = true, Skew = true, Z = z, T = t, Depth = depth, Width = depth > 1 ? Math.Abs(Geo.Area(ol)) / depth : 0, Id = ld.Id, Outline = ol };
+        // mbështetja te skaji: të paktën dy nga tri pikat (skajet dhe mesi i krahut) mbi të njëjtin mur ose tra
+        var pts = hits.Count >= 3 ? new[] { hits[0].P, hits[hits.Count / 2].P, hits[^1].P } : new[] { at + o * depth };
+        bool Holds(P2 a, P2 b, double bw) => Math.Abs((b - a).Unit.Dot(o)) < 0.8 && pts.Count(q => Geo.DistToSeg(q, a, b) <= bw / 2 + 300) * 2 > pts.Length;
+        var wall = p.Of(Cat.Wall).FirstOrDefault(x => { double zb = Math.Min(x.P1.Z, x.P2.Z); return z >= zb - 50 && z <= zb + x.H + 50 && Holds(x.P1.XY, x.P2.XY, x.B); });
+        if (wall is not null) { pl.Support = "muri " + (wall.Mark.Length > 0 ? wall.Mark : wall.Type); pl.SupportFound = true; return pl; }
+        var beam = p.Of(Cat.Beam).FirstOrDefault(x => Math.Abs(Math.Max(x.P1.Z, x.P2.Z) - z) <= 150 && Holds(x.P1.XY, x.P2.XY, x.B));
+        if (beam is not null) { pl.Support = "tra " + (beam.Mark.Length > 0 ? beam.Mark : beam.Type); pl.SupportFound = true; return pl; }
+        pl.Support = "tra pushimi (i supozuar)";
+        if (hits.Count >= 2)
+        {
+            // brinja ku dalin më shumë rreze; hark ose brinjë e shkurtër: korda ndërmjet rrezeve të skajshme
+            var g = hits.GroupBy(h => h.E).OrderByDescending(x => x.Count()).First(); P2 a = ol[g.Key], b = ol[(g.Key + 1) % ol.Count];
+            if (g.Count() * 2 <= hits.Count || (b - a).Len < 0.75 * w) { a = hits[0].P; b = hits[^1].P; pl.Chord = true; }
+            var u = (b - a).Unit; var n = (c - a).Dot(u.Perp) >= 0 ? u.Perp : u.Perp * -1; var m = (a + b) / 2 + n * (StairPlate.SupposedB / 2);
+            var (l, h) = Chord(ol, m, u); if ((h - l).Len > 300) pl.Supposed = (l, h);
+        }
+        pl.Supposed ??= (at + o * Math.Max(depth - StairPlate.SupposedB / 2, 0) + perp * w0, at + o * Math.Max(depth - StairPlate.SupposedB / 2, 0) + perp * w1);
+        return pl;
+    }
+
+    /// <summary>Pjesa e drejtëzës brenda konturës, rreth pikës <paramref name="m"/>.</summary>
+    static (P2 A, P2 B) Chord(List<P2> ol, P2 m, P2 u)
+    {
+        P2 End(P2 d) { double best = 0; for (int i = 0; i < ol.Count; i++) if (Geo.Intersect(m, m + d * 1e5, ol[i], ol[(i + 1) % ol.Count], out var x) && (best == 0 || (x - m).Len < best)) best = (x - m).Len; return m + d * best; }
+        return (End(u * -1), End(u));
+    }
+
+    static StairPlate Plate(VkProject p, Urim r, List<Element> landings, double z, P2 at, P2 outward, double tFlight, List<Level> levels, double w0, double w1)
     {
         var probe = at + outward * 150;
         foreach (var ld in landings.Where(l => Math.Abs(Math.Min(l.P1.Z, l.P2.Z) - z) < 60))
         {
             var ol = Geo.Clean(ld.Outline.Select(q => q.XY).ToList());
             if (!Geo.Inside(ol, probe) && Geo.DistToPoly(ol, probe) > 120) continue;
+            if (Oblique(ol, outward)) return SkewPlate(p, ld, ol, z, at, outward, ld.B > 0 ? ld.B : tFlight, w0, w1);
             double depth = Math.Max(0, ol.Max(q => (q - at).Dot(outward)));
             var perp = outward.Perp;
             double width = ol.Max(q => (q - at).Dot(perp)) - ol.Min(q => (q - at).Dot(perp));
@@ -659,7 +740,7 @@ public static class StairDesign
             double c = f0.Cover, s = f0.SD;
             int n = (int)Math.Floor((ld.Depth - 2 * c) / s + 1e-9) + 1;
             double lw = Num.Up(ld.Width - 2 * c, 50);
-            var b = Bar("pushimi tërthor", f0.DiaD, s, 2 * n, new List<P2> { new(0, 0), new(lw, 0) }, "poshtë e sipër");
+            var b = Bar("pushimi tërthor", f0.DiaD, s, 2 * n, new List<P2> { new(0, 0), new(lw, 0) }, ld.Skew ? "poshtë e sipër; L mesatare, priten sipas konturës" : "poshtë e sipër");
             b.Nr = nr++;
             sc.LandingBars.Add(b);
         }

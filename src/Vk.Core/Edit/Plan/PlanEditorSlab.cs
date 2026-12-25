@@ -217,7 +217,7 @@ public sealed partial class PlanEditor
         bool ok = Do(new[] { ShapeOp(e, what, b, default, 0, false, what == ContourOps.Remove ? "kulmi hiqet" : "harku drejtohet") });
         Drop(); Update(); return ok;
     }
-    void Drop() { Base = null; _edgeKind = ""; _lineGrip = null; _end = 0; EdgeMode = ContourMode.Move; Tool = PlanTool.Select; Typed = ""; Ghost.Clear(); Preview = null; }
+    void Drop() { Base = null; _edgeKind = ""; _lineGrip = null; _stairGrip = null; StairDraft = null; GhostStairs.Clear(); _end = 0; EdgeMode = ContourMode.Move; Tool = PlanTool.Select; Typed = ""; Ghost.Clear(); Preview = null; }
 
     PlanOp ShapeOp(PlanEl e, string type, P2 at, P2 v, double r, bool big, string text) =>
         new() { Kind = PlanKinds.Outline, Type = type, Ids = Ids(new[] { e }), Base = at, Dx = R(v).X, Dy = R(v).Y, R = Math.Round(r, 1), End = big ? 1 : 0, Level = Level.Name, Text = $"{S.Name(e.E)} {text}" };

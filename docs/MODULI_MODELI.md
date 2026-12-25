@@ -14,7 +14,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 8 | Muri që takon kolonë nuk krijon koloncinë; qoshja, L, T, + dhe çdo thyerje këndi po | gati |
 | 9 | Kafazi formohet nga muret; hapjet e mureve edhe në plan (lëvizen; dritare me përmasat dhe lartësinë nga dyshemeja) | gati: **+ Mur**, **+ Hapje** |
 | 10 | Soleta: konsol, polilinjë me hark në kënd, pikë e re në mes, vija bëhet hark me rreze | gati: **+ Soletë**, pikat e konturës |
-| 11 | Shkalla: këndi ndryshon; sheshpushimi me kënd, i thyer ose me hark | – |
+| 11 | Shkalla: këndi ndryshon; sheshpushimi me kënd, i thyer ose me hark | gati: **+ Shkallë**, pikat e shkallës, karta **Sheshpushimi** |
 | 12 | Muret e bazamentit me ikonë më vete | gati: **+ Mur bazamenti** |
 | 13 | Matja: largësi, sipërfaqe | gati: **Mat**, **Sipërfaqe** |
 | 14 | Vijat: vijë, polilinjë, spline, katror, rreth; kthimi i tyre në kolonë, tra, mur, soletë | gati: **Vija**; format e kolonës te **+ Kolonë** |
@@ -185,3 +185,41 @@ Claude: `edit_plan` me `add_line {form, points | x, y, x2, y2 | radius | b, h, a
 `add_column {shape, b, h, t, mirror}`.
 
 Kodi: `Edit/Plan/PlanLines.cs` (`PlanLine`, `ColShapes`), `Edit/Plan/PlanEditorLines.cs`, `Vk.Ui/PlanPanelsLines.cs`.
+
+## 8. Shkalla
+
+**+ Shkallë** vizaton: **një krah**, **në vijë**, **U**, **L**, **me kënd** (çdo kthesë), **tre krahë**.
+
+- **Kuti** (një krah, në vijë, U): dy cepa, ose 250 Tab 500. Ngjitja nis te cepi i parë dhe shkon sipas brinjës së gjatë; sheshpushimi mbush fundin e
+  kutisë, gjerësia e krahëve del nga kutia.
+- **Pikë dhe drejtim**: ngritja e parë (cepi i majtë, mesi ose cepi i djathtë), pastaj drejtimi (p.sh. 300<21.3). Kthehet majtas ose djathtas.
+- Ngritjet dalin nga lartësia e katit (rreth 16.5 cm, jo mbi 17.5) ose jepen me dorë. Shkalla vendoset në çdo kat që ka soletë mbi të, ose vetëm në këtë;
+  kati me lartësi tjetër merr ngritjet e veta dhe sheshpushimi mbetet mbi të njëjtin vend.
+- **Hapja në soletën sipër** krijohet bashkë me shkallën dhe e ndjek kur ajo ndryshon, lëviz ose fshihet. Hapja më e madhe që është në model nuk preket.
+
+Klikimi i parë zgjedh gjithë shkallën, i dyti vetëm sheshpushimin ose krahun. Pikat e shkallës:
+
+| Pika | Çfarë bën |
+|---|---|
+| rrethi portokalli te skaji i krahut | këndi mes krahëve: kap 15° dhe akset, Shift i lirë, ose shkruhen gradët |
+| rrethi portokalli te ngritja e parë | krahu i parë kthehet rreth sheshpushimit, të tjerët rrinë |
+| katrori i kaltër | thellësia e sheshpushimit |
+| katrori blu | lëvizja |
+
+Paneli ka të njëjtat me numra (këndi 45, 60, 90, 180, sipas aksit, ana tjetër; gjerësia, shkelja, ngritjet e çdo krahu, pllaka, vrima) dhe formën e
+sheshpushimit: **i drejtë**, **me kënd** (skaji i pjerrët), **i thyer** (cepat e prerë), **me hark** (rrezja automatike ose e dhënë). **Ndrysho konturën me
+maus** e hap sheshpushimin si konturën e soletës: pikë e re, hark në brinjë ose në kulm.
+
+Kontrollet ndjekin mausin: 2r + g 60–65 cm, r ≤ 17.5 cm, krahu ≥ 120 cm, 18 ngritje pa pushim, sheshpushimi ≥ krahu, lartësia e lirë ≥ 2.10 m (edhe nën
+trarët), përplasja me kolona dhe mure. Janë vlera të praktikës; vendos arkitekti.
+
+Armimi: te sheshpushimi i pjerrët ose me hark thellësia matet përgjatë krahut, shufrat priten sipas konturës, dhe muri ose trau që rri nën skajin e
+pjerrët merret si mbështetje; pa të, plani tregon tra të supozuar. Shkalla me krahë të lakuar nga Revit-i lëvizet, kopjohet dhe fshihet, por format e saj
+ndryshohen atje.
+
+Një shkallë në disa kate është një rresht te NDRYSHIMET dhe një Ctrl+Z; po ashtu vija që bëhet disa mure.
+
+Claude: `edit_plan` me `add_stair {shape, x, y, x2, y2 | angle, turn, right, width, tread, t, risers, gap, landing, depth, radius, skew, opening}`,
+`set_stair {id, turn, flight, steps, …}`.
+
+Kodi: `Edit/Plan/StairPlan.cs`, `Edit/Plan/PlanEditorStairs.cs`, `Rules/StairDesign.cs` (`SkewPlate`), `Vk.Ui/PlanPanelsStairs.cs`.
