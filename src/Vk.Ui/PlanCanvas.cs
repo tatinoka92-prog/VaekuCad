@@ -220,7 +220,7 @@ sealed class PlanCanvas : FrameworkElement
             bool main = ed.Sel.Contains(g.Id) || ed.Lv.Get(g.Id) is null;
             dc.DrawGeometry(Br(main ? Color.FromRgb(224, 140, 90) : Blue, main ? 0.35 : 0.06), Pn(Blue, main ? 1.8 : 1.2, !main), Shape(g.Poly, g.Holes));
         }
-        if (ed.GhostPoly.Count > 1) dc.DrawGeometry(Br(Blue, 0.12), Pn(Blue, 1.8), Shape(ed.GhostPoly, null, ed.GhostOpen));
+        if (ed.GhostPoly.Count > 1 && ed.Tool is not (PlanTool.Measure or PlanTool.Area)) dc.DrawGeometry(Br(Blue, 0.12), Pn(Blue, 1.8), Shape(ed.GhostPoly, null, ed.GhostOpen));
         // trau dhe muri me një vijë: çdo pjesë më vete, dhe vija e klikuar kur është një faqe
         foreach (var g in ed.GhostParts) dc.DrawGeometry(Br(Color.FromRgb(224, 140, 90), 0.35), Pn(Blue, 1.8), Shape(g, null));
         // gjatësia e çdo pjese, mbi vijën e saj (kur nxë)

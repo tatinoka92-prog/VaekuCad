@@ -443,8 +443,9 @@ public sealed class Drawing
     }
 
     /// <summary>
-    /// Zinxhir kuotash në të njëjtën vijë. Teksti që nuk hyn ndërmjet shenjave del anash; kur aty ka tekst tjetër ("45 | 5 | 30"):
-    /// në anën tjetër, përndryshe një rresht më lart mbi segmentin e vet.
+    /// Zinxhir kuotash në të njëjtën vijë. Teksti që nuk hyn ndërmjet shenjave del anash: jashtë skajit të zinxhirit ose te fqinji që e ka
+    /// tekstin e vet në vend ("45 | 5 | 30"). Kurrë mbi një segment pa tekst të vetin (do të lexohej si vlera e tij: "25 | 42.5 | 90"
+    /// dilte "42.5 | 25 | 90"); atëherë del një rresht më lart mbi segmentin e vet.
     /// </summary>
     public void DimRow(IReadOnlyList<Dim> dims)
     {
@@ -464,11 +465,12 @@ public sealed class Drawing
             bool nextWide = i + 1 < n && len[i + 1] > tw[i + 1] + tw[i] + 2;
             int dir = i == 0 ? -1 : i == n - 1 ? 1 : nextWide ? 1 : -1;
             double side = len[i] / 2 + tw[i] / 2 + 0.9;
-            var tries = new List<(double, int)> { (dir * side, 0), (-dir * side, 0) };
+            var tries = new List<(double, int)>();
+            foreach (int s in new[] { dir, -dir }) { int j = i + s; if (j < 0 || j >= n || !narrow.Contains(j)) tries.Add((s * side, 0)); }
             if (len[i] >= tw[i] + 0.1) tries.Add((0, 0));      // hyn ndërmjet shenjave, pa hapësirë anash
             tries.Add((0, 1));
             foreach (var q in new[] { 0.7, 1.2, 1.8, 2.5 }) { tries.Add((dir * tw[i] * q, 1)); tries.Add((-dir * tw[i] * q, 1)); }
-            var (sh, row) = tries.FirstOrDefault(q => Free(i, q.Item1, q.Item2), tries[0]);
+            var (sh, row) = tries.FirstOrDefault(q => Free(i, q.Item1, q.Item2), (0, 1));
             Put(i, sh, row);
         }
         for (int i = 0; i < n; i++) Add(o[i] with { Shift = place[i].Shift, Lift = place[i].Row == 0 ? 0 : o[i].TextH + 0.7 });

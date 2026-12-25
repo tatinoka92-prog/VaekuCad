@@ -140,7 +140,7 @@ public sealed partial class PlanEditor
     {
         CantAt = null; if (Tool != PlanTool.Slab || SlabForm != SlabForm.Cantilever) return;
         Hit = null; TrackLine = null; Cursor = _raw; double best = Math.Max(3 * _tol, 400); PlanEl? on = null; Contour? con = null; int at = -1;
-        foreach (var e in Lv.Els.Where(e => e.Cat == Cat.Slab && !e.Below && e.Poly.Count >= 3 && PlanSheet.KindOf(e.E) is not (SlabKind.Ramp or SlabKind.Pit)))
+        foreach (var e in Lv.Els.Where(e => e.Cat == Cat.Slab && !e.Below && e.Poly.Count >= 3 && PlanSheet.KindOf(e.E) is not (SlabKind.Ramp or SlabKind.Pit or SlabKind.Pool)))
         {
             var d = Geo.DistToPoly(e.Poly, _raw); if (d >= best) continue; var c = Contour.Of(e.Poly); int i = c.EdgeAt(_raw, best); if (i < 0 || !Free(c, i, e)) continue;
             best = d; on = e; con = c; at = i;

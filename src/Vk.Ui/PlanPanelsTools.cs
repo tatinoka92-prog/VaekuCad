@@ -77,6 +77,8 @@ sealed partial class PlanWindow
 
     /// <summary>Elementet ku punon filtri: zgjedhja e parë, që një rresht i hequr të kthehet përsëri.</summary>
     List<string> _filterFrom = new();
+    /// <summary>Zgjedhja që la filtri vetë: një element i vetëm i klikuar në plan e mbyll filtrin.</summary>
+    HashSet<string> _filterKept = new();
 
     void SelectAll() { _ed.Select(_ed.Lv.Els.Where(e => !e.Below).Select(e => e.Id)); _filterFrom.Clear(); _tab = "Gjeometria"; ToolsRow(); RefreshRight(); Prompt(); _cv.Focus(); }
 
@@ -84,11 +86,11 @@ sealed partial class PlanWindow
     void FilterCard()
     {
         var now = _ed.Sel.ToHashSet();
-        if (_filterFrom.Count == 0 || now.Count == 0 || !now.IsSubsetOf(_filterFrom)) _filterFrom = now.ToList();
+        if (_filterFrom.Count == 0 || now.Count == 0 || !now.IsSubsetOf(_filterFrom) || now.Count == 1 && !_filterKept.SetEquals(now)) _filterFrom = now.ToList();
         if (_filterFrom.Count < 2) return;
         var rows = PlanFilter.Of(_filterFrom.Select(i => _ed.Lv.Get(i)).OfType<PlanEl>()); if (rows.Count < 2) return;
         var c = Card("Filtri i zgjedhjes", $"{now.Count} nga {_filterFrom.Count}");
-        void Keep(IEnumerable<string> ids) => Guard("FILTRI", () => { var from = _filterFrom; _ed.Select(ids); _filterFrom = from; RefreshRight(); _cv.Focus(); });
+        void Keep(IEnumerable<string> ids) => Guard("FILTRI", () => { var from = _filterFrom; _filterKept = ids.ToHashSet(); _ed.Select(_filterKept); _filterFrom = from; RefreshRight(); _cv.Focus(); });
         foreach (var g in rows.GroupBy(r => r.Cat))
         {
             Row(Cap(CatName(g.Key, 2)), g.SelectMany(r => r.Ids).ToList(), true, $"filtri_{g.Key}");

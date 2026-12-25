@@ -24,8 +24,26 @@ public class SheetClashTests
         var bad = new List<string>(); var seen = new HashSet<string>();
         foreach (var g in new[] { SheetKinds.Plans, SheetKinds.SettingOut, SheetKinds.Cutting }.Concat(ComponentKinds.All.SelectMany(k => k.Sheets)))
             foreach (var s in g.Build(p, r, SheetOptions.Auto, new()))
-                if (seen.Add(s.Code + s.Title)) bad.AddRange(Clashes(s.Content).Select(c => $"{s.Code}: {c}"));
+                if (seen.Add(s.Code + s.Title)) bad.AddRange(Clashes(s.Content).Concat(Misread(s.Content)).Select(c => $"{s.Code}: {c}"));
         Assert.True(bad.Count == 0, string.Join("\n", bad.Take(30)));
+    }
+
+    /// <summary>
+    /// Kuota që lexohet gabim: teksti i një segmenti qëndron në vijë te një segment tjetër, teksti i të cilit është diku tjetër
+    /// ("25 | 42.5 | 90" që dilte "42.5 | 25 | 90").
+    /// </summary>
+    static IEnumerable<string> Misread(Vk.Core.Drawing.Drawing d)
+    {
+        var all = d.Items.OfType<Dim>().ToList();
+        foreach (var a in all.Where(q => q.Shift != 0 && q.Lift == 0))
+        {
+            var u = (a.B - a.A).Unit; var at = (a.DA + a.DB) / 2 + u * a.Shift;
+            foreach (var b in all.Where(q => !ReferenceEquals(q, a) && (q.Shift != 0 || q.Lift != 0)))
+            {
+                var w = b.DB - b.DA; double l = w.Len, s = (at - b.DA).Dot(w.Unit);
+                if (Math.Abs(w.Unit.Cross(u)) < 0.01 && Math.Abs((at - b.DA).Cross(w.Unit)) < 0.05 && s > 0.02 && s < l - 0.02) yield return $"kuota {a.Value} lexohet si vlera e segmentit {b.Value} te ({at.X:0}, {at.Y:0})";
+            }
+        }
     }
 
     /// <summary>Tekstet horizontale dhe vertikale (të pjerrëtave u mbivendoset kutia, jo shkrimi) dhe tekstet e kuotave.</summary>
@@ -70,6 +88,45 @@ public class SheetClashTests
         var pack = new SheetPack(); pack.Sheets.Add(new PackSheet { Drawing = d });
         using var ms = new MemoryStream(); pack.Write(ms); ms.Position = 0;
         Assert.Equal(dims.Select(q => q.Lift), SheetPack.Read(ms).Sheets[0].Drawing.Items.Cast<Dim>().Select(q => q.Lift));
+    }
+
+    [Theory]
+    [InlineData("2.5 4.25 9 4.25 2.5")]
+    [InlineData("2.5 2.5 2.5 47")]
+    [InlineData("47 2.5 1.2 2.5")]
+    public void A_shifted_dimension_is_never_read_as_the_value_of_its_neighbour(string lengths)
+    {
+        var len = lengths.Split(' ').Select(q => double.Parse(q, System.Globalization.CultureInfo.InvariantCulture));
+        var d = new Vk.Core.Drawing.Drawing(); double x = 0; var row = new List<Dim>();
+        foreach (var l in len) { row.Add(new Dim(new P2(x, 0), new P2(x + l, 0), 3, 100, Layers.Dim)); x += l; }
+        d.DimRow(row);
+        Assert.Empty(Misread(d)); Assert.Empty(Clashes(d));
+        // te rreshti i vijës tekstet mbajnë rendin e segmenteve
+        var line = d.Items.Cast<Dim>().Where(q => q.Lift == 0).Select(q => ((q.DA + q.DB) / 2).X + q.Shift).ToList();
+        Assert.Equal(line.OrderBy(q => q), line);
+    }
+
+    [Fact]
+    public void The_slab_mark_and_the_dimensions_stay_clear_next_to_a_lift_core()
+    {
+        var p = Demo.TwoBuildings(); var r = new Urim(); var s = new PlanSession(p, new PlanFile(), null, r);
+        var (ok, text) = PlanScript.Run(s, System.Text.Json.Nodes.JsonNode.Parse("""[{"do":"add_wall","b":25,"points":[[650,630],[850,630],[850,850],[650,850],[650,630]]}]""")!.AsArray(), "PERDHE");
+        Assert.True(ok, text);
+        // dera 90 cm te muri 220 cm: segmentet 25 | 40 | 90 | 40 | 25 janë më të ngushta se teksti
+        var wall = PlanLevel.Of(s.Live, s.Live.Levels.First(l => l.Name == "PERDHE")).Els.First(e => e.Cat == Cat.Wall && (e.C - new P2(7500, 6300)).Len < 100);
+        (ok, text) = PlanScript.Run(s, System.Text.Json.Nodes.JsonNode.Parse($$"""[{"do":"add_opening","id":"{{wall.Id}}","x":750,"y":630,"w":90,"h":210}]""")!.AsArray(), "PERDHE");
+        Assert.True(ok, text);
+        var b = PlanSession.Build(p, s.File, r, null); int marks = 0, halves = 0;
+        foreach (var sh in Pipeline.PlanSheets(b.P, r, new()))
+        {
+            Assert.Empty(Clashes(sh.Content)); Assert.Empty(Misread(sh.Content));
+            // boshllëku i kafazit te fleta: hapja e soletës me përmasat 175 × 195 cm
+            var shafts = sh.Content.Items.OfType<Hatch>().Where(h => h.Layer == Layers.PlanSlab).SelectMany(h => h.Holes).Select(h => Geo.BoundsOf(h)).Where(o => Math.Abs(o.W - 17.5) < 3 && Math.Abs(o.H - 19.5) < 3).ToList();
+            foreach (var m in sh.Content.Items.OfType<Hatch>().Where(h => h.Layer == Layers.PlanMask && h.Boundary.Count == 4 && Math.Abs((h.Boundary[0] - h.Boundary[2]).Y) < 0.01 && Math.Abs((h.Boundary[1] - h.Boundary[3]).X) < 0.01))
+            { marks++; var c = (h0: m.Boundary[0], h2: m.Boundary[2]); Assert.DoesNotContain(shafts, o => o.Contains((c.h0 + c.h2) / 2)); }
+            halves += sh.Content.Items.OfType<Dim>().Count(q => q.Value == "42.5");
+        }
+        Assert.True(marks > 20); Assert.True(halves >= 2);
     }
 
     [Fact]

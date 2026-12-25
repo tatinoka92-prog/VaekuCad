@@ -1452,24 +1452,33 @@ public static partial class PlanSheet
             // vendi i rombit: poli i panelit; kur aty ka kuotë, etiketë a mur: pika më e afërt e lirë brenda panelit, te themelet e
             // veçuara edhe jashtë konturit (maja e rombit prek themelin)
             var solids = obstacles.Select(o => BoxOf(Ms(o))).Concat(fl.Stairs.Select(t => BoxOf(Ms(t.Poly)))).ToList();
-            P2 MarkSpot(SlabEl s, P2 c, double hx, double hy)
+            // boshllëku i kafazit dhe çdo hapje e soletës: rombi nuk hyn aty (paneli brenda kafazit e ka të vetin)
+            var shafts = fl.Cuts.Where(q => !q.Column && CoreOf(q) is not null).GroupBy(q => CoreOf(q)).Select(g => BoxOf(Ms(g.SelectMany(q => q.Poly).ToList())))
+                .Concat(fl.Slabs.SelectMany(x => x.Holes).Where(h => Math.Abs(Geo.Area(h.ToList())) > 0.8 * Geo.BoundsOf(h).W * Geo.BoundsOf(h).H).Select(h => BoxOf(Ms(h)))).ToList();
+            P2 MarkSpot(SlabEl s, P2 c, double hx, double hy, Func<P2, bool>? area)
             {
-                if (s.Kind == SlabKind.Raft) return c;
                 Box At(P2 q) => new(q.X - hx, q.Y - hy, q.X + hx, q.Y + hy);
+                // rregulli i boshllëkut vlen vetëm pranë kafazit; gropa e ashensorit është vetë poshtë tij
+                var voids = s.Kind == SlabKind.Pit ? new List<Box>() : shafts.Where(z => !z.Contains(c) && z.Overlaps(new Box(c.X - 26, c.Y - 26, c.X + 26, c.Y + 26), 0)).ToList();
+                if (voids.Count == 0) area = null;
                 string lt = OtherLevel(fl, s); bool level = lt.Length > 0; double lh = Math.Max(3, TextMetrics.Width(lt, 1.8, true) / 2);
                 // rombi zë gjysmën e kutisë së vet: qoshet e kutisë janë bosh
                 double Hidden(P2 q)
                 {
                     double sum = 0; var b = new Box(q.X - hx * 0.72, q.Y - hy * 0.72, q.X + hx * 0.72, q.Y + hy * 0.72); var b1 = new Box(q.X - hx, q.Y - 0.8, q.X + hx, q.Y + 0.8);
                     var b2 = level ? new Box(q.X - lh, q.Y - hy - 3, q.X + lh, q.Y - hy) : b1;      // vendi i kuotës poshtë rombit
-                    foreach (var o in occupied.Concat(solids)) foreach (var x in level ? new[] { b, b1, b2 } : new[] { b, b1 })
+                    foreach (var o in occupied.Concat(solids).Concat(voids)) foreach (var x in level ? new[] { b, b1, b2 } : new[] { b, b1 })
                         sum += Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY));
                     return Math.Round(sum, 1);
                 }
                 if (Hidden(c) == 0) return c;
                 var cands = new List<P2> { c };
                 for (double rr = 2; rr <= 24; rr += 2)
-                    for (int a = 0; a < 16; a++) { var q = c + new P2(1, 0).Rot(a * Math.PI / 8) * rr; if (Geo.Inside(s.Outer, q * sc)) cands.Add(q); }
+                    for (int a = 0; a < 16; a++) { var q = c + new P2(1, 0).Rot(a * Math.PI / 8) * rr; if (area is not null ? area(q * sc) : Geo.Inside(s.Outer, q * sc)) cands.Add(q); }
+                // panel i ngushtuar nga kafazi ose shkalla: vende më të dendura, gjithmonë brenda panelit
+                if (area is not null && cands.Min(Hidden) > 0)
+                    for (double rr = 1; rr <= 30; rr += 1)
+                        for (int a = 0; a < 48; a++) { var q = c + new P2(1, 0).Rot(a * Math.PI / 24) * rr; if (area(q * sc)) cands.Add(q); }
                 if (s.Kind == SlabKind.Footing)
                 {
                     var o = BoxOf(Ms(s.Outer));
@@ -1583,8 +1592,14 @@ public static partial class PlanSheet
                 {
                     double f = Z(PlanNotes.Slab); int n0 = d.Items.Count;
                     var (hx, hy) = MarkHalf(s.Mark, SlabH(s));
-                    var at = MarkSpot(s, cc, hx * f, hy * f);
-                    mk = SlabMark(d, at, s.Mark, SlabH(s), extra, ways, l1 * k / f, l2 * k / f, u1);
+                    var at = MarkSpot(s, cc, hx * f, hy * f, single || pn.Area.Cells.Count == 0 ? null : pn.Area.Contains);
+                    // rombi i zhvendosur: shigjetat ndalen vetëm para kafazit ose hapjes; gjetkë mbeten të plota, se tregojnë drejtimin e soletës
+                    double Room(P2 from, P2 u, double len)
+                    {
+                        for (double q = 0.5; q <= len + 0.8; q += 0.5) { var x = from + u * q; if (shafts.Any(o => o.Contains(x))) return Math.Max(0, q - 1.3); }
+                        return len;
+                    }
+                    mk = SlabMark(d, at, s.Mark, SlabH(s), extra, ways, l1 * k / f, l2 * k / f, u1, (at - cc).Len > 0.01 ? Room : null);
                     Tag(n0, PlanNotes.Slab, pid, null, true, single ? cc : Middle(pn), u1);
                     if (Math.Abs(f - 1) > 0.005) { var bb = Box.Empty; foreach (var it in d.Items.Skip(n0)) it.Extend(ref bb); mk = new Mark(bb, mk.ReachDir * f, mk.ReachPerp * f); }
                     occupied.Add(mk.Box);
@@ -2937,7 +2952,7 @@ public static partial class PlanSheet
     /// </summary>
     static (double Hx, double Hy) MarkHalf(string top, string bot) => (Math.Max(TextMetrics.Width(top, 2.2, true), TextMetrics.Width(bot, 1.8)) / 2 + 3.4, 4.4);
 
-    static Mark SlabMark(Drawing d, P2 c, string top, string bot, string extra, int ways, double len1, double len2, P2 dir)
+    static Mark SlabMark(Drawing d, P2 c, string top, string bot, string extra, int ways, double len1, double len2, P2 dir, Func<P2, P2, double, double>? room = null)
     {
         var (hx, hy) = MarkHalf(top, bot);
         var pts = new List<P2> { c + new P2(hx, 0), c + new P2(0, hy), c + new P2(-hx, 0), c + new P2(0, -hy) };
@@ -2964,6 +2979,7 @@ public static partial class PlanSheet
             // shigjeta që do të kalonte mbi kuotën poshtë rombit nis pas saj
             double skip = 0;
             if (extra.Length > 0) for (double s = 0; s <= len; s += 0.25) if (level.Contains(from + u * s) || level.Contains(from + u * s + u.Perp * 0.5) || level.Contains(from + u * s - u.Perp * 0.5)) skip = s + 0.6;
+            if (room is not null) len = room(from, u, len);
             from += u * skip; len -= skip;
             if (len < 2) return;
             var tip = from + u * len;

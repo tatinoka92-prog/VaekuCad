@@ -371,6 +371,8 @@ public sealed partial class PlanWindow
 
     void ScopeCard(PlanEl e)
     {
+        // trau, soleta, shkalla te kati jo tip: të dy zgjedhjet janë i njëjti kat
+        if (e.Cat is not (Cat.Column or Cat.Wall) && _ed.Scope(e, true) == _ed.Level.Name) return;
         var c = Card("Vlen për");
         // te kolona dhe muri lartësia e treguar është e gjithë kolonës ose vetëm e këtij kati
         void All(bool v) { _ed.All = v; if (!_ed.Busy && e.Cat is Cat.Column or Cat.Wall) RefreshRight(); }
