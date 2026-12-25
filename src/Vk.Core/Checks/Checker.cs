@@ -114,7 +114,7 @@ public static class Checker
             var ends = new WallEndChecks(p, r);
             foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0)))
             {
-                var ec = Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w);
+                var ec = Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w, ends.Columns(w));
                 ec.Lines.AddRange(ends.Of(w, ec.AsProv));
                 res.Add(ec);
             }
@@ -1515,7 +1515,7 @@ public static class Checker
 
     // =============================================================== muret
 
-    static ElementCheck Wall(VkProject p, Element e, Urim r, Element src)
+    static ElementCheck Wall(VkProject p, Element e, Urim r, Element src, List<(P2 A, P2 B)> cols)
     {
         var a = e.P1.XY; var b = e.P2.XY;
         var ec = new ElementCheck
@@ -1566,7 +1566,7 @@ public static class Checker
             var doors = holes.Where(o => o.Sill < 50).ToList(); double solid = doors.Count > 0 ? e.PlanLength - doors.Sum(o => o.Width) : 0, zb = Math.Min(e.P1.Z, e.P2.Z);
             stubs = doors.Count > 0 && !cut.Any(x => x.Part == WallPart.Vert) && !hz.Any(x => x.Curve.Min(q => q.Z) < zb + doors.Min(o => o.Head) - 100);
             foreach (var f in new[] { "+", "-" })
-                if (WebMesh(cut, Local, f == "+" ? 1 : -1, holes.Count > 0, solid) is { } wm) grp["V" + f] = wm;
+                if (WebMesh(cut, Local, f == "+" ? 1 : -1, holes.Count > 0, solid, cols.Select(c => (Local(c.A).X, Local(c.B).X)).Select(c => (Math.Min(c.Item1, c.Item2), Math.Max(c.Item1, c.Item2))).ToList()) is { } wm) grp["V" + f] = wm;
         }
         if (grp.Count == 0)
         {
@@ -1689,7 +1689,8 @@ public static class Checker
     /// skajore me gjerësinë që u takon) dhe hapi më i madh. Boshllëku mbi 60 cm në mur me hapje është dera, jo hapi.
     /// </summary>
     /// <param name="solid">Gjatësia pa dyert (0 = pa dyer): kur s'ka asnjë vertikale trupi, As shpërndahet mbi të.</param>
-    static MeshInfo? WebMesh(IEnumerable<RebarSet> cut, Func<P2, P2> local, int face, bool openings, double solid)
+    /// <param name="cols">Kolonat që muri takon (shtrirja përgjatë murit): aty hekurin e ka kolona, hapi matet deri te faqja e saj.</param>
+    static MeshInfo? WebMesh(IEnumerable<RebarSet> cut, Func<P2, P2> local, int face, bool openings, double solid, List<(double A, double B)> cols)
     {
         var at = new SortedDictionary<long, (double Dia, bool Web)>();
         foreach (var x in cut)
@@ -1706,12 +1707,19 @@ public static class Checker
         if (l.Count < 2) return null;
         bool body = l.Any(x => x.Value.Web);
         if (!body) l = l.Select(x => KeyValuePair.Create(x.Key, (x.Value.Dia, true))).ToList();
-        double Gap(int i) { double g = l[i + 1].Key - l[i].Key; return openings && g > 600 ? 0 : g; }
+        // nga shufra i te fqinja j; kur ndërmjet është një kolonë, shufra mbulon murin deri te faqja e saj (dyfishi i largësisë)
+        double Gap(int i, int j)
+        {
+            double a = Math.Min(l[i].Key, l[j].Key), b = Math.Max(l[i].Key, l[j].Key), g = b - a;
+            var mid = cols.Where(c => c.A > a - 1 && c.B < b + 1).ToList();
+            if (mid.Count > 0) return 2 * (j > i ? mid.Min(c => c.A) - a : b - mid.Max(c => c.B));
+            return openings && g > 600 ? 0 : g;
+        }
         double asSum = 0, w = 0, s = 0;
         for (int i = 0; i < l.Count; i++)
         {
             if (!l[i].Value.Web) continue;
-            double g0 = i > 0 ? Gap(i - 1) : 0, g1 = i + 1 < l.Count ? Gap(i) : 0;
+            double g0 = i > 0 ? Gap(i, i - 1) : 0, g1 = i + 1 < l.Count ? Gap(i, i + 1) : 0;
             asSum += Urim.Area(l[i].Value.Dia); w += (g0 + g1) / 2; s = Math.Max(s, Math.Max(g0, g1));
         }
         if (w <= 0) return null;

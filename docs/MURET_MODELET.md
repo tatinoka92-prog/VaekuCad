@@ -221,6 +221,12 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
 - **Kafazi i ulët:** kur dy mure nxënë në një A2 vertikale, rrinë njëri nën tjetrin ("KAFAZI – MURI 1, MURI 2"), secili me tabelën, përmbledhjen, arkitrat dhe vendndodhjen e vet. Muri me format ose shkallë të zgjedhur me dorë ka fletën e vet.
 - **Prerjet e kafazit** janë në fletë horizontale: A2 horizontal ose A1, ai me më pak letër; fleta e fundit merr formatin më të vogël që nxë. Vendndodhja në cepin poshtë djathtas.
 - Koloncinat e bashkimeve: ku një mur e takon (T) ose e kalon (+) një tjetër, muri që kalon merr shufrat e skajit (Ø16–20) dhe stafat e mbyllura në katrorin e takimit dhe në të dy krahët: gjithsej lc ≥ max(0.15·lw; 1.5·bw), krahu ≥ 15 cm (rregulli RM-07). Horizontalet thyhen brenda stafave si te skajet. Kur bashkimi është pranë skajit, qoshes ose derës, të dyja bëhen një element i vetëm. Te kryqi shufrat e katrorit i ka vetëm njëri mur, që të mos dalin dyfish.
+- **Muri që takon kolonë nuk krijon koloncinë** (rregulli i Urimit, RM-07, hiqet me "Pa koloncinë ku muri takon kolonë"): skajin e mban kolona me shufrat dhe stafat e saj.
+  - Vertikalet e murit nisin te faqja e kolonës; asnjë shufër e murit nuk bie brenda saj.
+  - Horizontalet hyjnë deri te faqja e përtejme, brenda shufrave të kolonës, dhe mbyllen me U. Kur kolona është në mes të murit vazhdojnë nëpër të.
+  - Muret që takohen me njëri-tjetrin pa kolonë (qoshe, L, T, +) dhe kthesat mbajnë koloncinën si më parë.
+  - Kontrolli "Kolona si skaj i murit": kur νd > 0.15, sipërfaqja e kolonës duhet të jetë ≥ lc·bw.
+  - Në fletë kolona del bashkë me murin, me emrin e saj ("K5 40x60"); te muret e bazamentit ka edhe dy detaje 1:20: qoshja me kolonë dhe muri te kolona.
 - Muret që lidhen me kafazin numërohen dhe armohen bashkë me të. Kuotat dhe skicat e çdo muri vihen te ana e lirë e tij; kur aty del një mur tjetër, zhvendosen jashtë tij. Në pamje, muret e lidhura dalin me vija të ndërprera dhe emrin poshtë.
 - Kafazi me dy ashensorë: muri ndarës takon murin jugor dhe verior në trup (T). Te çdo T ka element skajor me stafa të mbyllura; horizontalet e murit ndarës thyhen brenda tij. Etiketa "Ø12/20" e trupit vihet në mes të pjesës më të gjatë të trupit, larg T-ve.
 

@@ -123,6 +123,11 @@ public sealed class Urim
     /// si qoshet (L) dhe skajet. Krahu më i vogël i koloncinës përtej faqes së murit tjetër (mm).
     /// </summary>
     public bool WallJointColumns { get; set; } = true;
+    /// <summary>
+    /// Rregulli i Urimit: ku muri takon kolonë nuk bën koloncinë, sepse skajin e mban kolona; horizontalet hyjnë në kolonë deri te faqja e
+    /// përtejme. Koloncinat mbeten te skajet e lira, te qoshet, L, T, + dhe te çdo thyerje pa kolonë.
+    /// </summary>
+    public bool WallColumnEnds { get; set; } = true;
     public double WallJointArm { get; set; } = 150;
     /// <summary>EC8 5.4.3.4.2(8): ρ ≥ 0.5% në elementin skajor.</summary>
     public double RhoWallBoundary { get; set; } = 0.005;

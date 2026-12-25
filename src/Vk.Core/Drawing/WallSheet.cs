@@ -616,6 +616,7 @@ public static partial class WallSheet
                 if (L is null) { sb.Append("-|"); continue; }
                 sb.Append($"{Math.Round(L.Ue0)}:{Math.Round(L.Ue1)}:{L.St.T}:");
                 foreach (var (x0, x1) in SolidAt(L, zc)) sb.Append($"[{Math.Round(x0)},{Math.Round(x1)}]");
+                foreach (var c in L.St.Columns) sb.Append($"k{Math.Round(c.U0)},{Math.Round(c.U1)},{Math.Round(c.V0)},{Math.Round(c.V1)}");
                 // vertikalet që presin kuotën (copat kalojnë katet): numri sipas diametrit dhe grupit
                 foreach (var g in VertsAt(pl, zc).Select(x => $"{x.B.Dia}g{x.B.Group}").GroupBy(x => x).OrderBy(g => g.Key))
                     sb.Append(g.Key).Append('x').Append(g.Count()).Append(';');
@@ -671,10 +672,15 @@ public static partial class WallSheet
                 rects.Add(WallCorners.Outline(s, L.St, x0, x1, Math.Abs(x0 - L.Ue0) < 1, Math.Abs(x1 - L.Ue1) < 1).Select(M).ToList());
             for (int i = solids.Count; i < rects.Count; i++) solids.Add((s, rects[i]));
         }
+        // kolonat që muret takojnë: një beton me murin, me emrin e tyre
+        var cols = items.SelectMany(it => it.L.St.Columns.Select(c => (it.S, C: c))).GroupBy(x => x.C.El.Id).Select(g => (g.First().S, g.First().C, Poly: ColumnRect(g.First().C).Select(M).ToList())).ToList();
+        foreach (var c in cols) rects.Add(c.Poly);
         // kafazi si K-15 (Objekti D): horizontalet dhe skicat e stafave rreth prerjes, pranë vendit ku vihen
         bool around = a.Kind == WallKind.Core && r.WallCoreAround && items.Count > 1;
         foreach (var rc in rects) d.Add(new Hatch(rc, Layers.ConcreteFill));
         foreach (var (ea, eb) in UnionEdges(rects)) d.L(ea, eb, Layers.Concrete);
+        // te qoshja shufrat e dy mureve priten në mes të kolonës: emri vihet mbi to, me sfond
+        void Names() { foreach (var c in cols) ColumnName(d, c.C, c.Poly, mask: items.Count(it => it.L.St.Columns.Any(x => x.El == c.C.El)) > 1); }
 
         double barR(double dia) => Math.Max(dia / 2 * k, 0.35);
         foreach (var (s, pl, L) in items)
@@ -724,6 +730,7 @@ public static partial class WallSheet
             double vOut = st.Off + outSide * st.T / 2;
             var cuts = new List<double> { L.Ue0, L.Ue1 };
             foreach (var dr in L.Doors.Concat(L.Windows).Where(w => zc >= w.Z0 && zc <= w.Z1)) { cuts.Add(dr.U0); cuts.Add(dr.U1); }
+            foreach (var c in st.Columns) { cuts.Add(c.U0); cuts.Add(c.U1); }
             // K-15: zinxhiri me elementet skajore (lc nga faqja e skajit)
             if (around)
                 foreach (var z in L.Zones.Where(z => z.Lc > 0))
@@ -761,7 +768,7 @@ public static partial class WallSheet
         {
             foreach (var (s, pl, L) in items) Chain(d, s, L, OutSide(a, s, center), 9);
             foreach (var (s, pl, L) in items)   // pas kuotave, që t'u shmangen
-                SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc, solids.Where(q => !ReferenceEquals(q.S, s)).Select(q => q.Poly).ToList());
+                SectionLabels(d, s, pl, L, book, zc, OutSide(a, s, center), M, D, k, sc, solids.Where(q => !ReferenceEquals(q.S, s)).Select(q => q.Poly).ToList(), cols.Select(c => c.Poly).ToList());
         }
         else
         {
@@ -814,7 +821,7 @@ public static partial class WallSheet
                 }
             }
             foreach (var (s, pl, L) in items)
-                SectionLabelsAround(d, s, pl, L, zc, OutSide(a, s, center), M, walls.Select(q => q.B).Concat(busy).ToList());
+                SectionLabelsAround(d, s, pl, L, zc, OutSide(a, s, center), M, walls.Select(q => q.B).Concat(busy).Concat(cols.Select(c => Geo.BoundsOf(c.Poly))).ToList());
         }
         // trashësia e murit të parë
         if (items.Count > 0)
@@ -823,12 +830,13 @@ public static partial class WallSheet
             // vendi i numrit: në hapësirën ndërmjet dy vertikaleve, më afër mesit të murit
             var st = L.St; double um = (L.Ue0 + L.Ue1) / 2 + 300;
             var us = L.Us.Select(x => x.U).OrderBy(x => x).ToList();
-            var gap = Enumerable.Range(1, Math.Max(0, us.Count - 1)).Where(i => us[i] - us[i - 1] >= 4.4 * sc && L.OpeningsAt(zc).All(w => (us[i] + us[i - 1]) / 2 < w.U0 || (us[i] + us[i - 1]) / 2 > w.U1))
+            var gap = Enumerable.Range(1, Math.Max(0, us.Count - 1)).Where(i => us[i] - us[i - 1] >= 4.4 * sc && L.ColumnAt((us[i] + us[i - 1]) / 2) is null && L.OpeningsAt(zc).All(w => (us[i] + us[i - 1]) / 2 < w.U0 || (us[i] + us[i - 1]) / 2 > w.U1))
                                 .OrderBy(i => Math.Abs((us[i] + us[i - 1]) / 2 - um)).Select(i => (us[i] + us[i - 1]) / 2 + 1.2 * sc).ToList();
             if (gap.Count > 0) um = gap[0];
             var pa = M(s.At(um, st.Off - st.T / 2)); var pb = M(s.At(um, st.Off + st.T / 2));
             d.Add(new Dim(pa, pb, 0, sc, Layers.Dim) with { Off = 0 });
         }
+        Names();
         d.Declutter();
         // legjenda e grupeve të vertikaleve (○ ◐ ●) mbi prerjen
         var e0 = d.Extents;
@@ -905,7 +913,7 @@ public static partial class WallSheet
         return (mid - center).Dot(s.N) >= 0 ? 1 : -1;
     }
 
-    static void SectionLabels(Drawing d, WallStack s, WallPlan pl, WallLevel L, WallBook book, double zc, int outSide, Func<P2, P2> M, Func<P2, P2> D, double k, int sc, List<List<P2>> others)
+    static void SectionLabels(Drawing d, WallStack s, WallPlan pl, WallLevel L, WallBook book, double zc, int outSide, Func<P2, P2> M, Func<P2, P2> D, double k, int sc, List<List<P2>> others, List<List<P2>> columns)
     {
         var st = L.St;
         var outN = D(s.N * outSide);
@@ -915,7 +923,7 @@ public static partial class WallSheet
         bool OnWall(Box b)
         {
             int n = Math.Max(2, (int)Math.Ceiling(b.W / 1.5));
-            return others.Any(q => Enumerable.Range(0, n + 1).Any(i => new[] { b.MinY, b.MaxY }.Any(y => Geo.Inside(q, new P2(b.MinX + b.W * i / n, y)))));
+            return others.Concat(columns).Any(q => Enumerable.Range(0, n + 1).Any(i => new[] { b.MinY, b.MaxY }.Any(y => Geo.Inside(q, new P2(b.MinX + b.W * i / n, y)))));
         }
         bool Busy(Box b) => OnWall(b) || d.Items.Any(it =>
         {
@@ -994,8 +1002,12 @@ public static partial class WallSheet
         foreach (var b in bars.Where(b => b.Part is WallPart.EndCap or WallPart.Corner).GroupBy(b => book.PosOf.GetValueOrDefault(b)).Select(g => g.First()))
         {
             if (!book.PosOf.TryGetValue(b, out var bp)) continue;
-            var c0 = b.Curve[1];
-            Label(c0.XY, b.Part == WallPart.Corner ? outN : outN * -1, b.Part == WallPart.Corner ? 14 : 10,
+            var c0 = b.Curve[1].XY;
+            // U-ja brenda kolonës: etiketa del nga krahu i saj, pas faqes së kolonës
+            if (b.Part == WallPart.EndCap)
+                foreach (var e in new[] { L.E0, L.E1 })
+                    if (e.Column is { } ec && s.Local(c0) is var lc && lc.X > ec.U0 - 20 && lc.X < ec.U1 + 20) c0 = s.At(e.Face + Math.Sign(e.Face - e.Far) * 350, lc.Y);
+            Label(c0, b.Part == WallPart.Corner ? outN : outN * -1, b.Part == WallPart.Corner ? 14 : 10,
                   $"{(b.Part == WallPart.Corner ? "L" : "U")} Ø{b.Dia}/{Num.Cm5(pl.Sh)}", bp);
         }
     }
@@ -1198,7 +1210,10 @@ public static partial class WallSheet
         double k = 1.0 / es;
         var d = new Drawing("pamja") { Tag = $"mur:{Rules.WallDetailer.Key(s)}@{es}" };
         var b0 = pl.Levels[0];
-        double uMin = pl.Levels.Min(L => L.Ue0), uMax = pl.Levels.Max(L => L.Ue1), uMid = (uMin + uMax) / 2;
+        // me kolonat në skaje: pamja i përfshin, sepse horizontalet hyjnë në to
+        static double Lo(WallLevel L) => Math.Min(L.Ue0, L.E0.Kind == EndKind.Column ? L.E0.Far : L.Ue0);
+        static double Hi(WallLevel L) => Math.Max(L.Ue1, L.E1.Kind == EndKind.Column ? L.E1.Far : L.Ue1);
+        double uMin = pl.Levels.Min(Lo), uMax = pl.Levels.Max(Hi), uMid = (uMin + uMax) / 2;
         // parë nga +N: u rritet majtas
         double sx = view > 0 ? -1 : 1;
         double X(double u) => sx * (u - uMid) * k;
@@ -1285,7 +1300,15 @@ public static partial class WallSheet
         {
             var L = pl.Levels[i]; var st = L.St;
             double y0 = Y(st.Z0), y1 = Y(st.Z1), ys = Y(st.Z1 - st.SlabDepth);
-            double xa = X(L.Ue0), xb = X(L.Ue1);
+            double xa = X(Lo(L)), xb = X(Hi(L));
+            // kolonat që muri takon: brezi i tyre dhe emri; armimi i tyre është në fletën e kolonës
+            foreach (var c in st.Columns)
+            {
+                var q0 = new P2(X(c.U0), y0); var q1 = new P2(X(c.U1), y1);
+                d.Add(new Hatch(new[] { q0, new P2(q1.X, y0), q1, new P2(q0.X, y1) }, Layers.ConcreteFill));
+                foreach (var x in new[] { q0.X, q1.X }) d.L(new P2(x, y0), new P2(x, y1), Layers.Concrete);
+                d.T(new P2((q0.X + q1.X) / 2, y0 + 0.62 * (y1 - y0)), 1.8, c.Label, Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
+            }
             // faqet e murit
             d.L(new P2(xa, y0), new P2(xa, y1), Layers.Concrete);
             d.L(new P2(xb, y0), new P2(xb, y1), Layers.Concrete);
@@ -1865,6 +1888,7 @@ public static partial class WallSheet
             n.Add($"Muri fillon mbi murin e bazamentit{(ow.WallBaseMark.Length > 0 ? " " + ow.WallBaseMark : "")}: elementet skajore me stafat e tyre zbresin brenda tij deri te rrjeta e poshtme e themelit; vertikalet e trupit ankorohen l0. Betonohen bashkë me murin e bazamentit.");
         if (sm.Any(x => x.Levels.Any(L => L.Piers.Any(q => L.Stub(q.A, q.B)))))
             n.Add("Shtyllëzat pranë dyerve me gjatësi ≤ 4t armohen si kolonë (EC2 9.6.1): vertikale dhe stafa të mbyllura në gjithë lartësinë, pa horizontale trupi.");
+        if (a.Stacks.Any(s => s.Storeys.Any(st => st.Columns.Count > 0))) n.Add(ColumnNote);
         if (a.Stacks.Any(s => s.Storeys.Any(st => st.Openings.Any(o => !o.IsDoor))))
             n.Add($"Rreth dritareve: 2Ø{r.OpeningBarDia} në çdo anë dhe faqe, diagonale Ø{r.OpeningDiagDia} në qoshet, zgjatur ≥ {Num.Cm(Math.Max(r.WallLap(r.OpeningBarDia), 600))} cm.");
         return n;

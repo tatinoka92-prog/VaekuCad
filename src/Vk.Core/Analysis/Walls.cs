@@ -21,6 +21,17 @@ public sealed record WallOpening(double U0, double U1, double Z0, double Z1, str
     public bool IsDoor => Kind == "derë";
 }
 
+/// <summary>
+/// Kolona që zë trashësinë e murit në një kat: faqet e saj përgjatë murit (U0, U1) dhe pingul me të (V0, V1, në koordinatat e murit).
+/// Aty skajin e mban kolona: muri nuk bën koloncinë.
+/// </summary>
+/// <param name="Square">Faqet e kolonës janë paralele me murin (V0 dhe V1 vlejnë si faqe).</param>
+public sealed record WallColumn(Element El, double U0, double U1, double V0, double V1, bool Square)
+{
+    public double Length => U1 - U0;
+    public string Label => $"{(El.Mark.Length > 0 ? El.Mark : "kolonë")} {(Section.Of(El) is { Kind: ShapeKind.Circle } c ? $"Ø{Num.F(c.D / 10)}" : $"{Num.F(El.B / 10)}x{Num.F(El.H / 10)}")}";
+}
+
 /// <summary>Një kat i murit: shtrirja përgjatë aksit, trashësia, hapjet dhe armimi.</summary>
 public sealed class WallStorey
 {
@@ -42,6 +53,19 @@ public sealed class WallStorey
     /// <summary>Ku është soleta lart: +1 vetëm nga +N, −1 vetëm nga −N, 0 nga të dyja anët (ose e panjohur).</summary>
     public int SlabSide { get; set; }
     public List<WallOpening> Openings { get; } = new();
+    /// <summary>Kolonat që muri takon në këtë kat, sipas u (bosh kur rregulli është i fikur).</summary>
+    public List<WallColumn> Columns { get; } = new();
+    /// <summary>
+    /// Kolona ku mbaron skaji e (0 fillimi, 1 fundi) i murit; null kur skaji është i lirë ose i lidhur me një mur tjetër pa kolonë.
+    /// Copa e murit përtej kolonës që mbetet nën 10 cm nuk numërohet; te qoshja matet nga faqja e murit tjetër.
+    /// </summary>
+    public WallColumn? ColumnEnd(int e)
+    {
+        if (Columns.Count == 0) return null;
+        double u = e == 0 ? U0 : U1, lim = 100 + (Ends[e] is { } j ? j.Other.Base.T / 2 : 0);
+        var c = e == 0 ? Columns[0] : Columns[^1];
+        return (e == 0 ? c.U0 - u : u - c.U1) < lim ? c : null;
+    }
     /// <summary>
     /// Muri me të cilin lidhet skaji 0 (U0) dhe 1 (U1) në këtë kat; null = skaj i lirë. Lidhja ndryshon nga kati në kat: muri që në bodrum
     /// vazhdon deri te një tjetër, sipër mund të mbarojë te një qoshe tjetër.
@@ -228,6 +252,7 @@ public static class Walls
         for (int i = 0; i < stacks.Count; i++) stacks[i].Id = $"W{i + 1}";
         foreach (var s in stacks) Finish(p, s, r, stacks);
         Join(stacks);
+        if (r.WallColumnEnds) AtColumns(p, stacks);
         var asm = Assemble(stacks);
         Classify(p, stacks, asm);
         Name(p, stacks, asm);
@@ -471,6 +496,41 @@ public static class Walls
             bool hp = Has(+1), hm = Has(-1);
             st.SlabSide = hp && !hm ? +1 : hm && !hp ? -1 : 0;
         }
+    }
+
+    /// <summary>
+    /// Kolonat që muri takon në çdo kat: kolona zë së paku gjysmën e trashësisë së murit (ose muri gjysmën e saj) dhe gjysmën e lartësisë së katit.
+    /// </summary>
+    static void AtColumns(VkProject p, List<WallStack> stacks)
+    {
+        var cols = p.Of(Cat.Column).Where(c => (c.P2.XY - c.P1.XY).Len < 100)
+            .Select(c => { var f = Beams.ColumnFootprint(c); return (E: c, F: f, B: Geo.BoundsOf(f), Z0: Math.Min(c.P1.Z, c.P2.Z), Z1: Math.Max(c.P1.Z, c.P2.Z)); }).ToList();
+        if (cols.Count == 0) return;
+        foreach (var s in stacks)
+            foreach (var st in s.Storeys)
+            {
+                var bb = Geo.BoundsOf(s.Outline(st)).Inflate(80); double v0 = st.Off - st.T / 2, v1 = st.Off + st.T / 2;
+                foreach (var c in cols)
+                {
+                    if (c.B.MinX > bb.MaxX || c.B.MaxX < bb.MinX || c.B.MinY > bb.MaxY || c.B.MaxY < bb.MinY) continue;
+                    if (Math.Min(c.Z1, st.Z1) - Math.Max(c.Z0, st.Z0) < 0.5 * st.Height) continue;
+                    var f = c.F.Select(s.Local).ToList(); double f0 = f.Min(q => q.Y), f1 = f.Max(q => q.Y);
+                    // pjesa e kolonës brenda trashësisë së murit
+                    var cut = Rules.Footings.ClipPoly(f, new[] { new P2(-1e6, v0), new P2(1e6, v0), new P2(1e6, v1), new P2(-1e6, v1) });
+                    if (cut.Count < 3 || cut.Max(q => q.Y) - cut.Min(q => q.Y) < 0.5 * Math.Min(st.T, f1 - f0)) continue;
+                    double u0 = cut.Min(q => q.X), u1 = cut.Max(q => q.X);
+                    if (u1 < st.U0 - 60 || u0 > st.U1 + 60) continue;
+                    // këndi i kolonës me murin (0 ose 90° brenda 2°), vetëm te seksionet me faqe të drejta
+                    double a = s.Dir((u0 + u1) / 2).Dot(new P2(1, 0).Rot(c.E.Angle)); bool sq = f.Count == 4 && Math.Min(Math.Abs(a), Math.Sqrt(Math.Max(0, 1 - a * a))) < 0.035;
+                    st.Columns.Add(new WallColumn(c.E, u0, u1, f0, f1, sq));
+                }
+                if (st.Columns.Count == 0) continue;
+                st.Columns.Sort((x, y) => x.U0.CompareTo(y.U0));
+                // muri që bie i tëri brenda kolonave nuk ka skaj tjetër: mbetet si më parë
+                double free = st.U1 - st.U0, at = st.U0;
+                foreach (var c in st.Columns) { double x0 = Math.Max(at, c.U0), x1 = Math.Min(st.U1, c.U1); if (x1 > x0) { free -= x1 - x0; at = x1; } }
+                if (free < 200) st.Columns.Clear();
+            }
     }
 
     static bool Near(List<P3> poly, P2 c, double d)

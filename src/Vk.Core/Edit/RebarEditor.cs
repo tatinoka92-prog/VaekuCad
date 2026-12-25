@@ -731,19 +731,29 @@ public sealed class EditSession
         // muri tjetër te qoshja ose te T-ja: betoni është një (pa vijë ndarëse), krahu i tij ndërpritet pas 25 cm
         const double stub = 250;
         bool Side(WallEnd e, int f) => e.Other is not null && (e.Kind == EndKind.Tee || Math.Sign(e.OtherDir.Dot(pl.S.N)) == f);
-        static double Outer(WallEnd e) => e.Kind is EndKind.CornerOther or EndKind.Tee ? e.Far : e.Face;
+        static double Outer(WallEnd e) => e.Kind is EndKind.CornerOther or EndKind.Tee or EndKind.Column ? e.Far : e.Face;
         double FaceAt(WallEnd e, int f) => e.Other is null ? e.Face
             : e.Kind == EndKind.CornerOwn ? (Side(e, f) ? e.Face + e.In * e.OtherT : e.Face)
             : Side(e, f) ? e.Face : e.Far;
         double uo0 = Outer(L.E0), uo1 = Outer(L.E1);
+        // kolonat që muri takon: një beton me murin, pjesa e tyre deri 25 cm nga faqja e murit
+        double cLo = 0, cUp = 0; bool Capped(WallEnd e) => e.Kind == EndKind.Column;
+        foreach (var c in L.St.Columns)
+        {
+            if (cut && c.U0 < cb && c.U1 > ca) continue;      // pjesa e ndërprerë e murit
+            double v0 = Math.Max(c.V0 - L.St.Off, -t / 2 - stub), v1 = Math.Min(c.V1 - L.St.Off, t / 2 + stub); cLo = Math.Min(cLo, v0 + t / 2); cUp = Math.Max(cUp, v1 - t / 2);
+            var q = new List<P2> { M(c.U0, v0), M(c.U1, v0), M(c.U1, v1), M(c.U0, v1) };
+            d.Add(new Hatch(q, Layers.ConcreteFill)); d.Add(new PLine(q, true, Layers.Concrete));
+            d.Add(new Text((q[0] + q[2]) * 0.5, 2.0, c.Label, Layers.Text, HA.Center, VA.Middle, c.V1 - c.V0 > c.U1 - c.U0 ? Math.PI / 2 : 0));
+        }
         var parts = cut ? new[] { (A: uo0, B: ca), (A: cb, B: uo1) } : new[] { (A: uo0, B: uo1) };
         foreach (var (a, b) in parts)
         {
             d.Add(new Hatch(new List<P2> { M(a, -t / 2), M(b, -t / 2), M(b, t / 2), M(a, t / 2) }, Layers.ConcreteFill));
             foreach (var f in new[] { +1, -1 })
                 d.Add(new Line(M(a <= uo0 + 1 ? FaceAt(L.E0, f) : a, f * t / 2), M(b >= uo1 - 1 ? FaceAt(L.E1, f) : b, f * t / 2), Layers.Concrete));
-            if (a <= uo0 + 1) d.Add(new Line(M(a, -t / 2), M(a, t / 2), Layers.Concrete)); else ColumnSheet.Break(d, M(a, -t / 2), M(a, t / 2));
-            if (b >= uo1 - 1) d.Add(new Line(M(b, -t / 2), M(b, t / 2), Layers.Concrete)); else ColumnSheet.Break(d, M(b, -t / 2), M(b, t / 2));
+            if (a <= uo0 + 1 && Capped(L.E0)) { } else if (a <= uo0 + 1) d.Add(new Line(M(a, -t / 2), M(a, t / 2), Layers.Concrete)); else ColumnSheet.Break(d, M(a, -t / 2), M(a, t / 2));
+            if (b >= uo1 - 1 && Capped(L.E1)) { } else if (b >= uo1 - 1) d.Add(new Line(M(b, -t / 2), M(b, t / 2), Layers.Concrete)); else ColumnSheet.Break(d, M(b, -t / 2), M(b, t / 2));
         }
         foreach (var e in new[] { L.E0, L.E1 })
             foreach (var f in new[] { +1, -1 })
@@ -754,7 +764,7 @@ public sealed class EditSession
                 d.Add(new Line(M(xa, v0), M(xa, v1), Layers.Concrete)); d.Add(new Line(M(xb, v0), M(xb, v1), Layers.Concrete));
                 ColumnSheet.Break(d, M(xa, v1), M(xb, v1));
             }
-        double lo = -t / 2 - (Side(L.E0, -1) || Side(L.E1, -1) ? stub : 0), up = t / 2 + (Side(L.E0, +1) || Side(L.E1, +1) ? stub : 0);
+        double lo = Math.Min(-t / 2 + cLo, -t / 2 - (Side(L.E0, -1) || Side(L.E1, -1) ? stub : 0)), up = Math.Max(t / 2 + cUp, t / 2 + (Side(L.E0, +1) || Side(L.E1, +1) ? stub : 0));
         foreach (var o in L.Doors)
         {
             var gap = new List<P2> { M(o.U0, -t / 2), M(o.U1, -t / 2), M(o.U1, t / 2), M(o.U0, t / 2) };
@@ -763,9 +773,10 @@ public sealed class EditSession
         }
         double ci = pl.CoverIn > 0 ? pl.CoverIn : 30, off = L.St.Off;
         // horizontalet: jashtë vertikaleve te muri sizmik, brenda tyre te muri i bazamentit
-        foreach (var (a, b, _, _) in L.Piers.Count > 0 ? L.Piers : new List<(double, double, WallEnd, WallEnd)> { (u0, u1, L.E0, L.E1) })
+        foreach (var (a, b, ea, eb) in L.Piers.Count > 0 ? L.Piers : new List<(double, double, WallEnd, WallEnd)> { (u0, u1, L.E0, L.E1) })
         {
-            double a1 = (a <= u0 + 1 ? uo0 : a) + ci, b1 = (b >= u1 - 1 ? uo1 : b) - ci;
+            // te kolona në mes të murit horizontalet vazhdojnë nëpër të
+            double a1 = a > u0 + 1 && Capped(ea) ? ea.Far : (a <= u0 + 1 ? uo0 : a) + ci, b1 = b < u1 - 1 && Capped(eb) ? eb.Face : (b >= u1 - 1 ? uo1 : b) - ci;
             foreach (var (x0, x1) in cut ? new[] { (a1, ca), (cb, b1) } : new[] { (a1, b1) })
                 foreach (var f in new[] { +1, -1 })
                     d.Add(new Line(M(x0, pl.VHor(L.St, f) - off), M(x1, pl.VHor(L.St, f) - off), Layers.Bar));

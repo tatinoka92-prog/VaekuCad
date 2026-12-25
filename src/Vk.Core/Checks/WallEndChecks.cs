@@ -17,16 +17,27 @@ internal sealed class WallEndChecks
 
     public WallEndChecks(VkProject p, Urim r) { this.p = p; this.r = r; }
 
+    Walls.Result Built()
+    {
+        if (res is not null) return res;
+        res = Walls.Build(p, r, pools: false);
+        foreach (var s in res.Stacks)
+            for (int k = 0; k < s.Storeys.Count; k++)
+                foreach (var e in s.Storeys[k].Els) at.TryAdd(e.Id, (s, k));
+        return res;
+    }
+
+    /// <summary>Kolonat që muri takon në katin e tij: dy pikat e boshtit te faqet e secilës (aty rrjeta e trupit ndërpritet).</summary>
+    public List<(P2 A, P2 B)> Columns(Element w)
+    {
+        Built(); if (!at.TryGetValue(w.Id, out var a)) return new();
+        return a.S.Storeys[a.K].Columns.Select(c => (a.S.At(c.U0), a.S.At(c.U1))).ToList();
+    }
+
     /// <param name="asv">Vertikalet e trupit në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
     public IEnumerable<CheckLine> Of(Element w, double asv)
     {
-        if (res is null)
-        {
-            res = Walls.Build(p, r, pools: false);
-            foreach (var s in res.Stacks)
-                for (int k = 0; k < s.Storeys.Count; k++)
-                    foreach (var e in s.Storeys[k].Els) at.TryAdd(e.Id, (s, k));
-        }
+        var res = Built();
         if (!at.TryGetValue(w.Id, out var a) || a.S.Kind == WallKind.Basement) yield break;
         if (!plans.TryGetValue(a.S, out var pl)) plans[a.S] = pl = WallDetailer.Plan(p, res, a.S, r);
         if (!pl.Seismic || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L || L.NEd <= 0) yield break;
@@ -36,7 +47,16 @@ internal sealed class WallEndChecks
         var bars = a.S.Storeys[a.K].Els.SelectMany(e => e.Rebar).ToList();
         if (!L.Critical || bars.Count == 0) yield break;
 
+        // skaji te një kolonë: elementin skajor e jep kolona; duhet të ketë të paktën sipërfaqen lc·bw që do kishte koloncina
+        foreach (var g in L.Piers.SelectMany(q => new[] { q.EA, q.EB }).Where(e => e.Column is not null && (ReferenceEquals(e, L.E0) || ReferenceEquals(e, L.E1))).GroupBy(e => e.Column!.El.Id))
+        {
+            var col = g.First().Column!; double lc = WallDesign.BoundaryLength(L.Run(g.First().Face - 1, g.First().Face + 1), L.St.T), need = lc * L.St.T, have = Section.Of(col.El).Area;
+            yield return new("Kolona si skaj i murit", "EC8 5.4.3.4.2(6)", $"{col.Label}: {have / 100:0} cm²", nu <= WallConfinement.NuFree ? $"νd = {nu:0.00} ≤ 0.15 (lc·bw = {need / 100:0} cm²)" : $"≥ lc·bw = {need / 100:0} cm²",
+                nu <= WallConfinement.NuFree || have >= need * 0.98, "zmadho kolonën në skajin e murit");
+        }
         const string conf = "Ngujimi i skajeve α·ωwd", rf = "EC8 5.4.3.4.2(4)";
+        // muri ndërmjet dy kolonave nuk ka koloncinë të vetën: ngujimin e japin stafat e kolonave
+        if (L.Zones.Count == 0 && L.Piers.Count > 0 && L.Piers.All(q => q.EA.Kind == EndKind.Column && q.EB.Kind == EndKind.Column)) yield break;
         if (nu <= WallConfinement.NuFree)
         {
             yield return new(conf, "EC8 5.4.3.4.2(12)", $"νd = {nu:0.00}", "≤ 0.15: mjaftojnë stafat e EC2", true);
@@ -113,6 +133,7 @@ internal sealed class WallEndChecks
             var pier = L.Piers.Where(q => q.B > a && q.A < b).OrderByDescending(q => Math.Min(q.B, b) - Math.Max(q.A, a)).FirstOrDefault();
             double pa = pier.B > pier.A ? pier.A : st.U0, pb = pier.B > pier.A ? pier.B : st.U1;
             var c = WallConfinement.Of(us, cl.Select(h => (h.A, h.B)).ToList(), b0, dst, dv, sMax, L.Nu, L.Stub(pa, pb) ? 0 : omV, st.T, pb - pa, r);
+            if (L.St.Columns.Count > 0) c = WallConfinement.Of(us, cl.Select(h => (h.A, h.B)).ToList(), b0, dst, dv, sMax, L.Nu, L.Stub(pa, pb) ? 0 : omV, st.T, L.Run(pa, pb), r);
             l.Add(new End(c, sMax, a < pa + 150 || b > pb - 150, a < pa + 150 && b > pb - 150));
         }
         return l;

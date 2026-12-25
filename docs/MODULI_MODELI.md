@@ -11,7 +11,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 5 | Trau dhe kolona me 5 pika vendosjeje (qendra dhe 4 qoshet) | gati |
 | 6 | Kopjimi në kate merr lartësinë e katit ku shkon | gati: **Kopjo në kate…** |
 | 7 | Lartësia e murit ose e kolonës: shtohet ose zbritet, lart dhe poshtë | gati: karta **Lartësia** |
-| 8 | Muri që takon kolonë nuk krijon koloncinë; qoshja, L, T, + dhe çdo thyerje këndi po | – |
+| 8 | Muri që takon kolonë nuk krijon koloncinë; qoshja, L, T, + dhe çdo thyerje këndi po | gati |
 | 9 | Kafazi formohet nga muret; hapjet e mureve edhe në plan (lëvizen; dritare me përmasat dhe lartësinë nga dyshemeja) | – |
 | 10 | Soleta: konsol, polilinjë me hark në kënd, pikë e re në mes, vija bëhet hark me rreze | – |
 | 11 | Shkalla: këndi ndryshon; sheshpushimi me kënd, i thyer ose me hark | – |

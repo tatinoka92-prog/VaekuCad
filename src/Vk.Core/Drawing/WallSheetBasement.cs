@@ -46,7 +46,7 @@ public static partial class WallSheet
         var pk = (opt ?? SheetOptions.Auto).For("K-M", Edit.Components.BasementKey);
         int es = pk.View ?? 50, ds = pk.Section ?? 20;
         var elev = BasementElevation(p, types[0], book, r, es);
-        var corners = BasementCorners(stacks, plans, book, r, ds);
+        var corners = BasementCorners(stacks, plans, book, r, ds); corners.AddRange(BasementColumns(stacks, plans, book, ds));
         // detaji: muri i plotë (pa ndërprerje) kur nxë, përndryshe me ndërprerje te zonat pa interes
         var tries = new List<(SheetFormat F, bool Full)>();
         foreach (var f in pk.Format is { } mf ? new[] { mf } : new[] { Formats.A2, Formats.A1V, Formats.A0V }) { tries.Add((f, true)); tries.Add((f, false)); }
@@ -593,7 +593,9 @@ public static partial class WallSheet
         // copa tip: nga qoshja (kur ka) deri pak pas fugës së parë
         bool fromStart = L0.E0.Kind is EndKind.CornerOwn or EndKind.CornerOther or EndKind.Tee || L0.E1.Kind is not (EndKind.CornerOwn or EndKind.CornerOther or EndKind.Tee);
         double segL = Math.Min(L0.Lw, r.WallJointSpacing + 1800);
-        double ua = fromStart ? L0.Ue0 : L0.Ue1 - segL, ub = fromStart ? L0.Ue0 + segL : L0.Ue1;
+        // me kolonën e skajit: horizontalet hyjnë në të
+        var cap = (fromStart ? L0.E0 : L0.E1).Column; double more = cap is null ? 0 : cap.Length;
+        double ua = fromStart ? L0.Ue0 - more : L0.Ue1 - segL, ub = fromStart ? L0.Ue0 + segL : L0.Ue1 + more;
         bool cut = segL < L0.Lw - 1;
         // parë nga brenda (ana kundër dheut): u rritet djathtas kur shihet nga −E·N
         double sx = -E > 0 ? -1 : 1;
@@ -604,9 +606,13 @@ public static partial class WallSheet
         bool cutRight = cut && (fromStart ? X(ub) > X(ua) : X(ua) > X(ub));
         // tekstet brenda murit: ndërmjet qoshes dhe fugës së parë (larg tekstit të fugës)
         double xCorner = X(fromStart ? ua : ub);
-        double xJoint = L0.Lw > r.WallJointSpacing ? X(fromStart ? ua + r.WallJointSpacing : ub - r.WallJointSpacing) : X(fromStart ? ub : ua);
+        double uJoint = fromStart ? ua + r.WallJointSpacing : ub - r.WallJointSpacing;
+        // fuga nuk bie te kolona: afrohet te qoshja, 60 cm nga faqja e saj (hapi mbetet nën kufirin)
+        if (L0.St.Columns.FirstOrDefault(c => uJoint > c.U0 - 600 && uJoint < c.U1 + 600) is { } jc && (fromStart ? jc.U0 - 600 > ua + 1500 : jc.U1 + 600 < ub - 1500)) uJoint = fromStart ? jc.U0 - 600 : jc.U1 + 600;
+        double xJoint = L0.Lw > r.WallJointSpacing ? X(uJoint) : X(fromStart ? ub : ua);
         // qoshja majtas: teksti nis pas vertikaleve të koloncinës
         double wz = pl.Levels.SelectMany(l => l.Zones).Where(z => Math.Min(Math.Abs(z.Min - (fromStart ? ua : ub)), Math.Abs(z.Max - (fromStart ? ua : ub))) < 200).Select(z => (z.Max - z.Min) * k + 4).DefaultIfEmpty(0).Max();
+        if (cap is not null) wz = Math.Max(wz, more * k + 8);
         double xText = Math.Min(xCorner + (xCorner <= xJoint ? Math.Max(0, wz - 8) : 0), xJoint) + 8;
         // themeli
         var fr = new[] { new P2(xa - 6, Y(s.FoundBot)), new P2(xb + 6, Y(s.FoundBot)), new P2(xb + 6, Y(s.FoundTop)), new P2(xa - 6, Y(s.FoundTop)) };
@@ -626,6 +632,14 @@ public static partial class WallSheet
             d.Add(new Hatch(sl, Layers.ConcreteFill));
             d.L(sl[0], sl[1], Layers.Concrete); d.L(sl[3], sl[2], Layers.Concrete);
             levels.Add((y1, Num.Level(st.Z1), st.TopName));
+            // kolonat që muri takon: brezi dhe emri; horizontalet kalojnë ose hyjnë në to
+            foreach (var c in st.Columns.Where(c => c.U0 < ub - 1 && c.U1 > ua + 1))
+            {
+                double x0 = X(Math.Max(ua, c.U0)), x1 = X(Math.Min(ub, c.U1));
+                d.Add(new Hatch(new[] { new P2(x0, y0), new P2(x1, y0), new P2(x1, ys), new P2(x0, ys) }, Layers.ConcreteFill));
+                foreach (var x in new[] { x0, x1 }) d.L(new P2(x, y0), new P2(x, ys), Layers.Concrete);
+                d.T(new P2((x0 + x1) / 2, (y0 + ys) / 2), 1.8, c.Label, Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
+            }
             // horizontalet e faqes së brendshme: të gjitha rreshtat (vija të holla)
             foreach (var b in st.Bars.Where(b => b.Part == WallPart.Hor && Math.Sign(s.Local(b.Curve[0].XY).Y - st.Off) == -E))
             {
@@ -716,8 +730,7 @@ public static partial class WallSheet
         d.T(new P2(xCorner <= xJoint ? Math.Max(xa + 1, xText - 7) : xa + 1, yk + 0.8), 1.6, pl.Kicker > 0 ? $"fugë betonimi mbi kicker {Num.Cm(pl.Kicker)} cm + shirit ujëndalës" : "fugë betonimi + shirit ujëndalës", Layers.Text);
         if (L0.Lw > r.WallJointSpacing)
         {
-            double uj = fromStart ? ua + r.WallJointSpacing : ub - r.WallJointSpacing;
-            double xj = X(uj);
+            double xj = xJoint;
             d.L(new P2(xj, yBot), new P2(xj, yTop), Layers.Grid);
             string js = $"fugë vertikale + shirit ujëndalës, çdo ≤ {Num.F(r.WallJointSpacing / 1000, "0.0")} m";
             double jw = TextMetrics.Width(js, 1.6);
@@ -1061,6 +1074,7 @@ public static partial class WallSheet
             n.Add($"Tipi {t.Name}: MEd = {Num.F(b.MSupport, "0.0")} kNm/m (baza, nga dheu), {Num.F(b.MSpan, "0.0")} kNm/m (hapësira, brenda); VEd = {Num.F(b.VEd, "0")} ≤ VRd,c = {Num.F(b.VRdc, "0")} kN/m; σs ≤ {Num.F(Math.Min(b.SigmaMaxIn, b.SigmaMaxOut), "0")} MPa për wk ≤ {Num.F(r.CrackWidth, "0.0#")} mm (EC2 7.3.3).");
         if (types.Select(x => x.Plan).FirstOrDefault(x => x.Levels.Any(l => l.Zones.Count > 0)) is { } cp)
             n.Add($"Ku muri ndryshon kënd ose takon një mur tjetër: koloncinë në gjithë lartësinë, me stafa të mbyllura Ø{cp.Dst}/{Num.Cm5(cp.SCrit)} cm dhe vertikale Ø{cp.De} në të dy krahët. Te këndet mbi 100° stafa është një e vetme dhe thyhet bashkë me murin; te këndet më të vogla stafat e dy krahëve kapërthehen.");
+        if (types.Any(x => x.Stacks.Any(s => s.Storeys.Any(st => st.Columns.Count > 0)))) n.Add(ColumnNote);
         n.AddRange(new[]
         {
             r.WaterDepth >= 0 ? $"Ujë nëntokësor në {Num.F(r.WaterDepth / 1000, "0.0")} m nën terren: llogaritur edhe presioni hidrostatik." : "Pa ujë nëntokësor në llogaritje – kontrollo me raportin gjeoteknik; me ujë duhet sistem 'kuti e bardhë/e zezë' i plotë.",

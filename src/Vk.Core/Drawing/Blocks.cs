@@ -187,6 +187,24 @@ public static class Blocks
         }
         // këmbët/kthimet horizontale (z e njëjtë) vizatohen vertikalisht në skicë
         pts = sk.Select(Map).ToList();
+        // horizontalja me shumë thyerje (dyer, kolona): brinjët e shkurtra zgjerohen aq sa të lexohet masa e secilës (skica është pa shkallë)
+        int bends = Enumerable.Range(2, Math.Max(0, sk.Count - 3)).Count(i => Math.Abs((sk[i] - sk[i - 1]).X) > 1 && Math.Abs((sk[i] - sk[i - 1]).Y) > 1);
+        double dir = Math.Sign(sk[^1].Y - sk[0].Y);
+        if (bends >= 3 && Enumerable.Range(1, sk.Count - 1).All(i => (sk[i].Y - sk[i - 1].Y) * dir > 0))
+        {
+            double W = cell.W - 2; int n = sk.Count - 1;
+            var min = Enumerable.Range(1, n).Select(i => Math.Abs((sk[i] - sk[i - 1]).X) > 1 ? 1.2 : (sk[i] - sk[i - 1]).Len < 100 ? 1.6 : TextMetrics.Width(Num.Cm5((sk[i] - sk[i - 1]).Len), 1.5) + 0.3).ToList();
+            if (min.Sum() > W) { double q = W / min.Sum(); min = min.Select(m => m * q).ToList(); }
+            var w = Enumerable.Range(1, n).Select(i => Math.Abs(sk[i].Y - sk[i - 1].Y) * kx).ToList();
+            for (int k = 0; k < n; k++)
+            {
+                // ajo që mungon merret nga brinjët e gjata, në përpjesëtim
+                double free = Enumerable.Range(0, n).Where(i => w[i] > min[i]).Sum(i => w[i] - min[i]), miss = Enumerable.Range(0, n).Where(i => w[i] < min[i]).Sum(i => min[i] - w[i]);
+                if (miss < 1e-6 || free < 1e-6) break;
+                double f = Math.Min(1, miss / free); for (int i = 0; i < n; i++) w[i] = w[i] > min[i] ? w[i] - (w[i] - min[i]) * f : min[i];
+            }
+            double x = pts[0].X; for (int i = 1; i <= n; i++) { x += dir * w[i - 1]; pts[i] = new P2(x, pts[i].Y); }
+        }
         d.Add(new PLine(pts, false, Layers.Bar));
         if (r.Shape == "hark" && sk.Count > 8)
         {

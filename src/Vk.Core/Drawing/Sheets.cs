@@ -190,8 +190,19 @@ public static class TitleBlock
         foreach (var para in s.Split('\n'))
         {
             var line = "";
-            foreach (var w in para.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var w0 in para.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
+                // emrat e bashkuar me "+" (MP-A+MP-1+…) më të gjatë se rreshti priten te "+"
+                var w = w0;
+                while (w.Contains('+') && TextMetrics.Width(w, h, bold) > width)
+                {
+                    int cut = -1;
+                    for (int i = w.IndexOf('+'); i >= 0 && i < w.Length - 1; i = w.IndexOf('+', i + 1)) if (cut < 0 || TextMetrics.Width(w[..(i + 1)], h, bold) <= width) cut = i; else break;
+                    if (cut < 0) break;
+                    if (line.Length > 0) res.Add(line);
+                    res.Add(w[..(cut + 1)]); line = ""; w = w[(cut + 1)..];
+                }
+                if (w.Length == 0) continue;
                 if (line.Length == 0) line = w;
                 else if (TextMetrics.Width(line + " " + w, h, bold) <= width) line += " " + w;
                 else { res.Add(line); line = w; }
