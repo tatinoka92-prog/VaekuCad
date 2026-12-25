@@ -1,0 +1,244 @@
+using Vk.Core.Edit;
+
+namespace Vk.Core.Analysis;
+
+/// <summary>Si lidhet skaji: në një pikë, me lidhje të ngurtë, skaj i lirë (konsol) ose pa lidhje (gabim).</summary>
+public enum LinkKind { Direct, Rigid, Free, Open }
+
+/// <summary>
+/// Lidhja e një elementi te mbështetja e vet: <see cref="Node"/> është nyja e mbështetjes (qendra e kolonës, pika te aksi i murit ose e
+/// trarit), <see cref="Axis"/> pika e aksit të elementit. Kur largësia mes tyre kalon rregullin, mes tyre ka lidhje të ngurtë.
+/// </summary>
+public sealed record ALink(string Elem, Cat Cat, int End, string Host, Cat HostCat, P2 Node, P2 Axis, double Z, double Dz, LinkKind Kind)
+{
+    /// <summary>Zhvendosja në plan nga nyja e mbështetjes te aksi i elementit (mm).</summary>
+    public P2 E => Axis - Node;
+    /// <summary>Kufiri bc/4 i trarit te kolona (EC8 5.4.1.2.1(2)); 0 kur nuk vlen.</summary>
+    public double Limit { get; init; }
+    public bool Ok => Kind != LinkKind.Open && (Limit <= 0 || E.Len <= Limit + 0.5);
+}
+
+/// <summary>Pjesa e aksit analitik mes dy nyjeve (trau) ose gjithë aksi (muri).</summary>
+public sealed record ABar(string Elem, Cat Cat, IReadOnlyList<P2> Pts);
+
+/// <summary>
+/// Modeli analitik i një kati, nga modeli fizik: kolona e ka nyjen në mes; trau dhe muri që vizatohen te cepi ose te faqja e saj lidhen vetë
+/// te nyja, me lidhje të ngurtë sa zhvendosja. Trau që mbaron te muri kapet te aksi i murit, trau mbi tra te aksi i atij që e mban.
+/// Asgjë nuk ndryshon te modeli fizik.
+/// </summary>
+public sealed class AnalyticFloor
+{
+    public Level Level { get; init; } = new();
+    public List<ALink> Links { get; } = new();
+    public List<ABar> Bars { get; } = new();
+    /// <summary>
+    /// Lidhjet e një elementi: të vetat dhe ato të elementeve që mbështeten te ai. Kolona e planit niset nga kati, kurse trarët i mban ajo poshtë
+    /// saj: nyja është e njëjta, prandaj lidhjet e tyre dalin te të dyja; vazhdimi i thjeshtë i kolonës nuk përmendet.
+    /// </summary>
+    public List<ALink> Of(string id)
+    {
+        var foot = Links.FirstOrDefault(l => l.Elem == id && l.Cat == Cat.Column && l.HostCat == Cat.Column);
+        return Links.Where(l => l == foot ? l.Kind != LinkKind.Direct : l.Elem == id || l.Host == id || foot is not null && l.Host == foot.Host).ToList();
+    }
+    public int Count(LinkKind k) => Links.Count(l => l.Kind == k);
+}
+
+public static class Analytic
+{
+    /// <summary>Sa larg skajit kërkohet mbështetja (mm): elementet e vizatuara deri te faqja, me pasaktësi të vogla.</summary>
+    const double Gap = 60;
+
+    /// <param name="merge">Zhvendosja (mm) deri ku aksi çohet te nyja pa lidhje të ngurtë.</param>
+    public static AnalyticFloor Floor(VkProject p, PlanLevel lv, double merge = 50)
+    {
+        var res = new AnalyticFloor { Level = lv.Level }; double z = lv.Z;
+        var cols = p.Of(Cat.Column).Where(c => c.Role.Length == 0).Select(c => new Post(c, PlanEl.Outline(c, true), c.P1.Z, c.P2.Z)).ToList();
+        var walls = p.Of(Cat.Wall).Where(w => w.Role.Length == 0).Select(w => new Post(w, PlanEl.Outline(w), Math.Min(w.P1.Z, w.P2.Z), Beams.WallTop(p, w))).ToList();
+        var beams = lv.Els.Where(e => e.Cat == Cat.Beam).Select(e => new Bar(e.E)).Where(b => b.L > 50).ToList();
+        foreach (var b in beams) Beam(res, b, cols, walls, beams, z, merge);
+        foreach (var e in lv.Els.Where(e => !e.Below && e.Cat == Cat.Column)) Column(res, p, e, cols, walls, beams, z, merge);
+        foreach (var e in lv.Els.Where(e => !e.Below && e.Cat == Cat.Wall)) Wall(res, e, cols, walls, z, merge);
+        return res;
+    }
+
+    sealed class Post
+    {
+        public Element E; public List<P2> Poly; public double Z0, Z1; public Box Box; public P2 C; public List<P2> Axis = new();
+        public Post(Element e, List<P2> poly, double z0, double z1)
+        {
+            E = e; if (Geo.Area(poly) < 0) poly.Reverse(); Poly = poly; Z0 = z0; Z1 = z1; Box = Geo.BoundsOf(poly); C = Geo.Centroid(poly);
+            if (e.Cat == Cat.Wall) Axis = CurveAxis.Of(e)?.Pts.ToList() ?? new() { e.P1.XY, e.P2.XY };
+        }
+        /// <summary>Gjerësia pingul me drejtimin <paramref name="u"/>.</summary>
+        public double Across(P2 u) { var w = Poly.Select(q => q.Dot(u.Perp)).ToList(); return w.Max() - w.Min(); }
+        public double Along(P2 u) { var w = Poly.Select(q => q.Dot(u)).ToList(); return w.Max() - w.Min(); }
+    }
+
+    /// <summary>Trau me aksin e vet në mes të trupit.</summary>
+    sealed class Bar
+    {
+        public Element E; public P2 A, U; public double L, B, Zt, Zb; public List<P2> Reach; public Box Box;
+        public Bar(Element e)
+        {
+            E = e; var d = e.P2.XY - e.P1.XY; L = d.Len; U = L > 0 ? d.Unit : new P2(1, 0); var o = PlanEl.Outline(e).Select(q => (q - e.P1.XY).Dot(U.Perp)).ToList();
+            B = o.Max() - o.Min(); A = e.P1.XY + U.Perp * ((o.Max() + o.Min()) / 2); Zt = Math.Max(e.P1.Z, e.P2.Z); Zb = Math.Min(e.P1.Z, e.P2.Z) - e.H;
+            var n = U.Perp * (B / 2 - 5); P2 a = A - U * Gap, b = A + U * (L + Gap); Reach = new() { a - n, b - n, b + n, a + n }; Box = Geo.BoundsOf(Reach);
+        }
+        public P2 At(double t) => A + U * t;
+        public double T(P2 q) => (q - A).Dot(U);
+        public double Z(double t) => E.P1.Z + (E.P2.Z - E.P1.Z) * Math.Clamp(t / L, 0, 1);
+    }
+
+    static bool Touch(Box a, List<P2> poly, Box b, List<P2> convex) => a.Overlaps(b) && Drawing.PlanSheet.ClipConvex(poly, convex) is { Count: > 2 } c && Math.Abs(Geo.Area(c)) > 25;
+
+    static double Common(List<P2> a, List<P2> b) => Region2.Area(Region2.And(new[] { Region2.Of(a) }, new[] { Region2.Of(b) }));
+
+    /// <summary>Pika e aksit të murit më afër q.</summary>
+    static P2 On(IReadOnlyList<P2> axis, P2 q)
+    {
+        P2 best = axis[0]; double d = double.MaxValue;
+        for (int i = 0; i + 1 < axis.Count; i++) { P2 a = axis[i], v = axis[i + 1] - a; double l = v.Dot(v); if (l < 1) continue; var x = a + v * Math.Clamp((q - a).Dot(v) / l, 0, 1); if ((x - q).Len < d) { d = (x - q).Len; best = x; } }
+        return best;
+    }
+
+    static LinkKind Kind(P2 e, double dz, double merge) => e.Len <= merge + 0.5 && Math.Abs(dz) <= merge + 0.5 ? LinkKind.Direct : LinkKind.Rigid;
+
+    // ================================================================= trarët
+
+    static void Beam(AnalyticFloor res, Bar b, List<Post> cols, List<Post> walls, List<Bar> beams, double z, double merge)
+    {
+        bool ground = Rules.Footings.IsTie(b.E) || Rules.Footings.IsRib(b.E); var hits = new List<(double T, P2 Node, Element Host, double Room, double Limit)>();
+        foreach (var c in cols)
+        {
+            // mban trarin nga poshtë; trarët në tokë i kanë kolonat sipër
+            if (!(Beams.Holds(c.E, b.Zt, b.Zb) || ground && c.Z1 > b.Zt + 300 && c.Z0 <= b.Zt + 150 && c.Z0 >= b.Zb - 150) || !Touch(c.Box, c.Poly, b.Box, b.Reach)) continue;
+            // kolona e katit sipër në të njëjtin vend nuk numërohet dy herë
+            double t = b.T(c.C); if (hits.Any(h => h.Host.Cat == Cat.Column && Math.Abs(h.T - t) < 100)) continue;
+            hits.Add((t, c.C, c.E, c.Along(b.U) / 2, c.Across(b.U) / 4));
+        }
+        var grazed = new List<Post>();
+        foreach (var w in walls)
+        {
+            if (!(w.Z0 <= b.Zt - 150 && w.Z1 >= b.Zb + 50 || ground && w.Z0 <= b.Zt + 150 && w.Z0 >= b.Zb - 150) || !Touch(w.Box, w.Poly, b.Box, b.Reach)) continue;
+            void Add(double t, P2 node, double room) { if (!hits.Any(h => Math.Abs(h.T - t) < h.Room + 100)) hits.Add((t, node, w.E, room, 0)); }
+            // seksioni i aksit të murit ku e pret trau
+            bool cross = false, along = false;
+            for (int i = 0; i + 1 < w.Axis.Count && !cross; i++)
+            {
+                P2 p0 = w.Axis[i], v = w.Axis[i + 1] - p0; double l = v.Len; if (l < 1) continue; v = v / l; double den = b.U.Cross(v); if (Math.Abs(den) < 0.26) { along = true; continue; }
+                double t = (p0 - b.A).Cross(v) / den, s = (b.At(t) - p0).Dot(v), room = w.E.B / 2 / Math.Abs(den); if (t < -Gap - room - 1 || t > b.L + Gap + room + 1) continue;
+                double ext = (w.E.B + b.B) / 2 + Gap, s0 = i == 0 ? -ext : -1, s1 = i + 2 == w.Axis.Count ? l + ext : l + 1; if (s < s0 || s > s1) continue;
+                cross = true; Add(t, p0 + v * Math.Clamp(s, 0, l), room);
+            }
+            if (cross) continue; if (!along) { grazed.Add(w); continue; }
+            // muri paralel: skajet e pjesës së përbashkët
+            var ts = w.Axis.Select(b.T).ToList(); double lo = Math.Max(ts.Min(), 0), hi = Math.Min(ts.Max(), b.L); if (hi < lo) (lo, hi) = lo > b.L ? (ts.Min(), ts.Min()) : (ts.Max(), ts.Max());
+            Add(lo, On(w.Axis, b.At(lo)), 0); if (hi - lo > 300) Add(hi, On(w.Axis, b.At(hi)), 0);
+        }
+        // muri që preket vetëm me cep të trarit (akset nuk priten): skaji i trarit te pika më e afërt e murit, kur nuk e mban diçka tjetër
+        foreach (var w in grazed)
+        {
+            double t = (On(w.Axis, b.At(0)) - b.At(0)).Len < (On(w.Axis, b.At(b.L)) - b.At(b.L)).Len ? 0 : b.L; if (hits.Any(h => Math.Abs(h.T - t) < h.Room + Gap + 100)) continue;
+            var node = On(w.Axis, b.At(t)); if ((node - b.At(t)).Len <= (w.E.B + b.B) / 2 + Gap) hits.Add((t, node, w.E, 0, 0));
+        }
+        // skajet pa kolonë dhe pa mur: te trau që i mban
+        bool Held(bool end) => hits.Any(h => end ? h.T >= b.L - h.Room - Gap - 100 : h.T <= h.Room + Gap + 100);
+        foreach (bool end in new[] { false, true })
+        {
+            if (Held(end)) continue; double te = end ? b.L : 0; (double T, P2 Node, Element E, double Rank, double Room)? best = null;
+            foreach (var o in beams)
+            {
+                if (o == b || o.Zb > b.Zt - 50 || o.Zt < b.Zb + 50 || !Touch(o.Box, o.Reach, b.Box, b.Reach)) continue; double den = b.U.Cross(o.U);
+                if (Math.Abs(den) >= 0.17)
+                {
+                    double t = (o.A - b.A).Cross(o.U) / den, s = (b.At(t) - o.A).Dot(o.U), room = o.B / 2 / Math.Abs(den); if (Math.Abs(t - te) > room + Gap + 100 || s < -(b.B / 2 + Gap + 100) || s > o.L + b.B / 2 + Gap + 100) continue;
+                    double rank = o.E.H + 1000; if (best is null || rank > best.Value.Rank) best = (t, o.At(Math.Clamp(s, 0, o.L)), o.E, rank, room);
+                }
+                else
+                {
+                    // vazhdim i të njëjtit tra: skajet takohen
+                    double s0 = b.T(o.A), s1 = b.T(o.At(o.L)); double s = Math.Abs(s0 - te) < Math.Abs(s1 - te) ? s0 : s1; if (Math.Abs(s - te) > Gap + 100) continue;
+                    if (best is null) best = (te, s == s0 ? o.A : o.At(o.L), o.E, 0, 0);
+                }
+            }
+            if (best is { } x) hits.Add((x.T, x.Node, x.E, x.Room, 0));
+        }
+        hits.Sort((x, y) => x.T.CompareTo(y.T)); double t0 = 0, t1 = b.L;
+        foreach (var h in hits)
+        {
+            bool first = h.T <= h.Room + Gap + 100, last = h.T >= b.L - h.Room - Gap - 100; var ax = b.At(h.T); double dz = Math.Abs(b.Z(h.T) - z) < 650 ? b.Z(h.T) - z : 0; if (h.Host.Cat != Cat.Column) dz = 0;
+            res.Links.Add(new ALink(b.E.Id, Cat.Beam, first ? 0 : last ? 1 : 2, h.Host.Id, h.Host.Cat, h.Node, ax, z, dz, Kind(ax - h.Node, dz, merge)) { Limit = h.Limit });
+        }
+        if (hits.Count > 0) { t0 = Held(false) ? hits[0].T : 0; t1 = Held(true) ? hits[^1].T : b.L; }
+        foreach (bool end in new[] { false, true }) if (!Held(end)) { var q = b.At(end ? b.L : 0); res.Links.Add(new ALink(b.E.Id, Cat.Beam, end ? 1 : 0, "", Cat.Beam, q, q, z, 0, hits.Count > 0 ? LinkKind.Free : LinkKind.Open)); }
+        var ps = new List<P2> { b.At(t0) }; ps.AddRange(hits.Where(h => h.T > t0 + 1 && h.T < t1 - 1).Select(h => b.At(h.T))); ps.Add(b.At(t1)); res.Bars.Add(new ABar(b.E.Id, Cat.Beam, ps));
+    }
+
+    // ================================================================= kolonat dhe muret
+
+    /// <summary>Këmba e kolonës: kolona poshtë (edhe kur është zhvendosur), muri, trau ose soleta që e mban. Te themeli nuk ka lidhje për të bërë.</summary>
+    static void Column(AnalyticFloor res, VkProject p, PlanEl e, List<Post> cols, List<Post> walls, List<Bar> beams, double z, double merge)
+    {
+        var poly = e.Poly; var c = Geo.Centroid(poly); double z0 = e.E.P1.Z; var bb = Geo.BoundsOf(poly);
+        void Add(Element host, P2 node) => res.Links.Add(new ALink(e.Id, Cat.Column, 0, host.Id, host.Cat, node, c, z, 0, Kind(c - node, 0, merge)));
+        bool Over(Post o) => o.E != e.E && Math.Abs(o.Z1 - z0) <= 300 && o.Z0 < z0 - 300 && o.Box.Overlaps(bb) && Common(poly, o.Poly) > 100;
+        if (cols.Where(Over).OrderBy(o => (o.C - c).Len).FirstOrDefault() is { } dn) { Add(dn.E, dn.C); return; }
+        if (walls.Where(Over).OrderBy(o => (On(o.Axis, c) - c).Len).FirstOrDefault() is { } w) { Add(w.E, On(w.Axis, c)); return; }
+        if (beams.Where(o => Math.Abs(o.Zt - z0) <= 150 && Geo.DistToSeg(c, o.A, o.At(o.L)) < o.B / 2 + 50 && !Rules.Footings.IsTie(o.E) && !Rules.Footings.IsRib(o.E)).OrderByDescending(o => o.E.H).FirstOrDefault() is { } b) { Add(b.E, b.At(Math.Clamp(b.T(c), 0, b.L))); return; }
+        // mbi soletë (transferuese); radieri dhe themelet janë mbështetja e vërtetë
+        var under = p.Of(Cat.Slab).FirstOrDefault(s => s.Outline.Count >= 3 && Math.Abs(s.Outline.Max(q => q.Z) - z0) <= 150 && Geo.Inside(s.Outline.Select(q => q.XY).ToList(), c));
+        if (under is not null && cols.Concat(walls).Any(o => o.Z0 < z0 - 1000)) res.Links.Add(new ALink(e.Id, Cat.Column, 0, under.Id, Cat.Slab, c, c, z, 0, LinkKind.Direct));
+    }
+
+    static void Wall(AnalyticFloor res, PlanEl e, List<Post> cols, List<Post> walls, double z, double merge)
+    {
+        var me = walls.First(w => w.E == e.E); var ax = me.Axis.ToList(); double zm = Math.Min(me.Z1, me.Z0 + 3000) - 500; bool Same(Post o) => o.E != e.E && o.Z0 < zm && o.Z1 > zm;
+        foreach (bool end in new[] { false, true })
+        {
+            P2 q = end ? ax[^1] : ax[0], u = (end ? ax[^1] - ax[^2] : ax[0] - ax[1]).Unit, n = u.Perp * (me.E.B / 2 - 5); var tip = new List<P2> { q - u * 20 - n, q + u * Gap - n, q + u * Gap + n, q - u * 20 + n }; var tb = Geo.BoundsOf(tip);
+            if (cols.Where(o => Same(o) && Touch(o.Box, o.Poly, tb, tip)).OrderBy(o => (o.C - q).Len).FirstOrDefault() is { } c)
+            {
+                res.Links.Add(new ALink(e.Id, Cat.Wall, end ? 1 : 0, c.E.Id, Cat.Column, c.C, q, z, 0, Kind(q - c.C, 0, merge))); continue;
+            }
+            (Post W, P2 X, double D)? best = null;
+            foreach (var o in walls.Where(o => Same(o) && Touch(o.Box, o.Poly, tb, tip)))
+            {
+                // aksi zgjatet deri te aksi i murit tjetër; muret në vazhdim takohen te skaji
+                var near = On(o.Axis, q); P2 x = near; double d = double.MaxValue;
+                for (int i = 0; i + 1 < o.Axis.Count; i++)
+                {
+                    P2 a = o.Axis[i], v = (o.Axis[i + 1] - a).Unit; double den = u.Cross(v); if (Math.Abs(den) < 0.17) continue; double t = (a - q).Cross(v) / den, s = (q + u * t - a).Dot(v), l = (o.Axis[i + 1] - a).Len;
+                    if (Math.Abs(t) > o.E.B / Math.Abs(den) + Gap || s < -me.E.B - Gap || s > l + me.E.B + Gap || Math.Abs(t) > d) continue; d = Math.Abs(t); x = q + u * t;
+                }
+                if (best is null || (x - q).Len < best.Value.D) best = (o, x, (x - q).Len);
+            }
+            if (best is not { } b) continue;
+            // nyja e përbashkët është te kryqëzimi i akseve; kur muret janë paralelë mbetet zhvendosja mes akseve
+            var node = On(b.W.Axis, b.X); bool corner = (node - b.X).Len <= (b.W.E.B + me.E.B) / 2 + Gap && (b.X - q).Len > 1; if (corner) node = b.X;
+            res.Links.Add(new ALink(e.Id, Cat.Wall, end ? 1 : 0, b.W.E.Id, Cat.Wall, node, b.X, z, 0, Kind(b.X - node, 0, merge)));
+            if (end) ax[^1] = b.X; else ax[0] = b.X;
+        }
+        // kolona brenda gjatësisë së murit
+        foreach (var c in cols.Where(o => Same(o) && o.Box.Overlaps(me.Box)))
+        {
+            var x = On(me.Axis, c.C); if ((x - ax[0]).Len < c.Along((ax[1] - ax[0]).Unit) / 2 + Gap || (x - ax[^1]).Len < c.Along((ax[^1] - ax[^2]).Unit) / 2 + Gap || (x - c.C).Len > c.Across((ax[1] - ax[0]).Unit) / 2 + me.E.B / 2) continue;
+            if (Common(c.Poly, me.Poly) < 100 && Geo.DistToPoly(me.Poly, c.C) > c.Across((ax[1] - ax[0]).Unit) / 2 + Gap) continue;
+            res.Links.Add(new ALink(e.Id, Cat.Wall, 2, c.E.Id, Cat.Column, c.C, x, z, 0, Kind(x - c.C, 0, merge)));
+        }
+        res.Bars.Add(new ABar(e.Id, Cat.Wall, ax));
+    }
+
+    // ================================================================= tekstet
+
+    public static string Name(LinkKind k) => k switch { LinkKind.Direct => "direkt", LinkKind.Rigid => "e ngurtë", LinkKind.Free => "skaj i lirë", _ => "nuk lidhet" };
+
+    /// <summary>Zhvendosja në boshtet e kolonës (ex përgjatë b, ey përgjatë h), në mm; për mbështetjet e tjera në X, Y.</summary>
+    public static P2 Local(ALink l, Element? host) => host is { Cat: Cat.Column } ? l.E.Rot(-host.Angle) : l.E;
+
+    /// <summary>Përmbledhja e katit: "52 direkt · 9 të ngurta · 3 skaje të lira · 1 pa lidhje".</summary>
+    public static string Sum(AnalyticFloor f)
+    {
+        var s = new List<string> { $"{f.Count(LinkKind.Direct)} direkt" }; int r = f.Count(LinkKind.Rigid), l = f.Count(LinkKind.Free), o = f.Count(LinkKind.Open), m = f.Links.Count(x => x.Limit > 0 && x.E.Len > x.Limit + 0.5);
+        if (r > 0) s.Add($"{r} {(r == 1 ? "e ngurtë" : "të ngurta")}"); if (l > 0) s.Add($"{l} {(l == 1 ? "skaj i lirë" : "skaje të lira")}"); if (o > 0) s.Add($"{o} pa lidhje"); if (m > 0) s.Add($"{m} mbi bc/4"); return string.Join(" · ", s);
+    }
+}

@@ -175,8 +175,10 @@ public sealed partial class PlanWindow
             var go = Ui.Flat("Lëviz"); go.Padding = new Thickness(10, 3, 10, 3); go.Click += (_, _) => MoveByFields();
             c.Children.Add(Ui.Row("dx / dy", Line(_dx, Unit("cm"), _dy, Unit("cm"), go), null, 62));
         }
+        if (one && _ed.LinksOn) LinksCard(e);
         if (cats.Count == 1) Section(sel, e);
         if (cats.All(k => k is Cat.Column or Cat.Wall)) HeightCard(sel);
+        if (one && !_ed.LinksOn) LinksCard(e);
         if (_ed.SelHole is null) FloorsCard(sel);
         if ((one || _ed.Stair is not null) && _ed.SelHole is null) { FxCard(e); }
         ScopeCard(e);
@@ -651,7 +653,7 @@ public sealed partial class PlanWindow
             var kinds = g.Key is Cat.Column or Cat.Beam ? string.Join(", ", g.GroupBy(e => e.E.Profile is { Kind: ShapeKind.Circle } ? $"Ø{Cm(e.E.B)}" : $"{Cm(e.E.B)}×{Cm(e.E.H)}").OrderByDescending(x => x.Count()).Take(4).Select(x => x.Key)) : string.Join(", ", g.Select(e => $"{(e.Plate ? "h=" : "t=")}{Cm(e.E.B)}").Distinct().Take(4));
             c.Children.Add(Ui.Row(Cap(CatName(g.Key, g.Count())), Ui.T(g.Count().ToString(), 12, true), g.Key == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
         }
-        SnapCard(); KeysCard();
+        LinksFloor(); SnapCard(); KeysCard();
     }
 
     // ================================================================= shënimet

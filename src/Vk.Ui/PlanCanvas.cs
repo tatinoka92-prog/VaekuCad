@@ -199,6 +199,8 @@ sealed class PlanCanvas : FrameworkElement
         if (ShowLines) foreach (var l in ed.Lines) DrawLine(dc, l, ed.SelLines.Contains(l.Id) ? 2 : l.Id == _lineHover ? 1 : 0);
         foreach (var l in ed.GhostLines) dc.DrawGeometry(l.Ring ? Br(Blue, 0.08) : null, Pn(Blue, 2, true), Shape(l.Pts(), null, !l.Ring));
 
+        if (ed.LinksOn) DrawLinks(dc, ed);
+
         // elementi nën maus, zgjedhja
         if (_hover is not null && ed.Lv.Get(_hover) is { } hv && !ed.Sel.Contains(_hover)) dc.DrawGeometry(null, Pn(Blue, 1.2, true), Shape(hv.Poly));
         foreach (var e in ed.Selected) dc.DrawGeometry(Br(Blue, e.Plate ? 0.07 : 0.16), Pn(Blue, 2), Shape(e.Poly, e.Holes));
@@ -240,6 +242,7 @@ sealed class PlanCanvas : FrameworkElement
                 dc.Pop(); dc.Pop();
             }
         foreach (var s in ed.GhostStairs) DrawStair(dc, s);
+        foreach (var l in ed.GhostLinks) DrawLink(dc, l, true);
         foreach (var (a, b, s) in ed.GhostDims) DimLine(dc, ToPx(a), ToPx(b), s, Blue);
         if (ed.Measured is { } ms) DrawMeasure(dc, ms.Pts, ms.Closed, ms.Text, false);
         if (ed.Tool is PlanTool.Measure or PlanTool.Area && ed.Points.Count > 0) { var l = ed.Points.ToList(); if ((ed.Cursor - l[^1]).Len >= 1) l.Add(ed.Cursor); if (l.Count > 1) DrawMeasure(dc, l, ed.Tool == PlanTool.Area, PlanEditor.MeasureOf(l, ed.Tool == PlanTool.Area), true); }
@@ -312,6 +315,35 @@ sealed class PlanCanvas : FrameworkElement
         }
         var red = Pn(Ui.Red, 1.6); for (int i = 1; i < way.Count; i++) dc.DrawLine(red, way[i - 1], way[i]);
         if (way.Count > 1) { var u = way[^1] - way[^2]; if (u.Length > 1) { u.Normalize(); var w = new Vector(-u.Y, u.X); dc.DrawLine(red, way[^1], way[^1] - u * 9 + w * 4.5); dc.DrawLine(red, way[^1], way[^1] - u * 9 - w * 4.5); } dc.DrawEllipse(Br(Ui.Red), null, way[0], 3, 3); }
+    }
+
+    /// <summary>Modeli analitik mbi planin e zbehur: aksi (blu), lidhja e ngurtë (jeshile), nyja (e kuqe).</summary>
+    void DrawLinks(DrawingContext dc, PlanEditor ed)
+    {
+        dc.DrawRectangle(Br(Colors.White, 0.5), null, new Rect(0, 0, ActualWidth, ActualHeight)); var f = ed.Links();
+        foreach (var e in ed.Lv.Els.Where(e => !e.Below && e.Cat is Cat.Column or Cat.Wall)) dc.DrawGeometry(Br(Color.FromRgb(90, 90, 90), 0.10), Pn(Color.FromRgb(130, 130, 130), 1), Shape(e.Poly));
+        foreach (var b in f.Bars) dc.DrawGeometry(null, Pn(Blue, b.Cat == Cat.Wall ? 3 : 2), Shape(b.Pts, null, true));
+        foreach (var l in f.Links) if (l.Kind == Vk.Core.Analysis.LinkKind.Rigid) DrawLink(dc, l, false);
+        foreach (var e in ed.Lv.Els.Where(e => !e.Below && e.Cat == Cat.Column)) dc.DrawEllipse(Br(Ui.Red), Pn(Colors.White, 1), ToPx(Geo.Centroid(e.Poly)), 4, 4);
+        foreach (var l in f.Links) if (l.Kind != Vk.Core.Analysis.LinkKind.Rigid) DrawLink(dc, l, false);
+    }
+
+    void DrawLink(DrawingContext dc, Vk.Core.Analysis.ALink l, bool live)
+    {
+        var n = ToPx(l.Node); var a = ToPx(l.Axis); var red = Br(Ui.Red); var kind = l.Kind;
+        if (kind is Vk.Core.Analysis.LinkKind.Free or Vk.Core.Analysis.LinkKind.Open)
+        {
+            bool open = kind == Vk.Core.Analysis.LinkKind.Open; dc.DrawEllipse(Brushes.White, Pn(open ? Ui.Red : Blue, open ? 2.4 : 1.6), a, open ? 6 : 4, open ? 6 : 4);
+            if (open && (live || _zoom > 2)) dc.DrawText(Ft("nuk lidhet", 11.5, red), new Point(a.X + 9, a.Y - 8)); return;
+        }
+        if (kind == Vk.Core.Analysis.LinkKind.Rigid)
+        {
+            var col = l.Ok ? Ui.Green : Ui.Red; dc.DrawLine(new Pen(Br(col), 5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, n, a); dc.DrawEllipse(Br(Blue), Pn(Colors.White, 1), a, 3, 3);
+            // zhvendosja në cm, kur ka vend; mbi bc/4 rreth i kuq rreth nyjës, që duket edhe në planin e plotë
+            if (!l.Ok) dc.DrawEllipse(null, Pn(Ui.Red, 1.8), n, 10, 10);
+            if ((a - n).Length > 16 || live || !l.Ok && _zoom > 2) { var ft = Ft($"e {Num.F(l.E.Len / 10, "0.#")}{(l.Ok ? "" : $" > {Num.F(l.Limit / 10, "0.#")}")}", 11.5, Br(col)); var m = new Point((a.X + n.X) / 2 + 7, (a.Y + n.Y) / 2 - ft.Height / 2); dc.DrawRectangle(Br(Colors.White, 0.85), null, new Rect(m.X - 2, m.Y, ft.Width + 4, ft.Height)); dc.DrawText(ft, m); }
+        }
+        dc.DrawEllipse(red, Pn(Colors.White, 1), n, 4, 4);
     }
 
     /// <summary>Vijat e vizatuara me dorë duken (shtresa "Vijat").</summary>

@@ -55,6 +55,10 @@ public static class PlanScript
                 : $"  {g[0].Mark} | {ids} | {c.Shape}, {string.Join("+", c.Legs.Select(l => l.N))} ngritje {Num.F((z1 - z0) / Math.Max(1, c.N) / 10, "0.0")}/{Cm(c.G)}, krahu {Cm(c.W)}, t={Cm(c.T)} | nis te {At(c.At)}, drejtimi {Num.F(c.Angle, "0.#")}°" +
                   string.Concat(c.Legs.Skip(1).Select((l, i) => $" | kthesa {Num.F(l.Turn, "0.#")}°, sheshpushimi {l.Land!.Form switch { LandForm.Cut => "i thyer", LandForm.Arc => "me hark", LandForm.Skew => $"me kënd {Num.F(l.Land.Skew, "0.#")}°", LandForm.Free => "me dorë", _ => "i drejtë" }}")));
         }
+        var an = Vk.Core.Analysis.Analytic.Floor(s.Live, pl, s.Rules.AnalyticMerge); sb.AppendLine($"Lidhjet analitike: {Vk.Core.Analysis.Analytic.Sum(an)}");
+        string Who(string id) => s.Live.Elements.FirstOrDefault(e => e.Id == id) is { } e ? $"{s.Name(e)} [{id}]" : id;
+        foreach (var l in an.Links.Where(l => l.Kind != Vk.Core.Analysis.LinkKind.Direct).OrderBy(l => l.Ok).Take(60))
+            sb.AppendLine($"  {Who(l.Elem)}{(l.Host.Length > 0 ? $" te {Who(l.Host)} | e = {Cm(l.E.Len)} cm, {Vk.Core.Analysis.Analytic.Name(l.Kind)}{(l.Ok ? "" : $", mbi bc/4 = {Cm(l.Limit)} cm (EC8 5.4.1.2.1)")}" : $" | {Vk.Core.Analysis.Analytic.Name(l.Kind)} te {At(l.Axis)}")}");
         var lines = s.Notes.Lines.Where(l => l.On(lv)).ToList();
         if (lines.Count > 0) sb.AppendLine("Vijat ndihmëse (convert_line i kthen në element):");
         foreach (var l in lines) sb.AppendLine($"  {l.Id} | {l.Text()}{(l.All ? " | në çdo kat" : "")}{(l.Print ? " | te fleta" : "")} | {string.Join(" ", l.P.Take(12).Select(At))}{(l.P.Count > 12 ? " …" : "")}");

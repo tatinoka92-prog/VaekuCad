@@ -889,7 +889,7 @@ public sealed partial class PlanEditor
     /// <summary>Ndërton pamjen blu të veprimit: elementet pas ndryshimit dhe pasojat, me kursorin ose distancën e shkruar.</summary>
     void Update()
     {
-        Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLine = null; GhostOpen = false; Preview = null; GhostDims.Clear(); GhostLines.Clear(); GhostStairs.Clear(); StairDraft = null;
+        Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLine = null; GhostOpen = false; Preview = null; GhostDims.Clear(); GhostLines.Clear(); GhostStairs.Clear(); StairDraft = null; GhostLinks.Clear();
         var q = Cursor;
         if (Typed.Length > 0 && Tool != PlanTool.Rotate && !RadiusField && !StairGrip && From is { } f && PlanSnap.Typed(Typed, Cursor - f) is { } v)
         {
@@ -919,12 +919,13 @@ public sealed partial class PlanEditor
         {
             if (Tool == PlanTool.Hole) { var x = Geo.BoundsOf(new[] { Points[0], q }); GhostPoly.AddRange(new[] { x.Min, new P2(x.MaxX, x.MinY), x.Max, new P2(x.MinX, x.MaxY) }); }
             else if (Tool == PlanTool.Slab) { GhostOpen = SlabForm == SlabForm.Poly && Draft(q).Count < 3; GhostPoly.AddRange((SlabForm == SlabForm.Poly ? Draft(q, GhostOpen) : SlabPoly(q)) ?? new()); }
-            else LineGhost(Points[^1], q);
+            else { LineGhost(Points[^1], q); LinksDraw(q); }
         }
         if (op is not null)
         {
             var (p, res) = S.Try(new[] { op }); Preview = res;
             foreach (var e in PlanLevel.Of(p, Level).Els) if (res.Changed.Contains(e.Id)) Ghost.Add(e);
+            if (res.Ok) LinksLive(p, res.Changed);
             if (SelOpening is { } so && op.Kind == PlanKinds.OpeningEdit && Lv.Get(so.Wall) is { } sw) { double u = PlanOpenings.Local(sw.E, so.At + op.V).X; if (Lv.OpeningAt(so.At) is { } was) { Ghost.Clear(); OpeningShape(sw, u, was.El.E.Openings[was.Index].Width, was.El.E.Openings[was.Index]); } }
         }
         Changed?.Invoke();

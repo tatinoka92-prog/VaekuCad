@@ -19,7 +19,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 13 | Matja: largësi, sipërfaqe | gati: **Mat**, **Sipërfaqe** |
 | 14 | Vijat: vijë, polilinjë, spline, katror, rreth; kthimi i tyre në kolonë, tra, mur, soletë | gati: **Vija**; format e kolonës te **+ Kolonë** |
 | 15 | Filtri i zgjedhjes sipas elementit, përmasave etj. | gati: **Filtri** ose Ctrl+A |
-| 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | – |
+| 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | gati: shtresa **Lidhjet analitike**, karta **Lidhja analitike** |
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | – |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
 
@@ -223,3 +223,33 @@ Claude: `edit_plan` me `add_stair {shape, x, y, x2, y2 | angle, turn, right, wid
 `set_stair {id, turn, flight, steps, …}`.
 
 Kodi: `Edit/Plan/StairPlan.cs`, `Edit/Plan/PlanEditorStairs.cs`, `Rules/StairDesign.cs` (`SkewPlate`), `Vk.Ui/PlanPanelsStairs.cs`.
+
+## 9. Lidhjet analitike
+
+Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te cepi i kolonës). Modeli analitik del vetë prej tij, për çdo kat.
+
+| Rasti | Ku lidhet |
+|---|---|
+| Kolona | nyja është në mes të seksionit |
+| Tra ose mur deri 5 cm nga nyja | aksi çohet te nyja, pa lidhje të ngurtë |
+| Tra ose mur te faqja, te cepi | lidhje e ngurtë nga mesi i kolonës te aksi i elementit, sa zhvendosja |
+| Trau mbi kolonë të ndërmjetme | nyje edhe aty; trau mbetet një element |
+| Tra që mbaron te muri | aksi i murit, ku e pret trau; në vazhdim të murit: skaji i tij |
+| Tra dytësor | aksi i traut që e mban |
+| Dy mure | kryqëzimi i akseve |
+| Kolonë më e vogël mbi një më të madhe | lidhje e ngurtë mes dy mesve |
+| Kolonë mbi tra, mbi mur, mbi soletë | aksi i traut ose i murit; soleta në atë pikë |
+| Skaj konsoli | skaj i lirë |
+| Skaj që nuk takon asgjë | **nuk lidhet**, me të kuqe |
+
+- Shtresa **Lidhjet analitike** (te SHTRESAT, në fillim e fikur) zbeh planin dhe tregon aksin analitik (blu), lidhjen e ngurtë me zhvendosjen në cm
+  (jeshile) dhe nyjet (të kuqe). Kur vizatohet ose lëviz një tra ose mur, lidhja e re duket para klikimit.
+- Karta **Lidhja analitike** e elementit të zgjedhur: ex, ey dhe lloji për çdo element që takon. Te kolona ex ndjek anën b, ey anën h.
+- Trau me aksin mbi bc/4 nga aksi i kolonës (EC8 5.4.1.2.1) del me të kuqe; pa zgjedhje, paneli i rendit të gjitha dhe klikimi shkon te trau.
+- 5 cm është rregulli **RG-08** (Rregullat → Materialet dhe klasa).
+
+Ende jo: dërgimi i modelit te MIDAS; sot programi vetëm lexon prej tij.
+
+Claude: `list_elements` me `kind: plan` jep përmbledhjen e katit dhe çdo lidhje që nuk është direkte.
+
+Kodi: `Analysis/Analytic.cs`, `Edit/Plan/PlanEditorLinks.cs`, `Vk.Ui/PlanPanelsLinks.cs`.

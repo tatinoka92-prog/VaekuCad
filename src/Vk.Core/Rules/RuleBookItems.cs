@@ -60,6 +60,12 @@ public static partial class RuleBook
             Fields = new[] { F.N("SeismicAg", "ag/g", "", 0, 0.6), F.Pick("GroundType", "Toka", ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("E", "E")) },
             Shown = r => $"ag = {Num.F(r.SeismicAg)}g, toka {r.GroundType}, S = {Num.F(r.SoilS)}",
         };
+        yield return new()
+        {
+            Id = "RG-08", Group = General, Title = "Lidhjet analitike", Clause = "EC8 5.4.1.2.1(2), praktikë VAEKU",
+            Text = "Kolona e ka nyjen në mes. Trau ose muri i vizatuar te cepi a te faqja e saj lidhet vetë: deri kaq larg aksi çohet te nyja, mbi këtë vihet lidhje e ngurtë sa zhvendosja. Trau mbahet brenda bc/4 nga aksi i kolonës; plani e shënon me të kuqe kur e kalon.",
+            How = RuleHow.Applied, Fields = new[] { F.N("AnalyticMerge", "Bashko deri", "mm", 0, 200) }, Shown = r => $"≤ {Cm(r.AnalyticMerge)} te nyja, mbi të e ngurtë",
+        };
     }
 
     static string? SteelBad(Urim r) => r.Steel is null ? null

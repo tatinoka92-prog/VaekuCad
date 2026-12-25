@@ -395,6 +395,12 @@ Step 'plani: shkalla – U në kuti, këndi 90° dhe sheshpushimi me hark' {
   KK 'pushHark'; $v = Stat; Settle 120; NoBox; Shot 'plani_shkalla_hark'; if ((Ndryshime) -ne $n + 3 -or $v -notmatch 'me hark') { throw "harku: $(Ndryshime), para $n · $v" }
   Keys '{ESC}'; foreach ($i in 1, 2, 3) { Keys '^z'; Settle 90 }; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u · $v"
 }
+Step 'plani: lidhjet analitike – shtresa dhe karta e kolonës' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; Keys '{ESC}'; KK 'lidhjet'; Settle 30; NoBox; $s = PTxt '^\d+ direkt'; Shot 'plani_lidhjet_kati'; if (-not $s) { throw 'përmbledhja e lidhjeve mungon' }
+  Kerko 'C/2'; Settle 30; NoBox; $k = PTxt '^Lidhja analitike$'; $d = PTxt '^(direkt|e ngurtë)'; Shot 'plani_lidhjet'; if (-not $k -or -not $d) { throw "karta: '$k' · '$d'" }
+  KK 'lidhjet'; Keys '{ESC}'; Settle 30; NoBox; if ((Ndryshime) -ne $n) { throw "lidhjet ndryshuan modelin: $(Ndryshime), para $n" }; "$s · $d"
+}
 Step 'plani: konsoli nga skaji, pastaj skaji bëhet hark' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); $b = (ById 'formaKonsol').Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400
   $q = Px -20 775; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_konsoli'; Kliko -20 775; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ konsol 150 cm') { throw "konsoli: $(Ndryshime), para $n · $t" }

@@ -192,6 +192,8 @@ public sealed class Urim
     /// rresht; pjesa tjetër vazhdon në rreshtin poshtë. Prerjet dhe specifikimi i stafave në mes, tabelat djathtas.
     /// </summary>
     public int BeamRowSpans { get; set; } = 2;
+    /// <summary>Modeli analitik: aksi i traut ose murit deri kaq larg nyjes së kolonës çohet te nyja; mbi këtë bëhet lidhje e ngurtë (mm).</summary>
+    public double AnalyticMerge { get; set; } = 50;
     /// <summary>Shtesat sipër mbi mbështetje: largësia nga aksi = faktori × hapësira aks–aks (praktikë 0.25–0.33).</summary>
     public double BeamExtraFactor { get; set; } = 0.30;
     /// <summary>Hapi i stafave në zonat e dendura pranë mbështetjeve (praktikë VAEKU / Objekti D: 10 cm), ≤ kufiri i EC8.</summary>

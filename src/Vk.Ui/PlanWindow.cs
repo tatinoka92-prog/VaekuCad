@@ -623,6 +623,7 @@ public sealed partial class PlanWindow : Window
             c.Click += (_, _) => Guard("SHTRESAT", () => { _layers ^= l; _cv.ShowLines = (_layers & PlanLayers.Lines) != 0; Redraw(false); if (_seg == "3D") Draw3D(); });
             _layersBox.Children.Add(c);
         }
+        LinksRow();
     }
 
     UIElement Body()

@@ -63,7 +63,7 @@ public static class StudioCatalog
                 ("details", "boolean", "Include every check line, not just the failing ones.")), true),
         new Tool("list_elements",
             "Elements of one component window: mark, place, size, verdict and the reference (kind:id) that edit_rebar takes. " +
-            "kind=plan lists the elements of one floor with their ids and coordinates in cm, for edit_plan.",
+            "kind=plan lists the elements of one floor with their ids and coordinates in cm, for edit_plan, and the analytic links that are not direct (rigid link with its offset, free end, not connected).",
             Need(new[] { "kind" }, ("kind", "string", $"One of: {Kinds}."),
                 ("level", "string", "Only for plan: the storey name (default: the first storey above the foundation)."),
                 ("only_failing", "boolean", "Only elements that do not pass (default false).")), true),
