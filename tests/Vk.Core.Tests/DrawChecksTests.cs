@@ -53,7 +53,7 @@ public class DrawChecksTests
     [InlineData(300, 1500, false)]
     public void Kolona_me_raport_mbi_4_eshte_mur(double b, double h, bool ok)
     {
-        var e = Open(PlanTool.Column); e.ColB = b; e.ColH = h; e.Move(new P2(5000, 13500), Tol); var d = e.Drawing(); Assert.Equal(ok, C(d.Checks, "Raporti").Ok); Assert.Contains(d.Links, l => l.Text.StartsWith("Kapen këtu: T-3"));
+        var e = Open(PlanTool.Column); e.ColB = b; e.ColH = h; e.Move(new P2(5000, 13500), Tol); var d = e.Drawing(); Assert.Equal(ok, C(d.Checks, "Raporti").Ok); Assert.Contains(d.Links, l => l.Text == "Kapen këtu: T16-3");
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class DrawChecksTests
     [Fact]
     public void Hapja_qe_pret_nje_tra_e_thote()
     {
-        var e = Open(PlanTool.Hole); Assert.All(Two(e, 6000, 11000, 7500, 12000).Checks, c => Assert.True(c.Ok, c.Name)); var cut = C(Two(e, 4500, 11000, 7500, 12000).Checks, "Nuk pret trarë"); Assert.False(cut.Ok); Assert.Equal("T-3", cut.Value);
+        var e = Open(PlanTool.Hole); Assert.All(Two(e, 6000, 11000, 7500, 12000).Checks, c => Assert.True(c.Ok, c.Name)); var cut = C(Two(e, 4500, 11000, 7500, 12000).Checks, "Nuk pret trarë"); Assert.False(cut.Ok); Assert.Equal("T16-3", cut.Value);
     }
 
     [Fact]

@@ -62,7 +62,8 @@ public class PlanOffLevelTests
     {
         var p = Model(); var d = PlanSheet.View(p, Ground(p), 100, R);
         var t = d.Items.OfType<Text>().Select(x => x.S).ToList();
-        Assert.Equal(5, t.Count(x => x.StartsWith("T") && x.EndsWith("30x50 (-0.15)")));
+        // trau i pestë është i shkurtër: emri dhe përmasat i nxë, kuotën jo
+        Assert.Equal(4, t.Count(x => x.StartsWith("T") && x.EndsWith("30x50 (-0.15)"))); Assert.Single(t, x => x.StartsWith("T") && x.EndsWith("30x50"));
         Assert.Single(t, x => x.StartsWith("K") && x.EndsWith("40x40 (-0.15)"));
         Assert.Equal(4, t.Count(x => x.StartsWith("M") && x.EndsWith("25 (-0.15)")));
         Assert.DoesNotContain(t, x => x.Contains("30x60 ("));
