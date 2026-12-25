@@ -23,7 +23,7 @@ public static class PlanEdit
         return c;
     }
 
-    static Element GeoClone(Element e) => new()
+    internal static Element GeoClone(Element e) => new()
     {
         Id = e.Id, Cat = e.Cat, Mark = e.Mark, Type = e.Type, B = e.B, H = e.H, P1 = e.P1, P2 = e.P2, Angle = e.Angle,
         Outline = e.Outline.ToList(), Holes = e.Holes.Select(h => h.ToList()).ToList(), Steps = e.Steps, Path = e.Path?.ToList(),
@@ -60,8 +60,10 @@ public static class PlanEdit
             if (x.Set.Count == 0) { x.Res.Error = "elementi nuk gjendet në model"; return x.Res; }
             if (x.Set.Count < op.Ids.Count) x.Say(x.Set[0], "një pjesë e elementeve nuk gjendet më në model", $"{x.Set.Count} nga {op.Ids.Count}", Impact.Warn);
         }
+        var walls = p.Of(Cat.Wall).Where(w => w.Openings.Count > 0).ToDictionary(w => w, w => (w.P1.XY, w.P2.XY));
         switch (op.Kind)
         {
+            case PlanKinds.Opening or PlanKinds.OpeningEdit or PlanKinds.OpeningDelete: PlanOpenings.Apply(p, op, x.Res, x.Set, x.Name); return x.Res;
             case PlanKinds.Move: Move(x, e => op.V, e => op.V); break;
             case PlanKinds.Stretch: Move(x, e => op.End == 1 ? op.V : default, e => op.End == 2 ? op.V : default); break;
             case PlanKinds.Rotate: Rotate(x); break;
@@ -80,6 +82,7 @@ public static class PlanEdit
             case PlanKinds.AddColumn or PlanKinds.AddBeam or PlanKinds.AddWall or PlanKinds.AddSlab: Add(x); break;
             default: x.Res.Error = $"lloj i panjohur ndryshimi '{op.Kind}'"; break;
         }
+        PlanOpenings.Keep(p, walls, x.Res, x.Name);
         return x.Res;
     }
 

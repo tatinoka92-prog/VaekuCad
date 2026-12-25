@@ -10,6 +10,7 @@ public static class PlanKinds
     public const string Move = "lëviz", Copy = "kopjo", Stretch = "shtrij", Rotate = "rrotullo", Delete = "fshi", Section = "seksioni",
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
         Vertex = "kulmi", Edge = "brinja", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia",
+        Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje",
         Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
 }
 
@@ -61,6 +62,8 @@ public sealed class PlanOp
     /// <summary>"lartësia": sa ngrihet fundi (Up0) dhe maja (Up1) e kolonës ose murit, mm; minus = ulet.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Up0 { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Up1 { get; set; }
+    /// <summary>Hapja në mur: përmasat e reja (<see cref="Base"/> = qendra e saj në plan, <see cref="Up0"/> = sa nga dyshemeja niste); null = vetëm zhvendosja.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public OpeningSpec? Open { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>

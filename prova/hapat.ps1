@@ -366,6 +366,20 @@ Step 'plani: trau me një vijë ndahet te muret, pastaj kopjo në kate' {
   Kliko 750 700; [void](PTxt '^tra ' 5); KK 'kopjoNeKate' (Pln); $w = Win ' Kopjo në kate$' 15; KK 'kopjo_siper' $w; Shot 'plani_kopjo_kate'; KK 'kopjo_ok' $w; Settle 120; NoBox; $u = Stat; if ((Ndryshime) -ne $n + 2) { throw "ndryshimet: $(Ndryshime), para $n · $u" }
   Keys '^z'; Settle 90; Keys '^z'; Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
 }
+Step 'plani: kafazi me katër mure, dera me dritare' {
+  function KK([string]$id, $w) { $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Mur$' 'Button' 5 (Pln)); Kliko 650 150
+  foreach ($h in (800, 155, 200), (845, 300, 220), (700, 365, 200), (655, 200, 220)) { $q = Px $h[0] $h[1]; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 300; Keys "$($h[2]){ENTER}"; Settle 90; NoBox }
+  $t = Stat; Keys '{ESC}'; Keys '{ESC}'; if ((Ndryshime) -ne $n + 5) { throw "katër mure dhe hapja e soletave: $(Ndryshime), para $n · $t" }
+  [void](Click '^\+ Hapje$' 'Button' 5 (Pln)); $q = Px 750 150; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Kliko 750 150; $w = Win ' Hapja e murit$' 15; KK 'hapja_gjeresia' $w; Keys '^a'; Keys '100{TAB}'; KK 'hapja_mes' $w; Shot 'plani_hapja_murit'; KK 'hapja_ok' $w; Settle 120; NoBox; $u = Stat; Keys '{ESC}'; Keys '{ESC}'
+  if ((Ndryshime) -ne $n + 6) { throw "dera: $(Ndryshime), para $n · $u" }; Shot 'plani_kafazi'
+  for ($i = 0; $i -lt 5; $i++) { Keys '^z'; Settle 90; NoBox }; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
+}
+Step 'plani: matja dhe filtri' {
+  [void](Harta); [void](Click '^Mat$' 'Button' 5 (Pln)); Kliko 500 0; $q = Px 1050 0; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; $a = (ById 'matja').Current.Name; if ($a -notmatch '^5\.\d\d m') { throw "matja live: '$a'" }
+  Kliko 1050 0; Keys '{ENTER}'; Start-Sleep -Milliseconds 400; $a = (ById 'matja').Current.Name; Shot 'plani_matja'; Keys '{ESC}'; Keys '{ESC}'; if ($a -notmatch '^5\.\d\d m') { throw "matja: '$a'" }
+  [void](Click '^Filtri$' 'Button' 5 (Pln)); Settle 30; $f = PTxt '^\d+ nga \d+$'; Shot 'plani_filtri'; Keys '{ESC}'; Keys '{ESC}'; "$a · $f"
+}
 Step 'plani: maja e kolonës 15 cm më poshtë' {
   $n = Ndryshime; Kerko 'C/2'; $e = (ById 'majaZbr').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 20), [int]($e.Y + 12)); Keys '^a'; Keys '-15{ENTER}'; $t = Stat; Settle 90; NoBox; Shot 'plani_lartesia'
   if ((Ndryshime) -ne $n + 1) { throw "ndryshimet: $(Ndryshime), para $n · $t" }; Keys '^z'; Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime)" }; $t

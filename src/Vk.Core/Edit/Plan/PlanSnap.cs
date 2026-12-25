@@ -89,13 +89,16 @@ public sealed class PlanSnap
         foreach (var (pt, m, id) in _pts)
         {
             if ((modes & m) == 0) continue;
-            double d = (pt - q).Len;
-            if (d > bd || !Ok(id)) continue;
+            // kryqëzimi i akseve dhe qendra tërheqin më fort se mesi i një faqeje pranë tyre: me planin e zvogëluar të gjitha bien te i njëjti piksel
+            double d = (pt - q).Len; if (d > tol) continue;
+            d *= m switch { SnapMode.Cross or SnapMode.Center => 0.6, SnapMode.Mid => 1.2, _ => 1 };
+            if (best is not null && d > bd || !Ok(id)) continue;
             // në të njëjtën largësi fiton kryqëzimi, pastaj qendra, cepi, mesi
             if (best is not null && d > bd - 0.5 && Rank(m) >= Rank(best.Mode)) continue;
             best = new SnapHit(pt, m, Name(m)); bd = d;
         }
         if (best is not null) return best;
+        bd = tol;
         if (from is { } f && (modes & SnapMode.Perp) != 0)
             foreach (var (a, b, _, id) in _segs)
             {

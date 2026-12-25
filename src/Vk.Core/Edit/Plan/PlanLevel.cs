@@ -85,6 +85,7 @@ public sealed class PlanLevel
         var book = new LevelBook(p); bool one = p.Towers is not { Count: > 0 };
         double z = level.Elev;
         var res = new PlanLevel { Level = level };
+        res.Above = p.LevelsOf(level.Tower).Where(l => l.Elev > z + 100).Select(l => l.Elev).DefaultIfEmpty(double.MaxValue).Min();
         // kolonat dhe muret: kati sipër kuotës; ato që mbarojnë këtu vetëm kur sipër tyre nuk vazhdon asnjë
         foreach (var cat in new[] { Cat.Column, Cat.Wall })
         {
@@ -146,6 +147,25 @@ public sealed class PlanLevel
         return null;
     }
 
+    /// <summary>Hapja e murit (derë, dritare) nën pikë te ky kat: muri, numri i saj, qendra në plan dhe sa nga dyshemeja nis.</summary>
+    public (PlanEl El, int Index, P2 At, double Sill)? OpeningAt(P2 q)
+    {
+        foreach (var e in Els.Where(e => e.Cat == Cat.Wall && !e.Below && e.E.Openings.Count > 0 && Geo.Inside(e.Poly, q)))
+        {
+            double u = PlanOpenings.Local(e.E, q).X, z0 = PlanOpenings.BaseOf(e.E);
+            for (int i = 0; i < e.E.Openings.Count; i++)
+            {
+                var o = e.E.Openings[i]; if (u < o.Offset || u > o.Offset + o.Width || !OnFloor(e, o)) continue;
+                return (e, i, PlanOpenings.At(e.E, o.Offset + o.Width / 2), Math.Max(0, Math.Round(z0 + o.Sill - Z, 1)));
+            }
+        }
+        return null;
+    }
+    /// <summary>Hapja bie te ky kat (muri mund të vazhdojë në disa kate).</summary>
+    public bool OnFloor(PlanEl e, Opening o) { double z0 = PlanOpenings.BaseOf(e.E), m = z0 + (o.Sill + o.Head) / 2; return m > Z && m < Above; }
+    /// <summary>Kati i parë sipër këtij.</summary>
+    public double Above { get; private set; } = double.MaxValue;
+
     /// <summary>Elementet brenda dritares së zgjedhjes: e plotë (majtas → djathtas) ose edhe të prekurat (crossing).</summary>
     public List<PlanEl> InWindow(Box w, bool crossing)
     {
@@ -168,7 +188,7 @@ public sealed class PlanLevel
     public static List<Element> Stack(VkProject p, Element e)
     {
         if (e.Cat is not (Cat.Column or Cat.Wall)) return new() { e };
-        var all = p.Of(e.Cat).Where(o => o.Role == e.Role).ToList();
+        var all = p.Of(e.Cat).Where(o => o.Role == e.Role).ToList(); double zg = Analysis.Walls.Ground(p);
         bool Same(Element a, Element b)
         {
             // b vazhdon mbi a
@@ -179,6 +199,8 @@ public sealed class PlanLevel
             if (Math.Abs(u.Cross((b.P2.XY - b.P1.XY).Unit)) > 0.02) return false;
             if (Math.Abs((b.P1.XY - a.P1.XY).Dot(u.Perp)) > Math.Max(a.B, b.B) / 2 + 20) return false;
             double b0 = (b.P1.XY - a.P1.XY).Dot(u), b1 = (b.P2.XY - a.P1.XY).Dot(u);
+            // muri i bazamentit që e mban këtë është mur tjetër (si te Walls.Carries): dera a zhvendosja lart nuk e prek
+            if (Top(a) <= zg + 300 && a.Length >= 2 * b.Length && a.Length - b.Length >= 2000) return false;
             return Math.Min(a.Length, Math.Max(b0, b1)) - Math.Max(0, Math.Min(b0, b1)) > 0.5 * Math.Min(a.Length, b.Length);
         }
         var res = new List<Element> { e };

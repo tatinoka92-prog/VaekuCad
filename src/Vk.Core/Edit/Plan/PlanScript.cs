@@ -43,6 +43,8 @@ public static class PlanScript
                 var b = Geo.BoundsOf(e.Poly);
                 string place = e.Line ? $"{At(e.A)} → {At(e.B)}" : e.Cat == Cat.Column ? At(e.A) : $"{At(b.Min)} … {At(b.Max)}";
                 sb.AppendLine($"  {e.Id} | {s.Name(e.E)} | {size} | {place}{(e.Below ? " | mbaron këtu" : "")}");
+                if (e.Cat == Cat.Wall && !e.Below) foreach (var o in e.E.Openings.Where(o => pl.OnFloor(e, o)))
+                    sb.AppendLine($"      hapje {o.Kind} {Cm(o.Width)}x{Cm(o.Head - o.Sill)}, {Cm(Math.Max(0, PlanOpenings.BaseOf(e.E) + o.Sill - lv.Elev))} nga dyshemeja, qendra {At(PlanOpenings.At(e.E, o.Offset + o.Width / 2))}");
             }
         return (true, sb.ToString().TrimEnd());
     }
@@ -248,10 +250,33 @@ public static class PlanScript
                     if (LineOf() is { } bad) return Stop(bad);
                     ok = Lines(PlanTool.Beam); break;
                 case "add_wall":
+                    ed.Basement = McpProtocol.Bool(a, "basement", false);
                     if (N("b") > 0) ed.WallT = N("b");
                     if (LineOf() is { } wrong) return Stop(wrong);
                     ed.NewOff0 = N("base"); ed.NewOff1 = N("top");
                     ok = Lines(PlanTool.Wall); break;
+                case "add_opening" or "edit_opening" or "delete_opening":
+                {
+                    // hapja e murit: muri me id, vendi me pikë (x, y) ose largësia nga skaji 1 (from); ndryshimi dhe fshirja: pika brenda saj
+                    var o = new OpeningSpec(); P2 at = new(N("x"), N("y")); bool sp = a["w"] is not null || a["h"] is not null || a["sill"] is not null || a["kind"] is not null;
+                    if (what != "add_opening")
+                    {
+                        if (!ed.SelectOpening(at)) return Stop($"te pika {At(at)} nuk ka hapje muri në {lv.Name}");
+                        if (what == "delete_opening") { ok = ed.DeleteOpening(); break; }
+                        o = ed.OpeningOf()!.Spec;
+                    }
+                    double hh = N("h") > 0 ? N("h") : o.Height; if (N("w") > 0) o.Width = N("w"); if (a["sill"] is not null) o.Sill = N("sill"); else if (what == "add_opening" && S("kind").StartsWith("win", StringComparison.OrdinalIgnoreCase)) o.Sill = 900;
+                    o.Head = o.Sill + hh; if (S("kind").Length > 0 || what == "add_opening") o.Kind = S("kind").ToLowerInvariant() switch { "window" or "dritare" => "dritare", "door" or "derë" => "derë", _ => o.Sill > 1 ? "dritare" : "derë" };
+                    if (what == "edit_opening") { ok = ed.SetOpening(sp ? o : null, at + new P2(N("dx"), N("dy"))); break; }
+                    if (ed.Lv.Get(S("id")) is not { Cat: Cat.Wall } w) return Stop($"'{S("id")}' nuk është mur në {lv.Name}");
+                    if (a["from"] is not null) at = PlanOpenings.At(w.E, N("from") + o.Width / 2); else if (a["x"] is null || a["y"] is null) return Stop("mungon vendi: x, y ose from (cm nga skaji i parë i murit)");
+                    ok = ed.AddOpening(w.Id, at, o); break;
+                }
+                case "measure":
+                {
+                    var q = Pts(); bool area = McpProtocol.Bool(a, "area", false); if (q.Count < (area ? 3 : 2)) return Stop("mungojnë points");
+                    done++; extra--; sb.AppendLine($"{done}. Matja: {ed.Measure(q, area)}"); continue;
+                }
                 case "opening": ok = ed.Add(PlanTool.Hole, new[] { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) }); break;
                 case "add_slab":
                 {
@@ -269,7 +294,7 @@ public static class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, add_opening, edit_opening, delete_opening, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

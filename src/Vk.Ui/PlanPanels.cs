@@ -97,7 +97,9 @@ public sealed partial class PlanWindow
     {
         _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null;
         if (_cv.NotesMode) { NotesPanel(); return; }
-        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
+        if (_ed.OpeningOf() is { } op) { OpeningPanel(op); Foot(); return; }
         var sel = _ed.Selected.ToList();
         if (sel.Count == 0) { Nothing(); Foot(); return; }
         var e = sel[0]; bool one = sel.Count == 1;
@@ -142,10 +144,11 @@ public sealed partial class PlanWindow
     string _rightState = "";
     void LiveRight()
     {
-        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{_ed.SelHole}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}";
+        string st = $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
         if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool != PlanTool.Rotate)
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }
+        if (_measureNow is { } now && _ed.Tool is PlanTool.Measure or PlanTool.Area) now.Text = _ed.MeasureNow;
         if (_fx is not null) FillEffects();
     }
 
@@ -154,6 +157,7 @@ public sealed partial class PlanWindow
     void Geometry(List<PlanEl> sel)
     {
         var e = sel[0]; bool one = sel.Count == 1; var cats = sel.Select(x => x.Cat).Distinct().ToList();
+        FilterCard();
         if (e.Cat != Cat.Stair)
         {
             var c = Card(_ed.Tool switch { PlanTool.Copy => "Kopjo (C) · pika bazë", PlanTool.Rotate => "Rrotullo (R)", PlanTool.Stretch => "Shtrij (S)", _ => "Lëviz (M) · pika bazë" }, e.Plate ? "kulmet, brinjët, qendra" : "9 pika kapjeje");
@@ -565,7 +569,7 @@ public sealed partial class PlanWindow
     {
         var (t, sub) = _ed.Tool switch
         {
-            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Wall => ("Mur i ri", "dy pika"), PlanTool.Slab => ("Soletë e re", "kulmet me radhë"), _ => ("Çarje në soletë", "dy cepa"),
+            PlanTool.Column => ("Kolonë e re", "kliko vendin"), PlanTool.Beam => ("Tra i ri", "dy pika"), PlanTool.Wall => (_ed.Basement ? "Mur bazamenti i ri" : "Mur i ri", "dy pika"), PlanTool.Slab => ("Soletë e re", "kulmet me radhë"), PlanTool.Opening => ("Hapje në mur", "kliko murin"), _ => ("Çarje në soletë", "dy cepa"),
         };
         _rightHead.Children.Add(Line(Ui.T(t, 16, true), Ui.T(sub, 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
         void Set(Action f) { f(); if (_ed.Tool == PlanTool.Column || _ed.Busy) _ed.Move(_ed.Cursor, 0.001); RefreshRight(); }
@@ -614,11 +618,13 @@ public sealed partial class PlanWindow
                 c.Children.Add(Check("vazhdon nga skaji i fundit", "vijaVazhdo", _ed.ChainWalls, v => _ed.ChainWalls = v));
                 NewHeight(Set);
                 var s = Card("Vlen për");
-                s.Children.Add(Radio("të gjitha katet, si kolona më e afërt", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio("vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
+                s.Children.Add(Radio(_ed.Basement ? "të gjitha katet nën tokë" : "të gjitha katet, si kolona më e afërt", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio(_ed.Basement ? "vetëm një kat nëntokë" : "vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
+                if (_ed.Basement) Card("Muri i bazamentit").Children.Add(Wrap("Kliko perimetrin me radhë. Dheu është jashtë; muri armohet si tip (MP) me hidroizolimin, drenazhin dhe fugën e betonimit te fleta e bazamentit.", Ui.Sub, 11));
                 break;
             }
             case PlanTool.Slab:
                 SlabCard(_ed.NewSlab, _ed.SlabH, _ed.NewJoist, (k, h, j) => { _ed.NewSlab = k; _ed.SlabH = h; _ed.NewJoist = j; RefreshRight(); }, null); break;
+            case PlanTool.Opening: NewOpeningPanel(Set); break;
             default:
                 Card("Si vizatohet").Children.Add(Wrap("Kliko cepin e parë, pastaj cepin e dytë. Përmasat mund t'i shkruash: 80 Tab 60 Enter = 80×60 cm. Hapja pret soletën dhe armimi rreth saj llogaritet vetë. Një hapje kliko dhe Del e fshin.")); break;
         }

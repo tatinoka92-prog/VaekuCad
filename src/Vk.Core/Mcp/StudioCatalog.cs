@@ -99,10 +99,12 @@ public static class StudioCatalog
             "{\"do\":\"stretch\",\"ids\":[…],\"end\":1|2,\"dx\":…,\"dy\":…}, {\"do\":\"rotate\",\"ids\":[…],\"angle\":15}, " +
             "{\"do\":\"size\",\"ids\":[…],\"b\":40,\"h\":60} (walls and slabs: b = thickness), {\"do\":\"slab\",\"ids\":[…],\"type\":\"solid|joists|cross|flat\",\"h\":30}, " +
             "{\"do\":\"delete\",\"ids\":[…]}, {\"do\":\"add_column\",\"x\":…,\"y\":…,\"b\":40,\"h\":40}, {\"do\":\"add_beam\"|\"add_wall\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…,\"b\":30,\"h\":50} " +
-            "(or \"points\":[[x,y],…]; \"line\":\"mid|outer|inner\" = which face the clicked line is, \"offset\" cm from it; a beam drawn over several columns and walls is split at each of them, \"split\":false keeps it whole; \"upstand\":true = beam above the slab; add_column takes \"point\":\"center|sw|se|ne|nw\"), " +
+            "(or \"points\":[[x,y],…]; \"line\":\"mid|outer|inner\" = which face the clicked line is, \"offset\" cm from it; a beam drawn over several columns and walls is split at each of them, \"split\":false keeps it whole; \"upstand\":true = beam above the slab; \"basement\":true = wall against earth on the storeys below ground; add_column takes \"point\":\"center|sw|se|ne|nw\"), " +
             "{\"do\":\"copy_to_levels\",\"ids\":[…],\"to\":[\"KATI 2\",…]|\"all\"|\"above\"|\"below\",\"replace\":false} (columns and walls take the height of each storey), " +
             "{\"do\":\"height\",\"ids\":[…],\"base\":-15,\"top\":-15} (column or wall end above + or below − its storey level; or \"h\":320 = new height; add_column and add_wall also take base and top), " +
-            "{\"do\":\"add_slab\",\"points\":[[x,y],…],\"h\":20}, {\"do\":\"opening\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…}. " +
+            "{\"do\":\"add_slab\",\"points\":[[x,y],…],\"h\":20}, {\"do\":\"opening\",\"x\":…,\"y\":…,\"x2\":…,\"y2\":…} (opening in a slab), " +
+            "{\"do\":\"add_opening\",\"id\":\"wall id\",\"x\":…,\"y\":… (centre) | \"from\":… (cm from wall end 1 to the near jamb),\"w\":90,\"h\":210,\"sill\":0,\"kind\":\"door|window\"} (door or window in a wall; sill = height above the floor), " +
+            "{\"do\":\"edit_opening\",\"x\":…,\"y\":… (a point in it),\"dx\":…,\"dy\":…,\"w\":…,\"h\":…,\"sill\":…}, {\"do\":\"delete_opening\",\"x\":…,\"y\":…}, {\"do\":\"measure\",\"points\":[[x,y],…],\"area\":false}. " +
             "Storeys: {\"do\":\"levels\",\"above\":6,\"below\":2,\"h\":300} (how many storeys above and below the ground floor), " +
             "{\"do\":\"level_add\",\"above\"|\"below\":\"KATI 2\",\"name\":\"…\",\"h\":320,\"count\":1} (same structure as that storey), {\"do\":\"level_delete\",\"name\":\"KATI 2\"}, " +
             "{\"do\":\"level_set\",\"name\":\"KATI 1\",\"h\":350,\"elev\":…,\"rename\":\"MEZANIN\"}, {\"do\":\"level_names\"} (KATI -1, PERDHE, KATI 1 …). " +

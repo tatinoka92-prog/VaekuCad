@@ -116,6 +116,48 @@ public static class LineDraw
     }
 
     /// <summary>
+    /// Pusi që mbyll muri i ri a→b bashkë me muret e tjera të katit (3–8 mure me skajet te njëra-tjetra): kontura e brendshme e pastër,
+    /// ose null kur nuk mbyllet ose kur është më i madh se një kafaz (<paramref name="max"/>, p.sh. perimetri i bazamentit).
+    /// </summary>
+    public static List<P2>? Shaft(IEnumerable<Element> walls, P2 a, P2 b, double t, double max = 5500)
+    {
+        var segs = walls.Where(e => Analysis.CurveAxis.Of(e) is null && e.PlanLength <= max + 600).Select(e => (A: e.P1.XY, B: e.P2.XY, T: e.B)).ToList();
+        // rruga më e shkurtër nga b te a nëpër skajet e mureve
+        var from = new Dictionary<(int S, bool End), (int S, bool End)?>(); var q = new Queue<(int S, bool End)>(); const double tol = 80; (int S, bool End)? last = null;
+        for (int i = 0; i < segs.Count; i++) foreach (var end in new[] { true, false }) if (((end ? segs[i].A : segs[i].B) - b).Len < tol && from.TryAdd((i, end), null)) q.Enqueue((i, end));
+        while (q.Count > 0 && last is null)
+        {
+            var n = q.Dequeue(); var at = n.End ? segs[n.S].B : segs[n.S].A; if ((at - a).Len < tol) { last = n; break; }
+            for (int i = 0; i < segs.Count; i++) if (i != n.S) foreach (var end in new[] { true, false }) if (((end ? segs[i].A : segs[i].B) - at).Len < tol && from.TryAdd((i, end), n)) q.Enqueue((i, end));
+        }
+        if (last is null) return null;
+        var ring = new List<(P2 A, P2 B, double T)>(); for (var n = last; n is { } k; n = from[k]) { var s = segs[k.S]; ring.Insert(0, k.End ? (s.A, s.B, s.T) : (s.B, s.A, s.T)); }
+        ring.Insert(0, (a, b, t)); if (ring.Count is < 3 or > 8) return null;
+        if (Geo.Area(ring.Select(r => r.A).ToList()) < 0) { ring.Reverse(); ring = ring.Select(r => (r.B, r.A, r.T)).ToList(); }
+        // brinjët zhvendosen brenda me gjysmën e trashësisë; kontura kundër orës e ka brendësinë majtas
+        var inner = new List<P2>();
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var (p, n) = (ring[(i + ring.Count - 1) % ring.Count], ring[i]); var (u, v) = ((p.B - p.A).Unit, (n.B - n.A).Unit); var (p0, n0) = (p.A + u.Perp * (p.T / 2), n.A + v.Perp * (n.T / 2));
+            double cr = u.Cross(v); inner.Add(Math.Abs(cr) < 0.05 ? n0 : p0 + u * ((n0 - p0).Cross(v) / cr));
+        }
+        var bb = Geo.BoundsOf(inner); return Geo.Area(inner) < 0.5e6 || Math.Min(bb.W, bb.H) < 600 || Math.Max(bb.W, bb.H) > max ? null : inner;
+    }
+
+    /// <summary>A mbulohet ky mur krejt nga një mur që është tashmë aty, në këtë kat (p.sh. muri lart mbi murin e bazamentit).</summary>
+    public static bool Walled(VkProject p, P2 a, P2 b, double z0, double z1)
+    {
+        double len = (b - a).Len; if (len < 1) return false; var u = (b - a) / len; var got = new List<(double A, double B)>();
+        foreach (var e in p.Of(Cat.Wall).Where(e => Analysis.CurveAxis.Of(e) is null && Math.Abs((e.P2.XY - e.P1.XY).Unit.Cross(u)) < 0.02))
+        {
+            if (Math.Min(Beams.WallTop(p, e), z1) - Math.Max(e.P1.Z, z0) < 0.8 * (z1 - z0) || Math.Abs((e.P1.XY - a).Dot(u.Perp)) > e.B / 2 + 5) continue;
+            double t0 = (e.P1.XY - a).Dot(u), t1 = (e.P2.XY - a).Dot(u); got.Add((Math.Min(t0, t1), Math.Max(t0, t1)));
+        }
+        double at = 60; foreach (var (x, y) in got.OrderBy(q => q.A)) if (x <= at + 60) at = Math.Max(at, y);
+        return at >= len - 60;
+    }
+
+    /// <summary>
     /// Lidhja e skajeve: skaji i ri që bie te një mur (ose tra) tjetër shkon te boshti i tij; kur edhe tjetri mbaron aty (qoshe), skaji i
     /// tij vjen te e njëjta pikë, që qoshja të mbyllet. Kthen boshtin e ri dhe skajet që zhvendosen: elementi, skaji (1/2), zhvendosja.
     /// </summary>

@@ -12,13 +12,13 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 6 | Kopjimi në kate merr lartësinë e katit ku shkon | gati: **Kopjo në kate…** |
 | 7 | Lartësia e murit ose e kolonës: shtohet ose zbritet, lart dhe poshtë | gati: karta **Lartësia** |
 | 8 | Muri që takon kolonë nuk krijon koloncinë; qoshja, L, T, + dhe çdo thyerje këndi po | gati |
-| 9 | Kafazi formohet nga muret; hapjet e mureve edhe në plan (lëvizen; dritare me përmasat dhe lartësinë nga dyshemeja) | – |
+| 9 | Kafazi formohet nga muret; hapjet e mureve edhe në plan (lëvizen; dritare me përmasat dhe lartësinë nga dyshemeja) | gati: **+ Mur**, **+ Hapje** |
 | 10 | Soleta: konsol, polilinjë me hark në kënd, pikë e re në mes, vija bëhet hark me rreze | – |
 | 11 | Shkalla: këndi ndryshon; sheshpushimi me kënd, i thyer ose me hark | – |
-| 12 | Muret e bazamentit me ikonë më vete | – |
-| 13 | Matja: largësi, sipërfaqe | – |
+| 12 | Muret e bazamentit me ikonë më vete | gati: **+ Mur bazamenti** |
+| 13 | Matja: largësi, sipërfaqe | gati: **Mat**, **Sipërfaqe** |
 | 14 | Vijat: vijë, polilinjë, spline, katror, rreth | – |
-| 15 | Filtri i zgjedhjes sipas elementit, përmasave etj. | – |
+| 15 | Filtri i zgjedhjes sipas elementit, përmasave etj. | gati: **Filtri** ose Ctrl+A |
 | 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | – |
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | – |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
@@ -100,3 +100,33 @@ Kodi: `Edit/Plan/LineDraw.cs` (ndarja, zhvendosja, lidhja), `Edit/Plan/PlanEdito
 - Claude: `copy_to_levels {ids, to: [katet] | "all" | "above" | "below", replace}` dhe `height {ids, base, top | h}`.
 
 Kodi: `Edit/Plan/PlanFloors.cs`, `Vk.Ui/CopyFloorsWindow.cs`.
+
+## 5. Kafazi, hapjet e mureve, muri i bazamentit, matja, filtri
+
+Mjetet janë në dy rreshta: **NDRYSHO** (zgjidh, lëviz, kopjo, filtri, matja…) dhe **VIZATO** (kolonë, tra, mur, mur bazamenti, soletë, hapje, çarje).
+
+**Kafazi** vizatohet me **+ Mur**, katër klikime ose distanca të shkruara. Muri i fundit e mbyll:
+
+- vija ndalet vetë dhe soletat që kalojnë brenda kafazit hapen, sa brendësia e mureve; soleta mbi krye mbetet;
+- muri që lidhet me një mur tjetër merr katet e tij, që kafazi të ngjitet njësoj; kontura mbi 5.5 m (p.sh. perimetri) nuk merret si kafaz;
+- programi e njeh si KAFAZ: fleta vertikale, prerjet për çdo kat dhe koloncinat te qoshet dalin si te kafazet nga Revit-i.
+
+**+ Hapje**: afro mausin te muri, shihen largësitë nga të dy faqet; klikimi hap dritaren **Hapja e murit** me pamjen e murit.
+
+- Derë ose dritare; gjerësia, lartësia, lartësia **nga dyshemeja**, largësia majtas dhe djathtas, "Në mes". Hapja zvarritet edhe te pamja.
+- "Vlen për" zgjedh gjithë murin (dera në çdo kat) ose vetëm këtë kat. Muri i gjatë i bazamentit poshtë nuk preket.
+- Largësia mund të shkruhet direkt në plan (40 Enter = 40 cm nga faqja më e afërt), pa dritaren.
+- Hapja e vendosur zgjidhet në plan, zvarritet përgjatë murit, ndryshohet te paneli ose me dy klikime, fshihet me Delete.
+- Nuk pranohet hapja që del jashtë murit, prek murin tjetër të qoshes ose një hapje tjetër; arsyeja thuhet. Arkitra dhe armimi rreth hapjes llogariten vetë.
+
+**+ Mur bazamenti**: si muri, me trashësinë e vet (30 cm) dhe vetëm te katet nën tokë; armohet si tip (MP).
+
+**Mat** dhe **Sipërfaqe**: pikë pas pike, me ngjitje; Enter ose klik djathtas mbaron. Del gjatësia me pjesët, ose sipërfaqja me perimetrin.
+
+**Filtri**: Ctrl+A ose zgjedhje me dritare, pastaj karta **Filtri i zgjedhjes**: elementi, përmasat dhe sa copë. Shenja e mban ose e heq; klikimi i
+emrit mban vetëm atë. Kështu ndryshohen p.sh. të gjitha kolonat 40×50 bashkë.
+
+Claude: `edit_plan` me `add_opening {id, x, y | from, w, h, sill, kind}`, `edit_opening`, `delete_opening`, `add_wall {basement}`, `measure {points, area}`.
+
+Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan/PlanFilter.cs`, `Edit/Plan/LineDraw.cs` (`Shaft`),
+`Vk.Ui/OpeningWindow.cs`, `Vk.Ui/PlanPanelsTools.cs`.

@@ -32,7 +32,7 @@ public sealed partial class PlanWindow : Window
     // ---------------- koka, mesi
     readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal }, _lights = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
     readonly StackPanel _segs = new() { Orientation = Orientation.Horizontal }, _modes = new() { Orientation = Orientation.Horizontal };
-    readonly WrapPanel _tools = new() { Margin = new Thickness(8, 4, 8, 4) };
+    readonly StackPanel _tools = new() { Margin = new Thickness(8, 3, 8, 3) };
     readonly TextBlock _title = Ui.T("", 12.5, true, null, new Thickness(12, 0, 6, 0)), _prompt = Ui.T("", 12.5, false, Ui.Sub), _busy = Ui.T("", 11, false, Ui.Orange, new Thickness(0, 0, 8, 0));
     readonly StackPanel _toggles = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 0, 4) };
     readonly TextBlock _coords = new() { FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), Foreground = Ui.B(Ui.Ink) };
@@ -208,6 +208,7 @@ public sealed partial class PlanWindow : Window
         else _ed.Ortho = true;
         _ed.Changed += () => { Prompt(); LiveRight(); };
         _ed.Applied += GeometryChanged;
+        _ed.OpeningAsked += AskOpening;
         _cv.Attach(_ed);
         TakeSession();
         Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
@@ -415,6 +416,7 @@ public sealed partial class PlanWindow : Window
             (int X, int Y)? n = k switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, 1), Key.Down => (0, -1), _ => null };
             if (n is { } a) { _ed.Nudge(a.X, a.Y, shift); Did(); return; }
             if (ctrl && k == Key.C) { Tool(PlanTool.Copy); Did(); return; }
+            if (ctrl && k == Key.A) { _ed.SetTool(PlanTool.Select); SelectAll(); Did(); return; }
             if (ctrl || (Keyboard.Modifiers & ModifierKeys.Alt) != 0) return;
             PlanTool? t = k switch { Key.M => PlanTool.Move, Key.C => PlanTool.Copy, Key.S => PlanTool.Stretch, Key.R => PlanTool.Rotate, _ => null };
             if (t is { } tt) { Tool(tt); Did(); }
@@ -543,34 +545,50 @@ public sealed partial class PlanWindow : Window
         _modes.Children.Add(Seg("Kontrolli", _check, () => Guard("PAMJA", () => CheckMode(true))));
     }
 
+    /// <summary>Dy rreshta: zgjedhja, ndryshimi dhe matja; poshtë elementet që vizatohen, me ikonën e tyre.</summary>
     void ToolsRow()
     {
         _tools.Children.Clear();
-        void T(string text, PlanTool t, string tip)
+        WrapPanel Row(string name)
         {
-            bool on = !_cv.NotesMode && _ed.Tool == t;
-            var b = new Button { Content = text, Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = tip, FontSize = 12, Background = on ? Ui.B(Ui.Red) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Ink), BorderBrush = Ui.B(on ? Ui.Red : Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
-            b.Click += (_, _) => Guard("MJETI", () => Tool(t));
-            _tools.Children.Add(b);
+            var w = new WrapPanel(); var t = Ui.T(name, 10.5, true, Ui.Sub, new Thickness(4, 0, 4, 0)); t.Width = 58; t.VerticalAlignment = VerticalAlignment.Center; w.Children.Add(t); _tools.Children.Add(w); return w;
         }
-        T("Zgjidh", PlanTool.Select, "Kliko ose tërhiq një dritare (Esc)");
-        T("Lëviz", PlanTool.Move, "M: pika bazë, pastaj distanca në cm");
-        T("Kopjo", PlanTool.Copy, "C ose Ctrl+C");
-        T("Shtrij", PlanTool.Stretch, "S: skaji i traut ose murit, kulmi ose brinja e soletës");
-        T("Rrotullo", PlanTool.Rotate, "R: këndi në gradë");
-        T("+ Kolonë", PlanTool.Column, "Përmasat te paneli; ngjitet te kryqëzimi i akseve");
-        T("+ Tra", PlanTool.Beam, "Dy pika; Ctrl vazhdon nga skaji");
-        T("+ Mur", PlanTool.Wall, "Dy pika; Ctrl vazhdon nga skaji");
-        T("+ Soletë", PlanTool.Slab, "Kulmet me radhë, Enter e mbyll");
-        T("Çarje", PlanTool.Hole, "Hapje në soletë: dy cepa, ose 80 Tab 60");
-        var del = new Button { Content = "Fshi", Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(2), Cursor = Cursors.Hand, ToolTip = "Del", FontSize = 12, Background = Brushes.White, Foreground = Ui.B(Ui.Red), BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1) };
-        del.Click += (_, _) => Guard("FSHI", () => { if (_cv.NotesMode) NoteKey(Key.Delete, false); else _ed.Delete(); _cv.Focus(); });
-        _tools.Children.Add(del);
-        _tools.Children.Add(Ui.T("KAP", 11, true, Ui.Sub, new Thickness(14, 0, 6, 0)));
+        Button B(WrapPanel to, object content, string tip, Action go, bool on = false, Color? ink = null, string? id = null)
+        {
+            var b = new Button { Content = content, Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(2, 1, 2, 1), Cursor = Cursors.Hand, ToolTip = tip, FontSize = 12, Background = on ? Ui.B(Ui.Red) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(ink ?? Ui.Ink), BorderBrush = Ui.B(on ? Ui.Red : Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal };
+            if (id is not null) System.Windows.Automation.AutomationProperties.SetAutomationId(b, id);
+            b.Click += (_, _) => Guard("MJETI", go); to.Children.Add(b); return b;
+        }
+        var edit = Row("NDRYSHO"); var draw = Row("VIZATO");
+        void T(WrapPanel to, string text, PlanTool t, string tip) => B(to, text, tip, () => Tool(t), !_cv.NotesMode && _ed.Tool == t);
+        // mjeti i vizatimit: ikona dhe emri; emri mbetet i njëjtë edhe për lexuesit e ekranit
+        void D(string text, PlanTool t, string icon, string tip, bool basement = false)
+        {
+            bool on = !_cv.NotesMode && _ed.Tool == t && (t != PlanTool.Wall || _ed.Basement == basement);
+            var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(new Border { Child = PlanIcons.Of(icon, on), Margin = new Thickness(0, 0, 5, 0) }); s.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            var b = B(draw, s, tip, () => { _ed.Basement = basement; Tool(t); }, on); System.Windows.Automation.AutomationProperties.SetName(b, text);
+        }
+        T(edit, "Zgjidh", PlanTool.Select, "Kliko ose tërhiq një dritare (Esc)");
+        T(edit, "Lëviz", PlanTool.Move, "M: pika bazë, pastaj distanca në cm");
+        T(edit, "Kopjo", PlanTool.Copy, "C ose Ctrl+C");
+        T(edit, "Shtrij", PlanTool.Stretch, "S: skaji i traut ose murit, kulmi ose brinja e soletës");
+        T(edit, "Rrotullo", PlanTool.Rotate, "R: këndi në gradë");
+        B(edit, "Fshi", "Del", () => { if (_cv.NotesMode) NoteKey(Key.Delete, false); else _ed.Delete(); _cv.Focus(); }, false, Ui.Red);
+        B(edit, "Filtri", "Ctrl+A: zgjedh gjithë katin; te paneli mbaj vetëm elementin dhe përmasat që do", () => { if (_cv.NotesMode) NotesMode(false); _ed.SetTool(PlanTool.Select); SelectAll(); }, false, null, "filtri");
+        T(edit, "Mat", PlanTool.Measure, "Largësia pikë pas pike (Enter e mbaron)");
+        T(edit, "Sipërfaqe", PlanTool.Area, "Sipërfaqja dhe perimetri: kulmet me radhë (Enter e mbyll)");
+        D("+ Kolonë", PlanTool.Column, "kolona", "Përmasat te paneli; ngjitet te kryqëzimi i akseve");
+        D("+ Tra", PlanTool.Beam, "trau", "Dy pika, nga kolona e parë te e fundit: ndahet vetë te çdo kolonë dhe mur");
+        D("+ Mur", PlanTool.Wall, "muri", "Dy pika; vazhdon nga skaji. Katër mure bashkë = kafazi i ashensorit");
+        D("+ Mur bazamenti", PlanTool.Wall, "bazamenti", "Muri kundër dheut: vetëm katet nën tokë, dheu jashtë", true);
+        D("+ Soletë", PlanTool.Slab, "soleta", "Kulmet me radhë, Enter e mbyll");
+        D("+ Hapje", PlanTool.Opening, "hapja", "Derë ose dritare në mur: kliko murin; përmasat dhe lartësia nga dyshemeja te dritarja");
+        D("Çarje", PlanTool.Hole, "carja", "Hapje në soletë: dy cepa, ose 80 Tab 60");
+        edit.Children.Add(Ui.T("KAP", 11, true, Ui.Sub, new Thickness(14, 5, 6, 0)));
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         sp.Children.Add(Seg("Elementet", !_cv.NotesMode, () => Guard("KAP", () => NotesMode(false))));
         sp.Children.Add(Seg("Shënimet", _cv.NotesMode, () => Guard("KAP", () => NotesMode(true))));
-        _tools.Children.Add(new Border { Child = sp, BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center });
+        edit.Children.Add(new Border { Child = sp, BorderBrush = Ui.B(Color.FromRgb(200, 200, 200)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center });
     }
 
     void Toggles()

@@ -205,6 +205,13 @@ sealed class PlanCanvas : FrameworkElement
             dc.DrawLine(pen, a, b);
             foreach (var (t, s) in new[] { (a, 1.0), (b, -1.0) }) { dc.DrawLine(pen, t, t + u * (9 * s) + n * 5); dc.DrawLine(pen, t, t + u * (9 * s) - n * 5); }
         }
+        // hapja e murit nën maus dhe e zgjedhura
+        if (_opening is { } oh && ed.SelOpening is null && !ed.Busy) dc.DrawGeometry(null, Pn(Blue, 1.2, true), Shape(oh));
+        if (ed.SelOpening is { } so && ed.Lv.OpeningAt(so.At) is { } ow)
+        {
+            var op = ow.El.E.Openings[ow.Index]; dc.DrawGeometry(Br(Blue, 0.16), Pn(Blue, 2), Shape(PlanOpenings.Band(ow.El.E, op.Offset, op.Offset + op.Width)));
+            if (!ed.Busy) dc.DrawRectangle(Br(Ui.Red), Pn(Colors.White, 1), Sq(ToPx(so.At), 4.5));
+        }
         if (ed.SelHole is { } sh && ed.Lv.HoleAt(sh.At) is { } hh) dc.DrawGeometry(Br(Blue, 0.10), Pn(Blue, 2), Shape(hh.El.Holes[hh.Hole]));
 
         // hijet: çdo element që ndryshon, në vendin e ri
@@ -228,6 +235,9 @@ sealed class PlanCanvas : FrameworkElement
                 dc.DrawRectangle(Br(Colors.White, 0.85), null, new Rect(-ft.Width / 2 - 3, -w - ft.Height - 3, ft.Width + 6, ft.Height)); dc.DrawText(ft, new Point(-ft.Width / 2, -w - ft.Height - 3));
                 dc.Pop(); dc.Pop();
             }
+        foreach (var (a, b, s) in ed.GhostDims) DimLine(dc, ToPx(a), ToPx(b), s, Blue);
+        if (ed.Measured is { } ms) DrawMeasure(dc, ms.Pts, ms.Closed, ms.Text, false);
+        if (ed.Tool is PlanTool.Measure or PlanTool.Area && ed.Points.Count > 0) { var l = ed.Points.ToList(); if ((ed.Cursor - l[^1]).Len >= 1) l.Add(ed.Cursor); if (l.Count > 1) DrawMeasure(dc, l, ed.Tool == PlanTool.Area, PlanEditor.MeasureOf(l, ed.Tool == PlanTool.Area), true); }
         if (ed.GhostLine is { } gl) dc.DrawLine(new Pen(Br(Blue), 3), ToPx(gl.A), ToPx(gl.B));
         foreach (var q in ed.Points) dc.DrawRectangle(Br(Blue), null, Sq(ToPx(q), 3));
 
@@ -264,6 +274,31 @@ sealed class PlanCanvas : FrameworkElement
         }
         if (_inside && Dyn && ed.Readout() is { } rd) DrawInput(dc, ed, rd, cur);
     }
+
+    /// <summary>Kuotë e vogël mbi ekran: vija me dy presje dhe teksti mbi të.</summary>
+    void DimLine(DrawingContext dc, Point a, Point b, string s, Color c)
+    {
+        double len = (b - a).Length; if (len < 2) return; dc.DrawLine(Pn(c, 1), a, b);
+        foreach (var q in new[] { a, b }) dc.DrawLine(Pn(c, 1.6), new Point(q.X - 3.5, q.Y + 3.5), new Point(q.X + 3.5, q.Y - 3.5));
+        var ft = Ft(s, 11.5, Br(c)); double ang = Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI; if (ang > 90.01) ang -= 180; if (ang <= -89.99) ang += 180;
+        dc.PushTransform(new TranslateTransform((a.X + b.X) / 2, (a.Y + b.Y) / 2)); dc.PushTransform(new RotateTransform(ang));
+        dc.DrawRectangle(Br(Colors.White, 0.85), null, new Rect(-ft.Width / 2 - 2, -ft.Height - 2, ft.Width + 4, ft.Height)); dc.DrawText(ft, new Point(-ft.Width / 2, -ft.Height - 2)); dc.Pop(); dc.Pop();
+    }
+
+    /// <summary>Matja: vijat me gjatësinë e secilës, sipërfaqja e ngjyrosur dhe shuma.</summary>
+    void DrawMeasure(DrawingContext dc, IReadOnlyList<P2> pts, bool area, string text, bool live)
+    {
+        var c = Color.FromRgb(140, 60, 160); bool closed = area && pts.Count > 2;
+        if (closed) dc.DrawGeometry(Br(c, 0.14), Pn(c, 1.6), Shape(pts));
+        var used = new List<Rect>(); int n = pts.Count;
+        for (int i = 1; i < n + (closed ? 1 : 0); i++) DimLine(dc, ToPx(pts[i - 1]), ToPx(pts[i % n]), Num.F((pts[i % n] - pts[i - 1]).Len / 1000, "0.00"), c);
+        foreach (var q in pts) dc.DrawEllipse(Br(c), null, ToPx(q), 2.8, 2.8);
+        if (live && !closed && n < 3) return;
+        var at = closed ? ToPx(Geo.Inside(pts.ToList(), Geo.Centroid(pts.ToList())) ? Geo.Centroid(pts.ToList()) : pts[0]) : ToPx(pts[n - 1]);
+        Tag(dc, text, new Point(at.X + (closed ? -40 : 14), at.Y + (closed ? -8 : 14)), c, used);
+    }
+
+    List<P2>? _opening;
 
     static Rect Sq(Point p, double r) => new(p.X - r, p.Y - r, 2 * r, 2 * r);
     static void Cross(DrawingContext dc, Point p, double r, Pen pen) { dc.DrawLine(pen, new Point(p.X - r, p.Y), new Point(p.X + r, p.Y)); dc.DrawLine(pen, new Point(p.X, p.Y - r), new Point(p.X, p.Y + r)); }
@@ -419,7 +454,8 @@ sealed class PlanCanvas : FrameworkElement
             NotePicked?.Invoke(); InvalidateVisual(); return;
         }
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.One is { } o && ed.Lv.At(q, Tol * 0.4).Any(x => x.Id == o.Id)) { _mode = Drag.None; Opened?.Invoke(o); return; }
-        bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && ed.One is { } s && ed.GripsOf(s).Any(g => (g.At - q).Len <= Tol);
+        if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.Lv.OpeningAt(q) is { } od && (ed.SelOpening is { } was && (was.At - od.At).Len < 1 || ed.One?.Id == od.El.Id)) { _mode = Drag.None; if (ed.SelectOpening(q)) ed.AskOpening(); return; }
+        bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && (ed.One is { } s && ed.GripsOf(s).Any(g => (g.At - q).Len <= Tol) || ed.SelOpening is { } sg && (sg.At - q).Len <= Tol);
         if (ed.Tool == PlanTool.Select && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
         ed.Click(q, Tol, Shift, Ctrl);
         _mode = ed.Busy ? Drag.Press : Drag.None;   // edhe zvarritja punon: lëshimi është pika e dytë
@@ -463,7 +499,9 @@ sealed class PlanCanvas : FrameworkElement
     void SetHover(PlanEditor ed, Point p)
     {
         var h = ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate ? ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault()?.Id : null;
-        if (h != _hover) { _hover = h; InvalidateVisual(); }
+        List<P2>? op = ed.Tool is PlanTool.Select or PlanTool.Move && (h is null || ed.Lv.Get(h)?.Cat == Cat.Wall) && ed.Lv.OpeningAt(ToModel(p)) is { } x ? PlanOpenings.Band(x.El.E, x.El.E.Openings[x.Index].Offset, x.El.E.Openings[x.Index].Offset + x.El.E.Openings[x.Index].Width) : null;
+        if (op is not null) h = null;
+        if (h != _hover || op is null != _opening is null || op is not null && (op[0] - _opening![0]).Len > 1) { _hover = h; _opening = op; InvalidateVisual(); }
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
@@ -478,7 +516,7 @@ sealed class PlanCanvas : FrameworkElement
                 if (_moved || !_rightPan || e.ChangedButton != MouseButton.Right) break;
                 if (NotesMode) { var at = _pick.At(ToPaper(p), 4 / _zoom); if (at is null || !_notes.Contains(at)) PickNote(at); MenuAsked?.Invoke(null); break; }
                 // e djathta gjatë një veprimi: soleta mbyllet, të tjerat anulohen
-                if (ed.Busy) { if (!(ed.Tool == PlanTool.Slab && ed.Points.Count > 2 && ed.Key("Enter"))) ed.Key("Escape"); break; }
+                if (ed.Busy) { if (!((ed.Tool == PlanTool.Slab && ed.Points.Count > 2 || ed.Tool is PlanTool.Measure or PlanTool.Area) && ed.Key("Enter"))) ed.Key("Escape"); break; }
                 if (ed.Tool != PlanTool.Select) { ed.SetTool(PlanTool.Select); break; }
                 var under = ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault();
                 if (under is not null && !ed.Sel.Contains(under.Id)) ed.Select(new[] { under.Id });
@@ -488,7 +526,7 @@ sealed class PlanCanvas : FrameworkElement
                 if (_moved) ed.Window(ToModel(_down), ToModel(p), Shift); else ed.Click(ToModel(p), Tol, Shift, Ctrl);
                 break;
             case Drag.Press:
-                if (_moved && ed.Busy && ed.Tool != PlanTool.Slab) ed.Click(ToModel(p), Tol, Shift, Ctrl);
+                if (_moved && ed.Busy && ed.Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area)) ed.Click(ToModel(p), Tol, Shift, Ctrl);
                 break;
             case Drag.Note:
                 if (_moved && _notes.Count > 0 && _noteDrag.Len >= 0.5) NotesMoved?.Invoke(_notes.ToList(), _noteDrag);
