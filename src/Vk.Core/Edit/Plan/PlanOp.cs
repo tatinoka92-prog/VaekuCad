@@ -9,7 +9,7 @@ public static class PlanKinds
 {
     public const string Move = "lëviz", Copy = "kopjo", Stretch = "shtrij", Rotate = "rrotullo", Delete = "fshi", Section = "seksioni",
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
-        Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia",
+        Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia", Split = "ndaj",
         Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje", AddStair = "+shkallë", Stair = "shkalla",
         Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
 }

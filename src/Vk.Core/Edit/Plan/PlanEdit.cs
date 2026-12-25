@@ -73,6 +73,7 @@ public static class PlanEdit
             case PlanKinds.CopyTo: PlanLevels.CopyTo(p, op, x.Res, x.Name); break;
             case PlanKinds.Height: PlanLevels.Height(p, op, x.Res, x.Set, x.Name); break;
             case PlanKinds.Delete: Delete(x); break;
+            case PlanKinds.Split: Split(x); break;
             case PlanKinds.Section: SectionOf(x); break;
             case PlanKinds.Slab: SlabOf(x); break;
             case PlanKinds.Joists: JoistsOf(x); break;
@@ -495,6 +496,32 @@ public static class PlanEdit
                     if (!other) x.Say(b, $"mbetet pa mbështetjen {x.Name(c)}", "", Impact.Bad);
                 }
         foreach (var e in x.Set) { p.Elements.Remove(e); x.Res.Changed.Add(e.Id); }
+    }
+
+    /// <summary>
+    /// Trau që kalon mbi kolona bëhet një tra për çdo hapësirë. Pjesa e parë mban id-në dhe hekurin e burimit (linja është e njëjtë);
+    /// As,nev i MIDAS-it vlejnë për secilën hapësirë siç vlenin më parë për traun e gjatë.
+    /// </summary>
+    static void Split(Ctx x)
+    {
+        var nw = (x.Op.New ?? new()).Where(id => x.P.Elements.All(e => e.Id != id)).ToList(); int k = 0;
+        foreach (var e in x.Set.Where(e => e.Cat == Cat.Beam && e.Path is null))
+        {
+            var (a, b) = (e.P1, e.P2); double l = (b - a).XY.Len; if (l < 1) continue; var u = (b.XY - a.XY) / l;
+            var at = (x.Op.Poly ?? new()).Select(q => q - a.XY).Where(v => Math.Abs(v.Dot(u.Perp)) < Math.Max(100, e.B / 2)).Select(v => v.Dot(u)).Where(s => s > 300 && s < l - 300)
+                .OrderBy(s => s).ToList();
+            for (int i = at.Count - 1; i > 0; i--) if (at[i] - at[i - 1] < 300) at.RemoveAt(i);
+            at = at.Take(nw.Count - k).ToList(); if (at.Count == 0) continue;
+            P3 P(double s) => new(a.X + u.X * s, a.Y + u.Y * s, a.Z + (b.Z - a.Z) * s / l);
+            int row = x.P.Elements.IndexOf(e); e.P2 = P(at[0]); x.Res.Changed.Add(e.Id);
+            for (int i = 0; i < at.Count; i++)
+            {
+                var n = GeoClone(e); n.Id = nw[k++]; n.Req = e.Req?.Clone(false); n.MidasIds = e.MidasIds.ToList(); n.P1 = P(at[i]); n.P2 = i + 1 < at.Count ? P(at[i + 1]) : b;
+                x.P.Elements.Insert(++row, n); x.Res.Changed.Add(n.Id);
+            }
+            x.Say(e, "u nda te mbështetjet", $"{at.Count + 1} trarë", Impact.Info);
+        }
+        if (x.Res.Changed.Count == 0) x.Res.Error = "trau nuk kalon mbi asnjë mbështetje";
     }
 
     static readonly Regex Size2 = new(@"\d+(?:[.,]\d+)?\s*[xX×]\s*\d+(?:[.,]\d+)?");

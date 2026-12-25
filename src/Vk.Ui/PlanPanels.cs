@@ -179,6 +179,7 @@ public sealed partial class PlanWindow
         if (one && _ed.LinksOn) LinksCard(e);
         if (cats.Count == 1) Section(sel, e);
         if (cats.All(k => k is Cat.Column or Cat.Wall)) HeightCard(sel);
+        if (_ed.Crossing() is { Count: > 0 } cross) SpansCard(cross);
         if (one && !_ed.LinksOn) LinksCard(e);
         if (_ed.SelHole is null) FloorsCard(sel);
         if ((one || _ed.Stair is not null) && _ed.SelHole is null) { FxCard(e); }
@@ -273,6 +274,16 @@ public sealed partial class PlanWindow
         c.Children.Add(Ui.Row("Lartësia", Line(Num0("lartesia", h.Z1 - h.Z0, v => Go(null, null, v), 200, 200000), Unit("cm")), null, 62));
         c.Children.Add(Wrap("+ ngrihet, − ulet. Kolona ose muri që vazhdon sipër a poshtë ndjek.", Ui.Sub, 11));
     }
+
+    /// <summary>Trau që kalon mbi kolona: ndahet, që të lëvizë vetëm një hapësirë.</summary>
+    void SpansCard(List<(PlanEl E, List<P2> Cuts, List<Element> At)> cross)
+    {
+        int n = cross.Sum(x => x.Cuts.Count + 1); var c = Card("Hapësirat", $"{n} në {(cross.Count == 1 ? "një tra" : cross.Count + " trarë")}");
+        c.Children.Add(Wrap($"Kalon mbi {string.Join(", ", cross.SelectMany(x => x.At).Distinct().Take(4).Select(_s.Name))}: lëviz i gjithi. I ndarë, çdo hapësirë lëviz dhe ndryshon më vete; armimi mbetet i njëjtë.", Ui.Sub));
+        var b = Ui.Flat("Ndaje te kolonat"); b.Padding = new Thickness(10, 4, 10, 4); b.Margin = new Thickness(0, 6, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Left;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(b, "ndajTraun"); b.Click += (_, _) => Guard("NDAJ TRAUN", SplitNow); c.Children.Add(b);
+    }
+    void SplitNow() { if (!_ed.SplitBeams()) Say(_ed.Message); }
 
     /// <summary>"Kopjo në kate…": kopja merr lartësinë e katit ku shkon.</summary>
     void FloorsCard(List<PlanEl> sel)
@@ -788,6 +799,7 @@ public sealed partial class PlanWindow
             if (_seg != "3D") I("Shiko në 3D", "", () => Segment("3D")); else I("Shiko në plan", "", () => { Segment("Plani"); GoTo(e.Id); });
             m.Items.Add(new Separator());
             if (_seg == "Plani") { I("Lëviz", "M", () => Tool(PlanTool.Move)); I("Kopjo", "C", () => Tool(PlanTool.Copy)); I("Kopjo në kate…", "", () => CopyFloors(_ed.Selected.ToList())); if (e.Line) I("Shtrij skajin", "S", () => Tool(PlanTool.Stretch)); I("Rrotullo", "R", () => Tool(PlanTool.Rotate)); }
+            if (_seg == "Plani" && _ed.Crossing().Count > 0) I("Ndaje te kolonat", "", SplitNow);
             I("Fshi", "Del", () => _ed.Delete());
         }
         m.PlacementTarget = this; m.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; m.IsOpen = true;

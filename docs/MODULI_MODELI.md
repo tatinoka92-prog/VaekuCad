@@ -83,6 +83,10 @@ gjithmonë e fundit, mbi modelin e ndryshuar të origjinalit. Kur kulla zhvendos
 
 Kodi: `Edit/Plan/LineDraw.cs` (ndarja, zhvendosja, lidhja), `Edit/Plan/PlanEditor.cs` (`LineOps`).
 
+**Trau i gjatë nga Revit-i**: kur një tra i vetëm kalon mbi disa kolona, paneli tregon kartën **Hapësirat** me butonin **Ndaje te kolonat** (edhe te menuja
+e klikut djathtas). Çdo hapësirë bëhet tra më vete, në të njëjtin vend dhe me të njëjtin hekur; pastaj lëviz vetëm ai që zgjidhet. Claude: `split {ids}`.
+Kodi: `Edit/Plan/PlanEditorSpans.cs`.
+
 ## 4. Kopjimi në kate dhe lartësia
 
 **Kopjo në kate…** (paneli i elementit ose klik i djathtë). Dritarja ka të gjitha katet me lartësinë që merr kolona ose muri te secili.

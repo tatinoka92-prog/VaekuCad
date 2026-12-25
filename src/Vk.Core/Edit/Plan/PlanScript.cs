@@ -242,7 +242,7 @@ public static partial class PlanScript
             }
             string what = (McpProtocol.Str(a, "do") ?? "").ToLowerInvariant();
             bool ok;
-            if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete" or "copy_to_levels" or "height")
+            if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete" or "copy_to_levels" or "height" or "split")
             {
                 var ids = (a["ids"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() ?? new();
                 if (McpProtocol.Str(a, "id") is { } one) ids.Add(one);
@@ -312,6 +312,7 @@ public static partial class PlanScript
                     ok = ed.SetHeight(V("base"), V("top"), V("h")); break;
                 }
                 case "delete": { int v = s.Version; ed.Delete(); ok = s.Version != v; break; }
+                case "split": ok = ed.SplitBeams(); break;
                 case "add_column":
                     if (N("b") > 0) { ed.ColB = N("b"); ed.ColRound = N("h") <= 0; ed.ColH = N("h") > 0 ? N("h") : ed.ColB; }
                     ed.ColForm = S("shape").Trim().ToLowerInvariant() switch { "" => ed.ColRound ? ColForm.Round : ColForm.Rect, "rect" => ColForm.Rect, "round" or "circle" => ColForm.Round, "l" => ColForm.L, "t" => ColForm.T, "plus" or "+" or "cross" => ColForm.Plus,
