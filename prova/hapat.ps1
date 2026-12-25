@@ -405,7 +405,7 @@ Step 'plani: gërmimi – pilota të kafshuara, uji, fleta K-GR dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; Keys '{ESC}'; [void](Click '^Gërmim$' 'Button' 5 (Pln)); Settle 30; KK 'gropaKrijo'; Settle 90; NoBox; $t = Stat; $a = PTxt '^\d+ m² · '; Shot 'plani_gropa'; if ($t -notmatch '^\+ GROPA 1' -or -not $a) { throw "gropa: $t · $a" }
   KK 'gropaSecant'; Settle 90; NoBox; $u = Stat; $c = @(Els '^Kafshimi në fund$' 'Text' (Pln)).Count; Shot 'plani_gropa_pilotat'; if (-not $c) { throw "kontrolli i kafshimit mungon: $u" }
-  [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; $f = PTxt '^K-GR-01 · GROPA 1'; Shot 'plani_gropa_fleta'; [void](Click '^Plani$' 'Button' 5 (Pln)); Settle 60; if (-not $f) { throw 'fleta K-GR-01 nuk doli' }
+  [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; $f = PTxt '^K-GR-01 · GROPA 1'; Shot 'plani_gropa_fleta'; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; if (-not $f) { throw 'fleta K-GR-01 nuk doli' }
   Keys '^z'; Settle 60; Keys '^z'; Settle 60; NoBox; if (@(Els '^GROPA 1$' 'Text' (Pln)).Count) { throw 'gropa mbeti pas Ctrl+Z' }; if ((Ndryshime) -ne $n) { throw "gropa ndryshoi modelin: $(Ndryshime), para $n" }; "$t · $u · $f"
 }
 Step 'plani: konsoli nga skaji, pastaj skaji bëhet hark' {
