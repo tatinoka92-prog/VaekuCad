@@ -341,6 +341,17 @@ public sealed class Urim
     public double SlabQOther { get; set; } = 4.0;
     /// <summary>Fundi i pishinës: uji (kN/m²).</summary>
     public double SlabQPool { get; set; } = 15.0;
+    // ---- ngarkesat (hapi 3 i planit, docs/MODULI_MODELI.md) ----
+    /// <summary>Sa nga <see cref="SlabG2"/> janë ndarëset e lehta (kN/m²): hiqet te fusha ku muret janë vizatuar.</summary>
+    public double SlabPartition { get; set; } = 1.0;
+    /// <summary>Muri, vija dhe pika mbi soletë: sa herë më shumë se e njëjta ngarkesë e shpërndarë (P·l/4 kundrejt P·l/8).</summary>
+    public double SlabLineFactor { get; set; } = 2.0;
+    /// <summary>Murature me tulla me vrima (kN/m³), blloqe të lehta (kN/m³), suva në të dy anët, kartongips dhe fasadë xhami (kN/m² faqe).</summary>
+    public double MasonryG { get; set; } = 7.0;
+    public double AeratedG { get; set; } = 6.0;
+    public double PlasterG { get; set; } = 0.8;
+    public double DrywallG { get; set; } = 0.5;
+    public double FacadeG { get; set; } = 0.6;
     // ---- rampat (docs/RAMPAT_MODELET.md, R-RA) ----
     /// <summary>Rampa (docs/RAMPAT_MODELET.md R-RA): veshja kN/m², e përkohshme kN/m² (kat. F; 5.0 për kat. G).</summary>
     public double RampFinish { get; set; } = 1.5;

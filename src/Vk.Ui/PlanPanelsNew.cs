@@ -206,18 +206,18 @@ public sealed partial class PlanWindow
         _ => Rib() switch
         {
             "kolone" => "Vendos kolonën", "tra" => _ed.Split ? "Vendos trarët" : "Vendos traun", "mur" => "Vendos murin", "bazament" => "Vendos murin", "kafaz" => "Vendos kafazin", "solete" => _ed.SlabForm == SlabForm.Cantilever ? "Vendos ballkonin" : "Vendos soletën", "traveta" => "Vendos travetat",
-            "aks" => "Vendos aksin", "shkalle" => "Vendos shkallën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "vija" => "Mbaro vijën", _ => "Zbato",
+            "aks" => "Vendos aksin", "ngarkese" => _ed.LoadMode == LoadMode.Zone ? "Mbyll zonën" : "Mbaro vijën", "shkalle" => "Vendos shkallën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "vija" => "Mbaro vijën", _ => "Zbato",
         },
     };
 
     void Foot()
     {
-        string go = _cv.NotesMode || _seg != "Plani" ? "" : GoText(); _act.Children.Clear(); _go = null; _out.Visibility = _design.Visibility = Visibility.Visible; bool on = go.Length > 0, step = on && _ed.Tool == PlanTool.Axis && !_ed.Busy; if (!on) _sum.Text = "";
+        string go = _cv.NotesMode || _seg != "Plani" ? "" : GoText(); _act.Children.Clear(); _go = null; _out.Visibility = _design.Visibility = Visibility.Visible; bool on = go.Length > 0, step = on && _ed.Tool is PlanTool.Axis or PlanTool.Load && !_ed.Busy; if (!on) _sum.Text = "";
         _act.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (_fileButtons is not null) _fileButtons.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _source.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sum.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return;
-        if (step)       // hapi 1 pa vizatim në punë: vazhdon te vizatimi
+        if (step)       // hapi 1 dhe 3 pa vizatim në punë: vazhdon te hapi tjetër
         {
-            var next = Ui.Flat("Vazhdo: Vizato  →", primary: true); AutomationProperties.SetAutomationId(next, "vazhdoVizato"); next.Click += (_, _) => Guard("HAPI", () => Tool(PlanTool.Column)); next.Focusable = false;
+            bool axes = _ed.Tool == PlanTool.Axis; var next = Ui.Flat(axes ? "Vazhdo: Vizato  →" : "Vazhdo: Lidhjet analitike  →", primary: true); AutomationProperties.SetAutomationId(next, axes ? "vazhdoVizato" : "vazhdoLidhjet"); next.Click += (_, _) => Guard("HAPI", () => { if (axes) { Tool(PlanTool.Column); return; } Tool(PlanTool.Select); ShowLinks(true); StepsRow(); }); next.Focusable = false;
             next.Padding = new Thickness(16, 7, 16, 8); next.Margin = new Thickness(8, 0, 0, 0); next.FontWeight = FontWeights.SemiBold; _act.Children.Add(next); if (_fileButtons is not null) _fileButtons.Visibility = Visibility.Visible; _out.Visibility = _design.Visibility = Visibility.Collapsed; return;
         }
         var no = Ui.Flat("Anulo (Esc)"); no.Click += (_, _) => Guard("ANULO", () => { _ed.Key("Escape"); ToolsRow(); RefreshRight(); _cv.Focus(); });

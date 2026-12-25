@@ -1,3 +1,4 @@
+using Vk.Core.Analysis;
 using Vk.Core.Rules;
 using Vk.Core.Schedule;
 
@@ -943,7 +944,9 @@ public static class SlabSheet
         if (!raft)
         {
             n.Add("Shtesat e sipërme vendosen ndërmjet shufrave të rrjetës, të përqendruara mbi tra, 0.25·ln nga faqja në secilën anë.");
-            n.Add($"Ngarkesat: pesha e soletës + G2 = {Num.F(r.SlabG2)} kN/m², Q = {Num.F(r.SlabQ)} kN/m² (ballkone/tarraca {Num.F(r.SlabQOther)}); " +
+            var own = p.Loads is null ? new() : views.SelectMany(v => v.D.Panels).Distinct().ToList();
+            if (own.Any(x => x.Load.Set || x.Load.Walls > 0)) n.Add("Ngarkesat sipas planit të ngarkesave (karakteristike, mbi peshën e soletës): " + string.Join("; ", own.GroupBy(x => (G: Math.Round(x.Load.G, 1), Q: Math.Round(x.Load.Q, 1))).OrderByDescending(g => g.Count()).Take(5).Select(g => $"G2 {Num.F(g.Key.G)} + Q {Num.F(g.Key.Q)} kN/m² ({string.Join(", ", g.Select(x => GridRef.Label(p, x.P.Pole)).Distinct().Take(4))}{(g.Count() > 4 ? " …" : "")})")) + ". pEd = 1.35G + 1.5Q.");
+            else n.Add($"Ngarkesat: pesha e soletës + G2 = {Num.F(r.SlabG2)} kN/m², Q = {Num.F(r.SlabQ)} kN/m² (ballkone/tarraca {Num.F(r.SlabQOther)}); " +
                   "pEd = 1.35G + 1.5Q. Rrjeta minimale Ø8/20.");
             n.Add("Kalorësit Ø8–Ø10, 4 copë/m², mbajnë rrjetën e sipërme në vend gjatë betonimit.");
         }

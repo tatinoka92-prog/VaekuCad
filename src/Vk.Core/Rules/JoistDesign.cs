@@ -1,3 +1,4 @@
+using Vk.Core.Analysis;
 using System.Text.RegularExpressions;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
@@ -113,6 +114,10 @@ public sealed class JoistPanel
     public string Spec => $"{Bw:0}/{I - Bw:0}/{Top:0}/{H:0}/{(R.JoistBrick ? "tullë" : "EPS")}/{(R.JoistPrecast ? "tralicë" : "derdhur")}/{(Cross ? "K" : "N")}";
     public double G1 { get; set; }
     public double PEd { get; set; }
+    /// <summary>Plani dhe qelizat e panelit, për ngarkesat e vizatuara mbi të.</summary>
+    internal PlanSheet.Floor? Fl { get; init; }
+    internal PlanSheet.PanelArea? Cells { get; init; }
+    public AreaLoad Load { get; set; }
     public List<JoistDir> Dirs { get; } = new();
     /// <summary>Konsolat e cepave: pjesët ku asnjë brinjë nuk mbështetet në të dy skajet.</summary>
     public List<JoistDir> Zones { get; } = new();
@@ -336,7 +341,7 @@ public static partial class JoistDesign
         var jp = new JoistPanel
         {
             Area = free ? pn.Area : null, C = free ? pn.Pole : bx.Center, Part01 = free ? Math.Min(1, pn.Area.Cells.Count * pn.Area.G * pn.Area.G / Math.Max(1, bx.W * bx.H)) : 1,
-            Index = index, S = pn.S, Box = bx, Cross = cross, I = r.JoistRib + r.JoistBlock, Bw = r.JoistRib, H = h, Top = top, R = r,
+            Index = index, S = pn.S, Fl = fl, Cells = pn.Area, Box = bx, Cross = cross, I = r.JoistRib + r.JoistBlock, Bw = r.JoistRib, H = h, Top = top, R = r,
         };
         var ws = PlanSheet.JoistDirs(pn);
         double step = r.JoistRib + r.JoistBlock;
@@ -411,8 +416,10 @@ public static partial class JoistDesign
         if (r.JoistBrick) pn.G1 += r.JoistBrickG * pn.Hb / 1000 * (pn.Cross ? Math.Pow((i - bw) / i, 2) : (i - bw) / i);
         // konsoli = ballkon: ngarkesa e ballkoneve (EC1 tab. 6.2)
         bool tip = pn.Dirs.Any(x => x.Tip >= 0);
-        pn.PEd = 1.35 * (pn.G1 + r.SlabG2) + 1.5 * (tip || pn.S.Off ? Math.Max(r.SlabQ, r.SlabQOther) : r.SlabQ);
-        double qr = pn.PEd * i / 1000, qz = (1.35 * (pn.G1 + r.SlabG2) + 1.5 * Math.Max(r.SlabQ, r.SlabQOther)) * i / 1000;
+        double q0 = tip || pn.S.Off ? Math.Max(r.SlabQ, r.SlabQOther) : r.SlabQ;
+        var ld = pn.Fl is { } fl && pn.Cells is { } cells ? Loads.Design(p, r, fl, cells, r.SlabG2, q0) : new AreaLoad(r.SlabG2, q0, false, 0); pn.Load = ld;
+        pn.PEd = 1.35 * (pn.G1 + ld.G) + 1.5 * ld.Q;
+        double qr = pn.PEd * i / 1000, qz = (1.35 * (pn.G1 + ld.G) + 1.5 * (ld.Set ? ld.Q : Math.Max(r.SlabQ, r.SlabQOther))) * i / 1000;
         var man = p.Manual.Get(Kind, pn.Key);
         if (man.Count == 0 && pn.Part.Length > 0) man = p.Manual.Get(Kind, pn.S.Id);   // ndryshimi për gjithë soletën
         if (pn.Cross)

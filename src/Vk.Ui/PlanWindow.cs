@@ -247,7 +247,9 @@ public sealed partial class PlanWindow : Window
     void Busy() => _busy.Text = _checking ? "duke armuar dhe kontrolluar…" : _jobs > 0 ? "duke vizatuar…" : "";
 
     /// <summary>Vizaton planin e katit në sfond; rezultati i vjetër hidhet kur ka një më të ri.</summary>
-    bool _axisView;
+    string _viewFor = "";
+    /// <summary>Akset dhe ngarkesat kanë pamjen e tyre: pa shënimet që do t'i mbulonin.</summary>
+    string ViewFor() => _ed.Tool switch { PlanTool.Axis => "akset", PlanTool.Load => "ngarkesat", _ => "" };
     async void Redraw(bool fit)
     {
         int job = ++_drawJob; _jobs++; Busy();
@@ -255,12 +257,14 @@ public sealed partial class PlanWindow : Window
         {
             var (live, fl, notes, r, layers) = (_s.Live, _ed.Floor, _s.Notes.Clone(), _s.Rules.For(_s.Live.Info), _layers);
             double w = _cv.MinW; if (_ed.DigsShown) notes.Off.Add(PlanNotes.Outer);     // vendin rreth objektit e merr gropa
-            if (_axisView = _ed.Tool == PlanTool.Axis) { notes.Off.Add(PlanNotes.Outer); notes.Off.Add(PlanNotes.Axis); notes.Off.Add(PlanNotes.Title); }   // rrathët dhe hapësirat i vizaton mjeti, me madhësi ekrani
+            _viewFor = ViewFor(); bool loads = _viewFor == "ngarkesat"; if (loads) foreach (var (k, _, _) in PlanNotes.Classes) if (k is not (PlanNotes.Axis or PlanNotes.Title)) notes.Off.Add(k);     // fushat me ngjyrë dhe vlerat e tyre i vizaton mjeti
+            if (_viewFor == "akset") { notes.Off.Add(PlanNotes.Outer); notes.Off.Add(PlanNotes.Axis); notes.Off.Add(PlanNotes.Title); }   // rrathët dhe hapësirat i vizaton mjeti, me madhësi ekrani
             var res = await Task.Run(() =>
             {
                 if (fl is null) return (Items: new List<Prim>(), Pick: new PlanNotePick(Array.Empty<Prim>()), G: (DrawingGroup?)null);
                 var d = PlanSheet.View(live.Scope(fl.Tower), fl, 100, r, null, out _, notes: notes);
                 var items = layers == PlanLayers.All ? d.Items : d.Items.Where(p => (PlanLayer.Of(p) & layers) != 0).ToList();
+                if (loads) items = items.Where(p => p.Layer is not (Layers.PlanBlock or Layers.PlanSlab or Layers.PlanSlabOther)).ToList();
                 return (Items: items, Pick: new PlanNotePick(items, d.Notes, notes), G: (DrawingGroup?)SheetPainter.Build(items, w));
             });
             if (job != _drawJob || _closed) return;
@@ -350,7 +354,7 @@ public sealed partial class PlanWindow : Window
     void GeometryChanged() => Guard("NDRYSHIMI", () =>
     {
         _solids = null; Redraw(_ed.Tool == PlanTool.Axis && _cv.Whole); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
-        FillLeft(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start();
+        FillLeft(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start();
         string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
         Say(_ed.Message + warn);
     });
@@ -413,7 +417,7 @@ public sealed partial class PlanWindow : Window
                 case Key.F11: _ed.TrackOn = !_ed.TrackOn; Toggled(); Did(); return;
                 case Key.F12: _cv.Dyn = !_cv.Dyn; Toggled(); Did(); return;
             }
-            if (text) return;   // në kutitë e panelit tastet janë të tyret
+            if (text || Keyboard.FocusedElement is ComboBoxItem or ComboBox { IsDropDownOpen: true }) return;   // në kutitë dhe listat e panelit tastet janë të tyret
             if (ctrl && k == Key.Z) { Undo(); Did(); return; }
             if (ctrl && k == Key.Y) { Redo(); Did(); return; }
             if (_seg != "Plani") return;
@@ -426,6 +430,7 @@ public sealed partial class PlanWindow : Window
             if (ctrl && k == Key.C) { Tool(PlanTool.Copy); Did(); return; }
             if (ctrl && k == Key.A) { _ed.SetTool(PlanTool.Select); SelectAll(); Did(); return; }
             if (ctrl || (Keyboard.Modifiers & ModifierKeys.Alt) != 0) return;
+            if (k == Key.K && _ed.Tool == PlanTool.Load) { _ed.SpreadLoads(); Say(_ed.Message); Did(); return; }
             PlanTool? t = k switch { Key.M => PlanTool.Move, Key.C => PlanTool.Copy, Key.S => PlanTool.Stretch, Key.R => PlanTool.Rotate, _ => null };
             if (t is { } tt) { Tool(tt); Did(); }
         });
@@ -646,7 +651,7 @@ public sealed partial class PlanWindow : Window
 
         // sipër: pamja, mënyra e vizatimit, kati dhe udhëzimi; djathtas kontrolli
         var top = new DockPanel { Height = 41 };
-        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; right.Children.Add(_busy); right.Children.Add(Frame(_modes, new Thickness(0, 0, 14, 0)));
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; right.Children.Add(_busy); _modeFrame.Child = _modes; right.Children.Add(_modeFrame);
         DockPanel.SetDock(right, Dock.Right); top.Children.Add(right);
         var seg = Frame(_segs, new Thickness(14, 0, 0, 0)); DockPanel.SetDock(seg, Dock.Left); top.Children.Add(seg);
         _drawFrame.Child = _draw; DockPanel.SetDock(_drawFrame, Dock.Left); top.Children.Add(_drawFrame);

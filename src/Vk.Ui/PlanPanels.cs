@@ -102,6 +102,7 @@ public sealed partial class PlanWindow
         if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Axis) { AxisPanel(); Foot(); return; }
+        if (_ed.Tool == PlanTool.Load) { LoadsPanel(); Foot(); return; }
         if (_ed.OpeningOf() is { } op) { OpeningPanel(op); Foot(); return; }
         var sel = _ed.Selected.ToList();
         if (sel.Count == 0 && _ed.SelLines.Count > 0) { LinesPanel(); Foot(); return; }
@@ -141,7 +142,7 @@ public sealed partial class PlanWindow
     string _rightState = "";
     void LiveRight()
     {
-        string st = _ed.Tool == PlanTool.Axis ? $"aks|{_ed.SelGrid?.Name}|{_ed.SelGrid?.Tower}|{_ed.Busy}|{_s.Version}|{_level.Id}" : $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.Loc}{_ed.Grip}{_ed.Upstand}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}{_ed.DigForm}";
+        string st = _ed.Tool == PlanTool.Load ? LoadState() : _ed.Tool == PlanTool.Axis ? $"aks|{_ed.SelGrid?.Name}|{_ed.SelGrid?.Tower}|{_ed.Busy}|{_s.Version}|{_level.Id}" : $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.Loc}{_ed.Grip}{_ed.Upstand}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}{_ed.DigForm}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
         if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool != PlanTool.Rotate)
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }

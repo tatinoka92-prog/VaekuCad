@@ -333,10 +333,15 @@ Step 'nga zero: soleta, ruajtja dhe skedat e armimit' {
   Keys '{ESC}'; Keys '{ESC}'; Keys '^s'; Settle 120; $u = Stat; NoBox; Shot 'zero_ruajtur'; if ($u -notmatch '^U ruajt') { throw $u }
   KId 'skeda_traret'; [void](Arm); Settle 90; NoBox; $v = Txt 'pa forca nga analiza'; Shot 'zero_armimi'; if ($v -notmatch '^KALON') { throw "trau: $v" }; CloseWin (Arm); NoBox; "$t · $v"
 }
+Step 'nga zero: ngarkesat – dyqan, mur ndarës, ruajtja' {
+  $n = Ndryshime; KId 'ngarkesat'; Settle 30; Kliko 300 200; [void](PTxt '^Fusha e zgjedhur$'); [void](Click '^dyqan 4' 'Button' 5 (Pln)); $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch 'Dyqan') { throw "përdorimi: $(Ndryshime), para $n · $t" }
+  KId 'ngarkesaMuri'; Kliko 880 30; Kliko 880 520; $u = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 2 -or $u -notmatch '^\+ mur .*kN/m') { throw "muri: $(Ndryshime), para $n · $u" }; Shot 'zero_ngarkesat'
+  Keys '{ESC}'; Keys '{ESC}'; Keys '{ESC}'; Keys '^s'; Settle 120; $s = Stat; NoBox; if ($s -notmatch '^U ruajt') { throw $s }; "$t · $u"
+}
 Step 'nga zero: skedari .vaeku rihapet i plotë' {
   CloseWin (Pln); NoBox; $w = Win $Kryesorja; Front $w; Keys '^s'; SaveAs $nga0; $t = Main-Status '^(U ruajt te|GABIM|Ruajtja u anulua)' 60; NoBox; if (-not (Test-Path $nga0)) { throw $t }
   Keys '^o'; [void](Win '^Hap projektin$' 15); Start-Sleep -Milliseconds 700; Keys '^a'; Paste $nga0; Keys '{ENTER}'; $g = Main-Status '^(Gati:|GABIM)' 60; Settle; if ($g -match '^GABIM') { throw $g }
-  [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; $k = PTxt '^KATET · '; Shot 'zero_rihapur'; CloseWin (Pln); NoBox; "$t · $g · $k"
+  [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; $k = PTxt '^KATET · '; KId 'ngarkesat'; Settle 30; $d = PTxt '^Dyqan$'; Shot 'zero_rihapur'; CloseWin (Pln); NoBox; "$t · $g · $k · $d"
 }
 }
 if (Pjesa 'plani') {

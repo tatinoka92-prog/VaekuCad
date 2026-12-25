@@ -194,6 +194,7 @@ public static partial class PlanLevels
         foreach (var e in drop) { p.Elements.Remove(e); res.Changed.Add(e.Id); }
         foreach (var e in add.Where(e => p.Elements.All(o => o.Id != e.Id))) { p.Elements.Add(e); res.Changed.Add(e.Id); }
         p.Levels = now.Select(x => x.L).ToList();
+        PlanLoads.Follow(p, now.Where(x => x.Was is null && x.Ed?.Like is not null).Select(x => (x.L.Id, x.Ed!.Like!)).ToList());
         Tell(p, old, now, drop, add, res);
     }
 

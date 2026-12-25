@@ -350,6 +350,7 @@ public static class PlanTowers
             if (rename.TryGetValue(q.TopLevel, out var h)) q.TopLevel = h;
             p.Elements.Add(q); res.Changed.Add(q.Id);
         }
+        PlanLoads.Tower(p, levels.Select(l => l.Id).ToHashSet(), T, tag);
         p.Levels = p.Levels.Concat(levels.Select(l => new Level { Name = rename[l.Name], Elev = l.Elev, Key = l.Id + tag, Tower = t.Name })).OrderBy(l => l.Elev).ToList();
         if (t.Axes)
         {
@@ -413,6 +414,7 @@ public static class PlanTowers
             zone = zone.Select(T).ToList(); if (Clash(p, zone, src.Name) is { } on) { res.Error = on; return; }
             var set = p.Elements.Where(e => Tagged(e.Id, src.Key) || e.Role.Length == 0 && Upper(e, z0) && p.TowerOf(e) == src).ToList();
             foreach (var e in set) { PlanEdit.Place(e, T, a, op.Angle); res.Changed.Add(e.Id); }
+            var own = p.Levels.Where(l => l.Tower == src.Name).Select(l => l.Id).ToHashSet(); PlanLoads.Move(p, (q, l) => l.Levels.All(own.Contains) ? T(q) : q);
             p.Grids = p.Grids.Select(g => g.Tower == src.Name ? new Grid { Name = g.Name, A = T(g.A), B = T(g.B), C = g.C is { } gc ? T(gc) : null, Tower = g.Tower } : g).ToList();
             Say(res, src.Name, "zhvendoset", $"{Num.F(op.Dx / 1000, "0.00")}, {Num.F(op.Dy / 1000, "0.00")} m{(op.Angle != 0 ? $", {Num.F(op.Angle, "0.##")}°" : "")}");
             if (set.Any(e => e.Cat == Cat.Stair)) Say(res, src.Name, "hapjet e shkallës te soletat e përbashkëta nuk lëvizin vetë", "kontrollo planin poshtë", Impact.Warn);
@@ -434,7 +436,7 @@ public static class PlanTowers
         if (p.Towers?.FirstOrDefault(x => x.Name == t.From) is not { } src) { res.Error = $"{t.From} nuk gjendet në model"; return; }
         double z0 = Base(p); var drop = p.Elements.Where(e => e.Role.Length == 0 && Upper(e, z0) && p.TowerOf(e) == src).ToHashSet();
         p.Elements.RemoveAll(drop.Contains); foreach (var e in drop) res.Changed.Add(e.Id);
-        p.Levels = p.Levels.Where(l => l.Tower != src.Name).ToList(); p.Grids = p.Grids.Where(g => g.Tower != src.Name).ToList();
+        p.Levels = p.Levels.Where(l => l.Tower != src.Name).ToList(); p.Grids = p.Grids.Where(g => g.Tower != src.Name).ToList(); PlanLoads.Follow(p);
         p.Towers = p.Towers.Where(x => x != src).ToList() is { Count: > 0 } l ? l : null;
         Say(res, src.Name, "fshihet", Count(drop.ToList())); res.Changed.Add("");
     }
@@ -450,7 +452,7 @@ public static class PlanTowers
         var keys = linked.Select(o => o.Tower!.Key).ToHashSet(); if (keys.Count == 0 || p.Towers is null) return;
         bool Mine(string id) => id.Contains('@') && id.Split('@').Skip(1).Any(keys.Contains);
         var names = p.Levels.Where(l => Mine(l.Id)).Select(l => l.Tower).Concat(linked.Select(o => o.Tower!.Name)).ToHashSet();
-        p.Elements.RemoveAll(e => Mine(e.Id)); p.Levels = p.Levels.Where(l => !Mine(l.Id)).ToList();
+        p.Elements.RemoveAll(e => Mine(e.Id)); p.Levels = p.Levels.Where(l => !Mine(l.Id)).ToList(); PlanLoads.Follow(p);
         p.Grids = p.Grids.Where(g => g.Tower.Length == 0 || !names.Contains(g.Tower)).ToList();
         p.Towers = p.Towers.Where(t => t.Like.Length == 0).ToList() is { Count: > 0 } l ? l : null;
     }

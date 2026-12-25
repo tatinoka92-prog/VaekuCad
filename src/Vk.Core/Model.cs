@@ -18,6 +18,8 @@ public sealed class VkProject
     public List<Element> Elements { get; set; } = new();
     /// <summary>Kullat (objektet) mbi katet e përbashkëta; null = një objekt i vetëm.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Tower>? Towers { get; set; }
+    /// <summary>Ngarkesat e vizatuara te plani; null = vetëm ato të rregullave. Lista zëvendësohet kur ndryshon (kopjet e gjeometrisë e ndajnë).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Analysis.LoadItem>? Loads { get; set; }
 
     public IEnumerable<Element> Of(Cat c) => Elements.Where(e => e.Cat == c);
 
@@ -56,7 +58,7 @@ public sealed class VkProject
     {
         if (tower.Length == 0 || Towers?.FirstOrDefault(t => t.Name == tower) is not { } tw) return this;
         var b = Geo.BoundsOf(tw.Zone);
-        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Whole = Whole ?? this };
+        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Whole = Whole ?? this };
         foreach (var (k, v) in Chosen) c.Chosen[k] = v;
         return c;
     }

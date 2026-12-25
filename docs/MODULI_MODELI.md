@@ -22,11 +22,11 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | gati: shtresa **Lidhjet analitike**, karta **Lidhja analitike** |
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | gati: **Gërmim**, fletët K-GR |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
-| 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapi 1 (akset, katet, materialet) dhe hapi 2 (vizatimi) gati; ngarkesat, dërgimi dhe kthimi i forcave janë në punë |
+| 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapi 1 (akset, katet, materialet), hapi 2 (vizatimi) dhe hapi 3 (ngarkesat) gati; dërgimi te MIDAS dhe kthimi i forcave janë në punë |
 
 ## 0. Shiriti, galeria dhe paneli
 
-- **Shiriti** ka ikonat e elementeve në grupe (Rrjeta, Elementet, Themelet dhe gropa, Hapjet, Vizato, Ndrysho, Mat, Zgjidh, Fleta). Ç'nuk
+- **Shiriti** ka ikonat e elementeve në grupe (Rrjeta, Elementet, Themelet dhe gropa, Hapjet, Ngarkesat, Vizato, Ndrysho, Mat, Zgjidh, Fleta). Ç'nuk
   është ndërtuar nuk ka ikonë.
 - **Majtas** del galeria e modeleve të mjetit të ndezur (kolona katrore, L, T, + …; muri me radhë ose me hark; shkalla U, L …) dhe
   përmasat që përdoren më shpesh. Esc e kthen listën e shtresave dhe të ndryshimeve.
@@ -51,6 +51,32 @@ Vaeku Studio → **Projekt i ri bosh** (Ctrl+N). Hapet plani me akset 1–5 / A�
 - Pa rezultate nga MIDAS armimi është ai minimal i EC2/EC8: dritaret dhe kartat e shkruajnë "armim minimal, pa forca nga analiza".
 
 Kodi: `Edit/Plan/NewProject.cs`, `PlanGrids.cs`, `PlanEditorAxes.cs`, `Vk.Ui/PlanPanelsAxes.cs`. Prova në Windows: pjesa `fillimi`.
+
+## Hapi 3: ngarkesat
+
+Hapi **3 Ngarkesat** ose ikona **Ngarkesë**. Plani mbetet i pastër: çdo fushë mes trarëve merr ngjyrën e përdorimit dhe vlerën Q.
+
+- **Sipas dhomave**: klik mbi fushë (Shift ose dritare për disa; klik te legjenda i zgjedh të gjitha me atë përdorim), pastaj përdorimi, G2 dhe Q te
+  paneli ose me një klik te **Vlerat e mia**. Emri i dhomës është i lirë. "Si te rregullat" (Del) e kthen vlerën e studios.
+- **Zonë**: një pjesë e fushës me përdorim tjetër, me kulmet e saj.
+- **Mur ndarës**, **Fasada**: dy pika. kN/m = pesha e faqes (tulla × trashësia + suvaja) × lartësia deri te trau sipër − hapjet. Muri që bie brenda
+  fushës shkon te soleta si ngarkesë e njëtrajtshme e barazvlershme (× 2.0, rregulli **RS-17**) dhe pjesa e mureve te G2 (1.0 kN/m²) hiqet për
+  atë fushë, që të mos numërohet dy herë.
+- **Në vijë** (kN/m) dhe **Në pikë** (kN): parapet, tubacion, bojler, me emër.
+- **Harta e ngarkesës**: ngjyra sipas peshës gjithsej (soleta, shtresat, muret, e përkohshmja).
+- **Vlen për**: vetëm ky kat ose gjithë katet; **K** i çon ngarkesat e katit te të gjitha katet pa tarracën. Kopja e katit dhe e kullës i merr me vete.
+- **Shuma e katit** në kN dhe masa për tërmetin G + ψ2·Q. **Kontrolli**: fushë pa ngarkesë, mur në ajër ose më i lartë se kati, nëntokë me rampë që ka
+  mbetur "banim".
+
+Pa asnjë ngarkesë të vizatuar vlejnë rregullat e studios (RS-09) dhe projekti del njësoj si më parë. Ngarkesat shkojnë te armimi i soletave dhe i
+travetave, dhe te N i kolonave e mureve kur nuk ka forca nga MIDAS. Kati tip armohet me katin më të ngarkuar. Bora, era, tërmeti, dheu dhe uji
+hyjnë me dërgimin te MIDAS.
+
+Kategoritë, vlerat Q dhe ψ ndjekin EN 1991-1-1 dhe EN 1990 tab. A1.1, por ende nuk janë krahasuar rresht për rresht me tekstin zyrtar dhe me
+aneksin kombëtar: kontrolloji para përdorimit në projekt.
+
+Kodi: `Analysis/Loads.cs`, `Analysis/LoadPlan.cs`, `Edit/Plan/PlanLoads.cs`, `Edit/Plan/PlanEditorLoads.cs`, `Vk.Ui/PlanPanelsLoads.cs`,
+`Vk.Ui/PlanCanvasLoads.cs`. Provat: `LoadsTests`; në Windows te pjesa `fillimi`.
 
 ## 1. Katet
 

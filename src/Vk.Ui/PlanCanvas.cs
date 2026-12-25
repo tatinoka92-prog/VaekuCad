@@ -16,7 +16,7 @@ namespace Vk.Ui;
 /// <see cref="PlanEditor"/>: zgjedhja, 9 pikat e kapjes, hijet blu, ngjitjet, distanca pranë mausit, kontrolli me ngjyra. Rrota zmadhon,
 /// butoni i mesit lëviz planin, e majta punon, e djathta hap menunë. Letra: mm = plani / 100.
 /// </summary>
-sealed class PlanCanvas : FrameworkElement
+sealed partial class PlanCanvas : FrameworkElement
 {
     const double Sc = 100, Margin0 = 0.2;
     public PlanEditor? Ed { get; private set; }
@@ -200,6 +200,7 @@ sealed class PlanCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        if (!NotesMode && Ed is { Tool: PlanTool.Load } under) DrawFields(dc, under);     // nën vijat e planit
         if (_bmp is not null)
         {
             double k = _zoom / _bmpZoom;
@@ -266,6 +267,7 @@ sealed class PlanCanvas : FrameworkElement
         foreach (var s in ed.GhostStairs) DrawStair(dc, s);
         foreach (var l in ed.GhostLinks) DrawLink(dc, l, true);
         if (ed.Tool == PlanTool.Axis) DrawAxes(dc, ed, used);
+        if (ed.Tool == PlanTool.Load) DrawLoads(dc, ed, used);
         foreach (var (a, b, s) in ed.GhostDims) DimLine(dc, ToPx(a), ToPx(b), s, Blue);
         if (ed.Measured is { } ms) DrawMeasure(dc, ms.Pts, ms.Closed, ms.Text, false);
         if (ed.Tool is PlanTool.Measure or PlanTool.Area && ed.Points.Count > 0) { var l = ed.Points.ToList(); if ((ed.Cursor - l[^1]).Len >= 1) l.Add(ed.Cursor); if (l.Count > 1) DrawMeasure(dc, l, ed.Tool == PlanTool.Area, PlanEditor.MeasureOf(l, ed.Tool == PlanTool.Area), true); }
@@ -627,7 +629,7 @@ sealed class PlanCanvas : FrameworkElement
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.One is { } o && ed.Lv.At(q, Tol * 0.4).Any(x => x.Id == o.Id)) { _mode = Drag.None; Opened?.Invoke(o); return; }
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.Lv.OpeningAt(q) is { } od && (ed.SelOpening is { } was && (was.At - od.At).Len < 1 || ed.One?.Id == od.El.Id)) { _mode = Drag.None; if (ed.SelectOpening(q)) ed.AskOpening(); return; }
         bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && ed.OnGrip(q, Tol);
-        if (ed.Tool == PlanTool.Select && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
+        if ((ed.Tool == PlanTool.Select || ed.Tool == PlanTool.Load && ed.LoadMode == LoadMode.Field) && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
         ed.Click(q, Tol, Shift, Ctrl);
         _mode = ed.Busy ? Drag.Press : Drag.None;   // edhe zvarritja punon: lëshimi është pika e dytë
         if (_mode == Drag.Press) CaptureMouse();
@@ -660,7 +662,7 @@ sealed class PlanCanvas : FrameworkElement
         }
         else
         {
-            Cursor = ed.Tool == PlanTool.Select && !ed.Busy ? null : ed.Tool == PlanTool.Axis && _axisHover is not null && !ed.Busy ? Cursors.SizeAll : Cursors.Cross;
+            Cursor = (ed.Tool == PlanTool.Select || ed.Tool == PlanTool.Load && ed.LoadMode == LoadMode.Field) && !ed.Busy ? null : ed.Tool == PlanTool.Axis && _axisHover is not null && !ed.Busy ? Cursors.SizeAll : Cursors.Cross;
             if (ed.Busy || ed.Tool != PlanTool.Select) { ed.Move(ToModel(p), Tol, Shift, Ctrl); if (!ed.Busy) SetHover(ed, p); else _hover = null; }
             else SetHover(ed, p);
         }

@@ -339,6 +339,7 @@ public static class PlanGrids
         P2 D(P2 q, string tower) { var v = new P2(0, 0); foreach (var (n, l, t) in by) if (t == tower || t.Length == 0) v += n * At(l, q.Dot(n)); return v; }
         var stair = new Dictionary<Element, P2>();
         foreach (var g in StairPlan.Groups(p)) { var c = Geo.BoundsOf(g.SelectMany(e => e.Outline.Count > 2 ? e.Outline.Select(x => x.XY) : new[] { e.P1.XY, e.P2.XY })).Center; foreach (var e in g) stair[e] = c; }
+        PlanLoads.Move(p, (q, _) => q + D(q, p.TowerAt(q)?.Name ?? ""));
         var count = new Dictionary<Cat, int>();
         foreach (var e in p.Elements)
         {

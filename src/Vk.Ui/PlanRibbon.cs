@@ -15,13 +15,14 @@ namespace Vk.Ui;
 /// <summary>
 /// Shiriti i mjeteve si te mockup-et "Moduli Modeli": hapat e punës, ikonat e elementeve në grupe, ikonat e vogla të vijave dhe të
 /// ndryshimit; majtas galeria e modeleve të mjetit që është ndezur, sipër planit mënyrat e vizatimit. Çdo buton bën diçka: ç'nuk është
-/// ndërtuar ende (rampa, pishina, ngarkesat …) nuk ka ikonë.
+/// ndërtuar ende (rampa, pishina …) nuk ka ikonë.
 /// </summary>
 public sealed partial class PlanWindow
 {
     readonly StackPanel _ribbon = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 3, 6, 0), VerticalAlignment = VerticalAlignment.Top };
     readonly StackPanel _steps = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _projectText = Ui.T("", 12, false, Ui.Sub, new Thickness(12, 0, 18, 0));
+    readonly Border _modeFrame = new() { BorderBrush = Ui.B(Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel _draw = new() { Orientation = Orientation.Horizontal }; readonly Border _drawFrame = new() { BorderBrush = Ui.B(Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     readonly StackPanel _gallery = new() { Margin = new Thickness(0, 0, 0, 8) };
     /// <summary>Butonat e shiritit me gjendjen e tyre: ndërtohen një herë, pastaj ndryshon vetëm ngjyra.</summary>
@@ -63,7 +64,7 @@ public sealed partial class PlanWindow
     string Rib() => _cv.NotesMode ? "shenim" : _ed.Tool switch
     {
         PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere",
-        PlanTool.Axis => "aks", PlanTool.Stair => "shkalle", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
+        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
         PlanTool.Line => _ed.Into switch { LineTo.Column => "kolone", LineTo.Beam => "tra", LineTo.Wall => _core ? "kafaz" : "mur", LineTo.Basement => "bazament", LineTo.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", LineTo.Hole => "hapje", _ => "vija" },
         _ => _ed.OneDig is not null ? "gropa" : "",
     };
@@ -118,6 +119,9 @@ public sealed partial class PlanWindow
         Big(op, "hapje", "Hapje", "Çarje", "Hapje në soletë: dy cepa ose 80 Tab 60; edhe rreth ose polilinjë", () => Is("hapje"), () => Tool(PlanTool.Hole));
         Big(op, "dere", "Derë", "+ Hapje", "Derë ose dritare në mur: kliko murin; përmasat dhe lartësia nga dyshemeja te dritarja", () => Is("dere"), () => Tool(PlanTool.Opening));
 
+        var ng = Group("Ngarkesat");
+        Big(ng, "ngarkese", "Ngarkesë", "+ Ngarkesë", "Përdorimi i çdo fushe (G2 dhe Q), muret ndarëse, vija dhe pika; shumat e katit në kN", () => Is("ngarkese"), () => Tool(PlanTool.Load), "ngarkesat");
+
         var vz = Group("Vizato", true);
         bool Vij(LineForm f, bool arc = false) => ToolIs(PlanTool.Line) && _ed.Into == LineTo.None && _ed.LineForm == f && (f != LineForm.Poly || _ed.ArcNext == arc);
         Small(vz, "v-vije", "Vija", "Pikë pas pike; ndihmëse mbi plan, ose bëhet kolonë, tra, mur, soletë", () => Vij(LineForm.Line), () => Into(LineTo.None, LineForm.Line));
@@ -162,7 +166,7 @@ public sealed partial class PlanWindow
             if (t is not null) { t.Foreground = Ui.B(on ? Ui.Red : Color.FromRgb(51, 51, 51)); t.FontWeight = on ? FontWeights.Bold : FontWeights.Normal; }
         }
         if (_ed.Tool != PlanTool.Axis && _ed.GridPreview is not null) { _ed.GridPreview = null; _newGrid = null; _gridKind = ""; }
-        StepsRow(); ModeBar(); FillGallery(); StripRow(); if (_axisView != (_ed.Tool == PlanTool.Axis)) Redraw(_cv.Whole);
+        StepsRow(); ModeBar(); FillGallery(); StripRow(); if (_viewFor != ViewFor()) Redraw(_cv.Whole);
     }
 
     /// <summary>Ikonat që zgjedhin vijën si mjet: ç'bëhet, si vizatohet, dhe a nis me hark.</summary>
@@ -179,7 +183,7 @@ public sealed partial class PlanWindow
 
     void StepsRow()
     {
-        _steps.Children.Clear(); int now = _check ? 4 : _ed.LinksOn ? 3 : _ed.Tool == PlanTool.Axis ? 1 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
+        _steps.Children.Clear(); int now = _check ? 5 : _ed.LinksOn ? 4 : _ed.Tool == PlanTool.Load ? 3 : _ed.Tool == PlanTool.Axis ? 1 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
         void Step(int n, string text, string tip, Action? go)
         {
             bool done = n < now, on = n == now; var c = done ? Ui.Green : on ? Ui.Red : Color.FromRgb(119, 119, 119);
@@ -192,10 +196,11 @@ public sealed partial class PlanWindow
             _steps.Children.Add(b);
         }
         Step(1, "Akset dhe katet", "Hapësirat e akseve, katet, kati tip dhe materialet", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); Tool(PlanTool.Axis); });
-        Step(2, "Vizato", "Elementet e strukturës në plan", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); if (_ed.Tool == PlanTool.Axis) Tool(PlanTool.Column); StepsRow(); });
-        Step(3, "Lidhjet analitike", "Aksi analitik, lidhjet e ngurta dhe nyjet si shkojnë në analizë", () => { if (_check) CheckMode(false); if (_seg != "Plani") Segment("Plani"); ShowLinks(true); StepsRow(); });
-        Step(4, "Kontrolli", "Elementet që kalojnë dhe ato që nuk kalojnë", () => { CheckMode(true); StepsRow(); });
-        Step(5, "Armimi dhe fletët", "Dritaret e armimit: kolonat, trarët, muret, soletat …", next is null ? null : () => Shell.Open(next));
+        Step(2, "Vizato", "Elementet e strukturës në plan", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); if (_ed.Tool is PlanTool.Axis or PlanTool.Load) Tool(PlanTool.Column); StepsRow(); });
+        Step(3, "Ngarkesat", "Përdorimi i fushave, shtresat, muret ndarëse dhe shumat e katit", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); Tool(PlanTool.Load); });
+        Step(4, "Lidhjet analitike", "Aksi analitik, lidhjet e ngurta dhe nyjet si shkojnë në analizë", () => { if (_check) CheckMode(false); if (_seg != "Plani") Segment("Plani"); if (_ed.Tool == PlanTool.Load) Tool(PlanTool.Select); ShowLinks(true); StepsRow(); });
+        Step(5, "Kontrolli", "Elementet që kalojnë dhe ato që nuk kalojnë", () => { CheckMode(true); StepsRow(); });
+        Step(6, "Armimi dhe fletët", "Dritaret e armimit: kolonat, trarët, muret, soletat …", next is null ? null : () => Shell.Open(next));
         int under = _s.Live.Levels.Count(l => l.Elev < -300), over = _s.Live.Levels.Count - under; string name = _s.Live.Info.Name;
         _projectText.Text = $"{(string.IsNullOrWhiteSpace(name) || name.StartsWith('[') ? "" : name + " · ")}{(under > 0 ? $"{under} {(under == 1 ? "nëntokë" : "nëntoka")} + " : "")}{over} {(over == 1 ? "kat" : "kate")}";
     }
@@ -204,10 +209,12 @@ public sealed partial class PlanWindow
 
     void ModeBar()
     {
+        // te ngarkesat mënyrat e vizatimit kanë nevojë për vendin e "Normale / Kontrolli"; kontrolli hapet me hapin 5
+        _modeFrame.Visibility = _seg == "Plani" && ViewFor() == "ngarkesat" ? Visibility.Collapsed : Visibility.Visible;
         _draw.Children.Clear(); if (_cv.NotesMode || _seg != "Plani") { _drawFrame.Visibility = Visibility.Collapsed; return; }
         void M(string text, string? id, bool on, string tip, Action go)
         {
-            var b = Seg(text, on, () => Guard("VIZATIMI", () => { go(); ToolsRow(); RefreshRight(); Prompt(); _cv.Focus(); })); b.ToolTip = tip; b.Focusable = false; if (id is not null) AutomationProperties.SetAutomationId(b, id); _draw.Children.Add(b);
+            var b = Seg(text, on, () => Guard("VIZATIMI", () => { go(); ToolsRow(); RefreshRight(); Prompt(); _cv.InvalidateVisual(); _cv.Focus(); })); b.ToolTip = tip; b.Focusable = false; if (id is not null) AutomationProperties.SetAutomationId(b, id); _draw.Children.Add(b);
         }
         bool line = _ed.Tool == PlanTool.Line; bool L(LineForm f, bool arc = false) => line && _ed.LineForm == f && (f != LineForm.Poly || _ed.ArcNext == arc);
         switch (Rib())
@@ -237,6 +244,9 @@ public sealed partial class PlanWindow
             case "germim":
                 foreach (var (f, n, id, tip) in new[] { (DigForm.Raft, "Nga radieri", "gropaRadier", "Kontura dhe thellësia dalin vetë"), (DigForm.Rect, "Drejtkëndësh", "gropaDrejt", "Dy cepa"), (DigForm.Poly, "Polilinjë", "gropaPoli", "Kulmet me radhë") }) M(n, id, _ed.DigForm == f, tip, () => _ed.DigForm = f);
                 break;
+            case "ngarkese":
+                foreach (var (m, n, id, tip) in LoadModes) M(n, id, _ed.LoadMode == m, tip, () => _ed.LoadMode = m);
+                M("Harta e ngarkesës", "ngarkesaHarta", _ed.LoadMap, "Fushat me ngjyrë sipas peshës gjithsej: soleta, shtresat, muret dhe e përkohshmja", () => _ed.LoadMap = !_ed.LoadMap); break;
             case "vija":
                 foreach (var (f, n, id) in LineForms) M(Cap(n), id, _ed.LineForm == f, "", () => _ed.LineForm = f);
                 break;
@@ -268,6 +278,7 @@ public sealed partial class PlanWindow
                 starts.Add(("Nga Revit", "Merr strukturën që ekziston dhe vazhdo mbi të.", Session.RevitJson is not null && !blank, () => make("revit"), "nisjaRevit"));
                 starts.Add(("Si një objekt i mëparshëm", like ? $"Akset, katet dhe rregullat nga {NewProject.From(_s.Source)}." : "Merr rregullat, akset dhe katet nga një .vaeku.", like, () => make("vaeku"), "nisjaVaeku")); break;
             }
+            case "ngarkese": LoadGallery(ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "kolone":
                 title = "MODELET E KOLONAVE";
                 foreach (var (f, n) in ColShapes.All) Add("g-kol-" + f, f is ColForm.L or ColForm.T or ColForm.U or ColForm.Plus ? "Në " + n : f == ColForm.Rect ? "Katrore" : Cap(n), "kolona" + f, !line && _ed.ColForm == f, () => { if (line) Tool(PlanTool.Column); Set(() => _ed.ColForm = f); });

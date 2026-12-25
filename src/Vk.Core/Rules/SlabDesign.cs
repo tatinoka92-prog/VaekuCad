@@ -1,3 +1,4 @@
+using Vk.Core.Analysis;
 using System.Text.RegularExpressions;
 using Vk.Core.Drawing;
 using Vk.Core.Schedule;
@@ -81,6 +82,8 @@ public sealed class SlabPanelDesign
     public PlanSheet.PanelArea A { get; init; } = null!;
     public double H { get; init; }
     public double PEd { get; set; }
+    /// <summary>Ngarkesa e fushës mbi peshën vetjake: nga plani i ngarkesave ose nga rregullat.</summary>
+    public AreaLoad Load { get; set; }
     /// <summary>Drejtimet e panelit: W[0] = drejtimi i panelit (si te plani K-SP), W[1] pingul.</summary>
     public P2[] W { get; } = new P2[2];
     public double[] Ln { get; } = new double[2];
@@ -514,8 +517,9 @@ public static class SlabDesign
             var s = pn.S;
             var pd = new SlabPanelDesign { P = pn, A = pa, H = s.H };
             pd.W[0] = Norm(pn.Dir.Unit); pd.W[1] = Norm(pn.Dir.Unit.Perp);
-            double gk = 25 * s.H / 1000 + r.SlabG2;
-            double qk = s.Kind switch { SlabKind.Other or SlabKind.Ramp => r.SlabQOther, SlabKind.Pool => r.SlabQPool, _ => r.SlabQ };
+            // ngarkesat e vizatuara te plani (fusha, muret ndarëse); pa to ato të rregullave
+            var on = Loads.Design(p, r, fl, pa, r.SlabG2, s.Kind switch { SlabKind.Other or SlabKind.Ramp => r.SlabQOther, SlabKind.Pool => r.SlabQPool, _ => r.SlabQ });
+            double gk = 25 * s.H / 1000 + on.G, qk = on.Q; pd.Load = on;
             pd.PEd = 1.35 * gk + 1.5 * qk;
             pd.Transfer = transferSlabs.Contains(s);
             if (pd.Transfer)
@@ -569,7 +573,7 @@ public static class SlabDesign
                         else if (pd.Kind[j] == "konsol")
                         {
                             // ballkoni i modeluar si pjesë e soletës së katit: ngarkesa e ballkoneve (EC1 tab. 6.2), jo ajo e banimit
-                            if (s.Kind == SlabKind.Solid && r.SlabQOther > r.SlabQ) pj += 1.5 * (r.SlabQOther - r.SlabQ) * pd.Share[j];
+                            if (!on.Set && s.Kind == SlabKind.Solid && r.SlabQOther > r.SlabQ) pj += 1.5 * (r.SlabQOther - r.SlabQ) * pd.Share[j];
                             for (int e = 0; e < 2; e++)
                                 pd.MSup[j, e] = pd.Ends[j, e] is SlabEnd.Edge or SlabEnd.Cont or SlabEnd.Lip ? pj * l * l / 2 + 1.35 * r.SlabEdgeG * l : 0;
                         }
@@ -1058,7 +1062,9 @@ public static class SlabDesign
             }
 
             // b) reaksionet e kolonave mbajtëse: zona e ngarkimit (gjysma e dritave, deri te skaji) + ngarkesat e transferuara
-            double gk = 25 * s.H / 1000 + r.SlabG2, qk = s.Kind == SlabKind.Other ? r.SlabQOther : r.SlabQ;
+            // mesatarja e fushave të kësaj solete, sipas sipërfaqes
+            var mine = fd.Panels.Where(x => x.P.S == s && x.PEd > 0).Select(x => (x.Load, A: (double)x.P.Area.Cells.Count)).ToList(); double sum = mine.Sum(x => x.A);
+            double gk = 25 * s.H / 1000 + (sum > 0 ? mine.Sum(x => x.Load.G * x.A) / sum : r.SlabG2), qk = sum > 0 ? mine.Sum(x => x.Load.Q * x.A) / sum : s.Kind == SlabKind.Other ? r.SlabQOther : r.SlabQ;
             double Trib(PlanSheet.CutEl col, P2 w)
             {
                 var n = w.Perp;

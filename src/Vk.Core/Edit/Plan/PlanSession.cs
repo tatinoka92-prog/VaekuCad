@@ -333,6 +333,13 @@ public sealed class PlanSession
                 if (towers.Contains(ot.From)) { if (ot.Key.Length > 0) levels.Add(ot.Key); if (ot.Name.Length > 0) towers.Add(ot.Name); File.Ops.RemoveAt(i--); n++; }
                 continue;
             }
+            if (o.Loads is { } ld)
+            {
+                // ngarkesa që iku bashkë me krijimin e saj nuk kthehet nga ndryshimet e mëvonshme
+                ld.RemoveAll(l => Gone(l.Id) && o.New?.Contains(l.Id) != true); foreach (var l in ld) l.Levels.RemoveAll(x => levels.Contains(x) || Gone(x)); ld.RemoveAll(l => l.Levels.Count == 0); o.Ids.RemoveAll(Gone);
+                if (ld.Count == 0 && o.Ids.Count == 0) { File.Ops.RemoveAt(i--); n++; }
+                continue;
+            }
             if (back is not null) foreach (var l in o.Levels ?? new()) if (l.Tower == back.Name) l.Tower = back.From;
             if (o.Levels is { } le && (levels.Count > 0 || towers.Count > 0))
             {

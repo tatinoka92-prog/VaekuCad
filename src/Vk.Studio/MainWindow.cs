@@ -173,18 +173,19 @@ sealed partial class MainWindow : Window
     }
 
     /// <summary>Butoni i gjerë i shtyllës majtas: ikona, teksti dhe shpjegimi i shkurtër.</summary>
-    static Button Wide(string icon, string text, string note, Action go)
+    /// <param name="thin">Një rresht i vetëm; shpjegimi del kur mausi rri mbi të. Kështu të gjitha mjetet duken pa lëvizur shtyllën.</param>
+    static Button Wide(string icon, string text, string note, Action go, bool thin = false)
     {
         var sp = new DockPanel();   // teksti merr gjerësinë që mbetet (edhe kur del shiriti i lëvizjes) dhe kalon në rresht tjetër
-        var img = new Image { Source = Icons.Get(icon, 32), Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var img = new Image { Source = Icons.Get(icon, 32), Width = thin ? 20 : 26, Height = thin ? 20 : 26, Margin = thin ? new Thickness(3, 0, 13, 0) : new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(img, Dock.Left); sp.Children.Add(img);
-        var t = new StackPanel();
+        var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         t.Children.Add(new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Ui.B(Ui.Ink), TextWrapping = TextWrapping.Wrap });
-        t.Children.Add(new TextBlock { Text = note, FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap });
+        if (!thin) t.Children.Add(new TextBlock { Text = note, FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(t);
         var b = new Button
         {
-            Content = sp, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 8, 8), Margin = new Thickness(0, 0, 0, 8),
+            Content = sp, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = thin ? new Thickness(10, 5, 8, 6) : new Thickness(10, 8, 8, 8), Margin = new Thickness(0, 0, 0, thin ? 6 : 8), ToolTip = thin ? note : null,
             Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
         };
         b.Click += (_, _) => go();
@@ -200,10 +201,10 @@ sealed partial class MainWindow : Window
         _sources.Children.Add(Ui.T("NGA NJË MODEL QË EKZISTON", 11, true, Ui.Sub, new Thickness(4, 8, 0, 8)));
         _sources.Children.Add(Wide(Icons.Midas, "Merr nga MIDAS-i i hapur", "Nyjet, elementet, seksionet dhe forcat me API", FromMidas));
         _sources.Children.Add(Wide(Icons.Import, "Merr nga Revit-i i hapur", "Modeli dhe armimi me MCP, si te Claude", FromRevitOrLinks));
-        _sources.Children.Add(Wide(Icons.Import, "Revit…", "Skedari vk_cad.json", OpenRevit));
-        _sources.Children.Add(Wide(Icons.Import, "Revit + MIDAS…", "Gjeometria nga Revit, forcat nga MIDAS", OpenBoth));
-        _sources.Children.Add(Wide(Icons.Import, "Dosja raw e MIDAS-it…", "Të dhënat e marra më parë (NODE.json…)", OpenRaw));
-        var demo = Wide(Icons.Info, "Projekt demo  ▾", "Për ta provuar pa projekt", () => { });
+        _sources.Children.Add(Wide(Icons.Import, "Revit…", "Skedari vk_cad.json", OpenRevit, thin: true));
+        _sources.Children.Add(Wide(Icons.Import, "Revit + MIDAS…", "Gjeometria nga Revit, forcat nga MIDAS", OpenBoth, thin: true));
+        _sources.Children.Add(Wide(Icons.Import, "Dosja raw e MIDAS-it…", "Të dhënat e marra më parë (NODE.json…)", OpenRaw, thin: true));
+        var demo = Wide(Icons.Info, "Projekt demo  ▾", "Për ta provuar pa projekt", () => { }, thin: true);
         demo.Click += (_, _) =>
         {
             var m = new ContextMenu { PlacementTarget = demo, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
@@ -217,10 +218,10 @@ sealed partial class MainWindow : Window
         };
         _sources.Children.Add(demo);
         _tools.Children.Add(Ui.T("MJETET", 11, true, Ui.Sub, new Thickness(4, 12, 0, 8)));
-        var links = Wide(Icons.Links, "Lidhjet: MIDAS, Revit, Claude", "Çelësi i MIDAS-it, Revit me MCP, Claude ose ChatGPT direkt me programin", () => LinksWindow.Show(this));
+        var links = Wide(Icons.Links, "Lidhjet: MIDAS, Revit, Claude", "Çelësi i MIDAS-it, Revit me MCP, Claude ose ChatGPT direkt me programin", () => LinksWindow.Show(this), thin: true);
         System.Windows.Automation.AutomationProperties.SetAutomationId(links, "lidhjet"); _tools.Children.Add(links);
-        _tools.Children.Add(Wide(Icons.Library, "Biblioteka e armimit", $"{Vk.Core.Library.LibCatalog.All.Count} modele stafash dhe hekurash: ku, si vendosen, si llogariten", () => LibraryWindow.Show()));
-        _tools.Children.Add(Wide(Icons.Rules, "Rregullat konstruktive", $"{Vk.Core.Rules.RuleBook.All.Count} rregulla EC2/EC8 dhe të studios; vlerat i ndryshon vetë", () => RulesWindow.Show()));
+        _tools.Children.Add(Wide(Icons.Library, "Biblioteka e armimit", $"{Vk.Core.Library.LibCatalog.All.Count} modele stafash dhe hekurash: ku, si vendosen, si llogariten", () => LibraryWindow.Show(), thin: true));
+        _tools.Children.Add(Wide(Icons.Rules, "Rregullat konstruktive", $"{Vk.Core.Rules.RuleBook.All.Count} rregulla EC2/EC8 dhe të studios; vlerat i ndryshon vetë", () => RulesWindow.Show(), thin: true));
     }
 
     void FillRecents()
