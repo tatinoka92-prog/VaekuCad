@@ -59,7 +59,7 @@ public static class MidasSource
         return got;
     }
 
-    static HttpClient Client(string key, string? baseUrl, TimeSpan timeout, HttpMessageHandler? handler)
+    internal static HttpClient Client(string key, string? baseUrl, TimeSpan timeout, HttpMessageHandler? handler)
     {
         key = CleanKey(key) ?? throw new InvalidOperationException("Çelësi i MIDAS-it nuk ka formën e duhur: kopjoje përsëri nga MIDAS-i (Apps → API Settings).");
         var url = CleanUrl(baseUrl, out var bad) ?? throw new InvalidOperationException(bad);
@@ -99,7 +99,7 @@ public static class MidasSource
     public sealed class RefusedException(Link link) : InvalidOperationException(link.Text) { public LinkState State { get; } = link.State; }
 
     /// <summary>Përgjigjja që i ndal të gjitha kërkesat: çelësi i gabuar, ose MIDAS-i i palidhur.</summary>
-    static Link? Refused(System.Net.HttpStatusCode code, string body) =>
+    internal static Link? Refused(System.Net.HttpStatusCode code, string body) =>
         body.Contains("client does not exist", StringComparison.OrdinalIgnoreCase)
             ? new(LinkState.NotConnected, "MIDAS nuk është i lidhur me API-në (\"client does not exist\"): te MIDAS-i i hapur, Apps → API Settings → Connect. Nëse është i lidhur, çelësi është i një lidhjeje tjetër: kopjoje përsëri.")
         : code is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden

@@ -338,6 +338,11 @@ Step 'nga zero: ngarkesat – dyqan, mur ndarës, ruajtja' {
   KId 'ngarkesaMuri'; Kliko 880 30; Kliko 880 520; $u = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 2 -or $u -notmatch '^\+ mur .*kN/m') { throw "muri: $(Ndryshime), para $n · $u" }; Shot 'zero_ngarkesat'
   Keys '{ESC}'; Keys '{ESC}'; Keys '{ESC}'; Keys '^s'; Settle 120; $s = Stat; NoBox; if ($s -notmatch '^U ruajt') { throw $s }; "$t · $u"
 }
+Step 'nga zero: lidhjet analitike dhe MIDAS pa çelës' {
+  [void](Click '^Hapi 4' 'Button' 5 (Pln)); Settle 120; NoBox; $a = PTxt '^Çdo element lidhet'; [void](PTxt '^RREGULLAT E LIDHJES$'); [void](ById 'pamjaAnalitik'); $k = PTxt '^Trarët te kolonat'; Shot 'zero_lidhjet'
+  KId 'vazhdoMidas'; Settle 120; NoBox; [void](PTxt '^SIZMIKA'); [void](PTxt '^Para dërgimit$'); $m = PTxt '^(mungon çelësi|nuk është i lidhur)'; if ((ById 'midasDergo').Current.IsEnabled) { throw 'dërgimi është i hapur pa MIDAS' }; Shot 'zero_midas'; Dump 'zero_midas'
+  [void](Click '^Hapi 2' 'Button' 5 (Pln)); Settle 60; NoBox; [void](Harta); "$a · $k · $m"
+}
 Step 'nga zero: skedari .vaeku rihapet i plotë' {
   CloseWin (Pln); NoBox; $w = Win $Kryesorja; Front $w; Keys '^s'; SaveAs $nga0; $t = Main-Status '^(U ruajt te|GABIM|Ruajtja u anulua)' 60; NoBox; if (-not (Test-Path $nga0)) { throw $t }
   Keys '^o'; [void](Win '^Hap projektin$' 15); Start-Sleep -Milliseconds 700; Keys '^a'; Paste $nga0; Keys '{ENTER}'; $g = Main-Status '^(Gati:|GABIM)' 60; Settle; if ($g -match '^GABIM') { throw $g }

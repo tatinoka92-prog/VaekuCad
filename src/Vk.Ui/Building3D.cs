@@ -11,6 +11,18 @@ static class Building3D
 {
     public sealed record Model(Model3DGroup Group, Rect3D Bounds, Rect3D Focus, Dictionary<MeshGeometry3D, List<(int, string)>> Parts);
 
+    /// <summary>Qendra e ndërtesës në plan dhe fundi i saj: e njëjtë për modelin fizik dhe atë analitik.</summary>
+    public readonly record struct Frame(double X, double Y, double Z) { public Point3D P(P3 q) => new((q.X - X) / 1000, (q.Y - Y) / 1000, (q.Z - Z) / 1000); }
+
+    public static Frame FrameOf(IEnumerable<Element> els)
+    {
+        double x0 = double.MaxValue, x1 = double.MinValue, y0 = double.MaxValue, y1 = double.MinValue, z0 = double.MaxValue;
+        foreach (var e in els) foreach (var q in new[] { e.P1, e.P2 }) { if (q.X == 0 && q.Y == 0 && q.Z == 0) continue; x0 = Math.Min(x0, q.X); x1 = Math.Max(x1, q.X); y0 = Math.Min(y0, q.Y); y1 = Math.Max(y1, q.Y); z0 = Math.Min(z0, Math.Min(q.Z, z0)); }
+        if (x0 > x1) { x0 = x1 = y0 = y1 = 0; }
+        double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (z0 == double.MaxValue) z0 = 0;
+        return new(cx, cy, z0);
+    }
+
     static readonly Color Col = Color.FromRgb(214, 128, 84), Beam = Color.FromRgb(170, 180, 184), Slab = Color.FromRgb(238, 231, 218), Found = Color.FromRgb(196, 192, 184), Stair = Color.FromRgb(205, 214, 222),
                           Sel = Color.FromRgb(40, 120, 220), Edge = Color.FromRgb(70, 70, 70);
 
@@ -23,11 +35,7 @@ static class Building3D
     {
         if (solids.Count == 0) return null;
         // qendra nga i gjithë modeli: pamja nuk lëviz kur fshihen shtresa
-        double x0 = double.MaxValue, x1 = double.MinValue, y0 = double.MaxValue, y1 = double.MinValue, z0 = double.MaxValue;
-        foreach (var e in solids.Select(s => s.E)) foreach (var q in new[] { e.P1, e.P2 }) { if (q.X == 0 && q.Y == 0 && q.Z == 0) continue; x0 = Math.Min(x0, q.X); x1 = Math.Max(x1, q.X); y0 = Math.Min(y0, q.Y); y1 = Math.Max(y1, q.Y); z0 = Math.Min(z0, Math.Min(q.Z, z0)); }
-        if (x0 > x1) { x0 = x1 = y0 = y1 = 0; }
-        double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (z0 == double.MaxValue) z0 = 0;
-        Point3D P(P3 q) => new((q.X - cx) / 1000, (q.Y - cy) / 1000, (q.Z - z0) / 1000);
+        var fr = FrameOf(solids.Select(s => s.E)); Point3D P(P3 q) => fr.P(q);
 
         var meshes = new Dictionary<Color, (List<Point3D> V, List<(int, string)> Parts)>();
         var ev = new List<Point3D>(); var et = new List<int>(); int edges = 0;
@@ -78,7 +86,7 @@ static class Building3D
         return new Model(g, g.Bounds, fb.IsEmpty ? g.Bounds : fb, parts);
     }
 
-    static void Tube(List<Point3D> v, List<int> ix, Point3D a, Point3D b, double d)
+    internal static void Tube(List<Point3D> v, List<int> ix, Point3D a, Point3D b, double d)
     {
         var ax = b - a; double len = ax.Length; if (len < 1e-4) return; ax /= len;
         var u = Vector3D.CrossProduct(ax, Math.Abs(ax.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)); u.Normalize();

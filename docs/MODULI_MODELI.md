@@ -22,7 +22,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | gati: shtresa **Lidhjet analitike**, karta **Lidhja analitike** |
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | gati: **Gërmim**, fletët K-GR |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
-| 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapi 1 (akset, katet, materialet), hapi 2 (vizatimi) dhe hapi 3 (ngarkesat) gati; dërgimi te MIDAS dhe kthimi i forcave janë në punë |
+| 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapat 1–5 gati (akset, vizatimi, ngarkesat, modeli analitik, dërgimi); dërgimi pret provën me MIDAS të vërtetë; kthimi i forcave te çdo element është në punë |
 
 ## 0. Shiriti, galeria dhe paneli
 
@@ -77,6 +77,55 @@ aneksin kombëtar: kontrolloji para përdorimit në projekt.
 
 Kodi: `Analysis/Loads.cs`, `Analysis/LoadPlan.cs`, `Edit/Plan/PlanLoads.cs`, `Edit/Plan/PlanEditorLoads.cs`, `Vk.Ui/PlanPanelsLoads.cs`,
 `Vk.Ui/PlanCanvasLoads.cs`. Provat: `LoadsTests`; në Windows te pjesa `fillimi`.
+
+## Hapi 4: modeli analitik
+
+Hapi **4 Lidhjet analitike**. Nga ndërtesa e vizatuar del vetë modeli që shkon në analizë: kolonat dhe trarët si vija, muret dhe soletat si pllaka me
+rrjetë, radieri mbi susta, skajet e poshtme të kolonave të inkastruara. Pamja është 3D; **Fizik | Analitik | Të dyja** ndërron çfarë shihet, dhe në plan
+**Numrat** tregon numrat e elementeve siç dalin te MIDAS.
+
+- **Zgjidhur vetë**: sa lidhje u bënë sipas llojit (tra te kolona, te muri, mbi tra; mure që takohen; kolona mbi kolonë, mbi tra, mbi mur; shkallë dhe
+  rampa). Klikimi i thekson në 3D.
+- **Për ty**: vetëm ajo që programi nuk e vendos dot vetë. P.sh. trau që mbaron 7 cm para një tjetri: **Zgjate te trau** ose **Lëre konsol**. Elementi që
+  nuk takon asgjë është gabim dhe e ndal dërgimin: **Mos e dërgo** (mbetet te plani dhe te fletët) ose **Fshije**. Klikimi mbi rresht e hap në 3D me katet
+  sipër të prera; klikimi i dytë kthen gjithë modelin. **Prano propozimet** i zbaton të gjitha bashkë; Ctrl+Z i kthen.
+- **Rregullat e lidhjes** (rregulli **RG-08**): bashko nyjet deri 5 cm, pyet deri 30 cm, rrjeta 50 cm, ngurtësia e plasaritur 0.5 E (EC8 4.3.1(7)).
+- Trau me aksin larg qendrës së kolonës merr lidhje të ngurtë, që përdredhja të llogaritet.
+
+## Hapi 5: dërgimi te MIDAS
+
+Hapi **5 MIDAS**. Majtas janë rastet e ngarkesës me shumën në kN (klikimi tregon shigjetat në 3D), sizmika me spektrin e projektimit, bora, era dhe
+kombinimet; djathtas gjendja e lidhjes, kontrollet para dërgimit dhe sa nyje e elemente shkojnë.
+
+1. Te MIDAS Gen NX: Apps → Connect, pastaj File → New Project. Çelësi MAPI-Key ngjitet një herë te **Lidhjet…**.
+2. **Dërgo dhe analizo** → konfirmimi → dhjetë hapa: kontrolli, materialet dhe seksionet, nyjet, kolonat e trarët, muret e soletat, mbështetjet, ngarkesat,
+   sizmika dhe kombinimet, ruajtja e modelit, analiza.
+
+Programi shkruan **vetëm te një dokument bosh**. Kur modeli i hapur ka nyje ose elemente, ose përgjigjja nuk është e qartë, nuk dërgon; nuk fshin dhe nuk
+hap dokument të ri vetë. **Ndale** ndalon mes dy tabelave; ajo që MIDAS e refuzon del te hapi i vet me arsyen. Numrat e elementeve ruhen te projekti
+(`midas_elementet.json`, brenda `.vaeku`), që forcat të kthehen te i njëjti element.
+
+| Rasti | Çfarë përmban |
+|---|---|
+| G1 | pesha vetjake: MIDAS për kolonat, trarët, muret dhe pllakat; travetat, shkallët dhe rampat si ngarkesë |
+| G2, G3 | shtresat dhe parapetet; muret ndarëse |
+| QA, QC, QF … | e përkohshmja, një rast për çdo kategori |
+| S, WX, WY | bora; era sipas kateve (rregulli **RG-09**) |
+| EX, EY, TX, TY | spektri i projektimit EC8 (rregulli **RG-07**) dhe përdredhja e rastit 5 % |
+
+Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjellëse për projektimin.
+
+**Kujdes, para përdorimit në projekt:**
+
+- Dërgimi është provuar vetëm me një server prove që imiton API-në e MIDAS-it, jo ende me MIDAS Gen NX të vërtetë. Prova e parë bëhet me një objekt të vogël.
+- ag, bora, era, γI, q, koeficientët ψ dhe susta e dheut janë vlera nisjeje: kontrollohen me aneksin kombëtar, sistemin e strukturës dhe raportin gjeologjik.
+- Shkallët dhe rampat shkojnë si ngarkesë, jo si pllaka. Seksionet jo drejtkëndore shkojnë si drejtkëndësh i barazvlershëm (me vërejtje). Shtytja e dheut
+  mbi muret e bazamentit nuk është në model.
+
+Ende jo: skedari `.mgt`; dërgimi vetëm i ndryshimeve (modeli shkon i plotë, te një dokument i ri); kthimi i forcave te trarët, muret dhe soletat (hapi 6).
+
+Kodi: `Analysis/StructModel.cs`, `StructBuild.cs`, `StructLoads.cs`, `MeshPlan.cs`, `Sources/MidasExport.cs`, `MidasSend.cs`, `MidasMap.cs`,
+`Edit/Plan/PlanFixes.cs`, `Vk.Ui/PlanPanelsModel.cs`, `PlanPanelsMidas.cs`, `Analytic3D.cs`. Provat: `StructModelTests`; në Windows te pjesa `fillimi`.
 
 ## 1. Katet
 
@@ -307,7 +356,7 @@ Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te 
 - Trau me aksin mbi bc/4 nga aksi i kolonës (EC8 5.4.1.2.1) del me të kuqe; pa zgjedhje, paneli i rendit të gjitha dhe klikimi shkon te trau.
 - 5 cm është rregulli **RG-08** (Rregullat → Materialet dhe klasa).
 
-Ende jo: dërgimi i modelit te MIDAS; sot programi vetëm lexon prej tij.
+Lidhjet e gjithë ndërtesës dhe dërgimi: hapat 4 dhe 5 më sipër.
 
 Claude: `list_elements` me `kind: plan` jep përmbledhjen e katit dhe çdo lidhje që nuk është direkte.
 

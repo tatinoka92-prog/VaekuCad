@@ -11,7 +11,7 @@ public static class PlanKinds
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
         Vertex = "kulmi", Edge = "brinja", Outline = "kontura", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia", Split = "ndaj",
         Opening = "+hapje", OpeningEdit = "hapja", OpeningDelete = "-hapje", AddStair = "+shkallë", Stair = "shkalla",
-        Grids = "akset", Materials = "materialet", Loads = "ngarkesat", Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
+        Grids = "akset", Materials = "materialet", Loads = "ngarkesat", Midas = "modeli analitik", Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
 }
 
 /// <summary>Ndryshimet e konturës së soletës: brinja bëhet hark ose drejtohet, harku në kulm, kulm i ri, kulmi hiqet.</summary>
@@ -67,6 +67,8 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<GridEdit>? Grids { get; set; }
     /// <summary>Ndryshimi "ngarkesat": ngarkesat e reja (<see cref="New"/>) dhe të ndryshuara, të plota; <see cref="Ids"/> = ato që hiqen.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Analysis.LoadItem>? Loads { get; set; }
+    /// <summary>Ndryshimi "modeli analitik": çfarë lihet jashtë MIDAS-it ose kthehet, dhe cilat vërejtje pranohen.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Analysis.MidasChoice? Midas { get; set; }
     /// <summary>Ndryshimi "materialet": betoni dhe hekuri i projektit; null = nuk ndryshon.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Concrete { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Steel { get; set; }

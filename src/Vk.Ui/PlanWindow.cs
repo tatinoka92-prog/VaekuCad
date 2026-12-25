@@ -163,6 +163,7 @@ public sealed partial class PlanWindow : Window
 
     void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_sending && !Host.Ending) { e.Cancel = true; _afterClose = null; Say("Modeli po dërgohet te MIDAS: prit të mbarojë, ose shtyp \"Ndale\"."); return; }
         if (_closeOk || !_s.Dirty || Host.Ending) return;
         MessageBoxResult r; _asking = true;
         try { r = MessageBox.Show(this, $"Ndryshimet e planit ({_s.File.Steps().Count} gjithsej) nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
@@ -185,7 +186,7 @@ public sealed partial class PlanWindow : Window
             if (!_s.Dirty && Stamp(Session.Plan) != Stamp(_s.File)) { var at = _level.Name; Attach(false); if (_s.Live.Levels.FirstOrDefault(l => l.Name == at) is { } l0) OpenLevel(l0, false); return; }
             _s.Use(Session.Rules, Session.Manual); _ed.Refresh(true);
             _builtFor = _s.Dirty ? -1 : _s.Version; if (!_s.Dirty) TakeSession();
-            Redraw(false); FillLeft(); RefreshRight(); if (_builtFor < 0) _recheck.Start();
+            Redraw(false); FillLeft(); RefreshRight(); if (_builtFor < 0) _recheck.Start(); if (_stage > 0) { FillGallery(); Struct(); }
         });
     });
 
@@ -319,6 +320,7 @@ public sealed partial class PlanWindow : Window
     int _job3;
     async void Draw3D()
     {
+        if (_stage > 0 && _look != "Fizik") { DrawModel(); return; }
         int job = ++_job3; _jobs++; Busy();
         try
         {
@@ -334,7 +336,7 @@ public sealed partial class PlanWindow : Window
             _solids = res.so; _solidsFor = v;
             if (job != _job3) return;
             _v3.Parts = res.m?.Parts;
-            _v3.Show(res.m?.Group, res.m?.Bounds ?? Rect3D.Empty, res.m?.Focus ?? Rect3D.Empty);
+            _v3.Show(res.m?.Group, res.m?.Bounds ?? Rect3D.Empty, res.m?.Focus ?? Rect3D.Empty); if (_stage > 0 && _sm is { } sm) Marks(sm, Building3D.FrameOf(res.so.Select(s => s.E))); else _v3.SetMarks(Array.Empty<Rebar3DView.Mark>());
             Say($"3D: {res.so.Count} elemente, {Num.F(res.so.Sum(s => s.Volume) / 1e9, "0.0")} m³ beton · e majta rrotullon, rrota zmadhon, e djathta lëviz · klik = zgjidh, klik dyfish = kati / gjithë godina");
         }
         catch (Exception ex) { VkLog.Write("PLANI-3D", ex); Say("GABIM te 3D: " + ex.GetBaseException().Message); }
@@ -354,7 +356,7 @@ public sealed partial class PlanWindow : Window
     void GeometryChanged() => Guard("NDRYSHIMI", () =>
     {
         _solids = null; Redraw(_ed.Tool == PlanTool.Axis && _cv.Whole); RedrawDig(); if (_seg == "3D") Draw3D(); if (_seg == "Fleta") Sheet(true);
-        FillLeft(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start();
+        FillLeft(); if (_stage > 0) Struct(); if (_viewFor == "ngarkesat") FillGallery(); RefreshRight(); StepsRow(); StripRow(); Prompt(); _recheck.Stop(); _recheck.Start();
         string warn = _ed.Last?.Effects.FirstOrDefault(x => x.Impact == Impact.Bad) is { } b ? $"  ⚠ {b.Name} {b.What} {b.Value}" : "";
         Say(_ed.Message + warn);
     });
@@ -515,7 +517,7 @@ public sealed partial class PlanWindow : Window
         int i = _s.Floors().FindIndex(f => f.Has(_level));
         var f = _ed.Floor; string name = f?.Has(_level) == true && _level.Tower.Length > 0 || f is { Typical: true } ? f.Label : _level.Name;
         _title.Text = _seg == "Fleta" && _ed.OneDig is { } dg && _digCode.Length > 0 ? $"{_digCode} · {dg.Name}" : $"{(i >= 0 ? $"K-SP-{i + 1:00} · " : "")}{name} {Num.Level(_level.Elev)}";
-        _prompt.Text = _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
+        _prompt.Text = _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _stage > 0 && _seg == "3D" ? _stage == 4 ? _sm is { } sm && CutAt(sm) is { } cut ? $"Prerë mbi {Num.Level(cut - 900)} për ta parë · kliko rreshtin përsëri për gjithë modelin" : "Modeli analitik · del vetë nga ai fizik" : "Kështu shkon në MIDAS · rrjeta " + Cm(_s.Rules.MeshStep) + " cm" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
         _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
     }
 
@@ -532,7 +534,7 @@ public sealed partial class PlanWindow : Window
         _sv.Visibility = s == "Fleta" ? Visibility.Visible : Visibility.Collapsed;
         _v3.Visibility = s == "3D" ? Visibility.Visible : Visibility.Collapsed;
         _toggles.IsEnabled = s == "Plani"; ToolsRow();
-        if (s == "Fleta") Sheet(false);
+        UnderRow(); if (s == "Fleta") Sheet(false);
         if (s == "3D") Draw3D(); else if (StatusText.StartsWith("3D:")) Say("");
         if (s == "Plani") _cv.Focus();
         Prompt(); Foot();
@@ -644,7 +646,7 @@ public sealed partial class PlanWindow : Window
     UIElement Middle()
     {
         var g = new Grid { Background = Ui.B(Color.FromRgb(228, 229, 231)) };
-        foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
+        foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
         void Put(UIElement e, int r) { Grid.SetRow(e, r); g.Children.Add(e); }
         static Border Line(UIElement e, double top, double bottom) => new() { Child = e, Background = Brushes.White, BorderBrush = Ui.B(Color.FromRgb(230, 230, 230)), BorderThickness = new Thickness(0, top, 0, bottom) };
         static Border Frame(UIElement e, Thickness m) => new() { Child = e, BorderBrush = Ui.B(Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = m, VerticalAlignment = VerticalAlignment.Center };
@@ -675,7 +677,7 @@ public sealed partial class PlanWindow : Window
         zoom.Children.Add(Z("Gjithë plani", "Përshtat (klik dyfish me butonin e mesit)", () => { if (_seg == "3D") _v3.Fit(); else if (_seg == "Fleta") _sv.Fit(); else _cv.Fit(); }));
         zoom.Children.Add(Z("+", "Zmadho", () => Zoom(1.3)));
         var foot = new DockPanel { ClipToBounds = true }; DockPanel.SetDock(zoom, Dock.Right); foot.Children.Add(zoom); foot.Children.Add(_toggles);
-        Put(Line(foot, 1, 0), 2);
+        Put(_under, 2); Put(Line(foot, 1, 0), 3);
         return g;
         void Zoom(double k) { if (_seg == "3D") _v3.Zoom(k); else if (_seg == "Fleta") _sv.ZoomBy(k); else _cv.ZoomBy(k); }
     }
@@ -778,7 +780,7 @@ public sealed partial class PlanWindow : Window
     void OpenLevel(Level l, bool fit)
     {
         _ed.Open(l); _digWas = _ed.DigsShown; Redraw(fit); RedrawDig(); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
-        ToolsRow(); FillLeft(); RefreshRight(); Prompt();
+        ToolsRow(); FillLeft(); RefreshRight(); Prompt(); if (_stage > 0) FillNet();
     }
 
     static Border RowOf(UIElement child, bool on, Action go, string name)

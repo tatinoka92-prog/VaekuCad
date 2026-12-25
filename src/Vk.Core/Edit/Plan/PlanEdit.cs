@@ -17,7 +17,7 @@ public static class PlanEdit
     /// <summary>Kopje e lehtë vetëm e gjeometrisë, për pamjen live (pa hekurin; kërkesat janë të përbashkëta, nuk ndryshohen).</summary>
     public static VkProject GeoClone(VkProject p)
     {
-        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads };
+        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas };
         c.Elements.Capacity = p.Elements.Count + 8;
         foreach (var e in p.Elements) c.Elements.Add(GeoClone(e));
         return c;
@@ -54,6 +54,7 @@ public static class PlanEdit
         if (op.Kind is PlanKinds.Towers or PlanKinds.TowerCopy or PlanKinds.TowerEdit or PlanKinds.TowerDelete) { PlanTowers.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Levels) { PlanLevels.Apply(p, op.Levels ?? new(), x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Loads) { PlanLoads.Apply(p, op, x.Res); return x.Res; }
+        if (op.Kind == PlanKinds.Midas) { PlanFixes.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Materials)
         {
             // kopje: Info është i përbashkët me burimin

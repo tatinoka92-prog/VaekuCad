@@ -174,6 +174,28 @@ public static class Analytic
         var ps = new List<P2> { b.At(t0) }; ps.AddRange(hits.Where(h => h.T > t0 + 1 && h.T < t1 - 1).Select(h => b.At(h.T))); ps.Add(b.At(t1)); res.Bars.Add(new ABar(b.E.Id, Cat.Beam, ps));
     }
 
+    /// <summary>
+    /// Mbështetja më e afërt përpara një skaji të lirë të traut, deri <paramref name="max"/> mm: kolonë, mur ose tra. Gap = sa mungon deri te
+    /// faqja e saj, To = ku duhet të arrijë aksi (mesi i trupit). Null = nuk ka asgjë përpara.
+    /// </summary>
+    public static (Element Host, double Gap, P2 To)? Ahead(VkProject p, PlanLevel lv, string beam, bool end, double max)
+    {
+        if (lv.Els.FirstOrDefault(e => e.Id == beam && e.Cat == Cat.Beam) is not { } el) return null; var b = new Bar(el.E); if (b.L < 50) return null; P2 q = b.At(end ? b.L : 0), u = end ? b.U : b.U * -1; (Element, double, P2)? best = null;
+        void Try(Element host, List<P2> poly)
+        {
+            foreach (double off in new[] { 0, -0.35, 0.35 })
+            {
+                P2 a = q + u.Perp * (off * b.B); var t = new List<double>();
+                for (int i = 0; i < poly.Count; i++) { P2 c = poly[i], v = poly[(i + 1) % poly.Count] - c; double den = u.Cross(v); if (Math.Abs(den) < 1e-6) continue; double s = (c - a).Cross(v) / den, k = (c - a).Cross(u) / den; if (k is >= 0 and <= 1) t.Add(s); }
+                if (t.Count < 2) continue; double lo = t.Min(), hi = t.Max(); if (hi < 1 || lo > max || best is { } x && x.Item2 <= Math.Max(lo, 0) + 1) continue; best = (host, Math.Max(lo, 0), q + u * ((lo + hi) / 2)); return;
+            }
+        }
+        foreach (var c in p.Of(Cat.Column).Where(c => c.Role.Length == 0 && Beams.Holds(c, b.Zt, b.Zb))) if ((c.P1.XY - q).Len < max + 3000) Try(c, PlanEl.Outline(c, true));
+        foreach (var w in p.Of(Cat.Wall).Where(w => w.Role.Length == 0 && Math.Min(w.P1.Z, w.P2.Z) <= b.Zt - 150 && Beams.WallTop(p, w) >= b.Zb + 50)) Try(w, PlanEl.Outline(w));
+        foreach (var o in lv.Els.Where(o => o.Cat == Cat.Beam && o.Id != beam)) { var k = new Bar(o.E); if (k.L > 50 && k.Zb <= b.Zt - 50 && k.Zt >= b.Zb + 50) Try(o.E, o.Poly); }
+        return best;
+    }
+
     // ================================================================= kolonat dhe muret
 
     /// <summary>Këmba e kolonës: kolona poshtë (edhe kur është zhvendosur), muri, trau ose soleta që e mban. Te themeli nuk ka lidhje për të bërë.</summary>

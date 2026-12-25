@@ -194,6 +194,12 @@ public sealed class Urim
     public int BeamRowSpans { get; set; } = 2;
     /// <summary>Modeli analitik: aksi i traut ose murit deri kaq larg nyjes së kolonës çohet te nyja; mbi këtë bëhet lidhje e ngurtë (mm).</summary>
     public double AnalyticMerge { get; set; } = 50;
+    /// <summary>Skaji i lirë i traut që mbaron deri kaq (mm) para një mbështetjeje: programi pyet a duhet zgjatur.</summary>
+    public double AnalyticAsk { get; set; } = 300;
+    /// <summary>Hapi i rrjetës së pllakave te modeli i MIDAS-it (mm).</summary>
+    public double MeshStep { get; set; } = 500;
+    /// <summary>Ngurtësia e plasaritur: pjesa e E dhe G që mbetet (EC8 4.3.1(7)).</summary>
+    public double CrackedE { get; set; } = 0.5;
 
     // ---- gërmimi dhe mbrojtja e gropës ----
     /// <summary>Vendi i punës mes radierit dhe mbrojtjes; betoni i varfër nën radier (mm).</summary>
@@ -553,6 +559,14 @@ public sealed class Urim
     /// <summary>Sizmiciteti: ag/g në tokën A, klasa e tokës (A–E) dhe S (EC8 tab. 3.2, spektri tip 1).</summary>
     public double SeismicAg { get; set; } = 0.25;
     public string GroundType { get; set; } = "C";
+    /// <summary>Faktori i sjelljes q dhe i rëndësisë γI për spektrin e projektimit që shkon te MIDAS (EC8 3.2.2.5, 4.2.5).</summary>
+    public double SpectrumQ { get; set; } = 3.0;
+    public double ImportanceI { get; set; } = 1.0;
+    /// <summary>Bora mbi çati μ·sk (kN/m²), EN 1991-1-3.</summary>
+    public double SnowS { get; set; } = 0.8;
+    /// <summary>Era: shpejtësia bazë vb (m/s) dhe terreni 0, I–IV (EN 1991-1-4).</summary>
+    public double WindVb { get; set; } = 25;
+    public string WindTerrain { get; set; } = "III";
     /// <summary>EC8-5 5.4.1.2: koeficienti i forcës lidhëse 0.3 (B), 0.4 (C), 0.6 (D).</summary>
     public double TieCoef => GroundType switch { "A" => 0.3, "B" => 0.3, "C" => 0.4, _ => 0.6 };
     public double SoilS => GroundType switch { "A" => 1.0, "B" => 1.2, "C" => 1.15, "D" => 1.35, _ => 1.4 };

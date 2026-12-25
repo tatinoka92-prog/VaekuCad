@@ -56,15 +56,22 @@ public static partial class RuleBook
         yield return new()
         {
             Id = "RG-07", Group = General, Title = "Sizmiciteti i vendit", Clause = "EC8 3.2.1, tab. 3.2",
-            Text = "ag/g në tokën A dhe lloji i tokës; përdoren për forcën e trarëve lidhës të themeleve. Spektri i ndërtesës mbetet në MIDAS.",
-            Fields = new[] { F.N("SeismicAg", "ag/g", "", 0, 0.6), F.Pick("GroundType", "Toka", ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("E", "E")) },
-            Shown = r => $"ag = {Num.F(r.SeismicAg)}g, toka {r.GroundType}, S = {Num.F(r.SoilS)}",
+            Text = "ag/g në tokën A dhe lloji i tokës; përdoren për forcën e trarëve lidhës të themeleve dhe, bashkë me q dhe γI, për spektrin e projektimit që shkon te MIDAS.",
+            Fields = new[] { F.N("SeismicAg", "ag/g", "", 0, 0.6), F.Pick("GroundType", "Toka", ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("E", "E")), F.N("SpectrumQ", "Sjellja q", "", 1, 6), F.N("ImportanceI", "Rëndësia γI", "", 0.8, 1.4) },
+            Shown = r => $"ag = {Num.F(r.SeismicAg)}g, toka {r.GroundType}, S = {Num.F(r.SoilS)}, q = {Num.F(r.SpectrumQ, "0.0")}, γI = {Num.F(r.ImportanceI, "0.0")}",
+        };
+        yield return new()
+        {
+            Id = "RG-09", Group = General, Title = "Bora dhe era", Clause = "EN 1991-1-3, EN 1991-1-4",
+            Text = "Bora mbi çati (μ·sk) dhe shpejtësia bazë e erës me terrenin e vendit, për modelin që shkon te MIDAS. Vlerat varen nga vendi: kontrolloji me aneksin kombëtar.",
+            How = RuleHow.Applied, Fields = new[] { F.N("SnowS", "Bora mbi çati", "kN/m²", 0, 10), F.N("WindVb", "Era vb", "m/s", 0, 50), F.Pick("WindTerrain", "Terreni", ("0", "0"), ("I", "I"), ("II", "II"), ("III", "III"), ("IV", "IV")) },
+            Shown = r => $"bora {Num.F(r.SnowS, "0.0")} kN/m², vb = {Num.F(r.WindVb, "0")} m/s, terreni {r.WindTerrain}",
         };
         yield return new()
         {
             Id = "RG-08", Group = General, Title = "Lidhjet analitike", Clause = "EC8 5.4.1.2.1(2), praktikë VAEKU",
-            Text = "Kolona e ka nyjen në mes. Trau ose muri i vizatuar te cepi a te faqja e saj lidhet vetë: deri kaq larg aksi çohet te nyja, mbi këtë vihet lidhje e ngurtë sa zhvendosja. Trau mbahet brenda bc/4 nga aksi i kolonës; plani e shënon me të kuqe kur e kalon.",
-            How = RuleHow.Applied, Fields = new[] { F.N("AnalyticMerge", "Bashko deri", "mm", 0, 200) }, Shown = r => $"≤ {Cm(r.AnalyticMerge)} te nyja, mbi të e ngurtë",
+            Text = "Kolona e ka nyjen në mes. Trau ose muri i vizatuar te cepi a te faqja e saj lidhet vetë: deri kaq larg aksi çohet te nyja, mbi këtë vihet lidhje e ngurtë sa zhvendosja. Trau mbahet brenda bc/4 nga aksi i kolonës; plani e shënon me të kuqe kur e kalon. Te MIDAS soletat dhe muret shkojnë si pllaka me këtë rrjetë, me ngurtësi të plasaritur (EC8 4.3.1(7)).",
+            How = RuleHow.Applied, Fields = new[] { F.N("AnalyticMerge", "Bashko deri", "mm", 0, 200), F.N("AnalyticAsk", "Pyet mua deri", "mm", 0, 1500), F.N("MeshStep", "Rrjeta e pllakave", "mm", 250, 1500), F.N("CrackedE", "Ngurtësia e plasaritur", "", 0.1, 1) }, Shown = r => $"≤ {Cm(r.AnalyticMerge)} te nyja, mbi të e ngurtë; rrjeta {Cm(r.MeshStep)} cm; {Num.F(r.CrackedE)}·E",
         };
     }
 

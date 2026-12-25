@@ -38,7 +38,7 @@ public sealed partial class PlanWindow
     {
         var d = new DockPanel { Margin = new Thickness(12, 0, 0, 0) }; DockPanel.SetDock(_projectText, Dock.Right); d.Children.Add(_projectText); d.Children.Add(_steps); _stepsBand.Child = d;
         // ekranet e ulëta: vendin e merr plani
-        SizeChanged += (_, _) => _stepsBand.Visibility = ActualHeight < 760 ? Visibility.Collapsed : Visibility.Visible;
+        SizeChanged += (_, _) => { _stepsBand.Visibility = ActualHeight < 760 ? Visibility.Collapsed : Visibility.Visible; if (_stage > 0 && _under.IsVisible != ActualHeight >= 820) UnderRow(); };
         return _stepsBand;
     }
 
@@ -158,7 +158,7 @@ public sealed partial class PlanWindow
     /// <summary>Gjendja e shiritit, hapat dhe mënyrat e vizatimit.</summary>
     void ToolsRow()
     {
-        if (_rib.Count == 0) BuildRibbon();
+        if (_rib.Count == 0) BuildRibbon(); if (_stage > 0 && Draws(_ed.Tool)) Stage(0);     // një mjet vizatimi kthen te hapi 1–3
         foreach (var (b, t, isOn) in _rib)
         {
             bool on = isOn(), big = t is not null;
@@ -183,7 +183,7 @@ public sealed partial class PlanWindow
 
     void StepsRow()
     {
-        _steps.Children.Clear(); int now = _check ? 5 : _ed.LinksOn ? 4 : _ed.Tool == PlanTool.Load ? 3 : _ed.Tool == PlanTool.Axis ? 1 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
+        _steps.Children.Clear(); int now = _stage > 0 ? _stage : _check ? 6 : _ed.Tool == PlanTool.Load ? 3 : _ed.Tool == PlanTool.Axis ? 1 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
         void Step(int n, string text, string tip, Action? go)
         {
             bool done = n < now, on = n == now; var c = done ? Ui.Green : on ? Ui.Red : Color.FromRgb(119, 119, 119);
@@ -195,12 +195,12 @@ public sealed partial class PlanWindow
             if (n > 1) _steps.Children.Add(new Border { Width = 26, Height = 1.5, Background = Ui.B(Color.FromRgb(204, 204, 204)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) });
             _steps.Children.Add(b);
         }
-        Step(1, "Akset dhe katet", "Hapësirat e akseve, katet, kati tip dhe materialet", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); Tool(PlanTool.Axis); });
-        Step(2, "Vizato", "Elementet e strukturës në plan", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); if (_ed.Tool is PlanTool.Axis or PlanTool.Load) Tool(PlanTool.Column); StepsRow(); });
-        Step(3, "Ngarkesat", "Përdorimi i fushave, shtresat, muret ndarëse dhe shumat e katit", () => { if (_check) CheckMode(false); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); Tool(PlanTool.Load); });
-        Step(4, "Lidhjet analitike", "Aksi analitik, lidhjet e ngurta dhe nyjet si shkojnë në analizë", () => { if (_check) CheckMode(false); if (_seg != "Plani") Segment("Plani"); if (_ed.Tool == PlanTool.Load) Tool(PlanTool.Select); ShowLinks(true); StepsRow(); });
-        Step(5, "Kontrolli", "Elementet që kalojnë dhe ato që nuk kalojnë", () => { CheckMode(true); StepsRow(); });
-        Step(6, "Armimi dhe fletët", "Dritaret e armimit: kolonat, trarët, muret, soletat …", next is null ? null : () => Shell.Open(next));
+        Step(1, "Akset dhe katet", "Hapësirat e akseve, katet, kati tip dhe materialet", () => { LeaveStage(); Tool(PlanTool.Axis); });
+        Step(2, "Vizato", "Elementet e strukturës në plan", () => { LeaveStage(); if (_ed.Tool is PlanTool.Axis or PlanTool.Load) Tool(PlanTool.Column); else { ToolsRow(); RefreshRight(); Prompt(); } });
+        Step(3, "Ngarkesat", "Përdorimi i fushave, shtresat, muret ndarëse dhe shumat e katit", () => { LeaveStage(); Tool(PlanTool.Load); });
+        Step(4, "Lidhjet analitike", "Aksi analitik, lidhjet e ngurta dhe nyjet si shkojnë në analizë", () => Stage(4));
+        Step(5, "MIDAS", "Ngarkesat, sizmika dhe dërgimi i modelit te MIDAS për analizë", () => Stage(5));
+        Step(6, "Armimi dhe fletët", "Elementet që kalojnë dhe ato që nuk kalojnë; dritaret e armimit", next is null ? null : () => { LeaveStage(); if (Draws(_ed.Tool)) Tool(PlanTool.Select); CheckMode(true); ToolsRow(); });
         int under = _s.Live.Levels.Count(l => l.Elev < -300), over = _s.Live.Levels.Count - under; string name = _s.Live.Info.Name;
         _projectText.Text = $"{(string.IsNullOrWhiteSpace(name) || name.StartsWith('[') ? "" : name + " · ")}{(under > 0 ? $"{under} {(under == 1 ? "nëntokë" : "nëntoka")} + " : "")}{over} {(over == 1 ? "kat" : "kate")}";
     }
@@ -210,8 +210,8 @@ public sealed partial class PlanWindow
     void ModeBar()
     {
         // te ngarkesat mënyrat e vizatimit kanë nevojë për vendin e "Normale / Kontrolli"; kontrolli hapet me hapin 5
-        _modeFrame.Visibility = _seg == "Plani" && ViewFor() == "ngarkesat" ? Visibility.Collapsed : Visibility.Visible;
-        _draw.Children.Clear(); if (_cv.NotesMode || _seg != "Plani") { _drawFrame.Visibility = Visibility.Collapsed; return; }
+        bool stage = _stage > 0 && !_cv.NotesMode && _seg != "Fleta"; _modeFrame.Visibility = stage || _seg == "Plani" && ViewFor() == "ngarkesat" ? Visibility.Collapsed : Visibility.Visible;
+        _draw.Children.Clear(); if (stage) { StageBar(); _drawFrame.Visibility = Visibility.Visible; return; } if (_cv.NotesMode || _seg != "Plani") { _drawFrame.Visibility = Visibility.Collapsed; return; }
         void M(string text, string? id, bool on, string tip, Action go)
         {
             var b = Seg(text, on, () => Guard("VIZATIMI", () => { go(); ToolsRow(); RefreshRight(); Prompt(); _cv.InvalidateVisual(); _cv.Focus(); })); b.ToolTip = tip; b.Focusable = false; if (id is not null) AutomationProperties.SetAutomationId(b, id); _draw.Children.Add(b);
@@ -263,6 +263,7 @@ public sealed partial class PlanWindow
 
     void FillGallery()
     {
+        if (_stage > 0 && !_cv.NotesMode) { StageLeft(); return; }
         var kind = _cv.NotesMode ? "" : Rib(); var title = ""; var all = new List<Model>(); (string Icon, string Title, string Sub, bool On, Action Go, string Id)? key = null; var sizes = new List<(string Text, bool On, Action Go)>(); string sizesTitle = "SEKSIONET E MIA"; var starts = new List<(string Title, string Sub, bool On, Action Go, string Id)>();
         bool line = _ed.Tool == PlanTool.Line; bool L(LineForm f, bool? arc = null) => line && _ed.LineForm == f && (arc is null || _ed.ArcNext == arc);
         void Set(Action f) { f(); if (_ed.Tool == PlanTool.Column || _ed.Busy) _ed.Move(_ed.Cursor, 0.001); }

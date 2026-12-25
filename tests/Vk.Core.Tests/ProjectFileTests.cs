@@ -64,6 +64,9 @@ public sealed class ProjectFileTests : IDisposable
         ProjectArchive.Save(file, w, head);
         head.Name = "e dyta"; ProjectArchive.Save(file, w, head);
         Assert.Equal("e dyta", ProjectArchive.Head(file).Name); Assert.Equal("e para", ProjectArchive.Head(file + ".bak").Name);
+        // .bak-u i mbetur "vetëm për lexim" nuk e ndal ruajtjen
+        File.SetAttributes(file + ".bak", FileAttributes.ReadOnly); ProjectArchive.Save(file, w, head); ProjectArchive.Save(file, w, head);
+        Assert.Equal("e dyta", ProjectArchive.Head(file + ".bak").Name); Assert.False(File.GetAttributes(file + ".bak").HasFlag(FileAttributes.ReadOnly));
         // disku nuk e pranon skedarin e ri (këtu: vendi i skedarit mënjanë është një dosje): i vjetri mbetet
         Directory.CreateDirectory(file + ".tmp"); File.WriteAllText(Path.Combine(file + ".tmp", "x"), "");
         head.Name = "e treta";

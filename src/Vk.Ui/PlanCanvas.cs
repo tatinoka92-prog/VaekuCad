@@ -61,6 +61,7 @@ sealed partial class PlanCanvas : FrameworkElement
         Focusable = true; ClipToBounds = true;
         FocusVisualStyle = null;
         _render.Tick += (_, _) => { _render.Stop(); RenderNow(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (!_fitted) Fit(); else RenderNow(); })); };     // kati u ndërrua ndërsa shihej 3D ose fleta
         SizeChanged += (_, _) => { if (!_fitted || _whole) Fit(); else RequestRender(); };     // plani i tërë mbetet i tërë edhe kur ndryshon dritarja
         System.Windows.Automation.AutomationProperties.SetAutomationId(this, "plani");
         Loaded += (_, _) => { SheetPainter.ThinChanged -= RenderNow; SheetPainter.ThinChanged += RenderNow; RequestRender(); };
@@ -352,13 +353,26 @@ sealed partial class PlanCanvas : FrameworkElement
     /// <summary>Modeli analitik mbi planin e zbehur: aksi (blu), lidhja e ngurtë (jeshile), nyja (e kuqe).</summary>
     void DrawLinks(DrawingContext dc, PlanEditor ed)
     {
-        dc.DrawRectangle(Br(Colors.White, 0.5), null, new Rect(0, 0, ActualWidth, ActualHeight)); var f = ed.Links();
+        dc.DrawRectangle(Br(Colors.White, Veil), null, new Rect(0, 0, ActualWidth, ActualHeight)); var f = ed.Links();
+        if (Net is { } net)
+        {
+            double k = _zoom / Sc; dc.PushTransform(new MatrixTransform(k, 0, 0, -k, _pan.X, _pan.Y)); dc.DrawGeometry(null, new Pen(Br(Color.FromRgb(95, 105, 118), 0.55), 0.8 / k), net.Mesh); dc.Pop();
+        }
         foreach (var e in ed.Lv.Els.Where(e => !e.Below && e.Cat is Cat.Column or Cat.Wall)) dc.DrawGeometry(Br(Color.FromRgb(90, 90, 90), 0.10), Pn(Color.FromRgb(130, 130, 130), 1), Shape(e.Poly));
         foreach (var b in f.Bars) dc.DrawGeometry(null, Pn(Blue, b.Cat == Cat.Wall ? 3 : 2), Shape(b.Pts, null, true));
         foreach (var l in f.Links) if (l.Kind == Vk.Core.Analysis.LinkKind.Rigid) DrawLink(dc, l, false);
         foreach (var e in ed.Lv.Els.Where(e => !e.Below && e.Cat == Cat.Column)) dc.DrawEllipse(Br(Ui.Red), Pn(Colors.White, 1), ToPx(Geo.Centroid(e.Poly)), 4, 4);
         foreach (var l in f.Links) if (l.Kind != Vk.Core.Analysis.LinkKind.Rigid) DrawLink(dc, l, false);
+        if (Net is not { Numbers.Count: > 0 } no) return; var all = no.Numbers.Select(x => (P: ToPx(x.At), x.Text, x.Color)).Where(x => x.P.X > 0 && x.P.Y > 0 && x.P.X < ActualWidth && x.P.Y < ActualHeight).ToList(); var used = new List<Rect>();
+        foreach (var (p, text, c) in all.Take(900)) { var ft = Ft(text, 11, Br(c), true); var r = new Rect(p.X - ft.Width / 2 - 2, p.Y - ft.Height / 2, ft.Width + 4, ft.Height); if (used.Any(u => u.IntersectsWith(r))) continue; used.Add(r); dc.DrawRectangle(Br(Colors.White, 0.85), null, r); dc.DrawText(ft, new Point(r.X + 2, r.Y)); }
     }
+
+    /// <summary>Rrjeta e modelit analitik te kati i hapur (koordinata të modelit) dhe numrat e elementeve si te MIDAS.</summary>
+    public sealed record ModelNet(Geometry Mesh, IReadOnlyList<(P2 At, string Text, Color Color)> Numbers);
+    ModelNet? _net;
+    /// <summary>Sa zbehet plani fizik nën modelin analitik (0–1).</summary>
+    public double Veil { get; set; } = 0.5;
+    public ModelNet? Net { get => _net; set { _net = value; InvalidateVisual(); } }
 
     void DrawLink(DrawingContext dc, Vk.Core.Analysis.ALink l, bool live)
     {

@@ -25,6 +25,7 @@ public static class SafeFile
     {
         var bak = path + ".bak";
         if (!File.Exists(path) || keepBak && File.Exists(bak)) { Try(() => File.Move(ready, path, true)); return; }
+        if (File.Exists(bak) && (File.GetAttributes(bak) & FileAttributes.ReadOnly) != 0) File.SetAttributes(bak, File.GetAttributes(bak) & ~FileAttributes.ReadOnly);     // vjen nga një skedar i kopjuar "vetëm për lexim": do të ndalte çdo ruajtje
         Try(() => File.Move(path, bak, true));
         try { Try(() => File.Move(ready, path)); }
         catch { if (!File.Exists(path)) File.Move(bak, path); throw; }

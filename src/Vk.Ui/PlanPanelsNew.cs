@@ -212,6 +212,8 @@ public sealed partial class PlanWindow
 
     void Foot()
     {
+        bool stage = _stage > 0 && !_cv.NotesMode && _seg != "Fleta"; if (!stage) _sum.Foreground = Ui.B(Ui.Ink);
+        if (stage && GoText().Length == 0) { _act.Children.Clear(); _go = null; StageFoot(); return; }
         string go = _cv.NotesMode || _seg != "Plani" ? "" : GoText(); _act.Children.Clear(); _go = null; _out.Visibility = _design.Visibility = Visibility.Visible; bool on = go.Length > 0, step = on && _ed.Tool is PlanTool.Axis or PlanTool.Load && !_ed.Busy; if (!on) _sum.Text = "";
         _act.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (_fileButtons is not null) _fileButtons.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _source.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sum.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return;

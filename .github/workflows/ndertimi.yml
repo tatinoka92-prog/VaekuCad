@@ -61,8 +61,12 @@ jobs:
         run: |
           [ -f out/prova/prova.txt ] || exit 0
           gh release delete prova --yes --cleanup-tag || true
-          gh release create prova out/prova/*.png out/prova/*.txt --prerelease --target "$GITHUB_SHA" \
-            --title "Prova automatike e Vaeku Studio" --notes-file out/prova/prova.txt
+          # gabimi 5xx i GitHub-it gjatë ngarkimit nuk është gabim i programit: provohet deri në tri herë
+          for i in 1 2 3; do
+            gh release create prova out/prova/*.png out/prova/*.txt --prerelease --target "$GITHUB_SHA" \
+              --title "Prova automatike e Vaeku Studio" --notes-file out/prova/prova.txt && break
+            [ $i = 3 ] && exit 1; sleep 20; gh release delete prova --yes --cleanup-tag || true
+          done
           # GitHub-i ndonjëherë e lë draft kur etiketa e vjetër sapo është fshirë: atëherë askush nuk e shkarkon dot
           gh release edit prova --draft=false
 
@@ -108,7 +112,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
+          for i in 1 2 3; do
           gh release create latest out/VaekuCad.bundle.zip out/VaekuStudio.zip --prerelease --target "$GITHUB_SHA" \
             --title "Vaeku Studio – versioni i fundit" \
-            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Vaeku Studio (programi më vete): VaekuStudio.zip, ose studio.ps1 te README. Pluginu i AutoCAD-it: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025."
+            --notes "Ndërtuar nga commit ${GITHUB_SHA::7}. Vaeku Studio (programi më vete): VaekuStudio.zip, ose studio.ps1 te README. Pluginu i AutoCAD-it: hape VaekuCad.bundle.zip te %APPDATA%\\Autodesk\\ApplicationPlugins dhe rinis AutoCAD 2025." && break
+          [ $i = 3 ] && exit 1; sleep 20; gh release delete latest --yes --cleanup-tag || true
+          done
           gh release edit latest --draft=false

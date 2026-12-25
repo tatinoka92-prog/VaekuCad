@@ -21,6 +21,8 @@ public sealed class LoadField
     public string Where { get; init; } = "";
     public bool Tip { get; init; }
     public LoadUse Use { get; init; } = Loads.Uses[0];
+    /// <summary>Drejtimi i travetave te soleta në një drejtim: atje shkon ngarkesa e saj.</summary>
+    public P2 Rib { get; init; }
     /// <summary>Ngarkesa e vendosur me dorë; null = nga rregullat.</summary>
     public LoadItem? Item { get; init; }
     /// <summary>Pesha vetjake e soletës, shtresat (pa muret e vizatuara) dhe e përkohshmja, kN/m².</summary>
@@ -108,7 +110,7 @@ public sealed class LoadPlan
                 res.Fields.Add(new LoadField
                 {
                     Slab = s, Area = pa, At = pn.Pole, R = pn.R, Rings = rings, Clear = pa.Cells.Count * pa.G * pa.G / 1e6, Gross = near[i], Where = GridRef.Label(p, pn.Pole).Replace("/", " / "),
-                    Tip = tip, Use = use, Item = item, G1 = Takedown.SlabOwn(s.Kind, s.H > 0 ? s.H : r.DefaultSlab, s.Joist, r), G2 = g2, Q = q, Design = d,
+                    Tip = tip, Use = use, Item = item, Rib = s.Kind == SlabKind.JoistOne ? PlanSheet.JoistDirs(pn)[0] : default, G1 = Takedown.SlabOwn(s.Kind, s.H > 0 ? s.H : r.DefaultSlab, s.Joist, r), G2 = g2, Q = q, Design = d,
                 });
             }
         }

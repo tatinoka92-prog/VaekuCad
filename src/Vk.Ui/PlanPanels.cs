@@ -107,12 +107,14 @@ public sealed partial class PlanWindow
         var sel = _ed.Selected.ToList();
         if (sel.Count == 0 && _ed.SelLines.Count > 0) { LinesPanel(); Foot(); return; }
         if (_ed.OneDig is { } dig) { DigPanel(dig); Foot(); return; }
+        if (sel.Count == 0 && _stage > 0 && _ed.SelHole is null) { if (_stage == 4) LinksStage(); else MidasStage(); Foot(); return; }
         if (sel.Count == 0) { Nothing(); Foot(); return; }
         var e = sel[0]; var stair = _ed.Stair; bool one = sel.Count == 1 || stair is not null;
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         string name = one ? _s.Name(e.E) : $"{sel.Count} elemente";
         head.Children.Add(Ui.T(name, 16, true));
         head.Children.Add(Ui.T(stair is not null ? $"{(stair.Spec is { } sc ? $"shkallë {sc.Shape} · {string.Join(" + ", sc.Legs.Select(l => l.N))} ngritje" : "shkallë")} · {_level.Name}" : one ? $"{Describe(e.E)} · {_level.Name}" : string.Join(", ", sel.GroupBy(x => x.Cat).Select(g => $"{g.Count()} {CatName(g.Key, g.Count())}")), 12, false, Ui.Sub, new Thickness(10, 3, 0, 0)));
+        if (_stage > 0) { var back = Ui.T("‹ Gjithë modeli", 12, false, Blue, new Thickness(12, 2, 0, 0)); back.Cursor = System.Windows.Input.Cursors.Hand; back.MouseLeftButtonDown += (_, e) => { e.Handled = true; Guard("PANELI", () => { _ed.Select(Array.Empty<string>()); RefreshRight(); if (_seg == "3D") Draw3D(); }); }; head.Children.Add(back); }
         _rightHead.Children.Add(head);
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 8, 0, -8) };
         foreach (var t in new[] { "Gjeometria", "Armimi", "Kontrolli", "Ndikimi" })
@@ -567,7 +569,7 @@ public sealed partial class PlanWindow
             c.Children.Add(Ui.Row(Cap(CatName(g.Key, g.Count())), Ui.T(g.Count().ToString(), 12, true), g.Key == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
         }
         if (!_ed.Lv.Els.Any(e => !e.Below)) c.Children.Add(Hint("Kati është ende bosh: zgjidh Kolonë, Tra, Mur ose Soletë te shiriti dhe vizato mbi akset."));
-        LinksFloor(); DigsFloor(); KeysCard();
+        if (_check) RebarCard(); LinksFloor(); DigsFloor(); KeysCard();
     }
 
     // ================================================================= shënimet

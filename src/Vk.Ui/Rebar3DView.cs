@@ -45,6 +45,7 @@ public sealed class Rebar3DView : Border
         _vp.Children.Add(_content);
         var g = new Grid();
         g.Children.Add(_vp);
+        g.Children.Add(_marks);
         g.Children.Add(_empty);
         Child = g;
         MouseDown += (_, e) =>
@@ -98,6 +99,47 @@ public sealed class Rebar3DView : Border
         return id;
     }
 
+    // ---------------- shënimet mbi model
+    /// <summary>Një shënim mbi model: rrethi te pika dhe teksti pranë saj; klikimi thërret <paramref name="Go"/>.</summary>
+    public sealed record Mark(Point3D At, string Text, Color Color, Action? Go);
+    readonly Canvas _marks = new() { ClipToBounds = true }; readonly List<(Mark M, Border Box, System.Windows.Shapes.Ellipse Ring, System.Windows.Shapes.Line Lead)> _notes = new();
+
+    public void SetMarks(IEnumerable<Mark> marks)
+    {
+        _marks.Children.Clear(); _notes.Clear();
+        foreach (var m in marks)
+        {
+            var c = Ui.B(m.Color); var ring = new System.Windows.Shapes.Ellipse { Width = 22, Height = 22, Stroke = c, StrokeThickness = 2.4, IsHitTestVisible = false }; var lead = new System.Windows.Shapes.Line { Stroke = c, StrokeThickness = 1.4, IsHitTestVisible = false };
+            var box = new Border { Background = Brushes.White, BorderBrush = c, BorderThickness = new Thickness(1.4), CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 3, 7, 4), Child = new TextBlock { Text = m.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = c }, Cursor = m.Go is null ? null : Cursors.Hand };
+            if (m.Go is { } go) { box.MouseLeftButtonDown += (_, e) => { e.Handled = true; go(); }; System.Windows.Automation.AutomationProperties.SetName(box, m.Text); }
+            _marks.Children.Add(lead); _marks.Children.Add(ring); _marks.Children.Add(box); box.Measure(new Size(400, 60)); _notes.Add((m, box, ring, lead));
+        }
+        PlaceMarks();
+    }
+
+    /// <summary>Pika e modelit në ekran; null = pas kamerës.</summary>
+    Point? ToScreen(Point3D p)
+    {
+        var (right, up, dir) = Basis(); var v = p - (_target + dir * _dist); double z = -Vector3D.DotProduct(v, dir); if (z < 0.05 || ActualWidth < 1) return null; double k = ActualWidth / 2 / (z * Math.Tan(_cam.FieldOfView * Math.PI / 360));
+        return new Point(ActualWidth / 2 + Vector3D.DotProduct(v, right) * k, ActualHeight / 2 - Vector3D.DotProduct(v, up) * k);
+    }
+
+    /// <summary>Etiketat ndjekin kamerën; kur do të mbuloheshin, e dyta zbret nën të parën.</summary>
+    void PlaceMarks()
+    {
+        var taken = new List<Rect>();
+        foreach (var (m, box, ring, lead) in _notes)
+        {
+            bool on = ToScreen(m.At) is { } q && q.X > 0 && q.Y > 0 && q.X < ActualWidth && q.Y < ActualHeight; foreach (var e in new UIElement[] { box, ring, lead }) e.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) continue;
+            var p = ToScreen(m.At)!.Value; var s = box.DesiredSize; double x = p.X + 34 + s.Width > ActualWidth ? p.X - 34 - s.Width : p.X + 34, y = Math.Clamp(p.Y - 46, 4, Math.Max(4, ActualHeight - s.Height - 4)); var r = new Rect(x, y, s.Width, s.Height);
+            for (int i = 0; i < 12 && taken.FirstOrDefault(t => t.IntersectsWith(r)) is { Width: > 0 } t; i++) r.Y = t.Bottom + 4; taken.Add(r);
+            Canvas.SetLeft(box, r.X); Canvas.SetTop(box, r.Y); Canvas.SetLeft(ring, p.X - 11); Canvas.SetTop(ring, p.Y - 11); lead.X1 = p.X + (r.X > p.X ? 9 : -9); lead.Y1 = p.Y + (r.Y > p.Y ? 6 : -6); lead.X2 = r.X > p.X ? r.X : r.Right; lead.Y2 = r.Y + r.Height / 2;
+        }
+    }
+
+    /// <summary>Sjell një pikë në mes të pamjes, nga larg <paramref name="dist"/> metra.</summary>
+    public void LookAt(Point3D p, double dist) { _auto = false; _target = p; _dist = dist; Update(); }
+
     Box3D _bounds = Box3D.Empty, _focus = Box3D.Empty;
 
     /// <summary>Vendos modelin (i ndërtuar në sfond me <see cref="Build"/>); null = bosh.</summary>
@@ -148,7 +190,7 @@ public sealed class Rebar3DView : Border
         var (_, up, dir) = Basis();
         _cam.Position = _target + dir * _dist;
         _cam.LookDirection = -dir * _dist;
-        _cam.UpDirection = up;
+        _cam.UpDirection = up; if (_notes.Count > 0) PlaceMarks();
     }
 
     readonly struct Box3D
