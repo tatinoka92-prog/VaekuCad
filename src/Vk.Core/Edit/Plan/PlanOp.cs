@@ -9,7 +9,7 @@ public static class PlanKinds
 {
     public const string Move = "lëviz", Copy = "kopjo", Stretch = "shtrij", Rotate = "rrotullo", Delete = "fshi", Section = "seksioni",
         Slab = "soleta", AddColumn = "+kolonë", AddBeam = "+tra", AddWall = "+mur", AddSlab = "+soletë", Hole = "+çarje", HoleMove = "çarja", HoleDelete = "-çarje",
-        Vertex = "kulmi", Edge = "brinja", Joists = "travetat", Levels = "katet",
+        Vertex = "kulmi", Edge = "brinja", Joists = "travetat", Levels = "katet", CopyTo = "kopjo në kate", Height = "lartësia",
         Towers = "kullat", TowerCopy = "+kullë", TowerEdit = "kulla", TowerDelete = "-kullë";
 }
 
@@ -46,7 +46,7 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Type { get; set; }
     /// <summary>Travetat e soletës (lloji "soleta"); null = sipas rregullave.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JoistSpec? Joist { get; set; }
-    /// <summary>Konturi i soletës ose i hapjes së re, në plan.</summary>
+    /// <summary>Konturi i soletës ose i hapjes së re, në plan; +tra dhe +mur: dy pika për të gjitha katet, ose dy pika për çdo element të ri.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<P2>? Poly { get; set; }
     /// <summary>Elementet e reja: një çift kuotash (poshtë, lart) për çdo id te <see cref="New"/>; trari dhe soleta: kuota e sipërme.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<double[]>? Z { get; set; }
@@ -54,6 +54,13 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<LevelEdit>? Levels { get; set; }
     /// <summary>Ndryshimet e kullave (zonat, kopja, emri, fshirja).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TowerSpec? Tower { get; set; }
+    /// <summary>"kopjo në kate": çelësat e kateve (<see cref="Vk.Core.Level.Id"/>); <see cref="New"/> ka një id për çdo element dhe kat (elementi i parë në të gjitha katet, pastaj i dyti).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? To { get; set; }
+    /// <summary>"kopjo në kate": elementi që është tashmë në atë vend zëvendësohet; përndryshe mbetet ai.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Over { get; set; }
+    /// <summary>"lartësia": sa ngrihet fundi (Up0) dhe maja (Up1) e kolonës ose murit, mm; minus = ulet.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Up0 { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Up1 { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>

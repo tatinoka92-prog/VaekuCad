@@ -6,11 +6,11 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 |---|---|---|
 | 1 | Katet: sa janë, lartësitë, emrat; kat i ri sipër, poshtë, ndërmjet; fshirja | gati: butoni **Katet…** te Plani i strukturave |
 | 2 | Kullat: disa objekte mbi nëntokë të përbashkët; emër për secilën; kulla tip ose 2–3 variante; plani paraqet kullën | gati |
-| 3 | Trau me një vijë nga kolona e parë te e fundit: kolonat dhe muret e ndajnë vetë në pjesë | – |
-| 4 | Vija e vendosjes: mesi, faqja e jashtme ose e brendshme (mure dhe elemente të tjera) | – |
-| 5 | Trau dhe kolona me 5 pika vendosjeje (qendra dhe 4 qoshet) | – |
-| 6 | Kopjimi në kate merr lartësinë e katit ku shkon | – |
-| 7 | Lartësia e murit ose e kolonës: shtohet ose zbritet, lart dhe poshtë | – |
+| 3 | Trau me një vijë nga kolona e parë te e fundit: kolonat dhe muret e ndajnë vetë në pjesë | gati: **+ Tra** |
+| 4 | Vija e vendosjes: mesi, faqja e jashtme ose e brendshme (mure dhe elemente të tjera) | gati te muret dhe trarët |
+| 5 | Trau dhe kolona me 5 pika vendosjeje (qendra dhe 4 qoshet) | gati |
+| 6 | Kopjimi në kate merr lartësinë e katit ku shkon | gati: **Kopjo në kate…** |
+| 7 | Lartësia e murit ose e kolonës: shtohet ose zbritet, lart dhe poshtë | gati: karta **Lartësia** |
 | 8 | Muri që takon kolonë nuk krijon koloncinë; qoshja, L, T, + dhe çdo thyerje këndi po | – |
 | 9 | Kafazi formohet nga muret; hapjet e mureve edhe në plan (lëvizen; dritare me përmasat dhe lartësinë nga dyshemeja) | – |
 | 10 | Soleta: konsol, polilinjë me hark në kënd, pikë e re në mes, vija bëhet hark me rreze | – |
@@ -67,3 +67,36 @@ zbatohet menjëherë dhe kthehet me një Ctrl+Z.
 Si punon (`Edit/Plan/PlanTowers.cs`, `Vk.Ui/TowersWindow.cs`): çdo kat i kullës mban emrin e saj (`Level.Tower`), dhe kulla mban konturin e vet
 (`VkProject.Towers`). Elementi i takon kullës ku bie, prandaj dy kate në të njëjtën kuotë nuk përzihen. Kulla tip nuk ka ndryshime të vetat: zbatohet
 gjithmonë e fundit, mbi modelin e ndryshuar të origjinalit. Kur kulla zhvendoset, hapjet e shkallëve te soletat e përbashkëta nuk lëvizin vetë (programi e thotë).
+
+## 3. Trau dhe muri me një vijë
+
+**+ Tra** dhe **+ Mur** te Plani i strukturave: dy klikime, nga kolona e parë te e fundit.
+
+- **Trau ndahet vetë** te çdo kolonë dhe mur që e mban; para klikimit të dytë shihen pjesët me gjatësitë e tyre ("4 pjesë: 500 | 250 | 250 | 500 cm"). Pjesa
+  që kalon jashtë kolonës së fundit mbetet konsol. Ku ka tashmë tra, pjesa nuk vihet dy herë. Kur një mur shkon gjatë vijës, trau ndalet te muri.
+- **Vija e vendosjes**: mesi, faqja e jashtme ose e brendshme. Brenda është ana nga qendra e objektit. **Tab** e ndërron gjatë vizatimit; "Largësia" e zhvendos edhe më.
+- **5 pikat**: te kolona qendra dhe 4 qoshet (cila bie te kursori); te trau faqja majtas/djathtas dhe lart/poshtë (poshtë = trau i përmbysur, mbi soletë).
+- **Lidhja në cep**: skaji brenda një kolone shkon te qendra e saj, dhe dy mure ose trarë që takohen zgjaten deri te kryqëzimi i akseve, edhe kur
+  vizatohen nga faqja.
+- Muri vazhdon nga skaji i fundit derisa të shtypet Esc; te trau ndizet te paneli ose me Ctrl.
+- Claude: `edit_plan` me `add_beam` / `add_wall` {`points` ose x, y, x2, y2, `line` "mid|outer|inner", `offset`, `upstand`, `split`} dhe `add_column` {`point`}.
+
+Kodi: `Edit/Plan/LineDraw.cs` (ndarja, zhvendosja, lidhja), `Edit/Plan/PlanEditor.cs` (`LineOps`).
+
+## 4. Kopjimi në kate dhe lartësia
+
+**Kopjo në kate…** (paneli i elementit ose klik i djathtë). Dritarja ka të gjitha katet me lartësinë që merr kolona ose muri te secili.
+
+- Kolona dhe muri shkojnë nga ai kat deri te i pari sipër tij, me lartësinë e **atij** kati; zbritjet nga kati (p.sh. maja −15 cm) mbeten të njëjta. Dera mbetet në vendin e vet.
+- Trau dhe soleta vihen në kuotën e katit. Shkalla shpërndahet në lartësinë e re; ngjitja e re e shkallareve tregohet te pasojat.
+- Ku ka tashmë element në atë vend, kopja nuk vihet dhe thuhet cili është; me "zëvendëso" ai i vjetri hiqet.
+- Mbi katin e fundit kolonat dhe muret nuk kopjohen. Te kullat dalin vetëm katet e asaj kulle dhe të përbashkëtat.
+
+**Lartësia** (karta te kolona dhe muri): **Maja** dhe **Fundi** në cm nga kati i vet (+ ngrihet, − ulet), ose **Lartësia** si vlerë.
+
+- "Vlen për" zgjedh gjithë kolonën ose vetëm këtë kat. Kolona ose muri që vazhdon sipër a poshtë ndjek, që të mos mbetet boshllëk.
+- Trau që mbetet pa mbështetje dhe hapja që nuk nxë më tregohen me të kuqe. Lartësi nën 20 cm refuzohet.
+- Kolona dhe muri i ri: të njëjtat dy fusha para se të vizatohen.
+- Claude: `copy_to_levels {ids, to: [katet] | "all" | "above" | "below", replace}` dhe `height {ids, base, top | h}`.
+
+Kodi: `Edit/Plan/PlanFloors.cs`, `Vk.Ui/CopyFloorsWindow.cs`.

@@ -168,6 +168,8 @@ public sealed partial class PlanWindow
             c.Children.Add(Ui.Row("dx / dy", Line(_dx, Unit("cm"), _dy, Unit("cm"), go), null, 62));
         }
         if (cats.Count == 1) Section(sel, e);
+        if (cats.All(k => k is Cat.Column or Cat.Wall)) HeightCard(sel);
+        if (_ed.SelHole is null) FloorsCard(sel);
         if (one && _ed.SelHole is null) { FxCard(e); }
         ScopeCard(e);
         SnapCard();
@@ -188,13 +190,31 @@ public sealed partial class PlanWindow
         return _ed.Key("Enter");
     }
 
-    UIElement GripPicker(int on, Action<int> pick)
+    /// <summary>Katet ku shkon trau i ri: grupi TIP ose vetëm ky.</summary>
+    void Storeys0()
+    {
+        if (_ed.Floor is not { Typical: true } f) return;
+        var s = Card("Vlen për");
+        s.Children.Add(Radio($"{f.Levels[0].Name} ÷ {f.Levels[^1].Name}", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio("vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
+    }
+
+    CheckBox Check(string text, string id, bool on, Action<bool> set)
+    {
+        var c = new CheckBox { Content = text, IsChecked = on, Margin = new Thickness(0, 3, 0, 3), FontSize = 12, Focusable = false };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(c, id); c.Click += (_, _) => set(c.IsChecked == true); return c;
+    }
+
+    /// <summary>Pesë pikat e vendosjes (Urimi): qendra dhe 4 cepat, me numrat e 9 pikave.</summary>
+    UIElement Five(int on, Action<int> pick) { var g = GripPicker(on, pick, true); if (g is FrameworkElement f) f.Margin = new Thickness(0, 0, 12, 0); return g; }
+
+    UIElement GripPicker(int on, Action<int> pick, bool five = false)
     {
         var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 3, Columns = 3, Width = 66, Height = 66 };
         for (int j = 2; j >= 0; j--)
             for (int i = 0; i < 3; i++)
             {
                 int k = j * 3 + i;
+                if (five && k % 2 == 1) { g.Children.Add(new Border()); continue; }
                 var b = new Button { Width = 15, Height = 15, Background = k == on ? Ui.B(Ui.Red) : Brushes.White, BorderBrush = Ui.B(k == on ? Ui.Red : Blue), BorderThickness = new Thickness(1.5), Padding = new Thickness(0), Cursor = Cursors.Hand, ToolTip = Cap(PlanEl.GripNames[k]), Focusable = false };
                 System.Windows.Automation.AutomationProperties.SetAutomationId(b, "kapja" + k);
                 b.Click += (_, _) => Guard("KAPJA", () => pick(k));
@@ -227,6 +247,41 @@ public sealed partial class PlanWindow
             case Cat.Foundation: Card("Trashësia").Children.Add(Ui.Row("h", Line(Num0("sekB", el.B, v => Size(v, 0), 200, 4000), Unit("cm")), null, 62)); break;
             case Cat.Slab: SlabCard(PlanSheet.KindOf(el), el.B, el.Joist, (k, h, j) => { if (!_ed.SetSlab(k, h, j)) Say(_ed.Message); }, el); JoistCard(e); break;
         }
+    }
+
+    /// <summary>Lartësia e kolonës ose murit: fundi dhe maja nga kati i vet (cm, plus = mbi kat), ose lartësia si vlerë.</summary>
+    void HeightCard(List<PlanEl> sel)
+    {
+        var all = sel.Select(_ed.Heights).ToList(); var h = all[0];
+        bool same = all.All(x => Math.Abs(x.Off0 - h.Off0) < 0.5 && Math.Abs(x.Off1 - h.Off1) < 0.5 && Math.Abs(x.Z1 - x.Z0 - h.Z1 + h.Z0) < 0.5);
+        var c = Card("Lartësia", same ? $"{Num.F((h.Z1 - h.Z0) / 1000, "0.00")} m" : "të ndryshme");
+        void Go(double? lo, double? hi, double? t = null) { if (!_ed.SetHeight(lo, hi, t)) Say(_ed.Message); }
+        string At(Level? l, double z) => l is null ? $"cm nga {Num.Level(z)}" : $"cm nga {l.Name}";
+        c.Children.Add(Ui.Row("Maja", Line(Num0("majaZbr", h.Off1, v => Go(null, v), -5000, 5000), Unit(At(h.High, h.Z1))), null, 62));
+        c.Children.Add(Ui.Row("Fundi", Line(Num0("fundiZbr", h.Off0, v => Go(v, null), -5000, 5000), Unit(At(h.Low, h.Z0))), null, 62));
+        c.Children.Add(Ui.Row("Lartësia", Line(Num0("lartesia", h.Z1 - h.Z0, v => Go(null, null, v), 200, 200000), Unit("cm")), null, 62));
+        c.Children.Add(Wrap("+ ngrihet, − ulet. Kolona ose muri që vazhdon sipër a poshtë ndjek.", Ui.Sub, 11));
+    }
+
+    /// <summary>"Kopjo në kate…": kopja merr lartësinë e katit ku shkon.</summary>
+    void FloorsCard(List<PlanEl> sel)
+    {
+        var b = Ui.Flat("Kopjo në kate…"); b.Padding = new Thickness(10, 4, 10, 4); b.HorizontalAlignment = HorizontalAlignment.Left; b.ToolTip = "Kopja në katet që zgjedh; kolona dhe muri marrin lartësinë e secilit kat";
+        System.Windows.Automation.AutomationProperties.SetAutomationId(b, "kopjoNeKate"); b.Click += (_, _) => Guard("KOPJO NË KATE", () => CopyFloors(sel));
+        Card("Kate").Children.Add(b);
+    }
+    void CopyFloors(List<PlanEl> sel)
+    {
+        string what = sel.Count == 1 ? $"{_s.Name(sel[0].E)} · {Describe(sel[0].E)} · nga {_level.Name}" : $"{string.Join(", ", sel.GroupBy(x => x.Cat).Select(g => $"{g.Count()} {CatName(g.Key, g.Count())}"))} · nga {_level.Name}";
+        if (CopyFloorsWindow.Ask(this, _ed, what)) { ToolsRow(); RefreshRight(); } _cv.Focus();
+    }
+
+    /// <summary>Zbritja nga kati te kolona dhe muri i ri.</summary>
+    void NewHeight(Action<Action> set)
+    {
+        var c = Card("Lartësia", "nga kati në kat");
+        c.Children.Add(Ui.Row("Maja", Line(Num0("reMaja", _ed.NewOff1, v => set(() => _ed.NewOff1 = v), -5000, 5000), Unit("cm nga kati sipër")), null, 62));
+        c.Children.Add(Ui.Row("Fundi", Line(Num0("reFundi", _ed.NewOff0, v => set(() => _ed.NewOff0 = v), -5000, 5000), Unit("cm nga ky kat")), null, 62));
     }
 
     /// <summary>Këndi i travetave: automatik, sipas aksit, traut ose skajit, me dy pika ose me gradë; nisja e blloqeve dhe katet e tjera.</summary>
@@ -312,8 +367,10 @@ public sealed partial class PlanWindow
     void ScopeCard(PlanEl e)
     {
         var c = Card("Vlen për");
-        c.Children.Add(Radio(_ed.Scope(e, true), _ed.All, () => { _ed.All = true; }, "vlen"));
-        c.Children.Add(Radio(_ed.Scope(e, false), !_ed.All, () => { _ed.All = false; }, "vlen"));
+        // te kolona dhe muri lartësia e treguar është e gjithë kolonës ose vetëm e këtij kati
+        void All(bool v) { _ed.All = v; if (!_ed.Busy && e.Cat is Cat.Column or Cat.Wall) RefreshRight(); }
+        c.Children.Add(Radio(_ed.Scope(e, true), _ed.All, () => All(true), "vlen"));
+        c.Children.Add(Radio(_ed.Scope(e, false), !_ed.All, () => All(false), "vlen"));
         if (e.Cat == Cat.Column)
         {
             c.Children.Add(Ui.T("Trarët pingul me lëvizjen", 11, false, Ui.Sub, new Thickness(0, 6, 0, 0)));
@@ -524,15 +581,42 @@ public sealed partial class PlanWindow
                 a.LostKeyboardFocus += (_, _) => { if (Read(a.Text, out var v) && Math.Abs(v) <= 360) _ed.ColAngle = v; else a.Text = Num.F(_ed.ColAngle, "0.#"); };
                 if (!_ed.ColRound) c.Children.Add(Ui.Row("Këndi", Line(a, Unit("°")), null, 62));
                 var g = Card("Pika bazë", "ku bie kursori");
-                g.Children.Add(GripPicker(_ed.Grip, i => Set(() => _ed.Grip = i)));
+                g.Children.Add(Line(Five(_ed.Grip, i => Set(() => _ed.Grip = i)), Wrap(PlanEl.GripNames[Math.Clamp(_ed.Grip, 0, 8)] + "\nTab: pika tjetër", Ui.Sub)));
+                NewHeight(Set);
                 var s = Card("Vlen për");
                 s.Children.Add(Radio("të gjitha katet, si kolona më e afërt", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio("vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
                 break;
             }
             case PlanTool.Beam:
-                Card("Seksioni").Children.Add(Ui.Row("b × h", Line(Num0("reB", _ed.BeamB, v => _ed.BeamB = v, 150, 2000), Unit("×"), Num0("reH", _ed.BeamH, v => _ed.BeamH = v, 150, 3000), Unit("cm")), null, 62)); break;
+            {
+                Card("Seksioni").Children.Add(Ui.Row("b × h", Line(Num0("reB", _ed.BeamB, v => Set(() => _ed.BeamB = v), 150, 2000), Unit("×"), Num0("reH", _ed.BeamH, v => Set(() => _ed.BeamH = v), 150, 3000), Unit("cm")), null, 62));
+                // 5 pikat e seksionit: majtas = faqja e jashtme, djathtas = e brendshme; poshtë = trau i përmbysur
+                var c = Card("Pika e vendosjes", "vija që klikon");
+                int on = _ed.Loc == LineLoc.Mid ? 4 : (_ed.Loc == LineLoc.Outer ? 0 : 2) + (_ed.Upstand ? 0 : 6);
+                c.Children.Add(Line(Five(on, i => Set(() => { _ed.Loc = i == 4 ? LineLoc.Mid : i % 3 == 0 ? LineLoc.Outer : LineLoc.Inner; _ed.Upstand = i < 3; })),
+                                    Wrap($"{_ed.LocName}\n{(_ed.Upstand ? "fundi me fundin e soletës" : "maja me soletën")}\nTab: pika tjetër", Ui.Sub)));
+                c.Children.Add(Ui.T("majtas: jashtë · djathtas: brenda objektit", 11, false, Ui.Sub, new Thickness(0, 4, 0, 0)));
+                c.Children.Add(Ui.Row("Largësia", Line(Num0("vijaLarg", _ed.LocOff, v => Set(() => _ed.LocOff = v), -5000, 5000), Unit("cm")), null, 62));
+                var d = Card("Me një vijë");
+                d.Children.Add(Check("ndahet te çdo kolonë dhe mur", "vijaNdaj", _ed.Split, v => Set(() => _ed.Split = v)));
+                d.Children.Add(Check("vazhdon nga skaji i fundit", "vijaVazhdo", _ed.ChainBeams, v => _ed.ChainBeams = v));
+                Storeys0(); break;
+            }
             case PlanTool.Wall:
-                Card("Trashësia").Children.Add(Ui.Row("t", Line(Num0("reB", _ed.WallT, v => _ed.WallT = v, 100, 2000), Unit("cm")), null, 62)); break;
+            {
+                Card("Trashësia").Children.Add(Ui.Row("t", Line(Num0("reB", _ed.WallT, v => Set(() => _ed.WallT = v), 100, 2000), Unit("cm")), null, 62));
+                var c = Card("Vija e vendosjes", "Tab e ndërron");
+                foreach (var (l, n, id) in new[] { (LineLoc.Mid, "mesi i murit", "vijaMesi"), (LineLoc.Outer, "faqja e jashtme (muri rritet brenda)", "vijaJashte"), (LineLoc.Inner, "faqja e brendshme (muri rritet jashtë)", "vijaBrenda") })
+                {
+                    var r = Radio(n, _ed.Loc == l, () => Set(() => _ed.Loc = l), "vija"); System.Windows.Automation.AutomationProperties.SetAutomationId(r, id); c.Children.Add(r);
+                }
+                c.Children.Add(Ui.Row("Largësia", Line(Num0("vijaLarg", _ed.LocOff, v => Set(() => _ed.LocOff = v), -5000, 5000), Unit("cm")), null, 62));
+                c.Children.Add(Check("vazhdon nga skaji i fundit", "vijaVazhdo", _ed.ChainWalls, v => _ed.ChainWalls = v));
+                NewHeight(Set);
+                var s = Card("Vlen për");
+                s.Children.Add(Radio("të gjitha katet, si kolona më e afërt", _ed.All, () => _ed.All = true, "vlen")); s.Children.Add(Radio("vetëm " + _level.Name, !_ed.All, () => _ed.All = false, "vlen"));
+                break;
+            }
             case PlanTool.Slab:
                 SlabCard(_ed.NewSlab, _ed.SlabH, _ed.NewJoist, (k, h, j) => { _ed.NewSlab = k; _ed.SlabH = h; _ed.NewJoist = j; RefreshRight(); }, null); break;
             default:
@@ -688,7 +772,7 @@ public sealed partial class PlanWindow
             I("Zgjidh të gjitha si ky", "", () => { _ed.SelectLike(e); RefreshRight(); });
             if (_seg != "3D") I("Shiko në 3D", "", () => Segment("3D")); else I("Shiko në plan", "", () => { Segment("Plani"); GoTo(e.Id); });
             m.Items.Add(new Separator());
-            if (_seg == "Plani") { I("Lëviz", "M", () => Tool(PlanTool.Move)); I("Kopjo", "C", () => Tool(PlanTool.Copy)); if (e.Line) I("Shtrij skajin", "S", () => Tool(PlanTool.Stretch)); I("Rrotullo", "R", () => Tool(PlanTool.Rotate)); }
+            if (_seg == "Plani") { I("Lëviz", "M", () => Tool(PlanTool.Move)); I("Kopjo", "C", () => Tool(PlanTool.Copy)); I("Kopjo në kate…", "", () => CopyFloors(_ed.Selected.ToList())); if (e.Line) I("Shtrij skajin", "S", () => Tool(PlanTool.Stretch)); I("Rrotullo", "R", () => Tool(PlanTool.Rotate)); }
             I("Fshi", "Del", () => _ed.Delete());
         }
         m.PlacementTarget = this; m.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; m.IsOpen = true;

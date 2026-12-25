@@ -66,6 +66,8 @@ public static class PlanEdit
             case PlanKinds.Stretch: Move(x, e => op.End == 1 ? op.V : default, e => op.End == 2 ? op.V : default); break;
             case PlanKinds.Rotate: Rotate(x); break;
             case PlanKinds.Copy: Copy(x); break;
+            case PlanKinds.CopyTo: PlanLevels.CopyTo(p, op, x.Res, x.Name); break;
+            case PlanKinds.Height: PlanLevels.Height(p, op, x.Res, x.Set, x.Name); break;
             case PlanKinds.Delete: Delete(x); break;
             case PlanKinds.Section: SectionOf(x); break;
             case PlanKinds.Slab: SlabOf(x); break;
@@ -732,7 +734,8 @@ public static class PlanEdit
             if (x.P.Elements.Any(e => e.Id == ids[i])) continue;
             double z0 = i < zs.Count && zs[i].Length > 0 ? zs[i][0] : 0, z1 = i < zs.Count && zs[i].Length > 1 ? zs[i][1] : z0;
             var e = new Element { Id = ids[i], B = op.B, H = op.H, BaseLevel = LevelAt(z0), TopLevel = LevelAt(z1) };
-            var q = op.Poly;
+            // trau i ndarë te mbështetjet: një çift pikash për çdo element të ri; përndryshe i njëjti vend në çdo kat
+            var q = op.Poly.Count == 2 * ids.Count && op.Kind is PlanKinds.AddBeam or PlanKinds.AddWall ? op.Poly.GetRange(2 * i, 2) : op.Poly;
             switch (op.Kind)
             {
                 case PlanKinds.AddColumn:

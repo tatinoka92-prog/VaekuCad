@@ -132,19 +132,38 @@ public static class PlanScript
     {
         if (LevelOf(s.Live, level) is not { } lv) return (false, NoLevel(s.Live, level));
         var ed = new PlanEditor(s, lv) { All = allStoreys };
-        var sb = new StringBuilder(); int done = 0;
+        var sb = new StringBuilder(); int done = 0, extra = 0;      // extra: hapat me disa vija bëjnë më shumë se një ndryshim
         (bool, string) Stop(string why)
         {
-            for (int k = 0; k < done; k++) s.Undo();
+            for (int k = 0; k < done + extra; k++) s.Undo();
             return (false, $"Hapi {done + 1}: {why}. {(done > 0 ? "Asnjë nga hapat nuk u zbatua." : "Asgjë nuk u zbatua.")}");
         }
         foreach (var node in steps)
         {
             if (node is not JsonObject a) return Stop("nuk është objekt JSON");
             double N(string k) => McpProtocol.Num(a, k, 0) * 10;
+            string S(string k) => McpProtocol.Str(a, k) ?? "";
+            List<P2> Pts() => (a["points"] as JsonArray)?.OfType<JsonArray>().Where(q => q.Count >= 2)
+                .Select(q => new P2(McpProtocol.Num(new JsonObject { ["v"] = q[0]?.DeepClone() }, "v", 0) * 10, McpProtocol.Num(new JsonObject { ["v"] = q[1]?.DeepClone() }, "v", 0) * 10)).ToList() ?? new();
+            // trau dhe muri: nga cila vijë (line), largësia nga ajo (offset), i përmbysur (upstand), a ndahet te mbështetjet (split)
+            string? LineOf()
+            {
+                LineLoc? l = S("line").ToLowerInvariant() switch { "" or "mid" or "center" => LineLoc.Mid, "outer" => LineLoc.Outer, "inner" => LineLoc.Inner, _ => null };
+                if (l is null) return $"vija '{a["line"]}' nuk njihet (mid, outer, inner)";
+                ed.Loc = l.Value; ed.LocOff = N("offset"); ed.Upstand = McpProtocol.Bool(a, "upstand", false); ed.Split = McpProtocol.Bool(a, "split", true); return null;
+            }
+            bool Lines(PlanTool t)
+            {
+                var q = Pts(); if (q.Count < 2) q = new() { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) };
+                for (int i = 1; i < q.Count; i++)
+                {
+                    if (!ed.Add(t, new[] { q[i - 1], q[i] })) { extra += i - 1; return false; }
+                }
+                extra += q.Count - 2; return true;
+            }
             string what = (McpProtocol.Str(a, "do") ?? "").ToLowerInvariant();
             bool ok;
-            if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete")
+            if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete" or "copy_to_levels" or "height")
             {
                 var ids = (a["ids"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() ?? new();
                 if (McpProtocol.Str(a, "id") is { } one) ids.Add(one);
@@ -195,22 +214,48 @@ public static class PlanScript
                     if (!any) return Stop("mungon angle (gradë ose auto), start ([x, y] ose center) ose all_floors");
                     break;
                 }
+                case "copy_to_levels":
+                {
+                    var all = ed.CopyTargets().Where(t => !t.Here).Select(t => t.L).ToList(); var to = new List<Level>();
+                    var names = (a["to"] as JsonArray)?.Select(x => x?.ToString() ?? "").ToList() ?? (S("to").Length > 0 ? new() { S("to") } : new());
+                    foreach (var n in names)
+                        if (n is "all" or "*") to.AddRange(all);
+                        else if (n is "above") to.AddRange(all.Where(l => l.Elev > lv.Elev)); else if (n is "below") to.AddRange(all.Where(l => l.Elev < lv.Elev));
+                        else if (all.FirstOrDefault(l => string.Equals(l.Name, n.Trim(), StringComparison.OrdinalIgnoreCase)) is { } one1) to.Add(one1);
+                        else return Stop($"kati '{n}' nuk është ndër ata ku mund të kopjohet: {string.Join(", ", all.Select(l => l.Name))}");
+                    if (to.Count == 0) return Stop("mungon to (emrat e kateve, all, above ose below)");
+                    ok = ed.CopyTo(to.Distinct().ToList(), McpProtocol.Bool(a, "replace", false)); break;
+                }
+                case "height":
+                {
+                    double? V(string k) => a[k] is null ? null : N(k);
+                    if (V("base") is null && V("top") is null && V("h") is null) return Stop("mungon base, top (cm nga kati, + lart) ose h (cm)");
+                    ok = ed.SetHeight(V("base"), V("top"), V("h")); break;
+                }
                 case "delete": { int v = s.Version; ed.Delete(); ok = s.Version != v; break; }
                 case "add_column":
                     if (N("b") > 0) { ed.ColB = N("b"); ed.ColRound = N("h") <= 0; ed.ColH = N("h") > 0 ? N("h") : ed.ColB; }
-                    ed.ColAngle = McpProtocol.Num(a, "angle", 0); ed.Grip = 4;
+                    ed.ColAngle = McpProtocol.Num(a, "angle", 0); ed.NewOff0 = N("base"); ed.NewOff1 = N("top");
+                    switch (S("point").ToLowerInvariant())
+                    {
+                        case "" or "center" or "mid": ed.Grip = 4; break;
+                        case "sw": ed.Grip = 0; break; case "se": ed.Grip = 2; break; case "ne": ed.Grip = 8; break; case "nw": ed.Grip = 6; break;
+                        default: return Stop($"pika '{a["point"]}' nuk njihet (center, sw, se, ne, nw)");
+                    }
                     ok = ed.Add(PlanTool.Column, new[] { new P2(N("x"), N("y")) }); break;
                 case "add_beam":
                     if (N("b") > 0) ed.BeamB = N("b"); if (N("h") > 0) ed.BeamH = N("h");
-                    ok = ed.Add(PlanTool.Beam, new[] { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) }); break;
+                    if (LineOf() is { } bad) return Stop(bad);
+                    ok = Lines(PlanTool.Beam); break;
                 case "add_wall":
                     if (N("b") > 0) ed.WallT = N("b");
-                    ok = ed.Add(PlanTool.Wall, new[] { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) }); break;
+                    if (LineOf() is { } wrong) return Stop(wrong);
+                    ed.NewOff0 = N("base"); ed.NewOff1 = N("top");
+                    ok = Lines(PlanTool.Wall); break;
                 case "opening": ok = ed.Add(PlanTool.Hole, new[] { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) }); break;
                 case "add_slab":
                 {
-                    var pts = (a["points"] as JsonArray)?.OfType<JsonArray>().Where(q => q.Count >= 2)
-                        .Select(q => new P2(McpProtocol.Num(new JsonObject { ["v"] = q[0]?.DeepClone() }, "v", 0) * 10, McpProtocol.Num(new JsonObject { ["v"] = q[1]?.DeepClone() }, "v", 0) * 10)).ToList() ?? new();
+                    var pts = Pts();
                     if (N("h") > 0) ed.SlabH = N("h");
                     ok = ed.Add(PlanTool.Slab, pts); break;
                 }
@@ -224,7 +269,7 @@ public static class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, stretch, rotate, size, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, opening, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

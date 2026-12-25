@@ -268,6 +268,11 @@ public static class Beams
     /// <summary>Kolona arrin majën zt të trarit nga poshtë (mbështet trarin në atë kuotë, edhe kur vazhdon më lart).</summary>
     static bool ColumnAt(Element c, double zt) => c.P2.Z >= zt - 150 && c.P1.Z <= zt - 150;
 
+    /// <summary>
+    /// Kolona mban një tra me majë zt dhe fund zb: arrin majën e tij, ose (trau i përmbysur, që del mbi soletë) mbaron brenda lartësisë së tij.
+    /// </summary>
+    internal static bool Holds(Element c, double zt, double zb) => ColumnAt(c, zt) || c.P1.Z <= zt - 150 && c.P2.Z < zt && c.P2.Z >= zb + 50;
+
     /// <summary>Trarët e themelit dhe lidhësit: kolona nis nga maja e tyre (mbi themelin), nuk vjen nga poshtë.</summary>
     static bool Ground(Element b) => Footings.IsTie(b) || Footings.IsRib(b);
     /// <summary>Linja në nivelin e themelit: në tokë, me kolonat vetëm sipër.</summary>
@@ -533,7 +538,8 @@ public static class Beams
             double sc = (c.P2.XY - a).Dot(d);
             if (sc < ln.S0 - 1500 || sc > ln.S1 + 1500) continue;
             double zt = Math.Max(ZAt(sc - 250), ZAt(sc + 250));
-            if (ground ? !StandsOn(c, zt, zt - chain.Max(x => x.E.Ground?.H ?? x.E.H)) : !ColumnAt(c, zt)) continue;
+            double hb = chain.Max(x => x.E.Ground?.H ?? x.E.H);
+            if (ground ? !StandsOn(c, zt, zt - hb) : !Holds(c, zt, zt - hb)) continue;
             AddSupport(ln, ColumnFootprint(c), SupportKind.Column, c, bmax);
         }
         // muret pingule (jo ato përgjatë trarit)

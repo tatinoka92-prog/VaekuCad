@@ -214,6 +214,21 @@ sealed class PlanCanvas : FrameworkElement
             dc.DrawGeometry(Br(main ? Color.FromRgb(224, 140, 90) : Blue, main ? 0.35 : 0.06), Pn(Blue, main ? 1.8 : 1.2, !main), Shape(g.Poly, g.Holes));
         }
         if (ed.GhostPoly.Count > 1) dc.DrawGeometry(Br(Blue, 0.12), Pn(Blue, 1.8), Shape(ed.GhostPoly, null, ed.GhostOpen));
+        // trau dhe muri me një vijë: çdo pjesë më vete, dhe vija e klikuar kur është një faqe
+        foreach (var g in ed.GhostParts) dc.DrawGeometry(Br(Color.FromRgb(224, 140, 90), 0.35), Pn(Blue, 1.8), Shape(g, null));
+        // gjatësia e çdo pjese, mbi vijën e saj (kur nxë)
+        if (ed.GhostParts.Count > 0)
+            foreach (var g in ed.GhostParts)
+            {
+                var a = ToPx((g[0] + g[3]) / 2); var b = ToPx((g[1] + g[2]) / 2); var ft = Ft($"{(g[1] - g[0]).Len / 10:0.#}", 11.5, Br(Blue));
+                double len = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)); if (len < ft.Width + 10) continue;
+                double ang = Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI; if (ang > 90.01) ang -= 180; if (ang <= -90.01) ang += 180;
+                double w = Math.Abs((ToPx(g[0]) - ToPx(g[3])).Length) / 2;
+                dc.PushTransform(new TranslateTransform((a.X + b.X) / 2, (a.Y + b.Y) / 2)); dc.PushTransform(new RotateTransform(ang));
+                dc.DrawRectangle(Br(Colors.White, 0.85), null, new Rect(-ft.Width / 2 - 3, -w - ft.Height - 3, ft.Width + 6, ft.Height)); dc.DrawText(ft, new Point(-ft.Width / 2, -w - ft.Height - 3));
+                dc.Pop(); dc.Pop();
+            }
+        if (ed.GhostLine is { } gl) dc.DrawLine(new Pen(Br(Blue), 3), ToPx(gl.A), ToPx(gl.B));
         foreach (var q in ed.Points) dc.DrawRectangle(Br(Blue), null, Sq(ToPx(q), 3));
 
         // vija nga pika bazë, gjurma e ngjitjes

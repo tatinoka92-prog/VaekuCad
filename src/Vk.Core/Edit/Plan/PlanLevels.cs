@@ -27,7 +27,7 @@ public sealed class LevelEdit
 /// Zbatimi i ndryshimit "katet" mbi modelin: kuotat, lartësitë, emrat, kate të reja dhe të fshira. Elementet ndjekin katin e tyre: soleta
 /// dhe trarët zhvendosen me të (edhe ata në −0.15), kolona dhe muri zgjaten ose shkurtohen, shkalla shpërndahet në lartësinë e re.
 /// </summary>
-public static class PlanLevels
+public static partial class PlanLevels
 {
     /// <summary>Largësia më e vogël mes dy kateve (mm).</summary>
     public const double MinGap = 100;

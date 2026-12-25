@@ -359,6 +359,17 @@ Step 'plani: fleta dhe 3D' {
   [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; Shot 'plani_fleta'; [void](Click '^3D$' 'Button' 5 (Pln)); Settle 90; NoBox; $t = Stat; $b = (ById 'gjendja').Current.BoundingRectangle; $w = (Pln).Current.BoundingRectangle; $x = [int]($w.X + $w.Width / 2); $y = [int]($w.Y + $w.Height / 2)
   [Inp]::Drag($x, $y, $x + 150, $y - 60); Start-Sleep 1; NoBox; Shot 'plani_3D'; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; $t
 }
+Step 'plani: trau me një vijë ndahet te muret, pastaj kopjo në kate' {
+  function KK([string]$id, $w) { $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Tra$' 'Button' 5 (Pln)); Kliko 500 700; $r = Px 1600 700; [Inp]::Move($r[0], $r[1]); Start-Sleep -Milliseconds 400; Shot 'plani_nje_vije'; Kliko 1600 700; $t = Stat; Settle 90; NoBox; Keys '{ESC}'; Keys '{ESC}'
+  if ($t -notmatch '3 pjesë') { throw $t }; if ((Ndryshime) -ne $n + 1) { throw "ndryshimet: $(Ndryshime), para $n · $t" }
+  Kliko 750 700; [void](PTxt '^tra ' 5); KK 'kopjoNeKate' (Pln); $w = Win ' Kopjo në kate$' 15; KK 'kopjo_siper' $w; Shot 'plani_kopjo_kate'; KK 'kopjo_ok' $w; Settle 120; NoBox; $u = Stat; if ((Ndryshime) -ne $n + 2) { throw "ndryshimet: $(Ndryshime), para $n · $u" }
+  Keys '^z'; Settle 90; Keys '^z'; Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u"
+}
+Step 'plani: maja e kolonës 15 cm më poshtë' {
+  $n = Ndryshime; Kerko 'C/2'; $e = (ById 'majaZbr').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 20), [int]($e.Y + 12)); Keys '^a'; Keys '-15{ENTER}'; $t = Stat; Settle 90; NoBox; Shot 'plani_lartesia'
+  if ((Ndryshime) -ne $n + 1) { throw "ndryshimet: $(Ndryshime), para $n · $t" }; Keys '^z'; Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime)" }; $t
+}
 Step 'plani: Katet – kat i ri, lartësia dhe Ctrl+Z' {
   function KK([string]$id, $w) { $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $a = PTxt '^KATET · '; if ($a -notmatch '^KATET · (\d+)') { throw $a }; $n0 = [int]$Matches[1]; $c0 = Ndryshime
