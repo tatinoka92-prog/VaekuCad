@@ -190,6 +190,8 @@ public static class Pipeline
         manual = p.Manual = Edit.PlanTowers.Mirror(p, p.Manual);
         PileDesign.Normalize(p);
         r = Rules(p, r);
+        // forcat e analizës së fundit te MIDAS, kur janë marrë (hapi 6)
+        if (ForceDesign.Apply(p, r) is { Columns: > 0 } or { Beams: > 0 }) log.Add($"MIDAS: forcat e analizës për {p.Results!.Members.Count} kolona dhe trarë (marrë më {p.Results.When:dd.MM.yyyy HH:mm}).");
         // seksionet e kolonave të ndryshuara në plugin: para trarëve (faqet e mbështetjeve) dhe kolonave
         ColumnAnalysis.ApplySections(p, manual, r);
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve

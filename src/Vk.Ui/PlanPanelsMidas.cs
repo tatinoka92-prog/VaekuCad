@@ -33,7 +33,7 @@ public sealed partial class PlanWindow
     /// <summary>Shikon nëse MIDAS-i është i lidhur dhe dokumenti i tij është bosh; nuk ndryshon asgjë atje.</summary>
     async void LookMidas()
     {
-        if (_looking || _sending) return; _looking = true; _map = MidasMap.Load(Session.Folder); if (_savePath.Length == 0) _savePath = NewPath(); RefreshRight();
+        if (_looking || _sending) return; _looking = true; MapNow(); if (_savePath.Length == 0) _savePath = NewPath(); RefreshRight();
         try
         {
             var res = await System.Threading.Tasks.Task.Run(async () => MidasLink.Find(out _) is { } key ? await MidasSend.LookAsync(key, VkSettings.Load().MidasUrl) : null);
@@ -164,6 +164,7 @@ public sealed partial class PlanWindow
         string why = WhyNot(); _sum.Foreground = Ui.B(_sending ? Ui.Orange : why.Length > 0 && !Ours ? Ui.Red : Ui.Green); _sum.Text = Ours ? "Modeli është te MIDAS" : _sending ? $"Po dërgohet · {Percent()} %" : why.Length > 0 ? Cap(why.Length > 74 ? why[..72] + " …" : why) : "Gati për MIDAS";
         if (_sending) { button("Ndale", "midasNdale", false, _stop is { IsCancellationRequested: false }, "Dërgimi ndalet; modeli te MIDAS mbetet i përgjysmuar", () => { _stop?.Cancel(); Foot(); }); return; }
         button("←  Lidhjet", "midasMbrapa", false, true, "Hapi 4", () => Stage(4)); var go = button(_analyse ? "Dërgo dhe analizo  →" : "Dërgo te MIDAS  →", "midasDergo", true, why.Length == 0, why.Length > 0 ? Cap(why) : "Pyet para se të niset", SendMidas); ToolTipService.SetShowOnDisabled(go, true);
+        if (Ours) { go.Visibility = Visibility.Collapsed; button("Merr forcat  →", "midasForcat", true, true, "Hapi 6: forcat e kolonave dhe trarëve nga modeli i hapur te MIDAS", () => { Stage(6); PullForces(); }); }
     }
 
     // ================================================================= dërgimi
@@ -181,7 +182,7 @@ public sealed partial class PlanWindow
             var progress = new Progress<MidasProgress>(p => { if (!_sending) return; _sendAt = p.Step; _sent[p.Step] = (p.Done, p.Total); _sendText = p.Step + (p.Total > 1 ? $": {Kn0(p.Done)} nga {Kn0(p.Total)}" : p.Step == MidasSend.Analyse && p.Done == 0 ? ": MIDAS po llogarit; te një objekt i madh zgjat disa minuta" : "") + (p.Note.Length > 0 ? $" ({p.Note})" : ""); Show(); }); var ct = _stop.Token; bool run = _analyse;
             var key = MidasLink.Find(out _) ?? throw new InvalidOperationException("Mungon çelësi i MIDAS-it."); var url = VkSettings.Load().MidasUrl; Directory.CreateDirectory(Path.GetDirectoryName(file)!); _tables = await System.Threading.Tasks.Task.Run(() => MidasExport.Tables(m, r));
             var res = await System.Threading.Tasks.Task.Run(() => MidasSend.RunAsync(key, url, _tables, file, run, progress, null, ct)); _sending = false;
-            var map = MidasMap.Of(m, live, DateTime.Now); map.File = res.File; map.Analysed = res.Analysed; string failed = ""; if (Session.Folder is { } dir) try { map.Save(dir); if (Host.SaveDoc is { } doc) failed = await System.Threading.Tasks.Task.Run(doc) ?? ""; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed = ex.Message; }
+            var map = MidasMap.Of(m, live, DateTime.Now, _s.Rules); map.File = res.File; map.Analysed = res.Analysed; string failed = ""; if (Session.Folder is { } dir) try { map.Save(dir); if (Host.SaveDoc is { } doc) failed = await System.Threading.Tasks.Task.Run(doc) ?? ""; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed = ex.Message; }
             _map = map; _sendOk = true; _sendNotes = failed.Length > 0 ? res.Notes.Append("Numrat e elementeve nuk u ruajtën te projekti: " + failed).ToList() : res.Notes; _sendText = $"Te MIDAS janë {Kn0(res.Nodes)} nyje dhe {Kn0(res.Elements)} elemente{(res.File.Length > 0 ? $", te {Path.GetFileName(res.File)}" : "")}. {(res.Analysed ? "Analiza u krye." : run ? "Analiza nuk u nis." : "Analizën nise te MIDAS (F5).")}";
             foreach (var s in SendSteps) if (_sent.TryGetValue(s, out var p) && s != MidasSend.Analyse && s != MidasSend.Save) _sent[s] = (p.Total, p.Total); _open = null; Say(_sendText);
         }

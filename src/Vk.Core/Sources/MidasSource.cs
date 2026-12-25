@@ -374,7 +374,7 @@ public static class MidasSource
         Prop(t, "HEAD") is { ValueKind: JsonValueKind.Array } h
         && h.EnumerateArray().Any(x => Key(x.ToString()) == "LOAD") && h.EnumerateArray().Any(x => Key(x.ToString()) == "MOMENTY");
 
-    static string Key(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+    internal static string Key(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
 
     static Raw ReadDir(string rawDir)
     {
@@ -411,7 +411,7 @@ public static class MidasSource
         return def;
     }
 
-    static string Str(JsonElement o, string name)
+    internal static string Str(JsonElement o, string name)
     {
         foreach (var p in o.EnumerateObject())
             if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
@@ -419,7 +419,7 @@ public static class MidasSource
         return "";
     }
 
-    static JsonElement? Prop(JsonElement o, string name)
+    internal static JsonElement? Prop(JsonElement o, string name)
     {
         if (o.ValueKind != JsonValueKind.Object) return null;
         foreach (var p in o.EnumerateObject())
@@ -798,7 +798,7 @@ public static class MidasSource
         return u is "N_ED" or "NED" or "N" or "PU" or "P_U" or "AXIAL" or "FX" or "N_EDMAX" or "NEDMAX" or "N(KN)" or "N_ED(KN)";
     }
 
-    static double Cell(JsonElement c) => c.ValueKind switch
+    internal static double Cell(JsonElement c) => c.ValueKind switch
     {
         JsonValueKind.Number => c.GetDouble(),
         JsonValueKind.String when double.TryParse(c.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) => v,

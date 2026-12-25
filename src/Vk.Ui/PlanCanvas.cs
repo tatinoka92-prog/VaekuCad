@@ -98,6 +98,14 @@ sealed partial class PlanCanvas : FrameworkElement
 
     public void SetNotes(bool on) { NotesMode = on; _notes.Clear(); _noteHover = _hover = null; Cursor = null; InvalidateVisual(); NotePicked?.Invoke(); }
     public void SetCheck(IReadOnlyDictionary<string, (Status, string)>? c) { Check = c; InvalidateVisual(); }
+    /// <summary>Rezultatet e analizës mbi plan (hapi 6): ngjyra e çdo elementi, etiketat dhe diagramat; null = kontrolli i zakonshëm.</summary>
+    public sealed record ResultView(Func<string, Color?> Tint, Func<string, string> Tag, IReadOnlyList<(IReadOnlyList<P2> Pts, Color Color)> Areas)
+    {
+        /// <summary>Vlerat e trarëve shkruhen përgjatë tyre; disa mënyra nga më e gjata te më e shkurtra, zgjidhet ajo që nxë.</summary>
+        public Func<string, string[]?>? Along { get; init; }
+    }
+    public ResultView? Result { get => _result; set { _result = value; InvalidateVisual(); } }
+    ResultView? _result;
     public void PickNote(string? n) => PickNotes(n is null ? Array.Empty<string>() : new[] { n });
     public void PickNotes(IEnumerable<string> l) { _notes.Clear(); _notes.AddRange(l.Where(_pick.Has).Distinct()); InvalidateVisual(); NotePicked?.Invoke(); }
 
@@ -209,7 +217,7 @@ sealed partial class PlanCanvas : FrameworkElement
         }
         if (Ed is not { } ed) return;
         var used = new List<Rect>();
-        if (Check is { } ck) DrawCheck(dc, ed, ck, used);
+        if (Result is { } rv) DrawResult(dc, ed, rv, used); else if (Check is { } ck) DrawCheck(dc, ed, ck, used);
         if (NotesMode) { DrawNotes(dc); return; }
 
         // vijat ndihmëse: mbi planin, nën zgjedhjen; e zgjedhura me vijë të trashë
@@ -489,6 +497,25 @@ sealed partial class PlanCanvas : FrameworkElement
 
     static Rect Sq(Point p, double r) => new(p.X - r, p.Y - r, 2 * r, 2 * r);
     static void Cross(DrawingContext dc, Point p, double r, Pen pen) { dc.DrawLine(pen, new Point(p.X - r, p.Y), new Point(p.X + r, p.Y)); dc.DrawLine(pen, new Point(p.X, p.Y - r), new Point(p.X, p.Y + r)); }
+
+    void DrawResult(DrawingContext dc, PlanEditor ed, ResultView rv, List<Rect> used)
+    {
+        dc.DrawRectangle(Br(Colors.White, 0.6), null, new Rect(0, 0, ActualWidth, ActualHeight)); var els = ed.Lv.Els.Where(e => !e.Below).OrderBy(e => e.Plate ? 0 : e.Cat == Cat.Beam ? 1 : 2).ToList();
+        foreach (var e in els) { if (rv.Tint(e.Id) is not { } c) continue; dc.DrawGeometry(Br(c, c.A / 255.0), Pn(Color.FromRgb((byte)(c.R * 0.72), (byte)(c.G * 0.72), (byte)(c.B * 0.72)), 1), Shape(e.Poly, e.Holes)); }
+        foreach (var (pts, c) in rv.Areas) dc.DrawGeometry(Br(c, 0.28), Pn(c, 1.2), Shape(pts));
+        foreach (var e in els) if (rv.Along?.Invoke(e.Id) is { Length: > 0 } ways) Along(dc, e, ways, ed.Sel.Contains(e.Id), used);
+        foreach (var e in els) if (rv.Tag(e.Id) is { Length: > 0 } t) { var p = ToPx(e.C); Tag(dc, t, new Point(p.X + 8, p.Y - 24), rv.Tint(e.Id) is { A: 255 } c && c != Colors.White ? Color.FromRgb((byte)(c.R * 0.8), (byte)(c.G * 0.8), (byte)(c.B * 0.8)) : Ui.Sub, used); }
+    }
+
+    /// <summary>Vlerë paralele me traun, në mes të tij; kur nuk nxë asnjë mënyrë nuk shkruhet, përveç te elementi i zgjedhur.</summary>
+    void Along(DrawingContext dc, PlanEl e, string[] ways, bool on, List<Rect> used)
+    {
+        Point a = ToPx(e.A), b = ToPx(e.B); var v = b - a; double len = v.Length, ang = Math.Atan2(v.Y, v.X) * 180 / Math.PI; if (ang > 90.5) ang -= 180; else if (ang <= -89.5) ang += 180;
+        double size = on ? 13 : 11.5; FormattedText? ft = null; foreach (var w in ways) { var x = Ft(w, size, Br(Ui.Ink), true); if (x.Width + 10 <= len * 0.8 || on) { ft = x; break; } } if (ft is null) return;
+        var m = a + v / 2; var r = new Rect(-ft.Width / 2 - 4, -ft.Height / 2 - 1, ft.Width + 8, ft.Height + 2); var box = Rect.Transform(r, Turn(Matrix.Identity, ang, m)); if (!on && used.Any(u => u.IntersectsWith(box))) return; used.Add(box);
+        dc.PushTransform(new TranslateTransform(m.X, m.Y)); dc.PushTransform(new RotateTransform(ang)); dc.DrawRoundedRectangle(Br(Colors.White, 0.92), on ? Pn(Blue, 1.2) : null, r, 3, 3); dc.DrawText(ft, new Point(-ft.Width / 2, -ft.Height / 2)); dc.Pop(); dc.Pop();
+    }
+    static Matrix Turn(Matrix k, double deg, Point at) { k.Rotate(deg); k.Translate(at.X, at.Y); return k; }
 
     void DrawCheck(DrawingContext dc, PlanEditor ed, IReadOnlyDictionary<string, (Status S, string Why)> ck, List<Rect> used)
     {

@@ -225,14 +225,15 @@ public sealed partial class PlanWindow : Window
 
     void SetBuilt((VkProject, List<ElementCheck>) b, int version)
     {
-        _built = b; _builtFor = version; _ck.Clear();
+        _built = b; _builtFor = version; _ck.Clear(); _worst.Clear();
         static int Rank(Status s) => s switch { Status.Fail => 2, Status.NoRebar => 1, _ => 0 };
         foreach (var c in b.Item2)
         {
             var bad = c.Lines.FirstOrDefault(l => !l.Ok); string why = c.Status == Status.NoRebar ? "pa armim" : bad is null ? "" : $"{bad.Name}: {bad.Value}{(bad.Limit.Length > 0 ? $" ({bad.Limit})" : "")}";
             foreach (var id in c.Ids) if (!_ck.TryGetValue(id, out var o) || Rank(c.Status) > Rank(o.S)) _ck[id] = (c.Status, why);
+            foreach (var id in c.Ids) if (!_worst.TryGetValue(id, out var o) || Rank(c.Status) > Rank(o.Status) || Rank(c.Status) == Rank(o.Status) && c.Shown.U > o.Shown.U) _worst[id] = c;
         }
-        if (_check) _cv.SetCheck(_ck);
+        if (_check) _cv.SetCheck(_ck); if (_stage == 6) ResultsNew();
     }
 
     void Guard(string what, Action a)
@@ -320,7 +321,7 @@ public sealed partial class PlanWindow : Window
     int _job3;
     async void Draw3D()
     {
-        if (_stage > 0 && _look != "Fizik") { DrawModel(); return; }
+        if (_stage == 6) { DrawResults(); return; } if (_stage > 0 && _look != "Fizik") { DrawModel(); return; }
         int job = ++_job3; _jobs++; Busy();
         try
         {
@@ -517,14 +518,15 @@ public sealed partial class PlanWindow : Window
         int i = _s.Floors().FindIndex(f => f.Has(_level));
         var f = _ed.Floor; string name = f?.Has(_level) == true && _level.Tower.Length > 0 || f is { Typical: true } ? f.Label : _level.Name;
         _title.Text = _seg == "Fleta" && _ed.OneDig is { } dg && _digCode.Length > 0 ? $"{_digCode} · {dg.Name}" : $"{(i >= 0 ? $"K-SP-{i + 1:00} · " : "")}{name} {Num.Level(_level.Elev)}";
-        _prompt.Text = _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _stage > 0 && _seg == "3D" ? _stage == 4 ? _sm is { } sm && CutAt(sm) is { } cut ? $"Prerë mbi {Num.Level(cut - 900)} për ta parë · kliko rreshtin përsëri për gjithë modelin" : "Modeli analitik · del vetë nga ai fizik" : "Kështu shkon në MIDAS · rrjeta " + Cm(_s.Rules.MeshStep) + " cm" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
+        if (_title.Parent is FrameworkElement at) at.ToolTip = _title.Text + "\nKliko për të hapur një kat tjetër";
+        _prompt.Text = _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _stage == 6 ? "" : _stage > 0 && _seg == "3D" ? _stage == 4 ? _sm is { } sm && CutAt(sm) is { } cut ? $"Prerë mbi {Num.Level(cut - 900)} për ta parë · kliko rreshtin përsëri për gjithë modelin" : "Modeli analitik · del vetë nga ai fizik" : "Kështu shkon në MIDAS · rrjeta " + Cm(_s.Rules.MeshStep) + " cm" : _seg != "Plani" ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
         _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
     }
 
     void Coords()
     {
         var q = _ed.Busy || _ed.Tool != PlanTool.Select ? _ed.Cursor : _cv.At;
-        _coords.Text = $"X {Num.F(q.X / 10, "0.0")} · Y {Num.F(q.Y / 10, "0.0")} cm · 1:100";
+        _coords.Text = $"X {Num.F(q.X / 10, "0.0")} · Y {Num.F(q.Y / 10, "0.0")} cm{(_slim ? "" : " · 1:100")}";
     }
 
     void Segment(string s)
@@ -572,17 +574,19 @@ public sealed partial class PlanWindow : Window
         _modes.Children.Add(Seg("Kontrolli", _check, () => Guard("PAMJA", () => CheckMode(true))));
     }
 
+    /// <summary>Dritarja e ngushtë: çelësat poshtë pa shkurtoret F, që të nxënë të gjithë (shkurtorja mbetet te shpjegimi).</summary>
+    bool _slim;
     void Toggles()
     {
         _toggles.Children.Clear();
         void T(string text, string key, bool on, string tip, Action flip, Action<UIElement>? menu = null)
         {
             var c = on ? Color.FromRgb(21, 101, 192) : Color.FromRgb(200, 200, 200);
-            var b = new Button { Content = $"{text} {key}", Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(0, 0, 6, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = tip, Background = on ? Ui.B(c) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Sub), BorderBrush = Ui.B(c), BorderThickness = new Thickness(1), FontWeight = FontWeights.SemiBold, Focusable = false };
-            b.Click += (_, _) => { flip(); Toggled(); };
+            var b = new Button { Content = _slim ? text.Replace("HAPI ", "") : $"{text} {key}", Padding = new Thickness(_slim ? 5 : 8, 2, _slim ? 5 : 8, 3), Margin = new Thickness(0, 0, _slim ? 3 : 6, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = $"{key} · {tip}", Background = on ? Ui.B(c) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Sub), BorderBrush = Ui.B(c), BorderThickness = new Thickness(1), FontWeight = FontWeights.SemiBold, Focusable = false };
+            System.Windows.Automation.AutomationProperties.SetName(b, $"{text} {key}"); b.Click += (_, _) => { flip(); Toggled(); };
             _toggles.Children.Add(b); if (menu is null) return;
             b.MouseRightButtonUp += (_, e) => { e.Handled = true; menu(b); }; b.Margin = new Thickness(0, 0, 1, 0);
-            var d = new Button { Content = "▾", Padding = new Thickness(4, 2, 4, 3), Margin = new Thickness(0, 0, 6, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = "Cilat pika kapen", Background = b.Background, Foreground = b.Foreground, BorderBrush = b.BorderBrush, BorderThickness = new Thickness(1), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(d, "Pikat e ngjitjes"); d.Click += (_, _) => menu(d); _toggles.Children.Add(d);
+            var d = new Button { Content = "▾", Padding = new Thickness(4, 2, 4, 3), Margin = new Thickness(0, 0, _slim ? 3 : 6, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = "Cilat pika kapen", Background = b.Background, Foreground = b.Foreground, BorderBrush = b.BorderBrush, BorderThickness = new Thickness(1), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(d, "Pikat e ngjitjes"); d.Click += (_, _) => menu(d); _toggles.Children.Add(d);
         }
         T("ORTO", "F8", _ed.Ortho, "Lëvizja vetëm sipas X ose Y (Shift e kthen për një çast)", () => { _ed.Ortho = !_ed.Ortho; if (_ed.Ortho) _ed.Polar = false; });
         T("NGJITJA", "F3", _ed.SnapOn, "Cepat, meset, qendrat, kryqëzimet, faqet, akset · klik djathtas ose ▾: cilat pika", () => _ed.SnapOn = !_ed.SnapOn, SnapMenu);
@@ -657,7 +661,8 @@ public sealed partial class PlanWindow : Window
         DockPanel.SetDock(right, Dock.Right); top.Children.Add(right);
         var seg = Frame(_segs, new Thickness(14, 0, 0, 0)); DockPanel.SetDock(seg, Dock.Left); top.Children.Add(seg);
         _drawFrame.Child = _draw; DockPanel.SetDock(_drawFrame, Dock.Left); top.Children.Add(_drawFrame);
-        var at = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Kati: kliko për të hapur një tjetër" }; at.Children.Add(_title); at.Children.Add(Ui.T("▾", 10, false, Ui.Sub, new Thickness(4, 1, 0, 0)));
+        // emri i katit shkurtohet me "…" kur shiriti është i ngushtë; i plotë te udhëzimi dhe te lista majtas
+        var at = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand }; var more = Ui.T("▾", 10, false, Ui.Sub, new Thickness(4, 1, 6, 0)); more.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(more, Dock.Right); at.Children.Add(more); _title.TextTrimming = TextTrimming.CharacterEllipsis; _title.VerticalAlignment = VerticalAlignment.Center; at.Children.Add(_title);
         at.MouseLeftButtonUp += (_, e) => { e.Handled = true; Guard("KATI", () => FloorMenu(at)); }; DockPanel.SetDock(at, Dock.Left); top.Children.Add(at);
         top.Children.Add(_prompt);
         Put(Line(top, 0, 1), 0);
@@ -676,7 +681,7 @@ public sealed partial class PlanWindow : Window
         zoom.Children.Add(Z("−", "Zvogëlo", () => Zoom(1 / 1.3)));
         zoom.Children.Add(Z("Gjithë plani", "Përshtat (klik dyfish me butonin e mesit)", () => { if (_seg == "3D") _v3.Fit(); else if (_seg == "Fleta") _sv.Fit(); else _cv.Fit(); }));
         zoom.Children.Add(Z("+", "Zmadho", () => Zoom(1.3)));
-        var foot = new DockPanel { ClipToBounds = true }; DockPanel.SetDock(zoom, Dock.Right); foot.Children.Add(zoom); foot.Children.Add(_toggles);
+        var foot = new DockPanel { ClipToBounds = true }; DockPanel.SetDock(zoom, Dock.Right); foot.Children.Add(zoom); foot.Children.Add(_toggles); foot.SizeChanged += (_, _) => { bool s = foot.ActualWidth < 900; if (s != _slim) { _slim = s; Toggles(); Coords(); } };
         Put(_under, 2); Put(Line(foot, 1, 0), 3);
         return g;
         void Zoom(double k) { if (_seg == "3D") _v3.Zoom(k); else if (_seg == "Fleta") _sv.ZoomBy(k); else _cv.ZoomBy(k); }
@@ -780,7 +785,7 @@ public sealed partial class PlanWindow : Window
     void OpenLevel(Level l, bool fit)
     {
         _ed.Open(l); _digWas = _ed.DigsShown; Redraw(fit); RedrawDig(); if (_seg == "Fleta") Sheet(false); if (_seg == "3D") Draw3D();
-        ToolsRow(); FillLeft(); RefreshRight(); Prompt(); if (_stage > 0) FillNet();
+        ToolsRow(); FillLeft(); RefreshRight(); Prompt(); if (_stage == 6) ResultPlan(); else if (_stage > 0) FillNet();
     }
 
     static Border RowOf(UIElement child, bool on, Action go, string name)

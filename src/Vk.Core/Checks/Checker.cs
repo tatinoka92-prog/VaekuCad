@@ -43,6 +43,20 @@ public sealed class ElementCheck
     public List<string> Ids { get; } = new();
     public List<CheckLine> Lines { get; } = new();
     public bool HasRebar { get; set; }
+    /// <summary>
+    /// Shfrytëzimi i seksionit (1 = plot): kërkesa e analizës ndaj më të madhes që mban betoni i kësaj mase, me hekurin më të madh që lejon
+    /// kodi. 0 kur nuk ka forca. Mbi 1 seksioni duhet rritur; hekuri i vendosur matet veç te <see cref="BarUse"/>.
+    /// </summary>
+    public double Use { get; set; }
+    /// <summary>Çfarë e jep shfrytëzimin e seksionit: "νd", "N + M", "M sipër, I", "V"…</summary>
+    public string UseBy { get; set; } = "";
+    /// <summary>Kërkesa ndaj hekurit të vendosur (1 = plot); armimi automatik është pothuaj gjithmonë afër 1.</summary>
+    public double BarUse { get; set; }
+    public string BarUseBy { get; set; } = "";
+    /// <summary>Përqindja që tregohet: ajo e seksionit, ose ajo e hekurit kur pikërisht hekuri nuk mjafton.</summary>
+    public (double U, string By) Shown => Use <= 1 && BarUse > 1.005 && Status == Status.Fail ? (BarUse, BarUseBy) : (Use, UseBy);
+    internal void Uses(double u, string by) { if (u > Use) { Use = u; UseBy = by; } }
+    internal void Bars(double u, string by) { if (u > BarUse) { BarUse = u; BarUseBy = by; } }
 
     public Status Status => !HasRebar ? Status.NoRebar : Lines.All(l => l.Ok) ? Status.Ok : Status.Fail;
     public string Verdict => Status switch { Status.Ok => "KALON", Status.Fail => "NUK KALON", _ => "PA ARMIM" };
@@ -625,8 +639,10 @@ public static class Checker
             var g = u.P;
             string at = g is null ? "" : $": {g.Combo}, {(g.End == "I" ? "poshtë" : "lart")}, N = {g.N:0} kN, MEd,b = {g.Mb:0.#} kNm, MEd,h = {g.Mh:0.#} kNm";
             ec.Lines.Add(new("Përkulja biaksiale MEd/MRd" + at, "EC2 5.8.9, 6.1", $"{100 * u.U:0}%", "≤ 100%", u.U <= 1 + 1e-3,
-                an.Fits ? "shto hekur (As,nev më lart)" : "rrite seksionin"));
+                an.Fits ? "shto hekur (As,nev më lart)" : "rrite seksionin")); ec.Bars(Math.Min(u.U, 9.99), "N + M");
         }
+        // seksioni: νd ndaj kufirit dhe hekuri i nevojshëm ndaj ρmax·Ac (2 = nuk mban as me dyfishin e tij)
+        ec.Uses(an.Nu / an.NuMax, "νd"); if (an.AsMax > 0) ec.Uses(Math.Min(an.AsStrength / an.AsMax, 2), "N + M");
         string sl = an.SlenderB || an.SlenderH ? " – e hollë: me momentet e rendit të dytë (kurbatura nominale)" : "";
         ec.Lines.Add(new($"Hollësia λ = l0/i, l0 = {an.L0 / 1000:0.00} m{sl}", "EC2 5.8.3",
             $"λb = {an.LambdaB:0}, λh = {an.LambdaH:0}", $"λlim = {Math.Min(an.LimB, 999):0} / {Math.Min(an.LimH, 999):0}", true, ""));
@@ -1267,6 +1283,13 @@ public static class Checker
             double best = -1;
             foreach (var (req, prov) in new[] { (q.TopI, top[0]), (q.TopM, top[1]), (q.TopJ, top[2]), (q.BotI, bot[0]), (q.BotM, bot[1]), (q.BotJ, bot[2]) })
                 if (req > 0 && req / Math.Max(prov, 1) > best) { best = req / Math.Max(prov, 1); ec.AsReq = req; ec.AsProv = prov; }
+            for (int j = 0; j < 3; j++) 
+            {
+                double nt = new[] { q.TopI, q.TopM, q.TopJ }[j], nb = new[] { q.BotI, q.BotM, q.BotJ }[j]; ec.Bars(nt / Math.Max(top[j], 1), $"M sipër, {Imj[j]}"); ec.Bars(nb / Math.Max(bot[j], 1), $"M poshtë, {Imj[j]}");
+                // seksioni: hekuri me x/d = 0.45; te zona kritike ρmax e EC8 me gjysmën e tij poshtë (më shumë kërkon hekur të shtypur)
+                double bd = sp.B * (sp.H - cover - r.StirrupDia - 8), lim = 0.36 * r.Fcd / (r.Fyk / Eurocode.GammaS) * bd, crit = 2 * Eurocode.RhoMax(0, r.Fck, r.Fyk, r.MuPhi) * bd; bool cr = j != 1 && (j == 0 ? sp.Left : sp.Right) is { Critical: true };
+                ec.Uses(nt / Math.Max(cr ? Math.Min(lim, crit) : lim, 1), $"M sipër, {Imj[j]}"); ec.Uses(nb / Math.Max(lim, 1), $"M poshtë, {Imj[j]}");
+            }
         }
         var spSt = stirr.Where(x => { double s = ln.SOf(Centroid(x.Curve, x.Offset(0))); return s >= sp.S0 - 1 && s <= sp.S1 + 1; }).ToList();
         ec.Provided = $"sipër {Describe(topD)} / poshtë {Describe(botD)}" + BeamStirrupText(spSt, a, u);
@@ -1302,6 +1325,9 @@ public static class Checker
             if (sup is null || !sup.Critical) continue;
             ec.Lines.Add(new($"As,shtypur ≥ 0.5 As,tërhequr në {imj[j]}", "EC8 5.4.3.1.2(4)", $"{bot[j]:0} / {top[j]:0}", "≥ 0.5",
                 bot[j] >= 0.5 * top[j] - 1, $"{imj[j]} poshtë: " + Deficit(0.5 * top[j] - bot[j], mainD)));
+            // ρ' = hekuri poshtë: sa më shumë hekur i shtypur, aq më shumë lejohet sipër
+            double bd = sp.B * (sp.H - cover - r.StirrupDia - 8), rho = top[j] / bd, rhoM = Eurocode.RhoMax(bot[j] / bd, r.Fck, r.Fyk, r.MuPhi);
+            ec.Lines.Add(new($"ρ sipër ≤ ρmax në {imj[j]}", "EC8 5.4.3.1.2(4)b", $"{100 * rho:0.00}%", $"≤ {100 * rhoM:0.00}%", rho <= rhoM + 5e-5, $"{imj[j]} poshtë: " + Deficit((rho - rhoM) * bd, mainD) + ", ose rrit seksionin"));
         }
         // EC8 5.6.2.2(2): Ø i shufrave që kalojnë nëpër nyjen me kolonën
         for (int j = 0; j < 3; j += 2)
@@ -1395,8 +1421,10 @@ public static class Checker
                 "shto stafë të brendshme (më shumë degë)"));
         }
         // EC2 9.2.2(5): stafat më të pakta, te vendi me më pak këmbë dhe hapin më të madh
-        var perPlace = spSt.Where(x => x.Part == BeamPart.Stirrup).SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => Math.Round(ln.SOf(Centroid(x.Curve, x.Offset(k))) / 10)))
-                           .GroupBy(x => x).Select(g => 2 * g.Count()).ToList();
+        // stafat e një vendi grupohen me largësi, jo me rrumbullakim: te trarët me kënd 1234.96 dhe 1235.04 janë i njëjti vend
+        var perPlace = new List<int>(); double lastS = double.MinValue;
+        foreach (double v in spSt.Where(x => x.Part == BeamPart.Stirrup).SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => ln.SOf(Centroid(x.Curve, x.Offset(k))))).OrderBy(v => v))
+        { if (perPlace.Count > 0 && v - lastS < 15) perPlace[^1] += 2; else perPlace.Add(2); lastS = v; }
         if (perPlace.Count > 1 && Math.Max(cg, ng) > 0)
         {
             double rw = perPlace.Min() * Urim.Area(dst) / (Math.Max(cg, ng) * sp.B), rmin = Eurocode.RhoWMin(r.Fck, r.Fyk);
@@ -1404,12 +1432,23 @@ public static class Checker
         }
         if (q is { Known: true, Shear: > 0 })
         {
-            int legs = 2 * spSt.Where(x => x.Part != BeamPart.Hanger).Select(x => Math.Round(ln.SOf(Centroid(x.Curve, x.Offset(0))) / 10)).GroupBy(x => x).Max(g => g.Count());
+            int legs = perPlace.Count > 0 ? perPlace.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key : 2;
             double smax = Math.Max(cg, ng);
             double asw = legs * Urim.Area(dst) / Math.Max(smax, 1) * 1000;
-            ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {q.Shear:0} mm²/m", asw >= q.Shear - 1, "ul hapin e stafave ose rrit Ø"));
+            if (q.F is { } sf)
+            {
+                // zonat veç: skajet me hapin e dendur, mesi me hapin e vet; prerja është më e madhja e analizës dhe e kapacitetit
+                var cap = ForceDesign.Capacity(sp, top[0], bot[0], top[2], bot[2], cover, r); double sEnd = cg > 0 ? cg : smax, sMid = ng > 0 ? ng : sEnd, per = legs * Urim.Area(dst) * 1000, vEnd = Math.Max(Math.Max(sf.VI, sf.VJ), Math.Max(cap[0], cap[2])), vMid = Math.Max(sf.VM, cap[1]);
+                double rEnd = ForceDesign.VRds(per / sEnd, sp.H, cover, r), rMid = ForceDesign.VRds(per / sMid, sp.H, cover, r), rMax = ForceDesign.VRdMax(sp.B, sp.H, cover, r); string by = Math.Max(cap[0], cap[2]) > Math.Max(sf.VI, sf.VJ) ? $"nga kapaciteti, γRd = {r.GammaRdBeam:0.0}" : "nga analiza";
+                ec.Lines.Add(new($"Prerja te skajet VEd ≤ VRd,s ({by})", "EC2 6.2.3(3), EC8 5.4.2.2", $"{vEnd:0} kN", $"≤ {rEnd:0} kN", vEnd <= rEnd * 1.005, "stafa më të dendura, Ø më i madh ose më shumë këmbë")); ec.Bars(vEnd / Math.Max(rEnd, 1), "V te skajet");
+                ec.Lines.Add(new("Prerja në mes VEd ≤ VRd,s", "EC2 6.2.3(3)", $"{vMid:0} kN", $"≤ {rMid:0} kN", vMid <= rMid * 1.005, "ul hapin e stafave në mes")); ec.Bars(vMid / Math.Max(rMid, 1), "V në mes");
+                double v = Math.Max(vEnd, vMid); ec.Lines.Add(new("Shtypja e betonit nga prerja VEd ≤ VRd,max", "EC2 6.2.3(3)", $"{v:0} kN", $"≤ {rMax:0} kN", v <= rMax, "rrit gjerësinë ose lartësinë e traut")); ec.Uses(v / Math.Max(rMax, 1), "V");
+                double trdc = ForceDesign.TRdc(sp.B, sp.H, r); if (sf.T > trdc) ec.Lines.Add(new("Përdredhja mbi TRd,c: stafat për përdredhje nuk llogariten ende", "EC2 6.3.2(5)", $"TEd = {sf.T:0.#} kNm", $"TRd,c = {trdc:0.#} kNm", true, "kontrolloje përdredhjen te MIDAS"));
+            }
+            else { ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {q.Shear:0} mm²/m", asw >= q.Shear - 1, "ul hapin e stafave ose rrit Ø")); ec.Bars(q.Shear / Math.Max(asw, 1), "V"); }
         }
         Planted(ec, ln, sp, r, all, xsS, sc, dst, d);
+        if (ec.Use > 1 && ec.Status == Status.Ok) ec.Use = 1;       // mban me hekur të shtypur
         return ec;
     }
 

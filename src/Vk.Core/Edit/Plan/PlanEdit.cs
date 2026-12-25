@@ -17,7 +17,7 @@ public static class PlanEdit
     /// <summary>Kopje e lehtë vetëm e gjeometrisë, për pamjen live (pa hekurin; kërkesat janë të përbashkëta, nuk ndryshohen).</summary>
     public static VkProject GeoClone(VkProject p)
     {
-        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas };
+        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, Results = p.Results };
         c.Elements.Capacity = p.Elements.Count + 8;
         foreach (var e in p.Elements) c.Elements.Add(GeoClone(e));
         return c;

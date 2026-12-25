@@ -235,6 +235,10 @@ public sealed class Urim
     public double BeamLegSpacing { get; set; } = 300;
     /// <summary>Stafa më e trashë e trarëve (Urimi: ≤ Ø10). Kur Ø8 me hap 7.5 cm nuk e mban prerjen, kalon në këtë Ø, pastaj në më shumë degë.</summary>
     public int BeamStirrupDiaMax { get; set; } = 10;
+    /// <summary>cotθ i shtyllave të shtypura për prerjen e trarëve (EC2 6.2.3(2): 1–2.5). 1 (45°) si te DCH në zonat kritike (EC8 5.5.3.1.2(2)): më shumë stafa.</summary>
+    public double BeamCot { get; set; } = 1.0;
+    /// <summary>Kufiri i zhvendosjes së katit dr·ν/h (EC8 4.4.3.2(1)): 0.005 me mure mbushëse të brishta, 0.0075 duktile, 0.010 pa lidhje me strukturën.</summary>
+    public double DriftLimit { get; set; } = 0.005;
     /// <summary>Largësia më e vogël ndërmjet degëve kur shtohen për prerjen (që betoni të kalojë).</summary>
     public double BeamLegMin { get; set; } = 80;
     /// <summary>EC8 5.6.3(4): stafa ≤ min(h/4; 100 mm) përgjatë mbivendosjeve të copave vazhduese (h = përmasa më e vogël).</summary>
@@ -590,6 +594,8 @@ public sealed class Urim
     public double MuPhi => Eurocode.MuPhi(Q0Eff, T1, Tc) * (SteelClassB ? 1.5 : 1);
     /// <summary>γRd i projektimit me kapacitet për prerjen e kolonave (EC8 5.4.2.3: 1.1 DCM; 5.5.2.2: 1.3 DCH).</summary>
     public double GammaRdShear => Class == Ductility.DCH ? 1.3 : 1.1;
+    /// <summary>γRd i trarëve (EC8 5.4.2.2: 1.0 DCM; 5.5.2.1: 1.2 DCH).</summary>
+    public double GammaRdBeam => Class == Ductility.DCH ? 1.2 : 1.0;
 
     /// <summary>Kopje me betonin/çelikun e projektit (kur nuk janë dhënë në vk_rregullat.json).</summary>
     public Urim For(ProjectInfo info)

@@ -69,6 +69,12 @@ public static partial class RuleBook
         };
         yield return new()
         {
+            Id = "RG-10", Group = General, Title = "Zhvendosja e katit", Clause = "EC8 4.4.3.2(1), 4.3.4",
+            Text = "Zhvendosja e çdo kati nga tërmeti: dr = q·de, ν·dr ≤ kufiri·h. Kufiri: 0.005 me mure mbushëse të brishta (tullë), 0.0075 me mure duktile, 0.010 kur muret nuk e pengojnë strukturën. ν = 0.5 për γI ≤ 1.1, 0.4 për objekte më të rëndësishme.",
+            How = RuleHow.Applied, Fields = new[] { F.N("DriftLimit", "Kufiri ν·dr/h", "", 0.002, 0.02) }, Shown = r => $"ν·dr ≤ {Num.F(100 * r.DriftLimit)}% e lartësisë së katit",
+        };
+        yield return new()
+        {
             Id = "RG-08", Group = General, Title = "Lidhjet analitike", Clause = "EC8 5.4.1.2.1(2), praktikë VAEKU",
             Text = "Kolona e ka nyjen në mes. Trau ose muri i vizatuar te cepi a te faqja e saj lidhet vetë: deri kaq larg aksi çohet te nyja, mbi këtë vihet lidhje e ngurtë sa zhvendosja. Trau mbahet brenda bc/4 nga aksi i kolonës; plani e shënon me të kuqe kur e kalon. Te MIDAS soletat dhe muret shkojnë si pllaka me këtë rrjetë, me ngurtësi të plasaritur (EC8 4.3.1(7)).",
             How = RuleHow.Applied, Fields = new[] { F.N("AnalyticMerge", "Bashko deri", "mm", 0, 200), F.N("AnalyticAsk", "Pyet mua deri", "mm", 0, 1500), F.N("MeshStep", "Rrjeta e pllakave", "mm", 250, 1500), F.N("CrackedE", "Ngurtësia e plasaritur", "", 0.1, 1) }, Shown = r => $"≤ {Cm(r.AnalyticMerge)} te nyja, mbi të e ngurtë; rrjeta {Cm(r.MeshStep)} cm; {Num.F(r.CrackedE)}·E",
@@ -249,7 +255,7 @@ public static partial class RuleBook
         };
         yield return T("RT-01", "Përmasat e traut", "Gjerësia ≤ min(bc + hw; 2bc) dhe aksi i traut ≤ bc/4 nga aksi i kolonës, që momentet të kalojnë në kolonë. Në DCH bw ≥ 20 cm.", "EC8 5.4.1.2.1, 5.5.1.2.1", _ => "bw ≤ min(bc + hw; 2bc)", RuleHow.Manual);
         yield return T("RT-02", "Hekuri më i vogël", "Sipër dhe poshtë në gjithë gjatësinë: ρ ≥ 0.5·fctm/fyk, dhe As ≥ max(0.26·fctm/fyk; 0.13%)·b·d.", "EC8 5.4.3.1.2(5)P, EC2 9.2.1.1(1)", r => "≥ " + Pc(0.5 * Eurocode.Fctm(r.Fck) / r.Fyk), RuleHow.Checked, checks: new[] { "As,min", "Hekuri gjatësor" });
-        yield return T("RT-03", "Hekuri më i madh", "≤ 4% e prerjes jashtë mbivendosjeve; në zonën kritike ρmax = ρ′ + 0.0018·fcd/(μφ·εsy,d·fyd).", "EC2 9.2.1.1(3), EC8 5.4.3.1.2(4)b", _ => "≤ 4%", RuleHow.Checked, checks: new[] { "As,max" });
+        yield return T("RT-03", "Hekuri më i madh", "≤ 4% e prerjes jashtë mbivendosjeve; në zonën kritike ρmax = ρ′ + 0.0018·fcd/(μφ·εsy,d·fyd).", "EC2 9.2.1.1(3), EC8 5.4.3.1.2(4)b", _ => "≤ 4%", RuleHow.Checked, checks: new[] { "As,max", "ρ sipër ≤ ρmax" });
         yield return T("RT-04", "Hekuri i shtypur në mbështetje", "Në zonën kritike hekuri poshtë ≥ gjysma e atij sipër, përveç atij të llogaritjes.", "EC8 5.4.3.1.2(4)a", _ => "≥ 0.5·As,sipër", RuleHow.Checked, checks: new[] { "As,shtypur" });
         yield return T("RT-05", "Diametrat e traut", "Pak diametra: Ø kryesor provohet i pari; më i vogël vetëm kur kolona është e ngushtë për të (shih Ø që kalon nëpër nyje). DCH kërkon 2Ø14 sipër e poshtë në gjithë gjatësinë dhe ¼ e hekurit sipër të mbështetjeve të vazhdojë gjithë traun; në DCM 2Ø14 vetëm kur e zgjedh këtu.", "EC8 5.5.3.1.3(5)P", r => (r.BeamDiaMain > 0 ? $"Ø{r.BeamDiaMain} kryesor; " : "") + $"Ø{string.Join("/", r.BeamDia)}", RuleHow.Checked,
             new[] { F.N("BeamDiaMain", "Ø kryesor (0 = më i vogli që mjafton)", "mm", 0, 32), F.Dia("BeamDia", "Diametrat"), F.Flag("BeamMin2d14", "2Ø14 edhe në DCM") }, r => If(Dch(r) && r.BeamDia.Max() < 14, "DCH kërkon ≥ Ø14"), checks: new[] { "Të paktën 2Ø14" });
@@ -260,6 +266,8 @@ public static partial class RuleBook
         yield return T("RT-08", "Hapi i stafave në mes", "≤ 0.75·d, dhe aq sa duhet për prerjen.", "EC2 9.2.2(6)", r => $"≤ min(0.75d; {Cm(r.BeamStirrupMid)})", RuleHow.Checked, new[] { F.Cm("BeamStirrupMid", "Hapi në mes", 5, 40) }, models: new[] { "TR-01" }, checks: new[] { "Hapi i stafave në mes" });
         yield return T("RT-09", "Stafa e parë e traut", "≤ 5 cm nga faqja e kolonës.", "EC8 5.4.3.1.2(6)P", _ => "5 cm", RuleHow.Checked, checks: new[] { "Stafa e parë nga faqja" });
         yield return T("RT-10", "Stafat më të pakta", "ρw = Asw/(s·bw) ≥ 0.08·√fck/fyk. Kur prerja kërkon më shumë: hapi zvogëlohet deri 7.5 cm, pastaj Ø më i madh deri te vlera këtu, pastaj më shumë degë.", "EC2 9.2.2(5), 6.2.3", r => "≥ " + Num.F(100 * Eurocode.RhoWMin(r.Fck, r.Fyk), "0.000") + $"%; deri Ø{r.BeamStirrupDiaMax}", RuleHow.Checked, new[] { F.N("BeamStirrupDiaMax", "Stafa deri Ø", "mm", 8, 16) }, models: new[] { "TR-01" }, checks: new[] { "ρw" });
+        yield return T("RT-21", "Prerja nga forcat e analizës", "Kur forcat vijnë nga MIDAS: VEd më e madhja ndërmjet analizës dhe kapacitetit, γRd·ΣMRb/lcl + prerja e ngarkesave te kombinimi sizmik, me hekurin e vendosur. Skajet dhe mesi llogariten veç. cotθ: 1 (45°) jep më shumë stafa; EC2 lejon deri 2.5, DCH kërkon 1 te zonat kritike.", "EC8 5.4.2.2, 5.5.2.1, 5.5.3.1.2(2), EC2 6.2.3", r => $"cotθ = {Num.F(r.BeamCot, "0.0")}, γRd = {Num.F(r.GammaRdBeam, "0.0")}", RuleHow.Checked,
+            new[] { F.N("BeamCot", "cotθ", "", 1, 2.5) }, r => If(Dch(r) && r.BeamCot > 1, "DCH: cotθ = 1 te zonat kritike"), models: new[] { "TR-01" }, checks: new[] { "Prerja te skajet", "Prerja në mes", "Shtypja e betonit nga prerja" });
         yield return T("RT-11", "Këmbët e stafës në gjerësi", "Largësia tërthore e këmbëve ≤ min(0.75·d; 60 cm). Studio shton stafë të dytë kur trau është më i gjerë se vlera këtu.", "EC2 9.2.2(8)", r => $"≤ {Cm(r.BeamLegSpacing)}", RuleHow.Checked,
             new[] { F.Cm("BeamLegSpacing", "Largësia e këmbëve", 15, 60), F.Cm("BeamLegMin", "Jo më afër se", 5, 20) }, models: new[] { "TR-02" }, checks: new[] { "Largësia tërthore" });
         yield return T("RT-12", "Shtesat sipër mbi mbështetje", "Zgjaten nga aksi me këtë pjesë të hapësirës, dhe jo më pak se zarfi i momentit + lbd.", "EC2 9.2.1.3", r => $"{Num.F(r.BeamExtraFactor)}·l", RuleHow.Applied, new[] { F.N("BeamExtraFactor", "Pjesa e hapësirës", "l", 0.15, 0.5) });

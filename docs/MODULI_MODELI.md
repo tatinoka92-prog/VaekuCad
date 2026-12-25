@@ -22,7 +22,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 | 16 | Lidhja analitike: kolona në mes; muri ose trau i vizatuar te cepi i kolonës lidhet vetë në vendin e duhur | gati: shtresa **Lidhjet analitike**, karta **Lidhja analitike** |
 | 17 | Gërmimi dhe mbrojtja e gropës: pilota të kafshuara (1 me armim, 1 pa) dhe metodat e tjera | gati: **Gërmim**, fletët K-GR |
 | 18 | Etiketat, shkrimet dhe kuotat lëvizin, rrotullohen, rreshtohen | gati (`PLANET_SOLETAT.md`) |
-| 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapat 1–5 gati (akset, vizatimi, ngarkesat, modeli analitik, dërgimi); dërgimi pret provën me MIDAS të vërtetë; kthimi i forcave te çdo element është në punë |
+| 19 | Vizatimi **nga fillimi**, pa Revit, dhe dërgimi te MIDAS për analizë | hapat 1–6 gati (akset, vizatimi, ngarkesat, modeli analitik, dërgimi, forcat te kolonat dhe trarët); dërgimi dhe kthimi presin provën me MIDAS të vërtetë; muret, soletat dhe themelet ende pa forca |
 
 ## 0. Shiriti, galeria dhe paneli
 
@@ -122,10 +122,44 @@ Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjell
 - Shkallët dhe rampat shkojnë si ngarkesë, jo si pllaka. Seksionet jo drejtkëndore shkojnë si drejtkëndësh i barazvlershëm (me vërejtje). Shtytja e dheut
   mbi muret e bazamentit nuk është në model.
 
-Ende jo: skedari `.mgt`; dërgimi vetëm i ndryshimeve (modeli shkon i plotë, te një dokument i ri); kthimi i forcave te trarët, muret dhe soletat (hapi 6).
+Ende jo: skedari `.mgt`; dërgimi vetëm i ndryshimeve (modeli shkon i plotë, te një dokument i ri).
 
 Kodi: `Analysis/StructModel.cs`, `StructBuild.cs`, `StructLoads.cs`, `MeshPlan.cs`, `Sources/MidasExport.cs`, `MidasSend.cs`, `MidasMap.cs`,
 `Edit/Plan/PlanFixes.cs`, `Vk.Ui/PlanPanelsModel.cs`, `PlanPanelsMidas.cs`, `Analytic3D.cs`. Provat: `StructModelTests`; në Windows te pjesa `fillimi`.
+
+## Hapi 6: rezultatet, armimi, fletët
+
+Hapi **6 Rezultatet, armimi, fletët**. **Merr forcat** lexon nga MIDAS forcat e çdo kolone dhe trau për çdo rast, zhvendosjet dhe periodat. Kombinimet i bën
+programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te elementi nga i cili u krijua shufra e MIDAS-it, dhe armimi bëhet menjëherë me to.
+
+- **Shfrytëzimi** ngjyros çdo element: deri 60 %, 60–90 %, 90–100 %, nuk kalon, pa forca. Përqindja është e **seksionit** (sa afër është kufiri ku duhet
+  seksion më i madh); hekuri i vendosur ka rreshtin e vet, sepse programi e zgjedh aq sa duhet dhe është gjithmonë afër 100 %.
+- **N, My, Vz** në 3D ose në plan, si mbështjellëse, SGJK ose sizmike; te plani vlerat shkruhen përgjatë trarëve. **Zhvendosjet** tregojnë kolonat e zhvendosura
+  nga tërmeti sipas X ose Y dhe dr·ν/h të çdo kati.
+- Majtas: elementet që nuk kalojnë, ata në kufi, periodat, zhvendosja më e madhe, masa modale. Klikimi e çon pamjen tek elementi.
+- **Ndryshoje këtu**: seksioni i ri provohet menjëherë me forcat që ka; **Gjeje vetë** kërkon më të voglin që kalon (hapi 5 cm); **Vendos** e ndryshon te
+  katet e zgjedhura, edhe te të gjitha kolonat e tjera me të njëjtin emër e masë.
+- Pas ndryshimit forcat janë ende të modelit të mëparshëm: programi thotë sa ndryshime nuk janë dërguar. **Dërgo përsëri** (te një dokument bosh), pastaj
+  **Merr forcat**.
+
+| Elementi | Çfarë llogaritet nga forcat |
+|---|---|
+| Kolonat | N + M dyaksial, νd, përkulshmëria, prerja, ngujimi, si me forcat e marra nga një model i MIDAS-it |
+| Trarët | hekuri sipër dhe poshtë në skaje e në mes, ρmax te çernierat, stafat nga analiza dhe nga kapaciteti, VRd,max |
+| Ndërtesa | T1–T3, masa modale, dr·ν/h ≤ kufiri i rregullit **RG-10** |
+
+Programi refuzon kur te MIDAS është hapur model tjetër, kur analiza nuk ka krye, kur mungon një rast ose kur njësitë nuk janë kN dhe m. Forcat ruhen te projekti
+(`midas_forcat.json`, brenda `.vaeku`); **Hiqi** i heq dhe armimi kthehet te sasitë minimale.
+
+**Kujdes, para përdorimit në projekt:**
+
+- Leximi është provuar vetëm me një server prove dhe një program të pavarur llogaritjeje, jo ende me MIDAS Gen NX të vërtetë.
+- Muret, soletat dhe themelet nuk marrin ende forca nga MIDAS: armohen me llogaritjet e programit dhe sasitë minimale.
+- Te trarët nuk merren parasysh pllaka e soletës dhe forca aksiale; përdredhja vetëm shënohet kur kalon TRd,c, nuk projektohet.
+- Trarët mbi muret e bazamentit marrin prerje lokale të madhe nga rrjeta e murit; rezultati është në anën e sigurisë.
+
+Kodi: `Sources/MidasForces.cs`, `Analysis/ForceDesign.cs`, `Checks/Checker.cs`, `Edit/Plan/SectionSuggest.cs`, `Vk.Ui/PlanPanelsResults.cs`, `Result3D.cs`.
+Provat: `ForceDesignTests`; në Windows te pjesa `fillimi`.
 
 ## 1. Katet
 

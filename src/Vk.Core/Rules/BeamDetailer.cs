@@ -114,6 +114,8 @@ public static class BeamDetailer
         bool manual; double sCritOv, sMidOv, usedCrit, usedMid; int usedDst;
         /// <summary>Stafat që kërkon prerja: Ø dhe numri i degëve për çdo hapësirë.</summary>
         readonly Dictionary<BeamSpan, (int Dia, int Legs)> shear = new();
+        /// <summary>Prerja nga kapaciteti te I, M, J (kN), vetëm kur ka forca nga analiza.</summary>
+        readonly Dictionary<BeamSpan, double[]> cap = new();
         /// <summary>Zonat e mbivendosjes së copave vazhduese (s0, s1): stafat aty ≤ min(bw/4, 100) (EC8 5.6.3(4)).</summary>
         readonly List<(double A, double B)> lapZones = new();
         public Job(VkProject p, BeamLine ln, Urim r, List<string> log)
@@ -227,6 +229,15 @@ public static class BeamDetailer
             // stafat: Ø10 kur shufrat janë ≥ Ø25 (EC8 5.6.1, dbw ≥ dbL/4)
             if (Math.Max(dT, Math.Max(dE, dB)) >= 25) dst = Math.Max(dst, 10);
 
+            // ---------------- ρmax te çernierat (EC8 5.4.3.1.2(4)b): hekuri sipër që u vendos lejohet vetëm me aq hekur të shtypur poshtë;
+            // shtohet deri sa nxë një shtresë, përtej saj kontrolli thotë të rritet seksioni
+            for (int i = 0; i < spans.Count; i++)
+                foreach (var x in new[] { spans[i].Left, spans[i].Right })
+                {
+                    if (x is not { Critical: true } || sup.IndexOf(x) is not (>= 0 and var k)) continue; var s = spans[i]; double bd = s.B * (s.H - c - r.StirrupDia - 8), top = nTc[Part(s)] * Urim.Area(dT) + Math.Max(nTl[k], nTr[k]) * Urim.Area(dE);
+                    double need = Math.Max(0.5 * top, top - Eurocode.RhoMax(0, r.Fck, r.Fyk, r.MuPhi) * bd); if (need > bNeed[i] && Bars(need, dB) <= MaxPerLayer(s.B, c, dst, dB, r.MinClearSpacing)) bNeed[i] = need;
+                }
+
             // ---------------- ndryshimet me dorë (redaktori live): zëvendësojnë zgjedhjen automatike, kontrolli i gjykon
             var mv = p.Manual.Get(Kind, Key(ln));
             if (mv.Count > 0)
@@ -244,6 +255,17 @@ public static class BeamDetailer
             }
 
             // ---------------- Ø dhe degët e stafave sipas prerjes; shufrat vendosen brenda stafës më të trashë të linjës
+            // prerja nga kapaciteti (EC8 5.4.2.2) me hekurin që u zgjodh: te DCM dhe DCH çernierat te kolonat japin prerjen, jo vetëm analiza
+            if (spans.Any(s => s.Req.F is { Quake: true }))
+            {
+                var bAt = BottomBars(dB, bNeed);
+                foreach (var s in spans.Where(s => s.Req.F is { Quake: true }))
+                {
+                    // shtesa mbi mbështetje kalon në të dyja anët: numri më i madh i të dyjave
+                    double T(BeamSupport? x) => nTc[Part(s)] * Urim.Area(dT) + (x is null || sup.IndexOf(x) is not (>= 0 and var k) ? 0 : Math.Max(nTl[k], nTr[k]) * Urim.Area(dE)); double b = bAt.GetValueOrDefault(s, 2) * Urim.Area(dB);
+                    cap[s] = ForceDesign.Capacity(s, T(s.Left), b, T(s.Right), b, c, r);
+                }
+            }
             foreach (var s in spans) shear[s] = sCritOv > 0 ? (dst, 0) : ShearPick(s);
             dst = Math.Max(dst, shear.Values.Max(x => x.Dia));
             // ---------------- hekuri gjatësor
@@ -444,6 +466,33 @@ public static class BeamDetailer
 
         static double PolyLen(List<P2> q) { double L = 0; for (int i = 1; i < q.Count; i++) L += (q[i] - q[i - 1]).Len; return L; }
 
+        /// <summary>Skajet dhe copat e hekurit poshtë të një pjese pa nyje të ndarë.</summary>
+        (End E0, End E1, List<(double A, double B, bool S0, bool S1)> Pieces) BottomSplit(List<BeamSpan> seg, int d)
+        {
+            double depth = c + dst + d / 2.0;
+            var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, +1, depth, d, seg[0]);
+            var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, +1, depth, d, seg[^1]);
+            double a0 = e0.S, b0 = e1.S;
+            var nodes = new List<double> { a0 };
+            nodes.AddRange(ln.Supports.Where(x => x.Kind != SupportKind.Knee && x.Lo > a0 && x.Hi < b0 && x.S > a0 + 100 && x.S < b0 - 100
+                                                  && x.S > seg[0].S0 + 1 && x.S < seg[^1].S1 - 1).Select(x => x.S));
+            nodes.Add(b0);
+            return (e0, e1, Split(nodes, r.BeamLap(d, top: false), Leg(seg.Max(q => q.H), c, dst)));
+        }
+
+        /// <summary>Sa shufra poshtë dalin te çdo hapësirë: copa që mbulon disa hapësira merr numrin e më të ngarkuarës.</summary>
+        Dictionary<BeamSpan, int> BottomBars(int d, double[] need)
+        {
+            var res = new Dictionary<BeamSpan, int>();
+            foreach (var seg in Segments(+1))
+                foreach (var (a, b, _, _) in BottomSplit(seg, d).Pieces)
+                {
+                    var cov = seg.Where(q => q.S1 > a + 1 && q.S0 < b - 1).ToList(); if (cov.Count == 0) continue;
+                    int n = Math.Max(2, cov.Max(q => Bars(need[q.I], d))); foreach (var q in cov) res[q] = Math.Max(n, res.GetValueOrDefault(q));
+                }
+            return res;
+        }
+
         /// <summary>
         /// Poshtë: copat çdo dy akse brenda çdo pjese të faqes së poshtme pa nyje të ndarë. Te ndryshimi i lartësisë / kuotës së
         /// fundit dhe te thyerja konkave shufrat ndahen: futen deri te faqja e largët e mbështetjes dhe kthehen lart, ose vazhdojnë
@@ -451,20 +500,11 @@ public static class BeamDetailer
         /// </summary>
         void BottomPieces(int d, double[] need)
         {
-            double lap = r.BeamLap(d, top: false);
             double depth = c + dst + d / 2.0;
             int idx = 0;
             foreach (var seg in Segments(+1))
             {
-                var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, +1, depth, d, seg[0]);
-                var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, +1, depth, d, seg[^1]);
-                double a0 = e0.S, b0 = e1.S;
-                var nodes = new List<double> { a0 };
-                nodes.AddRange(ln.Supports.Where(x => x.Kind != SupportKind.Knee && x.Lo > a0 && x.Hi < b0 && x.S > a0 + 100 && x.S < b0 - 100
-                                                      && x.S > seg[0].S0 + 1 && x.S < seg[^1].S1 - 1).Select(x => x.S));
-                nodes.Add(b0);
-                double legs = Leg(seg.Max(q => q.H), c, dst);
-                var sp0 = Split(nodes, lap, legs);
+                var (e0, e1, sp0) = BottomSplit(seg, d);
                 for (int i = 1; i < sp0.Count; i++) lapZones.Add((sp0[i].A, sp0[i - 1].B));
                 bool sideways = true;
                 foreach (var (a, b, _, _) in sp0) foreach (var q in seg.Where(q => q.S1 > a + 1 && q.S0 < b - 1)) if (LapSide(q.B, d, Layers(q.B, d, Math.Max(2, Bars(need[q.I], d))).N1, 1).Up > 0) sideways = false;
@@ -788,10 +828,17 @@ public static class BeamDetailer
         /// <summary>Asw/s (mm²/m) që kërkon prerja: MIDAS, ose NEd i kolonës që mbillet mbi hapësirë kur MIDAS-i nuk e jep.</summary>
         double ShearNeed(BeamSpan s)
         {
+            if (s.Req.F is not null) return Math.Max(ZoneNeed(s, true), ZoneNeed(s, false));
             if (s.Req is { Known: true, Shear: > 0 } q) return q.Shear;
             double d = s.H - c - dst - 10;
             return ln.Planted.Where(z => z.N > 0 && z.S > s.Face0 && z.S < s.Face1)
                      .Select(z => Checks.Checker.PlantedShear(s, z) * 1e6 / (0.9 * d * r.Fyk / 1.15)).DefaultIfEmpty(0).Max();
+        }
+
+        /// <summary>Asw/s (mm²/m) te skajet ose në mes, nga forcat e analizës dhe nga kapaciteti.</summary>
+        double ZoneNeed(BeamSpan s, bool ends)
+        {
+            var f = s.Req.F!; var k = cap.GetValueOrDefault(s) ?? new double[3]; double v = ends ? Math.Max(Math.Max(f.VI, f.VJ), Math.Max(k[0], k[2])) : Math.Max(f.VM, k[1]); return ForceDesign.Asw(v, s.H, c, r);
         }
 
         /// <summary>
@@ -824,9 +871,9 @@ public static class BeamDetailer
             int legs = loops.Count * 2;
             if (sCritOv <= 0 && s.Req is { Known: true, Shear: > 0 } q)
             {
-                double sv = legs * Urim.Area(dst) * 1000 / q.Shear;
+                double sv = legs * Urim.Area(dst) * 1000 / (q.F is null ? q.Shear : Math.Max(ZoneNeed(s, true), 1)), sm = q.F is null ? sv : legs * Urim.Area(dst) * 1000 / Math.Max(ZoneNeed(s, false), 1);
                 if (sv < scr) scr = Math.Max(50, Num.Down(sv, 25));
-                if (sv < smid) smid = Math.Max(scr, Num.Down(sv, 25));
+                if (sm < smid) smid = Math.Max(scr, Num.Down(sm, 25));
             }
             // thyerja pa mbështetje: stafat e devijimit Asw = 2·As·fyd·sin(Δθ/2)/fywd brenda ±h/2 (≥ 3 të mbyllura, praktikë)
             if (sCritOv <= 0)

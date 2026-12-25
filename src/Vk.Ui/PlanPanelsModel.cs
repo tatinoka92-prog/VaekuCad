@@ -21,7 +21,7 @@ namespace Vk.Ui;
 /// </summary>
 public sealed partial class PlanWindow
 {
-    /// <summary>0 = vizatimi i zakonshëm, 4 = lidhjet analitike, 5 = MIDAS.</summary>
+    /// <summary>0 = vizatimi i zakonshëm, 4 = lidhjet analitike, 5 = MIDAS, 6 = rezultatet.</summary>
     int _stage;
     /// <summary>Pamja e modelit: "Fizik", "Analitik" ose "Të dyja".</summary>
     string _look = "Analitik";
@@ -36,26 +36,29 @@ public sealed partial class PlanWindow
 
     // ================================================================= hyrja, dalja
 
-    /// <summary>Hap hapin 4 ose 5; 0 = kthehet te vizatimi i zakonshëm.</summary>
+    /// <summary>Hap hapin 4, 5 ose 6; 0 = kthehet te vizatimi i zakonshëm.</summary>
     void Stage(int n)
     {
-        bool was = _stage > 0; _stage = n; _galSeen = "";
+        if (n > 0 && Draws(_ed.Tool)) _ed.SetTool(PlanTool.Select);     // para hapit: një mjet vizatimi do ta mbyllte përsëri (ToolsRow)
+        bool was = _stage > 0, other = _stage != n; if (_stage == 6 && n != 6) ResultsOff(); if (other) Say(""); _stage = n; _galSeen = "";
         if (n == 0) { if (!was) return; _glow.Clear(); _ed.LinksOn = false; _cv.Net = null; _cv.Veil = 0.5; _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); LeftMode(false); LayersRow(); UnderRow(); return; }
-        if (_check) CheckMode(false); if (_cv.NotesMode) NotesMode(false); if (!was) { _ed.Select(Array.Empty<string>()); _look = "Analitik"; } if (Draws(_ed.Tool)) _ed.SetTool(PlanTool.Select);
-        ShowLook(); LayersRow(); Segment(was && _seg != "Fleta" ? _seg : "3D"); RefreshRight(); UnderRow(); Prompt(); Struct(); if (n == 5) LookMidas();
+        if (_check) CheckMode(false); if (_cv.NotesMode) NotesMode(false); if (other) _ed.Select(Array.Empty<string>()); if (!was) _look = "Analitik";
+        ShowLook(); LayersRow(); if (n == 6) { _glow.Clear(); ResultsOn(); _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); } Segment(was && _seg != "Fleta" ? _seg : "3D"); RefreshRight(); UnderRow(); Prompt(); Struct(); if (n == 5) LookMidas();
     }
 
     /// <summary>Dalja nga hapat 4–6 te plani, para se të hapet një hap tjetër.</summary>
     void LeaveStage() { if (_check) CheckMode(false); Stage(0); if (_ed.LinksOn) ShowLinks(false); if (_seg != "Plani") Segment("Plani"); }
 
-    void ShowLook() { _ed.LinksOn = _look != "Fizik"; _cv.Veil = _look == "Analitik" ? 0.82 : 0.5; FillNet(); }
+    /// <summary>Pamja tregon modelin analitik, jo trupat (hapat 4 dhe 5).</summary>
+    bool Lines3 => _stage is 4 or 5 && _look != "Fizik";
+    void ShowLook() { _ed.LinksOn = Lines3; _cv.Veil = _look == "Analitik" ? 0.82 : 0.5; FillNet(); }
 
     // ================================================================= modeli në sfond
 
     /// <summary>Ndërton modelin analitik të ndërtesës me ndryshimet e tanishme; një herë njëkohësisht, dhe përsëri kur plani ndryshoi ndërkohë.</summary>
     async void Struct()
     {
-        if (_stage == 0 || _closed) return; if (ModelNow) { Modelled(); return; } if (_smBusy) { _smAgain = true; return; }
+        if (_stage is 0 or 6 || _closed) return; if (ModelNow) { Modelled(); return; } if (_smBusy) { _smAgain = true; return; }
         _smBusy = true; _jobs++; Busy(); RefreshRight();
         try
         {
@@ -65,7 +68,7 @@ public sealed partial class PlanWindow
         }
         catch (Exception ex) { VkLog.Write("PLANI-MODELI", ex); _sm = null; _smFor = (_s, _s.Version, _s.Rules); _smError = ex.GetBaseException().Message; Say("GABIM te modeli analitik: " + _smError); }
         finally { _smBusy = false; _jobs--; Busy(); }
-        if (_closed || _stage == 0) return; bool again = _smAgain; _smAgain = false; if (again && !ModelNow) { Struct(); return; } Guard("MODELI", Modelled);
+        if (_closed || _stage is 0 or 6) return; bool again = _smAgain; _smAgain = false; if (again && !ModelNow) { Struct(); return; } Guard("MODELI", Modelled);
     }
 
     /// <summary>Modeli është gati: pamja, numrat dhe panelet.</summary>
@@ -74,7 +77,7 @@ public sealed partial class PlanWindow
     /// <summary>Rrjeta e pllakave dhe numrat e MIDAS-it te plani i katit të hapur.</summary>
     void FillNet()
     {
-        if (_stage == 0 || _look == "Fizik" || _sm is not { } m || !m.Floors.Any(f => f.Level == _level.Id)) { _cv.Net = null; return; }
+        if (!Lines3 || _sm is not { } m || !m.Floors.Any(f => f.Level == _level.Id)) { _cv.Net = null; return; }
         double z = m.Floors.First(f => f.Level == _level.Id).Z; bool On(int n) => Math.Abs(m.At(n).Z - z) < 1; var seen = new HashSet<(int, int)>(); var no = new List<(P2, string, Color)>(); var g = new StreamGeometry(); var at = _ed.Lv.Els.Where(e => !e.Below).Select(e => e.Id).ToHashSet();
         using (var c = g.Open())
             foreach (var p in m.Plates.Where(p => p.Cat == Cat.Slab && p.N.All(On)))
@@ -93,7 +96,7 @@ public sealed partial class PlanWindow
         {
             int v = _s.Version; var live = _s.Live; var r = _s.Rules.For(live.Info); var have = _solidsFor == v ? _solids : null; bool both = _look == "Të dyja"; string one = _case; var parts = _stage == 5 ? _parts : _parts & ~ModelPart.Loads; var sel = _ed.Sel.Concat(_glow).ToHashSet(); var here = _ed.Lv.Els.Where(e => !e.Below).Select(e => e.Id).ToHashSet(); double top = CutAt(m) ?? double.MaxValue;
             var res = await System.Threading.Tasks.Task.Run(() => { var so = both ? have ?? Solids.Of(live, r) : have; var fr = Building3D.FrameOf(live.Elements); return (so, fr, m: Analytic3D.Build(m, fr, parts, sel, here, both ? so : null, one, top)); });
-            if (_closed) return; if (res.so is not null) { _solids = res.so; _solidsFor = v; } if (job != _job3 || _stage == 0) return;
+            if (_closed) return; if (res.so is not null) { _solids = res.so; _solidsFor = v; } if (job != _job3 || !Lines3) return;
             _v3.Parts = res.m?.Parts; _v3.Show(res.m?.Group, res.m?.Bounds ?? Rect3D.Empty, res.m?.Bounds ?? Rect3D.Empty); Marks(m, res.fr);
         }
         catch (Exception ex) { VkLog.Write("PLANI-3D", ex); Say("GABIM te 3D: " + ex.GetBaseException().Message); }
@@ -146,8 +149,8 @@ public sealed partial class PlanWindow
 
     void StageLeft()
     {
-        LeftMode(true); string seen = $"hapi{_stage}|{_smFor.V}|{_sm?.GetHashCode()}|{_smBusy}|{_smError}|{_parts}|{_case}|{_s.Rules.GetHashCode()}|{_s.GetHashCode()}"; if (seen == _galSeen) return; _galSeen = seen; _gallery.Children.Clear();
-        if (_stage == 5) { MidasLeft(); return; }
+        LeftMode(true); string seen = _stage == 6 ? $"rez|{_builtFor}|{_s.Version}|{_built?.Checks.GetHashCode()}|{string.Join(",", _ed.Sel)}|{_allBad}|{_allNear}" : $"hapi{_stage}|{_smFor.V}|{_sm?.GetHashCode()}|{_smBusy}|{_smError}|{_parts}|{_case}|{_s.Rules.GetHashCode()}|{_s.GetHashCode()}"; if (seen == _galSeen) return; _galSeen = seen; _gallery.Children.Clear();
+        if (_stage == 6) { ResultsLeft(); return; } if (_stage == 5) { MidasLeft(); return; }
         _gallery.Children.Add(LeftHead("ÇFARË SHFAQET"));
         foreach (var (part, name, sub, col) in PartRows)
         {
@@ -234,7 +237,7 @@ public sealed partial class PlanWindow
 
     void UnderRow()
     {
-        bool on = _stage > 0 && _seg != "Fleta" && !_cv.NotesMode && ActualHeight >= 820; _under.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return; if (_stage == 5) { SendRow(); return; }
+        bool on = _stage > 0 && _seg != "Fleta" && !_cv.NotesMode && (_stage == 6 || ActualHeight >= 820); _under.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return; if (_stage == 6) { LegendRow(); return; } if (_stage == 5) { SendRow(); return; }
         var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
         foreach (var (icon, title, text, count) in Details)
         {
@@ -249,6 +252,7 @@ public sealed partial class PlanWindow
     /// <summary>"Fizik | Analitik | Të dyja"; te hapi 5 edhe çfarë tregohet mbi model.</summary>
     void StageBar()
     {
+        if (_stage == 6) { ResultsBar(); return; }
         void M(string text, string id, bool on, string tip, Action go) { var b = Seg(text, on, () => Guard("PAMJA", () => { go(); ModeBar(); if (_seg == "3D") Draw3D(); _cv.InvalidateVisual(); })); b.ToolTip = tip; b.Focusable = false; AutomationProperties.SetAutomationId(b, id); if (_draw.Children.Count > 3) b.Margin = new Thickness(b.Margin.Left, b.Margin.Top, 3, b.Margin.Bottom); _draw.Children.Add(b); }
         foreach (var (k, id, tip) in new[] { ("Fizik", "pamjaFizik", "Elementet siç i vizatove"), ("Analitik", "pamjaAnalitik", "Vijat, pllakat dhe nyjet si shkojnë te MIDAS"), ("Të dyja", "pamjaDyja", "Modeli analitik brenda trupave") }) M(k, id, _look == k, tip, () => { _look = k; ShowLook(); });
         if (_stage != 5) return; _draw.Children.Add(new Border { Width = 1, Background = Ui.B(Ui.Line), Margin = new Thickness(6, 3, 6, 3) });
@@ -256,12 +260,12 @@ public sealed partial class PlanWindow
         else M("Numrat", "pamjaNumrat", _numbers, "Numrat e shufrave siç dalin te MIDAS", () => { _numbers = !_numbers; FillNet(); });
     }
 
-    /// <summary>Butonat poshtë te hapat 4 dhe 5.</summary>
+    /// <summary>Butonat poshtë te hapat 4, 5 dhe 6.</summary>
     void StageFoot()
     {
         Button B(string text, string id, bool primary, bool on, string tip, Action go) { var b = Ui.Flat(text, primary: primary); b.Padding = new Thickness(16, 7, 16, 8); b.Margin = new Thickness(8, 0, 0, 0); b.FontWeight = FontWeights.SemiBold; b.IsEnabled = on; b.ToolTip = tip; b.Focusable = false; AutomationProperties.SetAutomationId(b, id); b.Click += (_, _) => Guard("HAPI", go); _act.Children.Add(b); return b; }
         _source.Visibility = Visibility.Collapsed; _sum.Visibility = _act.Visibility = Visibility.Visible; _out.Visibility = _design.Visibility = Visibility.Collapsed; if (_fileButtons is not null) _fileButtons.Visibility = Visibility.Visible;
-        if (_stage == 5) { MidasFoot(B); return; }
+        if (_stage == 6) { ResultsFoot(B); return; } if (_stage == 5) { MidasFoot(B); return; }
         var fixes = ModelNow ? PlanFixes.Proposed(_s, _sm!.Issues) : new(); int n = fixes.Count, bad = _sm?.Issues.Count(i => i.Kind == IssueKind.Error) ?? 0, ask = _sm?.Issues.Count(i => i.Kind == IssueKind.Ask) ?? 0; _sum.Text = _sm is null ? "" : bad + ask == 0 ? "Asnjë element i shkëputur" : $"{(bad > 0 ? $"{bad} {(bad == 1 ? "gabim" : "gabime")}" : "")}{(bad > 0 && ask > 0 ? " · " : "")}{(ask > 0 ? $"{ask} për ty" : "")}"; _sum.Foreground = Ui.B(bad > 0 ? Ui.Red : ask > 0 ? Ui.Orange : Ui.Green);
         if (n > 0) B(n == 1 ? "Prano propozimin" : $"Prano propozimet ({n})", "pranoPropozimet", false, true, "Zbaton zgjidhjet e kuqe të panelit; Ctrl+Z i kthen të gjitha", () => { if (!_ed.Apply(PlanFixes.Proposed(_s, _sm!.Issues))) Say(_ed.Message); });
         B("Vazhdo: MIDAS  →", "vazhdoMidas", true, true, "Ngarkesat, sizmika dhe dërgimi", () => Stage(5));

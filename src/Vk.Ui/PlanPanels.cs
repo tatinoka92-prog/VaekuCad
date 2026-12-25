@@ -96,6 +96,7 @@ public sealed partial class PlanWindow
 
     void RefreshRight()
     {
+        if (_stage == 6) ResultsPicked();
         _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
@@ -107,7 +108,7 @@ public sealed partial class PlanWindow
         var sel = _ed.Selected.ToList();
         if (sel.Count == 0 && _ed.SelLines.Count > 0) { LinesPanel(); Foot(); return; }
         if (_ed.OneDig is { } dig) { DigPanel(dig); Foot(); return; }
-        if (sel.Count == 0 && _stage > 0 && _ed.SelHole is null) { if (_stage == 4) LinksStage(); else MidasStage(); Foot(); return; }
+        if (sel.Count == 0 && _stage > 0 && _ed.SelHole is null) { if (_stage == 4) LinksStage(); else if (_stage == 6) ResultsStage(); else MidasStage(); Foot(); return; }
         if (sel.Count == 0) { Nothing(); Foot(); return; }
         var e = sel[0]; var stair = _ed.Stair; bool one = sel.Count == 1 || stair is not null;
         var head = new StackPanel { Orientation = Orientation.Horizontal };
@@ -117,7 +118,7 @@ public sealed partial class PlanWindow
         if (_stage > 0) { var back = Ui.T("‹ Gjithë modeli", 12, false, Blue, new Thickness(12, 2, 0, 0)); back.Cursor = System.Windows.Input.Cursors.Hand; back.MouseLeftButtonDown += (_, e) => { e.Handled = true; Guard("PANELI", () => { _ed.Select(Array.Empty<string>()); RefreshRight(); if (_seg == "3D") Draw3D(); }); }; head.Children.Add(back); }
         _rightHead.Children.Add(head);
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 8, 0, -8) };
-        foreach (var t in new[] { "Gjeometria", "Armimi", "Kontrolli", "Ndikimi" })
+        foreach (var t in _stage == 6 ? new[] { "Rezultati", "Gjeometria", "Armimi", "Kontrolli" } : new[] { "Gjeometria", "Armimi", "Kontrolli", "Ndikimi" })
         {
             bool on = t == _tab;
             var b = new Button { Content = t, Tag = "skeda", Background = Brushes.Transparent, BorderBrush = Ui.B(on ? Ui.Red : Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 2), Padding = new Thickness(8, 3, 8, 5), Foreground = Ui.B(on ? Ui.Red : Ui.Ink), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, Cursor = Cursors.Hand };
@@ -127,6 +128,7 @@ public sealed partial class PlanWindow
         _rightHead.Children.Add(tabs);
         switch (_tab)
         {
+            case "Rezultati": ResultTab(e, one); break;
             case "Armimi": RebarTab(e, one); break;
             case "Kontrolli": CheckTab(e, one); break;
             case "Ndikimi": EffectsTab(); break;

@@ -23,6 +23,9 @@ public sealed class VkProject
     /// <summary>Vendimet për modelin analitik (hapi 4): çfarë nuk shkon te MIDAS dhe cilat vërejtje u pranuan. Zëvendësohet kur ndryshon.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Analysis.MidasChoice? Midas { get; set; }
 
+    /// <summary>Forcat e analizës së fundit te MIDAS (hapi 6), të lidhura me elementet sipas Id. E përbashkët për të gjitha kopjet; nuk ndryshohet.</summary>
+    [JsonIgnore] public Sources.MidasForces? Results { get; set; }
+
     public IEnumerable<Element> Of(Cat c) => Elements.Where(e => e.Cat == c);
 
     /// <summary>Ndryshimet me dorë të inxhinierit (vk_manual.json): projektuesit i respektojnë kur armojnë.</summary>
@@ -71,7 +74,7 @@ public sealed class VkProject
     /// <summary>I njëjti projekt me vetëm këto elemente (të njëjtat objekte, jo kopje).</summary>
     internal VkProject With(List<Element> only)
     {
-        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; return c;
+        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas, Results = Results }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; return c;
     }
 
     public Tower? TowerOf(Element e) => Towers is not { Count: > 0 } ? null : TowerAt(e.Outline.Count >= 3 ? Geo.Centroid(e.Outline.Select(q => q.XY).ToList()) : (e.P1.XY + e.P2.XY) / 2);
@@ -329,12 +332,16 @@ public sealed class Requirement
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double MidasAs { get; set; }
     /// <summary>Rezultati i analizës së fundit (kesh; rillogaritet kur ndryshon seksioni ose rregullat).</summary>
     [JsonIgnore] public Rules.ColumnAnalysisResult? Analysis { get; set; }
+    /// <summary>Analizat e bëra me këto forca, për çdo seksion dhe rregull të provuar: ndahen mes kopjeve të projektit.</summary>
+    [JsonIgnore] internal System.Collections.Concurrent.ConcurrentDictionary<string, Rules.ColumnAnalysisResult>? Cache { get; set; }
+    /// <summary>Trau: mbështjellëset nga forcat e MIDAS-it, përgjatë gjithë gjatësisë.</summary>
+    [JsonIgnore] public Analysis.BeamDemand? Beam { get; set; }
 
     /// <summary>Kopje e pavarur; swap = ndërron drejtimet b ↔ h të forcave (kolona e Revit-it e kthyer 90° ndaj MIDAS-it).</summary>
     public Requirement Clone(bool swap) => new()
     {
         AsLong = AsLong, AsTop = AsTop?.ToArray(), AsBot = AsBot?.ToArray(), AsShear = AsShear, NEd = NEd, NEdMin = NEdMin,
-        Source = Source, MidasAs = MidasAs,
+        Source = Source, MidasAs = MidasAs, Beam = Beam, Cache = swap ? null : Cache,
         Forces = Forces?.Select(f => swap ? f.Swapped() : f.Copy()).ToList(),
     };
 }

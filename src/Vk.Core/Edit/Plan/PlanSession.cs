@@ -383,8 +383,25 @@ public sealed class PlanSession
             foreach (var b in fl.Beams) Name(b.Id, b.Label);
             foreach (var s in fl.Slabs) Name(s.Id, s.Mark);
             foreach (var t in fl.Stairs) Name(t.Id, t.Mark);
+            if (fl.Levels.Count > 1) Typical(fl);
         }
         void Name(string id, string n) { if (id.Length > 0 && n.Length > 0) _names.TryAdd(id, Regex(n)); }
+        // plani TIP vizaton vetëm katin e parë: elementi i njëjtë mbi të, në çdo kat të grupit, ka të njëjtin emër
+        void Typical(PlanSheet.Floor fl)
+        {
+            double z0 = fl.Levels[0].Elev; var ids = fl.Cuts.Select(c => c.Id).Concat(fl.Beams.Select(b => b.Id)).Concat(fl.Slabs.Select(s => s.Id)).ToHashSet();
+            foreach (var g in Live.Elements.GroupBy(e => (e.Cat, Math.Round(e.B), Math.Round(e.H))))
+            {
+                var first = g.Where(e => ids.Contains(e.Id) && _names.ContainsKey(e.Id)).Select(e => (E: e, A: At(e))).ToList(); if (first.Count == 0) continue;
+                foreach (var o in g.Where(e => !_names.ContainsKey(e.Id)))
+                {
+                    var q = At(o);
+                    foreach (var l in fl.Levels.Skip(1)) if (first.FirstOrDefault(x => Same(x.A, q, l.Elev - z0)) is { E: { } s }) { _names[o.Id] = _names[s.Id]; break; }
+                }
+            }
+            static (P2 A, P2 B, double Z) At(Element e) { if (e.Outline.Count < 3) return (e.P1.XY, e.P2.XY, e.P1.Z); var b = Geo.BoundsOf(e.Outline.Select(p => p.XY)); return (new(b.MinX, b.MinY), new(b.MaxX, b.MaxY), e.Outline[0].Z); }
+            static bool Same((P2 A, P2 B, double Z) a, (P2 A, P2 B, double Z) b, double dz) => Math.Abs(a.Z + dz - b.Z) < 60 && ((a.A - b.A).Len < 30 && (a.B - b.B).Len < 30 || (a.A - b.B).Len < 30 && (a.B - b.A).Len < 30);
+        }
         return _floors = fls;
         // "T11-3 40x50" → "T11-3"
         static string Regex(string s) { int i = s.IndexOf(' '); return i > 0 && s.Length > i + 1 && char.IsDigit(s[i + 1]) ? s[..i] : s; }

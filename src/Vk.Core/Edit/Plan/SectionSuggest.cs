@@ -8,6 +8,12 @@ namespace Vk.Core.Edit;
 public sealed record SectionOption(double B, double H, Status Status, string Provided, string Why)
 {
     public bool Ok => Status == Status.Ok;
+    /// <summary>Shfrytëzimi më i madh me këtë seksion dhe çfarë e jep; 0 kur nuk ka forca nga analiza.</summary>
+    public double Use { get; init; }
+    public string UseBy { get; init; } = "";
+    /// <summary>Kolona: νd dhe kufiri i saj.</summary>
+    public double Nu { get; init; }
+    public double NuMax { get; init; }
 }
 
 /// <summary>
@@ -34,6 +40,9 @@ public static class SectionSuggest
         }
         return res;
     }
+
+    /// <summary>Një seksion i vetëm, i zgjedhur nga përdoruesi; 0 × 0 = i tanishmi.</summary>
+    public static SectionOption Try(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, double b, double h) => Eval(Part(live, e, ids), r, manual, e, ids, b, h);
 
     /// <summary>Përmasat që provohen, nga sipërfaqja më e vogël: kolona katrore mbetet katrore, trau rritet së pari në lartësi.</summary>
     public static List<(double B, double H)> Sizes(Element e)
@@ -70,7 +79,8 @@ public static class SectionSuggest
             var here = ck.FirstOrDefault(c => c.Ids.Contains(e.Id)) ?? ck.FirstOrDefault();
             var st = ck.Count == 0 ? Status.NoRebar : bad is not null ? Status.Fail : ck.Any(c => c.Status == Status.NoRebar) ? Status.NoRebar : Status.Ok;
             var l = bad?.Lines.FirstOrDefault(x => !x.Ok);
-            return new SectionOption(b > 0 ? b : e.B, h > 0 ? h : e.H, st, here?.Provided ?? "", l is null ? "" : $"{l.Name}: {l.Value} ({l.Limit})");
+            var top = ck.OrderByDescending(c => c.Shown.U).FirstOrDefault(); var an = p.Elements.Where(x => ids.Contains(x.Id)).Select(x => x.Req?.Analysis).Where(x => x is not null).OrderByDescending(x => x!.Nu).FirstOrDefault();
+            return new SectionOption(b > 0 ? b : e.B, h > 0 ? h : e.H, st, here?.Provided ?? "", l is null ? "" : $"{l.Name}: {l.Value} ({l.Limit})") { Use = top?.Shown.U ?? 0, UseBy = top?.Shown.By ?? "", Nu = an?.Nu ?? 0, NuMax = an?.NuMax ?? 0 };
         }
         catch (Exception ex) { return new SectionOption(b, h, Status.NoRebar, "", ex.Message); }
     }
@@ -96,7 +106,7 @@ public static class SectionSuggest
         }
         foreach (var sup in p.Elements.Where(x => x.Cat is Cat.Column or Cat.Wall && !set.Contains(x)))
             if (set.Where(x => x.Cat == Cat.Beam).ToList().Any(b => On(sup, b.P1) || On(sup, b.P2))) set.Add(sup);
-        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas };
+        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, Results = p.Results };
         c.Elements.AddRange(p.Elements.Where(set.Contains));
         return c;
     }

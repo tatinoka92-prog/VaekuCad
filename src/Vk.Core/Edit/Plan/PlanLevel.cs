@@ -184,6 +184,18 @@ public sealed class PlanLevel
 
     // ------------------------------------------------------------------------------------------------ e njëjta në katet e tjera
 
+    /// <summary>
+    /// Elementet e tjera të të njëjtit tip: në katin e <paramref name="e"/> kanë të njëjtin emër dhe të njëjtin seksion. Për çdo njërin kthehen
+    /// pjesët e tij te katet e <paramref name="chosen"/> (pjesë të <paramref name="e"/>-së), kur kanë atje të njëjtin seksion me të.
+    /// </summary>
+    public static (int Others, List<Element> Parts) Alike(VkProject p, Element e, IReadOnlyCollection<Element> chosen, Func<Element, string> name)
+    {
+        static bool Near(Element a, Element b) => Math.Abs(Base(a) - Base(b)) < 300 && Math.Abs(Top(a) - Top(b)) < 300; static bool Size(Element a, Element b) => Math.Abs(a.B - b.B) < 1 && Math.Abs(a.H - b.H) < 1;
+        string mark = name(e); if (mark.Length == 0) return (0, new()); var mine = Stack(p, e).Select(x => x.Id).ToHashSet(); int n = 0; var res = new List<Element>();
+        foreach (var o in p.Of(e.Cat).Where(o => !mine.Contains(o.Id) && o.Role == e.Role && Near(o, e) && Size(o, e) && name(o) == mark).ToList()) { var part = Stack(p, o).Where(x => chosen.Any(c => Near(x, c) && Size(x, c))).ToList(); if (part.Count > 0) { n++; res.AddRange(part); } }
+        return (n, res.DistinctBy(x => x.Id).ToList());
+    }
+
     /// <summary>Të gjitha katet e së njëjtës kolonë ose të njëjtit mur (nga poshtë lart), edhe kur ndryshon seksioni.</summary>
     public static List<Element> Stack(VkProject p, Element e)
     {

@@ -183,7 +183,7 @@ public sealed partial class PlanWindow
 
     void StepsRow()
     {
-        _steps.Children.Clear(); int now = _stage > 0 ? _stage : _check ? 6 : _ed.Tool == PlanTool.Load ? 3 : _ed.Tool == PlanTool.Axis ? 1 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
+        _steps.Children.Clear(); int now = _stage > 0 ? _stage : _ed.Tool == PlanTool.Load ? 3 : _ed.Tool == PlanTool.Axis ? 1 : 2; string? next = new[] { Components.Columns, Components.Beams, Components.Walls, Components.Slabs }.FirstOrDefault(Shell.Has);
         void Step(int n, string text, string tip, Action? go)
         {
             bool done = n < now, on = n == now; var c = done ? Ui.Green : on ? Ui.Red : Color.FromRgb(119, 119, 119);
@@ -200,7 +200,7 @@ public sealed partial class PlanWindow
         Step(3, "Ngarkesat", "Përdorimi i fushave, shtresat, muret ndarëse dhe shumat e katit", () => { LeaveStage(); Tool(PlanTool.Load); });
         Step(4, "Lidhjet analitike", "Aksi analitik, lidhjet e ngurta dhe nyjet si shkojnë në analizë", () => Stage(4));
         Step(5, "MIDAS", "Ngarkesat, sizmika dhe dërgimi i modelit te MIDAS për analizë", () => Stage(5));
-        Step(6, "Armimi dhe fletët", "Elementet që kalojnë dhe ato që nuk kalojnë; dritaret e armimit", next is null ? null : () => { LeaveStage(); if (Draws(_ed.Tool)) Tool(PlanTool.Select); CheckMode(true); ToolsRow(); });
+        Step(6, "Rezultatet, armimi, fletët", "Forcat nga MIDAS, elementet që kalojnë dhe ato që nuk kalojnë; dritaret e armimit dhe planet", next is null ? null : () => Stage(6));
         int under = _s.Live.Levels.Count(l => l.Elev < -300), over = _s.Live.Levels.Count - under; string name = _s.Live.Info.Name;
         _projectText.Text = $"{(string.IsNullOrWhiteSpace(name) || name.StartsWith('[') ? "" : name + " · ")}{(under > 0 ? $"{under} {(under == 1 ? "nëntokë" : "nëntoka")} + " : "")}{over} {(over == 1 ? "kat" : "kate")}";
     }

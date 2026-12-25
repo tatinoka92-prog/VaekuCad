@@ -131,8 +131,7 @@ public static class ColumnAnalysis
         if (q?.Forces is not { Count: > 0 } || st.Sec.Steel is not null) return null;
         string key = Key(st, r, cover);
         if (q.Analysis is { } old && old.Key == key) return old;
-        var res = Run(st.Sec, q.Forces, ClearHeight(st), r, cover);
-        res.Key = key;
+        if (q.Cache is null || !q.Cache.TryGetValue(key, out var res)) { res = Run(st.Sec, q.Forces, ClearHeight(st), r, cover); res.Key = key; q.Cache?.TryAdd(key, res); }
         if (q.Source != SourceTag) q.MidasAs = q.AsLong;
         q.AsLong = Math.Round(res.AsStrength);
         q.NEd = Math.Round(res.NEd);

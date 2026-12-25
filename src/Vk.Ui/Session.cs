@@ -157,8 +157,9 @@ static class Session
         if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
         Plan = LoadSide(PlanPath, PlanFile.Load, "ndryshimet e planit");
         Info = LoadSide(InfoPath, ProjectFile.Load, "të dhënat e projektit");
-        _project = PlanSession.Geometry(Source!, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
-        Info.Apply(_project.Info, Source!.Info);
+        Source!.Results = Vk.Core.Sources.MidasForces.Load(Folder);
+        _project = PlanSession.Geometry(Source, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
+        Info.Apply(_project.Info, Source.Info);
         Pipeline.Detail(_project, Rules, Log, Manual);
         Checks = Pipeline.Check(Project!, Rules, Log);
         _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).Distinct().ToList();     // edhe skedarët e prishur
@@ -230,6 +231,27 @@ static class Session
             }
             SheetOpt.Plan = notes.Empty ? null : notes.Clone();
             SaveSheetOpt();
+        }
+        RulesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Forcat e marra nga MIDAS (null = hiqen): ruhen pranë projektit dhe gjithë kolonat e trarët armohen e kontrollohen prej tyre. Kur
+    /// armimi dështon, projekti mbetet me forcat e mëparshme.
+    /// </summary>
+    /// <param name="of">Projekti të cilit i përkasin; kur ndërkohë u hap një tjetër, nuk vendosen.</param>
+    public static void SetForces(Vk.Core.Sources.MidasForces? f, VkProject? of = null)
+    {
+        lock (Gate)
+        {
+            if (Source is null || of is not null && !ReferenceEquals(of, Source)) throw new InvalidOperationException("Ndërkohë u hap një projekt tjetër: forcat nuk u vendosën."); var before = Source.Results;
+            try
+            {
+                Source.Results = f; var b = PlanSession.Build(Source, Plan, Rules, Manual); Info.Apply(b.P.Info, Source.Info);
+                if (Folder is { } dir) { if (f is not null) f.Save(dir); else if (File.Exists(Path.Combine(dir, Vk.Core.Sources.MidasForces.FileName))) File.Delete(Path.Combine(dir, Vk.Core.Sources.MidasForces.FileName)); }
+                _project = b.P; Checks = b.Checks; Log.AddRange(b.Log); Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
+            }
+            catch { Source.Results = before; throw; }
         }
         RulesChanged?.Invoke();
     }

@@ -63,7 +63,7 @@ public static class MidasSend
         throw new InvalidOperationException($"tabela {table} nuk u lexua ({Message(body) ?? "gabim " + (int)r.StatusCode})");
     }
 
-    static string? Message(string body)
+    internal static string? Message(string body)
     {
         try { using var d = JsonDocument.Parse(body); if (d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.TryGetProperty("error", out var e)) return e.ValueKind == JsonValueKind.Object && e.TryGetProperty("message", out var m) ? m.ToString() : e.ToString(); } catch (JsonException) { }
         return null;

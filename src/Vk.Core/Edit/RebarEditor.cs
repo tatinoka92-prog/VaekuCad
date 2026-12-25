@@ -101,7 +101,7 @@ public static class RebarEditor
             c.Elements[i].Role = p.Elements[i].Role;
             c.Elements[i].MidasReq = p.Elements[i].MidasReq;
         }
-        c.Manual = p.Manual.Clone();
+        c.Manual = p.Manual.Clone(); c.Results = p.Results;
         if (chosen) foreach (var kv in p.Chosen) c.Chosen[kv.Key] = new Dictionary<string, string>(kv.Value);
         return c;
     }

@@ -31,19 +31,20 @@ static class Building3D
     /// <param name="show">Cilat elemente duken.</param>
     /// <param name="focus">Elementet e katit të hapur: klikimi dyfish i përshtat.</param>
     /// <param name="check">Kontrolli: e kuqe kush nuk kalon, jeshile kush kalon. Null = ngjyrat e zakonshme.</param>
-    public static Model? Build(IReadOnlyList<ElSolid> solids, Func<ElSolid, bool> show, IReadOnlySet<string> selected, IReadOnlySet<string> focus, IReadOnlyDictionary<string, (Status S, string Why)>? check)
+    /// <param name="paint">Ngjyra e çdo elementi (te rezultatet e analizës); ngjyra e tejdukshme vizatohet e fundit, me vija të çelëta.</param>
+    public static Model? Build(IReadOnlyList<ElSolid> solids, Func<ElSolid, bool> show, IReadOnlySet<string> selected, IReadOnlySet<string> focus, IReadOnlyDictionary<string, (Status S, string Why)>? check, Func<Element, Color>? paint = null)
     {
         if (solids.Count == 0) return null;
         // qendra nga i gjithë modeli: pamja nuk lëviz kur fshihen shtresa
         var fr = FrameOf(solids.Select(s => s.E)); Point3D P(P3 q) => fr.P(q);
 
         var meshes = new Dictionary<Color, (List<Point3D> V, List<(int, string)> Parts)>();
-        var ev = new List<Point3D>(); var et = new List<int>(); int edges = 0;
+        var ev = new List<Point3D>(); var et = new List<int>(); var gv = new List<Point3D>(); var gt = new List<int>(); int edges = 0;
         var fb = Rect3D.Empty;
         foreach (var s in solids)
         {
             if (!show(s)) continue;
-            var col = selected.Contains(s.E.Id) ? Sel : check is not null ? check.TryGetValue(s.E.Id, out var c) ? Ui.Of(c.S) : Color.FromRgb(225, 225, 225) : Of(s.E.Cat);
+            var col = paint is not null ? paint(s.E) : selected.Contains(s.E.Id) ? Sel : check is not null ? check.TryGetValue(s.E.Id, out var c) ? Ui.Of(c.S) : Color.FromRgb(225, 225, 225) : Of(s.E.Cat);
             if (!meshes.TryGetValue(col, out var m)) meshes[col] = m = (new(), new());
             m.Parts.Add((m.V.Count, s.E.Id));
             // trarët 3 mm më të ngushtë dhe më poshtë: faqet e njëjta me soletën dhe kolonën nuk dridhen
@@ -64,26 +65,31 @@ static class Building3D
                     m.V.Add(p); m.V.Add(q); m.V.Add(w);
                     if (focus.Contains(s.E.Id)) fb.Union(p);
                 }
-                if (edges < 30000) foreach (var (a, d) in lines) { Tube(ev, et, P(Nudge(a)), P(Nudge(d)), 0.014); edges++; }
+                if (edges < 30000) foreach (var (a, d) in lines) { if (col.A < 255) Tube(gv, gt, P(Nudge(a)), P(Nudge(d)), 0.012); else Tube(ev, et, P(Nudge(a)), P(Nudge(d)), 0.014); edges++; }
             }
         }
         var g = new Model3DGroup(); var parts = new Dictionary<MeshGeometry3D, List<(int, string)>>();
-        foreach (var (col, m) in meshes)
+        foreach (var (col, m) in meshes.OrderByDescending(x => x.Key.A))
         {
+            if (col.A < 255) Lines();
             if (m.V.Count == 0) continue;
             var mesh = new MeshGeometry3D { Positions = new Point3DCollection(m.V), TriangleIndices = new Int32Collection(Enumerable.Range(0, m.V.Count)) };
             mesh.Freeze(); parts[mesh] = m.Parts;
             var br = new SolidColorBrush(col); br.Freeze(); var mat = new DiffuseMaterial(br); mat.Freeze();
             g.Children.Add(new GeometryModel3D(mesh, mat) { BackMaterial = mat });
         }
-        if (ev.Count > 0)
-        {
-            var mesh = new MeshGeometry3D { Positions = new Point3DCollection(ev), TriangleIndices = new Int32Collection(et) }; mesh.Freeze();
-            var br = new SolidColorBrush(Edge); br.Freeze(); var mat = new DiffuseMaterial(br); mat.Freeze();
-            g.Children.Add(new GeometryModel3D(mesh, mat));
-        }
-        g.Freeze();
+        Lines(); g.Freeze();
         return new Model(g, g.Bounds, fb.IsEmpty ? g.Bounds : fb, parts);
+
+        // vijat para trupave të tejdukshëm: përndryshe pas tyre nuk do të dukeshin
+        void Lines()
+        {
+            foreach (var (v, t, c) in new[] { (ev, et, Edge), (gv, gt, Color.FromRgb(176, 178, 182)) })
+            {
+                if (v.Count == 0) continue; var mesh = new MeshGeometry3D { Positions = new Point3DCollection(v), TriangleIndices = new Int32Collection(t) }; mesh.Freeze();
+                var br = new SolidColorBrush(c); br.Freeze(); var mat = new DiffuseMaterial(br); mat.Freeze(); g.Children.Add(new GeometryModel3D(mesh, mat)); v.Clear();
+            }
+        }
     }
 
     internal static void Tube(List<Point3D> v, List<int> ix, Point3D a, Point3D b, double d)

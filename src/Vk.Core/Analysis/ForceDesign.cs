@@ -1,0 +1,256 @@
+using Vk.Core.Rules;
+using Vk.Core.Sources;
+
+namespace Vk.Core.Analysis;
+
+/// <summary>
+/// Çfarë kërkon analiza nga një tra, për çdo skaj shufre të MIDAS-it (dy vlera për shufër, si <see cref="MemberForces.S"/>): mbështjellësja e
+/// momentit dhe prerjes në kombinimet e gjendjes së fundit, prerja e ngarkesave te kombinimi sizmik dhe hekuri që del prej tyre.
+/// </summary>
+public sealed class BeamDemand
+{
+    public double[] S { get; init; } = Array.Empty<double>();
+    /// <summary>Momenti më i madh dhe më i vogël (kNm, pozitiv kur tërhiqet poshtë).</summary>
+    public double[] MMax { get; init; } = Array.Empty<double>();
+    public double[] MMin { get; init; } = Array.Empty<double>();
+    /// <summary>|VEd| (kN) dhe |V| nga G + ψ2·Q te kombinimi sizmik.</summary>
+    public double[] V { get; init; } = Array.Empty<double>();
+    public double[] Vg { get; init; } = Array.Empty<double>();
+    /// <summary>|TEd| (kNm).</summary>
+    public double[] T { get; init; } = Array.Empty<double>();
+    public double[] AsTop { get; init; } = Array.Empty<double>();
+    public double[] AsBot { get; init; } = Array.Empty<double>();
+    /// <summary>Ka kombinim sizmik: prerja nga kapaciteti llogaritet.</summary>
+    public bool Quake { get; init; }
+    /// <summary>Asw/s (mm²/m) për 1 kN prerje.</summary>
+    public double PerKn { get; init; }
+    /// <summary>Pjesa e dritës me stafa të dendura te çdo skaj (<see cref="Urim.BeamDenseFraction"/>): kufiri mes prerjes së skajeve dhe të mesit.</summary>
+    public double Dense { get; init; } = 0.25;
+
+    /// <summary>Vlera më e madhe e një madhësie ndërmjet dy vendeve, me interpolim te kufijtë.</summary>
+    public static double Peak(double[] s, double[] v, double a, double b)
+    {
+        double best = 0; if (a > b) (a, b) = (b, a);
+        for (int i = 0; i + 1 < s.Length; i += 2)
+        {
+            double x0 = s[i], x1 = s[i + 1], v0 = v[i], v1 = v[i + 1]; if (x0 > x1) (x0, x1, v0, v1) = (x1, x0, v1, v0); if (x1 < a - 1 || x0 > b + 1) continue;
+            double At(double x) => x1 - x0 < 1 ? Math.Max(v0, v1) : v0 + (v1 - v0) * Math.Clamp((x - x0) / (x1 - x0), 0, 1); best = Math.Max(best, Math.Max(At(Math.Max(a, x0)), At(Math.Min(b, x1))));
+        }
+        return best;
+    }
+}
+
+/// <summary>Forcat e një hapësire trau (kN, kNm): prerja te I, M, J, ajo e ngarkesave te kombinimi sizmik në faqe, momentet dhe përdredhja.</summary>
+public sealed record SpanForce(double VI, double VM, double VJ, double GI, double GM, double GJ, double MTop, double MBot, double T, bool Quake)
+{
+    public double V => Math.Max(VI, Math.Max(VM, VJ));
+}
+
+/// <summary>Zhvendosja e një kati nga tërmeti: dr·ν/h kundrejt kufirit (EC8 4.4.3.2).</summary>
+public sealed record StoreyDrift(string Level, double Z, double H, double Dr, double Ratio, double Limit, string Column) { public bool Ok => Ratio <= Limit + 1e-9; }
+
+/// <summary>
+/// Kalon forcat e MIDAS-it te elementet e projektit: kolonat marrin forcat e skajeve për çdo kombinim, trarët As sipër e poshtë dhe prerjen.
+/// Llogaritet nga e para sa herë që ndryshon seksioni, betoni ose rregullat; forcat mbeten ato të analizës së fundit.
+/// </summary>
+public static class ForceDesign
+{
+    public const string SourceTag = "MIDAS (forcat e analizës)";
+
+    /// <summary>Vendos kërkesat te elementet që kanë forca. Kthen sa kolona dhe sa trarë.</summary>
+    public static (int Columns, int Beams) Apply(VkProject p, Urim r)
+    {
+        if (p.Results is not { } f || f.Members.Count == 0) return (0, 0); r = r.For(p.Info); var mix = f.Mixes; if (mix.Count == 0) return (0, 0); int nc = 0, nb = 0; double sign = Sagging(f);
+        foreach (var e in p.Elements)
+        {
+            if (!f.Members.TryGetValue(e.Id, out var m)) continue;
+            if (e.Cat == Cat.Column) { Column(e, f, m, mix); nc++; }
+            else if (e.Cat == Cat.Beam && e.Role.Length == 0 && Beam(e, m, mix, sign, p.Info.CoverBeam, r) is { } d)
+            {
+                double l = d.S.DefaultIfEmpty(0).Max(), a = d.S.DefaultIfEmpty(0).Min(), q1 = a + (l - a) / 4, q3 = l - (l - a) / 4; double[] Imj(double[] v) => new[] { BeamDemand.Peak(d.S, v, a, q1), BeamDemand.Peak(d.S, v, q1, q3), BeamDemand.Peak(d.S, v, q3, l) }.Select(x => Math.Round(x)).ToArray();
+                e.Req = new Requirement { AsTop = Imj(d.AsTop), AsBot = Imj(d.AsBot), AsShear = Math.Round(Asw(d.V.DefaultIfEmpty(0).Max(), e.H, p.Info.CoverBeam, r)), Source = SourceTag, Beam = d }; nb++;
+            }
+        }
+        return (nc, nb);
+    }
+
+    // ================================================================= kolonat
+
+    static void Column(Element e, MidasForces f, MemberForces m, List<MidasForces.Mix> mix)
+    {
+        var list = f.ColumnRows.GetOrAdd(e.Id, _ => Rows(m, mix)); if (ReferenceEquals(e.Req?.Forces, list)) return;
+        var sei = list.Where(x => x.Seismic).ToList(); var sl = sei.Count > 0 ? sei : list;
+        e.Req = new Requirement { Forces = list, NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(Math.Max(0, sl.Min(x => x.N))), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(e.Id, _ => new()) };
+    }
+
+    /// <summary>
+    /// Forcat e skajeve për çdo kombinim. Tërmeti jep dy rreshta, ":max" dhe ":min": analiza e kolonës i kryqëzon ato për N, Mb dhe Mh, pra
+    /// provohen të tetë shenjat. Kolona me nyje në mes (tra i sheshpushimit) ka edhe një palë rreshtash për çdo nyje.
+    /// </summary>
+    static List<ColumnForce> Rows(MemberForces m, List<MidasForces.Mix> mix)
+    {
+        var res = new List<ColumnForce>(); int last = m.S.Length - 1;
+        foreach (var c in mix)
+        {
+            void Put(string combo, int end, string side, double s)
+            {
+                double V(int k) { var (g, e) = c.At(m, end, k); return Math.Round(g + s * e, 2); } // N: MIDAS e jep tërheqjen pozitive
+                double N() { var (g, e) = c.At(m, end, 0); return Math.Round(-g + s * e, 2); }
+                res.Add(new() { Combo = combo, End = side, N = N(), Mb = V(4), Mh = V(5), Vb = V(2), Vh = V(1), Seismic = c.Seismic });
+            }
+            var ends = new List<(string Tag, int I, int J)> { ("", 0, last) }; for (int i = 1; i + 1 < last; i += 2) ends.Add(($" në +{m.S[i] / 1000:0.00} m", i, i));
+            foreach (var (tag, i, j) in ends) foreach (var (v, s) in c.Seismic ? new[] { (":max", 1.0), (":min", -1.0) } : new[] { ("", 0.0) }) { string n = $"{c.Name}{tag}(MIDAS{v})"; Put(n, i, "I", s); Put(n, j, "J", s); }
+        }
+        return res;
+    }
+
+    // ================================================================= trarët
+
+    /// <summary>
+    /// +1 kur te MIDAS momenti pozitiv tërheq fibrën e poshtme, −1 kur e kundërta. Lexohet nga vetë rezultatet: nën peshën vetjake një tra
+    /// ka moment më pozitiv në mes sesa në skaje. Kështu një marrëveshje tjetër shenje nuk e kthen hekurin përmbys.
+    /// </summary>
+    public static double Sagging(MidasForces f)
+    {
+        int g = f.Cases.IndexOf("G1"); if (g < 0) return 1; double sum = 0;
+        foreach (var m in f.Members.Values)
+        {
+            // vetëm shufrat e shtrira: kolona nuk ka moment nga pesha e vet
+            int n = m.S.Length; if (n < 4 || m.D is not null) continue; var v = m.F[g]; double M(int i) => v[i * MemberForces.Comp + 4]; double a = m.S[0], b = m.S[^1]; if (Math.Abs(b - a) < 1000) continue;
+            double mid = 0; int k = 0; for (int i = 0; i < n; i++) if (Math.Abs(m.S[i] - (a + b) / 2) < Math.Abs(b - a) / 4) { mid += M(i); k++; } if (k > 0) sum += (mid / k - (M(0) + M(n - 1)) / 2) * Math.Abs(b - a);
+        }
+        return sum < 0 ? -1 : 1;
+    }
+
+    static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r)
+    {
+        int n = m.S.Length; if (n < 2 || e.B <= 0 || e.H <= 0) return null; double[] New() => new double[n]; var (mx, mn, v, vg, t, at, ab) = (New(), New(), New(), New(), New(), New(), New());
+        for (int i = 0; i < n; i++)
+        {
+            foreach (var c in mix)
+            {
+                var (g, q) = c.At(m, i, 4); g *= sign; mx[i] = Math.Max(mx[i], g + q); mn[i] = Math.Min(mn[i], g - q); var (sg, sq) = c.At(m, i, 2); v[i] = Math.Max(v[i], Math.Abs(sg) + sq); if (c.Seismic) vg[i] = Math.Max(vg[i], Math.Abs(sg)); var (tg, tq) = c.At(m, i, 3); t[i] = Math.Max(t[i], Math.Abs(tg) + tq);
+            }
+            // As poshtë dhe sipër; hekuri i shtypur që kërkon njëra anë i shtohet tjetrës
+            var (b1, b2) = Flexure(mx[i], e.B, e.H, cover, r); var (t1, t2) = Flexure(-mn[i], e.B, e.H, cover, r); ab[i] = Math.Max(b1, t2); at[i] = Math.Max(t1, b2);
+        }
+        return new() { S = m.S, MMax = mx, MMin = mn, V = v, Vg = vg, T = t, AsTop = at, AsBot = ab, Quake = mix.Any(c => c.Seismic), PerKn = Asw(1, e.H, cover, r), Dense = Math.Clamp(r.BeamDenseFraction, 0, 0.45) };
+    }
+
+    /// <summary>x/d ≤ 0.45 (EC2 5.5, pa rishpërndarje): μlim = 0.8·0.45·(1 − 0.4·0.45).</summary>
+    public const double MuLim = 0.2952;
+
+    /// <summary>Hekuri i tërhequr dhe ai i shtypur (mm²) për momentin M (kNm), prerje drejtkëndëshe (EC2 6.1). Soleta nuk numërohet te brezi i shtypur.</summary>
+    public static (double Tens, double Comp) Flexure(double m, double b, double h, double cover, Urim r)
+    {
+        if (m <= 0) return (0, 0); double fyd = r.Fyk / Eurocode.GammaS, d2 = cover + r.StirrupDia + 10, d = h - d2; if (d <= d2) return (0, 0);
+        (double T, double C) At(double dd) { double mu = m * 1e6 / (b * dd * dd * r.Fcd), k = Math.Min(mu, MuLim), c = Math.Max(0, mu - MuLim) * b * dd * dd * r.Fcd / (fyd * Math.Max(dd - d2, 50)); return (b * dd * r.Fcd / fyd * (1 - Math.Sqrt(1 - 2 * k)) + c, c); }
+        var x = At(d); if (x.T > BeamDetailer.MaxPerLayer(b, cover, r.StirrupDia, 20, r.MinClearSpacing) * Urim.Area(20)) x = At(Math.Max(d - 25, d2 + 50)); return x;       // dy shtresa: krahu 2.5 cm më i vogël
+    }
+
+    // ================================================================= prerja
+
+    static double Arm(double h, double cover, Urim r) => 0.9 * (h - cover - r.StirrupDia - 10);
+
+    /// <summary>Asw/s (mm²/m) që mban prerjen V (kN), EC2 6.2.3(3).</summary>
+    public static double Asw(double v, double h, double cover, Urim r) => v * 1e6 / (Math.Max(Arm(h, cover, r), 1) * r.Fyk / Eurocode.GammaS * r.BeamCot);
+
+    /// <summary>Prerja që mbajnë stafat Asw/s (kN).</summary>
+    public static double VRds(double asw, double h, double cover, Urim r) => asw * Arm(h, cover, r) * r.Fyk / Eurocode.GammaS * r.BeamCot / 1e6;
+
+    /// <summary>Prerja që mban betoni i shtypur (kN), EC2 6.2.3(3).</summary>
+    public static double VRdMax(double b, double h, double cover, Urim r) => b * Arm(h, cover, r) * 0.6 * (1 - r.Fck / 250) * r.Fcd / (r.BeamCot + 1 / r.BeamCot) / 1000;
+
+    /// <summary>Momenti (kNm) që mban hekuri As.</summary>
+    public static double MRb(double a, double h, double cover, Urim r) => a * r.Fyk / Eurocode.GammaS * Arm(h, cover, r) / 1e6;
+
+    /// <summary>
+    /// Prerja nga kapaciteti e një trau sizmik (EC8 5.4.2.2, 5.5.2.1): γRd·(MRb,i + MRb,j)/lcl nga çernierat te kolonat ose muret, plus prerja e
+    /// ngarkesave te kombinimi sizmik. Kthen VEd te I, M, J (kN); zero kur trau nuk ka asnjë skaj te kolonë ose mur.
+    /// </summary>
+    public static double[] Capacity(BeamSpan s, double topI, double botI, double topJ, double botJ, double cover, Urim r)
+    {
+        if (s.Req.F is not { Quake: true } f || s.Ln < 1) return new double[3]; bool i = s.Left?.Critical == true, j = s.Right?.Critical == true; if (!i && !j || s.Cantilever) return new double[3];
+        double M(double a, bool on) => on ? MRb(a, s.H, cover, r) : 0; double v = r.GammaRdBeam * Math.Max(M(topI, i) + M(botJ, j), M(botI, i) + M(topJ, j)) / (s.Ln / 1000); return new[] { v + f.GI, v + f.GM, v + f.GJ };
+    }
+
+    /// <summary>Përdredhja që mban betoni pa plasaritje TRd,c (kNm), EC2 6.3.2(5): nën të mjaftojnë stafat më të pakta.</summary>
+    public static double TRdc(double b, double h, Urim r) { double t = b * h / (2 * (b + h)), ak = (b - t) * (h - t); return 0.7 * Eurocode.Fctm(r.Fck) / Eurocode.GammaC * t * 2 * ak / 1e6; }
+
+    // ================================================================= hapësira e traut
+
+    /// <summary>Kërkesa e një hapësire nga forcat: vlerat te faqet e mbështetjeve, jo te aksi (EC2 5.3.2.2(3)). Null kur trarët e saj nuk kanë forca.</summary>
+    internal static SpanReq? Span(BeamLine ln, BeamSpan sp)
+    {
+        double a = sp.Face0, b = sp.Face1, q1 = a + (b - a) / 4, q3 = b - (b - a) / 4; if (b - a < 1) return null; double[] top = new double[3], bot = new double[3], v = new double[3], g = new double[3]; double mt = 0, mb = 0, t = 0, kn = 0; bool any = false, quake = false;
+        foreach (var e in ln.Elements)
+        {
+            if (e.Req?.Beam is not { S.Length: > 1 } d) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), l = e.Path is { Count: > 2 } ? d.S.Max() : (e.P2 - e.P1).XY.Len; if (l < 1) continue; var s = d.S.Select(x => s0 + (s1 - s0) * x / l).ToArray(); if (s.Max() < a + 1 || s.Min() > b - 1) continue; any = true; quake |= d.Quake; kn = Math.Max(kn, d.PerKn);
+            foreach (var (k, x0, x1) in new[] { (0, a, q1), (1, q1, q3), (2, q3, b) }) { void Up(double[] to, double[] of) => to[k] = Math.Max(to[k], BeamDemand.Peak(s, of, x0, x1)); Up(top, d.AsTop); Up(bot, d.AsBot); }
+            double w = (b - a) * d.Dense; foreach (var (k, x0, x1) in new[] { (0, a, a + w), (1, a + w, b - w), (2, b - w, b) }) { v[k] = Math.Max(v[k], BeamDemand.Peak(s, d.V, x0, x1)); g[k] = Math.Max(g[k], BeamDemand.Peak(s, d.Vg, x0, x1)); }
+            mt = Math.Max(mt, BeamDemand.Peak(s, d.MMin.Select(x => -x).ToArray(), a, b)); mb = Math.Max(mb, BeamDemand.Peak(s, d.MMax, a, b)); t = Math.Max(t, BeamDemand.Peak(s, d.T, a, b));
+        }
+        if (!any) return null; var f = new SpanForce(v[0], v[1], v[2], g[0], g[1], g[2], mt, mb, t, quake); return new SpanReq(top[0], top[1], top[2], bot[0], bot[1], bot[2], f.V * kn, true) { F = f };
+    }
+
+    // ================================================================= për pamjen
+
+    /// <summary>Mbështjellësja e një madhësie përgjatë elementit (kN, kNm): më e madhja dhe më e vogla te çdo skaj shufre. Tërheqja dhe barkëzimi janë pozitivë.</summary>
+    /// <param name="kind">"" = gjithë kombinimet e gjendjes së fundit, "SGJK" = pa tërmet, "SIZ" = vetëm me tërmet.</param>
+    public static (double[] Max, double[] Min) Envelope(MidasForces f, MemberForces m, int comp, string kind = "", double sign = 1)
+    {
+        int n = m.S.Length; var hi = Enumerable.Repeat(double.MinValue, n).ToArray(); var lo = Enumerable.Repeat(double.MaxValue, n).ToArray(); double k = comp == 4 ? sign : 1;
+        foreach (var c in f.Mixes.Where(c => kind.Length == 0 || c.Seismic == (kind == "SIZ"))) for (int i = 0; i < n; i++) { var (g, e) = c.At(m, i, comp); hi[i] = Math.Max(hi[i], k * g + e); lo[i] = Math.Min(lo[i], k * g - e); }
+        if (n > 0 && hi[0] < lo[0]) { Array.Clear(hi); Array.Clear(lo); } return (hi, lo);
+    }
+
+    /// <summary>Diagrama e një elementi: pikat e aksit (dy për çdo shufër) dhe vlera më e madhe e më e vogël te secila.</summary>
+    public sealed record Diagram(Element E, P3[] At, double[] Max, double[] Min) { public double Peak => Max.Concat(Min).Select(Math.Abs).DefaultIfEmpty(0).Max(); }
+
+    /// <summary>Mbështjellëset e gjithë elementeve me forca: 0 = N (vetëm kolonat), 2 = Vz, 4 = My.</summary>
+    public static List<Diagram> Diagrams(VkProject p, int comp, string kind = "")
+    {
+        var res = new List<Diagram>(); if (p.Results is not { } f) return res; double sign = Sagging(f);
+        foreach (var e in p.Elements)
+        {
+            if (e.Cat != Cat.Column && (e.Cat != Cat.Beam || comp == 0) || !f.Members.TryGetValue(e.Id, out var m) || m.S.Length < 2) continue;
+            var (hi, lo) = Envelope(f, m, comp, kind, e.Cat == Cat.Beam ? sign : 1); res.Add(new(e, m.S.Select(s => PointAt(e, s)).ToArray(), hi, lo));
+        }
+        return res;
+    }
+
+    /// <summary>Pika e aksit në largësinë <paramref name="s"/> nga P1 (mm; te kolona lartësia, te trau me hark gjatësia e harkut).</summary>
+    public static P3 PointAt(Element e, double s)
+    {
+        if (e.Cat == Cat.Column) { double h = e.P2.Z - e.P1.Z; return Math.Abs(h) < 1 ? e.P1 : e.P1 + (e.P2 - e.P1) * (s / h); }
+        if (e.Path is { Count: > 2 } w)
+        {
+            for (int i = 0; i + 1 < w.Count; i++) { double d = (w[i + 1] - w[i]).XY.Len; if (s <= d || i + 2 == w.Count) return w[i] + (w[i + 1] - w[i]) * (d < 1 ? 0 : Math.Min(1, s / d)); s -= d; }
+        }
+        double l = (e.P2 - e.P1).XY.Len; return l < 1 ? e.P1 : e.P1 + (e.P2 - e.P1) * Math.Clamp(s / l, 0, 1);
+    }
+
+    /// <summary>ν·dr/h i një kolone, sa pjesë e kufirit; 0 kur zhvendosjet nuk janë marrë.</summary>
+    public static double DriftUse(MidasForces f, MemberForces m, Urim r)
+    {
+        double h = m.S.Length > 1 ? Math.Abs(m.S[^1] - m.S[0]) : 0; if (m.D is null || h < 1000 || r.DriftLimit <= 0) return 0;
+        return f.Q * f.Mixes.Where(c => c.Seismic).Select(c => Math.Max(c.Move(m, 0), c.Move(m, 1))).DefaultIfEmpty(0).Max() * Nu(f) / h / r.DriftLimit;
+    }
+
+    /// <summary>ν: zhvendosja e tërmetit që i takon kufizimit të dëmtimit (EC8 4.4.3.2(2)).</summary>
+    static double Nu(MidasForces f) => f.GammaI > 1.1 ? 0.4 : 0.5;
+
+    // ================================================================= zhvendosja e katit
+
+    /// <summary>Zhvendosja e çdo kati te kolona më e lëvizshme: dr = q·de (EC8 4.3.4, 4.4.2.2), me ν sipas rëndësisë (4.4.3.2).</summary>
+    public static List<StoreyDrift> Drifts(VkProject p, Urim r)
+    {
+        if (p.Results is not { } f) return new(); var mix = f.Mixes.Where(c => c.Seismic).ToList(); if (mix.Count == 0) return new(); double nu = Nu(f); var res = new Dictionary<string, StoreyDrift>();
+        foreach (var e in p.Of(Cat.Column))
+        {
+            if (!f.Members.TryGetValue(e.Id, out var m) || m.D is null) continue; double h = Math.Abs(m.S[^1] - m.S[0]); if (h < 1000) continue; double dr = f.Q * mix.Max(c => Math.Max(c.Move(m, 0), c.Move(m, 1))); double z = Math.Max(e.P1.Z, e.P2.Z); string lv = p.LevelAt(z, e.P1.XY, 400)?.Name ?? Num.Level(z);
+            if (!res.TryGetValue(lv, out var was) || dr * nu / h > was.Ratio) res[lv] = new(lv, z, h, dr, dr * nu / h, r.DriftLimit, e.Id);
+        }
+        return res.Values.OrderByDescending(x => x.Z).ToList();
+    }
+}

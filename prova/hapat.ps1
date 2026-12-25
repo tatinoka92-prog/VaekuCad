@@ -343,6 +343,10 @@ Step 'nga zero: lidhjet analitike dhe MIDAS pa çelës' {
   KId 'vazhdoMidas'; Settle 120; NoBox; [void](PTxt '^SIZMIKA'); [void](PTxt '^Para dërgimit$'); $m = PTxt '^(mungon çelësi|nuk është i lidhur)'; if ((ById 'midasDergo').Current.IsEnabled) { throw 'dërgimi është i hapur pa MIDAS' }; Shot 'zero_midas'; Dump 'zero_midas'
   [void](Click '^Hapi 2' 'Button' 5 (Pln)); Settle 60; NoBox; [void](Harta); "$a · $k · $m"
 }
+Step 'nga zero: rezultatet para se të dërgohet modeli' {
+  [void](Click '^Hapi 6' 'Button' 5 (Pln)); Settle 120; NoBox; $a = PTxt '^Forcat nga MIDAS$'; $b = PTxt '^Projekti nuk është dërguar ende te MIDAS'; [void](ById 'rezShfrytezimi'); if ((ById 'rezMy').Current.IsEnabled) { throw 'momentet janë të hapura pa forca' }; Shot 'zero_rezultatet'
+  KId 'rezDergo'; Settle 60; NoBox; $c = PTxt '^Para dërgimit$'; [void](Click '^Hapi 2' 'Button' 5 (Pln)); Settle 60; NoBox; [void](Harta); "$a · $c"
+}
 Step 'nga zero: skedari .vaeku rihapet i plotë' {
   CloseWin (Pln); NoBox; $w = Win $Kryesorja; Front $w; Keys '^s'; SaveAs $nga0; $t = Main-Status '^(U ruajt te|GABIM|Ruajtja u anulua)' 60; NoBox; if (-not (Test-Path $nga0)) { throw $t }
   Keys '^o'; [void](Win '^Hap projektin$' 15); Start-Sleep -Milliseconds 700; Keys '^a'; Paste $nga0; Keys '{ENTER}'; $g = Main-Status '^(Gati:|GABIM)' 60; Settle; if ($g -match '^GABIM') { throw $g }
