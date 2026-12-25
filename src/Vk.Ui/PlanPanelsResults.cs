@@ -203,6 +203,7 @@ public sealed partial class PlanWindow
         var ms = f.Modes; N("T1 · T2 · T3", ms.Count == 0 ? "–" : string.Join(" · ", ms.Take(3).Select(x => x.T.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))) + " s", "Periodat e lëkundjes nga MIDAS");
         var w = drifts.MaxBy(d => d.Ratio); N("Zhvendosja e katit", w is null ? "–" : (100 * w.Ratio).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " %", w is null ? "Zhvendosjet nuk u morën" : $"dr·ν/h te {w.Level}; kufiri {100 * w.Limit:0.0#} % (EC8 4.4.3.2)", w?.Ok);
         double mx = ms.Sum(x => x.MassX), my = ms.Sum(x => x.MassY); N("Masa modale X, Y", mx + my < 1 ? "–" : $"{mx:0} · {my:0} %", "EC8 4.3.3.3.1(3): të paktën 90 % në çdo drejtim", mx + my < 1 ? null : Math.Min(mx, my) >= 89.95);
+        if (f.TwistX != 1 || f.TwistY != 1) N("Përdredhja 5 %", $"× {Num.F(f.TwistX, "0.00")} · × {Num.F(f.TwistY, "0.00")}", "Përdredhja rastësore TX · TY (EC8 4.3.3.3.3). Te MIDAS shkoi me periodën e përafërt 0.05·H^0.75, sepse e vërteta dihet vetëm pas analizës;\nkëtu forcat e saj janë kthyer te perioda që dha MIDAS. Kombinimet brenda MIDAS-it mbeten me vlerën e parë.");
         if (f.Balance.Count > 0) N("Reaksionet", $"{Kn0(Held(f, true))} kN", HeldTip(f), f.Balance.All(b => b.Ok)); _gallery.Children.Add(new Border { Height = 10 });
     }
 

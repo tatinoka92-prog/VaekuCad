@@ -14,6 +14,7 @@ using Vk.Ui;
 //   merr    <dosja>                    forcat e modelit të dërguar → midas_forcat.json
 //   tabele  <modeli> <dosja> <TABELA>  dërgon përsëri një tabelë të vetme, vetëm kur te MIDAS është hapur modeli i kësaj prove
 //   analizo <dosja>                    përsërit analizën, vetëm kur te MIDAS është hapur modeli i kësaj prove
+//   ri      <dosja>                    ruan modelin e kësaj prove dhe hap një dokument bosh, vetëm kur nyjet e hapura te MIDAS janë pikërisht të provës
 //   permbledh <dosja>                  shumat e reaksioneve dhe të forcave për çdo rast, për krahasim me llogaritjen e pavarur
 //   lexo    <dosja> <TABELA,…>         tabelat e modelit siç i kthen MIDAS (GET db/…)
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
@@ -52,6 +53,15 @@ try
             if (o.State != MidasSource.LinkState.Ok || o.Nodes != map.Nodes || o.Elements != map.Elements) throw new InvalidOperationException($"Te MIDAS nuk është hapur modeli i provës ({map.Nodes} nyje, {map.Elements} elemente). {o.Text}");
             var (code, body) = await Call(HttpMethod.Post, "doc/ANAL", "{\"Assign\":{}}"); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] analiza: {code}, {Cut(body, 300)}"); return 0;
         }
+        case "ri":
+        {
+            var o = await MidasSend.LookAsync(Key(), url); if (o.State != MidasSource.LinkState.Ok) throw new InvalidOperationException(o.Text); if (o.Ready) { Console.WriteLine(o.Text); return 0; }
+            var (code, body) = await Call(HttpMethod.Get, "db/NODE", null); var mine = Directory.GetFiles(args[1], "t??_NODE.json").SelectMany(f => Nodes(File.ReadAllText(f), "Assign")).ToDictionary(x => x.Key, x => x.Value); var open = code == 200 ? Nodes(body, "NODE") : new();
+            if (mine.Count == 0 || open.Count != mine.Count || mine.Any(n => !open.TryGetValue(n.Key, out var q) || Math.Abs(q.X - n.Value.X) + Math.Abs(q.Y - n.Value.Y) + Math.Abs(q.Z - n.Value.Z) > 1e-3)) throw new InvalidOperationException("Te MIDAS është hapur një model tjetër, jo i kësaj prove: nuk preket.");
+            // modeli i ngecur në mes nuk ka ende skedar: ruhet me emër, që MIDAS të mos hapë dritaren "Save As"
+            (code, body) = MidasMap.Load(args[1]) is { File.Length: > 0 } ? await Call(HttpMethod.Post, "doc/SAVE", "{\"Argument\":{}}") : await Call(HttpMethod.Post, "doc/SAVEAS", JsonSerializer.Serialize(new { Argument = Path.Combine(Path.GetFullPath(args[1]), $"i_paperfunduar_{DateTime.Now:HHmmss}.mgbx") })); Console.WriteLine($"ruajtja: {code}, {Cut(body)}"); if (code != 200) return 5;
+            (code, body) = await Call(HttpMethod.Post, "doc/NEW", "{\"Argument\":{}}"); Console.WriteLine($"dokumenti i ri: {code}, {Cut(body)}"); o = await MidasSend.LookAsync(Key(), url); Console.WriteLine(o.Text); return o.Ready ? 0 : 5;
+        }
         case "permbledh": Sums(args[1]); return 0;
         case "lexo":
             foreach (var t in args[2].Split(',')) { var (code, body) = await Call(HttpMethod.Get, "db/" + t, null); await File.WriteAllTextAsync(Path.Combine(args[1], $"db_{t}.json"), body); Console.WriteLine($"{t}: {code}, {body.Length} shkronja, {Cut(body)}"); }
@@ -67,6 +77,11 @@ try
     }
 }
 catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException or IOException) { Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] GABIM: {ex.GetBaseException().Message}"); return 4; }
+
+static Dictionary<string, P3> Nodes(string json, string root)
+{
+    using var d = JsonDocument.Parse(json); return d.RootElement.TryGetProperty(root, out var t) && t.ValueKind == JsonValueKind.Object ? t.EnumerateObject().ToDictionary(x => x.Name, x => new P3(x.Value.GetProperty("X").GetDouble(), x.Value.GetProperty("Y").GetDouble(), x.Value.GetProperty("Z").GetDouble())) : new();
+}
 
 static string Cut(string s, int n = 160) => s.Length <= n ? s : s[..n] + "…";
 

@@ -40,7 +40,8 @@ public static class MidasExport
         object[] Items(IEnumerable<object> l) => l.ToArray();
 
         Put("UNIT", Props, new[] { (1, D(("FORCE", "KN"), ("DIST", "M"), ("HEAT", "KJ"), ("TEMPER", "C"))) });
-        Put("STYP", Props, new[] { (1, D(("STYP", 0), ("MASS", 1), ("bSELFWEIGHT", true), ("SMASS", 1), ("GRAV", G), ("TEMP", 0), ("bALIGNBEAM", false), ("bALIGNSLAB", false), ("bROTRIGID", false))) });
+        // SMASS 2 = masa vetëm sipas X dhe Y: me masë vertikale lëkundjet e soletave zinin format dhe masa modale nuk arrinte 90 % (EC8 4.3.3.3.1(3))
+        Put("STYP", Props, new[] { (1, D(("STYP", 0), ("MASS", 1), ("bSELFWEIGHT", true), ("SMASS", 2), ("GRAV", G), ("TEMP", 0), ("bALIGNBEAM", false), ("bALIGNSLAB", false), ("bROTRIGID", false))) });
 
         // shufrat marrin betonin nga biblioteka (që MIDAS t'i projektojë), pllakat një material me E të plasaritur
         int nm = m.Materials.Count; var plateMat = m.Plates.Select(p => p.Mat).ToHashSet(); var barMat = m.Bars.Select(b => b.Mat).ToHashSet();
@@ -71,7 +72,7 @@ public static class MidasExport
         Put("LTOM", Quake, new[] { (1, D(("DIR", "XY"), ("bNODAL", true), ("bBEAM", true), ("bFLOOR", true), ("bPRES", true), ("GRAV", G), ("vLC", Items(mass.Where(c => c.Name != "G1" || m.NodeLoads.Keys.Any(x => x.Case == "G1") || m.PlateLoads.Any(x => x.Case == "G1")).Select(c => D(("LCNAME", c.Name), ("FACTOR", c.Psi2))))))) });
         if (m.Spectrum.Count > 0)
         {
-            Put("EIGV", Quake, new[] { (1, D(("TYPE", "LANCZOS"), ("iFREQ", Math.Clamp(3 * m.Stories.Count, 12, 60)), ("bMINMAX", false), ("FRMIN", 0), ("FRMAX", 0), ("bSTRUM", false))) });
+            Put("EIGV", Quake, new[] { (1, D(("TYPE", "LANCZOS"), ("iFREQ", Math.Max(1, Math.Min(Math.Clamp(3 * m.Stories.Count, 12, 60), 2 * (m.Nodes.Count - m.Fixed.Count - m.Springs.Count)))), ("bMINMAX", false), ("FRMIN", 0), ("FRMAX", 0), ("bSTRUM", false))) });
             Put("SPFC", Quake, new[] { (1, D(("NAME", "EC8"), ("iTYPE", 1), ("iMETHOD", 0), ("SCALE", 1), ("GRAV", G), ("DRATIO", 0.05), ("DESC", $"EC8 tip 1, toka {r.GroundType}, ag={r.SeismicAg}g, q={r.SpectrumQ}, gI={r.ImportanceI}"), ("aFUNC", Items(m.Spectrum.Select(x => D(("PERIOD", x.T), ("VALUE", x.Sd))))))) });
             Put("SPLC", Quake, new[] { ("EX", 0), ("EY", 90) }.Select((x, i) => (i + 1, D(("NAME", x.Item1), ("DIR", "XY"), ("ANGLE", x.Item2), ("SCALE", 1), ("PMFT", 1), ("INTERP", "LINEAR"), ("aFUNCNAME", new[] { "EC8" }), ("DESC", ""), ("bDAMP", false), ("bCDAMP", false), ("COMTYPE", "CQC"), ("bADDSIGN", false), ("iSIGNTYPE", 0), ("bMODE", false)))));
         }

@@ -23,6 +23,8 @@ internal sealed class StructLoads
         var vol = ConcreteTakeoff.Of(_p, _r).Where(i => i.What != ConcreteTakeoff.Lean).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.Sum(i => i.Volume) * 25);
         foreach (var pl in _b.Planes.Where(x => x.Floor is not null)) Floor(pl);
         Others(vol); Snow(); Wind(); Quake(); Combine();
+        // MIDAS nuk pranon ngarkesë me vlerë zero: p.sh. përdredhja e rastit te nyja që bie në qendër të masës
+        foreach (var k in _m.NodeLoads.Where(x => Math.Max(Math.Abs(x.Value.X), Math.Max(Math.Abs(x.Value.Y), Math.Abs(x.Value.Z))) < 5e-6).Select(x => x.Key).ToList()) _m.NodeLoads.Remove(k); _m.PlateLoads.RemoveAll(x => Math.Abs(x.P) < 5e-6);
         foreach (var c in _m.Cases.Where(c => c.Name != "G1" && !_m.NodeLoads.Keys.Any(k => k.Case == c.Name) && !_m.PlateLoads.Any(x => x.Case == c.Name)).ToList()) { _m.Cases.Remove(c); for (int i = 0; i < _m.Combos.Count; i++) _m.Combos[i] = _m.Combos[i] with { Parts = _m.Combos[i].Parts.Where(x => x.Case != c.Name).ToList() }; }
     }
 
@@ -186,11 +188,11 @@ internal sealed class StructLoads
     {
         if (_r.SeismicAg <= 0 || _m.Nodes.Count == 0) return; for (double t = 0; t <= 4.001; t += t < 1 ? 0.05 : 0.1) _m.Spectrum.Add((Math.Round(t, 2), Math.Round(Sd(t, _r), 5)));
         // përdredhja rastësore ±5 % (EC8 4.3.2, 4.3.3.3.3) si momente statike nga forcat e metodës së thjeshtë
-        _m.Cases.Add(new("TX", "E", "Perdredhja rastesore per EX", 0, 0)); _m.Cases.Add(new("TY", "E", "Perdredhja rastesore per EY", 0, 0)); var w = Weights();
+        _m.Cases.Add(new("TX", "E", "Perdredhja rastesore per EX", 0, 0)); _m.Cases.Add(new("TY", "E", "Perdredhja rastesore per EY", 0, 0)); var w = Weights(); int towers = 0;
         foreach (var t in _b.Planes.Where(x => !x.Extra).GroupBy(x => x.Lv.Level.Tower))
         {
             double zb = _b.Planes.Min(x => x.Z); var l = t.Where(x => x.Z > zb + 500).OrderBy(x => x.Z).Select(x => (P: x, N: Posts(x), B: Geo.BoundsOf(x.Lv.Els.SelectMany(e => e.Poly).ToList()))).Where(x => x.N.Count > 1).ToList(); if (l.Count == 0) continue; double z0 = Math.Max(zb, 0) is var g && l[^1].P.Z > g + 500 ? g : zb;
-            var ws = l.Select(x => _m.Nodes.Where(n => Math.Abs(n.P.Z - x.P.Z) < 1501 && n.P.X > x.B.MinX - 100 && n.P.X < x.B.MaxX + 100 && n.P.Y > x.B.MinY - 100 && n.P.Y < x.B.MaxY + 100).Sum(n => w[n.Id])).ToList(); double hz = (l[^1].P.Z - z0) / 1000, t1 = 0.05 * Math.Pow(hz, 0.75), fb = Sd(t1, _r) * ws.Sum(), s = l.Select((x, i) => ws[i] * Math.Max(0, x.P.Z - z0)).Sum(); if (s <= 0) continue;
+            var ws = l.Select(x => _m.Nodes.Where(n => Math.Abs(n.P.Z - x.P.Z) < 1501 && n.P.X > x.B.MinX - 100 && n.P.X < x.B.MaxX + 100 && n.P.Y > x.B.MinY - 100 && n.P.Y < x.B.MaxY + 100).Sum(n => w[n.Id])).ToList(); double hz = (l[^1].P.Z - z0) / 1000, t1 = 0.05 * Math.Pow(hz, 0.75), fb = Sd(t1, _r) * ws.Sum(), s = l.Select((x, i) => ws[i] * Math.Max(0, x.P.Z - z0)).Sum(); if (s <= 0) continue; _m.TwistT = towers++ == 0 ? t1 : 0;
             for (int i = 0; i < l.Count; i++) { double f = fb * ws[i] * Math.Max(0, l[i].P.Z - z0) / s; Twist("TX", l[i].N, f * 0.05 * l[i].B.H / 1000); Twist("TY", l[i].N, f * 0.05 * l[i].B.W / 1000); }
         }
         void Twist(string c, List<int> n, double m)

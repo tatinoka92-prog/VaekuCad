@@ -37,6 +37,9 @@ public sealed class MidasMap
     public Dictionary<string, double[]> Sums { get; set; } = new();
     /// <summary>Nyjet e mbështetura: shuma e reaksioneve të tyre krahasohet me <see cref="Sums"/>.</summary>
     public List<int> Base { get; set; } = new();
+    /// <summary>Spektri i dërguar (perioda, Sd/g) dhe perioda e përafërt e forcave të përdredhjes rastësore (<see cref="StructModel.TwistT"/>).</summary>
+    public List<double[]> Spectrum { get; set; } = new();
+    public double TwistT { get; set; }
     /// <summary>Forma e çdo elementi kur u dërgua (<see cref="ShapeOf"/>): prej saj dihet çfarë ndryshoi pas analizës.</summary>
     public Dictionary<string, string> Shapes { get; set; } = new();
     /// <summary>Ngarkesat, sizmika dhe betoni me të cilat u bë analiza (<see cref="BasisOf"/>).</summary>
@@ -47,7 +50,7 @@ public sealed class MidasMap
 
     public static MidasMap Of(StructModel m, VkProject p, DateTime when, Rules.Urim? rules = null)
     {
-        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r) }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r), TwistT = Math.Round(m.TwistT, 4), Spectrum = m.Spectrum.Select(x => new[] { x.T, x.Sd }).ToList() }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
         foreach (var g in m.Bars.GroupBy(b => b.Elem))
         {
             P3 o = el.TryGetValue(g.Key, out var e) ? e.P1 : m.At(g.First().A); var bars = g.OrderBy(b => (m.At(b.A) - o).Len + (m.At(b.B) - o).Len).ToList(); res.Bars[g.Key] = bars.Select(b => b.Id).ToList();
@@ -95,6 +98,13 @@ public sealed class MidasMap
     {
         var ch = new List<string>(); if (Shapes.Count == 0) return (ch, 0, false); var have = new HashSet<string>(); foreach (var e in p.Elements) { have.Add(e.Id); if (!Shapes.TryGetValue(e.Id, out var s) || s != ShapeOf(e)) ch.Add(e.Id); }
         return (ch, Shapes.Keys.Count(k => !have.Contains(k)), Basis.Length > 0 && Basis != BasisOf(p, r.For(p.Info)));
+    }
+
+    /// <summary>Sd/g i spektrit të dërguar te perioda T; 0 kur spektri nuk dihet.</summary>
+    public double Sd(double t)
+    {
+        if (Spectrum.Count == 0) return 0; int i = Spectrum.FindIndex(x => x[0] >= t); if (i < 0) return Spectrum[^1][1]; if (i == 0) return Spectrum[0][1];
+        var (a, b) = (Spectrum[i - 1], Spectrum[i]); return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]);
     }
 
     public static MidasMap? Load(string? dir)

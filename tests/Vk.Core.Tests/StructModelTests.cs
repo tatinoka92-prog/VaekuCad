@@ -121,6 +121,17 @@ public class StructModelTests
     }
 
     [Fact]
+    public void No_load_is_sent_with_the_value_zero()
+    {
+        // MIDAS e refuzon: "Load value has(have) been incorrectly entered". Te godina simetrike përdredhja e rastit është zero në nyjen e qendrës.
+        var m = StructModel.Of(Demo.Piles(), new Urim()); var t = Read(MidasExport.Tables(m, new Urim())); string[] f = { "FX", "FY", "FZ" };
+        foreach (var (_, v) in t["CNLD"]) { var l = v!["ITEMS"]!.AsArray(); Assert.NotEmpty(l); Assert.All(l, i => Assert.Contains(f, k => (double)i![k]! != 0)); }
+        foreach (var (_, v) in t["PRES"]) Assert.All(v!["ITEMS"]!.AsArray(), i => Assert.NotEqual(0, (double)i!["FORCES"]![0]!)); Assert.Contains(m.Cases, c => c.Name == "TX");
+        // masa vetëm sipas X dhe Y ("Convert to X, Y"), format jo më shumë se lëvizjet e lira
+        Assert.Equal(2, (int)t["STYP"]["1"]!["SMASS"]!); Assert.Equal("XY", (string)t["LTOM"]["1"]!["DIR"]!); Assert.InRange((int)t["EIGV"]["1"]!["iFREQ"]!, 12, 60); Assert.True(m.TwistT > 0); Assert.Equal(0, StructModel.Of(Demo.Towers(), new Urim()).TwistT);
+    }
+
+    [Fact]
     public void The_sent_model_reads_back_as_the_same_columns()
     {
         // boshtet dhe seksionet: ajo që dërgohet lexohet nga vetë programi si kolona 60 × 40 (b sipas X)

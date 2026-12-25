@@ -111,7 +111,7 @@ hap dokument të ri vetë. **Ndale** ndalon mes dy tabelave; ajo që MIDAS e ref
 | G2, G3 | shtresat dhe parapetet; muret ndarëse |
 | QA, QC, QF … | e përkohshmja, një rast për çdo kategori |
 | S, WX, WY | bora; era sipas kateve (rregulli **RG-09**) |
-| EX, EY, TX, TY | spektri i projektimit EC8 (rregulli **RG-07**) dhe përdredhja e rastit 5 % |
+| EX, EY, TX, TY | spektri i projektimit EC8 (rregulli **RG-07**), masa vetëm horizontale, dhe përdredhja e rastit 5 % |
 
 Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjellëse për projektimin.
 
@@ -465,5 +465,28 @@ U dërgua te një dokument bosh, u ruajt dhe u analizua nga programi; forcat u k
 Llogaritësi i pavarur është një program tjetër me elemente të fundme që lexon të njëjtat tabela; arsyeja e mundshme e ndryshimit te Vz janë pllakat,
 që te ai llogariten si të holla (nuk është vërtetuar). Forcat shumë të vogla (deri 5 kN: N nga përdredhja e rastit, Vy anësore nga EX) ndryshojnë deri 23 %. Prova gjeti dy gabime, të ndrequra: tabela e kateve `STOR` kërkon të gjitha fushat, dhe rasti `G1(ST)` kthehet si `G1`.
 
-Pas çdo marrjeje të forcave programi krahason vetë reaksionet e MIDAS-it me ngarkesën që dërgoi (hapi 6, "Reaksionet"). Muret, radieri, pilotat dhe
-modelet e mëdha nuk janë provuar ende te MIDAS-i i vërtetë, vetëm te ai i simuluar.
+Pas çdo marrjeje të forcave programi krahason vetë reaksionet e MIDAS-it me ngarkesën që dërgoi (hapi 6, "Reaksionet").
+
+**Ndërtesat e mëdha** (të njëjtit shembuj që përdor edhe programi), secila në një dokument të ri bosh:
+
+| Modeli | Nyje / elemente | Dërgimi me analizë | Reaksionet e 8 rasteve | T1 MIDAS / llogaritësi | Norma e N dhe My nga G1 |
+|---|---|---|---|---|---|
+| Mure dhe kafaz (`mure`) | 14 837 / 14 984 | 151 s | të barabarta | 1.184 / 1.160 s | N brenda 2 %, trarët brenda 4 % |
+| Pilota me koka (`pilota`) | 12 446 / 11 824 | 132 s | të barabarta | 2.314 / 2.200 s | N 0.3 %, My 7 % |
+| Radier mbi tokë (`radier`) | 31 244 / 30 345 | 395 s | të barabarta | 2.769 / 2.670 s | N 0.2 %, My 7 % |
+| Themele të veçuara, trarë lidhës (`themele`) | 5 842 / 5 639 | 76 s | të barabarta | 1.078 / 1.040 s | N 0.4 %, My 0.1 % |
+
+"Të barabarta" = ndryshim nën 0.02 kN. Momentet e kolonave ndryshojnë më shumë aty ku një soletë pa trarë mbështetet direkt mbi kolonë (deri 14 % te kolonat e
+skajit): ngurtësia e soletës në një pikë varet nga madhësia e rrjetës, sot 50 cm. Prej saj vjen edhe ndryshimi i periodave 3–5 % dhe i forcave të tërmetit deri 10 %.
+
+Çfarë ndreqi kjo provë:
+
+- **Ngarkesat zero.** MIDAS refuzon një forcë me vlerë zero (përdredhja e rastit te nyja në qendër të një godine simetrike): nuk dërgohen më.
+- **Masa vetëm sipas X dhe Y** (`STYP`, "Convert to X, Y"). Me masë vertikale shumica e formave ishin lëkundje të soletave dhe masa modale mbetej nën 90 % (EC8 4.3.3.3.1(3)).
+  Te MIDAS-i i vërtetë `mure` shkoi nga 75 në 96 %. Sipas llogaritësit të pavarur `pilota` shkon nga 86 në 93 % dhe `radier` nga 92 në 99.8 %.
+- **Përdredhja e rastit me periodën e vërtetë.** TX dhe TY dërgohen me periodën e përafërt 0.05·H^0.75, sepse para analizës e vërteta nuk dihet. Kur forcat kthehen, programi i
+  shumëzon me Sd(T1 e MIDAS-it) / Sd(T e përafërt); te `pilota` faktori është rreth 0.24. Faktorët shihen te hapi 6, "Përdredhja 5 %". Kombinimet brenda MIDAS-it mbeten me vlerën
+  e parë, në anën e sigurisë te ndërtesat e buta. Me disa kulla në një projekt faktori mbetet 1.
+
+Mjeti `prova/midas ri <dosja>` hap një dokument të ri vetëm kur te MIDAS është hapur modeli i asaj prove (krahasohen të gjitha nyjet), pasi e ruan atë. Vetë programi nuk hap dhe
+nuk mbyll dokumente te MIDAS.

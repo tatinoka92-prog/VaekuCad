@@ -123,6 +123,18 @@ public class ForceDesignTests
     }
 
     [Fact]
+    public async Task Accidental_torsion_follows_the_period_that_MIDAS_found()
+    {
+        // një kat 3 m: perioda e përafërt 0.05·3^0.75 = 0.114 s; MIDAS jep 0.62 s sipas X dhe 0.52 s sipas Y (toka C: rrafshi i spektrit 0.2–0.6 s)
+        var (_, map, fake) = Sent(); Assert.Equal(0.05 * Math.Pow(3, 0.75), map.TwistT, 3); Assert.Equal(fake.M.Spectrum.Count, map.Spectrum.Count); Assert.Equal(StructLoads.Sd(0.43, Rules()), map.Sd(0.43), 4); Assert.Equal(map.Spectrum[^1][1], map.Sd(9));
+        var f = await Pull(map, fake); double k0 = map.Sd(map.TwistT); Assert.Equal(map.Sd(0.62) / k0, f.TwistX, 3); Assert.Equal(map.Sd(0.52) / k0, f.TwistY, 3); Assert.NotEqual(1, f.TwistX);
+        int tx = f.Cases.IndexOf("TX"), ty = f.Cases.IndexOf("TY"), ex = f.Cases.IndexOf("EX"); var c = f.Combos.First(x => x.Kind == "SIZ"); Assert.Equal(f.TwistX, Math.Abs(c.F[tx]), 6); Assert.Equal(0.3 * f.TwistY, Math.Abs(c.F[ty]), 6); Assert.Equal(1, Math.Abs(c.F[ex]), 6);
+        // një ndërtesë shumë e butë: forcat e përdredhjes bien me spektrin; pa periodat, pa spektrin ose me disa kulla mbeten siç u dërguan
+        var soft = new MidasMap { TwistT = 0.5, Spectrum = map.Spectrum }; Assert.InRange(soft.Sd(2.3) / soft.Sd(0.5), 0.2, 0.3);
+        fake.Modal = false; f = await Pull(map, fake); Assert.Equal(1, f.TwistX); Assert.Equal(1, Math.Abs(f.Combos.First(x => x.Kind == "SIZ").F[tx]), 6); fake.Modal = true; map.TwistT = 0; f = await Pull(map, fake); Assert.Equal((1, 1), (f.TwistX, f.TwistY)); map.TwistT = 0.1; map.Spectrum.Clear(); Assert.Equal(1, (await Pull(map, fake)).TwistY);
+    }
+
+    [Fact]
     public async Task Another_model_or_one_without_results_gives_no_forces()
     {
         var (p, map, fake) = Sent(); async Task<string> No(Action<Midas> set, Action<MidasMap>? m = null) { var (_, mp, f) = Sent(); set(f); m?.Invoke(mp); var ex = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Pull(mp, f)); if (f.Extra > 0) Assert.DoesNotContain("POST post/table", f.Asked); return ex.Message; }

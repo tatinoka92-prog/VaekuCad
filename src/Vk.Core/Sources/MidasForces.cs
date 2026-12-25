@@ -47,6 +47,9 @@ public sealed class MidasForces
     public List<MidasMode> Modes { get; set; } = new();
     /// <summary>Kontrolli i analizës: për çdo rast statik reaksionet e MIDAS-it duhet të mbajnë saktësisht ngarkesën e dërguar. Bosh = nuk u mor.</summary>
     public List<MidasBalance> Balance { get; set; } = new();
+    /// <summary>Faktorët e përdredhjes rastësore TX dhe TY te kombinimet (<see cref="Twist"/>); 1 = siç u dërgua.</summary>
+    public double TwistX { get; set; } = 1;
+    public double TwistY { get; set; } = 1;
     public double Q { get; set; } = 1;
     public double GammaI { get; set; } = 1;
     public List<string> Notes { get; set; } = new();
@@ -142,7 +145,7 @@ public sealed class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); await Reactions(http, res, map, labels, no, progress, ct); return res;
+        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Twist(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
     }
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
@@ -191,6 +194,17 @@ public sealed class MidasForces
             if (res.Modes.Count == 0) throw new InvalidOperationException("tabela nuk u kuptua"); if (mx.Count == 0) res.Notes.Add("Masat modale nuk u lexuan: shihi te MIDAS (Results → Vibration Mode Shapes)."); progress?.Report(new(Modal, 1, 1));
         }
         catch (Exception ex) when (Soft(ex, ct)) { res.Notes.Add("Periodat nuk u morën: " + ex.GetBaseException().Message); progress?.Report(new(Modal, 0, 1, "nuk u morën")); }
+    }
+
+    /// <summary>
+    /// Përdredhja rastësore (EC8 4.3.3.3.3) del nga forcat e kateve me Sd(T1). Para analizës T1 dihet vetëm përafërsisht (0.05·H^0.75), që te ndërtesat
+    /// e buta i jep forcat disa herë më të mëdha: këtu ato kthehen te perioda e vërtetë, ajo e formës me masën më të madhe në atë drejtim.
+    /// </summary>
+    static void Twist(MidasForces res, MidasMap map)
+    {
+        double k0 = map.Sd(map.TwistT); if (map.TwistT <= 0 || k0 <= 0 || !res.Modes.Any(m => m.MassX > 0) || !res.Modes.Any(m => m.MassY > 0)) return;
+        res.TwistX = Math.Round(map.Sd(res.Modes.MaxBy(m => m.MassX)!.T) / k0, 3); res.TwistY = Math.Round(map.Sd(res.Modes.MaxBy(m => m.MassY)!.T) / k0, 3);
+        foreach (var (c, k) in new[] { ("TX", res.TwistX), ("TY", res.TwistY) }) if (res.Cases.IndexOf(c) is >= 0 and var i) foreach (var b in res.Combos) b.F[i] *= k;
     }
 
     /// <summary>Shuma e reaksioneve te mbështetjet për çdo rast statik. Kur nuk e mban ngarkesën, modeli i analizuar nuk është ai i programit.</summary>
