@@ -498,7 +498,7 @@ public static partial class PlanSheet
 
     /// <summary>
     /// Si sipër, por rampa del te plani ku duket nga sipër: te kati i parë mbi të, kur aty nuk e mbulon soleta (jashtë objektit,
-    /// ose nën hapjen e vet); pjesa nën soletë mbetet te kati poshtë.
+    /// ose nën hapjen e vet); pjesa nën soletë ose nën një rampë tjetër të atij kati mbetet te kati poshtë.
     /// </summary>
     public static Level? Owner(Element e, LevelBook book)
     {
@@ -506,7 +506,8 @@ public static partial class PlanSheet
         double zs = e.Outline.Max(q => q.Z); var up = lv.FirstOrDefault(l => l.Elev >= zs - Drop); if (up is null || near is null || up.Elev <= near.Elev) return near;
         var poly = e.Outline.Select(q => q.XY).ToList(); var bb = Geo.BoundsOf(poly);
         var pts = (from i in Enumerable.Range(0, 12) from j in Enumerable.Range(0, 12) select new P2(bb.Min.X + bb.W * (i + 0.5) / 12, bb.Min.Y + bb.H * (j + 0.5) / 12)).Where(q => Geo.Inside(poly, q)).ToList();
-        var over = book.Project.Of(Cat.Slab).Where(s => s.Outline.Count >= 3 && KindOf(s) != SlabKind.Ramp && LevelOf(s.Outline.Max(q => q.Z), lv) == up).Select(s => (Outer: s.Outline.Select(q => q.XY).ToList(), Holes: s.Holes.Select(h => h.Select(q => q.XY).ToList()).ToList())).ToList();
+        bool Over(Element s) => KindOf(s) == SlabKind.Ramp ? s.Id != e.Id && s.Outline.Min(q => q.Z) >= zs - ZTol && Owner(s, lv) == up : LevelOf(s.Outline.Max(q => q.Z), lv) == up;
+        var over = book.Project.Of(Cat.Slab).Where(s => s.Outline.Count >= 3 && Over(s)).Select(s => (Outer: s.Outline.Select(q => q.XY).ToList(), Holes: s.Holes.Select(h => h.Select(q => q.XY).ToList()).ToList())).ToList();
         return pts.Count(q => over.Any(s => Geo.Inside(s.Outer, q) && !s.Holes.Any(h => Geo.Inside(h, q)))) * 2 > pts.Count ? near : up;
     }
 

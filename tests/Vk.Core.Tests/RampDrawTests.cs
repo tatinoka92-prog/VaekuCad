@@ -80,6 +80,16 @@ public class RampDrawTests(ITestOutputHelper o)
         Assert.True(Ramps(u).Where(x => up.Contains(x.Id)).Min(x => x.Outline.Max(q => q.Z)) > Ramps(u).Where(x => low.Contains(x.Id)).Max(x => x.Outline.Max(q => q.Z)));
     }
 
+    /// <summary>Dy rampa njëra mbi tjetrën: secila te plani i vet, kurrë dy në të njëjtin plan mbi të njëjtin vend.</summary>
+    [Fact]
+    public void Rampa_nen_rampen_tjeter_mbetet_te_kati_poshte()
+    {
+        Element Ramp(string id, double x, double za, double zb) => new() { Id = id, Cat = Cat.Slab, Type = "S20_rampa", B = 200, Outline = { new(x, -20000, za), new(x + 5000, -20000, za), new(x + 5000, -14000, zb), new(x, -14000, zb) } };
+        var e = Open(p => { p.Elements.Add(Ramp("poshte", 0, -3100, -2550)); p.Elements.Add(Ramp("siper", 0, 0, 600)); p.Elements.Add(Ramp("vetem", 12000, -3100, -2550)); });
+        List<string> At(string level) => PlanSheet.Floors(e.S.Live, new Urim()).Single(f => f.Levels.Any(l => l.Name == level)).Slabs.Where(s => s.Kind == SlabKind.Ramp).Select(s => s.Id).OrderBy(x => x).ToList();
+        Assert.Equal(new[] { "poshte" }, At("THEMELI")); Assert.Equal(new[] { "siper", "vetem" }, At("PERDHE"));
+    }
+
     [Fact]
     public void Skripti_add_ramp()
     {

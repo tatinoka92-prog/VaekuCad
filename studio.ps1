@@ -9,7 +9,7 @@
   # GitHub ndonjehere pergjigjet 503 per pak sekonda: provohet perseri para se te dale gabimi
   for ($i = 1; ; $i++) {
     try { Invoke-WebRequest 'https://github.com/tatinoka92-prog/VaekuCad/releases/download/latest/VaekuStudio.zip' -OutFile $zip -UseBasicParsing; break }
-    catch { if ($i -ge 4) { throw }; Write-Host "Shkarkimi nuk shkoi ($($_.Exception.Message)). Po e provoj perseri..."; Start-Sleep (5 * $i) }
+    catch { if ($i -ge 7) { throw }; Write-Host "Shkarkimi nuk shkoi ($($_.Exception.Message)). Po e provoj perseri..."; Start-Sleep (5 * $i) }
   }
   Expand-Archive $zip $env:LOCALAPPDATA -Force
   Remove-Item $zip
