@@ -350,10 +350,11 @@ public sealed class PlanSession
             }
             if (gone.Count == 0 && levels.Count == 0 || !o.Ids.Any(Gone)) continue;
             var keep = Enumerable.Range(0, o.Ids.Count).Where(k => !Gone(o.Ids[k])).ToList();
-            if (o.New is { } nw && o.Kind == PlanKinds.Copy)
+            if (o.New is { } nw && o.Kind is PlanKinds.Copy or PlanKinds.Mirror)
             {
-                foreach (var k in Enumerable.Range(0, Math.Min(nw.Count, o.Ids.Count)).Except(keep)) gone.Add(nw[k]);
-                o.New = keep.Where(k => k < nw.Count).Select(k => nw[k]).ToList();
+                // te vargu çdo kopje ka të gjitha elementet, njëra pas tjetrës
+                int c = o.Ids.Count; var left = new List<string>(); for (int k = 0; k < nw.Count; k++) if (keep.Contains(k % c)) left.Add(nw[k]); else gone.Add(nw[k]);
+                o.New = left;
             }
             o.Ids = keep.Select(k => o.Ids[k]).ToList();
             if (o.Ids.Count == 0) { File.Ops.RemoveAt(i--); n++; }
@@ -364,8 +365,8 @@ public sealed class PlanSession
     /// <summary>Id-të e lira për <paramref name="n"/> elemente të reja.</summary>
     public List<string> NewIds(int n)
     {
-        var also = new HashSet<string>(); var res = new List<string>();
-        for (int i = 0; i < n; i++) res.Add(File.NextId(Live, also));
+        var used = Live.Elements.Select(e => e.Id).Concat(File.Ops.SelectMany(o => o.New ?? new())).ToHashSet(); var res = new List<string>();
+        for (int i = 1; res.Count < n; i++) if (!used.Contains($"vk{i}")) res.Add($"vk{i}");
         return res;
     }
 

@@ -249,6 +249,33 @@ Kodi: `Edit/Plan/PlanEditorSpans.cs`.
 
 Kodi: `Edit/Plan/PlanFloors.cs`, `Vk.Ui/CopyFloorsWindow.cs`.
 
+## 4a. Pasqyro, Varg dhe kolonat te kryqëzimet e akseve
+
+**Pasqyro** (P, shiriti "Ndrysho" ose klik i djathtë): zgjidh elementet, pastaj boshtin.
+
+- Boshti: dy klikime në plan, një klikim dhe këndi i shkruar në gradë, ose një klik mbi emrin e aksit te paneli.
+- Origjinali **mbetet** (kopje e pasqyruar) ose **hiqet** (elementi kalon përtej boshtit; themeli i kolonës shkon me të).
+- Kolona merr të gjitha katet e saj. Kolona në L, konsola, hapjet e mureve, travetat dhe kthesa e shkallës pasqyrohen vërtet, jo vetëm zhvendosen.
+- Elementi që bie mbi vete (kolona mbi bosht) nuk dyfishohet.
+
+**Varg** (V): e njëjta gjë disa herë.
+
+| Forma | Çfarë jep |
+|---|---|
+| Rresht | sa gjithsej (bashkë me origjinalin) dhe hapin, ose largësinë gjithsej |
+| Rrjetë | në rresht × rreshta, me hapin mes rreshtave |
+| Në rreth | qendrën me klik, numrin dhe këndin gjithsej; kopjet rrotullohen rreth saj |
+
+Kopjet që bien mbi elemente të njëjta kapërcehen, dhe kjo shkruhet te mesazhi. E gjithë komanda është një rresht i listës së ndryshimeve dhe një Ctrl+Z.
+
+**Kolona te çdo kryqëzim**: te mjeti Kolonë, butoni "Te n kryqëzimet e lira të akseve" vendos seksionin e zgjedhur te çdo kryqëzim pa kolonë. Kur projekti ka dy rrjeta me kënd, merren vetëm kryqëzimet brenda së njëjtës rrjetë dhe kolona kthehet si akset e saj.
+
+**ORTO (F8)** ndjek X, Y dhe akset e kthyera që kalojnë pranë pikës bazë; pa akse aty, këndin e elementit të zgjedhur.
+
+Ngarkesat e vizatuara (zonat, vijat) dhe gërmimi nuk kopjohen me këto komanda.
+
+- Claude: `mirror {ids, axis | x, y, angle, keep}`, `array {ids, n, dx, dy, m, row | x, y, angle}`, `add_column {at: "axes", b, h}`.
+
 ## 5. Kafazi, hapjet e mureve, muri i bazamentit, matja, filtri
 
 Mjetet janë në dy rreshta: **NDRYSHO** (zgjidh, lëviz, kopjo, filtri, matja…) dhe **VIZATO** (kolonë, tra, mur, mur bazamenti, soletë, hapje, çarje).

@@ -1354,20 +1354,11 @@ public static class SlabDesign
             {
                 var cb = col.Poly;
                 double d = dB, g = Math.Max(20, d / 12);
-                var dirs = new[] { pd.W[0], pd.W[0] * -1, pd.W[1], pd.W[1] * -1 };
-                double Half(P2 dir) => cb.Max(x => (x - col.C).Dot(dir));
-                var free = dirs.Where(dir => Reach(col.C, dir) - Half(dir) < 2 * d).ToList();
+                var fr = Edges(cb, col.C, pd.W, dir => Reach(col.C, dir), 2 * d);
+                var free = fr.Sides.Where(x => x.Free).Select(x => x.Dir).ToList();
                 string type = free.Count == 0 ? "e brendshme" : free.Count == 1 || free.Count == 2 && Math.Abs(free[0].Dot(free[1])) > 0.5 ? "anësore" : "qoshe";
                 double beta = type == "e brendshme" ? 1.15 : type == "anësore" ? 1.4 : 1.5;
-                double k1 = Size(col, pd.W[0]), k2 = Size(col, pd.W[1]), u0;
-                if (type == "e brendshme") u0 = Geo.Perimeter(cb);
-                else if (type == "anësore")
-                {
-                    bool alongW0 = Math.Abs(free[0].Dot(pd.W[0])) > 0.5;
-                    double kPerp = alongW0 ? k1 : k2, kPar = alongW0 ? k2 : k1;
-                    u0 = Math.Min(kPar + 3 * d, kPar + 2 * kPerp);
-                }
-                else u0 = Math.Min(3 * d, k1 + k2);
+                double u0 = type == "e brendshme" ? Geo.Perimeter(cb) : type == "anësore" ? EdgeU0(cb, fr, free[0], pd.W, d) : Math.Min(3 * d, CornerU0(cb, pd.W));
                 // rrjeta e mostrave simetrike rreth qendrës së kolonës: kolonat simetrike japin të njëjtin rezultat
                 var dist = new List<double>();
                 var bb = Geo.BoundsOf(cb).Inflate(2 * d + g);
@@ -1629,6 +1620,51 @@ public static class SlabDesign
         return fd;
     }
 
+    static double Extent(IReadOnlyList<P2> q, P2 dir) => q.Max(x => x.Dot(dir)) - q.Min(x => x.Dot(dir));
+
+    /// <summary>
+    /// Drejtimet e faqeve të vetë seksionit (drejtkëndëshi më i vogël rreth tij), në rendin e <paramref name="w"/>. Kolona e kthyer nuk
+    /// matet sipas rrjetës së hekurit: projeksioni i saj është më i madh se faqja (50×50 në 45° do të dilte 71 cm). Rrethi dhe seksioni
+    /// që rri sipas rrjetës marrin drejtimet e rrjetës.
+    /// </summary>
+    internal static P2[] OwnAxes(IReadOnlyList<P2> q, IReadOnlyList<P2> w)
+    {
+        double best = Extent(q, w[0]) * Extent(q, w[1]) * 0.98; P2? own = null;
+        for (int i = 0; i < q.Count; i++)
+        {
+            var e = q[(i + 1) % q.Count] - q[i]; if (e.Len < 20) continue;
+            var u = e.Unit; double a = Extent(q, u) * Extent(q, u.Perp); if (a < best) { best = a; own = u; }
+        }
+        if (own is not { } o) return new[] { w[0], w[1] };
+        return Math.Abs(o.Dot(w[0])) >= Math.Abs(o.Perp.Dot(w[0])) ? new[] { o, o.Perp } : new[] { o.Perp, o };
+    }
+
+    /// <summary>Anët e kolonës dhe largësia e tyre nga buza e soletës. Skew: buza më e afërt nuk është paralele me faqet e kolonës.</summary>
+    readonly record struct ColumnSides(List<(P2 Dir, double E, bool Free)> Sides, bool Skew);
+
+    /// <summary>
+    /// Ku është buza e lirë: matet pingul me faqet e kolonës; kur kolona është e kthyer dhe buza është paralele me rrjetën (largësia
+    /// sipas rrjetës del më e vogël), sipas rrjetës. E lirë = më afër se <paramref name="lim"/> nga faqja.
+    /// </summary>
+    static ColumnSides Edges(IReadOnlyList<P2> q, P2 at, IReadOnlyList<P2> w, Func<P2, double> reach, double lim)
+    {
+        List<(P2 Dir, double E, bool Free)> By(IReadOnlyList<P2> f) => new[] { f[0], f[0] * -1, f[1], f[1] * -1 }
+            .Select(d => (d, reach(d) - q.Max(x => (x - at).Dot(d)))).Select(x => (x.d, x.Item2, x.Item2 < lim)).ToList();
+        var own = OwnAxes(q, w); var a = By(own);
+        if (Math.Abs(own[0].Dot(w[0])) > 0.9999) return new(a, false);
+        var b = By(w); return b.Min(x => x.E) < 0.95 * a.Min(x => x.E) ? new(b, true) : new(a, false);
+    }
+
+    /// <summary>u0 i kolonës anësore (EC2 6.4.5(3)): c2 + 3d ≤ c2 + 2c1, me faqet e vetë kolonës; me kënd ndaj buzës, më i vogli i dy anëve.</summary>
+    static double EdgeU0(IReadOnlyList<P2> col, ColumnSides s, P2 free, IReadOnlyList<P2> w, double d)
+    {
+        var o = OwnAxes(col, w); double k1 = Extent(col, o[0]), k2 = Extent(col, o[1]);
+        double U(double perp, double par) => Math.Min(par + 3 * d, par + 2 * perp);
+        return s.Skew ? Math.Min(U(k1, k2), U(k2, k1)) : Math.Abs(free.Dot(o[0])) >= Math.Abs(free.Dot(o[1])) ? U(k1, k2) : U(k2, k1);
+    }
+    /// <summary>c1 + c2 i kolonës së qoshes, me faqet e vetë kolonës.</summary>
+    static double CornerU0(IReadOnlyList<P2> col, IReadOnlyList<P2> w) { var o = OwnAxes(col, w); return Extent(col, o[0]) + Extent(col, o[1]); }
+
     /// <summary>
     /// Shpimi (EC2 6.4, 9.4.3) te një kolonë: lloji nga largësia te skaji (&lt; 2d), u0, u1, β, vRd,c, vRd,max dhe, kur duhen,
     /// kunjat me kokë në shina (sr ≤ 0.75d, s0 = 0.4d, e fundit brenda 1.5d nga uout,ef, st ≤ 1.5d në u1).
@@ -1640,14 +1676,11 @@ public static class SlabDesign
         double fck = r.Fck, fyk = r.Fyk;
         var ar = (area ?? col.Poly).ToList();
         bool head = area is not null;
-        var dirs = new[] { pd.W[0], pd.W[0] * -1, pd.W[1], pd.W[1] * -1 };
         double Half(P2 dir) => ar.Max(x => (x - col.C).Dot(dir));
-        double HalfC(P2 dir) => col.Poly.Max(x => (x - col.C).Dot(dir));
-        var free = dirs.Select(dd => (Dir: dd, E: reach(col.C, dd, false) - Half(dd))).Select(x => (x.Dir, x.E, Free: x.E < 2 * d)).ToList();
+        var fr = Edges(ar, col.C, pd.W, dd => reach(col.C, dd, false), 2 * d); var free = fr.Sides;
         int nf = free.Count(x => x.Free);
-        // c1, c2: përmasat e sipërfaqes së ngarkuar (u1); k1, k2: të kolonës (u0 te faqja e saj)
-        double c1 = Half(pd.W[0]) + Half(pd.W[0] * -1), c2 = Half(pd.W[1]) + Half(pd.W[1] * -1);
-        double k1 = HalfC(pd.W[0]) + HalfC(pd.W[0] * -1), k2 = HalfC(pd.W[1]) + HalfC(pd.W[1] * -1);
+        // c1, c2: përmasat e sipërfaqes së ngarkuar (u1), sipas faqeve të veta; u0 te faqja e kolonës
+        var own = OwnAxes(ar, pd.W); double c1 = Extent(ar, own[0]), c2 = Extent(ar, own[1]);
         double dF = d0 > 0 ? d0 : d;
         double per = Geo.Perimeter(ar), perC = Geo.Perimeter(col.Poly);
         string type; double u0, u1, beta; Func<double, double> uAt;
@@ -1661,14 +1694,14 @@ public static class SlabDesign
                 u1 = Math.Min(u1, 2 * Math.PI * (2 * d + Math.Min(0.56 * Math.Sqrt(l1 * l2), 0.69 * l1)));
             }
         }
-        else if (nf == 1 || nf == 2 && free.Where(x => x.Free).Select(x => Math.Abs(x.Dir.Dot(pd.W[0]))).Distinct().Count() == 1)
+        else if (nf == 1 || nf == 2 && free.Where(x => x.Free).Select(x => Math.Abs(x.Dir.Dot(free[0].Dir)) > 0.5).Distinct().Count() == 1)
         {
             var f = free.First(x => x.Free);
-            bool alongW0 = Math.Abs(f.Dir.Dot(pd.W[0])) > 0.5;
-            double cPerp = alongW0 ? c1 : c2, cPar = alongW0 ? c2 : c1, e = Math.Max(0, f.E);
-            double kPerp = alongW0 ? k1 : k2, kPar = alongW0 ? k2 : k1;
+            bool first = Math.Abs(f.Dir.Dot(own[0])) >= Math.Abs(f.Dir.Dot(own[1]));
+            double cPerp = first ? c1 : c2, cPar = first ? c2 : c1, e = Math.Max(0, f.E);
+            if (fr.Skew) (cPerp, cPar) = (Math.Min(c1, c2), Math.Max(c1, c2));      // me kënd ndaj buzës: b0 më i vogli
             type = "anësore"; beta = 1.4;
-            u0 = Math.Min(kPar + 3 * dF, kPar + 2 * kPerp);
+            u0 = EdgeU0(col.Poly, fr, f.Dir, pd.W, dF);
             double b0 = cPar + 2 * cPerp + 2 * e;
             u1 = b0 + 2 * Math.PI * d; uAt = x => b0 + Math.PI * x;
         }
@@ -1677,7 +1710,7 @@ public static class SlabDesign
             var fs = free.Where(x => x.Free).Take(2).ToList();
             double e1 = Math.Max(0, fs[0].E), e2 = Math.Max(0, fs[1].E);
             type = "qoshe"; beta = 1.5;
-            u0 = Math.Min(3 * dF, k1 + k2);
+            u0 = Math.Min(3 * dF, CornerU0(col.Poly, pd.W));
             double b0 = c1 + c2 + e1 + e2;
             u1 = b0 + Math.PI * d; uAt = x => b0 + Math.PI / 2 * x;
         }

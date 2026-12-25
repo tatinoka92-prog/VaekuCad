@@ -69,6 +69,7 @@ public sealed partial class PlanWindow
     {
         var l = _ed.LinesOf().ToList(); var one = l.Count == 1 ? l[0] : null; bool ring = l.All(x => x.Ring);
         _rightHead.Children.Add(Line(Ui.T(one?.Name ?? $"{l.Count} vija", 16, true), Ui.T(one is null ? _level.Name : (one.Closed && one.Form is LineForm.Poly or LineForm.Spline ? "e mbyllur · " : "") + (one.All ? "në çdo kat" : _level.Name), 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
+        if (_ed.Tool == PlanTool.Mirror) MirrorCard(); else if (_ed.Tool == PlanTool.Array) ArrayCard();
         if (one is not null)
         {
             var m = Card("Përmasat"); void Edit(Action<PlanLine> f) => Guard("VIJA", () => { _ed.SetLines(f); RefreshRight(); });

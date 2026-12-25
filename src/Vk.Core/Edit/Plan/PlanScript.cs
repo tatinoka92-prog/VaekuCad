@@ -242,7 +242,7 @@ public static partial class PlanScript
             }
             string what = (McpProtocol.Str(a, "do") ?? "").ToLowerInvariant();
             bool ok;
-            if (what is "move" or "copy" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete" or "copy_to_levels" or "height" or "split")
+            if (what is "move" or "copy" or "mirror" or "array" or "stretch" or "rotate" or "size" or "slab" or "joists" or "delete" or "copy_to_levels" or "height" or "split")
             {
                 var ids = (a["ids"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() ?? new();
                 if (McpProtocol.Str(a, "id") is { } one) ids.Add(one);
@@ -255,6 +255,25 @@ public static partial class PlanScript
             {
                 case "move": ed.Follow = McpProtocol.Bool(a, "follow", true); ok = ed.By(new P2(N("dx"), N("dy")), PlanTool.Move); break;
                 case "copy": ok = ed.By(new P2(N("dx"), N("dy")), PlanTool.Copy); break;
+                case "mirror":
+                {
+                    ed.MirrorKeep = McpProtocol.Bool(a, "keep", true); string ax = S("axis").Trim();
+                    if (ax.Length > 0)
+                    {
+                        if (s.Live.Grids.FirstOrDefault(g => g.C is null && string.Equals(g.Name, ax, StringComparison.OrdinalIgnoreCase)) is not { } g0) return Stop($"aksi i drejtë '{ax}' nuk gjendet"); ok = ed.MirrorBy(g0);
+                    }
+                    else if (a["x"] is null || a["y"] is null) return Stop("mungon boshti: axis (emri i aksit) ose x, y (cm) dhe angle (gradë; 90 = vertikal)");
+                    else ok = ed.MirrorAt(new P2(N("x"), N("y")), McpProtocol.Num(a, "angle", 90));
+                    break;
+                }
+                case "array":
+                {
+                    bool ring = a["x"] is not null && a["y"] is not null; int m = McpProtocol.Int(a, "m", 1); ed.ArrayN = McpProtocol.Int(a, "n", 0); ed.ArrayTotal = false;
+                    if (ed.ArrayN < 1 || ed.ArrayN * Math.Max(1, m) < 2) return Stop("mungon n: sa copë gjithsej, bashkë me origjinalin");
+                    ed.ArrayForm = ring ? ArrayForm.Ring : m > 1 ? ArrayForm.Grid : ArrayForm.Row; ed.ArrayM = Math.Max(1, m); if (m > 1) ed.ArrayRow = N("row"); ed.ArrayDeg = McpProtocol.Num(a, "angle", 360);
+                    if (!ring && ed.ArrayN > 1 && new P2(N("dx"), N("dy")).Len < 1) return Stop("mungon hapi dx, dy (cm)"); if (m > 1 && Math.Abs(ed.ArrayRow) < 1) return Stop("mungon row: hapi mes rreshtave (cm)");
+                    ok = ring ? ed.ArrayBy(default, new P2(N("x"), N("y"))) : ed.ArrayBy(new P2(N("dx"), N("dy"))); break;
+                }
                 case "stretch": ok = ed.By(new P2(N("dx"), N("dy")), PlanTool.Stretch, McpProtocol.Int(a, "end", 1)); break;
                 case "rotate": ok = ed.Turn(McpProtocol.Num(a, "angle", 0), a["x"] is null || a["y"] is null ? null : new P2(N("x"), N("y"))); break;
                 case "size":
@@ -327,6 +346,7 @@ public static partial class PlanScript
                         case "sw": ed.Grip = 0; break; case "se": ed.Grip = 2; break; case "ne": ed.Grip = 8; break; case "nw": ed.Grip = 6; break;
                         default: return Stop($"pika '{a["point"]}' nuk njihet (center, sw, se, ne, nw)");
                     }
+                    if (S("at").Equals("axes", StringComparison.OrdinalIgnoreCase)) { ok = ed.ColumnsAtCrossings() > 0; break; }
                     ok = ed.Add(PlanTool.Column, new[] { new P2(N("x"), N("y")) }); break;
                 case "add_beam":
                     if (N("b") > 0) ed.BeamB = N("b"); if (N("h") > 0) ed.BeamH = N("h");
@@ -459,7 +479,7 @@ public static partial class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, dig, delete_dig, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, dig, delete_dig, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

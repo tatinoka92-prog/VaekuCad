@@ -292,11 +292,13 @@ sealed partial class PlanCanvas : FrameworkElement
             var a = ToPx(f);
             if (ed.Tool != PlanTool.Hole && !(ed.Tool == PlanTool.Slab && ed.SlabForm == SlabForm.Rect || ed.Tool == PlanTool.Line && ed.LineForm is LineForm.Rect or LineForm.Spline || ed.StairBoxNow || ed.StairHot is not null || ed.ArcOpen)) dc.DrawLine(Pn(Blue, 1, true), a, cur);
             if (ed.Tool == PlanTool.Rotate) dc.DrawEllipse(null, Pn(Blue, 1, true), a, 42, 42);
+            // boshti i pasqyrimit nëpër gjithë planin
+            if (ed.Tool == PlanTool.Mirror && ed.MirrorLine is { } ml) { var u = ml.Unit * 1e5; dc.DrawLine(Pn(Ui.Red, 1.2, true), ToPx(f - u), ToPx(f + u)); }
         }
         if (ed.TrackLine is { } tl) { dc.DrawLine(Pn(Snap, 1, true), ToPx(tl.From), ToPx(tl.To)); Cross(dc, ToPx(tl.From), 5, Pn(Snap, 1.4)); }
 
         // pikat e kapjes
-        if (ed.One is { } one && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate && ed.One is { } o1)
+        if (ed.One is { } one && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate or PlanTool.Array && ed.One is { } o1)
             foreach (var (at, kind, i) in ed.GripsOf(o1))
             {
                 var p = ToPx(at); bool hot = ed.Base is { } bb && (bb - at).Len < 1 || ed.Base is null && kind == "lëviz" && !o1.Plate && i == ed.Grip;
@@ -311,7 +313,7 @@ sealed partial class PlanCanvas : FrameworkElement
                 dc.DrawRectangle(hot ? Br(Ui.Red) : kind == "^kulmi" ? Br(Blue) : Br(Color.FromRgb(120, 180, 240)), Pn(Colors.White, 1), Sq(p, 4.5));
             }
 
-        if (ed.OneLine is { } ol && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate && ed.OneLine is { } o2)
+        if (ed.OneLine is { } ol && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate or PlanTool.Array && ed.OneLine is { } o2)
             foreach (var (at, kind, _) in o2.Grips())
             {
                 var p = ToPx(at); bool hot = ed.Base is { } bb && (bb - at).Len < 1;
@@ -320,7 +322,7 @@ sealed partial class PlanCanvas : FrameworkElement
             }
 
         // shkalla: cepat e nisjes (katrorë), skajet e krahëve (rrethi portokalli: këndi), skaji i sheshpushimit (thellësia)
-        if (ed.Stair is { Spec: { } sp } && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate && ed.Stair is { Spec: { } sq })
+        if (ed.Stair is { Spec: { } sp } && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate or PlanTool.Array && ed.Stair is { Spec: { } sq })
             foreach (var (at, kind, _) in ed.StairGrips(sq))
             {
                 var p = ToPx(at); bool hot = (ed.StairHot ?? ed.Base) is { } bb && (bb - at).Len < 1;
@@ -714,10 +716,10 @@ sealed partial class PlanCanvas : FrameworkElement
     void SetHover(PlanEditor ed, Point p)
     {
         (string, string)? ax = ed.Tool == PlanTool.Axis && ed.GridAt(ToModel(p), Tol) is { } gr ? (gr.Name, gr.Tower) : null; if (ax != _axisHover) { _axisHover = ax; InvalidateVisual(); }
-        var h = ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate ? ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault()?.Id : null;
+        var h = PlanEditor.Edits(ed.Tool) ? ed.Lv.At(ToModel(p), Tol * 0.4).FirstOrDefault()?.Id : null;
         List<P2>? op = ed.Tool is PlanTool.Select or PlanTool.Move && (h is null || ed.Lv.Get(h)?.Cat == Cat.Wall) && ed.Lv.OpeningAt(ToModel(p)) is { } x ? PlanOpenings.Band(x.El.E, x.El.E.Openings[x.Index].Offset, x.El.E.Openings[x.Index].Offset + x.El.E.Openings[x.Index].Width) : null;
         if (op is not null) h = null;
-        string? ln = ShowLines && ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Rotate ? ed.Lines.Select(l => (l.Id, D: l.Dist(ToModel(p)))).Where(x => x.D <= Tol * 0.4).OrderBy(x => x.D).Select(x => x.Id).FirstOrDefault() : null;
+        string? ln = ShowLines && PlanEditor.Edits(ed.Tool) ? ed.Lines.Select(l => (l.Id, D: l.Dist(ToModel(p)))).Where(x => x.D <= Tol * 0.4).OrderBy(x => x.D).Select(x => x.Id).FirstOrDefault() : null;
         if (ln is not null) { h = null; op = null; }
         if (ln != _lineHover) { _lineHover = ln; InvalidateVisual(); }
         var dg = ln is null && op is null && ed.Tool == PlanTool.Select && !ed.Busy && (h is null || ed.Lv.Get(h) is { Plate: true }) ? ed.DigAt(ToModel(p), Tol * 0.8) : null;

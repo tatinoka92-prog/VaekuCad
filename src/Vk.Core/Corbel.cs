@@ -42,6 +42,7 @@ public sealed class Corbel
         "-y" => new P2(0, -1),
         _ => new P2(1, 0),
     };
+    public Corbel Copy() => (Corbel)MemberwiseClone();
     [JsonIgnore] public bool AlongY => Math.Abs(Normal.Y) > 0.5;
     [JsonIgnore] public double Ho => OuterDepth > 0 ? Math.Min(OuterDepth, Depth) : Depth;
     [JsonIgnore] public double HEdEff => HEd ?? 0.2 * FEd;

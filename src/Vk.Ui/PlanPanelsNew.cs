@@ -77,6 +77,9 @@ public sealed partial class PlanWindow
         var c = Card("Vendosja");
         c.Children.Add(Ui.Row("Pika që klikon", Line(Five(_ed.Grip, i => set(() => _ed.Grip = i)), Col(Ui.T(Cap(PlanEl.GripNames[Math.Clamp(_ed.Grip, 0, 8)]), 12.5), Ui.T("Tab: pika tjetër", 11.5, false, Ui.Sub, new Thickness(0, 3, 0, 0)))), null, LabelW));
         UpDown(c, set); ForFloors(c, "të gjitha katet");
+        int free = _ed.FreeCrossings().Count; if (free < 2) return;
+        var all = Ui.Flat($"Te {free} kryqëzimet e lira të akseve"); AutomationProperties.SetAutomationId(all, "kolonaKryqezimet"); all.Focusable = false; all.Margin = new Thickness(0, 8, 0, 0); all.Padding = new Thickness(10, 5, 10, 6); all.HorizontalAlignment = HorizontalAlignment.Left;
+        all.ToolTip = "Një kolonë me këto përmasa te çdo kryqëzim ku nuk ka ende kolonë ose mur; Ctrl+Z i heq të gjitha"; all.Click += (_, _) => Guard("KOLONAT", () => { _ed.ColumnsAtCrossings(); ToolsRow(); RefreshRight(); _cv.Focus(); }); c.Children.Add(all);
     }
 
     /// <summary>Maja dhe fundi ndaj kateve: 0 = nga kati në kat.</summary>
@@ -202,7 +205,7 @@ public sealed partial class PlanWindow
     /// <summary>Emri i butonit kryesor për veprimin e tanishëm; bosh kur nuk ka veprim.</summary>
     string GoText() => _ed.EdgeKind.Length > 0 ? "Zbato" : _ed.Tool switch
     {
-        PlanTool.Select => _ed.Busy ? "Zbato" : "", PlanTool.Move => "Zhvendos", PlanTool.Copy => "Vendos kopjen", PlanTool.Stretch => "Shtrij", PlanTool.Rotate => "Rrotullo", PlanTool.Measure or PlanTool.Area => "Mbaro matjen",
+        PlanTool.Select => _ed.Busy ? "Zbato" : "", PlanTool.Move => "Zhvendos", PlanTool.Copy => "Vendos kopjen", PlanTool.Stretch => "Shtrij", PlanTool.Rotate => "Rrotullo", PlanTool.Mirror => _ed.Base is null ? "" : "Pasqyro", PlanTool.Array => _ed.Base is null ? "" : "Vendos vargun", PlanTool.Measure or PlanTool.Area => "Mbaro matjen",
         PlanTool.JoistAxis or PlanTool.JoistEdge or PlanTool.JoistLine or PlanTool.JoistStart => "Zbato",
         _ => Rib() switch
         {

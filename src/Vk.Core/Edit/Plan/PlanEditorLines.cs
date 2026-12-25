@@ -197,6 +197,13 @@ public sealed partial class PlanEditor
 
     void LinesGhost(P2 q)
     {
+        if (Tool is PlanTool.Mirror or PlanTool.Array)
+        {
+            var op = Sel.Count > 0 ? CopiesOp(q) : Tool == PlanTool.Array ? ArrayOp(q) : Base is { } o && (Typed.Length > 0 || (q - o).Len > 0.5) ? new PlanOp { Base = o, Angle = AxisDeg(q) } : null; if (op is null) return;
+            var maps = Tool == PlanTool.Mirror ? new() { p => PlanEdit.Across(p, op.Base!.Value, op.Angle) } : Maps(op); foreach (var l in LinesOf()) foreach (var m in maps) { var c = l.Copy(); c.Map(m, Tool == PlanTool.Mirror); GhostLines.Add(c); }
+            if (Sel.Count == 0) return; var (mp, mr) = S.Try(new[] { op }); Preview = mr; foreach (var e in PlanLevel.Of(mp, Level).Els) if (mr.Changed.Contains(e.Id)) Ghost.Add(e);
+            return;
+        }
         if (Base is not { } b) return;
         if (LineGrip) { if (Gripped(q) is { } l) GhostLines.Add(l); return; }
         Func<P2, P2>? f = null; double a = 0;
@@ -222,7 +229,10 @@ public sealed partial class PlanEditor
         return MapLines(p => b + (p - b).Rot(a * Math.PI / 180), false, Sel.Count > 0 ? RotateOp(a) : null, $"{(OneLine is { } o ? o.Name : LineCount(SelLines.Count))} ↻ {Num.F(a, "0.#")}°");
     }
 
-    bool MapLines(Func<P2, P2> f, bool copy, PlanOp? op, string text, string? merge = null)
+    bool MapLines(Func<P2, P2> f, bool copy, PlanOp? op, string text, string? merge = null) => MapLines(new[] { f }, copy, op, text, merge);
+
+    /// <summary>Çdo vijë e zgjedhur sipas <paramref name="maps"/>: një vend i ri, ose një kopje për çdonjërin.</summary>
+    bool MapLines(IReadOnlyList<Func<P2, P2>> maps, bool copy, PlanOp? op, string text, string? merge = null, bool mirror = false)
     {
         var ids = SelLines.ToList(); var made = new List<string>();
         void Edit(List<PlanLine> all)
@@ -230,8 +240,8 @@ public sealed partial class PlanEditor
             foreach (var id in ids)
             {
                 if (all.FirstOrDefault(l => l.Id == id) is not { } l) continue;
-                if (copy) { l = l.Copy(); l.Id = S.Notes.NextLine(); l.Level = Level.Id; all.Add(l); made.Add(l.Id); }
-                l.Map(f);
+                if (!copy) { l.Map(maps[0], mirror); continue; }
+                foreach (var f in maps) { var c = l.Copy(); c.Id = S.Notes.NextLine(); c.Level = Level.Id; c.Map(f, mirror); all.Add(c); made.Add(c.Id); }
             }
         }
         if (op is null) { EditLines(Edit, text, merge); if (copy) { SelLines.Clear(); SelLines.AddRange(made); } return true; }

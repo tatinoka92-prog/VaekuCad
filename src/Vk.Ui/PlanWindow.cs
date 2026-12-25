@@ -435,7 +435,7 @@ public sealed partial class PlanWindow : Window
             if (ctrl || (Keyboard.Modifiers & ModifierKeys.Alt) != 0) return;
             if (k == Key.K && _ed.Tool == PlanTool.Load) { _ed.SpreadLoads(); Say(_ed.Message); Did(); return; }
             if (_ed.Tool == PlanTool.Found && k is Key.R or Key.B && FoundKey(k == Key.R ? 'R' : 'B')) { Did(); return; }
-            PlanTool? t = k switch { Key.M => PlanTool.Move, Key.C => PlanTool.Copy, Key.S => PlanTool.Stretch, Key.R => PlanTool.Rotate, _ => null };
+            PlanTool? t = k switch { Key.M => PlanTool.Move, Key.C => PlanTool.Copy, Key.S => PlanTool.Stretch, Key.R => PlanTool.Rotate, Key.P => PlanTool.Mirror, Key.V => PlanTool.Array, _ => null };
             if (t is { } tt) { Tool(tt); Did(); }
         });
     }
@@ -498,7 +498,7 @@ public sealed partial class PlanWindow : Window
         if (_cv.NotesMode) NotesMode(false);
         if (_seg != "Plani") Segment("Plani");
         if (t == PlanTool.Slab && _ed.NewSlab == SlabKind.Raft) NewKind(SlabKind.Solid);     // radieri ka butonin e vet
-        if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate) _ed.Start(t); else _ed.SetTool(t);
+        if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate or PlanTool.Mirror or PlanTool.Array) _ed.Start(t); else _ed.SetTool(t);
         ToolsRow(); RefreshRight(); Prompt(); _cv.Focus();
     }
 
@@ -596,7 +596,7 @@ public sealed partial class PlanWindow : Window
             b.MouseRightButtonUp += (_, e) => { e.Handled = true; menu(b); }; b.Margin = new Thickness(0, 0, 1, 0);
             var d = new Button { Content = "▾", Padding = new Thickness(4, 2, 4, 3), Margin = new Thickness(0, 0, _slim ? 3 : 6, 0), FontSize = 11, Cursor = Cursors.Hand, ToolTip = "Cilat pika kapen", Background = b.Background, Foreground = b.Foreground, BorderBrush = b.BorderBrush, BorderThickness = new Thickness(1), Focusable = false }; System.Windows.Automation.AutomationProperties.SetName(d, "Pikat e ngjitjes"); d.Click += (_, _) => menu(d); _toggles.Children.Add(d);
         }
-        T("ORTO", "F8", _ed.Ortho, "Lëvizja vetëm sipas X ose Y (Shift e kthen për një çast)", () => { _ed.Ortho = !_ed.Ortho; if (_ed.Ortho) _ed.Polar = false; });
+        T("ORTO", "F8", _ed.Ortho, "Lëvizja vetëm sipas X, Y ose akseve të kthyera aty pranë (Shift e kthen për një çast)", () => { _ed.Ortho = !_ed.Ortho; if (_ed.Ortho) _ed.Polar = false; });
         T("NGJITJA", "F3", _ed.SnapOn, "Cepat, meset, qendrat, kryqëzimet, faqet, akset · klik djathtas ose ▾: cilat pika", () => _ed.SnapOn = !_ed.SnapOn, SnapMenu);
         T("POLAR", "F10", _ed.Polar, "Këndet çdo 15°", () => { _ed.Polar = !_ed.Polar; if (_ed.Polar) _ed.Ortho = false; });
         T("GJURMIMI", "F11", _ed.TrackOn, "Rreshtim me elementet e tjera", () => _ed.TrackOn = !_ed.TrackOn);

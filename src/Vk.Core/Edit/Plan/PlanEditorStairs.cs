@@ -186,7 +186,7 @@ public sealed partial class PlanEditor
     (string Kind, int Index)? _stairGrip;
     bool StairGrip => _stairGrip is not null && Base is not null;
     /// <summary>Vlera që shkruhet tani është kënd (gradë), jo distancë.</summary>
-    public bool TypesDegrees => Tool == PlanTool.Rotate || StairGrip && _stairGrip!.Value.Kind == "§krahu";
+    public bool TypesDegrees => Tool is PlanTool.Rotate or PlanTool.Mirror || StairGrip && _stairGrip!.Value.Kind == "§krahu";
     /// <summary>Pika e shkallës që është kapur (për ngjyrën e saj).</summary>
     public P2? StairHot => StairGrip ? Base : null;
     void StartStairGrip((P2 At, string Kind, int Index) g) { Base = g.At; _stairGrip = (g.Kind, g.Index); Tool = PlanTool.Stretch; }

@@ -139,6 +139,8 @@ public sealed partial class PlanWindow
         Small(ed, "n-leviz", "Lëviz", "M: pika bazë, pastaj distanca në cm", () => ToolIs(PlanTool.Move), () => Tool(PlanTool.Move));
         Small(ed, "n-kopjo", "Kopjo", "C ose Ctrl+C", () => ToolIs(PlanTool.Copy), () => Tool(PlanTool.Copy));
         Small(ed, "n-rrotullo", "Rrotullo", "R: këndi në gradë", () => ToolIs(PlanTool.Rotate), () => Tool(PlanTool.Rotate));
+        Small(ed, "n-pasqyro", "Pasqyro", "P: boshti me dy pika ose një aks i projektit; origjinali mbetet ose hiqet", () => ToolIs(PlanTool.Mirror), () => Tool(PlanTool.Mirror));
+        Small(ed, "n-varg", "Varg", "V: kopje me hap të njëjtë, në rresht, rrjetë ose në rreth", () => ToolIs(PlanTool.Array), () => Tool(PlanTool.Array));
         Small(ed, "n-shtrij", "Shtrij", "S: skaji i traut ose murit, kulmi ose brinja e soletës", () => ToolIs(PlanTool.Stretch), () => Tool(PlanTool.Stretch));
         Small(ed, "n-ndaj", "Ndaj traun", "Trau që kalon mbi kolona ndahet te secila: çdo hapësirë lëviz më vete", never, () => { if (_ed.Crossing() is { Count: > 0 }) SplitNow(); else Say("Zgjidh një tra që kalon mbi një kolonë ose mur."); });
         Small(ed, "n-katet", "Te katet", "Kopjo të zgjedhurat në kate të tjera; kolona dhe muri marrin lartësinë e katit", never, () => { var s = _ed.Selected.ToList(); if (s.Count == 0) Say("Zgjidh më parë ç'do kopjosh."); else CopyFloors(s); });

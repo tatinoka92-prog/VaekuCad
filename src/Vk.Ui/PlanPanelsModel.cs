@@ -32,7 +32,7 @@ public sealed partial class PlanWindow
     readonly Border _under = new() { Background = Brushes.White, BorderBrush = Ui.B(Color.FromRgb(230, 230, 230)), BorderThickness = new Thickness(0, 1, 0, 0), Visibility = Visibility.Collapsed };
 
     bool ModelNow => _sm is not null && ReferenceEquals(_smFor.S, _s) && _smFor.V == _s.Version && ReferenceEquals(_smFor.R, _s.Rules);
-    static bool Draws(PlanTool t) => t is not (PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate);
+    static bool Draws(PlanTool t) => !PlanEditor.Edits(t);
 
     // ================================================================= hyrja, dalja
 

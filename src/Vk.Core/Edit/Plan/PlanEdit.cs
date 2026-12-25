@@ -75,13 +75,14 @@ public static partial class PlanEdit
         }
         var walls = p.Of(Cat.Wall).Where(w => w.Openings.Count > 0).ToDictionary(w => w, w => (w.P1.XY, w.P2.XY));
         // shkalla e lëvizur, e kopjuar ose e fshirë merr me vete hapjen e saj në soletë
-        var shafts = op.Stair is { Hole: true } || op.Stair is null && op.Kind is PlanKinds.Move or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.Rotate or PlanKinds.Delete or PlanKinds.Vertex or PlanKinds.Edge or PlanKinds.Outline && x.Set.Any(e => e.Cat == Cat.Stair) ? StairPlan.Shafts(p, op.Ids) : null;
+        var shafts = op.Stair is { Hole: true } || op.Stair is null && op.Kind is PlanKinds.Move or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.Rotate or PlanKinds.Mirror or PlanKinds.Delete or PlanKinds.Vertex or PlanKinds.Edge or PlanKinds.Outline && x.Set.Any(e => e.Cat == Cat.Stair) ? StairPlan.Shafts(p, op.Ids) : null;
         switch (op.Kind)
         {
             case PlanKinds.Opening or PlanKinds.OpeningEdit or PlanKinds.OpeningDelete: PlanOpenings.Apply(p, op, x.Res, x.Set, x.Name); return x.Res;
             case PlanKinds.Move: Move(x, e => op.V, e => op.V); break;
             case PlanKinds.Stretch: Move(x, e => op.End == 1 ? op.V : default, e => op.End == 2 ? op.V : default); break;
             case PlanKinds.Rotate: Rotate(x); break;
+            case PlanKinds.Mirror: Mirror(x); break;
             case PlanKinds.Copy: Copy(x); break;
             case PlanKinds.CopyTo: PlanLevels.CopyTo(p, op, x.Res, x.Name); break;
             case PlanKinds.Height: PlanLevels.Height(p, op, x.Res, x.Set, x.Name); break;
@@ -437,17 +438,23 @@ public static partial class PlanEdit
     {
         double a = x.Op.Angle * Math.PI / 180;
         var c = x.Op.Base ?? PlanCenter(x.Set[0]);
+        Carry(x, q => Turn(q, c, a), e => Place(e, q => Turn(q, c, a), a, x.Op.Angle));
+    }
+
+    /// <summary>Elementet e zgjedhura si një trup te vendi i ri (<paramref name="f"/> për çdo pikë); themelet e tyre i ndjekin, dhe me <paramref name="pull"/> edhe trarët e soletat.</summary>
+    static void Carry(Ctx x, Func<P2, P2> f, Action<Element> place, bool pull = true)
+    {
         var set = x.Set.ToHashSet();
         var cols = x.P.Of(Cat.Column).Where(q => q.Role.Length == 0).Select(q => (E: q, Poly: PlanEl.Outline(q), C1: q.P1.XY, C2: q.P2.XY)).ToList();
         var lines = new List<LineMove>(); var was = x.Set.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Role.Length == 0).ToDictionary(e => e, e => (e.P1.XY, e.P2.XY));
         foreach (var e in x.Set)
         {
             var a0 = e.P1.XY; var b0 = e.P2.XY;
-            Place(e, q => Turn(q, c, a), a, x.Op.Angle);
+            place(e);
             x.Res.Changed.Add(e.Id);
             if (e.Cat is Cat.Beam or Cat.Wall) lines.Add(new LineMove(e, a0, b0, e.P1.XY, e.P2.XY));
         }
-        if (!x.Op.Alone) { Follow(x, lines, cols, set); FoundFollow(x, was, set, (e, q) => Turn(q, c, a), true); }
+        if (!x.Op.Alone) { if (pull) Follow(x, lines, cols, set); FoundFollow(x, was, set, (e, q) => f(q), true); }
         Supports(x, lines, cols, set);
     }
 
@@ -482,18 +489,32 @@ public static partial class PlanEdit
 
     static void Copy(Ctx x)
     {
-        var nw = x.Op.New ?? new();
-        for (int i = 0; i < x.Op.Ids.Count && i < nw.Count; i++)
+        var copies = x.Op.Copies(); int n = x.Op.Ids.Count;
+        Clones(x, i => i / n < copies.Count ? i % n : -1, (e, i) =>
         {
-            var src = x.P.Elements.FirstOrDefault(e => e.Id == x.Op.Ids[i]);
-            if (src is null || x.P.Elements.Any(e => e.Id == nw[i])) continue;
-            var e = Fresh(src, nw[i]); e.Mark = src.Cat is Cat.Slab or Cat.Stair ? src.Mark : "";
-            Shift(e, x.Op.V);
-            x.P.Elements.Add(e);
-            x.Res.Changed.Add(e.Id);
-            x.Say(e, "element i ri, pa forca nga MIDAS-i", "armimi minimal", Impact.Warn);
+            var (v, deg) = copies[i / n]; Shift(e, v);
+            if (deg != 0 && x.Op.Base is { } c) { double a = deg * Math.PI / 180; Place(e, q => Turn(q, c, a), a, deg); }      // vargu në rreth: rreth qendrës
+        }, "aty janë tashmë të njëjtat elemente", "asgjë për të kopjuar");
+    }
+
+    /// <summary>
+    /// Elementet e reja sipas id-ve te New: <paramref name="of"/> jep indeksin e origjinalit, <paramref name="place"/> e çon te vendi i ri. Ajo që
+    /// bie mbi një element të njëjtë nuk dyfishohet (dy kolona në të njëjtin vend do t'i numëronte dy herë edhe MIDAS-i).
+    /// </summary>
+    static void Clones(Ctx x, Func<int, int> of, Action<Element, int> place, string there, string none)
+    {
+        var nw = x.Op.New ?? new(); var by = new Dictionary<string, Element>(); foreach (var e in x.P.Elements) by.TryAdd(e.Id, e);
+        var at = x.P.Elements.GroupBy(e => e.Cat).ToDictionary(g => g.Key, g => g.ToList()); int twice = 0; var made = new List<Element>();
+        for (int i = 0; i < nw.Count; i++)
+        {
+            int k = of(i); if (k < 0 || !by.TryGetValue(x.Op.Ids[k], out var src) || by.ContainsKey(nw[i])) continue;
+            var e = Fresh(src, nw[i]); e.Mark = src.Cat is Cat.Slab or Cat.Stair ? src.Mark : ""; place(e, i);
+            if (at[e.Cat].Any(h => SamePlace(h, e))) { twice++; continue; }
+            x.P.Elements.Add(e); by[e.Id] = e; at[e.Cat].Add(e); made.Add(e); x.Res.Changed.Add(e.Id);
         }
-        if (x.Res.Changed.Count == 0) x.Res.Error = "asgjë për të kopjuar";
+        if (made.Count == 0) { x.Res.Error = twice > 0 ? there : none; return; }
+        foreach (var e in made.Count <= 14 ? made : made.Take(1)) x.Say(e, made.Count <= 14 ? "element i ri, pa forca nga MIDAS-i" : $"dhe {made.Count - 1} elemente të tjera të reja, pa forca nga MIDAS-i", "armimi minimal", Impact.Warn);
+        if (twice > 0) x.Say(x.Set[0], twice == 1 ? "një kopje bie mbi të njëjtin element: nuk u dyfishua" : $"{twice} kopje bien mbi të njëjtat elemente: nuk u dyfishuan", "");
     }
 
     static void Delete(Ctx x)

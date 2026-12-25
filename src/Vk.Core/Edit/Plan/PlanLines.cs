@@ -114,8 +114,8 @@ public sealed class PlanLine
 
     // ================================================================= ndryshimet
 
-    /// <summary>Vija te vendi i ri (zhvendosje ose rrotullim): përmasat nuk ndryshojnë.</summary>
-    public void Map(Func<P2, P2> f) { for (int i = 0; i < P.Count; i++) P[i] = Rnd(f(P[i])); }
+    /// <summary>Vija te vendi i ri (zhvendosje, rrotullim ose pasqyrim): përmasat nuk ndryshojnë. Te pasqyra harqet kthehen nga ana tjetër.</summary>
+    public void Map(Func<P2, P2> f, bool mirror = false) { for (int i = 0; i < P.Count; i++) P[i] = Rnd(f(P[i])); if (mirror && Bulge is { } b) for (int i = 0; i < b.Count; i++) b[i] = -b[i]; }
 
     /// <summary>Pikat e kapjes: "~lëviz" qendra, "~kulmi" pika i, "~harku" mesi i harkut i, "~rrezja" te rrethi.</summary>
     public List<(P2 At, string Kind, int Index)> Grips()

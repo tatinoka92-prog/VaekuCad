@@ -19,7 +19,7 @@ public static class PlanReport
         for (int i = 0; i < s.File.Ops.Count; i++)
         {
             var o = s.File.Ops[i];
-            foreach (var id in o.Ids.Where(_ => o.Kind != PlanKinds.Copy).Concat(o.New ?? new()))
+            foreach (var id in o.Ids.Where(_ => o.Kind != PlanKinds.Copy && !(o.Kind == PlanKinds.Mirror && o.New is not null)).Concat(o.New ?? new()))
             {
                 old.TryGetValue(id, out var a); now.TryGetValue(id, out var c);
                 b.Append(string.Join(";", new[] { $"{i + 1}", o.Text, o.Level, id, Size(a), c is null ? "fshirë" : Size(c), At(a), At(c) }.Select(Q))).Append("\r\n");

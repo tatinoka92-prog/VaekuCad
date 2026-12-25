@@ -15,6 +15,18 @@ public static class PlanKinds
         AddEls = "+elemente", Mirror = "pasqyro";
 }
 
+/// <summary>
+/// Vargu: <see cref="N"/> vende me hapin e kopjes (Dx, Dy), bashkë me origjinalin, dhe <see cref="M"/> rreshta me hapin e dytë. Në rreth hapi
+/// është këndi i kopjes rreth pikës bazë.
+/// </summary>
+public sealed class ArraySpec
+{
+    public int N { get; set; } = 2;
+    public int M { get; set; } = 1;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dx2 { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Dy2 { get; set; }
+}
+
 /// <summary>Ndryshimet e konturës së soletës: brinja bëhet hark ose drejtohet, harku në kulm, kulm i ri, kulmi hiqet.</summary>
 public static class ContourOps
 {
@@ -94,12 +106,23 @@ public sealed class PlanOp
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Element>? Els { get; set; }
     /// <summary>+soletë: pllakë themeli (radier), jo solete kati.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ground { get; set; }
+    /// <summary>"kopjo": varg kopjesh (rresht, rrjetë ose në rreth); null = një kopje. Te <see cref="New"/> kopjet janë njëra pas tjetrës, secila në rendin e <see cref="Ids"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ArraySpec? Array { get; set; }
     /// <summary>Kati ku u bë ndryshimi (lista "Ndryshimet në KATI 1").</summary>
     public string Level { get; set; } = "";
     /// <summary>Përshkrimi për listën: "K3 C/4 → +20 cm sipas X".</summary>
     public string Text { get; set; } = "";
 
     [JsonIgnore] public P2 V => new(Dx, Dy);
+
+    /// <summary>Vendi i çdo kopjeje: zhvendosja dhe rrotullimi (gradë) rreth <see cref="Base"/>.</summary>
+    public List<(P2 V, double Deg)> Copies()
+    {
+        if (Array is not { } g) return new() { (V, Angle) };
+        var res = new List<(P2, double)>(); if (Angle != 0) { for (int k = 1; k < g.N; k++) res.Add((default, Angle * k)); return res; }
+        for (int j = 0; j < Math.Max(1, g.M); j++) for (int i = 0; i < Math.Max(1, g.N); i++) if (i + j > 0) res.Add((V * i + new P2(g.Dx2, g.Dy2) * j, 0));
+        return res;
+    }
     public PlanOp Copy() => JsonSerializer.Deserialize<PlanOp>(JsonSerializer.Serialize(this, VkJson.Options), VkJson.Options)!;
 }
 
@@ -134,7 +157,7 @@ public sealed class PlanFile
         {
             int n = 1; while (i + n < Ops.Count && Ops[i + n].With) n++; var o = Ops[i]; string t = o.Text;
             if (n > 1 && Ops.Skip(i).Take(n).All(x => x.Kind == o.Kind && x.Stair is not null)) t = $"{(o.Kind == PlanKinds.AddStair ? $"+ shkallë {o.Stair!.Mark} {o.Stair.Shape}" : t)} · {n} kate";
-            else if (n > 1 && Ops.Skip(i).Take(n).Any(x => x.Text != t)) t += n == 2 ? " + 1 tjetër" : $" + {n - 1} të tjera";
+            else if (n > 1 && !t.StartsWith($"+ {n} ") && Ops.Skip(i).Take(n).Any(x => x.Text != t)) t += n == 2 ? " + 1 tjetër" : $" + {n - 1} të tjera";
             res.Add(new PlanStep(i, n, t, o.Level)); i += n;
         }
         return res;

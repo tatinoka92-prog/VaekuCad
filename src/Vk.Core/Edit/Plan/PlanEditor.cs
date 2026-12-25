@@ -4,7 +4,7 @@ using Vk.Core.Rules;
 
 namespace Vk.Core.Edit;
 
-public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Column, Beam, Wall, Slab, Hole, JoistAxis, JoistEdge, JoistLine, JoistStart, Opening, Measure, Area, Line, Stair, Dig, Axis, Load, Found }
+public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Mirror, Array, Column, Beam, Wall, Slab, Hole, JoistAxis, JoistEdge, JoistLine, JoistStart, Opening, Measure, Area, Line, Stair, Dig, Axis, Load, Found }
 
 /// <summary>
 /// Mausi dhe tastiera e planit të strukturave, pa ekran (dritarja vetëm i vizaton gjendjet e tij): zgjedhja, 9 pikat e kapjes,
@@ -322,6 +322,13 @@ public sealed partial class PlanEditor
     bool OrthoNow => Ortho != _shift;
     P2? From => Points.Count > 0 ? Points[^1] : Base;
 
+    /// <summary>Drejtimet e ORTO-s përveç X dhe Y: akset pranë pikës bazë; pa akse aty, këndi i elementit të zgjedhur.</summary>
+    List<double> OrthoAlong(P2 from)
+    {
+        var l = PlanSnap.AxisAngles(S.Live.Grids, from, 600); if (l.Count > 0 || Base is null) return l;
+        return Selected.Take(1).Select(e => e.Cat == Cat.Column ? PlanSnap.Fold(new P2(1, 0).Rot(e.E.Angle)) : e.Line ? PlanSnap.Fold(e.B - e.A) : 0).Where(d => Math.Abs(d) > 0.05).ToList();
+    }
+
     /// <summary>Kursori i ngjitur dhe i drejtuar: ngjitja e pikës ka përparësi, pastaj orto/polar, hapi dhe gjurmimi.</summary>
     void Track()
     {
@@ -337,15 +344,15 @@ public sealed partial class PlanEditor
             if (!ortho) { Cursor = h.At; if (point) return; }
             else
             {
-                // orto me ngjitje: si në AutoCAD, distanca merret nga pika e ngjitur, drejtimi mbetet X ose Y
-                Cursor = PlanSnap.Constrain(from!.Value, h.At, true);
+                // orto me ngjitje: si në AutoCAD, distanca merret nga pika e ngjitur, drejtimi mbetet X, Y ose i akseve
+                Cursor = PlanSnap.Constrain(from!.Value, h.At, true, along: OrthoAlong(from.Value));
                 return;
             }
         }
         else Cursor = q;
         if (from is { } f && !rect)
         {
-            if (ortho || Polar) Cursor = PlanSnap.Constrain(f, Hit?.At ?? q, ortho, PolarStep);
+            if (ortho || Polar) Cursor = PlanSnap.Constrain(f, Hit?.At ?? q, ortho, PolarStep, along: ortho ? OrthoAlong(f) : null);
             if (StepOn && Hit is null) Cursor = PlanSnap.Step(f, Cursor, StepMm);
         }
         else if (from is { } r && StepOn && Hit is null) Cursor = PlanSnap.Step(r, Cursor, StepMm);
@@ -372,11 +379,13 @@ public sealed partial class PlanEditor
                 if (!shift && GripAt(q, tol) is { } g) { StartGrip(g); break; }
                 Pick(q, tol * 0.4, shift || ctrl);      // Shift ose Ctrl: disa bashkë, si te fleta
                 break;
-            case PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate:
+            case PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch or PlanTool.Rotate or PlanTool.Mirror or PlanTool.Array:
                 if (Base is null)
                 {
                     if (Sel.Count == 0 && SelLines.Count == 0 && SelHole is null && SelOpening is null && OneDig is null) { Pick(q, tol * 0.4, false); if (Sel.Count == 1) Message = ""; break; }
                     if (OneDig is { } dn && GripAt(q, tol) is null) { StartDig(GripsOf(dn)[^1]); break; }
+                    if (Tool == PlanTool.Mirror) { Base = Cursor; break; }
+                    if (Ring) { Commit(Cursor); break; }
                     if (GripAt(q, tol) is { } g2) StartGrip(g2, Tool);
                     else if (Tool == PlanTool.Stretch) StartStretch(Cursor);
                     else Base = Cursor;
@@ -418,11 +427,16 @@ public sealed partial class PlanEditor
     public void Start(PlanTool t)
     {
         SetTool(t);
+        if (t is PlanTool.Mirror or PlanTool.Array)
+        {
+            string no = SelHole is not null || SelOpening is not null ? "Hapja pasqyrohet dhe përsëritet bashkë me murin ose soletën e saj" : OneDig is not null ? "Gropa: lëvize (M) ose kap një pikë blu" : "";
+            if (no.Length > 0) { Tool = PlanTool.Select; Message = no; Update(); return; } if (t == PlanTool.Mirror || Ring) { Update(); return; }
+        }
         if (OneDig is { } dg) { if (t == PlanTool.Move) StartDig(GripsOf(dg)[^1]); else if (t != PlanTool.Stretch) { Tool = PlanTool.Select; Message = "Gropa: lëvize (M) ose kap një pikë blu"; } Update(); return; }
         if (SelHole is { } h) { Base = h.At; Update(); return; }
         if (SelOpening is { } o) { if (t == PlanTool.Move) Base = o.At; else Tool = PlanTool.Select; Update(); return; }
-        if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate && Selected.FirstOrDefault() is { } e) { Base = BasePoint(e); Update(); }
-        else if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate && LinesOf().FirstOrDefault() is { } l) { Base = l.C; Update(); }
+        if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate or PlanTool.Array && Selected.FirstOrDefault() is { } e) { Base = BasePoint(e); Update(); }
+        else if (t is PlanTool.Move or PlanTool.Copy or PlanTool.Rotate or PlanTool.Array && LinesOf().FirstOrDefault() is { } l) { Base = l.C; Update(); }
     }
 
     // ================================================================= tastiera
@@ -494,6 +508,7 @@ public sealed partial class PlanEditor
         string t = Typed;
         if (Tool == PlanTool.Axis && Points.Count == 0) { AxisGo(); Track(); Update(); return; }
         if (Tool == PlanTool.Opening) { if (TypedOpening() is not { } at) { Message = $"'{t}' nuk lexohet: shkruaj largësinë në cm"; Update(); return; } Typed = ""; NewAt = at; OpeningClick(); return; }
+        if (Tool == PlanTool.Mirror) { if (Num1(t) is not { } deg || Math.Abs(deg) > 360 || Base is not { } mb) { Message = $"'{t}' nuk lexohet: shkruaj këndin e boshtit në gradë"; Update(); return; } Typed = ""; Mirrored(mb, deg); return; }
         if (Tool == PlanTool.Rotate)
         {
             if (!double.TryParse(t.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var a) || Math.Abs(a) > 360) { Message = $"'{t}' nuk lexohet: shkruaj këndin në gradë"; Update(); return; }
@@ -761,6 +776,8 @@ public sealed partial class PlanEditor
     void Commit(P2 q)
     {
         if (Tool == PlanTool.Rotate) { Rotate(AngleTo(q)); return; }
+        if (Tool == PlanTool.Mirror) { if (Base is not { } mb) return; if ((q - mb).Len < 0.5) { Message = "Boshti: kliko një pikë tjetër"; return; } Mirrored(mb, AxisDeg(q)); return; }
+        if (Tool == PlanTool.Array) { Arrayed(q); return; }
         if (IsJoistTool(Tool)) { Cursor = q; JoistClick(); return; }
         List<PlanOp> ops; bool add = Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Stair;
         if (add)
@@ -963,7 +980,7 @@ public sealed partial class PlanEditor
     {
         Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLine = null; GhostOpen = false; Preview = null; GhostDims.Clear(); GhostLines.Clear(); GhostStairs.Clear(); StairDraft = null; GhostLinks.Clear(); GhostAxis.Clear(); GhostAxisName = "";
         var q = Cursor;
-        if (Typed.Length > 0 && Tool != PlanTool.Rotate && !RadiusField && !StairGrip && !DigEdge && From is { } f && PlanSnap.Typed(Typed, Cursor - f) is { } v)
+        if (Typed.Length > 0 && Tool is not (PlanTool.Rotate or PlanTool.Mirror) && !RadiusField && !StairGrip && !DigEdge && From is { } f && PlanSnap.Typed(Typed, Cursor - f) is { } v)
         {
             if (RectNow && Typed.Contains(';') && !Typed.StartsWith('@')) v = BoxBy(v, Cursor - f);
             q = f + v;
@@ -979,7 +996,8 @@ public sealed partial class PlanEditor
         else if (Tool == PlanTool.Line) { if (Points.Count > 0) LineShape(q); }
         else if (DigGrip) DigGhost(q);
         else if (Tool == PlanTool.Dig) { if (Points.Count > 0) { if (DigForm == DigForm.Rect) GhostPoly.AddRange(RectPts(Points[0], q)); else { GhostPoly.AddRange(Points); GhostPoly.Add(q); GhostOpen = GhostPoly.Count < 3; } } }
-        else if (Base is not null && SelLines.Count > 0) LinesGhost(q);
+        else if ((Base is not null || Ring) && SelLines.Count > 0) LinesGhost(q);
+        else if (Tool is PlanTool.Mirror or PlanTool.Array) op = CopiesOp(q);
         else if (Base is { } b && (Sel.Count > 0 || SelHole is not null || SelOpening is not null))
         {
             if (Tool == PlanTool.Rotate)
@@ -1019,6 +1037,7 @@ public sealed partial class PlanEditor
         if (RadiusField) return (Cm(RadiusNow(Cursor)), "R");
         if (DigEdge) return (Cm(DigPull(Cursor)), "cm");
         if (Tool == PlanTool.Rotate) return (Num.F(AngleTo(Cursor), "0.#") + "°", "");
+        if (Tool == PlanTool.Mirror) return (Num.F(Math.Round(AxisDeg(Cursor), 1), "0.#") + "°", "boshti");
         var v = Cursor - f;
         if (RectNow) { v = v.Rot(-RectRot); return (Cm(Math.Abs(v.X)), Cm(Math.Abs(v.Y))); }
         double a = v.Len < 0.5 ? 0 : Math.Atan2(v.Y, v.X) * 180 / Math.PI;
@@ -1043,6 +1062,7 @@ public sealed partial class PlanEditor
         PlanTool.Stretch when EdgeKind.Length > 0 => EdgePrompt(),
         PlanTool.Move or PlanTool.Copy or PlanTool.Stretch => Sel.Count == 0 && SelLines.Count == 0 && SelHole is null && SelOpening is null ? "Zgjidh elementin" : Base is null ? "Pika bazë: kap një pikë" : "Pika e dytë: kliko ose shkruaj distancën në cm → Enter · Tab = këndi",
         PlanTool.Rotate => Sel.Count == 0 && SelLines.Count == 0 ? "Zgjidh elementin" : Base is null ? "Qendra e rrotullimit" : "Këndi: kliko ose shkruaj gradët → Enter",
+        PlanTool.Mirror or PlanTool.Array => CopiesPrompt(),
         PlanTool.JoistAxis => "Këndi i travetave: kliko mbi aksin",
         PlanTool.JoistEdge => "Këndi i travetave: kliko mbi traun, murin ose skajin e soletës",
         PlanTool.JoistLine => Points.Count == 0 ? "Këndi i travetave: pika e parë" : "Këndi i travetave: pika e dytë",

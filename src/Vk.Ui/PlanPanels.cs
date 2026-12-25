@@ -43,7 +43,7 @@ public sealed partial class PlanWindow
     static bool Read(string s, out double cm) => double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out cm);
 
     /// <summary>Kutia e një mase në cm: Enter ose dalja nga kutia e zbaton; vlera që nuk lexohet kthehet.</summary>
-    TextBox Num0(string id, double mm, Action<double> set, double min, double max, Action? enter = null)
+    TextBox Num0(string id, double mm, Action<double> set, double min, double max, Action? enter = null, string unit = "cm")
     {
         var t = new TextBox { Text = Cm(mm), Width = 58, Height = 24, TextAlignment = TextAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(2, 0, 4, 0) };
         System.Windows.Automation.AutomationProperties.SetAutomationId(t, id);
@@ -51,7 +51,7 @@ public sealed partial class PlanWindow
         void Go()
         {
             if (t.Text == was) return;
-            if (!Read(t.Text, out var v) || v * 10 < min || v * 10 > max) { Say($"'{t.Text}': shkruaj cm, nga {Cm(min)} deri {Cm(max)}"); t.Text = was; return; }
+            if (!Read(t.Text, out var v) || v * 10 < min || v * 10 > max) { Say($"'{t.Text}': shkruaj {unit}, nga {Cm(min)} deri {Cm(max)}"); t.Text = was; return; }
             was = t.Text; Guard("VLERA", () => set(v * 10));
         }
         t.LostKeyboardFocus += (_, _) => Go();
@@ -148,7 +148,7 @@ public sealed partial class PlanWindow
     {
         string st = _ed.Tool == PlanTool.Load ? LoadState() : _ed.Tool == PlanTool.Axis ? $"aks|{_ed.SelGrid?.Name}|{_ed.SelGrid?.Tower}|{_ed.Busy}|{_s.Version}|{_level.Id}" : $"{_ed.Tool}|{string.Join(",", _ed.Sel)}|{string.Join(",", _ed.SelLines)}|{_ed.LineForm}|{_ed.Into}|{_ed.SelHole}|{_ed.SelOpening}|{_ed.Measured?.Text}|{_ed.Busy}|{_ed.Grip}|{_ed.Points.Count}|{_ed.EdgeKind}|{_ed.EdgeMode}|{_ed.Loc}{_ed.Grip}{_ed.Upstand}|{_ed.ArcNext}|{_ed.SlabForm}|{_ed.StairShape}{_ed.StairSide}{_ed.StairRight}|{_ed.OneDig?.Id}{string.Join(",", _ed.SelSides)}{_ed.DigForm}";
         if (st != _rightState) { _rightState = st; ToolsRow(); RefreshRight(); }
-        if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool != PlanTool.Rotate)
+        if (_ed.Base is { } b && _dx is not null && _dy is not null && !_dx.IsKeyboardFocused && !_dy.IsKeyboardFocused && _ed.Tool is not (PlanTool.Rotate or PlanTool.Mirror or PlanTool.Array))
         { var v = _ed.Cursor - b; _dx.Text = Cm(v.X); _dy.Text = Cm(v.Y); }
         if (_measureNow is { } now && _ed.Tool is PlanTool.Measure or PlanTool.Area) now.Text = _ed.MeasureNow;
         if (_fx is not null) FillEffects();
@@ -162,7 +162,8 @@ public sealed partial class PlanWindow
         var e = sel[0]; bool one = sel.Count == 1; var cats = sel.Select(x => x.Cat).Distinct().ToList();
         FilterCard();
         if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e);
-        if (e.Cat != Cat.Stair)
+        if (_ed.Tool == PlanTool.Mirror) MirrorCard(); else if (_ed.Tool == PlanTool.Array) ArrayCard();
+        else if (e.Cat != Cat.Stair)
         {
             var c = Card(_ed.Tool switch { PlanTool.Copy => "Kopjo (C) · pika bazë", PlanTool.Rotate => "Rrotullo (R)", PlanTool.Stretch => "Shtrij (S)", _ => "Lëviz (M) · pika bazë" }, e.Plate ? "kulmet, brinjët, qendra" : "9 pika kapjeje");
             var row = new DockPanel();
@@ -192,7 +193,7 @@ public sealed partial class PlanWindow
     bool ApplyFields()
     {
         if (_dx is null || _dy is null || !Read(_dx.Text, out var x) || !Read(_dy.Text, out var y) || Math.Abs(x) + Math.Abs(y) < 0.01) return false;
-        if (_ed.Tool is PlanTool.Rotate) return false;
+        if (_ed.Tool is PlanTool.Rotate or PlanTool.Mirror or PlanTool.Array) return false;
         if (!_ed.Busy) _ed.Start(_ed.Tool == PlanTool.Copy ? PlanTool.Copy : PlanTool.Move);
         // si të shkruhej pranë mausit: "20;-15" (cm)
         foreach (var ch in FormattableString.Invariant($"@{x:0.##};{y:0.##}")) _ed.Type(ch);
@@ -703,7 +704,7 @@ public sealed partial class PlanWindow
             I("Zgjidh të gjitha si ky", "", () => { _ed.SelectLike(e); RefreshRight(); });
             if (_seg != "3D") I("Shiko në 3D", "", () => Segment("3D")); else I("Shiko në plan", "", () => { Segment("Plani"); GoTo(e.Id); });
             m.Items.Add(new Separator());
-            if (_seg == "Plani") { I("Lëviz", "M", () => Tool(PlanTool.Move)); I("Kopjo", "C", () => Tool(PlanTool.Copy)); I("Kopjo në kate…", "", () => CopyFloors(_ed.Selected.ToList())); if (e.Line) I("Shtrij skajin", "S", () => Tool(PlanTool.Stretch)); I("Rrotullo", "R", () => Tool(PlanTool.Rotate)); }
+            if (_seg == "Plani") { I("Lëviz", "M", () => Tool(PlanTool.Move)); I("Kopjo", "C", () => Tool(PlanTool.Copy)); I("Pasqyro", "P", () => Tool(PlanTool.Mirror)); I("Varg", "V", () => Tool(PlanTool.Array)); I("Kopjo në kate…", "", () => CopyFloors(_ed.Selected.ToList())); if (e.Line) I("Shtrij skajin", "S", () => Tool(PlanTool.Stretch)); I("Rrotullo", "R", () => Tool(PlanTool.Rotate)); }
             if (_seg == "Plani" && _ed.Crossing().Count > 0) I("Ndaje te kolonat", "", SplitNow);
             I("Fshi", "Del", () => _ed.Delete());
         }

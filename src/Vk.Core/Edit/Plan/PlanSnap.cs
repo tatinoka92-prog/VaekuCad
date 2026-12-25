@@ -59,16 +59,9 @@ public sealed class PlanSnap
             }
             else if (e.Plate && e.Poly.Count <= 8) _pts.Add((Geo.Centroid(e.Poly), SnapMode.Center, e.Id));
         }
-        var axes = new List<(P2 A, P2 B)>();
-        foreach (var g in p.Grids)
-        {
-            if (g.C is null) { if ((g.B - g.A).Len > 1) axes.Add((g.A, g.B)); }
-            else { var arc = PlanSheet.ArcPts(g, 48); for (int i = 1; i < arc.Count; i++) axes.Add((arc[i - 1], arc[i])); }
-        }
+        var axes = AxisLines(p.Grids);
         foreach (var (a, b) in axes) _segs.Add((a, b, SnapMode.Axis, ""));
-        for (int i = 0; i < axes.Count; i++)
-            for (int j = i + 1; j < axes.Count; j++)
-                if (Geo.Intersect(axes[i].A, axes[i].B, axes[j].A, axes[j].B, out var x)) _pts.Add((x, SnapMode.Cross, ""));
+        foreach (var x in Crossings(axes)) _pts.Add((x, SnapMode.Cross, ""));
         // akset e trarëve me akset e godinës dhe me njëri-tjetrin
         var beams = level.Els.Where(e => e.Line).ToList();
         for (int i = 0; i < beams.Count; i++)
@@ -147,6 +140,53 @@ public sealed class PlanSnap
 
     static int Rank(SnapMode m) => m switch { SnapMode.Cross => 0, SnapMode.Center => 1, SnapMode.End => 2, SnapMode.Mid => 3, _ => 4 };
 
+    /// <summary>Këndi i drejtimit, i palosur në −45…45° (rrjeta ka dy drejtime pingul).</summary>
+    public static double Fold(P2 u) { double d = Math.Atan2(u.Y, u.X) * 180 / Math.PI; while (d > 45 + 1e-6) d -= 90; while (d <= -45 - 1e-6) d += 90; return Math.Round(d, 3); }
+
+    /// <summary>Këndet e akseve që kalojnë pranë pikës dhe nuk janë sipas X ose Y (te aksi me hark, tangjentja aty).</summary>
+    public static List<double> AxisAngles(IEnumerable<Grid> grids, P2 at, double near) => AxisLines(grids).Where(l => Analysis.Columns.DistToSeg(at, l.A, l.B) < near).Select(l => Fold(l.B - l.A)).Where(d => Math.Abs(d) > 0.05).Distinct().ToList();
+
+    /// <summary>Akset si vija; aksi me hark si copa të shkurtra.</summary>
+    static List<(P2 A, P2 B)> AxisLines(IEnumerable<Grid> grids)
+    {
+        var axes = new List<(P2 A, P2 B)>();
+        foreach (var g in grids)
+        {
+            if (g.C is null) { if ((g.B - g.A).Len > 1) axes.Add((g.A, g.B)); }
+            else { var arc = PlanSheet.ArcPts(g, 48); for (int i = 1; i < arc.Count; i++) axes.Add((arc[i - 1], arc[i])); }
+        }
+        return axes;
+    }
+
+    static IEnumerable<P2> Crossings(List<(P2 A, P2 B)> axes)
+    {
+        for (int i = 0; i < axes.Count; i++)
+            for (int j = i + 1; j < axes.Count; j++)
+                if (Geo.Intersect(axes[i].A, axes[i].B, axes[j].A, axes[j].B, out var x)) yield return x;
+    }
+
+    /// <summary>
+    /// Kryqëzimet e akseve të së njëjtës rrjetë, secili një herë, me këndin e rrjetës aty (gradë, −45…45). Kur projekti ka dy rrjeta me
+    /// kënd ndaj njëra-tjetrës, vendet ku një aks pret rrjetën tjetër nuk janë vende kolonash; aksi që s'ka asnjë pingul (diagonal)
+    /// numërohet me të gjithë.
+    /// </summary>
+    public static List<(P2 At, double Deg)> Crossings(IEnumerable<Grid> grids)
+    {
+        var ax = grids.Select((g, i) => (Lines: AxisLines(new[] { g }), I: i)).SelectMany(x => x.Lines.Select(l => (l.A, l.B, x.I))).ToList();
+        var all = new List<(P2 At, P2 U, P2 V, int I, int J, bool Square)>();
+        for (int i = 0; i < ax.Count; i++)
+            for (int j = i + 1; j < ax.Count; j++)
+                if (ax[i].I != ax[j].I && Geo.Intersect(ax[i].A, ax[i].B, ax[j].A, ax[j].B, out var x))
+                {
+                    var u = (ax[i].B - ax[i].A).Unit; var v = (ax[j].B - ax[j].A).Unit;
+                    all.Add((x, u, v, ax[i].I, ax[j].I, Math.Abs(u.Dot(v)) < 0.05));      // harku është me copa: deri 3°
+                }
+        var own = all.Where(c => c.Square).SelectMany(c => new[] { c.I, c.J }).ToHashSet(); var l = new List<(P2, double)>();
+        foreach (var c in all.Where(c => c.Square || !own.Contains(c.I) || !own.Contains(c.J)).OrderByDescending(c => c.Square))
+            if (l.All(q => (q.Item1 - c.At).Len > 5)) { double a = Fold(c.U), b = Fold(c.V); l.Add((c.At, Math.Abs(a) <= Math.Abs(b) ? a : b)); }
+        return l;
+    }
+
     /// <summary>
     /// Gjurmimi (F11): kur kursori është afër së njëjtës x ose y me një pikë të rëndësishme (qendër, kryqëzim, cep) afër tij, e drejton
     /// aty. Kthen pikën e drejtuar dhe pikën nga del vija e gjurmimit.
@@ -166,10 +206,16 @@ public sealed class PlanSnap
     }
 
     /// <summary>Drejtimi i lejuar nga pika bazë: orto (F8) vetëm X ose Y; polar (F10) çdo <paramref name="step"/> gradë kur është afër.</summary>
-    public static P2 Constrain(P2 from, P2 q, bool ortho, double step = 0, double polarTol = 3)
+    public static P2 Constrain(P2 from, P2 q, bool ortho, double step = 0, double polarTol = 3, IReadOnlyList<double>? along = null)
     {
         var v = q - from;
         if (v.Len < 1e-9) return q;
+        if (ortho && along is { Count: > 0 })
+        {
+            // X, Y dhe drejtimet e akseve aty (gradë): ai që është më afër kursorit
+            var dirs = new[] { new P2(1, 0), new P2(0, 1) }.Concat(along.SelectMany(d => { var w = new P2(1, 0).Rot(d * Math.PI / 180); return new[] { w, w.Perp }; }));
+            var on = dirs.Aggregate((x, y) => Math.Abs(v.Dot(y)) > Math.Abs(v.Dot(x)) + 1e-6 ? y : x); return from + on * v.Dot(on);
+        }
         if (ortho) return Math.Abs(v.X) >= Math.Abs(v.Y) ? new P2(q.X, from.Y) : new P2(from.X, q.Y);
         if (step <= 0) return q;
         double a = Math.Atan2(v.Y, v.X) * 180 / Math.PI, k = Math.Round(a / step) * step;
