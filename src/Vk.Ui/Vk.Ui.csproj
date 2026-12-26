@@ -11,6 +11,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="VaekuCad" />
     <InternalsVisibleTo Include="VaekuStudio" />
+    <InternalsVisibleTo Include="MidasProva" />
   </ItemGroup>
   <ItemGroup>
     <!-- ikonat e shiritit dhe figurat e modeleve: i lexon SvgIcons.cs -->

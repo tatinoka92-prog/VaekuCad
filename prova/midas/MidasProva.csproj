@@ -8,8 +8,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <!-- Figurat PNG të fletëve pikturohen me WPF (vetëm në Windows). -->
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Vk.Core\Vk.Core.csproj" />
+    <ProjectReference Include="..\..\src\Vk.Export\Vk.Export.csproj" />
     <ProjectReference Include="..\..\src\Vk.Ui\Vk.Ui.csproj" />
   </ItemGroup>
 </Project>

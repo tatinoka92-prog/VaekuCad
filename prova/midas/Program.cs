@@ -17,6 +17,9 @@ using Vk.Ui;
 //   ri      <dosja>                    ruan modelin e kësaj prove dhe hap një dokument bosh, vetëm kur nyjet e hapura te MIDAS janë pikërisht të provës
 //   permbledh <dosja>                  shumat e reaksioneve dhe të forcave për çdo rast, për krahasim me llogaritjen e pavarur
 //   lexo    <dosja> <TABELA,…>         tabelat e modelit siç i kthen MIDAS (GET db/…)
+//   projekt <vk_cad.json> <dosja> [raw]   rindërton një projekt të tërë nga Revit-i dhe i krahason shifrat (krahasimi.txt, .vaeku, Excel)
+//   fletet  <dosja> [K-SP,K-K,…|-] [px]    të gjitha fletët e projektit të rindërtuar: DWG dhe PNG (0 = pa PNG)
+//   Modeli i komandave të tjera është një emër prove ose dosja e një projekti të rindërtuar.
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
 Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0) { Console.WriteLine("shiko | tabelat | dergo | merr | lexo | rezultat"); return 1; }
@@ -32,7 +35,7 @@ try
         case "dergo":
         {
             var (p, r, m, tables) = Build(args[1], args[2]); foreach (var c in MidasSend.Before(m)) Console.WriteLine($"  {(c.Ok ? "po" : c.Stops ? "JO" : "kujdes")}: {c.Text}"); if (MidasSend.Before(m).Any(c => !c.Ok && c.Stops)) return 3;
-            var res = await MidasSend.RunAsync(Key(), url, tables, Path.Combine(Path.GetFullPath(args[2]), args[1] + ".mgbx"), true, progress);
+            var res = await MidasSend.RunAsync(Key(), url, tables, Path.Combine(Path.GetFullPath(args[2]), Path.GetFileName(args[1].TrimEnd('/', '\\')) + ".mgbx"), true, progress);
             var map = MidasMap.Of(m, p, DateTime.Now, r); map.File = res.File; map.Analysed = res.Analysed; map.Save(args[2]);
             Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {res.Nodes} nyje, {res.Elements} elemente, skedari {res.File}, analiza {(res.Analysed ? "po" : "jo")}"); foreach (var n in res.Notes) Console.WriteLine("  shënim: " + n); return 0;
         }
@@ -62,6 +65,8 @@ try
             (code, body) = MidasMap.Load(args[1]) is { File.Length: > 0 } ? await Call(HttpMethod.Post, "doc/SAVE", "{\"Argument\":{}}") : await Call(HttpMethod.Post, "doc/SAVEAS", JsonSerializer.Serialize(new { Argument = Path.Combine(Path.GetFullPath(args[1]), $"i_paperfunduar_{DateTime.Now:HHmmss}.mgbx") })); Console.WriteLine($"ruajtja: {code}, {Cut(body)}"); if (code != 200) return 5;
             (code, body) = await Call(HttpMethod.Post, "doc/NEW", "{\"Argument\":{}}"); Console.WriteLine($"dokumenti i ri: {code}, {Cut(body)}"); o = await MidasSend.LookAsync(Key(), url); Console.WriteLine(o.Text); return o.Ready ? 0 : 5;
         }
+        case "projekt": return Projekt.Build(args[1], args[2], args.Length > 3 ? args[3] : null);
+        case "fletet": return Projekt.Sheets(args[1], args.Length > 2 ? args[2] : "-", args.Length > 3 ? int.Parse(args[3]) : 2400);
         case "permbledh": Sums(args[1]); return 0;
         case "lexo":
             foreach (var t in args[2].Split(',')) { var (code, body) = await Call(HttpMethod.Get, "db/" + t, null); await File.WriteAllTextAsync(Path.Combine(args[1], $"db_{t}.json"), body); Console.WriteLine($"{t}: {code}, {body.Length} shkronja, {Cut(body)}"); }
@@ -124,6 +129,7 @@ static class Models
     public static VkProject Of(string name) => name switch
     {
         "kornize" => Frame(), "plane" => Demo.Plans(), "organike" => Demo.PlansOrganic(), "mure" => Demo.Walls(), "radier" => Demo.Raft(), "pilota" => Demo.Piles(), "themele" => Demo.Footings(), "kolona" => Demo.Models(), "kulla" => Demo.Towers(),
+        _ when File.Exists(Path.Combine(name, "projekti", "vk_cad.json")) => Projekt.Open(name, new()),
         _ => throw new InvalidOperationException("Modelet: kornize, plane, organike, mure, radier, pilota, themele, kolona, kulla"),
     };
 
