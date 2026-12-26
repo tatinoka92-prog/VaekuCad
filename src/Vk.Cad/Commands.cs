@@ -51,12 +51,13 @@ public sealed class VkPlugin : IExtensionApplication
             var doc = AcApp.DocumentManager.MdiActiveDocument;
             if (doc is null) return Task.FromResult("Nuk ka vizatim të hapur në AutoCAD.");
             var k = ComponentKinds.Get(kind);
-            if (kind != Components.Columns && !k.Sheets.Contains(SheetKinds.Walls))
+            var sheets = kind == Components.Details ? new[] { SheetKinds.Details } : k.Sheets;
+            if (kind != Components.Columns && !sheets.Contains(SheetKinds.Walls))
             {
                 // trarët, soletat, themeli, shkallët, rampa, pishina: fletët e dritares vizatohen direkt
                 var done = new List<string>(); var errs = new List<string>();
                 lock (Session.Gate)
-                    foreach (var sk in k.Sheets)
+                    foreach (var sk in sheets)
                         foreach (var pack in Session.PacksOf(sk, marks?.ToHashSet(StringComparer.OrdinalIgnoreCase), new List<string>(), (code, ex) => VkLog.Write("fleta " + code, ex)))
                         {
                             errs.AddRange(pack.Errors);

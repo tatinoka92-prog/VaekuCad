@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Vk.Core.Analysis;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
@@ -35,9 +36,9 @@ public sealed class DetailSources
     }
     static long Print(VkProject p, Urim r, PlanNotes? n)
     {
-        var h = new HashCode(); h.Add(RuntimeHelpers.GetHashCode(r)); h.Add(p.Results is null ? 0 : RuntimeHelpers.GetHashCode(p.Results)); h.Add(p.Info.Concrete);
+        var h = new HashCode(); h.Add(JsonSerializer.Serialize(r, VkJson.Options)); h.Add(p.Results is null ? 0 : RuntimeHelpers.GetHashCode(p.Results)); h.Add(p.Info.Concrete);
         foreach (var e in p.Elements) { h.Add(e.Id); h.Add(e.Mark); h.Add(e.B); h.Add(e.H); h.Add(e.P1); h.Add(e.P2); h.Add(e.Rebar.Count); foreach (var b in e.Rebar) { h.Add(b.Dia); h.Add(b.Count); h.Add(b.Spacing); } }
-        foreach (var g in n?.Digs ?? new()) h.Add(System.Text.Json.JsonSerializer.Serialize(g, VkJson.Options)); return h.ToHashCode();
+        foreach (var g in n?.Digs ?? new()) h.Add(JsonSerializer.Serialize(g, VkJson.Options)); return h.ToHashCode();
     }
 
     readonly VkProject p; readonly Urim r; readonly PlanNotes? notes; readonly BarDesigns ds; readonly Dictionary<string, List<(DetailItem Item, Lazy<Vals> Values)>> made = new(StringComparer.OrdinalIgnoreCase);

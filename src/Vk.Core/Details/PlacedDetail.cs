@@ -32,6 +32,8 @@ public sealed class PlacedDetail
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? On { get; set; }
     /// <summary>Shkalla; null = ajo e detajit.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Scale { get; set; }
+    /// <summary>Shkalla që i kishte zgjedhur programi kur vendet e fletës u caktuan me maus: figura nuk ndryshon madhësi nën dorë.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Kept { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Title { get; set; }
     /// <summary>Përmasat e shkruara me dorë; të tjerat vijnë nga projekti.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, double>? Values { get; set; }
@@ -75,9 +77,16 @@ public sealed class OwnDetail
     /// <summary>Blloqet e zgjedhura të një flete si një detaj i vetëm.</summary>
     public static OwnDetail? From(Sheet s, IReadOnlyCollection<string> blocks, string name, string scale = "")
     {
-        var d = new Dwg("detaj"); foreach (var i in s.Content.Items) if (i.Blk is { } b && blocks.Contains(b, StringComparer.OrdinalIgnoreCase)) d.Items.Add(i with { Blk = null, Ref = null, Note = null }); if (d.Items.Count == 0) return null;
+        var d = new Dwg("detaj"); foreach (var i in s.Content.Items) if (i.Blk is { } b && blocks.Contains(b, StringComparer.OrdinalIgnoreCase) && !Heading(s, b, i)) d.Items.Add(i with { Blk = null, Ref = null, Note = null }); if (d.Items.Count == 0) return null;
         d = d.Normalized(); using var m = new MemoryStream(); using (var z = new BrotliStream(m, CompressionLevel.Optimal, true)) SheetPack.WriteDrawing(z, d);
         return new() { Name = name, Scale = scale, Data = Convert.ToBase64String(m.ToArray()) };
+    }
+
+    /// <summary>Numri në rreth, titulli dhe shkalla e një detaji të vendosur: detaji i ri i merr të vetat.</summary>
+    static bool Heading(Sheet s, string blk, Prim i)
+    {
+        if (!blk.StartsWith(PlacedDetail.Block, StringComparison.Ordinal)) return false; bool Nr(Circle c) => c.R == DetailFigure.R && c.Layer == Layers.Bar; if (i is Circle q) return Nr(q); if (i is not Text t) return false;
+        return t.Layer == Layers.Title || t.S.StartsWith("SH. 1:", StringComparison.Ordinal) || s.Content.Items.OfType<Circle>().Any(c => c.Blk == i.Blk && Nr(c) && (c.C - t.At).Len < DetailFigure.R);
     }
 
     /// <summary>Detajet e ruajtura te kompjuteri (një skedar për secilin); skedarët e dëmtuar kapërcehen.</summary>

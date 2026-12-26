@@ -105,6 +105,15 @@ static class Prova
                     await Task.Delay(800);
                     if (c.Unsaved) Fail($"{kind.Key}: dritarja thotë \"ndryshime të paruajtura\" pa prekur asgjë");
                 }
+                // biblioteka e detajeve: një fletë gati, një detaj me dorë, pastaj hiqen prapë
+                step = "dritarja detajet";
+                if (DetailsWindow.Show() is { } dw)
+                {
+                    Fix(dw, 1720, 980); if (!await Until(() => dw.Idle, 60)) Fail("detajet: nuk mbaroi për 60 s"); dw.AddReady("nyjet"); await Task.Delay(300); if (!await Until(() => dw.Idle, 60)) Fail("detajet: fleta gati nuk mbaroi"); await Settle(); Shot(dw, "08_detajet");
+                    if (dw.Sheets.Count != 1 || dw.Sheets[0].Warnings.Count > 0) Fail($"detajet: {dw.Sheets.Count} fletë, {string.Join("; ", dw.Sheets.SelectMany(s => s.Warnings))}"); else rep.AppendLine($"detajet: {dw.Sheets[0].Code} {dw.Sheets[0].Format.Name}, {Session.SheetOpt.Details.Count} detaje");
+                    foreach (var pg in Session.SheetOpt.Pages.ToList()) Session.SheetOpt.DropPage(pg.Id); Session.SaveSheetOpt(); DetailsWindow.RefreshAll(); if (!await Until(() => dw.Idle && dw.Sheets.Count == 0, 30)) Fail("detajet: fleta nuk u hoq");
+                }
+                else Fail(step);
                 step = "mbyllja e dritares së komponentëve";
                 var all = new TaskCompletionSource();
                 ComponentWindow.CloseThen(all.SetResult);

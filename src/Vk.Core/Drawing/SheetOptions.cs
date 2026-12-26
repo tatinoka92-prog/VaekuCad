@@ -160,6 +160,8 @@ public sealed partial class SheetOptions
         public List<Vk.Core.Details.PlacedDetail>? Placed { get; init; }
         public List<Vk.Core.Details.DetailPage>? PagesWere { get; init; }
         public string Kind { get; init; } = "";
+        /// <summary>Çelësi dhe elementet e fletës së cilës i përkasin detajet; null = të gjitha të llojit.</summary>
+        public IReadOnlyList<string>? Mine { get; init; }
         /// <summary>Gjendja i përket fletës: i njëjti çelës, ose një tra i përbashkët.</summary>
         public bool Of(Sheet s) => Groups is not null || SheetKey.Length == 0 ? SheetPlace.KindOf(s.Code).Equals(Kind, StringComparison.OrdinalIgnoreCase) : SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
     }
@@ -167,7 +169,7 @@ public sealed partial class SheetOptions
     /// <summary>Gjendja e plotë e fletës, me prerjet e trarëve të saj.</summary>
     public Edits Snapshot(Sheet s) => Snapshot(s.EditKey) with
     {
-        Kind = SheetPlace.KindOf(s.Code), Placed = SnapshotDetails(SheetPlace.KindOf(s.Code)).Placed, PagesWere = SnapshotDetails(SheetPlace.KindOf(s.Code)).PagesWere,
+        Kind = SheetPlace.KindOf(s.Code), Mine = DetailScope(s), Placed = SnapshotDetails(SheetPlace.KindOf(s.Code), DetailScope(s)).Placed, PagesWere = SnapshotDetails(SheetPlace.KindOf(s.Code)).PagesWere,
         Cuts = s.Rows.Select(r => r.Mark).Distinct().ToDictionary(m => m, m => CutsFor(m)?.ToList(), StringComparer.OrdinalIgnoreCase),
     };
 
@@ -241,6 +243,8 @@ public sealed partial class SheetOptions
     /// <summary>Emri i bllokut për përdoruesin, si në titullin e tij: prerja7 → "prerja 7-7", detaji2 → "detaji 2".</summary>
     public static string BlockName(string key)
     {
+        // pamja e një rreshti trarësh: "tra-T3-1" → "trau T3", rreshti i dytë "trau T3 (2)"
+        if (key.StartsWith("tra-", StringComparison.OrdinalIgnoreCase) && key.LastIndexOf('-') is > 4 and var last && int.TryParse(key[(last + 1)..], out int row)) return $"trau {key[4..last]}" + (row > 1 ? $" ({row})" : "");
         int i = key.Length;
         while (i > 0 && char.IsDigit(key[i - 1])) i--;
         if (i == 0 || i == key.Length || !char.IsLetter(key[i - 1]) || key.Contains(' ')) return key;
@@ -249,8 +253,9 @@ public sealed partial class SheetOptions
     }
 
     /// <summary>Paralajmërimet e blloqeve të zhvendosura: jashtë fushës së vizatimit ose mbi një bllok tjetër.</summary>
-    static void Warn(Sheet s, IEnumerable<string> moved)
+    void Warn(Sheet s, IEnumerable<string> moved)
     {
+        string BlockName(string k) => DetailAt(k) is { } d ? string.IsNullOrWhiteSpace(d.Title) ? EntryOf(d.Detail)?.Name ?? d.Detail : d.Title : SheetOptions.BlockName(k);
         s.Warnings.RemoveAll(w => w.StartsWith(MovedPrefix, StringComparison.Ordinal));
         var boxes = s.Content.BlockBoxes();
         var a = s.Format.Area;

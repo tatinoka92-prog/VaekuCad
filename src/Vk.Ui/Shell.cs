@@ -18,19 +18,20 @@ static class Shell
     public static readonly (string Kind, string Label, string Title, bool Main)[] Tabs =
         new[] { (Components.Plan, "Plani", "Plani i strukturave", true) }
             .Concat(ComponentKinds.All.Select(k => (k.Key, k.Tab, k.Title, k.Key is Components.Columns or Components.Beams or Components.Walls or Components.Slabs or Components.Foundations)))
+            .Append((Components.Details, "Detajet", "Biblioteka e detajeve dhe fletët K-D", true))
             .ToArray();
 
-    public static bool Has(string kind) => Session.Project is { } p && (kind == Components.Plan ? p.Levels.Count > 0 : ComponentKinds.Find(kind)?.Has(p) == true);
+    public static bool Has(string kind) => Session.Project is { } p && (kind == Components.Details || (kind == Components.Plan ? p.Levels.Count > 0 : ComponentKinds.Find(kind)?.Has(p) == true));
 
     /// <summary>Hap dritaren e llojit; <paramref name="mark"/> = marka ose aksi, <paramref name="id"/> = elementi.</summary>
     public static void Open(string kind, string? mark = null, string? id = null)
     {
-        if (kind == Components.Plan) PlanWindow.Show(id); else ComponentWindow.Show(kind, mark, id);
+        if (kind == Components.Plan) PlanWindow.Show(id); else if (kind == Components.Details) DetailsWindow.Show(mark); else ComponentWindow.Show(kind, mark, id);
     }
 
     /// <summary>Mbyll dritaret e armimit (secila pyet për ndryshimet e veta) dhe vazhdon; "Anulo" e ndal.</summary>
-    public static void CloseThen(Action then) => PlanWindow.CloseThen(() => ComponentWindow.CloseThen(then));
-    public static bool AnyOpen => PlanWindow.Current is not null || ComponentWindow.Current is not null;
+    public static void CloseThen(Action then) => PlanWindow.CloseThen(() => ComponentWindow.CloseThen(() => DetailsWindow.CloseThen(then)));
+    public static bool AnyOpen => PlanWindow.Current is not null || ComponentWindow.Current is not null || DetailsWindow.Current is not null;
 
     /// <summary>Koka: emri, skedat, dritat. <paramref name="go"/> thirret kur zgjidhet një skedë tjetër.</summary>
     public static Border Header(StackPanel tabs, StackPanel lights)
@@ -81,21 +82,21 @@ static class Shell
     }
 
     /// <summary>I njëjti mesazh te shiriti poshtë i çdo dritareje të hapur.</summary>
-    public static void Say(string s) { PlanWindow.Current?.Note(s); ComponentWindow.Current?.Note(s); }
+    public static void Say(string s) { PlanWindow.Current?.Note(s); ComponentWindow.Current?.Note(s); DetailsWindow.Current?.Note(s); }
 
     /// <summary>Ruan ndryshimet e papërfunduara të dritareve të hapura (pa pyetur) dhe vazhdon; kur një ruajtje dështon, ndalet.</summary>
     public static void SaveThen(Action then) => PlanWindow.SaveAll(() => ComponentWindow.SaveAll(then));
 
     public static void FillTabs(StackPanel tabs, string current, Action<string> go)
     {
-        tabs.Children.Clear();
+        tabs.Children.Clear(); bool many = Tabs.Count(t => t.Main || Has(t.Kind)) > 9;   // te projektet me gjithçka skedat rrinë më ngushtë
         foreach (var (kind, label, title, main) in Tabs)
         {
             bool on = kind == current, can = on || Has(kind);
             if (!can && !main) continue;
             var b = new Button
             {
-                Content = label, Tag = "skeda", Padding = new Thickness(11, 0, 11, 0), Height = 50, Background = Brushes.Transparent, Cursor = can ? Cursors.Hand : Cursors.Arrow,
+                Content = label, Tag = "skeda", Padding = new Thickness(many ? 8 : 11, 0, many ? 8 : 11, 0), Height = 50, Background = Brushes.Transparent, Cursor = can ? Cursors.Hand : Cursors.Arrow,
                 BorderBrush = Ui.B(on ? Ui.Red : Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 3),
                 Foreground = Ui.B(on ? Ui.Red : can ? Ui.Ink : Ui.Grey), FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, FontSize = 13,
                 IsEnabled = can, ToolTip = can ? title : $"{title}: ky projekt nuk ka elemente të këtij lloji.",

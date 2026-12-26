@@ -29,23 +29,27 @@ public sealed partial class SheetOptions
     {
         if (EntryOf(detail) is null) return null; var d = New(detail, DetailSheet.Kind, page); int i = before is null ? -1 : Details.IndexOf(before); if (i < 0) Details.Add(d); else Details.Insert(i, d); return d;
     }
-    PlacedDetail New(string detail, string kind, string sheet) { int n = 1; while (Details.Any(d => d.Id == $"d{n}")) n++; return new() { Id = $"d{n}", Detail = detail, Kind = kind, Sheet = sheet }; }
+    /// <summary>Numri i një detaji të hequr nuk përdoret prapë gjatë punës: Ctrl+Z e gjen të vetin.</summary>
+    int lastDetail;
+    PlacedDetail New(string detail, string kind, string sheet)
+    {
+        lastDetail = Math.Max(lastDetail, Details.Select(d => d.Id.Length > 1 && int.TryParse(d.Id[1..], out int n) ? n : 0).DefaultIfEmpty(0).Max()) + 1; return new() { Id = $"d{lastDetail}", Detail = detail, Kind = kind, Sheet = sheet };
+    }
+
+    /// <summary>Detaji që s'ka vend te fleta e elementit kalon te fleta e fundit K-D (ose te një e re), ku vendin e gjen programi. Kthen faqen.</summary>
+    public DetailPage ToPage(PlacedDetail d)
+    {
+        var pg = Pages.LastOrDefault() ?? NewPage(); Details.Remove(d); Details.Add(d); d.Kind = DetailSheet.Kind; d.Sheet = pg.Id; d.Atoms = null; d.X = d.Y = null; d.On = null; d.Kept = null; return pg;
+    }
 
     /// <summary>
-    /// Shton një detaj te një fletë e ndërtuar. <paramref name="at"/> = cepi lart-majtas në mm të fletës; null = programi gjen vend. Te një fletë K-D
-    /// që e rreshton vetë programi, detaji hyn në radhë aty ku u lëshua dhe të tjerët zhvendosen.
+    /// Shton një detaj te një fletë e ndërtuar. <paramref name="at"/> = cepi lart-majtas në mm të fletës: detaji rri pikërisht aty dhe të tjerët e fletës
+    /// K-D nuk lëvizin; null = programi gjen vend (dhe e rrit fletën K-D kur duhet).
     /// </summary>
-    public PlacedDetail? AddDetail(string detail, Sheet s, P2? at, bool exact = false)
+    public PlacedDetail? AddDetail(string detail, Sheet s, P2? at)
     {
-        if (EntryOf(detail) is null) return null; string kind = SheetPlace.KindOf(s.Code);
-        if (kind == DetailSheet.Kind)
-        {
-            string page = PageOf(s); bool auto = AutoPage(s);
-            if (at is not { } p) return AddDetail(detail, page);
-            if (auto && !exact) return AddDetail(detail, page, DetailSheet.Reading(s.Content.BlockBoxes(), x => x.Value).Where(x => x.Value.MinY < p.Y && (x.Value.MaxY < p.Y - 15 || x.Value.Center.X > p.X)).Select(x => DetailAt(x.Key)).FirstOrDefault(x => x is not null));
-            if (auto) page = Freeze(s);
-            var q = AddDetail(detail, page)!; Pin(q, s, p); return q;
-        }
+        if (EntryOf(detail) is null) return null; string kind = SheetPlace.KindOf(s.Code); bool page = kind == DetailSheet.Kind;
+        if (page) { string to = at is not null ? Freeze(s) : PageOf(s); var q = AddDetail(detail, to)!; if (at is { } p) Pin(q, s, p); return q; }
         var d = New(detail, kind, s.Key); d.Atoms = Atoms(kind, s); Details.Add(d); if (at is { } t) Pin(d, s, t); return d;
     }
     static string PageOf(Sheet s) => s.Owners.Count > 0 ? s.Owners[0] : s.Key;
@@ -61,15 +65,37 @@ public sealed partial class SheetOptions
         {
             var n = NewPage(pg.Title); n.Format = pg.Format; Pages.Remove(n); Pages.Insert(Pages.IndexOf(pg) + 1, n); page = n.Id; foreach (var d in mine) d.Sheet = page; s.Key = page; s.Owners.Clear(); s.Owners.Add(page);
         }
-        var b = s.Content.BlockBoxes(); foreach (var d in mine) if (b.TryGetValue(d.Name, out var x)) Pin(d, s, new P2(x.MinX, x.MaxY)); return page;
+        var b = s.Content.BlockBoxes(); foreach (var d in mine) if (b.TryGetValue(d.Name, out var x)) { Pin(d, s, new P2(x.MinX, x.MaxY)); d.Kept = d.Scale is null ? ShownScale(s, d) : null; } return page;
     }
+    /// <summary>Shkalla e shkruar nën titullin e detajit te fleta e ndërtuar.</summary>
+    static int? ShownScale(Sheet s, PlacedDetail d) => s.Content.Items.OfType<Text>().FirstOrDefault(t => d.Name.Equals(t.Blk, StringComparison.OrdinalIgnoreCase) && t.S.StartsWith("SH. 1:", StringComparison.Ordinal)) is { } t && int.TryParse(t.S[6..], out int n) ? n : null;
     /// <summary>Faqen e rreshton sërish programi.</summary>
-    public bool Unfreeze(string page) { bool any = false; foreach (var d in Details.Where(d => d.Kind == DetailSheet.Kind && d.Sheet == page && d.X is not null)) { d.X = d.Y = null; d.On = null; any = true; } return any; }
+    public bool Unfreeze(string page) { bool any = false; foreach (var d in Details.Where(d => d.Kind == DetailSheet.Kind && d.Sheet == page)) { any |= d.X is not null; d.X = d.Y = null; d.On = null; d.Kept = null; } return any; }
 
     /// <summary>Zhvendos një detaj të vendosur (fleta e ndërtuar mbetet si është; blloqet i lëviz <see cref="MoveBuilt"/>).</summary>
-    void MoveDetail(PlacedDetail d, Sheet s, double dx, double dy)
+    void MoveDetail(PlacedDetail d, Sheet s, double dx, double dy) => MoveDetails(s, new Dictionary<string, P2> { [d.Name] = new(dx, dy) });
+    /// <summary>
+    /// Zhvendos detajet e zgjedhura (blloku → sa mm). Te një fletë K-D detaji i zënë prej tyre nuk mbulohet: programi i gjen vend tjetër. Kthen ata që
+    /// lëvizi programi.
+    /// </summary>
+    public List<PlacedDetail> MoveDetails(Sheet s, IReadOnlyDictionary<string, P2> moves)
     {
-        if (AutoPage(s)) Freeze(s); var b = s.Content.BlockBoxes(); if (b.TryGetValue(d.Name, out var x)) Pin(d, s, new P2(x.MinX + dx, x.MaxY + dy));
+        bool page = SheetPlace.KindOf(s.Code) == DetailSheet.Kind; if (page) Freeze(s); var b = s.Content.BlockBoxes(); var me = new List<Box>(); var mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in moves) if (DetailAt(k) is { } d && b.TryGetValue(d.Name, out var x)) { Pin(d, s, new P2(x.MinX + v.X, x.MaxY + v.Y)); if (!page) d.Kept = d.Scale is null ? ShownScale(s, d) : null; me.Add(new Box(x.MinX + v.X, x.MinY + v.Y, x.MaxX + v.X, x.MaxY + v.Y)); mine.Add(d.Name); }
+        if (!page) return new(); var rest = DetailsIn(s).Where(d => !mine.Contains(d.Name)).ToList(); var hit = rest.Where(d => me.Any(q => q.Overlaps(b[d.Name], -1))).ToList(); if (hit.Count == 0) return hit;
+        // së pari vetëm të zënët, te vendet bosh; kur s'nxënë, të gjithë të tjerët rreth detajit të lëvizur; në fund rritet fleta
+        if ((Room(hit) ?? Room(rest)) is not { } at) { foreach (var d in hit) { d.X = d.Y = null; d.On = null; } return hit; }
+        var res = new List<PlacedDetail>(); foreach (var (d, q) in at) { var x = b[d.Name]; if ((x.Min - q).Len > 0.3) res.Add(d); Pin(d, s, new P2(q.X, q.Y + x.H)); } return res;
+
+        List<(PlacedDetail D, P2 At)>? Room(List<PlacedDetail> l)
+        {
+            foreach (var by in new Func<Box, double>[] { x => x.H, x => x.W * x.H, x => x.W, x => x.W + x.H })
+            {
+                var free = new SheetFit.Free(s.Format.Area); foreach (var q in me.Concat(rest.Except(l).Select(d => b[d.Name]))) free.Take(q.Min, q.W, q.H); var at = new List<(PlacedDetail, P2)>();
+                foreach (var d in l.OrderByDescending(d => by(b[d.Name]))) { var x = b[d.Name]; if (free.Find(x.W, x.H) is not { } q) break; free.Take(q, x.W, x.H); at.Add((d, q)); } if (at.Count == l.Count) return at;
+            }
+            return null;
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------- te fletët e elementeve
@@ -105,17 +131,21 @@ public sealed partial class SheetOptions
         void Take(Box b) { room.Take(b.Min, b.W, b.H); full.Add(b); }
         foreach (var b in s.Content.BlockBoxes().Values) Take(b); foreach (var b in Clusters(s.Content.Items.Where(i => i.Blk is null), a)) Take(b);
         var at = new List<(DetailFigure F, P2 At)>(); var lost = new List<string>();
-        foreach (var f in figs.OrderBy(f => f.Placed.X is null ? 1 : 0))
+        foreach (var f0 in figs.OrderBy(f => f.Placed.X is null ? 1 : 0))
         {
+            var f = f0;
             P2? q = f.Placed.X is null ? null : DetailSheet.Spot(f, a);
             if (q is { } t && f.Placed.On != s.Format.Name && full.Any(b => b.Overlaps(new Box(t.X, t.Y, t.X + f.W, t.Y + f.H), -0.5))) q = room.Find(f.W, f.H) ?? q;
-            q ??= room.Find(f.W, f.H); if (q is null) { lost.Add(f.Title); q = new P2(a.MinX, Math.Min(a.MinY, a.MaxY - f.H)); }
+            q ??= room.Find(f.W, f.H);
+            // fleta është plot: detaji pa shkallë të caktuar zbret vetë deri sa nxë (1:20 → 1:25), jo më shumë se përgjysma
+            if (q is null && f.Placed.Scale is null && !f.Entry.Own) foreach (int sc in f.Entry.Scales.Where(x => x > f0.Entry.Scale && x <= f0.Entry.Scale * 2.01)) if (DetailSheet.Figure(f0.Placed, this, src, r, near, sc) is { } t2 && room.Find(t2.W, t2.H) is { } q2) { f = t2; q = q2; break; }
+            if (q is null) { lost.Add(f.Title); q = new P2(a.MinX, Math.Min(a.MinY, a.MaxY - f.H)); }
             at.Add((f, q.Value)); Take(new Box(q.Value.X, q.Value.Y, q.Value.X + f.W, q.Value.Y + f.H));
         }
-        DetailSheet.Put(s, at); WarnDetails(s, at.Select(x => x.F.Placed)); foreach (var x in lost) s.Warnings.Add($"Detaji '{x}' nuk ka vend në këtë fletë: zvogëlo shkallën, ose vendose te një fletë K-D.");
+        DetailSheet.Put(s, at); WarnDetails(s, at.Select(x => x.F.Placed)); foreach (var x in lost) s.Warnings.Add($"Detaji '{x}' nuk ka vend në këtë fletë: zvogëlo shkallën, ose zhvendose te një fletë K-D.");
     }
     /// <summary>Çfarë zënë pjesët pa blloqe (planet K-SP, K-GR): grupet e vizatimeve që nuk preken, secili si drejtkëndësh.</summary>
-    static List<Box> Clusters(IEnumerable<Prim> items, Box a)
+    internal static List<Box> Clusters(IEnumerable<Prim> items, Box a)
     {
         const double C = 6; int nx = (int)Math.Ceiling(a.W / C) + 2, ny = (int)Math.Ceiling(a.H / C) + 2; var on = new bool[nx, ny]; bool any = false; int X(double x) => Math.Clamp((int)Math.Floor((x - a.MinX) / C) + 1, 0, nx - 1); int Y(double y) => Math.Clamp((int)Math.Floor((y - a.MinY) / C) + 1, 0, ny - 1);
         foreach (var i in items)
@@ -136,14 +166,24 @@ public sealed partial class SheetOptions
         }
         return res;
     }
-    internal void WarnDetails(Sheet s, IEnumerable<PlacedDetail> l) => Warn(s, (MovesFor(s.EditKey)?.Keys ?? Enumerable.Empty<string>()).Concat(l.Where(d => d.X is not null).Select(d => d.Name)).ToList());
+    internal void WarnDetails(Sheet s, IEnumerable<PlacedDetail> l)
+    {
+        if (SheetPlace.KindOf(s.Code) != DetailSheet.Kind) { Warned(s, l); return; } s.Warnings.RemoveAll(w => w.StartsWith("Detajet ", StringComparison.Ordinal)); var b = s.Content.BlockBoxes(); var o = DetailsIn(s);
+        for (int i = 0; i < o.Count; i++) for (int j = i + 1; j < o.Count; j++) if (b[o[i].Name].Overlaps(b[o[j].Name], -1)) s.Warnings.Add($"Detajet {i + 1} dhe {j + 1} mbivendosen: lëviz njërin, ose kliko \"Rreshtoji vetë\".");
+    }
+    void Warned(Sheet s, IEnumerable<PlacedDetail> l) => Warn(s, (MovesFor(s.EditKey)?.Keys ?? Enumerable.Empty<string>()).Concat(l.Where(d => d.X is not null).Select(d => d.Name)).ToList());
 
     // ---------------------------------------------------------------------------------------------------------------- Ctrl+Z
 
     /// <summary>Gjendja e detajeve të një lloji fletësh (te K-D bashkë me faqet), për Ctrl+Z.</summary>
-    public Edits SnapshotDetails(string kind) => new("", null, null) { Kind = kind, Placed = Details.Where(d => d.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)).Select(d => d.Copy()).ToList(), PagesWere = kind == DetailSheet.Kind ? Pages.Select(p => p.Copy()).ToList() : null };
+    public Edits SnapshotDetails(string kind, IReadOnlyList<string>? mine = null) => new("", null, null) { Kind = kind, Mine = mine, Placed = Details.Where(d => InScope(d, kind, mine)).Select(d => d.Copy()).ToList(), PagesWere = kind == DetailSheet.Kind ? Pages.Select(p => p.Copy()).ToList() : null };
+    /// <summary>Te fletët e elementeve Ctrl+Z i kthen vetëm detajet e fletës së hapur; faqet K-D janë një e tërë.</summary>
+    static IReadOnlyList<string>? DetailScope(Sheet s) => SheetPlace.KindOf(s.Code) is var k && k == DetailSheet.Kind ? null : Atoms(k, s).Append(s.Key).ToList();
+    static bool InScope(PlacedDetail d, string kind, IReadOnlyList<string>? mine) => d.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase) && (mine is null || mine.Contains(d.Sheet, StringComparer.OrdinalIgnoreCase) || d.Atoms is { Count: > 0 } a && mine.Contains(a[0], StringComparer.OrdinalIgnoreCase));
     void RestoreDetails(Edits e)
     {
-        Details.RemoveAll(d => d.Kind.Equals(e.Kind, StringComparison.OrdinalIgnoreCase)); Details.AddRange(e.Placed!.Select(d => d.Copy())); if (e.PagesWere is { } pg) { Pages.Clear(); Pages.AddRange(pg.Select(p => p.Copy())); }
+        // detajet që ndërkohë kaluan te një fletë K-D kthehen, dhe faqja e hapur vetëm për to hiqet
+        var ids = e.Placed!.Select(d => d.Id).ToHashSet(); var gone = Details.Where(d => ids.Contains(d.Id) && d.Kind != e.Kind).ToList(); Details.RemoveAll(gone.Contains); foreach (var g in gone.Where(g => g.Kind == DetailSheet.Kind && Details.All(d => d.Sheet != g.Sheet || d.Kind != DetailSheet.Kind))) Pages.RemoveAll(p => p.Id == g.Sheet);
+        Details.RemoveAll(d => InScope(d, e.Kind, e.Mine)); Details.AddRange(e.Placed!.Select(d => d.Copy())); if (e.PagesWere is { } pg) { Pages.Clear(); Pages.AddRange(pg.Select(p => p.Copy())); }
     }
 }

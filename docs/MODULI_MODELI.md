@@ -546,6 +546,32 @@ Kodi: `Drawing/ObjectCut.cs` (vija dhe fletët, ruhen me shënimet e planit), `C
 `CutSheet.cs`, `Edit/Plan/PlanEditorCut.cs`, `PlanScriptCut.cs`, `Vk.Ui/PlanCanvasCut.cs`, `PlanPanelsCut.cs`. Testet: `ObjectCutTests`. Prova në
 Windows: pjesa `plani2`.
 
+## 8g. Detajet konstruktive (fletët K-D)
+
+Skeda **Detajet**: majtas biblioteka me 79 detaje (trarë, kolona, mure, soleta, themele, pilota, gërmim, shkallë, hidroizolim dhe fuga, pishinë dhe
+rampë, të përgjithshme), në mes fleta, djathtas paneli. E njëjta bibliotekë hapet edhe te *Fleta* e çdo elementi, me butonin *Detajet* mbi listën.
+
+- **Vendosja**: detaji zvarritet mbi fletë. Hija tregon ku ulet, ngjitet te të tjerët, dhe thotë kur bie mbi diçka; atëherë programi i gjen vend
+  vetë. Shift e lë pikërisht aty ku është mausi. Klik i dyfishtë e vë te vendi i parë bosh.
+- **Përmasat** merren nga projekti: *Merri nga* zgjedh kolonën, traun, murin, soletën ose themelin (vetë: ai i fletës, përndryshe më i shpeshti).
+  Kur elementi ndryshon, ndryshon edhe detaji. Çdo fushë shkruhet edhe me dorë; ↺ e kthen te vlera e projektit.
+- **Në fletë**: shkalla (*Auto* ose me dorë), titulli, me ose pa kuota dhe shkrime. Te fletët e elementeve detajet numërohen D1, D2 …; te K-D 1, 2 ….
+- **Fletë gati**: gërmimi, themelet, hidroizolimi, fugat, nyjet, muret, soletat, shkallët, të përgjithshmet. Një klik bën fletën me detajet që i
+  duhen projektit. Formati del vetë (A3 → A1) ose zgjidhet me dorë; kur nuk nxënë, vazhdojnë te fleta tjetër.
+- **Kur fleta e elementit është plot**, detaji del një shkallë më i vogël; kur nuk nxë as ashtu, programi e thotë dhe *Zhvendose te një fletë K-D* e
+  çon te fletët e detajeve.
+- **Detajet e mia**: zgjidh një ose disa blloqe te një fletë → *+ Ruaj një detaj timin*. Ruhet te kompjuteri (`%APPDATA%\VAEKU\detajet`) dhe del te
+  *Të miat* në çdo projekt; projekti që e përdor mban edhe një kopje brenda `.vaeku`.
+- Eksporti: *Eksporto në CAD / PDF…* për fletët K-D, ose bashkë me gjithë projektin; në AutoCAD `VKDETAJE`. Ctrl+Z kthen çdo hap.
+- Claude: mjeti `details` (kërkon, tregon fushat, vendos te një fletë e re, te K-B-03 ose te fleta e T3, ndryshon dhe heq).
+
+Kufijtë: te planet (K-SP, K-KP, K-GR) detajet vendosen vetëm me Claude, jo ende me maus; fleta e një elementi nuk zmadhohet vetë për një detaj.
+Përmasat që projekti nuk i ka (shtresat, membranat, zhavorri, fugat, largësitë e ankorave) janë vlera praktike të zakonshme: kontrollohen për çdo objekt.
+
+Kodi: `Details/DetailModel.cs`, `DetailPen.cs`, `Details*.cs` (vizatimet), `DetailSources.cs` (përmasat nga projekti), `DetailSheet.cs`, `DetailDrop.cs`,
+`DetailScript.cs`, `Drawing/SheetDetails.cs`; `Vk.Ui/DetailsWindow.cs`, `DetailLibraryPane.cs`, `DetailPanel.cs`, `ComponentWindowDetails.cs`. Testet:
+`DetailTests`. Prova në Windows: pjesa `eksporti`.
+
 ## 9. Lidhjet analitike
 
 Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te cepi i kolonës). Modeli analitik del vetë prej tij, për çdo kat.

@@ -67,7 +67,7 @@ public static partial class DetailCatalog
         yield return new()
         {
             Id = "F-05", Cat = Found, Name = "Trau lidhës mes themeleve", Words = "tie balancues", Inputs = Of(Mm("kb", "Trau: gjerësia", 300, 250, 1000), Mm("kh", "Trau: lartësia", 500, 400, 1500), N("kn", "Shufra sipër dhe poshtë", 3, 2, 8), Dia("kd", "Ø shufrave", 16), St("ks", "Ø stafës"), Mm("kk", "Hapi i stafës", 200, 100, 300, 25), Mm("ke", "Themeli: lartësia", 600, 300, 2000)),
-            About = "Trarët lidhës mbajnë themelet bashkë gjatë tërmetit (EC8 5.8.2): b ≥ 25 cm, h ≥ 40 cm, ρ ≥ 0.4% sipër dhe poshtë. Shufrat ankorohen brenda themelit përtej faqes së kolonës.",
+            About = "Trarët lidhës mbajnë themelet bashkë gjatë tërmetit (EC8 5.8.2, EN 1998-5 5.4.1.2): b ≥ 25 cm, h ≥ 40 cm, ρ ≥ 0.4% sipër dhe poshtë. Shufrat ankorohen brenda themelit përtej faqes së kolonës.",
             Draw = (p, v) =>
             {
                 double h = v["kh"], T = Math.Max(v["ke"], h), d = v["kd"], ds = v["ks"], P1 = 1000, L = 1300, k = 40 + ds + d / 2, lb = v.Anchor(d); p.Lean(-60, -100, P1 + 60, 0); p.Lean(P1 + 60, T - h - 100, P1 + L, T - h); p.Soil((P1 + 60, -100), (P1 + L, -100), (P1 + L, T - h - 100), (P1 + 60, T - h - 100)); p.Cut((0, 0), (P1, 0), (P1, T - h), (P1 + L, T - h), (P1 + L, T), (0, T)); p.Edge((0, 0), (P1, 0), (P1, T - h), (P1 + L, T - h)); p.Edge((0, T), (P1 + L, T)); p.Break(0, -100, 0, T); p.Break(P1 + L, T - h - 100, P1 + L, T);

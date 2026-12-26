@@ -184,5 +184,7 @@ public class WindowFlowTests
     [InlineData("vendndodhja", "vendndodhja")]
     [InlineData("prerja a-a", "prerja a-a")]
     [InlineData("detaji D1", "detaji D1")]
+    [InlineData("tra-T3-1", "trau T3")]
+    [InlineData("tra-T3-A-2", "trau T3-A (2)")]
     public void Block_names_read_like_their_titles(string key, string name) => Assert.Equal(name, SheetOptions.BlockName(key));
 }

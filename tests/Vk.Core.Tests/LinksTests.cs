@@ -161,7 +161,7 @@ public sealed class LinksTests : IDisposable
                 Assert.All(t.Schema["required"] as JsonArray ?? new JsonArray(), r => Assert.True(props.ContainsKey(r!.ToString()), $"{t.Name}: {r}"));
             }
         }
-        foreach (var k in "columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools, plan".Split(", ")) Assert.NotNull(StudioCatalog.Component(k));
+        foreach (var k in "columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools, details, plan".Split(", ")) Assert.NotNull(StudioCatalog.Component(k));
         Assert.Null(StudioCatalog.Component("dyer"));
         Assert.Equal("ChatGPT / Codex", McpPresence.Pretty("codex-mcp-client"));
     }

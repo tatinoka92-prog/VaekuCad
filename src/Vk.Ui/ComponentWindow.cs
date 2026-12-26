@@ -244,7 +244,7 @@ public sealed partial class ComponentWindow : Window
         Put(Middle(), 2);
         Put(_rightSplit = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Ui.Line) }, 3);
         Put(Right(), 4); _rightCol = g.ColumnDefinitions[4];
-        Put(_ghosts, 0); Grid.SetColumnSpan(_ghosts, 5); Panel.SetZIndex(_ghosts, 9);   // hija e elementit që tërhiqet nga lista "Fletët"
+        LibSetup(g); Put(_ghosts, 0); Grid.SetColumnSpan(_ghosts, 5); Panel.SetZIndex(_ghosts, 9);   // hija e elementit që tërhiqet nga lista "Fletët"
         return g;
     }
 
@@ -267,7 +267,7 @@ public sealed partial class ComponentWindow : Window
         foot.Children.Add(_footCounts);
         foot.Children.Add(_footSheets);
         Put(new Border { Child = foot, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }, 5);
-        Put(_cards, 1); Grid.SetRowSpan(_cards, 4); _cards.Margin = new Thickness(0, 8, 0, 0);
+        Put(_cards, 1); Grid.SetRowSpan(_cards, 4); _cards.Margin = new Thickness(0, 8, 0, 0); Put(_lib, 1); Grid.SetRowSpan(_lib, 5);
 
         _search.TextChanged += (_, _) => { _searchHint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; FillList(); };
         _list.SelectionChanged += (_, _) =>
@@ -356,7 +356,7 @@ public sealed partial class ComponentWindow : Window
         _sheetView.CutPicked += c => Guard("PRIT", () => CutRow(c));
         _sheetView.CutEnded += () => Guard("PRIT", SelectionText);
         _sheetView.SelectionChanged += () => Guard("ZGJEDHJA", SelectionText);
-        _sheetView.HoverChanged += k => { if (k is null) SelectionText(); else _status.Text = $"Blloku: {SheetOptions.BlockName(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Ctrl+klik e shton te grupi; Delete e fshin nga fleta."; };
+        _sheetView.HoverChanged += k => { if (k is null) SelectionText(); else _status.Text = $"Blloku: {BlockText(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Ctrl+klik e shton te grupi; Delete e fshin nga fleta."; };
         _resetMoves.Click += (_, _) => Guard("VENDET", ResetMoves);
         _sheetPick.SelectionChanged += (_, _) =>
         {
@@ -489,12 +489,12 @@ public sealed partial class ComponentWindow : Window
     {
         var l = _sheetView.Selected;
         foreach (var b in _aligns) b.IsEnabled = l.Count > 1;
-        CutBarState();
+        CutBarState(); DetailLook();
         _status.Text = l.Count switch
         {
             0 => Tips,
-            1 => $"Zgjedhur: {SheetOptions.BlockName(l[0])} – Ctrl+klik shton blloqe të tjera; shigjetat e lëvizin 1 mm (Shift = 5 mm).",
-            _ => $"Zgjedhur {l.Count} blloqe: {string.Join(", ", l.Take(4).Select(SheetOptions.BlockName))}{(l.Count > 4 ? " …" : "")} – tërhiqi bashkë, rreshtoji me butonat sipër, Delete i fshin.",
+            1 => $"Zgjedhur: {BlockText(l[0])} – Ctrl+klik shton blloqe të tjera; shigjetat e lëvizin 1 mm (Shift = 5 mm).",
+            _ => $"Zgjedhur {l.Count} blloqe: {string.Join(", ", l.Take(4).Select(BlockText))}{(l.Count > 4 ? " …" : "")} – tërhiqi bashkë, rreshtoji me butonat sipër, Delete i fshin.",
         };
     }
 
@@ -581,7 +581,7 @@ public sealed partial class ComponentWindow : Window
         // klikimi në një vend bosh të panelit nuk ia merr tastet vizatimit
         var sv = new ScrollViewer { Content = _right, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         _right.Content = _rightEmpty;
-        var both = new Grid(); both.Children.Add(_panelPane = sv); both.Children.Add(FitPane());
+        var both = new Grid(); both.Children.Add(_panelPane = sv); both.Children.Add(FitPane()); both.Children.Add(DetailPane());
         return new Border { Child = both, Background = Ui.B(Ui.Paper), BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1, 0, 0, 0) };
     }
 
@@ -854,7 +854,7 @@ public sealed partial class ComponentWindow : Window
             _kind = kind;
             _item = null; _session = null; _view = null; _filter = "all"; _floor = ""; if (_search.Text.Length > 0) _search.Text = "";      // kërkimi i skedës tjetër e linte listën bosh
             EndTry(show: false); _cards.Show(new(), ""); _cardsOld = true; _cardJob++;
-            _sheets.Clear(); _scenes.Clear(); _sheetIdx = -1;
+            _sheets.Clear(); _scenes.Clear(); _sheetIdx = -1; _libOld = true;
             _sheetView.Show(null, false);
             ShowBench(null); ShowColumn(null); ShowWall(null); ShowSlab(null); _away = false;
             Tabs(); FirstSegment(); _fit.Reset(); if (open is not null) { _pendingMark = mark; Want(open); _seg = "Fleta"; Segs(); Layout(); }      // nga lista "Fletët": skeda tjetër hapet te po ajo fletë
@@ -1055,7 +1055,7 @@ public sealed partial class ComponentWindow : Window
         if (s.Items is not null || s.Fresh || s.Saved) FillList();
         Footer();
         if (s.Items is not null || s.Saved) OldCards();
-        if (s.Saved) { _fit.Reset(); Host.Saved?.Invoke(); }
+        if (s.Saved) { _fit.Reset(); Host.Saved?.Invoke(); _libOld = true; DetailsWindow.Outdate(); }
         if (s.Saved)
             _status.Text = s.Message ?? (s.DocError is { } de ? $"U ruajt në projekt, por jo te skedari: {de}" : $"U ruajt {Session.SavedTo("vk_manual.json")}.{Next}");
         if (s.Restored) _status.Text = $"U rikthyen ndryshimet e paruajtura të {_view?.Title ?? _item?.Mark}: shikoji dhe shtyp \"Ruaj ndryshimet\".";
@@ -1118,7 +1118,7 @@ public sealed partial class ComponentWindow : Window
         Segs();
         _warn.Text = s is null ? "" : string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = s is not null && Session.SheetOpt.HasEdits(s) ? Visibility.Visible : Visibility.Collapsed;
-        CutBarState(); GuestLook(); if (_cards.Visibility == Visibility.Visible) MarkCards();
+        CutBarState(); GuestLook(); DetailShown(); if (_cards.Visibility == Visibility.Visible) MarkCards();
         if (!keepView && _seg is "Pamja" or "Prerjet") Segment(_seg);
     }
 
@@ -1429,9 +1429,10 @@ public sealed partial class ComponentWindow : Window
         var m = Session.SheetOpt.MovesFor(s.EditKey);
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Session.SheetOpt.HasEdits(s) ? Visibility.Visible : Visibility.Collapsed;
-        if (_aligning is { } how) _status.Text = $"{how.TrimStart('↕', '↔', ' ')}: u rreshtuan {_sheetView.Selected.Count} blloqe (Ctrl+Z i kthen).";
+        if (moves.Count == 1 && Session.SheetOpt.DetailAt(block) is not null) _status.Text = $"{BlockText(block)}: u zhvendos. Ctrl+Z e kthen.";
+        else if (_aligning is { } how) _status.Text = $"{how.TrimStart('↕', '↔', ' ')}: u rreshtuan {_sheetView.Selected.Count} blloqe (Ctrl+Z i kthen).";
         else if (moves.Count > 1) _status.Text = $"{moves.Count} blloqe: zhvendosur bashkë {moves[block].X:0.#} / {moves[block].Y:0.#} mm (Ctrl+Z i kthen).";
-        else _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{SheetOptions.BlockName(block)}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{SheetOptions.BlockName(block)}: në vendin e pluginit.";
+        else _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{BlockText(block)}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{BlockText(block)}: në vendin e pluginit.";
     }
 
     /// <summary>Blloku u fshi me Delete: ruhet te vk_fletet.json dhe vlen edhe te Design; "↺" e kthen.</summary>
@@ -1445,7 +1446,7 @@ public sealed partial class ComponentWindow : Window
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Visibility.Visible;
         _status.Text = blocks.Count == 1
-            ? $"{SheetOptions.BlockName(blocks[0])}: u fshi nga fleta (vlen edhe te eksporti). Ctrl+Z ose \"↺ blloqet në vendet e pluginit\" e kthen."
+            ? $"{BlockText(blocks[0])}: u fshi nga fleta (vlen edhe te eksporti). Ctrl+Z ose \"↺ blloqet në vendet e pluginit\" e kthen."
             : $"{blocks.Count} blloqe: u fshinë nga fleta (vlen edhe te eksporti). Ctrl+Z ose \"↺ blloqet në vendet e pluginit\" i kthen.";
     }
 

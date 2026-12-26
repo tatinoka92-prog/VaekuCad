@@ -347,6 +347,19 @@ public sealed class SheetView : FrameworkElement
     /// <summary>Blloqet e elementit që po sillet nga një fletë tjetër: kornizë blu me vija.</summary>
     public IReadOnlyCollection<string> Marks { get => _marks; set { _marks = value; InvalidateVisual(); } }
     IReadOnlyCollection<string> _marks = Array.Empty<string>();
+    /// <summary>Një vizatim që po sillet me maus mbi fletë: figura (mm letre, cepi poshtë-majtas te zeroja), vendi i cepit lart-majtas, vijat e rreshtimit dhe teksti pranë tij.</summary>
+    public sealed record GhostView(DrawingGroup Figure, double W, double H, P2 Top, IReadOnlyList<(P2 A, P2 B)> Lines, string Text, bool Ok);
+    /// <summary>Hija mbi fletë; null = asnjë.</summary>
+    public GhostView? Ghost { get => _ghost; set { if (_ghost is null && value is null) return; _ghost = value; InvalidateVisual(); } }
+    GhostView? _ghost;
+    /// <summary>
+    /// Ngjitja gjatë lëvizjes së një blloku të vetëm: merr bllokun, kutinë e tij dhe zhvendosjen (mm), kthen zhvendosjen e ngjitur, vijat e rreshtimit
+    /// dhe tekstin; null = lëvizje e lirë.
+    /// </summary>
+    public Func<string, Box, P2, (P2 D, IReadOnlyList<(P2 A, P2 B)> Lines, string Text)?>? Snap { get; set; }
+    IReadOnlyList<(P2 A, P2 B)> _guides = Array.Empty<(P2, P2)>(); string _guideText = "";
+    /// <summary>Pika e ekranit (px të dritares) në mm të fletës; null kur nuk është mbi fletë.</summary>
+    public P2? OnSheet(Point screen) { if (_scene is null || !IsVisible) return null; var q = PointFromScreen(screen); if (q.X < 0 || q.Y < 0 || q.X > ActualWidth || q.Y > ActualHeight) return null; return ToSheet(q); }
     /// <summary>Zmadhimi aktual (px për mm).</summary>
     public double Zoom => _zoom;
     /// <summary>Pika (0,0) e fletës në ekran (px).</summary>
@@ -377,7 +390,7 @@ public sealed class SheetView : FrameworkElement
         bool same = _scene is not null && scene is not null && Math.Abs(_scene.W - scene.W) < 0.1 && Math.Abs(_scene.H - scene.H) < 0.1;
         _scene = scene;
         if (_cuts is not null) { CutLines = null; CutEnded?.Invoke(); }
-        _drag = new Vector();
+        _drag = new Vector(); _guides = Array.Empty<(P2, P2)>();
         _bmp = null;
         _hover = null;
         if (scene is null) { _sel.Clear(); SelectionChanged?.Invoke(); InvalidateVisual(); return; }
@@ -569,14 +582,31 @@ public sealed class SheetView : FrameworkElement
                 var pen = new Pen(new SolidColorBrush(on ? Color.FromRgb(200, 20, 20) : Color.FromArgb(110, 200, 20, 20)), (on ? 2.5 : 1.2) / _zoom) { DashStyle = DashStyles.Dash };
                 dc.DrawLine(pen, new Point(c.X, -c.Y1 - 2), new Point(c.X, -c.Y0 + 2));
             }
+        if (_mode == DragMode.Block && _moved) Guides(_guides);
+        if (_ghost is { } gh)
+        {
+            var at = new Rect(gh.Top.X, -gh.Top.Y, gh.W, gh.H); dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(215, 255, 255, 255)), new Pen(new SolidColorBrush(gh.Ok ? GuideBlue : BaseOrange), 1.4 / _zoom) { DashStyle = DashStyles.Dash }, new Rect(at.X - 1, at.Y - 1, at.Width + 2, at.Height + 2));
+            dc.PushOpacity(gh.Ok ? 0.9 : 0.55); dc.PushTransform(new TranslateTransform(gh.Top.X, -(gh.Top.Y - gh.H))); dc.DrawDrawing(gh.Figure); dc.Pop(); dc.Pop(); Guides(gh.Lines);
+        }
+        void Guides(IReadOnlyList<(P2 A, P2 B)> l) { var pen = new Pen(new SolidColorBrush(GuideBlue), 1.4 / _zoom) { DashStyle = new DashStyle(new[] { 5.0, 3.0 }, 0) }; foreach (var (a, b) in l) dc.DrawLine(pen, new Point(a.X, -a.Y), new Point(b.X, -b.Y)); }
         var live = _mode == DragMode.Window && _moved ? _boxing ? new() : InWindow(_down, _mouse, _mouse.X < _down.X) : null;
         if (live is not null) foreach (var k in live) if (!IsSel(k)) Frame(k, SelBlue, 1.2, true);
         dc.Pop();
+        if (_ghost is { Text.Length: > 0 } g0) Chip(dc, g0.Text, ToScreen(g0.Top) + new Vector(0, g0.H * _zoom + 7), g0.Ok);
+        else if (_mode == DragMode.Block && _moved && _guideText.Length > 0) Chip(dc, _guideText, _mouse + new Vector(16, 14), true);
         if (live is null) return;
         bool cross = !_boxing && _mouse.X < _down.X;
         var col = cross ? CrossGreen : SelBlue;
         var wp = new Pen(new SolidColorBrush(col), 1); if (cross) wp.DashStyle = DashStyles.Dash;
         dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(26, col.R, col.G, col.B)), wp, new Rect(_down, _mouse));
+    }
+
+    static readonly Color GuideBlue = Color.FromRgb(21, 101, 192);
+    /// <summary>Teksti i kaltër pranë miut ("rreshtuar me 4 dhe 5"), gjithmonë brenda pamjes.</summary>
+    void Chip(DrawingContext dc, string text, Point at, bool ok)
+    {
+        var ft = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 12, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        double w = ft.Width + 16, h = ft.Height + 7, x = Math.Clamp(at.X, 4, Math.Max(4, ActualWidth - w - 4)), y = Math.Clamp(at.Y, 4, Math.Max(4, ActualHeight - h - 4)); dc.DrawRoundedRectangle(new SolidColorBrush(ok ? GuideBlue : BaseOrange), null, new Rect(x, y, w, h), 3, 3); dc.DrawText(ft, new Point(x + 8, y + 3));
     }
 
     // ================================================================= miu dhe tastiera
@@ -646,7 +676,8 @@ public sealed class SheetView : FrameworkElement
             if (!_moved) return;
             var d = (p - _down) / _zoom;
             // hap 0.5 mm, që blloqet të rreshtohen lehtë
-            _drag = new Vector(Math.Round(d.X * 2) / 2, Math.Round(-d.Y * 2) / 2);
+            _drag = new Vector(Math.Round(d.X * 2) / 2, Math.Round(-d.Y * 2) / 2); _guides = Array.Empty<(P2, P2)>(); _guideText = "";
+            if (Snap is { } snap && _sel.Count == 1 && (Keyboard.Modifiers & ModifierKeys.Shift) == 0 && _scene!.Boxes.TryGetValue(_sel[0], out var mine) && snap(_sel[0], mine, new P2(_drag.X, _drag.Y)) is { } sn) { _drag = new Vector(sn.D.X, sn.D.Y); _guides = sn.Lines; _guideText = sn.Text; }
             InvalidateVisual();
             return;
         }

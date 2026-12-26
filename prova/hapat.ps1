@@ -689,6 +689,21 @@ Step 'plani2: mbyllja pa ndryshime' {
 # --------------------------------------------------------------- eksporti i gjithë projektit
 if (Pjesa 'eksporti') {
 Step 'plani i plotë: hapja' { Demo '^Plan i plotë' }
+# biblioteka e detajeve: dritarja më vete, pastaj te fleta e një trau; fletët K-D dalin bashkë me projektin te eksportet poshtë
+function DetW { Win 'Detajet$' 20 }
+function DetFleta { (ById 'fletaDetaje' (DetW)).Current.HelpText }
+function Zvarrit($nga, $te, [double]$fx, [double]$fy) { $a = $nga.Current.BoundingRectangle; $b = $te.Current.BoundingRectangle; [Inp]::Drag([int]($a.X + $a.Width / 2), [int]($a.Y + $a.Height / 2), [int]($b.X + $b.Width * $fx), [int]($b.Y + $b.Height * $fy)); Start-Sleep -Milliseconds 600 }
+Step 'detajet: fleta gati, një detaj me maus, përmasa e tij dhe Ctrl+Z' {
+  [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; if (-not (KlikId 'skeda_detajet')) { throw 'skeda Detajet është e fikur' }; $w = DetW; Settle; NoBox
+  $b = (ById 'detGati_nyjet' $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); [void](Until { (DetFleta) -match '^K-D-01 .* detaje 8$' } 60 'fleta gati me 8 detaje'); Settle; $h = DetFleta; Shot 'detajet_fleta_gati'
+  Zvarrit (ById 'det_T-06' $w) (ById 'fletaDetaje' $w) 0.5 0.8; [void](Until { (DetFleta) -match ' detaje 9$' } 30 'detaji i tërhequr'); Settle; NoBox
+  $b = (ById 'detF_kd' $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Keys '^a'; Keys '12{ENTER}'; $t = (Get-One '^Diametri: 12 cm' 'Text' 20 $w).Name; Settle; Shot 'detajet_permasa'
+  $b = (ById 'fletaDetaje' $w).Current.BoundingRectangle; [Inp]::Click([int]($b.Right - 12), [int]($b.Bottom - 12)); Keys '^z'; [void](Get-One '^U kthye ndryshimi' 'Text' 10 $w); Settle; Keys '^z'; [void](Until { (DetFleta) -match ' detaje 8$' } 30 "Ctrl+Z: $(DetFleta)"); NoBox; "$h · $t"
+}
+Step 'detajet: te fleta e traut' {
+  $b = (ById 'skeda_traret' (DetW)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); [void](Until { (Id 'pamja_Fleta').Current.IsEnabled } 30 'Trarët'); Settle 90; NoBox; if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90
+  if (-not (KlikId 'listaDetajet')) { throw 'lista e detajeve është e fikur' }; Start-Sleep 1; Settle; Zvarrit (Id 'det_T-06') (Id 'fleta') 0.45 0.8; $t = Txt '^\+ .* te K-B-\d+'; Settle; NoBox; Shot 'detajet_te_trau'; CloseWin (Arm); NoBox; $t
+}
 foreach ($x in 'DWG', 'DXF', 'PDF') {
   Step "eksporti i projektit $x" {
     Front (Win $Kryesorja); [void](Click '^Eksporto projektin' 'Button'); [void](Click "^$x…$" ''); $f = "$Out\projekti.$($x.ToLower())"; SaveAs $f

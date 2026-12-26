@@ -303,6 +303,7 @@ sealed partial class MainWindow : Window
         if (SheetKinds.Plans.Has(p)) _cards.Children.Add(Card(SheetKinds.Plans.Name, SheetKinds.Plans.Codes, SheetKinds.Plans.Icon, Components.Plan, new[] { SheetKinds.Plans }, false, null));
         foreach (var k in ComponentKinds.All)
             if (k.Has(p)) _cards.Children.Add(Card(k.Title, k.Codes, k.Icon, k.Key, k.Sheets, k.Shared, counts.GetValueOrDefault(k.Key), Unloaded(p, k)));
+        _cards.Children.Add(Card("Detajet konstruktive", "K-D", Icons.Detail, Components.Details, new[] { SheetKinds.Details }, false, null));
     }
 
     void ShowNotes(IReadOnlyList<string> all)
@@ -339,7 +340,7 @@ sealed partial class MainWindow : Window
         body.Children.Add(head);
 
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-4, 0, 0, 0) };
-        var open = Ui.Flat(comp == Components.Plan ? "Hap planin" : "Hap armimin", outlineRed: true);
+        var open = Ui.Flat(comp == Components.Plan ? "Hap planin" : comp == Components.Details ? "Hap bibliotekën" : "Hap armimin", outlineRed: true);
         System.Windows.Automation.AutomationProperties.SetAutomationId(open, "hap_" + comp);
         open.Click += (_, _) => Shell.Open(comp);
         btns.Children.Add(open);
@@ -350,7 +351,7 @@ sealed partial class MainWindow : Window
         DockPanel.SetDock(btns, Dock.Bottom);
         body.Children.Add(btns);
 
-        var st = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; st.Children.Add(CheckLine(n));
+        var st = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; st.Children.Add(comp == Components.Details ? Ui.T(DetailsLine(), 12, false, Ui.Sub) : CheckLine(n));
         if (unloaded) { var u = Ui.T("armim minimal, pa forca nga analiza", 11.5, false, Ui.Orange, new Thickness(0, 4, 0, 0)); u.ToolTip = "Modeli nuk ka ende rezultate nga MIDAS: hekuri është minimumi i EC2/EC8 dhe i rregullave të tua."; st.Children.Add(u); }
         body.Children.Add(st);
         return new Border
@@ -359,6 +360,8 @@ sealed partial class MainWindow : Window
             Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(10, 0, 4, 14),
         };
     }
+
+    static string DetailsLine() { int n = Session.SheetOpt.Pages.Count, all = Vk.Core.Details.DetailCatalog.All.Count; return n == 0 ? $"{all} detaje me përmasat e projektit" : $"{all} detaje · {n} {(n == 1 ? "faqe e bërë" : "faqe të bëra")}"; }
 
     /// <summary>Kolonat, trarët ose muret pa asnjë forcë nga analiza: "kalojnë" do të thotë vetëm armimi minimal.</summary>
     static bool Unloaded(Vk.Core.VkProject p, ComponentKind k) => k.Cats.Length > 0 && k.Cats.All(c => c is Vk.Core.Cat.Column or Vk.Core.Cat.Beam or Vk.Core.Cat.Wall)
@@ -387,7 +390,7 @@ sealed partial class MainWindow : Window
     /// <param name="comp">Dritarja e kartës; null = i gjithë projekti (për tabelat në Excel).</param>
     void OutMenu(Button at, SheetKind[] kinds, List<string>? marks = null, string? comp = null)
     {
-        if (_busy || kinds.Length == 0) return;
+        if (_busy || kinds.Length == 0) return; if (comp == Components.Details && Session.SheetOpt.Pages.Count == 0) { Say("Ende asnjë fletë K-D: hap bibliotekën dhe tërhiq detajet, ose shto një fletë gati."); return; }
         var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         void I(string h, string? tip, Func<Task<string>> go, ItemsControl? to = null)
         {
@@ -572,7 +575,7 @@ sealed partial class MainWindow : Window
             var t = res["content"]?[0]?["text"]?.GetValue<string>() ?? "";
             return $"Claude ({what}): {t.Split('\n')[0]}";
         });
-        AfterOpen(load && !ReferenceEquals(was, Session.Project)); ComponentWindow.RefreshAll();
+        AfterOpen(load && !ReferenceEquals(was, Session.Project)); ComponentWindow.RefreshAll(); DetailsWindow.RefreshAll();
         return res ?? McpProtocol.Text($"GABIM në {what}: {_status.Text}", !ok);
     }
 }

@@ -124,6 +124,13 @@ static class ProjectTools
         return McpProtocol.Text("U ruajt. Zgjedhjet me dorë:\n" + SheetOptText() + (next.Length > 0 ? "\n" + next : ""));
     }
 
+    /// <summary>Biblioteka e detajeve për Claude: kërkon, vendos te një fletë, ndryshon ose heq (<see cref="Vk.Core.Details.DetailScript"/>).</summary>
+    public static JsonObject Details(JsonObject a, string next = "")
+    {
+        if (Session.Project is not { } p) return NeedProject(); var r = Vk.Core.Details.DetailScript.Run(p, Session.Rules, Session.SheetOpt, a); if (r.Changed) Session.SaveSheetOpt();
+        return McpProtocol.Text(r.Text + (r.Changed && next.Length > 0 ? "\n" + next : ""), !r.Ok);
+    }
+
     /// <summary>
     /// "Nga fletë tjetër" për Claude: elementet <paramref name="names"/> (marka, çelësa fletësh ose kode K-B-03, të ndarë me pikëpresje) dalin te fleta e
     /// "mark"; provohet më parë, dhe ruhet vetëm ajo që nxë.

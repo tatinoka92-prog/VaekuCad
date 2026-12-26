@@ -37,7 +37,7 @@ public static partial class DetailCatalog
         yield return new()
         {
             Id = "T-02", Cat = Beams, Name = "Nyja tra–kolonë në mes", Words = "nyje brendshme kalon", Inputs = Of(Column, Beam),
-            About = "Shufrat e traut kalojnë drejt nëpër kolonë; mbivendosjet jashtë nyjes dhe jashtë zonave kritike (EC8 5.6.3(2)). Diametri kufizohet nga thellësia e kolonës (EC8 5.6.2.2(2)).",
+            About = "Shufrat e traut kalojnë drejt nëpër kolonë; mbivendosjet jashtë nyjes dhe jashtë zonave kritike (EC2 8.7.2(2)). Diametri kufizohet nga thellësia e kolonës (EC8 5.6.2.2(2)).",
             Draw = (p, v) =>
             {
                 double B = v["cb"], H = v["bh"], L = H + 450, U = 550, ds = v["bs"], d = v["bd"], yt = H - Cov - ds - d / 2, yb = Cov + ds + d / 2;

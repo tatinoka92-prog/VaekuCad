@@ -26,7 +26,7 @@ public static class StudioCatalog
         "Always try a change first (apply=false) and apply it when the user agreed. Export PDF only when the user explicitly asks for PDF. " +
         "Call every column, wall and beam by its mark. Answer the user in Albanian; results and messages are in Albanian. Lengths: cm in edit_plan, mm of paper in move_block.";
 
-    static readonly string Kinds = "columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools or plan";
+    static readonly string Kinds = "columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools, details or plan";
     static JsonObject Obj(params (string Name, string Type, string Desc)[] props) => McpCatalog.Obj(props);
     static JsonObject Need(string[] required, params (string Name, string Type, string Desc)[] props) => McpCatalog.Obj(props, required);
 
@@ -154,6 +154,7 @@ public static class StudioCatalog
             Need(new[] { "mark" }, ("mark", "string", "Element mark (K1, MURI 1, M1) or BAZAMENTI."), ("block", "string", "Block name; empty = list the blocks."),
                 ("dx", "number", "To the right in mm of paper (negative = left)."), ("dy", "number", "Up in mm of paper (negative = down)."),
                 ("delete", "boolean", "Remove the block from the sheet."), ("reset", "boolean", "Put all blocks of the sheet back."))),
+        McpCatalog.Details,
         new Tool("get_rules", "The reinforcement rules in use (concrete, steel, ductility class, covers, diameters…) as JSON.",
             Obj(("search", "string", "Only the rules whose key contains this text (optional).")), true),
         new Tool("set_rules", "Change reinforcement rules of this project: the given object is merged into the rules, then the project is re-designed and re-checked. " +
@@ -196,6 +197,7 @@ public static class StudioCatalog
         "ramps" or "ramp" or "rampa" or "k-ra" => Components.Ramps,
         "pools" or "pool" or "pishina" or "k-pi" => Components.Pools,
         "plan" or "plans" or "plani" or "k-sp" or "k-kp" => Components.Plan,
+        "details" or "detail" or "detajet" or "detaje" or "k-d" => Components.Details,
         _ => null,
     };
 }

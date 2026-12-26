@@ -14,7 +14,7 @@ public static class Icons
     public const string Import = "import", Midas = "midas", Info = "info", Style = "style",
         Column = "column", Beam = "beam", Wall = "wall", Slab = "slab", Foundation = "foundation", Stair = "stair", Ramp = "ramp", Pool = "pool", Joist = "joist", Plan = "plan", Survey = "survey",
         Check = "check", Manual = "manual", Edit = "edit", DrawBar = "drawbar", Cut = "cut", Sheet = "sheet", Format = "format",
-        Library = "library", Rules = "rules", Table = "table", Links = "links",
+        Library = "library", Rules = "rules", Table = "table", Links = "links", Detail = "detail",
         ClaudeOn = "claude_on", ClaudeOff = "claude_off";
 
     static readonly Dictionary<(string, int), ImageSource> Cache = new();
@@ -103,6 +103,14 @@ public static class Icons
                     foreach (var y in new[] { 6.0, 16, 26 }) dc.DrawRectangle(col, P(Ink, 0.8), new Rect(x - 2, y - 2, 4, 4));
                 var axis = new Pen(Ink, 0.6) { DashStyle = new DashStyle(new[] { 6.0, 2, 1, 2 }, 0) }; axis.Freeze();
                 foreach (var v in new[] { 6.0, 16, 26 }) { dc.DrawLine(axis, new Point(v, 0.5), new Point(v, 31.5)); dc.DrawLine(axis, new Point(0.5, v), new Point(31.5, v)); }
+                break;
+            }
+            case Detail:
+            {
+                // nyja nën lente: betoni, shufrat dhe rrethi i detajit
+                dc.DrawGeometry(Concrete, edge, Geo((3, 2), (13, 2), (13, 10), (22, 10), (22, 20), (13, 20), (13, 28), (3, 28)));
+                dc.DrawLine(bar, new Point(6, 3), new Point(6, 27)); dc.DrawLine(bar, new Point(10, 3), new Point(10, 27)); dc.DrawLine(thin, new Point(6, 13), new Point(21, 13)); dc.DrawLine(thin, new Point(6, 17), new Point(21, 17));
+                dc.DrawEllipse(null, P(Blue, 2), new Point(16, 15), 10.5, 10.5); dc.DrawLine(P(Blue, 3.2), new Point(24, 23), new Point(30, 29));
                 break;
             }
             case Survey:

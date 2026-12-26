@@ -15,7 +15,7 @@ namespace Vk.Ui;
 /// <summary>Paneli i djathtë i planit: gjeometria, armimi, kontrolli dhe ndikimi i elementit të zgjedhur; elementet e reja; shënimet.</summary>
 public sealed partial class PlanWindow
 {
-    readonly StackPanel _right = new();
+    readonly StackPanel _right = new(); string _rightOf = "";
     readonly StackPanel _rightHead = new() { Margin = new Thickness(14, 12, 10, 8) };
     readonly StackPanel _rightFoot = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 8) };
     /// <summary>Kartat që ndjekin mausin pa u rindërtuar paneli: dx/dy dhe "çfarë ndjek".</summary>
@@ -97,6 +97,8 @@ public sealed partial class PlanWindow
     void RefreshRight()
     {
         if (_stage == 6) ResultsPicked();
+        // element, mjet ose pamje tjetër: paneli nis nga fillimi (fushat e para të mos mbeten të fshehura sipër)
+        string about = OnPo ? "prerja " + _ed.OneCut?.Id : $"{_seg}|{_stage}|{_cropping}|{_cv.NotesMode}|{_ed.EdgeKind}|{_ed.Tool}|{_ed.Sel.Count}|{(_ed.Sel.Count > 0 ? _ed.Sel[0] : "")}"; if (about != _rightOf) { _rightOf = about; (_right.Parent as ScrollViewer)?.ScrollToTop(); }
         _centersCard = false; _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
         if (OnPo) { PoPanel(); Foot(); return; }
         if (_cropping) { CropPanel(); Foot(); return; }

@@ -33,8 +33,8 @@ public sealed partial class ComponentWindow
 
     UIElement ListMode()
     {
-        void B(string text, string id, bool sheets) { var b = new Button { Content = text, Tag = sheets, Padding = new Thickness(14, 3, 14, 3), BorderThickness = new Thickness(0), Cursor = Cursors.Hand }; AutomationProperties.SetAutomationId(b, id); b.Click += (_, _) => Guard("FLETËT", () => ToSheets(sheets)); _listMode.Children.Add(b); }
-        B("Elementet", "listaElementet", false); B("Fletët", "listaFletet", true); _cards.Open = c => Guard("FLETA", () => OpenCard(c)); _cards.Bring = l => Guard("SILL", () => Bring(l)); _cards.Drop = (l, q) => { bool over = OverSheet(q); if (over) Guard("SILL", () => Bring(l)); return over; }; _cards.Ghost = Ghost;
+        void B(string text, string id, bool sheets, bool lib = false) { var b = new Button { Content = text, Tag = id, Padding = new Thickness(13, 3, 13, 3), BorderThickness = new Thickness(0), Cursor = Cursors.Hand }; AutomationProperties.SetAutomationId(b, id); b.Click += (_, _) => Guard("FLETËT", () => { _onLib = lib; ToSheets(sheets); }); _listMode.Children.Add(b); }
+        B("Elementet", "listaElementet", false); B("Fletët", "listaFletet", true); B("Detajet", "listaDetajet", false, lib: true); _cards.Open = c => Guard("FLETA", () => OpenCard(c)); _cards.Bring = l => Guard("SILL", () => Bring(l)); _cards.Drop = (l, q) => { bool over = OverSheet(q); if (over) Guard("SILL", () => Bring(l)); return over; }; _cards.Ghost = Ghost;
         return new Border { Child = _listMode, HorizontalAlignment = HorizontalAlignment.Stretch };
     }
 
@@ -43,8 +43,8 @@ public sealed partial class ComponentWindow
     /// <summary>Lista që duket: fletët vetëm te skeda Fleta (te Armimi dhe 3D gjithmonë elementet).</summary>
     void ListLook()
     {
-        bool can = CanBring, on = can && _onSheets; _listMode.Visibility = can ? Visibility.Visible : Visibility.Collapsed; _cards.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        foreach (Button b in _listMode.Children) { bool me = (bool)b.Tag == on; b.Background = me ? Ui.B(Ui.Red) : Ui.B(Color.FromRgb(240, 240, 239)); b.Foreground = me ? Brushes.White : Ui.B(Ui.Ink); b.FontWeight = me ? FontWeights.SemiBold : FontWeights.Normal; }
+        bool can = CanBring, fleta = _seg is "Fleta" or "Pamja" or "Prerjet", lib = fleta && _onLib, on = can && _onSheets && !lib; _listMode.Visibility = fleta ? Visibility.Visible : Visibility.Collapsed; _cards.Visibility = on ? Visibility.Visible : Visibility.Collapsed; _lib.Visibility = lib ? Visibility.Visible : Visibility.Collapsed;
+        foreach (Button b in _listMode.Children) { if ((string)b.Tag == "listaFletet") b.Visibility = can ? Visibility.Visible : Visibility.Collapsed; bool me = (string)b.Tag == (lib ? "listaDetajet" : on ? "listaFletet" : "listaElementet"); b.Background = me ? Ui.B(Ui.Red) : Ui.B(Color.FromRgb(240, 240, 239)); b.Foreground = me ? Brushes.White : Ui.B(Ui.Ink); b.FontWeight = me ? FontWeights.SemiBold : FontWeights.Normal; }
         if (on) { if (_cardsOld) PostCards(); else MarkCards(); } GuestLook();
     }
     void MarkCards() => _cards.Mark(Picked?.Code ?? "", _tryFrom);

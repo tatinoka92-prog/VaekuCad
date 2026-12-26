@@ -79,6 +79,7 @@ static class ClaudeBridge
                 "edit_plan" => McpProtocol.Bool(a, "apply", false) || a["undo"] is not null
                     ? Edit(name, "ndryshon planin e strukturave…", () => EditPlan(a)) : Read(() => EditPlan(a)),
                 "set_sheet" => Edit(name, "ndryshon fletën…", () => ProjectTools.SetSheet(a)),
+                "details" => Vk.Core.Details.DetailScript.Edits(a) ? Edit(name, "vendos detajet…", () => ProjectTools.Details(a)) : Read(() => ProjectTools.Details(a)),
                 "move_block" => McpProtocol.Str(a, "block") is null && !McpProtocol.Bool(a, "reset", false)
                     ? Read(() => ProjectTools.MoveBlock(a)) : Edit(name, "lëviz bllokun e fletës…", () => ProjectTools.MoveBlock(a)),
                 "set_rules" => Edit(name, "zbaton rregullat…", () => ProjectTools.SetRules(a)),
@@ -248,7 +249,8 @@ static class ClaudeBridge
     static JsonObject Elements(JsonObject a)
     {
         var p = Session.Project!;
-        if (StudioCatalog.Component(McpProtocol.Str(a, "kind")) is not { } k) return Text("Lloji nuk njihet: columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools ose plan.", true);
+        if (StudioCatalog.Component(McpProtocol.Str(a, "kind")) is not { } k) return Text("Lloji nuk njihet: columns, beams, walls, cores, basement, slabs, foundations, stairs, ramps, pools, details ose plan.", true);
+        if (k == Components.Details) return ProjectTools.Details(new JsonObject());
         if (k == Components.Plan)
         {
             var (ok, text) = PlanScript.List(PlanNow(), McpProtocol.Str(a, "level"));
@@ -278,7 +280,7 @@ static class ClaudeBridge
     }
 
     /// <summary>Kafazi, muret dhe bazamenti ndajnë fletët K-M: pa marka merren vetëm ato të skedës.</summary>
-    static HashSet<string>? Owners(string? comp, HashSet<string>? marks) => marks ?? (comp is null or Components.Plan || !ComponentKinds.Get(comp).Shared ? null
+    static HashSet<string>? Owners(string? comp, HashSet<string>? marks) => marks ?? (comp is null or Components.Plan or Components.Details || !ComponentKinds.Get(comp).Shared ? null
         : Components.List(Session.Project!, Session.Rules, comp, Session.Checks).Select(i => i.Owner).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
     static List<PackSheet> Sheets(IReadOnlyList<SheetKind> kinds, ICollection<string>? only, List<string> notes)
@@ -339,7 +341,7 @@ static class ClaudeBridge
         }
         if (Kinds(a, out var comp) is not { } kinds || McpProtocol.Str(a, "kind") is null) { why = "Jep code (K-K-01) ose kind dhe mark (columns, K1)."; return null; }
         var mark = McpProtocol.Str(a, "mark");
-        if (mark is null || comp is null or Components.Plan)
+        if (mark is null || comp is null or Components.Plan or Components.Details)
         {
             var s = Sheets(kinds.Take(1).ToList(), Owners(comp, null), notes);
             var hit = mark is null ? s.FirstOrDefault() : s.FirstOrDefault(x => x.Key.Contains(mark, StringComparison.OrdinalIgnoreCase) || x.Title.Contains(mark, StringComparison.OrdinalIgnoreCase));
@@ -407,6 +409,11 @@ static class ClaudeBridge
             await Until(() => PlanWindow.Current?.Idle == true);
             return Text("U hap \"Plani i strukturave\"" + (mark is null ? "." : $" me {mark} të zgjedhur."));
         }
+        if (k == Components.Details)
+        {
+            DetailsWindow.Show(mark); await Until(() => DetailsWindow.Current?.Idle == true);
+            return Text("U hap \"Detajet\": biblioteka e detajeve dhe fletët K-D.");
+        }
         if (mark is not null && ProjectTools.Item(mark, k) is null) return Text($"'{mark}' nuk u gjet te {ComponentKinds.Get(k).Title}.", true);
         ComponentWindow.Show(k, mark);
         await Until(() => ComponentWindow.Current?.Idle == true);
@@ -471,7 +478,7 @@ static class ClaudeBridge
         if (McpProtocol.Str(a, "kind") is { } k && !k.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             comp = StudioCatalog.Component(k);
-            if (comp is null or Components.Plan) return Text("Tabelat dalin për: columns, beams, walls, slabs, foundations, stairs, ramps, pools, ose bosh për gjithë strukturën.", true);
+            if (comp is null or Components.Plan or Components.Details) return Text("Tabelat dalin për: columns, beams, walls, slabs, foundations, stairs, ramps, pools, ose bosh për gjithë strukturën.", true);
         }
         var file = Target(a, "Tabelat_" + (comp is null ? "PROJEKTI" : Components.Title(comp)), "xlsx");
         return Change(tool, $"ruan {Path.GetFileName(file)}…", () => Written(file, ExcelOut.Write(file, comp)));

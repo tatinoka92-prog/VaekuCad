@@ -91,6 +91,7 @@ public static class McpBridge
                 "set_sheet" => Refreshed(ProjectTools.SetSheet(a, "Rivizato fletët (draw_columns / draw_walls).")),
                 "open_window" => OpenWindow(a),
                 "move_block" => Refreshed(ProjectTools.MoveBlock(a)),
+                "details" => Refreshed(ProjectTools.Details(a, "Vizatoji me VKDETAJE ose nga dritarja Detajet.")),
                 "get_rules" => ProjectTools.GetRules(a),
                 "set_rules" => ProjectTools.SetRules(a),
                 "set_project" => ProjectTools.SetProject(a),
@@ -112,7 +113,7 @@ public static class McpBridge
     static JsonObject NeedProject() => ProjectTools.NeedProject();
     static HashSet<string>? Marks(JsonObject a) => ProjectTools.Marks(a);
     /// <summary>Dritarja e hapur e armimit merr ndryshimin.</summary>
-    static JsonObject Refreshed(JsonObject r) { ComponentWindow.RefreshAll(); return r; }
+    static JsonObject Refreshed(JsonObject r) { ComponentWindow.RefreshAll(); DetailsWindow.RefreshAll(); return r; }
 
     static JsonObject StatusInfo(Document doc)
     {
@@ -258,6 +259,7 @@ public static class McpBridge
     {
         if (Session.Project is null) return NeedProject();
         string kind = StudioCatalog.Component(McpProtocol.Str(a, "kind")) is { } k0 && k0 != Components.Plan ? k0 : Components.Columns;
+        if (kind == Components.Details) { DetailsWindow.Show(McpProtocol.Str(a, "mark")); return McpProtocol.Text("U hap dritarja Detajet: biblioteka dhe fletët K-D."); }
         if (ComponentWindow.Current is { Unsaved: true }) return McpProtocol.Text("Te dritarja e armimit ka ndryshime të paruajtura: përdoruesi duhet t'i ruajë ose t'i hedhë poshtë.", true);
         var w = ComponentWindow.Show(kind, McpProtocol.Str(a, "mark"));
         if (w is null) return McpProtocol.Text("Dritarja nuk u hap.", true);

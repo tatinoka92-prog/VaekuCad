@@ -62,8 +62,8 @@ public sealed partial class ComponentWindow
     {
         bool on = _seg == Bench; _inBench = on || _away; _slabView.Visibility = on && OnSlabs ? Visibility.Visible : Visibility.Collapsed; _wallView.Visibility = on && OnWalls ? Visibility.Visible : Visibility.Collapsed; _benchView.Visibility = on && !Col && !OnWalls && !OnSlabs ? Visibility.Visible : Visibility.Collapsed; _colView.Visibility = on && Col ? Visibility.Visible : Visibility.Collapsed; foreach (var e in _sheetRows) e.Visibility = on || _seg == "3D" && e == _sheetRows[0] ? Visibility.Collapsed : Visibility.Visible; _zoomBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _sheetText.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sheetPick.Visibility = !on && _sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        bool fit = _fitOn && !on && _seg != "3D"; _fitPane.Visibility = fit ? Visibility.Visible : Visibility.Collapsed; _panelPane.Visibility = fit ? Visibility.Collapsed : Visibility.Visible; FitLook();
-        ListLook(); bool right = on || !Benched || fit; if (right == _rightSplit.IsVisible && _rightCol.MinWidth > 0 == right) return;
+        bool det = DetailOn, fit = _fitOn && !det && !on && _seg != "3D"; _detPane.Visibility = det ? Visibility.Visible : Visibility.Collapsed; _fitPane.Visibility = fit ? Visibility.Visible : Visibility.Collapsed; _panelPane.Visibility = fit || det ? Visibility.Collapsed : Visibility.Visible; FitLook();
+        ListLook(); bool right = on || !Benched || fit || det; if (right == _rightSplit.IsVisible && _rightCol.MinWidth > 0 == right) return;
         if (right) { _rightCol.MinWidth = 340; _rightCol.Width = new GridLength(_rightWidth); _rightSplit.Visibility = Visibility.Visible; }
         else { if (_rightCol.ActualWidth > 1) _rightWidth = _rightCol.ActualWidth; _rightCol.MinWidth = 0; _rightCol.Width = new GridLength(0); _rightSplit.Visibility = Visibility.Collapsed; }
     }

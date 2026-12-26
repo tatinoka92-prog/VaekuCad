@@ -36,7 +36,7 @@ public static class DetailSheet
     /// <summary>Detaji i vizatuar; null kur kodi nuk njihet më.</summary>
     public static DetailFigure? Figure(PlacedDetail d, SheetOptions opt, DetailSources src, Urim r, IEnumerable<string>? near = null, int? scale = null)
     {
-        if (opt.EntryOf(d.Detail) is not { } e) return null; int sc = scale ?? (e.Own || d.Scale is not { } s || !e.Scales.Contains(s) ? e.Scale : s);
+        if (opt.EntryOf(d.Detail) is not { } e) return null; int sc = scale ?? (e.Own || (d.Scale ?? d.Kept) is not { } s || !e.Scales.Contains(s) ? e.Scale : s);
         var body = e.Build(Values(d, e, src, r, near), sc, !d.NoDims, !d.NoLabels); string text = e.Own ? opt.Own.GetValueOrDefault(e.Id)?.Scale ?? "" : e.Id is "D-02" or "D-03" ? "" : $"1:{sc}";
         return new(d, e, body, string.IsNullOrWhiteSpace(d.Title) ? e.Name : d.Title.Trim(), text);
     }
@@ -54,7 +54,7 @@ public static class DetailSheet
     {
         // te fletët e elementeve "D1", "D2": numrat e thjeshtë në rreth atje janë pozicionet e hekurit
         string pre = SheetPlace.KindOf(s.Code) == Kind ? "" : "D"; int n = 1; foreach (var (f, at) in Reading(l, x => new Box(x.At.X, x.At.Y, x.At.X + x.F.W, x.At.Y + x.F.H))) foreach (var i in f.Draw($"{pre}{n++}").Items) s.Content.Items.Add(i.Move(at) with { Blk = f.Placed.Name });
-        var sc = s.Scales.Split(", ", StringSplitOptions.RemoveEmptyEntries).ToList(); foreach (var f in l.Select(x => x.F.Scale).Where(x => x.Length > 0).Distinct().OrderBy(x => x, NaturalComparer.Instance)) if (!sc.Contains(f)) sc.Add(f);
+        var sc = s.Scales.Split(", ", StringSplitOptions.RemoveEmptyEntries).ToList(); foreach (var f in l.Select(x => x.F.Scale).Where(x => x.Length > 0).GroupBy(x => x).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, NaturalComparer.Instance)) if (!sc.Contains(f.Key)) sc.Add(f.Key); // e para = e shumicës: në DWG ato detaje dalin në përmasa reale
         if (sc.Count > 0) s.Scales = string.Join(", ", sc);
     }
 
@@ -134,10 +134,10 @@ public static class DetailSheet
             if (fixt.Count > 0)
             {
                 // vendet e caktuara me maus mbajnë formatin ku u caktuan; detajet e reja zënë vendet bosh, sa ka
-                var f = own ?? SheetOptions.Parse(fixt[0].Placed.On) ?? Formats.A2H; var a = f.Area; var at = new List<(DetailFigure F, P2 At)>(); var room = new SheetFit.Free(a);
-                foreach (var x in fixt) { var q = Spot(x, a); at.Add((x, q)); room.Take(q, x.W, x.H); }
-                foreach (var x in free.ToList()) if (room.Find(x.W, x.H) is { } q) { at.Add((x, q)); room.Take(q, x.W, x.H); free.Remove(x); }
-                Add(f, at);
+                // (kur s'ka më, fleta rritet deri te A1: vendet maten nga cepi lart-majtas, prandaj nuk lëvizin)
+                var f = own ?? fixt.Select(x => SheetOptions.Parse(x.Placed.On)).OfType<SheetFormat>().OrderByDescending(x => x.W * x.H).FirstOrDefault() ?? Formats.A2H; var got = Fill(f);
+                if (own is null && got.Left.Count > 0) foreach (var big in Formats.HOR.Where(x => x.W >= f.W && x.H >= f.H && x != f && x != Formats.A0)) if (Fill(big) is { Left.Count: 0 } q) { f = big; got = q; break; }
+                free = got.Left; Add(f, got.At);
             }
             if (free.Count > 0) foreach (var (f, at) in Pages(free, sizes, f =>
             {
@@ -145,6 +145,11 @@ public static class DetailSheet
             })) Add(f, at);
             if (l.Count == 0) Add(own ?? Formats.A3, new());
 
+            (List<(DetailFigure F, P2 At)> At, List<DetailFigure> Left) Fill(SheetFormat f)
+            {
+                var a = f.Area; var at = new List<(DetailFigure F, P2 At)>(); var rest = new List<DetailFigure>(); var room = new SheetFit.Free(a); foreach (var x in fixt) { var q = Spot(x, a); at.Add((x, q)); room.Take(q, x.W, x.H); }
+                foreach (var x in free) if (room.Find(x.W, x.H) is { } q) { at.Add((x, q)); room.Take(q, x.W, x.H); } else rest.Add(x); return (at, rest);
+            }
             void Add(SheetFormat f, List<(DetailFigure F, P2 At)> at)
             {
                 var s = new Sheet { Code = next(), Title = pg.Title, Key = part == 1 ? pg.Id : $"{pg.Id} ({part})", Format = f }; part++; s.Owners.Add(pg.Id); Put(s, at); opt.WarnDetails(s, at.Select(x => x.F.Placed)); res.Add(s);
@@ -169,7 +174,7 @@ public static class DetailSheet
     public static IReadOnlyList<DetailSet> Ready { get; } = new DetailSet[]
     {
         new("germimi", "Detajet e gërmimit", "DETAJET E GËRMIMIT DHE TË MBROJTJES", "trau kurorë, pilotat, ankorat, drenazhi", (_, o) => Dig(o)),
-        new("themelet", "Themelet", "DETAJET E THEMELEVE", "skaji, kalorësi, gropa, shtresat, fugat", (p, _) => new[] { "F-01", "F-02", "F-06", "F-07", "F-10", "K-02", "F-08" }.Concat(p.Elements.Any(PileDesign.IsPile) ? new[] { "P-01", "P-02", "P-03" } : p.Of(Cat.Foundation).Any() ? new[] { "F-03", "F-05" } : Array.Empty<string>())),
+        new("themelet", "Themelet", "DETAJET E THEMELEVE", "skaji, kalorësi, gropa, shtresat, fugat", (p, _) => Found(p)),
         new("hidro", "Hidroizolimi dhe drenazhi", "DETAJET E HIDROIZOLIMIT", "bazamenti, kalimi i tubave, tarraca", (_, _) => new[] { "M-09", "M-10", "W-05", "W-03", "W-04", "W-01" }),
         new("fugat", "Fugat dhe shiriti ujëndalës", "FUGAT DHE SHIRITI UJËNDALËS", "fugat e betonimit, dilatacioni, fuga sizmike", (_, _) => new[] { "W-01", "F-08", "S-11", "T-11", "W-02", "W-06" }),
         new("nyjet", "Nyjet tra–kolonë", "NYJET TRA–KOLONË", "skaji, mesi, kati i fundit, mbivendosjet", (_, _) => new[] { "T-01", "T-02", "T-03", "K-01", "K-03", "K-04", "T-04", "K-05" }),
@@ -178,6 +183,13 @@ public static class DetailSheet
         new("shkallet", "Shkallët", "DETAJET E SHKALLËVE", "këmba, nyja me sheshpushimin, koka", (_, _) => new[] { "H-01", "H-02", "H-03", "H-04", "H-05" }),
         new("tip", "Detaje të përgjithshme", "DETAJE TË PËRGJITHSHME", "grepat, ankorimi, mbulesat, rrjetat", (_, _) => new[] { "D-01", "D-02", "D-03", "D-04" }),
     };
+    /// <summary>Vetëm themelet që ka projekti: pllaka, të veçuarat, shiritat, trarët lidhës, pilotat, kokat. Pa themele ende: ato të pllakës.</summary>
+    static IEnumerable<string> Found(VkProject p)
+    {
+        bool Any(Func<Element, bool> f) => p.Elements.Any(f); bool pads = Any(Footings.IsPad), strips = Any(Footings.IsStrip), caps = Any(PileDesign.IsCap), raft = Any(e => PlanSheet.KindOf(e) == SlabKind.Raft) || !pads && !strips && !caps, piles = Any(PileDesign.IsPile);
+        if (raft) foreach (var id in new[] { "F-01", "F-02", "F-06", "F-07", "F-10", "F-08" }) yield return id; if (pads) yield return "F-03"; if (strips) yield return "F-04"; if (Any(Footings.IsTie)) yield return "F-05"; if (raft) yield return "K-02";
+        if (piles && raft) yield return "P-01"; if (caps) yield return "P-04"; if (piles) { yield return "P-02"; yield return "P-03"; }
+    }
     /// <summary>Shton një fletë gati; kthen faqen e re.</summary>
     public static DetailPage Add(DetailSet set, VkProject p, SheetOptions opt)
     {

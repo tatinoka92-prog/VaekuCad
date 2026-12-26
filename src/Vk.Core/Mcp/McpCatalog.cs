@@ -32,6 +32,18 @@ public static class McpCatalog
         return o;
     }
 
+    /// <summary>Biblioteka e detajeve konstruktive: i njëjti mjet te programi dhe te plugini.</summary>
+    internal static Tool Details => new("details",
+        "The library of construction details (79 parametric drawings: beam-column joints, laps, boundary elements, wall corners, slab edges and openings, stairs, footings, pile heads, pit walls, waterproofing, waterstops, expansion joints…). " +
+        "Every detail takes its dimensions and bars from the project (column K1, beam T3…) and is drawn again when they change. Without arguments: the groups, the ready sheets and the details already on the sheets. search = words in Albanian (\"nyje\", \"waterstop\", \"Mure\"). " +
+        "id = its fields with the values it would take. add = codes or ready sheets (germimi, themelet, hidro, fugat, nyjet, muret, soletat, shkallet, tip) placed on sheet: \"new\" = a new detail sheet K-D (default), a sheet code (K-D-01, K-B-03) or an element mark (T3 = the sheet it is on); " +
+        "the program finds a free place, chooses the smallest format of K-D sheets and numbers the details. placed = d3 changes one that is on a sheet (values, from, scale, title, dimensions, labels) or removes it with delete=true. delete_sheet = K-D-02.",
+        Obj(("search", "string", "Words or a group name."), ("id", "string", "Detail code (T-01, M-09…): lists its fields."), ("add", "string", "Codes and/or ready sheets, comma separated."),
+            ("sheet", "string", "Where: new, a sheet code or an element mark."), ("x", "number", "mm from the left edge of the drawing area to the detail (optional, first detail only)."), ("y", "number", "mm from the top edge of the drawing area."),
+            ("placed", "string", "A detail on a sheet (d3)."), ("values", "object", "Field values by key, lengths in cm, bars as Ø16; auto = back to the project."), ("from", "object", "Which element gives the dimensions: {\"tra\":\"T3\",\"kolonë\":\"K2\"}; auto = the program picks it."),
+            ("scale", "integer", "20 = 1:20; 0 = automatic."), ("title", "string", "Title of the detail, or of the new sheet when several are added."), ("dimensions", "boolean", "Show the dimensions."), ("labels", "boolean", "Show the notes."),
+            ("delete", "boolean", "With placed: remove it from the sheet."), ("delete_sheet", "string", "A K-D sheet to remove with its details.")));
+
     public static readonly IReadOnlyList<Tool> Tools = new[]
     {
         new Tool("status",
@@ -249,6 +261,7 @@ public static class McpCatalog
             "middle the live K-K / K-M sheet (blocks can be dragged), right the rebar panel, top the sheet format and scales. Nothing is drawn " +
             "in AutoCAD until he presses DESIGN (or you call draw_columns / draw_walls). Returns the element list with the check verdicts.",
             Obj(("kind", "string", "columns or walls."), ("mark", "string", "Element to select (K1, MURI 1, M1, KAFAZI 1, BAZAMENTI); optional."))),
+        Details,
         new Tool("move_block",
             "Move one block of an element's sheet by hand, as dragging it in the component window: blocks are named pamja (elevation), prerja1… " +
             "(sections), stafa1… (stirrup sketches, one per stirrup type), tabela, permbledhje, vendndodhja, nyja N1… (column joint details), " +
