@@ -23,6 +23,7 @@
 <symbol id="v-katror" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" fill="none" stroke="#1565c0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="v-rreth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#1565c0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="v-shkrim" viewBox="0 0 24 24"><path d="M5 20L12 4L19 20M7.6 14.5H16.4" fill="none" stroke="#1565c0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="v-kuote" viewBox="0 0 24 24"><path d="M4 4.5V19.5M20 4.5V19.5M4 14H20M7.4 11L4 14L7.4 17M16.6 11L20 14L16.6 17M9.5 5.5H14.5" fill="none" stroke="#1565c0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="v-shenim" viewBox="0 0 24 24"><path d="M21 11H10L3.5 20.5M3.5 20.5L4.3 15.6M3.5 20.5L8 18.4M11.5 7H20.5M11.5 3.5H17.5" fill="none" stroke="#1565c0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="n-leviz" viewBox="0 0 24 24"><path d="M12 3V21M3 12H21M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="#333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="n-kopjo" viewBox="0 0 24 24"><path d="M8 8H20V20H8ZM16 8V4H4V16H8" fill="none" stroke="#333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>

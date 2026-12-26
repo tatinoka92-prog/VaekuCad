@@ -43,7 +43,7 @@ public sealed partial class PlanWindow
         {
             "kolone" => ("Kolonë e re", line ? "me polilinjë" : at), "tra" => ("Tra i ri", _ed.Split || line ? "ndahet te mbështetjet" : at), "mur" => ("Mur i ri", at), "bazament" => ("Muret e bazamentit", "kundër dheut"), "kafaz" => ("Kafaz i ri", at),
             "solete" => (_ed.SlabForm == SlabForm.Cantilever ? "Ballkon i ri" : "Soletë e re", at), "traveta" => ("Soletë me traveta", SlabTypes.Name(_ed.NewSlab).ToLowerInvariant()), "shkalle" => ("Shkallë e re", _ed.StairBoxNow ? "dy cepa" : "nisja dhe drejtimi"),
-            "hapje" => ("Hapje e re", "në soletë"), "dere" => (_ed.NewOpening.Kind == "derë" ? "Derë në mur" : "Dritare në mur", at), "germim" => ("Gërmimi", "mbrojtja e gropës"), "radier" or "themel" or "pilote" => FoundHead(rib), "shkrim" => (_ed.TextKind == TextKind.Arrow ? "Shënim i ri" : "Shkrim i ri", _ed.TextAll ? "në çdo kat" : at), "rampe" => ("Rampë e re", RampSub()), _ => ("Vijë e re", LineForms.First(f => f.Form == _ed.LineForm).Name),
+            "hapje" => ("Hapje e re", "në soletë"), "dere" => (_ed.NewOpening.Kind == "derë" ? "Derë në mur" : "Dritare në mur", at), "germim" => ("Gërmimi", "mbrojtja e gropës"), "radier" or "themel" or "pilote" => FoundHead(rib), "kuote" => ("Kuotë e re", at), "shkrim" => (_ed.TextKind == TextKind.Arrow ? "Shënim i ri" : "Shkrim i ri", _ed.TextAll ? "në çdo kat" : at), "rampe" => ("Rampë e re", RampSub()), _ => ("Vijë e re", LineForms.First(f => f.Form == _ed.LineForm).Name),
         };
         Head(t, sub);
         switch (rib)
@@ -61,9 +61,10 @@ public sealed partial class PlanWindow
             case "radier" or "themel" or "pilote": FoundForm(rib, Set); break;
             case "rampe": RampPanel(Set); break;
             case "shkrim": NewTextPanel(Set); break;
+            case "kuote": NewDimPanel(Set); break;
             default: NewLinePanel(Set); break;
         }
-        if (rib is not ("germim" or "shkrim") && !(rib == "vija" && _ed.Into == LineTo.None)) LiveCards();
+        if (rib is not ("germim" or "shkrim" or "kuote") && !(rib == "vija" && _ed.Into == LineTo.None)) LiveCards();
     }
 
     void Head(string t, string sub) => _rightHead.Children.Add(Line(Ui.T(t, 17, true), Ui.T(sub, 12.5, false, Ui.Sub, new Thickness(10, 4, 0, 0))));
@@ -174,7 +175,7 @@ public sealed partial class PlanWindow
     /// <summary>Provon elementin nën maus dhe rishkruan rreshtat; thirret pasi mausi ndalet një çast.</summary>
     void FillChecks()
     {
-        _ckWait.Stop(); var (ck, lk, sum) = _seg == "Plani" && !_cv.NotesMode ? _ed.Drawing() : (new(), new(), ""); LiveCenters();   // modeli i provës për vendin ku ndaloi mausi del këtu
+        _ckWait.Stop(); var (ck, lk, sum) = _seg == "Plani" && !_cv.NotesMode && _ed.Tool != PlanTool.Dim ? _ed.Drawing() : (new(), new(), ""); LiveCenters();   // modeli i provës për vendin ku ndaloi mausi del këtu
         if (_sum.Text != sum) _sum.Text = sum; ActEnabled(); if (_ckBody is null || _lkBody is null) return;
         string seen = string.Join("|", ck) + "§" + string.Join("|", lk); if (seen == _ckSeen) return; _ckSeen = seen; _ckBody.Children.Clear(); _lkBody.Children.Clear();
         foreach (var c in ck) _ckBody.Children.Add(CheckLine(c));
@@ -212,7 +213,7 @@ public sealed partial class PlanWindow
         _ => Rib() switch
         {
             "kolone" => "Vendos kolonën", "tra" => _ed.Split ? "Vendos trarët" : "Vendos traun", "mur" => "Vendos murin", "bazament" => "Vendos murin", "kafaz" => "Vendos kafazin", "solete" => _ed.SlabForm == SlabForm.Cantilever ? "Vendos ballkonin" : "Vendos soletën", "traveta" => "Vendos travetat",
-            "aks" => "Vendos aksin", "ngarkese" => _ed.LoadMode == LoadMode.Zone ? "Mbyll zonën" : "Mbaro vijën", "shkalle" => "Vendos shkallën", "rampe" => "Vendos rampën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "radier" or "themel" or "pilote" => FoundGo(Rib()), "vija" => "Mbaro vijën", "shkrim" => "", _ => "Zbato",
+            "aks" => "Vendos aksin", "ngarkese" => _ed.LoadMode == LoadMode.Zone ? "Mbyll zonën" : "Mbaro vijën", "shkalle" => "Vendos shkallën", "rampe" => "Vendos rampën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "radier" or "themel" or "pilote" => FoundGo(Rib()), "vija" => "Mbaro vijën", "shkrim" or "kuote" => "", _ => "Zbato",
         },
     };
 

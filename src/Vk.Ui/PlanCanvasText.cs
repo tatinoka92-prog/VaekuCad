@@ -28,7 +28,7 @@ public sealed partial class PlanCanvas
     public double Px(double paper) => paper * _zoom;
 
     bool TextFree(PlanEditor ed) => !NotesMode && ed.Tool == PlanTool.Select && !ed.Busy;
-    string? TextUnder(PlanEditor ed, Point p) => TextFree(ed) ? _pick.At(ToPaper(p), 3 / _zoom, PlanNotes.Own) : null;
+    string? TextUnder(PlanEditor ed, Point p) => TextFree(ed) ? _pick.At(ToPaper(p), 3 / _zoom, PlanNotes.Own) ?? _pick.At(ToPaper(p), 3 / _zoom, PlanNotes.Mine) : null;
     /// <summary>Maja e shigjetës së shënimit të zgjedhur, në ekran.</summary>
     Point? TipAt() => _notes.Count == 1 && _pick.Info.TryGetValue(_notes[0], out var i) && i.Tip is { } t ? new Point(_pan.X + t.X * _zoom, _pan.Y - t.Y * _zoom) : null;
 
@@ -42,12 +42,13 @@ public sealed partial class PlanCanvas
         if (TipAt() is { } t && (t - p).Length <= 8) { _mode = Drag.TextTip; CaptureMouse(); return true; }
         if (_notes.Count > 0 && Handle() is { } g && (g.At - p).Length <= 10) { _mode = Drag.NoteTurn; _noteDeg = _pick.Pose(Note!).Rot; CaptureMouse(); return true; }
         if (TextUnder(ed, p) is not { } hit) { if (_notes.Count > 0 && !more) PickNotes(Array.Empty<string>()); return false; }
-        if (clicks == 2) { _mode = Drag.None; PickNote(hit); TextOpened?.Invoke(hit); return true; }
+        if (clicks == 2 && PlanNotes.ClassOf(hit) == PlanNotes.Own) { _mode = Drag.None; PickNote(hit); TextOpened?.Invoke(hit); return true; }
         if (ed.Sel.Count > 0 || ed.SelLines.Count > 0) ed.Select(Array.Empty<string>()); if (_axSel.Count > 0) PickAxes(Array.Empty<string>());
         _mode = Drag.Note; _keep = false; CaptureMouse();
         if (more) { if (!_notes.Remove(hit)) _notes.Add(hit); else _mode = Drag.None; }
-        else if (_notes.Contains(hit)) { _keep = _notes.Count > 1; InvalidateVisual(); return true; }
+        else if (_notes.Contains(hit)) { _keep = _notes.Count > 1; HitDim(p); InvalidateVisual(); return true; }
         else { _notes.Clear(); _notes.Add(hit); }
+        HitDim(p);
         if (_mode == Drag.None) ReleaseMouseCapture(); NotePicked?.Invoke(); InvalidateVisual(); return true;
     }
 
@@ -69,7 +70,7 @@ public sealed partial class PlanCanvas
         if (ed.Tool == PlanTool.Select && (_notes.Count > 0 || _noteHover is not null || _mode is Drag.Note or Drag.NoteTurn)) DrawNotes(dc);
         if (_mode == Drag.TextTip && _moved && Note is { } n)
         {
-            var q = ToModel(_mouse); Target(dc, ed, q); if (ed.Pointed(n, q, Tol * 0.4) is { } moved) Ghost(dc, moved.Ghost(ed.S.Live, PlanEditor.TextScale)); Dot(ToPx(q));
+            var q = ToModel(_mouse); Target(dc, ed, q); if (ed.Pointed(n, q, Tol * 0.4) is { } moved) Ghost(dc, moved.Ghost(ed.S.Live, Scale)); Dot(ToPx(q));
         }
         else if (TipAt() is { } t && _mode is not (Drag.Note or Drag.NoteTurn)) Dot(t);
         if (ed.Tool != PlanTool.Text) return;
@@ -77,7 +78,7 @@ public sealed partial class PlanCanvas
         if (!_inside) return;
         if (ed.TextPick) { Target(dc, ed, ToModel(_mouse)); return; }
         if (ed.TextAt(ToModel(_mouse), ed.TextKind == TextKind.Arrow ? "Shënimi" : "Shkrimi") is { } g) Draw(g, g.Text);
-        void Draw(PlanText x, string text) { var c = x.Copy(); var h = c.Hook(PlanEditor.TextScale); c.Text = text; c.Hang(h, PlanEditor.TextScale); Ghost(dc, c.Ghost(ed.S.Live, PlanEditor.TextScale)); }
+        void Draw(PlanText x, string text) { var c = x.Copy(); var h = c.Hook(Scale); c.Text = text; c.Hang(h, Scale); Ghost(dc, c.Ghost(ed.S.Live, Scale)); }
         void Dot(Point at) => dc.DrawRectangle(Br(Blue), Pn(Colors.White, 1), Sq(at, 4.5));
     }
 

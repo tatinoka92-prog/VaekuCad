@@ -11,8 +11,10 @@ public enum TextKind { Free, Arrow }
 /// </summary>
 public sealed partial class PlanEditor
 {
-    /// <summary>Shkalla e planit në ekran dhe në fletë.</summary>
+    /// <summary>Shkalla e planit në ekran kur vizatohet (1:100).</summary>
     public const int TextScale = 100;
+    /// <summary>Shkalla e pamjes ku punohet: 1:100 te plani, ajo e fletës kur punohet mbi fletë.</summary>
+    public int Scale { get; set; } = TextScale;
 
     public TextKind TextKind { get => _textKind; set { if (_textKind == value) return; _textKind = value; Cancel(); Track(); Update(); } }
     TextKind _textKind;
@@ -37,7 +39,7 @@ public sealed partial class PlanEditor
     {
         if (TextPick) return null; var t = new PlanText { Level = Level.Id, All = TextAll, Text = text, H = TextH, Angle = TextAngle, Frame = TextFrame, At = q };
         if (TextKind == TextKind.Arrow && Points.Count > 0) { t.Tip = Points[0]; if (_textEl is { } e) { t.Tie(e.E); t.Dot = e.Plate; } }
-        return t.Hang(q, TextScale);
+        return t.Hang(q, Scale);
     }
 
     void TextClick(double tol)
@@ -50,9 +52,9 @@ public sealed partial class PlanEditor
     /// <summary>Mbaron shkrimin e ri; teksti bosh e anulon.</summary>
     public bool TextEnd(string text)
     {
-        if (TextDraft is not { } d) return false; var hook = d.Hook(TextScale); TextDraft = null; _textEl = null; d.Text = PlanText.Clean(text);
+        if (TextDraft is not { } d) return false; var hook = d.Hook(Scale); TextDraft = null; _textEl = null; d.Text = PlanText.Clean(text);
         if (d.Text.Length == 0) { Message = ""; Update(); return false; }
-        return AddText(d.Hang(hook, TextScale));
+        return AddText(d.Hang(hook, Scale));
     }
 
     /// <summary>Shton një shkrim të gatshëm.</summary>
@@ -71,7 +73,7 @@ public sealed partial class PlanEditor
     public void SetText(string note, string text)
     {
         if (S.Notes.TextOf(note) is not { } was) return; text = PlanText.Clean(text); if (text == was.Text) return;
-        EditTexts(n => { var t = n.TextOf(note)!; if (text.Length == 0) { n.Texts.Remove(t); return; } var h = t.Hook(TextScale); t.Text = text; t.Hang(h, TextScale); }, text.Length == 0 ? $"− {TextName(was)} \"{was.Short}\"" : $"{TextName(was)} \"{text.Split('\n')[0]}\"");
+        EditTexts(n => { var t = n.TextOf(note)!; if (text.Length == 0) { n.Texts.Remove(t); return; } var h = t.Hook(Scale); t.Text = text; t.Hang(h, Scale); }, text.Length == 0 ? $"− {TextName(was)} \"{was.Short}\"" : $"{TextName(was)} \"{text.Split('\n')[0]}\"");
     }
 
     /// <summary>Shigjeta tregon te <paramref name="q"/>, te elementi që është aty; null = shkrimi bëhet i lirë.</summary>
@@ -92,7 +94,7 @@ public sealed partial class PlanEditor
     public List<string> CopyTexts(IEnumerable<string> notes)
     {
         var from = notes.Select(S.Notes.TextOf).OfType<PlanText>().ToList(); var made = new List<string>(); if (from.Count == 0) return made;
-        EditTexts(n => { foreach (var t in from) { var c = t.Copy(); c.Id = n.NextText(); c.At += new P2(5, -8) * TextScale; n.Texts.Add(c); made.Add(c.Key); } }, from.Count == 1 ? $"Kopje: \"{from[0].Short}\"" : $"{from.Count} kopje"); return made;
+        EditTexts(n => { foreach (var t in from) { var c = t.Copy(); c.Id = n.NextText(); c.At += new P2(5, -8) * Scale; n.Texts.Add(c); made.Add(c.Key); } }, from.Count == 1 ? $"Kopje: \"{from[0].Short}\"" : $"{from.Count} kopje"); return made;
     }
 
     string TextPrompt() => TextDraft is not null ? "Shkruaj · Enter mbaron · Shift+Enter rresht i ri · Esc anulon" : TextPick ? "Shënimi: kliko elementin ose pikën ku tregon shigjeta"

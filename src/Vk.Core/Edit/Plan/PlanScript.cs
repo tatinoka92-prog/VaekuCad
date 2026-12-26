@@ -66,6 +66,9 @@ public static partial class PlanScript
         foreach (var l in lines) sb.AppendLine($"  {l.Id} | {l.Text()}{(l.All ? " | në çdo kat" : "")}{(l.Print ? " | te fleta" : "")} | {string.Join(" ", l.P.Take(12).Select(At))}{(l.P.Count > 12 ? " …" : "")}");
         var texts = s.Notes.Texts.Where(t => t.On(lv)).ToList(); if (texts.Count > 0) sb.AppendLine("Shkrimet dhe shënimet e përdoruesit (delete_text i heq):");
         foreach (var t in texts) sb.AppendLine($"  {t.Id} | \"{t.Text.Replace("\n", " / ")}\" | {At(t.At)}{(t.Tip is { } tp ? $" | shigjeta te {(t.El is { } el ? Who(el) : At(tp))}" : "")}{(t.All ? " | në çdo kat" : "")}");
+        var dims = s.Notes.Dims.Where(t => t.On(lv)).ToList(); if (dims.Count > 0) sb.AppendLine("Kuotat e përdoruesit (delete_dim i heq):");
+        foreach (var t in dims) sb.AppendLine($"  {t.Id} | {(PlanSheet.Measure(s.Live, s.FloorOf(lv), t) is { } ml ? PlanEditor.DimText(ml) : "elementet nuk janë më")} | {string.Join(", ", t.Els.Select(e => e.StartsWith(PlanDim.AxisPrefix, StringComparison.Ordinal) ? "aksi " + e[PlanDim.AxisPrefix.Length..] : Who(e)))}");
+        if (s.FloorOf(lv) is { } own && !s.Notes.PageOf(own).Auto) sb.AppendLine($"{(s.Notes.OwnPage(own) ? "Fleta e këtij kati" : "Fletët K-SP")} (sheet e ndryshon): {s.Notes.PageOf(own).Text()}");
         return (true, sb.ToString().TrimEnd());
     }
 
@@ -425,6 +428,37 @@ public static partial class PlanScript
                 {
                     string id = S("id"); if (s.Notes.TextOf($"{PlanNotes.Own}|{id}") is not { } t) return Stop($"shkrimi '{id}' nuk ekziston"); ed.SetText(t.Key, ""); done++; sb.AppendLine($"{done}. {ed.Message}"); continue;
                 }
+                case "add_dim":
+                {
+                    // kuota e përdoruesit: elementet (ids) dhe akset (axes) që maten, paralele me të parin
+                    var els = (a["ids"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() ?? new(); if (McpProtocol.Str(a, "id") is { } one3) els.Insert(0, one3);
+                    if (els.Where(i => ed.Lv.Get(i) is null).ToList() is { Count: > 0 } no3) return Stop($"nuk janë në planin {lv.Name}: {string.Join(", ", no3)}");
+                    foreach (var name in (a["axes"] as JsonArray)?.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0) ?? Array.Empty<string>()) { if (s.Live.Grids.FirstOrDefault(g => g.Name == name && (g.Tower.Length == 0 || lv.Tower.Length == 0 || g.Tower == lv.Tower)) is not { } g3) return Stop($"aksi '{name}' nuk ekziston"); els.Add(PlanDim.AxisPrefix + PlanNotes.AxisKey(g3)); }
+                    if (els.Count == 0) return Stop("mungon ids ose axes"); if (S("points") is not ("" or "faces" or "centres" or "centers" or "total")) return Stop("points: faces, centres ose total");
+                    var dm = new PlanDim { Level = lv.Id, Els = els, Across = McpProtocol.Bool(a, "across", false), Angle = McpProtocol.Num(a, "angle", 0), Points = S("points") switch { "centres" or "centers" => DimPoints.Centres, "total" => DimPoints.Total, _ => DimPoints.Faces }, Off = a["off"] is null ? 800 : N("off") };
+                    if (N("size") is > 0 and var sz) dm.H = Math.Clamp(sz / 10, 1, 5); if (!ed.AddDim(dm)) return Stop(ed.Message); done++; sb.AppendLine($"{done}. {ed.Message} [{dm.Id}]"); continue;
+                }
+                case "delete_dim":
+                {
+                    string id = S("id"); if (s.Notes.DimOf($"{PlanNotes.Mine}|{id}") is not { } dm) return Stop($"kuota '{id}' nuk ekziston"); ed.EditDims(n => n.Edit(dm.Key, e => e.Off = true), $"− kuotë {id}"); done++; sb.AppendLine($"{done}. {ed.Message}"); continue;
+                }
+                case "sheet":
+                {
+                    // fleta K-SP: shkalla, formati, pjesa që duket (crop në cm), çfarë del; own = vetëm ky kat
+                    if (ed.Floor is not { } sf) return Stop($"{lv.Name} nuk ka plan strukturash"); if (S("format") is { Length: > 0 } fm && fm != "auto" && !PlanPage.Formats_.Any(x => x.Key.Equals(fm, StringComparison.OrdinalIgnoreCase))) return Stop("format: auto, A3, A2, A1 ose A0");
+                    Box? cut = null; if (a["crop"] is JsonArray { Count: 4 } cr) { var v = cr.Select(x => McpProtocol.Num(new JsonObject { ["v"] = x?.DeepClone() }, "v", 0) * 10).ToList(); cut = new Box(Math.Min(v[0], v[2]), Math.Min(v[1], v[3]), Math.Max(v[0], v[2]), Math.Max(v[1], v[3])); if (cut.Value.W < 1000 || cut.Value.H < 1000) return Stop("crop: së paku 100 × 100 cm"); }
+                    int scale = McpProtocol.Int(a, "scale", -1); if (scale > 0 && scale is < 20 or > 500) return Stop("scale: 20 … 500 (0 = automatike)");
+                    s.EditNotes(n =>
+                    {
+                        if (a["own"] is not null) n.SplitPage(sf, McpProtocol.Bool(a, "own", false)); if (McpProtocol.Bool(a, "auto", false)) n.AutoPage(sf);
+                        n.EditPage(sf, g =>
+                        {
+                            if (scale >= 0) g.Scale = scale; if (S("format").Length > 0) g.Format = S("format") == "auto" ? null : S("format").ToUpperInvariant(); if (cut is not null) g.Window = cut; else if (a.ContainsKey("crop")) g.Window = null;
+                            if (a["one"] is not null) g.One = McpProtocol.Bool(a, "one", false); if (a["legend"] is not null) g.NoLegend = !McpProtocol.Bool(a, "legend", true); if (a["key"] is not null) g.NoKey = !McpProtocol.Bool(a, "key", true); if (a["frame"] is not null) g.NoFrame = !McpProtocol.Bool(a, "frame", true);
+                        });
+                    });
+                    done++; sb.AppendLine($"{done}. {(s.Notes.OwnPage(sf) ? $"Fleta e {sf.Label}" : "Fletët K-SP")}: {s.Notes.PageOf(sf).Text()}"); continue;
+                }
                 case "dig" or "delete_dig":
                 {
                     var txt = new StringBuilder(); if (DigStep(ed, what, a, Pts(), txt) is { } bad4) return Stop(bad4);
@@ -507,7 +541,7 @@ public static partial class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, add_text, delete_text, dig, delete_dig, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, add_text, delete_text, add_dim, delete_dim, sheet, dig, delete_dig, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

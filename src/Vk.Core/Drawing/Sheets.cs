@@ -53,6 +53,10 @@ public sealed class Sheet
     public List<string> Warnings { get; } = new();
     /// <summary>Rreshtat e pamjes së trarëve në fletë (K-B), në vendet e programit: ku mund të priten dhe me cilin bashkohen (<see cref="BeamRows"/>).</summary>
     public List<BeamRow> Rows { get; } = new();
+    /// <summary>Planet e strukturave në fletë (K-SP), në vendet ku bien: me to fleta punohet si plani (etiketat, kuotat, zgjedhja e elementeve).</summary>
+    public List<SheetPlan> Plans { get; } = new();
+    /// <summary>Legjenda dhe çelësi i kuotave të fletës K-SP, që lëvizen me maus.</summary>
+    public List<SheetPart> Parts { get; } = new();
     /// <summary>Shënimet teknike: në shiritin e titullit (si te Union Bank), jo në zonën e vizatimit.</summary>
     public List<string> Notes { get; } = new();
 

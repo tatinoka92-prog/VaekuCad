@@ -519,9 +519,9 @@ Step 'plani: Kullat – gjetja, kopja tip dhe Ctrl+Z' {
 Step 'plani: pikat analitike – nyja me numra, me maus, me Delete dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 4' 'Button' 5 (Pln)); Settle 120; NoBox; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; [void](ById 'pikatVete' (Pln)); Shot 'plani_pikat'
-  Kerko 'C/2'; KK 'nyjaX'; Keys '^a'; Keys '8{ENTER}'; $t = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\d+ lidhje në një pikë') { throw "numri: $(Ndryshime), para $n · $t" }; Shot 'plani_pikat_nyja'
+  Kerko 'C/2'; KK 'nyjaX'; Keys '^a'; Keys '8{ENTER}'; $t = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch 'lidhje në një pikë|: nyja analitike ') { throw "numri: $(Ndryshime), para $n · $t" }; Shot 'plani_pikat_nyja'
   Keys '^z'; Settle 120; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }
-  [void](Harta); $q = Px 500 1000; $r = Px 518 1014; [Inp]::Drag($q[0], $q[1], $r[0], $r[1]); $u = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $u -notmatch '^\d+ lidhje në një pikë') { throw "mausi: $(Ndryshime), para $n · $u" }
+  [void](Harta); $q = Px 500 1000; $r = Px 518 1014; [Inp]::Drag($q[0], $q[1], $r[0], $r[1]); $u = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $u -notmatch 'lidhje në një pikë|: nyja analitike ') { throw "mausi: $(Ndryshime), para $n · $u" }
   Keys '{DELETE}'; $v = Stat; Settle 120; NoBox; [void](PTxt '^K\d+ C/2$'); if ((Ndryshime) -ne $n + 2) { throw "Delete: $(Ndryshime), para $n · $v" }; Shot 'plani_pikat_delete'
   Keys '^z'; Settle 120; Keys '^z'; Settle 120; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 2' 'Button' 5 (Pln)); Settle 90; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$t · $u · $v"
 }
@@ -531,6 +531,14 @@ Step 'plani: grupi i mureve – muret e lidhura, Ctrl+G, Ctrl+Shift+G dhe Ctrl+Z
   Keys '^g'; Settle 120; NoBox; $t = Stat; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^KAFAZI: 4 mure armohen bashkë') { throw "Ctrl+G: $(Ndryshime), para $n · $t" }; [void](ById 'grupiEmri' (Pln)); Shot 'plani_grupi'
   Keys '^+g'; Settle 120; NoBox; $u = Stat; if ((Ndryshime) -ne $n + 2 -or $u -notmatch 'u shpërbë') { throw "Ctrl+Shift+G: $(Ndryshime), para $n · $u" }
   Keys '^z'; Settle 120; Keys '^z'; Settle 120; Keys '{ESC}'; Keys '{ESC}'; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; "$s · $t · $u"
+}
+Step 'plani: fleta e punueshme – shkalla, kuota ime, Del, prerja dhe Ctrl+Z' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  Keys '{ESC}'; [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 120; NoBox; KK 'shkalla50'; Settle 120; NoBox; $t = Stat; if ($t -notmatch '^Shkalla 1:50') { throw $t }; [void](PTxt '^K-SP-\d+ · A\d.* · 1:50$'); Shot 'fleta_shkalla'
+  [void](Harta); KK 'kuote'; Kliko 500 1000; $q = Px 500 1110; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; [Inp]::Click($q[0], $q[1]); $u = Stat; Settle 90; NoBox; if ($u -notmatch '^\+ kuotë \d') { throw "kuota: $u" }; Shot 'fleta_kuota'
+  Keys '{ESC}'; Keys '{ESC}'; [Inp]::Click($q[0], $q[1]); Settle 60; Keys '{DELETE}'; $v = Stat; Settle 90; NoBox; if ($v -notmatch '^Kuota .*u fshi') { throw "Del: $v" }; Keys '{ESC}'
+  KK 'fletaPrit'; Settle 60; KK 'prerjaB'; Keys '^a'; Keys '1200{TAB}'; Settle 30; Shot 'fleta_prerja'; KK 'prerjaVendos'; $x = Stat; Settle 120; NoBox; if ($x -notmatch '^Pamja u pre: 12[.,]00') { throw "prerja: $x" }; Shot 'fleta_prerja_pas'
+  foreach ($i in 1..4) { Keys '^z'; Settle 120 }; NoBox; [void](PTxt '^K-SP-\d+ · A\d.* · 1:100$'); $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 90; NoBox; "$t · $u · $v · $x"
 }
 Step 'plani2: mbyllja pa ndryshime' {
   if ((Ndryshime) -ne 0) { throw "mbetën $(Ndryshime) ndryshime" }; CloseWin (Pln); if (Box '' 2) { throw 'pyeti para mbylljes pa pasur ndryshime' }

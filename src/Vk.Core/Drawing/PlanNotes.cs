@@ -18,7 +18,9 @@ public sealed class NoteEdit
     /// elementin dhe nuk kërcen kur programi do ta vinte gjetkë.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Tie { get; set; }
-    [JsonIgnore] public bool Empty => !Tie && Math.Abs(Dx) < 0.05 && Math.Abs(Dy) < 0.05 && Math.Abs(Scale - 1) < 0.005 && !Off && !Mid && Math.Abs(Angle) < 0.05;
+    /// <summary>Te rreshti i kuotave: kuotat e fshira një nga një (<see cref="PlanNotes.CutOf"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<double[]>? Gone { get; set; }
+    [JsonIgnore] public bool Empty => !Tie && Gone is not { Count: > 0 } && Math.Abs(Dx) < 0.05 && Math.Abs(Dy) < 0.05 && Math.Abs(Scale - 1) < 0.005 && !Off && !Mid && Math.Abs(Angle) < 0.05;
     public NoteEdit Copy() => (NoteEdit)MemberwiseClone();
 }
 
@@ -68,7 +70,7 @@ public sealed partial class PlanNotes
         (Column, "Etiketat e kolonave", false), (Wall, "Etiketat e mureve", false), (Core, "Etiketa e kafazit", false), (Beam, "Etiketat e trarëve", false),
         (Slab, "Rombet e soletave", false), (Stair, "Shënimet e shkallëve", false), (Ramp, "Shënimet e rampës", false), (Pile, "Etiketat e pilotave", false), (Head, "Etiketat e kapitelave", false),
         (AxisFace, "Kuotat aks–faqe te kolonat", true), (WallDim, "Kuotat e mureve dhe kafazit", true), (Span, "Dritat e paneleve", true), (Joist, "Kuotat e travetave", true),
-        (Outer, "Kuotat e jashtme", true), (Radial, "Këndet dhe rrezet", true), (Axis, "Kutitë e akseve", false), (Tower, "Gjurma dhe emri i kullave", false), (Title, "Titulli i planit", false), (Own, "Shkrimet dhe shënimet e mia", false),
+        (Outer, "Kuotat e jashtme", true), (Radial, "Këndet dhe rrezet", true), (Axis, "Kutitë e akseve", false), (Tower, "Gjurma dhe emri i kullave", false), (Title, "Titulli i planit", false), (Mine, "Kuotat e mia", true), (Own, "Shkrimet dhe shënimet e mia", false),
     };
     public static string Name(string cls) => Classes.FirstOrDefault(c => c.Key == cls).Name ?? cls;
     public static bool IsDim(string cls) => Classes.FirstOrDefault(c => c.Key == cls).Dim;
@@ -88,7 +90,7 @@ public sealed partial class PlanNotes
     [JsonIgnore] public List<Rules.Dig> Digs { get; private set; } = new();
 
     public static readonly PlanNotes None = new();
-    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Texts.Count == 0 && Plain;
+    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Texts.Count == 0 && Dims.Count == 0 && Pages.Count == 0 && Plain;
     /// <summary>Asnjë etiketë ose kuotë e ndryshuar (vijat nuk numërohen).</summary>
     [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Axes.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
 
@@ -100,6 +102,7 @@ public sealed partial class PlanNotes
     public void Edit(string note, Action<NoteEdit> f)
     {
         if (ClassOf(note) == Own) { if (TextOf(note) is { } mine) EditText(mine, f); return; }
+        if (ClassOf(note) == Mine) { if (DimOf(note) is { } own) EditDim(own, f); return; }
         if (!Items.TryGetValue(note, out var e)) Items[note] = e = new NoteEdit();
         f(e);
         e.Scale = Math.Clamp(e.Scale, 0.4, 2.5);
@@ -118,6 +121,8 @@ public sealed partial class PlanNotes
     public void RenameLevels(IReadOnlyDictionary<string, string> names)
     {
         if (names.Count == 0) return;
+        Pages = Pages.GroupBy(kv => names.TryGetValue(kv.Key, out var pn) ? pn : kv.Key).ToDictionary(g => g.Key, g => g.First().Value);
+        foreach (var x in Dims) if (names.TryGetValue(x.Level, out var dn)) x.Level = dn;
         Items = Items.GroupBy(kv => New(kv.Key)).ToDictionary(g => g.Key, g => g.First().Value);
         string New(string key)
         {
@@ -127,7 +132,7 @@ public sealed partial class PlanNotes
         }
     }
 
-    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList() };
+    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Dims = Dims.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList(), Pages = Pages.ToDictionary(k => k.Key, k => k.Value.Copy()) };
 
     /// <summary>Id e lirë për një vijë të re: "v1", "v2" …</summary>
     public string NextDig() { int i = 1; while (Digs.Any(d => d.Id == $"g{i}")) i++; return $"g{i}"; }
@@ -137,10 +142,11 @@ public sealed partial class PlanNotes
     /// Zbaton ndryshimet e veçanta te plani i vizatuar. Rreshti i kuotave lëviz vetëm pingul me veten, brenda elementit që mat; etiketa e
     /// lëvizur mbetet e lidhur me elementin: kur largohet nga faqja e tij merr vijë treguese (<see cref="Leader"/>).
     /// </summary>
-    internal void Apply(Drawing d)
+    internal void Apply(Drawing d, int sc)
     {
         Measure(d);
         if (Items.Count == 0) return;
+        foreach (var (n, e) in Items) if (e.Gone is { Count: > 0 } gone0) d.Items.RemoveAll(x => x is Dim q && x.Note == n && IsCut(q, sc, gone0));
         var groups = new Dictionary<string, List<int>>();
         for (int i = 0; i < d.Items.Count; i++)
             if (d.Items[i].Note is { } n && Items.ContainsKey(n)) (groups.TryGetValue(n, out var l) ? l : groups[n] = new()).Add(i);
@@ -308,6 +314,7 @@ public sealed partial class PlanNotes
         int m = 0, s = 0;
         foreach (var k in notes.ToList())
         {
+            if (DimOf(k) is { } dm) { if (info.TryGetValue(k, out var di) && di.N is { } dn) { dm.Off = Math.Round(dm.Off + v.Dot(dn) * (di.Sc > 0 ? di.Sc : 100), 1); m++; } continue; }
             if (TextOf(k) is { } mine) { var g = v * (info.TryGetValue(k, out var ti) && ti.Sc > 0 ? ti.Sc : 100); mine.At = new P2(Math.Round(mine.At.X + g.X, 1), Math.Round(mine.At.Y + g.Y, 1)); m++; continue; }
             if (!info.TryGetValue(k, out var i) || i.N is not { } n)
             {

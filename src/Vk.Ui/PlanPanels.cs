@@ -98,9 +98,10 @@ public sealed partial class PlanWindow
     {
         if (_stage == 6) ResultsPicked();
         _centersCard = false; _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
+        if (_cropping) { CropPanel(); Foot(); return; }
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
-        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found or PlanTool.Ramp or PlanTool.Text) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found or PlanTool.Ramp or PlanTool.Text or PlanTool.Dim) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Axis) { AxisPanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Load) { LoadsPanel(); Foot(); return; }
@@ -583,10 +584,12 @@ public sealed partial class PlanWindow
 
     void NotesPanel()
     {
-        _rightHead.Children.Add(Line(Ui.T("Shënimet", 16, true), Ui.T("etiketat dhe kuotat e planit", 12, false, Ui.Sub, new Thickness(10, 3, 0, 0))));
+        bool page = OnSheet && _cv.Notes.Count == 0; var pg = _cv.Paper;
+        _rightHead.Children.Add(Line(Ui.T(page ? "Fleta" : "Shënimet", 16, true), Ui.T(page ? pg is null ? "" : $"{pg.Sheet.Code} · {pg.Sheet.Format.Name} · 1:{pg.Plan.Sc}" : "etiketat dhe kuotat e planit", 12, false, Ui.Sub, new Thickness(10, 3, 0, 0)))); if (page) SheetCards();
         void Do(Action<PlanNotes> f) => Guard("SHËNIMET", () => { _s.EditNotes(f); NotesChanged(); });
         Button Small(string t, string tip, Action go) { var b = Ui.Flat(t); b.Padding = new Thickness(7, 1, 7, 1); b.Margin = new Thickness(2, 0, 0, 0); b.ToolTip = tip; b.Click += (_, _) => go(); return b; }
         if (_cv.Notes.Count > 0 && _cv.Notes.Select(_s.Notes.TextOf).ToList() is var own && own.All(x => x is not null)) TextCards(own.OfType<PlanText>().ToList());
+        else if (_cv.Notes.Count > 0 && _cv.Notes.Select(_s.Notes.DimOf).ToList() is var mine && mine.All(x => x is not null)) DimCards(mine.OfType<PlanDim>().ToList());
         else if (_cv.Note is { } n)
         {
             var l = _cv.Notes.ToList(); bool many = l.Count > 1, label = l.Any(_cv.Pick.CanTurn);
@@ -621,7 +624,8 @@ public sealed partial class PlanWindow
                 c.Children.Add(Wrap("Rreshto me të parën", Ui.Sub, 11)); c.Children.Add(al);
             }
             var row = new WrapPanel { Margin = new Thickness(-2, 6, 0, 0) };
-            row.Children.Add(Small("Fike", many ? "Të zgjedhurat (Del)" : "Vetëm këtë (Del)", () => Each(y => y.Off = true)));
+            bool part = !many && _cv.DimHit is not null && _cv.DimRow > 1; if (part) { var one = Small($"Fshi kuotën {_cv.DimHit!.Value}", "Vetëm kuotën e klikuar (Del)", () => Guard("SHËNIMET", () => DropOneDim())); System.Windows.Automation.AutomationProperties.SetAutomationId(one, "kuotaVetem"); row.Children.Add(one); }
+            row.Children.Add(Small(part ? "Fike rreshtin" : "Fike", many ? "Të zgjedhurat (Del)" : part ? "Gjithë rreshtin (Shift+Del)" : "Vetëm këtë (Del)", () => Each(y => y.Off = true)));
             row.Children.Add(Small("Kthe në vend", "Vendi, këndi dhe madhësia automatike", () => Do(x => { foreach (var k in l) x.Items.Remove(k); })));
             if (!many) row.Children.Add(Small("Fike të gjitha si kjo", PlanNotes.Name(cls), () => Do(x => x.SetOff(cls, true))));
             row.Children.Add(Small("Zgjidh të gjitha si kjo", PlanNotes.Name(cls), () => _cv.PickNotes(l.Concat(_cv.Pick.Keys.Where(k => PlanNotes.ClassOf(k) == cls)))));
@@ -649,8 +653,9 @@ public sealed partial class PlanWindow
         }
         if (_s.Notes.Off.Count + _s.Notes.Items.Values.Count(x => x.Off) > 0) all.Children.Add(Wrap("Shënimet e fikura nuk dalin as në fletë, as në DWG / PDF.", Ui.Sub, 11));
         var h = Card("Si punohet");
-        h.Children.Add(Wrap("Zvarrit etiketën me maus (Shift: vetëm X ose Y); doreza e rrethit mbi të e rrotullon (Shift: kënd i lirë), R e kthen 0° / 90°. Ctrl ose dritarja me maus zgjedh disa bashkë. Rreshti i kuotave lëviz vetëm paralel, pa dalë nga elementi që mat. Etiketa e larguar merr vijë drejt elementit. Vlen edhe për fletën K-SP, DWG dhe PDF.", Ui.Sub, 11.5));
+        h.Children.Add(Wrap("Zvarrit etiketën me maus (Shift: vetëm X ose Y); doreza e rrethit mbi të e rrotullon (Shift: kënd i lirë), R e kthen 0° / 90°. Ctrl ose dritarja me maus zgjedh disa bashkë. Rreshti i kuotave lëviz vetëm paralel, pa dalë nga elementi që mat. Del mbi një rresht kuotash fshin vetëm kuotën e klikuar, Shift+Del gjithë rreshtin. Etiketa e larguar merr vijë drejt elementit. Vlen edhe për fletën K-SP, DWG dhe PDF.", Ui.Sub, 11.5));
         var re = Ui.Flat("Kthe të gjitha shënimet"); re.IsEnabled = !_s.Notes.Plain; re.Click += (_, _) => Do(x => x.Reset()); _rightFoot.Children.Add(re);
+        if (OnSheet) return;
         var ok = Ui.Flat("Mbaro (Esc)", primary: true); ok.Click += (_, _) => Guard("KAP", () => NotesMode(false)); _rightFoot.Children.Add(ok);
     }
 
@@ -680,13 +685,14 @@ public sealed partial class PlanWindow
                 I(PlanNotes.ClassOf(nn) == PlanNotes.Slab ? "Në qendër të soletës" : "Në qendër të elementit", "", () => ToMiddle(l), true);
                 I("Rrotullo 0° / 90°", "R", () => NoteKey(Key.R, false)); I("Sipas drejtimit të elementit", "", () => AlongElement(l)); m.Items.Add(new Separator());
             }
-            if (_cv.Note is { } n) { I("Fike këtë shënim", "Del", () => NoteKey(Key.Delete, false)); I("Fike të gjitha si kjo", "", () => { _s.EditNotes(x => x.SetOff(PlanNotes.ClassOf(n), true)); NotesChanged(); }); I("Kthe në vend", "", () => { _s.EditNotes(x => x.Items.Remove(n)); NotesChanged(); }); m.Items.Add(new Separator()); }
-            I("Mbaro shënimet", "Esc", () => NotesMode(false));
+            if (_cv.Notes.Count == 1 && _cv.DimHit is { } dq && _cv.DimRow > 1) I($"Fshi vetëm kuotën {dq.Value}", "Del", () => DropOneDim());
+            if (_cv.Note is { } n) { I(_cv.DimHit is not null && _cv.DimRow > 1 ? "Fike gjithë rreshtin" : "Fike këtë shënim", _cv.DimHit is not null && _cv.DimRow > 1 ? "Shift+Del" : "Del", () => NoteKey(Key.Delete, true)); I("Fike të gjitha si kjo", "", () => { _s.EditNotes(x => x.SetOff(PlanNotes.ClassOf(n), true)); NotesChanged(); }); I("Kthe në vend", "", () => { _s.EditNotes(x => x.Items.Remove(n)); NotesChanged(); }); m.Items.Add(new Separator()); }
+            if (OnSheet) { I("Prit pamjen…", "", StartCrop); I("Gjithë fleta", "", () => _cv.Fit()); I("Kthehu te plani", "", () => NotesMode(false)); } else I("Mbaro shënimet", "Esc", () => NotesMode(false));
         }
         else if (e is null && _cv.Notes.Count > 0)
         {
-            var l = _cv.Notes.ToList(); if (l.Count == 1) I("Ndrysho tekstin", "Enter", () => EditText(l[0]), true); I("Rrotullo 0° / 90°", "R", () => NoteKey(Key.R, false)); if (l.Any(n => _cv.Pick.Info.TryGetValue(n, out var i) && i.Dir is not null)) I("Sipas drejtimit të elementit", "", () => AlongElement(l));
-            I("Kopjo", "Ctrl+C", CopyTexts); m.Items.Add(new Separator()); I("Fshi", "Del", () => NoteKey(Key.Delete, false));
+            var l = _cv.Notes.ToList(); bool txt = l.All(x => _s.Notes.TextOf(x) is not null); if (l.Count == 1 && txt) I("Ndrysho tekstin", "Enter", () => EditText(l[0]), true); if (txt) I("Rrotullo 0° / 90°", "R", () => NoteKey(Key.R, false)); if (l.Any(n => _cv.Pick.Info.TryGetValue(n, out var i) && i.Dir is not null)) I("Sipas drejtimit të elementit", "", () => AlongElement(l));
+            if (txt) { I("Kopjo", "Ctrl+C", CopyTexts); m.Items.Add(new Separator()); } I("Fshi", "Del", () => NoteKey(Key.Delete, false));
         }
         else if (e is null)
         {

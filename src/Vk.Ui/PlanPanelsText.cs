@@ -47,7 +47,7 @@ public sealed partial class PlanWindow
     /// <summary>Kutia ndjek planin kur zmadhohet; rri mbi vendin ku del shkrimi.</summary>
     void PlaceText()
     {
-        if (_tbox is not { } b || _tat is not { } t) return; var (shift, _) = t.Shift(_s.Live); var p = _cv.ToPx(t.Hook(PlanEditor.TextScale) + shift); double w = b.ActualWidth, h = b.ActualHeight;
+        if (_tbox is not { } b || _tat is not { } t) return; var (shift, _) = t.Shift(_s.Live); var p = _cv.ToPx(t.Hook(_cv.Scale) + shift); double w = b.ActualWidth, h = b.ActualHeight;
         double x = t.ToRight ? p.X - 5 : p.X - w + 5, y = t.Frame ? p.Y - h / 2 : t.Tip is null ? p.Y - b.FontSize * 0.6 - 4 : p.Y - h + 3;
         b.Margin = new Thickness(Math.Clamp(x, 0, Math.Max(0, _views.ActualWidth - w)), Math.Clamp(y, 0, Math.Max(0, _views.ActualHeight - h)), 0, 0);
     }
@@ -70,7 +70,7 @@ public sealed partial class PlanWindow
     /// <summary>Shkrimet ndryshuan: i riu mbetet në ekran derisa të vijë plani i ri.</summary>
     void TextsChanged()
     {
-        if (_ed.Tool == PlanTool.Text && _s.Notes.Texts.LastOrDefault() is { } t) _cv.Hold(t.Ghost(_s.Live, PlanEditor.TextScale));
+        if (_ed.Tool == PlanTool.Text && _s.Notes.Texts.LastOrDefault() is { } t) _cv.Hold(t.Ghost(_s.Live, _cv.Scale));
         NotesChanged(); Say(_ed.Message);
     }
 
@@ -79,7 +79,7 @@ public sealed partial class PlanWindow
     {
         if (_cv.NotesMode || _cv.Notes.Count == 0 || _ed.Tool != PlanTool.Select || _ed.Busy) return false;
         if (ctrl) { if (k != Key.C) return false; CopyTexts(); return true; }
-        if (k == Key.Enter && _cv.Notes.Count == 1) { EditText(_cv.Note!); return true; }
+        if (k == Key.Enter && _cv.Notes.Count == 1 && _s.Notes.TextOf(_cv.Note!) is not null) { EditText(_cv.Note!); return true; }
         return NoteKey(k, shift);
     }
     void CopyTexts() { var made = _ed.CopyTexts(_cv.Notes); if (made.Count > 0) _pickAfter = made; }
@@ -108,7 +108,7 @@ public sealed partial class PlanWindow
     /// <summary>Shkrimet e zgjedhura: teksti, madhësia, këndi, korniza, shigjeta.</summary>
     void TextsPanel()
     {
-        var l = _cv.Notes.Select(_s.Notes.TextOf).OfType<PlanText>().ToList(); if (l.Count == 0) return; var t = l[0]; bool one = l.Count == 1;
+        var l = _cv.Notes.Select(_s.Notes.TextOf).OfType<PlanText>().ToList(); if (l.Count == 0) { var dl = _cv.Notes.Select(_s.Notes.DimOf).OfType<PlanDim>().ToList(); if (dl.Count > 0) DimsPanel(dl); return; } var t = l[0]; bool one = l.Count == 1;
         _rightHead.Children.Add(Line(Ui.T(!one ? $"{l.Count} shkrime" : t.Tip is null ? "Shkrim" : "Shënim", 16, true), Ui.T(one ? t.All ? "në çdo kat" : _level.Name : "", 12, false, Ui.Sub, new Thickness(10, 3, 0, 0)))); TextCards(l);
         var del = Ui.Flat("Fshi (Del)", outlineRed: true); del.Click += (_, _) => Guard("SHKRIMI", () => NoteKey(Key.Delete, false)); AutomationProperties.SetAutomationId(del, "shkrimiFshi");
         var cp = Ui.Flat("Kopjo (Ctrl+C)"); cp.Click += (_, _) => Guard("SHKRIMI", CopyTexts); cp.Margin = new Thickness(8, 0, 0, 0); _rightFoot.Children.Add(Line(del, cp));
@@ -118,7 +118,7 @@ public sealed partial class PlanWindow
     {
         var t = l[0]; bool one = l.Count == 1; void Each(Action<PlanText> f, string say = "") => Guard("SHKRIMI", () => { _ed.EditTexts(n => { foreach (var x in l) if (n.TextOf(x.Key) is { } y) f(y); }, say); });
         // madhësia ndryshon nga pika e kapjes: fillimi i shkrimit rri në vend
-        void Keep(Action<PlanText> f) => Each(x => { var h = x.Hook(PlanEditor.TextScale); f(x); x.Hang(h, PlanEditor.TextScale); });
+        void Keep(Action<PlanText> f) => Each(x => { var h = x.Hook(_cv.Scale); f(x); x.Hang(h, _cv.Scale); });
         if (one)
         {
             var c = Card("Teksti", "klik i dyfishtë te plani");
@@ -137,6 +137,6 @@ public sealed partial class PlanWindow
             s.Children.Add(Ui.Row("Mbaron me", Chips(("Shigjetë", "shkrimiMaje", !t.Dot, () => Each(x => x.Dot = false)), ("Pikë", "shkrimiPike", t.Dot, () => Each(x => x.Dot = true))), null, LabelW));
             s.Children.Add(Hint("Zvarrit katrorin blu te maja për ta çuar te një element tjetër.")); s.Children.Add(Link("Hiq shigjetën", "shkrimiPaShigjete", () => _ed.PointText(t.Key, null)));
         }
-        else { s.Children.Add(Hint("Shkrim i lirë, pa shigjetë.")); s.Children.Add(Link("Shto shigjetë", "shkrimiMeShigjete", () => _ed.PointText(t.Key, t.At + new P2(-12, -14) * PlanEditor.TextScale))); }
+        else { s.Children.Add(Hint("Shkrim i lirë, pa shigjetë.")); s.Children.Add(Link("Shto shigjetë", "shkrimiMeShigjete", () => _ed.PointText(t.Key, t.At + new P2(-12, -14) * _cv.Scale))); }
     }
 }

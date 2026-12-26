@@ -64,6 +64,9 @@ public sealed class PlanNotePick
         return best;
     }
 
+    /// <summary>Kuota e rreshtit më afër pikës: ajo që fshihet më vete.</summary>
+    public Dim? DimAt(string note, P2 q) => Items(note).OfType<Dim>().MinBy(d => Vk.Core.Analysis.Columns.DistToSeg(q, d.DA, d.DB));
+
     /// <summary>Korniza rreth shënimit (letër, mm): te etiketa ose kuota e pjerrët, e pjerrët si ajo.</summary>
     public List<P2> Outline(string note, double pad = 0)
     {

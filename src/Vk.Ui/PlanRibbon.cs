@@ -64,7 +64,7 @@ public sealed partial class PlanWindow
     string Rib() => _cv.NotesMode ? "shenim" : _ed.Tool switch
     {
         PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => _ed.NewSlab == SlabKind.Raft ? "radier" : Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere", PlanTool.Found => FoundRib(),
-        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Ramp => "rampe", PlanTool.Text => "shkrim", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
+        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Ramp => "rampe", PlanTool.Text => "shkrim", PlanTool.Dim => "kuote", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
         PlanTool.Line => _ed.Into switch { LineTo.Column => "kolone", LineTo.Beam => "tra", LineTo.Wall => _core ? "kafaz" : "mur", LineTo.Basement => "bazament", LineTo.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", LineTo.Hole => "hapje", _ => "vija" },
         _ => _ed.OneDig is not null ? "gropa" : "",
     };
@@ -161,6 +161,7 @@ public sealed partial class PlanWindow
         var tx = Group("Shkruaj", true);
         Small(tx, "v-shkrim", "Shkrim", "Shkrim i lirë kudo në plan; del edhe te fleta, DWG dhe PDF", () => ToolIs(PlanTool.Text) && _ed.TextKind == TextKind.Free, () => Write(TextKind.Free), "shkrim");
         Small(tx, "v-shenim", "Shënim", "Shënim me shigjetë te një element: mbetet i lidhur me të", () => ToolIs(PlanTool.Text) && _ed.TextKind == TextKind.Arrow, () => Write(TextKind.Arrow), "shenimShigjete");
+        Small(tx, "v-kuote", "Kuotë", "Kliko elementin dhe vendin: kuota del paralele me të, ose tërthor me Tab; del edhe te fleta, DWG dhe PDF", () => ToolIs(PlanTool.Dim), StartDims, "kuote");
 
         var nt = Group("Fleta", false, true);
         Big(nt, "shenim", "Shënimet", "Shënimet", "Etiketat dhe kuotat e fletës: zvarriti, rrotullo, ndrysho madhësinë, fiki. Klik përsëri kthehet te elementet", () => _cv.NotesMode, () => NotesMode(!_cv.NotesMode));

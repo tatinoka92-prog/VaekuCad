@@ -4,7 +4,7 @@ using Vk.Core.Rules;
 
 namespace Vk.Core.Edit;
 
-public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Mirror, Array, Column, Beam, Wall, Slab, Hole, JoistAxis, JoistEdge, JoistLine, JoistStart, Opening, Measure, Area, Line, Stair, Dig, Axis, Load, Found, Ramp, Text }
+public enum PlanTool { Select, Move, Copy, Stretch, Rotate, Mirror, Array, Column, Beam, Wall, Slab, Hole, JoistAxis, JoistEdge, JoistLine, JoistStart, Opening, Measure, Area, Line, Stair, Dig, Axis, Load, Found, Ramp, Text, Dim }
 
 /// <summary>
 /// Mausi dhe tastiera e planit të strukturave, pa ekran (dritarja vetëm i vizaton gjendjet e tij): zgjedhja, 9 pikat e kapjes,
@@ -216,9 +216,9 @@ public sealed partial class PlanEditor
     {
         Cancel();
         Tool = t; Message = "";
-        if (t is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Axis or PlanTool.Load or PlanTool.Found or PlanTool.Ramp or PlanTool.Text) { Sel.Clear(); SelLines.Clear(); SelHole = null; NoDig(); }
+        if (t is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Axis or PlanTool.Load or PlanTool.Found or PlanTool.Ramp or PlanTool.Text or PlanTool.Dim) { Sel.Clear(); SelLines.Clear(); SelHole = null; NoDig(); }
         FoundPicked.Clear(); FoundHot.Clear(); FoundTies.Clear();
-        if (t != PlanTool.Axis) _grid = null; if (t != PlanTool.Load) NoLoad();
+        if (t != PlanTool.Axis) _grid = null; if (t != PlanTool.Load) NoLoad(); NoDim();
         Update();
     }
 
@@ -324,7 +324,7 @@ public sealed partial class PlanEditor
     double _tol = 100;
 
     bool OrthoNow => Ortho != _shift;
-    P2? From => Tool == PlanTool.Text ? null : Points.Count > 0 ? Points[^1] : Base;
+    P2? From => Tool is PlanTool.Text or PlanTool.Dim ? null : Points.Count > 0 ? Points[^1] : Base;
 
     /// <summary>Drejtimet e ORTO-s përveç X dhe Y: akset pranë pikës bazë; pa akse aty, këndi i elementit të zgjedhur.</summary>
     List<double> OrthoAlong(P2 from)
@@ -338,7 +338,7 @@ public sealed partial class PlanEditor
     {
         var q = _raw; Hit = null; TrackLine = null;
         var from = RadiusField || StairGrip ? null : From; bool rect = RectNow;
-        bool wants = Tool is not (PlanTool.Select or PlanTool.JoistAxis or PlanTool.JoistEdge or PlanTool.Text) && !LoadPick && (Tool != PlanTool.Found || FoundMode == FoundMode.Ties) || Base is not null;
+        bool wants = Tool is not (PlanTool.Select or PlanTool.JoistAxis or PlanTool.JoistEdge or PlanTool.Text or PlanTool.Dim) && !LoadPick && (Tool != PlanTool.Found || FoundMode == FoundMode.Ties) || Base is not null;
         ISet<string>? skip = Base is not null && Tool is PlanTool.Move or PlanTool.Stretch or PlanTool.Rotate ? MovingIds() : null;
         if (wants && SnapOn && _snap is not null) Hit = _snap.Find(q, _tol, Modes, from, skip);
         bool ortho = OrthoNow && !rect && from is not null && Tool != PlanTool.Rotate;
@@ -378,6 +378,7 @@ public sealed partial class PlanEditor
         if (Tool == PlanTool.Found) { FoundClick(shift || ctrl); Track(); Update(); return; }
         if (Tool == PlanTool.Ramp) { RampPoint(Cursor); Track(); Update(); return; }
         if (Tool == PlanTool.Text) { TextClick(tol); Update(); return; }
+        if (Tool == PlanTool.Dim) { DimClick(tol); Update(); return; }
         if (SlabClick(tol)) { Track(); Hover(); Update(); return; }
         switch (Tool)
         {
@@ -450,7 +451,7 @@ public sealed partial class PlanEditor
     /// <summary>Një shkronjë te kutia pranë mausit; true kur u mor.</summary>
     public bool Type(char c)
     {
-        if (Tool == PlanTool.Text) return false;
+        if (Tool is PlanTool.Text or PlanTool.Dim) return false;
         if (!Busy && Tool is not (PlanTool.Column or PlanTool.Opening) && !(Tool == PlanTool.Slab && SlabForm == SlabForm.Cantilever)) return false;
         if (!(char.IsDigit(c) || c is ',' or '.' or '-' or '<' or ';' or '@')) return false;
         Typed += c; Update(); return true;
@@ -463,11 +464,13 @@ public sealed partial class PlanEditor
         {
             case "Back": if (Typed.Length == 0) { if (!DropPoint()) return false; Track(); Update(); return true; } Typed = Typed[..^1]; Update(); return true;
             case "Tab":
+                if (Tool == PlanTool.Dim) { if (DimEls.Count == 0) return false; DimTurn(); return true; }
                 if (Typed.Length > 0 && !RadiusField && !StairGrip && !Typed.Contains('<') && !Typed.Contains(';')) { Typed += RectNow ? ';' : '<'; Update(); return true; }
                 if (Typed.Length == 0 && NextPoint()) { Update(); return true; }
                 return Busy;
             case "Enter":
                 if (Tool == PlanTool.Text) return false;
+                if (Tool == PlanTool.Dim) { if (DimEls.Count == 0) return false; DimPut(); Update(); return true; }
                 if (Typed.Length > 0) { Enter(); return true; }
                 if (Tool == PlanTool.Slab && SlabForm != SlabForm.Poly && Points.Count > 0) { Finish(); Track(); Update(); return true; }
                 if (Tool == PlanTool.Slab && Points.Count > 2) { if (_arcOpen) CloseArc(Cursor); if (Points.Count > 2) Finish(); Update(); return true; }
@@ -486,6 +489,7 @@ public sealed partial class PlanEditor
             case "Escape":
                 if (Typed.Length > 0) Typed = "";
                 else if (Busy) { bool keep = Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Measure or PlanTool.Area or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Axis or PlanTool.Load or PlanTool.Found or PlanTool.Ramp or PlanTool.Text; Cancel(); if (!keep) Tool = PlanTool.Select; }
+                else if (Tool == PlanTool.Dim && DimEls.Count > 0) NoDim();
                 else if (Measured is not null) Measured = null;
                 else if (_grid is not null) _grid = null;
                 else if (Tool == PlanTool.Load && LoadBack()) { }
@@ -1004,6 +1008,7 @@ public sealed partial class PlanEditor
         else if (Tool == PlanTool.Load) LoadGhost(q);
         else if (Tool == PlanTool.Found) FoundShow(q);
         else if (Tool == PlanTool.Ramp) RampGhost(q);
+        else if (Tool == PlanTool.Dim) DimGhost(_raw);
         else if (Tool == PlanTool.Text) { }     // e vizaton pamja: shkrimi nën maus
         else if (Tool is PlanTool.Measure or PlanTool.Area) { if (Points.Count > 0) { GhostPoly.AddRange(Points); GhostPoly.Add(q); GhostOpen = Tool == PlanTool.Measure || Points.Count < 2; } }
         else if (Tool == PlanTool.Opening) OpeningGhost();
@@ -1076,6 +1081,7 @@ public sealed partial class PlanEditor
         PlanTool.Found => FoundPrompt(),
         PlanTool.Ramp => RampPrompt(),
         PlanTool.Text => TextPrompt(),
+        PlanTool.Dim => DimPrompt(),
         PlanTool.Select when OneLine is not null => "Kap një pikë blu: kulmi, harku ose qendra · shigjetat: 1 cm · Del: fshi · te paneli: ktheje në element",
         PlanTool.Select => Sel.Count == 0 && SelLines.Count == 0 ? "Kliko një element · tërhiq një dritare për disa · klik djathtas për menunë" : "Kap një nga pikat blu ose shtyp M · shigjetat: 1 cm (Shift 10 cm) · Del: fshi",
         PlanTool.Stretch when StairGrip => StairGripPrompt(),

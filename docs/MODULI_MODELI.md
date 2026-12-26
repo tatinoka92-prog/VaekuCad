@@ -460,6 +460,26 @@ Shiriti → grupi **Shkruaj**: **Shkrim** (shkrim i lirë kudo në plan) dhe **S
 Kodi: `Drawing/PlanTexts.cs`, `Edit/Plan/PlanEditorText.cs`, `Vk.Ui/PlanCanvasText.cs`, `PlanPanelsText.cs`; akset: `Drawing/AxisEnds.cs`,
 `Vk.Ui/PlanCanvasAxes.cs`. Testet: `PlanTextsTests`, `AxisEndsTests`, `PlanNotesTests`. Prova në Windows: pjesët `rampa` dhe `shkrimi`.
 
+## 8c. Fleta K-SP: shkalla, prerja, kuotat e mia
+
+Butoni **Fleta** sipër planit hap fletën ku del kati, dhe ajo punohet njësoj si plani: etiketat, kuotat dhe shkrimet kapen e lëvizin aty.
+
+- **Vlen për**: *të gjitha planet* (e njëjta fletë për çdo kat, që katet të bien njëri mbi tjetrin) ose *vetëm këtë* (kati merr fletën e vet).
+- **Shkalla**: Auto (1:100), 1:50, 1:75, 1:100, 1:150, 1:200 ose me dorë 1:20 … 1:500. **Formati**: Auto (më i vogli që e nxë) ose A3 … A0.
+  Kur plani nuk nxë në formatin e zgjedhur, del paralajmërim dhe fleta mbetet siç u kërkua.
+- **Prit pamjen…**: zvarrit anët e kutisë, ose vizato një të re; Enter e vendos, Esc e anulon. Plani, soletat dhe kuotat priten te vija; akset
+  marrin rrathë dhe largësi të reja rreth pjesës që duket. **Gjithë plani** e kthen.
+- Doreza te cepi i planit e lëviz planin në letër; legjenda dhe çelësi i kuotave zvarriten vetë. Mund të fiken, dhe planet mund të dalin një për fletë.
+- **Kuotë** (shiriti → Shkruaj, ose *+ Kuotë* te fleta; vlen edhe te Plani): kliko elementin dhe vendin. Kuota është gjithmonë paralele me elementin
+  e parë: anash del gjatësia, te koka gjerësia, Tab e kthen. Elemente ose akse të tjera e zgjatin. Trau mbi disa kolona del me dritat e çdo
+  hapësire. *Mat*: Faqet, Qendrat, Gjithsej. Kur elementi lëviz ose ndryshon përmasa, kuota matet vetë përsëri.
+- **Fshirja**: klik mbi një kuotë dhe Del fshin vetëm atë pjesë; Shift+Del fik gjithë rreshtin. Vlen për kuotat e programit dhe për të miat.
+- Çdo veprim është një Ctrl+Z; ruhet në `.vaeku` dhe del njësoj në DWG, DXF dhe PDF. Pa zgjedhje me dorë fletët janë si më parë.
+- Claude: hapat `add_dim`, `delete_dim` dhe `sheet` te `edit_plan`.
+
+Kodi: `Drawing/PlanPages.cs`, `PlanLayout.cs`, `PlanCrop.cs`, `PlanDims.cs`, `Edit/Plan/PlanPaper.cs`, `PlanEditorDims.cs`,
+`Vk.Ui/PlanCanvasSheet.cs`, `PlanPanelsSheet.cs`. Testet: `PlanPagesTests`, `PlanDimsTests`.
+
 ## 9. Lidhjet analitike
 
 Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te cepi i kolonës). Modeli analitik del vetë prej tij, për çdo kat.
