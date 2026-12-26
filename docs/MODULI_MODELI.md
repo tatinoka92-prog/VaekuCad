@@ -518,6 +518,34 @@ Kur një fletë ka vend bosh (p.sh. një tra i vogël vetëm), një element tjet
 Kodi: `Drawing/SheetGroups.cs` (zgjedhja, ruhet në `.vaeku`), `SheetPlace.cs` (lista dhe prova), `SheetFit.Bind` dhe `Columns` (vendosja),
 `Vk.Ui/SheetListPane.cs`, `ComponentWindowSheets.cs`. Testet: `SheetPlaceTests`. Prova në Windows: pjesa `dritaret`.
 
+## 8f. Prerjet e objektit 1-1
+
+Pamja **Prerjet** e dritares Plani: majtas plani me vijën, djathtas prerja e gjallë në fletë. Vija vihet në plan, dhe nga e njëjta vijë dalin sa
+fletë të duash: gjithë objekti ose vetëm një kat, pa armim ose me armim.
+
+- **Vija**: *Prerja* me dy klikime, *Me thyerje* me disa pika (Enter e mbaron), ose *Përgjatë objektit* / *Tërthor*, ku vendin e zgjedh programi
+  (kërkon shkallën ose ashensorin dhe shmang prerjen brenda një trau). Tab kthen shikimin. Vija, skajet dhe thellësia që shihet pas vijës zvarriten
+  ose shkruhen në cm; prerja djathtas ndjek mausin.
+- **Katet**: kutitë majtas zgjedhin cilat kate dalin; klik mbi emrin lë vetëm atë kat. Klik i dyfishtë mbi një kat te prerja bën fletë të re të
+  atij kati me armim. *+ 1-1 me armim* bën fletën tjetër nga e njëjta vijë.
+- **Çfarë del**: kuotat e niveleve, akset, lartësitë e kateve, hapësirat, përmasat e elementeve, etiketat, toka, çfarë duket pas vijës, vendi i
+  prerjes. Secila ndizet ose fiket te paneli.
+- **Hekuri** është ai i vërteti i projektit: shufrat që pret vija dalin si pika, ato përgjatë saj si vija, stafat te vendi i tyre. Çdo pozicion ka
+  numër te prerja dhe rresht te tabela. Soletat, trarët, kolonat, muret dhe themeli ndizen veç e veç. Pas një ndryshimi në plan prerja del për pak
+  çaste pa armim, deri sa elementi të armohet përsëri.
+- **Detajet**: programi zmadhon nyjat kryesore aq sa ka vend; me *Detaj* vizatohet kutia mbi prerje dhe del nyja 1:10, 1:20 ose 1:25.
+- **Fleta** (K-PO-01, 02 …): shkalla dhe formati dalin vetë, i tërë objekti zakonisht 1:100 dhe një kat 1:50, ose zgjidhen me dorë. Prerja, detajet,
+  tabela dhe vendndodhja zvarriten mbi fletë; Del i heq. *Optimizo fletët* vlen edhe këtu.
+- Eksporti: *Nxirr fletën…* për fletën e hapur, *Eksporto* për të gjitha; në AutoCAD `VKPRERJE`. Ctrl+Z kthen çdo hap, dhe prerjet ruhen në `.vaeku`.
+- Claude: te `edit_plan` hapi `section` (vija me pika ose `along`, `levels`, `bars`, `look`, `depth`, `details`, `sheet: "new"`) dhe `delete_section`.
+
+Kufijtë: shkallët, travetat dhe themelet dalin te tabela pa gjatësi shufre (gjatësitë janë te fletët e tyre); në fletën e prerjes nuk shtohen ende kuota
+ose shkrime me dorë; shenja 1-1 duket te plani në ekran, jo te fletët K-SP.
+
+Kodi: `Drawing/ObjectCut.cs` (vija dhe fletët, ruhen me shënimet e planit), `CutModel.cs` (betoni i prerë), `CutBars.cs` (hekuri), `CutView.cs`,
+`CutSheet.cs`, `Edit/Plan/PlanEditorCut.cs`, `PlanScriptCut.cs`, `Vk.Ui/PlanCanvasCut.cs`, `PlanPanelsCut.cs`. Testet: `ObjectCutTests`. Prova në
+Windows: pjesa `plani2`.
+
 ## 9. Lidhjet analitike
 
 Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te cepi i kolonës). Modeli analitik del vetë prej tij, për çdo kat.

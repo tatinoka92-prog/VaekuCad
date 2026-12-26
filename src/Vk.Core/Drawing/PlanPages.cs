@@ -75,6 +75,19 @@ public sealed partial class PlanNotes
     public PlanPage PageOf(PlanSheet.Floor fl) => OwnKey(this, fl) is { } k ? Pages[k] : CommonPage(fl.Tower);
     /// <summary>"Optimizo fletët" për planet: formati i përbashkët kur nuk është zgjedhur me dorë ("A3" … "A0"; null = jo).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fit { get; set; }
+    /// <summary>"Optimizo fletët" për fletët e tjera të dritares Plani (piketimi, gërmimi, prerjet): prefiksi → formati. Ruhen dhe kthehen me Ctrl+Z bashkë me planin.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, string>? Fits { get; set; }
+    /// <summary>Lloji i mban zgjedhjet e fletës te shënimet e planit.</summary>
+    public static bool Holds(string kind) => kind.ToUpperInvariant() is "K-SP" or "K-KP" or "K-GR" or "K-PO";
+    /// <summary>Formati i "Optimizo" për një nga këto lloje; null = automatik.</summary>
+    public string? FitOf(string kind) => kind.ToUpperInvariant() is var k && k == "K-SP" ? Fit : Fits?.GetValueOrDefault(k);
+    /// <summary>Vendos ose heq (null) formatin e llojit.</summary>
+    public void SetFit(string kind, string? target)
+    {
+        string k = kind.ToUpperInvariant(); string? t = target?.ToUpperInvariant() is { } u && SheetFit.Targets.Contains(u) ? u : null; if (k == "K-SP") { Fit = t; return; }
+        if (t is not null) (Fits ??= new())[k] = t; else if (Fits is not null) { Fits.Remove(k); if (Fits.Count == 0) Fits = null; }
+    }
+
     /// <summary>Fleta e përbashkët e planeve, me formatin e "Optimizo" kur nuk ka tjetër.</summary>
     public PlanPage CommonPage(string tower) { var c = Raw(tower); if (Fit is null || c.Format is not null) return c; c = c.Copy(); c.Format = Fit; return c; }
     PlanPage Raw(string tower) => Pages.TryGetValue(Common(tower), out var c) ? c : new PlanPage();

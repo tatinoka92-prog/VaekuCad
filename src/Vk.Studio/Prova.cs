@@ -431,6 +431,12 @@ static class Prova
             await Pl("3D");
             w.ShowSegment("Fleta");
             await Pl("fleta");
+            w.ShowSegment("Prerjet");
+            if (!ed.AddCut(ed.CutProposal(true)!)) Fail("prerjet: vija 1-1: " + ed.Message);
+            await Pl("prerja_1-1");
+            ed.EditPage(x => { x.Bars = true; x.Levels = new() { ed.Level.Id }; }, "me armim");
+            await Pl("prerja_kati_me_armim");
+            if (w.CutSheetText is not { } po || !po.StartsWith("K-PO-01") || po.EndsWith(" hekura 0")) Fail("prerjet: fleta K-PO: " + w.CutSheetText);
             w.ShowSegment("Plani");
             w.ShowNotes(true);
             await Pl("shenimet");

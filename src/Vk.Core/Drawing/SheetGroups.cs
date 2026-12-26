@@ -27,7 +27,7 @@ public sealed partial class SheetOptions
     /// <summary>Ndërtimi i fletëve si i vendos programi, i thirrur nga <see cref="SheetFit"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore] internal bool Raw { get; set; }
     /// <summary>Lloji ka fletë elementesh që mund të dalin bashkë (jo planet, që kanë faqen e vet).</summary>
-    public static bool CanGroup(string kind) => kind is not ("K-SP" or "K-KP" or "K-GR" or "K-PR");
+    public static bool CanGroup(string kind) => kind is not ("K-SP" or "K-KP" or "K-GR" or "K-PO" or "K-PR");
 
     /// <summary>
     /// Me çfarë emrash njihet fleta te grupet: te trarët dhe kolonat markat e saj, te të tjerat çelësi pa numrin e copës ("M1 (2)" → "M1"); fleta e

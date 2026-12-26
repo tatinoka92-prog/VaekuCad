@@ -48,7 +48,7 @@ public sealed partial class PlanEditor
     static string M3(double mm3) => $"{Num.F(mm3 / 1e9, mm3 < 1e10 ? "0.0" : "0")} m³ beton";
 
     /// <summary>A ka çfarë të vendoset tani (butoni "Vendos …").</summary>
-    public bool CanPlace => Typed.Length > 0 || Tool switch
+    public bool CanPlace => _cutsMode ? CutCan : Typed.Length > 0 || Tool switch
     {
         PlanTool.Column => GhostPoly.Count > 2, PlanTool.Opening => NewAt is not null, PlanTool.Slab when SlabForm == SlabForm.Cantilever => CantAt is not null, PlanTool.Slab when SlabForm == SlabForm.Poly => Points.Count > 2 || _arcOpen && Points.Count > 1,
         PlanTool.Found => FoundMode == FoundMode.Ties ? Points.Count > 0 || FoundTies.Count > 0 : FoundPicked.Count > 0 || Proposal().All.Count > 0,

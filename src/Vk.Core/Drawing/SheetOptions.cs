@@ -74,19 +74,20 @@ public sealed partial class SheetOptions
     [System.Text.Json.Serialization.JsonIgnore] internal Dictionary<object, object>? Memo { get; set; }
 
     /// <summary>Formati i zgjedhur te "Optimizo fletët" për llojin; null = automatik.</summary>
-    public string? FitFor(string kind) => kind.Equals("K-SP", StringComparison.OrdinalIgnoreCase) ? Plan?.Fit : Fit.FirstOrDefault(kv => kv.Key.Equals(kind, StringComparison.OrdinalIgnoreCase)).Value is { } t && SheetFit.Targets.Contains(t.ToUpperInvariant()) ? t.ToUpperInvariant() : null;
+    public string? FitFor(string kind) => kind.Equals("K-SP", StringComparison.OrdinalIgnoreCase) ? Plan?.Fit : PlanNotes.Holds(kind) ? (Raw ? null : Plan?.FitOf(kind)) : Fit.FirstOrDefault(kv => kv.Key.Equals(kind, StringComparison.OrdinalIgnoreCase)).Value is { } t && SheetFit.Targets.Contains(t.ToUpperInvariant()) ? t.ToUpperInvariant() : null;
     /// <summary>Vendos ose heq (null, "Auto") formatin e llojit.</summary>
     public void SetFit(string kind, string? target)
     {
-        // planet i mbajnë zgjedhjet e fletës te shënimet e tyre: dritarja Plani tregon të njëjtin format
-        if (kind.Equals("K-SP", StringComparison.OrdinalIgnoreCase))
-        {
-            string? t = target?.ToUpperInvariant() is { } u && SheetFit.Targets.Contains(u) ? u : null; if (t is null && Plan is null) return;
-            Plan = Plan?.Clone() ?? new PlanNotes(); Plan.Fit = t; if (Plan.Empty) Plan = null; return;
-        }
         foreach (var k in Fit.Keys.Where(k => k.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList()) Fit.Remove(k);
+        // fletët e dritares Plani i mbajnë zgjedhjet te shënimet e planit: dritarja tregon të njëjtin format dhe Ctrl+Z i kthen bashkë
+        if (PlanNotes.Holds(kind))
+        {
+            var n = Plan?.Clone() ?? new PlanNotes(); n.SetFit(kind, target); if (Plan is not null || !n.Empty) Plan = n.Empty ? null : n; return;
+        }
         if (target is not null && SheetFit.Targets.Contains(target.ToUpperInvariant())) Fit[kind] = target.ToUpperInvariant();
     }
+    /// <summary>Zgjedhjet e ruajtura nga versionet e para, kur "Optimizo" i piketimit dhe gërmimit nuk ishte te shënimet e planit.</summary>
+    public SheetOptions Moved() { foreach (var (k, v) in Fit.Where(x => PlanNotes.Holds(x.Key)).ToList()) SetFit(k, v); return this; }
     /// <summary>Elementi ka format ose shkallë të zgjedhur me dorë.</summary>
     public bool Picked(string mark) => mark.Length > 0 && (PerMark.ContainsKey(mark) || ViewPerMark.ContainsKey(mark) || SectionPerMark.ContainsKey(mark) || DetailPerMark.ContainsKey(mark));
     /// <summary>Të njëjtat zgjedhje pa "Optimizo", pa zhvendosje dhe pa blloqe të fshira: fletët siç i vendos programi.</summary>
@@ -100,7 +101,7 @@ public sealed partial class SheetOptions
     /// <summary>Të njëjtat zgjedhje (me zhvendosjet) pa "Optimizo".</summary>
     public SheetOptions NoFit()
     {
-        var o = Bare(); if (o.Plan?.Fit is not null) o.SetFit("K-SP", null); foreach (var kv in Moves) o.Moves[kv.Key] = kv.Value; foreach (var kv in Hidden) o.Hidden[kv.Key] = kv.Value; return o;
+        var o = Bare(); if (o.Plan is { } n && (n.Fit is not null || n.Fits is not null)) { n = n.Clone(); n.Fit = null; n.Fits = null; o.Plan = n.Empty ? null : n; } foreach (var kv in Moves) o.Moves[kv.Key] = kv.Value; foreach (var kv in Hidden) o.Hidden[kv.Key] = kv.Value; return o;
     }
 
     /// <summary>Shënimet e planit të strukturave të ndryshuara me dorë: etiketat dhe kuotat e lëvizura, të zvogëluara ose të fikura.</summary>

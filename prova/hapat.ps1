@@ -668,6 +668,17 @@ Step 'plani: Optimizo fletët – të gjitha planet në A3 dhe Ctrl+Z' {
   [void](Harta); Keys '^z'; Settle 120; NoBox; $d = PTxt '^K-SP-\d+ · A\d.* · 1:\d+$'; if ($d -ne $a) { throw "pas Ctrl+Z '$d', ishte '$a'" }
   KK 'optimizo'; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 90; NoBox; "$a → $c → $d"
 }
+Step 'plani: prerja 1-1 e objektit – gjithë katet, me armim, vetëm KATI 1, vija në cm dhe Ctrl+Z' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  function Koka([string]$rx) { $e = (Get-Date).AddSeconds(60); while ($true) { $t = (ById 'poKoka' (Pln)).Current.Name; if ($t -match $rx) { return $t }; if ((Get-Date) -gt $e) { throw "koka e fletës: '$t', pritej $rx" }; Start-Sleep -Milliseconds 500 } }
+  $n = Ndryshime; Keys '{ESC}'; [void](Click '^Prerjet$' 'Button' 5 (Pln)); Settle 120; NoBox; KK 'poPergjate'; $t = Stat; if ($t -notmatch '^\+ prerja 1-1') { throw "vija: $t" }; Settle 120; NoBox; $a = Koka '^K-PO-01 · PRERJA 1-1 · të gjitha katet · pa armim'; Shot 'prerja_objekti'
+  KK 'poMeArmim'; Settle 120; NoBox; $b = Koka 'të gjitha katet · me armim'; Settle 120; if ((ById 'poFleta' (Pln)).Current.HelpText -notmatch ' hekura [1-9]') { throw "pa hekur: $((ById 'poFleta' (Pln)).Current.HelpText)" }; Shot 'prerja_armim'
+  KK 'poVetem_KATI1'; Settle 120; NoBox; $c = Koka ' · KATI 1 · me armim'; Settle 120; Shot 'prerja_kati'
+  KK 'poAksi'; Keys '^a'; Keys '180{ENTER}'; $u = Stat; Settle 120; NoBox; $v = (ById 'poAksi' (Pln)).Current.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value; if ($v -notmatch '^180') { throw "nga aksi: $v · $u" }
+  # vija, armimi, kati dhe largësia: katër hapa mbrapsht dhe prerja nuk është më
+  foreach ($i in 1..4) { Keys '^z'; Settle 120; NoBox }; [void](Koka '^$'); if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }
+  $x = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($x.X, $x.Y); Settle 90; NoBox; "$t · $a · $b · $c · $u"
+}
 Step 'plani2: mbyllja pa ndryshime' {
   if ((Ndryshime) -ne 0) { throw "mbetën $(Ndryshime) ndryshime" }; CloseWin (Pln); if (Box '' 2) { throw 'pyeti para mbylljes pa pasur ndryshime' }
   if (@(Tops | Where-Object { $_.Current.Name -match 'Plani i strukturave$' }).Count) { throw 'dritarja nuk u mbyll' }; 'u mbyll'

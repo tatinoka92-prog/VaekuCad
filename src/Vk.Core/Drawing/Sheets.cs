@@ -28,6 +28,13 @@ public static class Formats
 }
 
 /// <summary>Një fletë e gatshme: korniza + shiriti i titullit + përmbajtja.</summary>
+/// <summary>Pamja kryesore e një prerjeje në fletë: shkalla dhe cepi poshtë majtas i vizatimit në mm letre të vetë pamjes.</summary>
+public sealed record CutPlace(double Sc, P2 Min)
+{
+    /// <summary>Pika e fletës (mm) në koordinatat e prerjes (vendi përgjatë vijës, kuota), kur blloku "prerja" zë kutinë <paramref name="box"/>.</summary>
+    public P2 At(Box box, P2 q) => (q - box.Min + Min) * Sc;
+}
+
 public sealed class Sheet
 {
     public string Code { get; set; } = "";
@@ -62,6 +69,8 @@ public sealed class Sheet
     public List<SheetPlan> Plans { get; } = new();
     /// <summary>Legjenda dhe çelësi i kuotave të fletës K-SP, që lëvizen me maus.</summary>
     public List<SheetPart> Parts { get; } = new();
+    /// <summary>Prerja e objektit (K-PO): shkalla dhe vendi i pamjes, për ta lexuar me maus kuotën dhe katin; null te fletët e tjera.</summary>
+    public CutPlace? Section { get; set; }
     /// <summary>Shënimet teknike: në shiritin e titullit (si te Union Bank), jo në zonën e vizatimit.</summary>
     public List<string> Notes { get; } = new();
 

@@ -337,6 +337,16 @@ public static class Pipeline
         return sheets;
     }
 
+    /// <summary>Fletët K-PO: prerjet e objektit (1-1, 2-2 …) që ka vizatuar përdoruesi në plan, me projektin e armuar; bosh pa vija.</summary>
+    public static List<Sheet> SectionSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
+    {
+        if (opt?.Plan is not { Cuts.Count: > 0 } notes) return new();
+        if (opt.FitFor("K-PO") is not null) return Fitted("K-PO", opt, log, (o, l) => SectionSheets(p, r, l, firstNo, o));
+        r = Rules(p, r); int no = firstNo; var sheets = CutSheet.All(p, r, () => $"K-PO-{no++:00}", notes, opt);
+        if (sheets.Count > 0) log.Add($"Prerjet e objektit: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
+        return sheets;
+    }
+
     /// <summary>
     /// Armimi i soletave (K-S) dhe i radierit (K-TH) mbi bazën e planeve K-SP: rrjetat poshtë/sipër në X dhe Y, shtesat
     /// mbi trarë, shufrat rreth hapjeve; tabela e hekurit sipër legjendës.

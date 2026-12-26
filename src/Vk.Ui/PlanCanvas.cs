@@ -128,6 +128,7 @@ sealed partial class PlanCanvas : FrameworkElement
     {
         if (_paper is { } pp) { FitPaper(pp.Page, 16); return; }
         var b = Box.Empty; foreach (var p in _items) p.Extend(ref b); if (_items.Count > 0 && _digItems is not null && Digs) foreach (var p in _digItems) p.Extend(ref b);
+        if (Ed is { CutsMode: true } cm) foreach (var c in cm.AllCuts) foreach (var q in c.P) b.Add(q * (1.0 / Sc));
         if (Ed is { Tool: PlanTool.Axis } ax) foreach (var g in ax.PreviewAxes) foreach (var q in PlanEditor.AxisPts(g)) b.Add(q * (1.0 / Sc));     // rrjeta që po plotësohet te paneli
         if (_items.Count == 0 || b.W <= 0) { InvalidateVisual(); return; }
         FitPaper(b, Ed?.Tool == PlanTool.Axis ? 40 : 14);
@@ -226,11 +227,13 @@ sealed partial class PlanCanvas : FrameworkElement
         if (_crop is not null) { DrawCrop(dc); return; }
         if (_paper is not null) { DrawParts(dc); if (NotesMode) { if (_hold is not null) Ghost(dc, _hold); DrawNotes(dc); DrawDimHit(dc); } else { DrawDimTool(dc, ed); DrawTexts(dc, ed); } return; }
         var used = new List<Rect>();
+        if (ed.CutsMode) { DrawCuts(dc, ed, used); if (ed.Hit is { } ch && _inside) DrawSnap(dc, ch); if (_inside && Dyn && ed.Readout() is { } cr) DrawInput(dc, ed, cr, ToPx(ed.Cursor)); return; }
         if (Result is { } rv) DrawResult(dc, ed, rv, used); else if (Check is { } ck) DrawCheck(dc, ed, ck, used);
         if (NotesMode) { DrawNotes(dc); DrawDimHit(dc); return; }
 
         // vijat ndihmëse: mbi planin, nën zgjedhjen; e zgjedhura me vijë të trashë
         if (ShowLines) foreach (var l in ed.Lines) DrawLine(dc, l, ed.SelLines.Contains(l.Id) ? 2 : l.Id == _lineHover ? 1 : 0);
+        if (ed.CutsOn && !ed.LinksOn && ed.Tool is not (PlanTool.Axis or PlanTool.Load)) DrawCutLines(dc, ed);
         foreach (var l in ed.GhostLines) dc.DrawGeometry(l.Ring ? Br(Blue, 0.08) : null, Pn(Blue, 2, true), Shape(l.Pts(), null, !l.Ring));
 
         if (ed.LinksOn) DrawLinks(dc, ed);
@@ -692,6 +695,12 @@ sealed partial class PlanCanvas : FrameworkElement
             HitDim(p);
             NotePicked?.Invoke(); InvalidateVisual(); return;
         }
+        if (ed.CutsMode)
+        {
+            // vija kapet edhe me zvarritje; në vend bosh plani zhvendoset
+            if (!ed.Busy && ed.Tool == PlanTool.Select && !ed.CutGrabs(q, Tol)) { _mode = Drag.Pan; CaptureMouse(); return; }
+            bool pick = !ed.Busy && ed.Tool == PlanTool.Select; ed.Click(q, Tol, Shift, Ctrl); _cutLine = false; if (pick && !ed.Busy) { ed.GrabCut(q, Tol); _cutLine = true; } _mode = ed.Busy ? Drag.Press : Drag.None; if (_mode == Drag.Press) CaptureMouse(); return;
+        }
         if (!(ed.Tool == PlanTool.Select && !ed.Busy && ed.Sel.Count > 0 && ed.OnGrip(q, Tol)) && TextDown(ed, p, Shift || Ctrl, e.ClickCount)) return;
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.One is { } o && ed.Under(q, Tol * 0.4).Any(x => x.Id == o.Id)) { _mode = Drag.None; Opened?.Invoke(o); return; }
         if (e.ClickCount == 2 && ed.Tool == PlanTool.Select && !ed.Busy && ed.Lv.OpeningAt(q) is { } od && (ed.SelOpening is { } was && (was.At - od.At).Len < 1 || ed.One?.Id == od.El.Id)) { _mode = Drag.None; if (ed.SelectOpening(q)) ed.AskOpening(); return; }
@@ -728,6 +737,10 @@ sealed partial class PlanCanvas : FrameworkElement
         }
         if (Ed is not { } ed) return;
         if (_crop is not null) { Cursor = CropCursor(p); Moved?.Invoke(); return; }
+        if (ed.CutsMode)
+        {
+            bool grab = ed.CutGrabs(ToModel(p), Tol); Cursor = ed.Busy || ed.Tool == PlanTool.Cut ? Cursors.Cross : grab ? Cursors.SizeAll : null; _hover = null; if (ed.Busy || ed.Tool == PlanTool.Cut) ed.Move(ToModel(p), Tol, Shift, Ctrl); else SetCutHover(ed, p); Moved?.Invoke(); return;
+        }
         if (NotesMode)
         {
             var n = _pick.At(ToPaper(p), 4 / _zoom); var part = PartUnder(p); if (part == PlanPart) n = null; else if (n is not null) part = null;
@@ -770,6 +783,7 @@ sealed partial class PlanCanvas : FrameworkElement
             case Drag.Pan:
                 if (_moved || !_rightPan || e.ChangedButton != MouseButton.Right) break;
                 if (_crop is not null) break;
+                if (ed.CutsMode) { if (ed.Busy && ed.Tool == PlanTool.Cut && ed.Points.Count > 1) ed.Key("Enter"); else if (ed.Busy) ed.Key("Escape"); else if (ed.Tool != PlanTool.Select) ed.SetTool(PlanTool.Select); break; }
                 if (NotesMode) { var at = _pick.At(ToPaper(p), 4 / _zoom); if (at is null || !_notes.Contains(at)) PickNote(at); MenuAsked?.Invoke(null); break; }
                 // e djathta gjatë një veprimi: soleta mbyllet, të tjerat anulohen
                 if (ed.Busy) { if (!((ed.Tool == PlanTool.Slab && ed.Points.Count > 2 || ed.Tool is PlanTool.Measure or PlanTool.Area || ed.Tool == PlanTool.Line && ed.LineForm is LineForm.Line or LineForm.Poly or LineForm.Spline && ed.Points.Count > 1) && ed.Key("Enter"))) ed.Key("Escape"); break; }
@@ -785,6 +799,7 @@ sealed partial class PlanCanvas : FrameworkElement
                 var line = AxisLine(ed, p); bool more = Shift || Ctrl; var had = _axSel.ToList(); ed.Click(ToModel(p), Tol, Shift, Ctrl);
                 if (line is { } ln) PickAxes(!more ? new[] { ln.Key } : had.Contains(ln.Key) ? had.Where(k => k != ln.Key).ToList() : had.Append(ln.Key).ToList()); else if (had.Count > 0 && !more) PickAxes(Array.Empty<string>());
                 break;
+            case Drag.Press when _cutLine && !_moved: ed.Key("Escape"); break;     // klik mbi vijë: vetëm zgjidhet
             case Drag.Press:
                 if (_moved && ed.Busy && ed.Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area or PlanTool.Line)) ed.Click(ToModel(p), Tol, Shift, Ctrl);
                 break;

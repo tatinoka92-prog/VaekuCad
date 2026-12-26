@@ -219,9 +219,9 @@ public sealed partial class PlanWindow
 
     void Foot()
     {
-        bool stage = _stage > 0 && !_cv.NotesMode && _seg != "Fleta"; if (!stage) _sum.Foreground = Ui.B(Ui.Ink);
+        bool stage = _stage > 0 && !_cv.NotesMode && _seg != "Fleta" && !OnPo; if (!stage) _sum.Foreground = Ui.B(Ui.Ink);
         if (stage && GoText().Length == 0) { _act.Children.Clear(); _go = null; StageFoot(); return; }
-        string go = _cv.NotesMode || _seg != "Plani" ? "" : GoText(); _act.Children.Clear(); _go = null; _out.Visibility = _design.Visibility = Visibility.Visible; bool on = go.Length > 0, step = on && _ed.Tool is PlanTool.Axis or PlanTool.Load && !_ed.Busy; if (!on) _sum.Text = "";
+        string go = _cv.NotesMode || OnPo ? _ed.CutGoText : _seg != "Plani" ? "" : GoText(); _act.Children.Clear(); _go = null; _out.Visibility = _design.Visibility = Visibility.Visible; bool on = go.Length > 0, step = on && _ed.Tool is PlanTool.Axis or PlanTool.Load && !_ed.Busy; if (!on) _sum.Text = "";
         _act.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (_fileButtons is not null) _fileButtons.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _source.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sum.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return;
         if (step)       // hapi 1 dhe 3 pa vizatim në punë: vazhdon te hapi tjetër
@@ -231,7 +231,7 @@ public sealed partial class PlanWindow
         }
         var no = Ui.Flat("Anulo (Esc)"); no.Click += (_, _) => Guard("ANULO", () => { _ed.Key("Escape"); ToolsRow(); RefreshRight(); _cv.Focus(); });
         _go = Ui.Flat(go + " (Enter)", primary: true); AutomationProperties.SetAutomationId(_go, _ed.Tool == PlanTool.Dig && _ed.DigForm == DigForm.Raft ? "gropaKrijo" : "vendos");
-        _go.Click += (_, _) => Guard("VENDOS", () => { if (_ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch ? !ApplyFields() : true) _ed.Place(); ToolsRow(); RefreshRight(); _cv.Focus(); });
+        _go.Click += (_, _) => Guard("VENDOS", () => { if (OnPo) { _ed.Key("Enter"); _cv.Focus(); return; } if (_ed.Tool is PlanTool.Select or PlanTool.Move or PlanTool.Copy or PlanTool.Stretch ? !ApplyFields() : true) _ed.Place(); ToolsRow(); RefreshRight(); _cv.Focus(); });
         foreach (var b in new[] { no, _go }) { b.Padding = new Thickness(16, 7, 16, 8); b.Margin = new Thickness(8, 0, 0, 0); b.FontWeight = FontWeights.SemiBold; b.Focusable = false; _act.Children.Add(b); }
         ActEnabled();
     }

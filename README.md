@@ -315,6 +315,7 @@ Skedarët e konfigurimit ruhen në të njëjtën dosje me `vk_cad.json`, ose me 
 |---|---|---|
 | Plan | `VKPLAN` | Planet e strukturave K-SP në 1:100 (mbi rreshtin e trarëve në model space). Të gjitha katet në të njëjtin format dhe pozicion: zhvendose një fletë me gjerësinë + 50 mm dhe bie saktë mbi tjetrën |
 | Gërmimi dhe mbrojtja e gropës | `VKGERMIM` | K-GR: plani i gropës me pilota të kafshuara, berlinez, diafragmë etj. dhe prerjet me kontrollin EC7; gropa vizatohet te dritarja Plani (`docs/MODULI_MODELI.md`) |
+| Prerjet e objektit 1-1 | `VKPRERJE` | K-PO: prerja e gjithë objektit ose e një kati, pa armim ose me armim, me kuotat, detajet dhe tabelën; vija vihet te dritarja Plani, pamja "Prerjet" (`docs/MODULI_MODELI.md`) |
 | Plani i piketimit | `VKPIKETIM` | K-KP: themeli në 1:100 me largësitë e çdo kolone, muri, themeli dhe pilote nga akset (shih "Plani i piketimit") |
 
 **Paneli "Kontrolli"**

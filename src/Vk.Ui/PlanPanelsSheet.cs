@@ -32,7 +32,7 @@ public sealed partial class PlanWindow
 
     void SyncSheet()
     {
-        bool on = OnSheet; _cv.Visibility = _seg == "Plani" || on ? Visibility.Visible : Visibility.Collapsed; _sv.Visibility = _seg == "Fleta" && !on ? Visibility.Visible : Visibility.Collapsed;
+        bool on = OnSheet; _cv.Visibility = _seg == "Plani" || on || OnPo ? Visibility.Visible : Visibility.Collapsed; _sv.Visibility = _seg == "Fleta" && !on ? Visibility.Visible : Visibility.Collapsed;
         if (on == _onSheet) return; _onSheet = on; CloseText(true);
         if (on)
         {
@@ -168,20 +168,21 @@ public sealed partial class PlanWindow
     {
         var b = Ui.Flat("Optimizo fletët " + (_fitOpen ? "▴" : "▾")); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Margin = new Thickness(12, 0, 12, 10); b.ToolTip = "Të gjitha fletët në A3, A2 ose A1, ky lloj ose të gjitha."; AutomationProperties.SetAutomationId(b, "optimizo"); b.Click += (_, _) => Guard("OPTIMIZO", () => { _fitOpen = !_fitOpen; RefreshRight(); if (_fitOpen) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => _fitCard?.BringIntoView())); }); _right.Children.Add(b);
         if (!_fitOpen) return;
-        _fitCard ??= new SheetFitPanel(new SheetFitPanel.Source { Own = () => ("planet", new[] { "K-SP", "K-KP", "K-GR" }), Model = FitModel, Options = () => { var o = Session.CopySheetOpt(); o.Plan = _s.Notes.Clone(); return o; }, Apply = FitApply, Guard = Guard });
-        (_fitCard.Parent as Panel)?.Children.Remove(_fitCard); _right.Children.Add(_fitCard); string now = $"{_s.Version}|{_s.Notes.Fit}"; if (_fitFor != now) { _fitFor = now; _fitCard.Reset(); }
+        _fitCard ??= new SheetFitPanel(new SheetFitPanel.Source { Own = () => ("planet", new[] { "K-SP", "K-KP", "K-GR", "K-PO" }), Model = FitModel, Options = () => { var o = Session.CopySheetOpt(); o.Plan = _s.Notes.Clone(); return o; }, Apply = FitApply, Guard = Guard });
+        (_fitCard.Parent as Panel)?.Children.Remove(_fitCard); _right.Children.Add(_fitCard); string now = FitNow(); if (_fitFor != now) { _fitFor = now; _fitCard.Reset(); }
     }
     string _fitFor = "";
+    string FitNow() => $"{_s.Version}|{_s.Notes.Fit}|{string.Join(",", _s.Notes.Fits?.Select(x => x.Key + x.Value) ?? Array.Empty<string>())}";
     /// <summary>Plani siç është tani, edhe i paruajtur, i armuar (llojet e tjera kanë nevojë për hekurin).</summary>
     VkProject FitModel() { var p = Vk.Core.Edit.RebarEditor.Clone(_s.Live, chosen: true); Pipeline.Detail(p, _s.Rules, new List<string>(), Session.Manual); return p; }
     void FitApply(IReadOnlyList<string> prefixes, string? target)
     {
-        if (prefixes.Contains("K-SP") && _s.Notes.Fit != target) { _s.EditNotes(x => x.Fit = target); _fitFor = $"{_s.Version}|{target}"; NotesChanged(); }
-        var other = prefixes.Where(x => x != "K-SP").ToList(); if (other.Count > 0) Session.SetFit(other, target); Say($"Fletët: {target ?? "Auto"} · {(prefixes.Count > 3 ? "të gjitha llojet" : "planet, piketimi, gërmimi")} (Ctrl+Z e kthen te planet).");
+        var mine = prefixes.Where(PlanNotes.Holds).ToList(); if (mine.Any(k => _s.Notes.FitOf(k) != target)) { _s.EditNotes(x => { foreach (var k in mine) x.SetFit(k, target); }); _fitFor = FitNow(); NotesChanged(); }
+        var other = prefixes.Where(x => !PlanNotes.Holds(x)).ToList(); if (other.Count > 0) Session.SetFit(other, target); Say($"Fletët: {target ?? "Auto"} · {(other.Count > 0 ? "të gjitha llojet (Ctrl+Z e kthen te fletët e planit)" : "planet, piketimi, gërmimi, prerjet (Ctrl+Z e kthen)")}.");
     }
     void FitOutside(IReadOnlyList<string> prefixes, string? target) => Dispatcher.BeginInvoke(() => Guard("OPTIMIZO", () =>
     {
-        if (_closed || !prefixes.Contains("K-SP") || _s.Notes.Fit == target) return; _s.EditNotes(x => x.Fit = target); NotesChanged();
+        if (_closed || !prefixes.Any(k => PlanNotes.Holds(k) && _s.Notes.FitOf(k) != target)) return; _s.EditNotes(x => { foreach (var k in prefixes.Where(PlanNotes.Holds)) x.SetFit(k, target); }); NotesChanged();
     }));
 
     void ScopeRow(StackPanel c, PlanSheet.Floor fl)

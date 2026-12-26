@@ -172,7 +172,7 @@ public sealed class ElSolid
 /// <summary>Trupat e të gjithë godinës (të gjitha planet e strukturave së bashku).</summary>
 public static class Solids
 {
-    public static List<ElSolid> Of(VkProject p, Urim r)
+    public static List<ElSolid> Of(VkProject p, Urim r, List<PlanSheet.Floor>? floors = null)
     {
         r = r.For(p.Info);
         PileDesign.Normalize(p);
@@ -203,7 +203,7 @@ public static class Solids
             var levels = book.For(e); s.Level = levels.LastOrDefault(l => l.Elev <= z + 300) ?? levels.FirstOrDefault();
             res.Add(s);
         }
-        Ribs(p, r, res);
+        Ribs(p, r, res, floors);
         return res;
     }
 
@@ -482,11 +482,11 @@ public static class Solids
     }
 
     /// <summary>Soletat me traveta: pllaka e shtresës dhe brinjët në çdo panel, me brezin e plotë te trarët (jo pllakë e plotë h).</summary>
-    static void Ribs(VkProject p, Urim r, List<ElSolid> all)
+    static void Ribs(VkProject p, Urim r, List<ElSolid> all, List<PlanSheet.Floor>? floors)
     {
         if (!p.Elements.Any(JoistDesign.IsJoistSlab)) return;
         var byId = all.Where(s => JoistDesign.IsJoistSlab(s.E)).ToDictionary(s => s.E.Id);
-        foreach (var fl in PlanSheet.Floors(p, r))
+        foreach (var fl in floors ?? PlanSheet.Floors(p, r))
         {
             var obs = fl.Obstacles;
             foreach (var g in PlanSheet.Panels(fl, obs).Where(q => PlanSheet.IsJoist(q.S.Kind) && byId.ContainsKey(q.S.Id)).GroupBy(q => q.S.Id))

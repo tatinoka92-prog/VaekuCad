@@ -176,11 +176,12 @@ public static partial class JoistDesign
     /// <summary>Numri i brinjëve shpërndarëse (R-TR9): 0 për l ≤ 4.5 m, 1 për ≤ 6.5 m, 2 më tej.</summary>
     public static int DistRibs(double ln) => ln <= 4500 ? 0 : ln <= 6500 ? 1 : 2;
 
-    public static List<JoistFloor> Run(VkProject p, Urim r, List<string>? log = null)
+    /// <param name="floors">Planet e kateve kur janë gati (<see cref="PlanSheet.Floors"/>).</param>
+    public static List<JoistFloor> Run(VkProject p, Urim r, List<string>? log = null, List<PlanSheet.Floor>? floors = null)
     {
         r = r.For(p.Info);
         var res = new List<JoistFloor>();
-        foreach (var fl in PlanSheet.Floors(p, r))
+        foreach (var fl in floors ?? PlanSheet.Floors(p, r))
         {
             if (fl.Lowest || !fl.Slabs.Any(s => PlanSheet.IsJoist(s.Kind))) continue;
             var obstacles = fl.Supports;

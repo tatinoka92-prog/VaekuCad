@@ -274,7 +274,7 @@ static class ClaudeBridge
         if (s.ToLowerInvariant() is "cutting" or "prerja" or "k-pr") return new[] { SheetKinds.Cutting };
         if (StudioCatalog.Component(s) is not { } c) return null;
         comp = c;
-        return c == Components.Plan ? new[] { SheetKinds.Plans, SheetKinds.SettingOut, SheetKinds.Digs } : ComponentKinds.Get(c).Sheets;
+        return SheetKinds.Of(c);
     }
 
     /// <summary>Kafazi, muret dhe bazamenti ndajnë fletët K-M: pa marka merren vetëm ato të skedës.</summary>

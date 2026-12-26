@@ -98,6 +98,7 @@ public sealed partial class PlanWindow
     {
         if (_stage == 6) ResultsPicked();
         _centersCard = false; _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
+        if (OnPo) { PoPanel(); Foot(); return; }
         if (_cropping) { CropPanel(); Foot(); return; }
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }

@@ -319,6 +319,14 @@ public sealed class SheetView : FrameworkElement
     /// <summary>Mënyra "Prit" mbaroi pa prerje (Esc ose butoni i djathtë).</summary>
     public event Action? CutEnded;
     public bool AllowMove { get; set; } = true;
+    /// <summary>Klik i dyfishtë mbi një bllok, me pikën e fletës (mm).</summary>
+    public event Action<string, P2>? BlockOpened;
+    /// <summary>U vizatua një kuti (mm letre) sa ishte ndezur <see cref="Boxing"/>.</summary>
+    public event Action<Box>? BoxDrawn;
+    /// <summary>Miu vizaton një kuti mbi fletë (p.sh. detajin e një prerjeje) në vend që të zgjedhë blloqe; Esc ose klik djathtas del.</summary>
+    public bool Boxing { get => _boxing; set { if (_boxing == value) return; _boxing = value; _hover = null; Cursor = value ? Cursors.Cross : Cursors.Arrow; BoxingChanged?.Invoke(); InvalidateVisual(); } }
+    bool _boxing;
+    public event Action? BoxingChanged;
 
     /// <summary>
     /// Vijat ku mund të pritet pamja (mm letre). Kur ka, miu tregon vijën më të afërt të rreshtit dhe klikimi e pret; Esc del.
@@ -561,11 +569,11 @@ public sealed class SheetView : FrameworkElement
                 var pen = new Pen(new SolidColorBrush(on ? Color.FromRgb(200, 20, 20) : Color.FromArgb(110, 200, 20, 20)), (on ? 2.5 : 1.2) / _zoom) { DashStyle = DashStyles.Dash };
                 dc.DrawLine(pen, new Point(c.X, -c.Y1 - 2), new Point(c.X, -c.Y0 + 2));
             }
-        var live = _mode == DragMode.Window && _moved ? InWindow(_down, _mouse, _mouse.X < _down.X) : null;
+        var live = _mode == DragMode.Window && _moved ? _boxing ? new() : InWindow(_down, _mouse, _mouse.X < _down.X) : null;
         if (live is not null) foreach (var k in live) if (!IsSel(k)) Frame(k, SelBlue, 1.2, true);
         dc.Pop();
         if (live is null) return;
-        bool cross = _mouse.X < _down.X;
+        bool cross = !_boxing && _mouse.X < _down.X;
         var col = cross ? CrossGreen : SelBlue;
         var wp = new Pen(new SolidColorBrush(col), 1); if (cross) wp.DashStyle = DashStyles.Dash;
         dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(26, col.R, col.G, col.B)), wp, new Rect(_down, _mouse));
@@ -594,7 +602,13 @@ public sealed class SheetView : FrameworkElement
             if (CutNear(p) is { } cut) { CutLines = null; CutPicked?.Invoke(cut); }
             return;
         }
+        if (_boxing && e.ChangedButton != MouseButton.Middle)
+        {
+            if (!left) { Boxing = false; return; }
+            _down = p; _moved = false; _mode = DragMode.Window; CaptureMouse(); return;
+        }
         string? hit = left ? HitBlock(p) : null;
+        if (left && e.ClickCount == 2 && hit is not null && BlockOpened is { } open) { open(hit, ToSheet(p)); return; }
         // klikimi dyfish përshtat fletën vetëm në bosh: mbi një bllok pamja nuk lëviz
         if (left && e.ClickCount == 2 && hit is null && (_emptyClick || !AllowMove)) { Fit(); return; }
         _down = p; _panAtDown = _pan; _drag = new Vector(); _moved = false; _add = Adding;
@@ -636,6 +650,7 @@ public sealed class SheetView : FrameworkElement
             InvalidateVisual();
             return;
         }
+        if (_boxing) return;
         if (_cuts is not null) { var c = CutNear(p); if (!ReferenceEquals(c, _cutAt)) { _cutAt = c; InvalidateVisual(); } return; }
         var h = HitBlock(p);
         if (h != _hover)
@@ -664,6 +679,10 @@ public sealed class SheetView : FrameworkElement
                 BlockClicked?.Invoke(hit, rf);
             }
         }
+        else if (mode == DragMode.Window && _boxing)
+        {
+            var w = Box.Empty; w.Add(ToSheet(_down)); w.Add(ToSheet(e.GetPosition(this))); if (_moved) { Boxing = false; BoxDrawn?.Invoke(w); }
+        }
         else if (mode == DragMode.Window)
         {
             var p = e.GetPosition(this);
@@ -685,6 +704,7 @@ public sealed class SheetView : FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (!AllowMove || _scene is null) return;
+        if (_boxing && e.Key == Key.Escape) { _mode = DragMode.None; if (IsMouseCaptured) ReleaseMouseCapture(); Boxing = false; e.Handled = true; return; }
         if (_cuts is not null && e.Key == Key.Escape) { CutLines = null; CutEnded?.Invoke(); e.Handled = true; return; }
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         if (ctrl && e.Key == Key.Z) { UndoAsked?.Invoke(); e.Handled = true; return; }

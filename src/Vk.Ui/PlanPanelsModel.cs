@@ -43,7 +43,7 @@ public sealed partial class PlanWindow
         bool was = _stage > 0, other = _stage != n; if (_stage == 6 && n != 6) ResultsOff(); if (other) Say(""); _stage = n; _cv.AxesOn = n == 0; _galSeen = "";
         if (n == 0) { if (!was) return; _glow.Clear(); _ed.LinksOn = _ed.NodesOn = false; _cv.Net = null; _cv.Veil = 0.5; _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); LeftMode(false); LayersRow(); UnderRow(); return; }
         if (_check) CheckMode(false); if (_cv.NotesMode) NotesMode(false); if (other) _ed.Select(Array.Empty<string>()); if (!was) _look = "Analitik";
-        ShowLook(); LayersRow(); if (n == 6) { _glow.Clear(); ResultsOn(); _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); } Segment(was && _seg != "Fleta" ? _seg : "3D"); RefreshRight(); UnderRow(); Prompt(); Struct(); if (n == 5) LookMidas();
+        ShowLook(); LayersRow(); if (n == 6) { _glow.Clear(); ResultsOn(); _v3.SetMarks(Array.Empty<Rebar3DView.Mark>()); } Segment(was && _seg != "Fleta" && !OnPo ? _seg : "3D"); RefreshRight(); UnderRow(); Prompt(); Struct(); if (n == 5) LookMidas();
     }
 
     /// <summary>Dalja nga hapat 4–6 te plani, para se të hapet një hap tjetër.</summary>
@@ -238,7 +238,7 @@ public sealed partial class PlanWindow
 
     void UnderRow()
     {
-        bool on = _stage > 0 && _seg != "Fleta" && !_cv.NotesMode && (_stage == 6 || ActualHeight >= 820); _under.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return; if (_stage == 6) { LegendRow(); return; } if (_stage == 5) { SendRow(); return; }
+        bool on = _stage > 0 && _seg != "Fleta" && !OnPo && !_cv.NotesMode && (_stage == 6 || ActualHeight >= 820); _under.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on) return; if (_stage == 6) { LegendRow(); return; } if (_stage == 5) { SendRow(); return; }
         var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
         foreach (var (icon, title, text, count) in Details)
         {

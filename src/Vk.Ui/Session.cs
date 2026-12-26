@@ -274,7 +274,7 @@ static class Session
     {
         var path = SheetOptPath;
         if (path is null || !File.Exists(path)) return new SheetOptions();
-        try { return JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(path), VkJson.Options) ?? new SheetOptions(); }
+        try { return JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(path), VkJson.Options)?.Moved() ?? new SheetOptions(); }
         catch { return new SheetOptions(); }
     }
 

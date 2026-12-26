@@ -2508,18 +2508,21 @@ public static partial class PlanSheet
     /// </summary>
     static List<List<(int I, int J)>> JoistParts(List<(int I, int J)> comp, double[,] dist)
     {
-        const int reach = 4;
-        var set = comp.ToHashSet(); var core = comp.Where(c => dist[c.I, c.J] >= reach).ToHashSet();
-        if (core.Count == 0) return new() { comp };
-        var res = new List<List<(int I, int J)>>(); var used = new HashSet<(int I, int J)>();
+        const int reach = 4; int ni = dist.GetLength(0), nj = dist.GetLength(1), cores = 0, taken = 0;
+        // gjendja e qelizave në tabela: 1 = pjesë e soletës, 2 = bërthamë; matricat janë qindra mijë qeliza për kat
+        var state = new byte[ni, nj]; var used = new bool[ni, nj]; foreach (var (i, j) in comp) { bool c = dist[i, j] >= reach; state[i, j] = c ? (byte)2 : (byte)1; if (c) cores++; }
+        if (cores == 0) return new() { comp };
+        bool Is(int i, int j, int s) => i >= 0 && j >= 0 && i < ni && j < nj && state[i, j] >= s;
+        bool Take(int i, int j) { if (used[i, j]) return false; used[i, j] = true; taken++; return true; }
+        var res = new List<List<(int I, int J)>>();
         foreach (var c0 in comp)
         {
-            if (!core.Contains(c0) || used.Contains(c0)) continue;
-            var part = new List<(int I, int J)>(); var st = new Stack<(int I, int J)>(); st.Push(c0); used.Add(c0);
+            if (state[c0.I, c0.J] < 2 || used[c0.I, c0.J]) continue;
+            var part = new List<(int I, int J)>(); var st = new Stack<(int I, int J)>(); st.Push(c0); Take(c0.I, c0.J);
             while (st.Count > 0)
             {
                 var c = st.Pop(); part.Add(c);
-                foreach (var n in Around(c)) if (core.Contains(n) && used.Add(n)) st.Push(n);
+                for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (Is(c.I + a, c.J + b, 2) && Take(c.I + a, c.J + b)) st.Push((c.I + a, c.J + b));
             }
             res.Add(part);
         }
@@ -2529,16 +2532,11 @@ public static partial class PlanSheet
             for (int q = 0; q < res.Count; q++)
             {
                 var next = new List<(int I, int J)>();
-                foreach (var c in edge[q]) foreach (var n in Around(c)) if (set.Contains(n) && used.Add(n)) next.Add(n);
+                foreach (var c in edge[q]) for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (Is(c.I + a, c.J + b, 1) && Take(c.I + a, c.J + b)) next.Add((c.I + a, c.J + b));
                 res[q].AddRange(next); edge[q] = next;
             }
         // pa rripa të vërtetë (vetëm cepa rreth kolonave) paneli mbetet si ishte
-        return res.Count == 1 && comp.Count - used.Count < 50 ? new() { comp } : res.Where(p => p.Count >= 50).ToList() is { Count: > 0 } big ? big : new() { comp };
-
-        static IEnumerable<(int I, int J)> Around((int I, int J) c)
-        {
-            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (a != 0 || b != 0) yield return (c.I + a, c.J + b);
-        }
+        return res.Count == 1 && comp.Count - taken < 50 ? new() { comp } : res.Where(p => p.Count >= 50).ToList() is { Count: > 0 } big ? big : new() { comp };
     }
 
     /// <summary>Ndonjë brinjë e kutisë ka mbështetje (deri 8 cm larg) vetëm në një pjesë të saj: të paktën 15 % me dhe 15 % pa.</summary>

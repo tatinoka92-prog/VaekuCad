@@ -11,22 +11,25 @@ namespace Vk.Core.Edit;
 public static class Bars3D
 {
     /// <summary>Shufrat e elementit dhe elementet që u përkasin (betoni që tregohet bashkë me to); null kur lloji s'është këtu.</summary>
-    public static (List<Components.Bar3D> Bars, HashSet<string> Ids, List<Solid> Around)? Of(VkProject p, Urim r, string kind, string id, string part = "")
+    public static (List<Components.Bar3D> Bars, HashSet<string> Ids, List<Solid> Around)? Of(VkProject p, Urim r, string kind, string id, string part = "") => Of(new BarDesigns(p, r), kind, id, part);
+
+    /// <summary>E njëjta, me projektimet që mund të jenë gati: për shumë elemente të të njëjtit objekt.</summary>
+    public static (List<Components.Bar3D> Bars, HashSet<string> Ids, List<Solid> Around)? Of(BarDesigns ds, string kind, string id, string part = "")
     {
-        r = r.For(p.Info);
+        var (p, r) = (ds.P, ds.R);
         var o = new Set(); var around = new List<Solid>();
         switch (kind)
         {
             case Footings.Kind:
             {
-                var (pads, strips) = Footings.Run(p, r);
+                var (pads, strips) = ds.Footings;
                 if (pads.Concat(strips).FirstOrDefault(x => x.Ids.Contains(id)) is not { } fd) return null;
                 if (fd.IsStrip) Strip(o, fd); else Pad(o, fd);
                 return (o.Bars, Near(p, fd.Ids, fd.O), around);
             }
             case CapDesign.Kind:
             {
-                if (PileDesign.Run(p, r).Caps.FirstOrDefault(x => x.Ids.Contains(id)) is not { } cd) return null;
+                if (ds.Piles.Caps.FirstOrDefault(x => x.Ids.Contains(id)) is not { } cd) return null;
                 Cap(o, cd, r);
                 var ids = Near(p, cd.Ids, cd.O);
                 foreach (var q in cd.PileIds) ids.Add(q);
@@ -34,14 +37,14 @@ public static class Bars3D
             }
             case PileDesign.Kind:
             {
-                if (PileDesign.Run(p, r).Piles.FirstOrDefault(x => x.Ids.Contains(id)) is not { } pd) return null;
+                if (ds.Piles.Piles.FirstOrDefault(x => x.Ids.Contains(id)) is not { } pd) return null;
                 int i = pd.Ids.IndexOf(id);
                 Pile(o, pd, r, i >= 0 && i < pd.At.Count ? pd.At[i] : pd.At[0]);
                 return (o.Bars, new HashSet<string> { id }, around);
             }
             case PitDesign.Kind:
             {
-                if (PitDesign.Run(p, r).FirstOrDefault(x => x.Id == id || x.Ids.Contains(id)) is not { } pd) return null;
+                if (ds.Pits.FirstOrDefault(x => x.Id == id || x.Ids.Contains(id)) is not { } pd) return null;
                 Pit(o, pd, r);
                 // muret e gropës vazhdojnë nëpër trashësinë e radierit, deri te faqja e sipërme e tij
                 P2[] Ring(double t) => new P2[] { new(pd.X0 - t, pd.Y0 - t), new(pd.X1 + t, pd.Y0 - t), new(pd.X1 + t, pd.Y1 + t), new(pd.X0 - t, pd.Y1 + t) };
@@ -50,25 +53,25 @@ public static class Bars3D
             }
             case StairDesign.Kind:
             {
-                if (StairDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(id)) is not { } sc) return null;
+                if (ds.Stairs.FirstOrDefault(x => x.Ids.Contains(id)) is not { } sc) return null;
                 Stair(o, sc);
                 return (o.Bars, sc.Flights.Select(f => f.F.Id).Concat(sc.Landings.Select(l => l.Id)).ToHashSet(), around);
             }
             case RampDesign.Kind:
             {
-                if (RampDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(id)) is not { } rc) return null;
+                if (ds.Ramps.FirstOrDefault(x => x.Ids.Contains(id)) is not { } rc) return null;
                 Ramp(o, rc);
                 return (o.Bars, rc.Ids.ToHashSet(), around);
             }
             case PoolDesign.Kind:
             {
-                if (PoolDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(id) || x.WallIds.Contains(id)) is not { } pc) return null;
+                if (ds.Pools.FirstOrDefault(x => x.Ids.Contains(id) || x.WallIds.Contains(id)) is not { } pc) return null;
                 Pool(o, pc, r);
                 return (o.Bars, pc.Ids.Concat(pc.WallIds).Append(pc.Id).ToHashSet(), around);
             }
             case JoistDesign.Kind:
             {
-                var pn = JoistDesign.Run(p, r).SelectMany(f => f.Panels).Where(x => x.S.Id == id || x.Twins.Contains(id)).OrderBy(x => x.Part == part ? 0 : 1).FirstOrDefault();
+                var pn = ds.Joists.SelectMany(f => f.Panels).Where(x => x.S.Id == id || x.Twins.Contains(id)).OrderBy(x => x.Part == part ? 0 : 1).FirstOrDefault();
                 if (pn is null) return null;
                 Joist(o, pn);
                 return (o.Bars, new HashSet<string> { pn.S.Id }, around);

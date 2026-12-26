@@ -710,7 +710,7 @@ public static class SheetFit
     // ---------------------------------------------------------------------------------------------------------------- vendi i lirë
 
     /// <summary>Vendi i lirë i një flete si drejtkëndësha maksimalë; blloku vihet sa më lart, pastaj sa më majtas, me <see cref="Gap"/> nga të tjerët.</summary>
-    sealed class Free
+    internal sealed class Free
     {
         List<Box> _l;
         public Free(Box a) => _l = new List<Box> { new(a.MinX, a.MinY, a.MaxX + Gap, a.MaxY + Gap) };
@@ -721,6 +721,9 @@ public static class SheetFit
             foreach (var b in _l) if (b.W >= w + Gap - 0.5 && b.H >= h + Gap - 0.5 && (best is not { } x || b.MaxY > x.MaxY + 0.5 || b.MaxY > x.MaxY - 0.5 && b.MinX < x.MinX)) best = b;
             return best is { } q ? new P2(q.MinX, q.MaxY - Gap - h) : null;
         }
+        public Free Copy() { var f = new Free(new Box(0, 0, 1, 1)); f._l = _l.ToList(); return f; }
+        /// <summary>A është i lirë pikërisht ky vend.</summary>
+        public bool Has(P2 at, double w, double h) => _l.Any(b => b.MinX <= at.X + 0.01 && b.MinY <= at.Y + 0.01 && b.MaxX >= at.X + w + Gap - 0.5 && b.MaxY >= at.Y + h + Gap - 0.5);
         public void Take(P2 at, double w, double h)
         {
             var t = new Box(at.X, at.Y, at.X + w + Gap, at.Y + h + Gap); var l = new List<Box>();

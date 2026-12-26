@@ -51,7 +51,7 @@ public sealed partial class PlanWindow
             _ribbon.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); double w = _ribbon.DesiredSize.Width / k.ScaleX, room = host.ActualWidth; if (w < 1 || room < 1) return;
             double q = Math.Clamp(Math.Floor(room / w * 50) / 50, 0.6, 1); if (Math.Abs(q - k.ScaleX) > 0.001) k.ScaleX = k.ScaleY = q;
         }
-        host.SizeChanged += (_, _) => Fit(); return host;
+        host.SizeChanged += (_, _) => Fit(); _ribFit = Fit; return host;
     }
 
     /// <summary>Kur galeria është hapur, katet mbeten poshtë saj; shtresat dhe ndryshimet kthehen me Esc.</summary>
@@ -97,6 +97,7 @@ public sealed partial class PlanWindow
         void Small(Panel to, string icon, string name, string tip, Func<bool> on, Action go, string? id = null) => Add(to, SvgIcons.Of(icon, 23, 23), null, name, $"{name}\n{tip}", on, go, id);
         bool Is(string k) => Rib() == k; bool ToolIs(PlanTool t) => !_cv.NotesMode && _ed.Tool == t; Func<bool> never = () => false;
 
+        if (OnPo) { PoRibbon(Group, Big, Small); return; }
         var grid = Group("Rrjeta");
         Big(grid, "aks", "Aks", "+ Aks", "Hapësirat e akseve, aks i ri me dy pika, rrjetë e kthyer ose me hark; katet dhe materialet", () => Is("aks"), () => Tool(PlanTool.Axis), "aks");
         Big(grid, "kat", "Katet", "Katet…", "Numri i kateve, lartësitë dhe emrat; kat i ri, nëntokë, fshirja", never, () => { if (LevelsWindow.Ask(this, _ed)) _cv.Focus(); }, "katet");
@@ -170,7 +171,7 @@ public sealed partial class PlanWindow
     /// <summary>Gjendja e shiritit, hapat dhe mënyrat e vizatimit.</summary>
     void ToolsRow()
     {
-        if (_rib.Count == 0) BuildRibbon(); if (_stage > 0 && Draws(_ed.Tool)) Stage(0);     // një mjet vizatimi kthen te hapi 1–3
+        if (_rib.Count == 0) { BuildRibbon(); _ribFit?.Invoke(); } if (_stage > 0 && Draws(_ed.Tool)) Stage(0);     // një mjet vizatimi kthen te hapi 1–3
         foreach (var (b, t, isOn) in _rib)
         {
             bool on = isOn(), big = t is not null;
@@ -222,8 +223,14 @@ public sealed partial class PlanWindow
     void ModeBar()
     {
         // te ngarkesat mënyrat e vizatimit kanë nevojë për vendin e "Normale / Kontrolli"; kontrolli hapet me hapin 5
-        bool stage = _stage > 0 && !_cv.NotesMode && _seg != "Fleta"; _modeFrame.Visibility = stage || _seg == "Plani" && ViewFor() == "ngarkesat" ? Visibility.Collapsed : Visibility.Visible;
-        _draw.Children.Clear(); if (stage) { StageBar(); _drawFrame.Visibility = Visibility.Visible; return; } if (_cv.NotesMode || _seg != "Plani") { _drawFrame.Visibility = Visibility.Collapsed; return; }
+        bool stage = _stage > 0 && !_cv.NotesMode && _seg != "Fleta" && !OnPo; _modeFrame.Visibility = stage || OnPo || _seg == "Plani" && ViewFor() == "ngarkesat" ? Visibility.Collapsed : Visibility.Visible;
+        _draw.Children.Clear(); if (stage) { StageBar(); _drawFrame.Visibility = Visibility.Visible; return; }
+        if (OnPo)
+        {
+            _drawFrame.Visibility = Visibility.Visible; foreach (var (i, t, id) in new[] { (0, "Vetëm plani", "poPlani"), (1, "Plani + prerja", "poBashke"), (2, "Vetëm prerja", "poPrerja") }) { int k = i; var b = Seg(t, i == _poLook, () => Guard("PRERJET", () => { PoLookTo(k); ModeBar(); })); b.Focusable = false; AutomationProperties.SetAutomationId(b, id); _draw.Children.Add(b); }
+            return;
+        }
+        if (_cv.NotesMode || _seg != "Plani") { _drawFrame.Visibility = Visibility.Collapsed; return; }
         void M(string text, string? id, bool on, string tip, Action go)
         {
             var b = Seg(text, on, () => Guard("VIZATIMI", () => { go(); ToolsRow(); RefreshRight(); Prompt(); _cv.InvalidateVisual(); _cv.Focus(); })); b.ToolTip = tip; b.Focusable = false; if (id is not null) AutomationProperties.SetAutomationId(b, id); _draw.Children.Add(b);
