@@ -137,8 +137,9 @@ public static class StudioCatalog
                 ("undo", "integer", "Remove change number N of the saved list."), ("apply", "boolean", "Save (default false = only try)."))),
         new Tool("set_sheet",
             "Choose the sheet format and the drawing scales by hand for one element or a whole sheet type: mark = K1, MURI 1, KAFAZI 1, or a sheet type " +
-            "(K-K, K-M, K-B…); empty mark = all columns. Auto / 0 removes the choice. A choice that does not fit gives a sheet warning. Returns the saved choices.",
+            "(K-K, K-M, K-B…); empty mark = all columns. Auto / 0 removes the choice. A choice that does not fit gives a sheet warning. fit = A3, A2, A1 or A0 arranges ALL sheets of a type in that format instead (small ones are joined, big ones split or drawn smaller; empty mark = every type). Returns the saved choices.",
             Obj(("mark", "string", "Element mark or sheet type; empty = all columns."),
+                ("fit", "string", "Arrange every sheet of the type in A3, A2, A1 or A0; Auto removes it."),
                 ("format", "string", string.Join(", ", SheetOptions.Names) + "."),
                 ("view_scale", "integer", "Elevation scale: 50, 75 or 100; 0 = automatic."),
                 ("section_scale", "integer", "Section scale: 10, 20 or 25; 0 = automatic."),

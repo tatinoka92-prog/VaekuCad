@@ -161,11 +161,11 @@ public sealed partial class PlanWindow : Window
         PreviewTextInput += (_, e) => { if ((_seg == "Plani" || OnSheet) && !_cv.NotesMode && !_cropping && Keyboard.FocusedElement is not TextBox && e.Text.Length == 1 && (_ed.Tool == PlanTool.Found && e.Text[0] is '+' or '-' or '=' && FoundKey(e.Text[0]) || _ed.Type(e.Text[0]))) { _cv.Focus(); e.Handled = true; } };
         Attach(true);
         Loaded += (_, _) => { Shell.FillLights(_lights); _lightTimer.Start(); _cv.Focus(); };
-        Session.RulesChanged += Outside;
+        Session.RulesChanged += Outside; Session.FitChanged += FitOutside;
         Closing += OnClosing;
         Closed += (_, _) =>
         {
-            _closed = true; _lightTimer.Stop(); _recheck.Stop(); _sheetWait.Stop(); Session.RulesChanged -= Outside;
+            _closed = true; _lightTimer.Stop(); _recheck.Stop(); _sheetWait.Stop(); Session.RulesChanged -= Outside; Session.FitChanged -= FitOutside; _fitCard?.Stop();
             if (_afterClose is { } go) { _afterClose = null; Dispatcher.BeginInvoke(go); }
         };
     }

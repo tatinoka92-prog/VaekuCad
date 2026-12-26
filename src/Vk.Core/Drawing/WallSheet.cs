@@ -146,30 +146,55 @@ public static partial class WallSheet
 
     // ================================================================== kafazi dhe muret sizmike
 
+    /// <summary>Ajo që nuk varet nga fleta: planet e armimit, numrat dhe vizatimet e bëra (një herë edhe kur fleta provohet në disa formate).</summary>
+    sealed class Ready
+    {
+        public readonly Dictionary<WallStack, WallPlan> Plans = new(ReferenceEqualityComparer.Instance); public readonly WallBook Book; public readonly List<SecType> Types; public readonly List<string> Notes;
+        public readonly Dictionary<(int, double, int, int), (Drawing D, string Sig)> Secs = new(); public readonly Dictionary<(WallStack, int), Drawing> Elevs = new();
+        public readonly Dictionary<(WallStack?, double, double), Drawing> Keys = new(); public readonly Dictionary<(WallStack, int), List<Drawing>> Lints = new();
+        public readonly Dictionary<(WallStack, double), (Drawing C, List<int> Scales)?> Strips = new();
+        public Ready(VkProject p, Walls.Result res, WallAssembly a, Urim r)
+        {
+            foreach (var s in a.Stacks) Plans[s] = WallDetailer.Plan(p, res, s, r);
+            Book = WallBook.Number(a.Stacks); Types = SectionTypes(a, Plans, Book, r.WallSectionEveryStorey); Notes = WallSheet.Notes(p, a, Plans, r).ToList();
+        }
+    }
+    static T Once<TK, T>(Dictionary<TK, T> made, TK key, Func<T> make) where TK : notnull => made.TryGetValue(key, out var v) ? v : made[key] = make();
+
     /// <summary>Fletët e një grupi muresh (kafazi ose muri sizmik): prerjet + pamjet (ose të dyja në një fletë kur nxënë).</summary>
     public static List<Sheet> Assembly(VkProject p, Walls.Result res, WallAssembly a, Urim r, Func<string> nextCode, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         opt ??= SheetOptions.Auto;
-        var plans = new Dictionary<WallStack, WallPlan>(ReferenceEqualityComparer.Instance);
-        foreach (var s in a.Stacks) plans[s] = WallDetailer.Plan(p, res, s, r);
-        var book = WallBook.Number(a.Stacks);
+        Ready ready;
+        if (opt.Memo is { } memo) { if (!memo.TryGetValue(a, out var had)) memo[a] = had = new Ready(p, res, a, r); ready = (Ready)had; } else ready = new Ready(p, res, a, r);
+        var (plans, book, types, notes) = (ready.Plans, ready.Book, ready.Types, ready.Notes);
         bool core = a.Together;
         string name = core ? a.Mark : $"MURI {a.Mark}";
-        var types = SectionTypes(a, plans, book, r.WallSectionEveryStorey);
-        var notes = Notes(p, a, plans, r);
         var sheets = new List<Sheet>();
 
         // prerjet në plan: 1:25 (ose shkalla e zgjedhur me dorë për grupin), me skicat në shkallë
         int secSc = opt.SectionFor("K-M", a.Mark) ?? SecScale;
         // skicat e stafave një herë për fletë: prerja me të njëjtat pozicione tregon "si te prerja n-n"
-        var secMade = new Dictionary<(int, bool, int), (Drawing D, string Sig)>();
+        var secMade = ready.Secs;
+        // shumë mure të lidhura bashkë: prerja që vetëm nuk nxë as në A0 vizatohet në 1:50; të tjerat mbeten në 1:25
+        var secScs = new Dictionary<int, int>();
+        int ScOf(int i)
+        {
+            if (secScs.TryGetValue(i, out var sc)) return sc;
+            if (secSc >= 50 || opt.SectionFor("K-M", a.Mark) is not null) return secScs[i] = secSc;
+            if (!secMade.TryGetValue((i, 0, i + 1, secSc), out var bare)) secMade[(i, 0, i + 1, secSc)] = bare = (SectionBlock(p, a, plans, book, types[i], i + 1, secSc, r, out var sg, 0, i + 1), sg);
+            var e = bare.D.Extents;
+            bool fits = new[] { Formats.A0, Formats.A0V }.Any(f => e.W <= f.Area.W && e.H <= f.Area.H);
+            return secScs[i] = fits ? secSc : 50;
+        }
         (Drawing D, string Sig) Sec(int i, bool wideSk, int like)
         {
-            if (!secMade.TryGetValue((i, wideSk, like), out var v))
+            int sc = ScOf(i); double fitW = !wideSk ? 0 : sc > secSc ? Formats.A0V.Area.W : Formats.A2H.Area.W;
+            if (!secMade.TryGetValue((i, fitW, like, sc), out var v))
             {
-                var bd = SectionBlock(p, a, plans, book, types[i], i + 1, secSc, r, out var sig, wideSk ? Formats.A2H.Area.W : 0, like);
-                secMade[(i, wideSk, like)] = v = (bd, sig);
+                var bd = SectionBlock(p, a, plans, book, types[i], i + 1, sc, r, out var sig, fitW, like);
+                secMade[(i, fitW, like, sc)] = v = (bd, sig);
             }
             return v;
         }
@@ -186,17 +211,24 @@ public static partial class WallSheet
             return l;
         }
         int nSec = types.Count;
-        Drawing SecKey(double maxH) => core ? WallKeyPlan(p, res, a.Stacks, 130, maxH, "VENDNDODHJA " + name, out _, false, name)
-                                            : WallKeyPlan(p, res, a.Stacks, 150, maxH, "VENDNDODHJA " + name, out _);
+        Drawing SecKey(double maxH) => Once(ready.Keys, (null, 0, maxH), () => core ? WallKeyPlan(p, res, a.Stacks, 130, maxH, "VENDNDODHJA " + name, out _, false, name)
+                                            : WallKeyPlan(p, res, a.Stacks, 150, maxH, "VENDNDODHJA " + name, out _));
         var secMemo = new Dictionary<int, List<Sheet>>();
         List<Sheet> SecSheets(int first)
         {
             if (first >= nSec) return new();
             if (secMemo.TryGetValue(first, out var known)) return known;
             // dy vendosje të skicave (në krah / poshtë prerjes): merret ajo me më pak fletë, pastaj me fletë më të vogla
-            var byWide = SectionSheets((i, n) => Secs(i, n, true), first, nSec, SecKey, name, secSc);
-            var byNarrow = SectionSheets((i, n) => Secs(i, n), first, nSec, SecKey, name, secSc);
-            return secMemo[first] = Cost(byNarrow).CompareTo(Cost(byWide)) < 0 ? byNarrow : byWide;
+            // (prerjet në 1:50 dhe ato në 1:25 në fletë më vete)
+            var made = new List<Sheet>();
+            for (int i0 = first, i1; i0 < nSec; i0 = i1)
+            {
+                for (i1 = i0 + 1; i1 < nSec && ScOf(i1) == ScOf(i0); i1++) { }
+                var byWide = SectionSheets((i, n) => Secs(i, n, true), i0, i1, SecKey, name, ScOf);
+                var byNarrow = SectionSheets((i, n) => Secs(i, n), i0, i1, SecKey, name, ScOf);
+                made.AddRange(Cost(byNarrow).CompareTo(Cost(byWide)) < 0 ? byNarrow : byWide);
+            }
+            return secMemo[first] = made;
         }
         void AddSecSheets(int first)
         {
@@ -215,20 +247,20 @@ public static partial class WallSheet
         // arkitrat mbi dyer: tipet A1, A2 … për gjithë grupin; detaji në fletën e murit ku ndodhet
         var lint = order.ToDictionary(s => s, s => Lintels(s, plans[s], book), ReferenceEqualityComparer.Instance);
         var lintNames = LintelNames(order.SelectMany(s => lint[s]));
-        var elevs = new Dictionary<(WallStack, int), Drawing>();
+        var elevs = ready.Elevs;
         Drawing ElevOf(WallStack s, int es)
         {
             if (!elevs.TryGetValue((s, es), out var e)) elevs[(s, es)] = e = Elevation(p, s, plans[s], book, es, ViewSide(a, s), core, r, lint[s], lintNames);
             return e;
         }
         BarSchedule SchedOf(WallStack s) => book.Schedule(s.Storeys.SelectMany(q => q.Bars).ToList());
-        Drawing KeyOf(WallStack s, double kw, double kh) => WallKeyPlan(p, res, new[] { s }, kw, kh, "VENDNDODHJA " + s.Mark, out _, !core, core ? s.Mark : null);
+        Drawing KeyOf(WallStack s, double kw, double kh) => Once(ready.Keys, (s, kw, kh), () => WallKeyPlan(p, res, new[] { s }, kw, kh, "VENDNDODHJA " + s.Mark, out _, !core, core ? s.Mark : null));
         // detajet e arkitravës së murit në shkallën e dhënë, një për çdo tip
-        List<Drawing> LintOf(WallStack s, int ls) => ls == 0 ? new() : lint[s].GroupBy(x => x.Sig)
-            .Select(g => LintelDetail(g.First(), lintNames[g.Key], g.Count(), book, ViewSide(a, s), ls, LintelSecScale(ls))).ToList();
+        List<Drawing> LintOf(WallStack s, int ls) => ls == 0 ? new() : Once(ready.Lints, (s, ls), () => lint[s].GroupBy(x => x.Sig)
+            .Select(g => LintelDetail(g.First(), lintNames[g.Key], g.Count(), book, ViewSide(a, s), ls, LintelSecScale(ls))).ToList());
 
         // ndërtesa e ulët: dy (ose më shumë) mure të grupit në një A2 vertikale, njëri nën tjetrin, secili me tabelën dhe vendndodhjen e vet
-        var strips = new Dictionary<(WallStack, double), (Drawing C, List<int> Scales)?>();
+        var strips = ready.Strips;
         (Drawing C, List<int> Scales)? Strip(WallStack s, double sw, double sh)
         {
             if (strips.TryGetValue((s, sh), out var known)) return known;
@@ -315,7 +347,7 @@ public static partial class WallSheet
                 right.AddRange(LintAt(ls));
                 var content = Compose(f.Area, ElevOf(s, es), right, key, out var why);
                 var scs = new List<int> { es };
-                if (nSecs > 0) scs.Add(secSc);
+                if (nSecs > 0) scs.AddRange(Enumerable.Range(from, nSecs).Select(ScOf).Distinct());
                 if (ls > 0 && !scs.Contains(ls)) scs.Add(ls);
                 if (ls > 0 && !scs.Contains(LintelSecScale(ls))) scs.Add(LintelSecScale(ls));   // prerja a-a e arkitrës
                 var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Key = s.Mark, Scales = string.Join(", ", scs.Select(x => $"1:{x}")) };
@@ -343,6 +375,8 @@ public static partial class WallSheet
                 }
                 if (sh!.Warnings.Count == 0) break;
             }
+            // "Optimizo fletët": detaji vjen me fletën edhe kur nuk nxë, që të kalojë në fletën tjetër kur kjo ndahet
+            if (opt.MustFit && myLint.Count > 0 && lsUsed == 0) { sh = Make(sh!.Format, int.Parse(sh.Scales.Split(',')[0].Trim()[2..]), 0, lintScales[0]); lsUsed = lintScales[0]; }
             if (myLint.Count > 0 && lsUsed == 0)
                 sh!.Warnings.Add($"Detaji i arkitravës nuk nxë në fletën e murit{(dForced is int d0 ? $" në 1:{d0}" : "")} – me VKFLETA zgjidh një format më të madh.");
             if ((fForced is not null || vForced is not null) && sh!.Warnings.Count > 0)
@@ -415,10 +449,10 @@ public static partial class WallSheet
     /// krah për krah; përndryshe fleta (A2 horizontal ose A1, ajo me më pak letër dhe më pak fletë) mbushet sa nxë me
     /// prerje me radhë, pastaj fleta tjetër (A1 → A0 për një prerje që nuk nxë). Çdo fletë ka vendndodhjen në fund.
     /// </summary>
-    static List<Sheet> SectionSheets(Func<int, int, List<Drawing>> blocks, int first, int total, Func<double, Drawing> key, string name, int sc = SecScale)
+    static List<Sheet> SectionSheets(Func<int, int, List<Drawing>> blocks, int first, int total, Func<double, Drawing> key, string name, Func<int, int> scOf)
     {
         string Title(int i0, int i1) => i0 == i1 ? $"{name} – PRERJA {i0 + 1}-{i0 + 1}" : $"{name} – PRERJET {i0 + 1}-{i0 + 1} ÷ {i1 + 1}-{i1 + 1}";
-        Sheet New(SheetFormat f, Drawing c, int i0, int i1) => new() { Format = f, Content = c, Title = Title(i0, i1), Scales = $"1:{sc}" };
+        Sheet New(SheetFormat f, Drawing c, int i0, int i1) => new() { Format = f, Content = c, Title = Title(i0, i1), Scales = string.Join(", ", Enumerable.Range(i0, i1 - i0 + 1).Select(scOf).Distinct().Select(s => $"1:{s}")) };
         // vendndodhja në fund të fletës; zvogëlohet (deri 65 mm) që fleta të marrë sa më shumë prerje
         Drawing? Fit(SheetFormat f, IEnumerable<Drawing> bl, out string? why)
         {
@@ -465,12 +499,12 @@ public static partial class WallSheet
                     foreach (var f in new[] { Formats.A3, Formats.A2H }.Where(f => f.W * f.H < fmt.W * fmt.H))
                         if (Fit(f, blocks(i, next - i), out _) is { } small) { best = New(f, small, i, next - 1); break; }
                 if (best is null)
-                    foreach (var f in new[] { Formats.A1, Formats.A0 }.Where(f => f.W * f.H > fmt.W * fmt.H))
+                    foreach (var f in new[] { Formats.A1, Formats.A0, Formats.A0V }.Where(f => f.W * f.H > fmt.W * fmt.H))
                     {
                         var c = Fit(f, blocks(i, 1), out var why);
                         best = New(f, c ?? Pack(f, blocks(i, 1), new List<Drawing>(), out _, key(65)), i, i);
                         if (c is not null) break;
-                        best.Warnings.Add($"{f.Name} 1:{sc}: {why}");
+                        best.Warnings.Add($"{f.Name} 1:{scOf(i)}: {why}");
                     }
                 l.Add(best!);
                 i = next;
@@ -667,6 +701,33 @@ public static partial class WallSheet
         return res;
     }
 
+    /// <summary>
+    /// Muret e grupit që në këtë kat nuk takohen më (grupi lidhet te bazamenti): hapësira bosh mes tyre ngushtohet deri 9 cm letre, si me vijë
+    /// thyerjeje, që prerja të mos kërkojë një fletë të madhe pothuaj bosh. Renditja majtas–djathtas dhe lart–poshtë mbetet ajo e planit.
+    /// </summary>
+    static List<(List<List<P2>> Polys, P2 Off)> Apart(List<(WallStack S, WallLevel L)> items, double zc, Func<P2, P2> onPaper)
+    {
+        const double keep = 90; var parts = new List<List<List<P2>>>();
+        foreach (var (s, L) in items)
+        {
+            var mine = SolidAt(L, zc).Select(x => PlanRect(s, L.St, x.A, x.B)).Concat(L.St.Columns.Select(ColumnRect)).Select(q => q.ToList()).ToList(); if (mine.Count == 0) continue;
+            var near = parts.Where(g => g.Any(a => mine.Any(b => Touch(a, b)))).ToList(); foreach (var g in near) { parts.Remove(g); mine.AddRange(g); }
+            parts.Add(mine);
+        }
+        if (parts.Count < 2) return new();
+        var box = parts.Select(g => Geo.BoundsOf(g.SelectMany(q => q).Select(onPaper))).ToList();
+        double[] Squeeze(Func<Box, double> lo, Func<Box, double> hi)
+        {
+            var res = new double[box.Count]; double end = double.NegativeInfinity, cut = 0;
+            foreach (int i in Enumerable.Range(0, box.Count).OrderBy(i => lo(box[i]))) { if (!double.IsNegativeInfinity(end) && lo(box[i]) - end > keep) cut += lo(box[i]) - end - keep; res[i] = -cut; end = Math.Max(end, hi(box[i])); }
+            return res;
+        }
+        var dx = Squeeze(b => b.MinX, b => b.MaxX); var dy = Squeeze(b => b.MinY, b => b.MaxY);
+        return dx.Concat(dy).All(v => v > -30) ? new() : parts.Select((g, i) => (g, new P2(dx[i], dy[i]))).ToList();
+
+        static bool Touch(List<P2> a, List<P2> b) => a.Any(q => Geo.Inside(b, q) || Geo.DistToPoly(b, q) < 300) || b.Any(q => Geo.Inside(a, q) || Geo.DistToPoly(a, q) < 300);
+    }
+
     static Drawing SectionBlock(VkProject p, WallAssembly a, Dictionary<WallStack, WallPlan> plans, WallBook book, SecType t, int no, int sc, Urim r, out string sig, double fitW = 0, int like = -1, bool list = false)
     {
         sig = "";
@@ -681,7 +742,8 @@ public static partial class WallSheet
         // muri i vetëm: prerja shtrihet horizontale, e lexuar si pamja (vertikali rrotullohet 90°); grupi mban drejtimin e planit
         var ux = a.Stacks.Count == 1 ? refS.U * -ViewSide(a, refS) : new P2(1, 0);
         P2 D(P2 v) => new(v.Dot(ux), v.Dot(ux.Perp));
-        P2 M(P2 q) => D(q - o) * k;
+        var apart = new List<(List<List<P2>> Polys, P2 Off)>();
+        P2 M(P2 q) { var m = D(q - o) * k; return apart.Count == 0 ? m : m + apart.MinBy(g => g.Polys.Min(y => Geo.DistToPoly(y, q))).Off; }
         // "jashtë" matet nga qendra e kafazit të mbyllur: krahët e lidhur me të nuk e zhvendosin
         var center = o;
         var ring = a.Stacks.Where(s => s.Joints.Any(j => j.End == 0) && s.Joints.Any(j => j.End == 1)).ToList();
@@ -700,6 +762,10 @@ public static partial class WallSheet
             var L = pl.Levels.FirstOrDefault(x => x.St.Z0 <= zc + 1 && x.St.Z1 >= zc - 1);
             if (L is null) continue;
             items.Add((s, pl, L));
+        }
+        apart.AddRange(Apart(items.Select(i => (i.S, i.L)).ToList(), zc, q => D(q - o) * k));
+        foreach (var (s, pl, L) in items)
+        {
             foreach (var (x0, x1) in SolidAt(L, zc))
                 rects.Add(WallCorners.Outline(s, L.St, x0, x1, Math.Abs(x0 - L.Ue0) < 1, Math.Abs(x1 - L.Ue1) < 1).Select(M).ToList());
             for (int i = solids.Count; i < rects.Count; i++) solids.Add((s, rects[i]));
@@ -905,7 +971,7 @@ public static partial class WallSheet
         var e = d.Extents;
         string title = $"PRERJA {no}-{no}";
         var all = refS.Storeys;
-        d.T(new P2(e.MinX, e.MaxY + 4), 2.5, $"({Range(t.Ks.Select(i => all[i]).ToList(), all)})", Layers.Text);
+        d.T(new P2(e.MinX, e.MaxY + 4), 2.5, $"({Range(t.Ks.Select(i => all[i]).ToList(), all)})" + (apart.Count > 0 ? " – muret e palidhura janë afruar, vendi i tyre te VENDNDODHJA" : ""), Layers.Text);
         d.ViewTitle(new P2(e.MinX, e.MaxY + 9), title, $"SH. 1:{sc}", 4.0);
         // skicat e stafave dhe të kapëseve nën prerje (pa shkallë, si në tabelë)
         var skSets = items.SelectMany(x => x.L.St.Bars).Where(b => b.Part is WallPart.HorHoop or WallPart.HorU or WallPart.Hoop or WallPart.Link or WallPart.EndCap or WallPart.Corner).ToList();

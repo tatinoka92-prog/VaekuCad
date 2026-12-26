@@ -155,7 +155,7 @@ public static class ComponentKinds
             case "K-M" when it.Kind == Components.BasementWalls:
                 return new[] { new ScaleChoice(ScaleSlot.View, "Pamja", SheetOptions.ViewScales, 50, 1), new ScaleChoice(ScaleSlot.Section, "Detajet", new[] { 20, 25 }, 20, 0) };
             // prerjet në plan të kafazit ose të grupit: fletë pa pamje
-            case "K-M" when s is not null && s.Key == s.Title: return new[] { new ScaleChoice(ScaleSlot.Section, "Prerjet", SheetOptions.SectionScales, 25, 0) };
+            case "K-M" when s is not null && (s.Key == s.Title || s.Key.Contains(" – PRERJ", StringComparison.Ordinal)): return new[] { new ScaleChoice(ScaleSlot.Section, "Prerjet", SheetOptions.SectionScales, 25, 0) };
             case "K-M": return new[] { new ScaleChoice(ScaleSlot.View, "Pamja", SheetOptions.ViewScales, 50, 0), new ScaleChoice(ScaleSlot.Section, "Prerjet", SheetOptions.SectionScales, 25, 1) };
             case "K-B": return new[] { new ScaleChoice(ScaleSlot.View, "Pamja", new[] { 25, 50, 75, 100 }, 50, 0), new ScaleChoice(ScaleSlot.Section, "Prerjet", c, 20, 1) };
             case "K-S": return new[] { new ScaleChoice(ScaleSlot.View, "Plani", new[] { 50, 75, 100, 150, 200 }, 100, 0) };
@@ -416,7 +416,8 @@ public static partial class Components
     {
         var floors = PlanSheet.Floors(p, r);
         if (SlabChecks.Find(p, floors, elementId) is not { } at) { log.Add("Soleta nuk gjendet në asnjë plan."); return new(); }
-        string owner = SlabSheet.Owner(at.Floor), sig = SlabSig(p, r, opt, floors);
+        string owner = SlabSheet.Owner(at.Floor), kind = at.Floor.Slabs.Any(s => s.Kind == SlabKind.Raft) ? "K-TH" : "K-S", sig = SlabSig(p, r, opt, floors);
+        if (opt.FitFor(kind) is not null) return Pipeline.SlabSheets(p, r, log, opt: opt, only: kind).Where(s => s.Owners.Contains(owner)).ToList();
         lock (SlabLock)
         {
             if (_slabSig == sig && SlabCommons.TryGetValue(owner, out var cm))
@@ -470,6 +471,11 @@ public static partial class Components
                 var jf = floors.FirstOrDefault(f => f.Panels.Any(x => SlabChecks.Same(p, f.Fl, x.S).Contains(elementId)));
                 if (jf is null) { log.Add("Soleta me traveta nuk u projektua."); return new(); }
                 int n = floors.IndexOf(jf) + 1;
+                if (opt.FitFor("K-ST") is not null)
+                {
+                    var key = JoistSheet.All(p, r, new List<JoistFloor> { jf }, () => "K-ST-00", new List<string>())[0].Key;
+                    return Pipeline.JoistSheets(p, r, log, opt: opt).Where(s => s.Key.Split(", ").Contains(key) || s.Key.StartsWith(key, StringComparison.Ordinal)).ToList();
+                }
                 return JoistSheet.All(p, r, new List<JoistFloor> { jf }, () => $"K-ST-{n++:00}", log, opt);
             }
             default: return FoundationSheets(p, r, elementId, opt, log);
@@ -483,9 +489,23 @@ public static partial class Components
     public static Dictionary<string, string>? Codes(VkProject p, Urim r, string kind, SheetOptions opt)
     {
         if (kind is not (Walls or Cores or BasementWalls or Stairs)) return null;
-        var res = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s in kind == Stairs ? Pipeline.StairSheets(p, r, new(), opt: opt) : Pipeline.WallSheets(p, r, new(), 1, opt)) res.TryAdd(s.Key, s.Code);
+        var res = new SheetCodes(); bool fit = kind != Stairs && opt.FitFor("K-M") is not null;
+        if (fit) { opt = opt.Few(null, null); opt.OnFit = f => res.With = f.With; }
+        var units = fit ? Analysis.Walls.Build(p, r.For(p.Info), pools: false).Assemblies.Select(a => a.Mark).Append(Basement).ToHashSet() : new HashSet<string>();
+        foreach (var s in kind == Stairs ? Pipeline.StairSheets(p, r, new(), opt: opt) : Pipeline.WallSheets(p, r, new(), 1, opt))
+        {
+            res.TryAdd(s.Key, s.Code);
+            var own = s.Owners.Where(units.Contains).ToList(); foreach (var u in own) { if (!res.Mates.TryGetValue(u, out var set)) res.Mates[u] = set = new HashSet<string>(); set.UnionWith(own); }
+        }
         return res;
+    }
+
+    /// <summary>Çelësi i fletës → kodi, dhe me "Optimizo fletët" cilat fletë janë bashkuar e cilët grupe ndajnë fletë.</summary>
+    public sealed class SheetCodes : Dictionary<string, string>
+    {
+        public SheetCodes() : base(StringComparer.OrdinalIgnoreCase) { }
+        public IReadOnlyDictionary<string, string>? With { get; internal set; }
+        public Dictionary<string, HashSet<string>> Mates { get; } = new();
     }
 
     static List<Sheet> FoundationSheets(VkProject p, Urim r, string elementId, SheetOptions opt, List<string> log)
@@ -495,6 +515,13 @@ public static partial class Components
         var floors = PlanSheet.Floors(p, r);
         bool raft = floors.Any(f => f.Lowest && f.Slabs.Any(s => s.Kind == SlabKind.Raft));
         if (raft && PlanSheet.KindOf(el) == SlabKind.Raft && !Footings.IsPad(el) && !Footings.IsStrip(el)) return SlabFloorSheets(p, r, elementId, opt, log);
+        if (opt.FitFor("K-TH") is not null)
+        {
+            string? own = PitDesign.Run(p, r).FirstOrDefault(x => x.Id == elementId || x.Ids.Contains(elementId))?.Mark;
+            if (own is null && p.Elements.Any(PileDesign.IsPile)) { var (pl, cp) = PileDesign.Run(p, r); own = pl.FirstOrDefault(x => x.Ids.Contains(elementId))?.Mark ?? cp.FirstOrDefault(x => x.Ids.Contains(elementId))?.Mark; }
+            if (own is null) { var (pd0, st0) = Footings.Run(p, r); own = pd0.Concat(st0).FirstOrDefault(x => x.Ids.Contains(elementId))?.Mark; }
+            if (own is not null) return Pipeline.SlabSheets(p, r, log, opt: opt, only: "K-TH").Where(s => s.OwnedBy(new[] { own })).ToList();
+        }
         // numrat vazhdojnë pas fletëve të radierit, si te Pipeline.SlabSheets
         var th = new List<string>();
         if (raft && floors.FirstOrDefault(f => f.Lowest)?.Slabs.FirstOrDefault(s => s.Kind == SlabKind.Raft) is { } rs)

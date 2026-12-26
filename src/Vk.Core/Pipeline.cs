@@ -202,6 +202,19 @@ public static class Pipeline
     }
 
     /// <summary>
+    /// "Optimizo fletët": lloji me formatin e zgjedhur te <see cref="SheetOptions.Fit"/> (<see cref="SheetFit"/>). Nga ndërtimi i parë mbeten
+    /// mesazhet për elementet (pa armim …); numrat e fletëve dhe paralajmërimet janë ato të fletëve të reja.
+    /// </summary>
+    static List<Sheet> Fitted(string kind, SheetOptions opt, List<string> log, Func<SheetOptions, List<string>, List<Sheet>> build, Func<SheetOptions, List<string>, List<Sheet>>? direct = null)
+    {
+        List<string>? first = null; var own = new List<string>();
+        List<Sheet> Do(Func<SheetOptions, List<string>, List<Sheet>> f, SheetOptions o) { var l = new List<string>(); var s = f(o, l); first ??= l; return s; }
+        var res = SheetFit.Run(kind, opt.FitFor(kind)!, opt, own, o => Do(build, o), direct is null ? null : o => Do(direct, o));
+        log.AddRange(first!.Where(x => !x.StartsWith("K-", StringComparison.Ordinal) && !x.Contains("×A", StringComparison.Ordinal))); log.AddRange(own);
+        return res;
+    }
+
+    /// <summary>
     /// Fletët K-M të mureve: për çdo kafaz ashensori dhe grup muresh sizmikë prerjet + pamjet; muret e bazamentit
     /// gjithmonë në NJË fletë tip (detaji, pamja tip, qoshja, tabelat për të gjitha muret).
     /// </summary>
@@ -210,12 +223,18 @@ public static class Pipeline
         PileDesign.Normalize(p);
         r = Rules(p, r);
         var res = Walls.Build(p, r, pools: false);
+        return opt?.FitFor("K-M") is not null ? Fitted("K-M", opt, log, (o, l) => WallPages(p, r, res, l, firstNo, o)) : WallPages(p, r, res, log, firstNo, opt);
+    }
+
+    static List<Sheet> WallPages(VkProject p, Urim r, Walls.Result res, List<string> log, int firstNo, SheetOptions? opt)
+    {
         var sheets = new List<Sheet>();
         int no = firstNo;
         string Next() => $"K-M-{no++:00}";
         foreach (var a in res.Assemblies.Where(a => a.Kind != WallKind.Basement)
                                         .OrderBy(a => a.Kind == WallKind.Core ? 0 : 1).ThenBy(a => a.Mark, NaturalComparer.Instance))
         {
+            if (opt?.Only is { } few && !few.Contains(a.Mark)) continue;
             if (a.Stacks.All(s => s.Storeys.All(st => st.Bars.Count == 0))) { log.Add($"Muri {a.Mark}: pa armim – u kalua."); continue; }
             foreach (var sh in WallSheet.Assembly(p, res, a, r, Next, opt))
             {
@@ -226,7 +245,7 @@ public static class Pipeline
                 foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
             }
         }
-        if (WallSheet.Basement(p, res, r, Next(), opt) is { } bs)
+        if (opt?.Only?.Contains(Edit.Components.Basement) != false && WallSheet.Basement(p, res, r, Next(), opt) is { } bs)
         {
             bs.Owners.Add(Edit.Components.Basement);
             opt?.Apply(bs);
@@ -245,6 +264,12 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> BeamSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null, ICollection<string>? only = null)
     {
+        if (opt?.FitFor("K-B") is { } fit)
+        {
+            // trarët i mbush vetë rregulli i fletës (rresht pas rreshti, prerjet dhe tabelat e përbashkëta), vetëm me formatin e zgjedhur
+            var one = r.Copy(); one.BeamSheetMin = one.BeamSheetMax = fit;
+            return Fitted("K-B", opt, log, (o, l) => BeamSheets(p, r, l, firstNo, o, only), (o, l) => BeamSheets(p, one, l, firstNo, o, only));
+        }
         PileDesign.Normalize(p);
         int no = firstNo;
         var sheets = BeamSheet.All(p, r, () => $"K-B-{no++:00}", log, opt, only);
@@ -261,16 +286,33 @@ public static class Pipeline
     {
         PileDesign.Normalize(p);
         r = Rules(p, r);
-        int no = firstNo;
-        var sheets = PlanSheet.All(p, r, () => $"K-SP-{no++:00}", log, opt?.Plan);
-        if (sheets.Count > 0)
-            log.Add($"Planet e strukturave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
-        return sheets;
+        if (opt?.FitFor("K-SP") is { } fit)
+        {
+            // planet e kateve bien njëri mbi tjetrin në çdo fletë: formati i përbashkët, shkalla rritet vetëm kur plani nuk nxë
+            var made = Plans(opt.Plan, log);
+            if (opt.OnFit is { } tell)
+            {
+                var free = opt.Plan!.Clone(); free.Fit = null; var was = Plans(free, new List<string>()); int cls = SheetFit.Class(SheetFit.Of(fit, false));
+                SheetBrief B(Sheet s, bool now) => new(s.Code, s.Key, s.Format.Name, s.Scales, SheetFit.Fill(s), !now ? "" : s.Warnings.Any(w => w.StartsWith("Plani nuk nxë", StringComparison.Ordinal) && w.Contains("zgjidh")) || SheetFit.Class(s.Format) < cls ? SheetFit.TooBig : s.Scales != was[0].Scales ? $"shkalla {was[0].Scales} → {s.Scales}" : "");
+                tell(new FitReport("K-SP", fit, was.Select(s => B(s, false)).ToList(), made.Select(s => B(s, true)).ToList()));
+            }
+            return made;
+        }
+        return Plans(opt?.Plan, log);
+
+        List<Sheet> Plans(PlanNotes? notes, List<string> log)
+        {
+            int no = firstNo; var sheets = PlanSheet.All(p, r, () => $"K-SP-{no++:00}", log, notes);
+            if (sheets.Count > 0)
+                log.Add($"Planet e strukturave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+            return sheets;
+        }
     }
 
     /// <summary>Fletët K-KP: plani i piketimit të themelit 1:100 me tabelat e largësive nga akset (kolonat, muret, themelet, pilotat).</summary>
     public static List<Sheet> SettingOutSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
+        if (opt?.FitFor("K-KP") is not null) return Fitted("K-KP", opt, log, (o, l) => SettingOutSheets(p, r, l, firstNo, o));
         PileDesign.Normalize(p);
         r = Rules(p, r);
         int no = firstNo;
@@ -283,6 +325,7 @@ public static class Pipeline
     public static List<Sheet> DigSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         if (opt?.Plan is not { Digs.Count: > 0 } notes) return new();
+        if (opt.FitFor("K-GR") is not null) return Fitted("K-GR", opt, log, (o, l) => DigSheets(p, r, l, firstNo, o));
         r = Rules(p, r); int no = firstNo; var sheets = DigSheet.All(p, r, () => $"K-GR-{no++:00}", notes, opt);
         if (sheets.Count > 0) log.Add($"Gërmimi: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
         return sheets;
@@ -292,13 +335,34 @@ public static class Pipeline
     /// Armimi i soletave (K-S) dhe i radierit (K-TH) mbi bazën e planeve K-SP: rrjetat poshtë/sipër në X dhe Y, shtesat
     /// mbi trarë, shufrat rreth hapjeve; tabela e hekurit sipër legjendës.
     /// </summary>
-    public static List<Sheet> SlabSheets(VkProject p, Urim r, List<string> log, int firstSlab = 1, int firstRaft = 1, SheetOptions? opt = null)
+    /// <param name="only">"K-TH" = vetëm themelet, "K-S" = vetëm soletat; null = të gjitha.</param>
+    public static List<Sheet> SlabSheets(VkProject p, Urim r, List<string> log, int firstSlab = 1, int firstRaft = 1, SheetOptions? opt = null, string? only = null)
     {
+        if (opt is not null && (opt.FitFor("K-TH") ?? opt.FitFor("K-S")) is not null)
+        {
+            var both = new List<Sheet>();
+            foreach (var k in new[] { "K-TH", "K-S" }.Where(k => only is null || only == k))
+                both.AddRange(opt.FitFor(k) is null ? SlabSheets(p, r, log, firstSlab, firstRaft, opt.NoFit(), k) : Slabs(k));
+            return both;
+        }
         PileDesign.Normalize(p);
         r = Rules(p, r);
+        return SlabPages(p, r, Designs(only, log), log, firstSlab, firstRaft, opt, only);
+
+        List<SlabFloorDesign> Designs(string? k, List<string> l) => k is null ? SlabDesign.Run(p, r, l) : SlabDesign.Run(p, r, l, fl => fl.Slabs.Any(s => s.Kind == SlabKind.Raft) == (k == "K-TH"));
+        // projektimi i soletave bëhet një herë për të gjitha provat e fletës
+        List<Sheet> Slabs(string k)
+        {
+            PileDesign.Normalize(p); r = Rules(p, r); var said = new List<string>(); var fds = Designs(k, said);
+            return Fitted(k, opt!, log, (o, l) => { l.AddRange(said); return SlabPages(p, r, fds, l, firstSlab, firstRaft, o, k); });
+        }
+    }
+
+    static List<Sheet> SlabPages(VkProject p, Urim r, List<SlabFloorDesign> designs, List<string> log, int firstSlab, int firstRaft, SheetOptions? opt, string? only)
+    {
         int ns = firstSlab, nt = firstRaft;
-        var designs = SlabDesign.Run(p, r, log);
         var sheets = SlabSheet.All(p, r, raft => raft ? $"K-TH-{nt++:00}" : $"K-S-{ns++:00}", log, designs, opt);
+        if (only == "K-S") return Told();
         // gropat e ashensorit: pas fletëve të radierit, me referencën te to për shufrat e pllakës
         var pits = PitDesign.Run(p, r, log, designs);
         if (pits.Count > 0)
@@ -312,10 +376,15 @@ public static class Pipeline
         // themelet e veçuara dhe shiritat (trarët lidhës janë te fletët K-B)
         var (pads, strips) = Footings.Run(p, r, log);
         if (pads.Count + strips.Count > 0) sheets.AddRange(FootingSheet.All(p, r, pads, strips, () => $"K-TH-{nt++:00}", log, opt));
-        if (sheets.Count > 0)
-            log.Add($"Armimi i soletave: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}), " +
-                    $"{designs.Sum(d => d.Weight):0} kg hekur.");
-        return sheets;
+        return Told();
+
+        List<Sheet> Told()
+        {
+            if (sheets.Count > 0)
+                log.Add($"Armimi i soletave: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}), " +
+                        $"{designs.Sum(d => d.Weight):0} kg hekur.");
+            return sheets;
+        }
     }
 
     /// <summary>Referenca te fletët e radierit në fletën e gropës: "K-TH-01÷02".</summary>
@@ -328,6 +397,9 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> StairSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, bool heights = true, SheetOptions? opt = null, string? only = null)
     {
+        // fletët e bashkuara mbajnë disa shkallë: ndërtohen të gjitha, pastaj merren ato të shkallës
+        if (opt?.FitFor("K-SH") is not null)
+            return Fitted("K-SH", opt, log, (o, l) => StairSheets(p, r, l, only is null ? firstNo : 1, heights, o)).Where(s => only is null || s.OwnedBy(new[] { only })).ToList();
         r = Rules(p, r);
         var cases = StairDesign.Run(p, r, log);
         var towers = heights ? StairTowers.Of(p) : new List<StairTower>();
@@ -370,6 +442,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> RampSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
+        if (opt?.FitFor("K-RA") is not null) return Fitted("K-RA", opt, log, (o, l) => RampSheets(p, r, l, firstNo, o));
         r = Rules(p, r);
         var cases = RampDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
@@ -385,6 +458,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> PoolSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
+        if (opt?.FitFor("K-PI") is not null) return Fitted("K-PI", opt, log, (o, l) => PoolSheets(p, r, l, firstNo, o));
         r = Rules(p, r);
         var cases = PoolDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
@@ -400,7 +474,12 @@ public static class Pipeline
         r = Rules(p, r);
         var floors = JoistDesign.Run(p, r, log);
         if (floors.Count == 0) return new List<Sheet>();
-        int n = firstNo;
+        return opt?.FitFor("K-ST") is not null ? Fitted("K-ST", opt, log, (o, l) => JoistPages(p, r, floors, l, firstNo, o)) : JoistPages(p, r, floors, log, firstNo, opt);
+    }
+
+    static List<Sheet> JoistPages(VkProject p, Urim r, List<JoistFloor> all, List<string> log, int firstNo, SheetOptions? opt)
+    {
+        int n = firstNo; var floors = opt?.Only is { } few ? all.Where(f => few.Contains(JoistSheet.Owner(f))).ToList() : all;
         var sheets = JoistSheet.All(p, r, floors, () => $"K-ST-{n++:00}", log, opt);
         log.Add($"Travetat: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
@@ -431,12 +510,14 @@ public static class Pipeline
     }
 
     /// <summary>Fletët K-PR: hekuri i projektit (kg për çdo Ø dhe grup) dhe plani i prerjes nga shufrat 12 m.</summary>
-    public static List<Sheet> CuttingSheets(VkProject p, Urim r, List<string> log, out List<CutPlan> plans, int firstNo = 1)
+    public static List<Sheet> CuttingSheets(VkProject p, Urim r, List<string> log, out List<CutPlan> plans, int firstNo = 1, SheetOptions? opt = null)
     {
-        plans = CutPlans(p, r, log, out var parts);
+        var cut = plans = CutPlans(p, r, log, out var parts);
         if (plans.Count == 0) return new();
-        int n = firstNo;
-        var sheets = CuttingSheet.All(plans, parts, r.For(p.Info), () => $"K-PR-{n++:00}");
+        List<Sheet> Make(string? fit = null) { int n = firstNo; return CuttingSheet.All(cut, parts, r.For(p.Info), () => $"K-PR-{n++:00}", fit: fit); }
+        // rreshtat e skemave ndahen vetë në çdo format
+        if (opt?.FitFor("K-PR") is { } to) return Fitted("K-PR", opt, log, (_, _) => Make(), (_, _) => Make(to));
+        var sheets = Make();
         foreach (var s in sheets) foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
         return sheets;
     }
@@ -444,6 +525,7 @@ public static class Pipeline
     /// <summary>Fletët K-K për çdo grup kolonash identike.</summary>
     public static List<Sheet> ColumnSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null, ICollection<string>? only = null)
     {
+        if (opt?.FitFor("K-K") is not null) return Fitted("K-K", opt, log, (o, l) => ColumnSheets(p, r, l, firstNo, o, only));
         PileDesign.Normalize(p);
         r = Rules(p, r);
         var stacks = Columns.Stacks(p, r);

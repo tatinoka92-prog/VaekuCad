@@ -31,7 +31,7 @@ sealed partial class MainWindow : Window
     readonly TextBlock _sub = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(0, 4, 0, 0) };
     readonly WrapPanel _cards = new() { Margin = new Thickness(18, 0, 8, 18) };
     readonly Button _all = Ui.Flat("Eksporto projektin  ▾", primary: true);
-    readonly Button _info = Ui.Flat("Të dhënat e projektit…");
+    readonly Button _info = Ui.Flat("Të dhënat e projektit…"), _fit = Ui.Flat("Optimizo fletët…");
     readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(16, 8, 16, 8) };
     readonly ProgressBar _bar = new() { IsIndeterminate = true, Height = 3, Visibility = Visibility.Collapsed, Foreground = Ui.B(Ui.Red), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -158,6 +158,11 @@ sealed partial class MainWindow : Window
         };
         DockPanel.SetDock(_info, Dock.Right);
         head.Children.Add(_info);
+        _fit.Padding = new Thickness(14, 7, 14, 7); _fit.Margin = new Thickness(0, 0, 8, 0); _fit.VerticalAlignment = VerticalAlignment.Top;
+        _fit.ToolTip = "Të gjitha fletët e projektit në A3, A2 ose A1: të voglat bashkohen, të mëdhatë ndahen ose zvogëlohen";
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_fit, "optimizo");
+        _fit.Click += (_, _) => { if (!_busy && Session.Project is not null) SheetFitWindow.Open(this, t => { Say(t); ShowProject(); }); };
+        DockPanel.SetDock(_fit, Dock.Right); head.Children.Add(_fit);
         var ts = new StackPanel { Margin = new Thickness(0, 0, 20, 0) };
         ts.Children.Add(_title); ts.Children.Add(_sub);
         head.Children.Add(ts);
@@ -278,7 +283,7 @@ sealed partial class MainWindow : Window
         ShowTitle();
         var p = Session.Project;
         ShowNotes(p is null ? Array.Empty<string>() : Session.Warnings);
-        _all.Visibility = _info.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
+        _all.Visibility = _info.Visibility = _fit.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
         _recentsBox.Visibility = _all.Visibility;   // pa projekt të hapur dalin vetëm në mes (ShowRecents)
         if (p is null)
         {

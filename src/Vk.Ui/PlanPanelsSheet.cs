@@ -160,6 +160,30 @@ public sealed partial class PlanWindow
     void Page(Action<PlanPage> f, string say = "") { if (_ed.Floor is not { } fl) return; _s.EditNotes(x => x.EditPage(fl, f)); NotesChanged(); if (say.Length > 0) Say(say + (_s.Notes.OwnPage(fl) || SheetFloors(fl) < 2 ? "" : " · te të gjitha planet") + " (Ctrl+Z e kthen)."); }
     int SheetFloors(PlanSheet.Floor fl) => _s.Floors().Count(f => f.Tower == fl.Tower);
 
+    // ---------------------------------------------------------------- "Optimizo fletët"
+
+    SheetFitPanel? _fitCard; bool _fitOpen;
+    /// <summary>"Optimizo fletët" nën kartelën e fletës, e palosur; planet e mbajnë zgjedhjen te shënimet e veta, me Ctrl+Z.</summary>
+    void FitCard()
+    {
+        var b = Ui.Flat("Optimizo fletët " + (_fitOpen ? "▴" : "▾")); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Margin = new Thickness(12, 0, 12, 10); b.ToolTip = "Të gjitha fletët në A3, A2 ose A1, ky lloj ose të gjitha."; AutomationProperties.SetAutomationId(b, "optimizo"); b.Click += (_, _) => Guard("OPTIMIZO", () => { _fitOpen = !_fitOpen; RefreshRight(); }); _right.Children.Add(b);
+        if (!_fitOpen) return;
+        _fitCard ??= new SheetFitPanel(new SheetFitPanel.Source { Own = () => ("planet", new[] { "K-SP", "K-KP", "K-GR" }), Model = FitModel, Options = () => { var o = Session.CopySheetOpt(); o.Plan = _s.Notes.Clone(); return o; }, Apply = FitApply, Guard = Guard });
+        (_fitCard.Parent as Panel)?.Children.Remove(_fitCard); _right.Children.Add(_fitCard); string now = $"{_s.Version}|{_s.Notes.Fit}"; if (_fitFor != now) { _fitFor = now; _fitCard.Reset(); }
+    }
+    string _fitFor = "";
+    /// <summary>Plani siç është tani, edhe i paruajtur, i armuar (llojet e tjera kanë nevojë për hekurin).</summary>
+    VkProject FitModel() { var p = Vk.Core.Edit.RebarEditor.Clone(_s.Live, chosen: true); Pipeline.Detail(p, _s.Rules, new List<string>(), Session.Manual); return p; }
+    void FitApply(IReadOnlyList<string> prefixes, string? target)
+    {
+        if (prefixes.Contains("K-SP") && _s.Notes.Fit != target) { _s.EditNotes(x => x.Fit = target); _fitFor = $"{_s.Version}|{target}"; NotesChanged(); }
+        var other = prefixes.Where(x => x != "K-SP").ToList(); if (other.Count > 0) Session.SetFit(other, target); Say($"Fletët: {target ?? "Auto"} · {(prefixes.Count > 3 ? "të gjitha llojet" : "planet, piketimi, gërmimi")} (Ctrl+Z e kthen te planet).");
+    }
+    void FitOutside(IReadOnlyList<string> prefixes, string? target) => Dispatcher.BeginInvoke(() => Guard("OPTIMIZO", () =>
+    {
+        if (_closed || !prefixes.Contains("K-SP") || _s.Notes.Fit == target) return; _s.EditNotes(x => x.Fit = target); NotesChanged();
+    }));
+
     void ScopeRow(StackPanel c, PlanSheet.Floor fl)
     {
         if (SheetFloors(fl) < 2) return; bool own = _s.Notes.OwnPage(fl);
@@ -198,6 +222,7 @@ public sealed partial class PlanWindow
         if (_s.Notes.OwnPage(fl)) d.Children.Add(Link("Jepua këto zgjedhje të gjitha planeve", "fletaNdaj", () => { _s.EditNotes(x => x.SharePage(_s.Floors(), fl)); NotesChanged(); Say("Të gjitha planet kanë tani të njëjtën shkallë, format dhe prerje (Ctrl+Z e kthen)."); }));
         if (!g.Auto) d.Children.Add(Link("Fleta si e bën programi", "fletaAuto", () => { _s.EditNotes(x => x.AutoPage(fl)); NotesChanged(); }));
 
+        FitCard();
         var k0 = Card("Kuotat", "të miat"); var dm = Ui.Flat("+ Kuotë"); AutomationProperties.SetAutomationId(dm, "fletaKuote"); dm.HorizontalAlignment = HorizontalAlignment.Left; dm.Click += (_, _) => Guard("KUOTA", StartDims); k0.Children.Add(dm);
         k0.Children.Add(Hint("Kliko elementin dhe vendin: kuota del paralele me të. Klik mbi një kuotë të planit dhe Del e fshin vetëm atë; Shift+Del gjithë rreshtin."));
     }

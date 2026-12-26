@@ -695,13 +695,14 @@ public static class StairHeight
             if (p.LevelsOf(tw.Tower).Any(l => Math.Abs(l.Elev - ld.P1.Z) < 30)) continue;
             d.LevelMark(M(new P2(bb.Center.X, bb.MaxY)) + new P2(0, 0.2), Num.Level(ld.P1.Z), "", false);
         }
-        // vertikalet djathtas: krahët (n×r) dhe katet
+        // vertikalet djathtas: krahët (n×r) dhe katet; në shkallë të vogël "10×17=170" që nuk hyn mes shenjave mbetet "170"
+        string? Short(string s, double len) => scale <= 50 || TextMetrics.Width(s, 1.8) + 1 <= len * k ? s : null;
         double xV = t1 * k + 7, xS = flightDims ? xV + 11 : xV;
         var fl = tw.Flights.Select(f => (Z0: Math.Min(f.P1.Z, f.P2.Z), Z1: Math.Max(f.P1.Z, f.P2.Z), N: f.Steps)).OrderBy(x => x.Z0).ToList();
         foreach (var x in fl.GroupBy(x => Math.Round(x.Z0 / 10)).Select(g => g.First()).Where(_ => flightDims))
         {
             int n = x.N > 0 ? x.N : Math.Max(1, (int)Math.Round((x.Z1 - x.Z0) / 175));
-            d.Add(new Dim(new P2(xV, x.Z1 * k), new P2(xV, x.Z0 * k), 0, scale, Layers.Dim, $"{n}×{Num.F((x.Z1 - x.Z0) / n / 10, "0.0#")}={Num.Cm(x.Z1 - x.Z0)}"));
+            d.Add(new Dim(new P2(xV, x.Z1 * k), new P2(xV, x.Z0 * k), 0, scale, Layers.Dim, Short($"{n}×{Num.F((x.Z1 - x.Z0) / n / 10, "0.0#")}={Num.Cm(x.Z1 - x.Z0)}", x.Z1 - x.Z0)));
         }
         var lvs = p.LevelsOf(tw.Tower).Select(l => l.Elev).Where(z => z >= tw.Z0 - 30 && z <= tw.Z1 + 30).OrderBy(z => z).ToList();
         for (int i = 0; i + 1 < lvs.Count; i++) d.Add(new Dim(new P2(xS, lvs[i + 1] * k), new P2(xS, lvs[i] * k), 0, scale, Layers.Dim));
@@ -717,7 +718,7 @@ public static class StairHeight
             if (par)
             {
                 double r0 = pl.T(f.From), r1 = pl.T(f.To);
-                marks.Add((Math.Min(r0, r1), $"{f.N - 1}×{Num.Cm5(f.G)}={Num.Cm((f.N - 1) * f.G)}", Math.Max(r0, r1)));
+                marks.Add((Math.Min(r0, r1), Short($"{f.N - 1}×{Num.Cm5(f.G)}={Num.Cm((f.N - 1) * f.G)}", Math.Abs(r1 - r0)), Math.Max(r0, r1)));
                 marks.Add((Math.Max(r0, r1), null, 0));
             }
             else { marks.Add((ta, null, 0)); marks.Add((tb, null, 0)); }

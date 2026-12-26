@@ -99,12 +99,23 @@ static class ProjectTools
         sb.AppendLine(Line("të gjitha kolonat", o.Format, o.ViewScale, o.SectionScale, o.DetailScale));
         foreach (var k in keys)
             sb.AppendLine(Line(k, o.PerMark.GetValueOrDefault(k), Get(o.ViewPerMark, k), Get(o.SectionPerMark, k), Get(o.DetailPerMark, k)));
+        var fit = SheetKinds.All.SelectMany(k => k.Prefixes).Select(x => x.TrimEnd('-')).Where(x => o.FitFor(x) is not null).ToList();
+        if (fit.Count > 0) sb.AppendLine("  Optimizo fletët: " + string.Join(", ", fit.Select(x => $"{x} në {o.FitFor(x)}")));
         return sb.ToString().TrimEnd();
     }
 
     public static JsonObject SetSheet(JsonObject a, string next = "")
     {
         int? S(string k) => a[k] is null ? null : McpProtocol.Int(a, k, 0);
+        if (McpProtocol.Str(a, "fit") is { } to)
+        {
+            var all = SheetKinds.All.SelectMany(k => k.Prefixes).Select(x => x.TrimEnd('-')).ToList(); var mark = (McpProtocol.Str(a, "mark") ?? "").Trim().TrimEnd('-').ToUpperInvariant();
+            string? t = to.Trim().ToUpperInvariant() is "AUTO" or "" ? null : to.Trim().ToUpperInvariant();
+            if (t is not null && !SheetFit.Targets.Contains(t)) return McpProtocol.Text($"fit duhet Auto, {string.Join(", ", SheetFit.Targets)}.", true);
+            if (mark.Length > 0 && !all.Contains(mark)) return McpProtocol.Text($"fit vlen për një lloj flete ({string.Join(", ", all)}) ose bosh = të gjitha.", true);
+            Session.SetFit(mark.Length > 0 ? new[] { mark } : all, t);
+            return McpProtocol.Text($"U ruajt: {(mark.Length > 0 ? mark : "të gjitha llojet")} në {t ?? "Auto"}.\n" + SheetOptText() + (next.Length > 0 ? "\n" + next : ""));
+        }
         var err = Session.SheetOpt.Set(McpProtocol.Str(a, "mark") ?? "", McpProtocol.Str(a, "format"), S("view_scale"), S("section_scale"), S("detail_scale"));
         if (err is not null) return McpProtocol.Text(err, true);
         Session.SaveSheetOpt();
@@ -146,7 +157,7 @@ static class ProjectTools
             .Select(b => $"  {b.Key,-16} x {b.Value.MinX:0.#}–{b.Value.MaxX:0.#}  y {b.Value.MinY:0.#}–{b.Value.MaxY:0.#} mm"));
         if (McpProtocol.Bool(a, "reset", false))
         {
-            Session.SheetOpt.ClearMoves(sh.Key);
+            Session.SheetOpt.ClearMoves(sh.EditKey);
             Session.SaveSheetOpt();
             return McpProtocol.Text($"{sh.Key}: blloqet u kthyen në vendet e programit (edhe ato të fshira).");
         }
@@ -156,12 +167,12 @@ static class ProjectTools
                                     (block.Length > 0 ? $"Blloku '{block}' nuk ekziston. " : "") + "Blloqet:\n" + Blocks(sh), block.Length > 0);
         if (McpProtocol.Bool(a, "delete", false))
         {
-            Session.SheetOpt.HideBlock(sh.Key, block);
+            Session.SheetOpt.HideBlock(sh.EditKey, block);
             Session.SaveSheetOpt();
             return McpProtocol.Text($"{sh.Key}: '{block}' u fshi nga fleta (ruhet në vk_fletet.json; reset=true e kthen).\nBlloqet tani:\n" + Blocks(SheetOf(hit.Item, hit.Kind, log) ?? sh));
         }
         double dx = McpProtocol.Num(a, "dx", 0), dy = McpProtocol.Num(a, "dy", 0);
-        Session.SheetOpt.MoveBlock(sh.Key, block, dx, dy);
+        Session.SheetOpt.MoveBlock(sh.EditKey, block, dx, dy);
         Session.SaveSheetOpt();
         var after = SheetOf(hit.Item, hit.Kind, log) ?? sh;
         return McpProtocol.Text($"{sh.Key}: '{block}' u zhvendos {dx:0.#} / {dy:0.#} mm (ruhet në vk_fletet.json; vlen edhe te vizatimi dhe eksporti).\n" +

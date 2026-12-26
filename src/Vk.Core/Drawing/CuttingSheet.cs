@@ -21,7 +21,7 @@ public static class CuttingSheet
     /// <summary>Një rresht: koka e Ø-së (Head), një skemë, ose një copë jashtë shufrës 12 m.</summary>
     sealed record Row(string Times, string Text, string Rest, string Marks, CutPattern? P, double Stock, bool Head = false, bool Bad = false);
 
-    public static List<Sheet> All(IReadOnlyList<CutPlan> plans, IReadOnlyList<QuantityPart> parts, Urim r, Func<string> nextCode, double reusableMin = 1000)
+    public static List<Sheet> All(IReadOnlyList<CutPlan> plans, IReadOnlyList<QuantityPart> parts, Urim r, Func<string> nextCode, double reusableMin = 1000, string? fit = null)
     {
         var res = new List<Sheet>();
         var rows = Rows(plans, reusableMin);
@@ -38,7 +38,7 @@ public static class CuttingSheet
         if (parts.Any(q => q.Mark == "MB")) notes.Add("MB = muret e bazamentit (tabela e përbashkët).");
         notes.Add("Kunjat kundër shpimit (SH) porositen veçmas dhe nuk janë në këtë plan.");
         // rreshti 5.5 mm; pak më i ngushtë vetëm kur ashtu kursehet letër (jo një fletë e fundit me dy-tri skema)
-        var pages = new[] { 5.5, 5.2, 4.9 }.Select(rh => Pages(rows, sum, rh)).ToList();
+        var pages = new[] { 5.5, 5.2, 4.9 }.Select(rh => Pages(rows, sum, rh, fit)).ToList();
         res.AddRange(pages.OrderBy(x => x.Sum(q => q.Format.W * q.Format.H)).First());
         for (int i = 0; i < res.Count; i++)
         {
@@ -53,7 +53,7 @@ public static class CuttingSheet
     }
 
     /// <summary>Ndarja e rreshtave në fletë me lartësi rreshti <paramref name="rh"/>.</summary>
-    static List<Sheet> Pages(List<Row> rows, Drawing sum, double rh)
+    static List<Sheet> Pages(List<Row> rows, Drawing sum, double rh, string? fit)
     {
         var res = new List<Sheet>();
         int at = 0, page = 0;
@@ -63,7 +63,9 @@ public static class CuttingSheet
         {
             Sheet? sh = null;
             int took = 0;
-            foreach (var f in new[] { Formats.A3, Formats.A2H })
+            // formati i zgjedhur te "Optimizo fletët"; fleta e parë në A2 vetëm kur tabela e sasive nuk nxë në A3
+            var fs = fit is null || page == 0 && fit == "A3" && (sum.Extents.W > Formats.A3.Area.W || sum.Extents.H > Formats.A3.Area.H - 60) ? new[] { Formats.A3, Formats.A2H } : new[] { SheetFit.Of(fit, false) };
+            foreach (var f in fs)
             {
                 var a = f.Area;
                 var c = new Drawing();
@@ -71,7 +73,7 @@ public static class CuttingSheet
                 if (page == 0)
                 {
                     var e = sum.Extents;
-                    if (e.W > a.W || e.H > a.H * 0.6) { if (f != Formats.A2H) continue; }
+                    if (e.W > a.W || e.H > a.H * 0.6) { if (f != fs[^1]) continue; }
                     c.Add(sum, new P2(a.MinX - e.MinX, a.MaxY - e.MaxY));
                     top -= e.H + Gap;
                 }
@@ -91,7 +93,7 @@ public static class CuttingSheet
                     k += n;
                 }
                 bool all = k >= rows.Count;
-                if (!all && f != Formats.A2H) continue;
+                if (!all && f != fs[^1]) continue;
                 took = k - at;
                 sh = new Sheet { Format = f, Content = c, Scales = "—" };
                 break;

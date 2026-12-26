@@ -3545,7 +3545,7 @@ public static partial class PlanSheet
     {
         var sheets = new List<Sheet>();
         if (fls.Count == 0) return sheets;
-        if (notes is { Pages.Count: > 0 } && (!notes.CommonPage(fls[0].Tower).Auto || fls.Any(notes.OwnPage))) return ByHand(p, r, fls, notes);
+        if (notes is not null && (notes.Pages.Count > 0 || notes.Fit is not null) && (!notes.CommonPage(fls[0].Tower).Auto || fls.Any(notes.OwnPage))) return ByHand(p, r, fls, notes);
         var notesAll = Notes(p, fls, r);
         var key0 = LevelKey(p, fls); var leg0 = Legend(fls);
         var ke = key0.Extents; var le0 = leg0.Extents;

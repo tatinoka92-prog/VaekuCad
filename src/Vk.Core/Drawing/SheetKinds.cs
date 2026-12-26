@@ -49,9 +49,30 @@ public static class SheetKinds
 
     /// <summary>Hekuri i projektit dhe plani i prerjes: nga të gjitha elementet, prandaj vjen i fundit.</summary>
     public static readonly SheetKind Cutting = new("Hekuri dhe prerja", new[] { "K-PR-" }, "cut",
-        p => p.Elements.Count > 0, (p, r, o, l) => Pipeline.CuttingSheets(p, r, l, out _));
+        p => p.Elements.Count > 0, (p, r, o, l) => Pipeline.CuttingSheets(p, r, l, out _, 1, o));
 
     public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, SettingOut, Digs, Slabs, Stairs, Ramps, Pools, Joists, Cutting };
+
+    /// <summary>Emri i shkurtër i çdo prefiksi, për "Optimizo fletët": trarët, muret …</summary>
+    public static string NameOf(string prefix) => prefix switch
+    {
+        "K-K" => "kolonat", "K-M" => "muret", "K-B" => "trarët", "K-SP" => "planet e strukturave", "K-KP" => "piketimi", "K-GR" => "gërmimi", "K-TH" => "themelet", "K-S" => "soletat",
+        "K-SH" => "shkallët", "K-RA" => "rampat", "K-PI" => "pishinat", "K-ST" => "travetat", "K-PR" => "hekuri dhe prerja", _ => prefix,
+    };
+    /// <summary>Prefiksat e llojeve që ka projekti (K-K, K-M …), me radhën e fletëve.</summary>
+    public static List<string> PrefixesIn(VkProject p, SheetOptions opt) => All.Where(k => k.In(p, opt)).SelectMany(k => k.Prefixes).Select(x => x.TrimEnd('-')).ToList();
+
+    /// <summary>
+    /// Si do të dilnin fletët e një prefiksi në formatin <paramref name="target"/> ("Shiko si dalin"): ndërtohen vërtet, por asgjë nuk
+    /// ruhet. Projekti duhet të jetë i armuar. Null = lloji nuk ka fletë.
+    /// </summary>
+    public static FitReport? Preview(string prefix, VkProject p, Urim r, SheetOptions opt, string target)
+    {
+        var o = opt.NoFit(); o.SetFit(prefix, target); FitReport? rep = null; o.OnFit = x => rep = x; var log = new List<string>();
+        if (All.FirstOrDefault(k => k.Prefixes.Contains(prefix + "-")) is not { } kind || !kind.In(p, o)) return null;
+        if (kind == Slabs) Pipeline.SlabSheets(p, r, log, opt: o, only: prefix); else kind.Build(p, r, o, log);
+        return rep;
+    }
 
     /// <summary>Fletët që prodhon një skedë e dritares së armimit (soletat: K-S dhe K-ST).</summary>
     public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans, SettingOut, Digs } : ComponentKinds.Get(component).Sheets;

@@ -237,6 +237,7 @@ public static class McpCatalog
             "Auto / 0 removes the choice. The choice is saved in vk_fletet.json and used the next time the sheets are drawn " +
             "(draw_columns, draw_walls). A choice that does not fit is reported as a sheet warning. Returns the saved choices.",
             Obj(("mark", "string", "Element mark or sheet type (K-K, K-M); empty = all columns."),
+                ("fit", "string", "Arrange ALL sheets of the type (empty mark = every type) in A3, A2, A1 or A0: small ones are joined, big ones split or drawn smaller; Auto removes it."),
                 ("format", "string", "Auto, A3V, A2, A1V, A0V, A3, A2H, A1, A0."),
                 ("view_scale", "integer", "Elevation scale: 50, 75 or 100; 0 = automatic."),
                 ("section_scale", "integer", "Section scale: 10, 20 or 25; 0 = automatic."),

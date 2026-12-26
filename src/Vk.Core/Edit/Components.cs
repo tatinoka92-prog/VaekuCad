@@ -173,6 +173,8 @@ public static partial class Components
             var groups = Analysis.Columns.Group(stacks).Where(g => g.Rep.Storeys.Any(s => s.Long.Count > 0)).ToList();
             int i = groups.FindIndex(g => g.Members.Any(m => m.Storeys.Any(s => s.Col.Id == elementId)));
             if (i < 0) { log.Add("Kolona nuk ka armim gjatësor – fleta nuk ndërtohet."); return res; }
+            // "Optimizo fletët": fleta mund të mbajë edhe kolona të tjera
+            if (opt.FitFor("K-K") is not null) return Pipeline.ColumnSheets(p, r, log, 1, opt).Where(s => s.OwnedBy(new[] { groups[i].Mark })).ToList();
             res.AddRange(ColumnSheet.All(p, groups, stacks, r, 1, opt, groups[i].Mark));
             foreach (var sh in res) opt.Apply(sh);
             return res;
@@ -184,6 +186,14 @@ public static partial class Components
         int no = 1;
         string Next() => $"K-M-{no++:00}";
         void Code(Sheet x) { if (codes?.GetValueOrDefault(x.Key) is { } c) x.Code = c; }
+        if (opt.FitFor("K-M") is not null)
+        {
+            string own = wr.SheetOf(st) == WallKind.Basement ? Basement : wr.Assemblies.FirstOrDefault(x => x.Stacks.Contains(st))?.Mark ?? st.Mark;
+            // vetëm grupi i murit dhe ata që ndajnë fletë me të (nga numërimi i plotë); numrat dhe bashkimet si te eksporti
+            var all = codes as SheetCodes; var few = all?.Mates.GetValueOrDefault(own) ?? new HashSet<string> { own };
+            foreach (var sh in Pipeline.WallSheets(p, r, log, 1, opt.Few(few, all?.With)).Where(s => s.OwnedBy(new[] { own }))) { Code(sh); res.Add(sh); }
+            return res;
+        }
         if (wr.SheetOf(st) == WallKind.Basement)
         {
             if (WallSheet.Basement(p, wr, r, Next(), opt) is { } b) { b.Owners.Add(Basement); opt.Apply(b); Code(b); res.Add(b); }

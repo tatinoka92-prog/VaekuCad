@@ -278,6 +278,16 @@ static class Session
         catch { return new SheetOptions(); }
     }
 
+    /// <summary>"Optimizo fletët" u vendos ose u hoq: prefiksat dhe formati (null = Auto).</summary>
+    public static event Action<IReadOnlyList<string>, string?>? FitChanged;
+    /// <summary>Vendos "Optimizo fletët" (null = Auto) te këta prefiksa, e ruan dhe u thotë dritareve ta ndërtojnë fletën prapë.</summary>
+    public static void SetFit(IReadOnlyList<string> prefixes, string? target)
+    {
+        lock (Gate) { foreach (var k in prefixes) SheetOpt.SetFit(k, target); SaveSheetOpt(); }
+        FitChanged?.Invoke(prefixes, target);
+    }
+    /// <summary>Kopje e zgjedhjeve të fletëve, për punën në sfond.</summary>
+    public static SheetOptions CopySheetOpt() => JsonSerializer.Deserialize<SheetOptions>(JsonSerializer.Serialize(SheetOpt, VkJson.Options), VkJson.Options) ?? new SheetOptions();
     public static void SaveSheetOpt()
     {
         if (SheetOptPath is { } path) SafeFile.Write(path, JsonSerializer.Serialize(SheetOpt, VkJson.Options));

@@ -480,6 +480,26 @@ Butoni **Fleta** sipër planit hap fletën ku del kati, dhe ajo punohet njësoj 
 Kodi: `Drawing/PlanPages.cs`, `PlanLayout.cs`, `PlanCrop.cs`, `PlanDims.cs`, `Edit/Plan/PlanPaper.cs`, `PlanEditorDims.cs`,
 `Vk.Ui/PlanCanvasSheet.cs`, `PlanPanelsSheet.cs`. Testet: `PlanPagesTests`, `PlanDimsTests`.
 
+## 8d. Optimizo fletët: të gjitha në A3, A2 ose A1
+
+Butoni **Optimizo fletët** është te fleta e çdo elementi, te fleta e planit dhe në faqen e parë. Zgjidh formatin, dhe fletët rregullohen vetë.
+
+- **Auto** është si i vendos programi (formati më i vogël që e nxë çdo fletë). **A3 / A2 / A1**: fletët e vogla bashkohen, të mëdhatë ndahen ose
+  marrin një shkallë më të vogël. Drejtimi mbetet sipas rregullit: planet, soletat dhe trarët horizontalisht, elementet vertikale vertikalisht.
+- **Vlen për**: vetëm ky lloj (muret, trarët, planet …) ose *të gjitha llojet*.
+- **Shiko si dalin** numëron fletët për çdo format dhe sa janë të mbushura, pa ndryshuar asgjë; *Ndale* e ndërpret. **Optimizo** e vendos.
+- **Radha**: pamja e elementit hap fletën e parë, vendndodhja rri poshtë djathtas, tabelat e gjata priten me kokën e tyre dhe titulli shkruan (1/2), (2/2).
+  Kur dy elemente bien në një fletë, çdo prerje mban edhe emrin e elementit ("PRERJA 6-6 – K10").
+- **Asgjë nuk humbet**: kur një pamje, prerje ose detaj nuk do të dilte, ai rregullim nuk merret. Hekuri nuk ndryshon.
+- **Fletët me dorë** mbeten si janë: elementi me format ose shkallë të zgjedhur, ose me blloqe të lëvizura te Auto. Zhvendosjet mbahen veç për çdo
+  format: ajo që lëviz në A3 vlen për A3, dhe kthehet kur kthehet A3.
+- Fleta që nuk nxë as me shkallën më të vogël shënohet **nuk nxë** dhe mbetet në formatin që i duhet.
+- Eksporti (DWG, DXF, PDF), Design → AutoCAD dhe dritaret marrin të njëjtat fletë. Zgjedhja ruhet në `.vaeku`; te planet Ctrl+Z e kthen.
+- Claude: argumenti `fit` te mjeti i fletëve (A3, A2, A1, A0 ose Auto).
+
+Kodi: `Drawing/SheetFit.cs` (bashkimi, ndarja, emrat), `SheetOptions.Fit`, `Sheet.EditKey`, `Vk.Ui/SheetFitPanel.cs`, `SheetFitWindow.cs`,
+`ComponentWindowFit.cs`, `PlanPanelsSheet.cs` (`FitCard`). Testet: `SheetFitTests`. Prova në Windows: pjesët `muret` dhe `plani2`.
+
 ## 9. Lidhjet analitike
 
 Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te cepi i kolonës). Modeli analitik del vetë prej tij, për çdo kat.

@@ -90,7 +90,7 @@ public sealed partial class PlanNotes
     [JsonIgnore] public List<Rules.Dig> Digs { get; private set; } = new();
 
     public static readonly PlanNotes None = new();
-    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Texts.Count == 0 && Dims.Count == 0 && Pages.Count == 0 && Plain;
+    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Texts.Count == 0 && Dims.Count == 0 && Pages.Count == 0 && Fit is null && Plain;
     /// <summary>Asnjë etiketë ose kuotë e ndryshuar (vijat nuk numërohen).</summary>
     [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Axes.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
 
@@ -132,7 +132,7 @@ public sealed partial class PlanNotes
         }
     }
 
-    public PlanNotes Clone() => new() { Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Dims = Dims.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList(), Pages = Pages.ToDictionary(k => k.Key, k => k.Value.Copy()) };
+    public PlanNotes Clone() => new() { Fit = Fit, Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Dims = Dims.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList(), Pages = Pages.ToDictionary(k => k.Key, k => k.Value.Copy()) };
 
     /// <summary>Id e lirë për një vijë të re: "v1", "v2" …</summary>
     public string NextDig() { int i = 1; while (Digs.Any(d => d.Id == $"g{i}")) i++; return $"g{i}"; }

@@ -1243,7 +1243,7 @@ public static class SlabSheet
                 sh.Owners.Add(Owner(g0.D));
                 sh.Notes.AddRange(Notes(p, pl.G, r));
                 foreach (var wn in pl.G.SelectMany(v => v.D.Warnings).Distinct()) sh.Warnings.Add(wn);
-                if (sc != r.PlanScale && pk.View is null) sh.Warnings.Add($"Plani nuk nxë në A0 në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
+                if (sc != r.PlanScale && pk.View is null) sh.Warnings.Add($"Plani nuk nxë në {(pk.Format ?? Formats.A0).Name} në 1:{r.PlanScale}: u vizatua në 1:{sc}.");
                 res.Add((sh, g0.D.Raft));
             }
 

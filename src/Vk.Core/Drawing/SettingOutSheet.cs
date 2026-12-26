@@ -271,7 +271,8 @@ public static class SettingOutSheet
         var text = Notes(p, fl);
         List<Sheet>? best = null; string? warn = null;
         var own = opt?.For("K-KP").Format;
-        foreach (int sc in PlanSheet.Scales.Where(s => s >= r.PlanScale).DefaultIfEmpty(r.PlanScale))
+        var scales = PlanSheet.Scales.Where(s => s >= r.PlanScale).DefaultIfEmpty(r.PlanScale).ToList();
+        foreach (int sc in scales)
         {
             var plan = PlanSheet.View(p, fl, sc, r, null, out _, title: title, notes: notes);
             var busy = Busy(plan);
@@ -283,6 +284,7 @@ public static class SettingOutSheet
             var pe = plan.Extents;
             bool Fits(SheetFormat f) => pe.W <= f.Area.W && pe.H <= f.Area.H && TitleBlock.NotesFit(f, text);
             // formati i zgjedhur me dorë vlen kur plani 1:100 nxë në të; përndryshe zgjidhet vetë dhe thuhet
+            if (own is not null && !Fits(own) && opt is { MustFit: true } && sc != scales[^1]) continue;
             if (own is not null && !Fits(own)) { warn = $"plani i piketimit 1:{sc} nuk nxë në {own.Name}: formati u zgjodh vetë."; own = null; }
             foreach (var f in own is not null ? new[] { own } : Formats.HOR.Where(Fits))
             {

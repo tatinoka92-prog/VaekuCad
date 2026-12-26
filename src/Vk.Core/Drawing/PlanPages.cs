@@ -73,13 +73,20 @@ public sealed partial class PlanNotes
     public bool OwnPage(PlanSheet.Floor fl) => OwnKey(this, fl) is not null;
     /// <summary>Zgjedhjet që vlejnë për katin.</summary>
     public PlanPage PageOf(PlanSheet.Floor fl) => OwnKey(this, fl) is { } k ? Pages[k] : CommonPage(fl.Tower);
-    public PlanPage CommonPage(string tower) => Pages.TryGetValue(Common(tower), out var c) ? c : new PlanPage();
+    /// <summary>"Optimizo fletët" për planet: formati i përbashkët kur nuk është zgjedhur me dorë ("A3" … "A0"; null = jo).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Fit { get; set; }
+    /// <summary>Fleta e përbashkët e planeve, me formatin e "Optimizo" kur nuk ka tjetër.</summary>
+    public PlanPage CommonPage(string tower) { var c = Raw(tower); if (Fit is null || c.Format is not null) return c; c = c.Copy(); c.Format = Fit; return c; }
+    PlanPage Raw(string tower) => Pages.TryGetValue(Common(tower), out var c) ? c : new PlanPage();
 
     /// <summary>Ndryshon fletën e katit: vetëm atë kur e ka të vetën, përndryshe të gjitha planet.</summary>
     public void EditPage(PlanSheet.Floor fl, Action<PlanPage> f)
     {
         if (OwnKey(this, fl) is { } k) { f(Pages[k]); return; }
-        string c = Common(fl.Tower); var g = CommonPage(fl.Tower).Copy(); f(g); if (g.Auto && !g.NoFrame) Pages.Remove(c); else Pages[c] = g;
+        string c = Common(fl.Tower); var g = Raw(fl.Tower).Copy();
+        // "Auto" te formati e heq edhe "Optimizo"
+        if (Fit is not null) { var seen = CommonPage(fl.Tower).Copy(); f(seen); if (seen.Format is null) Fit = null; }
+        f(g); if (g.Auto && !g.NoFrame) Pages.Remove(c); else Pages[c] = g;
     }
 
     /// <summary>Kati merr fletën e vet, nga zgjedhjet e sotme; me <paramref name="on"/> = false kthehet te ato të përbashkëta.</summary>
@@ -92,10 +99,10 @@ public sealed partial class PlanNotes
     /// <summary>Zgjedhjet e këtij kati u jepen të gjitha planeve (edhe atyre me fletën e vet).</summary>
     public void SharePage(IEnumerable<PlanSheet.Floor> all, PlanSheet.Floor fl)
     {
-        var g = PageOf(fl).Copy(); foreach (var f in all.Where(f => f.Tower == fl.Tower)) SplitPage(f, false);
+        var g = (OwnKey(this, fl) is { } own ? Pages[own] : Raw(fl.Tower)).Copy(); foreach (var f in all.Where(f => f.Tower == fl.Tower)) SplitPage(f, false);
         if (g.Auto && !g.NoFrame) Pages.Remove(Common(fl.Tower)); else Pages[Common(fl.Tower)] = g;
     }
 
     /// <summary>Kthen fletën e katit si e bën programi.</summary>
-    public void AutoPage(PlanSheet.Floor fl) { if (OwnKey(this, fl) is { } k) Pages.Remove(k); else Pages.Remove(Common(fl.Tower)); }
+    public void AutoPage(PlanSheet.Floor fl) { if (OwnKey(this, fl) is { } k) Pages.Remove(k); else { Pages.Remove(Common(fl.Tower)); Fit = null; } }
 }

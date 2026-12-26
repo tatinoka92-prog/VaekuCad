@@ -54,6 +54,55 @@ public sealed class SheetOptions
         if (cuts is not null) BeamCuts[mark] = cuts.ToList();
     }
 
+    /// <summary>
+    /// "Optimizo fletët": lloji i fletës ("K-K", "K-SP" …) → formati ku duhen futur të gjitha ("A3", "A2", "A1", "A0"); pa zë = si zgjedh
+    /// programi. Fletët me zgjedhje të vetën (format, shkallë, blloqe të lëvizura) mbeten si janë (<see cref="SheetFit"/>).
+    /// </summary>
+    public Dictionary<string, string> Fit { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Përmbledhja e çdo lloji të optimizuar, kur kërkohet ("Shiko si dalin").</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Action<FitReport>? OnFit { get; set; }
+
+    /// <summary>Formati i kërkuar nuk ndërrohet kur nuk nxë: zvogëlohet shkalla (vetëm gjatë "Optimizo fletët").</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool MustFit { get; set; }
+    /// <summary>Ndërtohen vetëm fletët e këtyre pronarëve (grupi i murit, kati i travetave); null = të gjitha. E respekton lloji që i ka fletët më vete.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public ISet<string>? Only { get; set; }
+    /// <summary>Cilat fletë janë bashkuar në ndërtimin e plotë (çelësi i pjesës → i fletës së bashkuar): me <see cref="Only"/> bashkohen vetëm ato.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyDictionary<string, string>? With { get; set; }
+    /// <summary>Të njëjtat zgjedhje, vetëm për disa pronarë (dritarja e elementit).</summary>
+    public SheetOptions Few(ISet<string>? only, IReadOnlyDictionary<string, string>? with) { var o = (SheetOptions)MemberwiseClone(); o.Only = only; o.With = with; o.OnFit = null; return o; }
+    /// <summary>Vizatimet që nuk varen nga fleta (prerjet, pamjet), të njëjta te çdo provë e formatit.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] internal Dictionary<object, object>? Memo { get; set; }
+
+    /// <summary>Formati i zgjedhur te "Optimizo fletët" për llojin; null = automatik.</summary>
+    public string? FitFor(string kind) => kind.Equals("K-SP", StringComparison.OrdinalIgnoreCase) ? Plan?.Fit : Fit.FirstOrDefault(kv => kv.Key.Equals(kind, StringComparison.OrdinalIgnoreCase)).Value is { } t && SheetFit.Targets.Contains(t.ToUpperInvariant()) ? t.ToUpperInvariant() : null;
+    /// <summary>Vendos ose heq (null, "Auto") formatin e llojit.</summary>
+    public void SetFit(string kind, string? target)
+    {
+        // planet i mbajnë zgjedhjet e fletës te shënimet e tyre: dritarja Plani tregon të njëjtin format
+        if (kind.Equals("K-SP", StringComparison.OrdinalIgnoreCase))
+        {
+            string? t = target?.ToUpperInvariant() is { } u && SheetFit.Targets.Contains(u) ? u : null; if (t is null && Plan is null) return;
+            Plan = Plan?.Clone() ?? new PlanNotes(); Plan.Fit = t; if (Plan.Empty) Plan = null; return;
+        }
+        foreach (var k in Fit.Keys.Where(k => k.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList()) Fit.Remove(k);
+        if (target is not null && SheetFit.Targets.Contains(target.ToUpperInvariant())) Fit[kind] = target.ToUpperInvariant();
+    }
+    /// <summary>Elementi ka format ose shkallë të zgjedhur me dorë.</summary>
+    public bool Picked(string mark) => mark.Length > 0 && (PerMark.ContainsKey(mark) || ViewPerMark.ContainsKey(mark) || SectionPerMark.ContainsKey(mark) || DetailPerMark.ContainsKey(mark));
+    /// <summary>Të njëjtat zgjedhje pa "Optimizo", pa zhvendosje dhe pa blloqe të fshira: fletët siç i vendos programi.</summary>
+    public SheetOptions Bare() => new()
+    {
+        Format = Format, SectionScale = SectionScale, ViewScale = ViewScale, DetailScale = DetailScale, Plan = Plan, PerMark = new(PerMark, StringComparer.OrdinalIgnoreCase),
+        ViewPerMark = new(ViewPerMark, StringComparer.OrdinalIgnoreCase), SectionPerMark = new(SectionPerMark, StringComparer.OrdinalIgnoreCase), DetailPerMark = new(DetailPerMark, StringComparer.OrdinalIgnoreCase),
+        BeamCuts = BeamCuts.ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.OrdinalIgnoreCase), Only = Only, With = With,
+    };
+
+    /// <summary>Të njëjtat zgjedhje (me zhvendosjet) pa "Optimizo".</summary>
+    public SheetOptions NoFit()
+    {
+        var o = Bare(); if (o.Plan?.Fit is not null) o.SetFit("K-SP", null); foreach (var kv in Moves) o.Moves[kv.Key] = kv.Value; foreach (var kv in Hidden) o.Hidden[kv.Key] = kv.Value; return o;
+    }
+
     /// <summary>Shënimet e planit të strukturave të ndryshuara me dorë: etiketat dhe kuotat e lëvizura, të zvogëluara ose të fikura.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public PlanNotes? Plan { get; set; }
 
@@ -65,7 +114,7 @@ public sealed class SheetOptions
 
     /// <summary>Ka diçka të ndryshuar me dorë te fleta (zhvendosje, blloqe të fshira ose rreshta trarësh të prerë/bashkuar).</summary>
     public bool HasEdits(string sheetKey) => MovesFor(sheetKey) is { Count: > 0 } || HiddenFor(sheetKey) is { Count: > 0 };
-    public bool HasEdits(Sheet s) => HasEdits(s.Key) || s.Rows.Any(r => CutsFor(r.Mark) is not null);
+    public bool HasEdits(Sheet s) => HasEdits(s.EditKey) || s.Rows.Any(r => CutsFor(r.Mark) is not null);
 
     /// <summary>Fsheh një bllok të fletës (ruhet te zgjedhjet).</summary>
     public void HideBlock(string sheetKey, string block)
@@ -78,7 +127,7 @@ public sealed class SheetOptions
     /// <summary>Fsheh bllokun te fleta e ndërtuar tashmë (dritarja, pa rindërtuar) dhe e ruan te zgjedhjet.</summary>
     public void HideBuilt(Sheet s, string block)
     {
-        HideBlock(s.Key, block);
+        HideBlock(s.EditKey, block);
         s.Content.Items.RemoveAll(x => x.Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase));
         s.Warnings.RemoveAll(w => w.StartsWith($"{MovedPrefix}{BlockName(block)}'", StringComparison.OrdinalIgnoreCase));
     }
@@ -105,11 +154,11 @@ public sealed class SheetOptions
         /// <summary>Prerjet e trarëve të fletës (null = sipas rregullit): prerja mund ta ndryshojë çelësin e fletës, prandaj ruhen me markë.</summary>
         public Dictionary<string, List<double>?> Cuts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>Gjendja i përket fletës: i njëjti çelës, ose një tra i përbashkët.</summary>
-        public bool Of(Sheet s) => SheetKey.Equals(s.Key, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
+        public bool Of(Sheet s) => SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
     }
 
     /// <summary>Gjendja e plotë e fletës, me prerjet e trarëve të saj.</summary>
-    public Edits Snapshot(Sheet s) => Snapshot(s.Key) with
+    public Edits Snapshot(Sheet s) => Snapshot(s.EditKey) with
     {
         Cuts = s.Rows.Select(r => r.Mark).Distinct().ToDictionary(m => m, m => CutsFor(m)?.ToList(), StringComparer.OrdinalIgnoreCase),
     };
@@ -134,12 +183,12 @@ public sealed class SheetOptions
     /// </summary>
     public bool Carry(string oldKey, Sheet now, string cutMark)
     {
-        if (oldKey.Equals(now.Key, StringComparison.OrdinalIgnoreCase) || HasEdits(now.Key)) return false;
+        if (oldKey.Equals(now.EditKey, StringComparison.OrdinalIgnoreCase) || HasEdits(now.EditKey)) return false;
         var own = now.Rows.Where(r => r.Mark.Equals(cutMark, StringComparison.OrdinalIgnoreCase)).Select(r => r.Block).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var has = now.Content.BlockBoxes().Keys.Where(k => !own.Contains(k)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool any = false;
-        foreach (var kv in MovesFor(oldKey)?.ToList() ?? new()) if (has.Contains(kv.Key) && kv.Value is { Length: 2 } v) { MoveBlock(now.Key, kv.Key, v[0], v[1]); any = true; }
-        foreach (var b in HiddenFor(oldKey)?.ToList() ?? new()) if (has.Contains(b)) { HideBlock(now.Key, b); any = true; }
+        foreach (var kv in MovesFor(oldKey)?.ToList() ?? new()) if (has.Contains(kv.Key) && kv.Value is { Length: 2 } v) { MoveBlock(now.EditKey, kv.Key, v[0], v[1]); any = true; }
+        foreach (var b in HiddenFor(oldKey)?.ToList() ?? new()) if (has.Contains(b)) { HideBlock(now.EditKey, b); any = true; }
         return any;
     }
 
@@ -158,9 +207,9 @@ public sealed class SheetOptions
     /// </summary>
     public void Apply(Sheet s)
     {
-        if (HiddenFor(s.Key) is { Count: > 0 } hid)
+        if (HiddenFor(s.EditKey) is { Count: > 0 } hid)
             s.Content.Items.RemoveAll(x => x.Blk is { } b && hid.Contains(b, StringComparer.OrdinalIgnoreCase));
-        var m = MovesFor(s.Key);
+        var m = MovesFor(s.EditKey);
         if (m is null || m.Count == 0) return;
         var d = new Dictionary<string, P2>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in m) if (kv.Value is { Length: 2 }) d[kv.Key] = new P2(kv.Value[0], kv.Value[1]);
@@ -204,12 +253,12 @@ public sealed class SheetOptions
     /// </summary>
     public void MoveBuilt(Sheet s, string block, double dx, double dy)
     {
-        MoveBlock(s.Key, block, dx, dy);
+        MoveBlock(s.EditKey, block, dx, dy);
         var v = new P2(dx, dy);
         var items = s.Content.Items;
         for (int i = 0; i < items.Count; i++)
             if (items[i].Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase)) items[i] = items[i].Move(v);
-        Warn(s, MovesFor(s.Key)?.Keys ?? (IEnumerable<string>)Array.Empty<string>());
+        Warn(s, MovesFor(s.EditKey)?.Keys ?? (IEnumerable<string>)Array.Empty<string>());
     }
 
     public SheetFormat? FormatFor(string mark) =>

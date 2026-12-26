@@ -198,7 +198,7 @@ public sealed partial class ComponentWindow : Window
         Closing += OnClosing;
         Closed += (_, _) =>
         {
-            _closed = true; _lightTimer.Stop();
+            _closed = true; Session.FitChanged -= FitChanged; _fit.Stop(); _lightTimer.Stop();
             if (_afterClose is { } go) { _afterClose = null; Dispatcher.BeginInvoke(go); }
         };
 
@@ -212,6 +212,7 @@ public sealed partial class ComponentWindow : Window
         var bottom = Bottom(); Grid.SetRow(bottom, 2); root.Children.Add(bottom);
         Content = root;
 
+        Session.FitChanged += FitChanged;
         Loaded += (_, _) => { Lights(); _lightTimer.Start(); Reload(detail: false); };
         _lightTimer.Tick += (_, _) => Lights();
         PreviewKeyDown += (_, e) =>
@@ -322,6 +323,7 @@ public sealed partial class ComponentWindow : Window
         O("Vlen për", _applies);
         opt.Children.Add(AlignBar());
         opt.Children.Add(_cutBar = CutBar());
+        opt.Children.Add(FitButton());
         foreach (var cb in _scales.Select(x => x.Box).Prepend(_fmt))
         {
             cb.IsEditable = true; cb.IsReadOnly = true;   // kutia tregon tekstin e shkurtër, lista përshkrimet
@@ -435,7 +437,7 @@ public sealed partial class ComponentWindow : Window
     {
         if (Picked is not { } s) return;
         if (_sheetView.CutLines is not null) { _sheetView.CutLines = null; SelectionText(); return; }
-        var mv = Session.SheetOpt.MovesFor(s.Key); var hid = Session.SheetOpt.HiddenFor(s.Key); var boxes = _sheetView.Scene?.Boxes;
+        var mv = Session.SheetOpt.MovesFor(s.EditKey); var hid = Session.SheetOpt.HiddenFor(s.EditKey); var boxes = _sheetView.Scene?.Boxes;
         var lines = new List<SheetView.CutLine>();
         foreach (var r in s.Rows)
         {
@@ -464,10 +466,10 @@ public sealed partial class ComponentWindow : Window
     {
         if (Picked is not { } s || Session.Project is null) return;
         var before = Session.SheetOpt.Snapshot(s);
-        if (edit(Session.SheetOpt, s.Key) is { } why) { Session.SheetOpt.Restore(before); _status.Text = why; return; }
+        if (edit(Session.SheetOpt, s.EditKey) is { } why) { Session.SheetOpt.Restore(before); _status.Text = why; return; }
         Remember(before);
         Session.SaveSheetOpt();
-        _cutOf = (s.Key, mark);
+        _cutOf = (s.EditKey, mark);
         PostSheets();
         _status.Text = done;
     }
@@ -496,7 +498,7 @@ public sealed partial class ComponentWindow : Window
         _segs.Children.Clear();
         foreach (var s in Benched ? new[] { Bench, "Fleta", "Pamja", "Prerjet", "3D" } : new[] { "Fleta", "Pamja", "Prerjet", "3D" })
         {
-            bool on = s == _seg, has = s is Bench or "Fleta" or "3D" || Scene is null || Blocks(s).Any();
+            bool on = s == _seg, has = s is Bench or "Fleta" or "3D" || Scene is null || Blocks(s).Any() || _scenes.Any(x => Blocks(s, x).Any());
             var b = new Button
             {
                 Content = s, IsEnabled = has || on, ToolTip = has ? null : "Kjo fletë nuk ka blloqe të tilla.", Padding = new Thickness(12, 3, 12, 3), BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
@@ -511,13 +513,14 @@ public sealed partial class ComponentWindow : Window
     }
 
     /// <summary>Blloqet e fletës që i përkasin pamjes (pamja, plani, trau, brinja, pilota) ose prerjeve dhe detajeve.</summary>
-    IEnumerable<string> Blocks(string seg)
+    IEnumerable<string> Blocks(string seg, SheetScene? of = null)
     {
-        if (Scene is not { } sc) return Array.Empty<string>();
+        if ((of ?? Scene) is not { } sc) return Array.Empty<string>();
         string[] views = _kind is Components.Ramps or Components.Pools ? new[] { "plani" } : new[] { "pamja", "plani", "tra-", "brinja ", "pilota" };
         string[] cuts = { "prerja", "detaji", "kryqezimi", "brinja shperndarese", "stafat" };
         bool At(string k, string[] w) => w.Any(x => k.StartsWith(x, StringComparison.OrdinalIgnoreCase));
-        return sc.Boxes.Keys.Where(k => seg == "Pamja" ? At(k, views) && !At(k, cuts) && k is not "plani i tipeve" and not "plani i prerjeve" : At(k, cuts) && (!Col || k.StartsWith("prerja", StringComparison.OrdinalIgnoreCase)));
+        static string Own(string k) => k.IndexOf(" · ", StringComparison.Ordinal) is > 0 and var i ? k[(i + 3)..] : k;   // te fletët e bashkuara: "M17 · pamja"
+        return sc.Boxes.Keys.Where(b => { var k = Own(b); return seg == "Pamja" ? At(k, views) && !At(k, cuts) && k is not "plani i tipeve" and not "plani i prerjeve" : At(k, cuts) && (!Col || k.StartsWith("prerja", StringComparison.OrdinalIgnoreCase)); });
     }
 
     void Segment(string s)
@@ -538,6 +541,8 @@ public sealed partial class ComponentWindow : Window
         var sc = _sheetView.Scene;
         if (sc is null) return;
         if (s == "Fleta") { _sheetView.Fit(); return; }
+        // fleta e ndarë: pamja ose prerjet janë te fleta tjetër e të njëjtit element
+        if (!Blocks(s).Any() && _scenes.FindIndex(x => Blocks(s, x).Any()) is >= 0 and var at) { _sheetIdx = at; FillSheetPick(); ShowSheet(false); ShowOptions(); return; }
         var keys = Blocks(s).ToList();
         if (keys.Count == 0) { _sheetView.Fit(); return; }
         var b = Box.Empty;
@@ -571,7 +576,8 @@ public sealed partial class ComponentWindow : Window
         // klikimi në një vend bosh të panelit nuk ia merr tastet vizatimit
         var sv = new ScrollViewer { Content = _right, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         _right.Content = _rightEmpty;
-        return new Border { Child = sv, Background = Ui.B(Ui.Paper), BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1, 0, 0, 0) };
+        var both = new Grid(); both.Children.Add(_panelPane = sv); both.Children.Add(FitPane());
+        return new Border { Child = both, Background = Ui.B(Ui.Paper), BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1, 0, 0, 0) };
     }
 
     UIElement Bottom()
@@ -649,6 +655,8 @@ public sealed partial class ComponentWindow : Window
         /// <summary>Elementi u zgjodh duke klikuar në fletën e hapur: pamja (fleta, zmadhimi) mbetet ku është.</summary>
         public bool KeepView;
         public bool Codes;
+        /// <summary>"Optimizo fletët" ndryshoi: numrat e fletëve vijnë prapë.</summary>
+        public bool Refit;
         /// <summary>Skeda "Armimi": tavolina e re, segmenti i klikuar dhe nëse armimi i saj nuk është ruajtur ende.</summary>
         public BeamBench? Bench;
         public int? BenchSpan;
@@ -722,8 +730,7 @@ public sealed partial class ComponentWindow : Window
         return tcs.Task;
     }
 
-    static SheetOptions CloneOpt() =>
-        JsonSerializer.Deserialize<SheetOptions>(JsonSerializer.Serialize(Session.SheetOpt, VkJson.Options), VkJson.Options) ?? new SheetOptions();
+    static SheetOptions CloneOpt() => Session.CopySheetOpt();
 
     /// <summary>Kopja e projektit për sfondin (nën kyçin e sesionit: Claude dhe komandat e ndryshojnë projektin në AutoCAD).</summary>
     void WBase(bool detail, Snap snap)
@@ -796,7 +803,7 @@ public sealed partial class ComponentWindow : Window
     void Reload(bool detail)
     {
         if (Session.Project is null) { _status.Text = $"Asnjë projekt i ngarkuar ({Host.LoadHint})."; return; }
-        string kind = _kind;
+        _fit.Reset(); string kind = _kind;
         string? mark = _pendingMark, id = _pendingId; _pendingMark = _pendingId = null;
         // modeli ndryshoi nga jashtë (plani, rregullat): ndryshimet e paruajtura të panelit i jepen të njëjtit element te modeli i ri
         var draft = _pendingDraft ?? (mark is null && id is null ? Draft() : null); _pendingDraft = null;
@@ -841,7 +848,7 @@ public sealed partial class ComponentWindow : Window
             _sheets.Clear(); _scenes.Clear(); _sheetIdx = -1;
             _sheetView.Show(null, false);
             ShowBench(null); ShowColumn(null); ShowWall(null); ShowSlab(null); _away = false;
-            Tabs(); FirstSegment();
+            Tabs(); FirstSegment(); _fit.Reset();
             Reload(detail: false);
         }, null);
     }
@@ -1027,7 +1034,7 @@ public sealed partial class ComponentWindow : Window
             if (s.Fresh) _viewFmt = new();
             ShowOptions();
             if (_seg == "3D") Post3D();
-            else if ((s.Fresh || s.Saved || Col && _viewFmt.Count == 0 || OnWalls && first) && _item is not null)
+            else if ((s.Fresh || s.Saved || s.Refit || Col && _viewFmt.Count == 0 || OnWalls && first) && _item is not null)
             {
                 var o = CloneOpt();
                 if (Col) Post(Lvl.Hint, "", () => JobHints(o));
@@ -1036,7 +1043,7 @@ public sealed partial class ComponentWindow : Window
         }
         if (s.Items is not null || s.Fresh || s.Saved) FillList();
         Footer();
-        if (s.Saved) Host.Saved?.Invoke();
+        if (s.Saved) { _fit.Reset(); Host.Saved?.Invoke(); }
         if (s.Saved)
             _status.Text = s.Message ?? (s.DocError is { } de ? $"U ruajt në projekt, por jo te skedari: {de}" : $"U ruajt {Session.SavedTo("vk_manual.json")}.{Next}");
         if (s.Restored) _status.Text = $"U rikthyen ndryshimet e paruajtura të {_view?.Title ?? _item?.Mark}: shikoji dhe shtyp \"Ruaj ndryshimet\".";
@@ -1333,7 +1340,8 @@ public sealed partial class ComponentWindow : Window
             // Fleta
             string fmt = o.PerMark.TryGetValue(k, out var f) ? f : "Auto";
             _fmt.Items.Clear();
-            _fmt.Items.Add(Opt(actual.Length > 0 ? $"{actual} · auto" : "auto", "Auto", "fleta më e vogël që e nxë" + (actual.Length > 0 ? $" ({actual})" : ""), "Auto", fmt == "Auto"));
+            string? fit = o.FitFor(_item.SheetType);
+            _fmt.Items.Add(Opt(actual.Length > 0 ? $"{actual} · {(fit is null ? "auto" : "optimizuar")}" : "auto", "Auto", fit is not null ? $"si e vendos \"Optimizo fletët\" ({fit})" : "fleta më e vogël që e nxë" + (actual.Length > 0 ? $" ({actual})" : ""), "Auto", fmt == "Auto"));
             foreach (var n in new[] { "A3V", "A2", "A1V", "A0V", "A3", "A2H", "A1", "A0" })
             {
                 var sf = SheetOptions.Parse(n);
@@ -1406,7 +1414,7 @@ public sealed partial class ComponentWindow : Window
         foreach (var kv in moves) Session.SheetOpt.MoveBuilt(s, kv.Key, kv.Value.X, kv.Value.Y);
         Session.SaveSheetOpt();
         string block = moves.Keys.First();
-        var m = Session.SheetOpt.MovesFor(s.Key);
+        var m = Session.SheetOpt.MovesFor(s.EditKey);
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Session.SheetOpt.HasEdits(s) ? Visibility.Visible : Visibility.Collapsed;
         if (_aligning is { } how) _status.Text = $"{how.TrimStart('↕', '↔', ' ')}: u rreshtuan {_sheetView.Selected.Count} blloqe (Ctrl+Z i kthen).";
@@ -1458,7 +1466,7 @@ public sealed partial class ComponentWindow : Window
         var s = Picked;
         if (s is null) return;
         Remember(s);
-        bool any = Session.SheetOpt.ClearMoves(s.Key);
+        bool any = Session.SheetOpt.ClearMoves(s.EditKey);
         foreach (var m in s.Rows.Select(r => r.Mark).Distinct()) if (Session.SheetOpt.CutsFor(m) is not null) { Session.SheetOpt.SetCuts(m, null); any = true; }
         if (any) Session.SaveSheetOpt();
         PostSheets();

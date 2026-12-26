@@ -38,6 +38,9 @@ public sealed class Sheet
     /// </summary>
     public string Key { get => key ?? Title; set => key = value; }
     string? key;
+    /// <summary>Çelësi i blloqeve të lëvizura ose të fshira me dorë: ai i fletës, i veçantë për çdo format te "Optimizo fletët" (vendosja është tjetër).</summary>
+    public string EditKey { get => editKey ?? Key; set => editKey = value; }
+    string? editKey;
     /// <summary>Çelësi i formatit dhe shkallës me dorë kur fleta e ka të vetin (prerjet e shkallës në lartësi); null = marka e elementit.</summary>
     public string? OptKey { get; set; }
     /// <summary>
