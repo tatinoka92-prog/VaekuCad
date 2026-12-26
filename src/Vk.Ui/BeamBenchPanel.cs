@@ -3,9 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Vk.Core;
-using Vk.Core.Checks;
 using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Grid = System.Windows.Controls.Grid;
@@ -16,81 +14,30 @@ namespace Vk.Ui;
 /// Paneli djathtas i skedës "Armimi" të traut: segmenti me verdiktin, shufra e zgjedhur, stafat sipas zonave, shufrat e segmentit
 /// dhe kontrolli live. Rindërtohet pas çdo ndryshimi, por jo më shpesh se sa vizaton ekrani.
 /// </summary>
-sealed class BeamBenchPanel : StackPanel
+sealed class BeamBenchPanel : BenchPanel
 {
-    readonly StackPanel _live = new(), _program = new(); readonly TextBlock _programNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = Ui.B(Ui.Sub), Margin = new Thickness(0, 0, 0, 6) }; readonly EditorView _fields;
-    BeamBench? _b; bool _queued, _allChecks; const double LabelW = 84;
-
-    public Action<string, Action> Guard { get; set; } = (_, a) => a();
-    /// <summary>Pas një vlere të shkruar, tastiera kthehet te vizatimi.</summary>
-    public Action? Done { get; set; }
+    BeamBench? _b;
 
     /// <param name="fields">Vlerat kryesore të programit për gjithë traun (sipër, shtesë, poshtë, stafat).</param>
-    public BeamBenchPanel(EditorView fields, UIElement reset)
-    {
-        _fields = fields; Children.Add(_live); var (card, body, _) = Ui.Card("Vlerat e programit për gjithë traun"); body.Children.Add(_programNote); body.Children.Add(fields); body.Children.Add(reset); _program.Children.Add(card); Children.Add(_program);
-    }
+    public BeamBenchPanel(EditorView fields, UIElement reset) : base("Vlerat e programit për gjithë traun", fields, reset) { }
 
     public void Show(BeamBench? b)
     {
         if (_b is not null) _b.Changed -= Queue; _b = b; if (b is not null) b.Changed += Queue; Fill();
     }
-
-    /// <summary>Disa ndryshime radhazi (tërheqja me maus) japin një rindërtim të vetëm.</summary>
-    void Queue()
+    protected override string? Lock => _b?.Locked;
+    protected override void Build()
     {
-        if (_queued) return; _queued = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { _queued = false; Guard("PANELI", Fill); }));
-    }
-
-    void Fill()
-    {
-        // fusha ku po shkruhet mbetet e zgjedhur edhe pas rindërtimit
-        string focus = Keyboard.FocusedElement is DependencyObject f && _live.IsAncestorOf(f) ? AutomationProperties.GetAutomationId(f) : "";
-        _live.Children.Clear(); _program.Visibility = _b is null ? Visibility.Collapsed : Visibility.Visible; if (_b is not { } b) return;
-        Head(b); if (b.Selected is { } bar) BarCard(b, bar); Stirrups(b); if (b.Selected is null) Bars(b); Checks(b); Own(b);
-        _fields.IsEnabled = !b.HandBars; _programNote.Text = b.HandBars ? "Shufrat e këtij trau i ke ndryshuar me dorë: vlerat e programit nuk i prekin më. \"Kthe shufrat\" i kthen te ato të programit." : "Këto vlera ndryshojnë armimin që bën programi vetë, në të gjitha segmentet.";
-        if (focus.Length > 0 && Find(_live, focus) is { } again) again.Focus();
-    }
-    static UIElement? Find(DependencyObject d, string id)
-    {
-        foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) { if (c is UIElement u && AutomationProperties.GetAutomationId(c) == id) return u; if (Find(c, id) is { } r) return r; } return null;
+        if (_b is not { } b) return; Head(b); if (b.Selected is { } bar) BarCard(b, bar); Stirrups(b); if (b.Selected is null) Bars(b); Checks(b.Check(b.Span).Lines, "Segmenti nuk ka armim."); Own(b);
+        Fields.IsEnabled = !b.HandBars; Note.Text = b.HandBars ? "Shufrat e këtij trau i ke ndryshuar me dorë: vlerat e programit nuk i prekin më. \"Kthe shufrat\" i kthen te ato të programit." : "Këto vlera ndryshojnë armimin që bën programi vetë, në të gjitha segmentet.";
     }
 
     // ================================================================= koka
 
     void Head(BeamBench b)
     {
-        var c = b.Check(b.Span); int bad = c.Lines.Count(l => !l.Ok); var (_, m3) = b.Steel(b.Span); var col = !c.HasRebar ? Ui.Grey : bad == 0 ? Ui.Green : Ui.Red;
-        var g = new DockPanel { Margin = new Thickness(16, 12, 14, 2) }; var badge = new Border { Background = Ui.B(col), CornerRadius = new CornerRadius(3), Padding = new Thickness(9, 3, 9, 3), VerticalAlignment = VerticalAlignment.Center, Child = Ui.T(!c.HasRebar ? "PA ARMIM" : bad == 0 ? $"KALON {c.Lines.Count}/{c.Lines.Count}" : $"NUK KALON · {bad} nga {c.Lines.Count}", 12, true, Colors.White) };
-        DockPanel.SetDock(badge, Dock.Right); g.Children.Add(badge); g.Children.Add(Ui.T(b.SpanMark, 18, true)); _live.Children.Add(g);
-        var s = new DockPanel { Margin = new Thickness(16, 0, 14, 10) }; var w = Ui.T($"hekuri {m3:0} kg/m³", 11.5, false, Ui.Sub); DockPanel.SetDock(w, Dock.Right); s.Children.Add(w); s.Children.Add(Ui.T(b.SpanText(b.Span), 12, false, Ui.Sub)); _live.Children.Add(s);
-        if (!b.Sp.Req.Known) { s.Margin = new Thickness(16, 0, 14, 2); _live.Children.Add(Ui.T(EditView.NoForcesText, 12, true, Ui.Orange, new Thickness(16, 0, 14, 10))); }
-        if (b.Locked.Length > 0) _live.Children.Add(new Border { Background = Ui.B(Ui.RedSoft), BorderBrush = Ui.B(Ui.RedLine), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(12, 0, 12, 10), Padding = new Thickness(10, 6, 10, 6), Child = Wrap(b.Locked, Ui.Ink) });
+        Head(b.SpanMark, b.SpanText(b.Span), b.Check(b.Span), b.Steel(b.Span).PerM3, b.Sp.Req.Known ? "" : EditView.NoForcesText);
     }
-    static TextBlock Wrap(string s, Color c, double size = 12) => new() { Text = s, TextWrapping = TextWrapping.Wrap, FontSize = size, Foreground = Ui.B(c) };
-    StackPanel Card(string title, string right = "", Color? edge = null)
-    {
-        var (card, body, r) = Ui.Card(title); r.Text = right; if (edge is { } e) card.BorderBrush = Ui.B(e); _live.Children.Add(card); return body;
-    }
-    static StackPanel Line(params UIElement[] e) { var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; foreach (var x in e) p.Children.Add(x); return p; }
-    static TextBlock Unit(string s) => Ui.T(s, 11.5, false, Ui.Sub, new Thickness(6, 0, 0, 0));
-    static string Cm(double mm) => Num.Cm(mm);
-
-    Button Btn(string text, string id, bool on, Action go, string? tip = null, double min = 30)
-    {
-        var x = new Button { Content = text, MinWidth = min, Height = 24, Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(0, 0, 3, 3), FontSize = 12, Cursor = Cursors.Hand, ToolTip = tip, Background = on ? Ui.B(Ui.Red) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Ink), BorderBrush = Ui.B(on ? Ui.Red : Color.FromRgb(200, 200, 200)), IsEnabled = _b?.Locked.Length == 0 };
-        AutomationProperties.SetAutomationId(x, id); x.Click += (_, _) => { Guard("VLERA", go); Done?.Invoke(); }; return x;
-    }
-    WrapPanel Chips(params (string Text, string Id, bool On, Action Go)[] l) { var p = new WrapPanel { MaxWidth = 300 }; foreach (var (t, id, on, go) in l) p.Children.Add(Btn(t, id, on, go)); return p; }
-    TextBox Num0(string id, double mm, Action<double> set, double w = 58, bool on = true)
-    {
-        var t = new TextBox { Text = Cm(mm), Width = w, Height = 24, TextAlignment = TextAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(2, 0, 4, 0), IsEnabled = on && _b?.Locked.Length == 0 }; string was = t.Text; AutomationProperties.SetAutomationId(t, id);
-        void Go() { if (t.Text == was) return; if (!BeamBenchView.Mm(t.Text, out double v) || v <= 0) { t.Text = was; return; } was = t.Text; Guard("VLERA", () => set(v)); }
-        t.GotKeyboardFocus += (_, _) => t.SelectAll(); t.LostKeyboardFocus += (_, _) => Go(); t.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Go(); } if (e.Key == Key.Escape) { t.Text = was; Done?.Invoke(); e.Handled = true; } }; return t;
-    }
-    /// <summary>Lidhje si tekst (nën vija), për veprimet e rralla.</summary>
-    Button Link(string text, string id, Action go) { var x = new Button { Content = text, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Ui.B(Ui.Red), Padding = new Thickness(0), FontSize = 12, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 1) }; AutomationProperties.SetAutomationId(x, id); x.Click += (_, _) => { Guard("VEPRIMI", go); Done?.Invoke(); }; return x; }
-
     // ================================================================= shufra e zgjedhur
 
     static string Where(BenchBar x) => x.Face switch { BarFace.Top => "sipër", BarFace.Bottom => "poshtë", _ => "anash" } + (x.Layer > 1 ? $", shtresa {x.Layer}" : "");
@@ -146,20 +93,6 @@ sealed class BeamBenchPanel : StackPanel
         if (b is { Zone: { } zi, Loop: { } li } && zi < n && li < st.Zones[zi].Loops.Count) { var lp = st.Zones[zi].Loops[li]; string kind = lp.Kind == HandLoop.Tie ? "lidhësen C" : li == 0 ? "stafën e jashtme" : "stafën e brendshme"; foot.Children.Add(Btn($"Hiq {kind}", "stafaHiq", false, () => b.RemoveLoop(zi, li), "Del")); }
         c.Children.Add(foot);
         var all = new CheckBox { Content = "stafa e re hyn në të gjitha zonat", IsChecked = b.LoopAllZones, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) }; AutomationProperties.SetAutomationId(all, "stafaGjitha"); all.Click += (_, _) => b.LoopAllZones = all.IsChecked == true; c.Children.Add(all);
-    }
-
-    // ================================================================= kontrolli
-
-    void Checks(BeamBench b)
-    {
-        var l = b.Check(b.Span).Lines; var bad = l.Where(x => !x.Ok).ToList(); var c = Card("Kontrolli live", "EC2 · EC8"); if (l.Count == 0) { c.Children.Add(Wrap("Segmenti nuk ka armim.", Ui.Sub)); return; }
-        void Row(CheckLine x)
-        {
-            var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = x.Ref.Length > 0 ? x.Ref : null }; var m = new TextBlock { Text = x.Ok ? "✓" : "✗", Width = 16, FontWeight = FontWeights.Bold, Foreground = Ui.B(x.Ok ? Ui.Green : Ui.Red) }; g.Children.Add(m); var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Ui.B(Ui.Ink) };
-            t.Inlines.Add(new System.Windows.Documents.Run(x.Name) { FontWeight = x.Ok ? FontWeights.Normal : FontWeights.SemiBold }); if (x.Text.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run("  " + x.Text) { Foreground = Ui.B(x.Ok ? Ui.Sub : Ui.Red) }); if (!x.Ok && x.Fix.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run("  → " + x.Fix) { Foreground = Ui.B(Ui.Red) }); g.Children.Add(t); c.Children.Add(g);
-        }
-        foreach (var x in bad) Row(x); var ok = l.Where(x => x.Ok).ToList(); foreach (var x in _allChecks ? ok : ok.Take(Math.Max(0, 5 - bad.Count))) Row(x);
-        if (ok.Count + bad.Count > 5) c.Children.Add(Link(_allChecks ? "Vetëm kryesoret" : $"Të gjitha {l.Count} kontrollet", "kontrolletGjitha", () => { _allChecks = !_allChecks; Queue(); }));
     }
 
     /// <summary>Çfarë është ndryshuar me dorë dhe kthimi te armimi i programit.</summary>

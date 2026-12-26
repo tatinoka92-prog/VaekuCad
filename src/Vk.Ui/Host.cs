@@ -30,6 +30,9 @@ public static class Host
     /// </summary>
     public static Func<string?>? SaveDoc { get; set; }
 
+    /// <summary>Një dritare e mbylli ruajtjen: ndryshimet e saj nuk janë më "në punë" (për ruajtjen automatike).</summary>
+    public static Action? Saved { get; set; }
+
     /// <summary>Menuja "Skedari" te koka e çdo dritareje (Hap, Ruaj, Ruaj si …); null = butoni nuk shfaqet.</summary>
     public static Action<System.Windows.Controls.Button>? FileMenu { get; set; }
 

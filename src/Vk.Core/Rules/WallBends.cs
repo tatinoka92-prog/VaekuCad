@@ -87,7 +87,7 @@ public static partial class WallDetailer
         if (new[] { k1, k2, v1, v2 }.Any(q => (q - node).Len > lim) || (node - a.At(ua, sa.Off)).Len > lim) return;
         double na = a.Local(node).X, nb = b.Local(node).X, shift = Math.Max(Math.Abs((v1 - node).Dot(da)), Math.Abs((v2 - node).Dot(da)));
         double step = Math.Max(80, Math.Min(r.WallEndBarSpacing, Eurocode.MaxRestrainedDistance(r.Class) - shift));
-        var la = Spread(pa, La, za, ea, na, step); var lb = Spread(pb, Lb, zb, eb, nb, step); if (la is null || lb is null) return;
+        var la = za.ByHand ? Rows(za, na) : Spread(pa, La, za, ea, na, step); var lb = zb.ByHand ? Rows(zb, nb) : Spread(pb, Lb, zb, eb, nb, step); if (la is null || lb is null) return;
         za.Bars.Clear(); za.Bars.AddRange(la); zb.Bars.Clear(); zb.Bars.AddRange(lb.Where(u => Math.Abs(u - nb) > 1));
         za.Knee = (na, a.Local(Fa(+1) > 0 ? v1 : v2).X, a.Local(Fa(+1) > 0 ? v2 : v1).X);
         double fa = za.End.In > 0 ? za.Max : za.Min, fb = zb.End.In > 0 ? zb.Max : zb.Min;
@@ -95,13 +95,18 @@ public static partial class WallDetailer
         List<(double, int, double)> ra = HoopRuns(pa, sa, r).ToList(), rb = HoopRuns(pb, sb, r).ToList();
         za.Bend = zb.Bend = new WallBend
         {
-            Own = pa, Other = pb, OwnZone = za, OtherZone = zb, Ring = ring, Pair = (v1, v2), Dst = dst, Runs = rb.Sum(x => x.Item2) > ra.Sum(x => x.Item2) ? rb : ra,
+            Own = pa, Other = pb, OwnZone = za, OtherZone = zb, Ring = ring, Pair = (v1, v2), Dst = dst, Runs = La.Hand is { Runs: true } ? ra : Lb.Hand is { Runs: true } || rb.Sum(x => x.Item2) > ra.Sum(x => x.Item2) ? rb : ra,
         };
+        za.Turn = na; zb.Turn = nb;
         foreach (var (L, z) in new[] { (La, za), (Lb, zb) })
         {
+            if (z.AutoTies) { z.Ties = null; z.AutoTies = false; }
             z.Bars.Sort(); L.Us.RemoveAll(x => ReferenceEquals(x.Zone, z)); L.Us.AddRange(z.Bars.Select(u => (u, (WallZone?)z))); L.Us.Sort((x, y) => x.U.CompareTo(y.U));
         }
     }
+
+    /// <summary>Rreshtat që dha inxhinieri, pas atij të kthesës (u0).</summary>
+    static List<double> Rows(WallZone z, double u0) => z.Bars.Where(u => (u - u0) * z.End.In > 45).OrderBy(u => (u - u0) * z.End.In).Prepend(u0).ToList();
 
     /// <summary>Vertikalet e krahut nga kthesa (u0) deri te shufra e fundit, me hap të barabartë; mbi një kat me kthesë mbeten vijat e tij.</summary>
     static List<double>? Spread(WallPlan pl, WallLevel L, WallZone z, int end, double u0, double step)

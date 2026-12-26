@@ -227,32 +227,57 @@ Step 'mbyllja me ndryshime të paruajtura' {
 }
 
 # --------------------------------------------------------------- muret
+# rreshtat e listës majtas
+function Rreshtat { @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -lt (Arm).Current.BoundingRectangle.X + 100 -and -not $_.Off } | Sort-Object T) }
+function Verdikti { Txt '^(KALON|NUK KALON|PA ARMIM)' }
+# çfarë është caktuar me dorë te kati (karta mund të jetë poshtë, jashtë pamjes)
+function Dora { @(Els '^Te ky kat i ke caktuar ti: ' 'Text' (Arm) | ForEach-Object Name)[0] }
+# vendi i murit dhe i rreshtave të koloncinës te dritarja "Armimi" (ItemStatus i pamjes), sa shufra dhe stafa të brendshme ka
+function Muri {
+  $e = Id 'benkMuri'; $b = $e.Current.BoundingRectangle; $s = $e.Current.ItemStatus; if ($s -notmatch '^muri (-?\d+) (-?\d+) (-?\d+) (-?\d+) prerja (-?\d+) shufra (\d+) stafa (\d+) koloncina (-?\d+) ?(.*)$') { throw "pamja e murit: '$s'" }
+  $m = $Matches; $x = @($m[9] -split ' ' | Where-Object { $_ } | ForEach-Object { [int]$b.X + [int]$_ })
+  @{ L = [int]$b.X + [int]$m[1]; R = [int]$b.X + [int]$m[2]; T = [int]$b.Y + [int]$m[3]; B = [int]$b.Y + [int]$m[4]; N = [int]$m[6]; S = [int]$m[7]; Y = [int]$b.Y + [int]$m[8]; X = $x }
+}
+# ndryshon rrjetën vertikale të katit, shikon kontrollin, ruan; rrjeta e re mbetet
+function Rrjeta([string]$emri, [int]$d) {
+  if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }; [void](KlikId 'pamja_Armimi'); Settle; NoBox; $v0 = Verdikti; [void](Muri)
+  foreach ($q in $d, ($d + 2)) { if (-not (KlikId "rrjetaV$q")) { throw "Ø$q vertikale është e fikur" }; Settle; NoBox; $t = Dora; if ($t) { break } }   # Ø$d mund ta ketë vetë programi
+  if ($t -notmatch 'rrjeta') { throw "karta 'Me dorë': '$t'" }; $v1 = Verdikti; Shot "${emri}_ndryshimi"
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $r = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($r -notmatch '^U ruajt') { throw $r }; if ((Dora) -notmatch 'rrjeta') { throw 'rrjeta humbi pas ruajtjes' }; "$v0 → $v1 · $t · $r"
+}
 if (Pjesa 'muret') {
 Step 'muret: demo me kafaz ashensori' {
   $t = Demo '^Kafaz ashensori'
   [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; if (@(Els '^MURET · ' 'Text' (Arm)).Count -eq 0) { [void](Click '^Muret$' 'Button' 5 (Arm)); Settle 90 }; NoBox; Dump 'muret'; "$t · $(Txt '^MURET')"
 }
-Step 'muret: ndryshimi i rrjetës dhe ruajtja' {
-  $c = @(Els '' 'ComboBox' (Arm) | Where-Object { $_.L -gt (Arm).Current.BoundingRectangle.Right - 450 } | Sort-Object T)
-  if (-not $c.Count) { throw 'paneli i murit nuk ka fusha zgjedhjeje' }
-  [Inp]::Click($c[0].X, $c[0].Y); Start-Sleep -Milliseconds 400; Keys '{DOWN}'; Keys '{ENTER}'; Settle 90; NoBox; Shot 'muret_pas_ndryshimit'
-  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $t = Txt '^(U ruajt|GABIM)'; Settle 90; NoBox; "$t · $(Txt '^Me dorë')"
+Step 'muret: Armimi – rrjeta e një kati dhe zbrapsja' {
+  $script:skeda = 'muret'; [void](KlikId 'segmenti2'); Settle; NoBox; $v0 = Verdikti; [void](Muri); Shot 'muret_armimi'
+  if (-not (KlikId 'rrjetaV14')) { throw 'Ø14 vertikale është e fikur' }; Settle; NoBox; $t = Dora; if ($t -notmatch 'rrjeta') { throw "karta 'Me dorë': '$t'" }; $v1 = Verdikti; [void](KlikId 'segmenti3'); Settle; NoBox
+  if (Dora) { throw 'rrjeta u ndryshua edhe te kati tjetër' }; [void](KlikId 'segmenti2'); Settle; NoBox; [void](KlikId 'murZbraps'); Settle; NoBox
+  if (Dora) { throw 'Ctrl+Z nuk e ktheu rrjetën e programit' }; "$v0 → $v1 · $t"
+}
+Step 'muret: Armimi – shufra me maus, stafa C, Ctrl+Z dhe ruajtja' {
+  $a = Muri; if (-not (KlikId 'murVertikale')) { throw 'mjeti Vertikale është i fikur' }; $x = [int](($a.L + $a.R) / 2)
+  [Inp]::Click($x, $a.B - 12); Start-Sleep -Milliseconds 500; $u = (Id 'murUdhezimi').Current.Name; [Inp]::Click($x, [int]($a.B - ($a.B - $a.T) * 0.6)); Settle; NoBox; Keys '{ESC}'; Keys '{ESC}'; $b = Muri; Shot 'muret_shufra'; if ($b.N -ne $a.N + 1) { throw "shufra: $($a.N) → $($b.N) ($u)" }
+  if ($b.X.Count -lt 4) { throw "koloncina ka $($b.X.Count) rreshta" }; if (-not (KlikId 'murC')) { throw 'mjeti C është i fikur' }; [Inp]::Click($b.X[2], $b.Y); Settle; NoBox; Keys '{ESC}'; $c = Muri; Shot 'muret_stafa_C'; if ($c.S -ne $b.S + 1) { throw "stafa: $($b.S) → $($c.S)" }
+  Keys '^z'; Settle; $d = Muri; if ($d.S -ne $b.S) { throw "Ctrl+Z: $($d.S) stafa, ishin $($b.S)" }; Keys '^y'; Settle; $d = Muri; if ($d.S -ne $c.S) { throw "Ctrl+Y: $($d.S) stafa, ishin $($c.S)" }; $v = Verdikti
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($t -notmatch '^U ruajt') { throw $t }; $d = Muri; if ($d.N -ne $c.N -or $d.S -ne $c.S) { throw "pas ruajtjes: $($d.N) shufra dhe $($d.S) stafa, ishin $($c.N) dhe $($c.S)" }
+  if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot 'muret_fleta_dore'; $f = Txt '^K-M-\d'; [void](KlikId 'pamja_Armimi'); Settle; NoBox; "$v · $($a.N) → $($c.N) shufra · $($b.S) → $($c.S) stafa · $f · $t"
 }
 Step 'muret: elementi i dytë dhe 3D' {
-  $l = @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -lt (Arm).Current.BoundingRectangle.X + 100 -and -not $_.Off } | Sort-Object T); [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot 'muri_2'
-  [void](Click '^3D$' 'Button' 5 (Arm)); Settle 90; NoBox; "$($l.Count) rreshta në listë"
+  $l = Rreshtat; if ($l.Count -lt 2) { throw "$($l.Count) rreshta në listë" }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot 'muri_2'; [void](Muri)
+  [void](KlikId 'pamja_3D'); Settle 90; NoBox; Shot 'muri_3D'; "$($l.Count) rreshta në listë · $(Txt '^(KALON|NUK KALON|PA ARMIM)')"
 }
 Step 'muret: mbyllja' { CloseWin (Arm); NoBox }
 
 }
 
 # --------------------------------------------------------------- dritaret e tjera: një skedë për çdo komponent
-function Rreshtat { @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -lt (Arm).Current.BoundingRectangle.X + 100 -and -not $_.Off } | Sort-Object T) }
 # hap skedën: lista, fleta, pamja, prerjet, 3D
 function Skeda([string]$kind, [string]$koka, [string]$emri) {
   $script:skeda = ''; if (-not (KlikId "skeda_$kind")) { throw "skeda $kind është e fikur" }; Settle 90; NoBox
   $h = Txt "(?-i)(?:$koka)"; $script:skeda = $emri; $n = (Rreshtat).Count; if ($n -eq 0) { throw 'lista bosh' }
-  if ($kind -eq 'traret') { $b = Txt '^(KALON|NUK KALON|PA ARMIM)'; Shot "${emri}_armimi"; if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; $h = "$h · Armimi: $b" }
+  if ($kind -in 'traret', 'kafazi', 'bazamenti') { $b = Txt '^(KALON|NUK KALON|PA ARMIM)'; Shot "${emri}_armimi"; if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; $h = "$h · Armimi: $b" }
   Shot "${emri}_fleta"; Dump $emri; $r = "$h · $(Txt '^K-[A-Z]+-\d')"
   foreach ($s in 'Pamja', 'Prerjet', '3D') { if (KlikId "pamja_$s") { Settle 90; NoBox; Shot "${emri}_$s" } else { $r += " · pa $s" } }
   [void](KlikId 'pamja_Fleta'); Settle; $r
@@ -299,14 +324,14 @@ Step 'soletat: rreshti i dytë' { Tjetri 'soletat' }
 Step 'themeli: pamjet' { Skeda 'themeli' '^THEMELI' 'themeli' }
 Step 'themeli: ndryshimi dhe ruajtja' { Ndrysho 'themeli' }
 Step 'kafazi: pamjet' { Skeda 'kafazi' '^KAFAZI' 'kafazi' }
-Step 'kafazi: ndryshimi dhe ruajtja' { Ndrysho 'kafazi' }
+Step 'kafazi: rrjeta te Armimi dhe ruajtja' { Rrjeta 'kafazi' 14 }
 Step 'dritaret: mbyllja' { CloseWin (Arm); NoBox }
 }
 
 if (Pjesa 'dritaret2') {
 Step 'dritaret2: demo plan i plotë' { $t = Demo '^Plan i plotë'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; $t }
 Step 'bazamenti: pamjet' { Skeda 'bazamenti' '^MURET E BAZAMENTIT|^BAZAMENTI' 'bazamenti' }
-Step 'bazamenti: ndryshimi dhe ruajtja' { Ndrysho 'bazamenti' }
+Step 'bazamenti: rrjeta te Armimi dhe ruajtja' { Rrjeta 'bazamenti' 14 }
 Step 'shkallët: pamjet' { Skeda 'shkallet' '^SHKALLËT · ' 'shkallet' }
 Step 'shkallët: ndryshimi dhe ruajtja' { Ndrysho 'shkallet' }
 Step 'rampa: pamjet' { Skeda 'rampa' '^RAMPA' 'rampa' }

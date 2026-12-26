@@ -101,6 +101,8 @@ public static class RebarEditor
         {
             c.Elements[i].Role = p.Elements[i].Role;
             c.Elements[i].MidasReq = p.Elements[i].MidasReq;
+            // boshti i harkut dhe emri i shufrës me dorë nuk shkruhen te skedari: pa to muri me hark do të vizatohej sipas kordës
+            var from = p.Elements[i].Rebar; var to = c.Elements[i].Rebar; for (int k = 0; k < from.Count && k < to.Count; k++) { to[k].Axis = from[k].Axis; to[k].AxisStep = from[k].AxisStep; to[k].Bar = from[k].Bar; }
         }
         c.Manual = p.Manual.Clone(); c.Results = p.Results;
         if (chosen) foreach (var kv in p.Chosen) c.Chosen[kv.Key] = new Dictionary<string, string>(kv.Value);
@@ -264,8 +266,12 @@ public sealed class EditSession
     /// <summary>Trarët: shufrat dhe stafat e vizatuara te "Armimi", pa u ruajtur ende (një hyrje për çdo tra; bosh = si i ka programi). null = pa ndryshime.</summary>
     public List<HandBeam>? Hand { get; private set; }
     public EditView SetHand(List<HandBeam>? hand) { Hand = hand; return Refresh(); }
+    /// <summary>Muret: armimi me dorë kat për kat i vizatuar te "Armimi", pa u ruajtur ende.</summary>
+    public List<HandWall>? HandWalls { get; private set; }
+    public EditView SetWalls(List<HandWall>? hand) { HandWalls = hand; return Refresh(); }
     void PutHand(ManualFile m)
     {
+        if (HandWalls is not null && Kind == WallDetailer.Kind) { var own = HandWalls.Select(h => h.Key).ToHashSet(); m.Walls.RemoveAll(w => own.Contains(w.Key)); m.Walls.AddRange(HandWalls.Where(h => !h.Empty).Select(h => h.Copy())); }
         if (Hand is null || Kind != BeamDetailer.Kind) return; var keys = Hand.Select(h => h.Key).ToHashSet();
         m.Beams.RemoveAll(b => keys.Contains(b.Key)); m.Beams.AddRange(Hand.Where(h => !h.Empty).Select(h => h.Copy()));
     }
@@ -850,7 +856,7 @@ public sealed class EditSession
         // vertikalet
         foreach (var (u, z) in L.Us.Where(x => !cut || x.U <= ca || x.U >= cb))
             foreach (var f in new[] { +1, -1 })
-                d.Add(new Circle(M(z?.At(u, f) ?? u, pl.VVert(L.St, f, z is not null) - off), Math.Max(0.45, (z is not null ? pl.De : pl.Dv(f)) / 2.0 * k), Layers.BarDot, true));
+                d.Add(new Circle(M(z?.At(u, f) ?? u, pl.VVert(L.St, f, z is not null) - off), Math.Max(0.45, (z is not null ? pl.EndDia(L.St) : pl.BodyDia(L.St, f)) / 2.0 * k), Layers.BarDot, true));
         double w = M(u1, 0).X;
         d.Add(new Dim(M(u0, lo), M(u1, lo), -6, sc, Layers.Dim, cut ? Num.Cm(u1 - u0) : null));
         d.Add(new Dim(M(uo1, -t / 2), M(uo1, t / 2), -6, sc, Layers.Dim));
@@ -858,14 +864,14 @@ public sealed class EditSession
         if (pl.Earth != 0)
         {
             // muri i bazamentit: faqja nga dheu dhe faqja e brendshme mund të kenë armim të ndryshëm
-            d.Add(new Text(new P2(w / 2, pl.Earth > 0 ? ty : tb), 2.5, $"nga dheu: vertikale {pl.VText(pl.Earth)}", Layers.Text, HA.Center, pl.Earth > 0 ? VA.Bottom : VA.Top));
-            d.Add(new Text(new P2(w / 2, pl.Earth > 0 ? tb : ty), 2.5, $"brenda: vertikale {pl.VText(-pl.Earth)}", Layers.Text, HA.Center, pl.Earth > 0 ? VA.Top : VA.Bottom));
-            d.Add(new Text(new P2(w / 2, ty + 5), 2.5, $"horizontale {pl.HText} në të dy faqet", Layers.Text, HA.Center, VA.Bottom));
+            d.Add(new Text(new P2(w / 2, pl.Earth > 0 ? ty : tb), 2.5, $"nga dheu: vertikale {pl.VText(L.St, pl.Earth)}", Layers.Text, HA.Center, pl.Earth > 0 ? VA.Bottom : VA.Top));
+            d.Add(new Text(new P2(w / 2, pl.Earth > 0 ? tb : ty), 2.5, $"brenda: vertikale {pl.VText(L.St, -pl.Earth)}", Layers.Text, HA.Center, pl.Earth > 0 ? VA.Top : VA.Bottom));
+            d.Add(new Text(new P2(w / 2, ty + 5), 2.5, $"horizontale {pl.HTextOf(L.St)} në të dy faqet", Layers.Text, HA.Center, VA.Bottom));
             return d;
         }
-        d.Add(new Text(new P2(0, ty), 2.5, $"vertikale Ø{pl.DvIn}/{Num.F(pl.Sv / 10, "0.#")}, horizontale Ø{pl.Dh}/{Num.F(pl.Sh / 10, "0.#")}", Layers.Text));
+        d.Add(new Text(new P2(0, ty), 2.5, $"vertikale Ø{pl.BodyDia(L.St, -pl.Earth)}/{Num.F(pl.VStep(L.St) / 10, "0.#")}, horizontale Ø{pl.HorDia(L.St)}/{Num.F(pl.HStep(L.St) / 10, "0.#")}", Layers.Text));
         if (L.Zones.Count > 0)
-            d.Add(new Text(new P2(0, ty + 4), 2.5, $"skajet {L.Zones.Sum(z => z.Bars.Count) * 2}Ø{pl.De}, stafa Ø{pl.DstOf(L)}/{Num.F(pl.SCrit / 10, "0.#")}–{Num.F(pl.SNorm / 10, "0.#")}", Layers.Text));
+            d.Add(new Text(new P2(0, ty + 4), 2.5, $"skajet {L.Zones.Sum(z => z.Bars.Count) * 2}Ø{pl.EndDia(L.St)}, stafa Ø{pl.DstOf(L)}/{Num.F(pl.SCrit / 10, "0.#")}–{Num.F(pl.SNorm / 10, "0.#")}", Layers.Text));
         return d;
     }
 

@@ -54,7 +54,7 @@ public static partial class WallSheet
     {
         const double reach = 750;
         double k = 1.0 / sc; var pl = plans[s]; var st = L.St;
-        double zc = st.Z0 + 50 + Math.Round((1200 - 50) / pl.Sh) * pl.Sh;
+        double zc = st.Z0 + 50 + Math.Round((1200 - 50) / pl.HStep(st)) * pl.HStep(st);
         var poly = ColumnRect(c); var center = new P2(poly.Average(q => q.X), poly.Average(q => q.Y));
         // ana e brendshme (kundër dheut) poshtë në fletë kur muri është i vetëm; te qoshja muri tjetër shkon poshtë, etiketat lart
         double uc = (c.U0 + c.U1) / 2; var ux = s.Dir(uc); double vs = s.EarthSide == 0 ? 1 : s.EarthSide;
@@ -88,7 +88,7 @@ public static partial class WallSheet
                 if (WallPart.IsHor(x.Part) || x.Part == WallPart.EndCap)
                     for (int j = 0; j < x.Count; j++)
                     {
-                        var off = x.Offset(j); if (Math.Abs(x.Curve[0].Z + off.Z - zc) > pl.Sh * 0.45) continue;
+                        var off = x.Offset(j); if (Math.Abs(x.Curve[0].Z + off.Z - zc) > pl.HStep(st) * 0.45) continue;
                         var pts = x.Curve.Select(q => w.Local((q + off).XY)).ToList();
                         for (int m = 1; m < pts.Count; m++)
                         {
@@ -104,7 +104,7 @@ public static partial class WallSheet
         if (o is null) ColumnName(d, c, cp);      // te qoshja emri është në nëntitull: në mes priten shufrat e dy mureve
         // etiketat lart, me vija ndihmëse vertikale; ato të murit tjetër anash tij
         var box = Box.Empty; foreach (var rc in rects) foreach (var q in rc) box.Add(q);
-        var vert = pl.VText(-pl.Earth) + (pl.Earth != 0 && pl.VText(1) != pl.VText(-1) ? $" + {pl.VText(pl.Earth)} nga dheu" : "");
+        var vert = pl.VText(st, -pl.Earth) + (pl.Earth != 0 && pl.VText(st, 1) != pl.VText(st, -1) ? $" + {pl.VText(st, pl.Earth)} nga dheu" : "");
         var rows = new List<(P2 At, int Pos, string Text)>();
         string Txt(RebarSet x) => x.Part == WallPart.EndCap ? $"U Ø{x.Dia}/{Num.Cm5(x.Spacing)} te faqja e përtejme e kolonës" : $"Ø{x.Dia}/{Num.Cm5(x.Spacing)} horizontale, {(o is null ? "vazhdojnë nëpër kolonë" : "hyjnë deri te faqja e përtejme")}";
         double right = wins.Where(x => ReferenceEquals(x.W, s)).SelectMany(x => new[] { M(s.At(x.A, x.St.Off)).X, M(s.At(x.B, x.St.Off)).X }).Max();

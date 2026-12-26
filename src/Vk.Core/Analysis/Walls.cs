@@ -805,6 +805,7 @@ public static class Walls
     }
 
     /// <summary>Armimi i elementeve (Revit ose rregullat VK) i caktohet katit që e përmban (sipas z-së së mesit).</summary>
+    internal static void Refresh(IEnumerable<WallStack> stacks) { var l = stacks.ToList(); foreach (var s in l) foreach (var st in s.Storeys) st.Bars.Clear(); Distribute(l); }
     static void Distribute(List<WallStack> stacks)
     {
         foreach (var s in stacks)

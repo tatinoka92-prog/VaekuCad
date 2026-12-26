@@ -1613,6 +1613,13 @@ public static class Checker
 
     // =============================================================== muret
 
+    /// <summary>Kontrolli i një kati të murit mbi strukturën e lexuar një herë (dritarja "Armimi").</summary>
+    internal static List<ElementCheck> WallStorey(VkProject p, WallStorey st, Urim r, Walls.Result res)
+    {
+        r = r.For(p.Info); var ends = new WallEndChecks(p, r, res); var src = st.Els.FirstOrDefault(x => x.Rebar.Count > 0);
+        return st.Els.Select(w => { var ec = Wall(p, w, r, w.Rebar.Count > 0 ? w : src ?? w, ends.Columns(w)); ec.Lines.AddRange(ends.Of(w, ec.AsProv)); return ec; }).ToList();
+    }
+
     static ElementCheck Wall(VkProject p, Element e, Urim r, Element src, List<(P2 A, P2 B)> cols)
     {
         var a = e.P1.XY; var b = e.P2.XY;

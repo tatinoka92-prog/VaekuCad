@@ -48,7 +48,7 @@ sealed partial class MainWindow : Window
     public MainWindow()
     {
         Title = Program.Name;
-        Host.SaveDoc = () => { var why = ProjectDoc.SaveQuiet(); Drafts(); return why; }; Host.FileMenu = FileMenu; Host.FileKey = FileKey;
+        Host.SaveDoc = () => { var why = ProjectDoc.SaveQuiet(); Drafts(); return why; }; Host.Saved = Drafts; Host.FileMenu = FileMenu; Host.FileKey = FileKey;
         // ikona e dritares = ikona e programit (vaeku.ico)
         Ui.Theme(this);
         System.Windows.Automation.AutomationProperties.SetAutomationId(_status, "gjendja");

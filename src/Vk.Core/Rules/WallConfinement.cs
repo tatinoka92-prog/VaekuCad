@@ -53,7 +53,7 @@ public static class WallConfinement
         sum += 2 * across * across;
         double an = Math.Max(0, 1 - sum / (6 * b0 * h0));
         double asf = Math.Max(0, 1 - s / (2 * b0)) * Math.Max(0, 1 - s / (2 * h0));
-        double vol = hoops.Sum(h => 2 * (h.B - h.A + b0)) * Urim.Area(dst);
+        double vol = hoops.Sum(h => h.B - h.A < 1 ? b0 : 2 * (h.B - h.A + b0)) * Urim.Area(dst);      // stafa C: një krah
         double om = vol / (b0 * h0 * Math.Max(s, 1)) * r.Fyd / r.Fcd, a = an * asf;
         double xu = (nu + omV) * lw * t / b0, ecc = 0.0035 + 0.1 * a * om;
         return new WallConfined
@@ -67,6 +67,7 @@ public static class WallConfinement
     public static List<(double A, double B)> Hoops(WallZone z, int dv, int dst)
     {
         var l = new List<(double, double)> { (z.Min, z.Max) };
+        if (z.Ties is { } own) { foreach (var (a, c) in own) l.Add(c - a > 1 ? (a - (dv + dst) / 2.0, c + (dv + dst) / 2.0) : (a, a)); return l; }
         var b = z.Bars.OrderBy(x => x).ToList();
         for (int i = 1; i + 1 <= b.Count - 2; i += 2) l.Add((b[i] - (dv + dst) / 2.0, b[i + 1] + (dv + dst) / 2.0));
         return l;

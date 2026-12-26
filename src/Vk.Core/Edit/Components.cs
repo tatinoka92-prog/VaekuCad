@@ -120,7 +120,7 @@ public static partial class Components
                     Bars = vb.Count > 0 ? $"vertikale Ø{vb.Max(x => x.Dia):0}" : "",
                     Levels = s.Storeys.Count == 1 ? s.Storeys[0].BaseName : $"{s.Storeys[0].BaseName} – {s.Storeys[^1].BaseName}",
                     Floors = s.Storeys.Select(t => t.BaseName).ToList(),
-                    Manual = p.Manual.Get(WallDetailer.Kind, WallDetailer.Key(s)).Count > 0, Reason = Reason(checks, Cat.Wall, ids),
+                    Manual = WallHand(p, s), Reason = Reason(checks, Cat.Wall, ids),
                     Ids = ids, SheetType = "K-M",
                 });
             }
@@ -146,11 +146,13 @@ public static partial class Components
                 Section = $"t={Num.Cm(s.Base.T)} · L={Num.F(s.Lw / 1000, "0.00")} m",
                 Bars = vb.Count > 0 ? "vertikale Ø" + string.Join("/", vb.Select(x => x.Dia).Distinct().OrderBy(x => x).Select(x => Num.F(x))) : "",
                 Levels = string.Join(", ", s.Storeys.Select(t => t.BaseName).Distinct()), Floors = s.Storeys.Select(t => t.BaseName).Distinct().ToList(),
-                Manual = p.Manual.Get(WallDetailer.Kind, WallDetailer.Key(s)).Count > 0, Reason = Reason(checks, Cat.Wall, ids),
+                Manual = WallHand(p, s), Reason = Reason(checks, Cat.Wall, ids),
             });
         }
         return res;
     }
+    /// <summary>Muri ka vlera të panelit ose armim të vizatuar te "Armimi".</summary>
+    static bool WallHand(VkProject p, WallStack s) { string key = WallDetailer.Key(s); return p.Manual.Get(WallDetailer.Kind, key).Count > 0 || p.Manual.Walls.Any(w => w.Key == key && !w.Empty); }
     /// <summary>Çelësi i fletës tip të bazamentit (titulli i saj).</summary>
     public const string BasementKey = "MURET E BAZAMENTIT – DETAJI TIP DHE TABELAT";
 

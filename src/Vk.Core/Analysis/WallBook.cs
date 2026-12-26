@@ -20,7 +20,7 @@ public sealed class WallBook
     static readonly string[] Order =
     {
         WallPart.Starter, WallPart.EndVert, WallPart.Vert, WallPart.HorHoop, WallPart.HorU, WallPart.Hor, WallPart.EndCap, WallPart.Corner,
-        WallPart.Hoop, WallPart.Link, WallPart.TopCap, WallPart.Trim, WallPart.Diag, WallPart.Lintel, WallPart.LintelHoop,
+        WallPart.Hoop, WallPart.Link, WallPart.TopCap, WallPart.Trim, WallPart.Diag, WallPart.Lintel, WallPart.LintelHoop, WallPart.Own,
     };
 
     public static WallBook Number(IEnumerable<WallStack> stacks)

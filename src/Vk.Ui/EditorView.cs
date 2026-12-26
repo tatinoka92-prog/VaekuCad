@@ -62,6 +62,12 @@ public sealed class EditorView : UserControl
     /// <summary>Vlerat e tanishme të fushave (për "Ruaj").</summary>
     public Dictionary<string, string> Read() => _readers.ToDictionary(x => x.Key, x => x.Value());
 
+    /// <summary>Cilat fusha duken; ato që nuk duken mbeten siç i ka programi. null = të gjitha.</summary>
+    public Func<EditField, bool>? Only { get; set; }
+    /// <summary>Ka të paktën një fushë që duket; <see cref="Built"/> njofton kur fushat rindërtohen.</summary>
+    public bool Any => _readers.Count > 0;
+    public event Action? Built;
+
     /// <summary>Lidh sesionin me pamjen e tij të llogaritur në sfond (pa e lexuar sesionin këtu).</summary>
     public void Attach(EditSession? s, EditView? v)
     {
@@ -212,7 +218,7 @@ public sealed class EditorView : UserControl
             _sub.Text = string.Join("  ·  ", new[] { v.Where, v.Section }.Where(x => x.Length > 0));
             _verdictText.Text = v.Verdict + (v.Checks.Count > 0 ? $"   {v.Checks.Count(c => c.Ok)}/{v.Checks.Count}" + (v.NoForces ? "  ·  " + EditView.NoForcesText : "") : "");
             _verdict.Background = new SolidColorBrush(v.Checks.Count == 0 ? Colors.Gray : v.Pass ? v.NoForces ? Ui.Orange : Color.FromRgb(30, 140, 60) : Color.FromRgb(190, 30, 30));
-            string sig = string.Join("|", v.Fields.Select(f => $"{f.Key}:{f.Kind}:{string.Join(",", f.Options)}"));
+            string sig = string.Join("|", v.Fields.Select(f => $"{f.Key}:{f.Kind}:{string.Join(",", f.Options)}:{Only?.Invoke(f)}"));
             if (keepEditors && sig == _sig && _readers.Count > 0)
             {
                 // vetëm etiketat auto / me dorë: fushat mbeten ashtu siç po i shkruan përdoruesi
@@ -236,11 +242,12 @@ public sealed class EditorView : UserControl
         _fields.Children.Clear();
         _readers.Clear();
         _tags.Clear();
-        foreach (var g in v.Fields.GroupBy(f => f.Group))
+        foreach (var g in v.Fields.Where(f => Only?.Invoke(f) != false).GroupBy(f => f.Group))
         {
             _fields.Children.Add(new TextBlock { Text = g.Key, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 2) });
             foreach (var f in g) _fields.Children.Add(Row(f));
         }
+        Built?.Invoke();
     }
 
     UIElement Row(EditField f)

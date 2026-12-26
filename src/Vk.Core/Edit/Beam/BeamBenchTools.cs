@@ -91,7 +91,7 @@ public sealed partial class BeamBench
         string? best = null; double at = double.MaxValue;
         foreach (var it in d.Items)
         {
-            if (it.Note is not { Length: > 0 } n) continue; int rank = n.StartsWith("pika") ? 0 : n.StartsWith("prerja") ? 1 : n.StartsWith("shufra") ? 2 : n.StartsWith("stafa") ? 3 : n.StartsWith("kufi") ? 4 : n.StartsWith("zona") ? 5 : 9;
+            if (it.Note is not { Length: > 0 } n) continue; int rank = n.StartsWith("pika") || n.StartsWith("rresht") ? 0 : n.StartsWith("prerja") ? 1 : n.StartsWith("shufra") ? 2 : n.StartsWith("stafa") ? 3 : n.StartsWith("kufi") ? 4 : n.StartsWith("zona") ? 5 : 9;
             double dist = it switch
             {
                 PLine l => Enumerable.Range(1, Math.Max(0, l.Pts.Count - 1)).Select(i => Columns.DistToSeg(q, l.Pts[i - 1], l.Pts[i])).Append(l.Closed && l.Pts.Count > 2 ? Columns.DistToSeg(q, l.Pts[^1], l.Pts[0]) : double.MaxValue).Min(),

@@ -847,7 +847,22 @@ E njëjta mënyrë te skeda **Kolonat**: segmenti këtu është **kati**. Majtas
 - **Propozimi.** Kur një shufër nuk mbahet ose dy të mbajtura janë më larg se 20 cm (15 cm te DCH), prerja e tregon me të kuqe dhe karta blu propozon stafat ose shufrat që mungojnë; një klik i zbaton.
 - **Ruajtja.** Te `vk_manual.json`, kolona sipas akseve dhe katit: `bars` (vendet e shufrave si pjesë e seksionit, p.sh. `16:0.5/1`), `hoops`, `zoneBot`, `zoneTop`. Kur seksioni ndryshon, shufrat dhe stafat e ndjekin. Kolonat çelik–beton dhe ato me armim nga Revit-i shihen, por nuk ndryshohen këtu.
 
-Kodi: `Rules/ColumnHand.cs` (shufrat dhe stafat me dorë), `Edit/Column/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/ColumnBench*.cs`, `Vk.Ui/BenchRibbon.cs` (shiriti i përbashkët me trarët). Muret dhe soletat vijnë me të njëjtën mënyrë.
+Kodi: `Rules/ColumnHand.cs` (shufrat dhe stafat me dorë), `Edit/Column/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/ColumnBench*.cs`, `Vk.Ui/BenchRibbon.cs` (shiriti i përbashkët me trarët dhe muret). Soletat vijnë me të njëjtën mënyrë.
+
+## Armimi i mureve dhe kafazit (dritarja "Armimi", veç fletës)
+
+E njëjta mënyrë te skedat **Muret**, **Kafazi** dhe **Bazamenti**. Majtas muri me katet, në mes kati i zgjedhur **në lartësi**, poshtë saj **prerja 1-1 në plan** dhe **koloncina e zmadhuar** me kartat e stafave. Vizatohet te cila pamje është më e lehtë; të tria tregojnë të njëjtin hekur.
+
+- **Kati.** Klik te lista ose te muri majtas (PageUp / PageDown). **Vlen për** "vetëm ky kat" ose "gjithë muri" (shiriti blu tregon katet). Muri i gjatë zmadhohet me rrotë ose me + / −.
+- **Rrjeta e trupit.** Ø dhe hapi për vertikalet dhe horizontalet; te muri i bazamentit faqja nga dheu ka fushat e veta.
+- **Koloncina.** Klik brenda koloncinës, te plani ose te prerja e zmadhuar: numri i shufrave, gjatësia lc (edhe duke tërhequr skajin), vendi i çdo rreshti (tërhiqet me maus ose shkruhet). Mjeti **Koloncinë** shton një në trup ose te një skaj pa të; ajo e shtuar hiqet, ajo që e kërkon EC8 (skaji i murit sizmik) jo. Stafat me dorë mbeten kur koloncina zgjatet.
+- **Stafa.** **E mbyllur** (kliko dy rreshta), **C** (një rresht), **Zonë** (kufijtë e zonës së dendur tërhiqen; hapi shkruhet). Stafa e jashtme e mbyllur mbetet gjithmonë.
+- **Shufra shtesë.** **Vertikale**, **Horizontale**, **Polilinjë** (Enter e mbyll), **Diagonale**: faqja (përpara, mbrapa, të dyja), copa, hapi, këndi 90° te skajet, gjatësia. Shufra zhvendoset me shigjeta, tërhiqet te pikat blu, kopjohet, pasqyrohet, fshihet.
+- **Hapjet.** Klik te dera ose dritarja: shufrat rreth hapjes, diagonalet, arkitra (shufra, stafa, hapi).
+- **Kontrolli.** Numri lart djathtas është kontrolli i katit, i njëjti që shkon te lista dhe te eksporti. Te zona kritike me νd > 0.15 stafat duhet të mbajnë çdo të dytën shufër dhe largësia mes të mbajturave ≤ 20 cm (15 cm te DCH), EC8 5.4.3.4.2(9). Aty programi shton vetë C ku mungon; te vizatimi me dorë karta blu propozon ç'mungon.
+- **Ruajtja.** Te `vk_manual.json`, `walls`: muri sipas akseve dhe katit. Vendet ruhen si largësi nga skaji më i afërt i murit, prandaj ndjekin murin kur zgjatet. Katet pa ndryshime mbeten si i armon programi. Muret me armim nga Revit-i shihen, por nuk ndryshohen këtu.
+
+Kodi: `Rules/WallHand.cs` (hekuri me dorë), `Edit/Wall/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/WallBench*.cs`, `Vk.Ui/BenchPanel.cs` (paneli i përbashkët me trarët).
 
 ## Fletët
 

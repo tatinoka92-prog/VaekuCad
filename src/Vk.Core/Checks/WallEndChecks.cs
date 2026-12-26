@@ -15,12 +15,14 @@ internal sealed class WallEndChecks
     readonly Dictionary<WallStack, WallPlan> plans = new();
     List<RebarSet>? verts;
 
-    public WallEndChecks(VkProject p, Urim r) { this.p = p; this.r = r; }
+    readonly Walls.Result? given;
+    /// <param name="given">Struktura e mureve kur është lexuar tashmë.</param>
+    public WallEndChecks(VkProject p, Urim r, Walls.Result? given = null) { this.p = p; this.r = r; this.given = given; }
 
     Walls.Result Built()
     {
         if (res is not null) return res;
-        res = Walls.Build(p, r, pools: false);
+        res = given ?? Walls.Build(p, r, pools: false);
         foreach (var s in res.Stacks)
             for (int k = 0; k < s.Storeys.Count; k++)
                 foreach (var e in s.Storeys[k].Els) at.TryAdd(e.Id, (s, k));
@@ -73,6 +75,8 @@ internal sealed class WallEndChecks
             c.C.Alpha * c.C.Omega >= c.C.Need - 0.0005, "dendëso stafat e skajit ose rrit Ø e tyre");
         double om = ends.Min(x => x.C.Omega), omin = c.C.OmegaMin;
         yield return new("ωwd i skajeve", h ? "EC8 5.5.3.4.5(9)" : "EC8 5.4.3.2.2(9)", $"{om:0.000}", $"≥ {omin:0.00}", om >= omin - 0.0005, "dendëso stafat e skajit ose rrit Ø e tyre");
+        double far = ends.Max(x => x.Far), lim = Eurocode.MaxRestrainedDistance(r.Class);
+        yield return new("Shufrat e skajit të mbajtura", h ? "EC8 5.5.3.4.5(9)" : "EC8 5.4.3.4.2(9)", $"çdo {far / 10:0.#} cm", $"≤ {lim / 10:0} cm", far <= lim + 5, "shto stafë C ose të mbyllur mbi rreshtin e lirë");
         // gjatësia e ngujuar ndaj zonës ku shkërmoqet betoni: vetëm te skajet që nuk e zënë tërë shtyllën
         var len = ends.Where(x => x.AtEnd && !x.Whole).OrderByDescending(x => x.C.LcStrain - x.C.H0).ToList();
         if (len.Count > 0)
@@ -80,7 +84,8 @@ internal sealed class WallEndChecks
                 len[0].C.H0 >= len[0].C.LcStrain - 10, "zgjat elementin skajor të murit");
     }
 
-    sealed record End(WallConfined C, double S, bool AtEnd, bool Whole);
+    /// <param name="Far">Largësia më e madhe mes dy shufrave radhazi të mbajtura nga stafat (mm).</param>
+    sealed record End(WallConfined C, double S, bool AtEnd, bool Whole, double Far);
 
     /// <summary>Elementet skajore të gjetura nga stafat e vërteta të katit, brenda zonës kritike.</summary>
     List<End> Ends(WallPlan pl, WallLevel L, List<RebarSet> bars, double asv)
@@ -108,6 +113,13 @@ internal sealed class WallEndChecks
             int d = (int)Math.Round(ring[0].Dia); if (zs.Count > 0) hoops.Add((z.Min, z.Max, pl.VHoop(st, 1, d) - pl.VHoop(st, -1, d), d, zs));
         }
         if (hoops.Count == 0) return l;
+        // stafat C me dorë brenda një koloncine (një krah përmes trashësisë); ajo e kthesës i takon stafës së thyer
+        foreach (var x in bars.Where(x => x.Part == WallPart.Hoop && x.Shape == "C" && x.Curve.Count == 2))
+        {
+            var a = s.Local(x.Curve[0].XY); var b = s.Local(x.Curve[1].XY); double u = (a.X + b.X) / 2; if (L.Zones.All(z => z.Ties is null || u < z.Min || u > z.Max || z.Knee is { } k && Math.Abs(u - k.U) < 30)) continue;
+            var zs = Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => x.Curve[0].Z + x.Offset(k).Z).Where(z => z >= z0 - 1 && z <= z1 + 1).ToList(); if (zs.Count == 0) continue;
+            int i = hoops.FindIndex(o => o.A == o.B && Math.Abs(o.A - u) < 12); if (i >= 0) hoops[i].Z.AddRange(zs); else hoops.Add((u, u, st.T, x.Dia, zs));
+        }
         verts ??= p.Of(Cat.Wall).SelectMany(o => o.Rebar).Where(x => x.Curve.Count > 0 && x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 700).ToList();
         double zm = (z0 + z1) / 2;
         var at = new List<(double U, double Dia)>();
@@ -121,6 +133,8 @@ internal sealed class WallEndChecks
             }
         }
         double omV = WallConfinement.OmegaV(asv, st.T, r);
+        // dritarja brenda koloncinës: aty shufrat janë të prera, largësia nuk matet përmes saj
+        bool Holed(double u, double v) => st.Openings.Any(o => o.U0 > u && o.U1 < v && o.Z0 < zm && o.Z1 > zm);
         foreach (var cl in Clusters(hoops))
         {
             double a = cl.Min(h => h.A), b = cl.Max(h => h.B), b0 = cl.Min(h => h.W);
@@ -134,7 +148,10 @@ internal sealed class WallEndChecks
             double pa = pier.B > pier.A ? pier.A : st.U0, pb = pier.B > pier.A ? pier.B : st.U1;
             var c = WallConfinement.Of(us, cl.Select(h => (h.A, h.B)).ToList(), b0, dst, dv, sMax, L.Nu, L.Stub(pa, pb) ? 0 : omV, st.T, pb - pa, r);
             if (L.St.Columns.Count > 0) c = WallConfinement.Of(us, cl.Select(h => (h.A, h.B)).ToList(), b0, dst, dv, sMax, L.Nu, L.Stub(pa, pb) ? 0 : omV, st.T, L.Run(pa, pb), r);
-            l.Add(new End(c, sMax, a < pa + 150 || b > pb - 150, a < pa + 150 && b > pb - 150));
+            // shufrat e murit tjetër (përtej faqes te qoshja, në katrorin e T-së) i mbajnë stafat e tij
+            var foreign = L.Zones.SelectMany(z => WallDetailer.Squares(pl, z)).Append((A: double.MinValue, B: L.Ue0)).Append((A: L.Ue1, B: double.MaxValue)).ToList(); double tol = (dv + dst) / 2.0 * Math.Sqrt(2) + 15;
+            var held = us.Where(u => cl.Any(h => Math.Abs(h.A - u) <= tol || Math.Abs(h.B - u) <= tol) || foreign.Any(f => u > f.A && u < f.B)).ToList();
+            l.Add(new End(c, sMax, a < pa + 150 || b > pb - 150, a < pa + 150 && b > pb - 150, held.Zip(held.Skip(1), (u, v) => Holed(u, v) ? 0 : v - u).DefaultIfEmpty(0).Max()));
         }
         return l;
     }

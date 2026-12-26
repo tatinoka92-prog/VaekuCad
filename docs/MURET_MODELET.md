@@ -58,6 +58,9 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 - Mbi zonën kritike (në DCH një kat më lart) skaji kthehet te max(0.15·lw; 1.5·bw) dhe stafat te Ø i zakonshëm. Mbeten shufrat e para të katit poshtë, që mbivendosja të jetë drejt; të tjerat kthehen në soletë.
 - Muri merret drejtkëndësh edhe te L, T dhe kafazi: fllanxha do ta ulte xu, pra rezultati është në anën e sigurt.
 - Kontrolli (`WallEndChecks`) i lexon stafat dhe shufrat nga armimi i vërtetë i murit, edhe kur vjen nga Revit-i.
+- **Shufrat e mbajtura** (EC8 5.4.3.4.2(9) → 5.4.3.2.2(11)b, tekst i kontrolluar): aty ku duhet ngujim (zona kritike, νd > 0.15) çdo rresht i dytë mbahet nga një stafë dhe largësia mes rreshtave të mbajtur është ≤ 200 mm (DCH ≤ 150 mm). Kur çiftet e stafave të brendshme lënë një rresht të lirë më larg se kufiri, programi shton një **C** te ai rresht; kontrolli del te rreshti "Shufrat e skajit të mbajtura". Te qoshet, T dhe + numërohen edhe shufrat që i mban stafa e murit tjetër (lexim i yni i nenit).
+
+**Me dorë** (dritarja "Armimi", shih README): inxhinieri ndryshon rreshtat, gjatësinë lc, stafat, rrjetën dhe hekurat rreth hapjeve kat për kat; programi armon pjesën tjetër dhe kontrollon gjithçka njësoj.
 
 ## 3. Muret me fllanxha dhe kafazi i ashensorit
 

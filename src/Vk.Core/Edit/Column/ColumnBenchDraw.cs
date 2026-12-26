@@ -16,13 +16,13 @@ public sealed partial class ColumnBench
     // njësitë si te tavolina e trarëve: shkrimi ka madhësi të njëjtë, betoni shkallëzohet sipas dritares; origjina poshtë majtas
     const double Ts = 2.5, Th = 3.0, LapDx = 5;
 
-    static void Bubble(Sheet d, P2 c, string t, double r, string ink, string? note = null)
+    internal static void Bubble(Sheet d, P2 c, string t, double r, string ink, string? note = null)
     {
         d.Add(new Circle(c, r, Layers.White, true) { Note = note }); d.Add(new Circle(c, r, ink) { Note = note }); d.Add(new Text(c, Math.Min(r * 0.95, r * 1.55 / Math.Max(1, TextMetrics.Width(t, 1, true))), t, ink, HA.Center, VA.Middle, 0, true) { Note = note });
     }
-    static Text Txt(P2 at, string s, string layer = Layers.Text, HA ha = HA.Left, bool bold = false, double rot = 0, VA va = VA.Middle, double h = Ts, string? note = null) => new(at, h, s, layer, ha, va, rot, bold) { Note = note };
+    internal static Text Txt(P2 at, string s, string layer = Layers.Text, HA ha = HA.Left, bool bold = false, double rot = 0, VA va = VA.Middle, double h = Ts, string? note = null) => new(at, h, s, layer, ha, va, rot, bold) { Note = note };
     /// <summary>Kuotë vertikale mes y0 dhe y1 te x, me tekstin përbri (dy rreshta kur jepet edhe poshtë).</summary>
-    static void VDim(Sheet d, double x, double y0, double y1, string text, bool right, string? sub = null, string ink = Layers.Text, string? note = null)
+    internal static void VDim(Sheet d, double x, double y0, double y1, string text, bool right, string? sub = null, string ink = Layers.Text, string? note = null)
     {
         d.Add(new Line(new P2(x, y0), new P2(x, y1), Layers.Dim)); foreach (double y in new[] { y0, y1 }) { d.Add(new Line(new P2(x - 1.6, y), new P2(x + 1.6, y), Layers.Dim)); d.Add(new Line(new P2(x - 0.7, y - 0.7), new P2(x + 0.7, y + 0.7), Layers.Text)); }
         double c = (y0 + y1) / 2, tx = right ? x + 2 : x - 1.2; if (!right) { d.Add(Txt(new P2(tx, c), text, ink, HA.Center, false, Math.PI / 2, VA.Bottom, note: note)); return; }
@@ -46,7 +46,7 @@ public sealed partial class ColumnBench
         }
         d.Add(Txt(new P2(0, 1.2), $"{Num.F((z1 - z0) / 1000, "0.0")} m · {S.Storeys.Count} kate", Layers.SoftText)); return d;
     }
-    static string Cut(string s, double w, bool bold) { if (TextMetrics.Width(s, Ts, bold) <= w) return s; while (s.Length > 2 && TextMetrics.Width(s + "…", Ts, bold) > w) s = s[..^1]; return s.TrimEnd() + "…"; }
+    internal static string Cut(string s, double w, bool bold) { if (TextMetrics.Width(s, Ts, bold) <= w) return s; while (s.Length > 2 && TextMetrics.Width(s + "…", Ts, bold) > w) s = s[..^1]; return s.TrimEnd() + "…"; }
 
     // ================================================================== kati në lartësi
 

@@ -20,10 +20,10 @@ public sealed partial class ComponentWindow
     /// <summary>Rillogaritja që erdhi gjatë një tërheqjeje me maus: shfaqet kur lëshohet miu.</summary>
     ColumnBench? _colNext;
 
-    void Grab() { if (Col) _colView.Grab(); else _benchView.Grab(); }
+    void Grab() { if (Col) _colView.Grab(); else if (OnWalls) _wallView.Grab(); else _benchView.Grab(); }
 
     /// <summary>Gjatë hapjes së një elementi ose kati tjetër asgjë nuk ndryshohet: ndryshimi do të humbte.</summary>
-    void Hold(bool on) { _right.IsEnabled = !on; _benchView.IsHitTestVisible = !on; _colView.Held = on; }
+    void Hold(bool on) { _right.IsEnabled = !on; _benchView.IsHitTestVisible = !on; _wallView.IsHitTestVisible = !on; _colView.Held = on; }
 
     void FromColumnPanel(Dictionary<string, string> vals) { if (_colBench is { } b) { _status.Text = Tips; b.FromPanel(vals); } else PostUpdate(vals); }
 
