@@ -20,6 +20,10 @@ sealed class DetailPanel : StackPanel
 {
     /// <summary>Projekti (kopje) nga merren përmasat; thirret në sfond.</summary>
     public Func<VkProject?> Model = () => null;
+    /// <summary>Gjerësia e listave: paneli i planit është më i ngushtë se ai i dritareve të tjera.</summary>
+    public double Wide = 188;
+    /// <summary>Zgjedhjet e fletëve (kopje): nga gropat e tyre merren përmasat e mbrojtjes.</summary>
+    public Func<SheetOptions> Options = Session.CopySheetOpt;
     /// <summary>Një ndryshim: çfarë (për shiritin poshtë) dhe si.</summary>
     public Action<string, Action<PlacedDetail>> Change = (_, _) => { };
     public Action<PlacedDetail> Remove = _ => { };
@@ -37,7 +41,7 @@ sealed class DetailPanel : StackPanel
     public void Show(PlacedDetail? d, Sheet? s)
     {
         int job = ++_job; _d = d?.Copy(); _s = s; if (_d is not { } me || Session.SheetOpt.EntryOf(me.Detail) is not { } e) { _shown = ""; Children.Clear(); return; }
-        if (_shown != me.Id) { _known = Nothing; _shown = me.Id; } Fill(); if (e.Needs.Count == 0) return; var opt = Session.CopySheetOpt(); var rules = Session.Rules; var near = s is null ? new() : s.Owners.Concat(SheetOptions.Atoms(SheetPlace.KindOf(s.Code), s)).ToList(); bool own = me.Kind == DetailSheet.Kind;
+        if (_shown != me.Id) { _known = Nothing; _shown = me.Id; } Fill(); if (e.Needs.Count == 0) return; var opt = Options(); var rules = Session.Rules; var near = s is null ? new() : s.Owners.Concat(SheetOptions.Atoms(SheetPlace.KindOf(s.Code), s)).ToList(); bool own = me.Kind == DetailSheet.Kind;
         Task.Run(() =>
         {
             Known k; try
@@ -72,7 +76,7 @@ sealed class DetailPanel : StackPanel
             var kind = DetailSources.KindOf(n)!; var mine = left.Where(i => i.Key.StartsWith(kind.Prefix, StringComparison.Ordinal)).ToList(); foreach (var i in mine) left.Remove(i); Head(kind.Name); var items = _known.Items.GetValueOrDefault(n) ?? Array.Empty<DetailItem>(); string? set = d.From?.GetValueOrDefault(n);
             if (items.Count > 0)
             {
-                var cb = Ui.Combo(188); AutomationProperties.SetAutomationId(cb, "detNga_" + kind.Prefix); void It(string text, string? v) { cb.Items.Add(new ComboBoxItem { Content = text, Tag = v ?? "?" }); if (v == set) cb.SelectedIndex = cb.Items.Count - 1; }
+                var cb = Ui.Combo(Wide); AutomationProperties.SetAutomationId(cb, "detNga_" + kind.Prefix); void It(string text, string? v) { cb.Items.Add(new ComboBoxItem { Content = text, Tag = v ?? "?" }); if (v == set) cb.SelectedIndex = cb.Items.Count - 1; }
                 It("vetë: " + (set is null && _known.From.TryGetValue(n, out var auto) ? auto : "ai i fletës ose më i shpeshti"), null); foreach (var i in items) It(i.Text, i.Mark); It("asnjë (përmasat e shkruara këtu)", ""); if (cb.SelectedIndex < 0) cb.SelectedIndex = 0;
                 cb.SelectionChanged += (_, _) => { if (cb.SelectedItem is not ComboBoxItem { Tag: string v }) return; Change(v == "?" ? $"{kind.Name}: elementin e zgjedh programi" : v.Length == 0 ? $"{kind.Name}: përmasat e detajit" : $"{kind.Name}: përmasat nga {v}", x => { if (v == "?") x.From?.Remove(n); else (x.From ??= new(StringComparer.OrdinalIgnoreCase))[n] = v; if (x.From is { Count: 0 }) x.From = null; foreach (var i in mine) x.Values?.Remove(i.Key); if (x.Values is { Count: 0 }) x.Values = null; }); };
                 c.Children.Add(Ui.Row("Merri nga", cb, null, 152));
@@ -90,7 +94,7 @@ sealed class DetailPanel : StackPanel
             void Set(double v) { if (Math.Abs(v - at) < 1e-9) return; bool back = _known.Project.TryGetValue(i.Key, out var pv) ? Math.Abs(pv - v) < 1e-9 : Math.Abs(i.Value - v) < 1e-9; Change($"{label}: {Show(i, v)}", x => { if (back) { x.Values?.Remove(i.Key); if (x.Values is { Count: 0 }) x.Values = null; } else (x.Values ??= new(StringComparer.Ordinal))[i.Key] = v; }); }
             if (i.Options is { } o)
             {
-                var cb = Ui.Combo(o.Any(q => q.Text.Length > 9) ? 188 : 88); foreach (var (text, v) in o) cb.Items.Add(new ComboBoxItem { Content = text, Tag = v }); cb.SelectedIndex = Math.Max(0, o.ToList().FindIndex(q => Math.Abs(q.Value - at) < 1e-9) is var n && n >= 0 ? n : Nearest(o, at)); cb.SelectionChanged += (_, _) => { if (cb.SelectedItem is ComboBoxItem { Tag: double v }) Guard("DETAJI", () => Set(v)); }; ctl = cb;
+                var cb = Ui.Combo(o.Any(q => q.Text.Length > 9) ? Wide : 88); foreach (var (text, v) in o) cb.Items.Add(new ComboBoxItem { Content = text, Tag = v }); cb.SelectedIndex = Math.Max(0, o.ToList().FindIndex(q => Math.Abs(q.Value - at) < 1e-9) is var n && n >= 0 ? n : Nearest(o, at)); cb.SelectionChanged += (_, _) => { if (cb.SelectedItem is ComboBoxItem { Tag: double v }) Guard("DETAJI", () => Set(v)); }; ctl = cb;
             }
             else
             {
@@ -119,7 +123,7 @@ sealed class DetailPanel : StackPanel
             void Chip(string text, string id, bool on, int? v, string tip) { var b = new Button { BorderThickness = new Thickness(1), Content = text, Height = 24, Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(0, 0, 3, 3), FontSize = 12, Cursor = Cursors.Hand, ToolTip = tip, Background = on ? Ui.B(Ui.Red) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Ink), BorderBrush = Ui.B(on ? Ui.Red : Ui.Line) }; AutomationProperties.SetAutomationId(b, id); b.Click += (_, _) => { if (!on) Change(v is null ? "Shkalla: e detajit" : $"Shkalla 1:{v}", x => { x.Scale = v; x.Kept = null; }); }; chips.Children.Add(b); }
             Chip(d.Scale is null ? $"Auto {real}" : "Auto", "detShkallaAuto", d.Scale is null, null, "Shkalla e detajit; programi e zbret vetë kur fleta është plot ose kur kursehet një fletë."); foreach (var s in e.Scales) Chip($"1:{s}", "detShkalla" + s, d.Scale == s, s, ""); c.Children.Add(Ui.Row("Shkalla", chips, null, 84));
         }
-        var tb = new TextBox { Width = 228, MinHeight = 25, Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(3, 2, 3, 2), TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, Text = string.IsNullOrWhiteSpace(d.Title) ? e.Name : d.Title }; string was = tb.Text; AutomationProperties.SetAutomationId(tb, "detTitulli");
+        var tb = new TextBox { Width = Wide + 40, MinHeight = 25, Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(3, 2, 3, 2), TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, Text = string.IsNullOrWhiteSpace(d.Title) ? e.Name : d.Title }; string was = tb.Text; AutomationProperties.SetAutomationId(tb, "detTitulli");
         void Go() { string t = tb.Text.Trim(); if (t == was) return; was = t; Change("Titulli u ndryshua", x => x.Title = t.Length == 0 || t == e.Name ? null : t); }
         tb.LostKeyboardFocus += (_, _) => Go(); tb.PreviewKeyDown += (_, a) => { if (a.Key == Key.Enter) { a.Handled = true; Go(); } else if (a.Key == Key.Escape) { a.Handled = true; tb.Text = was; } }; c.Children.Add(Ui.Row("Titulli", tb, null, 84));
         if (!e.Own)

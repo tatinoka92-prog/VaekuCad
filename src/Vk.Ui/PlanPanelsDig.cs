@@ -21,12 +21,12 @@ public sealed partial class PlanWindow
     // ================================================================= vizatimi në sfond
 
     readonly Dictionary<string, (Dig Src, DigDesign D)> _digs = new();
-    int _digJob; bool _digWas; string _digCode = "";
+    int _digJob; bool _digWas;
 
     /// <summary>Fleta K-GR që i takon zgjedhjes: prerja e anës së zgjedhur, përndryshe plani i gropës.</summary>
     string DigKey(Dig? d) => d is null ? "" : _ed.SelSides.Count > 0 && _digs.TryGetValue(d.Id, out var x) && ReferenceEquals(x.Src, d) && DigSheet.Groups(x.D).FirstOrDefault(g => g.Parts.Any(p => p.I == _ed.SelSides[0])) is { } q ? $"{d.Name} {q.Letter}" : d.Name;
 
-    void PickDig(string id, params int[] sides) { _ed.SelectDig(id, sides); RefreshRight(); _cv.InvalidateVisual(); if (_seg == "Fleta") Sheet(false); }
+    void PickDig(string id, params int[] sides) { _ed.SelectDig(id, sides); RefreshRight(); _cv.InvalidateVisual(); if (_seg == "Fleta") { _base = DigKey(_ed.OneDig); BaseTurn(); } }
 
     /// <summary>Llogarit dhe vizaton gropat e katit; paneli rifreskohet kur vlerat janë gati.</summary>
     async void RedrawDig()
@@ -149,6 +149,7 @@ public sealed partial class PlanWindow
         q1.Children.Add(Wrap("Vlerat e dheut janë të zakonshme për fazën e parë: vendos ato të raportit gjeologjik.", Ui.Sub, 11));
         var sh = Card("Fletët K-GR", "dalin edhe te eksporti"); sh.Children.Add(Link("Plani i gërmimit me tabelat", "gropaFletaPlani", () => { PickDig(d.Id); Segment("Fleta"); }));
         foreach (var g in DigSheet.Groups(now)) sh.Children.Add(Link($"Prerja {g.Letter}-{g.Letter} · {(g.Parts.Count == 1 ? "ana" : "anët")} {g.Sides} · {DigSide.NameOf(g.Main.Side.Kind)}", "gropaFleta" + g.Letter, () => { PickDig(d.Id, g.Main.I); Segment("Fleta"); }));
+        if (Session.SheetOpt.Pages.All(q => q.Id != Vk.Core.Details.DetailPage.Dig || !q.Off)) sh.Children.Add(Link("Detajet e mbrojtjes", "gropaFletaDetaje", () => OpenBase(Vk.Core.Details.DetailPage.Dig)));
     }
 
     Button Link(string text, string id, Action go)

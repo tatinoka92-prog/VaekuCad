@@ -17,8 +17,8 @@ namespace Vk.Ui;
 /// </summary>
 public sealed partial class PlanWindow
 {
-    /// <summary>Shihet fleta K-SP (jo fleta e një grope), ku punohet drejtpërdrejt.</summary>
-    bool OnSheet => _seg == "Fleta" && _ed.OneDig is null;
+    /// <summary>Shihet fleta K-SP (jo një fletë e bazës), ku punohet drejtpërdrejt.</summary>
+    bool OnSheet => _seg == "Fleta" && _base.Length == 0;
     /// <summary>Po zgjidhet pjesa e planit që duket.</summary>
     bool _cropping;
     bool _onSheet; string _pageSeen = ""; (double Zoom, Point Pan, bool Whole)? _eye;

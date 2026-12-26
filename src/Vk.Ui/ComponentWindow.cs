@@ -356,7 +356,7 @@ public sealed partial class ComponentWindow : Window
         _sheetView.CutPicked += c => Guard("PRIT", () => CutRow(c));
         _sheetView.CutEnded += () => Guard("PRIT", SelectionText);
         _sheetView.SelectionChanged += () => Guard("ZGJEDHJA", SelectionText);
-        _sheetView.HoverChanged += k => { if (k is null) SelectionText(); else _status.Text = $"Blloku: {BlockText(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Ctrl+klik e shton te grupi; Delete e fshin nga fleta."; };
+        _sheetView.HoverChanged += k => { if (k is null || k == _detSaid.Block) SelectionText(); else _status.Text = $"Blloku: {BlockText(k)} – tërhiqe me të majtën ose lëvize me shigjetat (Shift = 5 mm); Ctrl+klik e shton te grupi; Delete e fshin nga fleta."; };
         _resetMoves.Click += (_, _) => Guard("VENDET", ResetMoves);
         _sheetPick.SelectionChanged += (_, _) =>
         {
@@ -490,6 +490,8 @@ public sealed partial class ComponentWindow : Window
         var l = _sheetView.Selected;
         foreach (var b in _aligns) b.IsEnabled = l.Count > 1;
         CutBarState(); DetailLook();
+        if (_detSaid.Block is { } own && (_wantBlock == own || l.Count == 1 && l[0] == own)) { _status.Text = _detSaid.Say; return; }      // "+ detaji … Ctrl+Z e kthen" mbetet derisa zgjidhet diçka tjetër
+        _detSaid = default;
         _status.Text = l.Count switch
         {
             0 => Tips,

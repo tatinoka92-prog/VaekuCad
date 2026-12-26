@@ -51,7 +51,7 @@ public static class SheetKinds
 
     /// <summary>Fletët me detaje nga biblioteka: vetëm kur përdoruesi ka shtuar faqe.</summary>
     public static readonly SheetKind Details = new("Detajet konstruktive", new[] { "K-D-" }, "detail",
-        p => true, (p, r, o, l) => Pipeline.DetailSheets(p, r, l, opt: o)) { Needs = o => o.Pages.Count > 0 };
+        p => true, (p, r, o, l) => Pipeline.DetailSheets(p, r, l, opt: o)) { Needs = o => o.Pages.Any(x => !x.IsDig) };
 
     /// <summary>Hekuri i projektit dhe plani i prerjes: nga të gjitha elementet, prandaj vjen i fundit.</summary>
     public static readonly SheetKind Cutting = new("Hekuri dhe prerja", new[] { "K-PR-" }, "cut",

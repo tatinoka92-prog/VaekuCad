@@ -13,7 +13,7 @@ using Grid = System.Windows.Controls.Grid;
 namespace Vk.Ui;
 
 /// <summary>
-/// Skeda "Detajet": biblioteka majtas, fletët K-D në mes, përmasat e detajit të zgjedhur djathtas. Detajet tërhiqen me maus; pa vende të caktuara
+/// Skeda "Detajet": biblioteka majtas, fletët K-D (dhe ajo e detajeve të gërmimit, që del vetë me fletët K-GR) në mes, përmasat e detajit të zgjedhur djathtas. Detajet tërhiqen me maus; pa vende të caktuara
 /// programi i rreshton vetë, u vë numrat dhe zgjedh formatin. Çdo ndryshim ruhet menjëherë me projektin; Ctrl+Z e kthen.
 /// </summary>
 public sealed class DetailsWindow : Window
@@ -25,7 +25,7 @@ public sealed class DetailsWindow : Window
     readonly Button _out = Ui.Flat("Eksporto në CAD / PDF…", primary: true), _design = Ui.Flat("Design → AutoCAD"); readonly DispatcherTimer _lightTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     List<Sheet> _sheets = new(); List<SheetScene> _scenes = new(); int _at; string _open = ""; string? _select; bool _keep, _stale = true; int _job; readonly List<SheetOptions.Edits> _undo = new();
-    readonly object _lock = new(); VkProject? _copy;
+    readonly object _lock = new(); VkProject? _copy; int _digs = -1;
     Sheet? Picked => _at >= 0 && _at < _sheets.Count ? _sheets[_at] : null;
 
     // ================================================================= hapja, mbyllja
@@ -67,19 +67,19 @@ public sealed class DetailsWindow : Window
     // ================================================================= projekti
 
     /// <summary>Modeli, armimi ose rregullat ndryshuan: përmasat e detajeve lexohen prapë.</summary>
-    void Stale() => Dispatcher.BeginInvoke(new Action(() => { if (_closed) return; lock (_lock) _copy = null; if (Session.Project is null) return; _stale = true; _undo.Clear(); Shell.FillTabs(_tabs, Components.Details, k => Shell.Open(k)); if (IsActive) Build(); }));
-    void Fit(IReadOnlyList<string> prefixes, string? target) => Dispatcher.BeginInvoke(new Action(() => { if (!_closed && prefixes.Contains(K)) Build(); }));
+    void Stale() => Dispatcher.BeginInvoke(new Action(() => { if (_closed) return; lock (_lock) { _copy = null; _digs = -1; } if (Session.Project is null) return; _stale = true; _undo.Clear(); Shell.FillTabs(_tabs, Components.Details, k => Shell.Open(k)); if (IsActive) Build(); }));
+    void Fit(IReadOnlyList<string> prefixes, string? target) => Dispatcher.BeginInvoke(new Action(() => { if (_closed || !prefixes.Contains(K) && !prefixes.Contains("K-GR")) return; lock (_lock) _digs = -1; Build(); }));
     /// <summary>Një kopje e projektit për gjithë dritaren: burimet e detajeve mbahen për të (<see cref="DetailSources.For"/>).</summary>
     VkProject? Model() { lock (_lock) return _copy ??= SheetFitPanel.Source.Copy(); }
 
     /// <summary>Fletët K-D në sfond; duket vetëm ndërtimi i fundit.</summary>
     void Build(bool keep = false)
     {
-        int job = ++_job; _stale = false; var opt = Session.CopySheetOpt(); var rules = Session.Rules; _keep = keep; _busy.Text = _sheets.Count == 0 ? "duke lexuar projektin…" : "duke rreshtuar…"; if (opt.Pages.Count == 0) { Take(new(), new()); return; }
+        int job = ++_job; _stale = false; var opt = Session.CopySheetOpt(); var rules = Session.Rules; _keep = keep; _busy.Text = _sheets.Count == 0 ? "duke lexuar projektin…" : "duke rreshtuar…"; if (!opt.Pages.Any(x => !x.IsDig) && opt.Plan is not { Digs.Count: > 0 }) { Take(new(), new()); return; }
         Task.Run(() =>
         {
             var l = new List<Sheet>(); var sc = new List<SheetScene>(); string err = "";
-            try { if (Model() is { } p) { l = Pipeline.DetailSheets(p, rules, new List<string>(), 1, opt); foreach (var s in l) { if (job != _job) return; sc.Add(new SheetScene(s, p.Info)); } double w = SheetScene.MinW(1.2); foreach (var s in sc.Take(1)) s.Warm(w); } } catch (Exception ex) { VkLog.Write("DETAJET", ex); err = ex.GetBaseException().Message; }
+            try { if (Model() is { } p) { l = Pipeline.DetailSheets(p, rules, new List<string>(), 1, opt); lock (_lock) l.AddRange(Pipeline.DigDetailSheets(p, rules, opt, ref _digs)); foreach (var s in l) { if (job != _job) return; sc.Add(new SheetScene(s, p.Info)); } double w = SheetScene.MinW(1.2); foreach (var s in sc.Take(1)) s.Warm(w); } } catch (Exception ex) { VkLog.Write("DETAJET", ex); err = ex.GetBaseException().Message; }
             Dispatcher.BeginInvoke(new Action(() => { if (_closed || job != _job) return; if (err.Length > 0) { _busy.Text = ""; _status.Text = "GABIM: " + err; return; } Take(l, sc); }));
         });
     }
@@ -122,12 +122,12 @@ public sealed class DetailsWindow : Window
     UIElement Bottom()
     {
         var g = new DockPanel { Background = Brushes.White, MinHeight = 48 }; var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 10, 6) }; DockPanel.SetDock(btns, Dock.Right); g.Children.Add(btns); if (Host.Design is not null) btns.Children.Add(_design); if (Host.ExportSheets is not null) btns.Children.Add(_out);
-        _out.Click += (_, _) => Send(Host.ExportSheets is { } go ? () => go(this, Components.Details, null) : null, _out); _design.Click += (_, _) => Send(Host.Design is { } go ? () => go(Components.Details, null, false) : null, _design); _out.ToolTip = "Gjithë fletët K-D në DWG, DXF ose PDF."; _design.ToolTip = "Vizaton në AutoCAD gjithë fletët K-D."; AutomationProperties.SetAutomationId(_out, "detEksporto");
+        _out.Click += (_, _) => Send(Host.ExportSheets is { } go ? () => go(this, Components.Details, null) : null, _out); _design.Click += (_, _) => Send(Host.Design is { } go ? () => go(Components.Details, null, false) : null, _design); _out.ToolTip = "Gjithë fletët K-D në DWG, DXF ose PDF; detajet e gërmimit dalin me fletët K-GR."; _design.ToolTip = "Vizaton në AutoCAD gjithë fletët K-D."; AutomationProperties.SetAutomationId(_out, "detEksporto");
         _status.VerticalAlignment = VerticalAlignment.Center; _status.TextWrapping = TextWrapping.Wrap; g.Children.Add(_status); return new Border { Child = g, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) };
     }
     async void Send(Func<Task<string>>? go, Button b)
     {
-        if (go is null) return; if (Session.SheetOpt.Pages.Count == 0) { _status.Text = "Ende asnjë fletë K-D për t'u nxjerrë."; return; } b.IsEnabled = false; try { _status.Text = await go(); } catch (Exception ex) { VkLog.Write("DETAJET-EKSPORTI", ex); _status.Text = "GABIM: " + ex.GetBaseException().Message; } finally { b.IsEnabled = true; }
+        if (go is null) return; if (Session.SheetOpt.Pages.All(x => x.IsDig)) { _status.Text = _sheets.Count > 0 ? "Detajet e gërmimit dalin bashkë me fletët K-GR: Plani → Eksporto." : "Ende asnjë fletë K-D për t'u nxjerrë."; return; } b.IsEnabled = false; try { _status.Text = await go(); } catch (Exception ex) { VkLog.Write("DETAJET-EKSPORTI", ex); _status.Text = "GABIM: " + ex.GetBaseException().Message; } finally { b.IsEnabled = true; }
     }
 
     /// <summary>Fletët sipër: një çip për secilën, me titullin te shpjegimi.</summary>
@@ -150,7 +150,7 @@ public sealed class DetailsWindow : Window
 
     void PageCards()
     {
-        _page.Children.Clear(); if (Picked is { } s && Session.SheetOpt.Pages.FirstOrDefault(p => s.Owners.Contains(p.Id)) is { } pg)
+        _page.Children.Clear(); if (Picked is { Page: { } id } s && Find(id) is { } pg)
         {
             var (card, c, right) = Ui.Card("Fleta"); card.Margin = new Thickness(12, 12, 12, 10); right.Text = $"{s.Code} · {s.Content.BlockBoxes().Count} detaje"; _page.Children.Add(card); var tb = new TextBox { Width = 236, MinHeight = 25, Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(3, 2, 3, 2), TextWrapping = TextWrapping.Wrap, Text = pg.Title }; AutomationProperties.SetAutomationId(tb, "detFletaTitulli");
             void Go() { string t = tb.Text.Trim(); if (t == pg.Title || t.Length == 0) return; Remember(); Page(pg.Id).Title = t; Saved("Titulli i fletës u ndryshua."); } tb.LostKeyboardFocus += (_, _) => Guard("FLETA", Go); tb.PreviewKeyDown += (_, a) => { if (a.Key == Key.Enter) { a.Handled = true; Guard("FLETA", Go); } }; c.Children.Add(Ui.Row("Titulli", tb, null, 84));
@@ -159,11 +159,21 @@ public sealed class DetailsWindow : Window
         }
         var (ready, body, _) = Ui.Card("Fletë gati me detaje"); if (_page.Children.Count == 0) ready.Margin = new Thickness(12, 12, 12, 10); _page.Children.Add(ready); if (Session.Project is not { } p) return; foreach (var set in DetailSheet.Ready)
         {
+            if (set.Id == "germimi" && Session.SheetOpt.Plan is { Digs.Count: > 0 }) { DigRow(set, body); continue; }
             bool have = Session.SheetOpt.Pages.Any(q => q.Title == set.Title); var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) }; var b = Small(have ? "edhe një" : "shto", !have, "detGati_" + set.Id, () => Ready(set)); b.VerticalAlignment = VerticalAlignment.Center; b.MinWidth = 58; DockPanel.SetDock(b, Dock.Right); row.Children.Add(b); var t = new StackPanel(); t.Children.Add(Ui.T(set.Name, 12.5, true)); t.Children.Add(new TextBlock { Text = set.About, FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap }); row.Children.Add(t); body.Children.Add(row);
         }
         var note = new TextBlock { Text = "Detajet mbeten të lidhura me projektin: kur ndryshon hekuri ose përmasa, ndryshon edhe detaji.", FontSize = 11.5, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; body.Children.Add(note);
     }
-    DetailPage Page(string id) => Session.SheetOpt.Pages.First(p => p.Id == id);
+    /// <summary>Me gropa detajet e gërmimit dalin vetë: rreshti vetëm i hap, ose i kthen kur fleta është hequr.</summary>
+    void DigRow(DetailSet set, StackPanel body)
+    {
+        bool off = Session.SheetOpt.Pages.Any(x => x.Id == DetailPage.Dig && x.Off); int at = _sheets.FindIndex(s => s.Page == DetailPage.Dig); var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+        var b = Small(off ? "ktheje" : "hap", off, "detGati_" + set.Id, () => { if (off) { Ready(set); return; } if (at < 0 || at == _at) return; _at = at; _view.Select(Array.Empty<string>()); Look(false); Side(); }); b.VerticalAlignment = VerticalAlignment.Center; b.MinWidth = 58; DockPanel.SetDock(b, Dock.Right); row.Children.Add(b);
+        var t = new StackPanel(); t.Children.Add(Ui.T(set.Name, 12.5, true)); t.Children.Add(new TextBlock { Text = off ? "fleta është hequr nga K-GR" : $"{(at < 0 ? "" : _sheets[at].Code + ": ")}del vetë me gropën dhe ndjek mbrojtjen e saj", FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap }); row.Children.Add(t); body.Children.Add(row);
+    }
+    /// <summary>Faqja; ajo e gërmimit hyn te zgjedhjet herën e parë që preket.</summary>
+    static DetailPage? Find(string id) { var o = Session.SheetOpt; if (id == DetailPage.Dig && o.Pages.All(p => p.Id != id)) o.Settle(); return o.Pages.FirstOrDefault(p => p.Id == id); }
+    DetailPage Page(string id) => Find(id)!;
     Button Small(string text, bool on, string id, Action go) { var b = new Button { BorderThickness = new Thickness(1), Content = text, Height = 24, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(0, 0, 3, 3), FontSize = 12, Cursor = Cursors.Hand, Background = on ? Ui.B(Ui.Red) : Brushes.White, Foreground = on ? Brushes.White : Ui.B(Ui.Ink), BorderBrush = Ui.B(on ? Ui.Red : Ui.Line) }; AutomationProperties.SetAutomationId(b, id); b.Click += (_, _) => Guard("DETAJET", go); return b; }
     Button Link(string text, string id, string tip, Action go) { var x = new Button { Content = text, ToolTip = tip, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Ui.B(Ui.Red), Padding = new Thickness(0), FontSize = 12, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 18, 0) }; AutomationProperties.SetAutomationId(x, id); x.Click += (_, _) => Guard("DETAJET", go); return x; }
 
@@ -203,7 +213,7 @@ public sealed class DetailsWindow : Window
 
     void Remove(IEnumerable<string> blocks)
     {
-        var l = blocks.Select(b => Session.SheetOpt.DetailAt(b)).OfType<PlacedDetail>().ToList(); if (l.Count == 0) return; Remember(); foreach (var d in l) Session.SheetOpt.Details.Remove(d); _view.Select(Array.Empty<string>()); Saved(l.Count == 1 ? $"{Name(l[0])}: u hoq nga fleta. Ctrl+Z e kthen." : $"{l.Count} detaje u hoqën. Ctrl+Z i kthen.", keep: true);
+        var l = blocks.Select(b => Session.SheetOpt.DetailAt(b)).OfType<PlacedDetail>().ToList(); if (l.Count == 0) return; Remember(); foreach (var d in l) Session.SheetOpt.RemoveDetail(d); _view.Select(Array.Empty<string>()); Saved(l.Count == 1 ? $"{Name(l[0])}: u hoq nga fleta. Ctrl+Z e kthen." : $"{l.Count} detaje u hoqën. Ctrl+Z i kthen.", keep: true);
     }
 
     void Change(string what, Action<PlacedDetail> edit)

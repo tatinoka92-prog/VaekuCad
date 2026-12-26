@@ -607,8 +607,15 @@ Step 'plani: gërmimi – pilota të kafshuara, uji, fleta K-GR dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; Keys '{ESC}'; [void](Click '^Gërmim$' 'Button' 5 (Pln)); Settle 30; KK 'gropaKrijo'; Settle 90; NoBox; $t = Stat; $a = PTxt '^\d+ m² · '; Shot 'plani_gropa'; if ($t -notmatch '^\+ GROPA 1' -or -not $a) { throw "gropa: $t · $a" }
   KK 'gropaSecant'; Settle 90; NoBox; $u = Stat; $c = @(Els '^Kafshimi në fund$' 'Text' (Pln)).Count; Shot 'plani_gropa_pilotat'; if (-not $c) { throw "kontrolli i kafshimit mungon: $u" }
-  [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; $f = PTxt '^K-GR-01 · GROPA 1'; Shot 'plani_gropa_fleta'; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; if (-not $f) { throw 'fleta K-GR-01 nuk doli' }
-  Keys '^z'; Settle 60; Keys '^z'; Settle 60; NoBox; if (@(Els '^GROPA 1$' 'Text' (Pln)).Count) { throw 'gropa mbeti pas Ctrl+Z' }; if ((Ndryshime) -ne $n) { throw "gropa ndryshoi modelin: $(Ndryshime), para $n" }; "$t · $u · $f"
+  [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 90; NoBox; $f = PTxt '^K-GR-01 · GROPA 1'; Shot 'plani_gropa_fleta'
+  # fletët e bazës: detajet e mbrojtjes (një detaj lëvizet me maus, Ctrl+Z e kthen) dhe piketimi
+  function Baza { (ById 'bazaFleta' (Pln)).Current.HelpText }
+  KK 'baza_K-GR-03'; [void](Until { (Baza) -match '^K-GR-03 .* blloqe \d+$' } 60 'fleta e detajeve'); Settle 60; NoBox; $d = PTxt '^K-GR-03 · Detajet e mbrojtjes'; Shot 'plani_gropa_detajet'; if (-not $d) { throw "detajet e gropës: $(Baza)" }
+  $r = (ById 'bazaFleta' (Pln)).Current.BoundingRectangle; [Inp]::Drag([int]($r.X + $r.Width * 0.24), [int]($r.Y + $r.Height * 0.18), [int]($r.X + $r.Width * 0.34), [int]($r.Y + $r.Height * 0.26)); Settle 60; NoBox; $m = Stat; Shot 'plani_gropa_detaji'; if ($m -notmatch 'u zhvendos.*Ctrl\+Z') { throw "detaji me maus: $m" }
+  Keys '^z'; Settle 60; NoBox; if ((Stat) -notmatch '^U kthye ndryshimi i fundit i fletës') { throw "Ctrl+Z te detajet: $(Stat)" }
+  KK 'baza_K-KP-01'; [void](Until { (Baza) -match '^K-KP-01 ' } 60 'fleta e piketimit'); Settle 60; NoBox; $k = PTxt '^K-KP-01 · Piketimi i bazës'; Shot 'plani_piketimi'; if (-not $k) { throw "piketimi: $(Baza)" }
+  $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; if (-not $f) { throw 'fleta K-GR-01 nuk doli' }
+  Keys '^z'; Settle 60; Keys '^z'; Settle 60; NoBox; if (@(Els '^GROPA 1$' 'Text' (Pln)).Count) { throw 'gropa mbeti pas Ctrl+Z' }; if ((Ndryshime) -ne $n) { throw "gropa ndryshoi modelin: $(Ndryshime), para $n" }; "$t · $u · $f · $d · $k"
 }
 Step 'plani: konsoli nga skaji, pastaj skaji bëhet hark' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); $b = (ById 'formaKonsol').Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400
@@ -932,7 +939,7 @@ try { $midas.Kill() } catch { }
 }
 Step 'mbyllja e programit' {
   # një demo me ndryshime të ruajtura te dritaret, por ende pa skedar: programi pyet; "Anulo" e lë hapur, "Jo" e mbyll. Pa ndryshime nuk pyet.
-  $pyet = $script:only -in 'kolonat', 'muret', 'dritaret', 'dritaret2', 'plani'
+  $pyet = $script:only -in 'kolonat', 'muret', 'dritaret', 'dritaret2', 'plani', 'eksporti'
   CloseWin (Win $Kryesorja); $q = Box '' $(if ($pyet) { 6 } else { 1 })
   if ($pyet) {
     if ($q -notmatch 'nuk janë ruajtur te skedari') { throw "nuk pyeti për ndryshimet pa skedar: '$q'" }; Shot 'mbyllja_pyetja'

@@ -31,6 +31,8 @@ public sealed class PlanSession
     /// <summary>Rritet me çdo ndryshim të gjeometrisë: puna në sfond e hedh rezultatin e vjetër.</summary>
     public int Version { get; private set; }
     public bool CanUndo => _undo.Count > 0;
+    /// <summary>Sa hapa kthehen me Ctrl+Z.</summary>
+    public int Depth => _undo.Count;
     public bool CanRedo => _redo.Count > 0;
     public bool Dirty => Stamp() != _saved;
 

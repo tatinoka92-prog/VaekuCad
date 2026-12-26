@@ -89,7 +89,7 @@ public static partial class DetailCatalog
     static LibInput[] Base => new[] { Mm("ut", "Muri: trashësia", 300, 200, 1000), Dia("ud", "Ø vertikale", 14), Mm("us", "Hapi vertikal", 200, 75, 400, 25), Dia("uh", "Ø horizontale", 12), Mm("uk", "Hapi horizontal", 200, 75, 400, 25) };
     static LibInput[] Slab => new[] { Mm("sh", "Soleta: trashësia", 200, 100, 800, 10), Dia("sd", "Ø rrjetës", 10), Mm("ss", "Hapi i rrjetës", 200, 75, 300, 25) };
     static LibInput[] Raft => new[] { Mm("rh", "Pllaka: trashësia", 800, 300, 3000), Dia("rd", "Ø rrjetës", 20), Mm("rs", "Hapi i rrjetës", 200, 75, 300, 25) };
-    static LibInput[] Pile => new[] { Mm("pd", "Pilota: diametri", 600, 300, 2000, 100), N("pn", "Shufra", 10, 6, 40), Dia("pb", "Ø shufrave", 20), Dia("ps", "Ø spirales", 10, 8, 10, 12, 14), Mm("pk", "Hapi i spirales", 150, 50, 300, 25) };
+    static LibInput[] Pile => new[] { Mm("pd", "Pilota: diametri", 600, 150, 2500, 100), N("pn", "Shufra", 10, 6, 40), Dia("pb", "Ø shufrave", 20), Dia("ps", "Ø spirales", 10, 8, 10, 12, 14), Mm("pk", "Hapi i spirales", 150, 50, 300, 25) };
     static LibInput[] Stair => new[] { Mm("ht", "Shkalla: trashësia e krahut", 180, 120, 400, 10), Mm("hr", "Lartësia e shkallarit", 170, 120, 200, 5), Mm("hg", "Thellësia e shkallarit", 290, 220, 400, 10), Dia("hd", "Ø shkallës", 12), Mm("hs", "Hapi", 125, 75, 250, 25) };
     static LibInput[] Of(params object[] parts) => parts.SelectMany(x => x is LibInput i ? new[] { i } : (LibInput[])x).ToArray();
     static LibInput[] Some(LibInput[] all, params string[] keys) => keys.Select(k => all.First(i => i.Key == k)).ToArray();

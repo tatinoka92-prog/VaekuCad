@@ -17,7 +17,7 @@ public static class DetailScript
     public sealed record Answer(string Text, bool Ok = true, bool Changed = false);
 
     static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
-    { ["column"] = "kolonë", ["beam"] = "tra", ["wall"] = "mur", ["basement"] = "bazament", ["slab"] = "soletë", ["raft"] = "themel", ["foundation"] = "themel", ["pile"] = "pilotë", ["stair"] = "shkallë" };
+    { ["column"] = "kolonë", ["beam"] = "tra", ["wall"] = "mur", ["basement"] = "bazament", ["slab"] = "soletë", ["raft"] = "themel", ["foundation"] = "themel", ["pile"] = "pilotë", ["stair"] = "shkallë", ["dig"] = "gropë", ["excavation"] = "gropë" };
 
     /// <summary>A e ndryshon projektin kjo thirrje (të tjerat vetëm lexojnë).</summary>
     public static bool Edits(JsonObject a) => McpProtocol.Str(a, "add") is not null || McpProtocol.Str(a, "placed") is not null || McpProtocol.Str(a, "delete_sheet") is not null;
@@ -29,7 +29,7 @@ public static class DetailScript
         if (McpProtocol.Str(a, "placed") is { } id) return Edit(p, r, opt, a, id);
         if (McpProtocol.Str(a, "delete_sheet") is { } gone)
         {
-            if (Page(p, r, opt, gone) is not { } pg) return new($"Fleta '{gone}' nuk është fletë K-D.\n" + Placed(p, r, opt), false);
+            if (Page(p, r, opt, gone) is not { } pg) return new($"Fleta '{gone}' nuk është fletë detajesh.\n" + Placed(p, r, opt), false);
             opt.DropPage(pg); return new($"{gone}: u hoq me detajet e saj.\n" + Placed(p, r, opt), true, true);
         }
         if (McpProtocol.Str(a, "id") is { } one) return opt.EntryOf(one) is { } e ? new(About(p, r, opt, e, null)) : new($"Detaji '{one}' nuk ekziston.\n" + Listed(DetailCatalog.Search(one)), false);
@@ -53,6 +53,10 @@ public static class DetailScript
         {
             if (DetailSheet.Ready.FirstOrDefault(s => s.Id.Equals(x, StringComparison.OrdinalIgnoreCase)) is { } set) { ids.AddRange(set.Pick(p, opt)); if (title.Length == 0) title = set.Title; }
             else if (opt.EntryOf(x) is { } e) ids.Add(e.Id); else return new($"Detaji '{x}' nuk ekziston: thirr me search (p.sh. \"nyje\") ose përdor një fletë gati ({string.Join(", ", DetailSheet.Ready.Select(s => s.Id))}).", false);
+        }
+        if (add.Trim().Equals("germimi", StringComparison.OrdinalIgnoreCase) && opt.Plan is { Digs.Count: > 0 } && (McpProtocol.Str(a, "sheet") ?? "new").Equals("new", StringComparison.OrdinalIgnoreCase))
+        {
+            DetailSheet.Add(DetailSheet.Ready.First(s => s.Id == "germimi"), p, opt); return new("Detajet e gërmimit dalin vetë me fletët K-GR dhe ndjekin mbrojtjen e gropës.\n" + Placed(p, r, opt), true, true);
         }
         ids = ids.Distinct(StringComparer.OrdinalIgnoreCase).ToList(); if (ids.Count == 0) return new("Asnjë detaj për t'u shtuar.", false);
         string where = McpProtocol.Str(a, "sheet") ?? "new"; var made = new List<PlacedDetail>(); Sheet? on = null;
@@ -125,7 +129,7 @@ public static class DetailScript
     /// <summary>Fletët K-D dhe detajet te fletët e elementeve, me numrin që kanë te fleta.</summary>
     static string Placed(VkProject p, Urim r, SheetOptions opt)
     {
-        var sb = new StringBuilder(); var log = new List<string>(); foreach (var s in SheetKinds.Details.In(p, opt) ? SheetKinds.Details.Build(p, r, opt, log) : new())
+        var sb = new StringBuilder(); foreach (var s in Paged(p, r, opt))
         {
             int n = 1; sb.AppendLine($"  {s.Code} · {s.Title} · {s.Format.Name} · {s.Scales}: " + string.Join(", ", opt.DetailsIn(s).Select(d => $"{n++} = {d.Id} {Named(opt, d)}"))); foreach (var w in s.Warnings) sb.AppendLine("      ! " + w);
         }
@@ -137,8 +141,10 @@ public static class DetailScript
     static string? Page(VkProject p, Urim r, SheetOptions opt, string name)
     {
         if (opt.Pages.FirstOrDefault(x => x.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || x.Title.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } pg) return pg.Id;
-        return SheetKinds.Details.In(p, opt) ? SheetKinds.Details.Build(p, r, opt, new()).FirstOrDefault(s => s.Code.Equals(name, StringComparison.OrdinalIgnoreCase))?.Owners.FirstOrDefault() : null;
+        return Paged(p, r, opt).FirstOrDefault(s => s.Code.Equals(name, StringComparison.OrdinalIgnoreCase))?.Page;
     }
+    /// <summary>Fletët që mbajnë vetëm detaje: K-D dhe detajet e gërmimit te K-GR.</summary>
+    static List<Sheet> Paged(VkProject p, Urim r, SheetOptions opt) => new[] { SheetKinds.Digs, SheetKinds.Details }.Where(k => k.In(p, opt)).SelectMany(k => k.Build(p, r, opt, new())).Where(s => s.Page is not null).ToList();
 
     /// <summary>Fleta me këtë kod (K-B-03), ose ajo ku del ky element (T3).</summary>
     static Sheet? Find(VkProject p, Urim r, SheetOptions opt, string name, out string why)

@@ -361,7 +361,7 @@ sealed partial class MainWindow : Window
         };
     }
 
-    static string DetailsLine() { int n = Session.SheetOpt.Pages.Count, all = Vk.Core.Details.DetailCatalog.All.Count; return n == 0 ? $"{all} detaje me përmasat e projektit" : $"{all} detaje · {n} {(n == 1 ? "faqe e bërë" : "faqe të bëra")}"; }
+    static string DetailsLine() { int n = Session.SheetOpt.Pages.Count(x => !x.IsDig), all = Vk.Core.Details.DetailCatalog.All.Count; return n == 0 ? $"{all} detaje me përmasat e projektit" : $"{all} detaje · {n} {(n == 1 ? "faqe e bërë" : "faqe të bëra")}"; }
 
     /// <summary>Kolonat, trarët ose muret pa asnjë forcë nga analiza: "kalojnë" do të thotë vetëm armimi minimal.</summary>
     static bool Unloaded(Vk.Core.VkProject p, ComponentKind k) => k.Cats.Length > 0 && k.Cats.All(c => c is Vk.Core.Cat.Column or Vk.Core.Cat.Beam or Vk.Core.Cat.Wall)
@@ -390,7 +390,7 @@ sealed partial class MainWindow : Window
     /// <param name="comp">Dritarja e kartës; null = i gjithë projekti (për tabelat në Excel).</param>
     void OutMenu(Button at, SheetKind[] kinds, List<string>? marks = null, string? comp = null)
     {
-        if (_busy || kinds.Length == 0) return; if (comp == Components.Details && Session.SheetOpt.Pages.Count == 0) { Say("Ende asnjë fletë K-D: hap bibliotekën dhe tërhiq detajet, ose shto një fletë gati."); return; }
+        if (_busy || kinds.Length == 0) return; if (comp == Components.Details && Session.SheetOpt.Pages.All(x => x.IsDig)) { Say("Ende asnjë fletë K-D: hap bibliotekën dhe tërhiq detajet, ose shto një fletë gati."); return; }
         var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         void I(string h, string? tip, Func<Task<string>> go, ItemsControl? to = null)
         {

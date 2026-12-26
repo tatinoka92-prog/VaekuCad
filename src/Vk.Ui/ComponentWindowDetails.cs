@@ -15,7 +15,7 @@ namespace Vk.Ui;
 public sealed partial class ComponentWindow
 {
     readonly DetailLibraryPane _lib = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) }; readonly DetailPanel _detPanel = new(); ScrollViewer _detPane = null!; DetailDrag _detDrag = null!;
-    bool _onLib, _libOld = true, _detLate; string? _wantBlock; readonly object _libLock = new(); VkProject? _libCopy;
+    bool _onLib, _libOld = true, _detLate; string? _wantBlock; (string? Block, string Say) _detSaid; readonly object _libLock = new(); VkProject? _libCopy;
 
     UIElement DetailPane() => _detPane = new ScrollViewer { Content = _detPanel, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
     /// <summary>Një detaj është i zgjedhur te fleta: djathtas del paneli i tij.</summary>
@@ -52,12 +52,14 @@ public sealed partial class ComponentWindow
     void DetailAdd(DetailEntry e, P2? at)
     {
         if (Picked is not { } s || _try is not null) { _status.Text = "Hap më parë fletën ku do ta vendosësh."; return; } var was = Session.SheetOpt.Snapshot(s); if (e.Own && _lib.Own.FirstOrDefault(o => o.Id == e.Id) is { } own) Session.SheetOpt.Own.TryAdd(own.Id, own);
-        if (Session.SheetOpt.AddDetail(e.Id, s, at) is not { } d) { _status.Text = $"{e.Id}: ky detaj nuk njihet."; return; } Remember(was); Session.SaveSheetOpt(); _wantBlock = d.Name; OldCards(); PostSheets(); _status.Text = $"+ {e.Name} te {s.Code}. Ctrl+Z e kthen."; _sheetView.Focus();
+        if (Session.SheetOpt.AddDetail(e.Id, s, at) is not { } d) { _status.Text = $"{e.Id}: ky detaj nuk njihet."; return; } Remember(was); Session.SaveSheetOpt(); _wantBlock = d.Name; OldCards(); PostSheets(); DetailSay(d.Name, $"+ {e.Name} te {s.Code}. Ctrl+Z e kthen."); _sheetView.Focus();
     }
     void DetailChange(string what, Action<PlacedDetail> edit)
     {
-        if (Picked is not { } s || _detPanel.Detail is not { } at || Session.SheetOpt.Details.FirstOrDefault(d => d.Id == at.Id) is not { } d) return; Remember(s); edit(d); Session.SaveSheetOpt(); _wantBlock = d.Name; PostSheets(); _status.Text = what + ". Ctrl+Z e kthen.";
+        if (Picked is not { } s || _detPanel.Detail is not { } at || Session.SheetOpt.Details.FirstOrDefault(d => d.Id == at.Id) is not { } d) return; Remember(s); edit(d); Session.SaveSheetOpt(); _wantBlock = d.Name; PostSheets(); DetailSay(d.Name, what + ". Ctrl+Z e kthen.");
     }
+    /// <summary>Çfarë u bë me detajin; mbetet te rreshti i gjendjes sa kohë është i zgjedhur ai.</summary>
+    void DetailSay(string block, string say) { _detSaid = (block, say); _status.Text = say; }
     void LibSave()
     {
         if (Picked is not { } s || _sheetView.Selected.Count == 0) { _status.Text = "Zgjidh më parë te fleta vizatimin (ose disa, me Ctrl+klik) që do të ruash si detaj."; return; } if (OwnDetailSave.Ask(this, s, _sheetView.Selected, _lib) is { } o) _status.Text = $"{o.Name}: u ruajt te \"Të miat\" dhe del te çdo projekt.";

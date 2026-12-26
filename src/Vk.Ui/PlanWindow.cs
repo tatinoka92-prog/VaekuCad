@@ -221,7 +221,7 @@ public sealed partial class PlanWindow : Window
         _ed.OpeningAsked += AskOpening;
         _ed.LinesChanged += () => Guard("VIJA", () => { bool sheet = _s.Notes.Lines.Any(l => l.Print) || _printed; _printed = _s.Notes.Lines.Any(l => l.Print); if (sheet) NotesChanged(); else { FillChanges(); RefreshRight(); } _cv.InvalidateVisual(); Say(_ed.Message); });
         _ed.TextAsked += t => Guard("SHKRIMI", () => OpenText(t, null)); _ed.TextsChanged += () => Guard("SHKRIMI", TextsChanged); _ed.DimsChanged += () => Guard("KUOTA", DimsChanged);
-        _ed.DigsChanged += DigsChanged; _digs.Clear(); _digWas = false; _poSolids = null; _poNames = null; _poModel = null; _poDesigns = null; _poShows = ""; _poSeen = ""; _poSheet = null; _poParts = null; if (OnPo) _ed.CutsMode = true;
+        _ed.DigsChanged += DigsChanged; _digs.Clear(); _digWas = false; _poSolids = null; _poNames = null; _poModel = null; _poDesigns = null; _poShows = ""; _poSeen = ""; _poSheet = null; _poParts = null; if (OnPo) _ed.CutsMode = true; _baseSheets = new(); _baseScenes.Clear(); _baseFor = ""; _baseUndo.Clear(); if (OnBase) { _base = ""; BaseLeft(); SyncSheet(); }
         _cv.Attach(_ed);
         TakeSession();
         Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
@@ -244,7 +244,7 @@ public sealed partial class PlanWindow : Window
             foreach (var id in c.Ids) if (!_ck.TryGetValue(id, out var o) || Rank(c.Status) > Rank(o.S)) _ck[id] = (c.Status, why);
             foreach (var id in c.Ids) if (!_worst.TryGetValue(id, out var o) || Rank(c.Status) > Rank(o.Status) || Rank(c.Status) == Rank(o.Status) && c.Shown.U > o.Shown.U) _worst[id] = c;
         }
-        if (_check) _cv.SetCheck(_ck); if (_stage == 6) ResultsNew(); if (OnPo) DrawPo();
+        if (_check) _cv.SetCheck(_ck); if (_stage == 6) ResultsNew(); if (OnPo) DrawPo(); if (_seg == "Fleta") DrawBase(true);
     }
 
     void Guard(string what, Action a)
@@ -307,28 +307,11 @@ public sealed partial class PlanWindow : Window
         finally { _checking = false; Busy(); if (_checkAgain) { _checkAgain = false; if (!_closed) Recheck(); } }
     }
 
-    /// <summary>Fleta e hapur: K-SP e katit te e njëjta pamje ku punohet, ose fleta K-GR e gropës së zgjedhur.</summary>
-    async void Sheet(bool keep)
+    /// <summary>Fleta e hapur: K-SP e katit te e njëjta pamje ku punohet, ose një fletë e bazës (K-KP, K-GR).</summary>
+    void Sheet(bool keep)
     {
-        SyncSheet(); if (OnSheet) { if (!keep) _pageSeen = ""; DrawSheet(); return; }
-        int job = ++_sheetJob; _jobs++; Busy();
-        try
-        {
-            var p = PlanEdit.GeoClone(_s.Live); var r = _s.Rules; var opt = new SheetOptions { Plan = _s.Notes.Clone() };
-            double w = SheetScene.MinW(0.9); var dig = _ed.OneDig; string key = DigKey(dig);
-            var sc = await Task.Run(() =>
-            {
-                Sheet? one = null;
-                if (dig is not null) { var g = Pipeline.DigSheets(p, r, new List<string>(), 1, opt); one = g.FirstOrDefault(s => s.Key == key) ?? g.FirstOrDefault(s => s.Key == dig.Name); }      // gropa e zgjedhur: fleta K-GR e saj
-                if (one is null) return null;
-                var x = new SheetScene(one, p.Info); x.Warm(w); return x;
-            });
-            if (job != _sheetJob || _closed) return;
-            _digCode = dig is null ? "" : sc?.Sheet.Code ?? ""; Prompt();
-            _sv.Show(sc, keep);
-        }
-        catch (Exception ex) { VkLog.Write("PLANI-FLETA", ex); Say("GABIM te fleta: " + ex.GetBaseException().Message); }
-        finally { _jobs--; Busy(); }
+        SyncSheet(); if (OnSheet) { if (!keep) _pageSeen = ""; DrawSheet(); }
+        DrawBase(keep);
     }
 
     int _job3;
@@ -377,7 +360,7 @@ public sealed partial class PlanWindow : Window
 
     void NotesChanged() { Redraw(false); if (_seg == "Fleta" && !OnSheet) Sheet(true); if (OnPo) DrawPo(); FillChanges(); RefreshRight(); SaveState(); }
 
-    void Undo() { int v = _s.Version; _ed.Undo(); if (v == _s.Version) NotesChanged(); }
+    void Undo() { if (BaseBack()) return; int v = _s.Version; _ed.Undo(); if (v == _s.Version) NotesChanged(); }
     void Redo() { int v = _s.Version; _ed.Redo(); if (v == _s.Version) NotesChanged(); }
 
     void SaveState() { _save.IsEnabled = _s.Dirty; _save.Foreground = Ui.B(_s.Dirty ? Ui.Red : Ui.Ink); _save.BorderBrush = Ui.B(_s.Dirty ? Ui.Red : Ui.Line); }
@@ -545,7 +528,7 @@ public sealed partial class PlanWindow : Window
     {
         int i = _s.Floors().FindIndex(f => f.Has(_level));
         var f = _ed.Floor; string name = f?.Has(_level) == true && _level.Tower.Length > 0 || f is { Typical: true } ? f.Label : _level.Name;
-        _title.Text = _seg == "Fleta" && _ed.OneDig is { } dg && _digCode.Length > 0 ? $"{_digCode} · {dg.Name}" : $"{(i >= 0 ? $"{SheetCode(i)} · " : "")}{name} {Num.Level(_level.Elev)}";
+        _title.Text = OnBase && _baseFor.Length > 0 && BaseSheet is { } bs ? $"{bs.Code} · {(bs.Page is null && bs.Code.StartsWith("K-GR", StringComparison.Ordinal) ? bs.Key : BaseName(bs, 1))}" : $"{(i >= 0 ? $"{SheetCode(i)} · " : "")}{name} {Num.Level(_level.Elev)}";
         if (_title.Parent is FrameworkElement at) at.ToolTip = _title.Text + "\nKliko për të hapur një kat tjetër";
         _prompt.Text = _cropping ? "Zvarrit anët e kutisë, ose vizato një të re jashtë saj · Enter e vendos · Esc anulon" : _tbox is not null ? "Enter mbaron · Shift+Enter rresht i ri · Esc anulon" : !_cv.NotesMode && _cv.Notes.Count > 0 && _ed.Tool == PlanTool.Select ? "Zvarrite · klik i dyfishtë: teksti · doreza e rrethit ose R: rrotullo · Ctrl+C kopje · Del: fshi" : _cv.NotesMode ? _cv.Notes.Count > 1 ? $"{_cv.Notes.Count} shënime: zvarriti bashkë · rreshtoji te paneli · R rrotullon · Del i fik" : _cv.Note is { } nt && _cv.Pick.CanTurn(nt) ? "Zvarrite · doreza e rrethit ose R e rrotullon · shigjetat 1 mm · Ctrl zgjedh edhe të tjera" : _cv.Note is not null ? "Kuota lëviz vetëm paralel, brenda elementit që mat · shigjetat 1 mm · Del e fik" : "Kap një etiketë ose rresht kuotash, ose tërhiq një dritare" : _ed.Tool == PlanTool.Select && !_ed.Busy && _cv.AxisSel.Count > 0 ? "Zvarrit rrethin e bardhë përgjatë aksit: zgjatet ose shkurtohet · katrori ✓ ndez dhe fik treguesin · Ctrl zgjedh edhe akse të tjera" : _stage == 6 ? "" : _stage > 0 && _seg == "3D" ? _stage == 4 ? _sm is { } sm && CutAt(sm) is { } cut ? $"Prerë mbi {Num.Level(cut - 900)} për ta parë · kliko rreshtin përsëri për gjithë modelin" : "Modeli analitik · del vetë nga ai fizik" : "Kështu shkon në MIDAS · rrjeta " + Cm(_s.Rules.MeshStep) + " cm" : _seg != "Plani" && !OnSheet ? "" : _ed.Message.StartsWith("Nuk ") || _ed.Message.Contains("nuk lexohet") ? _ed.Message : _ed.Prompt;
         _prompt.Foreground = Ui.B(_prompt.Text.StartsWith("Nuk ") || _prompt.Text.Contains("nuk lexohet") ? Ui.Red : Ui.Sub);
@@ -559,12 +542,12 @@ public sealed partial class PlanWindow : Window
 
     void Segment(string s)
     {
-        string was = _seg; _seg = s; Segs(); SyncSheet(); PoSync(was);
+        string was = _seg; _seg = s; _base = s == "Fleta" ? _baseNext ?? (was == s ? _base : DigKey(_ed.OneDig)) : ""; _baseNext = null; BaseLeft(); Segs(); SyncSheet(); PoSync(was);
         _v3.Visibility = s == "3D" ? Visibility.Visible : Visibility.Collapsed;
         _toggles.IsEnabled = s == "Plani" || OnSheet || OnPo; ToolsRow();
         ShowCenters(); UnderRow(); if (s == "Fleta") Sheet(false);
         if (s == "3D") Draw3D(); else if (StatusText.StartsWith("3D:")) Say("");
-        if (s == "Plani" || OnSheet || OnPo) _cv.Focus(); if (OnSheet || OnPo || was == PoSeg) RefreshRight(); if (OnPo) DrawPo();
+        if (s == "Plani" || OnSheet || OnPo) _cv.Focus(); if (OnSheet || OnPo || was is PoSeg or "Fleta" || OnBase) RefreshRight(); if (OnPo) DrawPo(); if (s == "Fleta" || was == "Fleta") FillLeft();
         if (_stage == 4 && _ed.Sel.Count == 0) RefreshRight();
         Prompt(); Foot();
     }
@@ -646,7 +629,7 @@ public sealed partial class PlanWindow : Window
         Put(new GridSplitter { Width = 3, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Color.FromRgb(232, 232, 232)) }, 1);
         Put(Middle(), 2);
         Put(new GridSplitter { Width = 3, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Color.FromRgb(232, 232, 232)) }, 3);
-        Put(Right(), 4);
+        Put(Right(), 4); Grid.SetColumnSpan(_baseDrag.Far, 5); Panel.SetZIndex(_baseDrag.Far, 9); g.Children.Add(_baseDrag.Far);
         return g;
     }
 
@@ -664,7 +647,7 @@ public sealed partial class PlanWindow : Window
         Put(Scroll(_floors), 3); Put(_checkFoot, 4);
         var ly = new StackPanel(); ly.Children.Add(Ui.T("SHTRESAT", 12, true, Color.FromRgb(51, 51, 51), new Thickness(16, 10, 8, 4))); ly.Children.Add(_layersBox); ly.Children.Add(_changesHead);
         var layers = new Border { Child = ly, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }; Put(layers, 5);
-        var ch = Scroll(_changes); ch.MaxHeight = 210; ch.Margin = new Thickness(0, 0, 0, 8); Put(ch, 6); _leftRest.Add(layers); _leftRest.Add(ch); var pl = PoLeft(); Grid.SetRowSpan(pl, 7); g.Children.Add(pl);
+        var ch = Scroll(_changes); ch.MaxHeight = 210; ch.Margin = new Thickness(0, 0, 0, 8); Put(ch, 6); _leftRest.Add(layers); _leftRest.Add(ch); var pl = PoLeft(); Grid.SetRowSpan(pl, 7); g.Children.Add(pl); var bl = BaseLibrary(); Grid.SetRowSpan(bl, 7); g.Children.Add(bl);
         g.SizeChanged += (_, _) => _galleryBox.MaxHeight = Math.Max(220, g.ActualHeight * 0.72);
         _search.TextChanged += (_, _) => { _searchHint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Guard("KËRKIMI", FillLeft); };
         _search.KeyDown += (_, e) =>
@@ -852,7 +835,7 @@ public sealed partial class PlanWindow : Window
         {
             _leftHead.Text = $"KATET · {_s.Live.Levels.Count} · {fl.Count} {(fl.Count == 1 ? "plan" : "plane")}";
             var blank = new List<Level>();
-            void Blank(double above) { while (blank.Count > 0 && blank[0].Elev > above) { var l = blank[0]; blank.RemoveAt(0); bool sel = l == _level; _floors.Children.Add(RowOf(Row2(Ui.Line, PlanTowers.Short(l), "", $"{Num.Level(l.Elev)} · bosh"), sel, () => { if (!sel) Guard("KATI", () => OpenLevel(l, true)); }, l.Name)); } }
+            void Blank(double above) { while (blank.Count > 0 && blank[0].Elev > above) { var l = blank[0]; blank.RemoveAt(0); bool sel = l == _level && !OnBase; _floors.Children.Add(RowOf(Row2(Ui.Line, PlanTowers.Short(l), "", $"{Num.Level(l.Elev)} · bosh"), sel, () => { if (!sel) Guard("KATI", () => { LeaveBase(); OpenLevel(l, true); }); }, l.Name)); } }
             // te kullat: secila me katet e veta, poshtë pjesa e përbashkët
             var tw = _s.Live.Towers ?? new();
             foreach (var tower in tw.Where(t => t.Like.Length == 0).Select(t => t.Name).Append(""))
@@ -865,13 +848,13 @@ public sealed partial class PlanWindow : Window
                 }
                 for (int i = fl.Count - 1; i >= 0; i--)
                 {
-                    var f = fl[i]; if (f.Tower != tower) continue; Blank(f.Levels[^1].Elev); bool on = f.Has(_level); int ch = _s.File.Steps().Count(o => f.Levels.Any(l => l.Name == o.Level || l.Id == o.Level));
+                    var f = fl[i]; if (f.Tower != tower) continue; Blank(f.Levels[^1].Elev); bool on = f.Has(_level) && !OnBase; int ch = _s.File.Steps().Count(o => f.Levels.Any(l => l.Name == o.Level || l.Id == o.Level));
                     string name = f.Typical ? $"{PlanTowers.Short(f.Levels[0])} ÷ {PlanTowers.Short(f.Levels[^1])} (TIP)" : PlanTowers.Short(f.Levels[0]);
                     string lev = f.Typical ? $"{Num.Level(f.Levels[0].Elev)} ÷ {Num.Level(f.Levels[^1].Elev)}" : Num.Level(f.Levels[0].Elev);
                     var parts = new List<string> { lev };
                     void N(int n, string one, string many) { if (n > 0) parts.Add($"{n} {(n == 1 ? one : many)}"); }
                     N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Select(x => x.Id).Distinct().Count(), "tra", "trarë"); N(f.Slabs.Select(x => x.Id).Distinct().Count(), "soletë", "soleta"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
-                    _floors.Children.Add(RowOf(Row2(Ui.Of(FloorStatus(f)), name, $"K-SP-{i + 1:00}", string.Join(" · ", parts), ch > 0 ? $"{ch} ndryshime" : null), on, () => { if (!on) Guard("KATI", () => OpenLevel(f.Levels[0], true)); }, name));
+                    _floors.Children.Add(RowOf(Row2(Ui.Of(FloorStatus(f)), name, $"K-SP-{i + 1:00}", string.Join(" · ", parts), ch > 0 ? $"{ch} ndryshime" : null), on, () => { if (on) return; Guard("KATI", () => { bool here = f.Has(_level); LeaveBase(); if (here) BaseTurn(); else OpenLevel(f.Levels[0], true); }); }, name));
                     if (!on || !f.Typical) continue;
                     // katet e njëjta një nga një: hapet vetëm njëri, p.sh. për ta bërë ndryshe
                     var each = new WrapPanel { Margin = new Thickness(18, 4, 6, 6) };
@@ -885,7 +868,7 @@ public sealed partial class PlanWindow : Window
                 Blank(double.MinValue);
             }
         }
-        FillChanges();
+        BaseRows(); FillChanges();
     }
 
     void FillCheck()

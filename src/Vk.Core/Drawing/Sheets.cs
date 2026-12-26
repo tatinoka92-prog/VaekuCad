@@ -48,6 +48,8 @@ public sealed class Sheet
     /// <summary>Çelësi i blloqeve të lëvizura ose të fshira me dorë: ai i fletës, i veçantë për çdo format te "Optimizo fletët" (vendosja është tjetër).</summary>
     public string EditKey { get => editKey ?? Key; set => editKey = value; }
     string? editKey;
+    /// <summary>Faqja e detajeve (<see cref="Vk.Core.Details.DetailPage.Id"/>) kur fleta mban vetëm detaje të bibliotekës: K-D, dhe detajet e gërmimit te K-GR.</summary>
+    public string? Page { get; set; }
     /// <summary>Çelësat e fletëve që u bashkuan në këtë (<see cref="SheetOptions.Atoms"/>); null = një fletë e programit.</summary>
     internal List<string>? Atoms { get; set; }
     /// <summary>Çelësi i formatit dhe shkallës me dorë kur fleta e ka të vetin (prerjet e shkallës në lartësi); null = marka e elementit.</summary>

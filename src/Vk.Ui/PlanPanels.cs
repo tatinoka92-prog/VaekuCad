@@ -96,11 +96,13 @@ public sealed partial class PlanWindow
 
     void RefreshRight()
     {
+        if (OnBase && _right.Children.Contains(_baseDet) && BaseDetail() is { } bd) { _baseDet.Show(bd, BaseSheet); return; }      // fusha ku po shkruhet mbetet
         if (_stage == 6) ResultsPicked();
         // element, mjet ose pamje tjetër: paneli nis nga fillimi (fushat e para të mos mbeten të fshehura sipër)
-        string about = OnPo ? "prerja " + _ed.OneCut?.Id : $"{_seg}|{_stage}|{_cropping}|{_cv.NotesMode}|{_ed.EdgeKind}|{_ed.Tool}|{_ed.Sel.Count}|{(_ed.Sel.Count > 0 ? _ed.Sel[0] : "")}"; if (about != _rightOf) { _rightOf = about; (_right.Parent as ScrollViewer)?.ScrollToTop(); }
+        string about = OnPo ? "prerja " + _ed.OneCut?.Id : OnBase ? "baza " + _base + BaseDetail()?.Id : $"{_seg}|{_stage}|{_cropping}|{_cv.NotesMode}|{_ed.EdgeKind}|{_ed.Tool}|{_ed.Sel.Count}|{(_ed.Sel.Count > 0 ? _ed.Sel[0] : "")}"; if (about != _rightOf) { _rightOf = about; (_right.Parent as ScrollViewer)?.ScrollToTop(); }
         _centersCard = false; _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
         if (OnPo) { PoPanel(); Foot(); return; }
+        if (OnBase) { BasePanel(); Foot(); return; }
         if (_cropping) { CropPanel(); Foot(); return; }
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }

@@ -128,7 +128,7 @@ public sealed partial class SheetOptions
     /// <summary>Fsheh bllokun te fleta e ndërtuar tashmë (dritarja, pa rindërtuar) dhe e ruan te zgjedhjet.</summary>
     public void HideBuilt(Sheet s, string block)
     {
-        if (DetailAt(block) is { } own) { Details.Remove(own); } else HideBlock(s.EditKey, block);
+        if (DetailAt(block) is { } own) RemoveDetail(own); else HideBlock(s.EditKey, block);
         s.Content.Items.RemoveAll(x => x.Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase));
         s.Warnings.RemoveAll(w => w.StartsWith($"{MovedPrefix}{BlockName(block)}'", StringComparison.OrdinalIgnoreCase));
     }
@@ -163,13 +163,13 @@ public sealed partial class SheetOptions
         /// <summary>Çelësi dhe elementet e fletës së cilës i përkasin detajet; null = të gjitha të llojit.</summary>
         public IReadOnlyList<string>? Mine { get; init; }
         /// <summary>Gjendja i përket fletës: i njëjti çelës, ose një tra i përbashkët.</summary>
-        public bool Of(Sheet s) => Groups is not null || SheetKey.Length == 0 ? SheetPlace.KindOf(s.Code).Equals(Kind, StringComparison.OrdinalIgnoreCase) : SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
+        public bool Of(Sheet s) => Groups is not null || SheetKey.Length == 0 ? DetailKindOf(s).Equals(Kind, StringComparison.OrdinalIgnoreCase) : SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
     }
 
     /// <summary>Gjendja e plotë e fletës, me prerjet e trarëve të saj.</summary>
     public Edits Snapshot(Sheet s) => Snapshot(s.EditKey) with
     {
-        Kind = SheetPlace.KindOf(s.Code), Mine = DetailScope(s), Placed = SnapshotDetails(SheetPlace.KindOf(s.Code), DetailScope(s)).Placed, PagesWere = SnapshotDetails(SheetPlace.KindOf(s.Code)).PagesWere,
+        Kind = DetailKindOf(s), Mine = DetailScope(s), Placed = SnapshotDetails(DetailKindOf(s), DetailScope(s)).Placed, PagesWere = SnapshotDetails(DetailKindOf(s)).PagesWere,
         Cuts = s.Rows.Select(r => r.Mark).Distinct().ToDictionary(m => m, m => CutsFor(m)?.ToList(), StringComparer.OrdinalIgnoreCase),
     };
 
@@ -208,7 +208,7 @@ public sealed partial class SheetOptions
     /// <summary>Kthen fletën si e rreshton programi: blloqet, dhe detajet e bibliotekës te vendi që gjen ai.</summary>
     public bool ClearMoves(Sheet s)
     {
-        bool any = ClearMoves(s.EditKey); if (SheetPlace.KindOf(s.Code) == Vk.Core.Details.DetailSheet.Kind) return Unfreeze(PageOf(s)) || any;
+        bool any = ClearMoves(s.EditKey); if (s.Page is not null) return Unfreeze(PageOf(s)) || any;
         foreach (var d in DetailsIn(s).Where(d => d.X is not null)) { d.X = d.Y = null; d.On = null; any = true; } return any;
     }
     /// <summary>Kthen blloqet e fletës në vendet e pluginit (edhe ato të fshira); false kur nuk kishte ndryshime.</summary>

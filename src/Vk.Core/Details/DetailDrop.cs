@@ -13,7 +13,7 @@ public sealed record DetailDrop(P2 Top, IReadOnlyList<(P2 A, P2 B)> Lines, strin
     /// <summary>Çfarë zë fletën, me emrin që i thotë përdoruesit: numri i detajit ("4", "D2") ose blloku ("tabela"); bosh = pjesë pa bllok.</summary>
     public static List<(string Key, string Name, Box Box)> Taken(SheetOptions opt, Sheet s)
     {
-        var b = s.Content.BlockBoxes(); var res = new List<(string, string, Box)>(); string pre = SheetPlace.KindOf(s.Code) == DetailSheet.Kind ? "" : "D"; int n = 1; var nr = opt.DetailsIn(s).ToDictionary(d => d.Name, _ => $"{pre}{n++}", StringComparer.OrdinalIgnoreCase);
+        var b = s.Content.BlockBoxes(); var res = new List<(string, string, Box)>(); string pre = s.Page is not null ? "" : "D"; int n = 1; var nr = opt.DetailsIn(s).ToDictionary(d => d.Name, _ => $"{pre}{n++}", StringComparer.OrdinalIgnoreCase);
         foreach (var (k, x) in b) res.Add((k, nr.GetValueOrDefault(k) ?? SheetOptions.BlockName(k), x));
         foreach (var x in SheetOptions.Clusters(s.Content.Items.Where(i => i.Blk is null), s.Format.Area)) res.Add(("", "", x)); return res;
     }
@@ -26,7 +26,7 @@ public sealed record DetailDrop(P2 Top, IReadOnlyList<(P2 A, P2 B)> Lines, strin
     /// <param name="exact">Përdoruesi e do pikërisht aty (Shift), edhe kur vendi është i zënë.</param>
     public static DetailDrop At(Sheet s, IReadOnlyList<(string Key, string Name, Box Box)> taken, P2 top, double w, double h, double tol, string? skip = null, bool exact = false)
     {
-        var a = s.Format.Area; bool page = SheetPlace.KindOf(s.Code) == DetailSheet.Kind;
+        var a = s.Format.Area; bool page = s.Page is not null;
         var o = taken.Where(t => t.Key.Length > 0 && t.Key != skip).ToList(); double x0 = top.X, y0 = top.Y;
         // cepat që rreshtohen kanë përparësi ndaj hapësirës mes tyre dhe skajeve të kundërta
         var xs = new List<(double At, double Off, double? Line)> { (a.MinX, 0, null), (a.MaxX - w, 0.5, null) }; var ys = new List<(double At, double Off, double? Line)> { (a.MaxY, 0, null), (a.MinY + h, 0.5, null) };

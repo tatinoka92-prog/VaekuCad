@@ -28,7 +28,7 @@ public class DetailTests
     [Fact]
     public void Cdo_detaj_vizatohet_ne_cdo_shkalle_me_cdo_permase()
     {
-        Assert.True(DetailCatalog.All.Count >= 79); Assert.Equal(DetailCatalog.All.Count, DetailCatalog.All.Select(e => e.Id).Distinct().Count()); Assert.Equal(DetailCatalog.All.Count, DetailCatalog.All.Select(e => e.Name).Distinct().Count()); Assert.All(DetailCatalog.Cats, c => Assert.Contains(DetailCatalog.All, e => e.Cat == c));
+        Assert.True(DetailCatalog.All.Count >= 82); Assert.Equal(DetailCatalog.All.Count, DetailCatalog.All.Select(e => e.Id).Distinct().Count()); Assert.Equal(DetailCatalog.All.Count, DetailCatalog.All.Select(e => e.Name).Distinct().Count()); Assert.All(DetailCatalog.Cats, c => Assert.Contains(DetailCatalog.All, e => e.Cat == c));
         Parallel.ForEach(DetailCatalog.All, e =>
         {
             Assert.False(string.IsNullOrWhiteSpace(e.About)); Assert.Contains(e.Scale, e.Scales);

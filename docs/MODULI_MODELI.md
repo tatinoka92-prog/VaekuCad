@@ -548,7 +548,7 @@ Windows: pjesa `plani2`.
 
 ## 8g. Detajet konstruktive (fletët K-D)
 
-Skeda **Detajet**: majtas biblioteka me 79 detaje (trarë, kolona, mure, soleta, themele, pilota, gërmim, shkallë, hidroizolim dhe fuga, pishinë dhe
+Skeda **Detajet**: majtas biblioteka me 82 detaje (trarë, kolona, mure, soleta, themele, pilota, gërmim, shkallë, hidroizolim dhe fuga, pishinë dhe
 rampë, të përgjithshme), në mes fleta, djathtas paneli. E njëjta bibliotekë hapet edhe te *Fleta* e çdo elementi, me butonin *Detajet* mbi listën.
 
 - **Vendosja**: detaji zvarritet mbi fletë. Hija tregon ku ulet, ngjitet te të tjerët, dhe thotë kur bie mbi diçka; atëherë programi i gjen vend
@@ -556,6 +556,7 @@ rampë, të përgjithshme), në mes fleta, djathtas paneli. E njëjta bibliotek�
 - **Përmasat** merren nga projekti: *Merri nga* zgjedh kolonën, traun, murin, soletën ose themelin (vetë: ai i fletës, përndryshe më i shpeshti).
   Kur elementi ndryshon, ndryshon edhe detaji. Çdo fushë shkruhet edhe me dorë; ↺ e kthen te vlera e projektit.
 - **Në fletë**: shkalla (*Auto* ose me dorë), titulli, me ose pa kuota dhe shkrime. Te fletët e elementeve detajet numërohen D1, D2 …; te K-D 1, 2 ….
+- **Gërmimi**: kur projekti ka gropë, fleta me detajet e mbrojtjes del vetë pas prerjeve K-GR (kapitulli 10) dhe hapet edhe këtu.
 - **Fletë gati**: gërmimi, themelet, hidroizolimi, fugat, nyjet, muret, soletat, shkallët, të përgjithshmet. Një klik bën fletën me detajet që i
   duhen projektit. Formati del vetë (A3 → A1) ose zgjidhet me dorë; kur nuk nxënë, vazhdojnë te fleta tjetër.
 - **Kur fleta e elementit është plot**, detaji del një shkallë më i vogël; kur nuk nxë as ashtu, programi e thotë dhe *Zhvendose te një fletë K-D* e
@@ -565,7 +566,7 @@ rampë, të përgjithshme), në mes fleta, djathtas paneli. E njëjta bibliotek�
 - Eksporti: *Eksporto në CAD / PDF…* për fletët K-D, ose bashkë me gjithë projektin; në AutoCAD `VKDETAJE`. Ctrl+Z kthen çdo hap.
 - Claude: mjeti `details` (kërkon, tregon fushat, vendos te një fletë e re, te K-B-03 ose te fleta e T3, ndryshon dhe heq).
 
-Kufijtë: te planet (K-SP, K-KP, K-GR) detajet vendosen vetëm me Claude, jo ende me maus; fleta e një elementi nuk zmadhohet vetë për një detaj.
+Kufijtë: te planet K-SP detajet vendosen vetëm me Claude, jo ende me maus (te K-KP dhe K-GR po); fleta e një elementi nuk zmadhohet vetë për një detaj.
 Përmasat që projekti nuk i ka (shtresat, membranat, zhavorri, fugat, largësitë e ankorave) janë vlera praktike të zakonshme: kontrollohen për çdo objekt.
 
 Kodi: `Details/DetailModel.cs`, `DetailPen.cs`, `Details*.cs` (vizatimet), `DetailSources.cs` (përmasat nga projekti), `DetailSheet.cs`, `DetailDrop.cs`,
@@ -690,8 +691,26 @@ Muri mbahet si konsol, me ankera, me puntela ose nga soletat (top-down).
 - Ankerat: kavo 0.6″, trupi deri 12 m, koka e lirë të paktën 5 m. Me ujë kontrollohet ngritja e fundit.
 
 **Fletët K-GR**: plani i gërmimit me tabelat (anët, dheu, vëllimet, renditja e shpimit) dhe një prerje për çdo lloj ane, me dheun, detajin në plan,
-diagramet, fazat, kontrollet dhe hekurin. Dalin te skeda **Fleta** kur gropa është e zgjedhur dhe te eksporti; në AutoCAD me `VKGERMIM`.
-Rregullat: **RL-10** dhe **RL-11**.
+diagramet, fazat, kontrollet dhe hekurin, dhe në fund **detajet e mbrojtjes**. Në AutoCAD me `VKGERMIM`. Rregullat: **RL-10** dhe **RL-11**.
+
+**Detajet e mbrojtjes** dalin vetë, vetëm ato që i duhen gropës, me përmasat e llogaritura (pilota, trau kurorë, pjerrësia dhe fijet e ankorës, tubi i puntelës, këndi i shpatit).
+Kur ndryshon mbrojtja, ndryshojnë edhe detajet; ai që ka marrë një përmasë, shkallë ose vend me dorë mbetet siç u la.
+
+| Mbrojtja | Detajet |
+|---|---|
+| Pilota, diafragmë, mikropilota | trau kurorë, muri i bazamentit ngjitur, lidhja e pllakës; me ankera ose puntela edhe koka e tyre; pilotat me hapësirë edhe betoni i spërkatur mes tyre |
+| Berlinez, palankola | koka e ankorës |
+| Gozhdim toke | koka e gozhdës dhe betoni i spërkatur |
+| Shpat, me berma | prerja e shpatit |
+| Çdo gropë | drenazhi me pusin, shtresat nën pllakën e themelit |
+
+### Fletët e bazës
+
+Te plani, skeda **Fleta**, nën katet: **FLETAT E BAZËS** – piketimi (K-KP, vetëm për kuotën e themelit), plani i gërmimit, prerjet dhe detajet. Një klik i hap.
+
+- Tabelat, plani, prerjet dhe detajet tërhiqen me maus; Delete i heq, Ctrl+Z e kthen, "Blloqet në vendet e programit" i rikthen të gjitha.
+- "+ Detaj nga biblioteka…" hap bibliotekën majtas: detaji zvarritet mbi fletë si te fletët e elementeve (kapitulli 8g).
+- Te fleta zgjidhet vetëm paraqitja; mbrojtja ndryshohet te plani ("Ndrysho mbrojtjen e gropës te plani").
 
 **Kujdes, vlera për t’u konfirmuar nga projektuesi:** dheu i listës (γ, φ′, c′, Eoed) dhe lidhja e ankerave janë vlera të zakonshme për fazën e parë, jo
 raport gjeologjik; "Vlerat e raportit gjeologjik…" i zëvendëson. Tabelat e palankolave dhe të tubave, formula e sustës së dheut dhe kufiri 4 m i parcelave
@@ -701,7 +720,7 @@ Ende jo: gropa në 3D dhe IFC; kur radieri ndryshon, gropa nuk ndjek vetë (buto
 
 Claude: `edit_plan` me `dig {id, points, by_base, space, depth, water, soil, sides}` dhe `delete_dig {id}`; `list_elements kind: plan` jep çdo anë me kontrollet.
 
-Kodi: `Rules/DigModel.cs`, `Rules/DigDesign.cs`, `Rules/DigWall.cs`, `Drawing/DigSheet.cs`, `Edit/Plan/PlanEditorDig.cs`, `Vk.Ui/PlanPanelsDig.cs`.
+Kodi: `Rules/DigModel.cs`, `Rules/DigDesign.cs`, `Rules/DigWall.cs`, `Drawing/DigSheet.cs`, `Edit/Plan/PlanEditorDig.cs`, `Details/DetailsDigs.cs`, `Vk.Ui/PlanPanelsDig.cs`, `Vk.Ui/PlanPanelsBase.cs`.
 
 ### Prova me MIDAS Gen NX të vërtetë (25.12.2026)
 

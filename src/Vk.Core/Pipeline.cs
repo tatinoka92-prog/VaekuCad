@@ -333,10 +333,28 @@ public static class Pipeline
     public static List<Sheet> DigSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         if (opt?.Plan is not { Digs.Count: > 0 } notes) return new();
-        if (opt.FitFor("K-GR") is not null) return Fitted(p, r, "K-GR", opt, log, (o, l) => DigSheets(p, r, l, firstNo, o));
-        r = Rules(p, r); int no = firstNo; var sheets = DigSheet.All(p, r, () => $"K-GR-{no++:00}", notes, opt);
+        string? to = opt.FitFor("K-GR"); List<Sheet> Digs(SheetOptions o, List<string> l) { int n = firstNo; return DigSheet.All(p, Rules(p, r), () => $"K-GR-{n++:00}", notes, o); }
+        List<Sheet> Own(int from, string? fit) { int n = from; return Details.DetailSheet.OfDigs(p, Rules(p, r), () => $"K-GR-{n++:00}", opt, fit); }
+        // planet dhe prerjet rregullohen në formatin e zgjedhur; detajet rreshtohen vetë prapa tyre
+        List<Sheet> sheets; var tell = opt.OnFit;
+        if (to is null) sheets = Digs(opt, log);
+        else try
+        {
+            if (tell is not null) opt.OnFit = f => tell(f with { Before = f.Before.Concat(Own(firstNo + f.Before.Count, null).Select(SheetFit.BriefOf)).ToList(), After = f.After.Concat(Own(firstNo + f.After.Count, to).Select(SheetFit.BriefOf)).ToList() });
+            sheets = Fitted(p, r, "K-GR", opt, log, Digs);
+        }
+        finally { opt.OnFit = tell; }
+        if (sheets.Count > 0) { var own = Own(firstNo + sheets.Count, to); sheets.AddRange(own); foreach (var s in own) foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}"); }
         if (sheets.Count > 0) log.Add($"Gërmimi: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
         return sheets;
+    }
+
+    /// <summary>Vetëm fletët K-GR me detajet e gërmimit. <paramref name="before"/> = sa plane dhe prerje kanë para tyre (−1: llogaritet).</summary>
+    public static List<Sheet> DigDetailSheets(VkProject p, Urim r, SheetOptions opt, ref int before)
+    {
+        if (opt.Plan is not { Digs.Count: > 0 } notes) return new(); string? to = opt.FitFor("K-GR"); r = Rules(p, r);
+        if (before < 0) before = to is null ? notes.Digs.Sum(g => DigDesign.Of(p, g, r) is var d && (g.Error.Length > 0 || d.Parts.Count == 0) ? 0 : 1 + DigSheet.Groups(d).Count) : DigSheets(p, r, new List<string>(), 1, opt).Count(s => s.Page is null);
+        if (before == 0) return new(); int no = before + 1; return Details.DetailSheet.OfDigs(p, r, () => $"K-GR-{no++:00}", opt, to);
     }
 
     /// <summary>Fletët K-PO: prerjet e objektit (1-1, 2-2 …) që ka vizatuar përdoruesi në plan, me projektin e armuar; bosh pa vija.</summary>
@@ -352,10 +370,10 @@ public static class Pipeline
     /// <summary>Fletët K-D: detajet konstruktive nga biblioteka, me përmasat dhe hekurin e projektit; bosh pa faqe me detaje.</summary>
     public static List<Sheet> DetailSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
-        if (opt is not { Pages.Count: > 0 }) return new();
+        if (opt?.Pages.Any(x => !x.IsDig) != true) return new();
         r = Rules(p, r); int no = firstNo; List<Sheet> Make(string? fit) { no = firstNo; return Details.DetailSheet.All(p, r, () => $"K-D-{no++:00}", opt, fit); }
         string? to = opt.FitFor("K-D"); var sheets = Make(to);
-        if (opt.OnFit is { } tell && to is not null) { SheetBrief B(Sheet s) => new(s.Code, s.Key, s.Format.Name, s.Scales, SheetFit.Fill(s), ""); tell(new FitReport("K-D", to, Make(null).Select(B).ToList(), sheets.Select(B).ToList())); }
+        if (opt.OnFit is { } tell && to is not null) { tell(new FitReport("K-D", to, Make(null).Select(SheetFit.BriefOf).ToList(), sheets.Select(SheetFit.BriefOf).ToList())); }
         foreach (var s in sheets) foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
         log.Add($"Detajet konstruktive: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
         return sheets;

@@ -1,3 +1,4 @@
+using Vk.Core.Details;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
 using Vk.Core.Rules;
@@ -214,9 +215,65 @@ public class DigTests
         var p = Demo.Plans(); var g = Pit(h, water > 0 ? water : null, "argjilë mesatare"); g.Soil.Insert(0, new DigLayer { Soil = "mbushje", T = 1500 }); var ks = kinds.Split(',').Select(Enum.Parse<DigKind>).ToArray(); var hs = holds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Enum.Parse<DigHold>).ToArray();
         for (int i = 0; i < 4; i++) { g.Sides[i].Kind = ks[i]; if (i < hs.Length) g.Sides[i].Held = hs[i]; if (i == 0) { g.Sides[i].Near = 2000; g.Sides[i].NearFloors = 4; } g.Sides[i] = DigDesign.Fit(p, g, i, g.Sides[i], R); }
         var n = new PlanNotes(); n.Digs.Add(g); var log = new List<string>(); var l = Pipeline.DigSheets(p, R, log, 1, new SheetOptions { Plan = n });
-        Assert.Equal(5, l.Count); Assert.Equal("K-GR-01", l[0].Code); Assert.Contains("PLANI I GËRMIMIT", l[0].Title); Assert.Single(log); Assert.All(l.Skip(1), s => Assert.StartsWith("PRERJA", s.Title));
+        Assert.True(l.Count >= 6); Assert.Equal(5, l.Count(s => s.Page is null)); Assert.Equal(DetailPage.Dig, l[5].Page); Assert.Equal("K-GR-06", l[5].Code); Assert.Equal("K-GR-01", l[0].Code); Assert.Contains("PLANI I GËRMIMIT", l[0].Title); Assert.Single(log); Assert.All(l.Skip(1).Take(4), s => Assert.StartsWith("PRERJA", s.Title));
         var bad = l.SelectMany(s => SheetClashTests.Clashes(s.Content).Concat(SheetClashTests.Misread(s.Content)).Select(c => $"{s.Code} {s.Title}: {c}")).ToList(); Assert.True(bad.Count == 0, string.Join("\n", bad.Take(25)));
         foreach (var s in l) { var e = s.Content.Extents; var a = s.Format.Area; Assert.True(e.W <= a.W + 0.5 && e.H <= a.H + 0.5, $"{s.Code}: {e.W:0}×{e.H:0} në {a.W:0}×{a.H:0}"); }
         Assert.Empty(Pipeline.DigSheets(p, R, log)); Assert.Contains(SheetKinds.Digs, SheetKinds.Of(Components.Plan));
+    }
+
+    // ================================================================= detajet e mbrojtjes (Urimi: "flet per germimin dhe detajet e saj")
+
+    static (VkProject P, SheetOptions O, Dig G) Sheeted(DigKind k, double h = 5500, DigHold? hold = null)
+    {
+        var p = Demo.Plans(); var g = Pit(h); for (int i = 0; i < g.Sides.Count; i++) { g.Sides[i].Kind = k; if (hold is { } x) g.Sides[i].Held = x; g.Sides[i] = DigDesign.Fit(p, g, i, g.Sides[i], R); } var n = new PlanNotes(); n.Digs.Add(g); return (p, new SheetOptions { Plan = n }, g);
+    }
+    static List<Sheet> Gr(VkProject p, SheetOptions o) => Pipeline.DigSheets(p, R, new(), 1, o);
+    static List<string> Ids(SheetOptions o) { var c = o.Copy(); c.Plan = o.Plan; c.Settle(); return c.Details.Where(d => d.Sheet == DetailPage.Dig).Select(d => d.Detail).ToList(); }
+    static string Text(Sheet s) => string.Join(" ", s.Content.Items.OfType<Text>().Select(t => t.S));
+
+    [Theory]
+    [InlineData(DigKind.Secant, DigHold.Anchors, "G-01,G-03,G-06,G-08")] [InlineData(DigKind.Spaced, DigHold.Struts, "G-01,G-04,G-11")] [InlineData(DigKind.Berlin, DigHold.Anchors, "G-09")] [InlineData(DigKind.SheetPile, DigHold.Anchors, "G-09")]
+    [InlineData(DigKind.Nails, null, "G-10")] [InlineData(DigKind.Slope, null, "G-07")] [InlineData(DigKind.Berms, null, "G-07")] [InlineData(DigKind.Micropiles, null, "G-01")] [InlineData(DigKind.Diaphragm, DigHold.Struts, "G-01,G-04")]
+    public void Detail_sheet_follows_the_protection(DigKind k, DigHold? hold, string want)
+    {
+        var (p, o, _) = Sheeted(k, k == DigKind.Slope ? 3000 : 5500, hold); var ids = Ids(o); foreach (var w in want.Split(',')) Assert.Contains(w, ids); Assert.Contains("G-05", ids); Assert.Contains("F-07", ids); if (!want.Contains("G-01")) Assert.DoesNotContain("G-01", ids);
+        var s = Assert.Single(Gr(p, o), x => x.Page is not null); Assert.Equal(DetailSheet.DigTitle, s.Title); Assert.Empty(s.Warnings); Assert.Equal(ids.Count, s.Content.BlockBoxes().Count); Assert.Contains("GROPA 1", s.Owners);
+        var bad = SheetClashTests.Clashes(s.Content).ToList(); Assert.True(bad.Count == 0, string.Join("\n", bad.Take(10))); Assert.Empty(o.Details); Assert.Empty(o.Pages);      // ndërtimi nuk prek zgjedhjet
+    }
+
+    [Fact]
+    public void Details_take_the_sizes_of_the_design()
+    {
+        var (p, o, g) = Sheeted(DigKind.Secant, 5500, DigHold.Anchors); var q = DigDesign.Of(p, g, R).Parts[0]; var src = DetailSources.For(p, R, o); var it = src.Items("gropë"); Assert.NotEmpty(it); Assert.StartsWith("GROPA 1", it[0].Mark);
+        var v = src.Values("gropë", it[0].Mark)!; Assert.Equal(q.D + 300, v["gb"]); Assert.Equal(q.Ties[0].Tilt, v["ga"]); Assert.Equal(q.Ties[0].Strands, v["gf"]); Assert.Equal(q.D, src.Values("pilotë", src.Default("pilotë", DetailCatalog.Find("G-01")!, Array.Empty<string>())!)!["pd"]);
+        var s = Gr(p, o).Single(x => x.Page is not null); Assert.Contains($"Ø{q.D / 10:0}", Text(s));
+        // skarpata: këndi dhe hapësira e punës vijnë nga gropa
+        var (p2, o2, g2) = Sheeted(DigKind.Slope, 3000); var t = DetailSources.For(p2, R, o2); var w = t.Values("gropë", t.Items("gropë")[0].Mark)!; Assert.Equal(3000, w["gz"]); Assert.Equal(g2.Space, w["gw"]);
+    }
+
+    [Fact]
+    public void Removed_and_edited_details_stay_as_the_user_left_them()
+    {
+        var (p, o, g) = Sheeted(DigKind.Secant, 5500, DigHold.Anchors); var s = Gr(p, o).Single(x => x.Page is not null); var was = o.Snapshot(s); int n = s.Content.BlockBoxes().Count; string At(string id) => PlacedDetail.Block + PlacedDetail.AutoId(id);
+        o.HideBuilt(s, At("G-08")); Assert.DoesNotContain("G-08", Ids(o)); var s2 = Gr(p, o).Single(x => x.Page is not null); Assert.Equal(n - 1, s2.Content.BlockBoxes().Count); Assert.DoesNotContain(At("G-08"), s2.Content.BlockBoxes().Keys);
+        o.Restore(was); Assert.Contains("G-08", Ids(o)); Assert.Equal(n, Gr(p, o).Single(x => x.Page is not null).Content.BlockBoxes().Count);
+        // me përmasë të shkruar rri edhe kur mbrojtja bëhet skarpatë; të tjerat ndërrohen vetë
+        o.Settle(); o.Details.Single(d => d.Detail == "G-01").Values = new() { ["gh"] = 900 }; foreach (var x in g.Sides) { x.Kind = DigKind.Slope; x.Held = DigHold.None; } var l = Ids(o); Assert.Contains("G-01", l); Assert.Contains("G-07", l); Assert.DoesNotContain("G-03", l); Assert.DoesNotContain("G-06", l);
+        // pa gropë nuk ka fletë; e fikur nuk del
+        o.DropPage(DetailPage.Dig); Assert.DoesNotContain(Gr(p, o), x => x.Page is not null); o.Plan!.Digs.Clear(); Assert.Empty(Gr(p, o));
+    }
+
+    [Fact]
+    public void Detail_sheets_alone_carry_the_same_numbers_and_the_chosen_format()
+    {
+        var (p, o, _) = Sheeted(DigKind.Secant, 5500, DigHold.Anchors); int before = -1; var a = Gr(p, o).Where(x => x.Page is not null).ToList(); var b = Pipeline.DigDetailSheets(p, R, o, ref before); Assert.Equal(2, before); Assert.Equal(a.Select(x => x.Code), b.Select(x => x.Code)); Assert.Equal(a[0].Format.Name, b[0].Format.Name);
+        o.SetFit("K-GR", "A3"); var l = Gr(p, o); Assert.All(l.Where(x => x.Page is not null), x => Assert.StartsWith("A3", x.Format.Name)); Assert.True(l.Count(x => x.Page is not null) >= 2); Assert.Equal(l.Count, l.Select(x => x.Code).Distinct().Count());
+        before = -1; Assert.Equal(l.Where(x => x.Page is not null).Select(x => x.Code), Pipeline.DigDetailSheets(p, R, o, ref before).Select(x => x.Code)); Assert.Empty(Pipeline.DetailSheets(p, R, new(), 1, o)); Assert.DoesNotContain(SheetKinds.All, k => k == SheetKinds.Details && k.In(p, o));
+    }
+
+    [Fact]
+    public void Setting_out_is_only_for_the_base()
+    {
+        var p = Demo.Plans(); Pipeline.Detail(p, R, new List<string>()); var l = Pipeline.SettingOutSheets(p, R, new List<string>(), 1, new SheetOptions()); Assert.NotEmpty(l); Assert.Equal("PIKETIMI 1", l[0].Key); Assert.Contains("PIKETIMI", l[0].Title); Assert.Contains("(THEMELI)", l[0].Title); Assert.Single(l, s => s.Title.StartsWith("PLANI I PIKETIMIT", StringComparison.Ordinal));
     }
 }

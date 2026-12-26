@@ -15,13 +15,13 @@ namespace Vk.Ui;
 /// </summary>
 sealed class DetailDrag
 {
-    readonly SheetView _view; readonly Func<Sheet?> _sheet; readonly Func<VkProject?> _model;
+    readonly SheetView _view; readonly Func<Sheet?> _sheet; readonly Func<VkProject?> _model; readonly Func<SheetOptions> _options;
     Sheet? _of; List<(string Key, string Name, Box Box)> _taken = new(); DetailEntry? _e; DetailFigure? _fig; DrawingGroup? _pic; int _ask; Point _last;
     readonly Canvas _far = new() { IsHitTestVisible = false }; public UIElement Far => _far;
 
     /// <param name="sheet">Fleta e hapur, kur mund të marrë detaje.</param>
     /// <param name="model">Projekti (kopje) nga merren përmasat; thirret në sfond.</param>
-    public DetailDrag(SheetView view, Func<Sheet?> sheet, Func<VkProject?> model) { _view = view; _sheet = sheet; _model = model; view.Snap = Snap; }
+    public DetailDrag(SheetView view, Func<Sheet?> sheet, Func<VkProject?> model, Func<SheetOptions>? options = null) { _options = options ?? Session.CopySheetOpt; _view = view; _sheet = sheet; _model = model; view.Snap = Snap; }
 
     IReadOnlyList<(string Key, string Name, Box Box)> Taken(Sheet s) { if (!ReferenceEquals(s, _of) || _taken.Count(t => t.Key.Length > 0) != _view.Scene?.Boxes.Count) { _taken = DetailDrop.Taken(Session.SheetOpt, s); _of = s; } return _taken; }
     public void Forget() => _of = null;
@@ -42,7 +42,7 @@ sealed class DetailDrag
     /// <summary>Figura del menjëherë me përmasat e detajit; ato të projektit vijnë pas pak nga sfondi.</summary>
     void Figure(DetailEntry e)
     {
-        int ask = ++_ask; var opt = Session.CopySheetOpt(); if (e.Own && !opt.Own.ContainsKey(e.Id) && new DetailFigure(new(), e, e.Build(new DetailValues(e)), e.Name, "") is var own) { Take(own, Draw(own)); return; }
+        int ask = ++_ask; var opt = _options(); if (e.Own && !opt.Own.ContainsKey(e.Id) && new DetailFigure(new(), e, e.Build(new DetailValues(e)), e.Name, "") is var own) { Take(own, Draw(own)); return; }
         var d = new PlacedDetail { Detail = e.Id }; var rules = Session.Rules; var near = _sheet()?.Owners.ToList(); var plain = new DetailFigure(d, e, e.Build(new DetailValues(e, rules)), e.Name, $"1:{e.Scale}"); Take(plain, Draw(plain));
         Task.Run(() =>
         {

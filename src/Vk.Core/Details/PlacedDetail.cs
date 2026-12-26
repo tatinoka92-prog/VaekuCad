@@ -43,6 +43,9 @@ public sealed class PlacedDetail
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool NoLabels { get; set; }
 
     [JsonIgnore] public string Name => Block + Id;
+    /// <summary>E ka vënë programi dhe askush s'e ka prekur: ndjek projektin (gropa me pilota → me skarpatë), përndryshe rri si është.</summary>
+    [JsonIgnore] internal bool Untouched => Id == AutoId(Detail) && X is null && Scale is null && Kept is null && string.IsNullOrEmpty(Title) && Values is not { Count: > 0 } && From is not { Count: > 0 } && !NoDims && !NoLabels;
+    internal static string AutoId(string detail) => "g" + detail;
     public PlacedDetail Copy() => JsonSerializer.Deserialize<PlacedDetail>(JsonSerializer.Serialize(this, VkJson.Options), VkJson.Options)!;
 }
 
@@ -52,7 +55,15 @@ public sealed class DetailPage
     public string Id { get; set; } = "";
     public string Title { get; set; } = "DETAJE KONSTRUKTIVE";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Format { get; set; }
-    public DetailPage Copy() => new() { Id = Id, Title = Title, Format = Format };
+    /// <summary>Faqja e detajeve të gërmimit: del vetë me fletët K-GR sa kohë që ka një gropë, me detajet që i duhen mbrojtjes së saj.</summary>
+    public const string Dig = "GR";
+    /// <summary>Faqe e gërmimit: ajo që del vetë, ose vazhdimi i saj që përdoruesi e bëri fletë më vete ("GR2").</summary>
+    [JsonIgnore] public bool IsDig => Id.StartsWith(Dig, StringComparison.Ordinal);
+    /// <summary>Përdoruesi nuk e do këtë fletë (faqja që del vetë nuk hiqet, fiket).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Off { get; set; }
+    /// <summary>Detajet e programit që hoqi përdoruesi: nuk kthehen më vetë.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Skip { get; set; }
+    public DetailPage Copy() => new() { Id = Id, Title = Title, Format = Format, Off = Off, Skip = Skip?.ToList() };
 }
 
 /// <summary>Detaj i ruajtur nga përdoruesi nga një fletë e tij: vizatimi siç ishte, në shkallën e vet. Rri te projekti dhe te biblioteka e kompjuterit.</summary>

@@ -95,8 +95,9 @@ public static class SheetFit
         log.Add($"{prefix}: fletët{(target is null ? "" : $" në {target}")}: {res.Count} ({string.Join(", ", res.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return res;
 
-        static SheetBrief Brief(Sheet s, string how) => new(s.Code, s.Key, s.Format.Name, s.Scales, Fill(s), how);
+        static SheetBrief Brief(Sheet s, string how) => BriefOf(s) with { How = how };
     }
+    internal static SheetBrief BriefOf(Sheet s) => new(s.Code, s.Key, s.Format.Name, s.Scales, Fill(s), "");
 
     /// <summary>Fletët që nuk nxënë: ajo që del edhe jashtë kornizës së vet rëndon më shumë.</summary>
     static int Cost(IEnumerable<Part> l) => l.Sum(x => x.How != TooBig ? 0 : Clean(x.S) ? 1 : 3);

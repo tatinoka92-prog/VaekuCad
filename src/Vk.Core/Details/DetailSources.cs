@@ -24,7 +24,7 @@ public sealed class DetailSources
     /// <summary>Prefiksi i fushës → elementi. Fushat me "k" janë vetëm të detajit.</summary>
     public static IReadOnlyList<DetailKind> Kinds { get; } = new DetailKind[]
     {
-        new("kolonë", "c", "Kolona"), new("tra", "b", "Trau"), new("mur", "w", "Muri"), new("bazament", "u", "Muri i bazamentit"), new("soletë", "s", "Soleta"), new("themel", "r", "Pllaka e themelit"), new("pilotë", "p", "Pilota"), new("shkallë", "h", "Shkalla")
+        new("kolonë", "c", "Kolona"), new("tra", "b", "Trau"), new("mur", "w", "Muri"), new("bazament", "u", "Muri i bazamentit"), new("soletë", "s", "Soleta"), new("themel", "r", "Pllaka e themelit"), new("pilotë", "p", "Pilota"), new("shkallë", "h", "Shkalla"), new("gropë", "g", "Gropa")
     };
     public static DetailKind? KindOf(string kind) => Kinds.FirstOrDefault(k => k.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase));
 
@@ -49,7 +49,7 @@ public sealed class DetailSources
         lock (made)
         {
             if (made.TryGetValue(kind, out var l)) return l;
-            try { l = (kind.ToLowerInvariant() switch { "kolonë" => Columns(), "tra" => Beams(), "mur" => Walls(false), "bazament" => Walls(true), "soletë" => Slabs(false), "themel" => Slabs(true), "pilotë" => Piles(), "shkallë" => Stairs(), _ => Enumerable.Empty<(DetailItem, Lazy<Vals>)>() }).ToList(); }
+            try { l = (kind.ToLowerInvariant() switch { "kolonë" => Columns(), "tra" => Beams(), "mur" => Walls(false), "bazament" => Walls(true), "soletë" => Slabs(false), "themel" => Slabs(true), "pilotë" => Piles(), "shkallë" => Stairs(), "gropë" => Digs(), _ => Enumerable.Empty<(DetailItem, Lazy<Vals>)>() }).ToList(); }
             catch (Exception) { l = new(); }   // një element i papërfunduar nuk e ndal fletën: detaji del me përmasat e veta
             return made[kind] = l;
         }
@@ -69,6 +69,9 @@ public sealed class DetailSources
     {
         var l = Items(kind); if (l.Count == 0) return null;
         foreach (var m in near ?? Enumerable.Empty<string>()) if (l.FirstOrDefault(i => i.Mark.Equals(m, StringComparison.OrdinalIgnoreCase)) is { } hit) return hit.Mark;
+        // ana e gropës që i ka më shumë nga vlerat e detajit: ankorat te ana me ankora, kafshimi te pilotat e kafshuara
+        if (kind == "gropë") return l.MaxBy(i => (Values(kind, i.Mark) is { } v ? e.Inputs.Count(q => v.ContainsKey(q.Key)) : 0, i.Weight))!.Mark;
+        if (kind == "pilotë" && e.Needs.Contains("gropë") && Default("gropë", e, near) is { } side && l.Any(i => i.Mark == side)) return side;
         if (kind == "pilotë") { bool dig = e.Cat == DetailCatalog.Digs; return (l.FirstOrDefault(i => InDig(i) == dig) ?? (dig ? null : l.FirstOrDefault(i => !InDig(i))))?.Mark; }
         return l.MaxBy(i => i.Weight)!.Mark;
     }
@@ -166,8 +169,31 @@ public sealed class DetailSources
         foreach (var g in notes?.Digs ?? new())
         {
             var dd = DigDesign.Of(p, g, r); if (g.Error.Length > 0) continue;
-            foreach (var x in DigSheet.Groups(dd).Where(x => x.Main.Side.Kind is DigKind.Secant or DigKind.Tangent or DigKind.Spaced or DigKind.TwoRows && x.Main.Bars > 0)) { var q = x.Main; yield return (new("pilotë", $"{g.Name} {x.Letter}", q.Label, x.Parts.Sum(y => y.Length)), Get(() => { var v = new Vals { ["pd"] = q.D }; Put(v, "pn", q.Bars); Put(v, "pb", q.Dia); Put(v, "ps", q.DiaSp); Put(v, "pk", q.StepSp); return v; })); }
+            foreach (var x in DigSheet.Groups(dd).Where(x => x.Main.Side.Piles && x.Main.Bars > 0 || x.Main.Side.Kind is DigKind.Diaphragm or DigKind.Micropiles)) { var q = x.Main; yield return (new("pilotë", $"{g.Name} {x.Letter}", q.Label, x.Parts.Sum(y => y.Length)), Get(() => { var v = new Vals { ["pd"] = q.D }; Put(v, "pn", q.Bars); Put(v, "pb", q.Dia); Put(v, "ps", q.DiaSp); Put(v, "pk", q.StepSp); return v; })); }
         }
+    }
+
+    IEnumerable<(DetailItem, Lazy<Vals>)> Digs()
+    {
+        foreach (var g in (notes?.Digs ?? new()).Where(g => g.Error.Length == 0)) foreach (var x in DigSheet.Groups(DigDesign.Of(p, g, r))) yield return (new("gropë", $"{g.Name} {x.Letter}", $"{x.Main.Kind} {x.Main.Label}", x.Parts.Sum(y => y.Length)), Get(() => Side(g, x.Main)));
+    }
+    /// <summary>Çfarë di projektimi i anës së gropës për detajet: vetëm vlerat që i ka mbrojtja e saj.</summary>
+    Vals Side(Dig g, DigPart q)
+    {
+        var v = new Vals(); var s = q.Side; bool body = s.Piles || s.Kind is DigKind.Diaphragm or DigKind.Micropiles or DigKind.Jet, steel = s.Kind is DigKind.Berlin or DigKind.SheetPile;
+        if (body)
+        {
+            double b = q.D + 300 + (s.Kind == DigKind.TwoRows ? Num.Up(1.2 * q.D, 50) : 0), h = DigDesign.CapH(q); v["gl"] = s.Kind == DigKind.Diaphragm ? 1 : s.Kind == DigKind.Micropiles ? 2 : 0; v["gb"] = b; v["gh"] = h;
+            // armimi i traut kurorë: minimumi i EC2 9.2.1.1 dhe hapi deri 20 cm
+            int n = Math.Max(3, (int)Math.Ceiling((b - 120) / 200) + 1); double need = Eurocode.AsMinFlexure(b, h - 60, r.Fck, r.Fyk), d = new[] { 14.0, 16, 18, 20, 25 }.FirstOrDefault(x => n * Urim.Area(x) >= need, 25); v["gn"] = n; v["gd"] = Math.Max(16, d);
+        }
+        if (s.Kind == DigKind.Secant) v["go"] = q.D - q.Step; if (s.Kind is DigKind.Spaced or DigKind.TwoRows) v["gx"] = q.Step;
+        if (steel) { v["gp"] = s.Kind == DigKind.SheetPile ? 1 : 0; if (SteelProfile.Parse(q.Profile) is { } pr) Put(v, "gi", pr.H); else if (s.Kind == DigKind.SheetPile) v["gi"] = 400; Put(v, "gj", q.Lag); }
+        if (q.Ties.Count > 0 && s.Embedded && s.Hold == DigHold.Anchors) { v["ga"] = q.Ties[0].Tilt; Put(v, "gf", q.Ties.Max(t => t.Strands)); }
+        if (q.Ties.Count > 0 && s.Embedded && s.Hold == DigHold.Struts) { v["gv"] = body && q.Ties[0].Z * 1000 <= DigDesign.CapH(q) ? 0 : 1; if (System.Text.RegularExpressions.Regex.Match(q.Ties[0].Section, @"\d+(\.\d+)?") is { Success: true } m) Put(v, "gt", double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)); }
+        if (s.Open) { v["gz"] = q.H * 1000; v["gq"] = q.Ratio > 0 ? Math.Atan(1 / q.Ratio) * 180 / Math.PI : 90; v["gy"] = s.Kind == DigKind.Berms ? q.Face.Zip(q.Face.Skip(1)).Count(x => Math.Abs(x.First.Y - x.Second.Y) < 0.01 && Math.Abs(x.First.X - x.Second.X) > 0.3) : 0; v["gc"] = 1000; Put(v, "gw", g.Space); }
+        if (s.Kind == DigKind.Nails && q.Ties.Count > 0) { v["gm"] = q.D; v["ga"] = q.Ties[0].Tilt; v["gu"] = q.Nail * 1000; v["gg"] = q.Step; }
+        return v;
     }
 
     IEnumerable<(DetailItem, Lazy<Vals>)> Stairs()

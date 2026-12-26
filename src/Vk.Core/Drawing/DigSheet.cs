@@ -391,7 +391,7 @@ public static class DigSheet
     {
         var g = dd.Dig; var l = new List<string> { "Llogaritja sipas EC7 (mënyra 1, kombinimet 1 dhe 2) me fazat e gërmimit; vlerat e dheut duhen konfirmuar me raportin gjeologjik.", $"Thellësia e llogaritjes ka {Num.F(r.DigOver)}% tepërgërmim (deri 50 cm): nuk lejohet gërmim më poshtë pa projektuesin.", "Nuk gërmohet nën një radhë ankerash ose puntelash para se ajo të jetë vënë në punë." };
         if (dd.Parts.Any(p => p.Side.Kind == DigKind.Secant)) l.Add($"Pilotat e kafshuara: fillimisht ato pa armim (beton C12/15 me ngurtësim të ngadaltë), pastaj ato me armim; vertikaliteti ≤ {Num.F(r.DigTol)}%.");
-        if (dd.Parts.Any(p => p.Side.Piles || p.Side.Kind == DigKind.Diaphragm)) l.Add($"Betoni C30/37, mbulesa {Num.Cm(r.PileCover)} cm; shufrat hyjnë 50 cm te trau i kokës (EN 1536, EN 1538).");
+        if (dd.Parts.Any(p => p.Side.Piles || p.Side.Kind == DigKind.Diaphragm)) l.Add($"Betoni C30/37, mbulesa {Num.Cm(r.PileCover)} cm; shufrat hyjnë ≥ 50 cm te trau i kokës (EN 1536, EN 1538).");
         if (dd.Parts.Any(p => p.Side.Hold == DigHold.Anchors && p.Ties.Count > 0)) l.Add("Çdo anker provohet para tendosjes (EN 1537); ankerat janë të përkohshëm dhe lirohen kur soletat e zëvendësojnë.");
         if (dd.Parts.Any(p => p.Side.HasNear)) l.Add("Para punës bëhet foto dhe proces-verbal i gjendjes së ndërtesës fqinje; maten zhvendosjet çdo javë.");
         if (g.Water is not null) l.Add("Uji pompohet derisa pesha e objektit e kalon shtytjen e ujit."); return l;

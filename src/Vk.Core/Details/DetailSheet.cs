@@ -53,7 +53,7 @@ public static class DetailSheet
     internal static void Put(Sheet s, IReadOnlyList<(DetailFigure F, P2 At)> l)
     {
         // te fletët e elementeve "D1", "D2": numrat e thjeshtë në rreth atje janë pozicionet e hekurit
-        string pre = SheetPlace.KindOf(s.Code) == Kind ? "" : "D"; int n = 1; foreach (var (f, at) in Reading(l, x => new Box(x.At.X, x.At.Y, x.At.X + x.F.W, x.At.Y + x.F.H))) foreach (var i in f.Draw($"{pre}{n++}").Items) s.Content.Items.Add(i.Move(at) with { Blk = f.Placed.Name });
+        string pre = s.Page is not null ? "" : "D"; int n = 1; foreach (var (f, at) in Reading(l, x => new Box(x.At.X, x.At.Y, x.At.X + x.F.W, x.At.Y + x.F.H))) foreach (var i in f.Draw($"{pre}{n++}").Items) s.Content.Items.Add(i.Move(at) with { Blk = f.Placed.Name });
         var sc = s.Scales.Split(", ", StringSplitOptions.RemoveEmptyEntries).ToList(); foreach (var f in l.Select(x => x.F.Scale).Where(x => x.Length > 0).GroupBy(x => x).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, NaturalComparer.Instance)) if (!sc.Contains(f.Key)) sc.Add(f.Key); // e para = e shumicës: në DWG ato detaje dalin në përmasa reale
         if (sc.Count > 0) s.Scales = string.Join(", ", sc);
     }
@@ -89,7 +89,14 @@ public static class DetailSheet
     /// </summary>
     static List<(SheetFormat Format, List<(DetailFigure F, P2 At)> At)> Pages(List<DetailFigure> l, IReadOnlyList<SheetFormat> sizes, Func<DetailFigure, DetailFigure?> smaller)
     {
-        var (best, cost) = Least(l); if (best.Count == 1) return best;
+        var (best, cost) = Least(l);
+        // fleta që del më shumë se gjysmë bosh: me një hap shkalle më pak detajet mund të nxënë në formatin më të vogël
+        if (best.Count == 1)
+        {
+            int at = sizes.ToList().IndexOf(best[0].Format); if (at <= 0 || l.Sum(f => f.W * f.H) > 0.45 * best[0].Format.Area.W * best[0].Format.Area.H) return best;
+            var t = l.ToList(); foreach (var f in l.OrderByDescending(f => f.W * f.H)) { if (smaller(f) is not { } less) continue; t[t.IndexOf(f)] = less; if (Arrange(t, sizes[at - 1].Area) is { } fits) return new() { (sizes[at - 1], fits) }; }
+            return best;
+        }
         // një detaj i vetëm që tepron nuk hap fletë të re: detajet më të mëdha zbresin një hap shkalle (1:20 → 1:25) kur kështu del një fletë më pak
         var q = l.ToList(); int n = 0;
         foreach (var f in l.OrderByDescending(f => f.W * f.H))
@@ -125,10 +132,17 @@ public static class DetailSheet
     /// <summary>Fletët K-D të projektit: për çdo faqe detajet e saj.</summary>
     public static List<Sheet> All(VkProject p, Urim r, Func<string> next, SheetOptions opt, string? fit = null)
     {
-        var res = new List<Sheet>(); if (opt.Pages.Count == 0) return res; var src = DetailSources.For(p, r, opt);
-        foreach (var pg in opt.Pages)
+        var pages = opt.Pages.Where(x => !x.IsDig).Select(x => (x, opt.Details.Where(d => d.Kind == Kind && d.Sheet == x.Id).ToList())).ToList(); return pages.Count == 0 ? new() : Build(p, r, next, opt, fit, pages);
+    }
+    /// <summary>Detajet e gërmimit, me kodet K-GR pas planit dhe prerjeve të gropave.</summary>
+    public static List<Sheet> OfDigs(VkProject p, Urim r, Func<string> next, SheetOptions opt, string? fit = null) => opt.DigPages() is { Count: > 0 } l ? Build(p, r, next, opt, fit, l) : new();
+
+    static List<Sheet> Build(VkProject p, Urim r, Func<string> next, SheetOptions opt, string? fit, List<(DetailPage Page, List<PlacedDetail> Details)> pages)
+    {
+        var res = new List<Sheet>(); var src = DetailSources.For(p, r, opt);
+        foreach (var (pg, own0) in pages)
         {
-            var l = opt.Details.Where(d => d.Kind == Kind && d.Sheet == pg.Id).Select(d => Figure(d, opt, src, r)).OfType<DetailFigure>().ToList(); int part = 1;
+            var l = own0.Select(d => Figure(d, opt, src, r)).OfType<DetailFigure>().ToList(); int part = 1;
             var own = SheetOptions.Parse(pg.Format); var to = own ?? (fit is null ? null : SheetFit.Of(fit, false)); var sizes = to is not null ? own is not null ? new[] { own } : Formats.HOR.Where(f => SheetFit.Class(f) >= SheetFit.Class(to)).ToArray() : new[] { Formats.A3, Formats.A2H, Formats.A1 };
             var fixt = l.Where(f => f.Placed.X is not null).ToList(); var free = l.Where(f => f.Placed.X is null).ToList();
             if (fixt.Count > 0)
@@ -152,10 +166,21 @@ public static class DetailSheet
             }
             void Add(SheetFormat f, List<(DetailFigure F, P2 At)> at)
             {
-                var s = new Sheet { Code = next(), Title = pg.Title, Key = part == 1 ? pg.Id : $"{pg.Id} ({part})", Format = f }; part++; s.Owners.Add(pg.Id); Put(s, at); opt.WarnDetails(s, at.Select(x => x.F.Placed)); res.Add(s);
+                var s = new Sheet { Code = next(), Title = pg.Title, Key = part == 1 ? pg.Id : $"{pg.Id} ({part})", Page = pg.Id, Format = f }; part++; s.Owners.Add(pg.Id); if (pg.IsDig) foreach (var g in opt.Plan!.Digs) s.Owners.Add(g.Name); s.Notes.AddRange(Notes(p, r, opt, pg.IsDig, at.Select(x => x.F))); Put(s, at); opt.WarnDetails(s, at.Select(x => x.F.Placed)); res.Add(s);
             }
         }
         return res;
+    }
+
+    /// <summary>Shënimet e fletës: materialet e projektit dhe, te gërmimi, vetëm ato që u duhen mbrojtjeve të gropës.</summary>
+    static List<string> Notes(VkProject p, Urim r, SheetOptions opt, bool dig, IEnumerable<DetailFigure> on)
+    {
+        var i = p.Info; var l = new List<string> { "Përmasat në cm, kuotat në m, diametrat në mm. Shkalla shkruhet nën titullin e çdo detaji.", $"Betoni {i.Concrete ?? "C30/37"}, çeliku {i.Steel}, përveç kur shkruhet ndryshe te detaji." }; var ids = on.Select(f => f.Placed.Detail).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!dig) { l.Add("Përmasat e elementeve, armimi i tyre dhe pozicionet lexohen te fletët e armimit; këtu tregohet mënyra e ndërtimit."); l.Add("Mbivendosjet dhe ankorimet sipas EN 1992-1-1, 8.4 dhe 8.7; stafat mbyllen me grepa 135°."); return l; }
+        var s = opt.Plan!.Digs.SelectMany(g => g.Sides).ToList(); l.Add("Vendi, gjatësia dhe hapi i mbrojtjes lexohen te plani dhe prerjet e gërmimit (K-GR).");
+        if (s.Any(x => x.Piles || x.Kind == DigKind.Diaphragm)) l.Add($"Mbulesa e kafazit {Num.Cm(r.PileCover)} cm; koka e pilotave pritet deri te betoni i shëndoshë para se të betonohet trau kurorë.");
+        if (ids.Contains("G-03") || ids.Contains("G-09")) l.Add("Ankorat provohen një nga një para tendosjes (EN 1537) dhe lirohen kur soletat e zëvendësojnë mbështetjen."); if (ids.Contains("G-04")) l.Add("Puntelat hiqen vetëm kur pllaka ose soleta që i zëvendëson ka arritur rezistencën.");
+        if (ids.Contains("G-10")) l.Add("Gërmohet me breza; brezi tjetër fillon kur gozhdët dhe betoni i spërkatur i brezit sipër kanë arritur rezistencën."); if (ids.Contains("G-07")) l.Add("Kreu i skarpatës mbahet pa ngarkesa dhe shpatet mbulohen kundër shiut."); if (ids.Contains("G-05")) l.Add("Pompimi mbahet në punë derisa pesha e objektit e kalon shtytjen e ujit."); return l;
     }
 
     /// <summary>Vendi i detajit brenda fushës: sa ishte caktuar, por pa dalë jashtë saj.</summary>
@@ -163,17 +188,21 @@ public static class DetailSheet
 
     // ---------------------------------------------------------------------------------------------------------------- fletët gati
 
-    static IEnumerable<string> Dig(SheetOptions o)
+    public const string DigTitle = "DETAJET E GËRMIMIT DHE TË MBROJTJES";
+    /// <summary>Cilat detaje i duhen mbrojtjes së gropave; pa gropa: ato të një mbrojtjeje me pilota.</summary>
+    internal static IEnumerable<string> DigDetails(SheetOptions o)
     {
-        var s = (o.Plan?.Digs ?? new()).SelectMany(g => g.Sides).ToList(); bool any = s.Count == 0; bool Is(params DigKind[] k) => any || s.Any(x => k.Contains(x.Kind)); bool Held(DigHold h) => any || s.Any(x => (x.Held ?? x.Hold) == h); bool pile = Is(DigKind.Secant, DigKind.Tangent, DigKind.Spaced, DigKind.TwoRows);
-        if (pile) yield return "G-01"; if (Is(DigKind.Secant)) yield return "G-02"; if (Held(DigHold.Anchors)) yield return "G-03"; if (!any && Held(DigHold.Struts)) yield return "G-04"; if (Is(DigKind.Slope, DigKind.Berms)) yield return "G-07"; if (pile) { yield return "G-06"; yield return "G-08"; } yield return "G-05"; yield return "F-07";
+        var s = (o.Plan?.Digs ?? new()).SelectMany(g => g.Sides).ToList(); bool any = s.Count == 0; DigKind[] body = { DigKind.Secant, DigKind.Tangent, DigKind.Spaced, DigKind.TwoRows, DigKind.Diaphragm, DigKind.Micropiles }, steel = { DigKind.Berlin, DigKind.SheetPile };
+        bool Is(params DigKind[] k) => s.Any(x => k.Contains(x.Kind)); bool Held(DigHold h, DigKind[] k) => s.Any(x => (x.Held ?? x.Hold) == h && k.Contains(x.Kind));
+        if (any || Is(body)) yield return "G-01"; if (any) yield return "G-02"; if (any || Held(DigHold.Anchors, body)) yield return "G-03"; if (Held(DigHold.Anchors, steel)) yield return "G-09"; if (Held(DigHold.Struts, body)) yield return "G-04";      // pilotat e kafshuara në plan i ka prerja e gropës
+        if (Is(DigKind.Spaced)) yield return "G-11"; if (Is(DigKind.Nails)) yield return "G-10"; if (any || Is(DigKind.Slope, DigKind.Berms)) yield return "G-07"; if (any || Is(body)) { yield return "G-06"; yield return "G-08"; } yield return "G-05"; yield return "F-07";
     }
     static bool Raft(VkProject p) => p.Elements.Any(e => e.Cat is Cat.Foundation || e.Cat == Cat.Slab && PlanSheet.KindOf(e) == SlabKind.Raft);
 
     /// <summary>Fletët gati: me një klikim dalin me detajet që i duhen projektit.</summary>
     public static IReadOnlyList<DetailSet> Ready { get; } = new DetailSet[]
     {
-        new("germimi", "Detajet e gërmimit", "DETAJET E GËRMIMIT DHE TË MBROJTJES", "trau kurorë, pilotat, ankorat, drenazhi", (_, o) => Dig(o)),
+        new("germimi", "Detajet e gërmimit", DigTitle, "trau kurorë, pilotat, ankorat, drenazhi", (_, o) => DigDetails(o)),
         new("themelet", "Themelet", "DETAJET E THEMELEVE", "skaji, kalorësi, gropa, shtresat, fugat", (p, _) => Found(p)),
         new("hidro", "Hidroizolimi dhe drenazhi", "DETAJET E HIDROIZOLIMIT", "bazamenti, kalimi i tubave, tarraca", (_, _) => new[] { "M-09", "M-10", "W-05", "W-03", "W-04", "W-01" }),
         new("fugat", "Fugat dhe shiriti ujëndalës", "FUGAT DHE SHIRITI UJËNDALËS", "fugat e betonimit, dilatacioni, fuga sizmike", (_, _) => new[] { "W-01", "F-08", "S-11", "T-11", "W-02", "W-06" }),
@@ -193,6 +222,8 @@ public static class DetailSheet
     /// <summary>Shton një fletë gati; kthen faqen e re.</summary>
     public static DetailPage Add(DetailSet set, VkProject p, SheetOptions opt)
     {
+        // detajet e gërmimit dalin vetë me fletët K-GR: butoni vetëm i ndez prapë
+        if (set.Id == "germimi" && opt.Plan is { Digs.Count: > 0 }) { if (opt.Pages.FirstOrDefault(x => x.Id == DetailPage.Dig) is { } g) { g.Off = false; g.Skip = null; } opt.Settle(); return opt.Pages.First(x => x.Id == DetailPage.Dig); }
         var pg = opt.NewPage(set.Title); foreach (var id in set.Pick(p, opt).Distinct()) opt.AddDetail(id, pg.Id); return pg;
     }
 }
