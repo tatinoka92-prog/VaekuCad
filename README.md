@@ -387,6 +387,8 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 - të paktën 2Ø14 sipër dhe poshtë vetëm te DCH (EC8 5.5.3.1.3(2)); te DCM vetëm me `beamMin2d14: true` (minimumi i studios mbetet 2Ø16);
 - armimi i shtypur ≥ 0.5 × i tërhequri te mbështetjet kritike (EC8 5.4.3.1.2(4));
 - Ø nëpër nyjen me kolonën: dbL/hc ≤ 7.5·fctm/(γRd·fyd)·(1 + 0.8νd)/(1 + 0.75kD·ρ'/ρmax) (EC8 5.6.2.2(2)), νd nga kolona sipër nyjes;
+- shufrat mbulojnë momentin në çdo vend të hapësirës, jo vetëm në I/M/J: diagrama e As-së së kërkuar zhvendoset me al dhe çdo shufër fiton forcën gradualisht me lbd (EC2 9.2.1.3); shtesat sipër zgjaten vetë kur 0.3·L nuk mjafton;
+- stafë e mbyllur në çdo vend të traut; lidhësja C vetëm si shtesë;
 - mbivendosja e copave ≥ l0 (EC2 8.7.3, α6 = 1.5, ngjitje e dobët sipër); copat ≤ 12 m;
 - hapi i stafave në zonën kritike (lcr = hw DCM / 1.5hw DCH), në mes ≤ min(0.75d, 300), e para ≤ 5 cm nga faqja, Asw/s nga MIDAS.
 
@@ -780,7 +782,7 @@ Kodi: `Vk.Core/Schedule/ConcreteTakeoff.cs`, `QuantityBook.cs`, `Xlsx.cs` (shkru
 
 Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk shkon në AutoCAD pa **Design → AutoCAD**.
 
-- **Sipër.** VAEKU, skedat **Kolonat · Muret · Trarët · Soletat · Plani i strukturave** dhe dritat **Claude / MIDAS / Revit** (jeshile = i lidhur). Trarët, soletat dhe plani duken, por janë ende të çaktivizuara ("së shpejti").
+- **Sipër.** VAEKU, një skedë për çdo element që ka projekti (**Plani · Kolonat · Trarët · Muret · Kafazi · Bazamenti · Soletat · Themeli · Shkallët · Rampa · Pishina**) dhe dritat **Claude / MIDAS / Revit** (jeshile = i lidhur).
 - **Majtas: lista.**
   - Koka "KOLONAT · 14 tipe, 52 kolona", kërkimi (K1, A/1, 40×60 …) dhe filtrat: Të gjitha, Nuk kalojnë (n), Me dorë (n), Kati ▾.
   - Çdo rresht: pika (jeshile kalon, portokalli me dorë, e kuqe nuk kalon, gri pa armim), "K1 40×60 → 40×50", ×6 djathtas, "10Ø18 · Ø8/10/12.5/20 · THEMELI – KATI 6".
@@ -816,6 +818,22 @@ Një dritare për të gjithë elementet, sipas mockup-it të Urimit. Asgjë nuk 
 - **3D.** Betoni dhe hekuri i elementit te çdo skedë: kolonat, trarët, muret dhe kafazi me shufrat e vendosura në model; soletat, radieri, themelet, shiritat, kokat, pilotat, gropa, shkallët, rampa, pishina dhe travetat me shufrat e projektimit, secila në kuotën dhe shtresën e saj. Pesha e hekurit në 3D përputhet me tabelën e fletës (test automatik); mbivendosjet e copave mbi 12 m vizatohen si shufër e vazhduar. Shkalla në 3D dhe IFC ka n ngritës dhe n − 1 shkelës, me faqen e poshtme dhe gjunjët si te prerjet K-SH.
 - **Shpejtësia.** Çdo llogaritje (armimi i panelit, fleta, 3D, ruajtja) bëhet në sfond mbi një kopje të projektit; shfaqet vetëm rezultati i fundit dhe dritarja nuk ngrin. Ruajtja riarmon dhe rikontrollon vetëm kolonën (ose tipin) e ndryshuar. Fleta vizatohet si figurë dhe lëviz pa u rivizatuar.
 - Claude e hap me `open_window`, lëviz blloqet me `move_block` (dhe i fshin me `delete=true`) dhe vizaton vetëm disa elemente me `draw_columns` / `draw_walls` `marks="K1,K3"`. Dritarja e hapur rifreskohet vetë pas `set_sheet`, `move_block` dhe `VKIMPORT`.
+
+## Armimi i trarëve (dritarja "Armimi", veç fletës)
+
+Kërkesa e Urimit: armimi ndryshohet veç fletës, me ikona për shufrat dhe stafat; te fleta mbeten vetëm vendosja, shkalla dhe tabelat. Te skeda **Trarët** pamja e parë është **Armimi**; Fleta, Pamja, Prerjet dhe 3D janë anash dhe e marrin armimin e ri vetë.
+
+- **Segmenti.** Trau i zgjedhur hapet te lista në segmentet e tij (T7-1, T7-2 …) me një pikë: jeshile kalon, blu me dorë, e kuqe nuk kalon. Shiriti sipër tregon gjithë traun; klikimi mbi një segment e hap të madh.
+- **Vlen për.** Vetëm segmenti, gjithë trau, dhe "të N trarët e njëjtë". Kur ndryshohet vetëm njëri nga trarët e njëjtë, ai merr markën e vet (T3 → T3a) dhe del si tip më vete te fleta dhe tabela.
+- **Shufra.** Drejt, me grep, e përthyer, U, polilinjë dhe **Shtesë** (një klik: pranë mbështetjes del sipër, në mes poshtë, me gjatësinë nga momenti). Klik në fillim e në fund, ose shkruaj gjatësinë dhe Enter. Kapet te skajet, faqet e mbështetjeve, kufijtë e zonave dhe hapi 5 cm (Shift = i lirë). Gjatësitë janë shumëfish i 5 cm.
+- **Stafa.** E mbyllur, 4 këmbë, C dhe me kënde: kliko shufrat te një prerje. **Zonë** e ndan segmentin; kufijtë blu tërhiqen me maus. Zona e mesit merr gjatësinë që mbetet. Stafa e jashtme e mbyllur mbetet gjithmonë (C vetëm si shtesë).
+- **Ndrysho.** Zgjidh, zhvendos, kopjo, pasqyro, zgjat ose shkurto, prit (me mbivendosje l0), fshi, zbraps dhe përsërit. Shufra tërhiqet te skajet ose te mesi; pika e saj te prerja lëviz anash brenda mbulesës.
+- **Diagrama.** As e kërkuar e zhvendosur (blu) dhe As e vendosur (e kuqe) përgjatë segmentit; ku e kuqja bie nën blunë, kontrolli bëhet i kuq.
+- **Djathtas.** Shufra e zgjedhur (Ø, copë, gjatësi, skajet 90°/135°, vendi, shtresa dhe drita e lirë), stafat e segmentit në tabelë, **Kontrolli live** (EC2, EC8), kg/m³, dhe kthimi te armimi i programit për shufrat, stafat ose gjithë traun. "Vlerat e programit" ndryshojnë armimin automatik; kur shufrat janë me dorë, ato nuk prekin më asgjë.
+- **Ruajtja.** Armimi me dorë ruhet te `vk_manual.json` (`beams`) i lidhur me mbështetjet dhe faqet, jo me koordinata: kur trau ndryshon seksion ose dritë, shufrat e ndjekin. Kur ndryshon numri i segmenteve, trau kthehet te programi dhe del një vërejtje. Një ndryshim që nuk kalon lejohet, por mbetet i kuq.
+- Tastet: Delete fshin, Esc anulon, Enter mbyll, Ctrl+Z / Ctrl+Y, ← → 5 cm (Shift 1 cm), PageUp / PageDown segmenti tjetër, rrota zmadhon.
+
+Kodi: `Rules/BeamHand.cs` (të dhënat dhe vendosja), `Analysis/BeamCurve.cs` (mbulimi i momentit), `Edit/Beam/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/BeamBench*.cs`. Kolonat, muret dhe soletat vijnë me të njëjtën mënyrë.
 
 ## Fletët
 

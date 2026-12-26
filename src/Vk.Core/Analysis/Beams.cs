@@ -121,6 +121,11 @@ public sealed class BeamLine
     public List<Planted> Planted { get; } = new();
     /// <summary>Linja e kthyer përmbys (<see cref="Beams.UpsideDown"/>).</summary>
     public bool Upside { get; init; }
+    /// <summary>
+    /// Armim me dorë te "Armimi": tipi nga vjen linja (<see cref="Rules.BeamHand.Family"/>), që kopja e ndryshuar të quhet T7a dhe markat e
+    /// trarëve të tjerë të mos lëvizin. Bosh = pa ndryshime me dorë.
+    /// </summary>
+    public string Family { get; set; } = "";
 
     public P3 At(double s, double v, double z) => new(A.X + U.X * s + V.X * v, A.Y + U.Y * s + V.Y * v, z);
     /// <summary>Pika 3D e pikës s (e shtrirë) përgjatë aksit, v anash, zr pingul me aksin nga maja e hapësirës (≤ 0 poshtë).</summary>
@@ -316,7 +321,7 @@ public static class Beams
             c.Rebar.AddRange(e.Rebar.Select(x => FlipBar(x, zm)));
             map[e] = c;
         }
-        var res = new BeamLine { Id = ln.Id, Mark = ln.Mark, Axis = ln.Axis, Level = ln.Level, Z = ln.Z, A = ln.A, U = ln.U, S0 = ln.S0, S1 = ln.S1, Upside = true };
+        var res = new BeamLine { Id = ln.Id, Mark = ln.Mark, Family = ln.Family, Axis = ln.Axis, Level = ln.Level, Z = ln.Z, A = ln.A, U = ln.U, S0 = ln.S0, S1 = ln.S1, Upside = true };
         res.Elements.AddRange(ln.Elements.Select(e => map[e]));
         res.Supports.AddRange(ln.Supports);
         foreach (var s in ln.Spans)
@@ -400,6 +405,7 @@ public static class Beams
         PlantedOn(p, res);
         int k = 1;
         foreach (var ln in res.OrderBy(x => x.Z).ThenBy(x => x.Axis, NaturalComparer.Instance).ThenBy(x => x.A.X).ThenBy(x => x.A.Y)) ln.Id = $"BL{k++}";
+        if (p.Manual.Beams.Count > 0) foreach (var ln in res) ln.Family = p.Chosen.GetValueOrDefault(Rules.BeamDetailer.Kind + ":" + Rules.BeamDetailer.Key(ln))?.GetValueOrDefault(Rules.BeamHand.Family) ?? "";
         return res.OrderBy(x => x.Z).ThenBy(x => x.Id, NaturalComparer.Instance).ToList();
     }
 
@@ -928,27 +934,38 @@ public static class Beams
             bg.Lines.AddRange(g.OrderByDescending(l => l.Z));
             groups.Add(bg);
         }
+        // tipi: kopjet e ndryshuara me dorë numërohen me tipin e tyre
+        bool hand = lines.Any(l => l.Family.Length > 0);
+        var types = groups.GroupBy(g => !hand ? "" + groups.IndexOf(g) : g.Rep.Family.Length > 0 ? g.Rep.Family : Rules.BeamHand.Hash(Key(g.Rep)))
+                          .Select(t => (All: t.OrderBy(g => g.Rep.Family.Length > 0 ? 1 : 0).ToList(), Rep: t.SelectMany(g => g.Lines).OrderByDescending(l => l.Z).First()));
         // renditja: sipas aksit (shkronjat, pastaj numrat), pastaj kuota
-        groups = groups.OrderBy(g => g.Rep.Axis.Length > 0 && char.IsDigit(g.Rep.Axis[0]) ? 1 : 0)
-                       .ThenBy(g => g.Rep.Axis, NaturalComparer.Instance).ThenBy(g => g.Rep.A.X).ThenBy(g => g.Rep.A.Y)
-                       .ThenByDescending(g => g.Rep.Z).ToList();
+        var order = types.OrderBy(g => g.Rep.Axis.Length > 0 && char.IsDigit(g.Rep.Axis[0]) ? 1 : 0)
+                         .ThenBy(g => g.Rep.Axis, NaturalComparer.Instance).ThenBy(g => g.Rep.A.X).ThenBy(g => g.Rep.A.Y)
+                         .ThenByDescending(g => g.Rep.Z).ToList();
+        groups = order.SelectMany(t => t.All).ToList();
         var next = new Dictionary<string, int>();
         var taken = new HashSet<string>(groups.Select(g => g.Rep.Mark).Where(m => m.Length > 0));
-        foreach (var g in groups)
+        foreach (var t in order)
         {
-            string mark = g.Rep.Mark;
-            if (mark.Length == 0 || groups.Count(o => o.Rep.Mark == mark) > 1)
+            string mark = t.Rep.Mark;
+            if (mark.Length == 0 || order.Count(o => o.Rep.Mark == mark) > 1)
             {
                 // trarët e themelit: TT1…; lidhësit: TL1, TL2…; të tjerët T1, T2…
-                string pre = g.Rep.Elements.Any(Footings.IsRib) ? "TT" : g.Rep.Elements.Any(Footings.IsTie) ? "TL" : "T";
+                string pre = t.Rep.Elements.Any(Footings.IsRib) ? "TT" : t.Rep.Elements.Any(Footings.IsTie) ? "TL" : "T";
                 int n = next.GetValueOrDefault(pre, 1);
                 while (taken.Contains($"{pre}{n}")) n++;
                 mark = $"{pre}{n++}";
                 next[pre] = n;
                 taken.Add(mark);
             }
-            foreach (var l in g.Lines) l.Mark = mark;
-            Positions(g);
+            // variantet me dorë të tipit: T7, T7a, T7b …
+            for (int i = 0; i < t.All.Count; i++)
+            {
+                string m = i == 0 ? mark : mark + (char)('a' + Math.Min(i - 1, 25)); if (i > 0) while (taken.Contains(m)) m += "'";
+                if (i > 0) taken.Add(m);
+                foreach (var l in t.All[i].Lines) l.Mark = m;
+                Positions(t.All[i]);
+            }
         }
         return groups;
     }
@@ -970,6 +987,8 @@ public static class Beams
     static readonly string[] PartOrder = { BeamPart.BotCont, BeamPart.BotLayer2, BeamPart.TopCont, BeamPart.TopLayer2, BeamPart.TopExtra, BeamPart.BotExtra, BeamPart.Side, BeamPart.Stirrup, BeamPart.Hanger };
 
     /// <summary>Pozicionet e grupit: copat e njëjta (Ø, forma, gjatësia) marrin të njëjtin numër; numri shkruhet te Mark i çdo bashkësie.</summary>
+    internal static void Number(BeamLine ln) { var g = new BeamGroup(); g.Lines.Add(ln); Positions(g); }
+
     static void Positions(BeamGroup g)
     {
         var rep = g.Rep;

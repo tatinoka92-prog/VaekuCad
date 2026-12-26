@@ -439,7 +439,7 @@ public static class BeamSheet
             if (x is null) continue;
             var loop = x.Curve.Select(q => new P2(ln.VOf(q), ln.ZRel(q))).ToList();
             if (loop.Count > 1 && (loop[0] - loop[^1]).Len < 1e-6) loop.RemoveAt(loop.Count - 1);
-            if (loop.Count < 3) continue;
+            if (loop.Count < 2) continue;
             var d = ColumnSheet.Sketch(ps.Nr, x, loop, r, 1.0 / ss);
             if (x.Part == BeamPart.Hanger)
             {
@@ -467,13 +467,7 @@ public static class BeamSheet
                 var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
                 d.Add(new Hatch(rc, Layers.ConcreteFill));
                 d.Add(new PLine(rc, true, Layers.Concrete));
-                foreach (var x in sts)
-                {
-                    var loop = x.Curve.Select(q => new P2(ln.VOf(q) * k, ln.ZRel(q) * k)).ToList();
-                    if (loop.Count > 1 && (loop[0] - loop[^1]).Len < 1e-6) loop.RemoveAt(loop.Count - 1);
-                    d.Add(new PLine(loop, true, Layers.Stirrup));
-                    ColumnSheet.Hooks(d, loop, false, Math.Clamp(r.StirrupHook((int)x.Dia) * k, 1.2, 3.0));
-                }
+                foreach (var x in sts) StirrupLine(d, ln, x, r, k);
                 var e = d.Extents;
                 double y = e.MinY - 2.8, bx = e.MinX + 1.8;
                 foreach (var x in sts) { if (int.TryParse(x.Mark, out var v)) d.Bubble(new P2(bx, y), v, 1.8); bx += 3.9; }
@@ -1269,6 +1263,16 @@ public static class BeamSheet
         return $"StØ{Num.F(sets[0].Dia)}/{string.Join("-", all)}";
     }
 
+    /// <summary>Stafa në prerje: e mbyllur me grepat te cepi, ose C (dy pika) e hapur me grepa 135° në të dy skajet.</summary>
+    static void StirrupLine(Drawing d, BeamLine ln, RebarSet x, Urim r, double k)
+    {
+        var loop = x.Curve.Select(q => new P2(ln.VOf(q) * k, ln.ZRel(q) * k)).ToList(); double hook = Math.Clamp(r.StirrupHook((int)x.Dia) * k, 1.2, 3.0);
+        if (loop.Count > 1 && (loop[0] - loop[^1]).Len < 1e-6) loop.RemoveAt(loop.Count - 1);
+        if (loop.Count == 2) { d.Add(new PLine(Hoop.TiePath(loop[0], loop[1], (10 + x.Dia / 2) * k, hook), false, Layers.Stirrup)); return; }
+        d.Add(new PLine(loop, true, Layers.Stirrup));
+        ColumnSheet.Hooks(d, loop, false, hook);
+    }
+
     internal static Drawing Section(BeamLine ln, CutAt c, List<CutAt> same, Urim r, int no, int ss = SecScale)
     {
         double k = 1.0 / ss;
@@ -1325,13 +1329,7 @@ public static class BeamSheet
         }
         // stafat
         var sts = StirrupsAt(ln, sp, c.S);
-        foreach (var x in sts.GroupBy(x => x.Mark).Select(q => q.First()))
-        {
-            var loop = x.Curve.Select(q => new P2(ln.VOf(q) * k, ln.ZRel(q) * k)).ToList();
-            if (loop.Count > 1 && (loop[0] - loop[^1]).Len < 1e-6) loop.RemoveAt(loop.Count - 1);
-            d.Add(new PLine(loop, true, Layers.Stirrup));
-            ColumnSheet.Hooks(d, loop, false, Math.Clamp(r.StirrupHook((int)x.Dia) * k, 1.2, 3.0));
-        }
+        foreach (var x in sts.GroupBy(x => x.Mark).Select(q => q.First())) StirrupLine(d, ln, x, r, k);
         // shufrat
         var bars = BarsAt(ln, c.S);
         foreach (var b in bars)

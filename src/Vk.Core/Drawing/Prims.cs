@@ -619,5 +619,17 @@ public static class Layers
         new(PlanTower,    5,  21, 101, 192, 0.35, "CENTER"),
     };
 
-    public static Def Get(string name) => All.FirstOrDefault(d => d.Name == name) ?? All[3];
+    /// <summary>Shtresat që duken vetëm në ekran (tavolina "Armimi"): nuk dalin te fleta, DWG-ja dhe PDF-ja.</summary>
+    public const string Live = "EKRAN-ZGJEDHUR", LiveFill = "EKRAN-ZGJEDHUR-MBUSHJE", LiveDash = "EKRAN-ZGJEDHUR-NDERPRERE", Good = "EKRAN-KALON", Bad = "EKRAN-NUK-KALON", Soft = "EKRAN-GRI",
+        Spot = "EKRAN-SEGMENTI", Conc = "EKRAN-BETON", ConcEdge = "EKRAN-BETON-VIJE", Cut = "EKRAN-KOLONE", Rebar = "EKRAN-HEKUR", Hoops = "EKRAN-STAFA", SoftText = "EKRAN-TEKST-GRI", White = "EKRAN-BARDHE";
+    public static readonly Def[] Screen =
+    {
+        new(Live,     5,  21, 101, 192, 0.35, "Continuous"), new(LiveFill, 5, 217, 230, 246, 0.00, "Continuous"), new(LiveDash, 5, 21, 101, 192, 0.18, "DASHED"),
+        new(Good,     3,  46, 139,  75, 0.35, "Continuous"), new(Bad,      1, 198,  40,  40, 0.35, "Continuous"), new(Soft,     8, 176, 174, 170, 0.18, "Continuous"),
+        new(Spot,     1, 253, 236, 236, 0.00, "Continuous"), new(Conc,   254, 240, 238, 233, 0.00, "Continuous"), new(ConcEdge, 7, 30,  30,  30, 0.35, "Continuous"),
+        new(Cut,    253, 214, 209, 200, 0.00, "Continuous"), new(Rebar,   14, 176,  32,  32, 0.50, "Continuous"), new(Hoops,   14, 205,  92,  92, 0.18, "Continuous"),
+        new(SoftText, 8, 110, 110, 110, 0.18, "Continuous"), new(White,    7, 255, 255, 255, 0.00, "Continuous"),
+    };
+
+    public static Def Get(string name) => All.FirstOrDefault(d => d.Name == name) ?? Screen.FirstOrDefault(d => d.Name == name) ?? All[3];
 }

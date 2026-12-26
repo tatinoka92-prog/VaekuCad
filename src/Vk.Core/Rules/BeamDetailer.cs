@@ -22,15 +22,19 @@ public static class BeamDetailer
     /// <summary>Çelësi i qëndrueshëm i linjës për ndryshimet me dorë: id e elementit të hapësirës së parë.</summary>
     public static string Key(BeamLine ln) => ln.Spans.Count > 0 ? ln.Spans[0].El.Id : ln.Elements.FirstOrDefault()?.Id ?? ln.Id;
 
-    /// <summary>Armon linjat e trarëve pa armim (Revit / me dorë mbeten si janë). Kthen numrin e linjave të armuara.</summary>
-    public static int Run(VkProject p, Urim r, List<string> log)
+    /// <summary>
+    /// Armon linjat e trarëve pa armim (Revit / me dorë mbeten si janë), pastaj vendos hekurin me dorë të dritares "Armimi"
+    /// (<see cref="BeamHand"/>). Kthen numrin e linjave të armuara. <paramref name="only"/>: vetëm linjat me këto çelësa.
+    /// </summary>
+    public static int Run(VkProject p, Urim r, List<string> log, ISet<string>? only = null)
     {
         r = r.For(p.Info);
         // trarët lidhës: kërkesat EC8 (ρ ≥ 0.4 %, forca lidhëse, trau balancues) para armimit
         PileDesign.Normalize(p);
         if (p.Elements.Any(e => Footings.IsTie(e) || Footings.IsRib(e))) Footings.Run(p, r);
-        foreach (var b in p.Of(Cat.Beam)) b.Rebar.RemoveAll(x => x.Origin == "auto");
         var lines = Beams.Lines(p);
+        if (only is not null) lines = lines.Where(l => only.Contains(Key(l))).ToList();
+        foreach (var b in only is null ? p.Of(Cat.Beam) : lines.SelectMany(l => l.Elements)) b.Rebar.RemoveAll(x => x.Origin == "auto" || BeamHand.Own(x));
         int n = 0, kept = 0, minimal = 0;
         foreach (var ln in lines)
         {
@@ -50,6 +54,7 @@ public static class BeamDetailer
         }
         foreach (var ln in lines.Where(l => l.Carried.Count > 0 && l.Rebar.Any() && l.Rebar.All(x => x.Origin == "auto")))
             Hangers(ln, p, r);
+        BeamHand.Apply(p, lines, r, log);
         if (n > 0 || kept > 0)
             log.Add($"Trarët: u armuan {n} linja sipas rregullave" + (kept > 0 ? $", {kept} kanë armim nga Revit/me dorë (vetëm kontrollohen)" : "")
                     + (minimal > 0 ? $"; {minimal} pa As nga MIDAS – armim minimal (EC2/EC8), kontrollo ngarkesat." : "."));
@@ -271,7 +276,7 @@ public static class BeamDetailer
             // ---------------- hekuri gjatësor
             BottomPieces(dB, bNeed);
             TopPieces(dT, nTc);
-            TopExtras(dT, dE, nTl, nTr);
+            CoveredExtras(dT, dE, nTl, nTr);
             SideBars(dB, dT);
             // ---------------- stafat
             foreach (var s in spans) Stirrups(s, Math.Min(dB, dT));
@@ -565,6 +570,35 @@ public static class BeamDetailer
         /// fundore me kthim poshtë; nga ana e konsolit deri në fund me kthim. Te nyja e ndarë (shkallëzim, thyerje konkave sipër)
         /// shtesa ndahet në dy: secila anë ankorohet si te mbështetja fundore. Shtesat që takohen bashkohen.
         /// </summary>
+        /// <summary>
+        /// Shtesat sipër që mbulojnë diagramën e zhvendosur (EC2 9.2.1.3): te hapësirat e shkurtra 0.3·L nuk mjafton për al + lbd, dhe forcat e
+        /// analizës mund të japin moment sipër më larg. Ana që mbetet pa mbuluar zgjatet nga 5 cm; kur zgjatja nuk ndihmon, mbetet si ishte.
+        /// </summary>
+        void CoveredExtras(int dT, int d, int[] nTl, int[] nTr)
+        {
+            int n = ln.Supports.Count, k0 = k; reachL = new double[n]; reachR = new double[n]; var had = ln.Elements.ToDictionary(e => e, e => e.Rebar.ToHashSet());
+            void Place() { k = k0; foreach (var (e, was) in had) e.Rebar.RemoveAll(x => !was.Contains(x)); TopExtras(dT, d, nTl, nTr); }
+            HashSet<(int I, bool Left)> Open()
+            {
+                var res = new HashSet<(int, bool)>(); var bars = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part)).ToList();
+                foreach (var sp in ln.Spans.Where(q => q.Req.Known && !q.Cantilever))
+                    foreach (var x in BeamCurve.Of(ln, sp, bars.Where(b => !Checks.Checker.Foreign(ln, sp, b, c)), c, r).Where(x => x.ReqTop > x.Top * 1.02 + 1))
+                        if ((x.S < sp.Mid ? sp.Left : sp.Right) is { } z && ln.Supports.IndexOf(z) is >= 0 and var i && Math.Max(nTl[i], nTr[i]) > 0) res.Add((i, x.S > sp.Mid));
+                return res;
+            }
+            Place(); var open = Open();
+            for (int pass = 0; pass < 60 && open.Count > 0; pass++)
+            {
+                foreach (var (i, left) in open) (left ? reachL : reachR)[i] += 50;
+                Place(); open = Open();
+            }
+            if (open.Count == 0) return;
+            foreach (var (i, left) in open) (left ? reachL : reachR)[i] = 0;
+            Place();
+        }
+        /// <summary>Zgjatja e shtesave përtej 0.3·L, majtas dhe djathtas çdo mbështetjeje (mm).</summary>
+        double[] reachL = Array.Empty<double>(), reachR = Array.Empty<double>();
+
         void TopExtras(int dT, int d, int[] nTl, int[] nTr)
         {
             var sup = ln.Supports;
@@ -581,9 +615,9 @@ public static class BeamDetailer
                 // te konsoli shtesa hyn në hapësirën fqinje ≥ gjatësia e konsolit (hekuri kryesor i konsolit është sipër)
                 double cantL = Math.Max(left is { Cantilever: true } ? left.L : 0, right is { Cantilever: true } ? right.L : 0);
                 if (left is null || left.Cantilever) a = new End(End0, true);
-                else a = new End(Math.Max(End0, s.S - Num.Up(Math.Max(Math.Max(r.BeamExtraFactor * left.L, anc), cantL), 50)), false);
+                else a = new End(Math.Max(End0, s.S - Num.Up(Math.Max(Math.Max(r.BeamExtraFactor * left.L, anc), cantL), 50) - reachL[i]), false);
                 if (right is null || right.Cantilever) b = new End(End1, true);
-                else b = new End(Math.Min(End1, s.S + Num.Up(Math.Max(Math.Max(r.BeamExtraFactor * right.L, anc), cantL), 50)), false);
+                else b = new End(Math.Min(End1, s.S + Num.Up(Math.Max(Math.Max(r.BeamExtraFactor * right.L, anc), cantL), 50) + reachR[i]), false);
                 if (left is not null && right is not null && Node(s, -1) == Jn.Split)
                 {
                     if (nTl[i] > 0) bars.Add((a, EndAt(s, +1, -1, d1, d, left), nTl[i], left.B, left.I, left.I));

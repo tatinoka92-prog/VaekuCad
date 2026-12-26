@@ -185,6 +185,8 @@ public sealed class ManualFile
     public List<ManualSpec> Columns { get; set; } = new();
     public List<ManualEdit> Edits { get; set; } = new();
     public List<DrawnBar> Drawn { get; set; } = new();
+    /// <summary>Trarët e armuar me dorë te dritarja "Armimi": shufrat dhe stafat e vizatuara (<see cref="HandBeam"/>).</summary>
+    public List<HandBeam> Beams { get; set; } = new();
 
     /// <summary>Vlerat me dorë të një elementi (bosh kur s'ka).</summary>
     public IReadOnlyDictionary<string, string> Get(string kind, string target) =>

@@ -175,7 +175,8 @@ public sealed partial class PlanWindow : Window
         if (_sending && !Host.Ending) { e.Cancel = true; _afterClose = null; Say("Modeli po dërgohet te MIDAS: prit të mbarojë, ose shtyp \"Ndale\"."); return; }
         if (_closeOk || !_s.Dirty || Host.Ending) return;
         MessageBoxResult r; _asking = true;
-        try { r = MessageBox.Show(this, $"Ndryshimet e planit ({_s.File.Steps().Count} gjithsej) nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
+        int steps = _s.File.Steps().Count; string what = steps == 0 ? "Ndryshimet e fletës (shkalla, kuotat, etiketat)" : $"Ndryshimet e planit ({steps} gjithsej)";
+        try { r = MessageBox.Show(this, $"{what} nuk janë ruajtur. T'i ruaj para mbylljes?", "VAEKU", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); }
         finally { _asking = false; }
         if (r == MessageBoxResult.No) return;
         e.Cancel = true;

@@ -229,8 +229,8 @@ public static partial class Components
             string key = BeamDetailer.Key(rep);
             var levels = g.Lines.Select(l => l.Level).Where(l => l.Length > 0).Distinct().ToList();
             var ch = p.Chosen.GetValueOrDefault(BeamDetailer.Kind + ":" + key);
-            string bars = "";
-            if (ch is not null) bars = string.Join(" · ", new[] { ch.GetValueOrDefault("sipër") is { Length: > 0 } a ? "sipër " + a : "", ch.GetValueOrDefault("poshtë 0") is { } n && ch.GetValueOrDefault("poshtë Ø") is { } d ? $"poshtë {n}{d}" : "", ch.GetValueOrDefault("stafat") ?? "" }.Where(x => x.Length > 0));
+            string bars = ""; var keys = g.Lines.Select(BeamDetailer.Key).ToHashSet(); bool hand = p.Manual.Beams.Any(b => !b.Empty && keys.Contains(b.Key));
+            if (ch is not null && !hand) bars = string.Join(" · ", new[] { ch.GetValueOrDefault("sipër") is { Length: > 0 } a ? "sipër " + a : "", ch.GetValueOrDefault("poshtë 0") is { } n && ch.GetValueOrDefault("poshtë Ø") is { } d ? $"poshtë {n}{d}" : "", ch.GetValueOrDefault("stafat") ?? "" }.Where(x => x.Length > 0));
             else
             {
                 var lg = rep.Rebar.Where(x => !BeamPart.IsStirrup(x.Part)).ToList(); var st = rep.Rebar.Where(x => BeamPart.IsStirrup(x.Part)).ToList();
@@ -244,7 +244,7 @@ public static partial class Components
                 Ids = ids, SheetType = "K-B", Copies = g.Count, Axes = g.Lines.Select(l => l.Axis).Where(a => a.Length > 0).Distinct().ToList(),
                 Section = string.Join(" · ", rep.Spans.Select(s => $"{Num.Cm(s.B)}×{Num.Cm(s.H)}").Distinct()), Bars = bars,
                 Levels = $"{where} · " + (levels.Count > 3 ? $"{levels[^1]} … {levels[0]}" : string.Join(", ", levels)), Floors = levels,
-                Manual = IsManual(p, BeamDetailer.Kind, g.Lines.Select(BeamDetailer.Key).ToArray()), Reason = Reason(checks, Cat.Beam, ids),
+                Manual = hand || IsManual(p, BeamDetailer.Kind, keys.ToArray()), Reason = Reason(checks, Cat.Beam, ids),
             });
         }
         return res;

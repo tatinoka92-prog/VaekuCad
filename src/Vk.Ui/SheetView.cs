@@ -32,9 +32,10 @@ static class SheetPainter
         lock (Lock)
         {
             if (Colors0.TryGetValue(layer, out var c)) return c;
-            var def = Layers.All.FirstOrDefault(x => x.Name == layer);
+            var def = Layers.All.FirstOrDefault(x => x.Name == layer); var screen = def is null ? Layers.Screen.FirstOrDefault(x => x.Name == layer) : null; def ??= screen;
             c = def is null ? Colors.Black : Color.FromRgb(def.R, def.G, def.B);
-            if (layer == Layers.ConcreteFill) c = Color.FromRgb(232, 229, 224);
+            if (screen is not null) { }   // ngjyrat e tavolinës së armimit, vetëm për ekranin
+            else if (layer == Layers.ConcreteFill) c = Color.FromRgb(232, 229, 224);
             // shtresat e bardha të AutoCAD-it lexohen në letër të bardhë si të zeza
             else if (c.R > 235 && c.G > 235 && c.B > 235) c = Colors.Black;
             Colors0[layer] = c;
@@ -54,7 +55,7 @@ static class SheetPainter
         }
     }
 
-    static readonly Dictionary<string, (double Lw, string Lt)> Defs = Layers.All.GroupBy(x => x.Name).ToDictionary(g => g.Key, g => (g.First().Lw, g.First().Ltype ?? ""));
+    static readonly Dictionary<string, (double Lw, string Lt)> Defs = Layers.All.Concat(Layers.Screen).GroupBy(x => x.Name).ToDictionary(g => g.Key, g => (g.First().Lw, g.First().Ltype ?? ""));
     static double Lw(string layer) => Defs.TryGetValue(layer, out var d) ? d.Lw : 0.18;
     static string Lt(string layer) => Defs.TryGetValue(layer, out var d) ? d.Lt : "";
 

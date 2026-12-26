@@ -213,7 +213,7 @@ public sealed class EditSession
     public ISet<string>? ApplyTo(VkProject target, List<string>? log = null)
     {
         log ??= new List<string>();
-        Write(target.Manual, Values);
+        Write(target.Manual, Values); PutHand(target.Manual);
         if (Kind != ColumnDetailer.Kind) { Redetail(target, log); return null; }
         bool type = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll) || TypeTouched(target);
         var rr = r.For(target.Info);
@@ -225,6 +225,15 @@ public sealed class EditSession
         }
         ColumnDetailer.Run(target, r, log, target.Manual, stackAt);
         return Columns.Stacks(target, rr).Where(s => stackAt is { } a && (s.At - a).Len < 1).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
+    }
+
+    /// <summary>Trarët: shufrat dhe stafat e vizatuara te "Armimi", pa u ruajtur ende (një hyrje për çdo tra; bosh = si i ka programi). null = pa ndryshime.</summary>
+    public List<HandBeam>? Hand { get; private set; }
+    public EditView SetHand(List<HandBeam>? hand) { Hand = hand; return Refresh(); }
+    void PutHand(ManualFile m)
+    {
+        if (Hand is null || Kind != BeamDetailer.Kind) return; var keys = Hand.Select(h => h.Key).ToHashSet();
+        m.Beams.RemoveAll(b => keys.Contains(b.Key)); m.Beams.AddRange(Hand.Where(h => !h.Empty).Select(h => h.Copy()));
     }
 
     /// <summary>A ka specifikime të tipit (me akse të tjera) që përfshijnë këtë kolonë – ndryshimi prek edhe ato.</summary>
@@ -478,7 +487,7 @@ public sealed class EditSession
 
         withoutOwnPass = withoutOwn;
         if (withoutOwn) Write(p.Manual, new Dictionary<string, string>());
-        else { Write(p.Manual, values); current = p; }
+        else { Write(p.Manual, values); PutHand(p.Manual); current = p; }
 
         Dictionary<string, string> chosen;
         switch (Kind)

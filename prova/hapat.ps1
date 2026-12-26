@@ -231,7 +231,9 @@ function Rreshtat { @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -
 # hap skedën: lista, fleta, pamja, prerjet, 3D
 function Skeda([string]$kind, [string]$koka, [string]$emri) {
   $script:skeda = ''; if (-not (KlikId "skeda_$kind")) { throw "skeda $kind është e fikur" }; Settle 90; NoBox
-  $h = Txt "(?-i)(?:$koka)"; $script:skeda = $emri; $n = (Rreshtat).Count; if ($n -eq 0) { throw 'lista bosh' }; Shot "${emri}_fleta"; Dump $emri; $r = "$h · $(Txt '^K-[A-Z]+-\d')"
+  $h = Txt "(?-i)(?:$koka)"; $script:skeda = $emri; $n = (Rreshtat).Count; if ($n -eq 0) { throw 'lista bosh' }
+  if ($kind -eq 'traret') { $b = Txt '^(KALON|NUK KALON|PA ARMIM)'; Shot "${emri}_armimi"; if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; $h = "$h · Armimi: $b" }
+  Shot "${emri}_fleta"; Dump $emri; $r = "$h · $(Txt '^K-[A-Z]+-\d')"
   foreach ($s in 'Pamja', 'Prerjet', '3D') { if (KlikId "pamja_$s") { Settle 90; NoBox; Shot "${emri}_$s" } else { $r += " · pa $s" } }
   [void](KlikId 'pamja_Fleta'); Settle; $r
 }
@@ -254,8 +256,23 @@ function Tjetri([string]$emri) { if ($script:skeda -ne $emri) { throw "skeda '$e
 if (Pjesa 'dritaret') {
 Step 'dritaret: demo plan i plotë' { $t = Demo '^Plan i plotë'; Dump 'ballina_plani'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; $t }
 Step 'trarët: pamjet' { Skeda 'traret' '^TRARËT · ' 'traret' }
-Step 'trarët: ndryshimi dhe ruajtja' { Ndrysho 'traret' }
-Step 'trarët: rreshti i dytë' { Tjetri 'traret' }
+# Armimi: vizatimi me maus mbi trau, stafat e një zone, zbrapsja dhe ruajtja; fleta e merr armimin e ri
+function Benku { $e = Id 'benkPamja'; $b = $e.Current.BoundingRectangle; $s = $e.Current.ItemStatus; if ($s -notmatch '^trau (-?\d+) (-?\d+) (-?\d+) (-?\d+) shufra (\d+)$') { throw "pamja e traut: '$s'" }; @{ L = [int]$b.X + [int]$Matches[1]; R = [int]$b.X + [int]$Matches[2]; T = [int]$b.Y + [int]$Matches[3]; B = [int]$b.Y + [int]$Matches[4]; N = [int]$Matches[5] } }
+function Vija([string]$x) { (Id $x).Current.Name }
+function Kutia([string]$id, [string]$v) { $b = (Id $id).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Keys '^a'; Keys $v; Keys '{ENTER}'; Settle; NoBox }
+Step 'trarët: Armimi – shufra me maus, stafat, Ctrl+Z dhe ruajtja' {
+  if ($script:skeda -ne 'traret') { throw "skeda 'traret' nuk është e hapur" }; [void](KlikId 'pamja_Armimi'); Settle; NoBox; $v0 = Txt '^(KALON|NUK KALON|PA ARMIM)'; $a = Benku
+  [void](KlikId 'hekurDrejt'); $y = $a.B - 5; $x = [int]($a.L + ($a.R - $a.L) * 0.35); [Inp]::Click($x, $y); Start-Sleep -Milliseconds 500; $u = Vija 'udhezimi'; if ($u -notmatch 'pikën e dytë') { throw "pas klikimit të parë: $u" }
+  Shot 'traret_vizatimi'; [Inp]::Click([int]($a.L + ($a.R - $a.L) * 0.65), $y); Settle; NoBox; $b = Benku; Keys '{ESC}'; $v1 = Txt '^(KALON|NUK KALON|PA ARMIM)'; Shot 'traret_shufra'; if ($b.N -ne $a.N + 1) { throw "shufra: $($a.N) → $($b.N)" }
+  Keys '^z'; Settle; $c = Benku; if ($c.N -ne $a.N) { throw "Ctrl+Z: $($c.N) shufra, ishin $($a.N)" }; Keys '^y'; Settle; $c = Benku; if ($c.N -ne $b.N) { throw "Ctrl+Y: $($c.N) shufra" }
+  [void](KlikId 'stafa4'); Settle; NoBox; Kutia 'zona1S' '9'; $v2 = Txt '^(KALON|NUK KALON|PA ARMIM)'; Shot 'traret_stafat'
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($t -notmatch '^U ruajt') { throw $t }; $d = Benku; if ($d.N -ne $b.N) { throw "pas ruajtjes: $($d.N) shufra, ishin $($b.N)" }
+  if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot 'traret_fleta_dore'; $f = Txt '^K-[A-Z]+-\d'; [void](KlikId 'pamja_Armimi'); Settle
+  "$v0 → $v1 → $v2 · $($a.N) → $($b.N) shufra · $f · $t"
+}
+Step 'trarët: rreshti i dytë' {
+  $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot 'traret_rreshti2'; [void](Benku); $s = @(Els '^segmenti ' 'Button' (Arm)); "$(Txt '^(KALON|NUK KALON|PA ARMIM)') · $($s.Count) segmente"
+}
 Step 'soletat: pamjet' { Skeda 'soletat' '^SOLETAT · ' 'soletat' }
 Step 'soletat: ndryshimi dhe ruajtja' { Ndrysho 'soletat' }
 Step 'soletat: rreshti i dytë' { Tjetri 'soletat' }
@@ -535,8 +552,8 @@ Step 'plani: grupi i mureve – muret e lidhura, Ctrl+G, Ctrl+Shift+G dhe Ctrl+Z
 Step 'plani: fleta e punueshme – shkalla, kuota ime, Del, prerja dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   Keys '{ESC}'; [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 120; NoBox; KK 'shkalla50'; Settle 120; NoBox; $t = Stat; if ($t -notmatch '^Shkalla 1:50') { throw $t }; [void](PTxt '^K-SP-\d+ · A\d.* · 1:50$'); Shot 'fleta_shkalla'
-  [void](Harta); KK 'kuote'; Kliko 500 1000; $q = Px 500 1110; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; [Inp]::Click($q[0], $q[1]); $u = Stat; Settle 90; NoBox; if ($u -notmatch '^\+ kuotë \d') { throw "kuota: $u" }; Shot 'fleta_kuota'
-  Keys '{ESC}'; Keys '{ESC}'; [Inp]::Click($q[0], $q[1]); Settle 60; Keys '{DELETE}'; $v = Stat; Settle 90; NoBox; if ($v -notmatch '^Kuota .*u fshi') { throw "Del: $v" }; Keys '{ESC}'
+  [void](Harta); KK 'kuote'; Kliko 500 1000; $q = Px 625 1125; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; [Inp]::Click($q[0], $q[1]); $u = Stat; Settle 90; NoBox; if ($u -notmatch '^\+ kuotë \d') { throw "kuota: $u" }; Shot 'fleta_kuota'
+  Keys '{ESC}'; Keys '{ESC}'; Kliko 500 1125; Settle 60; Keys '{DELETE}'; $v = Stat; Settle 90; NoBox; if ($v -notmatch '^Kuota .*u fshi') { throw "Del: $v" }; Keys '{ESC}'
   KK 'fletaPrit'; Settle 60; KK 'prerjaB'; Keys '^a'; Keys '1200{TAB}'; Settle 30; Shot 'fleta_prerja'; KK 'prerjaVendos'; $x = Stat; Settle 120; NoBox; if ($x -notmatch '^Pamja u pre: 12[.,]00') { throw "prerja: $x" }; Shot 'fleta_prerja_pas'
   foreach ($i in 1..4) { Keys '^z'; Settle 120 }; NoBox; [void](PTxt '^K-SP-\d+ · A\d.* · 1:100$'); $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 90; NoBox; "$t · $u · $v · $x"
 }

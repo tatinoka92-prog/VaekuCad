@@ -396,6 +396,8 @@ public sealed class RebarSet
     /// <summary>Indeksi i qoshes së grepave të stafës k (0..Count-1) ndër n qoshet e mundshme, duke nisur nga q0.</summary>
     public int HookCorner(int k, int n, int q0 = 0) => n <= 0 ? 0 : HooksAlternate ? (q0 + k) % n : q0 % n;
 
+    /// <summary>Trarët: shufra me dorë (<see cref="Rules.HandBar.Id"/>) nga vjen kjo bashkësi.</summary>
+    [JsonIgnore] public string Bar { get; set; } = "";
     [JsonIgnore] public double BarLength => Length > 0 ? Length : CurveLength;
     /// <summary>
     /// Spirale (kolonë rrethore): Count = numri i spirave (rrathë në hapin Spacing, si stafat, për kontrollet),

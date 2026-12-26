@@ -10,8 +10,8 @@ using Vk.Core.Sources;
 
 namespace Vk.Core.Edit;
 
-/// <summary>Ndryshimet e një paneli armimi që përdoruesi nuk i kishte ruajtur ende.</summary>
-public sealed record PanelDraft(string Kind, string Ref, string Title, Dictionary<string, string> Values);
+/// <summary>Ndryshimet e një paneli armimi që përdoruesi nuk i kishte ruajtur ende; <paramref name="Beams"/> = shufrat dhe stafat e vizatuara te "Armimi" i traut.</summary>
+public sealed record PanelDraft(string Kind, string Ref, string Title, Dictionary<string, string> Values, List<HandBeam>? Beams = null);
 
 /// <summary>Ndryshimet e planit të strukturave që përdoruesi nuk i kishte ruajtur ende.</summary>
 public sealed record PlanDraft(PlanFile File, PlanNotes Notes);

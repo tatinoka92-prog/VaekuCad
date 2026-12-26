@@ -106,7 +106,7 @@ public sealed class EditorView : UserControl
         body.Children.Add(_title);
         body.Children.Add(_sub);
         body.Children.Add(_verdict);
-        body.Children.Add(Header("ARMIMI"));
+        body.Children.Add(_head = Header("ARMIMI"));
         body.Children.Add(_fields);
         body.Children.Add(Header("PRERJA (live)"));
         body.Children.Add(new Border { BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), Margin = new Thickness(8, 0, 8, 0), Child = _preview, Background = Brushes.White });
@@ -116,11 +116,25 @@ public sealed class EditorView : UserControl
         body.Children.Add(_drawn);
         body.Children.Add(_notes);
 
-        var root = new DockPanel { Background = new SolidColorBrush(Color.FromRgb(250, 250, 248)) };
+        foreach (UIElement e in body.Children) if (!ReferenceEquals(e, _fields) && !ReferenceEquals(e, _notes)) _rest.Add((e, e.Visibility));
+        var root = _root = new DockPanel { Background = new SolidColorBrush(Color.FromRgb(250, 250, 248)) };
         DockPanel.SetDock(buttons, Dock.Bottom);
         root.Children.Add(buttons);
-        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        root.Children.Add(_scroll = new ScrollViewer { Content = _body = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = root;
+    }
+
+    readonly List<(UIElement E, Visibility Was)> _rest = new(); readonly TextBlock _head; readonly DockPanel _root; readonly ScrollViewer _scroll; readonly StackPanel _body; bool _compact;
+    /// <summary>Vetëm fushat: titullin, prerjen dhe kontrollet i tregon skeda "Armimi" rreth tyre.</summary>
+    public bool Compact
+    {
+        get => _compact;
+        set
+        {
+            if (_compact == value) return; _compact = value; _scroll.Content = null; _root.Children.Remove(_scroll); _root.Children.Remove(_body);   // rrota e mausit lëviz panelin rreth fushave
+            if (value) _root.Children.Add(_body); else { _scroll.Content = _body; _root.Children.Add(_scroll); }
+            _root.Background = value ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(250, 250, 248)); _fields.Margin = new Thickness(value ? 0 : 8, 0, value ? 0 : 8, 0); foreach (var (e, was) in _rest) e.Visibility = value ? Visibility.Collapsed : was; if (!value) _drawnHead.Visibility = _drawn.Visibility = _drawn.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     static TextBlock Header(string s) => new()
@@ -210,7 +224,7 @@ public sealed class EditorView : UserControl
             Checks(v);
             _notes.Text = string.Join("\n", v.Notes.Select(n => "! " + n));
             _drawn.Text = string.Join("\n", v.Drawn);
-            _drawnHead.Visibility = _drawn.Visibility = v.Drawn.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _drawnHead.Visibility = _drawn.Visibility = v.Drawn.Count > 0 && !_compact ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { _binding = false; }
     }
