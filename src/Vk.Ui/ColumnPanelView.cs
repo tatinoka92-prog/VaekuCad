@@ -182,15 +182,10 @@ sealed class ColumnPanelView : StackPanel
 {
     /// <summary>Vlerat e reja të panelit (të gjitha, jo vetëm ajo që ndryshoi).</summary>
     public event Action<Dictionary<string, string>>? Changed;
-    /// <summary>Kati tjetër i kolonës (skedat sipër): shenja e redaktorit "kolonë:id".</summary>
-    public event Action<string>? OpenRef;
     public event Action? ResetClicked;
-    public event Action? ApplyTypeClicked;
 
     readonly TextBlock _title = Ui.T("", 20, true, null, new Thickness(0, 0, 10, 0));
     readonly TextBlock _sub = Ui.T("", 12, false, Ui.Sub);
-    readonly WrapPanel _floors = new() { Margin = new Thickness(10, 8, 10, 4) };
-    readonly CheckBox _same = new() { Margin = new Thickness(12, 4, 10, 10), FontSize = 12 };
     // seksioni dhe analiza
     readonly Border _secCard;
     readonly TextBlock _secRight;
@@ -208,7 +203,6 @@ sealed class ColumnPanelView : StackPanel
     readonly TextBlock _lb = Ui.T("Shufra sipas b", 12, false, Ui.Sub), _lh = Ui.T("Shufra sipas h", 12, false, Ui.Sub);
     readonly Grid _rowNb, _rowNh, _rowN;
     readonly TextBlock _total = Ui.T("", 12, false, Ui.Sub, new Thickness(0, 6, 0, 0));
-    readonly Border _thumb = new() { Width = 120, Height = 150, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(8, 0, 0, 0) };
     // stafat
     readonly TextBlock _heldText;
     readonly ComboBox _sDia = Ui.Combo(70);
@@ -231,7 +225,6 @@ sealed class ColumnPanelView : StackPanel
     readonly StackPanel _checks = new();
     readonly TextBlock _notes = new() { Foreground = Ui.B(Ui.Orange), TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(12, 0, 12, 8) };
     readonly Button _reset = Ui.Flat("Kthe automatikun");
-    readonly Button _type = Ui.Flat("Zbato te të gjitha", outlineRed: true);
 
     Dictionary<string, string> _vals = new();
     IReadOnlyDictionary<string, string> _auto = new Dictionary<string, string>();
@@ -242,15 +235,11 @@ sealed class ColumnPanelView : StackPanel
     public ColumnPanelView()
     {
         Background = Ui.B(Ui.Paper);
-        var head = new StackPanel { Margin = new Thickness(12, 12, 12, 0) };
+        var head = new StackPanel { Margin = new Thickness(12, 12, 12, 8) };
         var t1 = new WrapPanel();
         t1.Children.Add(_title); t1.Children.Add(_sub);
         head.Children.Add(t1);
         Children.Add(head);
-        Children.Add(_floors);
-        _same.Checked += (_, _) => Fire(EditSession.Scope, EditSession.ColSame);
-        _same.Unchecked += (_, _) => Fire(EditSession.Scope, EditSession.ColOne);
-        Children.Add(_same);
 
         // ---- Seksioni dhe analiza (forcat e MIDAS-it, projektimi në plugin)
         var (c0, b0, r0) = Ui.Card("Seksioni dhe analiza");
@@ -292,12 +281,7 @@ sealed class ColumnPanelView : StackPanel
         left.Children.Add(_rowNb); left.Children.Add(_rowNh); left.Children.Add(_rowN);
         _total.TextWrapping = TextWrapping.Wrap;
         left.Children.Add(_total);
-        var g1 = new Grid();
-        g1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g1.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(left, 0); Grid.SetColumn(_thumb, 1);
-        g1.Children.Add(left); g1.Children.Add(_thumb);
-        b1.Children.Add(g1);
+        b1.Children.Add(left);
         Children.Add(c1);
 
         // ---- Stafat
@@ -355,9 +339,8 @@ sealed class ColumnPanelView : StackPanel
         Children.Add(_notes);
 
         var btns = new WrapPanel { Margin = new Thickness(6, 0, 10, 14), HorizontalAlignment = HorizontalAlignment.Left };
-        btns.Children.Add(_reset); btns.Children.Add(_type);
+        btns.Children.Add(_reset); _reset.ToolTip = "Kthen armimin e këtij kati te ai që zgjedh programi (ruhet me \"Ruaj ndryshimet\").";
         _reset.Click += (_, _) => ResetClicked?.Invoke();
-        _type.Click += (_, _) => ApplyTypeClicked?.Invoke();
         Children.Add(btns);
     }
 
@@ -375,7 +358,7 @@ sealed class ColumnPanelView : StackPanel
     public Dictionary<string, string> Values => new(_vals);
 
     /// <summary>Shfaq panelin për pamjen e llogaritur (<paramref name="fresh"/> = kolonë/kat tjetër: gjithçka rindërtohet).</summary>
-    public void Show(EditView v, IReadOnlyDictionary<string, string> values, IReadOnlyDictionary<string, string> auto, string typeLabel, bool fresh)
+    public void Show(EditView v, IReadOnlyDictionary<string, string> values, IReadOnlyDictionary<string, string> auto, bool fresh)
     {
         var d = v.Column;
         if (d is null) return;
@@ -387,25 +370,6 @@ sealed class ColumnPanelView : StackPanel
             _auto = auto;
             _title.Text = $"{d.Mark} – {d.Axis}";
             _sub.Text = $"{d.Section} · " + (d.Copies > 1 ? $"tip për {d.Copies} kolona ({string.Join(", ", d.Axes)})" : "kolonë e vetme");
-
-            // katet
-            _floors.Children.Clear();
-            foreach (var st in d.Storeys)
-            {
-                var b = new Button
-                {
-                    Content = st.Name, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 2, 2), Cursor = Cursors.Hand,
-                    Background = st.Selected ? Ui.B(Ui.Red) : Brushes.White, Foreground = st.Selected ? Brushes.White : Ui.B(Ui.Ink),
-                    BorderBrush = Ui.B(st.Selected ? Ui.Red : Ui.Line), FontWeight = st.Selected ? FontWeights.SemiBold : FontWeights.Normal,
-                    ToolTip = st.Section, FontSize = 11,
-                };
-                string id = st.ElementId;
-                if (!st.Selected) b.Click += (_, _) => OpenRef?.Invoke($"{ColumnDetailer.Kind}:{id}");
-                _floors.Children.Add(b);
-            }
-            _same.Content = $"Ndryshimi vlen për katet me të njëjtin seksion ({d.SameRange})";
-            _same.Visibility = d.SameLevels.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-            _same.IsChecked = values.GetValueOrDefault(EditSession.Scope) == EditSession.ColSame;
 
             // seksioni dhe analiza
             Analysis(d, v);
@@ -424,16 +388,15 @@ sealed class ColumnPanelView : StackPanel
             _rowN.Visibility = d.IsRect ? Visibility.Collapsed : Visibility.Visible;
             Ui.SetText(_nb.Box, d.Nb.ToString()); Ui.SetText(_nh.Box, d.Nh.ToString()); Ui.SetText(_n.Box, d.Count.ToString());
             bool asOk = d.AsReq <= 0 || d.As >= d.AsReq - 1e-6;
-            _total.Text = $"Gjithsej {d.Count}Ø{d.Dia}" + (d.AsReq > 0 ? $" · nevojitet ≥ {d.AsReq:0} mm² ({(d.Analysis is null ? "MIDAS" : "analiza")})" : " · pa kërkesë nga MIDAS (minimumi EC8)");
+            _total.Text = $"Gjithsej {(d.Design is { Each: not null } x2 ? x2.Text : $"{d.Count}Ø{d.Dia}")}" + (d.AsReq > 0 ? $" · nevojitet ≥ {d.AsReq:0} mm² ({(d.Analysis is null ? "MIDAS" : "analiza")})" : " · pa kërkesë nga MIDAS (minimumi EC8)");
             _total.Foreground = Ui.B(asOk ? Ui.Sub : Ui.Red);
-            _thumb.Child = Ui.Section(d.Outline, d.Hoops, d.Bars, 118, 148);
 
             // stafat
             _sDia.SelectedItem = $"Ø{d.StirrupDia}";
             _hook.Text = d.HookText;
             _heldText.Text = d.AllHeld ? "të gjitha shufrat të mbajtura ✓" : "× disa shufra pa stafë në qoshe";
             _heldText.Foreground = Ui.B(d.AllHeld ? Ui.Green : Ui.Red);
-            string fs = string.Join("|", d.Ties.Select(t => $"{t.Key}:{t.Selected}:{t.Hoops.Count}")) + d.Nb + "x" + d.Nh;
+            string fs = string.Join("|", d.Ties.Select(t => $"{t.Key}:{t.Selected}:{t.Hoops.Count}")) + d.Nb + "x" + d.Nh + d.HandTies + d.HandBars;
             if (fresh || fs != _formSig) { Forms(d); _formSig = fs; }
             _legRow.Visibility = d.IsRect && d.LegsB > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (d.IsRect)
@@ -484,8 +447,6 @@ sealed class ColumnPanelView : StackPanel
             }
             _notes.Text = string.Join("\n", v.Notes.Select(x => "! " + x));
             _notes.Visibility = v.Notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _type.Content = typeLabel;
-            _type.Visibility = d.Copies > 1 ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { _filling = false; }
     }
@@ -579,7 +540,7 @@ sealed class ColumnPanelView : StackPanel
             b.Click += (_, _) => Fire("forma", key);
             _forms.Children.Add(b);
         }
-        if (d.Ties.Count == 0) _forms.Children.Add(Ui.T("sipas formës së seksionit", 12, false, Ui.Sub));
+        if (d.Ties.Count == 0) _forms.Children.Add(Ui.T(d.HandTies || d.HandBars ? "vizatuar me dorë te prerja" : "sipas formës së seksionit", 12, false, Ui.Sub));
     }
 
     void Zones(ColumnPanelData d)

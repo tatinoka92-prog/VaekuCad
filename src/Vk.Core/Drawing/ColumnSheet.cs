@@ -739,7 +739,7 @@ public static partial class ColumnSheet
     static double TieBend(Storey st, RebarSet x) => (st.Long.Select(b => b.Dia).DefaultIfEmpty(20).Max() + x.Dia) / 2;
 
     /// <summary>Stafa që rrethon një vrimë të kolonës së zbrazët.</summary>
-    static bool AroundHole(Section sec, List<P2> loc) => loc.Count > 2 && sec.Holes.Any(h => Geo.Inside(h, Geo.Centroid(loc))
+    internal static bool AroundHole(Section sec, List<P2> loc) => loc.Count > 2 && sec.Holes.Any(h => Geo.Inside(h, Geo.Centroid(loc))
         && Geo.DistToPoly(h, loc[0]) < Geo.DistToPoly(sec.Outline, loc[0]));       // stafa e jashtme i ka grepat brenda
 
     /// <summary>Vizaton dy grepat 135°; kthen qoshen ku janë dhe drejtimin nga brenda (për etiketën e grepit).</summary>

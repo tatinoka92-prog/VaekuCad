@@ -20,7 +20,7 @@ public sealed partial class ComponentWindow
 {
     const string Bench = "Armimi";
     /// <summary>Llojet që e kanë armimin në skedë më vete.</summary>
-    bool Benched => _kind == Components.Beams;
+    bool Benched => _kind is Components.Beams or Components.Columns;
 
     BeamBench? _bench; readonly BeamBenchView _benchView = new(); BeamBenchPanel _benchPanel = null!; readonly EditorView _beamFields = new() { ButtonsVisible = false, Compact = true };
     UIElement[] _sheetRows = Array.Empty<UIElement>(); StackPanel _zoomBar = null!; ColumnDefinition _rightCol = null!; GridSplitter _rightSplit = null!; double _rightWidth = 450;
@@ -30,7 +30,7 @@ public sealed partial class ComponentWindow
     int _sheetsFor; bool _noSheets;
     /// <summary>Përdoruesi i la ndryshimet pa ruajtur: zbrapsja e tyre nuk kalon te tavolina e re.</summary>
     bool _forget;
-    bool SheetsLate => _bench is { } b && (_noSheets || b.Dirty && _sheetsFor != b.Version);
+    bool SheetsLate => Col ? _noSheets : _bench is { } b && (_noSheets || b.Dirty && _sheetsFor != b.Version);
 
     UIElement BenchPane()
     {
@@ -40,7 +40,8 @@ public sealed partial class ComponentWindow
             if (_session is null) return; var v = _values.Where(kv => EditSession.Meta(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             PostUpdate(v).ContinueWith(t => { if (t.Result is { } ev) _beamFields.ShowView(ev, keepEditors: false); }, TaskScheduler.FromCurrentSynchronizationContext());
         };
-        _beamFields.UpdateAsync = PostUpdate; _benchPanel = new BeamBenchPanel(_beamFields, reset) { Guard = Guard, Done = _benchView.Grab }; _benchView.Guard = Guard; _benchView.SaveAsked += () => Save(); _benchView.Visibility = Visibility.Collapsed; return _benchView;
+        _beamFields.UpdateAsync = PostUpdate; _benchPanel = new BeamBenchPanel(_beamFields, reset) { Guard = Guard, Done = _benchView.Grab }; _benchView.Guard = Guard; _benchView.SaveAsked += () => Save(); _benchView.Visibility = Visibility.Collapsed;
+        _colView.Guard = Guard; _colView.SaveAsked += () => Save(); _colView.StoreyAsked += i => Guard("KATI", () => OpenStorey(i)); _colView.Released += () => { if (_colNext is { } n) { _colNext = null; if (_colBench is { } was && Same(was.Values, n.Values)) { n.Adopt(was); ShowColumn(n); } } }; _colView.Visibility = Visibility.Collapsed; return _benchView;
     }
 
     /// <summary>Skeda me të cilën hapet lloji: armimi për trarët, fleta për të tjerët.</summary>
@@ -49,7 +50,7 @@ public sealed partial class ComponentWindow
     /// <summary>Çfarë duket te "Armimi" dhe te fleta: te fleta e trarëve paneli i armimit hiqet, vendin e merr fleta.</summary>
     void Layout()
     {
-        bool on = _seg == Bench; _inBench = on; _benchView.Visibility = on ? Visibility.Visible : Visibility.Collapsed; foreach (var e in _sheetRows) e.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _zoomBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        bool on = _seg == Bench; _inBench = on; _benchView.Visibility = on && !Col ? Visibility.Visible : Visibility.Collapsed; _colView.Visibility = on && Col ? Visibility.Visible : Visibility.Collapsed; foreach (var e in _sheetRows) e.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _zoomBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _sheetText.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sheetPick.Visibility = !on && _sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         bool right = on || !Benched; if (right == _rightSplit.IsVisible && _rightCol.MinWidth > 0 == right) return;
         if (right) { _rightCol.MinWidth = 340; _rightCol.Width = new GridLength(_rightWidth); _rightSplit.Visibility = Visibility.Visible; }
@@ -63,6 +64,7 @@ public sealed partial class ComponentWindow
     void WHand((string Ref, int Version, List<HandBeam> Beams)? hand) { if (hand is { } h && _wSession is { } s && s.Ref == h.Ref) s.SetHand(h.Beams); }
     void WBench(Snap snap, string? beam)
     {
+        if (_wKind == Components.Columns) { snap.Col = _wSession is null ? null : ColumnBench.Of(_wSession, Session.Rules); return; }
         if (_wKind != Components.Beams || _wItem is null || _wBase is null) return; var p = _wSession?.Current ?? _wBase; snap.Bench = (beam is null ? null : BeamBench.Open(p, Session.Rules, beam)) ?? BeamBench.Open(p, Session.Rules, _wItem.ElementId);
     }
 
@@ -70,6 +72,7 @@ public sealed partial class ComponentWindow
 
     void TakeBench(Snap s)
     {
+        if (_colBench is not null && !Col) ShowColumn(null); if (Col) { TakeColumn(s); return; }
         if (!Benched) { if (_bench is not null) ShowBench(null); return; }
         if (s.Bench is { } b)
         {
@@ -88,24 +91,25 @@ public sealed partial class ComponentWindow
 
     void ShowBench(BeamBench? b)
     {
-        if (_bench is not null) _bench.Changed -= BenchChanged; _bench = b; _segRows = null; if (b is not null) b.Changed += BenchChanged; _benchView.Show(b); _benchPanel.Show(b);
+        if (_bench is not null) _bench.Changed -= BenchChanged; _bench = b; if (b is not null) b.Changed += BenchChanged; _benchView.Show(b); _benchPanel.Show(b); RefreshRows();
         if (b is { Message.Length: > 0 }) _status.Text = b.Message; else if (b is not null && _status.Text == Hint) _status.Text = Tips;
     }
 
     void BenchChanged()
     {
         if (_bench is not { } b) return; if (b.Dirty && !_dirty) _dirty = true; if (b.Dirty) _model3d = null; if (b.Message.Length > 0) _status.Text = b.Message;
-        if (_segQueued) return; _segQueued = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { _segQueued = false; FillSegments(); }));
+        RefreshRows();
     }
 
     // ================================================================= segmentet te lista
 
     StackPanel? _segRows; bool _segQueued;
+    void RefreshRows() { if (_segQueued) return; _segQueued = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { _segQueued = false; FillSegments(); })); }
     /// <summary>Trau i zgjedhur hapet te lista në segmentet e tij: një klik e çon te segmenti.</summary>
     UIElement SegmentRows(ComponentItem it) { _segRows = new StackPanel { Margin = new Thickness(0, 5, 0, 2), Tag = it }; FillSegments(); return _segRows; }
     void FillSegments()
     {
-        if (_segRows is not { } p) return; p.Children.Clear(); if (_bench is not { } b || p.Tag is not ComponentItem it || !it.Ids.Contains(b.Key)) return;
+        if (_segRows is not { } p) return; p.Children.Clear(); if (Col) { FillStoreys(p); return; } if (_bench is not { } b || p.Tag is not ComponentItem it || !it.Ids.Contains(b.Key)) return;
         foreach (var sp in b.Ln.Spans)
         {
             int i = sp.I; bool on = i == b.Span; var st = b.Check(i).Status; bool hand = b.HandSpan(i); var g = new DockPanel(); g.Children.Add(Ui.Dot(st == Status.Fail ? Ui.Red : st == Status.NoRebar ? Ui.Grey : hand ? Blue : Ui.Green, 7));

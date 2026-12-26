@@ -393,6 +393,12 @@ Të gjitha modelet e listës janë bërë. Mbetet të lexohen konsolat dhe kapit
 - Kolonat drejtkëndëshe: `4x3Ø20`, `12Ø20`.
 - Çdo formë tjetër: numri dhe diametri, p.sh. `8Ø20`. Shufrat ndahen njëlloj në perimetër, me një në çdo qoshe.
 
+**Shufrat dhe stafat një nga një** vizatohen te dritarja "Armimi" (README, "Armimi i kolonave"): çdo shufër me vendin dhe Ø e vet, stafa e mbyllur, C, romb ose me kënde rreth shufrave që klikohen. Rregullat që mbeten për çdo model:
+- shufrat e qosheve dhe stafa e jashtme e mbyllur (te L, T, + dhe e zbrazëta: stafat e krahëve) nuk hiqen;
+- stafa kalon vetëm nëpër beton: te L me kënd, C-ja lidh vetëm dy shufra që kanë beton mes tyre;
+- shufra më larg se 150 mm nga një e mbajtur, ose dy të mbajtura më larg se 200 mm (DCM) / 150 mm (DCH), del e kuqe (EC2 9.5.3(6), EC8 5.4.3.2.2(11));
+- drita e lirë mes shufrave ≥ 25 mm; të tjerat (ρ, ωwd, α·ωwd, hapat) si te kontrolli i zakonshëm.
+
 **Provë pa Revit/MIDAS:** `dotnet run --project src/Vk.Preview -- modelet dalja/` nxjerr 16 kolona demo, një për çdo model, me fletët K-K-01…16:
 - katrore me reduktim qendror dhe ekscentrik;
 - rreth;

@@ -39,6 +39,13 @@ public sealed class ManualSpec
     public int LegsB { get; set; }
     /// <summary>Këmbët e stafave sipas h; 0 = pluginu.</summary>
     public int LegsH { get; set; }
+    /// <summary>Shufrat e vendosura një nga një te "Armimi" (<see cref="ColumnHand"/>); bosh = sipas <see cref="Long"/> ose programit.</summary>
+    public string Bars { get; set; } = "";
+    /// <summary>Stafat e brendshme të vizatuara me dorë (<see cref="ColumnHand"/>); bosh = sipas formës ose programit; "-" = vetëm e jashtmja.</summary>
+    public string Hoops { get; set; } = "";
+    /// <summary>Lartësia e zonës së dendur poshtë dhe lart (mm, nga faqja e soletës ose e traut); 0 = lcr e programit (EC8 5.4.3.2.2(4)).</summary>
+    public double ZoneBot { get; set; }
+    public double ZoneTop { get; set; }
 
     /// <summary>"50x60" / "50×60" / "500x600" → (b, h) në mm; numrat ≤ 300 janë cm.</summary>
     public static (double B, double H)? ParseSection(string s)

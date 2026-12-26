@@ -75,7 +75,7 @@ public static partial class Components
                 string id = g.Rep.Storeys[0].Col.Id;
                 var axes = g.Members.Select(m => m.Where).ToList();
                 var st0 = g.Rep.Storeys[0];
-                string lng = st0.Long.Count > 0 ? $"{st0.Long.Sum(x => x.Count)}Ø{st0.Long.Max(x => x.Dia):0}" : "";
+                string lng = st0.Long.Count > 0 ? $"{st0.Main.Sum(x => x.Count)}Ø{st0.Long.Max(x => x.Dia):0}" : "";
                 var sps = g.Rep.Storeys.SelectMany(t => t.Stirrups).Where(x => x.Spacing > 0).ToList();
                 string stf = sps.Count > 0 ? $"Ø{sps.Max(x => x.Dia):0}/" + string.Join("/", sps.Select(x => Math.Round(x.Spacing / 5) * 0.5).Distinct().OrderBy(x => x).Select(x => Num.F(x, "0.#"))) : "";
                 bool man = p.Manual.Columns.Any(c => axes.Contains(c.Target) || c.Locations.Any(axes.Contains));

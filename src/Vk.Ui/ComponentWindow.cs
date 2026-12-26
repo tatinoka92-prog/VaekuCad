@@ -94,7 +94,7 @@ public sealed partial class ComponentWindow : Window
     readonly MenuItem _layouts = new() { Header = "Krijo edhe layout për çdo fletë", IsCheckable = true };
 
     /// <summary>Udhëzimi kur s'ka gjë tjetër për të thënë: te Armimi flitet për shufrat, te fleta për blloqet.</summary>
-    string Tips => _seg == Bench ? "Klik = zgjidh · tërhiq skajin e shufrës ose kufirin e stafave · Delete = fshi · rrota = zmadho · Ctrl+Z = kthe" : Hint;
+    string Tips => _seg == Bench && Col ? "Klik = zgjidh · tërhiq shufrën ose kufirin e zonës · Delete = fshi · PageUp / PageDown = kati tjetër · Ctrl+Z = kthe" : _seg == Bench ? "Klik = zgjidh · tërhiq skajin e shufrës ose kufirin e stafave · Delete = fshi · rrota = zmadho · Ctrl+Z = kthe" : Hint;
     static string Hint => Host.Standalone ? "Klik në fletë → zgjidhet në panel · blloqet i tërheq me maus · Ctrl+klik ose dritare me maus = disa bashkë" : "Klik në fletë → zgjidhet në panel · AutoCAD nuk preket deri te \"Design\"";
 
     /// <summary>
@@ -158,7 +158,7 @@ public sealed partial class ComponentWindow : Window
     PanelDraft? _pendingDraft;
     /// <summary>Ndryshimet e panelit që nuk janë ruajtur ende, për ruajtjen automatike; null = asnjë.</summary>
     public static PanelDraft? Draft() =>
-        _one is { _closed: false, _dirty: true, _session: { } s } w ? new PanelDraft(w._kind, s.Ref, w._view?.Title ?? w._item?.Mark ?? "", w.CurrentValues(), w._bench is { Dirty: true } b ? b.Result() : null) : _one is { _closed: false } o ? o._pendingDraft : null;
+        _one is { _closed: false, _dirty: true, _session: { } s } w ? new PanelDraft(w._kind, s.Ref, w._view?.Title ?? w._item?.Mark ?? "", w.CurrentValues(), w._bench is { Dirty: true } b ? b.Result() : null, w._colBench?.Carry) : _one is { _closed: false } o ? o._pendingDraft : null;
 
     /// <summary>Ruan panelin e hapur, kur ka ndryshime, dhe vazhdon.</summary>
     internal static void SaveAll(Action then)
@@ -339,7 +339,7 @@ public sealed partial class ComponentWindow : Window
         warn.Children.Add(new ScrollViewer { Content = _warn, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         warn.Children.Add(_resetMoves);
         Put(warn, 3);
-        _sheetRows = new UIElement[] { optRow, host, warn }; Put(BenchPane(), 1); Grid.SetRowSpan(_benchView, 3);
+        _sheetRows = new UIElement[] { optRow, host, warn }; Put(BenchPane(), 1); Grid.SetRowSpan(_benchView, 3); Put(_colView, 1); Grid.SetRowSpan(_colView, 3);
 
         _sheetView.BlocksMoved += m => Guard("LËVIZ", () => Moved(m));
         _sheetView.BlockClicked += (_, rf) => Guard("ELEMENTI", () => PanelFor(rf));
@@ -526,7 +526,7 @@ public sealed partial class ComponentWindow : Window
         Segs();
         Layout();
         if (_status.Text == was) _status.Text = Tips;
-        if (s == Bench) { if (_status.Text.StartsWith("3D:")) _status.Text = Tips; _benchView.Grab(); return; }
+        if (s == Bench) { if (_status.Text.StartsWith("3D:")) _status.Text = Tips; Grab(); return; }
         bool d3 = s == "3D";
         _view3d.Visibility = d3 ? Visibility.Visible : Visibility.Collapsed;
         _sheetView.Visibility = d3 ? Visibility.Collapsed : Visibility.Visible;
@@ -548,21 +548,13 @@ public sealed partial class ComponentWindow : Window
     {
         _editor.ButtonsVisible = false;
         _editor.UpdateAsync = PostUpdate;
-        _colPanel.Changed += vals => PostUpdate(vals);
-        _colPanel.OpenRef += rf => Ask(() => OpenRef(rf), null);
+        _colPanel.Changed += vals => FromColumnPanel(vals);
         _colPanel.ResetClicked += () =>
         {
             // "Kthe automatikun": vetëm shtrirja mbetet; ruhet me "Ruaj ndryshimet"
             var v = _values.Where(kv => kv.Key == EditSession.Scope).ToDictionary(kv => kv.Key, kv => kv.Value);
-            PostUpdate(v);
-            _status.Text = "U kthye te armimi i pluginit – shtyp \"Ruaj ndryshimet\" që të hiqen ndryshimet me dorë nga projekti.";
-        };
-        _colPanel.ApplyTypeClicked += () =>
-        {
-            if (_session is null) return;
-            var v = _colPanel.Values;
-            v[EditSession.TypeKey] = $"{EditSession.TypeAll} {_session.TypeMark} ({_session.TypeAxes.Count} kolona)";
-            Save(v);
+            FromColumnPanel(v);
+            _status.Text = "U kthye te armimi i programit – shtyp \"Ruaj ndryshimet\" që të hiqen ndryshimet me dorë nga projekti.";
         };
         _wallBox.Children.Add(_editor);
         _wallReset.HorizontalAlignment = HorizontalAlignment.Left;
@@ -659,6 +651,9 @@ public sealed partial class ComponentWindow : Window
         public BeamBench? Bench;
         public int? BenchSpan;
         public bool BenchUnsaved;
+        /// <summary>Kolonat: tavolina e katit të hapur dhe nëse kolona ka ndryshime të paruajtura (edhe te katet e tjera).</summary>
+        public ColumnBench? Col;
+        public bool Unsaved;
         /// <summary>Fleta nuk u ndërtua: ndërtohet kur hapet.</summary>
         public bool Late;
         /// <summary>Armimi (versioni i tavolinës) me të cilin u ndërtua fleta.</summary>
@@ -708,11 +703,11 @@ public sealed partial class ComponentWindow : Window
                 {
                     VkLog.Write("DRITARJA-SFONDI", err);
                     _status.Text = "GABIM: " + err.GetBaseException().Message + $" (detajet te {VkLog.PathText})";
-                    _right.IsEnabled = true;
+                    Hold(false);
                     tcs.TrySetResult(false);
                     return;
                 }
-                if (res is null || !mustRun && Stale(t, level)) { tcs.TrySetResult(false); return; }
+                if (res is null || !mustRun && Stale(t, level)) { if (level == Lvl.Open && !Stale(t, level)) Hold(false); tcs.TrySetResult(false); return; }
                 Guard("SHFAQ", () => Apply(res));
                 tcs.TrySetResult(true);
                 if (res.Then is { } then) Guard("PASTAJ", then);
@@ -749,11 +744,12 @@ public sealed partial class ComponentWindow : Window
     }
 
     /// <summary>Hap panelin e elementit dhe ndërton fletët e tij.</summary>
-    void WOpen(Snap snap, ComponentItem? it, string? reference, SheetOptions opt, string? beam = null, PanelDraft? draft = null)
+    void WOpen(Snap snap, ComponentItem? it, string? reference, SheetOptions opt, string? beam = null, PanelDraft? draft = null, ColumnCarry? carry = null, Dictionary<string, string>? values = null)
     {
         _wItem = it;
         // rreshti i listës është tipi (T1 ×4, TR1 ×3 …): ndryshimi vlen për gjithë tipin; kolonat kanë zgjedhjen e tyre te paneli
-        _wSession = it is null || it.Ref.Length == 0 || _wBase is null ? null : RebarEditor.Open(_wBase, Session.Rules, reference ?? it.Ref, type: _wKind != Components.Columns);
+        _wSession = it is null || it.Ref.Length == 0 || _wBase is null ? null : RebarEditor.Open(_wBase, Session.Rules, reference ?? it.Ref, type: _wKind != Components.Columns, carry: draft?.Columns ?? carry);
+        if (values is not null) _wSession?.Update(values);
         snap.Item = it;
         snap.Fresh = true;
         if (draft is not null && _wSession is not null)
@@ -777,7 +773,7 @@ public sealed partial class ComponentWindow : Window
 
     void WSheets(Snap snap, SheetOptions opt)
     {
-        if (_inBench && _wKind == Components.Beams) { snap.Late = true; return; }
+        if (_inBench && (_wKind == Components.Beams || _wKind == Components.Columns)) { snap.Late = true; return; }
         if (_wItem is null || _wBase is null) { snap.Sheets = new(); snap.Scenes = new(); return; }
         var p = _wSession?.Current ?? _wBase;
         var log = new List<string>();
@@ -798,7 +794,7 @@ public sealed partial class ComponentWindow : Window
         var draft = _pendingDraft ?? (mark is null && id is null ? Draft() : null); _pendingDraft = null;
         string? keepId = _item?.RowKey, keepRef = _session?.Ref, keepBeam = _bench?.Key;
         var opt = CloneOpt();
-        _right.IsEnabled = false;
+        Hold(true);
         _model3d = null;
         Post(Lvl.Open, detail ? "duke armuar…" : "duke ngarkuar…", () =>
         {
@@ -833,10 +829,10 @@ public sealed partial class ComponentWindow : Window
         Ask(() =>
         {
             _kind = kind;
-            _item = null; _session = null; _view = null; _filter = "all"; _floor = "";
+            _item = null; _session = null; _view = null; _filter = "all"; _floor = ""; if (_search.Text.Length > 0) _search.Text = "";      // kërkimi i skedës tjetër e linte listën bosh
             _sheets.Clear(); _scenes.Clear(); _sheetIdx = -1;
             _sheetView.Show(null, false);
-            ShowBench(null);
+            ShowBench(null); ShowColumn(null);
             Tabs(); FirstSegment();
             Reload(detail: false);
         }, null);
@@ -849,7 +845,7 @@ public sealed partial class ComponentWindow : Window
         _model3d = null;
         FillList();
         var opt = CloneOpt();
-        _right.IsEnabled = false;
+        Hold(true);
         Post(Lvl.Open, $"duke hapur {it.Mark}…", () => { var snap = new Snap { KeepView = keepView }; WOpen(snap, it, reference, opt); return snap; });
     }
 
@@ -859,7 +855,7 @@ public sealed partial class ComponentWindow : Window
         if (_item is null) return;
         var it = _item;
         var opt = CloneOpt();
-        _right.IsEnabled = false;
+        Hold(true);
         _model3d = null;
         // fleta është e njëjta: zmadhimi dhe vendi i pamjes mbeten siç i la përdoruesi
         Post(Lvl.Open, "duke hapur panelin…", () => { var snap = new Snap { KeepView = true }; WOpen(snap, it, reference, opt); return snap; });
@@ -874,7 +870,7 @@ public sealed partial class ComponentWindow : Window
         {
             var it = _item;
             var opt = CloneOpt();
-            _right.IsEnabled = false;
+            Hold(true);
             _model3d = null;
             Post(Lvl.Open, $"duke hapur {axis}…", () =>
             {
@@ -992,10 +988,10 @@ public sealed partial class ComponentWindow : Window
             _view = s.View;
             _values = s.Values;
             _autoOf = s.Auto;
-            if (s.Fresh || s.Saved) _dirty = s.Restored;
+            if (s.Fresh || s.Saved) _dirty = s.Restored || s.Unsaved;
             TakeBench(s);
             ShowPanel(s.Fresh || s.Saved);
-            _right.IsEnabled = true;
+            Hold(false);
         }
         if (s.Late) LateSheets(s);
         if (s.Sheets is not null)
@@ -1023,7 +1019,7 @@ public sealed partial class ComponentWindow : Window
             if (s.Fresh) _viewFmt = new();
             ShowOptions();
             if (_seg == "3D") Post3D();
-            else if ((s.Fresh || s.Saved) && _item is not null)
+            else if ((s.Fresh || s.Saved || Col && _viewFmt.Count == 0) && _item is not null)
             {
                 var o = CloneOpt();
                 if (Col) Post(Lvl.Hint, "", () => JobHints(o));
@@ -1054,7 +1050,7 @@ public sealed partial class ComponentWindow : Window
         if (_view.Column is not null)
         {
             _right.Content = _colPanel;
-            _colPanel.Show(_view, _values, _autoOf, $"Zbato te të {_session.TypeAxes.Count} ({_session.TypeMark})", fresh);
+            _colPanel.Show(_view, _values, _autoOf, fresh);
         }
         else if (_bench is not null)
         {
@@ -1466,6 +1462,8 @@ public sealed partial class ComponentWindow : Window
         if (RebarEditor.Parse(reference) is not { } q) return;
         string rf = $"{q.Kind}:{q.Id}{(q.Level.Length > 0 ? "|" + q.Level : "")}";
         if (_session is not null && (_session.Ref == rf || _session.Id == q.Id && q.Level.Length == 0)) return;
+        // një kat tjetër i së njëjtës kolonë: ndryshimet e paruajtura e ndjekin
+        if (_colBench is { } cb && cb.S.Storeys.FindIndex(t => t.Col.Id == q.Id) is >= 0 and var at) { OpenStorey(at); return; }
         // zgjedhja e një blloku nuk e ndërpret punën: me ndryshime të paruajtura paneli mbetet ku është
         if (_dirty && _session is not null)
         {
@@ -1493,7 +1491,7 @@ public sealed partial class ComponentWindow : Window
         go();
     }
 
-    Dictionary<string, string> CurrentValues() =>
+    Dictionary<string, string> CurrentValues() => Col && _colBench is { } cb ? new(cb.Values) :
         ReferenceEquals(_right.Content, _colPanel) ? _colPanel.Values : ReferenceEquals(_right.Content, _benchPanel) ? _beamFields.Read() : ReferenceEquals(_right.Content, _wallBox) ? _editor.Read() : new Dictionary<string, string>(_values);
 
     /// <summary>
@@ -1506,7 +1504,7 @@ public sealed partial class ComponentWindow : Window
         var vals = values ?? CurrentValues();
         string rf = _session.Ref, title = _view?.Title ?? _item.Mark;
         var it = _item;
-        var opt = CloneOpt(); var hand = Pending(); string? beam = _bench?.Key;
+        var opt = CloneOpt(); var hand = Pending(); string? beam = _bench?.Key, col = Col ? _session.Id : null; var carry = _colBench?.Carry;
         _status.Text = "duke ruajtur…";
         Post(Lvl.Open, "duke ruajtur…", () =>
         {
@@ -1515,7 +1513,7 @@ public sealed partial class ComponentWindow : Window
             {
                 // projekti u ringarkua ndërkohë: vlerat i jepen të njëjtit element te modeli i ri
                 if (Session.Project is not null && !ReferenceEquals(Session.Project, _wLive)) { WBase(false, snap); _wSession = null; }
-                if (_wSession?.Ref != rf && _wBase is not null) _wSession = RebarEditor.Open(_wBase, Session.Rules, rf, type: _wKind != Components.Columns);
+                if (_wSession?.Ref != rf && _wBase is not null) _wSession = RebarEditor.Open(_wBase, Session.Rules, rf, type: _wKind != Components.Columns, carry: carry);
             }
             if (_wSession is null) { snap.Message = $"Ndryshimet e {title} nuk u ruajtën: elementi nuk është më te modeli."; return snap; }
             WHand(hand);
@@ -1541,8 +1539,8 @@ public sealed partial class ComponentWindow : Window
             }
             snap.DocError = Host.SaveDoc?.Invoke();
             snap.Items = Components.List(_wBase, Session.Rules, _wKind, snap.Checks);
-            // një tra i ndryshuar veç nga të njëjtët (T7 → T7a) merr rreshtin e vet te lista
-            var item = (beam is null ? null : snap.Items.FirstOrDefault(i => i.Ids.Contains(beam))) ?? snap.Items.FirstOrDefault(i => i.RowKey == it.RowKey) ?? snap.Items.FirstOrDefault(i => i.Ids.Contains(it.ElementId)) ?? snap.Items.FirstOrDefault(i => i.Mark == it.Mark) ?? it;
+            // një tra ose kolonë e ndryshuar veç nga të njëjtat (T7 → T7a) merr rreshtin e vet te lista
+            var item = ((beam ?? col) is not { } own ? null : snap.Items.FirstOrDefault(i => i.Ids.Contains(own))) ?? snap.Items.FirstOrDefault(i => i.RowKey == it.RowKey) ?? snap.Items.FirstOrDefault(i => i.Ids.Contains(it.ElementId)) ?? snap.Items.FirstOrDefault(i => i.Mark == it.Mark) ?? it;
             _wItem = item;
             snap.Item = item;
             _wSession = RebarEditor.Open(_wBase, Session.Rules, beam is null || item.Ref.Length == 0 ? rf : item.Ref, type: _wKind != Components.Columns);

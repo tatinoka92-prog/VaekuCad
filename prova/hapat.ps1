@@ -86,9 +86,18 @@ function Banner { Txt '^[✓×] (KALON|NUK KALON)' }
 # hap një demo nga Ballina; ndryshimet e demos së mëparshme nuk ruhen (programi pyet për to)
 function Demo([string]$rx) { Front (Win $Kryesorja); [void](Click 'Projekt demo' 'Text'); [void](Click $rx '' 6); if (Box '^(No|Jo)$' 2) { Start-Sleep 1 }; $t = Main-Status '^(Gati:|GABIM)' 120; Settle; if ($t -match '^GABIM') { throw $t }; $t }
 function NoBox { $t = Box '' 0; if ($t) { Keys '{ESC}'; throw "dialog i papritur: $t" } }
+function Id([string]$id, [int]$sec = 10) { $kushti = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id); Until { (Arm).FindFirst($TS::Descendants, $kushti) } $sec "elementi '$id'" }
+function KlikId([string]$id) { $e = Id $id; if (-not $e.Current.IsEnabled) { return $false }; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); $true }
+# teksti te paneli djathtas (lista dhe vizatimi mund të kenë të njëjtin tekst)
+function Paneli([string]$rx) { (Until { @(Els $rx 'Text' (Arm) | Where-Object { -not $_.Off -and $_.L -gt (Arm).Current.BoundingRectangle.Right - 440 }) } 10 "te paneli '$rx'")[0].Name }
+# prerja e kolonës te Armimi: skajet e betonit (piksela të ekranit), sa shufra dhe stafa
+function Kolbenku { $e = Id 'benkKolona'; $b = $e.Current.BoundingRectangle; $s = $e.Current.ItemStatus; if ($s -notmatch '^prerja (-?\d+) (-?\d+) (-?\d+) (-?\d+) lartesia (-?\d+) (-?\d+) (-?\d+) shufra (\d+) stafa (\d+)$') { throw "prerja e kolonës: '$s'" }; @{ L = [int]$b.X + [int]$Matches[1]; R = [int]$b.X + [int]$Matches[2]; T = [int]$b.Y + [int]$Matches[3]; B = [int]$b.Y + [int]$Matches[4]; N = [int]$Matches[8]; S = [int]$Matches[9] } }
 # blloku i fletës nën maus: kërkon me radhë pika derisa shiriti poshtë shkruan "Blloku: …"
 function FindBlock([string]$rx) {
-  $w = (Arm).Current.BoundingRectangle; $x0 = [int]$w.X + 560; $x1 = [int]$w.Right - 700; $y0 = [int]$w.Y + 190; $y1 = [int]$w.Bottom - 110
+  # vendi i fletës brenda pamjes ("zmadhimi 3.2 vendi 10;900"): fleta e plotë rri në mes, e zmadhuara mbush gjithë pamjen
+  $f = (Arm).FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'fleta'))); $w = $f.Current.BoundingRectangle; $m = 12
+  if ($f.Current.ItemStatus -match ' vendi (-?\d+);') { $m = [Math]::Min([int]($w.Width / 3), [Math]::Max(12, [int]$Matches[1] + 8)) }
+  $x0 = [int]$w.X + $m; $x1 = [int]$w.Right - $m; $y0 = [int]$w.Y + 12; $y1 = [int]$w.Bottom - 12
   $st = (Arm).FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'gjendja')))
   for ($y = $y0; $y -lt $y1; $y += 30) { for ($x = $x0; $x -lt $x1; $x += 30) {
     [Inp]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 25; $t = $st.Current.Name
@@ -117,14 +126,27 @@ Step 'kolonat: hapi 45 nuk duhet të kalojë' {
 }
 Step 'kolonat: këmbët e stafave' { Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^2$'; Settle; NoBox; $t = Banner; if ($t -notmatch 'NUK KALON') { throw "2 këmbë me 3 shufra: $t" }; Pick (AtRow '^Këmbët$' 'ComboBox' '' 0) '^4$'; Settle; NoBox; "2 këmbë: $t · 4 këmbë: $(Banner)" }
 Step 'kolonat: seksioni 50x70 dhe kthimi' {
-  SetBox (AtRow '^Seksioni b × h' 'Edit') '50x70'; Settle; NoBox; $t = Txt '^\d+×\d+ · '; if ($t -notmatch '^50×70') { throw $t }
-  [void](Click '^Kthe seksionin e modelit$' 'Button' 5); Settle; NoBox; "$t → $(Txt '^\d+×\d+ · ')"
+  SetBox (AtRow '^Seksioni b × h' 'Edit') '50x70'; Settle; NoBox; $t = Paneli '^\d+×\d+ · '; if ($t -notmatch '^50×70') { throw $t }
+  [void](Click '^Kthe seksionin e modelit$' 'Button' 5); Settle; NoBox; "$t → $(Paneli '^\d+×\d+ · ')"
 }
 Step 'kolonat: ruajtja me Ctrl+S' {
   Keys '^s'; $t = Txt '^(U ruajt|GABIM|Projekti u ringarkua)'; Settle; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
   "$t · $(Txt '^Me dorë')"
 }
+# Armimi i kolonës: shufra me maus te faqja, shpërndarja, Ctrl+Z / Ctrl+Y, kati tjetër pa ruajtur dhe kthimi, ruajtja
+Step 'kolonat: Armimi – shufra me maus, kati tjetër dhe ruajtja' {
+  $a = Kolbenku; $v0 = Banner; if (-not (KlikId 'kolShufer')) { throw 'mjeti Shufër është i fikur' }; $b = $a
+  # vendi i lirë midis dy shufrave të faqes së majtë: provohen disa lartësi
+  foreach ($q in 0.2, 0.26, 0.32, 0.38, 0.44) { [Inp]::Click([int]($a.L + 10), [int]($a.B - ($a.B - $a.T) * $q)); Settle; NoBox; $b = Kolbenku; if ($b.N -gt $a.N) { break } }
+  if ($b.N -le $a.N) { throw "asnjë shufër e re: $($a.N) · $((Id 'kolUdhezimi').Current.Name)" }; Keys '{ESC}'; Shot 'kolonat_shufra'
+  [void](KlikId 'kolShperndaj'); Settle; NoBox; $v1 = Banner; Keys '^z'; Settle; Keys '^z'; Settle; $c = Kolbenku; if ($c.N -ne $a.N) { throw "Ctrl+Z: $($c.N) shufra, ishin $($a.N)" }
+  Keys '^y'; Settle; $c = Kolbenku; if ($c.N -ne $b.N) { throw "Ctrl+Y: $($c.N) shufra, ishin $($b.N)" }
+  [void](KlikId 'segmenti4'); Settle; NoBox; $k = Kolbenku; Shot 'kolonat_kati_tjeter'; if ($k.N -eq $b.N) { throw "KATI 3 ka $($k.N) shufra, si THEMELI i ndryshuar" }; [void](KlikId 'segmenti1'); Settle; NoBox; $c = Kolbenku; if ($c.N -ne $b.N) { throw "pas kthimit te THEMELI: $($c.N) shufra, ishin $($b.N)" }
+  Keys '^s'; $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle; NoBox; if ($t -notmatch '^U ruajt') { throw $t }; $c = Kolbenku; if ($c.N -ne $b.N) { throw "pas ruajtjes: $($c.N) shufra, ishin $($b.N)" }
+  "$v0 → $v1 · $($a.N) → $($b.N) shufra, $($b.S) stafa · KATI 3 $($k.N) · $t"
+}
 Step 'fleta: zvarritja e një blloku me maus' {
+  if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot 'kolonat_fleta'
   $b = FindBlock '^Blloku: prerja'; [Inp]::Drag($b.X, $b.Y, $b.X - 60, $b.Y + 40); Start-Sleep -Milliseconds 500; NoBox
   Txt 'zhvendosur '
 }
@@ -175,12 +197,12 @@ Step 'fleta: shkalla e pamjes 1:75 dhe kthimi te auto' {
   Pick $c[1] '^Auto'; Settle 90; NoBox; $t
 }
 Step 'kolonat: ruajtja te kati tjetër nuk prek THEMELI-n' {
-  $b0 = Txt '^Gjithsej '; [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $b3 = Txt '^Gjithsej '
-  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); Start-Sleep -Milliseconds 500; Settle; NoBox; [void](Click '(?-i)^THEMELI$' 'Button' 5 (Arm)); Settle; NoBox; $b1 = Txt '^Gjithsej '
+  [void](KlikId 'segmenti1'); Settle; NoBox; $b0 = Txt '^Gjithsej '; [void](KlikId 'segmenti4'); Settle; NoBox; $b3 = Txt '^Gjithsej '
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); Start-Sleep -Milliseconds 500; Settle; NoBox; [void](KlikId 'segmenti1'); Settle; NoBox; $b1 = Txt '^Gjithsej '
   if ($b0 -ne $b1) { throw "THEMELI para: $b0, pas ruajtjes te KATI 3: $b1" }; "THEMELI $b1 · KATI 3 $b3"
 }
 Step 'kolonat: kati tjetër dhe kolona tjetër' {
-  [void](Click '^KATI 3$' 'Button' 5 (Arm)); Settle; NoBox; $f3 = Txt '^KATI 3 · h'
+  [void](KlikId 'segmenti4'); Settle; NoBox; $f3 = Txt '^KATI 3 · h'
   $k = @(Els '^K2  ' 'Text' (Arm))[0]; [Inp]::Click($k.X, $k.Y); Settle; NoBox; $t = Txt '^K\d+ – '; if ($t -notmatch '^K2') { throw $t }; "$f3 · $t"
 }
 Step 'kolonat: kërkimi' { $e = @(Els '' 'Edit' (Arm) | Sort-Object T)[0]; [Inp]::Click($e.X, $e.Y); Keys 'K3'; [void](Until { @(Els '^K\d+  ' 'Text' (Arm)).Count -eq 1 } 10 'vetëm rreshti K3'); $t = @(Els '^K\d+  ' 'Text' (Arm))[0].Name; if ($t -notmatch '^K3') { throw $t }; Keys '^a'; Keys '{DELETE}'; [void](Until { @(Els '^K\d+  ' 'Text' (Arm)).Count -ge 3 } 10 'lista pa kërkim'); "$t nga $(@(Els '^K\d+  ' 'Text' (Arm)).Count)" }
@@ -225,8 +247,6 @@ Step 'muret: mbyllja' { CloseWin (Arm); NoBox }
 }
 
 # --------------------------------------------------------------- dritaret e tjera: një skedë për çdo komponent
-function Id([string]$id, [int]$sec = 10) { $kushti = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id); Until { (Arm).FindFirst($TS::Descendants, $kushti) } $sec "elementi '$id'" }
-function KlikId([string]$id) { $e = Id $id; if (-not $e.Current.IsEnabled) { return $false }; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); $true }
 function Rreshtat { @(Els '' 'ListItem' (Arm) | Where-Object { $_.On -and $_.L -lt (Arm).Current.BoundingRectangle.X + 100 -and -not $_.Off } | Sort-Object T) }
 # hap skedën: lista, fleta, pamja, prerjet, 3D
 function Skeda([string]$kind, [string]$koka, [string]$emri) {
@@ -348,7 +368,7 @@ Step 'nga zero: kolona dhe trarë mbi akse' {
 Step 'nga zero: soleta, ruajtja dhe skedat e armimit' {
   $n = Ndryshime; [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); KId 'formaDrejt'; Kliko 0 0; Kliko 1150 550; $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soletë') { throw "soleta: $(Ndryshime), para $n · $t" }
   Keys '{ESC}'; Keys '{ESC}'; Keys '^s'; Settle 120; $u = Stat; NoBox; Shot 'zero_ruajtur'; if ($u -notmatch '^U ruajt') { throw $u }
-  KId 'skeda_traret'; [void](Arm); Settle 90; NoBox; $v = Txt 'pa forca nga analiza'; Shot 'zero_armimi'; if ($v -notmatch '^KALON') { throw "trau: $v" }; CloseWin (Arm); NoBox; "$t · $v"
+  KId 'skeda_traret'; [void](Arm); Settle 90; NoBox; [void](Txt 'pa forca nga analiza'); $v = Txt '^KALON \d'; Shot 'zero_armimi'; CloseWin (Arm); NoBox; "$t · $v"
 }
 Step 'nga zero: ngarkesat – dyqan, mur ndarës, ruajtja' {
   $n = Ndryshime; KId 'ngarkesat'; Settle 30; Kliko 300 200; [void](PTxt '^Fusha e zgjedhur$'); [void](Click '^dyqan 4' 'Button' 5 (Pln)); $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch 'Dyqan') { throw "përdorimi: $(Ndryshime), para $n · $t" }

@@ -4,10 +4,21 @@ namespace Vk.Core.Rules;
 public sealed record SectionBars(int Dia, IReadOnlyList<P2> Pos, IReadOnlyList<Hoop> Hoops)
 {
     public int Count => Pos.Count;
-    public double As => Count * Urim.Area(Dia);
+    public double As => Each is null ? Count * Urim.Area(Dia) : Each.Sum(d => Urim.Area(d));
+    /// <summary>Ø e çdo shufre kur nuk janë njësoj (me dorë: qoshet Ø20, mesi Ø16); null = të gjitha <see cref="Dia"/>.</summary>
+    public IReadOnlyList<int>? Each { get; init; }
+    public int DiaOf(int k) => Each is null ? Dia : Each[k];
+    public int MaxDia => Each is null ? Dia : Each.Max();
+    public int MinDia => Each is null ? Dia : Each.Min();
+    /// <summary>Prerja është bërë me dorë te "Armimi": shufrat vazhdojnë te shoqja më e afërt sipër.</summary>
+    public bool Hand { get; init; }
+    /// <summary>Shufrat me Ø-në e tyre.</summary>
+    public IReadOnlyList<(P2 At, double Dia)> Bars => Pos.Select((p, k) => (p, (double)DiaOf(k))).ToList();
+    /// <summary>"12Ø20" ose "4Ø20 + 8Ø16".</summary>
+    public string Text => Each is null ? $"{Count}Ø{Dia}" : string.Join(" + ", Each.GroupBy(d => d).OrderByDescending(g => g.Key).Select(g => $"{g.Count()}Ø{g.Key}"));
     /// <summary>Drejtkëndësh: shufrat për faqe (nx × ny).</summary>
     public ColumnBars? Grid { get; init; }
-    public override string ToString() => Grid?.ToString() ?? $"{Count}Ø{Dia}";
+    public override string ToString() => Grid?.ToString() ?? Text;
 }
 
 /// <summary>
@@ -682,6 +693,18 @@ public static class Confinement
 /// <summary>Cilat shufra mbahen nga stafat (EC8 5.4.3.2.2(11), EC2 9.5.3(6)).</summary>
 public static class Restraint
 {
+    /// <summary>Largësitë ndërmjet shufrave të njëpasnjëshme të mbajtura (sipas perimetrit; kolona e zbrazët: brenda çdo unaze).</summary>
+    public static List<(P2 A, P2 B, double Len)> Gaps(Section sec, IEnumerable<P2> held)
+    {
+        var restrained = held.OrderBy(q => sec.PerimeterParam(q)).ToList();
+        var rings = sec.Hollow
+            ? new[] { restrained.Where(q => !SectionDesign.InnerRing(sec, q)).ToList() }
+                .Concat(sec.Holes.Select(h => restrained.Where(q => SectionDesign.InnerRing(sec, q) && Geo.DistToPoly(h, q) <= sec.Holes.Min(o => Geo.DistToPoly(o, q)) + 1)
+                                                        .OrderBy(q => Geo.PerimeterParam(h, q)).ToList())).ToList()
+            : new List<List<P2>> { restrained };
+        return rings.SelectMany(ring => ring.Select((q, k) => (q, ring[(k + 1) % ring.Count], (ring[(k + 1) % ring.Count] - q).Len))).ToList();
+    }
+
     /// <summary>
     /// Shufra mbahet kur është: në një qoshe stafe me kënd të brendshëm ≤ 135°, në kryqëzimin e dy stafave
     /// (qoshja e brendshme e L/T), ose përgjatë një pjese të lakuar (rreth, harqet e ovales).

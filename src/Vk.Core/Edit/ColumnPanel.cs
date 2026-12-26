@@ -29,7 +29,7 @@ public sealed record PanelCheck(string Name, string Value, bool Ok, string Ref, 
 /// </summary>
 public sealed class ColumnPanelData
 {
-    public string Mark { get; init; } = "";
+    public string Mark { get; internal set; } = "";
     public string Axis { get; init; } = "";
     public string Section { get; init; } = "";
     public int Copies { get; init; } = 1;
@@ -57,6 +57,11 @@ public sealed class ColumnPanelData
     public IReadOnlyList<P2> Outline { get; init; } = Array.Empty<P2>();
     public List<(P2 At, double Dia)> Bars { get; } = new();
     public List<IReadOnlyList<P2>> Hoops { get; } = new();
+    /// <summary>Prerja siç armohet: shufrat me Ø-në e tyre dhe stafat (për vizatimin te "Armimi").</summary>
+    public SectionBars? Design { get; set; }
+    /// <summary>Shufrat ose stafat e brendshme janë vendosur me dorë te "Armimi".</summary>
+    public bool HandBars { get; init; }
+    public bool HandTies { get; init; }
 
     // stafat
     public int StirrupDia { get; init; }
@@ -127,21 +132,24 @@ public static class ColumnPanel
         string chosen = p.Chosen.GetValueOrDefault(ColumnDetailer.Kind + ":" + id)?.GetValueOrDefault("gjatësor") ?? "";
 
         // rregullat e katit me opsionet me dorë (si ColumnDetailer)
-        var rr = r;
+        var zones = Columns.StirrupZones(st).OrderBy(z => z.Z0).ToList();
+        int dst = zones.Count > 0 ? (int)zones.Max(z => z.Dia) : r.StirrupDia;
+        var rr = dst == r.StirrupDia ? r : r.WithStirrup(dst);
         if (spec is { Ties.Length: > 0 } or { LegsB: > 0 } or { LegsH: > 0 })
         {
-            rr = r.Copy();
+            rr = rr.Copy();
             if (spec.Ties.Length > 0) rr.ColumnTies = spec.Ties;
             if (spec.LegsB > 0) rr.ColumnLegsB = spec.LegsB;
             if (spec.LegsH > 0) rr.ColumnLegsH = spec.LegsH;
         }
-        var sb = chosen.Length > 0 ? ColumnDetailer.FromSpec(st.Sec, chosen, cover, rr) : null;
+        string dots = p.Chosen.GetValueOrDefault(ColumnDetailer.Kind + ":" + id)?.GetValueOrDefault(ColumnHand.KeyBars) ?? "", ties = spec?.Hoops ?? "";
+        var sb = dots.Length > 0 && st.Sec.Steel is null ? ColumnHand.Apply(st.Sec, SectionDesign.Design(st.Sec, 0, cover, rr), dots, "", cover, rr)
+               : chosen.Length > 0 ? ColumnDetailer.FromSpec(st.Sec, chosen, cover, rr) : null;
+        if (sb is not null && ties.Length > 0) sb = ColumnHand.Apply(st.Sec, sb, "", ties, cover, rr);
         var grid = sb?.Grid;
         int dia = sb?.Dia ?? (int)(st.Long.FirstOrDefault()?.Dia ?? 0);
-        int count = sb?.Pos.Count ?? st.Long.Sum(x => x.Count);
-        double area = count * Urim.Area(dia);
-        var zones = Columns.StirrupZones(st).OrderBy(z => z.Z0).ToList();
-        int dst = zones.Count > 0 ? (int)zones.Max(z => z.Dia) : r.StirrupDia;
+        int count = sb?.Pos.Count ?? st.Main.Sum(x => x.Count);
+        double area = sb?.As ?? count * Urim.Area(dia);
 
         // katet ngjitur me të njëjtin seksion
         int lo = idx, hi = idx;
@@ -163,7 +171,7 @@ public static class ColumnPanel
 
         var mine = checks.Where(c => c.Cat == Cat.Column && c.Ids.Contains(id)).SelectMany(c => c.Lines).ToList();
         var an = ColumnAnalysis.Ensure(st, r, cover);
-        var util = an is not null && sb is not null ? ColumnAnalysis.Utilization(st, r, cover, sb.Pos.Select(q => (q, (double)sb.Dia)).ToList()) : null;
+        var util = an is not null && sb is not null ? ColumnAnalysis.Utilization(st, r, cover, sb.Bars.ToList()) : null;
         var res = new ColumnPanelData
         {
             Mark = g?.Mark ?? s.Mark, Axis = axis, Section = Sec(st.Sec), Copies = g?.Count ?? 1, Storey = st.BaseName,
@@ -173,7 +181,7 @@ public static class ColumnPanel
             AsReq = st.Col.Req?.AsLong ?? 0, Steel = p.Info.Steel ?? "B500C", Outline = st.Sec.Outline,
             StirrupDia = dst, HookText = $"grepa 135° ({Num.F(r.StirrupHookFactor, "0")}Ø)",
             AllHeld = mine.Where(x => x.Name.Contains("mbajtur")).All(x => x.Ok),
-            StoreyH = st.Height,
+            StoreyH = st.Height, HandBars = dots.Length > 0, HandTies = ties.Length > 0,
             HasLap = hasLap, LapDia = lapDia, LapAuto = lapAuto, LapLen = lapLen,
             LapText = hasLap ? $"= {Num.Cm(spec is { LapDia: > 0 } ? Num.Up(lapDia * dLap, 10) : lapLen)} cm, me kthesë 1:{Num.F(r.CrankSlope, "0")}" : "kati i parë: shufrat nisin nga themeli",
             Foot = foot, Top = top,
@@ -193,8 +201,8 @@ public static class ColumnPanel
         res.Dias.AddRange(r.ColumnDia.Concat(r.ColumnDiaExtra).Append(dia).Where(x => x > 0).Distinct().OrderBy(x => x));
         if (sb is not null)
         {
-            res.Bars.AddRange(sb.Pos.Select(q => (q, (double)sb.Dia)));
-            res.Hoops.AddRange(sb.Hoops.Select(h => h.Corners));
+            res.Bars.AddRange(sb.Bars);
+            res.Hoops.AddRange(sb.Hoops.Select(h => h.Corners)); res.Design = sb;
         }
         // format e stafave: ikona për secilën me shufrat e tanishme; e zgjedhura = me dorë, ose ajo që përputhet me pluginin
         if (grid is not null && st.Sec.IsRect)
@@ -206,7 +214,7 @@ public static class ColumnPanel
                 var hs = SectionDesign.FromGrid(st.Sec, grid, cover, Tie(r, f)).Hoops;
                 bool same = Same(hs, autoHoops);
                 res.Ties.Add(new TieOption(f, TieLabels[f], hs.Select(h => h.Corners).ToList(),
-                                           spec is { Ties.Length: > 0 } ? spec.Ties == f : same, same));
+                                           ties.Length == 0 && (spec is { Ties.Length: > 0 } ? spec.Ties == f : same), same));
             }
             // dy forma me të njëjtat stafa: mbahet vetëm e para
             var dedup = res.Ties.GroupBy(t => Sig(t.Hoops)).Select(x => x.OrderByDescending(t => t.Selected).First()).ToList();

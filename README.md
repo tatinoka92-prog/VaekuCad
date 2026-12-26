@@ -833,7 +833,21 @@ Kërkesa e Urimit: armimi ndryshohet veç fletës, me ikona për shufrat dhe sta
 - **Ruajtja.** Armimi me dorë ruhet te `vk_manual.json` (`beams`) i lidhur me mbështetjet dhe faqet, jo me koordinata: kur trau ndryshon seksion ose dritë, shufrat e ndjekin. Kur ndryshon numri i segmenteve, trau kthehet te programi dhe del një vërejtje. Një ndryshim që nuk kalon lejohet, por mbetet i kuq.
 - Tastet: Delete fshin, Esc anulon, Enter mbyll, Ctrl+Z / Ctrl+Y, ← → 5 cm (Shift 1 cm), PageUp / PageDown segmenti tjetër, rrota zmadhon.
 
-Kodi: `Rules/BeamHand.cs` (të dhënat dhe vendosja), `Analysis/BeamCurve.cs` (mbulimi i momentit), `Edit/Beam/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/BeamBench*.cs`. Kolonat, muret dhe soletat vijnë me të njëjtën mënyrë.
+Kodi: `Rules/BeamHand.cs` (të dhënat dhe vendosja), `Analysis/BeamCurve.cs` (mbulimi i momentit), `Edit/Beam/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/BeamBench*.cs`. 
+
+## Armimi i kolonave (dritarja "Armimi", veç fletës)
+
+E njëjta mënyrë te skeda **Kolonat**: segmenti këtu është **kati**. Majtas gjithë kolona me katet, në mes kati i zgjedhur në lartësi, djathtas prerja e madhe me kartat e stafave.
+
+- **Kati.** Klik te lista ose te kolona majtas (PageUp / PageDown). Ndryshimet e paruajtura mbeten kur kalon nga kati në kat; Ctrl+Z i kthen me radhë dhe të çon te kati i vet. Pikat: jeshile kalon, blu me dorë, e kuqe nuk kalon.
+- **Vlen për.** Vetëm ky kat, i njëjti seksion, gjithë kolona; dhe "gjithë tipi K1 (6)". Kur ndryshohet vetëm një nga kolonat e njëjta, ajo del si tip më vete pas ruajtjes.
+- **Shufra.** Klik te faqja e prerjes shton një shufër; me **simetrike** del edhe në anët e tjera. Shufra tërhiqet përgjatë faqes, ose shkruhet largësia nga qoshja; Ø i vet për çdo shufër (4Ø20 + 8Ø16). **Shpërnda** i vë në largësi të barabarta. Shufrat e qosheve mbeten gjithmonë. Kur te paneli ndryshon vetëm Ø, vizatimi mbetet; numri tjetër e kthen prerjen te programi.
+- **Stafa.** E mbyllur (dy ose më shumë shufra), 4 këmbë, C, romb, me kënde: kliko shufrat me radhë, Enter ose klik te e para e mbyll. Stafa që do dilte jashtë betonit (qoshja e brendshme e L, T, + ose boshllëku) nuk pranohet. Stafa e jashtme e mbyllur mbetet gjithmonë.
+- **Zonë.** Kufijtë blu te lartësia janë zona e dendur poshtë dhe lart; tërhiqen me maus, hapi shkruhet. Edhe mbivendosja tërhiqet.
+- **Propozimi.** Kur një shufër nuk mbahet ose dy të mbajtura janë më larg se 20 cm (15 cm te DCH), prerja e tregon me të kuqe dhe karta blu propozon stafat ose shufrat që mungojnë; një klik i zbaton.
+- **Ruajtja.** Te `vk_manual.json`, kolona sipas akseve dhe katit: `bars` (vendet e shufrave si pjesë e seksionit, p.sh. `16:0.5/1`), `hoops`, `zoneBot`, `zoneTop`. Kur seksioni ndryshon, shufrat dhe stafat e ndjekin. Kolonat çelik–beton dhe ato me armim nga Revit-i shihen, por nuk ndryshohen këtu.
+
+Kodi: `Rules/ColumnHand.cs` (shufrat dhe stafat me dorë), `Edit/Column/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/ColumnBench*.cs`, `Vk.Ui/BenchRibbon.cs` (shiriti i përbashkët me trarët). Muret dhe soletat vijnë me të njëjtën mënyrë.
 
 ## Fletët
 

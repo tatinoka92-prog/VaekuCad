@@ -55,12 +55,15 @@ public static class ColumnDetailer
             string topMode = specs.LastOrDefault(x => x is { Top.Length: > 0 })?.Top ?? "";
             var rr = new Urim[n];
             for (int i = 0; i < n; i++) rr[i] = Override(r, specs[i], foot, topMode);
-            static bool LongManual(ManualSpec? x) => x is { Long.Length: > 0 };
+            static bool LongManual(ManualSpec? x) => x is { Long.Length: > 0 } or { Bars.Length: > 0 };
             // nga lart poshtë: kati poshtë ka të paktën aq hekur sa kati sipër
             for (int i = n - 1; i >= 0; i--)
             {
                 var st = s.Storeys[i];
                 var ri0 = rr[i];
+                // te "Armimi": shufrat një nga një mbi të njëjtën prerje; kontrolli i vlerëson, programi nuk i ndryshon
+                if (specs[i] is { Bars.Length: > 0 } hs && ColumnHand.Dots(hs.Bars) is not null && st.Sec.Steel is null)
+                { bars[i] = ColumnHand.Apply(st.Sec, SectionDesign.Design(st.Sec, 0, cover, ri0), hs.Bars, "", cover, ri0); continue; }
                 if (specs[i] is { Long.Length: > 0 } sp)
                 {
                     var mb = FromSpec(st.Sec, sp.Long, cover, ri0);
@@ -78,6 +81,10 @@ public static class ColumnDetailer
                 if (bars[i].As > r.RhoMaxColumn * st.Sec.Area)
                     log.Add($"Kolona te {s.Where}: {st.BaseName} ρ={100 * bars[i].As / st.Sec.Area:0.0}% > {100 * r.RhoMaxColumn:0}% – rrit seksionin.");
             }
+            // stafat e vizatuara me dorë, pasi janë zgjedhur shufrat e të gjitha kateve
+            for (int i = 0; i < n; i++)
+                if (specs[i] is { Hoops.Length: > 0 } hh)
+                    bars[i] = ColumnHand.Apply(s.Storeys[i].Sec, bars[i], "", hh.Hoops, cover, rr[i], m => log.Add($"Kolona te {s.Where} {s.Storeys[i].BaseName}: {m}."));
             // 1) vertikalet e të gjitha kateve (kthesat, ankerat), 2) Objekti D: copat e zhvendosura, 3) stafat (me mbivendosjet)
             var stirrs = new (int Dia, double SCrit, double SNormal)?[n];
             var ris = new Urim[n];
@@ -89,22 +96,22 @@ public static class ColumnDetailer
                     log.Add($"VKHEKUR: '{sp2.Stirrups}' nuk kuptohet (shembull: Ø8/10/15) – u përdorën rregullat.");
                 ris[i] = stirrs[i] is { } t && t.Dia != r.StirrupDia ? rr[i].WithStirrup(t.Dia) : rr[i];
                 // mbivendosja mbi soletën e katit sipër (l0 me dorë te ai kat, në Ø)
-                double? lap = i < n - 1 && specs[i + 1] is { LapDia: > 0 } su ? Num.Up(su.LapDia * Math.Max(bars[i].Dia, bars[i + 1].Dia), 10) : null;
+                double? lap = i < n - 1 && specs[i + 1] is { LapDia: > 0 } su ? Num.Up(su.LapDia * Math.Max(bars[i].MaxDia, bars[i + 1].MaxDia), 10) : null;
                 cranks[i] = LongBars(s, i, bars, cover, ris[i], log, lap);
             }
-            if (r.ColumnVertStagger && specs.All(x => x is null || x.Long.Length == 0 && x.Stirrups.Length == 0 && x.LapDia <= 0)) Stagger(s, cranks, r, log);
+            if (r.ColumnVertStagger && specs.All(x => x is null || x.Long.Length == 0 && x.Bars.Length == 0 && x.Stirrups.Length == 0 && x.LapDia <= 0)) Stagger(s, cranks, r, log);
             for (int i = 0; i < n; i++)
             {
                 var st = s.Storeys[i];
                 var ri = ris[i];
                 var top = Capacity.JointBeams(p, s, st, ri);
                 var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
-                IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Pos.Select(q => (q, (double)bj.Dia)).ToList() : null;
+                IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Bars : null;
                 var vEd = (Capacity.VEd(s, i, s.Ux, ri, BarsOf, top, bot), Capacity.VEd(s, i, s.Uy, ri, BarsOf, top, bot));
                 // prerja nga analiza (MIDAS) kur kalon atë nga kapaciteti
                 if (st.Col.Req?.Analysis is { } an) vEd = (Math.Max(vEd.Item1, an.VEdB), Math.Max(vEd.Item2, an.VEdH));
                 bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
-                Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, spiral, specs[i]?.SLap ?? 0, specs[i]?.STop ?? 0);
+                Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, spiral, specs[i]?.SLap ?? 0, specs[i]?.STop ?? 0, specs[i]?.ZoneBot ?? 0, specs[i]?.ZoneTop ?? 0);
                 if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
                 for (int j = 0; j < st.Col.Corbels.Count; j++) CorbelBars(s, st, bars[i], cover, ri, log, st.Col.Corbels[j], j);
             }
@@ -117,8 +124,9 @@ public static class ColumnDetailer
                 var st = s.Storeys[i];
                 var ch = new Dictionary<string, string>
                 {
-                    ["gjatësor"] = bars[i].Grid is { } gb ? $"{gb.Nx}x{gb.Ny}Ø{gb.Dia}" : $"{bars[i].Count}Ø{bars[i].Dia}",
+                    ["gjatësor"] = bars[i].Grid is { } gb ? $"{gb.Nx}x{gb.Ny}Ø{gb.Dia}" : bars[i].Text,
                 };
+                if (bars[i].Hand) ch["shufrat"] = ColumnHand.Write(ColumnHand.DotsOf(st.Sec, bars[i], cover, ris[i].StirrupDia));
                 p.Chosen[Kind + ":" + st.Col.Id] = ch;
             }
             done++;
@@ -146,7 +154,7 @@ public static class ColumnDetailer
     {
         for (int k = 0; k < 4; k++)
         {
-            var u = ColumnAnalysis.Utilization(st, r, cover, b.Pos.Select(q => (q, (double)b.Dia)).ToList());
+            var u = ColumnAnalysis.Utilization(st, r, cover, b.Bars.ToList());
             if (u is not { } uu || uu.U <= 1 + 1e-3) return b;
             req = Math.Max(Math.Max(req, b.As) * Math.Min(uu.U, 2) * 1.02, b.As + Urim.Area(b.Dia));
             var nb = SectionDesign.Design(st.Sec, req, cover, r);
@@ -215,7 +223,7 @@ public static class ColumnDetailer
     }
 
     /// <summary>Si vazhdon shufra e katit poshtë në katin sipër.</summary>
-    public sealed record Continuation(P2 Pos, P2 Inward, P2 Crank, bool Stop, double Shift);
+    public sealed record Continuation(P2 Pos, P2 Inward, P2 Crank, bool Stop, double Shift) { public int Dia { get; init; } }
 
     /// <summary>
     /// Për çdo shufër poshtë: kthesa (zhvendosja deri pranë shufrës sipër, brenda prerjes sipër) ose ndalimi në nyje
@@ -224,28 +232,37 @@ public static class ColumnDetailer
     public static List<Continuation> Cranks(Section lo, SectionBars lb, Section? up, SectionBars? ub, double cover, Urim r)
     {
         var res = new List<Continuation>();
-        int dst = r.StirrupDia, d = lb.Dia;
+        int dst = r.StirrupDia;
         var prefer = new P2(0, 1);
         if (up is null || ub is null)
         {
-            foreach (var p in lb.Pos) res.Add(new(p, lo.InwardNormal(p, prefer), default, true, 0));
+            for (int k = 0; k < lb.Count; k++) res.Add(new(lb.Pos[k], lo.InwardNormal(lb.Pos[k], prefer), default, true, 0) { Dia = lb.DiaOf(k) });
             return res;
         }
-        int nb = ub.Dia;
-        var line2 = up.BarLines(cover + dst + nb / 2.0);    // vija(t) e qendrave të shufrave sipër (+ rreth vrimave)
-        var line2d = up.BarLines(cover + dst + d / 2.0);    // e njëjta me Ø e poshtme (zhvendosja e faqes)
+        var lines = new Dictionary<int, List<List<P2>>>();
+        List<List<P2>> Line(int x) => lines.TryGetValue(x, out var l) ? l : lines[x] = up.BarLines(cover + dst + x / 2.0);
         bool sameShape = lo.Kind == up.Kind && (lo.Kind != ShapeKind.Ortho || lo.Name == up.Name);
-        foreach (var p in lb.Pos)
+        // prerja me dorë: çdo shufër poshtë shkon te shoqja më e afërt sipër (secila një herë), deri 75 mm larg
+        var mate = new Dictionary<int, int>();
+        if (lb.Hand || ub.Hand)
+            foreach (var (a, b, _) in Enumerable.Range(0, lb.Count).SelectMany(a => Enumerable.Range(0, ub.Count).Select(b => (a, b, Len: (lb.Pos[a] - ub.Pos[b]).Len)))
+                                                .Where(x => x.Len <= MaxCrankOffset).OrderBy(x => x.Len))
+                if (!mate.ContainsKey(a) && !mate.ContainsValue(b)) mate[a] = b;
+        for (int k = 0; k < lb.Count; k++)
         {
+            var p = lb.Pos[k]; int d = lb.DiaOf(k);
+            int nb = mate.TryGetValue(k, out var mk) ? ub.DiaOf(mk) : ub.Each is null ? ub.Dia : ub.DiaOf(Enumerable.Range(0, ub.Count).OrderBy(j => (ub.Pos[j] - p).Len).First());
+            var line2 = Line(nb);           // vija(t) e qendrave të shufrave sipër (+ rreth vrimave)
+            var line2d = Line(d);           // e njëjta me Ø e poshtme (zhvendosja e faqes)
             var n1 = lo.InwardNormal(p, prefer);
-            var q = Section.Nearest(line2, p);
+            var q = mate.ContainsKey(k) ? ub.Pos[mk] : Section.Nearest(line2, p);
             bool inside = up.Contains(p) && Section.Within(line2d, p);
             double shift = (Section.Nearest(line2d, p) - p).Len;
             var n2 = up.InwardNormal(q, prefer);
             var t = q + n2 * ((d + nb) / 2.0);
             // ndalim: zhvendosje e madhe, shufra mbetet në mes të prerjes sipër (kolona zmadhohet), ose forma ndryshon
             bool stop = shift > MaxCrankOffset || (inside && shift > 5) || (!sameShape && shift > 5);
-            res.Add(new(p, n1, stop ? default : t - p, stop, shift));
+            res.Add(new(p, n1, stop ? default : t - p, stop, shift) { Dia = d });
         }
         return res;
     }
@@ -263,7 +280,7 @@ public static class ColumnDetailer
                 var (f, n, step, last) = runs[^1];
                 var a = cs[last]; var fst = cs[f];
                 var dv = c.Pos - a.Pos;
-                bool same = a.Stop == c.Stop && (a.Crank - c.Crank).Len < 1 && a.Inward.Dot(c.Inward) > 0.999
+                bool same = a.Stop == c.Stop && a.Dia == c.Dia && (a.Crank - c.Crank).Len < 1 && a.Inward.Dot(c.Inward) > 0.999
                             && Math.Abs(dv.Unit.Dot(a.Inward)) < 0.01;
                 bool even = n == 1 ? dv.Len <= 1000 : (dv - step).Len < 2;
                 if (same && even) { runs[^1] = (f, n + 1, n == 1 ? dv : step, k); continue; }
@@ -278,7 +295,7 @@ public static class ColumnDetailer
     {
         var st = s.Storeys[i];
         var b = bars[i];
-        int d = b.Dia;
+        int dMax = b.MaxDia;
         bool first = i == 0, last = i == s.Storeys.Count - 1;
         double zStart = first ? s.FoundBot + 50 : st.Z0;           // themeli: mbi shtresën mbrojtëse
         // mbi tra transferues: këmba mbi hekurin poshtë të traut (stafa + Ø më i madh i traut), përgjatë aksit të traut,
@@ -286,14 +303,14 @@ public static class ColumnDetailer
         P2? beamU = null;
         if (first && s.OnTransferBeam && s.Foundation is { } tb)
         {
-            zStart = s.FoundBot + cover + r.StirrupDia + r.BeamDia.Max() + d / 2.0;
+            zStart = s.FoundBot + cover + r.StirrupDia + r.BeamDia.Max() + dMax / 2.0;
             var g = (tb.P2.XY - tb.P1.XY).Unit;
             beamU = new P2(g.Dot(s.Ux), g.Dot(s.Uy));
         }
         double zTop = st.Z1 - cover;
         var up = last ? null : s.Storeys[i + 1];
         var cs = Cranks(st.Sec, b, up?.Sec, last ? null : bars[i + 1], cover, r);
-        double lap = last ? 0 : lapOverride ?? r.Lap(Math.Max(d, bars[i + 1].Dia));
+        double lap = last ? 0 : lapOverride ?? r.Lap(Math.Max(dMax, bars[i + 1].MaxDia));
         if (!last && cs.Any(c => c.Stop))
         {
             double mx = cs.Where(c => c.Stop).Max(c => c.Shift);
@@ -305,7 +322,7 @@ public static class ColumnDetailer
         bool anchorLogged = false;
         foreach (var (f, cnt, step) in Runs(st.Sec, cs))
         {
-            var c = cs[f];
+            var c = cs[f]; int d = c.Dia;
             var pts = new List<P3>();
             P3 G(P2 q, double z) => s.Global(q.X, q.Y, z);
             var p0 = c.Pos;
@@ -359,7 +376,7 @@ public static class ColumnDetailer
         if (cr.Count == 0) return (0, 0);
         double zLow = st.Z1 - r.CrankBelowFloor - r.CrankSlope * cr.Max(c => c.Crank.Len);
         if (zLow >= st.Z1 - st.JointDepth) return (0, 0);   // brenda nyjes: e mban soleta/trau
-        return ColumnDesign.CrankForce(cr.Select(c => (c.Crank, (double)d, 1)), r);
+        return ColumnDesign.CrankForce(cr.Select(c => (c.Crank, (double)c.Dia, 1)), r);
     }
 
     /// <summary>
@@ -403,27 +420,27 @@ public static class ColumnDetailer
     {
         var lo = s.Storeys[i]; var up = s.Storeys[i + 1];
         var lb = bars[i]; var ub = bars[i + 1];
-        int nb = ub.Dia, dst = r.StirrupDia;
+        int dst = r.StirrupDia;
         var prefer = new P2(0, 1);
-        var ends = cs.Where(c => !c.Stop).Select(c => c.Pos + c.Crank).ToList();
-        var inner1 = lo.Sec.BarLines(cover + dst + nb / 2.0);
-        double l0 = r.Lap(nb), z1 = lo.Z1;
-        var free = new List<(P2 At, P2 Inward, bool Straight)>();
-        foreach (var q in ub.Pos)
+        var ends = cs.Where(c => !c.Stop).Select(c => (At: c.Pos + c.Crank, c.Dia)).ToList();
+        double z1 = lo.Z1;
+        var free = new List<(P2 At, P2 Inward, bool Straight, int Dia)>();
+        for (int j = 0; j < ub.Count; j++)
         {
-            if (ends.Any(t => (t - q).Len <= (lb.Dia + nb) / 2.0 + 15)) continue;
+            var q = ub.Pos[j]; int nb = ub.DiaOf(j); var inner1 = lo.Sec.BarLines(cover + dst + nb / 2.0);
+            if (ends.Any(t => (t.At - q).Len <= (t.Dia + nb) / 2.0 + 15)) continue;
             var n2 = up.Sec.InwardNormal(q, prefer);
             var a = q + n2 * nb;                               // pranë shufrës sipër (mbivendosje me kontakt)
-            free.Add((a, n2, Section.Within(inner1, a)));
+            free.Add((a, n2, Section.Within(inner1, a), nb));
         }
         if (free.Count == 0) return;
         int k = up.Col.Rebar.Count(x => x.Id.Contains("-A"));
-        double foot = r.Foot(nb);
         double zb = z1 - lo.JointDepth + cover + dst;
-        if (free.Any(f => !f.Straight) && lo.JointDepth - cover - dst + foot < r.Anchorage(nb))
-            log.Add($"Kolona te {s.Where}: ankerat në soletë {lo.JointDepth - cover - dst + foot:0} < lbd={r.Anchorage(nb):0} mm – zgjat këmbën.");
+        if (free.Where(f => !f.Straight).Select(f => f.Dia).DefaultIfEmpty(0).Max() is > 0 and var nm && lo.JointDepth - cover - dst + r.Foot(nm) < r.Anchorage(nm))
+            log.Add($"Kolona te {s.Where}: ankerat në soletë {lo.JointDepth - cover - dst + r.Foot(nm):0} < lbd={r.Anchorage(nm):0} mm – zgjat këmbën.");
         foreach (var f in free)
         {
+            int nb = f.Dia; double foot = r.Foot(nb), l0 = r.Lap(nb);
             List<P3> pts;
             P3 G(P2 q, double z) => s.Global(q.X, q.Y, z);
             if (f.Straight) pts = new() { G(f.At, z1 - l0), G(f.At, z1 + l0) };
@@ -613,7 +630,7 @@ public static class ColumnDetailer
             return;
         }
         int dl = r.StirrupDia, dst = r.StirrupDia;
-        var (des, loops, sp) = CorbelDesign.Choose(c, st.Sec, cover, r, dl, dst, b.Dia);
+        var (des, loops, sp) = CorbelDesign.Choose(c, st.Sec, cover, r, dl, dst, b.MaxDia);
         var fr = CorbelDesign.FrameOf(st.Sec, c);
         int d = des.Dia;
         double zt = c.Top - des.AH;
@@ -623,7 +640,7 @@ public static class ColumnDetailer
 
         // laqet: krahët skajorë në ±(bc/2 − c − Ølidh − Ø/2), krahët e brendshëm me hap të njëjtë; krahu që bie mbi
         // një shufër të kolonës (kalon nëpër gjithë kolonën) zhvendoset pranë saj, nga brenda
-        var legs = CorbelDesign.Legs(des, loops, cover, fr.Tc, b.Pos.Select(q => q.Dot(fr.T)), b.Dia, r);
+        var legs = CorbelDesign.Legs(des, loops, cover, fr.Tc, b.Pos.Select(q => q.Dot(fr.T)), b.MaxDia, r);
         if (legs is null)
         {
             legs = Enumerable.Range(0, 2 * loops).Select(k => fr.Tc - CorbelDesign.LegWidth(des, cover) / 2 + k * sp).ToList();
@@ -752,7 +769,7 @@ public static class ColumnDetailer
         double lb = Num.Up(Eurocode.Anchorage(d, r.Fck, r.Fyk, bent: false), 50);
         double leg = r.Foot(d);
         double zLeg = zTop + cover + 10 + d / 2.0;
-        double inset = cover + dst + b.Dia + d / 2.0;
+        double inset = cover + dst + b.MaxDia + d / 2.0;
         var colIn = st.Sec.Inset(inset);
         string cm = $"{st.Col.Mark} {st.BaseName} kapitel".Trim();
         int k = 0;
@@ -816,8 +833,8 @@ public static class ColumnDetailer
         var up = s.Storeys[i + 1];
         bool Ok(SectionBars x, SectionBars y)
         {
-            var own = x.Pos.Select(q => (q, (double)x.Dia)).ToList();
-            var upb = y.Pos.Select(q => (q, (double)y.Dia)).ToList();
+            var own = x.Bars.ToList();
+            var upb = y.Bars.ToList();
             foreach (var d in new[] { s.Ux, s.Uy })
             {
                 double mb = Capacity.SumMRb(beams, d);
@@ -871,7 +888,7 @@ public static class ColumnDetailer
 
     static void Stirrups(VkProject p, ColumnStack s, Storey st, SectionBars b, double cover, Urim r, List<string> log,
                          (int Dia, double SCrit, double SNormal)? manual = null, (double Fu, double Fv) crank = default,
-                         (double X, double Y) vEd = default, bool spiral = false, double sLapManual = 0, double sTopManual = 0)
+                         (double X, double Y) vEd = default, bool spiral = false, double sLapManual = 0, double sTopManual = 0, double zoneBot = 0, double zoneTop = 0)
     {
         int d = r.StirrupDia;
         double clear = st.Height - st.JointDepth;
@@ -879,7 +896,7 @@ public static class ColumnDetailer
         var lz = Columns.LapZone(s, s.Storeys.IndexOf(st));
         double lap = lz is { } lzv ? lzv.Top - st.Z0 : 0;
         // EC8 5.4.3.2.2(11)a: dbL = Ø më i vogël i shufrave në kat, edhe i atyre që vijnë nga poshtë në mbivendosje
-        int dbL = lz is { } lzd && lzd.DbL > 0 ? Math.Min(b.Dia, (int)Math.Round(lzd.DbL)) : b.Dia;
+        int dbL = lz is { } lzd && lzd.DbL > 0 ? Math.Min(b.MinDia, (int)Math.Round(lzd.DbL)) : b.MinDia;
         var z = ColumnDesign.Stirrups(st.Sec, clear, cover, dbL, r, lap);
         int idx0 = s.Storeys.IndexOf(st);
         if (r.Class == Ductility.DCH)
@@ -887,7 +904,7 @@ public static class ColumnDetailer
             // EC8 5.5.3.2.2(13)P: në dy katet e poshtme zona kritike zgjatet me gjysmën e saj
             if (idx0 <= 1 && !z.AllCritical) z = z with { Lcr = Num.Up(1.5 * z.Lcr, 50) };
             // EC8 5.5.3.2.2(12)a: dbw ≥ 0.4·dbL,max·√(fydL/fydw) (i njëjti çelik)
-            if (manual is null && d < 0.4 * b.Dia) d = (int)(Math.Ceiling(0.4 * b.Dia / 2) * 2);
+            if (manual is null && d < 0.4 * b.MaxDia) d = (int)(Math.Ceiling(0.4 * b.MaxDia / 2) * 2);
         }
         var hoops = b.Hoops;   // Ø stafe me dorë (Ø10): vija qendrore ndryshon ≤ 1 mm – mbahet
 
@@ -902,7 +919,7 @@ public static class ColumnDetailer
             int idx = s.Storeys.IndexOf(st);
             double nud = st.Col.Req is { NEd: > 0 } nq ? Confinement.Nu(nq.NEd, st.Sec.Area, r) : 0;
             bool full = nud > 0 && (idx == 0 || r.Class == Ductility.DCH) && st.Sec.Steel is null;   // çelik–beton: EN 1998-1 7.6
-            var held = full ? Confinement.Restrained(st.Sec, b.Pos.Select(q => (q, (double)b.Dia)), hoops, d) : new List<P2>();
+            var held = full ? Confinement.Restrained(st.Sec, b.Bars, hoops, d) : new List<P2>();
             bool Ok(int dd, double sp)
             {
                 double w = SectionDesign.OmegaWd(st.Sec, hoops, dd, sp, cover, r);
@@ -928,8 +945,8 @@ public static class ColumnDetailer
             {
                 double nMin = st.Col.Req is { NEdMin: > 0 } qn ? qn.NEdMin : st.Col.Req?.NEd ?? 0;
                 double SV(int dd) => Math.Min(
-                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.Dia, nMin, vEd.X, Capacity.ToLocal(s, s.Ux), cover, r),
-                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.Dia, nMin, vEd.Y, Capacity.ToLocal(s, s.Uy), cover, r));
+                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.MaxDia, nMin, vEd.X, Capacity.ToLocal(s, s.Ux), cover, r),
+                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.MaxDia, nMin, vEd.Y, Capacity.ToLocal(s, s.Uy), cover, r));
                 double sv = SV(d);
                 if (sv <= 0)
                     log.Add($"Kolona te {s.Where} {st.BaseName}: VEd = {Math.Max(vEd.X, vEd.Y):0} kN > VRd,max – rrit seksionin (EC2 6.2.3).");
@@ -1017,6 +1034,8 @@ public static class ColumnDetailer
         }
 
         // zonat: [mbivendosja] + kritike poshtë | mes | kritike lart + nyja; hapat të njëpasnjëshëm pa boshllëqe
+        // kufijtë e tërhequr me dorë te "Armimi": vendosen siç janë, kontrolli i krahason me lcr
+        double lcrB = zoneBot > 0 ? zoneBot : z.Lcr, lcrT = zoneTop > 0 ? zoneTop : z.Lcr; if (zoneBot > 0 || zoneTop > 0) z = z with { AllCritical = false };
         double f = r.FirstStirrup;
         double zA = st.Z0 + f, zD = st.Z1 - f;
         var topZones = new List<(double z0, double z1, double s, string n)>();
@@ -1027,7 +1046,7 @@ public static class ColumnDetailer
             // hapi i nyjes (p.sh. i dyfishuar ≤ 150 mm, EC8 5.4.3.3(2)) nuk zbret në zonën kritike të kolonës
             int cj = (int)Math.Floor((st.JointDepth - f) / sJ + 1e-9) + 1;
             double zj = zD - (cj - 1) * sJ;
-            int ct = (int)Math.Ceiling((zj - (st.Z1 - st.JointDepth - z.Lcr)) / sTop - 1e-9);
+            int ct = (int)Math.Ceiling((zj - (st.Z1 - st.JointDepth - lcrT)) / sTop - 1e-9);
             s3 = zj - Math.Max(ct, 0) * sTop;
             if (ct >= 1) topZones.Add((s3, zj - sTop, sTop, "kritike lart"));
             topZones.Add((zj, zD, sJ, "nyja"));
@@ -1035,7 +1054,7 @@ public static class ColumnDetailer
         }
         else
         {
-            int c3 = (int)Math.Ceiling((st.JointDepth + z.Lcr - f) / sTop - 1e-9) + 1;    // mbulon nyjen + lcr
+            int c3 = (int)Math.Ceiling((st.JointDepth + lcrT - f) / sTop - 1e-9) + 1;    // mbulon nyjen + lcr
             s3 = zD - (c3 - 1) * sTop;
             topZones.Add((s3, zD, sTop, "kritike lart"));
         }
@@ -1048,12 +1067,12 @@ public static class ColumnDetailer
             int cl = (int)Math.Ceiling((lapTop - zA) / z.SLap - 1e-9) + 1;
             e1 = zA + (cl - 1) * z.SLap;
             zones.Add((zA, e1, z.SLap, "mbivendosja"));
-            int cc = (int)Math.Ceiling((st.Z0 + z.Lcr - e1) / z.SCrit - 1e-9);
+            int cc = (int)Math.Ceiling((st.Z0 + lcrB - e1) / z.SCrit - 1e-9);
             if (cc >= 1) { zones.Add((e1 + z.SCrit, e1 + cc * z.SCrit, z.SCrit, "kritike poshtë")); e1 += cc * z.SCrit; }
         }
         else
         {
-            int c1 = (int)Math.Ceiling((z.Lcr - f) / z.SCrit - 1e-9) + 1;            // mbulon [Z0, Z0+lcr]
+            int c1 = (int)Math.Ceiling((lcrB - f) / z.SCrit - 1e-9) + 1;            // mbulon [Z0, Z0+lcr]
             e1 = zA + (c1 - 1) * z.SCrit;
         }
         int c2 = (int)Math.Floor((s3 - e1 - 1e-6) / z.SNormal);                      // stafat e mesit

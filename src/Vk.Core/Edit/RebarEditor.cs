@@ -81,13 +81,14 @@ public static class RebarEditor
 
     /// <summary>Hap redaktorin për elementin; null kur shenja nuk njihet ose elementi nuk redaktohet.</summary>
     /// <param name="type">Ndryshimi vlen për gjithë tipin (dritarja e komponentëve: rreshti i listës është tipi), përveç kur zgjidhet ndryshe.</param>
-    public static EditSession? Open(VkProject live, Urim r, string reference, bool type = false)
+    /// <param name="carry">Kolonat: ndryshimet e paruajtura të kateve të tjera (<see cref="EditSession.Carry"/>).</param>
+    public static EditSession? Open(VkProject live, Urim r, string reference, bool type = false, ColumnCarry? carry = null)
     {
         if (Parse(reference) is not { } q || !Kinds.Contains(q.Kind)) return null;
         if (!live.Elements.Any(e => e.Id == q.Id)) return null;
         // rampa me disa soleta: ndryshimet ruhen te e para, cilado që klikohet
         string id = q.Kind == RampDesign.Kind ? RampDesign.Shapes(live, r).FirstOrDefault(c => c.Ids.Contains(q.Id))?.Id ?? q.Id : q.Id;
-        var s = new EditSession(live, r, q.Kind, id, reference, type, q.Level);
+        var s = new EditSession(live, r, q.Kind, id, reference, type, q.Level, q.Kind == ColumnDetailer.Kind ? carry : null);
         return s.Valid ? s : null;
     }
 
@@ -107,9 +108,20 @@ public static class RebarEditor
     }
 }
 
+/// <summary>
+/// Ndryshimet e paruajtura të një kolone kur paneli kalon nga një kat te tjetri: të gjitha specifikimet me dorë të akseve <paramref name="Axes"/>
+/// (jo vetëm të katit të hapur). Ruhen bashkë me "Ruaj ndryshimet".
+/// </summary>
+public sealed record ColumnCarry(List<string> Axes, List<ManualSpec> Specs)
+{
+    /// <summary>"Gjithë tipi" ishte zgjedhur: mbetet i zgjedhur edhe te kati tjetër.</summary>
+    public bool Whole { get; init; }
+}
+
 public sealed class EditSession
 {
     readonly VkProject live;
+    readonly ColumnCarry? carry;
     readonly Urim r;
     public string Kind { get; }
     public string Id { get; }
@@ -147,15 +159,16 @@ public sealed class EditSession
     /// <summary>I njëjti panel te katet e tjera të fletës (travetat).</summary>
     List<string> twins = new();
 
-    internal EditSession(VkProject live, Urim r, string kind, string id, string reference, bool type = false, string part = "")
+    internal EditSession(VkProject live, Urim r, string kind, string id, string reference, bool type = false, string part = "", ColumnCarry? carry = null)
     {
-        this.live = live; this.r = r.For(live.Info); Kind = kind; Id = id; Ref = reference; typeFirst = type;
+        this.carry = carry; this.live = live; this.r = r.For(live.Info); Kind = kind; Id = id; Ref = reference; typeFirst = type;
         if (kind == JoistDesign.Kind) this.part = part;
         // vlerat e pluginit: pa ndryshimet e këtij elementi
         var a = Evaluate(new Dictionary<string, string>(), withoutOwn: true);
         if (a is null) { Valid = false; return; }
         auto = a.Value.Chosen;
         foreach (var kv in Existing()) Values[kv.Key] = kv.Value;
+        if (this.carry is { Whole: true } && typeAxes.Count > 1) Values[TypeKey] = TypeAllLabel;
         // pa ndryshime me dorë për këtë element: kalimi i parë është vetë gjendja e projektit (një llogaritje, jo dy)
         if (Values.Count == 0 && !HasOwnManual()) { current = lastEval; Fill(a.Value); }
         else Refresh();
@@ -164,14 +177,35 @@ public sealed class EditSession
     /// <summary>A ka projekti ndryshime me dorë për këtë element (kolona: për katin e hapur).</summary>
     bool HasOwnManual()
     {
-        var m = live.Manual.Clone();
+        var was = Basis(); var m = was.Clone();
         Write(m, new Dictionary<string, string>());
-        return JsonSerializer.Serialize(m, VkJson.Options) != JsonSerializer.Serialize(live.Manual, VkJson.Options);
+        return JsonSerializer.Serialize(m, VkJson.Options) != JsonSerializer.Serialize(was, VkJson.Options);
     }
 
     VkProject? lastEval;
     /// <summary>Kolonat: vendi i kolonës (vetëm ajo riarmohet në panel).</summary>
     P2? stackAt;
+
+    /// <summary>Katet e tjera të kolonës me ndryshime të paruajtura (null = asnjë).</summary>
+    public ColumnCarry? Pending => carry;
+    /// <summary>Ndryshimet me dorë të projektit bashkë me ato të paruajtura të kateve të tjera.</summary>
+    ManualFile Basis() { if (carry is null) return live.Manual; var m = live.Manual.Clone(); PutCarry(m); return m; }
+    void PutCarry(ManualFile m)
+    {
+        if (carry is null || Kind != ColumnDetailer.Kind) return; Detach(m, carry.Axes.ToHashSet(), _ => true); m.Columns.AddRange(carry.Specs.Select(Copy));
+    }
+    static ManualSpec Copy(ManualSpec c) => JsonSerializer.Deserialize<ManualSpec>(JsonSerializer.Serialize(c, VkJson.Options), VkJson.Options)!;
+    /// <summary>
+    /// Kolonat: gjendja e tanishme e gjithë kolonës (ky kat dhe të tjerët), për ta vazhduar te një kat tjetër pa e ruajtur projektin.
+    /// </summary>
+    public ColumnCarry? Carry()
+    {
+        if (Kind != ColumnDetailer.Kind) return null; var m = Basis().Clone(); Write(m, Values);
+        var axes = (carry?.Axes ?? new List<string>()).Append(grid).ToHashSet(); bool whole = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll); if (whole) axes.UnionWith(typeAxes);
+        var specs = new List<ManualSpec>();
+        foreach (var c in m.Columns) { var who = Who(c).Where(axes.Contains).ToList(); if (who.Count == 0) continue; var k = Copy(c); k.Target = who[0]; k.Locations = who.Skip(1).ToList(); specs.Add(k); }
+        return new ColumnCarry(axes.OrderBy(a => a, NaturalComparer.Instance).ToList(), specs) { Whole = whole };
+    }
 
     /// <summary>Ndryshon një vlerë dhe rillogarit (bosh = kthehet te vlera e pluginit).</summary>
     public EditView Set(string field, string? value)
@@ -213,14 +247,14 @@ public sealed class EditSession
     public ISet<string>? ApplyTo(VkProject target, List<string>? log = null)
     {
         log ??= new List<string>();
-        Write(target.Manual, Values); PutHand(target.Manual);
+        PutCarry(target.Manual); Write(target.Manual, Values); PutHand(target.Manual);
         if (Kind != ColumnDetailer.Kind) { Redetail(target, log); return null; }
-        bool type = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll) || TypeTouched(target);
+        bool type = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll) || carry is { Axes.Count: > 1 } || TypeTouched(target);
         var rr = r.For(target.Info);
         if (type)
         {
             ColumnDetailer.Run(target, r, log, target.Manual);
-            var axes = typeAxes.ToHashSet();
+            var axes = typeAxes.Concat(carry?.Axes ?? new List<string>()).ToHashSet();
             return Columns.Stacks(target, rr).Where(s => axes.Contains(s.Where)).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
         }
         ColumnDetailer.Run(target, r, log, target.Manual, stackAt);
@@ -283,7 +317,7 @@ public sealed class EditSession
     {
         if (Kind == ColumnDetailer.Kind)
         {
-            var sp = live.Manual.Columns.LastOrDefault(c => Who(c).Contains(grid) && (c.Level == level || c.Level == "*"));
+            var man = Basis(); var sp = man.Columns.LastOrDefault(c => Who(c).Contains(grid) && (c.Level == level || c.Level == "*"));
             var d = new Dictionary<string, string>();
             if (sp is null) return d;
             if (sp.Long.Length > 0) d["gjatësor"] = sp.Long;
@@ -295,11 +329,15 @@ public sealed class EditSession
             if (sp.Section.Length > 0) d["seksioni"] = sp.Section;
             if (sp.LegsB > 0) d["këmbë b"] = sp.LegsB.ToString();
             if (sp.LegsH > 0) d["këmbë h"] = sp.LegsH.ToString();
+            if (sp.Bars.Length > 0) d[ColumnHand.KeyBars] = sp.Bars;
+            if (sp.Hoops.Length > 0) d[ColumnHand.KeyTies] = sp.Hoops;
+            if (sp.ZoneBot > 0) d[ColumnHand.KeyBot] = Num.F(sp.ZoneBot / 10, "0.#");
+            if (sp.ZoneTop > 0) d[ColumnHand.KeyTop] = Num.F(sp.ZoneTop / 10, "0.#");
             // këmba dhe maja vlejnë për gjithë kolonën: nga cilido kat
-            var all = live.Manual.Columns.Where(c => Who(c).Contains(grid)).ToList();
+            var all = man.Columns.Where(c => Who(c).Contains(grid)).ToList();
             if (all.LastOrDefault(c => c.Foot.Length > 0) is { } f) d["te themeli"] = f.Foot;
             if (all.LastOrDefault(c => c.Top.Length > 0) is { } t) d["te maja"] = t.Top;
-            var same = live.Manual.Columns.Where(c => Who(c).Contains(grid) && sameLevels.Contains(c.Level)).Select(c => c.Level).Distinct().Count();
+            var same = man.Columns.Where(c => Who(c).Contains(grid) && sameLevels.Contains(c.Level)).Select(c => c.Level).Distinct().Count();
             d[Scope] = sp.Level == "*" ? ColAll : sameLevels.Count > 1 && same == sameLevels.Count ? ColSame : ColOne;
             if (typeAxes.Count > 1 && typeAxes.All(a => Who(sp).Contains(a))) d[TypeKey] = TypeAllLabel;
             return d;
@@ -317,6 +355,7 @@ public sealed class EditSession
     {
         if (v.Count == 0) return null;
         static double Mm(string s) => double.TryParse(s.Replace("cm", "").Replace(',', '.').Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && x > 0 ? (x <= 50 ? x * 10 : x) : 0;
+        static double Cm(string s) => double.TryParse(s.Replace(',', '.').Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && x is > 0 and < 2000 ? x * 10 : 0;
         static int Dia(string s) => int.TryParse(new string(s.Where(char.IsDigit).ToArray()), out var x) ? x : 0;
         return new ManualSpec
         {
@@ -326,6 +365,8 @@ public sealed class EditSession
             Foot = v.GetValueOrDefault("te themeli", ""), Top = v.GetValueOrDefault("te maja", ""),
             Section = v.GetValueOrDefault("seksioni", "").Replace(" ", "").Replace("×", "x"),
             LegsB = Dia(v.GetValueOrDefault("këmbë b", "")), LegsH = Dia(v.GetValueOrDefault("këmbë h", "")),
+            Bars = v.GetValueOrDefault(ColumnHand.KeyBars, ""), Hoops = v.GetValueOrDefault(ColumnHand.KeyTies, ""),
+            ZoneBot = Cm(v.GetValueOrDefault(ColumnHand.KeyBot, "")), ZoneTop = Cm(v.GetValueOrDefault(ColumnHand.KeyTop, "")),
         };
     }
 
@@ -485,7 +526,7 @@ public sealed class EditSession
         else if (Kind == JoistDesign.Kind) key = part.Length > 0 ? $"{Id}|{part}" : Id;
         else key = Id;
 
-        withoutOwnPass = withoutOwn;
+        withoutOwnPass = withoutOwn; PutCarry(p.Manual);
         if (withoutOwn) Write(p.Manual, new Dictionary<string, string>());
         else { Write(p.Manual, values); PutHand(p.Manual); current = p; }
 
@@ -618,7 +659,7 @@ public sealed class EditSession
         // paneli i dritares: forma, mbivendosja, këmba dhe maja (vlerat e pluginit kur nuk janë me dorë)
         var spec = ToSpec(Values.Where(x => !Meta(x.Key)).ToDictionary(x => x.Key, x => x.Value), level);
         var pd = ColumnPanel.Build(p, r, Id, withoutOwnPass ? null : spec, chk);
-        view.Column = pd;
+        view.Column = pd; if (pd is not null && typeMark.Length > 0) pd.Mark = typeMark;      // shenja nuk ndryshon para ruajtjes
         if (pd is not null)
         {
             if (pd.Ties.FirstOrDefault(t => t.Auto) is { } ta) ch["forma"] = ta.Key;

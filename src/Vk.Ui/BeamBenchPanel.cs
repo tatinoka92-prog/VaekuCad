@@ -64,6 +64,7 @@ sealed class BeamBenchPanel : StackPanel
         var g = new DockPanel { Margin = new Thickness(16, 12, 14, 2) }; var badge = new Border { Background = Ui.B(col), CornerRadius = new CornerRadius(3), Padding = new Thickness(9, 3, 9, 3), VerticalAlignment = VerticalAlignment.Center, Child = Ui.T(!c.HasRebar ? "PA ARMIM" : bad == 0 ? $"KALON {c.Lines.Count}/{c.Lines.Count}" : $"NUK KALON · {bad} nga {c.Lines.Count}", 12, true, Colors.White) };
         DockPanel.SetDock(badge, Dock.Right); g.Children.Add(badge); g.Children.Add(Ui.T(b.SpanMark, 18, true)); _live.Children.Add(g);
         var s = new DockPanel { Margin = new Thickness(16, 0, 14, 10) }; var w = Ui.T($"hekuri {m3:0} kg/m³", 11.5, false, Ui.Sub); DockPanel.SetDock(w, Dock.Right); s.Children.Add(w); s.Children.Add(Ui.T(b.SpanText(b.Span), 12, false, Ui.Sub)); _live.Children.Add(s);
+        if (!b.Sp.Req.Known) { s.Margin = new Thickness(16, 0, 14, 2); _live.Children.Add(Ui.T(EditView.NoForcesText, 12, true, Ui.Orange, new Thickness(16, 0, 14, 10))); }
         if (b.Locked.Length > 0) _live.Children.Add(new Border { Background = Ui.B(Ui.RedSoft), BorderBrush = Ui.B(Ui.RedLine), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(12, 0, 12, 10), Padding = new Thickness(10, 6, 10, 6), Child = Wrap(b.Locked, Ui.Ink) });
     }
     static TextBlock Wrap(string s, Color c, double size = 12) => new() { Text = s, TextWrapping = TextWrapping.Wrap, FontSize = size, Foreground = Ui.B(c) };

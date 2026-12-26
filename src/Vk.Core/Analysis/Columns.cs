@@ -20,6 +20,8 @@ public sealed class Storey
     /// <summary>Kuota ku fillon kapiteli (fundi i pjesës së zgjeruar); = Z1 − JointDepth.</summary>
     public double CapitalBottom => Z1 - JointDepth;
     public List<RebarSet> Long { get; } = new();
+    /// <summary>Shufrat e katit pa ankerat që nisin nga kati poshtë (ato janë po të njëjtat shufra te mbivendosja).</summary>
+    public IEnumerable<RebarSet> Main => Long.Where(x => !x.Id.StartsWith(Col.Id + "-A", StringComparison.Ordinal));
     public List<RebarSet> Stirrups { get; } = new();
     public List<RebarSet> Other { get; } = new();
     /// <summary>Prerja e katit në koordinatat lokale të kolonës (me zhvendosjen ndaj katit të parë).</summary>

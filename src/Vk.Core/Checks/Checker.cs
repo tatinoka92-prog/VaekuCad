@@ -445,14 +445,7 @@ public static class Checker
             // radha sipas perimetrit të prerjes (edhe për L/T, ku këndi rreth qendrës nuk jep radhën)
             var restrained = bars.Where((b, k) => held[k]).Select(b => b.At).OrderBy(q => sec.PerimeterParam(q)).ToList();
             // kolona e zbrazët: largësitë brenda çdo unaze (e jashtme sipas perimetrit, e brendshme sipas vrimës)
-            var rings = sec.Hollow
-                ? new[] { restrained.Where(q => !SectionDesign.InnerRing(sec, q)).ToList() }
-                    .Concat(sec.Holes.Select(h => restrained.Where(q => SectionDesign.InnerRing(sec, q) && Geo.DistToPoly(h, q) <= sec.Holes.Min(o => Geo.DistToPoly(o, q)) + 1)
-                                                            .OrderBy(q => Geo.PerimeterParam(h, q)).ToList())).ToList()
-                : new List<List<P2>> { restrained };
-            double gap = 0;
-            foreach (var ring in rings)
-                for (int k = 0; k < ring.Count; k++) gap = Math.Max(gap, (ring[(k + 1) % ring.Count] - ring[k]).Len);
+            double gap = Restraint.Gaps(sec, restrained).Select(g => g.Len).DefaultIfEmpty(0).Max();
             double lim = Eurocode.MaxRestrainedDistance(r.Class);
             if (sec.Steel is not null)
                 // çelik–beton: lidhëset s'kalojnë nëpër profil; rregulli 200/150 mm i EC8 5.4.3.2.2 s'zbatohet drejtpërdrejt
