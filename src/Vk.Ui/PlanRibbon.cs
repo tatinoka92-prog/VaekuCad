@@ -256,7 +256,7 @@ public sealed partial class PlanWindow
             case "shkrim":
                 M("Shkrim i lirë", null, _ed.TextKind == TextKind.Free, "Kliko vendin dhe shkruaj", () => _ed.TextKind = TextKind.Free); M("Shënim me shigjetë", null, _ed.TextKind == TextKind.Arrow, "Kliko elementin, pastaj vendin e shkrimit", () => _ed.TextKind = TextKind.Arrow); break;
             case "solete" or "traveta":
-                foreach (var (f, n, id, tip) in new[] { (SlabForm.Poly, "Polilinjë", "formaPoli", "Kulmet me radhë; Tab = hark, Enter e mbyll"), (SlabForm.Rect, "Drejtkëndësh", "formaDrejt", "Dy cepa, ose 500 Tab 300"), (SlabForm.Circle, "Rreth", "formaRreth", "Qendra dhe rrezja"), (SlabForm.Cantilever, "Ballkon", "formaKonsol", "Konsol nga një skaj: afro mausin te skaji i soletës") })
+                foreach (var (f, n, id, tip) in new[] { (SlabForm.Bay, "Fusha", "formaFusha", "Me një klikim brenda fushës mes trarëve dhe mureve: soleta del vetë, me hapjet"), (SlabForm.Floor, "Gjithë kati", "formaKati", "Një soletë për të gjitha fushat; pusi dhe shkalla mbeten hapje"), (SlabForm.Poly, "Polilinjë", "formaPoli", "Kulmet me radhë; Tab = hark, Enter e mbyll"), (SlabForm.Rect, "Drejtkëndësh", "formaDrejt", "Dy cepa, ose 500 Tab 300"), (SlabForm.Circle, "Rreth", "formaRreth", "Qendra dhe rrezja"), (SlabForm.Cantilever, "Ballkon", "formaKonsol", "Konsol nga një skaj: afro mausin te skaji i soletës") })
                     M(n, id, !line && _ed.SlabForm == f, tip, () => { _ed.SlabForm = f; if (_ed.Tool != PlanTool.Slab) Tool(PlanTool.Slab); });
                 break;
             case "shkalle" when _ed.StairShape is StairShape.One or StairShape.Line or StairShape.U:

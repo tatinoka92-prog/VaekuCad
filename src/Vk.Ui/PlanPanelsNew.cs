@@ -154,7 +154,7 @@ public sealed partial class PlanWindow
         if (_ed.Tool == PlanTool.Slab && _ed.SlabForm is SlabForm.Poly or SlabForm.Rect) c.Children.Add(Ui.Row("Hark në kënde", Line(Num0("soletaR", _ed.SlabRound, v => set(() => _ed.SlabRound = v), 0, 20000), Unit("cm rreze (0 = të mprehta)")), null, LabelW));
         if (_ed.Tool == PlanTool.Slab && _ed.SlabForm == SlabForm.Poly) c.Children.Add(Ui.Row("Brinja tjetër", Chips(("Vijë", "brinjaVije", !_ed.ArcNext, () => set(() => _ed.ArcNext = false)), ("Hark", "brinjaHark", _ed.ArcNext, () => set(() => _ed.ArcNext = true))), null, LabelW));
         if (_ed.LinkedText is { Length: > 0 } lt) ForFloors(c, lt);
-        c.Children.Add(Hint(_ed.SlabForm switch { SlabForm.Cantilever => "Afro mausin te skaji i soletës, edhe me hark, dhe kliko.", SlabForm.Rect => "Dy cepa, ose përmasat: 500 Tab 300 Enter = 5.00×3.00 m.", SlabForm.Circle => "Kliko qendrën, pastaj rrezen me maus ose në cm.", _ => "Kulmet me radhë; Tab kalon te harku, Enter e mbyll." }));
+        c.Children.Add(Hint(_ed.SlabForm switch { SlabForm.Bay when _ed.BayNow => "Kliko brenda një fushe të mbyllur nga trarët, muret ose kolonat. Skajet shkojnë deri te boshti i traut, në skaj të objektit deri te faqja e jashtme.", SlabForm.Floor when _ed.BayNow => "Kliko në plan ose Enter: një soletë për gjithë fushat pa soletë; pusi dhe shkalla mbeten hapje.", SlabForm.Cantilever => "Afro mausin te skaji i soletës, edhe me hark, dhe kliko.", SlabForm.Rect => "Dy cepa, ose përmasat: 500 Tab 300 Enter = 5.00×3.00 m.", SlabForm.Circle => "Kliko qendrën, pastaj rrezen me maus ose në cm.", _ => "Kulmet me radhë; Tab kalon te harku, Enter e mbyll." }));
     }
 
     void HoleForm(Action<Action> set)

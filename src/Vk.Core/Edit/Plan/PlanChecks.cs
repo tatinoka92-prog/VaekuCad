@@ -31,6 +31,7 @@ public sealed partial class PlanEditor
             case PlanTool.Wall when Points.Count > 0: WallNow(Points[^1], _to, c, k); break;
             case PlanTool.Column when GhostPoly.Count > 2: ColumnNow(AddOp(Cursor), c, k); break;
             case PlanTool.Slab when SlabForm == SlabForm.Cantilever: CantNow(c); break;
+            case PlanTool.Slab when BayNow: BayChecks(c); break;
             case PlanTool.Slab when NewSlab == SlabKind.Raft: if (Points.Count > 0 && SlabPoly(_to) is { Count: > 2 } rp && !PlanEdit.SelfCuts(rp)) { FoundHot.Clear(); FoundHot.Add(RaftGhost(rp, "polilinja")); FoundNow(c, k); FoundHot.Clear(); } break;
             case PlanTool.Slab when Points.Count > 0: SlabNow(SlabPoly(_to), c); break;
             case PlanTool.Found: FoundNow(c, k); break;
@@ -50,7 +51,7 @@ public sealed partial class PlanEditor
     /// <summary>A ka çfarë të vendoset tani (butoni "Vendos …").</summary>
     public bool CanPlace => _cutsMode ? CutCan : Typed.Length > 0 || Tool switch
     {
-        PlanTool.Column => GhostPoly.Count > 2, PlanTool.Opening => NewAt is not null, PlanTool.Slab when SlabForm == SlabForm.Cantilever => CantAt is not null, PlanTool.Slab when SlabForm == SlabForm.Poly => Points.Count > 2 || _arcOpen && Points.Count > 1,
+        PlanTool.Column => GhostPoly.Count > 2, PlanTool.Opening => NewAt is not null, PlanTool.Slab when SlabForm == SlabForm.Cantilever => CantAt is not null, PlanTool.Slab when BayNow => BayAt.Count > 0, PlanTool.Slab when SlabForm == SlabForm.Poly => Points.Count > 2 || _arcOpen && Points.Count > 1,
         PlanTool.Found => FoundMode == FoundMode.Ties ? Points.Count > 0 || FoundTies.Count > 0 : FoundPicked.Count > 0 || Proposal().All.Count > 0,
         PlanTool.Dig => DigForm == DigForm.Raft || DigForm == DigForm.Rect && Points.Count > 0 || Points.Count > 2, PlanTool.Line when LineForm is LineForm.Poly or LineForm.Spline => Points.Count > 1, _ => Busy,
     };
@@ -198,6 +199,16 @@ public sealed partial class PlanEditor
     {
         if (CantAt is not { } at) return; double q = CantOut / (SlabH - S.Live.Info.CoverSlab - 5), area = Math.Abs(Geo.Area(at.Poly)); c.Add(new("Dalja / lartësia e punës", Num.F(q, "0.0"), "≤ 10", q <= 10, true, "Mbi 10 rritet trashësia: uljen e konsolit e jep armimi (EC2 7.4.2, K = 0.4)"));
         c.Add(new("Sipërfaqja", Num.F(area / 1e6, "0.0"), "m²", true)); _sum = $"Ballkon {Cm(CantOut)} cm · h={Cm(SlabH)} · {Num.F(area / 1e6, "0.0")} m² · {M3(area * SlabH)}";
+    }
+
+    /// <summary>Soleta me një klikim: një fushë kontrollohet si soleta e vizatuar; te gjithë kati tregohet fusha me dritën më të madhe.</summary>
+    void BayChecks(List<DrawCheck> c)
+    {
+        if (BayAt.Count == 0) { if (_bay is { Slab.Length: > 0 }) c.Add(new("Fusha", "e ka soletën", "", true, true)); return; }
+        double area = BayAt.Sum(b => Math.Abs(Geo.Area(b.Poly)) - b.Holes.Sum(h => Math.Abs(Geo.Area(h)))); int holes = BayAt.Sum(b => b.Holes.Count);
+        if (SlabForm == SlabForm.Floor) { var l = Bays.Where(b => b.Slab.Length == 0 && !b.Shaft).ToList(); c.Add(new("Fushat që mbulohen", $"{l.Count}", "", true)); if (l.OrderByDescending(b => { var x = Geo.BoundsOf(b.Clear); return Math.Min(x.W, x.H); }).FirstOrDefault() is { } big) { var one = new List<DrawCheck>(); SlabNow(big.Poly, one); c.AddRange(one.Where(x => !x.Name.StartsWith("Sipërfaqja")).Select(x => x with { Name = x.Name + " (fusha më e madhe)" })); } c.Add(new("Sipërfaqja gjithsej", $"{Num.F(area / 1e6, "0.0")}", "m²", true)); }
+        else { SlabNow(BayAt[0].Poly, c); if (_bay is { Shaft: true }) c.Add(new("Pusi ose vendi i shkallës", "mbyllet", "", true, true, "Kjo fushë është pus ashensori, shkallë, pishinë ose rampë; soleta e mbyll")); }
+        if (holes > 0) c.Add(new("Hapjet (pusi, shkalla)", $"{holes}", "", true)); _sum = $"{Num.F(area / 1e6, "0.0")} m² · {M3(area * SlabH)}";
     }
 
     void SlabNow(List<P2>? p, List<DrawCheck> c)

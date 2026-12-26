@@ -331,9 +331,13 @@ Claude: `edit_plan` me `add_opening {id, x, y | from, w, h, sill, kind}`, `edit_
 Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan/PlanFilter.cs`, `Edit/Plan/LineDraw.cs` (`Shaft`),
 `Vk.Ui/OpeningWindow.cs`, `Vk.Ui/PlanPanelsTools.cs`.
 
-## 6. Soleta: polilinjë, hark, konsol
+## 6. Soleta: me një klikim, polilinjë, hark, konsol
 
-**+ Soletë** vizaton në katër mënyra, që zgjidhen te paneli:
+**+ Soletë** vizaton në gjashtë mënyra, që zgjidhen sipër planit:
+
+- **fusha (një klikim)**: klikohet brenda një fushe të mbyllur nga trarët, muret ose kolonat dhe soleta del vetë, me çdo kënd dhe hark. Skaji shkon deri te boshti i
+  traut kur përtej tij ka fushë tjetër, deri te faqja e jashtme në skaj të objektit. Para klikimit shihet kontura, ulja l/d dhe sipërfaqja;
+- **gjithë kati**: një soletë e vetme për të gjitha fushat pa soletë. Pusi i ashensorit dhe shkalla që mbërrin në kat mbeten hapje; pishina dhe rampa nuk mbulohen;
 
 - **polilinjë**: kulmet me radhë, me klikime ose distanca. Tab kalon nga vija te harku: klikohet fundi i harkut, pastaj një pikë e tij ose shkruhet rrezja në cm.
   Backspace heq pikën e fundit, Enter e mbyll;
@@ -354,9 +358,9 @@ Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan
 - Harku ruhet si hark: kur lëviz kulmi ose brinja, forma e tij mbetet. Njihen edhe harqet që vijnë nga Revit-i ose IFC-ja si pika të dendura.
 - Rrezja më e vogël se gjysma e brinjës, ose harku që nuk nxë në kulm, nuk pranohet; thuhet vlera e lejuar.
 
-Claude: `edit_plan` me `add_slab {points [[x,y,R],…], h, drop, corner_radius | shape circle}`, `add_cantilever {x, y, out, whole, h, drop}`, `contour {id, op, x, y, radius}`.
+Claude: `edit_plan` me `add_slab {points [[x,y,R],…], h, drop, corner_radius | shape circle}`, `fill_slab {x, y | points | whole, h, drop}` (me një klikim), `add_cantilever {x, y, out, whole, h, drop}`, `contour {id, op, x, y, radius}`.
 
-Kodi: `Edit/Plan/Contour.cs`, `Edit/Plan/PlanEditorSlab.cs`, `Edit/Plan/PlanEdit.cs` (`Outline`), `Vk.Ui/PlanPanelsSlab.cs`.
+Kodi: `Edit/Plan/PlanBays.cs` (fushat), `Edit/Plan/PlanEditorBay.cs`, `Edit/Plan/Contour.cs`, `Edit/Plan/PlanEditorSlab.cs`, `Edit/Plan/PlanEdit.cs` (`Outline`), `Vk.Ui/PlanPanelsSlab.cs`.
 
 ## 7. Vija dhe format e kolonës
 

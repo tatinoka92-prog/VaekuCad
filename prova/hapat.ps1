@@ -448,7 +448,11 @@ Step 'nga zero: kolona dhe trarë mbi akse' {
   if ($b -ne $k + 5 -or $t -notmatch '^\+ tra .*2 pjesë') { throw "trarët: $b, para $k · $t" }; "$k · $b · $t"
 }
 Step 'nga zero: soleta, ruajtja dhe skedat e armimit' {
-  $n = Ndryshime; [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); KId 'formaDrejt'; Kliko 0 0; Kliko 1150 550; $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soletë') { throw "soleta: $(Ndryshime), para $n · $t" }
+  # me një klikim brenda fushës, pastaj gjithë kati; të dyja kthehen mbrapsht
+  $n = Ndryshime; [void](Click '^\+ Soletë$' 'Button' 5 (Pln)); KId 'formaFusha'; Kliko 300 275; $t = Stat; Settle 90; NoBox; Shot 'zero_fusha'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soletë me një klikim') { throw "fusha: $(Ndryshime), para $n · $t" }
+  Keys '^z'; Settle 90; KId 'formaKati'; Kliko 300 275; $t = Stat; Settle 90; NoBox; Shot 'zero_gjithe_kati'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soleta e gjithë katit') { throw "gjithë kati: $(Ndryshime), para $n · $t" }
+  Keys '^z'; Settle 90; if ((Ndryshime) -ne $n) { throw "zbrapsja: $(Ndryshime), para $n" }
+  KId 'formaDrejt'; Kliko 0 0; Kliko 1150 550; $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ soletë') { throw "soleta: $(Ndryshime), para $n · $t" }
   Keys '{ESC}'; Keys '{ESC}'; Keys '^s'; Settle 120; $u = Stat; NoBox; Shot 'zero_ruajtur'; if ($u -notmatch '^U ruajt') { throw $u }
   KId 'skeda_traret'; [void](Arm); Settle 90; NoBox; [void](Txt 'pa forca nga analiza'); $v = Txt '^KALON \d'; Shot 'zero_armimi'; CloseWin (Arm); NoBox; "$t · $v"
 }

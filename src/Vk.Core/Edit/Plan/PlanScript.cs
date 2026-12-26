@@ -506,6 +506,18 @@ public static partial class PlanScript
                     done++; extra--; sb.AppendLine($"{done}. Matja: {ed.Measure(q, area)}"); continue;
                 }
                 case "opening": ok = ed.Add(PlanTool.Hole, new[] { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) }); break;
+                case "fill_slab":
+                {
+                    if (N("h") > 0) ed.SlabH = N("h"); double drop1 = ed.SlabDrop; ed.SlabDrop = N("drop");
+                    try
+                    {
+                        if (McpProtocol.Bool(a, "whole", false)) { ok = ed.FillBay(default, true); break; }
+                        var at = Pts(); if (at.Count == 0) { if (a["x"] is null || a["y"] is null) return Stop("mungon x, y (një pikë brenda fushës), points ose whole"); at.Add(new P2(N("x"), N("y"))); }
+                        ok = true; foreach (var q in at) if (!ed.FillBay(q)) { ok = false; break; }
+                        break;
+                    }
+                    finally { ed.SlabDrop = drop1; }
+                }
                 case "add_slab":
                 {
                     if (N("h") > 0) ed.SlabH = N("h"); double drop0 = ed.SlabDrop; ed.SlabDrop = N("drop");
@@ -551,7 +563,7 @@ public static partial class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, add_line, convert_line, delete_line, add_text, delete_text, add_dim, delete_dim, sheet, dig, delete_dig, section, delete_section, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, fill_slab, add_line, convert_line, delete_line, add_text, delete_text, add_dim, delete_dim, sheet, dig, delete_dig, section, delete_section, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

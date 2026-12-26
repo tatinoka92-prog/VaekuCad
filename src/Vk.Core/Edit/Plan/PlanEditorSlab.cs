@@ -3,8 +3,8 @@ using Vk.Core.Drawing;
 
 namespace Vk.Core.Edit;
 
-/// <summary>Si vizatohet soleta e re: polilinjë (vija dhe harqe), drejtkëndësh, rreth ose konsol nga një skaj.</summary>
-public enum SlabForm { Poly, Rect, Circle, Cantilever }
+/// <summary>Si vizatohet soleta e re: polilinjë (vija dhe harqe), drejtkëndësh, rreth, konsol nga një skaj, ose me një klikim: fusha mes trarëve (Bay), gjithë kati (Floor).</summary>
+public enum SlabForm { Poly, Rect, Circle, Cantilever, Bay, Floor }
 
 /// <summary>Çfarë bën pika e kapur e konturës: lëviz, shton një kulm te vendi i saj, ose e bën brinjën (kulmin) hark.</summary>
 public enum ContourMode { Move, Point, Arc }
@@ -72,6 +72,7 @@ public sealed partial class PlanEditor
                 var c = new Contour(); foreach (int s in new[] { -1, 1 }) c.N.Add(new Contour.Node { P = Points[0] + new P2(s * r, 0), Bulge = 1 }); return c.Points();
             }
             case SlabForm.Cantilever: return CantAt?.Poly;
+            case SlabForm.Bay or SlabForm.Floor: return BayAt.Count > 0 ? BayAt[0].Poly : null;
             default: return Points.Count < 3 ? null : Draft(null);
         }
     }
@@ -88,6 +89,7 @@ public sealed partial class PlanEditor
         switch (SlabForm)
         {
             case SlabForm.Cantilever: if (CantAt is null) Message = "Konsoli: afro mausin te skaji i një solete"; else Finish(); return true;
+            case SlabForm.Bay or SlabForm.Floor: if (BayAt.Count == 0) Message = BayWhy(); else Finish(); return true;
             case SlabForm.Rect or SlabForm.Circle: if (Points.Count == 0) Points.Add(Cursor); else Finish(); return true;
         }
         if (_arcOpen) { CloseArc(Cursor); return true; }
@@ -139,7 +141,7 @@ public sealed partial class PlanEditor
 
     void Hover()
     {
-        CantAt = null; if (Tool != PlanTool.Slab || SlabForm != SlabForm.Cantilever) return;
+        CantAt = null; BayHover(); if (Tool != PlanTool.Slab || SlabForm != SlabForm.Cantilever) return;
         Hit = null; TrackLine = null; Cursor = _raw; double best = Math.Max(3 * _tol, 400); PlanEl? on = null; Contour? con = null; int at = -1;
         foreach (var e in Lv.Els.Where(e => e.Cat == Cat.Slab && !e.Below && e.Poly.Count >= 3 && PlanSheet.KindOf(e.E) is not (SlabKind.Ramp or SlabKind.Pit or SlabKind.Pool)))
         {

@@ -222,7 +222,7 @@ public sealed partial class PlanEditor
         Update();
     }
 
-    void Cancel() { _trial = null; Base = null; Points.Clear(); _bulge.Clear(); _arcOpen = false; CantAt = null; EdgeMode = ContourMode.Move; Typed = ""; _edgeKind = ""; _lineGrip = null; _stairGrip = null; _digGrip = null; _cutGrip = null; GhostCut = null; StairDraft = null; RampDraft = null; RampNote = ""; TextDraft = null; _textEl = null; GhostStairs.Clear(); _end = 0; Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLines.Clear(); GhostLine = null; LineNote = ""; GhostOpen = false; Preview = null; Hit = null; TrackLine = null; NewAt = null; GhostDims.Clear(); }
+    void Cancel() { _trial = null; Base = null; Points.Clear(); _bulge.Clear(); _arcOpen = false; CantAt = null; BayAt.Clear(); EdgeMode = ContourMode.Move; Typed = ""; _edgeKind = ""; _lineGrip = null; _stairGrip = null; _digGrip = null; _cutGrip = null; GhostCut = null; StairDraft = null; RampDraft = null; RampNote = ""; TextDraft = null; _textEl = null; GhostStairs.Clear(); _end = 0; Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLines.Clear(); GhostLine = null; LineNote = ""; GhostOpen = false; Preview = null; Hit = null; TrackLine = null; NewAt = null; GhostDims.Clear(); }
 
     void Pick(P2 q, double tol, bool add)
     {
@@ -486,7 +486,7 @@ public sealed partial class PlanEditor
                 if (Busy && Tool != PlanTool.Slab) { Commit(Cursor); Track(); Update(); return true; }
                 if (Tool == PlanTool.Column && GhostPoly.Count > 2) { Commit(Cursor); Track(); Update(); return true; }
                 if (Tool == PlanTool.Opening && NewAt is not null) { OpeningClick(); return true; }
-                if (Tool == PlanTool.Slab && CantAt is not null) { Finish(); Track(); Hover(); Update(); return true; }
+                if (Tool == PlanTool.Slab && (CantAt is not null || BayAt.Count > 0)) { Finish(); Track(); Hover(); Update(); return true; }
                 return false;
             case "Escape":
                 if (Typed.Length > 0) Typed = "";
@@ -832,7 +832,8 @@ public sealed partial class PlanEditor
     void Finish()
     {
         if (Tool == PlanTool.Line) { LineFinish(true); return; }
-        if (AddOp(Cursor) is { } op) Do(new[] { op });
+        if (BayNow) { if (BayOps() is { Count: > 0 } bay) Do(bay); BayAt.Clear(); }
+        else if (AddOp(Cursor) is { } op) Do(new[] { op });
         Points.Clear(); _bulge.Clear(); _arcOpen = false; GhostPoly.Clear(); Typed = ""; CantAt = null;
     }
 
@@ -1031,6 +1032,7 @@ public sealed partial class PlanEditor
             else if (_edgeKind.Length > 0 && EdgeMode != ContourMode.Move) op = EdgeOp(q);
             else if ((q - b).Len > 0.5) op = MoveOp(q - b, Tool);
         }
+        else if (BayNow) { }
         else if (Tool == PlanTool.Slab && SlabForm == SlabForm.Cantilever) { if (TypedR() is { } d0 && d0 >= 200) { double was = CantOut; CantOut = d0; Hover(); CantOut = was; } GhostPoly.AddRange(CantAt?.Poly ?? new()); }
         else if (Tool == PlanTool.Column) { var c = ColCenter(q); double w = ColB / 2, h = ColH / 2; GhostPoly.AddRange(ColRound ? Geo.CirclePts(c, w, 32) : (ColOutline ?? new() { new P2(-w, -h), new P2(w, -h), new P2(w, h), new P2(-w, h) }).Select(x => c + x.Rot(ColAngle * Math.PI / 180))); }
         else if (Points.Count > 0)

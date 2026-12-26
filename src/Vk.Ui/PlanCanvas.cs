@@ -273,6 +273,8 @@ sealed partial class PlanCanvas : FrameworkElement
             dc.DrawGeometry(Br(main ? Color.FromRgb(224, 140, 90) : Blue, main ? 0.35 : 0.06), Pn(Blue, main ? 1.8 : 1.2, !main), Shape(g.Poly, g.Holes));
         }
         if (ed.GhostPoly.Count > 1 && ed.Tool is not (PlanTool.Measure or PlanTool.Area)) dc.DrawGeometry(Br(Blue, 0.12), Pn(Blue, 1.8), Shape(ed.GhostPoly, null, ed.GhostOpen));
+        // soleta me një klikim: fusha nën maus, ose gjithë kati, me hapjet e saj
+        foreach (var b in ed.BayAt) dc.DrawGeometry(Br(Blue, 0.16), Pn(Blue, 1.8), Shape(b.Poly, b.Holes));
         // trau dhe muri me një vijë: çdo pjesë më vete, dhe vija e klikuar kur është një faqe
         foreach (var g in ed.GhostParts) dc.DrawGeometry(Br(Color.FromRgb(224, 140, 90), 0.35), Pn(Blue, 1.8), Shape(g, null));
         // gjatësia e çdo pjese, mbi vijën e saj (kur nxë)
