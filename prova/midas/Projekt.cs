@@ -70,6 +70,8 @@ static class Projekt
     public static int Build(string json, string dir, string? raw)
     {
         var sw = Stopwatch.StartNew(); Directory.CreateDirectory(dir); var sb = new StringBuilder(); void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); }
+        // emri i një modeli të provës (p.sh. "mure") në vend të eksportit: provohet rruga pa asnjë projekt
+        if (!File.Exists(json) && !json.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) { var demo = Models.Of(json); json = Path.Combine(dir, "modeli_i_proves.json"); VkJson.Save(demo, json); }
         var log = new List<string>(); var src = Read(json); var p = Pipeline.Load(json, raw, log); var r = new Urim().For(p.Info);
         W($"PROJEKTI: {p.Info.Name} {p.Info.Object} · {p.Info.Concrete}, {p.Info.Steel} · {p.Levels.Count} nivele, {p.Grids.Count} akse · nga {json}");
 
@@ -105,20 +107,29 @@ static class Projekt
         }
         W("\nSHËNIME TË NGARKIMIT"); foreach (var x in log.Distinct().Take(80)) W("  " + x);
 
-        // 3. dosja e projektit dhe .vaeku, para armimit: programi e llogarit vetë sa herë hapet
+        // kopja e projektit: origjinalet nuk preken më
         var root = Path.Combine(dir, "projekti"); Directory.CreateDirectory(root); File.Copy(json, Path.Combine(root, WorkFolder.RevitName), true);
-        var work = WorkFolder.Create(Path.Combine(dir, "pune")); File.Copy(json, Path.Combine(work.Dir, WorkFolder.RevitName), true);
-        if (raw is { Length: > 0 }) foreach (var to in new[] { Path.Combine(root, WorkFolder.MidasName), Path.Combine(work.Dir, WorkFolder.MidasName) }) { Directory.CreateDirectory(to); foreach (var f in Directory.GetFiles(raw, "*.json")) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true); }
-        var pack = Path.Combine(dir, "Projekti.vaeku"); ProjectArchive.Save(pack, work, new ArchiveHead { Program = "VAEKU struct (prova)", Name = p.Info.Object.Length > 0 ? p.Info.Object : p.Info.Name, Saved = DateTime.UtcNow });
+        if (raw is { Length: > 0 }) { var to = Path.Combine(root, WorkFolder.MidasName); Directory.CreateDirectory(to); foreach (var f in Directory.GetFiles(raw, "*.json")) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true); }
+        File.WriteAllText(Path.Combine(dir, "krahasimi.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] krahasimi.txt"); return Solve(dir);
+    }
 
-        // 4. armimi, kontrolli, sasitë
+    /// <summary>Skedari .vaeku, armimi, kontrolli dhe sasitë e projektit te dosja; me forcat e MIDAS-it kur janë marrë.</summary>
+    public static int Solve(string dir)
+    {
+        var sw = Stopwatch.StartNew(); var sb = new StringBuilder(); void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); }
+        var log = new List<string>(); var root = Path.Combine(dir, "projekti"); var p = Open(dir, log); var r = new Urim().For(p.Info);
+        var work = WorkFolder.Create(Path.Combine(dir, "pune")); foreach (var f in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) { var to = Path.Combine(work.Dir, Path.GetRelativePath(root, f)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Copy(f, to, true); }
+        var pack = Path.Combine(dir, "Projekti.vaeku"); ProjectArchive.Save(pack, work, new ArchiveHead { Program = "VAEKU struct (prova)", Name = p.Info.Object.Length > 0 ? p.Info.Object : p.Info.Name, Saved = DateTime.UtcNow }); Directory.Delete(work.Dir, true);
+        W(p.Results is { } fs ? $"FORCAT: nga MIDAS, {fs.Members.Count} elemente, rastet {string.Join(" ", fs.Cases)}" : "FORCAT: pa analizë të re");
         Pipeline.Detail(p, r, log); var checks = Pipeline.Check(p, r, log); File.WriteAllText(Path.Combine(dir, "kontrolli.txt"), Checker.Report(checks)); File.WriteAllText(Path.Combine(dir, "kontrolli.csv"), Checker.Csv(checks));
         W("\n3. KONTROLLI: kalojnë / nuk kalojnë / pa armim"); foreach (var g in checks.GroupBy(c => c.Cat).OrderBy(g => g.Key)) W($"  {g.Key,-11} {g.Count(c => c.Verdict == "KALON"),5} / {g.Count(c => c.Verdict == "NUK KALON"),4} / {g.Count(c => c.Verdict == "PA ARMIM"),4}");
         W($"  gjithsej    {checks.Count(c => c.Verdict == "KALON"),5} / {checks.Count(c => c.Verdict == "NUK KALON"),4} / {checks.Count(c => c.Verdict == "PA ARMIM"),4}");
         var conc = ConcreteTakeoff.Of(p, r); var steel = Quantities.All(p, r, log, asSheets: true); W("\n4. SASITË E PROGRAMIT: betoni neto (m³), kallëpi (m²), hekuri (kg), kg/m³");
+        // betoni i varfër nën themele nuk është strukturë: rresht më vete, jashtë shumës dhe jashtë kg/m³
+        double lean = conc.Where(c => c.What == ConcreteTakeoff.Lean).Sum(c => c.Volume); conc = conc.Where(c => c.What != ConcreteTakeoff.Lean).ToList();
         foreach (var g in Quantities.Order) { double v = conc.Where(c => c.Group == g).Sum(c => c.Volume), f = conc.Where(c => c.Group == g).Sum(c => c.Formwork), k = steel.Where(q => q.Group == g).Sum(q => Kg(q)); if (v + k > 0) W($"  {g,-24} {N(v, 2),10} {N(f),10} {N(k, 0),10} {(v > 0 ? N(k / v, 0) : "–"),6}"); }
-        W($"  {"GJITHSEJ",-24} {N(conc.Sum(c => c.Volume), 2),10} {N(conc.Sum(c => c.Formwork)),10} {N(steel.Sum(Kg), 0),10}"); QuantityBook.Build(p, r, log, checks).Save(Path.Combine(dir, "Tabelat.xlsx"));
-        File.WriteAllText(Path.Combine(dir, "krahasimi.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] krahasimi.txt, kontrolli.txt, Tabelat.xlsx dhe {pack}"); return 0;
+        W($"  {"GJITHSEJ",-24} {N(conc.Sum(c => c.Volume), 2),10} {N(conc.Sum(c => c.Formwork)),10} {N(steel.Sum(Kg), 0),10}"); if (lean > 0) W($"  {ConcreteTakeoff.Lean + " " + ConcreteTakeoff.LeanClass,-24} {N(lean, 2),10}"); QuantityBook.Build(p, r, log, checks).Save(Path.Combine(dir, "Tabelat.xlsx"));
+        File.WriteAllText(Path.Combine(dir, "llogaritja.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] llogaritja.txt, kontrolli.txt, Tabelat.xlsx dhe {pack}"); return 0;
     }
 
     static double Kg(QuantityPart q) => q.Sched.Rows.Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements);
@@ -127,7 +138,56 @@ static class Projekt
     public static VkProject Open(string dir, List<string> log)
     {
         var root = Path.Combine(dir, "projekti"); var midas = Path.Combine(root, WorkFolder.MidasName);
-        return Pipeline.Load(Path.Combine(root, WorkFolder.RevitName), Directory.Exists(midas) ? midas : null, log);
+        var p = Pipeline.Load(Path.Combine(root, WorkFolder.RevitName), Directory.Exists(midas) ? midas : null, log); p.Results = MidasForces.Load(root);
+        if (File.Exists(Path.Combine(root, OutName))) { p.Midas ??= new(); p.Midas.Skip.AddRange(File.ReadAllLines(Path.Combine(root, OutName)).Select(x => x.Trim()).Where(x => x.Length > 0).Except(p.Midas.Skip).ToList()); }
+        return p;
+    }
+
+    const string OutName = "pa_analize.txt";
+
+    /// <summary>Elementet që nuk shkojnë te MIDAS (p.sh. ato që nuk lidhen me strukturën); "-" e boshatis listën.</summary>
+    public static int LeaveOut(string dir, string ids)
+    {
+        var f = Path.Combine(dir, "projekti", OutName); var now = ids == "-" ? new List<string>() : (File.Exists(f) ? File.ReadAllLines(f) : Array.Empty<string>()).Concat(ids.Split(',').Select(x => x.Trim())).Where(x => x.Length > 0).Distinct().ToList();
+        File.WriteAllLines(f, now); Console.WriteLine($"Jashtë analizës: {now.Count}"); return 0;
+    }
+
+    /// <summary>Rezultatet e një prove kalojnë te projekti; pastaj "llogarit" i përdor.</summary>
+    public static int Take(string dir, string trial)
+    {
+        foreach (var f in new[] { MidasMap.FileName, MidasForces.FileName }) File.Copy(Path.Combine(trial, f), Path.Combine(dir, "projekti", f), true); return Solve(dir);
+    }
+
+    /// <summary>
+    /// Forcat që mban programi përballë tabelave të MIDAS-it, të kërkuara dhe të lexuara këtu më vete: çdo shufër, çdo rast, të dy skajet, gjashtë forcat.
+    /// <paramref name="ask"/> = kërkesa te post/table.
+    /// </summary>
+    public static async Task<int> Compare(string trial, Func<string, Task<string>> ask)
+    {
+        var map = MidasMap.Load(trial)!; var f = MidasForces.Load(trial) ?? throw new InvalidOperationException("Dosja nuk ka midas_forcat.json: bëj më parë \"merr\"."); var back = map.Back.ToHashSet(); string[] names = { "AXIAL", "SHEARY", "SHEARZ", "TORSION", "MOMENTY", "MOMENTZ" };
+        var at = new Dictionary<int, (string El, int I)>(); foreach (var (id, l) in map.Bars) if (f.Members.ContainsKey(id)) for (int i = 0; i < l.Count; i++) at[l[i]] = (id, i);
+        long n = 0, bad = 0; double worst = 0; string where = ""; var seen = new HashSet<(int, string, bool)>(); var most = new double[6]; var mostAt = new string[6];
+        foreach (var part in at.Keys.Order().Chunk(200))
+        {
+            var body = await ask(JsonSerializer.Serialize(new { Argument = new Dictionary<string, object> { ["TABLE_NAME"] = "Kontroll", ["TABLE_TYPE"] = "BEAMFORCE", ["UNIT"] = new { FORCE = "kN", DIST = "m" }, ["STYLES"] = new { FORMAT = "Fixed", PLACE = 6 }, ["NODE_ELEMS"] = new { KEYS = part }, ["PARTS"] = new[] { "PartI", "PartJ" }, ["LOAD_CASE_NAMES"] = f.Cases.Select((c, i) => $"{c}({(f.Types[i] == "RS" ? "RS" : "ST")})").ToArray() } }));
+            using var doc = JsonDocument.Parse(body); var t = doc.RootElement.EnumerateObject().Select(x => x.Value).First(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("DATA", out _));
+            var head = t.GetProperty("HEAD").EnumerateArray().Select(x => x.ToString().ToUpperInvariant().Replace("-", "").Replace(" ", "")).ToList(); int Col(string k) => head.FindIndex(x => x.StartsWith(k)); int el = Col("ELEM"), lc = Col("LOAD"), pt = Col("PART"); var cols = names.Select(Col).ToArray();
+            if (cols.Any(c => c < 0)) throw new InvalidOperationException("Tabela BEAMFORCE ka kolona të tjera: " + string.Join(", ", head));
+            foreach (var row in t.GetProperty("DATA").EnumerateArray())
+            {
+                double V(int i) => row[i].ValueKind == JsonValueKind.Number ? row[i].GetDouble() : double.Parse(row[i].ToString(), Inv); var name = row[lc].ToString(); int k = name.IndexOf('('); if (k > 0) name = name[..k]; int c = f.Cases.IndexOf(name.Trim()); if (c < 0 || !at.TryGetValue((int)V(el), out var b)) continue;
+                bool j = row[pt].ToString().ToUpperInvariant().Contains('J'); if (!seen.Add(((int)V(el), name, j))) continue; int s = (2 * b.I + (j != back.Contains((int)V(el)) ? 1 : 0)) * 6;
+                for (int q = 0; q < 6; q++)
+                {
+                    // programi i mban me 2 shifra pas presjes (mbi 100: 1 shifër); shenja ndryshon te shufra e kthyer mbrapsht
+                    double his = V(cols[q]), mine = f.Members[b.El].F[c][s + q], d = Math.Abs(Math.Abs(his) - Math.Abs(mine)), lim = Math.Abs(his) >= 100 ? 0.051 : 0.0051; n++; if (d > lim) { bad++; if (d > worst) { worst = d; where = $"{b.El} rasti {name} {names[q]}: MIDAS {his}, programi {mine}"; } }
+                    if (Math.Abs(his) > Math.Abs(most[q])) { most[q] = his; mostAt[q] = $"{b.El} ({name})"; }
+                }
+            }
+        }
+        long all = (long)at.Count * f.Cases.Count * 2; Console.WriteLine($"FORCAT: {n} vlera të krahasuara ({seen.Count} nga {all} rreshta), {bad} të ndryshme{(bad > 0 ? $"; më e madhja {worst:0.###}: {where}" : "")}"); for (int q = 0; q < 6; q++) Console.WriteLine($"  {names[q],-8} më e madhja {N(most[q], 2),12}  {mostAt[q]}");
+        foreach (var b in f.Balance) Console.WriteLine($"  reaksionet {b.Case,-4} Z: programi {N(b.Load[2], 2),14} kN, MIDAS {N(b.Got[2], 2),14} kN  {(b.Ok ? "po" : "JO")}"); foreach (var m in f.Modes.Take(9)) Console.WriteLine($"  forma {m.No}: T = {m.T:0.0000} s, masa X {m.MassX:0.0} %, Y {m.MassY:0.0} %");
+        return bad == 0 && seen.Count == all && f.Balance.All(b => b.Ok) ? 0 : 7;
     }
 
     /// <summary>Të gjitha fletët: lista me formatet dhe vërejtjet, figurat PNG dhe një DWG për çdo lloj.</summary>

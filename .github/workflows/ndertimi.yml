@@ -53,6 +53,23 @@ jobs:
           Get-Content "$d/ditari.txt", "$d/prova.txt" -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { exit 1 }
 
+      # mjeti i provës rindërton një projekt të tërë: elementet dhe sasitë krahasohen, të gjitha fletët dalin DWG dhe PNG
+      - name: Një projekt i tërë me mjetin e provës (modeli "mure")
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          dotnet build prova/midas/MidasProva.csproj -c Release -v q -nologo
+          if ($LASTEXITCODE -ne 0) { throw "mjeti i provës nuk u ndërtua" }
+          $t = "prova/midas/bin/Release/net8.0-windows/MidasProva.dll"
+          dotnet $t projekt mure out/projekt
+          if ($LASTEXITCODE -ne 0) { throw "rindërtimi i projektit dështoi" }
+          dotnet $t fletet out/projekt - 1600
+          if ($LASTEXITCODE -ne 0) { throw "fletët e projektit dështuan" }
+          $png = @(Get-ChildItem out/projekt/fletet/*.png); "$($png.Count) figura"
+          if ($png.Count -lt 5) { throw "figurat e fletëve nuk dolën" }
+          New-Item -ItemType Directory -Force out/prova | Out-Null
+          foreach ($g in $png | Group-Object { $_.BaseName -replace '-\d+$', '' }) { Copy-Item $g.Group[0].FullName "out/prova/projekt_$($g.Group[0].Name)" }
+
       - name: Pamjet e provës (botimi "prova")
         if: always()
         shell: bash

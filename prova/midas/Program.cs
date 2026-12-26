@@ -18,6 +18,10 @@ using Vk.Ui;
 //   permbledh <dosja>                  shumat e reaksioneve dhe të forcave për çdo rast, për krahasim me llogaritjen e pavarur
 //   lexo    <dosja> <TABELA,…>         tabelat e modelit siç i kthen MIDAS (GET db/…)
 //   projekt <vk_cad.json> <dosja> [raw]   rindërton një projekt të tërë nga Revit-i dhe i krahason shifrat (krahasimi.txt, .vaeku, Excel)
+//   llogarit <dosja>                   armimi, kontrolli dhe sasitë përsëri, me ndryshimet dhe forcat që ka dosja
+//   pa <dosja> <id,id…|->              elementet që nuk shkojnë te MIDAS
+//   rezultatet <dosja> <dosja e provës>  forcat e marra nga MIDAS kalojnë te projekti dhe armimi llogaritet me to
+//   krahaso <dosja e provës>           çdo forcë e programit përballë tabelave të MIDAS-it, të lexuara më vete
 //   fletet  <dosja> [K-SP,K-K,…|-] [px]    të gjitha fletët e projektit të rindërtuar: DWG dhe PNG (0 = pa PNG)
 //   Modeli i komandave të tjera është një emër prove ose dosja e një projekti të rindërtuar.
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
@@ -66,6 +70,10 @@ try
             (code, body) = await Call(HttpMethod.Post, "doc/NEW", "{\"Argument\":{}}"); Console.WriteLine($"dokumenti i ri: {code}, {Cut(body)}"); o = await MidasSend.LookAsync(Key(), url); Console.WriteLine(o.Text); return o.Ready ? 0 : 5;
         }
         case "projekt": return Projekt.Build(args[1], args[2], args.Length > 3 ? args[3] : null);
+        case "llogarit": return Projekt.Solve(args[1]);
+        case "pa": return Projekt.LeaveOut(args[1], args[2]);
+        case "rezultatet": return Projekt.Take(args[1], args[2]);
+        case "krahaso": return await Projekt.Compare(args[1], async q => { var (code, body) = await Call(HttpMethod.Post, "post/table", q); return code == 200 ? body : throw new InvalidOperationException($"BEAMFORCE: {code}, {Cut(body)}"); });
         case "fletet": return Projekt.Sheets(args[1], args.Length > 2 ? args[2] : "-", args.Length > 3 ? int.Parse(args[3]) : 2400);
         case "permbledh": Sums(args[1]); return 0;
         case "lexo":
@@ -114,6 +122,7 @@ void Sums(string dir)
     foreach (var f in Directory.GetFiles(dir, "t??_*.json")) File.Delete(f); foreach (var x in t) File.WriteAllText(Path.Combine(dir, $"t{k++:00}_{x.Path[(x.Path.LastIndexOf('/') + 1)..].ToUpperInvariant()}.json"), x.Json);
     var sums = m.Cases.ToDictionary(c => c.Name, c => { var f = m.NodeLoads.Where(x => x.Key.Case == c.Name).Select(x => x.Value).ToList(); return new[] { f.Sum(x => x.X), f.Sum(x => x.Y), -m.Total(c.Name) - (c.Name == "G1" ? m.SelfWeight : 0) }; });
     File.WriteAllText(Path.Combine(dir, "modeli.json"), JsonSerializer.Serialize(new { Modeli = name, m.Concrete, m.ModelWeight, m.SelfWeight, Shuma = sums, Themeli = m.Fixed.Concat(m.Springs.Keys).Order().ToArray(), Nyje = m.Nodes.Count, Shufra = m.Bars.Count, Pllaka = m.Plates.Count, Gjetjet = m.Issues.Select(i => i.Kind + ": " + i.Text) }, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+    foreach (var i in m.Issues.Where(i => i.Kind != IssueKind.Solved).Take(40)) Console.WriteLine($"  {(i.Kind == IssueKind.Error ? "GABIM" : "pyetje")}: {i.Text} [{string.Join(",", i.Elems.Take(8))}]");
     Console.WriteLine($"{name}: {m.Nodes.Count} nyje, {m.Bars.Count} shufra, {m.Plates.Count} pllaka, {m.Cases.Count} raste, {m.Combos.Count} kombinime, {t.Count} tabela, pesha {m.ModelWeight:0} kN"); return (p, r, m, t);
 }
 
