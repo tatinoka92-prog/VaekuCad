@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Vk.Core;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
@@ -118,11 +119,11 @@ static class Projekt
     public static int Solve(string dir)
     {
         var sw = Stopwatch.StartNew(); var sb = new StringBuilder(); void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); }
-        var log = new List<string>(); var root = Path.Combine(dir, "projekti"); var p = Open(dir, log); var r = new Urim().For(p.Info);
+        var log = new List<string>(); var root = Path.Combine(dir, "projekti"); var (p, r, hand) = Load(dir, log);
         var work = WorkFolder.Create(Path.Combine(dir, "pune")); foreach (var f in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) { var to = Path.Combine(work.Dir, Path.GetRelativePath(root, f)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Copy(f, to, true); }
         var pack = Path.Combine(dir, "Projekti.vaeku"); ProjectArchive.Save(pack, work, new ArchiveHead { Program = "VAEKU struct (prova)", Name = p.Info.Object.Length > 0 ? p.Info.Object : p.Info.Name, Saved = DateTime.UtcNow }); Directory.Delete(work.Dir, true);
         W(p.Results is { } fs ? $"FORCAT: nga MIDAS, {fs.Members.Count} elemente, rastet {string.Join(" ", fs.Cases)}" : "FORCAT: pa analizë të re");
-        Pipeline.Detail(p, r, log); var checks = Pipeline.Check(p, r, log); File.WriteAllText(Path.Combine(dir, "kontrolli.txt"), Checker.Report(checks)); File.WriteAllText(Path.Combine(dir, "kontrolli.csv"), Checker.Csv(checks));
+        Pipeline.Detail(p, r, log, hand); var checks = Pipeline.Check(p, r, log); File.WriteAllText(Path.Combine(dir, "kontrolli.txt"), Checker.Report(checks)); File.WriteAllText(Path.Combine(dir, "kontrolli.csv"), Checker.Csv(checks));
         W("\n3. KONTROLLI: kalojnë / nuk kalojnë / pa armim"); foreach (var g in checks.GroupBy(c => c.Cat).OrderBy(g => g.Key)) W($"  {g.Key,-11} {g.Count(c => c.Verdict == "KALON"),5} / {g.Count(c => c.Verdict == "NUK KALON"),4} / {g.Count(c => c.Verdict == "PA ARMIM"),4}");
         W($"  gjithsej    {checks.Count(c => c.Verdict == "KALON"),5} / {checks.Count(c => c.Verdict == "NUK KALON"),4} / {checks.Count(c => c.Verdict == "PA ARMIM"),4}");
         var conc = ConcreteTakeoff.Of(p, r); var steel = Quantities.All(p, r, log, asSheets: true); W("\n4. SASITË E PROGRAMIT: betoni neto (m³), kallëpi (m²), hekuri (kg), kg/m³");
@@ -139,7 +140,7 @@ static class Projekt
     /// </summary>
     public static int Report(string dir)
     {
-        var sw = Stopwatch.StartNew(); var log = new List<string>(); var p = Open(dir, log); var r = new Urim().For(p.Info); Pipeline.Detail(p, r, log); var checks = Pipeline.Check(p, r, log); var said = new List<string>();
+        var sw = Stopwatch.StartNew(); var log = new List<string>(); var (p, r, hand) = Load(dir, log); Pipeline.Detail(p, r, log, hand); var checks = Pipeline.Check(p, r, log); var said = new List<string>();
         var d = ReportBuilder.Build(p, r, checks, ReportInput.Load(Path.Combine(dir, "projekti")), said); var f = Path.Combine(dir, "Raporti.docx"); Docx.Save(d, f, SheetImage.Png);
         foreach (var c in d.Chapters) Console.WriteLine($"  {c.No,-3} {c.Title,-45} {c.Blocks.Count,3} blloqe{(c.Missing.Any() ? ", për plotësim: " + string.Join("; ", c.Missing) : "")}"); foreach (var x in said) Console.WriteLine("  GABIM " + x);
         Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {f}, {new FileInfo(f).Length / 1024} KB"); return said.Count == 0 ? 0 : 1;
@@ -147,13 +148,46 @@ static class Projekt
 
     static double Kg(QuantityPart q) => q.Sched.Rows.Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements);
 
-    /// <summary>Projekti i rindërtuar te dosja, si do ta hapte programi.</summary>
-    public static VkProject Open(string dir, List<string> log)
+    /// <summary>
+    /// Projekti i rindërtuar te dosja, si do ta hapte programi: me të njëjtët skedarë pranë modelit (ndryshimet e planit, të dhënat e projektit,
+    /// rregullat e studios dhe të projektit, hekuri me dorë), që shifrat të jenë të njëjtat në të dy vendet.
+    /// </summary>
+    public static (VkProject P, Urim R, ManualFile Hand) Load(string dir, List<string> log)
+    {
+        var root = Path.Combine(dir, "projekti"); var src = Source(dir, log); var p = PlanSession.Geometry(src, PlanFile.Load(Path.Combine(root, PlanFile.FileName)), log); ProjectFile.Load(Path.Combine(root, ProjectFile.FileName)).Apply(p.Info, src.Info);
+        if (File.Exists(Path.Combine(root, OutName))) { p.Midas ??= new(); p.Midas.Skip.AddRange(File.ReadAllLines(Path.Combine(root, OutName)).Select(x => x.Trim()).Where(x => x.Length > 0).Except(p.Midas.Skip).ToList()); }
+        return (p, Rules(root).For(p.Info), ManualFile.Load(Path.Combine(root, "vk_manual.json")));
+    }
+
+    static Urim Rules(string root) => RuleStore.Load(Session.StudioRulesPath, Path.Combine(root, RuleStore.FileName));
+    static SheetOptions Options(string dir) => Path.Combine(dir, "projekti", WorkFolder.SheetsName) is var f && File.Exists(f) ? JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(f), VkJson.Options)! : new SheetOptions();
+
+    /// <summary>
+    /// Ndryshimet e planit me të njëjtat hapa si mjeti "edit_plan" i programit: {"level": "KATI 1", "all_storeys": true, "steps": [ … ]}. Ruhen te
+    /// projekti\vk_plani.json (elementet, ngarkesat) dhe projekti\vk_fletet.json (vijat e prerjeve, shënimet), si t'i kishte bërë përdoruesi.
+    /// </summary>
+    public static int Edit(string dir, string steps)
+    {
+        var log = new List<string>(); var root = Path.Combine(dir, "projekti"); var opt = Options(dir); var a = JsonNode.Parse(File.ReadAllText(steps))!.AsObject();
+        var hand = ManualFile.Load(Path.Combine(root, "vk_manual.json"));
+        var s = new PlanSession(Source(dir, log), PlanFile.Load(Path.Combine(root, PlanFile.FileName)), opt.Plan, Rules(root), hand);
+        var (ok, text) = PlanScript.Run(s, a["steps"]!.AsArray(), (string?)a["level"], (bool?)a["all_storeys"] ?? true); Console.WriteLine(text); if (!ok) return 1;
+        s.File.Save(Path.Combine(root, PlanFile.FileName)); var man = s.ManualFor(s.File); if (!ReferenceEquals(man, hand)) man.Save(Path.Combine(root, "vk_manual.json"));
+        opt.Plan = s.Notes.Empty ? null : s.Notes.Clone(); File.WriteAllText(Path.Combine(root, WorkFolder.SheetsName), JsonSerializer.Serialize(opt.Stored(), VkJson.Options)); Console.WriteLine($"U ruajt te {root}; pastaj \"llogarit\"."); return 0;
+    }
+
+    /// <summary>Elementet e një kati si te plani (id, emri, përmasat, vendi) dhe lista e ndryshimeve.</summary>
+    public static int Show(string dir, string level)
+    {
+        var log = new List<string>(); var root = Path.Combine(dir, "projekti"); var s = new PlanSession(Source(dir, log), PlanFile.Load(Path.Combine(root, PlanFile.FileName)), Options(dir).Plan, Rules(root), new ManualFile());
+        var (ok, text) = PlanScript.List(s, level); Console.WriteLine(text); Console.WriteLine(PlanScript.Changes(s.File)); return ok ? 0 : 1;
+    }
+
+    /// <summary>Modeli siç erdhi nga Revit-i, me forcat e MIDAS-it kur janë marrë.</summary>
+    static VkProject Source(string dir, List<string> log)
     {
         var root = Path.Combine(dir, "projekti"); var midas = Path.Combine(root, WorkFolder.MidasName);
-        var p = Pipeline.Load(Path.Combine(root, WorkFolder.RevitName), Directory.Exists(midas) ? midas : null, log); p.Results = MidasForces.Load(root);
-        if (File.Exists(Path.Combine(root, OutName))) { p.Midas ??= new(); p.Midas.Skip.AddRange(File.ReadAllLines(Path.Combine(root, OutName)).Select(x => x.Trim()).Where(x => x.Length > 0).Except(p.Midas.Skip).ToList()); }
-        return p;
+        var p = Pipeline.Load(Path.Combine(root, WorkFolder.RevitName), Directory.Exists(midas) ? midas : null, log); p.Results = MidasForces.Load(root); return p;
     }
 
     const string OutName = "pa_analize.txt";
@@ -206,13 +240,13 @@ static class Projekt
     /// <summary>Të gjitha fletët: lista me formatet dhe vërejtjet, figurat PNG dhe një DWG për çdo lloj.</summary>
     public static int Sheets(string dir, string only, int width)
     {
-        var sw = Stopwatch.StartNew(); var log = new List<string>(); var p = Open(dir, log); var r = new Urim().For(p.Info); Pipeline.Detail(p, r, log);
-        var opt = File.Exists(Path.Combine(dir, "projekti", WorkFolder.SheetsName)) ? JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(Path.Combine(dir, "projekti", WorkFolder.SheetsName)), VkJson.Options)! : new SheetOptions();
+        var sw = Stopwatch.StartNew(); var log = new List<string>(); var (p, r, hand) = Load(dir, log); Pipeline.Detail(p, r, log, hand);
+        var opt = Options(dir);
         var fail = new List<string>(); var packs = new List<SheetPack>(); var want = only is "-" or "" ? null : only.Split(',').Select(x => x.Trim().ToUpperInvariant()).ToHashSet();
         foreach (var k in SheetKinds.All)
         {
             if (want is not null && !k.Prefixes.Any(x => want.Contains(x.TrimEnd('-')))) continue; var t = sw.Elapsed.TotalSeconds;
-            try { packs.AddRange(SheetKinds.Packs(k, p, r, opt, new ManualFile(), null, log, (code, ex) => fail.Add($"{code}: {ex.GetBaseException().Message}"))); }
+            try { packs.AddRange(SheetKinds.Packs(k, p, r, opt, hand, null, log, (code, ex) => fail.Add($"{code}: {ex.GetBaseException().Message}"))); }
             catch (Exception ex) { fail.Add($"{k.Name}: {ex.GetBaseException().Message}"); }
             Console.WriteLine($"[{sw.Elapsed.TotalSeconds,5:0} s] {k.Name}: {packs.Where(x => k.Prefixes.Contains(x.Prefix)).Sum(x => x.Sheets.Count)} fletë ({sw.Elapsed.TotalSeconds - t:0.0} s)");
         }

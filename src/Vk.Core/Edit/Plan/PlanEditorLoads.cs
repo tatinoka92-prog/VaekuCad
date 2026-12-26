@@ -97,7 +97,7 @@ public sealed partial class PlanEditor
 
     // ---------------------------------------------------------------- vlerat
 
-    bool LoadDo(PlanOp? op, string? merge = null) { if (op is null) return false; op.Level = Level.Name; return Do(new[] { op }, merge); }
+    internal bool LoadDo(PlanOp? op, string? merge = null) { if (op is null) return false; op.Level = Level.Name; return Do(new[] { op }, merge); }
 
     /// <summary>Përdorimi i fushave të zgjedhura; bosh = si te rregullat. Vlerat e shkruara me dorë zëvendësohen nga ato të përdorimit.</summary>
     public bool SetUse(string use)

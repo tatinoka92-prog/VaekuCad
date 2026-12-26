@@ -60,6 +60,7 @@ public static partial class PlanScript
         foreach (var l in an.Links.Where(l => l.Kind != Vk.Core.Analysis.LinkKind.Direct).OrderBy(l => l.Ok).Take(60))
             sb.AppendLine($"  {Who(l.Elem)}{(l.Host.Length > 0 ? $" te {Who(l.Host)} | e = {Cm(l.E.Len)} cm, {Vk.Core.Analysis.Analytic.Name(l.Kind)}{(l.Ok ? "" : $", mbi bc/4 = {Cm(l.Limit)} cm (EC8 5.4.1.2.1)")}" : $" | {Vk.Core.Analysis.Analytic.Name(l.Kind)} te {At(l.Axis)}")}");
         foreach (var g in s.Live.WallGroups ?? new()) if (g.Walls.Where(id => pl.Get(id) is not null).ToList() is { Count: > 0 } here) sb.AppendLine($"Grupi i mureve {g.Name} (ungroup_walls e ndan): {string.Join(", ", here.Select(Who))}");
+        LoadText(s, lv, sb);
         var digs = new PlanEditor(s, lv).Digs.ToList(); if (digs.Count > 0) sb.AppendLine("Gërmimi (dig me id e ndryshon, delete_dig e heq; fletët K-GR):"); foreach (var d in digs) DigText(s, d, sb);
         if (s.Notes.Cuts.Count > 0) { sb.AppendLine("Prerjet e objektit (section me name e ndryshon, delete_section e heq; fletët K-PO):"); var ce = new PlanEditor(s, lv); foreach (var c in s.Notes.Cuts) CutText(ce, c, sb); }
         var lines = s.Notes.Lines.Where(l => l.On(lv)).ToList();
@@ -465,6 +466,9 @@ public static partial class PlanScript
                     var txt = new StringBuilder(); if (DigStep(ed, what, a, Pts(), txt) is { } bad4) return Stop(bad4);
                     done++; sb.AppendLine($"{done}. {ed.Message}"); sb.Append(txt); continue;
                 }
+                case "load" or "delete_load" or "copy_loads":
+                    if (LoadStep(ed, what, a, Pts()) is { } bad6) return Stop(bad6);
+                    done++; sb.AppendLine($"{done}. {ed.Message}"); continue;
                 case "section" or "delete_section":
                 {
                     var txt = new StringBuilder(); if (CutStep(ed, what, a, Pts(), txt) is { } bad5) return Stop(bad5);

@@ -63,6 +63,9 @@ jobs:
           $t = "prova/midas/bin/Release/net8.0-windows/MidasProva.dll"
           dotnet $t projekt mure out/projekt
           if ($LASTEXITCODE -ne 0) { throw "rindërtimi i projektit dështoi" }
+          '{"level":"KATI 1","steps":[{"do":"section","along":"length","depth":600},{"do":"section","along":"width","depth":600,"bars":true,"levels":["KATI 1"]}]}' | Set-Content -Encoding utf8 out/hapat.json
+          dotnet $t plani out/projekt out/hapat.json
+          if ($LASTEXITCODE -ne 0) { throw "ndryshimet e planit dështuan" }
           dotnet $t fletet out/projekt - 1600
           if ($LASTEXITCODE -ne 0) { throw "fletët e projektit dështuan" }
           dotnet $t raport out/projekt
@@ -82,8 +85,9 @@ jobs:
           [ -f out/prova/prova.txt ] || exit 0
           gh release delete prova --yes --cleanup-tag || true
           # gabimi 5xx i GitHub-it gjatë ngarkimit nuk është gabim i programit: provohet deri në tri herë
+          shopt -s nullglob
           for i in 1 2 3; do
-            gh release create prova out/prova/*.png out/prova/*.txt --prerelease --target "$GITHUB_SHA" \
+            gh release create prova out/prova/*.png out/prova/*.txt out/prova/*.docx --prerelease --target "$GITHUB_SHA" \
               --title "Prova automatike e VAEKU struct" --notes-file out/prova/prova.txt && break
             [ $i = 3 ] && exit 1; sleep 20; gh release delete prova --yes --cleanup-tag || true
           done

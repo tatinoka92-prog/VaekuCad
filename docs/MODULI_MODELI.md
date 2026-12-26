@@ -128,6 +128,9 @@ Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjell
   API-në e tij. MIDAS pranon deri 16 shkronja te emri i materialit: emrat shkurtohen vetë.
 - `prova/midas` është mjeti i asaj prove: `MidasProva dergo kornize <dosja>` dërgon një ndërtesë të njohur te dokumenti bosh, e analizon dhe
   `MidasProva merr <dosja>` merr forcat, që krahasohen me llogaritjen e pavarur.
+- Një projekt i rindërtuar (`projekt`) lexohet si te programi: `vk_plani.json`, `vk_projekti.json`, `vk_rregullat.json`, `vk_manual.json` dhe `vk_fletet.json` te
+  dosja `projekti`. `MidasProva plani <dosja> <kati>` liston elementet; `MidasProva plani <dosja> hapat.json` bën ndryshime me të njëjtat hapa si `edit_plan`.
+- Claude i vendos ngarkesat me `edit_plan`: `load {kind: field | zone | wall | line | point, points, use, g, q, h, open, on}`, `delete_load {id}`, `copy_loads`.
 - ag, bora, era, γI, q, koeficientët ψ dhe susta e dheut janë vlera nisjeje: kontrollohen me aneksin kombëtar, sistemin e strukturës dhe raportin gjeologjik.
 - Shkallët dhe rampat shkojnë si ngarkesë, jo si pllaka. Seksionet jo drejtkëndore shkojnë si drejtkëndësh i barazvlershëm (me vërejtje). Shtytja e dheut
   mbi muret e bazamentit nuk është në model.

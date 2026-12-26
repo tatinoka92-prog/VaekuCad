@@ -153,4 +153,27 @@ public class LoadsTests
         // pesha e betonit të katit: kolonat, trarët dhe soletat
         output.WriteLine($"Line betoni {ed.LoadsNow!.Self:0} kN, shtresat {ed.LoadsNow.Finish:0}, muret {ed.LoadsNow.Partition:0}, lëvizëse {ed.LoadsNow.Live:0}"); Assert.True(ed.LoadsNow.Self > ed.LoadsNow.Fields.Sum(x => x.G1 * x.Clear));
     }
+
+    [Fact]
+    public void Hapat_e_Claude_vendosin_ngarkesat_dhe_ruhen_te_plani()
+    {
+        var s = Start(); var kat = Mid(s); (bool Ok, string Text) Run(string j) => PlanScript.Run(s, System.Text.Json.Nodes.JsonNode.Parse(j)!.AsArray(), kat, true);
+        var plan = Plan(s, kat); var f = plan.Fields.First(x => x.Use.Key == "banim" && x.Clear > 8); string at = $"[{f.At.X / 10:0},{f.At.Y / 10:0}]";
+        // një fushë: përdorimi sjell Q-në e vet, G2 e dhënë mbetet
+        var r = Run($$"""[{"do":"load","points":[{{at}}],"use":"zyrë","g":4.5,"on":"this"}]"""); Assert.True(r.Ok, r.Text); output.WriteLine("Line " + r.Text);
+        f = Plan(s, kat).FieldAt(f.At)!; Assert.Equal("zyrë", f.Use.Key); Assert.Equal(4.5, f.G2, 6); Assert.Equal(3.0, f.Q, 6);
+        // të gjitha fushat, muri ndarës, vija dhe pika
+        r = Run($$"""[{"do":"load","g":5.0,"q":2.5,"on":"this"},{"do":"load","kind":"wall","points":[{{at}},[{{f.At.X / 10 + 100:0}},{{f.At.Y / 10:0}}]],"use":"tullë 20","h":280,"on":"this"},{"do":"load","kind":"point","x":{{f.At.X / 10:0}},"y":{{f.At.Y / 10:0}},"g":5,"name":"bojler","on":"this"}]""");
+        Assert.True(r.Ok, r.Text); output.WriteLine("Line " + r.Text); plan = Plan(s, kat); Assert.All(plan.Fields, x => Assert.Equal((5.0, 2.5), (Math.Round(x.G2, 6), Math.Round(x.Q, 6)))); Assert.Equal("zyrë", plan.FieldAt(f.At)!.Use.Key);
+        var wall = s.Live.Loads!.Single(l => l.Kind == LoadKinds.Wall); Assert.Equal((200.0, 2800.0, 1000.0), (wall.T, wall.H, Math.Round(wall.Len))); Assert.Single(s.Live.Loads!, l => l.Kind == LoadKinds.Point);
+        var list = PlanScript.List(s, kat).Text; Assert.Contains("Ngarkesat:", list); Assert.Contains(wall.Id + " |", list); Assert.Contains("bojler", list);
+        // ruhen te vk_plani.json dhe dalin njësoj pas hapjes
+        var again = System.Text.Json.JsonSerializer.Deserialize<PlanFile>(System.Text.Json.JsonSerializer.Serialize(s.File, VkJson.Options), VkJson.Options)!; var p2 = PlanSession.Geometry(Demo.Plans(), again, new()); Assert.Equal(s.Live.Loads!.Count, p2.Loads!.Count);
+        Assert.Equal(PlanLoads.Text(s.Live, wall, s.Rules), PlanLoads.Text(p2, p2.Loads!.Single(l => l.Kind == LoadKinds.Wall), s.Rules));
+        // fshirja dhe gabimet: asgjë nuk ndryshon kur hapi nuk lexohet
+        r = Run($$"""[{"do":"delete_load","id":"{{wall.Id}}"}]"""); Assert.True(r.Ok, r.Text); Assert.DoesNotContain(s.Live.Loads!, l => l.Kind == LoadKinds.Wall); int n = s.Live.Loads!.Count;
+        foreach (var bad in new[] { """[{"do":"load"}]""", """[{"do":"load","use":"çati e gjelbër"}]""", """[{"do":"load","kind":"wall","points":[[0,0]]}]""", """[{"do":"load","points":[[-90000,0]],"g":1}]""", """[{"do":"load","g":-1}]""", """[{"do":"load","g":1,"on":"kurrë"}]""", """[{"do":"delete_load","id":"x9"}]""" })
+        { r = Run(bad); Assert.False(r.Ok, bad); output.WriteLine("Line " + r.Text.Split('\n')[0]); }
+        Assert.Equal(n, s.Live.Loads!.Count); r = Run("""[{"do":"load","use":"rules","on":"all"}]"""); Assert.True(r.Ok, r.Text); Assert.All(Plan(s, kat).Fields, x => Assert.Null(x.Item));
+    }
 }

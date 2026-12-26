@@ -23,6 +23,7 @@ using Vk.Ui;
 //   rezultatet <dosja> <dosja e provës>  forcat e marra nga MIDAS kalojnë te projekti dhe armimi llogaritet me to
 //   krahaso <dosja e provës>           çdo forcë e programit përballë tabelave të MIDAS-it, të lexuara më vete
 //   fletet  <dosja> [K-SP,K-K,…|-] [px]    të gjitha fletët e projektit të rindërtuar: DWG dhe PNG (0 = pa PNG)
+//   plani   <dosja> [kati | hapat.json]    elementet e një kati, ose ndryshimet e planit me hapat e mjetit "edit_plan" (elementet, ngarkesat, vijat e prerjeve)
 //   raport  <dosja>                    raporti teknik i projektit: Raporti.docx
 //   Modeli i komandave të tjera është një emër prove ose dosja e një projekti të rindërtuar.
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
@@ -77,6 +78,7 @@ try
         case "krahaso": return await Projekt.Compare(args[1], async q => { var (code, body) = await Call(HttpMethod.Post, "post/table", q); return code == 200 ? body : throw new InvalidOperationException($"BEAMFORCE: {code}, {Cut(body)}"); });
         case "fletet": return Projekt.Sheets(args[1], args.Length > 2 ? args[2] : "-", args.Length > 3 ? int.Parse(args[3]) : 2400);
         case "raport": return Projekt.Report(args[1]);
+        case "plani": return args.Length > 2 && args[2].EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? Projekt.Edit(args[1], args[2]) : Projekt.Show(args[1], args.Length > 2 ? args[2] : "");
         case "permbledh": Sums(args[1]); return 0;
         case "lexo":
             foreach (var t in args[2].Split(',')) { var (code, body) = await Call(HttpMethod.Get, "db/" + t, null); await File.WriteAllTextAsync(Path.Combine(args[1], $"db_{t}.json"), body); Console.WriteLine($"{t}: {code}, {body.Length} shkronja, {Cut(body)}"); }
@@ -120,7 +122,7 @@ void Sums(string dir)
 
 (VkProject, Urim, StructModel, List<MidasTable>) Build(string name, string dir)
 {
-    Directory.CreateDirectory(dir); var p = Models.Of(name); var r = new Urim().For(p.Info); var m = StructModel.Of(p, r); var t = MidasExport.Tables(m, r); int k = 0;
+    Directory.CreateDirectory(dir); var (p, r) = Models.With(name); var m = StructModel.Of(p, r); var t = MidasExport.Tables(m, r); int k = 0;
     foreach (var f in Directory.GetFiles(dir, "t??_*.json")) File.Delete(f); foreach (var x in t) File.WriteAllText(Path.Combine(dir, $"t{k++:00}_{x.Path[(x.Path.LastIndexOf('/') + 1)..].ToUpperInvariant()}.json"), x.Json);
     var sums = m.Cases.ToDictionary(c => c.Name, c => { var f = m.NodeLoads.Where(x => x.Key.Case == c.Name).Select(x => x.Value).ToList(); return new[] { f.Sum(x => x.X), f.Sum(x => x.Y), -m.Total(c.Name) - (c.Name == "G1" ? m.SelfWeight : 0) }; });
     File.WriteAllText(Path.Combine(dir, "modeli.json"), JsonSerializer.Serialize(new { Modeli = name, m.Concrete, m.ModelWeight, m.SelfWeight, Shuma = sums, Themeli = m.Fixed.Concat(m.Springs.Keys).Order().ToArray(), Nyje = m.Nodes.Count, Shufra = m.Bars.Count, Pllaka = m.Plates.Count, Gjetjet = m.Issues.Select(i => i.Kind + ": " + i.Text) }, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
@@ -137,10 +139,16 @@ sealed class Say(Stopwatch sw) : IProgress<MidasProgress>
 /// <summary>Ndërtesat e provës: një kornizë që llogaritet edhe me dorë dhe modelet e shembujve.</summary>
 static class Models
 {
+    /// <summary>Modeli me rregullat e veta: një projekt i rindërtuar ka rregullat dhe ndryshimet e ruajtura te dosja e tij.</summary>
+    public static (VkProject P, Urim R) With(string name)
+    {
+        if (File.Exists(Path.Combine(name, "projekti", "vk_cad.json"))) { var x = Projekt.Load(name, new()); return (x.P, x.R); }
+        var p = Of(name); return (p, new Urim().For(p.Info));
+    }
+
     public static VkProject Of(string name) => name switch
     {
         "kornize" => Frame(), "plane" => Demo.Plans(), "organike" => Demo.PlansOrganic(), "mure" => Demo.Walls(), "radier" => Demo.Raft(), "pilota" => Demo.Piles(), "themele" => Demo.Footings(), "kolona" => Demo.Models(), "kulla" => Demo.Towers(),
-        _ when File.Exists(Path.Combine(name, "projekti", "vk_cad.json")) => Projekt.Open(name, new()),
         _ => throw new InvalidOperationException("Modelet: kornize, plane, organike, mure, radier, pilota, themele, kolona, kulla"),
     };
 
