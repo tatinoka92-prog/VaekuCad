@@ -208,7 +208,9 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
 - **Plugin:**
   - n×Ø12 në çdo anë (`SlabTrimCount`, `SlabTrimDia`), poshtë dhe sipër, L = brinja + 2·lbd, pa dalë nga soleta ose në
     mur;
-  - shufrat e rrjetës mbyllen me këmbë te hapja.
+  - shufrat e rrjetës mbyllen me këmbë te hapja;
+  - diagonalet te qoshet i vendos mjeti "Rreth hapjes" te dritarja "Armimi": 2 shufra për qoshe, 6 cm larg saj, më të
+    shkurtra kur pranë ka hapje tjetër [P].
 
 ## 7. Soleta me brinjë dhe vafël
 
@@ -343,6 +345,20 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
   - fletët K-S/K-TH: një fletë për çdo kat, shtresë dhe drejtim, 1:100 mbi planin K-SP;
   - tabela e hekurit mbi legjendën;
   - etiketat pa mbivendosje.
+
+---
+
+## Me dorë (dritarja "Armimi") — ✔ te programi
+
+Inxhinieri ndryshon rrjetat, shtesat dhe çdo grup shufrash në plan (shih README); programi armon pjesën tjetër. Kontrolli
+i hekurit me dorë:
+
+- **As mbi mbështetje, te kolona dhe në fushë**: hekuri që kalon nëpër vendin e kërkuar, i matur në një shirit 1 m. Shufra
+  me kënd ndaj drejtimit numërohet me cos²; pranë skajit të vet numërohet pjesërisht, sipas ankorimit që ka [P].
+- **Zgjatja e shtesave**: shtesa kalon faqen e mbështetjes aq sa kërkon rregulli i saj (R10, R13). Dy copa me mbivendosje
+  l0 të plotë vlejnë si një shufër e vazhduar [EC2 8.7.3].
+- **Shufrat brenda betonit**: shufra që del jashtë soletës ose në hapje shënohet [EC2 4.4.1].
+- **Hapi me dorë**: hapi i grupit ndaj hapit më të madh të lejuar [EC2 9.3.1.1(3)].
 
 ---
 

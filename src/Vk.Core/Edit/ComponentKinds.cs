@@ -263,7 +263,7 @@ public static partial class Components
             Ids = ids, Owner = owner, SheetType = fl.Lowest && s.Kind == SlabKind.Raft ? "K-TH" : "K-S", Copies = fl.Copies,
             Section = $"h={Num.Cm(s.H)} · {Num.F(area, "0.#")} m²", Bars = ChosenText(p, SlabDesign.Kind, s.Id, "poshtë X", "poshtë Y"),
             Levels = GridRef.Label(p, bb.Center, 1e9), Floors = fl.Levels.Select(l => l.Name).ToList(),
-            Manual = IsManual(p, SlabDesign.Kind, s.Id), Reason = ReasonOf(checks, kind, ids),
+            Manual = IsManual(p, SlabDesign.Kind, s.Id) || p.Manual.Slabs.Any(h => !h.Empty && ids.Contains(h.Key)), Reason = ReasonOf(checks, kind, ids),
         };
     }
 

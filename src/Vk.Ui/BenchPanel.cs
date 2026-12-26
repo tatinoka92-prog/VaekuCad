@@ -56,12 +56,13 @@ abstract class BenchPanel : StackPanel
 
     // ================================================================= koka
 
-    protected void Head(string title, string sub, ElementCheck c, double perM3, string warn)
+    protected void Head(string title, string sub, ElementCheck c, double perM3, string warn) => Head(title, sub, c, $"hekuri {perM3:0} kg/m³", warn);
+    protected void Head(string title, string sub, ElementCheck c, string steel, string warn)
     {
         int bad = c.Lines.Count(l => !l.Ok); var col = !c.HasRebar ? Ui.Grey : bad == 0 ? Ui.Green : Ui.Red;
         var g = new DockPanel { Margin = new Thickness(16, 12, 14, 2) }; var badge = new Border { Background = Ui.B(col), CornerRadius = new CornerRadius(3), Padding = new Thickness(9, 3, 9, 3), VerticalAlignment = VerticalAlignment.Center, Child = Ui.T(!c.HasRebar ? "PA ARMIM" : bad == 0 ? $"KALON {c.Lines.Count}/{c.Lines.Count}" : $"NUK KALON · {bad} nga {c.Lines.Count}", 12, true, Colors.White) };
         DockPanel.SetDock(badge, Dock.Right); g.Children.Add(badge); var t = Ui.T(title, 18, true); t.TextTrimming = TextTrimming.CharacterEllipsis; t.ToolTip = title; g.Children.Add(t); Live.Children.Add(g);
-        var s = new DockPanel { Margin = new Thickness(16, 0, 14, warn.Length > 0 ? 2 : 10) }; var w = Ui.T($"hekuri {perM3:0} kg/m³", 11.5, false, Ui.Sub); DockPanel.SetDock(w, Dock.Right); s.Children.Add(w); s.Children.Add(Ui.T(sub, 12, false, Ui.Sub)); Live.Children.Add(s);
+        var s = new DockPanel { Margin = new Thickness(16, 0, 14, warn.Length > 0 ? 2 : 10) }; var w = Ui.T(steel, 11.5, false, Ui.Sub); DockPanel.SetDock(w, Dock.Right); s.Children.Add(w); s.Children.Add(Ui.T(sub, 12, false, Ui.Sub)); Live.Children.Add(s);
         if (warn.Length > 0) Live.Children.Add(Ui.T(warn, 12, true, Ui.Orange, new Thickness(16, 0, 14, 10)));
         if (Lock is { Length: > 0 } why) Live.Children.Add(new Border { Background = Ui.B(Ui.RedSoft), BorderBrush = Ui.B(Ui.RedLine), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(12, 0, 12, 10), Padding = new Thickness(10, 6, 10, 6), Child = Wrap(why, Ui.Ink) });
     }

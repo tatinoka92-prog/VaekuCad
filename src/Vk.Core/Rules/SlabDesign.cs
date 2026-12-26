@@ -26,6 +26,8 @@ public sealed class SlabSet
 {
     public const string Mesh = "rrjetë", Extra = "shtesë", Trim = "hapje", Integrity = "integritet", Band = "brez", Drop = "pllakë";
     public int Nr { get; set; }
+    /// <summary>Id e grupit me dorë (<see cref="HandSlabSet"/>); bosh = grup i programit.</summary>
+    public string Hand { get; init; } = "";
     public SlabLayer Layer { get; init; }
     public string Role { get; init; } = Mesh;
     /// <summary>Drejtimi i shufrave (njësi; X ≥ 0).</summary>
@@ -131,7 +133,7 @@ public sealed class PunchZone
     public double D { get; init; }
     public double U0 { get; init; }
     public double U1 { get; init; }
-    public double Rho { get; init; }
+    public double Rho { get; set; }
     /// <summary>Lartësia efektive te faqja e kolonës (me pllakën dhe kapitelin), për vRd,max te u0.</summary>
     public double D0 { get; init; }
     /// <summary>Seksioni i kontrollit kur kolona ka kokë: "jashtë kapitelit", "jashtë pllakës", "brenda pllakës"; bosh pa kokë.</summary>
@@ -147,7 +149,7 @@ public sealed class PunchZone
     public double A { get; init; }
     public double VEd0 => Beta * (VFull > 0 ? VFull : VEd) * 1000 / (U0 * (D0 > 0 ? D0 : D));
     public double VEd1 => Beta * VEd * 1000 / (U1 * D);
-    public double VRdc { get; init; }
+    public double VRdc { get; set; }
     public double VRdMax { get; init; }
     public bool Need => VEd1 > VRdc;
     public bool Fail => VEd0 > VRdMax;
@@ -163,6 +165,12 @@ public sealed class PunchZone
     public double Weight => Studs * StudH / 1000.0 * Urim.KgPerM(Dia);
     public string Key => $"{Rails.Count}|{N}|{Dia}|{StudH}|{S0}|{Sr}";
     public string Label => $"{Rails.Count} shina × {N} kunja Ø{Dia:0} h={Num.Cm(StudH)}";
+    /// <summary>I njëjti kontroll kur hekuri tërheqës është <paramref name="k"/> herë ai i programit (EC2 6.4.4(1): vRd,c ∝ ρ^⅓, ≥ vmin).</summary>
+    public PunchZone WithRho(double k, Urim r)
+    {
+        var z = (PunchZone)MemberwiseClone(); double kd = Math.Min(2, 1 + Math.Sqrt(200 / D)), vmin = 0.035 * Math.Pow(kd, 1.5) * Math.Sqrt(r.Fck) * (Raft && A > 0 ? 2 * D / A : 1);
+        z.Rho = Math.Min(0.02, Rho * k); z.VRdc = Math.Max(Rho > 0 ? VRdc * Math.Pow(z.Rho / Rho, 1.0 / 3) : VRdc, Math.Min(VRdc, vmin)); return z;
+    }
 }
 
 /// <summary>
@@ -191,6 +199,10 @@ public sealed class SlabFloorDesign
     public List<SlabPanelDesign> Panels { get; } = new();
     public List<SlabSet> Sets { get; } = new();
     public List<PunchZone> Punch { get; } = new();
+    /// <summary>Sa hekur duhet te hapësirat, mbështetjet dhe kolonat, me pikat ku matet.</summary>
+    public List<SlabNeed> Needs { get; } = new();
+    /// <summary>Projektimi i programit, kur ky ka grupe me dorë; null = pa ndryshime grupesh.</summary>
+    public SlabFloorDesign? Auto { get; init; }
     public List<string> Warnings { get; } = new();
     /// <summary>Shënimet e veçanta të katit (soleta pa trarë, transferuese, brezat dhe prerja).</summary>
     public List<string> Notes { get; } = new();
@@ -267,9 +279,17 @@ public static class SlabDesign
 
     static P2 Norm(P2 w) => w.Canon;
 
+    /// <summary>Projektimi i katit me armimin me dorë të inxhinierit mbi të.</summary>
     public static SlabFloorDesign Floor(VkProject p, PlanSheet.Floor fl, Urim r)
     {
+        var hands = SlabHand.Of(p, fl); var fd = Auto(p, fl, r, hands); return hands.Count == 0 ? fd : SlabHand.Apply(fd, hands.Select(h => h.Hand).ToList(), r);
+    }
+
+    /// <summary>Projektimi i programit; nga armimi me dorë merren vetëm rrjetat dhe këndet e paneleve.</summary>
+    public static SlabFloorDesign Auto(VkProject p, PlanSheet.Floor fl, Urim r, IReadOnlyList<(HandSlab Hand, PlanSheet.SlabEl Slab)>? hands = null)
+    {
         var fd = new SlabFloorDesign { Fl = fl };
+        List<HandSlabPanel> HandsOf(PlanSheet.SlabEl s, PlanSheet.PanelArea a) => hands is null || hands.Count == 0 ? new() : hands.Where(h => h.Slab == s).SelectMany(h => h.Hand.Panels).Where(q => q.At is not { } at || a.Contains(at)).OrderBy(q => q.At is null ? 0 : 1).ToList();
         // kolonat e transferuara (mbi soletë, pa kolonë poshtë) nuk janë mbështetje: shufrat kalojnë poshtë tyre
         var obstacles = fl.Supports;
         var obsBox = obstacles.Select(o => Geo.BoundsOf(o)).ToList();
@@ -517,6 +537,8 @@ public static class SlabDesign
             var s = pn.S;
             var pd = new SlabPanelDesign { P = pn, A = pa, H = s.H };
             pd.W[0] = Norm(pn.Dir.Unit); pd.W[1] = Norm(pn.Dir.Unit.Perp);
+            var byHand = HandsOf(s, pa);
+            if (byHand.LastOrDefault(q => q.Ang is not null)?.Ang is { } turn) { var u = new P2(1, 0).Rot(turn * Math.PI / 180); pd.W[0] = Norm(u); pd.W[1] = Norm(u.Perp); }
             // ngarkesat e vizatuara te plani (fusha, muret ndarëse); pa to ato të rregullave
             var on = Loads.Design(p, r, fl, pa, r.SlabG2, s.Kind switch { SlabKind.Other or SlabKind.Ramp => r.SlabQOther, SlabKind.Pool => r.SlabQPool, _ => r.SlabQ });
             double gk = 25 * s.H / 1000 + on.G, qk = on.Q; pd.Load = on;
@@ -638,6 +660,12 @@ public static class SlabDesign
                     if (ManualValues.Mesh(mv, "poshtë " + ax) is { } mb) pd.Bot[j] = (mb.D, mb.S);
                     if (ManualValues.Mesh(mv, "sipër " + ax) is { } mt) pd.Top[j] = (mt.D, mt.S);
                     pd.Manual = true;
+                }
+                foreach (var q in byHand)
+                {
+                    bool x = Math.Abs(pd.W[j].X) >= Math.Abs(pd.W[j].Y);
+                    if (q.Get(false, x) is { } hb && ManualSpec.ParseStirrups(hb) is { } b1) { pd.Bot[j] = (b1.Dia, b1.SCrit); pd.Manual = true; }
+                    if (q.Get(true, x) is { } ht && ManualSpec.ParseStirrups(ht) is { } t1) { pd.Top[j] = (t1.Dia, t1.SCrit); pd.Manual = true; }
                 }
             }
             // soleta pa trarë: drita/lartësia (EC2 7.4.2, K = 1.2, drita më e madhe; × 8.5/l mbi 8.5 m; × As,prov/As,req ≤ 1.5)
@@ -785,6 +813,14 @@ public static class SlabDesign
         }
 
         double Leg(double h, double c) => Math.Max(100, Num.Down(h - 2 * c, 50));
+        // rreshtat ku matet hekuri: jo ata afër skajeve të fushës, deri n copë të shpërndara njëlloj
+        List<Line> Inner(List<Line> ls, int n)
+        {
+            if (ls.Count == 0) return ls; double t0 = ls.Min(x => x.T), t1 = ls.Max(x => x.T), half = Math.Min(500, (t1 - t0) / 2); var mid = ls.Where(x => x.T >= t0 + half - 1 && x.T <= t1 - half + 1).OrderBy(x => x.T).ToList();
+            if (mid.Count == 0) mid = new() { ls.OrderBy(x => Math.Abs(x.T - (t0 + t1) / 2)).First() }; return mid.Count <= n ? mid : Enumerable.Range(0, n).Select(i => mid[(int)Math.Round(i * (mid.Count - 1.0) / (n - 1))]).ToList();
+        }
+        // gjysma e brezit 1 m ku mesatarizohet hekuri; te fushat e ngushta sa vetë fusha
+        double Strip(List<Line> ls) => ls.Count < 2 ? 500 : Math.Clamp((ls.Max(x => x.T) - ls.Min(x => x.T)) / 2, 150, 500);
 
         for (int pi = 0; pi < fd.Panels.Count; pi++)
         {
@@ -855,6 +891,10 @@ public static class SlabDesign
                     }
                     CutRows(longs, bars, w, sp, Num.Up(lap, 50), r.MaxBarLength, r.StockLength);
                     Group(fd, bars, layer, SlabSet.Mesh, w, dia, sp, pi);
+                    double asNeed = layer == SlabLayer.Bottom ? pd.AsBot[j] : pd.AsTop[j]; if (asNeed <= 0 || ls.Count == 0) continue;
+                    bool wide = pd.Flat || s.Kind == SlabKind.Raft; var rows = Inner(ls, wide ? 24 : 7);
+                    fd.Needs.Add(new SlabNeed { Kind = "hapësira", Panel = pi, J = j, W = w, Layer = layer, Need = asNeed, Prov = layer == SlabLayer.Bottom ? pd.ProvBot(j) : pd.ProvTop(j), Half = Strip(ls),
+                        Pts = rows.SelectMany(x => { double len = (x.B - x.A).Len; int k = wide ? Math.Clamp((int)(len / 2500), 1, 12) : 1; return Enumerable.Range(0, k).Select(i => x.A + (x.B - x.A) * ((i + 0.5) / k)); }).ToList() });
                 }
             }
         }
@@ -885,9 +925,19 @@ public static class SlabDesign
                         double cap = pd.ProvTop(j);
                         if (nd is not null && jn >= 0) cap = Math.Min(cap, nd.ProvTop(jn));
                         double extra = need - cap;
+                        bool lip = pd.Kind[j] == "konsol" || nd is not null && jn >= 0 && nd.Kind[jn] == "konsol";
+                        // te konsoli momenti i mbështetjes është ai i konsolit (ekuilibri i nyjës), jo ai i fushës së brendshme
+                        double asLip = Math.Max(pd.Kind[j] == "konsol" ? pd.AsSup[j, side] : 0, nd is not null && jn >= 0 && nd.Kind[jn] == "konsol" ? Math.Max(nd.AsSup[jn, 0], nd.AsSup[jn, 1]) : 0);
+                        var over = ls.Where(l => (side == 0 ? l.EA : l.EB) is { K: SlabEnd.Cont } e0 && e0.Next == nx).ToList(); double have = lip ? Math.Max(pd.Kind[j] == "konsol" ? pd.ProvTop(j) : 0, nd is not null && jn >= 0 && nd.Kind[jn] == "konsol" ? nd.ProvTop(jn) : 0) : cap;
+                        void Need(double prov, double away, double across = 0) => fd.Needs.Add(new SlabNeed
+                        {
+                            Kind = lip ? "konsoli" : "mbështetja", Panel = pi, J = j, W = w, Layer = SlabLayer.Top, Need = lip ? asLip : need, Prov = prov, Half = Strip(over), Reach = away, Wide = across, In = side == 0 ? w : w * -1,
+                            Pts = Inner(over, 7).Select(l => side == 0 ? l.EA.Face : l.EB.Face).ToList(),
+                        });
+                        if (need > 1 && (extra <= 1 || lip)) Need(have, 0);
                         if (extra <= 1) continue;
                         // konsoli: rrjeta e tij e sipërme mban momentin dhe hyn ≥ drita e konsolit përtej mbështetjes
-                        if (pd.Kind[j] == "konsol" || nd is not null && jn >= 0 && nd.Kind[jn] == "konsol") continue;
+                        if (lip) continue;
                         var dias = r.SlabDia.Select(x => (double)x).ToArray();
                         // ndërmjet shufrave të rrjetës: një shtesë në çdo hap (s), ose dy (s/2) kur një nuk mjafton
                         int per = 1;
@@ -918,6 +968,7 @@ public static class SlabDesign
                             }
                         }
                         Group(fd, bars, SlabLayer.Top, SlabSet.Extra, w, pick.D, pick.S, pi);
+                        Need(cap + Urim.Area(pick.D) * 1000 / pick.S, reach, wide);
                     }
                 }
             }
@@ -1167,9 +1218,10 @@ public static class SlabDesign
                         need = Math.Max(WallDesign.AsBending(mcs, d + col.Head.Cap.DropT, r), WallDesign.AsBending(mcs * Math.Max(0, 1 - 4 * (xi - xi * xi) / coef), d, r));
                         dropHalf = Math.Max(HalfP(dp, col.C, w), HalfP(dp, col.C, w * -1));
                     }
-                    need = Math.Max(need, needAs.GetValueOrDefault(col));
+                    double flex = need; need = Math.Max(need, needAs.GetValueOrDefault(col));   // shpimi kontrollohet më vete (Punch)
                     double extra = need - pd.ProvTop(j);
-                    if (extra <= 1) continue;
+                    void Need() => fd.Needs.Add(new SlabNeed { Kind = "kolona", Panel = pi, J = j, W = w, Layer = SlabLayer.Top, Need = flex, Prov = at[j], Half = csW / 2, Pts = { col.C }, Col = col, Name = col.Mark });
+                    if (extra <= 1) { Need(); continue; }
                     var (dd, per) = Choose(extra, msp);
                     double half = Math.Max(cw / 2 + Math.Max(Num.Up(r.FlatReach * l1, 50), r.Anchorage(dd)), dropHalf + r.Anchorage(dd));
                     double cT = col.C.Dot(n), cW = col.C.Dot(w);
@@ -1182,9 +1234,9 @@ public static class SlabDesign
                             var sb = Bar(n * tt + w * cW, w, half, half, top: true);
                             if (sb is not null) bars.Add((0, sb));
                         }
-                    if (bars.Count == 0) continue;
+                    if (bars.Count == 0) { Need(); continue; }
                     Group(fd, bars, SlabLayer.Top, SlabSet.Extra, w, dd, msp / per, pi);
-                    at[j] = pd.ProvTop(j) + Urim.Area(dd) * 1000 * per / msp;
+                    at[j] = pd.ProvTop(j) + Urim.Area(dd) * 1000 * per / msp; Need();
                 }
             }
 
@@ -1456,9 +1508,10 @@ public static class SlabDesign
                     double cw = Size(col, w);
                     bool edgeW = Reach(col.C, w) - cw / 2 < 2 * dB || Reach(col.C, w * -1) - cw / 2 < 2 * dB;
                     double mcs = r.FlatColNeg * (edgeW ? 0.26 : 0.70) * pd.M0[j] / (pd.ColStrip / 1000);
-                    double need = Math.Max(WallDesign.AsBending(mcs, dB, r), needAs.GetValueOrDefault(col));
+                    double flex = WallDesign.AsBending(mcs, dB, r), need = Math.Max(flex, needAs.GetValueOrDefault(col));
                     double extra = need - pd.ProvBot(j);
-                    if (extra <= 1) continue;
+                    void Need() => fd.Needs.Add(new SlabNeed { Kind = "kolona", Panel = pi, J = j, W = w, Layer = SlabLayer.Bottom, Need = flex, Prov = at[j], Half = pd.ColStrip / 2, Pts = { col.C }, Col = col, Name = col.Mark });
+                    if (extra <= 1) { Need(); continue; }
                     var (dd, per) = Choose(extra, bsp);
                     double half = cw / 2 + Math.Max(Num.Up(r.FlatReach * l1, 50), r.Anchorage(dd));
                     double cT = col.C.Dot(n), cW = col.C.Dot(w);
@@ -1471,9 +1524,9 @@ public static class SlabDesign
                             var sb = Bar(n * tt + w * cW, w, half, half);
                             if (sb is not null) bars.Add((0, sb));
                         }
-                    if (bars.Count == 0) continue;
+                    if (bars.Count == 0) { Need(); continue; }
                     Group(fd, bars, SlabLayer.Bottom, SlabSet.Extra, w, dd, bsp / per, pi);
-                    at[j] = pd.ProvBot(j) + Urim.Area(dd) * 1000 * per / bsp;
+                    at[j] = pd.ProvBot(j) + Urim.Area(dd) * 1000 * per / bsp; Need();
                     colExtra = true;
                 }
             }

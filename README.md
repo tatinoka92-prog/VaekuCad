@@ -847,7 +847,7 @@ E njëjta mënyrë te skeda **Kolonat**: segmenti këtu është **kati**. Majtas
 - **Propozimi.** Kur një shufër nuk mbahet ose dy të mbajtura janë më larg se 20 cm (15 cm te DCH), prerja e tregon me të kuqe dhe karta blu propozon stafat ose shufrat që mungojnë; një klik i zbaton.
 - **Ruajtja.** Te `vk_manual.json`, kolona sipas akseve dhe katit: `bars` (vendet e shufrave si pjesë e seksionit, p.sh. `16:0.5/1`), `hoops`, `zoneBot`, `zoneTop`. Kur seksioni ndryshon, shufrat dhe stafat e ndjekin. Kolonat çelik–beton dhe ato me armim nga Revit-i shihen, por nuk ndryshohen këtu.
 
-Kodi: `Rules/ColumnHand.cs` (shufrat dhe stafat me dorë), `Edit/Column/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/ColumnBench*.cs`, `Vk.Ui/BenchRibbon.cs` (shiriti i përbashkët me trarët dhe muret). Soletat vijnë me të njëjtën mënyrë.
+Kodi: `Rules/ColumnHand.cs` (shufrat dhe stafat me dorë), `Edit/Column/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/ColumnBench*.cs`, `Vk.Ui/BenchRibbon.cs` (shiriti i përbashkët me trarët, muret dhe soletat).
 
 ## Armimi i mureve dhe kafazit (dritarja "Armimi", veç fletës)
 
@@ -863,6 +863,20 @@ E njëjta mënyrë te skedat **Muret**, **Kafazi** dhe **Bazamenti**. Majtas mur
 - **Ruajtja.** Te `vk_manual.json`, `walls`: muri sipas akseve dhe katit. Vendet ruhen si largësi nga skaji më i afërt i murit, prandaj ndjekin murin kur zgjatet. Katet pa ndryshime mbeten si i armon programi. Muret me armim nga Revit-i shihen, por nuk ndryshohen këtu.
 
 Kodi: `Rules/WallHand.cs` (hekuri me dorë), `Edit/Wall/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/WallBench*.cs`, `Vk.Ui/BenchPanel.cs` (paneli i përbashkët me trarët).
+
+## Armimi i soletave dhe i radierit (dritarja "Armimi", veç fletës)
+
+E njëjta mënyrë te skedat **Soletat** dhe **Themeli** (pllaka e themelit), por në **plan**. Majtas soletat sipas kateve, me shtresat e soletës së hapur; në mes plani i katit me shufrat; djathtas grupi i zgjedhur, rrjetat dhe kontrolli.
+
+- **Shtresat.** Rrjeta poshtë X / Y, sipër X / Y, shtesat dhe shufrat rreth hapjeve ndizen te lista majtas (Ctrl + klik: disa bashkë). "Trego edhe rrjetën" e lë rrjetën gri poshtë shtesave.
+- **Rrjetat.** Ø dhe hapi për secilën nga katër shtresat, për gjithë soletën ose vetëm për një panel (kliko panelin). Këndi i X shkruhet, ose merret nga aksi me "sipas aksit".
+- **Vizatimi.** **Drejt**, **Me grep**, **U**: dy klikime për shufrën, i treti deri ku shpërndahen; gjatësia ose numri mund të shkruhen. **Rrjetë**: dy qoshe. **Shtesë**: një klikim te trau, muri ose kolona. **Rreth hapjes**: diagonalet te qoshet.
+- **Ndryshimi.** Grupi zgjidhet me klik ose me dritare. Zhvendoset, kopjohet, rrotullohet, pasqyrohet, zgjatet, pritet (mbivendosja l0 del vetë), fshihet; edhe me maus te katrorët blu dhe rrethi i këndit. Te paneli: Ø, hapi, gjatësia, këmbët, këndi, shtresa, zona, copa. Kur zgjidhet vetëm një grup, poshtë planit del prerja e tij. Ctrl+Z / Ctrl+Y.
+- **Kontrolli.** I njëjti që shkon te lista dhe te eksporti. Kur një shtesë zhvendoset, fshihet ose shkurtohet, matet hekuri që mbetet te mbështetja, kolona ose mesi i hapësirës, në një shirit 1 m; del me të kuqe ku mungon dhe sa. Shufrat jashtë betonit shënohen, nuk ndalohen.
+- **Ruajtja.** Te `vk_manual.json`, `slabs`: soleta sipas katit dhe akseve. Grupet kanë vendin e vet në plan dhe mbeten kur modeli lexohet përsëri; "Kthe…" i kthen te programi. Te kati tip ndryshimi vlen për të gjitha katet e tij.
+- **Kufijtë.** Soletat me traveta, themelet e veçuara, pilotat, kokat dhe gropa hapen te Fleta, me panelin e mëparshëm. Soletat me armim nga Revit-i shihen, por nuk ndryshohen këtu.
+
+Kodi: `Rules/SlabHand.cs` (hekuri me dorë dhe matja e hekurit në një vend), `Edit/Slab/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/SlabBench*.cs`.
 
 ## Fletët
 

@@ -64,8 +64,10 @@ public static class SlabChecks
                         if ((Math.Abs(pd.W[j].X) >= Math.Abs(pd.W[j].Y) ? "X" : "Y") != ax) continue;
                         bool bot = lay == "poshtë";
                         if (!bot && pd.Top[j].D <= 0) continue;
-                        bool main = pd.AsBot[j] >= pd.AsBot[1 - j];
-                        rows.Add((bot ? pd.ProvBot(j) : pd.ProvTop(j), bot ? pd.AsBot[j] : pd.AsTop[j], bot ? pd.Bot[j].S : pd.Top[j].S,
+                        bool main = pd.AsBot[j] >= pd.AsBot[1 - j]; double prov = bot ? pd.ProvBot(j) : pd.ProvTop(j);
+                        // grupet me dorë: sa hekur ka mbetur në të vërtetë te fusha
+                        if (fd.Auto is not null) { int pi = fd.Panels.IndexOf(pd); foreach (var n in fd.Needs) if (n.Kind == "hapësira" && n.Panel == pi && n.J == j && n.Layer == (bot ? SlabLayer.Bottom : SlabLayer.Top)) prov = n.Now; }
+                        rows.Add((prov, bot ? pd.AsBot[j] : pd.AsTop[j], bot ? pd.Bot[j].S : pd.Top[j].S,
                                   main ? Math.Min(3 * h, 400) : Math.Min(3.5 * h, 450)));
                     }
                 if (rows.Count == 0) continue;
@@ -75,6 +77,23 @@ public static class SlabChecks
                 var ws = rows.OrderByDescending(x => x.S - x.Lim).First();
                 res.Add(new($"Hapi {lay} {ax}", "EC2 9.3.1.1(3)", $"{ws.S:0} mm", $"≤ {ws.Lim:0} mm", ws.S <= ws.Lim + 5, $"ul hapin në ≤ {ws.Lim:0} mm"));
             }
+        // sipër mbi trarët, muret dhe te konsolat; pa trarë: te kolonat
+        var mine = fd.Needs.Where(n => n.Panel >= 0 && n.Panel < fd.Panels.Count && fd.Panels[n.Panel].P.S.Id == id && n.Need > 1).ToList();
+        foreach (var (kinds, layer, name) in new[] { (new[] { "mbështetja", "konsoli" }, SlabLayer.Top, "As mbi mbështetje"), (new[] { "kolona" }, SlabLayer.Top, "As sipër te "), (new[] { "kolona" }, SlabLayer.Bottom, "As poshtë te ") })
+        {
+            var of = mine.Where(n => n.Layer == layer && kinds.Contains(n.Kind)).ToList(); if (of.Count == 0) continue; var n0 = of.MinBy(n => n.Now / n.Need)!; string axis = Math.Abs(n0.W.X) >= Math.Abs(n0.W.Y) ? "X" : "Y";
+            res.Add(new($"{name}{n0.Name} {axis}".Replace("  ", " "), n0.Col is null ? "EC2 6.1, 9.3.1.2" : "EC2 6.1, 9.4.1", $"{n0.Now:0} mm²/m", $"≥ {n0.Need:0} mm²/m", n0.Ok, $"shto {Math.Max(0, n0.Need - n0.Now):0} mm²/m {(layer == SlabLayer.Top ? "sipër" : "poshtë")}"));
+        }
+        if (mine.Where(n => n.Reach > 0).ToList() is { Count: > 0 } far)
+        {
+            var n0 = far.MinBy(n => n.Out / n.Reach)!; res.Add(new("Zgjatja e shtesave", "EC2 9.2.1.3, 8.4", $"{Num.Cm(n0.Out)} cm", $"≥ {Num.Cm(n0.Reach)} cm nga faqja", n0.Out >= n0.Reach - 25, $"zgjat shtesën sipër deri {Num.Cm(n0.Reach)} cm nga faqja"));
+        }
+        if (fd.Auto is not null && fd.Fl.Slabs.FirstOrDefault(s => s.Id == id) is { } own)
+        {
+            var hand = fd.Sets.Where(s => s.Hand.Length > 0 && s.Panel >= 0 && s.Panel < fd.Panels.Count && fd.Panels[s.Panel].P.S == own).ToList(); var sup = fd.Fl.Supports; int all = hand.Sum(s => s.Count), gone = hand.Sum(s => s.Bars.Count(b => !SlabHand.Within(fd.Fl, b, sup)));
+            if (all > 0) res.Add(new("Shufrat brenda betonit", "EC2 4.4.1", gone == 0 ? $"{all} me dorë" : $"{gone} nga {all} dalin jashtë", "në soletë, trarë dhe mure", gone == 0, "shkurto ose zhvendos shufrat që dalin në hapje ose jashtë soletës"));
+            if (hand.Count > 0 && hand.MaxBy(s => s.S) is { } wideSet) { double lim = Math.Min(3.5 * h, 450); res.Add(new("Hapi me dorë", "EC2 9.3.1.1(3)", $"{wideSet.S:0} mm", $"≤ {lim:0} mm", wideSet.S <= lim + 5, $"ul hapin në ≤ {lim:0} mm")); }
+        }
         // shpimi: kolonat brenda kësaj solete
         var slab = fd.Fl.Slabs.FirstOrDefault(s => s.Id == id);
         var zs = fd.Punch.Where(z => slab is null || Geo.Inside(slab.Outer, z.Col.C) || Geo.DistToPoly(slab.Outer, z.Col.C) < 500).ToList();

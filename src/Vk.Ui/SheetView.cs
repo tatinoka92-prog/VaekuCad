@@ -90,10 +90,11 @@ static class SheetPainter
         }
         Brush Fill(string layer, double alpha = 1) => BrushOf(layer == Layers.PlanMask ? Colors.White : ColorOf(layer), alpha);
 
-        // mbushjet së pari, pastaj vijat dhe teksti
-        foreach (var it in items)
+        // mbushjet së pari, pastaj vijat dhe teksti; sfondet e bardha të etiketave me radhën e tyre, si te PDF-ja
+        foreach (var it in items) if (it is Hatch h && h.Layer != Layers.PlanMask) Solid(h);
+        void Solid(Hatch h)
         {
-            if (it is not Hatch h || h.Boundary.Count < 3) continue;
+            if (h.Boundary.Count < 3) return;
             var geo = new StreamGeometry { FillRule = FillRule.EvenOdd };
             using (var c = geo.Open())
             {
@@ -107,6 +108,7 @@ static class SheetPainter
         {
             switch (it)
             {
+                case Hatch { Layer: Layers.PlanMask } mask: Solid(mask); break;
                 case Vk.Core.Drawing.Line l:
                     dc.DrawLine(PenOf(l.Layer, Lw(l.Layer)), M(l.A), M(l.B));
                     break;

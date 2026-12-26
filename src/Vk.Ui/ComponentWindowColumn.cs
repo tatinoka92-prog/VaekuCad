@@ -20,10 +20,18 @@ public sealed partial class ComponentWindow
     /// <summary>Rillogaritja që erdhi gjatë një tërheqjeje me maus: shfaqet kur lëshohet miu.</summary>
     ColumnBench? _colNext;
 
-    void Grab() { if (Col) _colView.Grab(); else if (OnWalls) _wallView.Grab(); else _benchView.Grab(); }
+    /// <summary>Ctrl+Z dhe Ctrl+Y vlejnë për vizatimin te "Armimi" edhe kur tastet i ka lista ose një buton (jo një fushë me shkrim).</summary>
+    void ToBench(KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Z or Key.Y) || Keyboard.Modifiers != ModifierKeys.Control || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return;
+        var was = Keyboard.FocusedElement; Grab(); if (Keyboard.FocusedElement is not UIElement c || ReferenceEquals(c, was)) return;
+        c.RaiseEvent(new KeyEventArgs(e.KeyboardDevice, e.InputSource, e.Timestamp, e.Key) { RoutedEvent = Keyboard.KeyDownEvent }); e.Handled = true;
+    }
+
+    void Grab() { if (Col) _colView.Grab(); else if (OnWalls) _wallView.Grab(); else if (OnSlabs) _slabView.Grab(); else _benchView.Grab(); }
 
     /// <summary>Gjatë hapjes së një elementi ose kati tjetër asgjë nuk ndryshohet: ndryshimi do të humbte.</summary>
-    void Hold(bool on) { _right.IsEnabled = !on; _benchView.IsHitTestVisible = !on; _wallView.IsHitTestVisible = !on; _colView.Held = on; }
+    void Hold(bool on) { _right.IsEnabled = !on; _benchView.IsHitTestVisible = !on; _wallView.IsHitTestVisible = !on; _slabView.IsHitTestVisible = !on; _colView.Held = on; }
 
     void FromColumnPanel(Dictionary<string, string> vals) { if (_colBench is { } b) { _status.Text = Tips; b.FromPanel(vals); } else PostUpdate(vals); }
 

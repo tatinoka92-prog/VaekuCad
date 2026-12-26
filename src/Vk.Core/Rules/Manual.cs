@@ -197,6 +197,9 @@ public sealed class ManualFile
     /// <summary>Muret e armuara me dorë te dritarja "Armimi", kat për kat (<see cref="HandWall"/>).</summary>
     public List<HandWall> Walls { get; set; } = new();
 
+    /// <summary>Soletat e armuara me dorë te dritarja "Armimi": rrjetat e paneleve dhe grupet e shufrave (<see cref="HandSlab"/>).</summary>
+    public List<HandSlab> Slabs { get; set; } = new();
+
     /// <summary>Vlerat me dorë të një elementi (bosh kur s'ka).</summary>
     public IReadOnlyDictionary<string, string> Get(string kind, string target) =>
         Edits.LastOrDefault(e => e.Kind == kind && e.Target == target)?.Values ?? (IReadOnlyDictionary<string, string>)new Dictionary<string, string>();

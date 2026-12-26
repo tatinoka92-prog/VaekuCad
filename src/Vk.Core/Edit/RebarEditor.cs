@@ -82,13 +82,14 @@ public static class RebarEditor
     /// <summary>Hap redaktorin për elementin; null kur shenja nuk njihet ose elementi nuk redaktohet.</summary>
     /// <param name="type">Ndryshimi vlen për gjithë tipin (dritarja e komponentëve: rreshti i listës është tipi), përveç kur zgjidhet ndryshe.</param>
     /// <param name="carry">Kolonat: ndryshimet e paruajtura të kateve të tjera (<see cref="EditSession.Carry"/>).</param>
-    public static EditSession? Open(VkProject live, Urim r, string reference, bool type = false, ColumnCarry? carry = null)
+    /// <param name="bench">Armimi ndryshohet te skeda "Armimi" (soletat): paneli i vjetër nuk duket, ndaj nuk llogaritet.</param>
+    public static EditSession? Open(VkProject live, Urim r, string reference, bool type = false, ColumnCarry? carry = null, bool bench = false)
     {
         if (Parse(reference) is not { } q || !Kinds.Contains(q.Kind)) return null;
         if (!live.Elements.Any(e => e.Id == q.Id)) return null;
         // rampa me disa soleta: ndryshimet ruhen te e para, cilado që klikohet
         string id = q.Kind == RampDesign.Kind ? RampDesign.Shapes(live, r).FirstOrDefault(c => c.Ids.Contains(q.Id))?.Id ?? q.Id : q.Id;
-        var s = new EditSession(live, r, q.Kind, id, reference, type, q.Level, q.Kind == ColumnDetailer.Kind ? carry : null);
+        var s = new EditSession(live, r, q.Kind, id, reference, type, q.Level, q.Kind == ColumnDetailer.Kind ? carry : null, bench && q.Kind == SlabDesign.Kind);
         return s.Valid ? s : null;
     }
 
@@ -161,8 +162,12 @@ public sealed class EditSession
     /// <summary>I njëjti panel te katet e tjera të fletës (travetat).</summary>
     List<string> twins = new();
 
-    internal EditSession(VkProject live, Urim r, string kind, string id, string reference, bool type = false, string part = "", ColumnCarry? carry = null)
+    /// <summary>Vetëm mbajtësja e ndryshimeve të skedës "Armimi", pa llogaritur panelin.</summary>
+    readonly bool bench;
+
+    internal EditSession(VkProject live, Urim r, string kind, string id, string reference, bool type = false, string part = "", ColumnCarry? carry = null, bool bench = false)
     {
+        this.bench = bench;
         this.carry = carry; this.live = live; this.r = r.For(live.Info); Kind = kind; Id = id; Ref = reference; typeFirst = type;
         if (kind == JoistDesign.Kind) this.part = part;
         // vlerat e pluginit: pa ndryshimet e këtij elementi
@@ -269,8 +274,13 @@ public sealed class EditSession
     /// <summary>Muret: armimi me dorë kat për kat i vizatuar te "Armimi", pa u ruajtur ende.</summary>
     public List<HandWall>? HandWalls { get; private set; }
     public EditView SetWalls(List<HandWall>? hand) { HandWalls = hand; return Refresh(); }
+    /// <summary>Soletat: rrjetat dhe grupet e shufrave me dorë të katit të hapur te "Armimi", pa u ruajtur ende.</summary>
+    public List<HandSlab>? HandSlabs { get; private set; }
+    public EditView SetSlabs(List<HandSlab>? hand) { HandSlabs = hand; return Refresh(); }
     void PutHand(ManualFile m)
     {
+        // rrjetat e vëna dikur nga paneli (vk_manual "soletë") janë brenda të dhënave të reja: hyrja e vjetër hiqet
+        if (HandSlabs is not null && Kind == SlabDesign.Kind) { var own = HandSlabs.Select(h => h.Key).ToHashSet(); m.Slabs.RemoveAll(s => own.Contains(s.Key)); m.Slabs.AddRange(HandSlabs.Where(h => !h.Empty).Select(h => h.Copy())); foreach (var k in own) m.Set(SlabDesign.Kind, k, new Dictionary<string, string>(), ""); }
         if (HandWalls is not null && Kind == WallDetailer.Kind) { var own = HandWalls.Select(h => h.Key).ToHashSet(); m.Walls.RemoveAll(w => own.Contains(w.Key)); m.Walls.AddRange(HandWalls.Where(h => !h.Empty).Select(h => h.Copy())); }
         if (Hand is null || Kind != BeamDetailer.Kind) return; var keys = Hand.Select(h => h.Key).ToHashSet();
         m.Beams.RemoveAll(b => keys.Contains(b.Key)); m.Beams.AddRange(Hand.Where(h => !h.Empty).Select(h => h.Copy()));
@@ -528,7 +538,7 @@ public sealed class EditSession
         }
         else if (Kind == StairDesign.Kind) key = StairDesign.Key(el.Mark.Length > 0 ? el.Mark : "SHK1");
         // soleta e një kati tip: vlerat i mban soleta përfaqësuese e planit (vlejnë për të gjitha katet e njëjta)
-        else if (Kind == SlabDesign.Kind) key = SlabChecks.Find(p, PlanSheet.Floors(p, r), Id)?.Slab.Id ?? Id;
+        else if (Kind == SlabDesign.Kind) key = bench ? Id : SlabChecks.Find(p, PlanSheet.Floors(p, r), Id)?.Slab.Id ?? Id;
         else if (Kind == JoistDesign.Kind) key = part.Length > 0 ? $"{Id}|{part}" : Id;
         else key = Id;
 
@@ -542,6 +552,7 @@ public sealed class EditSession
             case ColumnDetailer.Kind: chosen = ColumnView(p, view, log); break;
             case BeamDetailer.Kind: chosen = BeamView(p, view, log); break;
             case WallDetailer.Kind: chosen = WallView(p, view, log); break;
+            case SlabDesign.Kind when bench: view.Title = SlabTitle(el); chosen = new(p.Manual.Get(Kind, key)); break;
             case SlabDesign.Kind: chosen = SlabView(p, el, view); break;
             case Footings.Kind: chosen = FootingView(p, view); break;
             case StairDesign.Kind: chosen = StairView(p, view); break;
@@ -877,11 +888,12 @@ public sealed class EditSession
 
     // ------------------------------------------------------------ soleta
 
+    static string SlabTitle(Element el) => $"SOLETA {(el.Mark.Length > 0 ? el.Mark : el.Type)}";
     Dictionary<string, string> SlabView(VkProject p, Element el, EditView view)
     {
         PileDesign.Normalize(p);
         var fl = SlabChecks.Find(p, PlanSheet.Floors(p, r), key)?.Floor;
-        view.Title = $"SOLETA {(el.Mark.Length > 0 ? el.Mark : el.Type)}";
+        view.Title = SlabTitle(el);
         view.Section = $"h={Num.Cm(el.B > 0 ? el.B : r.DefaultSlab)}";
         var dias = r.SlabDia.Concat(r.RaftDia).Distinct().OrderBy(x => x).ToArray();
         foreach (var lay in new[] { "poshtë", "sipër" })

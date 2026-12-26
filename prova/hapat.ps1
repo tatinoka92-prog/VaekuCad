@@ -277,10 +277,27 @@ Step 'muret: mbyllja' { CloseWin (Arm); NoBox }
 function Skeda([string]$kind, [string]$koka, [string]$emri) {
   $script:skeda = ''; if (-not (KlikId "skeda_$kind")) { throw "skeda $kind është e fikur" }; Settle 90; NoBox
   $h = Txt "(?-i)(?:$koka)"; $script:skeda = $emri; $n = (Rreshtat).Count; if ($n -eq 0) { throw 'lista bosh' }
-  if ($kind -in 'traret', 'kafazi', 'bazamenti') { $b = Txt '^(KALON|NUK KALON|PA ARMIM)'; Shot "${emri}_armimi"; if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; $h = "$h · Armimi: $b" }
+  if ($kind -in 'traret', 'kafazi', 'bazamenti' -or (Tavoline)) { $b = Txt '^(KALON|NUK KALON|PA ARMIM)'; Shot "${emri}_armimi"; if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; $h = "$h · Armimi: $b" }
   Shot "${emri}_fleta"; Dump $emri; $r = "$h · $(Txt '^K-[A-Z]+-\d')"
   foreach ($s in 'Pamja', 'Prerjet', '3D') { if (KlikId "pamja_$s") { Settle 90; NoBox; Shot "${emri}_$s" } else { $r += " · pa $s" } }
   [void](KlikId 'pamja_Fleta'); Settle; $r
+}
+# soleta e hapur e ka skedën "Armimi"? (travetat, themelet, pilotat dhe kokat hapen te fleta, me panelin e vjetër)
+function Tavoline { [bool]@(Els '^Armimi$' 'Button' (Arm) | Where-Object { -not $_.Off }).Count }
+# plani i soletës te "Armimi": vendi i zeros dhe piksela për cm (ItemStatus), sa grupe duken, sa janë me dorë, sa të zgjedhura
+function Soleta {
+  $e = Id 'benkSoleta'; $b = $e.Current.BoundingRectangle; $s = $e.Current.ItemStatus; if ($s -notmatch '^plani (-?[\d.]+) (-?[\d.]+) ([\d.]+) grupe (\d+) dore (\d+) zgjedhur (\d+) nr (\d+) copa (\d+) shtresat (.*)$') { throw "plani i soletës: '$s'" }
+  $m = $Matches; $c = [Globalization.CultureInfo]::InvariantCulture; @{ X0 = $b.X + [double]::Parse($m[1], $c); Y0 = $b.Y + [double]::Parse($m[2], $c); K = [double]::Parse($m[3], $c); G = [int]$m[4]; D = [int]$m[5]; Z = [int]$m[6]; Nr = [int]$m[7]; C = [int]$m[8]; S = $m[9] }
+}
+function SolKlik([double]$x, [double]$y) { $a = Soleta; [Inp]::Click([int]($a.X0 + $a.K * $x), [int]($a.Y0 - $a.K * $y)); Start-Sleep -Milliseconds 500 }
+function DoraSoleta { @(Els '^Te kjo soletë i ke caktuar ti: ' 'Text' (Arm) | ForEach-Object Name)[0] }
+# ndryshon rrjetën e poshtme X të soletës, shikon kontrollin, ruan; rrjeta e re mbetet
+function SolRrjeta([string]$emri, [int]$d) {
+  if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }; if (-not (Tavoline)) { return (Ndrysho $emri) }
+  [void](KlikId 'pamja_Armimi'); Settle; NoBox; Keys '{ESC}'; Keys '{ESC}'; Settle; $v0 = Verdikti; [void](Soleta)
+  foreach ($q in $d, ($d + 2)) { if (-not (KlikId "solPX$q")) { throw "Ø$q është e fikur" }; Settle; NoBox; $t = DoraSoleta; if ($t) { break } }
+  if (-not $t) { throw "karta 'Me dorë' nuk doli" }; $v1 = Verdikti; Shot "${emri}_ndryshimi"
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $r = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($r -notmatch '^U ruajt') { throw $r }; if ((DoraSoleta) -ne $t) { throw "pas ruajtjes: $(DoraSoleta)" }; "$v0 → $v1 · $t · $r"
 }
 # ndryshon fushën e parë me hap (Ø10/20 → +5 cm) ose diametrin, shikon verdiktin, ruan dhe e kthen te auto
 function Ndrysho([string]$emri) {
@@ -319,10 +336,19 @@ Step 'trarët: rreshti i dytë' {
   $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot 'traret_rreshti2'; [void](Benku); $s = @(Els '^segmenti ' 'Button' (Arm)); "$(Txt '^(KALON|NUK KALON|PA ARMIM)') · $($s.Count) segmente"
 }
 Step 'soletat: pamjet' { Skeda 'soletat' '^SOLETAT · ' 'soletat' }
-Step 'soletat: ndryshimi dhe ruajtja' { Ndrysho 'soletat' }
+# Armimi: një grup shufrash me tre klikime, diametri i tij, zbrapsja, rrjeta dhe ruajtja; fleta e merr hekurin e ri
+Step 'soletat: Armimi – shufra me maus, Ctrl+Z, rrjeta dhe ruajtja' {
+  if ($script:skeda -ne 'soletat') { throw "skeda 'soletat' nuk është e hapur" }; [void](KlikId 'pamja_Armimi'); Settle; NoBox; $v0 = Verdikti; $a = Soleta
+  [void](KlikId 'solDrejt'); SolKlik 1700 200; $u = Vija 'solUdhezimi'; if ($u -notmatch '^Kliko fundin') { throw "pas klikimit të parë: $u" }
+  SolKlik 1950 200; $u = Vija 'solUdhezimi'; if ($u -notmatch '^Kliko deri ku shpërndahen') { throw "pas klikimit të dytë: $u" }; Shot 'soletat_vizatimi'; SolKlik 1950 350; Settle; NoBox
+  $b = Soleta; if ($b.D -ne $a.D + 1 -or $b.Z -ne 1 -or $b.C -lt 5) { throw "grupi: me dorë $($a.D) → $($b.D), zgjedhur $($b.Z), copa $($b.C)" }; Keys '{ESC}'; [void](KlikId 'solGrO16'); Settle; NoBox; $v1 = Verdikti; Shot 'soletat_shufra'
+  Keys '^z'; Settle; Keys '^z'; Settle; $c = Soleta; if ($c.D -ne $a.D) { throw "Ctrl+Z: $($c.D) grupe me dorë, ishin $($a.D)" }; Keys '^y'; Settle; Keys '^y'; Settle; $c = Soleta; if ($c.D -ne $b.D) { throw "Ctrl+Y: $($c.D) grupe me dorë" }
+  $r = SolRrjeta 'soletat' 12; $d = Soleta; if ($d.D -ne $b.D) { throw "pas ruajtjes: $($d.D) grupe me dorë, ishin $($b.D)" }
+  if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot 'soletat_fleta_dore'; $f = Txt '^K-S-\d'; [void](KlikId 'pamja_Armimi'); Settle; "$v0 → $v1 · $r · $f"
+}
 Step 'soletat: rreshti i dytë' { Tjetri 'soletat' }
 Step 'themeli: pamjet' { Skeda 'themeli' '^THEMELI' 'themeli' }
-Step 'themeli: ndryshimi dhe ruajtja' { Ndrysho 'themeli' }
+Step 'themeli: rrjeta te Armimi dhe ruajtja' { SolRrjeta 'themeli' 18 }
 Step 'kafazi: pamjet' { Skeda 'kafazi' '^KAFAZI' 'kafazi' }
 Step 'kafazi: rrjeta te Armimi dhe ruajtja' { Rrjeta 'kafazi' 14 }
 Step 'dritaret: mbyllja' { CloseWin (Arm); NoBox }
@@ -344,7 +370,7 @@ Step 'dritaret2: mbyllja' { CloseWin (Arm); NoBox }
 if (Pjesa 'dritaret3') {
 foreach ($d in @(@('^Pllakë themeli', 'radieri'), @('^Pilota dhe', 'pilotat'), @('^Themele të', 'themelet'))) {
   Step "themeli: demo $($d[1])" { $t = Demo $d[0]; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; "$t · $(Skeda 'themeli' '^THEMELI' $d[1])" }
-  Step "themeli: $($d[1]), ndryshimi" { Ndrysho $d[1] }
+  Step "themeli: $($d[1]), ndryshimi" { SolRrjeta $d[1] 18 }
   Step "themeli: $($d[1]), rreshti i dytë" { Tjetri $d[1] }
   Step "themeli: $($d[1]), mbyllja" { CloseWin (Arm); NoBox }
 }

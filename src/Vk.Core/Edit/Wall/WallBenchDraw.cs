@@ -44,7 +44,7 @@ public sealed partial class WallBench
     (double Bot, double Top) Range => (St.Z0 - (_i == 0 ? Math.Clamp(S.FoundTop - S.FoundBot + 150, 450, 1100) : Math.Clamp(Pl.Levels[_i - 1].St.SlabDepth + 250, 400, 900)), St.Z1 + (_i == Pl.Levels.Count - 1 ? 200 : 500));
     double CutZ => St.Z0 + Math.Min(1000, St.Height / 2);
 
-    static (P2 A, P2 B)? Clip(P2 a, P2 b, double x0, double y0, double x1, double y1)
+    internal static (P2 A, P2 B)? Clip(P2 a, P2 b, double x0, double y0, double x1, double y1)
     {
         double t0 = 0, t1 = 1, dx = b.X - a.X, dy = b.Y - a.Y; foreach (var (p, q) in new[] { (-dx, a.X - x0), (dx, x1 - a.X), (-dy, a.Y - y0), (dy, y1 - a.Y) }) { if (Math.Abs(p) < 1e-9) { if (q < 0) return null; continue; } double r = q / p; if (p < 0) t0 = Math.Max(t0, r); else t1 = Math.Min(t1, r); if (t0 > t1) return null; } return (a + (b - a) * t0, a + (b - a) * t1);
     }
@@ -53,7 +53,7 @@ public sealed partial class WallBench
     {
         var cur = new List<P2>(); for (int i = 1; i < q.Count; i++) { if (Clip(q[i - 1], q[i], x0, y0, x1, y1) is not { } s || (s.B - s.A).Len < 0.5 && (q[i] - q[i - 1]).Len > 0.5) { if (cur.Count > 1) yield return cur; cur = new(); continue; } if (cur.Count == 0 || (cur[^1] - s.A).Len > 0.5) { if (cur.Count > 1) yield return cur; cur = new() { s.A }; } cur.Add(s.B); } if (cur.Count > 1) yield return cur;
     }
-    static List<P2> ClipPoly(IReadOnlyList<P2> poly, double x0, double y0, double x1, double y1)
+    internal static List<P2> ClipPoly(IReadOnlyList<P2> poly, double x0, double y0, double x1, double y1)
     {
         var p = poly.ToList(); foreach (var (ax, lim, up) in new[] { (0, x0, true), (0, x1, false), (1, y0, true), (1, y1, false) })
         {
@@ -66,10 +66,10 @@ public sealed partial class WallBench
     {
         var res = new List<P3>(); for (int n = 0; n < Math.Max(1, x.Count); n++) { var c = x.CurveAt(n); for (int i = 1; i < c.Count; i++) { var a = c[i - 1]; var b = c[i]; if (Math.Abs(a.Z - b.Z) < 1 || (a.Z - z) * (b.Z - z) > 0 || b.Z == z) continue; double t = (z - a.Z) / (b.Z - a.Z); res.Add(new P3(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, z)); } } return res;
     }
-    static P2[] Rect(double x0, double y0, double x1, double y1) => new[] { new P2(x0, y0), new P2(x1, y0), new P2(x1, y1), new P2(x0, y1) };
+    internal static P2[] Rect(double x0, double y0, double x1, double y1) => new[] { new P2(x0, y0), new P2(x1, y0), new P2(x1, y1), new P2(x0, y1) };
     static void Plate(Sheet d, P2 c, string t, string ink, string? note, bool bold = false) { double w = TextMetrics.Width(t, Ts, bold) / 2 + 1.2; d.Add(new Hatch(Rect(c.X - w, c.Y - 2, c.X + w, c.Y + 2), Layers.White) { Note = note }); d.Add(Txt(c, t, ink, HA.Center, bold, note: note)); }
     /// <summary>Kuotë horizontale te y, me shkrimin sipër saj.</summary>
-    static void HDim(Sheet d, double x0, double x1, double y, string t, string ink = Layers.Text) { d.Add(new Line(new P2(x0, y), new P2(x1, y), Layers.Dim)); foreach (double x in new[] { x0, x1 }) { d.Add(new Line(new P2(x, y - 1.4), new P2(x, y + 1.4), Layers.Dim)); d.Add(new Line(new P2(x - 0.7, y - 0.7), new P2(x + 0.7, y + 0.7), Layers.Text)); } if (TextMetrics.Width(t, Ts) < x1 - x0 + 1) d.Add(Txt(new P2((x0 + x1) / 2, y + 0.7), t, ink, HA.Center, ink == Layers.Bad, va: VA.Bottom)); }
+    internal static void HDim(Sheet d, double x0, double x1, double y, string t, string ink = Layers.Text) { d.Add(new Line(new P2(x0, y), new P2(x1, y), Layers.Dim)); foreach (double x in new[] { x0, x1 }) { d.Add(new Line(new P2(x, y - 1.4), new P2(x, y + 1.4), Layers.Dim)); d.Add(new Line(new P2(x - 0.7, y - 0.7), new P2(x + 0.7, y + 0.7), Layers.Text)); } if (TextMetrics.Width(t, Ts) < x1 - x0 + 1) d.Add(Txt(new P2((x0 + x1) / 2, y + 0.7), t, ink, HA.Center, ink == Layers.Bad, va: VA.Bottom)); }
 
     // ================================================================== shiriti: gjithë muri
 
