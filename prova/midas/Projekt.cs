@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Vk.Core;
+using Vk.Core.Analysis;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
@@ -112,6 +113,8 @@ static class Projekt
         // kopja e projektit: origjinalet nuk preken më
         var root = Path.Combine(dir, "projekti"); Directory.CreateDirectory(root); File.Copy(json, Path.Combine(root, WorkFolder.RevitName), true);
         if (raw is { Length: > 0 }) { var to = Path.Combine(root, WorkFolder.MidasName); Directory.CreateDirectory(to); foreach (var f in Directory.GetFiles(raw, "*.json")) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true); }
+        // rregullat dhe të dhënat e projektit që janë pranë eksportit; ato të dosjes, kur ka, mbeten
+        foreach (var f in new[] { RuleStore.FileName, ProjectFile.FileName, PlanFile.FileName, "vk_manual.json", WorkFolder.SheetsName }) if (Path.Combine(Path.GetDirectoryName(Path.GetFullPath(json))!, f) is var at && File.Exists(at) && !File.Exists(Path.Combine(root, f))) File.Copy(at, Path.Combine(root, f));
         File.WriteAllText(Path.Combine(dir, "krahasimi.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] krahasimi.txt"); return Solve(dir);
     }
 
@@ -187,7 +190,7 @@ static class Projekt
     static VkProject Source(string dir, List<string> log)
     {
         var root = Path.Combine(dir, "projekti"); var midas = Path.Combine(root, WorkFolder.MidasName);
-        var p = Pipeline.Load(Path.Combine(root, WorkFolder.RevitName), Directory.Exists(midas) ? midas : null, log); p.Results = MidasForces.Load(root); return p;
+        var p = Pipeline.Load(Path.Combine(root, WorkFolder.RevitName), Directory.Exists(midas) ? midas : null, log); p.Results = MidasForces.Load(root); JoistPanels.Again(p, Rules(root), log); return p;
     }
 
     const string OutName = "pa_analize.txt";

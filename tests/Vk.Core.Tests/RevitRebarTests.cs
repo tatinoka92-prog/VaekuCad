@@ -75,7 +75,7 @@ public class RevitRebarTests
     [InlineData("Footings", false)]
     public void The_same_bars_from_revit_give_the_same_checks(string demo, bool arc)
     {
-        var r = new Urim(); var p = Demo_(demo); Pipeline.Detail(p, r, new());
+        var r = new Urim { RevitRebar = true }; var p = Demo_(demo); Pipeline.Detail(p, r, new());
         Assert.Empty(Bad(p, r));
         var log = new List<string>(); var q = FromRevit(p, r, arc, log);
         Assert.True(q.Elements.Where(e => e.Cat is Cat.Column or Cat.Beam or Cat.Wall).Any(e => e.Rebar.Count > 0));
@@ -114,7 +114,7 @@ public class RevitRebarTests
     /// <summary>Kolona e parë e demos me hekur "nga Revit-i", para leximit.</summary>
     static (VkProject P, Element Col) OneColumn()
     {
-        var p = Demo.Build(2); var r = new Urim(); Pipeline.Detail(p, r, new());
+        var p = Demo.Build(2); var r = new Urim { RevitRebar = true }; Pipeline.Detail(p, r, new());
         foreach (var e in p.Elements) foreach (var x in e.Rebar) { x.Origin = ""; x.Part = ""; x.Zone = null; x.Partition = ""; x.Comment = ""; x.HooksAlternate = false; }
         return (p, Columns.Stacks(p, r)[0].Storeys[0].Col);
     }
@@ -142,7 +142,7 @@ public class RevitRebarTests
     [Fact]
     public void Column_bars_without_starters_in_the_foundation_get_a_clear_message()
     {
-        var r = new Urim(); var p = Demo.Build(2); Pipeline.Detail(p, r, new()); var log = new List<string>(); var q = FromRevit(p, r, false, log);
+        var r = new Urim { RevitRebar = true }; var p = Demo.Build(2); Pipeline.Detail(p, r, new()); var log = new List<string>(); var q = FromRevit(p, r, false, log);
         Assert.Contains(log, l => l.Contains("fitilash"));
         var s = Columns.Stacks(q, r)[0]; var col = s.Storeys[0].Col; string id = col.Id;
         CheckLine? Line(string n) => Checker.Run(q, r, Cat.Column).First(c => c.Ids.Contains(id)).Lines.FirstOrDefault(l => l.Name == n);
@@ -158,7 +158,7 @@ public class RevitRebarTests
     [Fact]
     public void Lapped_starters_are_counted_once_in_the_section()
     {
-        var r = new Urim(); var p = Demo.Build(2); Pipeline.Detail(p, r, new()); var q = FromRevit(p, r, false); var s = Columns.Stacks(q, r)[0]; var st = s.Storeys[0];
+        var r = new Urim { RevitRebar = true }; var p = Demo.Build(2); Pipeline.Detail(p, r, new()); var q = FromRevit(p, r, false); var s = Columns.Stacks(q, r)[0]; var st = s.Storeys[0];
         int n = Columns.BarsAt(s, st, s.FoundTop + 2000).Count;
         Assert.Equal(n, Columns.BarsAt(s, st, s.FoundTop + 300).Count); Assert.Equal(2 * n, Columns.BarsAt(s, st, s.FoundTop + 300, laps: true).Count);
     }
@@ -166,7 +166,7 @@ public class RevitRebarTests
     [Fact]
     public void Corbel_bars_modelled_in_revit_are_recognised()
     {
-        var r = new Urim(); var p = Demo.Models(1); Pipeline.Detail(p, r, new()); var q = FromRevit(p, r, true);
+        var r = new Urim { RevitRebar = true }; var p = Demo.Models(1); Pipeline.Detail(p, r, new()); var q = FromRevit(p, r, true);
         List<string> Lines(VkProject x) => Checker.Run(x, r, Cat.Column).SelectMany(c => c.Lines).Where(l => l.Name.StartsWith("Konsola")).Select(l => $"{l.Name}|{l.Value}|{l.Ok}").ToList();
         Assert.NotEmpty(Lines(p)); Assert.Equal(Lines(p), Lines(q));
     }
@@ -174,7 +174,7 @@ public class RevitRebarTests
     [Fact]
     public void Beam_sheets_show_every_stirrup_zone_with_its_spacing()
     {
-        var r = new Urim(); var p = Demo.Build(2); Pipeline.Detail(p, r, new()); var q = FromRevit(p, r, true); Pipeline.Detail(q, r, new());
+        var r = new Urim { RevitRebar = true }; var p = Demo.Build(2); Pipeline.Detail(p, r, new()); var q = FromRevit(p, r, true); Pipeline.Detail(q, r, new());
         List<string> Texts(VkProject x) => Edit.ComponentKinds.All.First(k => k.Key == "traret").Sheets.SelectMany(g => g.Build(x, r, Drawing.SheetOptions.Auto, new()))
             .SelectMany(s => s.Content.Items.OfType<Drawing.Text>()).Select(t => t.S).Where(t => t.StartsWith("StØ") && t.Contains('/')).ToList();
         // hapi nga Revit-i është ai i modeluari (6.5 cm), jo ai nominal i rregullave (7.5 cm); zonat janë të njëjtat

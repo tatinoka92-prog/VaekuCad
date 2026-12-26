@@ -38,9 +38,13 @@ public static partial class PlanScript
             case "wall":
                 if (pts.Count < 2) return "muri ka nevojë për points me dy pika"; if (use.Length > 0 && Loads.Walls.All(w => w.Key != use)) return $"use '{use}' nuk njihet te muri ({string.Join(", ", Loads.Walls.Select(w => w.Key))})";
                 it = New(LoadKinds.Wall); it.Use = Loads.Wall(use).Key; it.T = V("t") is > 0 and var t ? t * 10 : Loads.Wall(use).T; it.H = Math.Max(0, V("h") ?? 0) * 10; it.Open = Math.Clamp((V("open") ?? 0) / 100, 0, 0.9); break;
+            case "facade" or "fasada":
+                if (use.Length > 0 && Loads.Walls.All(w => w.Key != use)) return $"use '{use}' nuk njihet te muri ({string.Join(", ", Loads.Walls.Select(w => w.Key))})";
+                var was = (ed.NewWall, ed.NewWallH, ed.NewWallOpen); if (use.Length > 0) ed.NewWall = use; ed.NewWallH = Math.Max(0, V("h") ?? 0) * 10; ed.NewWallOpen = Math.Clamp((V("open") ?? 0) / 100, 0, 0.9);
+                try { return ed.Facade(scope) ? null : ed.Message; } finally { (ed.NewWall, ed.NewWallH, ed.NewWallOpen) = was; }
             case "line": if (pts.Count < 2) return "vija ka nevojë për points me dy pika"; if (g is null && q is null) return "mungon g ose q (kN/m)"; it = New(LoadKinds.Line); break;
             case "point": if (pts.Count != 1) return "ngarkesa në pikë ka nevojë për x, y"; if (g is null && q is null) return "mungon g ose q (kN)"; it = New(LoadKinds.Point); break;
-            default: return $"kind '{kind}' nuk njihet (field, zone, wall, line, point)";
+            default: return $"kind '{kind}' nuk njihet (field, zone, wall, facade, line, point)";
         }
         return ed.LoadDo(PlanLoads.Add(ed.S, it)) ? null : ed.Message;
     }

@@ -13,6 +13,18 @@ public static class RevitRebar
 {
     static bool Raw(RebarSet x) => x.Origin.Length == 0;
 
+    /// <summary>
+    /// Rregulli RG-11: hekuri i modeluar në Revit mbahet (dhe vetëm kontrollohet), ose lihet mënjanë dhe armimin e bën programi nga e para.
+    /// </summary>
+    public static void Use(VkProject p, bool keep, List<string>? log = null)
+    {
+        int n = 0, m = 0;
+        foreach (var e in p.Elements)
+            if (keep) { if (e.Aside is not { } a) continue; e.Rebar.RemoveAll(x => !Raw(x)); e.Rebar.AddRange(a); e.Aside = null; }
+            else if (e.Rebar.Any(Raw)) { (e.Aside ??= new()).AddRange(e.Rebar.Where(Raw)); n += e.Rebar.RemoveAll(Raw); m++; }
+        if (n > 0) log?.Add($"Revit: hekuri i modeluar ({n} bashkësi shufrash në {m} elemente) nuk merret parasysh, armimin e bën programi (rregulli RG-11).");
+    }
+
     public static void Normalize(VkProject p, List<string> log)
     {
         if (!p.Elements.Any(e => e.Rebar.Any(Raw))) return;

@@ -104,6 +104,13 @@ public static class PlanLoads
         return new PlanOp { Kind = PlanKinds.Loads, Loads = new() { c }, New = new() { c.Id }, Text = "+ " + Text(s.Live, c, s.Rules) };
     }
 
+    /// <summary>Disa ngarkesa të reja si një veprim i vetëm; bosh kur nuk ka asnjë.</summary>
+    public static PlanOp? AddAll(PlanSession s, IReadOnlyList<LoadItem> l, string text)
+    {
+        if (l.Count == 0) return null; var ids = s.NewIds(l.Count); var c = l.Select((x, i) => { var y = x.Copy(); y.Id = ids[i]; y.Pts = y.Pts.Select(q => new P2(Math.Round(q.X, 1), Math.Round(q.Y, 1))).ToList(); return y; }).ToList();
+        return new PlanOp { Kind = PlanKinds.Loads, Loads = c, New = ids.ToList(), Text = text };
+    }
+
     public static PlanOp Edit(PlanSession s, IReadOnlyList<LoadItem> l) => new() { Kind = PlanKinds.Loads, Loads = l.Select(x => x.Copy()).ToList(), Text = l.Count == 1 ? Text(s.Live, l[0], s.Rules) : $"{l.Count} ngarkesa ndryshojnë" };
 
     public static PlanOp Remove(PlanSession s, IReadOnlyList<LoadItem> l) => new() { Kind = PlanKinds.Loads, Ids = l.Select(x => x.Id).ToList(), Text = l.Count == 1 ? "− " + Text(s.Live, l[0], s.Rules) : $"− {l.Count} ngarkesa" };

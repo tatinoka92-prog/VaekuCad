@@ -278,6 +278,8 @@ public sealed class Urim
     public double Surcharge { get; set; } = 10;
     /// <summary>Thellësia e ujit nën tokë (m); negative = pa ujë.</summary>
     public double WaterDepth { get; set; } = -1;
+    /// <summary>Murit të bazamentit i shtohet shtytja sizmike e dheut, ΔP = α·S·γ·H (EC8-5 7.3.2 dhe Aneksi E.9).</summary>
+    public bool SoilSeismic { get; set; } = true;
     /// <summary>Hapja e lejuar e çarjeve (mm): 0.3 XC2–XC4, 0.2 mur i papërshkueshëm (EN 1992-3 klasa 1).</summary>
     public double CrackWidth { get; set; } = 0.3;
     /// <summary>fct,eff / fctm për çarjet e moshës së hershme (EC2 7.3.2(2)).</summary>
@@ -576,6 +578,21 @@ public sealed class Urim
     /// <summary>Faktori i sjelljes q dhe i rëndësisë γI për spektrin e projektimit që shkon te MIDAS (EC8 3.2.2.5, 4.2.5).</summary>
     public double SpectrumQ { get; set; } = 3.0;
     public double ImportanceI { get; set; } = 1.0;
+    /// <summary>TB, TC dhe TD të spektrit (s) kur i jep studimi i sheshit; 0 = sipas tokës (EC8 tab. 3.2, tipi 1).</summary>
+    public double SpectrumTB { get; set; }
+    public double SpectrumTC { get; set; }
+    public double SpectrumTD { get; set; }
+    /// <summary>TB, TC, TD që përdor spektri i projektimit: ato të studimit, përndryshe ato të tokës.</summary>
+    public (double TB, double TC, double TD) Corners
+    {
+        get
+        {
+            var (b, c, d) = GroundType switch { "A" => (0.15, 0.4, 2.0), "B" => (0.15, 0.5, 2.0), "D" => (0.2, 0.8, 2.0), "E" => (0.15, 0.5, 2.0), _ => (0.2, 0.6, 2.0) };
+            if (SpectrumTB > 0) b = SpectrumTB; if (SpectrumTC > 0) c = Math.Max(SpectrumTC, b); if (SpectrumTD > 0) d = Math.Max(SpectrumTD, c); return (Math.Min(b, c), c, d);
+        }
+    }
+    /// <summary>Hekuri i modeluar në Revit: true = mbahet dhe vetëm kontrollohet; false = programi e bën armimin nga e para.</summary>
+    public bool RevitRebar { get; set; }
     /// <summary>Bora mbi çati μ·sk (kN/m²), EN 1991-1-3.</summary>
     public double SnowS { get; set; } = 0.8;
     /// <summary>Era: shpejtësia bazë vb (m/s) dhe terreni 0, I–IV (EN 1991-1-4).</summary>

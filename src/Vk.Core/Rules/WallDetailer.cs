@@ -331,7 +331,7 @@ public static partial class WallDetailer
             var sup = new List<double> { s.Base.Z0 };
             foreach (var st in s.Storeys) if (st.Z1 <= zg + 300) sup.Add(st.Z1);
             if (sup.Count < 2) sup.Add(s.Storeys[0].Z1);
-            var bd = WallDesign.Basement(t, sup, Math.Max(zg, sup[^1]), r, pl.CoverIn, pl.CoverOut, pl.Dl);
+            var bd = WallDesign.Basement(t, sup, Math.Max(zg, sup[^1]), r, pl.CoverIn, pl.CoverOut, pl.Dl, s.FoundBot);
             pl.Basement = bd;
             pl.DvIn = bd.VIn.Dia; pl.DvOut = bd.VOut.Dia;
             pl.Sv = Math.Min(bd.VIn.S, bd.VOut.S);

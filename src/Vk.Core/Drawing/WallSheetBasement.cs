@@ -1088,12 +1088,12 @@ public static partial class WallSheet
 
     static List<string> BasementNotes(VkProject p, List<BType> types, Urim r)
     {
-        var t = types[0]; var b = t.Plan.Basement;
+        var t = types[0]; var b = t.Plan.Basement; double quake = types.Max(x => x.Plan.Basement?.PQuake ?? 0);
         var n = new List<string>
         {
             $"Betoni {p.Info.Concrete} (për papërshkueshmëri a/c ≤ 0.55, vibrim i kujdesshëm), çeliku {p.Info.Steel}. Mbulesa: {Num.Cm5(r.CoverEarth)} cm nga dheu, {Num.Cm5(p.Info.CoverWall)} cm brenda.",
             "Kjo fletë vlen për TË GJITHA muret e bazamentit (tabela e mureve); armimi i çdo muri del në tabelën e hekurit sipas pozicioneve.",
-            $"Llogaritja: presion dheu në qetësi K0 = {Num.F(r.SoilK0, "0.00")}, γ = {Num.F(r.SoilGamma, "0")} kN/m³, mbingarkesë q = {Num.F(r.Surcharge, "0")} kPa; ULS 1.35·G + 1.5·Q, çarjet me kombinimin pothuajse të përhershëm; muri si tra i vazhduar, i ngulitur në themel, soletat mbështetje.",
+            $"Llogaritja: presion dheu në qetësi K0 = {Num.F(r.SoilK0, "0.00")}, γ = {Num.F(r.SoilGamma, "0")} kN/m³, mbingarkesë q = {Num.F(r.Surcharge, "0")} kPa{(quake > 0 ? $", me tërmet edhe ΔP = α·S·γ·H = {Num.F(quake, "0")} kPa (EC8-5 E.9)" : "")}; ULS 1.35·G + 1.5·Q, çarjet me kombinimin pothuajse të përhershëm; muri si tra i vazhduar, i ngulitur në themel, soletat mbështetje.",
         };
         if (b is not null)
             n.Add($"Tipi {t.Name}: MEd = {Num.F(b.MSupport, "0.0")} kNm/m (baza, nga dheu), {Num.F(b.MSpan, "0.0")} kNm/m (hapësira, brenda); VEd = {Num.F(b.VEd, "0")} ≤ VRd,c = {Num.F(b.VRdc, "0")} kN/m; σs ≤ {Num.F(Math.Min(b.SigmaMaxIn, b.SigmaMaxOut), "0")} MPa për wk ≤ {Num.F(r.CrackWidth, "0.0#")} mm (EC2 7.3.3).");
@@ -1102,7 +1102,7 @@ public static partial class WallSheet
         if (types.Any(x => x.Stacks.Any(s => s.Storeys.Any(st => st.Columns.Count > 0)))) n.Add(ColumnNote);
         n.AddRange(new[]
         {
-            r.WaterDepth >= 0 ? $"Ujë nëntokësor në {Num.F(r.WaterDepth / 1000, "0.0")} m nën terren: llogaritur edhe presioni hidrostatik." : "Pa ujë nëntokësor në llogaritje – kontrollo me raportin gjeoteknik; me ujë duhet sistem 'kuti e bardhë/e zezë' i plotë.",
+            r.WaterDepth >= 0 ? $"Ujë nëntokësor në {Num.F(r.WaterDepth, "0.0#")} m nën terren: llogaritur edhe presioni hidrostatik." : "Pa ujë nëntokësor në llogaritje – kontrollo me raportin gjeoteknik; me ujë duhet sistem 'kuti e bardhë/e zezë' i plotë.",
             $"Fugat e betonimit: horizontale mbi kicker {Num.Cm(r.Kicker)} cm (betonohet me themelin), vertikale çdo ≤ {Num.F(r.WallJointSpacing / 1000, "0.0")} m; në çdo fugë shirit ujëndalës PVC ose bentonit, sipërfaqja e ashpërsuar dhe e lagur.",
             $"Mbivendosjet: vertikalet mbi soletë l0 (Ø12 {Num.Cm(r.WallLap(12))}, Ø14 {Num.Cm(r.WallLap(14))}, Ø16 {Num.Cm(r.WallLap(16))} cm), horizontalet të zhvendosura 50%; te qoshet shufra L me krahë ≥ l0 në të dy muret.",
             "Ankerat mbështeten me këmbë mbi rrjetën e poshtme të themelit; vertikalet në majë kthehen në soletë. Lidhëse të mbyllura, asnjë shufër nuk mbaron në ajër.",

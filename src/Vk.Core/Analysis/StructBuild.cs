@@ -466,6 +466,7 @@ internal sealed class StructBuild
         foreach (var g in up.Keys.GroupBy(Root).OrderBy(g => g.Key)) { var l = g.Where(x => x != g.Key).OrderBy(x => x).ToList(); if (l.Count > 0) _m.Rigids.Add((g.Key, l)); }
     }
 
+    internal bool OnSoil(PlanSheet.SlabEl s, Plane pl) => Raft(s, pl);
     bool Raft(PlanSheet.SlabEl s, Plane pl) => s.Kind is SlabKind.Raft or SlabKind.Footing or SlabKind.Cap || pl.Floor is { Lowest: true } && (RaftRx.IsMatch(s.Type + " " + s.Mark) || s.H >= 400 && _cols.Any(c => c.Z0 <= pl.Z + 1 && c.Z1 > pl.Z && Geo.Inside(s.Outer, _pts[c.Pt])));
 
     void Supports()

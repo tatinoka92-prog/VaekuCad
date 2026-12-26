@@ -164,8 +164,9 @@ public sealed partial class ReportBuilder
     void Soil(Chapter c)
     {
         c.P($"{FoundText()} Karakteristikat e tokës më poshtë janë ato me të cilat është llogaritur themeli."); bool piles = Model.Piles > 0;
-        var l = new List<(string, string)> { ("Studimi gjeologjik", _in["gjeologjia"]), ("Shtresat", _in["shtresat"]), ("Kategoria e tokës (EC8 3.1.2)", $"{_r.GroundType}, S = {F(_r.SoilS)}"), ("Presioni i lejuar", $"{N(_r.SoilAllow)} kPa"), ("Koeficienti i shtratit k_{s}", $"{N(_r.SoilKs / 1000, 1)} MN/m³"), ("Pesha vëllimore", $"{F(_r.SoilWeight)} kN/m³"), ("Uji nëntokësor", _in["uji"].Length > 0 ? _in["uji"] : _r.WaterDepth >= 0 ? $"{F(_r.WaterDepth / 1000, "0.00")} m nga sipërfaqja" : "") };
+        var l = new List<(string, string)> { ("Studimi gjeologjik", _in["gjeologjia"]), ("Shtresat", _in["shtresat"]), ("Kategoria e tokës (EC8 3.1.2)", $"{_r.GroundType}, S = {F(_r.SoilS)}"), ("Presioni i lejuar", $"{N(_r.SoilAllow)} kPa"), ("Koeficienti i shtratit k_{s}", $"{N(_r.SoilKs / 1000, 1)} MN/m³"), ("Pesha vëllimore", $"{F(_r.SoilWeight)} kN/m³"), ("Uji nëntokësor", _in["uji"].Length > 0 ? _in["uji"] : _r.WaterDepth >= 0 ? $"{F(_r.WaterDepth, "0.00")} m nga sipërfaqja" : "") };
         if (piles) { l.Add(("Aftësia mbajtëse e pilotës Ø60", $"{N(_r.PileCapacity)} kN për L = {F(_r.PileLength / 1000, "0.0")} m")); } l.Add(("Uljet", _in["uljet"])); c.Add(new Facts(l));
+        if (Model.Uplift > 0) { bool ok = 0.9 * Model.HeldDown >= Model.Uplift; c.Add(new Verdict(ok, $"Notimi (EC7 2.4.7.4, UPL): ngritja e ujit nën {N(Model.RaftArea, 1)} m² radier është {N(Model.Uplift)} kN; 0.9·G = {N(0.9 * Model.HeldDown)} kN {(ok ? "e mban" : "nuk e mban")}.")); }
         Need(c, "gjeologjia", $"studimi gjeologjik i miratuar: presioni i lejuar{(piles ? ", aftësia mbajtëse e pilotave" : "")}, k_{{s}}, kategoria e tokës dhe uji duhet të vijnë prej tij.");
     }
 
@@ -185,13 +186,13 @@ public sealed partial class ReportBuilder
 
     // ================================================================= 6. Tërmeti
 
-    (double Tb, double Tc, double Td) Corner => _r.GroundType switch { "A" => (0.15, 0.4, 2.0), "B" => (0.15, 0.5, 2.0), "D" => (0.2, 0.8, 2.0), "E" => (0.15, 0.5, 2.0), _ => (0.2, 0.6, 2.0) };
+    (double Tb, double Tc, double Td) Corner => _r.Corners;
     List<(string Name, double T, bool X)> MainModes => _f is null ? new() : new[] { (M: _f.Modes.MaxBy(m => m.MassX), X: true), (M: _f.Modes.MaxBy(m => m.MassY), X: false) }.Where(x => x.M is { } m && (x.X ? m.MassX : m.MassY) > 0).Select(x => (x.X ? "T sipas X" : "T sipas Y", x.M!.T, x.X)).ToList();
 
     void Quake(Chapter c)
     {
         var (tb, tc, td) = Corner; double q = _f?.Q ?? _r.SpectrumQ; c.P("Veprimi sizmik jepet nga spektri i projektimit tip 1 (EN 1998-1, 3.2.2.5), me sjelljen plastike të përfshirë nga faktori q.");
-        c.Add(new Facts(new[] { ("Nxitimi i truallit a_{gR}", $"{F(_r.SeismicAg, "0.###")} g"), ("Burimi i vlerës", _in["sizmika"]), ("Faktori i rëndësisë γ_{I}", F(_r.ImportanceI, "0.0#")), ("Kategoria e tokës", $"{_r.GroundType} (S = {F(_r.SoilS)}, T_{{B}} = {F(tb)} s, T_{{C}} = {F(tc)} s, T_{{D}} = {F(td)} s)"), ("Faktori i sjelljes q", F(_r.SpectrumQ, "0.0#")), ("Klasa e duktilitetit", _r.Class.ToString()), ("Ekscentriciteti rastësor", "±5 % e gjerësisë (4.3.2), si moment përdredhës për çdo kat"), ("Drejtimet", "E_{X} + 0.30·E_{Y} dhe 0.30·E_{X} + E_{Y} (4.3.3.5.1)") }));
+        c.Add(new Facts(new[] { ("Nxitimi i truallit a_{gR}", $"{F(_r.SeismicAg, "0.###")} g"), ("Burimi i vlerës", _in["sizmika"]), ("Faktori i rëndësisë γ_{I}", F(_r.ImportanceI, "0.0#")), ("Kategoria e tokës", $"{_r.GroundType} (S = {F(_r.SoilS)}, T_{{B}} = {F(tb)} s, T_{{C}} = {F(tc)} s, T_{{D}} = {F(td)} s{(_r.SpectrumTB > 0 || _r.SpectrumTC > 0 || _r.SpectrumTD > 0 ? ", nga studimi i sheshit" : "")})"), ("Faktori i sjelljes q", F(_r.SpectrumQ, "0.0#")), ("Klasa e duktilitetit", _r.Class.ToString()), ("Ekscentriciteti rastësor", "±5 % e gjerësisë (4.3.2), si moment përdredhës për çdo kat"), ("Drejtimet", "E_{X} + 0.30·E_{Y} dhe 0.30·E_{X} + E_{Y} (4.3.3.5.1)") }));
         if (_f is not null && (Math.Abs(q - _r.SpectrumQ) > 1e-6 || Math.Abs(_f.GammaI - _r.ImportanceI) > 1e-6)) c.Add(new Verdict(false, $"Analiza e marrë është bërë me q = {F(q)} dhe γ_{{I}} = {F(_f.GammaI)}; rregullat tani kanë q = {F(_r.SpectrumQ)} dhe γ_{{I}} = {F(_r.ImportanceI)}. Analiza duhet përsëritur."));
         c.Add(ReportCharts.Spectrum(_r, MainModes)); var fl = Cen.Floors.OrderByDescending(x => x.Z).ToList(); if (fl.Count > 0) { var rows = fl.Select(x => new[] { x.Level.Name, Num.Level(x.Z), N(x.W), N(x.W / 9.81, 1) }).Append(new[] { "Gjithsej", "", N(fl.Sum(x => x.W)), N(fl.Sum(x => x.W) / 9.81, 1) }).ToList(); c.Add(Tab("Masa sizmike e kateve, G + ψ_{E}·Q", "Kati|Kuota (m)|Pesha (kN)|Masa (t)", "lrrr", new[] { 3, 1.4, 1.6, 1.4 }, rows, rows.Count - 1)); }
         Need(c, "sizmika", "burimi i a_{gR}: studimi sizmologjik i sheshit ose harta zyrtare e rrezikut sizmik.");

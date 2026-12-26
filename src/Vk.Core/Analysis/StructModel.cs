@@ -133,6 +133,10 @@ public sealed class StructModel
     public double Concrete { get; set; }
     /// <summary>Pesha e betonit te modeli: vetja e elementeve dhe pjesa që hyn si ngarkesë te rasti G1 (kN).</summary>
     public double ModelWeight => SelfWeight + Total("G1");
+    /// <summary>Ngritja nga uji nën radier (kN), sipërfaqja e tij (m²) dhe pesha e përhershme që e mban (kN).</summary>
+    public double Uplift { get; set; }
+    public double RaftArea { get; set; }
+    public double HeldDown { get; set; }
     /// <summary>Shuma vertikale e një rasti (kN), pa peshën vetjake.</summary>
     public double Total(string name) { var a = Plates.ToDictionary(p => p.Id, p => p.Area); return -NodeLoads.Where(x => x.Key.Case == name).Sum(x => x.Value.Z) + PlateLoads.Where(x => x.Case == name).Sum(x => x.P * a[x.Plate] / 1e6); }
 

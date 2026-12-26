@@ -17,7 +17,7 @@ public static partial class PlanEdit
     /// <summary>Kopje e lehtë vetëm e gjeometrisë, për pamjen live (pa hekurin; kërkesat janë të përbashkëta, nuk ndryshohen).</summary>
     public static VkProject GeoClone(VkProject p)
     {
-        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, WallGroups = p.WallGroups, Results = p.Results };
+        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, WallGroups = p.WallGroups, PanelsFilled = p.PanelsFilled, Results = p.Results };
         c.Elements.Capacity = p.Elements.Count + 8;
         foreach (var e in p.Elements) c.Elements.Add(GeoClone(e));
         return c;
@@ -878,6 +878,7 @@ public static partial class PlanEdit
                     e.Cat = op.Ground ? Cat.Foundation : Cat.Slab; e.Outline = o.Select(v => At(v, z0)).ToList(); e.H = 0; e.Type = op.Type ?? $"Soletë {Cm(op.B)}"; e.TopLevel = ""; e.Joist = op.Joist?.Copy();
                     break;
             }
+            if (e.Cat == Cat.Slab) foreach (var o in Analysis.JoistPanels.Under(x.P, e)) { x.P.Elements.Remove(o); x.Say(o, "paneli me traveta i modelit", "zëvendësohet nga soleta e re"); }
             x.P.Elements.Add(e);
             x.Res.Changed.Add(e.Id);
             if (e.Cat is not (Cat.Slab or Cat.Foundation)) x.Say(e, "element i ri, pa forca nga MIDAS-i", "armimi minimal", Impact.Warn);

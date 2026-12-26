@@ -13,6 +13,9 @@ public sealed record BasementResult
     public double MSupportQp { get; init; }
     /// <summary>Presioni ULS te baza (kPa).</summary>
     public double PBase { get; init; }
+    /// <summary>Shtesa sizmike e shtytjes (kPa) dhe a e përcakton ajo hekurin.</summary>
+    public double PQuake { get; init; }
+    public bool QuakeRules { get; init; }
     /// <summary>As e nevojshme (mm²/m) në çdo faqe: brenda (hapësira), jashtë (mbështetjet).</summary>
     public double AsIn { get; init; }
     public double AsOut { get; init; }
@@ -263,15 +266,24 @@ public static class WallDesign
     }
 
     /// <summary>
+    /// Shtesa sizmike e shtytjes mbi murin e ngurtë, e njëtrajtshme në lartësi (kPa): ΔP = α·S·γ·H, me α = ag·γI / g (EC8-5 E.9).
+    /// <paramref name="h"/> (mm): nga toka deri te fundi i themelit.
+    /// </summary>
+    public static double EarthQuake(double h, Urim r) => Math.Max(0, r.SeismicAg * r.ImportanceI * r.SoilS * r.SoilGamma * h / 1000);
+
+    /// <summary>
     /// Murri i bazamentit: momentet nga shtytja e dheut (ULS 1.35/1.50, pothuajse i përhershëm 1.0/0.3), hekuri në të dy
     /// faqet, kontrolli i çarjeve (Tab. 7.2N/7.3N), prerja dhe hekuri horizontal kundër pengimit.
     /// <paramref name="supports"/>: kuotat e radierit dhe të soletave (mm), nga poshtë lart; <paramref name="zg"/>: toka.
     /// </summary>
-    public static BasementResult Basement(double t, IReadOnlyList<double> supports, double zg, Urim r, double coverIn, double coverOut, int linkDia)
+    /// <param name="zf">Fundi i themelit: lartësia e kutisë së futur në tokë, për shtytjen sizmike.</param>
+    public static BasementResult Basement(double t, IReadOnlyList<double> supports, double zg, Urim r, double coverIn, double coverOut, int linkDia, double zf = double.NaN)
     {
+        double dp = r.SoilSeismic && r.SeismicAg > 0 ? EarthQuake(zg - (double.IsNaN(zf) ? supports[0] : Math.Min(zf, supports[0])), r) : 0; var still = EarthLoad(zg, r, 1.0, 0.3); var siz = ContinuousBeam(supports, z => still(z) + dp);
         var uls = ContinuousBeam(supports, EarthLoad(zg, r, 1.35, 1.5));
         var qp = ContinuousBeam(supports, EarthLoad(zg, r, 1.0, 0.3));
-        double mSp = Math.Max(0, uls.Moments.Max(x => x.M)), mSu = Math.Max(0, -uls.Moments.Min(x => x.M));
+        double mSp = Math.Max(0, uls.Moments.Max(x => x.M)), mSu = Math.Max(0, -uls.Moments.Min(x => x.M)); bool quake = false;
+        if (dp > 0) { double a = Math.Max(0, siz.Moments.Max(x => x.M)), b = Math.Max(0, -siz.Moments.Min(x => x.M)); quake = a > mSp || b > mSu; mSp = Math.Max(mSp, a); mSu = Math.Max(mSu, b); }
         double qSp = Math.Max(0, qp.Moments.Max(x => x.M)), qSu = Math.Max(0, -qp.Moments.Min(x => x.M));
         double asMinFace = 0.001 * 1000 * t;   // gjysma e 0.002·Ac në çdo faqe
         // vertikalet: zgjedh Ø dhe hapin më të lehtë që plotëson ULS, minimumin dhe çarjet
@@ -319,11 +331,11 @@ public static class WallDesign
         double dOut = t - coverOut - linkDia - vout.Dia / 2.0;
         // EC2 6.2.1(8): për ngarkesë të shpërndarë prerja kontrollohet në largësinë d nga faqja e mbështetjes
         double pBase = EarthLoad(zg, r, 1.35, 1.5)(supports[0]);
-        double vEd = Math.Max(0, uls.VMax - pBase * dOut / 1000);
+        double vEd = Math.Max(0, uls.VMax - pBase * dOut / 1000); if (dp > 0) vEd = Math.Max(vEd, siz.VMax - (still(supports[0]) + dp) * dOut / 1000);
         return new BasementResult
         {
             MSpan = mSp, MSupport = mSu, VEd = vEd, MSpanQp = qSp, MSupportQp = qSu,
-            PBase = pBase,
+            PBase = pBase, PQuake = dp, QuakeRules = quake,
             AsIn = vin.As, AsOut = vout.As, VIn = (vin.Dia, vin.S), VOut = (vout.Dia, vout.S), H = hbest,
             SigmaIn = vin.Sig, SigmaOut = vout.Sig, SigmaMaxIn = vin.SigMax, SigmaMaxOut = vout.SigMax,
             VRdc = VRdc(dOut, Urim.Area(vout.Dia) * 1000 / vout.S, r.Fck), AsHCrack = hCrack,

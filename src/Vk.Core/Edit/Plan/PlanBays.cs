@@ -1,3 +1,4 @@
+using Vk.Core.Analysis;
 using Vk.Core.Drawing;
 
 namespace Vk.Core.Edit;
@@ -48,7 +49,7 @@ public static class PlanBays
     {
         var parts = Parts(lv); var res = new List<PlanBay>(); if (parts.Count < 3) return res;
         var rings = Region2.Union(parts.Select(x => Region2.Of(x.Poly))).Where(l => Geo.Area(l) < -1e5).Select(l => { l.Reverse(); return l; }).ToList();
-        var slabs = lv.Els.Where(e => e.Cat == Cat.Slab && !e.Below && e.Poly.Count >= 3 && PlanSheet.KindOf(e.E) is not (SlabKind.Ramp or SlabKind.Pit or SlabKind.Pool or SlabKind.Raft)).ToList();
+        var slabs = lv.Els.Where(e => e.Cat == Cat.Slab && !JoistPanels.Is(e.E) && !e.Below && e.Poly.Count >= 3 && PlanSheet.KindOf(e.E) is not (SlabKind.Ramp or SlabKind.Pit or SlabKind.Pool or SlabKind.Raft)).ToList();
         // çfarë zë vendin në këtë kat: shkalla që mbërrin këtu; pishina, gropa dhe rampa nën të
         var stairs = StairPlan.Shafts(p, p.Of(Cat.Stair).Select(e => e.Id)).Where(x => Math.Abs(x.Z - z) <= 200).Select(x => x.Foot).ToList();
         var pits = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && PlanSheet.KindOf(e) is SlabKind.Ramp or SlabKind.Pit or SlabKind.Pool && e.Outline.Max(q => q.Z) >= z - 4500 && e.Outline.Min(q => q.Z) <= z + 100).Select(e => e.Outline.Select(q => q.XY).ToList()).ToList();

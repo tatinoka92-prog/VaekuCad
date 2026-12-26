@@ -68,6 +68,8 @@ Hapi **3 Ngarkesat** ose ikona **Ngarkesë**. Plani mbetet i pastër: çdo fush�
 - **Mur ndarës**, **Fasada**: dy pika. kN/m = pesha e faqes (tulla × trashësia + suvaja) × lartësia deri te trau sipër − hapjet. Muri që bie brenda
   fushës shkon te soleta si ngarkesë e njëtrajtshme e barazvlershme (× 2.0, rregulli **RS-17**) dhe pjesa e mureve te G2 (1.0 kN/m²) hiqet për
   atë fushë, që të mos numërohet dy herë.
+- **Vëre në gjithë perimetrin** (te "Mur i ri"): fasada me një klikim. Muri qëndron mbi trarët e skajit dhe mban deri te trau sipër; ku kati sipër
+  tërhiqet ose del konsol, ndjek trarët e tij. Ku ka mur betoni ose mur të vënë më parë, nuk shtohet. Një Ctrl+Z e heq të gjithën.
 - **Në vijë** (kN/m) dhe **Në pikë** (kN): parapet, tubacion, bojler, me emër.
 - **Harta e ngarkesës**: ngjyra sipas peshës gjithsej (soleta, shtresat, muret, e përkohshmja).
 - **Vlen për**: vetëm ky kat ose gjithë katet; **K** i çon ngarkesat e katit te të gjitha katet pa tarracën. Kopja e katit dhe e kullës i merr me vete.
@@ -82,7 +84,7 @@ Kategoritë, vlerat Q dhe ψ ndjekin EN 1991-1-1 dhe EN 1990 tab. A1.1, por ende
 aneksin kombëtar: kontrolloji para përdorimit në projekt.
 
 Kodi: `Analysis/Loads.cs`, `Analysis/LoadPlan.cs`, `Edit/Plan/PlanLoads.cs`, `Edit/Plan/PlanEditorLoads.cs`, `Vk.Ui/PlanPanelsLoads.cs`,
-`Vk.Ui/PlanCanvasLoads.cs`. Provat: `LoadsTests`; në Windows te pjesa `fillimi`.
+`Vk.Ui/PlanCanvasLoads.cs`, `Edit/Plan/PlanFacade.cs`. Provat: `LoadsTests`, `FacadeTests`; në Windows te pjesa `fillimi`.
 
 ## Hapi 4: modeli analitik
 
@@ -118,9 +120,12 @@ hap dokument të ri vetë. **Ndale** ndalon mes dy tabelave; ajo që MIDAS e ref
 | G2, G3 | shtresat dhe parapetet; muret ndarëse |
 | QA, QC, QF … | e përkohshmja, një rast për çdo kategori |
 | S, WX, WY | bora; era sipas kateve (rregulli **RG-09**) |
-| EX, EY, TX, TY | spektri i projektimit EC8 (rregulli **RG-07**), masa vetëm horizontale, dhe përdredhja e rastit 5 % |
+| UW | nënpresioni i ujit nën radier, kur te rregulli **RM-17** është dhënë thellësia e ujit |
+| EP, EPE | shtytja e dheut (dhe e ujit) në qetësi mbi muret e bazamentit; shtesa e saj nga tërmeti ΔP = α·S·γ·H (EC8-5 E.9) |
+| EX, EY, TX, TY | spektri i projektimit EC8 (rregulli **RG-07**; TB, TC, TD nga toka ose nga studimi i sheshit), masa vetëm horizontale, dhe përdredhja e rastit 5 % |
 
-Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjellëse për projektimin.
+Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjellëse për projektimin. Dheu hyn me 1.35 te SGJK, uji me 1.0; një
+kombinim i veçantë 1.0·G + 1.35·UW kontrollon ngritjen e radierit. Notimi i gjithë ndërtesës, 0.9·G ≥ U (EC7 UPL), del te paneli dhe te raporti.
 
 **Kujdes, para përdorimit në projekt:**
 

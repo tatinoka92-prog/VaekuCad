@@ -129,7 +129,9 @@ public sealed partial class PlanWindow
         c.Children.Add(Ui.Row("Lartësia", Line(hb, Unit(h > 0 ? "cm" : of is null ? "deri te trau sipër" : "cm, deri te trau sipër")), null, 78));
         c.Children.Add(Ui.Row("Hapjet", Line(Txt("muriHapjet", Num.F(open * 100, "0"), 62, s => { if (!Read(s, out var x) || x is < 0 or > 90) { Say("Hapjet: nga 0 deri 90 % e faqes"); return false; } setOpen(x / 100); return true; }, "Dyer dhe dritare: pjesa e faqes që mungon"), Unit("% e faqes")), null, 78));
         double kn = w.Kn(_s.Rules, of is { T: > 0 } ? of.T : w.T); c.Children.Add(Hint(of is null ? $"{Kn(kn)} kN/m² faqe, me suva: shtyp dy pika në plan." : $"{Kn(kn)} kN/m² × {Num.F(real / 1000, "0.00")} m{(open > 0 ? $" × {Num.F(1 - open, "0.00")}" : "")} = {Kn(Loads.G(_s.Live, _level, of, _s.Rules))} kN/m"));
-        if (of is null) ScopeRow(c, set);
+        if (of is not null) return; ScopeRow(c, set);
+        var b = Ui.Flat("Vëre në gjithë perimetrin"); b.Padding = new Thickness(10, 4, 10, 4); b.Margin = new Thickness(0, 6, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Left; AutomationProperties.SetAutomationId(b, "ngarkesaPerimetri");
+        b.ToolTip = "Muret e fasadës mbi trarët e skajit, secili deri te trau sipër tij. Ku ka mur betoni ose mur të vënë më parë, nuk shtohet."; b.Click += (_, _) => Guard("NGARKESA", () => { set(() => _ed.Facade(_ed.LoadFor)); Say(_ed.Message); }); c.Children.Add(b);
     }
 
     void ItemCard(LoadPlan p, LoadItem l, Action<Action> set)

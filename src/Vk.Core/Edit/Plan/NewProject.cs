@@ -38,7 +38,7 @@ public static class NewProject
     public static VkProject Create(StartSpec? spec = null)
     {
         var s = spec ?? new(); var (x, ex) = Spans.Parse(s.X); var (y, ey) = Spans.Parse(s.Y); if ((ex ?? ey) is { } why) throw new ArgumentException(why);
-        var p = new VkProject { Source = Source, Info = new ProjectInfo { Name = s.Name.Trim(), Object = s.Name.Trim(), Concrete = s.Concrete, Steel = s.Steel } };
+        var p = new VkProject { Source = Source, PanelsFilled = true, Info = new ProjectInfo { Name = s.Name.Trim(), Object = s.Name.Trim(), Concrete = s.Concrete, Steel = s.Steel } };
         p.Grids = PlanGrids.Make(new GridSet { X = x, Y = y, FirstX = s.FirstX, FirstY = s.FirstY }); p.Levels = Floors(s);
         return p;
     }

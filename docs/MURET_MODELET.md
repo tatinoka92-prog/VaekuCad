@@ -94,7 +94,7 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 |---|---|---|---|
 | Shtytja e dheut | në qetësi K0 = 1 − sin φ′ (≈ 0.5); γ = 19–20 kN/m³; mbingarkesa q = 10 kPa | EN 1997-1 9.5.2 | ✓ |
 | Uji | hidrostatik deri te niveli i ujit nga raporti gjeoteknik | EN 1997-1 | ✓ |
-| Sizmika e murit të ngurtë | ΔPd = α·S·γ·H², rezultantja në mes të lartësisë | EN 1998-5 E.9 | ◦ |
+| Sizmika e murit të ngurtë | ΔPd = α·S·γ·H², rezultantja në mes të lartësisë: ΔP = α·S·γ·H e njëtrajtshme, H deri te fundi i themelit (rregulli RM-17) | EN 1998-5 E.9 | ✓ |
 | Skema statike | trarë vertikalë të vazhduar, të mbështetur te soletat; te radieri: i ngulitur. Mbushja me dhé lejohet vetëm pasi të jetë hedhur soleta lart. | praktikë | ✓ |
 | ULS | dheu 1.35, mbingarkesa 1.50 | EN 1990 | ✓ |
 | Çarjet | wk ≤ 0.3 mm (XC2–XC4); wk ≤ 0.2 mm për mure të papërshkueshme (EN 1992-3 klasa 1: 0.20 mm kur hD/h ≤ 5) | EC2 7.3.1 / EN 1992-3 7.3.1 | ✓ |

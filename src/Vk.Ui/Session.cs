@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using Vk.Core;
+using Vk.Core.Analysis;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
@@ -160,13 +161,37 @@ static class Session
         if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
         Plan = LoadSide(PlanPath, PlanFile.Load, "ndryshimet e planit");
         Info = LoadSide(InfoPath, ProjectFile.Load, "të dhënat e projektit");
-        Source!.Results = Vk.Core.Sources.MidasForces.Load(Folder);
+        Source!.Results = Vk.Core.Sources.MidasForces.Load(Folder); Panels();
         _project = PlanSession.Geometry(Source, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
         Info.Apply(_project.Info, Source.Info);
         Pipeline.Detail(_project, Rules, Log, Manual);
         Checks = Pipeline.Check(Project!, Rules, Log);
         _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).Distinct().ToList();     // edhe skedarët e prishur
         Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
+    }
+
+    /// <summary>Burimi dhe rregullat me të cilat u bënë soletat me traveta të paneleve bosh.</summary>
+    static (VkProject? Of, bool On, double H) _panels;
+
+    /// <summary>
+    /// Panelet pa soletë të modelit të Revit-it bëhen soleta me traveta (<see cref="JoistPanels"/>): një herë kur hapet, dhe përsëri kur ndryshon
+    /// rregulli i tyre – te një kopje e burimit, sepse planin mund ta lexojë ndërkohë një dritare tjetër. True = burimi ndryshoi.
+    /// </summary>
+    static bool Panels()
+    {
+        if (Source is null || Folder is null || !JoistPanels.For(Source)) return false; var key = (Source, Rules.PlanEmptyPanelsJoist, Rules.JoistDepth); if (ReferenceEquals(_panels.Of, Source) && (_panels.On, _panels.H) == (key.PlanEmptyPanelsJoist, key.JoistDepth)) return false;
+        if (Source.PanelsFilled) Source = RebarEditor.Clone(Source); JoistPanels.Again(Source, Rules, Log); _panels = (Source, Rules.PlanEmptyPanelsJoist, Rules.JoistDepth); return true;
+    }
+
+    /// <summary>Armimi dhe kontrolli me rregullat e tanishme; kur ndryshoi rregulli i paneleve me traveta, edhe soletat e tyre.</summary>
+    static void Remade()
+    {
+        if (Panels())
+        {
+            var b = PlanSession.Build(Source!, Plan, Rules, Manual); Info.Apply(b.P.Info, Source!.Info); _project = b.P; Checks = b.Checks; Log.AddRange(b.Log);
+            Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList(); return;
+        }
+        Pipeline.Detail(Project!, Rules, Log, Manual); Checks = Pipeline.Check(Project!, Rules, Log);
     }
 
     /// <summary>
@@ -181,16 +206,12 @@ static class Session
             var before = Rules;
             try
             {
-                Rules = rules;
-                Pipeline.Detail(Project, Rules, Log, Manual);
-                Checks = Pipeline.Check(Project, Rules, Log);
+                Rules = rules; Remade();
                 if (RulesPath is { } file) RuleStore.Save(file, rules, RuleStore.Load(StudioRulesPath));
             }
             catch
             {
-                Rules = before;
-                Pipeline.Detail(Project, Rules, Log, Manual);
-                Checks = Pipeline.Check(Project, Rules, Log);
+                Rules = before; Remade();
                 throw;
             }
         }

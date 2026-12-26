@@ -219,7 +219,10 @@ public static partial class PlanSheet
     // ======================================================================================================
 
     /// <summary>Planet e projektit, nga poshtë lart; katet identikë të njëpasnjëshëm bashkohen në një plan TIP.</summary>
-    public static List<Floor> Floors(VkProject p, Urim r)
+    public static List<Floor> Floors(VkProject p, Urim r) => Floors(p, r, null);
+
+    /// <param name="found">Kur jepet: këtu mblidhen panelet pa soletë të çdo kati (kuota dhe kontura), para se katet identikë të bashkohen.</param>
+    internal static List<Floor> Floors(VkProject p, Urim r, List<(double Z, List<P2> Cell)>? found)
     {
         List<RampCase>? ramps = null;
         var book = new LevelBook(p); var all = book.All;
@@ -429,13 +432,13 @@ public static partial class PlanSheet
             for (int i = 0; i < fl.Cuts.Count; i++) if (fl.Cuts[i] is { Below: true } c0 && Loose(fl, c0.Poly, z + c0.Dz, double.MinValue, c0.Dz)) fl.Cuts[i] = c0 with { Free = true };
 
             // panelet pa soletë të mbyllura nga trarë/mure: traveta të kryqëzuara (vetëm kur kati ka soleta të modeluara)
-            if (r.PlanEmptyPanelsJoist && !fl.Lowest && fl.Slabs.Any(s => !s.Off))
+            if (r.PlanEmptyPanelsJoist && !p.PanelsFilled && !fl.Lowest && fl.Slabs.Any(s => !s.Off))
                 foreach (var cell in EmptyPanels(p, fl))
                 {
                     // kuota e shumicës së trarëve përreth: pjesa e ulur −0.15 merr soletë në −0.15
                     var near = fl.Beams.Where(b => cell.Count(q => Geo.DistToPoly(b.Poly, q) < 150 || Geo.Inside(b.Poly, q)) >= 2).ToList();
                     double dz = near.GroupBy(b => Math.Abs(b.Dz) <= ZTol ? 0 : Math.Round(b.Dz)).OrderByDescending(g => g.Sum(b => b.Ln)).ThenBy(g => Math.Abs(g.Key)).FirstOrDefault()?.Key ?? 0;
-                    fl.Slabs.Add(new SlabEl(cell, new(), z + dz, r.JoistDepth, SlabKind.JoistCross, "ST", "traveta") { Off = dz != 0 });
+                    found?.Add((z + dz, cell)); fl.Slabs.Add(new SlabEl(cell, new(), z + dz, r.JoistDepth, SlabKind.JoistCross, "ST", "traveta") { Off = dz != 0 });
                 }
 
             // pilotat nën themel: te plani më i ulët, me vijë të ndërprerë
@@ -1733,8 +1736,12 @@ public static partial class PlanSheet
                 {
                     string t = c.Asm.Length > 0 ? c.Asm : "KAFAZI";
                     double th = 2.0 * Z(PlanNotes.Core), w = Stadium.Width(t, th), h = Stadium.Height(th);
-                    var cands = new[] { bb.Center, new P2(bb.Center.X, bb.MinY - 2 - h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y), new P2(bb.MinX - 2 - w / 2, bb.Center.Y) };
-                    Place(d, cands, w, h, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text));
+                    var cands = new List<P2> { bb.Center }; if (Shaft(parts) is { } room && room.R * k > w / 2) cands.Add(room.C * k);
+                    cands.AddRange(new[] { new P2(bb.Center.X, bb.MinY - 2 - h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y), new P2(bb.MinX - 2 - w / 2, bb.Center.Y), new P2(bb.Center.X, bb.MaxY + 2 + h / 2) });
+                    foreach (double q in new[] { -0.25, 0.25 }) cands.AddRange(new[] { new P2(bb.Center.X + bb.W * q, bb.MinY - 2 - h / 2), new P2(bb.Center.X + bb.W * q, bb.MaxY + 2 + h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y + bb.H * q), new P2(bb.MinX - 2 - w / 2, bb.Center.Y + bb.H * q) });
+                    // mbi shkallë dalin emri, ngjitjet dhe kuotat e saj: emri i kafazit aty vetëm kur s'ka vend tjetër
+                    bool OnStair(P2 q) => fl.Stairs.Any(x => BoxOf(Ms(x.Poly)).Overlaps(new Box(q.X - w / 2 - 1, q.Y - h / 2 - 1, q.X + w / 2 + 1, q.Y + h / 2 + 1), 0));
+                    Place(d, cands.OrderBy(q => OnStair(q) ? 1 : 0).ToArray(), w, h, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text));
                     Tag(n0, PlanNotes.Core, $"{lev}|{key}", bb.Center, shape: Own());
                 }
                 else

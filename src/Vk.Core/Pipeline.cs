@@ -27,6 +27,7 @@ public static class Pipeline
         SlabLoops(rv);
         CutColumns(rv, log);
         if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
+        Class(rv, md, log);
         Align(rv, log);
         // pilotat (kolona "PILOTA…" ose nën nivelin më të ulët) dhe kokat mbi to: themele me rol
         PileDesign.Normalize(rv);
@@ -35,6 +36,18 @@ public static class Pipeline
         RevitRebar.Normalize(rv, log);
         log.AddRange(ModelWarnings(rv, new Urim()));
         return rv;
+    }
+
+    /// <summary>
+    /// Klasa e betonit nga Revit-i nën C16/20 është ajo e betonit të varfër ose e një materiali pa vlerë, jo e strukturës (EC8 5.4.1.1(1)P):
+    /// merret ajo e MIDAS-it, kur ka. Elementet me klasë të vetën nuk preken.
+    /// </summary>
+    internal static void Class(VkProject rv, VkProject? md, List<string> log)
+    {
+        static double Fck(string s) => double.TryParse(new string(s.SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray()), out double v) ? v : 0;
+        string was = rv.Info.Concrete; double f = Fck(was); if (f <= 0 || f >= 16) return; string now = md is not null && Fck(md.Info.Concrete) >= 16 ? md.Info.Concrete.Split('_', ' ')[0] : "";
+        if (now.Length > 0) rv.Info.Concrete = now;
+        log.Add($"{Warn}betoni i strukturës te eksporti i Revit-it është {was}, nën C16/20 që kërkon EC8. " + (now.Length > 0 ? $"U mor {now} nga MIDAS-i." : "Vendos klasën te Rregullat (RG-02)."));
     }
 
     /// <summary>
@@ -188,7 +201,7 @@ public static class Pipeline
     {
         if (manual is not null) p.Manual = manual;
         manual = p.Manual = Edit.PlanTowers.Mirror(p, p.Manual);
-        PileDesign.Normalize(p);
+        PileDesign.Normalize(p); RevitRebar.Use(p, r.RevitRebar, log);
         r = Rules(p, r);
         // forcat e analizës së fundit te MIDAS, kur janë marrë (hapi 6)
         if (ForceDesign.Apply(p, r) is { Columns: > 0 } or { Beams: > 0 }) log.Add($"MIDAS: forcat e analizës për {p.Results!.Members.Count} kolona dhe trarë (marrë më {p.Results.When:dd.MM.yyyy HH:mm}).");

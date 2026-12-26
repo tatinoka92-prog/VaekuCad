@@ -56,7 +56,7 @@ public sealed partial class PlanWindow
 
     static string CaseName(StructModel.Case c) => c.Name switch
     {
-        "G1" => "Pesha vetjake", "G2" => "Shtresat dhe parapetet", "G3" => "Muret ndarëse dhe vijat", "QW" => "Uji", "S" => "Bora", "WX" => "Era në drejtimin X", "WY" => "Era në drejtimin Y", "TX" => "Përdredhja 5 % për EX", "TY" => "Përdredhja 5 % për EY",
+        "G1" => "Pesha vetjake", "G2" => "Shtresat dhe parapetet", "G3" => "Muret ndarëse dhe vijat", "QW" => "Uji", "S" => "Bora", "WX" => "Era në drejtimin X", "WY" => "Era në drejtimin Y", "TX" => "Përdredhja 5 % për EX", "TY" => "Përdredhja 5 % për EY", "UW" => "Nënpresioni i ujit nën radier", "EP" => "Shtytja e dheut mbi bazamentin", "EPE" => "Shtytja sizmike e dheut",
         _ when c.Type == "L" => $"E përkohshme, kategoria {c.Name[1..]}", _ => c.Desc,
     };
 
@@ -80,12 +80,15 @@ public sealed partial class PlanWindow
         ComboBox Box(string id, string now, string[] all, Action<string> set) { var cb = Ui.Combo(72); cb.Height = 24; cb.Margin = new Thickness(0); cb.ItemsSource = all; cb.SelectedItem = now; AutomationProperties.SetAutomationId(cb, id); cb.SelectionChanged += (_, _) => { if (cb.SelectedItem is string s && s != now) Guard("RREGULLI", () => set(s)); }; return cb; }
         _gallery.Children.Add(LeftHead("SIZMIKA · EC8")); F("Nxitimi agR / g", Dbl("sizmikaAg", r.SeismicAg, v => Rule(x => x.SeismicAg = v), 0, 0.6), "", "Nga harta e rrezikut sizmik e vendit"); F("Rëndësia γI", Dbl("sizmikaRendesia", r.ImportanceI, v => Rule(x => x.ImportanceI = v), 0.8, 1.4), "", "EC8 tab. 4.3: 1.0 banim, 1.2 shkolla e salla, 1.4 spitale");
         F("Toka", Box("sizmikaToka", r.GroundType, new[] { "A", "B", "C", "D", "E" }, s => Rule(x => x.GroundType = s)), "", "EC8 tab. 3.1; S = " + Num.F(r.SoilS)); F("Sjellja q", Dbl("sizmikaQ", r.SpectrumQ, v => Rule(x => x.SpectrumQ = v), 1, 6), r.Class.ToString(), "EC8 5.2.2.2: varet nga sistemi dhe duktiliteti");
+        var (tb, tc, td) = r.Corners; F("Periudhat TB", Dbl("sizmikaTB", tb, v => Rule(x => x.SpectrumTB = v), 0, 1), "s", "Nga studimi i sheshit; 0 = nga toka (EC8 tab. 3.2)"); F("TC", Dbl("sizmikaTC", tc, v => Rule(x => x.SpectrumTC = v), 0, 4), "s", "0 = nga toka"); F("TD", Dbl("sizmikaTD", td, v => Rule(x => x.SpectrumTD = v), 0, 10), "s", "0 = nga toka");
         if (m is { Spectrum.Count: > 1 }) _gallery.Children.Add(new Spectrum(m.Spectrum) { Height = 92, Margin = new Thickness(16, 6, 14, 2) });
         _gallery.Children.Add(LeftHead("BORA DHE ERA")); F("Bora mbi çati", Dbl("bora", r.SnowS, v => Rule(x => x.SnowS = v), 0, 10), "kN/m²", "μ·sk; 0 = pa borë"); F("Era vb", Dbl("eraVb", r.WindVb, v => Rule(x => x.WindVb = v), 0, 50), "m/s", "0 = pa erë"); F("Terreni", Box("eraTerreni", r.WindTerrain, new[] { "0", "I", "II", "III", "IV" }, s => Rule(x => x.WindTerrain = s)), "", "EN 1991-1-4 tab. 4.1");
+        _gallery.Children.Add(LeftHead("DHEU DHE UJI")); F("Uji nën tokë", Dbl("ujiThellesia", r.WaterDepth, v => Rule(x => x.WaterDepth = v), -1, 20), "m", "Nga toka deri te uji; −1 = pa ujë. Jep ngritjen nën radier (UW)"); F("Shtytja K0", Dbl("dheuK0", r.SoilK0, v => Rule(x => x.SoilK0 = v), 0, 1), "", "Dheu në qetësi mbi muret e bazamentit (EP): 1 − sin φ′"); F("Pesha γ", Dbl("dheuGama", r.SoilGamma, v => Rule(x => x.SoilGamma = v), 14, 24), "kN/m³"); F("Mbingarkesa", Dbl("dheuQ", r.Surcharge, v => Rule(x => x.Surcharge = v), 0, 60), "kN/m²", "Mbi tokën pranë murit");
+        if (m is { Uplift: > 0 }) _gallery.Children.Add(new Border { Child = Hint($"Ngritja {Kn0(m.Uplift)} kN kundër 0.9·G = {Kn0(0.9 * m.HeldDown)} kN (EC7 UPL)"), Margin = new Thickness(16, 1, 12, 2) });
         _gallery.Children.Add(new Border { Child = Hint("Vlerat e vendit kontrolloji me aneksin kombëtar."), Margin = new Thickness(16, 3, 12, 0) });
         if (m is null) return; _gallery.Children.Add(LeftHead("KOMBINIMET"));
         void K(string kind, string name, string text) { int n = m.Combos.Count(c => c.Kind == kind); if (n > 0) _gallery.Children.Add(new Border { Child = Col(LeftRowIn(Ui.T(name, 12.5, true), Ui.T($"{n}", 12, false, Ui.Sub)), Hint(text)), Margin = new Thickness(16, 2, 14, 3) }); }
-        K("SGJK", "SGJK", "1.35 G + 1.50 Q, me borën dhe erën"); K("SGJP", "SGJP", "G + Q · G + ψ2 Q"); K("SIZ", "Sizmike", "G + ψ2 Q ± Ex ± 0.3 Ey, me përdredhjen"); K("MBESHTJELLESE", "Mbështjellëset", "MB-SGJK dhe MB-SIZ: për projektimin"); _gallery.Children.Add(new Border { Height = 8 });
+        K("SGJK", "SGJK", "1.35 G + 1.50 Q, me borën, erën, dheun dhe ujin"); K("SGJP", "SGJP", "G + Q · G + ψ2 Q"); K("SIZ", "Sizmike", "G + ψ2 Q ± Ex ± 0.3 Ey, me përdredhjen"); K("MBESHTJELLESE", "Mbështjellëset", "MB-SGJK dhe MB-SIZ: për projektimin"); _gallery.Children.Add(new Border { Height = 8 });
     }
     static DockPanel LeftRowIn(UIElement a, UIElement b) { var d = LeftRow(a, b, 0); d.Margin = new Thickness(0); return d; }
 

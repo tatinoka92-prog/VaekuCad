@@ -56,9 +56,16 @@ public static partial class RuleBook
         yield return new()
         {
             Id = "RG-07", Group = General, Title = "Sizmiciteti i vendit", Clause = "EC8 3.2.1, tab. 3.2",
-            Text = "ag/g në tokën A dhe lloji i tokës; përdoren për forcën e trarëve lidhës të themeleve dhe, bashkë me q dhe γI, për spektrin e projektimit që shkon te MIDAS.",
-            Fields = new[] { F.N("SeismicAg", "ag/g", "", 0, 0.6), F.Pick("GroundType", "Toka", ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("E", "E")), F.N("SpectrumQ", "Sjellja q", "", 1, 6), F.N("ImportanceI", "Rëndësia γI", "", 0.8, 1.4) },
-            Shown = r => $"ag = {Num.F(r.SeismicAg)}g, toka {r.GroundType}, S = {Num.F(r.SoilS)}, q = {Num.F(r.SpectrumQ, "0.0")}, γI = {Num.F(r.ImportanceI, "0.0")}",
+            Text = "ag/g në tokën A dhe lloji i tokës; përdoren për forcën e trarëve lidhës të themeleve dhe, bashkë me q dhe γI, për spektrin e projektimit që shkon te MIDAS. TB, TC dhe TD merren nga tabela 3.2 sipas tokës, ose nga studimi sizmologjik i sheshit kur jepen.",
+            Fields = new[] { F.N("SeismicAg", "ag/g", "", 0, 0.6), F.Pick("GroundType", "Toka", ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("E", "E")), F.N("SpectrumQ", "Sjellja q", "", 1, 6), F.N("ImportanceI", "Rëndësia γI", "", 0.8, 1.4),
+                F.N("SpectrumTB", "TB (0 = sipas tokës)", "s", 0, 1), F.N("SpectrumTC", "TC (0 = sipas tokës)", "s", 0, 3), F.N("SpectrumTD", "TD (0 = sipas tokës)", "s", 0, 6) },
+            Shown = r => $"ag = {Num.F(r.SeismicAg, "0.###")}g, toka {r.GroundType}, S = {Num.F(r.SoilS)}, q = {Num.F(r.SpectrumQ, "0.0")}, γI = {Num.F(r.ImportanceI, "0.0")}, TC = {Num.F(r.Corners.TC)} s",
+        };
+        yield return new()
+        {
+            Id = "RG-11", Group = General, Title = "Hekuri i Revit-it", Clause = "",
+            Text = "Programi e bën armimin e çdo elementi nga e para, sipas këtyre rregullave; hekuri që është modeluar në Revit nuk merret parasysh. Me \"Mbahet\" ai mbetet siç është dhe programi vetëm e kontrollon.",
+            Fields = new[] { F.Flag("RevitRebar", "Mbahet") }, How = RuleHow.Applied, Shown = r => r.RevitRebar ? "mbahet dhe kontrollohet" : "nuk merret: armimi i ri nga programi",
         };
         yield return new()
         {
@@ -326,7 +333,7 @@ public static partial class RuleBook
         yield return M("RM-16", "Arkitra", "Shufra lart dhe poshtë me kthim 90°, stafa të dendura në gjithë gjatësinë, hekur anësor kur h > 50 cm. Trau lidhës i shkurtër (l/h ≤ 3) me VEd > fctd·bw·d kërkon diagonale (DCH).", "EC8 5.5.3.5(2), (3)", r => $"{r.LintelBars}Ø{r.LintelDia}, stafa çdo {Cm(r.LintelStirrupSpacing)}", RuleHow.Applied,
             new[] { F.Dia("LintelDia", "Shufrat"), F.N("LintelBars", "Copë për shtresë", "copë", 2, 6), F.Cm("LintelStirrupSpacing", "Hapi i stafave", 5, 20), F.Flag("LintelHooks", "Kthim 90°"), F.Dia("LintelSkinDia", "Hekuri anësor"), F.Cm("LintelSkinSpacing", "Hapi anësor", 10, 40) }, models: new[] { "MU-05", "MU-06" });
         yield return M("RM-17", "Muri i bazamentit: dheu dhe uji", "Shtytja në qetësi K0 = 1 − sin φ′, mbingarkesa dhe uji (thellësia nën tokë; −1 = pa ujë). Merri nga raporti gjeoteknik.", "EC7 9.5", r => $"K0 = {Num.F(r.SoilK0)}, γ = {Num.F(r.SoilGamma)} kN/m³", RuleHow.Applied,
-            new[] { F.N("SoilK0", "K0", "", 0.2, 1), F.N("SoilGamma", "γ e dheut", "kN/m³", 14, 24), F.N("Surcharge", "Mbingarkesa", "kPa", 0, 60), F.N("WaterDepth", "Uji nën tokë", "m", -1, 20) });
+            new[] { F.N("SoilK0", "K0", "", 0.2, 1), F.N("SoilGamma", "γ e dheut", "kN/m³", 14, 24), F.N("Surcharge", "Mbingarkesa", "kPa", 0, 60), F.N("WaterDepth", "Uji nën tokë", "m", -1, 20), F.Flag("SoilSeismic", "Shtytja sizmike (EC8-5 E.9)") });
         yield return M("RM-18", "Muri i bazamentit: hekuri dhe mbulesa", "Mbulesa e faqes nga dheu, diametrat e vertikaleve, këmba e themelit dhe kunja me shiritin e ujit.", "EC2 4.4.1", r => $"c = {Cm(r.CoverEarth)}, Ø{string.Join("/", r.BasementDia)}", RuleHow.Applied,
             new[] { F.Cm("CoverEarth", "Mbulesa nga dheu", 2.5, 8), F.Dia("BasementDia", "Vertikalet"), F.Cm("Kicker", "Kunja", 5, 30), F.Cm("FootToe", "Dalja e themelit", 0, 200), F.Cm("TerrainDrop", "Terreni nën majë", 0, 200) }, r => If(r.CoverEarth < 40, "nga dheu ≥ 4 cm (XC2 + 10 mm)"));
         yield return M("RM-19", "Çarjet dhe fugat", "wk ≤ 0.3 mm, 0.2 mm kur duhet i papërshkueshëm. Fugat e tkurrjes ulin hekurin horizontal që kërkojnë çarjet e hershme.", "EC2 7.3, EN 1992-3", r => $"wk = {Num.F(r.CrackWidth)} mm, fuga çdo {Num.F(r.WallJointSpacing / 1000)} m", RuleHow.Applied,

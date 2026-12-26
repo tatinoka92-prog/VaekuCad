@@ -101,7 +101,7 @@ public static class RebarEditor
         for (int i = 0; i < p.Elements.Count && i < c.Elements.Count; i++)
         {
             c.Elements[i].Role = p.Elements[i].Role;
-            c.Elements[i].MidasReq = p.Elements[i].MidasReq;
+            c.Elements[i].MidasReq = p.Elements[i].MidasReq; c.Elements[i].Aside = p.Elements[i].Aside?.ToList();
             // boshti i harkut dhe emri i shufrës me dorë nuk shkruhen te skedari: pa to muri me hark do të vizatohej sipas kordës
             var from = p.Elements[i].Rebar; var to = c.Elements[i].Rebar; for (int k = 0; k < from.Count && k < to.Count; k++) { to[k].Axis = from[k].Axis; to[k].AxisStep = from[k].AxisStep; to[k].Bar = from[k].Bar; }
         }

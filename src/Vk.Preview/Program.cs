@@ -129,6 +129,7 @@ else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floo
 else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
 
 if (File.Exists(Path.Combine(outDir, "vk_rregullat.json"))) rules = Urim.LoadOrDefault(Path.Combine(outDir, "vk_rregullat.json"));
+Vk.Core.Analysis.JoistPanels.Again(p, rules, log);
 var manual = ManualFile.Load(Path.Combine(outDir, "vk_manual.json"));
 Pipeline.Detail(p, rules, log, manual);
 VkJson.Save(p, Path.Combine(outDir, "vk_cad.json"));

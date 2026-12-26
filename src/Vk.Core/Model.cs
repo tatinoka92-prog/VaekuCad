@@ -28,6 +28,9 @@ public sealed class VkProject
     /// <summary>Forcat e analizës së fundit te MIDAS (hapi 6), të lidhura me elementet sipas Id. E përbashkët për të gjitha kopjet; nuk ndryshohet.</summary>
     [JsonIgnore] public Sources.MidasForces? Results { get; set; }
 
+    /// <summary>Panelet pa soletë u kthyen në soleta me traveta kur u lexua modeli (<see cref="Analysis.JoistPanels"/>): plani nuk i shton më vetë.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool PanelsFilled { get; set; }
+
     public IEnumerable<Element> Of(Cat c) => Elements.Where(e => e.Cat == c);
 
     /// <summary>Ndryshimet me dorë të inxhinierit (vk_manual.json): projektuesit i respektojnë kur armojnë.</summary>
@@ -65,7 +68,7 @@ public sealed class VkProject
     {
         if (tower.Length == 0 || Towers?.FirstOrDefault(t => t.Name == tower) is not { } tw) return this;
         var b = Geo.BoundsOf(tw.Zone);
-        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Midas = Midas, WallGroups = WallGroups, Whole = Whole ?? this };
+        var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Midas = Midas, WallGroups = WallGroups, PanelsFilled = PanelsFilled, Whole = Whole ?? this };
         foreach (var (k, v) in Chosen) c.Chosen[k] = v;
         return c;
     }
@@ -76,7 +79,7 @@ public sealed class VkProject
     /// <summary>I njëjti projekt me vetëm këto elemente (të njëjtat objekte, jo kopje).</summary>
     internal VkProject With(List<Element> only)
     {
-        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas, WallGroups = WallGroups, Results = Results }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; return c;
+        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas, WallGroups = WallGroups, PanelsFilled = PanelsFilled, Results = Results }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; return c;
     }
 
     public Tower? TowerOf(Element e) => Towers is not { Count: > 0 } ? null : TowerAt(e.Outline.Count >= 3 ? Geo.Centroid(e.Outline.Select(q => q.XY).ToList()) : (e.P1.XY + e.P2.XY) / 2);
@@ -241,6 +244,8 @@ public sealed class Element
     /// <summary>Elementet MIDAS që i përgjigjen këtij elementi.</summary>
     public List<int> MidasIds { get; set; } = new();
     public List<RebarSet> Rebar { get; set; } = new();
+    /// <summary>Hekuri i Revit-it i lënë mënjanë, kur armimin e bën programi (<see cref="Sources.RevitRebar.Use"/>).</summary>
+    [JsonIgnore] public List<RebarSet>? Aside { get; set; }
 
     /// <summary>
     /// Roli i themelit i gjetur nga pluginu (PileDesign.Normalize): "pilotë" (P1 = maja, P2 = koka, B = D) ose "kokë"

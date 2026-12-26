@@ -8,7 +8,7 @@ namespace Vk.Core.Analysis;
 /// Ngarkesat e modelit: fushat e hapit 3 si trysni mbi pllaka, muret ndarëse dhe vijat te nyjet e pllakës ku bien, shkallët dhe rampat te
 /// mbështetjet e tyre, bora, era, spektri i projektimit dhe kombinimet.
 /// </summary>
-internal sealed class StructLoads
+internal sealed partial class StructLoads
 {
     readonly StructBuild _b; readonly StructModel _m; readonly VkProject _p; readonly Urim _r; readonly Dictionary<int, StructModel.Plate> _plate;
     readonly Dictionary<StructBuild.Plane, List<(int A, int B)>> _axes = new(); readonly Dictionary<(int, int), List<int>> _near = new();
@@ -22,7 +22,7 @@ internal sealed class StructLoads
         foreach (var n in _m.Nodes) { var c = ((int)Math.Floor(n.P.X / 2000), (int)Math.Floor(n.P.Y / 2000)); if (!_near.TryGetValue(c, out var l)) _near[c] = l = new(); l.Add(n.Id); }
         var vol = ConcreteTakeoff.Of(_p, _r).Where(i => i.What != ConcreteTakeoff.Lean).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.Sum(i => i.Volume) * 25);
         foreach (var pl in _b.Planes.Where(x => x.Floor is not null)) Floor(pl);
-        Others(vol); Snow(); Wind(); Quake(); Combine();
+        Others(vol); Snow(); Wind(); Soil(); Floats(); Quake(); Combine();
         // MIDAS nuk pranon ngarkesë me vlerë zero: p.sh. përdredhja e rastit te nyja që bie në qendër të masës
         foreach (var k in _m.NodeLoads.Where(x => Math.Max(Math.Abs(x.Value.X), Math.Max(Math.Abs(x.Value.Y), Math.Abs(x.Value.Z))) < 5e-6).Select(x => x.Key).ToList()) _m.NodeLoads.Remove(k); _m.PlateLoads.RemoveAll(x => Math.Abs(x.P) < 5e-6);
         foreach (var c in _m.Cases.Where(c => c.Name != "G1" && !_m.NodeLoads.Keys.Any(k => k.Case == c.Name) && !_m.PlateLoads.Any(x => x.Case == c.Name)).ToList()) { _m.Cases.Remove(c); for (int i = 0; i < _m.Combos.Count; i++) _m.Combos[i] = _m.Combos[i] with { Parts = _m.Combos[i].Parts.Where(x => x.Case != c.Name).ToList() }; }
@@ -180,7 +180,7 @@ internal sealed class StructLoads
     /// <summary>Sd(T)/g, spektri i projektimit tip 1 (EC8 3.2.2.5).</summary>
     public static double Sd(double t, Urim r)
     {
-        var (tb, tc, td) = r.GroundType switch { "A" => (0.15, 0.4, 2.0), "B" => (0.15, 0.5, 2.0), "D" => (0.2, 0.8, 2.0), "E" => (0.15, 0.5, 2.0), _ => (0.2, 0.6, 2.0) }; double a = r.SeismicAg * r.ImportanceI, s = a * r.SoilS, q = Math.Max(1, r.SpectrumQ);
+        var (tb, tc, td) = r.Corners; double a = r.SeismicAg * r.ImportanceI, s = a * r.SoilS, q = Math.Max(1, r.SpectrumQ);
         return t < tb ? s * (2.0 / 3 + t / tb * (2.5 / q - 2.0 / 3)) : t <= tc ? s * 2.5 / q : t <= td ? Math.Max(s * 2.5 / q * tc / t, 0.2 * a) : Math.Max(s * 2.5 / q * tc * td / (t * t), 0.2 * a);
     }
 
@@ -216,10 +216,13 @@ internal sealed class StructLoads
     {
         var g = _m.Cases.Where(c => c.Type == "D").Select(c => c.Name).ToList(); var q = _m.Cases.Where(c => c.Type == "L").ToList(); bool snow = _m.Cases.Any(c => c.Name == "S"), wind = _m.Cases.Any(c => c.Name == "WX"), eq = _m.Spectrum.Count > 0;
         void Put(string n, string k, double fg, Func<StructModel.Case, double> fq, params (string, double)[] more) => _m.Combos.Add(new(n, k, g.Select(x => (x, fg)).Concat(q.Select(c => (c.Name, Math.Round(fq(c), 3)))).Concat(more.Where(x => x.Item2 != 0)).ToList()));
-        double sn = snow ? 1 : 0; int i = 1; Put($"SGJK{i++}", "SGJK", 1.35, c => 1.5, ("S", 0.75 * sn)); if (snow) Put($"SGJK{i++}", "SGJK", 1.35, c => 1.5 * c.Psi0, ("S", 1.5));
-        if (wind) foreach (var (n, s) in new[] { ("WX", 1), ("WX", -1), ("WY", 1), ("WY", -1) }) { Put($"SGJK{i++}", "SGJK", 1.35, c => 1.5 * c.Psi0, (n, 1.5 * s), ("S", 0.75 * sn)); Put($"SGJK{i++}", "SGJK", 1.0, c => 0, (n, 1.5 * s)); }
-        Put("SGJP1", "SGJP", 1, c => 1, ("S", 0.5 * sn)); Put("SGJP2", "SGJP", 1, c => c.Psi2);
-        if (eq) { i = 1; foreach (bool x in new[] { true, false }) foreach (int a in new[] { 1, -1 }) foreach (int b in new[] { 1, -1 }) foreach (int t in new[] { 1, -1 }) Put($"SIZ{i++}", "SIZ", 1, c => c.Psi2, ("EX", a * (x ? 1 : 0.3)), ("EY", b * (x ? 0.3 : 1)), ("TX", t * (x ? 1 : 0.3)), ("TY", t * (x ? 0.3 : 1))); }
+        // dheu dhe uji: 1.35·EP + UW; ngritja e radierit veç, me G 1.0 dhe 1.35·UW
+        (string, double)[] Ground(double ep, double uw = 1, double epe = 0) => new[] { ("EP", ep), ("UW", uw), ("EPE", epe) }.Where(x => _m.Cases.Any(c => c.Name == x.Item1)).ToArray(); bool water = _m.Cases.Any(c => c.Name == "UW");
+        double sn = snow ? 1 : 0; int i = 1; Put($"SGJK{i++}", "SGJK", 1.35, c => 1.5, Ground(1.35).Prepend(("S", 0.75 * sn)).ToArray()); if (snow) Put($"SGJK{i++}", "SGJK", 1.35, c => 1.5 * c.Psi0, Ground(1.35).Prepend(("S", 1.5)).ToArray());
+        if (wind) foreach (var (n, s) in new[] { ("WX", 1), ("WX", -1), ("WY", 1), ("WY", -1) }) { Put($"SGJK{i++}", "SGJK", 1.35, c => 1.5 * c.Psi0, Ground(1.35).Prepend(("S", 0.75 * sn)).Prepend((n, 1.5 * s)).ToArray()); Put($"SGJK{i++}", "SGJK", 1.0, c => 0, Ground(1).Prepend((n, 1.5 * s)).ToArray()); }
+        if (water) Put($"SGJK{i++}", "SGJK", 1.0, c => 0, Ground(1, 1.35));
+        Put("SGJP1", "SGJP", 1, c => 1, Ground(1).Prepend(("S", 0.5 * sn)).ToArray()); Put("SGJP2", "SGJP", 1, c => c.Psi2, Ground(1));
+        if (eq) { i = 1; foreach (bool x in new[] { true, false }) foreach (int a in new[] { 1, -1 }) foreach (int b in new[] { 1, -1 }) foreach (int t in new[] { 1, -1 }) Put($"SIZ{i++}", "SIZ", 1, c => c.Psi2, new[] { ("EX", a * (x ? 1 : 0.3)), ("EY", b * (x ? 0.3 : 1)), ("TX", t * (x ? 1 : 0.3)), ("TY", t * (x ? 0.3 : 1)) }.Concat(Ground(1, 1, 1)).ToArray()); }
         foreach (var (n, k) in new[] { ("MB-SGJK", "SGJK"), ("MB-SIZ", "SIZ") }) if (_m.Combos.Where(c => c.Kind == k).ToList() is { Count: > 0 } l) _m.Combos.Add(new(n, "MBESHTJELLESE", l.Select(c => (c.Name, 1.0)).ToList()));
     }
 }

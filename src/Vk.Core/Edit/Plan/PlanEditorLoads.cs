@@ -97,6 +97,29 @@ public sealed partial class PlanEditor
 
     // ---------------------------------------------------------------- vlerat
 
+    /// <summary>
+    /// Muret e fasadës mbi trarët e perimetrit (<see cref="PlanFacade"/>), me llojin, lartësinë dhe hapjet e murit që është zgjedhur; te katet e
+    /// <paramref name="scope"/>, secili me perimetrin e vet. Ku ka tashmë një mur në atë vijë, nuk vihet dy herë.
+    /// </summary>
+    public bool Facade(LoadScope scope)
+    {
+        var l = new List<LoadItem>(); int had = 0;
+        foreach (var id in LoadLevels(scope))
+        {
+            if (S.Live.Levels.FirstOrDefault(x => x.Id == id) is not { } lv) continue; var on = Loads.On(S.Live, id).Where(x => x.Kind == LoadKinds.Wall && x.Pts.Count > 1).ToList();
+            foreach (var r in PlanFacade.Of(S.Live, lv))
+            {
+                var m = (r.A + r.B) / 2; if (on.Any(w => Enumerable.Range(1, w.Pts.Count - 1).Any(i => Geo.DistToSeg(m, w.Pts[i - 1], w.Pts[i]) < 200))) { had++; continue; }
+                if (l.FirstOrDefault(x => (x.Pts[0] - r.A).Len < 5 && (x.Pts[1] - r.B).Len < 5) is { } same) { same.Levels.Add(id); continue; }
+                l.Add(new() { Kind = LoadKinds.Wall, Name = "fasadë", Use = NewWall, T = Loads.Wall(NewWall).T, H = NewWallH, Open = NewWallOpen, Levels = new() { id }, Pts = new() { r.A, r.B } });
+            }
+        }
+        if (l.Count == 0) { Message = had > 0 ? "Fasada: trarët e perimetrit e kanë tashmë murin" : "Fasada: nuk ka trarë perimetri me kat sipër tyre"; Changed?.Invoke(); return false; }
+        double m0 = l.Sum(x => (x.Pts[1] - x.Pts[0]).Len * x.Levels.Count) / 1000; var lvs = l.SelectMany(x => x.Levels).Distinct().ToList();
+        if (!LoadDo(PlanLoads.AddAll(S, l, $"+ fasada {NewWall} · {Num.F(m0, "0")} m · {PlanLoads.LevelsText(S.Live, lvs)}"))) return false;
+        Message = $"Fasada: {l.Count} mure, {Num.F(m0, "0")} m gjithsej, {PlanLoads.LevelsText(S.Live, lvs)}"; Changed?.Invoke(); return true;
+    }
+
     internal bool LoadDo(PlanOp? op, string? merge = null) { if (op is null) return false; op.Level = Level.Name; return Do(new[] { op }, merge); }
 
     /// <summary>Përdorimi i fushave të zgjedhura; bosh = si te rregullat. Vlerat e shkruara me dorë zëvendësohen nga ato të përdorimit.</summary>
