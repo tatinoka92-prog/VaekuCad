@@ -55,12 +55,20 @@ public class SourcesTests
         Assert.Equal(BarRole.Long, col.Rebar[0].Role);
         Assert.Equal(BarRole.Stirrup, col.Rebar[2].Role);
 
-        // armimi nga Revit nuk preket nga rregullat
-        Pipeline.Detail(p, Urim.Default, log);
+        // RG-11 "Mbahet": armimi nga Revit nuk preket nga rregullat
+        var keep = new Urim { RevitRebar = true };
+        Pipeline.Detail(p, keep, log);
         Assert.Equal(3, col.Rebar.Count);
-        var sheets = Pipeline.ColumnSheets(p, Urim.Default, log);
+        Assert.All(col.Rebar, x => Assert.Equal("", x.Origin));
+        var sheets = Pipeline.ColumnSheets(p, keep, log);
         var sh = Assert.Single(sheets);
         Assert.Contains("K7", sh.Title);
+
+        // pa të: hekuri i modeluar rri mënjanë dhe kolonën e armon programi
+        Pipeline.Detail(p, Urim.Default, log);
+        Assert.NotEmpty(col.Rebar);
+        Assert.DoesNotContain(col.Rebar, x => x.Origin.Length == 0);
+        Assert.Equal(3, col.Aside!.Count);
         File.Delete(path);
     }
 
