@@ -127,6 +127,7 @@ static class Session
         ("demoTra", "Trarë: hapësira të ndryshme dhe konsol"),
         ("demoSoleta", "Soleta: pa trarë, me kapitele, transferuese"),
         ("demoRadier", "Pllakë themeli me gropë ashensori, 10 kate"),
+        ("demoKrah", "Krah i kthyer 21°: radier dhe traveta mbi dy rrjeta aksesh"),
         ("demoPilota", "Pilota dhe koka mbi pilota"),
         ("demoThemele", "Themele të veçuara, të përbashkëta, shirit"),
         ("demoTraThemeli", "Trarë themeli (T e përmbysur) nën kolona"),
@@ -136,7 +137,7 @@ static class Session
 
     public static void OpenDemo(string kind = "Demo", string? work = null, string? doc = null) => Whole(() =>
     {
-        Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(),
+        Project = kind switch { "demoTra" => Demo.Beams(), "demoMure" => Demo.Walls(), "demoPlane" => Demo.Plans(), "demoSoleta" => Demo.SlabCases(), "demoRadier" => Demo.Raft(), "demoKrah" => Demo.Wing(),
                                  "demoPilota" => Demo.Piles(), "demoThemele" => Demo.Footings(), "demoTraThemeli" => Demo.GroundBeams(), "demoShkalle" => Demo.StairTypes(), "demoKullat" => Demo.TwoBuildings(), _ => Demo.Build() };
         RevitJson = MidasRaw = null; Folder = work; Working = work is not null; DocFile = doc; _loaded = new();
     });

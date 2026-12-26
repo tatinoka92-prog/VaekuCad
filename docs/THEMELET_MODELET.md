@@ -100,13 +100,14 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - **Kalorësit:** ≤ 1 m larg njëri-tjetrit; te radieri i trashë, këmbalecë Ø16–25 [P]. Union Bank: "Distanciatore Ø22 L=370", forma 40–120–50–120–40.
 
 ### Si e bën pluginu (`SlabDesign` blloku 3c + `SlabSheet`)
-- **Presioni:** q = max(`SoilNetMin` = 100 kN/m², ΣNEd e kolonave në themel / A e radierit), rrumbullakosur lart në 5 kN/m².
+- **Presioni:** q = max(`SoilNetMin` = 100 kN/m², ΣNEd e kolonave dhe mureve në themel / A e radierit), rrumbullakosur lart në 5 kN/m². Pa forca nga MIDAS, N merret
+  paraprake nga ngarkesat e planeve: `SlsFactor`·(G + Q); po ashtu forca e mureve.
   Radieri është soletë pa trarë e përmbysur (Aneksi I): M0 = q·l2·ln²/8, shiriti i kolonave l/4 në çdo anë, 75 % e momentit mbi
   kolonë (poshtë) dhe 55 % e hapësirës (sipër). Rrjetat e poshtme dhe e sipërme janë të njëjta, ≥ As,min (9.3.1.1).
 - **Shtesat poshtë**, ndërmjet shufrave të rrjetës:
   - nën kolonat e lira, në shiritin e kolonave, 0.30·l nga faqja në çdo anë; te skaji kthehen lart;
   - nën muret, pingul me murin: M = 0.70·q·l²/8 (0.26 te muret në skaj), ≥ q·e²/2 për konsolën.
-- **Shpimi nën çdo kolonë:** VEd,red = VEd − q·A(a), ku A(a) është sipërfaqja brenda perimetrit në largësinë a (0.25d … 2d,
+- **Shpimi nën çdo kolonë:** VEd,red = VEd − (ΣNEd/A)·A(a) (presioni i vërtetë, jo minimumi), ku A(a) është sipërfaqja brenda perimetrit në largësinë a (0.25d … 2d,
   e mostruar brenda radierit); merret perimetri me raportin më të madh vEd/vRd, vRd = max(vRd,c, vmin)·2d/a; β = 1.15 / 1.4 / 1.5.
   Te faqja e kolonës kontrollohet VEd i plotë ≤ vRd,max. Kur nuk kalon, shtesat poshtë dendësohen deri te ρ = 0.75 %;
   pastaj del "✗ rrit h". Tabela "SHPIMI NËN KOLONAT (EC2 6.4.4)" del te fleta e rrjetës së poshtme X.

@@ -53,7 +53,7 @@ public static class SlabChecks
         var res = new List<CheckLine>();
         var pans = fd.Panels.Where(x => x.P.S.Id == id).ToList();
         double h = pans.Count > 0 ? pans[0].H : thickness;
-        string many = pans.Count > 1 ? $", më i ngarkuari nga {pans.Count} panele" : "";
+        string many = pans.Count > 1 ? $", më i ngarkuari nga {pans.Count} {(pans.Any(q => q.Flat || q.P.S.Kind == Drawing.SlabKind.Raft) ? "zona" : "panele")}" : "";
         foreach (var lay in new[] { "poshtë", "sipër" })
             foreach (var ax in new[] { "X", "Y" })
             {

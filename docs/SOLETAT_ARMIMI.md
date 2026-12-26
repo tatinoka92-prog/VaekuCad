@@ -360,6 +360,18 @@ i hekurit me dorë:
 - **Shufrat brenda betonit**: shufra që del jashtë soletës ose në hapje shënohet [EC2 4.4.1].
 - **Hapi me dorë**: hapi i grupit ndaj hapit më të madh të lejuar [EC2 9.3.1.1(3)].
 
+### Pllaka mbi dy rrjeta aksesh (radieri dhe soleta pa trarë)
+
+- **Zonat** [P]: programi mbledh drejtimet e kolonave dhe mureve që takon pllaka dhe e ndan me një vijë aty ku drejtimi
+  ndryshon. Vija kalon mes kolonave, ndjek aksin më të afërt dhe pranohet vetëm kur çdo anë ka të paktën 3 mbështetje me
+  drejtimin e vet. Në secilën zonë X dhe Y janë paralele me akset e saj.
+- **Te kufiri**: shufrat e njërës zonë (ato që e presin vijën më drejt) kalojnë matanë me l0 të plotë, ato të zonës tjetër
+  nisin te vija [EC2 8.7.3]. Çdo vend ka të dy drejtimet, poshtë dhe sipër; asnjë zonë nuk e merr rrjetën dy herë.
+- **Shtesat** mbi kolona ndjekin këndin e kolonës dhe të zonës; te muret me kënd vihen pingul me murin.
+- **Copat e skajit** dhe ato te kufiri rrumbullakosen në 50 cm, që pozicionet të mbeten pak [P].
+- **Radieri pa forca nga MIDAS**: shpimi dhe presioni llogariten me N paraprake nga ngarkesat e planeve, 1.4·(G + Q); fleta e
+  shënon. Me forcat e MIDAS-it zëvendësohen vetë.
+
 ---
 
 ## Rregullat gati për kod

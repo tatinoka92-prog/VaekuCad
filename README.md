@@ -870,13 +870,14 @@ E njëjta mënyrë te skedat **Soletat** dhe **Themeli** (pllaka e themelit), po
 
 - **Shtresat.** Rrjeta poshtë X / Y, sipër X / Y, shtesat dhe shufrat rreth hapjeve ndizen te lista majtas (Ctrl + klik: disa bashkë). "Trego edhe rrjetën" e lë rrjetën gri poshtë shtesave.
 - **Rrjetat.** Ø dhe hapi për secilën nga katër shtresat, për gjithë soletën ose vetëm për një panel (kliko panelin). Këndi i X shkruhet, ose merret nga aksi me "sipas aksit".
+- **Zonat (pllaka mbi dy rrjeta aksesh).** Radieri dhe soleta pa trarë ndahen vetë në zona: në secilën shufrat janë paralele me akset dhe kolonat e saj. Kufiri propozohet nga programi, ku kolonat ndryshojnë kënd, dhe zhvendoset me maus (Shift te mesi e thyen, te kulmet lëviz një skaj) ose shkruhet largësia nga aksi. **Kufi zonash** vizaton një kufi tjetër; Delete i bashkon zonat; "Një kënd i vetëm për gjithë pllakën" e heq ndarjen. Te kufiri shufrat që e presin më drejt kalojnë matanë me l0 të plotë, të tjerat nisin aty: pa vend bosh dhe pa rrjetë dyfish. Fletët K-TH dhe K-S e tregojnë kufirin me vijë të ndërprerë dhe këndin në secilën anë.
 - **Vizatimi.** **Drejt**, **Me grep**, **U**: dy klikime për shufrën, i treti deri ku shpërndahen; gjatësia ose numri mund të shkruhen. **Rrjetë**: dy qoshe. **Shtesë**: një klikim te trau, muri ose kolona. **Rreth hapjes**: diagonalet te qoshet.
 - **Ndryshimi.** Grupi zgjidhet me klik ose me dritare. Zhvendoset, kopjohet, rrotullohet, pasqyrohet, zgjatet, pritet (mbivendosja l0 del vetë), fshihet; edhe me maus te katrorët blu dhe rrethi i këndit. Te paneli: Ø, hapi, gjatësia, këmbët, këndi, shtresa, zona, copa. Kur zgjidhet vetëm një grup, poshtë planit del prerja e tij. Ctrl+Z / Ctrl+Y.
 - **Kontrolli.** I njëjti që shkon te lista dhe te eksporti. Kur një shtesë zhvendoset, fshihet ose shkurtohet, matet hekuri që mbetet te mbështetja, kolona ose mesi i hapësirës, në një shirit 1 m; del me të kuqe ku mungon dhe sa. Shufrat jashtë betonit shënohen, nuk ndalohen.
 - **Ruajtja.** Te `vk_manual.json`, `slabs`: soleta sipas katit dhe akseve. Grupet kanë vendin e vet në plan dhe mbeten kur modeli lexohet përsëri; "Kthe…" i kthen te programi. Te kati tip ndryshimi vlen për të gjitha katet e tij.
 - **Kufijtë.** Soletat me traveta, themelet e veçuara, pilotat, kokat dhe gropa hapen te Fleta, me panelin e mëparshëm. Soletat me armim nga Revit-i shihen, por nuk ndryshohen këtu.
 
-Kodi: `Rules/SlabHand.cs` (hekuri me dorë dhe matja e hekurit në një vend), `Edit/Slab/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/SlabBench*.cs`.
+Kodi: `Rules/SlabHand.cs` (hekuri me dorë dhe matja e hekurit në një vend), `Rules/SlabZones.cs` (zonat dhe kufiri), `Edit/Slab/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/SlabBench*.cs`.
 
 ## Fletët
 

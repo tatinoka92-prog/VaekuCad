@@ -31,7 +31,7 @@ sealed class SlabBenchPanel : BenchPanel
     protected override void Build()
     {
         if (_b is not { } b) return; var (kg, m2) = b.Steel(); Head($"{Title(b)} · {b.FloorName}", $"h={Num.Cm(b.S.H)} · {Num.F(kg, "0")} kg", b.Check(), $"hekuri {Num.F(m2, "0.0")} kg/m²", "");
-        if (b.One is { } s) { GroupCard(b, s); if (b.NeedOf(s) is { } n) NeedCard(b, n); } else if (b.Picked.Count > 1) ManyCard(b); bool any = b.Picked.Count > 0; if (!any) MeshCard(b); Checks(b.Check().Lines, "Soleta nuk ka armim."); if (any) MeshCard(b); Own(b);
+        if (b.One is { } s) { GroupCard(b, s); if (b.NeedOf(s) is { } n) NeedCard(b, n); } else if (b.Picked.Count > 1) ManyCard(b); bool any = b.Picked.Count > 0; if (!any && b.CanZone) ZoneCard(b); if (!any) MeshCard(b); Checks(b.Check().Lines, "Soleta nuk ka armim."); if (any) MeshCard(b); if (any && b.CanZone) ZoneCard(b); Own(b);
     }
 
     UIElement Dias(string id, int now, IEnumerable<int> l, Action<int> set) => Chips(l.Append(now).Where(d => d > 0).Distinct().OrderBy(d => d).Select(d => ($"Ø{d}", $"{id}{d}", d == now, (Action)(() => set(d)))).ToArray());
@@ -91,15 +91,35 @@ sealed class SlabBenchPanel : BenchPanel
 
     void MeshCard(SlabBench b)
     {
-        bool part = b.Pd is not null && b.PanelsHere > 1; var c = Card(b.Whole ? "Rrjetat e soletës" : "Rrjetat e panelit", b.HandMesh ? "me dorë" : "", b.Panel >= 0 ? Blue : null);
-        if (part) c.Children.Add(Ui.Row("Vlen për", Chips(("vetëm ky panel", "solPaneli", !b.Whole, () => b.Whole = false), ("gjithë soleta", "solGjitheSoleta", b.Whole, () => b.Whole = true)), null, LabelW)); else if (b.PanelsHere > 1) c.Children.Add(Wrap("Kliko një panel në plan për ta ndryshuar më vete.", Ui.Sub, 11.5));
+        bool part = b.Pd is not null && b.PanelsHere > 1; string one = b.CanZone ? "zonë" : "panel"; var c = Card(b.Whole ? "Rrjetat e soletës" : b.CanZone ? "Rrjetat e zonës" : "Rrjetat e panelit", b.HandMesh ? "me dorë" : "", b.Panel >= 0 ? Blue : null);
+        if (part) c.Children.Add(Ui.Row("Vlen për", Chips((b.CanZone ? "vetëm kjo zonë" : "vetëm ky panel", "solPaneli", !b.Whole, () => b.Whole = false), ("gjithë soleta", "solGjitheSoleta", b.Whole, () => b.Whole = true)), null, LabelW)); else if (b.PanelsHere > 1) c.Children.Add(Wrap($"Kliko një {one} në plan për ta ndryshuar më vete.", Ui.Sub, 11.5));
         foreach (var (top, x, name, id) in new[] { (false, true, "Poshtë X", "solPX"), (false, false, "Poshtë Y", "solPY"), (true, true, "Sipër X", "solSX"), (true, false, "Sipër Y", "solSY") })
         {
             var (d, s, mixed) = b.MeshOf(top, x); var (prov, need) = b.MeshAs(top, x); c.Children.Add(Ui.Row(name, Line(Dias(id, (int)d, b.MeshDias, k => b.SetMesh(top, x, dia: k)), Num0(id + "Hapi", s, v => b.SetMesh(top, x, step: v), 46, d > 0), Unit("cm")), null, LabelW));
-            string t = d <= 0 ? "pa rrjetë: vetëm shtesat" : (mixed ? "jo e njëjtë te të gjithë panelet · " : "") + (need > 0 ? $"duhet {need:0} · ka {prov:0} mm²/m" : $"ka {prov:0} mm²/m"); var q = Ui.T(t, 11, false, d > 0 && need > prov * 1.001 && !top ? Ui.Red : Ui.Sub, new Thickness(LabelW, -3, 0, 5)); q.TextWrapping = TextWrapping.Wrap; c.Children.Add(q);
+            string t = d <= 0 ? "pa rrjetë: vetëm shtesat" : (mixed ? b.CanZone ? "jo e njëjtë te të gjitha zonat · " : "jo e njëjtë te të gjithë panelet · " : "") + (need > 0 ? $"duhet {need:0} · ka {prov:0} mm²/m" : $"ka {prov:0} mm²/m"); var q = Ui.T(t, 11, false, d > 0 && need > prov * 1.001 && !top ? Ui.Red : Ui.Sub, new Thickness(LabelW, -3, 0, 5)); q.TextWrapping = TextWrapping.Wrap; c.Children.Add(q);
         }
-        c.Children.Add(Ui.Row("Këndi i X", Line(Angle("solRrjetaKendi", b.Angle, a => b.SetAngle(a)), Unit("°"), Gap(Btn("sipas aksit", "solRrjetaAksi", false, () => b.SetAngle(null)))), null, LabelW));
+        if (b.Whole && b.Zones.Count > 1) c.Children.Add(Wrap("Këndi: secila zonë ka të vetin; kliko zonën në plan për ta ndryshuar.", Ui.Sub, 11.5));
+        else c.Children.Add(Ui.Row("Këndi i X", Line(Angle("solRrjetaKendi", b.Angle, a => b.SetAngle(a)), Unit("°"), Gap(Btn("sipas aksit", "solRrjetaAksi", false, () => b.SetAngle(null)))), null, LabelW));
         if (b.HandMesh) c.Children.Add(Link("Kthe rrjetën te ajo e programit", "ktheRrjeten", () => b.ResetMesh()));
+    }
+
+    /// <summary>Zonat e pllakës me këndin e vet, kufiri i zgjedhur dhe "një rrjetë për gjithë pllakën".</summary>
+    void ZoneCard(SlabBench b)
+    {
+        var l = b.Zones; bool cut = b.Cut >= 0; if (l.Count < 2 && !b.HandZones) return;
+        var c = Card(cut ? "Kufiri i zonave" : "Zonat e rrjetës", b.HandZones ? "me dorë" : "", cut ? Blue : null);
+        if (l.Count > 1) foreach (var (i, m2, a) in l)
+        {
+            int k = i; var t = Btn($"{Num.F(m2, "0")} m² · {Num.F(a, "0.#")}°", $"solZona{l.FindIndex(x => x.Panel == i) + 1}", b.Panel == i, () => b.PickPanel(k), "Zgjidh zonën: rrjeta dhe këndi i saj ndryshojnë më vete"); c.Children.Add(Ui.Row($"Zona {l.FindIndex(x => x.Panel == i) + 1}", t, null, LabelW));
+        }
+        if (cut)
+        {
+            if (b.CutOff is { } o) c.Children.Add(Ui.Row($"Nga aksi {o.Axis}", Line(Num0("solKufiri", Math.Abs(o.D), v => b.SetCutOff(o.D < 0 ? -v : v)), Unit(Math.Abs(o.D) < 1 ? "cm" : b.CutSide)), null, LabelW));
+            c.Children.Add(Foot(Btn("Bashko zonat", "solKufiriFshi", false, () => b.DeleteCut(), "Del"), Btn("Zgjidh tjetër", "solKufiriLer", false, () => b.Unpick(), "Esc")));
+        }
+        else if (l.Count > 1) c.Children.Add(Wrap("Kufiri (vija blu) tërhiqet me maus; te kufiri shufrat mbivendosen me l0.", Ui.Sub, 11.5));
+        var one = new CheckBox { Content = "Një kënd i vetëm për gjithë pllakën", IsChecked = b.OneAngle, FontSize = 12, Margin = new Thickness(0, 6, 0, 2), IsEnabled = b.Locked.Length == 0 }; AutomationProperties.SetAutomationId(one, "solNjeKend"); one.Click += (_, _) => { bool v = one.IsChecked == true; Guard("ZONAT", () => b.SetOneAngle(v)); Done?.Invoke(); }; c.Children.Add(one);
+        if (b.HandZones && !b.OneAngle) c.Children.Add(Link("Kthe zonat te ato të programit", "ktheZonat", () => b.ResetZones()));
     }
 
     // ================================================================= me dorë

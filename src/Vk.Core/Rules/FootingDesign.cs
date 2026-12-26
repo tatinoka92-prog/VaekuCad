@@ -157,6 +157,26 @@ public static class Footings
     /// "shirit" (nën mur, i zgjatur ose me emrin SHIRIT/STRIP); të tjerat mbeten radier. Trarët në nivelin e themelit mbi
     /// themele të veçuara ose koka marrin rolin "lidhës". Idempotent.
     /// </summary>
+    static readonly Regex GroundRx = new(@"RADIER|RAFT|PLATEA|THEMEL|FOUNDATION", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Radieri i modeluar në Revit si "Floor" (soletë): bëhet themel kur nën të nuk vjen asnjë kolonë ose mur dhe emri e thotë, ose kur është
+    /// ≥ 40 cm dhe mbi të ngrihen të paktën tre kolona ose mure. Pa këtë do të llogaritej si soletë kati (G2, Q), jo me presionin e tokës.
+    /// </summary>
+    public static List<Element> Recognise(VkProject p)
+    {
+        var res = new List<Element>(); var ups = p.Elements.Where(x => x.Cat is Cat.Column or Cat.Wall && x.Role.Length == 0 && Math.Abs(x.P1.Z - x.P2.Z) + x.H > 2000).ToList();
+        (double Lo, double Hi, P2 C) Span(Element x) => x.Cat == Cat.Column ? (Math.Min(x.P1.Z, x.P2.Z), Math.Max(x.P1.Z, x.P2.Z), x.P1.XY) : (Math.Min(x.P1.Z, x.P2.Z), Math.Max(Math.Max(x.P1.Z, x.P2.Z), Math.Min(x.P1.Z, x.P2.Z) + x.H), (x.P1.XY + x.P2.XY) / 2);
+        foreach (var s in p.Elements.Where(x => x.Cat == Cat.Slab && x.Outline.Count >= 3 && PlanSheet.KindOf(x) == SlabKind.Solid))
+        {
+            bool named = GroundRx.IsMatch(s.Type + " " + s.Mark); if (!named && s.B < 400) continue;
+            double top = s.Outline.Max(q => q.Z), low = top - s.B; var poly = s.Outline.Select(q => q.XY).ToList(); var on = ups.Select(Span).Where(q => Geo.Inside(poly, q.C)).ToList();
+            if (on.Any(q => q.Lo < low - 1000 && q.Hi > low - 300)) continue;
+            if (named || on.Count(q => Math.Abs(q.Lo - top) <= 300) >= 3) { s.Cat = Cat.Foundation; res.Add(s); }
+        }
+        return res;
+    }
+
     public static void Normalize(VkProject p)
     {
         var cols = p.Of(Cat.Column).Where(c => c.Role.Length == 0).ToList();

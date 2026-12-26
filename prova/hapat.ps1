@@ -286,8 +286,8 @@ function Skeda([string]$kind, [string]$koka, [string]$emri) {
 function Tavoline { [bool]@(Els '^Armimi$' 'Button' (Arm) | Where-Object { -not $_.Off }).Count }
 # plani i soletës te "Armimi": vendi i zeros dhe piksela për cm (ItemStatus), sa grupe duken, sa janë me dorë, sa të zgjedhura
 function Soleta {
-  $e = Id 'benkSoleta'; $b = $e.Current.BoundingRectangle; $s = $e.Current.ItemStatus; if ($s -notmatch '^plani (-?[\d.]+) (-?[\d.]+) ([\d.]+) grupe (\d+) dore (\d+) zgjedhur (\d+) nr (\d+) copa (\d+) shtresat (.*)$') { throw "plani i soletës: '$s'" }
-  $m = $Matches; $c = [Globalization.CultureInfo]::InvariantCulture; @{ X0 = $b.X + [double]::Parse($m[1], $c); Y0 = $b.Y + [double]::Parse($m[2], $c); K = [double]::Parse($m[3], $c); G = [int]$m[4]; D = [int]$m[5]; Z = [int]$m[6]; Nr = [int]$m[7]; C = [int]$m[8]; S = $m[9] }
+  $e = Id 'benkSoleta'; $b = $e.Current.BoundingRectangle; $s = $e.Current.ItemStatus; if ($s -notmatch '^plani (-?[\d.]+) (-?[\d.]+) ([\d.]+) grupe (\d+) dore (\d+) zgjedhur (\d+) nr (\d+) copa (\d+) shtresat (\S*)(?: zona (\d+) kufi (-?[\d.]+) (-?[\d.]+))?$') { throw "plani i soletës: '$s'" }
+  $m = $Matches; $c = [Globalization.CultureInfo]::InvariantCulture; @{ X0 = $b.X + [double]::Parse($m[1], $c); Y0 = $b.Y + [double]::Parse($m[2], $c); K = [double]::Parse($m[3], $c); G = [int]$m[4]; D = [int]$m[5]; Z = [int]$m[6]; Nr = [int]$m[7]; C = [int]$m[8]; S = $m[9]; Zona = [int]$m[10]; KX = [double]::Parse("0$($m[11])".Replace('0-', '-'), $c); KY = [double]::Parse("0$($m[12])".Replace('0-', '-'), $c) }
 }
 function SolKlik([double]$x, [double]$y) { $a = Soleta; [Inp]::Click([int]($a.X0 + $a.K * $x), [int]($a.Y0 - $a.K * $y)); Start-Sleep -Milliseconds 500 }
 function DoraSoleta { @(Els '^Te kjo soletë i ke caktuar ti: ' 'Text' (Arm) | ForEach-Object Name)[0] }
@@ -313,7 +313,7 @@ function Ndrysho([string]$emri) {
   [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($t -notmatch '^U ruajt') { throw $t }
   "$was → $new · $v0 → $v1 · $t"
 }
-function Tjetri([string]$emri) { if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }; $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot "${emri}_rreshti2"; Txt '^K-[A-Z]+-\d' }
+function Tjetri([string]$emri) { if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }; $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot "${emri}_rreshti2"; if (Tavoline) { Verdikti } else { Txt '^K-[A-Z]+-\d' } }
 
 if (Pjesa 'dritaret') {
 Step 'dritaret: demo plan i plotë' { $t = Demo '^Plan i plotë'; Dump 'ballina_plani'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; $t }
@@ -374,6 +374,15 @@ foreach ($d in @(@('^Pllakë themeli', 'radieri'), @('^Pilota dhe', 'pilotat'), 
   Step "themeli: $($d[1]), rreshti i dytë" { Tjetri $d[1] }
   Step "themeli: $($d[1]), mbyllja" { CloseWin (Arm); NoBox }
 }
+Step 'themeli: demo mbi dy rrjeta' { $t = Demo '^Krah i kthyer'; [void](Click '^Hap armimin$' 'Button'); [void](Arm); Settle 90; NoBox; "$t · $(Skeda 'themeli' '^THEMELI' 'zonat')" }
+Step 'themeli: kufiri i zonave me maus, Ctrl+Z, një kënd i vetëm dhe ruajtja' {
+  [void](KlikId 'pamja_Armimi'); Settle; NoBox; $a = Soleta; if ($a.Zona -ne 2) { throw "zona: $($a.Zona)" }; $x = [int]($a.X0 + $a.K * $a.KX); $y = [int]($a.Y0 - $a.K * $a.KY)
+  SolKlik $a.KX $a.KY; $a = Soleta; [Inp]::Drag($x, $y, $x + 2, [int]($y + 150 * $a.K)); Start-Sleep 1; Settle; NoBox; $b = Soleta; if ([Math]::Abs($a.KY - 150 - $b.KY) -gt 25) { throw "kufiri: $($a.KY) → $($b.KY)" }; $t = DoraSoleta; if ($t -notmatch 'kufiri i zonave') { throw "me dorë: '$t'" }; $v = Verdikti; Shot 'zonat_kufiri'
+  Keys '^z'; Settle; $c = Soleta; if ([Math]::Abs($a.KY - $c.KY) -gt 1) { throw "Ctrl+Z: $($c.KY)" }; Keys '^y'; Settle
+  if (-not (KlikId 'solNjeKend')) { throw 'një kënd: e fikur' }; Settle; NoBox; $z = (Soleta).Zona; if ($z -gt 1) { throw "një kënd: $z zona" }; Shot 'zonat_nje_kend'; Keys '^z'; Settle; if ((Soleta).Zona -ne 2) { throw 'Ctrl+Z pas një këndi' }
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $r = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($r -notmatch '^U ruajt') { throw $r }; if ((DoraSoleta) -ne $t) { throw "pas ruajtjes: $(DoraSoleta)" }; "$v · $t · $r"
+}
+Step 'themeli: dy rrjeta, mbyllja' { CloseWin (Arm); NoBox }
 Step 'shkallët: vërejtjet e modelit në faqen e parë' {
   $t = Demo '^Shkallë: të'; $k = (Get-One '^⚠ \d+ vërejtje' 'Text' 10).Name; Shot 'verejtjet'; if ($k -notmatch '(\d+)') { throw $k }; $n = [int]$Matches[1]
   $para = @(Els '^Shkalla SHK\d+: ' 'Text').Count; if ($para -ne [Math]::Min(3, $n)) { throw "të mbyllura: $para rreshta, priteshin 3" }

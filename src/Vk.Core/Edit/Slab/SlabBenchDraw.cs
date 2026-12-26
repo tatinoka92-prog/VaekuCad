@@ -78,6 +78,8 @@ public sealed partial class SlabBench
         }
         // ---- etiketat: të zgjedhurat dhe ato me më shumë hekur të parat; kur nuk ka vend del vetëm numri
         foreach (var s in seen.OrderBy(s => _sel.Contains(IdOf(s)) ? 0 : 1).ThenByDescending(s => s.Weight)) Label(d, s, m, busy, view, w, h);
+        // ---- kufijtë e zonave me kënd të vetin
+        foreach (var c in Fd.Cuts) for (int i = 1; i < c.Pts.Count; i++) if (WallBench.Clip(m.At(c.Pts[i - 1]), m.At(c.Pts[i]), 0, 0, w, h) is { } x) d.Add(new PLine(new[] { x.A, x.B }, false, Layers.LiveDash, 0.7) { Note = "kufiri" });
         // ---- ku hekuri nuk mjafton
         foreach (var n in Fd.Needs.Where(n => !n.Ok && view.Contains(n.Worst)))
         {
@@ -138,6 +140,8 @@ public sealed partial class SlabBench
     {
         var d = new Sheet("mbi planin"); void Path(IEnumerable<P2> q, string layer, bool closed = false, double wide = 0) => d.Add(new PLine(q.Select(m.At).ToList(), closed, layer, wide)); void Dot(P2 q, double r = 0.9) { d.Add(new Circle(m.At(q), r, Layers.White, true)); d.Add(new Circle(m.At(q), r, Layers.Live)); }
         if (_over is { } o && !_sel.Contains(o) && Get(o) is { } hv) foreach (var b in hv.Count > 60 ? new[] { hv.Bars[_reps.GetValueOrDefault(o)] } : hv.Bars.ToArray()) Path(new[] { b.S, b.E }, Layers.Live, false, _reps.TryGetValue(o, out int rp) && ReferenceEquals(b, hv.Bars[Math.Min(rp, hv.Count - 1)]) ? 0.8 : 0.2);
+        // kufiri i zonave: i zgjedhuri, ku po shkon dhe ai që vizatohet
+        if (Cut >= 0 && _line is null) Path(Fd.Cuts[_cut].Pts, Layers.Live, false, 1.1); if (_line is { } ln) Path(ln, Layers.LiveDash, false, 1.1); if (_tool == SlabTool.Zone && _pts.Count > 0) Path(_at is { } zt ? _pts.Append(zt) : _pts, Layers.LiveDash, false, 1.1);
         foreach (var (_, q) in _ghost)
         {
             var rows = q.Lines().ToList(); int step = Math.Max(1, rows.Count / 60); for (int i = 0; i < rows.Count; i += step) Path(new[] { HandShape.Point(q, rows[i].T, rows[i].A), HandShape.Point(q, rows[i].T, rows[i].B) }, Layers.Live, false, i == rows.Count / 2 / step * step ? 0.7 : 0); Path(HandShape.Frame(q), Layers.LiveDash, true);

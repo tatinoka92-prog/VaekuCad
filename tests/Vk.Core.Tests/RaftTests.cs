@@ -1,4 +1,5 @@
 using Vk.Core;
+using Vk.Core.Analysis;
 using Vk.Core.Drawing;
 using Vk.Core.Rules;
 using Vk.Core.Sources;
@@ -26,7 +27,10 @@ public class RaftTests(ITestOutputHelper output)
     public void Raft_is_an_inverted_flat_slab_under_the_net_soil_pressure()
     {
         var fd = D.Value;
-        double n = P.Value.Elements.Where(e => e.Cat == Cat.Column && e.BaseLevel == "THEMELI").Sum(e => e.Req!.NEd);
+        // kolonat me N të MIDAS-it, muret me forcën nga planet (1.4·(G + Q))
+        var own = Takedown.Of(P.Value, R, 1);
+        double n = P.Value.Elements.Where(e => e.Cat == Cat.Column && e.BaseLevel == "THEMELI").Sum(e => e.Req!.NEd)
+                 + P.Value.Elements.Where(e => e.Cat == Cat.Wall && e.BaseLevel == "THEMELI").Sum(e => own.GetValueOrDefault(e.Id)) * R.SlsFactor;
         double q = Math.Max(R.SoilNetMin, Math.Ceiling(n / (30.0 * 21.5) / 5) * 5);
         Assert.Equal(q, fd.Q);
         Assert.Contains(fd.Notes, t => t.Contains($"= {q:0} kN/m²"));

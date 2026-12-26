@@ -50,7 +50,7 @@ sealed class SlabBenchCanvas : FrameworkElement
     void Tell(SlabBench b)
     {
         string F(double v) => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture); double k = _m!.K * _u; var o = b.One;
-        AutomationProperties.SetItemStatus(this, $"plani {F(_po.X - _m.X0 * k)} {F(_po.Y + _m.Y0 * k)} {F(k * 10)} grupe {b.Fd.Sets.Count(b.Visible)} dore {b.Fd.Sets.Count(x => x.Hand.Length > 0)} zgjedhur {b.Picked.Count} nr {o?.Nr ?? 0} copa {o?.Count ?? 0} shtresat {string.Join(",", b.Shown)}");
+        AutomationProperties.SetItemStatus(this, $"plani {F(_po.X - _m.X0 * k)} {F(_po.Y + _m.Y0 * k)} {F(k * 10)} grupe {b.Fd.Sets.Count(b.Visible)} dore {b.Fd.Sets.Count(x => x.Hand.Length > 0)} zgjedhur {b.Picked.Count} nr {o?.Nr ?? 0} copa {o?.Count ?? 0} shtresat {string.Join(",", b.Shown)}" + (b.CutsHere is { Count: > 0 } cs ? $" zona {b.Zones.Count} kufi {F((cs[0].Pts[0].X + cs[0].Pts[1].X) / 20)} {F((cs[0].Pts[0].Y + cs[0].Pts[1].Y) / 20)}" : ""));
     }
 
     protected override void OnRender(DrawingContext dc)

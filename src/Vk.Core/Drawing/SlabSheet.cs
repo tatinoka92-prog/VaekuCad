@@ -664,7 +664,9 @@ public static class SlabSheet
         var d = PlanSheet.View(p, v.D.Fl, sc, r, fr, out _, bare: true, title: ViewTitle(v));
         if (Studs(v)) PunchPlan(d, v, sc);
         JoistMarks(d, v, sc);
+        ZoneLines(d, v, sc);
         Rebar(d, v, sc);
+        ZoneNames(d, v, sc);
         d.Name = v.Add ? "plani i shtesave" : v.DirX ? "plani X" : "plani Y";
         return d;
     }
@@ -684,6 +686,37 @@ public static class SlabSheet
             var up = rot == 0 ? new P2(0, 1) : new P2(-1, 0);
             d.T(c + up * 0.5, 2.2, a, Layers.PlanBlock, HA.Center, VA.Bottom, rot, true);
             d.T(c - up * 0.5, 1.8, b, Layers.PlanBlock, HA.Center, VA.Top, rot);
+        }
+    }
+
+    /// <summary>Kufiri i zonave të rrjetës: vijë e ndërprerë dhe, në secilën anë, këndi i shufrave X.</summary>
+    static void ZoneLines(Drawing d, ViewSpec v, int sc)
+    {
+        foreach (var c in v.D.Cuts) d.Add(new PLine(c.Pts.Select(q => q * (1.0 / sc)).ToList(), false, Layers.PlanLineDash, 0.35));
+    }
+
+    /// <summary>Këndi i rrjetës në të dy anët e kufirit, i shkruar pas shufrave: aty ku nuk prek etiketat dhe, kur gjendet vend, as shufrat.</summary>
+    static void ZoneNames(Drawing d, ViewSpec v, int sc)
+    {
+        if (v.D.Cuts.Count == 0) return; double k = 1.0 / sc; const double H = 2.0;
+        var busy = v.D.Fl.Cuts.Select(c => Geo.BoundsOf(c.Poly.Select(q => q * k).ToList())).Concat(d.Items.OfType<Circle>().Select(c => Geo.BoundsOf(new[] { c.C }).Inflate(c.R))).ToList();
+        foreach (var t in d.Items.OfType<Text>())
+        {
+            var u = new P2(1, 0).Rot(t.Rot); double w = t.Width, x0 = t.Ha switch { HA.Left => 0, HA.Center => -w / 2, _ => -w }, y0 = t.Va switch { VA.Bottom => t.H / 2, VA.Middle => 0, _ => -t.H / 2 };
+            var a = t.At + u * x0 + u.Perp * y0; busy.AddRange(PlanSheet.SegBoxes(a, a + u * w, t.H / 2));
+        }
+        var bars = d.Items.OfType<PLine>().Where(l => l.Layer is Layers.Bar or Layers.BarThin).SelectMany(l => l.Pts.Zip(l.Pts.Skip(1))).Concat(d.Items.OfType<Line>().Where(l => l.Layer is Layers.Bar or Layers.BarThin).Select(l => (l.A, l.B))).ToList();
+        foreach (var c in v.D.Cuts)
+        {
+            var seg = Enumerable.Range(1, c.Pts.Count - 1).Select(i => (A: c.Pts[i - 1] * k, B: c.Pts[i] * k)).MaxBy(s => (s.B - s.A).Len); var u = (seg.B - seg.A).Unit; if (u.X < -1e-9 || Math.Abs(u.X) < 1e-9 && u.Y < 0) { u *= -1; seg = (seg.B, seg.A); } double len = (seg.B - seg.A).Len, rot = Math.Atan2(u.Y, u.X);
+            foreach (int side in new[] { 1, -1 })
+            {
+                var n = u.Perp * side; var near = (seg.A + seg.B) / 2 + n * 8; if (v.D.Panels.Where(p => p.P.S == c.Slab).OrderBy(p => p.A.Contains(near * sc) ? 0 : 1).ThenBy(p => (p.P.Pole * k - near).Len).FirstOrDefault() is not { } pd) continue;
+                double a = SlabZones.Quarter(SlabHand.Deg(pd.W[0])); string txt = $"zona e rrjetës {Num.F(Math.Abs(a) < 0.05 ? 0 : a, "0.0")}°"; double w = TextMetrics.Width(txt, H); if (len < w + 6) continue;
+                var spots = new[] { 1.0, 3.6, 6.2 }.SelectMany(y => Enumerable.Range(0, (int)((len - w - 6) / 4) + 1).Select(i => seg.A + u * (3 + 4 * i) + n * y)).Where(q => !PlanSheet.SegBoxes(q + n * H / 2, q + n * H / 2 + u * w, H / 2 + 0.2).Any(b => busy.Any(o => o.Overlaps(b, 0.1)))).ToList();
+                bool Free(P2 q) { var m = q + n * H / 2; return !bars.Any(b => Geo.Intersect(b.Item1, b.Item2, m - u, m + u * (w + 1), out _) || Geo.DistToSeg(b.Item1, m, m + u * w) < H / 2 + 0.3 || Geo.DistToSeg(b.Item2, m, m + u * w) < H / 2 + 0.3); }
+                var at = spots.Where(Free).Concat(spots).Select(q => (P2?)q).FirstOrDefault() ?? seg.A + u * 3 + n; d.Add(new Text(at, H, txt, Layers.Text, HA.Left, side > 0 ? VA.Bottom : VA.Top, rot)); busy.AddRange(PlanSheet.SegBoxes(at + n * H / 2, at + n * H / 2 + u * w, H / 2));
+            }
         }
     }
 
@@ -858,6 +891,7 @@ public static class SlabSheet
                 d.L(new P2(bb.MinX, bb.MinY), new P2(bb.MaxX, bb.MinY), Layers.PlanBeamEdge);
                 d.L(new P2(bb.MinX, bb.MaxY), new P2(bb.MaxX, bb.MaxY), Layers.PlanBeamEdge);
             });
+        if (views.Any(v => v.D.Cuts.Count > 0)) Row("Kufiri i zonave të rrjetës (këndi i shufrave ndryshon)", b => d.Add(new PLine(new List<P2> { new(b.MinX, b.Center.Y), new(b.MaxX, b.Center.Y) }, false, Layers.PlanLineDash, 0.35)));
         Row("Shufra përfaqësuese e pozicionit; këmba e palosur në plan", b =>
             d.Add(new PLine(new List<P2> { new(b.MinX, b.Center.Y + 1.8), new(b.MinX, b.Center.Y), new(b.MaxX, b.Center.Y) }, false, Layers.Bar)));
         Row("Shpërndarja: nga shufra e parë te e fundit", b =>
@@ -977,6 +1011,7 @@ public static class SlabSheet
             else if (views.Any(v => v.Split && v.Layer == SlabLayer.Bottom)) n.Add($"Shtesat poshtë nën kolonat dhe muret dhe kontrolli i shpimit: fleta {SeeMark}.");
             if (!add) n.Add("Betoni i varfër C12/15 10 cm nën radier; hidroizolimi mbi të, i mbrojtur me llaç 5 cm (shih detajin e skajit).");
         }
+        if (views.SelectMany(v => v.D.Cuts).Any()) n.Add("Shufrat ndjekin kolonat dhe akset e zonës së vet; te kufiri i zonave (vija e ndërprerë) shufrat që e presin më drejt kalojnë matanë me mbivendosjen l0 të plotë, shufrat e zonës tjetër nisin te kufiri.");
         return n;
     }
 

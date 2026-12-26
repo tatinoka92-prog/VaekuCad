@@ -32,6 +32,7 @@ public static class VkJson
                 ?? throw new InvalidDataException("vk_cad.json bosh: " + path);
         if (!p.Schema.StartsWith("vk-cad/1"))
             throw new InvalidDataException($"Skema e panjohur '{p.Schema}' (pritet vk-cad/1).");
+        Rules.Footings.Recognise(p);
         return p;
     }
 

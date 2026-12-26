@@ -5,7 +5,7 @@ using Vk.Core.Rules;
 namespace Vk.Core.Edit;
 
 /// <summary>Mjetet e tavolinës "Armimi" të soletave.</summary>
-public enum SlabTool { Select, Straight, Hook, U, Grid, Extra, Hole, Move, Copy, Rotate, Mirror, Stretch, Cut }
+public enum SlabTool { Select, Straight, Hook, U, Grid, Extra, Hole, Move, Copy, Rotate, Mirror, Stretch, Cut, Zone }
 
 /// <summary>Shtresat e armimit të soletës, si rreshta të listës majtas.</summary>
 public enum SlabRow { BotX, BotY, TopX, TopY, ExtraTopX, ExtraTopY, ExtraBotX, ExtraBotY, Holes }
@@ -110,16 +110,16 @@ public sealed partial class SlabBench
 
     public void Pick(string id, bool add = false)
     {
-        if (Get(id) is not { } s) { Unpick(); return; } if (!add) { _sel.Clear(); _sel.Add(id); } else if (!_sel.Remove(id)) _sel.Add(id); if (!Visible(s)) { if (!add) _shown.Clear(); _shown.Add(RowOf(s)); } Panel = -1; Focus(s); Message = ""; Version++; Changed?.Invoke();
+        if (Get(id) is not { } s) { Unpick(); return; } if (!add) { _sel.Clear(); _sel.Add(id); } else if (!_sel.Remove(id)) _sel.Add(id); if (!Visible(s)) { if (!add) _shown.Clear(); _shown.Add(RowOf(s)); } Panel = _cut = -1; Focus(s); Message = ""; Version++; Changed?.Invoke();
     }
-    public void PickAll(IEnumerable<string> ids, bool add) { if (!add) _sel.Clear(); foreach (var id in ids) if (Get(id) is not null && !_sel.Contains(id)) _sel.Add(id); Panel = -1; if (_sel.Count > 0) Focus(Get(_sel[0])!); Message = _sel.Count > 1 ? $"{_sel.Count} grupe të zgjedhura" : ""; Version++; Changed?.Invoke(); }
+    public void PickAll(IEnumerable<string> ids, bool add) { if (!add) _sel.Clear(); foreach (var id in ids) if (Get(id) is not null && !_sel.Contains(id)) _sel.Add(id); Panel = _cut = -1; if (_sel.Count > 0) Focus(Get(_sel[0])!); Message = _sel.Count > 1 ? $"{_sel.Count} grupe të zgjedhura" : ""; Version++; Changed?.Invoke(); }
     /// <summary>Të gjitha grupet me të njëjtin pozicion (Ø, gjatësi, formë) si ato të zgjedhura.</summary>
     public void PickSame() { var keys = Selected.Select(s => s.Key).ToHashSet(); PickAll(Fd.Sets.Where(s => keys.Contains(s.Key)).Select(IdOf).ToList(), true); }
     public void PickShown() => PickAll(Fd.Sets.Where(Visible).Select(IdOf).ToList(), false);
-    public void Unpick() { if (_sel.Count == 0 && Panel < 0) return; _sel.Clear(); Panel = -1; Message = ""; Version++; Changed?.Invoke(); }
-    public void PickPanel(int i) { _sel.Clear(); Panel = i; if (Pd is { } pd) { S = pd.P.S; Lock(); } Message = ""; Version++; Changed?.Invoke(); }
+    public void Unpick() { if (_sel.Count == 0 && Panel < 0 && Cut < 0) return; _sel.Clear(); Panel = _cut = -1; Message = ""; Version++; Changed?.Invoke(); }
+    public void PickPanel(int i) { _sel.Clear(); _cut = -1; Panel = i; if (Pd is { } pd) { S = pd.P.S; Lock(); } Message = ""; Version++; Changed?.Invoke(); }
     /// <summary>Soleta e klikuar te lista: duket e plotë te pamja.</summary>
-    public void GoTo(string id) { if (Fl.Slabs.FirstOrDefault(s => s.Id == id || SlabChecks.Same(P, Fl, s).Contains(id)) is not { } s) return; Cancel(); _sel.Clear(); Panel = -1; S = s; Lock(); FitSlab(); }
+    public void GoTo(string id) { if (Fl.Slabs.FirstOrDefault(s => s.Id == id || SlabChecks.Same(P, Fl, s).Contains(id)) is not { } s) return; Cancel(); _sel.Clear(); Panel = _cut = -1; S = s; Lock(); FitSlab(); }
     void Focus(SlabSet s) { if (OwnerOf(SlabHand.Mid(s)) is { } e) { S = e; Lock(); } }
     PlanSheet.SlabEl? OwnerOf(P2 q) => Fl.Slabs.Where(e => e.Id.Length > 0 && SlabDesign.Designable(e.Kind)).OrderBy(e => Geo.Inside(e.Outer, q) ? 0 : Geo.DistToPoly(e.Outer, q)).ThenBy(e => Math.Abs(Geo.Area(e.Outer))).FirstOrDefault();
 
@@ -144,8 +144,8 @@ public sealed partial class SlabBench
     {
         get
         {
-            if (_hands.FirstOrDefault(h => h.Key == S.Id) is not { } h) return ""; var l = new List<string>(); int own = h.Sets.Count(q => q.From is null), ch = h.Sets.Count - own; if (h.Panels.Any(q => !q.Empty)) l.Add(h.Panels.Any(q => q.At is null && !q.Empty) ? "rrjeta" : $"rrjeta te {h.Panels.Count(q => !q.Empty)} {(h.Panels.Count(q => !q.Empty) == 1 ? "panel" : "panele")}");
-            if (own > 0) l.Add($"{own} {(own == 1 ? "grup i vizatuar" : "grupe të vizatuara")}"); if (ch > 0) l.Add($"{ch} {(ch == 1 ? "grup i ndryshuar" : "grupe të ndryshuara")}"); if (h.Gone.Count > 0) l.Add($"{h.Gone.Count} {(h.Gone.Count == 1 ? "grup i hequr" : "grupe të hequra")}"); return string.Join(", ", l);
+            if (_hands.FirstOrDefault(h => h.Key == S.Id) is not { } h) return ""; var l = new List<string>(); int own = h.Sets.Count(q => q.From is null), ch = h.Sets.Count - own; if (h.Panels.Any(q => !q.Empty)) l.Add(h.Panels.Any(q => q.At is null && !q.Empty) ? "rrjeta" : $"rrjeta te {h.Panels.Count(q => !q.Empty)} {(CanZone ? h.Panels.Count(q => !q.Empty) == 1 ? "zonë" : "zona" : h.Panels.Count(q => !q.Empty) == 1 ? "panel" : "panele")}");
+            if (own > 0) l.Add($"{own} {(own == 1 ? "grup i vizatuar" : "grupe të vizatuara")}"); if (ch > 0) l.Add($"{ch} {(ch == 1 ? "grup i ndryshuar" : "grupe të ndryshuara")}"); if (h.Gone.Count > 0) l.Add($"{h.Gone.Count} {(h.Gone.Count == 1 ? "grup i hequr" : "grupe të hequra")}"); if (h.Cuts is { } cz) l.Add(cz.Count == 0 ? "një rrjetë për gjithë pllakën" : cz.Count == 1 ? "kufiri i zonave" : "kufijtë e zonave"); return string.Join(", ", l);
         }
     }
     /// <summary>A i përket elementi këtij kati (edhe kur është te një kat tjetër i grupit tip).</summary>
@@ -156,12 +156,12 @@ public sealed partial class SlabBench
     public void Adopt(SlabBench was)
     {
         if (was.Fl.Slabs.Count != Fl.Slabs.Count || was.Fl.Slabs.Zip(Fl.Slabs).Any(q => q.First.Id != q.Second.Id)) return; _undo.AddRange(was._undo); _redo.AddRange(was._redo); _shown.Clear(); _shown.UnionWith(was._shown); _under = was._under; _tool = was._tool; _dia = was._dia; _step = was._step; _count = was._count; _top = was._top;
-        _fit = was._fit; _c = was._c; _k = was._k; Whole = was.Whole; Panel = was.Panel < Fd.Panels.Count ? was.Panel : -1; foreach (var s in was.Selected) if (SlabHand.Find(Fd.Sets, SlabHand.Mark(s)) is { } m) _sel.Add(IdOf(m)); if (Fl.Slabs.FirstOrDefault(s => s.Id == was.S.Id) is { } e) { S = e; Lock(); } Version++;
+        _fit = was._fit; _c = was._c; _k = was._k; Whole = was.Whole; Panel = was.Panel < Fd.Panels.Count ? was.Panel : -1; _cut = was._cut; foreach (var s in was.Selected) if (SlabHand.Find(Fd.Sets, SlabHand.Mark(s)) is { } m) _sel.Add(IdOf(m)); if (Fl.Slabs.FirstOrDefault(s => s.Id == was.S.Id) is { } e) { S = e; Lock(); } Version++;
     }
 
     // ------------------------------------------------------------------ rillogaritja
 
-    static string Sig(List<HandSlab> all) => string.Join(";", all.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => h.Key + ":" + string.Join(",", h.Panels.Where(q => !q.Empty).Select(q => $"{q.At}|{q.BotX}|{q.BotY}|{q.TopX}|{q.TopY}|{q.Ang}"))));
+    static string Sig(List<HandSlab> all) => string.Join(";", all.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => h.Key + ":" + string.Join(",", h.Panels.Where(q => !q.Empty).Select(q => $"{q.At}|{q.BotX}|{q.BotY}|{q.TopX}|{q.TopY}|{q.Ang}")) + (h.Cuts is { } z ? "#" + string.Join("/", z.Select(l => string.Join(" ", l))) : "")));
     List<(HandSlab, PlanSheet.SlabEl)> Pairs(List<HandSlab> all) => all.Where(h => !h.Empty).Select(h => (h, Fl.Slabs.First(s => s.Id == h.Key))).ToList();
     void Put()
     {
@@ -176,7 +176,7 @@ public sealed partial class SlabBench
     bool Do(string what, Func<List<HandSlab>, string?> change)
     {
         if (Locked.Length > 0) return Say(Locked); var next = _hands.Select(h => h.Copy()).ToList(); _after = null; if (change(next) is { } err) { _after = null; return Say(err); }
-        foreach (var h in next) h.Panels.RemoveAll(q => q.Empty); _undo.Add(_hands); if (_undo.Count > 200) _undo.RemoveAt(0); _redo.Clear(); _hands = next; Dirty = true; Put(); Message = $"{what} · {Verdict()}"; Changed?.Invoke(); return true;
+        foreach (var h in next) h.Panels.RemoveAll(q => q.Empty); _undo.Add(_hands); if (_undo.Count > 200) _undo.RemoveAt(0); _redo.Clear(); _hands = next; Dirty = true; Put(); if (Panel >= Fd.Panels.Count) Panel = -1; Message = $"{what} · {Verdict()}"; Changed?.Invoke(); return true;
     }
     bool Say(string t) { Message = t; Changed?.Invoke(); return false; }
     public bool CanUndo => _undo.Count > 0;
@@ -188,7 +188,7 @@ public sealed partial class SlabBench
         if (from.Count == 0) return; Cancel(); var was = _hands.SelectMany(h => h.Sets).Where(q => _sel.Contains(q.Id) && q.From is not null).ToList(); var next = from[^1];
         // grupi i programit që kthehet siç ishte mbetet i zgjedhur; ai që ribëhet me dorë, po ashtu
         var again = _sel.Select(id => Get(id) is { Hand.Length: 0 } s ? next.SelectMany(h => h.Sets).FirstOrDefault(q => q.From is { } m && Same(m, SlabHand.Mark(s)))?.Id : null).Where(id => id is not null).ToList();
-        to.Add(_hands); _hands = next; from.RemoveAt(from.Count - 1); Dirty = true; Put(); foreach (var q in was) if (!_sets.ContainsKey(q.Id) && SlabHand.Find(Fd.Sets, q.From!) is { } s && !_sel.Contains(IdOf(s))) _sel.Add(IdOf(s)); foreach (var id in again) if (_sets.ContainsKey(id!) && !_sel.Contains(id!)) _sel.Add(id!); Message = t; Changed?.Invoke();
+        to.Add(_hands); _hands = next; from.RemoveAt(from.Count - 1); Dirty = true; Put(); if (Panel >= Fd.Panels.Count) Panel = -1; foreach (var q in was) if (!_sets.ContainsKey(q.Id) && SlabHand.Find(Fd.Sets, q.From!) is { } s && !_sel.Contains(IdOf(s))) _sel.Add(IdOf(s)); foreach (var id in again) if (_sets.ContainsKey(id!) && !_sel.Contains(id!)) _sel.Add(id!); Message = t; Changed?.Invoke();
     }
     static bool Same(SlabMark a, SlabMark b) => a.Top == b.Top && a.Role == b.Role && Math.Abs(a.Ang - b.Ang) < 0.5 && Math.Abs(a.X - b.X) < 5 && Math.Abs(a.Y - b.Y) < 5;
 
@@ -252,7 +252,7 @@ public sealed partial class SlabBench
     public bool SetMesh(bool top, bool x, int? dia = null, double? step = null)
     {
         var (d0, s0, _) = MeshOf(top, x); if (d0 <= 0 && dia is null) dia = (int)_r.SlabMinDia; double d = dia ?? d0, s = step ?? (s0 > 0 ? s0 : 200); if (s < 50 || s > 400) return Say("Hapi i rrjetës: nga 5 deri 40 cm.");
-        return Do($"Rrjeta {(top ? "sipër" : "poshtë")} {(x ? "X" : "Y")} {Text(d, s)}{(Whole ? "" : " te paneli")}", next =>
+        return Do($"Rrjeta {(top ? "sipër" : "poshtë")} {(x ? "X" : "Y")} {Text(d, s)}{(Whole ? "" : CanZone ? " te zona" : " te paneli")}", next =>
         {
             var q = PanelIn(next); if (Whole) foreach (var o in For(next, S).Panels) o.Set(top, x, null); _prog ??= SlabDesign.Auto(P, Fl, _r); bool same = Whole && Fd.Panels.Select((pd, i) => (pd, i)).Where(o => o.pd.P.S == S).All(o => { var a = _prog.Panels[o.i]; int j = Dir(a, x); var m = top ? a.Top[j] : a.Bot[j]; return Math.Abs(m.D - d) < 0.1 && Math.Abs(m.S - s) < 0.5; });
             q.Set(top, x, same ? null : Text(d, s)); return null;
@@ -311,7 +311,7 @@ public sealed partial class SlabBench
     public bool Shift(P2 v) => Change("U zhvendos", q => { q.At += v; return null; });
     public bool DeletePicked()
     {
-        if (_sel.Count == 0) return Say("Zgjidh një grup shufrash."); int n = Selected.Sum(s => s.Count); return Do($"U hoqën {n} shufra", next =>
+        if (_sel.Count == 0 && Cut >= 0) return DeleteCut(); if (_sel.Count == 0) return Say("Zgjidh një grup shufrash."); int n = Selected.Sum(s => s.Count); return Do($"U hoqën {n} shufra", next =>
         {
             foreach (var id in _sel)
             {
