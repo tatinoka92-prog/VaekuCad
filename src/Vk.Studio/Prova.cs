@@ -65,7 +65,7 @@ static class Prova
                     Shot(w, $"02_ballina_{tag}");
                     if (ComponentWindow.Show(kind) is not { } c) { Fail("dritarja " + tag); continue; }
                     Fix(c, 1720, 980);
-                    foreach (var seg in new[] { "Fleta", "Prerjet", "3D" })
+                    foreach (var seg in ComponentWindow.HasBench(kind) ? new[] { "Armimi", "Fleta", "Prerjet", "3D" } : new[] { "Fleta", "Prerjet", "3D" })
                     {
                         step = $"{tag} {seg}";
                         c.ShowSegment(seg);
@@ -92,7 +92,7 @@ static class Prova
                     step = "dritarja " + kind.Key;
                     if (ComponentWindow.Show(kind.Key) is not { } c) { Fail(step); continue; }
                     Fix(c, 1720, 980);
-                    foreach (var seg in kind.Key == Components.Beams ? new[] { "Armimi", "Fleta", "3D" } : new[] { "Fleta", "3D" })
+                    foreach (var seg in ComponentWindow.HasBench(kind.Key) ? new[] { "Armimi", "Fleta", "3D" } : new[] { "Fleta", "3D" })
                     {
                         step = $"dritarja {kind.Key} {seg}";
                         c.ShowSegment(seg);

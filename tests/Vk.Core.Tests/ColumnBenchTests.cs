@@ -218,7 +218,9 @@ public class ColumnBenchTests
         {
             var b = ColumnBench.Of(RebarEditor.Open(p, R, "kolonë:" + s.Storeys[0].Col.Id)!, R)!; const double W = 100, H = 172, Wc = 146; var cards = b.Cards(Wc, out double hc);
             void In(Vk.Core.Drawing.Drawing d, double w, double h, string what, double y0 = 0) { var x = d.Extents; Assert.True(x.MinX > -1.5 && x.MinY > y0 - 1.5 && x.MaxX < w + 1.5 && x.MaxY < y0 + h + 1.5, $"{s.Mark} {s.Where} {what}: {x.MinX:0.#} {x.MinY:0.#} {x.MaxX:0.#} {x.MaxY:0.#}"); }
-            In(b.Elevation(W, H, out var m), W, H, "lartësia"); In(b.SectionView(Wc, H - hc - 4, out _), Wc, H - hc - 4, "prerja"); In(b.Strip(38, H), 38, H, "shiriti"); In(cards, Wc, hc, "stafat", -hc); Assert.All(b.Grips(m), g => Assert.InRange(g.At.X, 0, W));
+            In(b.Elevation(W, H, out var m), W, H, "lartësia");
+            // dritarja më e ngushtë që pranon pamja: asnjë përmasë negative
+            b.Cards(62, out double low); foreach (var x in new[] { b.Elevation(78, 118, out _), b.SectionView(62, 62, out _), b.Strip(38, 118) }) Assert.All(new[] { x.Extents.MinX, x.Extents.MaxX, x.Extents.MinY, x.Extents.MaxY }, q => Assert.True(double.IsFinite(q))); Assert.True(low > 0); In(b.SectionView(Wc, H - hc - 4, out _), Wc, H - hc - 4, "prerja"); In(b.Strip(38, H), 38, H, "shiriti"); In(cards, Wc, hc, "stafat", -hc); Assert.All(b.Grips(m), g => Assert.InRange(g.At.X, 0, W));
         }
     }
 }

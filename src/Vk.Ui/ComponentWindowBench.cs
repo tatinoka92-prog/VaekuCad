@@ -20,7 +20,8 @@ public sealed partial class ComponentWindow
 {
     const string Bench = "Armimi";
     /// <summary>Llojet që e kanë armimin në skedë më vete.</summary>
-    bool Benched => _kind is Components.Beams or Components.Columns;
+    public static bool HasBench(string kind) => kind is Components.Beams or Components.Columns;
+    bool Benched => HasBench(_kind);
 
     BeamBench? _bench; readonly BeamBenchView _benchView = new(); BeamBenchPanel _benchPanel = null!; readonly EditorView _beamFields = new() { ButtonsVisible = false, Compact = true };
     UIElement[] _sheetRows = Array.Empty<UIElement>(); StackPanel _zoomBar = null!; ColumnDefinition _rightCol = null!; GridSplitter _rightSplit = null!; double _rightWidth = 450;

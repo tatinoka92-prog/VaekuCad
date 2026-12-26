@@ -15,6 +15,8 @@ namespace Vk.Ui;
 sealed class ColumnBenchCanvas : FrameworkElement
 {
     const double Pad = 14, Most = 3.75, Least = 2.6, StripW = 38, LowH = 118;
+    /// <summary>Gjerësia më e vogël ku hyjnë të tria pjesët; dritarja më e ngushtë (edhe për një çast, gjatë hapjes) e pret pamjen djathtas.</summary>
+    const double Narrow = 2 * Pad + (StripW + 78 + 10 + 62) * Least;
     ColumnBench? _b;
     /// <summary>Piksela për një njësi të pamjes (një njësi ≈ 1 mm letre).</summary>
     double _u = Most, _room = 500, _forW, _forRoom, _needed; int _ver = -1; ColumnBench? _for;
@@ -56,11 +58,11 @@ sealed class ColumnBenchCanvas : FrameworkElement
     void Look() { if (_b is { } b && Sig(b) != _sig) Redo(); else InvalidateVisual(); }
     void Redo() { _ver = -1; InvalidateMeasure(); InvalidateVisual(); }
 
-    protected override Size MeasureOverride(Size s) { double w = double.IsInfinity(s.Width) ? 900 : s.Width; Build(w); return new Size(w, Math.Max(_needed, _room - 1)); }
+    protected override Size MeasureOverride(Size s) { double w = double.IsInfinity(s.Width) ? 900 : s.Width; Build(Math.Max(w, Narrow)); return new Size(w, Math.Max(_needed, _room - 1)); }
 
     void Build(double w)
     {
-        if (_b is not { } b || w < 60) return; if (_ver >= 0 && ReferenceEquals(_for, b) && Math.Abs(w - _forW) < 0.5 && Math.Abs(_room - _forRoom) < 0.5) return;
+        if (_b is not { } b) return; if (_ver >= 0 && ReferenceEquals(_for, b) && Math.Abs(w - _forW) < 0.5 && Math.Abs(_room - _forRoom) < 0.5) return;
         _for = b; _ver = b.Version; _sig = Sig(b); _forW = w; _forRoom = _room; double full = w - 2 * Pad, high = _room - 20;
         // njësia: gjerësia mban të tria pjesët dhe lartësia prerjen me kartelat
         double u = _u = Math.Clamp(Math.Min(full / 218, high / 150), Least, Most); double W = full / u, H = Math.Max(LowH, high / u), ew = Math.Clamp(W * 0.36, 78, 112), sw = W - StripW - ew - 10, sx = Pad + (StripW + ew + 10) * u, y = 12;

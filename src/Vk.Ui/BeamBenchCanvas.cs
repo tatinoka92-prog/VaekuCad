@@ -51,12 +51,12 @@ sealed class BeamBenchCanvas : FrameworkElement
 
     protected override Size MeasureOverride(Size s)
     {
-        double w = double.IsInfinity(s.Width) ? 900 : s.Width; Build(w); return new Size(w, Math.Max(_needed, _room - 1));
+        double w = double.IsInfinity(s.Width) ? 900 : s.Width; Build(Math.Max(w, 360)); return new Size(w, Math.Max(_needed, _room - 1));
     }
 
     void Build(double w)
     {
-        if (_b is not { } b || w < 60) return; if (_ver == b.Version && Math.Abs(w - _forW) < 0.5 && Math.Abs(_room - _forRoom) < 0.5) return;
+        if (_b is not { } b) return; if (_ver == b.Version && Math.Abs(w - _forW) < 0.5 && Math.Abs(_room - _forRoom) < 0.5) return;
         double u = Most; double total = Make(b, w, u); for (int k = 0; k < 2 && total > _room - 2 && u > Least; k++) { u = Math.Max(Least, u * Math.Max(0.8, (_room - 2) / total) - 0.02); total = Make(b, w, u); }
         _ver = b.Version; _forW = w; _forRoom = _room; _u = u; double free = Math.Max(0, _room - total);
         // vendi i lirë ndahet mes pjesëve
