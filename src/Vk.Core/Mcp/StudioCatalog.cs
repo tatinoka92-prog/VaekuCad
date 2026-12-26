@@ -21,7 +21,7 @@ public static class StudioCatalog
         "Bridge to VAEKU struct, the user's standalone Windows program that reinforces concrete buildings (Albanian practice, EC2/EC8). " +
         "Every call acts on the program the user has open in front of them, so they see the result live. " +
         "Typical flow: status (start if it is closed) → load_midas / load_revit / load_files / load_demo → check → list_elements → " +
-        "sheet_image to look at a sheet → edit_rebar, edit_plan, set_rules or set_sheet to change things → check again → export or export_excel. " +
+        "sheet_image to look at a sheet → edit_rebar, edit_plan, set_rules or set_sheet to change things → check again → export, export_excel or export_report. " +
         "A project is one .vaeku file (model and all changes): save_project writes it, load_files opens it. A project that already has a file is saved to it after every applied change. " +
         "Always try a change first (apply=false) and apply it when the user agreed. Export PDF only when the user explicitly asks for PDF. " +
         "Call every column, wall and beam by its mark. Answer the user in Albanian; results and messages are in Albanian. Lengths: cm in edit_plan, mm of paper in move_block.";
@@ -167,6 +167,10 @@ public static class StudioCatalog
         new Tool("export_excel", "Write the steel and concrete tables of the whole structure, or of one component, to an Excel file (.xlsx).",
             Obj(("path", "string", "Full path of the file (optional: a dated name in the project folder)."), ("kind", "string", $"One of: {Kinds}; empty = the whole structure."),
                 ("overwrite", "boolean", "Replace an existing file (default false)."))),
+        new Tool("export_report", "Write the technical report (Word .docx) of the project: data, loads, modal analysis, drifts, design of every element, quantities and plans, from the same model as the sheets. " +
+            "What is still missing (analysis, designer's data) is marked in the document and named in the answer. The data given here is saved with the project.",
+            Obj(new[] { ("path", "string", "Full path of the file (optional: a dated name in the project folder)."), ("overwrite", "boolean", "Replace an existing file (default false).") }
+                .Concat(Report.ReportInput.Fields.Select(f => (f.Key, "string", $"{Report.Docx.Plain(f.Name)} ({f.Hint})."))).ToArray())),
         new Tool("export",
             "Write sheets to a DWG or DXF file (AutoCAD 2018; elements in real size, sections to scale, one layout per sheet), or to PDF only when the user explicitly asked for PDF.",
             Need(new[] { "format" }, ("format", "string", "dwg, dxf or pdf."), ("path", "string", "Full path of the file (optional: a dated name in the project folder)."),

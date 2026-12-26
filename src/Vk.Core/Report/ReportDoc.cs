@@ -31,7 +31,7 @@ public sealed class Chapter
     /// <summary>Çfarë mungon te kapitulli: analiza ose të dhënat që i di vetëm projektuesi.</summary>
     public IEnumerable<string> Missing => Blocks.OfType<Todo>().Select(t => t.Text);
 
-    public Chapter Add(Block? b) { if (b is not null) Blocks.Add(b); return this; }
+    public Chapter Add(Block? b) { if (b is not (null or Table { Rows.Count: 0 })) Blocks.Add(b); return this; }
     public Chapter P(string text) => Add(new Para(text));
     public Chapter H(string text, int level = 2) => Add(new Head(level, text));
 }

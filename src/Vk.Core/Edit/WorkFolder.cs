@@ -47,7 +47,7 @@ public sealed class WorkFolder
 {
     public const string RevitName = "vk_cad.json", MidasName = "midas", StateName = "gjendja.json";
     /// <summary>Skedarët e ndryshimeve pranë modelit.</summary>
-    public static readonly string[] Side = { "vk_manual.json", PlanFile.FileName, RuleStore.FileName, ProjectFile.FileName, SheetsName, Sources.MidasMap.FileName, Sources.MidasForces.FileName };
+    public static readonly string[] Side = { "vk_manual.json", PlanFile.FileName, RuleStore.FileName, ProjectFile.FileName, SheetsName, Sources.MidasMap.FileName, Sources.MidasForces.FileName, Report.ReportInput.FileName };
     public const string SheetsName = "vk_fletet.json";
 
     public string Dir { get; }

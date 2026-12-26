@@ -23,6 +23,8 @@ public sealed class ReportInput
         ("gjeologjia", "Studimi gjeologjik", "hartuesi, data, numri i shpimeve"), ("shtresat", "Shtresat e tokës", "nga sipër poshtë, me trashësitë"), ("uji", "Uji nëntokësor", "p.sh. −6.50 m nga sipërfaqja, ose nuk u takua"), ("sizmika", "Burimi i a_{gR}", "studimi sizmologjik ose harta e rrezikut"),
         ("uljet", "Uljet e pritshme", "vlera nga raporti gjeologjik ose nga llogaritja"),
     };
+    /// <summary>Të njëjtat të dhëna dhe të njëjtët kapituj.</summary>
+    public bool Same(ReportInput o) => Values.Count == o.Values.Count && Values.All(v => o.Values.GetValueOrDefault(v.Key) == v.Value) && Skip.ToHashSet().SetEquals(o.Skip);
     public string this[string key] { get => Values.GetValueOrDefault(key, "").Trim(); set { if (string.IsNullOrWhiteSpace(value)) Values.Remove(key); else Values[key] = value.Trim(); } }
     public static ReportInput Load(string? dir)
     {
@@ -44,6 +46,15 @@ public sealed partial class ReportBuilder
     {
         (_p, _r, _checks, _in, _log, _f) = (p, r.For(p.Info), checks, input, log, p.Results); _floors = PlanSheet.Floors(p, _r); _levels = p.Levels.OrderBy(l => l.Elev).ToList();
     }
+
+    /// <summary>Kapitujt për dritaren: cilat të dhëna të projektuesit u duhen dhe cilët presin analizën.</summary>
+    public static readonly IReadOnlyList<(string No, string Title, string[] Fields, bool Analysis)> Chapters = new (string, string, string[], bool)[]
+    {
+        ("1", "Të përgjithshme", new[] { "perdorimi" }, false), ("2", "Normat dhe programet", Array.Empty<string>(), false), ("3", "Materialet", new[] { "ekspozimi", "zjarri" }, false), ("4", "Toka dhe themeli", new[] { "gjeologjia", "shtresat", "uji", "uljet" }, false),
+        ("5", "Ngarkesat", Array.Empty<string>(), false), ("6", "Veprimi sizmik", new[] { "sizmika" }, false), ("7", "Kombinimet e ngarkesave", Array.Empty<string>(), false), ("8", "Modeli llogaritës", Array.Empty<string>(), true), ("9", "Rregullsia e ndërtesës", Array.Empty<string>(), false),
+        ("10", "Analiza modale", Array.Empty<string>(), true), ("11", "Forcat sizmike dhe zhvendosjet", Array.Empty<string>(), true), ("12", "Dimensionimi", Array.Empty<string>(), false), ("13", "Themelet", Array.Empty<string>(), false), ("14", "Sasitë", Array.Empty<string>(), false), ("15", "Përfundimi", Array.Empty<string>(), false),
+        ("A", "Shtojca A – Planet e strukturave", Array.Empty<string>(), false), ("B", "Shtojca B – Kontrolli i të gjitha elementeve", Array.Empty<string>(), false), ("C", "Shtojca C – Diagramat e forcave", Array.Empty<string>(), true), ("D", "Shtojca D – Të dhënat hyrëse të analizës", Array.Empty<string>(), false),
+    };
 
     /// <param name="checks">Rezultatet e <see cref="Pipeline.Check"/>; projekti duhet të jetë i armuar (<see cref="Pipeline.Detail"/>).</param>
     public static ReportDoc Build(VkProject p, Urim r, IReadOnlyList<ElementCheck> checks, ReportInput? input = null, List<string>? log = null, Action<string>? step = null)
@@ -155,7 +166,7 @@ public sealed partial class ReportBuilder
         c.P($"{FoundText()} Karakteristikat e tokës më poshtë janë ato me të cilat është llogaritur themeli."); bool piles = Model.Piles > 0;
         var l = new List<(string, string)> { ("Studimi gjeologjik", _in["gjeologjia"]), ("Shtresat", _in["shtresat"]), ("Kategoria e tokës (EC8 3.1.2)", $"{_r.GroundType}, S = {F(_r.SoilS)}"), ("Presioni i lejuar", $"{N(_r.SoilAllow)} kPa"), ("Koeficienti i shtratit k_{s}", $"{N(_r.SoilKs / 1000, 1)} MN/m³"), ("Pesha vëllimore", $"{F(_r.SoilWeight)} kN/m³"), ("Uji nëntokësor", _in["uji"].Length > 0 ? _in["uji"] : _r.WaterDepth >= 0 ? $"{F(_r.WaterDepth / 1000, "0.00")} m nga sipërfaqja" : "") };
         if (piles) { l.Add(("Aftësia mbajtëse e pilotës Ø60", $"{N(_r.PileCapacity)} kN për L = {F(_r.PileLength / 1000, "0.0")} m")); } l.Add(("Uljet", _in["uljet"])); c.Add(new Facts(l));
-        c.Add(new Todo($"studimi gjeologjik i miratuar: presioni i lejuar{(piles ? ", aftësia mbajtëse e pilotave" : "")}, k_{{s}}, kategoria e tokës dhe uji duhet të vijnë prej tij."));
+        Need(c, "gjeologjia", $"studimi gjeologjik i miratuar: presioni i lejuar{(piles ? ", aftësia mbajtëse e pilotave" : "")}, k_{{s}}, kategoria e tokës dhe uji duhet të vijnë prej tij.");
     }
 
     // ================================================================= 5. Ngarkesat

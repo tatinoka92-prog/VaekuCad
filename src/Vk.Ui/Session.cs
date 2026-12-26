@@ -42,6 +42,8 @@ static class Session
     public static Urim Rules = Urim.Default;
     public static ManualFile Manual = new();
     public static SheetOptions SheetOpt = new();
+    /// <summary>Të dhënat e projektuesit për raportin teknik (vk_raporti.json).</summary>
+    public static Vk.Core.Report.ReportInput Report = new(); static Vk.Core.Report.ReportInput _reportWas = new();
     public static List<ElementCheck> Checks = new();
     /// <summary>Ku është vizatuar çdo fletë në model space (kodi → origjina, formati) dhe marka → kodi.</summary>
     public static readonly Dictionary<string, (P2 O, SheetFormat F)> SheetAt = new();
@@ -91,7 +93,7 @@ static class Session
         lock (Gate)
         {
             var was = (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings);
-            try { load(); Read(); }
+            try { load(); Read(); ReadReport(); }
             catch
             {
                 (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings) = was;
@@ -107,7 +109,7 @@ static class Session
         lock (Gate)
         {
             _project = Source = null; RevitJson = MidasRaw = Folder = DocFile = null; Working = false; _loaded = new();
-            Rules = Urim.Default; Manual = new(); SheetOpt = new(); Plan = new(); Info = new(); Checks = new(); Warnings = Array.Empty<string>(); Log.Clear();
+            Rules = Urim.Default; Manual = new(); SheetOpt = new(); Plan = new(); Info = new(); Checks = new(); Warnings = Array.Empty<string>(); Log.Clear(); Report = new(); _reportWas = new();
         }
         RulesChanged?.Invoke();
     }
@@ -268,6 +270,13 @@ static class Session
             Info.Apply(Project.Info, Source!.Info);
         }
         RulesChanged?.Invoke();
+    }
+
+    static void ReadReport() { Report = Vk.Core.Report.ReportInput.Load(Folder); _reportWas = Vk.Core.Report.ReportInput.Load(Folder); }
+    /// <summary>Shkruan të dhënat e raportit te dosja e projektit, vetëm kur ndryshuan.</summary>
+    public static void SaveReport()
+    {
+        if (Report.Same(_reportWas)) return; if (Folder is { } f) { Report.Save(f); _reportWas = Vk.Core.Report.ReportInput.Load(f); }
     }
 
     public static SheetOptions LoadSheetOpt()

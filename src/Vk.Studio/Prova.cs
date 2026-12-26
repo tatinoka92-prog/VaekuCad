@@ -198,6 +198,7 @@ static class Prova
                 step = "demo demoPlane (Claude)";
                 if (!await w.DemoCore("demoPlane")) Fail(step);
                 await BridgeSteps(w);
+                step = "raporti teknik (Word)"; var docx = Path.Combine(dir, "raporti.docx"); var said = await ReportOut.ToFile(docx); rep.AppendLine(said); if (said.Contains("KUJDES") || !File.Exists(docx)) Fail(step);
                 foreach (var comp in new[] { null, Components.Columns })
                 {
                     step = "eksporti Excel " + comp;

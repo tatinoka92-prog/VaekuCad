@@ -77,7 +77,7 @@ Ngarkim në AutoCAD: `NETLOAD` → `src\Vk.Cad\bin\Release\net8.0-windows\VaekuC
 - **Fleta K-K:** si Union Bank, A2, ngritja 1:50, prerjet 1:20, tabela, përmbledhja, vendndodhja.
   - Skicat e stafave janë blloqe "stafaN", një për çdo lloj stafe.
   - Blloqet fshihen me Delete (`SheetOptions.Hidden`); zgjedhja e grupit dhe rreshtimi: `Drawing/SheetAlign.cs` + `SheetView` (`_sel`, `Align`), kthimi `SheetOptions.Snapshot/Restore`; vijat e holla `SheetPainter.Thin`.
-  - Raporti teknik Word (`src/Vk.Core/Report`, `MidasProva raport <dosja>`; `docs/MODULI_MODELI.md`, kapitulli 11). Dritarja e tij te programi mungon ende.
+  - Raporti teknik Word (`src/Vk.Core/Report`, `MidasProva raport <dosja>`; `docs/MODULI_MODELI.md`, kapitulli 11). Dritarja: Eksporto projektin → Raporti teknik (`ReportWindow`, `ReportOut`); Claude: `export_report`.
   - Excel (`VKEXCEL`, Studio: Eksporto projektin → Excel, `ExcelOut`): `Schedule/ConcreteTakeoff.cs` (m³ dhe kallëp pa dyfishime), `QuantityBook.cs` (fletët), `Xlsx.cs` (shkruesi pa librari); teste `ConcreteTakeoffTests`, `QuantityBookTests`.
   - Design zgjedh elementet (`Sheet.Owners`, `VKKOLONACAD` → "K1,K3").
 - **Prerja K-PR-01:** shufra 12 m, firo ≈ 0.2%.

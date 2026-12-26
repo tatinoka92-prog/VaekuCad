@@ -37,6 +37,8 @@ public class ReportTests
     public void Without_analysis_the_report_says_what_is_missing()
     {
         var (d, _, r, checks, log) = Of(Demo.Raft(3)); Sound(d, log); foreach (var no in new[] { "10", "11", "C" }) Assert.Contains(Ch(d, no).Missing, m => m.Contains("MIDAS")); Assert.Contains(Ch(d, "15").Blocks.OfType<Verdict>(), v => !v.Ok && v.Text.Contains("Analiza e plotë mungon"));
+        // lista e dritares thotë të njëjtat mungesa si raporti
+        Assert.Equal(ReportBuilder.Chapters.Select(c => c.No), d.Chapters.Select(c => c.No)); foreach (var c in ReportBuilder.Chapters.Where(c => c.Fields.Length > 0 || c.Analysis)) Assert.NotEmpty(Ch(d, c.No).Missing); var full = new ReportInput(); foreach (var f in ReportInput.Fields) full[f.Key] = "e dhënë"; var df = ReportBuilder.Build(Demo.Raft(1), r, checks, full); foreach (var no in new[] { "1", "3", "4", "6" }) Assert.Empty(Ch(df, no).Missing);
         // të dhënat e projektuesit hyjnë te vendi i tyre dhe nuk kërkohen më
         Assert.NotEmpty(Ch(d, "1").Missing); var input = new ReportInput { ["perdorimi"] = "zyra" }; var d2 = ReportBuilder.Build(Demo.Raft(1), r, checks, input); Assert.Empty(Ch(d2, "1").Missing); Assert.Contains(Ch(d2, "1").Blocks.OfType<Facts>().First().Rows, x => x.Value == "zyra"); input.Skip.Add("B"); Assert.DoesNotContain(ReportBuilder.Build(Demo.Raft(1), r, checks, input).Chapters, c => c.No == "B");
     }
@@ -47,6 +49,13 @@ public class ReportTests
         var (d, p, r, checks, log) = Of(Demo.Walls(3)); Sound(d, log); var conc = ConcreteTakeoff.Of(p, r).Where(x => x.What != ConcreteTakeoff.Lean).ToList(); var steel = Quantities.All(p, r, asSheets: true).SelectMany(q => q.Sched.Rows).Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements);
         var t = Ch(d, "14").Blocks.OfType<Table>().ToList(); var all = t[0].Rows[^1]; Assert.Equal(conc.Sum(x => x.Volume), Num(all[1]), 0.051); Assert.Equal(conc.Sum(x => x.Formwork), Num(all[2]), 0.51); Assert.Equal(steel, Num(all[3]), 0.51); Assert.Equal(steel, Num(t[2].Rows[^1][3]), 0.51); Assert.Equal(conc.Sum(x => x.Volume), Num(t[1].Rows[^1][1]), 0.051);
         var res = Ch(d, "15").Blocks.OfType<Table>().First(); Assert.Equal(checks.Count, res.Rows.Sum(x => int.Parse(x[1]))); Assert.Equal(checks.Count(c => c.Status == Status.Ok), res.Rows.Sum(x => int.Parse(x[2]))); Assert.Equal(checks.Count, Ch(d, "B").Blocks.OfType<Table>().Sum(x => x.Rows.Sum(q => int.Parse(q[5]))));
+    }
+
+    [Fact]
+    public void Many_marks_are_summed_by_section_and_bars()
+    {
+        var (d, _, _, checks, log) = Of(Demo.Beams(3)); Sound(d, log); var beams = checks.Where(e => e.Cat == Cat.Beam).ToList(); var t = Ch(d, "12").Blocks.OfType<Table>().Single(x => x.Caption.StartsWith("Trarët")); bool many = beams.Select(b => b.Mark).Distinct().Count() > 40;
+        Assert.Equal(many, t.Caption.Contains("sipas seksionit")); Assert.Equal(beams.Count, t.Rows.Sum(x => int.Parse(x[many ? 3 : 2]))); foreach (var c in ReportBuilder.Chapters) Assert.Contains(d.Chapters, x => x.No == c.No && c.Title.EndsWith(x.Title));
     }
 
     [Fact]

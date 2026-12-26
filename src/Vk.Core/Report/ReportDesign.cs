@@ -60,16 +60,25 @@ public sealed partial class ReportBuilder
     // ================================================================= 12. Dimensionimi
 
     /// <summary>Kontrolli i një elementi: rreshtat siç dalin te programi, me normën dhe kufirin.</summary>
-    static Table Lines(ElementCheck e, string caption) => Tab(caption, "Kontrolli|Norma|Vlera|Kufiri|", "lllll", new[] { 3.2, 1.7, 1.8, 1.8, 1.2 }, e.Lines.Select(l => new[] { l.Name, l.Ref, l.Value, l.Limit, Okay(l.Ok) }));
+    static Table Lines(ElementCheck e, string caption) => Tab(caption, "Kontrolli|Norma|Vlera|Kufiri|", "lllll", new[] { 3.2, 1.7, 1.8, 1.8, 1.2 }, e.Lines.Where(l => !(l.Ok && l.Value == "mungon")).Select(l => new[] { l.Name, l.Ref, l.Value, l.Limit, Okay(l.Ok) }));
     static string Pct(double u) => u > 0 ? F(u * 100, "0") + " %" : "–";
 
     /// <summary>Përmbledhja sipas markës: sa elemente, armimi dhe elementi më i ngarkuar.</summary>
-    void Summary(Chapter c, string caption, List<ElementCheck> l, bool foundation = false)
+    /// <summary>Përmbledhja e një grupi: një rresht për çdo markë, ose – kur markat janë shumë – një rresht për çdo seksion me të njëjtin armim.</summary>
+    void Summary(Chapter c, string caption, List<ElementCheck> l)
     {
+        static string State(List<ElementCheck> g) { int bad = g.Count(e => e.Status == Status.Fail), none = g.Count(e => e.Status is not (Status.Ok or Status.Fail)), n = g.Count; return bad > 0 ? $"✗ {bad} nga {n}" : none > 0 ? $"✗ {none} pa armim" : "✓ kalon"; }
+        if (l.Select(e => e.Mark).Distinct().Count() > 40)
+        {
+            var by = l.GroupBy(e => (e.Section, e.Provided)).OrderBy(g => g.Key.Section, NaturalComparer.Instance).ThenByDescending(g => g.Count()).Select(g =>
+            {
+                var m = g.Select(e => e.Mark.Length > 0 ? e.Mark : e.Where).Distinct().OrderBy(x => x, NaturalComparer.Instance).ToList(); return new[] { g.Key.Section, g.Key.Provided, string.Join(", ", m.Take(3)) + (m.Count > 3 ? $" (+{m.Count - 3})" : ""), $"{g.Count()}", Pct(g.Max(e => e.Shown.U)), State(g.ToList()) };
+            }).ToList(); c.Add(Tab(caption + " sipas seksionit dhe armimit", "Seksioni|Armimi|Markat|Nr.|Shfrytëzimi|", "lllrrl", new[] { 1.3, 3.0, 2.2, 0.6, 1.1, 1.4 }, by)); return;
+        }
         var rows = l.GroupBy(e => e.Mark.Length > 0 ? e.Mark : e.Where).OrderBy(g => g.Key, NaturalComparer.Instance).Select(g =>
         {
-            var worst = g.OrderByDescending(e => e.Status == Status.Fail).ThenByDescending(e => e.Shown.U).First(); int bad = g.Count(e => e.Status != Status.Ok); string sec = string.Join(", ", g.Select(e => e.Section).Where(s => s.Length > 0).Distinct().Take(2));
-            return new[] { g.Key, sec, $"{g.Count()}", worst.Provided, Pct(worst.Shown.U), bad == 0 ? "✓ kalon" : $"✗ {bad} nga {g.Count()}" };
+            var worst = g.OrderByDescending(e => e.Status == Status.Fail).ThenByDescending(e => e.Shown.U).First(); string sec = string.Join(", ", g.Select(e => e.Section).Where(s => s.Length > 0).Distinct().Take(2));
+            return new[] { g.Key, sec, $"{g.Count()}", worst.Provided, Pct(worst.Shown.U), State(g.ToList()) };
         }).ToList(); c.Add(Tab(caption, "Marka|Seksioni|Nr.|Armimi te më i ngarkuari|Shfrytëzimi|", "llrlrl", new[] { 1.2, 1.4, 0.6, 3.2, 1.2, 1.4 }, rows));
     }
     ElementCheck? Worst(IEnumerable<ElementCheck> l) => l.Where(e => e.HasRebar && e.Lines.Count > 0).OrderByDescending(e => e.Status == Status.Ok).ThenByDescending(e => e.Shown.U).ThenByDescending(e => e.Lines.Count).FirstOrDefault();

@@ -87,6 +87,7 @@ static class ClaudeBridge
 
                 "export" => Export(name, a),
                 "export_excel" => Excel(name, a),
+                "export_report" => Report(name, a),
                 "export_ifc" => Ifc(name, a),
                 "draw_in_autocad" => ToCad(name, a),
                 _ => Text("Mjet i panjohur: " + name, true),
@@ -469,6 +470,13 @@ static class ClaudeBridge
         var marks = Owners(comp, ProjectTools.Marks(a));
         var file = Target(a, comp is null && kinds.Count > 1 ? "PROJEKTI" : string.Join("_", kinds.SelectMany(k => k.Prefixes).Select(p => p.TrimEnd('-'))), ext);
         return Change(tool, $"ruan {Path.GetFileName(file)}…", () => Written(file, Output.ToFile(file, kinds, marks).GetAwaiter().GetResult()));
+    }
+
+    /// <summary>Raporti teknik: të dhënat e projektuesit që jep thirrja ruhen me projektin, pastaj shkruhet skedari Word.</summary>
+    static JsonObject Report(string tool, JsonObject a)
+    {
+        if (Session.Project is null) return ProjectTools.NeedProject(); var file = Target(a, "Raporti_teknik", "docx");
+        return Change(tool, $"ruan {Path.GetFileName(file)}…", () => { foreach (var f in Vk.Core.Report.ReportInput.Fields) if (McpProtocol.Str(a, f.Key) is { } v) Session.Report[f.Key] = v; Session.SaveReport(); return Written(file, ReportOut.Write(file)); });
     }
 
     static JsonObject Excel(string tool, JsonObject a)

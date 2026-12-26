@@ -782,4 +782,6 @@ nuk mbyll dokumente te MIDAS.
 
 - Çfarë mungon thuhet me shirit të verdhë ("Për t'u plotësuar") dhe mblidhet te kapitulli 15: pa analizë, kapitujt 10, 11 dhe C mbeten bosh me shënim, nuk shpiken numra.
 - Të dhënat që i di vetëm projektuesi (përdorimi, ekspozimi, zjarri, studimi gjeologjik, uji, burimi i a_g, uljet) ruhen te `vk_raporti.json` në dosjen e projektit.
+- Te programi: **Eksporto projektin → Raporti teknik (Word)…**. Majtas kapitujt, me shenjë cilët dalin dhe çfarë u mungon; djathtas të dhënat e projektuesit. Hapja e dritares nuk e bën projektin të paruajtur. Claude: `export_report`.
+- Kur markat janë shumë (mbi 40), përmbledhja e kapitullit 12 mblidhet sipas seksionit dhe armimit; lista e plotë mbetet te Shtojca B.
 - Mjeti i provës: `MidasProva raport <dosja>` → `Raporti.docx`. Përmbajtja merr numrat e faqeve kur Word-i pyet për përditësimin e fushave (Po).

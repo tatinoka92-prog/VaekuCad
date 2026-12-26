@@ -403,6 +403,10 @@ sealed partial class MainWindow : Window
         I("PDF…", "Një faqe për çdo fletë, në madhësinë e letrës.", () => Output.AskFile(this, kinds, marks, "pdf", Say));
         if (comp != Components.Plan)
             I("Excel: tabelat e hekurit dhe të betonit…", "Pozicionet me skica, gjatësitë dhe peshat; betoni dhe kallëpi për çdo element e kat; përmbledhja, hekuri sipas diametrit, prerja 12 m dhe kontrolli.", () => ExcelOut.Ask(this, comp, Say));
+        if (comp is null && marks is null)
+        {
+            var rep = new MenuItem { Header = "Raporti teknik (Word)…", ToolTip = "Të dhënat, ngarkesat, analiza modale, zhvendosjet, dimensionimi, sasitë dhe planet, nga i njëjti model si fletët." }; rep.Click += (_, _) => { if (!_busy) ReportWindow.Ask(this); }; m.Items.Add(rep);
+        }
         if (marks is null && (kinds.Contains(SheetKinds.Columns) || kinds.Contains(SheetKinds.Beams)))
         {
             var op = new MenuItem { Header = "Për oponencë (vetëm tipikët)", ToolTip = "Kolonat dhe trarët: një përfaqësues për çdo prerje, ai me më shumë hekur; pjesa tjetër e projektit e plotë. Lista e fletëve tregon cilat marka mbulon secili." };
