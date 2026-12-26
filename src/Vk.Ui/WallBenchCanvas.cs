@@ -105,20 +105,20 @@ sealed class WallBenchCanvas : FrameworkElement
         if (_b is not { } b || _em is null || _sm is null) return; var p = e.GetPosition(this); bool free = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         if (_pan is { } was) { b.Pan(-(p.X - was.X) / _u / _em.K); _pan = p; return; }
         if (_drag is not null) { if (_drag == _elev) b.MoveElevation(In(p, _elev), _em, Tol, free); else if (_drag == _plan) b.MovePlan(In(p, _plan), _em); else b.MoveZone(In(p, _zone), _sm, Tol); InvalidateVisual(); Hinted?.Invoke(); return; }
-        bool sel = b.Tool == WallTool.Select; static bool Any(BeamBench.BenchHit h) => h.Kind is { Length: > 0 };
+        bool sel = b.Tool == WallTool.Select; bool Hot(Part a) => a.D is { } d && BeamBench.HitAt(d, In(p, a), Tol).Kind is { Length: > 0 };
         if (On(p, _elev))
         {
-            var q = In(p, _elev); b.MoveElevation(q, _em, Tol, free); Cursor = !sel ? WallBench.OnZone(b.Tool) ? Cursors.No : Cursors.Cross : b.GripAt(q, _em, Tol) is { } g ? g.Kind is "poshte" or "lart" ? Cursors.SizeNS : Cursors.SizeAll : Any(BeamBench.HitAt(_elev.D!, q, Tol)) ? Cursors.Hand : Cursors.Arrow;
+            var q = In(p, _elev); b.MoveElevation(q, _em, Tol, free); Cursor = !sel ? WallBench.OnZone(b.Tool) ? Cursors.No : Cursors.Cross : b.GripAt(q, _em, Tol) is { } g ? g.Kind is "poshte" or "lart" ? Cursors.SizeNS : Cursors.SizeAll : Hot(_elev) ? Cursors.Hand : Cursors.Arrow;
         }
         else if (On(p, _plan))
         {
-            var q = In(p, _plan); b.Leave(); b.MovePlan(q, _em); Cursor = b.Tool is WallTool.Vert or WallTool.Bound or WallTool.Opening ? Cursors.Cross : !sel ? Cursors.No : b.LengthGrip(_em) is { } g && (g.At - q).Len <= Tol * 1.3 ? Cursors.SizeWE : Any(BeamBench.HitAt(_plan.D!, q, Tol)) ? Cursors.Hand : Cursors.Arrow;
+            var q = In(p, _plan); b.Leave(); b.MovePlan(q, _em); Cursor = b.Tool is WallTool.Vert or WallTool.Bound or WallTool.Opening ? Cursors.Cross : !sel ? Cursors.No : b.LengthGrip(_em) is { } g && (g.At - q).Len <= Tol * 1.3 ? Cursors.SizeWE : Hot(_plan) ? Cursors.Hand : Cursors.Arrow;
         }
         else if (On(p, _zone))
         {
-            var q = In(p, _zone); b.MoveZone(q, _sm, Tol); Cursor = b.Tool == WallTool.Vert || WallBench.OnZone(b.Tool) ? Cursors.Cross : !sel ? Cursors.No : BeamBench.HitAt(_zone.D!, q, Tol) is var h && h.Kind == "rresht" ? b.Locked.Length > 0 || b.Fixed(h.Index) ? Cursors.Hand : Cursors.SizeWE : Any(h) ? Cursors.Hand : Cursors.Arrow;
+            var q = In(p, _zone); b.MoveZone(q, _sm, Tol); Cursor = b.Tool == WallTool.Vert || WallBench.OnZone(b.Tool) ? Cursors.Cross : !sel ? Cursors.No : _zone.D is { } zd && BeamBench.HitAt(zd, q, Tol) is { Kind: "rresht" } h ? b.Locked.Length > 0 || b.Fixed(h.Index) ? Cursors.Hand : Cursors.SizeWE : Hot(_zone) ? Cursors.Hand : Cursors.Arrow;
         }
-        else { b.Leave(); Cursor = On(p, _strip) || On(p, _cards) && Any(BeamBench.HitAt(_cards.D!, In(p, _cards), Tol)) ? Cursors.Hand : Cursors.Arrow; }
+        else { b.Leave(); Cursor = On(p, _strip) || On(p, _cards) && Hot(_cards) ? Cursors.Hand : Cursors.Arrow; }
         InvalidateVisual(); Hinted?.Invoke();
     }
 

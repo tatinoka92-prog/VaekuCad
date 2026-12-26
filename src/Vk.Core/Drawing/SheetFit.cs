@@ -67,26 +67,32 @@ public static class SheetFit
     /// <summary>
     /// Fletët e llojit <paramref name="prefix"/> në formatin <paramref name="target"/>. <paramref name="build"/> i ndërton me zgjedhjet e
     /// dhëna, pa zhvendosjet; ato vihen në fund, sipas çelësave të fletëve të reja. <paramref name="kinds"/> = llojet ku vihet formati
-    /// ("K-TH" dhe "K-S" te soletat).
+    /// ("K-TH" dhe "K-S" te soletat). Pa format (null) fletët mbeten si i vendos programi, vetëm ato që Urimi i do bashkë
+    /// (<see cref="SheetOptions.Groups"/>) bashkohen.
     /// </summary>
-    public static List<Sheet> Run(string prefix, string target, SheetOptions opt, List<string> log, Func<SheetOptions, List<Sheet>> build,
+    public static List<Sheet> Run(string prefix, string? target, SheetOptions opt, List<string> log, Func<SheetOptions, List<Sheet>> build,
                                   Func<SheetOptions, List<Sheet>>? direct = null, params string[] kinds)
     {
         if (kinds.Length == 0) kinds = new[] { prefix };
-        int cls = target[1] - '0'; var memo = new Dictionary<object, object>(ReferenceEqualityComparer.Instance); SheetOptions Fresh() { var o = opt.Bare(); o.Memo = memo; return o; }
+        int cls = target is null ? 0 : target[1] - '0'; var memo = new Dictionary<object, object>(ReferenceEqualityComparer.Instance); SheetOptions Fresh() { var o = opt.Bare(); o.Memo = memo; o.Raw = true; return o; }
         var before = build(Fresh());
         // rregulli i fletës me formatin e zgjedhur, dhe fletët e zakonshme të ndara e të bashkuara: merren ato që dalin me më pak fletë
-        var ways = (direct is null ? new[] { (before, build) } : new[] { (direct(Fresh()), direct), (before, build) }).Select(w => Arrange(prefix, target, cls, opt, Fresh, kinds, w.Item1, w.Item2)).ToList();
-        var made = ways.OrderBy(w => Cost(w.SelectMany(x => x.From))).ThenBy(w => w.Count).First();
-        var was = before.Select(x => Brief(x, "")).ToList(); Renumber(prefix, kinds, before, made);
+        var home = Bind(prefix, null, opt, before.Select(s => (s, new List<Part> { new(s, before, s.Key, "", true) }, "")).ToList(), target is null ? log : new());
+        var was = (target is null ? before.Select(x => (Sheet: x, From: new List<Part>(), How: "")) : home).Select(x => Brief(x.Sheet, "")).ToList(); var made = home;
+        if (target is not null)
+        {
+            var ways = (direct is null ? new[] { (before, build) } : new[] { (direct(Fresh()), direct), (before, build) }).Select(w => Arrange(prefix, target, cls, opt, Fresh, kinds, w.Item1, w.Item2)).ToList();
+            made = Bind(prefix, target, opt, ways.OrderBy(w => Cost(w.SelectMany(x => x.From))).ThenBy(w => w.Count).First(), log);
+        }
+        Renumber(prefix, kinds, before, made);
         var res = made.Select(m => m.Sheet).ToList();
-        foreach (var s in res) if (!before.Contains(s)) s.EditKey = $"{s.Key} · {target}";   // vendosje tjetër: zhvendosjet e saj më vete
+        if (target is not null) foreach (var s in res) if (!before.Contains(s)) s.EditKey = $"{s.Key} · {target}";   // vendosje tjetër: zhvendosjet e saj më vete
         foreach (var s in res) { opt.Apply(s); foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}"); }
-        if (before.Count > 0) opt.OnFit?.Invoke(new FitReport(prefix, target, was, made.Select(m => Brief(m.Sheet, m.How)).ToList())
+        if (before.Count > 0) opt.OnFit?.Invoke(new FitReport(prefix, target ?? "Auto", was, made.Select(m => Brief(m.Sheet, m.How)).ToList())
         {
             With = made.Where(m => m.From.Count > 1).SelectMany(m => m.From.Select(x => (Part: x.S.Key, m.Sheet.Key))).GroupBy(x => x.Part).ToDictionary(g => g.Key, g => g.First().Key),
         });
-        log.Add($"{prefix}: fletët në {target}: {res.Count} ({string.Join(", ", res.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
+        log.Add($"{prefix}: fletët{(target is null ? "" : $" në {target}")}: {res.Count} ({string.Join(", ", res.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return res;
 
         static SheetBrief Brief(Sheet s, string how) => new(s.Code, s.Key, s.Format.Name, s.Scales, Fill(s), how);
@@ -136,7 +142,7 @@ public static class SheetFit
             // sa më pak fletë që nuk nxënë, pastaj sa më pak fletë; shkalla e vet ka përparësi kur dalin po aq
             parts.AddRange(tries.OrderBy(Cost).ThenBy(l => l.Count).ThenBy(l => l.Count(x => x.How.StartsWith("shkalla", StringComparison.Ordinal))).First());
         }
-        return Merge(parts, target, cls, (o, v) => Forced(o, v), wide, opt.With);
+        return Merge(parts, target, cls, (o, v) => Forced(o, v), wide, opt.With, Waiting(prefix, opt, parts.Select(x => x.S)));
     }
 
     /// <summary>Kolonat dhe muret nuk lexohen në 1:100: më mirë fleta ndahet.</summary>
@@ -341,12 +347,12 @@ public static class SheetFit
     }
 
     /// <summary>Fletët e vogla (ose gjysmë bosh) në një fletë të formatit, me radhë: secila me vendosjen e vet, e pandarë.</summary>
-    static List<(Sheet Sheet, List<Part> From, string How)> Merge(List<Part> parts, string target, int cls, Func<string, bool, List<Sheet>> forced, bool wide, IReadOnlyDictionary<string, string>? with)
+    static List<(Sheet Sheet, List<Part> From, string How)> Merge(List<Part> parts, string target, int cls, Func<string, bool, List<Sheet>> forced, bool wide, IReadOnlyDictionary<string, string>? with, HashSet<Sheet> waiting)
     {
         var bins = new List<Bin>();
         foreach (var p in parts)
         {
-            bool free = !p.Locked && p.How != TooBig && p.S.Plans.Count == 0; var e = p.S.Content.Extents;
+            bool free = !p.Locked && p.How != TooBig && p.S.Plans.Count == 0 && !waiting.Contains(p.S); var e = p.S.Content.Extents;
             if (free && bins.FirstOrDefault(b => !b.Shut && Mates(b.Parts[0], p) && Clear(b.Parts, p) && Put(b, p, e)) is not null) continue;
             var n = new Bin { Shut = !free }; bins.Add(n);
             if (free) foreach (bool v in wide ? new[] { false } : new[] { p.S.Format.Vertical, !p.S.Format.Vertical }) n.Open.Add((Of(target, v), new Free(Of(target, v).Area), new List<P2>()));
@@ -387,35 +393,242 @@ public static class SheetFit
             // e vetmja në fletë: më mirë vendosja e programit për atë format sesa fleta e vogël në një cep
             if (p0.How.Length == 0 && forced(p0.S.Owners.FirstOrDefault() ?? "", p0.S.Format.Vertical).FirstOrDefault(s => s.Key == p0.S.Key) is { } own && Class(own.Format) == cls && Clean(own) && own.Scales == p0.S.Scales) return (own, b.Parts, "");
         }
-        var (f, _, at) = b.Open[0]; var a = f.Area; var ex = b.Parts.Select(x => x.S.Content.Extents).ToList(); int n = ex.Count;
-        // rresht (ose kolonë) i rregullt kur nxë: e para majtas lart, e fundit deri te cepi, që vendndodhja e saj të rrijë në fund djathtas
-        double sw = ex.Sum(x => x.W), sh = ex.Sum(x => x.H);
+        var (f, _, at) = b.Open[0]; var ex = b.Parts.Select(x => x.S.Content.Extents).ToList(); Tidy(ex, f.Area, at);
+        var s = Compose(f, b.Parts.Select((x, i) => new Put(x, new P2(at[i].X - ex[i].MinX, at[i].Y - ex[i].MinY), null)).ToList()); if (ex.Count == 1) s.OptKey = p0.S.OptKey;
+        return (s, b.Parts, ex.Count > 1 ? Joined : p0.How);
+    }
+
+    /// <summary>
+    /// Rresht (ose kolonë) i rregullt kur nxë: e para majtas lart, e fundit deri te cepi, që vendndodhja e saj të rrijë në fund djathtas.
+    /// </summary>
+    static bool Tidy(List<Box> ex, Box a, List<P2> at)
+    {
+        int n = ex.Count; double sw = ex.Sum(x => x.W), sh = ex.Sum(x => x.H);
         if (sw + Gap * (n - 1) <= a.W && ex.Max(x => x.H) <= a.H)
         {
             double g = n > 1 ? (a.W - sw) / (n - 1) : 0, x = a.MinX;
             for (int i = 0; i < n; i++) { at[i] = new P2(x, i == n - 1 && n > 1 ? a.MinY : a.MaxY - ex[i].H); x += ex[i].W + g; }
             if (ex.Select(e => e.H).Max() - ex[^1].H > 30) at[^1] = new P2(at[^1].X, a.MaxY - ex[^1].H);
+            return true;
         }
-        else if (sh + Gap * (n - 1) <= a.H && ex.Max(x => x.W) <= a.W)
-        {
-            double g = n > 1 ? (a.H - sh) / (n - 1) : 0, y = a.MaxY; for (int i = 0; i < n; i++) { y -= ex[i].H; at[i] = new P2(a.MinX, y); y -= g; }
-        }
-        var c = new Drawing { Blocks = true }; var s = new Sheet { Format = f, Content = c };
+        if (sh + Gap * (n - 1) > a.H || ex.Max(x => x.W) > a.W) return false;
+        double gy = n > 1 ? (a.H - sh) / (n - 1) : 0, y = a.MaxY; for (int i = 0; i < n; i++) { y -= ex[i].H; at[i] = new P2(a.MinX, y); y -= gy; }
+        return true;
+    }
+
+    /// <summary>Një pjesë në vendin e saj: e gjitha me zhvendosjen <see cref="D"/>, ose çdo bllok me të vetën (<see cref="At"/>).</summary>
+    sealed record Put(Part P, P2 D, Dictionary<string, P2>? At)
+    {
+        public P2 Of(string? blk) => At is not null && blk is not null && At.TryGetValue(blk, out var d) ? d : D;
+    }
+
+    /// <summary>Një fletë nga disa pjesë, secila në vendin e saj: emrat e blloqeve dhe titujt e përsëritur marrin emrin e elementit.</summary>
+    static Sheet Compose(SheetFormat f, List<Put> put)
+    {
+        int n = put.Count; var c = new Drawing { Blocks = true }; var s = new Sheet { Format = f, Content = c };
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var twice = b.Parts.SelectMany(x => Titles(x.S)).GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        for (int i = 0; i < n; i++)
+        var twice = put.SelectMany(x => Titles(x.P.S)).GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        foreach (var x in put)
         {
             // dy fletë me të njëjtin emër (dy gropa "G1"): blloqet mbeten të ndara
-            var q = b.Parts[i].S; string pre = q.Key; for (int m = 2; !names.Add(pre); m++) pre = $"{q.Key}#{m}"; var d = new P2(at[i].X - ex[i].MinX, at[i].Y - ex[i].MinY); string? Name(string? blk) => blk is null ? null : n == 1 ? blk : $"{pre} {blk}";
-            Label(q, twice, out var items); foreach (var it in items) c.Items.Add(it.Move(d) with { Blk = Name(it.Blk) });
-            foreach (var rw in q.Rows) s.Rows.Add(rw with { Block = Name(rw.Block)!, X0 = rw.X0 + d.X, Y0 = rw.Y0 + d.Y, Y1 = rw.Y1 + d.Y });
+            var q = x.P.S; string pre = q.Key; for (int m = 2; !names.Add(pre); m++) pre = $"{q.Key}#{m}"; string? Name(string? blk) => blk is null ? null : n == 1 ? blk : $"{pre} · {blk}";
+            Label(q, twice, out var items); foreach (var it in items) c.Items.Add(it.Move(x.Of(it.Blk)) with { Blk = Name(it.Blk) });
+            foreach (var rw in q.Rows) { var d = x.Of(rw.Block); s.Rows.Add(rw with { Block = Name(rw.Block)!, X0 = rw.X0 + d.X, Y0 = rw.Y0 + d.Y, Y1 = rw.Y1 + d.Y }); }
             foreach (var o in q.Owners) if (!s.Owners.Contains(o)) s.Owners.Add(o);
             foreach (var t in q.Notes) if (!s.Notes.Contains(t)) s.Notes.Add(t);
             foreach (var w in q.Warnings) if (!s.Warnings.Contains(w)) s.Warnings.Add(w);
         }
-        s.Key = string.Join(", ", b.Parts.Select(x => x.S.Key)); s.Title = Title(b.Parts.Select(x => x.S.Title).ToList()); if (n == 1) s.OptKey = p0.S.OptKey;
-        s.Scales = string.Join(", ", b.Parts.SelectMany(x => x.S.Scales.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).Distinct().OrderByDescending(x => int.TryParse(x.Split(':')[^1], out int v) ? v : 0));
-        return (s, b.Parts, n > 1 ? Joined : p0.How);
+        if (n > 1) s.Atoms = put.SelectMany(x => SheetOptions.Atoms("", x.P.S)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        s.Key = string.Join(", ", put.Select(x => x.P.S.Key)); s.Title = Title(put.Select(x => x.P.S.Title).ToList());
+        s.Scales = string.Join(", ", put.SelectMany(x => x.P.S.Scales.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).Distinct().OrderByDescending(x => int.TryParse(x.Split(':')[^1], out int v) ? v : 0));
+        return s;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------- "Nga fletë tjetër"
+
+    /// <summary>I sjelluri pa vendndodhjen e vet kur fleta e ka tashmë atë të të njëjtit element ("VENDNDODHJA M1" dhe "VENDNDODHJA MURI M1").</summary>
+    static Sheet Once(Sheet g, IEnumerable<Sheet> on)
+    {
+        static string Top(Block b) => (b.Items.OfType<Text>().Where(IsTitle).MaxBy(t => t.At.Y)?.S ?? "").Replace("MURI ", "", StringComparison.Ordinal);
+        static List<Block> Keys(Sheet s) => Blocks(s.Content).Where(b => Is(b.Name, "vendndodhja")).ToList();
+        if (g.Code.StartsWith("K-B", StringComparison.Ordinal)) return g;                      // te trarët çdo vendndodhje shënon trarët e vet
+        var have = on.Where(s => s.Owners.Intersect(g.Owners, StringComparer.OrdinalIgnoreCase).Any()).SelectMany(Keys).Select(Top).Where(t => t.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var off = Keys(g).Where(b => have.Contains(Top(b))).Select(b => b.Name).ToHashSet(); if (off.Count > 0) g.Content.Items.RemoveAll(i => i.Blk is { } k && off.Contains(k)); return g;
+    }
+
+    static bool Has(string prefix, Sheet s, string key) => SheetOptions.Atoms(prefix, s).Contains(key, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Fleta me të tjerat në vendin e saj bosh, pa u rritur; null kur nuk nxënë.</summary>
+    internal static Sheet? Into(Sheet host, IReadOnlyList<Sheet> guests)
+    {
+        var none = new List<Sheet>(); Part P(Sheet s) => new(s, none, s.Key, "", true); var on = new List<Put> { new(P(host), new P2(0, 0), null) };
+        foreach (var g in guests) { if ((Whole(host.Format, on, P(g)) ?? Packed(host.Format, on, P(g), true) ?? Room(host.Format, on, P(g)) ?? Packed(host.Format, on, P(g))) is not { } n) return null; on = n; }
+        return Compose(host.Format, on);
+    }
+
+    /// <summary>Fletët që do t'i bashkojë <see cref="Bind"/> (nuk janë ende në një fletë): "Optimizo" nuk i bashkon me të tjera.</summary>
+    static HashSet<Sheet> Waiting(string prefix, SheetOptions opt, IEnumerable<Sheet> all)
+    {
+        var res = new HashSet<Sheet>(ReferenceEqualityComparer.Instance); var l = all.ToList();
+        foreach (var g in opt.GroupsOf(prefix))
+        {
+            var mine = l.Where(s => g.Keys.Any(k => Has(prefix, s, k))).ToList();
+            if (g.Keys.Any(k => !mine.Any(s => Has(prefix, s, k) && Has(prefix, s, g.Keys[0])))) res.UnionWith(mine);
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Elementet që Urimi i do bashkë (<see cref="SheetOptions.Groups"/>) dhe që programi nuk i vuri vetë në një fletë: fleta e të parit mbetet si
+    /// është, tjetri zë vendin bosh – i gjithë, ose bllok pas blloku; kur nuk ka vend, fleta rritet. Ndryshimet me dorë të secilës fletë vijnë me të.
+    /// </summary>
+    static List<(Sheet Sheet, List<Part> From, string How)> Bind(string prefix, string? target, SheetOptions opt, List<(Sheet Sheet, List<Part> From, string How)> made, List<string> log)
+    {
+        var orig = made.ToList(); var pages = new Dictionary<Sheet, (SheetFormat F, List<Put> On, List<Part> From)>(ReferenceEqualityComparer.Instance);
+        foreach (var g in opt.GroupsOf(prefix))
+        {
+            string? first = g.Keys.FirstOrDefault(k => !g.IsCopy(k) && made.Any(m => Has(prefix, m.Sheet, k))); if (first is null) continue;
+            var hosts = made.Where(m => Has(prefix, m.Sheet, first)).Select(m => m.Sheet).ToList();
+            foreach (var k in g.Keys.Where(k => k != first))
+            {
+                if (hosts.Any(h => Has(prefix, h, k) || pages.TryGetValue(h, out var on0) && on0.On.Any(x => Has(prefix, x.P.S, k)))) continue;
+                bool copy = g.IsCopy(k);
+                foreach (var m in (copy ? orig : made).Where(m => Has(prefix, m.Sheet, k) && !hosts.Contains(m.Sheet)).ToList())
+                {
+                    if (m.Sheet.Plans.Count > 0) continue;
+                    var guest = new Part(Own(m.Sheet), m.From[0].Src, m.From[0].Unit, ByHand, true) { From = m.From[0].From };
+                    // fleta e parë e elementit ku ka vend; përndryshe ajo më bosh rritet
+                    var on = hosts.Select(h => (H: h, P: pages.GetValueOrDefault(h))).Select(x => x.P.On is not null ? x : (x.H, P: (x.H.Format, new List<Put> { new(new Part(Own(x.H), made.First(q => ReferenceEquals(q.Sheet, x.H)).From[0].Src, x.H.Key, "", true), new P2(0, 0), null) }, made.First(q => ReferenceEquals(q.Sheet, x.H)).From))).ToList();
+                    bool ok = false; Once(guest.S, on.SelectMany(x => x.P.Item2).Select(x => x.P.S));
+                    foreach (var (h, p) in on) if (target is null || Class(p.Item1) <= target[1] - '0') if ((Whole(p.Item1, p.Item2, guest) ?? (Hand(p.Item2) ? null : Packed(p.Item1, p.Item2, guest, true)) ?? Room(p.Item1, p.Item2, guest)) is { } put) { Take(h, p.Item1, put, p.Item3); ok = true; break; }
+                    // blloqet e të dyve, të vendosura nga e para (jo kur Urimi i ka lëvizur vetë)
+                    if (!ok) foreach (var (h, p) in on) if ((target is null || Class(p.Item1) <= target[1] - '0') && !Hand(p.Item2) && Packed(p.Item1, p.Item2, guest) is { } put) { Take(h, p.Item1, put, p.Item3); ok = true; break; }
+                    if (!ok)
+                    {
+                        var (h, p) = on.OrderBy(x => x.P.Item1.W * x.P.Item1.H * Fill(x.H)).First();
+                        foreach (var f in Bigger(p.Item1)) if (Grown(f, p.Item2, guest, Hand(p.Item2)) is { } put) { Take(h, f, put, p.Item3); ok = true; break; }
+                    }
+                    if (!ok) log.Add($"{k} nuk nxë në fletën e {first}: mbeti te fleta e vet.");
+                    void Take(Sheet h, SheetFormat f, List<Put> put, List<Part> from) { pages[h] = (f, put, copy ? from : from.Concat(m.From).ToList()); if (!copy) made.RemoveAll(q => ReferenceEquals(q.Sheet, m.Sheet)); }
+                }
+            }
+        }
+        for (int i = 0; i < made.Count; i++) if (pages.TryGetValue(made[i].Sheet, out var p)) made[i] = (Compose(p.F, p.On), p.From, ByHand);
+        return made;
+
+        bool Hand(List<Put> l) => l.Any(x => opt.HasEdits(x.P.S.EditKey));
+        // kopje me zhvendosjet dhe fshirjet e veta: fleta e përbashkët mban pastaj ndryshimet e saj
+        Sheet Own(Sheet s)
+        {
+            var c = new Sheet { Code = s.Code, Title = s.Title, Key = s.Key, OptKey = s.OptKey, Scales = s.Scales, Format = s.Format, Content = new Drawing(s.Content.Name) { Blocks = true } };
+            c.EditKey = target is null || opt.HasEdits(s.Key) ? s.Key : $"{s.Key} · {target}";
+            c.Content.Items.AddRange(s.Content.Items); c.Owners.AddRange(s.Owners); c.Rows.AddRange(s.Rows); c.Notes.AddRange(s.Notes); c.Warnings.AddRange(s.Warnings.Where(w => !Bad(w))); opt.Apply(c); c.Warnings.RemoveAll(Bad); return c;
+        }
+        IEnumerable<SheetFormat> Bigger(SheetFormat f)
+        {
+            int top = prefix == "K-B" ? 1 : 0, from = target is not null && Class(f) > target[1] - '0' ? target[1] - '0' : Class(f) - 1; bool v = f.Vertical;
+            for (int c = from; c >= top; c--) { yield return Of(Targets[3 - c], v); if (!OnlyWide(prefix)) yield return Of(Targets[3 - c], !v); }
+        }
+    }
+
+    static Free Rest(SheetFormat f, List<Put> on)
+    {
+        var fr = new Free(f.Area);
+        foreach (var x in on) foreach (var b in Blocks(x.P.S.Content)) fr.Take(b.Box.Min + x.Of(b.Name), b.Box.W, b.Box.H);
+        return fr;
+    }
+    static bool Notes(SheetFormat f, List<Put> on, Part q) => TitleBlock.NotesFit(f, on.Select(x => x.P).Append(q).SelectMany(x => x.S.Notes).Distinct().ToList());
+
+    // vendi i lirë mes blloqeve: elementi i gjithë
+    static List<Put>? Whole(SheetFormat f, List<Put> on, Part q)
+    {
+        var e = q.S.Content.Extents; return Notes(f, on, q) && Rest(f, on).Find(e.W, e.H) is { } at ? on.Append(new Put(q, at - e.Min, null)).ToList() : null;
+    }
+    // … ose bllok pas blloku kur prerjet e tij njihen nga titulli
+    static List<Put>? Room(SheetFormat f, List<Put> on, Part q)
+    {
+        if (Whole(f, on, q) is { } one) return one; if (!Notes(f, on, q)) return null; var free = Rest(f, on);
+        var bl = Blocks(q.S.Content); if (bl.Count < 2 || q.S.Content.Items.Any(i => i.Blk is null)) return null;
+        foreach (var x in on) { var dup = Titles(x.P.S); dup.IntersectWith(Titles(q.S)); if (dup.Count > 0 && (!Label(q.S, dup, out _) || !Label(x.P.S, dup, out _))) return null; }
+        var to = new Dictionary<string, P2>();
+        foreach (var b in bl)
+        {
+            if (free.Find(b.Box.W, b.Box.H) is not { } p) return null;
+            free.Take(p, b.Box.W, b.Box.H); to[b.Name] = p - b.Box.Min;
+        }
+        return on.Append(new Put(q, new P2(0, 0), to)).ToList();
+    }
+    // e njëjta fletë, por me blloqet e të gjithëve të radhitura prapë: pamjet, pastaj prerjet dhe tabelat; vendndodhja e së parës në cep.
+    // neat: vetëm kur dalin në shtylla të rregullta (Columns)
+    static List<Put>? Packed(SheetFormat f, List<Put> on, Part q, bool neat = false)
+    {
+        var all = on.Select(x => x.P).Append(q).ToList(); if (!Notes(f, on, q) || all.Any(x => x.S.Content.Items.Any(i => i.Blk is null))) return null;
+        foreach (var x in on) { var dup = Titles(x.P.S); dup.IntersectWith(Titles(q.S)); if (dup.Count > 0 && (!Label(q.S, dup, out _) || !Label(x.P.S, dup, out _))) return null; }
+        var of = new Dictionary<Block, (int I, string Name)>(ReferenceEqualityComparer.Instance); var l = new List<Block>();
+        for (int i = 0; i < all.Count; i++) foreach (var b in Blocks(all[i].S.Content)) { var c = i == 0 ? b : b with { Name = "+" + b.Name }; of[c] = (i, b.Name); l.Add(c); }
+        var to = all.Select(_ => new Dictionary<string, P2>()).ToList(); List<Put> Done() => all.Select((x, i) => new Put(x, new P2(0, 0), to[i])).ToList();
+        if (neat) { if (Columns(l.Select(b => (of[b].I, b)).ToList(), f.Area) is not { } at) return null; foreach (var (p, b) in at) to[of[b].I][of[b].Name] = p - b.Box.Min; return Done(); }
+        if (Pack(l.OrderBy(b => First(b.Name) ? 0 : 1).ToList(), f) is not { } pk || pk.Pages.Count != 1 || pk.At.Any(x => !of.ContainsKey(x.B))) return null;
+        foreach (var (_, at, b) in pk.At) to[of[b].I][of[b].Name] = at - b.Box.Min;
+        return Done();
+    }
+    static bool First(string n) => n.TrimStart('+') is var x && (Is(x, "tra-") || Is(x, "pamja") || Is(x, "plani"));
+
+    /// <summary>
+    /// Fleta me disa elemente në shtylla, si fletët e tjera të VAEKU-t: pamjet majtas njëra nën tjetrën, prerjet dhe detajet në mes (çdo element nis rresht
+    /// të ri kur ka vend), tabelat djathtas, vendndodhja e të parit në cepin poshtë djathtas. Null kur nuk nxënë kështu.
+    /// </summary>
+    static List<(P2 At, Block B)>? Columns(List<(int I, Block B)> l, Box a)
+    {
+        static bool Table(string n) => n.TrimStart('+') is var x && (Is(x, "tabela") || Is(x, "tabele") || Is(x, "permbledhje"));
+        static bool Key(string n) => Is(n.TrimStart('+'), "vendndodhja");
+        var res = new List<(P2 At, Block B)>(); var key = l.FirstOrDefault(x => Key(x.B.Name)).B;
+        // shtylla nga lart poshtë; e fundit i lë vend vendndodhjes
+        List<(double W, List<Block> L)>? Stack(List<Block> b)
+        {
+            var r = new List<(double W, List<Block> L)>(); double h = 0;
+            foreach (var x in b) { if (x.Box.H > a.H + 0.5) return null; if (r.Count == 0 || h + Gap + x.Box.H > a.H + 0.5) { r.Add((x.Box.W, new() { x })); h = x.Box.H; } else { r[^1].L.Add(x); r[^1] = (Math.Max(r[^1].W, x.Box.W), r[^1].L); h += Gap + x.Box.H; } }
+            return r;
+        }
+        void Put(List<Block> b, double x) { double y = a.MaxY; foreach (var q in b) { y -= q.Box.H; res.Add((new P2(x, y), q)); y -= Gap; } }
+        if (Stack(l.Where(x => First(x.B.Name)).Select(x => x.B).ToList()) is not { } views || Stack(l.Where(x => Table(x.B.Name)).Select(x => x.B).ToList()) is not { } tabs) return null;
+        double x0 = a.MinX, x1 = a.MaxX; foreach (var (w, b) in views) { Put(b, x0); x0 += w + Gap; }
+        // vendndodhja: nën shtyllën e fundit të tabelave, ose në cep para saj
+        Box? corner = null; if (key is not null) { corner = new Box(a.MaxX - key.Box.W, a.MinY, a.MaxX, a.MinY + key.Box.H); res.Add((corner.Value.Min, key)); }
+        for (int i = tabs.Count - 1; i >= 0; i--)
+        {
+            double h = tabs[i].L.Sum(x => x.Box.H + Gap); if (i == tabs.Count - 1 && corner is { } c && h + c.H > a.H + 0.5) x1 = c.MinX - Gap;
+            Put(tabs[i].L, x1 - tabs[i].W); x1 -= tabs[i].W + Gap;
+        }
+        if (x1 < x0 - Gap - 0.5) return null;
+        // mesi: rreshta nga e majta; një rresht që do binte mbi vendndodhjen ndalet para saj
+        var mid = l.Where(x => !First(x.B.Name) && !Table(x.B.Name) && !ReferenceEquals(x.B, key)).OrderBy(x => Key(x.B.Name) ? 1 : 0).ToList();
+        foreach (bool apart in new[] { true, false })
+        {
+            var at = new List<(P2 At, Block B)>(); double x = x0, y = a.MaxY, row = 0; int of = -1; bool ok = true;
+            foreach (var (i, b) in mid)
+            {
+                double w = b.Box.W, h = b.Box.H; if (x > x0 && (apart && of != i && !Key(b.Name) || !Free(x, y))) { y -= row + Gap; x = x0; row = 0; }
+                of = i; if (!Free(x, y) || y - h < a.MinY - 0.5) { ok = false; break; }
+                at.Add((new P2(x, y - h), b)); x += w + Gap; row = Math.Max(row, h);
+                bool Free(double px, double py) => px + w <= x1 + 0.5 && !(corner is { } c && px + w + Gap > c.MinX && py - h - Gap < c.MaxY);
+            }
+            if (ok) { res.AddRange(at); return res; }
+        }
+        return null;
+    }
+
+    // format më i madh: fletët në rresht ose në kolonë; përndryshe e para lart majtas dhe të tjerat në vendin bosh
+    static List<Put>? Grown(SheetFormat f, List<Put> on, Part q, bool hand)
+    {
+        var all = on.Select(x => x.P).Append(q).ToList(); if (!TitleBlock.NotesFit(f, all.SelectMany(x => x.S.Notes).Distinct().ToList())) return null;
+        var ex = all.Select(x => x.S.Content.Extents).ToList(); var at = ex.Select(x => x.Min).ToList();
+        if (Tidy(ex, f.Area, at)) return all.Select((x, i) => new Put(x, at[i] - ex[i].Min, null)).ToList();
+        if (!hand && Packed(f, on, q, true) is { } neat) return neat;
+        if (ex[0].W > f.Area.W || ex[0].H > f.Area.H) return null;
+        var res = new List<Put> { new(all[0], new P2(f.Area.MinX - ex[0].MinX, f.Area.MaxY - ex[0].MaxY), null) };
+        foreach (var x in all.Skip(1)) { if (Room(f, res, x) is not { } n) return null; res = n; }
+        return res;
     }
 
     /// <summary>Titujt e pamjeve në fletë ("PRERJA 1-1", "TABELA PËRMBLEDHËSE" …).</summary>
@@ -428,32 +641,33 @@ public static class SheetFit
     /// </summary>
     static bool Label(Sheet s, HashSet<string> twice, out List<Prim> items)
     {
-        items = s.Content.Items.ToList(); if (twice.Count == 0) return true;
-        string key = s.Key; int cut = key.LastIndexOf(" (", StringComparison.Ordinal); if (cut > 0 && key.EndsWith(')') && int.TryParse(key[(cut + 2)..^1], out _)) key = key[..cut];
-        var boxes = s.Content.BlockBoxes(); double end = s.Content.Extents.MaxX + 0.5; bool all = true;
-        for (int i = 0; i < items.Count; i++)
+    items = s.Content.Items.ToList(); if (twice.Count == 0) return true;
+    string key = s.Code.StartsWith("K-B", StringComparison.Ordinal) && s.Owners.Count == 1 ? s.Owners[0] : s.Key; int cut = key.LastIndexOf(" (", StringComparison.Ordinal); if (cut > 0 && key.EndsWith(')') && int.TryParse(key[(cut + 2)..^1], out _)) key = key[..cut];
+    if (key.IndexOf(" – prerj", StringComparison.OrdinalIgnoreCase) is > 0 and var pr) key = key[..pr];     // "PRERJA 7-7 – MURI M1", jo "… – MURI M1 – PRERJET 4-4 ÷ 8-8"
+    var boxes = s.Content.BlockBoxes(); double end = s.Content.Extents.MaxX + 0.5; bool all = true;
+    for (int i = 0; i < items.Count; i++)
+    {
+        if (items[i] is not Text t || !IsTitle(t) || !twice.Contains(t.S)) continue;
+        var nt = t with { S = $"{t.S} – {key}" }; double x0 = t.At.X, w = t.Width, dw = nt.Width - w, right = x0 + nt.Width; var move = new List<(int, Prim)>();
+        for (int j = 0; j < items.Count; j++)
         {
-            if (items[i] is not Text t || !IsTitle(t) || !twice.Contains(t.S)) continue;
-            var nt = t with { S = $"{t.S} – {key}" }; double x0 = t.At.X, w = t.Width, dw = nt.Width - w, right = x0 + nt.Width; var move = new List<(int, Prim)>();
-            for (int j = 0; j < items.Count; j++)
-            {
-                if (items[j].Blk != t.Blk) continue;
-                if (items[j] is Text x && j != i && Math.Abs(x.At.Y - t.At.Y) < 0.5 && x.At.X > x0 + w && x.At.X < x0 + w + 6) { move.Add((j, x with { At = x.At + new P2(dw, 0) })); right = Math.Max(right, x.At.X + dw + x.Width); }
-                else if (items[j] is Line l && Math.Abs(l.A.X - x0) < 0.1 && Math.Abs(l.B.X - x0 - w) < 0.1 && l.A.Y < t.At.Y && l.A.Y > t.At.Y - 2 && Math.Abs(l.A.Y - l.B.Y) < 0.01) move.Add((j, l with { B = l.B + new P2(dw, 0) }));
-            }
-            double room = t.Blk is { } bk && boxes.TryGetValue(bk, out var bx) ? bx.MaxX + Gap - 2 : end;
-            if (t.Ha != HA.Left || right > Math.Min(room, end)) { if (t.S.StartsWith("PRERJA", StringComparison.Ordinal) || t.S.StartsWith("DETAJI", StringComparison.Ordinal)) all = false; continue; }
-            items[i] = nt; foreach (var (j, x) in move) items[j] = x;
+            if (items[j].Blk != t.Blk) continue;
+            if (items[j] is Text x && j != i && Math.Abs(x.At.Y - t.At.Y) < 0.5 && x.At.X > x0 + w && x.At.X < x0 + w + 6) { move.Add((j, x with { At = x.At + new P2(dw, 0) })); right = Math.Max(right, x.At.X + dw + x.Width); }
+            else if (items[j] is Line l && Math.Abs(l.A.X - x0) < 0.1 && Math.Abs(l.B.X - x0 - w) < 0.1 && l.A.Y < t.At.Y && l.A.Y > t.At.Y - 2 && Math.Abs(l.A.Y - l.B.Y) < 0.01) move.Add((j, l with { B = l.B + new P2(dw, 0) }));
         }
-        return all;
+        double room = t.Blk is { } bk && boxes.TryGetValue(bk, out var bx) ? bx.MaxX + Gap - 2 : end;
+        if (t.Ha != HA.Left || right > Math.Min(room, end)) { if (t.S.StartsWith("PRERJA", StringComparison.Ordinal) || t.S.StartsWith("DETAJI", StringComparison.Ordinal)) all = false; continue; }
+        items[i] = nt; foreach (var (j, x) in move) items[j] = x;
+    }
+    return all;
     }
 
     /// <summary>"ARMIMI I KOLONËS K1 (…)" + "ARMIMI I KOLONËS K2 (…)" → "ARMIMI I KOLONËS K1 (…); K2 (…)": pjesa e parë e përbashkët një herë.</summary>
     static string Title(List<string> l)
     {
-        l = l.Distinct().ToList(); if (l.Count == 1) return l[0];
-        int n = 0; while (l.All(t => t.Length > n) && l.All(t => t[n] == l[0][n])) n++;
-        int dash = l[0][..n].LastIndexOf(" – ", StringComparison.Ordinal); n = dash >= 4 ? dash + 3 : l[0][..n].LastIndexOf(' ') + 1; return n < 4 ? string.Join("; ", l) : l[0][..n] + string.Join("; ", l.Select(t => t[n..]));
+    l = l.Distinct().ToList(); if (l.Count == 1) return l[0];
+    int n = 0; while (l.All(t => t.Length > n) && l.All(t => t[n] == l[0][n])) n++;
+    int dash = l[0][..n].LastIndexOf(" – ", StringComparison.Ordinal); n = dash >= 4 ? dash + 3 : l[0][..n].LastIndexOf(' ') + 1; return n < 4 ? string.Join("; ", l) : l[0][..n] + string.Join("; ", l.Select(t => t[n..]));
     }
 
     // ---------------------------------------------------------------------------------------------------------------- numrat

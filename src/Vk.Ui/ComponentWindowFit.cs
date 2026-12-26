@@ -25,16 +25,14 @@ public sealed partial class ComponentWindow
     {
         _fit = new SheetFitPanel(new SheetFitPanel.Source { Own = Own, Apply = Session.SetFit, Guard = Guard }) { Margin = new Thickness(0, 12, 0, 0) };
         return _fitPane = new ScrollViewer { Content = _fit, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
-        (string, string[]) Own() { var l = SheetKinds.Of(_kind).SelectMany(k => k.Prefixes).Select(x => x.TrimEnd('-')).Where(Mine).ToArray(); return (SheetKinds.NameOf(l[0]), l); }
-        // soletat dhe themeli ndajnë të njëjtin lloj fletësh: secila skedë me prefiksin e vet
-        bool Mine(string x) => _kind == Components.Slabs ? x != "K-TH" : _kind != Components.Foundations || x == "K-TH";
+        (string, string[]) Own() { var l = OwnPrefixes(); return (SheetKinds.NameOf(l[0]), l); }
     }
 
     /// <summary>Formati i ri vlen për gjithë llojin: fleta e hapur ndërtohet prapë, pastaj vijnë numrat e saj të vërtetë.</summary>
     void FitChanged(IReadOnlyList<string> prefixes, string? target) => Dispatcher.BeginInvoke(() => Guard("OPTIMIZO", () =>
     {
         if (_closed) return; string to = target ?? "Auto", what = prefixes.Count > 3 ? "Të gjitha llojet e fletëve" : "Fletët " + string.Join(", ", prefixes); _status.Text = $"{what}: {to}. Eksporti dhe Design i marrin kështu.";
-        if (_item is null || !prefixes.Contains(_item.SheetType)) return; var opt = CloneOpt(); var hand = Pending(); int ver = BenchVersion; if (_seg == Bench) { _noSheets = true; Post(Lvl.Hint, "", () => { _wCodes = null; return null; }); return; }
+        OldCards(); if (_item is null || !prefixes.Contains(_item.SheetType)) return; var opt = CloneOpt(); var hand = Pending(); int ver = BenchVersion; if (_seg == Bench) { _noSheets = true; Post(Lvl.Hint, "", () => { _wCodes = null; return null; }); return; }
         Post(Lvl.Sheets, $"duke i vendosur fletët në {to}…", () => { _wCodes = null; var snap = new Snap { For = ver, Refit = true }; WHand(hand); WSheets(snap, opt); return snap; });
     }));
 }

@@ -113,9 +113,62 @@ public static class BeamSheet
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         var items = groups.Select(g => new Item(g, Rows(g.Rep, r.BeamRowSpans, opt.CutsFor(g.Mark)), Seg.Whole(g.Rep))).ToList();
+        // "Nga fletë tjetër": trarët që Urimi i do bashkë dalin te fleta e të parit; kur nuk nxënë ashtu (trau i gjatë me disa fletë), secili
+        // ndërtohet vetë dhe fletët bashkohen pastaj (SheetFit)
+        var bound = new Dictionary<Item, (List<Item> On, Sheet S)>(ReferenceEqualityComparer.Instance);
+        var away = new HashSet<Item>(ReferenceEqualityComparer.Instance); var solo = new HashSet<Item>(ReferenceEqualityComparer.Instance);
+        foreach (var g in opt.GroupsOf("K-B"))
+        {
+            var set = new List<Item>(); var own = new List<Item>();
+            foreach (var k in g.Keys)
+            {
+                bool copy = g.IsCopy(k); if (items.Find(x => x.G.Mark.Equals(k, StringComparison.OrdinalIgnoreCase)) is not { } it || set.Count == 0 && copy || !copy && (away.Contains(it) || solo.Contains(it) || bound.ContainsKey(it))) continue;
+                set.Add(it); if (!copy) own.Add(it);
+            }
+            if (set.Count < 2) continue;
+            var hp = opt.For("K-B", set[0].G.Mark); var gs = Make(p, lines, set, r, hp.Format is { } hf ? new[] { hf } : fmts, memo, hp.Any ? hp : null);
+            // fleta mbetet sa ishte kur tjetri zë vendin bosh të saj; përndryshe vendosja e programit në formatin më të madh
+            if (!hp.Any)
+            {
+                var alone = set.Select(it => Make(p, lines, new List<Item> { it }, r, fmts, memo)).ToList();
+                if (alone.All(x => x.Warnings.Count == 0) && (gs.Warnings.Count > 0 || SheetFit.Class(gs.Format) < SheetFit.Class(alone[0].Format)))
+                {
+                    for (int k = 0; k < set.Count; k++) alone[k].Key = set[k].G.Mark;
+                    if (SheetFit.Into(alone[0], alone.Skip(1).ToList()) is { } into) gs = into;
+                }
+            }
+            if (gs.Warnings.Count > 0) { solo.UnionWith(own); continue; }
+            bound[set[0]] = (set, gs); away.UnionWith(own.Skip(1));
+        }
+        // fleta mbushet: trarët pasues sa kohë nxënë; pastaj të tjerët e të njëjtit kat, në fund të kateve të tjera
+        Sheet Fill(Sheet sh, List<Item> on, int i)
+        {
+            string lv = LevelKey(items[i].G);
+            var tried = new HashSet<Item>(ReferenceEqualityComparer.Instance);
+            foreach (int pass in new[] { 0, 1, 2 })
+            {
+                int miss = 0;
+                for (int j = i + 1; j < items.Count && miss < (pass == 0 ? 1 : 6); j++)
+                {
+                    var it = items[j];
+                    if (on.Contains(it) || tried.Contains(it) || away.Contains(it) || solo.Contains(it) || bound.ContainsKey(it) || opt.For("K-B", it.G.Mark).Any || pass == 1 && LevelKey(it.G) != lv) continue;
+                    var sh2 = Make(p, lines, on.Append(it).ToList(), r, new[] { sh.Format }, memo);
+                    if (sh2.Warnings.Count > 0) { miss++; tried.Add(it); continue; }
+                    sh = sh2; on.Add(it);
+                }
+            }
+            return sh;
+        }
         int i = 0;
         while (i < items.Count)
         {
+            if (away.Contains(items[i])) { i++; continue; }
+            if (bound.TryGetValue(items[i], out var with))
+            {
+                int n = with.On.Count; var gs = opt.For("K-B", items[i].G.Mark).Any ? with.S : Fill(with.S, with.On, i);
+                Add(gs, with.On); var more = with.On.Skip(n).ToList(); items.RemoveAll(more.Contains); i++;
+                continue;
+            }
             var pk = opt.For("K-B", items[i].G.Mark);
             if (pk.Any)
             {
@@ -134,22 +187,8 @@ public static class BeamSheet
                 i++;
                 continue;
             }
-            // fleta mbushet: trarët pasues sa kohë nxënë; pastaj të tjerët e të njëjtit kat, në fund të kateve të tjera
             var on = new List<Item> { items[i] };
-            string lv = LevelKey(items[i].G);
-            var tried = new HashSet<Item>(ReferenceEqualityComparer.Instance);
-            foreach (int pass in new[] { 0, 1, 2 })
-            {
-                int miss = 0;
-                for (int j = i + 1; j < items.Count && miss < (pass == 0 ? 1 : 6); j++)
-                {
-                    var it = items[j];
-                    if (on.Contains(it) || tried.Contains(it) || opt.For("K-B", it.G.Mark).Any || pass == 1 && LevelKey(it.G) != lv) continue;
-                    var sh2 = Make(p, lines, on.Append(it).ToList(), r, new[] { sh.Format }, memo);
-                    if (sh2.Warnings.Count > 0) { miss++; tried.Add(it); continue; }
-                    sh = sh2; on.Add(it);
-                }
-            }
+            if (!solo.Contains(items[i])) sh = Fill(sh, on, i);
             Add(sh, on);
             items.RemoveAll(it => it != on[0] && on.Contains(it));
             i++;

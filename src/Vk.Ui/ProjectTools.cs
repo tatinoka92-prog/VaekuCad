@@ -116,11 +116,52 @@ static class ProjectTools
             Session.SetFit(mark.Length > 0 ? new[] { mark } : all, t);
             return McpProtocol.Text($"U ruajt: {(mark.Length > 0 ? mark : "të gjitha llojet")} në {t ?? "Auto"}.\n" + SheetOptText() + (next.Length > 0 ? "\n" + next : ""));
         }
+        if (McpProtocol.Str(a, "bring") is { Length: > 0 } bring) return Bring(a, bring, McpProtocol.Bool(a, "copy", false), next);
+        if (McpProtocol.Str(a, "send_back") is { Length: > 0 } back) return SendBack(a, back, next);
         var err = Session.SheetOpt.Set(McpProtocol.Str(a, "mark") ?? "", McpProtocol.Str(a, "format"), S("view_scale"), S("section_scale"), S("detail_scale"));
         if (err is not null) return McpProtocol.Text(err, true);
         Session.SaveSheetOpt();
         return McpProtocol.Text("U ruajt. Zgjedhjet me dorë:\n" + SheetOptText() + (next.Length > 0 ? "\n" + next : ""));
     }
+
+    /// <summary>
+    /// "Nga fletë tjetër" për Claude: elementet <paramref name="names"/> (marka, çelësa fletësh ose kode K-B-03, të ndarë me pikëpresje) dalin te fleta e
+    /// "mark"; provohet më parë, dhe ruhet vetëm ajo që nxë.
+    /// </summary>
+    static JsonObject Bring(JsonObject a, string names, bool copy, string next)
+    {
+        if (Where(a, out var kind, out var cards, out var host) is { } no) return no; var what = new List<string>();
+        foreach (var n in Names(names, cards)) { var l = Atoms(n, kind, cards); if (l.Count == 0) return McpProtocol.Text($"'{n}' nuk u gjet te fletët {kind}. Fletët:\n" + Listed(cards), true); what.AddRange(l.Where(x => !host.Contains(x, StringComparer.OrdinalIgnoreCase) && !what.Contains(x, StringComparer.OrdinalIgnoreCase))); }
+        if (what.Count == 0) return McpProtocol.Text("Janë tashmë në këtë fletë.", true);
+        var t = SheetPlace.Try(kind, Session.Project!, Session.Rules, Session.CopySheetOpt(), host, what, copy, cards); if (!t.Fits) return McpProtocol.Text(t.Say + " Asgjë nuk u ruajt.", true);
+        Session.SheetOpt.Join(kind, t.Host, t.In, copy); Session.SaveSheetOpt(); var now = SheetPlace.Cards(kind, Session.Project!, Session.Rules, Session.CopySheetOpt());
+        return McpProtocol.Text($"U ruajt ({(copy ? "kopje" : "zhvendosje")}). {t.Say}\nFletët {kind} tani:\n" + Listed(now) + (next.Length > 0 ? "\n" + next : ""));
+    }
+
+    static JsonObject SendBack(JsonObject a, string names, string next)
+    {
+        if (Where(a, out var kind, out var cards, out var host) is { } no) return no; var gone = Names(names, cards).Where(n => Session.SheetOpt.Leave(kind, host, n)).ToList();
+        if (gone.Count == 0) return McpProtocol.Text($"Te kjo fletë nuk është sjellë me dorë: {names}.", true); Session.SaveSheetOpt();
+        return McpProtocol.Text($"{string.Join(", ", gone)}: u kthye te fleta e vet.\nFletët {kind} tani:\n" + Listed(SheetPlace.Cards(kind, Session.Project!, Session.Rules, Session.CopySheetOpt())) + (next.Length > 0 ? "\n" + next : ""));
+    }
+
+    /// <summary>Fleta e "mark" (markë, çelës ose kod): lloji, të gjitha fletët e tij dhe elementet që mban.</summary>
+    static JsonObject? Where(JsonObject a, out string kind, out List<SheetCard> cards, out List<string> host)
+    {
+        kind = ""; cards = new(); host = new(); if (Session.Project is not { } p) return NeedProject(); string mark = (McpProtocol.Str(a, "mark") ?? "").Trim(); if (mark.Length == 0) return McpProtocol.Text("Jep \"mark\": elementi ose fleta ku do të sillet (T14 ose K-B-10).", true);
+        kind = System.Text.RegularExpressions.Regex.IsMatch(mark, @"^K-[A-Za-z]+-\d+$") ? SheetPlace.KindOf(mark).ToUpperInvariant() : Item(mark)?.Item.SheetType ?? ""; if (kind.Length == 0) return McpProtocol.Text($"'{mark}' nuk u gjet.", true);
+        if (!SheetOptions.CanGroup(kind)) return McpProtocol.Text("Planet kanë faqen e vet dhe nuk marrin elemente nga fletë të tjera.", true);
+        cards = SheetPlace.Cards(kind, p, Session.Rules, Session.CopySheetOpt()); string k = kind; var at = Atoms(mark, k, cards); if (cards.FirstOrDefault(c => at.Count > 0 && c.Atoms.Contains(at[0], StringComparer.OrdinalIgnoreCase)) is not { } card) return McpProtocol.Text($"'{mark}' nuk ka fletë {kind}. Fletët:\n" + Listed(cards), true);
+        host = card.Atoms.ToList(); return null;
+    }
+    static List<string> Atoms(string name, string kind, List<SheetCard> cards)
+    {
+        bool Eq(string x) => x.Equals(name, StringComparison.OrdinalIgnoreCase); if (cards.FirstOrDefault(c => Eq(c.Code)) is { } byCode) return byCode.Atoms.ToList();
+        var own = cards.SelectMany(c => c.Atoms).FirstOrDefault(Eq); return own is not null ? new() { own } : kind is "K-B" or "K-K" ? new() : cards.Where(c => c.Owners.Any(Eq)).SelectMany(c => c.Atoms).Distinct().ToList();
+    }
+    /// <summary>Emrat ndahen me pikëpresje; me presje vetëm kur nuk janë një titull fletë që e ka vetë.</summary>
+    static List<string> Names(string s, List<SheetCard> cards) => s.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(x => cards.Any(c => c.Atoms.Contains(x, StringComparer.OrdinalIgnoreCase)) ? new[] { x } : x.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToList();
+    static string Listed(List<SheetCard> cards) => string.Join("\n", cards.Select(c => $"  {c.Code} · {c.Format.Name} · {string.Join(", ", c.Atoms)} · e mbushur {c.Fill * 100:0}%"));
 
     /// <summary>Elementi me këtë markë (ose fletë) te cilado dritare; <paramref name="only"/> = vetëm te ajo.</summary>
     public static (ComponentItem Item, string Kind)? Item(string mark, string? only = null)

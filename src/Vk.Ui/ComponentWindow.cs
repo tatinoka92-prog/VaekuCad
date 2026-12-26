@@ -198,7 +198,7 @@ public sealed partial class ComponentWindow : Window
         Closing += OnClosing;
         Closed += (_, _) =>
         {
-            _closed = true; Session.FitChanged -= FitChanged; _fit.Stop(); _lightTimer.Stop();
+            _closed = true; _cardJob++; Session.FitChanged -= FitChanged; _fit.Stop(); _lightTimer.Stop();
             if (_afterClose is { } go) { _afterClose = null; Dispatcher.BeginInvoke(go); }
         };
 
@@ -219,6 +219,7 @@ public sealed partial class ComponentWindow : Window
         {
             if (Shell.FileKey(this, e, _dirty)) return;
             if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { Save(); e.Handled = true; return; }
+            if (SheetKeys(e)) { e.Handled = true; return; }
             if (_seg == Bench) ToBench(e);
         };
     }
@@ -243,27 +244,30 @@ public sealed partial class ComponentWindow : Window
         Put(Middle(), 2);
         Put(_rightSplit = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.B(Ui.Line) }, 3);
         Put(Right(), 4); _rightCol = g.ColumnDefinitions[4];
+        Put(_ghosts, 0); Grid.SetColumnSpan(_ghosts, 5); Panel.SetZIndex(_ghosts, 9);   // hija e elementit që tërhiqet nga lista "Fletët"
         return g;
     }
 
     UIElement ListPane()
     {
         var g = new Grid { Background = Brushes.White };
-        for (int i = 0; i < 5; i++) g.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        for (int i = 0; i < 6; i++) g.RowDefinitions.Add(new RowDefinition { Height = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         void Put(UIElement e, int r) { Grid.SetRow(e, r); g.Children.Add(e); }
-        Put(_leftHead, 0);
+        Put(ListMode(), 0);
+        Put(_leftHead, 1);
         var sg = new Grid();
         sg.Children.Add(_search);
         _searchHint.IsHitTestVisible = false;
         sg.Children.Add(_searchHint);
-        Put(sg, 1);
-        Put(_chips, 2);
+        Put(sg, 2);
+        Put(_chips, 3);
         ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
-        Put(_list, 3);
+        Put(_list, 4);
         var foot = new StackPanel();
         foot.Children.Add(_footCounts);
         foot.Children.Add(_footSheets);
-        Put(new Border { Child = foot, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }, 4);
+        Put(new Border { Child = foot, BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(0, 1, 0, 0) }, 5);
+        Put(_cards, 1); Grid.SetRowSpan(_cards, 4); _cards.Margin = new Thickness(0, 8, 0, 0);
 
         _search.TextChanged += (_, _) => { _searchHint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; FillList(); };
         _list.SelectionChanged += (_, _) =>
@@ -338,6 +342,7 @@ public sealed partial class ComponentWindow : Window
         host.Children.Add(_view3d);
         Put(host, 2);
         var warn = new StackPanel { Background = Brushes.White };
+        warn.Children.Add(_tryBar); warn.Children.Add(_guests);
         // paralajmërimet nuk e mbulojnë fletën: katër rreshta, pjesa tjetër me rrotë
         warn.Children.Add(new ScrollViewer { Content = _warn, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         warn.Children.Add(_resetMoves);
@@ -356,7 +361,7 @@ public sealed partial class ComponentWindow : Window
         _sheetPick.SelectionChanged += (_, _) =>
         {
             if (_loading || _sheetPick.SelectedIndex < 0) return;
-            _sheetIdx = _sheetPick.SelectedIndex; ShowSheet(false); ShowOptions();
+            EndTry(show: false); _sheetIdx = _sheetPick.SelectedIndex; ShowSheet(false); ShowOptions();
         };
         return g;
     }
@@ -648,6 +653,9 @@ public sealed partial class ComponentWindow : Window
         public Dictionary<string, string> Auto = new();
         public List<Sheet>? Sheets;
         public List<SheetScene>? Scenes;
+        /// <summary>Prova "nga fletë tjetër": si del fleta me elementin e sjellë.</summary>
+        public SheetPlace.Trial? Trial;
+        public SheetScene? TrialScene;
         public Dictionary<int, string>? ViewFmt;
         public Model3DGroup? Model;
         public Rect3D Bounds, Focus;
@@ -706,7 +714,7 @@ public sealed partial class ComponentWindow : Window
                 try
                 {
                     res = work();
-                    if (res?.Scenes is { } sc) foreach (var s in sc) s.Warm(SheetScene.MinW(zoom));
+                    res?.TrialScene?.Warm(SheetScene.MinW(zoom)); if (res?.Scenes is { } sc) foreach (var s in sc) s.Warm(SheetScene.MinW(zoom));
                 }
                 catch (System.Exception ex) { err = ex; }
             }
@@ -839,16 +847,17 @@ public sealed partial class ComponentWindow : Window
         });
     }
 
-    void SwitchKind(string kind)
+    void SwitchKind(string kind, SheetCard? open = null, string? mark = null)
     {
         Ask(() =>
         {
             _kind = kind;
             _item = null; _session = null; _view = null; _filter = "all"; _floor = ""; if (_search.Text.Length > 0) _search.Text = "";      // kërkimi i skedës tjetër e linte listën bosh
+            EndTry(show: false); _cards.Show(new(), ""); _cardsOld = true; _cardJob++;
             _sheets.Clear(); _scenes.Clear(); _sheetIdx = -1;
             _sheetView.Show(null, false);
             ShowBench(null); ShowColumn(null); ShowWall(null); ShowSlab(null); _away = false;
-            Tabs(); FirstSegment(); _fit.Reset();
+            Tabs(); FirstSegment(); _fit.Reset(); if (open is not null) { _pendingMark = mark; Want(open); _seg = "Fleta"; Segs(); Layout(); }      // nga lista "Fletët": skeda tjetër hapet te po ajo fletë
             Reload(detail: false);
         }, null);
     }
@@ -986,6 +995,7 @@ public sealed partial class ComponentWindow : Window
 
     void ApplyCore(Snap s)
     {
+        if (s.Trial is { } t) { ShowTry(t, s.TrialScene); return; }
         if (s.Has3D) { _model3d = s.Model; _view3d.Show(s.Model, s.Bounds, s.Focus); return; }
         if (s.ViewFmt is not null) { _viewFmt = s.ViewFmt; ShowOptions(); return; }
         if (s.Codes) { PostSheets(); return; }
@@ -1011,12 +1021,13 @@ public sealed partial class ComponentWindow : Window
         if (s.Late) LateSheets(s);
         if (s.Sheets is not null)
         {
-            string? keepKey = Picked?.Key;
+            EndTry(show: false); string? keepKey = Picked?.Key;
             bool keep = keepKey is not null && s.Sheets.Any(x => x.Key == keepKey);
             _sheets = s.Sheets; _sheetsFor = s.For ?? BenchVersion; bool first = _noSheets; _noSheets = false;
             _scenes = s.Scenes ?? new();
             int idx = keep ? _sheets.FindIndex(x => x.Key == keepKey) : -1;
             if (idx < 0 && _item is not null) idx = _sheets.FindIndex(x => x.Key.Equals(_item.SheetKey, StringComparison.OrdinalIgnoreCase));
+            if (Wanted() is >= 0 and var w) { idx = w; keep |= !s.Fresh; }
             _sheetIdx = _sheets.Count == 0 ? -1 : Math.Max(0, idx);
             if (_cutOf is { } was)
             {
@@ -1043,6 +1054,7 @@ public sealed partial class ComponentWindow : Window
         }
         if (s.Items is not null || s.Fresh || s.Saved) FillList();
         Footer();
+        if (s.Items is not null || s.Saved) OldCards();
         if (s.Saved) { _fit.Reset(); Host.Saved?.Invoke(); }
         if (s.Saved)
             _status.Text = s.Message ?? (s.DocError is { } de ? $"U ruajt në projekt, por jo te skedari: {de}" : $"U ruajt {Session.SavedTo("vk_manual.json")}.{Next}");
@@ -1106,7 +1118,7 @@ public sealed partial class ComponentWindow : Window
         Segs();
         _warn.Text = s is null ? "" : string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = s is not null && Session.SheetOpt.HasEdits(s) ? Visibility.Visible : Visibility.Collapsed;
-        CutBarState();
+        CutBarState(); GuestLook(); if (_cards.Visibility == Visibility.Visible) MarkCards();
         if (!keepView && _seg is "Pamja" or "Prerjet") Segment(_seg);
     }
 
@@ -1400,7 +1412,7 @@ public sealed partial class ComponentWindow : Window
             : (_scales[i].Box.SelectedItem as ComboBoxItem)?.Tag is int v ? v : 0;
         var err = Session.SheetOpt.Set(OptKey, fmt, Of(0), Of(1), Of(2));
         if (err is not null) { _status.Text = err; return; }
-        Session.SaveSheetOpt();
+        Session.SaveSheetOpt(); OldCards();
         _status.Text = $"Zgjedhja u ruajt për {(_applies.SelectedItem as ComboBoxItem)?.Content ?? OptKey} (vk_fletet.json).";
         PostSheets();
     }
@@ -1454,9 +1466,11 @@ public sealed partial class ComponentWindow : Window
         if (!ReferenceEquals(_undoOf, Session.Project)) _undo.Clear();
         int i = _undo.FindLastIndex(x => x.Of(s));
         if (i < 0) { _status.Text = "Asnjë ndryshim i blloqeve të kësaj flete për t'u kthyer."; return; }
-        Session.SheetOpt.Restore(_undo[i]);
+        var was = _undo[i]; if (was.Groups is not null) _wantAtoms = SheetOptions.Atoms(KindOf(s), s).Take(1).ToList();
+        Session.SheetOpt.Restore(was);
         _undo.RemoveAt(i);
         Session.SaveSheetOpt();
+        if (was.Groups is not null) { Placed(); _status.Text = "U kthye vendosja e fundit: elementet janë te fletët ku ishin."; return; }
         PostSheets();
         _status.Text = "U kthye ndryshimi i fundit i blloqeve të fletës.";
     }

@@ -285,17 +285,36 @@ public static partial class ColumnSheet
         var packs = new List<List<int>>();
         var used = new bool[parts.Count];
         double H(int i) => parts[i].MinH(area.W, area.H * 0.7);
+        // "Nga fletë tjetër": kolonat që Urimi i do bashkë ndajnë një A2 si kolonat e vogla; kur nuk nxënë ashtu, secila ndërtohet vetë dhe
+        // fletët bashkohen pastaj (SheetFit)
+        var bound = new Dictionary<int, List<int>>(); var solo = new HashSet<int>();
+        foreach (var g in opt.GroupsOf("K-K"))
+        {
+            var set = new List<int>(); var own = new List<int>();
+            foreach (var k in g.Keys)
+            {
+                int i = parts.FindIndex(x => x.G.Mark.Equals(k, StringComparison.OrdinalIgnoreCase)); bool copy = g.IsCopy(k);
+                if (i < 0 || set.Count == 0 && copy || !copy && (used[i] || solo.Contains(i) || bound.ContainsKey(i))) continue;
+                set.Add(i); if (!copy) own.Add(i);
+            }
+            if (set.Count < 2) continue;
+            if (set.All(i => !double.IsInfinity(H(i))) && set.Sum(H) + sep * (set.Count - 1) <= area.H + 0.1 && TitleBlock.NotesFit(Formats.A2, SharedNotes(set.Select(k => parts[k]).ToList())))
+            {
+                bound[set[0]] = set; foreach (int i in own.Skip(1)) used[i] = true;
+            }
+            else solo.UnionWith(own);
+        }
         for (int i = 0; i < parts.Count; i++)
         {
             if (used[i]) continue;
             used[i] = true;
-            var pack = new List<int> { i };
-            if (r.ColumnsTogether && !double.IsInfinity(H(i)))
+            var pack = bound.GetValueOrDefault(i) ?? new List<int> { i };
+            if (r.ColumnsTogether && !bound.ContainsKey(i) && !solo.Contains(i) && !double.IsInfinity(H(i)))
             {
                 double left = area.H - H(i);
                 for (int j = i + 1; j < parts.Count; j++)
                 {
-                    if (used[j] || double.IsInfinity(H(j)) || H(j) + sep > left + 0.1) continue;
+                    if (used[j] || bound.ContainsKey(j) || solo.Contains(j) || double.IsInfinity(H(j)) || H(j) + sep > left + 0.1) continue;
                     if (!TitleBlock.NotesFit(Formats.A2, SharedNotes(pack.Append(j).Select(k => parts[k]).ToList()))) continue;
                     pack.Add(j); used[j] = true; left -= H(j) + sep;
                 }

@@ -4,7 +4,7 @@ namespace Vk.Core.Drawing;
 /// Zgjedhja me dorë e fletës (VKKOLONA → Formati): një format për të gjitha fletët
 /// ose për një markë të caktuar ("K1" → "A1V"). Null = automatik (A2 → A1V → A0V).
 /// </summary>
-public sealed class SheetOptions
+public sealed partial class SheetOptions
 {
     public string? Format { get; set; }
     /// <summary>Shkalla e prerjeve (10, 20, 25); null = automatike.</summary>
@@ -94,7 +94,7 @@ public sealed class SheetOptions
     {
         Format = Format, SectionScale = SectionScale, ViewScale = ViewScale, DetailScale = DetailScale, Plan = Plan, PerMark = new(PerMark, StringComparer.OrdinalIgnoreCase),
         ViewPerMark = new(ViewPerMark, StringComparer.OrdinalIgnoreCase), SectionPerMark = new(SectionPerMark, StringComparer.OrdinalIgnoreCase), DetailPerMark = new(DetailPerMark, StringComparer.OrdinalIgnoreCase),
-        BeamCuts = BeamCuts.ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.OrdinalIgnoreCase), Only = Only, With = With,
+        BeamCuts = BeamCuts.ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.OrdinalIgnoreCase), Only = Only, With = With, Groups = Groups,
     };
 
     /// <summary>Të njëjtat zgjedhje (me zhvendosjet) pa "Optimizo".</summary>
@@ -153,8 +153,11 @@ public sealed class SheetOptions
     {
         /// <summary>Prerjet e trarëve të fletës (null = sipas rregullit): prerja mund ta ndryshojë çelësin e fletës, prandaj ruhen me markë.</summary>
         public Dictionary<string, List<double>?> Cuts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Elementet e vendosura bashkë me dorë te lloji <see cref="Kind"/>; null = gjendja është e blloqeve të një flete.</summary>
+        public List<SheetGroup>? Groups { get; init; }
+        public string Kind { get; init; } = "";
         /// <summary>Gjendja i përket fletës: i njëjti çelës, ose një tra i përbashkët.</summary>
-        public bool Of(Sheet s) => SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
+        public bool Of(Sheet s) => Groups is not null ? SheetPlace.KindOf(s.Code).Equals(Kind, StringComparison.OrdinalIgnoreCase) : SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
     }
 
     /// <summary>Gjendja e plotë e fletës, me prerjet e trarëve të saj.</summary>
@@ -171,6 +174,7 @@ public sealed class SheetOptions
     /// <summary>Kthen gjendjen e ruajtur me <see cref="Snapshot"/>.</summary>
     public void Restore(Edits e)
     {
+        if (e.Groups is not null) { RestoreGroups(e); return; }
         ClearMoves(e.SheetKey);
         if (e.Moves is { Count: > 0 }) Moves[e.SheetKey] = e.Moves.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
         if (e.Hidden is { Count: > 0 }) Hidden[e.SheetKey] = new List<string>(e.Hidden);

@@ -500,6 +500,24 @@ Butoni **Optimizo fletët** është te fleta e çdo elementi, te fleta e planit 
 Kodi: `Drawing/SheetFit.cs` (bashkimi, ndarja, emrat), `SheetOptions.Fit`, `Sheet.EditKey`, `Vk.Ui/SheetFitPanel.cs`, `SheetFitWindow.cs`,
 `ComponentWindowFit.cs`, `PlanPanelsSheet.cs` (`FitCard`). Testet: `SheetFitTests`. Prova në Windows: pjesët `muret` dhe `plani2`.
 
+## 8e. Një element nga fletë tjetër
+
+Kur një fletë ka vend bosh (p.sh. një tra i vogël vetëm), një element tjetër sillet aty. Te **Fleta** e çdo elementi, mbi listën majtas, kalo nga
+*Elementet* te **Fletët**: çdo fletë me pamjen e vogël, formatin, elementet dhe sa është e mbushur (nën 40 % del me portokalli).
+
+- **Sill**: hap fletën që ka vend, pastaj tërhiq mbi të një element nga lista, shtyp *Sille këtu*, ose Ctrl+C te njëra fletë dhe Ctrl+V te tjetra.
+- **Prova**: fleta duket menjëherë siç do të dalë, me elementin e ri në kornizë blu, dhe shkruhet nëse nxë, nëse rritet formati dhe sa fletë dalin.
+  *Zhvendose* (Enter) e heq nga fleta e vjetër, *Bëj kopje* e lë edhe atje, *Anulo* (Esc) nuk ndryshon gjë.
+- **Radhitja**: pamjet majtas, prerjet në mes, tabelat djathtas, vendndodhja në cep. Prerjet me të njëjtin numër marrin emrin e elementit. Fleta
+  rritet vetëm kur nuk ka vend; me *Optimizo fletët* mbahet formati i zgjedhur.
+- **Kthimi**: Ctrl+Z, ose ✕ te emri i elementit nën fletë. Fletët rinumërohen vetë.
+- Hekuri nuk ndryshon: kopja është vetëm vizatim dhe te sasitë numërohet një herë.
+- Sillen vetëm elemente të të njëjtit lloj fletësh (tra te trarët, mur te muret dhe kafazi). Planet, piketimi, gërmimi dhe hekuri kanë faqen e vet.
+- Claude: te mjeti i fletëve `mark` është fleta (T14 ose K-B-10), `bring` çfarë sillet, `copy` për kopje, `send_back` për kthim.
+
+Kodi: `Drawing/SheetGroups.cs` (zgjedhja, ruhet në `.vaeku`), `SheetPlace.cs` (lista dhe prova), `SheetFit.Bind` dhe `Columns` (vendosja),
+`Vk.Ui/SheetListPane.cs`, `ComponentWindowSheets.cs`. Testet: `SheetPlaceTests`. Prova në Windows: pjesa `dritaret`.
+
 ## 9. Lidhjet analitike
 
 Vizatimi mbetet fizik: trau ose muri rri ku u vizatua (te mesi, te faqja ose te cepi i kolonës). Modeli analitik del vetë prej tij, për çdo kat.

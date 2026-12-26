@@ -285,7 +285,7 @@ public sealed class SheetView : FrameworkElement
     SheetScene? _scene;
     double _zoom = 1;          // px për mm
     Point _pan;                // pika (0,0) e fletës në ekran
-    bool _fitted;
+    bool _fitted, _whole;     // _whole: duket gjithë fleta – mbetet e tillë edhe kur dritarja ndryshon madhësi
     readonly List<string> _sel = new();   // sipas radhës së zgjedhjes: i pari është baza e rreshtimit
     string? _hover;
     enum DragMode { None, Pan, Block, Window }
@@ -336,6 +336,9 @@ public sealed class SheetView : FrameworkElement
     /// <summary>Blloqet e zgjedhura, sipas radhës.</summary>
     public IReadOnlyList<string> Selected => _sel;
     public SheetScene? Scene => _scene;
+    /// <summary>Blloqet e elementit që po sillet nga një fletë tjetër: kornizë blu me vija.</summary>
+    public IReadOnlyCollection<string> Marks { get => _marks; set { _marks = value; InvalidateVisual(); } }
+    IReadOnlyCollection<string> _marks = Array.Empty<string>();
     /// <summary>Zmadhimi aktual (px për mm).</summary>
     public double Zoom => _zoom;
     /// <summary>Pika (0,0) e fletës në ekran (px).</summary>
@@ -347,7 +350,8 @@ public sealed class SheetView : FrameworkElement
         Focusable = true;
         ClipToBounds = true;
         _render.Tick += (_, _) => { _render.Stop(); RenderNow(); };
-        SizeChanged += (_, _) => { if (_scene is null) return; if (!_fitted) Fit(); else RequestRender(); };
+        SizeChanged += (_, _) => { if (_scene is null) return; if (!_fitted || _whole) Fit(); else RequestRender(); };
+        FocusVisualStyle = null;
         Loaded += (_, _) => { SheetPainter.ThinChanged -= Repaint; SheetPainter.ThinChanged += Repaint; if (_fitted) RequestRender(); };
         Unloaded += (_, _) => SheetPainter.ThinChanged -= Repaint;
         System.Windows.Automation.AutomationProperties.SetAutomationId(this, "fleta");
@@ -380,7 +384,7 @@ public sealed class SheetView : FrameworkElement
         if (ActualWidth < 10 || ActualHeight < 10) { _fitted = false; return; }
         _zoom = Math.Max(0.05, Math.Min((ActualWidth - 24) / _scene.W, (ActualHeight - 24) / _scene.H));
         _pan = new Point(ActualWidth / 2 - _scene.W * _zoom / 2, ActualHeight / 2 + _scene.H * _zoom / 2);
-        _fitted = true;
+        _fitted = _whole = true;
         RenderNow();
     }
 
@@ -394,7 +398,7 @@ public sealed class SheetView : FrameworkElement
         _zoom = Math.Max(0.05, Math.Min((ActualWidth - 30) / b.W, (ActualHeight - 30) / b.H));
         var c = new P2((b.MinX + b.MaxX) / 2, (b.MinY + b.MaxY) / 2);
         _pan = new Point(ActualWidth / 2 - c.X * _zoom, ActualHeight / 2 + c.Y * _zoom);
-        _fitted = true;
+        _fitted = true; _whole = false;
         RenderNow();
     }
 
@@ -403,7 +407,7 @@ public sealed class SheetView : FrameworkElement
         double nz = Math.Clamp(_zoom * f, 0.05, 80);
         f = nz / _zoom;
         _pan = new Point(p.X - (p.X - _pan.X) * f, p.Y - (p.Y - _pan.Y) * f);
-        _zoom = nz;
+        _zoom = nz; _whole = false;
         RequestRender();
         InvalidateVisual();
     }
@@ -546,6 +550,7 @@ public sealed class SheetView : FrameworkElement
             if (dash) pen.DashStyle = DashStyles.Dash;
             dc.DrawRectangle(null, pen, new Rect(b.MinX + off.X - 1, -(b.MaxY + off.Y) - 1, b.W + 2, b.H + 2));
         }
+        foreach (var k in _marks) Frame(k, Color.FromRgb(21, 101, 192), 1.8, true);
         if (_hover is not null && !IsSel(_hover)) Frame(_hover, Color.FromArgb(140, 30, 110, 200), 1, true);
         // te grupi, i pari (baza e rreshtimit) del portokalli
         for (int i = _sel.Count - 1; i >= 0; i--) Frame(_sel[i], i == 0 && _sel.Count > 1 ? BaseOrange : SelBlue, 2, false);
@@ -615,7 +620,7 @@ public sealed class SheetView : FrameworkElement
         var p = _mouse = e.GetPosition(this);
         if (_mode == DragMode.Pan)
         {
-            _pan = _panAtDown + (p - _down);
+            _pan = _panAtDown + (p - _down); _whole = false;
             RequestRender();
             InvalidateVisual();
             return;

@@ -265,15 +265,16 @@ Step 'muret: Armimi – shufra me maus, stafa C, Ctrl+Z dhe ruajtja' {
   if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot 'muret_fleta_dore'; $f = Txt '^K-M-\d'; [void](KlikId 'pamja_Armimi'); Settle; NoBox; "$v · $($a.N) → $($c.N) shufra · $($b.S) → $($c.S) stafa · $f · $t"
 }
 Step 'muret: Optimizo fletët në A3 – si dalin, blloku me maus, Pamja, kthimi te Auto' {
-  [void](KlikId 'pamja_Fleta'); Settle 90; NoBox; $k0 = Txt '^K-M-\d+ · \d+ fletë për '; [void](KlikId 'optimizo'); Settle; [void](KlikId 'optimizoShiko')
+  [void](KlikId 'pamja_Fleta'); Settle 90; NoBox; $k0 = Txt '^K-M-\d+ · (\d+ fletë për )?M1$'; [void](KlikId 'optimizo'); Settle; [void](KlikId 'optimizoShiko')
   $a3 = Until { $n = (Id 'optimizoA3').Current.Name; if ($n -match '^A3 (\d+) fletë') { $n } } 120 'si dalin në A3'; Settle 90; $nA = [int]([regex]::Match((Id 'optimizoAuto').Current.Name, '(\d+) fletë').Groups[1].Value); $n3 = [int]([regex]::Match($a3, '(\d+) fletë').Groups[1].Value); Shot 'optimizo_provat'
-  if ($n3 -le $nA) { throw "A3 $n3 fletë, Auto $nA" }; [void](KlikId 'optimizoA3'); [void](KlikId 'optimizoBej'); Settle 120; NoBox; $s = Txt '^Fletët K-M: A3'; $k3 = Txt '^K-M-\d+ · \d+ fletë për '; Shot 'optimizo_a3'; if ($k3 -eq $k0) { throw "pas optimizimit fleta mbeti '$k3'" }
+  if ($n3 -le $nA) { throw "A3 $n3 fletë, Auto $nA" }; [void](KlikId 'optimizoA3'); [void](KlikId 'optimizoBej'); Settle 120; NoBox; $s = Txt '^Fletët K-M: A3'; $k3 = Txt '^K-M-\d+ · (\d+ fletë për )?M1$'; Shot 'optimizo_a3'; if ($k3 -eq $k0) { throw "pas optimizimit fleta mbeti '$k3'" }
   # blloku i lëvizur rri te fleta e re: formati nuk kthehet
-  $b = FindBlock '^Blloku: '; [Inp]::Drag($b.X, $b.Y, $b.X + 12, $b.Y + 10); Start-Sleep -Milliseconds 500; NoBox; $z = Txt 'zhvendosur '; Settle 90; $k = Txt '^K-M-\d+ · \d+ fletë për '; if ($k -ne $k3) { throw "pas zhvendosjes '$k', ishte '$k3'" }
+  $b = FindBlock '^Blloku: '; [Inp]::Drag($b.X, $b.Y, $b.X + 12, $b.Y + 10); Start-Sleep -Milliseconds 500; NoBox; $z = Txt 'zhvendosur '; Settle 90; $k = Txt '^K-M-\d+ · (\d+ fletë për )?M1$'; if ($k -ne $k3) { throw "pas zhvendosjes '$k', ishte '$k3'" }
   [void](KlikId 'pamja_Prerjet'); Settle 90; NoBox; Shot 'optimizo_prerjet'; [void](KlikId 'pamja_Pamja'); Settle; [void](KlikId 'pamja_Fleta'); Settle
-  [void](KlikId 'optimizoAuto'); [void](KlikId 'optimizoBej'); Settle 120; NoBox; $k1 = Txt '^K-M-\d+ · \d+ fletë për '; Shot 'optimizo_auto'; if ($k1 -ne $k0) { throw "te Auto '$k1', ishte '$k0'" }; [void](KlikId 'optimizo'); Settle; "$k0 → $k3 → $k1 · Auto $nA, A3 $n3 fletë · $z"
+  [void](KlikId 'optimizoAuto'); [void](KlikId 'optimizoBej'); Settle 120; NoBox; $k1 = Txt '^K-M-\d+ · (\d+ fletë për )?M1$'; Shot 'optimizo_auto'; if ($k1 -ne $k0) { throw "te Auto '$k1', ishte '$k0'" }; [void](KlikId 'optimizo'); Settle; "$k0 → $k3 → $k1 · Auto $nA, A3 $n3 fletë · $z"
 }
 Step 'muret: elementi i dytë dhe 3D' {
+  [void](KlikId 'pamja_Armimi'); Settle; NoBox
   $l = Rreshtat; if ($l.Count -lt 2) { throw "$($l.Count) rreshta në listë" }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot 'muri_2'; [void](Muri)
   [void](KlikId 'pamja_3D'); Settle 90; NoBox; Shot 'muri_3D'; "$($l.Count) rreshta në listë · $(Txt '^(KALON|NUK KALON|PA ARMIM)')"
 }
@@ -343,6 +344,18 @@ Step 'trarët: Armimi – shufra me maus, stafat, Ctrl+Z dhe ruajtja' {
 }
 Step 'trarët: rreshti i dytë' {
   $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot 'traret_rreshti2'; [void](Benku); $s = @(Els '^segmenti ' 'Button' (Arm)); "$(Txt '^(KALON|NUK KALON|PA ARMIM)') · $($s.Count) segmente"
+}
+# "Nga fletë tjetër": lista e fletëve, një tra nga një fletë tjetër te ajo më bosh, zhvendosja, Ctrl+Z dhe kopja
+Step 'trarët: një tra nga një fletë tjetër – prova, Zhvendose, Ctrl+Z, Bëj kopje' {
+  if ($script:skeda -ne 'traret') { throw "skeda 'traret' nuk është e hapur" }
+  function Fletet { @(Els '^K-B-\d+ .*\d+%' '' (Arm) | Where-Object { $_.Id -match '^fleta_K-B-\d+$' }) }
+  [void](KlikId 'pamja_Fleta'); Settle 90; NoBox; [void](KlikId 'listaFletet'); $l = Until { $x = Fletet; if ($x.Count -gt 0) { $x } } 120 'lista e fletëve'; $l = @($l); Settle 90; Shot 'fletet_lista'; $n0 = $l.Count; if ($n0 -lt 2) { return "vetëm $n0 fletë K-B" }
+  $seen = @($l | Where-Object { -not $_.Off } | Sort-Object { [int]([regex]::Match($_.Name, '(\d+)%').Groups[1].Value) }); $h = $seen[0]; $code = $h.Id.Substring(6); [Inp]::Click($h.X, $h.T + 12); Settle 90; NoBox; [void](Txt "^$code · ")
+  $g = @(Fletet | Where-Object { -not $_.Off -and $_.Id -ne $h.Id })[0]; $from = $g.Id.Substring(6); if (-not (KlikId "sille_$from")) { throw "Sille $from është e fikur" }; $p = Txt "^Nga $from · "; Settle 90; Shot 'fletet_prova'
+  if (-not (KlikId 'fletaZhvendose')) { throw "prova: $p" }; $s = Txt ': u zhvendos'; Settle 120; NoBox; $n1 = @(Fletet).Count; Shot 'fletet_zhvendosur'; if ($n1 -gt $n0) { throw "$n0 → $n1 fletë" }
+  Keys '^z'; $z = Txt '^U kthye vendosja'; Settle 120; NoBox; $n2 = @(Fletet).Count; if ($n2 -ne $n0) { throw "pas Ctrl+Z $n2 fletë, ishin $n0" }
+  [void](KlikId "sille_$from"); [void](Txt "^Nga $from · "); Settle 90; [void](KlikId 'fletaKopje'); $k = Txt ': u kopjua'; Settle 120; NoBox; $n3 = @(Fletet).Count; Shot 'fletet_kopje'; if ($n3 -ne $n0) { throw "kopja: $n3 fletë, ishin $n0" }
+  Keys '^z'; [void](Txt '^U kthye vendosja'); Settle 120; NoBox; [void](KlikId 'listaElementet'); Settle; "$p · $n0 → $n1 → $n2 fletë · $k"
 }
 Step 'soletat: pamjet' { Skeda 'soletat' '^SOLETAT · ' 'soletat' }
 # Armimi: një grup shufrash me tre klikime, diametri i tij, zbrapsja, rrjeta dhe ruajtja; fleta e merr hekurin e ri
@@ -649,7 +662,8 @@ Step 'plani: fleta e punueshme – shkalla, kuota ime, Del, prerja dhe Ctrl+Z' {
 Step 'plani: Optimizo fletët – të gjitha planet në A3 dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   Keys '{ESC}'; [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 120; NoBox; $a = PTxt '^K-SP-\d+ · A\d.* · 1:\d+$'; KK 'optimizo'; Settle 30
-  $b = (ById 'optimizo' (Pln)).Current.BoundingRectangle; [Inp]::Wheel([int]($b.X + $b.Width / 2), [int]($b.Y - 40), -4); Start-Sleep 1; KK 'optimizoA3'; Shot 'plani_optimizo'; KK 'optimizoBej'; $t = Stat; Settle 120; NoBox
+  # kartela e hapur del e gjitha: butoni "Optimizo" mbi këmbën e panelit
+  Start-Sleep 1; KK 'optimizoA3'; Start-Sleep -Milliseconds 400; Shot 'plani_optimizo'; KK 'optimizoBej'; $t = Stat; Settle 120; NoBox
   if ($t -notmatch '^Fletët: A3') { throw $t }; $c = PTxt '^K-SP-\d+ · A3.* · 1:\d+$'; Shot 'plani_optimizo_a3'; if ($c -eq $a) { throw "fleta mbeti '$a'" }
   [void](Harta); Keys '^z'; Settle 120; NoBox; $d = PTxt '^K-SP-\d+ · A\d.* · 1:\d+$'; if ($d -ne $a) { throw "pas Ctrl+Z '$d', ishte '$a'" }
   KK 'optimizo'; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 90; NoBox; "$a → $c → $d"

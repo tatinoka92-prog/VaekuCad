@@ -166,7 +166,7 @@ public sealed partial class PlanWindow
     /// <summary>"Optimizo fletët" nën kartelën e fletës, e palosur; planet e mbajnë zgjedhjen te shënimet e veta, me Ctrl+Z.</summary>
     void FitCard()
     {
-        var b = Ui.Flat("Optimizo fletët " + (_fitOpen ? "▴" : "▾")); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Margin = new Thickness(12, 0, 12, 10); b.ToolTip = "Të gjitha fletët në A3, A2 ose A1, ky lloj ose të gjitha."; AutomationProperties.SetAutomationId(b, "optimizo"); b.Click += (_, _) => Guard("OPTIMIZO", () => { _fitOpen = !_fitOpen; RefreshRight(); }); _right.Children.Add(b);
+        var b = Ui.Flat("Optimizo fletët " + (_fitOpen ? "▴" : "▾")); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Margin = new Thickness(12, 0, 12, 10); b.ToolTip = "Të gjitha fletët në A3, A2 ose A1, ky lloj ose të gjitha."; AutomationProperties.SetAutomationId(b, "optimizo"); b.Click += (_, _) => Guard("OPTIMIZO", () => { _fitOpen = !_fitOpen; RefreshRight(); if (_fitOpen) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => _fitCard?.BringIntoView())); }); _right.Children.Add(b);
         if (!_fitOpen) return;
         _fitCard ??= new SheetFitPanel(new SheetFitPanel.Source { Own = () => ("planet", new[] { "K-SP", "K-KP", "K-GR" }), Model = FitModel, Options = () => { var o = Session.CopySheetOpt(); o.Plan = _s.Notes.Clone(); return o; }, Apply = FitApply, Guard = Guard });
         (_fitCard.Parent as Panel)?.Children.Remove(_fitCard); _right.Children.Add(_fitCard); string now = $"{_s.Version}|{_s.Notes.Fit}"; if (_fitFor != now) { _fitFor = now; _fitCard.Reset(); }
