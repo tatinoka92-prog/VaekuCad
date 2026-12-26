@@ -53,6 +53,20 @@ public class CentersTests
         }
     }
 
+    /// <summary>Gjatë vizatimit muri mund ta mbulojë krejt një tra të shkurtër: trau bëhet pjesë e murit dhe llogaritja vazhdon.</summary>
+    [Theory]
+    [InlineData(700, 1700, 0)]
+    [InlineData(100, 2100, 0)]
+    [InlineData(0, 2200, 0)]
+    [InlineData(900, 1200, 0)]
+    [InlineData(1000, 1000, 120)]
+    [InlineData(1000, 1000, 200)]
+    public void A_beam_swallowed_by_a_wall_does_not_stop_the_plan(double a, double b, double across)
+    {
+        var p = Block(wall: k => Wall("M1", 6000, 2500, 8200, 2500, k)); p.Elements.Add(Beam("T9", 6000 + a, 2500 - across, 6000 + b, 2500 + across, H, 300));
+        var r = new Urim(); var lines = Beams.Lines(p); Assert.All(lines, l => Assert.NotEmpty(l.Spans)); Assert.NotEmpty(Vk.Core.Drawing.PlanSheet.Floors(p, r)); Assert.Equal(3, Centers.Of(p, r).Floors.Count);
+    }
+
     [Fact]
     public void Two_walls_placed_symmetrically_bring_the_centre_back()
     {

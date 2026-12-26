@@ -396,6 +396,7 @@ public static class Beams
         // mbështetjet te trarët (sekondarët mbi primarët) dhe varëset
         foreach (var ln in res) BeamSupports(p, ln, res);
         foreach (var ln in res) Finish(p, ln);
+        res.RemoveAll(ln => ln.Spans.Count == 0); // trau i tëri brenda një muri ose kolone: beton i mbështetjes, pa hapësirë
         PlantedOn(p, res);
         int k = 1;
         foreach (var ln in res.OrderBy(x => x.Z).ThenBy(x => x.Axis, NaturalComparer.Instance).ThenBy(x => x.A.X).ThenBy(x => x.A.Y)) ln.Id = $"BL{k++}";
@@ -742,6 +743,7 @@ public static class Beams
         if (sup[0].Lo > ln.S0 + 100) defs.Add((null, sup[0], ln.S0, sup[0].S));
         for (int k2 = 1; k2 < sup.Count; k2++) defs.Add((sup[k2 - 1], sup[k2], sup[k2 - 1].S, sup[k2].S));
         if (sup[^1].Hi < ln.S1 - 100) defs.Add((sup[^1], null, sup[^1].S, ln.S1));
+        if (defs.Count == 0) return;
         var els = defs.Select(x => ln.Elements.OrderBy(e => PlanDist(ln, e, (x.S0 + x.S1) / 2)).First()).ToList();
         double ElZ(Element e, double s)
         {
