@@ -198,7 +198,7 @@ static class ProjectTools
             .Select(b => $"  {b.Key,-16} x {b.Value.MinX:0.#}–{b.Value.MaxX:0.#}  y {b.Value.MinY:0.#}–{b.Value.MaxY:0.#} mm"));
         if (McpProtocol.Bool(a, "reset", false))
         {
-            Session.SheetOpt.ClearMoves(sh.EditKey);
+            Session.SheetOpt.ClearMoves(sh);
             Session.SaveSheetOpt();
             return McpProtocol.Text($"{sh.Key}: blloqet u kthyen në vendet e programit (edhe ato të fshira).");
         }
@@ -208,12 +208,12 @@ static class ProjectTools
                                     (block.Length > 0 ? $"Blloku '{block}' nuk ekziston. " : "") + "Blloqet:\n" + Blocks(sh), block.Length > 0);
         if (McpProtocol.Bool(a, "delete", false))
         {
-            Session.SheetOpt.HideBlock(sh.EditKey, block);
+            Session.SheetOpt.HideBuilt(sh, block);
             Session.SaveSheetOpt();
             return McpProtocol.Text($"{sh.Key}: '{block}' u fshi nga fleta (ruhet në vk_fletet.json; reset=true e kthen).\nBlloqet tani:\n" + Blocks(SheetOf(hit.Item, hit.Kind, log) ?? sh));
         }
         double dx = McpProtocol.Num(a, "dx", 0), dy = McpProtocol.Num(a, "dy", 0);
-        Session.SheetOpt.MoveBlock(sh.EditKey, block, dx, dy);
+        Session.SheetOpt.MoveBuilt(sh, block, dx, dy);
         Session.SaveSheetOpt();
         var after = SheetOf(hit.Item, hit.Kind, log) ?? sh;
         return McpProtocol.Text($"{sh.Key}: '{block}' u zhvendos {dx:0.#} / {dy:0.#} mm (ruhet në vk_fletet.json; vlen edhe te vizatimi dhe eksporti).\n" +

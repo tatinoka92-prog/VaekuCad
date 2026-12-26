@@ -101,7 +101,7 @@ public sealed partial class SheetOptions
     /// <summary>Të njëjtat zgjedhje (me zhvendosjet) pa "Optimizo".</summary>
     public SheetOptions NoFit()
     {
-        var o = Bare(); if (o.Plan is { } n && (n.Fit is not null || n.Fits is not null)) { n = n.Clone(); n.Fit = null; n.Fits = null; o.Plan = n.Empty ? null : n; } foreach (var kv in Moves) o.Moves[kv.Key] = kv.Value; foreach (var kv in Hidden) o.Hidden[kv.Key] = kv.Value; return o;
+        var o = Bare(); if (o.Plan is { } n && (n.Fit is not null || n.Fits is not null)) { n = n.Clone(); n.Fit = null; n.Fits = null; o.Plan = n.Empty ? null : n; } foreach (var kv in Moves) o.Moves[kv.Key] = kv.Value; foreach (var kv in Hidden) o.Hidden[kv.Key] = kv.Value; o.Details = Details; o.Pages = Pages; o.Own = Own; return o;
     }
 
     /// <summary>Shënimet e planit të strukturave të ndryshuara me dorë: etiketat dhe kuotat e lëvizura, të zvogëluara ose të fikura.</summary>
@@ -115,7 +115,7 @@ public sealed partial class SheetOptions
 
     /// <summary>Ka diçka të ndryshuar me dorë te fleta (zhvendosje, blloqe të fshira ose rreshta trarësh të prerë/bashkuar).</summary>
     public bool HasEdits(string sheetKey) => MovesFor(sheetKey) is { Count: > 0 } || HiddenFor(sheetKey) is { Count: > 0 };
-    public bool HasEdits(Sheet s) => HasEdits(s.EditKey) || s.Rows.Any(r => CutsFor(r.Mark) is not null);
+    public bool HasEdits(Sheet s) => HasEdits(s.EditKey) || s.Rows.Any(r => CutsFor(r.Mark) is not null) || DetailsIn(s).Any(d => d.X is not null);
 
     /// <summary>Fsheh një bllok të fletës (ruhet te zgjedhjet).</summary>
     public void HideBlock(string sheetKey, string block)
@@ -128,7 +128,7 @@ public sealed partial class SheetOptions
     /// <summary>Fsheh bllokun te fleta e ndërtuar tashmë (dritarja, pa rindërtuar) dhe e ruan te zgjedhjet.</summary>
     public void HideBuilt(Sheet s, string block)
     {
-        HideBlock(s.EditKey, block);
+        if (DetailAt(block) is { } own) { Details.Remove(own); } else HideBlock(s.EditKey, block);
         s.Content.Items.RemoveAll(x => x.Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase));
         s.Warnings.RemoveAll(w => w.StartsWith($"{MovedPrefix}{BlockName(block)}'", StringComparison.OrdinalIgnoreCase));
     }
@@ -156,14 +156,18 @@ public sealed partial class SheetOptions
         public Dictionary<string, List<double>?> Cuts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>Elementet e vendosura bashkë me dorë te lloji <see cref="Kind"/>; null = gjendja është e blloqeve të një flete.</summary>
         public List<SheetGroup>? Groups { get; init; }
+        /// <summary>Detajet e bibliotekës te fletët e llojit <see cref="Kind"/>, dhe faqet K-D.</summary>
+        public List<Vk.Core.Details.PlacedDetail>? Placed { get; init; }
+        public List<Vk.Core.Details.DetailPage>? PagesWere { get; init; }
         public string Kind { get; init; } = "";
         /// <summary>Gjendja i përket fletës: i njëjti çelës, ose një tra i përbashkët.</summary>
-        public bool Of(Sheet s) => Groups is not null ? SheetPlace.KindOf(s.Code).Equals(Kind, StringComparison.OrdinalIgnoreCase) : SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
+        public bool Of(Sheet s) => Groups is not null || SheetKey.Length == 0 ? SheetPlace.KindOf(s.Code).Equals(Kind, StringComparison.OrdinalIgnoreCase) : SheetKey.Equals(s.EditKey, StringComparison.OrdinalIgnoreCase) || s.Rows.Any(r => Cuts.ContainsKey(r.Mark));
     }
 
     /// <summary>Gjendja e plotë e fletës, me prerjet e trarëve të saj.</summary>
     public Edits Snapshot(Sheet s) => Snapshot(s.EditKey) with
     {
+        Kind = SheetPlace.KindOf(s.Code), Placed = SnapshotDetails(SheetPlace.KindOf(s.Code)).Placed, PagesWere = SnapshotDetails(SheetPlace.KindOf(s.Code)).PagesWere,
         Cuts = s.Rows.Select(r => r.Mark).Distinct().ToDictionary(m => m, m => CutsFor(m)?.ToList(), StringComparer.OrdinalIgnoreCase),
     };
 
@@ -175,7 +179,9 @@ public sealed partial class SheetOptions
     /// <summary>Kthen gjendjen e ruajtur me <see cref="Snapshot"/>.</summary>
     public void Restore(Edits e)
     {
+        if (e.Placed is not null) RestoreDetails(e);
         if (e.Groups is not null) { RestoreGroups(e); return; }
+        if (e.SheetKey.Length == 0) return;
         ClearMoves(e.SheetKey);
         if (e.Moves is { Count: > 0 }) Moves[e.SheetKey] = e.Moves.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
         if (e.Hidden is { Count: > 0 }) Hidden[e.SheetKey] = new List<string>(e.Hidden);
@@ -197,6 +203,12 @@ public sealed partial class SheetOptions
         return any;
     }
 
+    /// <summary>Kthen fletën si e rreshton programi: blloqet, dhe detajet e bibliotekës te vendi që gjen ai.</summary>
+    public bool ClearMoves(Sheet s)
+    {
+        bool any = ClearMoves(s.EditKey); if (SheetPlace.KindOf(s.Code) == Vk.Core.Details.DetailSheet.Kind) return Unfreeze(PageOf(s)) || any;
+        foreach (var d in DetailsIn(s).Where(d => d.X is not null)) { d.X = d.Y = null; d.On = null; any = true; } return any;
+    }
     /// <summary>Kthen blloqet e fletës në vendet e pluginit (edhe ato të fshira); false kur nuk kishte ndryshime.</summary>
     public bool ClearMoves(string sheetKey)
     {
@@ -258,12 +270,12 @@ public sealed partial class SheetOptions
     /// </summary>
     public void MoveBuilt(Sheet s, string block, double dx, double dy)
     {
-        MoveBlock(s.EditKey, block, dx, dy);
+        if (DetailAt(block) is { } own) MoveDetail(own, s, dx, dy); else MoveBlock(s.EditKey, block, dx, dy);
         var v = new P2(dx, dy);
         var items = s.Content.Items;
         for (int i = 0; i < items.Count; i++)
             if (items[i].Blk is { } b && b.Equals(block, StringComparison.OrdinalIgnoreCase)) items[i] = items[i].Move(v);
-        Warn(s, MovesFor(s.EditKey)?.Keys ?? (IEnumerable<string>)Array.Empty<string>());
+        WarnDetails(s, DetailsIn(s));
     }
 
     public SheetFormat? FormatFor(string mark) =>

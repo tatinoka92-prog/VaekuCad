@@ -33,7 +33,7 @@ public static class PileSheet
         res.AddRange(capSheets.Select(x => x.Sheet));
         foreach (var sh in res)
         {
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         return res;

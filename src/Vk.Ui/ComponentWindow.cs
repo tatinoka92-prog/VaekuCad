@@ -1480,7 +1480,7 @@ public sealed partial class ComponentWindow : Window
         var s = Picked;
         if (s is null) return;
         Remember(s);
-        bool any = Session.SheetOpt.ClearMoves(s.EditKey);
+        bool any = Session.SheetOpt.ClearMoves(s);
         foreach (var m in s.Rows.Select(r => r.Mark).Distinct()) if (Session.SheetOpt.CutsFor(m) is not null) { Session.SheetOpt.SetCuts(m, null); any = true; }
         if (any) Session.SaveSheetOpt();
         PostSheets();

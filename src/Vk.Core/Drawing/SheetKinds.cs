@@ -49,17 +49,21 @@ public static class SheetKinds
     public static readonly SheetKind Joists = new("Soletat me traveta", new[] { "K-ST-" }, "joist",
         p => p.Of(Cat.Slab).Any() || p.Of(Cat.Beam).Any(), (p, r, o, l) => Pipeline.JoistSheets(p, r, l, opt: o));
 
+    /// <summary>Fletët me detaje nga biblioteka: vetëm kur përdoruesi ka shtuar faqe.</summary>
+    public static readonly SheetKind Details = new("Detajet konstruktive", new[] { "K-D-" }, "detail",
+        p => true, (p, r, o, l) => Pipeline.DetailSheets(p, r, l, opt: o)) { Needs = o => o.Pages.Count > 0 };
+
     /// <summary>Hekuri i projektit dhe plani i prerjes: nga të gjitha elementet, prandaj vjen i fundit.</summary>
     public static readonly SheetKind Cutting = new("Hekuri dhe prerja", new[] { "K-PR-" }, "cut",
         p => p.Elements.Count > 0, (p, r, o, l) => Pipeline.CuttingSheets(p, r, l, out _, 1, o));
 
-    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, SettingOut, Digs, Sections, Slabs, Stairs, Ramps, Pools, Joists, Cutting };
+    public static readonly SheetKind[] All = { Columns, Walls, Beams, Plans, SettingOut, Digs, Sections, Slabs, Stairs, Ramps, Pools, Joists, Details, Cutting };
 
     /// <summary>Emri i shkurtër i çdo prefiksi, për "Optimizo fletët": trarët, muret …</summary>
     public static string NameOf(string prefix) => prefix switch
     {
         "K-K" => "kolonat", "K-M" => "muret", "K-B" => "trarët", "K-SP" => "planet e strukturave", "K-KP" => "piketimi", "K-GR" => "gërmimi", "K-PO" => "prerjet e objektit", "K-TH" => "themelet", "K-S" => "soletat",
-        "K-SH" => "shkallët", "K-RA" => "rampat", "K-PI" => "pishinat", "K-ST" => "travetat", "K-PR" => "hekuri dhe prerja", _ => prefix,
+        "K-SH" => "shkallët", "K-RA" => "rampat", "K-PI" => "pishinat", "K-ST" => "travetat", "K-D" => "detajet", "K-PR" => "hekuri dhe prerja", _ => prefix,
     };
     /// <summary>Prefiksat e llojeve që ka projekti (K-K, K-M …), me radhën e fletëve.</summary>
     public static List<string> PrefixesIn(VkProject p, SheetOptions opt) => All.Where(k => k.In(p, opt)).SelectMany(k => k.Prefixes).Select(x => x.TrimEnd('-')).ToList();
@@ -77,7 +81,7 @@ public static class SheetKinds
     }
 
     /// <summary>Fletët që prodhon një skedë e dritares së armimit (soletat: K-S dhe K-ST).</summary>
-    public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans, SettingOut, Digs, Sections } : ComponentKinds.Get(component).Sheets;
+    public static SheetKind[] Of(string component) => component == Components.Plan ? new[] { Plans, SettingOut, Digs, Sections } : component == Components.Details ? new[] { Details } : ComponentKinds.Get(component).Sheets;
 
     /// <summary>
     /// Paketat e llojit, një për çdo prefiks: radieri K-TH- dhe soletat K-S- ndajnë rreshtin, soletat nisin pas radierit (si te

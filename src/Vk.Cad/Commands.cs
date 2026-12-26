@@ -145,6 +145,7 @@ public sealed class Commands
             "\n  VKPIKETIM    plani i piketimit K-KP: themeli 1:100 dhe tabelat e largësive nga akset (kolonat, muret, themelet, pilotat), pikat e topografit" +
             "\n  VKGERMIM     gërmimi K-GR: plani i gropës me mbrojtjen e çdo ane dhe prerjet (gropa vizatohet te dritarja Plani)" +
             "\n  VKPRERJE     prerjet e objektit K-PO: 1-1, 2-2 … (vija vizatohet te dritarja Plani, mënyra Prerjet)" +
+            "\n  VKDETAJE     fletët K-D me detaje konstruktive nga biblioteka (zgjidhen te VAEKU struct, skeda Detajet)" +
             "\n  VKSOLETE     armimi i soletave K-S dhe i radierit K-TH mbi planet K-SP (rrjeta e poshtme/sipërme, X/Y; pa trarë dhe transferuese)" +
             "\n  VKSHKALLE    armimi i shkallëve K-SH: prerjet e krahëve 1:25 me hekurat e shpalosur, gjunjët me kryqëzim, plani 1:50, tabelat" +
             "\n  VKRAMPE      armimi i rampave K-RA: skema tërthore/gjatësore, gjunjët, skaji i lirë; prerja 1:50, plani, prerja tërthore dhe detajet 1:20" +
@@ -572,6 +573,14 @@ public sealed class Commands
         if (!EnsureProject()) return; Session.Log.Clear(); var sheets = Pipeline.SectionSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         if (sheets.Count == 0) { Ed.WriteMessage("\nS'ka prerje: vizatoje vijën te dritarja Plani i strukturave, mënyra \"Prerjet\".\n"); return; }
         DrawSheets(sheets, "K-PO-", SheetRows.Sections, false); ZoomToSheet(sheets[0].Code); Flush();
+    });
+
+    /// <summary>K-D: detajet konstruktive nga biblioteka, me përmasat dhe hekurin e projektit.</summary>
+    [CommandMethod("VKDETAJE")] public void DetailPages() => Safe("VKDETAJE", () =>
+    {
+        if (!EnsureProject()) return; Session.Log.Clear(); var sheets = Pipeline.DetailSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
+        if (sheets.Count == 0) { Ed.WriteMessage("\nS'ka fletë me detaje: shtoji te VAEKU struct, skeda \"Detajet\".\n"); return; }
+        DrawSheets(sheets, "K-D-", SheetRows.Details, false); ZoomToSheet(sheets[0].Code); Flush();
     });
 
     /// <summary>Rreshti i fletëve të planeve në model space: mbi trarët.</summary>

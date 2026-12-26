@@ -326,8 +326,8 @@ public static class DigSheet
         foreach (var g in notes.Digs)
         {
             var dd = DigDesign.Of(p, g, r); if (g.Error.Length > 0 || dd.Parts.Count == 0) continue; var gs = Groups(dd); var raft = Raft(p, g);
-            var sheet = PlanSheetOf(p, dd, gs, r, opt); sheet.Code = next(); sheet.Key = g.Name; sheet.Owners.Add(g.Name); opt?.Apply(sheet); res.Add(sheet);
-            foreach (var q in gs) { var s = SectionSheet(dd, q, raft, r, opt); s.Code = next(); s.Key = $"{g.Name} {q.Letter}"; s.Owners.Add(g.Name); opt?.Apply(s); res.Add(s); }
+            var sheet = PlanSheetOf(p, dd, gs, r, opt); sheet.Code = next(); sheet.Key = g.Name; sheet.Owners.Add(g.Name); opt?.Apply(sheet, p, r); res.Add(sheet);
+            foreach (var q in gs) { var s = SectionSheet(dd, q, raft, r, opt); s.Code = next(); s.Key = $"{g.Name} {q.Letter}"; s.Owners.Add(g.Name); opt?.Apply(s, p, r); res.Add(s); }
         }
         return res;
     }

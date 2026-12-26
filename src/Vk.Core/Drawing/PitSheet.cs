@@ -24,7 +24,7 @@ public static class PitSheet
         foreach (var pd in pits)
         {
             var sh = Make(p, pd, r, nextCode(), raftRef, opt);
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
             res.Add(sh);
         }

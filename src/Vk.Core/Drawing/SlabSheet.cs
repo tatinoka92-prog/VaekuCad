@@ -76,7 +76,7 @@ public static class SlabSheet
             See(made.Select(x => x.S).ToList());
             foreach (var (s, _) in made)
             {
-                opt.Apply(s);
+                opt.Apply(s, p, r);
                 foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
                 res.Add(s);
             }
@@ -114,7 +114,7 @@ public static class SlabSheet
         }
         foreach (var (s, raft) in made) s.Code = nextCode(raft);
         See(made.Select(x => x.S).ToList());
-        foreach (var (s, _) in made) opt.Apply(s);
+        foreach (var (s, _) in made) opt.Apply(s, p, r);
         return made.Select(x => x.S).ToList();
     }
 

@@ -24,7 +24,7 @@ public static partial class RampSheet
         var res = cases.SelectMany(rc => PileSheet.Pack(new List<RampCase> { rc }, (part, pk) => Content(p, r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-RA", x.Mark))).Select(x => x.Sheet).ToList();
         foreach (var sh in res)
         {
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         return res;

@@ -200,7 +200,7 @@ public static class CutSheet
             foreach (var c in notes.Cuts.Where(c => c.Pages.Count > 0)) { var m = CutModel.Of(p, r, c, solids); foreach (var pg in c.Pages) all.Add((c, pg, Prepare(p, r, c, pg, m, names, ds))); }
             if (opt?.Memo is { } keep) keep[notes] = all;
         }
-        foreach (var (c, pg, x) in all) { var s = Make(p, r, c, pg, x, opt?.For("K-PO").Format?.Name); s.Code = next(); opt?.Apply(s); res.Add(s); }
+        foreach (var (c, pg, x) in all) { var s = Make(p, r, c, pg, x, opt?.For("K-PO").Format?.Name); s.Code = next(); opt?.Apply(s, p, r); res.Add(s); }
         return res;
     }
 }

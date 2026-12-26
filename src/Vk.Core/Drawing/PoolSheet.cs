@@ -19,7 +19,7 @@ public static class PoolSheet
         var res = cases.SelectMany(pc => PileSheet.Pack(new List<PoolCase> { pc }, (part, pk) => Content(p, r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-PI", x.Mark))).Select(x => x.Sheet).ToList();
         foreach (var sh in res)
         {
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         return res;

@@ -9,7 +9,7 @@ namespace Vk.Core.Drawing;
 public static class SheetRows
 {
     public const double Columns = 0, Walls = 1400, Beams = 2800, Plans = 4200, Slabs = 5600,
-                        Stairs = 7000, Ramps = 8000, Pools = 9000, Joists = 10000, Rules = 11000, Library = 12000, Cutting = 13000, Cover = 14000, SettingOut = 15000, Digs = 16000, Sections = 17200;
+                        Stairs = 7000, Ramps = 8000, Pools = 9000, Joists = 10000, Rules = 11000, Library = 12000, Cutting = 13000, Cover = 14000, SettingOut = 15000, Digs = 16000, Sections = 17200, Details = 18400;
     public const double Gap = 50;
 
     /// <summary>Rreshti sipas prefiksit të kodit (K-K-, K-M- …); i panjohuri bie mbi të gjithë.</summary>
@@ -23,6 +23,7 @@ public static class SheetRows
         "K-KP-" => SettingOut,
         "K-GR-" => Digs,
         "K-PO-" => Sections,
+        "K-D-" => Details,
         "K-S-" or "K-TH-" => Slabs,
         "K-SH-" => Stairs,
         "K-RA-" => Ramps,
@@ -169,6 +170,13 @@ public sealed class SheetPack
     static List<P2> ReadPts(BinaryReader r) { int n = r.ReadInt32(); var l = new List<P2>(n); for (int i = 0; i < n; i++) l.Add(ReadPt(r)); return l; }
     static void Opt(BinaryWriter w, string? s) { w.Write(s is not null); if (s is not null) w.Write(s); }
     static string? ReadOpt(BinaryReader r) => r.ReadBoolean() ? r.ReadString() : null;
+
+    /// <summary>Një vizatim i vetëm (detajet e ruajtura nga përdoruesi).</summary>
+    internal static void WriteDrawing(Stream s, Drawing d) { using var w = new BinaryWriter(s, Encoding.UTF8, leaveOpen: true); w.Write(Version); w.Write(d.Items.Count); foreach (var it in d.Items) WritePrim(w, it, Version); }
+    internal static Drawing ReadDrawing(Stream s)
+    {
+        using var r = new BinaryReader(s, Encoding.UTF8, leaveOpen: true); int v = r.ReadInt32(); if (v > Version) throw new InvalidDataException("Detaji është nga një version më i ri i programit."); int n = r.ReadInt32(); var d = new Drawing("detaj"); for (int i = 0; i < n; i++) d.Items.Add(ReadPrim(r, v)); return d;
+    }
 
     static void WritePrim(BinaryWriter w, Prim it, int ver)
     {

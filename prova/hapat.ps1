@@ -674,7 +674,7 @@ Step 'plani: prerja 1-1 e objektit – gjithë katet, me armim, vetëm KATI 1, v
   $n = Ndryshime; Keys '{ESC}'; [void](Click '^Prerjet$' 'Button' 5 (Pln)); Settle 120; NoBox; KK 'poPergjate'; $t = Stat; if ($t -notmatch '^\+ prerja 1-1') { throw "vija: $t" }; Settle 120; NoBox; $a = Koka '^K-PO-01 · PRERJA 1-1 · të gjitha katet · pa armim'; Shot 'prerja_objekti'
   KK 'poMeArmim'; Settle 120; NoBox; $b = Koka 'të gjitha katet · me armim'; Settle 120; if ((ById 'poFleta' (Pln)).Current.HelpText -notmatch ' hekura [1-9]') { throw "pa hekur: $((ById 'poFleta' (Pln)).Current.HelpText)" }; Shot 'prerja_armim'
   KK 'poVetem_KATI1'; Settle 120; NoBox; $c = Koka ' · KATI 1 · me armim'; Settle 120; Shot 'prerja_kati'
-  KK 'poAksi'; Keys '^a'; Keys '180{ENTER}'; $u = Stat; Settle 120; NoBox; $v = (ById 'poAksi' (Pln)).Current.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value; if ($v -notmatch '^180') { throw "nga aksi: $v · $u" }
+  KK 'poAksi'; Keys '^a'; Keys '180{ENTER}'; $u = Stat; Settle 120; NoBox; $v = (ById 'poAksi' (Pln)).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value; if ($v -notmatch '^180') { throw "nga aksi: $v · $u" }
   # vija, armimi, kati dhe largësia: katër hapa mbrapsht dhe prerja nuk është më
   foreach ($i in 1..4) { Keys '^z'; Settle 120; NoBox }; [void](Koka '^$'); if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }
   $x = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($x.X, $x.Y); Settle 90; NoBox; "$t · $a · $b · $c · $u"

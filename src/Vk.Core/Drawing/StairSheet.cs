@@ -22,7 +22,7 @@ public static class StairSheet
         var res = cases.SelectMany(sc => PileSheet.Pack(new List<StairCaseDesign> { sc }, (part, pk) => Content(p, r, part, pk), next, x => (opt ?? SheetOptions.Auto).For("K-SH", x.Mark))).Select(x => x.Sheet).ToList();
         foreach (var sh in res)
         {
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         return res;

@@ -21,7 +21,7 @@ public static partial class JoistSheet
         var res = floors.SelectMany(jf => PileSheet.Pack(new List<JoistFloor> { jf }, (part, pk) => Content(p.Scope(jf.Fl.Tower), r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-ST", Owner(x)))).Select(x => x.Sheet).ToList();
         foreach (var sh in res)
         {
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         return res;

@@ -984,7 +984,7 @@ public static class StairHeight
                 foreach (var w in warn.Concat(Warnings(tw))) sh.Warnings.Add(w);
                 if (extra is not null) sh.Warnings.Add(extra);
                 if (sa.CutCount == 0 || sb.CutCount == 0) sh.Warnings.Add("Një nga prerjet nuk pret asnjë element.");
-                opt?.Apply(sh);
+                opt?.Apply(sh, p, r);
                 return sh;
             }
         }

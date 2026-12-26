@@ -50,6 +50,8 @@ public static partial class Components
     public const string Columns = "kolonat", Walls = "muret";
     /// <summary>Skeda e planit të strukturave (dritare më vete).</summary>
     public const string Plan = "plani";
+    /// <summary>Dritarja "Detajet": biblioteka dhe fletët K-D.</summary>
+    public const string Details = "detajet";
     public static IEnumerable<string> Kinds => ComponentKinds.All.Select(k => k.Key);
     public const string Basement = "BAZAMENTI";
 
@@ -176,7 +178,7 @@ public static partial class Components
             // "Optimizo fletët": fleta mund të mbajë edhe kolona të tjera
             if (opt.Arranged("K-K")) return Pipeline.ColumnSheets(p, r, log, 1, opt).Where(s => s.OwnedBy(new[] { groups[i].Mark })).ToList();
             res.AddRange(ColumnSheet.All(p, groups, stacks, r, 1, opt, groups[i].Mark));
-            foreach (var sh in res) opt.Apply(sh);
+            foreach (var sh in res) opt.Apply(sh, p, r);
             return res;
         }
         if (kind is not (Walls or Cores or BasementWalls)) return OtherSheets(p, r, kind, elementId, opt, log, codes);
@@ -196,7 +198,7 @@ public static partial class Components
         }
         if (wr.SheetOf(st) == WallKind.Basement)
         {
-            if (WallSheet.Basement(p, wr, r, Next(), opt) is { } b) { b.Owners.Add(Basement); opt.Apply(b); Code(b); res.Add(b); }
+            if (WallSheet.Basement(p, wr, r, Next(), opt) is { } b) { b.Owners.Add(Basement); opt.Apply(b, p, r); Code(b); res.Add(b); }
             return res;
         }
         var a = wr.Assemblies.FirstOrDefault(x => x.Stacks.Contains(st));
@@ -205,7 +207,7 @@ public static partial class Components
         foreach (var sh in WallSheet.Assembly(p, wr, a, r, Next, opt))
         {
             sh.Owners.Add(a.Mark); sh.Owners.AddRange(a.Stacks.Select(s => s.Mark));
-            opt.Apply(sh); Code(sh); res.Add(sh);
+            opt.Apply(sh, p, r); Code(sh); res.Add(sh);
         }
         return res;
     }

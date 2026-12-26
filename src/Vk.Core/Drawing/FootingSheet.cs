@@ -35,7 +35,7 @@ public static class FootingSheet
         var res = PileSheet.Pack(all, (part, pk) => Content(p, r, part, tieMark, pk), next, x => (opt ?? SheetOptions.Auto).For("K-TH", x.Mark)).Select(x => x.Sheet).ToList();
         foreach (var sh in res)
         {
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         return res;

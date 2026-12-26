@@ -108,7 +108,7 @@ public static class BeamSheet
             if (split) sh.Notes.Add("Trau vazhdon në fletën tjetër; copat që kalojnë ndarjen numërohen në tabelën e pjesës ku bie mesi i tyre.");
             sh.Owners.AddRange(its.Select(it => it.G.Mark).Distinct());
             sh.Key = string.Join(", ", sh.Owners) + (its.First().Part.Of > 1 ? $" – {its.First().Part.No}" : "");
-            opt.Apply(sh);
+            opt.Apply(sh, p, r);
             sheets.Add(sh);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
@@ -1234,7 +1234,7 @@ public static class BeamSheet
     }
 
     /// <summary>Shufrat në prerjen s: (pozicioni, Ø, v, z) për çdo shufër që e kalon.</summary>
-    static List<(int Nr, string Part, double Dia, double V, double Z)> BarsAt(BeamLine ln, double s)
+    internal static List<(int Nr, string Part, double Dia, double V, double Z)> BarsAt(BeamLine ln, double s)
     {
         var res = new List<(int, string, double, double, double)>();
         foreach (var x in ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part)))

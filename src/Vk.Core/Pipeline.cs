@@ -205,12 +205,13 @@ public static class Pipeline
     /// "Optimizo fletët": lloji me formatin e zgjedhur te <see cref="SheetOptions.Fit"/> (<see cref="SheetFit"/>). Nga ndërtimi i parë mbeten
     /// mesazhet për elementet (pa armim …); numrat e fletëve dhe paralajmërimet janë ato të fletëve të reja.
     /// </summary>
-    static List<Sheet> Fitted(string kind, SheetOptions opt, List<string> log, Func<SheetOptions, List<string>, List<Sheet>> build, Func<SheetOptions, List<string>, List<Sheet>>? direct = null)
+    static List<Sheet> Fitted(VkProject p, Urim r, string kind, SheetOptions opt, List<string> log, Func<SheetOptions, List<string>, List<Sheet>> build, Func<SheetOptions, List<string>, List<Sheet>>? direct = null)
     {
         List<string>? first = null; var own = new List<string>();
         List<Sheet> Do(Func<SheetOptions, List<string>, List<Sheet>> f, SheetOptions o) { var l = new List<string>(); var s = f(o, l); first ??= l; return s; }
         var res = SheetFit.Run(kind, opt.FitFor(kind), opt, own, o => Do(build, o), direct is null ? null : o => Do(direct, o));
         log.AddRange(first!.Where(x => !x.StartsWith("K-", StringComparison.Ordinal) && !x.Contains("×A", StringComparison.Ordinal))); log.AddRange(own);
+        if (opt.Details.Count > 0) { var had = res.Select(s => s.Warnings.Count).ToList(); opt.PutDetails(res, p, r); foreach (var (s, n) in res.Zip(had)) foreach (var w in s.Warnings.Skip(n)) log.Add($"{s.Code}: {w}"); }
         return res;
     }
 
@@ -223,7 +224,7 @@ public static class Pipeline
         PileDesign.Normalize(p);
         r = Rules(p, r);
         var res = Walls.Build(p, r, pools: false);
-        return opt?.Arranged("K-M") == true ? Fitted("K-M", opt, log, (o, l) => WallPages(p, r, res, l, firstNo, o)) : WallPages(p, r, res, log, firstNo, opt);
+        return opt?.Arranged("K-M") == true ? Fitted(p, r, "K-M", opt, log, (o, l) => WallPages(p, r, res, l, firstNo, o)) : WallPages(p, r, res, log, firstNo, opt);
     }
 
     static List<Sheet> WallPages(VkProject p, Urim r, Walls.Result res, List<string> log, int firstNo, SheetOptions? opt)
@@ -240,7 +241,7 @@ public static class Pipeline
             {
                 sh.Owners.Add(a.Mark);
                 sh.Owners.AddRange(a.Stacks.Select(s => s.Mark));
-                opt?.Apply(sh);
+                opt?.Apply(sh, p, r);
                 sheets.Add(sh);
                 foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
             }
@@ -248,7 +249,7 @@ public static class Pipeline
         if (opt?.Only?.Contains(Edit.Components.Basement) != false && WallSheet.Basement(p, res, r, Next(), opt) is { } bs)
         {
             bs.Owners.Add(Edit.Components.Basement);
-            opt?.Apply(bs);
+            opt?.Apply(bs, p, r);
             sheets.Add(bs);
             foreach (var w in bs.Warnings) log.Add($"{bs.Code}: {w}");
         }
@@ -266,10 +267,10 @@ public static class Pipeline
     {
         if (opt?.Arranged("K-B") == true)
         {
-            if (opt.FitFor("K-B") is not { } fit) return Fitted("K-B", opt, log, (o, l) => BeamPages(p, r, l, firstNo, o, only));
+            if (opt.FitFor("K-B") is not { } fit) return Fitted(p, r, "K-B", opt, log, (o, l) => BeamPages(p, r, l, firstNo, o, only));
             // trarët i mbush vetë rregulli i fletës (rresht pas rreshti, prerjet dhe tabelat e përbashkëta), vetëm me formatin e zgjedhur
             var one = r.Copy(); one.BeamSheetMin = one.BeamSheetMax = fit;
-            return Fitted("K-B", opt, log, (o, l) => BeamPages(p, r, l, firstNo, o, only), (o, l) => BeamPages(p, one, l, firstNo, o, only));
+            return Fitted(p, r, "K-B", opt, log, (o, l) => BeamPages(p, r, l, firstNo, o, only), (o, l) => BeamPages(p, one, l, firstNo, o, only));
         }
         return BeamPages(p, r, log, firstNo, opt, only);
     }
@@ -309,6 +310,7 @@ public static class Pipeline
         List<Sheet> Plans(PlanNotes? notes, List<string> log)
         {
             int no = firstNo; var sheets = PlanSheet.All(p, r, () => $"K-SP-{no++:00}", log, notes);
+            if (opt is { Details.Count: > 0 }) foreach (var s in sheets) opt.PutDetails(s, p, r);
             if (sheets.Count > 0)
                 log.Add($"Planet e strukturave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
             return sheets;
@@ -318,7 +320,7 @@ public static class Pipeline
     /// <summary>Fletët K-KP: plani i piketimit të themelit 1:100 me tabelat e largësive nga akset (kolonat, muret, themelet, pilotat).</summary>
     public static List<Sheet> SettingOutSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
-        if (opt?.FitFor("K-KP") is not null) return Fitted("K-KP", opt, log, (o, l) => SettingOutSheets(p, r, l, firstNo, o));
+        if (opt?.FitFor("K-KP") is not null) return Fitted(p, r, "K-KP", opt, log, (o, l) => SettingOutSheets(p, r, l, firstNo, o));
         PileDesign.Normalize(p);
         r = Rules(p, r);
         int no = firstNo;
@@ -331,7 +333,7 @@ public static class Pipeline
     public static List<Sheet> DigSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         if (opt?.Plan is not { Digs.Count: > 0 } notes) return new();
-        if (opt.FitFor("K-GR") is not null) return Fitted("K-GR", opt, log, (o, l) => DigSheets(p, r, l, firstNo, o));
+        if (opt.FitFor("K-GR") is not null) return Fitted(p, r, "K-GR", opt, log, (o, l) => DigSheets(p, r, l, firstNo, o));
         r = Rules(p, r); int no = firstNo; var sheets = DigSheet.All(p, r, () => $"K-GR-{no++:00}", notes, opt);
         if (sheets.Count > 0) log.Add($"Gërmimi: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
         return sheets;
@@ -341,9 +343,21 @@ public static class Pipeline
     public static List<Sheet> SectionSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         if (opt?.Plan is not { Cuts.Count: > 0 } notes) return new();
-        if (opt.FitFor("K-PO") is not null) return Fitted("K-PO", opt, log, (o, l) => SectionSheets(p, r, l, firstNo, o));
+        if (opt.FitFor("K-PO") is not null) return Fitted(p, r, "K-PO", opt, log, (o, l) => SectionSheets(p, r, l, firstNo, o));
         r = Rules(p, r); int no = firstNo; var sheets = CutSheet.All(p, r, () => $"K-PO-{no++:00}", notes, opt);
         if (sheets.Count > 0) log.Add($"Prerjet e objektit: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
+        return sheets;
+    }
+
+    /// <summary>Fletët K-D: detajet konstruktive nga biblioteka, me përmasat dhe hekurin e projektit; bosh pa faqe me detaje.</summary>
+    public static List<Sheet> DetailSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
+    {
+        if (opt is not { Pages.Count: > 0 }) return new();
+        r = Rules(p, r); int no = firstNo; List<Sheet> Make(string? fit) { no = firstNo; return Details.DetailSheet.All(p, r, () => $"K-D-{no++:00}", opt, fit); }
+        string? to = opt.FitFor("K-D"); var sheets = Make(to);
+        if (opt.OnFit is { } tell && to is not null) { SheetBrief B(Sheet s) => new(s.Code, s.Key, s.Format.Name, s.Scales, SheetFit.Fill(s), ""); tell(new FitReport("K-D", to, Make(null).Select(B).ToList(), sheets.Select(B).ToList())); }
+        foreach (var s in sheets) foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
+        log.Add($"Detajet konstruktive: {sheets.Count} fletë ({string.Join(", ", sheets.Select(s => s.Format.Name))}).");
         return sheets;
     }
 
@@ -371,7 +385,7 @@ public static class Pipeline
         List<Sheet> Slabs(string k)
         {
             PileDesign.Normalize(p); r = Rules(p, r); var said = new List<string>(); var fds = Designs(k, said);
-            return Fitted(k, opt!, log, (o, l) => { l.AddRange(said); return SlabPages(p, r, fds, l, firstSlab, firstRaft, o, k); });
+            return Fitted(p, r, k, opt!, log, (o, l) => { l.AddRange(said); return SlabPages(p, r, fds, l, firstSlab, firstRaft, o, k); });
         }
     }
 
@@ -416,7 +430,7 @@ public static class Pipeline
     {
         // fletët e bashkuara mbajnë disa shkallë: ndërtohen të gjitha, pastaj merren ato të shkallës
         if (opt?.Arranged("K-SH") == true)
-            return Fitted("K-SH", opt, log, (o, l) => StairSheets(p, r, l, only is null ? firstNo : 1, heights, o)).Where(s => only is null || s.OwnedBy(new[] { only })).ToList();
+            return Fitted(p, r, "K-SH", opt, log, (o, l) => StairSheets(p, r, l, only is null ? firstNo : 1, heights, o)).Where(s => only is null || s.OwnedBy(new[] { only })).ToList();
         r = Rules(p, r);
         var cases = StairDesign.Run(p, r, log);
         var towers = heights ? StairTowers.Of(p) : new List<StairTower>();
@@ -459,7 +473,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> RampSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
-        if (opt?.Arranged("K-RA") == true) return Fitted("K-RA", opt, log, (o, l) => RampSheets(p, r, l, firstNo, o));
+        if (opt?.Arranged("K-RA") == true) return Fitted(p, r, "K-RA", opt, log, (o, l) => RampSheets(p, r, l, firstNo, o));
         r = Rules(p, r);
         var cases = RampDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
@@ -475,7 +489,7 @@ public static class Pipeline
     /// </summary>
     public static List<Sheet> PoolSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
-        if (opt?.Arranged("K-PI") == true) return Fitted("K-PI", opt, log, (o, l) => PoolSheets(p, r, l, firstNo, o));
+        if (opt?.Arranged("K-PI") == true) return Fitted(p, r, "K-PI", opt, log, (o, l) => PoolSheets(p, r, l, firstNo, o));
         r = Rules(p, r);
         var cases = PoolDesign.Run(p, r, log);
         if (cases.Count == 0) return new List<Sheet>();
@@ -491,7 +505,7 @@ public static class Pipeline
         r = Rules(p, r);
         var floors = JoistDesign.Run(p, r, log);
         if (floors.Count == 0) return new List<Sheet>();
-        return opt?.Arranged("K-ST") == true ? Fitted("K-ST", opt, log, (o, l) => JoistPages(p, r, floors, l, firstNo, o)) : JoistPages(p, r, floors, log, firstNo, opt);
+        return opt?.Arranged("K-ST") == true ? Fitted(p, r, "K-ST", opt, log, (o, l) => JoistPages(p, r, floors, l, firstNo, o)) : JoistPages(p, r, floors, log, firstNo, opt);
     }
 
     static List<Sheet> JoistPages(VkProject p, Urim r, List<JoistFloor> all, List<string> log, int firstNo, SheetOptions? opt)
@@ -533,7 +547,7 @@ public static class Pipeline
         if (plans.Count == 0) return new();
         List<Sheet> Make(string? fit = null) { int n = firstNo; return CuttingSheet.All(cut, parts, r.For(p.Info), () => $"K-PR-{n++:00}", fit: fit); }
         // rreshtat e skemave ndahen vetë në çdo format
-        if (opt?.FitFor("K-PR") is { } to) return Fitted("K-PR", opt, log, (_, _) => Make(), (_, _) => Make(to));
+        if (opt?.FitFor("K-PR") is { } to) return Fitted(p, r, "K-PR", opt, log, (_, _) => Make(), (_, _) => Make(to));
         var sheets = Make();
         foreach (var s in sheets) foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");
         return sheets;
@@ -542,7 +556,7 @@ public static class Pipeline
     /// <summary>Fletët K-K për çdo grup kolonash identike.</summary>
     public static List<Sheet> ColumnSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null, ICollection<string>? only = null)
     {
-        if (opt?.Arranged("K-K") == true) return Fitted("K-K", opt, log, (o, l) => ColumnSheets(p, r, l, firstNo, o, only));
+        if (opt?.Arranged("K-K") == true) return Fitted(p, r, "K-K", opt, log, (o, l) => ColumnSheets(p, r, l, firstNo, o, only));
         PileDesign.Normalize(p);
         r = Rules(p, r);
         var stacks = Columns.Stacks(p, r);
@@ -551,7 +565,7 @@ public static class Pipeline
         var sheets = ColumnSheet.All(p, groups.Where(g => g.Rep.Storeys.Any(st => st.Long.Count > 0) && (only is null || only.Contains(g.Mark))).ToList(), stacks, r, firstNo, opt);
         foreach (var sh in sheets)
         {
-            opt?.Apply(sh);
+            opt?.Apply(sh, p, r);
             foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}");
         }
         log.Add($"Fletët e kolonave: {sheets.Count} ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");

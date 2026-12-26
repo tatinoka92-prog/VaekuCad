@@ -301,7 +301,7 @@ public static class SettingOutSheet
             s.Title = i == 0 ? title : "PIKETIMI: TABELAT" + (best.Count > 2 ? $" ({i}/{best.Count - 1})" : "");
             if (i == 0) s.Notes.AddRange(text);
             if (i == 0 && warn is not null) s.Warnings.Add(warn);
-            opt?.Apply(s);
+            opt?.Apply(s, p, r);
         }
         return best;
     }
