@@ -264,6 +264,17 @@ public class DigTests
     }
 
     [Fact]
+    public void An_untouched_detail_page_is_not_written_to_the_file()
+    {
+        // një detaj lëvizet dhe kthehet me Ctrl+Z: te skedari nuk mbetet asgjë, që programi të mos pyesë "ta ruaj?" pa pasur ndryshime
+        var (p, o, _) = Sheeted(DigKind.Secant, 5500, DigHold.Anchors); static string Json(SheetOptions x) => System.Text.Json.JsonSerializer.Serialize(x, VkJson.Options); string start = Json(o); var s = Gr(p, o).Single(x => x.Page is not null);
+        o.Settle(); var was = o.Snapshot(s); Assert.NotEqual(start, Json(o)); Assert.Equal(start, Json(o.Stored())); string k = s.Content.BlockBoxes().Keys.First();
+        o.MoveDetails(s, new Dictionary<string, P2> { [k] = new(20, 5) }); Assert.Same(o, o.Stored()); o.Restore(was); Assert.Equal(start, Json(o.Stored())); Assert.NotEmpty(o.Details);
+        // pa gropën e ruajtur te plani, dhe kur përdoruesi e ka fikur faqen
+        var plan = o.Plan; o.Plan = null; Assert.Empty(o.Stored().Details); o.Plan = plan; o.DropPage(DetailPage.Dig); Assert.Same(o, o.Stored());
+    }
+
+    [Fact]
     public void Detail_sheets_alone_carry_the_same_numbers_and_the_chosen_format()
     {
         var (p, o, _) = Sheeted(DigKind.Secant, 5500, DigHold.Anchors); int before = -1; var a = Gr(p, o).Where(x => x.Page is not null).ToList(); var b = Pipeline.DigDetailSheets(p, R, o, ref before); Assert.Equal(2, before); Assert.Equal(a.Select(x => x.Code), b.Select(x => x.Code)); Assert.Equal(a[0].Format.Name, b[0].Format.Name);

@@ -138,6 +138,17 @@ public sealed partial class SheetOptions
         if (DigPage() is not { } g) return; if (!Pages.Contains(g.Page)) Pages.Add(g.Page); int i = Details.FindIndex(d => d.Kind == DetailSheet.Kind && d.Sheet == DetailPage.Dig); if (i < 0) i = Details.Count;
         Details.RemoveAll(d => d.Kind == DetailSheet.Kind && d.Sheet == DetailPage.Dig); Details.InsertRange(Math.Min(i, Details.Count), g.Details);
     }
+    /// <summary>
+    /// Zgjedhjet siç shkruhen te skedari: faqja e gërmimit që është ende ajo e programit nuk shkruhet, se del vetë nga gropa. Përndryshe një detaj i
+    /// prekur dhe i kthyer me Ctrl+Z do ta linte projektin "të paruajtur".
+    /// </summary>
+    public SheetOptions Stored()
+    {
+        if (Pages.FirstOrDefault(p => p.Id == DetailPage.Dig) is not { Off: false, Format: null, Skip: null or { Count: 0 }, Title: DetailSheet.DigTitle }) return this;
+        bool Mine(PlacedDetail d) => d.Kind == DetailSheet.Kind && d.Sheet == DetailPage.Dig; var now = Details.Where(Mine).ToList(); if (now.Any(d => !d.Untouched)) return this;
+        var c = Copy(); c.Pages.RemoveAll(p => p.Id == DetailPage.Dig); c.Details.RemoveAll(Mine);
+        return c.DigPage() is { } g && !g.Details.Select(d => d.Id).SequenceEqual(DigPage()!.Value.Details.Select(d => d.Id)) ? this : c;      // radha e përdoruesit mbetet
+    }
     /// <summary>Detaji hiqet nga fleta; ai që e vuri programi nuk kthehet më vetë.</summary>
     public void RemoveDetail(PlacedDetail d)
     {

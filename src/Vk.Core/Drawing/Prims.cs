@@ -622,12 +622,17 @@ public static class Layers
     /// <summary>Shtresat që duken vetëm në ekran (tavolina "Armimi"): nuk dalin te fleta, DWG-ja dhe PDF-ja.</summary>
     public const string Live = "EKRAN-ZGJEDHUR", LiveFill = "EKRAN-ZGJEDHUR-MBUSHJE", LiveDash = "EKRAN-ZGJEDHUR-NDERPRERE", Good = "EKRAN-KALON", Bad = "EKRAN-NUK-KALON", Soft = "EKRAN-GRI",
         Spot = "EKRAN-SEGMENTI", Conc = "EKRAN-BETON", ConcEdge = "EKRAN-BETON-VIJE", Cut = "EKRAN-KOLONE", Rebar = "EKRAN-HEKUR", Hoops = "EKRAN-STAFA", SoftText = "EKRAN-TEKST-GRI", White = "EKRAN-BARDHE", Beam = "EKRAN-TRA";
+    /// <summary>Grafikët e raportit teknik: X e kuqe, Y blu, rrjeta e zbehtë; faqet e pamjes 3D nga më e çelëta te më e errëta.</summary>
+    public const string RepX = "RAPORT-X", RepY = "RAPORT-Y", RepGrid = "RAPORT-RRJETE", RepAxis = "RAPORT-BOSHT", RepLimit = "RAPORT-KUFI", RepEdge = "RAPORT-BRINJE", RepTop = "RAPORT-FAQE-1", RepSide = "RAPORT-FAQE-2", RepDark = "RAPORT-FAQE-3", RepUse = "RAPORT-PERDORIMI-";
     public static readonly Def[] Screen =
     {
         new(Live,     5,  21, 101, 192, 0.35, "Continuous"), new(LiveFill, 5, 217, 230, 246, 0.00, "Continuous"), new(LiveDash, 5, 21, 101, 192, 0.18, "DASHED"),
         new(Good,     3,  46, 139,  75, 0.35, "Continuous"), new(Bad,      1, 198,  40,  40, 0.35, "Continuous"), new(Soft,     8, 176, 174, 170, 0.18, "Continuous"),
         new(Spot,     1, 253, 236, 236, 0.00, "Continuous"), new(Conc,   254, 240, 238, 233, 0.00, "Continuous"), new(ConcEdge, 7, 30,  30,  30, 0.35, "Continuous"),
         new(Cut,    253, 214, 209, 200, 0.00, "Continuous"), new(Rebar,   14, 176,  32,  32, 0.50, "Continuous"), new(Hoops,   14, 205,  92,  92, 0.18, "Continuous"),
+        new(RepX, 1, 179, 38, 30, 0.50, "Continuous"), new(RepY, 5, 21, 101, 192, 0.50, "Continuous"), new(RepGrid, 254, 226, 224, 218, 0.13, "Continuous"), new(RepAxis, 8, 90, 90, 90, 0.18, "Continuous"), new(RepLimit, 7, 60, 60, 60, 0.25, "HIDDEN"),
+        new(RepEdge, 8, 96, 92, 86, 0.13, "Continuous"), new(RepTop, 254, 243, 240, 233, 0, "Continuous"), new(RepSide, 253, 221, 215, 203, 0, "Continuous"), new(RepDark, 252, 196, 188, 173, 0, "Continuous"),
+        new(RepUse + "1", 254, 243, 233, 205, 0, "Continuous"), new(RepUse + "2", 254, 210, 226, 243, 0, "Continuous"), new(RepUse + "3", 254, 217, 234, 211, 0, "Continuous"), new(RepUse + "4", 254, 246, 216, 200, 0, "Continuous"), new(RepUse + "5", 254, 226, 217, 238, 0, "Continuous"), new(RepUse + "6", 254, 228, 228, 228, 0, "Continuous"),
         new(SoftText, 8, 110, 110, 110, 0.18, "Continuous"), new(White,    7, 255, 255, 255, 0.00, "Continuous"), new(Beam,   254, 227, 223, 214, 0.00, "Continuous"),
     };
 

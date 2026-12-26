@@ -65,6 +65,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "rindërtimi i projektit dështoi" }
           dotnet $t fletet out/projekt - 1600
           if ($LASTEXITCODE -ne 0) { throw "fletët e projektit dështuan" }
+          dotnet $t raport out/projekt
+          if ($LASTEXITCODE -ne 0) { throw "raporti teknik dështoi" }
+          Copy-Item out/projekt/Raporti.docx out/prova/projekt_Raporti.docx
           $png = @(Get-ChildItem out/projekt/fletet/*.png); "$($png.Count) figura"
           if ($png.Count -lt 5) { throw "figurat e fletëve nuk dolën" }
           New-Item -ItemType Directory -Force out/prova | Out-Null

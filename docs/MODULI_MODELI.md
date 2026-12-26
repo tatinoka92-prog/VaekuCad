@@ -765,3 +765,21 @@ skajit): ngurtësia e soletës në një pikë varet nga madhësia e rrjetës, so
 
 Mjeti `prova/midas ri <dosja>` hap një dokument të ri vetëm kur te MIDAS është hapur modeli i asaj prove (krahasohen të gjitha nyjet), pasi e ruan atë. Vetë programi nuk hap dhe
 nuk mbyll dokumente te MIDAS.
+
+## 11. Raporti teknik (Word)
+
+`Vk.Core/Report` nxjerr raportin teknik si `.docx` që redaktohet, nga i njëjti model, kontroll dhe analizë si fletët. Asnjë numër nuk shkruhet me dorë.
+
+| Kapitulli | Çfarë merr vetë |
+|---|---|
+| 1–4 | objekti, katet, normat, materialet, shtresa mbrojtëse, toka |
+| 5–7 | ngarkesat për çdo sipërfaqe dhe kat, spektri i projektimit, masa sizmike, rastet dhe kombinimet |
+| 8 | modeli llogaritës, pesha e modelit kundrejt sasive, ngarkesat = reaksionet e MIDAS-it |
+| 9–11 | qendra e masës dhe e ngurtësisë, format e lëkundjes, forca në bazë, zhvendosjet relative |
+| 12–13 | për çdo grup elementesh një llogaritje e plotë (më i ngarkuari) dhe tabela përmbledhëse; themelet |
+| 14–15 | sasitë, rezultati i kontrollit, elementet që nuk kalojnë dhe çfarë duhet |
+| A–D | planet, kontrolli i të gjitha elementeve, diagramat e forcave, të dhënat hyrëse |
+
+- Çfarë mungon thuhet me shirit të verdhë ("Për t'u plotësuar") dhe mblidhet te kapitulli 15: pa analizë, kapitujt 10, 11 dhe C mbeten bosh me shënim, nuk shpiken numra.
+- Të dhënat që i di vetëm projektuesi (përdorimi, ekspozimi, zjarri, studimi gjeologjik, uji, burimi i a_g, uljet) ruhen te `vk_raporti.json` në dosjen e projektit.
+- Mjeti i provës: `MidasProva raport <dosja>` → `Raporti.docx`. Përmbajtja merr numrat e faqeve kur Word-i pyet për përditësimin e fushave (Po).

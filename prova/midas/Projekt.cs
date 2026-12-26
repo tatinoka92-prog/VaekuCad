@@ -7,6 +7,7 @@ using Vk.Core;
 using Vk.Core.Checks;
 using Vk.Core.Drawing;
 using Vk.Core.Edit;
+using Vk.Core.Report;
 using Vk.Core.Rules;
 using Vk.Core.Schedule;
 using Vk.Core.Sources;
@@ -130,6 +131,18 @@ static class Projekt
         foreach (var g in Quantities.Order) { double v = conc.Where(c => c.Group == g).Sum(c => c.Volume), f = conc.Where(c => c.Group == g).Sum(c => c.Formwork), k = steel.Where(q => q.Group == g).Sum(q => Kg(q)); if (v + k > 0) W($"  {g,-24} {N(v, 2),10} {N(f),10} {N(k, 0),10} {(v > 0 ? N(k / v, 0) : "–"),6}"); }
         W($"  {"GJITHSEJ",-24} {N(conc.Sum(c => c.Volume), 2),10} {N(conc.Sum(c => c.Formwork)),10} {N(steel.Sum(Kg), 0),10}"); if (lean > 0) W($"  {ConcreteTakeoff.Lean + " " + ConcreteTakeoff.LeanClass,-24} {N(lean, 2),10}"); QuantityBook.Build(p, r, log, checks).Save(Path.Combine(dir, "Tabelat.xlsx"));
         File.WriteAllText(Path.Combine(dir, "llogaritja.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] llogaritja.txt, kontrolli.txt, Tabelat.xlsx dhe {pack}"); return 0;
+    }
+
+    /// <summary>
+    /// Raporti teknik i projektit si Word (Raporti.docx) nga i njëjti model, kontroll dhe analizë si fletët. Çfarë di vetëm projektuesi shkruhet te
+    /// projekti/vk_raporti.json.
+    /// </summary>
+    public static int Report(string dir)
+    {
+        var sw = Stopwatch.StartNew(); var log = new List<string>(); var p = Open(dir, log); var r = new Urim().For(p.Info); Pipeline.Detail(p, r, log); var checks = Pipeline.Check(p, r, log); var said = new List<string>();
+        var d = ReportBuilder.Build(p, r, checks, ReportInput.Load(Path.Combine(dir, "projekti")), said); var f = Path.Combine(dir, "Raporti.docx"); Docx.Save(d, f, SheetImage.Png);
+        foreach (var c in d.Chapters) Console.WriteLine($"  {c.No,-3} {c.Title,-45} {c.Blocks.Count,3} blloqe{(c.Missing.Any() ? ", për plotësim: " + string.Join("; ", c.Missing) : "")}"); foreach (var x in said) Console.WriteLine("  GABIM " + x);
+        Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {f}, {new FileInfo(f).Length / 1024} KB"); return said.Count == 0 ? 0 : 1;
     }
 
     static double Kg(QuantityPart q) => q.Sched.Rows.Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements);

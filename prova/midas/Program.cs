@@ -75,6 +75,7 @@ try
         case "rezultatet": return Projekt.Take(args[1], args[2]);
         case "krahaso": return await Projekt.Compare(args[1], async q => { var (code, body) = await Call(HttpMethod.Post, "post/table", q); return code == 200 ? body : throw new InvalidOperationException($"BEAMFORCE: {code}, {Cut(body)}"); });
         case "fletet": return Projekt.Sheets(args[1], args.Length > 2 ? args[2] : "-", args.Length > 3 ? int.Parse(args[3]) : 2400);
+        case "raport": return Projekt.Report(args[1]);
         case "permbledh": Sums(args[1]); return 0;
         case "lexo":
             foreach (var t in args[2].Split(',')) { var (code, body) = await Call(HttpMethod.Get, "db/" + t, null); await File.WriteAllTextAsync(Path.Combine(args[1], $"db_{t}.json"), body); Console.WriteLine($"{t}: {code}, {body.Length} shkronja, {Cut(body)}"); }

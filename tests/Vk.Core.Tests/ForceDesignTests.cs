@@ -24,7 +24,7 @@ public class ForceDesignTests
         p.Elements.AddRange(new[] { Col("K1", 0, 0), Col("K2", 6000, 0), Col("K3", 6000, 5000), Col("K4", 0, 5000), Beam("T1", 0, 0, 6000, 0), Beam("T2", 6000, 0, 6000, 5000), Beam("T3", 6000, 5000, 0, 5000), Beam("T4", 0, 5000, 0, 0) });
         p.Elements.Add(new Element { Id = "S1", Mark = "S1", Cat = Cat.Slab, Type = "S20", B = 200, BaseLevel = "KATI 1", Outline = new() { new(150, 150, 3000), new(5850, 150, 3000), new(5850, 4850, 3000), new(150, 4850, 3000) } }); return p;
     }
-    static Urim Rules() => new() { SnowS = 0, WindVb = 0 };
+    internal static Urim Rules() => new() { SnowS = 0, WindVb = 0 };
     const string Key = "prove1234567890";
 
     // ================================================================= MIDAS i rremë
@@ -39,7 +39,7 @@ public class ForceDesignTests
         public static double N(string c) => c is "EX" or "EY" ? 60 : c is "TX" or "TY" ? 0 : -12 * W(c);
     }
 
-    sealed class Midas : HttpMessageHandler
+    internal sealed class Midas : HttpMessageHandler
     {
         public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; public double Lost; public int Extra; public readonly List<string> Asked = new();
         readonly Dictionary<int, StructModel.Bar> _bar; public Midas(VkProject p, StructModel m) { P = p; M = m; _bar = m.Bars.ToDictionary(b => b.Id); }
@@ -91,8 +91,8 @@ public class ForceDesignTests
         }
     }
 
-    static (VkProject P, MidasMap Map, Midas Fake) Sent(Urim? r = null) { var p = Room(); var m = StructModel.Of(p, r ?? Rules()); Assert.DoesNotContain(m.Issues, i => i.Kind == IssueKind.Error); return (p, MidasMap.Of(m, p, new DateTime(2026, 12, 1, 10, 0, 0), r ?? Rules()), new(p, m)); }
-    static Task<MidasForces> Pull(MidasMap map, Midas f, IProgress<MidasProgress>? pr = null) => MidasForces.PullAsync(Key, null, map, pr, f);
+    internal static (VkProject P, MidasMap Map, Midas Fake) Sent(Urim? r = null) { var p = Room(); var m = StructModel.Of(p, r ?? Rules()); Assert.DoesNotContain(m.Issues, i => i.Kind == IssueKind.Error); return (p, MidasMap.Of(m, p, new DateTime(2026, 12, 1, 10, 0, 0), r ?? Rules()), new(p, m)); }
+    internal static Task<MidasForces> Pull(MidasMap map, Midas f, IProgress<MidasProgress>? pr = null) => MidasForces.PullAsync(Key, null, map, pr, f);
     sealed class Log : IProgress<MidasProgress> { public readonly List<MidasProgress> L = new(); public void Report(MidasProgress p) => L.Add(p); }
 
     // ================================================================= vendi i forcave

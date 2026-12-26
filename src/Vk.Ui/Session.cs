@@ -290,7 +290,7 @@ static class Session
     public static SheetOptions CopySheetOpt() => JsonSerializer.Deserialize<SheetOptions>(JsonSerializer.Serialize(SheetOpt, VkJson.Options), VkJson.Options) ?? new SheetOptions();
     public static void SaveSheetOpt()
     {
-        if (SheetOptPath is { } path) SafeFile.Write(path, JsonSerializer.Serialize(SheetOpt, VkJson.Options));
+        if (SheetOptPath is { } path) SafeFile.Write(path, JsonSerializer.Serialize(SheetOpt.Stored(), VkJson.Options));
     }
 
     /// <summary>Paketat e fletëve të llojit (vetëm <paramref name="only"/>, ose të gjitha), gati për AutoCAD, DWG, DXF ose PDF.</summary>

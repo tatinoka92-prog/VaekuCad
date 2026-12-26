@@ -78,7 +78,7 @@ public sealed class Xlsx
     public static string Col(int c) { string s = ""; while (c > 0) { c--; s = (char)('A' + c % 26) + s; c /= 26; } return s; }
 
     static string N(double v) => Math.Round(v, 10).ToString("0.##########", CultureInfo.InvariantCulture);
-    static string Esc(string s)
+    internal static string Esc(string s)
     {
         var b = new StringBuilder(s.Length + 8);
         foreach (char c in s)
