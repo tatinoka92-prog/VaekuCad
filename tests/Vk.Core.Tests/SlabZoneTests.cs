@@ -94,6 +94,19 @@ public class SlabZoneTests
     }
 
     [Fact]
+    public void Hapesira_eshte_largesia_e_vertete_kolone_kolone()
+    {
+        // krahët me kënd: një kënd i vetëm nuk e zvogëlon hapësirën (projeksionet e dy rrjetave do të binin më dendur se kolonat)
+        var p = Demo.Wing(); Raft(p); var b = SlabBench.Open(p, Urim.Default, "F1")!; b.SetOneAngle(true); var one = Assert.Single(b.Fd.Panels, x => x.P.S.Kind == SlabKind.Raft);
+        Assert.InRange(one.Ln[0], 6800, 9500); Assert.InRange(one.Ln[1], 6800, 9500);
+        // rrjeta rrethore R 8/14/20 m çdo 15°: 6 m sipas rrezes, jo korda 9.7 m mbi zbrazëtirën e mesit
+        var org = Demo.PlansOrganic(); Pipeline.Detail(org, Urim.Default, new List<string>()); var raft = SlabDesign.Run(org, Urim.Default.For(org.Info))[0].Panels[0];
+        Assert.All(raft.Ln, l => Assert.InRange(l, 5900, 6100));
+        // rrjeta e rregullt mbetet ajo e akseve
+        var reg = Demo.Raft(); Pipeline.Detail(reg, Urim.Default, new List<string>()); var q = SlabDesign.Run(reg, Urim.Default.For(reg.Info))[0].Panels[0]; Assert.Equal(7000, q.Ln.Max(), 1); Assert.Equal(6500, q.Ln.Min(), 1);
+    }
+
+    [Fact]
     public void Rrjeta_dhe_kendi_i_nje_zone_nuk_e_prekin_tjetren()
     {
         var p = Demo.Wing(); Raft(p); var b = SlabBench.Open(p, Urim.Default, "F1")!; int k = b.Zones.First(z => Math.Abs(z.Ang) < 0.1).Panel, o = b.Zones.First(z => z.Panel != k).Panel; var was = b.Fd.Panels[o].Bot.ToArray();

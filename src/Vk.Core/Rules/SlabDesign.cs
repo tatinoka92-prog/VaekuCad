@@ -359,16 +359,21 @@ public static class SlabDesign
         // çdo kolonë ose mur i takon një zone të vetme; pa zona gjithë pllaka
         bool Mine(int pi, P2 q) => !zones.TryGetValue(pi, out var z) || z.Group.MinBy(k => Geo.Inside(zones[k].Poly, q) ? 0 : Geo.DistToPoly(zones[k].Poly, q)) == pi;
         bool First(int pi) => !zones.TryGetValue(pi, out var z) || z.Group[0] == pi;
-        // dritat ndërmjet vijave të mbështetjes përgjatë w; te zonat edhe ato që kalojnë kufirin: matanë kolonat nuk janë në vijë, prandaj
-        // largësia deri te kolona më e afërt brenda ±45° nga w (jo ajo e para në vijë, që mund të jetë shumë më larg)
+        // dritat ndërmjet vijave të mbështetjes përgjatë w, dhe largësia e vërtetë nga çdo kolonë te më e afërta brenda ±45° nga w: kur
+        // kolonat nuk janë në një rrjetë (dy rrjeta me kënd, kufiri i zonave), vijat e projektuara bien dendur dhe hapësira do të dilte më e vogël.
+        // Dy kolona janë fqinje kur asnjë tjetër nuk bie në rrethin me diametër largësinë e tyre
+        // muri që mban pllakën para asaj kolone (në rreze, ose më afër se ajo brenda ±45°): mbështetja tjetër është muri
+        bool Wall(P2 o, P2 dir, P2 v, double d) => wallPolys.Any(q => PlanSheet.RayAll(q, o, v).Any(h => (h - o).Dot(v) is > 0 and var t && t < d)
+            || Enumerable.Range(0, q.Count).Any(i => { var a = q[i]; var b = q[(i + 1) % q.Count]; int n = Math.Max(1, (int)((b - a).Len / 300));
+                return Enumerable.Range(0, n).Any(k => { var x = a + (b - a) * ((double)k / n) - o; return x.Dot(dir) > 300 && Math.Abs(x.Dot(dir.Perp)) <= x.Dot(dir) && x.Len < d; }); }));
         List<double> Spans(int pi, P2 w, IEnumerable<double> at, List<PlanSheet.CutEl> cols)
         {
-            var pos = Cluster(at); var res = pos.Zip(pos.Skip(1), (a, b) => b - a).Where(x => x >= 1500).ToList(); if (!zones.ContainsKey(pi)) return res;
+            var pos = Cluster(at); var res = pos.Zip(pos.Skip(1), (a, b) => b - a).Where(x => x >= 1500).ToList(); int lines = res.Count;
             var mine = cols.Where(c => Mine(pi, c.C)).ToList();
             foreach (var a in mine) foreach (var dir in new[] { w, w * -1 })
             {
-                var next = cols.Where(c => c != a && (c.C - a.C).Dot(dir) > 300 && Math.Abs((c.C - a.C).Dot(w.Perp)) <= (c.C - a.C).Dot(dir)).MinBy(c => (c.C - a.C).Len); if (next is null || mine.Contains(next)) continue;
-                var v = (next.C - a.C).Unit; double d = (next.C - a.C).Len; if (d is >= 1500 and <= 12000 && !wallPolys.Any(q => PlanSheet.RayAll(q, a.C, v).Any(h => (h - a.C).Dot(v) is > 0 and var t && t < d))) res.Add(d);
+                var next = cols.Where(c => c != a && (c.C - a.C).Dot(dir) > 300 && Math.Abs((c.C - a.C).Dot(w.Perp)) <= (c.C - a.C).Dot(dir)).MinBy(c => (c.C - a.C).Len); if (next is null) continue;
+                var v = (next.C - a.C).Unit; double d = (next.C - a.C).Len; if (d is >= 1500 and <= 12000 && !res.Take(lines).Any(x => Math.Abs(x - d) <= 0.03 * d) && !Wall(a.C, dir, v, d) && !cols.Any(c => c != a && c != next && (a.C - c.C).Dot(next.C - c.C) <= 0.02 * d * d)) res.Add(d);
             }
             return res;
         }

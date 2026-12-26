@@ -368,6 +368,9 @@ i hekurit me dorë:
 - **Te kufiri**: shufrat e njërës zonë (ato që e presin vijën më drejt) kalojnë matanë me l0 të plotë, ato të zonës tjetër
   nisin te vija [EC2 8.7.3]. Çdo vend ka të dy drejtimet, poshtë dhe sipër; asnjë zonë nuk e merr rrjetën dy herë.
 - **Shtesat** mbi kolona ndjekin këndin e kolonës dhe të zonës; te muret me kënd vihen pingul me murin.
+- **Hapësira** është largësia e vërtetë kolonë–kolonë: nga çdo kolonë te më e afërta brenda ±45° nga drejtimi, kur mes tyre nuk ka
+  mur dhe asnjë kolonë tjetër nuk bie në rrethin me diametër atë largësi [P]. Kështu rrjetat me kënd, të lakuara ose me kolona që
+  mungojnë nuk dalin me hapësirë më të vogël se në objekt.
 - **Copat e skajit** dhe ato te kufiri rrumbullakosen në 50 cm, që pozicionet të mbeten pak [P].
 - **Radieri pa forca nga MIDAS**: shpimi dhe presioni llogariten me N paraprake nga ngarkesat e planeve, 1.4·(G + Q); fleta e
   shënon. Me forcat e MIDAS-it zëvendësohen vetë.
