@@ -145,7 +145,21 @@ public sealed class DetailsWindow : Window
     void Side()
     {
         var sel = _view.Selected; var d = sel.Count == 1 ? Session.SheetOpt.DetailAt(sel[0]) : null; _panel.Show(d, Picked); _panel.Visibility = d is null ? Visibility.Collapsed : Visibility.Visible; _page.Visibility = d is null ? Visibility.Visible : Visibility.Collapsed; if (d is null) PageCards();
-        if (sel.Count > 1) _status.Text = $"Zgjedhur {sel.Count} detaje: tërhiqi bashkë, Delete i heq.";
+        if (sel.Count > 1) { _status.Text = $"Zgjedhur {sel.Count} detaje: tërhiqi bashkë, rreshtoji djathtas, Delete i heq."; var (card, c, right) = Ui.Card("Rreshto"); card.Margin = new Thickness(12, 12, 12, 10); right.Text = $"{sel.Count} detaje"; (_align.Parent as Panel)?.Children.Remove(_align); _align.Look(); c.Children.Add(_align); _page.Children.Insert(0, card); }
+    }
+
+    /// <summary>Rreshtimi, shpërndarja dhe grupet e detajeve (<see cref="AlignBar"/>).</summary>
+    AlignBar? _alignBar; AlignBar _align => _alignBar ??= MakeAlign();
+    AlignBar MakeAlign()
+    {
+        _view.Groups = () => Picked is { } s ? Session.SheetOpt.BoundFor(s.EditKey) : Array.Empty<IReadOnlyList<string>>();
+        var bar = new AlignBar(new AlignHost
+        {
+            Keys = () => _view.Selected, Groups = () => _view.Groups!(), Units = _view.Units, Guard = Guard, Say = t => _status.Text = t, Area = () => _view.Scene?.Sheet.Format.Area, Many = "detaje",
+            Apply = (by, what) => { var keep = _view.Selected.ToList(); _view.MoveBlocks(by); _view.Select(keep); _status.Text = $"{what}. Ctrl+Z e kthen."; },
+            Regroup = (g, say) => { if (Picked is not { } s) return; _undo.Add(Session.SheetOpt.Snapshot(s)); Session.SheetOpt.SetBound(s.EditKey, g); Session.SaveSheetOpt(); _view.InvalidateVisual(); _status.Text = say; },
+        }, title: false) { MaxWidth = 250, Margin = new Thickness(0, 2, 0, 0) };
+        _view.GroupAsked += on => Guard("GRUPI", () => { if (on) bar.Bind(); else bar.Loose(); }); return bar;
     }
 
     void PageCards()

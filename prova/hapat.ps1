@@ -170,7 +170,7 @@ Step 'fleta: grupi me Ctrl, Align vertikalisht, Ctrl+Z' {
   $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::Drag($p1.X, $p1.Y, $p1.X - 40, $p1.Y); Start-Sleep -Milliseconds 400; [void](Txt 'zhvendosur ')
   $p2 = FindBlock '^Blloku: prerja 2-2'; [Inp]::Click($p2.X, $p2.Y); Settle; NoBox
   $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::CtrlClick($p1.X, $p1.Y); Start-Sleep -Milliseconds 400; $n = Txt '^Zgjedhur 2 blloqe'; Shot 'fleta_grupi'
-  [void](Click '^↕ Vertikalisht$' 'Button' 5 (Arm)); $t = Txt 'u rreshtuan 2 blloqe'; Shot 'fleta_align_vertikalisht'
+  if (-not (KlikId 'rreshto_qender')) { throw 'Rreshto qendër nuk ndizet me dy blloqe' }; $t = Txt 'u rreshtuan 2 blloqe'; Shot 'fleta_align_vertikalisht'
   Keys '^z'; $u = Txt '^U kthye ndryshimi'; Settle; NoBox; "$n // $t // $u"
 }
 Step 'fleta: dritarja e zgjedhjes me maus dhe Align të dyja' {
@@ -178,7 +178,15 @@ Step 'fleta: dritarja e zgjedhjes me maus dhe Align të dyja' {
   [Inp]::Drag([int]$f.X + 4, [int]$f.Y + 4, [int]$f.Right - 6, [int]$f.Bottom - 6); Start-Sleep -Milliseconds 500; $n = Txt '^Zgjedhur \d+ blloqe'; Shot 'fleta_dritarja_e_zgjedhjes'
   Keys '{ESC}'; Start-Sleep -Milliseconds 300; if ((FletaTani) -notmatch 'zgjedhur 0') { throw "Esc nuk e hoqi zgjedhjen: $(FletaTani)" }
   $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::Click($p1.X, $p1.Y); Settle; $p2 = FindBlock '^Blloku: prerja 2-2'; [Inp]::CtrlClick($p2.X, $p2.Y); Start-Sleep -Milliseconds 300; $p3 = FindBlock '^Blloku: prerja 3-3'; [Inp]::CtrlClick($p3.X, $p3.Y); Start-Sleep -Milliseconds 300
-  [void](Click '^↕↔ Të dyja$' 'Button' 5 (Arm)); $t = Txt '(u rreshtuan|janë tashmë)'; Keys '{ESC}'; [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$n // $t"
+  if (-not (KlikId 'rreshto_rrjete')) { throw 'Rrjeta nuk ndizet me tri blloqe' }; $t = Txt '(u rreshtuan|janë tashmë)'; Keys '{ESC}'; [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$n // $t"
+}
+# Grupo: dy prerje bëhen një copë, zgjidhen me një klikim, rreshtohen me të tretën; Alt+klik merr njërën; zbërthimi
+Step 'fleta: Ctrl+G, grupi rreshtohet si një copë, shpërndarja me hap, Ctrl+Shift+G' {
+  $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::Click($p1.X, $p1.Y); Settle; $p2 = FindBlock '^Blloku: prerja 2-2'; [Inp]::CtrlClick($p2.X, $p2.Y); Start-Sleep -Milliseconds 300
+  Keys '^g'; $g = Txt '^U grupuan 2 blloqe'; Keys '{ESC}'; Start-Sleep -Milliseconds 300
+  $p3 = FindBlock '^Blloku: prerja 3-3'; [Inp]::Click($p3.X, $p3.Y); Settle; $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::CtrlClick($p1.X, $p1.Y); Start-Sleep -Milliseconds 300; $n = Txt '^Zgjedhur 3 blloqe'; Shot 'fleta_grup_ctrl_g'
+  if (-not (KlikId 'rreshto_majtas')) { throw 'Rreshto majtas nuk ndizet' }; $t = Txt '(u rreshtuan 3|janë tashmë)'; Shot 'fleta_grup_rreshtuar'
+  Keys '^+g'; $z = Txt '^Grupi u zbërthye'; Keys '{ESC}'; [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$g // $n // $t // $z"
 }
 Step 'vijat e holla: ndezur, fikur, ndezur' {
   Shot 'vijat_e_holla'; [void](Click '^Vija të holla$' 'Button' 5 (Arm)); Start-Sleep 1; Shot 'vijat_trashesia_reale'; [void](Click '^Vija të holla$' 'Button' 5 (Arm)); Start-Sleep -Milliseconds 500; NoBox

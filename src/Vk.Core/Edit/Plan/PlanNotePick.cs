@@ -36,6 +36,9 @@ public sealed class PlanNotePick
     public IReadOnlyList<Prim> Items(string note) => _of.TryGetValue(note, out var l) ? l : Array.Empty<Prim>();
     public bool Has(string note) => _of.ContainsKey(note);
 
+    /// <summary>Pjesët që tregojnë vendin e shënimit kur rreshtohet: shkrimi me kornizën, ose vija e kuotave; jo vijat ndihmëse.</summary>
+    public IEnumerable<Prim> Solid(string note) => Items(note).Where(p => p is not Line).Select(p => p is Dim d ? new Line(d.DA, d.DB, d.Layer) : p);
+
     /// <summary>Kutia e gjithë shënimit (etiketa) ose e vijës së kuotave.</summary>
     public Box BoxOf(string note)
     {

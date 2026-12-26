@@ -623,10 +623,7 @@ public sealed partial class PlanWindow
             else c.Children.Add(Wrap("Kuota lëviz vetëm paralel, brenda elementit që mat" + (cls == PlanNotes.Span ? "; drita matet sërish në vendin e ri." : "."), Ui.Sub, 11));
             if (many)
             {
-                var al = new WrapPanel { Margin = new Thickness(-2, 6, 0, 0) };
-                foreach (var (t, how, tip) in new[] { ("Majtas", NoteAlign.Left, "Skajet e majta me të parën"), ("Qendër |", NoteAlign.CenterX, "Një mbi një"), ("Djathtas", NoteAlign.Right, "Skajet e djathta me të parën"), ("Lart", NoteAlign.Top, "Skajet e sipërme me të parën"), ("Qendër —", NoteAlign.CenterY, "Në një rresht"), ("Poshtë", NoteAlign.Bottom, "Skajet e poshtme me të parën") })
-                    al.Children.Add(Small(t, tip, () => Guard("SHËNIMET", () => AlignNotes(how))));
-                c.Children.Add(Wrap("Rreshto me të parën", Ui.Sub, 11)); c.Children.Add(al);
+                var al = NoteAlignBar; (al.Parent as Panel)?.Children.Remove(al); al.Look(); al.Margin = new Thickness(-2, 4, 0, 0); c.Children.Add(Wrap("Rreshto", Ui.Sub, 11)); c.Children.Add(al);
             }
             var row = new WrapPanel { Margin = new Thickness(-2, 6, 0, 0) };
             bool part = !many && _cv.DimHit is not null && _cv.DimRow > 1; if (part) { var one = Small($"Fshi kuotën {_cv.DimHit!.Value}", "Vetëm kuotën e klikuar (Del)", () => Guard("SHËNIMET", () => DropOneDim())); System.Windows.Automation.AutomationProperties.SetAutomationId(one, "kuotaVetem"); row.Children.Add(one); }

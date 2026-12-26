@@ -111,6 +111,9 @@ sealed partial class PlanCanvas : FrameworkElement
     public ResultView? Result { get => _result; set { _result = value; InvalidateVisual(); } }
     ResultView? _result;
     public void PickNote(string? n) => PickNotes(n is null ? Array.Empty<string>() : new[] { n });
+    /// <summary>Grupet e etiketave (Ctrl+G): klikimi merr gjithë grupin, Alt+klik vetëm etiketën.</summary>
+    public Func<IReadOnlyList<IReadOnlyList<string>>?>? NoteGroups { get; set; }
+    List<string> Bundled(IEnumerable<string> l) => (Keyboard.Modifiers & ModifierKeys.Alt) != 0 ? l.ToList() : Bundles.Whole(NoteGroups?.Invoke(), l);
     public void PickNotes(IEnumerable<string> l) { _notes.Clear(); _notes.AddRange(l.Where(_pick.Has).Distinct()); InvalidateVisual(); NotePicked?.Invoke(); }
 
     public double MinW => SheetScene.MinW(_zoom);
@@ -691,9 +694,9 @@ sealed partial class PlanCanvas : FrameworkElement
             var hit = _pick.At(ToPaper(p), 4 / _zoom); _keep = false;
             if (hit is null) { if (!PartDown(p)) _mode = Drag.NoteWindow; return; }          // klik ose dritare: vendoset te lëshimi
             _mode = Drag.Note;
-            if (Shift || Ctrl) { if (!_notes.Remove(hit)) _notes.Add(hit); else _mode = Drag.None; }
+            if (Shift || Ctrl) { var own = Bundled(new[] { hit }); if (_notes.Contains(hit)) { _notes.RemoveAll(own.Contains); _mode = Drag.None; } else _notes.AddRange(own.Except(_notes).ToList()); }
             else if (_notes.Contains(hit)) { _keep = _notes.Count > 1; var hd = _dimHit; HitDim(p); InvalidateVisual(); if (_dimHit != hd) NotePicked?.Invoke(); return; }     // zvarritet gjithë grupi; klik pa lëvizje = vetëm kjo
-            else { _notes.Clear(); _notes.Add(hit); }
+            else { _notes.Clear(); _notes.AddRange(Bundled(new[] { hit })); }
             HitDim(p);
             NotePicked?.Invoke(); InvalidateVisual(); return;
         }
@@ -807,7 +810,7 @@ sealed partial class PlanCanvas : FrameworkElement
                 break;
             case Drag.Note:
                 if (_moved && _notes.Count > 0 && _noteDrag.Len >= 0.5) NotesMoved?.Invoke(_notes.ToList(), _noteDrag);
-                else if (!_moved && _keep) PickNote(_pick.At(ToPaper(p), 4 / _zoom));
+                else if (!_moved && _keep) PickNotes(_pick.At(ToPaper(p), 4 / _zoom) is { } only ? Bundled(new[] { only }) : new List<string>());
                 break;
             case Drag.AxisEnd: AxisUp(); break;
             case Drag.Part: if (!_moved && _notes.Count > 0) PickNotes(Array.Empty<string>()); PartUp(); break;
@@ -821,7 +824,7 @@ sealed partial class PlanCanvas : FrameworkElement
                 if (!_moved && _paper is { } pp && pp.Others.FirstOrDefault(x => x.Box.Contains(ToPaper(p))) is { Floor: { } other }) { OtherPicked?.Invoke(other); break; }
                 var (q0, q1) = (ToPaper(_down), ToPaper(p)); var w = Box.Empty; w.Add(q0); w.Add(q1);
                 var got = _moved ? _pick.InWindow(w, p.X < _down.X) : new List<string>();
-                PickNotes(Shift || Ctrl ? _notes.Concat(got).ToList() : got);
+                PickNotes(Bundled(Shift || Ctrl ? _notes.Concat(got) : got));
                 break;
             }
         }

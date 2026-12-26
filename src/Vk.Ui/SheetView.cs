@@ -505,15 +505,17 @@ public sealed class SheetView : FrameworkElement
                            .OrderByDescending(kv => Math.Round(kv.Value.MaxY / 10)).ThenBy(kv => kv.Value.MinX).Select(kv => kv.Key).ToList();
     }
 
-    /// <summary>Rreshton blloqet e zgjedhura me të parin (<see cref="SheetAlign"/>); false kur nuk kishte çfarë të lëvizej.</summary>
-    public bool Align(AlignMode mode)
-    {
-        if (_scene is null || _sel.Count < 2) return false;
-        var mv = SheetAlign.Moves(_sel.Select(k => SheetAlign.Of(k, _scene.Block(k))).ToList(), mode, _scene.Sheet.Format.Area);
-        if (mv.Count == 0) return false;
-        Shift(mv);
-        return true;
-    }
+    /// <summary>Grupet e fletës (Ctrl+G): klikimi mbi një bllok zgjedh gjithë grupin e tij, Alt+klik vetëm atë.</summary>
+    public Func<IReadOnlyList<IReadOnlyList<string>>>? Groups { get; set; }
+    /// <summary>Ctrl+G (true) ose Ctrl+Shift+G (false).</summary>
+    public event Action<bool>? GroupAsked;
+    static bool Alone => (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+    IReadOnlyList<string> Whole(IEnumerable<string> keys) => Alone || Groups is null ? keys.ToList() : Bundles.Whole(Groups(), keys);
+
+    /// <summary>Njësitë e rreshtimit për zgjedhjen e tanishme (<see cref="AlignTools"/>).</summary>
+    public List<AlignUnit> Units(bool inside, double rad) => _scene is null ? new() : AlignTools.Units(_sel, Groups?.Invoke(), inside, k => _scene.Block(k), rad);
+    /// <summary>Zhvendos blloqet, secilin me sa i takon.</summary>
+    public void MoveBlocks(IReadOnlyDictionary<string, P2> by) { if (_scene is not null && by.Count > 0) Shift(by); }
 
     void Shift(IReadOnlyDictionary<string, P2> mv)
     {
@@ -573,6 +575,12 @@ public sealed class SheetView : FrameworkElement
         }
         foreach (var k in _marks) Frame(k, Color.FromRgb(21, 101, 192), 1.8, true);
         if (_hover is not null && !IsSel(_hover)) Frame(_hover, Color.FromArgb(140, 30, 110, 200), 1, true);
+        if (Groups is not null && _sel.Count > 1) foreach (var g in Groups())
+            {
+                // grupi: një kornizë e vetme rreth pjesëve të zgjedhura të tij
+                var u = Box.Empty; int n = 0; foreach (var k in g) if (IsSel(k) && s.Boxes.TryGetValue(k, out var gb)) { u.Add(gb); n++; } if (n < 2) continue;
+                var off = _mode == DragMode.Block ? _drag : new Vector(); dc.DrawRectangle(null, new Pen(new SolidColorBrush(SelBlue), 1.2 / _zoom) { DashStyle = new DashStyle(new[] { 7.0, 4.0 }, 0) }, new Rect(u.MinX + off.X - 3, -(u.MaxY + off.Y) - 3, u.W + 6, u.H + 6));
+            }
         // te grupi, i pari (baza e rreshtimit) del portokalli
         for (int i = _sel.Count - 1; i >= 0; i--) Frame(_sel[i], i == 0 && _sel.Count > 1 ? BaseOrange : SelBlue, 2, false);
         if (_cuts is not null)
@@ -647,11 +655,11 @@ public sealed class SheetView : FrameworkElement
         {
             if (_add)
             {
-                Select(IsSel(hit) ? _sel.Where(k => !k.Equals(hit, StringComparison.OrdinalIgnoreCase)).ToList() : _sel.Append(hit).ToList());
+                var own = Whole(new[] { hit }); Select(IsSel(hit) ? _sel.Where(k => !own.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList() : _sel.Concat(own).ToList());
                 InvalidateVisual();
                 return;
             }
-            if (!IsSel(hit)) Select(new[] { hit });
+            if (!IsSel(hit) || Alone && _sel.Count > 1) Select(Whole(new[] { hit }));
             _mode = DragMode.Block;
         }
         else _mode = left && AllowMove && _scene is not null ? DragMode.Window : DragMode.Pan;
@@ -704,7 +712,7 @@ public sealed class SheetView : FrameworkElement
             if (_moved && d.Length >= 0.5) Shift(new P2(d.X, d.Y));
             else if (!_moved && HitBlock(_down) is { } hit)
             {
-                Select(new[] { hit });   // klik mbi një bllok të grupit: mbetet vetëm ai
+                Select(Whole(new[] { hit }));   // klik mbi një bllok të zgjedhjes: mbetet vetëm ai, me grupin e vet
                 // shenja e elementit: ajo që përsëritet më shumë në bllok (prerja e një kati, pamja e kolonës / murit)
                 var rf = _scene.Block(hit).Where(x => x.Ref is not null).GroupBy(x => x.Ref!).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
                 BlockClicked?.Invoke(hit, rf);
@@ -718,7 +726,7 @@ public sealed class SheetView : FrameworkElement
         {
             var p = e.GetPosition(this);
             var got = _moved ? InWindow(_down, p, p.X < _down.X) : new List<string>();
-            Select(_add ? _sel.Concat(got).ToList() : got);
+            Select(Whole(_add ? _sel.Concat(got) : got));
         }
         _drag = new Vector();
         InvalidateVisual();
@@ -739,6 +747,7 @@ public sealed class SheetView : FrameworkElement
         if (_cuts is not null && e.Key == Key.Escape) { CutLines = null; CutEnded?.Invoke(); e.Handled = true; return; }
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         if (ctrl && e.Key == Key.Z) { UndoAsked?.Invoke(); e.Handled = true; return; }
+        if (ctrl && e.Key == Key.G && GroupAsked is { } ga) { ga((Keyboard.Modifiers & ModifierKeys.Shift) == 0); e.Handled = true; return; }
         if (ctrl && e.Key == Key.A) { Select(_scene.Boxes.Keys.ToList()); e.Handled = true; return; }
         if (e.Key == Key.Escape && _mode is DragMode.Block or DragMode.Window) { _mode = DragMode.None; _drag = new Vector(); if (IsMouseCaptured) ReleaseMouseCapture(); InvalidateVisual(); e.Handled = true; return; }
         if (_sel.Count == 0) return;

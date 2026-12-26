@@ -118,7 +118,7 @@ të gjitha kuotat. Në modalitetin "Elementet": klik i djathtë mbi etiketën �
 - **Rrotullo:** rrethi mbi etiketë (kapet te 0°, 45°, 90° dhe te këndi i elementit; Shift i lirë), këndi me shifra, R = 0°/90°, "Sipas elementit".
   Shigjetat e rombit mbeten në drejtimin e mbajtjes së soletës: rrotullohet vetëm shkrimi.
 - **Në qendër të soletës:** për të zgjedhurat ose "Të gjitha në qendër të soletës". Kuota e travetave që do kalonte nën romb zhvendoset vetë, paralel.
-- **Disa bashkë:** Ctrl, dritare me maus ose "Zgjidh të gjitha si kjo"; rreshtimi majtas, qendër, djathtas, lart, poshtë bëhet me të parën.
+- **Disa bashkë:** Ctrl, dritare me maus ose "Zgjidh të gjitha si kjo"; shiriti "Rreshto" i rreshton majtas, në qendër, djathtas, sipër, në mes ose poshtë me të parën (ose me skajin e zgjedhjes), i shpërndan njëlloj ose me hap në mm, edhe paralel me një aks të pjerrët. **Ctrl+G** i grupon (lëvizin dhe rreshtohen si një copë), Ctrl+Shift+G i zbërthen, Alt+klik merr vetëm njërën.
 - **Kuota lëviz vetëm paralel me elementin që mat** dhe ndalet para se të dalë jashtë tij: ajo e travetave dhe e dritës brenda panelit, aks–faqe pranë
   kolonës, ajo e murit pranë murit. Drita e panelit matet sërish në vendin e ri.
 - "Kthe në vend" e kthen te vendi i programit. Çdo veprim është një Ctrl+Z; ruhen në `.vaeku` dhe dalin njësoj në fletë, DWG, DXF dhe PDF.

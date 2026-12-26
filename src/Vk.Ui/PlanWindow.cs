@@ -141,7 +141,7 @@ public sealed partial class PlanWindow : Window
 
         _cv.MenuAsked += e => Guard("MENUJA", () => Menu(e));
         _cv.Opened += e => Guard("HAP", () => OpenRebar(e));
-        _cv.NotePicked += () => Guard("SHËNIMI", () => { RefreshRight(); Prompt(); });
+        _cv.NoteGroups = () => _s.Notes.Bound; _cv.NotePicked += () => Guard("SHËNIMI", () => { RefreshRight(); Prompt(); });
         _cv.NotesMoved += (l, v) => Guard("SHËNIMI", () => MoveNotes(l, v));
         _cv.NotesTurned += (l, a) => Guard("SHËNIMI", () => TurnNotes(l, a));
         _cv.AxisPicked += () => Guard("AKSI", () => { RefreshRight(); Prompt(); });
@@ -422,6 +422,7 @@ public sealed partial class PlanWindow : Window
             if (_cropping) { if (k == Key.Enter) EndCrop(true); else if (k == Key.Escape) EndCrop(false); else return; Did(); return; }
             if (OnPo && (_po.IsKeyboardFocusWithin || _po.Boxing)) { if (k == Key.Escape && _po.Boxing) { _po.Boxing = false; Did(); } return; }     // blloqet e fletës i merr vetë ajo
             if (_seg != "Plani" && !OnSheet && !OnPo) return;
+            if (ctrl && k == Key.G && _cv.Notes.Count > 0) { Guard("GRUPI", () => GroupNotes(!shift)); Did(); return; }
             if (_cv.NotesMode) { if (NoteKey(k, shift)) Did(); return; }
             if (TextKey(k, shift, ctrl)) { Did(); return; }
             string? name = k switch { Key.Enter => "Enter", Key.Escape => "Escape", Key.Tab => "Tab", Key.Back => "Back", Key.Delete => "Delete", _ => null };
@@ -493,7 +494,15 @@ public sealed partial class PlanWindow : Window
         Say(n == 0 ? "Ky shënim nuk ka qendër elementi." : on ? $"{n} {(n == 1 ? "etiketë" : "etiketa")} në qendër të elementit." : $"{n} etiketa te vendi i programit.");
     }
 
-    void AlignNotes(NoteAlign how) { var l = _cv.Notes.ToList(); _s.EditNotes(x => x.Align(_cv.Pick, l, how)); NotesChanged(); }
+    /// <summary>Rreshtimi i etiketave dhe i kuotave (<see cref="AlignBar"/>): këndi dhe masat janë ato të letrës.</summary>
+    AlignBar? _noteAlign; AlignBar NoteAlignBar => _noteAlign ??= new AlignBar(new AlignHost
+    {
+        Keys = () => _cv.Notes, Groups = () => _s.Notes.Bound ?? new(), Guard = Guard, Say = Say, Grids = () => _s.Live.Grids, Apart = false, Digits = 2, Many = "etiketa",
+        Units = (inside, rad) => AlignTools.Units(_cv.Notes, _s.Notes.Bound, inside, _cv.Pick.Solid, rad),
+        Apply = (by, what) => { var r = (Moved: 0, Stopped: 0); _s.EditNotes(x => r = x.MoveEach(by, _cv.Pick.Info)); NotesChanged(); Say($"{what}: {r.Moved} u zhvendosën{(r.Stopped > 0 ? $"; {r.Stopped} kuota lëvizin vetëm paralel, brenda elementit" : "")}. Ctrl+Z e kthen."); },
+        Regroup = (g, say) => { _s.EditNotes(x => x.SetBound(g)); NotesChanged(); Say(say); },
+    }, title: false);
+    void GroupNotes(bool on) { if (on) NoteAlignBar.Bind(); else NoteAlignBar.Loose(); }
 
     // ================================================================= pamja
 

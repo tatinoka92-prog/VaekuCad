@@ -133,6 +133,15 @@ public sealed partial class SheetOptions
         s.Warnings.RemoveAll(w => w.StartsWith($"{MovedPrefix}{BlockName(block)}'", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Grupet e blloqeve (Ctrl+G) për çdo fletë: lëvizin dhe rreshtohen si një copë; vizatimin nuk e ndryshojnë.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, List<List<string>>>? Bound { get; set; }
+    public IReadOnlyList<List<string>> BoundFor(string sheetKey) => Bound?.FirstOrDefault(kv => kv.Key.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)).Value ?? new();
+    public void SetBound(string sheetKey, IReadOnlyList<List<string>>? groups)
+    {
+        if (Bound?.Keys.FirstOrDefault(k => k.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)) is { } old) Bound.Remove(old);
+        if (groups is { Count: > 0 }) (Bound ??= new())[sheetKey] = groups.Select(g => g.ToList()).ToList(); else if (Bound is { Count: 0 }) Bound = null;
+    }
+
     /// <summary>Zhvendosjet e fletës (pa dallim shkronjash të mëdha/të vogla).</summary>
     public Dictionary<string, double[]>? MovesFor(string sheetKey) =>
         Moves.FirstOrDefault(kv => kv.Key.Equals(sheetKey, StringComparison.OrdinalIgnoreCase)).Value;
@@ -154,6 +163,8 @@ public sealed partial class SheetOptions
     {
         /// <summary>Prerjet e trarëve të fletës (null = sipas rregullit): prerja mund ta ndryshojë çelësin e fletës, prandaj ruhen me markë.</summary>
         public Dictionary<string, List<double>?> Cuts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Grupet e blloqeve të fletës (Ctrl+G).</summary>
+        public List<List<string>> Bound { get; init; } = new();
         /// <summary>Elementet e vendosura bashkë me dorë te lloji <see cref="Kind"/>; null = gjendja është e blloqeve të një flete.</summary>
         public List<SheetGroup>? Groups { get; init; }
         /// <summary>Detajet e bibliotekës te fletët e llojit <see cref="Kind"/>, dhe faqet K-D.</summary>
@@ -176,7 +187,7 @@ public sealed partial class SheetOptions
     /// <summary>Kopja e gjendjes së tanishme të fletës.</summary>
     public Edits Snapshot(string sheetKey) => new(sheetKey,
         MovesFor(sheetKey) is { } m ? m.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.OrdinalIgnoreCase) : null,
-        HiddenFor(sheetKey) is { } h ? new List<string>(h) : null);
+        HiddenFor(sheetKey) is { } h ? new List<string>(h) : null) { Bound = BoundFor(sheetKey).Select(g => g.ToList()).ToList() };
 
     /// <summary>Kthen gjendjen e ruajtur me <see cref="Snapshot"/>.</summary>
     public void Restore(Edits e)
@@ -184,7 +195,7 @@ public sealed partial class SheetOptions
         if (e.Placed is not null) RestoreDetails(e);
         if (e.Groups is not null) { RestoreGroups(e); return; }
         if (e.SheetKey.Length == 0) return;
-        ClearMoves(e.SheetKey);
+        ClearMoves(e.SheetKey); SetBound(e.SheetKey, e.Bound);
         if (e.Moves is { Count: > 0 }) Moves[e.SheetKey] = e.Moves.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
         if (e.Hidden is { Count: > 0 }) Hidden[e.SheetKey] = new List<string>(e.Hidden);
         foreach (var kv in e.Cuts) SetCuts(kv.Key, kv.Value);
@@ -202,6 +213,7 @@ public sealed partial class SheetOptions
         bool any = false;
         foreach (var kv in MovesFor(oldKey)?.ToList() ?? new()) if (has.Contains(kv.Key) && kv.Value is { Length: 2 } v) { MoveBlock(now.EditKey, kv.Key, v[0], v[1]); any = true; }
         foreach (var b in HiddenFor(oldKey)?.ToList() ?? new()) if (has.Contains(b)) { HideBlock(now.EditKey, b); any = true; }
+        if (BoundFor(now.EditKey).Count == 0) SetBound(now.EditKey, BoundFor(oldKey).Select(g => g.Where(has.Contains).ToList()).Where(g => g.Count > 1).ToList());
         return any;
     }
 

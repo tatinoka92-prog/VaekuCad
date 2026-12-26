@@ -127,7 +127,7 @@ public sealed partial class PlanWindow
         _baseLib.Add = e => Guard("DETAJI", () => BaseAdd(e, null)); _baseLib.Deleted = e => Say($"{e.Name}: u fshi nga biblioteka; te fletët ku është përdorur mbetet.");
         _baseLib.SaveOwn = () => Guard("DETAJI IM", () => { if (BaseSheet is not { } s || _sv.Selected.Count == 0) Say("Zgjidh më parë te fleta vizatimin (ose disa, me Ctrl+klik) që do të ruash si detaj."); else if (OwnDetailSave.Ask(this, s, _sv.Selected, _baseLib) is { } o) Say($"{o.Name}: u ruajt te \"Të miat\" dhe del te çdo projekt."); });
         _baseDet.Model = () => _baseModel; _baseDet.Options = BaseOptions; _baseDet.Wide = 148; _baseDet.Guard = Guard; _baseDet.Change = BaseChange; _baseDet.Remove = d => { _sv.Select(Array.Empty<string>()); BaseGone(new[] { d.Name }); };
-        AutomationProperties.SetAutomationId(_sv, "bazaFleta"); _sv.AllowMove = true; _sv.BlocksMoved += m => Guard("LËVIZ", () => BaseMoved(m)); _sv.BlocksDeleted += k => Guard("FSHIJ", () => BaseGone(k)); _sv.UndoAsked += () => Guard("MBRAPSHT", Undo); _sv.SelectionChanged += () => Guard("ZGJEDHJA", BasePicked); _sv.MouseUp += (_, _) => { if (_baseLate) Guard("ZGJEDHJA", BasePicked); };
+        AutomationProperties.SetAutomationId(_sv, "bazaFleta"); _sv.AllowMove = true; _sv.Groups = () => OnBase && BaseSheet is { } s ? BaseEdit(o => o.BoundFor(s.EditKey)) : Array.Empty<IReadOnlyList<string>>(); _sv.BlocksMoved += m => Guard("LËVIZ", () => BaseMoved(m)); _sv.BlocksDeleted += k => Guard("FSHIJ", () => BaseGone(k)); _sv.UndoAsked += () => Guard("MBRAPSHT", Undo); _sv.SelectionChanged += () => Guard("ZGJEDHJA", BasePicked); _sv.MouseUp += (_, _) => { if (_baseLate) Guard("ZGJEDHJA", BasePicked); };
         return _baseLeft;
     }
     void BaseLib(bool on) { _baseLeft.Visibility = on && OnBase ? Visibility.Visible : Visibility.Collapsed; RefreshRight(); }
@@ -151,10 +151,23 @@ public sealed partial class PlanWindow
         var c = Card(BaseName(s, _s.Notes.Digs.Count), $"{s.Content.BlockBoxes().Count} blloqe"); c.Children.Add(Wrap(Cap(s.Title), null, 12)); foreach (var w in s.Warnings) c.Children.Add(Wrap("⚠ " + w, Ui.Orange, 11.5));
         c.Children.Add(Hint("Tërhiq me maus tabelat, planin, prerjet ose detajet; Delete i heq, Ctrl+Z e kthen."));
         bool lib = _baseLeft.Visibility == Visibility.Visible; if (!lib) c.Children.Add(Link("+ Detaj nga biblioteka…", "bazaDetaje", () => BaseLib(true)));
+        if (_sv.Selected.Count > 1) { var a = Card("Rreshto", $"{_sv.Selected.Count} blloqe"); (BaseAlign.Parent as Panel)?.Children.Remove(BaseAlign); BaseAlign.Look(); a.Children.Add(BaseAlign); }
         if (BaseEdit(o => o.HasEdits(s))) c.Children.Add(Link("↺ Blloqet në vendet e programit", "bazaKthe", () => { BaseRemember(s); BaseEdit(o => o.ClearMoves(s)); BaseSaved("Blloqet u kthyen në vendet e programit (edhe ato të fshira). Ctrl+Z e kthen."); }));
         if (s.Page is not null) c.Children.Add(Link("Titulli, formati dhe fletët gati: skeda Detajet", "bazaSkeda", () => SaveFirst(() => { DetailsWindow.Show(DetailPage.Dig); return Task.CompletedTask; })));
         if (PitOf(s.Key) is { } pit) c.Children.Add(Link("Ndrysho mbrojtjen e gropës te plani", "bazaPlani", () => PitAtPlan(pit, s.Key)));
         FitCard();
+    }
+
+    AlignBar? _baseAlign; AlignBar BaseAlign => _baseAlign ??= MakeBaseAlign();
+    AlignBar MakeBaseAlign()
+    {
+        var bar = new AlignBar(new AlignHost
+        {
+            Keys = () => _sv.Selected, Groups = () => _sv.Groups!(), Units = _sv.Units, Guard = Guard, Say = Say, Area = () => _sv.Scene?.Sheet.Format.Area, Grids = () => _s.Live.Grids,
+            Apply = (by, what) => { _sv.MoveBlocks(by); Say($"{what}. Ctrl+Z e kthen."); },
+            Regroup = (g, say) => { if (BaseSheet is not { } s) return; BaseRemember(s); BaseEdit(o => { o.SetBound(s.EditKey, g); return 0; }); Session.SaveSheetOpt(); _sv.InvalidateVisual(); Say(say); },
+        }, title: false);
+        _sv.GroupAsked += on => Guard("GRUPI", () => { if (on) bar.Bind(); else bar.Loose(); }); return bar;
     }
 
     // ================================================================= ndryshimet

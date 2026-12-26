@@ -89,8 +89,12 @@ public sealed partial class PlanNotes
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Rules.Dig>? Pits { get => Digs.Count > 0 ? Digs : null; set => Digs = value ?? new(); }
     [JsonIgnore] public List<Rules.Dig> Digs { get; private set; } = new();
 
+    /// <summary>Grupet e etiketave dhe kuotave (Ctrl+G): zgjidhen, lëvizin dhe rreshtohen si një copë.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<List<string>>? Bound { get; set; }
+    public void SetBound(List<List<string>> groups) => Bound = groups.Count > 0 ? groups : null;
+
     public static readonly PlanNotes None = new();
-    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Cuts.Count == 0 && Texts.Count == 0 && Dims.Count == 0 && Pages.Count == 0 && Fit is null && Fits is not { Count: > 0 } && Plain;
+    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Cuts.Count == 0 && Texts.Count == 0 && Dims.Count == 0 && Pages.Count == 0 && Fit is null && Fits is not { Count: > 0 } && Bound is null && Plain;
     /// <summary>Asnjë etiketë ose kuotë e ndryshuar (vijat nuk numërohen).</summary>
     [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Axes.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
 
@@ -125,6 +129,7 @@ public sealed partial class PlanNotes
         foreach (var x in Dims) if (names.TryGetValue(x.Level, out var dn)) x.Level = dn;
         foreach (var pg in Cuts.SelectMany(c => c.Pages)) if (pg.Levels is { } lv) pg.Levels = lv.Select(k => names.TryGetValue(k, out var cn) ? cn : k).ToList();
         Items = Items.GroupBy(kv => New(kv.Key)).ToDictionary(g => g.Key, g => g.First().Value);
+        Bound = Bound?.Select(g => g.Select(New).Distinct().ToList()).ToList();
         string New(string key)
         {
             int i = key.IndexOf('|'); if (i < 0) return key;
@@ -133,7 +138,7 @@ public sealed partial class PlanNotes
         }
     }
 
-    public PlanNotes Clone() => new() { Fit = Fit, Fits = Fits is null ? null : new(Fits), Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Dims = Dims.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList(), ObjectCuts = Cuts.Select(c => c.Copy()).ToList(), Pages = Pages.ToDictionary(k => k.Key, k => k.Value.Copy()) };
+    public PlanNotes Clone() => new() { Bound = Bound?.Select(g => g.ToList()).ToList(), Fit = Fit, Fits = Fits is null ? null : new(Fits), Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Dims = Dims.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList(), ObjectCuts = Cuts.Select(c => c.Copy()).ToList(), Pages = Pages.ToDictionary(k => k.Key, k => k.Value.Copy()) };
 
     /// <summary>Id e lirë për një vijë të re: "v1", "v2" …</summary>
     public string NextDig() { int i = 1; while (Digs.Any(d => d.Id == $"g{i}")) i++; return $"g{i}"; }
@@ -336,16 +341,10 @@ public sealed partial class PlanNotes
         return (m, s);
     }
 
-    /// <summary>Rreshton shënimet me të parin e listës; rreshti i kuotave lëviz vetëm kur ana e kërkuar është sipas normales së tij.</summary>
-    public void Align(Edit.PlanNotePick pick, IReadOnlyList<string> notes, NoteAlign how)
+    /// <summary>Zhvendos çdo shënim me sa i takon (<see cref="AlignTools"/>). Rreshti i kuotave lëviz vetëm sipas normales së tij.</summary>
+    public (int Moved, int Stopped) MoveEach(IReadOnlyDictionary<string, P2> by, IReadOnlyDictionary<string, NoteInfo> info)
     {
-        if (notes.Count < 2 || !pick.Has(notes[0])) return;
-        double At(Box b) => how switch { NoteAlign.Left => b.MinX, NoteAlign.Right => b.MaxX, NoteAlign.CenterX => b.Center.X, NoteAlign.Top => b.MaxY, NoteAlign.Bottom => b.MinY, _ => b.Center.Y };
-        bool x = how is NoteAlign.Left or NoteAlign.CenterX or NoteAlign.Right; double to = At(pick.BoxOf(notes[0]));
-        foreach (var n in notes.Skip(1).Where(pick.Has))
-        {
-            double v = to - At(pick.BoxOf(n)); if (Math.Abs(v) > 0.05) MoveAll(new[] { n }, pick.Info, x ? new P2(v, 0) : new P2(0, v));
-        }
+        int m = 0, s = 0; foreach (var g in by.GroupBy(kv => kv.Value)) { var (a, b) = MoveAll(g.Select(kv => kv.Key), info, g.Key); m += a; s += b; } return (m, s);
     }
 
     /// <summary>Zmadhon ose zvogëlon një grup rreth qendrës së tij (kuotat: vetëm shkrimin).</summary>

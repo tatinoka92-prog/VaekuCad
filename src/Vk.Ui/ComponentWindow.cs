@@ -325,7 +325,7 @@ public sealed partial class ComponentWindow : Window
             one.Children.Add(l); one.Children.Add(cb); opt.Children.Add(one);
         }
         O("Vlen për", _applies);
-        opt.Children.Add(AlignBar());
+        opt.Children.Add(_align = MakeAlign());
         opt.Children.Add(_cutBar = CutBar());
         opt.Children.Add(FitButton());
         foreach (var cb in _scales.Select(x => x.Box).Prepend(_fmt))
@@ -384,23 +384,17 @@ public sealed partial class ComponentWindow : Window
         return b;
     }
 
-    /// <summary>Rreshtimi i blloqeve të zgjedhura: vertikalisht, horizontalisht ose të dyja bashkë.</summary>
-    UIElement AlignBar()
+    /// <summary>Rreshtimi i blloqeve të zgjedhura, shpërndarja dhe grupet (<see cref="AlignBar"/>); grupet ruhen me fletën.</summary>
+    AlignBar MakeAlign()
     {
-        var one = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 1, 0, 1) };
-        one.Children.Add(Ui.T("Rreshto", 12, false, Ui.Sub, new Thickness(6, 0, 4, 0)));
-        void A(string id, string text, string tip, AlignMode mode)
+        _sheetView.Groups = () => Picked is { } s ? Session.SheetOpt.BoundFor(s.EditKey) : Array.Empty<IReadOnlyList<string>>();
+        var bar = new AlignBar(new AlignHost
         {
-            var b = new Button { Content = text, Height = 24, Margin = new Thickness(2, 0, 2, 0), Padding = new Thickness(8, 0, 8, 0), Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Cursor = Cursors.Hand, IsEnabled = false, ToolTip = tip + "\nZgjidh dy ose më shumë blloqe: Ctrl+klik, ose tërhiq një dritare me maus në vend bosh. I pari (portokalli) mbetet në vend." };
-            ToolTipService.SetShowOnDisabled(b, true);
-            System.Windows.Automation.AutomationProperties.SetAutomationId(b, "rreshto_" + id);
-            b.Click += (_, _) => Guard("RRESHTO", () => { _aligning = text; try { if (!_sheetView.Align(mode)) _status.Text = $"{_sheetView.Selected.Count} blloqe: janë tashmë të rreshtuara."; } finally { _aligning = null; } _sheetView.Focus(); });
-            _aligns.Add(b); one.Children.Add(b);
-        }
-        A("v", "↕ Vertikalisht", "Blloqet njëri mbi tjetrin, në të njëjtën vijë vertikale (prerjet sipas mesit të betonit, tabelat sipas skajit të majtë).", AlignMode.Column);
-        A("h", "↔ Horizontalisht", "Blloqet njëri pranë tjetrit, në të njëjtën vijë horizontale (prerjet sipas mesit të betonit, tabelat sipas skajit të sipërm).", AlignMode.Row);
-        A("vh", "↕↔ Të dyja", "Rreshta dhe kolona njëkohësisht: çdo rresht në një vijë horizontale dhe çdo kolonë në një vijë vertikale.", AlignMode.Both);
-        return one;
+            Keys = () => _sheetView.Selected, Groups = () => _sheetView.Groups!(), Units = _sheetView.Units, Guard = Guard, Say = t => _status.Text = t, Area = () => _sheetView.Scene?.Sheet.Format.Area,
+            Apply = (by, what) => { _aligning = what; try { _sheetView.MoveBlocks(by); } finally { _aligning = null; } _sheetView.Focus(); },
+            Regroup = (g, say) => { if (Picked is not { } s) return; Remember(s); Session.SheetOpt.SetBound(s.EditKey, g); Session.SaveSheetOpt(); _sheetView.InvalidateVisual(); SelectionText(); _status.Text = say; _sheetView.Focus(); },
+        }) { Margin = new Thickness(10, 1, 0, 1) };
+        _sheetView.GroupAsked += on => Guard("GRUPI", () => { if (on) bar.Bind(); else bar.Loose(); }); return bar;
     }
 
     // ================================================================= rreshtat e traut: Prit dhe Bashko
@@ -481,14 +475,14 @@ public sealed partial class ComponentWindow : Window
     /// <summary>Çelësi i fletës para prerjes dhe trau: fleta e re merr zhvendosjet e blloqeve të tjera.</summary>
     (string Key, string Mark)? _cutOf;
 
-    readonly List<Button> _aligns = new();
+    AlignBar _align = null!;
     string? _aligning;
 
     /// <summary>Teksti poshtë për zgjedhjen e tanishme dhe butonat e rreshtimit.</summary>
     void SelectionText()
     {
         var l = _sheetView.Selected;
-        foreach (var b in _aligns) b.IsEnabled = l.Count > 1;
+        _align.Look();
         CutBarState(); DetailLook();
         if (_detSaid.Block is { } own && (_wantBlock == own || l.Count == 1 && l[0] == own)) { _status.Text = _detSaid.Say; return; }      // "+ detaji … Ctrl+Z e kthen" mbetet derisa zgjidhet diçka tjetër
         _detSaid = default;
@@ -1432,7 +1426,7 @@ public sealed partial class ComponentWindow : Window
         _warn.Text = string.Join("\n", s.Warnings.Select(w => "! " + w));
         _resetMoves.Visibility = Session.SheetOpt.HasEdits(s) ? Visibility.Visible : Visibility.Collapsed;
         if (moves.Count == 1 && Session.SheetOpt.DetailAt(block) is not null) _status.Text = $"{BlockText(block)}: u zhvendos. Ctrl+Z e kthen.";
-        else if (_aligning is { } how) _status.Text = $"{how.TrimStart('↕', '↔', ' ')}: u rreshtuan {_sheetView.Selected.Count} blloqe (Ctrl+Z i kthen).";
+        else if (_aligning is { } how) _status.Text = $"{how}: u rreshtuan {_sheetView.Selected.Count} blloqe (Ctrl+Z i kthen).";
         else if (moves.Count > 1) _status.Text = $"{moves.Count} blloqe: zhvendosur bashkë {moves[block].X:0.#} / {moves[block].Y:0.#} mm (Ctrl+Z i kthen).";
         else _status.Text = m is not null && m.TryGetValue(block, out var v) ? $"{BlockText(block)}: zhvendosur {v[0]:0.#} / {v[1]:0.#} mm nga vendi i pluginit." : $"{BlockText(block)}: në vendin e pluginit.";
     }

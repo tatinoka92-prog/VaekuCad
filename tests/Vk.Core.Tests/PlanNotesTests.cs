@@ -239,7 +239,7 @@ public class PlanNotesTests
         var pk = Pick(new PlanNotes()); var l = pk.Keys.Where(k => PlanNotes.ClassOf(k) == PlanNotes.Column).Take(4).ToList(); Assert.True(l.Count >= 3);
         foreach (var how in Enum.GetValues<NoteAlign>())
         {
-            var n = new PlanNotes(); n.Align(pk, l, how); Assert.False(n.Items.ContainsKey(l[0]));
+            var n = new PlanNotes(); n.MoveEach(AlignTools.Side(AlignTools.Units(l, null, false, pk.Solid), how, digits: 2), pk.Info); Assert.False(n.Items.ContainsKey(l[0]));
             double At(string k)
             {
                 // kutia e etiketës pa vijën drejt kolonës
