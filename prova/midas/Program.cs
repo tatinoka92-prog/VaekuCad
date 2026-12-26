@@ -23,9 +23,10 @@ using Vk.Ui;
 //   rezultatet <dosja> <dosja e provës>  forcat e marra nga MIDAS kalojnë te projekti dhe armimi llogaritet me to
 //   krahaso <dosja e provës>           çdo forcë e programit përballë tabelave të MIDAS-it, të lexuara më vete
 //   fletet  <dosja> [K-SP,K-K,…|-] [px]    të gjitha fletët e projektit të rindërtuar: DWG dhe PNG (0 = pa PNG)
+//   raport  <dosja>                    raporti teknik i projektit: Raporti.docx
 //   Modeli i komandave të tjera është një emër prove ose dosja e një projekti të rindërtuar.
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
-Console.OutputEncoding = Encoding.UTF8;
+System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture; Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0) { Console.WriteLine("shiko | tabelat | dergo | merr | lexo | rezultat"); return 1; }
 var url = Environment.GetEnvironmentVariable("VK_MIDAS_URL") ?? VkSettings.Load().MidasUrl; var sw = Stopwatch.StartNew();
 string Key() => MidasLink.Find(out _) ?? throw new InvalidOperationException("Mungon çelësi i MIDAS-it.");

@@ -7,6 +7,8 @@
     <AssemblyName>MidasProva</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- WPF kërkon kulturat e Windows-it; numrat mbeten me pikë (Program.cs) -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <!-- Figurat PNG të fletëve pikturohen me WPF (vetëm në Windows). -->
   <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
