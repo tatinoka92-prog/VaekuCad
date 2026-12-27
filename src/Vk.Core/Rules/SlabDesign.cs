@@ -431,6 +431,8 @@ public static class SlabDesign
                     {
                         var pr = face + dout * dd;
                         if (InObs(pr)) break;
+                        // qelizat e panelit dalin pak jashtë skajit me hark: vazhdim vetëm kur aty ka vërtet soletë
+                        if (SlabAt(pr) is null) continue;
                         int n = PanelAt(pr);
                         if (n >= 0) return new EndInfo(SlabEnd.Cont, face, face, face, n);
                     }

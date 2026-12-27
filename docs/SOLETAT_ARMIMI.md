@@ -345,7 +345,9 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
   - fletët K-S/K-TH: një fletë për çdo kat, shtresë dhe drejtim, 1:100 mbi planin K-SP;
   - tabela e hekurit mbi legjendën; kur nuk nxë aty, vazhdon në kolona të shkurtra nën plan, që fleta të mbetet A1 1:100;
   - detaji i skajit të radierit që nuk nxë pranë asnjë plani merr fletën e vet, më të voglën që e mban;
-  - etiketat pa mbivendosje.
+  - etiketat pa mbivendosje: vendi i parë i lirë nga mesi i shufrës drejt skajeve, jo mbi tekste, kuota ose akse, brenda kufirit të planit;
+    te vendet e ngushta më larg ose anash shufrës, me vijë treguese;
+  - te skaji i lirë me hark ose i pjerrët çdo shufër merr këmbën; quhet vazhdim vetëm kur përtej skajit ka vërtet soletë.
 
 ---
 

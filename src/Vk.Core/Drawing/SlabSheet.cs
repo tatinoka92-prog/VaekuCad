@@ -1,4 +1,4 @@
-using Vk.Core.Analysis;
+﻿using Vk.Core.Analysis;
 using Vk.Core.Rules;
 using Vk.Core.Schedule;
 
@@ -752,8 +752,11 @@ public static class SlabSheet
         double k = 1.0 / sc;
         P2 M(P2 q) => q * k;
         var occupied = new List<Box>();
+        // etiketa nuk e zmadhon planin: mbetet brenda akseve dhe kuotave të tij
+        var frame = d.Extents; bool Outside(Box b) => b.MinX < frame.MinX || b.MaxX > frame.MaxX || b.MinY < frame.MinY || b.MaxY > frame.MaxY;
         // tekstet e bazës (shkallët, kuotat, kutitë e akseve) nuk mbulohen nga etiketat
         foreach (var t in d.Items.OfType<Text>()) { var bx = Box.Empty; t.Extend(ref bx); occupied.Add(bx); }
+        occupied.AddRange(d.Items.OfType<Dim>().Select(q => q.TextBox));
         // kolonat dhe muret e prera, kunjat kundër shpimit: etiketat nuk i mbulojnë
         foreach (var c in v.D.Fl.Cuts) { var bx = Geo.BoundsOf(c.Poly.Select(M).ToList()); occupied.Add(bx.Inflate(0.2)); }
         if (Studs(v))
@@ -831,7 +834,8 @@ public static class SlabSheet
                     d.Add(new Circle(bc, BR, Layers.Bar));
                     d.Add(new Text(bc, BR * 1.05, s.Nr.ToString(), Layers.Bar, HA.Center, VA.Middle, rot));
                     d.Add(new Text(tp, TH, txt, Layers.Text, HA.Left, VA.Middle, rot));
-                    if (off > 1) d.L(q, q + n * (side * off), Layers.BarThin);
+                    // etiketa anash shufrës: vija nis nga skaji i saj më i afërt
+                    if (off > 1) d.L(pa + (pb - pa) * Math.Clamp(f, 0.02, 0.98), q + n * (side * off), Layers.BarThin);
                     // vija e shpërndarjes: nga shufra e parë te e fundit, aty ku nis etiketa
                     if (s.Count > 1)
                     {
@@ -857,23 +861,39 @@ public static class SlabSheet
                 {
                     var c = Make(f, side, off);
                     var mine = own[s];
-                    if (c.Boxes.Any(x => occupied.Any(o => o.Overlaps(x, 0.2) && !mine.Contains(o)))) continue;
+                    if (c.Boxes.Any(x => Outside(x) || occupied.Any(o => o.Overlaps(x, 0.2) && !mine.Contains(o)))) continue;
                     chosen = c; break;
                 }
                 if (chosen is not null) break;
             }
+            // vendet e ngushta: mbi shufra, por kurrë mbi një tekst tjetër; kur s'ka vend afër, etiketa largohet me vijën e saj
             if (chosen is null)
-                foreach (double off in new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25 })
+                foreach (double off in new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25, 31, 37, 43, 49, 55, 61 })
                 {
                     foreach (var (f, side) in fr.SelectMany(f => new[] { (f, 1), (f, -1) }))
                     {
                         var c = Make(f, side, off);
-                        if (c.Boxes.Any(x => texts.Any(o => o.Overlaps(x, 0.2)))) continue;
+                        if (c.Boxes.Any(x => Outside(x) || texts.Any(o => o.Overlaps(x, 0.2)))) continue;
                         chosen = c; break;
                     }
                     if (chosen is not null) break;
                 }
-            chosen ??= Make(0.5, 1, 0.5);
+            // shufrat e shkurtra ngjitur: edhe anash tyre, vendi më i afërt; po të mundet, vija treguese jo mbi shkrime
+            foreach (bool clear in new[] { true, false })
+                foreach (var (dx, off) in (from x in new[] { 0.6, 0.85, 1.1, 1.35, 1.6 } from o in new[] { 3.5, 6.5, 10, 14, 19, 25, 31 } select (x * (len + 2), o)).OrderBy(x => Math.Sqrt(x.Item1 * x.Item1 + x.o * x.o)))
+                {
+                    if (chosen is not null) break;
+                    foreach (var (dir, side) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
+                    {
+                        var c = Make(0.5 + dir * dx / Math.Max(1, bl), side, off);
+                        if (c.Boxes.Any(x => Outside(x) || texts.Any(o => o.Overlaps(x, 0.2)))) continue;
+                        if (clear && PlanSheet.SegBoxes(dir > 0 ? pb : pa, (pa + pb) / 2 + w * (dir * dx) + n * (side * off), 0.1).Any(x => texts.Any(o => o.Overlaps(x)))) continue;
+                        chosen = c; break;
+                    }
+                }
+            // askund i lirë: vendi me mbivendosjen më të vogël
+            chosen ??= new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25 }.SelectMany(off => fr.SelectMany(f => new[] { Make(f, 1, off), Make(f, -1, off) }))
+                .MinBy(c => c.Boxes.Sum(x => (Outside(x) ? 50 : 0) + texts.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY)))));
             chosen.Value.Draw();
             occupied.AddRange(chosen.Value.Boxes);
             texts.AddRange(chosen.Value.Boxes);
