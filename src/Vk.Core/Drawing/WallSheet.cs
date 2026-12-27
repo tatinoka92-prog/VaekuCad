@@ -278,11 +278,40 @@ public static partial class WallSheet
                 }
             return strips[(s, sh)] = found;
         }
+        static string Short(string m) => m.LastIndexOf("– ", StringComparison.Ordinal) is var c && c >= 0 ? m[(c + 2)..] : m;
+        static string KeysOf(IEnumerable<WallStack> l) => string.Join(", ", l.Select(x => x.Mark));
+        static string TitleOf(IEnumerable<WallStack> l) => $"{l.First().Mark}, {string.Join(", ", l.Skip(1).Select(x => Short(x.Mark)))} – PAMJET DHE ARMIMI";
+        // muri pa zgjedhje me dorë: vetëm këta bashkohen në një fletë
+        bool Free(WallStack s) => opt.FormatFor("K-M", s.Mark, a.Mark) is null && opt.ViewFor("K-M", s.Mark, a.Mark) is null && opt.DetailFor("K-M", s.Mark, a.Mark) is null;
+
+        // disa mure krah për krah: pamjet majtas, djathtas për secilin tabela dhe vendndodhja (e fundit në cepin poshtë djathtas)
+        Sheet? Beside(List<WallStack> l, SheetFormat f, int es, int ls)
+        {
+            const double air = 14;
+            var views = new Drawing("pamjet") { Blocks = true }; double x = 0;
+            foreach (var s in l) { var d = ElevOf(s, es); var e = d.Extents; views.AddNested(d, new P2(x - e.MinX, -e.MaxY)); x += e.W + air; }
+            if (views.Extents.W > f.Area.W || views.Extents.H > f.Area.H) return null;
+            var scales = new List<int>();
+            foreach (var d in l.Any(s => lint[s].Count > 0) ? new[] { ls > 0 ? ls : LintelScale, 50 }.Distinct() : new[] { 0 })
+            {
+                var right = new List<Drawing>();
+                foreach (var s in l)
+                {
+                    right.AddRange(Tables(SchedOf(s), $"ELEMENTI – {s.Mark}", f.Area.H)); right.AddRange(LintOf(s, d));
+                    if (!ReferenceEquals(s, l[^1])) right.Add(KeyOf(s, 95, 75));
+                }
+                var c = TwoColumns(f.Area, new List<Drawing> { views }, right, out var why, KeyOf(l[^1], 95, 75));
+                if (why is not null) continue;
+                foreach (var q in d > 0 ? new[] { es, d, LintelSecScale(d) } : new[] { es }) if (!scales.Contains(q)) scales.Add(q);
+                return new Sheet { Format = f, Content = c, Key = KeysOf(l), Title = TitleOf(l), Scales = string.Join(", ", scales.Select(q => $"1:{q}")) };
+            }
+            return null;
+        }
         var a2 = Formats.A2.Area;
         const double sep = 10;
         double MinH(WallStack s)
         {
-            if (opt.FormatFor("K-M", s.Mark, a.Mark) is not null || opt.ViewFor("K-M", s.Mark, a.Mark) is not null || opt.DetailFor("K-M", s.Mark, a.Mark) is not null) return double.PositiveInfinity;
+            if (!Free(s)) return double.PositiveInfinity;
             for (double h = Math.Ceiling(ElevOf(s, 50).Extents.H / 8) * 8; h <= a2.H * 0.66; h += 8) if (Strip(s, a2.W, h) is not null) return h;
             return double.PositiveInfinity;
         }
@@ -311,12 +340,7 @@ public static partial class WallSheet
                     foreach (var x in q.Value.Scales) if (!scales.Contains(x)) scales.Add(x);
                 }
                 // "KAFAZI – MURI 1, MURI 2": emri i grupit një herë
-                static string Short(string m) => m.LastIndexOf("– ", StringComparison.Ordinal) is var c && c >= 0 ? m[(c + 2)..] : m;
-                var both = new Sheet
-                {
-                    Code = nextCode(), Format = Formats.A2, Content = all, Key = string.Join(", ", pack.Select(x => x.S.Mark)),
-                    Title = $"{pack[0].S.Mark}, {string.Join(", ", pack.Skip(1).Select(x => Short(x.S.Mark)))} – PAMJET DHE ARMIMI", Scales = string.Join(", ", scales.Select(x => $"1:{x}")),
-                };
+                var both = new Sheet { Code = nextCode(), Format = Formats.A2, Content = all, Key = KeysOf(pack.Select(x => x.S)), Title = TitleOf(pack.Select(x => x.S)), Scales = string.Join(", ", scales.Select(x => $"1:{x}")) };
                 both.Notes.AddRange(notes);
                 sheets.Add(both);
                 continue;
@@ -397,6 +421,15 @@ public static partial class WallSheet
                         break;
                     }
                 if (best is { } bs) { sh = bs.Sh; placed = from + bs.N; }
+            }
+            // muret e gjata: muri tjetër i grupit vjen krah për krah sa mbushet fleta, pa e zmadhuar formatin
+            if (r.ColumnsTogether && placed >= nSec && sh!.Warnings.Count == 0 && Free(s))
+            {
+                int es = int.Parse(sh.Scales.Split(',')[0].Trim()[2..]);
+                for (var side = new List<WallStack> { s }; w + 1 < packs.Count && packs[w + 1].Count == 1 && Free(packs[w + 1][0].S) && Beside(side.Append(packs[w + 1][0].S).ToList(), sh.Format, es, lsUsed) is { } more; w++)
+                {
+                    side.Add(packs[w + 1][0].S); sh = more;
+                }
             }
             sh!.Code = nextCode();
             sh.Notes.AddRange(notes);
