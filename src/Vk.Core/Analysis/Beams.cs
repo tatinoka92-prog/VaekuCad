@@ -998,7 +998,8 @@ public static class Beams
         foreach (var x in sets)
         {
             var sk = Sketch(rep, x);
-            string key = $"{(BeamPart.IsStirrup(x.Part) ? "S" : "L")}|{x.Dia}|{x.Shape}|{Math.Round(x.BarLength / 10)}|{string.Join(";", sk.Select(q => $"{Math.Round(q.X / 5)},{Math.Round(q.Y / 5)}"))}";
+            bool tie = BeamPart.IsStirrup(x.Part);
+            string key = $"{(tie ? "S" : "L")}|{x.Dia}|{x.Shape}|{Math.Round(x.BarLength / 10)}|{(tie ? TieForm(sk) : string.Join(";", sk.Select(q => $"{Math.Round(q.X / 5)},{Math.Round(q.Y / 5)}")))}";
             if (!keyNr.TryGetValue(key, out int k))
             {
                 k = nr++;
@@ -1018,6 +1019,19 @@ public static class Beams
             var o = Ordered(l);
             for (int i = 0; i < Math.Min(o.Count, sets.Count); i++) o[i].Mark = sets[i].Mark;
         }
+    }
+
+    /// <summary>
+    /// Forma e stafës pa vendin e saj në prerje dhe pa anën nga e cila nis: dy stafat e brendshme të njëjta të një trau të gjerë
+    /// janë një pozicion me dy copë për çdo hap, jo dy pozicione.
+    /// </summary>
+    static string TieForm(List<P2> sk)
+    {
+        if (sk.Count == 0) return "";
+        double x0 = sk.Min(q => q.X), x1 = sk.Max(q => q.X), y0 = sk.Min(q => q.Y);
+        string Of(Func<P2, double> u) => string.Join(";", sk.Select(q => (U: Num.K(u(q), 5), V: Num.K(q.Y - y0, 5))).Distinct().OrderBy(q => q.U).ThenBy(q => q.V).Select(q => $"{q.U},{q.V}"));
+        string a = Of(q => q.X - x0), b = Of(q => x1 - q.X);
+        return string.CompareOrdinal(a, b) <= 0 ? a : b;
     }
 
     static string ShapeCode(string shape) => shape switch { "drejt" => "00", "L" => "11", "U" => "21", "stafe" => "51", _ => "99" };

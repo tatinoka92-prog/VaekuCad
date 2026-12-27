@@ -1710,8 +1710,17 @@ public static partial class WallSheet
             // hcr matet nga baza (themeli ose ±0.00); pjesa brenda bazamentit armohet njësoj dhe shënohet më vete
             double zh = Math.Max(pl.CritBot, pl.CritTop - pl.Hcr);
             // muri që mbaron te baza e hcr (vetëm në bazament) nuk ka pjesë për të kuotuar mbi të
-            double zc = Math.Min(pl.CritTop, s.Top); if (zc > zh + 1) d.Add(new Dim(new P2(xc, Y(zc)), new P2(xc, Y(zh)), -3, es, Layers.Dim, $"hcr={Num.F(pl.Hcr / 1000, "0.00")}"));
-            if (zh > pl.CritBot + 300) d.Add(new Dim(new P2(xc, Y(zh)), new P2(xc, Y(pl.CritBot)), -3, es, Layers.Dim, "hcr – bazamenti"));
+            double zc = Math.Min(pl.CritTop, s.Top); if (zc > zh + 1) d.Add(Crit(zc, zh, $"hcr={Num.F(pl.Hcr / 1000, "0.00")}"));
+            if (zh > pl.CritBot + 300) d.Add(Crit(zh, pl.CritBot, "hcr – bazamenti"));
+            // shkrimi rrëshqet përgjatë kuotës kur në mes të saj bie emri dhe kuota e një kati
+            Dim Crit(double za, double zb, string t)
+            {
+                double ya = Y(za), yb = Y(zb), m = (ya + yb) / 2, w = TextMetrics.Width(t, 1.8) / 2, need = w + 5;
+                double Clear(double v) => levels.Select(l => Math.Abs(l.Y - v)).DefaultIfEmpty(99).Min();
+                double at = Clear(m) >= need ? m
+                    : Enumerable.Range(1, 60).SelectMany(i => new[] { m + i, m - i }).Where(v => v + w < ya - 1 && v - w > yb + 1 && Clear(v) >= need).DefaultIfEmpty(m).First();
+                return new Dim(new P2(xc, ya), new P2(xc, yb), -3, es, Layers.Dim, t) { Shift = m - at };
+            }
             d.L(new P2(xc + 1, Y(pl.CritTop)), new P2(fw, Y(pl.CritTop)), Layers.Hidden);
         }
         // kapëset U lart

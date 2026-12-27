@@ -825,7 +825,10 @@ public static class Walls
                         if (rb.Partition.StartsWith(Rules.WallDetailer.Tag) && rb.Partition != Rules.WallDetailer.Tag + s.Id) continue;
                         if (rb.Curve.Count == 0) continue;
                         double zm = rb.Curve.Average(q => q.Z) + rb.Dist.Z / 2;
-                        var target = s.Storeys.FirstOrDefault(x => zm >= x.Z0 - 1 && zm < x.Z1) ?? st;
+                        // shufra jashtë çdo kati (ankerat nën bazë) shkon te kati më i afërt i elementit të vet: muri që në Revit
+                        // është një element për shumë kate nuk e merr atë në çdo kat
+                        var target = s.Storeys.FirstOrDefault(x => zm >= x.Z0 - 1 && zm < x.Z1)
+                                     ?? s.Storeys.Where(x => x.Els.Contains(e)).MinBy(x => zm < x.Z0 ? x.Z0 - zm : zm - x.Z1) ?? st;
                         if (!target.Bars.Contains(rb)) target.Bars.Add(rb);
                     }
     }

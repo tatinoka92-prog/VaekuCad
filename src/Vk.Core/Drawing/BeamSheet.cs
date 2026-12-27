@@ -498,7 +498,7 @@ public static class BeamSheet
         foreach (var sp in ln.Spans.Where(part.HasSpan))
             foreach (double at in new[] { sp.Face0 + 150, sp.Mid })
             {
-                var sts = StirrupsAt(ln, sp, at).GroupBy(x => x.Mark).Select(q => q.First()).OrderBy(x => int.TryParse(x.Mark, out var v) ? v : 0).ToList();
+                var sts = Placed(ln, StirrupsAt(ln, sp, at)).OrderBy(x => int.TryParse(x.Mark, out var v) ? v : 0).ToList();
                 if (sts.Count < 2 || !seen.Add($"{sp.B}x{sp.H}|" + string.Join("+", sts.Select(x => x.Mark)))) continue;
                 var d = new Drawing("vendosja");
                 double hb = sp.B / 2 * k, H = sp.H * k;
@@ -509,7 +509,7 @@ public static class BeamSheet
                 foreach (var x in sts) StirrupLine(d, ln, x, r, k);
                 var e = d.Extents;
                 double y = e.MinY - 2.8, bx = e.MinX + 1.8;
-                foreach (var x in sts) { if (int.TryParse(x.Mark, out var v)) d.Bubble(new P2(bx, y), v, 1.8); bx += 3.9; }
+                foreach (var nr in sts.Select(x => x.Mark).Distinct()) { if (int.TryParse(nr, out var v)) d.Bubble(new P2(bx, y), v, 1.8); bx += 3.9; }
                 d.T(new P2(bx - 1.4, y), 1.9, $"vendosja {sp.B / 10:0}x{sp.H / 10:0}", Layers.Text, HA.Left, VA.Middle);
                 if (withMark) d.T(new P2(e.MinX, e.MaxY + 1.2), 2.0, g.Mark, Layers.Text, HA.Left, VA.Bottom, 0, true);
                 res.Add(d);
@@ -1272,6 +1272,10 @@ public static class BeamSheet
         return sets.Where(x => Math.Abs(Dist(x) - best) < 1).ToList();
     }
 
+    /// <summary>Një stafë për çdo vend në prerje: stafat e brendshme të njëjta kanë një numër, por vizatohen secila në vendin e saj.</summary>
+    static IEnumerable<RebarSet> Placed(BeamLine ln, IEnumerable<RebarSet> sets) =>
+        sets.GroupBy(x => (x.Mark, A: Num.K(x.Curve.Min(q => ln.VOf(q)), 5), B: Num.K(x.Curve.Max(q => ln.VOf(q)), 5))).Select(q => q.First());
+
     static string Signature(BeamLine ln, BeamSpan sp, double s)
     {
         // pa numrat e pozicioneve: prerjet me të njëjtën vendosje bashkohen (etiketat marrin të gjithë numrat)
@@ -1368,7 +1372,7 @@ public static class BeamSheet
         }
         // stafat
         var sts = StirrupsAt(ln, sp, c.S);
-        foreach (var x in sts.GroupBy(x => x.Mark).Select(q => q.First())) StirrupLine(d, ln, x, r, k);
+        foreach (var x in Placed(ln, sts)) StirrupLine(d, ln, x, r, k);
         // shufrat
         var bars = BarsAt(ln, c.S);
         foreach (var b in bars)

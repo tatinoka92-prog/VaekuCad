@@ -142,7 +142,7 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 | Diafragma mbi murin e bazamentit (më të gjatë) | armohet më vete nga ±0.00: shufrat dhe stafat e elementeve skajore zbresin brenda murit të bazamentit deri te rrjeta e poshtme e themelit (stafat me hapin kritik); vertikalet e trupit ankorohen l0. Muri i bazamentit armohet si mur dheu. (praktikë; EC8 s'ka rregull për zonën kritike në bazament) |
 | Muri mbi tra transferues | EC8 4.2.3.3: sistemi anësor duhet të vazhdojë pa ndërprerje. Përndryshe ndërtesa është e parregullt në lartësi dhe q ulet 20%. Trau projektohet me kapacitet. |
 
-**Pluginu (dhjetor 2026):** muri që fillon mbi tra (pa mur ose themel poshtë) e merr traun si bazë. Ankerat zbresin deri mbi hekurin poshtë të traut me këmbë drejt brendisë, brenda stafave, pa kunjë. Kontrolli i murit shton "Ankerat në traun …", ndërsa trau merr stafa të dendura nën mur dhe kontrollin e gjerësisë (shih TRARET_MODELET §12).
+**Pluginu (dhjetor 2026):** muri që fillon mbi tra (pa mur ose themel poshtë) e merr traun si bazë. Ankerat zbresin deri mbi hekurin poshtë të traut me këmbë drejt brendisë, brenda stafave, pa kunjë. Kontrolli i murit shton "Ankerat në traun …", ndërsa trau merr stafa të dendura nën mur dhe kontrollin e gjerësisë (shih TRARET_MODELET §12). Kur në Revit muri është një element i vetëm për shumë kate, ankerat numërohen një herë, te kati i parë.
 
 ## 8. Mbivendosja (EC2 8.7)
 
