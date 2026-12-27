@@ -23,6 +23,8 @@ public sealed class AlignHost
     public required Action<string> Say { get; init; }
     public required Action<string, Action> Guard { get; init; }
     public Func<Box?> Area { get; init; } = () => null;
+    /// <summary>Fokusi kthehet te fleta pas çdo butoni, që Ctrl+G, Ctrl+Z dhe shigjetat të vazhdojnë pa klikuar sërish.</summary>
+    public Action? Back { get; init; }
     public Func<IEnumerable<Grid>> Grids { get; init; } = () => Session.Project?.Grids ?? Enumerable.Empty<Grid>();
     /// <summary>Blloqet që do të binin njëri mbi tjetrin hapen; etiketat jo.</summary>
     public bool Apart { get; init; } = true;
@@ -75,7 +77,7 @@ public sealed class AlignBar : WrapPanel
     Button Icon(string icon, string id, string tip, int min, Action go)
     {
         var b = new Button { Content = SvgIcons.Of(icon, 18, 18), Width = 27, Height = 24, Padding = new Thickness(0), Margin = new Thickness(1, 0, 1, 0), Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Cursor = Cursors.Hand, IsEnabled = false, ToolTip = tip + (min > 1 ? $"\nZgjidh {(min > 2 ? "tre" : "dy")} ose më shumë {_h.Many}: Ctrl+klik, ose dritare me maus. I pari i zgjedhur (portokalli) mbetet në vend." : "") };
-        ToolTipService.SetShowOnDisabled(b, true); AutomationProperties.SetAutomationId(b, "rreshto_" + id); AutomationProperties.SetName(b, tip.Split(':')[0]); b.IsEnabledChanged += (_, _) => b.Opacity = b.IsEnabled ? 1 : 0.4; b.Opacity = 0.4; b.Click += (_, _) => _h.Guard("RRESHTO", go); _icons.Add((b, min)); Children.Add(b); return b;
+        ToolTipService.SetShowOnDisabled(b, true); AutomationProperties.SetAutomationId(b, "rreshto_" + id); AutomationProperties.SetName(b, tip.Split(':')[0]); b.IsEnabledChanged += (_, _) => b.Opacity = b.IsEnabled ? 1 : 0.4; b.Opacity = 0.4; b.Click += (_, _) => { _h.Guard("RRESHTO", go); _h.Back?.Invoke(); }; _icons.Add((b, min)); Children.Add(b); return b;
     }
     void Side(string icon, string id, string tip, NoteAlign how) => Icon(icon, id, tip, 2, () => Move(AlignTools.Side(Units(out double rad), how, rad, _edge, _h.Apart, rad == 0 ? _h.Area() : null, _h.Digits), tip.Split(':')[0]));
     void Spread(string icon, string id, string tip, bool down) => Icon(icon, id, tip + ": hapësira të barabarta, ose hapi që shkruan pranë", 2, () =>
@@ -85,7 +87,7 @@ public sealed class AlignBar : WrapPanel
     void Sep() => Children.Add(new Border { Width = 1, Height = 18, Background = Ui.B(Ui.Line), Margin = new Thickness(4, 3, 4, 3) });
     Button Mode(string text, string id, string tip, bool inside)
     {
-        var b = new Button { Content = text, Height = 24, Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(0, 0, 2, 0), Cursor = Cursors.Hand, ToolTip = tip, FontSize = 11.5 }; AutomationProperties.SetAutomationId(b, "rreshto_" + id); b.Click += (_, _) => { _inside = inside; Look(); }; return b;
+        var b = new Button { Content = text, Height = 24, Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(0, 0, 2, 0), Cursor = Cursors.Hand, ToolTip = tip, FontSize = 11.5 }; AutomationProperties.SetAutomationId(b, "rreshto_" + id); b.Click += (_, _) => { _inside = inside; Look(); _h.Back?.Invoke(); }; return b;
     }
 
     void StepText() => _step.Text = _gap is { } g ? Num.F(g, "0.#") : "auto";

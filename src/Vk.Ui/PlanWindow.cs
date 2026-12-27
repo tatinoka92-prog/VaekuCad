@@ -497,7 +497,7 @@ public sealed partial class PlanWindow : Window
     /// <summary>Rreshtimi i etiketave dhe i kuotave (<see cref="AlignBar"/>): këndi dhe masat janë ato të letrës.</summary>
     AlignBar? _noteAlign; AlignBar NoteAlignBar => _noteAlign ??= new AlignBar(new AlignHost
     {
-        Keys = () => _cv.Notes, Groups = () => _s.Notes.Bound ?? new(), Guard = Guard, Say = Say, Grids = () => _s.Live.Grids, Apart = false, Digits = 2, Many = "etiketa",
+        Keys = () => _cv.Notes, Groups = () => _s.Notes.Bound ?? new(), Guard = Guard, Back = () => _cv.Focus(), Say = Say, Grids = () => _s.Live.Grids, Apart = false, Digits = 2, Many = "etiketa",
         Units = (inside, rad) => AlignTools.Units(_cv.Notes, _s.Notes.Bound, inside, _cv.Pick.Solid, rad),
         Apply = (by, what) => { var r = (Moved: 0, Stopped: 0); _s.EditNotes(x => r = x.MoveEach(by, _cv.Pick.Info)); NotesChanged(); Say($"{what}: {r.Moved} u zhvendosën{(r.Stopped > 0 ? $"; {r.Stopped} kuota lëvizin vetëm paralel, brenda elementit" : "")}. Ctrl+Z e kthen."); },
         Regroup = (g, say) => { _s.EditNotes(x => x.SetBound(g)); NotesChanged(); Say(say); },

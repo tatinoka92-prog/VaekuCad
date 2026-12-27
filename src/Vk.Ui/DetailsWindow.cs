@@ -155,7 +155,7 @@ public sealed class DetailsWindow : Window
         _view.Groups = () => Picked is { } s ? Session.SheetOpt.BoundFor(s.EditKey) : Array.Empty<IReadOnlyList<string>>();
         var bar = new AlignBar(new AlignHost
         {
-            Keys = () => _view.Selected, Groups = () => _view.Groups!(), Units = _view.Units, Guard = Guard, Say = t => _status.Text = t, Area = () => _view.Scene?.Sheet.Format.Area, Many = "detaje",
+            Keys = () => _view.Selected, Groups = () => _view.Groups!(), Units = _view.Units, Guard = Guard, Back = () => _view.Focus(), Say = t => _status.Text = t, Area = () => _view.Scene?.Sheet.Format.Area, Many = "detaje",
             Apply = (by, what) => { var keep = _view.Selected.ToList(); _view.MoveBlocks(by); _view.Select(keep); _status.Text = $"{what}. Ctrl+Z e kthen."; },
             Regroup = (g, say) => { if (Picked is not { } s) return; _undo.Add(Session.SheetOpt.Snapshot(s)); Session.SheetOpt.SetBound(s.EditKey, g); Session.SaveSheetOpt(); _view.InvalidateVisual(); _status.Text = say; },
         }, title: false) { MaxWidth = 250, Margin = new Thickness(0, 2, 0, 0) };

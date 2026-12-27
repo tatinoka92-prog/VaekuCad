@@ -390,7 +390,7 @@ public sealed partial class ComponentWindow : Window
         _sheetView.Groups = () => Picked is { } s ? Session.SheetOpt.BoundFor(s.EditKey) : Array.Empty<IReadOnlyList<string>>();
         var bar = new AlignBar(new AlignHost
         {
-            Keys = () => _sheetView.Selected, Groups = () => _sheetView.Groups!(), Units = _sheetView.Units, Guard = Guard, Say = t => _status.Text = t, Area = () => _sheetView.Scene?.Sheet.Format.Area,
+            Keys = () => _sheetView.Selected, Groups = () => _sheetView.Groups!(), Units = _sheetView.Units, Guard = Guard, Back = () => _sheetView.Focus(), Say = t => _status.Text = t, Area = () => _sheetView.Scene?.Sheet.Format.Area,
             Apply = (by, what) => { _aligning = what; try { _sheetView.MoveBlocks(by); } finally { _aligning = null; } _sheetView.Focus(); },
             Regroup = (g, say) => { if (Picked is not { } s) return; Remember(s); Session.SheetOpt.SetBound(s.EditKey, g); Session.SaveSheetOpt(); _sheetView.InvalidateVisual(); SelectionText(); _status.Text = say; _sheetView.Focus(); },
         }) { Margin = new Thickness(10, 1, 0, 1) };

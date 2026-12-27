@@ -163,7 +163,7 @@ public sealed partial class PlanWindow
     {
         var bar = new AlignBar(new AlignHost
         {
-            Keys = () => _sv.Selected, Groups = () => _sv.Groups!(), Units = _sv.Units, Guard = Guard, Say = Say, Area = () => _sv.Scene?.Sheet.Format.Area, Grids = () => _s.Live.Grids,
+            Keys = () => _sv.Selected, Groups = () => _sv.Groups!(), Units = _sv.Units, Guard = Guard, Back = () => _sv.Focus(), Say = Say, Area = () => _sv.Scene?.Sheet.Format.Area, Grids = () => _s.Live.Grids,
             Apply = (by, what) => { _sv.MoveBlocks(by); Say($"{what}. Ctrl+Z e kthen."); },
             Regroup = (g, say) => { if (BaseSheet is not { } s) return; BaseRemember(s); BaseEdit(o => { o.SetBound(s.EditKey, g); return 0; }); Session.SaveSheetOpt(); _sv.InvalidateVisual(); Say(say); },
         }, title: false);
