@@ -467,7 +467,8 @@ internal sealed class StructBuild
     }
 
     internal bool OnSoil(PlanSheet.SlabEl s, Plane pl) => Raft(s, pl);
-    bool Raft(PlanSheet.SlabEl s, Plane pl) => s.Kind is SlabKind.Raft or SlabKind.Footing or SlabKind.Cap || pl.Floor is { Lowest: true } && (RaftRx.IsMatch(s.Type + " " + s.Mark) || s.H >= 400 && _cols.Any(c => c.Z0 <= pl.Z + 1 && c.Z1 > pl.Z && Geo.Inside(s.Outer, _pts[c.Pt])));
+    /// <summary>Mbi tokë: radieri, themelet, kokat dhe fundi i gropës së ashensorit (kur kati është i themelit, jo gropë e varur).</summary>
+    bool Raft(PlanSheet.SlabEl s, Plane pl) => s.Kind is SlabKind.Raft or SlabKind.Footing or SlabKind.Cap || s.Kind == SlabKind.Pit && (pl.Floor is { Lowest: true } || pl.Slabs.Any(x => x.Kind is SlabKind.Raft or SlabKind.Footing or SlabKind.Cap)) || pl.Floor is { Lowest: true } && (RaftRx.IsMatch(s.Type + " " + s.Mark) || s.H >= 400 && _cols.Any(c => c.Z0 <= pl.Z + 1 && c.Z1 > pl.Z && Geo.Inside(s.Outer, _pts[c.Pt])));
 
     void Supports()
     {
@@ -475,8 +476,10 @@ internal sealed class StructBuild
         // pllaka mbi pilota: susta e çdo pilote te koka e saj, jo toka nën pllakë
         var on = _planes.ToDictionary(pl => pl, pl => pl.Piles.Where(x => _node.ContainsKey((x.Key, (int)Math.Round(pl.Z)))).ToList());
         foreach (var pl in _planes) foreach (var (k, x) in on[pl]) _m.Springs[_node[(k, (int)Math.Round(pl.Z))]] = Math.Round(x.K, 1);
-        _m.Piles = on.Values.Sum(x => x.Count); var capped = _planes.SelectMany(pl => pl.Faces.Where(f => !f.Out && f.Slab is { } s && on[pl].Any(x => x.Value.Slab == s.Id))).SelectMany(f => t[f.Plate].N).ToHashSet();
-        foreach (var pl in _planes) foreach (var f in pl.Faces.Where(f => !f.Out && Raft(f.Slab!, pl) && !on[pl].Any(x => x.Value.Slab == f.Slab!.Id))) { var p = t[f.Plate]; foreach (int n in p.N) area[n] = area.GetValueOrDefault(n) + p.Area / p.N.Length; }
+        // gropa brenda radierit mbi pilota: e mban radieri
+        bool Piled(PlanSheet.SlabEl s, Plane pl) => on[pl].Any(x => x.Value.Slab == s.Id || s.Kind == SlabKind.Pit && pl.Slabs.Any(b => b.Id == x.Value.Slab && Geo.Inside(b.Outer, Geo.Centroid(s.Outer))));
+        _m.Piles = on.Values.Sum(x => x.Count); var capped = _planes.SelectMany(pl => pl.Faces.Where(f => !f.Out && f.Slab is { } s && Piled(s, pl))).SelectMany(f => t[f.Plate].N).ToHashSet();
+        foreach (var pl in _planes) foreach (var f in pl.Faces.Where(f => !f.Out && Raft(f.Slab!, pl) && !Piled(f.Slab!, pl))) { var p = t[f.Plate]; foreach (int n in p.N) area[n] = area.GetValueOrDefault(n) + p.Area / p.N.Length; }
         foreach (var (n, a) in area) _m.Springs[n] = Math.Round(a / 1e6 * _r.SoilKs, 1);
         // këmbët e tjera që nuk i mban asgjë poshtë: themeli i vet
         var low = new Dictionary<int, double>(); var foot = _walls.GroupBy(w => w.E.Id).ToDictionary(g => g.Key, g => g.First().Z0); foreach (var b in _m.Bars.Where(b => b.Cat == Cat.Column)) Low(b.A, b.B, true);

@@ -93,6 +93,10 @@ public sealed record Planted(Element E, bool Wall, string Label, double S0, doub
     public double S => (S0 + S1) / 2;
     public double W => S1 - S0;
     public string Kind => Wall ? "muri" : "kolona";
+    /// <summary>"murin", "kolonën".</summary>
+    public string KindAcc => Wall ? "murin" : "kolonën";
+    /// <summary>"murit", "kolonës".</summary>
+    public string KindGen => Wall ? "murit" : "kolonës";
 }
 
 public sealed class BeamLine

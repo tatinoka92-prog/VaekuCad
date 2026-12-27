@@ -51,6 +51,15 @@ public class ReportTests
         var res = Ch(d, "15").Blocks.OfType<Table>().First(); Assert.Equal(checks.Count, res.Rows.Sum(x => int.Parse(x[1]))); Assert.Equal(checks.Count(c => c.Status == Status.Ok), res.Rows.Sum(x => int.Parse(x[2]))); Assert.Equal(checks.Count, Ch(d, "B").Blocks.OfType<Table>().Sum(x => x.Rows.Sum(q => int.Parse(q[5]))));
     }
 
+    /// <summary>Pesha e dheut te raporti është ajo që përdoret: pas mureve të bazamentit γ i shtytjes, mbi themelet pesha e mbushjes.</summary>
+    [Fact]
+    public void The_soil_of_the_report_is_the_soil_of_the_design()
+    {
+        List<(string, string)> Soil(VkProject p, Urim r) => Ch(ReportBuilder.Build(p, r.For(p.Info), new List<ElementCheck>()), "4").Blocks.OfType<Facts>().SelectMany(f => f.Rows).Select(q => (q.Name, q.Value)).ToList();
+        var r = new Urim { SoilGamma = 20, SoilK0 = 0.55, Surcharge = 7 }; var w = Soil(Demo.Walls(2), r); var e = Assert.Single(w, x => x.Item1 == "Dheu pas mureve të bazamentit"); Assert.Contains("20 kN/m³", e.Item2); Assert.Contains("0.55", e.Item2); Assert.Contains("7 kPa", e.Item2); Assert.DoesNotContain(w, x => x.Item1 == "Pesha vëllimore");
+        Assert.DoesNotContain(Soil(Demo.Beams(1), r), x => x.Item1 == "Dheu pas mureve të bazamentit");
+    }
+
     [Fact]
     public void Many_marks_are_summed_by_section_and_bars()
     {

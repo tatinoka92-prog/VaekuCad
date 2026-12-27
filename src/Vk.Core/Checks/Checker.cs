@@ -1268,7 +1268,8 @@ public static class Checker
             double zt0 = sp.TopAt(xs[j]);
             var (t, b, td, bd) = AsAcross(own.Where(x => x.Part != BeamPart.Side), a, u, sp.Plane(xs[j], 0).X, zt0 - hv / 2, zt0 - hv - 1);
             top[j] = t; bot[j] = b;
-            if (j == 0) topD.AddRange(td);
+            // konsoli majtas e ka rrënjën te skaji J: atje janë shufrat e sipërme
+            if (j == (sp.Left is null && sp.Right is not null ? 2 : 0)) topD.AddRange(td);
             if (j == 1) botD.AddRange(bd);
         }
         ec.AsProv = Math.Min(top.Min(), bot.Min());
@@ -1350,7 +1351,7 @@ public static class Checker
             double dPass = lng.Where(x => x.Part != BeamPart.Side && x.Curve.Min(c => ln.SOf(c)) < sup.S + sup.W / 2 - 1 && x.Curve.Max(c => ln.SOf(c)) > sup.S - sup.W / 2 + 1)
                               .Select(x => x.Dia).DefaultIfEmpty(0).Max();
             if (dPass <= 0) continue;
-            ec.Lines.Add(new($"Ø nëpër nyjen {sup.Grid} (hc = {sup.W / 10:0} cm, νd = {nud:0.00})", "EC8 5.6.2.2(2)", $"Ø{dPass:0}", $"≤ Ø{dmax:0.0}",
+            ec.Lines.Add(new($"Ø nëpër nyjen {(sup.Grid.Length > 0 ? sup.Grid : SupportName(p, ln, sup) is { Length: > 0 } atName ? atName : $"te {imj[j]}")} (hc = {sup.W / 10:0} cm, νd = {nud:0.00})", "EC8 5.6.2.2(2)", $"Ø{dPass:0}", $"≤ Ø{dmax:0.0}",
                 dPass <= dmax + 0.05, $"Ø{Math.Floor(dmax)} ose më i vogël, ose kolonë më e thellë / beton më i fortë"));
         }
         // mbivendosjet e copave që takohen në këtë hapësirë (ose mbi mbështetjen e majtë)
@@ -1547,16 +1548,16 @@ public static class Checker
             var inz = xsS.Where(x => x >= a0 - sc - 1 && x <= b0 + sc + 1).ToList();
             double gk = inz.Count < 2 ? b0 - a0 : Enumerable.Range(1, inz.Count - 1).Max(k => inz[k] - inz[k - 1]);
             ec.Lines.Add(new($"Stafa të dendura nën {who} (gjatësia e tij + 2h nga secila anë)", "EC8 5.4.3.1.2(2), EC2 9.2.2", $"{gk:0} mm", $"≤ {sc:0} mm",
-                gk <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} nën {pz.Kind}n dhe {reach / 10:0} cm nga secila anë"));
+                gk <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} nën {pz.KindAcc} dhe {reach / 10:0} cm nga secila anë"));
             // skajet e copave kryesore nën elementin (jashtë zonave të mbështetjeve); muri i gjatë: vetëm poshtë
             bool AtSupport(double x) => ln.Supports.Any(z => z.Kind != SupportKind.Knee && x > z.Lo - 2 * sp.H && x < z.Hi + 2 * sp.H);
             int ends = all.Where(x => x.Part is BeamPart.BotCont or BeamPart.BotLayer2 || (!pz.Wall && x.Part is BeamPart.TopCont or BeamPart.TopLayer2))
                           .SelectMany(x => new[] { ln.SOf(x.Curve[0]), ln.SOf(x.Curve[^1]) })
                           .Count(x => x > pz.S0 - 50 && x < pz.S1 + 50 && !AtSupport(x));
             ec.Lines.Add(new($"Pa mbivendosje të shufrave kryesore nën {who}", "EC2 8.7.2(2), praktika", ends == 0 ? "asnjë" : $"{ends} skaje", "asnjë",
-                ends == 0, $"zhvendos mbivendosjen jashtë {pz.Kind}s"));
+                ends == 0, $"zhvendos mbivendosjen jashtë {pz.KindGen}"));
             ec.Lines.Add(new($"Gjerësia e traut nën {who}", "EC8 4.2.3.3, praktika", $"bw = {sp.B:0} mm", $"≥ {pz.T:0} mm", sp.B >= pz.T - 1,
-                $"zgjero traun sa {pz.Kind} ose vendos {pz.Kind}n brenda traut"));
+                $"zgjero traun sa {pz.Kind} ose vendos {pz.KindAcc} brenda traut"));
             if (!pz.Wall)
             {
                 // EC8 5.4.1.2.5(2)P: pa jashtëqendërsi dhe të paktën dy mbështetje të drejtpërdrejta (toleranca 2 cm e modelit)
@@ -1573,7 +1574,7 @@ public static class Checker
                 int legs = 2 * Math.Max(1, loops);
                 double v = PlantedShear(sp, pz), need = v * 1000 / (0.9 * d * r.Fyk / 1.15);
                 double asw = legs * Urim.Area(dst) / Math.Max(gk, 1) * 1000;
-                ec.Lines.Add(new($"Asw/s nga NEd = {pz.N:0} kN e {pz.Kind}s (VEd = {v:0} kN, cotθ = 1)", "EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {need * 1000:0} mm²/m",
+                ec.Lines.Add(new($"Asw/s nga NEd = {pz.N:0} kN {(pz.Wall ? "i" : "e")} {pz.KindGen} (VEd = {v:0} kN, cotθ = 1)", "EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {need * 1000:0} mm²/m",
                     asw >= need * 1000 - 1, "dendëso stafat nën element ose shto degë"));
             }
             ec.Lines.Add(new(pz.Wall ? "Muri mbi tra: vetëm mur që nuk mban tërmetin; muri sizmik nuk mbështetet mbi tra ose soletë"

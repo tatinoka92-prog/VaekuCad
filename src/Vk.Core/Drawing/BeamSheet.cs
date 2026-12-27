@@ -71,7 +71,7 @@ public static class BeamSheet
             // prerjet e kësaj pjese, numëruar në vazhdim të trarëve të mëparshëm të fletës
             var nos = cuts.Where(c => it.Part.HasSpan(c.Span)).Select(c => c.No).Distinct().OrderBy(x => x).ToList();
             int CutNo(int no) => off + nos.IndexOf(no) + 1;
-            string title = $"ARMIMI I TRAUT {it.G.Mark} ({it.G.Where})" + (it.Part.Of > 1 ? $" – PJESA {it.Part.No}/{it.Part.Of}" : "");
+            string title = $"ARMIMI I TRAUT {it.G.Mark}{Place(p, it.G)}" + (it.Part.Of > 1 ? $" – PJESA {it.Part.No}/{it.Part.Of}" : "");
             var rows = it.Rows.Select((s, k) => Elevation(p, it.G, s, es, r, CutNo, k == 0 ? title : null, cuts)).ToList();
             return _of[(it, off, es, ss)] = (rows, Sections(p, it.G, it.Part, r, CutNo, ss, cuts), nos.Count);
         }
@@ -556,6 +556,13 @@ public static class BeamSheet
         return rot.Select(q => (q.S + shift, q.Z)).ToList();
     }
 
+    /// <summary>Vendi te titulli: " (Aksi 3, A–D)"; trau mes trarëve, pa asnjë aks, merr aksin më të afërt me largësinë (disa copë: asgjë).</summary>
+    static string Place(VkProject p, BeamGroup g)
+    {
+        string w = g.Where; if (w.Length == 0 && g.Count == 1 && g.Rep.Spans.Count > 0) { var ln = g.Rep; w = GridRef.Label(p, (ln.A + ln.U * ((ln.Spans[0].S0 + ln.Spans[^1].S1) / 2))); }
+        return w.Length > 0 ? $" ({w})" : "";
+    }
+
     /// <summary>
     /// Pamja e trarit: akset, kolonat e prera, trau me stafat si viza dhe shufrat në vendin e tyre, emërtimet e hapësirave,
     /// shenjat e prerjeve, zinxhiri i zonave të stafave me krehrin, copat sipër dhe poshtë shkallë-shkallë, zinxhiri i akseve.
@@ -690,6 +697,7 @@ public static class BeamSheet
             double w = TextMetrics.Width(cutNo(c.No).ToString(), 2.2, true) + 0.9;
             return c.Span.Right is { W: > 0 } && X(c.S) + w > X(c.Span.Face1) && X(c.S) - w > X(c.Span.S0);
         }
+        double past = double.MinValue;
         foreach (var sp in ln.Spans.Where(seg.HasSpan))
         {
             string lab = $"{sp.Label(g.Mark)}  {sp.B / 10:0}x{sp.H / 10:0}" + (sp.Sloped ? $"  i={Num.F(Math.Round(sp.Grade, 1), "0.#")}%" : "");
@@ -727,7 +735,7 @@ public static class BeamSheet
                 if (obst.Count == 0 && ln.Flat && hi < lo && (sp.Left is null || sp.Right is null))
                 {
                     if (sp.Left is null) d.T(new P2(X(sp.Face1) - 0.6, yl + 2.6), TH, lab, Layers.Text, HA.Right, VA.Bottom);
-                    else d.T(new P2(X(sp.Face0) + 0.6, yl + 2.6), TH, lab, Layers.Text, HA.Left, VA.Bottom);
+                    else { d.T(new P2(X(sp.Face0) + 0.6, yl + 2.6), TH, lab, Layers.Text, HA.Left, VA.Bottom); past = X(sp.Face0) + 0.6 + tw; }
                     continue;
                 }
                 if (obst.Count == 0 && ln.Flat) { d.T(new P2(xm, yl + 2.6), TH, lab, Layers.Text, HA.Center, VA.Bottom); continue; }
@@ -900,7 +908,7 @@ public static class BeamSheet
 
         if (title is null) return d;
         // ---- kuotat e niveleve në skajin djathtas (të gjitha katet e grupit), vetëm te rreshti i parë
-        double xl = xEnd + 7;
+        double xl = Math.Max(xEnd + 7, past + 2.6);   // emri i konsolit të shkurtër mund të dalë përtej skajit
         var lvs = g.Lines.OrderBy(l => l.Z).DistinctBy(l => (Math.Round(l.Z), l.Level)).ToList();
         // shumë kate: lista ngjitet deri te copat sipër; aty del djathtas shënimit "vazhdon poshtë"
         if (!seg.Last && 3.0 + lvs.Count * 2.9 > yt0 - 2.0) xl += 1.5 + TextMetrics.Width("→ vazhdon poshtë", 1.8);

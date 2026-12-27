@@ -27,6 +27,15 @@ public class BeamByColumnTests
         return p;
     }
 
+    /// <summary>Trau mes dy trarëve nuk ka asnjë aks te mbështetjet: titulli merr aksin më të afërt, jo kllapa bosh.</summary>
+    [Fact]
+    public void A_beam_between_beams_has_a_place_in_its_title()
+    {
+        var p = Project(0); p.Elements.Add(new Element { Id = "Z1", Cat = Cat.Beam, Type = "T 30x60", B = 300, H = 600, P1 = new P3(3000, 7000, 3000), P2 = new P3(3000, 10000, 3000) }); p.Elements.Add(new Element { Id = "Z2", Cat = Cat.Beam, Type = "T 30x60", B = 300, H = 600, P1 = new P3(0, 10000, 3000), P2 = new P3(6000, 10000, 3000) });
+        var r = Urim.Default.For(p.Info); var log = new List<string>(); Pipeline.Detail(p, r, log); var t = Pipeline.BeamSheets(p, r, log).SelectMany(s => s.Content.Items).OfType<Text>().Select(x => x.S).Where(x => x.StartsWith("ARMIMI I TRAUT")).ToList(); Assert.NotEmpty(t); Assert.DoesNotContain(t, x => x.Contains("()"));
+        Assert.DoesNotContain(Pipeline.Check(p, r, log).SelectMany(c => c.Lines), l => l.Name.Contains("nyjen  "));
+    }
+
     static BeamLine Long(VkProject p) => Beams.Lines(p).Single(l => l.Elements.Any(e => e.Id == "G1"));
 
     [Theory]

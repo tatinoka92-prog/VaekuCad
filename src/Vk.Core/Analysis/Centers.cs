@@ -23,6 +23,8 @@ public sealed record FloorCenter(Level Level, double Z, double W, P2 Cm, P2? Cr,
     /// <summary>r ≥ ls: përndryshe ndërtesa përdridhet lehtë.</summary>
     public bool Stiff => Cr is null || Rx >= Ls && Ry >= Ls;
     public bool Ok => OkX && OkY && Stiff;
+    /// <summary>Kutia e pjesës së katit (soletat e lidhura bashkë).</summary>
+    public Box Area { get; init; } = Box.Empty;
 }
 
 /// <summary>Një formë lëkundjeje e vlerësuar: perioda (s) dhe pjesët e masës (0 – 1) në X, Y dhe përdredhje.</summary>
@@ -41,6 +43,23 @@ public sealed class Centers
     public List<FloorCenter> Floors { get; } = new();
     public List<CenterMode> Modes { get; } = new();
     public List<CenterDrift> Drifts { get; } = new();
+
+    /// <summary>
+    /// Emri i katit; kur kati ka disa pjesë të ndara (dy kulla mbi një bazament), edhe akset që i ka brenda vetëm ajo: "KATI 3, A–C".
+    /// </summary>
+    public string Name(VkProject p, FloorCenter x)
+    {
+        var o = Floors.Where(f => f.Level.Id == x.Level.Id && !ReferenceEquals(f, x)).ToList(); if (o.Count == 0) return x.Level.Name;
+        string Range(bool ux)
+        {
+            double At(Grid g) => ux ? (g.A.X + g.B.X) / 2 : (g.A.Y + g.B.Y) / 2; (double A, double B) Of(Box b) => ux ? (b.MinX, b.MaxX) : (b.MinY, b.MaxY);
+            var me = Of(x.Area); if (o.Select(f => Of(f.Area)).Any(q => q.A < me.B - 1000 && q.B > me.A + 1000)) return "";      // mbi të njëjtat akse
+            var l = p.Grids.Where(g => g.C is null && (ux ? Math.Abs(g.A.X - g.B.X) < 1 : Math.Abs(g.A.Y - g.B.Y) < 1) && At(g) > me.A - 600 && At(g) < me.B + 600).OrderBy(At).Select(g => g.Name).Distinct().ToList();
+            return l.Count == 0 ? "" : l.Count == 1 ? l[0] : $"{l[0]}–{l[^1]}";
+        }
+        var s = new[] { Range(true), Range(false) }.Where(t => t.Length > 0).ToList(); if (s.Count > 0) return $"{x.Level.Name}, {s[0]}";
+        return $"{x.Level.Name}, pjesa {Floors.Where(f => f.Level.Id == x.Level.Id).OrderBy(f => f.Area.MinX).ThenBy(f => f.Area.MinY).ToList().IndexOf(x) + 1}";
+    }
     /// <summary>Sa zgjati llogaritja (ms), sipas pjesëve.</summary>
     public string Time { get; internal set; } = "";
 
@@ -195,7 +214,7 @@ internal sealed class CenterSolve
         {
             var d = kept[i]; double F(int a, int b) => f[(3 * i + a) * n + 3 * i + b]; double tt = F(2, 2); P2? cr = null; double rx = 0, ry = 0;
             if (tt > 0 && tt < 1) { cr = d.O + new P2(-F(1, 2) / tt, F(0, 2) / tt) * 1000; rx = Math.Sqrt(Math.Max(0, F(1, 1) / tt - F(1, 2) * F(1, 2) / tt / tt)) * 1000; ry = Math.Sqrt(Math.Max(0, F(0, 0) / tt - F(0, 2) * F(0, 2) / tt / tt)) * 1000; }
-            var bb = Geo.BoundsOf(d.Slabs.SelectMany(s => s.Outer).ToList()); var pl = _k[d.K].P; res.Floors.Add(new FloorCenter(pl.Lv.Level, pl.Z, d.M.W, d.M.At, cr, d.M.Radius, rx, ry, bb.W, bb.H));
+            var bb = Geo.BoundsOf(d.Slabs.SelectMany(s => s.Outer).ToList()); var pl = _k[d.K].P; res.Floors.Add(new FloorCenter(pl.Lv.Level, pl.Z, d.M.W, d.M.At, cr, d.M.Radius, rx, ry, bb.W, bb.H) { Area = bb });
         }
         Above(res, kept); Dynamic(res, kept, f, n); Lap("format"); res.Time = string.Join(" · ", _time); return res;
     }

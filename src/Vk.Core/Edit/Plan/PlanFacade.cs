@@ -20,16 +20,19 @@ public static class PlanFacade
     /// <summary>Kati si sipërfaqe: fushat e mbyllura dhe elementet mes tyre.</summary>
     sealed class Plate
     {
-        public PlanLevel Lv; readonly List<(Box Box, List<P2> Poly)> _bays, _parts;
+        public PlanLevel Lv; readonly List<(Box Box, List<P2> Poly)> _bays, _parts, _under;
         public Plate(VkProject p, Level l)
         {
             Lv = PlanLevel.Of(p, l); static (Box, List<P2>) B(List<P2> q) => (Geo.BoundsOf(q), q); _bays = PlanBays.Of(p, Lv, l.Elev).Select(x => B(x.Clear)).ToList();
             _parts = Lv.Els.Where(e => e.Poly.Count >= 3 && (e.Cat is Cat.Wall or Cat.Column || e.Cat == Cat.Beam && !e.Below)).Select(e => B(e.Poly)).ToList();
+            _under = Lv.Els.Where(e => e.Poly.Count >= 3 && (e.Cat == Cat.Wall || e.Cat == Cat.Beam && !e.Below)).Select(e => B(e.Poly)).ToList();
         }
         public bool Bay(P2 q) => _bays.Any(x => x.Box.Contains(q) && Geo.Inside(x.Poly, q));
         public bool In(P2 q) => Bay(q) || _parts.Any(x => x.Box.Contains(q) && Geo.Inside(x.Poly, q));
-        /// <summary>Sipërfaqe edhe pranë pikës (muri qëndron pak mënjanë boshtit).</summary>
-        public bool Near(P2 q, double d) => In(q) || Enumerable.Range(0, 8).Any(i => In(q + new P2(d, 0).Rot(i * Math.PI / 4)));
+        /// <summary>Sipërfaqe në këtë vend të murit, edhe kur ai qëndron pak mënjanë boshtit: shikohet vetëm tërthor, që muri të mos dalë përtej skajit.</summary>
+        public bool Beside(P2 q, P2 n, double d) => In(q) || new[] { d / 3, d * 2 / 3, d }.Any(k => In(q + n * k) || In(q - n * k));
+        /// <summary>Mbi çfarë rri muri: soletë, tra ose mur. Vetëm një kolonë nuk e mban.</summary>
+        public bool Holds(P2 q, P2 n, double d) => new[] { 0, d / 3, d * 2 / 3, d }.Any(k => new[] { q + n * k, q - n * k }.Any(x => Bay(x) || _under.Any(b => b.Box.Contains(x) && Geo.Inside(b.Poly, x))));
 
         /// <summary>Copat e trarëve që kanë fushë vetëm në njërën anë.</summary>
         public IEnumerable<(P2 At, P2 U, PlanEl Beam)> Edge()
@@ -50,7 +53,7 @@ public static class PlanFacade
         var walls = p.Of(Cat.Wall).Where(w => Math.Min(w.P1.Z, w.P2.Z) <= z + 400 && Math.Min(w.P1.Z, w.P2.Z) + w.H >= z + 1200).ToList();
         bool Concrete(P2 q) => walls.Any(w => CurveAxis.Of(w) is { } ax ? ax.Pts.Zip(ax.Pts.Skip(1)).Any(s => Geo.DistToSeg(q, s.First, s.Second) <= w.B / 2 + 150) : Geo.DistToSeg(q, w.P1.XY, w.P2.XY) <= w.B / 2 + 150);
         // trarët e skajit të katit sipër, ku poshtë tyre ka strukturë; pastaj skaji i këtij kati aty ku kati sipër vazhdon jashtë tij
-        var cells = top.Edge().Where(x => on.Near(x.At, 300)).Concat(on.Edge().Where(x => top.Bay(x.At) || top.In(x.At + x.U.Perp * 700) && top.In(x.At - x.U.Perp * 700))).Where(x => !Concrete(x.At)).ToList();
+        var cells = top.Edge().Where(x => on.Beside(x.At, x.U.Perp, 300)).Concat(on.Edge().Where(x => top.Bay(x.At) || top.In(x.At + x.U.Perp * 700) && top.In(x.At - x.U.Perp * 700))).Where(x => !Concrete(x.At)).ToList();
         var res = new List<Run>(); var done = new List<Run>();
         foreach (var g in cells.GroupBy(x => x.Beam.Id))
         {
@@ -58,7 +61,7 @@ public static class PlanFacade
             while (i < l.Count)
             {
                 int j = i; while (j + 1 < l.Count && (l[j + 1].At - l[j].At).Len < 1.5 * st) j++;
-                var r = new Run(l[i].At - l[i].U * (st / 2), l[j].At + l[j].U * (st / 2)); i = j + 1;
+                var r = new Run(l[i].At - l[i].U * (st / 2), l[j].At + l[j].U * (st / 2)); bool held = l.GetRange(i, j - i + 1).Any(x => on.Holds(x.At, x.U.Perp, 300)); i = j + 1; if (!held) continue;
                 // dy trarë në të njëjtën linjë, njëri mbi tjetrin (kati sipër dhe ky): një fasadë
                 if (r.Len >= MinRun && !done.Any(o => Geo.DistToSeg((r.A + r.B) / 2, o.A, o.B) < 700 && Math.Abs((o.B - o.A).Unit.Cross((r.B - r.A).Unit)) < 0.1)) done.Add(r);
             }

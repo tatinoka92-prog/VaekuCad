@@ -49,6 +49,15 @@ public class FacadeTests
         var p = Frame(); p.Elements.Add(new Element { Id = "w", Cat = Cat.Wall, B = 250, H = 3000, P1 = new(0, 0, 3000), P2 = new(0, 5000, 3000), Type = "M25" }); Assert.InRange(Len(PlanFacade.Of(p, p.Levels[1])), 28, 29); Assert.Equal(34, Len(PlanFacade.Of(p, p.Levels[2])), 1);
     }
 
+    /// <summary>Kati sipër del një hapësirë përtej këtij: aty poshtë ka vetëm kolona të lira, dhe fasada mbaron te skaji i këtij kati.</summary>
+    [Fact]
+    public void AColumnAloneCarriesNoFacade()
+    {
+        var p = Frame(); double z = 3000; p.Elements.RemoveAll(e => e.Cat == Cat.Slab && e.Outline[0].Z == z || e.Cat == Cat.Beam && e.P1.Z == z && Math.Max(e.P1.X, e.P2.X) > 6500);
+        p.Elements.Add(new Element { Id = "s1", Cat = Cat.Slab, B = 180, Type = "Soletë 18", Outline = new() { new(0, 0, z), new(6000, 0, z), new(6000, 5000, z), new(0, 5000, z) } });
+        var l = PlanFacade.Of(p, p.Levels[1]); Assert.DoesNotContain(l, r => Math.Min(r.A.X, r.B.X) > 6500); Assert.All(l, r => Assert.True(Math.Max(r.A.X, r.B.X) <= 6000 + 200 + 5, $"{r.A} – {r.B}")); Assert.True(Len(l) >= 17, $"{Len(l):0.0} m");
+    }
+
     [Fact]
     public void TheStepPutsTheWallsOnceWithTheHeightOfTheStorey()
     {

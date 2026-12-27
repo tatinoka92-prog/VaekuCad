@@ -98,6 +98,17 @@ public class StructModelTests
         foreach (var c in new[] { "TX", "TY" }) { var f = m.NodeLoads.Where(x => x.Key.Case == c).Select(x => x.Value).ToList(); Assert.NotEmpty(f); Assert.Equal(0, f.Sum(x => x.X), 6); Assert.Equal(0, f.Sum(x => x.Y), 6); }
     }
 
+    /// <summary>Fundi i gropës së ashensorit rri mbi tokë si radieri; muri mes dy ashensorëve, që nis prej tij, nuk ngulet.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void The_bottom_of_the_lift_pit_stands_on_the_ground(int lifts, bool apart)
+    {
+        var p = Demo.Walls(2, lifts, apart); var m = StructModel.Of(p, Urim.Default.For(p.Info)); Assert.Empty(m.Fixed); var pits = m.Plates.Where(q => q.Cat == Cat.Slab || q.Cat == Cat.Foundation).Where(q => q.N.All(n => m.At(n).Z < -6000)).ToList();
+        Assert.True(pits.Select(q => q.Elem).Distinct().Count() >= 2); Assert.All(pits, q => Assert.All(q.N, n => Assert.Contains(n, m.Springs.Keys)));
+    }
+
     [Fact]
     public void The_design_spectrum_has_the_values_of_EC8_3_2_2_5()
     {
