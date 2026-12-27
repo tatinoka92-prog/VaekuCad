@@ -64,8 +64,8 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
 - **Kolona që kalon nga një kat pa nyje** (kati i ndërmjetëm) del e prerë edhe në atë plan, si te prerja e Revit-it 1 m mbi soletë.
 - **Shkallët:**
   - ngjitjet si vija tërthore dhe vija e ecjes me shigjetë;
-  - teksti "SHK1 10×17/28" përgjatë krahut;
-  - kuota në fillim të krahut dhe kuota e pushimit.
+  - teksti "SHK1 10×17/28" përgjatë krahut; te krahu më i shkurtër se teksti (p.sh. 3 ngjitje ndërmjet dy pushimeve) ngjitjet shkruhen te vrima pranë tij;
+  - kuota në fillim të krahut (larg faqeve të trarëve dhe shkrimeve të tjera) dhe kuota e pushimit.
   - Hapja e shkallës del në çdo kat.
 - **Rampa e makinave:**
   - shigjeta poshtë pjerrësisë dhe "RAMPË R1 i=16.5%", "h=25";

@@ -51,6 +51,25 @@ public class ColumnTogetherTests
     }
 
     [Fact]
+    public void Four_one_storey_columns_fill_one_A2()
+    {
+        // kati i fundit i ulët (2.50 m) me trarë të sheshtë 70×30 dhe kolona të tipeve të ndryshme: tabela ELEMENTI nën pamje, katër rripa në një A2
+        var p = new VkProject { Source = "test" };
+        for (int i = 0; i < 5; i++) p.Grids.Add(new Grid { Name = $"{i + 1}", A = new P2(i * 5600, -2000), B = new P2(i * 5600, 14000) });
+        for (int j = 0; j < 3; j++) p.Grids.Add(new Grid { Name = "ABC"[j].ToString(), A = new P2(-2000, j * 6000), B = new P2(24000, j * 6000) });
+        p.Levels.Add(new Level { Name = "PERDHE", Elev = 0 }); p.Levels.Add(new Level { Name = "TARRACA", Elev = 2500 }); int id = 0;
+        var secs = new[] { (500.0, 800.0), (500, 700), (400, 600), (500, 500) };
+        for (int i = 0; i < secs.Length; i++) for (int j = 0; j < 3; j++) p.Elements.Add(new Element { Id = $"C{++id}", Cat = Cat.Column, B = secs[i].Item1, H = secs[i].Item2, P1 = new P3(i * 5600, j * 6000, 0), P2 = new P3(i * 5600, j * 6000, 2500) });
+        foreach (var z in new[] { 0.0, 2500 }) for (int j = 0; j < 3; j++) for (int i = 0; i + 1 < secs.Length; i++) p.Elements.Add(new Element { Id = $"B{++id}", Cat = Cat.Beam, B = 700, H = 300, P1 = new P3(i * 5600, j * 6000, z), P2 = new P3((i + 1) * 5600, j * 6000, z) });
+        var (_, sheets) = Run(p); var s = Assert.Single(sheets); Assert.Equal(4, s.Owners.Count); Assert.Equal(Formats.A2.Name, s.Format.Name); Assert.DoesNotContain(s.Warnings, w => w.Contains("nxënë"));
+        var a = s.Format.Area; var e = s.Content.Extents; Assert.True(e.MinX >= a.MinX - 1 && e.MaxX <= a.MaxX + 1 && e.MinY >= a.MinY - 1 && e.MaxY <= a.MaxY + 1);
+        // tekstet nuk bien mbi njëri-tjetrin
+        var tx = s.Content.Items.OfType<Text>().Where(t => t.S.Trim().Length > 0).Select(t => { var b = Box.Empty; t.Extend(ref b); return (t.S, B: b); }).ToList(); var hit = new List<string>();
+        for (int i = 0; i < tx.Count; i++) for (int j = i + 1; j < tx.Count; j++) if (tx[i].B.Overlaps(tx[j].B, 0.4)) hit.Add($"{tx[i].S} / {tx[j].S}");
+        Assert.True(hit.Count == 0, string.Join("; ", hit.Take(8)));
+    }
+
+    [Fact]
     public void The_window_shows_the_same_sheet_as_the_export()
     {
         var (p, sheets) = Run(Demo.BeamLevels());

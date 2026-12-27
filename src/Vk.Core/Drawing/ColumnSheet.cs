@@ -175,7 +175,7 @@ public static partial class ColumnSheet
             double rightW = a.W - ew - Gap;
             // gjerësia e VENDNDODHJES: fikse për formatin (rreshti i fundit djathtas: përmbledhja | VENDNDODHJA);
             // në mënyrën 2 sa mbetet në krah të tabelës ELEMENTI
-            double keyW = mode == 2 ? Math.Clamp(a.W - slots[0] - Gap - table.Extents.W - Gap - Gap, 60, 110)
+            double keyW = mode == 3 ? TightKey : mode == 2 ? Math.Clamp(a.W - slots[0] - Gap - table.Extents.W - Gap - Gap, 60, 110)
                                     : Math.Clamp(a.W - slots[^1] - Gap - sum.Extents.W - Gap, 60, 110);
             var key = Blocks.KeyPlan(p, all, g.Members, keyW, keyW * 0.85, "VENDNDODHJA " + g.Mark, out _);
             var drawn = new HashSet<int>();
@@ -247,7 +247,7 @@ public static partial class ColumnSheet
         /// <summary>Tipi në një rrip të fletës së përbashkët (W × H, nga (0,0)); null kur nuk nxë me të gjitha detajet e nyjeve.</summary>
         public (Drawing Content, List<int> Scales)? Strip(double w, double h)
         {
-            foreach (var mode in new[] { 2, 0 })
+            foreach (var mode in new[] { 2, 0, 3 })
                 foreach (var ti in new[] { 0, 1 })
                 {
                     var (content, why, joints, scs, _) = Try(new Box(0, 0, w, h), ShareSlots, mode, 50, 20, ti);
@@ -270,6 +270,8 @@ public static partial class ColumnSheet
 
     /// <summary>Vendet e pamjes në rripin e fletës së përbashkët (si në A3 vertikal, por me vend për kolonat e gjera).</summary>
     static readonly double[] ShareSlots = { 120, 140, 160 };
+    /// <summary>Gjerësia e VENDNDODHJES në rripin e ngjeshur (mënyra 3): ELEMENTI | përmbledhja | vendndodhja në një rresht nën pamjen dhe prerjet.</summary>
+    const double TightKey = 78;
     static double SlotW(double[] slots, double elevW) => slots.Where(w => w >= elevW - 0.5).DefaultIfEmpty(slots[^1]).First();
 
     /// <summary>
@@ -389,7 +391,7 @@ public static partial class ColumnSheet
     /// Fleta si rrjet i balancuar, me vende fikse:
     ///  shtylla majtas: pamja në gjithë lartësinë, ELEMENTI djathtas mbi rreshtin e fundit (mode 0); ose ELEMENTI poshtë
     ///  djathtas me përmbledhjen mbi VENDNDODHJEN në krah të saj (mode 2, kur prerjet janë shumë); ose pamja lart dhe
-    ///  ELEMENTI poshtë saj (mode 1);
+    ///  ELEMENTI poshtë saj (mode 1; mode 3 = po ashtu, me VENDNDODHJE të ngushtë, vetëm te rripat e kolonave një-katëshe);
     ///  shtylla djathtas: prerjet nga lart poshtë; rreshti i fundit: TABELA PËRMBLEDHËSE | VENDNDODHJA (gjithmonë aty).
     /// Prerjet shpërndahen në gjithë lartësinë e shtyllës (sipas radhës së kuotave), që hapësira e lirë të ndahet
     /// njëtrajtësisht (balanca e fletës).
@@ -399,7 +401,7 @@ public static partial class ColumnSheet
     {
         var res = new Drawing { Blocks = true };
         why = null;
-        bool band = mode == 1;
+        bool band = mode is 1 or 3;
 
         var te = table.Extents; var se = sum.Extents; var ke = key.Extents;
         var right = new Box(a.MinX + Math.Max(ew, band ? te.W : 0) + Gap, a.MinY, a.MaxX, a.MaxY);

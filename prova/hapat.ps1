@@ -186,7 +186,10 @@ Step 'fleta: Ctrl+G, grupi rreshtohet si një copë, shpërndarja me hap, Ctrl+S
   Keys '^g'; $g = Txt '^U grupuan 2 blloqe'; Keys '{ESC}'; Start-Sleep -Milliseconds 300
   $p3 = FindBlock '^Blloku: prerja 3-3'; [Inp]::Click($p3.X, $p3.Y); Settle; $p1 = FindBlock '^Blloku: prerja 1-1'; [Inp]::CtrlClick($p1.X, $p1.Y); Start-Sleep -Milliseconds 300; $n = Txt '^Zgjedhur 3 blloqe'; Shot 'fleta_grup_ctrl_g'
   if (-not (KlikId 'rreshto_majtas')) { throw 'Rreshto majtas nuk ndizet' }; $t = Txt '(u rreshtuan 3|janë tashmë)'; Shot 'fleta_grup_rreshtuar'
-  Keys '^+g'; $z = Txt '^Grupi u zbërthye'; Keys '{ESC}'; [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$g // $n // $t // $z"
+  Keys '^+g'; $z = Txt '^Grupi u zbërthye'
+  # kur prerjet ishin tashmë në një vijë, asgjë nuk lëvizi dhe butoni i kthimit nuk del: blloqet rreshtohen edhe sipër, që të ketë ç'të kthehet
+  if ($t -match 'janë tashmë') { if (-not (KlikId 'rreshto_siper')) { throw 'Rreshto sipër nuk ndizet' }; $t = "$t // $(Txt 'u rreshtuan \d')" }
+  Keys '{ESC}'; [void](Click 'blloqet në vendet e pluginit' 'Button' 5); Settle; NoBox; "$g // $n // $t // $z"
 }
 Step 'vijat e holla: ndezur, fikur, ndezur' {
   Shot 'vijat_e_holla'; [void](Click '^Vija të holla$' 'Button' 5 (Arm)); Start-Sleep 1; Shot 'vijat_trashesia_reale'; [void](Click '^Vija të holla$' 'Button' 5 (Arm)); Start-Sleep -Milliseconds 500; NoBox

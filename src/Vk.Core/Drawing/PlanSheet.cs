@@ -1650,8 +1650,9 @@ public static partial class PlanSheet
                 foreach (var (dir, across, reach) in new[] { (u1, u1.Perp, mk.ReachPerp), (u1.Perp, u1, mk.ReachDir) })
                 {
                     // vija e kuotës kalon në mes ndërmjet majës së shigjetës dhe faqes, në anën e parë të lirë
+                    // (edhe shifra mbi vijë); kur s'ka vend ku edhe shifra është e lirë, mjafton vija
                     bool done = false;
-                    foreach (var t in new[] { 0.5, 0.3, 0.7 })
+                    foreach (var (t, strict) in new[] { (0.5, true), (0.3, true), (0.7, true), (0.5, false), (0.3, false), (0.7, false) })
                     {
                         foreach (var sg in new[] { -1.0, 1.0 })
                         {
@@ -1664,8 +1665,9 @@ public static partial class PlanSheet
                             if (ClearAlong(o, dir, fl, obstacles) is not { } seg || (seg.B - seg.A).Len * k < 8) continue;
                             var a = M(seg.A); var b = M(seg.B);
                             var bx = Geo.BoundsOf(new[] { a, b }).Inflate(1.3);
-                            if (occupied.Any(q => q.Overlaps(bx, 0))) continue;
-                            d.Add(new Dim(a, b, 0, sc, Layers.Dim, Num.Cm5((seg.B - seg.A).Len)) { TextH = 1.8 * Z(PlanNotes.Span) });
+                            var dm = new Dim(a, b, 0, sc, Layers.Dim, Num.Cm5((seg.B - seg.A).Len)) { TextH = 1.8 * Z(PlanNotes.Span) };
+                            if (occupied.Any(q => q.Overlaps(bx, 0) || strict && q.Overlaps(dm.TextBox, 0.1))) continue;
+                            d.Add(dm);
                             string sk = $"{pid}|{(dir == u1 ? "a" : "b")}"; Tag(d.Items.Count - 1, PlanNotes.Span, sk);
                             Remeasured(PlanNotes.Span + "|" + sk, pn, o, dir);
                             occupied.Add(bx);
@@ -1739,6 +1741,8 @@ public static partial class PlanSheet
                     var cands = new List<P2> { bb.Center }; if (Shaft(parts) is { } room && room.R * k > w / 2) cands.Add(room.C * k);
                     cands.AddRange(new[] { new P2(bb.Center.X, bb.MinY - 2 - h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y), new P2(bb.MinX - 2 - w / 2, bb.Center.Y), new P2(bb.Center.X, bb.MaxY + 2 + h / 2) });
                     foreach (double q in new[] { -0.25, 0.25 }) cands.AddRange(new[] { new P2(bb.Center.X + bb.W * q, bb.MinY - 2 - h / 2), new P2(bb.Center.X + bb.W * q, bb.MaxY + 2 + h / 2), new P2(bb.MaxX + 2 + w / 2, bb.Center.Y + bb.H * q), new P2(bb.MinX - 2 - w / 2, bb.Center.Y + bb.H * q) });
+                    // kur rreth e rrotull është zënë (muret me etiketat e tyre): pranë qosheve dhe një hap më larg
+                    foreach (double off in new[] { 2.0, 5, 8 }) foreach (double q in new[] { 0, -0.25, 0.25, -0.45, 0.45 }) cands.AddRange(new[] { new P2(bb.Center.X + bb.W * q, bb.MinY - off - h / 2), new P2(bb.Center.X + bb.W * q, bb.MaxY + off + h / 2), new P2(bb.MaxX + off + w / 2, bb.Center.Y + bb.H * q), new P2(bb.MinX - off - w / 2, bb.Center.Y + bb.H * q) });
                     // mbi shkallë dalin emri, ngjitjet dhe kuotat e saj: emri i kafazit aty vetëm kur s'ka vend tjetër
                     bool OnStair(P2 q) => fl.Stairs.Any(x => BoxOf(Ms(x.Poly)).Overlaps(new Box(q.X - w / 2 - 1, q.Y - h / 2 - 1, q.X + w / 2 + 1, q.Y + h / 2 + 1), 0));
                     Place(d, cands.OrderBy(q => OnStair(q) ? 1 : 0).ToArray(), w, h, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text));
@@ -3125,24 +3129,12 @@ public static partial class PlanSheet
         // krahu i shkurtër: marka mbi shteg dhe ngjitjet nën të, që teksti të mos dalë jashtë krahut
         string mark = t.Mark, dim = $"{t.Steps}×{Num.Cm5(rh)}/{Num.Cm5(tr)}";
         bool one = bare || TextMetrics.Width($"{mark}  {dim}", 1.8, true) <= len - 1;
+        if (!bare && TextMetrics.Width(dim, 1.8, true) > len + 0.5 && ShortFlight(d, t, poly, k, a, b, mark, dim, occupied, fl)) { StartLevel(d, t, a, u, k, occupied, fl); return; }
         var tb = Box.Empty;
         d.T(mid + nr * 0.8, 1.8, one && !bare ? $"{mark}  {dim}" : mark, Layers.Text, HA.Center, VA.Bottom, rot, true).Extend(ref tb);
         if (!one) d.T(mid - nr * 0.8, 1.8, dim, Layers.Text, HA.Center, VA.Top, rot, true).Extend(ref tb);
         occupied.Add(tb);
         if (!bare) StartLevel(d, t, a, u, k, occupied, fl);     // plani i armimit: vetëm marka, që shufrat e hapjes të kenë vend
-    }
-
-    /// <summary>
-    /// Kuota ku nis krahu, e gjitha jashtë tij para ngjitjes së parë. Kur krahu nis nga një pushim, kuota është te pushimi dhe nuk
-    /// përsëritet.
-    /// </summary>
-    static void StartLevel(Drawing d, StairEl t, P2 a, P2 u, double k, List<Box> occupied, Floor fl)
-    {
-        if (fl.Stairs.Any(o => o.Steps <= 1 && Math.Abs(o.Z0 - t.Z0) < 60 && Geo.Inside(o.Poly, a * (1 / k) - u * 150))) return;
-        const double h = 1.6; string s = Num.Level(t.Z0);
-        double w = TextMetrics.Width(s, h, false);
-        var tx = d.T(a - u * (1.2 + Math.Abs(u.X) * w / 2 + Math.Abs(u.Y) * h / 2), h, s, Layers.Text, HA.Center, VA.Middle);
-        var b = Box.Empty; tx.Extend(ref b); occupied.Add(b);
     }
 
     /// <summary>Korda e konturit nëpër q në drejtimin n (pikat më të afërta në të dy anët).</summary>
