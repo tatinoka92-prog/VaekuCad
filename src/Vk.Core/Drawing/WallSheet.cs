@@ -1798,13 +1798,18 @@ public static partial class WallSheet
         double vOut = st.Off + outSide * st.T / 2, vIn = st.Off - outSide * st.T / 2;
         // aty ku del një mur tjetër (T, +): nga ana e brendshme, ose anash tij
         bool Free(P2 q) => !busy.Any(w => w.Inflate(1.2).Contains(q));
+        var dims = d.Items.OfType<Dim>().ToList();
         foreach (var z in L.Zones)
         {
-            var spots = new List<P2>();
+            var spots = new List<P2>(); string txt = $"{2 * z.Bars.Count}Ø{pl.EndDia(st)}";
+            // afër faqes: ndërmjet shkrimit dhe numrit të kuotës mbetet hapësirë
+            double w = TextMetrics.Width(txt, 1.7), off = Math.Min(4.8, 1.1 + w / 2), ang = Angle(outN);
             foreach (var du in new[] { 0.0, 200, -200, 300, -300 })
                 foreach (var (v, dir) in new[] { (vOut, outN), (vIn, outN * -1) })
-                    spots.Add(M(s.At(z.Bars.Average() + du, v)) + dir * 4.8);
-            d.T(spots.Where(Free).DefaultIfEmpty(spots[0]).First(), 1.7, $"{2 * z.Bars.Count}Ø{pl.EndDia(st)}", Layers.Text, HA.Center, VA.Middle, Angle(outN));
+                    spots.Add(M(s.At(z.Bars.Average() + du, v)) + dir * off);
+            double hx = Math.Abs(Math.Cos(ang)) * w / 2 + Math.Abs(Math.Sin(ang)) * 0.85, hy = Math.Abs(Math.Sin(ang)) * w / 2 + Math.Abs(Math.Cos(ang)) * 0.85;
+            bool Clear(P2 q) => !dims.Any(m => m.TextBox.Overlaps(new Box(q.X - hx, q.Y - hy, q.X + hx, q.Y + hy), 0.7));
+            d.T(spots.Where(q => Free(q) && Clear(q)).Concat(spots.Where(Free)).DefaultIfEmpty(spots[0]).First(), 1.7, txt, Layers.Text, HA.Center, VA.Middle, ang);
         }
         // vendet ku një mur tjetër takon këtë në trup (T): trupi ndahet aty
         var tees = s.Joints.Where(j => j.End == -1).Select(j => (U: j.OtherU, H: j.Other.Base.T / 2 + 150)).ToList();

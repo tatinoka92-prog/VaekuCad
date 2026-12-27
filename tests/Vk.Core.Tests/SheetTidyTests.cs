@@ -138,6 +138,23 @@ public class SheetTidyTests
     }
 
     [Fact]
+    public void End_bars_in_a_core_section_keep_clear_of_the_dimension_numbers()
+    {
+        // "14Ø16" ndërmjet murit dhe kuotës: numri i kuotës mbetet i lexueshëm
+        var (p, r, _) = Made.Value; var log = new List<string>(); int seen = 0;
+        foreach (var s in Pipeline.WallSheets(p, r, log).Where(x => x.Title.StartsWith("KAFAZI") && x.Title.Contains("PRERJA")))
+        {
+            var dims = s.Content.Items.OfType<Dim>().ToList();
+            foreach (var t in Texts(s, @"^\d+Ø\d+$").Where(t => t.H == 1.7))
+            {
+                seen++; var b = Of(t);
+                Assert.DoesNotContain(dims, m => m.TextBox.Overlaps(b, 0.5));
+            }
+        }
+        Assert.True(seen >= 6, $"{seen}");
+    }
+
+    [Fact]
     public void The_wall_of_the_upper_landing_is_named_above_the_opened_bars()
     {
         var (p, r, _) = Made.Value; var log = new List<string>(); int seen = 0;

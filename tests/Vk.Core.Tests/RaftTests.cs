@@ -44,6 +44,19 @@ public class RaftTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Edge_detail_names_the_direction_of_each_mesh()
+    {
+        // detaji i skajit: çdo Ø/hap me drejtimin e vet, i njëjti me fletët e rrjetave X dhe Y
+        var mesh = D.Value.Sets.Where(s => s.Role == SlabSet.Mesh && s.Layer == SlabLayer.Bottom).ToList();
+        string Of(bool x) { var g = mesh.Where(s => s.DirX == x).ToList(); return $"Ø{g.Max(s => s.Dia):0}/"; }
+        string t = Sheets.Value.SelectMany(Texts).First(q => q.StartsWith("rrjeta e poshtme Ø"));
+        if (t.Contains("në X dhe Y")) { Assert.Equal(Of(true), Of(false)); Assert.StartsWith("rrjeta e poshtme " + Of(true), t); return; }
+        var m = System.Text.RegularExpressions.Regex.Match(t, @"^rrjeta e poshtme (Ø\d+/)[\d.]+ \((X|Y)\) \+ (Ø\d+/)[\d.]+ \((X|Y)\),");
+        Assert.True(m.Success, t); Assert.NotEqual(m.Groups[2].Value, m.Groups[4].Value);
+        Assert.Equal(Of(m.Groups[2].Value == "X"), m.Groups[1].Value); Assert.Equal(Of(m.Groups[4].Value == "X"), m.Groups[3].Value);
+    }
+
+    [Fact]
     public void Heavy_columns_get_bottom_extras_between_the_mesh_bars()
     {
         var ex = D.Value.Sets.Where(s => s.Role == SlabSet.Extra).ToList();

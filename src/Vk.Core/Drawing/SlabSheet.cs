@@ -527,12 +527,15 @@ public static class SlabSheet
             d.Add(new Dim(M(e, 0), M(e + t, 0), Up * k + 4, sc, Layers.Dim));
         }
         // etiketat: djathtas, të radhitura nga lart poshtë me largësi ≥ 4 mm; majtas vetëm U te skaji
+        // secili drejtim me emrin e vet, si te fletët e rrjetave (X / Y); të njëjtat një herë
+        string dir0 = Math.Abs(pd.W[0].X) >= Math.Abs(pd.W[0].Y) ? "X" : "Y", dir1 = dir0 == "X" ? "Y" : "X";
+        string Mesh(double da, double sa, double db, double sb) => da == db && sa == sb ? $"Ø{da:0}/{Num.Cm5(sa)} në X dhe Y" : $"Ø{da:0}/{Num.Cm5(sa)} ({dir0}) + Ø{db:0}/{Num.Cm5(sb)} ({dir1})";
         var right = new List<(P2 At, string Txt)>();
         if (wall) right.Add((M(e + t - p.Info.CoverWall - 18, Up * 0.6), "fitilat e murit (fleta e murit)"));
-        right.Add((M(X - 250, yt), $"rrjeta e sipërme Ø{ta:0}/{Num.Cm5(tas)} + Ø{tb:0}/{Num.Cm5(tbs)}, këmbë poshtë {Num.Cm(leg)}"));
+        right.Add((M(X - 250, yt), $"rrjeta e sipërme {Mesh(ta, tas, tb, tbs)}, këmbë poshtë {Num.Cm(leg)}"));
         if (ch is not null)
             right.Add((M(chX0 + Math.Min(ch.Foot, 250) + ch.Top, yt2 - 120), $"kalorës Ø{ch.Dia:0} L={Num.Cm(ch.Length)} ({ch.Text}), 1 copë/{ch.Area.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} m²"));
-        right.Add((M(X - 250, yb), $"rrjeta e poshtme Ø{ba:0}/{Num.Cm5(bas)} + Ø{bb:0}/{Num.Cm5(bbs)}, këmbë lart {Num.Cm(leg)}"));
+        right.Add((M(X - 250, yb), $"rrjeta e poshtme {Mesh(ba, bas, bb, bbs)}, këmbë lart {Num.Cm(leg)}"));
         right.Add((M(X - 150, yS - 6), "hidroizolim + llaç mbrojtës 5 cm"));
         right.Add((M(X - 350, (yS + yL) / 2), "beton i varfër C12/15, 10 cm"));
         double tx = X * k + 12, last = double.MaxValue;
