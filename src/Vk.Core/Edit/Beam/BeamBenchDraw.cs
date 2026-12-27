@@ -177,7 +177,7 @@ public sealed partial class BeamBench
         foreach (var b in bars.Where(b => b.S1 > _s0 + 30 && b.S0 < _s1 - 30).OrderBy(b => b.Face == BarFace.Side ? 1 : 0).ThenBy(b => b.Data.Part is BeamPart.TopExtra or BeamPart.BotExtra ? 1 : 0).ThenBy(b => b.Layer).ThenBy(b => b.S0).ThenByDescending(b => b.Length))
         {
             bool mine = b.S1 > sp.Face0 + 1 && b.S0 < sp.Face1 - 1, on = b.Id == Bar; double x0 = Math.Max(0, m.X(b.S0)), x1 = Math.Min(w, m.X(b.S1));
-            string t = $"{b.Text} · L={Num.Cm(b.Length)}" + (b.Face == BarFace.Side ? " · anash" : b.S0 < sp.Face0 && b.S1 > sp.Face1 && b.Data.Part is not (BeamPart.TopExtra or BeamPart.BotExtra) ? " · e vazhdueshme" : "") + (b.Layer > 1 ? $" · shtresa {b.Layer}" : ""); if (!mine) t = b.Text;
+            string t = $"{b.Text} · L={Num.Cm(b.Length)}" + (b.Face == BarFace.Side ? " · anash" : BeamPart.IsFit(b.Data.Part) ? " · montim te stafat" : b.S0 < sp.Face0 && b.S1 > sp.Face1 && b.Data.Part is not (BeamPart.TopExtra or BeamPart.BotExtra) ? " · e vazhdueshme" : "") + (b.Layer > 1 ? $" · shtresa {b.Layer}" : ""); if (!mine) t = b.Text;
             var (l0, l1) = LongPart(b.Data); double u0 = Math.Clamp(m.X(l0), x0, x1), u1 = Math.Clamp(m.X(l1), x0, x1); if (u1 - u0 < 12) (u0, u1) = (x0, x1);
             double tw = TextMetrics.Width(t, Ts, on) + 7.4, c = Math.Clamp((u0 + u1) / 2, Math.Min(tw / 2, w / 2), Math.Max(w - tw / 2, w / 2)), a = Math.Min(x0, c - tw / 2) - 1.5, e = Math.Max(x1, c + tw / 2) + 1.5;
             int r = 0; while (r < rows.Count && rows[r].Any(q => q.A < e && q.B > a)) r++; if (r == rows.Count) rows.Add(new()); rows[r].Add((a, e));
@@ -283,7 +283,7 @@ public sealed partial class BeamBench
             foreach (var p in one.Items) d.Add(p switch { PLine l => l with { Layer = lay, Note = note }, Line l => l with { Layer = lay, Note = note }, _ => p });
         }
         var dots = DotsAt(s);
-        foreach (var o in dots) { bool on = o.Id == Bar; d.Add(new Circle(new P2(o.V * k, o.Zr * k), Math.Max(1.0, o.Dia / 2.0 * k), on ? Layers.Live : Layers.Rebar, true) { Note = $"pika|{o.Id}|{o.Index}" }); }
+        foreach (var o in dots) { bool on = o.Id == Bar; d.Add(new Circle(new P2(o.V * k, o.Zr * k), Math.Max(0.055 * o.Dia, o.Dia / 2.0 * k), on ? Layers.Live : Layers.Rebar, true) { Note = $"pika|{o.Id}|{o.Index}" }); }
         // etiketat djathtas: një për çdo shufër, në lartësinë e saj, të shtyra që të mos prekin
         var tags = dots.GroupBy(o => (o.Id, o.Top)).Select(g => (Key: g.Key.Id, Y: g.Average(o => o.Zr) * k, X: g.Max(o => o.V) * k, g.First().Nr, T: $"{g.Count()}Ø{g.First().Dia}", Hoop: false)).ToList();
         int legs = Legs(z); tags.Add(("", -h / 2, z.Loops.SelectMany(l => l.Pts).Max(p => p.X) * k, HoopNr(s), $"Ø{z.Dia}/{Num.Cm(z.S)} · {legs} këmbë", true));

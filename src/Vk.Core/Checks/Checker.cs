@@ -1374,7 +1374,7 @@ public static class Checker
                 if (splits.Any(q => q > pcs[i].A + 1 && q < pcs[i - 1].B - 1)) continue;
                 double cm = (pcs[i - 1].B + pcs[i].A) / 2;
                 if (cm < sp.S0 - (sp.Left?.W ?? 0) / 2 || cm >= sp.S1 - (sp.Right?.W ?? 0) / 2) continue;
-                if (grp.Key.Part is not (BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2 or BeamPart.Side)) continue;
+                if (grp.Key.Part is not (BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2 or BeamPart.Side) && !BeamPart.IsFit(grp.Key.Part)) continue;
                 // EC2 8.4.2(2): ngjitje e dobët sipër; te shufrat anësore vetëm më afër se 30 cm nga faqja e sipërme
                 bool poor = grp.Key.Part == BeamPart.Side ? pcs[i].D > -300 : grp.Key.Top;
                 double need = r.BeamLap(Math.Max(pcs[i].Dia, pcs[i - 1].Dia), poor, sp.H);
@@ -1429,6 +1429,7 @@ public static class Checker
             ec.Lines.Add(new($"Largësia tërthore e degëve të stafave ({legV.Count} degë)", "EC2 9.2.2(8)", $"{tg:0} mm", $"≤ {tLim:0} mm", tg <= tLim + 5,
                 "shto stafë të brendshme (më shumë degë)"));
         }
+        if (r.BeamCornerBars) CornerBars(ec, ln, sp, spSt, lng, r);
         // EC2 9.2.2(5): stafat më të pakta, te vendi me më pak këmbë dhe hapin më të madh
         // stafat e një vendi grupohen me largësi, jo me rrumbullakim: te trarët me kënd 1234.96 dhe 1235.04 janë i njëjti vend
         if (drawn) Drawn(ec, ln, sp, q, spSt, lcr, cover, d, new[] { top[0], bot[0], top[2], bot[2] }, r);
@@ -1504,6 +1505,43 @@ public static class Checker
             double trdc = ForceDesign.TRdc(sp.B, sp.H, r); if (sf.T > trdc) ec.Lines.Add(new("Përdredhja mbi TRd,c: stafat për përdredhje nuk llogariten ende", "EC2 6.3.2(5)", $"TEd = {sf.T:0.#} kNm", $"TRd,c = {trdc:0.#} kNm", true, "kontrolloje përdredhjen veçmas"));
         }
         else { ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{all:0} mm²/m", $"≥ {q.Shear:0} mm²/m", all >= q.Shear - 1, "ul hapin e stafave ose rrit Ø")); ec.Bars(q.Shear / Math.Max(all, 1), "V"); }
+    }
+
+    /// <summary>
+    /// EC2 8.5(1): brenda çdo këndi dhe grepi të stafës ka një shufër gjatësore. Shikohen stafa e parë, e mesit dhe e fundit e çdo bashkësie;
+    /// copa që mbivendoset krah fqinjes ose mbi të e ka shufrën deri një Ø më larg këndit.
+    /// </summary>
+    static void CornerBars(ElementCheck ec, BeamLine ln, BeamSpan sp, List<RebarSet> st, List<RebarSet> lng, Urim r)
+    {
+        int all = 0, bare = 0; var where = new SortedSet<string>();
+        foreach (var x in st.Where(x => x.Part == BeamPart.Stirrup && x.Shape is not ("rreth" or "spirale") && x.Curve.Count is >= 2 and <= 9))
+            foreach (int k in new[] { 0, (Math.Max(1, x.Count) - 1) / 2, Math.Max(1, x.Count) - 1 }.Distinct())
+            {
+                double s = ln.SOf(Centroid(x.Curve, x.Offset(k))); var bars = BarsIn(ln, lng, s);
+                foreach (var q in x.Curve.Select(c => c + x.Offset(k)).Select(c => new P2(ln.VOf(c), ln.ZRel(c))).Aggregate(new List<P2>(), (l, c) => { if (l.All(o => (o - c).Len > 3)) l.Add(c); return l; }))
+                {
+                    all++; if (bars.Any(b => (new P2(b.V, b.Z) - q).Len <= 0.71 * (b.D + x.Dia) + Math.Max(b.D, 20) + 5)) continue;
+                    bare++; where.Add(q.Y > -sp.H / 2 ? "sipër" : "poshtë");
+                }
+            }
+        if (all > 0)
+            ec.Lines.Add(new("Një shufër në çdo kënd të stafës", "EC2 8.5(1)", bare == 0 ? "po" : $"mungon te {bare} nga {all} kënde, {string.Join(" dhe ", where.Reverse())}", "", bare == 0,
+                $"shto shufra montimi Ø{Math.Max(12, r.BeamFitDia)} te këndet e stafave të brendshme, ose zhvendos këmbët te shufrat"));
+    }
+
+    /// <summary>Shufrat që kalojnë prerjen s, në koordinatat e prerjes; stafa e skajit të lirë rri deri 3 cm para kthesës së shufrës.</summary>
+    internal static List<(double V, double Z, double D)> BarsIn(BeamLine ln, List<RebarSet> lng, double s)
+    {
+        var res = new List<(double V, double Z, double D)>();
+        foreach (var x in lng)
+            for (int i = 0; i < Math.Max(1, x.Count); i++)
+                for (int j = 0; j + 1 < x.Curve.Count; j++)
+                {
+                    var a = x.Curve[j] + x.Offset(i); var b = x.Curve[j + 1] + x.Offset(i); double sa = ln.SOf(a), sb = ln.SOf(b);
+                    if (Math.Abs(sb - sa) < 1 || s < Math.Min(sa, sb) - 30 || s > Math.Max(sa, sb) + 30) continue;
+                    var q = a + (b - a) * Math.Clamp((s - sa) / (sb - sa), 0, 1); res.Add((ln.VOf(q), ln.ZRel(q), x.Dia)); break;
+                }
+        return res;
     }
 
     /// <summary>Hapësira e lirë më e vogël ndërmjet shufrave gjatësore të së njëjtës shtresë në prerjen s (pa hekurin anësor), dhe kufiri i saj.</summary>
@@ -1854,11 +1892,12 @@ public static class Checker
 
     /// <summary>
     /// As sipër/poshtë që kalon prerjen x të trarit. Copat vazhduese të së njëjtës pjesë (PV, SV) që mbivendosen në prerje
-    /// numërohen një herë (merret copa më e madhe): në mbivendosje forca kalon nga njëra te tjetra, nuk mblidhet.
+    /// numërohen një herë (merret copa më e madhe): në mbivendosje forca kalon nga njëra te tjetra, nuk mblidhet. Bashkësitë e së njëjtës
+    /// copë (e njëjta shtrirje) mblidhen.
     /// </summary>
     public static (double Top, double Bot, List<double> TopD, List<double> BotD) AsAcross(IEnumerable<RebarSet> lng, P2 a, P2 u, double x, double zc, double zMin = double.MinValue)
     {
-        var parts = new Dictionary<(string Part, bool Top), double>();
+        var parts = new List<(string Part, double From, double To, double Top, double Bot)>();
         double top = 0, bot = 0;
         var topD = new List<double>(); var botD = new List<double>();
         foreach (var z in lng)
@@ -1870,15 +1909,16 @@ public static class Checker
                 if (cz is null || cz < zMin) continue;
                 if (cz > zc) { at += Urim.Area(z.Dia); dt.Add(z.Dia); } else { ab += Urim.Area(z.Dia); db.Add(z.Dia); }
             }
-            if (z.Part is BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2)
+            if (z.Part is BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2 || BeamPart.IsFit(z.Part))
             {
-                if (at > 0) parts[(z.Part, true)] = Math.Max(parts.GetValueOrDefault((z.Part, true)), at);
-                if (ab > 0) parts[(z.Part, false)] = Math.Max(parts.GetValueOrDefault((z.Part, false)), ab);
+                double f = z.Curve.Min(q => (q.XY - a).Dot(u)), t = z.Curve.Max(q => (q.XY - a).Dot(u));
+                int i = parts.FindIndex(o => o.Part == z.Part && Math.Abs(o.From - f) < 8 && Math.Abs(o.To - t) < 8);
+                if (i < 0) parts.Add((z.Part, f, t, at, ab)); else parts[i] = parts[i] with { Top = parts[i].Top + at, Bot = parts[i].Bot + ab };
             }
             else { top += at; bot += ab; }
             topD.AddRange(dt); botD.AddRange(db);
         }
-        foreach (var kv in parts) { if (kv.Key.Top) top += kv.Value; else bot += kv.Value; }
+        foreach (var g in parts.GroupBy(o => o.Part)) { top += g.Max(o => o.Top); bot += g.Max(o => o.Bot); }
         return (top, bot, topD, botD);
     }
 

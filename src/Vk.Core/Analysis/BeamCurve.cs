@@ -26,10 +26,12 @@ public static class BeamCurve
         double off = Math.Min(0.1 * sp.Ln, 500), a = sp.Face0, b = sp.Face1; var res = new List<BeamCurvePoint>(); if (b - a < 1) return res;
         if (sp.Left is null or { Kind: SupportKind.Knee }) a += off; if (sp.Right is null or { Kind: SupportKind.Knee }) b -= off;
         var req = Required(ln, sp, cover, r); var bars = own.Where(x => x.Part != BeamPart.Side && x.Curve.Count > 1).Select(x => new Bar(ln, sp, x, r)).ToList();
+        // bashkësitë e së njëjtës copë (kryesoret te këndet e stafave dhe ato mes tyre) mblidhen; copat që mbivendosen jo
+        var ids = new List<Bar>(); foreach (var x in bars) { x.Piece = ids.FindIndex(o => o.Part == x.Part && Math.Abs(o.From - x.From) < 8 && Math.Abs(o.To - x.To) < 8); if (x.Piece < 0) { x.Piece = ids.Count; ids.Add(x); } }
         int n = Math.Max(4, (int)Math.Ceiling((b - a) / step));
         for (int i = 0; i <= n; i++)
         {
-            double s = a + (b - a) * i / n; var (rt, rb) = req(s); double top = 0, bot = 0; var part = new Dictionary<(string, bool), (double Full, double Dev)>();
+            double s = a + (b - a) * i / n; var (rt, rb) = req(s); double top = 0, bot = 0; var part = new Dictionary<(string, bool), (double Full, double Dev)>(); var piece = new Dictionary<(int, bool), double>();
             foreach (var x in bars)
             {
                 foreach (bool up in new[] { true, false })
@@ -37,7 +39,8 @@ public static class BeamCurve
                     double k = x.At(s, sp.H, up); if (k < 0) continue; double area = x.Area; var key = (Cont(x.Part) ? x.Part : x.Part + bars.IndexOf(x), up);
                     var o = part.GetValueOrDefault(key);
                     // copat që mbivendosen: prerja numërohet një herë, por ngarkesën e ndajnë të dyja
-                    part[key] = Cont(x.Part) ? (Math.Max(o.Full, area), o.Dev + area * k) : (o.Full + area, o.Dev + area * k);
+                    if (Cont(x.Part)) { area += piece.GetValueOrDefault((x.Piece, up)); piece[(x.Piece, up)] = area; }
+                    part[key] = Cont(x.Part) ? (Math.Max(o.Full, area), o.Dev + x.Area * k) : (o.Full + area, o.Dev + area * k);
                 }
             }
             double ft = 0, fb = 0;
@@ -46,17 +49,18 @@ public static class BeamCurve
         }
         return res;
     }
-    static bool Cont(string part) => part is BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2;
+    static bool Cont(string part) => part is BeamPart.BotCont or BeamPart.BotLayer2 or BeamPart.TopCont or BeamPart.TopLayer2 or BeamPart.BotFit or BeamPart.TopFit;
 
     /// <summary>Një bashkësi shufrash e matur përgjatë vijës së vet.</summary>
     sealed class Bar
     {
         readonly (double S, double Zr)[] _q; readonly double[] _l; readonly double _b0, _b1;
-        public string Part { get; } public double Area { get; }
+        public string Part { get; } public double Area { get; } public double From { get; } public double To { get; } public int Piece { get; set; }
         public Bar(BeamLine ln, BeamSpan sp, RebarSet x, Urim r)
         {
             Part = x.Part; Area = Math.Max(1, x.Count) * Urim.Area(x.Dia);
             _q = x.Curve.Select(c => sp.Loc(ln.PlanOf(c), c.Z)).ToArray();      // boshti i kësaj hapësire: te thyerjet shufra kalon drejt
+            From = _q.Min(c => c.S); To = _q.Max(c => c.S);
             _l = new double[_q.Length];
             for (int i = 1; i < _q.Length; i++) _l[i] = _l[i - 1] + (x.Curve[i] - x.Curve[i - 1]).Len;
             // kushtet e lidhjes: të dobëta sipër te trarët mbi 25 cm (EC2 8.4.2); skaji me kthesë α1 = 0.7 (8.4.4)

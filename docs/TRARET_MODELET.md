@@ -26,6 +26,7 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
 - **Stafat:** vetëm të mbyllura.
   - Zona e dendur max(lcr; drita/4), me hap min(hw/4; 24Øst; 225 | 175; 8 | 6 dbL) dhe ≤ 10 cm. Mesi ≤ min(0.75d; 20 cm). Të dyja kontrollohen me Asw/s nga MIDAS.
   - Stafa e parë është 5 cm nga faqja. Për b > 36 cm shtohet një stafë e brendshme (4 degë).
+  - Në çdo kënd të stafës ka një shufër gjatësore (EC2 8.5(1)): kryesoret aq sa duhen, të vendosura te këndet dhe gjithmonë simetrike; këndet që mbeten i zë montimi Ø12 (`BeamFitDia`), vazhdues dhe i numëruar te As. Montimi rritet vetë kur 8·dbL (6·dbL te DCH) do t'i afronte stafat. `BeamFitDia = 0`: kryesore në çdo kënd.
   - **Te mbivendosjet** hapi ≤ min(h/4; 100), ku h është përmasa më e vogël e prerjes. Për b = 30 cm del 7.5 cm (EC8 5.6.3(4), `beamLapStirrups`).
   - Ku mbështetet trau sekondar vendosen stafa varëse (EC2 9.2.5).
 - **Ø nëpër nyje (EC8 5.6.2.2(2)):** detajuesi zgjedh Ø që kalon kolonat e linjës, me νd të kolonës sipër nyjes (NEdMin nga MIDAS). Kontrolli e rillogarit me ρ' / ρmax të hekurit të vendosur.

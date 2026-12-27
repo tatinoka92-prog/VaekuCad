@@ -286,7 +286,7 @@ public sealed partial class BeamBench
         return Do(what, h => { if (Find(h, id) is not { } b) return "Shufra nuk gjendet."; change(h, b); return null; }, live);
     }
     /// <summary>Copat e tjera të së njëjtës shufër të vazhduar, kur ndryshimi vlen për gjithë traun.</summary>
-    IEnumerable<HandBar> Row(HandBeam h, HandBar b) => WholeBeam && b.Part is BeamPart.TopCont or BeamPart.BotCont or BeamPart.TopLayer2 or BeamPart.BotLayer2 ? h.Bars!.Where(x => x.Part == b.Part && x.Dia == b.Dia) : new[] { b };
+    IEnumerable<HandBar> Row(HandBeam h, HandBar b) => WholeBeam && b.Part is BeamPart.TopCont or BeamPart.BotCont or BeamPart.TopLayer2 or BeamPart.BotLayer2 or BeamPart.TopFit or BeamPart.BotFit ? h.Bars!.Where(x => x.Part == b.Part && x.Dia == b.Dia) : new[] { b };
 
     public bool SetDia(int dia) => Edit($"Ø{dia}", (h, b) =>
     {
@@ -477,12 +477,23 @@ public sealed partial class BeamBench
     /// <summary>Vija qendrore e stafës kur ndryshon Ø: faqja e jashtme mbetet te mbulesa.</summary>
     P2 Inset(P2 q, double was, double now) => new(Math.Abs(q.X) > Sp.B / 2 - was - 1 ? Math.Sign(q.X) * (Sp.B / 2 - now) : q.X, q.Y > -was - 1 ? -now : q.Y < -Sp.H + was + 1 ? -Sp.H + now : q.Y);
 
-    /// <summary>Numri i këmbëve: stafa e jashtme dhe të brendshmet e barabarta; tek = një C në mes.</summary>
+    /// <summary>
+    /// Numri i këmbëve: stafa e jashtme dhe të brendshmet, me këndet te shufrat vazhduese kur ka shufër afër (EC2 8.5(1)), përndryshe të
+    /// baraslarguara; tek = një C në mes.
+    /// </summary>
     public bool SetLegs(int? zone, int n) => EditZones($"{n} këmbë", st => { foreach (var z in At(st, zone)) z.Loops = Pattern(Sp, z.Dia, n); return null; });
     public List<HandLoop> Pattern(BeamSpan sp, int dia, int n)
     {
         var outer = BeamHand.Outer(sp, Cover, dia); var res = new List<HandLoop> { outer }; double w = outer.Pts[1].X, zb = outer.Pts[0].Y, zt = outer.Pts[2].Y; n = Math.Clamp(n, 2, 8);
-        double X(int k) => -w + 2 * w * k / (n - 1);
+        double e = (MainDia() + dia) / 2.0, step = 2 * (w - e) / (n - 1); var bars = Checks.Checker.BarsIn(Ln, Ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && x.Part != BeamPart.Side).ToList(), (sp.S0 + sp.S1) / 2);
+        // shufra që gjendet sipër e poshtë pranë vendit të këmbës (deri 1/3 e hapit)
+        double At1(int k)
+        {
+            double t = -w + e + step * k; bool Both(double v) => bars.Any(o => o.Z > -sp.H / 2 && Math.Abs(o.V - v) < 25) && bars.Any(o => o.Z <= -sp.H / 2 && Math.Abs(o.V - v) < 25);
+            return bars.Select(o => o.V).Where(v => Math.Abs(v - t) < step / 3 && Both(v)).OrderBy(v => Math.Abs(v - t)).Cast<double?>().FirstOrDefault() ?? t;
+        }
+        // këmba kalon nga jashtë shufrës së vet: te numri çift stafat janë krah për krah, te teku njëra brenda tjetrës
+        double X(int k) => At1(k) + ((n % 2 == 0 ? k % 2 == 1 : k < n / 2) ? -e : e);
         if (n % 2 == 0) for (int k = 1; k + 1 < n; k += 2) res.Add(BeamHand.Rect(X(k), X(k + 1), zb, zt));
         else
         {

@@ -51,7 +51,9 @@ public class BeamShearTests
             {
                 var v = ln.Rebar.Where(x => x.Part == BeamPart.Stirrup && x.Comment.StartsWith($"z{sp.I}:")).SelectMany(x => x.Curve.Select(q => Math.Round(ln.VOf(q)))).Distinct().OrderBy(z => z).ToList();
                 if (v.Count > 2) more = true;
-                for (int i = 1; i < v.Count; i++) Assert.True(v[i] - v[i - 1] >= r.BeamLegMin - 1, $"{ln.Where}: degët {v[i] - v[i - 1]} mm");
+                // këmbët kapin shufrat, prandaj hapat mes tyre nuk janë të njëjtë: mesatarja mban vlerën e studios, asnjëra nuk bie nën 5 cm
+                for (int i = 1; i < v.Count; i++) Assert.True(v[i] - v[i - 1] >= 49, $"{ln.Where}: degët {v[i] - v[i - 1]} mm");
+                if (v.Count > 1) Assert.True((v[^1] - v[0]) / (v.Count - 1) >= r.BeamLegMin - 1, $"{ln.Where}: mesatarisht {(v[^1] - v[0]) / (v.Count - 1)} mm");
             }
         Assert.True(more);
     }

@@ -302,7 +302,8 @@ public static class Beams
     internal static string FlipPart(string p) => p switch
     {
         BeamPart.BotCont => BeamPart.TopCont, BeamPart.TopCont => BeamPart.BotCont, BeamPart.BotLayer2 => BeamPart.TopLayer2,
-        BeamPart.TopLayer2 => BeamPart.BotLayer2, BeamPart.TopExtra => BeamPart.BotExtra, BeamPart.BotExtra => BeamPart.TopExtra, _ => p,
+        BeamPart.TopLayer2 => BeamPart.BotLayer2, BeamPart.TopExtra => BeamPart.BotExtra, BeamPart.BotExtra => BeamPart.TopExtra,
+        BeamPart.BotFit => BeamPart.TopFit, BeamPart.TopFit => BeamPart.BotFit, _ => p,
     };
 
     static RebarSet FlipBar(RebarSet x, double zm)
@@ -1000,7 +1001,7 @@ public static class Beams
         }
     }
 
-    static readonly string[] PartOrder = { BeamPart.BotCont, BeamPart.BotLayer2, BeamPart.TopCont, BeamPart.TopLayer2, BeamPart.TopExtra, BeamPart.BotExtra, BeamPart.Side, BeamPart.Stirrup, BeamPart.Hanger };
+    static readonly string[] PartOrder = { BeamPart.BotCont, BeamPart.BotLayer2, BeamPart.TopCont, BeamPart.TopLayer2, BeamPart.TopExtra, BeamPart.BotExtra, BeamPart.BotFit, BeamPart.TopFit, BeamPart.Side, BeamPart.Stirrup, BeamPart.Hanger };
 
     /// <summary>Pozicionet e grupit: copat e njëjta (Ø, forma, gjatësia) marrin të njëjtin numër; numri shkruhet te Mark i çdo bashkësie.</summary>
     internal static void Number(BeamLine ln) { var g = new BeamGroup(); g.Lines.Add(ln); Positions(g); }
@@ -1101,6 +1102,10 @@ public static class BeamPart
     public const string TopExtra = "SS";
     /// <summary>Shtesë poshtë në hapësirë.</summary>
     public const string BotExtra = "PS";
+    /// <summary>Montim poshtë: shufra e hollë te këndi i stafës së brendshme, ku nuk ka shufër kryesore (EC2 8.5(1)).</summary>
+    public const string BotFit = "MP";
+    /// <summary>Montim sipër.</summary>
+    public const string TopFit = "MS";
     /// <summary>Hekur anësor (h ≥ 60 cm).</summary>
     public const string Side = "AN";
     /// <summary>Stafat.</summary>
@@ -1109,6 +1114,8 @@ public static class BeamPart
     public const string Hanger = "VA";
 
     public static bool IsStirrup(string p) => p is Stirrup or Hanger;
-    public static bool IsTop(string p) => p is TopCont or TopLayer2 or TopExtra;
-    public static bool IsBottom(string p) => p is BotCont or BotLayer2 or BotExtra;
+    public static bool IsTop(string p) => p is TopCont or TopLayer2 or TopExtra or TopFit;
+    public static bool IsBottom(string p) => p is BotCont or BotLayer2 or BotExtra or BotFit;
+    /// <summary>Montim: vazhdues si kryesoret, por i hollë.</summary>
+    public static bool IsFit(string p) => p is BotFit or TopFit;
 }

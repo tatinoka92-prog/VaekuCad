@@ -847,6 +847,7 @@ public static class BeamSheet
         var bot2 = pcs.Where(x => x.Part == BeamPart.BotLayer2 && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         var botX = pcs.Where(x => x.Part == BeamPart.BotExtra && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         var side = pcs.Where(x => x.Part == BeamPart.Side && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
+        List<Piece> Fits(string part) => pcs.Where(x => x.Part == part && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         // vijat vertikale që kalojnë nëpër rreshta: akset dhe skajet e copave që mbivendosen
         List<double> Verts(IEnumerable<Piece> q) => ln.Supports.Select(x => X(x.S)).Concat(q.SelectMany(x => new[] { X(x.A), X(x.B) })).ToList();
         // kuota e mbivendosjes me copën para saj, në rreshtin e copës
@@ -858,7 +859,7 @@ public static class BeamSheet
         double yb0 = yBelow - 3.6;
         var botRows = new List<List<Piece>>();
         foreach (var pc in bot.Concat(bot2)) botRows.Add(new() { pc });
-        Pack(botRows, botX, X, W, false); Pack(botRows, side, X, W, true);
+        Pack(botRows, botX, X, W, false); Pack(botRows, Fits(BeamPart.BotFit), X, W, true); Pack(botRows, side, X, W, true);
         for (int i = 0; i < botRows.Count; i++)
             foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc), Verts(bot.Concat(bot2)), LapOf(pc, bot, bot2));
         LapDims(d, bot, i => yb0 - i * RowP, X, es, W); LapDims(d, bot2, i => yb0 - (bot.Count + i) * RowP, X, es, W);
@@ -872,7 +873,7 @@ public static class BeamSheet
         var topRows = new List<List<Piece>>();
         for (int i = top.Count - 1; i >= 0; i--) topRows.Add(new() { top[i] });
         for (int i = top2.Count - 1; i >= 0; i--) topRows.Add(new() { top2[i] });
-        Pack(topRows, topX, X, W, true);
+        Pack(topRows, topX, X, W, true); Pack(topRows, Fits(BeamPart.TopFit), X, W, true);
         for (int i = 0; i < topRows.Count; i++)
             foreach (var pc in topRows[i]) PieceRow(d, pc, yt0 + i * RowP, X, k, -1, seg, W(pc), Verts(top.Concat(top2)), LapOf(pc, top, top2));
         LapDims(d, top, i => yt0 + (top.Count - 1 - i) * RowP, X, es, W); LapDims(d, top2, i => yt0 + (top.Count + top2.Count - 1 - i) * RowP, X, es, W);
@@ -999,7 +1000,7 @@ public static class BeamSheet
         return lx;
     }
 
-    static string LabelOf(Piece pc) => $"{pc.N}Ø{Num.F(pc.Dia)} L={Num.Cm(pc.Len)}" + (pc.Part == BeamPart.Side ? " anësore" : "");
+    static string LabelOf(Piece pc) => $"{pc.N}Ø{Num.F(pc.Dia)} L={Num.Cm(pc.Len)}" + (pc.Part == BeamPart.Side ? " anësore" : BeamPart.IsFit(pc.Part) ? " montimi" : "");
 
     /// <summary>
     /// Një copë në rreshtin e saj: vija e kuqe me kthimet (skematike, me gjatësinë e shkruar), sipër "(nr) nØd L=…",
@@ -1388,16 +1389,16 @@ public static class BeamSheet
         // etiketat djathtas, në lartësinë e shufrave: sipër nga maja poshtë, poshtë nga fundi lart, anësoret në mes
         double lx = hw + 3.5;
         // grupet sipas shtresës (z) dhe pjesës; numrat e pozicioneve nga të gjitha prerjet me këtë numër
-        string LayerKey(string part, double z) => (BeamPart.IsTop(part) ? "S" : BeamPart.IsBottom(part) ? "P" : part) + Math.Round(z / 15);
+        string LayerKey(string part, double z) => (BeamPart.IsTop(part) ? "S" : BeamPart.IsBottom(part) ? "P" : part) + Math.Round(z / 15) + "|" + (BeamPart.IsFit(part) ? "m" : part is BeamPart.TopExtra or BeamPart.BotExtra ? "x" : "c");
         var nrsOf = new Dictionary<string, SortedSet<int>>();
         foreach (var cc in same)
             foreach (var b in BarsAt(ln, cc.S))
             {
-                var key = LayerKey(b.Part, b.Z) + (BeamPart.IsTop(b.Part) || BeamPart.IsBottom(b.Part) ? "" : "") + "|" + (b.Part is BeamPart.TopExtra or BeamPart.BotExtra ? "x" : "c");
+                var key = LayerKey(b.Part, b.Z);
                 if (!nrsOf.TryGetValue(key, out var set)) nrsOf[key] = set = new SortedSet<int>();
                 set.Add(b.Nr);
             }
-        var groups = bars.GroupBy(b => LayerKey(b.Part, b.Z) + "|" + (b.Part is BeamPart.TopExtra or BeamPart.BotExtra ? "x" : "c"))
+        var groups = bars.GroupBy(b => LayerKey(b.Part, b.Z))
                          .Select(q => (Nrs: nrsOf.TryGetValue(q.Key, out var ns) ? ns.ToList() : new List<int> { q.First().Nr }, Part: q.First().Part, N: q.Count(), Dia: q.First().Dia, Z: q.Average(b => b.Z))).ToList();
         var topL = groups.Where(q => q.Z > -sp.H / 2 && q.Part != BeamPart.Side).OrderByDescending(q => q.Z).ToList();
         var botL = groups.Where(q => q.Z <= -sp.H / 2 && q.Part != BeamPart.Side).OrderBy(q => q.Z).ToList();
@@ -1411,9 +1412,10 @@ public static class BeamSheet
             d.T(new P2(x + 0.5 - 1.9, y), TH, text, Layers.Text, HA.Left, VA.Middle);
         }
         double yt = 0;
-        foreach (var q in topL) { Label(yt, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)}"); yt -= pitch; }
+        string Fit(string part) => BeamPart.IsFit(part) ? " montimi" : "";
+        foreach (var q in topL) { Label(yt, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)}{Fit(q.Part)}"); yt -= pitch; }
         double yb = -H;
-        foreach (var q in botL) { Label(yb, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)}"); yb += pitch; }
+        foreach (var q in botL) { Label(yb, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)}{Fit(q.Part)}"); yb += pitch; }
         double ym = (yt + yb) / 2 + (sideL.Count + 1) * pitch / 2;
         foreach (var q in sideL) { Label(ym, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)} anësore"); ym -= pitch; }
         if (sts.Count > 0)
@@ -1561,6 +1563,7 @@ public static class BeamSheet
             "Shtesat sipër shtrihen 0.3·L nga aksi (≥ ankorimi); në skajet kthehen poshtë në kolonë.",
             $"Stafa e parë 5 cm nga faqja e kolonës; zona e dendur ≥ hw (DCM) / 1.5hw (DCH) dhe ≥ ln/4; te mbivendosjet hapi ≤ min(b/4; 10 cm) (EC8 5.6.3).",
             "Stafat të mbyllura me grepa 135° (10Ø), grepat alternojnë.",
+            "Në çdo kënd të stafës një shufër gjatësore (EC2 8.5(1)); shufrat e montimit janë pjesë e hekurit të llogaritur, nuk hiqen.",
             "Hekuri anësor Ø12 kur h ≥ 60 cm; stafat varëse te trarët sekondarë (EC2 9.2.5).",
             $"Gjatësitë në cm; shufrat nga 12 m, Ø{d0}–Ø{r.BeamDia.Max()} për trarët.",
         };

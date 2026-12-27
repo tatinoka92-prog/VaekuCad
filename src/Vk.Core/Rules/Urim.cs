@@ -233,13 +233,20 @@ public sealed class Urim
     public double BeamSkinSpacing { get; set; } = 300;
     /// <summary>Gjerësia mbi të cilën trau merr stafë të dytë brenda (4 degë): b − 2c &gt; kjo vlerë.</summary>
     public double BeamLegSpacing { get; set; } = 300;
+    /// <summary>Një shufër në çdo kënd të stafave të brendshme, sipër dhe poshtë (EC2 8.5(1)).</summary>
+    public bool BeamCornerBars { get; set; } = true;
+    /// <summary>
+    /// Ø i montimit te këndet e stafave ku nuk ka shufër kryesore (si hekuri anësor). Rritet vetë kur do t'i afronte stafat e zonës kritike
+    /// (8·dbL, 6·dbL te DCH). 0 = pa montim: çdo kënd merr shufër kryesore.
+    /// </summary>
+    public int BeamFitDia { get; set; } = 12;
     /// <summary>Stafa më e trashë e trarëve (Urimi: ≤ Ø10). Kur Ø8 me hap 7.5 cm nuk e mban prerjen, kalon në këtë Ø, pastaj në më shumë degë.</summary>
     public int BeamStirrupDiaMax { get; set; } = 10;
     /// <summary>cotθ i shtyllave të shtypura për prerjen e trarëve (EC2 6.2.3(2): 1–2.5). 1 (45°) si te DCH në zonat kritike (EC8 5.5.3.1.2(2)): më shumë stafa.</summary>
     public double BeamCot { get; set; } = 1.0;
     /// <summary>Kufiri i zhvendosjes së katit dr·ν/h (EC8 4.4.3.2(1)): 0.005 me mure mbushëse të brishta, 0.0075 duktile, 0.010 pa lidhje me strukturën.</summary>
     public double DriftLimit { get; set; } = 0.005;
-    /// <summary>Largësia më e vogël ndërmjet degëve kur shtohen për prerjen (që betoni të kalojë).</summary>
+    /// <summary>Largësia mesatare më e vogël ndërmjet degëve kur shtohen për prerjen (që betoni të kalojë); asnjëherë dy degë nën 5 cm.</summary>
     public double BeamLegMin { get; set; } = 80;
     /// <summary>EC8 5.6.3(4): stafa ≤ min(h/4; 100 mm) përgjatë mbivendosjeve të copave vazhduese (h = përmasa më e vogël).</summary>
     public bool BeamLapStirrups { get; set; } = true;

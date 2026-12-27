@@ -58,7 +58,7 @@ public class BeamTests
             {
                 Assert.True(x.BarLength <= r.MaxBarLength, $"{ln.Where} {x.Id}: {x.BarLength} > 12 m");
                 Assert.Equal(0, x.BarLength % r.LengthStep, 3);
-                Assert.Contains((int)x.Dia, r.BeamDia.Append(r.BeamSkinDia));
+                Assert.Contains((int)x.Dia, BeamPart.IsFit(x.Part) ? new[] { r.BeamFitDia, 14, 16 } : r.BeamDia.Append(r.BeamSkinDia));
             });
             foreach (var part in new[] { BeamPart.BotCont, BeamPart.TopCont })
             {
