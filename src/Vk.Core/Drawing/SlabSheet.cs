@@ -852,26 +852,25 @@ public static class SlabSheet
             (List<Box> Boxes, Action Draw)? chosen = null;
             foreach (double off in new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25 })
             {
-                foreach (double f in fr)
-                    foreach (int side in new[] { 1, -1 })
-                    {
-                        var c = Make(f, side, off);
-                        var mine = own[s];
-                        if (c.Boxes.Any(x => occupied.Any(o => o.Overlaps(x, 0.2) && !mine.Contains(o)))) continue;
-                        chosen = c; break;
-                    }
+                // vendi i parë i lirë: nga mesi i shufrës drejt skajeve
+                foreach (var (f, side) in fr.SelectMany(f => new[] { (f, 1), (f, -1) }))
+                {
+                    var c = Make(f, side, off);
+                    var mine = own[s];
+                    if (c.Boxes.Any(x => occupied.Any(o => o.Overlaps(x, 0.2) && !mine.Contains(o)))) continue;
+                    chosen = c; break;
+                }
                 if (chosen is not null) break;
             }
             if (chosen is null)
                 foreach (double off in new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25 })
                 {
-                    foreach (double f in fr)
-                        foreach (int side in new[] { 1, -1 })
-                        {
-                            var c = Make(f, side, off);
-                            if (c.Boxes.Any(x => texts.Any(o => o.Overlaps(x, 0.2)))) continue;
-                            chosen = c; break;
-                        }
+                    foreach (var (f, side) in fr.SelectMany(f => new[] { (f, 1), (f, -1) }))
+                    {
+                        var c = Make(f, side, off);
+                        if (c.Boxes.Any(x => texts.Any(o => o.Overlaps(x, 0.2)))) continue;
+                        chosen = c; break;
+                    }
                     if (chosen is not null) break;
                 }
             chosen ??= Make(0.5, 1, 0.5);

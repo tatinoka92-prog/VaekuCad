@@ -513,7 +513,7 @@ Sipas §8:
 
 ### R-SH20 Prerjet e objektit në lartësi
 - **Fleta e armimit** është A2 horizontale: prerjet e krahëve, plani me prerjen tërthore, të dhënat me përmbledhjen dhe tabela e hekurit në një rresht (deri në 3 kolona). Kalon në A1 vetëm kur nuk nxë.
-- Për çdo shkallë (markë) fleta e parë K-SH: A-A gjatësore dhe B-B tërthore, 1:50, nga themeli deri te kati i fundit, në fletë vertikale (A2 → A1V → A0V).
+- Për çdo shkallë (markë) fleta e parë K-SH: A-A gjatësore dhe B-B tërthore, 1:50, nga themeli deri te kati i fundit, në fletë vertikale (A2 → A1V → A0V); për ndërtesat e ulëta në A2 horizontale, kur aty nxë dhe A1V do të mbetej gjysmë bosh.
 - E njëjta markë në dy vende (kafazet e dy kullave): shkallët e njëjta, edhe të pasqyruara, vizatohen një herë me (×2) dhe hekuri numërohet për të dyja; të ndryshmet dalin veç, me aksin te emri, p.sh. SHK1 (C/4).
 - Planet e prerjes:
   - A-A përgjatë boshtit të krahut më të gjatë (i pari nga poshtë), duke parë nga mesi i shkallës;

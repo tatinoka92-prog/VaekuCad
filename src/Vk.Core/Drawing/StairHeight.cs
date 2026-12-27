@@ -952,7 +952,7 @@ public static class StairHeight
     // fleta
     // ==================================================================================================================
 
-    /// <summary>Fleta e prerjeve në lartësi për një shkallë (vertikale: A3V → A2 → A1V → A0V; 1:50, në ndërtesat shumë të larta 1:100).</summary>
+    /// <summary>Fleta e prerjeve në lartësi për një shkallë (vertikale: A3V → A2 → A1V → A0V, dhe A2 horizontale për shkallët e ulëta që do të linin gjysmën e A1V bosh; 1:50, në ndërtesat shumë të larta 1:100).</summary>
     public static Sheet? Sheet(VkProject p, Urim r, StairTower tw, List<StairCaseDesign> cases, IReadOnlyList<string> armRefs, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
@@ -991,7 +991,7 @@ public static class StairHeight
                 new List<Drawing> { sa.D, sb.D, PileSheet.Beside(Gap * 1.5, key, table) },
             };
             var notes = Notes(p, tw, refTxt);
-            foreach (var f in pk.Format is { } ff ? new[] { ff } : scale == 50 || pk.View is not null ? Formats.VER : new[] { Formats.A0V })
+            foreach (var f in pk.Format is { } ff ? new[] { ff } : scale == 50 || pk.View is not null ? new[] { Formats.A3V, Formats.A2, Formats.A2H, Formats.A1V, Formats.A0V } : new[] { Formats.A0V })
                 foreach (var items in layouts)
                 {
                     var content = PileSheet.Shelf(f, items);

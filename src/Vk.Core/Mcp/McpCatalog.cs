@@ -162,7 +162,7 @@ public static class McpCatalog
             "Draw the stair sheets K-SH. For every stair (mark) the first sheet is the building section in height: longitudinal A-A along the flights " +
             "and transverse B-B, 1:50 from the raft to the top floor, cut concrete grey without joints between monolithic elements, elements behind " +
             "the cut plane in thin lines with hidden lines removed, levels, n×r and storey dimensions, grids with bubbles, the main bars of the cut " +
-            "flights, a 1:50 plan with the cut lines and a data table (vertical sheet A2 → A1V → A0V). Every stair form is drawn: U, single flight, " +
+            "flights, a 1:50 plan with the cut lines and a data table (vertical sheet A2 → A1V → A0V; A2 horizontal for a low building). Every stair form is drawn: U, single flight, " +
             "in-line, L, three flights round a well, helical (curved Revit run path), cantilever steps, sawtooth (folded plate), transverse between walls. " +
             "Then the reinforcement sheets (A1 landscape, one stair type per sheet; identical storeys merged ×n) for the monolithic flights; " +
             "helical, cantilever, sawtooth and transverse stairs get a warning that they need a special detail. " +
