@@ -26,6 +26,8 @@ public static partial class ColumnSheet
         public string Sig { get; init; } = "";
         /// <summary>Gjatësitë e zonave të stafave: kuotohen në detaj vetëm kur janë të njëjta në të gjitha nyjet e tipit.</summary>
         public string ZoneSig { get; init; } = "";
+        /// <summary>Kolona niset mbi tra transferues, jo mbi themel.</summary>
+        public bool OnBeam { get; init; }
     }
 
     static double Ax(P3 l, bool v) => v ? l.Y : l.X;
@@ -215,7 +217,7 @@ public static partial class ColumnSheet
                   string.Join(";", bars.Select(b => $"{b.Dia}x{b.N}{(b.Upper ? "u" : "")}:" + string.Join(",", b.Pts.Select(q => $"{R(q.X)}/{R(q.Y)}")))) + "|" +
                   string.Join(",", zones.Select(q => $"{q.Item3}/{q.Item4}")) + "|" + R(lapEnd - Z);
         var zsig = string.Join(",", zones.Select(q => $"{R(q.Item1 - Z)}-{R(q.Item2 - Z)}"));
-        return gm with { Sig = sig, ZoneSig = zsig };
+        return gm with { Sig = sig, ZoneSig = zsig, OnBeam = kind == JointKind.Base && s.OnTransferBeam };
     }
 
     /// <summary>Vija e ndërprerjes horizontale (zigzag) në prerjen e kolonës.</summary>
@@ -382,7 +384,7 @@ public static partial class ColumnSheet
         {
             JointKind.Mid => G.Lo!.Sec.Label == G.Up!.Sec.Label ? G.Lo.Sec.Label : $"{G.Lo.Sec.Label} → {G.Up.Sec.Label}",
             JointKind.Top => $"{G.Lo!.Sec.Label} · kthim 90° në soletë",
-            _ => $"{G.Up!.Sec.Label} · këmbë në themel",
+            _ => $"{G.Up!.Sec.Label} · këmbë në {(G.OnBeam ? "traun transferues" : "themel")}",
         };
         string where = Places(same.Select(o => o.Place)) + (same.Count > 1 ? $" ({same.Count} nyje)" : "");
         var ex = dr.Extents;

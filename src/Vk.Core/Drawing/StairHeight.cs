@@ -937,7 +937,7 @@ public static class StairHeight
         var bars = new Dictionary<string, (FlightDesign, StairFlight)>();
         foreach (var g in m.Straight.Where(f => f.Form == StairForm.Monolit && tw.Flights.Any(e => e.Id == f.Id)).GroupBy(f => f.Level))
         {
-            var sc = cases.FirstOrDefault(c => c.Mark == tw.Mark && c.Levels.Contains(g.Key));
+            var sc = cases.FirstOrDefault(c => c.Mark == tw.Mark && c.Ids.Contains(g.First().Id)) ?? cases.FirstOrDefault(c => c.Mark == tw.Mark && c.Levels.Contains(g.Key));
             if (sc is null) continue;
             var fl = g.OrderBy(f => f.Z0).ThenBy(f => f.Id).ToList();
             for (int i = 0; i < fl.Count && i < sc.Flights.Count; i++) bars[fl[i].Id] = (sc.Flights[i], fl[i]);
@@ -978,7 +978,7 @@ public static class StairHeight
                 var sh = new Sheet
                 {
                     Format = f, Content = content, Scales = $"1:{scale}, 1:{ks}",
-                    Title = $"SHKALLA {tw.Name} – PRERJET NË LARTËSI", Key = own, OptKey = own, Owners = { tw.Mark },
+                    Title = $"SHKALLA {tw.Title} – PRERJET NË LARTËSI", Key = own, OptKey = own, Owners = { tw.Mark },
                 };
                 sh.Notes.AddRange(notes);
                 foreach (var w in warn.Concat(Warnings(tw))) sh.Warnings.Add(w);
@@ -1020,7 +1020,7 @@ public static class StairHeight
                 f.Count.ToString(), $"{n}×{Num.F(rr / 10, "0.0#")} / {Num.Cm(g)}", Num.Cm(B), Num.Cm(f.Average(e => e.B)),
             };
         });
-        return Blocks.Table($"TË DHËNAT E SHKALLËS {tw.Name} (cm)", head, w, rows);
+        return Blocks.Table($"TË DHËNAT E SHKALLËS {tw.Title} (cm)", head, w, rows);
     }
 
     static double CurvedWidth(Element e)

@@ -71,7 +71,7 @@ public static class StairSheet
     }
 
     static string Name(StairCaseDesign sc) =>
-        sc.Same > 1 ? $"{sc.Mark} {sc.Levels[0]}÷{sc.Levels[^1]} (×{sc.Same})" : $"{sc.Mark} {sc.Level}–{sc.LevelTo}";
+        (sc.Floors.Count > 1 ? $"{sc.Mark} {sc.Levels[0]}÷{sc.Levels[^1]}" : $"{sc.Mark} {sc.Level}–{sc.LevelTo}") + (sc.At.Length > 0 ? $" ({sc.At})" : "") + (sc.Same > 1 ? $" (×{sc.Same})" : "");
 
     // ==================================================================================================================
     // prerja gjatësore e krahut

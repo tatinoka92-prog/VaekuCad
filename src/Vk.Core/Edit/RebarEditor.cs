@@ -953,7 +953,7 @@ public sealed class EditSession
         var f0 = sc.Flights[0];
         view.Title = $"SHKALLA {sc.Mark}";
         view.Section = $"t={Num.Cm(f0.F.T)} B={Num.Cm(f0.F.B)} {f0.F.N}×{Num.Cm5(f0.F.R)}/{Num.Cm5(f0.F.G)}";
-        view.Where = sc.Same > 1 ? $"{sc.Levels[0]} ÷ {sc.Levels[^1]} ({sc.Same} kate të njëjta)" : $"{sc.Level} → {sc.LevelTo}";
+        view.Where = (sc.Floors.Count > 1 ? $"{sc.Levels[0]} ÷ {sc.Levels[^1]} ({sc.Floors.Count} kate të njëjta)" : $"{sc.Level} → {sc.LevelTo}") + (sc.Same > sc.Floors.Count ? $", ×{sc.Same}" : "");
         var dias = new[] { 8, 10, 12, 14, 16 };
         view.Fields.Add(F("kryesoret", "Kryesoret poshtë: Ø / hapi (cm)", "Krahu dhe pushimi", FieldKind.Mesh, "p.sh. Ø12/15", dias));
         view.Fields.Add(F("sipër", "Sipër te gjunjët: Ø / hapi (cm)", "Krahu dhe pushimi", FieldKind.Mesh, "p.sh. Ø10/15", dias));

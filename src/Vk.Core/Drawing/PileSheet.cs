@@ -51,6 +51,7 @@ public static class PileSheet
         public List<string> Owners { get; init; } = new();
         /// <summary>Rregullime të tjera të të njëjtave pjesë: provohen para se fleta të rritet.</summary>
         public List<List<Drawing>> Alt { get; init; } = new();
+        internal Content With(List<List<Drawing>>? more) { if (more is not null) Alt.AddRange(more); return this; }
     }
 
     /// <summary>

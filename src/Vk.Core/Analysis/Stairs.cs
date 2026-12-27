@@ -93,7 +93,14 @@ public sealed class StairTower
     public string Mark { get; init; } = "";
     /// <summary>Kulla ku ngrihet; "" = pjesa e përbashkët ose projekt me një objekt.</summary>
     public string Tower { get; init; } = "";
-    public string Name => Tower.Length > 0 ? $"{Mark} – {Tower}" : Mark;
+    /// <summary>Vendi sipas akseve, vetëm kur e njëjta markë ka shkallë të ndryshme në vende të ndryshme.</summary>
+    public string At { get; set; } = "";
+    /// <summary>Sa shkallë të njëjta (ose të pasqyruara) me këtë markë ka në plan: vizatohet vetëm e para.</summary>
+    public int Copies { get; set; } = 1;
+    /// <summary>Elementet e kësaj shkalle dhe të shkallëve të njëjta me të.</summary>
+    public HashSet<string> Ids { get; } = new();
+    public string Name => (Tower.Length > 0 ? $"{Mark} – {Tower}" : Mark) + (At.Length > 0 ? $" ({At})" : "");
+    public string Title => Copies > 1 ? $"{Name} (×{Copies})" : Name;
     public List<Element> Flights { get; } = new();
     public List<Element> Landings { get; } = new();
     public IEnumerable<Element> All => Flights.Concat(Landings);
@@ -109,6 +116,35 @@ public sealed class StairTower
 
 public static class StairTowers
 {
+    /// <summary>
+    /// Vendet në plan të shkallëve me të njëjtën markë (p.sh. dy kafaze, një në çdo objekt): elementet me kontura më larg se 3 m
+    /// nga njëra-tjetra janë shkallë të ndryshme. Numrat nga lart-majtas; id e elementit → vendi.
+    /// </summary>
+    public static Dictionary<string, int> Spots(IEnumerable<Element> els)
+    {
+        const double Far = 3000;
+        var groups = new List<(Box B, List<string> Ids)>();
+        foreach (var e in els.Where(e => e.Outline.Count >= 3))
+        {
+            var b = Geo.BoundsOf(e.Outline.Select(q => q.XY)); var ids = new List<string> { e.Id };
+            foreach (var g in groups.Where(g => g.B.MinX <= b.MaxX + Far && g.B.MaxX >= b.MinX - Far && g.B.MinY <= b.MaxY + Far && g.B.MaxY >= b.MinY - Far).ToList())
+            {
+                b.Add(g.B); ids.AddRange(g.Ids); groups.Remove(g);
+            }
+            groups.Add((b, ids));
+        }
+        return groups.OrderByDescending(g => Math.Round(g.B.Center.Y / 1000)).ThenBy(g => g.B.Center.X).SelectMany((g, i) => g.Ids.Select(id => (id, i))).GroupBy(x => x.id).ToDictionary(x => x.Key, x => x.First().i);
+    }
+
+    /// <summary>Forma e shkallës në gjithë lartësinë, e njëjtë edhe kur është pasqyruar ose rrotulluar.</summary>
+    static string Shape(StairTower t)
+    {
+        double R(double x) => Math.Round(x / 20);
+        var b = t.Bounds;
+        return $"{R(Math.Min(b.W, b.H))}x{R(Math.Max(b.W, b.H))}|{t.Landings.Count}|" + string.Join(";", t.Storeys.Select(s => $"{s.Level}:{R(s.Z0)}:{R(s.Z1)}:" +
+            string.Join(",", s.Flights.Select(f => $"{StairForms.Of(f)}/{f.Steps}/{R((f.P2.XY - f.P1.XY).Len)}/{R(Math.Min(f.P1.Z, f.P2.Z))}/{R(f.B)}"))));
+    }
+
     public static List<StairTower> Of(VkProject p)
     {
         var res = new List<StairTower>();
@@ -118,18 +154,25 @@ public static class StairTowers
                               .OrderBy(g => g.Key.Mark, NaturalComparer.Instance).ThenBy(g => g.Key.Tower?.Name ?? "", NaturalComparer.Instance))
         {
             var levels = book.Of(g.Key.Tower?.Name ?? "");
-            var t = new StairTower { Mark = g.Key.Mark, Tower = g.Key.Tower?.Name ?? "" };
-            foreach (var e in g) (StairForms.IsFlight(e) ? t.Flights : t.Landings).Add(e);
-            if (t.Flights.Count == 0) continue;
-            foreach (var f in t.Flights) t.Forms.Add(StairForms.Of(f));
-            // katet: krahët që nisin ndërmjet dy niveleve të njëpasnjëshme
-            foreach (var sg in t.Flights.GroupBy(f => levels.LastOrDefault(l => l.Elev <= Math.Min(f.P1.Z, f.P2.Z) + 60)?.Name ?? Num.Level(Math.Min(f.P1.Z, f.P2.Z)))
-                                        .OrderBy(sg => sg.Min(f => Math.Min(f.P1.Z, f.P2.Z))))
+            var spots = Spots(g); var made = new List<StairTower>();
+            foreach (var sp in g.GroupBy(e => spots[e.Id]).OrderBy(x => x.Key))
             {
-                var fl = sg.OrderBy(f => Math.Min(f.P1.Z, f.P2.Z)).ToList();
-                t.Storeys.Add((sg.Key, fl.Min(f => Math.Min(f.P1.Z, f.P2.Z)), fl.Max(f => Math.Max(f.P1.Z, f.P2.Z)), StairForms.Layout(fl), fl));
+                var t = new StairTower { Mark = g.Key.Mark, Tower = g.Key.Tower?.Name ?? "" };
+                foreach (var e in sp) { (StairForms.IsFlight(e) ? t.Flights : t.Landings).Add(e); t.Ids.Add(e.Id); }
+                if (t.Flights.Count == 0) continue;
+                foreach (var f in t.Flights) t.Forms.Add(StairForms.Of(f));
+                // katet: krahët që nisin ndërmjet dy niveleve të njëpasnjëshme
+                foreach (var sg in t.Flights.GroupBy(f => levels.LastOrDefault(l => l.Elev <= Math.Min(f.P1.Z, f.P2.Z) + 60)?.Name ?? Num.Level(Math.Min(f.P1.Z, f.P2.Z)))
+                                            .OrderBy(sg => sg.Min(f => Math.Min(f.P1.Z, f.P2.Z))))
+                {
+                    var fl = sg.OrderBy(f => Math.Min(f.P1.Z, f.P2.Z)).ToList();
+                    t.Storeys.Add((sg.Key, fl.Min(f => Math.Min(f.P1.Z, f.P2.Z)), fl.Max(f => Math.Max(f.P1.Z, f.P2.Z)), StairForms.Layout(fl), fl));
+                }
+                if (made.FirstOrDefault(x => Shape(x) == Shape(t)) is { } same) { same.Copies++; same.Ids.UnionWith(t.Ids); continue; }
+                made.Add(t);
             }
-            res.Add(t);
+            if (made.Count > 1) foreach (var t in made) t.At = GridRef.Label(p, t.Bounds.Center, 1e9);
+            res.AddRange(made);
         }
         return res;
     }

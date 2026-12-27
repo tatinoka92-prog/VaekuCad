@@ -319,6 +319,17 @@ public static class BeamDetailer
             return cands.Count > 0 ? cands[0] : m;
         }
 
+        /// <summary>
+        /// Nyjet ku mbivendosja nxihet e plotë deri te skajet e shufrës; te një hapësirë më e shkurtër se l0 ajo do të pritej nga fundi i trarit.
+        /// Kur pa ato nyje një copë del mbi 12 m, mbeten të gjitha (<paramref name="all"/>).
+        /// </summary>
+        List<double> Fitting(double a, double b, double lap, double legs, IEnumerable<double> good, IEnumerable<double> all)
+        {
+            var fit = good.Where(x => x - lap / 2 >= a && x + lap / 2 <= b).Distinct().Order().Prepend(a).Append(b).ToList();
+            bool ok = Enumerable.Range(1, fit.Count - 1).All(i => fit[i] - fit[i - 1] + (i > 1 ? lap / 2 : legs) + (i < fit.Count - 1 ? lap / 2 : legs) <= r.MaxBarLength);
+            return ok ? fit : all.Prepend(a).Append(b).ToList();
+        }
+
         List<(double A, double B, bool StartEnd, bool EndEnd)> Split(List<double> nodes, double lap, double legs)
         {
             var res = new List<(double, double, bool, bool)>();
@@ -478,11 +489,10 @@ public static class BeamDetailer
             var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, +1, depth, d, seg[0]);
             var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, +1, depth, d, seg[^1]);
             double a0 = e0.S, b0 = e1.S;
-            var nodes = new List<double> { a0 };
-            nodes.AddRange(ln.Supports.Where(x => x.Kind != SupportKind.Knee && x.Lo > a0 && x.Hi < b0 && x.S > a0 + 100 && x.S < b0 - 100
-                                                  && x.S > seg[0].S0 + 1 && x.S < seg[^1].S1 - 1).Select(x => x.S));
-            nodes.Add(b0);
-            return (e0, e1, Split(nodes, r.BeamLap(d, top: false), Leg(seg.Max(q => q.H), c, dst)));
+            double lap = r.BeamLap(d, top: false), leg = Leg(seg.Max(q => q.H), c, dst);
+            var sup = ln.Supports.Where(x => x.Kind != SupportKind.Knee && x.Lo > a0 && x.Hi < b0 && x.S > a0 + 100 && x.S < b0 - 100
+                                             && x.S > seg[0].S0 + 1 && x.S < seg[^1].S1 - 1).Select(x => x.S).ToList();
+            return (e0, e1, Split(Fitting(a0, b0, lap, leg, sup, sup), lap, leg));
         }
 
         /// <summary>Sa shufra poshtë dalin te çdo hapësirë: copa që mbulon disa hapësira merr numrin e më të ngarkuarës.</summary>
@@ -543,9 +553,8 @@ public static class BeamDetailer
                 int n = ns[part++];
                 var e0 = seg[0] == ln.Spans[0] ? new End(End0, true) : EndAt(seg[0].Left!, -1, -1, depth, d, seg[0]);
                 var e1 = seg[^1] == ln.Spans[^1] ? new End(End1, true) : EndAt(seg[^1].Right!, +1, -1, depth, d, seg[^1]);
-                var nodes = new List<double> { e0.S };
-                nodes.AddRange(seg.Where(q => !q.Cantilever).Select(q => LapAt(q, lap)).Where(m => m > e0.S + 100 && m < e1.S - 100));
-                nodes.Add(e1.S);
+                var mids = seg.Where(q => !q.Cantilever).Select(q => (q.Ln, S: LapAt(q, lap))).Where(m => m.S > e0.S + 100 && m.S < e1.S - 100).ToList();
+                var nodes = Fitting(e0.S, e1.S, lap, Leg(seg[0].H, c, dst), mids.Where(m => m.Ln >= lap).Select(m => m.S), mids.Select(m => m.S));
                 var pcs = Split(nodes, lap, Leg(seg[0].H, c, dst));
                 for (int i = 1; i < pcs.Count; i++) lapZones.Add((pcs[i].A, pcs[i - 1].B));
                 var (n1, n2) = Layers(seg.Min(q => q.B), d, n);

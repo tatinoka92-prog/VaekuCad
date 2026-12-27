@@ -10,7 +10,7 @@ using Vk.Ui;
 // Prova e lidhjes me MIDAS Gen NX. Shkruan vetëm te një dokument bosh; modeli i hapur nuk preket. Çelësi nuk shfaqet asnjëherë.
 //   shiko                              çfarë është hapur te MIDAS (vetëm lexon)
 //   tabelat <modeli> <dosja>           tabelat që do të dërgoheshin, pa MIDAS
-//   dergo   <modeli> <dosja>           dërgon te dokumenti bosh, e ruan te <dosja>\<modeli>.mgbx dhe nis analizën
+//   dergo   <modeli> <dosja> [pa]      dërgon te dokumenti bosh, e ruan te <dosja>\<modeli>.mgbx dhe nis analizën; "pa" = vetëm dërgon (modelet e mëdha: pastaj "analizo")
 //   merr    <dosja>                    forcat e modelit të dërguar → midas_forcat.json
 //   tabele  <modeli> <dosja> <TABELA>  dërgon përsëri një tabelë të vetme, vetëm kur te MIDAS është hapur modeli i kësaj prove
 //   analizo <dosja>                    përsërit analizën, vetëm kur te MIDAS është hapur modeli i kësaj prove
@@ -41,7 +41,7 @@ try
         case "dergo":
         {
             var (p, r, m, tables) = Build(args[1], args[2]); foreach (var c in MidasSend.Before(m)) Console.WriteLine($"  {(c.Ok ? "po" : c.Stops ? "JO" : "kujdes")}: {c.Text}"); if (MidasSend.Before(m).Any(c => !c.Ok && c.Stops)) return 3;
-            var res = await MidasSend.RunAsync(Key(), url, tables, Path.Combine(Path.GetFullPath(args[2]), Path.GetFileName(args[1].TrimEnd('/', '\\')) + ".mgbx"), true, progress);
+            var res = await MidasSend.RunAsync(Key(), url, tables, Path.Combine(Path.GetFullPath(args[2]), Path.GetFileName(args[1].TrimEnd('/', '\\')) + ".mgbx"), args.Length < 4, progress);
             var map = MidasMap.Of(m, p, DateTime.Now, r); map.File = res.File; map.Analysed = res.Analysed; map.Save(args[2]);
             Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {res.Nodes} nyje, {res.Elements} elemente, skedari {res.File}, analiza {(res.Analysed ? "po" : "jo")}"); foreach (var n in res.Notes) Console.WriteLine("  shënim: " + n); return 0;
         }

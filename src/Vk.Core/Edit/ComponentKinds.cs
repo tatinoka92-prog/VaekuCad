@@ -358,12 +358,12 @@ public static partial class Components
             var f = c.Flights[0].F;
             var ids = c.Ids.Concat(c.Flights.Select(x => x.F.Id)).ToHashSet();
             bool many = cases.Count(x => x.Mark == c.Mark) > 1;
-            string where = $"{c.Level} → {c.LevelTo}";
-            res.Add(new ComponentItem(Stairs, many ? $"{c.Mark} {c.Level}" : c.Mark, many ? "SHKALLA " + c.Mark : "", where, $"{StairDesign.Kind}:{f.Id}", f.Id, c.Mark,
+            string where = $"{c.Level} → {c.LevelTo}" + (c.At.Length > 0 ? $" ({c.At})" : "");
+            res.Add(new ComponentItem(Stairs, many ? $"{c.Mark} {c.Level}" + (c.At.Length > 0 ? $" ({c.At})" : "") : c.Mark, many ? "SHKALLA " + c.Mark : "", where, $"{StairDesign.Kind}:{f.Id}", f.Id, c.Mark,
                                       StatusOf(checks, Stairs, ids, c.Fail))
             {
                 Ids = ids, Owner = c.Mark, SheetType = "K-SH", Copies = Math.Max(1, c.Same), Section = $"{c.Flights.Count} krahë · t={Num.Cm(f.T)} · b={Num.Cm(f.B)}",
-                Bars = ChosenText(p, StairDesign.Kind, StairDesign.Key(c.Mark)), Levels = where, Floors = c.Levels.Count > 0 ? c.Levels.ToList() : new[] { c.Level },
+                Bars = ChosenText(p, StairDesign.Kind, StairDesign.Key(c.Mark)), Levels = where, Floors = c.Levels.Count > 0 ? c.Floors : new[] { c.Level },
                 Manual = IsManual(p, StairDesign.Kind, StairDesign.Key(c.Mark)), Reason = ReasonOf(checks, Stairs, ids),
             });
         }
@@ -470,12 +470,14 @@ public static partial class Components
                 var floors = JoistDesign.Run(p, r);
                 var jf = floors.FirstOrDefault(f => f.Panels.Any(x => SlabChecks.Same(p, f.Fl, x.S).Contains(elementId)));
                 if (jf is null) { log.Add("Soleta me traveta nuk u projektua."); return new(); }
-                int n = floors.IndexOf(jf) + 1;
+                int at = floors.IndexOf(jf), n = 1;
                 if (opt.Arranged("K-ST"))
                 {
                     var key = JoistSheet.All(p, r, new List<JoistFloor> { jf }, () => "K-ST-00", new List<string>())[0].Key;
                     return Pipeline.JoistSheets(p, r, log, opt: opt).Where(s => s.Key.Split(", ").Contains(key) || s.Key.StartsWith(key, StringComparison.Ordinal)).ToList();
                 }
+                // katet para tij mund të kenë disa fletë: numri vazhdon si te seti i plotë
+                if (at > 0) n += JoistSheet.All(p, r, floors.Take(at).ToList(), () => "K-ST-00", new List<string>(), opt).Count;
                 return JoistSheet.All(p, r, new List<JoistFloor> { jf }, () => $"K-ST-{n++:00}", log, opt);
             }
             default: return FoundationSheets(p, r, elementId, opt, log);

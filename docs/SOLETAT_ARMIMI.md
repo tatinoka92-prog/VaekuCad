@@ -343,7 +343,8 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
   - tabela: Nr, Ø, skica, L, sasia, L gjithsej, kg për Ø (R34), me gjatësi të rrumbullakosura në 5 cm.
 - **Plugin:**
   - fletët K-S/K-TH: një fletë për çdo kat, shtresë dhe drejtim, 1:100 mbi planin K-SP;
-  - tabela e hekurit mbi legjendën;
+  - tabela e hekurit mbi legjendën; kur nuk nxë aty, vazhdon në kolona të shkurtra nën plan, që fleta të mbetet A1 1:100;
+  - detaji i skajit të radierit që nuk nxë pranë asnjë plani merr fletën e vet, më të voglën që e mban;
   - etiketat pa mbivendosje.
 
 ---

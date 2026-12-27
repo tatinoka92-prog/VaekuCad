@@ -473,7 +473,7 @@ public static class Pipeline
         var done = new HashSet<StairCaseDesign>();
         foreach (var tw in towers)
         {
-            var mine = cases.Where(c => c.Mark == tw.Mark).ToList();
+            var mine = cases.Where(c => c.Mark == tw.Mark && !done.Contains(c) && c.Ids.Any(tw.Ids.Contains)).ToList();
             string code = $"K-SH-{n++:00}";
             var arm = mine.Count > 0 ? StairSheet.All(p, r, mine, () => $"K-SH-{n++:00}", log, opt) : new List<Sheet>();
             done.UnionWith(mine);

@@ -44,6 +44,7 @@ Në kod (dhjetor 2026):
 - Fqinji me brinjë paralele me traun nuk jep vazhdim (monkona nuk ankorohet dot në shtresë): skaji merret monolit.
 - Soleta e vizatuar në Revit deri 8 cm para faqes së traut ose murit mbështetet tek ai: drita shkon deri te faqja. Më larg se kaq skaji është i lirë (konsol).
 - Fleta K-ST me tralicë: prerja tip 1:5 (jo 1:10) që të lexohen tralica dhe shtresat; plani i tipeve në shkallën që e mban ≤ 15 cm.
+- Kati me shumë tipe (dy kulla, akse të parregullta): prerja gjatë brinjës që del e njëjtë te disa tipe vizatohet një herë; kur nuk nxë në një A1, fletët ndahen: detajet tip + TABELA E BRINJËVE + PLANI I TIPEVE (≤ 29 cm), pastaj prerjet tri në rresht, në fund TABELA E HEKURIT.
 
 Shënimet:
 - `i` = interaksi i brinjëve;

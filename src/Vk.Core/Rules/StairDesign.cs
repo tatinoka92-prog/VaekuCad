@@ -144,12 +144,16 @@ public sealed class StairCaseDesign
     public List<string> Levels { get; } = new();
     public List<(string Level, double Z0, double Z1)> Storeys { get; } = new();
     public int Same { get; set; } = 1;
+    /// <summary>Katet pa përsëritje: dy shkallë të njëjta në të njëjtin kat (dy kafaze) janë ×2 në një kat.</summary>
+    public List<string> Floors => Levels.Distinct().ToList();
+    /// <summary>Vendi sipas akseve, vetëm kur e njëjta markë ka në këtë kat edhe një shkallë tjetër me armim ndryshe.</summary>
+    public string At { get; set; } = "";
     public string Key { get; set; } = "";
     public List<string> Warnings { get; } = new();
     public IEnumerable<PitBar> Bars => Flights.SelectMany(f => f.Bars).Concat(LandingBars);
     public double Weight => Bars.Sum(b => b.Weight) * Same;
     public bool Fail => Flights.Any(f => f.Fail);
-    public string Title => $"{Mark} {Level} → {LevelTo}";
+    public string Title => $"{Mark} {Level} → {LevelTo}" + (At.Length > 0 ? $" ({At})" : "");
 }
 
 /// <summary>
@@ -362,7 +366,10 @@ public static class StairDesign
         var told = new HashSet<string>();
         var cases = new List<StairCaseDesign>();
         var book = new LevelBook(p);
-        foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level, Tower: p.TowerAt((f.From + f.To) / 2)?.Name ?? "")).OrderBy(g => g.Key.Mark).ThenBy(g => g.Key.Tower).ThenBy(g => g.Min(f => f.Z0)))
+        // e njëjta markë në dy kafaze (dy objekte): çdo shkallë më vete, pastaj të njëjtat bashkohen ×2, jo të gjithë krahët në një fletë
+        var spots = p.Of(Cat.Stair).GroupBy(e => e.Mark.Length > 0 ? e.Mark : "SHK1").SelectMany(g => Vk.Core.Analysis.StairTowers.Spots(g)).ToDictionary(x => x.Key, x => x.Value);
+        foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level, Tower: p.TowerAt((f.From + f.To) / 2)?.Name ?? "", Spot: spots.GetValueOrDefault(f.Id)))
+                                   .OrderBy(g => g.Key.Mark).ThenBy(g => g.Key.Tower).ThenBy(g => g.Min(f => f.Z0)).ThenBy(g => g.Key.Spot))
         {
             var levels = book.Of(grp.Key.Tower);
             var fl = grp.OrderBy(f => f.Z0).ThenBy(f => f.Id).ToList();
@@ -411,8 +418,11 @@ public static class StairDesign
             }
             cases.Add(sc);
         }
+        foreach (var c in cases)
+            if (cases.Any(x => x != c && x.Mark == c.Mark && x.Levels.Intersect(c.Levels).Any()) && c.Flights.Count > 0)
+                c.At = Vk.Core.Analysis.GridRef.Label(p, Geo.BoundsOf(c.Flights.SelectMany(f => f.F.Outline)).Center, 1e9);
         if (log is not null && cases.Count > 0)
-            log.Add($"Shkallët: {flights.Count} krahë në {cases.Sum(c => c.Same)} kate, {cases.Count} tipe, {cases.Sum(c => c.Weight):0} kg hekur" +
+            log.Add($"Shkallët: {flights.Count} krahë në {cases.Sum(c => c.Floors.Count)} kate, {cases.Count} tipe, {cases.Sum(c => c.Weight):0} kg hekur" +
                     (cases.Any(c => c.Fail) ? $"; NUK KALOJNË: {string.Join(", ", cases.Where(c => c.Fail).Select(c => c.Title))}" : "."));
         return cases;
     }
