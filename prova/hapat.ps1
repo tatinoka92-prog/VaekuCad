@@ -361,7 +361,9 @@ Step 'trarët: një tra nga një fletë tjetër – prova, Zhvendose, Ctrl+Z, B�
   if ($script:skeda -ne 'traret') { throw "skeda 'traret' nuk është e hapur" }
   function Fletet { @(Els '^K-B-\d+ .*\d+%' '' (Arm) | Where-Object { $_.Id -match '^fleta_K-B-\d+$' }) }
   [void](KlikId 'pamja_Fleta'); Settle 90; NoBox; [void](KlikId 'listaFletet'); $l = Until { $x = Fletet; if ($x.Count -gt 0) { $x } } 120 'lista e fletëve'; $l = @($l); Settle 90; Shot 'fletet_lista'; $n0 = $l.Count; if ($n0 -lt 2) { return "vetëm $n0 fletë K-B" }
-  $seen = @($l | Where-Object { -not $_.Off } | Sort-Object { [int]([regex]::Match($_.Name, '(\d+)%').Groups[1].Value) }); $h = $seen[0]; $code = $h.Id.Substring(6); [Inp]::Click($h.X, $h.T + 12); Settle 90; NoBox; [void](Txt "^$code · ")
+  # lista mund të jetë më e gjatë se dritarja: klikohen vetëm fletët që duken të plota mbi shënimin poshtë listës
+  $fund = (Until { @(Els '^Tërhiqe një element nga lista' 'Text' (Arm))[0] } 10 'shënimi poshtë listës').T
+  $seen = @($l | Where-Object { -not $_.Off -and $_.T + $_.H -le $fund } | Sort-Object { [int]([regex]::Match($_.Name, '(\d+)%').Groups[1].Value) }); $h = $seen[0]; $code = $h.Id.Substring(6); [Inp]::Click($h.X, $h.T + 12); Settle 90; NoBox; [void](Txt "^$code · ")
   $g = @(Fletet | Where-Object { -not $_.Off -and $_.Id -ne $h.Id })[0]; $from = $g.Id.Substring(6); if (-not (KlikId "sille_$from")) { throw "Sille $from është e fikur" }; $p = Txt "^Nga $from · "; Settle 90; Shot 'fletet_prova'
   if (-not (KlikId 'fletaZhvendose')) { throw "prova: $p" }; $s = Txt ': u zhvendos'; Settle 120; NoBox; $n1 = @(Fletet).Count; Shot 'fletet_zhvendosur'; if ($n1 -gt $n0) { throw "$n0 → $n1 fletë" }
   Keys '^z'; $z = Txt '^U kthye vendosja'; Settle 120; NoBox; $n2 = @(Fletet).Count; if ($n2 -ne $n0) { throw "pas Ctrl+Z $n2 fletë, ishin $n0" }
