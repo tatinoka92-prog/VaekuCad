@@ -268,10 +268,16 @@ public static class RevitRebar
                                 : over.Any(s => q.A <= s.S0 + 0.12 * s.L || q.B >= s.S1 - 0.12 * s.L);
                 q.X.Part = top ? cont ? BeamPart.TopCont : BeamPart.TopExtra : cont ? BeamPart.BotCont : BeamPart.BotExtra;
             }
-            // dy bashkësi "vazhduese" në të njëjtin vend (jo thjesht mbivendosje copash): më e gjata është vazhduesja, tjetra shtesë
+            // montimi: shufra vazhduese e hollë ndërmjet kryesoreve më të trasha, te këndet e stafave të brendshme
+            double Out(RebarSet x) => Enumerable.Range(0, Math.Max(1, x.Count)).Max(i => Math.Abs(ln.VOf(x.Curve[0] + x.Offset(i))));
+            foreach (var q in g.Where(q => q.X.Part is BeamPart.TopCont or BeamPart.BotCont && q.X.Dia <= 16).ToList())
+                if (g.Any(z => z.X.Part is BeamPart.TopCont or BeamPart.BotCont && z.X.Dia >= q.X.Dia + 4 && Math.Abs(z.Depth - q.Depth) < 20 && Math.Min(z.B, q.B) - Math.Max(z.A, q.A) > 0.5 * (q.B - q.A) && Out(z.X) > Out(q.X) + 20))
+                    q.X.Part = top ? BeamPart.TopFit : BeamPart.BotFit;
+            // dy bashkësi "vazhduese" në të njëjtin vend (jo thjesht mbivendosje copash, as bashkësi të së njëjtës copë): më e gjata është
+            // vazhduesja, tjetra shtesë
             string pc = top ? BeamPart.TopCont : BeamPart.BotCont; var kept = new List<(RebarSet X, double A, double B, double Depth, double H, bool Top)>();
             foreach (var q in g.Where(q => q.X.Part == pc).OrderByDescending(q => Math.Round((q.B - q.A) / 500)).ThenByDescending(q => q.X.Count).ThenBy(q => q.A).ToList())
-                if (kept.Any(z => Math.Abs(z.Depth - q.Depth) < q.X.Dia + 20 && Math.Min(z.B, q.B) - Math.Max(z.A, q.A) > 0.5 * (q.B - q.A))) q.X.Part = top ? BeamPart.TopExtra : BeamPart.BotExtra;
+                if (kept.Any(z => !(Math.Abs(z.A - q.A) < 8 && Math.Abs(z.B - q.B) < 8 && z.X.Dia == q.X.Dia) && Math.Abs(z.Depth - q.Depth) < q.X.Dia + 20 && Math.Min(z.B, q.B) - Math.Max(z.A, q.A) > 0.5 * (q.B - q.A))) q.X.Part = top ? BeamPart.TopExtra : BeamPart.BotExtra;
                 else kept.Add(q);
             // shtresa e dytë: më thellë se shtresa e parë e të njëjtit vend me ≥ Ø + 20 mm
             foreach (var q in g.Where(q => q.X.Part == (top ? BeamPart.TopCont : BeamPart.BotCont)).ToList())

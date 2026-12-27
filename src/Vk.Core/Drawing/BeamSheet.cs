@@ -1389,16 +1389,16 @@ public static class BeamSheet
         // etiketat djathtas, në lartësinë e shufrave: sipër nga maja poshtë, poshtë nga fundi lart, anësoret në mes
         double lx = hw + 3.5;
         // grupet sipas shtresës (z) dhe pjesës; numrat e pozicioneve nga të gjitha prerjet me këtë numër
-        string LayerKey(string part, double z) => (BeamPart.IsTop(part) ? "S" : BeamPart.IsBottom(part) ? "P" : part) + Math.Round(z / 15) + "|" + (BeamPart.IsFit(part) ? "m" : part is BeamPart.TopExtra or BeamPart.BotExtra ? "x" : "c");
+        string LayerKey(string part, double z, double dia) => $"{dia:0}|" + (BeamPart.IsTop(part) ? "S" : BeamPart.IsBottom(part) ? "P" : part) + Math.Round(z / 15) + "|" + (BeamPart.IsFit(part) ? "m" : part is BeamPart.TopExtra or BeamPart.BotExtra ? "x" : "c");
         var nrsOf = new Dictionary<string, SortedSet<int>>();
         foreach (var cc in same)
             foreach (var b in BarsAt(ln, cc.S))
             {
-                var key = LayerKey(b.Part, b.Z);
+                var key = LayerKey(b.Part, b.Z, b.Dia);
                 if (!nrsOf.TryGetValue(key, out var set)) nrsOf[key] = set = new SortedSet<int>();
                 set.Add(b.Nr);
             }
-        var groups = bars.GroupBy(b => LayerKey(b.Part, b.Z))
+        var groups = bars.GroupBy(b => LayerKey(b.Part, b.Z, b.Dia))
                          .Select(q => (Nrs: nrsOf.TryGetValue(q.Key, out var ns) ? ns.ToList() : new List<int> { q.First().Nr }, Part: q.First().Part, N: q.Count(), Dia: q.First().Dia, Z: q.Average(b => b.Z))).ToList();
         var topL = groups.Where(q => q.Z > -sp.H / 2 && q.Part != BeamPart.Side).OrderByDescending(q => q.Z).ToList();
         var botL = groups.Where(q => q.Z <= -sp.H / 2 && q.Part != BeamPart.Side).OrderBy(q => q.Z).ToList();
@@ -1411,10 +1411,11 @@ public static class BeamSheet
             foreach (var nr in nrs.Take(4)) { d.Bubble(new P2(x, y), nr, 1.9); x += 4.0; }
             d.T(new P2(x + 0.5 - 1.9, y), TH, text, Layers.Text, HA.Left, VA.Middle);
         }
-        double yt = 0;
+        // trau i ulët me shumë rreshta (kryesore, montim, shtesa, stafa): etiketat hapen njësoj sipër dhe poshtë prerjes
+        double over = Math.Max(0, (groups.Count + (sts.Count > 0 ? 1 : 0) - 1) * pitch - H) / 2, yt = over;
         string Fit(string part) => BeamPart.IsFit(part) ? " montimi" : "";
         foreach (var q in topL) { Label(yt, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)}{Fit(q.Part)}"); yt -= pitch; }
-        double yb = -H;
+        double yb = -H - over;
         foreach (var q in botL) { Label(yb, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)}{Fit(q.Part)}"); yb += pitch; }
         double ym = (yt + yb) / 2 + (sideL.Count + 1) * pitch / 2;
         foreach (var q in sideL) { Label(ym, q.Z * k, q.Nrs, $"{q.N}Ø{Num.F(q.Dia)} anësore"); ym -= pitch; }
