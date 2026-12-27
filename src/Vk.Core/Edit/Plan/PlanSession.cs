@@ -385,7 +385,7 @@ public sealed class PlanSession
         foreach (var fl in fls)
         {
             foreach (var c in fl.Cuts) Name(c.Id, c.Mark);
-            foreach (var b in fl.Beams) Name(b.Id, b.Label);
+            foreach (var b in fl.Beams) foreach (var id in b.Also.Prepend(b.Id)) Name(id, b.Label);
             foreach (var s in fl.Slabs) Name(s.Id, s.Mark);
             foreach (var t in fl.Stairs) Name(t.Id, t.Mark);
             if (fl.Levels.Count > 1) Typical(fl);
@@ -394,7 +394,7 @@ public sealed class PlanSession
         // plani TIP vizaton vetëm katin e parë: elementi i njëjtë mbi të, në çdo kat të grupit, ka të njëjtin emër
         void Typical(PlanSheet.Floor fl)
         {
-            double z0 = fl.Levels[0].Elev; var ids = fl.Cuts.Select(c => c.Id).Concat(fl.Beams.Select(b => b.Id)).Concat(fl.Slabs.Select(s => s.Id)).ToHashSet();
+            double z0 = fl.Levels[0].Elev; var ids = fl.Cuts.Select(c => c.Id).Concat(fl.Beams.SelectMany(b => b.Also.Prepend(b.Id))).Concat(fl.Slabs.Select(s => s.Id)).ToHashSet();
             foreach (var g in Live.Elements.GroupBy(e => (e.Cat, Math.Round(e.B), Math.Round(e.H))))
             {
                 var first = g.Where(e => ids.Contains(e.Id) && _names.ContainsKey(e.Id)).Select(e => (E: e, A: At(e))).ToList(); if (first.Count == 0) continue;

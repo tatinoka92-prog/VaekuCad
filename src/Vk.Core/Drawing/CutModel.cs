@@ -236,12 +236,20 @@ public sealed class CutModel
         else
         {
             var zs = Concrete.SelectMany(l => l).Select(q => q.Y).Where(z => z > zb && z < g).Append(zb).Append(g).Select(z => Math.Round(z, 1)).Distinct().OrderBy(z => z).ToList();
-            var set = Region2.Of(Concrete);
+            var set = Region2.Of(Concrete); double top = low.Max(x => x.Box.MaxY) + 1;
             for (int i = 1; i < zs.Count; i++)
             {
                 double z = (zs[i - 1] + zs[i]) / 2; var hit = new List<double>(); foreach (var (a, b) in set.Segs) if (a.Y > z != b.Y > z) hit.Add(a.X + (b.X - a.X) * (z - a.Y) / (b.Y - a.Y));
                 if (hit.Count < 2) { if (zs[i] <= low.Min(x => x.Box.MinY) + 1) Rect(s0 - out0, s1 + out0, zs[i - 1], zs[i]); continue; }
                 Rect(s0 - out0, hit.Min(), zs[i - 1], zs[i]); Rect(hit.Max(), s1 + out0, zs[i - 1], zs[i]);
+                // ndërmjet dy gropave (ose dy themeleve të lidhur me pllakë): toka ngjitet deri te fundi i pllakës – aty ku poshtë
+                // nuk ka beton (brenda gropës ka) dhe sipër është themeli
+                hit.Sort();
+                for (int j = 1; j + 1 < hit.Count; j += 2)
+                {
+                    double xm = (hit[j] + hit[j + 1]) / 2; var ys = set.Segs.Where(q => q.A.X > xm != q.B.X > xm).Select(q => q.A.Y + (q.B.Y - q.A.Y) * (xm - q.A.X) / (q.B.X - q.A.X)).ToList();
+                    if (!ys.Any(y => y < z) && ys.Any(y => y > z && y <= top)) Rect(hit[j], hit[j + 1], zs[i - 1], zs[i]);
+                }
             }
         }
         if (body.Count == 0) return;

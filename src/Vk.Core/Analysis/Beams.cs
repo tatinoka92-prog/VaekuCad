@@ -696,7 +696,7 @@ public static class Beams
             if (ln.Supports.Any(x => s >= x.Lo - 50 && s <= x.Hi + 50)) continue;   // te kolona
             double wsup = ob / Math.Max(Math.Abs(den), 0.5);
             bool atEnd = s <= ln.S0 + wsup / 2 + 300 || s >= ln.S1 - wsup / 2 - 300;
-            if (!atEnd && oh < h + 50) continue;
+            if (!atEnd && oh < h + 50 && !(oh >= h - 50 && ByPost(ln, o, s, t, wsup))) continue;
             // trau i gjerë që bie mbi kolonën ose murin (ose deri 20 cm pranë): mban kolona, midis tyre nuk ka hapësirë
             double lo = s - wsup / 2, hi = s + wsup / 2;
             if (ln.Supports.FirstOrDefault(x => x.Critical && lo < x.Hi + 200 && hi > x.Lo - 200) is { } post)
@@ -712,6 +712,18 @@ public static class Beams
             o.Carried.Add((t, ln.Elements.Max(x => x.B), ln));
         }
     }
+
+    /// <summary>
+    /// Trau kalon anash kolonës ose murit (deri <see cref="NearPost"/> larg) dhe takon aty trarin tërthor që mbështetet mbi të: reaksioni
+    /// shkon drejt e te kolona, prandaj vendi është mbështetje e tërthortë, jo mes i hapësirës. Vetëm larg mbështetjeve të veta të traut.
+    /// </summary>
+    static bool ByPost(BeamLine ln, BeamLine o, double s, double t, double wsup)
+    {
+        double hb = ln.Elements.Max(x => x.B) / 2;
+        return o.Supports.Any(x => x.Critical && Math.Max(x.Lo - (t + hb), t - hb - x.Hi) <= NearPost)
+               && ln.Supports.All(x => !x.Critical || Math.Max(x.Lo - (s + wsup / 2), s - wsup / 2 - x.Hi) >= OwnSpan);
+    }
+    const double NearPost = 300, OwnSpan = 1000;
 
     static void Finish(VkProject p, BeamLine ln)
     {

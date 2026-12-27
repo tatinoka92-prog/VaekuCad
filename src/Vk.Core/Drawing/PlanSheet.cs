@@ -109,6 +109,8 @@ public static partial class PlanSheet
     {
         /// <summary>Id e elementit të hapësirës për redaktorin live.</summary>
         public string Id { get; init; } = "";
+        /// <summary>Copat e tjera të modelit brenda së njëjtës hapësirë: i njëjti emër.</summary>
+        public IReadOnlyList<string> Also { get; init; } = Array.Empty<string>();
         /// <summary>Sa del kuota e traut nga kuota e katit (mm).</summary>
         public double Dz { get; init; }
         /// <summary>Lartësia e traut (mm).</summary>
@@ -354,8 +356,10 @@ public static partial class PlanSheet
                     var (ka, da) = Skew(sp.Left, sp == ln.Spans[0]); var (kb, db) = Skew(sp.Right, sp == ln.Spans[^1]);
                     var poly = new List<P2> { a - n - ka - da, b - n - kb + db, b + n + kb + db, a + n + ka - da };
                     string size = $"{Num.Cm(sp.B)}x{Num.Cm(sp.H)}";
-                    fl.Beams.Add(new BeamEl(poly, ln.A + ln.U * sp.Mid, ln.U, sp.B, sp.Ln, sp.Label(ln.Mark.Length > 0 ? ln.Mark : "T"), size) { Id = sp.El.Id, Dz = zt - z, H = sp.H });
+                    fl.Beams.Add(new BeamEl(poly, ln.A + ln.U * sp.Mid, ln.U, sp.B, sp.Ln, sp.Label(ln.Mark.Length > 0 ? ln.Mark : "T"), size) { Id = sp.El.Id, Dz = zt - z, H = sp.H, Also = Rest(ln, sp) });
                 }
+            static string[] Rest(BeamLine ln, BeamSpan sp) => ln.Elements.Count == ln.Spans.Count ? Array.Empty<string>()
+                : ln.Elements.Where(e => ln.Spans.All(q => q.El != e) && ln.SpanAt((ln.SOf(e.P1) + ln.SOf(e.P2)) / 2) == sp).Select(e => e.Id).ToArray();
 
             // soletat dhe radieri që i takojnë këtij plani (shih Owner): në kuotë, të ulura/ngritura ≤ 60 cm, rampat, pishinat
             foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3))

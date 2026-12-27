@@ -39,6 +39,18 @@ public class ObjectCutTests
     }
 
     [Fact]
+    public void Soil_fills_the_space_between_two_pits_but_not_the_pits()
+    {
+        var p = Demo.Walls(2, 2, true); var c = new ObjectCut { Id = "p1", Name = "1", Depth = 3000 }; foreach (var q in new[] { new P2(-1500, 12500), new P2(6000, 12500), new P2(6000, 7500), new P2(19500, 7500) }) c.P.Add(q);
+        var m = CutModel.Of(p, R, c); var pits = m.Pieces.Where(x => x.E.Type.StartsWith("GROPA")).Select(x => x.Box).OrderBy(b => b.MinX).ToList(); Assert.Equal(2, pits.Count); double raft = p.Elements.Single(e => e.Id == "F1").Outline[0].Z - 800;
+        var soil = Region2.Of(m.Soil); bool Earth(double x, double z) => soil.Has(new P2(x, z));
+        double mid = (pits[0].MaxX + pits[1].MinX) / 2; Assert.True(pits[0].MaxX < pits[1].MinX - 1000);
+        for (double z = pits[0].MinY + 50; z < raft - 150; z += 100) Assert.True(Earth(mid, z), $"mes gropave, z = {z:0}");
+        foreach (var b in pits) for (double z = b.MinY + 50; z < 3000; z += 100) Assert.False(Earth(b.Center.X, z), $"brenda gropës, z = {z:0}");
+        for (double z = raft + 850; z < -200; z += 100) Assert.False(Earth(mid, z), $"në bodrum, z = {z:0}");
+    }
+
+    [Fact]
     public void A_line_with_jogs_keeps_the_lengths_and_refuses_to_turn_back()
     {
         var c = new ObjectCut { P = new() { new(0, 0), new(6000, 0), new(6000, 2500), new(12000, 2500) } }; Assert.Equal("", c.Error); var l = c.Legs(); Assert.Equal(2, l.Count); Assert.Equal(12000, l.Sum(x => x.L), 0); Assert.Equal(6000, l[1].S0, 0);

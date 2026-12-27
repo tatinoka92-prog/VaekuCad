@@ -12,7 +12,7 @@ public sealed class CutNames
         var res = new CutNames();
         foreach (var fl in floors ?? PlanSheet.Floors(p, r))
         {
-            foreach (var b in fl.Beams) res._n.TryAdd(b.Id, (b.Label, b.Size));
+            foreach (var b in fl.Beams) foreach (var id in b.Also.Prepend(b.Id)) res._n.TryAdd(id, (b.Label, b.Size));
             foreach (var c in fl.Cuts) if (c.Id.Length > 0) res._n.TryAdd(c.Id, (c.Mark, c.Column ? c.Size : "t=" + c.Size));
             foreach (var s in fl.Slabs) if (s.Id.Length > 0) res._n.TryAdd(s.Id, (s.Ramp is { } rp ? $"RAMPË {s.Mark} i={rp.SlopeText}%" : s.Kind == SlabKind.Raft ? "PLLAKA" : s.Mark, $"h={Num.Cm(s.H)}"));
         }
@@ -237,19 +237,25 @@ public sealed class CutView
 
     bool Put(string s, double h, IEnumerable<(P2 At, HA Ha, VA Va, double Rot)> at, bool bold = false, bool avoid = true)
     {
-        foreach (bool soft in new[] { true, false })
+        // së pari larg akseve dhe vijave pas prerjes, pastaj larg akseve, në fund ku ka vend
+        for (int pass = 0; pass < 3; pass++)
             foreach (var c in at)
             {
                 var t = new Text(c.At, h, s, Layers.Text, c.Ha, c.Va, c.Rot, bold); var b = Of(t); if (b.MinX < Left - 1 || b.MaxX > Right + 1 || b.MinY < Bot - 1 || b.MaxY > Top + 6) continue;
-                if (_busy.Any(q => q.Overlaps(b, 0.4)) || soft && _soft.Any(q => q.Overlaps(b, 0.2)) || avoid && Hits(b)) continue; _d.Add(t); _busy.Add(b); return true;
+                if (_busy.Any(q => q.Overlaps(b, 0.4)) || pass < 2 && _soft.Any(q => q.Overlaps(b, 0.2)) || avoid && Hits(b) || pass == 0 && avoid && Cuts(_m.Back, b, 0.2)) continue; _d.Add(t); _busy.Add(b); return true;
             }
         return false;
     }
     /// <summary>Kutia (mm letre) prek betonin e prerë.</summary>
     bool Hits(Box b)
     {
-        for (int i = 0; i <= 6; i++) foreach (double y in new[] { b.MinY, b.Center.Y, b.MaxY }) if (_conSet.Has(V(b.MinX + b.W * i / 6, y) * _sc)) return true;
-        return false;
+        return Cuts(_conSet.Segs, b, 0.3) || _conSet.Has(b.Center * _sc);
+    }
+    /// <summary>Një nga vijat (mm model) kalon nëpër kutinë (mm letre) ose më afër se <paramref name="air"/> mm.</summary>
+    bool Cuts(IEnumerable<(P2 A, P2 B)> lines, Box b, double air)
+    {
+        var w = new Box((b.MinX - air) * _sc, (b.MinY - air) * _sc, (b.MaxX + air) * _sc, (b.MaxY + air) * _sc);
+        return lines.Any(s => Math.Max(s.A.X, s.B.X) > w.MinX && Math.Min(s.A.X, s.B.X) < w.MaxX && Math.Max(s.A.Y, s.B.Y) > w.MinY && Math.Min(s.A.Y, s.B.Y) < w.MaxY && Clip(s.A, s.B, w) is not null);
     }
 
     void Labels()
@@ -260,7 +266,7 @@ public sealed class CutView
         foreach (var p in vis.Where(p => p.E.Cat == Cat.Beam).OrderBy(p => p.Box.MinX))
         {
             string s = Txt(p.E); if (s.Length == 0 || p.Box.MinY < _w.MinY || !once.Add($"{s}|{Math.Round(p.Box.MinY / 100)}|{(p.Across ? Math.Round(p.Box.MinX / 300) : 0)}")) continue; double y = p.Box.MinY / _sc - 0.9, a = p.Box.MinX / _sc, b = p.Box.MaxX / _sc, c = Cx(p.Box.MinX, p.Box.MaxX);
-            Put(s, h, p.Across ? new[] { (V(c, y), HA.Center, VA.Top, 0.0), (V(a, y), HA.Left, VA.Top, 0.0), (V(b, y), HA.Right, VA.Top, 0.0), (V(b + 0.8, y + 1.5), HA.Left, VA.Top, 0.0), (V(a - 0.8, y + 1.5), HA.Right, VA.Top, 0.0), (V(c, y - 2.6), HA.Center, VA.Top, 0.0) }
+            Put(s, h, p.Across ? new[] { (V(c, y), HA.Center, VA.Top, 0.0), (V(a, y), HA.Left, VA.Top, 0.0), (V(b, y), HA.Right, VA.Top, 0.0), (V(b + 0.8, y + 1.5), HA.Left, VA.Top, 0.0), (V(a - 0.8, y + 1.5), HA.Right, VA.Top, 0.0), (V(b + 0.8, y), HA.Left, VA.Top, 0.0), (V(a - 0.8, y), HA.Right, VA.Top, 0.0), (V(c, y - 2.6), HA.Center, VA.Top, 0.0) }
                                    : new[] { 0, -0.12, 0.12, -0.25, 0.25, -0.35, 0.35 }.Select(k => (V(c + k * (b - a), y), HA.Center, VA.Top, 0.0)));
         }
         // soletat: mbi fushën më të gjerë, një herë për çdo lloj në kat; themelet: nën ta
