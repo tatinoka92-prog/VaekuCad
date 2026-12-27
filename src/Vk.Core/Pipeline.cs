@@ -20,8 +20,8 @@ public static class Pipeline
     public static VkProject Load(string? revitJson, string? midasRaw, List<string> log)
     {
         VkProject? rv = null, md = null;
-        if (!string.IsNullOrWhiteSpace(revitJson)) { rv = VkJson.Load(revitJson); log.Add($"Revit: {rv.Elements.Count} elemente, {rv.Elements.Sum(e => e.Rebar.Count)} bashkësi shufrash."); }
-        if (!string.IsNullOrWhiteSpace(midasRaw)) md = MidasSource.Load(midasRaw, log);
+        if (!string.IsNullOrWhiteSpace(revitJson)) { rv = VkJson.Load(revitJson); log.Add($"Revit: {rv.Elements.Count} elemente, {rv.Elements.Sum(e => e.Rebar.Count)} bashkësi shufrash."); LevelNames.Clean(rv); }
+        if (!string.IsNullOrWhiteSpace(midasRaw)) { md = MidasSource.Load(midasRaw, log); LevelNames.Clean(md); }
         if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
         if (rv is null) { Align(md!, log); PileDesign.Normalize(md!); CorePits.Normalize(md!, log); log.AddRange(ModelWarnings(md!, new Urim())); return md!; }
         SlabLoops(rv);

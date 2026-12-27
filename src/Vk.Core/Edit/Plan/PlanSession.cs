@@ -43,7 +43,7 @@ public sealed class PlanSession
     public PlanSession(VkProject source, PlanFile file, PlanNotes? notes, Urim rules, ManualFile? manual = null)
     {
         Source = source; File = file.Clone(); Notes = notes?.Clone() ?? new PlanNotes(); Rules = rules; _manual = manual ?? source.Manual;
-        _manNames = PlanLevels.Names(Source, File);
+        _manNames = PlanLevels.Names(Source, File); Notes.RenameLevels(Sources.LevelNames.Cleaned(source));
         Rebuild();
         Saved();
     }

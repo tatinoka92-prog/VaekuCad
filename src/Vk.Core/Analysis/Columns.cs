@@ -372,9 +372,30 @@ public static class Columns
         return sb.ToString();
     }
 
-    /// <summary>Nënshkrimi i kolonës: katet, seksionet dhe armimi në koordinata lokale.</summary>
-    public static string Signature(ColumnStack s)
+    /// <summary>
+    /// Nënshkrimi i kolonës: katet, seksionet dhe armimi në koordinata lokale. Kolona e njëjtë e rrotulluar në plan (180°, te katrori edhe
+    /// 90°) është i njëjti tip: këmbët e shufrave të kthyera nga ana tjetër nuk i japin markë tjetër.
+    /// </summary>
+    public static string Signature(ColumnStack s) =>
+        Turns(s).Select(t => Signature(s, t)).Min(StringComparer.Ordinal)!;
+
+    /// <summary>Rrotullimet (× 90°) që e lënë njësoj betonin dhe stafat e çdo kati.</summary>
+    static IEnumerable<int> Turns(ColumnStack s)
     {
+        yield return 0;
+        if (s.Inclined || s.Storeys.Any(st => st.Capital is not null || st.Col.Corbels.Count > 0 || st.Other.Any())) yield break;
+        static string Set(IEnumerable<P2> pts) => string.Join(";", pts.Select(q => $"{Num.K(q.X, 10)},{Num.K(q.Y, 10)}").Distinct().OrderBy(x => x, StringComparer.Ordinal));
+        for (int t = 1; t < 4; t++)
+            if (s.Storeys.All(st => Same(st.Sec.Outline, t) && st.Sec.Holes.All(h => Same(h, t)) && Ties(st, 0) == Ties(st, t))) yield return t;
+        static bool Same(IReadOnlyList<P2> l, int t) => Set(l) == Set(l.Select(q => Turn(q, t)));
+        string Ties(Storey st, int t) => string.Join("/", st.Stirrups.Select(x => $"{x.Dia}x{x.Count}:{Math.Round(x.Spacing)}:{Num.K(x.Curve.Min(p => p.Z), 10)}:" + Set(x.Curve.Select(p => Turn(s.Local(p).XY, t)))).OrderBy(x => x, StringComparer.Ordinal));
+    }
+
+    static P2 Turn(P2 q, int t) => t switch { 1 => new(-q.Y, q.X), 2 => new(-q.X, -q.Y), 3 => new(q.Y, -q.X), _ => q };
+
+    static string Signature(ColumnStack s, int turn)
+    {
+        P3 Loc(P3 p) { var l = s.Local(p); var q = Turn(l.XY, turn); return new P3(q.X, q.Y, l.Z); }
         var sb = new StringBuilder();
         if (s.SupportKind != "themel") sb.Append($"<{s.SupportKind}:{Num.K(s.FoundTop, 10)}:{Num.K(s.FoundBot, 10)}>");
         foreach (var st in s.Storeys)
@@ -383,14 +404,17 @@ public static class Columns
             if (st.Capital is { } cap) sb.Append($":cap{cap.Kind}{Math.Round(cap.B)}x{Math.Round(cap.H)}x{Math.Round(cap.Depth)}/{Math.Round(cap.DropB)}x{Math.Round(cap.DropH)}x{Math.Round(cap.DropT)}");
             foreach (var cb in st.Col.Corbels)
                 sb.Append($":kons{cb.Face}{Num.K(cb.Top, 10)}/{Math.Round(cb.Width)}x{Math.Round(cb.Depth)}x{Math.Round(cb.Ho)}x{Math.Round(cb.Length)}/{Math.Round(cb.LoadAt)}/{cb.FEd:0}/{cb.HEdEff:0}");
-            var sets = st.Long.Concat(st.Stirrups).Concat(st.Other).Select(x =>
+            // stafat lexohen siç janë (rrotullimi i lë njësoj); shufrat gjatësore një nga një, sipas rrotullimit
+            var bars = st.Long.SelectMany(x => Enumerable.Range(0, Math.Max(1, x.Count)).Select(i => $"{x.Dia}:" + string.Join(";", x.Curve
+                .Select(p => Loc(p + x.Dist * (x.Count > 1 ? i / (x.Count - 1.0) : 0))).Select(l => $"{Num.K(l.X, 10)},{Num.K(l.Y, 10)},{Num.K(l.Z, 10)}"))));
+            var sets = st.Stirrups.Concat(st.Other).Select(x =>
             {
                 var k = new StringBuilder();
                 k.Append(x.Dia).Append('x').Append(x.Count).Append('/').Append(Math.Round(x.Spacing)).Append(':');
                 foreach (var p in x.Curve) { var l = s.Local(p); k.Append($"{Num.K(l.X, 10)},{Num.K(l.Y, 10)},{Num.K(l.Z, 10)};"); }
-                var d = s.Local(s.At.ToP3() + x.Dist) ; k.Append($"d{Num.K(d.X, 10)},{Num.K(d.Y, 10)},{Num.K(x.Dist.Z, 10)}");
+                var d = s.Local(s.At.ToP3() + x.Dist); k.Append($"d{Num.K(d.X, 10)},{Num.K(d.Y, 10)},{Num.K(x.Dist.Z, 10)}");
                 return k.ToString();
-            }).OrderBy(x => x, StringComparer.Ordinal);
+            }).Concat(bars).OrderBy(x => x, StringComparer.Ordinal);
             foreach (var k in sets) sb.Append('{').Append(k).Append('}');
             sb.Append(']');
         }

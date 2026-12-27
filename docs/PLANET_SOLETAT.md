@@ -51,6 +51,7 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   - Muri që mbaron pjesërisht në 0.00 dhe pjesërisht në −0.15 del me dy pjesë. Kur muri sipër është më i shkurtër, pjesa tjetër e murit poshtë del edhe ajo.
   - Vijat: faqja ku soleta në të njëjtën kuotë i ngjitet traut ose murit është e fshehur (beton monolit, vijë e ndërprerë); shkalla 0.00/−0.15 dhe faqja pa soletë kanë vijë të plotë.
   - Trau që kalon poshtë soletës pa e prekur (p.sh. 50 cm nën të) vizatohet, por nuk është mbështetje e saj.
+- **Emri i katit:** kati që në Revit quhet bashkë me kuotën ("KATI 1 +2.72") shkruhet "KATI 1"; kuota del një herë, pranë emrit. Ndryshimet e ruajtura më parë e gjejnë prapë katin.
 - **Radha e pamjes (përparësia):** kolona → muri → trau → soleta (shkallët dhe rampat si soletat).
   - Vija e elementit të parë mbetet e plotë; e tjetrit pritet te faqja e tij. Kolona brenda murit del me gjithë konturin.
   - E njëjta radhë vlen për mbushjet, për klikimin te dritarja e planit dhe për vijat e shkallëve.

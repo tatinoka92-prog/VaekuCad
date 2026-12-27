@@ -65,7 +65,7 @@ public sealed class ManualSpec
     public bool Matches(string revitMark, string grid, string level)
     {
         bool who = Target == "*" || Eq(Target, revitMark) || Eq(Target, grid) || Locations.Any(l => Eq(l, grid));
-        bool lev = Level is "" or "*" || Eq(Level, level);
+        bool lev = Level is "" or "*" || Eq(Level, level) || Eq(Sources.LevelNames.Bare(Level), level);
         return who && lev;
     }
 

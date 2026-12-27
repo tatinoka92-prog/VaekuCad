@@ -23,7 +23,7 @@ public static partial class PlanScript
         var l = p.Levels.OrderBy(x => x.Elev).ToList();
         if (string.IsNullOrWhiteSpace(name)) return l.Count > 1 ? l[1] : l.FirstOrDefault();
         name = name.Trim();
-        return l.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? l.FirstOrDefault(x => x.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+        return l.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? l.FirstOrDefault(x => x.Key.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? l.FirstOrDefault(x => x.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
     }
 
     static string NoLevel(VkProject p, string? name) => $"Kati '{name}' nuk u gjet. Katet: {string.Join(", ", p.Levels.OrderBy(l => l.Elev).Select(l => l.Name))}.";
