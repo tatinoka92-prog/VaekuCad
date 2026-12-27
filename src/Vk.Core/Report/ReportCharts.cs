@@ -67,27 +67,28 @@ static class ReportCharts
         foreach (var (n, ly) in new[] { ("X", Layers.RepX), ("Y", Layers.RepY) }) { d.Add(new Hatch(new[] { at, at + new P2(2.6, 0), at + new P2(2.6, 2.2), at + new P2(0, 2.2) }, ly)); d.Add(new Text(at + new P2(3.6, 0), T, n, Layers.Text)); at += new P2(10, 0); }
     }
 
-    /// <summary>Qendra e masës (e kuqe) dhe e ngurtësisë (blu) mbi konturin e soletës së katit.</summary>
-    public static Figure? CenterPlan(PlanSheet.Floor fl, FloorCenter c)
+    /// <summary>Qendra e masës (e kuqe) dhe e ngurtësisë (blu) mbi konturin e soletës së katit, për çdo pjesë të tij (kullat mbi një bazament).</summary>
+    public static Figure? CenterPlan(PlanSheet.Floor fl, IReadOnlyList<(FloorCenter C, string Name)> cs)
     {
-        var rings = fl.Slabs.Where(s => s.Outer.Count > 2).Select(s => (IReadOnlyList<P2>)s.Outer).ToList(); if (rings.Count == 0 || c.Cr is not { } cr) return null; var bb = Geo.BoundsOf(rings.SelectMany(x => x).ToList()); double k = Math.Min(150 / bb.W, 105 / bb.H); P2 M(P2 q) => new(5 + (q.X - bb.MinX) * k, 5 + (q.Y - bb.MinY) * k);
+        var rings = fl.Slabs.Where(s => s.Outer.Count > 2).Select(s => (IReadOnlyList<P2>)s.Outer).ToList(); cs = cs.Where(x => x.C.Cr is not null).ToList(); if (rings.Count == 0 || cs.Count == 0) return null; var bb = Geo.BoundsOf(rings.SelectMany(x => x).ToList()); double k = Math.Min(150 / bb.W, 105 / bb.H); P2 M(P2 q) => new(5 + (q.X - bb.MinX) * k, 5 + (q.Y - bb.MinY) * k);
         var d = new Vk.Core.Drawing.Drawing("qendrat"); foreach (var x in rings) d.Add(new Hatch(x.Select(M).ToList(), Layers.RepTop)); foreach (var x in rings) d.Add(new PLine(x.Select(M).ToList(), true, Layers.RepEdge)); foreach (var x in fl.Cuts) d.Add(new Hatch(x.Poly.Select(M).ToList(), Layers.RepDark));
-        P2 a = M(c.Cm), b = M(cr); if ((a - b).Len > 2) d.Add(new Line(a, b, Layers.RepLimit)); void Pt(P2 q, string n, string ly, bool up) { d.Add(new Circle(q, 1.5, ly, true)); var tx = new Text(q + new P2(2.6, up ? 1.4 : -1.4), 3, n, Layers.Text, HA.Left, up ? VA.Bottom : VA.Top, 0, true); var e = Box.Empty; tx.Extend(ref e); d.Add(new Hatch(new[] { e.Min - new P2(0.6, 0.6), new P2(e.MaxX + 0.6, e.MinY - 0.6), e.Max + new P2(0.6, 0.6), new P2(e.MinX - 0.6, e.MaxY + 0.6) }, Layers.PlanMask)); d.Add(tx); }
-        bool cm = a.Y >= b.Y; Pt(a, "CM", Layers.RepX, cm); Pt(b, "CR", Layers.RepY, !cm); return new Figure(d.Items, new Box(0, 0, bb.W * k + 10, bb.H * k + 10), bb.W * k + 10, $"Qendra e masës (CM) dhe qendra e ngurtësisë (CR), {fl.Label}: e_{{x}} = {F(c.E.X / 1000, "0.00")} m, e_{{y}} = {F(c.E.Y / 1000, "0.00")} m");
+        void Pt(P2 q, string n, string ly, bool up) { d.Add(new Circle(q, 1.5, ly, true)); var tx = new Text(q + new P2(2.6, up ? 1.4 : -1.4), 3, n, Layers.Text, HA.Left, up ? VA.Bottom : VA.Top, 0, true); var e = Box.Empty; tx.Extend(ref e); d.Add(new Hatch(new[] { e.Min - new P2(0.6, 0.6), new P2(e.MaxX + 0.6, e.MinY - 0.6), e.Max + new P2(0.6, 0.6), new P2(e.MinX - 0.6, e.MaxY + 0.6) }, Layers.PlanMask)); d.Add(tx); }
+        foreach (var (c, _) in cs) { P2 a = M(c.Cm), b = M(c.Cr!.Value); if ((a - b).Len > 2) d.Add(new Line(a, b, Layers.RepLimit)); bool cm = a.Y >= b.Y; Pt(a, "CM", Layers.RepX, cm); Pt(b, "CR", Layers.RepY, !cm); }
+        string E(FloorCenter c) => $"e_{{x}} = {F(c.E.X / 1000, "0.00")} m, e_{{y}} = {F(c.E.Y / 1000, "0.00")} m"; return new Figure(d.Items, new Box(0, 0, bb.W * k + 10, bb.H * k + 10), bb.W * k + 10, $"Qendra e masës (CM) dhe qendra e ngurtësisë (CR), {(cs.Count == 1 ? $"{fl.Label}: {E(cs[0].C)}" : string.Join("; ", cs.Select(x => $"{x.Name}: {E(x.C)}")))}");
     }
 
     // ================================================================= ngarkesat
 
     public static Figure? Loads(PlanSheet.Floor fl, LoadPlan lp)
     {
-        var fs = lp.Fields.Where(f => f.Rings.Count > 0).ToList(); if (fs.Count == 0) return null; var bb = Geo.BoundsOf(fs.SelectMany(f => f.Rings[0]).ToList()); double k = Math.Min(158 / bb.W, 120 / bb.H); P2 M(P2 q) => new(3 + (q.X - bb.MinX) * k, 9 + (q.Y - bb.MinY) * k); var d = new Vk.Core.Drawing.Drawing("ngarkesat");
+        var fs = lp.Fields.Where(f => f.Rings.Count > 0).ToList(); if (fs.Count == 0) return null; var bb = Geo.BoundsOf(fs.SelectMany(f => f.Rings[0]).Concat(fl.Cuts.SelectMany(x => x.Poly)).ToList()); double k = Math.Min(158 / bb.W, 120 / bb.H); P2 M(P2 q) => new(3 + (q.X - bb.MinX) * k, 9 + (q.Y - bb.MinY) * k); var d = new Vk.Core.Drawing.Drawing("ngarkesat");
         var uses = fs.GroupBy(f => f.Use.Key).OrderByDescending(g => g.Sum(f => f.Gross)).Select(g => g.Key).Take(6).ToList(); string Ly(LoadField f) => Layers.RepUse + (Math.Max(0, uses.IndexOf(f.Use.Key)) + 1);
         foreach (var f in fs) d.Add(new Hatch(f.Rings[0].Select(M).ToList(), Ly(f)) { Holes = f.Rings.Skip(1).Select(h => (IReadOnlyList<P2>)h.Select(M).ToList()).ToList() }); foreach (var f in fs) foreach (var x in f.Rings) d.Add(new PLine(x.Select(M).ToList(), true, Layers.RepEdge)); foreach (var x in fl.Cuts) d.Add(new Hatch(x.Poly.Select(M).ToList(), Layers.RepDark));
         foreach (var f in fs)
         {
             string s = $"{F(f.Q, "0.0#")}"; double r = f.R * k; var at = M(f.At); if (r < 3.2) continue; d.Add(new Text(at + new P2(0, 0.4), Math.Min(2.6, r * 0.42), "q " + s, Layers.Text, HA.Center, VA.Bottom, 0, true)); if (r > 5) d.Add(new Text(at - new P2(0, 0.8), 2.1, "g " + F(f.G1 + f.G2, "0.0#"), Layers.SoftText, HA.Center, VA.Top));
         }
-        double x0 = 3; foreach (var u in uses) { var n = Analysis.Loads.Use(u); string s = $"{n.Short} ({n.Cat})"; d.Add(new Hatch(new[] { new P2(x0, 2), new P2(x0 + 4, 2), new P2(x0 + 4, 5), new P2(x0, 5) }, Layers.RepUse + (uses.IndexOf(u) + 1))); d.Add(new Text(new P2(x0 + 5.2, 2.2), T, s, Layers.Text)); x0 += 10 + TextMetrics.Width(s, T, false); }
+        double x0 = 3; foreach (var u in uses) { var n = Analysis.Loads.Use(u); var own = fs.Where(f => f.Use.Key == u).ToList(); string s = $"{n.Short} ({n.Cat})" + (own.Any(f => f.R * k < 3.2) && own.Select(f => (Math.Round(f.Q, 2), Math.Round(f.G1 + f.G2, 2))).Distinct().Count() == 1 ? $", q {F(own[0].Q, "0.0#")}, g {F(own[0].G1 + own[0].G2, "0.0#")}" : ""); d.Add(new Hatch(new[] { new P2(x0, 2), new P2(x0 + 4, 2), new P2(x0 + 4, 5), new P2(x0, 5) }, Layers.RepUse + (uses.IndexOf(u) + 1))); d.Add(new Text(new P2(x0 + 5.2, 2.2), T, s, Layers.Text)); x0 += 10 + TextMetrics.Width(s, T, false); }
         double w = Math.Max(bb.W * k + 6, x0); return new Figure(d.Items, new Box(0, 0, w, bb.H * k + 13), Math.Min(w, 165), $"Ngarkesat mbi soletën, {fl.Label}: q = e përkohshmja, g = e përhershmja mbi peshën vetjake (kN/m²)");
     }
 
@@ -98,7 +99,7 @@ static class ReportCharts
     {
         var b = s.Bounds; double k = 44 / Math.Max(b.W, b.H); P2 M(P2 q) => new(8 + (q.X - b.MinX) * k, 8 + (q.Y - b.MinY) * k); var d = new Vk.Core.Drawing.Drawing("prerja"); d.Add(new Hatch(s.Outline.Select(M).ToList(), Layers.ConcreteFill) { Holes = s.Holes.Select(h => (IReadOnlyList<P2>)h.Select(M).ToList()).ToList() }); d.Add(new PLine(s.Outline.Select(M).ToList(), true, Layers.Concrete)); foreach (var h in s.Holes) d.Add(new PLine(h.Select(M).ToList(), true, Layers.Concrete));
         var tie = Geo.Offset(s.Outline, cover); if (tie.Count > 2) d.Add(new PLine(tie.Select(M).ToList(), true, Layers.Stirrup)); foreach (var (at, dia) in bars) d.Add(new Circle(M(at), Math.Max(0.7, dia * k / 2), Layers.BarDot, true));
-        d.Add(new Text(new P2(8 + b.W * k / 2, 3), T, F(b.W / 10, "0.#"), Layers.Text, HA.Center)); d.Add(new Text(new P2(5, 8 + b.H * k / 2), T, F(b.H / 10, "0.#"), Layers.Text, HA.Center, VA.Bottom, 90)); return new Figure(d.Items, new Box(0, 0, b.W * k + 12, b.H * k + 12), b.W * k + 12, caption);
+        d.Add(new Text(new P2(8 + b.W * k / 2, 3), T, F(b.W / 10, "0.#"), Layers.Text, HA.Center)); d.Add(new Text(new P2(5, 8 + b.H * k / 2), T, F(b.H / 10, "0.#"), Layers.Text, HA.Center, VA.Bottom, Math.PI / 2)); return new Figure(d.Items, new Box(0, 0, b.W * k + 12, b.H * k + 12), b.W * k + 12, caption);
     }
 
     /// <summary>Kurba e bashkëveprimit N–M rreth boshtit më të ngarkuar dhe të gjitha pikat e kombinimeve.</summary>
@@ -127,26 +128,37 @@ static class ReportCharts
 
     // ================================================================= pamja 3D
 
-    /// <summary>Struktura në aksonometri nga trupat e modelit 3D: faqet renditen nga larg afër (piktori), prandaj ajo pas nuk duket përmes asaj para.</summary>
+    /// <summary>Struktura në aksonometri nga trupat e modelit 3D: çdo faqe vizatohet pas atyre që ka prapa, prandaj asgjë e fshehur nuk duket.</summary>
     public static Figure? Structure(VkProject p, Urim r, double w = 160, double hMax = 175)
     {
-        var parts = Solids.Of(p, r).SelectMany(e => e.Solid3D.Count > 0 ? e.Solid3D : e.Parts).ToList(); if (parts.Count == 0) return null; double a = 35 * Math.PI / 180, t = 28 * Math.PI / 180, ca = Math.Cos(a), sa = Math.Sin(a), ct = Math.Cos(t), st = Math.Sin(t);
-        // shikimi nga jugperëndimi, pak nga lart
-        P2 V(P3 q) { double x = q.X * ca + q.Y * -sa, y = q.X * sa + q.Y * ca; return new(x, y * st + q.Z * ct); } double Far(P3 q) => (q.X * sa + q.Y * ca) * ct - q.Z * st; var eye = new P3(-sa * ct, -ca * ct, st);
-        var faces = new List<(List<P2> Q, double D, string Ly)>(); void Face(List<P3> q)
+        // brinjët e travetave nuk duken nga jashtë (i mbulojnë shtresa dhe trarët): soletë e plotë
+        static IEnumerable<Solid> Seen(ElSolid e)
         {
-            if (q.Count < 3) return; var n = default(P3); for (int i = 0; i < q.Count; i++) { var (u, v) = (q[i], q[(i + 1) % q.Count]); n += Solid.Cross(u - q[0], v - q[0]); } double len = Math.Sqrt(Solid.Dot(n, n)); if (len < 1) return; n = n * (1 / len); if (Solid.Dot(n, eye) <= 1e-6) return;
-            faces.Add((q.Select(V).ToList(), q.Average(Far), n.Z > 0.7 ? Layers.RepTop : Math.Abs(n.X) > Math.Abs(n.Y) ? Layers.RepDark : Layers.RepSide));
+            if (!JoistDesign.IsJoistSlab(e.E) || e.Parts.Count == 0) return e.Solid3D.Count > 0 ? e.Solid3D : e.Parts;
+            var z = e.Parts.Select(q => q.ZRange).ToList(); var b = e.Parts[0]; return new[] { Solid.Up(b.Outer, z.Min(q => q.Z0), z.Max(q => q.Z1), b.Holes) };
+        }
+        var parts = Solids.Of(p, r).SelectMany(Seen).ToList(); if (parts.Count == 0) return null; double a = 35 * Math.PI / 180, t = 28 * Math.PI / 180, ca = Math.Cos(a), sa = Math.Sin(a), ct = Math.Cos(t), st = Math.Sin(t);
+        // shikimi nga jugperëndimi, pak nga lart
+        P2 V(P3 q) { double x = q.X * ca + q.Y * -sa, y = q.X * sa + q.Y * ca; return new(x, y * st + q.Z * ct); } var eye = new P3(-sa * ct, -ca * ct, st);
+        var faces = new List<PaintOrder.Face>(); void Face(List<P3> q)
+        {
+            var n = default(P3); for (int i = 1; i + 1 < q.Count; i++) n += Solid.Cross(q[i] - q[0], q[i + 1] - q[0]); double len = Math.Sqrt(Solid.Dot(n, n)); if (len < 1) return; n = n * (1 / len); if (Solid.Dot(n, eye) <= 1e-6) return;
+            faces.Add(new(q, n, n.Z > 0.7 ? Layers.RepTop : Math.Abs(n.X) > Math.Abs(n.Y) ? Layers.RepDark : Layers.RepSide));
         }
         foreach (var s in parts)
         {
-            var o = Geo.Area(s.Outer) < 0 ? Enumerable.Reverse(s.Outer).ToList() : s.Outer; var e = s.D * s.Depth; bool flip = Solid.Dot(s.N, s.D) * s.Depth < 0; var lo = o.Select(s.At).ToList(); var hi = lo.Select(q => q + e).ToList(); if (flip) (lo, hi) = (hi, lo);
-            // soletat e mëdha ndahen në katrorë, që renditja sipas largësisë të dalë e saktë; muret dhe trarët sipas gjatësisë
-            var bb = Geo.BoundsOf(o); if (bb.W > 6000 && bb.H > 6000 && Math.Abs(s.N.Z) > 0.9) { foreach (var (x, y, z) in s.Mesh().Tris.Select(q => (q.A, q.B, q.C))) if (Solid.Cross(y - x, z - x).Z > 0) Cut(new() { x, y, z }); } else Face(hi);
-            for (int i = 0; i < o.Count; i++) { var (x, y) = (lo[i], lo[(i + 1) % o.Count]); var (x2, y2) = (hi[i], hi[(i + 1) % o.Count]); int n = Math.Clamp((int)((y - x).Len / 3000), 1, 40); for (int j = 0; j < n; j++) { P3 G(P3 u, P3 v, int m) => u + (v - u) * ((double)m / n); Face(new() { G(x, y, j), G(x, y, j + 1), G(x2, y2, j + 1), G(x2, y2, j) }); } }
+            // faqet e profilit në trekëndësha (me vrimat e tyre), anët si katërkëndësha
+            var tris = s.Mesh().Tris; int caps = tris.Count - 2 * (s.Outer.Count + s.Holes.Sum(h => h.Count)); for (int i = 0; i < caps; i++) Face(new() { tris[i].A, tris[i].B, tris[i].C });
+            for (int i = Math.Max(0, caps); i + 1 < tris.Count; i += 2) { var (x, y) = (tris[i], tris[i + 1]); Face(y.B == x.C ? new() { x.A, x.B, x.C, y.C } : new() { y.A, y.B, y.C, x.C }); }
         }
-        void Cut(List<P3> q) { double a1 = 0; int k = 0; for (int i = 0; i < 3; i++) { double l = (q[(i + 1) % 3] - q[i]).Len; if (l > a1) (a1, k) = (l, i); } if (a1 < 3500 || faces.Count > 60000) { Face(q); return; } var (x, y, z) = (q[k], q[(k + 1) % 3], q[(k + 2) % 3]); var m = (x + y) * 0.5; Cut(new() { x, m, z }); Cut(new() { m, y, z }); }
-        if (faces.Count == 0) return null; var b = Geo.BoundsOf(faces.SelectMany(f => f.Q).ToList()); double sc = Math.Min(w / b.W, hMax / b.H); P2 S(P2 q) => new((q.X - b.MinX) * sc, (q.Y - b.MinY) * sc); var d = new List<Prim>();
-        foreach (var f in faces.OrderByDescending(f => f.D)) d.Add(new Hatch(f.Q.Select(S).ToList(), f.Ly)); return new Figure(d, new Box(0, 0, b.W * sc, b.H * sc), b.W * sc, "Struktura në tre përmasa, nga modeli i projektit");
+        if (faces.Count == 0) return null; var all = PaintOrder.BackToFront(faces).Select(f => (Q: f.Q.Select(V).ToList(), f.Layer)).ToList(); var bb = Geo.BoundsOf(all.SelectMany(f => f.Q).ToList()); double sc = Math.Min(w / bb.W, hMax / bb.H); P2 S(P2 q) => new((q.X - bb.MinX) * sc, (q.Y - bb.MinY) * sc); var d = new List<Prim>();
+        foreach (var (q, ly) in all) if (Swell(q.Select(S).ToList(), 0.04) is { } o) d.Add(new Hatch(o, ly)); return new Figure(d, new Box(0, 0, bb.W * sc, bb.H * sc), bb.W * sc, "Struktura në tre përmasa, nga modeli i projektit");
+    }
+
+    /// <summary>Poligoni konveks pak më i gjerë, që midis dy faqeve ngjitur të mos mbetet vijë e bardhë; pa sipërfaqe: asgjë.</summary>
+    static List<P2>? Swell(List<P2> q, double d)
+    {
+        q = q.Where((x, i) => (x - q[(i + 1) % q.Count]).Len > 1e-6).ToList(); if (q.Count < 3) return null; double ar = Geo.Area(q); if (Math.Abs(ar) < 1e-5) return null; if (ar < 0) q.Reverse(); int n = q.Count;
+        return q.Select((x, i) => { P2 o1 = (x - q[(i + n - 1) % n]).Unit, o2 = (q[(i + 1) % n] - x).Unit; var m = new P2(o1.Y, -o1.X) + new P2(o2.Y, -o2.X); double k = 1 + o1.Dot(o2); var v = m * (d / Math.Max(k, 0.25)); return x + (v.Len > 3 * d ? v.Unit * (3 * d) : v); }).ToList();
     }
 }

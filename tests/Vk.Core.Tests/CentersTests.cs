@@ -53,15 +53,21 @@ public class CentersTests
         }
     }
 
+    /// <summary>Dy blloqe të njëjta në të njëjtat kate: akset A–C dhe E–G.</summary>
+    internal static VkProject Twins()
+    {
+        var p = Block(); foreach (var e in Block().Elements) { var q = new P3(0, 25000, 0); e.Id = "b" + e.Id; e.P1 += q; e.P2 += q; e.Outline = e.Outline.Select(x => x + q).ToList(); p.Elements.Add(e); }
+        foreach (var (n, y) in new[] { ("A", 0.0), ("B", 5000), ("C", 10000), ("E", 25000), ("F", 30000), ("G", 35000) }) p.Grids.Add(new Grid { Name = n, A = new P2(-2000, y), B = new P2(20000, y) });
+        for (int i = 0; i < 4; i++) p.Grids.Add(new Grid { Name = $"{i + 1}", A = new P2(i * 6000, -2000), B = new P2(i * 6000, 37000) });
+        return p;
+    }
+
     /// <summary>Dy kulla në të njëjtat kate: çdo pjesë e katit merr akset që i ka vetëm ajo; ndërtesa e vetme mban emrin e katit.</summary>
     [Fact]
     public void Two_towers_on_the_same_storeys_are_told_apart_by_their_axes()
     {
         var one = Block(); var c1 = Centers.Of(one, new Urim()); Assert.All(c1.Floors, f => Assert.Equal(f.Level.Name, c1.Name(one, f)));
-        var p = Block(); foreach (var e in Block().Elements) { var q = new P3(0, 25000, 0); e.Id = "b" + e.Id; e.P1 += q; e.P2 += q; e.Outline = e.Outline.Select(x => x + q).ToList(); p.Elements.Add(e); }
-        foreach (var (n, y) in new[] { ("A", 0.0), ("B", 5000), ("C", 10000), ("E", 25000), ("F", 30000), ("G", 35000) }) p.Grids.Add(new Grid { Name = n, A = new P2(-2000, y), B = new P2(20000, y) });
-        for (int i = 0; i < 4; i++) p.Grids.Add(new Grid { Name = $"{i + 1}", A = new P2(i * 6000, -2000), B = new P2(i * 6000, 37000) });
-        var c = Centers.Of(p, new Urim()); Assert.Equal(6, c.Floors.Count); Assert.Equal(new[] { "KATI 1, A–C", "KATI 1, E–G", "KATI 2, A–C", "KATI 2, E–G", "KATI 3, A–C", "KATI 3, E–G" }, c.Floors.Select(f => c.Name(p, f)).OrderBy(x => x));
+        var p = Twins(); var c = Centers.Of(p, new Urim()); Assert.Equal(6, c.Floors.Count); Assert.Equal(new[] { "KATI 1, A–C", "KATI 1, E–G", "KATI 2, A–C", "KATI 2, E–G", "KATI 3, A–C", "KATI 3, E–G" }, c.Floors.Select(f => c.Name(p, f)).OrderBy(x => x));
         p.Grids.Clear(); Assert.Equal(6, c.Floors.Select(f => c.Name(p, f)).Distinct().Count()); Assert.All(c.Floors, f => Assert.Contains(", pjesa ", c.Name(p, f)));
     }
 

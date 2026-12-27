@@ -23,7 +23,7 @@ public sealed partial class ReportBuilder
         double Slim(FloorCenter x) => x.Lx > 0 && x.Ly > 0 ? Math.Max(x.Lx, x.Ly) / Math.Min(x.Lx, x.Ly) : 1; var thin = fl.MaxBy(Slim)!; double lam = Slim(thin); c.P($"Përpjesëtimi më i madh i përmasave në plan λ = L_{{max}} / L_{{min}} = {F(lam, "0.00")} te {Cen.Name(_p, thin)} (kufiri 4, 4.2.3.2(5)): {Okay(lam <= 4)}.");
         var w = Cen.Floors.GroupBy(x => x.Level.Id).Select(g => (g.First().Level, W: g.Sum(x => x.W))).OrderBy(x => x.Level.Elev).ToList(); var jump = Enumerable.Range(1, Math.Max(0, w.Count - 1)).Select(i => (w[i].Level, R: w[i].W / Math.Max(1, w[i - 1].W))).Where(x => x.R is > 1.5 or < 0.5).ToList();
         c.P(jump.Count == 0 ? "Masa e kateve fqinje nuk ndryshon ndjeshëm në lartësi (masat janë te kapitulli 6)." : $"Masa ndryshon ndjeshëm te {string.Join(", ", jump.Take(5).Select(x => $"{x.Level.Name} ({F(x.R, "0.00")} herë kati poshtë)"))}: rregullsia në lartësi duhet vlerësuar (4.2.3.3).");
-        if (_floors.Where(f => !f.Lowest).OrderByDescending(f => f.Copies).Select(f => fl.FirstOrDefault(x => f.Has(x.Level)) is { } x ? ReportCharts.CenterPlan(f, x) : null).FirstOrDefault(x => x is not null) is { } fig) c.Add(fig);
+        if (_floors.Where(f => !f.Lowest).OrderByDescending(f => f.Copies).Select(f => ReportCharts.CenterPlan(f, fl.Where(x => f.Has(x.Level)).GroupBy(x => x.Level.Id).Select(g => g.OrderBy(x => x.Area.MinX).ThenBy(x => x.Area.MinY).ToList()).FirstOrDefault()?.Select(x => (x, Cen.Name(_p, x))).ToList() ?? new())).FirstOrDefault(x => x is not null) is { } fig) c.Add(fig);
     }
 
     // ================================================================= 10. Analiza modale
@@ -150,7 +150,7 @@ public sealed partial class ReportBuilder
         c.P("Planet janë zvogëluar për faqen; në shkallën 1:100, me të gjitha kuotat dhe tabelat, janë te fletët K-SP.");
         foreach (var fl in _floors.Where(f => !f.Empty).OrderBy(f => f.Z))
         {
-            Vk.Core.Drawing.Drawing? v = null; if (!Guard.Try(_log, $"Raporti, plani {fl.Label}", () => v = PlanSheet.View(_p, fl, 100, _r)) || v is null) continue; var e = v.Extents; if (e.W < 1 || e.H < 1) continue; double k = Math.Min(165 / e.W, (e.W > 1.1 * e.H ? 108 : 215) / e.H); c.Add(new Figure(v.Items, e, Math.Min(165, e.W * k), $"Plani i strukturave, {fl.Label}"));
+            Vk.Core.Drawing.Drawing? v = null; if (!Guard.Try(_log, $"Raporti, plani {fl.Label}", () => v = PlanSheet.View(_p, fl, 100, _r)) || v is null) continue; var e = v.Extents; if (e.W < 1 || e.H < 1) continue; e = e.Inflate(3); double k = Math.Min(165 / e.W, (e.W > 1.1 * e.H ? 108 : 215) / e.H); c.Add(new Figure(v.Items, e, Math.Min(165, e.W * k), $"Plani i strukturave, {fl.Label}"));
         }
     }
 

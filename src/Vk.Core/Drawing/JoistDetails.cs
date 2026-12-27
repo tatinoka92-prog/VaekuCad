@@ -467,7 +467,7 @@ public static partial class JoistSheet
                 double w = b.Path.Max(q => q.X) * s, h = b.Path.Max(q => q.Y) * s;
                 ClosedStirrup(d, new P2(x, 0), new P2(x + w, h), Math.Min(1.6, w * 0.2), 8);
                 d.T(new P2(x + w / 2, h + 1), TH, Num.Cm5(w / s), Layers.Text, HA.Center, VA.Bottom); d.T(new P2(x + w / 2, -1), TH, Num.Cm5(w / s), Layers.Text, HA.Center, VA.Top);
-                d.T(new P2(x - 1, h / 2), TH, Num.Cm5(h / s), Layers.Text, HA.Center, VA.Bottom, 90); d.T(new P2(x + w + 1, h / 2), TH, Num.Cm5(h / s), Layers.Text, HA.Center, VA.Top, 90);
+                d.T(new P2(x - 1, h / 2), TH, Num.Cm5(h / s), Layers.Text, HA.Center, VA.Bottom, Math.PI / 2); d.T(new P2(x + w + 1, h / 2), TH, Num.Cm5(h / s), Layers.Text, HA.Center, VA.Top, Math.PI / 2);
                 var at = new P2(x - 2, -6.5);
                 Lab(d, at, b.Nr, $"StØ{b.Dia} L={Num.Cm(b.Length)}", true);
                 d.T(at + new P2(0, -3.4), 1.6, b.Name.Replace("Poz. 7 stafë ", "") + ", grepa 135°", Layers.Text, HA.Left, VA.Middle);

@@ -97,6 +97,8 @@ public class JoistTests
         var sheets = Pipeline.JoistSheets(p, R, log);
         foreach (var l in log) _o.WriteLine(l);
         var sh = Assert.Single(sheets);
+        // këndi i shkrimeve është në radianë: numrat anash skicave të stafave dalin drejt, vertikalisht
+        Assert.All(sh.Content.Items.OfType<Text>(), t => Assert.True(Math.Abs(t.Rot) <= 2 * Math.PI, $"{t.S}: {t.Rot}"));
         Assert.Equal(Formats.A1, sh.Format);
         Assert.Equal("K-ST-01", sh.Code);
         Assert.True(sh.Format.W >= sh.Format.H);
