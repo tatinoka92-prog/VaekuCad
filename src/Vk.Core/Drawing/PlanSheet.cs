@@ -1591,6 +1591,8 @@ public static partial class PlanSheet
             var named = new HashSet<BeamEl>();
             if (On(PlanNotes.Beam) && panels.Any(x => x.Rect is not null && IsJoist(x.S.Kind)))
                 foreach (var b in fl.Beams.Where(b => b.Ln * k < TextMetrics.Width(b.Label + " " + b.Size, 1.6 * Z(PlanNotes.Beam)) + 3)) { named.Add(b); BeamLabel(b); }
+            // shkrimet e vizatuara deri tani brenda një dritareje (etiketat e kolonave, trarëve, mureve)
+            List<Box> Words(Box w) => d.Items.OfType<Text>().Where(t => w.Contains(t.At)).Select(t => { var b = Box.Empty; t.Extend(ref b); return b.Inflate(0.4); }).ToList();
             foreach (var pn in panels)
             {
                 var s = pn.S;
@@ -1634,12 +1636,15 @@ public static partial class PlanSheet
                     var (hx, hy) = MarkHalf(s.Mark, SlabH(s));
                     var at = MarkSpot(s, cc, hx * f, hy * f, single || pn.Area.Cells.Count == 0 ? null : pn.Area.Contains);
                     // rombi i zhvendosur: shigjetat ndalen vetëm para kafazit ose hapjes; gjetkë mbeten të plota, se tregojnë drejtimin e soletës
+                    // çdo shigjetë ndalet edhe para një etikete që është shkruar tashmë (emri i kolonës te cepi i panelit)
+                    bool moved = (at - cc).Len > 0.01; double rch = Math.Max(hx, hy) + 8;
+                    var near = new Box(at.X - rch, at.Y - rch, at.X + rch, at.Y + rch); var words = Words(near);
                     double Room(P2 from, P2 u, double len)
                     {
-                        for (double q = 0.5; q <= len + 0.8; q += 0.5) { var x = from + u * q; if (shafts.Any(o => o.Contains(x))) return Math.Max(0, q - 1.3); }
+                        for (double q = 0; q <= len + 0.8; q += 0.5) { var x = from + u * q; if (moved && q > 0 && shafts.Any(o => o.Contains(x)) || words.Any(b => b.Contains(x))) return Math.Max(0, q - 1.3); }
                         return len;
                     }
-                    mk = SlabMark(d, at, s.Mark, SlabH(s), extra, ways, l1 * k / f, l2 * k / f, u1, (at - cc).Len > 0.01 ? Room : null);
+                    mk = SlabMark(d, at, s.Mark, SlabH(s), extra, ways, l1 * k / f, l2 * k / f, u1, Room);
                     Tag(n0, PlanNotes.Slab, pid, null, true, single ? cc : Middle(pn), u1, new[] { Ms(s.Outer) });
                     if (Math.Abs(f - 1) > 0.005) { var bb = Box.Empty; foreach (var it in d.Items.Skip(n0)) it.Extend(ref bb); mk = new Mark(bb, mk.ReachDir * f, mk.ReachPerp * f); }
                     occupied.Add(mk.Box);
@@ -2702,8 +2707,9 @@ public static partial class PlanSheet
                     if (alongY) d.Rect(new P2(a * k, c0 * k), new P2(b * k, c1 * k), Layers.PlanBlock);
                     else d.Rect(new P2(c0 * k, a * k), new P2(c1 * k, b * k), Layers.PlanBlock);
         }
-        // zinxhirët: rreshti nën qendër dhe kolona djathtas qendrës (larg rombit dhe njëri nga teksti i tjetrit)
-        if (!dims) return;
+        // zinxhirët: rreshti nën qendër dhe kolona djathtas qendrës (larg rombit dhe njëri nga teksti i tjetrit);
+        // paneli i vogël (deri 2 × 2 blloqe, p.sh. në krah të kafazit) mban vetëm rombin: blloqet i kuoton fleta K-ST
+        if (!dims || bx.Count <= 2 && by.Count <= 2 || bx.Count * by.Count <= 3) return;
         var c = clear.Center;
         double hx = TextMetrics.Width(JoistText(bx, rib), th) / 2 + 2, hy = TextMetrics.Width(JoistText(by, rib), th) / 2 + 2;
         bool longX = hx + 3 < clear.W * k / 2, longY = hy + 3 < clear.H * k / 2;

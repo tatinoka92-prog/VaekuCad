@@ -304,7 +304,7 @@ public class BeamTests
         var tx = s.Content.Items.OfType<Text>().ToList();
         Assert.Contains(tx, t => t.S.StartsWith($"ELEMENTI – {g.Mark} ({g.Count} copë)"));
         int here = g.Lines.Count(l => Math.Abs(l.Z - g.Rep.Z) < 100);
-        Assert.Equal(here, tx.Count(t => t.Layer == Layers.Highlight && t.S.Split(" / ").Contains(g.Mark)));
+        Assert.Equal(here, tx.Count(t => t.Layer == Layers.Text && t.Bold && t.H == 2.2 && t.S.Split(" / ").Contains(g.Mark)));
         // hekuri i fletëve = hekuri i modelit
         double model = lines.SelectMany(l => l.Rebar).Sum(x => x.Count * x.BarLength / 1000 * Urim.KgPerM(x.Dia));
         Assert.InRange(sheets.Sum(TotalKg), model * 0.99, model * 1.01);

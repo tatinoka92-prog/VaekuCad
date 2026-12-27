@@ -15,14 +15,38 @@ public static partial class WallSheet
     static List<P2> ColumnRect(WallColumn c) => Beams.ColumnFootprint(c.El);
 
     /// <summary>Emri i kolonës në mes të saj, në dy rreshta të ngushtë, i lexueshëm sipas anës më të gjatë.</summary>
-    static void ColumnName(Drawing d, WallColumn c, List<P2> poly, double h = 1.8, bool mask = false)
+    /// <remarks>Kur muri zë një pjesë të kolonës, emri shkon te pjesa e lirë (jo mbi shufrat e murit), po të nxërë aty.</remarks>
+    static void ColumnName(Drawing d, WallColumn c, List<P2> poly, double h = 1.8, bool mask = false, IReadOnlyList<Box>? walls = null)
     {
-        var bb = Geo.BoundsOf(poly); var at = bb.Center; var parts = c.Label.Split(' ', 2);
+        var bb = Geo.BoundsOf(poly); var parts = c.Label.Split(' ', 2);
+        if (!mask && FreePart(bb, walls ?? Array.Empty<Box>()) is { } free)
+        {
+            bool Room(string[] rows) => Math.Max(free.W, free.H) >= rows.Max(t => TextMetrics.Width(t, h)) + 1.2 && Math.Min(free.W, free.H) >= rows.Length * h * 1.5 + 0.4;
+            if (Room(parts)) bb = free;
+            else if (Room(new[] { c.Label })) { bb = free; parts = new[] { c.Label }; }   // brezi i ngushtë: emri në një rresht
+        }
+        var at = bb.Center;
         double w = parts.Max(t => TextMetrics.Width(t, h)); bool turn = w > bb.W - 1 && bb.H > bb.W;
         var up = turn ? new P2(-1, 0) : new P2(0, 1);
         if (mask) { double a = w / 2 + 0.6, b = parts.Length * h * 0.75 + 0.3; if (turn) (a, b) = (b, a); d.Add(new Hatch(new List<P2> { at + new P2(-a, -b), at + new P2(a, -b), at + new P2(a, b), at + new P2(-a, b) }, Layers.PlanMask)); }
         for (int i = 0; i < parts.Length; i++)
             d.T(at + up * ((0.5 * (parts.Length - 1) - i) * h * 1.5), h, parts[i], Layers.Text, HA.Center, VA.Middle, turn ? Math.PI / 2 : 0);
+    }
+
+    /// <summary>Brezi më i madh i kolonës që nuk e zë asnjë mur (sipër, poshtë, majtas ose djathtas mureve); null kur muri e zë të gjithën ose aspak.</summary>
+    static Box? FreePart(Box b, IReadOnlyList<Box> walls)
+    {
+        var hit = walls.Where(w => w.Overlaps(b, -0.3)).ToList(); if (hit.Count == 0) return null;
+        double x0 = Math.Max(b.MinX, hit.Min(w => w.MinX)), x1 = Math.Min(b.MaxX, hit.Max(w => w.MaxX)), y0 = Math.Max(b.MinY, hit.Min(w => w.MinY)), y1 = Math.Min(b.MaxY, hit.Max(w => w.MaxY));
+        return new[] { new Box(b.MinX, y1, b.MaxX, b.MaxY), new Box(b.MinX, b.MinY, b.MaxX, y0), new Box(b.MinX, b.MinY, x0, b.MaxY), new Box(x1, b.MinY, b.MaxX, b.MaxY) }
+            .Where(q => q.W > 1 && q.H > 1).OrderByDescending(q => q.W * q.H).Select(q => (Box?)q).FirstOrDefault();
+    }
+
+    /// <summary>Sa del kolona më e madhe jashtë faqes së murit nga ana e dhënë, në mm letre: kuotat rrinë përtej saj.</summary>
+    static double ColumnOut(WallStorey st, int side, double k)
+    {
+        double face = st.Off + side * st.T / 2;
+        return st.Columns.Select(c => side > 0 ? c.V1 - face : face - c.V0).Append(0).Max() * k;
     }
 
     /// <summary>

@@ -130,7 +130,9 @@ public static class StairSheet
                 d.Add(new PLine(rc, true, Layers.Concrete));
                 PileSheet.Zig(d, new P2(a.X, a.Y), new P2(b.X, a.Y));
                 PileSheet.Zig(d, new P2(a.X, b.Y), new P2(b.X, b.Y));
-                d.T(Mx(edge + dir * 125, zt - pl.T - 760), 1.7, pl.Support, Layers.Text, HA.Center, VA.Top);
+                // emri i murit larg shufrave të shpalosura: te pushimi i sipërm ato bien poshtë tij, te i poshtmi sipër tij
+                if (lower) d.T(Mx(edge + dir * 125, zt - pl.T - 760), 1.7, pl.Support, Layers.Text, HA.Center, VA.Top);
+                else d.T(Mx(edge + dir * 125, zt + 560), 1.7, pl.Support, Layers.Text, HA.Center, VA.Bottom);
             }
             else
             {

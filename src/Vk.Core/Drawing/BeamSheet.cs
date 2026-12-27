@@ -1498,7 +1498,7 @@ public static class BeamSheet
         {
             var a = M(l.A + l.U * l.S0); var b = M(l.A + l.U * l.S1);
             var n = (b - a).Unit.Perp * Math.Max(l.Spans.Max(s => s.B) * k / 2, 0.3);
-            d.Add(new PLine(new List<P2> { a + n, b + n, b - n, a - n }, true, Layers.Concrete));
+            d.Add(new PLine(new List<P2> { a + n, b + n, b - n, a - n }, true, Layers.Thin));   // vetëm konturi i hollë: trarët e fletës dallohen
         }
         // trarët e fletës (në planin e katit të parë të fletës; ato në të njëjtin vend bashkojnë emrat "T7 / T8")
         var marks = new List<(P2 A, P2 B, List<string> Marks)>();
@@ -1526,14 +1526,16 @@ public static class BeamSheet
                     foreach (var side in new[] { 1, -1 })
                     {
                         var c = a + (b - a) * q;
-                        cands.Add(turned ? new Text(c + new P2(side > 0 ? 3.6 : -1.4, 0), 2.2, nm, Layers.Highlight, HA.Center, VA.Bottom, Math.PI / 2, true)
-                            : vertical ? new Text(c + new P2(2.2 * side, 0), 2.2, nm, Layers.Highlight, side > 0 ? HA.Left : HA.Right, VA.Middle, 0, true)
-                            : new Text(c + new P2(0, 2.4 * side), 2.2, nm, Layers.Highlight, HA.Center, side > 0 ? VA.Bottom : VA.Top, 0, true));
+                        cands.Add(turned ? new Text(c + new P2(side > 0 ? 3.6 : -1.4, 0), 2.2, nm, Layers.Text, HA.Center, VA.Bottom, Math.PI / 2, true)
+                            : vertical ? new Text(c + new P2(2.2 * side, 0), 2.2, nm, Layers.Text, side > 0 ? HA.Left : HA.Right, VA.Middle, 0, true)
+                            : new Text(c + new P2(0, 2.4 * side), 2.2, nm, Layers.Text, HA.Center, side > 0 ? VA.Bottom : VA.Top, 0, true));
                     }
             Box B(Text t) { var q = Box.Empty; t.Extend(ref q); return q; }
             double Hidden(Box x) => Math.Round(busy.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY))), 1);
             var pick = cands.MinBy(t => Hidden(B(t)))!;
-            d.Add(pick); busy.Add(B(pick).Inflate(0.3));
+            // sfondi: vijat e trarëve të tjerë nuk kalojnë nëpër emër
+            var pb = B(pick).Inflate(0.3); d.Add(new Hatch(new List<P2> { new(pb.MinX, pb.MinY), new(pb.MaxX, pb.MinY), new(pb.MaxX, pb.MaxY), new(pb.MinX, pb.MaxY) }, Layers.PlanMask));
+            d.Add(pick); busy.Add(pb);
         }
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"VENDNDODHJA – {rep.Level}", $"SH. 1:{scale}", 3.0);

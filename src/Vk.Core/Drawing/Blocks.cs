@@ -452,20 +452,22 @@ public static class Blocks
         foreach (var w in p.Of(Cat.Wall))
         {
             var a = M(w.P1.XY); var b = M(w.P2.XY); var n = (b - a).Unit.Perp * Math.Max(w.B * k / 2, 0.25);
-            d.Add(new PLine(new[] { a + n, b + n, b - n, a - n }, true, Layers.Concrete));
+            if ((b - a).Len > 0.1) d.Add(new Hatch(new[] { a + n, b + n, b - n, a - n }, Layers.Concrete));
         }
+        var marked = new List<List<P2>>();
         foreach (var s in all)
         {
             var st = s.Storeys[0];
-            // kontura e vërtetë (rreth, L, T…), e zmadhuar rreth qendrës kur del më e vogël se 1.2 mm
+            // forma e vërtetë (rreth, L, T…) e mbushur, e zmadhuar rreth qendrës kur del më e vogël se 0.8 mm (kjo marke 1.4 mm):
+            // në 1:1000 e më vogël kontura e trashë i bën kolonat dhe muret një njollë të vetme
             var pts = st.Sec.Outline.Select(q => M(s.Global(q.X, q.Y, st.Z0).XY)).ToList();   // kolona e pjerrët: te baza
             var bb = Geo.BoundsOf(pts);
-            double grow = Math.Max(1.2 / Math.Max(bb.W, 1e-6), 1.2 / Math.Max(bb.H, 1e-6));
+            bool hi = mark.Contains(s); double least = hi ? 1.4 : 0.8;
+            double grow = least / Math.Max(Math.Min(bb.W, bb.H), 1e-6);
             if (grow > 1) { var cc = bb.Center; pts = pts.Select(q => cc + (q - cc) * grow).ToList(); }
-            bool hi = mark.Contains(s);
-            d.Add(new PLine(pts, true, hi ? Layers.Highlight : Layers.Concrete));
-            if (hi) d.Add(new Hatch(pts, Layers.Highlight));
+            if (hi) marked.Add(pts); else d.Add(new Hatch(pts, Layers.Concrete));
         }
+        foreach (var pts in marked) { d.Add(new Hatch(pts, Layers.Highlight)); d.Add(new PLine(pts, true, Layers.Highlight)); }   // mbi të tjerat
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4), title, $"SH. 1:{scale}", 3.0);
         return d;

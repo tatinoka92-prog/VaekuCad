@@ -89,6 +89,22 @@ public sealed class Sheet
 /// <summary>Korniza dhe shiriti i titullit VK (56 mm, OBJEKTI 44 mm).</summary>
 public static class TitleBlock
 {
+    /// <summary>
+    /// Titulli me listë të gjatë në kllapa (akset e kolonës) që nuk nxë: lista pritet nga fundi dhe shkruhet sa mbeten
+    /// ("A/1, A/2 … +55"); lista e plotë është te vetë vizatimi.
+    /// </summary>
+    internal static string Shorter(string text, Func<string, bool> room)
+    {
+        int a = text.LastIndexOf('('), z = text.LastIndexOf(')'); if (a < 0 || z < a) return text;
+        var items = text[(a + 1)..z].Split(", "); if (items.Length < 3) return text;
+        for (int n = items.Length - 1; n >= 1; n--)
+        {
+            string t = $"{text[..(a + 1)]}{string.Join(", ", items.Take(n))} … +{items.Length - n}{text[z..]}";
+            if (room(t) || n == 1) return t;
+        }
+        return text;
+    }
+
     public static void Draw(Drawing d, SheetFormat f, ProjectInfo info, string code, string title, string scales,
                             IReadOnlyList<string>? notes = null)
     {
@@ -121,7 +137,9 @@ public static class TitleBlock
         // teksti zvogëlohet (deri 1.8 mm) sa të hyjë në kutinë e tij: titulli i gjatë nuk del mbi rreshtin tjetër
         void Fit(double top, double bot, string text, double h, double startOff)
         {
-            while (h > 1.8 && startOff + (Wrap(text, sw - 2 * pad, h, true).Count - 1) * h * 1.45 + h > top - bot - 0.8) h = Math.Round(h - 0.2, 1);
+            bool Room(string t) => startOff + (Wrap(t, sw - 2 * pad, h, true).Count - 1) * h * 1.45 + h <= top - bot - 0.8;
+            while (h > 1.8 && !Room(text)) h = Math.Round(h - 0.2, 1);
+            if (!Room(text)) text = Shorter(text, Room);
             Lines(top, Wrap(text, sw - 2 * pad, h, true), h, startOff, true);
         }
 

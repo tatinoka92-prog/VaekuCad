@@ -397,6 +397,7 @@ public sealed class Drawing
     {
         double len = gap + TextMetrics.Width(text, h);
         if (hi - lo < len + r) lo = hi - len - r - 3;   // shufra më e shkurtër se etiketa: del poshtë saj, jo mbi grepin lart
+        if (y + len > hi - 0.4) y = Math.Max(lo + r, hi - len - 0.4);   // kati i ulët (parapeti): etiketa nuk del mbi majën e shufrës
         // pengesat pranë korsisë së etiketës, si interval kuotash
         var no = new List<(double A, double B)>(); double x0 = x - r - 0.2, x1 = x + r + 0.2;
         void Seg(P2 a, P2 b)
