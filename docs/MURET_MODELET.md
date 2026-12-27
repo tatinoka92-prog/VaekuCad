@@ -231,7 +231,7 @@ Kontrolli i rrjetës vertikale merr të gjitha copat e murit që presin mesin e 
   - Muret që takohen me njëri-tjetrin pa kolonë (qoshe, L, T, +) dhe kthesat mbajnë koloncinën si më parë.
   - Kontrolli "Kolona si skaj i murit": kur νd > 0.15, sipërfaqja e kolonës duhet të jetë ≥ lc·bw.
   - Në fletë kolona del bashkë me murin, me emrin e saj ("K5 40x60"); te muret e bazamentit ka edhe dy detaje 1:20: qoshja me kolonë dhe muri te kolona.
-- Muret që lidhen me kafazin numërohen dhe armohen bashkë me të. Kuotat dhe skicat e çdo muri vihen te ana e lirë e tij; kur aty del një mur tjetër, zhvendosen jashtë tij. Në pamje, muret e lidhura dalin me vija të ndërprera dhe emrin poshtë.
+- Muret që lidhen me kafazin numërohen dhe armohen bashkë me të. Kuotat dhe skicat e çdo muri vihen te ana e lirë e tij; kur aty del një mur tjetër, skicat rrëshqasin pak përgjatë murit ose zhvendosen jashtë tij, dhe vijat e kuotave nuk kalojnë mbi to. Në pamje, muret e lidhura dalin me vija të ndërprera dhe emrin poshtë.
 - Kafazi me dy ashensorë: muri ndarës takon murin jugor dhe verior në trup (T). Te çdo T ka element skajor me stafa të mbyllura; horizontalet e murit ndarës thyhen brenda tij. Etiketa "Ø12/20" e trupit vihet në mes të pjesës më të gjatë të trupit, larg T-ve.
 
 ## Si i njeh pluginu muret

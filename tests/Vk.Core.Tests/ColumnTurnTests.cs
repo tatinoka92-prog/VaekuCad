@@ -31,6 +31,7 @@ public class ColumnTurnTests
     {
         var g = Columns.Group(new() { Stack(b, h, new P2(ax, ay)), Stack(b, h, new P2(bx, by), y: 6000) });
         Assert.Equal(same ? 1 : 2, g.Count);
+        if (same) Assert.Equal(new[] { 0, h > b ? 2 : 1 }, g[0].Members.Select(m => m.Turn == 3 ? 1 : m.Turn).OrderBy(x => x));   // fleta e thotë te cilat akse është e kthyer
     }
 
     [Fact]

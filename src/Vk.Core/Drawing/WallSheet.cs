@@ -891,11 +891,17 @@ public static partial class WallSheet
             // muri ndarës brenda kafazit: skicat e tij rrinë në hapësirën mes dy mureve ku takohet (mund të dalin mbi to)
             static bool Between(WallStack own, WallStack q) => own.Joints.Count(j => j.End >= 0 && j.Kind == "T") == 2
                                                                && own.Joints.Any(j => j.End >= 0 && ReferenceEquals(j.Other, q));
-            foreach (var it in items.OrderByDescending(x => x.S.Joints.Count(j => j.End >= 0 && j.Kind == "T") == 2))
+            // kur skicat e murit ndarës nuk nxënë në atë hapësirë, ai pret radhën i fundit: kuotat e murit anësor të mos kalojnë mbi to
+            bool Inside(WallStack s, (WallStack S, WallPlan Pl, WallLevel L) it) => new[] { 1, -1 }.Any(side =>
+            {
+                var b = new Drawing(); AroundBands(b, it, side, 24, book, zc, M);
+                return b.Items.Count == 0 || !Hits(b.Extents, s);
+            });
+            foreach (var it in items.OrderBy(x => x.S.Joints.Count(j => j.End >= 0 && j.Kind == "T") != 2 ? 1 : Inside(x.S, x) ? 0 : 2))
             {
                 var (s, _, L) = it;
                 int nat = OutSide(a, s, center);
-                (double Cost, int Side, double Dc, double Db, Drawing Band)? best = null;
+                (double Cost, int Side, double Dc, double Db, double Slide, Drawing Band)? best = null; var along = D(s.U);
                 foreach (int side in new[] { nat, -nat })
                 {
                     var outN = s.N * side;
@@ -906,14 +912,23 @@ public static partial class WallSheet
                     while (dc < 400 && Hits(Strip(5 + dc, 20 + dc), s)) dc += 2;
                     var band = new Drawing();
                     AroundBands(band, it, side, 24, book, zc, M);
-                    double db = dc;
+                    double db = dc, slide = 0;
                     if (band.Items.Count > 0)
                     {
                         var e0b = band.Extents;
-                        while (db < 400 && Hits(new Box(e0b.MinX + outN.X * db, e0b.MinY + outN.Y * db, e0b.MaxX + outN.X * db, e0b.MaxY + outN.Y * db), s)) db += 2;
+                        Box At(P2 by, double air = 0) => new(e0b.MinX + by.X - air, e0b.MinY + by.Y - air, e0b.MaxX + by.X + air, e0b.MaxY + by.Y + air);
+                        while (db < 400 && Hits(At(outN * db), s)) db += 2;
+                        if (db > dc && !Hits(At(outN * (db + 2)), s)) db += 2;   // të mos rrinë ngjitur me faqen e murit tjetër
+                        // e pret vetëm muri fqinj te cepi: skicat rrëshqasin pak përgjatë murit, në vend që të kalojnë larg, mbi të tjerat
+                        if (db - dc > 12)
+                            for (int i = 2; i <= 32 && slide == 0; i++)
+                            {
+                                double sl = (i % 2 == 0 ? 1 : -1) * 2.0 * (i / 2);
+                                if (!Hits(At(outN * dc + along * sl, 2.5), s)) (slide, db) = (sl, dc);
+                            }
                     }
-                    double cost = Math.Max(dc, db) + (side == nat ? 0 : 12);
-                    if (best is null || cost < best.Value.Cost) best = (cost, side, dc, db, band);
+                    double cost = Math.Max(dc, db) + Math.Abs(slide) * 0.25 + (side == nat ? 0 : 12);
+                    if (best is null || cost < best.Value.Cost) best = (cost, side, dc, db, slide, band);
                     if (cost == 0) break;
                 }
                 var w = best!.Value;
@@ -927,9 +942,9 @@ public static partial class WallSheet
                 busy.Add(sb);
                 if (w.Band.Items.Count > 0)
                 {
-                    d.Add(w.Band, n * w.Db);
+                    var mv = n * w.Db + along * w.Slide; d.Add(w.Band, mv);
                     var bx = w.Band.Extents;
-                    busy.Add(new Box(bx.MinX + n.X * w.Db, bx.MinY + n.Y * w.Db, bx.MaxX + n.X * w.Db, bx.MaxY + n.Y * w.Db));
+                    busy.Add(new Box(bx.MinX + mv.X, bx.MinY + mv.Y, bx.MaxX + mv.X, bx.MaxY + mv.Y));
                 }
             }
             foreach (var (s, pl, L) in items)

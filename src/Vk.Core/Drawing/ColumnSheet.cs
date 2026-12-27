@@ -1589,6 +1589,11 @@ public static partial class ColumnSheet
                 ? "Kati i parë ankorohet me këmbë në traun transferues, mbi armaturën e poshtme të traut; në katin e fundit shufrat kthehen në soletë (EC2 8.4.4)."
                 : "Kati i parë ankorohet në themel me këmbë; në katin e fundit shufrat kthehen në soletë (EC2 8.4.4).",
         };
+        foreach (var t in g.Members.Where(m => m.Turn != 0).GroupBy(m => m.Turn).OrderBy(x => x.Key))
+        {
+            var at = t.Select(m => m.Where).Distinct().ToList();
+            n.Add($"{g.Mark} te {string.Join(", ", at.Take(8))}{(at.Count > 8 ? $" (+{at.Count - 8})" : "")}: e njëjta kolonë, e kthyer {(t.Key == 2 ? "180°" : t.Key == 1 ? "90° sipas akrepave" : "90° kundër akrepave")} në plan; këmbët e shufrave kthehen bashkë me të.");
+        }
         if (st0.Any(t => t.Stirrups.Any(x => x.IsSpiral)))
             n.Add($"Spiralja e vazhdueshme nga rrotulla me hapin e zonave; në fund dhe në krye të çdo kati {Num.F(r.SpiralEndTurns)} spira të sheshta; " +
                   "vazhdimi i spirales me mbivendosje 1 spirë dhe grepa 135° (EC8 5.4.3.2.2(8): αs = 1 − s/2D0).");

@@ -55,6 +55,8 @@ public sealed class ColumnStack
     public double FoundTop { get; set; }
     public double FoundBot { get; set; }
     public string Signature { get; set; } = "";
+    /// <summary>Sa herë 90° (sipas akrepave) është e kthyer në plan ndaj kolonës që vizatohet në fletë; 0 = njësoj.</summary>
+    public int Turn { get; set; }
     public string Mark { get; set; } = "";
     /// <summary>Kryqëzimi i akseve (B/3) për mesazhet.</summary>
     public string Where { get; set; } = "";
@@ -310,7 +312,8 @@ public static class Columns
             }
             used.Add(mark);
             g.Mark = mark;
-            foreach (var m in g.Members) m.Mark = mark;
+            var drawn = g.Count > 1 ? Signature(g.Rep, 0) : "";
+            foreach (var m in g.Members) { m.Mark = mark; m.Turn = ReferenceEquals(m, g.Rep) ? 0 : Turns(m).FirstOrDefault(t => Signature(m, t) == drawn); }
             Number(g);
         }
         return groups;
