@@ -124,6 +124,7 @@ Shënimet:
   - praktika italiane merr shpesh ql²/24 [P].
 - **Hapësira e prerë nga brez i plotë ose tra i fshehur:** l merret ndërmjet mbështetjeve reale (trarë ose mure), jo ndërmjet brezave të plotë.
 - **Tra ose mur në vazhdim të brinjës:** kur pas traut mbështetës nis një tra tjetër në të njëjtin drejtim me brinjën, gjerësia e mbështetjes është ajo e traut tërthor. Shufrat ankorohen aty, jo përgjatë gjithë traut tjetër.
+- **Ballkoni ngjitur me panelin nga ana e ngushtë:** ballkoni i kryqëzuar mbahet nga ana e shkurtër. Paneli fqinj e merr si konsol vetëm deri te ajo gjatësi (p.sh. 1.75 m), jo sa gjithë ballkoni (6.55 m).
 
 ### Momenti pozitiv
 - As = M/(0.9·d·fyd). Kur x ≤ s, prerja është drejtkëndëshe me b = i (rasti i zakonshëm).

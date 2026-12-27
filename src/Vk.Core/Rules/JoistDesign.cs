@@ -32,6 +32,8 @@ public sealed class JoistDir
     public double[] Hs { get; } = new double[2];
     public int[] Nb { get; } = { -1, -1 };
     public double[] LnNb { get; } = new double[2];
+    /// <summary>Kur fqinji është konsol: sa gjatësi të tij mban kjo brinjë (ballkoni i kryqëzuar mbahet nga ana e shkurtër).</summary>
+    public double[] LcNb { get; } = new double[2];
     public int Ribs { get; set; }
     public double Share { get; set; } = 1;
     /// <summary>Ngarkesa për brinjë (kN/m), momentet (kNm) dhe prerjet në faqe (kN).</summary>
@@ -217,13 +219,16 @@ public static partial class JoistDesign
                                 if (na.Width(probe, dr.W, 2 * nb.I) < 0.9 * nb.I) { dr.Ends[k] = JoistEnd.Edge; continue; }
                                 if (nb.Dirs.IndexOf(nd) is var q && q < nb.Lines.Count && LineAt(nb.Lines[q], nd.W, probe, nb.I) is { } ln)
                                 {
-                                    dr.Nb[k] = nb.Index; dr.LnNb[k] = ln.Ln;
+                                    dr.Nb[k] = nb.Index; dr.LnNb[k] = dr.LcNb[k] = ln.Ln;
                                     dr.NbTip[k] = ln.Ends.Count(e => e == JoistEnd.Free) == 1 && ln.Tip.Max() >= 0.9 * ln.Ln;
                                     continue;
                                 }
                             }
                             dr.Nb[k] = nb.Index;
                             dr.LnNb[k] = nd.Ln;
+                            // çdo pikë e ballkonit mbahet nga mbështetja më e afërt: konsola gjatë tij nuk është më e gjatë se ana e shkurtër
+                            var ot = nb.Dirs.FirstOrDefault(x => x != nd && x.Ends.Any(e => e != JoistEnd.Free));
+                            dr.LcNb[k] = ot is null ? nd.Ln : Math.Min(nd.Ln, ot.Tip >= 0 ? ot.Ln : ot.Ln / 2);
                             dr.NbTip[k] = nd.Tip >= 0;
                         }
             foreach (var pn in jf.Panels) Design(p, pn.R, pn);
@@ -298,7 +303,7 @@ public static partial class JoistDesign
         var side = dout.Perp;
         foreach (double o in new[] { 200.0, -200, 400, -400, 625, -625 })
             if (obs.Any(b => Geo.Inside(b, face + side * o + dout * 3)) && !obs.Any(b => Geo.Inside(b, face + side * o - dout * 3))
-                && ProbeAt(fl, obs, face + side * o, dout) is var q && q.T < pr.T - 1) pr = (q.K, q.T, q.Hs, q.Beyond);
+                && ProbeAt(fl, obs, face + side * o, dout) is var q && q.T >= 100 && q.T < pr.T - 1) pr = (q.K, q.T, q.Hs, q.Beyond);
         return pr;
     }
 
@@ -459,7 +464,7 @@ public static partial class JoistDesign
             dr.MSpan = q * l * l / (nC == 0 ? 8 : nC == 1 ? 11 : 16);
             for (int k = 0; k < 2; k++)
             {
-                if (dr.Ends[k] == JoistEnd.Cont && dr.NbTip[k]) { double lc = (dr.LnNb[k] + Math.Min(h, dr.T[k]) / 2) / 1000; double qc = q + (tip ? 0 : 1.5 * Math.Max(0, r.SlabQOther - r.SlabQ) * i / 1000 * dr.Share); dr.MSup[k] = Math.Max(qc * lc * lc / 2 + TipLoad(r, pn) * lc, 0.25 * dr.MSpan); }
+                if (dr.Ends[k] == JoistEnd.Cont && dr.NbTip[k]) { double lc = (dr.LcNb[k] + Math.Min(h, dr.T[k]) / 2) / 1000; double qc = q + (tip ? 0 : 1.5 * Math.Max(0, r.SlabQOther - r.SlabQ) * i / 1000 * dr.Share); dr.MSup[k] = Math.Max(qc * lc * lc / 2 + TipLoad(r, pn) * lc, 0.25 * dr.MSpan); }
                 else if (dr.Ends[k] == JoistEnd.Cont)
                 {
                     double lm = (dr.LnNb[k] > 0 ? (dr.Ln + dr.LnNb[k]) / 2 : dr.Ln) / 1000 + h / 1000;
