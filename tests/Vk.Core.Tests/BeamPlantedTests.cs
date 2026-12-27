@@ -193,4 +193,22 @@ public class BeamPlantedTests(ITestOutputHelper output)
         Assert.NotEmpty(BeamSheet.PlantedBars(a, pz));
         output.WriteLine(string.Join(", ", sheets.Select(s => $"{s.Code} {s.Format.Name}")));
     }
+
+    /// <summary>Muri mbi skajin e lirë të konsolës: fundi i shufrës te maja e konsolës nuk është mbivendosje, një skaj më brenda është.</summary>
+    [Fact]
+    public void Bar_end_at_the_tip_of_a_cantilever_is_not_a_lap_under_the_wall()
+    {
+        var p = new VkProject(); p.Levels.Add(new Level { Name = "T", Elev = -3000 }); p.Levels.Add(new Level { Name = "P", Elev = 0 }); p.Levels.Add(new Level { Name = "K1", Elev = 3000 });
+        foreach (double x in new[] { 0.0, 8000 }) p.Elements.Add(new Element { Id = "K" + x, Cat = Cat.Column, Type = "K 50x80", B = 500, H = 800, P1 = new P3(x, 0, -3000), P2 = new P3(x, 0, 0) });
+        p.Elements.Add(new Element { Id = "TK", Cat = Cat.Beam, Type = "T 80x100", B = 800, H = 1000, P1 = new P3(-5700, 0, 0), P2 = new P3(0, 0, 0) });
+        p.Elements.Add(new Element { Id = "T2", Cat = Cat.Beam, Type = "T 80x60", B = 800, H = 600, P1 = new P3(0, 0, 0), P2 = new P3(8000, 0, 0) });
+        p.Elements.Add(new Element { Id = "M", Cat = Cat.Wall, Type = "M 25", B = 250, H = 3000, P1 = new P3(-5700, 0, 0), P2 = new P3(-3250, 0, 0) });
+        Pipeline.Detail(p, R, new List<string>());
+        CheckLine Lap() => Checker.Run(p, R, Cat.Beam).SelectMany(c => c.Lines).Single(l => l.Name.StartsWith("Pa mbivendosje të shufrave kryesore nën muri"));
+        Assert.True(Lap().Ok, Lap().Name);
+        var ln = Beams.Lines(p).Single(l => l.Planted.Count > 0);
+        var bot = ln.Rebar.First(x => x.Part == BeamPart.BotCont && x.Curve.Min(q => q.X) < -5400);
+        for (int i = 0; i < bot.Curve.Count; i++) if (bot.Curve[i].X < -5400) bot.Curve[i] = new P3(-4500, bot.Curve[i].Y, bot.Curve[i].Z);
+        Assert.False(Lap().Ok);
+    }
 }

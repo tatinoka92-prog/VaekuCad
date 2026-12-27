@@ -50,7 +50,7 @@ public static class VkCad
         foreach (var g in new FilteredElementCollector(doc).OfClass(typeof(Grid)).Cast<Grid>())
         {
             if (g.Curve is Line ln) { w.Obj(); w.Str("name", g.Name); w.P2("a", ln.GetEndPoint(0)); w.P2("b", ln.GetEndPoint(1)); w.End(); }
-            else if (g.Curve is Arc arc)
+            else if (g.Curve is global::Autodesk.Revit.DB.Arc arc)
             {
                 // aksi harkor: qendra "c", harku nga "a" te "b" kundër orës (Revit e jep sipas normales)
                 var a = arc.GetEndPoint(0); var b = arc.GetEndPoint(1);
@@ -420,7 +420,7 @@ public static class VkCad
             var r = axis.Project(new XYZ(p.X, p.Y, o.Z));
             if (r == null) return 0;
             double t = r.Parameter - axis.GetEndParameter(0);
-            return (axis is Arc a ? t * a.Radius : t) * FT;
+            return (axis is global::Autodesk.Revit.DB.Arc a ? t * a.Radius : t) * FT;
         }
         void Add(double u0, double u1, double z0, double z1)
         {
@@ -823,9 +823,9 @@ public static class VkCad
     {
         var cs = SectionAt(so, zMid);   // zMid në këmbë (njësitë e brendshme)
         if (cs == null || cs.Count == 0) return false;
-        if (cs.All(c => c is Arc) && cs.Cast<Arc>().All(a => a.Center.DistanceTo(((Arc)cs[0]).Center) < 1e-3 && Math.Abs(a.Radius - ((Arc)cs[0]).Radius) < 1e-3))
+        if (cs.All(c => c is global::Autodesk.Revit.DB.Arc) && cs.Cast<global::Autodesk.Revit.DB.Arc>().All(a => a.Center.DistanceTo(((global::Autodesk.Revit.DB.Arc)cs[0]).Center) < 1e-3 && Math.Abs(a.Radius - ((global::Autodesk.Revit.DB.Arc)cs[0]).Radius) < 1e-3))
         {
-            var a0 = (Arc)cs[0];
+            var a0 = (global::Autodesk.Revit.DB.Arc)cs[0];
             var (cu, cv) = Local(a0.Center, o, rot);
             if (Math.Abs(cu) > 1 || Math.Abs(cv) > 1) return WriteOutline(cs, o, rot, w);   // rreth jashtë qendre: si konturë
             w.Key("profile"); w.Obj(); w.Str("kind", "Circle"); w.Num("d", 2 * a0.Radius * FT); w.End();
@@ -896,7 +896,7 @@ public static class VkCad
                 {
                     double zt = outside.Max(q => q.Z), zb = outside.Min(q => q.Z);
                     hb = outside.Max(q => q.U) - outside.Min(q => q.U); hh = outside.Max(q => q.V) - outside.Min(q => q.V);
-                    depth = zt - zb; round = mid.All(c => c is Arc);
+                    depth = zt - zb; round = mid.All(c => c is global::Autodesk.Revit.DB.Arc);
                     src.Add("koka e familjes (kontrollo)");
                 }
             }

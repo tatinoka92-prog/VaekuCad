@@ -1551,9 +1551,11 @@ public static class Checker
                 gk <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} nën {pz.KindAcc} dhe {reach / 10:0} cm nga secila anë"));
             // skajet e copave kryesore nën elementin (jashtë zonave të mbështetjeve); muri i gjatë: vetëm poshtë
             bool AtSupport(double x) => ln.Supports.Any(z => z.Kind != SupportKind.Knee && x > z.Lo - 2 * sp.H && x < z.Hi + 2 * sp.H);
+            // fundi i traut (konsola me mur në skaj): shufra mbaron ose kthehet aty, nuk mbivendoset
+            bool AtEnd(double x) => x < ln.Spans[0].S0 + 150 || x > ln.Spans[^1].S1 - 150;
             int ends = all.Where(x => x.Part is BeamPart.BotCont or BeamPart.BotLayer2 || (!pz.Wall && x.Part is BeamPart.TopCont or BeamPart.TopLayer2))
                           .SelectMany(x => new[] { ln.SOf(x.Curve[0]), ln.SOf(x.Curve[^1]) })
-                          .Count(x => x > pz.S0 - 50 && x < pz.S1 + 50 && !AtSupport(x));
+                          .Count(x => x > pz.S0 - 50 && x < pz.S1 + 50 && !AtSupport(x) && !AtEnd(x));
             ec.Lines.Add(new($"Pa mbivendosje të shufrave kryesore nën {who}", "EC2 8.7.2(2), praktika", ends == 0 ? "asnjë" : $"{ends} skaje", "asnjë",
                 ends == 0, $"zhvendos mbivendosjen jashtë {pz.KindGen}"));
             ec.Lines.Add(new($"Gjerësia e traut nën {who}", "EC8 4.2.3.3, praktika", $"bw = {sp.B:0} mm", $"≥ {pz.T:0} mm", sp.B >= pz.T - 1,

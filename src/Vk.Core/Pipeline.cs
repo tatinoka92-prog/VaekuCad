@@ -25,6 +25,7 @@ public static class Pipeline
         if (rv is null && md is null) throw new ArgumentException("Jep të paktën një burim: vk_cad.json (Revit) ose dosjen raw të MIDAS-it.");
         if (rv is null) { Align(md!, log); PileDesign.Normalize(md!); CorePits.Normalize(md!, log); log.AddRange(ModelWarnings(md!, new Urim())); return md!; }
         SlabLoops(rv);
+        Analysis.StairLandings.Normalize(rv, log);   // sheshpushimet e modeluara si dysheme
         CutColumns(rv, log);
         if (md is not null) { MergeRequirements(rv, md, log); rv.Source = "revit+midas"; }
         Class(rv, md, log);

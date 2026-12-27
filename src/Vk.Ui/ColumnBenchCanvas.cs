@@ -118,7 +118,7 @@ sealed class ColumnBenchCanvas : FrameworkElement
             var q = In(p, _elev); if (b.Tool == ColTool.Zone) b.MoveElevation(q, _em); else b.Leave();
             Cursor = b.Tool == ColTool.Zone ? Cursors.Cross : b.GripAt(q, _em, Tol * 1.3) is not null ? Cursors.SizeNS : BeamBench.HitAt(_elev.D!, q, Tol).Kind is "shufra" or "zona" or "kati" ? Cursors.Hand : Cursors.Arrow;
         }
-        else { b.Leave(); Cursor = On(p, _strip) || On(p, _cards) && BeamBench.HitAt(_cards.D!, In(p, _cards), Tol).Kind.Length > 0 ? Cursors.Hand : Cursors.Arrow; }
+        else { b.Leave(); Cursor = On(p, _strip) || On(p, _cards) && BeamBench.HitAt(_cards.D!, In(p, _cards), Tol).Kind is { Length: > 0 } ? Cursors.Hand : Cursors.Arrow; }
         Hinted?.Invoke();
     }
 
