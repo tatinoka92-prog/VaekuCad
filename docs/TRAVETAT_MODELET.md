@@ -234,6 +234,8 @@ Shënimet:
 - **Gjatësitë e vizatimit:**
   - Poz. 3: L = 2 × max(lbd, 0.15·l), rrumbullakosur në 5 cm;
   - Poz. 4: nga faqja, rrumbullakosur lart në 5 cm.
+- **Mbështetja mes dy paneleve:** shufrat mbi të numërohen një herë dhe kanë një numër të vetëm në të dy prerjet, edhe kur dritat e
+  paneleve ndryshojnë ose një panel ka disa fqinjë në të njëjtën anë.
 
 ---
 

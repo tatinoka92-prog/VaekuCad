@@ -40,8 +40,21 @@ internal sealed class WallEndChecks
     public IEnumerable<CheckLine> Of(Element w, double asv)
     {
         var res = Built();
-        if (!at.TryGetValue(w.Id, out var a) || a.S.Kind == WallKind.Basement) yield break;
+        if (!at.TryGetValue(w.Id, out var a)) yield break;
         if (!plans.TryGetValue(a.S, out var pl)) plans[a.S] = pl = WallDetailer.Plan(p, res, a.S, r);
+        var at0 = a.S.Storeys[a.K]; bool under = pl.Soil.ContainsKey(at0);
+        if (pl.Basement is { } soil && a.S.Soil != 0 && (under || !pl.Seismic))
+        {
+            // diafragma që mban edhe dheun: e njëjta rrjetë në të dy faqet; muri i bazamentit dimensionohet faqe për faqe te detajuesi
+            if (under && asv > 0)
+            {
+                double need = WallDesign.SoilNeed(soil, at0.T, pl.BodyDia(at0, 1), pl.VStep(at0), pl.CoverIn, pl.CoverOut, pl.Dl, r);
+                yield return new("Shtytja e dheut: vertikalet", "EC2 6.1, 7.3.3", $"{asv / 2:0} mm²/m në çdo faqe", $"≥ {need:0} mm²/m (MEd = {Math.Max(soil.MSpan, soil.MSupport):0} kNm/m)", asv / 2 >= need * 0.98, "rrit Ø e vertikaleve të trupit ose zvogëlo hapin e tyre");
+            }
+            double vr = WallDesign.SoilShear(at0.T, pl.BodyDia(at0, a.S.Soil), pl.VStep(at0), pl.CoverOut, pl.Dl, r);
+            yield return new("Shtytja e dheut: prerja", "EC2 6.2.2(1)", $"VEd = {soil.VEd:0} kN/m", $"≤ VRd,c = {vr:0} kN/m", soil.VEd <= vr * 1.005, "zmadho trashësinë e murit ose klasën e betonit");
+        }
+        if (a.S.Kind == WallKind.Basement) yield break;
         if (!pl.Seismic || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L || L.NEd <= 0) yield break;
         bool h = r.Class == Ductility.DCH; double nu = L.Nu, max = WallConfinement.NuMax(r.Class);
         yield return new("νd i murit", h ? "EC8 5.5.3.4.1(2)" : "EC8 5.4.3.4.1(2)", $"{nu:0.00} (N = {L.NEd:0} kN, {pl.NFrom})", $"≤ {max:0.00}", nu <= max + 0.005,

@@ -436,18 +436,23 @@ public static partial class JoistSheet
         string Bt(int n, int dia, double len) => $"{n}Ø{dia} L={Num.Cm(len)}";
         var placedTop = new List<double>(); var placedBot = new List<(double X, double Y)>();
         double Len(List<P2> pth) { double s = 0; for (int q = 1; q < pth.Count; q++) s += (pth[q] - pth[q - 1]).Len; return Num.Up(s, 50); }
+        var tops = new List<(P2 At, int Nr, string S, bool Right, double X0, double X1)>();
         foreach (var b in bars.Where(b => b.Poz == 4))
         {
             int ml = Enumerable.Range(1, b.Path.Count - 1).OrderByDescending(q => (b.Path[q] - b.Path[q - 1]).Len).First();   // pjesa e gjatë, jo këmba
             var mid = (b.Path[ml - 1] + b.Path[ml]) / 2;
             if (b.End == 0) mid = new P2(Math.Max(Math.Min(mid.X, 600), b.Path.Min(q => q.X) + 200), mid.Y);
             if (b.End == 1) mid = new P2(Math.Min(Math.Max(mid.X, ln - 600), b.Path.Max(q => q.X) - 200), mid.Y);
-            var at = M(mid.X, mid.Y);
-            bool right = b.End == 0;
-            var lt = new P2(at.X, yTop);
-            d.L(at, lt, Layers.Thin);
-            PileSheet.Tag(d, lt, b.Nr, Bt(b.N, b.Dia, Len(b.Path)) + " sipër", right, 1.8);
+            tops.Add((M(mid.X, mid.Y), b.Nr, Bt(b.N, b.Dia, Len(b.Path)) + " sipër", b.End == 0, M(Math.Max(b.Path.Min(q => q.X), cl0) + 60, 0).X, M(Math.Min(b.Path.Max(q => q.X), cl1) - 60, 0).X));
         }
+        // dy etiketat që shikojnë nga njëra-tjetra nuk takohen: treguesit afrohen te mbështetjet, gjithmonë mbi shufrën e vet
+        double Wt(string s) => 5.1 + TextMetrics.Width(s, 1.8);
+        if (tops.Count == 2 && tops[0] is { Right: true } l0 && tops[1] is { Right: false } l1 && l0.At.X + Wt(l0.S) + Wt(l1.S) - l1.At.X is > 0 and var over)
+        {
+            tops[0] = l0 with { At = new P2(Math.Max(l0.At.X - over / 2, Math.Min(l0.X0, l0.At.X)), l0.At.Y) };
+            tops[1] = l1 with { At = new P2(Math.Min(l1.At.X + over / 2, Math.Max(l1.X1, l1.At.X)), l1.At.Y) };
+        }
+        foreach (var q in tops) { var lt = new P2(q.At.X, yTop); d.L(q.At, lt, Layers.Thin); PileSheet.Tag(d, lt, q.Nr, q.S, q.Right, 1.8); }
         int nb = 0;
         foreach (var b in bars.Where(b => b.Poz is 2 or 3).OrderBy(b => b.Poz))
         {

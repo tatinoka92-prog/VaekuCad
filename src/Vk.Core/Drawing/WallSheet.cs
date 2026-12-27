@@ -1174,7 +1174,7 @@ public static partial class WallSheet
         foreach (var nr in hpos)
         {
             var ps = book.Positions.First(q => q.Nr == nr);
-            var hs = HorSketch(ps, k, horFaces[nr], maxW);
+            var hs = HorSketch(ps, k, horFaces[nr], maxW, sets.First(b => book.PosOf.TryGetValue(b, out int q) && q == nr).Spacing);
             if (hs.Items.Count == 0) continue;
             var he = hs.Extents;
             d.Add(hs, new P2(2 - he.MinX, y - 2 - he.MaxY));
@@ -1207,7 +1207,7 @@ public static partial class WallSheet
     /// Horizontalja e thyer si te Objekti D: një shufër për faqe, thyerjet drejt njëra-tjetrës (brenda elementit skajor),
     /// brinjët në cm (skajet dhe mesi jashtë, thyerjet midis shufrave) dhe "(nr) ShØ12/15 L=285" djathtas.
     /// </summary>
-    static Drawing HorSketch(Position ps, double k, int faces, double maxW)
+    static Drawing HorSketch(Position ps, double k, int faces, double maxW, double step)
     {
         var d = new Drawing();
         var sk = ps.Sketch;
@@ -1217,7 +1217,7 @@ public static partial class WallSheet
         int lm = Enumerable.Range(1, sk.Count - 1).OrderByDescending(j => (sk[j] - sk[j - 1]).Len).First();
         double latMain = (sk[lm].X + sk[lm - 1].X) / 2;
         const double c = 1.5, gap = 8.5;
-        string tx = $"ShØ{ps.Dia:0}/{Num.Cm5(ps.Sample.Spacing)}  L={Num.Cm(ps.Length)}";
+        string tx = $"ShØ{ps.Dia:0}/{Num.Cm5(step)}  L={Num.Cm(ps.Length)}";
         for (int f = 0; f < Math.Max(1, faces); f++)
         {
             double yb = -f * gap, sg = f == 0 ? -1 : 1;
@@ -2024,6 +2024,8 @@ public static partial class WallSheet
         };
         if (a.Stacks.FirstOrDefault(s => s.OnWall) is { } ow)
             n.Add($"Muri fillon mbi murin e bazamentit{(ow.WallBaseMark.Length > 0 ? " " + ow.WallBaseMark : "")}: elementet skajore me stafat e tyre zbresin brenda tij deri te rrjeta e poshtme e themelit; vertikalet e trupit ankorohen l0. Betonohen bashkë me murin e bazamentit.");
+        if (sm.FirstOrDefault(x => x.Soil.Count > 0) is { Basement: { } sb } sp)
+            n.Add($"Katet nën tokë mbajnë edhe shtytjen e dheut{(a.Stacks.Count > 1 ? $" ({string.Join(", ", sm.Where(x => x.Soil.Count > 0).Select(x => x.S.Mark))})" : "")}: MEd = {Num.F(Math.Max(sb.MSupport, sb.MSpan), "0")} kNm/m, VEd = {Num.F(sb.VEd, "0")} kN/m; trupi {sp.VText(sp.Soil.Keys.First(), 1)} në të dy faqet, mbulesa nga dheu {Num.Cm5(sp.CoverOut)} cm. Hidroizolimi dhe drenazhi si te fleta tip e mureve të bazamentit.");
         if (sm.Any(x => x.Levels.Any(L => L.Piers.Any(q => L.Stub(q.A, q.B)))))
             n.Add("Shtyllëzat pranë dyerve me gjatësi ≤ 4t armohen si kolonë (EC2 9.6.1): vertikale dhe stafa të mbyllura në gjithë lartësinë, pa horizontale trupi.");
         if (a.Stacks.Any(s => s.Storeys.Any(st => st.Columns.Count > 0))) n.Add(ColumnNote);

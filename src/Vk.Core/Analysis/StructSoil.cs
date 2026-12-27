@@ -20,14 +20,14 @@ internal sealed partial class StructLoads
                     double h = (zw - (f.Slab!.Z - f.Slab.H)) / 1000; if (h <= 0) continue; double a = _plate[f.Plate].Area / 1e6; _m.PlateLoads.Add((f.Plate, "UW", Math.Round(-10 * h, 2))); _m.Uplift += 10 * h * a; _m.RaftArea += a;
                 }
         }
-        if (_r.SoilK0 <= 0 || _m.Plates.All(x => x.Cat != Cat.Wall) || Walls.Build(_p, _r, pools: false).Stacks.Where(s => s.Kind == WallKind.Basement && s.EarthSide != 0).ToList() is not { Count: > 0 } stacks) return;
+        if (_r.SoilK0 <= 0 || _m.Plates.All(x => x.Cat != Cat.Wall) || Walls.Build(_p, _r, pools: false).Stacks.Where(s => s.Soil != 0).ToList() is not { Count: > 0 } stacks) return;
         var of = new Dictionary<string, WallStack>(); foreach (var s in stacks) foreach (var st in s.Storeys) foreach (var e in st.Els) of.TryAdd(e.Id, s);
         _m.Cases.Add(new("EP", "EP", _r.WaterDepth >= 0 ? "Shtytja e dheut dhe ujit ne qetesi" : "Shtytja e dheut ne qetesi", 1, 1)); bool eq = _r.SeismicAg > 0 && _r.SoilSeismic; if (eq) _m.Cases.Add(new("EPE", "EP", "Shtesa sizmike e shtytjes (EC8-5 E.9)", 0, 0));
         var load = WallDesign.EarthLoad(zg, _r, 1, 1);
         foreach (var x in _m.Plates.Where(x => x.Cat == Cat.Wall && of.ContainsKey(x.Elem)))
         {
             var s = of[x.Elem]; var c = x.N.Aggregate(new P3(0, 0, 0), (a, n) => a + _m.At(n)); c = new P3(c.X / x.N.Length, c.Y / x.N.Length, c.Z / x.N.Length); if (c.Z >= zg) continue;
-            var into = s.Dir(s.Local(c.XY).X).Perp * -s.EarthSide; double kn = x.Area / 1e6 / x.N.Length, p = load(c.Z) * kn, q = eq ? WallDesign.EarthQuake(zg - Math.Min(s.FoundBot, s.Base.Z0), _r) * kn : 0;
+            var into = s.Dir(s.Local(c.XY).X).Perp * -s.Soil; double kn = x.Area / 1e6 / x.N.Length, p = load(c.Z) * kn, q = eq ? WallDesign.EarthQuake(zg - Math.Min(s.FoundBot, s.Base.Z0), _r) * kn : 0;
             foreach (int n in x.N) { Add("EP", n, new P3(into.X * p, into.Y * p, 0)); if (q > 0) Add("EPE", n, new P3(into.X * q, into.Y * q, 0)); }
         }
     }

@@ -1096,7 +1096,7 @@ public static partial class WallSheet
             $"Llogaritja: presion dheu në qetësi K0 = {Num.F(r.SoilK0, "0.00")}, γ = {Num.F(r.SoilGamma, "0")} kN/m³, mbingarkesë q = {Num.F(r.Surcharge, "0")} kPa{(quake > 0 ? $", me tërmet edhe ΔP = α·S·γ·H = {Num.F(quake, "0")} kPa (EC8-5 E.9)" : "")}; ULS 1.35·G + 1.5·Q, çarjet me kombinimin pothuajse të përhershëm; muri si tra i vazhduar, i ngulitur në themel, soletat mbështetje.",
         };
         if (b is not null)
-            n.Add($"Tipi {t.Name}: MEd = {Num.F(b.MSupport, "0.0")} kNm/m (baza, nga dheu), {Num.F(b.MSpan, "0.0")} kNm/m (hapësira, brenda); VEd = {Num.F(b.VEd, "0")} ≤ VRd,c = {Num.F(b.VRdc, "0")} kN/m; σs ≤ {Num.F(Math.Min(b.SigmaMaxIn, b.SigmaMaxOut), "0")} MPa për wk ≤ {Num.F(r.CrackWidth, "0.0#")} mm (EC2 7.3.3).");
+            n.Add($"Tipi {t.Name}: MEd = {Num.F(b.MSupport, "0.0")} kNm/m (baza, nga dheu), {Num.F(b.MSpan, "0.0")} kNm/m (hapësira, brenda); VEd = {Num.F(b.VEd, "0")} {(b.VEd <= b.VRdc * 1.005 ? "≤" : ">")} VRd,c = {Num.F(b.VRdc, "0")} kN/m{(b.VEd <= b.VRdc * 1.005 ? "" : " (NUK KALON: muri duhet më i trashë)")}; σs ≤ {Num.F(Math.Min(b.SigmaMaxIn, b.SigmaMaxOut), "0")} MPa për wk ≤ {Num.F(r.CrackWidth, "0.0#")} mm (EC2 7.3.3).");
         if (types.Select(x => x.Plan).FirstOrDefault(x => x.Levels.Any(l => l.Zones.Count > 0)) is { } cp)
             n.Add($"Ku muri ndryshon kënd ose takon një mur tjetër: koloncinë në gjithë lartësinë, me stafa të mbyllura Ø{cp.Dst}/{Num.Cm5(cp.SCrit)} cm dhe vertikale Ø{cp.De} në të dy krahët. Te këndet mbi 100° stafa është një e vetme dhe thyhet bashkë me murin; te këndet më të vogla stafat e dy krahëve kapërthehen.");
         if (types.Any(x => x.Stacks.Any(s => s.Storeys.Any(st => st.Columns.Count > 0)))) n.Add(ColumnNote);

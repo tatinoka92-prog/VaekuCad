@@ -19,7 +19,9 @@ public class SlabSheetTests
     static readonly Lazy<VkProject> Organic = new(() => Demo.PlansOrganic());
     static readonly Lazy<List<SlabFloorDesign>> PlanDesign = new(() => SlabDesign.Run(Plans.Value, R));
     static readonly Lazy<List<SlabFloorDesign>> OrganicDesign = new(() => SlabDesign.Run(Organic.Value, R));
-    static readonly Lazy<List<Sheet>> PlanSheets = new(() => Pipeline.SlabSheets(Plans.Value, R, new List<string>()));
+    static readonly Lazy<List<Sheet>> AllSheets = new(() => Pipeline.SlabSheets(Plans.Value, R, new List<string>()));
+    /// <summary>Fletët me plan; detaji që nuk nxë pranë asnjë plani ka fletën e vet.</summary>
+    static readonly Lazy<List<Sheet>> PlanSheets = new(() => AllSheets.Value.Where(s => s.Title.StartsWith("ARMIMI")).ToList());
 
     static IEnumerable<SlabSet> Mesh(IEnumerable<SlabFloorDesign> d) => d.SelectMany(f => f.Sets).Where(s => s.Role == SlabSet.Mesh);
 
@@ -29,6 +31,8 @@ public class SlabSheetTests
         var sheets = PlanSheets.Value;
         var fls = PlanDesign.Value;
         Assert.Equal(fls.Count * 4, sheets.Count);
+        // detaji i skajit të radierit nuk humbet: në fletën më të vogël, pas planeve të radierit
+        var det = Assert.Single(AllSheets.Value.Except(sheets)); Assert.StartsWith("RADIERI: DETAJI I SKAJIT DHE KALORËSIT", det.Title); Assert.Equal(Formats.A3.Name, det.Format.Name); Assert.Equal("K-TH-05", det.Code);
         Assert.All(sheets, s => Assert.Equal("1:100", s.Scales));
         Assert.All(sheets, s => Assert.Matches(@"^K-(S|TH)-\d\d$", s.Code));
         Assert.Equal(4, sheets.Count(s => s.Code.StartsWith("K-TH-")));

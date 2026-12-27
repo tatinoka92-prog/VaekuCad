@@ -195,10 +195,13 @@ public sealed class WallPlan
     public bool HasHand { get; set; }
     // vlerat e katit: ato të gjithë murit, veç kur inxhinieri i ka ndryshuar te "Armimi"
     public int EndDia(WallStorey st) => Own(st) is { De: > 0 } h ? h.De : De;
-    public int BodyDia(WallStorey st, int f) => Own(st) is { } h ? Earth != 0 && f == Earth ? h.DvOut > 0 ? h.DvOut : DvOut : h.Dv > 0 ? h.Dv : DvIn : Dv(f);
-    public double VStep(WallStorey st) => Own(st) is { Sv: > 0 } h ? h.Sv : Sv;
-    public int HorDia(WallStorey st) => Own(st) is { Dh: > 0 } h ? h.Dh : Dh;
-    public double HStep(WallStorey st) => Own(st) is { Sh: > 0 } h ? h.Sh : Sh;
+    public int BodyDia(WallStorey st, int f) => Own(st) is { } h && (Earth != 0 && f == Earth ? h.DvOut : h.Dv) is > 0 and var d ? d : Under(st)?.Dv ?? Dv(f);
+    public double VStep(WallStorey st) => Own(st) is { Sv: > 0 } h ? h.Sv : Under(st)?.Sv ?? Sv;
+    public int HorDia(WallStorey st) => Own(st) is { Dh: > 0 } h ? h.Dh : Under(st)?.Dh ?? Dh;
+    public double HStep(WallStorey st) => Own(st) is { Sh: > 0 } h ? h.Sh : Under(st)?.Sh ?? Sh;
+    /// <summary>Diafragma ose kafazi me dhe në njërën anë: rrjeta e trupit në katet nën tokë (<see cref="Basement"/> jep llogaritjen); bosh te muret e tjera.</summary>
+    public Dictionary<WallStorey, (int Dv, double Sv, int Dh, double Sh)> Soil { get; } = new();
+    (int Dv, double Sv, int Dh, double Sh)? Under(WallStorey st) => Soil.Count > 0 && Soil.TryGetValue(st, out var m) ? m : null;
     /// <summary>Ø e stafës që përcakton vendin e vertikaleve të skajit.</summary>
     public int HoopDia(WallStorey st) => Own(st) is { Dst: > 0 } h ? h.Dst : Dst;
     /// <summary>Vija qendrore e stafës së skajit: largësia ndërmjet dy krahëve të gjatë (b0 e bërthamës).</summary>
@@ -228,18 +231,19 @@ public sealed class WallPlan
     /// <summary>Faqja nga dheu (+1/−1); 0 te muret sizmike.</summary>
     public int Earth => S.EarthSide;
     public int Dv(int f) => Earth != 0 && f == Earth ? DvOut : DvIn;
-    public double Cover(int f) => Earth != 0 && f == Earth ? CoverOut : CoverIn;
+    /// <summary>Mbulesa e faqes f në kat: nga dheu më e trashë (te diafragma vetëm në katet nën tokë).</summary>
+    public double Cover(WallStorey st, int f) => Earth != 0 && f == Earth || S.Soil != 0 && f == S.Soil && Soil.ContainsKey(st) ? CoverOut : CoverIn;
     /// <summary>v i vertikaleve në faqen f (zona = elementi skajor).</summary>
     public double VVert(WallStorey st, int f, bool zone)
     {
         int d = zone ? EndDia(st) : BodyDia(st, f), dh = HorDia(st), dst = HoopDia(st);
         double inset = Seismic ? (zone && Crank ? dst + dh : Math.Max(dh, zone ? dst : Dl)) + d / 2.0 : (zone ? dst : Dl) + d / 2.0;
-        return st.Off + f * (st.T / 2 - Cover(f) - inset);
+        return st.Off + f * (st.T / 2 - Cover(st, f) - inset);
     }
     /// <summary>v i horizontaleve në faqen f.</summary>
     public double VHor(WallStorey st, int f) => Seismic
-        ? st.Off + f * (st.T / 2 - Cover(f) - HorDia(st) / 2.0)
-        : st.Off + f * (st.T / 2 - Cover(f) - Math.Max(Dl + BodyDia(st, f), Levels.Any(L => L.Zones.Count > 0) ? HoopDia(st) + EndDia(st) : 0) - HorDia(st) / 2.0);
+        ? st.Off + f * (st.T / 2 - Cover(st, f) - HorDia(st) / 2.0)
+        : st.Off + f * (st.T / 2 - Cover(st, f) - Math.Max(Dl + BodyDia(st, f), Levels.Any(L => L.Zones.Count > 0) ? HoopDia(st) + EndDia(st) : 0) - HorDia(st) / 2.0);
     /// <summary>"Ø12/20" e vertikaleve të trupit në faqen f.</summary>
     public string VText(int f) => $"Ø{Dv(f)}/{Num.Cm5(Sv)}";
     public string VText(WallStorey st, int f) => $"Ø{BodyDia(st, f)}/{Num.Cm5(VStep(st))}";
@@ -337,6 +341,13 @@ public static partial class WallDetailer
             pl.Sv = Math.Min(bd.VIn.S, bd.VOut.S);
             pl.Dh = bd.H.Dia; pl.Sh = bd.H.S;
         }
+        else if (s.Soil != 0 && Walls.Ground(p) is var zs && s.Storeys.TakeWhile(st => st.Z1 <= zs + 300).ToList() is { Count: > 0 } under)
+        {
+            // diafragma që mban dhe: katet nën tokë edhe si mur bazamenti; mbi tokë rrjeta e saj
+            pl.CoverOut = Math.Max(r.CoverEarth, pl.CoverIn);
+            pl.Basement = WallDesign.Basement(under.Min(st => st.T), under.Select(st => st.Z1).Prepend(s.Base.Z0).ToList(), Math.Max(zs, under[^1].Z1), r, pl.CoverIn, pl.CoverOut, pl.Dl, s.FoundBot);
+            foreach (var st in under) pl.Soil[st] = WallDesign.SoilMesh(pl.Basement, st.T, pl.DvIn, pl.Sv, pl.Dh, pl.Sh, pl.CoverIn, pl.CoverOut, pl.Dl, r);
+        }
         // zona kritike: baza = themeli, ose maja e bazamentit të ngurtë (+ një kat poshtë në bazament)
         double zgr = Walls.Ground(p);
         double zb = s.Base.Z0;
@@ -373,7 +384,7 @@ public static partial class WallDetailer
                 }
                 if (ok) break;
             }
-            double b0c = t - 2 * pl.CoverIn - pl.Dst;
+            double b0c = t - pl.CoverIn - (pl.Soil.Count > 0 ? pl.CoverOut : pl.CoverIn) - pl.Dst;
             pl.SCrit = WallDesign.HoopCrit(b0c, pl.De, r);
             pl.SNorm = WallDesign.HoopNormal(pl.De, t, r);
         }
@@ -388,13 +399,13 @@ public static partial class WallDetailer
         var mv = p.Manual.Get(Kind, Key(s));
         if (mv.Count > 0)
         {
-            if (ManualValues.Mesh(mv, "vertikale") is { } vv) { pl.DvIn = pl.DvOut = vv.D; pl.Sv = vv.S; }
-            if (ManualValues.Mesh(mv, "horizontale") is { } hh) { pl.Dh = hh.D; pl.Sh = hh.S; }
+            if (ManualValues.Mesh(mv, "vertikale") is { } vv) { pl.DvIn = pl.DvOut = vv.D; pl.Sv = vv.S; foreach (var k in pl.Soil.Keys.ToList()) pl.Soil[k] = pl.Soil[k] with { Dv = vv.D, Sv = vv.S }; }
+            if (ManualValues.Mesh(mv, "horizontale") is { } hh) { pl.Dh = hh.D; pl.Sh = hh.S; foreach (var k in pl.Soil.Keys.ToList()) pl.Soil[k] = pl.Soil[k] with { Dh = hh.D, Sh = hh.S }; }
             if (ManualValues.Dia(mv, "skajet Ø") is { } de)
             {
                 pl.De = de;
                 if (!pl.Seismic) pl.SCrit = pl.SNorm = WallDesign.HoopNormal(de, t, r);
-                else { pl.SCrit = WallDesign.HoopCrit(t - 2 * pl.CoverIn - pl.Dst, de, r); pl.SNorm = WallDesign.HoopNormal(de, t, r); }
+                else { pl.SCrit = WallDesign.HoopCrit(t - pl.CoverIn - (pl.Soil.Count > 0 ? pl.CoverOut : pl.CoverIn) - pl.Dst, de, r); pl.SNorm = WallDesign.HoopNormal(de, t, r); }
             }
             if (ManualValues.Stirrups(mv, "stafat") is { } st) { pl.Dst = st.Dia; pl.SCrit = st.SCrit; pl.SNorm = st.SNormal; }
             Relay(pl, r);

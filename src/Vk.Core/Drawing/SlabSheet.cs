@@ -1363,7 +1363,7 @@ public static class SlabSheet
                     double rowW = (pl.Pt is not null && pl.PtDown ? pl.Pt.Extents.W + pg : 0) + (pl.Det?.Extents.W ?? 0) + tw;
                     double dx = Math.Min(x + u.MinX, a.MinX + availW - rowW);
                     if (pl.Pt is not null && pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(dx - pe.MinX, yTop - ph - Gap - pe.MaxY)); dx += pe.W + pg; }
-                    foreach (var b in pl.Under) { var be = b.Extents; c.Add(b, new P2(dx - be.MinX, yTop - ph - Gap - be.MaxY)); dx += be.W + Gap; }
+                    foreach (var b in pl.Under) { var be = b.Extents; c.AddNested(b, new P2(dx - be.MinX, yTop - ph - Gap - be.MaxY)); dx += be.W + Gap; }
                     if (pl.Det is not null) { var de = pl.Det.Extents; c.Add(pl.Det, new P2(dx - de.MinX, yTop - ph - Gap - de.MaxY)); }
                     if (pl.Pt is not null && !pl.PtDown) { var pe = pl.Pt.Extents; c.Add(pl.Pt, new P2(Math.Min(sr, a.MaxX - pe.W) - pe.MinX, y - pe.MinY)); y += pe.H + Gap; }
                     for (int col = 0; col < pl.Cols.Count; col++)

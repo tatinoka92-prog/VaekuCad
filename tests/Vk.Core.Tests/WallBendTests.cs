@@ -13,7 +13,7 @@ public class WallBendTests
     {
         return new Element
         {
-            Id = id, Mark = id, Cat = Cat.Wall, Type = basement ? "MUR BAZAMENTI" : "MUR", Role = basement ? "basement" : "", B = t, H = 3000,
+            Id = id, Mark = basement ? "MP-" + id : id, Cat = Cat.Wall, Type = basement ? "MUR BAZAMENTI" : "MUR", Role = basement ? "basement" : "", B = t, H = 3000,
             P1 = new P3(a.X, a.Y, z), P2 = new P3(b.X, b.Y, z),
         };
     }

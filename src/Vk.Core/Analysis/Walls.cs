@@ -124,6 +124,11 @@ public sealed class WallStack
     public double FoundBot { get; set; }
     /// <summary>Muri i bazamentit: +1 dheu në anën +N, −1 në anën −N, 0 = s'ka dhe.</summary>
     public int EarthSide { get; set; }
+    /// <summary>
+    /// Ana ku dheu shtyn vërtet murin nën tokë (+1/−1), 0 kur ka ndërtesë në të dyja anët. Vlen edhe për diafragmën dhe kafazin që
+    /// vazhdojnë mbi tokë: ato mbeten mure sizmike, por katet e tyre nën tokë mbajnë edhe shtytjen e dheut.
+    /// </summary>
+    public int Soil { get; set; }
     /// <summary>Firma e armimit (muret identike grupohen).</summary>
     public string Signature { get; set; } = "";
 
@@ -632,7 +637,7 @@ public static class Walls
     // ------------------------------------------------------------------ klasifikimi
 
     static readonly string[] CoreWords = { "ASHENS", "KAFAZ", "LIFT", "CORE", "ELEV", "BERTHAM", "BËRTHAM" };
-    static readonly string[] BasementWords = { "PODRUM", "BAZAM", "PERIMETR", "RETAIN", "MBAJT", "MP-", "MP " };
+    static readonly string[] BasementWords = { "PODRUM", "BAZAM", "PERIMETR", "RETAIN", "MBAJT", "MP-", "MP " }, HoldWords = { "RETAIN", "MBAJT" };
 
     static string Words(WallStack s) =>
         string.Join(" ", s.Storeys.SelectMany(st => st.Els).Select(e => (e.Type + " " + e.Mark).ToUpperInvariant())) + " ";
@@ -672,13 +677,17 @@ public static class Walls
         var others = new List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)>();
         foreach (var s in stacks) others.Add((s.At(s.U0, s.Base.Off), s.At(s.U1, s.Base.Off), s.Base.Z0, s.Top, s));
         foreach (var c in p.Of(Cat.Column)) others.Add((c.P1.XY, c.P1.XY, c.P1.Z, c.P2.Z, null));
-        foreach (var s in stacks.Where(s => s.Kind != WallKind.Core || loose.Contains(s)))
+        foreach (var s in stacks)
         {
             bool below = s.Storeys.All(st => st.Z1 <= zg + 300);
-            bool hint = BasementWords.Any(w => Words(s).Contains(w));
-            if (!below && !hint) continue;
-            int side = EarthSide(s, others, zg);
-            if (side == 0 && !hint) continue;
+            // muri që ngjitet mbi tokë është diafragmë, edhe kur tipi i tij quhet "bazament"; mbetet mur kundër dheut vetëm kur atje lart
+            // tipi thotë "mbajtës" ose marka është MP
+            var up = s.Storeys.Where(st => st.Z0 >= zg - 300 && st.Height > 1500).SelectMany(st => st.Els).ToList();
+            bool hint = up.Count == 0 ? BasementWords.Any(w => Words(s).Contains(w))
+                : up.Any(e => HoldWords.Any(w => e.Type.Contains(w, StringComparison.OrdinalIgnoreCase)) || e.Mark.StartsWith("MP", StringComparison.OrdinalIgnoreCase));
+            int side = below || hint || s.Base.Z0 <= zg - 2000 ? EarthSide(s, others, zg) : 0;
+            s.Soil = side;
+            if (s.Kind == WallKind.Core && !loose.Contains(s) || !below && !hint || side == 0 && !hint) continue;
             s.Kind = WallKind.Basement;
             s.EarthSide = side != 0 ? side : -1;
         }
@@ -777,7 +786,7 @@ public static class Walls
     static (Dictionary<WallStack, string> Marks, List<WallAssembly> Asm) Alone(VkProject p, List<WallStack> stacks)
     {
         var asm = Classify(p, stacks, Assemble(p, stacks, false)); Name(p, stacks, asm);
-        var marks = new Dictionary<WallStack, string>(ReferenceEqualityComparer.Instance); foreach (var s in stacks) { marks[s] = s.Mark; s.Mark = ""; s.Kind = WallKind.Seismic; s.EarthSide = 0; }
+        var marks = new Dictionary<WallStack, string>(ReferenceEqualityComparer.Instance); foreach (var s in stacks) { marks[s] = s.Mark; s.Mark = ""; s.Kind = WallKind.Seismic; s.EarthSide = s.Soil = 0; }
         return (marks, asm);
     }
 

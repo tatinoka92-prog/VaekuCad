@@ -75,7 +75,6 @@ public sealed class JoistDir
     public string StText => StDia == 0 ? "–" : StLen.Any(l => l > 0) ? $"Ø{StDia}/{Num.Cm5(StEnd.Where((_, k) => StLen[k] > 0).Min())}/{Num.Cm5(StS)}" : $"Ø{StDia}/{Num.Cm5(StS)}";
     /// <summary>Prerja që mban brinja te mbështetja k (kN).</summary>
     public double VRd(int k) => Band[k] > 0 ? VRdcFull[k] : Math.Max(VRdc[k], StDia > 0 && StLen[k] > 0 ? VRds[k] : 0);
-    public bool Owned(int k, int self) => Ends[k] == JoistEnd.Cont && (Nb[k] < 0 || Nb[k] > self);
     public string EndName(int k) => Ends[k] switch { JoistEnd.Cont => "vazhd.", JoistEnd.Free => "i lirë", _ => "skaj" };
     public string TopText(int k) => Top[k].N > 0 ? $"{Top[k].N}Ø{Top[k].D}" : "–";
     public double AsBotProv => NBase * Urim.Area(DiaBase) + NBot * Urim.Area(DiaBot);
@@ -773,9 +772,50 @@ public static partial class JoistDesign
     }
     public const string Rib = "e brinjës", Dist = "e brinjës shpërndarëse", TipBand = "e brezit";
 
-    /// <summary>Shufrat e një brinje me numrat e tabelës (për fletën): sipas tipit dhe drejtimit.</summary>
+    /// <summary>Skaji i panelit fqinj mbi të njëjtën mbështetje, kur edhe ai ka këtë panel si fqinj; null kur fqinji (më i gjerë) shikon një panel tjetër.</summary>
+    static (JoistPanel Pn, JoistDir Dr, int K)? Across(JoistFloor jf, JoistPanel pn, JoistDir dr, int k)
+    {
+        if (dr.Ends[k] != JoistEnd.Cont || dr.Nb[k] < 0) return null;
+        var nb = jf.Panels[dr.Nb[k]]; if (nb.Dirs.FirstOrDefault(x => Math.Abs(x.W.Dot(dr.W)) > 0.9) is not { } nd) return null;
+        int kk = nd.Nb[0] == pn.Index ? 0 : nd.Nb[1] == pn.Index ? 1 : -1; return kk < 0 ? null : (nb, nd, kk);
+    }
+
+    /// <summary>
+    /// Shufrat mbi një mbështetje të përbashkët numërohen një herë: nga paneli me numrin më të vogël, për brinjët e veta që nuk i numëron një
+    /// panel tjetër përballë; paneli që e shikon fqinjin pa u parë prej tij numëron të vetat. 0 brinjë = i numëron paneli By.
+    /// </summary>
+    static (int Ribs, (JoistPanel Pn, JoistDir Dr, int K)? By) OwnRibs(JoistFloor jf, JoistPanel pn, JoistDir dr, int k)
+    {
+        if (dr.Zone || dr.Ends[k] != JoistEnd.Cont) return (dr.Ribs, null);
+        var o = Across(jf, pn, dr, k); if (o is { } q && q.Pn.Index < pn.Index) return (0, o);
+        (JoistPanel Pn, JoistDir Dr, int K)? big = null;
+        double side = k == 0 ? -1 : 1; int rest = dr.Ribs;
+        foreach (var x in jf.Panels.Where(x => x != pn))
+            foreach (var d in x.Dirs.Where(d => Math.Abs(d.W.Dot(dr.W)) > 0.9))
+                for (int j = 0; j < 2; j++) if (d.Nb[j] == pn.Index && Across(jf, x, d, j) is null && (d.Face[j] - dr.Face[1 - k]).Dot(dr.W) * side > 0.6 * dr.Ln)
+                    { rest -= d.Ribs; if (big is not { } g || d.Ribs > g.Dr.Ribs) big = (x, d, j); }
+        rest = Math.Max(rest, o is { } m ? Math.Min(m.Dr.Ribs, dr.Ribs) : 0); return (rest, rest > 0 ? null : big);
+    }
+
+    /// <summary>
+    /// Shufrat e një brinje me numrat e tabelës (për fletën). Mbi mbështetjen që e numëron fqinji vizatohet shufra e tij, e njëjta që është
+    /// në tabelë, edhe kur dritat e dy paneleve ndryshojnë.
+    /// </summary>
     public static List<(int Poz, string Name, int N, int Dia, List<P2> Path, int End, int Nr)> RibBarsNumbered(Urim r, JoistFloor jf, JoistPanel pn, JoistDir dr) =>
-        RibBars(r, pn, dr).Select(x => (x.Poz, x.Name, x.N, x.Dia, x.Path, x.End, jf.Bars.FirstOrDefault(b => b.Key == BarKey(x.Poz, x.Name, x.Dia, x.Path, dr, pn))?.Nr ?? 0)).ToList();
+        RibBars(r, pn, dr).Select(x =>
+        {
+            int Nr(string key) => jf.Bars.FirstOrDefault(b => b.Key == key)?.Nr ?? 0;
+            if (x.End >= 0 && OwnRibs(jf, pn, dr, x.End).By is { } o)
+            {
+                var own = RibBars(o.Pn.R, o.Pn, o.Dr).FirstOrDefault(b => b.Poz == x.Poz && b.End == o.K);
+                if (own.Path is { } pth)
+                {
+                    double a = o.K == 0 ? -1 : 1, xa = o.K == 0 ? 0 : o.Dr.Ln, b = x.End == 0 ? -1 : 1, xb = x.End == 0 ? 0 : dr.Ln;
+                    return (own.Poz, own.Name, own.N, own.Dia, pth.Select(q => new P2(xb + b * (dr.T[x.End] - a * (q.X - xa)), q.Y)).ToList(), x.End, Nr(BarKey(own.Poz, own.Name, own.Dia, pth, o.Dr, o.Pn)));
+                }
+            }
+            return (x.Poz, x.Name, x.N, x.Dia, x.Path, x.End, Nr(BarKey(x.Poz, x.Name, x.Dia, x.Path, dr, pn)));
+        }).ToList();
 
     static string Dirw(JoistPanel pn, JoistDir dr) => pn.Cross ? (dr.First ? " X" : " Y") : "";
 
@@ -851,8 +891,8 @@ public static partial class JoistDesign
                 }
                 foreach (var (poz, name, n, dia, path, end) in RibBars(pn.R, pn, dr))
                 {
-                    if (end >= 0 && dr.Ends[end] == JoistEnd.Cont && !dr.Owned(end, pn.Index)) continue;
-                    Add(BarKey(poz, name, dia, path, dr, pn), $"Poz. {poz} {name}", dia, 0, n * dr.Ribs, path, $"{n} për brinjë");
+                    int ribs = end >= 0 ? OwnRibs(jf, pn, dr, end).Ribs : dr.Ribs; if (ribs <= 0) continue;
+                    Add(BarKey(poz, name, dia, path, dr, pn), $"Poz. {poz} {name}", dia, 0, n * ribs, path, $"{n} për brinjë");
                 }
                 if (dr.DistRibs > 0)
                 {

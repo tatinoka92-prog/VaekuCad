@@ -166,7 +166,7 @@ public sealed partial class WallBench
         var st = Pl.Levels[i].St; double kg = st.Bars.Sum(b => Urim.KgPerM(b.Dia) * b.BarLength / 1000 * b.Pieces), m3 = (st.Length * st.Height - st.Openings.Sum(o => (o.U1 - o.U0) * (Math.Min(o.Z1, st.Z1) - Math.Max(o.Z0, st.Z0)))) * st.T / 1e9; return (kg, kg / Math.Max(m3, 0.01));
     }
     /// <summary>"t=25 · Ø12/20 · Ø10/20" për listën e kateve.</summary>
-    public string StoreyText(int i) { var st = Pl.Levels[i].St; string v = Basement && Pl.BodyDia(st, 1) != Pl.BodyDia(st, -1) ? $"Ø{Pl.BodyDia(st, -Pl.Earth)}|{Pl.BodyDia(st, Pl.Earth)}" : $"Ø{Pl.BodyDia(st, 1)}"; return $"t={Num.Cm(st.T)} · {v}/{Num.Cm5(Pl.VStep(st))}"; }
+    public string StoreyText(int i) { var st = Pl.Levels[i].St; string v = Pl.BodyDia(st, 1) != Pl.BodyDia(st, -1) ? $"Ø{Pl.BodyDia(st, -Pl.Earth)}|{Pl.BodyDia(st, Pl.Earth)}" : $"Ø{Pl.BodyDia(st, 1)}"; return $"t={Num.Cm(st.T)} · {v}/{Num.Cm5(Pl.VStep(st))}"; }
 
     // ================================================================== rrjeta
 
@@ -180,12 +180,12 @@ public sealed partial class WallBench
     {
         if (step is { } s0 && (s0 < 50 || s0 > 400)) return Say("Hapi i rrjetës: nga 5 deri 40 cm."); return Do(dia is { } d0 ? $"vertikalet{(earth ? " nga dheu" : "")} Ø{d0}" : $"vertikalet çdo {Num.Cm5(step ?? 0)} cm", (h, lv) =>
         {
-            if (dia is { } d) { if (Pl.Earth != 0 && earth) h.DvOut = d == Prog.DvOut ? 0 : d; else h.Dv = d == Prog.DvIn ? 0 : d; } if (step is { } s) h.Sv = Math.Abs(s - Prog.Sv) < 0.5 ? 0 : s; return null;
+            if (dia is { } d) { if (Pl.Earth != 0 && earth) h.DvOut = d == Prog.DvOut ? 0 : d; else h.Dv = d == Prog.BodyDia(St, Pl.Earth == 0 ? 1 : -Pl.Earth) ? 0 : d; } if (step is { } s) h.Sv = Math.Abs(s - Prog.VStep(St)) < 0.5 ? 0 : s; return null;
         });
     }
     public bool SetHor(int? dia = null, double? step = null)
     {
-        if (step is { } s0 && (s0 < 50 || s0 > 400)) return Say("Hapi i rrjetës: nga 5 deri 40 cm."); return Do(dia is { } d0 ? $"horizontalet Ø{d0}" : $"horizontalet çdo {Num.Cm5(step ?? 0)} cm", (h, lv) => { if (dia is { } d) h.Dh = d == Prog.Dh ? 0 : d; if (step is { } s) h.Sh = Math.Abs(s - Prog.Sh) < 0.5 ? 0 : s; return null; });
+        if (step is { } s0 && (s0 < 50 || s0 > 400)) return Say("Hapi i rrjetës: nga 5 deri 40 cm."); return Do(dia is { } d0 ? $"horizontalet Ø{d0}" : $"horizontalet çdo {Num.Cm5(step ?? 0)} cm", (h, lv) => { if (dia is { } d) h.Dh = d == Prog.HorDia(St) ? 0 : d; if (step is { } s) h.Sh = Math.Abs(s - Prog.HStep(St)) < 0.5 ? 0 : s; return null; });
     }
     public bool HandMesh => Hand is { } h && (h.Dv > 0 || h.DvOut > 0 || h.Sv > 0 || h.Dh > 0 || h.Sh > 0);
     public bool ResetMesh() => !HandMesh ? Say("Rrjeta është ajo e programit.") : Do("Rrjeta u kthye te ajo e programit", (h, _) => { h.Dv = h.DvOut = h.Dh = 0; h.Sv = h.Sh = 0; return null; });

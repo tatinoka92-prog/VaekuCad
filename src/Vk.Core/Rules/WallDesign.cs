@@ -272,6 +272,39 @@ public static class WallDesign
     public static double EarthQuake(double h, Urim r) => Math.Max(0, r.SeismicAg * r.ImportanceI * r.SoilS * r.SoilGamma * h / 1000);
 
     /// <summary>
+    /// Një faqe e murit kundër dheut me Ø d çdo s: As e kërkuar (ULS, gjysma e 0.002·Ac, As,min), σs dhe kufiri i saj për çarjet; null kur nuk mjafton.
+    /// </summary>
+    static (double As, double Sig, double Max)? Face(int d, double s, double mU, double mQ, double t, double cover, int linkDia, Urim r)
+    {
+        double dd = t - cover - linkDia - d / 2.0, asP = Urim.Area(d) * 1000 / s, asR = Math.Max(0.001 * 1000 * t, Math.Max(AsBending(mU, dd, r), Eurocode.AsMinFlexure(1000, dd, r.Fck, r.Fyk)));
+        if (asP < asR) return null; double sig = mQ > 0 ? mQ * 1e6 / (asP * 0.9 * dd) : 0, max = SigmaMax(d, s, r.CrackWidth); return sig > max ? null : (asR, sig, max);
+    }
+
+    /// <summary>
+    /// Trupi i diafragmës në katet nën tokë, i njëjtë në të dy faqet: hapi i kateve lart mbahet kur një Ø më i madh mjafton (shufrat
+    /// vazhdojnë drejt), përndryshe hapi i <see cref="Basement"/>. Horizontalet dendësohen sa kërkon pengimi te baza.
+    /// </summary>
+    public static (int Dv, double Sv, int Dh, double Sh) SoilMesh(BasementResult b, double t, int dv, double sv, int dh, double sh, double coverIn, double coverOut, int linkDia, Urim r)
+    {
+        bool Both(int d, double s) => Face(d, s, b.MSpan, b.MSpanQp, t, coverIn, linkDia, r) is not null && Face(d, s, b.MSupport, b.MSupportQp, t, coverOut, linkDia, r) is not null && (b.VRdc < b.VEd || SoilShear(t, d, s, coverOut, linkDia, r) >= b.VEd);
+        int d0 = r.BasementDia.Append(dv).Distinct().OrderBy(x => x).FirstOrDefault(x => x >= dv && Both(x, sv)); double s0 = sv;
+        if (d0 == 0) (d0, s0) = (Math.Max(dv, Math.Max(b.VIn.Dia, b.VOut.Dia)), Math.Min(sv, Math.Min(b.VIn.S, b.VOut.S)));
+        double asv = Urim.Area(d0) * 1000 / s0;
+        foreach (var d in r.BasementDia.Append(dh).Distinct().OrderBy(x => x).Where(x => x >= dh))
+            for (double s = sh; s >= 100; s -= r.SpacingStep) if (Urim.Area(d) * 1000 / s >= HorNeed(asv, t, d, r)) return (d0, s0, d, s);
+        return (d0, s0, Math.Max(dh, b.H.Dia), Math.Min(sh, b.H.S));
+    }
+    /// <summary>VRd,c (kN/m) e murit me Ø d çdo s nga ana e dheut.</summary>
+    public static double SoilShear(double t, double d, double s, double coverOut, int linkDia, Urim r) => VRdc(t - coverOut - linkDia - d / 2, Urim.Area(d) * 1000 / s, r.Fck);
+    /// <summary>As (mm²/m) që shtytja e dheut kërkon në çdo faqe të rrjetës simetrike Ø d çdo s: ULS, minimumi dhe çarjet, faqja më e ngarkuar.</summary>
+    public static double SoilNeed(BasementResult b, double t, double d, double s, double coverIn, double coverOut, int linkDia, Urim r)
+    {
+        double One(double mU, double mQ, double c) { double dd = t - c - linkDia - d / 2; return Math.Max(Math.Max(AsBending(mU, dd, r), Eurocode.AsMinFlexure(1000, dd, r.Fck, r.Fyk)), mQ * 1e6 / (0.9 * dd * SigmaMax(d, s, r.CrackWidth))); }
+        return Math.Max(One(b.MSpan, b.MSpanQp, coverIn), One(b.MSupport, b.MSupportQp, coverOut));
+    }
+    static double HorNeed(double asv, double t, int d, Urim r) => Math.Max(Math.Max(0.25 * asv, 0.0005 * 1000 * t), AsRestraint(t, d, r));
+
+    /// <summary>
     /// Murri i bazamentit: momentet nga shtytja e dheut (ULS 1.35/1.50, pothuajse i përhershëm 1.0/0.3), hekuri në të dy
     /// faqet, kontrolli i çarjeve (Tab. 7.2N/7.3N), prerja dhe hekuri horizontal kundër pengimit.
     /// <paramref name="supports"/>: kuotat e radierit dhe të soletave (mm), nga poshtë lart; <paramref name="zg"/>: toka.
@@ -285,40 +318,39 @@ public static class WallDesign
         double mSp = Math.Max(0, uls.Moments.Max(x => x.M)), mSu = Math.Max(0, -uls.Moments.Min(x => x.M)); bool quake = false;
         if (dp > 0) { double a = Math.Max(0, siz.Moments.Max(x => x.M)), b = Math.Max(0, -siz.Moments.Min(x => x.M)); quake = a > mSp || b > mSu; mSp = Math.Max(mSp, a); mSu = Math.Max(mSu, b); }
         double qSp = Math.Max(0, qp.Moments.Max(x => x.M)), qSu = Math.Max(0, -qp.Moments.Min(x => x.M));
-        double asMinFace = 0.001 * 1000 * t;   // gjysma e 0.002·Ac në çdo faqe
         // vertikalet: zgjedh Ø dhe hapin më të lehtë që plotëson ULS, minimumin dhe çarjet
-        (int Dia, double S, double As, double Sig, double SigMax) Pick(double mU, double mQ, double cover)
+        // EC2 6.2.1(8): për ngarkesë të shpërndarë prerja kontrollohet në largësinë d nga faqja e mbështetjes
+        double pBase = EarthLoad(zg, r, 1.35, 1.5)(supports[0]);
+        double Shear(double dd) { double v = Math.Max(0, uls.VMax - pBase * dd / 1000); return dp > 0 ? Math.Max(v, siz.VMax - (still(supports[0]) + dp) * dd / 1000) : v; }
+        (int Dia, double S, double As, double Sig, double SigMax) Pick(double mU, double mQ, double cover, bool shear = false)
         {
             (int, double, double, double, double) best = default; double bestW = double.MaxValue;
             foreach (var d in r.BasementDia)
                 for (double s = Math.Min(r.WallBodySpacing, BodyMax(t, r.Class, d)); s >= 100; s -= r.SpacingStep)
                 {
-                    double dd = t - cover - linkDia - d / 2.0;
-                    double asP = Urim.Area(d) * 1000 / s;
-                    double asR = Math.Max(asMinFace, Math.Max(AsBending(mU, dd, r), Eurocode.AsMinFlexure(1000, dd, r.Fck, r.Fyk)));
-                    if (asP < asR) continue;
-                    double sig = mQ > 0 ? mQ * 1e6 / (asP * 0.9 * dd) : 0;
-                    double sMax = SigmaMax(d, s, r.CrackWidth);
-                    if (sig > sMax) continue;
+                    double asP = Urim.Area(d) * 1000 / s; if (Face(d, s, mU, mQ, t, cover, linkDia, r) is not { } fc) continue; var (asR, sig, sMax) = fc;
+                    // faqja nga dheu: shufrat më të dendura rritin edhe VRd,c, që muri të mos ketë nevojë për stafa prerjeje
+                    if (shear && t - cover - linkDia - d / 2.0 is var dv && VRdc(dv, asP, r.Fck) < Shear(dv)) continue;
                     double w = asP * (1 + d / 200.0);   // pesha, me pak preferencë për Ø më të vogël
                     if (w < bestW) { bestW = w; best = (d, s, asR, sig, sMax); }
                     break;
                 }
             if (bestW == double.MaxValue)
             {
+                if (shear) return Pick(mU, mQ, cover);
                 int d = r.BasementDia.Max(); double dd = t - cover - linkDia - d / 2.0;
                 return (d, 100, AsBending(mU, dd, r), mQ * 1e6 / (Urim.Area(d) * 10000 * 0.9 * dd), SigmaMax(d, 100, r.CrackWidth));
             }
             return best;
         }
         var vin = Pick(mSp, qSp, coverIn);
-        var vout = Pick(mSu, qSu, coverOut);
+        var vout = Pick(mSu, qSu, coverOut, true);
         // horizontalet: max(25% Asv, 0.001Ac/2) dhe pengimi te baza
         double asv = Math.Max(Urim.Area(vin.Dia) * 1000 / vin.S, Urim.Area(vout.Dia) * 1000 / vout.S);
         (int Dia, double S) hbest = (r.WallBodyDia, 100); double hw = double.MaxValue; double hCrack = 0;
         foreach (var d in r.BasementDia)
         {
-            double need = Math.Max(Math.Max(0.25 * asv, 0.0005 * 1000 * t), AsRestraint(t, d, r));
+            double need = HorNeed(asv, t, d, r);
             for (double s = Math.Min(r.WallBodySpacing, BodyMax(t, r.Class, d)); s >= 100; s -= r.SpacingStep)
             {
                 double asP = Urim.Area(d) * 1000 / s;
@@ -329,9 +361,7 @@ public static class WallDesign
             }
         }
         double dOut = t - coverOut - linkDia - vout.Dia / 2.0;
-        // EC2 6.2.1(8): për ngarkesë të shpërndarë prerja kontrollohet në largësinë d nga faqja e mbështetjes
-        double pBase = EarthLoad(zg, r, 1.35, 1.5)(supports[0]);
-        double vEd = Math.Max(0, uls.VMax - pBase * dOut / 1000); if (dp > 0) vEd = Math.Max(vEd, siz.VMax - (still(supports[0]) + dp) * dOut / 1000);
+        double vEd = Shear(dOut);
         return new BasementResult
         {
             MSpan = mSp, MSupport = mSu, VEd = vEd, MSpanQp = qSp, MSupportQp = qSu,
