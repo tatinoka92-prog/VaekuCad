@@ -82,6 +82,38 @@ public class StairHeightTests
         }
     }
 
+    [Theory]
+    [InlineData(-10, 20, false)]    // vija larg pushimit: shenja rri në mes, shkrimi djathtas
+    [InlineData(14, 20, true)]      // vija kalon te shkrimi djathtas: shkrimi shkon majtas ose shenja lëviz
+    [InlineData(6, 20, false)]
+    [InlineData(4, 6, false)]       // pushim i ngushtë
+    public void The_level_of_a_landing_is_not_crossed_by_the_lines_behind_it(double x, double len, bool moved)
+    {
+        var line = new[] { (new P2(x, -30), new P2(x, 30)) }; var (at, left) = StairHeight.ClearMark(new P2(0, 0), len, "+16.49", line); double w = TextMetrics.Width("+16.49", 2.2), x0 = left ? at.X - 2.2 - w : at.X + 2.2;
+        Assert.True(x < x0 || x > x0 + w, $"vija {x} pret shkrimin {x0:0.0}–{x0 + w:0.0}"); Assert.InRange(at.X, 1, len - 1); if (moved) Assert.True(left || Math.Abs(at.X - len / 2) > 0.4); if (x < -1) Assert.True(!left && Math.Abs(at.X - len / 2) < 0.6);
+    }
+
+    [Fact]
+    public void Landing_levels_are_readable_in_every_section()
+    {
+        int seen = 0;
+        foreach (var p in new[] { Demo.StairTypes(), Demo.Plans() })
+            foreach (var tw in StairTowers.Of(p))
+            {
+                var bb = tw.Bounds; var m = StairHeight.Build(p, R.For(p.Info), new Box(bb.MinX - 6000, bb.MinY - 6000, bb.MaxX + 6000, bb.MaxY + 6000), new()); var (A, B) = StairHeight.Planes(tw, m); var lv = tw.Landings.Select(l => Num.Level(l.P1.Z)).ToHashSet();
+                foreach (var (pl, n) in new[] { (A, "A"), (B, "B") })
+                {
+                    var d = StairHeight.Section(p, m, tw, pl, n, 50, new(), null).D; var lines = d.Items.OfType<Line>().Where(l => l.Layer is Layers.Thin or Layers.Concrete or Layers.Grid).ToList();
+                    foreach (var t in d.Items.OfType<Text>().Where(t => lv.Contains(t.S) && Math.Abs(t.H - 2.2) < 1e-9))
+                    {
+                        double w = t.Width, x0 = t.Ha == HA.Right ? t.At.X - w : t.At.X; seen++;
+                        Assert.DoesNotContain(lines, l => Math.Abs(l.A.X - l.B.X) < 0.01 && l.A.X > x0 && l.A.X < x0 + w && Math.Min(l.A.Y, l.B.Y) < t.At.Y + 1 && Math.Max(l.A.Y, l.B.Y) > t.At.Y + 1);
+                    }
+                }
+            }
+        Assert.True(seen > 10, $"{seen}");
+    }
+
     [Fact]
     public void Monolithic_concrete_has_no_joint_lines_in_the_cut()
     {

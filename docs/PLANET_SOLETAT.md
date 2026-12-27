@@ -46,6 +46,7 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   - Anash trarëve paralelë me brinjët pritet vetëm deri te gjysma e bllokut; më pak se aq derdhet i plotë. Panelet drejtkëndëshe mbeten me blloqe të plota, të qendërzuara (`PlanSheet.Blocks`).
   - Te Excel-i blloqet e prera kanë rreshtin e vet: "të prera (nga 50x25 cm)", me numrin dhe vëllimin.
 - **Soletat në kuotë tjetër:** ballkonet −0.15, panelet e ulura, soleta jashtë −0.15. Kanë ngjyrën `PlanSlabOther` dhe kuotën nën romb ("+3.25"; te plani TIP: "−0.15 nga kati"). Travetat mbeten traveta edhe atje.
+- **Soleta larg çdo kati** (`SlabLevels`): soleta e Revit-it më shumë se 60 cm larg çdo niveli (mbulesa e ashensorit mbi tarracë, mezanina pa Level) merr katin e vet kur lexohet modeli, me emrin "MBULESA E ASHENSORIT", "MBULESA" ose "KUOTA +x.xx"; kështu ka planin K-SP, armimin K-S dhe vendin te analiza. Mes dy kateve kjo bëhet vetëm mbi 15 m² (më e vogla është pushim ose raft). Kati riemërtohet ose fshihet te Katet; kati i bërë me dorë në të njëjtën kuotë ka përparësi.
 - **Trarët, kolonat dhe muret në kuotë tjetër:** një rregull për të gjithë, i njëjtë me soletat (`PlanSheet.LevelOf`): elementi del në planin e nivelit të vet, përndryshe te niveli më i afërt deri 60 cm (kur është në mes, ai sipër).
   - Kuota shkruhet pas emrit: "T104-1 30x60 (-0.15)", "K27 80x50 (-0.15)".
   - Muri që mbaron pjesërisht në 0.00 dhe pjesërisht në −0.15 del me dy pjesë. Kur muri sipër është më i shkurtër, pjesa tjetër e murit poshtë del edhe ajo.

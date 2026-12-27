@@ -179,6 +179,20 @@ public class JoistRegionTests
         Assert.All(tx.Where(t => t.Any(x => x.S == "shih K-ST")), t => Assert.Equal(4 * t.Count(x => x.S.StartsWith("ARMIMI I SOLETËS") && x.S.Contains("DREJTIMI") && x.H > 3), t.Count(x => x.S == "shih K-ST")));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public void The_joist_label_follows_a_narrow_panel(double deg)
+    {
+        // brez 1 m i gjerë dhe 6 m i gjatë mes dy trarëve: "ST h=30" shkruhet përgjatë tij, jo tërthor
+        var p = new VkProject { Source = "test" }; p.Levels.Add(new Level { Name = "PERDHE", Elev = 0 }); p.Levels.Add(new Level { Name = "KATI 1", Elev = 3000 }); double a = deg * Math.PI / 180; P3 At(double x, double y) => new(x * Math.Cos(a) - y * Math.Sin(a), x * Math.Sin(a) + y * Math.Cos(a), 3000);
+        void Beam(string id, double x0, double y0, double x1, double y1) => p.Elements.Add(new Element { Id = id, Cat = Cat.Beam, Type = "T 30x50", B = 300, H = 500, P1 = At(x0, y0), P2 = At(x1, y1) });
+        Beam("B1", 0, 0, 0, 6000); Beam("B2", 1300, 0, 1300, 6000); Beam("B3", 0, 0, 1300, 0); Beam("B4", 0, 6000, 1300, 6000); Beam("B5", 1300, 0, 7000, 0); Beam("B6", 1300, 6000, 7000, 6000); Beam("B7", 7000, 0, 7000, 6000);
+        p.Elements.Add(new Element { Id = "S1", Cat = Cat.Slab, Type = "ST 30 dy drejtime", B = 300, Outline = new() { At(0, 0), At(1300, 0), At(1300, 6000), At(0, 6000) } }); p.Elements.Add(new Element { Id = "S2", Cat = Cat.Slab, Type = "Soletë 20", B = 200, Outline = new() { At(1300, 0), At(7000, 0), At(7000, 6000), At(1300, 6000) } });
+        var tx = Pipeline.SlabSheets(p, R, new List<string>()).SelectMany(s => s.Build(p.Info).Items.OfType<Text>()).Where(t => t.S.StartsWith("ST h=") || t.S == "shih K-ST").ToList(); Assert.NotEmpty(tx);
+        double want = deg == 0 ? 90 : deg + 90 - 180; Assert.All(tx, t => Assert.Equal(want, t.Rot * 180 / Math.PI, 0));
+    }
+
     /// <summary>Dy panele 6 × 5 m me trarë 30 cm rreth tyre, çdo soletë me konturin e vet që mbaron sa gap para faqes së trarëve.</summary>
     static VkProject TwoBays(double gap, double rot)
     {

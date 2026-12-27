@@ -34,6 +34,7 @@ public static class Pipeline
         PileDesign.Normalize(rv);
         // muret që fillojnë brenda radierit dhe gropa e ashensorit që mungon në model
         CorePits.Normalize(rv, log);
+        SlabLevels.Fill(rv, log);
         RevitRebar.Normalize(rv, log);
         log.AddRange(ModelWarnings(rv, new Urim()));
         return rv;

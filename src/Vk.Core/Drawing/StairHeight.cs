@@ -501,6 +501,33 @@ public static class StairHeight
         public bool In(P2 q) => q.X >= BB.MinX && q.X <= BB.MaxX && q.Y >= BB.MinY && q.Y <= BB.MaxY && Geo.Inside(P, q);
     }
 
+    /// <summary>Vendi i shenjës së kuotës mbi pushim (mm letër): sa më afër mesit, në anën ku shkrimi dhe trekëndëshi priten nga sa më pak vija.</summary>
+    internal static (P2 At, bool Left) ClearMark(P2 from, double len, string text, IReadOnlyList<(P2 A, P2 B)> lines)
+    {
+        double w = TextMetrics.Width(text, 2.2); var near = lines.Where(l => Math.Max(l.A.Y, l.B.Y) > from.Y + 0.3 && Math.Min(l.A.Y, l.B.Y) < from.Y + 6).ToList();
+        static bool Cut(Box b, P2 p, P2 q)
+        {
+            double t0 = 0, t1 = 1; var d = q - p;
+            foreach (var (o, v, lo, hi) in new[] { (p.X, d.X, b.MinX, b.MaxX), (p.Y, d.Y, b.MinY, b.MaxY) })
+            {
+                if (Math.Abs(v) < 1e-9) { if (o < lo || o > hi) return false; continue; }
+                double a = (lo - o) / v, c = (hi - o) / v; t0 = Math.Max(t0, Math.Min(a, c)); t1 = Math.Min(t1, Math.Max(a, c));
+            }
+            return t0 <= t1;
+        }
+        (P2 At, bool Left) best = (from + new P2(len / 2, 0), false); double low = double.MaxValue;
+        int n = Math.Max(1, (int)Math.Round((len - 2.4) / 0.5));
+        for (int i = 0; i <= n && len > 2.4; i++)
+            foreach (bool left in new[] { false, true })
+            {
+                var at = from + new P2(1.2 + (len - 2.4) * i / n, 0); double x0 = left ? at.X - 2.2 - w : at.X + 2.2;
+                var txt = new Box(x0 - 0.4, at.Y + 2.4, x0 + w + 0.4, at.Y + 5.4); var tri = new Box(at.X - 1.2, at.Y + 0.4, at.X + 1.2, at.Y + 2.3);
+                double s = near.Count(l => Cut(txt, l.A, l.B)) * 100 + near.Count(l => Cut(tri, l.A, l.B)) * 30 + Math.Abs(at.X - from.X - len / 2) + (left ? 0.1 : 0);
+                if (s < low - 1e-9) { low = s; best = (at, left); }
+            }
+        return best;
+    }
+
     /// <summary>Brinjët e bashkimit të poligoneve (pa brinjët e brendshme dhe pa ato në kufirin e dritares).</summary>
     static List<(P2 A, P2 B)> Outline(List<Poly> polys, Box win, Func<P2, bool> hidden, HashSet<(long, long)> seen)
     {
@@ -686,14 +713,16 @@ public static class StairHeight
         var e0 = d.Extents;
         foreach (var lv in p.LevelsOf(tw.Tower).Where(l => l.Elev >= z0 && l.Elev <= z1))
             d.LevelMark(new P2(t0 * k - 3, lv.Elev * k), Num.Level(lv.Elev), lv.Name, true);
-        // pushimet e prera: kuota mbi pushim
+        // pushimet e prera: kuota mbi pushim, ku shkrimi nuk e pret vija e krahut, e kangjellës ose e aksit
+        var over = seenLines.Concat(Outline(cutPolys, win, _ => false, new HashSet<(long, long)>())).Concat(gridT.Select(g => (new P2(g.Item1, z0 - 300), new P2(g.Item1, z1)))).Select(x => (A: M(x.Item1), B: M(x.Item2))).ToList();
         foreach (var ld in tw.Landings)
         {
             var mine = cut.Where(x => x.Pc.El == ld.Id).ToList();
             if (mine.Count == 0) continue;
             var bb = Geo.BoundsOf(mine.SelectMany(x => x.Pg.P));
             if (p.LevelsOf(tw.Tower).Any(l => Math.Abs(l.Elev - ld.P1.Z) < 30)) continue;
-            d.LevelMark(M(new P2(bb.Center.X, bb.MaxY)) + new P2(0, 0.2), Num.Level(ld.P1.Z), "", false);
+            var (at, left) = ClearMark(M(new P2(bb.MinX, bb.MaxY)) + new P2(0, 0.2), bb.W * k, Num.Level(ld.P1.Z), over);
+            d.LevelMark(at, Num.Level(ld.P1.Z), "", left);
         }
         // vertikalet djathtas: krahët (n×r) dhe katet; në shkallë të vogël "10×17=170" që nuk hyn mes shenjave mbetet "170"
         string? Short(string s, double len) => scale <= 50 || TextMetrics.Width(s, 1.8) + 1 <= len * k ? s : null;

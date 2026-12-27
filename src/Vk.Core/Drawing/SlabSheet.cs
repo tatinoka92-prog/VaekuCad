@@ -699,11 +699,20 @@ public static class SlabSheet
         {
             var c = pn.Pole * k; string a = $"ST h={Num.Cm(pn.S.H)}", b = "shih K-ST";
             double w = Math.Max(TextMetrics.Width(a, 2.2, true), TextMetrics.Width(b, 1.8));
-            double across = pn.Rect is { } bx ? bx.W * k : 2 * pn.R * k; double rot = across < w + 2 ? 90 : 0;
-            var up = rot == 0 ? new P2(0, 1) : new P2(-1, 0);
+            double across = pn.Rect is { } bx ? bx.W * k : 2 * pn.R * k; double rot = across < w + 2 ? Along(pn) : 0;
+            var up = new P2(-Math.Sin(rot), Math.Cos(rot));
             d.T(c + up * 0.5, 2.2, a, Layers.PlanBlock, HA.Center, VA.Bottom, rot, true);
             d.T(c - up * 0.5, 1.8, b, Layers.PlanBlock, HA.Center, VA.Top, rot);
         }
+    }
+
+    /// <summary>Këndi i shkrimit te paneli i ngushtë: përgjatë brinjës së gjatë, i lexueshëm nga poshtë ose nga e djathta; te paneli i pjerrët sipas boshtit të tij.</summary>
+    static double Along(PlanSheet.Panel pn)
+    {
+        if (pn.Rect is { } b) return b.W < b.H ? Math.PI / 2 : 0;
+        var q = pn.Area.Cells; if (q.Count < 3) return Math.PI / 2;
+        double mx = q.Average(c => c.X), my = q.Average(c => c.Y), xx = q.Sum(c => (c.X - mx) * (c.X - mx)), yy = q.Sum(c => (c.Y - my) * (c.Y - my)), xy = q.Sum(c => (c.X - mx) * (c.Y - my));
+        double a = Math.Atan2(2 * xy, xx - yy) / 2; return a <= -Math.PI / 2 + 0.02 ? a + Math.PI : a;
     }
 
     /// <summary>Kufiri i zonave të rrjetës: vijë e ndërprerë dhe, në secilën anë, këndi i shufrave X.</summary>

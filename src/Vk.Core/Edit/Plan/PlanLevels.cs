@@ -97,6 +97,8 @@ public static partial class PlanLevels
 
     internal static void Apply(VkProject p, IReadOnlyList<LevelEdit> edits, PlanResult res)
     {
+        // kati që programi e shton vetë te soletat pa kat lë vendin për atë që përdoruesi e ka bërë me dorë në të njëjtën kuotë
+        p.Levels = p.Levels.Where(l => !SlabLevels.Is(l) || !edits.Any(e => e.New && !e.Gone && e.Elev is { } z && Math.Abs(z - l.Elev) <= 600)).ToList();
         var old = p.Levels.OrderBy(l => l.Elev).ToList(); var by = old.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First());
         // ndryshimi i një kati që nuk është më në model kalohet; të rejat vijnë gjithmonë
         var ed = edits.Where(e => e.New ? !by.ContainsKey(e.Key) : by.ContainsKey(e.Key)).GroupBy(e => e.Key).ToDictionary(g => g.Key, g => g.Last());
