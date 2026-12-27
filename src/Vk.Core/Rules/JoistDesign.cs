@@ -292,6 +292,21 @@ public static partial class JoistDesign
     /// <summary>Çfarë ka përtej faqes: trau/muri (gjerësia, lartësia) dhe pas tij soletë (vazhdim) ose asgjë (skaj).</summary>
     static (JoistEnd K, double T, double Hs, P2 Beyond) Probe(PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, P2 face, P2 dout)
     {
+        var pr = ProbeAt(fl, obs, face, dout);
+        if (pr.T <= WideSupport) return pr;
+        // pas traut mbështetës nis një tra ose mur në vazhdim të brinjës: gjerësia e mbështetjes është ajo që shohin brinjët anash
+        var side = dout.Perp;
+        foreach (double o in new[] { 200.0, -200, 400, -400, 625, -625 })
+            if (obs.Any(b => Geo.Inside(b, face + side * o + dout * 3)) && !obs.Any(b => Geo.Inside(b, face + side * o - dout * 3))
+                && ProbeAt(fl, obs, face + side * o, dout) is var q && q.T < pr.T - 1) pr = (q.K, q.T, q.Hs, q.Beyond);
+        return pr;
+    }
+
+    /// <summary>Mbështetja më e gjerë se kaq nuk është tra tërthor (mm).</summary>
+    const double WideSupport = 800;
+
+    static (JoistEnd K, double T, double Hs, P2 Beyond) ProbeAt(PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, P2 face, P2 dout)
+    {
         if (!obs.Any(o => Geo.Inside(o, face + dout * 3))) return (JoistEnd.Free, 0, 0, face + dout * 150);
         var q = face;
         for (int it = 0; it < 6; it++)

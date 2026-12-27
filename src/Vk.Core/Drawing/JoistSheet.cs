@@ -452,7 +452,9 @@ public static partial class JoistSheet
             tops[0] = l0 with { At = new P2(Math.Max(l0.At.X - over / 2, Math.Min(l0.X0, l0.At.X)), l0.At.Y) };
             tops[1] = l1 with { At = new P2(Math.Min(l1.At.X + over / 2, Math.Max(l1.X1, l1.At.X)), l1.At.Y) };
         }
-        foreach (var q in tops) { var lt = new P2(q.At.X, yTop); d.L(q.At, lt, Layers.Thin); PileSheet.Tag(d, lt, q.Nr, q.S, q.Right, 1.8); }
+        // hapësira shumë e ngushtë: treguesit s'kanë ku afrohen më, etiketa e dytë del një rresht më lart
+        double up = tops.Count == 2 && tops[0].Right && !tops[1].Right && tops[0].At.X + Wt(tops[0].S) + Wt(tops[1].S) > tops[1].At.X + 0.3 ? 4.4 : 0;
+        for (int i = 0; i < tops.Count; i++) { var q = tops[i]; var lt = new P2(q.At.X, yTop + (i == 1 ? up : 0)); d.L(q.At, lt, Layers.Thin); PileSheet.Tag(d, lt, q.Nr, q.S, q.Right, 1.8); }
         int nb = 0;
         foreach (var b in bars.Where(b => b.Poz is 2 or 3).OrderBy(b => b.Poz))
         {
