@@ -212,4 +212,24 @@ public class ColumnCapacityTests
         Assert.True(Of(Lone(new Element { Id = "T9", Cat = Cat.Beam, B = 300, H = 500, P1 = new P3(0, 3000, 6000), P2 = new P3(6000, 3000, 6000) })).Free);
         Assert.Contains("konsol", MiniFrame.Run(Lone()).Checks.Of("K1_0").Line("Hollësia").Name);
     }
+
+    // ------------------------------------------------------------------ kolona çelik–beton
+
+    [Fact]
+    public void Composite_column_is_checked_for_bending_with_axial_force()
+    {
+        static ElementCheck Of(double n, double mb, double mh)
+        {
+            var p = MiniFrame.Build(); foreach (var e in p.Elements.Where(e => e.Mark == "K5")) e.Profile = new Profile { Kind = ShapeKind.Rect, Outline = new() { new(-250, -250), new(250, -250), new(250, 250), new(-250, 250) }, Steel = "HEB300", SteelGrade = "S355" };
+            p.El("K5_0").Req = new Requirement { NEd = n, Forces = new() { new() { Combo = "U1", End = "I", N = n, Mb = mb, Mh = mh }, new() { Combo = "U1", End = "J", N = n } } }; return MiniFrame.Run(p).Checks.Of("K5_0");
+        }
+        // 50×50 + HEB300 S355, N = 1500: Mpl,N ≈ 1092 dhe 781 kNm sipas dy boshteve; k ≈ 1.01, e0 = l/150
+        var ok = Of(1500, 300, 200); var ls = ok.Lines.Where(l => l.Name.StartsWith("MEd ≤ αM")).ToList(); Assert.Equal(2, ls.Count); Assert.All(ls, l => Assert.True(l.Ok, l.Value + l.Limit)); Assert.True(ok.Line("Përkulja në dy drejtime").Ok);
+        var rd = ls.Select(l => MiniFrame.Num(l.Limit[(l.Limit.IndexOf('·') + 1)..])).OrderBy(v => v).ToArray(); Assert.InRange(rd[0], 740, 830); Assert.InRange(rd[1], 1040, 1150);
+        // Npl,Rd = 9 MN: forca vetëm kalon, momenti 1500 kNm jo
+        var bad = Of(1500, 1500, 0); Assert.Equal(Status.Fail, bad.Status); Assert.True(bad.Line("NEd ≤ Npl").Ok); Assert.Contains(bad.Lines, l => l.Name.StartsWith("MEd ≤ αM") && !l.Ok);
+        // 600 + 500: secili drejtim vetë kalon, bashkë jo (1.2 > 1)
+        var both = Of(1500, 620, 620); Assert.False(both.Line("Përkulja në dy drejtime").Ok);
+        Assert.Equal(0.8, CompositeBending.AlphaM("S460")); Assert.Equal(0.9, CompositeBending.AlphaM("S355"));
+    }
 }

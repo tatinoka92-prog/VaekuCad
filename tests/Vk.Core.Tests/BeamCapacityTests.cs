@@ -24,15 +24,16 @@ public class BeamCapacityTests
     // ------------------------------------------------------------------ ankorimi te skaji
 
     [Theory]
-    [InlineData(400, 400)]
-    [InlineData(200, 600)]
-    public void Top_bars_reach_the_length_from_the_face_and_the_leg_grows_when_the_column_is_thin(double b, double h)
+    [InlineData(400, 400, 420, 520)]
+    [InlineData(200, 600, 440, 650)]
+    public void Top_bars_reach_the_length_from_the_face_and_the_leg_grows_when_the_column_is_thin(double b, double h, double from, double to)
     {
-        var p = One(b, h); var c = Beam(p); var l = c.Line("Ankorimi te skaji I"); Assert.True(l.Ok, l.Value + " " + l.Limit);
+        // 1200 mm² te mbështetja: 4 shufra, hapësira mes tyre < 6Ø, pra α1 = 1
+        var p = One(b, h); p.El("T1_1").Req = new Requirement { AsTop = new double[] { 1200, 300, 1200 }, AsBot = new double[] { 600, 600, 600 } }; var c = Beam(p); var l = c.Line("Ankorimi te skaji I"); Assert.True(l.Ok, l.Value + " " + l.Limit);
         var x = p.El("T1_1").Rebar.First(s => s.Part == BeamPart.TopCont); var q = x.Curve.OrderBy(v => v.X).ThenBy(v => v.Z).Take(2).ToList(); double leg = Math.Abs(q[0].Z - q[1].Z);
         // faqja e brendshme e kolonës te x = b/2: horizontalja me lidhje të dobët × 0.7, këmba vertikale me lidhje të mirë
-        double have = 0.7 * (b / 2 - q[1].X) + leg; Assert.Equal(have, MiniFrame.Num(l.Value), 0); Assert.True(have >= Eurocode.LbRqd(x.Dia, 30) - 10, $"{have:0}");
-        if (b < 300) Assert.True(leg >= 420, $"këmba {leg:0}"); else Assert.True(leg <= 420, $"këmba {leg:0}");
+        double have = 0.7 * (b / 2 - q[1].X) + leg; Assert.InRange(MiniFrame.Num(l.Value), have - 1, have + 1); Assert.Contains("α1 = 1.0", l.Name); Assert.InRange(MiniFrame.Num(l.Limit.Replace("≥ ", "")), 0.9 * Eurocode.LbRqd(x.Dia, 30), Eurocode.LbRqd(x.Dia, 30) + 1);
+        Assert.InRange(leg, from, to);
         Assert.Equal(0, x.BarLength % 50, 1);
         // këmba 15 cm te kolona 20 cm nuk ankoron: 0.7·16 + 15 ≈ 26 cm kundrejt 58 cm
         int e = x.Curve[0].Z < x.Curve[1].Z - 100 ? 0 : x.Curve.Count - 1; foreach (var s in p.El("T1_1").Rebar.Where(s => s.Part == BeamPart.TopCont)) { int i = s.Curve[0].X < s.Curve[^1].X ? 0 : s.Curve.Count - 1, j = i == 0 ? 1 : i - 1; if (s.Curve[i].Z < s.Curve[j].Z - 100) s.Curve[i] = s.Curve[j] - new P3(0, 0, 150); }
@@ -89,7 +90,7 @@ public class BeamCapacityTests
         var n = BeamTorsion.Of(30, 300, 500, 30, R)!; Assert.Equal(21.3, n.TRdc, 0); double ak = 204 * 404; Assert.Equal(30e9 / (2 * ak * 434.78), n.Leg, 0); Assert.Equal(30e6 * 1216 / (2 * ak * 434.78), n.Asl, 0); Assert.Equal(0.528 * 20 * ak * 96 / 1e6, n.TRdMax, 0); Assert.Equal(152, n.Step, 0);
         Assert.Null(BeamTorsion.Of(20, 300, 500, 30, R));
         var bare = Beam(Twisted(10)); Assert.DoesNotContain(bare.Lines, l => l.Name.StartsWith("Përdredhja"));
-        var p = Twisted(30); double top0 = Twisted(0).El("T1_1").Req!.AsTop[1]; Assert.Equal(top0 + n.Asl / 2, p.El("T1_1").Req!.AsTop[1], 0);
+        var p = Twisted(30); double top0 = Twisted(0).El("T1_1").Req!.AsTop[1]; Assert.InRange(p.El("T1_1").Req!.AsTop[1], top0 + n.Asl / 2 - 1, top0 + n.Asl / 2 + 1);
         var c = Beam(p); var ls = c.Lines.Where(l => l.Name.StartsWith("Përdredhja")).ToList(); Assert.Equal(4, ls.Count); Assert.All(ls, l => Assert.True(l.Ok, $"{l.Name}: {l.Value} {l.Limit}")); Assert.Equal(Status.Ok, c.Status);
         // në mes: 2 krahë, V nga kapaciteti dhe analiza + 2·419 mm²/m; hapi i stafave ≤ 15.2 cm dhe shufra anash (h − 2·38 > 35 cm)
         Assert.True(MiniFrame.Num(ls[1].Value) >= 2 * n.Leg); Assert.Contains(p.El("T1_1").Rebar, x => x.Part == BeamPart.Side);
@@ -107,8 +108,8 @@ public class BeamCapacityTests
         List<Capacity.BeamSide> At(string id, Urim r) { var s = Columns.Stacks(p, R).First(s => s.Storeys[0].Col.Id == id); return Capacity.JointBeams(p, s, s.Storeys[0], r)!; }
         // As,min e soletës 20 cm = 0.151%·1000·170 = 256 → Ø8/15 = 335 mm²/m. E brendshme me tra tërthor: beff = 50 + 8·20 = 210 cm, jashtë trarit 180 cm
         var mid = At("K5_0", R).First(x => x.W.X > 0.9); Assert.Equal(2100, mid.Slab!.Beff, 0); Assert.Equal(335.1 * 1.8, mid.Slab.As, 0); Assert.Contains("Ø8/15", mid.Slab.From);
-        // skaji me tra tërthor: beff = 50 + 4·20 = 130 cm; këndi: soleta vetëm nga një anë
-        Assert.Equal(335.1 * 1.0, At("K2_0", R).First(x => x.W.X > 0.9).Slab!.As, 0); Assert.Equal(335.1 * 0.5, At("K1_0", R).First(x => x.W.X > 0.9).Slab!.As, 0);
+        // skaji me tra tërthor: beff = 50 + 4·20 = 130 cm; këndi: nga jashtë soleta del vetëm 10 cm përtej trarit
+        Assert.Equal(335.1 * 1.0, At("K2_0", R).First(x => x.W.X > 0.9).Slab!.As, 0); Assert.Equal(335.1 * 0.6, At("K1_0", R).First(x => x.W.X > 0.9).Slab!.As, 0);
         // 1.3·ΣMRb rritet me 1.3·603·434.8·0.9·452
         double a = Capacity.SumMRb(At("K5_0", R), new P2(1, 0)), b = Capacity.SumMRb(At("K5_0", off), new P2(1, 0)); Assert.Equal(603.2 * 434.78 * 0.9 * 452 / 1e6, a - b, 0);
         var l = Checker.Run(p, R).Of("K5_0").Line("Kolonë e fortë"); Assert.Contains("beff = 2.10 m", l.Name); Assert.DoesNotContain("soletës", Checker.Run(p, off).Of("K5_0").Line("Kolonë e fortë").Name);

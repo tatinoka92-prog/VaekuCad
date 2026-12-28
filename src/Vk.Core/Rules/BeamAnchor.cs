@@ -25,38 +25,48 @@ public static class BeamAnchor
         {
             if ((left ? sp.Left : sp.Right) is not { Kind: SupportKind.Column or SupportKind.Wall or SupportKind.Beam, W: > 0 } sup) continue;
             double face = left ? sp.Face0 : sp.Face1, dir = left ? -1 : 1;
-            var cross = bars.Select(b => (b.Bar, Len: Past(b.Q, face, dir, sp.H, r.Class == Ductility.DCH ? 5 * b.Bar.Dia : 0), Ends: left ? b.Q.Min(q => q.S) >= sup.Lo - 1 : b.Q.Max(q => q.S) <= sup.Hi + 1)).Where(b => b.Len > 0).ToList();
+            var cross = bars.Select(b => { var (l, leg) = Past(b.Q, face, dir, sp.H, r.Class == Ductility.DCH ? 5 * b.Bar.Dia : 0); return (b.Bar, Len: l, Leg: leg, Ends: left ? b.Q.Min(q => q.S) >= sup.Lo - 1 : b.Q.Max(q => q.S) <= sup.Hi + 1); }).Where(b => b.Len > 0).ToList();
             var ends = cross.Where(b => b.Ends).ToList(); if (ends.Count == 0) continue;
-            double prov = cross.Sum(b => Math.Max(1, b.Bar.Count) * Urim.Area(b.Bar.Dia));
-            double bot = bars.Where(b => !BeamPart.IsTop(b.Bar.Part) && b.Q.Any(q => q.S < sp.Mid) && b.Q.Any(q => q.S > sp.Mid) && b.Q.Average(q => q.Zr) < -sp.H / 2).Sum(b => Math.Max(1, b.Bar.Count) * Urim.Area(b.Bar.Dia));
-            double need = sp.Req.Known ? Math.Max(left ? sp.Req.TopI : sp.Req.TopJ, sup.Critical ? 0 : 0.25 * sp.Req.BotM) : sup.Critical ? prov : 0.25 * bot, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
             double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap, side = 1e4;
             if (sup is { Kind: SupportKind.Column, El: { } col }) { var v = Beams.ColumnFootprint(col).Select(q => (q - ln.A).Dot(ln.V)).ToList(); side = Math.Min(v.Max(), -v.Min()) - sp.B / 2; }
-            foreach (var (x, len, _) in ends)
-            {
-                double cd = Math.Min(gap / 2, cover + r.StirrupDia + Math.Max(0, side)), a1 = cd > 3 * x.Dia ? 0.7 : 1, lb = Eurocode.LbRqd(x.Dia, r.Fck, r.Fyk) * use;
-                res.Add(new(sup, left, x, len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Dia, 100))), a1, use));
-            }
+            double A1(RebarSet x) => Math.Min(gap / 2, cover + r.StirrupDia + Math.Max(0, side)) > 3 * x.Dia ? 0.7 : 1;
+            double Lb(RebarSet x) => Eurocode.LbRqd(x.Dia, r.Fck, r.Fyk); double As(RebarSet x) => Math.Max(1, x.Count) * Urim.Area(x.Dia);
+            // ankorohen ato me këmbë; të drejtat që mbarojnë te mbështetja dhe ato që kalojnë mbajnë pjesën e tyre
+            var legs = ends.Any(b => b.Leg) ? ends.Where(b => b.Leg).ToList() : ends; var rest = cross.Except(legs).ToList();
+            double prov = legs.Sum(b => As(b.Bar)), held = rest.Sum(b => As(b.Bar) * (b.Ends ? Math.Min(1, b.Len / Lb(b.Bar)) : 1));
+            double bot = bars.Where(b => !BeamPart.IsTop(b.Bar.Part) && b.Q.Any(q => q.S < sp.Mid) && b.Q.Any(q => q.S > sp.Mid) && b.Q.Average(q => q.Zr) < -sp.H / 2).Sum(b => As(b.Bar));
+            double need = sp.Req.Known ? Math.Max(left ? sp.Req.TopI : sp.Req.TopJ, sup.Critical ? 0 : 0.25 * sp.Req.BotM) - held : sup.Critical ? prov : 0.25 * bot - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
+            foreach (var x in legs) { double a1 = A1(x.Bar), lb = Lb(x.Bar) * use; res.Add(new(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use)); }
         }
         return res;
     }
 
     /// <summary>Gjatësia pas faqes, me lidhje të mirë: horizontalja sipër × 0.7 (h &gt; 25 cm), këmba e plotë; 0 kur shufra s'e kalon faqen sipër. DCH: matet nga 5Ø brenda.</summary>
-    static double Past(List<(double S, double Zr)> q, double face, double dir, double h, double inside)
+    static (double Len, bool Leg) Past(List<(double S, double Zr)> q, double face, double dir, double h, double inside)
     {
         for (int i = 1; i < q.Count; i++)
         {
             var a = q[i - 1]; var b = q[i]; double ds = b.S - a.S, len = Math.Sqrt(ds * ds + (b.Zr - a.Zr) * (b.Zr - a.Zr));
             if (Math.Abs(ds) < 0.71 * len || (a.S - face) * (b.S - face) > 0 || Math.Max(a.Zr, b.Zr) < -h / 2) continue;
             // nga pika e kalimit drejt mbështetjes
-            int step = Math.Sign(ds) == Math.Sign(dir) ? 1 : -1; var p = (S: face, Zr: a.Zr + (b.Zr - a.Zr) * (face - a.S) / ds); double sum = 0, k = h > 250 ? 0.7 : 1;
+            int step = Math.Sign(ds) == Math.Sign(dir) ? 1 : -1; var p = (S: face, Zr: a.Zr + (b.Zr - a.Zr) * (face - a.S) / ds); double sum = 0, k = h > 250 ? 0.7 : 1; bool leg = false;
             for (int j = step > 0 ? i : i - 1; j >= 0 && j < q.Count; j += step)
             {
-                double l = Math.Sqrt((q[j].S - p.S) * (q[j].S - p.S) + (q[j].Zr - p.Zr) * (q[j].Zr - p.Zr)); sum += Math.Abs(q[j].S - p.S) < 0.71 * l ? l : k * l; p = q[j];
+                double l = Math.Sqrt((q[j].S - p.S) * (q[j].S - p.S) + (q[j].Zr - p.Zr) * (q[j].Zr - p.Zr)); bool v = Math.Abs(q[j].S - p.S) < 0.71 * l; leg |= v && l > 90; sum += v ? l : k * l; p = q[j];
             }
-            return Math.Max(0, sum - k * inside);
+            return (Math.Max(0, sum - k * inside), leg);
         }
-        return 0;
+        return (0, false);
+    }
+
+    /// <summary>
+    /// Te skaji mbi tra këmba nuk del poshtë traut kryesor: sa herë më shumë hekur sipër duhet që lidhja e mundshme (0.7·gjerësia + këmba deri te mbulesa) ta
+    /// mbajë forcën, σsd = fyd·As,nev/As,vend.
+    /// </summary>
+    public static double OnBeam(BeamLine ln, BeamSpan s, BeamSupport x, double d, double cover, double dst, Urim r)
+    {
+        if (x is not { Kind: SupportKind.Beam, W: > 0, El: { } g } || s.Sloped) return 1; double top = ln.TopAtSupport(x) - cover - dst - d / 2, leg = Math.Max(BeamDetailer.Leg(s.H, cover, dst), Num.Down(top - (Math.Min(g.P1.Z, g.P2.Z) - g.H + cover + dst), 50));
+        return Math.Max(1, Eurocode.LbRqd(d, r.Fck, r.Fyk) / ((s.H > 250 ? 0.7 : 1) * (x.W - cover - dst - d / 2) + leg));
     }
 
     /// <summary>

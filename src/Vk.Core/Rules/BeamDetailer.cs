@@ -202,8 +202,10 @@ public static class BeamDetailer
                     if (s is null) return 0; int n = Math.Max(0, Bars(need - TopAs(Part(s)), d));
                     return n % 2 == 1 && !Centre(s, nTc[Part(s)], TopCn(Part(s)), dT, d) ? n + 1 : n;
                 }
-                nTl = sup.Select((x, i) => Of(LeftOf(x), topL[i])).ToArray();
-                nTr = sup.Select((x, i) => Of(RightOf(x), topR[i])).ToArray();
+                // te skaji mbi tra: aq hekur sa ankorohet te gjerësia e tij
+                double Held(BeamSpan? s, BeamSupport x, double req, double need) => s is { Req.Known: true } && (LeftOf(x) is null || RightOf(x) is null) ? Math.Max(need, BeamAnchor.OnBeam(ln, s, x, d, c, dst, r) * Math.Max(req, 0.25 * s.Req.BotM)) : need;
+                nTl = sup.Select((x, i) => Of(LeftOf(x), Held(LeftOf(x), x, LeftOf(x)?.Req.TopJ ?? 0, topL[i]))).ToArray();
+                nTr = sup.Select((x, i) => Of(RightOf(x), Held(RightOf(x), x, RightOf(x)?.Req.TopI ?? 0, topR[i]))).ToArray();
             }
             // një shufër në çdo kënd stafe (EC2 8.5(1)): kryesoret aq sa duhen, këndet që mbeten i zë montimi, që numërohet edhe ai te As
             int TopCn(int i) => segT[i].Max(Corners);
