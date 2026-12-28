@@ -1799,8 +1799,8 @@ public static class Checker
         else
         {
             ec.Lines.Add(new("Hapi vertikal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.2(3)", $"{sv:0} mm", $"≤ {lv:0} mm", sv <= lv + 5, "ul hapin vertikal"));
-            double hneed = Math.Max(0.25 * asv, hminAbs);
-            ec.Lines.Add(new("Asw horizontal", "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
+            double hneed = Math.Max(0.25 * asv, hs ? vmin : hminAbs);      // DCH: ρh ≥ 0.2 %, si vertikalet
+            ec.Lines.Add(new("Asw horizontal", hs ? "EC8 5.5.3.4.5(13)" : "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
                 $"horizontal: duhen {hneed:0} mm²/m (p.sh. {Mesh(hneed / 2, 400)} në çdo faqe)"));
             ec.Lines.Add(new("Hapi horizontal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.3(2)", $"{sh:0} mm", $"≤ {lh:0} mm", sh <= lh + 5, "ul hapin horizontal"));
         }

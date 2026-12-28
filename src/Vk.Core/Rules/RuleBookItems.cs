@@ -302,7 +302,7 @@ public static partial class RuleBook
             Id = id, Group = Walls, Title = title, Text = text, Clause = clause, Shown = shown, How = how, Fields = fields ?? Array.Empty<F>(), Bad = bad,
             Models = models ?? Array.Empty<string>(), In = Cat.Wall, Checks = checks ?? Array.Empty<string>(), Model = model,
         };
-        yield return M("RM-01", "Trashësia e murit", "Muri sizmik ≥ max(15 cm; lartësia e lirë e katit / 20).", "EC8 5.4.1.2.3(1)", _ => "≥ max(15 cm; hs/20)", RuleHow.Checked,
+        yield return M("RM-01", "Trashësia e murit", "Muri sizmik ≥ max(15 cm; lartësia e lirë e katit / 20).", "EC8 5.4.1.2.3(1)", _ => "≥ max(15 cm; hs/20)", RuleHow.Checked, checks: new[] { "Trashësia e murit" },
             model: (p, _) => Look(p.Of(Cat.Wall).Where(e => e.B > 0), e =>
             {
                 double hs = e.H > 0 ? e.H : Math.Abs(e.P2.Z - e.P1.Z), t = WallDesign.MinThickness(hs > 500 ? hs : 3000);
@@ -311,13 +311,13 @@ public static partial class RuleBook
         yield return M("RM-02", "Vertikalet e trupit", "0.2% – 4% e prerjes, gjysma në çdo faqe.", "EC2 9.6.2(1), (2)", _ => "0.2% – 4%", RuleHow.Checked, models: new[] { "MU-04" }, checks: new[] { "ρv", "Rrjetë në të dy faqet", "Rrjeta vertikale" });
         yield return M("RM-03", "Hapi i trupit", "Vertikalet ≤ min(3t; 40 cm), horizontalet ≤ 40 cm; në DCH të dyja ≤ min(25 cm; 25Ø).", "EC2 9.6.2(3), 9.6.3(2), EC8 5.5.3.4.5(15)", r => Cm(r.WallBodySpacing), RuleHow.Checked, new[] { F.Cm("WallBodySpacing", "Hapi i rrjetave", 7.5, 40) },
             r => If(r.WallBodySpacing > (Dch(r) ? 250 : 400), $"≤ {(Dch(r) ? 25 : 40)} cm"), checks: new[] { "Hapi vertikal", "Hapi horizontal" });
-        yield return M("RM-04", "Horizontalet e trupit", "≥ max(25% e vertikaleve; 0.1% e prerjes) dhe sa kërkon prerja.", "EC2 9.6.3(1)", _ => "≥ max(0.25·Asv; 0.1%)", RuleHow.Checked, checks: new[] { "Asw horizontal" });
+        yield return M("RM-04", "Horizontalet e trupit", "≥ max(25% e vertikaleve; 0.1% e prerjes; në DCH 0.2%) dhe sa kërkon prerja.", "EC2 9.6.3(1), EC8 5.5.3.4.5(13)", _ => "≥ max(0.25·Asv; 0.1%)", RuleHow.Checked, checks: new[] { "Asw horizontal" });
         yield return M("RM-05", "Diametrat e trupit", "Ø i rrjetave; mur i hollë është ai me t ≤ 20 cm. DCH: Ø nga 8 mm deri t/8.", "EC8 5.5.3.4.5(15)", r => $"Ø{r.WallBodyDia} (t ≤ 20: Ø{r.WallThinDia})", RuleHow.Applied, new[] { F.Dia("WallBodyDia", "Trupi"), F.Dia("WallThinDia", "Mur i hollë") }, r => If(Dch(r) && Math.Min(r.WallBodyDia, r.WallThinDia) < 8, "DCH kërkon ≥ Ø8"));
         yield return M("RM-06", "Zona kritike e murit hcr", "Nga themeli: max(lw; hw/6), por ≤ 2·lw dhe ≤ hs (deri 6 kate) ose ≤ 2·hs (7 kate e lart).", "EC8 5.4.3.4.2(1)", _ => "max(lw; hw/6)");
         yield return M("RM-07", "Gjatësia e elementit skajor", "Skajet, qoshet dhe bashkimet armohen si kolonë me stafa: lc ≥ max(0.15·lw; 1.5·bw); kur νd > 0.15, në zonën kritike edhe sa zona e shtypur që shkërmoqet, xu·(1 − εcu2/εcu2,c). Ku muri takon kolonë, skajin e mban kolona: pa koloncinë, horizontalet hyjnë deri te faqja e përtejme.", "EC8 5.4.3.4.2(6), praktika e VAEKU-t", r => "≥ max(0.15lw; 1.5bw)" + (r.WallJointColumns ? "; koloncinë te T dhe +" : "") + (r.WallColumnEnds ? "; pa te kolona" : ""), RuleHow.Checked,
             fields: new[] { F.Flag("WallJointColumns", "Koloncina te bashkimet T dhe +"), F.Flag("WallColumnEnds", "Pa koloncinë ku muri takon kolonë"), F.Cm("WallJointArm", "Krahu i koloncinës ≥", 5, 60) },
             bad: r => If(!r.WallJointColumns, "bashkimet T dhe + pa koloncinë"), models: new[] { "MU-01", "MU-02", "MU-03" }, checks: new[] { "Gjatësia e skajit lc", "Kolona si skaj i murit" });
-        yield return M("RM-08", "Trashësia e elementit skajor", "≥ 20 cm; ≥ hs/15 kur lc ≤ max(2bw; 0.2lw), përndryshe ≥ hs/10.", "EC8 5.4.3.4.2(10)", _ => "≥ 20 cm, hs/15", models: new[] { "MU-01" });
+        yield return M("RM-08", "Trashësia e elementit skajor", "Ku skaji ngujohet (νd > 0.15) dhe nuk ka krah: ≥ 20 cm; ≥ hs/15 kur lc ≤ max(2bw; 0.2lw), përndryshe ≥ hs/10.", "EC8 5.4.3.4.2(7), (10)", _ => "≥ 20 cm, hs/15", RuleHow.Checked, models: new[] { "MU-01" }, checks: new[] { "Trashësia e elementit skajor" });
         yield return M("RM-09", "Vertikalet e skajit", "ρ ≥ 0.5% e elementit skajor, me Ø më të madh se trupi.", "EC8 5.4.3.4.2(8)", r => $"≥ {Pc(r.RhoWallBoundary)}, Ø{string.Join("/", r.WallEndDia)}", RuleHow.Applied,
             new[] { F.Pct("RhoWallBoundary", "ρ e skajit", 0.2, 4), F.Dia("WallEndDia", "Diametrat"), F.Cm("WallEndBarSpacing", "Hapi më i madh", 7.5, 25) },
             r => If(r.RhoWallBoundary < 0.005, "ρ < 0.5%") ?? If(r.WallEndBarSpacing > Eurocode.MaxRestrainedDistance(r.Class), $"≤ {Cm(Eurocode.MaxRestrainedDistance(r.Class))}"), new[] { "MU-01" });

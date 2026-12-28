@@ -114,4 +114,36 @@ public class WallEarthTests
         var r = new Urim(); var b = WallDesign.Basement(350, new[] { -7000.0, -4500, 0 }, 0, r, 25, 50, 8, -7800);
         var (_, v) = (0, b.VEd); Assert.InRange(v, 160, 176);
     }
+
+    // ------------------------------------------------------------------ trashësitë (EC8)
+
+    static VkProject Tall(double t, double h, double? nu = null)
+    {
+        var lv = Enumerable.Range(0, 5).Select(i => i * h).ToArray(); var p = Box(lv, 4, new[] { t }); var r = new Urim().For(p.Info);
+        if (nu is { } n) foreach (var s in Walls.Build(p, r, pools: false).Stacks) p.Manual.Set(WallDetailer.Kind, WallDetailer.Key(s), new Dictionary<string, string> { ["NEd"] = $"{n * s.Base.Length * t * r.Fck / 1.5 / 1000:0}" });
+        return p;
+    }
+
+    [Theory]
+    [InlineData(200, 6000, false, 290)]      // hs = 6.0 − 0.2 = 5.8 m → 29 cm
+    [InlineData(300, 6000, true, 290)] [InlineData(150, 3000, true, 150)]
+    public void Web_thickness_follows_the_clear_height(double t, double h, bool ok, double need)
+    {
+        var p = Tall(t, h); var (res, r) = Detail(p); var row = Row(Lines(p, r, At(res, 12000, 6000), 1), "Trashësia e murit"); Assert.Equal(ok, row.Ok); Assert.StartsWith($"≥ {need:0} mm", row.Limit);
+    }
+
+    [Fact]
+    public void Boundary_thickness_is_asked_only_where_the_end_is_confined()
+    {
+        // νd ≤ 0.15: pa element skajor të ngujuar (5.4.3.4.2(12)), pa rresht
+        var a = Tall(200, 6000, 0.10); var (ra, r) = Detail(a); Assert.DoesNotContain(Lines(a, r, At(ra, 12000, 6000)), x => x.Name.StartsWith("Trashësia e elementit skajor"));
+        // νd = 0.30, mure të veçuara 7 m: zona e ngujuar del më e gjatë se max(2bw, 0.2lw) = 1.4 m, prandaj hs/10 = 60 cm për hs = 6 m; me 60 cm kalon
+        foreach (var (t, ok) in new[] { (200.0, false), (600, true) })
+        {
+            var p = New(0, 6000, 12000); p.Elements.Add(new Element { Id = $"F{id++}", Cat = Cat.Foundation, Type = "Radier", B = 800, Outline = Rect(0, -2000, -2000, 9000, 6000) });
+            for (int f = 0; f < 2; f++) { Wall(p, 0, 0, 7000, 0, f * 6000, f * 6000 + 6000, t); Wall(p, 0, 4000, 7000, 4000, f * 6000, f * 6000 + 6000, t); p.Elements.Add(new Element { Id = $"S{id++}", Cat = Cat.Slab, Type = "Soletë", B = 200, Outline = Rect(f * 6000 + 6000, -500, -500, 7500, 4500) }); }
+            var r0 = new Urim().For(p.Info); foreach (var s in Walls.Build(p, r0, pools: false).Stacks) p.Manual.Set(WallDetailer.Kind, WallDetailer.Key(s), new Dictionary<string, string> { ["NEd"] = $"{0.30 * 7000 * t * 20 / 1000:0}" });
+            var (res, r1) = Detail(p); var row = Row(Lines(p, r1, At(res, 3500, 0)), "Trashësia e elementit skajor"); Assert.Equal(ok, row.Ok); Assert.StartsWith(ok ? "≥ " : "≥ 600 mm", row.Limit);
+        }
+    }
 }

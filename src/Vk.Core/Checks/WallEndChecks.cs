@@ -64,10 +64,22 @@ internal sealed class WallEndChecks
             }
         }
         if (a.S.Kind == WallKind.Basement) yield break;
-        if (!pl.Seismic || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L || L.NEd <= 0) yield break;
+        if (!pl.Seismic || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L) yield break;
+        double hs = Math.Max(at0.Height - at0.SlabDepth, 0), tMin = WallDesign.MinThickness(hs);
+        yield return new("Trashësia e murit", "EC8 5.4.1.2.3(1)", $"{at0.T:0} mm", $"≥ {tMin:0} mm (hs = {hs / 1000:0.00} m)", at0.T >= tMin - 1, "zmadho trashësinë e murit");
+        if (L.NEd <= 0) yield break;
         bool h = r.Class == Ductility.DCH; double nu = L.Nu, max = WallConfinement.NuMax(r.Class);
         yield return new("νd i murit", h ? "EC8 5.5.3.4.1(2)" : "EC8 5.4.3.4.1(2)", $"{nu:0.00} (N = {L.NEd:0} kN, {pl.NFrom})", $"≤ {max:0.00}", nu <= max + 0.005,
             "zmadho trashësinë ose gjatësinë e murit, ose klasën e betonit");
+        // trashësia e skajit: vetëm ku skaji ngujohet (νd > 0.15); jo te kolona, shtyllëza dhe skaji me krah të madh (bf > hs/15, lf > hs/5: 5.4.3.4.2(7))
+        if (L.Critical && nu > WallConfinement.NuFree)
+        {
+            var thin = L.Piers.Where(q => !L.Stub(q.A, q.B)).SelectMany(q => new[] { (E: q.EA, U: q.A), (E: q.EB, U: q.B) }
+                .Where(x => x.E.Kind is not (EndKind.Column or EndKind.Mid) && !(x.E.Other is { } o && o.Storeys.FirstOrDefault(y => y.Z0 < at0.Z1 - 100 && y.Z1 > at0.Z0 + 100) is { } os && os.T > hs / 15 && os.Length > hs / 5))
+                .Select(x => { double lw = L.Run(q.A, q.B), lc = L.Zones.Where(z => z.Max > x.U - 150 && z.Min < x.U + 150).Select(z => z.Lc).DefaultIfEmpty(WallDesign.BoundaryLength(lw, at0.T)).Max(); return (Min: WallDesign.BoundaryMinThickness(lc, at0.T, lw, at0.Height), Lc: lc); }))
+                .OrderByDescending(x => x.Min).ToList();
+            if (thin.Count > 0) yield return new("Trashësia e elementit skajor", "EC8 5.4.3.4.2(10)", $"{at0.T:0} mm", $"≥ {thin[0].Min:0} mm (lc = {thin[0].Lc / 10:0} cm, hs = {at0.Height / 1000:0.00} m)", at0.T >= thin[0].Min - 1, "zmadho trashësinë e murit, ose vendos kolonë ose krah në skajin e tij");
+        }
         var bars = a.S.Storeys[a.K].Els.SelectMany(e => e.Rebar).ToList();
         if (!L.Critical || bars.Count == 0) yield break;
 

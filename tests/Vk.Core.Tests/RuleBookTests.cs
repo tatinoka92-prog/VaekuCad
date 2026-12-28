@@ -150,6 +150,8 @@ public class RuleBookTests
             "RS-01 \"Rrjeta e poshtme\"", "RB-07 \"Rrjeta e poshtme\"",
             // muret i armon programi të gjitha; "mungon" del vetëm kur muri nuk njihet
             "RM-02 \"Rrjeta vertikale\"",
+            // νd > 0.15 në zonën kritike: demot janë nën këtë kufi (WallEarthTests)
+            "RM-08 \"Trashësia e elementit skajor\"",
             // vetëm për hekurin e modeluar në Revit (RevitRebarTests): programi i vendos vetë fitilat
             "RK-21 \"Fitilat te themeli\"", "RK-21 \"Fitilat: mbivendosja mbi themel\"" };
         Assert.Empty(never.Except(rare));
