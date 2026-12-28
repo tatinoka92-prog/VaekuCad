@@ -167,21 +167,15 @@ public static class Takedown
         {
             case SlabKind.Pool: return 25 * h / 1000 + r.SlabQPool;      // uji është i përhershëm në situatën sizmike
             case SlabKind.Ramp: return 25 * h / 1000 + r.RampFinish + psi * r.RampLive;
-            case SlabKind.JoistCross or SlabKind.JoistOne:
-            {
-                var j = r.WithJoist(e.Joist); double i = j.JoistRib + j.JoistBlock, hb = Math.Max(0, h - j.JoistTopping), a = j.JoistRib / i;
-                double rib = k == SlabKind.JoistCross ? 2 * a - a * a : a;
-                return 25 * (j.JoistTopping + hb * rib) / 1000 + r.SlabG2 + psi * r.SlabQ;
-            }
-            default: return 25 * h / 1000 + r.SlabG2 + psi * r.SlabQ;
+            default: return SlabOwn(k, h, e.Joist, r) + r.SlabG2 + psi * r.SlabQ;
         }
     }
 
-    /// <summary>Pesha vetjake e soletës (kN/m²): e plotë 25·h; me traveta betoni i brinjëve dhe i pllakës sipër, pa mbushjen.</summary>
+    /// <summary>Pesha vetjake e soletës (kN/m²): e plotë 25·h; me traveta betoni i brinjëve dhe i pllakës sipër, dhe tulla e blloqeve kur mbushja është tullë (RV-06).</summary>
     public static double SlabOwn(SlabKind k, double h, JoistSpec? joist, Urim r)
     {
         if (k is not (SlabKind.JoistCross or SlabKind.JoistOne)) return 25 * h / 1000;
-        var j = r.WithJoist(joist); double i = j.JoistRib + j.JoistBlock, a = j.JoistRib / i;
-        return 25 * (j.JoistTopping + Math.Max(0, h - j.JoistTopping) * (k == SlabKind.JoistCross ? 2 * a - a * a : a)) / 1000;
+        var j = r.WithJoist(joist); double i = j.JoistRib + j.JoistBlock, a = j.JoistRib / i, hb = Math.Max(0, h - j.JoistTopping), rib = k == SlabKind.JoistCross ? 2 * a - a * a : a;
+        return (25 * (j.JoistTopping + hb * rib) + (j.JoistBrick ? j.JoistBrickG * hb * (1 - rib) : 0)) / 1000;
     }
 }

@@ -191,6 +191,9 @@ public class AnalysisAuditTests
         Assert.InRange(m.ModelWeight / m.Concrete, 0.98, 1.02); Assert.Equal(m.Concrete, m.ConcreteAbove, 6);
         // tulla e blloqeve: 7 · 0.25 · 0.8 = 1.40 kN/m² mbi 120 m²
         var brick = new Urim { JoistBrick = true }.For(p.Info); Assert.Equal(m.Total("G1") + 168, StructModel.Of(p, brick).Total("G1"), 0.5);
+        // edhe vlerësimi pa MIDAS (NEd i kolonave, ngarkesa e trarëve, tabela e ngarkesave) e mban tullën, jo vetëm modeli
+        Assert.Equal(3.9, Takedown.SlabOwn(SlabKind.JoistOne, 300, null, brick), 6); Assert.Equal(3.5 + 1.12, Takedown.SlabOwn(SlabKind.JoistCross, 300, null, brick), 6);
+        double N(Urim u) => Takedown.Of(p, u).Values.Max(); Assert.True(N(brick) > N(r) + 1);
     }
 
     [Fact]
