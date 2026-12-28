@@ -1,6 +1,7 @@
 using Vk.Core;
 using Vk.Core.Analysis;
 using Vk.Core.Checks;
+using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Xunit;
 
@@ -211,6 +212,26 @@ public class ColumnCapacityTests
         // trau larg (3 m) nuk e mban
         Assert.True(Of(Lone(new Element { Id = "T9", Cat = Cat.Beam, B = 300, H = 500, P1 = new P3(0, 3000, 6000), P2 = new P3(6000, 3000, 6000) })).Free);
         Assert.Contains("konsol", MiniFrame.Run(Lone()).Checks.Of("K1_0").Line("Hollësia").Name);
+    }
+
+    /// <summary>Kolona e katit të fundit në tërheqje nga tërmeti, nyja vetëm 25 cm: kthimi në majë zgjatet derisa mjafton, por kurrë jashtë betonit.</summary>
+    [Fact]
+    public void The_bend_at_the_roof_grows_when_the_joint_is_shallow()
+    {
+        static (VkProject P, ElementCheck C, List<RebarSet> Bars) Of(string id, double min)
+        {
+            var p = MiniFrame.Build(); foreach (var b in p.Of(Cat.Beam)) { b.B = 600; b.H = 250; } p.El(id).Req = new Requirement { NEd = 300, NEdMin = min };
+            var run = MiniFrame.Run(p); return (p, run.Checks.Of(id), p.El(id).Rebar.Where(x => x.Dia >= 14 && x.Curve.Count > 1 && Math.Abs(x.Curve[^1].Z - x.Curve[^2].Z) < 1).ToList());
+        }
+        var calm = Of("K5_1", 200); var pulled = Of("K5_1", -40); Assert.NotEmpty(pulled.Bars); double Hook(List<RebarSet> l) => l.Max(x => (x.Curve[^1] - x.Curve[^2]).Len);
+        Assert.True(calm.C.Line("Ankorimi në majë").Ok); var line = pulled.C.Line("Ankorimi në majë"); Assert.Contains("+50%", line.Name); Assert.True(line.Ok, line.Value + " " + line.Limit); Assert.True(Hook(pulled.Bars) > Hook(calm.Bars) + 100);
+        foreach (var (p, _, bars) in new[] { pulled, Of("K1_1", -40), Of("K4_1", -40) })
+            foreach (var x in bars)
+                for (int i = 0; i < x.Count; i++)
+                {
+                    var q = x.Curve[^1].XY + (x.Count > 1 ? x.Dist.XY * ((double)i / (x.Count - 1)) : default); Assert.Equal(0, x.Length % 50, 3);
+                    Assert.True(p.Elements.Any(e => e.P2.Z > 5900 && Geo.Inside(PlanEl.Outline(e), q)), $"{x.Id}: skaji ({q.X:0}, {q.Y:0}) jashtë betonit");
+                }
     }
 
     // ------------------------------------------------------------------ kolona çelik–beton

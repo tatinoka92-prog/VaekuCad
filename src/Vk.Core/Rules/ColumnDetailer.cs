@@ -399,6 +399,14 @@ public static class ColumnDetailer
             {
                 double hook = r.ColumnTop == "drejt" ? 0 : r.TopHook(d);
                 double lbd = Num.Up(Capacity.TensionAnchorage(st.Col.Req) * r.Anchorage(d), 10), anc = st.JointDepth - (st.Z1 - zTop) + hook;
+                if (hook > 0 && anc < lbd)
+                {
+                    // nyja e cekët ose kolona në tërheqje (EC8 5.6.2.1(2)): kthimi zgjatet, me gjatësinë e plotë të shufrës në numër fiks;
+                    // nga brenda deri te faqja përballë e kolonës, ose më tej brenda traut a soletës që e takon aty
+                    double straight = Math.Abs(zTop - pts[^1].Z) + pts.Zip(pts.Skip(1), (a, b) => (b - a).Len).Sum(), more = Num.Up(straight + hook + lbd - anc, r.LengthStep) - straight;
+                    if (r.ColumnTop != "jashtë") { double room = 0; bool In(P2 q) => st.Sec.Contains(q) || st.ConcreteAtTop(G(q, zTop).XY); while (room < more + 200 && In(p0 + c.Inward * (room + 10))) room += 10; if (more > room - cover) more = Num.Down(straight + room - cover, r.LengthStep) - straight; }
+                    if (more > hook) { anc += more - hook; hook = more; }
+                }
                 if (k == 0 && anc < lbd)
                     log.Add($"Kolona te {s.Where}: ankorimi në majë {anc:0} < lbd={lbd:0} mm – zgjat kthimin.");
                 pts.Add(G(p0, zTop));

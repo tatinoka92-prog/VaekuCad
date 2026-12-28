@@ -17,6 +17,11 @@ public sealed class Storey
     public double JointDepth { get; set; }
     /// <summary>Vetëm trau/soleta (pa kapitelin), mm.</summary>
     public double SlabDepth { get; set; }
+    /// <summary>Trarët dhe soletat e plota që takojnë kolonën në majë (konturet në plan, global): aty mund të vazhdojë kthimi i shufrave përtej faqes së kolonës.</summary>
+    public List<Element> TopSolid { get; } = new();
+    /// <summary>A ka beton në majë te kjo pikë (global), në kolonë ose te trau/soleta e saj; hapjet e soletës jo.</summary>
+    public bool ConcreteAtTop(P2 q) => TopSolid.Any(e => e.Cat == Cat.Beam ? DistToAxis(e, q) <= e.B / 2 : Geo.Inside(e.Outline.Select(x => x.XY).ToList(), q) && !e.Holes.Any(o => Geo.Inside(o.Select(x => x.XY).ToList(), q)));
+    static double DistToAxis(Element e, P2 q) { var a = e.P1.XY; var d = e.P2.XY - a; double l = d.Len, t = l < 1 ? 0 : (q - a).Dot(d) / l; return l < 1 || t < 0 || t > l ? double.MaxValue : Math.Abs((q - a).Dot((d * (1 / l)).Perp)); }
     /// <summary>Kuota ku fillon kapiteli (fundi i pjesës së zgjeruar); = Z1 − JointDepth.</summary>
     public double CapitalBottom => Z1 - JointDepth;
     public List<RebarSet> Long { get; } = new();
@@ -362,11 +367,11 @@ public static class Columns
         foreach (var b in p.Of(Cat.Beam))
         {
             if (Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - st.Z1) > 100) continue;
-            if (DistToSeg(s.AxisAt(st.Z1), b.P1.XY, b.P2.XY) <= reach) d = Math.Max(d, b.H);
+            if (DistToSeg(s.AxisAt(st.Z1), b.P1.XY, b.P2.XY) <= reach) { d = Math.Max(d, b.H); st.TopSolid.Add(b); }
         }
         foreach (var sl in p.Of(Cat.Slab))
             if (sl.Outline.Count >= 3 && Math.Abs(sl.Outline[0].Z - st.Z1) <= 100 && Inside(sl.Outline, s.AxisAt(st.Z1), reach))
-                d = Math.Max(d, sl.B);
+            { d = Math.Max(d, sl.B); if (!JoistDesign.IsJoistSlab(sl)) st.TopSolid.Add(sl); }
         return d > 0 ? d : r.DefaultSlab;
     }
 

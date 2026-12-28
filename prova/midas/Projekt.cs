@@ -155,6 +155,7 @@ static class Projekt
     /// </summary>
     public static int Sections(string dir)
     {
+        var picks = new List<SectionPick>();
         var sw = Stopwatch.StartNew(); var sb = new StringBuilder(); void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); } var log = new List<string>(); var (p, r, hand) = Load(dir, log);
         Pipeline.Detail(p, r, log, hand); var checks = Pipeline.Check(p, r, log); var l = SectionSuggest.Advice(p, r, hand, checks); string Sz(double b, double h, Element e) => e.Profile is not null ? $"Ø{b / 10:0.#}" : $"{b / 10:0.#}x{h / 10:0.#}";
         W($"SEKSIONET QË NUK KALOJNË, {(p.Results is null ? "pa analizë nga MIDAS" : "me forcat nga MIDAS")}: {l.Count(a => a.Of.Cat == Cat.Column)} kolona, {l.Count(a => a.Of.Cat == Cat.Beam)} trarë; kalojnë më të mëdhenj: {l.Count(a => (a.Pass ?? a.Flat) is not null)}");
@@ -163,12 +164,18 @@ static class Projekt
             W(); W(c.Key == Cat.Column ? "KOLONAT (nga themeli deri te kati i shkruar)" : "TRARËT (seksioni më i vogël | më i gjerë me të njëjtën lartësi)");
             foreach (var g in c.GroupBy(a => (Mark: a.Check.Mark.Split('-')[0], a.Check.Level, Now: Sz(a.Of.B, a.Of.H, a.Of), New: a.Pass is { } o ? Sz(o.B, o.H, a.Of) : "asnjë i provuar", Flat: a.Flat is { } f ? Sz(f.B, f.H, a.Of) : "")).OrderBy(g => g.Key.New == "asnjë i provuar" ? 0 : 1).ThenByDescending(g => g.Count()))
             {
-                W($"  {g.Count()} × {g.Key.Mark} {g.Key.Level}  {g.Key.Now} → {g.Key.New}{(g.Key.Flat.Length > 0 ? " | " + g.Key.Flat : "")}   te {string.Join("; ", g.SelectMany(a => a.Fails).Select(c => c.Where).Distinct())}");
+                List<PlanOp> Ops(Func<SectionAdvice, SectionOption?> of) => g.Where(a => of(a) is not null).Select(a => new PlanOp { Kind = PlanKinds.Section, Ids = a.Ids.ToList(), B = of(a)!.B, H = of(a)!.H, Level = a.Check.Level, Text = $"{g.Key.Mark} {g.Key.Now} → {Sz(of(a)!.B, of(a)!.H, a.Of)}" }).ToList();
+                int nr = picks.Count + 1; picks.Add(new SectionPick(nr, Ops(a => a.Pass), Ops(a => a.Flat)));
+                W($"  [{nr}]  {g.Count()} × {g.Key.Mark} {g.Key.Level}  {g.Key.Now} → {g.Key.New}{(g.Key.Flat.Length > 0 ? " | " + g.Key.Flat : "")}   te {string.Join("; ", g.SelectMany(a => a.Fails).Select(c => c.Where).Distinct())}");
                 foreach (var x in g.SelectMany(a => a.Fails).Select(c => c.Lines.FirstOrDefault(x => !x.Ok)).OfType<CheckLine>().GroupBy(x => x.Name.Split(" (")[0])) W($"        {x.Key}: {x.First().Value} (kufiri {x.First().Limit}){(x.Count() > 1 ? $", dhe {x.Count() - 1} të tjerë" : "")}{(g.Key.New == "asnjë i provuar" && g.Key.Flat.Length == 0 && x.First().Fix is { Length: > 0 } fix ? " – " + fix : "")}");
+                // pse nuk mjafton as më i madhi i provuar
+                if (g.Key.New == "asnjë i provuar" && SectionSuggest.Sizes(g.First().Of).Concat(SectionSuggest.Larger(g.First().Of)).MaxBy(x => x.B * x.H) is { B: > 0 } big && SectionSuggest.Try(p, r, hand, g.First().Of, g.First().Ids, big.B, big.H) is { Why.Length: > 0 } t)
+                    W($"        Edhe {Sz(big.B, big.H, g.First().Of)} bie te: {t.Why}");
             }
         }
         if (l.Count(a => a.Now.Ok) is > 0 and var odd) { W(); W($"Kujdes: te {odd} prej tyre prova e pjesës së vetme del e rregullt edhe me seksionin e sotëm ({string.Join("; ", l.Where(a => a.Now.Ok).Take(6).Select(a => $"{a.Check.Mark} te {a.Check.Where}, {a.Check.Level}"))}); për to vlen kontrolli i projektit."); }
-        W(); W("Pas ndryshimit të seksionit ndryshon ngurtësia: modeli dërgohet dhe analizohet përsëri te MIDAS-i, dhe forcat merren nga e para.");
+        File.WriteAllText(Path.Combine(dir, PicksName), JsonSerializer.Serialize(picks, VkJson.Options)); W(); W("Për t'i vënë te modeli: seksionet <dosja> zbato <numrat, p.sh. 1,3,5>; pas numrit \"g\" = më i gjerë me të njëjtën lartësi (p.sh. 4g).");
+        W("Pas ndryshimit të seksionit ndryshon ngurtësia: modeli dërgohet dhe analizohet përsëri te MIDAS-i, dhe forcat merren nga e para.");
         File.WriteAllText(Path.Combine(dir, "seksionet.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] seksionet.txt"); return 0;
     }
 
@@ -200,6 +207,31 @@ static class Projekt
         var (ok, text) = PlanScript.Run(s, a["steps"]!.AsArray(), (string?)a["level"], (bool?)a["all_storeys"] ?? true); Console.WriteLine(text); if (!ok) return 1;
         s.File.Save(Path.Combine(root, PlanFile.FileName)); var man = s.ManualFor(s.File); if (!ReferenceEquals(man, hand)) man.Save(Path.Combine(root, "vk_manual.json"));
         opt.Plan = s.Notes.Empty ? null : s.Notes.Clone(); File.WriteAllText(Path.Combine(root, WorkFolder.SheetsName), JsonSerializer.Serialize(opt.Stored(), VkJson.Options)); Console.WriteLine($"U ruajt te {root}; pastaj \"llogarit\"."); return 0;
+    }
+
+    const string PicksName = "seksionet.json";
+    sealed record SectionPick(int Nr, List<PlanOp> Pass, List<PlanOp> Flat);
+
+    /// <summary>
+    /// Vë te lista e ndryshimeve të planit (vk_plani.json) seksionet e zgjedhura nga lista e fundit e "seksionet"; lista e mëparshme ruhet pranë saj.
+    /// Asgjë nuk ndryshon kur një numër nuk është te lista ose nuk ka seksion që kalon.
+    /// </summary>
+    public static int Apply(string dir, string which)
+    {
+        var src = Path.Combine(dir, PicksName); if (!File.Exists(src)) { Console.WriteLine("Nuk ka listë: së pari \"seksionet <dosja>\"."); return 1; }
+        var picks = JsonSerializer.Deserialize<List<SectionPick>>(File.ReadAllText(src), VkJson.Options)!; var ops = new List<PlanOp>();
+        foreach (var t in which.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool wide = t.EndsWith('g'); var o = int.TryParse(t.TrimEnd('g'), out int n) && picks.FirstOrDefault(p => p.Nr == n) is { } p ? wide ? p.Flat : p.Pass : null;
+            if (o is null || o.Count == 0) { Console.WriteLine($"{t}: {(o is null ? "nuk është te lista" : wide ? "nuk ka seksion më të gjerë që kalon" : "asnjë seksion i provuar nuk kalon")}; nuk u ndryshua asgjë."); return 1; }
+            ops.AddRange(o);
+        }
+        if (ops.Count == 0) { Console.WriteLine("Mungojnë numrat, p.sh. 1,3,5."); return 1; }
+        var path = Path.Combine(dir, "projekti", PlanFile.FileName); var f = PlanFile.Load(path); var had = f.Ops.Where(o => o.Kind == PlanKinds.Section).Select(o => string.Join(",", o.Ids) + $"|{o.B}|{o.H}").ToHashSet();
+        ops.RemoveAll(o => had.Contains(string.Join(",", o.Ids) + $"|{o.B}|{o.H}")); if (ops.Count == 0) { Console.WriteLine("Këto seksione janë vënë tashmë."); return 0; }
+        if (File.Exists(path)) File.Copy(path, Path.Combine(dir, "projekti", $"vk_plani_para_{DateTime.Now:yyyyMMdd_HHmmss}.json"));
+        for (int i = 1; i < ops.Count; i++) ops[i].With = true; f.Ops.AddRange(ops); f.Save(path);
+        foreach (var o in ops) Console.WriteLine($"  {o.Text}   {o.Level} ({o.Ids.Count} {(o.Ids.Count == 1 ? "element" : "elemente")})"); Console.WriteLine($"U vunë {ops.Count} ndryshime te {path}. Tani: \"llogarit\", dhe modeli i ri te MIDAS-i (\"tabelat\", \"dergo\", \"analizo\", \"merr\")."); return 0;
     }
 
     /// <summary>Elementet e një kati si te plani (id, emri, përmasat, vendi) dhe lista e ndryshimeve.</summary>

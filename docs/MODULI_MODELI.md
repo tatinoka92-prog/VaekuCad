@@ -818,4 +818,4 @@ nuk mbyll dokumente te MIDAS.
 - Mjeti i provës: `MidasProva raport <dosja>` → `Raporti.docx`. Përmbajtja merr numrat e faqeve kur Word-i pyet për përditësimin e fushave (Po).
 - Mjeti i provës: `MidasProva seksionet <dosja>` → `seksionet.txt`: kolonat dhe trarët që nuk kalojnë, kontrolli që bie me vlerën dhe kufirin, seksioni më i vogël që kalon dhe,
   te trarët e sheshtë, sa duhet zgjeruar me të njëjtën lartësi. Seksioni provohet me armimin e plotë dhe kontrollin mbi pjesën e strukturës rreth tij, me forcat e gjithë ndërtesës.
-  Kur seksionet ndryshojnë, modeli dërgohet dhe analizohet përsëri.
+  `MidasProva seksionet <dosja> zbato 1,3,4g` i vë te modeli rreshtat e zgjedhur (g = më i gjerë). Kur seksionet ndryshojnë, modeli dërgohet dhe analizohet përsëri.

@@ -26,6 +26,7 @@ using Vk.Ui;
 //   plani   <dosja> [kati | hapat.json]    elementet e një kati, ose ndryshimet e planit me hapat e mjetit "edit_plan" (elementet, ngarkesat, vijat e prerjeve)
 //   raport  <dosja>                    raporti teknik i projektit: Raporti.docx
 //   seksionet <dosja>                  kolonat dhe trarët që nuk kalojnë, me seksionin më të vogël që kalon: seksionet.txt
+//   seksionet <dosja> zbato <1,3,4g>   vë te modeli seksionet e zgjedhura nga ajo listë (g = më i gjerë me të njëjtën lartësi)
 //   Modeli i komandave të tjera është një emër prove ose dosja e një projekti të rindërtuar.
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
 System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture; Console.OutputEncoding = Encoding.UTF8;
@@ -79,7 +80,7 @@ try
         case "krahaso": return await Projekt.Compare(args[1], async q => { var (code, body) = await Call(HttpMethod.Post, "post/table", q); return code == 200 ? body : throw new InvalidOperationException($"BEAMFORCE: {code}, {Cut(body)}"); });
         case "fletet": return Projekt.Sheets(args[1], args.Length > 2 ? args[2] : "-", args.Length > 3 ? int.Parse(args[3]) : 2400);
         case "raport": return Projekt.Report(args[1]);
-        case "seksionet": return Projekt.Sections(args[1]);
+        case "seksionet": return args.Length > 2 && args[2] == "zbato" ? Projekt.Apply(args[1], string.Join(",", args.Skip(3))) : Projekt.Sections(args[1]);
         case "plani": return args.Length > 2 && args[2].EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? Projekt.Edit(args[1], args[2]) : Projekt.Show(args[1], args.Length > 2 ? args[2] : "");
         case "permbledh": Sums(args[1]); return 0;
         case "lexo":
