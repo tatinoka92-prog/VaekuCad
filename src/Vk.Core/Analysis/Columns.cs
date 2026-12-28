@@ -77,6 +77,8 @@ public sealed class ColumnStack
     /// <summary>"themel", "soletë" ose "tra transferues".</summary>
     public string SupportKind { get; set; } = "themel";
     public bool OnTransferBeam => SupportKind == "tra transferues";
+    /// <summary>Muri i bazamentit ku nis kolona, kur poshtë saj nuk ka themel, tra ose kolonë.</summary>
+    public Element? WallBelow { get; set; }
     public double FoundTop { get; set; }
     public double FoundBot { get; set; }
     public string Signature { get; set; } = "";
@@ -261,10 +263,12 @@ public static class Columns
                 continue;
             }
             // kolona që fillon mbi një tra (pa themel poshtë): trau transferues është mbështetja dhe ankorimi
-            var tb = f is { Cat: Cat.Foundation } ? null : TransferBeam(p, s, z0);
+            // (te skaji i traut vetëm kur nuk ka asgjë tjetër: kolona e zhvendosur pranë kolonës poshtë, mbi të njëjtin tra)
+            s.WallBelow = f is { Cat: Cat.Foundation } ? null : WallUnder(p, s, z0);
+            var tb = f is { Cat: Cat.Foundation } ? null : TransferBeam(p, s, z0) ?? (f is null || s.WallBelow is null ? TransferBeam(p, s, z0, atEnd: true) : null);
             if (tb is not null)
             {
-                s.Foundation = tb;
+                s.Foundation = tb; s.WallBelow = null;
                 s.SupportKind = "tra transferues";
                 s.FoundTop = Math.Max(tb.P1.Z, tb.P2.Z);
                 s.FoundBot = s.FoundTop - tb.H;
@@ -280,13 +284,25 @@ public static class Columns
 
     /// <summary>
     /// Trau nën kolonë: maja e traut në fundin e kolonës (±150 mm), aksi i traut kalon nën qendrën e kolonës
-    /// (brenda B/2 + 50) dhe kolona nuk është në skajin e traut (mbështetjet e tij). Më i larti fiton.
+    /// (brenda B/2 + 50) dhe kolona nuk është në skajin e traut (mbështetjet e tij; me <paramref name="atEnd"/> edhe aty). Më i larti fiton.
     /// </summary>
-    public static Element? TransferBeam(VkProject p, ColumnStack s, double z0) =>
+    public static Element? TransferBeam(VkProject p, ColumnStack s, double z0, bool atEnd = false) =>
         p.Of(Cat.Beam).Where(b => b.H > 0 && Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - z0) <= 150
                                   && DistToSeg(s.At, b.P1.XY, b.P2.XY) <= b.B / 2 + 50
-                                  && Math.Min((s.At - b.P1.XY).Len, (s.At - b.P2.XY).Len) > Math.Max(s.Storeys[0].B, s.Storeys[0].H))
+                                  && (atEnd || Math.Min((s.At - b.P1.XY).Len, (s.At - b.P2.XY).Len) > Math.Max(s.Storeys[0].B, s.Storeys[0].H)))
                       .OrderByDescending(b => b.H).FirstOrDefault();
+
+    /// <summary>Muri me maje te fundi i kolonës (deri 40 cm më poshtë) që e mban atë: të paktën gjysma e trashësisë bie nën kolonë.</summary>
+    static Element? WallUnder(VkProject p, ColumnStack s, double z0)
+    {
+        var foot = s.Storeys[0].Sec.Outline.Select(q => s.Global(q.X, q.Y, z0).XY).ToList(); if (foot.Count < 3) return null;
+        foreach (var w in p.Of(Cat.Wall).Where(w => w.H > 0 && w.B > 0 && w.Path is null && Math.Min(w.P1.Z, w.P2.Z) + w.H is var t && t > z0 - 400 && t < z0 + 150))
+        {
+            var d = w.P2.XY - w.P1.XY; if (d.Len < 1) continue; var u = d.Unit; var n = u.Perp; var c = (s.At - w.P1.XY).Dot(u); if (c < -100 || c > d.Len + 100) continue;
+            var v = foot.Select(q => (q - w.P1.XY).Dot(n)).ToList(); if (Math.Min(v.Max(), w.B / 2) - Math.Max(v.Min(), -w.B / 2) >= w.B / 2) return w;
+        }
+        return null;
+    }
 
     /// <summary>
     /// Maja e kolonës së fundit është vërtet e lirë: brenda 30 cm nga faqja e saj dhe 60 cm nga kuota e majës s'ka asnjë element tjetër. Me dyshim

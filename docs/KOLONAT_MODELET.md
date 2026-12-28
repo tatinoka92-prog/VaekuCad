@@ -237,10 +237,14 @@ Fardis (shënimet EC8) e përmend ndryshimin e seksionit midis kateve si vështi
 - αs = 1 − s/(2D0) (EC8 5.4.3.2.2(8)).
 
 ### Kolona mbi tra transferues
-- **Kur njihet:** kolona nis mbi një tra (s'ka kolonë poshtë dhe s'është mbi themel).
+- **Kur njihet:** kolona nis mbi një tra (s'ka kolonë poshtë dhe s'është mbi themel). Edhe te skaji i traut, kur kolona është e zhvendosur pranë kolonës së katit poshtë.
 - **Ankorimi:** shufrat zbresin deri në fund të traut dhe mbyllen me këmbë 90°. Kontrollohet "Ankorimi në traun transferues" (EC2 8.4.4).
 - **Shënimi:** jepet si parregullsi në lartësi (EC8 4.2.3.3). Trau duhet projektuar për forcat e kolonës.
 - **Në fletë:** "TRA TRANSFERUES 50x90".
+
+### Kolona që nis mbi murin e bazamentit
+- **Kur njihet:** poshtë kolonës është vetëm muri (p.sh. kulla mbi murin rrethues të nëntokës), pa themel, tra ose kolonë.
+- **Kontrolli:** rresht i kuq "Kolona nis mbi murin …" kur shufrat bien jashtë trashësisë së murit (kolona 40x50 mbi murin 25 cm): nuk kanë ku të zbresin. Zgjidhja: kolona zgjatet deri te themeli dhe muri lidhet me të.
 
 ### Kolona e pjerrët (p.sh. 10° në dy katet e para, pastaj vertikale)
 - **Kur njihet:** qendra e majës së katit nuk bie mbi qendrën e bazës. Boshti mund të ndryshojë pjerrësinë te soletat.

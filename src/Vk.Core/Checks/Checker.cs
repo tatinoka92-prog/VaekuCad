@@ -563,6 +563,14 @@ public static class Checker
             }
             else
             {
+                // mbi murin e bazamentit: shufrat jashtë trashësisë së murit nuk kanë ku të zbresin
+                if (s.WallBelow is { } wb)
+                {
+                    var n = (wb.P2.XY - wb.P1.XY).Unit.Perp; var all = Columns.BarsAt(s, st, st.Z0 + 10, laps: true); const double cov = 25;
+                    int off = all.Count(b => Math.Abs((s.Global(b.At.X, b.At.Y, st.Z0).XY - wb.P1.XY).Dot(n)) + b.Dia / 2.0 > wb.B / 2 - cov + 1);
+                    ec.Lines.Add(new($"Kolona nis mbi murin {(wb.Mark.Length > 0 ? wb.Mark + " " : "")}t = {Num.Cm(wb.B)} cm, jo nga themeli", "EC8 4.2.3.3(2), EC2 8.4.1",
+                        off > 0 ? $"{off} nga {all.Count} shufra bien jashtë murit" : "shufrat zbresin në mur", "kolona vazhdon deri te themeli", off == 0, "zgjate kolonën poshtë deri te themeli: shufrat nuk ankorohen në mur dhe soleta nuk mjafton"));
+                }
                 // hekuri nga Revit-i: shufrat e katit nisin te maja e themelit dhe mbivendosen me fitilat e modeluara te themeli
                 var dowel = st.Long.Where(x => x.Curve.Min(q => q.Z) < s.FoundTop - 50).ToList();
                 var flat = st.Long.Where(x => { double z = x.Curve.Min(q => q.Z); return z >= s.FoundTop - 50 && z < s.FoundTop + 1; }).ToList();

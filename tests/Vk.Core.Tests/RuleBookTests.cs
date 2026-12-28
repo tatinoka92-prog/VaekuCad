@@ -155,7 +155,9 @@ public class RuleBookTests
             // νd > 0.15 në zonën kritike: demot janë nën këtë kufi (WallEarthTests)
             "RM-08 \"Trashësia e elementit skajor\"",
             // vetëm për hekurin e modeluar në Revit (RevitRebarTests): programi i vendos vetë fitilat
-            "RK-21 \"Fitilat te themeli\"", "RK-21 \"Fitilat: mbivendosja mbi themel\"" };
+            "RK-21 \"Fitilat te themeli\"", "RK-21 \"Fitilat: mbivendosja mbi themel\"",
+            // kolona mbi murin e bazamentit, pa themel poshtë: gabim i modelit (ModelsTests, PlanTowersTests)
+            "RK-21 \"Kolona nis mbi murin\"" };
         Assert.Empty(never.Except(rare));
     }
 

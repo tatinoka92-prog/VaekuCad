@@ -79,6 +79,34 @@ public class ModelsTests
     }
 
     /// <summary>
+    /// Kolona që nis te skaji i traut, 60 cm larg kolonës poshtë: mbështetja është trau (asgjë tjetër nuk është poshtë saj), jo themeli.
+    /// </summary>
+    [Fact]
+    public void Column_at_the_end_of_a_beam_stands_on_that_beam_when_nothing_else_is_below()
+    {
+        var p = new VkProject(); p.Info.Concrete = "C30/37"; p.Info.Steel = "B500C"; for (int k = 0; k < 3; k++) p.Levels.Add(new Level { Name = "L" + k, Elev = 3000 * k });
+        p.Elements.Add(MiniFrame.Col("K1", 0, 0, 0, 500, 800)); p.Elements.Add(MiniFrame.Col("K2", 6000, 0, 0, 500, 800)); p.Elements.Add(MiniFrame.Beam("T1", 0, 0, 6000, 0, 1, 600, 600)); p.Elements.Add(MiniFrame.Col("K3", 600, 0, 1, 500, 800));
+        var r = MiniFrame.R; var all = Columns.Stacks(p, r); var s = all.Single(x => x.Storeys[0].Z0 > 2000); Assert.True(s.OnTransferBeam); Assert.Equal(2400, s.FoundBot, 0);
+        Assert.Equal(3, all.Count); Assert.All(all.Where(x => x != s), x => Assert.Equal("themel", x.SupportKind));
+    }
+
+    /// <summary>Kolona 40x50 që nis mbi murin e bazamentit 25 cm: rresht i kuq; mbi murin 60 cm shufrat hyjnë; e zgjatur deri te themeli nuk ka rresht.</summary>
+    [Fact]
+    public void Column_that_starts_on_a_basement_wall_is_red_until_it_goes_down_to_the_foundation()
+    {
+        VkProject Of(double t, bool down)
+        {
+            var p = new VkProject(); p.Info.Concrete = "C30/37"; p.Info.Steel = "B500C"; for (int k = 0; k < 3; k++) p.Levels.Add(new Level { Name = "L" + k, Elev = 3000 * k });
+            p.Elements.Add(new Element { Id = "M", Cat = Cat.Wall, Mark = "M1", B = t, H = 3000, P1 = new P3(-4000, 0, 0), P2 = new P3(4000, 0, 0) });
+            p.Elements.Add(new Element { Id = "S", Cat = Cat.Slab, B = 200, Outline = new() { new(-4000, -300, 3000), new(4000, -300, 3000), new(4000, 5000, 3000), new(-4000, 5000, 3000) } });
+            if (down) p.Elements.Add(MiniFrame.Col("K1", 0, 0, 0, 400, 500)); p.Elements.Add(MiniFrame.Col("K1", 0, 0, 1, 400, 500)); return p;
+        }
+        List<CheckLine> Lines(double t, bool down) => MiniFrame.Run(Of(t, down), MiniFrame.R).Checks.Where(c => c.Cat == Cat.Column).SelectMany(c => c.Lines).Where(l => l.Name.StartsWith("Kolona nis mbi murin")).ToList();
+        var a = Assert.Single(Lines(250, false)); Assert.False(a.Ok); Assert.Contains("M1 t = 25 cm", a.Name); Assert.Contains("jashtë murit", a.Value);
+        Assert.True(Assert.Single(Lines(600, false)).Ok); Assert.Empty(Lines(250, true));
+    }
+
+    /// <summary>
     /// Kolonë mbi tra transferues: mbështetja është trau 50x90 (FoundTop/FoundBot nga trau), ankorimi kontrollohet
     /// në tra dhe del rreshti EC8 4.2.3.3; fleta shkruan "TRA TRANSFERUES".
     /// </summary>

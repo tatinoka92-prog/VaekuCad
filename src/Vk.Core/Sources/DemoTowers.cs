@@ -14,7 +14,20 @@ public static partial class Demo
         var s = new PlanSession(p, new PlanFile(), null, Rules.Urim.Default);
         s.Do(PlanTowers.Split(s.Live, PlanTowers.Propose(s.Live)));
         s.Do(PlanTowers.Copy(s, "KULLA A", "KULLA C", new P2(15000, 5000), 90, link: true));
-        return PlanSession.Geometry(p, s.File, new List<string>());
+        return Down(PlanSession.Geometry(p, s.File, new List<string>()));
+    }
+
+    /// <summary>Kolonat e kullave mbi murin rrethues zbresin deri te radieri: muri 25 nuk i mban shufrat e kolonës 40x50.</summary>
+    static VkProject Down(VkProject p)
+    {
+        var top = p.Of(Cat.Column).Where(c => Math.Abs(c.P1.Z) < 1 && !p.Of(Cat.Column).Any(q => Math.Abs(q.P2.Z) < 1 && (q.P2.XY - c.P1.XY).Len < 1)).ToList(); int n = p.Elements.Count(e => e.Id.StartsWith("CB"));
+        foreach (var c in top)
+            p.Elements.Add(new Element
+            {
+                Id = $"CB{++n}", Cat = Cat.Column, Type = c.Type, B = c.B, H = c.H, Angle = c.Angle, P1 = new P3(c.P1.X, c.P1.Y, -3000), P2 = c.P1, BaseLevel = "KATI -1", TopLevel = "PERDHE",
+                Req = c.Req is { } q ? new Requirement { AsLong = q.AsLong, NEd = q.NEd + 200, NEdMin = q.NEdMin + 120, Source = "demo" } : null,
+            });
+        return p;
     }
 
     /// <summary>I njëjti projekt siç vjen nga Revit-i ose MIDAS-i: katet e të dy objekteve në një listë, pa kulla.</summary>
@@ -77,6 +90,6 @@ public static partial class Demo
         }
         Body(0, 5000, 2, 2, za, true);
         Body(15000, 0, 2, 1, zb, false);
-        return p;
+        return Down(p);
     }
 }
