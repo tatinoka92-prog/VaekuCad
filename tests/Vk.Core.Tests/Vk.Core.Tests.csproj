@@ -15,4 +15,8 @@
     <ProjectReference Include="..\..\src\Vk.Export\Vk.Export.csproj" />
     <ProjectReference Include="..\..\src\Vk.Mcp\Vk.Mcp.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- tekstet $"…" me numra me pikë, si te Vk.Core -->
+    <Compile Include="..\..\src\Vk.Core\InvariantText.cs" Link="InvariantText.cs" />
+  </ItemGroup>
 </Project>

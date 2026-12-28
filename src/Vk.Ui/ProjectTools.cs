@@ -340,10 +340,10 @@ static class ProjectTools
         {
             double kg = parts.Where(q => q.Group == g).Sum(q => q.Sched.TotalWeight), v = conc.Where(c => c.Group == g && Main(c)).Sum(c => c.Volume), f = conc.Where(c => c.Group == g).Sum(c => c.Formwork);
             if (kg <= 0 && v <= 0) continue;
-            sb.AppendLine($"  {g}: {kg:0} | {v:0.00} | {f:0.0} | {(v > 0 ? kg / v : 0):0}");
+            sb.AppendLine(Num.Inv, $"  {g}: {kg:0} | {v:0.00} | {f:0.0} | {(v > 0 ? kg / v : 0):0}");
         }
-        sb.AppendLine($"  GJITHSEJ: {parts.Sum(q => q.Sched.TotalWeight):0} | {conc.Where(Main).Sum(c => c.Volume):0.00} | {conc.Sum(c => c.Formwork):0.0}");
-        if (conc.Where(c => !Main(c)).Sum(c => c.Volume) is > 0 and var lean) sb.AppendLine($"  Beton i varfër nën themele: {lean:0.00} m³");
+        sb.AppendLine(Num.Inv, $"  GJITHSEJ: {parts.Sum(q => q.Sched.TotalWeight):0} | {conc.Where(Main).Sum(c => c.Volume):0.00} | {conc.Sum(c => c.Formwork):0.0}");
+        if (conc.Where(c => !Main(c)).Sum(c => c.Volume) is > 0 and var lean) sb.AppendLine(Num.Inv, $"  Beton i varfër nën themele: {lean:0.00} m³");
         sb.AppendLine("Hekuri sipas diametrit:");
         foreach (var d in parts.SelectMany(q => q.Sched.Rows).Where(b => b.Total > 0).GroupBy(b => b.Dia).OrderBy(g => g.Key))
             sb.AppendLine($"  Ø{d.Key:0}: {d.Sum(b => b.TotalM):0} m, {d.Sum(b => b.Weight):0} kg");
@@ -351,7 +351,7 @@ static class ProjectTools
         {
             var plans = Vk.Core.Schedule.Cutting.Optimize(Vk.Core.Schedule.Quantities.Pieces(Vk.Core.Schedule.Quantities.All(p, Session.Rules)), Session.Rules.For(p.Info).StockLength);
             sb.AppendLine("Prerja nga shufrat 12 m (firo pas përdorimit të copave ≥ 1 m):");
-            foreach (var c in plans.Where(c => c.Bars > 0)) sb.AppendLine($"  Ø{c.Dia:0}: {c.Bars} shufra, firo {c.ScrapPct(1000):0.0}%");
+            foreach (var c in plans.Where(c => c.Bars > 0)) sb.AppendLine(Num.Inv, $"  Ø{c.Dia:0}: {c.Bars} shufra, firo {c.ScrapPct(1000):0.0}%");
         }
         catch (Exception ex) { log.Add("KUJDES: plani i prerjes nuk doli: " + ex.Message); }
         foreach (var l in log) sb.AppendLine(l);

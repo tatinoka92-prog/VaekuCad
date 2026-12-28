@@ -134,22 +134,22 @@ public static class Cutting
         sb.AppendLine("PLANI I PRERJES SË HEKURIT (shufra 12 m)");
         foreach (var p in plans)
         {
-            sb.AppendLine($"\nØ{p.Dia:0}: {p.Bars} shufra 12 m ({p.BoughtKg:0} kg) – nevojë {p.NeedM:0.0} m; mbetje {p.WasteM:0.0} m, " +
+            sb.AppendLine(Num.Inv, $"\nØ{p.Dia:0}: {p.Bars} shufra 12 m ({p.BoughtKg:0} kg) – nevojë {p.NeedM:0.0} m; mbetje {p.WasteM:0.0} m, " +
                           $"nga të cilat të përdorshme (≥{reusableMin / 1000:0.#} m) {p.ReusableM(reusableMin):0.0} m; firo e vërtetë {p.ScrapM(reusableMin):0.0} m = {p.ScrapPct(reusableMin):0.0}%");
             foreach (var t in p.Patterns.OrderByDescending(x => x.Reps))
-                sb.AppendLine($"   {t.Reps,4} ×  {t.Text,-44} mbetje {(p.Stock - t.Used) / 1000:0.00} m   [{string.Join("; ", t.Parts.Select(x => x.Piece.Label).Distinct())}]");
-            foreach (var t in p.TooLong) sb.AppendLine($"   ! {t.Label} L={t.Length / 1000:0.00} m > 12 m – ndaje me mbivendosje");
+                sb.AppendLine(Num.Inv, $"   {t.Reps,4} ×  {t.Text,-44} mbetje {(p.Stock - t.Used) / 1000:0.00} m   [{string.Join("; ", t.Parts.Select(x => x.Piece.Label).Distinct())}]");
+            foreach (var t in p.TooLong) sb.AppendLine(Num.Inv, $"   ! {t.Label} L={t.Length / 1000:0.00} m > 12 m – ndaje me mbivendosje");
             if (p.Coil.Count > 0)
             {
-                sb.AppendLine($"   Spirale nga rrotulla Ø{p.Dia:0}: {p.CoilM:0.0} m ({p.CoilKg:0} kg) – jashtë shufrave 12 m");
-                foreach (var c in p.Coil) sb.AppendLine($"      {c.Qty,4} × {c.Length / 1000:0.00} m   [{c.Label}]");
+                sb.AppendLine(Num.Inv, $"   Spirale nga rrotulla Ø{p.Dia:0}: {p.CoilM:0.0} m ({p.CoilKg:0} kg) – jashtë shufrave 12 m");
+                foreach (var c in p.Coil) sb.AppendLine(Num.Inv, $"      {c.Qty,4} × {c.Length / 1000:0.00} m   [{c.Label}]");
             }
         }
         double kg = plans.Sum(p => p.BoughtKg), skg = plans.Sum(p => p.ScrapM(reusableMin) * Urim.KgPerM(p.Dia)),
                rkg = plans.Sum(p => p.ReusableM(reusableMin) * Urim.KgPerM(p.Dia));
-        sb.AppendLine($"\nGJITHSEJ: {plans.Sum(p => p.Bars)} shufra, {kg:0} kg të blera; mbetje të përdorshme {rkg:0} kg; firo e vërtetë {skg:0} kg ({(kg > 0 ? 100 * skg / kg : 0):0.0}%).");
+        sb.AppendLine(Num.Inv, $"\nGJITHSEJ: {plans.Sum(p => p.Bars)} shufra, {kg:0} kg të blera; mbetje të përdorshme {rkg:0} kg; firo e vërtetë {skg:0} kg ({(kg > 0 ? 100 * skg / kg : 0):0.0}%).");
         if (plans.Any(p => p.Coil.Count > 0))
-            sb.AppendLine($"SPIRALE nga rrotulla: {plans.Sum(p => p.CoilM):0.0} m, {plans.Sum(p => p.CoilKg):0} kg.");
+            sb.AppendLine(Num.Inv, $"SPIRALE nga rrotulla: {plans.Sum(p => p.CoilM):0.0} m, {plans.Sum(p => p.CoilKg):0} kg.");
         return sb.ToString();
     }
 }

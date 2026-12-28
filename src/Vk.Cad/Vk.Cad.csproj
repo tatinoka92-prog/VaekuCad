@@ -51,4 +51,8 @@
   <ItemGroup>
     <None Include="bundle\PackageContents.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- tekstet $"…" me numra me pikë, si te Vk.Core -->
+    <Compile Include="..\Vk.Core\InvariantText.cs" Link="InvariantText.cs" />
+  </ItemGroup>
 </Project>

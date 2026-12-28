@@ -342,7 +342,7 @@ public static class McpBridge
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
         foreach (var c in StairDesign.Run(Session.Project, Session.Rules))
             foreach (var fd in c.Flights)
-                sb.AppendLine($"  {c.Mark} {c.Level} {fd.Cut}-{fd.Cut}: t={fd.F.T:0} {fd.F.N}×{fd.F.R:0}/{fd.F.G:0} MEd={fd.MSpan:0.0} → Ø{fd.DiaB:0}/{fd.SB:0} poshtë, " +
+                sb.AppendLine(Num.Inv, $"  {c.Mark} {c.Level} {fd.Cut}-{fd.Cut}: t={fd.F.T:0} {fd.F.N}×{fd.F.R:0}/{fd.F.G:0} MEd={fd.MSpan:0.0} → Ø{fd.DiaB:0}/{fd.SB:0} poshtë, " +
                               $"Ø{fd.DiaT:0}/{fd.ST:0} sipër, Ø{fd.DiaD:0}/{fd.SD:0}{(fd.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
     }
@@ -357,7 +357,7 @@ public static class McpBridge
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-RA (një rampë në fletë).\n");
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
         foreach (var c in RampDesign.Run(Session.Project, Session.Rules))
-            sb.AppendLine($"  {c.Mark} {c.Level}: h={c.H:0} B={c.B:0} i={c.I * 100:0.#}% {c.SchemeName}, l={c.L:0} MEd={c.MSpan:0.0} → Ø{c.DiaM:0}/{c.SM:0} kryesoret, " +
+            sb.AppendLine(Num.Inv, $"  {c.Mark} {c.Level}: h={c.H:0} B={c.B:0} i={c.I * 100:0.#}% {c.SchemeName}, l={c.L:0} MEd={c.MSpan:0.0} → Ø{c.DiaM:0}/{c.SM:0} kryesoret, " +
                           $"Ø{c.DiaT:0}/{c.ST:0} sipër, Ø{c.DiaD:0}/{c.SD:0} shpërndarëse, skajet {c.LoName} / {c.HiName}{(c.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
     }
@@ -374,7 +374,7 @@ public static class McpBridge
         foreach (var f in JoistDesign.Run(Session.Project, Session.Rules))
             foreach (var t in f.Types)
                 foreach (var d in t.Rep.Dirs)
-                    sb.AppendLine($"  {f.Name} {t.Mark} ({t.Panels.Count} pan.) ln={d.Ln:0} {d.EndName(0)}/{d.EndName(1)}: q={d.Q:0.00} kN/m, M+={d.MSpan:0.0}, M−={d.MSup.Max():0.0} kNm, " +
+                    sb.AppendLine(Num.Inv, $"  {f.Name} {t.Mark} ({t.Panels.Count} pan.) ln={d.Ln:0} {d.EndName(0)}/{d.EndName(1)}: q={d.Q:0.00} kN/m, M+={d.MSpan:0.0}, M−={d.MSup.Max():0.0} kNm, " +
                                   $"V={d.V.Max():0.0}/VRd,c={d.VRdc.Min():0.0} kN → poshtë {d.BotText}, sipër {d.TopText(0)}/{d.TopText(1)}, lidhëse 1Ø{d.TieDia}, brez {d.Band[0]:0}/{d.Band[1]:0}, shpërnd. {d.DistRibs}{(t.Rep.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
     }
@@ -389,7 +389,7 @@ public static class McpBridge
         var sb = new StringBuilder($"U vizatuan {sheets.Count} fletë K-PI (një pishinë në fletë).\n");
         foreach (var s in sheets) sb.AppendLine($"  {s.Code}  {s.Format.Name}  {s.Scales}  {s.Title}");
         foreach (var c in PoolDesign.Run(Session.Project, Session.Rules))
-            sb.AppendLine($"  {c.Mark} {c.Level}: {c.Lx:0}×{c.Ly:0} H={c.H:0} hw={c.Tw:0} hb={c.Hb:0}; MA={c.MA:0.0} MB={c.MB:0.0} kNm/m, As,min={c.AsMinWall:0} mm²/m, " +
+            sb.AppendLine(Num.Inv, $"  {c.Mark} {c.Level}: {c.Lx:0}×{c.Ly:0} H={c.H:0} hw={c.Tw:0} hb={c.Hb:0}; MA={c.MA:0.0} MB={c.MB:0.0} kNm/m, As,min={c.AsMinWall:0} mm²/m, " +
                           $"wk1={c.Wk1:0.000}, wk pengim={c.WkRestraint:0.000} → vertikale Ø{c.DiaVW:0}/{c.SVW:0} ujë, Ø{c.DiaVE:0}/{c.SVE:0} dhé, horizontale Ø{c.DiaH:0}/{c.SH:0}, " +
                           $"fundi Ø{c.DiaBB:0}/{c.SBB:0} + Ø{c.DiaBT:0}/{c.SBT:0}, {c.Weight:0} kg{(c.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
@@ -407,7 +407,7 @@ public static class McpBridge
         Commands.ZoomToSheet(sheets[0].Code);
         var sb = new StringBuilder($"U vizatuan {string.Join(", ", sheets.Select(s => s.Code))} (hekuri i të gjitha elementeve).\n");
         foreach (var pl in plans)
-            sb.AppendLine($"  Ø{pl.Dia:0}: {pl.Bars} shufra 12 m, firo {pl.ScrapPct(1000):0.0}% (mbetje të përdorshme {pl.ReusableM(1000):0} m)");
+            sb.AppendLine(Num.Inv, $"  Ø{pl.Dia:0}: {pl.Bars} shufra 12 m, firo {pl.ScrapPct(1000):0.0}% (mbetje të përdorshme {pl.ReusableM(1000):0} m)");
         return McpProtocol.Text(sb + TakeLog());
     }
 

@@ -37,4 +37,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Vk.Core\Vk.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- tekstet $"…" me numra me pikë, si te Vk.Core -->
+    <Compile Include="..\Vk.Core\InvariantText.cs" Link="InvariantText.cs" />
+  </ItemGroup>
 </Project>

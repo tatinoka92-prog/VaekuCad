@@ -74,7 +74,7 @@ public static class SelfTest
         sb.AppendLine($"VKPROVA · VaekuCad {version} · {DateTime.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine($"Projekti: {p.Info.Object} [{p.Source}] · kate {p.Levels.Count}, akse {p.Grids.Count}, elemente {p.Elements.Count}");
         if (Math.Abs(p.Info.FrameRotation) > 1e-9 || p.Info.FrameOrigin.Len > 1)
-            sb.AppendLine($"Plani: rrotullimi {p.Info.FrameRotation:0.###}°, origjina ({p.Info.FrameOrigin.X / 1000:0.###}; {p.Info.FrameOrigin.Y / 1000:0.###}) m");
+            sb.AppendLine(Num.Inv, $"Plani: rrotullimi {p.Info.FrameRotation:0.###}°, origjina ({p.Info.FrameOrigin.X / 1000:0.###}; {p.Info.FrameOrigin.Y / 1000:0.###}) m");
         foreach (var x in st) sb.AppendLine("  " + x);
         var warn = log.Where(l => l.StartsWith("GABIM") || l.StartsWith("KUJDES") || l.Contains(": GABIM")).Distinct().Take(40).ToList();
         if (warn.Count > 0) { sb.AppendLine("Mesazhet:"); foreach (var w in warn) sb.AppendLine("  " + w); }

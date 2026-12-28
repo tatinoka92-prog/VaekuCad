@@ -60,6 +60,8 @@ public struct Box
 
 public static class Num
 {
+    /// <summary>Për sb.Append(Num.Inv, $"…"): tekstet e tjera $"…" i shkruajnë vetë numrat me pikë (InvariantText.cs).</summary>
+    public static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
     /// <summary>Rrumbullakim lart në shumëfish të <paramref name="step"/>.</summary>
     /// <summary>
     /// Çelësi për krahasimin e elementeve identikë: vlera afrohet më parë në 0.5 mm (heq zhurmën e eksportit 0.1 mm dhe të
