@@ -1473,7 +1473,7 @@ public static class Checker
                 ec.Lines.Add(new($"Prerja te skajet VEd ≤ VRd,s ({by})", "EC2 6.2.3(3), EC8 5.4.2.2", $"{vEnd:0} kN", $"≤ {rEnd:0} kN", vEnd <= rEnd * 1.005, "stafa më të dendura, Ø më i madh ose më shumë këmbë")); ec.Bars(vEnd / Math.Max(rEnd, 1), "V te skajet");
                 ec.Lines.Add(new("Prerja në mes VEd ≤ VRd,s", "EC2 6.2.3(3)", $"{vMid:0} kN", $"≤ {rMid:0} kN", vMid <= rMid * 1.005, "ul hapin e stafave në mes")); ec.Bars(vMid / Math.Max(rMid, 1), "V në mes");
                 double v = Math.Max(vEnd, vMid); ec.Lines.Add(new("Shtypja e betonit nga prerja VEd ≤ VRd,max", "EC2 6.2.3(3)", $"{v:0} kN", $"≤ {rMax:0} kN", v <= rMax, "rrit gjerësinë ose lartësinë e traut")); ec.Uses(v / Math.Max(rMax, 1), "V");
-                double trdc = ForceDesign.TRdc(sp.B, sp.H, r); if (sf.T > trdc) ec.Lines.Add(new("Përdredhja mbi TRd,c: stafat për përdredhje nuk llogariten ende", "EC2 6.3.2(5)", $"TEd = {sf.T:0.#} kNm", $"TRd,c = {trdc:0.#} kNm", true, "kontrolloje përdredhjen te MIDAS"));
+                if (BeamTorsion.Of(sp, cover, r) is { } tor) Torsion(ec, tor, vEnd, per / sEnd, vMid, per / sMid, legs, smax, rMax, BeamTorsion.SideGap(ln, sp, own), sp, cover, r);
             }
             else { ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {q.Shear:0} mm²/m", asw >= q.Shear - 1, "ul hapin e stafave ose rrit Ø")); ec.Bars(q.Shear / Math.Max(asw, 1), "V"); }
         }
@@ -1481,6 +1481,19 @@ public static class Checker
         Planted(ec, ln, sp, r, all, xsS, sc, dst, d);
         if (ec.Use > 1 && ec.Status == Status.Ok) ec.Use = 1;       // mban me hekur të shtypur
         return ec;
+    }
+
+    /// <summary>
+    /// Përdredhja mbi TRd,c bashkë me prerjen (EC2 6.3.2, 9.2.3): stafat te skajet dhe në mes, betoni i shtypur, hapi dhe shufrat në faqet anësore.
+    /// Hekuri gjatësor Asl është brenda As,nev sipër dhe poshtë, përgjysmë secila.
+    /// </summary>
+    static void Torsion(ElementCheck ec, BeamTorsion.Need t, double vEnd, double aEnd, double vMid, double aMid, int legs, double step, double vMax, double side, BeamSpan sp, double cover, Urim r)
+    {
+        double nEnd = ForceDesign.Asw(vEnd, sp.H, cover, r) + legs * t.Leg, nMid = ForceDesign.Asw(vMid, sp.H, cover, r) + legs * t.Leg, use = t.T / t.TRdMax + Math.Max(vEnd, vMid) / Math.Max(vMax, 1); string from = $"TEd = {t.T:0.#} > TRd,c = {t.TRdc:0.#} kNm";
+        ec.Lines.Add(new($"Përdredhja + prerja te skajet, stafat ({from})", "EC2 6.3.2(2), 6.2.3(3)", $"{aEnd:0} mm²/m", $"≥ {nEnd:0} mm²/m", aEnd >= nEnd * 0.995, "stafa më të dendura, Ø më i madh ose trau më i gjerë")); ec.Bars(nEnd / Math.Max(aEnd, 1), "V + T te skajet");
+        ec.Lines.Add(new("Përdredhja + prerja në mes, stafat", "EC2 6.3.2(2), 6.2.3(3)", $"{aMid:0} mm²/m", $"≥ {nMid:0} mm²/m", aMid >= nMid * 0.995, "ul hapin e stafave në mes")); ec.Bars(nMid / Math.Max(aMid, 1), "V + T në mes");
+        ec.Lines.Add(new($"Përdredhja, betoni: TEd/TRd,max + VEd/VRd,max (TRd,max = {t.TRdMax:0} kNm)", "EC2 6.3.2(4)", $"{use:0.00}", "≤ 1", use <= 1, "rrit gjerësinë ose lartësinë e traut")); ec.Uses(use, "T + V");
+        ec.Lines.Add(new($"Përdredhja: hapi i stafave dhe shufrat anash (Asl = {t.Asl:0} mm², përgjysmë te As sipër e poshtë)", "EC2 9.2.3(3), (4)", $"stafa {step:0} mm, shufrat {side:0} mm", $"≤ {t.Step:0} mm, ≤ 350 mm", step <= t.Step + 5 && side <= 355, side > 355 ? "shto shufra në faqet anësore" : "ul hapin e stafave"));
     }
 
     /// <summary>
@@ -1534,7 +1547,7 @@ public static class Checker
             ec.Lines.Add(new($"Prerja te skajet VEd ≤ VRd,s ({by})", "EC2 6.2.3(3), EC8 5.4.2.2", $"{vEnd:0} kN", $"≤ {rEnd:0} kN", vEnd <= rEnd * 1.005, "stafa më të dendura, Ø më i madh ose më shumë këmbë")); ec.Bars(vEnd / Math.Max(rEnd, 1), "V te skajet");
             ec.Lines.Add(new("Prerja në mes VEd ≤ VRd,s", "EC2 6.2.3(3)", $"{vMid:0} kN", $"≤ {rMid:0} kN", vMid <= rMid * 1.005, "ul hapin e stafave në mes")); ec.Bars(vMid / Math.Max(rMid, 1), "V në mes");
             double v = Math.Max(vEnd, vMid); ec.Lines.Add(new("Shtypja e betonit nga prerja VEd ≤ VRd,max", "EC2 6.2.3(3)", $"{v:0} kN", $"≤ {rMax:0} kN", v <= rMax, "rrit gjerësinë ose lartësinë e traut")); ec.Uses(v / Math.Max(rMax, 1), "V");
-            double trdc = ForceDesign.TRdc(sp.B, sp.H, r); if (sf.T > trdc) ec.Lines.Add(new("Përdredhja mbi TRd,c: stafat për përdredhje nuk llogariten ende", "EC2 6.3.2(5)", $"TEd = {sf.T:0.#} kNm", $"TRd,c = {trdc:0.#} kNm", true, "kontrolloje përdredhjen veçmas"));
+            if (BeamTorsion.Of(sp, cover, r) is { } tor) Torsion(ec, tor, vEnd, end, vMid, mid, few, pl.Count > 1 ? Enumerable.Range(1, pl.Count - 1).Max(k => pl[k].S - pl[k - 1].S) : sp.Ln, rMax, BeamTorsion.SideGap(ln, sp, ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Foreign(ln, sp, x, cover))), sp, cover, r);
         }
         else { ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{all:0} mm²/m", $"≥ {q.Shear:0} mm²/m", all >= q.Shear - 1, "ul hapin e stafave ose rrit Ø")); ec.Bars(q.Shear / Math.Max(all, 1), "V"); }
     }

@@ -144,6 +144,7 @@ public static class ForceDesign
             }
             // As poshtë dhe sipër; hekuri i shtypur që kërkon njëra anë i shtohet tjetrës
             var (b1, b2) = Flexure(mx[i], e.B, e.H, cover, r); var (t1, t2) = Flexure(-mn[i], e.B, e.H, cover, r); ab[i] = Math.Max(b1, t2); at[i] = Math.Max(t1, b2);
+            if (BeamTorsion.Of(t[i], e.B, e.H, cover, r) is { } z) { ab[i] += z.Asl / 2; at[i] += z.Asl / 2; }      // përdredhja: hekuri gjatësor përgjysmë sipër e poshtë
         }
         return new() { S = m.S, MMax = mx, MMin = mn, V = v, Vg = vg, T = t, AsTop = at, AsBot = ab, Quake = mix.Any(c => c.Seismic), PerKn = Asw(1, e.H, cover, r), Dense = Math.Clamp(r.BeamDenseFraction, 0, 0.45) };
     }

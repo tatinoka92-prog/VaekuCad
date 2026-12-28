@@ -772,7 +772,8 @@ public static class BeamDetailer
         /// </summary>
         void SideBars(int dB, int dT)
         {
-            var deep = ln.Spans.Where(s => s.H >= r.BeamSkinMinH - 1).ToList();
+            // përdredhja kërkon shufra gjatësore çdo ≤ 35 cm edhe në faqet anësore (EC2 9.2.3(4))
+            var deep = ln.Spans.Where(s => s.H >= r.BeamSkinMinH - 1 || s.H - 2 * (c + dst) - (dB + dT) / 2.0 > 350 && BeamTorsion.Of(s, c, r) is not null).ToList();
             if (deep.Count == 0) return;
             int d = r.BeamSkinDia;
             // grupet e hapësirave të njëpasnjëshme të thella, pa shkallëzim ndërmjet
@@ -994,12 +995,12 @@ public static class BeamDetailer
         /// </summary>
         (int Dia, int Legs) ShearPick(BeamSpan s)
         {
-            int legs = Legs(s, 0); double need = ShearNeed(s);
-            if (need <= 0) return (dst, 0);
+            int legs = Legs(s, 0); double need = ShearNeed(s), tor = BeamTorsion.Of(s, c, r)?.Leg ?? 0;       // përdredhja: çdo krah mban edhe të vetën
+            if (need <= 0 && tor <= 0) return (dst, 0);
             var dias = new[] { dst, Math.Max(dst, r.BeamStirrupDiaMax) }.Distinct().ToList();
             var all = new List<(int Dia, int Legs)>();
             for (int n = legs; n == legs || (s.B - 2 * c - dst) / (n - 1) >= r.BeamLegMin && BeamLanes.LegMin(s.B, c, dst, main, n) >= 50; n += 2) all.AddRange(dias.Select(d => (d, n)));
-            foreach (var x in all) if (x.Legs * Urim.Area(x.Dia) * 1000 / need >= 75) return x;
+            foreach (var x in all) if (x.Legs * Urim.Area(x.Dia) * 1000 / (need + x.Legs * tor) >= 75) return x;
             return all.OrderByDescending(x => x.Legs * Urim.Area(x.Dia)).First();
         }
 
@@ -1015,9 +1016,11 @@ public static class BeamDetailer
             if (sMidOv > 0) smid = sMidOv;
             var loops = Loops(s, shear[s].Legs);
             int legs = loops.Count * 2;
+            var tor = BeamTorsion.Of(s, c, r);
             if (sCritOv <= 0 && s.Req is { Known: true, Shear: > 0 } q)
             {
-                double sv = legs * Urim.Area(dst) * 1000 / (q.F is null ? q.Shear : Math.Max(ZoneNeed(s, true), 1)), sm = q.F is null ? sv : legs * Urim.Area(dst) * 1000 / Math.Max(ZoneNeed(s, false), 1);
+                double tl = legs * (tor?.Leg ?? 0), sv = legs * Urim.Area(dst) * 1000 / (q.F is null ? q.Shear : Math.Max(ZoneNeed(s, true) + tl, 1)), sm = q.F is null ? sv : legs * Urim.Area(dst) * 1000 / Math.Max(ZoneNeed(s, false) + tl, 1);
+                if (tor is not null) { sv = Math.Min(sv, tor.Step); sm = Math.Min(sm, tor.Step); }
                 if (sv < scr) scr = Math.Max(50, Num.Down(sv, 25));
                 if (sm < smid) smid = Math.Max(scr, Num.Down(sm, 25));
             }

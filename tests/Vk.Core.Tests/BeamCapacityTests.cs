@@ -2,6 +2,7 @@ using Vk.Core;
 using Vk.Core.Analysis;
 using Vk.Core.Checks;
 using Vk.Core.Rules;
+using Vk.Core.Sources;
 using Xunit;
 
 namespace Vk.Core.Tests;
@@ -69,6 +70,31 @@ public class BeamCapacityTests
         var f = new SpanForce(135, 27, 135, 0, 0, 0, 0, 0, 0, false); var g = ForceDesign.Gravity(new SpanReq(0, 0, 0, 0, 0, 0, 0, true) { F = f }); Assert.Equal(100, g.I, 6); Assert.Equal(20, g.M, 6); Assert.True(g.Known); Assert.False(ForceDesign.Gravity(SpanReq.None).Known);
         var p = One(400, 400); var sp = Prepare(p).Spans[0]; double bare = ForceDesign.Capacity(sp, 804, 804, 804, 804, 30, R)[0]; Assert.Equal(2 * 804 * 434.78 * 0.9 * 452 / 1e6 / 5.6, bare, 0);
         sp.Req = new SpanReq(0, 0, 0, 0, 0, 0, 0, true) { F = f }; Assert.Equal(bare + 100, ForceDesign.Capacity(sp, 804, 804, 804, 804, 30, R)[0], 6);
+    }
+
+    // ------------------------------------------------------------------ përdredhja
+
+    /// <summary>Forcat e një trau 6 m: M −60/+60, V 100 në skaje, T e njëjtë kudo.</summary>
+    static VkProject Twisted(double t, double b = 300, double h = 500)
+    {
+        var p = One(400, 400, 6000, bw: b, hw: h); double[] Row(double m, double v) => new[] { 0, 0, v, t, m, 0 };
+        p.Results = new MidasForces { Cases = new() { "G1" }, Types = new() { "D" }, Combos = new() { new("U1", "SGJK", new[] { 1.0 }) }, Members = new() { ["T1_1"] = new MemberForces { S = new double[] { 0, 3000, 3000, 6000 }, F = new() { Row(-60, 100).Concat(Row(60, 10)).Concat(Row(60, 10)).Concat(Row(-60, 100)).ToArray() } } } };
+        Assert.Equal((0, 1), ForceDesign.Apply(p, R)); return p;
+    }
+
+    [Fact]
+    public void Torsion_above_TRdc_is_designed_together_with_shear()
+    {
+        // 30×50, c = 3 cm, Ø8: TRd,c = 0.7·1.93·94·2·(206·406) = 21.3 kNm; tef = 2·(30 + 8 + 10) = 96, Ak = 204·404, uk = 1216
+        var n = BeamTorsion.Of(30, 300, 500, 30, R)!; Assert.Equal(21.3, n.TRdc, 0); double ak = 204 * 404; Assert.Equal(30e9 / (2 * ak * 434.78), n.Leg, 0); Assert.Equal(30e6 * 1216 / (2 * ak * 434.78), n.Asl, 0); Assert.Equal(0.528 * 20 * ak * 96 / 1e6, n.TRdMax, 0); Assert.Equal(152, n.Step, 0);
+        Assert.Null(BeamTorsion.Of(20, 300, 500, 30, R));
+        var bare = Beam(Twisted(10)); Assert.DoesNotContain(bare.Lines, l => l.Name.StartsWith("Përdredhja"));
+        var p = Twisted(30); double top0 = Twisted(0).El("T1_1").Req!.AsTop[1]; Assert.Equal(top0 + n.Asl / 2, p.El("T1_1").Req!.AsTop[1], 0);
+        var c = Beam(p); var ls = c.Lines.Where(l => l.Name.StartsWith("Përdredhja")).ToList(); Assert.Equal(4, ls.Count); Assert.All(ls, l => Assert.True(l.Ok, $"{l.Name}: {l.Value} {l.Limit}")); Assert.Equal(Status.Ok, c.Status);
+        // në mes: 2 krahë, V nga kapaciteti dhe analiza + 2·419 mm²/m; hapi i stafave ≤ 15.2 cm dhe shufra anash (h − 2·38 > 35 cm)
+        Assert.True(MiniFrame.Num(ls[1].Value) >= 2 * n.Leg); Assert.Contains(p.El("T1_1").Rebar, x => x.Part == BeamPart.Side);
+        // 90 kNm: betoni nuk mjafton, duhet i kuq
+        var f = Beam(Twisted(90)); Assert.Equal(Status.Fail, f.Status); Assert.False(f.Line("Përdredhja, betoni").Ok);
     }
 
     static BeamLine Prepare(VkProject p) { MiniFrame.Run(p); return Beams.Lines(p).Single(); }
