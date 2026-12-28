@@ -177,13 +177,21 @@ public static class ForceDesign
 
     /// <summary>
     /// Prerja nga kapaciteti e një trau sizmik (EC8 5.4.2.2, 5.5.2.1): γRd·(MRb,i + MRb,j)/lcl nga çernierat te kolonat ose muret, plus prerja e
-    /// ngarkesave te kombinimi sizmik. Kthen VEd te I, M, J (kN); zero kur trau nuk ka asnjë skaj te kolonë ose mur.
+    /// ngarkesave te kombinimi sizmik. Kthen VEd te I, M, J (kN); zero kur trau nuk ka asnjë skaj te kolonë ose mur. Pa forca ose pa kombinim
+    /// sizmik çernierat llogariten njësoj, vetëm pjesa e ngarkesave merret nga <see cref="Gravity"/>.
     /// </summary>
     public static double[] Capacity(BeamSpan s, double topI, double botI, double topJ, double botJ, double cover, Urim r)
     {
-        if (s.Req.F is not { Quake: true } f || s.Ln < 1) return new double[3]; bool i = s.Left?.Critical == true, j = s.Right?.Critical == true; if (!i && !j || s.Cantilever) return new double[3];
-        double M(double a, bool on) => on ? MRb(a, s.H, cover, r) : 0; double v = r.GammaRdBeam * Math.Max(M(topI, i) + M(botJ, j), M(botI, i) + M(topJ, j)) / (s.Ln / 1000); return new[] { v + f.GI, v + f.GM, v + f.GJ };
+        if (s.Ln < 1 || s.Req.F is null && (s.El.Ground is not null || Footings.IsRib(s.El) || Footings.IsTie(s.El))) return new double[3]; bool i = s.Left?.Critical == true, j = s.Right?.Critical == true; if (!i && !j || s.Cantilever) return new double[3];
+        var f = Gravity(s.Req);
+        double M(double a, bool on) => on ? MRb(a, s.H, cover, r) : 0; double v = r.GammaRdBeam * Math.Max(M(topI, i) + M(botJ, j), M(botI, i) + M(topJ, j)) / (s.Ln / 1000); return new[] { v + f.I, v + f.M, v + f.J };
     }
+
+    /// <summary>
+    /// Prerja e ngarkesave te kombinimi sizmik (kN) te I, M, J: nga analiza; kur asaj i mungon tërmeti VEd/1.35, kufiri i sipërm i (G + ψ2·Q)/(1.35G + 1.5Q);
+    /// pa forca 0 dhe Known = false – kontrolli e thotë që pjesa e ngarkesave mungon.
+    /// </summary>
+    public static (double I, double M, double J, bool Known) Gravity(SpanReq q) => q.F is not { } f ? (0, 0, 0, false) : f.Quake ? (f.GI, f.GM, f.GJ, true) : (f.VI / 1.35, f.VM / 1.35, f.VJ / 1.35, true);
 
     /// <summary>Përdredhja që mban betoni pa plasaritje TRd,c (kNm), EC2 6.3.2(5): nën të mjaftojnë stafat më të pakta.</summary>
     public static double TRdc(double b, double h, Urim r) { double t = b * h / (2 * (b + h)), ak = (b - t) * (h - t); return 0.7 * Eurocode.Fctm(r.Fck) / Eurocode.GammaC * t * 2 * ak / 1e6; }

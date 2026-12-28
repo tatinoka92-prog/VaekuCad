@@ -282,10 +282,11 @@ public static class BeamDetailer
             for (int turn = 0; turn < 4; turn++)
             {
                 int[] BotOf(int d) => spans.Select(s => BotN(s, d)).ToArray(); var was = spans.Select(Corners).ToArray();
-                if (spans.Any(s => s.Req.F is { Quake: true }))
+                bool Hinge(BeamSpan s) => s.Left?.Critical == true || s.Right?.Critical == true;
+                if (spans.Any(Hinge))
                 {
                     var bAt = BottomBars(dB, BotOf(dB));
-                    foreach (var s in spans.Where(s => s.Req.F is { Quake: true }))
+                    foreach (var s in spans.Where(Hinge))
                     {
                         // shtesa mbi mbështetje kalon në të dyja anët: numri më i madh i të dyjave
                         double T(BeamSupport? x) => TopAs(Part(s)) + (x is null || sup.IndexOf(x) is not (>= 0 and var k) ? 0 : Math.Max(nTl[k], nTr[k]) * Urim.Area(dE)); double b = bAt.GetValueOrDefault(s, 2 * Urim.Area(dB));
@@ -971,11 +972,14 @@ public static class BeamDetailer
         double ShearNeed(BeamSpan s)
         {
             if (s.Req.F is not null) return Math.Max(ZoneNeed(s, true), ZoneNeed(s, false));
-            if (s.Req is { Known: true, Shear: > 0 } q) return q.Shear;
+            if (s.Req is { Known: true, Shear: > 0 } q) return Math.Max(q.Shear, CapNeed(s));
             double d = s.H - c - dst - 10;
             return ln.Planted.Where(z => z.N > 0 && z.S > s.Face0 && z.S < s.Face1)
-                     .Select(z => Checks.Checker.PlantedShear(s, z) * 1e6 / (0.9 * d * r.Fyk / 1.15)).DefaultIfEmpty(0).Max();
+                     .Select(z => Checks.Checker.PlantedShear(s, z) * 1e6 / (0.9 * d * r.Fyk / 1.15)).DefaultIfEmpty(0).Max() + CapNeed(s);
         }
+
+        /// <summary>Asw/s (mm²/m) nga kapaciteti kur analiza nuk jep forca: vetëm γRd·ΣMRb/lcl, njësoj në gjithë dritën.</summary>
+        double CapNeed(BeamSpan s) => s.Req.F is null && cap.GetValueOrDefault(s) is { } k ? ForceDesign.Asw(k.Max(), s.H, c, r) : 0;
 
         /// <summary>Asw/s (mm²/m) te skajet ose në mes, nga forcat e analizës dhe nga kapaciteti.</summary>
         double ZoneNeed(BeamSpan s, bool ends)
@@ -1017,6 +1021,7 @@ public static class BeamDetailer
                 if (sv < scr) scr = Math.Max(50, Num.Down(sv, 25));
                 if (sm < smid) smid = Math.Max(scr, Num.Down(sm, 25));
             }
+            if (sCritOv <= 0 && CapNeed(s) is > 0 and var ck) { double sk = Math.Max(50, Num.Down(legs * Urim.Area(dst) * 1000 / ck, 25)); scr = Math.Min(scr, sk); smid = Math.Max(scr, Math.Min(smid, sk)); }
             // thyerja pa mbështetje: stafat e devijimit Asw = 2·As·fyd·sin(Δθ/2)/fywd brenda ±h/2 (≥ 3 të mbyllura, praktikë)
             if (sCritOv <= 0)
                 foreach (var x in new[] { s.Left, s.Right })

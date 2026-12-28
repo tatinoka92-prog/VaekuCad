@@ -1477,9 +1477,21 @@ public static class Checker
             }
             else { ec.Lines.Add(new("Asw/s (MIDAS)", "MIDAS / EC2 6.2.3", $"{asw:0} mm²/m", $"≥ {q.Shear:0} mm²/m", asw >= q.Shear - 1, "ul hapin e stafave ose rrit Ø")); ec.Bars(q.Shear / Math.Max(asw, 1), "V"); }
         }
+        if (!drawn && q.F is null && perPlace.Count > 0) CapacityShear(ec, sp, perPlace.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key * Urim.Area(dst) / Math.Max(Math.Max(cg, ng), 1) * 1000, new[] { top[0], bot[0], top[2], bot[2] }, cover, r);
         Planted(ec, ln, sp, r, all, xsS, sc, dst, d);
         if (ec.Use > 1 && ec.Status == Status.Ok) ec.Use = 1;       // mban me hekur të shtypur
         return ec;
+    }
+
+    /// <summary>
+    /// Trau pa forca nga analiza: prerja nga kapaciteti (EC8 5.4.2.2) me hekurin e vendosur kundrejt stafave dhe betonit. Pjesa e ngarkesave nuk dihet
+    /// dhe rreshti e thotë, që gjelbërimi të mos lexohet si kontroll i plotë.
+    /// </summary>
+    static void CapacityShear(ElementCheck ec, BeamSpan sp, double asw, double[] ends, double cover, Urim r)
+    {
+        double v = ForceDesign.Capacity(sp, ends[0], ends[1], ends[2], ends[3], cover, r).Max(); if (v <= 0) return;
+        double vs = ForceDesign.VRds(asw, sp.H, cover, r), vm = ForceDesign.VRdMax(sp.B, sp.H, cover, r);
+        ec.Lines.Add(new($"Prerja nga kapaciteti γRd·ΣMRb/lcl (lcl = {sp.Ln / 1000:0.00} m; pa prerjen e ngarkesave: forcat mungojnë)", "EC8 5.4.2.2, 5.5.2.1", $"{v:0} kN", $"≤ {Math.Min(vs, vm):0} kN", v <= Math.Min(vs, vm) * 1.005, v > vm ? "rrit gjerësinë ose lartësinë e traut (VRd,max)" : "stafa më të dendura, Ø më i madh ose më shumë këmbë")); ec.Bars(v / Math.Max(vs, 1), "V nga kapaciteti");
     }
 
     /// <summary>
@@ -1513,6 +1525,7 @@ public static class Checker
         double all = Math.Min(end, mid); if (end == double.MaxValue) end = all; if (mid == double.MaxValue) mid = all;
         double rw = all / 1000 / sp.B, rmin = Eurocode.RhoWMin(r.Fck, r.Fyk);
         ec.Lines.Add(new("ρw = Asw/(s·bw)", "EC2 9.2.2(5)", $"{100 * rw:0.000}%", $"≥ {100 * rmin:0.000}%", rw >= rmin - 1e-6, "ul hapin e stafave në mes ose shto këmbë"));
+        if (q.F is null) CapacityShear(ec, sp, all, ends, cover, r);
         if (q is not { Known: true, Shear: > 0 }) return;
         if (q.F is { } sf)
         {

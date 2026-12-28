@@ -48,5 +48,28 @@ public class BeamCapacityTests
         sp.Req = SpanReq.None; Assert.Equal(1, BeamAnchor.Top(ln, sp, bars, 30, R).First(x => x.Left).Use, 3);
     }
 
+    // ------------------------------------------------------------------ prerja nga kapaciteti pa forca
+
+    [Theory]
+    [InlineData(1200)]
+    [InlineData(5000)]
+    public void Capacity_shear_is_checked_also_without_analysis_forces(double l)
+    {
+        var p = One(400, 400, l); var c = Beam(p); var line = c.Line("Prerja nga kapaciteti γRd"); Assert.Contains("mungojnë", line.Name); Assert.True(line.Ok, line.Value + line.Limit);
+        // MRb = As·434.8·0.9·452; lcl = l − 40 cm; dy çernierat me sipër + poshtë
+        var ln = Beams.Lines(p).Single(); double a(bool top) => ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && x.Part != BeamPart.Side && BeamPart.IsTop(x.Part) == top && x.Curve.Min(q => q.X) < 200).Sum(x => x.Count * Urim.Area(x.Dia));
+        double m = (a(true) + a(false)) * 434.78 * 0.9 * 452 / 1e6, v = m / ((l - 400) / 1000); Assert.InRange(MiniFrame.Num(line.Value), 0.93 * v, 1.07 * v);
+        // stafat e zgjedhura e mbajnë; me hap 20 cm te trau i shkurtër jo
+        if (l < 2000) { foreach (var x in p.El("T1_1").Rebar.Where(x => x.Part == BeamPart.Stirrup)) { x.Dia = 6; } Assert.False(Checker.Run(p, R).Of("T1_1").Line("Prerja nga kapaciteti γRd").Ok); }
+    }
+
+    [Fact]
+    public void Gravity_part_comes_from_the_ultimate_shear_when_the_quake_is_missing()
+    {
+        var f = new SpanForce(135, 27, 135, 0, 0, 0, 0, 0, 0, false); var g = ForceDesign.Gravity(new SpanReq(0, 0, 0, 0, 0, 0, 0, true) { F = f }); Assert.Equal(100, g.I, 6); Assert.Equal(20, g.M, 6); Assert.True(g.Known); Assert.False(ForceDesign.Gravity(SpanReq.None).Known);
+        var p = One(400, 400); var sp = Prepare(p).Spans[0]; double bare = ForceDesign.Capacity(sp, 804, 804, 804, 804, 30, R)[0]; Assert.Equal(2 * 804 * 434.78 * 0.9 * 452 / 1e6 / 5.6, bare, 0);
+        sp.Req = new SpanReq(0, 0, 0, 0, 0, 0, 0, true) { F = f }; Assert.Equal(bare + 100, ForceDesign.Capacity(sp, 804, 804, 804, 804, 30, R)[0], 6);
+    }
+
     static BeamLine Prepare(VkProject p) { MiniFrame.Run(p); return Beams.Lines(p).Single(); }
 }
