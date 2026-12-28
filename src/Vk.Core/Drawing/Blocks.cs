@@ -194,6 +194,9 @@ public static class Blocks
         {
             double W = cell.W - 2; int n = sk.Count - 1;
             var min = Enumerable.Range(1, n).Select(i => Math.Abs((sk[i] - sk[i - 1]).X) > 1 ? 1.2 : (sk[i] - sk[i - 1]).Len < 100 ? 1.6 : TextMetrics.Width(Num.Cm5((sk[i] - sk[i - 1]).Len), 1.5) + 0.3).ToList();
+            // brinja mes dy thyerjeve: aq e gjatë sa masat e tyre poshtë të mos ngjiten
+            bool Bend(int i) => i >= 1 && i <= n && Math.Abs((sk[i] - sk[i - 1]).X) > 1;
+            for (int i = 2; i < n; i++) if (!Bend(i) && Bend(i - 1) && Bend(i + 1)) min[i - 1] = Math.Max(min[i - 1], new[] { i - 1, i + 1 }.Average(j => TextMetrics.Width(Num.Cm5((sk[j] - sk[j - 1]).Len), 1.5)) + 0.5 - 1.2);
             if (min.Sum() > W) { double q = W / min.Sum(); min = min.Select(m => m * q).ToList(); }
             var w = Enumerable.Range(1, n).Select(i => Math.Abs(sk[i].Y - sk[i - 1].Y) * kx).ToList();
             for (int k = 0; k < n; k++)
@@ -204,6 +207,13 @@ public static class Blocks
                 double f = Math.Min(1, miss / free); for (int i = 0; i < n; i++) w[i] = w[i] > min[i] ? w[i] - (w[i] - min[i]) * f : min[i];
             }
             double x = pts[0].X; for (int i = 1; i <= n; i++) { x += dir * w[i - 1]; pts[i] = new P2(x, pts[i].Y); }
+        }
+        // dy a më shumë thyerje: masat e tyre dalin poshtë vijës dhe të brinjëve sipër saj, të gjitha brenda qelizës
+        if (Enumerable.Range(2, Math.Max(0, sk.Count - 3)).Count(i => Math.Abs((sk[i] - sk[i - 1]).X) > 1 && Math.Abs((sk[i] - sk[i - 1]).Y) > 1) >= 2 && r.Shape != "hark")
+        {
+            double lo = pts.Min(q => q.Y), hi = pts.Max(q => q.Y), lo1 = Math.Max(lo, cell.MinY + 2.0), hi1 = Math.Min(hi, cell.MaxY - 2.0);
+            if (hi1 - lo1 < 1.2) { lo1 = cell.Center.Y - 0.6; hi1 = lo1 + 1.2; }
+            if (hi - lo > 1e-6) pts = pts.Select(q => new P2(q.X, lo1 + (q.Y - lo) * (hi1 - lo1) / (hi - lo))).ToList();
         }
         d.Add(new PLine(pts, false, Layers.Bar));
         if (r.Shape == "hark" && sk.Count > 8)
@@ -292,9 +302,9 @@ public static class Blocks
         var items = d.Items.Skip(n0).ToList();
         var texts = items.OfType<Text>().Select(t => { var b = Box.Empty; t.Extend(ref b); return b; }).ToList();
         var segs = items.OfType<PLine>().SelectMany(p => p.Pts.Zip(p.Pts.Skip(1).Concat(p.Closed ? p.Pts.Take(1) : Array.Empty<P2>()))).ToList();
-        double w = TextMetrics.Width(s, h);
         double Cost(HA ha, bool top)
         {
+            double w = TextMetrics.Width(s, h);
             double x = ha switch { HA.Right => cell.MaxX - w, HA.Center => cell.Center.X - w / 2, _ => cell.MinX }, y = top ? cell.MaxY - h : cell.MinY;
             var b = new Box(x, y, x + w, y + h);
             double c = texts.Sum(t => Math.Max(0, Math.Min(t.MaxX, b.MaxX) - Math.Max(t.MinX, b.MinX) + 0.2) * Math.Max(0, Math.Min(t.MaxY, b.MaxY) - Math.Max(t.MinY, b.MinY) + 0.1));
@@ -303,6 +313,8 @@ public static class Blocks
         }
         var places = new[] { (HA.Right, false), (HA.Center, false), (HA.Left, false), (HA.Right, true), (HA.Left, true) };
         var (a, t0) = places.Where(q => up || !q.Item2).MinBy(q => Cost(q.Item1, q.Item2));
+        // shufra me shumë thyerje nuk lë vend për fjalën e plotë: shkurtimi "hor." te vendi i parë i lirë
+        if (s == "horizontale" && Cost(a, t0) > 0.05) { s = "hor."; (a, t0) = places.MinBy(q => Cost(q.Item1, q.Item2)); }
         d.T(new P2(a switch { HA.Right => cell.MaxX, HA.Center => cell.Center.X, _ => cell.MinX }, t0 ? cell.MaxY : cell.MinY), h, s, Layers.Text, a, t0 ? VA.Top : VA.Bottom);
     }
 
