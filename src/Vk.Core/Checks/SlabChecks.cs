@@ -104,11 +104,11 @@ public static class SlabChecks
         if (zs.Count > 0)
         {
             var u0 = zs.OrderByDescending(z => z.VEd0 / z.VRdMax).First();
-            res.Add(new($"Shpimi te faqja e {u0.Col.Mark}", "EC2 6.4.5(3)", $"{Num.F(u0.VEd0)} MPa", $"≤ {Num.F(u0.VRdMax)} MPa", !u0.Fail, "rrit trashësinë, kolonën ose shto kapitel"));
+            res.Add(new($"Shpimi te faqja e {u0.Col.Mark}", "EC2 6.4.5(3)", $"{Num.F(u0.VEd0)} MPa", $"≤ {Num.F(u0.VRdMax)} MPa", u0.VEd0 <= u0.VRdMax, "rrit trashësinë, kolonën ose shto kapitel"));
             var u1 = zs.OrderByDescending(z => z.VEd1 / z.VRdc).First();
             bool studs = u1.Need && u1.Studs > 0;
             res.Add(new($"Shpimi në u1 te {u1.Col.Mark}" + (studs ? $", me {u1.Label}" : ""), "EC2 6.4.4" + (studs ? " / 6.4.5" : ""), $"{Num.F(u1.VEd1)} MPa",
-                        studs ? $"vRd,c {Num.F(u1.VRdc)} MPa + kunja" : $"≤ {Num.F(u1.VRdc)} MPa", !u1.Need || studs, "shto kunja, hekur ose trashësi"));
+                        studs && !u1.Raft ? $"≤ {Num.F(u1.KMax, "0.0#")}·vRd,c = {Num.F(u1.KMax * u1.VRdc)} MPa me kunja" : $"≤ {Num.F(u1.VRdc)} MPa", !u1.Need || studs && !u1.Over, u1.Over ? "rrit trashësinë, kolonën ose shto kapitel (kmax, 6.4.5(1))" : "shto kunja, hekur ose trashësi"));
         }
         return res;
     }

@@ -170,7 +170,10 @@ public sealed class PunchZone
     public double VRdc { get; set; }
     public double VRdMax { get; init; }
     public bool Need => VEd1 > VRdc;
-    public bool Fail => VEd0 > VRdMax;
+    /// <summary>Me kunja: vEd në u1 ≤ kmax·vRd,c (EC2 6.4.5(1), A1:2014); mbi të shpohet edhe me kunja.</summary>
+    public double KMax { get; init; } = 1.5;
+    public bool Over => !Raft && Need && VEd1 > KMax * VRdc + 1e-6;
+    public bool Fail => VEd0 > VRdMax || Over;
     /// <summary>Shinat: pika në faqen e kolonës dhe drejtimi jashtë (njësi).</summary>
     public List<(P2 A, P2 Dir)> Rails { get; } = new();
     public double S0 { get; set; }
@@ -2075,6 +2078,33 @@ public static class SlabDesign
     /// <summary>N paraprake (kN) te këmba e kolonave dhe mureve mbi radier, sipas id-së; një herë për çdo kat të ndërtuar.</summary>
     internal static Dictionary<string, double> Early(VkProject p, PlanSheet.Floor fl, Urim r) => _early.GetValue(fl, _ => Takedown.Of(p, r, 1).ToDictionary(x => x.Key, x => Math.Max(0, x.Value) * r.SlsFactor));
 
+    /// <summary>U1 = pjesa e perimetrit në 2d që humbet pas hapjeve; U0 = mm të faqeve të kolonës me hapje më afër se d.</summary>
+    static (bool Any, double U1, double U0) HoleLoss(PlanSheet.CutEl col, List<P2> ar, double d, double d0, PlanSheet.SlabEl s)
+    {
+        var near = s.Holes.Where(h => h.Any(q => Geo.DistToPoly(ar, q) <= 6 * d) || ar.Any(q => Geo.DistToPoly(h, q) <= 6 * d)).ToList(); if (near.Count == 0) return default;
+        // këndet e tangjenteve; hapja e gjatë drejt kolonës (l1 > l2) merret me gjerësi √(l1·l2) (fig. 6.14)
+        var cones = near.Select(h =>
+        {
+            var u = (Geo.Centroid(h) - col.C).Unit; double lo = 0, hi = 0; foreach (var q in h) { var v = q - col.C; double a = Math.Atan2(u.X * v.Y - u.Y * v.X, u.Dot(v)); lo = Math.Min(lo, a); hi = Math.Max(hi, a); }
+            double l1 = Extent(h, u), l2 = Extent(h, u.Perp); if (l1 > l2 && l2 > 1) { double g = Math.Sqrt(l1 / l2); lo = Math.Atan(Math.Tan(Math.Max(lo, -1.5)) * g); hi = Math.Atan(Math.Tan(Math.Min(hi, 1.5)) * g); }
+            return (u, lo, hi);
+        }).ToList();
+        double all = 0, lost = 0; P2? was = null;
+        for (int i = 0; i <= 720; i++)
+        {
+            // pika e perimetrit në 2d nga faqja, në këtë drejtim nga qendra
+            var dir = new P2(1, 0).Rot(i * Math.PI / 360); double a = 0, b = 4 * d + ar.Max(q => (q - col.C).Len); for (int it = 0; it < 24; it++) { double m = (a + b) / 2; var q = col.C + dir * m; if (Geo.Inside(ar, q) || Geo.DistToPoly(ar, q) < 2 * d) a = m; else b = m; }
+            var at = col.C + dir * a; if (was is { } p0 && Geo.Inside(s.Outer, at)) { double l = (at - p0).Len; all += l; if (cones.Any(c => Math.Atan2(c.u.X * dir.Y - c.u.Y * dir.X, c.u.Dot(dir)) is var t && t >= c.lo && t <= c.hi)) lost += l; } was = at;
+        }
+        double face = 0; double sg = Geo.Area(col.Poly) > 0 ? -1 : 1;
+        for (int i = 0; i < col.Poly.Count; i++)
+        {
+            var p = col.Poly[i]; var v = col.Poly[(i + 1) % col.Poly.Count] - p; int n = Math.Max(1, (int)(v.Len / 25)); var o = v.Unit.Perp * sg;
+            for (int k = 0; k < n; k++) { var q = p + v * ((k + 0.5) / n); if (near.Any(h => PlanSheet.RayAll(h, q, o).Any(x => (x - q).Dot(o) is >= 0 and var t && t < d0))) face += v.Len / n; }
+        }
+        return (true, all > 0 ? Math.Min(0.75, lost / all) : 0, face);
+    }
+
     /// <summary>
     /// Shpimi (EC2 6.4, 9.4.3) te një kolonë: lloji nga largësia te skaji (&lt; 2d), u0, u1, β, vRd,c, vRd,max dhe, kur duhen,
     /// kunjat me kokë në shina (sr ≤ 0.75d, s0 = 0.4d, e fundit brenda 1.5d nga uout,ef, st ≤ 1.5d në u1).
@@ -2124,13 +2154,15 @@ public static class SlabDesign
             double b0 = c1 + c2 + e1 + e2;
             u1 = b0 + Math.PI * d; uAt = x => b0 + Math.PI / 2 * x;
         }
+        // hapjet deri 6d nga kolona: pjesa e perimetrit ndërmjet tangjenteve nga qendra e saj nuk punon (EC2 6.4.2(3))
+        if (HoleLoss(col, ar, d, dF, pd.P.S) is { Any: true } lose) { u1 *= 1 - lose.U1; var full = uAt; uAt = x => full(x) * (1 - lose.U1); u0 = Math.Max(0.25 * u0, u0 - lose.U0); }
         double k = Math.Min(2, 1 + Math.Sqrt(200 / d)), rho = Math.Min(0.02, Math.Sqrt(Math.Max(rx, 1e-6) * Math.Max(ry, 1e-6)));
         double vrdc = Math.Max(0.18 / Eurocode.GammaC * k * Math.Pow(100 * rho * fck, 1.0 / 3), 0.035 * Math.Pow(k, 1.5) * Math.Sqrt(fck));
         double nu = 0.6 * (1 - fck / 250);
         var z = new PunchZone
         {
             Col = col, Type = type, Under = under, VEd = vEd, Beta = beta, D = d, D0 = dF, U0 = u0, U1 = u1, Rho = rho, VRdc = vrdc,
-            VRdMax = 0.4 * nu * r.Fcd, Sect = sect, Area = ar,
+            VRdMax = 0.4 * nu * r.Fcd, Sect = sect, Area = ar, KMax = r.PunchKMax,
         };
         if (!z.Need) return z;
         // kunjat: sasia në një perimetër dhe shtrirja deri te uout,ef

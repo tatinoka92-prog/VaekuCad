@@ -486,6 +486,8 @@ public sealed class Urim
     public int[] StudRailsMin { get; set; } = { 8, 6, 3 };
     /// <summary>Shpimi: para kunjave, shtesat sipër mbi kolonë dendësohen deri në këtë ρl (praktika: 0.75%).</summary>
     public double PunchRhoMax { get; set; } = 0.0075;
+    /// <summary>Me kunja: vEd në u1 deri kaq herë vRd,c (EC2 6.4.5(1), kmax = 1.5).</summary>
+    public double PunchKMax { get; set; } = 1.5;
     /// <summary>Brezi poshtë nën kolonën e transferuar: faktori i vazhdimësisë së momentit P·a·b/l (praktika: 0.8).</summary>
     public double TransferBandFactor { get; set; } = 0.8;
 
