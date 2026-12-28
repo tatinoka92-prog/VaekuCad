@@ -40,6 +40,8 @@ public sealed class MidasMap
     /// <summary>Spektri i dërguar (perioda, Sd/g) dhe perioda e përafërt e forcave të përdredhjes rastësore (<see cref="StructModel.TwistT"/>).</summary>
     public List<double[]> Spectrum { get; set; } = new();
     public double TwistT { get; set; }
+    /// <summary>Pesha sizmike e çdo kati siç u dërgua: kuota (mm) dhe G + ψ2·Q (kN), <see cref="StructModel.Tiers"/>.</summary>
+    public List<double[]> Tiers { get; set; } = new();
     /// <summary>Forma e çdo elementi kur u dërgua (<see cref="ShapeOf"/>): prej saj dihet çfarë ndryshoi pas analizës.</summary>
     public Dictionary<string, string> Shapes { get; set; } = new();
     /// <summary>Ngarkesat, sizmika dhe betoni me të cilat u bë analiza (<see cref="BasisOf"/>).</summary>
@@ -52,7 +54,7 @@ public sealed class MidasMap
 
     public static MidasMap Of(StructModel m, VkProject p, DateTime when, Rules.Urim? rules = null)
     {
-        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r), Print = PrintOf(m), TwistT = Math.Round(m.TwistT, 4), Spectrum = m.Spectrum.Select(x => new[] { x.T, x.Sd }).ToList() }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r), Print = PrintOf(m), TwistT = Math.Round(m.TwistT, 4), Tiers = m.Tiers.Select(x => new[] { x.Z, x.W }).ToList(), Spectrum = m.Spectrum.Select(x => new[] { x.T, x.Sd }).ToList() }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
         foreach (var g in m.Bars.GroupBy(b => b.Elem))
         {
             P3 o = el.TryGetValue(g.Key, out var e) ? e.P1 : m.At(g.First().A); var bars = g.OrderBy(b => (m.At(b.A) - o).Len + (m.At(b.B) - o).Len).ToList(); res.Bars[g.Key] = bars.Select(b => b.Id).ToList();

@@ -62,6 +62,9 @@ public sealed class MidasForces
     public double TwistY { get; set; } = 1;
     public double Q { get; set; } = 1;
     public double GammaI { get; set; } = 1;
+    /// <summary>Pesha sizmike e çdo kati të modelit (kuota mm, kN) dhe forca prerëse në bazë sipas X dhe Y nga masat modale (kN); bosh = nuk dihen.</summary>
+    public List<double[]> Tiers { get; set; } = new();
+    public double[] Shear { get; set; } = Array.Empty<double>();
     public List<string> Notes { get; set; } = new();
     /// <summary>Me çfarë u bë analiza (<see cref="MidasMap.Shapes"/>, <see cref="MidasMap.Basis"/>, <see cref="MidasMap.Print"/>); bosh te skedarët e vjetër.</summary>
     public Dictionary<string, string> Shapes { get; set; } = new();
@@ -176,7 +179,7 @@ public sealed class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Twist(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
+        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
     }
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
@@ -236,6 +239,13 @@ public sealed class MidasForces
         double k0 = map.Sd(map.TwistT); if (map.TwistT <= 0 || k0 <= 0 || !res.Modes.Any(m => m.MassX > 0) || !res.Modes.Any(m => m.MassY > 0)) return;
         res.TwistX = Math.Round(map.Sd(res.Modes.MaxBy(m => m.MassX)!.T) / k0, 3); res.TwistY = Math.Round(map.Sd(res.Modes.MaxBy(m => m.MassY)!.T) / k0, 3);
         foreach (var (c, k) in new[] { ("TX", res.TwistX), ("TY", res.TwistY) }) if (res.Cases.IndexOf(c) is >= 0 and var i) foreach (var b in res.Combos) b.F[i] *= k;
+    }
+
+    /// <summary>Forca prerëse në bazë nga format e MIDAS-it: SRSS e Sd(T) · masa modale · pesha e modelit. MIDAS nuk e jep si tabelë që lexohet këtu.</summary>
+    static void BaseShear(MidasForces res, MidasMap map)
+    {
+        res.Tiers = map.Tiers.Select(x => x.ToArray()).ToList(); double w = res.Tiers.Sum(x => x[1]); if (w <= 0 || map.Spectrum.Count == 0 || !res.Modes.Any(m => m.MassX > 0) || !res.Modes.Any(m => m.MassY > 0)) return;
+        double V(Func<MidasMode, double> m) => Math.Round(Math.Sqrt(res.Modes.Sum(x => Math.Pow(map.Sd(x.T) * m(x) / 100 * w, 2))), 1); res.Shear = new[] { V(m => m.MassX), V(m => m.MassY) };
     }
 
     /// <summary>Shuma e reaksioneve te mbështetjet për çdo rast statik. Kur nuk e mban ngarkesën, modeli i analizuar nuk është ai i programit.</summary>

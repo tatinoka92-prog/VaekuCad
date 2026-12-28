@@ -50,6 +50,21 @@ public sealed record SpanForce(double VI, double VM, double VJ, double GI, doubl
 public sealed record StoreyDrift(string Level, double Z, double H, double Dr, double Ratio, double Limit, string Column) { public bool Ok => Ratio <= Limit + 1e-9; }
 
 /// <summary>
+/// Efekti i rendit të dytë i një kati (EC8 4.4.2.2): θ = Ptot·dr/(Vtot·h). P = pesha sizmike mbi kat, V = prerja e katit (kN), Dr = q·de mesatare e kolonave (mm).
+/// </summary>
+public sealed record StoreyTheta(string Level, double Z, double H, double P, double VX, double VY, double DrX, double DrY)
+{
+    /// <summary>Deri këtu efekti nuk merret; deri te i dyti mjafton 1/(1 − θ); i treti nuk lejohet.</summary>
+    public const double Free = 0.1, Simple = 0.2, Never = 0.3;
+    double Of(double dr, double v) => v > 0 && H > 0 ? P * Math.Max(0, dr) / (v * H) : 0;
+    public double X => Of(DrX, VX);
+    public double Y => Of(DrY, VY);
+    public double Worst => Math.Max(X, Y);
+    /// <summary>Sa rriten forcat e tërmetit te ky kat.</summary>
+    public static double Factor(double theta) => theta <= Free ? 1 : Math.Round(1 / (1 - Math.Min(theta, Never)), 3);
+}
+
+/// <summary>
 /// Kalon forcat e MIDAS-it te elementet e projektit: kolonat marrin forcat e skajeve për çdo kombinim, trarët As sipër e poshtë dhe prerjen.
 /// Llogaritet nga e para sa herë që ndryshon seksioni, betoni ose rregullat; forcat mbeten ato të analizës së fundit.
 /// </summary>
@@ -60,12 +75,12 @@ public static class ForceDesign
     /// <summary>Vendos kërkesat te elementet që kanë forca. Kthen sa kolona dhe sa trarë.</summary>
     public static (int Columns, int Beams) Apply(VkProject p, Urim r)
     {
-        if (p.Results is not { } f || f.Members.Count == 0) return (0, 0); r = r.For(p.Info); var mix = f.Mixes; if (mix.Count == 0) return (0, 0); int nc = 0, nb = 0; double sign = Sagging(f);
+        if (p.Results is not { } f || f.Members.Count == 0) return (0, 0); r = r.For(p.Info); var mix = f.Mixes; if (mix.Count == 0) return (0, 0); int nc = 0, nb = 0; double sign = Sagging(f); var up = new Second(p, f);
         foreach (var e in p.Elements)
         {
             if (!f.Members.TryGetValue(e.Id, out var m)) continue;
-            if (e.Cat == Cat.Column) { Column(e, f, m, mix); nc++; }
-            else if (e.Cat == Cat.Beam && e.Role.Length == 0 && Beam(e, m, mix, sign, p.Info.CoverBeam, r) is { } d)
+            if (e.Cat == Cat.Column) { Column(e, f, m, up); nc++; }
+            else if (e.Cat == Cat.Beam && e.Role.Length == 0 && Beam(e, m, up.Mix(e), sign, p.Info.CoverBeam, r) is { } d)
             {
                 double l = d.S.DefaultIfEmpty(0).Max(), a = d.S.DefaultIfEmpty(0).Min(), q1 = a + (l - a) / 4, q3 = l - (l - a) / 4; double[] Imj(double[] v) => new[] { BeamDemand.Peak(d.S, v, a, q1), BeamDemand.Peak(d.S, v, q1, q3), BeamDemand.Peak(d.S, v, q3, l) }.Select(x => Math.Round(x)).ToArray();
                 e.Req = new Requirement { AsTop = Imj(d.AsTop), AsBot = Imj(d.AsBot), AsShear = Math.Round(Asw(d.V.DefaultIfEmpty(0).Max(), e.H, p.Info.CoverBeam, r)), Source = SourceTag, Beam = d }; nb++;
@@ -76,22 +91,22 @@ public static class ForceDesign
 
     // ================================================================= kolonat
 
-    static void Column(Element e, MidasForces f, MemberForces m, List<MidasForces.Mix> mix)
+    static void Column(Element e, MidasForces f, MemberForces m, Second up)
     {
-        var list = f.ColumnRows.GetOrAdd(e.Id, _ => Rows(m, mix)); if (!ReferenceEquals(e.Req?.Forces, list)) e.Req = Needs(e, f, m, list);
+        var list = f.ColumnRows.GetOrAdd(up.Key(e), _ => Rows(m, up.Mix(e))); if (!ReferenceEquals(e.Req?.Forces, list)) e.Req = Needs(e, f, m, list, up.Key(e));
     }
 
-    static Requirement Needs(Element e, MidasForces f, MemberForces m, List<ColumnForce> list)
+    static Requirement Needs(Element e, MidasForces f, MemberForces m, List<ColumnForce> list, string key)
     {
         var sei = list.Where(x => x.Seismic).ToList(); var sl = sei.Count > 0 ? sei : list;
-        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(sl.Min(x => x.N)), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(e.Id, _ => new()) };
+        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(sl.Min(x => x.N)), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(key, _ => new()) };
     }
 
     /// <summary>Forcat e kolonave nga analiza e fundit, pa i ndryshuar elementet: për themelet që vizatohen te plani.</summary>
     public static IEnumerable<(Element E, Requirement Req)> Columns(VkProject p)
     {
-        if (p.Results is not { } f || f.Members.Count == 0 || f.Mixes is not { Count: > 0 } mix) yield break;
-        foreach (var e in p.Of(Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m)) yield return (e, Needs(e, f, m, f.ColumnRows.GetOrAdd(e.Id, _ => Rows(m, mix))));
+        if (p.Results is not { } f || f.Members.Count == 0 || f.Mixes is not { Count: > 0 }) yield break; var up = new Second(p, f);
+        foreach (var e in p.Of(Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m)) yield return (e, Needs(e, f, m, f.ColumnRows.GetOrAdd(up.Key(e), _ => Rows(m, up.Mix(e))), up.Key(e)));
     }
 
     /// <summary>
@@ -268,6 +283,48 @@ public static class ForceDesign
 
     /// <summary>ν: zhvendosja e tërmetit që i takon kufizimit të dëmtimit (EC8 4.4.3.2(2)).</summary>
     static double Nu(MidasForces f) => f.GammaI > 1.1 ? 0.4 : 0.5;
+
+    // ================================================================= rendi i dytë
+
+    /// <summary>Kolonat me majat deri kaq larg njëra-tjetrës (mm) janë i njëjti kat.</summary>
+    const double SameTier = 600;
+
+    /// <summary>
+    /// θ i çdo kati nga poshtë lart. Prerja e katit: ajo e bazës nga masat modale, e ndarë në lartësi si W·z (EC8 4.3.3.2.3), sepse forcat e kateve nuk
+    /// vijnë nga MIDAS. Bosh kur mungojnë periodat, zhvendosjet ose peshat (dërgimet e vjetra). Disa kulla llogariten bashkë, sipas kuotës.
+    /// </summary>
+    public static List<StoreyTheta> Thetas(VkProject p)
+    {
+        var res = new List<StoreyTheta>(); if (p.Results is not { Tiers.Count: > 0, Shear.Length: 2 } f || f.Cases.IndexOf("EX") is not (>= 0 and var ex) || f.Cases.IndexOf("EY") is not (>= 0 and var ey)) return res;
+        var cols = new List<(double Z, double H, double X, double Y, Element E)>(); double low = double.MaxValue;
+        foreach (var e in p.Of(Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m) && m.D is { } d && Math.Abs(m.S[^1] - m.S[0]) is >= 1000 and var h) { double Go(int c, int a) => f.Q * (Math.Abs(d[c][3 + a]) - Math.Abs(d[c][a])); cols.Add((Math.Max(e.P1.Z, e.P2.Z), h, Go(ex, 0), Go(ey, 1), e)); low = Math.Min(low, Math.Min(e.P1.Z, e.P2.Z)); }
+        double all = f.Tiers.Sum(t => t[1] * Math.Max(0, t[0] - low)); if (cols.Count == 0 || all <= 0) return res; var g = new List<(double Z, double H, double X, double Y, Element E)>();
+        void Close()
+        {
+            if (g.Count == 0) return; double z = g.Min(c => c.Z), h = g.Average(c => c.H), part = f.Tiers.Where(t => t[0] > z - 50).Sum(t => t[1] * Math.Max(0, t[0] - low)) / all; var at = g.MaxBy(c => c.Z).E; P3 top = at.P1.Z > at.P2.Z ? at.P1 : at.P2;
+            res.Add(new(p.LevelAt(top.Z, top.XY, 400)?.Name ?? Num.Level(top.Z), top.Z, h, f.Tiers.Where(t => t[0] > z - 50).Sum(t => t[1]), f.Shear[0] * part, f.Shear[1] * part, g.Average(c => c.X / c.H) * h, g.Average(c => c.Y / c.H) * h)); g.Clear();
+        }
+        foreach (var c in cols.OrderBy(c => c.Z)) { if (g.Count > 0 && c.Z - g[0].Z > SameTier) Close(); g.Add(c); } Close(); return res;
+    }
+
+    /// <summary>Kombinimet e një elementi me tërmetin e rritur 1/(1 − θ) kur θ i katit të tij kalon 0.1 (EC8 4.4.2.2(3)): EX dhe TX me θ sipas X, EY dhe TY sipas Y.</summary>
+    sealed class Second
+    {
+        readonly MidasForces _f; readonly List<StoreyTheta> _t; readonly Dictionary<(double, double), List<MidasForces.Mix>> _mix = new();
+        public Second(VkProject p, MidasForces f) { _f = f; _t = Thetas(p); if (_t.All(x => x.Worst <= StoreyTheta.Free)) _t.Clear(); }
+        /// <summary>Kolona merr katin e saj; trau më të keqin nga kati poshtë dhe ai sipër tij.</summary>
+        (double X, double Y) Of(Element e)
+        {
+            if (_t.Count == 0) return (1, 1); double z = Math.Max(e.P1.Z, e.P2.Z); int i = _t.FindIndex(t => z < t.Z + SameTier); if (i < 0) return e.Cat == Cat.Beam ? (StoreyTheta.Factor(_t[^1].X), StoreyTheta.Factor(_t[^1].Y)) : (1, 1);
+            var a = _t[i]; var b = e.Cat == Cat.Beam && i + 1 < _t.Count ? _t[i + 1] : a; return (StoreyTheta.Factor(Math.Max(a.X, b.X)), StoreyTheta.Factor(Math.Max(a.Y, b.Y)));
+        }
+        public string Key(Element e) => Of(e) is var (x, y) && x == 1 && y == 1 ? e.Id : FormattableString.Invariant($"{e.Id}|{x}|{y}");
+        public List<MidasForces.Mix> Mix(Element e)
+        {
+            var (x, y) = Of(e); if (x == 1 && y == 1) return _f.Mixes; if (_mix.TryGetValue((x, y), out var l)) return l;
+            return _mix[(x, y)] = _f.Mixes.Select(c => c.Seismic ? c with { Quake = c.Quake.Select((q, i) => q * (_f.Cases[i] is "EX" or "TX" ? x : _f.Cases[i] is "EY" or "TY" ? y : 1)).ToArray() } : c).ToList();
+        }
+    }
 
     // ================================================================= zhvendosja e katit
 

@@ -113,4 +113,41 @@ public class AnalysisAuditTests
         // korniza e rregullt: 3.0 · 1.3 = 3.9
         var f = Frame(2, joist: false); r = new Urim { SnowS = 0, WindVb = 0, SpectrumQ = 3.9 }; Assert.All(Ch(Report(f, r), "9").Blocks.OfType<Verdict>(), x => Assert.True(x.Ok, x.Text)); r.SpectrumQ = 4.5; Assert.Contains(Ch(Report(f, r), "9").Blocks.OfType<Verdict>(), x => !x.Ok && x.Text.Contains("kalon 3.9"));
     }
+
+    // ================================================================= F3: efekti i rendit të dytë
+
+    /// <summary>
+    /// Dy kate me 1000 kN secili, Vx në bazë <paramref name="vx"/> dhe Vy = 200 kN, q = 3. EX lëviz katin e parë 6 mm dhe të dytin 10 mm, EY gjysmën. Kolona ka My = 100 nga EX, trau 50 (kNm).
+    /// </summary>
+    static (VkProject P, Urim R) Swaying(double vx)
+    {
+        var p = Frame(2); var f = new MidasForces { Cases = new() { "G1", "EX", "EY" }, Types = new() { "D", "RS", "RS" }, Combos = new() { new("SIZ1", "SIZ", new[] { 1, 1, 0.3 }), new("SIZ2", "SIZ", new[] { 1, 0.3, 1 }) }, Q = 3, Tiers = new() { new[] { 3000.0, 1000 }, new[] { 6000.0, 1000 } }, Shear = new[] { vx, 200 }, Modes = new() { new(1, 0.6, 95, 0), new(2, 0.5, 0, 95) } };
+        double[] Two(params double[] v) => v.Concat(v).ToArray();
+        foreach (var e in p.Elements.Where(e => e.Cat is Cat.Column or Cat.Beam)) { bool col = e.Cat == Cat.Column, up = e.Id.EndsWith("-1"); f.Members[e.Id] = new() { S = new[] { 0, col ? 3000 : (e.P2 - e.P1).Len }, F = new() { Two(col ? -500 : 0, 0, 0, 0, 0, 0), Two(0, 0, 0, 0, col ? 100 : 50, 0), Two(0, 0, 0, 0, 0, col ? 80 : 0) }, D = col ? new() { new double[6], new[] { up ? 6 : 0, 0, 0, up ? 10 : 6, 0, 0.0 }, new[] { 0, up ? 3 : 0, 0, 0, up ? 5 : 3, 0.0 } } : null }; }
+        p.Results = f; return (p, new Urim { SnowS = 0, WindVb = 0 }.For(p.Info));
+    }
+
+    [Fact]
+    public void Second_order_effects_raise_the_seismic_forces_of_their_storey()
+    {
+        // kati 1: θx = 2000·18/(100·3000) = 0.12, θy = 2000·9/(200·3000) = 0.03; kati 2: V = 100·6/9, θx = 1000·12/(66.7·3000) = 0.06
+        var (p, r) = Swaying(100); var t = ForceDesign.Thetas(p); Assert.Equal(2, t.Count); Assert.Equal((2000.0, 0.12, 0.03), (t[0].P, Math.Round(t[0].X, 6), Math.Round(t[0].Y, 6))); Assert.Equal(66.667, t[1].VX, 2); Assert.Equal(0.06, t[1].X, 6);
+        ForceDesign.Apply(p, r); double Mb(string id) => p.Elements.First(e => e.Id == id).Req!.Forces!.Max(x => x.Mb); double M(string id) => p.Elements.First(e => e.Id == id).Req!.Beam!.MMax.Max();
+        // 1/(1 − 0.12) = 1.136 te kolonat e katit 1 dhe te trarët mbi to; EY dhe kati 2 mbeten
+        Assert.Equal(113.6, Mb("K00-0"), 1); Assert.Equal(100, Mb("K00-1"), 1); Assert.Equal(56.8, M("TX00-0"), 1); Assert.Equal(50, M("TX00-1"), 1); Assert.Equal(80, p.Elements.First(e => e.Id == "K00-0").Req!.Forces!.Max(x => x.Mh), 1); Assert.Equal(113.6, ForceDesign.Columns(p).First(x => x.E.Id == "K00-0").Req.Forces!.Max(x => x.Mb), 1);
+        var ch = Ch(Report(p, r), "11"); Assert.Contains(ch.Blocks.OfType<Verdict>(), v => v.Ok && v.Text.Contains("0.12 te KATI 1") && v.Text.Contains("1 / (1 − θ)")); var log = new List<string>(); Pipeline.Detail(p, r, log); Assert.Contains(log, x => x.Contains("P-Δ") && x.Contains("1.14 herë"));
+        // mbi 0.20 dhe mbi 0.30
+        (p, r) = Swaying(48); Assert.Equal(0.25, ForceDesign.Thetas(p)[0].X, 6); Assert.Contains(Ch(Report(p, r), "11").Blocks.OfType<Verdict>(), v => !v.Ok && v.Text.Contains("mbi 0.20")); Assert.Contains("θ = 0.25, kalon 0.20 (kapitulli 11)", Final(p, r).Text); (p, r) = Swaying(38); Assert.Contains(Ch(Report(p, r), "11").Blocks.OfType<Verdict>(), v => !v.Ok && v.Text.Contains("kufirin 0.30"));
+        // struktura e ngurtë dhe rezultatet e vjetra: forcat siç janë
+        (p, r) = Swaying(130); ForceDesign.Apply(p, r); Assert.Equal(100, Mb("K00-0"), 1); Assert.Same(p.Results!.ColumnRows["K00-0"], p.Elements.First(e => e.Id == "K00-0").Req!.Forces); (p, r) = Swaying(100); p.Results!.Tiers.Clear(); Assert.Empty(ForceDesign.Thetas(p)); ForceDesign.Apply(p, r); Assert.Equal(100, Mb("K00-0"), 1); Assert.Contains(Ch(Report(p, r), "11").Missing, x => x.Contains("θ nuk u llogarit"));
+    }
+
+    [Fact]
+    public async Task The_weights_of_the_storeys_are_those_of_the_model()
+    {
+        var (_, map, fake) = ForceDesignTests.Sent(); var m = fake.M; var f = await ForceDesignTests.Pull(map, fake);
+        // gjysma e poshtme e katër kolonave 50x50 (4 · 0.25 · 1.5 · 25 = 37.5 kN) është te nyjet e ngulura
+        double all = m.ModelWeight + m.Total("G2") + m.Total("G3") + m.Cases.Where(c => c.Type == "L").Sum(c => c.Psi2 * m.Total(c.Name)); Assert.Equal(all - 37.5, f.Tiers.Sum(t => t[1]), 0.5); Assert.Equal(3000, Assert.Single(f.Tiers)[0]);
+        double w = f.Tiers.Sum(t => t[1]); Assert.Equal(map.Sd(0.62) * 0.91 * w, f.Shear[0], 0.1); Assert.Equal(map.Sd(0.52) * 0.93 * w, f.Shear[1], 0.1);
+    }
 }

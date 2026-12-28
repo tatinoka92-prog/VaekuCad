@@ -124,6 +124,8 @@ public sealed class StructModel
     public List<(double T, double Sd)> Spectrum { get; } = new();
     /// <summary>Perioda e përafërt (s) me të cilën u llogaritën forcat e përdredhjes rastësore TX, TY; 0 = disa kulla, secila me të vetën.</summary>
     public double TwistT { get; set; }
+    /// <summary>Pesha sizmike G + ψ2·Q (kN) e modelit te çdo kuotë kati, pa nyjet e mbështetura.</summary>
+    public List<(double Z, double W)> Tiers { get; } = new();
     /// <param name="Kind">SGJK, SGJP, SIZ ose MBËSHTJELLËSE.</param>
     public sealed record Combo(string Name, string Kind, IReadOnlyList<(string Case, double F)> Parts);
     public List<Combo> Combos { get; } = new();

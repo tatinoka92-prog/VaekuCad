@@ -189,6 +189,8 @@ internal sealed partial class StructLoads
         if (_r.SeismicAg <= 0 || _m.Nodes.Count == 0) return; for (double t = 0; t <= 4.001; t += t < 1 ? 0.05 : 0.1) _m.Spectrum.Add((Math.Round(t, 2), Math.Round(Sd(t, _r), 5)));
         // përdredhja rastësore ±5 % (EC8 4.3.2, 4.3.3.3.3) si momente statike nga forcat e metodës së thjeshtë
         _m.Cases.Add(new("TX", "E", "Perdredhja rastesore per EX", 0, 0)); _m.Cases.Add(new("TY", "E", "Perdredhja rastesore per EY", 0, 0)); var w = Weights(); int towers = 0;
+        // pesha e çdo kati, siç e merr analiza: çdo nyje te kuota më e afërt; nyjet e mbështetura nuk lëvizin
+        var held = _m.Fixed.Concat(_m.Springs.Keys).ToHashSet(); var zs = _b.Planes.Where(x => !x.Extra).Select(x => x.Z).Distinct().Order().ToList(); if (zs.Count > 0) foreach (var g in _m.Nodes.Where(n => !held.Contains(n.Id)).GroupBy(n => zs.MinBy(z => Math.Abs(z - n.P.Z))).OrderBy(g => g.Key)) _m.Tiers.Add((g.Key, Math.Round(g.Sum(n => w[n.Id]), 1)));
         foreach (var t in _b.Planes.Where(x => !x.Extra).GroupBy(x => x.Lv.Level.Tower))
         {
             double zb = _b.Planes.Min(x => x.Z); var l = t.Where(x => x.Z > zb + 500).OrderBy(x => x.Z).Select(x => (P: x, N: Posts(x), B: Geo.BoundsOf(x.Lv.Els.SelectMany(e => e.Poly).ToList()))).Where(x => x.N.Count > 1).ToList(); if (l.Count == 0) continue; double z0 = Math.Max(zb, 0) is var g && l[^1].P.Z > g + 500 ? g : zb;

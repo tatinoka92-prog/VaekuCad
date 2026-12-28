@@ -106,7 +106,7 @@ public class ReportTests
     public async Task With_analysis_every_chapter_is_filled()
     {
         var (p, map, fake) = ForceDesignTests.Sent(); p.Results = await ForceDesignTests.Pull(map, fake); var (d, _, r, _, log) = Of(p, ForceDesignTests.Rules()); Sound(d, log); foreach (var no in new[] { "8", "10", "11", "C" }) Assert.Empty(Ch(d, no).Missing);
-        var m = Ch(d, "10").Blocks.OfType<Table>().Single(); Assert.Equal("0.620", m.Rows[0][1]); Assert.Equal(p.Results.Modes.Sum(x => x.MassX), Num(m.Rows[^1][4]), 0.01); var dr = Ch(d, "11").Blocks.OfType<Table>().Last(); var top = ForceDesign.Drifts(p, r).Max(x => x.Ratio) * 100; Assert.Equal(top, dr.Rows.Max(x => Math.Max(Num(x[3]), Num(x[5]))), 0.006);
+        var m = Ch(d, "10").Blocks.OfType<Table>().Single(); Assert.Equal("0.620", m.Rows[0][1]); Assert.Equal(p.Results.Modes.Sum(x => x.MassX), Num(m.Rows[^1][4]), 0.01); var dr = Ch(d, "11").Blocks.OfType<Table>().Single(x => x.Caption.StartsWith("Zhvendosjet relative")); var top = ForceDesign.Drifts(p, r).Max(x => x.Ratio) * 100; Assert.Equal(top, dr.Rows.Max(x => Math.Max(Num(x[3]), Num(x[5]))), 0.006);
         Assert.NotEmpty(Ch(d, "C").Blocks.OfType<Figure>()); Assert.Contains(Ch(d, "12").Blocks.OfType<Figure>(), f => f.Caption.Contains("N–M"));
     }
 

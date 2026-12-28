@@ -214,6 +214,7 @@ public static class Pipeline
         // seksionet e kolonave të ndryshuara në plugin: para trarëve (faqet e mbështetjeve) dhe kolonave
         ColumnAnalysis.ApplySections(p, manual, r);
         if (p.Results is { Members.Count: > 0 } mf && mf.Since(p, r) is { Text.Length: > 0 } stale) log.Add($"MIDAS: {stale.Text}.");
+        if (ForceDesign.Thetas(p).MaxBy(t => t.Worst) is { Worst: > StoreyTheta.Free } pd) log.Add($"MIDAS: efekti P-Δ te {pd.Level}, θ = {Num.F(pd.Worst, "0.00")}{(pd.Worst > StoreyTheta.Simple ? " mbi 0.20: struktura duhet ngurtësuar" : "")}; forcat e tërmetit u rritën deri {Num.F(StoreyTheta.Factor(pd.Worst), "0.00")} herë (EC8 4.4.2.2).");
         // trarët pa forca: vlerësimi nga ngarkesat vertikale, që hekuri të mos mbetet te minimumi
         if (BeamGravity.Apply(p, r) is > 0 and var est) log.Add($"Trarët: {est} pa forca nga MIDAS u llogaritën nga ngarkesat vertikale (1.35·G + 1.5·Q, pa tërmet) – vlerësim, derisa të vijnë forcat e analizës.");
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve

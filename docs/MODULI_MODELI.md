@@ -169,7 +169,11 @@ programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te eleme
 |---|---|
 | Kolonat | N + M dyaksial, νd, përkulshmëria, prerja, ngujimi, si me forcat e marra nga një model i MIDAS-it; te një nyje në mes (trau i sheshpushimit) momenti provohet poshtë dhe sipër saj |
 | Trarët | hekuri sipër dhe poshtë në skaje e në mes, ρmax te çernierat, stafat nga analiza dhe nga kapaciteti, VRd,max |
-| Ndërtesa | T1–T3, masa modale, dr·ν/h ≤ kufiri i rregullit **RG-10** |
+| Ndërtesa | T1–T3, masa modale, dr·ν/h ≤ kufiri i rregullit **RG-10** ; P-Δ: θ = Ptot·dr/(Vtot·h) për çdo kat |
+
+Rendi i dytë (EC8 4.4.2.2): deri θ = 0.10 nuk merret; 0.10–0.20 forcat e tërmetit të kolonave të katit dhe të trarëve mbi e nën të shumëzohen me 1/(1 − θ); mbi 0.20 nuk kalon; 0.30 është
+kufiri i kodit. Vtot nuk vjen nga MIDAS: del nga masat modale dhe spektri (SRSS) dhe ndahet në lartësi si W·z. Peshat e kateve janë ato të modelit të dërguar. Te një kornizë prove me tetë
+kate (llogaritës i pavarur) kjo prerje del deri 5 % më e madhe se e vërteta te katet 2–5 dhe 10–19 % më e vogël te dy të fundit; θ më i madh 0.166 kundrejt 0.169.
 
 Programi refuzon kur te MIDAS është hapur model tjetër, kur analiza nuk ka krye, kur mungon një rast ose kur njësitë nuk janë kN dhe m. Forcat ruhen te projekti
 (`midas_forcat.json`, brenda `.vaeku`); **Hiqi** i heq dhe armimi kthehet te sasitë minimale.
