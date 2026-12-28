@@ -74,7 +74,10 @@ public class WallEarthTests
         var p = Box(new[] { -4000.0, 0, 3000 }, 1, new[] { 300.0 }, slab0: 1); var (res, r) = Detail(p); var s = At(res, 12000, 6000); var pl = WallDetailer.Plan(p, res, s, r);
         Assert.Equal(4000, pl.Basement!.Free, 0); Assert.InRange(pl.Basement.MSupport, 318, 328); Assert.InRange(pl.Basement.MSpan, 0, 1);
         Assert.True(Urim.Area(pl.DvOut) * 1000 / pl.Sv >= 3800); var row = Row(Lines(p, r, s), "Shtytja e dheut: vertikalet"); Assert.True(row.Ok, row.Value + " " + row.Limit); Assert.Contains("konsol 4.00 m", row.Limit);
-        var sheets = Pipeline.WallSheets(p, r, new List<string>(), 1); Assert.Contains(sheets.SelectMany(x => x.Notes), x => x.Contains("punon konsol 4.0 m")); Assert.All(sheets, x => Assert.Empty(SheetClashTests.Clashes(x.Content)));
+        var sheets = Pipeline.WallSheets(p, r, new List<string>(), 1); Assert.Contains(sheets.SelectMany(x => x.Notes), x => x.Contains("punon konsol 4.0 m"));
+        // detaji tip vizatohet pa soletë dhe ankerat e dy faqeve lexohen veç
+        var words = sheets.SelectMany(x => x.Content.Items.OfType<Vk.Core.Drawing.Text>()).Select(x => x.S).ToList(); Assert.DoesNotContain(words, x => x.StartsWith("armimi i soletës")); Assert.Contains(words, x => x.StartsWith("ankera") && x.Contains("faqja nga dheu")); Assert.Contains(words, x => x.StartsWith("ankera") && x.Contains("faqja e brendshme"));
+        Assert.All(sheets, x => Assert.Empty(SheetClashTests.Clashes(x.Content)));
         // i njëjti mur me soletë te ±0.00 nuk ndryshon
         var q = Box(new[] { -4000.0, 0, 3000 }, 1, new[] { 300.0 }); var (rq, r1) = Detail(q); var b = WallDetailer.Plan(q, rq, At(rq, 12000, 6000), r1).Basement!; Assert.Equal(0, b.Free); Assert.Equal(96.0, b.MSupport, 0);
     }

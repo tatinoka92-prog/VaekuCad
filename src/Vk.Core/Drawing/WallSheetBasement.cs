@@ -298,9 +298,15 @@ public static partial class WallSheet
         double toe = Toe(s, r);
         double xIn = t + 900, xOut = -toe - 550;                 // kufijtë e detajit (mm reale)
         double lean = 100, screed = 50;
+        // tipi konsol vizatohet në pjesën pa soletë lart: ajo e përcakton hekurin; atje mbështesin soletat e saj dhe pllaka e rampës
+        var gov = pl.Basement is { Free: > 0 } ? s.Props.Where(x => x.Free).MaxBy(x => x.Z[^1] - x.Z[^2]).Z : null; var held = gov?.Skip(1).SkipLast(1).ToList();
+        bool Slab(WallStorey x) => x.Held && (held is null || held.Any(z => Math.Abs(z - x.Z1) <= 400));
+        var ramps = (held ?? new()).Where(z => !s.Storeys.Any(x => Slab(x) && Math.Abs(z - x.Z1) <= 400)).ToList();
+        var plates = s.Storeys.Where(Slab).Select(x => (Z: x.Z1, H: x.SlabDepth)).Concat(ramps.Select(z => (Z: z, H: 200.0))).OrderBy(x => x.Z).ToList();
         // dritaret: baza, çdo soletë e ndërmjetme, maja
         var wins = new List<(double, double)> { (fb - screed - lean - 220, z0 + Math.Max(1400, pl.Kicker + 1200)) };
         foreach (var st in s.Storeys.Take(s.Storeys.Count - 1)) wins.Add((st.Z1 - st.SlabDepth - 650, st.Z1 + 1000));
+        foreach (double z in ramps) wins.Add((z - 850, z + 700));
         var top = s.Storeys[^1];
         wins.Add((Math.Min(top.Z1 - top.SlabDepth - 700, zt - 650), Math.Max(ztop, zEnd) + 350));
         var map = new ZMap(wins, k, full ? 1e9 : 450);   // full: muri i plotë pa ndërprerje
@@ -335,7 +341,7 @@ public static partial class WallSheet
         Fill(-toe, xIn, fb - screed, fb, Layers.LeanFill);                // shtresa mbrojtëse
         Fill(-toe, xIn, fb, ft, Layers.ConcreteFill);                     // themeli
         Fill(0, t, ft, ztop, Layers.ConcreteFill);                        // muri
-        foreach (var st in s.Storeys.Where(x => x.Held)) Fill(t, xIn, st.Z1 - st.SlabDepth, st.Z1, Layers.ConcreteFill);
+        foreach (var (z, h) in plates) Fill(t, xIn, z - h, z, Layers.ConcreteFill);
         // konturat
         Poly(new[] { (-toe - 100, zl0), (xIn, zl0) }, Layers.Thin);
         Poly(new[] { (-toe - 100, zl0), (-toe - 100, zl1), (-toe, zl1) }, Layers.Thin);
@@ -343,14 +349,13 @@ public static partial class WallSheet
         Poly(new[] { (-toe, fb), (xIn, fb) }, Layers.Concrete);
         Poly(new[] { (-toe, fb - screed), (-toe, ft), (0, ft), (0, ztop) }, Layers.Concrete);
         double zPrev = ft;
-        foreach (var st in s.Storeys)
+        foreach (var (z, h) in plates)
         {
-            // pa soletë: faqja e murit vazhdon deri lart
-            if (!st.Held) { Poly(new[] { (t, zPrev), (t, st.Z1) }, Layers.Concrete); if (st == s.Storeys[^1]) Poly(new[] { (t, st.Z1), (0, st.Z1) }, Layers.Concrete); zPrev = st.Z1; continue; }
-            Poly(new[] { (t, zPrev), (t, st.Z1 - st.SlabDepth), (xIn, st.Z1 - st.SlabDepth) }, Layers.Concrete);
-            Poly(new[] { (xIn, st.Z1), (st == s.Storeys[^1] ? 0 : t, st.Z1) }, Layers.Concrete);
-            zPrev = st.Z1;
+            Poly(new[] { (t, zPrev), (t, z - h), (xIn, z - h) }, Layers.Concrete);
+            Poly(new[] { (xIn, z), (z > ztop - 1 ? 0 : t, z) }, Layers.Concrete);
+            zPrev = z;
         }
+        if (zPrev < ztop - 1) Poly(new[] { (t, zPrev), (t, ztop), (0, ztop) }, Layers.Concrete);      // pa soletë: faqja e murit vazhdon deri lart
         // kicker: fuga e betonimit
         double zk = ft + pl.Kicker;
         Ln(0, zk, t, zk, Layers.Thin);
@@ -359,7 +364,7 @@ public static partial class WallSheet
         Ln(t / 2, zk - 100, t / 2, zk + 100, Layers.Membrane);
         // ndërprerjet djathtas (themeli, soletat) dhe nëpër dritare
         Break(d, M(xIn, fb - screed - lean), M(xIn, ft));
-        foreach (var st in s.Storeys.Where(x => x.Held)) Break(d, M(xIn, st.Z1 - st.SlabDepth), M(xIn, st.Z1));
+        foreach (var (z, h) in plates) Break(d, M(xIn, z - h), M(xIn, z));
         for (int i = 0; i + 1 < map.Windows.Count; i++)
         {
             var w0 = map.Windows[i]; var w1 = map.Windows[i + 1];
@@ -505,7 +510,7 @@ public static partial class WallSheet
         Ln(-toe + 50, fb + 60, xIn, fb + 60, Layers.BarThin);
         Ln(-toe + 50, ft - 60, xIn, ft - 60, Layers.BarThin);
         Ln(-toe + 50, fb + 60, -toe + 50, ft - 60, Layers.BarThin);
-        foreach (var st in s.Storeys.Where(x => x.Held))
+        foreach (var st in s.Storeys.Where(Slab))
         {
             double zs = st.Z1;
             Poly(new[] { (xIn, zs - 35), (pl.CoverOut + 40, zs - 35), (pl.CoverOut + 40, zs - 35 - Math.Min(450, st.SlabDepth + 200)) }, Layers.BarThin);
@@ -534,7 +539,8 @@ public static partial class WallSheet
         foreach (var (pos, (at, set)) in shown.OrderBy(x => x.Key))
         {
             var lvl = s.Storeys.First(q => q.Bars.Contains(set));
-            int f = Math.Sign(s.Local(set.Curve[0].XY).Y - st0.Off) == E ? E : -E;
+            // ankera nis nga këmba, që mund të jetë përtej aksit: faqja lexohet te maja e saj
+            int f = Math.Sign(s.Local((set.Part == WallPart.Starter ? set.Curve.MaxBy(q => q.Z) : set.Curve[0]).XY).Y - st0.Off) == E ? E : -E;
             string face = set.Part is WallPart.Hor or WallPart.Link ? "" : (f == E ? " – faqja nga dheu" : " – faqja e brendshme");
             string txt = set.Part switch
             {
@@ -549,7 +555,8 @@ public static partial class WallSheet
         right.Add(M(t * 0.5, zk + 60), "shirit ujëndalës PVC/bentonit në fugën e kicker-it", 62, 1.8);
         right.Add(M(t * 0.8, ft + pl.Kicker / 2), pl.Kicker > 0 ? $"kicker {Num.Cm(pl.Kicker)} cm, betonohet bashkë me themelin" : "muri betonohet mbi pllakë, fuga e pastruar dhe e ashpër", 62, 1.8);
         right.Add(M(xIn - 300, ft - 60), "armimi i themelit sipas fletës K-TH", 62, 1.8);
-        right.Add(M(xIn - 250, top.Z1 - 35), "armimi i soletës sipas fletës K-S; lart kthehet në mur", 62, 1.8);
+        if (Slab(top)) right.Add(M(xIn - 250, top.Z1 - 35), "armimi i soletës sipas fletës K-S; lart kthehet në mur", 62, 1.8);
+        foreach (double z in ramps) right.Add(M(xIn - 250, z - 100), $"pllaka e rampës e mban murin (te {Num.Level(z)}; kuota ndryshon gjatë murit)", 62, 1.8);
         right.Draw(d, xLab0, true, 1.8);
 
         var left = new Callouts();
@@ -558,7 +565,7 @@ public static partial class WallSheet
         left.Add(M(-200, zt - 4), "terreni / trotuari me pjerrësi ≥ 2% larg murit", wL, 1.8);
         left.Add(M(-300, zt - 150), "shtresë argjile e ngjeshur 30 cm (ndal ujin sipërfaqësor)", wL, 1.8);
         double zMid = map.Clip(zg1, zt - 300).Select(c => (c.Z0 + c.Z1) / 2).DefaultIfEmpty((zg1 + zt) / 2).First();
-        left.Add(M(-400, zMid), "mbushje e ngjeshur me shtresa ≤ 30 cm – VETËM pasi të jetë betonuar soleta e perdhes", wL, 1.8);
+        left.Add(M(-400, zMid), $"mbushje e ngjeshur me shtresa ≤ 30 cm – VETËM pasi {(held is not null ? "muri të ketë fortësinë e plotë" : "të jetë betonuar soleta e perdhes")}", wL, 1.8);
         double zMid2 = map.Clip(ft + 300, zt - 300).Select(c => c.Z0 + 0.7 * (c.Z1 - c.Z0)).DefaultIfEmpty(zMid).Last();
         left.Add(M(-62, zMid2), "membranë drenazhuese HDPE me kupa + gjeotekstil", wL, 1.8);
         left.Add(M(-33, zMid2 - 250), "XPS 5 cm – mbrojtje e hidroizolimit", wL, 1.8);
@@ -1100,7 +1107,7 @@ public static partial class WallSheet
         if (b is not null)
             n.Add($"Tipi {t.Name}: MEd = {Num.F(b.MSupport, "0.0")} kNm/m (baza, nga dheu), {Num.F(b.MSpan, "0.0")} kNm/m (hapësira, brenda); VEd = {Num.F(b.VEd, "0")} {(b.VEd <= b.VRdc * 1.005 ? "≤" : ">")} VRd,c = {Num.F(b.VRdc, "0")} kN/m{(b.VEd <= b.VRdc * 1.005 ? "" : " (NUK KALON: muri duhet më i trashë)")}; σs ≤ {Num.F(Math.Min(b.SigmaMaxIn, b.SigmaMaxOut), "0")} MPa për wk ≤ {Num.F(r.CrackWidth, "0.0#")} mm (EC2 7.3.3).");
         foreach (var x in types.Where(x => x.Plan.Basement is { Free: > 0 }))
-            n.Add($"Tipi {x.Name} nuk ka soletë lart në një pjesë të tij: punon konsol {Num.F(x.Plan.Basement!.Free / 1000, "0.0#")} m, i ngulitur poshtë, me MEd = {Num.F(x.Plan.Basement!.MSupport, "0")} kNm/m nga dheu. Mbushja bëhet pasi betoni i tij të ketë marrë fortësinë e plotë.");
+            n.Add($"Tipi {x.Name} nuk ka soletë lart në një pjesë të tij: punon konsol {Num.F(x.Plan.Basement!.Free / 1000, "0.0#")} m{(x.Rep.Props.Any(q => q.Free && q.Z.Count == 2) ? ", i ngulitur poshtë" : " mbi mbështetjen e fundit")}, me MEd = {Num.F(x.Plan.Basement!.MSupport, "0")} kNm/m nga dheu. Mbushja bëhet pasi betoni i tij të ketë marrë fortësinë e plotë.");
         if (types.Select(x => x.Plan).FirstOrDefault(x => x.Levels.Any(l => l.Zones.Count > 0)) is { } cp)
             n.Add($"Ku muri ndryshon kënd ose takon një mur tjetër: koloncinë në gjithë lartësinë, me stafa të mbyllura Ø{cp.Dst}/{Num.Cm5(cp.SCrit)} cm dhe vertikale Ø{cp.De} në të dy krahët. Te këndet mbi 100° stafa është një e vetme dhe thyhet bashkë me murin; te këndet më të vogla stafat e dy krahëve kapërthehen.");
         if (types.Any(x => x.Stacks.Any(s => s.Storeys.Any(st => st.Columns.Count > 0)))) n.Add(ColumnNote);
