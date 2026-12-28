@@ -78,10 +78,17 @@ public static partial class PlanSheet
         public bool Free { get; init; }
         /// <summary>Kolona ose muri i pandërprerë që kalon nga ky kat pa filluar ose mbaruar aty (p.sh. kati i ndërmjetëm).</summary>
         public bool Through { get; init; }
-        /// <summary>Mbështetje e soletave të katit (jo kolona e transferuar mbi soletë, jo elementi që nuk i prek).</summary>
-        public bool Holds => !OnSlab && !Free;
+        /// <summary>Muri që niset mbi soletë pa mur, tra ose kolonë poshtë (parapeti, muri i katit sipër): ngarkesë e soletës, jo mbështetje.</summary>
+        public WallRest? Rest { get; init; }
+        /// <summary>Mbështetje e soletave të katit (jo kolona e transferuar mbi soletë, jo muri që e mban soleta, jo elementi që nuk i prek).</summary>
+        public bool Holds => !OnSlab && !Free && Rest is null;
         public string Ref => RefAs.Length > 0 ? RefAs : Id.Length == 0 ? "" : (Column ? "kolonë:" : "mur:") + Id;
     }
+    /// <summary>
+    /// Muri mbi soletë: lartësia, trashësia dhe gjatësia e tij, elementet e modelit; On = vijat e aksit pa mbështetje poshtë (pikat çdo ≈ 10 cm),
+    /// Held = copat që vazhdojnë mbi një mur poshtë (ato mbajnë soletën).
+    /// </summary>
+    public sealed record WallRest(double H, double T, double Len, IReadOnlyList<string> Ids, List<List<P2>> On, List<List<P2>> Held);
     /// <summary>
     /// Koka e kolonës nën soletë (soleta pa trarë): kapiteli (konturi sipër, lartësia hH) dhe/ose pllaka e trashësimit
     /// (konturi, trashësia shtesë hD nën soletë); Col = prerja e kolonës poshtë soletës; Tag = "KP1"… (tipi i kokës).
@@ -181,7 +188,9 @@ public static partial class PlanSheet
         /// <summary>Trarët, kolonat dhe muret që ndajnë panelet (jo ata në kuotë tjetër që nuk i prekin soletat).</summary>
         public List<IReadOnlyList<P2>> Obstacles => Beams.Where(b => !b.Free).Select(b => (IReadOnlyList<P2>)b.Poly).Concat(Cuts.Where(c => !c.Free).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
         /// <summary>Mbështetjet e soletave: si <see cref="Obstacles"/>, pa kolonat e transferuara mbi soletë.</summary>
-        public List<IReadOnlyList<P2>> Supports => Beams.Where(b => !b.Free).Select(b => (IReadOnlyList<P2>)b.Poly).Concat(Cuts.Where(c => c.Holds).Select(c => (IReadOnlyList<P2>)c.Poly)).ToList();
+        public List<IReadOnlyList<P2>> Supports => Beams.Where(b => !b.Free).Select(b => (IReadOnlyList<P2>)b.Poly).Concat(Cuts.Where(c => c.Holds).Select(c => (IReadOnlyList<P2>)c.Poly)).Concat(HeldWalls).ToList();
+        /// <summary>Copat e mureve mbi soletë që kanë mur poshtë (<see cref="WallRest.Held"/>).</summary>
+        public IEnumerable<IReadOnlyList<P2>> HeldWalls => Cuts.Where(c => c.Rest is not null).SelectMany(c => c.Rest!.Held);
     }
 
     static readonly Regex JoistRx = new(@"TRAVET|\bST\s*\d|BLLOK|LATERO|PIGNAT|POLIST|\bEPS\b", RegexOptions.IgnoreCase);
@@ -295,6 +304,7 @@ public static partial class PlanSheet
             }
 
             // muret: dyert dhe dritaret që pret prerja (1 m mbi soletë) lënë boshllëk
+            var feet = new List<(int Cut, List<P2> Pts, WallStorey W)>();
             if (wres is not null)
                 foreach (var s in wres.Stacks)
                 {
@@ -331,6 +341,11 @@ public static partial class PlanSheet
                                       Free = below && zw - z > ZTol && At(ws.Z0),      // parapet i ulët mbi soletën e ulur
                                       Arc = s.Axis is { } sx ? sx.R ?? 0 : null,
                                       RefAs = s.Storeys.SelectMany(x => x.Els).Select(x => poolOf.GetValueOrDefault(x.Id)).FirstOrDefault(x => x is not null) is { } ps ? "pishinë:" + ps : "" });
+                        if (above && !below && !through && L != all[0] && b - a > 100)
+                        {
+                            int k = Math.Max(1, (int)Math.Round((b - a) / 100));
+                            feet.Add((fl.Cuts.Count - 1, Enumerable.Range(0, k).Select(q => s.At(a + (b - a) * (q + 0.5) / k, ws.Off)).ToList(), ws));
+                        }
                     }
                 }
 
@@ -434,6 +449,8 @@ public static partial class PlanSheet
             // elementet në kuotë tjetër që nuk i prekin soletat e katit (p.sh. trau 50 cm poshtë soletës) nuk i mbajnë ato
             for (int i = 0; i < fl.Beams.Count; i++) if (fl.Beams[i] is var b0 && Loose(fl, b0.Poly, z + b0.Dz, z + b0.Dz - b0.H, b0.Dz)) fl.Beams[i] = b0 with { Free = true };
             for (int i = 0; i < fl.Cuts.Count; i++) if (fl.Cuts[i] is { Below: true } c0 && Loose(fl, c0.Poly, z + c0.Dz, double.MinValue, c0.Dz)) fl.Cuts[i] = c0 with { Free = true };
+
+            foreach (var (k, pts, ws) in feet) if (fl.Cuts[k].RefAs.Length == 0 && Standing(fl, fl.Cuts[k], pts, ws, under) is { } rest) fl.Cuts[k] = fl.Cuts[k] with { Rest = rest };
 
             // panelet pa soletë të mbyllura nga trarë/mure: traveta të kryqëzuara (vetëm kur kati ka soleta të modeluara)
             if (r.PlanEmptyPanelsJoist && !p.PanelsFilled && !fl.Lowest && fl.Slabs.Any(s => !s.Off))
@@ -1107,13 +1124,44 @@ public static partial class PlanSheet
         static List<P2> Straight(List<P2> v) => v.Where((x, i) => i == 0 || i == v.Count - 1 || Math.Abs((x - v[i - 1]).Unit.Cross((v[i + 1] - x).Unit)) > 1e-6).ToList();
     }
 
+    /// <summary>
+    /// Muri që niset te kjo kuotë mbi një soletë: çdo ≈ 10 cm të aksit shihet nëse ka poshtë mur, tra ose kolonë. Mbetet mbështetje kur mbahet gjithandej, ose
+    /// kur punon si tra i lartë mbi mbështetjet e veta (EC2 5.3.1(3): hapësira ≤ 3h, dalja ≤ h/2 dhe jo më e gjatë se pjesa e mbajtur). Përndryshe e mban soleta.
+    /// </summary>
+    static WallRest? Standing(Floor fl, CutEl c, List<P2> pts, WallStorey ws, List<(Element E, List<P2> P)> under)
+    {
+        double z = fl.Z + c.Dz, ds = (ws.U1 - ws.U0) / Math.Max(1, Math.Round((ws.U1 - ws.U0) / 100)), h = ws.Z1 - ws.Z0; if (pts.Count > 1) ds = (pts[1] - pts[0]).Len;
+        static bool On(P2 q, IReadOnlyList<P2> p) => Geo.Inside(p, q) || Geo.DistToPoly(p, q) < 50;
+        if (fl.Lowest || !fl.Slabs.Any(s => s.Kind is SlabKind.Solid or SlabKind.Other or SlabKind.JoistCross or SlabKind.JoistOne && pts.Count(q => Geo.Inside(s.Outer, q)) * 2 >= pts.Count)) return null;
+        var walls = under.Where(w => Edit.PlanLevel.Top(w.E) is var t && t > z - 700 && Math.Min(w.E.P1.Z, w.E.P2.Z) < z - 500).Select(w => w.P).ToList();
+        var other = fl.Beams.Where(b => !b.Free && b.Dz < c.Dz + 700).Select(b => (IReadOnlyList<P2>)b.Poly).Concat(fl.Cuts.Where(x => x.Column && x.Holds).Select(x => (IReadOnlyList<P2>)x.Poly)).Concat(fl.Supposed)
+            .Concat(fl.Slabs.Where(s => s.Kind is SlabKind.Raft or SlabKind.Footing).Select(s => (IReadOnlyList<P2>)s.Outer)).ToList();
+        var wall = pts.Select(q => walls.Any(w => On(q, w))).ToList(); var held = pts.Select((q, i) => wall[i] || other.Any(o => On(q, o))).ToList();
+        var runs = new List<(int A, int B, bool Held)>();
+        for (int i = 0; i < held.Count; i++) if (runs.Count > 0 && runs[^1].Held == held[i]) runs[^1] = (runs[^1].A, i, held[i]); else runs.Add((i, i, held[i]));
+        double Len((int A, int B, bool) r) => (r.B - r.A + 1) * ds;
+        if (runs.All(r => r.Held)) return null;
+        double sum = runs.Where(r => r.Held).Sum(Len), tip = new[] { runs[0], runs[^1] }.Where(r => !r.Held).Select(Len).DefaultIfEmpty(0).Max();
+        double gap = runs.Skip(1).Take(runs.Count - 2).Where(r => !r.Held).Select(Len).DefaultIfEmpty(0).Max();
+        if (sum > 0 && gap <= 3 * h && (tip <= 300 || tip <= h / 2 && tip <= sum)) return null;
+        List<P2> Strip(int a, int b)
+        {
+            P2 N(int i) => (pts[Math.Min(i + 1, pts.Count - 1)] - pts[Math.Max(i - 1, 0)]).Unit.Perp * (ws.T / 2); P2 End(int i, double d) => pts[i] + (pts[Math.Min(i + 1, pts.Count - 1)] - pts[Math.Max(i - 1, 0)]).Unit * d;
+            var x = Enumerable.Range(a, b - a + 1).Select(i => (Q: i == a ? End(i, -ds / 2) : i == b ? End(i, ds / 2) : pts[i], N: N(i))).ToList();
+            return Geo.Clean(x.Select(v => v.Q - v.N).Concat(x.AsEnumerable().Reverse().Select(v => v.Q + v.N)).ToList());
+        }
+        var strips = new List<List<P2>>();
+        for (int i = 0; i < wall.Count; i++) { int k = i; while (k + 1 < wall.Count && wall[k + 1] == wall[i]) k++; if (wall[i] && (k - i + 1) * ds >= 250) strips.Add(Strip(i, k)); i = k; }
+        return new WallRest(h, ws.T, pts.Count * ds, ws.Els.Select(e => e.Id).ToList(), runs.Where(r => !r.Held).Select(r => pts.GetRange(r.A, r.B - r.A + 1)).ToList(), strips);
+    }
+
     static string Signature(Floor fl)
     {
         string R(double v) => Num.K(v, 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
         string Pl(IEnumerable<P2> q) => string.Join(";", q.Select(v => R(v.X) + "," + R(v.Y)));
         var parts = new List<string>();
         string Dz(double v) => Math.Abs(v) > ZTol ? "z" + R(v) : "";
-        parts.AddRange(fl.Cuts.Select(c => "C" + c.Size + Dz(c.Dz) + ":" + Pl(c.Poly) + (c.Head is { } h ? "^" + h.Key : "")));
+        parts.AddRange(fl.Cuts.Select(c => "C" + c.Size + Dz(c.Dz) + ":" + Pl(c.Poly) + (c.Head is { } h ? "^" + h.Key : "") + (c.Rest is { } w ? $"mbi{w.On.Sum(x => x.Count)}" : "")));
         parts.AddRange(fl.Beams.Select(b => "B" + b.Size + Dz(b.Dz) + ":" + Pl(b.Poly)));
         parts.AddRange(fl.Slabs.Select(s => $"S{s.Kind}{R(s.H)}{R(s.Z - fl.Z)}{(double.IsNaN(s.ZLow) ? "" : R(s.ZLow - fl.Z))}{(s.Joist is { } j ? $"j{j.Rib}/{j.Block}/{j.Topping}/{j.Fill}/{j.Dir}/{j.Precast}{string.Concat((j.Turns ?? new()).Select(t => $"@{(t.At is { } q ? Pl(new[] { q }) : "")}:{t.Angle:0.##}:{(t.Start is { } w ? Pl(new[] { w }) : "")}"))}" : "")}:" + Pl(s.Outer) + "|" + string.Join("|", s.Holes.Select(Pl))));
         parts.AddRange(fl.Supposed.Select(q => "X:" + Pl(q)));

@@ -118,6 +118,8 @@ public sealed class JoistPanel
     /// <summary>Plani dhe qelizat e panelit, për ngarkesat e vizatuara mbi të.</summary>
     internal PlanSheet.Floor? Fl { get; init; }
     internal PlanSheet.PanelArea? Cells { get; init; }
+    /// <summary>Kolonat dhe muret (parapeti) që nisen mbi panel, si pika ngarkese.</summary>
+    internal List<SlabFeet.Foot> Feet { get; } = new();
     public AreaLoad Load { get; set; }
     public List<JoistDir> Dirs { get; } = new();
     /// <summary>Konsolat e cepave: pjesët ku asnjë brinjë nuk mbështetet në të dy skajet.</summary>
@@ -231,6 +233,12 @@ public static partial class JoistDesign
                             dr.LcNb[k] = ot is null ? nd.Ln : Math.Min(nd.Ln, ot.Tip >= 0 ? ot.Ln : ot.Ln / 2);
                             dr.NbTip[k] = nd.Tip >= 0;
                         }
+            foreach (var on in jf.Panels.GroupBy(x => x.S))
+            {
+                var (cn, wl) = SlabFeet.Loads(p, fl, r); var ps = on.ToList();
+                foreach (var f in SlabFeet.Of(fl.Cuts.Where(q => q.Rest is not null || q.OnSlab && q.Column && Geo.Inside(on.Key.Outer, q.C)), on.Key.H, cn, wl).Where(f => Geo.Inside(on.Key.Outer, f.At)))
+                    (ps.FirstOrDefault(x => x.Cells?.Contains(f.At) == true) ?? ps.FirstOrDefault(x => x.Cells?.Near(f.At, 150) == true))?.Feet.Add(f);
+            }
             foreach (var pn in jf.Panels) Design(p, pn.R, pn);
             // mbështetjet e përbashkëta: sipër sa më i madhi i dy anëve
             foreach (var pn in jf.Panels)
@@ -479,6 +487,14 @@ public static partial class JoistDesign
                 int kS = 1 - dr.Tip;
                 double pt = TipLoad(r, pn);
                 dr.MSpan = 0; dr.MSup[kS] = q * l * l / 2 + pt * l; dr.MSup[dr.Tip] = 0; dr.V[kS] = q * dr.Ln / 1000 + pt; dr.V[dr.Tip] = 0;
+            }
+            // kolonat dhe muret (parapeti) që nisen mbi panel: pjesa e një brinje
+            if (pn.Feet.Count > 0 && pn.Cells is { } pc && dr.Share > 0)
+            {
+                var n = dr.W.Perp; bool S(int k) => dr.Ends[k] != JoistEnd.Free; bool C(int k) => dr.Ends[k] == JoistEnd.Cont && !dr.NbTip[k];
+                var spots = pn.Feet.Select(f => new SlabFeet.Spot(Math.Max(0, (f.At - dr.Face[0]).Dot(dr.W)), Math.Max(0, (dr.Face[1] - f.At).Dot(dr.W)), S(0), S(1), f.At.Dot(n), f.N * (dr.Zone ? 1 : dr.Share), Math.Max(f.B0, i))).ToList();
+                var e = SlabFeet.Along(spots, h, C(0), C(1), pc.Cells.Min(x => x.Dot(n)) - pc.G / 2, pc.Cells.Max(x => x.Dot(n)) + pc.G / 2); double m = i / 1000;
+                if (dr.Tip < 0) dr.MSpan += e.Span * m; if (S(0)) dr.MSup[0] += e.SupA * m; if (S(1)) dr.MSup[1] += e.SupB * m; for (int k = 0; k < 2; k++) if (S(k)) dr.V[k] += e.V * m;
             }
             dr.StDia = cast ? r.JoistStirrupDia : 0;
             dr.StS = pn.Cross ? pn.I : r.JoistStirrupSpacing;

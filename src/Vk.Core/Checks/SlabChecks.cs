@@ -97,6 +97,7 @@ public static class SlabChecks
         // toka nën radier: presioni në shfrytëzim te skaji më i ngarkuar
         if (pans.Where(x => x.SoilSls > 0).MaxBy(x => x.SoilSls) is { } so)
             res.Add(new("Presioni i tokës (shfrytëzim)", "EC7 6.5.2, 6.6.2", $"{so.SoilSls:0} kN/m²" + (so.SoilE.Len > 50 ? $" (e = {Num.Cm(so.SoilE.Len)} cm)" : ""), $"≤ {so.SoilAllow:0} kN/m²", so.SoilSls <= so.SoilAllow + 0.5, "zgjero radierin, vendos pilota ose ndrysho σ e lejuar sipas studimit gjeologjik (RB-01)"));
+        res.AddRange(fd.Own.Where(x => x.S.Id == id).Select(x => x.Line));
         // shpimi: kolonat brenda kësaj solete
         var slab = fd.Fl.Slabs.FirstOrDefault(s => s.Id == id);
         var zs = fd.Punch.Where(z => slab is null || Geo.Inside(slab.Outer, z.Col.C) || Geo.DistToPoly(slab.Outer, z.Col.C) < 500).ToList();
