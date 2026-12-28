@@ -817,7 +817,7 @@ public static class Checker
         int n = s.Storeys.Count;
         var topBeams = Capacity.JointBeams(p, s, st, r);
         var botBeams = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], r) : null;
-        var dirs = new[] { ("x", s.Ux), ("y", s.Uy) };
+        var dirs = Capacity.Dirs(s, topBeams, botBeams);
         // 1. kolonë e fortë – tra i dobët
         if (r.StrongColumn && i < n - 1)
         {
@@ -868,7 +868,7 @@ public static class Checker
             double vEd = Capacity.VEd(s, i, d, r, j => j == i ? bars : j >= 0 && j < n
                 ? Columns.BarsAt(s, s.Storeys[j], Columns.CutZ(s.Storeys[j], r)).Select(b => (b.At, b.Dia)).ToList() : null, topBeams, botBeams);
             // prerja e analizës (MIDAS) kur kalon atë nga kapaciteti, si te projektimi
-            double va = an is null ? 0 : name == "x" ? an.VEdB : an.VEdH;
+            double va = an is null ? 0 : name == "x" ? an.VEdB : name == "y" ? an.VEdH : 0;
             if (Math.Max(vEd, va) > 0) need.Add((name, Capacity.ToLocal(s, d), Math.Max(vEd, va), va > vEd));
         }
         // prerja në drejtimin d: krahët e stafave paralel me d që përshkojnë gjithë lartësinë e prerjes
@@ -914,7 +914,7 @@ public static class Checker
         // DCH: νd i kolonës sipër nyjes
         double nud = i + 1 < s.Storeys.Count && s.Storeys[i + 1].Col.Req is { NEd: > 0 } qu ? Confinement.Nu(qu.NEd, s.Storeys[i + 1].Sec.Area, r) : 0;
         var hoops = HoopsAt(s, st, st.Z1 - jd / 2).Select(h => Restraint.FromPolyline(h)).ToList();
-        foreach (var (name, dg) in new[] { ("x", s.Ux), ("y", s.Uy) })
+        foreach (var (name, dg) in Capacity.Dirs(s, jb))
         {
             if (Capacity.JointSteel(jb, dg) is not { } js) continue;
             var dl = Capacity.ToLocal(s, dg);

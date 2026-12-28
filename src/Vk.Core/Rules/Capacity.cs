@@ -185,6 +185,25 @@ public static class Capacity
         return (0, 0, false, false);
     }
 
+    /// <summary>cos 30° (pak më i vogël): trau deri 30° larg drejtimit d numërohet i gjithi te d.</summary>
+    const double Near = 0.866;
+
+    /// <summary>
+    /// Drejtimet e kontrollit të nyjes dhe të prerjes: boshtet x, y të prerjes dhe drejtimi i çdo trau që është më shumë se 30° larg të dyve
+    /// (kolona e kthyer ndaj trarëve, kolona rrethore, trarët e pjerrët në plan), që asnjë tra të mos mbetet pa kontroll (EC8 4.4.2.3(4)).
+    /// </summary>
+    public static List<(string Name, P2 D)> Dirs(ColumnStack s, params IEnumerable<BeamSide>?[] joints)
+    {
+        var res = new List<(string Name, P2 D)> { ("x", s.Ux), ("y", s.Uy) };
+        foreach (var w in joints.SelectMany(j => j ?? Array.Empty<BeamSide>()).Select(b => b.W))
+        {
+            if (res.Take(2).Any(q => Math.Abs(q.D.Dot(w)) >= Near) || res.Skip(2).Any(q => Math.Abs(q.D.Dot(w)) > 0.985)) continue;
+            double a = Math.Atan2(s.Ux.Cross(w), s.Ux.Dot(w)) * 180 / Math.PI; if (a <= -89.5) a += 180; else if (a > 90.5) a -= 180;
+            res.Add(($"{a:0}°", w));
+        }
+        return res;
+    }
+
     /// <summary>ΣMRb për drejtimin d (global): max i dy kaheve (krahu në +d sipër + krahu në −d poshtë, ose anasjelltas).</summary>
     public static double SumMRb(IEnumerable<BeamSide> sides, P2 d)
     {
@@ -192,7 +211,7 @@ public static class Capacity
         foreach (var x in sides)
         {
             double c = x.W.Dot(d);
-            if (Math.Abs(c) < Math.Cos(Math.PI / 6)) continue;          // vetëm trarët afërsisht në këtë drejtim
+            if (Math.Abs(c) < Near) continue;          // vetëm trarët afërsisht në këtë drejtim
             if (c > 0) { a += x.MTop; b += x.MBot; } else { a += x.MBot; b += x.MTop; }
         }
         return Math.Max(a, b);
@@ -204,8 +223,8 @@ public static class Capacity
     /// </summary>
     public static (double As12, double As2, bool Interior, double Bw, double Hb)? JointSteel(IEnumerable<BeamSide> sides, P2 d)
     {
-        var plus = sides.Where(x => x.W.Dot(d) > 0.87).ToList();
-        var minus = sides.Where(x => x.W.Dot(d) < -0.87).ToList();
+        var plus = sides.Where(x => x.W.Dot(d) >= Near).ToList();
+        var minus = sides.Where(x => x.W.Dot(d) <= -Near).ToList();
         if (plus.Count == 0 && minus.Count == 0) return null;
         double tp = plus.Sum(x => x.AsTop), bp = plus.Sum(x => x.AsBot), tm = minus.Sum(x => x.AsTop), bm = minus.Sum(x => x.AsBot);
         bool interior = plus.Count > 0 && minus.Count > 0;
@@ -244,7 +263,8 @@ public static class Capacity
 
     /// <summary>
     /// VEd,cd i katit i në drejtimin global d (kN): γRd·MRc·(fsipër + fposhtë)/lcl, f = min(1, ΣMRb/ΣMRc) në çdo nyje
-    /// (EC8 5.4.2.3(2) / 5.5.2.2(3), ek. 5.9); themeli dhe nyjet pa trarë → f = 1.
+    /// (EC8 5.4.2.3(2) / 5.5.2.2(3), ek. 5.9); themeli dhe nyjet pa trarë → f = 1. MRc në N të tërmetit (5.4.2.3(3)): merret më e madhja
+    /// për N min, N max dhe N te pika e balancës (0.4·Ac·fcd), kur bie mes tyre, sepse MRc i madh jep VEd të madhe.
     /// barsOf(j): shufrat e katit j në koordinatat e prerjes (null → kati s'ka shufra).
     /// </summary>
     public static double VEd(ColumnStack s, int i, P2 d, Urim r, Func<int, IReadOnlyList<(P2 At, double Dia)>?> barsOf,
@@ -252,18 +272,27 @@ public static class Capacity
     {
         var st = s.Storeys[i];
         double lcl = st.Height - st.JointDepth;
-        var dl = ToLocal(s, d);
-        double M(int j) => barsOf(j) is { Count: > 0 } bj ? MRcMin(s.Storeys[j].Sec, bj, s.Storeys[j].Col.Req, dl, r) : 0;
-        double mc = M(i);
-        if (mc <= 0 || lcl <= 0) return 0;
-        double F(List<BeamSide>? beams, int other)
+        if (lcl <= 0 || barsOf(i) is not { Count: > 0 }) return 0;
+        var u = ToLocal(s, d);
+        static (double N0, double N1) Range(Requirement? q) { double a = NMin(q); return (a, Math.Max(a, q?.NEd ?? 0)); }
+        // MRc i katit j me anën e shtypur nga v, kur N e tërmetit është te pjesa t mes min dhe max
+        double M(int j, double t, P2 v)
         {
-            if (beams is not { Count: > 0 }) return 1;
-            double mb = SumMRb(beams, d); if (mb <= 0) return 1;
-            double sum = mc + (other >= 0 && other < s.Storeys.Count ? M(other) : 0);
-            return Math.Min(1, mb / sum);
+            if (j < 0 || j >= s.Storeys.Count || barsOf(j) is not { Count: > 0 } bj) return 0;
+            var (a, b) = Range(s.Storeys[j].Col.Req); return MRc(s.Storeys[j].Sec, bj, a + t * (b - a), v, r);
         }
-        return r.GammaRdShear * mc * (F(top, i + 1) + F(bot, i - 1)) / (lcl / 1000);
+        double F(List<BeamSide>? beams, double mine, double other) =>
+            beams is { Count: > 0 } && SumMRb(beams, d) is > 0 and var mb ? Math.Min(1, mb / Math.Max(mine + other, 1e-6)) : 1;
+        var (n0, n1) = Range(st.Col.Req); double nb = 0.4 * st.Sec.Area * r.Fcd / 1000, best = 0;
+        var at = new List<double> { 0 }; if (n1 > n0 + 1) { at.Add(1); if (nb > n0 && nb < n1) at.Add((nb - n0) / (n1 - n0)); }
+        foreach (double t in at)
+            foreach (var v in new[] { u, u * -1 })
+            {
+                // lakimi i kundërt: lart shtypet ana v, poshtë ana −v; kolonat përtej nyjeve anasjelltas
+                double mt = M(i, t, v), mb = M(i, t, v * -1);
+                best = Math.Max(best, mt * F(top, mt, M(i + 1, t, v * -1)) + mb * F(bot, mb, M(i - 1, t, v)));
+            }
+        return r.GammaRdShear * best / (lcl / 1000);
     }
 
     /// <summary>Hapi maksimal i stafave që VRd,s ≥ VEd (mm); 0 kur VRd,max &lt; VEd (duhet seksion më i madh).</summary>
@@ -271,6 +300,12 @@ public static class Capacity
     {
         vEd -= SteelShear(s, u, r);                                   // çelik–beton: shpina/fllanxhat e profilit marrin pjesën e vet
         if (vEd <= 0) return double.MaxValue;
+        if (SkewArms(s, hoops, u) is { } arms) return arms.Min(a => MaxSpacing(a.S, a.H, dst, dbL, nKn * a.S.Area / s.Area, vEd * a.K, a.U, cover, r));
+        if (Oblique(s, u))
+        {
+            u = u.Unit; double sx = MaxSpacing(s, hoops, dst, dbL, nKn, vEd * Math.Abs(u.X), new P2(1, 0), cover, r), sy = MaxSpacing(s, hoops, dst, dbL, nKn, vEd * Math.Abs(u.Y), new P2(0, 1), cover, r);
+            return Math.Min(sx, sy) <= 0 ? 0 : 1 / Math.Sqrt(1 / (sx * sx) + 1 / (sy * sy));
+        }
         var (v1, cot) = ShearRc(s, hoops, dst, 1, dbL, nKn, vEd, u, cover, r);
         if (v1 < vEd) return 0;                                       // VRd,max
         var (vs, _) = ShearRc(s, hoops, dst, 1000, dbL, nKn, 0, u, cover, r);   // VRd,s për s = 1 m (cotθ = 2.5)
@@ -286,6 +321,14 @@ public static class Capacity
                                                             double nKn, double vEd, P2 u, double cover, Urim r)
     {
         double va = SteelShear(s, u, r);
+        if (SkewArms(s, hoops, u) is { } arms)
+            return arms.Select(a => { var (x, c) = ShearResistance(a.S, a.H, dst, sp, dbL, nKn * a.S.Area / s.Area, vEd * a.K, a.U, cover, r); return (x / a.K, c); }).MinBy(x => x.Item1);
+        if (Oblique(s, u))
+        {
+            // drejtimi i pjerrët te kolona me brinjë b, h: (Vx/VRx)² + (Vy/VRy)² ≤ 1
+            u = u.Unit; var (vx, cx) = ShearRc(s, hoops, dst, sp, dbL, nKn, Math.Max(0, vEd - va) * Math.Abs(u.X), new P2(1, 0), cover, r); var (vy, cy) = ShearRc(s, hoops, dst, sp, dbL, nKn, Math.Max(0, vEd - va) * Math.Abs(u.Y), new P2(0, 1), cover, r);
+            return (Math.Min(vx, vy) <= 0 ? 0 : 1 / Math.Sqrt(Math.Pow(u.X / vx, 2) + Math.Pow(u.Y / vy, 2)) + va, Math.Min(cx, cy));
+        }
         var (v, cot) = ShearRc(s, hoops, dst, sp, dbL, nKn, Math.Max(0, vEd - va), u, cover, r);
         return (v + va, cot);
     }
@@ -307,6 +350,39 @@ public static class Capacity
         return av * st.FyFor(r.ProfileSteel) / (Math.Sqrt(3) * r.GammaM0) / 1000;
     }
 
+    static bool Oblique(Section s, P2 u) => s.Kind is ShapeKind.Rect or ShapeKind.Ortho && Math.Min(Math.Abs(u.Unit.X), Math.Abs(u.Unit.Y)) > 0.1;
+
+    /// <summary>
+    /// L-ja e pjerrët: prerja V·u ndahet te dy krahët sipas ekuilibrit (V·u = V1·u1 + V2·u2), çdo krah mban pjesën e vet sipas gjatësisë së tij
+    /// me stafat e tij. K = pjesa e krahut (|Vi|/V). Null për format e tjera.
+    /// </summary>
+    static List<(Section S, IReadOnlyList<Hoop> H, P2 U, double K)>? SkewArms(Section s, IReadOnlyList<Hoop> hoops, P2 u)
+    {
+        if (s.Arms is not { Count: 2 } a || a[0].U.Cross(a[1].U) is var den && Math.Abs(den) < 0.1) return null;
+        u = u.Unit; var k = new[] { Math.Abs(u.Cross(a[1].U) / den), Math.Abs(a[0].U.Cross(u) / den) };
+        var res = new List<(Section, IReadOnlyList<Hoop>, P2, double)>();
+        for (int i = 0; i < 2; i++)
+        {
+            var m = a[i]; if (k[i] < 0.05) continue;
+            var own = hoops.Where(h => h.Corners.All(q => m.Q(q) > -5 && m.Q(q) < m.T + 5)).ToList();
+            res.Add((Section.FromOutline(new[] { m.O, m.At(m.Len, 0), m.At(m.Len, m.T), m.At(0, m.T) }), own, m.U, k[i]));
+        }
+        return res;
+    }
+
+    /// <summary>Gjatësia e betonit në vijën p·u = t (tërthor ndaj u), mm.</summary>
+    static double Chord(IReadOnlyList<P2> poly, P2 u, double t)
+    {
+        var v = u.Perp; var at = new List<double>();
+        for (int i = 0; i < poly.Count; i++)
+        {
+            var a = poly[i]; var b = poly[(i + 1) % poly.Count]; double ta = a.Dot(u) - t, tb = b.Dot(u) - t;
+            if (ta < 0 != tb < 0) at.Add((a + (b - a) * (ta / (ta - tb))).Dot(v));
+        }
+        at.Sort(); double w = 0; for (int i = 0; i + 1 < at.Count; i += 2) w += at[i + 1] - at[i];
+        return w;
+    }
+
     static (double VRd, double Cot) ShearRc(Section s, IReadOnlyList<Hoop> hoops, int dst, double sp, double dbL,
                                             double nKn, double vEd, P2 u, double cover, Urim r)
     {
@@ -314,6 +390,8 @@ public static class Capacity
         var pts = s.Outline;
         double depth = pts.Max(q => q.Dot(u)) - pts.Min(q => q.Dot(u));
         double bw = Math.Abs(Geo.Area(pts)) / depth;                     // gjerësia mesatare (drejtkëndësh: b)
+        // L, T, +, U: gjerësia më e vogël mes brezit të shtypur dhe hekurit të tërhequr (EC2 6.2.3) = trashësia e krahut paralel me u
+        if (s.Kind == ShapeKind.Ortho) { double t0 = pts.Min(q => q.Dot(u)); bw = Enumerable.Range(2, 17).Min(k => Chord(pts, u, t0 + depth * k / 20)); }
         if (s.Kind == ShapeKind.Circle) bw = 0.9 * s.D;                 // rreth: përafërsisht
         // kolona e zbrazët: vetëm muret paralel me u (gjerësia e jashtme − gjerësia e vrimave, tërthor ndaj u)
         if (s.Hollow)
@@ -321,7 +399,7 @@ public static class Capacity
         double d = depth - cover - dst - dbL / 2, z = 0.9 * d;
         double asw = ColumnDesign.Legs(hoops, u, s) * Urim.Area(dst);
         double sigma = nKn * 1000 / s.Area, fcd = r.Fcd;
-        double acw = sigma <= 0 ? 1 : sigma <= 0.25 * fcd ? 1 + sigma / fcd : sigma <= 0.5 * fcd ? 1.25 : Math.Max(0, 2.5 * (1 - sigma / fcd));   // σcp ≥ fcd: betoni s'ka më rezervë, VRd = 0
+        double acw = sigma < fcd ? 1 : 0;                                // EC2 6.2.3(3): αcw = 1 pa paranderje; σcp ≥ fcd: betoni s'ka më rezervë, VRd = 0
         double nu1 = 0.6 * (1 - r.Fck / 250);
         double cot = 2.5;
         double VMax(double ct) => acw * bw * z * nu1 * fcd / (ct + 1 / ct) / 1000;

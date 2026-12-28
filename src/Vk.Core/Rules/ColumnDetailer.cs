@@ -107,10 +107,10 @@ public static class ColumnDetailer
                 var top = Capacity.JointBeams(p, s, st, ri);
                 var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
                 IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Bars : null;
-                var vEd = (Capacity.VEd(s, i, s.Ux, ri, BarsOf, top, bot), Capacity.VEd(s, i, s.Uy, ri, BarsOf, top, bot));
+                var vEd = Capacity.Dirs(s, top, bot).Select(q => (V: Capacity.VEd(s, i, q.D, ri, BarsOf, top, bot), U: Capacity.ToLocal(s, q.D))).ToList();
                 // prerja nga analiza (MIDAS) kur kalon atë nga kapaciteti
                 bool cap = true;
-                if (st.Col.Req?.Analysis is { } an) { cap = Math.Max(an.VEdB, an.VEdH) <= Math.Max(vEd.Item1, vEd.Item2); vEd = (Math.Max(vEd.Item1, an.VEdB), Math.Max(vEd.Item2, an.VEdH)); }
+                if (st.Col.Req?.Analysis is { } an) { cap = Math.Max(an.VEdB, an.VEdH) <= vEd.Max(q => q.V); vEd[0] = (Math.Max(vEd[0].V, an.VEdB), vEd[0].U); vEd[1] = (Math.Max(vEd[1].V, an.VEdH), vEd[1].U); }
                 bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
                 Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, cap, spiral, specs[i]?.SLap ?? 0, specs[i]?.STop ?? 0, specs[i]?.ZoneBot ?? 0, specs[i]?.ZoneTop ?? 0);
                 if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
@@ -837,7 +837,7 @@ public static class ColumnDetailer
         {
             var own = x.Bars.ToList();
             var upb = y.Bars.ToList();
-            foreach (var d in new[] { s.Ux, s.Uy })
+            foreach (var (_, d) in Capacity.Dirs(s, beams))
             {
                 double mb = Capacity.SumMRb(beams, d);
                 if (mb <= 0) continue;
@@ -890,7 +890,7 @@ public static class ColumnDetailer
 
     static void Stirrups(VkProject p, ColumnStack s, Storey st, SectionBars b, double cover, Urim r, List<string> log,
                          (int Dia, double SCrit, double SNormal)? manual = null, (double Fu, double Fv) crank = default,
-                         (double X, double Y) vEd = default, bool cap = true, bool spiral = false, double sLapManual = 0, double sTopManual = 0, double zoneBot = 0, double zoneTop = 0)
+                         IReadOnlyList<(double V, P2 U)>? vEd = null, bool cap = true, bool spiral = false, double sLapManual = 0, double sTopManual = 0, double zoneBot = 0, double zoneTop = 0)
     {
         int d = r.StirrupDia;
         double clear = st.Height - st.JointDepth;
@@ -944,21 +944,19 @@ public static class ColumnDetailer
             }
             // prerja nga kapaciteti (EC8 5.4.2.3): Asw/s·z·fyd·cotθ ≥ VEd në zonat kritike dhe në mes të katit (VEd nuk ndryshon me lartësinë)
             double sNorm = z.SNormal;
-            if (vEd.X > 0 || vEd.Y > 0)
+            if (vEd?.Select(q => q.V).DefaultIfEmpty(0).Max() is > 0 and var vMax)
             {
                 double nMin = Capacity.NMin(st.Col.Req);
-                double SV(int dd) => Math.Min(
-                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.MaxDia, nMin, vEd.X, Capacity.ToLocal(s, s.Ux), cover, r),
-                    Capacity.MaxSpacing(st.Sec, hoops, dd, b.MaxDia, nMin, vEd.Y, Capacity.ToLocal(s, s.Uy), cover, r));
+                double SV(int dd) => vEd!.Min(q => Capacity.MaxSpacing(st.Sec, hoops, dd, b.MaxDia, nMin, q.V, q.U, cover, r));
                 double sv = SV(d);
                 if (sv <= 0)
-                    log.Add($"Kolona te {s.Where} {st.BaseName}: VEd = {Math.Max(vEd.X, vEd.Y):0} kN > VRd,max – rrit seksionin (EC2 6.2.3).");
+                    log.Add($"Kolona te {s.Where} {st.BaseName}: VEd = {vMax:0} kN > VRd,max – rrit seksionin (EC2 6.2.3).");
                 else if (sv < sc)
                 {
                     if (sv < 75 && d < 10 && SV(10) > sv) { d = 10; sv = SV(10); }
                     if (sv < 50 && d < 12 && SV(12) > sv) { d = 12; sv = SV(12); }
                     sc = Math.Max(50, Num.Down(Math.Min(sc, sv), r.SpacingStep));
-                    log.Add($"Kolona te {s.Where} {st.BaseName}: prerja nga {(cap ? "kapaciteti" : "analiza")} VEd = {Math.Max(vEd.X, vEd.Y):0} kN → stafa Ø{d}/{sc / 10:0.#} në zonat kritike.");
+                    log.Add($"Kolona te {s.Where} {st.BaseName}: prerja nga {(cap ? "kapaciteti" : "analiza")} VEd = {vMax:0} kN → stafa Ø{d}/{sc / 10:0.#} në zonat kritike.");
                 }
                 if (sv > 0) sNorm = Math.Max(50, Num.Down(Math.Min(sNorm, sv), r.SpacingStep));
             }
@@ -1002,7 +1000,7 @@ public static class ColumnDetailer
             {
                 double nudUp = idx0 + 1 < s.Storeys.Count && s.Storeys[idx0 + 1].Col.Req is { NEd: > 0 } qu
                     ? Confinement.Nu(qu.NEd, s.Storeys[idx0 + 1].Sec.Area, r) : 0;
-                foreach (var dg in new[] { s.Ux, s.Uy })
+                foreach (var (_, dg) in Capacity.Dirs(s, jb))
                 {
                     if (Capacity.JointSteel(jb, dg) is not { } js) continue;
                     double ash = Capacity.AshNeed(js.As12, js.As2, js.Interior, nudUp, r);
