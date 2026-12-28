@@ -336,25 +336,19 @@ public static class BeamSheet
             var a = f.Area;
             string? why = null;
             // ---- djathtas: tabelat në kolona nga e djathta, njëra nën tjetrën; vendndodhja gjithmonë në cepin poshtë djathtas
-            var tabs = joint ? items.Select(t => memo.Tables(t, f)[0]).ToList() : items.SelectMany(t => memo.Tables(t, f)).ToList();
-            if (joint)
+            List<Drawing> Joint()
             {
                 var all1 = new BarSchedule(); foreach (var t in items) all1.Rows.AddRange(Schedule(t.G, t.Part).Rows); all1.Summarize();
-                tabs.Add(Blocks.SummaryTable(all1, $"TABELA PËRMBLEDHËSE – {marks}"));
+                return items.Select(t => memo.Tables(t, f)[0]).Append(Blocks.SummaryTable(all1, $"TABELA PËRMBLEDHËSE – {marks}")).ToList();
             }
+            var tabs = joint ? Joint() : items.SelectMany(t => memo.Tables(t, f)).ToList();
             var key = KeyPlan(p, all, items.Select(t => (t.G, t.Part.S0, t.Part.S1)).ToList(), Math.Max(tabs.Max(b => b.Extents.W), 100), 90);
             var ke = key.Extents;
             double colH = a.H - ke.H - Gap;
-            var cols = new List<List<Drawing>> { new() };
-            double h = 0;
-            foreach (var b in tabs)
-            {
-                double bh = b.Extents.H;
-                if (cols[^1].Count > 0 && h + Gap + bh > colH + 0.5) { cols.Add(new()); h = 0; }
-                h += (cols[^1].Count > 0 ? Gap : 0) + bh;
-                cols[^1].Add(b);
-                if (bh > colH + 0.5) why = "tabela nuk nxë në lartësi";
-            }
+            var cols = Columns(tabs, colH);
+            // përmbledhësja e një trau që mbetet vetëm në një kolonë tjetër, larg elementit të vet: më mirë një e përbashkët, kur kështu kursehet kolona
+            if (!joint && items.Count > 1 && cols.Skip(1).Any(c => tabs.IndexOf(c[0]) % 2 == 1) && Columns(Joint(), colH).Count < cols.Count) continue;
+            if (tabs.Any(b => b.Extents.H > colH + 0.5)) why = "tabela nuk nxë në lartësi";
             double rightW = Math.Max(cols.Sum(c => c.Max(b => b.Extents.W)) + Gap * (cols.Count - 1), ke.W);
             // ---- majtas: kolonat e pamjeve
             var vc = new List<List<List<Drawing>>> { new() };
@@ -431,6 +425,20 @@ public static class BeamSheet
             if (why is null) return sh;
         }
         return best!;
+    }
+
+    /// <summary>Tabelat njëra nën tjetrën; kur mbaron lartësia, kolona tjetër.</summary>
+    static List<List<Drawing>> Columns(List<Drawing> tabs, double colH)
+    {
+        var cols = new List<List<Drawing>> { new() }; double h = 0;
+        foreach (var b in tabs)
+        {
+            double bh = b.Extents.H;
+            if (cols[^1].Count > 0 && h + Gap + bh > colH + 0.5) { cols.Add(new()); h = 0; }
+            h += (cols[^1].Count > 0 ? Gap : 0) + bh;
+            cols[^1].Add(b);
+        }
+        return cols;
     }
 
     /// <summary>Prerjet në rrjetë: sa më shumë në rresht brenda gjerësisë, qelizat me gjerësinë e prerjes më të gjerë.</summary>

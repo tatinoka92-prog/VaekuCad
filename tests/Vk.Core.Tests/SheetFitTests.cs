@@ -161,9 +161,29 @@ public class SheetFitTests
         foreach (var g in l.GroupBy(s => s.Key.Split(" (")[0]))
         {
             var sums = g.SelectMany(s => s.Content.Items.OfType<Text>()).Where(t => t.S.StartsWith("TABELA PËRMBLEDHËSE", StringComparison.Ordinal)).Select(t => t.S).ToList(); Assert.Equal(sums.Count, sums.Distinct().Count());
-            if (sums.Count > 1) { named++; Assert.Equal(g.Key.Split(", ").Select(m => "TABELA PËRMBLEDHËSE – " + m), sums.OrderBy(x => x.Length).ThenBy(x => x, StringComparer.Ordinal)); }
+            if (sums.Count > 1) { named++; Assert.Equal(g.Key.Split(", ").Select(m => "TABELA PËRMBLEDHËSE – " + m).OrderBy(x => x.Length).ThenBy(x => x, StringComparer.Ordinal), sums.OrderBy(x => x.Length).ThenBy(x => x, StringComparer.Ordinal)); }
         }
         Assert.True(named > 0);
+    }
+
+    /// <summary>Përmbledhësja e një trau rri nën tabelën e elementeve të vet; kur nuk nxë aty, fleta ka një të përbashkët për gjithë trarët e saj.</summary>
+    [Fact]
+    public void A_summary_table_never_stands_alone_away_from_its_beam()
+    {
+        int own = 0, common = 0;
+        foreach (var p in new[] { Demo.Plans(), Demo.Towers(), Demo.BeamLevels() })
+        {
+            var log = new List<string>(); Pipeline.Detail(p, new Urim(), log);
+            foreach (var s in Pipeline.BeamSheets(p, new Urim(), log))
+            {
+                var tx = s.Content.Items.OfType<Text>().ToList(); var el = tx.Where(t => t.S.StartsWith("ELEMENTI – ", StringComparison.Ordinal)).ToList(); var sums = tx.Where(t => t.S.StartsWith("TABELA PËRMBLEDHËSE – ", StringComparison.Ordinal)).ToList();
+                if (el.Count < 2) continue;
+                if (sums.Count == 1) { common++; Assert.All(el, e => Assert.Contains(e.S.Split(" – ")[1].Split(' ', ',')[0], sums[0].S.Split(" – ")[1].Split(", "))); }
+                else { own++; Assert.Equal(el.Count, sums.Count); }
+                Assert.All(sums, q => Assert.Contains(el, e => Math.Abs(e.At.X - q.At.X) < 1 && e.At.Y > q.At.Y));
+            }
+        }
+        Assert.True(own > 0 && common > 0, $"{own} / {common}");
     }
 
     [Fact]
