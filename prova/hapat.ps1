@@ -108,6 +108,12 @@ function FindBlock([string]$rx) {
   throw "në fletë nuk u gjet blloku '$rx'"
 }
 
+# "Kopjo armimin te…": lista djathtas, prova e armimit te tipi i parë, mbyllja pa vendosur asgjë
+function KopjoTe([string]$ikona, [string]$emri) {
+  if (-not (KlikId $ikona)) { throw 'ikona "Kopjo armimin te…" është e fikur' }; Settle; NoBox
+  try { $e = Id 'kopjoTe1' 6 } catch { $t = Txt '^Asnjë '; [void](KlikId 'kopjoMbyll'); Settle; return $t }
+  $n = $e.Current.Name; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Settle; NoBox; $t = Txt '^(✓ kalon|✗ |pa armim)'; Shot $emri; [void](KlikId 'kopjoMbyll'); Settle; NoBox; "$n · $t"
+}
 # --------------------------------------------------------------- kolonat
 if (Pjesa 'kolonat') {
 Step 'kolonat: një shufër më shumë sipas b' {
@@ -144,12 +150,6 @@ Step 'kolonat: Armimi – shufra me maus, kati tjetër dhe ruajtja' {
   [void](KlikId 'segmenti4'); Settle; NoBox; $k = Kolbenku; Shot 'kolonat_kati_tjeter'; if ($k.N -eq $b.N) { throw "KATI 3 ka $($k.N) shufra, si THEMELI i ndryshuar" }; [void](KlikId 'segmenti1'); Settle; NoBox; $c = Kolbenku; if ($c.N -ne $b.N) { throw "pas kthimit te THEMELI: $($c.N) shufra, ishin $($b.N)" }
   Keys '^s'; $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle; NoBox; if ($t -notmatch '^U ruajt') { throw $t }; $c = Kolbenku; if ($c.N -ne $b.N) { throw "pas ruajtjes: $($c.N) shufra, ishin $($b.N)" }
   "$v0 → $v1 · $($a.N) → $($b.N) shufra, $($b.S) stafa · KATI 3 $($k.N) · $t"
-}
-# "Kopjo armimin te…": lista djathtas, prova e armimit te tipi i parë, mbyllja pa vendosur asgjë
-function KopjoTe([string]$ikona, [string]$emri) {
-  if (-not (KlikId $ikona)) { throw 'ikona "Kopjo armimin te…" është e fikur' }; Settle; NoBox
-  try { $e = Id 'kopjoTe1' 6 } catch { $t = Txt '^Asnjë '; [void](KlikId 'kopjoMbyll'); Settle; return $t }
-  $n = $e.Current.Name; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Settle; NoBox; $t = Txt '^(✓ kalon|✗ |pa armim)'; Shot $emri; [void](KlikId 'kopjoMbyll'); Settle; NoBox; "$n · $t"
 }
 Step 'kolonat: Kopjo armimin te… – lista dhe prova' { KopjoTe 'kolKopjoTe' 'kolonat_kopjo_te' }
 Step 'fleta: zvarritja e një blloku me maus' {
