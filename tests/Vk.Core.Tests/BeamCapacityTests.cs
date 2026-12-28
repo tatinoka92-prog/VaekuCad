@@ -101,6 +101,22 @@ public class BeamCapacityTests
         var f = Beam(Twisted(90)); Assert.Equal(Status.Fail, f.Status); Assert.False(f.Line("Përdredhja, betoni").Ok);
     }
 
+    [Fact]
+    public void Extra_bars_longer_than_12_m_are_lapped_in_the_span_not_at_the_joint()
+    {
+        // rreshti D i modeleve: hapësira 3 m mes dy kolonave L, shtesat e tre mbështetjeve bëhen një shufër 16 m; mbivendosja te faqja jepte 8Ø16 në vend të 5Ø16
+        var p = Demo.Models(); var r = new Urim(); Pipeline.Detail(p, r, new List<string>()); int n = 0;
+        foreach (var ln in Beams.Lines(p))
+        {
+            var ss = ln.Rebar.Where(x => x.Part == BeamPart.TopExtra).Select(x => (V: ln.VOf(x.Curve[0]), Z: ln.ZRel(x.Curve[x.Curve.Count / 2]), A: x.Curve.Min(ln.SOf), B: x.Curve.Max(ln.SOf))).OrderBy(x => x.A).ToList();
+            foreach (var (i, j) in ss.SelectMany((x, k) => ss.Skip(k + 1).Where(y => y.A < x.B - 100 && y.A > x.A + 1000 && Math.Abs(y.V - x.V) < 40 && Math.Abs(y.Z - x.Z) < 40).Select(y => (x, y))))
+            {
+                n++; Assert.DoesNotContain(ln.Supports.Where(q => q.Critical), q => j.A < q.Hi && i.B > q.Lo);
+            }
+        }
+        Assert.True(n > 0); Assert.All(Checker.Run(p, r).Where(c => c.Ids.Contains("B139")), c => Assert.True(c.Status == Status.Ok, c.Need));
+    }
+
     // ------------------------------------------------------------------ hekuri i soletës brenda beff
 
     [Fact]
