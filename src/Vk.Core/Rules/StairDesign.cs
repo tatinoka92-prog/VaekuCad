@@ -114,6 +114,11 @@ public sealed class FlightDesign
     public double SD { get; set; }
     public double SDT { get; set; }
     public double Lbd { get; set; }
+    /// <summary>Shtrirja e hekurit sipër në krah, në plan nga gjuri i poshtëm dhe nga i sipërmi (mm), dhe më e vogla e lejuar.</summary>
+    public double ReachLo { get; set; }
+    public double ReachHi { get; set; }
+    public double ReachMin { get; set; }
+    public bool HandReach { get; set; }
     /// <summary>Ankorimi pas kryqëzimit te gjuri më i keq dhe gjatësia e nevojshme (mm).</summary>
     public (double Got, double Need) Knee { get; set; }
     public bool MonoLo { get; set; }
@@ -149,6 +154,8 @@ public sealed class StairCaseDesign
     public List<string> Ids { get; } = new();
     public List<string> Levels { get; } = new();
     public List<(string Level, double Z0, double Z1)> Storeys { get; } = new();
+    /// <summary>Krahët e çdo kati, me radhën e <see cref="Storeys"/>.</summary>
+    public List<List<string>> StoreyFlights { get; } = new();
     public int Same { get; set; } = 1;
     /// <summary>Katet pa përsëritje: dy shkallë të njëjta në të njëjtin kat (dy kafaze) janë ×2 në një kat.</summary>
     public List<string> Floors => Levels.Distinct().ToList();
@@ -176,6 +183,12 @@ public sealed class StairCaseDesign
 public static class StairDesign
 {
     public const string Kind = "shkallë";
+    /// <summary>Fushat e shtrirjes së hekurit sipër në krah (cm në plan).</summary>
+    /// <summary>Kati ka vlerat e veta dhe ato janë të programit, edhe kur marka ka vlera me dorë.</summary>
+    public const string KeyAuto = "programi";
+    public const string KeyReachLo = "shtrirja poshtë", KeyReachHi = "shtrirja lart";
+    /// <summary>Fushat që programi i zgjedh sipas një fushe tjetër: shpërndarëset nga kryesoret (20 %), gjatësia sipër nga Ø sipër (lbd).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Follows = new Dictionary<string, string> { ["shpërndarëse"] = "kryesoret", [KeyReachLo] = "sipër", [KeyReachHi] = "sipër" };
 
     static bool IsFlight(Element e) => e.Steps > 0 || Math.Abs(e.P2.Z - e.P1.Z) > 100;
 
@@ -361,6 +374,36 @@ public static class StairDesign
 
     /// <summary>Çelësi i redaktorit: marka e shkallës (ndryshimet zbatohen në të gjitha katet).</summary>
     public static string Key(string mark) => mark;
+    /// <summary>Çelësi i një kati të vetëm: marka dhe një krah i atij kati.</summary>
+    public static string Key(string mark, string flight) => $"{mark}|{flight}";
+    public static string MarkOf(Element e) => e.Mark.Length > 0 ? e.Mark : "SHK1";
+    /// <summary>Çelësi me vlera me dorë vetëm për këtë kat; null = kati ndjek vlerat e markës.</summary>
+    public static string? OwnKey(ManualFile m, string mark, IEnumerable<string> flights) => flights.Select(f => Key(mark, f)).FirstOrDefault(k => m.Get(Kind, k).Count > 0);
+    /// <summary>Vlerat me dorë të një kati: të vetat, përndryshe ato të markës.</summary>
+    static IReadOnlyDictionary<string, string> Hand(ManualFile m, string mark, IEnumerable<string> flights) => m.Get(Kind, OwnKey(m, mark, flights) ?? Key(mark));
+
+    /// <summary>Katet e një shkalle (marka <paramref name="mark"/>) nga poshtë lart: emri dhe krahët. I njëjti kat dy herë (dy kafaze) merr edhe vendin.</summary>
+    public static List<(string Name, List<string> Flights)> Storeys(VkProject p, Urim r, string mark)
+    {
+        var res = Groups(p, Flights(p, r.For(p.Info)).Where(f => f.Form == Vk.Core.Analysis.StairForm.Monolit && f.Mark == mark)).Select(g => (Name: g.First().Level, At: Geo.BoundsOf(g.SelectMany(f => f.Outline)).Center, Flights: g.Select(f => f.Id).ToList())).ToList();
+        return res.Select(x => (res.Count(y => y.Name == x.Name) > 1 ? $"{x.Name} ({Vk.Core.Analysis.GridRef.Label(p, x.At, 1e9)})" : x.Name, x.Flights)).ToList();
+    }
+    /// <summary>Krahët sipas shkallës dhe katit: një grup = një shkallë e një kati.</summary>
+    static List<List<StairFlight>> Groups(VkProject p, IEnumerable<StairFlight> flights)
+    {
+        // e njëjta markë në dy kafaze (dy objekte): çdo shkallë më vete, pastaj të njëjtat bashkohen ×2, jo të gjithë krahët në një fletë
+        var spots = p.Of(Cat.Stair).GroupBy(MarkOf).SelectMany(g => Vk.Core.Analysis.StairTowers.Spots(g)).ToDictionary(x => x.Key, x => x.Value);
+        return flights.GroupBy(f => (f.Mark, f.Level, Tower: Tower(p, f), Spot: spots.GetValueOrDefault(f.Id))).OrderBy(g => g.Key.Mark).ThenBy(g => g.Key.Tower).ThenBy(g => g.Min(f => f.Z0)).ThenBy(g => g.Key.Spot)
+                      .Select(g => g.OrderBy(f => f.Z0).ThenBy(f => f.Id).ToList()).ToList();
+    }
+    static string Tower(VkProject p, StairFlight f) => p.TowerAt((f.From + f.To) / 2)?.Name ?? "";
+    /// <summary>Vlerat e programit ose me dorë të krahut, siç i shkruan paneli.</summary>
+    public static Dictionary<string, string> Chosen(FlightDesign f) => new()
+    {
+        ["kryesoret"] = $"Ø{f.DiaB:0}/{Num.Cm5(f.SB)}", ["sipër"] = $"Ø{f.DiaT:0}/{Num.Cm5(f.ST)}", ["shpërndarëse"] = $"Ø{f.DiaD:0}/{Num.Cm5(f.SD)}",
+        [KeyReachLo] = Num.Cm5(f.ReachLo), [KeyReachHi] = Num.Cm5(f.ReachHi),
+    };
+    static string? FieldOf(string bar) => bar.StartsWith("kryesoret") || bar.StartsWith("poshtë") ? "kryesoret" : bar.StartsWith("sipër") ? "sipër" : bar.StartsWith("shpërndarëse") || bar == "pushimi tërthor" ? "shpërndarëse" : null;
 
     /// <summary>Projektimi i të gjitha shkallëve; shkallët e njëjta (gjeometria dhe hekuri) bashkohen në një tip.</summary>
     public static List<StairCaseDesign> Run(VkProject p, Urim r, List<string>? log = null)
@@ -376,17 +419,13 @@ public static class StairDesign
         var told = new HashSet<string>();
         var cases = new List<StairCaseDesign>();
         var book = new LevelBook(p);
-        // e njëjta markë në dy kafaze (dy objekte): çdo shkallë më vete, pastaj të njëjtat bashkohen ×2, jo të gjithë krahët në një fletë
-        var spots = p.Of(Cat.Stair).GroupBy(e => e.Mark.Length > 0 ? e.Mark : "SHK1").SelectMany(g => Vk.Core.Analysis.StairTowers.Spots(g)).ToDictionary(x => x.Key, x => x.Value);
-        foreach (var grp in flights.GroupBy(f => (f.Mark, f.Level, Tower: p.TowerAt((f.From + f.To) / 2)?.Name ?? "", Spot: spots.GetValueOrDefault(f.Id)))
-                                   .OrderBy(g => g.Key.Mark).ThenBy(g => g.Key.Tower).ThenBy(g => g.Min(f => f.Z0)).ThenBy(g => g.Key.Spot))
+        foreach (var fl in Groups(p, flights))
         {
-            var levels = book.Of(grp.Key.Tower);
-            var fl = grp.OrderBy(f => f.Z0).ThenBy(f => f.Id).ToList();
+            var levels = book.Of(Tower(p, fl[0]));
             double z0 = fl.Min(f => f.Z0), z1 = fl.Max(f => f.Z1);
             var to = levels.FirstOrDefault(l => Math.Abs(l.Elev - z1) < 60)?.Name ?? Num.Level(z1);
-            var sc = new StairCaseDesign { Mark = grp.Key.Mark, Level = grp.Key.Level, LevelTo = to, Z0 = z0, Z1 = z1 };
-            var man = p.Manual.Get(Kind, Key(sc.Mark));
+            var sc = new StairCaseDesign { Mark = fl[0].Mark, Level = fl[0].Level, LevelTo = to, Z0 = z0, Z1 = z1 };
+            var man = Hand(p.Manual, sc.Mark, fl.Select(f => f.Id));
             for (int i = 0; i < fl.Count; i++)
             {
                 var fd = Design(p, r, fl[i], i, man);
@@ -406,24 +445,17 @@ public static class StairDesign
                 sc.Ids.Add(ld.Id);
             }
             sc.Storeys.Add((sc.Level, z0, z1));
-            sc.Levels.Add(sc.Level);
+            sc.Levels.Add(sc.Level); sc.StoreyFlights.Add(fl.Select(f => f.Id).ToList());
             Number(sc, r);
             foreach (var f in sc.Flights) foreach (var w in f.Warnings) if (!sc.Warnings.Contains(w)) sc.Warnings.Add(w);
             sc.Key = Signature(sc);
             // zgjedhja e pluginit (redaktori)
             if (sc.Flights.Count > 0 && told.Add(sc.Mark))   // kati i parë i shkallës
-            {
-                var f0 = sc.Flights[0];
-                p.Chosen[$"{Kind}:{Key(sc.Mark)}"] = new Dictionary<string, string>
-                {
-                    ["kryesoret"] = $"Ø{f0.DiaB:0}/{Num.Cm5(f0.SB)}", ["sipër"] = $"Ø{f0.DiaT:0}/{Num.Cm5(f0.ST)}",
-                    ["shpërndarëse"] = $"Ø{f0.DiaD:0}/{Num.Cm5(f0.SD)}",
-                };
-            }
+                p.Chosen[$"{Kind}:{Key(sc.Mark)}"] = Chosen(sc.Flights[0]);
             var same = cases.FirstOrDefault(c => c.Key == sc.Key && c.Mark == sc.Mark);
             if (same is not null)
             {
-                same.Same++; same.Levels.Add(sc.Level); same.Storeys.Add((sc.Level, z0, z1)); same.Ids.AddRange(sc.Ids);
+                same.Same++; same.Levels.Add(sc.Level); same.Storeys.Add((sc.Level, z0, z1)); same.StoreyFlights.AddRange(sc.StoreyFlights); same.Ids.AddRange(sc.Ids);
                 continue;
             }
             cases.Add(sc);
@@ -566,6 +598,12 @@ public static class StairDesign
         double vrd = Math.Max(0.18 / 1.5 * k * Math.Pow(100 * rhoL * fck, 1.0 / 3), 0.035 * Math.Pow(k, 1.5) * Math.Sqrt(fck));
         fd.VRdc = vrd * fd.D;   // kN/m (N/mm² · mm = kN/m)
 
+        // shtrirja e hekurit sipër në krah: 0.25·l dhe ankorimi, ose siç e do projektuesi (jo më shumë se vetë krahu)
+        double lbT = Math.Max(Num.Up(Eurocode.LbRqd(dt, fck, fyk), 50), 40 * dt), auto = Math.Max(0.25 * fd.L, lbT);
+        fd.ReachLo = fd.ReachHi = auto; fd.ReachMin = Math.Max(0.2 * fd.L, Math.Max(Eurocode.LbRqd(dt, fck, fyk), 100));
+        double Hand(string key) { if (ManualValues.Num(man, key) is not { } cm || cm <= 0) return auto; fd.Manual = fd.HandReach = true; return Math.Clamp(cm * 10, Math.Min(200, f.Lh), f.Lh); }
+        fd.ReachLo = Hand(KeyReachLo); fd.ReachHi = Hand(KeyReachHi);
+
         Bars(fd, r);
 
         // kontrollet
@@ -588,6 +626,8 @@ public static class StairDesign
         ch.Add(new("Prerja VEd ≤ VRd,c", "EC2 6.2.2", $"{fd.VEd:0.0} kN/m", $"≤ {fd.VRdc:0.0} kN/m", fd.VEd <= fd.VRdc + 0.05, "rrit t"));
         // ankorimi pas kryqëzimit, me sforcimin e vërtetë (8.4.4: lb,rqd·As,nev/As,vënë ≥ lb,min), te gjuri më i keq
         ch.Add(new("Gjunjët: kryqëzim ≥ lbd pas faqeve", "R-SH9 / EC2 8.4.4", $"{Num.Cm(fd.Knee.Got)} cm", $"≥ {Num.Cm(fd.Knee.Need)} cm", fd.Knee.Got >= fd.Knee.Need - 5, "zgjat pushimin ose zgjidh Ø më të vogël me hap më të dendur"));
+        if (fd.HandReach)
+            ch.Add(new("Shtrirja e hekurit sipër", "EC2 9.3.1.2(2) / 8.4.4", $"{Num.Cm(Math.Min(fd.ReachLo, fd.ReachHi))} cm", $"≥ {Num.Cm(fd.ReachMin)} cm (0.2·l dhe lbd)", Math.Min(fd.ReachLo, fd.ReachHi) >= fd.ReachMin - 0.5, $"zgjate në {Num.Cm(Num.Up(fd.ReachMin, 50))} cm"));
         foreach (var x in new[] { f.Lower, f.Upper }.Where(x => x.Missing))
             ch.Add(new("Mbështetja e krahut", "R-SH2", $"asgjë te {Num.Level(x.Z)}", "soletë, pushim, tra ose mur", false, "vizato soletën, pushimin ose traun ku mbështetet krahu; armimi supozon një pllakë që mungon në model"));
         // gjeometria (paralajmërime)
@@ -655,7 +695,7 @@ public static class StairDesign
         double len = Num.Up(Len(path), 50);
         return new PitBar
         {
-            Name = name, Shape = path.Count > 2 ? "shkallë" : "drejt", Role = role, Dia = dia, Spacing = spacing, Count = count, Length = len,
+            Name = name, Part = FieldOf(name), Shape = path.Count > 2 ? "shkallë" : "drejt", Role = role, Dia = dia, Spacing = spacing, Count = count, Length = len,
             Path = path, Text = SegText(path), Note = note, Sketch = Edit.DrawnBars.ProfileSketch(path, false),
         };
     }
@@ -713,7 +753,7 @@ public static class StairDesign
         fd.Bars.Add(Bar(f.Upper.Landing ? "poshtë pushimi → krah" : "poshtë soleta → krah", db, fd.SB, nMain(fd.SB), p2, "kryqëzim te gjuri"));
 
         // Poz. 3: sipër te gjuri i poshtëm (konkav sipër): krahu → pllaka e poshtme
-        var S3 = g.ft(ot).AtS(Math.Max(reach, 0.25 * fd.L));
+        var S3 = g.ft(ot).AtS(fd.ReachLo);
         var Y3 = g.ft(ot).X(g.lt(ot));
         List<P2> p3;
         if (thickLo) p3 = new List<P2> { S3, Y3 - u * lbdT };
@@ -745,7 +785,7 @@ public static class StairDesign
 
         // Poz. 5: sipër te gjuri i sipërm (konveks sipër): e përkulur
         var J5 = g.ft(ot).X(g.ut(ot));
-        var S5 = g.ft(ot).AtS(J5.X - reach);
+        var S5 = g.ft(ot).AtS(J5.X - fd.ReachHi);
         double Need(double dia, double req, double prov) { double lb = Eurocode.LbRqd(dia, r.Fck, r.Fyk); return Math.Max(lb * Math.Min(1, req / Math.Max(prov, 1)), Math.Max(0.3 * lb, Math.Max(10 * dia, 100))); }
         double n1 = Need(db, fd.AsReq, fd.AsProvB), n3 = Need(dt, fd.AsTopReq, fd.AsProvT); fd.Knee = got1 / n1 <= got3 / n3 ? (got1, n1) : (got3, n3);
         var p5 = new List<P2> { S5, J5 };

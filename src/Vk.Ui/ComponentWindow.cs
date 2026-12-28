@@ -94,7 +94,7 @@ public sealed partial class ComponentWindow : Window
     readonly MenuItem _layouts = new() { Header = "Krijo edhe layout për çdo fletë", IsCheckable = true };
 
     /// <summary>Udhëzimi kur s'ka gjë tjetër për të thënë: te Armimi flitet për shufrat, te fleta për blloqet.</summary>
-    string Tips => _seg == Bench && OnSlabs ? "Klik = zgjidh shufrat ose panelin · tërhiq grupin, skajin ose zonën · dyklik = të njëjtat · Delete = fshi · Ctrl+Z = kthe" : _seg == Bench && OnWalls ? "Klik = zgjidh · tërhiq rreshtin, fundin e koloncinës ose shufrën · Delete = fshi · PageUp / PageDown = kati tjetër · Ctrl+Z = kthe" : _seg == Bench && Col ? "Klik = zgjidh · tërhiq shufrën ose kufirin e zonës · Delete = fshi · PageUp / PageDown = kati tjetër · Ctrl+Z = kthe" : _seg == Bench ? "Klik = zgjidh · tërhiq skajin e shufrës ose kufirin e stafave · Delete = fshi · rrota = zmadho · Ctrl+Z = kthe" : Hint;
+    string Tips => _seg == Bench && OnFields ? "Klik = zgjidh shufrën · tërhiq pikën blu për gjatësinë · ↑ ↓ = Ø · ← → = hapi · Delete = si programi · rrota = zmadho · Ctrl+Z = kthe" : _seg == Bench && OnSlabs ? "Klik = zgjidh shufrat ose panelin · tërhiq grupin, skajin ose zonën · dyklik = të njëjtat · Delete = fshi · Ctrl+Z = kthe" : _seg == Bench && OnWalls ? "Klik = zgjidh · tërhiq rreshtin, fundin e koloncinës ose shufrën · Delete = fshi · PageUp / PageDown = kati tjetër · Ctrl+Z = kthe" : _seg == Bench && Col ? "Klik = zgjidh · tërhiq shufrën ose kufirin e zonës · Delete = fshi · PageUp / PageDown = kati tjetër · Ctrl+Z = kthe" : _seg == Bench ? "Klik = zgjidh · tërhiq skajin e shufrës ose kufirin e stafave · Delete = fshi · rrota = zmadho · Ctrl+Z = kthe" : Hint;
     static string Hint => Host.Standalone ? "Klik në fletë → zgjidhet në panel · blloqet i tërheq me maus · Ctrl+klik ose dritare me maus = disa bashkë" : "Klik në fletë → zgjidhet në panel · AutoCAD nuk preket deri te \"Design\"";
 
     /// <summary>
@@ -347,7 +347,7 @@ public sealed partial class ComponentWindow : Window
         warn.Children.Add(new ScrollViewer { Content = _warn, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         warn.Children.Add(_resetMoves);
         Put(warn, 3);
-        _sheetRows = new UIElement[] { optRow, host, warn }; Put(BenchPane(), 1); Grid.SetRowSpan(_benchView, 3); Put(_colView, 1); Grid.SetRowSpan(_colView, 3); Put(_wallView, 1); Grid.SetRowSpan(_wallView, 3); Put(_slabView, 1); Grid.SetRowSpan(_slabView, 3);
+        _sheetRows = new UIElement[] { optRow, host, warn }; Put(BenchPane(), 1); Grid.SetRowSpan(_benchView, 3); Put(_colView, 1); Grid.SetRowSpan(_colView, 3); Put(_wallView, 1); Grid.SetRowSpan(_wallView, 3); Put(_slabView, 1); Grid.SetRowSpan(_slabView, 3); Put(_fieldView, 1); Grid.SetRowSpan(_fieldView, 3);
 
         _sheetView.BlocksMoved += m => Guard("LËVIZ", () => Moved(m));
         _sheetView.BlockClicked += (_, rf) => Guard("ELEMENTI", () => PanelFor(rf));
@@ -671,6 +671,9 @@ public sealed partial class ComponentWindow : Window
         public WallBench? Wall;
         /// <summary>Soletat dhe radieri: tavolina e katit.</summary>
         public SlabBench? Slab;
+        /// <summary>Shkallët: tavolina me fushat dhe cilit ndryshim i përgjigjet.</summary>
+        public FieldBench? Field;
+        public int? FieldJob;
         /// <summary>Kolonat: tavolina e katit të hapur dhe nëse kolona ka ndryshime të paruajtura (edhe te katet e tjera).</summary>
         public ColumnBench? Col;
         public bool Unsaved;
@@ -794,7 +797,7 @@ public sealed partial class ComponentWindow : Window
 
     void WSheets(Snap snap, SheetOptions opt)
     {
-        if (_inBench && HasBench(_wKind) && (!SlabKind(_wKind) || _wItem is { } at && SlabRef(at))) { snap.Late = true; return; }
+        if (_inBench && HasBench(_wKind) && (!SlabKind(_wKind) && !FieldTab(_wKind) || _wItem is { } at && (SlabRef(at) || FieldRef(at)))) { snap.Late = true; return; }
         if (_wItem is null || _wBase is null) { snap.Sheets = new(); snap.Scenes = new(); return; }
         var p = _wSession?.Current ?? _wBase;
         var log = new List<string>();
@@ -854,7 +857,7 @@ public sealed partial class ComponentWindow : Window
             EndTry(show: false); _cards.Show(new(), ""); _cardsOld = true; _cardJob++;
             _sheets.Clear(); _scenes.Clear(); _sheetIdx = -1; _libOld = true;
             _sheetView.Show(null, false);
-            ShowBench(null); ShowColumn(null); ShowWall(null); ShowSlab(null); _away = false;
+            ShowBench(null); ShowColumn(null); ShowWall(null); ShowSlab(null); ShowField(null); _away = false;
             Tabs(); FirstSegment(); _fit.Reset(); if (open is not null) { _pendingMark = mark; Want(open); _seg = "Fleta"; Segs(); Layout(); }      // nga lista "Fletët": skeda tjetër hapet te po ajo fletë
             Reload(detail: false);
         }, null);
@@ -917,13 +920,13 @@ public sealed partial class ComponentWindow : Window
         var opt = CloneOpt();
         _dirty = true;
         _model3d = null;
-        var hand = Pending(); string? beam = BenchOn; bool own = BenchDirty;
+        var hand = Pending(); string? beam = BenchOn; bool own = BenchDirty; int job = _fieldJob;
         _pendingView?.TrySetResult(null);
         var tcs = _pendingView = new TaskCompletionSource<EditView?>();
         Post(Lvl.Update, "duke llogaritur…", () =>
         {
             if (_wSession is null || _wSession.Ref != rf) return null;
-            var snap = new Snap { BenchUnsaved = own };
+            var snap = new Snap { BenchUnsaved = own, FieldJob = job };
             WHand(hand);
             _wSession.Update(vals);
             WSnapSession(snap);
@@ -1078,6 +1081,7 @@ public sealed partial class ComponentWindow : Window
             _right.Content = _colPanel;
             _colPanel.Show(_view, _values, _autoOf, fresh);
         }
+        else if (_fieldBench is not null) _right.Content = _fieldPanel;
         else if (_slabBench is not null) _right.Content = _slabPanel;
         else if (_bench is not null || _wallBench is not null)
         {
@@ -1522,7 +1526,7 @@ public sealed partial class ComponentWindow : Window
         go();
     }
 
-    Dictionary<string, string> CurrentValues() => Col && _colBench is { } cb ? new(cb.Values) :
+    Dictionary<string, string> CurrentValues() => Col && _colBench is { } cb ? new(cb.Values) : _fieldBench is { } fb ? new(fb.Values) :
         ReferenceEquals(_right.Content, _colPanel) ? _colPanel.Values : ReferenceEquals(_right.Content, _benchPanel) ? _beamFields.Read() : ReferenceEquals(_right.Content, _wallPanel) ? Program(_wallFields) : ReferenceEquals(_right.Content, _wallBox) ? _editor.Read() : new Dictionary<string, string>(_values);
 
     /// <summary>
@@ -1535,7 +1539,7 @@ public sealed partial class ComponentWindow : Window
         var vals = values ?? CurrentValues();
         string rf = _session.Ref, title = _view?.Title ?? _item.Mark;
         var it = _item;
-        var opt = CloneOpt(); var hand = Pending(); string? beam = BenchOn, col = Col ? _session.Id : null; var carry = _colBench?.Carry;
+        var opt = CloneOpt(); var hand = Pending(); string? beam = BenchOn, col = Col ? _session.Id : _fieldBench?.At; bool field = _fieldBench is not null; var carry = _colBench?.Carry;
         _status.Text = "duke ruajtur…";
         Post(Lvl.Open, "duke ruajtur…", () =>
         {
@@ -1575,7 +1579,7 @@ public sealed partial class ComponentWindow : Window
             var item = ((beam ?? col) is not { } own ? null : snap.Items.FirstOrDefault(i => i.Ids.Contains(own))) ?? snap.Items.FirstOrDefault(i => i.RowKey == it.RowKey) ?? snap.Items.FirstOrDefault(i => i.Ids.Contains(it.ElementId)) ?? snap.Items.FirstOrDefault(i => i.Mark == it.Mark) ?? it;
             _wItem = item;
             snap.Item = item;
-            _wSession = RebarEditor.Open(_wBase, Session.Rules, beam is null || item.Ref.Length == 0 ? rf : item.Ref, type: _wKind != Components.Columns, bench: true);
+            _wSession = RebarEditor.Open(_wBase, Session.Rules, beam is null && !field || item.Ref.Length == 0 ? rf : item.Ref, type: _wKind != Components.Columns, bench: true);
             WSnapSession(snap);
             WBench(snap, beam);
             WSheets(snap, opt);

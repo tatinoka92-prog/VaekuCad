@@ -149,7 +149,8 @@ public static class StairSheet
         // ---- hekurat në prerje
         double rDot(double dia) => Math.Max(0.32, dia / 2 * k);
         var main = fd.Bars.Where(b => b.Name.StartsWith("kryesoret") || b.Name.StartsWith("poshtë") || b.Name.StartsWith("sipër")).ToList();
-        foreach (var b in main) d.Add(new PLine(b.Path.Select(M).ToList(), false, Layers.Bar));
+        foreach (var b in main) { d.Part = b.Part; d.Add(new PLine(b.Path.Select(M).ToList(), false, Layers.Bar)); }
+        d.Part = fd.Bars.First(b => b.Name == "shpërndarëse poshtë").Part;
         // shpërndarëset (pika) mbi kryesoret poshtë dhe nën ato sipër, në krah; pushimi tërthor në të dy faqet
         var u = new P2(f.G, f.R).Unit; var nrm = u.Perp;
         var distB = fd.Bars.First(b => b.Name == "shpërndarëse poshtë");
@@ -179,12 +180,13 @@ public static class StairSheet
                 if (firstDotT is null && i == n / 2) firstDotT = M(q);
             }
         }
+        d.Part = null;
         // 2Ø8 te gjunjtë konkavë (te kryqëzimet)
         var kneeTop = M(new P2(0, -fd.Cover - fd.DiaT - fd.DiaD / 2));
         var kneeBot = M(StairDesignAccess.SoffitHi(f) + new P2(0, fd.Cover + fd.DiaB + fd.DiaD / 2));
         foreach (var q in new[] { kneeTop, kneeBot }) { d.Add(new Circle(q, rDot(8), Layers.Bar, true)); d.Add(new Circle(q + new P2(1.0, 0), rDot(8), Layers.Bar, true)); }
         // pushimi tërthor (pika) – në prerjen e pushimit
-        var landBar = sc.LandingBars.FirstOrDefault();
+        var landBar = sc.LandingBars.FirstOrDefault(); d.Part = landBar?.Part;
         foreach (var (pl, lower) in new[] { (f.Lower, true), (f.Upper, false) })
         {
             if (!pl.Landing || landBar is null) continue;
@@ -206,6 +208,7 @@ public static class StairSheet
             PileSheet.Tag(d, lt, landBar.Nr, $"Ø{landBar.Dia:0}/{Num.Cm5(landBar.Spacing)} poshtë e sipër", !lower, 1.8);
         }
 
+        d.Part = null;
         // ---- të shpalosura jashtë prerjes: poshtë (−n) kryesoret e poshtme, sipër (+n) ato të sipërme
         var bottoms = main.Where(b => !b.Name.StartsWith("sipër")).ToList();
         var tops = main.Where(b => b.Name.StartsWith("sipër")).ToList();
@@ -230,6 +233,7 @@ public static class StairSheet
         for (int i = 0; i < bottoms.Count; i++) Exploded(d, bottoms[i], nrm * -(off0 + lb[i] * 13) / k, k, false);
         for (int i = 0; i < tops.Count; i++) Exploded(d, tops[i], nrm * ((f.R * f.CosA + 400) + lt0[i] * 13 / k), k, true);
         // shpërndarëset: etiketa te pikat
+        d.Part = distB.Part;
         if (firstDotB is { } fb)
         {
             var lt = fb + new P2(6, -5);
@@ -239,8 +243,9 @@ public static class StairSheet
         {
             // poshtë-majtas, nën pllakën e poshtme (larg shufrave të shpalosura): 2Ø8 te gjuri dhe shpërndarëset sipër
             var lt = new P2(kneeTop.X - 9, -f.Lower.T * k - 6);
-            d.L(kneeTop, lt, Layers.Thin);
+            d.Part = null; d.L(kneeTop, lt, Layers.Thin);
             PileSheet.Tag(d, lt, extra.Nr, $"2Ø{extra.Dia:0} te çdo gju", false, 1.8);
+            d.Part = distT.Part;
             if (firstDotT is { } ft)
             {
                 var l2 = lt + new P2(0, -4.5);
@@ -250,6 +255,7 @@ public static class StairSheet
         }
 
         // ---- kuotat dhe nivelet
+        d.Part = null;
         var e = d.Extents;
         double yD = e.MinY - 6;
         var xs = new List<(double A, double B, string? Ov)>();
@@ -272,6 +278,7 @@ public static class StairSheet
     /// <summary>Shufra e shpalosur: e zhvendosur pingul me krahun, me brinjët (cm) dhe "(n) nØd/s L=".</summary>
     internal static void Exploded(Drawing d, PitBar b, P2 shift, double k, bool above)
     {
+        string? was = d.Part; d.Part ??= b.Part;
         var pts = b.Path.Select(q => (q + shift) * k).ToList();
         d.Add(new PLine(pts, false, Layers.Bar));
         // brinjët: shuma = L (diferenca te brinja më e gjatë)
@@ -298,7 +305,7 @@ public static class StairSheet
         string s = $"{b.Count}Ø{b.Dia:0}" + (b.Spacing > 0 ? $"/{Num.Cm5(b.Spacing)}" : "") + $" L={Num.Cm(b.Length)}";
         var mid = p0 + (p1 - p0) * 0.62 + n * 3.6;
         var t = d.T(mid, TH, s, Layers.Bar, HA.Center, VA.Middle, an);
-        d.Bubble(mid - u * (t.Width / 2 + 2.6), b.Nr, 1.8);
+        d.Bubble(mid - u * (t.Width / 2 + 2.6), b.Nr, 1.8); d.Part = was;
     }
 
     // ==================================================================================================================

@@ -10,6 +10,8 @@ public sealed class PitBar
     public string Key { get; init; } = "";
     /// <summary>"U-X", "U-Y", "sythe", "gjatësore X", "gjatësore Y", "kalorës".</summary>
     public string Name { get; init; } = "";
+    /// <summary>Fusha e panelit që e ndryshon shufrën ("sipër", "kryesoret" …); null = shufër që e vë vetë programi.</summary>
+    public string? Part { get; set; }
     public string Shape { get; init; } = "drejt";
     public BarRole Role { get; init; } = BarRole.Long;
     public double Dia { get; set; }

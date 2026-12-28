@@ -22,6 +22,8 @@ public abstract record Prim(string Layer)
     public bool Fix { get; init; }
     /// <summary>Vija treguese e etiketës (dhe pika e saj): nuk lëviz me shkrimin, por vihet sërish nga etiketa te elementi.</summary>
     public bool Lead { get; init; }
+    /// <summary>Fusha e panelit ("sipër", "kryesoret" …) që e ndryshon këtë hekur: te skeda "Armimi" klikohet shufra dhe hapet fusha e saj.</summary>
+    public string? Part { get; init; }
     public abstract Prim Move(P2 d);
     public abstract void Extend(ref Box b);
 }
@@ -182,10 +184,13 @@ public sealed class Drawing
 
     /// <summary>Shenja e elementit që u vihet të gjitha vizatimeve që shtohen pa shenjë (shih <see cref="Prim.Ref"/>).</summary>
     public string? Tag { get; set; }
+    /// <summary>Fusha e hekurit që vizatohet tani (<see cref="Prim.Part"/>); null = asnjë.</summary>
+    public string? Part { get; set; }
 
     public T Add<T>(T p) where T : Prim
     {
         if (Tag is not null && p.Ref is null) p = (T)((Prim)p with { Ref = Tag });
+        if (Part is not null && p.Part is null) p = (T)((Prim)p with { Part = Part });
         Items.Add(p); return p;
     }
 

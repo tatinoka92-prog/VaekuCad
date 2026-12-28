@@ -512,7 +512,7 @@ public static class PlanTowers
                 var n = JsonSerializer.Deserialize<ManualSpec>(JsonSerializer.Serialize(c, VkJson.Options), VkJson.Options)!; n.Level = lv; m.Columns.Add(n);
             }
             foreach (var e in m.Edits.ToList())
-                if (byId.ContainsKey(e.Target + tag)) m.Edits.Add(new ManualEdit { Kind = e.Kind, Target = e.Target + tag, Label = e.Label, Values = new(e.Values) });
+                if (byId.ContainsKey(e.Target[(e.Target.LastIndexOf('|') + 1)..] + tag)) m.Edits.Add(new ManualEdit { Kind = e.Kind, Target = e.Target + tag, Label = e.Label, Values = new(e.Values) });
         }
         return m;
     }

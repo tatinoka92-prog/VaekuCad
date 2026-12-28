@@ -25,7 +25,18 @@ public sealed class EditField
     public string Hint { get; init; } = "";
     /// <summary>Zgjedhjet e listës (Ø ose shtrirja).</summary>
     public List<string> Options { get; } = new();
+    /// <summary>Hekuri që duhet dhe ai i vendosur (mm²/m), për çdo pjesë të elementit (krahët e shkallës); bosh = nuk llogaritet.</summary>
+    public List<EditNeed> As { get; } = new();
 }
+
+/// <summary>Një pjesë e elementit: hekuri i saj, As që duhet dhe As që ka (mm²/m).</summary>
+public sealed record EditNeed(string Where, string Text, double Need, double Have);
+
+/// <summary>
+/// Një pikë e vizatimit që ndryshon një gjatësi të panelit: vendi dhe drejtimi (mm letre) ku rritet, vlera e tanishme dhe kufijtë (cm), dhe sa cm bën
+/// një mm letre.
+/// </summary>
+public sealed record EditHandle(string Key, string Name, P2 At, P2 Dir, double Value, double PerMm, double Min, double Max);
 
 /// <summary>Gjendja që shfaq paneli: titulli, fushat, kontrollet dhe pamja (prerja) e elementit me armimin aktual.</summary>
 public sealed class EditView
@@ -46,6 +57,12 @@ public sealed class EditView
     public int PreviewScale { get; set; } = 20;
     /// <summary>Kolonat: të dhënat e panelit të dritares së komponentëve (kartat).</summary>
     public ColumnPanelData? Column { get; set; }
+    /// <summary>Skeda "Armimi": vizatimi i shtruar gjerë (<see cref="Preview"/> është shtylla e ngushtë e panelit); null = i njëjti.</summary>
+    public Drawing? Wide { get; set; }
+    /// <summary>Pikat që tërhiqen me maus te <see cref="Wide"/>: secila ndryshon një fushë.</summary>
+    public List<EditHandle> Handles { get; } = new();
+    /// <summary>Pesha e hekurit (kg) të një elementi; 0 = nuk tregohet.</summary>
+    public double Kg { get; set; }
     public bool Pass => Checks.All(c => c.Ok);
     /// <summary>Kolonë, tra ose mur pa forca nga analiza (p.sh. sapo i vizatuar): armimi është minimali i rregullave, kontrollet nuk thonë se mjafton për ngarkesat.</summary>
     public bool NoForces { get; init; }
@@ -219,16 +236,23 @@ public sealed class EditSession
     /// <summary>Ndryshon një vlerë dhe rillogarit (bosh = kthehet te vlera e pluginit).</summary>
     public EditView Set(string field, string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || !Meta(field) && auto.TryGetValue(field, out var av) && Same(av, value)) Values.Remove(field);
+        if (string.IsNullOrWhiteSpace(value) || !Meta(field) && auto.TryGetValue(field, out var av) && Same(av, value) && !Led(Kind, field, Values, auto)) Values.Remove(field);
         else Values[field] = value.Trim();
         return Refresh();
     }
+
+    /// <summary>
+    /// Programi e zgjedh këtë fushë sipas një tjetre që është ndryshuar me dorë (shpërndarëset e shkallës nga kryesoret): edhe vlera që programi kishte
+    /// në fillim është atëherë zgjedhje e përdoruesit.
+    /// </summary>
+    internal static bool Led(string kind, string field, IDictionary<string, string> values, IReadOnlyDictionary<string, string> auto) =>
+        kind == StairDesign.Kind && StairDesign.Follows.TryGetValue(field, out var by) && values.TryGetValue(by, out var v) && !string.IsNullOrWhiteSpace(v) && !(auto.TryGetValue(by, out var a) && Same(a, v));
 
     public EditView Update(IDictionary<string, string> values)
     {
         Values.Clear();
         foreach (var kv in values)
-            if (!string.IsNullOrWhiteSpace(kv.Value) && (Meta(kv.Key) || !auto.TryGetValue(kv.Key, out var av) || !Same(av, kv.Value)))
+            if (!string.IsNullOrWhiteSpace(kv.Value) && (Meta(kv.Key) || !auto.TryGetValue(kv.Key, out var av) || !Same(av, kv.Value) || Led(Kind, kv.Key, values, auto)))
                 Values[kv.Key] = kv.Value.Trim();
         return Refresh();
     }
@@ -362,8 +386,22 @@ public sealed class EditSession
             if (typeAxes.Count > 1 && typeAxes.All(a => Who(sp).Contains(a))) d[TypeKey] = TypeAllLabel;
             return d;
         }
+        if (Kind == StairDesign.Kind && Mine is { } here && StairDesign.OwnKey(live.Manual, key, here.Flights) is { } own)
+        {
+            var d = live.Manual.Get(Kind, own).Where(x => x.Key != StairDesign.KeyAuto).ToDictionary(x => x.Key, x => x.Value); if (storeys!.Count > 1 || others) d[Scope] = StoreyOne + here.Name; return d;
+        }
         return live.Manual.Get(Kind, key);
     }
+
+    /// <summary>Shkallët: katet që ka rreshti i hapur (emri dhe krahët), dhe a ka marka edhe kate të tjera.</summary>
+    List<(string Name, List<string> Flights)>? storeys; bool others;
+    public const string StoreyOne = "vetëm ";
+    /// <summary>Kati i elementit të hapur.</summary>
+    (string Name, List<string> Flights)? Mine => storeys?.Cast<(string Name, List<string> Flights)?>().FirstOrDefault(s => s!.Value.Flights.Contains(Id)) ?? (storeys is { Count: > 0 } l ? l[0] : null);
+    /// <summary>Kati i vetëm ku vlen ndryshimi; null = të gjitha.</summary>
+    (string Name, List<string> Flights)? OnlyAt(IDictionary<string, string> v) => v.TryGetValue(Scope, out var s) && s.StartsWith(StoreyOne) && storeys?.FindIndex(x => x.Name == s[StoreyOne.Length..]) is int i and >= 0 ? storeys[i] : null;
+    /// <summary>Shkallët: një krah i katit që tregon paneli.</summary>
+    public string? StoreyFlight => Kind == StairDesign.Kind ? (OnlyAt(Values) ?? Mine)?.Flights.FirstOrDefault() : null;
 
     public const string ColOne = "vetëm ky kat", ColSame = "katet me të njëjtin seksion", ColAll = "të gjitha katet";
     public const string TypeOne = "vetëm kjo kolonë", TypeAll = "i gjithë tipi";
@@ -473,6 +511,15 @@ public sealed class EditSession
             m.Stamp(live, r.For(live.Info));
             return;
         }
+        if (Kind == StairDesign.Kind)
+        {
+            var only = OnlyAt(values); var at = only ?? Mine;
+            if (at is { } a) foreach (var f in a.Flights) m.Set(Kind, StairDesign.Key(key, f), new Dictionary<string, string>(), Ref);
+            if (only is null) { m.Set(Kind, key, v, Ref); return; }
+            // vetëm ky kat: pa vlera të vetat ndjek markën, ndaj "si programi" shënohet kur marka ka vlera me dorë
+            if (v.Count == 0 && m.Get(Kind, key).Count > 0) v[StairDesign.KeyAuto] = "po";
+            m.Set(Kind, StairDesign.Key(key, only.Value.Flights[0]), v, Ref); return;
+        }
         var keys = scope.StartsWith(GroupAll) || typeFirst && scope.Length == 0 ? GroupKeys() : new List<string> { key };
         if (!keys.Contains(key)) keys.Add(key);
         if (Kind == JoistDesign.Kind)
@@ -561,7 +608,15 @@ public sealed class EditSession
             if (s is null) return null;
             key = WallDetailer.Key(s);
         }
-        else if (Kind == StairDesign.Kind) key = StairDesign.Key(el.Mark.Length > 0 ? el.Mark : "SHK1");
+        else if (Kind == StairDesign.Kind)
+        {
+            key = StairDesign.Key(StairDesign.MarkOf(el));
+            if (storeys is null)
+            {
+                var all = StairDesign.Storeys(p, r, StairDesign.MarkOf(el)); var c = StairDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(Id));
+                storeys = c is null ? all : all.Where(s => c.StoreyFlights.Any(f => f.Contains(s.Flights[0]))).ToList(); others = all.Count > storeys.Count;
+            }
+        }
         // soleta e një kati tip: vlerat i mban soleta përfaqësuese e planit (vlejnë për të gjitha katet e njëjta)
         else if (Kind == SlabDesign.Kind) key = bench ? Id : SlabChecks.Find(p, PlanSheet.Floors(p, r), Id)?.Slab.Id ?? Id;
         else if (Kind == JoistDesign.Kind) key = part.Length > 0 ? $"{Id}|{part}" : Id;
@@ -978,30 +1033,70 @@ public sealed class EditSession
     Dictionary<string, string> StairView(VkProject p, EditView view)
     {
         var cases = StairDesign.Run(p, r);
-        var sc = cases.FirstOrDefault(x => x.Ids.Contains(Id)) ?? cases.FirstOrDefault(x => StairDesign.Key(x.Mark) == key);
+        string at = OnlyAt(p == current ? Values : new Dictionary<string, string>())?.Flights[0] ?? Id;
+        var sc = cases.FirstOrDefault(x => x.Ids.Contains(at)) ?? cases.FirstOrDefault(x => x.Ids.Contains(Id)) ?? cases.FirstOrDefault(x => StairDesign.Key(x.Mark) == key);
         if (sc is null || sc.Flights.Count == 0) { view.Notes.Add("Elementi nuk është krah ose pushim shkalle me ngritje."); view.Title = "SHKALLA"; return new(); }
         var f0 = sc.Flights[0];
         view.Title = $"SHKALLA {sc.Mark}";
         view.Section = $"t={Num.Cm(f0.F.T)} B={Num.Cm(f0.F.B)} {f0.F.N}×{Num.Cm5(f0.F.R)}/{Num.Cm5(f0.F.G)}";
+        if (storeys is { } st && (st.Count > 1 || others))
+        {
+            var f = F(Scope, "Vlen për", "Vlen për", FieldKind.Choice); f.Options.Add($"të gjitha katet e {sc.Mark}"); f.Options.AddRange(st.Select(x => StoreyOne + x.Name)); view.Fields.Add(f);
+        }
         view.Where = (sc.Floors.Count > 1 ? $"{sc.Levels[0]} ÷ {sc.Levels[^1]} ({sc.Floors.Count} kate të njëjta)" : $"{sc.Level} → {sc.LevelTo}") + (sc.Same > sc.Floors.Count ? $", ×{sc.Same}" : "");
         var dias = new[] { 8, 10, 12, 14, 16 };
         view.Fields.Add(F("kryesoret", "Kryesoret poshtë: Ø / hapi (cm)", "Krahu dhe pushimi", FieldKind.Mesh, "p.sh. Ø12/15", dias));
         view.Fields.Add(F("sipër", "Sipër te gjunjët: Ø / hapi (cm)", "Krahu dhe pushimi", FieldKind.Mesh, "p.sh. Ø10/15", dias));
         view.Fields.Add(F("shpërndarëse", "Shpërndarëse poshtë: Ø / hapi (cm)", "Tërthore", FieldKind.Mesh, "p.sh. Ø8/20 (sipër Ø8/25)", dias));
+        view.Fields.Add(F(StairDesign.KeyReachLo, "Sipër te gjuri poshtë: gjatësia në krah (cm)", "Gjatësia e hekurit sipër", FieldKind.Spacing, "në plan nga ngritja e parë; zakonisht 0.25·l"));
+        view.Fields.Add(F(StairDesign.KeyReachHi, "Sipër te gjuri lart: gjatësia në krah (cm)", "Gjatësia e hekurit sipër", FieldKind.Spacing, "në plan nga ngritja e fundit; zakonisht 0.25·l"));
         AddChecks(view, Checker.Run(p, r, Cat.Stair, new HashSet<string>(sc.Ids)));
         foreach (var w in sc.Warnings.Concat(sc.Flights.SelectMany(x => x.Warnings)).Distinct()) view.Notes.Add(w);
         var d = new Drawing("shkalla");
         double y = 0;
-        foreach (var fd in sc.Flights)
+        var cuts = sc.Flights.Select(fd => (Fd: fd, D: StairSheet.Section(sc, fd, 25))).ToList();
+        foreach (var (fd, se) in cuts)
         {
-            var se = StairSheet.Section(sc, fd, 25);
             var b = se.Extents;
             d.Add(se, new P2(-b.MinX, y - b.MaxY));
             y -= b.H + 12;
         }
         view.Preview = d;
         view.PreviewScale = 25;
-        return p.Chosen.GetValueOrDefault(Kind + ":" + key) ?? new();
+        view.Kg = sc.Weight / Math.Max(1, sc.Same);
+        void As(string field, Func<FlightDesign, (double D, double S, double Need, double Have)> of) => view.Fields.First(x => x.Key == field).As.AddRange(sc.Flights.Select(x => (x.Cut, V: of(x))).Select(x => new EditNeed(sc.Flights.Count > 1 ? $"krahu {x.Cut}" : "", $"Ø{x.V.D:0}/{Num.Cm5(x.V.S)}", x.V.Need, x.V.Have)));
+        As("kryesoret", x => (x.DiaB, x.SB, x.AsReq, x.AsProvB)); As("sipër", x => (x.DiaT, x.ST, x.AsTopReq, x.AsProvT)); As("shpërndarëse", x => (x.DiaD, x.SD, 0.2 * x.AsProvB, Urim.Area(x.DiaD) * 1000 / x.SD));
+        // te skeda "Armimi" krahët janë bashkë, me gjatësitë që tërhiqen; shkallë më e vogël = shkrimet dalin më të mëdha kundrejt betonit
+        const int Sc = 30; view.Wide = Shelf(cuts.Select(c => ("", StairSheet.Section(sc, c.Fd, Sc))).ToList(), (i, off) =>
+        {
+            var fd = cuts[i].Fd; var up = new P2(fd.F.G, fd.F.R).Unit; double per = Sc / 10.0 * up.X, max = fd.F.Lh / 10;
+            void Grip(string field, string name, string bar, P2 dir, double now) { if (fd.Bars.FirstOrDefault(b => b.Name.StartsWith(bar)) is { Path.Count: > 0 } x) view.Handles.Add(new EditHandle(field, name, x.Path[0] * (1.0 / Sc) + off, dir, now / 10, per, Math.Min(20, max), max)); }
+            Grip(StairDesign.KeyReachLo, "Sipër te gjuri poshtë", "sipër te gjuri i poshtëm", up, fd.ReachLo); Grip(StairDesign.KeyReachHi, "Sipër te gjuri lart", "sipër te gjuri i sipërm", up * -1, fd.ReachHi);
+        });
+        return StairDesign.Chosen(f0);
+    }
+
+    /// <summary>
+    /// Vizatimet pranë njëri-tjetrit me titullin e tyre sipër, në aq shtylla sa të mbushin mirë një dritare të gjerë; <paramref name="put"/> merr vendin
+    /// ku ra secili.
+    /// </summary>
+    static Drawing Shelf(IReadOnlyList<(string Title, Drawing D)> l, Action<int, P2>? put = null)
+    {
+        const double Gap = 14, Aspect = 1.5; double Head = l.Any(x => x.Title.Length > 0) ? 7 : 0; var d = new Drawing("armimi"); if (l.Count == 0) return d;
+        var box = l.Select(x => x.D.Extents).ToList(); int best = 1; double least = double.MaxValue;
+        (double W, double H) Size(int n) => (Enumerable.Range(0, n).Sum(c => box.Where((_, i) => i % n == c).Max(b => b.W)) + (n - 1) * Gap, box.Chunk(n).Sum(row => row.Max(b => b.H) + Head) + (box.Chunk(n).Count() - 1) * Gap);
+        for (int n = 1; n <= l.Count; n++) { var (w, h) = Size(n); double need = Math.Max(w, h * Aspect); if (need < least - 0.5) { least = need; best = n; } }
+        var cols = Enumerable.Range(0, best).Select(c => box.Where((_, i) => i % best == c).Max(b => b.W)).ToList(); double y = 0;
+        for (int i = 0; i < l.Count; i += best)
+        {
+            double h = Enumerable.Range(i, Math.Min(best, l.Count - i)).Max(k => box[k].H), x = 0;
+            for (int k = i; k < Math.Min(l.Count, i + best); k++)
+            {
+                var off = new P2(x - box[k].MinX, y - Head - box[k].MaxY); if (l[k].Title.Length > 0) d.T(new P2(x, y), 3, l[k].Title, Layers.Text, HA.Left, VA.Top, 0, true); d.Add(l[k].D, off); put?.Invoke(k, off); x += cols[k - i] + Gap;
+            }
+            y -= h + Head + Gap;
+        }
+        return d;
     }
 
     /// <summary>Rampa: kryesoret poshtë, rrjeta e sipërme dhe shpërndarëset; prerja tërthore 1:20 si pamje.</summary>

@@ -20,11 +20,11 @@ public sealed partial class ComponentWindow
 {
     const string Bench = "Armimi";
     /// <summary>Llojet që e kanë armimin në skedë më vete (te soletat dhe themeli: vetëm soletat e plota dhe radieri).</summary>
-    public static bool HasBench(string kind) => kind is Components.Beams or Components.Columns || WallKind(kind) || SlabKind(kind);
+    public static bool HasBench(string kind) => kind is Components.Beams or Components.Columns || WallKind(kind) || SlabKind(kind) || FieldTab(kind);
     static bool WallKind(string kind) => kind is Components.Walls or Components.Cores or Components.BasementWalls;
     /// <summary>Muret, kafazi ose bazamenti: tavolina është <see cref="WallBench"/>.</summary>
     bool OnWalls => WallKind(_kind);
-    bool Benched => HasBench(_kind) && (!OnSlabs || _item is null || SlabRef(_item));
+    bool Benched => BenchFor(_kind, _item);
 
     BeamBench? _bench; readonly BeamBenchView _benchView = new(); BeamBenchPanel _benchPanel = null!; readonly EditorView _beamFields = new() { ButtonsVisible = false, Compact = true };
     UIElement[] _sheetRows = Array.Empty<UIElement>(); StackPanel _zoomBar = null!; ColumnDefinition _rightCol = null!; GridSplitter _rightSplit = null!; double _rightWidth = 450;
@@ -34,7 +34,7 @@ public sealed partial class ComponentWindow
     int _sheetsFor; bool _noSheets;
     /// <summary>Përdoruesi i la ndryshimet pa ruajtur: zbrapsja e tyre nuk kalon te tavolina e re.</summary>
     bool _forget;
-    bool SheetsLate => Col ? _noSheets : _slabBench is { } sb ? _noSheets || sb.Dirty && _sheetsFor != sb.Version : _wallBench is { } w ? _noSheets || w.Dirty && _sheetsFor != w.Version : _bench is { } b && (_noSheets || b.Dirty && _sheetsFor != b.Version);
+    bool SheetsLate => Col || _fieldBench is not null ? _noSheets : _slabBench is { } sb ? _noSheets || sb.Dirty && _sheetsFor != sb.Version : _wallBench is { } w ? _noSheets || w.Dirty && _sheetsFor != w.Version : _bench is { } b && (_noSheets || b.Dirty && _sheetsFor != b.Version);
     /// <summary>Elementi i hapur te tavolina e traut ose e murit dhe versioni i armimit të saj.</summary>
     string? BenchOn => _bench?.Key ?? _wallBench?.St.El.Id ?? _slabBench?.S.Id;
     int BenchVersion => _bench?.Version ?? _wallBench?.Version ?? _slabBench?.Version ?? 0;
@@ -50,7 +50,7 @@ public sealed partial class ComponentWindow
             if (_session is null) return; var v = _values.Where(kv => EditSession.Meta(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             PostUpdate(v).ContinueWith(t => { if (t.Result is { } ev) _beamFields.ShowView(ev, keepEditors: false); }, TaskScheduler.FromCurrentSynchronizationContext());
         };
-        _beamFields.UpdateAsync = PostUpdate; _benchPanel = new BeamBenchPanel(_beamFields, reset) { Guard = Guard, Done = _benchView.Grab }; _benchView.Guard = Guard; _benchView.CopyAsked += () => _benchPanel.Copying = !_benchPanel.Copying; _benchView.CopyOn = () => _benchPanel.Copying; _benchView.SaveAsked += () => Save(); _benchView.Visibility = Visibility.Collapsed; WallPane(); SlabPane();
+        _beamFields.UpdateAsync = PostUpdate; _benchPanel = new BeamBenchPanel(_beamFields, reset) { Guard = Guard, Done = _benchView.Grab }; _benchView.Guard = Guard; _benchView.CopyAsked += () => _benchPanel.Copying = !_benchPanel.Copying; _benchView.CopyOn = () => _benchPanel.Copying; _benchView.SaveAsked += () => Save(); _benchView.Visibility = Visibility.Collapsed; WallPane(); SlabPane(); FieldPane();
         _colPanel.Copy.Guard = Guard; _colPanel.Copy.Done = _colView.Grab; _colView.CopyAsked += () => _colPanel.Copy.Open = !_colPanel.Copy.Open; _colView.CopyOn = () => _colPanel.Copy.Open;
         _colView.Guard = Guard; _colView.SaveAsked += () => Save(); _colView.StoreyAsked += i => Guard("KATI", () => OpenStorey(i)); _colView.Released += () => { if (_colNext is { } n) { _colNext = null; if (_colBench is { } was && Same(was.Values, n.Values)) { n.Adopt(was); ShowColumn(n); } } }; _colView.Visibility = Visibility.Collapsed; return _benchView;
     }
@@ -61,7 +61,7 @@ public sealed partial class ComponentWindow
     /// <summary>Çfarë duket te "Armimi" dhe te fleta: te fleta e trarëve paneli i armimit hiqet, vendin e merr fleta.</summary>
     void Layout()
     {
-        bool on = _seg == Bench; _inBench = on || _away; _slabView.Visibility = on && OnSlabs ? Visibility.Visible : Visibility.Collapsed; _wallView.Visibility = on && OnWalls ? Visibility.Visible : Visibility.Collapsed; _benchView.Visibility = on && !Col && !OnWalls && !OnSlabs ? Visibility.Visible : Visibility.Collapsed; _colView.Visibility = on && Col ? Visibility.Visible : Visibility.Collapsed; foreach (var e in _sheetRows) e.Visibility = on || _seg == "3D" && e == _sheetRows[0] ? Visibility.Collapsed : Visibility.Visible; _zoomBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        bool on = _seg == Bench; _inBench = on || _away; _slabView.Visibility = on && OnSlabs ? Visibility.Visible : Visibility.Collapsed; _wallView.Visibility = on && OnWalls ? Visibility.Visible : Visibility.Collapsed; _benchView.Visibility = on && !Col && !OnWalls && !OnSlabs && !OnFields ? Visibility.Visible : Visibility.Collapsed; _fieldView.Visibility = on && OnFields ? Visibility.Visible : Visibility.Collapsed; _colView.Visibility = on && Col ? Visibility.Visible : Visibility.Collapsed; foreach (var e in _sheetRows) e.Visibility = on || _seg == "3D" && e == _sheetRows[0] ? Visibility.Collapsed : Visibility.Visible; _zoomBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _sheetText.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sheetPick.Visibility = !on && _sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         bool det = DetailOn, fit = _fitOn && !det && !on && _seg != "3D"; _detPane.Visibility = det ? Visibility.Visible : Visibility.Collapsed; _fitPane.Visibility = fit ? Visibility.Visible : Visibility.Collapsed; _panelPane.Visibility = fit || det ? Visibility.Collapsed : Visibility.Visible; FitLook();
         ListLook(); bool right = on || !Benched || fit || det; if (right == _rightSplit.IsVisible && _rightCol.MinWidth > 0 == right) return;
@@ -79,6 +79,7 @@ public sealed partial class ComponentWindow
     {
         if (_wKind == Components.Columns) { snap.Col = _wSession is null ? null : ColumnBench.Of(_wSession, Session.Rules); return; }
         if (WallKind(_wKind) && _wItem is not null && _wBase is not null) { var at = _wSession?.Current ?? _wBase; snap.Wall = (beam is null ? null : WallBench.Open(at, Session.Rules, beam)) ?? WallBench.Open(at, Session.Rules, _wItem.ElementId); return; }
+        if (_wItem is { } fi && FieldRef(fi)) { snap.Field = _wSession is null ? null : FieldBench.Of(_wSession); return; }
         if (SlabKind(_wKind) && _wItem is not null && _wBase is not null) { WSlab(snap, beam); return; }
         if (_wKind != Components.Beams || _wItem is null || _wBase is null) return; var p = _wSession?.Current ?? _wBase; snap.BenchAll = _wSession?.Hand; snap.Bench = (beam is null ? null : BeamBench.Open(p, Session.Rules, beam)) ?? BeamBench.Open(p, Session.Rules, _wItem.ElementId);
     }
@@ -89,7 +90,7 @@ public sealed partial class ComponentWindow
     {
         if (_colBench is not null && !Col) ShowColumn(null); if (Col) { TakeColumn(s); return; }
         if (_wallBench is not null && !OnWalls) ShowWall(null); if (OnWalls) { TakeWall(s); return; }
-        if (_slabBench is not null && !OnSlabs) ShowSlab(null); if (OnSlabs) { TakeSlab(s); return; }
+        if (_slabBench is not null && (!OnSlabs || OnFields)) ShowSlab(null); if (_fieldBench is not null && !OnFields) ShowField(null); if (OnFields) { TakeField(s); return; } if (OnSlabs) { TakeSlab(s); return; }
         if (!Benched) { if (_bench is not null) ShowBench(null); return; }
         if (s.Bench is { } b)
         {
@@ -126,7 +127,7 @@ public sealed partial class ComponentWindow
     UIElement SegmentRows(ComponentItem it) { _segRows = new StackPanel { Margin = new Thickness(0, 5, 0, 2), Tag = it }; FillSegments(); return _segRows; }
     void FillSegments()
     {
-        if (_segRows is not { } p) return; p.Children.Clear(); if (Col) { FillStoreys(p); return; } if (OnWalls) { FillWall(p); return; } if (OnSlabs) { FillLayers(p); return; } if (_bench is not { } b || p.Tag is not ComponentItem it || !it.Ids.Contains(b.Key)) return;
+        if (_segRows is not { } p) return; p.Children.Clear(); if (Col) { FillStoreys(p); return; } if (OnWalls) { FillWall(p); return; } if (OnFields) { FillScopes(p); return; } if (OnSlabs) { FillLayers(p); return; } if (_bench is not { } b || p.Tag is not ComponentItem it || !it.Ids.Contains(b.Key)) return;
         foreach (var sp in b.Ln.Spans)
         {
             int i = sp.I; bool on = i == b.Span; var st = b.Check(i).Status; bool hand = b.HandSpan(i); var g = new DockPanel(); g.Children.Add(Ui.Dot(st == Status.Fail ? Ui.Red : st == Status.NoRebar ? Ui.Grey : hand ? Blue : Ui.Green, 7));

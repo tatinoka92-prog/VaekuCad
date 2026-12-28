@@ -28,7 +28,7 @@ public sealed partial class ComponentWindow
         c.RaiseEvent(new KeyEventArgs(e.KeyboardDevice, e.InputSource, e.Timestamp, e.Key) { RoutedEvent = Keyboard.KeyDownEvent }); e.Handled = true;
     }
 
-    void Grab() { if (Col) _colView.Grab(); else if (OnWalls) _wallView.Grab(); else if (OnSlabs) _slabView.Grab(); else _benchView.Grab(); }
+    void Grab() { if (Col) _colView.Grab(); else if (OnWalls) _wallView.Grab(); else if (OnFields) _fieldView.Grab(); else if (OnSlabs) _slabView.Grab(); else _benchView.Grab(); }
 
     /// <summary>Gjatë hapjes së një elementi ose kati tjetër asgjë nuk ndryshohet: ndryshimi do të humbte.</summary>
     void Hold(bool on) { _right.IsEnabled = !on; _benchView.IsHitTestVisible = !on; _wallView.IsHitTestVisible = !on; _slabView.IsHitTestVisible = !on; _colView.Held = on; }

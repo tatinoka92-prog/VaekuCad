@@ -363,8 +363,8 @@ public static partial class Components
                                       StatusOf(checks, Stairs, ids, c.Fail))
             {
                 Ids = ids, Owner = c.Mark, SheetType = "K-SH", Copies = Math.Max(1, c.Same), Section = $"{c.Flights.Count} krahë · t={Num.Cm(f.T)} · b={Num.Cm(f.B)}",
-                Bars = ChosenText(p, StairDesign.Kind, StairDesign.Key(c.Mark)), Levels = where, Floors = c.Levels.Count > 0 ? c.Floors : new[] { c.Level },
-                Manual = IsManual(p, StairDesign.Kind, StairDesign.Key(c.Mark)), Reason = ReasonOf(checks, Stairs, ids),
+                Bars = string.Join(" · ", StairDesign.Chosen(c.Flights[0]).Take(3).Select(x => $"{x.Key} {x.Value}")), Levels = where, Floors = c.Levels.Count > 0 ? c.Floors : new[] { c.Level },
+                Manual = IsManual(p, StairDesign.Kind, StairDesign.Key(c.Mark)) || c.StoreyFlights.Any(f => StairDesign.OwnKey(p.Manual, c.Mark, f) is not null), Reason = ReasonOf(checks, Stairs, ids),
             });
         }
         return res;
