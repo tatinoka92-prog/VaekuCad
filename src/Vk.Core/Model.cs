@@ -31,6 +31,11 @@ public sealed class VkProject
     /// <summary>Ndryshimet e planit që nuk u zbatuan dot te ky model, me arsyen (<see cref="Edit.PlanEdit.ApplyAll"/>): elementi i tyre nuk ekziston më.</summary>
     [JsonIgnore] public IReadOnlyList<string> Skipped { get; set; } = Array.Empty<string>();
 
+    /// <summary>Trarët pa forca nga analiza: forcat nga ngarkesat vertikale e gjithë ndërtesës (<see cref="Analysis.BeamGravity"/>), sipas Id-së.</summary>
+    [JsonIgnore] internal Dictionary<string, Sources.MemberForces>? GravityForces { get; set; }
+    /// <summary>Një pjesë e ndërtesës (prova e seksioneve): ngarkesat e soletave nuk janë të gjitha këtu, prandaj forcat merren nga ndërtesa e tërë.</summary>
+    [JsonIgnore] internal bool GravityHeld { get; set; }
+
     /// <summary>Panelet pa soletë u kthyen në soleta me traveta kur u lexua modeli (<see cref="Analysis.JoistPanels"/>): plani nuk i shton më vetë.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool PanelsFilled { get; set; }
 

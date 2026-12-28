@@ -17,6 +17,18 @@ public sealed record SectionOption(double B, double H, Status Status, string Pro
 }
 
 /// <summary>
+/// Një element që nuk kalon te lista e projektit: kontrolli i tij, ç'pjesë do të zmadhoheshin (kolona nga themeli deri te kati që nuk kalon),
+/// seksioni i parë që kalon dhe, për trarët e sheshtë, më i ngushti që kalon me të njëjtën lartësi. Null = asnjë nga të provuarit.
+/// </summary>
+public sealed record SectionAdvice(ElementCheck Check, Element Of, IReadOnlyList<string> Ids, SectionOption? Pass, SectionOption? Flat)
+{
+    /// <summary>Seksioni i tanishëm te e njëjta provë: duhet të dalë "nuk kalon", si te kontrolli i projektit.</summary>
+    public required SectionOption Now { get; init; }
+    /// <summary>Të gjitha pjesët e tij që nuk kalojnë (hapësirat e një trau që kalon mbi disa kolona, katet e një kolone); i pari është <see cref="Check"/>.</summary>
+    public required IReadOnlyList<ElementCheck> Fails { get; init; }
+}
+
+/// <summary>
 /// "Zmadho sipas analizës": rrit seksionin me hap 5 cm derisa elementi kalon të njëjtat kontrolle si projekti, me forcat e fundit të
 /// MIDAS-it. Llogaritet vetëm pjesa e modelit rreth elementit (kolona me trarët e saj, linja e trarit me mbështetjet), jo gjithë godina.
 /// Pas zmadhimit ndryshon ngurtësia: forcat duhen marrë përsëri nga MIDAS-i.
@@ -26,23 +38,55 @@ public static class SectionSuggest
     const double Step = 50;
 
     /// <summary>Seksioni i tanishëm (i pari) dhe provat, deri te i pari që kalon dhe një më i madh se ai.</summary>
-    public static List<SectionOption> For(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids)
+    public static List<SectionOption> For(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids) => For(live, r, manual, e, ids, null);
+
+    static List<SectionOption> For(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, List<BeamLine>? lines)
     {
         if (e.Cat is not (Cat.Column or Cat.Beam or Cat.Wall) || e.Cat == Cat.Column && e.Profile is { } pr && pr.Kind != ShapeKind.Circle) return new();
-        var part = Part(live, e, ids);
+        var part = Part(live, e, ids, lines ?? Beams.Lines(live));
         var res = new List<SectionOption> { Eval(part, r, manual, e, ids, 0, 0) };
-        int after = 0;
-        foreach (var batch in Sizes(e).Chunk(4))
-        {
-            var o = new SectionOption[batch.Length];
-            Parallel.For(0, batch.Length, i => o[i] = Eval(part, r, manual, e, ids, batch[i].B, batch[i].H));
-            foreach (var x in o) { res.Add(x); if (x.Ok && ++after == 2) return res; }
-        }
+        if (!Run(Sizes(e), 2)) Run(Larger(e), 1);
+        Run(Widths(e), 1);
         return res;
+
+        // true kur u gjet të paktën një që kalon
+        bool Run(List<(double B, double H)> sizes, int enough)
+        {
+            bool any = false;
+            foreach (var batch in sizes.Chunk(4))
+            {
+                var o = new SectionOption[batch.Length];
+                Parallel.For(0, batch.Length, i => o[i] = Eval(part, r, manual, e, ids, batch[i].B, batch[i].H));
+                foreach (var x in o) { res.Add(x); any |= x.Ok; if (x.Ok && --enough == 0) return true; }
+            }
+            return any;
+        }
     }
 
+    /// <summary>
+    /// Për çdo kolonë dhe tra që nuk kalon: seksioni më i vogël që kalon me forcat e tanishme. Kolona zmadhohet nga themeli deri te kati më i lartë
+    /// që nuk kalon (nuk ngushtohet poshtë); trau vetëm te hapësira e vet.
+    /// </summary>
+    public static List<SectionAdvice> Advice(VkProject live, Urim r, ManualFile manual, IEnumerable<ElementCheck> checks)
+    {
+        var res = new List<SectionAdvice>(); var by = live.Elements.ToDictionary(e => e.Id); var done = new HashSet<string>(); var lines = Beams.Lines(live);
+        var bad = checks.Where(c => c.Status == Status.Fail && c.Cat is Cat.Column or Cat.Beam).OrderBy(c => c.Cat).ThenByDescending(c => c.Ids.Where(by.ContainsKey).Select(i => PlanLevel.Top(by[i])).DefaultIfEmpty(0).Max()).ToList();
+        foreach (var c in bad)
+        {
+            if (c.Ids.FirstOrDefault(by.ContainsKey) is not { } id || done.Contains(id)) continue;
+            var e = by[id]; var ids = c.Cat == Cat.Column ? PlanLevel.Stack(live, e).TakeWhile(x => x.Id != id).Select(x => x.Id).Append(id).ToList() : c.Ids.Where(by.ContainsKey).ToList(); done.UnionWith(ids);
+            var all = For(live, r, manual, e, ids, lines); if (all.Count == 0) continue; var l = all.Skip(1).Where(o => o.Ok).ToList();
+            res.Add(new SectionAdvice(c, e, ids, l.FirstOrDefault(o => !Wider(e, o)), l.FirstOrDefault(o => Wider(e, o))) { Now = all[0], Fails = bad.Where(x => x.Cat == c.Cat && x.Ids.Any(ids.Contains)).ToList() });
+        }
+        return res;
+        static bool Wider(Element e, SectionOption o) => e.Cat == Cat.Beam && Math.Abs(o.H - e.H) < 1;
+    }
+
+    /// <summary>Trau i sheshtë (në trashësinë e soletës me traveta): e njëjta lartësi, më i gjerë me nga 10 cm; kufirin e gjerësisë ndaj kolonës e thotë kontrolli.</summary>
+    public static List<(double B, double H)> Widths(Element e) => e.Cat == Cat.Beam && e.B > 1.5 * e.H ? Enumerable.Range(1, 8).Select(i => (Math.Floor(e.B / Step + 1e-6) * Step + i * 100, e.H)).ToList() : new();
+
     /// <summary>Një seksion i vetëm, i zgjedhur nga përdoruesi; 0 × 0 = i tanishmi.</summary>
-    public static SectionOption Try(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, double b, double h) => Eval(Part(live, e, ids), r, manual, e, ids, b, h);
+    public static SectionOption Try(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, double b, double h) => Eval(Part(live, e, ids, Beams.Lines(live)), r, manual, e, ids, b, h);
 
     /// <summary>Përmasat që provohen, nga sipërfaqja më e vogël: kolona katrore mbetet katrore, trau rritet së pari në lartësi.</summary>
     public static List<(double B, double H)> Sizes(Element e)
@@ -65,6 +109,15 @@ public static class SectionSuggest
         return q.OrderBy(x => x.B * x.H).ThenBy(x => Math.Abs(x.B - x.H)).Take(12).ToList();
     }
 
+    /// <summary>Kur asnjë nga hapat e vegjël nuk kalon: me hap 10 cm, deri +40 cm në gjerësi dhe +60 cm në lartësi, vetëm ato që nuk u provuan.</summary>
+    public static List<(double B, double H)> Larger(Element e)
+    {
+        if (e.Cat == Cat.Wall || e.Profile is not null) return new();
+        double Up(double v, int k) => k == 0 ? v : Math.Floor(v / Step + 1e-6) * Step + k * 100; var had = Sizes(e); double most = had.Max(x => x.B * x.H); var q = new List<(double B, double H)>();
+        for (int i = 0; i <= 4; i++) for (int j = 0; j <= 6; j++) { var x = (B: Up(e.B, i), H: Up(e.H, j)); if (i + j > 0 && !had.Contains(x) && (x.B * x.H > most || i > 1) && (e.Cat == Cat.Beam || Math.Abs(i - j) <= 4)) q.Add(x); }
+        return q.OrderBy(x => x.B * x.H).Take(24).ToList();
+    }
+
     static SectionOption Eval(VkProject part, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, double b, double h)
     {
         var p = Copy(part);
@@ -85,35 +138,45 @@ public static class SectionSuggest
         catch (Exception ex) { return new SectionOption(b, h, Status.NoRebar, "", ex.Message); }
     }
 
-    /// <summary>Elementet që ndikojnë te kontrolli: grupi, trarët mbi të, mbështetjet e tyre dhe trarët e së njëjtës linjë.</summary>
-    static VkProject Part(VkProject p, Element e, IReadOnlyList<string> ids)
+    /// <summary>
+    /// Elementet që ndikojnë te kontrolli: grupi, linjat e trarëve që mbështeten te ai (ose linja e vet e traut) me të gjitha mbështetjet e tyre
+    /// – edhe kolonat në mes, kur trau kalon pa u ndërprerë – trarët që kryqëzojnë, kolonat mbi dhe nën nyjë, soletat.
+    /// </summary>
+    static VkProject Part(VkProject p, Element e, IReadOnlyList<string> ids, List<BeamLine> lines)
     {
         var set = p.Elements.Where(x => ids.Contains(x.Id) || x.Id == e.Id).ToHashSet();
-        if (e.Cat == Cat.Column) foreach (var s in PlanLevel.Stack(p, e)) set.Add(s);
-        if (e.Cat == Cat.Wall) foreach (var s in PlanLevel.Stack(p, e)) set.Add(s);
-        bool On(Element sup, P3 q) => q.Z >= sup.P1.Z - 300 && q.Z <= PlanLevel.Top(sup) + 300 && (Geo.Inside(PlanEl.Outline(sup), q.XY) || Geo.DistToPoly(PlanEl.Outline(sup), q.XY) < 100);
-        var beams = p.Of(Cat.Beam).ToList();
-        if (e.Cat is Cat.Column or Cat.Wall) foreach (var b in beams) if (set.Where(s => s.Cat == e.Cat).ToList().Any(s => On(s, b.P1) || On(s, b.P2))) set.Add(b);
-        // linja: trarët në të njëjtin drejtim që takohen me skajet
-        bool grew = true;
-        while (grew)
+        if (e.Cat is Cat.Column or Cat.Wall) foreach (var s in PlanLevel.Stack(p, e)) set.Add(s);
+        var own = lines.Where(l => e.Cat == Cat.Beam ? l.Elements.Any(set.Contains) : l.Supports.Any(s => s.El is { } x && set.Contains(x)) || l.Planted.Any(q => set.Contains(q.E))).ToList();
+        void Take(BeamLine l) { set.UnionWith(l.Elements); foreach (var s in l.Supports) if (s.El is { } x) set.Add(x); foreach (var q in l.Planted) set.Add(q.E); }
+        foreach (var l in own) Take(l);
+        // trarët ku mbështetet linja dhe ata që mbështeten te ajo: me mbështetjet e tyre, por pa vazhduar më tej
+        foreach (var l in lines.Where(l => !own.Contains(l) && l.Elements.Any(set.Contains)).Concat(own.SelectMany(l => l.Carried.Select(c => c.Line))).Distinct().ToList()) Take(l);
+        // kolona mbi dhe nën nyjë, dhe ku mbështetet: themeli, pllaka e themelit ose muri i bazamentit (gjatësia e lirë, shufrat që zbresin)
+        var cols = p.Of(Cat.Column).ToList();
+        foreach (var s in set.Where(x => x.Cat == Cat.Column).ToList())
+            foreach (var o in cols) if ((o.P1.XY - s.P2.XY).Len < 300 && Math.Abs(o.P1.Z - s.P2.Z) < 300 || (o.P2.XY - s.P1.XY).Len < 300 && Math.Abs(o.P2.Z - s.P1.Z) < 300) set.Add(o);
+        var feet = set.Where(x => x.Cat == Cat.Column).Select(x => (At: x.P1.XY, Z: x.P1.Z)).ToList();
+        foreach (var o in p.Elements.Where(x => x.Cat is Cat.Foundation or Cat.Wall && !set.Contains(x)).ToList())
         {
-            grew = false;
-            foreach (var b in beams.Where(b => !set.Contains(b)))
-                foreach (var o in set.Where(x => x.Cat == Cat.Beam).ToList())
-                    if (Math.Abs(b.P1.Z - o.P1.Z) < 650 && Math.Abs((b.P2 - b.P1).XY.Unit.Cross((o.P2 - o.P1).XY.Unit)) < 0.05
-                        && new[] { b.P1, b.P2 }.Any(q => (q - o.P1).XY.Len < 800 || (q - o.P2).XY.Len < 800)) { set.Add(b); grew = true; break; }
+            double top = o.Cat == Cat.Wall ? PlanLevel.Top(o) : o.Outline.Count > 0 ? o.Outline.Max(q => q.Z) : Math.Max(o.P1.Z, o.P2.Z); var near = feet.Where(f => Math.Abs(f.Z - top) < 1500).ToList(); if (near.Count == 0) continue;
+            var line = PlanEl.Outline(o); if (line.Count > 2 && near.Any(f => Geo.Inside(line, f.At) || Geo.DistToPoly(line, f.At) < 300)) set.Add(o);
         }
-        foreach (var sup in p.Elements.Where(x => x.Cat is Cat.Column or Cat.Wall && !set.Contains(x)))
-            if (set.Where(x => x.Cat == Cat.Beam).ToList().Any(b => On(sup, b.P1) || On(sup, b.P2))) set.Add(sup);
         var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, WallGroups = p.WallGroups, PanelsFilled = p.PanelsFilled, Results = p.Results };
-        c.Elements.AddRange(p.Elements.Where(set.Contains));
+        // soletat pranë trarëve dhe kolonave: hekuri i tyre brenda beff hyn te kolona e fortë – tra i dobët, trashësia te lartësia e lirë
+        var mine = set.Where(x => x.Cat is Cat.Beam or Cat.Column).Select(b => (b.P1, b.P2, Box: Geo.BoundsOf(new[] { b.P1.XY, b.P2.XY }))).ToList();
+        foreach (var s in p.Of(Cat.Slab).Where(s => s.Outline.Count > 2))
+        {
+            double z = s.Outline.Max(q => q.Z); var o = Geo.BoundsOf(s.Outline.Select(q => q.XY));
+            if (mine.Any(b => Math.Min(Math.Abs(b.P1.Z - z), Math.Abs(b.P2.Z - z)) < 700 && b.Box.MinX < o.MaxX + 1000 && b.Box.MaxX > o.MinX - 1000 && b.Box.MinY < o.MaxY + 1000 && b.Box.MaxY > o.MinY - 1000)) set.Add(s);
+        }
+        c.Elements.AddRange(p.Elements.Where(set.Contains)); c.GravityForces = p.GravityForces; c.GravityHeld = true;
         return c;
     }
 
     static VkProject Copy(VkProject p)
     {
-        var c = PlanEdit.GeoClone(p);
+        var c = PlanEdit.GeoClone(p); c.GravityForces = p.GravityForces; c.GravityHeld = p.GravityHeld;
+        for (int i = 0; i < c.Elements.Count; i++) if (p.Elements[i].Cat == Cat.Slab) c.Elements[i].Rebar.AddRange(p.Elements[i].Rebar);
         // analiza e shkruan rezultatin te kërkesat: çdo provë ka të vetat
         for (int i = 0; i < c.Elements.Count; i++) { c.Elements[i].Req = p.Elements[i].Req?.Clone(false); c.Elements[i].MidasReq = p.Elements[i].MidasReq?.Clone(false); }
         return c;

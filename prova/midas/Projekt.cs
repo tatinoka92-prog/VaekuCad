@@ -149,6 +149,29 @@ static class Projekt
         Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {f}, {new FileInfo(f).Length / 1024} KB"); return said.Count == 0 ? 0 : 1;
     }
 
+    /// <summary>
+    /// Kolonat dhe trarët që nuk kalojnë, me kontrollin e parë që nuk plotësohet dhe seksionin më të vogël që kalon me forcat e tanishme (seksionet.txt).
+    /// Modeli nuk ndryshon: ndryshimi bëhet te programi ose me "plani", dhe pas tij duhet analiza e re.
+    /// </summary>
+    public static int Sections(string dir)
+    {
+        var sw = Stopwatch.StartNew(); var sb = new StringBuilder(); void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); } var log = new List<string>(); var (p, r, hand) = Load(dir, log);
+        Pipeline.Detail(p, r, log, hand); var checks = Pipeline.Check(p, r, log); var l = SectionSuggest.Advice(p, r, hand, checks); string Sz(double b, double h, Element e) => e.Profile is not null ? $"Ø{b / 10:0.#}" : $"{b / 10:0.#}x{h / 10:0.#}";
+        W($"SEKSIONET QË NUK KALOJNË, {(p.Results is null ? "pa analizë nga MIDAS" : "me forcat nga MIDAS")}: {l.Count(a => a.Of.Cat == Cat.Column)} kolona, {l.Count(a => a.Of.Cat == Cat.Beam)} trarë; kalojnë më të mëdhenj: {l.Count(a => (a.Pass ?? a.Flat) is not null)}");
+        foreach (var c in l.GroupBy(a => a.Of.Cat))
+        {
+            W(); W(c.Key == Cat.Column ? "KOLONAT (nga themeli deri te kati i shkruar)" : "TRARËT (seksioni më i vogël | më i gjerë me të njëjtën lartësi)");
+            foreach (var g in c.GroupBy(a => (Mark: a.Check.Mark.Split('-')[0], a.Check.Level, Now: Sz(a.Of.B, a.Of.H, a.Of), New: a.Pass is { } o ? Sz(o.B, o.H, a.Of) : "asnjë i provuar", Flat: a.Flat is { } f ? Sz(f.B, f.H, a.Of) : "")).OrderBy(g => g.Key.New == "asnjë i provuar" ? 0 : 1).ThenByDescending(g => g.Count()))
+            {
+                W($"  {g.Count()} × {g.Key.Mark} {g.Key.Level}  {g.Key.Now} → {g.Key.New}{(g.Key.Flat.Length > 0 ? " | " + g.Key.Flat : "")}   te {string.Join("; ", g.SelectMany(a => a.Fails).Select(c => c.Where).Distinct())}");
+                foreach (var x in g.SelectMany(a => a.Fails).Select(c => c.Lines.FirstOrDefault(x => !x.Ok)).OfType<CheckLine>().GroupBy(x => x.Name.Split(" (")[0])) W($"        {x.Key}: {x.First().Value} (kufiri {x.First().Limit}){(x.Count() > 1 ? $", dhe {x.Count() - 1} të tjerë" : "")}");
+            }
+        }
+        if (l.Count(a => a.Now.Ok) is > 0 and var odd) { W(); W($"Kujdes: te {odd} prej tyre prova e pjesës së vetme del e rregullt edhe me seksionin e sotëm ({string.Join("; ", l.Where(a => a.Now.Ok).Take(6).Select(a => $"{a.Check.Mark} te {a.Check.Where}, {a.Check.Level}"))}); për to vlen kontrolli i projektit."); }
+        W(); W("Pas ndryshimit të seksionit ndryshon ngurtësia: modeli dërgohet dhe analizohet përsëri te MIDAS-i, dhe forcat merren nga e para.");
+        File.WriteAllText(Path.Combine(dir, "seksionet.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] seksionet.txt"); return 0;
+    }
+
     static double Kg(QuantityPart q) => q.Sched.Rows.Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements);
 
     /// <summary>

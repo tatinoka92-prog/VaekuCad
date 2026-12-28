@@ -201,6 +201,33 @@ public class PlanEditorTests
         Assert.True(ob.Count >= 2); _out.WriteLine(string.Join(" | ", ob.Select(x => $"{x.B:0}x{x.H:0} {x.Status} {x.Why}")));
     }
 
+    /// <summary>
+    /// Lista e elementeve që nuk kalojnë, pa analizë nga MIDAS: prova bëhet me një pjesë të ndërtesës, por me ngarkesat e gjithë soletave. Seksioni i
+    /// tanishëm del "nuk kalon" si te projekti, dhe ai i propozuari kalon edhe kur vendoset te projekti i tërë.
+    /// </summary>
+    [Fact]
+    public void Advice_for_failing_beams_holds_in_the_whole_building()
+    {
+        var p = Demo.Build(3); var weak = p.Of(Cat.Beam).Where(b => b.B > 0).OrderByDescending(b => (b.P2 - b.P1).XY.Len).First();
+        foreach (var b in p.Of(Cat.Beam).Where(b => Math.Abs(b.P1.Z - weak.P1.Z) < 10 && Math.Abs((b.P2 - b.P1).XY.Unit.Cross((weak.P2 - weak.P1).XY.Unit)) < 0.01 && Math.Abs((b.P1 - weak.P1).XY.Cross((weak.P2 - weak.P1).XY.Unit)) < 10)) { b.B = 200; b.H = 250; }
+        var hand = new ManualFile(); var (live, checks, _) = PlanSession.Build(p, new PlanFile(), Urim.Default, hand); var l = SectionSuggest.Advice(live, Urim.Default, hand, checks);
+        foreach (var a in l) _out.WriteLine($"{a.Of.Cat} {a.Check.Mark} {a.Of.B:0}x{a.Of.H:0} -> {(a.Pass is { } o ? $"{o.B:0}x{o.H:0}" : "-")} | {(a.Flat is { } f ? $"{f.B:0}x{f.H:0}" : "-")}; tani {a.Now.Status} {a.Now.Provided} {a.Now.Why}; projekti {a.Check.Provided} {string.Join(", ", a.Check.Lines.Where(x => !x.Ok).Select(x => $"{x.Name} {x.Value} {x.Limit}"))}");
+        var fails = checks.Where(c => c.Status == Vk.Core.Checks.Status.Fail && c.Cat is Cat.Column or Cat.Beam).SelectMany(c => c.Ids).ToHashSet(); Assert.NotEmpty(l); Assert.True(fails.IsSubsetOf(l.SelectMany(a => a.Ids).ToHashSet()));
+        Assert.All(l, a => Assert.False(a.Now.Ok)); var beams = l.Where(a => a.Of.Cat == Cat.Beam && a.Pass is not null).ToList(); Assert.NotEmpty(beams);
+        var s = new PlanSession(p, new PlanFile(), null, Urim.Default); foreach (var a in beams) s.Do(new PlanOp { Kind = PlanKinds.Section, Ids = a.Ids.ToList(), B = a.Pass!.B, H = a.Pass.H });
+        var (_, after, _) = PlanSession.Build(p, s.File, Urim.Default, hand); var bad = after.Where(k => k.Cat == Cat.Beam && k.Status == Vk.Core.Checks.Status.Fail).ToList();
+        foreach (var k in bad) _out.WriteLine($"{k.Mark} {k.Section}: {string.Join("; ", k.Lines.Where(x => !x.Ok).Select(x => $"{x.Name} {x.Value} {x.Limit}"))}");
+        Assert.Empty(bad);
+    }
+
+    [Fact]
+    public void A_flat_beam_may_also_grow_only_in_width()
+    {
+        var e = new Element { Id = "B", Cat = Cat.Beam, B = 700, H = 300 }; Assert.All(SectionSuggest.Widths(e), x => Assert.Equal(300, x.H)); Assert.Equal(800, SectionSuggest.Widths(e)[0].B);
+        Assert.Empty(SectionSuggest.Widths(new Element { Id = "B", Cat = Cat.Beam, B = 300, H = 600 }));
+        var had = SectionSuggest.Sizes(e); Assert.All(SectionSuggest.Larger(e), x => { Assert.DoesNotContain(x, had); Assert.True(x.B * x.H > 700 * 300); });
+    }
+
     [Fact]
     public void Change_list_shows_the_section_before_and_after()
     {

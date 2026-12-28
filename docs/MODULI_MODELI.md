@@ -816,3 +816,6 @@ nuk mbyll dokumente te MIDAS.
 - Te programi: **Eksporto projektin → Raporti teknik (Word)…**. Majtas kapitujt, me shenjë cilët dalin dhe çfarë u mungon; djathtas të dhënat e projektuesit. Hapja e dritares nuk e bën projektin të paruajtur. Claude: `export_report`.
 - Kur markat janë shumë (mbi 40), përmbledhja e kapitullit 12 mblidhet sipas seksionit dhe armimit; lista e plotë mbetet te Shtojca B.
 - Mjeti i provës: `MidasProva raport <dosja>` → `Raporti.docx`. Përmbajtja merr numrat e faqeve kur Word-i pyet për përditësimin e fushave (Po).
+- Mjeti i provës: `MidasProva seksionet <dosja>` → `seksionet.txt`: kolonat dhe trarët që nuk kalojnë, kontrolli që bie me vlerën dhe kufirin, seksioni më i vogël që kalon dhe,
+  te trarët e sheshtë, sa duhet zgjeruar me të njëjtën lartësi. Seksioni provohet me armimin e plotë dhe kontrollin mbi pjesën e strukturës rreth tij, me forcat e gjithë ndërtesës.
+  Kur seksionet ndryshojnë, modeli dërgohet dhe analizohet përsëri.

@@ -27,10 +27,11 @@ internal static class BeamGravity
     {
         foreach (var e in p.Of(Cat.Beam)) e.Gravity = null; r = r.For(p.Info); if (!r.BeamFromLoads) return 0;
         var want = p.Elements.Where(Wants).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First()); if (want.Count == 0) return 0;
-        var b = new StructBuild(p, r, new StructOptions { Merge = r.AnalyticMerge, Ask = r.AnalyticAsk, Mesh = r.MeshStep, Cracked = r.CrackedE }).Lines(); var res = new ConcurrentDictionary<string, BeamDemand>();
+        if (p.GravityHeld) { foreach (var (id, e) in want) if (p.GravityForces?.GetValueOrDefault(id) is { } m) e.Gravity = ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r); return want.Values.Count(e => e.Gravity is not null); }
+        var b = new StructBuild(p, r, new StructOptions { Merge = r.AnalyticMerge, Ask = r.AnalyticAsk, Mesh = r.MeshStep, Cracked = r.CrackedE }).Lines(); var res = new ConcurrentDictionary<string, (MemberForces M, BeamDemand D)>();
         var planes = b.Planes.Where(x => x.Edges.Any(e => e.Beam && want.ContainsKey(e.Elem))).ToList(); if (planes.Count == 0) return 0; var g0 = Takedown.Of(p, r, 0); var g1 = Takedown.Of(p, r, 1);
-        Parallel.ForEach(planes, pl => { foreach (var (id, m) in new Grid(p, r, b, pl, g0, g1).Run()) if (want.TryGetValue(id, out var e) && ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r) is { } d) res.TryAdd(id, d); });
-        foreach (var (id, d) in res) want[id].Gravity = d; return res.Count;
+        Parallel.ForEach(planes, pl => { foreach (var (id, m) in new Grid(p, r, b, pl, g0, g1).Run()) if (want.TryGetValue(id, out var e) && ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r) is { } d) res.TryAdd(id, (m, d)); });
+        foreach (var (id, x) in res) want[id].Gravity = x.D; p.GravityForces = res.ToDictionary(x => x.Key, x => x.Value.M); return res.Count;
     }
 
     /// <summary>Rastet: G, Q te fushat çift, Q te fushat tek, ψ2·Q.</summary>
