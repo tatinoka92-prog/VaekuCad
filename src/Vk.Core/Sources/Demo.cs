@@ -201,7 +201,8 @@ public static partial class Demo
                 var off2 = off;
                 if (m.Name.StartsWith("e pjerrët")) { off = new P2(Lean(f), 0); off2 = new P2(Lean(f + 1), 0); }
                 double area = sec.Area;
-                double asReq = Math.Round(area * (0.014 - 0.0015 * f));
+                // L 135°: në drejtimin y prerjen e mban vetëm krahu i pjerrët, prandaj hekuri (MRc) mbahet pak më i vogël, që VEd e kapacitetit të mos kalojë VRd,max
+                double asReq = Math.Round(area * (0.014 - 0.0015 * f) * (m.Name == "L 135°" ? 0.95 : 1));
                 double nEd = Math.Round(Trib(gx, m.X) * Trib(gy, m.Y) / 1e6 * QSeismic * (floors - f));
                 p.Elements.Add(new Element
                 {

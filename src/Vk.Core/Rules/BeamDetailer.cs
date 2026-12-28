@@ -755,7 +755,12 @@ public static class BeamDetailer
                 // lartësia e pjesës ku bën pjesë shtesa (jo e fqinjës përtej nyjes së ndarë)
                 double h0 = ln.Spans[x.I0].H, h1 = ln.Spans[x.I1].H;
                 // shtesa mbi 12 m (konsol i gjatë): copa me mbivendosje l0 (ngjitje e dobët)
-                var segs = Split(new List<double> { x.A.S, x.B.S }, r.BeamLap(d, true, Math.Max(h0, h1)), Math.Max(x.A.Hook ? Leg(h0, c, dst) : 0, x.B.Hook ? Leg(h1, c, dst) : 0));
+                double lapE = r.BeamLap(d, true, Math.Max(h0, h1)), legE = Math.Max(x.A.Hook ? Leg(h0, c, dst) : 0, x.B.Hook ? Leg(h1, c, dst) : 0); var cut = new List<double> { x.A.S, x.B.S };
+                // mbi 12 m: mbivendosja te mesi i një hapësire, jo te zona kritike e nyjes, ku shufrat e dyfishta do të shtonin ρ dhe MRb
+                if (x.B.S - x.A.S + legE > r.MaxBarLength)
+                    cut.AddRange(ln.Spans.Where(q => q.I >= x.I0 && q.I <= x.I1 && !q.Cantilever && q.Ln >= lapE).Select(q => LapAt(q, lapE)).Where(m => Math.Max(m - x.A.S, x.B.S - m) + lapE / 2 + legE <= r.MaxBarLength)
+                        .OrderBy(m => Math.Abs(m - (x.A.S + x.B.S) / 2)).Take(1));
+                var segs = Split(cut, lapE, legE);
                 for (int i = 1; i < segs.Count; i++) lapZones.Add((segs[i].A, segs[i - 1].B));
                 foreach (var (sa, sb, st0, st1) in segs)
                 {
