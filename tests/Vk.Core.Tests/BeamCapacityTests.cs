@@ -53,6 +53,24 @@ public class BeamCapacityTests
         sp.Req = SpanReq.None; Assert.Equal(1, BeamAnchor.Top(ln, sp, bars, 30, R).First(x => x.Left).Use, 3);
     }
 
+    [Fact]
+    public void Bottom_bars_that_end_at_the_support_carry_the_shear_tie_and_half_of_the_top_steel()
+    {
+        var p = One(400, 400); var ln = Prepare(p); var sp = ln.Spans[0]; var bars = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part)).ToList();
+        // gjatësia nga faqja: horizontalja me lidhje të mirë + këmba lart
+        var a = BeamAnchor.Bottom(ln, sp, bars, 30, R).First(x => x.Left); var q = a.Bar.Curve.OrderBy(v => v.X).ThenBy(v => v.Z).Take(2).ToList(); Assert.Equal(200 - q[0].X + Math.Abs(q[1].Z - q[0].Z), a.Have, 0); Assert.True(a.Ok);
+        Assert.True(Checker.Run(p, R).Of("T1_1").Line("Ankorimi poshtë te skaji I").Ok);
+        double bot = bars.Where(x => !BeamPart.IsTop(x.Part)).Sum(x => x.Count * Urim.Area(x.Dia)), top = bars.Where(x => BeamPart.IsTop(x.Part)).Sum(x => x.Count * Urim.Area(x.Dia));
+        // pa forca: nyja me kolonën, gjysma e hekurit sipër
+        sp.Req = SpanReq.None; Assert.Equal(Math.Min(1, 0.5 * top / bot), BeamAnchor.Bottom(ln, sp, bars, 30, R).First(x => x.Left).Use, 2);
+        // VEd = 300 kN: FEd = VEd·cotθ/2 te faqja
+        sp.Req = new SpanReq(0, 0, 0, 0, 200, 0, 0, true) { F = new SpanForce(300, 0, 100, 0, 0, 0, 0, 0, 0, true) }; var r = R;
+        double tie = 300e3 * r.BeamCot / 2 / (500 / 1.15); Assert.Equal(Math.Min(1, Math.Max(tie, 0.5 * top) / bot), BeamAnchor.Bottom(ln, sp, bars, 30, r).First(x => x.Left).Use, 2);
+        // shufra e prerë 6 cm pas faqes, pa këmbë, nuk ankoron: rresht i kuq
+        foreach (var x in p.El("T1_1").Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !BeamPart.IsTop(x.Part))) { double x1 = x.Curve.Max(v => v.X), z = x.Curve.Min(v => v.Z); if (x.Curve.Min(v => v.X) < 200) x.Curve = new() { new P3(140, x.Curve[0].Y, z), new P3(x1, x.Curve[0].Y, z) }; }
+        var l = Checker.Run(p, R).Of("T1_1").Line("Ankorimi poshtë te skaji I"); Assert.False(l.Ok); Assert.Equal(60, MiniFrame.Num(l.Value), 0);
+    }
+
     // ------------------------------------------------------------------ prerja nga kapaciteti pa forca
 
     [Theory]

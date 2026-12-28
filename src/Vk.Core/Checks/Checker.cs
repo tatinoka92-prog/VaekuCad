@@ -1396,6 +1396,13 @@ public static class Checker
             ec.Lines.Add(new($"Ankorimi te skaji {imj[g.Key ? 0 : 2]} sipër (Ø{w.Bar.Dia:0}, σsd = {100 * w.Use:0}% fyd, α1 = {w.Alpha1:0.0}; horizontalja × 0.7 + këmba)", r.Class == Ductility.DCH ? "EC2 8.4.4, EC8 5.6.1(3)P" : "EC2 8.4.2, 8.4.4",
                 $"{w.Have:0} mm", $"≥ {w.Need:0} mm", w.Ok, $"zgjat këmbën {Num.Up(Math.Max(0, w.Need - w.Have), 50) / 10:0} cm poshtë, përdor Ø më të vogël ose mbështetje më të gjerë"));
         }
+        // EC2 9.2.1.4(2), 9.2.1.5: shufrat poshtë që mbarojnë te mbështetja mbajnë forcën e prerjes te faqja dhe, te nyja e tërmetit, gjysmën e hekurit sipër
+        foreach (var g in BeamAnchor.Bottom(ln, sp, own, cover, r).GroupBy(x => x.Left))
+        {
+            var w = g.MinBy(x => x.Have / x.Need)!;
+            ec.Lines.Add(new($"Ankorimi poshtë te skaji {imj[g.Key ? 0 : 2]} (Ø{w.Bar.Dia:0}, σsd = {100 * w.Use:0}% fyd, α1 = {w.Alpha1:0.0}; horizontalja + këmba)", r.Class == Ductility.DCH ? "EC2 9.2.1.4, EC8 5.6.1(3)P" : "EC2 9.2.1.4, 8.4.4",
+                $"{w.Have:0} mm", $"≥ {w.Need:0} mm", w.Ok, "përdor Ø më të vogël, më shumë shufra poshtë ose mbështetje më të gjerë"));
+        }
         // EC8 5.6.2.2(2): Ø i shufrave që kalojnë nëpër nyjen me kolonën
         for (int j = 0; j < 3; j += 2)
         {

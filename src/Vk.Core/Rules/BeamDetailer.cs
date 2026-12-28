@@ -169,7 +169,7 @@ public static class BeamDetailer
         /// <summary>Provat e tjera për atë që nuk kaloi, nga më e lira.</summary>
         public List<Wish> Moves(Wish w, List<Checks.CheckLine> bad)
         {
-            var res = new List<Wish>(); var floor = (double[])w.Bot.Clone(); var over = (double[])w.Bot.Clone(); bool any = false, full = false; double leg = 0;
+            var res = new List<Wish>(); double[] floor = (double[])w.Bot.Clone(), over = (double[])w.Bot.Clone(), hold = (double[])w.Bot.Clone(); bool any = false, full = false, thin = false, grip = false; double leg = 0;
             bool Has(string name, string value = "") => bad.Any(l => l.Name.StartsWith(name, StringComparison.Ordinal) && l.Value.Contains(value, StringComparison.Ordinal));
             foreach (var (s, i) in ln.Spans.Select((s, i) => (s, i)).Where(x => x.s.El.Ground is null))
             {
@@ -178,6 +178,8 @@ public static class BeamDetailer
                     if (Math.Max(0.5 * top, top - k0) is var need && x is { Critical: true } && bot < need - 1 && need > over[i] + 1) { over[i] = need; if (Bars(need, diaBot) > 2 * PerRow(s, diaBot)) full = true; else { floor[i] = need; any = true; } }
                 var own = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList();
                 if (own.Count > 0) leg = Math.Max(leg, BeamAnchor.Top(ln, s, own, c, r).Where(a => !a.Ok).Select(a => Num.Up(a.Need - a.Have, 50)).DefaultIfEmpty(0).Max());
+                // ankorimi poshtë: këmba s'zgjatet mbi pllakë, ndaj më shumë shufra (kur forca dihet) ose Ø më i vogël
+                foreach (var a in BeamAnchor.Bottom(ln, s, own, c, r).Where(a => !a.Ok)) { thin = true; if (a.Use < 0.99) { grip = true; hold[i] = Math.Max(hold[i], (a.Left ? e.BotI : e.BotJ) * a.Need / Math.Max(a.Have, 1)); } }
             }
             var big = new[] { 20, 25 }.Where(d => d > main).ToList();
             if (Has(Tight))
@@ -194,6 +196,8 @@ public static class BeamDetailer
                 if (leg > w.Leg) res.Add(w with { Leg = leg });
                 res.AddRange(r.BeamDia.Where(d => d < main).OrderByDescending(d => d).Select(d => w with { Dia = d }));
             }
+            if (grip) res.Add(w with { Bot = hold });
+            if (thin && leg <= 0) res.AddRange(r.BeamDia.Where(d => d < main).OrderByDescending(d => d).Select(d => w with { Dia = d }));
             return res;
         }
         /// <summary>Ø i hekurit të vazhduar poshtë.</summary>
