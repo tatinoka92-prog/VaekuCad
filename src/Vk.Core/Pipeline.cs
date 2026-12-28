@@ -111,6 +111,7 @@ public static class Pipeline
     public static List<string> ModelWarnings(VkProject p, Urim r)
     {
         var res = PlanGaps.Warnings(p);
+        if (p.Skipped.Count > 0) res.Insert(0, $"{Warn}{Edit.PlanEdit.SkippedText(p.Skipped)}. Janë ende te NDRYSHIMET e planit: hiqi, ose ktheji si ishin.");
         res.AddRange(p.Manual.Orphans(p, r.For(p.Info)).Select(x => Warn + x + ". Shikoje te \"Armimi\"."));
         foreach (var g in StairDesign.Unsupported(p, r).GroupBy(x => x.Flight.Mark))
             res.Add($"{Warn}shkalla {g.Key}: {(g.Count() == 1 ? "pushimi" : "pushimet")} në {string.Join(", ", g.OrderBy(x => x.Landing.Z).Select(x => Num.Level(x.Landing.Z)).Distinct())} pa tra ose mur te skaji i largët. " +

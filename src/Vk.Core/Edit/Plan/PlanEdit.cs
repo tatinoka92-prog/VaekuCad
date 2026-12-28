@@ -17,7 +17,7 @@ public static partial class PlanEdit
     /// <summary>Kopje e lehtë vetëm e gjeometrisë, për pamjen live (pa hekurin; kërkesat janë të përbashkëta, nuk ndryshohen).</summary>
     public static VkProject GeoClone(VkProject p)
     {
-        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, WallGroups = p.WallGroups, PanelsFilled = p.PanelsFilled, Results = p.Results };
+        var c = new VkProject { Source = p.Source, Info = p.Info, Levels = p.Levels, Grids = p.Grids, Manual = p.Manual, Towers = p.Towers, Loads = p.Loads, Midas = p.Midas, WallGroups = p.WallGroups, PanelsFilled = p.PanelsFilled, Skipped = p.Skipped, Results = p.Results };
         c.Elements.Capacity = p.Elements.Count + 8;
         foreach (var e in p.Elements) c.Elements.Add(GeoClone(e));
         return c;
@@ -31,18 +31,23 @@ public static partial class PlanEdit
         Material = e.Material, SrcB = e.SrcB, SrcH = e.SrcH, Req = e.Req, MidasIds = e.MidasIds, Role = e.Role, Joist = e.Joist?.Copy(),
     };
 
+    /// <summary>"1 ndryshim i planit nuk u zbatua: 'K1 u zhvendos' (elementi C1 nuk ekziston)"; shumë: tre të parat dhe numri i të tjerave.</summary>
+    public static string SkippedText(IReadOnlyList<string> skipped, int first = 3) =>
+        $"{(skipped.Count == 1 ? "1 ndryshim i planit nuk u zbatua" : $"{skipped.Count} ndryshime të planit nuk u zbatuan")}: {string.Join("; ", skipped.Take(first))}{(skipped.Count > first ? $"; dhe {skipped.Count - first} të tjera" : "")}";
+
     /// <summary>Zbaton gjithë listën; ndryshimet që nuk zbatohen dot (elementi nuk ekziston më) shënohen në log dhe kalohen.</summary>
     public static int ApplyAll(VkProject p, PlanFile file, List<string>? log = null)
     {
-        int n = 0;
+        int n = 0; var skip = new List<string>(); void Skip(PlanOp op, string why) { skip.Add($"'{op.Text}' ({why.Trim().TrimEnd('.')})"); log?.Add($"Plani: ndryshimi '{op.Text}' u kalua: {why}"); }
         // kullat tip dalin në fund: janë gjithmonë kopje e kullës së tyre pas të gjitha ndryshimeve
         foreach (var op in file.Ops.OrderBy(o => o.Tower is { Link: true } ? 1 : 0))
         {
             PlanResult res;
             try { res = Apply(p, op); }
-            catch (Exception ex) { log?.Add($"Plani: ndryshimi '{op.Text}' u kalua: {ex.Message}"); continue; }
-            if (res.Ok) n++; else log?.Add($"Plani: ndryshimi '{op.Text}' u kalua: {res.Error}");
+            catch (Exception ex) { Skip(op, ex.Message); continue; }
+            if (res.Ok) n++; else Skip(op, res.Error);
         }
+        p.Skipped = skip;
         if (file.Ops.Count > 0) log?.Add($"Plani i strukturave: {n} nga {file.Ops.Count} ndryshime nga {PlanFile.FileName}.");
         return n;
     }

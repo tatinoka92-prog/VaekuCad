@@ -218,7 +218,7 @@ sealed partial class MainWindow
         bool ok = await Run("PËRDITËSIMI", "duke përditësuar modelin…", () => Task.Run(() =>
         {
             ProjectDoc.Update(revit, midas, notes);
-            return "Modeli u përditësua, ndryshimet mbetën. " + Summary();
+            return "Modeli u përditësua, ndryshimet mbetën. " + (Session.Project is { Skipped: { Count: > 0 } no } ? PlanEdit.SkippedText(no, 2) + ". " : "") + Summary();
         }));
         AfterOpen(ok);
         return ok;

@@ -371,7 +371,7 @@ static class ClaudeBridge
             if (n < 1 || n > s.File.Ops.Count) return Text($"Ndryshimi {n} nuk ekziston. {PlanScript.Changes(s.File)}", true);
             var what = s.File.Ops[n - 1].Text; int gone = s.Remove(n - 1);
             if (gone == 0) return Text($"Ndryshimi {n} nuk u hoq dot.", true);
-            text = $"U hoq ndryshimi {n}: {what}{(gone > 1 ? $" (bashkë me {gone - 1} që vareshin prej tij)" : "")}.";
+            text = $"U hoq ndryshimi {n}: {what}{(gone > 1 ? $" (bashkë me {gone - 1} që vareshin prej tij)" : "")}.{(s.RemovedNote.Length > 0 ? "\n" + Pipeline.Warn + s.RemovedNote : "")}";
             apply = true;
         }
         else if (a["steps"] is JsonArray { Count: > 0 } steps)

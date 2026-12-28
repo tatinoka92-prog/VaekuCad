@@ -312,13 +312,16 @@ public sealed class PlanSession
         return true;
     }
 
+    /// <summary>Ndryshimet e tjera që nuk zbatohen dot më pas <see cref="Remove"/> të fundit, për t'ia thënë përdoruesit; "" = asnjë.</summary>
+    public string RemovedNote { get; private set; } = "";
+
     /// <summary>
     /// Heq një ndryshim nga mesi i listës (↶). Ndryshimet e mëvonshme rizbatohen mbi modelin; ato që mbështeteshin tek ai (p.sh. lëvizja e
     /// një kolone të shtuar) hiqen bashkë me të. Kthen sa ndryshime u hoqën.
     /// </summary>
     public int Remove(int index)
     {
-        if (index < 0 || index >= File.Ops.Count) return 0;
+        RemovedNote = ""; if (index < 0 || index >= File.Ops.Count) return 0; var before = Live.Skipped;
         Push(); _redo.Clear(); _merge = null;
         var names = PlanLevels.Names(Source, File);
         // veprimi me disa ndryshime (shkalla në çdo kat) kthehet i gjithi, nga i fundit te i pari
@@ -328,6 +331,8 @@ public sealed class PlanSession
         for (int i = 0; i < File.Ops.Count; i++) File.Ops[i].With = i > 0 && head[File.Ops[i]] == head[File.Ops[i - 1]];
         NotesFollow(names);
         Rebuild();
+        // një ndryshim i mëvonshëm mund të mbështetej te gjendja që la ky (kati, vendi, elementi i prerë): nuk ndalet kthimi, por thuhet
+        if (Live.Skipped.Except(before).ToList() is { Count: > 0 } now) RemovedNote = $"Pa të, {PlanEdit.SkippedText(now)}. Mbeten te lista; Ctrl+Z e kthen si ishte.";
         return n;
     }
 

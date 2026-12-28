@@ -916,7 +916,7 @@ public sealed partial class PlanWindow : Window
             var o = steps[i]; int ix = o.Index;
             var d = new DockPanel { Margin = new Thickness(12, 2, 8, 2) };
             var u = new Button { Content = "↶", Width = 24, Height = 22, Background = Brushes.White, BorderBrush = Ui.B(Ui.Line), Foreground = Ui.B(Color.FromRgb(21, 101, 192)), Cursor = Cursors.Hand, ToolTip = "Kthe vetëm këtë ndryshim", Padding = new Thickness(0) };
-            u.Click += (_, _) => Guard("KTHIMI", () => { int k = _ed.Remove(ix) - o.Count; if (k > 0) Say($"U kthye bashkë me {k} ndryshime që mbështeteshin tek ai."); });
+            u.Click += (_, _) => Guard("KTHIMI", () => { int k = _ed.Remove(ix) - o.Count; var say = string.Join(" ", new[] { k > 0 ? $"U kthye bashkë me {k} ndryshime që mbështeteshin tek ai." : "", _s.RemovedNote }.Where(t => t.Length > 0)); if (say.Length > 0) Say(say); });
             DockPanel.SetDock(u, Dock.Right); d.Children.Add(u);
             var lv = Ui.T(o.Level, 10.5, false, Ui.Grey, new Thickness(6, 0, 6, 0)); DockPanel.SetDock(lv, Dock.Right); d.Children.Add(lv);
             d.Children.Add(new TextBlock { Text = o.Text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });

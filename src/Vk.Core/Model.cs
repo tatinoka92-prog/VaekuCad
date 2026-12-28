@@ -28,6 +28,9 @@ public sealed class VkProject
     /// <summary>Forcat e analizës së fundit te MIDAS (hapi 6), të lidhura me elementet sipas Id. E përbashkët për të gjitha kopjet; nuk ndryshohet.</summary>
     [JsonIgnore] public Sources.MidasForces? Results { get; set; }
 
+    /// <summary>Ndryshimet e planit që nuk u zbatuan dot te ky model, me arsyen (<see cref="Edit.PlanEdit.ApplyAll"/>): elementi i tyre nuk ekziston më.</summary>
+    [JsonIgnore] public IReadOnlyList<string> Skipped { get; set; } = Array.Empty<string>();
+
     /// <summary>Panelet pa soletë u kthyen në soleta me traveta kur u lexua modeli (<see cref="Analysis.JoistPanels"/>): plani nuk i shton më vetë.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool PanelsFilled { get; set; }
 
