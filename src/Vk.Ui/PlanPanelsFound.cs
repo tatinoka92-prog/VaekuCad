@@ -16,7 +16,7 @@ public sealed partial class PlanWindow
     static readonly (double D, double L)[] MyPiles = { (600, 18000), (800, 22000), (1000, 25000) };
     static readonly (PadSide Side, string Name, string Id)[] PadSides = { (PadSide.Mid, "Në mes", "temMes"), (PadSide.Left, "Majtas", "temMajtas"), (PadSide.Right, "Djathtas", "temDjathtas"), (PadSide.Down, "Poshtë", "temPoshte"), (PadSide.Up, "Lart", "temLart") };
 
-    string FoundRib() => _ed.FoundMode switch { FoundMode.Raft => "radier", FoundMode.Pads or FoundMode.Strips or FoundMode.Ties => "themel", _ => "pilote" };
+    string FoundRib() => _ed.FoundMode switch { FoundMode.Raft or FoundMode.Pit => "radier", FoundMode.Pads or FoundMode.Strips or FoundMode.Ties => "themel", _ => "pilote" };
 
     /// <summary>Ndez mjetin e themeleve te plani ku mbështeten kolonat, edhe kur i hapuri është një kat sipër.</summary>
     void Found(FoundMode m, Action? also = null)
@@ -44,8 +44,10 @@ public sealed partial class PlanWindow
             case "radier":
                 title = "MODELET E RADIERIT";
                 add("g-rad-plote", "Nga muret", "radierMuret", f && m == FoundMode.Raft, () => Found(FoundMode.Raft), "Kontura e bazamentit ose e kolonave, me daljen jashtë"); add("g-rad-kend", "Polilinjë", "radierPoli", poly && _ed.SlabForm != SlabForm.Circle, () => RaftBy(SlabForm.Poly), "Kulmet me radhë, edhe me hark");
+                add("g-rad-grope", "Gropë", "radierGropa", f && m == FoundMode.Pit, () => Found(FoundMode.Pit), "Kliko brenda kafazit, ose dy cepa; radieri merr hapjen vetë");
                 add("g-rad-pilota", "Mbi pilota", "radierPilota", false, () => Found(FoundMode.PileGrid), "Rrjetë pilotash nën radierin e vizatuar");
                 key(("k-radier", "Nga muret → radier", "Kontura e bazamentit\ndhe dalja jashtë murit.", f && m == FoundMode.Raft, () => Found(FoundMode.Raft), "radierKarta"));
+                if (f && m == FoundMode.Pit) { key(("g-rad-grope", "Kliko brenda kafazit → gropë", "Enter: të gjithë kafazet\npa shkallë dhe pa gropë.", true, () => Found(FoundMode.Pit), "ashKarta")); sizesTitle = "THELLËSITË E MIA"; foreach (double h in new[] { 1000.0, 1200, 1400, 1600 }) size($"{Cm(h)} cm", _ed.PitNew.Depth == h, () => { _ed.PitNew = _ed.PitNew with { Depth = h }; _ed.Move(_ed.Cursor, 0.001); }); break; }
                 sizesTitle = "TRASHËSITË E MIA"; foreach (double h in new[] { 600.0, 800, 1000, 1200 }) size($"h={Cm(h)}", _ed.RaftH == h, () => { _ed.RaftH = h; _ed.Move(_ed.Cursor, 0.001); }); break;
             case "themel":
             {
@@ -73,7 +75,7 @@ public sealed partial class PlanWindow
         switch (kind)
         {
             case "radier":
-                m("Nga muret", "menyraMuret", f, "Një klikim: gjithë kontura", () => Found(FoundMode.Raft));
+                m("Nga muret", "menyraMuret", f && now == FoundMode.Raft, "Një klikim: gjithë kontura", () => Found(FoundMode.Raft)); m("Gropë ashensori", "menyraGrope", f && now == FoundMode.Pit, "Kliko brenda kafazit; Enter: të gjithë; pa kafaz dy cepa, ose 180 Tab 200", () => Found(FoundMode.Pit));
                 foreach (var (form, n, id, tip) in new[] { (SlabForm.Poly, "Polilinjë", "formaPoli", "Kulmet me radhë; Tab = hark, Enter e mbyll"), (SlabForm.Rect, "Drejtkëndësh", "formaDrejt", "Dy cepa, ose 2400 Tab 1750"), (SlabForm.Circle, "Rreth", "formaRreth", "Qendra dhe rrezja") }) m(n, id, !f && _ed.SlabForm == form, tip, () => RaftBy(form)); break;
             case "themel":
                 m("Nën kolona", "menyraKolona", now == FoundMode.Pads, "Kliko kolonën; Shift ose dritare për disa; Enter: të gjitha", () => Found(FoundMode.Pads)); m("Shirit nën mur", "menyraShirit", now == FoundMode.Strips, "Kliko murin; Enter: të gjithë", () => Found(FoundMode.Strips));
@@ -88,7 +90,7 @@ public sealed partial class PlanWindow
 
     (string, string) FoundHead(string kind) => kind switch
     {
-        "radier" => ("Radier i ri", $"h = {Cm(_ed.RaftH)} cm"), "themel" => _ed.FoundMode switch { FoundMode.Strips => ("Themel shirit", "nën mur"), FoundMode.Ties => ("Tra lidhës", "mes themeleve"), _ => ("Themel i ri", _ed.PadNew.Side == PadSide.Mid ? "nën kolonë" : "te kufiri i pronës") },
+        "radier" when _ed.Tool == PlanTool.Found && _ed.FoundMode == FoundMode.Pit => ("Gropë ashensori", $"thellësia {Cm(_ed.PitNew.Depth)} cm"), "radier" => ("Radier i ri", $"h = {Cm(_ed.RaftH)} cm"), "themel" => _ed.FoundMode switch { FoundMode.Strips => ("Themel shirit", "nën mur"), FoundMode.Ties => ("Tra lidhës", "mes themeleve"), _ => ("Themel i ri", _ed.PadNew.Side == PadSide.Mid ? "nën kolonë" : "te kufiri i pronës") },
         _ => _ed.FoundMode switch { FoundMode.WallCaps => ("Shirit mbi pilota", "nën mur"), FoundMode.PileGrid => ("Pilota nën radier", "rrjetë"), _ => ("Kokë me pilota", "nën kolonë") },
     };
 
@@ -96,6 +98,7 @@ public sealed partial class PlanWindow
     {
         switch (kind)
         {
+            case "radier" when _ed.Tool == PlanTool.Found && _ed.FoundMode == FoundMode.Pit: PitForm(set); return;
             case "radier": RaftForm(set); break;
             case "themel" when _ed.FoundMode != FoundMode.Ties: PadForm(set); break;
             case "pilote": PileForm(set); break;
@@ -116,6 +119,40 @@ public sealed partial class PlanWindow
             if (_ed.SlabForm == SlabForm.Poly) c.Children.Add(Ui.Row("Brinja tjetër", Chips(("Vijë", "brinjaVije", !_ed.ArcNext, () => set(() => _ed.ArcNext = false)), ("Hark", "brinjaHark", _ed.ArcNext, () => set(() => _ed.ArcNext = true))), null, LabelW));
         }
         c.Children.Add(Hint(_ed.Tool == PlanTool.Found ? "Kontura ndjek muret e bazamentit; pa to, trarët dhe kolonat e skajit. Pastaj kulmet lëvizin si te soleta." : _ed.SlabForm switch { SlabForm.Rect => "Dy cepa, ose përmasat: 2400 Tab 1750 Enter.", SlabForm.Circle => "Kliko qendrën, pastaj rrezen me maus ose në cm.", _ => "Kulmet me radhë; Tab kalon te harku, Enter e mbyll." }));
+    }
+
+    void PitForm(Action<Action> set)
+    {
+        var s = _ed.PitNew; var c = Card("Gropa e ashensorit", _s.Rules.For(_s.Live.Info).Concrete ?? "C30/37"); PitFields(c, s, v => set(() => _ed.PitNew = v), true);
+        c.Children.Add(Ui.Row("Këndi", Line(Deg("ashKendi", _ed.RectAngle, v => set(() => _ed.RectAngle = v)), Unit("° · me dy cepa"), GridAngles(a => set(() => _ed.RectAngle = a))), null, LabelW));
+        c.Children.Add(Hint("Drita e gropës është ajo e kafazit. Dy ashensorë ngjitur marrin një gropë me murin ndarës deri te fundi."));
+    }
+
+    /// <summary>Thellësia dhe trashësitë: të njëjtat fusha te gropa e re dhe te e zgjedhura.</summary>
+    void PitFields(StackPanel c, PitSpec s, Action<PitSpec> go, bool own)
+    {
+        string auto = own ? "cm · 0 = sa radieri" : "cm";
+        c.Children.Add(Ui.Row("Thellësia", Line(Num0("ashThellesia", s.Depth, v => go(s with { Depth = v }), 300, 6000), Unit("cm nga radieri")), null, LabelW));
+        c.Children.Add(Ui.Row("Fundi", Line(Num0("ashFundi", s.H, v => go(s with { H = v }), 0, 3000), Unit(auto)), null, LabelW));
+        c.Children.Add(Ui.Row("Anësoret", Line(Num0("ashAnesoret", s.Wall, v => go(s with { Wall = v }), 0, 3000), Unit(auto)), null, LabelW));
+    }
+
+    /// <summary>Gropa e zgjedhur: drita, thellësia, trashësitë, dhe kontrollet e fletës K-TH.</summary>
+    void PitCard(PitPlan p)
+    {
+        void Edit(Func<PitSpec, PitSpec> f, (double, double)? size = null, bool refit = false) => Guard("GROPA", () => { if (!_ed.EditPit(f, size, refit)) Say(_ed.Message); ToolsRow(); RefreshRight(); _cv.Focus(); });
+        var c = Card("Gropa e ashensorit", $"fundi {Num.Level(p.Zf)}" + (p.Volume > 0 ? $" · {Num.F(p.Volume / 1e9, "0.0")} m³ nën radier" : ""));
+        c.Children.Add(Ui.Row("Drita", Line(Num0("ashBx", Math.Round(p.Bx), v => Edit(x => x, (v, p.By)), 1000, 12000), Unit("×"), Num0("ashBy", Math.Round(p.By), v => Edit(x => x, (p.Bx, v)), 1000, 12000), Unit("cm")), null, LabelW)); PitFields(c, p.Spec, x => Edit(_ => x), false);
+        if (_ed.PitRefit is { } w) c.Children.Add(Link($"Sipas kafazit: {w.Size} cm", "ashKafazi", () => Edit(x => x, null, true)));
+        var (card, body, right) = Ui.Card("Kontrolli"); _right.Children.Add(card); _pitBox = (body, right); FillPit();
+    }
+
+    (StackPanel Body, TextBlock Right)? _pitBox;
+    /// <summary>Kontrollet e gropës së zgjedhur; rimbushen vetëm ato kur mbaron projektimi i radierit, që fusha ku po shkruhet të mbetet.</summary>
+    void FillPit()
+    {
+        if (_pitBox is not { } box || _ed.PitSel is null) return; var (l, links) = _ed.PitState(); box.Body.Children.Clear(); box.Right.Text = l.Any(x => !x.Ok && !x.Soft) ? "nuk kalon" : l.Any(x => !x.Ok) ? "kalon, me vërejtje" : "kalon";
+        foreach (var x in l) box.Body.Children.Add(CheckLine(x)); foreach (var x in links) box.Body.Children.Add(Wrap(x.Text, x.Ok ? Ui.Sub : Ui.Red, 11.5));
     }
 
     void PadForm(Action<Action> set)
@@ -160,5 +197,5 @@ public sealed partial class PlanWindow
         k.Children.Add(Hint(grid ? "Pilotat mbajnë gjithë forcën e radierit; toka nën të nuk llogaritet. R e rrotullon rrjetën." : caps ? "Numri del nga forca me peshën e kokës. + dhe − e ndryshojnë, R e rrotullon kokën." : "Pilotat vihen nën skajet e murit dhe me hap të barabartë mes tyre."));
     }
 
-    string FoundGo(string kind) => kind == "radier" ? "Vendos radierin" : _ed.FoundMode switch { FoundMode.Ties => "Vendos trarët lidhës", FoundMode.Strips => "Vendos shiritat", FoundMode.PileGrid => "Vendos pilotat", FoundMode.WallCaps => "Vendos shiritat", FoundMode.Caps => _ed.FoundPicked.Count == 1 ? "Vendos kokën" : "Vendos kokat", _ => _ed.FoundPicked.Count == 1 ? "Vendos themelin" : "Vendos themelet" };
+    string FoundGo(string kind) => kind == "radier" ? _ed.Tool == PlanTool.Found && _ed.FoundMode == FoundMode.Pit ? _ed.Points.Count > 0 || _ed.FoundAll.Count == 1 ? "Vendos gropën" : "Vendos gropat" : "Vendos radierin" : _ed.FoundMode switch { FoundMode.Ties => "Vendos trarët lidhës", FoundMode.Strips => "Vendos shiritat", FoundMode.PileGrid => "Vendos pilotat", FoundMode.WallCaps => "Vendos shiritat", FoundMode.Caps => _ed.FoundPicked.Count == 1 ? "Vendos kokën" : "Vendos kokat", _ => _ed.FoundPicked.Count == 1 ? "Vendos themelin" : "Vendos themelet" };
 }

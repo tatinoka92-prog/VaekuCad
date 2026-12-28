@@ -619,6 +619,13 @@ Step 'plani: pishina me dy cepa, pastaj thellësia te paneli dhe Ctrl+Z' {
   if ((Ndryshime) -ne $n + 2 -or $v -notmatch '^180') { throw "thellësia: $v · $(Ndryshime), para $n · $(Stat)" }
   Keys '{ESC}'; foreach ($i in 1, 2) { Keys '^z'; Settle 120; NoBox }; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; $t
 }
+Step 'plani: gropa e ashensorit brenda kafazit, thellësia te paneli dhe Ctrl+Z' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); [void](Click '^\+ Radier$' 'Button' 5 (Pln)); Settle 120; NoBox; KK 'menyraGrope'; Start-Sleep 1; [void](Harta); $q = Px 1140 640; [Inp]::Move($q[0], $q[1]); Start-Sleep 3; Shot 'plani_gropa'
+  Kliko 1140 640; $t = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ gropë ashensori \d') { throw "gropa: $(Ndryshime), para $n · $t" }
+  Keys '{ESC}'; Keys '{ESC}'; Kliko 1140 640; KK 'ashThellesia'; Keys '^a'; Keys '160{ENTER}'; Settle 120; NoBox; $u = Stat; Start-Sleep 3; Shot 'plani_gropa_paneli'; if ((Ndryshime) -ne $n + 2 -or $u -notmatch '^gropa .*fundi') { throw "thellësia: $(Ndryshime), para $n · $u" }
+  Keys '{ESC}'; foreach ($i in 1, 2) { Keys '^z'; Settle 120; NoBox }; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; [void](Click '^PERDHE$' 'Text' 5 (Pln)); Settle 90; NoBox; "$t · $u"
+}
 Step 'plani: shkrimi i lirë dhe shënimi me shigjetë te kolona' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^Shkrim$' 'Button' 5 (Pln)); Kliko 700 230; [void](ById 'shkrimiKutia' (Pln)); Keys 'Prova 123{ENTER}'; Start-Sleep -Milliseconds 400; $t = Stat; Settle 60; NoBox
   if ($t -notmatch '^\+ shkrim "Prova 123"') { throw "shkrimi: $t" }; Keys '{ESC}'; [void](Click '^Shënim$' 'Button' 5 (Pln)); Kliko 500 0; Kliko 760 330; [void](ById 'shkrimiKutia' (Pln)); Keys 'Kolona 1{ENTER}'; Start-Sleep -Milliseconds 400; $u = Stat; Settle 60; NoBox; Shot 'plani_shkrimi'
@@ -694,8 +701,8 @@ Step 'plani: grupi i mureve – muret e lidhura, Ctrl+G, Ctrl+Shift+G dhe Ctrl+Z
 Step 'plani: fleta e punueshme – shkalla, kuota ime, Del, prerja dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   Keys '{ESC}'; [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 120; NoBox; KK 'shkalla50'; Settle 120; NoBox; $t = Stat; if ($t -notmatch '^Shkalla 1:50') { throw $t }; [void](PTxt '^K-SP-\d+ · A\d.* · 1:50$'); Shot 'fleta_shkalla'
-  [void](Harta); KK 'kuote'; Kliko 500 1000; $q = Px 530 1125; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; [Inp]::Click($q[0], $q[1]); $u = Stat; Settle 90; NoBox; if ($u -notmatch '^\+ kuotë \d') { throw "kuota: $u" }; Shot 'fleta_kuota'
-  Keys '{ESC}'; Keys '{ESC}'; Kliko 500 1125; Settle 60; Keys '{DELETE}'; $v = Stat; Settle 90; NoBox; if ($v -notmatch '^Kuota .*u fshi') { throw "Del: $v" }; Keys '{ESC}'
+  [void](Harta); KK 'kuote'; Kliko 500 1000; $q = Px 625 1300; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; [Inp]::Click($q[0], $q[1]); $u = Stat; Settle 90; NoBox; if ($u -notmatch '^\+ kuotë \d') { throw "kuota: $u" }; Shot 'fleta_kuota'
+  Keys '{ESC}'; Keys '{ESC}'; Kliko 500 1300; Settle 60; Keys '{DELETE}'; $v = Stat; Settle 90; NoBox; if ($v -notmatch '^Kuota .*u fshi') { throw "Del: $v" }; Keys '{ESC}'
   KK 'fletaPrit'; Settle 60; KK 'prerjaB'; Keys '^a'; Keys '1200{TAB}'; Settle 30; Shot 'fleta_prerja'; KK 'prerjaVendos'; $x = Stat; Settle 120; NoBox; if ($x -notmatch '^Pamja u pre: 12[.,]00') { throw "prerja: $x" }; Shot 'fleta_prerja_pas'
   foreach ($i in 1..4) { Keys '^z'; Settle 120 }; NoBox; [void](PTxt '^K-SP-\d+ · A\d.* · 1:100$'); $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 90; NoBox; "$t · $u · $v · $x"
 }

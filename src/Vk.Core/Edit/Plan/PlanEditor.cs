@@ -340,7 +340,7 @@ public sealed partial class PlanEditor
     {
         var q = _raw; Hit = null; TrackLine = null;
         var from = RadiusField || StairGrip ? null : From; bool rect = RectNow;
-        bool wants = Tool is not (PlanTool.Select or PlanTool.JoistAxis or PlanTool.JoistEdge or PlanTool.Text or PlanTool.Dim) && !LoadPick && (Tool != PlanTool.Found || FoundMode == FoundMode.Ties) || Base is not null;
+        bool wants = Tool is not (PlanTool.Select or PlanTool.JoistAxis or PlanTool.JoistEdge or PlanTool.Text or PlanTool.Dim) && !LoadPick && (Tool != PlanTool.Found || FoundMode is FoundMode.Ties or FoundMode.Pit) || Base is not null;
         ISet<string>? skip = Base is not null && Tool is PlanTool.Move or PlanTool.Stretch or PlanTool.Rotate ? MovingIds() : null;
         if (Tool == PlanTool.Back) { Hit = UnderMode == UnderMode.None ? null : UnderSnap(q); Cursor = Hit?.At ?? q; return; }
         if (wants && SnapOn && _snap is not null) Hit = _snap.Find(q, _tol, Modes, from, skip);
@@ -557,6 +557,7 @@ public sealed partial class PlanEditor
         if (Tool == PlanTool.Axis) { Cursor = f + v; AxisGo(); Track(); Update(); return; }
         if (Tool == PlanTool.Load) { Cursor = f + v; LoadPoint(); Track(); Update(); return; }
         if (Tool == PlanTool.Ramp) { Cursor = f + v; RampPoint(f + v); Update(); return; }
+        if (Tool == PlanTool.Found && FoundMode == FoundMode.Pit) { Cursor = f + v; PitClick(); Track(); Update(); return; }
         if (Tool == PlanTool.Pool) { Cursor = f + v; if (PoolForm == PoolForm.Rect && Points.Count > 0) PoolEnd(); else AddPoint(f + v); Update(); return; }
         Commit(f + v); Update();
     }
@@ -574,7 +575,7 @@ public sealed partial class PlanEditor
         if (SelHole is { } h)
             return new PlanOp { Kind = PlanKinds.HoleMove, Ids = Ids(new[] { Lv.Get(h.Slab)! }), Base = h.At, Dx = v.X, Dy = v.Y, Level = Level.Name, Text = $"Hapja në {S.Name(Lv.Get(h.Slab)!.E)} → {VText(v)}" };
         if (SelOpening is { } so) return OpeningMove(so, v);
-        var els = Selected.ToList(); var ids = Ids(els);
+        var els = Selected.ToList(); var ids = Ids(els); if (_edgeKind.Length == 0 && _end == 0) ids = WithPits(ids);
         if (t == PlanTool.Copy || t == PlanTool.Move && _ctrl && Base is not null)
             return new PlanOp { Kind = PlanKinds.Copy, Ids = ids, New = S.NewIds(ids.Count), Dx = v.X, Dy = v.Y, Level = Level.Name, Text = $"{NameOf(els)} kopje {VText(v)}" };
         if (_edgeKind.Length > 0)
@@ -855,7 +856,7 @@ public sealed partial class PlanEditor
         return Math.Round(a, 1);
     }
 
-    PlanOp RotateOp(double a) => new() { Kind = PlanKinds.Rotate, Ids = Ids(Selected), Angle = a, Base = Base, Level = Level.Name, Text = $"{NameOf(Selected)} ↻ {Num.F(a, "0.#")}°" };
+    PlanOp RotateOp(double a) => new() { Kind = PlanKinds.Rotate, Ids = WithPits(Ids(Selected)), Angle = a, Base = Base, Level = Level.Name, Text = $"{NameOf(Selected)} ↻ {Num.F(a, "0.#")}°" };
     void Rotate(double a)
     {
         if (Sel.Count == 0 && SelLines.Count == 0) return;
@@ -875,7 +876,7 @@ public sealed partial class PlanEditor
         if (OneDig is not null) { DeleteDig(); return; }
         if (Sel.Count == 0) return;
         Cancel(); Tool = PlanTool.Select;
-        Do(new[] { new PlanOp { Kind = PlanKinds.Delete, Ids = Ids(Selected), Level = Level.Name, Text = $"− {NameOf(Selected)}" } });
+        Do(new[] { new PlanOp { Kind = PlanKinds.Delete, Ids = WithPits(Ids(Selected)), Level = Level.Name, Text = $"− {NameOf(Selected)}" } });
     }
 
     /// <summary>Përmasat e reja për zgjedhjen (mm); 0 = pa ndryshim. Pika bazë e panelit mbetet në vend.</summary>

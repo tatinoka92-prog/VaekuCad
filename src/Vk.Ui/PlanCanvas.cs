@@ -714,7 +714,7 @@ sealed partial class PlanCanvas : FrameworkElement
         if (AxisDown(ed, p, Shift || Ctrl)) return;
         if (!Shift && !Ctrl && ed.NodeAt(q, Tol) is { } nd) { _node = nd; _mode = Drag.Node; CaptureMouse(); return; }
         bool grip = ed.Tool == PlanTool.Select && !ed.Busy && !Shift && ed.OnGrip(q, Tol);
-        if ((ed.Tool == PlanTool.Select || ed.Tool == PlanTool.Load && ed.LoadMode == LoadMode.Field || ed.Tool == PlanTool.Found && ed.FoundMode is not (FoundMode.Raft or FoundMode.Ties or FoundMode.PileGrid)) && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
+        if ((ed.Tool == PlanTool.Select || ed.Tool == PlanTool.Load && ed.LoadMode == LoadMode.Field || ed.Tool == PlanTool.Found && ed.FoundMode is not (FoundMode.Raft or FoundMode.Ties or FoundMode.PileGrid or FoundMode.Pit)) && !ed.Busy && !grip) { _mode = Drag.Window; CaptureMouse(); return; }   // klik ose dritare: vendoset te lëshimi
         ed.Click(q, Tol, Shift, Ctrl);
         _mode = ed.Busy ? Drag.Press : Drag.None;   // edhe zvarritja punon: lëshimi është pika e dytë
         if (_mode == Drag.Press) CaptureMouse();

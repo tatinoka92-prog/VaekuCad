@@ -86,7 +86,7 @@ public sealed partial class PlanWindow
             Cat.Beam => $"tra {Cm(e.B)}×{Cm(e.H)} · {L()}",
             Cat.Wall => $"mur t={Cm(e.B)} · {L()}",
             Cat.Slab => $"soletë h={Cm(e.B)} · {SlabTypes.Name(PlanSheet.KindOf(e))}",
-            Cat.Foundation => $"themel h={Cm(e.B)}",
+            Cat.Foundation when PlanSheet.KindOf(e) == SlabKind.Pit => $"gropë ashensori · fundi {Cm(e.B)} cm", Cat.Foundation => $"themel h={Cm(e.B)}",
             Cat.Stair => Vk.Core.Analysis.StairForms.IsFlight(e) ? $"krahu, {e.Steps} ngritje" : "sheshpushimi",
             _ => "",
         };
@@ -100,7 +100,7 @@ public sealed partial class PlanWindow
         if (_stage == 6) ResultsPicked();
         // element, mjet ose pamje tjetër: paneli nis nga fillimi (fushat e para të mos mbeten të fshehura sipër)
         string about = OnPo ? "prerja " + _ed.OneCut?.Id : OnBase ? "baza " + _base + BaseDetail()?.Id : $"{_seg}|{_stage}|{_cropping}|{_cv.NotesMode}|{_ed.EdgeKind}|{_ed.Tool}|{_ed.Sel.Count}|{(_ed.Sel.Count > 0 ? _ed.Sel[0] : "")}"; if (about != _rightOf) { _rightOf = about; (_right.Parent as ScrollViewer)?.ScrollToTop(); }
-        _centersCard = false; _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _ckBody = _lkBody = null; _ckRight = null;
+        _centersCard = false; _right.Children.Clear(); _rightHead.Children.Clear(); _rightFoot.Children.Clear(); _dx = _dy = null; _fx = null; _fxRight = null; _stairBox = null; _pitBox = null; _ckBody = _lkBody = null; _ckRight = null;
         if (OnPo) { PoPanel(); Foot(); return; }
         if (OnBase) { BasePanel(); Foot(); return; }
         if (_cropping) { CropPanel(); Foot(); return; }
@@ -170,7 +170,7 @@ public sealed partial class PlanWindow
     {
         var e = sel[0]; bool one = sel.Count == 1; var cats = sel.Select(x => x.Cat).Distinct().ToList();
         FilterCard();
-        if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e); else if (_ed.Pool is { } pool) PoolCard(pool);
+        if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e); else if (_ed.Pool is { } pool) PoolCard(pool); else if (_ed.PitSel is { } pit) PitCard(pit);
         if (one) NodesCard(e);
         if (_ed.Pool is null) WallGroupCard(sel);
         if (_ed.Tool == PlanTool.Mirror) MirrorCard(); else if (_ed.Tool == PlanTool.Array) ArrayCard();
@@ -192,7 +192,7 @@ public sealed partial class PlanWindow
         if (cats.All(k => k is Cat.Column or Cat.Wall)) HeightCard(sel);
         if (_ed.Crossing() is { Count: > 0 } cross) SpansCard(cross);
         if (one && !_ed.LinksOn) LinksCard(e);
-        if (_ed.SelHole is null) FloorsCard(sel);
+        if (_ed.SelHole is null && !(one && PlanSheet.KindOf(e.E) == SlabKind.Pit)) FloorsCard(sel);
         if ((one || _ed.Stair is not null) && _ed.SelHole is null) { FxCard(e); }
         ScopeCard(e);
     }
@@ -257,6 +257,7 @@ public sealed partial class PlanWindow
                 break;
             }
             case Cat.Wall: Card("Trashësia").Children.Add(Ui.Row("t", Line(Num0("sekB", el.B, v => Size(v, 0), 100, 2000), Unit("cm")), null, 62)); break;
+            case Cat.Foundation when PlanSheet.KindOf(el) == SlabKind.Pit: break;     // fundi dhe anësoret janë te karta e gropës
             case Cat.Foundation: Card("Trashësia").Children.Add(Ui.Row("h", Line(Num0("sekB", el.B, v => Size(v, 0), 200, 4000), Unit("cm")), null, 62)); break;
             case Cat.Slab: SlabCard(PlanSheet.KindOf(el), el.B, el.Joist, (k, h, j) => { if (!_ed.SetSlab(k, h, j)) Say(_ed.Message); }, el); JoistCard(e); break;
         }

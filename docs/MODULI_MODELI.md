@@ -514,6 +514,27 @@ Butoni **Pishinë** vizaton vaskën nga faqja e ujit (ose nga faqja e jashtme e 
 - Kodi: `Edit/Plan/PoolDraw.cs`, `PlanEditorPool.cs`, `Vk.Ui/PlanPanelsPool.cs`, `PlanCanvasPool.cs`; me skript: `add_pool`, `set_pool`. Testet:
   `PoolDrawTests`; emrat e ikonave i ruan `IconTests`.
 
+## 8a-2. Gropa e ashensorit
+
+Butoni **Radier** → **Gropë ashensori**. Gropa ka gjithmonë dritën e kafazit mbi të; radieri merr hapjen vetë.
+
+| Si | Çfarë bëhet |
+|---|---|
+| Klik brenda kafazit | gropa del me dritën e tij, edhe kur kafazi është me kënd |
+| Enter (ose "Vendos gropat") | të gjithë kafazet pa shkallë dhe pa gropë, me një Ctrl+Z |
+| Dy cepa, ose `180 Tab 200` | gropë pa kafaz mbi të; këndi te paneli |
+
+- Te paneli: thellësia nga faqja e radierit (140 cm), fundi dhe anësoret (0 = sa radieri, ose vlera e rregullave), këndi. Dy ashensorë ngjitur marrin një
+  gropë me murin ndarës deri te fundi.
+- Kontrolli: kuota e fundit, hekuri i fundit dhe i anësoreve me **të njëjtat shifra si fleta K-TH**, anësorja jo më e hollë se muri mbi të. Hekuri varet
+  nga rrjeta e radierit; te projektet e mëdha ajo llogaritet në sfond dhe rreshti thotë "po llogaritet…". Gropa nuk vendoset kur anësorja del jashtë
+  radierit, kur një kolonë ose një mur bie brenda, ose kur mbivendoset me një tjetër.
+- Klikimi mbi të e zgjedh: drita, thellësia dhe trashësitë ndryshohen me numra; "Sipas kafazit" e përshtat kur kafazi ka ndryshuar. Kur zgjidhen të
+  gjitha muret e kafazit, gropa lëviz, rrotullohet, kopjohet, pasqyrohet dhe fshihet me to.
+- **MIDAS**: fundi mbi susta te kuota e vet, i lidhur me radierin.
+- Ende jo: koka e pilotave nën gropë mbetet te fundi i radierit; programi e thotë te kontrolli dhe ulet me dorë.
+- Kodi: `Edit/Plan/FoundPits.cs`, `PlanEditorPit.cs`, `Vk.Ui/PlanPanelsFound.cs`; me skript: `add_pit`, `set_pit`. Testet: `PitDrawTests`.
+
 ## 8b. Shkrimi dhe shënimi
 
 Shiriti → grupi **Shkruaj**: **Shkrim** (shkrim i lirë kudo në plan) dhe **Shënim** (shkrim me shigjetë).

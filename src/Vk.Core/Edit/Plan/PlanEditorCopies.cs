@@ -43,7 +43,7 @@ public sealed partial class PlanEditor
 
     PlanOp MirrorOp(P2 o, double deg, string how = "")
     {
-        var ids = Ids(Selected);
+        var ids = WithPits(Ids(Selected));
         return new() { Kind = PlanKinds.Mirror, Ids = ids, New = MirrorKeep ? S.NewIds(ids.Count) : null, Base = new P2(Math.Round(o.X, 3), Math.Round(o.Y, 3)), Angle = deg, Level = Level.Name, Text = $"{NameOf(Selected)} {(MirrorKeep ? "pasqyrë" : "te ana tjetër")} · {(how.Length > 0 ? how : AxisText(deg))}" };
     }
 
@@ -73,7 +73,7 @@ public sealed partial class PlanEditor
     /// <summary>Vargu me hapin nga pika bazë te <paramref name="q"/>, ose në rreth me qendrën te q; null kur s'ka hap.</summary>
     PlanOp? ArrayOp(P2 q)
     {
-        var ids = Ids(Selected); string name = NameOf(Selected); int n = ArrayN;
+        var ids = WithPits(Ids(Selected)); string name = NameOf(Selected); int n = ArrayN;
         if (ArrayForm == ArrayForm.Ring)
         {
             double all = Math.Abs(ArrayDeg) > 360 ? 360 * Math.Sign(ArrayDeg) : ArrayDeg, step = all / (Math.Abs(all) > 359.9 ? n : n - 1); if (Math.Abs(step) < 0.01) return null;

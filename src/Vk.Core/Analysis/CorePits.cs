@@ -143,8 +143,23 @@ public static class CorePits
     static (List<P2> Poly, double Bx, double By)? Cell(List<(P2 A, P2 B, double T)> segs)
     {
         if (segs.Count == 0) return null;
-        var main = segs.OrderByDescending(s => (s.B - s.A).Len).Select(s => s.B - s.A).First();
-        double ang = Math.Atan2(main.Y, main.X); ang -= Math.Round(ang / (Math.PI / 2)) * Math.PI / 2; if (Math.Abs(ang) < 1e-3) ang = 0;
+        var main = segs.OrderByDescending(s => (s.B - s.A).Len).First(); double ang = Turn(main.A, main.B);
+        (List<P2> Poly, double Bx, double By, double Area)? best = null;
+        foreach (var c in Quads(segs, ang)) if (best is not { } b || c.Area > b.Area) best = c;
+        return best is { } q ? (q.Poly, q.Bx, q.By) : null;
+    }
+
+    static double Turn(P2 a, P2 b) { var d = b - a; double ang = Math.Atan2(d.Y, d.X); ang -= Math.Round(ang / (Math.PI / 2)) * Math.PI / 2; return Math.Abs(ang) < 1e-3 ? 0 : ang; }
+
+    /// <summary>Dritat e të gjithë katërkëndëshave të mbyllur nga këto mure, në çdo drejtim të tyre.</summary>
+    internal static List<List<P2>> Cells(List<(P2 A, P2 B, double T)> segs)
+    {
+        var angs = new List<double>(); foreach (var s in segs) { double a = Turn(s.A, s.B); if (!angs.Any(x => Math.Abs(x - a) < 2e-3 || Math.PI / 2 - Math.Abs(x - a) < 2e-3)) angs.Add(a); }
+        return angs.SelectMany(a => Quads(segs, a)).Select(c => c.Poly).ToList();
+    }
+
+    static IEnumerable<(List<P2> Poly, double Bx, double By, double Area)> Quads(List<(P2 A, P2 B, double T)> segs, double ang)
+    {
         if (ang != 0) segs = segs.Select(s => (A: s.A.Rot(-ang), B: s.B.Rot(-ang), s.T)).ToList();
         var vs = segs.Where(s => Math.Abs(s.A.X - s.B.X) < 5).Select(s => (At: s.A.X, Lo: Math.Min(s.A.Y, s.B.Y), Hi: Math.Max(s.A.Y, s.B.Y), s.T)).ToList();
         var hs = segs.Where(s => Math.Abs(s.A.Y - s.B.Y) < 5).Select(s => (At: s.A.Y, Lo: Math.Min(s.A.X, s.B.X), Hi: Math.Max(s.A.X, s.B.X), s.T)).ToList();
@@ -154,17 +169,14 @@ public static class CorePits
             double got = l.Where(s => Math.Abs(s.At - at) < 50).Sum(s => Math.Max(0, Math.Min(s.Hi, hi) - Math.Max(s.Lo, lo)));
             return got >= 0.85 * (hi - lo);
         }
-        (double X0, double Y0, double X1, double Y1)? best = null; double area = 0;
         foreach (var l in vs) foreach (var r in vs.Where(v => v.At > l.At + 1000))
             foreach (var b in hs) foreach (var t in hs.Where(h => h.At > b.At + 1000))
             {
                 double ar = (r.At - l.At) * (t.At - b.At);
-                if (ar <= area || ar > 60e6) continue;
+                if (ar > 60e6) continue;
                 if (!Covers(vs, l.At, b.At, t.At) || !Covers(vs, r.At, b.At, t.At) || !Covers(hs, b.At, l.At, r.At) || !Covers(hs, t.At, l.At, r.At)) continue;
-                area = ar; best = (l.At + l.T / 2, b.At + b.T / 2, r.At - r.T / 2, t.At - t.T / 2);
+                double x0 = l.At + l.T / 2, y0 = b.At + b.T / 2, x1 = r.At - r.T / 2, y1 = t.At - t.T / 2; var poly = new List<P2> { new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1) };
+                yield return (ang == 0 ? poly : poly.Select(v => v.Rot(ang)).ToList(), x1 - x0, y1 - y0, ar);
             }
-        if (best is not { } q) return null;
-        var poly = new List<P2> { new(q.X0, q.Y0), new(q.X1, q.Y0), new(q.X1, q.Y1), new(q.X0, q.Y1) };
-        return (ang == 0 ? poly : poly.Select(v => v.Rot(ang)).ToList(), q.X1 - q.X0, q.Y1 - q.Y0);
     }
 }

@@ -217,7 +217,7 @@ public sealed partial class PlanWindow : Window
         if (old is not null) { _ed.Ortho = old.Ortho; _ed.SnapOn = old.SnapOn; _ed.Polar = old.Polar; _ed.TrackOn = old.TrackOn; _ed.StepOn = old.StepOn; _ed.Modes = old.Modes; }
         else _ed.Ortho = true;
         _ed.Changed += () => { Prompt(); if (OnPo) { LivePo(); return; } LiveRight(); LiveCenters(); }; _ed.CutsChanged += CutsChanged; _ckWait.Tick += (_, _) => Guard("KONTROLLI", FillChecks);
-        _ed.Applied += GeometryChanged;
+        _ed.Applied += GeometryChanged; _ed.Aside = (work, then) => System.Threading.Tasks.Task.Run(() => { try { lock (Session.Gate) work(); } catch (Exception x) { VkLog.Write("GROPA", x); } Dispatcher.BeginInvoke(() => Guard("GROPA", () => { then(); _cv.InvalidateVisual(); FillPit(); if (!_ckWait.IsEnabled) _ckWait.Start(); })); });
         _ed.OpeningAsked += AskOpening;
         _ed.LinesChanged += () => Guard("VIJA", () => { bool sheet = _s.Notes.Lines.Any(l => l.Print) || _printed; _printed = _s.Notes.Lines.Any(l => l.Print); if (sheet) NotesChanged(); else { FillChanges(); RefreshRight(); } _cv.InvalidateVisual(); Say(_ed.Message); });
         _ed.TextAsked += t => Guard("SHKRIMI", () => OpenText(t, null)); _ed.TextsChanged += () => Guard("SHKRIMI", TextsChanged); _ed.DimsChanged += () => Guard("KUOTA", DimsChanged);

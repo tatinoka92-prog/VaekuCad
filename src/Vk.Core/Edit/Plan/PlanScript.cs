@@ -409,6 +409,15 @@ public static partial class PlanScript
                     var pts = Pts(); if (pts.Count < (f == PoolForm.Poly ? 3 : 2)) return Stop(f == PoolForm.Poly ? "points: duhen të paktën 3 pika për shape 'poly'" : "points: duhen 2 pika (rect: dy cepat; circle: qendra dhe një pikë në rreth)");
                     ok = ed.AddPool(f.Value, pts, Spec(new PoolSpec()), fc.Value, McpProtocol.Num(a, "angle", 0), (a["bulge"] as JsonArray)?.Select(x => McpProtocol.Num(new JsonObject { ["v"] = x?.DeepClone() }, "v", 0)).ToList()); break;
                 }
+                case "add_pit" or "set_pit":
+                {
+                    PitSpec Pit(PitSpec c) => new(N("depth") > 0 ? N("depth") : c.Depth, N("t") > 0 ? N("t") : c.H, N("wall") > 0 ? N("wall") : c.Wall);
+                    if (what == "add_pit")
+                    {
+                        var pts = Pts(); if (pts.Count is not (1 or 2)) return Stop("points: një pikë brenda kafazit të ashensorit, ose dy cepat e dritës së gropës"); ok = ed.AddPit(pts, Pit(new PitSpec()), McpProtocol.Num(a, "angle", 0)); break;
+                    }
+                    ed.Select(new[] { S("id") }); if (ed.PitSel is null) return Stop($"'{S("id")}' nuk është gropë ashensori në {lv.Name}"); ok = ed.EditPit(Pit, N("lx") > 0 && N("ly") > 0 ? (N("lx"), N("ly")) : null, McpProtocol.Bool(a, "refit", false)); break;
+                }
                 case "set_stair":
                 {
                     if (!ed.SelectStair(S("id"))) return Stop($"'{S("id")}' nuk është shkallë në {lv.Name}"); if (ed.Stair is not { Spec: { } now }) return Stop("shkalla ka krahë të lakuar: ndryshohet te Revit-i");
@@ -581,7 +590,7 @@ public static partial class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, fill_slab, add_line, convert_line, delete_line, add_text, delete_text, add_dim, delete_dim, sheet, dig, delete_dig, section, delete_section, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, add_pool, set_pool, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, fill_slab, add_line, convert_line, delete_line, add_text, delete_text, add_dim, delete_dim, sheet, dig, delete_dig, section, delete_section, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, add_pit, set_pit, add_pool, set_pool, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;
