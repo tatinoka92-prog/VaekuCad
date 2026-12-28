@@ -367,7 +367,7 @@ public static class Checker
 
     // =============================================================== kolonat
 
-    static ElementCheck Column(VkProject p, ColumnStack s, int i, Urim r)
+    internal static ElementCheck Column(VkProject p, ColumnStack s, int i, Urim r)
     {
         var st = s.Storeys[i];
         var sec = st.Sec;

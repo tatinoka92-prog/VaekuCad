@@ -16,7 +16,7 @@ namespace Vk.Core.Tests;
 /// </summary>
 public class BeamBenchTests
 {
-    static readonly Urim R = Urim.Default;
+    static readonly Urim R = new() { BeamAlike = 0 };       // çdo tra me armimin e vet: grupimi provohet te TypesTests
     const double W = 235, Tol = 1.6;
 
     static VkProject Detailed(VkProject p) { BeamDetailer.Run(p, R, new List<string>()); return p; }

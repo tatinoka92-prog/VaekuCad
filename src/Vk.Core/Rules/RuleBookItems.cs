@@ -233,7 +233,7 @@ public static partial class RuleBook
         yield return K("RK-18", "Prerja nga kapaciteti", "VEd = γRd·ΣMRc/lcl me γRd = 1.1 (DCM) ose 1.3 (DCH); stafat mbajnë këtë forcë.", "EC8 5.4.2.3(1)P, (2), 5.5.2.2(3)", r => $"γRd = {Num.F(r.GammaRdShear)}", RuleHow.Checked, checks: new[] { "Prerja nga kapaciteti", "Prerja në mes të katit", "Prerja nga analiza" });
         yield return K("RK-19", "Kthesa kur kolona hollohet", "Shufrat kthehen 1:6 brenda nyjes kur faqja hyn deri 7.5 cm; më shumë, mbyllen në nyje dhe kati sipër merr ankera. Për pjerrësi mbi 1:12 stafat mbajnë forcën anësore.", "EC2 9.5.3(5)", r => $"1:{Num.F(r.CrankSlope)}",
             RuleHow.Checked, new[] { F.N("CrankSlope", "Pjerrësia 1:n", "", 4, 15), F.Cm("CrankBelowFloor", "Mbaron nën soletë", 0, 30) }, models: new[] { "HE-04" }, checks: new[] { "Kthesa e shufrave" });
-        yield return K("RK-20", "Shufrat kat për kat", "Çdo shufër del l0 mbi soletë dhe aty fillon shufra e katit tjetër. \"Po\" = mënyra e Objektit D: dy grupe të zhvendosura, me mbivendosje në mes të katit.", "", r => r.ColumnVertStagger ? "grupe të zhvendosura" : "l0 mbi çdo soletë",
+        yield return K("RK-20", "Shufrat kat për kat", "Çdo shufër del l0 mbi soletë dhe aty fillon shufra e katit tjetër. Ø nuk rritet nga poshtë lart, as ku ndryshon seksioni: te këmba e katit kalojnë vetëm shufrat e katit poshtë. \"Po\" = mënyra e Objektit D: dy grupe të zhvendosura, me mbivendosje në mes të katit.", "", r => r.ColumnVertStagger ? "grupe të zhvendosura" : "l0 mbi çdo soletë",
             RuleHow.Applied, new[] { F.Flag("ColumnVertStagger", "Grupe të zhvendosura") }, models: new[] { "HE-03" });
         yield return K("RK-21", "Këmba në themel dhe kthimi në majë", "max(15Ø; vlera këtu), i kontrolluar me lbd. Asnjë skaj shufre nuk mbetet i lirë.", "EC2 8.4.4", r => $"≥ {Cm(r.FootMin)} / {Cm(r.TopHookMin)}", RuleHow.Checked,
             new[] { F.Cm("FootMin", "Këmba", 10, 100), F.Cm("TopHookMin", "Kthimi në majë", 10, 100) }, models: new[] { "TH-01" }, checks: new[] { "Ankorimi në themel", "Kolona nis mbi murin", "Fitilat te themeli", "Fitilat: mbivendosja mbi themel", "Ankorimi në majë" });
@@ -250,6 +250,8 @@ public static partial class RuleBook
             RuleHow.Checked, models: new[] { "KS-14" }, checks: new[] { "Konsola " });
         yield return K("RK-27", "Hekuri nga analiza", "Me forcat e MIDAS-it programi e llogarit kolonën vetë: përkulje biaksiale me shufrat e vendosura për çdo kombinim. Kur seksioni nuk mjafton, propozon një më të madh.", "EC2 5.8.9, 6.1", _ => "MEd/MRd ≤ 100%",
             RuleHow.Checked, checks: new[] { "Përkulja biaksiale", "Seksioni mjafton", "As nga MIDAS", "As ≥ As,nev" });
+        yield return K("RK-28", "Kolonat e njëjta, një armim", "Pas analizës çdo kolonë ka forcat e veta. Kolonat me të njëjtat kate, seksione dhe nyje marrin një armim, për kërkesën më të madhe të secilit kat, sa kohë hekuri i grupit nuk rritet më shumë se kaq. Dalin me një markë dhe një fletë; kontrolli i secilës mbetet me forcat e veta. 0 = çdo kolonë më vete.", "", r => r.ColumnAlike <= 0 ? "çdo kolonë më vete" : $"≤ {Num.F(r.ColumnAlike)}% hekur më shumë",
+            RuleHow.Applied, new[] { F.N("ColumnAlike", "Hekuri më shumë", "%", 0, 30) });
     }
 
     static IEnumerable<RuleItem> BeamRules()
@@ -294,6 +296,8 @@ public static partial class RuleBook
             new[] { F.Flag("BeamFromLoads", "Llogarit nga ngarkesat") }, r => If(!r.BeamFromLoads, "trarët pa forca marrin vetëm hekurin më të pakët"), checks: new[] { "Forcat e traut" });
         yield return T("RT-24", "Ulja e trarëve", "Nën G + ψ2·Q, nga kurbatura me hekurin e vendosur: plasaritja (ζ), zvarritja Ecm/(1 + φ), tkurrja dhe soleta e trupëzuar beff. Mbi kufirin kallëpi ngrihet në mes, të paktën 1 cm, me hap 5 mm dhe jo më shumë se vetë kufiri; ngritja shkruhet te shënimet e fletës K-B. Kufiri L/500 pas mureve ndarëse nuk kontrollohet.", "EC2 7.4.1(4), 7.4.3", r => r.BeamSagLimit <= 0 ? "nuk kontrollohet" : $"≤ L/{Num.F(r.BeamSagLimit)}{(r.BeamCamber ? ", me ngritje të kallëpit" : "")}; φ = {Num.F(r.BeamCreep)}", RuleHow.Checked,
             new[] { F.N("BeamSagLimit", "Kufiri L /", "", 0, 1000), F.Flag("BeamCamber", "Ngri kallëpin kur duhet"), F.N("BeamCreep", "Zvarritja φ", "", 0, 5), F.N("BeamShrink", "Tkurrja", "‰", 0, 1) }, r => If(r.BeamSagLimit is > 0 and < 250, "EC2 7.4.1(4): jo më pak se L/250"), checks: new[] { "Ulja e traut" });
+        yield return T("RT-25", "Trarët e njëjtë, një armim", "Pas analizës çdo kat ka forcat e veta. Trarët me të njëjtën gjeometri marrin një armim, për mbështjellësen e forcave të tyre, sa kohë hekuri i grupit nuk rritet më shumë se kaq dhe shufrat nuk hollohen. Dalin me një markë dhe një fletë; kontrolli i secilit mbetet me forcat e veta. Trau me armim me dorë, ai që nuk kalon dhe ai që mban kolonë rrinë më vete. 0 = çdo tra më vete.", "", r => r.BeamAlike <= 0 ? "çdo tra më vete" : $"≤ {Num.F(r.BeamAlike)}% hekur më shumë",
+            RuleHow.Applied, new[] { F.N("BeamAlike", "Hekuri më shumë", "%", 0, 30) });
     }
 
     static IEnumerable<RuleItem> WallRules()

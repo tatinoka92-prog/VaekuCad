@@ -36,8 +36,34 @@ public static class ColumnDetailer
         var cols = onlyAt is null ? p.Of(Cat.Column)
                  : Columns.Stacks(p, r).Where(s => At(s, onlyAt)).SelectMany(s => s.Storeys).Select(t => t.Col).Distinct().ToList();
         foreach (var c in cols) c.Rebar.RemoveAll(x => x.Origin is "auto" or "dore");
+        var laid = new List<ColumnTypes.Own>();
         foreach (var s in Columns.Stacks(p, r).Where(s => At(s, onlyAt)))
         {
+            // një kolonë e vetme (redaktori): pa ndryshime me dorë mban armimin e përbashkët të tipit
+            var share = onlyAt is null || manual is not null && s.Storeys.Any(st => Spec(manual, p, s, st) is not null) ? null : p.ColumnShare.GetValueOrDefault(ColumnTypes.Key(s));
+            if (Lay(s, share is not null && share.Fits(s) ? share : null, log)) done++;
+        }
+        if (onlyAt is null && ColumnTypes.Run(p, r, laid, (s, bars, i) => Shear(s, i, r, bars).V, (s, sh) => Lay(s, sh, new())) is > 0 and var alike)
+            log.Add($"Kolonat: {alike} kolona me gjeometri të njëjtë morën armimin e përbashkët të tipit të tyre (hekuri i grupit deri {Num.F(r.ColumnAlike)}% më shumë).");
+        return done;
+
+        // prerja e projektimit në çdo drejtim: nga kapaciteti, ose nga analiza kur është më e madhe; nyjet lart e poshtë dhe trarët në mes të lartësisë
+        (List<(double V, P2 U)> V, bool Cap) Shear(ColumnStack s, int i, Urim ri, SectionBars[] bars)
+        {
+            int n = s.Storeys.Count; var st = s.Storeys[i];
+            var top = Capacity.JointBeams(p, s, st, ri);
+            var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
+            IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Bars : null;
+            var mid = Capacity.MidJoints(p, st, ri);
+            var vEd = Capacity.Dirs(s, mid.Select(m => m.Beams).Concat(new[] { top, bot }).ToArray()).Select(q => (V: Capacity.VEd(s, i, q.D, ri, BarsOf, top, bot, mid), U: Capacity.ToLocal(s, q.D))).ToList();
+            bool cap = true;
+            if (st.Col.Req?.Analysis is { } an) { cap = Math.Max(an.VEdB, an.VEdH) <= vEd.Max(q => q.V); vEd[0] = (Math.Max(vEd[0].V, an.VEdB), vEd[0].U); vEd[1] = (Math.Max(vEd[1].V, an.VEdH), vEd[1].U); }
+            return (vEd, cap);
+        }
+
+        bool Lay(ColumnStack s, ColumnTypes.Share? share, List<string> log)
+        {
+        if (share is not null) foreach (var st in s.Storeys) st.Col.Rebar.RemoveAll(x => x.Origin is "auto" or "dore");
         var had = s.Storeys.Select(st => st.Col.Rebar.Count).ToArray();
         try
         {
@@ -45,7 +71,7 @@ public static class ColumnDetailer
             {
                 if (manual is not null && s.Storeys.Any(st => Spec(manual, p, s, st) is not null))
                     log.Add($"Kolona te {s.Where} ka armim nga Revit – hekuri me dorë nuk u zbatua (ndryshoje në Revit).");
-                continue;   // ka armim (Revit): mos e prek, vetëm kontrollohet
+                return false;   // ka armim (Revit): mos e prek, vetëm kontrollohet
             }
             var n = s.Storeys.Count;
             var bars = new SectionBars[n];
@@ -57,7 +83,8 @@ public static class ColumnDetailer
             for (int i = 0; i < n; i++) rr[i] = Override(r, specs[i], foot, topMode);
             static bool LongManual(ManualSpec? x) => x is { Long.Length: > 0 } or { Bars.Length: > 0 };
             // nga lart poshtë: kati poshtë ka të paktën aq hekur sa kati sipër
-            for (int i = n - 1; i >= 0; i--)
+            if (share is not null) bars = share.Bars.ToArray();
+            for (int i = share is null ? n - 1 : -1; i >= 0; i--)
             {
                 var st = s.Storeys[i];
                 var ri0 = rr[i];
@@ -76,18 +103,22 @@ public static class ColumnDetailer
                     : SectionDesign.Design(st.Sec, req, cover, ri0);
                 if (!LongManual(specs[i]) && st.Col.Req?.Analysis is not null) bars[i] = Strength(st, bars[i], req, cover, ri0);
                 if (!LongManual(specs[i])) bars[i] = StrongColumn(p, s, i, bars, cover, ri0, log, i < n - 1 && !LongManual(specs[i + 1]));
+                if (i < n - 1 && !LongManual(specs[i])) bars[i] = Under(st, bars[i], bars[i + 1], cover, ri0);
                 if (st.Col.Req is { AsLong: > 0 } q && bars[i].As < q.AsLong)
                     log.Add($"Kolona te {s.Where}: {st.BaseName} As,nev={q.AsLong:0} > As,vend={bars[i].As:0} mm² (seksion i vogël).");
                 if (bars[i].As > r.RhoMaxColumn * st.Sec.Area)
                     log.Add($"Kolona te {s.Where}: {st.BaseName} ρ={100 * bars[i].As / st.Sec.Area:0.0}% > {100 * r.RhoMaxColumn:0}% – rrit seksionin.");
             }
+            var own = s.Storeys.Select(st => st.Col.Req).ToArray(); var ris = new Urim[n];
+            try
+            {
+            if (share is not null) for (int i = 0; i < n; i++) s.Storeys[i].Col.Req = share.Req[i];
             // stafat e vizatuara me dorë, pasi janë zgjedhur shufrat e të gjitha kateve
             for (int i = 0; i < n; i++)
                 if (specs[i] is { Hoops.Length: > 0 } hh)
                     bars[i] = ColumnHand.Apply(s.Storeys[i].Sec, bars[i], "", hh.Hoops, cover, rr[i], m => log.Add($"Kolona te {s.Where} {s.Storeys[i].BaseName}: {m}."));
             // 1) vertikalet e të gjitha kateve (kthesat, ankerat), 2) Objekti D: copat e zhvendosura, 3) stafat (me mbivendosjet)
             var stirrs = new (int Dia, double SCrit, double SNormal)?[n];
-            var ris = new Urim[n];
             var cranks = new (double Fu, double Fv)[n];
             for (int i = 0; i < n; i++)
             {
@@ -104,19 +135,14 @@ public static class ColumnDetailer
             {
                 var st = s.Storeys[i];
                 var ri = ris[i];
-                var top = Capacity.JointBeams(p, s, st, ri);
-                var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
-                IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Bars : null;
-                var mid = Capacity.MidJoints(p, st, ri);
-                var vEd = Capacity.Dirs(s, mid.Select(m => m.Beams).Concat(new[] { top, bot }).ToArray()).Select(q => (V: Capacity.VEd(s, i, q.D, ri, BarsOf, top, bot, mid), U: Capacity.ToLocal(s, q.D))).ToList();
-                // prerja nga analiza (MIDAS) kur kalon atë nga kapaciteti
-                bool cap = true;
-                if (st.Col.Req?.Analysis is { } an) { cap = Math.Max(an.VEdB, an.VEdH) <= vEd.Max(q => q.V); vEd[0] = (Math.Max(vEd[0].V, an.VEdB), vEd[0].U); vEd[1] = (Math.Max(vEd[1].V, an.VEdH), vEd[1].U); }
+                var (vEd, cap) = share is null ? Shear(s, i, ri, bars) : (share.Shear[i], true);
                 bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
                 Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, cap, spiral, specs[i]?.SLap ?? 0, specs[i]?.STop ?? 0, specs[i]?.ZoneBot ?? 0, specs[i]?.ZoneTop ?? 0);
                 if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
                 for (int j = 0; j < st.Col.Corbels.Count; j++) CorbelBars(s, st, bars[i], cover, ri, log, st.Col.Corbels[j], j);
             }
+            }
+            finally { if (share is not null) for (int i = 0; i < n; i++) s.Storeys[i].Col.Req = own[i]; }
             // origjina sipas katit ku është hekuri (edhe ankerat dhe copat që shtohen te kati sipër)
             for (int i = 0; i < n; i++)
                 foreach (var x in s.Storeys[i].Col.Rebar.Where(x => x.Origin.Length == 0)) x.Origin = specs[i] is null ? "auto" : "dore";
@@ -131,7 +157,8 @@ public static class ColumnDetailer
                 if (bars[i].Hand) ch["shufrat"] = ColumnHand.Write(ColumnHand.DotsOf(st.Sec, bars[i], cover, ris[i].StirrupDia));
                 p.Chosen[Kind + ":" + st.Col.Id] = ch;
             }
-            done++;
+            if (share is null && onlyAt is null && specs.All(x => x is null) && s.Storeys.All(st => st.Col.Req is not { Analysis.Fits: false })) laid.Add(new(s, bars));
+            return true;
         }
         catch (Exception ex)
         {
@@ -143,9 +170,9 @@ public static class ColumnDetailer
                 if (rb.Count > had[i]) rb.RemoveRange(had[i], rb.Count - had[i]);
             }
             log.Add($"GABIM te kolona {s.Storeys[0].Col.Mark} ({s.Where}): {ex.GetType().Name}: {ex.Message} – u kalua.");
+            return false;
         }
         }
-        return done;
     }
 
     /// <summary>
@@ -202,7 +229,7 @@ public static class ColumnDetailer
     /// Kati poshtë me të njëjtën prerje: mban të njëjtën paraqitje (çdo shufër sipër ka shoqen poshtë) dhe rrit Ø
     /// derisa As ≥ As,nev; kur nuk mjafton, shton shufra.
     /// </summary>
-    static SectionBars Continue(Section sec, SectionBars up, double req, double cover, Urim r)
+    internal static SectionBars Continue(Section sec, SectionBars up, double req, double cover, Urim r)
     {
         double need = Math.Max(Math.Max(req, up.As), r.RhoMinColumn * sec.Area);
         foreach (var d in r.ColumnDia.Concat(r.ColumnDiaExtra).Where(d => d >= up.Dia).Distinct().OrderBy(d => d))
@@ -213,6 +240,17 @@ public static class ColumnDetailer
         }
         var res = SectionDesign.Design(sec, need, cover, r, up.Dia);
         return res.As >= up.As - 1e-6 ? res : up;
+    }
+
+    /// <summary>
+    /// Ku ndryshon seksioni, kati poshtë s'ka shufra më të holla se sipër: te këmba e katit sipër prerjen e kalojnë vetëm shufrat që vijnë nga poshtë
+    /// (secila e lidhur me shoqen e saj), ndaj 10Ø18 poshtë nuk mbajnë 10Ø20 sipër.
+    /// </summary>
+    internal static SectionBars Under(Storey st, SectionBars b, SectionBars up, double cover, Urim r)
+    {
+        if (up.Dia <= b.Dia || st.Sec.Steel is not null || b.Hand || up.Hand) return b;
+        var c = SectionDesign.Design(st.Sec, b.As, cover, r, up.Dia);
+        return c.Dia >= up.Dia && c.As >= b.As - 1e-6 && c.As <= r.RhoMaxColumn * st.Sec.Area && Fits(c, r) ? c : b;
     }
 
     static bool Fits(SectionBars b, Urim r)

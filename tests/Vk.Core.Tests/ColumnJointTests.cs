@@ -12,7 +12,7 @@ namespace Vk.Core.Tests;
 /// </summary>
 public class ColumnJointTests
 {
-    static readonly Urim R = Urim.Default;
+    static readonly Urim R = new() { ColumnAlike = 0 };
 
     static List<Sheet> Columns(SheetOptions? opt = null)
     {

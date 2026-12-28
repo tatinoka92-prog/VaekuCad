@@ -141,6 +141,9 @@ public static class BeamSheet
             if (gs.Warnings.Count > 0) { solo.UnionWith(own); continue; }
             bound[set[0]] = (set, gs); away.UnionWith(own.Skip(1));
         }
+        // formati që i duhet traut vetëm: ai që do fletë më të madhe se kjo as nuk provohet
+        var need = new Dictionary<Item, double>(ReferenceEqualityComparer.Instance);
+        double Wide(Item it) => need.TryGetValue(it, out var w) ? w : need[it] = Make(p, lines, new() { it }, r, fmts, memo).Format.W;
         // fleta mbushet: trarët pasues sa kohë nxënë; pastaj të tjerët e të njëjtit kat, në fund të kateve të tjera
         Sheet Fill(Sheet sh, List<Item> on, int i)
         {
@@ -149,10 +152,11 @@ public static class BeamSheet
             foreach (int pass in new[] { 0, 1, 2 })
             {
                 int miss = 0;
-                for (int j = i + 1; j < items.Count && miss < (pass == 0 ? 1 : 6); j++)
+                for (int j = i + 1; j < items.Count && miss < (pass == 0 ? 1 : pass == 1 ? 6 : 16); j++)
                 {
                     var it = items[j];
                     if (on.Contains(it) || tried.Contains(it) || away.Contains(it) || solo.Contains(it) || bound.ContainsKey(it) || opt.For("K-B", it.G.Mark).Any || pass == 1 && LevelKey(it.G) != lv) continue;
+                    if (pass > 0 && Wide(it) > sh.Format.W + 1) { tried.Add(it); continue; }
                     var sh2 = Make(p, lines, on.Append(it).ToList(), r, new[] { sh.Format }, memo);
                     if (sh2.Warnings.Count > 0) { miss++; tried.Add(it); continue; }
                     sh = sh2; on.Add(it);
@@ -326,12 +330,18 @@ public static class BeamSheet
         string marks = string.Join(", ", items.Select(t => t.G.Mark).Distinct());
         var p0 = items[0].Part;
         Sheet? best = null;
-        foreach (var f in fmts)
+        // kur tabelat nuk nxënë, trarët e fletës marrin një tabelë përmbledhëse të përbashkët (kështu hyn edhe një tra tjetër në vendin bosh)
+        foreach (var (f, joint) in fmts.SelectMany(f => items.Count > 1 ? new[] { (f, false), (f, true) } : new[] { (f, false) }))
         {
             var a = f.Area;
             string? why = null;
             // ---- djathtas: tabelat në kolona nga e djathta, njëra nën tjetrën; vendndodhja gjithmonë në cepin poshtë djathtas
-            var tabs = items.SelectMany(t => memo.Tables(t, f)).ToList();
+            var tabs = joint ? items.Select(t => memo.Tables(t, f)[0]).ToList() : items.SelectMany(t => memo.Tables(t, f)).ToList();
+            if (joint)
+            {
+                var all1 = new BarSchedule(); foreach (var t in items) all1.Rows.AddRange(Schedule(t.G, t.Part).Rows); all1.Summarize();
+                tabs.Add(Blocks.SummaryTable(all1, $"TABELA PËRMBLEDHËSE – {marks}"));
+            }
             var key = KeyPlan(p, all, items.Select(t => (t.G, t.Part.S0, t.Part.S1)).ToList(), Math.Max(tabs.Max(b => b.Extents.W), 100), 90);
             var ke = key.Extents;
             double colH = a.H - ke.H - Gap;
@@ -1444,7 +1454,7 @@ public static class BeamSheet
 
     // ================================================================== tabelat, vendndodhja, shënimet
 
-    static List<Drawing> Tables(BeamGroup g, Seg seg, SheetFormat f)
+    static BarSchedule Schedule(BeamGroup g, Seg seg)
     {
         var sch = new BarSchedule();
         var ln = g.Rep;
@@ -1457,6 +1467,12 @@ public static class BeamSheet
             sch.Rows.Add(new BarRow(ps.Nr, ps.Dia, ps.Shape, ps.Role, ps.Length, per, g.Count, ps.Sketch) { Code = ps.Code });
         }
         sch.Summarize();
+        return sch;
+    }
+
+    static List<Drawing> Tables(BeamGroup g, Seg seg, SheetFormat f)
+    {
+        var sch = Schedule(g, seg);
         string title = $"ELEMENTI – {g.Mark}" + (seg.Of > 1 ? $", pjesa {seg.No}/{seg.Of}" : "") + (g.Count > 1 ? $" ({g.Count} copë)" : "");
         var res = new List<Drawing>();
         int max = (int)Math.Max(8, (f.Area.H * 0.8 - 20) / 9.5);
@@ -1551,7 +1567,7 @@ public static class BeamSheet
             d.Add(pick); busy.Add(pb);
         }
         var e = d.Extents;
-        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"VENDNDODHJA – {rep.Level}", $"SH. 1:{scale}", 3.0);
+        d.ViewTitle(new P2(e.MinX, e.MaxY + 4), "VENDNDODHJA" + (gs.All(q => Math.Abs(q.G.Rep.Z - rep.Z) < 100) ? $" – {rep.Level}" : ""), $"SH. 1:{scale}", 3.0);
         return d;
     }
 

@@ -246,6 +246,13 @@ public sealed class Urim
     public int BeamStirrupDiaMax { get; set; } = 10;
     /// <summary>cotθ i shtyllave të shtypura për prerjen e trarëve (EC2 6.2.3(2): 1–2.5). 1 (45°) si te DCH në zonat kritike (EC8 5.5.3.1.2(2)): më shumë stafa.</summary>
     public double BeamCot { get; set; } = 1.0;
+    /// <summary>
+    /// Trarët me të njëjtën gjeometri (kate ose akse të ndryshme) marrin një armim të përbashkët kur hekuri i grupit rritet deri kaq % ndaj armimit një nga një;
+    /// 0 = çdo tra vetëm me forcat e veta.
+    /// </summary>
+    public double BeamAlike { get; set; } = 10;
+    /// <summary>E njëjta gjë për kolonat me të njëjtat kate, seksione dhe nyje (%).</summary>
+    public double ColumnAlike { get; set; } = 10;
     /// <summary>Trau pa forca nga MIDAS armohet nga vlerësimi i ngarkesave vertikale (<see cref="Analysis.BeamGravity"/>); false = vetëm hekuri më i pakët.</summary>
     public bool BeamFromLoads { get; set; } = true;
     /// <summary>Ulja e traut nën G + ψ2·Q: jo më shumë se drita / kaq (EC2 7.4.1(4)). 0 = nuk kontrollohet.</summary>

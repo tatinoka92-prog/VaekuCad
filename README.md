@@ -977,6 +977,7 @@ Fletët dalin edhe pa AutoCAD, nga e njëjta `Drawing` që vizaton pluginu (`Vk.
 - `VKMIDAS` merr forcat e kolonave (BEAMFORCE, skajet I dhe J) për kombinimet e betonit (CBC), ose për ato të përgjithshme (CB) kur nuk ka CBC. Mbështjellëset e spektrit (max/min) kombinohen në të 8 qoshet (N, Mb, Mh). Ruhen te `FORCAT_KOLONAT.json`.
 - Kombinimet sizmike njihen nga rastet RS dhe nga rastet statike të tipit E.
 - Prerja llogaritet me deformimet (EC2 6.1): εcu3 = 3.5‰ dhe εc3 = 1.75‰, blloku drejtkëndësh λ = 0.8, η·fcd, çeliku elasto-plastik. Kontrolli biaksial bëhet me konturin e plotë MRd(N, θ) në 24 drejtime të aksit neutral, jo me formulën e përafërt.
+- **Një armim për elementet e njëjta** (RK-28 kolonat, RT-25 trarët): pas analizës çdo element ka forcat e veta. Elementet me të njëjtën gjeometri marrin një armim për kërkesën më të madhe, sa kohë hekuri i grupit nuk rritet mbi 10% (ndryshohet te Rregullat; 0 = çdo element më vete). Kështu dalin me një markë dhe një fletë, dhe kontrolli i secilit mbetet me forcat e veta.
 - Për çdo kombinim dhe për të dy skajet merret imperfeksioni ei = l0/400 sipas b dhe sipas h, me e0 = max(h/30, 20 mm).
 - Kur λ > λlim = 20·A·B·C/√n (A = 1/(1 + 0.2φef), B = 1.1, C = 1.7 − rm), merret rendi i dytë me lakimin nominal (EC2 5.8.8): MEd = max(M02, M0e + M2, |M01| + 0.5·M2).
 - As,nev është hekuri më i vogël me shpërndarjen e kolonës që i plotëson të gjitha pikat. Pastaj kontrollohet me shufrat e vërteta të zgjedhura dhe, po të duhet, shtohen shufra.

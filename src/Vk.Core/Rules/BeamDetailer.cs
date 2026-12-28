@@ -32,7 +32,7 @@ public static class BeamDetailer
         // trarët lidhës: kërkesat EC8 (ρ ≥ 0.4 %, forca lidhëse, trau balancues) para armimit
         PileDesign.Normalize(p);
         if (p.Elements.Any(e => Footings.IsTie(e) || Footings.IsRib(e))) Footings.Run(p, r);
-        var lines = Beams.Lines(p);
+        var lines = Beams.Lines(p); var all = lines; var bad = new Dictionary<BeamLine, int>();
         if (only is not null) lines = lines.Where(l => only.Contains(Key(l))).ToList();
         foreach (var b in only is null ? p.Of(Cat.Beam) : lines.SelectMany(l => l.Elements)) b.Rebar.RemoveAll(x => x.Origin == "auto" || BeamHand.Own(x));
         int n = 0, kept = 0, minimal = 0;
@@ -43,7 +43,8 @@ public static class BeamDetailer
             if (!ln.Spans.Any(s => s.Req.Known)) minimal++;
             if (Guard.Try(log, $"trau {ln.Where}", () =>
                 {
-                    if (!Beams.Flips(ln)) { Lay(p, ln, r, log); return; }
+                    if (only is not null) BeamTypes.Again(p, ln, all);
+                    if (!Beams.Flips(ln)) { bad[ln] = Lay(p, ln, r, log); return; }
                     // trau i themelit: armohet si tra i kthyer përmbys, pastaj hekuri pasqyrohet
                     var up = Beams.UpsideDown(ln); var notes = new List<string>();
                     Lay(p, up, r, notes);
@@ -52,9 +53,12 @@ public static class BeamDetailer
                 })) n++;
             else foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
         }
+        // trarët e njëjtë në disa kate ose akse: një armim, kur hekuri që shtohet është i vogël
+        int alike = only is null ? BeamTypes.Run(p, lines.Where(bad.ContainsKey).ToList(), bad, r, ln => Lay(p, ln, r, new List<string>())) : 0;
         foreach (var ln in lines.Where(l => l.Carried.Count > 0 && l.Rebar.Any() && l.Rebar.All(x => x.Origin == "auto")))
             Hangers(ln, p, r);
         BeamHand.Apply(p, lines, r, log);
+        if (alike > 0) log.Add($"Trarët: {alike} linja me gjeometri të njëjtë morën armimin e përbashkët të tipit të tyre (hekuri i grupit deri {Num.F(r.BeamAlike)}% më shumë).");
         if (n > 0 || kept > 0)
             log.Add($"Trarët: u armuan {n} linja sipas rregullave" + (kept > 0 ? $", {kept} kanë armim nga Revit/me dorë (vetëm kontrollohen)" : "")
                     + (minimal > 0 ? $"; {minimal} pa As nga MIDAS – armim minimal (EC2/EC8), kontrollo ngarkesat." : "."));
@@ -66,7 +70,8 @@ public static class BeamDetailer
     /// poshtë (ρ ≤ ρmax, EC8 5.4.3.1.2(4)b), mbivendosje mbi njëra-tjetrën ose Ø më të madh kur shufrat nuk nxënë, shufra kryesore te këndet e stafave, vend
     /// për këmbën më të gjatë ose Ø më të vogël kur ankorimi te skaji është i shkurtër. Mbetet zgjidhja me më pak kontrolle që nuk kalojnë.
     /// </summary>
-    static void Lay(VkProject p, BeamLine ln, Urim r, List<string> log)
+    /// <returns>Pesha e kontrolleve që nuk kalojnë; 0 = të gjitha kalojnë.</returns>
+    static int Lay(VkProject p, BeamLine ln, Urim r, List<string> log)
     {
         (Job J, List<string> Notes, List<Checks.CheckLine> Bad) Try(Wish w)
         {
@@ -82,7 +87,7 @@ public static class BeamDetailer
             var next = top.J.Moves(best, top.Bad).FirstOrDefault(w => seen.Add($"{w with { Bot = Array.Empty<double>() }} {string.Join(' ', w.Bot.Select(x => Math.Round(x)))}")); if (next is null) break;
             n++; now = Try(next); last = Weight(now.Bad) < Weight(top.Bad); if (last) (best, top) = (next, now);
         }
-        if (!last) top = Try(best); log.AddRange(top.Notes);
+        if (!last) top = Try(best); log.AddRange(top.Notes); return Weight(top.Bad);
     }
     const string Tight = "Hapësira e lirë ndërmjet shufrave", CornerBar = "Një shufër në çdo kënd të stafës";
 
@@ -203,6 +208,9 @@ public static class BeamDetailer
         /// <summary>Ø i hekurit të vazhduar poshtë.</summary>
         int diaBot;
 
+        /// <summary>νd te nyja: më i vogli i trarëve të tipit, që Ø të kalojë nëpër kolonat e të gjithëve.</summary>
+        double Nu(BeamSupport x) { int i = ln.Supports.IndexOf(x); return ln.Kin is { } kin ? kin.Min(k => Beams.NuJoint(p, k.Supports[i], k.TopAtSupport(k.Supports[i]), r)) : Beams.NuJoint(p, x, ln.TopAtSupport(x), r); }
+
         double AsMin(BeamSpan s)
         {
             double d = s.H - c - dst - 10, fctm = Eurocode.Fctm(r.Fck);
@@ -245,7 +253,7 @@ public static class BeamDetailer
             foreach (var x in sup.Where(x => x.Kind == SupportKind.Column))
             {
                 bool interior = spans.Count(s => s.Left == x || s.Right == x) >= 2;
-                dJoint = Math.Min(dJoint, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, interior, 0.6, Beams.NuJoint(p, x, ln.TopAtSupport(x), r)));
+                dJoint = Math.Min(dJoint, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, interior, 0.6, Nu(x)));
             }
             // ---------------- kërkesa poshtë
             var bNeed = spans.Select((s, i) =>
@@ -315,7 +323,7 @@ public static class BeamDetailer
                     {
                         double rc = RowAs(BotN(s, dB), dB, Corners(s)) / (s.B * (s.H - c - dst - 8));
                         real = Math.Min(real, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, spans.Count(o => o.Left == x || o.Right == x) >= 2,
-                                                                   rc / Eurocode.RhoMax(rc, r.Fck, r.Fyk, r.MuPhi), Beams.NuJoint(p, x, ln.TopAtSupport(x), r)));
+                                                                   rc / Eurocode.RhoMax(rc, r.Fck, r.Fyk, r.MuPhi), Nu(x)));
                     }
                 if (Math.Max(dT, Math.Max(dE, dB)) <= real + 0.05 || real >= dJoint || wish.Dia > 0 || dias[0] <= r.BeamDia.Min()) break;
                 dJoint = real;

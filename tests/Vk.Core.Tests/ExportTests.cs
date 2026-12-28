@@ -13,10 +13,10 @@ namespace Vk.Core.Tests;
 /// </summary>
 public class ExportTests
 {
-    static (VkProject P, List<string> Log) Detailed(VkProject p)
+    static (VkProject P, List<string> Log) Detailed(VkProject p, Urim? r = null)
     {
         var log = new List<string>();
-        Pipeline.Detail(p, Urim.Default, log);
+        Pipeline.Detail(p, r ?? Urim.Default, log);
         return (p, log);
     }
 
@@ -61,7 +61,7 @@ public class ExportTests
     [Fact]
     public void Pack_of_some_sheets_keeps_their_place_in_the_row()
     {
-        var (p, log) = Detailed(Demo.Build(4));
+        var (p, log) = Detailed(Demo.Build(4), new Urim { ColumnAlike = 0 });
         var sheets = Pipeline.ColumnSheets(p, Urim.Default, log);
         Assert.True(sheets.Count >= 3);
         var full = SheetPack.Make(sheets, "K-K-", p.Info);

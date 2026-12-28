@@ -44,6 +44,10 @@ public sealed class VkProject
     /// ndryshimeve me dorë ("sipër" = "3Ø16", "stafat" = "Ø8/10/20"…): redaktori live i tregon si vlerat aktuale.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore] public Dictionary<string, Dictionary<string, string>> Chosen { get; } = new();
+    /// <summary>Trarët me armim të përbashkët: çelësi i linjës → çelësat e tipit të saj (<see cref="Rules.BeamTypes"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] internal Dictionary<string, List<string>> BeamKin { get; } = new();
+    /// <summary>Kolonat me armim të përbashkët: elementi i poshtëm → armimi i tipit (<see cref="Rules.ColumnTypes"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] internal Dictionary<string, Rules.ColumnTypes.Share> ColumnShare { get; } = new();
 
     /// <summary>Niveli më i afërt me kuotën z (brenda tolerancës), përndryshe null.</summary>
     public Level? LevelAt(double z, double tol = 60) =>
@@ -72,7 +76,7 @@ public sealed class VkProject
         if (tower.Length == 0 || Towers?.FirstOrDefault(t => t.Name == tower) is not { } tw) return this;
         var b = Geo.BoundsOf(tw.Zone);
         var c = new VkProject { Source = Source, Info = Info, Levels = LevelsOf(tower), Grids = GridsAt(b.Center).Select(g => Edit.PlanTowers.Clip(g, tw.Zone, 3000)).OfType<Grid>().ToList(), Manual = Manual, Elements = Elements, Loads = Loads, Midas = Midas, WallGroups = WallGroups, PanelsFilled = PanelsFilled, Whole = Whole ?? this };
-        foreach (var (k, v) in Chosen) c.Chosen[k] = v;
+        foreach (var (k, v) in Chosen) c.Chosen[k] = v; foreach (var (k, v) in BeamKin) c.BeamKin[k] = v; foreach (var (k, v) in ColumnShare) c.ColumnShare[k] = v;
         return c;
     }
 
@@ -82,7 +86,7 @@ public sealed class VkProject
     /// <summary>I njëjti projekt me vetëm këto elemente (të njëjtat objekte, jo kopje).</summary>
     internal VkProject With(List<Element> only)
     {
-        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas, WallGroups = WallGroups, PanelsFilled = PanelsFilled, Results = Results }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; return c;
+        var c = new VkProject { Source = Source, Info = Info, Levels = Levels, Grids = Grids, Towers = Towers, Manual = Manual, Elements = only, Loads = Loads, Midas = Midas, WallGroups = WallGroups, PanelsFilled = PanelsFilled, Results = Results }; foreach (var (k, v) in Chosen) c.Chosen[k] = v; foreach (var (k, v) in BeamKin) c.BeamKin[k] = v; foreach (var (k, v) in ColumnShare) c.ColumnShare[k] = v; return c;
     }
 
     public Tower? TowerOf(Element e) => Towers is not { Count: > 0 } ? null : TowerAt(e.Outline.Count >= 3 ? Geo.Centroid(e.Outline.Select(q => q.XY).ToList()) : (e.P1.XY + e.P2.XY) / 2);

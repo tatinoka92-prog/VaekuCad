@@ -327,8 +327,10 @@ public class RulesTests
     [Fact]
     public void IdenticalColumnsShareAMark()
     {
+        // RK-28: ato ku trarët kërkojnë pak më shumë hekur marrin armimin e përbashkët me kolonat e mesit
+        var one = Demo.Build(); Pipeline.Detail(one, R, new List<string>()); Assert.Equal(new[] { 6, 6 }, Columns.Group(Columns.Stacks(one, R)).Select(g => g.Count));
         var p = Demo.Build();
-        Pipeline.Detail(p, R, new List<string>());
+        Pipeline.Detail(p, new Urim { ColumnAlike = 0 }, new List<string>());
         var groups = Columns.Group(Columns.Stacks(p, R));
         Assert.Equal(12, groups.Sum(g => g.Count));
         // anësoret, të mesit dhe ato ku hekuri i trarëve kërkon më shumë hekur te KATI 5 (ΣMRc ≥ 1.3·ΣMRb)

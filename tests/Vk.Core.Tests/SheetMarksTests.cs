@@ -13,7 +13,7 @@ namespace Vk.Core.Tests;
 /// <summary>Zgjedhjet e fletëve ndjekin elementin kur markat numërohen përsëri (T4 bëhet T5 pasi shtohet ose hiqet një element).</summary>
 public class SheetMarksTests(ITestOutputHelper o)
 {
-    static readonly Urim R = Urim.Default;
+    static readonly Urim R = new() { BeamAlike = 0, ColumnAlike = 0 };       // markat ndahen sipas armimit të secilit
     static VkProject Build(VkProject src, PlanFile? f = null) => PlanSession.Build(src, f ?? new PlanFile(), R, new ManualFile()).P;
     static PlanSession Without(VkProject src, params string[] ids)
     {

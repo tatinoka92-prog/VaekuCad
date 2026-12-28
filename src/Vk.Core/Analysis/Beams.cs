@@ -140,6 +140,10 @@ public sealed class BeamLine
     /// trarëve të tjerë të mos lëvizin. Bosh = pa ndryshime me dorë.
     /// </summary>
     public string Family { get; set; } = "";
+    /// <summary>Trarët që armohen njësoj me këtë (<see cref="Rules.BeamTypes"/>), me vetë linjën; null = armohet vetëm për kërkesat e veta.</summary>
+    internal List<BeamLine>? Kin { get; set; }
+    /// <summary>Kërkesat e vetë linjës kur te hapësirat është mbështjellësja e tipit.</summary>
+    internal Dictionary<BeamSpan, SpanReq> Own { get; } = new();
 
     public P3 At(double s, double v, double z) => new(A.X + U.X * s + V.X * v, A.Y + U.Y * s + V.Y * v, z);
     /// <summary>Pika 3D e pikës s (e shtrirë) përgjatë aksit, v anash, zr pingul me aksin nga maja e hapësirës (≤ 0 poshtë).</summary>
@@ -941,6 +945,16 @@ public static class Beams
     public static string Key(BeamLine ln)
     {
         string R(double v) => Num.K(v, 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder(ShapeKey(ln));
+        foreach (var x in ln.Rebar.OrderBy(x => x.Part).ThenBy(x => ln.SOf(x.Curve[0])).ThenBy(x => x.Curve[0].Z))
+            sb.Append($"{x.Part}{x.Dia}x{x.Count}:{string.Join(",", x.Curve.Select(q => $"{R(ln.SOf(q))}/{R(ln.VOf(q))}/{R(q.Z - ln.Z)}"))};");
+        return sb.ToString();
+    }
+
+    /// <summary>Pjesa e gjeometrisë te <see cref="Key"/>: vendi ose akset, mbështetjet, seksionet dhe kolonat mbi tra.</summary>
+    internal static string ShapeKey(BeamLine ln)
+    {
+        string R(double v) => Num.K(v, 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var sb = new System.Text.StringBuilder();
         // pa aks: vendi i saktë mbetet në çelës (vetëm katet bashkohen)
         string at = ln.Axis.Length > 0 && ln.Supports.Any(s => s.Grid.Length > 0) ? "" : $"{R(ln.A.X)},{R(ln.A.Y)},{Num.K(ln.U.X * 1000, 1)},{Num.K(ln.U.Y * 1000, 1)}";
@@ -948,8 +962,6 @@ public static class Beams
         foreach (var s in ln.Supports) sb.Append($"{s.Kind}:{s.Grid}:{R(s.S)}:{R(s.W)};");
         foreach (var s in ln.Spans) sb.Append($"{R(s.B)}x{R(s.H)}@{R(s.Off)};");
         foreach (var z in ln.Planted) sb.Append($"{z.Label}:{R(z.S0)}:{R(z.S1)};");
-        foreach (var x in ln.Rebar.OrderBy(x => x.Part).ThenBy(x => ln.SOf(x.Curve[0])).ThenBy(x => x.Curve[0].Z))
-            sb.Append($"{x.Part}{x.Dia}x{x.Count}:{string.Join(",", x.Curve.Select(q => $"{R(ln.SOf(q))}/{R(ln.VOf(q))}/{R(q.Z - ln.Z)}"))};");
         return sb.ToString();
     }
 

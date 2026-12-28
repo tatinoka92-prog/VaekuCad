@@ -16,11 +16,11 @@ public class BeamTests
 {
     static readonly Urim R = Urim.Default;
 
-    static (VkProject P, List<BeamLine> Lines, Urim R) Detailed()
+    static (VkProject P, List<BeamLine> Lines, Urim R) Detailed(Urim? rules = null)
     {
         var p = Demo.Beams();
-        Pipeline.Detail(p, R, new List<string>());
-        var r = R.For(p.Info);
+        Pipeline.Detail(p, rules ?? R, new List<string>());
+        var r = (rules ?? R).For(p.Info);
         return (p, Beams.Lines(p), r);
     }
 
@@ -273,7 +273,7 @@ public class BeamTests
     [Fact]
     public void IdenticalFloorsShareOneBeamGroup()
     {
-        var (p, lines, r) = Detailed();
+        var (p, lines, r) = Detailed(new Urim { BeamAlike = 0 });
         var groups = Beams.Group(lines);
         // katet 1 dhe 2 janë identike: çdo linjë e katit 1 ka shoqen në të njëjtin grup
         Assert.Contains(groups, g => g.Count == 2 && g.Lines.Select(l => l.Level).OrderBy(x => x).SequenceEqual(new[] { "KATI 1", "KATI 2" }));
@@ -389,9 +389,9 @@ public class BeamTests
         // Urimi: "mos harro detajet e stafave" dhe "krehrin": çdo stafë e trarit ka skicën me L, stafat e dyfishta vendosjen,
         // dhe nën tra krehri ka një dhëmb për çdo stafë
         var p = Demo.Beams();
-        var log = new List<string>();
-        Pipeline.Detail(p, R, log);
-        var sheets = Pipeline.BeamSheets(p, R, log);
+        var log = new List<string>(); var own = new Urim { BeamAlike = 0 };      // markat një nga një: T7 është trau i aksit C
+        Pipeline.Detail(p, own, log);
+        var sheets = Pipeline.BeamSheets(p, own, log);
         var groups = Beams.Group(Beams.Lines(p));
         foreach (var s in sheets)
         {
