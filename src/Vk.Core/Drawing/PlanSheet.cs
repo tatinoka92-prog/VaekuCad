@@ -2076,7 +2076,7 @@ public static partial class PlanSheet
         double tx = (gb.MinX + gb.MaxX) / 2, ty = frame is null ? all.MaxY + 5 : Math.Max(row0 + frame.Over, all.MaxY) + 5;
         if (On(PlanNotes.Title) && window is null)
         {
-            int n0 = d.Items.Count; TitleCentered(d, new P2(tx, ty), title ?? ViewTitle(fl), $"SH. 1:{sc}");
+            int n0 = d.Items.Count; TitleCentered(d, new P2(tx, ty), title ?? ViewTitle(fl), $"SH. 1:{sc}", crop && bare ? Math.Max(120, all.W) : double.MaxValue);
             Tag(n0, PlanNotes.Title, lev, null, true, new P2(tx, ty + 4.2));
         }
         notes.Apply(d, sc); notes.DrawDims(d, p, fl, sc); notes.DrawTexts(d, p, fl.Levels, sc);
@@ -3298,11 +3298,12 @@ public static partial class PlanSheet
     }
 
     /// <summary>Titulli i planit në qendër: i trashë, i nënvizuar, me shkallën poshtë (si Union Bank).</summary>
-    static void TitleCentered(Drawing d, P2 at, string title, string scale)
+    /// <param name="maxW">Te plani i vogël (mbulesa e ashensorit) titulli i gjatë thyhet në rreshta, që të mos e zmadhojë pamjen.</param>
+    static void TitleCentered(Drawing d, P2 at, string title, string scale, double maxW = double.MaxValue)
     {
         const double h = 3.5;
-        var t = d.T(at + new P2(0, 4.2), h, title, Layers.Title, HA.Center, VA.Bottom, 0, true);
-        double w = t.Width;
+        var ls = TextMetrics.Width(title, h, true) <= maxW ? new List<string> { title } : TitleBlock.Wrap(title, maxW, h, true); double w = 0;
+        for (int i = 0; i < ls.Count; i++) w = Math.Max(w, d.T(at + new P2(0, 4.2 + (ls.Count - 1 - i) * 5.4), h, ls[i], Layers.Title, HA.Center, VA.Bottom, 0, true).Width);
         d.L(at + new P2(-w / 2, 3.2), at + new P2(w / 2, 3.2), Layers.Title);
         d.T(at + new P2(0, 2.4), 2.0, scale, Layers.Text, HA.Center, VA.Top);
     }

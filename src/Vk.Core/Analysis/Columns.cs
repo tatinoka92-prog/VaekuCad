@@ -456,8 +456,14 @@ public static class Columns
         foreach (var p in loc) { var d = new P2(p.X - p0.X, p.Y - p0.Y); if (d.Len > dir.Len) dir = d; }
         var u = dir.Len < 1 ? new P2(1, 0) : dir.Unit;
         var res = loc.Select(p => new P2(new P2(p.X - p0.X, p.Y - p0.Y).Dot(u), p.Z - p0.Z)).ToList();
-        if (!trueLength || !s.Inclined) return res;
+        if (!trueLength) return res;
         var tr = new List<P2> { res[0] };
+        if (!s.Inclined)
+        {
+            // këmba poshtë dhe kthimi sipër në drejtime të ndryshme (kolona mbi tra): skica i shpalos me gjatësinë e vërtetë, jo me hijen e tyre
+            for (int i = 1; i < loc.Count; i++) { double h = new P2(loc[i].X - loc[i - 1].X, loc[i].Y - loc[i - 1].Y).Len; tr.Add(tr[^1] + new P2(res[i].X < res[i - 1].X - 0.5 ? -h : h, loc[i].Z - loc[i - 1].Z)); }
+            return tr;
+        }
         for (int i = 1; i < res.Count; i++)
         {
             var seg = res[i] - res[i - 1];

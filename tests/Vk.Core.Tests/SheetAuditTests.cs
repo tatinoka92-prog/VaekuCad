@@ -96,4 +96,24 @@ public class SheetAuditTests
         }
         Assert.True(n > 0);
     }
+
+    /// <summary>Skica në tabelën e hekurit: brinjët mblidhen sa L. Kolona mbi tra e kishte këmbën dhe kthimin me hijen e tyre (19.5 + 270.5 + 26 për L = 335).</summary>
+    [Theory]
+    [InlineData("PlantedOnBeams")]
+    [InlineData("Build")]
+    [InlineData("Beams")]
+    [InlineData("Footings")]
+    [InlineData("StairTypes")]
+    public void Sketch_segments_add_up_to_the_length(string demo)
+    {
+        var p = demo switch { "PlantedOnBeams" => Demo.PlantedOnBeams(), "Beams" => Demo.Beams(), "Footings" => Demo.Footings(), "StairTypes" => Demo.StairTypes(), _ => Demo.Build() };
+        var r = new Urim(); Pipeline.Detail(p, r, new()); int n = 0;
+        foreach (var q in Quantities.All(p, r, null, true)) foreach (var b in q.Sched.Rows)
+        {
+            if (b.Sketch.Count < 2 || b.Role == BarRole.Stirrup) continue; double s = 0; n++;
+            for (int i = 1; i < b.Sketch.Count; i++) s += (b.Sketch[i] - b.Sketch[i - 1]).Len;
+            Assert.True(Math.Abs(s - b.LengthMm) <= 60, $"{q.Mark} poz. {b.Nr}: skica {s / 10:0.#} cm, L = {b.LengthMm / 10:0.#} cm");
+        }
+        Assert.True(n > 20);
+    }
 }
