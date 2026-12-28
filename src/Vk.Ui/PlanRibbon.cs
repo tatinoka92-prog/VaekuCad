@@ -64,7 +64,7 @@ public sealed partial class PlanWindow
     string Rib() => _cv.NotesMode ? "shenim" : _ed.Tool switch
     {
         PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => _ed.NewSlab == SlabKind.Raft ? "radier" : Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere", PlanTool.Found => FoundRib(),
-        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Ramp => "rampe", PlanTool.Text => "shkrim", PlanTool.Dim => "kuote", PlanTool.Dig => "germim", PlanTool.Measure or PlanTool.Area => "mat",
+        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Ramp => "rampe", PlanTool.Text => "shkrim", PlanTool.Dim => "kuote", PlanTool.Dig => "germim", PlanTool.Back => "sfond", PlanTool.Measure or PlanTool.Area => "mat",
         PlanTool.Line => _ed.Into switch { LineTo.Column => "kolone", LineTo.Beam => "tra", LineTo.Wall => _core ? "kafaz" : "mur", LineTo.Basement => "bazament", LineTo.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", LineTo.Hole => "hapje", _ => "vija" },
         _ => _ed.OneDig is not null && !OnBase ? "gropa" : "",
     };
@@ -100,6 +100,7 @@ public sealed partial class PlanWindow
         if (OnPo) { PoRibbon(Group, Big, Small); return; }
         var grid = Group("Rrjeta");
         Big(grid, "aks", "Aks", "+ Aks", "Hapësirat e akseve, aks i ri me dy pika, rrjetë e kthyer ose me hark; katet dhe materialet", () => Is("aks"), () => Tool(PlanTool.Axis), "aks");
+        Big(grid, "sfond", "Sfondi", "Plani i arkitektit", "DWG ose DXF nën planin tënd: vendoset me një pikë, mausi ngjitet te vijat e tij; nuk del te fletët", () => Is("sfond"), () => { Tool(PlanTool.Back); if (_ed.OneUnder is null) OpenUnder(); }, "sfondi");
         Big(grid, "kat", "Katet", "Katet…", "Numri i kateve, lartësitë dhe emrat; kat i ri, nëntokë, fshirja", never, () => { if (LevelsWindow.Ask(this, _ed)) _cv.Focus(); }, "katet");
         Big(grid, "kulla", "Kullat", "Kullat…", "Disa objekte mbi të njëjtën nëntokë: tip ose variant, vendi, emri dhe katet e secilit", never, () => { TowersWindow.Ask(this, _ed); _cv.Focus(); }, "kullat");
 
@@ -299,6 +300,7 @@ public sealed partial class PlanWindow
             {
                 title = "NISJA E PROJEKTIT"; bool blank = NewProject.Is(_s.Source), like = NewProject.From(_s.Source).Length > 0;
                 starts.Add(("Bosh", "Shkruaj hapësirat e akseve dhe lartësitë e kateve.", blank && !like, () => { if (blank && _s.Live.Elements.Count == 0 && !_s.Dirty && !like) Say("Projekti është bosh: shkruaj hapësirat te paneli djathtas, ose tërhiq akset."); else make("bosh"); }, "nisjaBosh"));
+                if (Host.ReadUnder is not null) starts.Add(("Nga plani i arkitektit", "Hap DWG ose DXF: akset merren prej tij dhe vizaton mbi të.", _ed.Unders.Any(), () => { Tool(PlanTool.Back); OpenUnder(_s.Live.Elements.Count == 0); }, "nisjaSfondi"));
                 starts.Add(("Nga Revit", "Merr strukturën që ekziston dhe vazhdo mbi të.", Session.RevitJson is not null && !blank, () => make("revit"), "nisjaRevit"));
                 starts.Add(("Si një objekt i mëparshëm", like ? $"Akset, katet dhe rregullat nga {NewProject.From(_s.Source)}." : "Merr rregullat, akset dhe katet nga një .vaeku.", like, () => make("vaeku"), "nisjaVaeku")); break;
             }

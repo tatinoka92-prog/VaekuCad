@@ -78,8 +78,8 @@ sealed partial class PlanCanvas : FrameworkElement
 
     public void Attach(PlanEditor ed)
     {
-        if (Ed is not null) { Ed.Changed -= InvalidateVisual; Ed.Changed -= AxesFollow; Ed.Changed -= TextFollow; }
-        Ed = ed; ed.Scale = Scale; ed.Changed += InvalidateVisual; ed.Changed += AxesFollow; ed.Changed += TextFollow;
+        if (Ed is not null) { Ed.Changed -= InvalidateVisual; Ed.Changed -= AxesFollow; Ed.Changed -= TextFollow; Ed.Changed -= UnderFollow; }
+        Ed = ed; ed.Scale = Scale; ed.Changed += InvalidateVisual; ed.Changed += AxesFollow; ed.Changed += TextFollow; ed.Changed += UnderFollow; _underSeen = UnderKey();
         _notes.Clear(); _noteHover = _hover = null; _axSel.Clear(); _axHover = null;
     }
 
@@ -171,6 +171,7 @@ sealed partial class PlanCanvas : FrameworkElement
             dc.PushTransform(new MatrixTransform(_zoom, 0, 0, _zoom, _pan.X + mx, _pan.Y + my));
             if (_paper is not null) { if (!_ground.TryGetValue(w, out var gg)) _ground[w] = gg = SheetPainter.Build(_paper.Ground, w); dc.DrawDrawing(gg); }
             if (_digItems is not null && Digs) { if (!_digGroups.TryGetValue(w, out var dg)) _digGroups[w] = dg = SheetPainter.Build(_digItems, w); dc.DrawDrawing(dg); }
+            PaintUnder(dc, ActualWidth, ActualHeight, mx, my);
             dc.DrawDrawing(g);
             dc.Pop();
         }
@@ -295,7 +296,7 @@ sealed partial class PlanCanvas : FrameworkElement
         foreach (var s in ed.GhostStairs) DrawStair(dc, s);
         foreach (var l in ed.GhostLinks) DrawLink(dc, l, true);
         if (ed.Tool == PlanTool.Axis) DrawAxes(dc, ed, used);
-        DrawAxisEnds(dc, ed);
+        DrawAxisEnds(dc, ed); DrawUnderGhost(dc, ed);
         DrawDimTool(dc, ed); DrawTexts(dc, ed); DrawDimHit(dc);
         if (ed.Tool == PlanTool.Load) DrawLoads(dc, ed, used);
         if (ed.Tool == PlanTool.Found) DrawFound(dc, ed, used);

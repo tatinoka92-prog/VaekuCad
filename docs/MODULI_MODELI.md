@@ -53,10 +53,34 @@ VAEKU struct → **Projekt i ri bosh** (Ctrl+N). Hapet plani me akset 1–5 / A�
 - **Katet**: emri dhe lartësia në tabelë, ose kuota që tërhiqet te figura "Katet në lartësi". **+ Kat sipër** hyn poshtë tarracës, **+ Nëntokë**
   mbi themel. **Kati tip**: ç'vizatohet te kati tip del vetë te katet e lidhura me të (kolona "tip", ose "Më vete" për ta ndarë).
 - **Materialet e para**: betoni, hekuri dhe duktiliteti për gjithë projektin.
+- **Nga plani i arkitektit**: hap DWG ose DXF; akset, emrat dhe hapësirat merren prej tij (shih 1a).
 - **Si një objekt i mëparshëm**: akset, katet dhe rregullat nga një `.vaeku`, pa strukturën e tij.
 - Pa rezultate nga MIDAS armimi është ai minimal i EC2/EC8: dritaret dhe kartat e shkruajnë "armim minimal, pa forca nga analiza".
 
 Kodi: `Edit/Plan/NewProject.cs`, `PlanGrids.cs`, `PlanEditorAxes.cs`, `Vk.Ui/PlanPanelsAxes.cs`. Prova në Windows: pjesa `fillimi`.
+
+## 1a. Plani i arkitektit në sfond
+
+Butoni **Sfondi** (ose "Nga plani i arkitektit" te nisja e projektit) hap një DWG ose DXF nën planin e katit. Vijat duken gri, vetëm te plani ku
+punohet: nuk dalin te fletët, te DWG-ja ose te PDF-ja.
+
+| Çfarë | Si |
+|---|---|
+| Merr akset | te projekti bosh, vetë kur hapet: çdo vijë që mbaron te një rreth me emër (1, 2 … A, B …) bëhet aks; aksi i parë vertikal dhe ai horizontal bien te (0, 0). Vizatimi i kthyer drejtohet. Pa rrathë merren vijat e gjata të shtresës së akseve, me emra me radhë |
+| Sipas akseve | te projekti me struktura: sfondi vendoset vetë kur akset e tij përputhen me ato të projektit, edhe kur është i kthyer ose me njësi tjetër |
+| Me 1 pikë, Me 2 pika | kliko pikën te sfondi, pastaj ku bie te struktura; me dy pika edhe kthehet, dhe me shenjën përkatëse ndryshon madhësinë |
+| Njësia | nga skedari; kur mungon ose jep një godinë me madhësi të pamundur, nga madhësia e vizatimit. Ndryshohet me mm, cm, m |
+| Merr kolonat | kliko një kolonë: çdo kontur i mbyllur 15 deri 300 cm i asaj shtrese bëhet kolonë (katrore, e kthyer, rrethore, e çfarëdo forme) |
+| Merr vijën | kliko një vijë: bëhet vijë e planit dhe "Ktheje në" e bën mur, tra, kolonë ose soletë; harku i copëtuar bëhet përsëri hark |
+| Ngjitja | çdo mjet ngjitet te skajet, meset, qendrat dhe vijat e sfondit; akset dhe elementet e strukturës kanë përparësi |
+| Shtresat | ndizen e fiken një nga një; ato që ishin të fikura te skedari nisin të fikura |
+
+- Një sfond mbi një kat, disa mbi të njëjtin kat, ose një "në çdo kat". Plani i katit tjetër bie vetë mbi akset kur hapet.
+- Lexohen vijat, polilinjat, vijat shumëfishe (MLINE, me hapjet), harqet, rrathët, elipsat, splinat, mbushjet SOLID, blloqet (edhe brenda njëri-tjetrit), kuotat dhe shkrimet e model space;
+  mbushjet HATCH, imazhet dhe XREF-et jo. DWG nga R13 e këtej, DXF. Deri në 250 000 vija.
+- Vizatimi i lexuar ruhet pranë projektit (`vk_sfondet.json`) dhe brenda `.vaeku`: skedari i arkitektit nuk duhet më. Vendosja, shtresat dhe ngjitja
+  kthehen me Ctrl+Z.
+- Te plugini i AutoCAD-it mjeti nuk hap skedarë: aty përdoret XREF.
 
 ## Hapi 3: ngarkesat
 

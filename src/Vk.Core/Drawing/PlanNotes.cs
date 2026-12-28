@@ -85,6 +85,10 @@ public sealed partial class PlanNotes
     /// <summary>Vijat ndihmëse (moduli "Vija"): të gjitha katet, me radhën si u vizatuan.</summary>
     public List<Edit.PlanLine> Lines { get; set; } = new();
 
+    /// <summary>Planet e arkitektit në sfond: ku bien vizatimet e lexuara (<see cref="Edit.UnderFile"/>). Vetëm në ekran, kurrë te fletët.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Edit.PlanUnder>? Back { get => Unders.Count > 0 ? Unders : null; set => Unders = value ?? new(); }
+    [JsonIgnore] public List<Edit.PlanUnder> Unders { get; private set; } = new();
+
     /// <summary>Gropat e gërmimit me mbrojtjen e çdo ane (moduli "Gërmimi").</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Rules.Dig>? Pits { get => Digs.Count > 0 ? Digs : null; set => Digs = value ?? new(); }
     [JsonIgnore] public List<Rules.Dig> Digs { get; private set; } = new();
@@ -94,7 +98,7 @@ public sealed partial class PlanNotes
     public void SetBound(List<List<string>> groups) => Bound = groups.Count > 0 ? groups : null;
 
     public static readonly PlanNotes None = new();
-    [JsonIgnore] public bool Empty => Lines.Count == 0 && Digs.Count == 0 && Cuts.Count == 0 && Texts.Count == 0 && Dims.Count == 0 && Pages.Count == 0 && Fit is null && Fits is not { Count: > 0 } && Bound is null && Plain;
+    [JsonIgnore] public bool Empty => Lines.Count == 0 && Unders.Count == 0 && Digs.Count == 0 && Cuts.Count == 0 && Texts.Count == 0 && Dims.Count == 0 && Pages.Count == 0 && Fit is null && Fits is not { Count: > 0 } && Bound is null && Plain;
     /// <summary>Asnjë etiketë ose kuotë e ndryshuar (vijat nuk numërohen).</summary>
     [JsonIgnore] public bool Plain => Off.Count == 0 && Items.Count == 0 && Axes.Count == 0 && Scale.Values.All(v => Math.Abs(v - 1) < 0.005);
 
@@ -138,7 +142,7 @@ public sealed partial class PlanNotes
         }
     }
 
-    public PlanNotes Clone() => new() { Bound = Bound?.Select(g => g.ToList()).ToList(), Fit = Fit, Fits = Fits is null ? null : new(Fits), Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Dims = Dims.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList(), ObjectCuts = Cuts.Select(c => c.Copy()).ToList(), Pages = Pages.ToDictionary(k => k.Key, k => k.Value.Copy()) };
+    public PlanNotes Clone() => new() { Bound = Bound?.Select(g => g.ToList()).ToList(), Fit = Fit, Fits = Fits is null ? null : new(Fits), Scale = new(Scale), Off = new(Off), Items = Items.ToDictionary(k => k.Key, k => k.Value.Copy()), Axes = Axes.ToDictionary(k => k.Key, k => k.Value.Copy()), Texts = Texts.Select(t => t.Copy()).ToList(), Dims = Dims.Select(t => t.Copy()).ToList(), Lines = Lines.Select(l => l.Copy()).ToList(), Back = Unders.Select(u => u.Copy()).ToList(), Pits = Digs.Select(g => g.Copy()).ToList(), ObjectCuts = Cuts.Select(c => c.Copy()).ToList(), Pages = Pages.ToDictionary(k => k.Key, k => k.Value.Copy()) };
 
     /// <summary>Id e lirë për një vijë të re: "v1", "v2" …</summary>
     public string NextDig() { int i = 1; while (Digs.Any(d => d.Id == $"g{i}")) i++; return $"g{i}"; }

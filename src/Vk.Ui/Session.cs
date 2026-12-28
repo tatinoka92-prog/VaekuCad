@@ -70,6 +70,24 @@ static class Session
     /// <summary>U hap një projekt ose ndryshuan rregullat, dhe projekti u armua (thirret në fillin që e bëri).</summary>
     public static event Action? RulesChanged;
     public static string? PlanPath => Folder is null ? null : Path.Combine(Folder, PlanFile.FileName);
+    /// <summary>Planet e arkitektit në sfond (vk_sfondet.json).</summary>
+    public static string? UnderPath => Folder is null ? null : Path.Combine(Folder, UnderFile.FileName);
+    /// <summary>Vizatimet e lexuara të sfondit.</summary>
+    public static UnderFile Under { get; private set; } = new();
+    static string _underWas = "";
+    /// <summary>
+    /// Shkruan vizatimet që përdorin këto shënime dhe ato të ruajturat; të tjerat mbeten vetëm në kujtesë (zbrapsja i kthen). Skedari është i madh, prandaj
+    /// shkruhet vetëm kur ndryshon lista.
+    /// </summary>
+    public static void KeepUnder(UnderFile all, PlanNotes notes)
+    {
+        lock (Gate)
+        {
+            Under = all; if (UnderPath is not { } path) return; var use = notes.Unders.Concat(SheetOpt.Plan?.Unders ?? new()).Select(u => u.Drawing).ToHashSet();
+            var keep = all.Drawings.Where(d => use.Contains(d.Id)).ToList(); string now = string.Join("|", keep.Select(d => $"{d.Id}:{d.Name}:{d.Paths.Count}:{d.Origin}")); if (now == _underWas) return;
+            new UnderFile { Drawings = keep }.Save(path); _underWas = now;
+        }
+    }
     public static string? InfoPath => Folder is null ? null : Path.Combine(Folder, ProjectFile.FileName);
     public static string? SheetOptPath => Folder is null ? null : Path.Combine(Folder, "vk_fletet.json");
 
@@ -160,6 +178,7 @@ static class Session
         SheetOpt = LoadSide(SheetOptPath, SheetOptions.Load, () => new SheetOptions(), "zgjedhjet e fletëve dhe shënimet e planit");
         if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
         Plan = LoadSide(PlanPath, PlanFile.Load, () => new PlanFile(), "ndryshimet e planit");
+        Under = LoadSide(UnderPath, UnderFile.Load, () => new UnderFile(), "planet e arkitektit në sfond"); _underWas = "?";
         Info = LoadSide(InfoPath, ProjectFile.Load, () => new ProjectFile(), "të dhënat e projektit");
         Source!.Results = LoadSide(Beside(Vk.Core.Sources.MidasForces.FileName), Vk.Core.Sources.MidasForces.Read, () => null, "forcat e MIDAS-it: kolonat dhe trarët u armuan pa to");
         LoadSide(Beside(Vk.Core.Sources.MidasMap.FileName), Vk.Core.Sources.MidasMap.Read, () => null, "numrat e elementeve te MIDAS: për të marrë forcat dërgoje përsëri"); Panels();
@@ -264,7 +283,7 @@ static class Session
                 Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
             }
             SheetOpt.Plan = notes.Empty ? null : notes.Clone(); if (geo) FollowSheets(false);
-            SaveSheetOpt();
+            SaveSheetOpt(); if (Under.Drawings.Count > 0) KeepUnder(Under, notes);
         }
         RulesChanged?.Invoke();
     }

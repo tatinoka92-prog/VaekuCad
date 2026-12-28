@@ -29,7 +29,7 @@ static class Program
         Host.Link = Output.Link;
         Host.Design = (kind, marks, layouts) => Output.ToCad(SheetKinds.Of(kind), marks, layouts);
         Host.ExportSheets = (owner, kind, marks) => Output.AskFile(owner, SheetKinds.Of(kind), marks, "dwg");
-        Host.SaveIfc = Output.AskIfc;
+        Host.SaveIfc = Output.AskIfc; Host.ReadUnder = Output.AskUnder;
         Host.DrawPack = (pack, layouts) => Output.Draw(() => new[] { pack }, layouts);
         Host.SavePack = (owner, what, ext, make) => Output.AskFile(owner, what, ext, () => new[] { make() });
 

@@ -25,6 +25,8 @@ public sealed class PlanSession
     public Urim Rules { get; private set; }
     public PlanFile File { get; private set; }
     public PlanNotes Notes { get; private set; }
+    /// <summary>Vizatimet e arkitektit të lexuara (sfondi); ruhen më vete, jo me çdo hap të zbrapsjes.</summary>
+    public UnderFile Under { get; set; } = new();
     /// <summary>Gjeometria e tanishme: burimi me të gjitha ndryshimet (pa hekurin).</summary>
     public VkProject Live { get; private set; } = new();
     public List<string> Log { get; } = new();

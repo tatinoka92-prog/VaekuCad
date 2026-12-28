@@ -109,6 +109,7 @@ public sealed partial class PlanWindow
         if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found or PlanTool.Ramp or PlanTool.Text or PlanTool.Dim) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Axis) { AxisPanel(); Foot(); return; }
+        if (_ed.Tool == PlanTool.Back && _ed.SelLines.Count == 0) { UnderPanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Load) { LoadsPanel(); Foot(); return; }
         if (_ed.OpeningOf() is { } op) { OpeningPanel(op); Foot(); return; }
         var sel = _ed.Selected.ToList();

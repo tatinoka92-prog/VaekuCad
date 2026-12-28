@@ -51,6 +51,8 @@ public sealed class WorkFolder
     /// <summary>Skedarët e ndryshimeve pranë modelit.</summary>
     public static readonly string[] Side = { "vk_manual.json", PlanFile.FileName, RuleStore.FileName, ProjectFile.FileName, SheetsName, Sources.MidasMap.FileName, Sources.MidasForces.FileName, Report.ReportInput.FileName };
     public const string SheetsName = "vk_fletet.json";
+    /// <summary>Çfarë kopjohet nga dosja e burimit: ndryshimet dhe planet e arkitektit në sfond (të mëdha, prandaj krahasohen si modeli, jo si ndryshimet).</summary>
+    static readonly string[] Beside = Side.Append(UnderFile.FileName).ToArray();
     /// <summary>Pjesët e skedarit .vaeku që ky version nuk i njeh, me emrat e tyre: nuk lexohen, por kthehen te skedari kur ruhet.</summary>
     public const string OtherName = "te_tjera";
 
@@ -118,7 +120,7 @@ public sealed class WorkFolder
     /// <summary>Kopjon ndryshimet e ruajtura pranë modelit të hapur drejt nga burimi.</summary>
     public void SetEdits(string dir)
     {
-        foreach (var n in Side)
+        foreach (var n in Beside)
         {
             string from = Path.Combine(dir, n), to = Path.Combine(Dir, n);
             if (System.IO.File.Exists(from)) System.IO.File.Copy(from, to, true); else System.IO.File.Delete(to);
@@ -137,14 +139,14 @@ public sealed class WorkFolder
         var res = new List<(string, string)>();
         if (Revit is { } r) res.Add((RevitName, r));
         if (Midas is { } m) foreach (var f in Directory.EnumerateFiles(m, "*.json").OrderBy(f => f, StringComparer.Ordinal)) res.Add(($"{MidasName}/{Path.GetFileName(f)}", f));
-        foreach (var n in Side) if (Path.Combine(Dir, n) is var f && System.IO.File.Exists(f)) res.Add((n, f));
+        foreach (var n in Beside) if (Path.Combine(Dir, n) is var f && System.IO.File.Exists(f)) res.Add((n, f));
         res.AddRange(Others(Dir)); return res;
     }
 
     /// <summary>Ku shkon një skedar i zip-it; null = kreu, një dosje ose një emër që nuk mund të jetë skedar këtu.</summary>
     internal string? Target(string entry)
     {
-        if (entry == RevitName || Side.Contains(entry)) return Path.Combine(Dir, entry);
+        if (entry == RevitName || Beside.Contains(entry)) return Path.Combine(Dir, entry);
         var p = entry.Split('/');
         return p.Length == 2 && p[0] == MidasName && p[1].EndsWith(".json", StringComparison.OrdinalIgnoreCase) && p[1].IndexOfAny(Bad) < 0 ? Path.Combine(Dir, MidasName, p[1]) : Other(entry);
     }

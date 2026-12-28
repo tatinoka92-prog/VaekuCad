@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using Vk.Core.Drawing;
+using Vk.Core.Edit;
 using Vk.Core.Mcp;
 using Vk.Export;
 
@@ -86,6 +87,20 @@ static class Output
     /// <summary>Dialogu "Ruaj si" dhe eksporti. <paramref name="ext"/> = formati i parazgjedhur (dwg, dxf, pdf).</summary>
     public static Task<string> AskFile(Window owner, IReadOnlyList<SheetKind> kinds, IReadOnlyCollection<string>? marks, string ext, Action<string>? busy = null, bool typical = false) =>
         AskFile(owner, (kinds.Count == 1 ? kinds[0].Codes.Replace(", ", "_") : "PROJEKTI") + (typical ? "_oponenca" : ""), ext, () => Build(kinds, Set(marks), new List<string>(), typical), busy);
+
+    static string? _underDir;
+    /// <summary>Plani i arkitektit për sfond: zgjidhet dhe lexohet jashtë fillit të dritares.</summary>
+    public static async Task<(UnderDrawing? Drawing, string Text)> AskUnder(Window owner)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Hap planin e arkitektit", Filter = "Vizatime (*.dwg, *.dxf)|*.dwg;*.dxf", CheckFileExists = true, InitialDirectory = _underDir ?? "" };
+        if (dlg.ShowDialog(owner) != true) return (null, "Asnjë plan nuk u hap."); _underDir = Path.GetDirectoryName(dlg.FileName);
+        try
+        {
+            var d = await Task.Run(() => UnderRead.Read(dlg.FileName)); var b = d.Bounds;
+            return (d, $"{d.Name}: {d.Paths.Count} vija në {d.Layers.Count} shtresa, {b.W / 1000:0.0} × {b.H / 1000:0.0} m.");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return (null, ex.Message); }
+    }
 
     /// <summary>Modeli 3D në IFC4 (Revit, ArchiCAD, Tekla, BIMcollab).</summary>
     public static async Task<string> AskIfc(Window owner, Vk.Core.VkProject p, Vk.Core.Rules.Urim r, string name)

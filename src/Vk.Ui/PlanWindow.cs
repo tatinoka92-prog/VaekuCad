@@ -207,7 +207,7 @@ public sealed partial class PlanWindow : Window
     {
         lock (Session.Gate)
         {
-            _s = new PlanSession(Session.Source!, Session.Plan, Session.SheetOpt.Plan, Session.Rules, Session.Manual);
+            _s = new PlanSession(Session.Source!, Session.Plan, Session.SheetOpt.Plan, Session.Rules, Session.Manual) { Under = Session.Under };
             _built = null;
         }
         var fl = _s.Floors();
