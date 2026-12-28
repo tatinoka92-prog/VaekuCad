@@ -126,6 +126,7 @@ public sealed partial class PlanEditor
 
     void PickStair(PlanEl pick, bool whole)
     {
+        if (whole && PoolParts(pick.E) is { } pool) { foreach (var e in pool) if (!Sel.Contains(e.Id)) Sel.Add(e.Id); return; }
         if (!whole || StairOf(pick.Id) is not { Count: > 1 } g) { Sel.Add(pick.Id); return; }
         foreach (var e in g) if (Lv.Get(e.Id) is not null && !Sel.Contains(e.Id)) Sel.Add(e.Id);
     }

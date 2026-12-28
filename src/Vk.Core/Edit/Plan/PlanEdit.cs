@@ -83,8 +83,13 @@ public static partial class PlanEdit
         // shkalla e lëvizur, e kopjuar ose e fshirë merr me vete hapjen e saj në soletë
         List<StairPlan.Shaft>? shafts = null; Func<IEnumerable<string>, List<StairPlan.Shaft>> find = l => StairPlan.Shafts(p, l); bool carry = op.Kind is PlanKinds.Move or PlanKinds.Copy or PlanKinds.CopyTo or PlanKinds.Rotate or PlanKinds.Mirror or PlanKinds.Delete or PlanKinds.Vertex or PlanKinds.Edge or PlanKinds.Outline;
         if (op.Stair is { Hole: true } || op.Stair is null && carry && x.Set.Any(e => e.Cat == Cat.Stair)) shafts = find(op.Ids);
-        // rampa po ashtu: hapja del nga lartësia e lirë mbi të
-        else if (op.Cut || carry && x.Set.Any(Rules.RampDesign.IsRamp)) { find = l => RampPlan.Shafts(p, l, Rules.Urim.Default.RampHeadroom + 100); shafts = find(op.Ids); }
+        // rampa po ashtu: hapja del nga lartësia e lirë mbi të; pishina: hapja është faqja e ujit
+        else if (op.Cut || carry && x.Set.Any(e => Rules.RampDesign.IsRamp(e) || Rules.PoolDesign.IsPoolSlab(e)))
+        {
+            bool pools = op.Cut || x.Set.Where(Rules.PoolDesign.IsPoolSlab).ToList() is { Count: > 0 } ps && PoolPlan.Shafts(p, ps.Select(e => e.Id), true).Count == ps.Count;
+            find = l => { var i = l.ToList(); var r = RampPlan.Shafts(p, i, Rules.Urim.Default.RampHeadroom + 100); if (pools) r.AddRange(PoolPlan.Shafts(p, i)); return r; }; shafts = find(op.Ids);
+        }
+        if (shafts is not null) x.Own = StairPlan.HolesOf(p, shafts);
         switch (op.Kind)
         {
             case PlanKinds.Opening or PlanKinds.OpeningEdit or PlanKinds.OpeningDelete: PlanOpenings.Apply(p, op, x.Res, x.Set, x.Name); return x.Res;
@@ -126,6 +131,8 @@ public static partial class PlanEdit
         public readonly VkProject P; public readonly PlanOp Op; readonly Func<Element, string> name;
         public List<Element> Set = new();
         public readonly PlanResult Res = new();
+        /// <summary>Hapjet e shkallës, rampës ose pishinës që lëviz: rihapen te vendi i ri, muret e saj nuk i tërheqin.</summary>
+        public HashSet<List<P3>> Own = new(ReferenceEqualityComparer.Instance);
         public Ctx(VkProject p, PlanOp op, Func<Element, string> n) { P = p; Op = op; name = n; }
         public string Name(Element e) => name(e);
         public void Say(Element e, string what, string value, Impact i = Impact.Info)
@@ -363,7 +370,7 @@ public static partial class PlanEdit
                 ring.Clear(); ring.AddRange(r3); any = true;
             }
             Ring(s.Outline);
-            foreach (var h in s.Holes) Ring(h);
+            foreach (var h in s.Holes) if (!x.Own.Contains(h)) Ring(h);
             if (bad) x.Say(s, "konturi do prishej: soleta mbeti si ishte", "", Impact.Bad);
             if (any)
             {

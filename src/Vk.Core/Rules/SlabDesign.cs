@@ -783,7 +783,7 @@ public static class SlabDesign
         // ngarkesat e vizatuara te plani (fusha, muret ndarëse); pa to ato të rregullave
         (AreaLoad On, double P) Press(int pi)
         {
-            var (pn, pa) = areas[pi]; var on = Loads.Design(p, r, fl, pa, r.SlabG2, pn.S.Kind switch { SlabKind.Other or SlabKind.Ramp => r.SlabQOther, SlabKind.Pool => r.SlabQPool, _ => r.SlabQ });
+            var (pn, pa) = areas[pi]; var on = Loads.Design(p, r, fl, pa, r.SlabG2, pn.S.Kind switch { SlabKind.Other or SlabKind.Ramp => r.SlabQOther, SlabKind.Pool => PoolDesign.Water(fl.Z, pn.S.Z, r), _ => r.SlabQ });
             return (on, 1.35 * (25 * pn.S.H / 1000 + on.G) + 1.5 * on.Q);
         }
 

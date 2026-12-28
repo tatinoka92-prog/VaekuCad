@@ -391,6 +391,24 @@ public static partial class PlanScript
                     ok = ed.AddRamp(f.Value, pts, new RampSpec(Or("width", df.W), Or("t", df.T), Or("radius", df.R), sd.Value, Or("wall", df.WallT), McpProtocol.Bool(a, "opening", true)), McpProtocol.Num(a, "sweep", 360), S("from"), S("to"), rl.Value);
                     break;
                 }
+                case "add_pool" or "set_pool":
+                {
+                    bool set = what == "set_pool"; PoolForm? f = S("shape").ToLowerInvariant() switch { "" or "rect" => PoolForm.Rect, "circle" => PoolForm.Circle, "poly" => PoolForm.Poly, _ => null };
+                    if (f is null) return Stop($"shape '{a["shape"]}' nuk njihet (rect, circle, poly)");
+                    PoolFace? fc = S("face").ToLowerInvariant() switch { "" or "water" => PoolFace.Water, "outer" => PoolFace.Outer, _ => null }; if (fc is null) return Stop($"face '{a["face"]}' nuk njihet (water, outer)");
+                    PoolSpec Spec(PoolSpec c)
+                    {
+                        if (N("depth") > 0) c = c.To(N("depth")); if (N("wall") > 0) c = c with { WallT = N("wall") }; if (N("t") > 0) c = c with { T = N("t") }; if (a["out"] is not null) c = c with { Out = Math.Max(0, N("out")) };
+                        if (a["drop"] is not null) c = c with { Drop = N("drop") }; return c with { Cut = McpProtocol.Bool(a, "opening", c.Cut) };
+                    }
+                    if (set)
+                    {
+                        if (ed.S.Live.Elements.FirstOrDefault(x => x.Id == S("id")) is not { } pe || !Rules.PoolDesign.IsPoolSlab(pe)) return Stop($"'{S("id")}' nuk është fundi i një pishine në {lv.Name}"); if (!ed.SelectPool(S("id"))) return Stop("pishina nuk ka muret e saj në këtë plan");
+                        ok = ed.EditPool(Spec, N("lx") > 0 && N("ly") > 0 ? (N("lx"), N("ly")) : null, N("radius") > 0 ? N("radius") : null); break;
+                    }
+                    var pts = Pts(); if (pts.Count < (f == PoolForm.Poly ? 3 : 2)) return Stop(f == PoolForm.Poly ? "points: duhen të paktën 3 pika për shape 'poly'" : "points: duhen 2 pika (rect: dy cepat; circle: qendra dhe një pikë në rreth)");
+                    ok = ed.AddPool(f.Value, pts, Spec(new PoolSpec()), fc.Value, McpProtocol.Num(a, "angle", 0), (a["bulge"] as JsonArray)?.Select(x => McpProtocol.Num(new JsonObject { ["v"] = x?.DeepClone() }, "v", 0)).ToList()); break;
+                }
                 case "set_stair":
                 {
                     if (!ed.SelectStair(S("id"))) return Stop($"'{S("id")}' nuk është shkallë në {lv.Name}"); if (ed.Stair is not { Spec: { } now }) return Stop("shkalla ka krahë të lakuar: ndryshohet te Revit-i");
@@ -563,7 +581,7 @@ public static partial class PlanScript
                 case "towers" or "tower_add" or "tower_move" or "tower_rename" or "tower_link" or "tower_delete":
                     if (Towers(ed, what, a, N) is { } no) return Stop(no);
                     ok = true; lv = ed.Level; break;
-                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, fill_slab, add_line, convert_line, delete_line, add_text, delete_text, add_dim, delete_dim, sheet, dig, delete_dig, section, delete_section, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
+                default: return Stop($"'{what}' nuk njihet (move, copy, mirror, array, copy_to_levels, group_walls, ungroup_walls, stretch, rotate, size, height, slab, joists, delete, add_column, add_beam, add_wall, add_slab, fill_slab, add_line, convert_line, delete_line, add_text, delete_text, add_dim, delete_dim, sheet, dig, delete_dig, section, delete_section, opening, add_opening, edit_opening, delete_opening, add_stair, set_stair, add_ramp, add_pool, set_pool, measure, levels, level_add, level_delete, level_set, level_names, towers, tower_add, tower_move, tower_rename, tower_link, tower_delete)");
             }
             if (!ok) return Stop(ed.Message.Length > 0 ? ed.Message : "nuk u zbatua");
             done++;

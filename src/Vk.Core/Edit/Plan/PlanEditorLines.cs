@@ -34,10 +34,10 @@ public sealed partial class PlanEditor
 
     static string LineCount(int n) => n == 1 ? "1 vijë" : $"{n} vija";
 
-    bool PolyNow => Tool == PlanTool.Slab && SlabForm == SlabForm.Poly || Tool == PlanTool.Line && LineForm == LineForm.Poly;
-    bool RectNow => Tool == PlanTool.Hole || Tool == PlanTool.Slab && SlabForm == SlabForm.Rect || Tool == PlanTool.Line && LineForm == LineForm.Rect || Tool == PlanTool.Dig && DigForm == DigForm.Rect || StairBoxNow;
-    bool CircleNow => Tool == PlanTool.Slab && SlabForm == SlabForm.Circle || Tool == PlanTool.Line && LineForm == LineForm.Circle;
-    double RectRot => Tool is PlanTool.Line or PlanTool.Dig ? RectAngle * Math.PI / 180 : Tool == PlanTool.Stair ? StairRot * Math.PI / 180 : 0;
+    bool PolyNow => Tool == PlanTool.Slab && SlabForm == SlabForm.Poly || Tool == PlanTool.Line && LineForm == LineForm.Poly || Tool == PlanTool.Pool && PoolForm == PoolForm.Poly;
+    bool RectNow => Tool == PlanTool.Hole || Tool == PlanTool.Slab && SlabForm == SlabForm.Rect || Tool == PlanTool.Line && LineForm == LineForm.Rect || Tool == PlanTool.Dig && DigForm == DigForm.Rect || Tool == PlanTool.Pool && PoolForm == PoolForm.Rect || StairBoxNow;
+    bool CircleNow => Tool == PlanTool.Slab && SlabForm == SlabForm.Circle || Tool == PlanTool.Line && LineForm == LineForm.Circle || Tool == PlanTool.Pool && PoolForm == PoolForm.Circle;
+    double RectRot => Tool is PlanTool.Line or PlanTool.Dig or PlanTool.Pool ? RectAngle * Math.PI / 180 : Tool == PlanTool.Stair ? StairRot * Math.PI / 180 : 0;
     /// <summary>Përmasat e shkruara (gjerësi; lartësi) nga ana e kursorit, në drejtimin e drejtkëndëshit.</summary>
     P2 BoxBy(P2 v, P2 to) { var d = to.Rot(-RectRot); return new P2(Math.Abs(v.X) * (d.X < 0 ? -1 : 1), Math.Abs(v.Y) * (d.Y < 0 ? -1 : 1)).Rot(RectRot); }
 

@@ -64,7 +64,7 @@ public sealed partial class PlanWindow
     string Rib() => _cv.NotesMode ? "shenim" : _ed.Tool switch
     {
         PlanTool.Column => "kolone", PlanTool.Beam => "tra", PlanTool.Wall => _ed.Basement ? "bazament" : "mur", PlanTool.Slab => _ed.NewSlab == SlabKind.Raft ? "radier" : Joisty(_ed.NewSlab) ? "traveta" : "solete", PlanTool.Hole => "hapje", PlanTool.Opening => "dere", PlanTool.Found => FoundRib(),
-        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Ramp => "rampe", PlanTool.Text => "shkrim", PlanTool.Dim => "kuote", PlanTool.Dig => "germim", PlanTool.Back => "sfond", PlanTool.Measure or PlanTool.Area => "mat",
+        PlanTool.Axis => "aks", PlanTool.Load => "ngarkese", PlanTool.Stair => "shkalle", PlanTool.Ramp => "rampe", PlanTool.Pool => "pishine", PlanTool.Text => "shkrim", PlanTool.Dim => "kuote", PlanTool.Dig => "germim", PlanTool.Back => "sfond", PlanTool.Measure or PlanTool.Area => "mat",
         PlanTool.Line => _ed.Into switch { LineTo.Column => "kolone", LineTo.Beam => "tra", LineTo.Wall => _core ? "kafaz" : "mur", LineTo.Basement => "bazament", LineTo.Slab => Joisty(_ed.NewSlab) ? "traveta" : "solete", LineTo.Hole => "hapje", _ => "vija" },
         _ => _ed.OneDig is not null && !OnBase ? "gropa" : "",
     };
@@ -113,6 +113,7 @@ public sealed partial class PlanWindow
         Big(el, "traveta", "Traveta", "+ Traveta", "Soletë me traveta: e kryqëzuar ose në një drejtim, me polisterol ose tullë", () => Is("traveta"), () => { if (!Joisty(_ed.NewSlab)) NewKind(SlabKind.JoistCross); Tool(PlanTool.Slab); });
         Big(el, "shkalle", "Shkallë", "+ Shkallë", "Një krah, në vijë, U, L, me kënd ose tre krahë; hapja në soletë krijohet vetë", () => Is("shkalle"), () => Tool(PlanTool.Stair));
         Big(el, "rampe", "Rampë", "+ Rampë", "Kliko ku nis, ku kthen dhe ku mbaron: pjerrësia, kalimet, muret anash dhe hapja në soletë dalin vetë", () => Is("rampe"), Ramp, "rampe");
+        Big(el, "pishine", "Pishinë", "+ Pishinë", "Vizato faqen e ujit: fundi, muret dhe hapja në soletë dalin vetë; drejtkëndëshe, rrethore ose me polilinjë", () => Is("pishine"), Pool, "pishine");
 
         var fd = Group("Themelet dhe gropa");
         Big(fd, "radier", "Radier", "+ Radier", "Pllaka e themelit: kontura del nga muret e bazamentit ose nga kolonat, ose me polilinjë", () => Is("radier"), () => Found(FoundMode.Raft), "radier");
@@ -254,6 +255,7 @@ public sealed partial class PlanWindow
                 M("Rreth", null, L(LineForm.Circle), "Qendra dhe rrezja", () => Into(LineTo.Wall, LineForm.Circle, false, true)); break;
             case "radier" or "themel" or "pilote": FoundModes(Rib(), M); break;
             case "rampe": RampModes(M); break;
+            case "pishine": PoolModes(M); break;
             case "shkrim":
                 M("Shkrim i lirë", null, _ed.TextKind == TextKind.Free, "Kliko vendin dhe shkruaj", () => _ed.TextKind = TextKind.Free); M("Shënim me shigjetë", null, _ed.TextKind == TextKind.Arrow, "Kliko elementin, pastaj vendin e shkrimit", () => _ed.TextKind = TextKind.Arrow); break;
             case "solete" or "traveta":
@@ -306,6 +308,7 @@ public sealed partial class PlanWindow
             }
             case "radier" or "themel" or "pilote": FoundGallery(kind, ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "rampe": RampGallery(ref title, ref sizesTitle, Add, Sz, k => key = k); break;
+            case "pishine": PoolGallery(ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "ngarkese": LoadGallery(ref title, ref sizesTitle, Add, Sz, k => key = k); break;
             case "kolone":
                 title = "MODELET E KOLONAVE";

@@ -486,8 +486,8 @@ public static class StairPlan
     /// <summary>Një shkallë e një kati me gjurmën e saj, para dhe pas ndryshimit.</summary>
     internal sealed record Shaft(string Key, double Z, List<P2> Foot, string Mark, string Id)
     {
-        /// <summary>Për kë hapet soleta: "shkallën" ose "rampën".</summary>
-        public string For { get; init; } = "shkallën"; public string Of => For == "rampën" ? "rampës" : "shkallës"; public string From => For == "rampën" ? "rampa" : "shkalla";
+        /// <summary>Për kë hapet soleta: "shkallën", "rampën" ose "pishinën".</summary>
+        public string For { get; init; } = "shkallën"; public string Of => For switch { "rampën" => "rampës", "pishinën" => "pishinës", _ => "shkallës" }; public string From => For switch { "rampën" => "rampa", "pishinën" => "pishina", _ => "shkalla" };
     }
 
     /// <summary>Shkallët që kanë njërin nga elementet <paramref name="ids"/>.</summary>
@@ -525,6 +525,19 @@ public static class StairPlan
             }
         List<Element> Slabs(double z) => p.Of(Cat.Slab).Where(s => s.Outline.Count > 2 && s.Role.Length == 0 && PlanSheet.KindOf(s) != SlabKind.Ramp && Math.Abs(s.Outline.Max(q => q.Z) - z) <= 200).ToList();
         void Say(Element e, string what, string value, Impact i = Impact.Info) => res.Effects.AddIfNew(new PlanEffect(e.Id, name(e), what, value, i));
+    }
+
+    /// <summary>Hapjet e soletave që janë pikërisht ato të <paramref name="l"/>.</summary>
+    internal static HashSet<List<P3>> HolesOf(VkProject p, List<Shaft> l)
+    {
+        var res = new HashSet<List<P3>>(ReferenceEqualityComparer.Instance);
+        foreach (var a in l)
+            foreach (var s in p.Of(Cat.Slab).Where(s => s.Holes.Count > 0 && s.Outline.Count > 2 && s.Role.Length == 0 && Math.Abs(s.Outline.Max(q => q.Z) - a.Z) <= 200))
+            {
+                var cut = Region2.And(new[] { Region2.Of(Ring(s.Outline)) }, new[] { Region2.Of(a.Foot) }).Where(x => Geo.Area(x) > 5e4).Select(x => Geo.Clean(x)).ToList();
+                foreach (var h in s.Holes.Where(h => h.Count > 2 && cut.Any(c => Same(Ring(h), c, 25)))) res.Add(h);
+            }
+        return res;
     }
 
     static List<P2> Ring(List<P3> l) => l.Select(q => q.XY).ToList();

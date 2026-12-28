@@ -429,9 +429,14 @@ Step 'shkallët: rreshti i dytë' { Tjetri 'llojet' }
 }
 
 # --------------------------------------------------------------- plani i strukturave
-if ((Pjesa 'plani') -or (Pjesa 'plani2') -or (Pjesa 'fillimi')) {
+if ((Pjesa 'plani') -or (Pjesa 'plani2') -or (Pjesa 'plani3') -or (Pjesa 'fillimi')) {
 function Pln { Win 'Plani i strukturave$' 10 }
 function Stat { (ById 'gjendja').Current.Name }
+function HapPlanin { [void](Demo '^Plan i plotë'); [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; Kerko 'C/2'; "$(PTxt '^KATET ·') · $(PTxt '^K\d+ C/2$') · $(Harta)" }
+function MbyllPlanin {
+  if ((Ndryshime) -ne 0) { throw "mbetën $(Ndryshime) ndryshime" }; CloseWin (Pln); if (Box '' 2) { throw 'pyeti para mbylljes pa pasur ndryshime' }
+  if (@(Tops | Where-Object { $_.Current.Name -match 'Plani i strukturave$' }).Count) { throw 'dritarja nuk u mbyll' }; 'u mbyll'
+}
 function PTxt([string]$rx, [int]$sec = 10) { (Get-One $rx 'Text' $sec (Pln)).Name }
 function Cxy { $t = (ById 'koordinatat').Current.Name; if ($t -notmatch '^X (-?[\d.]+) · Y (-?[\d.]+)') { throw "koordinatat: '$t'" }; $i = [Globalization.CultureInfo]::InvariantCulture; [double]::Parse($Matches[1], $i), [double]::Parse($Matches[2], $i) }
 # shkalla e pamjes: dy pika të ekranit dhe koordinatat që tregon programi; pastaj Px x y (cm) = pika në ekran
@@ -584,9 +589,7 @@ Step 'plani: mbyllja me ndryshime të paruajtura' {
 }
 # vazhdimi i planit, në makinë tjetër njëkohësisht: çdo hap nis nga demo e paprekur dhe kthehet te ajo me Ctrl+Z
 if (Pjesa 'plani2') {
-Step 'plani2: hapja' {
-  [void](Demo '^Plan i plotë'); [void](Click '^Hap planin$' 'Button'); [void](Pln); Settle 90; NoBox; Kerko 'C/2'; "$(PTxt '^KATET ·') · $(PTxt '^K\d+ C/2$') · $(Harta)"
-}
+Step 'plani2: hapja' { HapPlanin }
 Step 'plani: vija – drejtkëndësh me përmasa, pastaj bëhet kolonë' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^Vija$' 'Button' 5 (Pln)); KK 'vijaDrejt'; Kliko 800 250; $q = Px 880 310; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; Shot 'plani_vija'
@@ -607,6 +610,14 @@ Step 'plani: rampa e drejtë me dy klikime' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Rampë$' 'Button' 5 (Pln)); KK 'rampaDrejt'; Kliko -330 2000; $q = Px -330 100; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 700; Shot 'plani_rampa'
   Kliko -330 100; $t = Stat; Settle 120; NoBox; Keys '{ESC}'; Keys '{ESC}'; Shot 'plani_rampa_pas'; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ rampë \d') { throw "rampa: $(Ndryshime), para $n · $t" }
   Keys '^z'; Settle 120; NoBox; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; $t
+}
+Step 'plani: pishina me dy cepa, pastaj thellësia te paneli dhe Ctrl+Z' {
+  function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
+  $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^\+ Pishinë$' 'Button' 5 (Pln)); KK 'pishinaKatror'; Kliko 1500 300; $q = Px 2100 700; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 700; Shot 'plani_pishina'
+  Kliko 2100 700; $t = Stat; Settle 120; NoBox; if ((Ndryshime) -ne $n + 1 -or $t -notmatch '^\+ pishinë \d') { throw "pishina: $(Ndryshime), para $n · $t" }
+  Keys '{ESC}'; Keys '{ESC}'; Kliko 1800 500; KK 'pishinaThellesia'; Keys '^a'; Keys '180{ENTER}'; Settle 120; NoBox; $v = (ById 'pishinaThellesia' (Pln)).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value; Shot 'plani_pishina_pas'
+  if ((Ndryshime) -ne $n + 2 -or $v -notmatch '^180') { throw "thellësia: $v · $(Ndryshime), para $n · $(Stat)" }
+  Keys '{ESC}'; foreach ($i in 1, 2) { Keys '^z'; Settle 120; NoBox }; if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }; $t
 }
 Step 'plani: shkrimi i lirë dhe shënimi me shigjetë te kolona' {
   $n = Ndryshime; [void](Click '^Gjithë plani$' 'Button' 5 (Pln)); Start-Sleep 1; [void](Harta); [void](Click '^Shkrim$' 'Button' 5 (Pln)); Kliko 700 230; [void](ById 'shkrimiKutia' (Pln)); Keys 'Prova 123{ENTER}'; Start-Sleep -Milliseconds 400; $t = Stat; Settle 60; NoBox
@@ -659,6 +670,11 @@ Step 'plani: Kullat – gjetja, kopja tip dhe Ctrl+Z' {
   KK 'kullat_mbyll' $w; Settle 120; NoBox; $b = PTxt '^KATET · '; Shot 'plani_kullat_pas'; if ((Ndryshime) -ne $c0 + 2) { throw "ndryshimet: $(Ndryshime), para $c0 · $b" }
   Keys '^z'; Settle 120; Keys '^z'; Settle 120; NoBox; $z = PTxt '^KATET · '; if ($z -ne $a) { throw "pas Ctrl+Z: $z, para: $a" }; "$a → $b → $z"
 }
+Step 'plani2: mbyllja pa ndryshime' { MbyllPlanin }
+}
+# pjesa e tretë, në makinë tjetër njëkohësisht
+if (Pjesa 'plani3') {
+Step 'plani3: hapja' { HapPlanin }
 Step 'plani: pikat analitike – nyja me numra, me maus, me Delete dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + [Math]::Min(8, $b.Width / 2)), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   $n = Ndryshime; Keys '{ESC}'; Keys '{ESC}'; [void](Click '^Hapi 4' 'Button' 5 (Pln)); Settle 120; NoBox; $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 60; [void](ById 'pikatVete' (Pln)); Shot 'plani_pikat'
@@ -703,10 +719,7 @@ Step 'plani: prerja 1-1 e objektit – gjithë katet, me armim, vetëm KATI 1, v
   foreach ($i in 1..4) { Keys '^z'; Settle 120; NoBox }; [void](Koka '^$'); if ((Ndryshime) -ne $n) { throw "pas Ctrl+Z: $(Ndryshime), para $n" }
   $x = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($x.X, $x.Y); Settle 90; NoBox; "$t · $a · $b · $c · $u"
 }
-Step 'plani2: mbyllja pa ndryshime' {
-  if ((Ndryshime) -ne 0) { throw "mbetën $(Ndryshime) ndryshime" }; CloseWin (Pln); if (Box '' 2) { throw 'pyeti para mbylljes pa pasur ndryshime' }
-  if (@(Tops | Where-Object { $_.Current.Name -match 'Plani i strukturave$' }).Count) { throw 'dritarja nuk u mbyll' }; 'u mbyll'
-}
+Step 'plani3: mbyllja pa ndryshime' { MbyllPlanin }
 }
 
 

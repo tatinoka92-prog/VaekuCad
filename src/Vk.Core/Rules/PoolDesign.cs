@@ -162,6 +162,7 @@ public static class PoolDesign
     static (PoolCase? Case, string Why) Geometry(VkProject p, Element e, int n)
     {
         var walls = WallsOf(p, e);
+        if (walls.Any(w => w.Path is { Count: > 2 })) return (null, "vaska ka mure me hark");
         if (walls.Count < 4) return (null, $"duhen 4 mure, u gjetën {walls.Count}");
         var ol = e.Outline.Select(q => q.XY).ToList();
         var o = Geo.Centroid(ol);
@@ -183,7 +184,7 @@ public static class PoolDesign
         double lx = x1 - x0, ly = y1 - y0;
         // çdo anë duhet të ketë mur në tërë gjatësinë; fundi me formë L, T ose me hark nuk është vaskë drejtkëndëshe
         bool Side(List<(double C, double T, double L)> c, double at, double len) => c.Where(q => Math.Abs(q.C - at) < 150).Sum(q => q.L) >= 0.85 * len;
-        if (lx < 500 || ly < 500 || !Side(cx, xl.C, ly) || !Side(cx, xr.C, ly) || !Side(cy, yb.C, lx) || !Side(cy, yt.C, lx)) return (null, "vaska nuk mbyllet me mur në të katër anët");
+        if (lx < 500 || ly < 500 || !Side(cx, xl.C, ly) || !Side(cx, xr.C, ly) || !Side(cy, yb.C, lx) || !Side(cy, yt.C, lx)) return (null, walls.Count > 4 ? $"forma nuk është drejtkëndëshe ({walls.Count} mure)" : "vaska nuk mbyllet me mur në të katër anët");
         if (new[] { (0.02, 0.02), (0.98, 0.02), (0.98, 0.98), (0.02, 0.98), (0.5, 0.5) }.Any(q => !Geo.Inside(ol, o + ux * (x0 + lx * q.Item1) + uy * (y0 + ly * q.Item2)))) return (null, "fundi nuk është drejtkëndësh");
         if (cx.Any(q => q.C > xl.C + 500 && q.C < xr.C - 500) || cy.Any(q => q.C > yb.C + 500 && q.C < yt.C - 500)) return (null, "vaska ka mure ndarëse brenda");
         double tw = walls.Max(w => w.B > 0 ? w.B : 250); var ts = new[] { xl.T, xr.T, yb.T, yt.T };
@@ -193,12 +194,7 @@ public static class PoolDesign
         if (proj < 50) proj = 0;
         double zb = e.Outline.Max(q => q.Z), hb = e.B > 0 ? e.B : 300;
         double zt = walls.Max(w => Math.Min(w.P1.Z, w.P2.Z) + w.H);
-        // e varur: trarë, kolona ose mure që mbarojnë te fundi i saj (te faqja e poshtme ose te kuota e tij, si i vendos modeli)
-        double zs = zb - hb; bool At(double z) => z > zs - 150 && z < zb + 150;
-        var own = walls.Select(w => w.Id).ToHashSet(); bool In(P2 q) => Geo.Inside(ol, q) || Geo.DistToPoly(ol, q) < 300;
-        bool susp = p.Of(Cat.Beam).Any(b => At(Math.Max(b.P1.Z, b.P2.Z)) && In((b.P1.XY + b.P2.XY) / 2))
-                    || p.Of(Cat.Column).Any(c => At(Math.Max(c.P1.Z, c.P2.Z)) && In(c.P1.XY))
-                    || p.Of(Cat.Wall).Any(w => !own.Contains(w.Id) && At(Math.Min(w.P1.Z, w.P2.Z) + w.H) && In((w.P1.XY + w.P2.XY) / 2));
+        bool susp = Hung(p, e, walls);
         var lv = p.Levels.OrderBy(l => Math.Abs(l.Elev - zt)).FirstOrDefault();
         var pc = new PoolCase
         {
@@ -208,6 +204,29 @@ public static class PoolDesign
         pc.Ids.Add(e.Id);
         foreach (var w in walls) { pc.Ids.Add(w.Id); pc.WallIds.Add(w.Id); }
         return (pc, "");
+    }
+
+    /// <summary>Trashësia më e vogël e murit sipas lartësisë së tij.</summary>
+    internal static double MinWall(double h) => h <= 1800 ? 250 : h <= 2500 ? 300 : h <= 3000 ? 350 : 400;
+    /// <summary>Nën fundin e saj ka kat: soletë ose themel të paktën 80 cm më poshtë.</summary>
+    internal static bool Over(VkProject p, Element e)
+    {
+        var ol = e.Outline.Select(q => q.XY).ToList(); double lo = e.Outline.Max(q => q.Z) - (e.B > 0 ? e.B : 300) - 800, a = Math.Abs(Geo.Area(ol)) / 2; var c = Geo.Centroid(ol);
+        return p.Elements.Any(s => s.Cat is Cat.Slab or Cat.Foundation && s.Id != e.Id && s.Outline.Count > 2 && s.Outline.Max(q => q.Z) < lo && s.Outline.Select(q => q.XY).ToList() is var o && Geo.Inside(o, c) && Math.Abs(Geo.Area(o)) > a);
+    }
+    /// <summary>Fundi mbështetet vetë mbi tokë: as kat poshtë, as trarë, kolona ose mure që e mbajnë.</summary>
+    internal static bool OnSoil(VkProject p, Element e) => !Hung(p, e, WallsOf(p, e)) && !Over(p, e);
+    /// <summary>Uji mbi fundin (kN/m²): 10 kN/m³ × thellësia nga kati; vlera e rregullave kur është ndryshuar me dorë ose thellësia nuk dihet.</summary>
+    internal static double Water(double floor, double bottom, Urim r) => floor - bottom >= 300 && Math.Abs(r.SlabQPool - 15) < 0.01 ? Math.Round((floor - bottom) / 100, 2) : r.SlabQPool;
+
+    /// <summary>E varur: trarë, kolona ose mure që mbarojnë te fundi i saj (te faqja e poshtme ose te kuota e tij, si i vendos modeli).</summary>
+    internal static bool Hung(VkProject p, Element e, List<Element> walls)
+    {
+        var ol = e.Outline.Select(q => q.XY).ToList(); double zb = e.Outline.Max(q => q.Z), zs = zb - (e.B > 0 ? e.B : 300); bool At(double z) => z > zs - 150 && z < zb + 150;
+        var own = walls.Select(w => w.Id).ToHashSet(); bool In(P2 q) => Geo.Inside(ol, q) || Geo.DistToPoly(ol, q) < 300;
+        return p.Of(Cat.Beam).Any(b => At(Math.Max(b.P1.Z, b.P2.Z)) && In((b.P1.XY + b.P2.XY) / 2))
+               || p.Of(Cat.Column).Any(c => At(Math.Max(c.P1.Z, c.P2.Z)) && In(c.P1.XY))
+               || p.Of(Cat.Wall).Any(w => !own.Contains(w.Id) && At(Math.Min(w.P1.Z, w.P2.Z) + w.H) && In((w.P1.XY + w.P2.XY) / 2));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -340,7 +359,7 @@ public static class PoolDesign
 
         // ---- kontrollet
         var ch = pc.Checks;
-        double hwMin = pc.H <= 1800 ? 250 : pc.H <= 2500 ? 300 : pc.H <= 3000 ? 350 : 400;
+        double hwMin = MinWall(pc.H);
         ch.Add(new("Trashësia e murit hw", "R-PI2", $"{pc.TText} cm", $"≥ {Num.Cm(hwMin)} cm (H = {Num.Cm(pc.H)})", tn >= hwMin - 0.5, $"hw = {Num.Cm(hwMin)} cm"));
         double hbMin = Math.Max(tw, 250);
         ch.Add(new("Trashësia e fundit hb", "R-PI2", $"{Num.Cm(hb)} cm", $"≥ {Num.Cm(hbMin)} cm", hb >= hbMin - 0.5, $"hb = {Num.Cm(hbMin)} cm"));

@@ -91,6 +91,12 @@ internal sealed partial class StructLoads
         var e = Axes(pl).Select(x => (x.A, x.B, D: Geo.DistToSeg(q, _b.At(x.A), _b.At(x.B)))).OrderBy(x => x.D).FirstOrDefault(); if (e.D < 1500 && (e.A, e.B) != (0, 0)) Lever(pl, c, e.A, e.B, q, kn); else Nearest(c, q, pl.Z, kn);
     }
 
+    /// <summary>Fusha e vetë soletës kur pishina dhe soleta mbi të bien njëra mbi tjetrën në plan.</summary>
+    internal static LoadField? Own(LoadField? d, StructBuild.Plane pl, LoadPlan plan, P2 q, PlanSheet.SlabEl? s)
+    {
+        if (d is null || s is null || d.Slab.Id == s.Id || d.Slab.Kind != SlabKind.Pool && s.Kind != SlabKind.Pool) return d;
+        var o = pl.Back(q); return plan.Fields.Where(f => f.Slab.Id == s.Id).MinBy(f => (f.At - o).Len) ?? d;
+    }
     static LoadField? FieldOf(StructBuild.Plane pl, LoadPlan plan, P2 q) { var o = pl.Back(q); return plan.FieldAt(o) ?? plan.Fields.MinBy(f => (f.At - o).Len); }
     P2 Rib(StructBuild.Plane pl, LoadPlan plan, P2 q) { var f = FieldOf(pl, plan, q); if (f is null || f.Rib.Len < 0.5) return new P2(1, 0); return (pl.To(f.At + f.Rib * 1000) - pl.To(f.At)).Unit; }
 
@@ -106,9 +112,9 @@ internal sealed partial class StructLoads
     {
         var lv = pl.Lv.Level; var fl = pl.Floor!; var at = fl.Levels.Contains(lv) ? lv : fl.Levels.FirstOrDefault(l => Math.Abs(l.Elev - lv.Elev) < 1) ?? fl.Levels[0]; var plan = LoadPlan.Of(_p, fl, at, _r, 0); var zones = Loads.On(_p, at.Id).Where(l => l.Kind == LoadKinds.Zone && l.Pts.Count >= 3).ToList();
         var tip = new HashSet<(int, int)>();
-        foreach (var f in pl.Faces)
+        foreach (var f in pl.Faces.Concat(_b.Planes.Where(x => x.Host == pl).SelectMany(x => x.Faces)))
         {
-            if (FieldOf(pl, plan, f.C) is not { } d) continue; var z = zones.LastOrDefault(l => Geo.Inside(l.Pts, pl.Back(f.C))); double g = z?.G ?? d.G2, q = z is null ? d.Q : z.Q ?? (z.Use.Length > 0 ? Loads.Use(z.Use).Of(_r) : d.Q); double own = _b.JoistOwn(f.Slab!) is { } w ? w.Concrete + w.Fill : d.G1; string live = Live(z is { Use.Length: > 0 } ? Loads.Use(z.Use) : d.Use);
+            if (Own(FieldOf(pl, plan, f.C), pl, plan, f.C, f.Slab) is not { } d) continue; var z = zones.LastOrDefault(l => Geo.Inside(l.Pts, pl.Back(f.C))); double g = z?.G ?? d.G2, q = z is null ? d.Q : z.Q ?? (z.Use.Length > 0 ? Loads.Use(z.Use).Of(_r) : d.Q); double own = _b.JoistOwn(f.Slab!) is { } w ? w.Concrete + w.Fill : d.G1; string live = Live(z is { Use.Length: > 0 } ? Loads.Use(z.Use) : d.Use);
             if (d.Tip) for (int i = 0; i < f.P.Length; i++) tip.Add((Math.Min(f.P[i], f.P[(i + 1) % f.P.Length]), Math.Max(f.P[i], f.P[(i + 1) % f.P.Length])));
             if (f.Out) { double a = Math.Abs(Geo.Area(f.P.Select(_b.At).ToList())) / 1e6; var u = _rib[f] = Rib(pl, plan, f.C); Along(pl, "G1", f.C, u, own * a); Along(pl, "G2", f.C, u, g * a); Along(pl, live, f.C, u, q * a); continue; }
             if (f.Slab!.Kind == SlabKind.JoistCross) _m.PlateLoads.Add((f.Plate, "G1", own)); if (g > 0) _m.PlateLoads.Add((f.Plate, "G2", g)); if (q > 0) _m.PlateLoads.Add((f.Plate, live, q));
@@ -135,7 +141,7 @@ internal sealed partial class StructLoads
         var on = _m.Bars.Select(b => b.Elem).Concat(_m.Plates.Select(x => x.Elem)).Concat(_m.AsLoad).Concat(_b.Planes.SelectMany(x => x.Faces).Where(f => f.Out).Select(f => f.Slab!.Id)).ToHashSet(); string live = ""; double lowest = _b.Planes.Count > 0 ? _b.Planes.Min(x => x.Z) : 0;
         foreach (var e in _p.Elements.Where(e => vol.ContainsKey(e.Id) && !on.Contains(e.Id) && e.Cat is Cat.Stair or Cat.Slab && e.Outline.Count >= 3))
         {
-            if (e.Cat == Cat.Slab && e.Outline.Max(q => q.Z) <= lowest + 50 || PileDesign.IsCap(e)) continue; var o = e.Outline.Select(q => q.XY).ToList(); double a = Math.Abs(Geo.Area(o)) / 1e6, g = vol.GetValueOrDefault(e.Id); if (live == "") live = Live(Loads.Use("shkallë")); _m.AsLoad.Add(e.Id);
+            if (e.Cat == Cat.Slab && e.Outline.Max(q => q.Z) <= lowest + 50 || PileDesign.IsCap(e) || _b.Ground.Contains(e.Id)) continue; var o = e.Outline.Select(q => q.XY).ToList(); double a = Math.Abs(Geo.Area(o)) / 1e6, g = vol.GetValueOrDefault(e.Id); if (live == "") live = Live(Loads.Use("shkallë")); _m.AsLoad.Add(e.Id);
             if (e.Cat == Cat.Slab && _b.Planes.Any(x => x.Slabs.Any(s => s.Id == e.Id))) _m.Issues.Add(new(IssueKind.Ask, "Soleta nuk mori rrjetë: pesha e saj shkon te kulmet. Shiko konturën e saj", new[] { e.Id }, e.Outline[0], IssueCode.NoMesh));
             // krahu i shkallës i mbështetur te dy skajet; sheshpushimi te kulmet e tij
             var at = e.Cat == Cat.Stair && (e.P2.XY - e.P1.XY).Len > 300 ? new[] { e.P1, e.P2 } : e.Outline.ToArray(); foreach (var q in at) { Nearest("G1", q.XY, q.Z, g / at.Length); Nearest("G2", q.XY, q.Z, _r.StairFinish * a / at.Length); Nearest(live, q.XY, q.Z, _r.StairLive * a / at.Length); }

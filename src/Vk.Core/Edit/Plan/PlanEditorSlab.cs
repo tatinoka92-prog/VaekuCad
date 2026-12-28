@@ -120,14 +120,14 @@ public sealed partial class PlanEditor
     /// <summary>Heq pikën e fundit të vizatuar (Backspace), si "U" te polilinja.</summary>
     bool DropPoint()
     {
-        if (Points.Count == 0 || Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area or PlanTool.Line or PlanTool.Dig or PlanTool.Ramp)) return false;
+        if (Points.Count == 0 || Tool is not (PlanTool.Slab or PlanTool.Measure or PlanTool.Area or PlanTool.Line or PlanTool.Dig or PlanTool.Ramp or PlanTool.Pool)) return false;
         Points.RemoveAt(Points.Count - 1); if (_bulge.Count > Points.Count) _bulge.RemoveAt(_bulge.Count - 1); if (_bulge.Count > 0) _bulge[^1] = 0; _arcOpen = false; return true;
     }
 
     /// <summary>Numri i shkruar te soleta e re: distanca te polilinja, përmasat te drejtkëndëshi, rrezja te harku dhe te rrethi, dalja te konsoli.</summary>
     bool SlabEnter()
     {
-        if (Tool is not (PlanTool.Slab or PlanTool.Line)) return false;
+        if (Tool is not (PlanTool.Slab or PlanTool.Line or PlanTool.Pool)) return false;
         if (Tool == PlanTool.Slab && SlabForm == SlabForm.Cantilever) { if (TypedR() is not { } d || d < 200) { Message = $"'{Typed}' nuk lexohet: shkruaj daljen në cm (të paktën 20)"; return true; } CantOut = d; Typed = ""; Hover(); if (CantAt is not null) Finish(); return true; }
         if (_arcOpen) { if (TypedR() is null) { Message = $"'{Typed}' nuk lexohet: shkruaj rrezen në cm"; return true; } CloseArc(Cursor); return true; }
         if (CircleNow && Points.Count == 1) { if (TypedR() is null) { Message = $"'{Typed}' nuk lexohet: shkruaj rrezen në cm"; return true; } Finish(); return true; }

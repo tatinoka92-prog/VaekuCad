@@ -36,6 +36,7 @@ public sealed partial class PlanEditor
             case PlanTool.Slab when Points.Count > 0: SlabNow(SlabPoly(_to), c); break;
             case PlanTool.Found: FoundNow(c, k); break;
             case PlanTool.Ramp: RampNow(c, k); break;
+            case PlanTool.Pool: PoolNow(c, k); break;
             case PlanTool.Hole when Points.Count > 0: var h = Geo.BoundsOf(new[] { Points[0], _to }); HoleNow(new() { h.Min, new(h.MaxX, h.MinY), h.Max, new(h.MinX, h.MaxY) }, c); break;
             case PlanTool.Opening: DoorNow(c); break;
             case PlanTool.Stair: c.AddRange(StairChecks().Select(x => new DrawCheck(x.Name, x.Value, "", x.Ok))); break;
@@ -53,7 +54,7 @@ public sealed partial class PlanEditor
     {
         PlanTool.Column => GhostPoly.Count > 2, PlanTool.Opening => NewAt is not null, PlanTool.Slab when SlabForm == SlabForm.Cantilever => CantAt is not null, PlanTool.Slab when BayNow => BayAt.Count > 0, PlanTool.Slab when SlabForm == SlabForm.Poly => Points.Count > 2 || _arcOpen && Points.Count > 1,
         PlanTool.Found => FoundMode == FoundMode.Ties ? Points.Count > 0 || FoundTies.Count > 0 : FoundPicked.Count > 0 || Proposal().All.Count > 0,
-        PlanTool.Dig => DigForm == DigForm.Raft || DigForm == DigForm.Rect && Points.Count > 0 || Points.Count > 2, PlanTool.Line when LineForm is LineForm.Poly or LineForm.Spline => Points.Count > 1, _ => Busy,
+        PlanTool.Dig => DigForm == DigForm.Raft || DigForm == DigForm.Rect && Points.Count > 0 || Points.Count > 2, PlanTool.Pool => PoolForm == PoolForm.Poly ? Points.Count > 2 : Points.Count > 0, PlanTool.Line when LineForm is LineForm.Poly or LineForm.Spline => Points.Count > 1, _ => Busy,
     };
 
     /// <summary>Butoni "Vendos …": njësoj si klikimi ose Enter te vendi ku u la mausi.</summary>

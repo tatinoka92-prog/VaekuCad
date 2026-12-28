@@ -106,7 +106,7 @@ public sealed partial class PlanWindow
         if (_cropping) { CropPanel(); Foot(); return; }
         if (_cv.NotesMode) { NotesPanel(); Foot(); return; }
         if (_ed.EdgeKind.Length > 0) { EdgePanel(); Foot(); return; }
-        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found or PlanTool.Ramp or PlanTool.Text or PlanTool.Dim) { NewPanel(); Foot(); return; }
+        if (_ed.Tool is PlanTool.Column or PlanTool.Beam or PlanTool.Wall or PlanTool.Slab or PlanTool.Hole or PlanTool.Opening or PlanTool.Line or PlanTool.Stair or PlanTool.Dig or PlanTool.Found or PlanTool.Ramp or PlanTool.Pool or PlanTool.Text or PlanTool.Dim) { NewPanel(); Foot(); return; }
         if (_ed.Tool is PlanTool.Measure or PlanTool.Area) { MeasurePanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Axis) { AxisPanel(); Foot(); return; }
         if (_ed.Tool == PlanTool.Back && _ed.SelLines.Count == 0) { UnderPanel(); Foot(); return; }
@@ -170,9 +170,9 @@ public sealed partial class PlanWindow
     {
         var e = sel[0]; bool one = sel.Count == 1; var cats = sel.Select(x => x.Cat).Distinct().ToList();
         FilterCard();
-        if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e);
+        if (_ed.Stair is { } st) StairPanel(st); else if (_ed.OneLanding) LandingPanel(e); else if (_ed.Pool is { } pool) PoolCard(pool);
         if (one) NodesCard(e);
-        WallGroupCard(sel);
+        if (_ed.Pool is null) WallGroupCard(sel);
         if (_ed.Tool == PlanTool.Mirror) MirrorCard(); else if (_ed.Tool == PlanTool.Array) ArrayCard();
         else if (e.Cat != Cat.Stair && !(_ed.NodesOn && _ed.Tool == PlanTool.Select))
         {

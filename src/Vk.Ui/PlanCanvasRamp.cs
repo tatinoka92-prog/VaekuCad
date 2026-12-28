@@ -7,7 +7,7 @@ using Vk.Core.Edit;
 
 namespace Vk.Ui;
 
-/// <summary>Rampa nën maus: pjesët sipas pjerrësisë (kalimet me portokalli), muret, hapja, makinat, dhe prerja gjatësore poshtë majtas.</summary>
+/// <summary>Rampa nën maus: pjesët sipas pjerrësisë (kalimet me portokalli), muret, hapja, makinat, dhe prerja gjatësore poshtë djathtas.</summary>
 public sealed partial class PlanCanvas
 {
     void DrawRamp(DrawingContext dc, PlanEditor ed, List<Rect> used)
@@ -34,7 +34,7 @@ public sealed partial class PlanCanvas
     /// <summary>Prerja gjatësore: lartësia ×3 ndaj gjatësisë, pjerrësia e çdo pjese dhe kuotat e skajeve.</summary>
     void RampProfile(DrawingContext dc, RampDraft d)
     {
-        var (l, sl) = d.Profile(); if (l.Count < 2 || ActualHeight < 420) return; const double W = 330, H = 118; double x0 = 14, y0 = ActualHeight - H - 14; dc.DrawRoundedRectangle(Br(Colors.White, 0.94), Pn(Color.FromRgb(207, 207, 207), 1), new Rect(x0, y0, W, H), 4, 4);
+        var (l, sl) = d.Profile(); if (l.Count < 2 || ActualHeight < 420) return; const double W = 330, H = 118; double x0 = ActualWidth - W - 14, y0 = ActualHeight - H - 14; dc.DrawRoundedRectangle(Br(Colors.White, 0.94), Pn(Color.FromRgb(207, 207, 207), 1), new Rect(x0, y0, W, H), 4, 4);
         dc.DrawText(Ft($"Prerja gjatësore · {Num.F(l[^1].X / 1000, "0.00")} m", 11.5, Br(Ui.Ink)), new Point(x0 + 10, y0 + 6)); double kx = (W - 40) / l[^1].X, dz = Math.Max(1, l[^1].Y - l[0].Y), ky = Math.Min(kx * 3, 44 / dz); Point P(P2 q) => new(x0 + 20 + q.X * kx, y0 + H - 26 - (q.Y - l[0].Y) * ky);
         double most = sl.Count > 0 ? sl.Max() : 0; dc.DrawLine(Pn(Color.FromRgb(200, 200, 200), 1), new Point(x0 + 12, y0 + H - 26), new Point(x0 + W - 12, y0 + H - 26));
         for (int i = 1; i < l.Count; i++)

@@ -163,15 +163,15 @@ internal static class BeamGravity
 
         void Loads()
         {
-            if (_pl.Floor is { } fl)
+            var home = _pl.Host ?? _pl; if (home.Floor is { } fl)      // fundi i pishinës merr ngarkesat nga plani i katit të vet
             {
-                var lv = _pl.Lv.Level; var at = fl.Levels.Contains(lv) ? lv : fl.Levels.FirstOrDefault(l => Math.Abs(l.Elev - lv.Elev) < 1) ?? fl.Levels[0]; _plan = LoadPlan.Of(_p, fl, at, _r, 0); _zones.AddRange(Analysis.Loads.On(_p, at.Id).Where(l => l.Kind == LoadKinds.Zone && l.Pts.Count >= 3));
+                var lv = home.Lv.Level; var at = fl.Levels.Contains(lv) ? lv : fl.Levels.FirstOrDefault(l => Math.Abs(l.Elev - lv.Elev) < 1) ?? fl.Levels[0]; _plan = LoadPlan.Of(_p, fl, at, _r, 0); _zones.AddRange(Analysis.Loads.On(_p, at.Id).Where(l => l.Kind == LoadKinds.Zone && l.Pts.Count >= 3));
             }
             if (_plan is { Fields.Count: > 0 } plan)
             {
                 foreach (var s in _pl.Slabs) Slab(s, plan);
-                foreach (var f in plan.Fields.Where(f => f.Slab.Kind == SlabKind.Ramp)) Ramp(f);
-                foreach (var it in plan.Items)
+                if (_pl.Host is null) foreach (var f in plan.Fields.Where(f => f.Slab.Kind == SlabKind.Ramp)) Ramp(f);
+                if (_pl.Host is null) foreach (var it in plan.Items)
                 {
                     void One(P2 q, double k) => Put(_pl.To(q), new(it.G * k, it.Q * k, 0.3, FieldOf(_pl, plan, _pl.To(q)) is { } f && Odd(f))); var pts = it.Item.Pts; if (it.Item.Kind == LoadKinds.Point) { if (pts.Count > 0) One(pts[0], 1); continue; }
                     for (int i = 1; i < pts.Count; i++) { var v = pts[i] - pts[i - 1]; int n = Math.Max(1, (int)Math.Ceiling(v.Len / 200)); for (int j = 0; j < n; j++) One(pts[i - 1] + v * ((j + 0.5) / n), v.Len / n / 1000); }
@@ -186,7 +186,7 @@ internal static class BeamGravity
             var over = _pl.Slabs.Where(o => o != s && Math.Abs(Geo.Area(o.Outer)) < area && Geo.BoundsOf(o.Outer).Overlaps(bb)).ToList();
             for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++)
                 {
-                    var q = new P2(bb.MinX + (i + 0.5) * gx, bb.MinY + (j + 0.5) * gy); if (!Geo.Inside(s.Outer, q) || s.Holes.Any(h => Geo.Inside(h, q)) || over.Any(o => Geo.Inside(o.Outer, q)) || FieldOf(_pl, plan, q) is not { } f) continue;
+                    var q = new P2(bb.MinX + (i + 0.5) * gx, bb.MinY + (j + 0.5) * gy); if (!Geo.Inside(s.Outer, q) || s.Holes.Any(h => Geo.Inside(h, q)) || over.Any(o => Geo.Inside(o.Outer, q)) || StructLoads.Own(FieldOf(_pl, plan, q), _pl, plan, q, s) is not { } f) continue;
                     var l = At(f, q); Put(q, new((f.G1 + l.G) * a, l.Q * a, l.Psi, l.Odd), f.Rib.Len < 0.5 ? default : (_pl.To(f.At + f.Rib * 1000) - _pl.To(f.At)).Unit);
                 }
             // parapeti i ballkonit te skaji i lirë

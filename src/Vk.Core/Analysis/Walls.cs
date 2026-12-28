@@ -662,7 +662,7 @@ public static class Walls
     // ------------------------------------------------------------------ klasifikimi
 
     static readonly string[] CoreWords = { "ASHENS", "KAFAZ", "LIFT", "CORE", "ELEV", "BERTHAM", "BËRTHAM" };
-    static readonly string[] BasementWords = { "PODRUM", "BAZAM", "PERIMETR", "RETAIN", "MBAJT", "MP-", "MP " }, HoldWords = { "RETAIN", "MBAJT" };
+    static readonly string[] BasementWords = { "PODRUM", "BAZAM", "PERIMETR", "RETAIN", "MBAJT", "MP-", "MP ", "MUR PISHIN" }, HoldWords = { "RETAIN", "MBAJT" };
 
     static string Words(WallStack s) =>
         string.Join(" ", s.Storeys.SelectMany(st => st.Els).Select(e => (e.Type + " " + e.Mark).ToUpperInvariant())) + " ";

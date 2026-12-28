@@ -54,7 +54,7 @@ public static class Takedown
         var loads = new List<(double Z, P2 At, double N)>();
         var slabs = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && PlanSheet.KindOf(e) is not SlabKind.Pit).ToList();
         var drawn = p.Loads is null ? null : new Drawn(p, r, live);
-        foreach (var e in slabs) Area(e.Outline, e.Holes, SlabLoad(e, r, psi), drawn?.On(e));
+        LevelBook? book = null; foreach (var e in slabs.Where(e => !Rules.PoolDesign.IsPoolSlab(e) || !Rules.PoolDesign.OnSoil(p, e))) Area(e.Outline, e.Holes, SlabLoad(e, r, psi, PlanSheet.KindOf(e) == SlabKind.Pool ? PlanSheet.Owner(e, book ??= new LevelBook(p))?.Elev : null), drawn?.On(e));
         if (drawn is not null) loads.AddRange(drawn.Lines());
         foreach (var e in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3))
             // pllaka e pjerrët me shkallaret: ≈ 25·(h/cosθ + ngjitja/2)
@@ -160,12 +160,12 @@ public static class Takedown
     }
 
     /// <summary>G + ψ·Q e soletës (kN/m²).</summary>
-    static double SlabLoad(Element e, Urim r, double psi)
+    static double SlabLoad(Element e, Urim r, double psi, double? floor)
     {
         double h = e.B > 0 ? e.B : r.DefaultSlab; var k = PlanSheet.KindOf(e);
         switch (k)
         {
-            case SlabKind.Pool: return 25 * h / 1000 + r.SlabQPool;      // uji është i përhershëm në situatën sizmike
+            case SlabKind.Pool: double z = e.Outline.Max(q => q.Z); return 25 * h / 1000 + Rules.PoolDesign.Water(floor ?? z, z, r);      // uji është i përhershëm në situatën sizmike
             case SlabKind.Ramp: return 25 * h / 1000 + r.RampFinish + psi * r.RampLive;
             default: return SlabOwn(k, h, e.Joist, r) + r.SlabG2 + psi * r.SlabQ;
         }

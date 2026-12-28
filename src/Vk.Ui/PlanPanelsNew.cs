@@ -43,7 +43,7 @@ public sealed partial class PlanWindow
         {
             "kolone" => ("Kolonë e re", line ? "me polilinjë" : at), "tra" => ("Tra i ri", _ed.Split || line ? "ndahet te mbështetjet" : at), "mur" => ("Mur i ri", at), "bazament" => ("Muret e bazamentit", "kundër dheut"), "kafaz" => ("Kafaz i ri", at),
             "solete" => (_ed.SlabForm == SlabForm.Cantilever ? "Ballkon i ri" : "Soletë e re", at), "traveta" => ("Soletë me traveta", SlabTypes.Name(_ed.NewSlab).ToLowerInvariant()), "shkalle" => ("Shkallë e re", _ed.StairBoxNow ? "dy cepa" : "nisja dhe drejtimi"),
-            "hapje" => ("Hapje e re", "në soletë"), "dere" => (_ed.NewOpening.Kind == "derë" ? "Derë në mur" : "Dritare në mur", at), "germim" => ("Gërmimi", "mbrojtja e gropës"), "radier" or "themel" or "pilote" => FoundHead(rib), "kuote" => ("Kuotë e re", at), "shkrim" => (_ed.TextKind == TextKind.Arrow ? "Shënim i ri" : "Shkrim i ri", _ed.TextAll ? "në çdo kat" : at), "rampe" => ("Rampë e re", RampSub()), _ => ("Vijë e re", LineForms.First(f => f.Form == _ed.LineForm).Name),
+            "hapje" => ("Hapje e re", "në soletë"), "dere" => (_ed.NewOpening.Kind == "derë" ? "Derë në mur" : "Dritare në mur", at), "germim" => ("Gërmimi", "mbrojtja e gropës"), "radier" or "themel" or "pilote" => FoundHead(rib), "kuote" => ("Kuotë e re", at), "shkrim" => (_ed.TextKind == TextKind.Arrow ? "Shënim i ri" : "Shkrim i ri", _ed.TextAll ? "në çdo kat" : at), "rampe" => ("Rampë e re", RampSub()), "pishine" => ("Pishinë e re", at), _ => ("Vijë e re", LineForms.First(f => f.Form == _ed.LineForm).Name),
         };
         Head(t, sub);
         switch (rib)
@@ -60,6 +60,7 @@ public sealed partial class PlanWindow
             case "germim": NewDigPanel(Set); break;
             case "radier" or "themel" or "pilote": FoundForm(rib, Set); break;
             case "rampe": RampPanel(Set); break;
+            case "pishine": PoolPanel(Set); break;
             case "shkrim": NewTextPanel(Set); break;
             case "kuote": NewDimPanel(Set); break;
             default: NewLinePanel(Set); break;
@@ -213,7 +214,7 @@ public sealed partial class PlanWindow
         _ => Rib() switch
         {
             "kolone" => "Vendos kolonën", "tra" => _ed.Split ? "Vendos trarët" : "Vendos traun", "mur" => "Vendos murin", "bazament" => "Vendos murin", "kafaz" => "Vendos kafazin", "solete" => _ed.SlabForm == SlabForm.Cantilever ? "Vendos ballkonin" : "Vendos soletën", "traveta" => "Vendos travetat",
-            "aks" => "Vendos aksin", "ngarkese" => _ed.LoadMode == LoadMode.Zone ? "Mbyll zonën" : "Mbaro vijën", "shkalle" => "Vendos shkallën", "rampe" => "Vendos rampën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "radier" or "themel" or "pilote" => FoundGo(Rib()), "vija" => "Mbaro vijën", "shkrim" or "kuote" => "", _ => "Zbato",
+            "aks" => "Vendos aksin", "ngarkese" => _ed.LoadMode == LoadMode.Zone ? "Mbyll zonën" : "Mbaro vijën", "shkalle" => "Vendos shkallën", "rampe" => "Vendos rampën", "pishine" => "Vendos pishinën", "hapje" => "Vendos hapjen", "dere" => _ed.NewOpening.Kind == "derë" ? "Vendos derën" : "Vendos dritaren", "germim" => "Krijo gropën", "radier" or "themel" or "pilote" => FoundGo(Rib()), "vija" => "Mbaro vijën", "shkrim" or "kuote" => "", _ => "Zbato",
         },
     };
 

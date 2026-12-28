@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pjesa: [kolonat, muret, dritaret, dritaret2, dritaret3, fillimi, plani, plani2, eksporti, projekti, mjetet, lidhjet]
+        pjesa: [kolonat, muret, dritaret, dritaret2, dritaret3, fillimi, plani, plani2, plani3, eksporti, projekti, mjetet, lidhjet]
     steps:
       - uses: actions/checkout@v4
 

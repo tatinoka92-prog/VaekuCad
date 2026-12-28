@@ -301,6 +301,7 @@ sealed partial class PlanCanvas : FrameworkElement
         if (ed.Tool == PlanTool.Load) DrawLoads(dc, ed, used);
         if (ed.Tool == PlanTool.Found) DrawFound(dc, ed, used);
         if (ed.Tool == PlanTool.Ramp) DrawRamp(dc, ed, used);
+        if (ed.Tool == PlanTool.Pool) DrawPool(dc, ed);
         foreach (var (a, b, s) in ed.GhostDims) DimLine(dc, ToPx(a), ToPx(b), s, Blue);
         if (ed.Measured is { } ms) DrawMeasure(dc, ms.Pts, ms.Closed, ms.Text, false);
         if (ed.Tool is PlanTool.Measure or PlanTool.Area && ed.Points.Count > 0) { var l = ed.Points.ToList(); if ((ed.Cursor - l[^1]).Len >= 1) l.Add(ed.Cursor); if (l.Count > 1) DrawMeasure(dc, l, ed.Tool == PlanTool.Area, PlanEditor.MeasureOf(l, ed.Tool == PlanTool.Area), true); }

@@ -29,8 +29,7 @@ Kërkesat e Urimit dhe gjendja e tyre. Vizatimi është fizik (kolona, trarë, m
 
 ## 0. Shiriti, galeria dhe paneli
 
-- **Shiriti** ka ikonat e elementeve në grupe (Rrjeta, Elementet, Themelet dhe gropa, Hapjet, Ngarkesat, Vizato, Ndrysho, Mat, Zgjidh, Fleta). Ç'nuk
-  është ndërtuar (pishina) nuk ka ikonë.
+- **Shiriti** ka ikonat e elementeve në grupe (Rrjeta, Elementet, Themelet dhe gropa, Hapjet, Ngarkesat, Vizato, Ndrysho, Mat, Zgjidh, Fleta).
 - **Majtas** del galeria e modeleve të mjetit të ndezur (kolona katrore, L, T, + …; muri me radhë ose me hark; shkalla U, L …) dhe
   përmasat që përdoren më shpesh. Esc e kthen listën e shtresave dhe të ndryshimeve.
 - **Djathtas** paneli i elementit të ri: seksioni, vendosja, **Kontrolli gjatë vizatimit** (para klikimit: l/12 e trarit, L/t e murit, raporti i
@@ -494,6 +493,27 @@ ndërrohen te paneli; Tab para klikimit të parë kthen drejtimin.
 - Te K-SP rampa del te plani ku duket nga sipër; pjesa që e mbulon soleta del te kati poshtë (`PlanSheet.Owner`).
 - Kodi: `Edit/Plan/RampDraw.cs`, `PlanEditorRamp.cs`; me skript: `add_ramp`.
 
+## 8a-1. Pishina
+
+Butoni **Pishinë** vizaton vaskën nga faqja e ujit (ose nga faqja e jashtme e murit): dalin fundi, muret rreth e qark dhe hapja në soletën e katit.
+
+| Modeli | Çfarë klikohet |
+|---|---|
+| Me dy cepa | dy cepat e drejtkëndëshit; përmasat edhe me numra, Tab kalon te tjetra |
+| Rrethore | qendra dhe rrezja |
+| Me polilinjë | çdo kulm; Tab ndërron vijë/hark, Enter e mbyll |
+
+- Te paneli: thellësia, trashësia e murit dhe e fundit, dalja e fundit jashtë murit, sa bie maja nën kuotën e katit. Kur thellësia ndryshon, muri që
+  ishte sa kërkon rregulli e ndjek atë.
+- Gjatë vizatimit duken prerja e vaskës (poshtë djathtas), vëllimi i ujit dhe kontrollet: a del nga soleta, kolonat dhe trarët që bien brenda, lartësia e lirë nën fund.
+- Klikimi i parë mbi fund merr gjithë pishinën (përmasat ndryshohen me numra, id-të mbeten), i dyti vetëm fundin. Hapja e ndjek kur pishina lëviz,
+  rrotullohet, kopjohet ose fshihet; soleta mbi një depozitë të mbyllur nuk hapet.
+- **Armimi**: vaska drejtkëndëshe del te fletët K-PI. Vaska me hark ose me polilinjë nuk ka projektim K-PI: programi e thotë te kontrolli.
+- **MIDAS**: fundi i pishinës mbi një kat del te kuota e vet, i lidhur me muret, me ujin 10 kN/m³ × thellësia. Pishina mbi tokë brenda ndërtesës dhe ajo
+  e oborrit nuk hyjnë në model; lista e lidhjeve i thotë me emër. Shtytja anësore e ujit te muret mbetet te K-PI.
+- Kodi: `Edit/Plan/PoolDraw.cs`, `PlanEditorPool.cs`, `Vk.Ui/PlanPanelsPool.cs`, `PlanCanvasPool.cs`; me skript: `add_pool`, `set_pool`. Testet:
+  `PoolDrawTests`; emrat e ikonave i ruan `IconTests`.
+
 ## 8b. Shkrimi dhe shënimi
 
 Shiriti → grupi **Shkruaj**: **Shkrim** (shkrim i lirë kudo në plan) dhe **Shënim** (shkrim me shigjetë).
@@ -549,7 +569,7 @@ Butoni **Optimizo fletët** është te fleta e çdo elementi, te fleta e planit 
 - Claude: argumenti `fit` te mjeti i fletëve (A3, A2, A1, A0 ose Auto).
 
 Kodi: `Drawing/SheetFit.cs` (bashkimi, ndarja, emrat), `SheetOptions.Fit`, `Sheet.EditKey`, `Vk.Ui/SheetFitPanel.cs`, `SheetFitWindow.cs`,
-`ComponentWindowFit.cs`, `PlanPanelsSheet.cs` (`FitCard`). Testet: `SheetFitTests`. Prova në Windows: pjesët `muret` dhe `plani2`.
+`ComponentWindowFit.cs`, `PlanPanelsSheet.cs` (`FitCard`). Testet: `SheetFitTests`. Prova në Windows: pjesët `muret` dhe `plani3`.
 
 ## 8e. Një element nga fletë tjetër
 
@@ -595,7 +615,7 @@ ose shkrime me dorë; shenja 1-1 duket te plani në ekran, jo te fletët K-SP.
 
 Kodi: `Drawing/ObjectCut.cs` (vija dhe fletët, ruhen me shënimet e planit), `CutModel.cs` (betoni i prerë), `CutBars.cs` (hekuri), `CutView.cs`,
 `CutSheet.cs`, `Edit/Plan/PlanEditorCut.cs`, `PlanScriptCut.cs`, `Vk.Ui/PlanCanvasCut.cs`, `PlanPanelsCut.cs`. Testet: `ObjectCutTests`. Prova në
-Windows: pjesa `plani2`.
+Windows: pjesa `plani3`.
 
 ## 8g. Detajet konstruktive (fletët K-D)
 

@@ -26,6 +26,8 @@ internal sealed class StructBuild
         public List<(int A, int B, string Elem, bool Beam)> Edges = new(); public List<Face> Faces = new();
         /// <summary>Pilotat nën themelet e këtij kati: pika e planit → (pllaka, kN/m).</summary>
         public Dictionary<int, (string Slab, double K)> Piles = new();
+        /// <summary>Fundi i një pishine mbi kat: kuota e vet, me ngarkesat nga plani i këtij kati.</summary>
+        public Plane? Host;
     }
     internal sealed class Face { public int[] P = Array.Empty<int>(); public P2 C; public PlanSheet.SlabEl? Slab; public bool Out; public int Plate; }
     sealed class WallEl { public Element E = null!; public List<int> Chain = new(); public double Z0, Z1; public Func<P2, double> U = null!; }
@@ -153,14 +155,37 @@ internal sealed class StructBuild
             if (fl is not null) pl.Slabs = fl.Slabs.Where(s => s.Kind != SlabKind.Ramp).Select(s => !twin ? s : s with { Outer = s.Outer.Select(pl.To).ToList(), Holes = s.Holes.Select(h => h.Select(pl.To).ToList()).ToList() }).ToList();
             // te katet e përsëritura plani është i njëjti, por çdo soletë është element më vete
             if (fl is not null && fl.Levels.FirstOrDefault() != lv) pl.Slabs = pl.Slabs.Select(s => on.Els.Where(e => e.Plate && e.Id != s.Id && Math.Abs(Math.Abs(Geo.Area(e.Poly)) - Math.Abs(Geo.Area(s.Outer))) < 1e5).OrderBy(e => (Geo.Centroid(e.Poly) - Geo.Centroid(s.Outer)).Len).FirstOrDefault() is { } m && (Geo.Centroid(m.Poly) - Geo.Centroid(s.Outer)).Len < 100 ? s with { Id = m.Id } : s).ToList();
-            foreach (var e in on.Els) seen.Add(e.Id); _planes.Add(pl);
+            foreach (var e in on.Els) seen.Add(e.Id); _planes.Add(pl); if (fl is not null) Pools(pl, lv.Elev - fl.Levels[0].Elev);
         }
+        // trarët pranë fundit të një pishine janë te kuota e saj
+        var pools = _planes.Where(x => x.Host is not null).ToList(); foreach (var b in _p.Of(Cat.Beam).Where(b => !seen.Contains(b.Id) && (b.P2.XY - b.P1.XY).Len > 300))
+            if (pools.Where(x => Math.Abs(x.Z - Math.Max(b.P1.Z, b.P2.Z)) <= 450).MinBy(x => Math.Abs(x.Z - Math.Max(b.P1.Z, b.P2.Z))) is { } at) { seen.Add(b.Id); at.Lv.Els.Add(new PlanEl { E = b, Poly = PlanEl.Outline(b), A = b.P1.XY, B = b.P2.XY }); }
         foreach (var g in _p.Of(Cat.Beam).Where(b => !seen.Contains(b.Id) && (b.P2.XY - b.P1.XY).Len > 300).OrderBy(b => Math.Max(b.P1.Z, b.P2.Z)).ThenBy(b => b.Id).GroupBy(b => Math.Round(Math.Max(b.P1.Z, b.P2.Z) / 100) * 100))
         {
             var lv = new PlanLevel { Level = new Level { Name = "", Elev = g.Key } }; foreach (var e in g) lv.Els.Add(new PlanEl { E = e, Poly = PlanEl.Outline(e), A = e.P1.XY, B = e.P2.XY }); _planes.Add(new Plane { Z = g.Key, Lv = lv, Extra = true });
         }
         _planes.Sort((a, b) => a.Z.CompareTo(b.Z));
         foreach (var pl in _planes) pl.Links = Analytic.Floor(_p, pl.Lv, _o.Merge);
+    }
+
+    /// <summary>Pishinat që mbështeten vetë mbi tokë: fundi nuk hyn te modeli; muret po, kur mbajnë buzën e një solete.</summary>
+    internal readonly HashSet<string> Ground = new(); readonly HashSet<string> _yard = new();
+
+    /// <summary>
+    /// Fundi i pishinës nuk është në kuotën e katit. Mbi kat merr kuotën e vet, me muret e saj dhe ato që e mbajnë nga poshtë; mbi tokë pesha dhe uji
+    /// shkojnë direkt në tokë, dhe pishina e oborrit nuk është pjesë e strukturës.
+    /// </summary>
+    void Pools(Plane pl, double up)
+    {
+        foreach (var s in pl.Slabs.Where(s => s.Kind == SlabKind.Pool && s.Z + up < pl.Z - 300).ToList())
+        {
+            if (_p.Elements.FirstOrDefault(e => e.Id == s.Id) is not { } e) continue; pl.Slabs.Remove(s); var walls = PoolDesign.WallsOf(_p, e); double z = Math.Round(e.Outline.Max(q => q.Z)); var ol = s.Outer.ToList();
+            if (PoolDesign.OnSoil(_p, e)) { Ground.Add(e.Id); if (!pl.Slabs.Any(o => Geo.Inside(o.Outer, Geo.Centroid(ol)) || ol.Any(q => Geo.DistToPoly(o.Outer, q) < 300 || Geo.Inside(o.Outer, q)))) foreach (var w in walls) { Ground.Add(w.Id); _yard.Add(w.Id); } continue; }
+            var x = _planes.FirstOrDefault(q => q.Host == pl && Math.Abs(q.Z - z) < 1); if (x is null) _planes.Add(x = new Plane { Z = z, Extra = true, Host = pl, To = pl.To, Back = pl.Back, Lv = new PlanLevel { Level = new Level { Name = "", Elev = z } } });
+            x.Slabs.Add(s); x.Lv.Els.Add(new PlanEl { E = e, Poly = ol }); bool In(P2 q) => Geo.Inside(ol, q) || Geo.DistToPoly(ol, q) < 300; bool At(double t) => t > z - (e.B > 0 ? e.B : 300) - 150 && t < z + 150;
+            foreach (var w in walls.Concat(_p.Of(Cat.Wall).Where(w => w.Role.Length == 0 && At(Analysis.Beams.WallTop(_p, w)) && In((w.P1.XY + w.P2.XY) / 2))).Concat(_p.Of(Cat.Column).Where(c => At(Math.Max(c.P1.Z, c.P2.Z)) && In(c.P1.XY))).DistinctBy(w => w.Id))
+                if (x.Lv.Get(w.Id) is null) x.Lv.Els.Add(new PlanEl { E = w, Poly = PlanEl.Outline(w), A = w.P1.XY, B = w.P2.XY });
+        }
     }
 
     static Func<P2, P2> Move(List<P2> a, List<P2> b)
@@ -192,7 +217,7 @@ internal sealed class StructBuild
             foreach (var (a, b) in segs) { P2 p = _pts[a], v = _pts[b] - p; double l = v.Len; if (l < 1) continue; v = v / l; double t = (q - p).Dot(v); if (t < 0 || t > l) continue; double c = Math.Abs(v.Cross(q - p)); if (c < d) { d = c; best = p + v * t; } }
             if (best is { } x) { _grid[Cell(q)].Remove(k); _pts[k] = x; var c = Cell(x); if (!_grid.TryGetValue(c, out var l)) _grid[c] = l = new(); l.Add(k); } return k;
         }
-        foreach (var e in _p.Of(Cat.Wall).Where(e => e.Role.Length == 0).OrderBy(e => Math.Min(e.P1.Z, e.P2.Z)).ThenBy(e => e.Id, StringComparer.Ordinal))
+        foreach (var e in _p.Of(Cat.Wall).Where(e => e.Role.Length == 0 && !_yard.Contains(e.Id)).OrderBy(e => Math.Min(e.P1.Z, e.P2.Z)).ThenBy(e => e.Id, StringComparer.Ordinal))
         {
             double b = Math.Min(e.P1.Z, e.P2.Z), z0 = SnapZ(e, b), z1 = SnapZ(e, Analysis.Beams.WallTop(_p, e)); if (z1 - z0 < 300) continue;
             var cur = CurveAxis.Of(e); P2 o = e.P1.XY, u = (e.P2.XY - o).Unit; var ax = axes.GetValueOrDefault(e.Id) ?? cur?.Pts ?? new[] { e.P1.XY, e.P2.XY };
@@ -266,10 +291,11 @@ internal sealed class StructBuild
 
     void Net(Plane pl)
     {
-        var beams = pl.Raw.Cast<Seg>().ToList(); var walls = WallsAt(pl).ToList(); if (pl.Extra) { var near = beams.SelectMany(b => new[] { b.A, b.B }).ToHashSet(); walls = walls.Where(w => pl.Links.Links.Any(l => l.Host == w.E.Id) || w.Chain.Any(near.Contains)).ToList(); }
+        var beams = pl.Raw.Cast<Seg>().ToList(); var walls = WallsAt(pl).ToList(); if (pl.Extra) { var near = beams.SelectMany(b => new[] { b.A, b.B }).ToHashSet(); walls = walls.Where(w => pl.Links.Links.Any(l => l.Host == w.E.Id) || w.Chain.Any(near.Contains) || pl.Host is not null && pl.Lv.Get(w.E.Id) is not null).ToList(); }
         var l = walls.SelectMany(w => Enumerable.Range(0, w.Chain.Count - 1).Select(i => new Seg(w.Chain[i], w.Chain[i + 1], w.E.Id, Kind.Wall))).Concat(beams).ToList();
         var free = new HashSet<int>(); foreach (var k in pl.Links.Links.Where(k => k.Kind != LinkKind.Open && k.Host.Length > 0)) free.Add(Pt(k.Kind == LinkKind.Direct ? k.Node : k.HostCat == Cat.Column ? k.Axis : k.Node, _o.Merge));
         var tied = pl.Links.Links.Where(k => k.Kind == LinkKind.Rigid && k.HostCat == Cat.Column).Select(k => Pt(k.Node, _o.Merge)).ToHashSet(); if (!pl.Extra) foreach (var c in _cols.Where(c => c.Z0 <= pl.Z + 1 && c.Z1 >= pl.Z - 1 && _book.For(c.E).Contains(pl.Lv.Level))) if (!tied.Contains(c.Pt)) free.Add(c.Pt);
+        if (pl.Host is not null) foreach (var c in _cols.Where(c => pl.Lv.Get(c.E.Id) is not null)) if (!tied.Contains(c.Pt)) free.Add(c.Pt);
         // koka e çdo pilote është nyje e pllakës: aty mban susta e saj
         pl.Piles.Clear(); foreach (var s in pl.Slabs.Where(s => s.Kind is SlabKind.Raft or SlabKind.Cap)) if (_p.Elements.FirstOrDefault(e => e.Id == s.Id) is { } cap) foreach (var q in PlanEdit.PilesOf(_p, cap)) { int k = Pt(q.P2.XY, _o.Merge); free.Add(k); double b = _r.PileCap(q.B, q.P2.Z - q.P1.Z) / Math.Max(1, _r.PileSettle) * 1000; pl.Piles[k] = (s.Id, b + (pl.Piles.TryGetValue(k, out var was) ? was.K : 0)); }
         l = Planar(l, free); if (pl.Slabs.Count > 0) { l.AddRange(Outline(pl, l, walls, free)); foreach (var k in pl.Links.Links.Where(k => k.Kind == LinkKind.Rigid)) { int a = Pt(k.Axis, _o.Merge), b = Pt(k.Node, _o.Merge); if (a != b) l.Add(new Seg(a, b, "", Kind.Tie)); } l = Planar(l, free); var ties = Ties(pl, l, walls); if (ties.Count > 0) { l.AddRange(ties); l = Planar(l, free); } }
@@ -521,9 +547,11 @@ internal sealed class StructBuild
         var low = new Dictionary<int, double>(); var foot = _walls.GroupBy(w => w.E.Id).ToDictionary(g => g.Key, g => g.First().Z0); foreach (var b in _m.Bars.Where(b => b.Cat == Cat.Column)) Low(b.A, b.B, true);
         foreach (var p in _m.Plates.Where(p => p.Cat == Cat.Wall)) { bool at = Math.Abs(_m.At(p.N[0]).Z - foot[p.Elem]) < 2; Low(p.N[0], p.N[3], at); Low(p.N[1], p.N[2], at); }
         // fundi i vërtetë i elementit, jo pjesa mbi një derë
+        // muret e pishinës mbi kat i mban fundi i saj
+        var pool = _planes.Where(x => x.Host is not null).SelectMany(x => x.Faces).SelectMany(f => t[f.Plate].N).ToHashSet();
         void Low(int a, int b, bool at) { low[b] = double.MaxValue; if (at && !low.ContainsKey(a)) low[a] = _m.At(a).Z; }
         var held = _m.Bars.Where(b => b.Cat == Cat.Beam).SelectMany(b => new[] { b.A, b.B }).Concat(_m.Rigids.SelectMany(r => r.Slaves)).ToHashSet(); var slab = _m.Plates.Where(p => p.Cat == Cat.Slab && !p.Skin).SelectMany(p => p.N).ToHashSet(); var air = new List<int>();
-        foreach (var (n, z) in low.Where(x => x.Value < double.MaxValue && !_m.Springs.ContainsKey(x.Key) && !capped.Contains(x.Key)))
+        foreach (var (n, z) in low.Where(x => x.Value < double.MaxValue && !_m.Springs.ContainsKey(x.Key) && !capped.Contains(x.Key) && !pool.Contains(x.Key)))
         {
             // ka kat poshtë saj: ose e mban trau dhe soleta, ose i mungon mbështetja
             var q = _m.At(n).XY; bool below = _planes.Any(pl => pl.Z < z - 1500 && pl.Slabs.Any(s => Geo.Inside(s.Outer, q))); if (!below) _m.Fixed.Add(n); else if (!held.Contains(n) && !slab.Contains(n)) air.Add(n);
@@ -573,6 +601,8 @@ internal sealed class StructBuild
         S("Kolonat mbi kolona", all.Where(l => To(l, Cat.Column, Cat.Column)), l => Rigid(l, "E njëjta nyje në çdo kat")); S("Kolonat mbi tra", all.Where(l => To(l, Cat.Column, Cat.Beam)), _ => "Trau ndahet në nyjen e kolonës së mbjellur"); S("Kolonat mbi mur", all.Where(l => To(l, Cat.Column, Cat.Wall)), _ => "Nyje te rrjeta e murit");
         S("Skajet e lira", all.Where(l => l.Kind == LinkKind.Free), _ => "Konsolat mbeten pa mbështetje në fund");
         var one = _planes.SelectMany(p => p.Slabs).Where(s => s.Kind == SlabKind.JoistOne).Select(s => s.Id).Distinct().ToList(); if (one.Count > 0) _m.Solved.Add(new("Traveta në një drejtim", "Pesha dhe ngarkesat shkojnë te trarët që mbajnë brinjët" + (_m.Plates.Any(p => p.Skin) ? "; shtresa mbi blloqe i lidh në plan" : ""), one.Count, one));
+        var over = _planes.Where(x => x.Host is not null).SelectMany(x => x.Slabs).Select(s => s.Id).Distinct().ToList(); if (over.Count > 0) _m.Solved.Add(new("Pishinat mbi kat", "Fundi është pllakë në kuotën e vet dhe uji peshon mbi të; shtytja e ujit te muret llogaritet te K-PI", over.Count, over));
+        var soil = Ground.Where(i => _p.Elements.Any(e => e.Id == i && e.Cat != Cat.Wall)).ToList(); if (soil.Count > 0) _m.Solved.Add(new("Pishinat mbi tokë", "Fundi me ujin mbështetet vetë mbi tokë dhe llogaritet te K-PI: nuk ngarkon strukturën", soil.Count, soil));
         if (_m.AsLoad.Count > 0) _m.Solved.Add(new("Shkallët dhe rampat", "Shkojnë si ngarkesë te mbështetjet, jo si pllaka", _m.AsLoad.Count, _m.AsLoad.ToList()));
         foreach (var g in _m.Issues.Where(i => i.Code == IssueCode.Shape).GroupBy(i => i.Text).Take(8)) _m.Solved.Add(new("Seksion i veçantë", g.Key, g.Count(), g.SelectMany(i => i.Elems).ToList()));
     }

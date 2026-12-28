@@ -151,7 +151,7 @@ public sealed class LoadPlan
             for (int i = 0; i < l.Count; i++)
             {
                 var (pn, pa) = l[i]; bool tip = Tip(pn, fl, sup, out bool inner); var def = Loads.DefaultUse(s.Kind, tip, inner); bool ramp = s.Kind == SlabKind.Ramp;
-                double g0 = ramp ? r.RampFinish : r.SlabG2, q0 = s.Kind == SlabKind.Other || tip && !ramp && s.Kind != SlabKind.Pool ? Math.Max(r.SlabQ, r.SlabQOther) : def.Of(r);
+                double g0 = ramp ? r.RampFinish : r.SlabG2, q0 = s.Kind == SlabKind.Other || tip && !ramp && s.Kind != SlabKind.Pool ? Math.Max(r.SlabQ, r.SlabQOther) : s.Kind == SlabKind.Pool ? Rules.PoolDesign.Water(fl.Z, s.Z, r) : def.Of(r);
                 var item = Loads.FieldItem(p, lv.Id, pa); var use = item is null ? def : Loads.Use(item.Use); var d = Loads.Of(p, r, lv, pa, g0, q0);
                 bool walls = d.Walls > 0 && Loads.On(p, lv.Id).Any(x => x.Kind == LoadKinds.Wall && Loads.Inside(x, pa) > 0.05);
                 var o = outer.Where(x => Geo.Inside(x, pn.Pole)).MinBy(x => Geo.Area(x)); var rings = new List<List<P2>>(); if (o is not null) { rings.Add(o); rings.AddRange(holes.Where(h => Geo.Inside(o, h[0]))); }

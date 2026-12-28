@@ -503,7 +503,7 @@ public static partial class PlanSheet
 
     /// <summary>
     /// Plani ku vizatohet soleta: në kuotën e një niveli → ai nivel; rampa → niveli te skaji i saj i sipërm; pishina → niveli
-    /// i buzës (i pari sipër fundit, deri 2.5 m); soletat e ulura ose të ngritura deri 60 cm (jashtë −0.15, banjat, terracat)
+    /// i buzës (kati i vet kur dihet, përndryshe i pari sipër fundit, deri 4.5 m); soletat e ulura ose të ngritura deri 60 cm (jashtë −0.15, banjat, terracat)
     /// → niveli më i afërt (kur janë në mes, ai sipër).
     /// </summary>
     public static Level? Owner(Element e, IReadOnlyList<Level> levels)
@@ -512,7 +512,7 @@ public static partial class PlanSheet
         double zs = e.Outline.Max(q => q.Z);
         var exact = levels.FirstOrDefault(l => Math.Abs(l.Elev - zs) <= ZTol);
         var kind = KindOf(e);
-        if (kind == SlabKind.Pool) return levels.Where(l => l.Elev >= zs - ZTol && l.Elev <= zs + 2500).OrderBy(l => l.Elev).FirstOrDefault() ?? exact;
+        if (kind == SlabKind.Pool) return levels.Where(l => l.Elev >= zs - ZTol && l.Elev <= zs + 4500).OrderBy(l => l.Name == e.BaseLevel ? 0 : 1).ThenBy(l => l.Elev).FirstOrDefault() ?? exact;
         // gropa: niveli i radierit sipër saj (deri 3.5 m)
         if (kind == SlabKind.Pit) return levels.Where(l => l.Elev >= zs - ZTol && l.Elev <= zs + 3500).OrderBy(l => l.Elev).FirstOrDefault() ?? exact;
         if (exact is not null) return exact;
@@ -1383,7 +1383,7 @@ public static partial class PlanSheet
                 foreach (var (a1, b1) in ClipOutside(q, far, cutPolys)) d.L(M(a1), M(b1), Layers.PlanBeamEdge);
             }
         }
-        foreach (var c in fl.Cuts) occupied.AddRange(Boxes(Ms(c.Poly)));
+        var arcs = new HashSet<Box>(); foreach (var c in fl.Cuts) { var l = Ms(c.Poly); occupied.AddRange(Boxes(l)); if (Strip(l) is not null) arcs.Add(Geo.BoundsOf(l)); }
         var (gx, gy) = OrthoGrids(p);
         var grids = p.Grids.ToList();
         if (crop)
@@ -1556,7 +1556,8 @@ public static partial class PlanSheet
             // ---- 3. panelet: rombi i soletës, drita ndërmjet faqeve në drejtimin e panelit, travetat me blloqet ----
             // vendi i rombit: poli i panelit; kur aty ka kuotë, etiketë a mur: pika më e afërt e lirë brenda panelit, te themelet e
             // veçuara edhe jashtë konturit (maja e rombit prek themelin)
-            var solids = obstacles.Select(o => BoxOf(Ms(o))).Concat(fl.Stairs.Select(t => BoxOf(Ms(t.Poly)))).ToList();
+            // muri me hark zë vetëm brezin e tij, jo gjithë kutinë përreth: rombi i vaskës së rrumbullakët rri në qendër
+            var solids = obstacles.SelectMany(o => Strip(Ms(o)) ?? new List<Box> { BoxOf(Ms(o)) }).Concat(fl.Stairs.Select(t => BoxOf(Ms(t.Poly)))).ToList();
             // boshllëku i kafazit dhe çdo hapje e soletës: rombi nuk hyn aty (paneli brenda kafazit e ka të vetin)
             var shafts = fl.Cuts.Where(q => !q.Column && CoreOf(q) is not null).GroupBy(q => CoreOf(q)).Select(g => BoxOf(Ms(g.SelectMany(q => q.Poly).ToList())))
                 .Concat(fl.Slabs.SelectMany(x => x.Holes).Where(h => Math.Abs(Geo.Area(h.ToList())) > 0.8 * Geo.BoundsOf(h).W * Geo.BoundsOf(h).H).Select(h => BoxOf(Ms(h)))).ToList();
@@ -1569,7 +1570,7 @@ public static partial class PlanSheet
                 string lt = OtherLevel(fl, s); bool level = lt.Length > 0; double lh = Math.Max(3, TextMetrics.Width(lt, 1.8, true) / 2);
                 // kandidatët janë deri 30 mm nga qendra (te themeli edhe përgjatë tij): vetëm ç'arrin rombi atje mund ta zërë
                 double rx = 31 + Math.Max(hx, lh), ry = 31 + hy + 3; var reach = new Box(c.X - rx, c.Y - ry, c.X + rx, c.Y + ry);
-                var near = occupied.Concat(solids).Concat(voids).Where(o => s.Kind == SlabKind.Footing || o.MaxX >= reach.MinX && o.MinX <= reach.MaxX && o.MaxY >= reach.MinY && o.MinY <= reach.MaxY).ToArray();
+                var near = occupied.Where(o => !arcs.Contains(o)).Concat(solids).Concat(voids).Where(o => s.Kind == SlabKind.Footing || o.MaxX >= reach.MinX && o.MinX <= reach.MaxX && o.MaxY >= reach.MinY && o.MinY <= reach.MaxY).ToArray();
                 // rombi zë gjysmën e kutisë së vet: qoshet e kutisë janë bosh
                 double Hidden(P2 q)
                 {
@@ -2356,9 +2357,9 @@ public static partial class PlanSheet
             {
                 int n = poly.Count;
                 if (n < 5) continue;
-                (P2 C, double R)? Circ(int i)
+                (P2 C, double R)? Circ(int i) => Thru(poly[(i - 1 + n) % n], poly[i], poly[(i + 1) % n]);
+                static (P2 C, double R)? Thru(P2 a, P2 b, P2 c)
                 {
-                    var a = poly[(i - 1 + n) % n]; var b = poly[i]; var c = poly[(i + 1) % n];
                     double den = 2 * ((b - a).Cross(c - a));
                     if (Math.Abs(den) < 1e-6) return null;
                     double A2 = (b - a).Dot(b - a), C2 = (c - a).Dot(c - a);
@@ -2366,17 +2367,23 @@ public static partial class PlanSheet
                     return (cen, (cen - b).Len);
                 }
                 int i0 = 0, first = done.Count;
+                // rrethi i plotë (pishina, soleta e rrumbullakët): një rreze e vetme, nga mesatarja e të gjitha pikave
+                (P2 C, double R)? whole = null;
+                if (n >= 12) { var g = new P2(poly.Average(q => q.X), poly.Average(q => q.Y)); double lo = poly.Min(q => (q - g).Len), hi = poly.Max(q => (q - g).Len); if (hi - lo < 3) whole = (g, (lo + hi) / 2); }
                 while (i0 < n)
                 {
-                    var c0 = Circ(i0);
+                    var c0 = whole ?? Circ(i0);
                     if (c0 is null || c0.Value.R < 1000 || c0.Value.R > 200000) { i0++; continue; }
                     // pikat ruhen me 0.1 mm: te harqet e vogla (hapja e shkallës) rrezja nga tri pika lëviz disa mm
                     double chord = (poly[(i0 + 1) % n] - poly[i0]).Len, tolR = c0.Value.R * Math.Clamp(0.3 * c0.Value.R / Math.Max(1, chord * chord), 0.003, 0.03);
-                    int j = i0 + 1;
+                    int j = whole is null ? i0 + 1 : n;
                     while (j < n && Circ(j) is { } cj && (cj.C - c0.Value.C).Len < tolR && Math.Abs(cj.R - c0.Value.R) < tolR) j++;
+                    // rrezja e shkruar matet nga pika të largëta të harkut: nga tri pika fqinje rrumbullakimi 0.1 mm e nxjerr 2.27 në vend të 2.25
+                    int st = whole is null ? (j - i0 + 1) / 3 : 0; if (st >= 1 && Thru(poly[(i0 - 1 + n) % n], poly[(i0 - 1 + st + n) % n], poly[(i0 - 1 + 2 * st + n) % n]) is { } far && Math.Abs(far.R - c0.Value.R) < tolR && (far.C - c0.Value.C).Len < 2 * tolR) c0 = far;
                     // hark i vërtetë: ≥ 6 pika në të njëjtin rreth dhe ≥ 10° (vala e lirë nuk është hark)
                     double sweep = j - i0 >= 2 ? Math.Abs(Deg(poly[(i0 - 1 + n) % n] - c0.Value.C, poly[Math.Min(j, n - 1) % n] - c0.Value.C)) : 0;
                     if (sweep > 180) sweep = 360 - sweep;
+                    if (whole is not null) sweep = 360;
                     if (j - i0 >= 5 && sweep >= 15 && !done.Any(q => (q.C - c0.Value.C).Len < 50 && Math.Abs(q.R - c0.Value.R) < 20) && !(hole && done.Skip(first).Any(q => Math.Abs(q.R - c0.Value.R) < 20)))
                     {
                         done.Add(c0.Value);
@@ -3003,6 +3010,14 @@ public static partial class PlanSheet
         var u = Enumerable.Range(0, poly.Count).Select(i => poly[(i + 1) % poly.Count] - poly[i]).MaxBy(v => v.Len).Unit; var v = u.Perp;
         double a0 = poly.Min(q => q.Dot(u)), a1 = poly.Max(q => q.Dot(u)), b0 = poly.Min(q => q.Dot(v)), b1 = poly.Max(q => q.Dot(v)), h = Math.Min(b1 - b0, a1 - a0) / 2;
         return SegBoxes(u * (a0 + h * 0.6) + v * ((b0 + b1) / 2), u * (a1 - h * 0.6) + v * ((b0 + b1) / 2), h * 0.75);
+    }
+
+    /// <summary>Brezi i një muri me hark, pjesë pas pjese; null kur konturi nuk është i tillë.</summary>
+    static List<Box>? Strip(List<P2> poly)
+    {
+        int n = poly.Count; if (n < 9 || n % 2 != 0) return null; double area = Math.Abs(Geo.Area(poly)); var bb = Geo.BoundsOf(poly); if (area > 0.5 * bb.W * bb.H) return null;
+        var quads = Enumerable.Range(0, n / 2 - 1).Select(i => new List<P2> { poly[i], poly[i + 1], poly[n - 2 - i], poly[n - 1 - i] }).ToList();
+        return Math.Abs(quads.Sum(q => Math.Abs(Geo.Area(q))) - area) < 0.01 * area ? quads.Select(q => Geo.BoundsOf(q)).ToList() : null;
     }
 
     /// <summary>A janë brinjët e poligonit të pjerrëta ndaj fletës (më shumë se 1°).</summary>
