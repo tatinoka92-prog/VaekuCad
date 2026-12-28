@@ -176,7 +176,20 @@ public class JoistRegionTests
         // në çdo plan (X, Y, poshtë, sipër) shenja del te të katër panelet, sado plane të ketë fleta
         var tx = sheets.Select(s => s.Build(p.Info).Items.OfType<Text>().ToList()).ToList();
         Assert.Contains(tx, t => t.Any(x => x.S == "shih K-ST"));
-        Assert.All(tx.Where(t => t.Any(x => x.S == "shih K-ST")), t => Assert.Equal(4 * t.Count(x => x.S.StartsWith("ARMIMI I SOLETËS") && x.S.Contains("DREJTIMI") && x.H > 3), t.Count(x => x.S == "shih K-ST")));
+        Assert.All(tx.Where(t => t.Any(x => x.S == "shih K-ST")), t => Assert.Equal(4 * t.Count(x => x.S.StartsWith("ARMIMI I SOLETËS") && x.S.Contains("DREJTIM") && x.H > 3), t.Count(x => x.S == "shih K-ST")));
+    }
+
+    /// <summary>Kati me traveta dhe një soletë të vogël: X dhe Y e një shtrese në një plan, me të njëjtat hekura; me 0 te rregulli planet dalin veç.</summary>
+    [Fact]
+    public void A_joist_floor_with_a_small_plate_draws_both_directions_in_one_plan()
+    {
+        var one = Pipeline.SlabSheets(Model(), new Urim(), new List<string>()); var two = Pipeline.SlabSheets(Model(), new Urim { SlabOnePlan = 0 }, new List<string>());
+        static List<string> Titles(List<Sheet> s) => s.SelectMany(x => x.Content.Items.OfType<Text>()).Where(t => t.S.StartsWith("ARMIMI I SOLETËS")).Select(t => t.S).ToList();
+        Assert.Equal(2, Titles(one).Count(t => t.EndsWith("DREJTIMET X DHE Y"))); Assert.Equal(2, Titles(one).Count);
+        Assert.Equal(4, Titles(two).Count); Assert.DoesNotContain(Titles(two), t => t.Contains("DREJTIMET"));
+        // asnjë pozicion nuk humbet: çdo etiketë "nØd/s L=" e planeve të ndara del edhe te plani i bashkuar
+        static List<string> Marks(List<Sheet> s) => s.SelectMany(x => x.Content.Items.OfType<Text>()).Select(t => t.S).Where(t => t.Contains('Ø') && t.Contains(" L=")).OrderBy(t => t).ToList();
+        Assert.NotEmpty(Marks(two)); Assert.Equal(Marks(two), Marks(one));
     }
 
     [Theory]

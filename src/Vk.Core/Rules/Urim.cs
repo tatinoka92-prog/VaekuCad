@@ -268,6 +268,8 @@ public sealed class Urim
     public string BeamSheetMin { get; set; } = "A2H";
     /// <summary>Kolonat e vogla (pak kate) bashkë në një fletë A2 vertikale, njëra nën tjetrën (Urimi, dhjetor 2026).</summary>
     public bool ColumnsTogether { get; set; } = true;
+    /// <summary>Soleta e plotë te kati me traveta (rripi pranë shkallës, ballkoni): deri kaq grupe shufrash X dhe Y e një shtrese dalin në një plan. 0 = gjithmonë veç.</summary>
+    public int SlabOnePlan { get; set; } = 10;
     /// <summary>Stafa varëse në secilën anë të trarit sekondar (EC2 9.2.5; praktikë).</summary>
     public int BeamHangersPerSide { get; set; } = 2;
     public double WallHoopEndMin { get; set; } = 600;

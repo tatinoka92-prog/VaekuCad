@@ -22,7 +22,7 @@ public static class SlabSheet
 
     /// <param name="Add">Plani i shtesave të poshtme të radierit: të dy drejtimet bashkë, pa rrjetën.</param>
     /// <param name="Split">Shtesat e këtij kati janë në fletën e tyre: rrjeta vetëm e përmend.</param>
-    sealed record ViewSpec(SlabFloorDesign D, SlabLayer Layer, bool DirX, List<SlabSet> Sets, bool Add = false, bool Split = false);
+    sealed record ViewSpec(SlabFloorDesign D, SlabLayer Layer, bool DirX, List<SlabSet> Sets, bool Add = false, bool Split = false, bool Both = false);
 
     /// <summary>Shtesat e radierit dalin në fletë më vete (Urimi: "K-TH me shtesat në fletë të veçantë") kur janë mjaft.</summary>
     public static bool OwnExtras(SlabFloorDesign fd, Urim r) => fd.Raft && r.RaftExtraSheetMin > 0 && fd.Sets.Count(IsRaftExtra) >= r.RaftExtraSheetMin;
@@ -674,7 +674,12 @@ public static class SlabSheet
 
     const string ExtrasName = "SHTESAT E POSHTME";
 
-    static string ViewTitle(ViewSpec v) => $"{What(v.D)} {Where(v.D.Fl)}: " + (v.Add ? $"{ExtrasName}, DREJTIMET X DHE Y" : $"{LayerName(v.Layer)}, DREJTIMI {(v.DirX ? "X" : "Y")}");
+    /// <summary>Kati me traveta ku soleta e plotë është vetëm një rrip i vogël: X dhe Y të një shtrese në të njëjtin plan (jo një fletë për tri pozicione).</summary>
+    static bool OnePlan(SlabFloorDesign fd, SlabLayer layer, Urim r) =>
+        !fd.Raft && r.SlabOnePlan > 0 && fd.Fl.Slabs.Any(s => PlanSheet.IsJoist(s.Kind)) && fd.Sets.Any(s => s.Layer == layer && s.DirX) && fd.Sets.Any(s => s.Layer == layer && !s.DirX)
+        && fd.Sets.Count(s => s.Layer == layer) <= r.SlabOnePlan;
+
+    static string ViewTitle(ViewSpec v) => $"{What(v.D)} {Where(v.D.Fl)}: " + (v.Add ? $"{ExtrasName}, DREJTIMET X DHE Y" : $"{LayerName(v.Layer)}, {(v.Both ? "DREJTIMET X DHE Y" : v.DirX ? "DREJTIMI X" : "DREJTIMI Y")}");
 
     static Drawing View(VkProject p, ViewSpec v, int sc, Urim r, PlanSheet.Frame fr)
     {
@@ -684,7 +689,7 @@ public static class SlabSheet
         ZoneLines(d, v, sc);
         Rebar(d, v, sc);
         ZoneNames(d, v, sc);
-        d.Name = v.Add ? "plani i shtesave" : v.DirX ? "plani X" : "plani Y";
+        d.Name = v.Add ? "plani i shtesave" : v.Both ? "plani X dhe Y" : v.DirX ? "plani X" : "plani Y";
         return d;
     }
 
@@ -1163,11 +1168,14 @@ public static class SlabSheet
             bool split = OwnExtras(fd, r);
             if (add) { specs.Add(new ViewSpec(fd, SlabLayer.Bottom, true, fd.Sets.Where(IsRaftExtra).ToList(), Add: true)); continue; }
             foreach (var layer in new[] { SlabLayer.Bottom, SlabLayer.Top })
+            {
+                if (OnePlan(fd, layer, r)) { specs.Add(new ViewSpec(fd, layer, true, fd.Sets.Where(s => s.Layer == layer).ToList(), Both: true)); continue; }
                 foreach (bool x in new[] { true, false })
                 {
                     var sets = fd.Sets.Where(s => s.Layer == layer && s.DirX == x && !(split && IsRaftExtra(s))).ToList();
                     if (sets.Count > 0) specs.Add(new ViewSpec(fd, layer, x, sets, Split: split));
                 }
+            }
         }
         if (specs.Count == 0) return res;
         var fls = designs.Select(d => d.Fl).ToList();
@@ -1178,7 +1186,7 @@ public static class SlabSheet
         // grupet e fletës: dy pamje (X, Y) të së njëjtës shtresë, ose një
         List<List<ViewSpec>> Groups(int n) => n == 1 ? specs.Select(s => new List<ViewSpec> { s }).ToList()
             : n > 2 ? specs.GroupBy(s => s.D).SelectMany(g => g.Chunk(n).Select(c => c.ToList())).ToList()
-            : specs.GroupBy(s => (s.D, s.Layer)).SelectMany(g => g.Chunk(2).Select(c => c.ToList())).ToList();
+            : specs.GroupBy(s => (s.D, Layer: s.Both ? SlabLayer.Bottom : s.Layer, s.Both)).SelectMany(g => g.Chunk(2).Select(c => c.ToList())).ToList();
         int perFloor = specs.GroupBy(s => s.D).Max(g => g.Count());
         // radieri: deri dy pamje për fletë (shtesat dhe tabela e shpimit kërkojnë vend); kati i soletës edhe të katërta
         var arrs = new List<Arr> { new(1, 1) };
@@ -1354,7 +1362,7 @@ public static class SlabSheet
                 var sh = new Sheet
                 {
                     Format = t.F, Content = c, Scales = $"1:{sc}",
-                    Title = g0.Add ? ViewTitle(g0) : $"{What(g0.D)} {Where(g0.D.Fl)}: {(ls.Count > 1 ? "RRJETA E POSHTME DHE E SIPËRME" : LayerName(g0.Layer))}" + (pl.G.Count == 1 ? $", DREJTIMI {(g0.DirX ? "X" : "Y")}" : ""),
+                    Title = g0.Add ? ViewTitle(g0) : $"{What(g0.D)} {Where(g0.D.Fl)}: {(ls.Count > 1 ? "RRJETA E POSHTME DHE E SIPËRME" : LayerName(g0.Layer))}" + (pl.G.Count == 1 ? g0.Both ? ", DREJTIMET X DHE Y" : $", DREJTIMI {(g0.DirX ? "X" : "Y")}" : ""),
                 };
                 sh.Owners.Add(Owner(g0.D));
                 sh.Notes.AddRange(Notes(p, pl.G, r));
