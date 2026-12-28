@@ -127,6 +127,14 @@ të gjitha kuotat. Në modalitetin "Elementet": klik i djathtë mbi etiketën �
 
 Kodi: `Drawing/PlanNotes.cs`, `Edit/Plan/PlanNotePick.cs`, `Vk.Ui/PlanCanvas.cs`.
 
+### Hapjet e soletave
+
+Hapja drejtkëndëshe 0.2–5 m që nuk është shkallë ose kafaz ashensori vizatohet me diagonalet dhe përmasën në mes ("180x190", gjerësia × lartësia në
+plan, cm); te hapja e ngushtë përmasa shkruhet përgjatë brinjës së gjatë, te ajo fare e vogël vetëm diagonalet. Rreshti "Hapje në soletë" del te legjenda
+vetëm kur plani ka hapje. Fiket te KAP → Shënimet → "Hapjet e soletave". Te plani i piketimit nuk dalin.
+
+Kati me soleta shumë të vogla (mbulesa e ashensorit) ka kornizën e vet dhe titullin në disa rreshta, që të katër rrjetat të hyjnë në një fletë.
+
 ### Nga IFC-ja e Revit-it (Skedari → Përditëso modelin → Plotëso nga IFC-ja e Revit-it…)
 
 Elementet njihen nga id-ja e Revit-it (IFC2x3 ose IFC4). Nga trupi i tyre merren:

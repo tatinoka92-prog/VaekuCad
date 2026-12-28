@@ -549,6 +549,17 @@ Praktika evropiane dhe ballkanike; ◦ përveç kur shënohet ndryshe.
 
 ---
 
+## 16b. Trau pa forca nga analiza (rregulli RT-22)
+
+Projekti i sapo nxjerrë nga Revit-i nuk ka forca. Më parë trarët armoheshin vetëm me minimumin dhe kontrolli thoshte "kalon"; tani:
+
+- Trarët e katit llogariten si grilë mbi kolonat dhe muret (`BeamGravity`), me ngarkesën e soletës te trau më i afërt, muret mbi tra dhe kolonat që
+  mbillen mbi të (N nga katet sipër). Kombinimi 1.35·G + 1.5·Q, me Q në të gjitha fushat dhe në fushat një po, një jo.
+- Armimi, stafat dhe dendësimi zgjidhen nga këto forca. Te kontrolli shkruhet "vlerësim" dhe rreshti "Forcat e traut: vlerësim nga ngarkesat
+  vertikale, pa tërmet". Tërmeti nuk hyn te momentet; prerja nga kapaciteti llogaritet gjithmonë (EC8 5.4.2.2).
+- Forcat e MIDAS-it e zëvendësojnë vlerësimin sapo merren. `kontrolli.txt` dhe raporti thonë sa elemente janë ende pa forca nga analiza.
+- Rregulli fiket te Rregullat → RT-22; atëherë mbetet vetëm hekuri minimal dhe kontrolli e thotë.
+
 ## 17. Kujdes: ku mund të gabojë pluginu
 
 - **2Ø14 në gjithë traun është rregull DCH**, jo DCM. DCM kërkon vetëm ρmin = 0.5·fctm/fyk (2Ø14 nuk e plotëson për 30×50 me C25/30).

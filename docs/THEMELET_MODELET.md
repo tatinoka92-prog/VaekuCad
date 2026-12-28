@@ -107,6 +107,11 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - **Shtesat poshtë**, ndërmjet shufrave të rrjetës:
   - nën kolonat e lira, në shiritin e kolonave, 0.30·l nga faqja në çdo anë; te skaji kthehen lart;
   - nën muret, pingul me murin: M = 0.70·q·l²/8 (0.26 te muret në skaj), ≥ q·e²/2 për konsolën.
+- **Presioni i tokës:** σ në shfrytëzim (N i `Requirement.Serve` / A) krahasohet me σ e lejuar të raportit gjeoteknik (rregulli RB-01), rreshti
+  "Presioni i tokës (shfrytëzim)". Radieri mbi pilota nuk e ka këtë rresht.
+- **N i kolonave** është më i madhi i të gjitha kombinimeve (`Requirement.Foot`), jo vetëm i tërmetit.
+- **Shpimi i mureve:** muret që preken mes tyre dhe me kolonat e tyre (kafazi, muri i shkurtër) shpojnë bashkë, me mbështjellësen konvekse të konturit
+  (6.4.2(1)). Kolona e rrotulluar dhe ajo në L ose T merret me konturin e vet, jo me kutinë rreth saj.
 - **Shpimi nën çdo kolonë:** VEd,red = VEd − (ΣNEd/A)·A(a) (presioni i vërtetë, jo minimumi), ku A(a) është sipërfaqja brenda perimetrit në largësinë a (0.25d … 2d,
   e mostruar brenda radierit); merret perimetri me raportin më të madh vEd/vRd, vRd = max(vRd,c, vmin)·2d/a; β = 1.15 / 1.4 / 1.5.
   Te faqja e kolonës kontrollohet VEd i plotë ≤ vRd,max. Kur nuk kalon, shtesat poshtë dendësohen deri te ρ = 0.75 %;
@@ -169,8 +174,8 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - **T i përmbysur:** tërthoret e krahëve poshtë, stafa të mbyllura; anësore kur h ≳ 700 [P].
 
 ### Si e bën plugini (`Footings.Ties` + fletët K-B)
-- Çdo tra lidhës merr kërkesën: ρ ≥ 0.4 % sipër dhe poshtë + N = `TieCoef`·α·S·NEd,mes (toka C: 0.4·0.25·1.15) e ndarë sipër/poshtë;
-  trau balancues edhe M = N·e (sipër te themeli ekscentrik) dhe V = N·e/(l − e).
+- Çdo tra lidhës merr kërkesën: N = `TieCoef`·α·S·NEd,mes (toka C: 0.4·0.25·1.15) e ndarë sipër/poshtë, jo nën ρ = 0.4 % sipër dhe poshtë
+  (minimumi dhe nevoja nuk mblidhen); trau balancues edhe M = N·e (sipër te themeli ekscentrik) dhe V = N·e/(l − e).
 - Kërkesa e MIDAS-it ruhet më vete (`MidasReq`) dhe merret më e madhja; thirrjet e përsëritura nuk i mbledhin kërkesat.
 - Kontrollet: bw ≥ 25 cm, h ≥ 40/50 cm, μ ≤ 0.295 te trau balancues.
 - Trarët dalin në fletët K-B me markat TLn, me armimin si trarët e tjerë (copat çdo dy akse, stafat e mbyllura). Mbështetjet janë kolonat
