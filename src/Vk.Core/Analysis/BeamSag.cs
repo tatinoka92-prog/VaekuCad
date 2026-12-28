@@ -18,7 +18,7 @@ public sealed record BeamSagResult(double Mm, double L, bool Tip, double At, dou
 /// Ulja e traut nën G + ψ2·Q (EC2 7.4.3): kurbatura e çdo vendi nga seksioni i paplasaritur dhe ai i plasaritur, ζ = 1 − 0.5·(Mcr/M)², moduli i
 /// betonit me zvarritjen Ecm/(1 + φ), tkurrja, dhe hekuri që është vërtet aty. Kurbatura integrohet dy herë mes mbështetjeve. Ku tërhiqet poshtë,
 /// soleta e trupëzuar punon bashkë me traun (beff, 5.3.2.1; te travetat vetëm shtresa). Mbështetjet merren pa ulje: trau mbi tra matet kundrejt traut që e mban.
-/// Mbi kufirin kallëpi ngrihet në mes, jo më shumë se vetë kufiri (7.4.1(4)); kur nuk mjafton, trau nuk kalon.
+/// Mbi kufirin kallëpi ngrihet në mes, të paktën 1 cm dhe jo më shumë se vetë kufiri (7.4.1(4)); kur nuk mjafton, trau nuk kalon.
 /// </summary>
 public static class BeamSag
 {
@@ -28,7 +28,7 @@ public static class BeamSag
     {
         if (sp.Left is { Kind: SupportKind.Knee } || sp.Right is { Kind: SupportKind.Knee } || sp.Left is null && sp.Right is null || sp.El.Ground is not null || sp.Ln < 300 || r.BeamSagLimit <= 0) return null;
         if (Integrate(p, ln, sp, own, cover, r) is not { } g) return null; int n = g.S.Length; double l = g.S[^1] - g.S[0], lim = (sp.Cantilever ? 2 : 1) * l / r.BeamSagLimit, wide = g.Fl.Sum(x => x.W);
-        double Up(double mm) => mm <= lim + 0.5 || !r.BeamCamber ? 0 : Math.Min(Num.Up(mm - lim, 5), Math.Max(5, Math.Floor(lim / 5) * 5));
+        double Up(double mm) => mm <= lim + 0.5 || !r.BeamCamber ? 0 : Math.Min(Math.Max(10, Num.Up(mm - lim, 5)), Math.Floor(lim / 5) * 5);
         if (!sp.Cantilever)
         {
             // drejtëza mes dy mbështetjeve

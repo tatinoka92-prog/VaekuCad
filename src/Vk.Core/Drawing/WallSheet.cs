@@ -170,7 +170,8 @@ public static partial class WallSheet
         if (opt.Memo is { } memo) { if (!memo.TryGetValue(a, out var had)) memo[a] = had = new Ready(p, res, a, r); ready = (Ready)had; } else ready = new Ready(p, res, a, r);
         var (plans, book, types, notes) = (ready.Plans, ready.Book, ready.Types, ready.Notes);
         bool core = a.Together;
-        string name = core ? a.Mark : $"MURI {a.Mark}";
+        bool many = !core && a.Stacks.Count > 4;
+        string name = core ? a.Mark : many ? $"MURET {GroupName(a)}" : $"MURI {a.Mark}";
         var sheets = new List<Sheet>();
 
         // prerjet në plan: 1:25 (ose shkalla e zgjedhur me dorë për grupin), me skicat në shkallë
@@ -212,7 +213,7 @@ public static partial class WallSheet
         }
         int nSec = types.Count;
         Drawing SecKey(double maxH) => Once(ready.Keys, (null, 0, maxH), () => core ? WallKeyPlan(p, res, a.Stacks, 130, maxH, "VENDNDODHJA " + name, out _, false, name)
-                                            : WallKeyPlan(p, res, a.Stacks, 150, maxH, "VENDNDODHJA " + name, out _));
+                                            : WallKeyPlan(p, res, a.Stacks, 150, maxH, "VENDNDODHJA " + name, out _, !many, many ? GroupName(a) : null));
         var secMemo = new Dictionary<int, List<Sheet>>();
         List<Sheet> SecSheets(int first)
         {
@@ -453,6 +454,7 @@ public static partial class WallSheet
         var kb = new Box(a.MaxX - ke.W, a.MinY, a.MaxX, a.MinY + ke.H); var eb = new Box(a.MinX, a.MaxY - ee.H, a.MinX + ee.W, a.MaxY);
         if (kb.Overlaps(eb, Gap / 2)) return c;
         if (right.Sum(b => b.Extents.W * b.Extents.H) + ee.W * ee.H + ke.W * ke.H > a.W * a.H) return c;
+        if (InColumns(a, elev, right, key) is { } cols) { why = null; return cols; }
         // tabela gjithmonë lart djathtas, pastaj prerjet me radhë; kur nuk nxënë, blloqet e mëdha të parat (prerjet prapë me radhë)
         double secW = right.Where(b => b.Name == "prerja").Select(b => b.Extents.W).DefaultIfEmpty(0).Max();   // prerjet në një vijë majtas
         double secA = right.Where(b => b.Name == "prerja").Select(b => b.Extents.W * b.Extents.H).DefaultIfEmpty(0).Max();
@@ -478,6 +480,57 @@ public static partial class WallSheet
             return res;
         }
         return c;
+    }
+
+    /// <summary>
+    /// Emri i një grupi me shumë mure në tituj dhe te vendndodhja: numrat në radhë bashkohen ("M3÷M7"), emrat me të njëjtin fillim shkruhen një herë
+    /// ("ASH-A3" për ASH-A3-S-1, ASH-A3-N-1 …). Deri në 4 mure, ose kur grupi ka emrin e vet, mbetet siç është.
+    /// </summary>
+    internal static string GroupName(WallAssembly a)
+    {
+        if (a.Stacks.Count <= 4 || a.Group is not null || a.Kind == WallKind.Core) return a.Mark;
+        var res = new List<string>(); var runs = new List<(string Pre, int A, int B)>();
+        foreach (var m in a.Stacks.Select(s => s.Mark).OrderBy(x => x, NaturalComparer.Instance))
+        {
+            var part = m.Split('-'); var num = System.Text.RegularExpressions.Regex.Match(m, @"^(\D*)(\d{1,6})$");
+            if (part.Length > 2) { var t = part[0] + "-" + part[1]; if (!res.Contains(t)) res.Add(t); }
+            else if (!num.Success) res.Add(m);
+            else if (runs.Count > 0 && runs[^1].Pre == num.Groups[1].Value && runs[^1].B + 1 == int.Parse(num.Groups[2].Value)) runs[^1] = runs[^1] with { B = runs[^1].B + 1 };
+            else { int v = int.Parse(num.Groups[2].Value); runs.Add((num.Groups[1].Value, v, v)); }
+        }
+        return string.Join(" + ", runs.Select(r => r.A == r.B ? $"{r.Pre}{r.A}" : r.B == r.A + 1 ? $"{r.Pre}{r.A} + {r.Pre}{r.B}" : $"{r.Pre}{r.A}÷{r.Pre}{r.B}").Concat(res));
+    }
+
+    /// <summary>
+    /// Prerjet në kolona të plota ndërmjet pamjes dhe skajit të djathtë: 1-1, 2-2 … lexohen nga lart poshtë, kolona pas kolone, të rreshtuara majtas;
+    /// tabelat mbi kolonën e fundit, vendndodhja poshtë saj. Null kur nuk nxënë kështu.
+    /// </summary>
+    static Drawing? InColumns(Box a, Drawing elev, List<Drawing> right, Drawing key)
+    {
+        static bool Table(Drawing b) => b.Name is "tabela" or "tabele" or "permbledhje";
+        var tabs = right.Where(Table).ToList(); var secs = right.Where(b => !Table(b)).ToList(); if (tabs.Count == 0 || secs.Count == 0) return null;
+        var ee = elev.Extents; var ke = key.Extents; double cw = secs.Max(b => b.Extents.W), rw = Math.Max(Math.Max(tabs.Max(b => b.Extents.W), cw), ke.W), x0 = a.MinX + ee.W + Gap, xr = a.MaxX - rw, y = a.MaxY;
+        if (xr < x0) return null;
+        var put = new List<(Drawing D, double X, double Y)>(); foreach (var t in tabs) { put.Add((t, xr, y)); y -= t.Extents.H + Gap; }
+        double foot = a.MinY + ke.H + Gap; if (y + Gap < foot) return null;
+        for (int more = 0; more * (cw + Gap) <= xr - x0 + 0.5; more++)
+            // kolonat mbushen njësoj: pjesa më e vogël e lartësisë që i nxë të gjitha
+            for (int part = 5; part <= 10; part++)
+        {
+            double air = (xr - x0 - more * (cw + Gap)) / (more + 1); int q = 0; var all = new List<(Drawing D, double X, double Y)>(put);
+            for (int i = 0; i <= more; i++)
+            {
+                double x = i == more ? xr : x0 + air + i * (cw + Gap + air), top = i == more ? y : a.MaxY, low = i == more ? foot : a.MinY, h = 0, cap = (top - low) * part / 10; int from = q;
+                for (; q < secs.Count && h + (q > from ? Gap : 0) + secs[q].Extents.H <= cap + 0.1; q++) h += (q > from ? Gap : 0) + secs[q].Extents.H;
+                double gap = Gap + Math.Clamp((top - low - h) / Math.Max(1, q - from), 0, 14);
+                foreach (var b in secs.Skip(from).Take(q - from)) { all.Add((b, x, top)); top -= b.Extents.H + gap; }
+            }
+            if (q < secs.Count) continue;
+            var res = new Drawing { Blocks = true }; res.Add(elev, new P2(a.MinX - ee.MinX, a.MaxY - ee.MaxY)); res.Add(key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
+            foreach (var (b, x, t) in all) res.Add(b, new P2(x - b.Extents.MinX, t - b.Extents.MaxY));
+            return res;
+        }
+        return null;
     }
 
     /// <summary>Prerjet me të njëjtën madhësi ndërrojnë vendet që numrat të lexohen me radhë: nga lart poshtë, nga e majta në të djathtë.</summary>
@@ -587,7 +640,7 @@ public static partial class WallSheet
             both.Add(t2, new P2(t1.Extents.MaxX + Gap - t2.Extents.MinX, 0));
             res.Add(both);
         }
-        res.Add(Blocks.SummaryTable(sched));
+        res.Add(Blocks.SummaryTable(sched, "TABELA PËRMBLEDHËSE" + title[title.IndexOf(" – ", StringComparison.Ordinal)..]));
         return res;
     }
 
@@ -1020,6 +1073,7 @@ public static partial class WallSheet
             var pa = M(s.At(um, st.Off - st.T / 2)); var pb = M(s.At(um, st.Off + st.T / 2));
             d.Add(new Dim(pa, pb, 0, sc, Layers.Dim) with { Off = 0 });
         }
+        if (!around && a.Kind != WallKind.Core) WallNames(d, items.Select(i => (i.S, A: M(i.S.At(i.L.Ue0, i.L.St.Off)), B: M(i.S.At(i.L.Ue1, i.L.St.Off)), H: i.L.St.T * k / 2)).ToList(), rects);
         Names();
         d.Declutter();
         // legjenda e grupeve të vertikaleve (○ ◐ ●) mbi prerjen
@@ -1029,8 +1083,8 @@ public static partial class WallSheet
         if (legend.Count > 0)
         {
             double lx = e0.MinX, ly = e0.MaxY + 3;
-            d.T(new P2(lx, ly), 1.8, $"{a.Mark}:", Layers.Text, HA.Left, VA.Middle);
-            lx += a.Mark.Length * 1.8 * 0.62 + 3;
+            string gn = GroupName(a); d.T(new P2(lx, ly), 1.8, $"{gn}:", Layers.Text, HA.Left, VA.Middle);
+            lx += gn.Length * 1.8 * 0.62 + 3;
             foreach (var g in legend)
             {
                 GroupMark(d, new P2(lx + 1, ly), 0.9, g.Key.Group);
@@ -1808,6 +1862,31 @@ public static partial class WallSheet
         return t;
     }
 
+    /// <summary>
+    /// Prerja e një grupi muresh: emri i çdo muri ("M5") pranë tij, përgjatë murit, në vendin e parë pa beton, kuota, etiketa dhe vija treguese,
+    /// që muri në prerje të lidhet me pamjen dhe tabelën e vet.
+    /// </summary>
+    static void WallNames(Drawing d, List<(WallStack S, P2 A, P2 B, double H)> walls, List<List<P2>> solid)
+    {
+        if (walls.Count < 2) return; const double h = 2.2;
+        var boxes = d.Items.Where(q => q is Text or Circle { Fill: false }).Select(q => { var b = Box.Empty; q.Extend(ref b); return b; }).Concat(d.Items.OfType<Dim>().Select(m => m.TextBox)).ToList();
+        var lines = d.Items.OfType<Line>().Where(l => l.Layer != Layers.Concrete).Select(l => (A: l.A, B: l.B)).Concat(d.Items.OfType<Dim>().SelectMany(m => new[] { (A: m.A, B: m.DA), (A: m.B, B: m.DB), (A: m.DA, B: m.DB) })).ToList();
+        foreach (var (s, a, b, half) in walls)
+        {
+            var u = (b - a).Unit.Canon; double w = TextMetrics.Width(s.Mark, h, true), len = (b - a).Len, rot = Angle(u); var mid = (a + b) * 0.5; var n = u.Perp;
+            double Cost(P2 q)
+            {
+                var pts = new List<P2>(); for (double x = -w / 2; x <= w / 2 + 1e-6; x += Math.Max(0.5, w / 8)) foreach (var y in new[] { -h / 2, 0, h / 2 }) pts.Add(q + u * x + n * y);
+                double c = 3 * pts.Count(z => boxes.Any(bx => bx.Inflate(0.4).Contains(z))) + 5 * pts.Count(z => solid.Any(g => Geo.Inside(g, z)));
+                return c + lines.Count(l => { for (int i = 0; i <= 40; i++) { var z = l.A + (l.B - l.A) * (i / 40.0) - q; if (Math.Abs(z.Dot(u)) < w / 2 + 0.3 && Math.Abs(z.Dot(n)) < h / 2 + 0.3) return true; } return false; });
+            }
+            double free = Math.Max(0, len / 2 - w / 2); var spots = new List<P2>();
+            foreach (var off in new[] { 2.4, 4.4, 7.0, 10.0 }) for (double t = 0; t <= free + 0.01; t += 2) foreach (var sd in new[] { 1, -1 }) foreach (var dir in t < 0.01 ? new[] { 1 } : new[] { 1, -1 }) spots.Add(mid + u * (t * dir) + n * (sd * (half + off)));
+            var at = spots.Select((q, i) => (q, i, C: Cost(q))).OrderBy(x => x.C).ThenBy(x => x.i).First().q;
+            var tx = new Text(at, h, s.Mark, Layers.Text, HA.Center, VA.Middle, rot, true); d.Add(tx); var bt = Box.Empty; tx.Extend(ref bt); boxes.Add(bt);
+        }
+    }
+
     /// <summary>Etiketat e prerjes së kafazit si K-15: "nØd" pingul te çdo element skajor (midis murit dhe kuotave), "Ø12/20" brenda.</summary>
     static void SectionLabelsAround(Drawing d, WallStack s, WallPlan pl, WallLevel L, double zc, int outSide, Func<P2, P2> M, List<Box> busy)
     {
@@ -1822,12 +1901,16 @@ public static partial class WallSheet
             var spots = new List<P2>(); string txt = $"{2 * z.Bars.Count}Ø{pl.EndDia(st)}";
             // afër faqes: ndërmjet shkrimit dhe numrit të kuotës mbetet hapësirë
             double w = TextMetrics.Width(txt, 1.7), off = Math.Min(4.8, 1.1 + w / 2), ang = Angle(outN);
-            foreach (var du in new[] { 0.0, 200, -200, 300, -300 })
+            foreach (var du in new[] { 0.0, 100, -100, 200, -200, 300, -300 })
                 foreach (var (v, dir) in new[] { (vOut, outN), (vIn, outN * -1) })
                     spots.Add(M(s.At(z.Bars.Average() + du, v)) + dir * off);
             double hx = Math.Abs(Math.Cos(ang)) * w / 2 + Math.Abs(Math.Sin(ang)) * 0.85, hy = Math.Abs(Math.Sin(ang)) * w / 2 + Math.Abs(Math.Cos(ang)) * 0.85;
             bool Clear(P2 q) => !dims.Any(m => m.TextBox.Overlaps(new Box(q.X - hx, q.Y - hy, q.X + hx, q.Y + hy), 0.7));
-            d.T(spots.Where(q => Free(q) && Clear(q)).Concat(spots.Where(Free)).DefaultIfEmpty(spots[0]).First(), 1.7, txt, Layers.Text, HA.Center, VA.Middle, ang);
+            // vijat ndihmëse të kuotave shkojnë njësoj si shkrimi, pingul me murin: numri rri në krah të tyre, jo mbi to
+            P2 rd = new P2(1, 0).Rot(ang), up = new P2(0, 1).Rot(ang);
+            bool Hit(P2 q, P2 a, P2 b) { double len = (b - a).Len; int n = Math.Max(1, (int)(len / 0.5)); return Enumerable.Range(0, n + 1).Select(i => a + (b - a) * ((double)i / n) - q).Any(p => Math.Abs(p.Dot(rd)) < w / 2 + 0.3 && Math.Abs(p.Dot(up)) < 0.85 + 0.35); }
+            bool Off(P2 q) => !dims.Any(m => Hit(q, m.A, m.DA) || Hit(q, m.B, m.DB) || Hit(q, m.DA, m.DB));
+            d.T(spots.Where(q => Free(q) && Clear(q) && Off(q)).Concat(spots.Where(q => Free(q) && Clear(q))).Concat(spots.Where(Free)).DefaultIfEmpty(spots[0]).First(), 1.7, txt, Layers.Text, HA.Center, VA.Middle, ang);
         }
         // vendet ku një mur tjetër takon këtë në trup (T): trupi ndahet aty
         var tees = s.Joints.Where(j => j.End == -1).Select(j => (U: j.OtherU, H: j.Other.Base.T / 2 + 150)).ToList();

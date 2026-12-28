@@ -267,28 +267,29 @@ public sealed class Drawing
 
     /// <summary>
     /// Shmang mbivendosjen e teksteve: një tekst që pret një tekst të vendosur më parë zhvendoset
-    /// (lart, pastaj poshtë; tekstet vertikale anash) derisa të lirohet. Numrat brenda rrathëve nuk lëvizen.
+    /// (lart, pastaj poshtë; tekstet vertikale anash; tekstet me kënd tërthor drejtimit të tyre) derisa të lirohet. Numrat brenda rrathëve nuk
+    /// lëvizen. Tekstet me kënd maten me kutinë e tyre të rrotulluar: me kutinë drejt, dy rreshta të kthyer 70° dukeshin njëri mbi tjetrin.
     /// </summary>
     public int Declutter(double pad = 0.4, int maxSteps = 30)
     {
         int moved = 0;
-        var placed = new List<Box>();
+        var placed = new List<TextBox>();
         var centers = Items.OfType<Circle>().Select(c => c.C).ToList();
         for (int i = 0; i < Items.Count; i++)
         {
             if (Items[i] is not Text t) continue;
-            var b = Box.Empty; t.Extend(ref b);
+            var b = TextBox.Of(t);
             bool fixedT = centers.Any(c => (c - t.At).Len < 0.05) || t.Layer is Layers.Title;
             if (!fixedT && placed.Any(q => q.Overlaps(b, pad)))
             {
                 bool vert = Math.Abs(Math.Sin(t.Rot)) > 0.5;
-                P2 step = vert ? new P2(t.H * 0.6, 0) : new P2(0, t.H * 0.6);
+                P2 step = b.Skew ? new P2(0, t.H * 0.6).Rot(t.Rot) : vert ? new P2(t.H * 0.6, 0) : new P2(0, t.H * 0.6);
                 for (int k = 1; k <= maxSteps; k++)
                 {
                     foreach (var sgn in new[] { 1, -1 })
                     {
                         var nt = t with { At = t.At + step * (sgn * k) };
-                        var nb = Box.Empty; nt.Extend(ref nb);
+                        var nb = TextBox.Of(nt);
                         if (placed.Any(q => q.Overlaps(nb, pad))) continue;
                         Items[i] = nt; b = nb; moved++; goto done;
                     }
@@ -298,6 +299,26 @@ public sealed class Drawing
             placed.Add(b);
         }
         return moved;
+    }
+
+    /// <summary>Kutia e një teksti me drejtimin e vet: qendra, drejtimi i leximit, gjysmë-gjerësia, gjysmë-lartësia dhe kutia drejt.</summary>
+    readonly record struct TextBox(P2 C, P2 U, double Hw, double Hh, Box B, bool Skew)
+    {
+        public static TextBox Of(Text t)
+        {
+            double w = t.Width, x = t.Ha switch { HA.Left => w / 2, HA.Center => 0, _ => -w / 2 }, y = t.Va switch { VA.Bottom => t.H / 2, VA.Middle => 0, _ => -t.H / 2 };
+            var b = Box.Empty; t.Extend(ref b);
+            return new(t.At + new P2(x, y).Rot(t.Rot), new P2(1, 0).Rot(t.Rot), w / 2, t.H / 2, b, Math.Abs(Math.Sin(2 * t.Rot)) > 0.02);
+        }
+        public bool Overlaps(TextBox o, double gap)
+        {
+            if (!B.Overlaps(o.B, gap)) return false;
+            if (!Skew && !o.Skew) return true;
+            var me = this; var d = o.C - C;
+            // dy drejtkëndësha të rrotulluar ndahen kur ndahen te një nga brinjët e tyre
+            return new[] { U, U.Perp, o.U, o.U.Perp }.All(a => Math.Abs(d.Dot(a)) < me.Half(a) + o.Half(a) + gap);
+        }
+        double Half(P2 a) => Hw * Math.Abs(U.Dot(a)) + Hh * Math.Abs(U.Perp.Dot(a));
     }
 
     /// <summary>

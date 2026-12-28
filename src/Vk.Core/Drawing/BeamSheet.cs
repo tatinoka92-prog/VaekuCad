@@ -1471,7 +1471,8 @@ public static class BeamSheet
             both.Add(t2, new P2(t1.Extents.MaxX + Gap - t2.Extents.MinX, 0));
             res.Add(both);
         }
-        res.Add(Blocks.SummaryTable(sch));
+        // me emrin e traut: kur fleta mban disa trarë, tabela mund të kalojë te kolona tjetër, larg elementit të vet
+        res.Add(Blocks.SummaryTable(sch, $"TABELA PËRMBLEDHËSE – {g.Mark}"));
         return res;
     }
 

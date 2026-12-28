@@ -890,7 +890,9 @@ Step 'midas: merr modelin nga API-ja' {
 }
 Step 'revit: prova e serverit dhe modeli me MCP' {
   Front (Win $Kryesorja); [void](Click '^Lidhjet: MIDAS, Revit, Claude$' 'Text'); [void](Lid); LKlik 'revit_provo'; $a = LRez 'revit_rezultati'; if ($a -notmatch '^✓') { throw $a }; Shot 'revit_provo'
-  LKlik 'revit_merr'; Start-Sleep 2; $t = Main-Status '^(Gati:|GABIM|Revit-i )' 180; Settle; NoBox; if ($t -notmatch '^Gati') { throw $t }
+  # projekti i sapomarrë nga MIDAS-i është i hapur pa emër: programi pyet nëse modeli i Revit-it hyn te ai (Po) apo hapet projekt i ri (Jo)
+  LKlik 'revit_merr'; $q = Box '^(No|Jo)$' 8; if ($q -notmatch 'Projekti i hapur: pa emër') { throw "nuk pyeti për projektin e hapur: '$q'" }
+  Start-Sleep 2; $t = Main-Status '^(Gati:|GABIM|Revit-i )' 180; Settle; NoBox; if ($t -notmatch '^Gati') { throw $t }
   if (-not (Test-Path "$dok\VAEKU\Revit\PROVA REVIT\vk_cad.json")) { throw 'vk_cad.json nuk është te dosja e dokumentit' }; "$a · $t"
 }
 Step 'chatgpt: lidhja dhe shkëputja te config.toml' {
