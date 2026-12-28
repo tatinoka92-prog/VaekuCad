@@ -156,6 +156,56 @@ public sealed class ProjectFileTests : IDisposable
     }
 
     [Fact]
+    public void The_same_source_open_in_another_program_is_noticed()
+    {
+        // dy dritare drejt mbi vk_cad.json ose mbi tabelat: ndryshimet do t'i shkruanin te e njëjta dosje
+        var a = WorkFolder.Create(Root, new WorkState { LinkRevit = F("p", "vk_cad.json"), LinkMidas = F("raw") });
+        Assert.Null(WorkFolder.LinkedElsewhere(Root, F("p"), Live));         // ky vetë
+        a.State.Pid = 1; a.SaveState();
+        Assert.NotNull(WorkFolder.LinkedElsewhere(Root, WorkFolder.EditsOf(F("P", "VK_CAD.json"), null), Live)); Assert.NotNull(WorkFolder.LinkedElsewhere(Root, F("p", "..", "p") + Path.DirectorySeparatorChar, Live));
+        Assert.Null(WorkFolder.LinkedElsewhere(Root, F("p"), Dead)); Assert.Null(WorkFolder.LinkedElsewhere(Root, WorkFolder.EditsOf(null, F("raw")), Live)); Assert.Null(WorkFolder.LinkedElsewhere(Root, null, Live));
+        a.State.LinkRevit = null; a.SaveState(); Assert.NotNull(WorkFolder.LinkedElsewhere(Root, WorkFolder.EditsOf(null, F("raw")), Live));
+        // projekti i ruajtur si .vaeku ka dosjen e vet: burimi është i lirë
+        a.State.LinkMidas = null; a.State.File = F("x.vaeku"); a.SaveState(); Assert.Null(WorkFolder.LinkedElsewhere(Root, F("raw"), Live));
+    }
+
+    [Theory]
+    [InlineData("")] [InlineData("{\"name\":\"x\",")] [InlineData("null")] [InlineData(null)]
+    public void Work_with_a_damaged_state_file_is_still_offered(string? state)
+    {
+        var (revit, midas) = Source(); var w = WorkFolder.Create(Root, new WorkState { Name = "x" }); w.SetModel(revit, midas); Man().Save(Path.Combine(w.Dir, "vk_manual.json"));
+        string f = Path.Combine(w.Dir, WorkFolder.StateName); if (state is null) File.Delete(f); else File.WriteAllText(f, state);
+        // pa model nuk ka çfarë të hapet, dhe një dosje me emër tjetër nuk është punë
+        var e = WorkFolder.Create(Root); File.WriteAllText(Path.Combine(e.Dir, WorkFolder.StateName), ""); Directory.CreateDirectory(Path.Combine(Root, "tjeter")); File.Copy(revit, Path.Combine(Root, "tjeter", WorkFolder.RevitName));
+        int asked = 0; Assert.Empty(WorkFolder.Lost(Root, (pid, _) => { asked++; Assert.Equal(Environment.ProcessId, pid); return true; })); Assert.Equal(1, asked);     // programi punon ende
+        Assert.Empty(WorkFolder.Lost(Root));
+        var got = Assert.Single(WorkFolder.Lost(Root, Dead)); Assert.Equal(w.Dir, got.Dir); Assert.True(got.State.Broken); Assert.Null(got.State.File); Assert.False(got.State.Linked); Assert.True(got.State.At > DateTime.UtcNow.AddMinutes(-5));
+        Assert.Equal("4Ø16", ManualFile.Load(Path.Combine(got.Dir, "vk_manual.json")).Get("tra", "T1|A")["poshte"]); Assert.NotNull(got.Revit);
+        got.Mine(); got.SaveState(); Assert.False(Assert.Single(WorkFolder.Lost(Root, Dead)).State.Broken);       // e rikuperuar: gjendja u shkrua përsëri
+    }
+
+    [Fact]
+    public void Parts_from_a_newer_version_come_back_to_the_file()
+    {
+        var (revit, midas) = Source(); var w = WorkFolder.Create(Root); w.SetModel(revit, midas); var f = F("i_ri.vaeku"); ProjectArchive.Save(f, w, new ArchiveHead());
+        using (var z = ZipFile.Open(f, ZipArchiveMode.Update))
+            foreach (var (n, t) in new[] { ("vk_te_reja.json", "{\"a\":1}"), ("fotot/kati 1.png", "x"), ("midas/shenim.txt", "y"), ("../jashte.json", "{}"), ("a/../../jashte.json", "{}"), ("C:/jashte.json", "{}"), ("con.json", "{}"), ("tjeter.exe", "x") }) { using var s = new StreamWriter(z.CreateEntry(n).Open()); s.Write(t); }
+        var o = WorkFolder.Create(Root); ProjectArchive.Extract(f, o); Assert.Equal(new[] { "fotot/kati 1.png", "midas/shenim.txt", "vk_te_reja.json" }, o.Unknown); Assert.Empty(Directory.GetFiles(_dir, "jashte*", SearchOption.AllDirectories));
+        Assert.Equal(new[] { "ELEM.json", "NODE.json" }, Directory.GetFiles(o.Midas!).Select(Path.GetFileName).Order());
+        // modeli i përditësuar kalon te një dosje tjetër pune (ProjectDoc.Update)
+        var u = WorkFolder.Create(Root); u.SetModel(o.Revit, o.Midas); u.SetEdits(o.Dir); Assert.Equal(o.Stamp(), u.Stamp()); Man().Save(Path.Combine(u.Dir, "vk_manual.json")); ProjectArchive.Save(f, u, new ArchiveHead());
+        using var r = ZipFile.OpenRead(f); using var t1 = new StreamReader(r.GetEntry("vk_te_reja.json")!.Open()); Assert.Equal("{\"a\":1}", t1.ReadToEnd()); Assert.NotNull(r.GetEntry("fotot/kati 1.png")); Assert.NotNull(r.GetEntry("midas/shenim.txt")); Assert.Null(r.GetEntry("tjeter.exe"));
+    }
+
+    [Theory]
+    [InlineData(1975, 1980)] [InlineData(2026, 2026)] [InlineData(2110, 2107)]
+    public void A_file_without_a_sensible_date_is_saved(int year, int kept)
+    {
+        var (revit, midas) = Source(); var w = WorkFolder.Create(Root); w.SetModel(revit, midas); File.SetLastWriteTime(Path.Combine(w.Midas!, "NODE.json"), new DateTime(year, 6, 1));
+        var f = F("x.vaeku"); ProjectArchive.Save(f, w, new ArchiveHead()); using var z = ZipFile.OpenRead(f); Assert.Equal(kept, z.GetEntry("midas/NODE.json")!.LastWriteTime.Year);
+    }
+
+    [Fact]
     public void A_file_being_read_does_not_stop_the_save()
     {
         var f = F("vk_manual.json"); Man().Save(f);

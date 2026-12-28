@@ -47,7 +47,13 @@ static class ProjectDoc
     // ================================================================= hapja
 
     /// <summary>Drejt nga burimi: ndryshimet ruhen pranë tij.</summary>
-    public static void Link(string? revit, string? midas) => Enter(new WorkState { LinkRevit = revit, LinkMidas = midas }, Load);
+    public static void Link(string? revit, string? midas) { Free(revit, midas); Enter(new WorkState { LinkRevit = revit, LinkMidas = midas }, Load); }
+
+    /// <summary>Dy dritare mbi të njëjtin burim do t'ia mbishkruanin ndryshimet njëra-tjetrës.</summary>
+    static void Free(string? revit, string? midas)
+    {
+        if (WorkFolder.LinkedElsewhere(Root, WorkFolder.EditsOf(revit, midas)) is not null) throw new InvalidOperationException($"{Path.GetFileName(revit ?? midas)} është i hapur te një dritare tjetër e VAEKU struct, dhe ndryshimet ruhen te e njëjta dosje. Mbylle atje, ose ruaje atje si .vaeku (Skedari → Ruaj si).");
+    }
 
     /// <summary>
     /// Modeli i sapomarrë nga MIDAS-i (<paramref name="raw"/>): projekt i ri me kopjen e vet të tabelave, ende pa skedar. Dosja raw është një për çdo
@@ -101,7 +107,7 @@ static class ProjectDoc
             var time = System.IO.File.GetLastWriteTimeUtc(path);
             w.State.Demo = ProjectArchive.Extract(path, w).Demo;
             if (!bak) { w.State.SavedStamp = w.Stamp(); w.State.FileTime = time; }
-            Load(w);
+            Load(w, w.Unknown is { Count: > 0 } more ? new[] { $"{Pipeline.Warn}{Path.GetFileName(path)} ka pjesë nga një version më i ri i programit ({string.Join(", ", more.Take(3))}{(more.Count > 3 ? " …" : "")}): ruhen siç janë, por këtu nuk përdoren." } : null);
         });
     }
 
@@ -280,9 +286,9 @@ static class ProjectDoc
     {
         lock (Io)
         {
-            var (pid, started) = (w.State.Pid, w.State.Started);
+            Free(w.State.LinkRevit, w.State.LinkMidas); var (pid, started) = (w.State.Pid, w.State.Started);
             w.Mine(); w.SaveState();
-            try { Load(w); }
+            try { Load(w, w.State.Broken ? new[] { Pipeline.Warn + "gjendja e punës ishte e prishur: u shpëtuan modeli dhe ndryshimet e ruajtura, por jo emri i skedarit dhe as ç'ishte ende në dritare. Kontrolloje dhe ruaje me Skedari → Ruaj." } : null); }
             catch { w.State.Pid = pid; w.State.Started = started; w.SaveState(); throw; }     // mbetet për një herë tjetër
             Take(w);
         }

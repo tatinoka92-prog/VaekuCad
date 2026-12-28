@@ -11,7 +11,8 @@ public static class SafeFile
         var tmp = path + ".tmp";
         try
         {
-            File.WriteAllText(tmp, text);
+            // deri në disk para se të zërë vendin: pas një ndërprerjeje të rrymës emri i ri do të kishte një skedar me zero
+            using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) { f.Write(System.Text.Encoding.UTF8.GetBytes(text)); Down(f); }
             Try(() => File.Move(tmp, path, true));
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
@@ -38,6 +39,11 @@ public static class SafeFile
         try { File.Copy(from, tmp, true); Try(() => File.Move(tmp, to, true)); }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
+
+    /// <summary>Përmbajtja e skedarit deri në disk.</summary>
+    internal static void Flush(string path) { using var f = new FileStream(path, FileMode.Open, FileAccess.ReadWrite); Down(f); }
+    /// <summary>Një disk i plotë jep gabim te hapi i parë; i dyti nuk njihet nga disa disqe rrjeti dhe nuk e ndalon ruajtjen.</summary>
+    static void Down(FileStream f) { f.Flush(); try { f.Flush(true); } catch (IOException) { } }
 
     internal static void Try(Action go)
     {

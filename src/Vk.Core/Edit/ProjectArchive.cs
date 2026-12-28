@@ -23,6 +23,10 @@ public sealed class ArchiveHead
 /// </summary>
 public static class ProjectArchive
 {
+    /// <summary>
+    /// Rritet vetëm kur një version i vjetër do ta lexonte gabim skedarin: ai nuk e hap (<see cref="Head(string)"/>). Një pjesë e re që i vjetri nuk e
+    /// njeh nuk e rrit: ruhet siç është (<see cref="WorkFolder.OtherName"/>).
+    /// </summary>
     public const int Format = 1;
     public const string Ext = ".vaeku";
     /// <summary>Kreu brenda zip-it.</summary>
@@ -49,7 +53,7 @@ public static class ProjectArchive
             {
                 void Put(string name, Stream from, DateTime at)
                 {
-                    var e = zip.CreateEntry(name, CompressionLevel.Fastest); e.LastWriteTime = at;     // data e tabelave të MIDAS-it lexohet nga skedari
+                    var e = zip.CreateEntry(name, CompressionLevel.Fastest); e.LastWriteTime = InZip(at);     // data e tabelave të MIDAS-it lexohet nga skedari
                     using var to = e.Open(); from.CopyTo(to); size[name] = from.Length;
                 }
                 using (var h = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(head, VkJson.Options))) Put(HeadName, h, DateTime.Now);
@@ -57,10 +61,13 @@ public static class ProjectArchive
             }
             using (var z = ZipFile.OpenRead(tmp))
                 if (z.Entries.Count != size.Count || size.Any(f => z.GetEntry(f.Key)?.Length != f.Value)) throw new IOException("Skedari i ri nuk u shkrua i plotë.");
-            SafeFile.Replace(tmp, path, keepBak);
+            SafeFile.Flush(tmp); SafeFile.Replace(tmp, path, keepBak);
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
+
+    /// <summary>Zip-i njeh vetëm vitet 1980–2107: një skedar pa datë (1601, 1970) merr të parën, që ruajtja të mos dështojë.</summary>
+    static DateTime InZip(DateTime t) => t.Year < 1980 ? new DateTime(1980, 1, 1) : t.Year > 2107 ? new DateTime(2107, 12, 31) : t;
 
     static string Fresh(string f) { File.Delete(f); return f; }
 
@@ -90,7 +97,10 @@ public static class ProjectArchive
         return h;
     }
 
-    /// <summary>Nxjerr projektin te një dosje pune bosh. Merren vetëm emrat e njohur, kështu asnjë skedar nuk del jashtë saj.</summary>
+    /// <summary>
+    /// Nxjerr projektin te një dosje pune bosh. Pjesët që ky version nuk i njeh (nga një më i ri) ruhen mënjanë dhe kthehen te skedari në çdo ruajtje;
+    /// asnjë skedar nuk del jashtë dosjes.
+    /// </summary>
     public static ArchiveHead Extract(string path, WorkFolder work)
     {
         using var zip = Open(path);
