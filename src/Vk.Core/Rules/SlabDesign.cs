@@ -874,7 +874,7 @@ public static class SlabDesign
                 bool bends = pd.Kind[j] != "pa" && (pd.MSpan[j] > 0 || pd.MSup[j, 0] > 0 || pd.MSup[j, 1] > 0);
                 double ab = WallDesign.AsBending(pd.MSpan[j], dj, r);
                 pd.AsBot[j] = Math.Max(ab, bends || s.Kind == SlabKind.Raft ? asMin : 0);
-                for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Max(WallDesign.AsBending(pd.MSup[j, e], dj, r), Midas(req?.AsTop, j));
+                for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Max(pd.MSup[j, e] > 0 && s.Kind != SlabKind.Raft ? Math.Max(asMin, WallDesign.AsBending(pd.MSup[j, e], dj, r)) : WallDesign.AsBending(pd.MSup[j, e], dj, r), Midas(req?.AsTop, j));
                 pd.AsBot[j] = Math.Max(pd.AsBot[j], Midas(req?.AsBot, j));
                 // radieri: rrjetat e njëjta poshtë e sipër – hapësira (sipër) dhe shiriti i mesit mbi vijat e kolonave (poshtë)
                 if (s.Kind == SlabKind.Raft) pd.AsBot[j] = Math.Max(pd.AsBot[j], Math.Max(WallDesign.AsBending(pd.MidTop[j], dj, r), Midas(req?.AsTop, j)));
