@@ -51,7 +51,29 @@ internal sealed class FreeMap
     /// </summary>
     public bool Find(double w, double h, Box within, out P2 at, bool rightAligned = false)
     {
-        at = default;
+        var (wc, hc, xMin, xMax, yMin, yMax) = Range(w, h, within);
+        if (rightAligned) xMin = Math.Max(xMin, xMax);
+        for (int x = xMax; x >= xMin; x--)
+            for (int y = yMax; y >= yMin; y--)
+                if (Free(x, y, wc, hc, out at)) return true;
+        at = default; return false;
+    }
+
+    /// <summary>Si <see cref="Find"/>, në rreshta: nga lart poshtë, në secilin nga e majta në të djathtë (blloqet e një rreshti kanë majën në një vijë).</summary>
+    public bool FindRow(double w, double h, Box within, out P2 at)
+    {
+        var (wc, hc, xMin, xMax, yMin, yMax) = Range(w, h, within);
+        for (int y = yMax; y >= yMin; y--)
+            for (int x = xMin; x <= xMax; x++)
+                if (Free(x, y, wc, hc, out at)) return true;
+        at = default; return false;
+    }
+
+    bool Free(int x, int y, int w, int h, out P2 at) { at = new P2(area.MinX + x, area.MinY + y); return Sum(x, y, x + w, y + h) == 0; }
+
+    /// <summary>Përmasat e bllokut në rrjet dhe ku mund të bjerë këndi i tij poshtë majtas; përgatit shumat.</summary>
+    (int W, int H, int X0, int X1, int Y0, int Y1) Range(double w, double h, Box within)
+    {
         if (sat is null)
         {
             int wd = nx + 1;
@@ -71,14 +93,6 @@ internal sealed class FreeMap
         int xMax = Math.Min(nx, (int)Math.Floor(within.MaxX - area.MinX)) - wc;
         int yMin = Math.Max(0, (int)Math.Ceiling(within.MinY - area.MinY));
         int yMax = Math.Min(ny, (int)Math.Floor(within.MaxY - area.MinY)) - hc;
-        if (rightAligned) xMin = Math.Max(xMin, xMax);
-        for (int x = xMax; x >= xMin; x--)
-            for (int y = yMax; y >= yMin; y--)
-                if (Sum(x, y, x + wc, y + hc) == 0)
-                {
-                    at = new P2(area.MinX + x, area.MinY + y);
-                    return true;
-                }
-        return false;
+        return (wc, hc, xMin, xMax, yMin, yMax);
     }
 }

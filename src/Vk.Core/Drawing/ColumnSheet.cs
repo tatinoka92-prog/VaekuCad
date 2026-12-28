@@ -112,6 +112,8 @@ public static partial class ColumnSheet
             warn = null;
             if (jtypes.Count == 0) return 0;
             var within = new Box(a.MinX + ew + Gap, a.MinY, a.MaxX, a.MaxY);
+            // nën pamjen kur kolona është e shkurtër: detajet që nuk nxënë në shtyllën djathtas, në rreshta nga e majta
+            var under = new Box(a.MinX, a.MinY, a.MinX + ew, a.MaxY - elev.Extents.H - Gap);
             var scales = jForced is int jf ? new[] { jf } : new[] { JointScale, 50 };
             // radha: të gjitha në 1:25; pa këmbën (e dukshme edhe në pamje) në 1:25; të gjitha / pa këmbën në 1:50; pastaj
             // më pak nyje sipas përparësisë
@@ -128,7 +130,7 @@ public static partial class ColumnSheet
                 foreach (var i in subset)
                 {
                     var d = Det(i, ds); var e = d.Extents;
-                    if (!map.Find(e.W, e.H, within, out var at, rightAligned: true)) break;
+                    if (!map.Find(e.W, e.H, within, out var at, rightAligned: true) && !map.FindRow(e.W, e.H, under, out at)) break;
                     placed.Add((d, new P2(at.X - e.MinX, at.Y - e.MinY)));
                     map.Occupy(new Box(at.X, at.Y, at.X + e.W, at.Y + e.H));
                 }

@@ -51,6 +51,18 @@ public class ColumnJointTests
         }
     }
 
+    /// <summary>Kolona e shkurtër: detajet që nuk nxënë në shtyllën djathtas zënë vendin bosh nën pamje, në 1:25, dhe asnjë nuk mungon.</summary>
+    [Fact]
+    public void Details_without_room_on_the_right_go_under_a_short_column()
+    {
+        var p = Demo.Build(6); var log = new List<string>(); Pipeline.Detail(p, Urim.Default, log); var sh = Assert.Single(Pipeline.ColumnSheets(p, Urim.Default, log));
+        var t = Texts(sh); var titles = t.Where(x => x.S.StartsWith("DETAJI I ")).ToList(); var names = t.Where(x => x.Layer == Layers.Title && x.S.Length == 2 && x.S[0] == 'N').Select(x => x.S).Distinct().ToList();
+        Assert.Empty(sh.Warnings); Assert.EndsWith("1:25", sh.Scales); Assert.Equal(names.Count, titles.Count);
+        double elev = t.First(x => x.S.StartsWith("KOLONA K1")).At.X, foot = t.Where(x => x.S == "THEMELI").Min(x => x.At.Y); var under = titles.Where(x => x.At.X < elev + 100).ToList();
+        Assert.True(under.Count >= 2, $"{under.Count}"); Assert.All(under, x => Assert.True(x.At.Y < foot, $"{x.S} @ {x.At.Y:0}, këmba {foot:0}"));
+        Assert.Single(under.GroupBy(x => Math.Round(x.At.Y)));      // majat në një rresht
+    }
+
     [Fact]
     public void Joints_with_the_same_concrete_and_bars_share_one_detail()
     {
