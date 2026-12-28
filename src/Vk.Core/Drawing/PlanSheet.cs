@@ -2578,6 +2578,8 @@ public static partial class PlanSheet
                         {
                             int ci0 = comp.Min(c => c.I), ci1 = comp.Max(c => c.I), cj0 = comp.Min(c => c.J), cj1 = comp.Max(c => c.J);
                             if (comp.Count >= 0.95 * (ci1 - ci0 + 1) * (cj1 - cj0 + 1)) rect = ClearBox(pole, fl, obstacles);
+                            // kutia nga poli ndalet te një hapje e vogël: vlen vetëm kur është sa gjithë zona, përndryshe pjesa pas hapjes do të mbetej pa brinjë
+                            if (rect is { } rb && (Math.Abs(rb.W - (ci1 - ci0 + 1) * g) > 2.5 * g || Math.Abs(rb.H - (cj1 - cj0 + 1) * g) > 2.5 * g)) rect = null;
                             // traveta: brinja që mbështetet vetëm në një pjesë të saj (trau mbaron para cepit) nuk është panel i njëtrajtshëm
                             if (rect is { } rc && IsJoist(s.Kind) && HalfHeld(rc, obstacles)) rect = null;
                         }
