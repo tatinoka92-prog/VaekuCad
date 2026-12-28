@@ -11,7 +11,7 @@ public sealed record BeamSagResult(double Mm, double L, bool Tip, double At, dou
 {
     /// <summary>Ajo që mbetet mbi kallëpin e ngritur.</summary>
     public double Net => Mm - Camber;
-    public bool Ok => Net <= Limit + 0.5;
+    public bool Ok => Net <= Limit + 0.05;
 }
 
 /// <summary>
@@ -28,7 +28,7 @@ public static class BeamSag
     {
         if (sp.Left is { Kind: SupportKind.Knee } || sp.Right is { Kind: SupportKind.Knee } || sp.Left is null && sp.Right is null || sp.El.Ground is not null || sp.Ln < 300 || r.BeamSagLimit <= 0) return null;
         if (Integrate(p, ln, sp, own, cover, r) is not { } g) return null; int n = g.S.Length; double l = g.S[^1] - g.S[0], lim = (sp.Cantilever ? 2 : 1) * l / r.BeamSagLimit, wide = g.Fl.Sum(x => x.W);
-        double Up(double mm) => mm <= lim + 0.5 || !r.BeamCamber ? 0 : Math.Min(Math.Max(10, Num.Up(mm - lim, 5)), Math.Floor(lim / 5) * 5);
+        double Up(double mm) => mm <= lim + 0.05 || !r.BeamCamber ? 0 : Math.Min(Math.Max(10, Num.Up(mm - lim, 5)), Math.Floor(lim / 5) * 5);
         if (!sp.Cantilever)
         {
             // drejtëza mes dy mbështetjeve
