@@ -341,9 +341,12 @@ public static class StairSheet
             var c0 = M(f.From + perp * (wm + (w1 - w0) * 0.3) - f.Dir * e0);
             var c1 = M(f.To + perp * (wm + (w1 - w0) * 0.3) + f.Dir * e1);
             PileSheet.Cut(d, c0, c1, ((c1 - c0).Unit.Perp) * -1, fd.Cut);
-            // kuotat: gjerësia dhe gjatësia
-            var fa = M(f.From + perp * w0); var fb = M(f.To + perp * w0);
-            d.Add(new Dim(fa, fb, -4, scale, Layers.Dim, $"{f.N - 1}×{Num.Cm5(f.G)}={Num.Cm(f.Lh)}"));
+            // kuotat: gjerësia dhe gjatësia; gjatësia te ana ku nuk bie mbi krahun ose pushimin tjetër (krahët me kënd, kthimi djathtas)
+            var near = sc.Flights.Where(x => x != fd).Select(x => x.F.Outline).Concat(sc.Landings.Select(l => l.Outline)).Select(q => q.Select(M).ToList()).ToList();
+            bool Hits(double w, double off) => Enumerable.Range(1, 9).Select(i => M(f.From + (f.To - f.From) * (i / 10.0) + perp * w) + perp * off).Any(q => near.Any(o => Geo.Inside(o, q) || Geo.DistToPoly(o, q) < 2.5));
+            bool left = Hits(w0, -5) && !Hits(w1, 5);
+            var fa = M(f.From + perp * (left ? w1 : w0)); var fb = M(f.To + perp * (left ? w1 : w0));
+            d.Add(new Dim(fa, fb, left ? 4 : -4, scale, Layers.Dim, $"{f.N - 1}×{Num.Cm5(f.G)}={Num.Cm(f.Lh)}"));
             // gjerësia në skajin nga soleta (jo brenda pushimit)
             var endP = f.Lower.Landing ? f.To : f.From; double sg = f.Lower.Landing ? 1 : -1;
             var wa = M(endP + perp * w0); var wb = M(endP + perp * w1);
