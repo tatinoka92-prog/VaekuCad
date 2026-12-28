@@ -436,13 +436,33 @@ internal sealed class StructBuild
     void SlabPlates()
     {
         var el = _p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
-        foreach (var pl in _planes) foreach (var f in pl.Faces)
+        var thin = new List<(Plane Pl, Face F, double T)>(); foreach (var pl in _planes) foreach (var f in pl.Faces)
             {
-                // travetat në një drejtim nuk janë pllakë: ngarkesa e tyre shkon te trarët që i mbajnë
-                var s = f.Slab!; if (s.Kind == SlabKind.JoistOne) { f.Out = true; continue; } double h = s.H > 0 ? s.H : _r.DefaultSlab, t = h; bool cross = s.Kind == SlabKind.JoistCross; if (cross) t = Waffle(h, _r.WithJoist(s.Joist));
+                // travetat në një drejtim nuk janë pllakë: ngarkesa e tyre shkon te trarët që i mbajnë; shtresa mbi to vetëm i lidh në plan
+                var s = f.Slab!; if (s.Kind == SlabKind.JoistOne) { f.Out = true; if (_r.JoistDiaphragm && _r.WithJoist(s.Joist).JoistTopping is >= 20 and var top) thin.Add((pl, f, Math.Min(top, s.H > 0 ? s.H : top))); continue; } double h = s.H > 0 ? s.H : _r.DefaultSlab, t = h; bool cross = s.Kind == SlabKind.JoistCross; if (cross) t = Waffle(h, _r.WithJoist(s.Joist));
                 var n = f.P.Select(k => NodeOf(k, pl.Z)).ToArray(); f.Plate = _next; _m.Plates.Add(new() { Id = _next++, Elem = s.Id, Cat = Cat.Slab, N = n, Thk = ThkOf(t), Mat = MatOf(el.GetValueOrDefault(s.Id), cross), Area = AreaOf(n) });
             }
+        Skins(thin, el);
     }
+
+    /// <summary>
+    /// Diafragma e travetave në një drejtim: shtresa mbi blloqe si pllakë pa peshë, me rrjetën e soletës, deri te trarët dhe muret. Në plan është e ngurtë, në përkulje
+    /// e hollë (5 cm: rreth 0.3 % e një trau 30x50 për metër). Çdo pjesë e lidhur e soletës është diafragmë më vete: vrimat, pusetat, kullat dhe katet e ndara mbeten siç
+    /// janë vizatuar. Pjesa që nuk prek të paktën dy nyje të strukturës nuk shkon.
+    /// </summary>
+    void Skins(List<(Plane Pl, Face F, double T)> thin, Dictionary<string, Element> el)
+    {
+        if (thin.Count == 0) return; var hard = _m.Bars.SelectMany(b => new[] { b.A, b.B }).Concat(_m.Plates.SelectMany(p => p.N)).ToHashSet();
+        foreach (var g in thin.GroupBy(x => x.Pl))
+        {
+            var up = new Dictionary<int, int>(); int Root(int x) { while (up.TryGetValue(x, out int y) && y != x) x = y; return x; } foreach (var (_, f, _) in g) foreach (int k in f.P) { up.TryAdd(k, k); up[Root(k)] = Root(f.P[0]); }
+            int z = (int)Math.Round(g.Key.Z); var on = up.Keys.Where(k => _node.TryGetValue((k, z), out int n) && hard.Contains(n)).GroupBy(Root).Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet();
+            foreach (var (pl, f, t) in g) if (on.Contains(Root(f.P[0]))) { var n = f.P.Select(k => NodeOf(k, pl.Z)).ToArray(); _m.Plates.Add(new() { Id = _next++, Elem = f.Slab!.Id, Cat = Cat.Slab, N = n, Thk = ThkOf(t), Mat = MatOf(el.GetValueOrDefault(f.Slab.Id), true), Area = AreaOf(n), Skin = true }); }
+        }
+        foreach (int n in _m.Plates.Where(p => p.Skin).SelectMany(p => p.N)) if (!hard.Contains(n)) Soft.Add(n);
+    }
+    /// <summary>Nyjet që i mban vetëm shtresa e hollë: asnjë ngarkesë nuk bie mbi to.</summary>
+    internal readonly HashSet<int> Soft = new();
 
     /// <summary>Trashësia e pllakës së plotë me të njëjtën ngurtësi në përkulje si travetat e kryqëzuara (mm).</summary>
     static double Waffle(double h, Urim j)
@@ -486,7 +506,7 @@ internal sealed class StructBuild
         foreach (var p in _m.Plates.Where(p => p.Cat == Cat.Wall)) { bool at = Math.Abs(_m.At(p.N[0]).Z - foot[p.Elem]) < 2; Low(p.N[0], p.N[3], at); Low(p.N[1], p.N[2], at); }
         // fundi i vërtetë i elementit, jo pjesa mbi një derë
         void Low(int a, int b, bool at) { low[b] = double.MaxValue; if (at && !low.ContainsKey(a)) low[a] = _m.At(a).Z; }
-        var held = _m.Bars.Where(b => b.Cat == Cat.Beam).SelectMany(b => new[] { b.A, b.B }).Concat(_m.Rigids.SelectMany(r => r.Slaves)).ToHashSet(); var slab = _m.Plates.Where(p => p.Cat == Cat.Slab).SelectMany(p => p.N).ToHashSet(); var air = new List<int>();
+        var held = _m.Bars.Where(b => b.Cat == Cat.Beam).SelectMany(b => new[] { b.A, b.B }).Concat(_m.Rigids.SelectMany(r => r.Slaves)).ToHashSet(); var slab = _m.Plates.Where(p => p.Cat == Cat.Slab && !p.Skin).SelectMany(p => p.N).ToHashSet(); var air = new List<int>();
         foreach (var (n, z) in low.Where(x => x.Value < double.MaxValue && !_m.Springs.ContainsKey(x.Key) && !capped.Contains(x.Key)))
         {
             // ka kat poshtë saj: ose e mban trau dhe soleta, ose i mungon mbështetja
@@ -505,8 +525,8 @@ internal sealed class StructBuild
     void Connected()
     {
         var up = Enumerable.Range(0, _m.Nodes.Count + 1).ToArray(); int Root(int x) { while (up[x] != x) x = up[x] = up[up[x]]; return x; } void Join(int a, int b) => up[Root(a)] = Root(b);
-        foreach (var b in _m.Bars) Join(b.A, b.B); foreach (var p in _m.Plates) for (int i = 1; i < p.N.Length; i++) Join(p.N[0], p.N[i]); foreach (var (m, s) in _m.Rigids) foreach (int x in s) Join(m, x);
-        var ok = _m.Fixed.Concat(_m.Springs.Keys).Select(Root).ToHashSet(); foreach (var g in _m.Bars.Select(b => (N: b.A, b.Elem)).Concat(_m.Plates.Select(p => (N: p.N[0], p.Elem))).Where(x => !ok.Contains(Root(x.N))).GroupBy(x => Root(x.N)))
+        foreach (var b in _m.Bars) Join(b.A, b.B); var solid = _m.Plates.Where(p => !p.Skin).ToList(); foreach (var p in solid) for (int i = 1; i < p.N.Length; i++) Join(p.N[0], p.N[i]); foreach (var (m, s) in _m.Rigids) foreach (int x in s) Join(m, x);
+        var ok = _m.Fixed.Concat(_m.Springs.Keys).Select(Root).ToHashSet(); foreach (var g in _m.Bars.Select(b => (N: b.A, b.Elem)).Concat(solid.Select(p => (N: p.N[0], p.Elem))).Where(x => !ok.Contains(Root(x.N))).GroupBy(x => Root(x.N)))
             { var ids = g.Select(x => x.Elem).Distinct().ToList(); _m.Issues.Add(new(IssueKind.Error, ids.Count == 1 ? "Elementi nuk lidhet me strukturën" : $"{ids.Count} elemente nuk lidhen me pjesën tjetër të strukturës", ids, _m.At(g.First().N), IssueCode.Loose)); }
         // skaji që nuk arrin askund, ose konsoli që mbaron fare pranë një mbështetjeje
         foreach (var pl in _planes) foreach (var l in pl.Links.Links.Where(l => l.Kind is LinkKind.Open or LinkKind.Free))
@@ -536,7 +556,7 @@ internal sealed class StructBuild
         S("Muret që takohen", all.Where(l => To(l, Cat.Wall, Cat.Wall)), _ => "Nyje të përbashkëta në gjithë lartësinë"); S("Muret te kolonat", all.Where(l => To(l, Cat.Wall, Cat.Column)), l => Rigid(l, "Nyje të përbashkëta në gjithë lartësinë"));
         S("Kolonat mbi kolona", all.Where(l => To(l, Cat.Column, Cat.Column)), l => Rigid(l, "E njëjta nyje në çdo kat")); S("Kolonat mbi tra", all.Where(l => To(l, Cat.Column, Cat.Beam)), _ => "Trau ndahet në nyjen e kolonës së mbjellur"); S("Kolonat mbi mur", all.Where(l => To(l, Cat.Column, Cat.Wall)), _ => "Nyje te rrjeta e murit");
         S("Skajet e lira", all.Where(l => l.Kind == LinkKind.Free), _ => "Konsolat mbeten pa mbështetje në fund");
-        var one = _planes.SelectMany(p => p.Slabs).Where(s => s.Kind == SlabKind.JoistOne).Select(s => s.Id).Distinct().ToList(); if (one.Count > 0) _m.Solved.Add(new("Traveta në një drejtim", "Pesha dhe ngarkesat shkojnë te trarët që mbajnë brinjët", one.Count, one));
+        var one = _planes.SelectMany(p => p.Slabs).Where(s => s.Kind == SlabKind.JoistOne).Select(s => s.Id).Distinct().ToList(); if (one.Count > 0) _m.Solved.Add(new("Traveta në një drejtim", "Pesha dhe ngarkesat shkojnë te trarët që mbajnë brinjët" + (_m.Plates.Any(p => p.Skin) ? "; shtresa mbi blloqe i lidh në plan" : ""), one.Count, one));
         if (_m.AsLoad.Count > 0) _m.Solved.Add(new("Shkallët dhe rampat", "Shkojnë si ngarkesë te mbështetjet, jo si pllaka", _m.AsLoad.Count, _m.AsLoad.ToList()));
         foreach (var g in _m.Issues.Where(i => i.Code == IssueCode.Shape).GroupBy(i => i.Text).Take(8)) _m.Solved.Add(new("Seksion i veçantë", g.Key, g.Count(), g.SelectMany(i => i.Elems).ToList()));
     }

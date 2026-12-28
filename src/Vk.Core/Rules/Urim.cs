@@ -315,6 +315,8 @@ public sealed class Urim
     public double JoistDepth { get; set; } = 300;
     /// <summary>Shtresa e betonit mbi blloqet (mm): "25+5" → 50 (NTC 4.1.9: ≥ 40; ≥ 50 në zonë sizmike).</summary>
     public double JoistTopping { get; set; } = 50;
+    /// <summary>Te modeli i analizës shtresa mbi travetat në një drejtim lidh trarët dhe muret në planin e saj (diafragma, EC8 5.10).</summary>
+    public bool JoistDiaphragm { get; set; } = true;
     /// <summary>
     /// false (Urimi, Objekti D K.29) = brinjë të derdhura në vend: 2Ø poshtë dhe 2Ø sipër për travetë me stafa të mbyllura.
     /// true = traveta të parafabrikuara me tralicë: hekuri i bazës nga prodhuesi (Poz. 1, As,1) llogaritet dhe plugini shton

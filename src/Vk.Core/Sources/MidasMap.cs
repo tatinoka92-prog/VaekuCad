@@ -89,7 +89,7 @@ public sealed class MidasMap
     }
 
     /// <summary>Ngarkesat e vizatuara dhe vlerat e rregullave që hyjnë te modeli i analizës.</summary>
-    public static string BasisOf(VkProject p, Rules.Urim r) => V2 + Hash(OldBasis(p, r) + JsonSerializer.Serialize(new { r.SpectrumTB, r.SpectrumTC, r.SpectrumTD, r.WaterDepth, r.SoilK0, r.SoilGamma, r.Surcharge, r.SoilSeismic, r.MeshStep, r.AnalyticMerge, r.DefaultSlab, r.JoistRib, r.JoistBlock, r.JoistTopping }, VkJson.Options));
+    public static string BasisOf(VkProject p, Rules.Urim r) => V2 + Hash(OldBasis(p, r) + JsonSerializer.Serialize(new { r.SpectrumTB, r.SpectrumTC, r.SpectrumTD, r.WaterDepth, r.SoilK0, r.SoilGamma, r.Surcharge, r.SoilSeismic, r.MeshStep, r.AnalyticMerge, r.DefaultSlab, r.JoistRib, r.JoistBlock, r.JoistTopping, r.JoistBrick, r.JoistBrickG, r.JoistDiaphragm }, VkJson.Options));
     /// <summary>Fillimi i <see cref="Basis"/> kur mbulon edhe ujin, dheun, qoshet e spektrit, rrjetën dhe travetat e rregullave.</summary>
     const string V2 = "2:";
     static string Hash(string s) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..24];

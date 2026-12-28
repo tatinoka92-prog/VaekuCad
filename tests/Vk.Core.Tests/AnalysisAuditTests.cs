@@ -150,4 +150,31 @@ public class AnalysisAuditTests
         double all = m.ModelWeight + m.Total("G2") + m.Total("G3") + m.Cases.Where(c => c.Type == "L").Sum(c => c.Psi2 * m.Total(c.Name)); Assert.Equal(all - 37.5, f.Tiers.Sum(t => t[1]), 0.5); Assert.Equal(3000, Assert.Single(f.Tiers)[0]);
         double w = f.Tiers.Sum(t => t[1]); Assert.Equal(map.Sd(0.62) * 0.91 * w, f.Shear[0], 0.1); Assert.Equal(map.Sd(0.52) * 0.93 * w, f.Shear[1], 0.1);
     }
+
+    // ================================================================= F4: diafragma e travetave në një drejtim
+
+    [Fact]
+    public void The_topping_of_one_way_joists_ties_the_floor_in_its_plane()
+    {
+        var p = Frame(2); var r = new Urim().For(p.Info); var m = StructModel.Of(p, r); var skin = m.Plates.Where(x => x.Skin).ToList(); Assert.Equal(240, skin.Sum(x => x.Area) / 1e6, 0.5); Assert.All(skin, x => Assert.Equal(50, m.Thicknesses.First(t => t.Id == x.Thk).T)); Assert.All(skin, x => Assert.Equal(0, m.Materials.First(t => t.Id == x.Mat).Gamma));
+        // pa peshë dhe pa ngarkesë: çdo gjë mbetet te trarët, asnjë forcë te nyjet që i mban vetëm shtresa
+        var off = new Urim { JoistDiaphragm = false }.For(p.Info); var was = StructModel.Of(p, off); Assert.DoesNotContain(was.Plates, x => x.Skin); Assert.Equal(was.ModelWeight, m.ModelWeight, 6); var hard = m.Bars.SelectMany(b => new[] { b.A, b.B }).ToHashSet(); Assert.All(m.NodeLoads.Keys, k => Assert.Contains(k.Node, hard)); Assert.DoesNotContain(m.PlateLoads, x => skin.Any(q => q.Id == x.Plate));
+        foreach (var c in was.Cases) Assert.Equal(was.Total(c.Name), m.Total(c.Name), 6); Assert.Equal(was.Bars.Select(b => (b.Id, b.A, b.B)), m.Bars.Select(b => (b.Id, b.A, b.B))); Assert.DoesNotContain(MidasSend.Before(m), x => !x.Ok);
+        // çdo kolonë e katit arrihet nga shtresa
+        foreach (var e in p.Of(Cat.Column)) Assert.Contains(skin, x => x.N.Any(n => (m.At(n) - e.P2).Len < 1));
+        // soleta e plotë nuk ndryshon
+        var s = Frame(1, joist: false); Assert.Equal(MidasMap.PrintOf(StructModel.Of(s, off)), MidasMap.PrintOf(StructModel.Of(s, r)));
+    }
+
+    [Fact]
+    public void Holes_and_separate_parts_stay_separate_and_nothing_hangs_on_the_topping()
+    {
+        // një pusetë 2 × 2 m në mes të fushës së parë dhe një soletë e dytë 5 m larg, me kolonat e saj
+        var p = Frame(1); var s = p.Of(Cat.Slab).Single(); s.Holes.Add(new List<P3> { new(2000, 1500, 3000), new(4000, 1500, 3000), new(4000, 3500, 3000), new(2000, 3500, 3000) }); double x0 = 17000; foreach (var (i, j) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) }) p.Elements.Add(Col($"L{i}{j}", x0 + 6000 * i, 5000 * j, 0, 3000));
+        p.Elements.Add(Beam("LA", x0, 0, x0 + 6000, 0, 3000)); p.Elements.Add(Beam("LB", x0, 5000, x0 + 6000, 5000, 3000)); p.Elements.Add(Beam("LC", x0, 0, x0, 5000, 3000)); p.Elements.Add(Beam("LD", x0 + 6000, 0, x0 + 6000, 5000, 3000)); p.Elements.Add(Slab("S9", Joist, 300, 3000, x0, 0, x0 + 6000, 0, x0 + 6000, 5000, x0, 5000));
+        // një kolonë që mbaron te mesi i fushës pa asgjë poshtë: shtresa nuk quhet mbështetje
+        p.Elements.Add(Col("KX", 9000, 7500, 3000, 6000)); p.Levels.Add(new Level { Name = "KATI 2", Elev = 6000 }); var m = StructModel.Of(p, new Urim().For(p.Info)); var skin = m.Plates.Where(x => x.Skin).ToList(); Assert.Equal(120 - 4 + 30, skin.Sum(x => x.Area) / 1e6, 0.5);
+        Assert.DoesNotContain(skin, q => { var c = q.N.Select(n => m.At(n).XY).Aggregate((a, b) => a + b) * (1.0 / q.N.Length); return c.X is > 2050 and < 3950 && c.Y is > 1550 and < 3450; }); var up = Enumerable.Range(0, m.Nodes.Count + 1).ToArray(); int Root(int x) { while (up[x] != x) x = up[x]; return x; } foreach (var q in skin) foreach (int n in q.N) up[Root(n)] = Root(q.N[0]); Assert.Equal(2, skin.Select(q => Root(q.N[0])).Distinct().Count());
+        Assert.Contains(m.Issues, i => i.Kind != IssueKind.Solved && i.Elems.Contains("KX"));
+    }
 }

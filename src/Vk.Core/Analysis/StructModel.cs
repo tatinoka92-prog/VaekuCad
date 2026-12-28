@@ -79,6 +79,8 @@ public sealed class StructModel
         public int Thk { get; init; }
         public int Mat { get; init; }
         public double Area { get; init; }
+        /// <summary>Vetëm diafragma: shtresa mbi travetat në një drejtim, pa peshë dhe pa ngarkesë. Nuk mban asgjë dhe nuk quhet mbështetje.</summary>
+        public bool Skin { get; init; }
     }
     /// <param name="Round">Rreth me diametër <paramref name="H"/>; përndryshe H × B (mm).</param>
     public sealed record Section(int Id, string Name, bool Round, double H, double B)

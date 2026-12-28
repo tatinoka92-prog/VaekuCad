@@ -83,8 +83,8 @@ public static partial class RuleBook
         yield return new()
         {
             Id = "RG-08", Group = General, Title = "Lidhjet analitike", Clause = "EC8 5.4.1.2.1(2), praktikë VAEKU",
-            Text = "Kolona e ka nyjen në mes. Trau ose muri i vizatuar te cepi a te faqja e saj lidhet vetë: deri kaq larg aksi çohet te nyja, mbi këtë vihet lidhje e ngurtë sa zhvendosja. Trau mbahet brenda bc/4 nga aksi i kolonës; plani e shënon me të kuqe kur e kalon. Te MIDAS soletat dhe muret shkojnë si pllaka me këtë rrjetë, me ngurtësi të plasaritur (EC8 4.3.1(7)).",
-            How = RuleHow.Applied, Fields = new[] { F.N("AnalyticMerge", "Bashko deri", "mm", 0, 200), F.N("AnalyticAsk", "Pyet mua deri", "mm", 0, 1500), F.N("MeshStep", "Rrjeta e pllakave", "mm", 250, 1500), F.N("CrackedE", "Ngurtësia e plasaritur", "", 0.1, 1) }, Shown = r => $"≤ {Cm(r.AnalyticMerge)} te nyja, mbi të e ngurtë; rrjeta {Cm(r.MeshStep)} cm; {Num.F(r.CrackedE)}·E",
+            Text = "Kolona e ka nyjen në mes. Trau ose muri i vizatuar te cepi a te faqja e saj lidhet vetë: deri kaq larg aksi çohet te nyja, mbi këtë vihet lidhje e ngurtë sa zhvendosja. Trau mbahet brenda bc/4 nga aksi i kolonës; plani e shënon me të kuqe kur e kalon. Te MIDAS soletat dhe muret shkojnë si pllaka me këtë rrjetë, me ngurtësi të plasaritur (EC8 4.3.1(7)). Te travetat në një drejtim shtresa mbi blloqe shkon si pllakë pa peshë dhe pa ngarkesë: i lidh trarët dhe muret në plan (diafragma, EC8 5.10), ngarkesat mbeten te trarët. Nën 7 cm shih edhe RV-02.",
+            How = RuleHow.Applied, Fields = new[] { F.N("AnalyticMerge", "Bashko deri", "mm", 0, 200), F.N("AnalyticAsk", "Pyet mua deri", "mm", 0, 1500), F.N("MeshStep", "Rrjeta e pllakave", "mm", 250, 1500), F.N("CrackedE", "Ngurtësia e plasaritur", "", 0.1, 1), F.Flag("JoistDiaphragm", "Shtresa e travetave si diafragmë") }, Shown = r => $"≤ {Cm(r.AnalyticMerge)} te nyja, mbi të e ngurtë; rrjeta {Cm(r.MeshStep)} cm; {Num.F(r.CrackedE)}·E{(r.JoistDiaphragm ? "" : "; travetat pa diafragmë")}",
         };
     }
 

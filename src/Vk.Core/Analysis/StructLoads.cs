@@ -19,7 +19,7 @@ internal sealed partial class StructLoads
     public void Apply()
     {
         _m.Cases.Add(new("G1", "D", "Pesha vetjake", 1, 1)); _m.Cases.Add(new("G2", "D", "Shtresat dhe parapetet", 1, 1)); _m.Cases.Add(new("G3", "D", "Muret ndares dhe vijat", 1, 1));
-        foreach (var n in _m.Nodes) { var c = ((int)Math.Floor(n.P.X / 2000), (int)Math.Floor(n.P.Y / 2000)); if (!_near.TryGetValue(c, out var l)) _near[c] = l = new(); l.Add(n.Id); }
+        foreach (var n in _m.Nodes) if (!_b.Soft.Contains(n.Id)) { var c = ((int)Math.Floor(n.P.X / 2000), (int)Math.Floor(n.P.Y / 2000)); if (!_near.TryGetValue(c, out var l)) _near[c] = l = new(); l.Add(n.Id); }
         var vol = ConcreteTakeoff.Of(_p, _r).Where(i => i.What != ConcreteTakeoff.Lean).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.Sum(i => i.Volume) * 25);
         foreach (var pl in _b.Planes.Where(x => x.Floor is not null)) Floor(pl);
         Others(vol); Snow(); Wind(); Soil(); Floats(); Quake(); Combine();
