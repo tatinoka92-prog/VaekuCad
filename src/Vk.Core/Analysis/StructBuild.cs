@@ -515,6 +515,14 @@ internal sealed class StructBuild
                 string text = near is { } n ? $"Skaji i traut mbaron {Num.F(Math.Max(n.Gap, 0) / 10, "0.#")} cm para {(n.Host.Cat == Cat.Column ? "kolonës" : n.Host.Cat == Cat.Wall ? "murit" : "traut tjetër")}: duket si lidhje" : "Skaji i traut nuk arrin te asnjë kolonë, mur ose tra";
                 _m.Issues.Add(new(IssueKind.Ask, text, new[] { l.Elem }, new P3(l.Axis.X, l.Axis.Y, pl.Z), IssueCode.BeamEnd, l.End));
             }
+        // trau përbri murit: lidhet, por dy trupat preken vetëm me faqe
+        var el = _p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+        foreach (var pl in _planes) foreach (var l in pl.Links.Links.Where(l => l.Cat == Cat.Beam && l.HostCat == Cat.Wall && l.Kind == LinkKind.Rigid && el.ContainsKey(l.Elem) && el.ContainsKey(l.Host)))
+            {
+                var b = el[l.Elem]; var w = el[l.Host]; if (w.Path is not null) continue; var u = (b.P2.XY - b.P1.XY).Unit; if (Math.Abs(u.Cross((w.P2.XY - w.P1.XY).Unit)) > 0.17) continue;
+                double side = Math.Abs(l.E.Dot(u.Perp)), both = (b.B + w.B) / 2 - side; if (both >= 50) continue;
+                _m.Issues.Add(new(IssueKind.Ask, $"Trau e prek murin vetëm anash: aksi i tij është {Num.F(side / 10, "0.#")} cm larg aksit të murit, dhe {(both < 1 ? "asnjë cm" : Num.F(both / 10, "0.#") + " cm")} beton i përbashkët. Zhvendose traun mbi mur, ose vendos kolonë te skaji", new[] { l.Elem }, new P3(l.Axis.X, l.Axis.Y, pl.Z), IssueCode.BeamSide, l.End));
+            }
     }
 
     /// <summary>Çfarë u zgjidh vetë, sipas llojit: për t'u parë te hapi 4.</summary>

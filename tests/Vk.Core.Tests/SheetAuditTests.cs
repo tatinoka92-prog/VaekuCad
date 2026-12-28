@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Vk.Core.Analysis;
 using Vk.Core.Drawing;
 using Vk.Core.Rules;
 using Vk.Core.Schedule;
@@ -95,6 +96,30 @@ public class SheetAuditTests
             }
         }
         Assert.True(n > 0);
+    }
+
+    /// <summary>Stafat: mes dy zonave të dendura nuk mbetet një rrip me një a dy hapa mesi (118 me hap 7.5 | 17 me hap 17.5 | 170 me hap 7.5).</summary>
+    [Fact]
+    public void No_short_open_strip_between_two_dense_stirrup_zones()
+    {
+        int n = 0;
+        foreach (var p in new[] { Demo.Beams(), Demo.LongBeam(), Demo.Build() })
+        {
+            Pipeline.Detail(p, new Urim(), new());
+            foreach (var ln in Beams.Lines(p)) foreach (var sp in ln.Spans)
+            {
+                var z = sp.El.Rebar.Where(x => x.Part == BeamPart.Stirrup && x.Comment.StartsWith($"z{sp.I}:")).Select(x => { var c = x.Comment.Split(':'); double a = ln.SOf(x.Curve[0]); return (A: a, B: a + x.Dist.Len, Z: c[1], S: double.Parse(c[2])); })
+                    .Distinct().OrderBy(q => q.A).ToList();
+                if (z.Count < 2) continue; double s0 = z.Min(q => q.S);
+                var dense = z.Where(q => q.S < s0 + 30).ToList(); if (z.All(q => q.S < s0 + 30)) continue;
+                for (int i = 1; i < dense.Count; i++)
+                {
+                    double gap = dense[i].A - dense[i - 1].B, mid = z.Max(q => q.S); n++;
+                    Assert.False(gap > s0 + 30 && gap < 1.9 * mid, $"{sp.El.Mark}: rrip {gap / 10:0} cm mes zonave te {dense[i - 1].B / 10:0} dhe {dense[i].A / 10:0}");
+                }
+            }
+        }
+        Assert.True(n > 10);
     }
 
     /// <summary>Skica në tabelën e hekurit: brinjët mblidhen sa L. Kolona mbi tra e kishte këmbën dhe kthimin me hijen e tyre (19.5 + 270.5 + 26 për L = 335).</summary>

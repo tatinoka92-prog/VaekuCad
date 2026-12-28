@@ -461,7 +461,8 @@ public sealed class Drawing
         var len = o.Select(q => (q.B - q.A).Len).ToList(); var tw = o.Select(q => TextMetrics.Width(q.Value, q.TextH)).ToList(); var mid = o.Select(q => ((q.DA + q.DB) / 2).Dot(u)).ToList();
         var place = new (double Shift, int Row)[n];
         var rows = new[] { new List<(double A, double B)>(), new List<(double A, double B)>() };
-        bool Free(int i, double shift, int row) => rows[row].All(q => mid[i] + shift + tw[i] / 2 + 0.35 < q.A || mid[i] + shift - tw[i] / 2 - 0.35 > q.B);
+        // 1 mm mes dy shifrave: më afër "125" dhe "25" lexohen si një numër i vetëm
+        bool Free(int i, double shift, int row) => rows[row].All(q => mid[i] + shift + tw[i] / 2 + 1 < q.A || mid[i] + shift - tw[i] / 2 - 1 > q.B);
         void Put(int i, double shift, int row) { rows[row].Add((mid[i] + shift - tw[i] / 2, mid[i] + shift + tw[i] / 2)); place[i] = (shift, row); }
         var narrow = Enumerable.Range(0, n).Where(i => len[i] < tw[i] + 0.8).ToList();
         foreach (var i in Enumerable.Range(0, n).Except(narrow)) Put(i, 0, 0);

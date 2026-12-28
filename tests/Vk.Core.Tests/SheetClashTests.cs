@@ -106,6 +106,23 @@ public class SheetClashTests
         Assert.Equal(line.OrderBy(q => q), line);
     }
 
+    /// <summary>Skaji i radierit: 125 | 25 | 50 dilte "12525" – mes dy shifrave në të njëjtën vijë duhet të paktën 1 mm.</summary>
+    [Theory]
+    [InlineData("34.5 5 12.5 2.5 5")]
+    [InlineData("5 2.5 12.5 5 34.5")]
+    [InlineData("12.5 2.5 12.5")]
+    public void Neighbour_numbers_do_not_read_as_one(string lengths)
+    {
+        var d = new Vk.Core.Drawing.Drawing(); double x = 0; var row = new List<Dim>();
+        foreach (var l in lengths.Split(' ').Select(q => double.Parse(q, System.Globalization.CultureInfo.InvariantCulture))) { row.Add(new Dim(new P2(x, 0), new P2(x + l, 0), 6, 100, Layers.Dim)); x += l; }
+        d.DimRow(row);
+        foreach (var g in d.Items.Cast<Dim>().GroupBy(q => q.Lift > 0))
+        {
+            var t = g.Select(q => (X: ((q.DA + q.DB) / 2).X + q.Shift, W: TextMetrics.Width(q.Value, q.TextH), q.Value)).OrderBy(q => q.X).ToList();
+            for (int i = 1; i < t.Count; i++) Assert.True(t[i].X - t[i].W / 2 - (t[i - 1].X + t[i - 1].W / 2) >= 0.99, $"{t[i - 1].Value} | {t[i].Value}");
+        }
+    }
+
     [Fact]
     public void The_slab_mark_and_the_dimensions_stay_clear_next_to_a_lift_core()
     {

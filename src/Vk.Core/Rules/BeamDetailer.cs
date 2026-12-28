@@ -1080,10 +1080,19 @@ public static class BeamDetailer
             if (r.BeamLapStirrups)
             {
                 double slap = Math.Max(50, Num.Down(Math.Min(Math.Min(s.B, s.H) / 4, 100), 5));
+                // mbivendosja më afër se dy hapa mesi me zonën e dendur (ose me një tjetër) vazhdon deri te ajo: një rrip 17 cm me hap 17.5 mes dy
+                // zonave me hap 7.5 nuk bëhet në kantier
+                var laps = new List<(double A, double B)>();
                 foreach (var (za, zb0) in lapZones.OrderBy(z => z.A))
                 {
-                    double a0 = Math.Max(za, f0 + first), b0 = Math.Min(zb0, f1 - first);
-                    if (b0 - a0 < 50) continue;
+                    double a0 = Math.Max(za, f0 + first), b0 = Math.Min(zb0, f1 - first); if (b0 - a0 < 50) continue;
+                    if (dense0 && a0 > f0 + l0 && a0 - (f0 + l0) < 2 * smid) a0 = f0 + l0;
+                    if (dense1 && b0 < f1 - l1 && f1 - l1 - b0 < 2 * smid) b0 = f1 - l1;
+                    if (laps.Count > 0 && a0 - laps[^1].B < 2 * smid) laps[^1] = (Math.Min(laps[^1].A, a0), Math.Max(laps[^1].B, b0)); else laps.Add((a0, b0));
+                }
+                foreach (var (za, zb0) in laps)
+                {
+                    double a0 = za, b0 = zb0;
                     // vetëm ku hapi i zonës është më i madh se kufiri
                     if (xs.Where(x => x.X > a0 - x.S && x.X < b0 + x.S).All(x => x.S <= slap)) continue;
                     Snap(ref a0, ref b0);

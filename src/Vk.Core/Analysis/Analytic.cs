@@ -133,10 +133,16 @@ public static class Analytic
             double t = b.T(c.C); if (hits.Any(h => h.Host.Cat == Cat.Column && Math.Abs(h.T - t) < 100)) continue;
             hits.Add((t, c.C, c.E, c.Along(b.U) / 2, c.Across(b.U) / 4));
         }
+        // skaji i traut përbri murit, faqe me faqe (njësoj si te Beams.Build): i njëjti beton, jo skaj i lirë
+        bool Beside(Post w)
+        {
+            if (w.Axis.Count != 2 || Math.Abs((w.Axis[1] - w.Axis[0]).Unit.Cross(b.U)) > 0.17) return false; double t0 = b.T(w.Axis[0]), t1 = b.T(w.Axis[1]), lo = Math.Max(0, Math.Min(t0, t1)), hi = Math.Min(b.L, Math.Max(t0, t1));
+            return hi - lo >= 50 && hi - lo <= 0.4 * b.L && (lo < 1 || hi > b.L - 1) && Math.Min(Math.Abs((w.Axis[0] - b.A).Dot(b.U.Perp)), Math.Abs((w.Axis[1] - b.A).Dot(b.U.Perp))) <= (w.E.B + b.B) / 2 + 20;
+        }
         var grazed = new List<Post>();
         foreach (var w in walls)
         {
-            if (!WallHolds(w) || !Touch(w.Box, w.Poly, b.Box, b.Reach)) continue;
+            if (!WallHolds(w) || !Touch(w.Box, w.Poly, b.Box, b.Reach) && !Beside(w)) continue;
             void Add(double t, P2 node, double room) { if (!hits.Any(h => Math.Abs(h.T - t) < h.Room + 100)) hits.Add((t, node, w.E, room, 0)); }
             // seksioni i aksit të murit ku e pret trau
             bool cross = false, along = false;

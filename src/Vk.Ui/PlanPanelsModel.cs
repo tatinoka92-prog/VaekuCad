@@ -115,7 +115,7 @@ public sealed partial class PlanWindow
     static string Short(StructIssue i) => i.Code switch
     {
         IssueCode.BeamEnd => i.Text.IndexOf("mbaron ", StringComparison.Ordinal) is > 0 and var k ? i.Text[k..].Split(':')[0] : "nuk lidhet", IssueCode.ColumnAir => "mungon kolona poshtë", IssueCode.WallAir => "asgjë nën mur",
-        IssueCode.Loose => "i shkëputur", IssueCode.NoMesh => "pa rrjetë", IssueCode.ShortWall => "mur shumë i shkurtër", IssueCode.HiddenWall => "vetëm hapje", _ => "shikoje",
+        IssueCode.Loose => "i shkëputur", IssueCode.NoMesh => "pa rrjetë", IssueCode.BeamSide => "prek murin vetëm anash", IssueCode.ShortWall => "mur shumë i shkurtër", IssueCode.HiddenWall => "vetëm hapje", _ => "shikoje",
     };
 
     /// <summary>Kuota ku pritet modeli 3D: pak mbi gjetjen e hapur, që katet sipër të mos e mbulojnë.</summary>

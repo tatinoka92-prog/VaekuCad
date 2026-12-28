@@ -20,7 +20,7 @@ public sealed class StructOptions
 public enum IssueKind { Solved, Ask, Error }
 
 /// <summary>Çfarë gjeti programi; sipas saj propozohet zgjidhja (<see cref="Edit.PlanFixes"/>).</summary>
-public enum IssueCode { Other, Shape, ShortWall, HiddenWall, ColumnAir, WallAir, Loose, BeamEnd, NoMesh }
+public enum IssueCode { Other, Shape, ShortWall, HiddenWall, ColumnAir, WallAir, Loose, BeamEnd, NoMesh, BeamSide }
 
 /// <param name="End">Te trau: skaji 0 (nisja) ose 1 (fundi).</param>
 public sealed record StructIssue(IssueKind Kind, string Text, IReadOnlyList<string> Elems, P3? At = null, IssueCode Code = IssueCode.Other, int End = 0)
