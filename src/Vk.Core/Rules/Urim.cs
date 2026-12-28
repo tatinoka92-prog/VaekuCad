@@ -472,6 +472,10 @@ public sealed class Urim
     /// <summary>Shufrat rreth hapjeve: n×Ø në çdo anë (EC2 9.3.1.4 dhe praktika: 2Ø12).</summary>
     public double SlabTrimDia { get; set; } = 12;
     public int SlabTrimCount { get; set; } = 2;
+    /// <summary>Hapja deri në këtë gjerësi (mm) nuk e ndërpret hapësirën: shiritin e prerë e mbajnë shufrat anash saj; më e gjerë → skaj i lirë.</summary>
+    public double SlabHoleNarrow { get; set; } = 1000;
+    /// <summary>Ulja l/d (EC2 7.4.2): hekuri i hapësirës rritet deri kaq herë që të kalojë; më shumë se 1.5 nuk pranohet.</summary>
+    public double SlabDeflMore { get; set; } = 1.5;
     /// <summary>Shtesat mbi mbështetje: shtrihen kaq herë drita më e madhe nga faqja (0.25·ln).</summary>
     public double SlabExtraReach { get; set; } = 0.25;
     /// <summary>Soleta transferuese: diametrat e rrjetave dhe të brezave (mm).</summary>

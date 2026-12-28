@@ -682,9 +682,17 @@ public static class SlabDesign
             var thru = new List<int>(); if (LineAt(o, w, 0) is not { } ln) return new("pa", 0, Nothing, Nothing, thru);
             double len = (ln.B - ln.A).Len; var e = new[] { ln.EA, ln.EB }; bool step = false;
             for (int k = 0; k < 2; k++)
-                for (int it = 0; it < 12 && e[k].Joint; it++)
+                for (int it = 0; it < 12 && (e[k].Joint || e[k].K == SlabEnd.Hole); it++)
                 {
-                    var d = k == 0 ? w * -1 : w; thru.Add(e[k].Next); step |= e[k].Step; var x = LineAt(e[k].Face + d * 60, w, 0) ?? LineAt(e[k].Face + d * 160, w, 0); if (x is null) { e[k] = e[k] with { K = SlabEnd.Free, Next = -1 }; break; }
+                    var d = k == 0 ? w * -1 : w;
+                    // hapja e ngushtë pritet, por shiriti i saj kalon te shufrat anash: hapësira vazhdon përtej saj
+                    if (e[k].K == SlabEnd.Hole)
+                    {
+                        if (fl.Slabs.SelectMany(q => q.Holes).FirstOrDefault(h => Geo.DistToPoly(h, e[k].Face) < 3) is not { } hole || Extent(hole, w.Perp) > r.SlabHoleNarrow) break;
+                        var past = hole.MaxBy(q => q.Dot(d)); var f = e[k].Face + d * (past.Dot(d) - e[k].Face.Dot(d) + 60); if (InObs(f) || SlabAt(f) is null || LineAt(f, w, 0) is not { } y) break;
+                        var t1 = k == 0 ? y.A : y.B; len += Math.Max(0, (t1 - e[k].Face).Dot(d)); e[k] = k == 0 ? y.EA : y.EB; continue;
+                    }
+                    thru.Add(e[k].Next); step |= e[k].Step; var x = LineAt(e[k].Face + d * 60, w, 0) ?? LineAt(e[k].Face + d * 160, w, 0); if (x is null) { e[k] = e[k] with { K = SlabEnd.Free, Next = -1 }; break; }
                     var to = k == 0 ? x.A : x.B; len += Math.Max(0, (to - e[k].Face).Dot(d)); e[k] = k == 0 ? x.EA : x.EB;
                 }
             int ns = (Held(e[0].K) ? 1 : 0) + (Held(e[1].K) ? 1 : 0);
@@ -2010,10 +2018,10 @@ public static class SlabDesign
             fd.Notes.Add($"Kalorësit Ø{chD:0} L={Num.Cm(lch)} ({fd.Chair!.Text}), 1 copë/{ar} m² ({fd.Chair.Count} copë), mbajnë rrjetën e sipërme gjatë betonimit.");
         }
 
-        // ---- 4. shufrat rreth hapjeve: 2Ø12 në çdo anë, poshtë dhe sipër ----
+        // ---- 4. shufrat rreth hapjeve: në çdo anë gjysma e hekurit që pret hapja (EC2 9.3.1.4, 9.2.1.5), të paktën 2Ø12, poshtë dhe sipër ----
         foreach (var s in fl.Slabs.Where(x => Designable(x.Kind) && x.Kind != SlabKind.Raft))
         {
-            double c = Cover(s), td = r.SlabTrimDia, anc = r.Anchorage(td);
+            double c = Cover(s); var dias = r.SlabDia.Select(x => (double)x).Append(r.SlabTrimDia).Where(x => x >= r.SlabTrimDia).Distinct().OrderBy(x => x).ToList(); double lack = 0, lackNeed = 0;
             foreach (var h in s.Holes)
             {
                 var hb = Geo.BoundsOf(h);
@@ -2028,25 +2036,31 @@ public static class SlabDesign
                     var o = u.Perp * -sg;
                     var mid = (a + b) / 2 + o * (c + 40);
                     if (InObs(mid) || !Geo.Inside(s.Outer, mid)) continue;
-                    var w = Norm(u);
+                    var w = Norm(u); int pi = PanelAt((a + b) / 2 + o * 160); var pd = pi >= 0 && pi < fd.Panels.Count ? fd.Panels[pi] : null; int j = pd is null ? -1 : Math.Abs(pd.W[0].Dot(w)) > 0.9 ? 0 : Math.Abs(pd.W[1].Dot(w)) > 0.9 ? 1 : -1;
                     foreach (var layer in new[] { SlabLayer.Bottom, SlabLayer.Top })
                     {
+                        // sa pritet: gjerësia e hapjes pingul me shufrat × As e rrjetës që duhet; brinja e një hapjeje me shumë qoshe merr pjesën e vet
+                        double cut = j < 0 ? 0 : (layer == SlabLayer.Bottom ? pd!.AsBot[j] : pd!.AsTop[j]) * Extent(h, w.Perp) / 1000 / 2, td = dias.FirstOrDefault(d => Math.Max(r.SlabTrimCount, 4) * Urim.Area(d) >= cut); if (td == 0) td = dias[^1];
+                        int count = Math.Max(r.SlabTrimCount, (int)Math.Ceiling(cut / Urim.Area(td) - 1e-6)); if (count > 8) { if (cut > lackNeed) (lack, lackNeed) = (8 * Urim.Area(td), cut); count = 8; }
+                        bool main = layer == SlabLayer.Bottom && j >= 0 && pd!.Share[j] >= 0.5 && Extent(h, w.Perp) > 600; double anc = r.Anchorage(td);
                         var bars = new List<(int, SlabBar)>();
-                        for (int k = 0; k < r.SlabTrimCount; k++)
+                        for (int k = 0; k < count; k++)
                         {
                             var m = (a + b) / 2 + o * (c + 40 + k * 60);
-                            if (InObs(m)) continue;
-                            double half = (b - a).Len / 2 + anc;
+                            if (InObs(m) || !Geo.Inside(s.Outer, m)) continue;
+                            // drejtimi kryesor: deri te mbështetjet, se ngarkesën e shiritit të prerë e çojnë atje këto shufra
+                            double half = main ? r.MaxBarLength / 2 : (b - a).Len / 2 + anc;
                             // nuk del nga soleta, as brenda murit
                             double Room(P2 dir)
                             {
                                 double best = half;
                                 foreach (var x in obstacles.Concat(new[] { (IReadOnlyList<P2>)s.Outer }))
                                     foreach (var q in PlanSheet.RayAll(x, m, dir)) { double t = (q - m).Dot(dir); if (t > 1 && t - c < best) best = t - c; }
+                                foreach (var x in s.Holes) foreach (var q in PlanSheet.RayAll(x, m, dir)) { double t = (q - m).Dot(dir); if (t > 1 && t - c < best) best = t - c; }
                                 return best;
                             }
                             double ra = Room(w * -1), rb = Room(w);
-                            double l0 = ra + rb, lr = Num.Down(l0, 50);
+                            double l0 = ra + rb, lr = Num.Down(l0, 50); if (lr < 300) continue;
                             var pa_ = m - w * (ra - (l0 - lr) / 2); var pb_ = m + w * (rb - (l0 - lr) / 2);
                             double t = m.Dot(w.Perp);
                             bars.Add((0, new SlabBar(t, pa_, pb_, 0, 0, lr)));
@@ -2058,6 +2072,7 @@ public static class SlabDesign
                     }
                 }
             }
+            if (lackNeed > lack + 1) fd.Check(s, new("Shufrat rreth hapjes", "EC2 9.3.1.4", $"{lack:0} mm² në anë", $"≥ {lackNeed:0} mm² (gjysma e të prerave)", false, "vendos trarë rreth hapjes"));
         }
         return fd;
     }
