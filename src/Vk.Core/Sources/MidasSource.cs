@@ -679,7 +679,7 @@ public static class MidasSource
             double nmax = rows.Where(x => x.HasN).Select(x => x.NMax).DefaultIfEmpty(0).Max() * kN;
             double nmin = rows.Where(x => x.HasN).Select(x => x.NMin).DefaultIfEmpty(0).Min() * kN;
             if (v <= 0 && nmax <= 0) continue;
-            c.Req = new Requirement { AsLong = Math.Round(v), NEd = Math.Round(Math.Max(nmax, 0)), NEdMin = Math.Round(Math.Max(nmin, 0)), Source = "MIDAS" };
+            c.Req = new Requirement { AsLong = Math.Round(v), NEd = Math.Round(Math.Max(nmax, 0)), NEdMin = Math.Round(nmin), Source = "MIDAS" };
             if (v > 0) n++;
             if (nmax > 0) nn++;
         }
@@ -744,7 +744,7 @@ public static class MidasSource
             var sei = list.Where(f => f.Seismic).ToList();
             var sl = sei.Count > 0 ? sei : list;
             col.Req.NEd = Math.Round(Math.Max(0, sl.Max(f => f.N)));
-            col.Req.NEdMin = Math.Round(Math.Max(0, sl.Min(f => f.N)));
+            col.Req.NEdMin = Math.Round(sl.Min(f => f.N));
             n++;
         }
         log.Add($"MIDAS: forcat e {use.Select(Name).Distinct().Count()} kombinimeve për {n} kolona – pluginu i projekton vetë (EC2/EC8).");

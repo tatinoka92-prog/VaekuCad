@@ -330,7 +330,7 @@ public sealed class Requirement
     public double AsShear { get; set; }
     /// <summary>Kolona: forca aksiale e projektimit, shtypja më e madhe (kN, pozitive në shtypje).</summary>
     public double NEd { get; set; }
-    /// <summary>Kolona: shtypja më e vogël në kombinimet sizmike (kN); 0 = e panjohur → merret NEd.</summary>
+    /// <summary>Kolona: shtypja më e vogël në kombinimet sizmike (kN), negative = tërheqje; 0 = e panjohur → merret NEd.</summary>
     public double NEdMin { get; set; }
     public string Source { get; set; } = "";
     /// <summary>

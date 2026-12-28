@@ -513,8 +513,8 @@ public static class Checker
         if (starters.Count > 0)
         {
             double anc = starters.Min(x => LengthBelow(x.Curve, st.Z0));
-            double need = r.Anchorage(starters.Max(x => x.Dia));
-            ec.Lines.Add(new("Ankorimi i ankerave poshtë soletës", "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
+            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * r.Anchorage(starters.Max(x => x.Dia)), 10);
+            ec.Lines.Add(new("Ankorimi i ankerave poshtë soletës" + (kt > 1 ? " (tërheqje: +50%)" : ""), kt > 1 ? "EC2 8.4.4, EC8 5.6.2.1(2)" : "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
                 $"zgjat ankerat poshtë (lbd = {need:0} mm)"));
         }
         // 8. ankorimi në themel / në majë
@@ -523,10 +523,10 @@ public static class Checker
             // vetëm shufrat që fillojnë në themel (copat e zhvendosura të katit fillojnë më lart)
             var inFound = st.Long.Where(x => x.Curve.Min(q => q.Z) < s.FoundTop + 1).DefaultIfEmpty(st.Long.FirstOrDefault()).Where(x => x is not null).ToList();
             double anc = inFound.Count > 0 ? inFound.Min(x => LengthBelow(x!.Curve, s.FoundTop)) : 0;
-            double need = r.Anchorage(dMax);
+            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * r.Anchorage(dMax), 10); string ten = kt > 1 ? " (tërheqje: +50%)" : "", tref = kt > 1 ? ", EC8 5.6.2.1(2)" : "";
             if (s.OnTransferBeam && s.Foundation is { } tb)
             {
-                ec.Lines.Add(new($"Ankorimi në traun transferues {tb.B / 10:0}x{tb.H / 10:0}", "EC2 8.4.4, EC2 9.2.5", $"{anc:0} mm", $"≥ {need:0} mm",
+                ec.Lines.Add(new($"Ankorimi në traun transferues {tb.B / 10:0}x{tb.H / 10:0}{ten}", "EC2 8.4.4, EC2 9.2.5" + tref, $"{anc:0} mm", $"≥ {need:0} mm",
                     anc >= need - 10, $"zgjat këmbën në tra ose rrit lartësinë e traut (lbd = {need:0} mm)"));
                 // EC8 4.2.3.3: kolona që s'vazhdon deri në themel = parregullsi në lartësi; trau dhe kolonat mbështetëse
                 // marrin forcat e kolonës (NEd) me kapacitet; këtu vetëm kontrollohet që trau të jetë më i gjerë se kolona
@@ -557,7 +557,7 @@ public static class Checker
                 }
                 if (dowel.Count > 0) anc = dowel.Min(x => LengthBelow(x.Curve, s.FoundTop));
                 if (dowel.Count > 0 || flat.Count == 0)
-                    ec.Lines.Add(new("Ankorimi në themel", "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat këmbën në themel (lbd = {need:0} mm)"));
+                    ec.Lines.Add(new("Ankorimi në themel" + ten, "EC2 8.4.4" + tref, $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat këmbën në themel (lbd = {need:0} mm)"));
             }
         }
         // shufrat që mbarojnë në nyjen lart (kati i fundit, ose ndalim te reduktimi > 75 mm)
@@ -567,9 +567,9 @@ public static class Checker
         if (ending.Count > 0)
         {
             double anc = ending.Min(x => LengthAbove(x.Curve, st.Z1 - st.JointDepth));
-            double need = r.Anchorage(dMax);
-            ec.Lines.Add(new(i == s.Storeys.Count - 1 ? "Ankorimi në majë (nyja e fundit)" : $"Ankorimi në nyje i shufrave që ndalojnë ({st.TopName})",
-                "EC2 8.4.4 / EC8 5.6.2.2", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
+            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * r.Anchorage(dMax), 10);
+            ec.Lines.Add(new((i == s.Storeys.Count - 1 ? "Ankorimi në majë (nyja e fundit)" : $"Ankorimi në nyje i shufrave që ndalojnë ({st.TopName})") + (kt > 1 ? " (tërheqje: +50%)" : ""),
+                kt > 1 ? "EC2 8.4.4, EC8 5.6.2.1(2)" : "EC2 8.4.4 / EC8 5.6.2.2", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
                 $"zgjat kthimin në majë (lbd = {need:0} mm)"));
         }
         // kapiteli / pllaka: armimi i kapitelit, shpimi (EC2 6.4.2) dhe roli sizmik (EC8 5.1.1)
@@ -860,7 +860,7 @@ public static class Checker
             if (m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr) sCrit = Math.Max(sCrit, gap); else sMid = Math.Max(sMid, gap);
         }
         if (sCrit <= 0) return;
-        double nMin = st.Col.Req is { NEdMin: > 0 } q0 ? q0.NEdMin : st.Col.Req?.NEd ?? 0;
+        double nMin = Capacity.NMin(st.Col.Req);
         var an = st.Col.Req?.Analysis;
         var need = new List<(string Name, P2 U, double V, bool Midas)>();
         foreach (var (name, d) in dirs)

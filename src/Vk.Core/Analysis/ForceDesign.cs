@@ -84,7 +84,7 @@ public static class ForceDesign
     static Requirement Needs(Element e, MidasForces f, MemberForces m, List<ColumnForce> list)
     {
         var sei = list.Where(x => x.Seismic).ToList(); var sl = sei.Count > 0 ? sei : list;
-        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(Math.Max(0, sl.Min(x => x.N))), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(e.Id, _ => new()) };
+        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(sl.Min(x => x.N)), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(e.Id, _ => new()) };
     }
 
     /// <summary>Forcat e kolonave nga analiza e fundit, pa i ndryshuar elementet: për themelet që vizatohen te plani.</summary>

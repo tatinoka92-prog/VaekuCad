@@ -330,9 +330,10 @@ public static class ColumnDetailer
             if (first)
             {
                 double foot = r.ColumnFoot == "drejt" ? 0 : r.Foot(d);
-                double emb = s.FoundTop - zStart;
-                if (!anchorLogged && emb + foot < r.Anchorage(d))
-                    log.Add($"Kolona te {s.Where}: ankorimi në themel {emb + foot:0} < lbd={r.Anchorage(d):0} mm – rrit këmbën ose themelin.");
+                double emb = s.FoundTop - zStart, kt = Capacity.TensionAnchorage(st.Col.Req), lbd = Num.Up(kt * r.Anchorage(d), 10);
+                if (kt > 1 && foot > 0) foot = Math.Max(foot, Num.Up(lbd - emb, 50));      // tërheqja në tërmet: këmba zgjatet (EC8 5.6.2.1(2))
+                if (!anchorLogged && emb + foot < lbd)
+                    log.Add($"Kolona te {s.Where}: ankorimi në themel {emb + foot:0} < lbd={lbd:0} mm – rrit këmbën ose themelin.");
                 anchorLogged = true;
                 if (beamU is { } bu)
                 {
@@ -358,9 +359,9 @@ public static class ColumnDetailer
             else
             {
                 double hook = r.ColumnTop == "drejt" ? 0 : r.TopHook(d);
-                double anc = st.JointDepth - (st.Z1 - zTop) + hook;
-                if (k == 0 && anc < r.Anchorage(d))
-                    log.Add($"Kolona te {s.Where}: ankorimi në majë {anc:0} < lbd={r.Anchorage(d):0} mm – zgjat kthimin.");
+                double lbd = Num.Up(Capacity.TensionAnchorage(st.Col.Req) * r.Anchorage(d), 10), anc = st.JointDepth - (st.Z1 - zTop) + hook;
+                if (k == 0 && anc < lbd)
+                    log.Add($"Kolona te {s.Where}: ankorimi në majë {anc:0} < lbd={lbd:0} mm – zgjat kthimin.");
                 pts.Add(G(p0, zTop));
                 if (hook > 0) pts.Add(G(p0 + c.Inward * (r.ColumnTop == "jashtë" ? -hook : hook), zTop));
                 bool footed = first && pts.Count > 3 || first && hook == 0 && pts.Count > 2;
@@ -945,7 +946,7 @@ public static class ColumnDetailer
             double sNorm = z.SNormal;
             if (vEd.X > 0 || vEd.Y > 0)
             {
-                double nMin = st.Col.Req is { NEdMin: > 0 } qn ? qn.NEdMin : st.Col.Req?.NEd ?? 0;
+                double nMin = Capacity.NMin(st.Col.Req);
                 double SV(int dd) => Math.Min(
                     Capacity.MaxSpacing(st.Sec, hoops, dd, b.MaxDia, nMin, vEd.X, Capacity.ToLocal(s, s.Ux), cover, r),
                     Capacity.MaxSpacing(st.Sec, hoops, dd, b.MaxDia, nMin, vEd.Y, Capacity.ToLocal(s, s.Uy), cover, r));

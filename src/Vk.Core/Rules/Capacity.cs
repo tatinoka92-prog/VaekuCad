@@ -71,13 +71,19 @@ public static class Capacity
         return Math.Max(0, Eval((lo + hi) / 2).M) / 1e6;
     }
 
-    /// <summary>Më i vogli i MRc për të dy kahet e drejtimit u dhe për NEd max/min (EC8: vlera më e pafavorshme e N).</summary>
-    public static double MRcMin(Section s, IReadOnlyList<(P2 At, double Dia)> bars, Requirement? req, P2 u, Urim r)
-    {
-        var ns = new List<double> { req?.NEd ?? 0 };
-        if (req is { NEdMin: > 0 }) ns.Add(req.NEdMin);
-        return ns.SelectMany(n => new[] { MRc(s, bars, n, u, r), MRc(s, bars, n, u * -1, r) }).Min();
-    }
+    /// <summary>Më i vogli i MRc për të dy kahet e drejtimit u dhe për NEd max/min (EC8 4.4.2.3(4): vlera më e pafavorshme e N, edhe tërheqja).</summary>
+    public static double MRcMin(Section s, IReadOnlyList<(P2 At, double Dia)> bars, Requirement? req, P2 u, Urim r) =>
+        new[] { req?.NEd ?? 0, NMin(req) }.Distinct().SelectMany(n => new[] { MRc(s, bars, n, u, r), MRc(s, bars, n, u * -1, r) }).Min();
+
+    /// <summary>
+    /// Forca aksiale më e vogël e kolonës në kombinimet e tërmetit (kN, negative = tërheqje): nga forcat e analizës, përndryshe NEdMin i
+    /// tabelës; kur nuk dihet, NEd.
+    /// </summary>
+    public static double NMin(Requirement? q) => q?.Forces is { Count: > 0 } f
+        ? (f.Any(x => x.Seismic) ? f.Where(x => x.Seismic) : f).Min(x => x.N) : q is { NEdMin: not 0 } ? q.NEdMin : q?.NEd ?? 0;
+
+    /// <summary>EC8 5.6.2.1(2)P: kolona në tërheqje nga tërmeti → gjatësitë e ankorimit 50% më të mëdha.</summary>
+    public static double TensionAnchorage(Requirement? q) => NMin(q) < -1 && q!.Forces?.Any(x => x.Seismic) != false ? 1.5 : 1;
 
     /// <summary>Pjesa e poligonit me t = p·u ≥ tb (Sutherland–Hodgman): sipërfaqja dhe t e qendrës.</summary>
     static (double A, double T) Clip(IReadOnlyList<P2> poly, P2 u, double tb)

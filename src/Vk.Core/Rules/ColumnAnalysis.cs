@@ -135,7 +135,7 @@ public static class ColumnAnalysis
         if (q.Source != SourceTag) q.MidasAs = q.AsLong;
         q.AsLong = Math.Round(res.AsStrength);
         q.NEd = Math.Round(res.NEd);
-        q.NEdMin = Math.Round(Math.Max(res.NEdMin, 0));
+        q.NEdMin = Math.Round(res.NEdMin);      // negative = tërheqje në tërmet
         q.Source = SourceTag;
         q.Analysis = res;
         return res;
