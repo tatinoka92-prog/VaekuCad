@@ -162,6 +162,8 @@ programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te eleme
   me hap 10 cm, ato me të njëjtat përmasa mbeten një tip, asnjë nuk zvogëlohet. Kur dy themele do të prekeshin, programi e thotë dhe nuk i ndryshon.
 - Pas ndryshimit forcat janë ende të modelit të mëparshëm: programi thotë sa ndryshime nuk janë dërguar. **Dërgo përsëri** (te një dokument bosh), pastaj
   **Merr forcat**.
+- Forcat mbajnë mend me çfarë u bënë (elementet, ngarkesat, rregullat dhe shenjën e gjithë modelit). Kur projekti ka ndryshuar, ditari dhe raporti (kapitujt 8, 11 dhe 15)
+  thonë "modeli ndryshoi pas analizës – ridërgo te MIDAS". Skedarët e versioneve të mëparshme hapen, por thonë "nuk dihet nëse modeli ndryshoi".
 
 | Elementi | Çfarë llogaritet nga forcat |
 |---|---|

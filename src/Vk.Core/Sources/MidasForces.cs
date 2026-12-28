@@ -27,6 +27,16 @@ public sealed record MidasBalance(string Case, double[] Load, double[] Got)
     [System.Text.Json.Serialization.JsonIgnore] public bool Ok => Load.Length == 3 && Got.Length == 3 && Enumerable.Range(0, 3).All(i => Math.Abs(Load[i] + Got[i]) <= Math.Max(1, 0.005 * Math.Sqrt(Load.Sum(v => v * v))));
 }
 
+/// <summary>A është projekti ende ai që u analizua: elementet e ndryshuara, sa u fshinë, ngarkesat ose rregullat, dhe vetë modeli që do të dilte sot.</summary>
+/// <param name="Known">Rezultatet dinë me çfarë u bënë; ato të versioneve të mëparshme nuk e dinë.</param>
+public sealed record MidasStale(bool Known, IReadOnlyList<string> Changed, int Gone, bool Loads, bool Model)
+{
+    public bool Same => Changed.Count == 0 && Gone == 0 && !Loads && !Model;
+    /// <summary>Bosh kur forcat janë të këtij projekti.</summary>
+    public string Text => !Known ? "nuk dihet nëse modeli ndryshoi pas analizës: forcat u morën me një version të mëparshëm të programit" : Same ? "" : "modeli ndryshoi pas analizës – ridërgo te MIDAS (" + string.Join(", ", new[]
+        { Changed.Count > 0 ? $"{Changed.Count} {(Changed.Count == 1 ? "element i ndryshuar ose i ri" : "elemente të ndryshuara ose të reja")}" : "", Gone > 0 ? $"{Gone} {(Gone == 1 ? "i fshirë" : "të fshira")}" : "", Loads ? "ngarkesat ose rregullat e modelit" : "", Changed.Count + Gone == 0 && !Loads ? "modeli që del sot nuk është ai i analizuar" : "" }.Where(x => x.Length > 0)) + ")";
+}
+
 /// <summary>
 /// Rezultatet e analizës (midas_forcat.json te dosja e projektit, edhe brenda .vaeku). Merren për çdo rast ngarkese veç dhe kombinohen këtu:
 /// spektri i reagimit nuk ka shenjë, prandaj N, My dhe Mz të tërmetit duhen provuar me të gjitha shenjat, jo me ato që jep një kombinim i gatshëm.
@@ -53,6 +63,18 @@ public sealed class MidasForces
     public double Q { get; set; } = 1;
     public double GammaI { get; set; } = 1;
     public List<string> Notes { get; set; } = new();
+    /// <summary>Me çfarë u bë analiza (<see cref="MidasMap.Shapes"/>, <see cref="MidasMap.Basis"/>, <see cref="MidasMap.Print"/>); bosh te skedarët e vjetër.</summary>
+    public Dictionary<string, string> Shapes { get; set; } = new();
+    public string Basis { get; set; } = "";
+    public string Print { get; set; } = "";
+
+    /// <summary>Çfarë ndryshoi te projekti pas analizës. Me <paramref name="now"/> krahasohet edhe vetë modeli, jo vetëm të dhënat e tij.</summary>
+    public MidasStale Since(VkProject p, Rules.Urim r, Analysis.StructModel? now = null)
+    {
+        if (Shapes.Count == 0 || Basis.Length == 0) return new(false, Array.Empty<string>(), 0, false, false); var (ch, gone, loads) = MidasMap.Since(Shapes, Basis, p, r);
+        return new(true, ch, gone, loads, now is not null && Print.Length > 0 && Print != MidasMap.PrintOf(now));
+    }
+    void Based(MidasMap m) { Shapes = new(m.Shapes); Basis = m.Basis; Print = m.Print; }
 
     public sealed record ComboRow(string Name, string Kind, double[] F);
 
@@ -94,7 +116,9 @@ public sealed class MidasForces
     {
         if (file is null || !File.Exists(file)) return null;
         MidasForces? r; bool ok; try { r = JsonSerializer.Deserialize<MidasForces>(File.ReadAllText(file), Opt); ok = r is not null && r.Sound; } catch (NullReferenceException) { r = null; ok = false; }
-        return ok ? r : throw new JsonException("forcat nuk janë të plota: një element pa rreshtat e të gjitha rasteve");
+        if (!ok) throw new JsonException("forcat nuk janë të plota: një element pa rreshtat e të gjitha rasteve");
+        // skedarët e mëparshëm nuk e dinë me çfarë u bënë: i merr nga harta e të njëjtit dërgim pranë tyre
+        if (r!.Basis.Length == 0 && MidasMap.Load(Path.GetDirectoryName(file)) is { } m && Math.Abs((m.When - r.Sent).TotalSeconds) < 1) r.Based(m); return r;
     }
 
     /// <summary>Skedari është i plotë: çdo element ka një rresht për çdo rast.</summary>
@@ -123,7 +147,7 @@ public sealed class MidasForces
             throw new InvalidOperationException((open.Nodes + open.Elements == 0 ? "Te MIDAS është hapur një dokument bosh." : $"Te MIDAS është hapur një model tjetër: {open.Nodes} nyje dhe {open.Elements} elemente, ndërsa ky projekt dërgoi {map.Nodes} dhe {map.Elements}.") + $" Hap {name} (File → Open) dhe provo përsëri.");
         progress?.Report(new(Look, 1, 1));
 
-        var res = new MidasForces { When = DateTime.Now, Sent = map.When, Cases = map.Cases.Keys.ToList(), Types = map.Cases.Values.ToList(), Q = map.Q, GammaI = map.GammaI };
+        var res = new MidasForces { When = DateTime.Now, Sent = map.When, Cases = map.Cases.Keys.ToList(), Types = map.Cases.Values.ToList(), Q = map.Q, GammaI = map.GammaI }; res.Based(map);
         foreach (var (n, k) in map.Combos) if (map.Factors.TryGetValue(n, out var f)) res.Combos.Add(new(n, k, res.Cases.Select(c => f.GetValueOrDefault(c)).ToArray()));
         using var http = MidasSource.Client(key, baseUrl, TimeSpan.FromMinutes(10), handler);
         var bars = new Dictionary<int, (string Elem, int At, bool Back)>(); var back = map.Back.ToHashSet();

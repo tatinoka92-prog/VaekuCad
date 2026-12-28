@@ -49,7 +49,7 @@ public sealed partial class ReportBuilder
 
     void Forces(Chapter c)
     {
-        if (_f is null) { c.Add(new Todo(NoAnalysis)); return; }
+        if (_f is null) { c.Add(new Todo(NoAnalysis)); return; } Staleness(c);
         double w = Cen.Floors.Sum(x => x.W); if (_f.Modes.Count > 0 && w > 0)
         {
             double V(Func<MidasMode, double> m) => Math.Sqrt(_f.Modes.Sum(x => Math.Pow(StructLoads.Sd(x.T, _r) * m(x) / 100 * w, 2))); double vx = V(m => m.MassX), vy = V(m => m.MassY); c.H("Forca prerëse në bazë");
@@ -143,6 +143,7 @@ public sealed partial class ReportBuilder
         int ok = _checks.Count(e => e.Status == Status.Ok), bad = _checks.Count(e => e.Status == Status.Fail), no = _checks.Count(e => e.Status == Status.NoRebar); c.P($"U kontrolluan {_checks.Count} elemente: {ok} kalojnë, {bad} nuk kalojnë{(no > 0 ? $" dhe {no} janë pa armim" : "")}.");
         c.Add(Tab("Rezultati i kontrollit", "Elementet|Gjithsej|Kalojnë|Nuk kalojnë|Pa armim", "lrrrr", new[] { 2, 1.0, 1, 1.2, 1 }, _checks.GroupBy(e => e.CatName).Select(g => new[] { g.Key, $"{g.Count()}", $"{g.Count(e => e.Status == Status.Ok)}", $"{g.Count(e => e.Status == Status.Fail)}", $"{g.Count(e => e.Status == Status.NoRebar)}" })));
         var fail = _checks.Where(e => e.Status == Status.Fail).ToList(); if (fail.Count > 0) { c.Add(Tab("Elementet që nuk kalojnë", "Elementi|Vendi|Kontrolli që nuk plotësohet|Çfarë duhet", "llll", new[] { 1.4, 1.6, 3, 3 }, fail.Take(60).Select(e => new[] { $"{e.CatName} {e.Mark}", $"{e.Where} {e.Level}".Trim(), string.Join("; ", e.Lines.Where(x => !x.Ok).Take(3).Select(x => $"{x.Name}: {x.Value} ({x.Limit})")), e.Need }))); if (fail.Count > 60) c.P($"… dhe {fail.Count - 60} të tjera, te Shtojca B."); }
+        Staleness(c);
         bool eq = _f is null || _f.Balance.All(b => b.Ok); double t = Drift.Select(x => Math.Max(x.X, x.Y)).DefaultIfEmpty(0).Max(); bool drift = t <= _r.DriftLimit + 1e-9; if (_f is null) c.Add(new Verdict(false, "Analiza e plotë mungon: ky raport nuk mund të dorëzohet ende si llogaritje përfundimtare."));
         else c.Add(new Verdict(bad + no == 0 && eq && drift, bad + no == 0 && eq && drift ? "Struktura i plotëson kontrollet e bëra për gjendjen kufitare të fundit, për tërmetin dhe për zhvendosjet." : $"Struktura nuk i plotëson të gjitha kontrollet:{(bad + no > 0 ? $" {bad + no} elemente duhen rregulluar" : "")}{(drift ? "" : $"{(bad + no > 0 ? ";" : "")} zhvendosja e kateve kalon kufirin ({F(t * 100, "0.00")} %)")}{(eq ? "" : "; reaksionet nuk barazojnë ngarkesat")}."));
         c.H("Kërkesat për zbatimin"); foreach (var s in new[] { $"Betoni dhe çeliku sipas kapitullit 3, me certifikata dhe prova për çdo derdhje.", "Shtresa mbrojtëse sigurohet me distancatorë; armimi pranohet me procesverbal para derdhjes.", "Mbivendosjet, stafat e zonave kritike dhe ngujimi te nyjet bëhen siç janë te fletët, pa zëvendësime pa miratimin e konstruktorit.", "Tabani i themelit pranohet nga inxhinieri gjeolog para betonit të varfër.", "Çdo ndryshim i hapjeve, i mureve ose i ngarkesave i kalon konstruktorit para zbatimit." }) c.P("– " + s);

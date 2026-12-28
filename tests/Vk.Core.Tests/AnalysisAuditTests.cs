@@ -53,4 +53,37 @@ public class AnalysisAuditTests
         // pa kërcim nuk shtohet asgjë
         q = Landing(-42); ForceDesign.Apply(q, Urim.Default.For(q.Info)); Assert.Equal(4, q.Elements[0].Req!.Forces!.Count);
     }
+
+    // ================================================================= F1, F2: forcat e një modeli tjetër
+
+    static Chapter Ch(ReportDoc d, string no) => d.Chapters.Single(c => c.No == no);
+    static ReportDoc Report(VkProject p, Urim r) => ReportBuilder.Build(p, r.For(p.Info), new List<ElementCheck>());
+    static async Task<(VkProject P, MidasForces F)> Analysed() { var (p, map, fake) = ForceDesignTests.Sent(); var f = await ForceDesignTests.Pull(map, fake); p.Results = f; return (p, f); }
+
+    [Fact]
+    public async Task Forces_of_another_model_are_said_everywhere()
+    {
+        var (p, f) = await Analysed(); var r = ForceDesignTests.Rules(); Assert.True(f.Since(p, r, StructModel.Of(p, r)).Same); Assert.Equal("", f.Since(p, r).Text); Assert.DoesNotContain(Ch(Report(p, r), "8").Blocks.OfType<Verdict>(), v => !v.Ok);
+        // çdo e dhënë që ndërron modelin, edhe ato që më parë nuk shiheshin
+        void Seen(string what, Action<Urim> set) { var q = ForceDesignTests.Rules(); set(q); Assert.True(f.Since(p, q).Loads, what); } Seen("uji", x => x.WaterDepth = 2); Seen("K0", x => x.SoilK0 = 0.6); Seen("γ e dheut", x => x.SoilGamma = 20); Seen("mbingarkesa", x => x.Surcharge = 15); Seen("TB", x => x.SpectrumTB = 0.1); Seen("TC", x => x.SpectrumTC = 0.9); Seen("TD", x => x.SpectrumTD = 3);
+        Seen("rrjeta", x => x.MeshStep = 700); Seen("brinja", x => x.JoistRib = 150); Seen("blloku", x => x.JoistBlock = 400); Seen("shtresa", x => x.JoistTopping = 70); Seen("ag", x => x.SeismicAg = 0.4); Assert.False(f.Since(p, new Urim { SnowS = 0, WindVb = 0, BeamDiaMain = 18 }).Loads);
+        // nxitimi i ri: kapitujt 8, 11 dhe përfundimi e thonë, dhe ditari i programit
+        var hard = ForceDesignTests.Rules(); hard.SeismicAg = 0.4; var d = Report(p, hard); foreach (var no in new[] { "8", "11", "15" }) Assert.Contains(Ch(d, no).Blocks.OfType<Verdict>(), v => !v.Ok && v.Text.Contains("ridërgo te MIDAS", StringComparison.OrdinalIgnoreCase)); var log = new List<string>(); Pipeline.Detail(p, hard, log); Assert.Contains(log, x => x.Contains("modeli ndryshoi pas analizës"));
+        // lloji i soletës: e njëjta konturë dhe trashësi, pesha tjetër
+        var s = p.Elements.First(e => e.Cat == Cat.Slab); string was = s.Type; s.Type = Joist; Assert.Equal(new[] { s.Id }, f.Since(p, r).Changed); Assert.True(f.Since(p, r, StructModel.Of(p, r)).Model); s.Type = was; Assert.True(f.Since(p, r, StructModel.Of(p, r)).Same);
+    }
+
+    [Fact]
+    public async Task The_model_print_ignores_the_order_and_old_files_say_that_they_do_not_know()
+    {
+        var a = Frame(2); var r = Urim.Default.For(a.Info); string x = MidasMap.PrintOf(StructModel.Of(a, r)); var b = Frame(2); b.Elements.Reverse(); Assert.Equal(x, MidasMap.PrintOf(StructModel.Of(b, r))); b.Elements.First(e => e.Cat == Cat.Beam).H = 550; Assert.NotEqual(x, MidasMap.PrintOf(StructModel.Of(b, r)));
+        // skedari i vjetër: pa bazën hapet dhe e thotë; me hartën e të njëjtit dërgim e merr prej saj
+        var (p, map, fake) = ForceDesignTests.Sent(); var f = await ForceDesignTests.Pull(map, fake); f.Shapes = new(); f.Basis = f.Print = ""; string dir = Path.Combine(Path.GetTempPath(), "vk-auditi-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+        try
+        {
+            f.Save(dir); var old = MidasForces.Load(dir)!; var rules = ForceDesignTests.Rules(); var s = old.Since(p, rules); Assert.False(s.Known); Assert.Contains("nuk dihet nëse modeli ndryshoi", s.Text); p.Results = old; Assert.Contains(Ch(Report(p, rules), "8").Missing, t => t.Contains("nuk dihet nëse modeli ndryshoi"));
+            map.Save(dir); Assert.True(MidasForces.Load(dir)!.Since(p, rules, StructModel.Of(p, rules)).Same); map.When = map.When.AddHours(1); map.Save(dir); Assert.False(MidasForces.Load(dir)!.Since(p, rules).Known);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

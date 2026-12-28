@@ -44,13 +44,15 @@ public sealed class MidasMap
     public Dictionary<string, string> Shapes { get; set; } = new();
     /// <summary>Ngarkesat, sizmika dhe betoni me të cilat u bë analiza (<see cref="BasisOf"/>).</summary>
     public string Basis { get; set; } = "";
+    /// <summary>Shenja e modelit që u dërgua (<see cref="PrintOf"/>); bosh te dërgimet e vjetra.</summary>
+    public string Print { get; set; } = "";
     /// <summary>Faktori i sjelljes q dhe rëndësia γI e spektrit të dërguar.</summary>
     public double Q { get; set; } = 1;
     public double GammaI { get; set; } = 1;
 
     public static MidasMap Of(StructModel m, VkProject p, DateTime when, Rules.Urim? rules = null)
     {
-        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r), TwistT = Math.Round(m.TwistT, 4), Spectrum = m.Spectrum.Select(x => new[] { x.T, x.Sd }).ToList() }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r), Print = PrintOf(m), TwistT = Math.Round(m.TwistT, 4), Spectrum = m.Spectrum.Select(x => new[] { x.T, x.Sd }).ToList() }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
         foreach (var g in m.Bars.GroupBy(b => b.Elem))
         {
             P3 o = el.TryGetValue(g.Key, out var e) ? e.P1 : m.At(g.First().A); var bars = g.OrderBy(b => (m.At(b.A) - o).Len + (m.At(b.B) - o).Len).ToList(); res.Bars[g.Key] = bars.Select(b => b.Id).ToList();
@@ -73,31 +75,55 @@ public sealed class MidasMap
     }
 
     /// <summary>Çdo gjë e një elementi që ndikon te analiza: vendi, përmasat, forma dhe betoni i tij.</summary>
-    public static string ShapeOf(Element e)
+    /// <param name="old">Si e shkruanin versionet para <see cref="V2"/>: pa llojin e soletës.</param>
+    public static string ShapeOf(Element e, bool old = false)
     {
         static string N(double v) => Math.Round(v).ToString("0", System.Globalization.CultureInfo.InvariantCulture); static string P(P3 q) => $"{N(q.X)},{N(q.Y)},{N(q.Z)}";
         string s = $"{e.Cat} {N(e.B)}x{N(e.H)} {P(e.P1)} {P(e.P2)} {N(e.Angle * 180 / Math.PI)} {e.Material}"; if (e.Outline.Count > 0) s += " " + string.Join(" ", e.Outline.Select(P)); foreach (var h in e.Holes) s += " | " + string.Join(" ", h.Select(P));
         if (e.Path is { Count: > 0 } w) s += " ~ " + string.Join(" ", w.Select(P)); if (e.Profile is { } f) s += $" {f.Kind} " + string.Join(" ", f.Outline.Select(q => $"{N(q.X)},{N(q.Y)}")); foreach (var x in e.Openings) s += $" [{N(x.Offset)} {N(x.Width)} {N(x.Sill)} {N(x.Head)}]"; if (e.Joist is { } j) s += " trav " + JsonSerializer.Serialize(j, VkJson.Options);
+        // lloji i soletës ndërron modelin edhe kur kontura dhe trashësia mbeten; kokat dhe themelet i njeh vetë programi, prandaj nuk shkruhen
+        if (!old && e.Cat == Cat.Slab && Drawing.PlanSheet.KindOf(e) is var kind && kind is not (Drawing.SlabKind.Solid or Drawing.SlabKind.Other or Drawing.SlabKind.Cap or Drawing.SlabKind.Footing or Drawing.SlabKind.Raft or Drawing.SlabKind.Pit)) s += $" lloji {kind}";
         return s.Length <= 64 ? s : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..24];
     }
 
     /// <summary>Ngarkesat e vizatuara dhe vlerat e rregullave që hyjnë te modeli i analizës.</summary>
-    public static string BasisOf(VkProject p, Rules.Urim r)
+    public static string BasisOf(VkProject p, Rules.Urim r) => V2 + Hash(OldBasis(p, r) + JsonSerializer.Serialize(new { r.SpectrumTB, r.SpectrumTC, r.SpectrumTD, r.WaterDepth, r.SoilK0, r.SoilGamma, r.Surcharge, r.SoilSeismic, r.MeshStep, r.AnalyticMerge, r.DefaultSlab, r.JoistRib, r.JoistBlock, r.JoistTopping }, VkJson.Options));
+    /// <summary>Fillimi i <see cref="Basis"/> kur mbulon edhe ujin, dheun, qoshet e spektrit, rrjetën dhe travetat e rregullave.</summary>
+    const string V2 = "2:";
+    static string Hash(string s) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..24];
+    static string OldBasis(VkProject p, Rules.Urim r)
     {
         string s = JsonSerializer.Serialize(new { p.Loads, p.Midas, r.Concrete, r.SlabG2, r.SlabQ, r.SlabEdgeG, r.SlabQOther, r.SlabQPool, r.SlabPartition, r.SlabLineFactor, r.RampFinish, r.RampLive, r.StairFinish, r.StairLive, r.MasonryG, r.AeratedG, r.PlasterG, r.DrywallG, r.FacadeG, r.SeismicAg, r.GroundType, r.SpectrumQ, r.ImportanceI, r.SnowS, r.WindVb, r.WindTerrain, r.SoilKs, r.CrackedE }, VkJson.Options);
         // pilotat hyjnë vetëm kur projekti i ka: dërgimet e vjetra pa to mbeten të vlefshme
         if (p.Of(Cat.Foundation).Any(Rules.PileDesign.IsPile)) s += Num.F(r.PileCap(600, r.PileLength) / Math.Max(1, r.PileSettle), "0.###") + "|" + Num.F(r.PileLength);
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..24];
+        return Hash(s);
+    }
+
+    /// <summary>
+    /// Shenja e gjithë modelit: gjeometria, seksionet, ngarkesat, mbështetjet, spektri dhe kombinimet, me vendin e nyjeve në vend të numrit të tyre. Dy modele
+    /// të njëjta kanë të njëjtën shenjë edhe kur elementet kanë ndërruar radhën; çdo ndryshim që arrin te tabelat e MIDAS-it e ndërron.
+    /// </summary>
+    public static string PrintOf(StructModel m)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture; string R(double v, int n) => (Math.Round(v + 1e-7, n) is var x && x == 0 ? 0 : x).ToString("0.###", inv);       // 1e-7: gjysma e saktë nuk rrumbulloset herë lart, herë poshtë
+        var at = new string[m.Nodes.Count + 1]; foreach (var n in m.Nodes) at[n.Id] = $"{R(n.P.X, 0)},{R(n.P.Y, 0)},{R(n.P.Z, 0)}"; string Pts(IEnumerable<int> l) => string.Join(" ", l.Select(n => at[n]).OrderBy(x => x, StringComparer.Ordinal));
+        var sec = m.Sections.ToDictionary(x => x.Id, x => $"{x.Round} {R(x.H, 0)}x{R(x.B, 0)}"); var thk = m.Thicknesses.ToDictionary(x => x.Id, x => R(x.T, 1)); var mat = m.Materials.ToDictionary(x => x.Id, x => $"{x.Class} {R(x.E, 0)} {R(x.Gamma, 1)}"); var on = m.PlateLoads.ToLookup(x => x.Plate, x => $"{x.Case} {R(x.P, 2)}");
+        var l = new List<string>(m.Bars.Count + m.Plates.Count + m.NodeLoads.Count + 200) { $"E {R(m.Options.Cracked, 3)} T {R(m.TwistT, 3)}" };
+        foreach (var b in m.Bars) l.Add($"B {sec[b.Sec]} {mat[b.Mat]} {R(b.Angle, 1)} {R(b.Weight, 2)} {at[b.A]} {at[b.B]}"); foreach (var p in m.Plates) l.Add($"P {thk[p.Thk]} {mat[p.Mat]} {Pts(p.N)} {string.Join(" ", on[p.Id].OrderBy(x => x, StringComparer.Ordinal))}");
+        foreach (var (k, v) in m.NodeLoads) l.Add($"N {k.Case} {at[k.Node]} {R(v.X, 1)} {R(v.Y, 1)} {R(v.Z, 1)}"); foreach (int n in m.Fixed) l.Add($"F {at[n]}"); foreach (var (n, k) in m.Springs) l.Add($"S {at[n]} {R(k, 0)}"); foreach (var (n, s) in m.Rigids) l.Add($"R {Pts(s.Prepend(n))}");
+        foreach (var c in m.Cases) l.Add($"C {c.Name} {c.Type} {R(c.Psi0, 2)} {R(c.Psi2, 2)}"); foreach (var c in m.Combos) l.Add($"K {c.Name} {c.Kind} {string.Join(" ", c.Parts.Select(x => $"{x.Case}*{R(x.F, 3)}"))}"); foreach (var (t, sd) in m.Spectrum) l.Add($"Q {R(t, 3)} {sd.ToString("0.####", inv)}");
+        l.Sort(StringComparer.Ordinal); return Hash(string.Join("\n", l));
     }
 
     /// <summary>Ka gjithçka që duhet për të marrë forcat; dërgimet me versionet e para të programit nuk e kanë.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool CanPull => At.Count > 0 && Cases.Count > 0;
 
     /// <summary>Çfarë ndryshoi te projekti pas dërgimit: elementet e ndryshuara ose të reja, sa u fshinë dhe a ndryshuan ngarkesat.</summary>
-    public (List<string> Changed, int Gone, bool Loads) Since(VkProject p, Rules.Urim r)
+    public (List<string> Changed, int Gone, bool Loads) Since(VkProject p, Rules.Urim r) => Since(Shapes, Basis, p, r);
+    internal static (List<string> Changed, int Gone, bool Loads) Since(Dictionary<string, string> shapes, string basis, VkProject p, Rules.Urim r)
     {
-        var ch = new List<string>(); if (Shapes.Count == 0) return (ch, 0, false); var have = new HashSet<string>(); foreach (var e in p.Elements) { have.Add(e.Id); if (!Shapes.TryGetValue(e.Id, out var s) || s != ShapeOf(e)) ch.Add(e.Id); }
-        return (ch, Shapes.Keys.Count(k => !have.Contains(k)), Basis.Length > 0 && Basis != BasisOf(p, r.For(p.Info)));
+        var ch = new List<string>(); if (shapes.Count == 0) return (ch, 0, false); bool old = !basis.StartsWith(V2, StringComparison.Ordinal); r = r.For(p.Info); var have = new HashSet<string>(); foreach (var e in p.Elements) { have.Add(e.Id); if (!shapes.TryGetValue(e.Id, out var s) || s != ShapeOf(e, old)) ch.Add(e.Id); }
+        return (ch, shapes.Keys.Count(k => !have.Contains(k)), basis.Length > 0 && basis != (old ? OldBasis(p, r) : BasisOf(p, r)));
     }
 
     /// <summary>Sd/g i spektrit të dërguar te perioda T; 0 kur spektri nuk dihet.</summary>

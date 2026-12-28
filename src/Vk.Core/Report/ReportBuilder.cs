@@ -45,7 +45,7 @@ public sealed class ReportInput
 public sealed partial class ReportBuilder
 {
     readonly VkProject _p; readonly Urim _r; readonly IReadOnlyList<ElementCheck> _checks; readonly ReportInput _in; readonly List<string> _log; readonly MidasForces? _f;
-    readonly List<PlanSheet.Floor> _floors; readonly List<Level> _levels; Centers? _cen; StructModel? _model; List<ConcreteItem>? _conc; List<QuantityPart>? _steel; List<LoadPlan>? _loads; List<(string Level, double Z, double H, double X, double Y)>? _drift;
+    readonly List<PlanSheet.Floor> _floors; readonly List<Level> _levels; Centers? _cen; StructModel? _model; MidasStale? _stale; List<ConcreteItem>? _conc; List<QuantityPart>? _steel; List<LoadPlan>? _loads; List<(string Level, double Z, double H, double X, double Y)>? _drift;
 
     ReportBuilder(VkProject p, Urim r, IReadOnlyList<ElementCheck> checks, ReportInput input, List<string> log)
     {
@@ -94,6 +94,10 @@ public sealed partial class ReportBuilder
 
     Centers Cen => _cen ??= Centers.Of(_p, _r);
     StructModel Model => _model ??= StructModel.Of(_p, _r);
+    /// <summary>A janë forcat e këtij projekti; null kur nuk ka analizë.</summary>
+    MidasStale? Stale => _f is null ? null : _stale ??= _f.Since(_p, _r, Model);
+    /// <summary>Forcat e një modeli tjetër thuhen te çdo kapitull që i përdor.</summary>
+    void Staleness(Chapter c) { if (Stale is not { Text.Length: > 0 } s) return; string t = char.ToUpper(s.Text[0]) + s.Text[1..]; if (s.Known) c.Add(new Verdict(false, t + ".")); else c.Add(new Todo(s.Text + ". Ridërgo te MIDAS për siguri.")); }
     List<ConcreteItem> Conc => _conc ??= ConcreteTakeoff.Of(_p, _r);
     List<QuantityPart> Steel => _steel ??= Quantities.All(_p, _r, _log, asSheets: true);
     List<LoadPlan> Load => _loads ??= _floors.SelectMany(fl => fl.Levels.Concat(fl.Twins).Select(lv => (fl, lv))).Where(x => x.fl.Slabs.Any(s => s.Kind is not (SlabKind.Raft or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing))).Select(x => LoadPlan.Of(_p, x.fl, x.lv, _r)).OrderByDescending(l => l.Level.Elev).ToList();
@@ -231,7 +235,7 @@ public sealed partial class ReportBuilder
         var m = Model; c.P($"Struktura është modeluar në tre përmasa me elemente të fundme: kolonat dhe trarët si shufra, muret, soletat dhe pllaka e themelit si elemente sipërfaqësore me rrjetë {Cm(m.Options.Mesh)} cm. Akset e elementeve lidhen në të njëjtat nyje; ku boshtet nuk përputhen, lidhja është e ngurtë.");
         c.Add(new Facts(new[] { ("Nyjet", N(m.Nodes.Count)), ("Shufrat", $"{N(m.Bars.Count)} ({m.Count(Cat.Column)} kolona, {m.Count(Cat.Beam)} trarë)"), ("Elementet sipërfaqësore", $"{N(m.Plates.Count)} ({m.Count(Cat.Wall)} mure, {m.Count(Cat.Slab) + m.Count(Cat.Foundation)} soleta dhe themele)"), ("Lidhje të ngurta", N(m.Rigids.Count)), ("Mbështetja", m.Springs.Count > 0 ? $"{N(m.Springs.Count)} susta{(m.Piles > 0 ? $" ({m.Piles} pilota)" : $" me k_{{s}} = {F(_r.SoilKs / 1000)} MN/m³")}{(m.Fixed.Count > 0 ? $" dhe {N(m.Fixed.Count)} nyje të ngulura" : "")}" : $"{N(m.Fixed.Count)} nyje të ngulura"), ("Ngurtësia e plasaritur", $"{F(m.Options.Cracked * 100)} % e ngurtësisë elastike (EN 1998-1, 4.3.1(7))"), ("Pesha e modelit", $"{N(m.ModelWeight)} kN") }));
         double geo = Conc.Where(x => x.What != ConcreteTakeoff.Lean && x.Group != Quantities.Hand).Sum(x => x.Volume) * 25; c.P($"Kontrolli i peshës: betoni i sasive jep {N(geo)} kN, modeli llogaritës {N(m.ModelWeight)} kN, ndryshimi {F((m.ModelWeight / Math.Max(geo, 1) - 1) * 100, "+0.0;−0.0")} % (te modeli shufrat dhe pllakat mbivendosen te nyjet, te sasitë jo).");
-        if (_f is { Balance.Count: > 0 } f)
+        Staleness(c); if (_f is { Balance.Count: > 0 } f)
         {
             c.Add(Tab("Shuma e ngarkesave dhe e reaksioneve te MIDAS (kN)", "Rasti|Ngarkesa X|Ngarkesa Y|Ngarkesa Z|Reaksioni X|Reaksioni Y|Reaksioni Z|", "lrrrrrrl", new[] { 1.0, 1.3, 1.3, 1.4, 1.3, 1.3, 1.4, 1.3 }, f.Balance.Select(b => new[] { b.Case }.Concat(b.Load.Select(v => N(v, 1))).Concat(b.Got.Select(v => N(v, 1))).Append(Okay(b.Ok)).ToArray()))); bool ok = f.Balance.All(b => b.Ok); c.Add(new Verdict(ok, ok ? "Reaksionet janë të barabarta me ngarkesat te çdo rast: modeli i mban të gjitha ngarkesat." : "Te një rast reaksionet nuk i barazojnë ngarkesat: modeli duhet parë para se të përdoren rezultatet."));
         }
