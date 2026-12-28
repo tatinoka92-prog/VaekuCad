@@ -152,7 +152,7 @@ public sealed class PlanFile
     public static PlanFile Load(string? path)
     {
         if (path is null || !File.Exists(path)) return new PlanFile();
-        return JsonSerializer.Deserialize<PlanFile>(File.ReadAllText(path), VkJson.Options) ?? new PlanFile();
+        var f = JsonSerializer.Deserialize<PlanFile>(File.ReadAllText(path), VkJson.Options) ?? new PlanFile(); (f.Ops ??= new()).RemoveAll(o => o is null); return f;
     }
 
     /// <summary>Ruan listën; pa ndryshime skedari hiqet.</summary>

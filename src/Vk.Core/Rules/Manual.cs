@@ -221,7 +221,16 @@ public sealed class ManualFile
     public static ManualFile Load(string? path)
     {
         if (path is null || !File.Exists(path)) return new ManualFile();
-        return JsonSerializer.Deserialize<ManualFile>(File.ReadAllText(path), VkJson.Options) ?? new ManualFile();
+        return (JsonSerializer.Deserialize<ManualFile>(File.ReadAllText(path), VkJson.Options) ?? new ManualFile()).Whole();
+    }
+
+    /// <summary>Listat që skedari i ka null (ose me rreshta null) bëhen bosh.</summary>
+    ManualFile Whole()
+    {
+        static List<T> L<T>(List<T>? l) where T : class { l ??= new(); l.RemoveAll(x => x is null); return l; }
+        Columns = L(Columns); Edits = L(Edits); Drawn = L(Drawn); Beams = L(Beams); Walls = L(Walls); Slabs = L(Slabs);
+        foreach (var c in Columns) c.Locations ??= new(); foreach (var e in Edits) e.Values ??= new(); foreach (var w in Walls) w.Levels = L(w.Levels);
+        return this;
     }
 
     public void Save(string path) => Sources.SafeFile.Write(path, JsonSerializer.Serialize(this, VkJson.Options));

@@ -88,6 +88,14 @@ public sealed partial class SheetOptions
     }
     /// <summary>Zgjedhjet e ruajtura nga versionet e para, kur "Optimizo" i piketimit dhe gërmimit nuk ishte te shënimet e planit.</summary>
     public SheetOptions Moved() { foreach (var (k, v) in Fit.Where(x => PlanNotes.Holds(x.Key)).ToList()) SetFit(k, v); return this; }
+    /// <summary>Zgjedhjet e skedarit (vk_fletet.json); pa skedar = bosh. Skedari i prishur jep gabim: aty janë edhe kuotat dhe shënimet e planit.</summary>
+    public static SheetOptions Load(string? path)
+    {
+        if (path is null || !File.Exists(path)) return new(); var o = System.Text.Json.JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(path), VkJson.Options) ?? new();
+        static Dictionary<string, T> D<T>(Dictionary<string, T>? d) => d is null ? new(StringComparer.OrdinalIgnoreCase) : d;
+        o.PerMark = D(o.PerMark); o.ViewPerMark = D(o.ViewPerMark); o.SectionPerMark = D(o.SectionPerMark); o.DetailPerMark = D(o.DetailPerMark); o.Moves = D(o.Moves); o.Hidden = D(o.Hidden); o.BeamCuts = D(o.BeamCuts); o.Fit = D(o.Fit);
+        o.Groups ??= new(); o.Details ??= new(); o.Pages ??= new(); return o.Moved();
+    }
     /// <summary>Elementi ka format ose shkallë të zgjedhur me dorë.</summary>
     public bool Picked(string mark) => mark.Length > 0 && (PerMark.ContainsKey(mark) || ViewPerMark.ContainsKey(mark) || SectionPerMark.ContainsKey(mark) || DetailPerMark.ContainsKey(mark));
     /// <summary>Të njëjtat zgjedhje pa "Optimizo", pa zhvendosje dhe pa blloqe të fshira: fletët siç i vendos programi.</summary>

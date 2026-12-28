@@ -28,7 +28,12 @@ public sealed class ReportInput
     public string this[string key] { get => Values.GetValueOrDefault(key, "").Trim(); set { if (string.IsNullOrWhiteSpace(value)) Values.Remove(key); else Values[key] = value.Trim(); } }
     public static ReportInput Load(string? dir)
     {
-        if (dir is null || Path.Combine(dir, FileName) is var f && !File.Exists(f)) return new(); try { return JsonSerializer.Deserialize<ReportInput>(File.ReadAllText(f), VkJson.Options) ?? new(); } catch (JsonException) { return new(); }
+        try { return Read(dir is null ? null : Path.Combine(dir, FileName)); } catch (JsonException) { return new(); }
+    }
+    /// <summary>Të dhënat e skedarit; bosh = nuk ka. Skedari i prishur jep gabim.</summary>
+    public static ReportInput Read(string? file)
+    {
+        var r = file is null || !File.Exists(file) ? new() : JsonSerializer.Deserialize<ReportInput>(File.ReadAllText(file), VkJson.Options) ?? new(); r.Values ??= new(); r.Skip ??= new(); return r;
     }
     public void Save(string dir) => SafeFile.Write(Path.Combine(dir, FileName), JsonSerializer.Serialize(this, VkJson.Options));
 }

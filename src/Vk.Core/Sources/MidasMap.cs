@@ -109,9 +109,11 @@ public sealed class MidasMap
 
     public static MidasMap? Load(string? dir)
     {
-        if (dir is null || Path.Combine(dir, FileName) is var f && !System.IO.File.Exists(f)) return null;
-        try { return JsonSerializer.Deserialize<MidasMap>(System.IO.File.ReadAllText(f), VkJson.Options); } catch (JsonException) { return null; }
+        try { return Read(dir is null ? null : Path.Combine(dir, FileName)); } catch (JsonException) { return null; }
     }
+
+    /// <summary>Numrat e elementeve te MIDAS; null = projekti nuk është dërguar. Skedari i prishur jep gabim.</summary>
+    public static MidasMap? Read(string? file) => file is null || !System.IO.File.Exists(file) ? null : JsonSerializer.Deserialize<MidasMap>(System.IO.File.ReadAllText(file), VkJson.Options);
 
     public void Save(string dir) => SafeFile.Write(Path.Combine(dir, FileName), JsonSerializer.Serialize(this, VkJson.Options));
 }

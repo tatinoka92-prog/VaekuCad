@@ -76,11 +76,11 @@ static class Session
     /// <summary>
     /// Ngarkon projektin nga Revit (vk_cad.json) dhe/ose MIDAS (dosja raw) dhe e përgatit. Ndryshimet lexohen pranë burimit, ose te
     /// <paramref name="work"/> (dosja e punës e VAEKU struct) kur projekti vjen nga skedari <paramref name="doc"/>. Kur hapja dështon,
-    /// projekti i mëparshëm mbetet i hapur siç ishte.
+    /// projekti i mëparshëm mbetet i hapur siç ishte. <paramref name="notes"/> = vërejtjet e marrjes së modelit, që i lexon përdoruesi bashkë me të tijat.
     /// </summary>
-    public static void Open(string? revitJson, string? midasRaw, string? work = null, string? doc = null) => Whole(() =>
+    public static void Open(string? revitJson, string? midasRaw, string? work = null, string? doc = null, IEnumerable<string>? notes = null) => Whole(() =>
     {
-        var log = new List<string>();
+        var log = new List<string>(notes ?? Array.Empty<string>());
         Project = Pipeline.Load(revitJson, midasRaw, log);
         Log.AddRange(log);
         _loaded = log.Where(l => l.StartsWith(Pipeline.Warn)).Except(Pipeline.ModelWarnings(Source!, new Vk.Core.Rules.Urim())).ToList();
@@ -93,11 +93,11 @@ static class Session
     {
         lock (Gate)
         {
-            var was = (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings);
-            try { load(); Read(); ReadReport(); }
+            var was = (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings, Report, _reportWas);
+            try { load(); ReadReport(); Read(); }
             catch
             {
-                (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings) = was;
+                (_project, Source, RevitJson, MidasRaw, Folder, Working, DocFile, _loaded, Rules, Manual, SheetOpt, Plan, Info, Checks, Warnings, Report, _reportWas) = was;
                 throw;
             }
         }
@@ -156,12 +156,13 @@ static class Session
     {
         int from = Log.Count;
         Rules = RuleStore.Load(StudioRulesPath, RulesPath);
-        Manual = LoadSide(ManualPath, ManualFile.Load, "hekurin me dorë");
-        SheetOpt = LoadSheetOpt();
+        Manual = LoadSide(ManualPath, ManualFile.Load, () => new ManualFile(), "hekurin me dorë");
+        SheetOpt = LoadSide(SheetOptPath, SheetOptions.Load, () => new SheetOptions(), "zgjedhjet e fletëve dhe shënimet e planit");
         if (Manual.Columns.Count > 0) Log.Add($"Hekur me dorë: {Manual.Columns.Count} specifikime nga vk_manual.json.");
-        Plan = LoadSide(PlanPath, PlanFile.Load, "ndryshimet e planit");
-        Info = LoadSide(InfoPath, ProjectFile.Load, "të dhënat e projektit");
-        Source!.Results = Vk.Core.Sources.MidasForces.Load(Folder); Panels();
+        Plan = LoadSide(PlanPath, PlanFile.Load, () => new PlanFile(), "ndryshimet e planit");
+        Info = LoadSide(InfoPath, ProjectFile.Load, () => new ProjectFile(), "të dhënat e projektit");
+        Source!.Results = LoadSide(Beside(Vk.Core.Sources.MidasForces.FileName), Vk.Core.Sources.MidasForces.Read, () => null, "forcat e MIDAS-it: kolonat dhe trarët u armuan pa to");
+        LoadSide(Beside(Vk.Core.Sources.MidasMap.FileName), Vk.Core.Sources.MidasMap.Read, () => null, "numrat e elementeve te MIDAS: për të marrë forcat dërgoje përsëri"); Panels();
         _project = PlanSession.Geometry(Source, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
         Info.Apply(_project.Info, Source.Info);
         Pipeline.Detail(_project, Rules, Log, Manual);
@@ -218,18 +219,14 @@ static class Session
         RulesChanged?.Invoke();
     }
 
-    /// <summary>Një skedar ndryshimesh. I prishuri ruhet mënjanë (nuk mbishkruhet) dhe projekti hapet pa të, me vërejtje.</summary>
-    static T LoadSide<T>(string? path, Func<string?, T> load, string what) where T : new()
-    {
-        try { return load(path); }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            string keep = path + ".prishur";
-            try { File.Copy(path!, keep, true); } catch (IOException) { }
-            Log.Add($"KUJDES: {Path.GetFileName(path)} nuk u lexua ({ex.Message}); kopja te {keep}. Projekti u hap pa {what}.");
-            return new T();
-        }
-    }
+    static string? Beside(string name) => Folder is null ? null : Path.Combine(Folder, name);
+
+    /// <summary>
+    /// Një skedar ndryshimesh (<see cref="SideFile"/>). Kopja e të prishurit rri ku e gjen përdoruesi: pranë .vaeku-t ose pranë burimit, jo te dosja
+    /// e punës, që fshihet kur mbyllet projekti.
+    /// </summary>
+    static T LoadSide<T>(string? path, Func<string?, T> load, Func<T> none, string what) =>
+        SideFile.Load(path, load, none, what, Log, DocFile is { } f ? Path.GetDirectoryName(f) : Working ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "VAEKU") : null, DocFile is { } d ? Path.GetFileNameWithoutExtension(d) + "_" : "");
 
     /// <summary>
     /// Ruan ndryshimet e planit dhe shënimet dhe i zbaton te projekti: riarmohet, rikontrollohet dhe dritaret e tjera e marrin modelin e
@@ -293,19 +290,15 @@ static class Session
         RulesChanged?.Invoke();
     }
 
-    static void ReadReport() { Report = Vk.Core.Report.ReportInput.Load(Folder); _reportWas = Vk.Core.Report.ReportInput.Load(Folder); }
+    static void ReadReport()
+    {
+        int from = Log.Count; Report = LoadSide(Beside(Vk.Core.Report.ReportInput.FileName), Vk.Core.Report.ReportInput.Read, () => new(), "të dhënat e raportit teknik");
+        _reportWas = Vk.Core.Report.ReportInput.Load(Folder); _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).ToList();
+    }
     /// <summary>Shkruan të dhënat e raportit te dosja e projektit, vetëm kur ndryshuan.</summary>
     public static void SaveReport()
     {
         if (Report.Same(_reportWas)) return; if (Folder is { } f) { Report.Save(f); _reportWas = Vk.Core.Report.ReportInput.Load(f); }
-    }
-
-    public static SheetOptions LoadSheetOpt()
-    {
-        var path = SheetOptPath;
-        if (path is null || !File.Exists(path)) return new SheetOptions();
-        try { return JsonSerializer.Deserialize<SheetOptions>(File.ReadAllText(path), VkJson.Options)?.Moved() ?? new SheetOptions(); }
-        catch { return new SheetOptions(); }
     }
 
     /// <summary>"Optimizo fletët" u vendos ose u hoq: prefiksat dhe formati (null = Auto).</summary>

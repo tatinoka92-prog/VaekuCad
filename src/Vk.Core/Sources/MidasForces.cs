@@ -86,8 +86,15 @@ public sealed class MidasForces
 
     public static MidasForces? Load(string? dir)
     {
-        if (dir is null || Path.Combine(dir, FileName) is var f && !File.Exists(f)) return null;
-        try { var r = JsonSerializer.Deserialize<MidasForces>(File.ReadAllText(f), Opt); return r is not null && r.Sound ? r : null; } catch (JsonException) { return null; }
+        try { return Read(dir is null ? null : Path.Combine(dir, FileName)); } catch (JsonException) { return null; }
+    }
+
+    /// <summary>Forcat e skedarit; null = nuk ka. Skedari i prishur ose i paplotë jep gabim: pa to elementet do të armoheshin pa e thënë kush.</summary>
+    public static MidasForces? Read(string? file)
+    {
+        if (file is null || !File.Exists(file)) return null;
+        MidasForces? r; bool ok; try { r = JsonSerializer.Deserialize<MidasForces>(File.ReadAllText(file), Opt); ok = r is not null && r.Sound; } catch (NullReferenceException) { r = null; ok = false; }
+        return ok ? r : throw new JsonException("forcat nuk janë të plota: një element pa rreshtat e të gjitha rasteve");
     }
 
     /// <summary>Skedari është i plotë: çdo element ka një rresht për çdo rast.</summary>
