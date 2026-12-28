@@ -79,6 +79,14 @@ public sealed class BeamSpan
     public double L => S1 - S0;
     public double Ln => Face1 - Face0;
     public double Mid => (Face0 + Face1) / 2;
+    /// <summary>
+    /// Sa larg skajit matet hekuri i tij: 0.1 e dritës, ≤ 50 cm. Te skaji i lirë i një konsoli të shkurtër pas mbulesës, stafës dhe rrumbullakimit 5 cm të gjatësisë,
+    /// ku shufra ka nisur me siguri.
+    /// </summary>
+    public double CutIn(bool left, double cover, double dst)
+    {
+        double off = Math.Min(0.1 * Ln, 500); return (left ? Left : Right) is null ? Math.Max(off, Math.Min(cover + dst + 70, Ln)) : off;
+    }
     public string Label(string mark) => $"{mark}-{I + 1}";
 }
 

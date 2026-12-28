@@ -23,8 +23,8 @@ public static class BeamCurve
     /// <param name="own">Shufrat gjatësore që punojnë në këtë hapësirë (pa hekurin anësor dhe pa ato të pjesës fqinje).</param>
     public static List<BeamCurvePoint> Of(BeamLine ln, BeamSpan sp, IEnumerable<RebarSet> own, double cover, Urim r, double step = 50)
     {
-        double off = Math.Min(0.1 * sp.Ln, 500), a = sp.Face0, b = sp.Face1; var res = new List<BeamCurvePoint>(); if (b - a < 1) return res;
-        if (sp.Left is null or { Kind: SupportKind.Knee }) a += off; if (sp.Right is null or { Kind: SupportKind.Knee }) b -= off;
+        double a = sp.Face0, b = sp.Face1; var res = new List<BeamCurvePoint>(); if (b - a < 1) return res;
+        if (sp.Left is null or { Kind: SupportKind.Knee }) a += sp.CutIn(true, cover, r.StirrupDia); if (sp.Right is null or { Kind: SupportKind.Knee }) b -= sp.CutIn(false, cover, r.StirrupDia);
         var req = Required(ln, sp, cover, r); var bars = own.Where(x => x.Part != BeamPart.Side && x.Curve.Count > 1).Select(x => new Bar(ln, sp, x, r)).ToList();
         // bashkësitë e së njëjtës copë (kryesoret te këndet e stafave dhe ato mes tyre) mblidhen; copat që mbivendosen jo
         var ids = new List<Bar>(); foreach (var x in bars) { x.Piece = ids.FindIndex(o => o.Part == x.Part && Math.Abs(o.From - x.From) < 8 && Math.Abs(o.To - x.To) < 8); if (x.Piece < 0) { x.Piece = ids.Count; ids.Add(x); } }

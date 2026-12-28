@@ -1293,8 +1293,8 @@ public static class Checker
         }
         ec.HasRebar = true;
         ec.Origin = Origin(all);
-        double off = Math.Min(0.1 * sp.Ln, 500);
-        double[] xs = { sp.Face0 + off, sp.Mid, sp.Face1 - off };
+        double[] xs = { sp.Face0 + sp.CutIn(true, cover, r.StirrupDia), sp.Mid, sp.Face1 - sp.CutIn(false, cover, r.StirrupDia) };
+        if (sp.Cantilever) xs[1] = sp.Left is null ? Math.Max(xs[0], xs[1]) : Math.Min(xs[1], xs[2]);
         // te trau i pjerrët prerja vertikale në planin e pikës; mesi dhe fundi i trarit në atë vend
         double hv = sp.H / sp.Cos;
         // te nyja e ndarë (hap, thyerje konkave) shufrat e pjesës fqinje kryqëzohen dhe ankorohen këtu: nuk numërohen në këtë hapësirë
