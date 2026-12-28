@@ -126,6 +126,8 @@ public sealed class StructModel
     public List<(double T, double Sd)> Spectrum { get; } = new();
     /// <summary>Perioda e përafërt (s) me të cilën u llogaritën forcat e përdredhjes rastësore TX, TY; 0 = disa kulla, secila me të vetën.</summary>
     public double TwistT { get; set; }
+    /// <summary>Drejtimi X i tërmetit, i erës dhe i përdredhjes rastësore: gradë nga X i planit (<see cref="AxisOf"/>). Y është pingul me të.</summary>
+    public double Axis { get; set; }
     /// <summary>Pesha sizmike G + ψ2·Q (kN) e modelit te çdo kuotë kati, pa nyjet e mbështetura.</summary>
     public List<(double Z, double W)> Tiers { get; } = new();
     /// <param name="Kind">SGJK, SGJP, SIZ ose MBËSHTJELLËSE.</param>
@@ -168,6 +170,16 @@ public sealed class StructModel
     public static double Ecm(string cls) => 22000 * Math.Pow((Eurocode.Fck(cls) + 8) / 10, 0.3);
 
     /// <summary>Modeli i projektit, pa elementet që përdoruesi i la jashtë dhe me vërejtjet e pranuara të kaluara te të zgjidhurat.</summary>
+    /// <summary>
+    /// Drejtimi i akseve kryesore të godinës (gradë, −45…45): ai që ka më shumë gjatësi aksesh të drejta, me të gjitha akset brenda 1° prej tij. 0 kur akset ndjekin X dhe Y,
+    /// kur nuk ka akse ose kur dy drejtime janë njësoj. EC8 4.3.3.1(11): veprimi sizmik merret sipas drejtimeve kryesore të strukturës.
+    /// </summary>
+    public static double AxisOf(VkProject p)
+    {
+        static double Off(double a, double b) => a - b - 90 * Math.Round((a - b) / 90); var l = p.Grids.Where(g => g.C is null && (g.B - g.A).Len > 1000).Select(g => (A: Off(Math.Atan2(g.B.Y - g.A.Y, g.B.X - g.A.X) * 180 / Math.PI, 0), L: (g.B - g.A).Len)).ToList(); if (l.Count == 0) return 0;
+        var (a, on) = l.Select(x => (x.A, On: l.Where(y => Math.Abs(Off(y.A, x.A)) < 1).ToList())).OrderByDescending(x => Math.Round(x.On.Sum(y => y.L))).ThenBy(x => Math.Abs(x.A)).First(); double r = Math.Round(a + on.Sum(y => Off(y.A, a) * y.L) / on.Sum(y => y.L), 2); return Math.Abs(r) < 0.5 ? 0 : r <= -45 ? r + 90 : r;
+    }
+
     public static StructModel Of(VkProject p, Urim r, StructOptions? o = null)
     {
         var q = p; var pick = p.Midas; if (pick is { Skip.Count: > 0 }) { var off = pick.Skip.ToHashSet(); q = p.With(p.Elements.Where(e => !off.Contains(e.Id)).ToList()); }

@@ -215,4 +215,59 @@ public class AnalysisAuditTests
         }
         Assert.Equal(2 + 8 + 8, l.Count); Assert.Equal(1 + 8 + 4, StructModel.Of(p, new Urim { SnowS = 0, WindVb = 25 }.For(p.Info)).Combos.Count(c => c.Kind == "SGJK")); Assert.Equal(2, StructModel.Of(p, new Urim { SnowS = 1, WindVb = 0 }.For(p.Info)).Combos.Count(c => c.Kind == "SGJK"));
     }
+
+    // ================================================================= F10: tërmeti dhe era sipas akseve të godinës
+
+    static VkProject Turned(double deg) { var p = Frame(2, joist: false); foreach (double x in new[] { 0.0, 6000, 12000 }) p.Grids.Add(new Grid { Name = $"{x / 6000 + 1:0}", A = new(x, -1000), B = new(x, 11000) }); foreach (double y in new[] { 0.0, 5000, 10000 }) p.Grids.Add(new Grid { Name = "ABC"[(int)(y / 5000)].ToString(), A = new(-1000, y), B = new(13000, y) }); ModelFrame.Move(p, deg * Math.PI / 180, new P2(0, 0)); return p; }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0.2, 0)]
+    [InlineData(30, 30)]
+    [InlineData(-20, -20)]
+    [InlineData(45, 45)]
+    [InlineData(90, 0)]
+    [InlineData(110, 20)]
+    public void The_earthquake_and_the_wind_follow_the_grid(double deg, double axis)
+    {
+        var p = Turned(deg); var r = new Urim().For(p.Info); var m = StructModel.Of(p, r); Assert.Equal(axis, m.Axis, 2); string json = MidasExport.Tables(m, r).Single(t => t.Path.EndsWith("SPLC")).Json.Replace(" ", ""); foreach (double a in new[] { axis, axis + 90 }) Assert.Contains($"\"ANGLE\":{a.ToString(System.Globalization.CultureInfo.InvariantCulture)},", json);
+        // era: 12 × 10 m; forca shkon sipas aksit dhe ka vlerën e godinës së pakthyer
+        var o = StructModel.Of(Turned(0), r); P2 Sum(StructModel x, string c) => x.NodeLoads.Where(k => k.Key.Case == c).Aggregate(new P2(0, 0), (s, k) => s + k.Value.XY); bool turn = deg is 90 or 110; var (wx, wy) = turn ? ("WY", "WX") : ("WX", "WY"); double t = axis * Math.PI / 180;
+        var (ax, ay) = (Sum(m, "WX"), Sum(m, "WY")); Assert.Equal(Sum(o, wx).Len, ax.Len, 0.3); Assert.Equal(Sum(o, wy).Len, ay.Len, 0.3); Assert.True((ax.Unit - new P2(Math.Cos(t), Math.Sin(t))).Len < 0.01); Assert.True((ay.Unit - new P2(-Math.Sin(t), Math.Cos(t))).Len < 0.01);
+        // përdredhja rastësore: 5 % e gjerësisë së godinës, jo e kutisë së saj në plan
+        double Mz(StructModel x, string c) => x.NodeLoads.Where(k => k.Key.Case == c).Sum(k => { var q = x.At(k.Key.Node); return (q.X * k.Value.Y - q.Y * k.Value.X) / 1000; }); Assert.Equal(Mz(o, turn ? "TY" : "TX"), Mz(m, "TX"), Math.Abs(Mz(o, "TX")) * 0.02); Assert.Equal(Mz(o, turn ? "TX" : "TY"), Mz(m, "TY"), Math.Abs(Mz(o, "TY")) * 0.02);
+    }
+
+    [Fact]
+    public void Displacements_and_masses_are_read_along_the_grid()
+    {
+        // akset 30°: MIDAS i jep vlerat sipas X dhe Y të planit, pa shenjë te spektri
+        double c = Math.Cos(Math.PI / 6), s = 0.5; var f = new MidasForces { Axis = 30, Cases = new() { "G1", "EX", "EY", "TX" }, Types = new() { "D", "RS", "RS", "E" }, Modes = new() { new(1, 0.6, 60, 20), new(2, 0.5, 22.5, 67.5), new(3, 0.4, 0, 0) } };
+        f.Members["K"] = new() { S = new[] { 0, 3000.0 }, F = f.Cases.Select(_ => new double[12]).ToList(), D = new() { new double[6], new[] { 0, 0, 0, 10 * c, 10 * s, 0 }, new[] { 0, 0, 0, 8 * s, 8 * c, 0 }, new[] { 0, 0, 0, -2 * s, 2 * c, 0 } } }; MidasForces.Turn(f);
+        var d = f.Members["K"].D!; Assert.Equal(10, d[1][3], 2); Assert.Equal(0, d[1][4], 0.1); Assert.Equal(0, d[2][3], 0.1); Assert.Equal(8, d[2][4], 2); Assert.Equal(0, d[3][3], 2); Assert.Equal(2, d[3][4], 2);
+        Assert.Equal(80, f.Modes[0].MassX, 1); Assert.Equal(0, f.Modes[0].MassY, 1); Assert.Equal(0, f.Modes[1].MassX, 1); Assert.Equal(90, f.Modes[1].MassY, 1);
+    }
+
+    [Theory]
+    [InlineData(45, 10, 8)]
+    [InlineData(45, 8, 10)]
+    [InlineData(-45, 10, 8)]
+    [InlineData(40, 10, 8)]
+    [InlineData(20, 10, 8)]
+    public void The_modes_of_a_building_at_45_degrees_are_split_between_its_axes(double deg, double ex, double ey)
+    {
+        // forma 1 (0.6 s) lëkund sipas aksit që zhvendoset më shumë, forma 2 (0.5 s) pingul; të dyja me nga një formë të lartë. MIDAS i jep masat sipas X dhe Y të planit
+        double a = deg * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a); static double Sq(double v) => v * v; bool x1 = ex > ey; MidasMode M(int no, double t, double mass, bool x) => new(no, t, mass * Sq(x ? c : s), mass * Sq(x ? s : c));
+        var f = new MidasForces { Axis = deg, Cases = new() { "EX", "EY" }, Types = new() { "RS", "RS" }, Modes = new() { M(1, 0.6, 87, x1), M(2, 0.5, 86, !x1), M(3, 0.2, 10.5, x1), M(4, 0.17, 11.1, !x1) } };
+        f.Members["K"] = new() { S = new[] { 0, 3000.0 }, F = f.Cases.Select(_ => new double[12]).ToList(), D = new() { new[] { 0, 0, 0, Math.Abs(ex * c), Math.Abs(ex * s), 0 }, new[] { 0, 0, 0, Math.Abs(ey * s), Math.Abs(ey * c), 0 } } }; MidasForces.Turn(f);
+        Assert.Equal(new[] { x1 ? 87 : 0, x1 ? 0 : 86, x1 ? 10.5 : 0, x1 ? 0 : 11.1 }, f.Modes.Select(m => Math.Round(m.MassX, 1))); Assert.Equal(new[] { x1 ? 0 : 87, x1 ? 86 : 0, x1 ? 0 : 10.5, x1 ? 11.1 : 0 }, f.Modes.Select(m => Math.Round(m.MassY, 1)));
+    }
+
+    [Fact]
+    public void A_drawing_with_axes_in_two_directions_takes_the_longer_ones()
+    {
+        var p = Turned(0); Assert.Equal(0, StructModel.AxisOf(p)); p.Grids.Add(new Grid { Name = "D1", A = new(20000, 0), B = new(40000, 11547) }); Assert.Equal(0, StructModel.AxisOf(p)); p.Grids.Clear(); Assert.Equal(0, StructModel.AxisOf(p));
+        // aksi harkor nuk ka drejtim
+        p.Grids.Add(new Grid { Name = "R", A = new(0, 0), B = new(9000, 4000), C = new P2(0, 9000) }); Assert.Equal(0, StructModel.AxisOf(p));
+    }
 }

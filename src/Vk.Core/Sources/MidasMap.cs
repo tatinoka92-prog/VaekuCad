@@ -40,6 +40,8 @@ public sealed class MidasMap
     /// <summary>Spektri i dërguar (perioda, Sd/g) dhe perioda e përafërt e forcave të përdredhjes rastësore (<see cref="StructModel.TwistT"/>).</summary>
     public List<double[]> Spectrum { get; set; } = new();
     public double TwistT { get; set; }
+    /// <summary>Drejtimi i EX, WX dhe TX: gradë nga X i planit (<see cref="StructModel.Axis"/>).</summary>
+    public double Axis { get; set; }
     /// <summary>Pesha sizmike e çdo kati siç u dërgua: kuota (mm) dhe G + ψ2·Q (kN), <see cref="StructModel.Tiers"/>.</summary>
     public List<double[]> Tiers { get; set; } = new();
     /// <summary>Forma e çdo elementi kur u dërgua (<see cref="ShapeOf"/>): prej saj dihet çfarë ndryshoi pas analizës.</summary>
@@ -54,7 +56,7 @@ public sealed class MidasMap
 
     public static MidasMap Of(StructModel m, VkProject p, DateTime when, Rules.Urim? rules = null)
     {
-        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r), Print = PrintOf(m), TwistT = Math.Round(m.TwistT, 4), Tiers = m.Tiers.Select(x => new[] { x.Z, x.W }).ToList(), Spectrum = m.Spectrum.Select(x => new[] { x.T, x.Sd }).ToList() }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+        var r = (rules ?? Rules.Urim.Default).For(p.Info); var res = new MidasMap { When = when, Nodes = m.Nodes.Count, Elements = m.Bars.Count + m.Plates.Count, Q = Math.Max(1, r.SpectrumQ), GammaI = r.ImportanceI, Basis = BasisOf(p, r), Print = PrintOf(m), TwistT = Math.Round(m.TwistT, 4), Axis = m.Axis, Tiers = m.Tiers.Select(x => new[] { x.Z, x.W }).ToList(), Spectrum = m.Spectrum.Select(x => new[] { x.T, x.Sd }).ToList() }; var el = p.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
         foreach (var g in m.Bars.GroupBy(b => b.Elem))
         {
             P3 o = el.TryGetValue(g.Key, out var e) ? e.P1 : m.At(g.First().A); var bars = g.OrderBy(b => (m.At(b.A) - o).Len + (m.At(b.B) - o).Len).ToList(); res.Bars[g.Key] = bars.Select(b => b.Id).ToList();
@@ -89,7 +91,7 @@ public sealed class MidasMap
     }
 
     /// <summary>Ngarkesat e vizatuara dhe vlerat e rregullave që hyjnë te modeli i analizës.</summary>
-    public static string BasisOf(VkProject p, Rules.Urim r) => V2 + Hash(OldBasis(p, r) + JsonSerializer.Serialize(new { r.SpectrumTB, r.SpectrumTC, r.SpectrumTD, r.WaterDepth, r.SoilK0, r.SoilGamma, r.Surcharge, r.SoilSeismic, r.MeshStep, r.AnalyticMerge, r.DefaultSlab, r.JoistRib, r.JoistBlock, r.JoistTopping, r.JoistBrick, r.JoistBrickG, r.JoistDiaphragm }, VkJson.Options));
+    public static string BasisOf(VkProject p, Rules.Urim r) => V2 + Hash(OldBasis(p, r) + JsonSerializer.Serialize(new { r.SpectrumTB, r.SpectrumTC, r.SpectrumTD, r.WaterDepth, r.SoilK0, r.SoilGamma, r.Surcharge, r.SoilSeismic, r.MeshStep, r.AnalyticMerge, r.DefaultSlab, r.JoistRib, r.JoistBlock, r.JoistTopping, r.JoistBrick, r.JoistBrickG, r.JoistDiaphragm, Axis = Math.Round(StructModel.AxisOf(p), 1) }, VkJson.Options));
     /// <summary>Fillimi i <see cref="Basis"/> kur mbulon edhe ujin, dheun, qoshet e spektrit, rrjetën dhe travetat e rregullave.</summary>
     const string V2 = "2:";
     static string Hash(string s) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..24];
@@ -110,7 +112,7 @@ public sealed class MidasMap
         var inv = System.Globalization.CultureInfo.InvariantCulture; string R(double v, int n) => (Math.Round(v + 1e-7, n) is var x && x == 0 ? 0 : x).ToString("0.###", inv);       // 1e-7: gjysma e saktë nuk rrumbulloset herë lart, herë poshtë
         var at = new string[m.Nodes.Count + 1]; foreach (var n in m.Nodes) at[n.Id] = $"{R(n.P.X, 0)},{R(n.P.Y, 0)},{R(n.P.Z, 0)}"; string Pts(IEnumerable<int> l) => string.Join(" ", l.Select(n => at[n]).OrderBy(x => x, StringComparer.Ordinal));
         var sec = m.Sections.ToDictionary(x => x.Id, x => $"{x.Round} {R(x.H, 0)}x{R(x.B, 0)}"); var thk = m.Thicknesses.ToDictionary(x => x.Id, x => R(x.T, 1)); var mat = m.Materials.ToDictionary(x => x.Id, x => $"{x.Class} {R(x.E, 0)} {R(x.Gamma, 1)}"); var on = m.PlateLoads.ToLookup(x => x.Plate, x => $"{x.Case} {R(x.P, 2)}");
-        var l = new List<string>(m.Bars.Count + m.Plates.Count + m.NodeLoads.Count + 200) { $"E {R(m.Options.Cracked, 3)} T {R(m.TwistT, 3)}" };
+        var l = new List<string>(m.Bars.Count + m.Plates.Count + m.NodeLoads.Count + 200) { $"E {R(m.Options.Cracked, 3)} T {R(m.TwistT, 3)} A {R(m.Axis, 1)}" };
         foreach (var b in m.Bars) l.Add($"B {sec[b.Sec]} {mat[b.Mat]} {R(b.Angle, 1)} {R(b.Weight, 2)} {at[b.A]} {at[b.B]}"); foreach (var p in m.Plates) l.Add($"P {thk[p.Thk]} {mat[p.Mat]} {Pts(p.N)} {string.Join(" ", on[p.Id].OrderBy(x => x, StringComparer.Ordinal))}");
         foreach (var (k, v) in m.NodeLoads) l.Add($"N {k.Case} {at[k.Node]} {R(v.X, 1)} {R(v.Y, 1)} {R(v.Z, 1)}"); foreach (int n in m.Fixed) l.Add($"F {at[n]}"); foreach (var (n, k) in m.Springs) l.Add($"S {at[n]} {R(k, 0)}"); foreach (var (n, s) in m.Rigids) l.Add($"R {Pts(s.Prepend(n))}");
         foreach (var c in m.Cases) l.Add($"C {c.Name} {c.Type} {R(c.Psi0, 2)} {R(c.Psi2, 2)}"); foreach (var c in m.Combos) l.Add($"K {c.Name} {c.Kind} {string.Join(" ", c.Parts.Select(x => $"{x.Case}*{R(x.F, 3)}"))}"); foreach (var (t, sd) in m.Spectrum) l.Add($"Q {R(t, 3)} {sd.ToString("0.####", inv)}");

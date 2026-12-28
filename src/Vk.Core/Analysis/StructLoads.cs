@@ -18,7 +18,7 @@ internal sealed partial class StructLoads
 
     public void Apply()
     {
-        _m.Cases.Add(new("G1", "D", "Pesha vetjake", 1, 1)); _m.Cases.Add(new("G2", "D", "Shtresat dhe parapetet", 1, 1)); _m.Cases.Add(new("G3", "D", "Muret ndares dhe vijat", 1, 1));
+        _m.Axis = StructModel.AxisOf(_p); _m.Cases.Add(new("G1", "D", "Pesha vetjake", 1, 1)); _m.Cases.Add(new("G2", "D", "Shtresat dhe parapetet", 1, 1)); _m.Cases.Add(new("G3", "D", "Muret ndares dhe vijat", 1, 1));
         foreach (var n in _m.Nodes) if (!_b.Soft.Contains(n.Id)) { var c = ((int)Math.Floor(n.P.X / 2000), (int)Math.Floor(n.P.Y / 2000)); if (!_near.TryGetValue(c, out var l)) _near[c] = l = new(); l.Add(n.Id); }
         var vol = _b.Vol;
         foreach (var pl in _b.Planes.Where(x => x.Floor is not null)) Floor(pl);
@@ -164,6 +164,10 @@ internal sealed partial class StructLoads
         var box = Geo.BoundsOf(pl.Lv.Els.SelectMany(e => e.Poly).ToList()).Inflate(500); return _m.Bars.Where(b => b.Cat == Cat.Column).SelectMany(b => new[] { b.A, b.B }).Concat(_m.Plates.Where(p => p.Cat == Cat.Wall).SelectMany(p => p.N)).Distinct().Where(n => { var p = _m.At(n); return Math.Abs(p.Z - pl.Z) < 1 && p.X > box.MinX && p.X < box.MaxX && p.Y > box.MinY && p.Y < box.MaxY; }).OrderBy(n => n).ToList();
     }
 
+    /// <summary>Drejtimet X dhe Y të godinës (<see cref="StructModel.Axis"/>) dhe kutia e kulmeve sipas tyre.</summary>
+    P2 Dir(double x, double y) { if (_m.Axis == 0) return new(x, y); double a = _m.Axis * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a); return new(x * c - y * s, x * s + y * c); }
+    Box Span(IEnumerable<P2> q) { if (_m.Axis == 0) return Geo.BoundsOf(q.ToList()); P2 x = Dir(1, 0), y = Dir(0, 1); return Geo.BoundsOf(q.Select(k => new P2(k.Dot(x), k.Dot(y))).ToList()); }
+
     void Wind()
     {
         if (_r.WindVb <= 0) return; _m.Cases.Add(new("WX", "W", "Era +X", 0.6, 0)); _m.Cases.Add(new("WY", "W", "Era +Y", 0.6, 0));
@@ -172,8 +176,8 @@ internal sealed partial class StructLoads
             var l = t.OrderBy(x => x.Z).ToList();
             for (int i = 0; i < l.Count; i++)
             {
-                if (l[i].Z < 1000 || l[i].Lv.Els.Count == 0) continue; double lo = i > 0 ? Math.Max(0, (l[i].Z + l[i - 1].Z) / 2) : 0, hi = i + 1 < l.Count ? (l[i].Z + l[i + 1].Z) / 2 : l[i].Z, q = Pressure(l[i].Z / 1000) * 1.3; var b = Geo.BoundsOf(l[i].Lv.Els.SelectMany(e => e.Poly).ToList()); var n = Posts(l[i]); if (n.Count == 0) continue;
-                foreach (int k in n) { Add("WX", k, new P3(q * b.H * (hi - lo) / 1e6 / n.Count, 0, 0)); Add("WY", k, new P3(0, q * b.W * (hi - lo) / 1e6 / n.Count, 0)); }
+                if (l[i].Z < 1000 || l[i].Lv.Els.Count == 0) continue; double lo = i > 0 ? Math.Max(0, (l[i].Z + l[i - 1].Z) / 2) : 0, hi = i + 1 < l.Count ? (l[i].Z + l[i + 1].Z) / 2 : l[i].Z, q = Pressure(l[i].Z / 1000) * 1.3; var b = Span(l[i].Lv.Els.SelectMany(e => e.Poly)); var n = Posts(l[i]); if (n.Count == 0) continue; P2 wx = Dir(q * b.H * (hi - lo) / 1e6 / n.Count, 0), wy = Dir(0, q * b.W * (hi - lo) / 1e6 / n.Count);
+                foreach (int k in n) { Add("WX", k, new P3(wx.X, wx.Y, 0)); Add("WY", k, new P3(wy.X, wy.Y, 0)); }
             }
         }
     }
@@ -202,7 +206,7 @@ internal sealed partial class StructLoads
         {
             double zb = _b.Planes.Min(x => x.Z); var l = t.Where(x => x.Z > zb + 500).OrderBy(x => x.Z).Select(x => (P: x, N: Posts(x), B: Geo.BoundsOf(x.Lv.Els.SelectMany(e => e.Poly).ToList()))).Where(x => x.N.Count > 1).ToList(); if (l.Count == 0) continue; double z0 = Math.Max(zb, 0) is var g && l[^1].P.Z > g + 500 ? g : zb;
             var ws = l.Select(x => _m.Nodes.Where(n => Math.Abs(n.P.Z - x.P.Z) < 1501 && n.P.X > x.B.MinX - 100 && n.P.X < x.B.MaxX + 100 && n.P.Y > x.B.MinY - 100 && n.P.Y < x.B.MaxY + 100).Sum(n => w[n.Id])).ToList(); double hz = (l[^1].P.Z - z0) / 1000, t1 = 0.05 * Math.Pow(hz, 0.75), fb = Sd(t1, _r) * ws.Sum(), s = l.Select((x, i) => ws[i] * Math.Max(0, x.P.Z - z0)).Sum(); if (s <= 0) continue; _m.TwistT = towers++ == 0 ? t1 : 0;
-            for (int i = 0; i < l.Count; i++) { double f = fb * ws[i] * Math.Max(0, l[i].P.Z - z0) / s; Twist("TX", l[i].N, f * 0.05 * l[i].B.H / 1000); Twist("TY", l[i].N, f * 0.05 * l[i].B.W / 1000); }
+            for (int i = 0; i < l.Count; i++) { double f = fb * ws[i] * Math.Max(0, l[i].P.Z - z0) / s; var b = _m.Axis == 0 ? l[i].B : Span(l[i].P.Lv.Els.SelectMany(e => e.Poly)); Twist("TX", l[i].N, f * 0.05 * b.H / 1000); Twist("TY", l[i].N, f * 0.05 * b.W / 1000); }
         }
         void Twist(string c, List<int> n, double m)
         {

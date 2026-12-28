@@ -65,6 +65,8 @@ public sealed class MidasForces
     /// <summary>Pesha sizmike e çdo kati të modelit (kuota mm, kN) dhe forca prerëse në bazë sipas X dhe Y nga masat modale (kN); bosh = nuk dihen.</summary>
     public List<double[]> Tiers { get; set; } = new();
     public double[] Shear { get; set; } = Array.Empty<double>();
+    /// <summary>Drejtimi X i tërmetit (gradë nga X i planit). Zhvendosjet dhe masat modale këtu janë tashmë sipas tij dhe pingul me të.</summary>
+    public double Axis { get; set; }
     public List<string> Notes { get; set; } = new();
     /// <summary>Me çfarë u bë analiza (<see cref="MidasMap.Shapes"/>, <see cref="MidasMap.Basis"/>, <see cref="MidasMap.Print"/>); bosh te skedarët e vjetër.</summary>
     public Dictionary<string, string> Shapes { get; set; } = new();
@@ -150,7 +152,7 @@ public sealed class MidasForces
             throw new InvalidOperationException((open.Nodes + open.Elements == 0 ? "Te MIDAS është hapur një dokument bosh." : $"Te MIDAS është hapur një model tjetër: {open.Nodes} nyje dhe {open.Elements} elemente, ndërsa ky projekt dërgoi {map.Nodes} dhe {map.Elements}.") + $" Hap {name} (File → Open) dhe provo përsëri.");
         progress?.Report(new(Look, 1, 1));
 
-        var res = new MidasForces { When = DateTime.Now, Sent = map.When, Cases = map.Cases.Keys.ToList(), Types = map.Cases.Values.ToList(), Q = map.Q, GammaI = map.GammaI }; res.Based(map);
+        var res = new MidasForces { When = DateTime.Now, Sent = map.When, Cases = map.Cases.Keys.ToList(), Types = map.Cases.Values.ToList(), Q = map.Q, GammaI = map.GammaI, Axis = map.Axis }; res.Based(map);
         foreach (var (n, k) in map.Combos) if (map.Factors.TryGetValue(n, out var f)) res.Combos.Add(new(n, k, res.Cases.Select(c => f.GetValueOrDefault(c)).ToArray()));
         using var http = MidasSource.Client(key, baseUrl, TimeSpan.FromMinutes(10), handler);
         var bars = new Dictionary<int, (string Elem, int At, bool Back)>(); var back = map.Back.ToHashSet();
@@ -179,7 +181,7 @@ public sealed class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
+        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
     }
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
@@ -228,6 +230,34 @@ public sealed class MidasForces
             if (res.Modes.Count == 0) throw new InvalidOperationException("tabela nuk u kuptua"); if (mx.Count == 0) res.Notes.Add("Masat modale nuk u lexuan: shihi te MIDAS (Results → Vibration Mode Shapes)."); progress?.Report(new(Modal, 1, 1));
         }
         catch (Exception ex) when (Soft(ex, ct)) { res.Notes.Add("Periodat nuk u morën: " + ex.GetBaseException().Message); progress?.Report(new(Modal, 0, 1, "nuk u morën")); }
+    }
+
+    /// <summary>
+    /// MIDAS i jep zhvendosjet dhe masat modale sipas X dhe Y të planit; kur akset e godinës janë të kthyera, këtu kalojnë te drejtimet e tërmetit. Rastet statike kthehen
+    /// saktë. Vlerat e spektrit janë pa shenjë: sipas drejtimit që lëkund merret kufiri i sipërm |u|·cos + |v|·sin (i saktë kur kati shkon drejt), pingul ajo që mbetet nga
+    /// √(u² + v²). Masat: një formë me masa X dhe Y shkon te ±atan √(Y/X); merret shenja më afër akseve të godinës.
+    /// </summary>
+    internal static void Turn(MidasForces res)
+    {
+        if (res.Axis == 0) return; double a = res.Axis * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a), ac = Math.Abs(c), sn = Math.Abs(s);
+        foreach (var m in res.Members.Values) if (m.D is { } d) for (int i = 0; i < d.Count; i++) for (int k = 0; k < 6; k += 3)
+                {
+                    double x = d[i][k], y = d[i][k + 1]; if (res.Types[i] != "RS") { (x, y) = (x * c + y * s, y * c - x * s); }
+                    else { x = Math.Abs(x); y = Math.Abs(y); bool ey = res.Cases[i] == "EY"; double all = x * x + y * y, on = ey ? x * sn + y * ac : x * ac + y * sn, off = Math.Sqrt(Math.Max(0, all - on * on)); (x, y) = ey ? (off, on) : (on, off); }
+                    d[i][k] = Math.Round(x, 3); d[i][k + 1] = Math.Round(y, 3);
+                }
+        // rreth 45° të dyja shenjat janë njësoj afër akseve: atëherë vendos ortogonaliteti i formave (Σ Γx·Γy = 0), dhe cili aks e ka periodën më të gjatë e thonë zhvendosjet
+        List<MidasMode> Split(bool first)
+        {
+            var o = res.Modes.ToList(); double run = 0; foreach (int i in Enumerable.Range(0, o.Count).OrderByDescending(i => o[i].MassX * o[i].MassY))
+            {
+                var m = o[i]; double t = m.MassX + m.MassY, w = Math.Sqrt(m.MassX * m.MassY); if (t <= 0) continue; double f = Math.Atan2(Math.Sqrt(m.MassY), Math.Sqrt(m.MassX)), p = Math.Pow(Math.Cos(f - a), 2), q = Math.Pow(Math.Cos(f + a), 2), by = Math.Max(p, 1 - p) - Math.Max(q, 1 - q);
+                bool plus = Math.Abs(by) > 0.15 ? by > 0 : run == 0 ? first : run < 0; run += plus ? w : -w; double x = plus ? p : q; o[i] = m with { MassX = Math.Round(t * x, 3), MassY = Math.Round(t * (1 - x), 3) };
+            }
+            return o;
+        }
+        if (res.Modes.Count == 0) return; double Top(string l, int k) => res.Cases.IndexOf(l) is >= 0 and var i ? res.Members.Values.Where(m => m.D is not null).Select(m => m.D![i][3 + k]).DefaultIfEmpty(0).Max() : 0; static double Gap(List<MidasMode> l) => l.MaxBy(m => m.MassX)!.T - l.MaxBy(m => m.MassY)!.T;
+        var one = Split(true); res.Modes = Gap(one) * (Top("EX", 0) - Top("EY", 1)) >= 0 ? one : Split(false);
     }
 
     /// <summary>
