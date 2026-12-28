@@ -499,6 +499,14 @@ sealed partial class MainWindow : Window
         return ok;
     }
 
+    /// <summary>Tabelat e sapomarra nga MIDAS-i si projekt i ri, ende pa skedar.</summary>
+    async Task<bool> MidasCore(string raw, List<string> notes)
+    {
+        bool ok = await Run("HAPJA", "duke ngarkuar dhe armuar projektin…", () => Task.Run(() => { ProjectDoc.Midas(raw, notes); return Summary(); }));
+        AfterOpen(ok);
+        return ok;
+    }
+
     public void OpenDemo(string kind) => LeaveThen(async () => await DemoCore(kind));
 
     internal async Task<bool> DemoCore(string kind)
@@ -526,15 +534,15 @@ sealed partial class MainWindow : Window
     void PullMidas(bool into) => (into ? Shell.CloseThen : (Action<Action>)LeaveThen)(async () =>
     {
         var raw = VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
-        bool links = false;
+        bool links = false; var notes = new List<string>();
         bool got = await Run("MIDAS", "duke marrë modelin nga MIDAS-i…", async () =>
         {
             if (await Task.Run(() => MidasLink.Find(out _)) is null) { links = true; return "Mungon çelësi i MIDAS-it: ngjite te \"Lidhjet\"."; }
-            try { return $"U morën {string.Join(", ", await Links.PullMidas(raw))}."; }
+            try { var t = await Links.PullMidas(raw); notes = t.Where(x => x.StartsWith(Pipeline.Warn)).ToList(); return $"U morën {string.Join(", ", t)}."; }
             catch (MidasSource.RefusedException ex) { VkLog.Write("MIDAS", ex); links = true; return ex.Message; }
         });
         if (links) { LinksWindow.Show(this); return; }
-        if (got) await (into ? UpdateCore(null, raw) : OpenCore(null, raw));
+        if (got) await (into ? UpdateCore(null, raw, notes) : MidasCore(raw, notes));
     });
 
     /// <summary>Modeli dhe armimi nga Revit-i i hapur, me serverin MCP të zgjedhur te "Lidhjet".</summary>

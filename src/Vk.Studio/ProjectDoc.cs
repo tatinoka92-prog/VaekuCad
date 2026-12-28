@@ -49,6 +49,21 @@ static class ProjectDoc
     /// <summary>Drejt nga burimi: ndryshimet ruhen pranë tij.</summary>
     public static void Link(string? revit, string? midas) => Enter(new WorkState { LinkRevit = revit, LinkMidas = midas }, Load);
 
+    /// <summary>
+    /// Modeli i sapomarrë nga MIDAS-i (<paramref name="raw"/>): projekt i ri me kopjen e vet të tabelave, ende pa skedar. Dosja raw është një për çdo
+    /// objekt, prandaj asgjë nuk ruhet më pranë saj; ndryshimet që gjenden aty (nga pluginu) janë të së njëjtës ndërtesë (<see cref="Vk.Core.Sources.MidasFolder"/>) dhe merren.
+    /// </summary>
+    public static void Midas(string raw, IEnumerable<string>? notes = null) => Enter(new WorkState(), w =>
+    {
+        w.SetModel(null, raw); var said = new List<string>(notes ?? Array.Empty<string>());
+        if (!System.IO.File.Exists(Path.Combine(raw, WorkFolder.RevitName)))
+        {
+            w.SetEdits(raw); var with = WorkFolder.Side.Where(n => System.IO.File.Exists(Path.Combine(w.Dir, n))).ToList();
+            if (with.Count > 0) said.Add($"U morën edhe ndryshimet e ruajtura pranë tabelave: {string.Join(", ", with)}.");
+        }
+        Load(w, said); w.State.SavedStamp = w.Stamp();
+    });
+
     public static void Demo(string kind) => Enter(new WorkState { Demo = kind }, w => { Load(w); w.State.SavedStamp = w.Stamp(); });
 
     /// <summary>
@@ -90,13 +105,14 @@ static class ProjectDoc
         });
     }
 
-    static void Load(WorkFolder w)
+    static void Load(WorkFolder w) => Load(w, null);
+    static void Load(WorkFolder w, IEnumerable<string>? notes)
     {
         var s = w.State;
         Session.Log.Clear();
         if (s.Linked) Session.Open(s.LinkRevit, s.LinkMidas);
         else if (s.Demo is { } kind) Session.OpenDemo(kind, w.Dir, s.File);
-        else Session.Open(w.Revit, w.Midas, w.Dir, s.File);
+        else Session.Open(w.Revit, w.Midas, w.Dir, s.File, notes);
     }
 
     /// <summary>Hap projektin te një dosje e re pune; kur dështon, projekti i mëparshëm mbetet siç ishte.</summary>
@@ -131,15 +147,17 @@ static class ProjectDoc
     }
 
     /// <summary>Modeli i ri nga Revit-i dhe/ose MIDAS-i te i njëjti projekt: plani, hekuri me dorë, rregullat dhe fletët mbeten.</summary>
-    public static void Update(string? revit, string? midas)
+    public static void Update(string? revit, string? midas, IEnumerable<string>? notes = null)
     {
         lock (Io)
         {
             if (!CanUpdate || _w is not { } o) throw new InvalidOperationException("Përditësohet vetëm një projekt i ruajtur si .vaeku, me model nga Revit-i ose MIDAS-i.");
+            var said = new List<string>(notes ?? Array.Empty<string>());
+            if (midas is not null && o.Midas is { } old && !Vk.Core.Sources.MidasFolder.Same(old, midas)) said.Add(Pipeline.Warn + "modeli i ri i MIDAS-it nuk duket ndërtesa e këtij projekti: ndryshimet e planit dhe hekuri me dorë mund të mos gjejnë elementet e tyre");
             Enter(new WorkState { File = o.State.File, SavedStamp = o.State.SavedStamp, FileTime = o.State.FileTime }, w =>
             {
                 w.SetModel(revit ?? o.Revit, midas ?? o.Midas); w.SetEdits(o.Dir);
-                Load(w);
+                Load(w, said);
             });
         }
     }

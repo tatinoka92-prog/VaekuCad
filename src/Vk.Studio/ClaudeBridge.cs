@@ -201,7 +201,8 @@ static class ClaudeBridge
         }
         var raw = VkSettings.Load().MidasRaw ?? VkSettings.DefaultRaw;
         var got = Links.PullMidas(raw).GetAwaiter().GetResult();
-        Take(a, null, raw);
+        var notes = got.Where(x => x.StartsWith(Pipeline.Warn)).ToList();
+        if (McpProtocol.Bool(a, "update", false)) ProjectDoc.Update(null, raw, notes); else ProjectDoc.Midas(raw, notes);
         return Loaded($"U morën nga MIDAS-i: {string.Join(", ", got)}");
     }
 

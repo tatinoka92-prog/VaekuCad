@@ -323,7 +323,7 @@ public sealed class Commands
             return;
         }
         Ed.WriteMessage($"\nU morën {string.Join(", ", got)} → {raw}");
-        Session.Log.Clear();
+        Session.Log.Clear(); Session.Log.AddRange(got.Where(x => x.StartsWith(Pipeline.Warn)));
         try
         {
             Session.Project = Pipeline.Load(null, raw, Session.Log);

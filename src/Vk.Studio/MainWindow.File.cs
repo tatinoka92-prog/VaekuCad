@@ -213,11 +213,11 @@ sealed partial class MainWindow
 
     void Update(string? revit, string? midas) => Shell.CloseThen(async () => await UpdateCore(revit, midas));
 
-    internal async Task<bool> UpdateCore(string? revit, string? midas)
+    internal async Task<bool> UpdateCore(string? revit, string? midas, List<string>? notes = null)
     {
         bool ok = await Run("PËRDITËSIMI", "duke përditësuar modelin…", () => Task.Run(() =>
         {
-            ProjectDoc.Update(revit, midas);
+            ProjectDoc.Update(revit, midas, notes);
             return "Modeli u përditësua, ndryshimet mbetën. " + Summary();
         }));
         AfterOpen(ok);
