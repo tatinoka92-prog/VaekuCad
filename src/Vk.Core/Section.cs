@@ -551,6 +551,20 @@ public static class Geo
         return at;
     }
 
+    /// <summary>
+    /// Sa e mbush figura kutinë me drejtimet <paramref name="u"/> dhe pingul: √(A / (wu·wv)); 1 për drejtkëndëshin e drejtuar njësoj. Rrethi (shumë
+    /// kulme) merret me diametrin e tij.
+    /// </summary>
+    static double Fill(IReadOnlyList<P2> p, double wu, double wv) => p.Count > 8 || wu * wv < 1 ? 1 : Math.Sqrt(Math.Min(1, Math.Abs(Area(p)) / (wu * wv)));
+    /// <summary>
+    /// Gjerësia e kolonës përgjatë <paramref name="u"/> për momentin e pllakës: drejtkëndëshi i barasvlershëm, me sipërfaqen e saj dhe raportin e
+    /// kutisë. Kolona e rrotulluar 45° nuk merret sa diagonalja.
+    /// </summary>
+    public static double Across(IReadOnlyList<P2> p, P2 u)
+    {
+        if (p.Count == 0) return 0; var v = u.Perp; double wu = p.Max(q => q.Dot(u)) - p.Min(q => q.Dot(u)), wv = p.Max(q => q.Dot(v)) - p.Min(q => q.Dot(v)); return wu * Fill(p, wu, wv);
+    }
+
     /// <summary>Kontura e zhvendosur nga brenda me d (poligon CCW; brinjët paralele zhvendosen, kulmet priten).</summary>
     public static List<P2> Offset(IReadOnlyList<P2> p, double d)
     {

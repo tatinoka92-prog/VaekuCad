@@ -558,7 +558,7 @@ public static class SlabSheet
         var rules = new List<string>
         {
             "Skaji i lirë (EC2 9.3.1.4): rrjeta e poshtme kthehet lart dhe e sipërmja poshtë, këmbët mbivendosen; shufrat tërthore në qoshet e U-së.",
-            "Shtesat poshtë nën kolona dhe mure vendosen ndërmjet shufrave të rrjetës së poshtme; mbulesa " + Num.Cm(c) + " cm në të gjitha faqet.",
+            "Shtesat poshtë nën kolona dhe mure vendosen ndërmjet shufrave të rrjetës së poshtme; mbulesa " + Num.Cm5(c) + " cm në të gjitha faqet.",
         };
         double ny = ext.MinY - 4;
         foreach (var ln in rules) { d.T(new P2(ext.MinX, ny), 1.8, ln, Layers.Text); ny -= 3; }
@@ -1012,8 +1012,8 @@ public static class SlabSheet
         {
             "Gjatësitë e shufrave dhe përmasat në cm, kuotat në m.",
             $"Betoni {i.Concrete}; çeliku {i.Steel}.",
-            raft ? $"Shtresa mbrojtëse e radierit {Num.Cm(i.CoverFoundation)} cm (poshtë dhe sipër)."
-                 : $"Shtresa mbrojtëse e soletës {Num.Cm(i.CoverSlab)} cm.",
+            raft ? $"Shtresa mbrojtëse e radierit {Num.Cm5(i.CoverFoundation)} cm (poshtë dhe sipër)."
+                 : $"Shtresa mbrojtëse e soletës {Num.Cm5(i.CoverSlab)} cm.",
             raft ? "Te skajet dhe te hapjet rrjeta e poshtme kthehet lart dhe e sipërmja poshtë: këmbët mbivendosen dhe mbyllin skajin (U, EC2 9.3.1.4)."
                  : "Rrjeta e poshtme dhe e sipërme shtrihen nga tra në tra; te skajet e lira dhe te hapjet shufrat mbyllen me këmbë (formë U). " +
                    "Rrjeta e sipërme kthehet poshtë te trarët anësorë dhe kalon mbi trarët e brendshëm me mbivendosje.",
@@ -1100,7 +1100,7 @@ public static class SlabSheet
             Title = (fd.Raft ? add ? "RADIERI: DETAJI I SHTESAVE NËN KOLONAT" : "RADIERI: DETAJI I SKAJIT DHE KALORËSIT" : "SOLETA: DETAJET E KOKAVE TË KOLONAVE") + $" {Where(fd.Fl)}",
         };
         sh.Owners.Add(Owner(fd));
-        sh.Notes.Add($"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}; shtresa mbrojtëse {Num.Cm(fd.Raft ? p.Info.CoverFoundation : p.Info.CoverSlab)} cm.");
+        sh.Notes.Add($"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}; shtresa mbrojtëse {Num.Cm5(fd.Raft ? p.Info.CoverFoundation : p.Info.CoverSlab)} cm.");
         sh.Notes.Add("Hekurat me numrat e tyre janë te fletët e rrjetave të këtij kati.");
         return sh;
     }

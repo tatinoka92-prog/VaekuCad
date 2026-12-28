@@ -86,6 +86,12 @@ public sealed class SlabPanelDesign
     public double PEd { get; set; }
     /// <summary>Radieri: presioni i tokës nga forcat e llogaritura ΣNEd/A (≤ PEd), kN/m².</summary>
     public double Soil { get; set; }
+    /// <summary>Radieri në shfrytëzim: presioni më i madh i tokës (N, pesha e pllakës dhe ekscentriciteti i ngarkesave), kN/m²; 0 = nuk dihet.</summary>
+    public double SoilSls { get; set; }
+    /// <summary>σ e lejuar e tokës me të cilën krahasohet, kN/m².</summary>
+    public double SoilAllow { get; set; }
+    /// <summary>Radieri: ekscentriciteti i rezultantes nga qendra e pllakës (mm).</summary>
+    public P2 SoilE { get; set; }
     /// <summary>Ngarkesa e fushës mbi peshën vetjake: nga plani i ngarkesave ose nga rregullat.</summary>
     public AreaLoad Load { get; set; }
     /// <summary>Drejtimet e panelit: W[0] = drejtimi i panelit (si te plani K-SP), W[1] pingul.</summary>
@@ -548,6 +554,23 @@ public static class SlabDesign
         // kolonë (shtesat poshtë) dhe FlatColPos të hapësirës (rrjeta e sipërme)
         void RaftMoments(SlabPanelDesign pd, int pi)
         {
+            // presioni në shfrytëzim te skaji më i ngarkuar, pllaka e ngurtë: σ = N/A ± M·y/I + 25·h (EC7 6.5.2, 6.6.2)
+            void Bearing(SlabPanelDesign pd, List<PlanSheet.CutEl> all)
+            {
+                var s = pd.P.S; double N = 0; P2 at = default; void Put(P2 c, double n) { N += n; at += c * n; }
+                foreach (var c in all) Put(c.C, p.Elements.FirstOrDefault(e => e.Id == c.Id)?.Req is { Foot: > 0 } q ? q.Serve(r.SlsFactor) : c.N / r.SlsFactor);
+                var cuts = fl.Cuts.Where(c => !c.Column && c.Holds && Geo.Inside(s.Outer, c.C) && early.GetValueOrDefault(c.Id) > 0).ToList(); foreach (var g in cuts.GroupBy(c => c.Id)) { double t = g.Sum(c => Math.Abs(Geo.Area(c.Poly))); foreach (var c in g) Put(c.C, early[c.Id] / r.SlsFactor * Math.Abs(Geo.Area(c.Poly)) / Math.Max(1, t)); }
+                if (N <= 0) return; at /= N; double A = 0, xx = 0, yy = 0, xy = 0; P2 cg = default; var rings = s.Holes.Select(h => (P: h, S: -1.0)).Prepend((P: s.Outer, S: 1.0)).ToList();
+                foreach (var (o, sg) in rings) { double a = Math.Abs(Geo.Area(o)) * sg; A += a; cg += Geo.Centroid(o) * a; } cg /= A;
+                foreach (var (o, sg) in rings)
+                {
+                    double k = sg * Math.Sign(Geo.Area(o)); for (int i = 0; i < o.Count; i++) { P2 a = o[i] - cg, b = o[(i + 1) % o.Count] - cg; double c = a.Cross(b) * k; xx += c * (a.X * a.X + a.X * b.X + b.X * b.X) / 12; yy += c * (a.Y * a.Y + a.Y * b.Y + b.Y * b.Y) / 12; xy += c * (a.X * b.Y + 2 * a.X * a.Y + 2 * b.X * b.Y + b.X * a.Y) / 24; }
+                }
+                var e = at - cg; double det = xx * yy - xy * xy, kx = 0, ky = 0; if (det > 0) { kx = (e.X * yy - e.Y * xy) / det; ky = (e.Y * xx - e.X * xy) / det; }
+                pd.SoilE = e; pd.SoilAllow = r.SoilAllow; pd.SoilSls = N * 1e6 * s.Outer.Max(q => 1 / A + kx * (q.X - cg.X) + ky * (q.Y - cg.Y)) + 25 * s.H / 1000;
+                if (pi == areas.FindIndex(x => x.P.S == s) && pd.SoilSls > r.SoilAllow + 0.5) fd.Warnings.Add($"Radieri: presioni i tokës në shfrytëzim {pd.SoilSls:0} > σlej = {r.SoilAllow:0} kN/m² (e = {Num.Cm(e.Len)} cm): zgjero radierin, vendos pilota ose ndrysho σ e lejuar sipas studimit gjeologjik (RB-01).");
+            }
+
             var s = pd.P.S;
             pd.Way = "radier";
             bool Solid(P2 x) => Geo.Inside(s.Outer, x) && !s.Holes.Any(h => Geo.Inside(h, x));
@@ -557,7 +580,7 @@ public static class SlabDesign
             // muret e mbajnë pjesën e tyre: forca e tyre vjen gjithmonë nga planet
             double sumN = all.Sum(c => c.N) + fl.Cuts.Where(c => !c.Column && c.Holds && Solid(c.C)).DistinctBy(c => c.Id).Sum(c => early.GetValueOrDefault(c.Id));
             double q = Math.Max(r.SoilNetMin, Math.Ceiling(sumN / Math.Max(1, area) / 5) * 5);
-            pd.PEd = q; pd.Soil = Math.Min(q, sumN / Math.Max(1, area));
+            pd.PEd = q; pd.Soil = Math.Min(q, sumN / Math.Max(1, area)); Bearing(pd, all);
             fd.Q = Math.Max(fd.Q, q);
             var l1 = new double[2];
             for (int j = 0; j < 2; j++)
@@ -573,9 +596,9 @@ public static class SlabDesign
             }
             double lmin = l1.Where(x => x > 0).DefaultIfEmpty(6000).Min();
             pd.ColStrip = 0.5 * lmin;
-            double cAvg = cols.Count > 0 ? cols.Average(c => { var b = Geo.BoundsOf(c.Poly); return (b.W + b.H) / 2; }) : 400;
             for (int j = 0; j < 2; j++)
             {
+                double cAvg = cols.Count > 0 ? cols.Average(c => Geo.Across(c.Poly, pd.W[j])) : 400;
                 double L1 = (l1[j] > 0 ? l1[j] : lmin) / 1000, L2 = (l1[1 - j] > 0 ? l1[1 - j] : lmin) / 1000;
                 double ln = Math.Max(0.65 * L1, L1 - cAvg / 1000);
                 double m0 = q * L2 * ln * ln / 8, mPos = 0.52 * m0, mNeg = 0.70 * m0;
@@ -1462,13 +1485,24 @@ public static class SlabDesign
             var walls = fl.Cuts.Where(x => !x.Column && x.Holds && Solid(x.C) && x.Poly.Count == 4).ToList();
             bool Near(PlanSheet.CutEl x) => !zones.ContainsKey(pi) || Enumerable.Range(0, 9).Any(i => Mine(pi, x.Poly[0] + (x.Poly[1] - x.Poly[0]) * (i / 8.0)));
             var allCols = supCols.Where(x => Solid(x.C)).ToList();
-            // kolonat e lira: jo brenda ose ngjitur me mur (muri e shpërndan ngarkesën në gjatësinë e vet)
-            var cols = allCols.Where(x =>
+            // kolonat e lira: jo ato që prekin mur; muret që preken mes tyre dhe kolonat e tyre (kafazi, muri i shkurtër) shpojnë bashkë, si një sipërfaqe
+            static bool Meets(PlanSheet.CutEl a, PlanSheet.CutEl b)
             {
-                if (!Mine(pi, x.C)) return false;
-                var b = Geo.BoundsOf(x.Poly);
-                return !walls.Any(wq => Geo.Inside(wq.Poly, x.C) || Geo.DistToPoly(wq.Poly, x.C) <= Math.Max(b.W, b.H) / 2 + 10);
-            }).ToList();
+                if (!Geo.BoundsOf(a.Poly).Inflate(20).Overlaps(Geo.BoundsOf(b.Poly))) return false; if (a.Poly.Any(v => Geo.Inside(b.Poly, v) || Geo.DistToPoly(b.Poly, v) <= 20) || b.Poly.Any(v => Geo.Inside(a.Poly, v) || Geo.DistToPoly(a.Poly, v) <= 20)) return true;
+                for (int i = 0; i < a.Poly.Count; i++) for (int k = 0; k < b.Poly.Count; k++) { P2 o = a.Poly[i], u = a.Poly[(i + 1) % a.Poly.Count] - o, q = b.Poly[k], v = b.Poly[(k + 1) % b.Poly.Count] - q; double den = u.Cross(v); if (Math.Abs(den) < 1e-6) continue; double t = (q - o).Cross(v) / den, m = (q - o).Cross(u) / den; if (t is >= 0 and <= 1 && m is >= 0 and <= 1) return true; }
+                return false;
+            }
+            var cols = allCols.Where(x => Mine(pi, x.C) && !walls.Any(wq => Meets(wq, x))).ToList();
+            var groups = new List<(PlanSheet.CutEl At, List<PlanSheet.CutEl> Walls)>();
+            {
+                var rest = walls.Concat(allCols.Except(cols)).ToList(); while (rest.Count > 0)
+                {
+                    var g = new List<PlanSheet.CutEl> { rest[0] }; rest.RemoveAt(0); for (int i = 0; i < g.Count; i++) { var near = rest.Where(x => Meets(g[i], x)).ToList(); g.AddRange(near); rest.RemoveAll(near.Contains); }
+                    var gw = g.Where(x => !x.Column).ToList(); if (gw.Count == 0) continue; var hull = Dig.Hull(g.SelectMany(x => x.Poly)); if (Geo.Area(hull) < 0) hull.Reverse(); var c0 = Geo.Centroid(hull); if (!Mine(pi, c0) || Math.Abs(Geo.Area(hull)) > 0.4 * Math.Abs(Geo.Area(s.Outer))) continue;
+                    double nw = g.Where(x => x.Column).Sum(x => x.N) + gw.Sum(x => early.GetValueOrDefault(x.Id) * Math.Abs(Geo.Area(x.Poly)) / Math.Max(1, fl.Cuts.Where(y => !y.Column && y.Holds && y.Id == x.Id).Sum(y => Math.Abs(Geo.Area(y.Poly))))); var mk = g.Select(x => x.Mark).Where(m => m.Length > 0).Distinct().OrderBy(m => m, Analysis.NaturalComparer.Instance).ToList();
+                    if (nw > 0) groups.Add((new PlanSheet.CutEl(hull, false, mk.Count > 2 ? $"{mk[0]}…{mk[^1]}" : string.Join("+", mk), "", c0, false, "", false, N: nw) { Id = gw[0].Id }, gw));
+                }
+            }
             // shufër poshtë rreth x përgjatë w; te skaji/hapja e prerë me këmbë lart (mbyllet me këmbën e rrjetës së sipërme)
             SlabBar? Bar(P2 x, P2 w, double ra, double rb)
             {
@@ -1496,7 +1530,7 @@ public static class SlabDesign
             // a) shpimi: gjeometria e perimetrave në largësinë a = 0.25d … 2d nga faqja (pjesa brenda radierit) dhe sipërfaqja
             //    brenda tyre (rrjetë me hap g), që VEd,red = VEd − q·A(a) dhe vEd = β·VEd,red/(u·d) ≤ vRd,c·2d/a
             var geo = new Dictionary<PlanSheet.CutEl, (string Type, double Beta, double U0, List<(double A, double U, double Ar)> Steps)>();
-            foreach (var col in cols.Where(x => x.N > 0))
+            foreach (var col in cols.Where(x => x.N > 0).Concat(groups.Select(x => x.At)))
             {
                 var cb = col.Poly;
                 double d = dB, g = Math.Max(20, d / 12);
@@ -1553,6 +1587,8 @@ public static class SlabDesign
                     int cnt = idx >= 0 ? idx + 1 : ~idx;
                     steps.Add((a, PerimAt(a), cnt * g * g));
                 }
+                // muri në skaj të radierit: rrethi i kontrollit bie më shumë se gjysma jashtë, ngarkesa shkon si shirit (hekuri pingul me murin)
+                if (!col.Column && steps[^1].Item2 < 0.5 * (Geo.Perimeter(cb) + 4 * Math.PI * d)) continue;
                 geo[col] = (type, beta, u0, steps);
             }
             PunchZone Zone(PlanSheet.CutEl col, double rho)
@@ -1586,6 +1622,9 @@ public static class SlabDesign
                 while (rq < r.PunchRhoMax - 1e-9 && Zone(col, rq).Need) rq = Math.Min(r.PunchRhoMax, rq + 0.0005);
                 needAs[col] = rq * 1000 * dB;
             }
+            // muret: hekuri pingul me ta rritet derisa ρ = √(ρx·ρy) të mjaftojë
+            var needW = new Dictionary<PlanSheet.CutEl, double>(); var wallAs = new Dictionary<PlanSheet.CutEl, (int J, double As)>();
+            foreach (var g in groups) if (needAs.Remove(g.At, out double an)) { double rq = an / (1000 * dB); foreach (var w in g.Walls) needW[w] = Math.Min(r.PunchRhoMax, g.Walls.Count > 1 ? rq : Math.Max(rq, rq * rq / Math.Max(rho0, 1e-6))) * 1000 * dB; }
 
             // b) shtesat poshtë nën kolonat e lira: shiriti i kolonave, 0.30·l nga faqja (soleta pa trarë e përmbysur, 9.4.1(2))
             var rBot = new Dictionary<PlanSheet.CutEl, double[]>();
@@ -1665,7 +1704,7 @@ public static class SlabDesign
                 double M = sa.Span && sb2.Span ? Mi(Math.Max(sa.L, sb2.L))
                          : sa.Span || sb2.Span ? Math.Max(0.26 / 0.70 * Mi(sa.Span ? sa.L : sb2.L), Lip(sa.Span ? sb2.L : sa.L))
                          : Lip(Math.Max(sa.L, sb2.L));
-                double extra = WallDesign.AsBending(M, dB, r) - prov;
+                double extra = Math.Max(WallDesign.AsBending(M, dB, r), needW.GetValueOrDefault(wq)) - prov;
                 if (extra <= 1) continue;
                 var (dd, per) = Choose(extra, bsp);
                 double lfar = Math.Max(sa.Span ? sa.L : 0, sb2.Span ? sb2.L : 0);
@@ -1683,6 +1722,7 @@ public static class SlabDesign
                     }
                 if (bars.Count == 0) continue;
                 Group(fd, bars, SlabLayer.Bottom, SlabSet.Extra, w, dd, bsp / per, pi);
+                if (along) wallAs[wq] = (j, Urim.Area(dd) * 1000 * per / bsp);
                 wallExtra = true;
             }
 
@@ -1690,6 +1730,7 @@ public static class SlabDesign
             foreach (var col in geo.Keys)
             {
                 var at = rBot.GetValueOrDefault(col) ?? new[] { pd.ProvBot(0), pd.ProvBot(1) };
+                if (!col.Column) for (int j = 0; j < 2; j++) at[j] += groups.First(x => x.At == col).Walls.Select(w => wallAs.TryGetValue(w, out var x) && x.J == j ? x.As : 0).Max();
                 var z = Zone(col, Math.Sqrt(at[0] * at[1]) / (1000 * dB));
                 fd.Punch.Add(z);
                 if (z.Fail)
@@ -1724,7 +1765,7 @@ public static class SlabDesign
                              $"{r.FlatReach:0.00}·l nga faqja në çdo anë; te skaji kthehen lart.");
             if (geo.Count > 0)
                 fd.Notes.Add("Shpimi nën kolonat (EC2 6.4.4(2)): VEd,red = VEd − (ΣNEd/A)·A(a), perimetri në largësinë a ≤ 2d me raportin më të madh, " +
-                             "vRd = vRd,c·2d/a (≥ vmin·2d/a); te faqja e kolonës VEd i plotë ≤ vRd,max.");
+                             "vRd = vRd,c·2d/a (≥ vmin·2d/a); te faqja e kolonës VEd i plotë ≤ vRd,max." + (groups.Count > 0 ? " Kafazet dhe muret me kolonat që prekin: një sipërfaqe e ngarkuar." : ""));
             fd.Notes.Add($"Kalorësit Ø{chD:0} L={Num.Cm(lch)} ({fd.Chair!.Text}), 1 copë/{ar} m² ({fd.Chair.Count} copë), mbajnë rrjetën e sipërme gjatë betonimit.");
         }
 

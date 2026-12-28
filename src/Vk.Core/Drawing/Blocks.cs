@@ -47,13 +47,13 @@ public static class Blocks
             if (codes) cl.Add(r.Code.Length > 0 ? r.Code : "99");
             cl.AddRange(new[]
             {
-                "Ø" + Num.F(r.Dia), Num.Cm(r.LengthMm), r.PerElement.ToString(), r.Elements.ToString(),
+                "Ø" + Num.F(r.Dia), r.Range.Length > 0 ? r.Range : Num.Cm(r.LengthMm), r.PerElement.ToString(), r.Elements.ToString(),
                 r.Total.ToString(), Num.F(r.TotalM, "0.00"),
             });
             var cells = cl.ToArray();
             for (int i = 0; i < cells.Length; i++)
             {
-                d.T(new P2(x + w[i + 2] / 2, ym), TH, cells[i], Layers.Text, HA.Center, VA.Middle);
+                d.T(new P2(x + w[i + 2] / 2, ym), Math.Min(TH, TH * (w[i + 2] - 0.8) / Math.Max(1, TextMetrics.Width(cells[i], TH))), cells[i], Layers.Text, HA.Center, VA.Middle);
                 x += w[i + 2];
             }
             y -= rh;
@@ -241,6 +241,8 @@ public static class Blocks
             }
         }
         // horizontalet e mureve (Objekti D) thyhen në të dy skajet: etiketat e thyerjeve poshtë, të skajeve sipër
+        int longest = r.Range.Length > 0 && seg.Count > 0 ? seg.IndexOf(seg.Max()) : -1;   // brinja që ndryshon nga shufra në shufër: "var"
+        string Side(int i) => i - 1 == longest ? "var" : Num.Cm5(seg[i - 1]);
         int nCrank = Enumerable.Range(2, Math.Max(0, sk.Count - 3)).Count(i => Math.Abs((sk[i] - sk[i - 1]).X) > 1 && Math.Abs((sk[i] - sk[i - 1]).Y) > 1);
         for (int i = 1; i < sk.Count; i++)
         {
@@ -251,7 +253,7 @@ public static class Blocks
             // kthesa e brendshme (e pjerrët në realitet, jo këmbë/kthim): etiketa majtas saj, mbi brinjën kryesore
             var rv = sk[i] - sk[i - 1];
             bool crank = i > 1 && i < sk.Count - 1 && Math.Abs(rv.X) > 1 && Math.Abs(rv.Y) > 1;
-            if (horiz && !crank) d.T(m + new P2(0, 0.5), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Bottom);
+            if (horiz && !crank) d.T(m + new P2(0, 0.5), 1.5, Side(i), Layers.Text, HA.Center, VA.Bottom);
             else if (crank && nCrank >= 2)
                 d.T(new P2(m.X, Math.Min(pts[i].Y, pts[i - 1].Y) - 0.4), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Top);
             else if (crank && (sk[i + 1] - sk[i]).Len > (sk[i - 1] - sk[i - 2]).Len)
@@ -278,7 +280,7 @@ public static class Blocks
                 d.T(m + new P2(inner ? -0.6 : 0.6, 0), 1.5, Num.Cm5(l), Layers.Text, inner ? HA.Right : HA.Left, VA.Middle);
             }
         }
-        if (r.Note.Length > 0) CellNote(d, cell, r.Note, 1.3, n0);
+        if (r.NoteOnly.Length > 0) CellNote(d, cell, r.NoteOnly, 1.3, n0);
     }
 
     /// <summary>

@@ -705,7 +705,7 @@ public static partial class JoistSheet
         if (jf.Panels.All(x => !x.R.JoistPrecast)) return CastNotes(p, r, jf, rep, brick, eps);
         return new List<string>
         {
-            $"Betoni {p.Info.Concrete}, çeliku B500C; mbulesa {Num.Cm(p.Info.CoverSlab)} cm poshtë (XC1) dhe 2–2.5 cm sipër.",
+            $"Betoni {p.Info.Concrete}, çeliku B500C; mbulesa {Num.Cm5(p.Info.CoverSlab)} cm poshtë (XC1) dhe 2–2.5 cm sipër.",
             r.JoistPrecast
                 ? $"Poz. 1: traveta me tralicë h = {Zm(r.JoistLattice)} cm dhe {r.JoistBaseN}Ø{r.JoistBaseDia} në bazë nga prodhuesi; futet 5–8 cm në tra."
                 : "Brinjët derdhen në vend mbi kallëp të plotë; gjithë hekuri i poshtëm është Poz. 2.",

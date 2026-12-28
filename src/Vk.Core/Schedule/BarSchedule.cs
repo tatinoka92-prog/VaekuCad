@@ -13,6 +13,11 @@ public sealed record BarRow(int Nr, double Dia, string Shape, BarRole Role, doub
     public string Code { get; init; } = "";
     /// <summary>Gjatësitë e çdo shufre kur nuk janë të njëjta (LengthMm = mesatarja): prerja nga 12 m i merr një nga një.</summary>
     public List<double>? Lengths { get; init; }
+    /// <summary>"515–675" (cm) te pozicioni me gjatësi të ndryshueshme; "" kur të gjitha shufrat janë njësoj. LengthMm atëherë është mesatarja, që nuk pritet askund dhe nuk shkruhet në fletë.</summary>
+    public string Range => VarNote.Match(Note) is { Success: true } m ? m.Groups[1].Value : "";
+    /// <summary>Shënimi pa gjatësitë, kur ato i ka kolona L.</summary>
+    public string NoteOnly => Range.Length == 0 ? Note : VarNote.Replace(Note, "").Trim(' ', ',', ';');
+    static readonly System.Text.RegularExpressions.Regex VarNote = new(@"L var\. ([\d.]+–[\d.]+)");
     public int Total => PerElement * Elements;
     public double TotalM => Total * LengthMm / 1000.0;
     public double Weight => TotalM * Urim.KgPerM(Dia);

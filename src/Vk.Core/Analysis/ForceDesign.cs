@@ -133,7 +133,7 @@ public static class ForceDesign
         return sum < 0 ? -1 : 1;
     }
 
-    static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r)
+    internal static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r)
     {
         int n = m.S.Length; if (n < 2 || e.B <= 0 || e.H <= 0) return null; double[] New() => new double[n]; var (mx, mn, v, vg, t, at, ab) = (New(), New(), New(), New(), New(), New(), New());
         for (int i = 0; i < n; i++)
@@ -191,17 +191,18 @@ public static class ForceDesign
     // ================================================================= hapësira e traut
 
     /// <summary>Kërkesa e një hapësire nga forcat: vlerat te faqet e mbështetjeve, jo te aksi (EC2 5.3.2.2(3)). Null kur trarët e saj nuk kanë forca.</summary>
-    internal static SpanReq? Span(BeamLine ln, BeamSpan sp)
+    /// <param name="est">Nga vlerësimi i ngarkesave (<see cref="Element.Gravity"/>) në vend të forcave të analizës.</param>
+    internal static SpanReq? Span(BeamLine ln, BeamSpan sp, bool est = false)
     {
         double a = sp.Face0, b = sp.Face1, q1 = a + (b - a) / 4, q3 = b - (b - a) / 4; if (b - a < 1) return null; double[] top = new double[3], bot = new double[3], v = new double[3], g = new double[3]; double mt = 0, mb = 0, t = 0, kn = 0; bool any = false, quake = false;
         foreach (var e in ln.Elements)
         {
-            if (e.Req?.Beam is not { S.Length: > 1 } d) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), l = e.Path is { Count: > 2 } ? d.S.Max() : (e.P2 - e.P1).XY.Len; if (l < 1) continue; var s = d.S.Select(x => s0 + (s1 - s0) * x / l).ToArray(); if (s.Max() < a + 1 || s.Min() > b - 1) continue; any = true; quake |= d.Quake; kn = Math.Max(kn, d.PerKn);
+            if ((est ? e.Gravity : e.Req?.Beam) is not { S.Length: > 1 } d) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), l = e.Path is { Count: > 2 } ? d.S.Max() : (e.P2 - e.P1).XY.Len; if (l < 1) continue; var s = d.S.Select(x => s0 + (s1 - s0) * x / l).ToArray(); if (s.Max() < a + 1 || s.Min() > b - 1) continue; any = true; quake |= d.Quake; kn = Math.Max(kn, d.PerKn);
             foreach (var (k, x0, x1) in new[] { (0, a, q1), (1, q1, q3), (2, q3, b) }) { void Up(double[] to, double[] of) => to[k] = Math.Max(to[k], BeamDemand.Peak(s, of, x0, x1)); Up(top, d.AsTop); Up(bot, d.AsBot); }
             double w = (b - a) * d.Dense; foreach (var (k, x0, x1) in new[] { (0, a, a + w), (1, a + w, b - w), (2, b - w, b) }) { v[k] = Math.Max(v[k], BeamDemand.Peak(s, d.V, x0, x1)); g[k] = Math.Max(g[k], BeamDemand.Peak(s, d.Vg, x0, x1)); }
             mt = Math.Max(mt, BeamDemand.Peak(s, d.MMin.Select(x => -x).ToArray(), a, b)); mb = Math.Max(mb, BeamDemand.Peak(s, d.MMax, a, b)); t = Math.Max(t, BeamDemand.Peak(s, d.T, a, b));
         }
-        if (!any) return null; var f = new SpanForce(v[0], v[1], v[2], g[0], g[1], g[2], mt, mb, t, quake); return new SpanReq(top[0], top[1], top[2], bot[0], bot[1], bot[2], f.V * kn, true) { F = f };
+        if (!any) return null; var f = new SpanForce(v[0], v[1], v[2], g[0], g[1], g[2], mt, mb, t, quake); return new SpanReq(top[0], top[1], top[2], bot[0], bot[1], bot[2], f.V * kn, true) { F = f, Est = est };
     }
 
     // ================================================================= për pamjen

@@ -561,7 +561,7 @@ public static partial class RampSheet
         d.Add(new Dim(new P2(xd, h * k), new P2(xd, 0), 0, scale, Layers.Dim));
         if (wl) d.T(M(-tL / 2, -760), 1.6, here.First(w => w.Left).Name, Layers.Text, HA.Center, VA.Top);
         if (wr) d.T(M(B + tR / 2, -760), 1.6, here.First(w => !w.Left).Name, Layers.Text, HA.Center, VA.Top);
-        d.T(M(B / 2, h / 2), 1.6, $"mbulesa sipër {Num.Cm(rc.CoverTop)} cm (me vijat), poshtë {Num.Cm(rc.CoverBot)} cm", Layers.Text, HA.Center, VA.Middle);
+        d.T(M(B / 2, h / 2), 1.6, $"mbulesa sipër {Num.Cm5(rc.CoverTop)} cm (me vijat), poshtë {Num.Cm5(rc.CoverBot)} cm", Layers.Text, HA.Center, VA.Middle);
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4), rc.Arc is null ? "PRERJA b-b – TËRTHOR" : "PRERJA b-b – SIPAS RREZES", $"SH. 1:{scale}");
         return d;
@@ -707,7 +707,7 @@ public static partial class RampSheet
         var n = new List<string>
         {
             $"Betoni {p.Info.Concrete} (XC3; rampa e hapur me kripë: C35/45 XD3/XF4, mbulesa 55 mm), çeliku {p.Info.Steel}. Gjatësitë në cm, kuotat në m.",
-            $"Mbulesa sipër {Num.Cm(rc.CoverTop)} cm = 3.5 + {Num.Cm(r.RampGroove)} cm vijat kundër rrëshqitjes (\"kurriz peshku\" 10–15 mm çdo 10–15 cm), poshtë {Num.Cm(rc.CoverBot)} cm.",
+            $"Mbulesa sipër {Num.Cm5(rc.CoverTop)} cm = 3.5 + {Num.Cm(r.RampGroove)} cm vijat kundër rrëshqitjes (\"kurriz peshku\" 10–15 mm çdo 10–15 cm), poshtë {Num.Cm5(rc.CoverBot)} cm.",
             $"Ngarkesat kat. F (makina ≤ 30 kN): g = 25·h + {Num.F(r.RampFinish, "0.0")} kN/m², q = {Num.F(r.RampLive, "0.0")} kN/m², Qk = 2×10 kN (kontroll lokal); pEd = 1.35g + 1.5q.",
             rc.Scheme switch
             {

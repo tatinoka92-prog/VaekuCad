@@ -463,18 +463,36 @@ public static partial class WallSheet
             var map = new FreeMap(res, a, Gap / 2);
             res.Add(elev, eat); res.Add(key, kat); map.Occupy(kb); map.Occupy(eb);
             bool ok = true;
+            var put = new List<(Drawing D, P2 At)>();
             foreach (var b in order)
             {
                 var e = b.Extents; double bw = line && b.Name == "prerja" ? secW : e.W;
                 if (!map.Find(bw, e.H, a, out var at)) { ok = false; break; }
-                res.Add(b, new P2(at.X - e.MinX, at.Y - e.MinY));
+                put.Add((b, at));
                 map.Occupy(new Box(at.X, at.Y, at.X + bw, at.Y + e.H));
             }
             if (!ok) continue;
+            InOrder(put, right);
+            foreach (var (b, at) in put) res.Add(b, new P2(at.X - b.Extents.MinX, at.Y - b.Extents.MinY));
             why = null;
             return res;
         }
         return c;
+    }
+
+    /// <summary>Prerjet me të njëjtën madhësi ndërrojnë vendet që numrat të lexohen me radhë: nga lart poshtë, nga e majta në të djathtë.</summary>
+    static void InOrder(List<(Drawing D, P2 At)> put, List<Drawing> order)
+    {
+        var left = put.Select((x, i) => i).Where(i => put[i].D.Name == "prerja").ToList();
+        while (left.Count > 0)
+        {
+            var e = put[left[0]].D.Extents; var same = left.Where(i => Math.Abs(put[i].D.Extents.W - e.W) < 4 && Math.Abs(put[i].D.Extents.H - e.H) < 4).ToList(); left.RemoveAll(same.Contains);
+            if (same.Count < 2) continue; double top = same.Max(i => put[i].D.Extents.H), wide = same.Max(i => put[i].D.Extents.W);
+            var spots = same.Select(i => (At: new P2(put[i].At.X, put[i].At.Y + put[i].D.Extents.H), Row: 0)).OrderByDescending(s => s.At.Y).ToList();
+            for (int i = 1, row = 0; i < spots.Count; i++) { if (spots[i - 1].At.Y - spots[i].At.Y > top / 2) row++; spots[i] = (spots[i].At, row); }
+            var at = spots.OrderBy(s => s.Row).ThenBy(s => s.At.X).Select(s => s.At).ToList(); var who = same.Select(i => put[i].D).OrderBy(order.IndexOf).ToList();
+            for (int i = 0; i < same.Count; i++) put[same[i]] = (who[i], new P2(at[i].X, at[i].Y - who[i].Extents.H));
+        }
     }
 
     /// <summary>Shkalla e prerjeve në plan të mureve dhe kafazit.</summary>

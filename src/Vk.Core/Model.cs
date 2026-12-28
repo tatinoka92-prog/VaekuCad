@@ -258,6 +258,8 @@ public sealed class Element
     [JsonIgnore] public Requirement? MidasReq { get; set; }
     /// <summary>Trau i themelit (Role "tra themeli"): krahu, lartësia e plotë dhe kërkesat mbi tokë elastike (Rules.GroundBeams).</summary>
     [JsonIgnore] public Rules.GroundBeam? Ground { get; set; }
+    /// <summary>Trau pa forca nga analiza: momentet dhe prerja nga ngarkesat vertikale (<see cref="Analysis.BeamGravity"/>); nuk ruhet, rillogaritet sa herë.</summary>
+    [JsonIgnore] public Analysis.BeamDemand? Gravity { get; set; }
 
     /// <summary>Kopje e cekët pa armimin.</summary>
     public Element Shell() { var c = (Element)MemberwiseClone(); c.Rebar = new(); return c; }

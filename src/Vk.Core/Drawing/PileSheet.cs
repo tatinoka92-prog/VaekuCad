@@ -224,8 +224,12 @@ public static class PileSheet
     internal static BarSchedule Schedule(IEnumerable<(PitBar B, int Same)> bars)
     {
         var s = new BarSchedule();
-        foreach (var (b, same) in bars.OrderBy(x => x.B.Nr))
-            s.Rows.Add(new BarRow(b.Nr, b.Dia, b.Shape, b.Role, b.Length, b.Count, same, b.Sketch) { Note = b.Note, Lengths = b.Runs?.Select(x => x.Length).ToList() });
+        // i njëjti pozicion në disa vende (shkalla: krahët dhe pushimet) është një rresht me numrin e bashkuar
+        foreach (var g in bars.OrderBy(x => x.B.Nr).GroupBy(x => (x.B.Nr, x.B.Dia, x.B.Shape, x.B.Role, x.B.Length, x.Same, One: x.B.Nr > 0 && x.B.Runs is null ? null : x.B)))
+        {
+            var b = g.First().B; string note = g.All(x => x.B.Note == b.Note) ? b.Note : "";
+            s.Rows.Add(new BarRow(b.Nr, b.Dia, b.Shape, b.Role, b.Length, g.Sum(x => x.B.Count), g.Key.Same, b.Sketch) { Note = note, Lengths = b.Runs?.Select(x => x.Length).ToList() });
+        }
         s.Summarize();
         return s;
     }

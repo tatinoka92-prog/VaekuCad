@@ -1559,7 +1559,7 @@ public static class BeamSheet
         int d0 = r.BeamDia.Min();
         return new List<string>
         {
-            $"Betoni {i.Concrete ?? "C30/37"}, çeliku {i.Steel}; shtresa mbrojtëse e trarëve {Num.Cm(i.CoverBeam)} cm.",
+            $"Betoni {i.Concrete ?? "C30/37"}, çeliku {i.Steel}; shtresa mbrojtëse e trarëve {Num.Cm5(i.CoverBeam)} cm.",
             $"Copat vazhduese mbulojnë dy akse; poshtë mbivendosen mbi mbështetje, sipër në mes të hapësirës (EC2 8.7.3, α6 = 1.5; sipër lidhje e dobët).",
             "Shtesat sipër shtrihen 0.3·L nga aksi (≥ ankorimi); në skajet kthehen poshtë në kolonë.",
             $"Stafa e parë 5 cm nga faqja e kolonës; zona e dendur ≥ hw (DCM) / 1.5hw (DCH) dhe ≥ ln/4; te mbivendosjet hapi ≤ min(b/4; 10 cm) (EC8 5.6.3).",

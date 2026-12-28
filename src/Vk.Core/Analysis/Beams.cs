@@ -31,6 +31,8 @@ public sealed record SpanReq(double TopI, double TopM, double TopJ, double BotI,
     public static readonly SpanReq None = new(0, 0, 0, 0, 0, 0, 0, false);
     /// <summary>Forcat e analizës kur dihen (hapi 6); null kur nga burimi vijnë vetëm As dhe Asw/s.</summary>
     public SpanForce? F { get; init; }
+    /// <summary>Nga ngarkesat vertikale, jo nga analiza (<see cref="BeamGravity"/>): pa tërmet.</summary>
+    public bool Est { get; init; }
 }
 
 /// <summary>Një hapësirë e trarit ndërmjet dy mbështetjeve (ose konsoli me skaj të lirë).</summary>
@@ -852,7 +854,7 @@ public static class Beams
     /// </summary>
     static SpanReq ReqOf(BeamLine ln, BeamSpan sp)
     {
-        var q = ForceDesign.Span(ln, sp) ?? ReqOfElements(ln, sp);
+        var q = ForceDesign.Span(ln, sp) ?? ReqOfElements(ln, sp); if (!q.Known && ForceDesign.Span(ln, sp, true) is { } est) q = est;
         if (sp.El.Ground?.Spans.FirstOrDefault(x => Math.Abs(x.S0 - sp.S0) < 5 && Math.Abs(x.S1 - sp.S1) < 5) is not { } g) return q;
         // trau i themelit: llogaritja mbi tokë elastike dhe, kur ka, As i MIDAS-it – më i madhi
         var a = g.Req;

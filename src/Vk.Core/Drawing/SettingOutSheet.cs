@@ -265,7 +265,7 @@ public static class SettingOutSheet
         var fl = floors.FirstOrDefault(f => f.Lowest) ?? floors.FirstOrDefault();
         if (fl is null || !fl.Cuts.Any(c => !c.Below) && fl.Piles.Count == 0) return new();
         // baza e K-SP: vetëm ç'i duhet topografit (aks–faqe, kolonat, muret, pilotat, zinxhirët, akset)
-        var notes = new PlanNotes { Off = { PlanNotes.Beam, PlanNotes.Slab, PlanNotes.Stair, PlanNotes.Ramp, PlanNotes.Head, PlanNotes.Pile, PlanNotes.Span, PlanNotes.Joist } };
+        var notes = new PlanNotes { Off = { PlanNotes.Beam, PlanNotes.Slab, PlanNotes.Opening, PlanNotes.Stair, PlanNotes.Ramp, PlanNotes.Head, PlanNotes.Pile, PlanNotes.Span, PlanNotes.Joist } };
         string title = $"PLANI I PIKETIMIT NË KUOTËN {Num.Level(fl.Z)} m ({(fl.Levels.Count > 0 ? fl.Levels[0].Name : "THEMELI")})";
         var tables = Tables(p, r, fl); var detail = Detail(p, fl);
         var text = Notes(p, fl);

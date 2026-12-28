@@ -45,8 +45,6 @@ public static class GroundBeams
     static readonly Regex RibRx = new(@"THEMEL|P[EË]RMBYSUR|FOUND|GROUND|ROVESC|GRADE", RegexOptions.IgnoreCase);
     /// <summary>Dalja më e madhe e krahut nga faqja e brinjës; më shumë se kaq është radier me trarë sipër.</summary>
     const double MaxWing = 1500;
-    /// <summary>Raporti ngarkesë projektimi / G + ψ2·Q kur NEd vlerësohet nga sipërfaqja.</summary>
-    const double UlsOverTakedown = 1.5;
 
     static P3 Base(Element c) => c.P1.Z <= c.P2.Z ? c.P1 : c.P2;
     static double Top(Element b) => Math.Max(b.P1.Z, b.P2.Z);
@@ -267,8 +265,8 @@ public static class GroundBeams
             // baza: shtypja më e madhe e projektimit; pa MIDAS vlerësohet nga sipërfaqja e ndikimit
             if (e.Req is { Foot: > 0 } q) return q.Foot * 1000;
             known = false;
-            take ??= Takedown.Of(p, r);
-            return take.GetValueOrDefault(e.Id) * UlsOverTakedown * 1000;
+            take ??= Takedown.Of(p, r, 1);
+            return Math.Max(0, take.GetValueOrDefault(e.Id)) * r.SlsFactor * 1000;
         }
 
         var lines = new List<Line>(); var knownOf = new List<bool>();
@@ -372,7 +370,7 @@ public static class GroundBeams
         if (log is null) return;
         var all = bls.SelectMany(l => l.Elements).Where(e => e.Ground is not null).ToList();
         log.Add($"Trarët e themelit: {lines.Count} linja mbi tokë elastike (ks = {r.SoilKs / 1000:0.#} MN/m³, mbështjellësja për 0.5–2·ks), "
-                + $"σ neto {all.Min(e => e.Ground!.SigmaAvg):0}–{all.Max(e => e.Ground!.SigmaMax):0} kN/m²" + (knownOf.All(x => x) ? "." : "; pa NEd nga MIDAS: forcat e kolonave u vlerësuan nga sipërfaqja (1.5·(G + ψ2·Q))."));
+                + $"σ neto {all.Min(e => e.Ground!.SigmaAvg):0}–{all.Max(e => e.Ground!.SigmaMax):0} kN/m²" + (knownOf.All(x => x) ? "." : "; pa NEd nga MIDAS: N e kolonave u vlerësuan nga zbritja e ngarkesave (G + Q, × SlsFactor)."));
     }
 
     /// <summary>Pjesa e kolonës që merr linja e parë te çdo kryqëzim, që ulja e të dyjave të jetë e njëjtë.</summary>

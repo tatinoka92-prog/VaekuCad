@@ -349,7 +349,7 @@ public static class Footings
                 var dg = (atA ? t.P2.XY - t.P1.XY : t.P1.XY - t.P2.XY).Unit;
                 fd.Ties.Add((L(cg0), new P2(dg.Dot(u), dg.Dot(u.Perp)), t.B > 0 ? t.B : 300, t.H > 0 ? t.H : 600, Math.Max(t.P1.Z, t.P2.Z), t.Id));
             }
-        var bb = fd.Bounds;
+        var bb = fd.Bounds; (string? Id, double L, double E, P2 C) own = default;
         if (above.Count == 1 && (Math.Abs(fd.E.X) > 0.1 * bb.W || Math.Abs(fd.E.Y) > 0.1 * bb.H))
         {
             fd.Kind = "ekscentrik";
@@ -367,12 +367,13 @@ public static class Footings
                 if (l < 2 * es || l < 1500) continue;
                 fd.Strap = Math.Abs(dir.Dot(u)) > 0.7 ? "u" : "v";
                 fd.StrapB = t.B > 0 ? t.B : 300; fd.StrapL = l; fd.StrapE = es; fd.StrapMark = t.Mark;
-                double m = (n > 0 ? n : 0) * es / 1000;
-                strap[t.Id] = (m, l > es ? m * 1000 / (l - es) : 0, es, cg);
+                own = (t.Id, l, es, cg);
                 break;
             }
         }
         Design(fd, r, above);
+        // momenti i traut balancues me N që mori themeli (nga analiza, ose nga kapaciteti i tokës kur mungon)
+        if (own.Id is { } sid) { double m = fd.NCol.Sum() * own.E / 1000; strap[sid] = (m, own.L > own.E ? m * 1000 / (own.L - own.E) : 0, own.E, own.C); }
         var ch = new Dictionary<string, string>
         {
             ["poshtë u"] = $"Ø{fd.DiaU:0}/{Num.F(fd.SU / 10, "0.#")}", ["poshtë v"] = $"Ø{fd.DiaV:0}/{Num.F(fd.SV / 10, "0.#")}",
@@ -499,6 +500,8 @@ public static class Footings
             for (int i = 0; i < fd.Columns.Count; i++)
             {
                 var cs = fd.Columns[i].Select(q => alongU ? q.X : q.Y).ToList();
+                // kolona e rrotulluar: gjerësia e barasvlershme, jo kutia rreth saj
+                { double mid = (cs.Min() + cs.Max()) / 2, half = Geo.Across(fd.Columns[i], alongU ? new P2(1, 0) : new P2(0, 1)) / 2; cs = new() { mid - half, mid + half }; }
                 double ni = fd.NCol[i] * (n > 0 ? R / n : 1);
                 // trau balancues pingul me drejtimin: ngarkesa shpërndahet në gjithë gjatësinë e themelit nën trau
                 if (fd.Strap.Length > 0 && (fd.Strap == "u") == alongU)
@@ -642,7 +645,7 @@ public static class Footings
             punch = Math.Max(punch, beta * ni * 1000 / (Math.Max(u0, 1) * dm) / vRdMax);
             for (double a = 0.1 * dm; a <= 2 * dm + 1; a += 0.05 * dm)
             {
-                var ct = Contour(cb, round, a);
+                var ct = Contour(col, cb, round, a);
                 double u1 = 0;
                 for (int k = 0; k < ct.Count; k++)
                 {
@@ -699,8 +702,8 @@ public static class Footings
         return new[] { cbs.Min(q => q.MinX - bb.MinX), cbs.Min(q => bb.MaxX - q.MaxX), cbs.Min(q => q.MinY - bb.MinY), cbs.Min(q => bb.MaxY - q.MaxY) }.Max();
     }
 
-    /// <summary>Perimetri i kontrollit në largësinë a nga kolona (drejtkëndësh me qoshe të rrumbullakëta ose rreth), CCW.</summary>
-    static List<P2> Contour(Box cb, bool round, double a)
+    /// <summary>Perimetri i kontrollit në largësinë a nga kolona (kontura e saj me qoshe të rrumbullakëta ose rreth), CCW.</summary>
+    static List<P2> Contour(IReadOnlyList<P2> col, Box cb, bool round, double a)
     {
         var pts = new List<P2>();
         if (round)
@@ -710,9 +713,13 @@ public static class Footings
             for (int k = 0; k < 72; k++) { double t = 2 * Math.PI * k / 72; pts.Add(c + new P2(Math.Cos(t), Math.Sin(t)) * rr); }
             return pts;
         }
-        var cs = new[] { (new P2(cb.MaxX, cb.MinY), -90.0), (new P2(cb.MaxX, cb.MaxY), 0.0), (new P2(cb.MinX, cb.MaxY), 90.0), (new P2(cb.MinX, cb.MinY), 180.0) };
-        foreach (var (c, a0) in cs)
-            for (int k = 0; k <= 12; k++) { double t = (a0 + 90.0 * k / 12) * Math.PI / 180; pts.Add(c + new P2(Math.Cos(t), Math.Sin(t)) * a); }
+        // edhe kolona e rrotulluar ose në L, T: mbështjellja konvekse (EC2 6.4.2(1))
+        var h = Dig.Hull(col); if (h.Count < 3) return pts; if (Geo.Area(h) < 0) h.Reverse();
+        for (int i = 0; i < h.Count; i++)
+        {
+            P2 c = h[i], n0 = (c - h[(i + h.Count - 1) % h.Count]).Unit.Perp * -1, n1 = (h[(i + 1) % h.Count] - c).Unit.Perp * -1; double a0 = Math.Atan2(n0.Y, n0.X), da = Math.Atan2(n0.Cross(n1), n0.Dot(n1)); int m = Math.Max(1, (int)Math.Ceiling(da / (Math.PI / 24) - 1e-6));
+            for (int k = 0; k <= m; k++) { double t = a0 + da * k / m; pts.Add(c + new P2(Math.Cos(t), Math.Sin(t)) * a); }
+        }
         return pts;
     }
 
@@ -850,7 +857,7 @@ public static class Footings
             // presioni më i madh nën tra (toka elastike), si ngarkesë për metër
             nm = Math.Max(0, g2.SigmaMax) * B / 1000; fd.NServe = nm / r.SlsFactor; fd.Served = false;
             fd.NKnown = g2.NKnown;
-            if (!g2.NKnown) fd.Warnings.Add("Pa NEd nga MIDAS te kolonat: presioni u vlerësua nga sipërfaqja (1.5·(G + ψ2·Q)).");
+            if (!g2.NKnown) fd.Warnings.Add("Pa NEd nga MIDAS te kolonat: presioni u vlerësua nga zbritja e ngarkesave (G + Q, × SlsFactor).");
             if (g2.SigmaMin < -1) fd.Warnings.Add($"Trau ngrihet nga toka në një pjesë (σ = {g2.SigmaMin:0} kN/m²): kontrollo gjatësinë e konsolit ose lartësinë.");
             var worst = ribs.SelectMany(x => x.Ground!.Spans).ToList();
             if (worst.Count > 0)
@@ -976,8 +983,7 @@ public static class Footings
             double nMean = nEnds.Where(x => x > 0).DefaultIfEmpty(0).Average();
             double nTie = r.TieCoef * alpha * r.SoilS * nMean;
             double asN = nTie * 1000 / r.Fyd;
-            double[] top = { asMin + asN / 2, asMin + asN / 2, asMin + asN / 2 };
-            double[] bot = { asMin + asN / 2, asMin + asN / 2, asMin + asN / 2 };
+            double[] top = { asN / 2, asN / 2, asN / 2 }, bot = { asN / 2, asN / 2, asN / 2 };
             double shear = 0;
             if (strap.TryGetValue(t.Id, out var st))
             {
@@ -990,6 +996,7 @@ public static class Footings
                 double mu = st.M * 1e6 / (b * d * d * r.Fcd);
                 if (mu > 0.295) bad.Add($"{(t.Mark.Length > 0 ? t.Mark : t.Id)} si tra balancues (M = {st.M:0} kNm, μ = {mu:0.00} > 0.295)");
             }
+            for (int i = 0; i < 3; i++) { top[i] = Math.Max(top[i], asMin); bot[i] = Math.Max(bot[i], asMin); }
             if (mid is { AsTop.Length: 3, AsBot.Length: 3 })
                 for (int i = 0; i < 3; i++) { top[i] = Math.Max(top[i], mid.AsTop[i]); bot[i] = Math.Max(bot[i], mid.AsBot[i]); }
             t.Req = new Requirement

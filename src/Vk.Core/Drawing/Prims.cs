@@ -434,7 +434,7 @@ public sealed class Drawing
         Add(new Hatch(new[] { at, at + new P2(-s / 2, s), at + new P2(0, s) }, Layers.Text));
         double x = left ? -s : s;
         Add(new Text(at + new P2(x, s + 0.6), 2.2, elev, Layers.Text, left ? HA.Right : HA.Left, VA.Bottom));
-        if (name.Length > 0) Add(new Text(at + new P2(x, -0.8), 1.8, name, Layers.Text, left ? HA.Right : HA.Left, VA.Top));
+        if (name.Length > 0 && name != elev) Add(new Text(at + new P2(x, -0.8), 1.8, name, Layers.Text, left ? HA.Right : HA.Left, VA.Top));
     }
 
     /// <summary>Titulli i pamjes: emri i nënvizuar + shkalla.</summary>

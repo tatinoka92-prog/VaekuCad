@@ -244,6 +244,8 @@ public sealed class Urim
     public int BeamStirrupDiaMax { get; set; } = 10;
     /// <summary>cotθ i shtyllave të shtypura për prerjen e trarëve (EC2 6.2.3(2): 1–2.5). 1 (45°) si te DCH në zonat kritike (EC8 5.5.3.1.2(2)): më shumë stafa.</summary>
     public double BeamCot { get; set; } = 1.0;
+    /// <summary>Trau pa forca nga MIDAS armohet nga vlerësimi i ngarkesave vertikale (<see cref="Analysis.BeamGravity"/>); false = vetëm hekuri më i pakët.</summary>
+    public bool BeamFromLoads { get; set; } = true;
     /// <summary>Kufiri i zhvendosjes së katit dr·ν/h (EC8 4.4.3.2(1)): 0.005 me mure mbushëse të brishta, 0.0075 duktile, 0.010 pa lidhje me strukturën.</summary>
     public double DriftLimit { get; set; } = 0.005;
     /// <summary>Largësia mesatare më e vogël ndërmjet degëve kur shtohen për prerjen (që betoni të kalojë); asnjëherë dy degë nën 5 cm.</summary>

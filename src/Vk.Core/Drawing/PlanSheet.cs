@@ -291,7 +291,7 @@ public static partial class PlanSheet
                     if (capPoly is not null || dropPoly is not null) head = new ColHead(cap, capPoly, dropPoly, G(colLoc), s.Global(c0.X, c0.Y, z).XY);
                 }
                 fl.Cuts.Add(new CutEl(poly, true, s.Mark.Length > 0 ? s.Mark : "K", size, Geo.BoundsOf(poly).Center, false, "", false, !above,
-                                      onSlab, st.Col.Req?.NEd ?? 0, head) { Id = st.Col.Id, Dz = zc - z, Through = through, Free = !above && zc - z > ZTol && At(st.Z0) });
+                                      onSlab, st.Col.Req?.Foot ?? 0, head) { Id = st.Col.Id, Dz = zc - z, Through = through, Free = !above && zc - z > ZTol && At(st.Z0) });
             }
 
             // muret: dyert dhe dritaret që pret prerja (1 m mbi soletë) lënë boshllëk
@@ -1464,6 +1464,23 @@ public static partial class PlanSheet
                 var (t, tb) = spots.Select(q => { var b = Box.Empty; q.Extend(ref b); return (T: q, B: b); }).MinBy(q => occupied.Count(z => z.Overlaps(q.B, 0.1)));
                 d.Add(t); occupied.Add(tb); Tag(n0, PlanNotes.Stair, $"{lev}|supozuar|{io}", c, shape: new[] { o });
             }
+            // hapjet: diagonalet dhe përmasa në mes, si në çdo plan strukturash
+            if (On(PlanNotes.Opening))
+                foreach (var (o, io) in OpeningsOf(fl).Select((q, i) => (q, i)))
+                {
+                    int n0 = d.Items.Count; var q = Ms(o.P); var c = M(o.C); double h = 1.8 * Z(PlanNotes.Opening), rot = Math.Atan2(o.U.Y, o.U.X), tw = TextMetrics.Width(o.Size, h) + 1.6;
+                    double lu = (o.P[1] - o.P[0]).Len * k, lv = (o.P[2] - o.P[1]).Len * k; bool turn = tw > lu && lv > lu; if (turn) (lu, rot) = (lv, rot + Math.PI / 2);
+                    bool text = tw <= lu && h + 1 <= Math.Min((o.P[1] - o.P[0]).Len, (o.P[2] - o.P[1]).Len) * k; var tu = new P2(Math.Cos(rot), Math.Sin(rot)); var tb = new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }.Select(x => c + tu * (x.Item1 * tw / 2) + tu.Perp * (x.Item2 * (h / 2 + 0.7))).ToList();
+                    foreach (var v in q)
+                    {
+                        // diagonalja ndalet te kutia e shkrimit
+                        double t = 1; if (text) for (int i = 0; i < 4; i++) { var (a, b) = (tb[i], tb[(i + 1) % 4]); var r0 = c - v; var s0 = b - a; double det = r0.X * -s0.Y + s0.X * r0.Y; if (Math.Abs(det) < 1e-9) continue; var w0 = a - v; double x = (w0.X * -s0.Y + s0.X * w0.Y) / det, y = (r0.X * w0.Y - r0.Y * w0.X) / det; if (x is > 0 and < 1 && y is >= 0 and <= 1) t = Math.Min(t, x); }
+                        d.L(v, v + (c - v) * t, Layers.Thin);
+                    }
+                    if (rot > Math.PI / 2 + 1e-6) rot -= Math.PI; else if (rot <= -Math.PI / 2 + 1e-6) rot += Math.PI;
+                    if (text) { d.Add(new Text(c, h, o.Size, Layers.Text, HA.Center, VA.Middle, rot)); occupied.Add(Geo.BoundsOf(tb)); }
+                    Tag(n0, PlanNotes.Opening, $"{lev}|{io}", c, shape: new[] { q });
+                }
             // ---- 6. etiketat: kolonat (kuti stadium), muret, kafazi, trarët ----
             // vendet që etiketat e elementeve të pjerrëta i shmangin: betoni i prerë, shkallët (shumë) dhe trarët (më pak)
             var taken = cutPolys.Select(q => (Poly: Ms(q), W: 6.0)).Concat(fl.Stairs.Select(q => (Poly: Ms(q.Poly), W: 6.0))).Concat(fl.Beams.Select(b => (Poly: Ms(b.Poly), W: 1.0))).ToList();
@@ -1950,6 +1967,23 @@ public static partial class PlanSheet
             if (!Clash(q)) continue;
             double w = TextMetrics.Width(q.Value, q.TextH), room = ((q.B - q.A).Len - w) / 2 - 1;
             foreach (double sh in new[] { w, -w, 1.5 * w, -1.5 * w }) if (Math.Abs(sh) <= room && q with { Shift = sh } is var mv && !Clash(mv)) { d.Items[i] = mv; break; }
+        }
+        // shifra e zinxhirit nuk bie mbi vijën e një aksi (gjithsej e ka mesin shpesh mu te aksi): kalon te vendi më i afërt bosh mes dy akseve
+        var lines = ax is null ? gx.Select(g => (P: new P2(g.X * k, 0), U: new P2(0, 1))).Concat(gy.Select(g => (P: new P2(0, g.Y * k), U: new P2(1, 0)))).ToList()
+                               : ax.Sides.SelectMany(s => s.Axes.Where(a => grids.Contains(a.G)).Select(a => (P: s.M * (a.At * k), U: s.N))).ToList();
+        for (int i = chains0; i < d.Items.Count; i++)
+        {
+            if (d.Items[i] is not Dim q || q.Lift != 0) continue;
+            var u = (q.B - q.A).Unit; double len = (q.B - q.A).Len, half = TextMetrics.Width(q.Value, q.TextH) / 2 + 0.7, at = len / 2 + q.Shift;
+            var cross = lines.Where(l => Math.Abs(u.Cross(l.U)) > 0.5).Select(l => (l.P - q.DA).Cross(l.U) / u.Cross(l.U)).Where(t => t > 0.5 && t < len - 0.5).OrderBy(t => t).ToList();
+            if (!cross.Any(t => Math.Abs(t - at) < half)) continue;
+            var ends = cross.Prepend(0).Append(len).ToList();
+            foreach (double t in Enumerable.Range(1, ends.Count - 1).Where(j => ends[j] - ends[j - 1] >= 2 * half).Select(j => Math.Clamp(at, ends[j - 1] + half, ends[j] - half)).OrderBy(t => Math.Abs(t - at)))
+            {
+                var mv = q with { Shift = t - len / 2 };
+                if (d.Items.Skip(chains0).Where((_, j) => j != i - chains0).OfType<Dim>().Any(y => y.TextBox.Overlaps(mv.TextBox, 0))) continue;
+                d.Items[i] = mv; break;
+            }
         }
         void OutAny(List<P2> pts, double off, string side, string what)
         {
@@ -2887,6 +2921,29 @@ public static partial class PlanSheet
     static readonly Regex CoreMark = new(@"^((?:ASH|LIFT|KAFAZ|CORE|ELEV|BERTH|BËRTH)[A-ZË]*(?:[-_ .]?[A-Z]?\d+)?)[-_ .](?:[NSEWVLPJ]|M?\d+)(?:[-_ .]\d+)*$", RegexOptions.IgnoreCase);
 
     /// <summary>Kafazi të cilit i takon muri: ai i njohur nga lidhjet, ose emri i përbashkët i mureve "ASH-A1-N-1", "ASH-A1-E-1" → "ASH-A1".</summary>
+    internal sealed record PlanOpening(List<P2> P, P2 C, P2 U, string Size);
+
+    /// <summary>
+    /// Hapjet drejtkëndore të katit: vendet pa beton të rrethuara nga soletat, trarët dhe muret – si vrimë e soletës ose si cep i lënë bosh
+    /// mes dy soletave. Jo pusi i ashensorit, jo vendi i shkallës, jo oborri (brinja mbi 5 m).
+    /// </summary>
+    internal static List<PlanOpening> OpeningsOf(Floor fl) => Memo.GetValue(fl, f =>
+    {
+        var res = new List<PlanOpening>(); if (f.Slabs.Count == 0) return res;
+        Region2.Set S(IReadOnlyList<P2> q) => Region2.Of(Geo.Area(q.ToList()) >= 0 ? q : q.Reverse().ToList());
+        var solid = f.Slabs.Select(s => Region2.Of(s.Holes.Select(h => (IReadOnlyList<P2>)h).Prepend(s.Outer))).Concat(f.Beams.Select(b => S(b.Poly))).Concat(f.Cuts.Select(c => S(c.Poly))).ToList();
+        var stairs = f.Stairs.Select(t => t.Poly).ToList(); var cores = f.Cuts.Where(q => !q.Column && CoreOf(q) is not null).GroupBy(CoreOf).Select(g => Geo.BoundsOf(g.SelectMany(q => q.Poly).ToList())).ToList();
+        foreach (var l0 in Region2.Union(solid).Where(l => Geo.Area(l) < -0.04e6))
+        {
+            var l = Geo.Clean(l0); if (l.Count < 3) continue; int m = Enumerable.Range(0, l.Count).MaxBy(i => (l[(i + 1) % l.Count] - l[i]).Len); var u = (l[(m + 1) % l.Count] - l[m]).Unit.Canon; if (Math.Abs(u.Y) > Math.Abs(u.X)) u = new P2(Math.Abs(u.Y), u.Y > 0 ? -u.X : u.X); var v = u.Perp;
+            double a0 = l.Min(q => q.Dot(u)), a1 = l.Max(q => q.Dot(u)), b0 = l.Min(q => q.Dot(v)), b1 = l.Max(q => q.Dot(v)), w = a1 - a0, h = b1 - b0;
+            if (Math.Min(w, h) < 200 || Math.Max(w, h) > 5000 || -Geo.Area(l) < 0.97 * w * h) continue;
+            var c = u * ((a0 + a1) / 2) + v * ((b0 + b1) / 2); if (cores.Any(b => b.Contains(c)) || stairs.Any(t => Geo.Inside(t, c) || Geo.Inside(l, Geo.Centroid(t)))) continue;
+            res.Add(new PlanOpening(new() { u * a0 + v * b0, u * a1 + v * b0, u * a1 + v * b1, u * a0 + v * b1 }, c, u, $"{Num.Cm(w)}x{Num.Cm(h)}"));
+        }
+        return res.OrderByDescending(o => Math.Round(o.C.Y / 100)).ThenBy(o => o.C.X).ToList();
+    });
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Floor, List<PlanOpening>> Memo = new();
     internal static string? CoreOf(CutEl c) => c.Column ? null : c.Core ? c.Asm : CoreMark.Match(c.Mark) is { Success: true } m ? m.Groups[1].Value : null;
 
     /// <summary>Zënia e një elementi: kutia e tij; elementi i pjerrët me kuti të vogla përgjatë vetes, që të mos zërë gjithë zonën përreth.</summary>
@@ -3403,7 +3460,9 @@ public static partial class PlanSheet
                 d.L(new P2(b.MinX + 1, b.Center.Y), new P2(b.MaxX - 1, b.Center.Y), Layers.Text);
             });
         if (kinds.Contains(SlabKind.HollowCore)) Row("Pllaka me zbrazëti 1.20 m (fugat)", b => { d.Add(new Hatch(R(b), Layers.PlanSlab)); d.L(new P2(b.Center.X, b.MinY), new P2(b.Center.X, b.MaxY), Layers.PlanBlock); });
-        if (fls.Any(f => f.Slabs.Any(s => s.Holes.Count > 0)))
+        if (fls.Any(f => OpeningsOf(f).Count > 0))
+            Row("Hapje në soletë: gjerësia x lartësia në plan (cm)", b => { d.Add(new PLine(R(b), true, Layers.PlanEdge)); d.L(new P2(b.MinX, b.MinY), new P2(b.MaxX, b.MaxY), Layers.Thin); d.L(new P2(b.MinX, b.MaxY), new P2(b.MaxX, b.MinY), Layers.Thin); });
+        else if (fls.Any(f => f.Slabs.Any(s => s.Holes.Count > 0)))
             Row("Hapje në soletë (shaht, shkallë)", b => d.Add(new PLine(R(b), true, Layers.PlanEdge)));
         Row("S20 / h=20: marka dhe trashësia; shigjetat = drejtimi i punës", b =>
         {
@@ -3474,8 +3533,8 @@ public static partial class PlanSheet
         {
             "Të gjitha përmasat janë në cm, kuotat në m.",
             $"Betoni {i.Concrete}; çeliku {i.Steel} (fyk = 500 MPa).",
-            $"Shtresat mbrojtëse: themele {Num.Cm(i.CoverFoundation)} cm, kolona {Num.Cm(i.CoverColumn)} cm, trarë {Num.Cm(i.CoverBeam)} cm, " +
-            $"mure {Num.Cm(i.CoverWall)} cm, soleta {Num.Cm(i.CoverSlab)} cm.",
+            $"Shtresat mbrojtëse: themele {Num.Cm5(i.CoverFoundation)} cm, kolona {Num.Cm5(i.CoverColumn)} cm, trarë {Num.Cm5(i.CoverBeam)} cm, " +
+            $"mure {Num.Cm5(i.CoverWall)} cm, soleta {Num.Cm5(i.CoverSlab)} cm.",
             "Trarët nën soletë me vijë të ndërprerë; kolonat dhe muret e prera me portokalli. Kuotat aks–faqe te çdo kolonë.",
             "Drita e çdo paneli matet ndërmjet faqeve të trarëve; shigjetat te rombi tregojnë drejtimin e punës së soletës.",
         };

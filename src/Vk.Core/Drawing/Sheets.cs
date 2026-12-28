@@ -61,7 +61,9 @@ public sealed class Sheet
     public List<string> Owners { get; } = new();
     /// <summary>Fleta i përket njërit prej elementeve të zgjedhur (marka ose çelësi i fletës).</summary>
     public bool OwnedBy(ICollection<string> marks) => marks.Contains(Key) || Owners.Any(marks.Contains);
-    public string Scales { get; set; } = "";
+    /// <summary>Shkallët e fletës ("1:50, 1:25"); e njëjta shkallë shkruhet një herë.</summary>
+    public string Scales { get => scales; set => scales = string.Join(", ", value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct()); }
+    string scales = "";
     public SheetFormat Format { get; set; } = Formats.A2;
     public Drawing Content { get; set; } = new();
     public List<string> Warnings { get; } = new();
@@ -186,7 +188,9 @@ public static class TitleBlock
             double avail = y - yb - 8;
             foreach (var h in new[] { 1.8, 1.6, 1.4, 1.25 })
             {
-                var blocks = notes.Select(n => Wrap(n, sw - 2 * pad - 3.2, h)).ToList();
+                // dhëmbëzimi sipas numrit më të gjatë: "10." nuk ngjitet me tekstin
+                double ind = Math.Max(3.2, TextMetrics.Width($"{notes.Count}.", h) + 0.8);
+                var blocks = notes.Select(n => Wrap(n, sw - 2 * pad - ind, h)).ToList();
                 double need = blocks.Sum(b => b.Count * h * 1.45 + 0.8);
                 if (need > avail && h > 1.25) continue;
                 d.T(new P2(sx0 + pad, y - pad), 1.8, "SHËNIME", Layers.Text, HA.Left, VA.Top, 0, true);
@@ -197,7 +201,7 @@ public static class TitleBlock
                     foreach (var ln in blocks[i])
                     {
                         if (yy - h < yb + 1) break;
-                        d.T(new P2(sx0 + pad + 3.2, yy), h, ln, Layers.Text, HA.Left, VA.Top);
+                        d.T(new P2(sx0 + pad + ind, yy), h, ln, Layers.Text, HA.Left, VA.Top);
                         yy -= h * 1.45;
                     }
                     yy -= 0.8;

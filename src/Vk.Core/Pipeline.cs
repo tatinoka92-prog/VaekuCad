@@ -209,6 +209,8 @@ public static class Pipeline
         if (ForceDesign.Apply(p, r) is { Columns: > 0 } or { Beams: > 0 }) log.Add($"MIDAS: forcat e analizës për {p.Results!.Members.Count} kolona dhe trarë (marrë më {p.Results.When:dd.MM.yyyy HH:mm}).");
         // seksionet e kolonave të ndryshuara në plugin: para trarëve (faqet e mbështetjeve) dhe kolonave
         ColumnAnalysis.ApplySections(p, manual, r);
+        // trarët pa forca: vlerësimi nga ngarkesat vertikale, që hekuri të mos mbetet te minimumi
+        if (BeamGravity.Apply(p, r) is > 0 and var est) log.Add($"Trarët: {est} pa forca nga MIDAS u llogaritën nga ngarkesat vertikale (1.35·G + 1.5·Q, pa tërmet) – vlerësim, derisa të vijnë forcat e analizës.");
         // trarët para kolonave: kolona e fortë – tra i dobët (EC8 4.4.2.3) llogaritet me hekurin e vërtetë të trarëve
         if (p.Of(Cat.Beam).Any()) BeamDetailer.Run(p, r, log);
         int n = ColumnDetailer.Run(p, r, log, manual);

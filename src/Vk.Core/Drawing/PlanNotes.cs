@@ -62,13 +62,13 @@ public enum NoteAlign { Left, CenterX, Right, Top, CenterY, Bottom }
 public sealed partial class PlanNotes
 {
     public const string Column = "kolona", Wall = "mur", Core = "kafaz", Beam = "tra", Slab = "soletë", AxisFace = "aks-faqe", WallDim = "kuota-mur", Span = "drita",
-                        Joist = "traveta", Outer = "kuota-jashtë", Axis = "akse", Pile = "pilota", Head = "koka", Stair = "shkallë", Ramp = "rampa", Radial = "harqe", Title = "titulli", Tower = "kulla", Own = "shkrim";
+                        Joist = "traveta", Outer = "kuota-jashtë", Axis = "akse", Pile = "pilota", Head = "koka", Stair = "shkallë", Ramp = "rampa", Radial = "harqe", Title = "titulli", Tower = "kulla", Own = "shkrim", Opening = "hapje";
 
     /// <summary>Llojet me emrin për përdoruesin; Dim = kuota (jo etiketa).</summary>
     public static readonly (string Key, string Name, bool Dim)[] Classes =
     {
         (Column, "Etiketat e kolonave", false), (Wall, "Etiketat e mureve", false), (Core, "Etiketa e kafazit", false), (Beam, "Etiketat e trarëve", false),
-        (Slab, "Rombet e soletave", false), (Stair, "Shënimet e shkallëve", false), (Ramp, "Shënimet e rampës", false), (Pile, "Etiketat e pilotave", false), (Head, "Etiketat e kapitelave", false),
+        (Slab, "Rombet e soletave", false), (Opening, "Hapjet e soletave (diagonalet, përmasat)", false), (Stair, "Shënimet e shkallëve", false), (Ramp, "Shënimet e rampës", false), (Pile, "Etiketat e pilotave", false), (Head, "Etiketat e kapitelave", false),
         (AxisFace, "Kuotat aks–faqe te kolonat", true), (WallDim, "Kuotat e mureve dhe kafazit", true), (Span, "Dritat e paneleve", true), (Joist, "Kuotat e travetave", true),
         (Outer, "Kuotat e jashtme", true), (Radial, "Këndet dhe rrezet", true), (Axis, "Kutitë e akseve", false), (Tower, "Gjurma dhe emri i kullave", false), (Title, "Titulli i planit", false), (Mine, "Kuotat e mia", true), (Own, "Shkrimet dhe shënimet e mia", false),
     };

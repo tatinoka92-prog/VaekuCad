@@ -305,6 +305,12 @@ public static class BeamDetailer
             CoveredExtras(dT, dE, nTl, nTr);
             SideBars(dB, dT);
             // ---------------- stafat
+            // prerja nga kapaciteti me shufrat që u vendosën vërtet (prerjet, simetria dhe shtesat mund ta kenë shtuar hekurin te faqja)
+            foreach (var s in spans.Where(s => s.Req.F is { Quake: true }))
+            {
+                var e = Checks.Checker.EndSteel(ln, s, c); cap[s] = ForceDesign.Capacity(s, e.TopI, e.BotI, e.TopJ, e.BotJ, c, r);
+                if (sCritOv <= 0 && ShearPick(s) is var re && re.Legs == shear[s].Legs && re.Dia <= dst) shear[s] = re;
+            }
             foreach (var s in spans) Stirrups(s, ln.Rebar.Any(x => x.Part is BeamPart.BotFit or BeamPart.TopFit) ? Math.Min(fit, Math.Min(dB, dT)) : Math.Min(dB, dT));
             // zgjedhjet (redaktori live i tregon si vlerat aktuale, me çelësat e ndryshimeve me dorë)
             int[] nTe = nTl.Zip(nTr, Math.Max).ToArray();

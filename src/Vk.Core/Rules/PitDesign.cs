@@ -205,7 +205,7 @@ public sealed class PitDesign
             if (raft is null) pd.Warnings.Add($"Gropa {pd.Mark}: nuk u gjet radieri sipër saj – thellësia u mor 1.40 m.");
             if (Math.Abs(Geo.Area(poly)) < bb.W * bb.H * 0.97)
                 pd.Warnings.Add($"Gropa {pd.Mark}: konturi nuk është drejtkëndësh – armimi sipas drejtkëndëshit përreth.");
-            Design(p, pd, r, p.Manual.Get(Kind, e.Id));
+            Design(p, pd, r, p.Manual.Get(Kind, e.Id), designs?.Where(x => x.Raft && x.Fl.Slabs.Any(s => s.Kind == SlabKind.Raft && Geo.Inside(s.Outer, c))).Select(x => x.Q).DefaultIfEmpty(0).Max() ?? 0);
             p.Chosen[$"{Kind}:{e.Id}"] = pd.Values();
             var same = res.FirstOrDefault(x => x.Key == pd.Key);
             if (same is not null) { same.Same++; same.Ids.Add(e.Id); continue; }
@@ -236,16 +236,19 @@ public sealed class PitDesign
         ["fundi"] = $"Ø{DU:0}/{Num.Cm5(SU)}", ["muret"] = $"Ø{DL:0}/{Num.Cm5(SL)}", ["gjatësoret"] = $"Ø{DH:0}/{Num.Cm5(SH)}",
     };
 
-    static void Design(VkProject p, PitDesign pd, Urim r, IReadOnlyDictionary<string, string> man)
+    static void Design(VkProject p, PitDesign pd, Urim r, IReadOnlyDictionary<string, string> man, double raftQ)
     {
         double fck = r.Fck, fyk = r.Fyk;
-        // ---- ngarkesat: presioni neto i tokës nën radier (ngarkesat e kolonave mbi radier / sipërfaqja e tij)
-        double nSum = p.Of(Cat.Column).Where(e => e.Req is not null && Math.Abs(Math.Min(e.P1.Z, e.P2.Z) - pd.Z0) <= 150).Sum(e => e.Req!.NEd);
+        // ---- ngarkesat: i njëjti presion neto i tokës si radieri; pa të, ngarkesat e kolonave mbi radier / sipërfaqja e tij
+        double nSum = p.Of(Cat.Column).Where(e => e.Req is not null && Math.Abs(Math.Min(e.P1.Z, e.P2.Z) - pd.Z0) <= 150).Sum(e => e.Req!.Foot);
         var raft = p.Elements.FirstOrDefault(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft
                                                   && Geo.Inside(e.Outline.Select(q => q.XY).ToList(), new P2((pd.X0 + pd.X1) / 2, (pd.Y0 + pd.Y1) / 2)));
         double area = raft is null ? 0 : Math.Abs(Geo.Area(raft.Outline.Select(q => q.XY).ToList())) / 1e6;
         double qNet = area > 0 ? nSum / area : 0;
-        pd.Q = Math.Max(r.SoilNetMin, Math.Ceiling(qNet / 5) * 5);
+        pd.Q = Math.Max(raftQ, Math.Max(r.SoilNetMin, Math.Ceiling(qNet / 5) * 5));
+        double ground = p.Levels.Count > 0 ? p.Levels.Where(l => l.Elev <= 100).Select(l => l.Elev).DefaultIfEmpty(0).Max() : 0;
+        // uji nën fund: 1.35·γw·h − 1.0·pesha e pllakës (pa ngarkesat sipër), kur e kalon presionin e tokës
+        double head = r.WaterDepth >= 0 ? Math.Max(0, (ground - r.WaterDepth * 1000 - (pd.Zf - pd.Tf)) / 1000) : 0, lift = 1.35 * 10 * head - 25 * pd.Tf / 1000; bool wet = lift > pd.Q; if (wet) pd.Q = Math.Ceiling(lift / 5) * 5;
 
         // ---- fundi: inkastruar te muret, drejtimi i shkurtër (në anën e sigurisë, si pllakë njëdrejtimëshe)
         // muret ndarëse e ndajnë fundin në qeliza: hapësira = qeliza më e madhe në drejtimin e shkurtër
@@ -277,14 +280,13 @@ public sealed class PitDesign
         }
         pd.DU = du; pd.SU = sp; pd.MFloor = mSup; pd.AsFloorReq = need; pd.AsFloorProv = prov;
         bool okF = prov >= need - 1e-6;
-        pd.Checks.Add($"Fundi: q = {pd.Q:0} kN/m² (presioni neto i tokës), l = {lxm:0.00} m, M = ql²/12 = {mSup:0.0} kNm/m, " +
+        pd.Checks.Add($"Fundi: q = {pd.Q:0} kN/m² ({(wet ? $"uji {Num.F(head, "0.0")} m nga poshtë, 1.35·γw·h − pesha" : "presioni neto i tokës")}), l = {lxm:0.00} m, M = ql²/12 = {mSup:0.0} kNm/m, " +
                       $"As,nev = {need:0} mm²/m {(okF ? "≤" : ">")} Ø{du:0}/{Num.Cm5(sp)} = {prov:0} mm²/m {(okF ? "✓" : "✗")}");
         if (!okF) { pd.Fail = true; pd.Warnings.Add($"Gropa {pd.Mark}: fundi nuk kalon (As,nev {need:0} > {prov:0} mm²/m) – rrit trashësinë e fundit."); }
 
-        // ---- muret: shtytja e dheut në qetësi në fund të gropës, inkastruar te radieri dhe te fundi
-        double ground = p.Levels.Count > 0 ? p.Levels.Where(l => l.Elev <= 100).Select(l => l.Elev).DefaultIfEmpty(0).Max() : 0;
+        // ---- muret: shtytja e dheut (dhe e ujit) në qetësi në fund të gropës, inkastruar te radieri dhe te fundi
         double zDepth = Math.Max(0, (ground - pd.Zf) / 1000);
-        pd.PWall = r.SoilK0 * (r.SoilGamma * zDepth + r.Surcharge);
+        pd.PWall = WallDesign.EarthLoad(ground, r, 1.35, 1.5)(pd.Zf);
         double hw = Math.Max(0.3, ((pd.Z0 - pd.Hr / 2) - (pd.Zf - pd.Tf / 2)) / 1000);
         pd.MWall = pd.PWall * hw * hw / 12;
         double dw = pd.Tw - pd.Cover - dl0 / 2;
@@ -300,7 +302,7 @@ public sealed class PitDesign
         if (ManualValues.Mesh(man, "muret") is { } mw) { dl = mw.D; sl = mw.S; wProv = Urim.Area(dl) * 1000 / sl; pd.Manual = true; }
         pd.DL = dl; pd.SL = sl; pd.AsWallReq = wNeed; pd.AsWallProv = wProv;
         bool okW = wProv >= wNeed - 1e-6;
-        pd.Checks.Add($"Muret: p = K0·(γ·z + q) = {r.SoilK0:0.0}·({r.SoilGamma:0}·{zDepth:0.0} + {r.Surcharge:0}) = {pd.PWall:0} kN/m², h = {hw:0.00} m, " +
+        pd.Checks.Add($"Muret: p = 1.35·{(head > 0 ? "(K0·γ′·z + uji)" : "K0·γ·z")} + 1.5·K0·q = {pd.PWall:0} kN/m² (z = {zDepth:0.0} m, K0 = {r.SoilK0:0.0}, γ = {r.SoilGamma:0}, q = {r.Surcharge:0}), h = {hw:0.00} m, " +
                       $"M = ph²/12 = {pd.MWall:0.0} kNm/m, As,nev = {wNeed:0} mm²/m {(okW ? "≤" : ">")} sythe Ø{dl:0}/{Num.Cm5(sl)} = {wProv:0} mm²/m {(okW ? "✓" : "✗")}");
         if (!okW) { pd.Fail = true; pd.Warnings.Add($"Gropa {pd.Mark}: muret nuk kalojnë – rrit trashësinë e mureve."); }
         // gjatësoret ≥ 25% e vertikaleve dhe ≥ 0.001·Ac (EC2 9.6.3), hapi ≤ 200 (Urimi)

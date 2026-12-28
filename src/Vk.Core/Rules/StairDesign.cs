@@ -742,8 +742,15 @@ public static class StairDesign
     /// <summary>Numrat e pozicioneve dhe hekurat tërthorë të pushimit (në të dy faqet).</summary>
     static void Number(StairCaseDesign sc, Urim r)
     {
-        int nr = 1;
-        foreach (var f in sc.Flights) foreach (var b in f.Bars) b.Nr = nr++;
+        // e njëjta shufër (Ø, forma, gjatësia) ka një numër të vetëm në të gjitha krahët dhe pushimet: në kantier është një copë
+        int nr = 1; var seen = new Dictionary<string, int>();
+        void Set(PitBar b)
+        {
+            string key = b.Runs is null ? $"{b.Dia}|{b.Shape}|{b.Role}|{Num.K(b.Length)}|{string.Join(";", b.Sketch.Select(q => $"{Num.K(q.X, 5)},{Num.K(q.Y, 5)}"))}" : $"#{nr}";
+            if (!seen.TryGetValue(key, out int n)) seen[key] = n = nr++;
+            b.Nr = n;
+        }
+        foreach (var f in sc.Flights) foreach (var b in f.Bars) Set(b);
         foreach (var ld in sc.Landings)
         {
             var f0 = sc.Flights.First(f => f.F.Lower.Id == ld.Id || f.F.Upper.Id == ld.Id);
@@ -751,7 +758,7 @@ public static class StairDesign
             int n = (int)Math.Floor((ld.Depth - 2 * c) / s + 1e-9) + 1;
             double lw = Num.Up(ld.Width - 2 * c, 50);
             var b = Bar("pushimi tërthor", f0.DiaD, s, 2 * n, new List<P2> { new(0, 0), new(lw, 0) }, ld.Skew ? "poshtë e sipër; L mesatare, priten sipas konturës" : "poshtë e sipër");
-            b.Nr = nr++;
+            Set(b);
             sc.LandingBars.Add(b);
         }
     }

@@ -352,6 +352,8 @@ public sealed class PileDesign
         double d0c = pd.DSpiral;
         pd.LCr = Math.Min(pd.L, Num.Up(r.PileCritZone * D, 50));
         pd.SCr = Math.Max(50, Num.Down(Math.Min(Math.Min(8 * dia, 175), d0c / 2), 25));
+        // ngujimi i kokës si te zona kritike e kolonës: ωwd = 4·Asp·fyd/(s·D0·fcd) ≥ 0.08 (EC8-1 5.4.3.2.2(9))
+        double sW = 4 * Urim.Area(pd.DSp) * r.Fyd / (0.08 * d0c * r.Fcd); if (sW < pd.SCr) pd.SCr = Math.Max(50, sW >= 75 ? Num.Down(sW, 5) : Num.Down(sW, 25));
         pd.S = Math.Max(pd.SCr, Num.Down(Math.Min(Math.Min(20 * dia, D), Math.Min(400, r.PileSpiralMax)), 25));
         if (asShear > 0)
         {
@@ -720,15 +722,24 @@ public sealed class CapDesign
         }
 
         // ---- paraqitja e pilotave dhe brezat
+        // tërheqësi në një rresht mban shumën e forcave të pilotave në njërën anë të kolonës (ekuilibri i momentit), jo vetëm të njërës pilotë
+        static double Tie(IEnumerable<double> h) { double a = 0, b = 0; foreach (double x in h) if (x > 0) a += x; else b -= x; return Math.Max(a, b); }
         double D = cd.PileD, tol = 0.3 * D;
         var bb = cd.Bounds;
         bool collinear = n >= 2 && cd.Piles.All(q => Math.Abs(q.Y - cd.Piles[0].Y) < tol);
+        // një pilotë ose një rresht i vetëm nuk e mban momentin pingul: duhen trarët lidhës
+        double off = n == 1 ? e.Len : collinear ? Math.Abs(e.Y) : 0;
+        if (off > 50 && pTot > 0)
+        {
+            cd.Fail = true; cd.Warnings.Add($"Ngarkesa bie {Num.Cm(off)} cm jashtë {(n == 1 ? "pilotës" : "rreshtit të pilotave")}: momenti N·e = {pTot * off / 1000:0} kNm nuk mbahet nga pilotat – zhvendos pilotat ose jepja trarëve lidhës.");
+            cd.Checks.Add($"Ekuilibri: e = {Num.Cm(off)} cm pingul me pilotat, M = {pTot * off / 1000:0} kNm ✗");
+        }
         if (n == 1) cd.Layout = "1 pilotë";
         else if (collinear)
         {
             cd.Layout = $"{n} pilota në një vijë";
             double y = cd.Piles.Average(q => q.Y);
-            cd.Bands.Add(new CapBand { Kind = "u", Dir = new P2(1, 0), Through = new P2(0, y), T = H.Max(h => Math.Abs(h.X)) });
+            cd.Bands.Add(new CapBand { Kind = "u", Dir = new P2(1, 0), Through = new P2(0, y), T = Tie(H.Select(h => h.X)) });
         }
         else if (n == 3)
         {
@@ -769,7 +780,7 @@ public sealed class CapDesign
                 foreach (var ln in lines.Where(l => l.Count >= 2))
                 {
                     double at = ln.Average(i => kind == "u" ? cd.Piles[i].Y : cd.Piles[i].X);
-                    double t = ln.Max(i => Math.Abs(kind == "u" ? H[i].X : H[i].Y));
+                    double t = Tie(ln.Select(i => kind == "u" ? H[i].X : H[i].Y));
                     cd.Bands.Add(new CapBand { Kind = kind, Dir = dir, Through = kind == "u" ? new P2(0, at) : new P2(at, 0), T = t });
                 }
             }
@@ -781,6 +792,9 @@ public sealed class CapDesign
                 if (!inU && Math.Abs(H[i].X) > 1) foreach (var b in cd.Bands.Where(b => b.Kind == "u")) b.T = Math.Max(b.T, Math.Abs(H[i].X));
                 if (!inV && Math.Abs(H[i].Y) > 1) foreach (var b in cd.Bands.Where(b => b.Kind == "v")) b.T = Math.Max(b.T, Math.Abs(H[i].Y));
             }
+            // ekuilibri i gjithë kokës: brezat e një drejtimi bashkë mbajnë forcat e të gjitha pilotave në një anë të kolonës
+            foreach (var (kind, all) in new[] { ("u", Tie(H.Select(h => h.X))), ("v", Tie(H.Select(h => h.Y))) })
+                if (cd.Bands.Where(b => b.Kind == kind).ToList() is { Count: > 0 } bs && all - bs.Sum(b => b.T) is > 0 and var miss) foreach (var b in bs) b.T += miss / bs.Count;
         }
 
         // ---- shufrat e brezave: gjerësia maksimale 1.5D (jo më shumë se brezi paralel fqinj dhe skaji)
@@ -817,7 +831,8 @@ public sealed class CapDesign
         {
             var bbI = Geo.BoundsOf(Inset(cd.Outline, cd.Cover));
             double width = kind == "u" ? bbI.H : bbI.W;
-            double asMin = Eurocode.AsMinFlexure(width, cd.D, fck, r.Fyk);
+            // pilotat në një rresht: tërthor nuk ka përkulje, mjafton hekuri shpërndarës 20 % (EC2 9.3.1.1(2))
+            bool across = kind == "v" && collinear; double asMin = across ? 0.2 * cd.Bands.Sum(b => b.N * Urim.Area(b.Dia)) : Eurocode.AsMinFlexure(width, cd.D, fck, r.Fyk);
             var bs = cd.Bands.Where(b => Math.Abs(b.Dir.Dot(dir)) > 0.7).ToList();
             double have = 0; bool topped = false;
             for (int it = 0; it < 40; it++)
@@ -837,8 +852,8 @@ public sealed class CapDesign
             }
             bool okMin = have >= asMin - 1;
             cd.Checks.Add($"Drejtimi {kind}: As poshtë = {have:0} mm² " + (topped ? bs.Count > 0 ? "(brezat u plotësuan) " : $"(rrjeta /{Num.Cm(cd.MeshSpacing(dir))}) " : "")
-                          + (okMin ? "≥" : "<") + $" As,min = {asMin:0} mm² (EC2 9.2.1.1).");
-            if (!okMin) cd.Warnings.Add($"Drejtimi {kind}: As {have:0} < As,min {asMin:0} mm² – rrit Ø e rrjetës.");
+                          + (okMin ? "≥" : "<") + $" As,min = {asMin:0} mm² ({(across ? "20 % e brezit, EC2 9.3.1.1(2)" : "EC2 9.2.1.1")}).");
+            if (!okMin) cd.Fail = true; if (!okMin) cd.Warnings.Add($"Drejtimi {kind}: As {have:0} < As,min {asMin:0} mm² – rrit Ø e rrjetës.");
         }
         // brezat e të njëjtit drejtim (dhe tri anët e kokës me 3 pilota) me të njëjtat shufra: më i forti për të gjithë
         foreach (var g in cd.Bands.GroupBy(b => b.Kind == "anë" ? "anë" : b.Kind))
@@ -875,7 +890,7 @@ public sealed class CapDesign
             foreach (var (kind, dir) in new[] { ("u", new P2(1, 0)), ("v", new P2(0, 1)) })
             {
                 var bbI = Geo.BoundsOf(Inset(cd.Outline, cd.Cover));
-                double asMin = Eurocode.AsMinFlexure(kind == "u" ? bbI.H : bbI.W, cd.D, fck, r.Fyk);
+                double asMin = kind == "v" && collinear ? 0.2 * cd.Bands.Sum(b => b.N * Urim.Area(b.Dia)) : Eurocode.AsMinFlexure(kind == "u" ? bbI.H : bbI.W, cd.D, fck, r.Fyk);
                 double have = MeshRows(cd, dir, r).Count(m => m.Bottom) * Urim.Area(cd.MeshDia) + cd.Bands.Where(b => Math.Abs(b.Dir.Dot(dir)) > 0.7).Sum(b => b.N * Urim.Area(b.Dia));
                 cd.Checks.RemoveAll(x => x.StartsWith($"Drejtimi {kind}:")); cd.Warnings.RemoveAll(x => x.StartsWith($"Drejtimi {kind}:"));
                 bool ok = have >= asMin - 1;

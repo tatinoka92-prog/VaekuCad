@@ -1291,14 +1291,15 @@ public static class Checker
         ec.Provided = $"sipër {Describe(topD)} / poshtë {Describe(botD)}" + BeamStirrupText(spSt, a, u);
         int mainD = (int)lng.GroupBy(x => x.Dia).OrderByDescending(g => g.Count()).First().Key;
         string[] imj = sp.Left is null ? new[] { "skaji", "M", "rrënja" } : sp.Right is null ? new[] { "rrënja", "M", "skaji" } : Imj;
-        double[] rt = { q.TopI, q.TopM, q.TopJ }, rb = { q.BotI, q.BotM, q.BotJ };
+        double[] rt = { q.TopI, q.TopM, q.TopJ }, rb = { q.BotI, q.BotM, q.BotJ }; string by0 = q.Est ? "vlerësim" : "MIDAS";
         if (q.Known)
             for (int j = 0; j < 3; j++)
             {
-                if (rt[j] > 0) ec.Lines.Add(new($"As sipër në {imj[j]} (MIDAS)", "MIDAS", $"{top[j]:0} mm²", $"≥ {rt[j]:0} mm²", top[j] >= rt[j] - 1, $"{imj[j]} sipër: " + Deficit(rt[j] - top[j], mainD)));
-                if (rb[j] > 0) ec.Lines.Add(new($"As poshtë në {imj[j]} (MIDAS)", "MIDAS", $"{bot[j]:0} mm²", $"≥ {rb[j]:0} mm²", bot[j] >= rb[j] - 1, $"{imj[j]} poshtë: " + Deficit(rb[j] - bot[j], mainD)));
+                if (rt[j] > 0) ec.Lines.Add(new($"As sipër në {imj[j]} ({by0})", q.Est ? "EC2 6.1" : "MIDAS", $"{top[j]:0} mm²", $"≥ {rt[j]:0} mm²", top[j] >= rt[j] - 1, $"{imj[j]} sipër: " + Deficit(rt[j] - top[j], mainD)));
+                if (rb[j] > 0) ec.Lines.Add(new($"As poshtë në {imj[j]} ({by0})", q.Est ? "EC2 6.1" : "MIDAS", $"{bot[j]:0} mm²", $"≥ {rb[j]:0} mm²", bot[j] >= rb[j] - 1, $"{imj[j]} poshtë: " + Deficit(rb[j] - bot[j], mainD)));
             }
-        else ec.Lines.Add(new("As nga MIDAS", "MIDAS", "mungon", "As,nev I/M/J", true, "armim minimal – kontrollo me MIDAS"));
+        if (q.Est) ec.Lines.Add(new("Forcat e traut", "EN 1990 6.4.3.2", "vlerësim nga ngarkesat vertikale", "pa tërmet", true, "merr forcat nga MIDAS"));
+        else if (!q.Known) ec.Lines.Add(new("Forcat e traut", "MIDAS", "mungojnë: vetëm hekuri më i pakët", "As,nev I/M/J", true, "merr forcat nga MIDAS ose vendos ngarkesat"));
         // konsoli: skaji i lirë s'ka moment – minimumi i sipërm kërkohet te rrënja dhe mesi
         int[] jj = sp.Cantilever ? (sp.Left is null ? new[] { 1, 2 } : new[] { 0, 1 }) : new[] { 0, 1, 2 };
         double minTop = jj.Min(j => top[j]), minBot = jj.Min(j => bot[j]);
@@ -1406,13 +1407,14 @@ public static class Checker
         double lcr = dch ? 1.5 * sp.H : sp.H;
         double sc = dch ? Math.Min(Math.Min(sp.H / 4, 24 * dst), Math.Min(175, 6 * dbl)) : Math.Min(Math.Min(sp.H / 4, 24 * dst), Math.Min(225, 8 * dbl));
         double sn = Math.Min(0.75 * d, 300);
-        double cg = 0, ng = 0, first = 0;
+        double cg = 0, ng = 0, eg = 0, first = 0, fed = Math.Clamp(r.BeamDenseFraction, 0, 0.45) * sp.Ln;       // eg: hapi te skajet mbi tra, ku nuk ka zonë kritike por prerja është më e madhja
         if (xsS.Count > 0) first = Math.Max(xsS[0] - sp.Face0, sp.Face1 - xsS[^1]);
         for (int k = 1; k < xsS.Count; k++)
         {
             double g = xsS[k] - xsS[k - 1], m = (xsS[k] + xsS[k - 1]) / 2;
             bool crit = (sp.Left?.Critical == true && m < sp.Face0 + lcr) || (sp.Right?.Critical == true && m > sp.Face1 - lcr);
             if (crit) cg = Math.Max(cg, g); else ng = Math.Max(ng, g);
+            if (sp.Left is { Critical: false } && m < sp.Face0 + fed || sp.Right is { Critical: false } && m > sp.Face1 - fed) eg = Math.Max(eg, g);
         }
         if (sp.Left?.Critical == true || sp.Right?.Critical == true)
             ec.Lines.Add(new($"Hapi i stafave në zonën kritike (lcr = {lcr / 10:0} cm)", dch ? "EC8 5.5.3.1.3(6)" : "EC8 5.4.3.1.2(6)",
@@ -1449,8 +1451,8 @@ public static class Checker
             if (q.F is { } sf)
             {
                 // zonat veç: skajet me hapin e dendur, mesi me hapin e vet; prerja është më e madhja e analizës dhe e kapacitetit
-                var cap = ForceDesign.Capacity(sp, top[0], bot[0], top[2], bot[2], cover, r); double sEnd = cg > 0 ? cg : smax, sMid = ng > 0 ? ng : sEnd, per = legs * Urim.Area(dst) * 1000, vEnd = Math.Max(Math.Max(sf.VI, sf.VJ), Math.Max(cap[0], cap[2])), vMid = Math.Max(sf.VM, cap[1]);
-                double rEnd = ForceDesign.VRds(per / sEnd, sp.H, cover, r), rMid = ForceDesign.VRds(per / sMid, sp.H, cover, r), rMax = ForceDesign.VRdMax(sp.B, sp.H, cover, r); string by = Math.Max(cap[0], cap[2]) > Math.Max(sf.VI, sf.VJ) ? $"nga kapaciteti, γRd = {r.GammaRdBeam:0.0}" : "nga analiza";
+                var cap = ForceDesign.Capacity(sp, top[0], bot[0], top[2], bot[2], cover, r); double sEnd = Math.Max(cg, eg) > 0 ? Math.Max(cg, eg) : smax, sMid = ng > 0 ? ng : sEnd, per = legs * Urim.Area(dst) * 1000, vEnd = Math.Max(Math.Max(sf.VI, sf.VJ), Math.Max(cap[0], cap[2])), vMid = Math.Max(sf.VM, cap[1]);
+                double rEnd = ForceDesign.VRds(per / sEnd, sp.H, cover, r), rMid = ForceDesign.VRds(per / sMid, sp.H, cover, r), rMax = ForceDesign.VRdMax(sp.B, sp.H, cover, r); string by = Math.Max(cap[0], cap[2]) > Math.Max(sf.VI, sf.VJ) ? $"nga kapaciteti, γRd = {r.GammaRdBeam:0.0}" : q.Est ? "nga ngarkesat" : "nga analiza";
                 ec.Lines.Add(new($"Prerja te skajet VEd ≤ VRd,s ({by})", "EC2 6.2.3(3), EC8 5.4.2.2", $"{vEnd:0} kN", $"≤ {rEnd:0} kN", vEnd <= rEnd * 1.005, "stafa më të dendura, Ø më i madh ose më shumë këmbë")); ec.Bars(vEnd / Math.Max(rEnd, 1), "V te skajet");
                 ec.Lines.Add(new("Prerja në mes VEd ≤ VRd,s", "EC2 6.2.3(3)", $"{vMid:0} kN", $"≤ {rMid:0} kN", vMid <= rMid * 1.005, "ul hapin e stafave në mes")); ec.Bars(vMid / Math.Max(rMid, 1), "V në mes");
                 double v = Math.Max(vEnd, vMid); ec.Lines.Add(new("Shtypja e betonit nga prerja VEd ≤ VRd,max", "EC2 6.2.3(3)", $"{v:0} kN", $"≤ {rMax:0} kN", v <= rMax, "rrit gjerësinë ose lartësinë e traut")); ec.Uses(v / Math.Max(rMax, 1), "V");
@@ -1488,7 +1490,7 @@ public static class Checker
         ec.Lines.Add(new($"Largësia tërthore e degëve të stafave ({few} degë)", "EC2 9.2.2(8)", $"{tg:0} mm", $"≤ {tLim:0} mm", tg <= tLim + 5, "shto stafë të brendshme (më shumë degë)"));
         // Asw/s e çdo hapi: vendi më i dobët i dy skajeve të tij
         double dense = Math.Clamp(r.BeamDenseFraction, 0, 0.45) * sp.Ln, end = double.MaxValue, mid = double.MaxValue;
-        void Put(double s, double v) { if (sp.Left?.Critical == true && s < sp.Face0 + dense || sp.Right?.Critical == true && s > sp.Face1 - dense) end = Math.Min(end, v); else mid = Math.Min(mid, v); }
+        void Put(double s, double v) { if (sp.Left is not null && s < sp.Face0 + dense || sp.Right is not null && s > sp.Face1 - dense) end = Math.Min(end, v); else mid = Math.Min(mid, v); }
         for (int k = 1; k < pl.Count; k++) { double g = Math.Max(pl[k].S - pl[k - 1].S, 1); Put((pl[k].S + pl[k - 1].S) / 2, Math.Min(pl[k].A, pl[k - 1].A) / g * 1000); }
         if (pl.Count == 1) mid = pl[0].A / Math.Max(sp.Ln, 1) * 1000;
         double all = Math.Min(end, mid); if (end == double.MaxValue) end = all; if (mid == double.MaxValue) mid = all;
@@ -1498,7 +1500,7 @@ public static class Checker
         if (q.F is { } sf)
         {
             var cap = ForceDesign.Capacity(sp, ends[0], ends[1], ends[2], ends[3], cover, r); double vEnd = Math.Max(Math.Max(sf.VI, sf.VJ), Math.Max(cap[0], cap[2])), vMid = Math.Max(sf.VM, cap[1]);
-            double rEnd = ForceDesign.VRds(end, sp.H, cover, r), rMid = ForceDesign.VRds(mid, sp.H, cover, r), rMax = ForceDesign.VRdMax(sp.B, sp.H, cover, r); string by = Math.Max(cap[0], cap[2]) > Math.Max(sf.VI, sf.VJ) ? $"nga kapaciteti, γRd = {r.GammaRdBeam:0.0}" : "nga analiza";
+            double rEnd = ForceDesign.VRds(end, sp.H, cover, r), rMid = ForceDesign.VRds(mid, sp.H, cover, r), rMax = ForceDesign.VRdMax(sp.B, sp.H, cover, r); string by = Math.Max(cap[0], cap[2]) > Math.Max(sf.VI, sf.VJ) ? $"nga kapaciteti, γRd = {r.GammaRdBeam:0.0}" : q.Est ? "nga ngarkesat" : "nga analiza";
             ec.Lines.Add(new($"Prerja te skajet VEd ≤ VRd,s ({by})", "EC2 6.2.3(3), EC8 5.4.2.2", $"{vEnd:0} kN", $"≤ {rEnd:0} kN", vEnd <= rEnd * 1.005, "stafa më të dendura, Ø më i madh ose më shumë këmbë")); ec.Bars(vEnd / Math.Max(rEnd, 1), "V te skajet");
             ec.Lines.Add(new("Prerja në mes VEd ≤ VRd,s", "EC2 6.2.3(3)", $"{vMid:0} kN", $"≤ {rMid:0} kN", vMid <= rMid * 1.005, "ul hapin e stafave në mes")); ec.Bars(vMid / Math.Max(rMid, 1), "V në mes");
             double v = Math.Max(vEnd, vMid); ec.Lines.Add(new("Shtypja e betonit nga prerja VEd ≤ VRd,max", "EC2 6.2.3(3)", $"{v:0} kN", $"≤ {rMax:0} kN", v <= rMax, "rrit gjerësinë ose lartësinë e traut")); ec.Uses(v / Math.Max(rMax, 1), "V");
@@ -1960,6 +1962,13 @@ public static class Checker
     /// Shufra e pjesës fqinje që kalon nyjen e ndarë të hapësirës (hap, thyerje konkave) dhe ankorohet brenda saj: pjesa e saj në
     /// këtë anë të nyjes është më e shkurtër se në anën tjetër.
     /// </summary>
+    /// <summary>As e vendosur te dy skajet e hapësirës (sipër/poshtë I, sipër/poshtë J), aty ku e lexon kontrolli: me të llogaritet prerja nga kapaciteti.</summary>
+    internal static (double TopI, double BotI, double TopJ, double BotJ) EndSteel(BeamLine ln, BeamSpan sp, double cover)
+    {
+        var own = ln.Rebar.Where(x => x.Shape is not ("stafe" or "C" or "kapak" or "rreth" or "spirale") && x.Part != BeamPart.Side && AlongAxis(x, ln.U) >= 0.5 && !Foreign(ln, sp, x, cover)).ToList(); double off = Math.Min(0.1 * sp.Ln, 500), hv = sp.H / sp.Cos;
+        (double T, double B) At(double s) { double z = sp.TopAt(s); var x = AsAcross(own, ln.A, ln.U, sp.Plane(s, 0).X, z - hv / 2, z - hv - 1); return (x.Top, x.Bot); }
+        var (i, j) = (At(sp.Face0 + off), At(sp.Face1 - off)); return (i.T, i.B, j.T, j.B);
+    }
     internal static bool Foreign(BeamLine ln, BeamSpan sp, RebarSet x, double cover)
     {
         if (ln.Flat && ln.Spans.All(q => Math.Abs(q.H - sp.H) < 20)) return false;

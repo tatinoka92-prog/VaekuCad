@@ -101,7 +101,7 @@ public static class BeamCurve
         if (q.F is not null)
             foreach (var e in ln.Elements)
             {
-                if (e.Req?.Beam is not { S.Length: > 1 } d) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), len = e.Path is { Count: > 2 } ? d.S.Max() : (e.P2 - e.P1).XY.Len; if (len < 1) continue;
+                if ((q.Est ? e.Gravity : e.Req?.Beam) is not { S.Length: > 1 } d) continue; double s0 = ln.SOf(e.P1), s1 = ln.SOf(e.P2), len = e.Path is { Count: > 2 } ? d.S.Max() : (e.P2 - e.P1).XY.Len; if (len < 1) continue;
                 var s = d.S.Select(x => s0 + (s1 - s0) * x / len).ToArray(); if (s.Max() < a + 1 || s.Min() > b - 1) continue; curves.Add((s, d.AsTop, d.AsBot));
             }
         bool ground = sp.El.Ground is not null;
