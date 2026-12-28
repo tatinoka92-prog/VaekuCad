@@ -344,9 +344,32 @@ public static class SlabDesign
             double rr = Math.Max(cb.W, cb.H) / 2 + 150;
             return fl.Beams.Any(b => !b.Free && (Geo.Inside(b.Poly, c.C) || Geo.DistToPoly(b.Poly, c.C) < rr));
         }
+        // kolona brenda murit ose e ngjitur me të: soletën e mban muri
+        bool InWall(PlanSheet.CutEl c) { var cb = Geo.BoundsOf(c.Poly); return wallPolys.Any(w => Geo.Inside(w, c.C) || Geo.DistToPoly(w, c.C) < Math.Max(cb.W, cb.H) / 2 + 50); }
+        // kolona ku trarët dalin në dy ose më shumë drejtime: soleta mbështetet te trarët, jo te kolona; me një tra të vetëm anët e tjera shpohen
+        bool Carried(PlanSheet.CutEl c)
+        {
+            if (InWall(c)) return true; if (!Touch(c)) return false; var cb = Geo.BoundsOf(c.Poly); double rr = Math.Max(cb.W, cb.H) / 2 + 400; var arms = new List<P2>();
+            foreach (var b in fl.Beams.Where(b => !b.Free && (Geo.Inside(b.Poly, c.C) || Geo.DistToPoly(b.Poly, c.C) < rr - 250)))
+            {
+                var u = Enumerable.Range(0, b.Poly.Count).Select(i => b.Poly[(i + 1) % b.Poly.Count] - b.Poly[i]).MaxBy(e => e.Len).Unit;
+                foreach (var d in new[] { u, u * -1 }) if (b.Poly.Max(q => (q - c.C).Dot(d)) > rr && !arms.Any(a => a.Dot(d) > 0.87)) arms.Add(d);
+            }
+            return arms.Count >= 2;
+        }
+        // e vetmja kolonë brenda soletës që nuk prek as tra as mur
+        PlanSheet.CutEl? Alone(PlanSheet.SlabEl sl) => supCols.Where(c => Geo.Inside(sl.Outer, c.C) && !Touch(c) && !InWall(c)).ToList() is { Count: 1 } one ? one[0] : null;
+        // trarët dhe muret tërthor si vija mbështetjeje të soletës pa trarë: largësia nga kolona te aksi i tyre (muri në vijë me kolonën nuk merret: skaji i tij nuk e mban gjithë shiritin)
+        double ToLine(PlanSheet.SlabEl sl, P2 at, P2 dir)
+        {
+            double best = double.NaN; var edge = PlanSheet.RayAll(sl.Outer, at, dir).Select(q => (q - at).Dot(dir)).Where(t => t > 1).DefaultIfEmpty(1e9).Min();
+            foreach (var o in fl.Beams.Where(b => !b.Free).Select(b => (IReadOnlyList<P2>)b.Poly).Concat(wallPolys))
+                if (PlanSheet.RayAll(o, at, dir).Select(q => (q - at).Dot(dir)).Where(t => t > 1).OrderBy(t => t).ToList() is { Count: >= 1 } hits && (hits.Count < 2 || hits[1] - hits[0] < 1200) && hits[0] < edge && !(hits[0] >= best)) best = hits.Count > 1 ? (hits[0] + hits[1]) / 2 : hits[0];
+            return best;
+        }
         // soletë pa trarë: ≥ 2 kolona mbajtëse brenda saj që nuk takojnë asnjë tra (EC2 9.4)
         var flatSlabs = fl.Slabs.Where(sl => sl.Kind is SlabKind.Solid or SlabKind.Other
-                                             && supCols.Count(c => Geo.Inside(sl.Outer, c.C) && !Touch(c)) >= 2).ToHashSet();
+                                             && (supCols.Count(c => Geo.Inside(sl.Outer, c.C) && !Touch(c) && !InWall(c)) >= 2 || Alone(sl) is { } && sl.Id.Length > 0 && PlanSheet.PanelAreas(fl, obstacles, only: sl.Id).Count == 1)).ToHashSet();
         // soletë transferuese: mban kolona që nuk vazhdojnë poshtë (ose tipi "transfer…")
         var transferSlabs = fl.Slabs.Where(sl => Designable(sl.Kind) && sl.Kind != SlabKind.Raft
                                                  && (fl.Cuts.Any(c => c.OnSlab && Geo.Inside(sl.Outer, c.C)) || flatSlabs.Contains(sl) && fl.Cuts.Any(c => Bears(c) && Geo.Inside(sl.Outer, c.C)) || TransferRx.IsMatch(sl.Type))).ToHashSet();
@@ -555,11 +578,14 @@ public static class SlabDesign
             pd.Flat = true;
             pd.Way = pd.Transfer ? "transferuese" : "pa trarë";
             double pE = pd.PEd + pd.PTr;
-            var all = supCols.Where(c => Geo.Inside(s.Outer, c.C)).ToList(); var cols = all.Where(c => Mine(pi, c.C)).ToList();
+            var all = supCols.Where(c => Geo.Inside(s.Outer, c.C)).ToList(); if (all.Any(c => Mine(pi, c.C) && !Carried(c))) all.RemoveAll(Carried); var cols = all.Where(c => Mine(pi, c.C)).ToList();
             var l1 = new double[2];
             for (int j = 0; j < 2; j++)
             {
                 var spans = Spans(pi, pd.W[j], cols.Select(c => c.C.Dot(pd.W[j])), all);
+                // hapësira e skajit deri te trau ose muri
+                foreach (var a in cols) foreach (var dir in new[] { pd.W[j], pd.W[j] * -1 })
+                    if (ToLine(s, a.C, dir) is >= 1500 and var tl && !all.Any(b => (b.C - a.C).Dot(dir) is > 300 and var ab && ab < tl && Math.Abs((b.C - a.C).Dot(dir.Perp)) <= Math.Max(1000, 0.35 * ab))) spans.Add(tl);
                 l1[j] = spans.Count > 0 ? spans.Max() : 0;
                 pd.Ln[j] = l1[j];
                 pd.Kind[j] = "pa trarë";
@@ -718,6 +744,10 @@ public static class SlabDesign
             var (pn, pa) = areas[pi]; var on = Loads.Design(p, r, fl, pa, r.SlabG2, pn.S.Kind switch { SlabKind.Other or SlabKind.Ramp => r.SlabQOther, SlabKind.Pool => r.SlabQPool, _ => r.SlabQ });
             return (on, 1.35 * (25 * pn.S.H / 1000 + on.G) + 1.5 * on.Q);
         }
+
+        foreach (var sl in fl.Slabs.Where(x => x.Kind is SlabKind.Solid or SlabKind.Other && !flatSlabs.Contains(x)))
+            if (Alone(sl) is { } lone && SlabAt(lone.C + new P2(lone.Poly.Max(q => q.X) - lone.C.X + 60, 0)) is not null)
+                fd.Check(sl, new($"Kolona {lone.Mark} pa trarë brenda një soletë me trarë", "EC2 6.4, 9.4", "shpimi dhe momentet mbi kolonë nuk llogariten", "tra te kolona", false, "çoji trarët te kolona, ose ndaje atë fushë si soletë më vete (pa trarë)"));
 
         // ---- 1. panelet: ngarkesa, drejtimet, mbështetjet dhe momentet ----
         for (int pi = 0; pi < areas.Count; pi++)
@@ -1444,6 +1474,8 @@ public static class SlabDesign
                 {
                     var nb = allCols.Where(q => q != col).Select(q => (A: (q.C - col.C).Dot(dir), T: Math.Abs((q.C - col.C).Dot(n))))
                                  .Where(x => x.A > 300 && x.T <= Math.Max(1000, 0.35 * x.A)).Select(x => x.A).DefaultIfEmpty(double.NaN).Min();
+                    // skaji mbi tra ose mur (mbështetje e thjeshtë): kolona merr 0.6 të hapësirës, jo gjysmën
+                    double tl = ToLine(s, col.C, dir); if (!double.IsNaN(tl) && !(nb < tl - 300)) return 0.6 * tl;
                     return double.IsNaN(nb) ? Math.Min(Reach(col.C, dir, false), 8000) : nb / 2;
                 }
                 return side(w) + side(w * -1);
@@ -1486,7 +1518,8 @@ public static class SlabDesign
 
             // hekuri sipër që duhet te kolona që vRd,c ≥ vEd në u1 (ρl deri në PunchRhoMax; mbi të, kunjat)
             var needAs = new Dictionary<PlanSheet.CutEl, double>();
-            foreach (var col in cols)
+            // mbi trarët dhe muret soleta nuk shpohet: ngarkesa hyn në kolonë nga trau
+            foreach (var col in cols.Where(q => !Carried(q)))
                 foreach (var ck in checks[col])
                 {
                     var z0 = Check(col, ck, pd.ProvTop(0), pd.ProvTop(1));
@@ -1562,7 +1595,7 @@ public static class SlabDesign
             }
 
             // d) shpimi te kolonat mbajtëse (hekuri tërheqës sipër) dhe nën kolonat e transferuara (poshtë)
-            foreach (var col in cols)
+            foreach (var col in cols.Where(q => !Carried(q)))
             {
                 var at = At(topAt, col);
                 foreach (var ck in checks[col]) fd.Punch.Add(Check(col, ck, at[0], at[1]));
