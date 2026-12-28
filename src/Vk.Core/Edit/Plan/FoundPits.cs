@@ -35,8 +35,10 @@ public sealed class PitPlan
     /// <summary>Muret e kafazit mbi gropë; bosh kur gropa nuk është nën një kafaz.</summary>
     public List<Element> Walls { get; init; } = new();
     public string Bad { get; init; } = "";
-    /// <summary>Pilotat nën gropë, koka e të cilave del mbi fundin e saj.</summary>
+    /// <summary>Pilotat nën gropë, koka e të cilave del mbi fundin e saj, dhe a ulen vetë kur gropa vendoset.</summary>
     public int Piles { get; init; }
+    public bool New { get; init; }
+    public double PileHead { get; init; }
     /// <summary>Armimi si te fleta K-TH; null = radieri po llogaritet ende.</summary>
     public PitDesign? Design { get; set; }
     public bool Ok => Bad.Length == 0 && Design is not { Fail: true };
@@ -102,7 +104,7 @@ public static partial class FoundDraw
         }
         PitDesign? d = null; if (des is not null && raft is not null && Math.Min(bb.W, bb.H) >= 300 && s.Depth >= 100) try { d = Bars(p, r, own, poly, s, z0, h, tw, des); } catch (Exception x) when (x is InvalidOperationException or ArgumentException or NullReferenceException) { Bad(x.Message); }
         int piles = p.Of(Cat.Foundation).Count(x => PileDesign.IsPile(x) && Geo.Inside(outer, x.P2.XY) && x.P2.Z > z0 - s.Depth - h + r.PileEmbed + 20);
-        return new PitPlan { Poly = poly, Outer = outer, Spec = s, Raft = raft, Z0 = z0, H = h, Wall = tw, Bx = bb.W, By = bb.H, From = from, Walls = (walls ?? Array.Empty<Element>()).ToList(), Bad = bad, Piles = piles, Design = d };
+        return new PitPlan { Poly = poly, Outer = outer, Spec = s, Raft = raft, Z0 = z0, H = h, Wall = tw, Bx = bb.W, By = bb.H, From = from, Walls = (walls ?? Array.Empty<Element>()).ToList(), Bad = bad, Piles = piles, New = own is null, PileHead = z0 - s.Depth - h + r.PileEmbed, Design = d };
     }
 
     /// <summary>Po ai projektim si te fleta K-TH, para se gropa të vendoset: projekti me gropën e re në vend të asaj që ndryshohet.</summary>

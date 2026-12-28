@@ -531,9 +531,11 @@ Butoni **Radier** → **Gropë ashensori**. Gropa ka gjithmonë dritën e kafazi
   radierit, kur një kolonë ose një mur bie brenda, ose kur mbivendoset me një tjetër.
 - Klikimi mbi të e zgjedh: drita, thellësia dhe trashësitë ndryshohen me numra; "Sipas kafazit" e përshtat kur kafazi ka ndryshuar. Kur zgjidhen të
   gjitha muret e kafazit, gropa lëviz, rrotullohet, kopjohet, pasqyrohet dhe fshihet me to.
-- **MIDAS**: fundi mbi susta te kuota e vet, i lidhur me radierin.
-- Ende jo: koka e pilotave nën gropë mbetet te fundi i radierit; programi e thotë te kontrolli dhe ulet me dorë.
-- Kodi: `Edit/Plan/FoundPits.cs`, `PlanEditorPit.cs`, `Vk.Ui/PlanPanelsFound.cs`; me skript: `add_pit`, `set_pit`. Testet: `PitDrawTests`.
+- **Pilotat**: koka e pilotave nën gropë ndjek fundin e saj: ulet kur gropa vendoset, thellohet ose vjen mbi to, dhe ngrihet te radieri kur gropa
+  largohet ose fshihet. Maja e pilotës mbetet te kuota e vet. Te fletët K-TH këto pilota dalin si tip më vete ("gropa G1"). Kur modeli i Revit-it ka
+  pilota që dalin mbi fundin e gropës, programi e thotë me kuotën ku duhet të jenë.
+- **MIDAS**: fundi është pjesë e pllakës së radierit, në rrafshin e tij (jo te kuota e vet), mbi susta ose mbi pilotat; anësoret e gropës nuk modelohen.
+- Kodi: `Edit/Plan/FoundPits.cs`, `PlanEditorPit.cs`, `Vk.Ui/PlanPanelsFound.cs`; me skript: `add_pit`, `set_pit`. Testet: `PitDrawTests`, `PitPileTests`.
 
 ## 8b. Shkrimi dhe shënimi
 

@@ -191,6 +191,25 @@ public sealed class PitDesign
     }
 
     /// <summary>Emrat e gropave sipas elementit – të njëjtët te plani K-SP dhe te fletët K-TH.</summary>
+    /// <summary>Blloku i betonit të gropës (mm): kontura me anësoret, faqja dhe trashësia e fundit. Pilotat poshtë tij mbajnë fundin, jo radierin.</summary>
+    public sealed record Block(string Id, List<P2> Poly, double Top, double H)
+    {
+        public double Bottom => Top - H;
+        public bool Over(P2 q) => Geo.Inside(Poly, q);
+        /// <summary>Koka e pilotës hyn te fundi i gropës.</summary>
+        public bool Holds(P3 head) => head.Z <= Top + 1 && head.Z >= Bottom - 500 && Over(head.XY);
+        public bool Same(Block? o) => o is not null && Math.Abs(Top - o.Top) < 1 && Math.Abs(H - o.H) < 1 && Poly.Count == o.Poly.Count && Poly.Zip(o.Poly).All(x => (x.First - x.Second).Len < 1);
+    }
+
+    public static Block BlockOf(Element e, Urim? rules = null)
+    {
+        var r = rules ?? Urim.Default; var poly = Geo.Clean(e.Outline.Select(q => q.XY).ToList()); if (Geo.Area(poly) < 0) poly.Reverse(); double h = e.B > 0 ? e.B : r.DefaultFoundation, tw = e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : h;
+        return new Block(e.Id, Geo.Offset(poly, -tw), e.Outline.Max(q => q.Z), h);
+    }
+
+    /// <summary>Blloqet e të gjitha gropave.</summary>
+    public static List<Block> Blocks(VkProject p, Urim? r = null) => p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Pit).Select(e => BlockOf(e, r)).ToList();
+
     public static Dictionary<string, string> Marks(VkProject p, Urim r) => Shapes(p, r.For(p.Info)).ToDictionary(x => x.Id, x => x.Mark);
 
     /// <summary>Gjeometria e gropave (pa armimin), me emrat G1, G2… sipas tipit kur modeli nuk i jep.</summary>

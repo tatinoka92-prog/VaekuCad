@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Vk.Core.Drawing;
 using Vk.Core.Rules;
 
 namespace Vk.Core.Edit;
@@ -8,17 +9,43 @@ public static partial class PlanEdit
 {
     static readonly Regex LastNum = new(@"\d+(?:[.,]\d+)?(?=\D*$)");
 
-    /// <summary>Pilotat që mban një kokë (ose radier) me këtë konturë dhe kuotë.</summary>
-    internal static List<Element> PilesOf(VkProject p, Element cap)
+    /// <summary>Pilotat që mban një kokë (ose radier) me këtë konturë dhe kuotë; radieri mban edhe ato nën gropat e tij, me kokën te fundi i tyre.</summary>
+    internal static List<Element> PilesOf(VkProject p, Element cap, bool pits = true)
     {
-        if (cap.Outline.Count < 3) return new(); var o = cap.Outline.Select(q => q.XY).ToList(); double top = cap.Outline.Max(q => q.Z);
-        return p.Of(Cat.Foundation).Where(e => PileDesign.IsPile(e) && Geo.Inside(o, e.P2.XY) && e.P2.Z <= top + 1 && e.P2.Z >= top - Math.Max(cap.B, 300) - 500).ToList();
+        if (cap.Outline.Count < 3) return new(); var piles = p.Of(Cat.Foundation).Where(PileDesign.IsPile).ToList(); if (piles.Count == 0) return piles; var kind = PlanSheet.KindOf(cap); if (kind == SlabKind.Pit) { var g = PitDesign.BlockOf(cap); return piles.Where(e => g.Holds(e.P2)).ToList(); }
+        var o = cap.Outline.Select(q => q.XY).ToList(); double top = cap.Outline.Max(q => q.Z), low = top - Math.Max(cap.B, 300) - 500; var under = kind == SlabKind.Raft ? PitDesign.Blocks(p).Where(g => g.Top < top - 1 && g.Top > top - 6000).ToList() : new();
+        return piles.Where(e => Geo.Inside(o, e.P2.XY) && (under.Any(g => g.Holds(e.P2)) ? pits : e.P2.Z <= top + 1 && e.P2.Z >= low)).ToList();
+    }
+
+    /// <summary>Gropat dhe kokat e pilotave para një ndryshimi; null kur projekti nuk ka pilota.</summary>
+    static (List<PitDesign.Block> Pits, Dictionary<string, P3> Heads)? PitsBefore(VkProject p, PlanOp op)
+    {
+        var heads = p.Of(Cat.Foundation).Where(PileDesign.IsPile).ToDictionary(e => e.Id, e => e.P2); if (heads.Count == 0 && !(op.Els?.Any(PileDesign.IsPile) ?? false)) return null; return (PitDesign.Blocks(p), heads);
+    }
+
+    /// <summary>
+    /// Koka e pilotës ndjek fundin e gropës së ashensorit: ulet kur gropa vjen mbi të (ose kur pilota vendoset nën gropë) dhe ngrihet te radieri kur gropa largohet.
+    /// Fundi i pilotës mbetet te kuota e vet.
+    /// </summary>
+    static void PitPiles(Ctx x, List<PitDesign.Block> before, Dictionary<string, P3> heads)
+    {
+        var p = x.P; var after = PitDesign.Blocks(p); if (before.Count == 0 && after.Count == 0) return; var rafts = p.Elements.Where(e => e.Cat is Cat.Foundation or Cat.Slab && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft).ToList(); int down = 0, up = 0; double zd = 0, zu = 0; Element? first = null;
+        foreach (var e in p.Of(Cat.Foundation).Where(PileDesign.IsPile).ToList())
+        {
+            bool old = heads.TryGetValue(e.Id, out var h0); var was = old ? before.FirstOrDefault(g => g.Over(h0.XY)) : null; var now = after.FirstOrDefault(g => g.Over(e.P2.XY)); if (was is null && now is null) continue;
+            if (old && (h0.XY - e.P2.XY).Len < 1 && (was is null ? now is null : was.Same(now))) continue;
+            if (rafts.FirstOrDefault(f => Geo.Inside(f.Outline.Select(q => q.XY).ToList(), e.P2.XY)) is not { } raft) continue; double top = raft.Outline.Max(q => q.Z), hr = raft.B > 0 ? raft.B : Urim.Default.DefaultFoundation;
+            // koka brenda betonit të radierit, te gropa që e mbante, te gropa e re (e vizatuar aty) ose pak nën radier
+            double zh = e.P2.Z, b0 = top - hr, from = zh <= top + 1 && zh >= b0 - 1 ? b0 : was is not null && was.Holds(h0) ? was.Bottom : now is not null && now.Holds(e.P2) ? now.Bottom : zh < b0 && zh >= b0 - 500 ? b0 : double.NaN; if (double.IsNaN(from)) continue; double d = (now?.Bottom ?? top - hr) - from; if (Math.Abs(d) < 1) continue;
+            e.P2 = new P3(e.P2.X, e.P2.Y, e.P2.Z + d); if (e.P2.Z - e.P1.Z < 5 * e.B) e.P1 = new P3(e.P1.X, e.P1.Y, e.P1.Z + d); x.Res.Changed.Add(e.Id); first ??= e; if (d < 0) { down++; zd = e.P2.Z; } else { up++; zu = e.P2.Z; }
+        }
+        if (down > 0) x.Say(first!, "pilotat nën gropë: koka ulet te fundi i saj", $"{down} · {Num.Level(zd)}"); if (up > 0) x.Say(first!, "pilotat pa gropë sipër: koka ngrihet te radieri", $"{up} · {Num.Level(zu)}");
     }
 
     /// <summary>Fshirja: koka i merr pilotat me vete; themeli që mbetet pa kolonën ose murin e vet tregohet, nuk fshihet vetë.</summary>
     static void FoundLeft(Ctx x, HashSet<Element> set)
     {
-        var p = x.P; foreach (var f in x.Set.Where(f => f.Cat == Cat.Foundation && f.Outline.Count >= 3).ToList()) foreach (var q in PilesOf(p, f)) if (set.Add(q)) x.Set.Add(q);
+        var p = x.P; foreach (var f in x.Set.Where(f => f.Cat == Cat.Foundation && f.Outline.Count >= 3 && PlanSheet.KindOf(f) != SlabKind.Pit).ToList()) foreach (var q in PilesOf(p, f)) if (set.Add(q)) x.Set.Add(q);
         foreach (var f in p.Of(Cat.Foundation).Where(f => !set.Contains(f) && f.Outline.Count >= 3 && (Footings.IsPad(f) || PileDesign.IsCap(f) || Footings.IsStrip(f))))
         {
             var o = f.Outline.Select(q => q.XY).ToList(); double top = f.Outline.Max(q => q.Z); bool On(Element e) => e.Role.Length == 0 && e.Cat is Cat.Column or Cat.Wall && Math.Abs(Math.Min(e.P1.Z, e.P2.Z) - top) <= 200 && Geo.Inside(o, e.Cat == Cat.Wall ? (e.P1.XY + e.P2.XY) / 2 : (e.P1.Z <= e.P2.Z ? e.P1 : e.P2).XY);
@@ -58,7 +85,7 @@ public static partial class PlanEdit
     {
         double d = f.B - was; if (Math.Abs(d) < 0.5 || f.Cat != Cat.Foundation || f.Outline.Count < 3) return;
         if (LastNum.Match(f.Type) is { Success: true } m && m.Value == Cm(was)) f.Type = f.Type[..m.Index] + Cm(f.B) + f.Type[(m.Index + m.Length)..];
-        double b = f.B; f.B = Math.Max(was, b); var piles = PilesOf(x.P, f); f.B = b;
+        double b = f.B; f.B = Math.Max(was, b); var piles = PlanSheet.KindOf(f) == SlabKind.Pit ? new() : PilesOf(x.P, f, false); f.B = b;
         foreach (var e in piles) { e.P1 = new P3(e.P1.X, e.P1.Y, e.P1.Z - d); e.P2 = new P3(e.P2.X, e.P2.Y, e.P2.Z - d); x.Res.Changed.Add(e.Id); }
         if (piles.Count > 0) x.Say(f, "pilotat zbresin me fundin", $"{Cm(d)} cm");
     }

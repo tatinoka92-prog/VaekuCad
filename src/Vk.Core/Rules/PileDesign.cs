@@ -40,6 +40,8 @@ public sealed class PileDesign
     /// <summary>Koka ose radieri sipër: marka, kuota e sipërme, trashësia dhe futja e pilotës në të.</summary>
     public string CapMark { get; set; } = "";
     public bool UnderRaft { get; set; }
+    /// <summary>Marka e gropës së ashensorit që mban pilota ("G1"); bosh = radieri ose koka.</summary>
+    public string PitMark { get; set; } = "";
     public double CapTop { get; init; }
     public double CapH { get; init; }
     public double Embed { get; init; }
@@ -86,7 +88,7 @@ public sealed class PileDesign
     public double Weight => Bars.Sum(b => b.Weight) * Same;
 
     public string Key => string.Join("|", new[] { D, L, Embed, CapH, Dia, NHead, NLow, DSp, SCr, S, Foot, Anchor }.Select(v => Math.Round(v).ToString()))
-                         + "|" + string.Join(";", Pieces.Select(p => $"{Math.Round(p.Len)}:{p.N}:{Math.Round(p.Foot)}"));
+                         + "|" + string.Join(";", Pieces.Select(p => $"{Math.Round(p.Len)}:{p.N}:{Math.Round(p.Foot)}")) + (PitMark.Length > 0 ? "|" + PitMark : "");
 
     // ==================================================================================================================
     // njohja
@@ -163,26 +165,28 @@ public sealed class PileDesign
             }
         var rafts = p.Elements.Where(x => x.Cat == Cat.Foundation && x.Outline.Count >= 3 && x.Role.Length == 0 && PlanSheet.KindOf(x) == SlabKind.Raft).ToList();
 
-        var one = new List<PileDesign>();
+        var one = new List<PileDesign>(); var pits = PitDesign.Blocks(p, r); var pitMarks = pits.Count > 0 ? PitDesign.Marks(p, r) : new();
         foreach (var e in piles)
         {
-            // koka ose radieri sipër
-            Element? f = p.Elements.FirstOrDefault(x => x.Cat == Cat.Foundation && x.Outline.Count >= 3 && (IsCap(x) || rafts.Contains(x))
+            // gropa e ashensorit, koka ose radieri sipër
+            var pit = pits.FirstOrDefault(g => g.Holds(e.P2));
+            Element? f = pit is not null ? null : p.Elements.FirstOrDefault(x => x.Cat == Cat.Foundation && x.Outline.Count >= 3 && (IsCap(x) || rafts.Contains(x))
                                                         && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), e.P2.XY)
                                                         && e.P2.Z <= x.Outline.Max(q => q.Z) + 1 && e.P2.Z >= x.Outline.Max(q => q.Z) - (x.B > 0 ? x.B : r.DefaultFoundation) - 500);
-            double capTop = f?.Outline.Max(q => q.Z) ?? e.P2.Z, capH = f is null ? 0 : f.B > 0 ? f.B : r.DefaultFoundation;
-            double embed = f is null ? 0 : Math.Max(0, e.P2.Z - (capTop - capH));
+            double capTop = pit?.Top ?? f?.Outline.Max(q => q.Z) ?? e.P2.Z, capH = pit?.H ?? (f is null ? 0 : f.B > 0 ? f.B : r.DefaultFoundation);
+            double embed = f is null && pit is null ? 0 : Math.Max(0, e.P2.Z - (capTop - capH));
             var pd = new PileDesign
             {
                 D = e.B, ZHead = e.P2.Z, ZTip = e.P1.Z, Cover = r.PileCover, CapTop = capTop, CapH = capH, Embed = embed,
             };
-            pd.UnderRaft = f is not null && !IsCap(f);
+            pd.UnderRaft = pit is not null || f is not null && !IsCap(f); if (pit is not null) pd.PitMark = pitMarks.GetValueOrDefault(pit.Id, "G");
             pd.Ids.Add(e.Id); pd.At.Add(e.P2.XY);
             pd.NEd = Math.Max(e.Req?.NEd ?? 0, reaction.GetValueOrDefault(e.Id));
             pd.NEdMin = e.Req is { NEdMin: not 0 } rq ? rq.NEdMin : pd.NEd;
             if (pull.TryGetValue(e.Id, out double up)) pd.NEdMin = Math.Min(pd.NEdMin, -up);   // kolona del në tërheqje nga tërmeti
             pd.AsMidas = e.Req?.AsLong ?? 0;
-            if (f is null) pd.Warnings.Add($"Pilota {e.Id}: pa kokë ose radier sipër – shufrat dalin lbd mbi kokë.");
+            if (pit is null && f is not null && !IsCap(f) && pits.FirstOrDefault(g => g.Over(e.P2.XY)) is { } hole) pd.Warnings.Add($"Pilota {e.Id}: koka {Num.Level(e.P2.Z)} del mbi fundin e gropës {pitMarks.GetValueOrDefault(hole.Id, "G")} – ule te {Num.Level(hole.Bottom + r.PileEmbed)}.");
+            if (f is null && pit is null) pd.Warnings.Add($"Pilota {e.Id}: pa kokë ose radier sipër – shufrat dalin lbd mbi kokë.");
             else if (e.P2.Z < capTop - capH - 1) pd.Warnings.Add($"Pilota {e.Id}: koka {Num.Level(e.P2.Z)} nën fundin e kokës {Num.Level(capTop - capH)}.");
             Design(pd, r, e.Req?.AsShear ?? 0, p.Manual.Get(Kind, e.Id));
             p.Chosen[$"{Kind}:{e.Id}"] = pd.Values();
@@ -207,7 +211,7 @@ public sealed class PileDesign
         foreach (var pd in res)
         {
             var marks = pd.Ids.Where(capOf.ContainsKey).Select(id => capOf[id].Mark).Distinct().ToList();
-            pd.CapMark = pd.UnderRaft ? "radieri" : string.Join(", ", marks);
+            pd.CapMark = pd.PitMark.Length > 0 ? $"gropa {pd.PitMark}" : pd.UnderRaft ? "radieri" : string.Join(", ", marks);
             foreach (var b in pd.Bars) b.Nr = nr++;
         }
         // markat te elementet (plani K-SP dhe tabelat i lexojnë nga aty)

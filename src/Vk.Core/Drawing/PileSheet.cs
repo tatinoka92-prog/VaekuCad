@@ -371,7 +371,7 @@ public static class PileSheet
             d.L(cap[0], M(-R, pd.CapBottom), Layers.Concrete);
             d.L(M(R, pd.CapBottom), cap[1], Layers.Concrete);
             Zig(d, cap[0], cap[3]); Zig(d, cap[1], cap[2]);
-            d.T(M(-capW, pd.CapTop) + new P2(1.2, -1.2), 1.8, pd.UnderRaft ? "radieri" : $"koka {pd.CapMark}", Layers.Text, HA.Left, VA.Top);
+            d.T(M(-capW, pd.CapTop) + new P2(1.2, -1.2), 1.8, pd.UnderRaft ? pd.CapMark : $"koka {pd.CapMark}", Layers.Text, HA.Left, VA.Top);
             // betoni i varfër nën kokë
             foreach (int sg in new[] { -1, 1 })
             {
@@ -451,7 +451,7 @@ public static class PileSheet
         double xl = -capW * k - 3;
         if (pd.CapH > 0)
         {
-            d.LevelMark(new P2(xl, Y(pd.CapTop)), Num.Level(pd.CapTop), pd.UnderRaft ? "radieri" : "sipër kokës");
+            d.LevelMark(new P2(xl, Y(pd.CapTop)), Num.Level(pd.CapTop), pd.UnderRaft ? pd.CapMark : "sipër kokës");
             d.LevelMark(new P2(xl, Y(pd.CapBottom)), Num.Level(pd.CapBottom), "fundi");
         }
         else d.LevelMark(new P2(xl, Y(pd.ZHead)), Num.Level(pd.ZHead), "koka e pilotës");

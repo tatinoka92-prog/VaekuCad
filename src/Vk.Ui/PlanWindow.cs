@@ -862,7 +862,7 @@ public sealed partial class PlanWindow : Window
                     string lev = f.Typical ? $"{Num.Level(f.Levels[0].Elev)} ÷ {Num.Level(f.Levels[^1].Elev)}" : Num.Level(f.Levels[0].Elev);
                     var parts = new List<string> { lev };
                     void N(int n, string one, string many) { if (n > 0) parts.Add($"{n} {(n == 1 ? one : many)}"); }
-                    N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Select(x => x.Id).Distinct().Count(), "tra", "trarë"); N(f.Slabs.Select(x => x.Id).Distinct().Count(), "soletë", "soleta"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
+                    N(f.Cuts.Count(c => c.Column && !c.Below), "kolonë", "kolona"); N(f.Beams.Select(x => x.Id).Distinct().Count(), "tra", "trarë"); N(f.Slabs.Where(x => x.Kind != SlabKind.Pit).Select(x => x.Id).Distinct().Count(), "soletë", "soleta"); N(f.Slabs.Where(x => x.Kind == SlabKind.Pit).Select(x => x.Id).Distinct().Count(), "gropë ashensori", "gropa ashensori"); N(f.Piles.Count, "pilotë", "pilota"); N(f.Stairs.Count, "shkallë", "shkallë");
                     _floors.Children.Add(RowOf(Row2(Ui.Of(FloorStatus(f)), name, $"K-SP-{i + 1:00}", string.Join(" · ", parts), ch > 0 ? $"{ch} ndryshime" : null), on, () => { if (on) return; Guard("KATI", () => { bool here = f.Has(_level); LeaveBase(); if (here) BaseTurn(); else OpenLevel(f.Levels[0], true); }); }, name));
                     if (!on || !f.Typical) continue;
                     // katet e njëjta një nga një: hapet vetëm njëri, p.sh. për ta bërë ndryshe

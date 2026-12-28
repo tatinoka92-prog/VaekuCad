@@ -89,7 +89,7 @@ public static partial class PlanEdit
             bool pools = op.Cut || x.Set.Where(Rules.PoolDesign.IsPoolSlab).ToList() is { Count: > 0 } ps && PoolPlan.Shafts(p, ps.Select(e => e.Id), true).Count == ps.Count;
             find = l => { var i = l.ToList(); var r = RampPlan.Shafts(p, i, Rules.Urim.Default.RampHeadroom + 100); if (pools) r.AddRange(PoolPlan.Shafts(p, i)); return r; }; shafts = find(op.Ids);
         }
-        if (shafts is not null) x.Own = StairPlan.HolesOf(p, shafts);
+        if (shafts is not null) x.Own = StairPlan.HolesOf(p, shafts); var pits = PitsBefore(p, op);
         switch (op.Kind)
         {
             case PlanKinds.Opening or PlanKinds.OpeningEdit or PlanKinds.OpeningDelete: PlanOpenings.Apply(p, op, x.Res, x.Set, x.Name); return x.Res;
@@ -118,6 +118,7 @@ public static partial class PlanEdit
         }
         PlanOpenings.Keep(p, walls, x.Res, x.Name);
         if (shafts is not null && x.Res.Ok) StairPlan.Holes(p, shafts, find(op.Ids.Concat(op.New ?? new()).Concat(x.Res.Changed).Concat(shafts.SelectMany(s => s.Key.Split(',')))), x.Res, x.Name);
+        if (pits is { } pb && x.Res.Ok) PitPiles(x, pb.Pits, pb.Heads);
         return x.Res;
     }
 

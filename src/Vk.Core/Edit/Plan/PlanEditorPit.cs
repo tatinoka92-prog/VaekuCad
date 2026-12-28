@@ -159,7 +159,7 @@ public sealed partial class PlanEditor
         }
         double tw = p.Walls.Count > 0 ? p.Walls.Max(e => e.B) : 0; if (tw > 0) c.Add(new("Anësoret mbajnë muret e kafazit", $"{Cm(p.Wall)} cm", $"≥ {Cm(tw)} cm", p.Wall >= tw - 0.5, false, p.Wall >= tw - 0.5 ? "" : "anësorja jo më e hollë se muri mbi të"));
         if (p.Walls.Count == 0) c.Add(new("Gropa nuk është nën një kafaz", "", "", false, true, "muret e kafazit nisin nga faqja e radierit, rreth dritës së saj"));
-        if (p.Piles > 0) c.Add(new("Pilota nën gropë", $"{p.Piles}", $"koka te {Num.Level(p.Zf - p.H)}", false, true, "koka e tyre del te fundi i radierit, mbi fundin e gropës: ule me dorë te Pilota"));
+        if (p.Piles > 0) c.Add(p.New ? new("Pilota nën gropë", $"{p.Piles}", $"koka ulet vetë te {Num.Level(p.PileHead)}", true) : new("Pilota nën gropë", $"{p.Piles}", $"koka duhet te {Num.Level(p.PileHead)}", false, true, "koka e tyre del mbi fundin e gropës: ulet vetë kur ndryshon gropën, ose ule te Pilota"));
         k.Add(new("Radieri merr hapjen e gropës vetë", true)); k.Add(new("Fundi mbi susta, i lidhur me radierin", true)); if (p.Walls.Count > 0) k.Add(new("Gropa ndjek kafazin kur ai lëviz", true));
     }
 }
