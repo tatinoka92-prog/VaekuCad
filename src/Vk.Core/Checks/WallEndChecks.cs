@@ -37,22 +37,31 @@ internal sealed class WallEndChecks
     }
 
     /// <param name="asv">Vertikalet e trupit në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
-    public IEnumerable<CheckLine> Of(Element w, double asv)
+    /// <param name="face">Vertikalet e faqes majtas (+) dhe djathtas (−) të boshtit të elementit; të panjohura: gjysma në secilën.</param>
+    public IEnumerable<CheckLine> Of(Element w, double asv, (double P, double M)? face = null)
     {
         var res = Built();
         if (!at.TryGetValue(w.Id, out var a)) yield break;
         if (!plans.TryGetValue(a.S, out var pl)) plans[a.S] = pl = WallDetailer.Plan(p, res, a.S, r);
-        var at0 = a.S.Storeys[a.K]; bool under = pl.Soil.ContainsKey(at0);
-        if (pl.Basement is { } soil && a.S.Soil != 0 && (under || !pl.Seismic))
+        var at0 = a.S.Storeys[a.K];
+        if (pl.Basement is { } soil && soil.PartAt(at0.Z0) is { } part)
         {
-            // diafragma që mban edhe dheun: e njëjta rrjetë në të dy faqet; muri i bazamentit dimensionohet faqe për faqe te detajuesi
-            if (under && asv > 0)
+            // dheu: secila faqe me hekurin e vet, me trashësinë dhe momentin e katit; ana e panjohur = të dyja si faqja më e ngarkuar
+            int e = a.S.Soil != 0 ? a.S.Soil : a.S.EarthSide; bool turned = (w.P2.XY - w.P1.XY).Dot(a.S.Dir(a.S.Local((w.P1.XY + w.P2.XY) * 0.5).X)) < 0;
+            var (fp, fm) = face ?? (asv / 2, asv / 2); if (turned) (fp, fm) = (fm, fp); var (hOut, hIn) = e > 0 ? (fp, fm) : (fm, fp);
+            double sv = pl.VStep(at0), cIn = a.S.Soil == 0 ? pl.CoverOut : pl.CoverIn;
+            double nOut = WallDesign.FaceNeed(part.MSupport, part.MSupportQp, part.T, pl.BodyDia(at0, e), sv, pl.CoverOut, pl.Dl, r), nIn = WallDesign.FaceNeed(part.MSpan, part.MSpanQp, part.T, pl.BodyDia(at0, -e), sv, cIn, pl.Dl, r);
+            string free = soil.Free > 0 ? $"; muri pa soletë lart, konsol {soil.Free / 1000:0.00} m" : "";
+            if (asv > 0)
+                yield return new("Shtytja e dheut: vertikalet", "EC2 6.1, 7.3.3", $"nga dheu {hOut:0}, brenda {hIn:0} mm²/m", $"≥ {nOut:0} / {nIn:0} mm²/m (MEd = {part.MSupport:0} / {part.MSpan:0} kNm/m{free})", hOut >= nOut * 0.98 && hIn >= nIn * 0.98,
+                    free.Length > 0 ? "zmadho trashësinë e murit, vendos soletë ose tra që e mban lart, ose rrit Ø e vertikaleve" : "rrit Ø e vertikaleve të trupit, zvogëlo hapin e tyre ose zmadho trashësinë");
+            double vr = WallDesign.SoilShear(at0.T, pl.BodyDia(at0, e), sv, pl.CoverOut, pl.Dl, r);
+            yield return new("Shtytja e dheut: prerja", "EC2 6.2.2(1)", $"VEd = {part.VEd:0} kN/m", $"≤ VRd,c = {vr:0} kN/m", part.VEd <= vr * 1.005, "zmadho trashësinë e murit ose klasën e betonit");
+            if (soil.MAcross > 0)
             {
-                double need = WallDesign.SoilNeed(soil, at0.T, pl.BodyDia(at0, 1), pl.VStep(at0), pl.CoverIn, pl.CoverOut, pl.Dl, r);
-                yield return new("Shtytja e dheut: vertikalet", "EC2 6.1, 7.3.3", $"{asv / 2:0} mm²/m në çdo faqe", $"≥ {need:0} mm²/m (MEd = {Math.Max(soil.MSpan, soil.MSupport):0} kNm/m)", asv / 2 >= need * 0.98, "rrit Ø e vertikaleve të trupit ose zvogëlo hapin e tyre");
+                double ah = Urim.Area(pl.HorDia(at0)) * 1000 / pl.HStep(at0), nh = WallDesign.AsBending(soil.MAcross, at0.T - pl.CoverOut - pl.Dl - pl.BodyDia(at0, e) - pl.HorDia(at0) / 2.0, r);
+                yield return new("Shtytja e dheut anash: horizontalet", "EC2 6.1", $"{ah:0} mm²/m në çdo faqe", $"≥ {nh:0} mm²/m (pa soletë {a.S.Across.Max(x => x.L) / 1000:0.0} m, MEd = {soil.MAcross:0} kNm/m)", ah >= nh * 0.98, "dendëso horizontalet ose rrit Ø e tyre");
             }
-            double vr = WallDesign.SoilShear(at0.T, pl.BodyDia(at0, a.S.Soil), pl.VStep(at0), pl.CoverOut, pl.Dl, r);
-            yield return new("Shtytja e dheut: prerja", "EC2 6.2.2(1)", $"VEd = {soil.VEd:0} kN/m", $"≤ VRd,c = {vr:0} kN/m", soil.VEd <= vr * 1.005, "zmadho trashësinë e murit ose klasën e betonit");
         }
         if (a.S.Kind == WallKind.Basement) yield break;
         if (!pl.Seismic || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L || L.NEd <= 0) yield break;

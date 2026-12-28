@@ -332,21 +332,20 @@ public static partial class WallDetailer
         if (s.Kind == WallKind.Basement)
         {
             double zg = Walls.Ground(p);
-            var sup = new List<double> { s.Base.Z0 };
-            foreach (var st in s.Storeys) if (st.Z1 <= zg + 300) sup.Add(st.Z1);
-            if (sup.Count < 2) sup.Add(s.Storeys[0].Z1);
-            var bd = WallDesign.Basement(t, sup, Math.Max(zg, sup[^1]), r, pl.CoverIn, pl.CoverOut, pl.Dl, s.FoundBot);
+            var parts = s.Storeys.TakeWhile((st, i) => i == 0 || st.Z0 < zg - 300).Select(st => new SoilPart(st.Z0, st.Z1, st.T)).ToList();
+            var bd = WallDesign.Basement(parts, s.Props, Math.Max(zg, s.Props.Max(x => x.Free ? zg : x.Z[^1])), r, pl.CoverIn, pl.CoverOut, pl.Dl, s.FoundBot, s.Across, s.Soil == 0);
             pl.Basement = bd;
             pl.DvIn = bd.VIn.Dia; pl.DvOut = bd.VOut.Dia;
             pl.Sv = Math.Min(bd.VIn.S, bd.VOut.S);
             pl.Dh = bd.H.Dia; pl.Sh = bd.H.S;
         }
-        else if (s.Soil != 0 && Walls.Ground(p) is var zs && s.Storeys.TakeWhile(st => st.Z1 <= zs + 300).ToList() is { Count: > 0 } under)
+        else if (s.Soil != 0 && Walls.Ground(p) is var zs && s.Storeys.TakeWhile(st => st.Z0 < zs - 500).ToList() is { Count: > 0 } under)
         {
-            // diafragma që mban dhe: katet nën tokë edhe si mur bazamenti; mbi tokë rrjeta e saj
+            // diafragma që mban dhe: katet nën tokë, edhe ai që del pjesërisht mbi tokë, armohen si mur bazamenti; mbi tokë rrjeta e saj
             pl.CoverOut = Math.Max(r.CoverEarth, pl.CoverIn);
-            pl.Basement = WallDesign.Basement(under.Min(st => st.T), under.Select(st => st.Z1).Prepend(s.Base.Z0).ToList(), Math.Max(zs, under[^1].Z1), r, pl.CoverIn, pl.CoverOut, pl.Dl, s.FoundBot);
-            foreach (var st in under) pl.Soil[st] = WallDesign.SoilMesh(pl.Basement, st.T, pl.DvIn, pl.Sv, pl.Dh, pl.Sh, pl.CoverIn, pl.CoverOut, pl.Dl, r);
+            double zt = s.Props.Max(x => x.Z[^1]);
+            pl.Basement = WallDesign.Basement(under.Select(st => new SoilPart(st.Z0, st.Z1, st.T)).ToList(), s.Props, zt > zs && zt <= zs + 300 ? zt : zs, r, pl.CoverIn, pl.CoverOut, pl.Dl, s.FoundBot, s.Across);
+            foreach (var st in under) pl.Soil[st] = WallDesign.SoilMesh(pl.Basement, pl.Basement.PartAt(st.Z0)!, pl.DvIn, pl.Sv, pl.Dh, pl.Sh, pl.CoverIn, pl.CoverOut, pl.Dl, r);
         }
         // zona kritike: baza = themeli, ose maja e bazamentit të ngurtë (+ një kat poshtë në bazament)
         double zgr = Walls.Ground(p);
@@ -931,7 +930,7 @@ public static partial class WallDetailer
         void Verticals(int k)
         {
             var L = pl.Levels[k]; var st = L.St;
-            slabSide = st.SlabSide;
+            slabSide = st.SlabSide; topT = st.T;
             var lo = k > 0 ? pl.Levels[k - 1] : null;
             var hi = k + 1 < pl.Levels.Count ? pl.Levels[k + 1] : null;
             double ct = pl.CoverTop;
@@ -1014,7 +1013,7 @@ public static partial class WallDetailer
             Emit(L, capItems, 0);
         }
 
-        int slabSide;
+        int slabSide; double topT;
 
         /// <summary>
         /// Maja kur muri nuk vazhdon: stili VAEKU = kthim 90° në soletë; ose kapëse U (WallTopHook = false, muret sizmike).
@@ -1052,7 +1051,13 @@ public static partial class WallDetailer
             }
             pts.Add((u, vTop, zTop));
             int fit = top is Top.Lap or Top.Crank ? +1 : -1;
-            if (top == Top.Hook) { pts.Add((u, vTop + HookDir(f) * (r.WallTopHook ? r.WallHook(d) : r.TopHook(d)), zTop)); fit = +1; }
+            if (top == Top.Hook)
+            {
+                // maja pa soletë: këmba mbetet brenda trashësisë së murit
+                double leg = r.WallTopHook ? r.WallHook(d) : r.TopHook(d); int dir = HookDir(f);
+                if (pl.Basement is { Free: > 0 }) { if (pl.Earth != 0) dir = -f; leg = Math.Min(leg, Num.Down(topT - pl.CoverIn - pl.CoverOut - 2 * pl.Dl - d, 10)); }
+                pts.Add((u, vTop + dir * leg, zTop)); fit = +1;
+            }
             return new Bar(part, d, pts.Count > 2 ? "kthese" : "drejt", pts, fit);
         }
 

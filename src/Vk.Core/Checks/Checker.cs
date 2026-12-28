@@ -37,6 +37,8 @@ public sealed class ElementCheck
     public string Provided { get; set; } = "";
     public double AsReq { get; set; }
     public double AsProv { get; set; }
+    /// <summary>Muri: vertikalet e trupit në secilën faqe (mm²/m), majtas dhe djathtas boshtit të elementit.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public (double P, double M)? AsFace { get; set; }
     /// <summary>revit | auto | dorë</summary>
     public string Origin { get; set; } = "";
     public P2 At { get; init; }
@@ -129,7 +131,7 @@ public static class Checker
             foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0)))
             {
                 var ec = Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w, ends.Columns(w));
-                ec.Lines.AddRange(ends.Of(w, ec.AsProv));
+                ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace));
                 res.Add(ec);
             }
         }
@@ -1709,7 +1711,7 @@ public static class Checker
     internal static List<ElementCheck> WallStorey(VkProject p, WallStorey st, Urim r, Walls.Result res)
     {
         r = r.For(p.Info); var ends = new WallEndChecks(p, r, res); var src = st.Els.FirstOrDefault(x => x.Rebar.Count > 0);
-        return st.Els.Select(w => { var ec = Wall(p, w, r, w.Rebar.Count > 0 ? w : src ?? w, ends.Columns(w)); ec.Lines.AddRange(ends.Of(w, ec.AsProv)); return ec; }).ToList();
+        return st.Els.Select(w => { var ec = Wall(p, w, r, w.Rebar.Count > 0 ? w : src ?? w, ends.Columns(w)); ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace)); return ec; }).ToList();
     }
 
     static ElementCheck Wall(VkProject p, Element e, Urim r, Element src, List<(P2 A, P2 B)> cols)
@@ -1776,7 +1778,7 @@ public static class Checker
         double asv = grp.Where(g => g.Key[0] == 'V').Sum(g => g.Value.As), ash = grp.Where(g => g.Key[0] == 'H').Sum(g => g.Value.As);
         double sv = grp.Where(g => g.Key[0] == 'V').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
         double sh = grp.Where(g => g.Key[0] == 'H').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
-        ec.AsProv = asv;
+        ec.AsProv = asv; if (grp.Any(g => g.Key[0] == 'V')) ec.AsFace = (grp.TryGetValue("V+", out var vp) ? vp.As : 0, grp.TryGetValue("V-", out var vm) ? vm.As : 0);
         ec.Provided = string.Join(" | ", grp.OrderBy(g => g.Key).Select(g => $"{(g.Key[0] == 'V' ? "vert" : "hor")}{g.Key[1]} {g.Value.Text}"));
         int faces = grp.Keys.Count(k => k[0] == 'V');
         ec.Lines.Add(new("Rrjetë në të dy faqet", "EC2 9.6.2 / praktika", faces.ToString(), "2", faces >= 2 || t < 160, "vendos rrjetën edhe në faqen tjetër"));

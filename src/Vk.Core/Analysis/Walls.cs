@@ -52,6 +52,8 @@ public sealed class WallStorey
     public double SlabDepth { get; set; }
     /// <summary>Ku është soleta lart: +1 vetëm nga +N, −1 vetëm nga −N, 0 nga të dyja anët (ose e panjohur).</summary>
     public int SlabSide { get; set; }
+    /// <summary>Muri kundër dheut: lart e prek të paktën një soletë (false: maja e lirë ose pus); te muret e tjera nuk matet.</summary>
+    public bool Held { get; set; } = true;
     public List<WallOpening> Openings { get; } = new();
     /// <summary>Kolonat që muri takon në këtë kat, sipas u (bosh kur rregulli është i fikur).</summary>
     public List<WallColumn> Columns { get; } = new();
@@ -129,6 +131,13 @@ public sealed class WallStack
     /// vazhdojnë mbi tokë: ato mbeten mure sizmike, por katet e tyre nën tokë mbajnë edhe shtytjen e dheut.
     /// </summary>
     public int Soil { get; set; }
+    /// <summary>
+    /// Muri kundër dheut: ku mbështetet nga themeli lart (kuotat e soletave dhe rampave që e prekin), sipas vendit përgjatë tij; Free = maja
+    /// (kuota e fundit) nuk ka mbështetje dhe muri punon konsol mbi të fundit. Bosh te muret pa dhe.
+    /// </summary>
+    public List<(List<double> Z, bool Free)> Props { get; } = new();
+    /// <summary>Pjesët pa soletë që i mban muri horizontalisht, ndërmjet dy mureve tërthorë ose dy soletave: gjatësia dhe kuota e poshtme (mm).</summary>
+    public List<(double L, double Z)> Across { get; } = new();
     /// <summary>Firma e armimit (muret identike grupohen).</summary>
     public string Signature { get; set; } = "";
 
@@ -687,10 +696,13 @@ public static class Walls
             bool hint = up.Count == 0 ? BasementWords.Any(w => Words(s).Contains(w))
                 : up.Any(e => HoldWords.Any(w => e.Type.Contains(w, StringComparison.OrdinalIgnoreCase)) || e.Mark.StartsWith("MP", StringComparison.OrdinalIgnoreCase));
             int side = below || hint || s.Base.Z0 <= zg - 2000 ? EarthSide(s, others, plates ??= Plates(p, zg), zg) : 0;
-            s.Soil = side;
-            if (s.Kind == WallKind.Core && !loose.Contains(s) || !below && !hint || side == 0 && !hint) continue;
-            s.Kind = WallKind.Basement;
-            s.EarthSide = side != 0 ? side : -1;
+            s.Soil = side; s.Props.Clear(); s.Across.Clear();
+            if (!(s.Kind == WallKind.Core && !loose.Contains(s) || !below && !hint || side == 0 && !hint))
+            {
+                s.Kind = WallKind.Basement;
+                s.EarthSide = side != 0 ? side : -1;
+            }
+            if (s.Soil != 0 || s.Kind == WallKind.Basement) Hold(p, s, stacks, zg);
         }
         var res = new List<WallAssembly>();
         foreach (var a in asm)
@@ -763,6 +775,56 @@ public static class Walls
             return cnt[0] == 0 && cnt[1] > 0 ? +1 : cnt[1] == 0 && cnt[0] > 0 ? -1 : cnt[0] > 0 ? 0 : 2;
         }
         int side = Side(true); if (side == 2) side = Side(false); return side == 2 ? 0 : side;
+    }
+
+    /// <summary>
+    /// Mbështetjet e murit kundër dheut, në çdo gjysmë metri: soletat e kateve (±40 cm) dhe rampat në anën e ndërtesës. Vrima e ngushtë ndërmjet
+    /// dy pjesëve me soletë, ose ndërmjet dy mureve tërthorë (pusi i ashensorit), deri 2 herë lartësia e katit, mbahet horizontalisht. Ku soleta
+    /// mungon vërtet, muri vazhdon deri te mbështetja tjetër ose mbetet konsol. Muri me hark me kurriz nga dheu e mban shtytjen në unazë kur
+    /// unaza është të paktën 10 herë më e ngurtë se konsoli. Modeli pa asnjë soletë: çdo kat e mban, si më parë.
+    /// </summary>
+    static void Hold(VkProject p, WallStack s, List<WallStack> stacks, double zg)
+    {
+        double z0 = s.Base.Z0, top = s.Top, len = s.U1 - s.U0; var lv = s.Storeys.Select(x => x.Z1).ToList(); var slabs = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3).ToList();
+        int n = (int)Math.Clamp(len / 500, 4, 80); double du = len / n; var flat = lv.Select(_ => new bool[n]).ToList(); var own = Enumerable.Range(0, n).Select(_ => new List<double>()).ToList();
+        var sides = s.Soil != 0 ? new[] { -s.Soil } : new[] { 1, -1 }; var near = slabs.Select(e => (E: e, O: e.Outline.Select(q => q.XY).ToList(), B: Geo.BoundsOf(e.Outline.Select(q => q.XY)))).ToList();
+        for (int i = 0; i < n; i++)
+            foreach (int f in sides)
+            {
+                var q = s.At(s.U0 + (i + 0.5) * du, s.Base.Off + f * (s.Base.T / 2 + 300));
+                foreach (var (e, o, b) in near)
+                {
+                    if (q.X < b.MinX || q.X > b.MaxX || q.Y < b.MinY || q.Y > b.MaxY || !Geo.Inside(o, q) || e.Holes.Any(h => Columns.Inside(h, q))) continue;
+                    // kuota e pllakës aty: nga brinja më e afërt e konturit (vlen edhe për rampën me hark)
+                    double z = Enumerable.Range(0, o.Count).Select(k => { P2 a = o[k], d = o[(k + 1) % o.Count] - a; double t = d.Len < 1 ? 0 : Math.Clamp((q - a).Dot(d) / d.Dot(d), 0, 1); return ((q - a - d * t).Len, Z: e.Outline[k].Z + (e.Outline[(k + 1) % o.Count].Z - e.Outline[k].Z) * t); }).MinBy(x => x.Item1).Z;
+                    int l = lv.FindIndex(x => Math.Abs(x - z) <= 400); if (l >= 0) flat[l][i] = true; else if (z > z0 + 300 && z < top) own[i].Add(z);
+                }
+            }
+        for (int k = 0; k < lv.Count; k++)
+        {
+            s.Storeys[k].Held = slabs.Count == 0 || flat[k].Any(x => x);
+            double zb = k > 0 ? lv[k - 1] : z0; if (slabs.Count == 0 || Ring(lv[k] - zb)) { Array.Fill(flat[k], true); continue; }
+            if (zb >= zg - 300) continue;
+            for (int a = 0; a < n; a++)
+            {
+                if (flat[k][a]) continue; int b = a; while (b < n && !flat[k][b]) b++;
+                bool lo = a > 0 || s.Storeys[k].Ends[0] is not null, hi = b < n || s.Storeys[k].Ends[1] is not null; double l = (b - a) * du;
+                if ((lo || hi) && l <= 1000) Array.Fill(flat[k], true, a, b - a);      // gjerësia e një trau ose copa e fundit
+                else if (lo && hi && l <= 2 * (lv[k] - zb)) { if (Enumerable.Range(a, b - a).Any(i => own[i].Count == 0)) s.Across.Add((l, zb)); Array.Fill(flat[k], true, a, b - a); }
+                a = b;
+            }
+        }
+        // unaza t/R² kundër konsolit 8·t³/12/H⁴ (për 1 m), harku ≥ 45° me skajet te muret tërthorë
+        bool Ring(double h) => s.Axis is { R: { } R } ax && s.Soil != 0 && len >= R * Math.PI / 4 && new[] { s.At(s.U0), s.At(s.U1) }.All(q => stacks.Any(o => !ReferenceEquals(o, s) && o.Local(q) is var c && Math.Abs(c.Y - o.Base.Off) <= o.Base.T + 100 && c.X > o.U0 - 400 && c.X < o.U1 + 400))
+                               && (s.At((s.U0 + s.U1) / 2, -s.Soil * 100) - ax.Center).Len < R && 1.5 * Math.Pow(h, 4) >= 10 * Math.Pow(s.Base.T * R, 2);
+        var seen = new HashSet<string>(); double end = Math.Min(zg, top);
+        for (int i = 0; i < n; i++)
+        {
+            var z = new List<double> { z0 };
+            foreach (double x in lv.Where((_, k) => flat[k][i]).Concat(own[i]).OrderBy(x => x)) { if (x - z[^1] < 400) continue; z.Add(x); if (x >= end - 300) break; }
+            bool free = z[^1] < end - 300; if (free) z.Add(end);
+            if (seen.Add(string.Join(" ", z.Select(x => Math.Round(x / 200))) + free)) s.Props.Add((z, free));
+        }
     }
 
     // ------------------------------------------------------------------ emrat

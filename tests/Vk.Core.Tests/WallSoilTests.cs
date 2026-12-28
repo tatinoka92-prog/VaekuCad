@@ -51,7 +51,7 @@ public class WallSoilTests
         var pl = WallDetailer.Plan(p, res, edge, r); Assert.Empty(WallDetailer.Plan(p, res, mid, r).Soil);
         var (st, m) = Assert.Single(pl.Soil); Assert.Same(edge.Storeys[0], st); Assert.NotNull(pl.Basement);
         // rrjeta e katit nën tokë mban momentin e dheut dhe s'është më e dobët se ajo lart; mbulesa e trashë vetëm atje, në anën e dheut
-        double prov = Urim.Area(m.Dv) * 1000 / m.Sv; Assert.True(prov >= WallDesign.SoilNeed(pl.Basement!, st.T, m.Dv, m.Sv, pl.CoverIn, pl.CoverOut, pl.Dl, r) - 1);
+        double prov = Urim.Area(m.Dv) * 1000 / m.Sv; Assert.True(prov >= WallDesign.SoilNeed(pl.Basement!.PartAt(st.Z0)!, m.Dv, m.Sv, pl.CoverIn, pl.CoverOut, pl.Dl, r) - 1);
         Assert.True(prov >= Urim.Area(pl.DvIn) * 1000 / pl.Sv - 1); Assert.Equal(m.Dv, pl.BodyDia(st, edge.Soil)); Assert.Equal(pl.DvIn, pl.BodyDia(edge.Storeys[1], 1));
         Assert.Equal(pl.CoverOut, pl.Cover(st, edge.Soil)); Assert.Equal(pl.CoverIn, pl.Cover(st, -edge.Soil)); Assert.Equal(pl.CoverIn, pl.Cover(edge.Storeys[1], edge.Soil));
         // kontrolli i murit: dy rreshta për dheun te kati nën tokë, asnjë lart dhe asnjë te muri i brendshëm

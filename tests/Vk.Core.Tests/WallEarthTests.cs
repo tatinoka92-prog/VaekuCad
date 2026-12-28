@@ -62,4 +62,56 @@ public class WallEarthTests
         var (res, _) = Detail(p); foreach (var (x, y) in new[] { (12000.0, 6000.0), (12400, 6000), (4250, 7000), (5500, 8250), (9250, 9000) }) Assert.Equal(0, At(res, x, y).Soil);
         foreach (var (x, y) in new[] { (0.0, 6000.0), (24400, 6000), (6000, 0), (18400, 0), (6000, 12000) }) { var s = At(res, x, y); Assert.Equal(WallKind.Basement, s.Kind); Assert.NotEqual(0, s.Soil); }
     }
+
+    // ------------------------------------------------------------------ mbështetja dhe hekuri i katit
+
+    static CheckLine Row(List<CheckLine> l, string start) => l.First(x => x.Name.StartsWith(start));
+
+    [Fact]
+    public void Basement_wall_without_a_slab_on_top_is_a_cantilever()
+    {
+        // H = 4 m, soleta e parë te +3.00: tërmeti 9.5·4³/6 + 0.3·5·4²/2 + 26.2·4²/2 = 101.3 + 12 + 209.8 = 323 kNm/m (me soletë te ±0.00: 96)
+        var p = Box(new[] { -4000.0, 0, 3000 }, 1, new[] { 300.0 }, slab0: 1); var (res, r) = Detail(p); var s = At(res, 12000, 6000); var pl = WallDetailer.Plan(p, res, s, r);
+        Assert.Equal(4000, pl.Basement!.Free, 0); Assert.InRange(pl.Basement.MSupport, 318, 328); Assert.InRange(pl.Basement.MSpan, 0, 1);
+        Assert.True(Urim.Area(pl.DvOut) * 1000 / pl.Sv >= 3800); var row = Row(Lines(p, r, s), "Shtytja e dheut: vertikalet"); Assert.True(row.Ok, row.Value + " " + row.Limit); Assert.Contains("konsol 4.00 m", row.Limit);
+        var sheets = Pipeline.WallSheets(p, r, new List<string>(), 1); Assert.Contains(sheets.SelectMany(x => x.Notes), x => x.Contains("punon konsol 4.0 m")); Assert.All(sheets, x => Assert.Empty(SheetClashTests.Clashes(x.Content)));
+        // i njëjti mur me soletë te ±0.00 nuk ndryshon
+        var q = Box(new[] { -4000.0, 0, 3000 }, 1, new[] { 300.0 }); var (rq, r1) = Detail(q); var b = WallDetailer.Plan(q, rq, At(rq, 12000, 6000), r1).Basement!; Assert.Equal(0, b.Free); Assert.Equal(96.0, b.MSupport, 0);
+    }
+
+    [Fact]
+    public void Weak_mesh_by_hand_on_a_basement_wall_is_red()
+    {
+        var p = Box(new[] { -4000.0, 0, 3000 }, 1, new[] { 300.0 }); var r = new Urim().For(p.Info);
+        foreach (var s in Walls.Build(p, r, pools: false).Stacks) p.Manual.Set(WallDetailer.Kind, WallDetailer.Key(s), new Dictionary<string, string> { ["vertikale"] = "Ø10/20" });
+        var (res, r1) = Detail(p); var row = Row(Lines(p, r1, At(res, 12000, 6000)), "Shtytja e dheut: vertikalet");
+        Assert.False(row.Ok); Assert.Contains("nga dheu 39", row.Value);      // Ø10/20 = 393 < 985 mm²/m
+    }
+
+    [Fact]
+    public void Every_buried_storey_is_checked_with_its_own_thickness()
+    {
+        // −6.50/−3.25/±0.00, muri 40 poshtë dhe 30 sipër: te soleta −3.25 momenti 75.6 kNm/m (i njëjti seksion) kërkon rreth 770 mm²/m në murin 30, jo 646
+        var p = Box(new[] { -6500.0, -3250, 0, 3000 }, 2, new[] { 400.0, 300 }); var (res, r) = Detail(p); var s = At(res, 12000, 6000); var b = WallDetailer.Plan(p, res, s, r).Basement!;
+        Assert.Equal(new[] { 400.0, 300 }, b.Parts.Select(x => x.T)); var up = b.PartAt(-3250)!; Assert.InRange(up.MSupport, 62, 82); var pl = WallDetailer.Plan(p, res, s, r);
+        double d = 300 - pl.CoverOut - pl.Dl - pl.DvOut / 2.0; Assert.True(Urim.Area(pl.DvOut) * 1000 / pl.Sv >= up.MSupport * 1e6 / (0.95 * d * r.Fyd));
+        for (int k = 0; k < 2; k++) { var l = Lines(p, r, s, k); Assert.True(Row(l, "Shtytja e dheut: vertikalet").Ok); Assert.True(Row(l, "Shtytja e dheut: prerja").Ok); }
+    }
+
+    [Fact]
+    public void Wall_partly_above_ground_carries_the_earth_below_it()
+    {
+        // −3.00 → +1.60, toka ±0.00, soleta te +1.60: diafragma nuk ishte llogaritur fare për dheun
+        var p = Box(new[] { -3000.0, 1600, 4600 }, 2, new[] { 250.0 }); p.Levels.Insert(1, new Level { Name = "Toka", Elev = 0 }); var (res, r) = Detail(p); var s = At(res, 12000, 6000);
+        Assert.NotEqual(0, s.Soil); var row = Row(Lines(p, r, s), "Shtytja e dheut: vertikalet"); Assert.True(row.Ok, row.Value + " " + row.Limit);
+        var pl = WallDetailer.Plan(p, res, s, r); Assert.True(pl.Basement!.MSupport > 35, $"{pl.Basement.MSupport:0.0}");
+    }
+
+    [Fact]
+    public void Shear_is_taken_at_the_support_that_governs()
+    {
+        // −7.00/−4.50/±0.00, t = 35: prerjen e jep soleta −4.50 poshtë hapësirës 4.5 m, jo themeli
+        var r = new Urim(); var b = WallDesign.Basement(350, new[] { -7000.0, -4500, 0 }, 0, r, 25, 50, 8, -7800);
+        var (_, v) = (0, b.VEd); Assert.InRange(v, 160, 176);
+    }
 }
