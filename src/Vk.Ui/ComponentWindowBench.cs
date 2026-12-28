@@ -50,7 +50,7 @@ public sealed partial class ComponentWindow
             if (_session is null) return; var v = _values.Where(kv => EditSession.Meta(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             PostUpdate(v).ContinueWith(t => { if (t.Result is { } ev) _beamFields.ShowView(ev, keepEditors: false); }, TaskScheduler.FromCurrentSynchronizationContext());
         };
-        _beamFields.UpdateAsync = PostUpdate; _benchPanel = new BeamBenchPanel(_beamFields, reset) { Guard = Guard, Done = _benchView.Grab }; _benchView.Guard = Guard; _benchView.SaveAsked += () => Save(); _benchView.Visibility = Visibility.Collapsed; WallPane(); SlabPane();
+        _beamFields.UpdateAsync = PostUpdate; _benchPanel = new BeamBenchPanel(_beamFields, reset) { Guard = Guard, Done = _benchView.Grab }; _benchView.Guard = Guard; _benchView.CopyAsked += () => _benchPanel.Copying = !_benchPanel.Copying; _benchView.CopyOn = () => _benchPanel.Copying; _benchView.SaveAsked += () => Save(); _benchView.Visibility = Visibility.Collapsed; WallPane(); SlabPane();
         _colView.Guard = Guard; _colView.SaveAsked += () => Save(); _colView.StoreyAsked += i => Guard("KATI", () => OpenStorey(i)); _colView.Released += () => { if (_colNext is { } n) { _colNext = null; if (_colBench is { } was && Same(was.Values, n.Values)) { n.Adopt(was); ShowColumn(n); } } }; _colView.Visibility = Visibility.Collapsed; return _benchView;
     }
 
@@ -79,7 +79,7 @@ public sealed partial class ComponentWindow
         if (_wKind == Components.Columns) { snap.Col = _wSession is null ? null : ColumnBench.Of(_wSession, Session.Rules); return; }
         if (WallKind(_wKind) && _wItem is not null && _wBase is not null) { var at = _wSession?.Current ?? _wBase; snap.Wall = (beam is null ? null : WallBench.Open(at, Session.Rules, beam)) ?? WallBench.Open(at, Session.Rules, _wItem.ElementId); return; }
         if (SlabKind(_wKind) && _wItem is not null && _wBase is not null) { WSlab(snap, beam); return; }
-        if (_wKind != Components.Beams || _wItem is null || _wBase is null) return; var p = _wSession?.Current ?? _wBase; snap.Bench = (beam is null ? null : BeamBench.Open(p, Session.Rules, beam)) ?? BeamBench.Open(p, Session.Rules, _wItem.ElementId);
+        if (_wKind != Components.Beams || _wItem is null || _wBase is null) return; var p = _wSession?.Current ?? _wBase; snap.BenchAll = _wSession?.Hand; snap.Bench = (beam is null ? null : BeamBench.Open(p, Session.Rules, beam)) ?? BeamBench.Open(p, Session.Rules, _wItem.ElementId);
     }
 
     // ================================================================= shfaqja
@@ -92,7 +92,7 @@ public sealed partial class ComponentWindow
         if (!Benched) { if (_bench is not null) ShowBench(null); return; }
         if (s.Bench is { } b)
         {
-            if (_bench is { } was && !_forget) b.Adopt(was); if (s.BenchSpan is { } i) b.GoTo(i); if (s.BenchUnsaved) b.Unsaved(); _noSheets = true; ShowBench(b);
+            if (_bench is { } was && !_forget) b.Adopt(was); if (s.BenchSpan is { } i) b.GoTo(i); if (s.BenchUnsaved) b.Unsaved(s.BenchAll); _noSheets = true; ShowBench(b);
         }
         else if (s.Fresh || s.Saved) ShowBench(null);
         _forget = false;

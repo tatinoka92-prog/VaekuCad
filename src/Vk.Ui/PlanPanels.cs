@@ -486,20 +486,20 @@ public sealed partial class PlanWindow
             g.Children.Add(new TextBlock { Text = l.Name, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 6, 0) });
             c.Children.Add(g);
         }
-        if (e.Cat is Cat.Column or Cat.Beam or Cat.Wall && !(e.E.Profile is { } pr && pr.Kind != ShapeKind.Circle)) SuggestCard(e, ok);
+        if (e.Cat is Cat.Column or Cat.Beam or Cat.Wall && !(e.E.Profile is { } pr && pr.Kind != ShapeKind.Circle) || SectionSuggest.Plate(e.E)) SuggestCard(e, ok);
     }
 
     void SuggestCard(PlanEl e, bool ok)
     {
-        var c = Card("Seksioni sipas analizës", "hap 5 cm");
+        bool plate = SectionSuggest.Plate(e.E); var c = Card(plate ? "Trashësia që kalon" : "Seksioni sipas analizës", $"hap {(plate ? SectionSuggest.PlateStep(e.E) / 10 : 5):0} cm");
         if (_sug is not { } s || s.Id != e.Id || s.V != _s.Version)
         {
             if (!Fresh) { c.Children.Add(Wrap("Pret kontrollin e modelit të ri…", Ui.Sub)); return; }
-            if (ok) { var b = Ui.Flat("Provo seksione të tjera"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Click += (_, _) => Suggest(e); c.Children.Add(b); return; }
-            c.Children.Add(Wrap("duke provuar seksione më të mëdha…", Ui.Sub)); Suggest(e); return;
+            if (ok) { var b = Ui.Flat(plate ? "Provo trashësi të tjera" : "Provo seksione të tjera"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Click += (_, _) => Suggest(e); c.Children.Add(b); return; }
+            c.Children.Add(Wrap(plate ? "duke provuar trashësi më të mëdha…" : "duke provuar seksione më të mëdha…", Ui.Sub)); Suggest(e); return;
         }
         if (s.L.Count == 0) { c.Children.Add(Wrap("Për këtë formë seksioni nuk ka propozim.", Ui.Sub)); return; }
-        string Sz(SectionOption o) => e.Cat == Cat.Wall ? $"t={Cm(o.B)}" : e.E.Profile is not null ? $"Ø{Cm(o.B)}" : $"{Cm(o.B)}×{Cm(o.H)}";
+        string Sz(SectionOption o) => plate || e.Cat == Cat.Wall ? $"t={Cm(o.B)}" : e.E.Profile is not null ? $"Ø{Cm(o.B)}" : $"{Cm(o.B)}×{Cm(o.H)}";
         for (int i = 0; i < s.L.Count; i++)
         {
             var o = s.L[i]; var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = o.Why.Length > 0 ? o.Why : null };
@@ -512,12 +512,17 @@ public sealed partial class PlanWindow
         { var b = Ui.Flat($"Zmadho në {Sz(o)}", primary: i == 0 && !ok); b.Click += (_, _) => Guard("ZMADHO", () => Enlarge(e, o)); row.Children.Add(b); }
         if (row.Children.Count > 0) c.Children.Add(row);
         else if (!ok) c.Children.Add(Wrap("Asnjë nga seksionet e provuara nuk kalon: duhet zgjidhje tjetër (më shumë kolona, mur, klasë më e lartë betoni).", Ui.Red));
-        c.Children.Add(Wrap("Vlen për: " + _ed.Scope(e, _ed.All) + ". Pas zmadhimit ndryshon ngurtësia: rinise analizën te MIDAS-i dhe merr forcat përsëri.", Ui.Sub, 11));
+        c.Children.Add(Wrap("Vlen për: " + (plate ? e.Cat == Cat.Stair ? "krahët dhe sheshpushimet e kësaj shkalle" : "këtë soletë në të gjitha katet ku është e njëjtë" : _ed.Scope(e, _ed.All)) + ". Pas zmadhimit ndryshon ngurtësia: rinise analizën te MIDAS-i dhe merr forcat përsëri.", Ui.Sub, 11));
     }
 
     void Enlarge(PlanEl e, SectionOption o)
     {
         _ed.Select(new[] { e.Id });
+        if (SectionSuggest.Plate(e.E))
+        {
+            if (_built is { } q && !_ed.Apply(new[] { new PlanOp { Kind = PlanKinds.Section, Ids = SectionSuggest.PlateIds(q.Checks, e.Id), B = o.B, Level = _level.Name, Text = $"{_s.Name(e.E)} → t={Cm(o.B)} (analiza)" } })) Say(_ed.Message);
+            return;
+        }
         if (!_ed.Resize(o.B, e.Cat == Cat.Wall || e.E.Profile is not null ? 0 : o.H)) Say(_ed.Message);
     }
 
@@ -527,7 +532,7 @@ public sealed partial class PlanWindow
         _sugRun = key; _jobs++;
         try
         {
-            var p = _built.Value.P; int v = _s.Version; var r = _s.Rules; var man = _s.ManualFor(_s.File); var ids = _ed.Group(e).Select(x => x.Id).ToList();
+            var p = _built.Value.P; int v = _s.Version; var r = _s.Rules; var man = _s.ManualFor(_s.File); var ids = SectionSuggest.Plate(e.E) ? SectionSuggest.PlateIds(_built.Value.Checks, e.Id) : _ed.Group(e).Select(x => x.Id).ToList();
             var l = await Task.Run(() => { lock (Session.Gate) { var el = p.Elements.FirstOrDefault(x => x.Id == e.Id); return el is null ? new List<SectionOption>() : SectionSuggest.For(p, r, man, el, ids); } });
             if (_closed || v != _s.Version) return;
             _sug = (e.Id, v, l);
@@ -545,15 +550,15 @@ public sealed partial class PlanWindow
         try
         {
             var p = _built.Value.P; int v = _s.Version; var r = _s.Rules; var man = _s.ManualFor(_s.File);
-            var bad = _ed.Lv.Els.Where(e => !e.Below && _ck.TryGetValue(e.Id, out var c) && c.S == Status.Fail && e.Cat is Cat.Column or Cat.Beam or Cat.Wall && _ck.TryGetValue(e.Id, out var c2) && c2.S == Status.Fail).ToList();
+            var bad = _ed.Lv.Els.Where(e => !e.Below && _ck.TryGetValue(e.Id, out var c) && c.S == Status.Fail && (e.Cat is Cat.Column or Cat.Beam or Cat.Wall || SectionSuggest.Plate(e.E))).ToList(); var checks = _built.Value.Checks;
             var jobs = new List<(PlanEl E, List<string> Ids)>(); var seen = new HashSet<string>();
-            foreach (var e in bad) { var ids = _ed.Group(e).Select(x => x.Id).ToList(); if (!ids.Any(seen.Contains)) { seen.UnionWith(ids); jobs.Add((e, ids)); } }
+            foreach (var e in bad) { var ids = SectionSuggest.Plate(e.E) ? SectionSuggest.PlateIds(checks, e.Id) : _ed.Group(e).Select(x => x.Id).ToList(); if (!ids.Any(seen.Contains)) { seen.UnionWith(ids); jobs.Add((e, ids)); } }
             var found = await Task.Run(() => { lock (Session.Gate) return jobs.Select(j => (j.E, j.Ids, O: p.Elements.FirstOrDefault(x => x.Id == j.E.Id) is { } el ? SectionSuggest.For(p, r, man, el, j.Ids).Skip(1).FirstOrDefault(o => o.Ok) : null)).ToList(); });
             if (_closed || v != _s.Version) return;
             var ops = found.Where(f => f.O is not null).Select(f => new PlanOp
             {
-                Kind = PlanKinds.Section, Ids = f.Ids, B = f.O!.B, H = f.E.Cat == Cat.Wall || f.E.E.Profile is not null ? 0 : f.O.H, Anchor = 4, Level = _level.Name,
-                Text = $"{_s.Name(f.E.E)} → {(f.E.Cat == Cat.Wall ? $"t={Cm(f.O.B)}" : f.E.E.Profile is not null ? $"Ø{Cm(f.O.B)}" : $"{Cm(f.O.B)}×{Cm(f.O.H)}")} (analiza)",
+                Kind = PlanKinds.Section, Ids = f.Ids, B = f.O!.B, H = f.E.Cat == Cat.Wall || SectionSuggest.Plate(f.E.E) || f.E.E.Profile is not null ? 0 : f.O.H, Anchor = 4, Level = _level.Name,
+                Text = $"{_s.Name(f.E.E)} → {(f.E.Cat == Cat.Wall || SectionSuggest.Plate(f.E.E) ? $"t={Cm(f.O.B)}" : f.E.E.Profile is not null ? $"Ø{Cm(f.O.B)}" : $"{Cm(f.O.B)}×{Cm(f.O.H)}")} (analiza)",
             }).ToList();
             var none = found.Where(f => f.O is null).Select(f => _s.Name(f.E.E)).ToList();
             string rest = none.Count == 0 ? "" : $" Pa zgjidhje me zmadhim: {string.Join(", ", none.Take(5))}{(none.Count > 5 ? "…" : "")}.";

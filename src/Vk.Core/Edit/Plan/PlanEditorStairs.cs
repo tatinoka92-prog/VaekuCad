@@ -100,7 +100,7 @@ public sealed partial class PlanEditor
     StairSpec? ReadStair(List<Element> g)
     {
         var c = StairPlan.Read(g); if (c is null || c.Legs.Count < 2) return c; var ids = g.Select(e => e.Id).ToHashSet();
-        foreach (var o in S.File.Ops.AsEnumerable().Reverse()) if (o.Stair is { } s && (o.Ids.Any(ids.Contains) || o.New?.Any(ids.Contains) == true)) { var t = s.Copy(); t.At = c.At; t.Angle = c.Angle; if (StairPlan.Alike(t, c)) return t; }
+        foreach (var o in S.File.Ops.AsEnumerable().Reverse()) if (o.Stair is { } s && (o.Ids.Any(ids.Contains) || o.New?.Any(ids.Contains) == true)) { var t = s.Copy(); t.At = c.At; t.Angle = c.Angle; t.T = c.T; t.TLand = c.TLand; if (StairPlan.Alike(t, c)) return t; }
         return c;
     }
 

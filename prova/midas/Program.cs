@@ -25,8 +25,8 @@ using Vk.Ui;
 //   fletet  <dosja> [K-SP,K-K,…|-] [px]    të gjitha fletët e projektit të rindërtuar: DWG dhe PNG (0 = pa PNG)
 //   plani   <dosja> [kati | hapat.json]    elementet e një kati, ose ndryshimet e planit me hapat e mjetit "edit_plan" (elementet, ngarkesat, vijat e prerjeve)
 //   raport  <dosja>                    raporti teknik i projektit: Raporti.docx
-//   seksionet <dosja>                  kolonat dhe trarët që nuk kalojnë, me seksionin më të vogël që kalon: seksionet.txt
-//   seksionet <dosja> zbato <1,3,4g>   vë te modeli seksionet e zgjedhura nga ajo listë (g = më i gjerë me të njëjtën lartësi)
+//   seksionet <dosja>                  çdo element që nuk kalon; kolonat, trarët, soletat dhe shkallët me seksionin (trashësinë) më të vogël që kalon: seksionet.txt
+//   seksionet <dosja> zbato <1,3,4g>   vë te modeli seksionet e zgjedhura nga ajo listë (g = më i gjerë me të njëjtën lartësi; 7=18 ose 1=50x90 = përmasa jote në cm)
 //   Modeli i komandave të tjera është një emër prove ose dosja e një projekti të rindërtuar.
 //   rezultat <dosja> <TABELA> <numrat|shufrat|nyjet> [rastet] [skajet]   një tabelë rezultatesh siç e kthen MIDAS
 System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture; Console.OutputEncoding = Encoding.UTF8;

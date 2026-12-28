@@ -109,10 +109,11 @@ public sealed partial class BeamBench
     public HandBeam Hand => _hand;
 
     /// <summary>Të dhënat për ruajtje: për këtë tra ose për të gjitha kopjet e tij. Një hyrje bosh heq armimin me dorë.</summary>
-    public List<HandBeam> Result() => (AllCopies ? Copies : new List<string> { Key }).Select(k => { var c = _hand.Copy(); c.Key = k; c.Label = $"{Mark} · {Ln.Where} · {Ln.Level}"; return c; }).ToList();
-    public void Saved() { Dirty = false; }
+    public List<HandBeam> Result() => Mine.Select(k => { var c = _hand.Copy(); c.Key = k; c.Label = $"{Mark} · {Ln.Where} · {Ln.Level}"; return c; }).Concat(Also.Where(k => !Mine.Contains(k)).Select(k => For(k, _labels.GetValueOrDefault(k, "")))).ToList();
+    List<string> Mine => AllCopies ? Copies : new List<string> { Key };
+    public void Saved() { Dirty = false; Also = Array.Empty<string>(); _others = null; }
     /// <summary>Armimi i hapur vjen nga ruajtja automatike: nuk është ende te projekti.</summary>
-    public void Unsaved() { Dirty = true; }
+    public void Unsaved(IEnumerable<HandBeam>? all = null) { Dirty = true; if (all is not null) { var l = all.Where(h => !Mine.Contains(h.Key)).ToList(); Also = l.Select(h => h.Key).ToList(); foreach (var h in l) _labels[h.Key] = h.Label; } }
     /// <summary>I njëjti tra i hapur përsëri (pas ruajtjes): zbrapsja, segmenti, pamja dhe vlerat e vizatimit mbeten.</summary>
     public void Adopt(BeamBench was)
     {

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Vk.Core;
+using Vk.Core.Checks;
 using Vk.Core.Edit;
 using Vk.Core.Rules;
 using Grid = System.Windows.Controls.Grid;
@@ -23,13 +24,42 @@ sealed class BeamBenchPanel : BenchPanel
 
     public void Show(BeamBench? b)
     {
-        if (_b is not null) _b.Changed -= Queue; _b = b; if (b is not null) b.Changed += Queue; Fill();
+        if (_b is not null) _b.Changed -= Queue; if (_b?.Key != b?.Key) { _copying = false; _pick.Clear(); } _b = b; if (b is not null) b.Changed += Queue; Fill();
     }
     protected override string? Lock => _b?.Locked;
     protected override void Build()
     {
-        if (_b is not { } b) return; Head(b); if (b.Selected is { } bar) BarCard(b, bar); Stirrups(b); if (b.Selected is null) Bars(b); Checks(b.Check(b.Span).Lines, "Segmenti nuk ka armim."); Own(b);
+        if (_b is not { } b) return; Head(b); if (_copying || b.Also.Count > 0) Copies(b); if (b.Selected is { } bar) BarCard(b, bar); Stirrups(b); if (b.Selected is null) Bars(b); Checks(b.Check(b.Span).Lines, "Segmenti nuk ka armim."); Own(b);
         Fields.IsEnabled = !b.HandBars; Note.Text = b.HandBars ? "Shufrat e këtij trau i ke ndryshuar me dorë: vlerat e programit nuk i prekin më. \"Kthe shufrat\" i kthen te ato të programit." : "Këto vlera ndryshojnë armimin që bën programi vetë, në të gjitha segmentet.";
+    }
+
+    // ================================================================= kopjimi te trarët e tjerë
+
+    bool _copying; readonly HashSet<string> _pick = new();
+    /// <summary>Lista "Kopjo armimin te…" është e hapur.</summary>
+    public bool Copying { get => _copying; set { if (_copying == value) return; _copying = value; _pick.Clear(); if (_b is { } b) _pick.UnionWith(b.Targets().Fit.Where(t => t.Keys.All(b.Also.Contains)).Select(t => t.Keys[0])); Queue(); } }
+
+    /// <summary>Trarët me po aq hapësira: shenja provon menjëherë armimin te trau, "Vendose" e vë kur ruhet.</summary>
+    void Copies(BeamBench b)
+    {
+        var c = Card("Kopjo armimin te…", "", Color.FromRgb(21, 101, 192));
+        if (!_copying)
+        {
+            c.Children.Add(Wrap($"Ky armim vihet edhe te {b.Also.Count} {(b.Also.Count == 1 ? "tra tjetër" : "trarë të tjerë")} me \"Ruaj ndryshimet\".", Ui.Sub, 11.5)); c.Children.Add(Line(Btn("Ndrysho listën", "kopjoLista", false, () => Copying = true), Btn("Hiqe kopjimin", "kopjoHiq", false, () => b.CopyTo(Array.Empty<BeamTarget>())))); return;
+        }
+        var (fit, others) = b.Targets(); int n = b.Ln.Spans.Count; string rest = others > 0 ? $"{others} {(others == 1 ? "tra tjetër nuk e merr" : "trarë të tjerë nuk e marrin")} dot: kanë hapësira ose konsola të tjera, ose hekur nga Revit." : "";
+        if (fit.Count == 0) { c.Children.Add(Wrap($"Asnjë tra tjetër nuk ka {n} {(n == 1 ? "hapësirë" : "hapësira")} si {b.Mark}. {rest}", Ui.Sub, 11.5)); c.Children.Add(Btn("Mbyll", "kopjoMbyll", false, () => Copying = false)); return; }
+        var list = new StackPanel(); int i = 0;
+        foreach (var t in fit)
+        {
+            i++; bool on = _pick.Contains(t.Keys[0]); var tr = on ? b.TryOn(t) : null; var g = new StackPanel();
+            var x = new CheckBox { IsChecked = on, Content = $"{t.Mark}{(t.Keys.Count > 1 ? $" ×{t.Keys.Count}" : "")} · {t.Section} · L={Cm(t.Length)}", FontSize = 12.5, FontWeight = FontWeights.SemiBold, ToolTip = $"{t.Where}\n{t.Levels}" }; AutomationProperties.SetAutomationId(x, $"kopjoTe{i}"); AutomationProperties.SetName(x, $"kopjo te {t.Mark}"); var key = t.Keys[0];
+            x.Click += (_, _) => { if (x.IsChecked == true) _pick.Add(key); else _pick.Remove(key); Queue(); }; g.Children.Add(x);
+            var s = Ui.T((tr is null ? t.Levels + (t.SameSection ? "" : " · seksion tjetër") + (t.Hand ? " · ka armim me dorë" : "") : tr.Status == Status.Ok ? "✓ kalon me këtë armim" : tr.Status == Status.NoRebar ? "pa armim" : $"✗ {tr.Why}"), 11, tr is not null, tr is null ? Ui.Sub : Ui.Of(tr.Status), new Thickness(20, 0, 0, 5)); s.TextWrapping = TextWrapping.Wrap; g.Children.Add(s); list.Children.Add(g);
+        }
+        c.Children.Add(new ScrollViewer { Content = list, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }); if (rest.Length > 0) c.Children.Add(Wrap(rest, Ui.Sub, 11));
+        var chosen = fit.Where(t => _pick.Contains(t.Keys[0])).ToList(); int k = chosen.Sum(t => t.Keys.Count); var ok = Btn(k == 0 ? "Vendose" : $"Vendose te {k} {(k == 1 ? "tra" : "trarë")}", "kopjoVendos", k > 0, () => { b.CopyTo(chosen); Copying = false; }); ok.IsEnabled = k > 0 || b.Also.Count > 0;
+        var foot = Line(ok, Btn("Mbyll", "kopjoMbyll", false, () => Copying = false)); foot.Margin = new Thickness(0, 6, 0, 0); c.Children.Add(foot);
     }
 
     // ================================================================= koka

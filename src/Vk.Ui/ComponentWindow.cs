@@ -665,6 +665,8 @@ public sealed partial class ComponentWindow : Window
         public BeamBench? Bench;
         public int? BenchSpan;
         public bool BenchUnsaved;
+        /// <summary>Armimi i paruajtur i trarëve, edhe i atyre ku u kopjua ("Kopjo te…").</summary>
+        public List<HandBeam>? BenchAll;
         /// <summary>Muret, kafazi, bazamenti: tavolina e murit.</summary>
         public WallBench? Wall;
         /// <summary>Soletat dhe radieri: tavolina e katit.</summary>

@@ -593,6 +593,10 @@ public static partial class PlanEdit
                 e.B = b1; if (e.Cat == Cat.Foundation) Thicken(x, e, b0); else Renumber(e, b0, b1);
                 x.Say(e, "trashësia", $"h = {Cm(b0)} → {Cm(b1)} cm");
             }
+            else if (e.Cat == Cat.Stair)
+            {
+                e.B = b1; Renumber(e, b0, b1); x.Say(e, "trashësia", $"t = {Cm(b0)} → {Cm(b1)} cm");
+            }
             else if (e.Cat == Cat.Wall)
             {
                 // faqja që mbetet: rreshti i poshtëm ose i sipërm i rrjetës së kapjeve

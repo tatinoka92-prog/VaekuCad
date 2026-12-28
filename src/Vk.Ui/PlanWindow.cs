@@ -898,11 +898,11 @@ public sealed partial class PlanWindow : Window
             var c = _ck[e.Id]; string n = _s.Name(e.E);
             _floors.Children.Add(RowOf(Row2(Ui.Of(c.S), n, c.S == Status.Fail ? "NUK KALON" : c.S == Status.Ok ? "kalon" : "", Describe(e.E), c.Why, c.S == Status.Fail ? Ui.Red : Ui.Sub, c.S == Status.Fail ? Ui.Red : Ui.Green), _ed.Sel.Contains(e.Id), () => Guard("ZGJEDHJA", () => { _ed.Select(new[] { e.Id }); _tab = "Kontrolli"; if (_seg == "3D") Draw3D(); FillLeft(); RefreshRight(); }), n));
         }
-        if (els.Any(e => _ck[e.Id].S == Status.Fail && e.Cat is Cat.Column or Cat.Beam or Cat.Wall && _ck[e.Id].S == Status.Fail))
+        if (els.Any(e => _ck[e.Id].S == Status.Fail && (e.Cat is Cat.Column or Cat.Beam or Cat.Wall || SectionSuggest.Plate(e.E))))
         {
             var b = Ui.Flat("Zmadho të gjitha sipas analizës", primary: true); b.Margin = new Thickness(0, 0, 0, 4); b.Click += (_, _) => EnlargeAll();
             _checkFoot.Children.Add(b);
-            _checkFoot.Children.Add(new TextBlock { Text = "Seksioni rritet me hap 5 cm derisa elementi kalon; vlen për gjithë kolonën ose katet TIP.", FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap });
+            _checkFoot.Children.Add(new TextBlock { Text = "Seksioni rritet me hap 5 cm (soleta dhe shkalla 1 cm) derisa elementi kalon; vlen për gjithë kolonën ose katet TIP.", FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap });
         }
     }
 

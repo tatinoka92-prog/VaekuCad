@@ -885,4 +885,7 @@ nuk mbyll dokumente te MIDAS.
 - Mjeti i provës: `MidasProva raport <dosja>` → `Raporti.docx`. Përmbajtja merr numrat e faqeve kur Word-i pyet për përditësimin e fushave (Po).
 - Mjeti i provës: `MidasProva seksionet <dosja>` → `seksionet.txt`: kolonat dhe trarët që nuk kalojnë, kontrolli që bie me vlerën dhe kufirin, seksioni më i vogël që kalon dhe,
   te trarët e sheshtë, sa duhet zgjeruar me të njëjtën lartësi. Seksioni provohet me armimin e plotë dhe kontrollin mbi pjesën e strukturës rreth tij, me forcat e gjithë ndërtesës.
-  `MidasProva seksionet <dosja> zbato 1,3,4g` i vë te modeli rreshtat e zgjedhur (g = më i gjerë). Kur seksionet ndryshojnë, modeli dërgohet dhe analizohet përsëri.
+  Soletat, radieri dhe shkallët dalin me trashësinë më të vogël që kalon (soleta dhe shkalla me hap 1 cm, travetat dhe radieri 5 cm); krahët e një shkalle me sheshpushimet
+  marrin të njëjtën trashësi. Elementet e tjera që nuk kalojnë (mure, themele, rampa) dhe ato pa armim shkruhen në fund, pa propozim. I njëjti propozim del te paneli
+  **Kontrolli** i planit ("Trashësia që kalon") dhe te "Zmadho të gjitha sipas analizës".
+  `MidasProva seksionet <dosja> zbato 1,3,4g` i vë te modeli rreshtat e zgjedhur (g = më i gjerë); `7=18` ose `1=50x90` vë përmasën që jep inxhinieri, në cm. Kur seksionet ndryshojnë, modeli dërgohet dhe analizohet përsëri.

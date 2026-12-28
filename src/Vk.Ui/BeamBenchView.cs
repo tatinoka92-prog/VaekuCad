@@ -29,6 +29,9 @@ sealed class BeamBenchView : Grid
     public Action<string, Action> Guard { get; set; } = (_, a) => a();
     public event Action? SaveAsked { add => _cv.SaveAsked += value; remove => _cv.SaveAsked -= value; }
 
+    /// <summary>"Kopjo te…": lista e trarëve hapet te paneli djathtas.</summary>
+    public event Action? CopyAsked; public Func<bool> CopyOn { get; set; } = () => false;
+
     public BeamBenchView()
     {
         Background = Brushes.White; AutomationProperties.SetAutomationId(_copies, "vlenKopjet"); AutomationProperties.SetAutomationId(_prompt, "udhezimi");
@@ -103,6 +106,7 @@ sealed class BeamBenchView : Grid
         T(ed, "n-leviz", "benkLeviz", "Lëviz", "Pika e kapjes, pastaj vendi i ri ose distanca në cm", BenchTool.Move);
         T(ed, "n-kopjo", "benkKopjo", "Kopjo", "Pika e kapjes, pastaj vendi i ri; mund të shkojë edhe te një segment tjetër", BenchTool.Copy);
         Add(ed, "n-pasqyro", "benkPasqyro", "Pasqyro", "Shufra e zgjedhur te ana tjetër e mesit të segmentit", () => Is(BenchTool.Mirror), b => { if (b.Selected is not null) b.Mirror(); else b.Tool = BenchTool.Mirror; }, Free);
+        Add(ed, "n-kopjo-te", "benkKopjoTe", "Kopjo armimin te…", "Gjithë armimi i këtij trau vihet te trarë të tjerë me po aq hapësira; lista hapet djathtas", () => CopyOn(), _ => { CopyAsked?.Invoke(); _rib.Look(); }, Free);
         T(ed, "n-shtrij", "benkZgjat", "Zgjat", "Kliko pranë skajit, pastaj fundin e ri ose shkruaj sa cm", BenchTool.Stretch);
         T(ed, "n-prit", "benkPrit", "Prit", "Kliko shufrën ku ndahet; mbivendosja l0 vihet vetë (Shift: pa mbivendosje)", BenchTool.Cut);
         Add(ed, "n-zbraps", "benkZbraps", "Zbraps", "Ctrl+Z", never, b => b.Undo(), () => _b?.CanUndo == true);
