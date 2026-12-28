@@ -26,12 +26,16 @@ public sealed class StairPlate
     /// <summary>Pushimi pa mbështetje në model: aksi i traut të pushimit që supozohet te skaji i largët (25×40, faqja te skaji).</summary>
     public (P2 A, P2 B)? Supposed { get; set; }
     public const double SupposedB = 250, SupposedH = 400;
+    /// <summary>Në këtë kuotë modeli nuk ka as pllakë, as tra, as mur: pllaka e vizatuar është e supozuar.</summary>
+    public bool Missing { get; init; }
+    /// <summary>Skajin e mban vetëm një tra ose mur (pa pllakë në vazhdim): mbështetje e thjeshtë, pa moment.</summary>
+    public string Rest { get; init; } = "";
     public string Name => Landing ? "pushimi" : Ground ? "radieri" : "soleta";
     /// <summary>E njëjta pllakë me trashësi tjetër (vetëm për llogaritjen e trashësisë së nevojshme).</summary>
     internal StairPlate At(double t) => new()
     {
         Landing = Landing, Ground = Ground, Z = Z, T = t, Depth = Depth, Width = Width, Skew = Skew, Chord = Chord, Id = Id, Outline = Outline,
-        Support = Support, SupportFound = SupportFound, Supposed = Supposed,
+        Support = Support, SupportFound = SupportFound, Supposed = Supposed, Missing = Missing, Rest = Rest,
     };
 }
 
@@ -110,6 +114,8 @@ public sealed class FlightDesign
     public double SD { get; set; }
     public double SDT { get; set; }
     public double Lbd { get; set; }
+    /// <summary>Ankorimi pas kryqëzimit te gjuri më i keq dhe gjatësia e nevojshme (mm).</summary>
+    public (double Got, double Need) Knee { get; set; }
     public bool MonoLo { get; set; }
     public bool MonoHi { get; set; }
     public bool Manual { get; set; }
@@ -346,7 +352,11 @@ public static class StairDesign
             return new StairPlate { Ground = true, Z = z, T = s.B > 0 ? s.B : r.DefaultFoundation, Id = s.Id };
         }
         bool lowest = levels.Count > 0 && Math.Abs(levels[0].Elev - z) < 60;
-        return new StairPlate { Ground = lowest, Z = z, T = lowest ? r.DefaultFoundation : r.DefaultSlab };
+        // pllaka e modeluar pak më poshtë ose më lart (shtresat e dyshemesë) mbetet mbështetje; përndryshe tra ose mur te skaji i krahut
+        bool near = lowest || p.Elements.Any(s => s.Cat is Cat.Slab or Cat.Foundation && s.Outline.Count >= 3 && s.Outline.Min(q => Math.Abs(q.Z - z)) <= 300 && s.Outline.Select(q => q.XY).ToList() is var o && (Geo.Inside(o, probe) || Geo.DistToPoly(o, probe) <= 500));
+        var rest = near ? null : p.Elements.Where(x => x.Cat is Cat.Beam or Cat.Wall && (x.P2.XY - x.P1.XY).Len > 300 && Math.Abs((x.P2.XY - x.P1.XY).Unit.Dot(outward)) < 0.5 && Geo.DistToSeg(at, x.P1.XY, x.P2.XY) <= x.B / 2 + 400)
+            .FirstOrDefault(x => x.Cat == Cat.Beam ? Math.Abs(Math.Max(x.P1.Z, x.P2.Z) - z) <= 400 : Math.Min(x.P1.Z, x.P2.Z) < z - 100 && Math.Min(x.P1.Z, x.P2.Z) + x.H > z - 400);
+        return new StairPlate { Ground = lowest, Z = z, T = lowest ? r.DefaultFoundation : r.DefaultSlab, Missing = !near && rest is null, Rest = rest is null ? "" : (rest.Cat == Cat.Beam ? "tra " : "muri ") + (rest.Mark.Length > 0 ? rest.Mark : rest.Type) };
     }
 
     /// <summary>Çelësi i redaktorit: marka e shkallës (ndryshimet zbatohen në të gjitha katet).</summary>
@@ -427,6 +437,11 @@ public static class StairDesign
         return cases;
     }
 
+    /// <summary>Krahët që programi nuk i projekton (konsol, helikoidale, sharrë, tërthore), sipas markës dhe formës, me skemën që duhet llogaritur.</summary>
+    public static List<(string Mark, Vk.Core.Analysis.StairForm Form, List<Element> Flights, string Why)> Undesigned(VkProject p) =>
+        p.Of(Cat.Stair).Where(e => Vk.Core.Analysis.StairForms.IsFlight(e) && e.Rebar.Count == 0 && Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
+         .GroupBy(e => (Mark: e.Mark.Length > 0 ? e.Mark : "SHK1", Form: Vk.Core.Analysis.StairForms.Of(e))).Select(g => (g.Key.Mark, g.Key.Form, g.ToList(), Unsupported(g.Key.Form))).ToList();
+
     static string Unsupported(Vk.Core.Analysis.StairForm f) => f switch
     {
         Vk.Core.Analysis.StairForm.Helikoidale => "trau helikoidal është 6 herë statikisht i papërcaktuar – kërkon MEF ose tabelat Reynolds & Steedman (§9).",
@@ -442,7 +457,7 @@ public static class StairDesign
             $"{P(f.F.Lower)}|{P(f.F.Upper)}|" + string.Join(",", f.Bars.Select(b => $"{b.Dia}/{b.Spacing}/{b.Count}/{b.Length}"))))
         + "#" + string.Join(",", sc.LandingBars.Select(b => $"{b.Dia}/{b.Spacing}/{b.Count}/{b.Length}"));
 
-    static string P(StairPlate x) => $"{(x.Landing ? "L" : x.Ground ? "G" : "F")}{x.T}:{Num.Round(x.Depth, 10)}";
+    static string P(StairPlate x) => $"{(x.Landing ? "L" : x.Ground ? "G" : x.Missing ? "?" : x.Rest.Length > 0 ? "R" : "F")}{x.T}:{Num.Round(x.Depth, 10)}";
 
     /// <summary>Ø më i vogël me hapin më të madh që mjafton; hapat ≥ 12.5 cm para hapit 10 cm (Ø më i madh para shufrave shumë të dendura).</summary>
     static (int D, double S) Pick(double asReq, IEnumerable<double> dias, IEnumerable<double> spacings)
@@ -473,8 +488,9 @@ public static class StairDesign
         double sKLb = (tv - f.Lower.T) / m, sKUb = (f.Z1 - f.Z0 - f.Upper.T + tv) / m;
         double lo = f.Lower.Landing ? -f.Lower.Depth : sKLb, hi = f.Upper.Landing ? f.Lh + f.Upper.Depth : sKUb;
         fd.L = hi - lo + f.T;
-        fd.MonoLo = !f.Lower.Landing || f.Lower.SupportFound;
-        fd.MonoHi = !f.Upper.Landing || f.Upper.SupportFound;
+        // ulja e momentit në fushë vetëm ku krahu vazhdon në një pllakë të vërtetë
+        bool Mono(StairPlate x) => x.Landing ? x.SupportFound : !x.Missing && x.Rest.Length == 0;
+        fd.MonoLo = Mono(f.Lower); fd.MonoHi = Mono(f.Upper);
         // M0 e traut të thjeshtë me ngarkesë me dy nivele
         double a = lo - f.T / 2, b = hi + f.T / 2, L = (b - a) / 1000;
         int n = 400; double ds = (b - a) / n / 1000, W = 0, Mom = 0;
@@ -569,7 +585,10 @@ public static class StairDesign
         ch.Add(new("Ulja l/d", "EC2 7.4.2 (7.16)", Num.F(fd.LdActual, "0.0"), $"≤ {fd.LdLimit:0.0}", fd.LdActual <= fd.LdLimit + 0.05,
                    "rrit t me 1–2 cm ose hekurin poshtë"));
         ch.Add(new("Prerja VEd ≤ VRd,c", "EC2 6.2.2", $"{fd.VEd:0.0} kN/m", $"≤ {fd.VRdc:0.0} kN/m", fd.VEd <= fd.VRdc + 0.05, "rrit t"));
-        ch.Add(new("Gjunjët: kryqëzim ≥ lbd pas faqeve", "R-SH9 / EC2 8.4", $"{Num.Cm(fd.Lbd)} cm", $"≥ {Num.Cm(Math.Max(40 * db, 1))} cm", true));
+        // ankorimi pas kryqëzimit, me sforcimin e vërtetë (8.4.4: lb,rqd·As,nev/As,vënë ≥ lb,min), te gjuri më i keq
+        ch.Add(new("Gjunjët: kryqëzim ≥ lbd pas faqeve", "R-SH9 / EC2 8.4.4", $"{Num.Cm(fd.Knee.Got)} cm", $"≥ {Num.Cm(fd.Knee.Need)} cm", fd.Knee.Got >= fd.Knee.Need - 5, "zgjat pushimin ose zgjidh Ø më të vogël me hap më të dendur"));
+        foreach (var x in new[] { f.Lower, f.Upper }.Where(x => x.Missing))
+            ch.Add(new("Mbështetja e krahut", "R-SH2", $"asgjë te {Num.Level(x.Z)}", "soletë, pushim, tra ose mur", false, "vizato soletën, pushimin ose traun ku mbështetet krahu; armimi supozon një pllakë që mungon në model"));
         // gjeometria (paralajmërime)
         double bl = 2 * f.R + f.G;
         if (bl < 590 || bl > 660) fd.Warnings.Add($"krahu {fd.Cut}: 2r + g = {Num.Cm(bl)} cm jashtë 60–65 cm (Blondel)");
@@ -669,8 +688,13 @@ public static class StairDesign
         var B1 = g.fb(ob).X(g.ut(legTopB));
         var X1 = g.fb(ob).X(g.ub(ob));
         double tail1 = Math.Max(10 * db, lbd - (B1 - X1).Len);
-        double c1 = Math.Min(B1.X + tail1, sHiEnd - c - db / 2);
-        p1.Add(B1); p1.Add(new P2(c1, B1.Y));
+        double lim1 = sHiEnd - c - db / 2; if (B1.X > lim1) { B1 = g.fb(ob).AtS(lim1); tail1 = Math.Max(0, lbd - (B1 - X1).Len); }      // pushimi mbaron para se shufra të arrijë sipër
+        double c1 = Math.Min(B1.X + tail1, lim1);
+        p1.Add(B1); if (c1 > B1.X + 1) p1.Add(new P2(c1, B1.Y));
+        // pushimi i shkurtër: pjesa që mungon kthehet poshtë te skaji i largët
+        double Leg(double miss, double room) => miss < 20 || room < 50 ? 0 : Math.Min(Math.Max(miss, 100), room);
+        double leg1 = f.Upper.Landing ? Leg(B1.X + tail1 - c1, B1.Y - (g.ZU - g.TU + ob + db)) : 0; if (leg1 > 0) p1.Add(new P2(c1, B1.Y - leg1));
+        double got1 = (B1 - X1).Len + c1 - B1.X + leg1, got3 = double.MaxValue;
         fd.Bars.Add(Bar("kryesoret poshtë", db, fd.SB, nMain(fd.SB), p1, "kryqëzim te gjuri"));
 
         // Poz. 2: poshtë e pllakës së sipërme – vazhdon drejt në krah deri te mbulesa sipër
@@ -696,8 +720,11 @@ public static class StairDesign
         {
             var F3 = g.ft(ot).X(g.lb(legBotT));
             double tail3 = Math.Max(10 * dt, lbdT - (F3 - Y3).Len);
-            double g3 = Math.Max(F3.X - tail3, sLoEnd + c + dt / 2);
-            p3 = new List<P2> { S3, F3, new P2(g3, F3.Y) };
+            double lim3 = sLoEnd + c + dt / 2; if (F3.X < lim3) { F3 = g.ft(ot).AtS(lim3); tail3 = Math.Max(0, lbdT - (F3 - Y3).Len); }
+            double g3 = Math.Max(F3.X - tail3, lim3);
+            p3 = new List<P2> { S3, F3 }; if (g3 < F3.X - 1) p3.Add(new P2(g3, F3.Y));
+            double leg3 = f.Lower.Landing ? Leg(g3 - (F3.X - tail3), -(ot + dt) - F3.Y) : 0; if (leg3 > 0) p3.Add(new P2(g3, F3.Y + leg3));
+            got3 = (F3 - Y3).Len + F3.X - g3 + leg3;
         }
         fd.Bars.Add(Bar("sipër te gjuri i poshtëm", dt, fd.ST, nMain(fd.ST), p3, "kryqëzim te gjuri"));
 
@@ -718,6 +745,8 @@ public static class StairDesign
         // Poz. 5: sipër te gjuri i sipërm (konveks sipër): e përkulur
         var J5 = g.ft(ot).X(g.ut(ot));
         var S5 = g.ft(ot).AtS(J5.X - reach);
+        double Need(double dia, double req, double prov) { double lb = Eurocode.LbRqd(dia, r.Fck, r.Fyk); return Math.Max(lb * Math.Min(1, req / Math.Max(prov, 1)), Math.Max(0.3 * lb, Math.Max(10 * dia, 100))); }
+        double n1 = Need(db, fd.AsReq, fd.AsProvB), n3 = Need(dt, fd.AsTopReq, fd.AsProvT); fd.Knee = got1 / n1 <= got3 / n3 ? (got1, n1) : (got3, n3);
         var p5 = new List<P2> { S5, J5 };
         if (f.Upper.Landing)
         {

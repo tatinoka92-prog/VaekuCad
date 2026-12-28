@@ -246,6 +246,16 @@ public static class Checker
     /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign).</summary>
     static IEnumerable<ElementCheck> Stairs(VkProject p, Urim r)
     {
+        // format që programi nuk i projekton: rresht i kuq, jo heshtje
+        foreach (var (mark, form, fl, why) in StairDesign.Undesigned(p))
+        {
+            var e = fl.MinBy(x => Math.Min(x.P1.Z, x.P2.Z))!; var c = Geo.BoundsOf(e.Outline.Count > 0 ? e.Outline.Select(q => q.XY) : new[] { e.P1.XY, e.P2.XY }).Center; double z = Math.Min(e.P1.Z, e.P2.Z);
+            var no = new ElementCheck { Cat = Cat.Stair, Mark = $"{mark} {Vk.Core.Analysis.StairForms.Short(form)}", Where = GridRef.Label(p, c, 1e9), Level = p.Levels.OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault()?.Name ?? Num.Level(z),
+                Section = $"t={Num.Cm(e.B > 0 ? e.B : 180)}, {fl.Count} krah{(fl.Count == 1 ? "" : "ë")}", At = c, Origin = "auto", HasRebar = true };
+            no.Ids.AddRange(fl.Select(x => x.Id));
+            no.Lines.Add(new("Shkalla e pa projektuar", "docs/SHKALLET_MODELET.md", Vk.Core.Analysis.StairForms.Name(form), "krah monolit (pllakë e pjerrët)", false, why + " Llogarite veçmas dhe vendos hekurin në Revit."));
+            yield return no;
+        }
         foreach (var sc in StairDesign.Run(p, r))
             foreach (var fd in sc.Flights)
             {

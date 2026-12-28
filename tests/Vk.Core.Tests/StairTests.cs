@@ -124,4 +124,51 @@ public class StairTests
         var back = StairDesign.Run(p, R).First(c => c.Ids.Contains(flight.Id));
         Assert.All(back.Flights, fd => Assert.False(fd.Manual));
     }
+
+    // ------------------------------------------------------------------ çka programi nuk e projekton ose nuk e mban asgjë
+
+    static VkProject Flight(string type, double land, bool slab, double t = 180, bool beam = false)
+    {
+        var p = new VkProject { Source = "demo", Info = new ProjectInfo { Name = "X", Object = "X", Concrete = "C30/37" } }; const double L = 9 * 280; static List<P3> O(double z, double x0, double y0, double x1, double y1) => new() { new(x0, y0, z), new(x1, y0, z), new(x1, y1, z), new(x0, y1, z) };
+        p.Levels.Add(new Level { Name = "0", Elev = 0 }); p.Levels.Add(new Level { Name = "1", Elev = 1700 });
+        p.Elements.Add(new Element { Id = "F", Cat = Cat.Foundation, Type = "Radier", B = 600, Outline = O(0, -2000, -2000, 1500, 4000) });
+        p.Elements.Add(new Element { Id = "H1", Cat = Cat.Stair, Mark = "SHK1", Type = type, B = t, Steps = 10, P1 = new P3(0, 600, 0), P2 = new P3(L, 600, 1700), Outline = O(0, 0, 0, L, 1200) });
+        if (land > 0)
+        {
+            p.Elements.Add(new Element { Id = "H2", Cat = Cat.Stair, Mark = "SHK1", Type = type, B = t, P1 = new P3(L, 0, 1700), P2 = new P3(L, 1200, 1700), Outline = O(1700, L, 0, L + land, 1200) });
+            p.Elements.Add(new Element { Id = "W", Cat = Cat.Wall, Type = "MUR", B = 200, H = 1700, P1 = new P3(L + land + 100, -500, 0), P2 = new P3(L + land + 100, 2000, 0) });
+        }
+        if (slab) p.Elements.Add(new Element { Id = "S", Cat = Cat.Slab, Type = "Soletë", B = 200, Outline = O(1700, L, -2000, L + 4000, 4000) });
+        if (beam) p.Elements.Add(new Element { Id = "T", Cat = Cat.Beam, Type = "TRA", B = 300, H = 500, P1 = new P3(L + 150, -500, 1700), P2 = new P3(L + 150, 2000, 1700) });
+        return p;
+    }
+
+    [Theory]
+    [InlineData("Shkallë konsol 16")] [InlineData("Shkallë helikoidale 20")]
+    public void Stair_form_that_is_not_designed_is_red_not_silent(string type)
+    {
+        var p = Flight(type, 1400, false); var c = Assert.Single(Checker.Run(p, R), x => x.Cat == Cat.Stair); Assert.Equal(Status.Fail, c.Status); Assert.Contains("H1", c.Ids); Assert.Contains(c.Lines, l => l.Name == "Shkalla e pa projektuar");
+        Assert.DoesNotContain(Checker.Run(Flight("Shkallë monolite 18", 1400, false), R), x => x.Lines.Any(l => l.Name == "Shkalla e pa projektuar"));
+    }
+
+    [Fact]
+    public void Flight_with_nothing_at_its_top_is_red_and_keeps_the_full_moment()
+    {
+        var free = StairDesign.Run(Flight("Shkallë monolite 18", 0, false), R).Single().Flights.Single(); Assert.True(free.F.Upper.Missing); Assert.False(free.MonoHi); Assert.Equal(free.M0, free.MSpan, 6); Assert.InRange(free.M0, 27, 31);
+        Assert.Contains(free.Checks, x => !x.Ok && x.Name == "Mbështetja e krahut");
+        var on = StairDesign.Run(Flight("Shkallë monolite 18", 0, true), R).Single().Flights.Single(); Assert.True(on.MonoHi); Assert.Equal(0.8 * on.M0, on.MSpan, 6); Assert.DoesNotContain(on.Checks, x => x.Name == "Mbështetja e krahut");
+        // vetëm tra te skaji: mbështetje e vërtetë, por pa vazhdimësi
+        var tr = StairDesign.Run(Flight("Shkallë monolite 18", 0, false, beam: true), R).Single().Flights.Single(); Assert.False(tr.F.Upper.Missing); Assert.StartsWith("tra", tr.F.Upper.Rest); Assert.Equal(tr.M0, tr.MSpan, 6); Assert.DoesNotContain(tr.Checks, x => x.Name == "Mbështetja e krahut");
+    }
+
+    [Fact]
+    public void Knee_on_a_short_landing_is_measured_and_turned_down()
+    {
+        foreach (double land in new[] { 350.0, 700, 1400 })
+        {
+            var f = StairDesign.Run(Flight("Shkallë monolite 20", land, false, 200), R).Single().Flights.Single(); var b = f.Bars[0]; var row = f.Checks.Single(x => x.Name.StartsWith("Gjunjët"));
+            _o.WriteLine($"{land}: {f.Knee.Got:0} / {f.Knee.Need:0}  {string.Join(" ", b.Path.Select(q => $"{q.X:0},{q.Y:0}"))}"); Assert.Equal(f.Knee.Got >= f.Knee.Need - 5, row.Ok);
+            Assert.All(b.Path, q => Assert.True(q.X <= 9 * 280 + land - 25));             if (land > 1000) Assert.True(row.Ok); if (land < 400) Assert.False(row.Ok); if (land > 400) Assert.Equal(land < 1000, b.Path[^1].Y < b.Path[^2].Y - 50);
+        }
+    }
 }
