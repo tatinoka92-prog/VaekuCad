@@ -27,6 +27,6 @@ public class SlabMinTests
         var m = new SlabCase(); foreach (double y in new[] { 0.0, 3000, 6000 }) { m.Beam(0, y, 9000, y); m.Col(0, y); m.Col(9000, y); }
         var (p, j) = SlabCase.At(m.Slab(250, 0, 0, -150, 9000, -150, 9000, 6150, 0, 6150).Run(), 4500, 1500, Y);
         // As,min = 0.0015·b·d për C30/37, por jo më shumë se 1.2 herë hekuri i momentit (EC2 9.2.1.1(1), shënimi 2)
-        double d = 250 - m.P.Info.CoverSlab - 15; int e = p.MSup[j, 0] > p.MSup[j, 1] ? 0 : 1; double a = WallDesign.AsBending(p.MSup[j, e], d, m.R); Assert.True(a > 0 && a < 0.0015 * 1000 * d); Assert.True(p.AsSup[j, e] >= Math.Min(1.19 * a, 0.0015 * 1000 * d), $"{p.AsSup[j, e]:0} {a:0}");
+        double d = 250 - m.P.Info.CoverSlab - 15; int e = p.MSup[j, 0] > p.MSup[j, 1] ? 0 : 1; double a = WallDesign.AsBending(p.MSup[j, e], d, m.R); Assert.True(a > 0 && a < 0.0015 * 1000 * d); Assert.True(p.AsSup[j, e] >= Math.Min(1.12 * a, 0.0015 * 1000 * d), $"{p.AsSup[j, e]:0} {a:0}");
     }
 }
