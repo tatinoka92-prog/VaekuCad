@@ -40,7 +40,6 @@ sealed class FieldBenchView : Grid
         _scopeBox.Children.Add(Ui.T("Vlen për", 12, false, Ui.Sub, new Thickness(0, 0, 6, 0))); _scopeBox.Children.Add(new Border { BorderBrush = Ui.B(Ui.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { _all, _only } } }); _which.Margin = new Thickness(6, 0, 0, 0); _scopeBox.Children.Add(_which);
         _all.Click += (_, _) => Go("VLEN PËR", () => { if (_b?.ScopeField is { } f) _b.Scope = f.Options[0]; }); _only.Click += (_, _) => Go("VLEN PËR", () => { if (_b?.ScopeField is { } f && _b.Scope == f.Options[0]) _b.Scope = f.Options[1]; });
         _which.SelectionChanged += (_, _) => Set(b => { if (b.ScopeField is { } f && _which.SelectedIndex >= 0) b.Scope = f.Options[_which.SelectedIndex + 1]; _cv.Focus(); });
-        _only.Content = "vetëm një kat"; _only.ToolTip = "Ky kat merr armimin e vet; katet e tjera mbeten si janë.";
 
         Put(_ribHost, 1); Put(_cv, 2);
 
@@ -70,16 +69,26 @@ sealed class FieldBenchView : Grid
     // ================================================================= shiriti
 
     public static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.InvariantCulture) + s[1..];
-    /// <summary>Ikona e fushës: shkalla ka të vetat, të tjerat sipas llojit të hekurit.</summary>
+    /// <summary>Ikona e fushës: shufra e saj me të kuqe te prerja e elementit.</summary>
     static string Icon(string kind, EditField f) => kind == StairDesign.Kind ? f.Key switch { "kryesoret" => "r-sh-poshte", "sipër" => "r-sh-siper", "shpërndarëse" => "r-sh-shpernda", StairDesign.KeyReachLo => "r-sh-gjuri1", StairDesign.KeyReachHi => "r-sh-gjuri2", _ => "r-h-drejt" }
-        : f.Kind switch { FieldKind.Mesh => "r-p-rrjete", FieldKind.Stirrups => "r-s-mbyllur", FieldKind.Count => "r-k-shperndaj", _ => "r-h-drejt" };
+        : (kind, f.Key) switch
+        {
+            (RampDesign.Kind, "kryesoret") => "r-rp-poshte", (RampDesign.Kind, "sipër") => "r-rp-siper", (RampDesign.Kind, "shpërndarëse") => "r-rp-shpernda", (RampDesign.Kind, "kalimi poshtë") => "r-rp-kalim1", (RampDesign.Kind, "kalimi sipër") => "r-rp-kalim2", (RampDesign.Kind, _) => "r-rp-pjerresi",
+            (PoolDesign.Kind, "vertikale ujë") => "r-pi-uje", (PoolDesign.Kind, "vertikale dhé") => "r-pi-dhe", (PoolDesign.Kind, "horizontale") => "r-pi-horiz", (PoolDesign.Kind, "fundi poshtë") => "r-pi-fundi1", (PoolDesign.Kind, _) => "r-pi-fundi2",
+            (PitDesign.Kind, "fundi") => "r-gr-fundi", (PitDesign.Kind, "muret") => "r-gr-muret", (PitDesign.Kind, _) => "r-gr-gjat",
+            (PileDesign.Kind, "gjatësoret") => "r-pl-gjat", (PileDesign.Kind, "poshtë") => "r-pl-poshte", (PileDesign.Kind, _) => "r-pl-spirale",
+            (CapDesign.Kind, "rrjeta") => "r-p-rrjete", (CapDesign.Kind, "kurora") => "r-kk-kurora", (CapDesign.Kind, "brezi v") => "r-kk-brez2", (CapDesign.Kind, _) => "r-kk-brez1",
+            (JoistDesign.Kind, "poshtë") => "r-tv-poshte", (JoistDesign.Kind, "sipër") => "r-tv-siper", (JoistDesign.Kind, "konsola") => "r-tv-konsol", (JoistDesign.Kind, "stafat") => "r-tv-stafat", (JoistDesign.Kind, _) => "r-tv-rrjeta",
+            (Footings.Kind, "poshtë u" or "tërthore") => "r-tm-u", (Footings.Kind, "poshtë v" or "gjatësore") => "r-tm-v", (Footings.Kind, _) => "r-tm-siper",
+            _ => null
+        } ?? f.Kind switch { FieldKind.Mesh => "r-p-rrjete", FieldKind.Stirrups => "r-s-mbyllur", FieldKind.Count => "r-k-shperndaj", _ => "r-h-drejt" };
 
     /// <summary>Një ikonë për çdo hekur të elementit: e njëjta gjë si klikimi mbi shufrën.</summary>
     void Ribbon(FieldBench b)
     {
         string sig = b.Kind + ":" + string.Join("|", b.Fields.Select(f => f.Key)); if (sig == _ribFor) return; _ribFor = sig; var rib = _rib = new BenchRibbon { Run = Go }; Func<bool> never = () => false;
         void Add(Panel to, string icon, string id, string name, string tip, Func<bool> on, Action<FieldBench> go, Func<bool>? can = null) => rib.Add(to, icon, id, name, tip, on, () => { if (_b is { } x) { go(x); _cv.Focus(); } }, can);
-        foreach (var g in b.Fields.GroupBy(f => FieldBench.HasDia(f) ? "Hekurat" : f.Kind == FieldKind.Spacing ? "Gjatësia" : "Të tjera"))
+        foreach (var g in b.Fields.GroupBy(f => FieldBench.HasDia(f) || FieldBench.HasCount(f) ? "Hekurat" : f.Kind == FieldKind.Spacing ? b.Kind == RampDesign.Kind ? "Kalimet" : "Gjatësia" : "Të tjera"))
         {
             var p = rib.Group(g.Key); foreach (var f in g) { string key = f.Key; Add(p, Icon(b.Kind, f), "fusha_" + key.Replace(' ', '_'), key switch { StairDesign.KeyReachLo => "Gjuri poshtë", StairDesign.KeyReachHi => "Gjuri lart", _ => Cap(key) }, f.Label, () => _b?.Sel == key, x => x.Pick(x.Sel == key ? null : key)); }
         }
@@ -96,15 +105,16 @@ sealed class FieldBenchView : Grid
         IsEnabled = true; bool before = _fill; _fill = true; static Visibility V(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
         try
         {
-            _title.Text = $"{b.View.Title} · {b.View.Where}"; _rib?.Look(); var sf = b.ScopeField; _scopeBox.Visibility = V(sf is not null);
+            _title.Text = b.View.Where.Length > 0 ? $"{b.View.Title} · {b.View.Where}" : b.View.Title; _rib?.Look(); var sf = b.ScopeField; _scopeBox.Visibility = V(sf is not null);
             if (sf is not null)
             {
-                bool all = b.Scope == sf.Options[0]; _all.Content = sf.Options[0]; BenchRibbon.Light(_all, all); BenchRibbon.Light(_only, !all); _which.Visibility = V(!all); var names = sf.Options.Skip(1).Select(o => o.StartsWith(EditSession.StoreyOne) ? o[EditSession.StoreyOne.Length..] : o).ToList();
+                bool all = b.Scope == sf.Options[0], floors = sf.Options.Any(o => o.StartsWith(EditSession.StoreyOne) && o != EditSession.GroupOne); _all.Content = sf.Options[0]; BenchRibbon.Light(_all, all); BenchRibbon.Light(_only, !all); _which.Visibility = V(!all && floors);
+                _only.Content = floors ? "vetëm një kat" : EditSession.GroupOne; _only.ToolTip = floors ? "Ky kat merr armimin e vet; katet e tjera mbeten si janë." : "Vetëm ky element merr vlerat; të tjerët e tipit mbeten si janë."; var names = sf.Options.Skip(1).Select(o => o.StartsWith(EditSession.StoreyOne) ? o[EditSession.StoreyOne.Length..] : o).ToList();
                 if (!_which.Items.OfType<string>().SequenceEqual(names)) { _which.Items.Clear(); foreach (var n in names) _which.Items.Add(n); } _which.SelectedIndex = sf.Options.IndexOf(b.Scope) - 1;
             }
             var f = b.One; bool dia = f is not null && FieldBench.HasDia(f), step = f is not null && (FieldBench.HasStep(f) || FieldBench.HasCount(f) || b.Cm(f) is not null); _diaBox.Visibility = V(dia); _stepBox.Visibility = V(step);
             if (dia) { var l = b.Dias(f!); if (!_dia.Items.OfType<int>().SequenceEqual(l)) { _dia.Items.Clear(); foreach (int q in l) _dia.Items.Add(q); } _dia.SelectedItem = b.Read(f!).D; }
-            if (step) { bool n = FieldBench.HasCount(f!); _stepName.Text = FieldBench.HasStep(f!) ? "çdo" : n ? "copa" : "gjatësia"; _stepUnit.Visibility = V(!n); if (!_step.IsKeyboardFocusWithin) _step.Text = n ? b.Read(f!).N.ToString() : b.Cm(f!) is { } cm ? Num.F(cm, "0.#") : Num.Cm5(b.Read(f!).S); }
+            if (step) { bool n = FieldBench.HasCount(f!); _stepName.Text = FieldBench.HasStep(f!) ? "çdo" : n ? "copa" : FieldBench.Size(f!).Name.ToLowerInvariant(); _stepUnit.Text = FieldBench.HasStep(f!) ? "cm" : FieldBench.Size(f!).Unit; _stepUnit.Visibility = V(!n); if (!_step.IsKeyboardFocusWithin) _step.Text = n ? b.Read(f!).N.ToString() : b.Cm(f!) is { } cm ? Num.F(cm, "0.#") : Num.Cm5(b.Read(f!).S); }
             string s = b.Prompt(); if (_prompt.Text != s) { _prompt.Text = s; _prompt.ToolTip = s; }
         }
         finally { _fill = before; }

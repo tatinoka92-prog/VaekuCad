@@ -59,9 +59,10 @@ public sealed partial class ComponentWindow
     void FirstSegment() { _seg = Benched ? Bench : _seg == Bench ? "Fleta" : _seg; Segs(); Layout(); }
 
     /// <summary>Çfarë duket te "Armimi" dhe te fleta: te fleta e trarëve paneli i armimit hiqet, vendin e merr fleta.</summary>
+    bool _fieldsLaid;      // radieri dhe pilotat janë në të njëjtën listë: rreshti tjetër mund të ketë tavolinë tjetër
     void Layout()
     {
-        bool on = _seg == Bench; _inBench = on || _away; _slabView.Visibility = on && OnSlabs ? Visibility.Visible : Visibility.Collapsed; _wallView.Visibility = on && OnWalls ? Visibility.Visible : Visibility.Collapsed; _benchView.Visibility = on && !Col && !OnWalls && !OnSlabs && !OnFields ? Visibility.Visible : Visibility.Collapsed; _fieldView.Visibility = on && OnFields ? Visibility.Visible : Visibility.Collapsed; _colView.Visibility = on && Col ? Visibility.Visible : Visibility.Collapsed; foreach (var e in _sheetRows) e.Visibility = on || _seg == "3D" && e == _sheetRows[0] ? Visibility.Collapsed : Visibility.Visible; _zoomBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        bool on = _seg == Bench; _inBench = on || _away; _fieldsLaid = OnFields; _slabView.Visibility = on && OnSlabs && !OnFields ? Visibility.Visible : Visibility.Collapsed; _wallView.Visibility = on && OnWalls ? Visibility.Visible : Visibility.Collapsed; _benchView.Visibility = on && !Col && !OnWalls && !OnSlabs && !OnFields ? Visibility.Visible : Visibility.Collapsed; _fieldView.Visibility = on && OnFields ? Visibility.Visible : Visibility.Collapsed; _colView.Visibility = on && Col ? Visibility.Visible : Visibility.Collapsed; foreach (var e in _sheetRows) e.Visibility = on || _seg == "3D" && e == _sheetRows[0] ? Visibility.Collapsed : Visibility.Visible; _zoomBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _sheetText.Visibility = on ? Visibility.Collapsed : Visibility.Visible; _sheetPick.Visibility = !on && _sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         bool det = DetailOn, fit = _fitOn && !det && !on && _seg != "3D"; _detPane.Visibility = det ? Visibility.Visible : Visibility.Collapsed; _fitPane.Visibility = fit ? Visibility.Visible : Visibility.Collapsed; _panelPane.Visibility = fit || det ? Visibility.Collapsed : Visibility.Visible; FitLook();
         ListLook(); bool right = on || !Benched || fit || det; if (right == _rightSplit.IsVisible && _rightCol.MinWidth > 0 == right) return;
@@ -90,7 +91,7 @@ public sealed partial class ComponentWindow
     {
         if (_colBench is not null && !Col) ShowColumn(null); if (Col) { TakeColumn(s); return; }
         if (_wallBench is not null && !OnWalls) ShowWall(null); if (OnWalls) { TakeWall(s); return; }
-        if (_slabBench is not null && (!OnSlabs || OnFields)) ShowSlab(null); if (_fieldBench is not null && !OnFields) ShowField(null); if (OnFields) { TakeField(s); return; } if (OnSlabs) { TakeSlab(s); return; }
+        if (_slabBench is not null && (!OnSlabs || OnFields)) ShowSlab(null); if (_fieldBench is not null && !OnFields) ShowField(null); if (_seg == Bench && _fieldsLaid != OnFields) Layout(); if (OnFields) { TakeField(s); return; } if (OnSlabs) { TakeSlab(s); return; }
         if (!Benched) { if (_bench is not null) ShowBench(null); return; }
         if (s.Bench is { } b)
         {

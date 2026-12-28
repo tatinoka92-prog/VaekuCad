@@ -64,6 +64,8 @@ sealed class FieldBenchCanvas : FrameworkElement
             {
                 foreach (var p in l)
                     if (p is PLine { Pts.Count: > 1 } w) { var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(new Point(w.Pts[0].X, -w.Pts[0].Y), false, w.Closed); c.PolyLineTo(w.Pts.Skip(1).Select(q => new Point(q.X, -q.Y)).ToList(), true, true); } g.Freeze(); dc.DrawGeometry(null, pen, g); }
+                    else if (p is Line { Layer: Layers.Bar or Layers.Stirrup } n) dc.DrawLine(pen, new Point(n.A.X, -n.A.Y), new Point(n.B.X, -n.B.Y));
+                    else if (p is Circle ring && FieldBench.Ring(ring)) dc.DrawEllipse(null, pen, new Point(ring.C.X, -ring.C.Y), ring.R, ring.R);
                     else if (p is Circle { Fill: true } c) dc.DrawEllipse(SheetPainter.BrushOf(Blue, alpha), null, new Point(c.C.X, -c.C.Y), Math.Max(c.R, px * 0.8 / _z), Math.Max(c.R, px * 0.8 / _z));
             });
         }
@@ -90,7 +92,7 @@ sealed class FieldBenchCanvas : FrameworkElement
     void Tell(FieldBench b)
     {
         static string F(double v) => v.ToString("0", CultureInfo.InvariantCulture); var s = new StringBuilder($"zgjedhur={b.Sel} gati={(b.Waiting ? 0 : 1)}");
-        foreach (var f in b.Fields) if (b.D.Items.OfType<PLine>().FirstOrDefault(p => p.Part == f.Key && p.Pts.Count > 1) is { } w) { var q = Px((w.Pts[^1] + w.Pts[^2]) / 2); s.Append($"; {f.Key}={F(q.X)},{F(q.Y)}"); }
+        foreach (var f in b.Fields) if (b.Spot(f.Key) is { } at) { var q = Px(at); s.Append($"; {f.Key}={F(q.X)},{F(q.Y)}"); }
         foreach (var h in b.View.Handles) { var q = Px(h.At); s.Append($"; pika {h.Key}={F(q.X)},{F(q.Y)}"); } AutomationProperties.SetItemStatus(this, s.ToString());
     }
 

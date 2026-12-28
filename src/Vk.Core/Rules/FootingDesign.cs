@@ -582,7 +582,8 @@ public static class Footings
         double topU = fd.MTopU > Math.Max(5, 0.05 * fd.Mu) ? AsFor(fd.MTopU, bb.H, H - c - 8, r, out _) / (bb.H / 1000) : 0;
         double topV = fd.MTopV > Math.Max(5, 0.05 * fd.Mv) ? AsFor(fd.MTopV, bb.W, H - c - 20, r, out _) / (bb.W / 1000) : 0;
         fd.TopNeeded = topU > 0 || topV > 0;
-        if (fd.TopNeeded || H >= r.FootTopFrom)
+        var topHand = ManualValues.Mesh(fd.ManualV, "sipër");      // rrjeta që kërkon përdoruesi vihet edhe kur programi s'do ta vinte
+        if (fd.TopNeeded || H >= r.FootTopFrom || topHand is not null)
         {
             double tMin = Urim.Area(r.FootTopDia) * 1000 / r.FootTopSpacing;
             double need = Math.Max(Math.Max(topU, topV), tMin);
@@ -591,10 +592,10 @@ public static class Footings
             fd.TopDia = td;
             fd.TopSU = Spacing(td, Math.Max(fd.TopNeeded ? Math.Max(topU, Eurocode.AsMinFlexure(1000, H - c - 10, fck, r.Fyk)) : tMin, tMin), r);
             fd.TopSV = Spacing(td, Math.Max(fd.TopNeeded ? Math.Max(topV, Eurocode.AsMinFlexure(1000, H - c - 10, fck, r.Fyk)) : tMin, tMin), r);
-            if (ManualValues.Mesh(fd.ManualV, "sipër") is { } mt) { fd.TopDia = mt.D; fd.TopSU = fd.TopSV = mt.S; }
+            if (topHand is { } mt) { fd.TopDia = mt.D; fd.TopSU = fd.TopSV = mt.S; }
             fd.Checks.Add(fd.TopNeeded
                 ? $"Sipër (ndërmjet kolonave): M = {Math.Max(fd.MTopU, fd.MTopV):0} kNm → Ø{fd.TopDia:0}/{Num.Cm5(fd.TopSU)} u, /{Num.Cm5(fd.TopSV)} v."
-                : $"Rrjeta e sipërme konstruktive Ø{fd.TopDia:0}/{Num.Cm5(fd.TopSU)} (h ≥ {Num.Cm(r.FootTopFrom)} cm).");
+                : $"Rrjeta e sipërme konstruktive Ø{fd.TopDia:0}/{Num.Cm5(fd.TopSU)} ({(H >= r.FootTopFrom ? $"h ≥ {Num.Cm(r.FootTopFrom)} cm" : "e vendosur me dorë")}).");
         }
 
         // ---- prerja njëdrejtimëshe në d nga faqja (EC2 6.2.2)

@@ -213,7 +213,7 @@ public static class FootingSheet
     /// <summary>Plani i themelit 1:25: konturi, kolona, rrjeta e poshtme, akset, trarët lidhës, kuotat dhe prerjet.</summary>
     internal static Drawing Plan(VkProject p, FootingDesign fd, Urim r, int sc, Dictionary<string, string> tieMark, bool sym)
     {
-        var d = new Drawing($"plani {fd.Mark}") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
+        var d = new Drawing($"plani {fd.Mark}") { Tag = $"themel:{fd.Ids[0]}@{sc}", Parts = BarFields.Mark(Footings.Kind, fd.Bars) };
         double k = 1.0 / sc;
         P2 M(P2 q) => q * k;
         var o = fd.Outline.Select(M).ToList();
@@ -255,7 +255,7 @@ public static class FootingSheet
             if (pos is null) continue;
             var rows = Footings.Rows(fd, alongU, pos.Spacing, fd.Cover);
             var dir = alongU ? new P2(1, 0) : new P2(0, 1); var perp = alongU ? new P2(0, 1) : new P2(1, 0);
-            foreach (var m in rows) d.L(M(perp * m.Off + dir * m.T0), M(perp * m.Off + dir * m.T1), Layers.Bar);
+            d.Of(pos.Part, () => { foreach (var m in rows) d.L(M(perp * m.Off + dir * m.T0), M(perp * m.Off + dir * m.T1), Layers.Bar); });
             if (rows.Count == 0) continue;
             double cut = alongU ? va : ub;
             var avoid = tieOffs.Where(x => x.AlongU == alongU).Select(x => x.Off).Append(cut).ToList();
@@ -282,7 +282,7 @@ public static class FootingSheet
             d.L(l.At, new P2(x, yB), Layers.Thin);
             d.Add(new Circle(l.At, 0.3, Layers.Thin, true));
             d.Bubble(new P2(x, yB - 2.2), l.Nr, 1.8);
-            d.T(new P2(x, yB - 4.6), LabelH, l.S, Layers.Bar, HA.Right, VA.Middle, Math.PI / 2);
+            d.Of(d.PartOf(l.Nr), () => d.T(new P2(x, yB - 4.6), LabelH, l.S, Layers.Bar, HA.Right, VA.Middle, Math.PI / 2));
             xPrev = x;
         }
         // ---- trarët lidhës: emri pranë copës
@@ -360,7 +360,7 @@ public static class FootingSheet
     /// </summary>
     internal static Drawing Section(FootingDesign fd, Urim r, bool alongU, double at, int sc, Dictionary<string, string> tieMark, bool sym)
     {
-        var d = new Drawing($"prerja {fd.Mark} {(alongU ? "a" : "b")}") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
+        var d = new Drawing($"prerja {fd.Mark} {(alongU ? "a" : "b")}") { Tag = $"themel:{fd.Ids[0]}@{sc}", Parts = BarFields.Mark(Footings.Kind, fd.Bars) };
         double k = 1.0 / sc;
         var dir = alongU ? new P2(1, 0) : new P2(0, 1);
         var other = alongU ? new P2(0, 1) : new P2(1, 0);
@@ -402,14 +402,14 @@ public static class FootingSheet
         double ztX = zT - c - (low ? tdia + tdia / 2 : tdia / 2);
         double i0 = t0 + c + dThis / 2, i1 = t1 - c - dThis / 2;
         if (bot is not null)
-            d.Add(new PLine(new List<P2> { M(i0, zb1 + fd.Leg), M(i0, zb1), M(i1, zb1), M(i1, zb1 + fd.Leg) }, false, Layers.Bar));
+            d.Of(bot.Part, () => d.Add(new PLine(new List<P2> { M(i0, zb1 + fd.Leg), M(i0, zb1), M(i1, zb1), M(i1, zb1 + fd.Leg) }, false, Layers.Bar)));
         if (top is not null)
-            d.Add(new PLine(new List<P2> { M(i0 + 25, zt1 - fd.Leg), M(i0 + 25, zt1), M(i1 - 25, zt1), M(i1 - 25, zt1 - fd.Leg) }, false, Layers.Bar));
+            d.Of(top.Part, () => d.Add(new PLine(new List<P2> { M(i0 + 25, zt1 - fd.Leg), M(i0 + 25, zt1), M(i1 - 25, zt1), M(i1 - 25, zt1 - fd.Leg) }, false, Layers.Bar)));
         var dotsB = botX is null ? new List<double>() : Footings.Rows(fd, !alongU, botX.Spacing, c).Where(m => at >= m.T0 - 1 && at <= m.T1 + 1).Select(m => m.Off).ToList();
         var dotsT = topX is null ? new List<double>() : Footings.Rows(fd, !alongU, topX.Spacing, c).Where(m => at >= m.T0 - 1 && at <= m.T1 + 1).Select(m => m.Off).ToList();
         double rd = Math.Max(0.35, dX / 2 * k);
-        foreach (var t in dotsB) d.Add(new Circle(M(t, zbX), rd, Layers.Bar, true));
-        foreach (var t in dotsT) d.Add(new Circle(M(t, ztX), Math.Max(0.35, tdia / 2 * k), Layers.Bar, true));
+        foreach (var t in dotsB) d.Of(botX!.Part, () => d.Add(new Circle(M(t, zbX), rd, Layers.Bar, true)));
+        foreach (var t in dotsT) d.Of(topX!.Part, () => d.Add(new Circle(M(t, ztX), Math.Max(0.35, tdia / 2 * k), Layers.Bar, true)));
         // ---- kolona e prerë me fitilat dhe stafat në themel
         double hc = 500;
         foreach (var col in fd.Columns)
@@ -494,9 +494,16 @@ public static class FootingSheet
     }
 
     /// <summary>Prerja tip e shiritit 1:20: betoni, betoni i varfër, muri me fitilat, U tërthore, gjatësoret, kuotat.</summary>
+    /// <summary>Skeda "Armimi": plani dhe të dy prerjet (shiriti: vetëm prerja).</summary>
+    internal static List<(string Title, Drawing D)> BenchViews(VkProject p, FootingDesign fd, Urim r, int sc)
+    {
+        if (fd.IsStrip) return new() { ("", StripSection(fd, r, sc)) }; var tie = new Dictionary<string, string>(); var (va, ub) = CutLines(fd);
+        return new() { ("", Plan(p, fd, r, sc, tie, false)), ("", Section(fd, r, true, va, sc, tie, false)), ("", Section(fd, r, false, ub, sc, tie, false)) };
+    }
+
     internal static Drawing StripSection(FootingDesign fd, Urim r, int sc)
     {
-        var d = new Drawing($"prerja {fd.Mark}") { Tag = $"themel:{fd.Ids[0]}@{sc}" };
+        var d = new Drawing($"prerja {fd.Mark}") { Tag = $"themel:{fd.Ids[0]}@{sc}", Parts = BarFields.Mark(Footings.Kind, fd.Bars) };
         double k = 1.0 / sc;
         var bb = fd.Bounds;
         double v0 = bb.MinY, v1 = bb.MaxY, zT = fd.ZTop, zB = zT - fd.H, c = fd.Cover;
@@ -518,11 +525,11 @@ public static class FootingSheet
         var lg = fd.Bars.FirstOrDefault(b => b.Name == "gjatësore");
         double zb1 = zB + c + fd.DiaV / 2, zl = zB + c + fd.DiaV + fd.LongDia / 2;
         double i0 = v0 + c + fd.DiaV / 2, i1 = v1 - c - fd.DiaV / 2;
-        if (tr is not null) d.Add(new PLine(new List<P2> { M(i0, zb1 + fd.Leg), M(i0, zb1), M(i1, zb1), M(i1, zb1 + fd.Leg) }, false, Layers.Bar));
+        if (tr is not null) d.Of(tr.Part, () => d.Add(new PLine(new List<P2> { M(i0, zb1 + fd.Leg), M(i0, zb1), M(i1, zb1), M(i1, zb1 + fd.Leg) }, false, Layers.Bar)));
         var dots = new List<double>();
         if (fd.LongN > 1)
             for (int j = 0; j < fd.LongN; j++) dots.Add(i0 + fd.DiaV / 2 + fd.LongDia / 2 + (i1 - i0 - fd.DiaV - fd.LongDia) * j / (fd.LongN - 1));
-        foreach (var v in dots) d.Add(new Circle(M(v, zl), Math.Max(0.4, fd.LongDia / 2 * k), Layers.Bar, true));
+        foreach (var v in dots) d.Of(lg?.Part, () => d.Add(new Circle(M(v, zl), Math.Max(0.4, fd.LongDia / 2 * k), Layers.Bar, true)));
         // fitilat e murit me këmbë mbi rrjetë
         double zs = zl + fd.LongDia / 2 + 6, foot = 300;
         if (rib)

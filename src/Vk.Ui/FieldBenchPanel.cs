@@ -46,7 +46,7 @@ sealed class FieldBenchPanel : BenchPanel
             var box = new StackPanel(); bool on = f.Key == b.Sel, hand = b.Hand(f); string id = "fushaP_" + f.Key.Replace(' ', '_');
             // rreshti i emrit: klikimi e ndez shufrën te prerja
             var name = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand }; if (hand) { var back = Link("si programi", id + "_kthe", () => b.Reset(f)); back.ToolTip = f.Auto.Length > 0 && !(b.Kind == Vk.Core.Rules.StairDesign.Kind && Vk.Core.Rules.StairDesign.Follows.ContainsKey(f.Key)) ? $"Programi: {f.Auto}" : "Kthe atë që zgjedh programi"; DockPanel.SetDock(back, Dock.Right); name.Children.Add(back); }
-            var t = Ui.T(FieldBenchView.Cap(f.Key), 12.5, true, on ? Blue : Ui.Ink); t.ToolTip = f.Label; name.Children.Add(t); AutomationProperties.SetAutomationId(name, id); string key = f.Key; name.MouseLeftButtonDown += (_, e) => { e.Handled = true; Guard("ZGJIDH", () => b.Pick(key)); Done?.Invoke(); }; box.Children.Add(name);
+            var t = Ui.T(FieldBenchView.Cap(f.Key) is var cap && cap == title ? "Shufrat" : cap, 12.5, true, on ? Blue : Ui.Ink); t.ToolTip = f.Label; name.Children.Add(t); AutomationProperties.SetAutomationId(name, id); string key = f.Key; name.MouseLeftButtonDown += (_, e) => { e.Handled = true; Guard("ZGJIDH", () => b.Pick(key)); Done?.Invoke(); }; box.Children.Add(name);
             if (FieldBench.HasDia(f))
             {
                 var (d, s, s2, n) = b.Read(f); box.Children.Add(Ui.Row("Diametri", Chips(b.Dias(f).Select(k => ($"Ø{k}", $"{id}_O{k}", k == d, (Action)(() => b.SetDia(f, k)))).ToArray()), null, LabelW));
@@ -59,7 +59,7 @@ sealed class FieldBenchPanel : BenchPanel
             }
             else if (FieldBench.HasCount(f)) box.Children.Add(Ui.Row("Copat", Spin(id, b.Read(f).N, k => b.SetCount(f, k)), null, LabelW));
             else if (f.Kind == FieldKind.Choice) box.Children.Add(Chips(f.Options.Select((o, i) => (o, $"{id}_{i}", o == b.Now(f), (Action)(() => b.SetText(f, o)))).ToArray()));
-            else if (b.Cm(f) is { } cm) box.Children.Add(Ui.Row("Gjatësia", Line(Btn("−", id + "_minus", false, () => b.SetCm(f, Math.Round(cm / 5) * 5 - 5)), Num0(id + "_cm", cm * 10, v => b.SetCm(f, v / 10), 52), Unit("cm"), Gap(Btn("+", id + "_plus", false, () => b.SetCm(f, Math.Round(cm / 5) * 5 + 5)))), null, LabelW));
+            else if (b.Cm(f) is { } cm) box.Children.Add(Ui.Row(FieldBench.Size(f).Name, Line(Btn("−", id + "_minus", false, () => b.Nudge(f, -1)), Num0(id + "_cm", cm * 10, v => b.SetCm(f, v / 10), 52), Unit(FieldBench.Size(f).Unit), Gap(Btn("+", id + "_plus", false, () => b.Nudge(f, 1)))), null, LabelW));
             if (f.Hint.Length > 0 && on) box.Children.Add(Wrap(f.Hint, Ui.Sub, 11)); if (!b.Waiting) foreach (var a in f.As) Need(box, a, f.As.Count > 1);
             c.Children.Add(new Border { Child = box, Background = on ? Ui.B(Pale) : Brushes.Transparent, CornerRadius = new CornerRadius(3), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(-6, first ? 0 : 5, -6, 0) }); first = false;
         }
@@ -69,7 +69,7 @@ sealed class FieldBenchPanel : BenchPanel
     /// <summary>As që duhet dhe As që ka, me shiritin e shfrytëzimit; te shkallët një rresht për çdo krah, me hekurin e tij.</summary>
     void Need(Panel to, EditNeed a, bool many)
     {
-        double use = a.Have > 0 ? a.Need / a.Have : 9.99; var col = use <= 1.001 ? Ui.Green : Ui.Red; var g = new DockPanel { Margin = new Thickness(0, 4, 0, 0) }; var x = Ui.T($"duhet {a.Need:0} · ka {a.Have:0} mm²/m", 11.5, false, use <= 1.001 ? Ui.Sub : Ui.Red); DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
+        double use = a.Have > 0 ? a.Need / a.Have : 9.99; var col = use <= 1.001 ? Ui.Green : Ui.Red; var g = new DockPanel { Margin = new Thickness(0, 4, 0, 0) }; var x = Ui.T($"duhet {a.Need:0} · ka {a.Have:0} {a.Unit}", 11.5, false, use <= 1.001 ? Ui.Sub : Ui.Red); DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
         if (many) { var w = Ui.T($"{a.Where}  {a.Text}", 11.5, false, Ui.Ink, new Thickness(0, 0, 8, 0)); w.MinWidth = 112; g.Children.Add(w); }
         var track = new Grid { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center }; double q = Math.Clamp(use, 0.001, 1); track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(q, GridUnitType.Star) }); track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - q, GridUnitType.Star) });
         var all = new Border { Height = 7, CornerRadius = new CornerRadius(3), Background = Ui.B(Color.FromRgb(232, 232, 232)) }; Grid.SetColumnSpan(all, 2); track.Children.Add(all); track.Children.Add(new Border { Height = 7, CornerRadius = new CornerRadius(3), Background = Ui.B(col) }); g.Children.Add(track); to.Children.Add(g);

@@ -6,7 +6,7 @@ using Vk.Core.Rules;
 namespace Vk.Core.Edit;
 
 /// <summary>
-/// Tavolina e skedës "Armimi" për elementet ku hekuri jepet me pak fusha (shkallët; pastaj rampat, pishinat dhe themelet e veçuara): prerja e
+/// Tavolina e skedës "Armimi" për elementet ku hekuri jepet me pak fusha (shkallët, rampat, pishinat, themelet, pilotat, kokat, gropat, travetat): prerja e
 /// madhe ku klikohet shufra (<see cref="Prim.Part"/>), Ø dhe hapi ndryshojnë me një klikim ose me shigjeta, gjatësitë tërhiqen me maus
 /// (<see cref="EditHandle"/>), zbrapsja. Vlerat janë ato të <see cref="EditSession"/>: pas <see cref="Edited"/> dritarja rillogarit dhe hap një tavolinë
 /// të re me përgjigjen, që merr zgjedhjen dhe zbrapsjen nga e para (<see cref="Adopt"/>).
@@ -57,11 +57,13 @@ public sealed class FieldBench
     /// <summary>Fusha ka shufra që duken te vizatimi.</summary>
     public bool Drawn(string key) => D.Items.Any(p => p.Part == key);
 
+    // stafa e një brinje për çdo bllok (62.5 cm) nuk është 62.5 mm
+    (int Dia, double SCrit, double SNormal)? Parse(EditField f, string s) => Kind == JoistDesign.Kind && f.Kind == FieldKind.Stirrups ? ManualSpec.ParseStirrups(s, JoistDesign.StirrupCm) : ManualSpec.ParseStirrups(s);
     /// <summary>Ø, hapi (mm), hapi i dytë (stafat) dhe copat e një vlere; 0 = nuk ka.</summary>
     public (int D, double S, double S2, int N) Read(EditField f)
     {
         string v = Now(f).Replace('ø', 'Ø');
-        if (f.Kind is FieldKind.Mesh or FieldKind.Stirrups && ManualSpec.ParseStirrups(v) is { } m) return (m.Dia, m.SCrit, f.Kind == FieldKind.Stirrups && Math.Abs(m.SNormal - m.SCrit) > 0.5 ? m.SNormal : 0, 0);
+        if (f.Kind is FieldKind.Mesh or FieldKind.Stirrups && Parse(f, v) is { } m) return (m.Dia, m.SCrit, f.Kind == FieldKind.Stirrups && Math.Abs(m.SNormal - m.SCrit) > 0.5 ? m.SNormal : 0, 0);
         if (f.Kind == FieldKind.Bars && ManualSpec.ParseCount(v) is { } c) return (c.Dia, 0, 0, c.N);
         if (f.Kind == FieldKind.Dia && Regex.Match(v, @"^Ø?\s*(\d+)$") is { Success: true } d) return (int.Parse(d.Groups[1].Value, CultureInfo.InvariantCulture), 0, 0, 0);
         if (f.Kind == FieldKind.Count && int.TryParse(v.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return (0, 0, 0, n);
@@ -69,6 +71,11 @@ public sealed class FieldBench
     }
     /// <summary>Vlera me cm e një fushe gjatësie.</summary>
     public double? Cm(EditField f) => f.Kind == FieldKind.Spacing && double.TryParse(Now(f).Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double x) ? x : null;
+
+    /// <summary>Gjatësitë janë cm me hap 5; pjerrësia e kalimit të rampës është % me hap 1.</summary>
+    public static (string Name, string Unit, double By) Size(EditField f) => f.Key.StartsWith("pjerrësia") ? ("Pjerrësia", "%", 1) : ("Gjatësia", "cm", 5);
+    /// <summary>Vlera e fushës me një hap më shumë ose më pak, e rrumbullakët.</summary>
+    public void Nudge(EditField f, int by) { if (Cm(f) is not { } cm) return; double h = Size(f).By; SetCm(f, Math.Round(cm / h) * h + h * by); }
 
     static readonly int[] AllDias = { 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32 };
     static readonly double[] Steps = { 50, 75, 100, 125, 150, 175, 200, 225, 250, 300 };
@@ -92,7 +99,7 @@ public sealed class FieldBench
     public void SetDia(EditField f, int d) { if (!HasDia(f) || d <= 0) return; var x = Read(f); if (HasStep(f) && x.S <= 0) x.S = 150; if (f.Kind == FieldKind.Bars && x.N <= 0) x.N = 2; Put(f, Text(f, d, x.S, x.S2, x.N)); }
     public void SetStep(EditField f, double mm, bool second = false)
     {
-        if (!HasStep(f) || Read(f) is not { D: > 0 } x) return; mm = Math.Clamp(Math.Round(mm / 5) * 5, 50, 400);
+        if (!HasStep(f) || Read(f) is not { D: > 0 } x) return; mm = Math.Clamp(Math.Round(mm / 5) * 5, 50, Kind == JoistDesign.Kind && f.Kind == FieldKind.Stirrups ? 900 : 400);
         // hapi i dytë i stafave (mesi) nuk bie nën të parin (skajet)
         if (second) x.S2 = Math.Max(mm, x.S); else { x.S = mm; if (x.S2 > 0) x.S2 = Math.Max(x.S2, mm); } if (Math.Abs(x.S2 - x.S) < 0.5) x.S2 = 0; Put(f, Text(f, x.D, x.S, x.S2, x.N));
     }
@@ -106,7 +113,7 @@ public sealed class FieldBench
     {
         s = s.Trim(); if (s.Length == 0) { Reset(f); return true; }
         if (f.Kind == FieldKind.Spacing) { if (!double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double cm)) return No(f, s); SetCm(f, cm); return true; }
-        if (f.Kind is FieldKind.Mesh or FieldKind.Stirrups && ManualSpec.ParseStirrups(s) is null || f.Kind == FieldKind.Bars && ManualSpec.ParseCount(s) is null) return No(f, s);
+        if (f.Kind is FieldKind.Mesh or FieldKind.Stirrups && Parse(f, s) is null || f.Kind == FieldKind.Bars && ManualSpec.ParseCount(s) is null) return No(f, s);
         Put(f, s.Replace('ø', 'Ø')); return true;
     }
     bool No(EditField f, string s) { Message = $"\"{s}\" nuk kuptohet{(f.Hint.Length > 0 ? $": {f.Hint}" : "")}."; Touch(); return false; }
@@ -116,7 +123,7 @@ public sealed class FieldBench
     /// <summary>Hapi tjetër i zakonshëm (ose 5 cm te një gjatësi, 1 copë te një numër).</summary>
     public void NextStep(int by)
     {
-        if (One is not { } f) return; if (Cm(f) is { } cm) { SetCm(f, Math.Round(cm / 5) * 5 + 5 * by); return; } var x = Read(f); if (!HasStep(f)) { if (HasCount(f)) SetCount(f, x.N + by); return; }
+        if (One is not { } f) return; if (Cm(f) is not null) { Nudge(f, by); return; } var x = Read(f); if (!HasStep(f)) { if (HasCount(f)) SetCount(f, x.N + by); return; }
         SetStep(f, by > 0 ? Steps.FirstOrDefault(s => s > x.S + 0.5, x.S) : Steps.LastOrDefault(s => s < x.S - 0.5, x.S));
     }
 
@@ -178,13 +185,26 @@ public sealed class FieldBench
             {
                 Line l => Geo.DistToSeg(q, l.A, l.B),
                 PLine { Pts.Count: > 1 } w => Enumerable.Range(1, w.Pts.Count - 1).Min(i => Geo.DistToSeg(q, w.Pts[i - 1], w.Pts[i])),
-                Circle c => Math.Max(0, (q - c.C).Len - c.R),
+                // spiralja është vetëm vija e rrethit: shufrat brenda saj zgjidhen vetë; flluska e numrit zgjidhet edhe në mes
+                Circle c => Ring(c) ? Math.Abs((q - c.C).Len - c.R) : Math.Max(0, (q - c.C).Len - c.R),
                 Text t => Inside(t, q) ? 0 : double.MaxValue,
                 _ => double.MaxValue,
             };
             if (d < best - 1e-9) { best = d; hit = part; }
         }
         return hit;
+    }
+    /// <summary>Rreth hekuri (spirale), jo shufër e prerë dhe jo flluska e numrit.</summary>
+    public static bool Ring(Circle c) => !c.Fill && c.R > 3.5;
+    /// <summary>Një vend mbi shufrat e fushës ku klikimi e zgjedh pikërisht atë (null = nuk duket te vizatimi).</summary>
+    public P2? Spot(string key)
+    {
+        foreach (var p in D.Items.Where(p => p.Part == key))
+        {
+            P2? q = p switch { PLine { Pts.Count: > 1 } w => (w.Pts[^1] + w.Pts[^2]) / 2, Line l => (l.A + l.B) / 2, Circle { Fill: true } c => c.C, Circle c when Ring(c) => c.C + new P2(Math.Cos(2.5), Math.Sin(2.5)) * c.R, _ => null };
+            if (q is { } at && HitAt(at, 1) == key) return at;
+        }
+        return null;
     }
     static bool Inside(Text t, P2 q)
     {

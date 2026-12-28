@@ -30,7 +30,7 @@ public sealed class EditField
 }
 
 /// <summary>Një pjesë e elementit: hekuri i saj, As që duhet dhe As që ka (mm²/m).</summary>
-public sealed record EditNeed(string Where, string Text, double Need, double Have);
+public sealed record EditNeed(string Where, string Text, double Need, double Have, string Unit = "mm²/m");
 
 /// <summary>
 /// Një pikë e vizatimit që ndryshon një gjatësi të panelit: vendi dhe drejtimi (mm letre) ku rritet, vlera e tanishme dhe kufijtë (cm), dhe sa cm bën
@@ -159,7 +159,6 @@ public sealed class EditSession
     string typeMark = "";
     Dictionary<string, string> auto = new();
     /// <summary>Sa elemente kishte tipi para ndryshimit (themelet e grupuara).</summary>
-    int liveSame;
     bool withoutOwnPass;
     /// <summary>Ndryshimet e tanishme të panelit (pa u zbatuar ende te projekti).</summary>
     public Dictionary<string, string> Values { get; } = new();
@@ -195,6 +194,7 @@ public sealed class EditSession
         auto = a.Value.Chosen;
         foreach (var kv in Existing()) Values[kv.Key] = kv.Value;
         if (this.carry is { Whole: true } && typeAxes.Count > 1) Values[TypeKey] = TypeAllLabel;
+        if (Typed(kind) && free is { Count: > 1 } && HasOwnManual()) { alone = LiveType().Count == 1; if (alone && typeFirst) Values[Scope] = GroupOne; else if (!alone) allLabel = ""; }
         // pa ndryshime me dorë për këtë element: kalimi i parë është vetë gjendja e projektit (një llogaritje, jo dy)
         if (Values.Count == 0 && !HasOwnManual()) { current = lastEval; Fill(a.Value); }
         else Refresh();
@@ -483,7 +483,7 @@ public sealed class EditSession
         m.Stamp(live, rr);
     }
 
-    const string GroupOne = "vetëm ky element", GroupAll = "i gjithë tipi";
+    public const string GroupOne = "vetëm ky element"; const string GroupAll = "i gjithë tipi";
 
     /// <summary>Shkruan vlerat te skedari i ndryshimeve (bosh = i fshin).</summary>
     void Write(ManualFile m, IDictionary<string, string> values)
@@ -535,6 +535,24 @@ public sealed class EditSession
         foreach (var k in keys) m.Set(Kind, k, v, Ref);
     }
 
+    /// <summary>Elementet e tipit siç janë në projekt dhe sa copë janë; te travetat paneli i njëjtë në kate të tjera nuk numërohet.</summary>
+    (List<string> Ids, int Count)? live0;
+    /// <summary>Tipi po të mos kishte ky element vlera të vetat.</summary>
+    (List<string> Ids, int Count)? free;
+    /// <summary>Elementi u nda nga tipi me vlerat e veta: hapet "vetëm ky element", dhe "i gjithë tipi" i kthen të gjithë bashkë.</summary>
+    bool alone; string allLabel = "";
+    static bool Typed(string kind) => kind is Footings.Kind or PileDesign.Kind or CapDesign.Kind or PitDesign.Kind or JoistDesign.Kind;
+    (List<string> Ids, int Count) LiveType()
+    {
+        if (live0 is { } was) return was; var c = RebarEditor.Clone(live); List<string>? ids = null; int n = 1;
+        if (Kind == PitDesign.Kind) { var pd = PitDesign.Run(c, r).FirstOrDefault(x => x.Ids.Contains(Id)); ids = pd?.Ids; n = pd?.Same ?? 1; }
+        else if (Kind == Footings.Kind) { var (pads, strips) = Footings.Run(c, r); var fd = pads.Concat(strips).FirstOrDefault(x => x.Ids.Contains(Id)); ids = fd?.Ids; n = fd?.Same ?? 1; }
+        else if (Kind == JoistDesign.Kind) { if (part.Length > 0 && JoistDesign.Run(c, r).SelectMany(f => f.Types).FirstOrDefault(x => x.Panels.Any(q => q.Key == key || q.Twins.Contains(key))) is { } t) { ids = JoistKeys(t); n = t.Panels.Count; } }
+        else { var (piles, caps) = PileDesign.Run(c, r); ids = Kind == PileDesign.Kind ? piles.FirstOrDefault(x => x.Ids.Contains(Id))?.Ids : caps.FirstOrDefault(x => x.Ids.Contains(Id))?.Ids; n = ids?.Count ?? 1; }
+        live0 = (ids?.ToList() ?? new List<string> { key }, n); return live0.Value;
+    }
+    static List<string> JoistKeys(JoistType t) => t.Panels.SelectMany(q => q.Twins.Append(q.Key)).ToList();
+
     /// <summary>Çelësat e të gjithë elementeve të të njëjtit tip (trarët identikë, themelet e grupuara).</summary>
     List<string> GroupKeys()
     {
@@ -545,18 +563,8 @@ public sealed class EditSession
             var g = groups.FirstOrDefault(x => x.Lines.Any(l => BeamDetailer.Key(l) == key));
             return g?.Lines.Select(BeamDetailer.Key).ToList() ?? new List<string> { key };
         }
-        if (Kind == Footings.Kind)
-        {
-            var c = RebarEditor.Clone(live);
-            var (pads, strips) = Footings.Run(c, r);
-            var fd = pads.Concat(strips).FirstOrDefault(x => x.Ids.Contains(Id));
-            return fd?.Ids.ToList() ?? new List<string> { key };
-        }
-        if (Kind == JoistDesign.Kind && part.Length > 0)
-        {
-            var t = JoistDesign.Run(RebarEditor.Clone(live), r).SelectMany(f => f.Types).FirstOrDefault(x => x.Panels.Any(q => q.Key == key || q.Twins.Contains(key)));
-            return t?.Panels.SelectMany(q => q.Twins.Append(q.Key)).ToList() ?? new List<string> { key };
-        }
+        // themelet, pilotat, kokat, gropat dhe panelet e njëjta: ndryshimi i njërit vlen për të gjithë tipin
+        if (Typed(Kind)) return alone && free is { } f ? LiveType().Ids.Concat(f.Ids).Distinct().ToList() : LiveType().Ids.ToList();
         return new List<string> { key };
     }
 
@@ -663,6 +671,17 @@ public sealed class EditSession
 
     /// <summary>"Zbato te": e para është zgjedhja kur nuk preket gjë.</summary>
     void Scopes(EditField f, string all) => f.Options.AddRange(typeFirst ? new[] { all, GroupOne } : new[] { GroupOne, all });
+    /// <summary>"Zbato te" kur ka disa elemente të njëjta: gjithë tipi ose vetëm ky.</summary>
+    void TypeScope(EditView view, string mark, IEnumerable<string> ids, int count, string unit = "copë")
+    {
+        // emri i tipit mbetet ai i hapjes: marka ndryshon sapo elementi merr vlera të vetat
+        if (withoutOwnPass) free = (ids.ToList(), count); int n = withoutOwnPass || alone ? free?.Count ?? 1 : LiveType().Count; if (n <= 1) return;
+        if (allLabel.Length == 0) allLabel = $"{GroupAll} {mark} ({n} {unit})";
+        var f = F(Scope, "Zbato te", "Shtrirja", FieldKind.Choice); Scopes(f, allLabel); view.Fields.Add(f);
+    }
+    /// <summary>As që duhet dhe As që ka për një fushë.</summary>
+    static void Need(EditView view, string field, string text, double need, double have, string unit = "mm²/m", string where = "") => view.Fields.FirstOrDefault(f => f.Key == field)?.As.Add(new EditNeed(where, text, need, have, unit));
+    static string OS(double d, double s) => $"Ø{d:0}/{Num.Cm5(s)}";
 
     static void AddChecks(EditView view, IEnumerable<ElementCheck> checks)
     {
@@ -1076,25 +1095,32 @@ public sealed class EditSession
         return StairDesign.Chosen(f0);
     }
 
+    /// <summary>Shkalla më e madhe ku pamjet e skedës hyjnë në një dritare me shkrime që lexohen (shkallë më e vogël = shkrimet më të mëdha kundrejt betonit).</summary>
+    static List<(string Title, Drawing D)> Fit(Func<int, List<(string Title, Drawing D)>> views, params int[] scales)
+    {
+        List<(string, Drawing)> l = new(); foreach (int sc in scales) { l = views(sc); var e = Shelf(l).Extents; if (e.W <= 300 && e.H <= 200) break; } return l;
+    }
+
     /// <summary>
-    /// Vizatimet pranë njëri-tjetrit me titullin e tyre sipër, në aq shtylla sa të mbushin mirë një dritare të gjerë; <paramref name="put"/> merr vendin
-    /// ku ra secili.
+    /// Vizatimet pranë njëri-tjetrit me titullin e tyre sipër, në aq shtylla sa të mbushin mirë një dritare të gjerë (secili nën shtyllën më të shkurtër);
+    /// <paramref name="put"/> merr vendin ku ra secili.
     /// </summary>
     static Drawing Shelf(IReadOnlyList<(string Title, Drawing D)> l, Action<int, P2>? put = null)
     {
         const double Gap = 14, Aspect = 1.5; double Head = l.Any(x => x.Title.Length > 0) ? 7 : 0; var d = new Drawing("armimi"); if (l.Count == 0) return d;
-        var box = l.Select(x => x.D.Extents).ToList(); int best = 1; double least = double.MaxValue;
-        (double W, double H) Size(int n) => (Enumerable.Range(0, n).Sum(c => box.Where((_, i) => i % n == c).Max(b => b.W)) + (n - 1) * Gap, box.Chunk(n).Sum(row => row.Max(b => b.H) + Head) + (box.Chunk(n).Count() - 1) * Gap);
-        for (int n = 1; n <= l.Count; n++) { var (w, h) = Size(n); double need = Math.Max(w, h * Aspect); if (need < least - 0.5) { least = need; best = n; } }
-        var cols = Enumerable.Range(0, best).Select(c => box.Where((_, i) => i % best == c).Max(b => b.W)).ToList(); double y = 0;
-        for (int i = 0; i < l.Count; i += best)
+        var box = l.Select(x => x.D.Extents).ToList();
+        // shtylla dhe lartësia ku fillon çdo vizatim kur ka n shtylla
+        (List<(int Col, double Y)> At, double[] W, double H) Pack(int n)
         {
-            double h = Enumerable.Range(i, Math.Min(best, l.Count - i)).Max(k => box[k].H), x = 0;
-            for (int k = i; k < Math.Min(l.Count, i + best); k++)
-            {
-                var off = new P2(x - box[k].MinX, y - Head - box[k].MaxY); if (l[k].Title.Length > 0) d.T(new P2(x, y), 3, l[k].Title, Layers.Text, HA.Left, VA.Top, 0, true); d.Add(l[k].D, off); put?.Invoke(k, off); x += cols[k - i] + Gap;
-            }
-            y -= h + Head + Gap;
+            var h = new double[n]; var w = new double[n]; var at = new List<(int, double)>();
+            foreach (var b in box) { int c = 0; for (int i = 1; i < n; i++) if (h[i] < h[c] - 0.5) c = i; at.Add((c, h[c])); h[c] += b.H + Head + Gap; w[c] = Math.Max(w[c], b.W); }
+            return (at, w, h.Max() - Gap);
+        }
+        var best = Enumerable.Range(1, l.Count).Select(Pack).MinBy(p => Math.Round(Math.Max(p.W.Sum() + (p.W.Length - 1) * Gap, p.H * Aspect)));
+        for (int k = 0; k < l.Count; k++)
+        {
+            var (c, y) = best.At[k]; double x = best.W.Take(c).Sum() + c * Gap; var off = new P2(x - box[k].MinX, -y - Head - box[k].MaxY);
+            if (l[k].Title.Length > 0) d.T(new P2(x, -y), 3, l[k].Title, Layers.Text, HA.Left, VA.Top, 0, true); d.Add(l[k].D, off); put?.Invoke(k, off);
         }
         return d;
     }
@@ -1125,7 +1151,16 @@ public sealed class EditSession
         AddChecks(view, Checker.Run(p, r, Cat.Slab, rc.Ids.ToHashSet()));
         foreach (var w in rc.Warnings) view.Notes.Add(w);
         view.Preview = RampSheet.PanelView(rc, r);
-        view.PreviewScale = 20;
+        view.PreviewScale = 20; view.Kg = rc.Weight;
+        Need(view, "kryesoret", OS(rc.DiaM, rc.SM), Math.Max(rc.AsReq, rc.AsMin), rc.AsProvM); Need(view, "sipër", OS(rc.DiaT, rc.ST), rc.AsTopReq, rc.AsProvT); Need(view, "shpërndarëse", OS(rc.DiaD, rc.SD), Math.Max(0.2 * rc.AsProvM, 392.7), Urim.Area(rc.DiaD) * 1000 / rc.SD);
+        int scale = 20; var shown = Fit(k => RampSheet.BenchViews(rc, r, scale = k), 20, 25, 30, 40); int last = shown.Count - 1;
+        view.Wide = Shelf(shown, (i, off) =>
+        {
+            // te profili kalimet tërhiqen: pika ku mbaron kalimi, në planin e rampës
+            if (i != last || rc.Prof.FromModel || rc.Prof.Count < 2) return; double max = Math.Min(600, rc.Lh / 20);
+            void Grip(string field, string name, P2 at, double sg, double now) => view.Handles.Add(new EditHandle(field, name, at * (0.2 / scale) + off, new P2(sg, 0), now / 10, scale / 2.0, 0, max));
+            if (rc.Prof.First < rc.IMax - 1e-6) Grip("kalimi poshtë", "Kalimi poshtë", rc.Prof.Top[1], 1, rc.Prof.Top[1].X); if (rc.Prof.Last < rc.IMax - 1e-6) Grip("kalimi sipër", "Kalimi sipër", rc.Prof.Top[^2], -1, rc.Lh - rc.Prof.Top[^2].X);
+        });
         return p.Chosen.GetValueOrDefault(Kind + ":" + Id) ?? new();
     }
 
@@ -1146,7 +1181,10 @@ public sealed class EditSession
         AddChecks(view, Checker.Run(p, r, Cat.Slab, new HashSet<string> { pc.Id }));
         foreach (var w in pc.Warnings) view.Notes.Add(w);
         view.Preview = PoolSheet.SectionView(pc, r);
-        view.PreviewScale = 25;
+        view.PreviewScale = 25; view.Kg = pc.Weight; view.Wide = Shelf(Fit(k => PoolSheet.BenchViews(pc, r, k), 25, 30, 40, 50));
+        double fyd = r.Fyd, dB = pc.Hb - pc.CB - 14, dT = pc.Hb - pc.CT - 14; void P(string field, double d, double s, double need) => Need(view, field, OS(d, s), need, pc.Area(d, s));
+        P("vertikale ujë", pc.DiaVW, pc.SVW, Math.Max(pc.AsReqW, pc.AsMinWall)); P("vertikale dhé", pc.DiaVE, pc.SVE, Math.Max(pc.AsReqE, pc.AsMinWall)); P("horizontale", pc.DiaH, pc.SH, pc.AsMinWall);
+        P("fundi poshtë", pc.DiaBB, pc.SBB, Math.Max(pc.AsMinBot, pc.MA * 1e6 / (0.9 * dB * fyd))); P("fundi sipër", pc.DiaBT, pc.SBT, Math.Max(pc.AsMinBot, pc.MB * 1e6 / (0.9 * dT * fyd)));
         return p.Chosen.GetValueOrDefault(Kind + ":" + pc.Id) ?? new();
     }
 
@@ -1162,6 +1200,8 @@ public sealed class EditSession
         view.Fields.Add(F("fundi", "U-të e fundit (poshtë e sipër) X/Y: Ø / hapi (cm)", "Fundi", FieldKind.Mesh, "p.sh. Ø16/15", dias));
         view.Fields.Add(F("muret", "Sythet e mureve (vertikalet): Ø / hapi (cm)", "Muret", FieldKind.Mesh, "p.sh. Ø14/15", dias));
         view.Fields.Add(F("gjatësoret", "Gjatësoret e mureve: Ø / hapi (cm)", "Muret", FieldKind.Mesh, "p.sh. Ø12/20", dias));
+        TypeScope(view, pd.Mark, pd.Ids, pd.Same); Need(view, "fundi", OS(pd.DU, pd.SU), pd.AsFloorReq, pd.AsFloorProv); Need(view, "muret", OS(pd.DL, pd.SL), pd.AsWallReq, pd.AsWallProv);
+        view.Kg = pd.Weight / Math.Max(1, pd.Same); view.Wide = Shelf(Fit(k => PitSheet.BenchViews(pd, k), 25, 30, 40));
         view.Checks.AddRange(SlabChecks.FromText(pd.Checks, "EC2 6.1, 9.6.3"));
         foreach (var w in pd.Warnings) view.Notes.Add(w);
         view.Preview = PitSheet.RebarView(pd, r);
@@ -1180,6 +1220,8 @@ public sealed class EditSession
         view.Fields.Add(F("gjatësoret", "Gjatësoret në zonën e kokës: n Ø", "Gjatësoret", FieldKind.Bars, "p.sh. 12Ø20", r.PileDia.Select(x => (int)x)));
         view.Fields.Add(F("poshtë", "Sa shufra vazhdojnë poshtë zonës së kokës", "Gjatësoret", FieldKind.Count, "gjysma kur As mjafton"));
         view.Fields.Add(F("spiralja", "Spiralja: Ø / kritike / jashtë (cm)", "Spiralja", FieldKind.Stirrups, "p.sh. Ø8/15/25", new[] { 8, 10, 12, 14 }));
+        TypeScope(view, pd.Mark, pd.Ids, pd.Same); double one = Urim.Area(pd.Dia); Need(view, "gjatësoret", $"{pd.NHead}Ø{pd.Dia:0}", pd.AsHead, pd.NHead * one, "mm²"); Need(view, "poshtë", $"{pd.NLow}Ø{pd.Dia:0}", pd.AsLow, pd.NLow * one, "mm²");
+        view.Kg = pd.Weight / Math.Max(1, pd.Same); view.Wide = Shelf(Fit(k => PileSheet.BenchViews(pd, r, k), 10, 15, 20));
         view.Checks.AddRange(SlabChecks.FromText(pd.Checks, "EC2 9.8.5, EC8-1 5.8.4"));
         foreach (var w in pd.Warnings) view.Notes.Add(w);
         if (pd.Fail && view.Checks.All(c => c.Ok))
@@ -1192,7 +1234,7 @@ public sealed class EditSession
     /// <summary>Koka mbi pilota: rrjeta, brezat e tërheqëseve dhe kurora; plani i shufrave të poshtme 1:25 si pamje.</summary>
     Dictionary<string, string> CapView(VkProject p, EditView view)
     {
-        var cd = PileDesign.Run(p, r).Caps.FirstOrDefault(x => x.Ids.Contains(Id));
+        var (piles, caps) = PileDesign.Run(p, r); var cd = caps.FirstOrDefault(x => x.Ids.Contains(Id));
         if (cd is null) { view.Notes.Add("Elementi nuk është kokë pilotash."); view.Title = "KOKA"; return new(); }
         view.Title = $"KOKA {cd.Mark}";
         view.Section = $"{Num.Cm(cd.Bounds.W)}x{Num.Cm(cd.Bounds.H)} h={Num.Cm(cd.H)}, {cd.Layout}";
@@ -1203,6 +1245,8 @@ public sealed class EditSession
                               $"T = {g.Max(b => b.T):0} kN", dias));
         view.Fields.Add(F("rrjeta", "Rrjeta poshtë e sipër në U: Ø / hapi (cm)", "Rrjeta", FieldKind.Mesh, "p.sh. Ø12/20", new[] { 10, 12, 14, 16 }));
         view.Fields.Add(F("kurora", "Kurora anësore: Ø / hapi (cm)", "Rrjeta", FieldKind.Mesh, "p.sh. Ø10/20", new[] { 8, 10, 12, 14 }));
+        TypeScope(view, cd.Mark, cd.Ids, cd.Same); foreach (var g in cd.Bands.GroupBy(b => b.Kind)) { var b = g.MaxBy(x => x.T)!; Need(view, "brezi " + g.Key, $"{b.N}Ø{b.Dia:0}", b.T * 1000 / r.Fyd, b.N * Urim.Area(b.Dia), "mm²"); }
+        view.Kg = cd.Weight / Math.Max(1, cd.Same); view.Wide = Shelf(Fit(k => PileSheet.BenchViews(cd, r, piles, k), 25, 30, 40, 50));
         view.Checks.AddRange(SlabChecks.FromText(cd.Checks, "EC2 6.5, 9.8.1"));
         foreach (var w in cd.Warnings) view.Notes.Add(w);
         if (cd.Fail && view.Checks.All(c => c.Ok))
@@ -1233,19 +1277,19 @@ public sealed class EditSession
         if (pn.Zones.Count > 0) view.Fields.Add(F("konsola", "Shufrat sipër te cepi i lirë (konsol) për brinjë", "Brinja", FieldKind.Bars, "p.sh. 2Ø16", dias));
         if (!pre) view.Fields.Add(F("stafat", "Stafat Ø / te mbështetja / mesi (cm)", "Brinja", FieldKind.Stirrups, pn.Cross ? "bosh = një për çdo bllok; p.sh. Ø8/10/31" : "p.sh. Ø8/25 ose Ø8/10/25", new[] { 6, 8, 10 }));
         view.Fields.Add(F("rrjeta", "Rrjeta e shtresës Ø / hapi (cm)", "Shtresa", FieldKind.Mesh, "Ø6/20 ose Ø8/20 (sizmike)", new[] { 6, 8, 10 }));
-        if (withoutOwnPass) liveSame = t.Panels.Count;
-        if (part.Length > 0 && Math.Max(t.Panels.Count, liveSame) > 1)
-        {
-            var sc = F(Scope, "Zbato te", "Shtrirja", FieldKind.Choice);
-            Scopes(sc, $"{GroupAll} {t.Mark} ({Math.Max(t.Panels.Count, liveSame)} panele)");
-            view.Fields.Add(sc);
-        }
+        if (part.Length > 0) TypeScope(view, t.Mark, JoistKeys(t), t.Panels.Count, "panele");
         // paneli i hapur: kontrollet e tij; gjithë soleta: të gjitha tipet e saj
         if (part.Length > 0) view.Checks.AddRange(pn.Checks);
         else AddChecks(view, Checker.Run(p, r, Cat.Slab, new HashSet<string> { Id }));
         foreach (var w in pn.Warnings) view.Notes.Add(w);
         view.Preview = JoistSheet.RibView(p, r, jf, t);
-        view.PreviewScale = 20;
+        view.PreviewScale = 20; view.Wide = Shelf(Fit(k => JoistSheet.BenchViews(p, jf, t, k), 15, 20, 25, 30));
+        foreach (var (dr, i) in pn.Dirs.Select((d, i) => (d, i)))
+        {
+            string at = pn.Dirs.Count > 1 ? $"drejtimi {i + 1}" : ""; Need(view, "poshtë", dr.BotText, dr.AsBot, dr.AsBotProv, "mm²", at);
+            int k = dr.AsTop[1] - dr.AsTopProv(1) > dr.AsTop[0] - dr.AsTopProv(0) ? 1 : 0; if (dr.Top[k].N > 0) Need(view, "sipër", dr.TopText(k), dr.AsTop[k], dr.AsTopProv(k), "mm²", at);
+        }
+        foreach (var z in pn.Zones) if (z.Tip >= 0 && z.Top[1 - z.Tip].N > 0) Need(view, "konsola", z.TopText(1 - z.Tip), z.AsTop[1 - z.Tip], z.AsTopProv(1 - z.Tip), "mm²");
         return p.Chosen.GetValueOrDefault(Kind + ":" + pn.Key) ?? new();
     }
 
@@ -1267,19 +1311,15 @@ public sealed class EditSession
         {
             view.Fields.Add(F("poshtë u", "Poshtë, drejtimi i gjatë: Ø / hapi (cm)", "Rrjeta e poshtme", FieldKind.Mesh, "p.sh. Ø14/15", dias));
             view.Fields.Add(F("poshtë v", "Poshtë, drejtimi i shkurtër: Ø / hapi (cm)", "Rrjeta e poshtme", FieldKind.Mesh, "p.sh. Ø14/15", dias));
-            view.Fields.Add(F("sipër", "Rrjeta e sipërme Ø / hapi (cm)", "Rrjeta e sipërme", FieldKind.Mesh, "bosh = sipas pluginit", dias));
+            view.Fields.Add(F("sipër", "Rrjeta e sipërme Ø / hapi (cm)", "Rrjeta e sipërme", FieldKind.Mesh, "p.sh. Ø12/20; pa vlerë = sipas programit", dias));
         }
-        if (withoutOwnPass) liveSame = fd.Same;
-        if (Math.Max(fd.Same, liveSame) > 1)
-        {
-            var sc = F(Scope, "Zbato te", "Shtrirja", FieldKind.Choice);
-            Scopes(sc, $"{GroupAll} {fd.Mark} ({Math.Max(fd.Same, liveSame)} copë)");
-            view.Fields.Add(sc);
-        }
+        TypeScope(view, fd.Mark, fd.Ids, fd.Same); view.Kg = fd.Weight / Math.Max(1, fd.Same); double A(double d, double s) => s > 0 ? Urim.Area(d) * 1000 / s : 0;
+        if (fd.IsStrip) Need(view, "tërthore", OS(fd.DiaV, fd.SV), fd.AsReqV, A(fd.DiaV, fd.SV)); else { Need(view, "poshtë u", OS(fd.DiaU, fd.SU), fd.AsReqU, A(fd.DiaU, fd.SU)); Need(view, "poshtë v", OS(fd.DiaV, fd.SV), fd.AsReqV, A(fd.DiaV, fd.SV)); }
         AddChecks(view, Checker.Run(p, r, Cat.Foundation, new HashSet<string> { Id }));
         foreach (var w in fd.Warnings) view.Notes.Add(w);
         var tie = new Dictionary<string, string>();
         Drawing d;
+        view.Wide = Shelf(fd.IsStrip ? Fit(k => FootingSheet.BenchViews(p, fd, r, k), 10, 15, 20, 25) : Fit(k => FootingSheet.BenchViews(p, fd, r, k), 20, 25, 30, 40, 50));
         if (fd.IsStrip) d = FootingSheet.StripSection(fd, r, 20);
         else
         {

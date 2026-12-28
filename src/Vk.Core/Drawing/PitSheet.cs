@@ -383,6 +383,8 @@ public static class PitSheet
 
     /// <summary>Pamja e panelit: prerja a-a me armimin, 1:25.</summary>
     public static Drawing RebarView(PitDesign pd, Urim r) => Rebar(pd, true, 25, "fletët e radierit");
+    /// <summary>Skeda "Armimi": të dy prerjet e armimit.</summary>
+    public static List<(string Title, Drawing D)> BenchViews(PitDesign pd, int sc) => new() { ("", Rebar(pd, true, sc, "fletët e radierit")), ("", Rebar(pd, false, sc, "fletët e radierit")) };
 
     /// <summary>Betoni, betoni i varfër, dheu, kuotat. <paramref name="fill"/> = prerja e betonit (me emrat e niveleve).</summary>
     static (Drawing D, Func<double, double, P2> M) Base(PitDesign pd, bool alongX, int sc, bool fill)
@@ -486,7 +488,7 @@ public static class PitSheet
 
     static Drawing Rebar(PitDesign pd, bool alongX, int sc, string raftRef)
     {
-        var (d, M) = Base(pd, alongX, sc, false);
+        var (d, M) = Base(pd, alongX, sc, false); d.Parts = BarFields.Mark(PitDesign.Kind, pd.Bars);
         var s = new Sec(pd, alongX, 500);
         double k = 1.0 / sc, c = pd.Cover, dl = pd.DL, du = pd.DU, dh = pd.DH;
         var inPl = pd.Bars.First(b => b.Name == (alongX ? "U-X" : "U-Y"));
@@ -514,7 +516,7 @@ public static class PitSheet
         {
             double u0 = side < 0 ? s.O0 + c + dl / 2 : s.A1 + c + dl / 2, u1 = side < 0 ? s.A0 - c - dl / 2 : s.O1 - c - dl / 2;
             double z0 = pd.Zb + c + dl / 2, z1 = pd.Z0 - c - dl / 2;
-            d.Add(new PLine(new List<P2> { M(u0, z0), M(u1, z0), M(u1, z1), M(u0, z1) }, true, Layers.Bar));
+            d.Of(loop.Part, () => d.Add(new PLine(new List<P2> { M(u0, z0), M(u1, z0), M(u1, z1), M(u0, z1) }, true, Layers.Bar)));
             // etiketa jashtë sipër
             var top = M((u0 + u1) / 2, z1);
             // drejt qendrës së gropës sipër, që të mos bjerë mbi etiketën e shufrave të pllakës
@@ -523,12 +525,14 @@ public static class PitSheet
             Tag(d, tag, loop.Nr, $"{loop.Count}Ø{loop.Dia:0}/{Num.Cm5(loop.Spacing)}", side < 0);
         }
         // ---- U përgjatë prerjes: e poshtme (krahët lart) dhe e sipërme (krahët poshtë, e zhvendosur një Ø)
+        d.Part = inPl.Part;
         d.Add(new PLine(new List<P2> { M(ua, zT), M(ua, zB), M(ub, zB), M(ub, zT) }, false, Layers.Bar));
         d.Add(new PLine(new List<P2> { M(ua + du, zB), M(ua + du, zT), M(ub - du, zT), M(ub - du, zB) }, false, Layers.Bar));
         var cl = s.Cells.OrderByDescending(q => q.B - q.A).First();
         var lbl = M((cl.A + cl.B) / 2, pd.Zf) + new P2(0, (pd.Z0 - pd.Zf) * k * 0.30);
         var tt = d.T(lbl, TH, $"{inPl.Count}Ø{inPl.Dia:0}/{Num.Cm5(inPl.Spacing)} L={Num.Cm(inPl.Length)}", Layers.Bar, HA.Center, VA.Bottom);
         d.Bubble(lbl + new P2(-tt.Width / 2 - 2.6, 1.0), inPl.Nr, 1.8);
+        d.Part = null;
         var p1 = M(cl.A + (cl.B - cl.A) * 0.30, zT); var p2 = M(cl.A + (cl.B - cl.A) * 0.70, zB);
         d.L(lbl - new P2(tt.Width * 0.25, 0.3), p1, Layers.Thin);
         d.L(lbl + new P2(tt.Width * 0.25, -0.3), p2, Layers.Thin);
@@ -540,8 +544,7 @@ public static class PitSheet
         {
             double u = ua + (ub - ua) * i / (nC - 1);
             var pb = M(u, zBc); var pt = M(u, zTc);
-            d.Add(new Circle(pb, rDot(du), Layers.Bar, true));
-            d.Add(new Circle(pt, rDot(du), Layers.Bar, true));
+            d.Of(cross.Part, () => { d.Add(new Circle(pb, rDot(du), Layers.Bar, true)); d.Add(new Circle(pt, rDot(du), Layers.Bar, true)); });
             if (i == nC / 2) { firstB = pb; firstT = pt; }
         }
         double yLow = (s.Excav((s.O0 + s.O1) / 2) - pd.Z0) * k - 12;
@@ -549,11 +552,12 @@ public static class PitSheet
         d.L(firstB, lt + new P2(0, 1.2), Layers.Thin);
         d.L(firstT + new P2(0.4, 0), new P2(firstT.X + 0.4, firstB.Y - 0.6), Layers.Thin);
         d.Bubble(lt + new P2(2.2, 0), cross.Nr, 1.8);
-        d.T(lt + new P2(4.6, 0), TH, $"{cross.Count}Ø{cross.Dia:0}/{Num.Cm5(cross.Spacing)}", Layers.Bar, HA.Left, VA.Middle);
+        d.Of(cross.Part, () => d.T(lt + new P2(4.6, 0), TH, $"{cross.Count}Ø{cross.Dia:0}/{Num.Cm5(cross.Spacing)}", Layers.Bar, HA.Left, VA.Middle));
         // ---- të shpalosura në shkallë poshtë prerjes (si K.06): U e kësaj prerjeje dhe gjatësoret që këtu dalin pika
         {
             double legK = inPl.Sketch[0].X * k, hzK = inPl.Sketch[2].Y * k, xc = M((ua + ub) / 2, 0).X;
             double yTop = yLow - 6, yBot = yTop - legK;
+            d.Part = inPl.Part;
             d.Add(new PLine(new List<P2> { new(xc - hzK / 2, yTop), new(xc - hzK / 2, yBot), new(xc + hzK / 2, yBot), new(xc + hzK / 2, yTop) }, false, Layers.Bar));
             d.T(new P2(xc - hzK / 2 - 0.8, (yTop + yBot) / 2), 1.8, Num.Cm(inPl.Sketch[0].X), Layers.Text, HA.Right, VA.Middle);
             d.T(new P2(xc + hzK / 2 + 0.8, (yTop + yBot) / 2), 1.8, Num.Cm(inPl.Sketch[3].X), Layers.Text, HA.Left, VA.Middle);
@@ -562,19 +566,18 @@ public static class PitSheet
             d.Bubble(new P2(xc + 1.4 - ut.Width / 2 - 2.4, yTop - 1.2 - TH / 2), inPl.Nr, 1.8);
             d.T(new P2(xc, yTop - 1.2 - TH - 1.2), 1.7, "sipër e poshtë: e njëjta formë, e sipërmja e përmbysur", Layers.Text, HA.Center, VA.Top);
             // gjatësoret (pikat e kësaj prerjeje)
-            double lk = lng.Length * k, yL = yBot - 9;
+            double lk = lng.Length * k, yL = yBot - 9; d.Part = lng.Part;
             d.L(new P2(xc - lk / 2, yL), new P2(xc + lk / 2, yL), Layers.Bar);
             var lt2 = d.T(new P2(xc + 1.4, yL + 1.0), TH, $"{lng.Count}Ø{lng.Dia:0}/{Num.Cm5(lng.Spacing)}  L={Num.Cm(lng.Length)}", Layers.Bar, HA.Center, VA.Bottom);
             d.Bubble(new P2(xc + 1.4 - lt2.Width / 2 - 2.4, yL + 1.0 + TH / 2), lng.Nr, 1.8);
-            d.T(new P2(xc, yL - 0.8), 1.8, Num.Cm(lng.Length), Layers.Text, HA.Center, VA.Top);
+            d.T(new P2(xc, yL - 0.8), 1.8, Num.Cm(lng.Length), Layers.Text, HA.Center, VA.Top); d.Part = null;
         }
         // ---- gjatësoret (pikat) me krehër: faqja e jashtme jashtë bllokut, e brendshmja brenda gropës
         foreach (int side in new[] { -1, 1 })
         {
             double uo = side < 0 ? s.O0 + c + dl + du + dh / 2 : s.O1 - c - dl - du - dh / 2;
             double ui = side < 0 ? s.A0 - c - dl - dh / 2 : s.A1 + c + dl + dh / 2;
-            foreach (var z in pd.ZOut) d.Add(new Circle(M(uo, z), rDot(dh), Layers.Bar, true));
-            foreach (var z in pd.ZIn) d.Add(new Circle(M(ui, z), rDot(dh), Layers.Bar, true));
+            d.Of(lng.Part, () => { foreach (var z in pd.ZOut) d.Add(new Circle(M(uo, z), rDot(dh), Layers.Bar, true)); foreach (var z in pd.ZIn) d.Add(new Circle(M(ui, z), rDot(dh), Layers.Bar, true)); });
             Comb(d, pd.ZOut.Select(z => M(uo, z)).ToList(), M(side < 0 ? s.O0 - 350 : s.O1 + 350, 0).X, lng.Nr, $"{pd.ZOut.Count}Ø{dh:0}");
             Comb(d, pd.ZIn.Select(z => M(ui, z)).ToList(), M(side < 0 ? s.A0 + 230 : s.A1 - 230, 0).X, lng.Nr, $"{pd.ZIn.Count}Ø{dh:0}");
         }
@@ -586,7 +589,7 @@ public static class PitSheet
             if (dLoop is not null)
             {
                 double u0 = dv.Lo + c + dl / 2, u1 = dv.Hi - c - dl / 2, z0 = pd.Zb + c + dl / 2, z1 = pd.Z0 - c - dl / 2;
-                d.Add(new PLine(new List<P2> { M(u0, z0), M(u1, z0), M(u1, z1), M(u0, z1) }, true, Layers.Bar));
+                d.Of(dLoop.Part, () => d.Add(new PLine(new List<P2> { M(u0, z0), M(u1, z0), M(u1, z1), M(u0, z1) }, true, Layers.Bar)));
                 var top = M(dv.At, z1);
                 var tag = top + new P2(4, 8);
                 d.L(top, tag, Layers.Thin);
@@ -596,7 +599,7 @@ public static class PitSheet
                 foreach (int side in new[] { -1, 1 })
                 {
                     double ui = side < 0 ? dv.Lo + c + dl + dh / 2 : dv.Hi - c - dl - dh / 2;
-                    foreach (var z in pd.ZIn) d.Add(new Circle(M(ui, z), rDot(dh), Layers.Bar, true));
+                    d.Of(dLng.Part, () => { foreach (var z in pd.ZIn) d.Add(new Circle(M(ui, z), rDot(dh), Layers.Bar, true)); });
                     Comb(d, pd.ZIn.Select(z => M(ui, z)).ToList(), M(side < 0 ? dv.Lo - 230 : dv.Hi + 230, 0).X, dLng.Nr, $"{pd.ZIn.Count}Ø{dh:0}");
                 }
         }
@@ -616,7 +619,7 @@ public static class PitSheet
     static void Tag(Drawing d, P2 at, int nr, string s, bool right)
     {
         d.Bubble(at + new P2(right ? 2.2 : -2.2, 0), nr, 1.8);
-        d.T(at + new P2(right ? 4.6 : -4.6, 0), TH, s, Layers.Bar, right ? HA.Left : HA.Right, VA.Middle);
+        d.Of(d.PartOf(nr), () => d.T(at + new P2(right ? 4.6 : -4.6, 0), TH, s, Layers.Bar, right ? HA.Left : HA.Right, VA.Middle));
     }
 
     /// <summary>Krehri: vija vertikale te x, viza te çdo shufër dhe teksti vertikal "nØd" me numrin e pozicionit.</summary>
@@ -628,7 +631,7 @@ public static class PitSheet
         foreach (var q in dots) d.L(new P2(x, q.Y), q, Layers.Thin);
         double sg = x < dots[0].X ? -1 : 1;
         var tx = new P2(x + sg * 1.2, (y0 + y1) / 2 + 1.6);
-        var t = d.T(tx, 1.9, s, Layers.Bar, HA.Center, sg < 0 ? VA.Bottom : VA.Top, Math.PI / 2);
+        Text t = null!; d.Of(d.PartOf(nr), () => t = d.T(tx, 1.9, s, Layers.Bar, HA.Center, sg < 0 ? VA.Bottom : VA.Top, Math.PI / 2));
         d.Bubble(new P2(x + sg * 2.4, tx.Y - t.Width / 2 - 2.4), nr, 1.6);
     }
 

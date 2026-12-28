@@ -205,7 +205,7 @@ public static class PileSheet
     internal static void Tag(Drawing d, P2 at, int nr, string s, bool right, double h = TH)
     {
         d.Bubble(at + new P2(right ? 2.2 : -2.2, 0), nr, 1.8);
-        d.T(at + new P2(right ? 4.6 : -4.6, 0), h, s, Layers.Bar, right ? HA.Left : HA.Right, VA.Middle);
+        d.Of(d.Part ?? d.PartOf(nr), () => d.T(at + new P2(right ? 4.6 : -4.6, 0), h, s, Layers.Bar, right ? HA.Left : HA.Right, VA.Middle));
     }
 
     internal static void Cut(Drawing d, P2 a, P2 b, P2 look, string name)
@@ -319,7 +319,7 @@ public static class PileSheet
     /// </summary>
     static Drawing Elevation(PileDesign pd, Urim r, int sc, double maxH, out bool twoSections)
     {
-        var d = new Drawing($"pilota {pd.Mark}") { Tag = $"{PileDesign.Kind}:{pd.Ids[0]}@{sc}" };
+        var d = new Drawing($"pilota {pd.Mark}") { Tag = $"{PileDesign.Kind}:{pd.Ids[0]}@{sc}", Parts = BarFields.Mark(PileDesign.Kind, pd.Bars) };
         const double gapP = 9;
         double k = 1.0 / sc, D = pd.D, R = D / 2;
         double zTop = pd.CapH > 0 ? pd.CapTop : pd.ZHead + pd.Anchor + 300, zBot = pd.ZTip;
@@ -415,11 +415,14 @@ public static class PileSheet
         {
             var q = pd.Pieces[i];
             double x = xb - (i % 2) * 0.8 * sc;
-            foreach (int sg in new[] { -1, 1 })
+            d.Of(longs[0].Part, () =>
             {
-                VLine(sg * x, q.Top, q.Bot, Layers.Bar);
-                if (q.Foot > 0) d.L(M(sg * x, q.Top), M(sg * (x + q.Foot), q.Top), Layers.Bar);
-            }
+                foreach (int sg in new[] { -1, 1 })
+                {
+                    VLine(sg * x, q.Top, q.Bot, Layers.Bar);
+                    if (q.Foot > 0) d.L(M(sg * x, q.Top), M(sg * (x + q.Foot), q.Top), Layers.Bar);
+                }
+            });
         }
         // ---- spiralja (zigzag) dhe unazat
         double xs = pd.DSpiral / 2;
@@ -435,7 +438,7 @@ public static class PileSheet
         for (int i = 1; i < pts.Count; i++)
         {
             var a = pts[i - 1]; var b = pts[i];
-            if (Vis(a.Z, b.Z).Sum(v => v.Hi - v.Lo) >= a.Z - b.Z - 1) d.L(M(a.X, a.Z), M(b.X, b.Z), Layers.Stirrup);
+            if (Vis(a.Z, b.Z).Sum(v => v.Hi - v.Lo) >= a.Z - b.Z - 1) d.Of("spiralja", () => d.L(M(a.X, a.Z), M(b.X, b.Z), Layers.Stirrup));
         }
         double xr = xb - pd.Dia / 2 - pd.DRing / 2;
         var ringZ = new List<double>();
@@ -473,7 +476,7 @@ public static class PileSheet
             double xBar = -(xb - (i % 2) * 0.8 * sc) * k;
             d.L(new P2(xBar, y), new P2(xLab, y), Layers.Thin);
             d.Add(new Circle(new P2(xBar, y), 0.35, Layers.Thin, true));
-            var t = d.T(new P2(xLab - 0.6, y + 0.4), TH, $"{q.N}Ø{pd.Dia:0} L={Num.Cm(b.Length)}", Layers.Bar, HA.Right, VA.Bottom);
+            Text t = null!; d.Of(b.Part, () => t = d.T(new P2(xLab - 0.6, y + 0.4), TH, $"{q.N}Ø{pd.Dia:0} L={Num.Cm(b.Length)}", Layers.Bar, HA.Right, VA.Bottom));
             d.Bubble(new P2(xLab - 0.6 - t.Width - 2.6, y + 1.4), b.Nr, 1.8);
             d.T(new P2(xLab - 0.6, y - 0.6), 1.6, pd.Pieces.Count > 1 ? $"copa {i + 1}" + (q.Foot > 0 ? $", këmbë {Num.Cm(q.Foot)}" : "") : q.Foot > 0 ? $"këmbë {Num.Cm(q.Foot)}" : "",
                 Layers.Text, HA.Right, VA.Top);
@@ -545,17 +548,27 @@ public static class PileSheet
     /// <summary>Pamjet e panelit: prerja e zonës së kokës e pilotës 1:20 dhe plani i kokës 1:25.</summary>
     public static Drawing SectionView(PileDesign pd) => Section(pd, true, 20, "1");
     public static Drawing PlanView(CapDesign cd, Urim r) => Plan(cd, r, 25);
+    /// <summary>Skeda "Armimi" e pilotës: pamja (e prerë, që të hyjë) dhe prerjet te koka e poshtë zonës së kokës.</summary>
+    public static List<(string Title, Drawing D)> BenchViews(PileDesign pd, Urim r, int sc) => new() { ("", Elevation(pd, r, 50, 130, out _)), ("TE KOKA", Section(pd, true, sc, "1")), ("POSHTË ZONËS SË KOKËS", Section(pd, false, sc, "2")) };
+    /// <summary>Skeda "Armimi" e kokës: shufrat e poshtme në plan dhe të dy prerjet.</summary>
+    public static List<(string Title, Drawing D)> BenchViews(CapDesign cd, Urim r, List<PileDesign> piles, int sc)
+    {
+        var none = new Dictionary<string, string>(); var (va, ub) = CutLines(cd);
+        return new() { ("", Plan(cd, r, sc)), ("", Section(cd, r, true, va, sc, piles, none)), ("", Section(cd, r, false, ub, sc, piles, none)) };
+    }
 
     /// <summary>Prerja tërthore e pilotës 1:20: gjatësoret, spiralja, unaza (me vijë të ndërprerë), mbulesa.</summary>
     static Drawing Section(PileDesign pd, bool head, int sc, string name)
     {
-        var d = new Drawing($"prerja {pd.Mark} {name}") { Tag = $"{PileDesign.Kind}:{pd.Ids[0]}@{sc}" };
+        // prerja poshtë zonës së kokës tregon sa shufra vazhdojnë: aty shufrat janë të fushës "poshtë"
+        var parts = BarFields.Mark(PileDesign.Kind, pd.Bars); string main = head ? "gjatësoret" : "poshtë"; if (!head) parts[pd.Bars.First(b => b.Name == "gjatësore").Nr] = main;
+        var d = new Drawing($"prerja {pd.Mark} {name}") { Tag = $"{PileDesign.Kind}:{pd.Ids[0]}@{sc}", Parts = parts };
         double k = 1.0 / sc, R = pd.D / 2 * k;
         var c = new P2(0, 0);
         d.Add(new Hatch(Geo.CirclePts(c, R, 48), Layers.ConcreteFill));
         d.Add(new Circle(c, R, Layers.Concrete));
         double rs = pd.DSpiral / 2 * k, rb = pd.DBars / 2 * k, rr = (pd.DBars - pd.Dia - pd.DRing) / 2 * k;
-        d.Add(new Circle(c, rs, Layers.Stirrup));
+        d.Of("spiralja", () => d.Add(new Circle(c, rs, Layers.Stirrup)));
         d.Add(new Circle(c, rr, Layers.Hidden));
         int n = head ? pd.NHead : pd.NLow;
         P2 first = default;
@@ -563,7 +576,7 @@ public static class PileSheet
         {
             double a = Math.PI / 2 + 2 * Math.PI * i / n;
             var q = new P2(Math.Cos(a), Math.Sin(a)) * rb;
-            d.Add(new Circle(q, Math.Max(0.35, pd.Dia / 2 * k), Layers.Bar, true));
+            d.Of(main, () => d.Add(new Circle(q, Math.Max(0.35, pd.Dia / 2 * k), Layers.Bar, true)));
             if (i == 0) first = q;
         }
         // etiketat: gjatësoret sipër djathtas, spiralja poshtë djathtas, unaza majtas
@@ -668,7 +681,7 @@ public static class PileSheet
     /// <summary>Plani i kokës 1:25 me shufrat e poshtme: rrjeta jashtë brezave, brezat, pilotat (të fshehura), kolona.</summary>
     static Drawing Plan(CapDesign cd, Urim r, int sc)
     {
-        var d = new Drawing($"plani {cd.Mark}") { Tag = $"{CapDesign.Kind}:{cd.Ids[0]}@{sc}" };
+        var d = new Drawing($"plani {cd.Mark}") { Tag = $"{CapDesign.Kind}:{cd.Ids[0]}@{sc}", Parts = BarFields.Mark(CapDesign.Kind, cd.Bars) };
         double k = 1.0 / sc;
         P2 M(P2 q) => q * k;
         var o = cd.Outline.Select(M).ToList();
@@ -696,7 +709,7 @@ public static class PileSheet
         {
             var perp = dir.Perp;
             var rows = CapDesign.MeshRows(cd, dir, r).Where(m => m.Bottom).ToList();
-            foreach (var m in rows) d.L(M(perp * m.Offset + dir * m.T0), M(perp * m.Offset + dir * m.T1), Layers.Bar);
+            d.Of("rrjeta", () => { foreach (var m in rows) d.L(M(perp * m.Offset + dir * m.T0), M(perp * m.Offset + dir * m.T1), Layers.Bar); });
             var mesh = cd.Bars.FirstOrDefault(b => b.Name == $"rrjetë {kind}");
             if (mesh is not null && rows.Count > 0)
             {
@@ -717,7 +730,7 @@ public static class PileSheet
                 double off = c0 + (j - (b.N - 1) / 2.0) * b.S;
                 var (t0, t1) = CapDesign.Clip(inner, perp * off, b.Dir);
                 if (t1 - t0 < 100) continue;
-                d.L(M(perp * off + b.Dir * t0), M(perp * off + b.Dir * t1), Layers.Bar);
+                d.Of("brezi " + b.Kind, () => d.L(M(perp * off + b.Dir * t0), M(perp * off + b.Dir * t1), Layers.Bar));
                 if (j == b.N / 2) mid = M(perp * off + b.Dir * (t0 + (t1 - t0) * 0.7));
             }
             if (pos is null) continue;
@@ -752,7 +765,7 @@ public static class PileSheet
             d.L(l.At, new P2(x, yB), Layers.Thin);
             d.Add(new Circle(l.At, 0.3, Layers.Thin, true));
             d.Bubble(new P2(x, yB - 2.2), l.Nr, 1.8);
-            d.T(new P2(x, yB - 4.6), 1.9, l.S, Layers.Bar, HA.Right, VA.Middle, Math.PI / 2);
+            d.Of(d.PartOf(l.Nr), () => d.T(new P2(x, yB - 4.6), 1.9, l.S, Layers.Bar, HA.Right, VA.Middle, Math.PI / 2));
             xPrev = x;
         }
         // ---- kuotat: konturi dhe pilotat (u poshtë, v majtas)
@@ -783,7 +796,7 @@ public static class PileSheet
     /// </summary>
     static Drawing Section(CapDesign cd, Urim r, bool alongU, double at, int sc, List<PileDesign> piles, Dictionary<string, string> refOf)
     {
-        var d = new Drawing($"prerja {cd.Mark} {(alongU ? "a" : "b")}") { Tag = $"{CapDesign.Kind}:{cd.Ids[0]}@{sc}" };
+        var d = new Drawing($"prerja {cd.Mark} {(alongU ? "a" : "b")}") { Tag = $"{CapDesign.Kind}:{cd.Ids[0]}@{sc}", Parts = BarFields.Mark(CapDesign.Kind, cd.Bars) };
         double k = 1.0 / sc;
         var dir = alongU ? new P2(1, 0) : new P2(0, 1);
         var perp = dir.Perp;
@@ -886,7 +899,8 @@ public static class PileSheet
         double zbX = zB + cd.CoverBot + (alongU ? du + dX / 2 : dX / 2);
         double ztX = zT - cd.Cover - (alongU ? cd.MeshDia + dX / 2 : dX / 2);
         if (botPos is not null)
-            d.Add(new PLine(new List<P2> { M(i0, zt1), M(i0, zb1), M(i1, zb1), M(i1, zt1) }, false, Layers.Bar));
+            d.Of(botPos.Part, () => d.Add(new PLine(new List<P2> { M(i0, zt1), M(i0, zb1), M(i1, zb1), M(i1, zt1) }, false, Layers.Bar)));
+        d.Part = meshIn?.Part;
         if (meshIn is not null)
             d.Add(new PLine(new List<P2> { M(i0 + 25, zb1 + 30), M(i0 + 25, zt1), M(i1 - 25, zt1), M(i1 - 25, zb1 + 30) }, false, Layers.Bar));
         // pikat: shufrat tërthore poshtë (rrjeta jashtë brezave + brezat) dhe sipër (rrjeta)
@@ -900,9 +914,13 @@ public static class PileSheet
             var bp = b.Dir.Perp; double c0 = b.Through.Dot(bp);
             for (int j = 0; j < b.N; j++) bandDots.Add((bp * (c0 + (j - (b.N - 1) / 2.0) * b.S)).Dot(dir));
         }
+        d.Part = "rrjeta";
         foreach (var t in botDots) d.Add(new Circle(M(t, zbX), rd, Layers.Bar, true));
+        d.Part = "brezi " + okind;
         foreach (var t in bandDots.Where(t => t > i0 && t < i1)) d.Add(new Circle(M(t, zbX), Math.Max(0.4, cd.Bands.First(b => Math.Abs(b.Dir.Cross(other)) < 0.05).Dia / 2 * k), Layers.Bar, true));
+        d.Part = "rrjeta";
         foreach (var t in topDots) d.Add(new Circle(M(t, ztX), rd, Layers.Bar, true));
+        d.Part = null;
         // kurorat: pikat në të dy faqet
         double zs0 = zb1 + 80, zs1 = zt1 - 80;
         var side = cd.Bars.FirstOrDefault(b => b.Name == "kurorë");
@@ -913,7 +931,7 @@ public static class PileSheet
                 for (int j = 0; j < cd.SideN; j++)
                 {
                     double z = cd.SideN == 1 ? (zs0 + zs1) / 2 : zs0 + (zs1 - zs0) * j / (cd.SideN - 1);
-                    d.Add(new Circle(M(ts, z), Math.Max(0.3, cd.SideDia / 2 * k), Layers.Stirrup, true));
+                    d.Of(side.Part, () => d.Add(new Circle(M(ts, z), Math.Max(0.3, cd.SideDia / 2 * k), Layers.Stirrup, true)));
                 }
             }
         // ---- etiketat

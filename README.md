@@ -883,9 +883,23 @@ E njëjta mënyrë te skedat **Soletat** dhe **Themeli** (pllaka e themelit), po
 - **Ndryshimi.** Grupi zgjidhet me klik ose me dritare. Zhvendoset, kopjohet, rrotullohet, pasqyrohet, zgjatet, pritet (mbivendosja l0 del vetë), fshihet; edhe me maus te katrorët blu dhe rrethi i këndit. Te paneli: Ø, hapi, gjatësia, këmbët, këndi, shtresa, zona, copa. Kur zgjidhet vetëm një grup, poshtë planit del prerja e tij. Ctrl+Z / Ctrl+Y.
 - **Kontrolli.** I njëjti që shkon te lista dhe te eksporti. Kur një shtesë zhvendoset, fshihet ose shkurtohet, matet hekuri që mbetet te mbështetja, kolona ose mesi i hapësirës, në një shirit 1 m; del me të kuqe ku mungon dhe sa. Shufrat jashtë betonit shënohen, nuk ndalohen.
 - **Ruajtja.** Te `vk_manual.json`, `slabs`: soleta sipas katit dhe akseve. Grupet kanë vendin e vet në plan dhe mbeten kur modeli lexohet përsëri; "Kthe…" i kthen te programi. Te kati tip ndryshimi vlen për të gjitha katet e tij.
-- **Kufijtë.** Soletat me traveta, themelet e veçuara, pilotat, kokat dhe gropa hapen te Fleta, me panelin e mëparshëm. Soletat me armim nga Revit-i shihen, por nuk ndryshohen këtu.
+- **Kufijtë.** Soletat me armim nga Revit-i shihen, por nuk ndryshohen këtu.
 
 Kodi: `Rules/SlabHand.cs` (hekuri me dorë dhe matja e hekurit në një vend), `Rules/SlabZones.cs` (zonat dhe kufiri), `Edit/Slab/` (vizatimi dhe veglat, pa dritare), `Vk.Ui/SlabBench*.cs`.
+
+## Armimi i shkallëve, rampave, pishinave, themeleve, pilotave dhe travetave (dritarja "Armimi", veç fletës)
+
+Shkalla, rampa, pishina, gropa e ashensorit, themeli i veçuar ose shirit, pilota, koka mbi pilota dhe soleta me traveta kanë shufra të përcaktuara nga programi: vendin e jep llogaritja, përdoruesi ndryshon diametrin, hapin ose numrin. Në mes janë prerjet dhe planet e elementit, pa tabela dhe pa kornizë flete.
+
+- **Zgjedhja.** Kliko një shufër në çdo pamje, ose ikonën e saj sipër. Të gjitha shufrat e atij grupi dalin blu, në të gjitha pamjet, dhe hapet karta e tyre djathtas.
+- **Ø dhe hapi.** Me çipa te paneli, me numër, ose me shigjeta: ↑ ↓ diametri tjetër, ← → hapi (te pilota numri i shufrave). Delete e kthen grupin te programi; "Kthe të gjitha te armimi i programit" kthen elementin.
+- **Gjatësia.** Shufrat sipër të shkallës dhe pjesët e kalimit të rampës zgjaten me pikën blu; pjerrësia e kalimit shkruhet në %.
+- **Vlen për.** I gjithë tipi (të gjitha pilotat, kokat, themelet, gropat ose panelet e njëjta) ose vetëm ky element. Elementi me vlera të vetat bëhet tip më vete dhe merr markë tjetër; "i gjithë tipi" i bashkon sërish. Te shkalla zgjedhja është të gjitha katet ose vetëm një kat.
+- **Kontrolli.** Për çdo grup shiriti "duhet … · ka …", pastaj të njëjtat kontrolle EC2/EC8 si te lista. Shufrat që varen nga një tjetër ndryshojnë bashkë me të (kalorësit e gropës, U-të e pishinës).
+- **Rrjeta sipër e themelit** vendoset edhe kur programi nuk e kërkon. Te travetat hapi i stafave shkruhet në cm ("Ø8/62.5" = 62.5 cm).
+- **Kufijtë.** Këto elemente nuk kanë vizatim shufrash të lira; hekuri shtesë vizatohet në AutoCAD me `VKHEKURVIZ`. Rampa me hark që vjen nga modeli i merr kalimet nga modeli dhe nuk ka pika blu.
+
+Kodi: `Edit/FieldBench.cs` (zgjedhja, shigjetat, zbrapsja, pa dritare), `Rules/BarFields.cs` (cila shufër i përket cilës fushë), `Vk.Ui/FieldBench*.cs`.
 
 ## Fletët
 

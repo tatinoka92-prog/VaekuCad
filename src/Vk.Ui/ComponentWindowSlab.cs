@@ -10,7 +10,7 @@ namespace Vk.Ui;
 
 /// <summary>
 /// Skeda "Armimi" e soletave dhe e radierit: tavolina (<see cref="SlabBench"/>) mban gjithë katin, ndaj soleta tjetër e të njëjtit kat hapet
-/// menjëherë dhe pa pyetur. Travetat, themelet, pilotat dhe gropat e kanë armimin te fleta me panelin e tyre.
+/// menjëherë dhe pa pyetur. Travetat, themelet, pilotat dhe gropat kanë tavolinën e fushave (<see cref="FieldBench"/>).
 /// </summary>
 public sealed partial class ComponentWindow
 {

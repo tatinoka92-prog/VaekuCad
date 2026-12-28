@@ -183,10 +183,10 @@ public static class PoolSheet
                 if (fill) { var cc = ClipPoly(pts, w); if (cc.Count >= 3) d.Add(new Hatch(cc.Select(M).ToList(), layer)); }
                 else foreach (var pc in ClipLine(pts, w)) d.Add(new PLine(pc.Select(M).ToList(), false, layer));
             }
-            foreach (var (pts, _, _) in g.Lines)
-                foreach (var pc in ClipLine(pts, w)) d.Add(new PLine(pc.Select(M).ToList(), false, Layers.Bar));
-            foreach (var (c, dia, _, _) in g.Dots)
-                if (c.X >= w.MinX && c.X <= w.MaxX && c.Y >= w.MinY && c.Y <= w.MaxY) d.Add(new Circle(M(c), Math.Max(0.3, dia / 2 * k), Layers.Bar, true));
+            foreach (var (pts, bar, _) in g.Lines)
+                foreach (var pc in ClipLine(pts, w)) d.Of(bar.Part, () => d.Add(new PLine(pc.Select(M).ToList(), false, Layers.Bar)));
+            foreach (var (c, dia, bar, _) in g.Dots)
+                if (c.X >= w.MinX && c.X <= w.MaxX && c.Y >= w.MinY && c.Y <= w.MaxY) d.Of(bar.Part, () => d.Add(new Circle(M(c), Math.Max(0.3, dia / 2 * k), Layers.Bar, true)));
         }
     }
 
@@ -199,7 +199,7 @@ public static class PoolSheet
         var g = Build(pc, r, alongX);
         double k = 1.0 / scale, L = g.L, pr = pc.Proj, hb = pc.Hb, top = pc.ZWallTop;
         var (tl, tr) = Tw(pc, alongX); bool brk = L > 4200; double keep = 1500;
-        var d = new Drawing(alongX ? "prerja a-a" : "prerja b-b") { Tag = $"{PoolDesign.Kind}:{pc.Id}@{scale}" };
+        var d = new Drawing(alongX ? "prerja a-a" : "prerja b-b") { Tag = $"{PoolDesign.Kind}:{pc.Id}@{scale}", Parts = BarFields.Mark(PoolDesign.Kind, pc.Bars) };
         double xa = -tl - pr - 150, xb = L + tr + pr + 150;
         var wins = brk
             ? new List<(Box, double)> { (new Box(xa, -300, keep, top + 10), 0), (new Box(L - keep, -300, xb, top + 10), L - 2 * keep) }
@@ -299,6 +299,8 @@ public static class PoolSheet
 
     /// <summary>Prerja tërthore b-b 1:25 për redaktorin live.</summary>
     public static Drawing SectionView(PoolCase pc, Urim r) => Section(pc, r, false, 25);
+    /// <summary>Skeda "Armimi": të dy prerjet.</summary>
+    public static List<(string Title, Drawing D)> BenchViews(PoolCase pc, Urim r, int sc) => new() { ("", Section(pc, r, true, sc)), ("", Section(pc, r, false, sc)) };
 
     // ==================================================================================================================
     // plani dhe detajet

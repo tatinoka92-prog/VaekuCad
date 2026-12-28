@@ -107,13 +107,13 @@ public sealed class ManualSpec
         return g is null ? null : (g.Count, g.Dia);
     }
 
-    /// <summary>"Ø8/10/15" → (8, 100, 150); "Ø8/10" → (8, 100, 100). Numrat ≤ 50 janë cm.</summary>
-    public static (int Dia, double SCrit, double SNormal)? ParseStirrups(string s)
+    /// <summary>"Ø8/10/15" → (8, 100, 150); "Ø8/10" → (8, 100, 100). Numrat ≤ <paramref name="cmTo"/> janë cm.</summary>
+    public static (int Dia, double SCrit, double SNormal)? ParseStirrups(string s, double cmTo = 50)
     {
         s = Norm(s);
         var m = Regex.Match(s, @"^(?:SPIRALE|SP|ST)?\s*Ø?\s*(\d+)\s*/\s*(\d+(?:\.\d+)?)(?:\s*/\s*(\d+(?:\.\d+)?))?$");
         if (!m.Success) return null;
-        double Mm(string v) { var x = double.Parse(v, CultureInfo.InvariantCulture); return x <= 50 ? x * 10 : x; }
+        double Mm(string v) { var x = double.Parse(v, CultureInfo.InvariantCulture); return x <= cmTo ? x * 10 : x; }
         double sc = Mm(m.Groups[2].Value);
         double sn = m.Groups[3].Success ? Mm(m.Groups[3].Value) : sc;
         return (I(m.Groups[1]), sc, sn);
@@ -185,8 +185,8 @@ public static class ManualValues
         v.TryGetValue(key, out var s) && ManualSpec.ParseStirrups(s) is { } t ? (t.Dia, t.SCrit) : null;
 
     /// <summary>"Ø8/10/20" → (8, 100, 200).</summary>
-    public static (int Dia, double SCrit, double SNormal)? Stirrups(IReadOnlyDictionary<string, string> v, string key) =>
-        v.TryGetValue(key, out var s) ? ManualSpec.ParseStirrups(s) : null;
+    public static (int Dia, double SCrit, double SNormal)? Stirrups(IReadOnlyDictionary<string, string> v, string key, double cmTo = 50) =>
+        v.TryGetValue(key, out var s) ? ManualSpec.ParseStirrups(s, cmTo) : null;
 }
 
 public sealed partial class ManualFile

@@ -244,7 +244,7 @@ public static partial class RampSheet
     {
         var g = Geo2(rc);
         double k = 1.0 / scale, a = win?.A ?? g.SMin, b = win?.B ?? g.SMax;
-        var d = new Drawing("prerja a-a") { Tag = $"{RampDesign.Kind}:{rc.Id}@{scale}" };
+        var d = new Drawing("prerja a-a") { Tag = $"{RampDesign.Kind}:{rc.Id}@{scale}", Parts = BarFields.Mark(RampDesign.Kind, rc.Bars) };
         P2 M(P2 q) => new((q.X - a) * k, q.Y * k);
         var cp = ClipX(g.Concrete, a, b).Select(M).ToList();
         cp = Geo.Clean(cp, 0.01);
@@ -287,10 +287,10 @@ public static partial class RampSheet
             d.T(M(new P2((Math.Min(RampProfile.AtZ(rc.Bottom, 0).Q.X, rc.RaftS1) + Math.Max(rc.RaftS0, RaftStub)) / 2, -rc.TLo / 2)), 1.6, "radieri", Layers.Text, HA.Center, VA.Middle);
         // hekurat
         foreach (var (bar, path) in g.Lines)
-            foreach (var piece in ClipLine(path, a, b)) d.Add(new PLine(piece.Select(M).ToList(), false, Layers.Bar));
+            foreach (var piece in ClipLine(path, a, b)) d.Of(bar.Part, () => d.Add(new PLine(piece.Select(M).ToList(), false, Layers.Bar)));
         foreach (var path in g.Coming) foreach (var piece in ClipLine(path, a, b)) d.Add(new PLine(piece.Select(M).ToList(), false, Layers.Bar));
         double R(double dia) => Math.Max(0.3, dia / 2 * k);
-        foreach (var (c, dia, _) in g.Dots.Where(x => x.C.X >= a && x.C.X <= b)) d.Add(new Circle(M(c), R(dia), Layers.Bar, true));
+        foreach (var (c, dia, bar) in g.Dots.Where(x => x.C.X >= a && x.C.X <= b)) d.Of(bar.Part, () => d.Add(new Circle(M(c), R(dia), Layers.Bar, true)));
         P2 Dir(double sx) => RampProfile.Along(rc.Prof.Top, RampProfile.AtS(rc.Prof.Top, Math.Clamp(sx, 0, rc.Lh)).T).U;   // pjerrësia te s
         if (win is null)
         {
@@ -329,7 +329,7 @@ public static partial class RampSheet
                     var q = M(q0); var nrm = ua0.Perp;
                     var lt = q + nrm * (top ? 5.5 : -5.5);
                     dt.L(q, lt, Layers.Thin);
-                    dt.T(lt + nrm * (top ? 0.4 : -0.4) + ua0 * 2.6, 1.9, str, Layers.Bar, HA.Left, top ? VA.Bottom : VA.Top, Math.Atan2(ua0.Y, ua0.X));
+                    dt.Of(bar.Part, () => dt.T(lt + nrm * (top ? 0.4 : -0.4) + ua0 * 2.6, 1.9, str, Layers.Bar, HA.Left, top ? VA.Bottom : VA.Top, Math.Atan2(ua0.Y, ua0.X)));
                     dt.Bubble(lt + ua0 * 0.4 + nrm * (top ? 1.6 : -1.6), bar.Nr, 1.8);
                 });
             }
@@ -371,7 +371,7 @@ public static partial class RampSheet
         var taken = Boxes(d).ToList(); Drawing? first = null;
         foreach (double p in places)
         {
-            var t = new Drawing(); draw(t, p); first ??= t;
+            var t = new Drawing { Parts = d.Parts }; draw(t, p); first ??= t;
             if (Boxes(t).Any(b => taken.Any(o => o.Overlaps(b, 0.3)))) continue;
             first = t; break;
         }
@@ -475,7 +475,7 @@ public static partial class RampSheet
     static Drawing Cross(RampCase rc, Urim r, int scale)
     {
         double k = 1.0 / scale, h = rc.H, B = rc.B;
-        var d = new Drawing("prerja b-b") { Tag = $"{RampDesign.Kind}:{rc.Id}@{scale}" };
+        var d = new Drawing("prerja b-b") { Tag = $"{RampDesign.Kind}:{rc.Id}@{scale}", Parts = BarFields.Mark(RampDesign.Kind, rc.Bars) };
         P2 M(double t, double z) => new(t * k, z * k);
         var slab = new List<P2> { M(0, 0), M(B, 0), M(B, h), M(0, h) };
         d.Add(new Hatch(slab, Layers.ConcreteFill));
@@ -507,7 +507,7 @@ public static partial class RampSheet
         foreach (var b in cross)
         {
             var pts = b.Path.Select(q => M(q.X, q.Y)).ToList();
-            d.Add(new PLine(pts, false, Layers.Bar));
+            d.Of(b.Part, () => d.Add(new PLine(pts, false, Layers.Bar)));
             bool top = b.Path.Count > 2; int j = top ? ct++ : cb++, lane = rc.Arc is null || cross.Count(x => x.Path.Count > 2 == top) < 2 ? 0 : rc.InnerLeft ? j : 1 - j;   // majtas më lart: vijat nuk presin tekstet
             double xm = rc.Arc is null ? B * 0.35 : (b.Path.Min(q => q.X) + b.Path.Max(q => q.X)) / 2 + (rc.InnerLeft ? 1 : -1) * B * (0.12 - 0.22 * j);
             var mid = M(xm, b.Path.Max(q => q.Y));
@@ -529,7 +529,7 @@ public static partial class RampSheet
             for (int j = 0; j < n; j++)
             {
                 var c = M(t0 + j * b.Spacing, zl);
-                d.Add(new Circle(c, Math.Max(0.3, b.Dia / 2 * k), Layers.Bar, true));
+                d.Of(b.Part, () => d.Add(new Circle(c, Math.Max(0.3, b.Dia / 2 * k), Layers.Bar, true)));
                 if (j == (int)(n * 0.72)) pick = c;
             }
             if (pick is { } pc)
@@ -551,7 +551,7 @@ public static partial class RampSheet
             var ln = cross.FirstOrDefault(x => (x.Path.Count > 2) == top); if (ln is null || b.Runs is null) return;
             double zl = ln.Path.Max(q => q.Y) + (ln.Dia / 2 + b.Dia / 2) * (top ? -1 : 1); var same = rc.Bars.Where(x => x.Name == b.Name).ToList();
             var runs = same.SelectMany(x => x.Runs!).Select(x => x.W).Distinct().OrderBy(w => w).ToList();
-            foreach (double w in runs) d.Add(new Circle(M(B / 2 - w, zl), Math.Max(0.3, b.Dia / 2 * k), Layers.Bar, true));
+            foreach (double w in runs) d.Of(b.Part, () => d.Add(new Circle(M(B / 2 - w, zl), Math.Max(0.3, b.Dia / 2 * k), Layers.Bar, true)));
             bool band = Band(b); double wp = runs[(int)((runs.Count - 1) * (band ? 0.5 : rc.InnerLeft ? 0.3 : 0.7))]; var pc = M(B / 2 - wp, zl);
             var lt = new P2(pc.X + 3, top ? h * k + (band ? 22 : 17) : band ? -23 : -18);
             d.L(pc, lt, Layers.Thin);
@@ -641,6 +641,16 @@ public static partial class RampSheet
 
     /// <summary>Pamja e panelit: profili me makinën sipër, prerja tërthore poshtë.</summary>
     public static Drawing PanelView(RampCase rc, Urim r) => PileSheet.Stack(8, Profile(rc, r, 100), Cross(rc, r, 20));
+
+    /// <summary>Skeda "Armimi": prerja tërthore, prerja gjatësore te fundi dhe te maja, dhe profili me kalimet (i fundit).</summary>
+    public static List<(string Title, Drawing D)> BenchViews(RampCase rc, Urim r, int sc)
+    {
+        var g = Geo2(rc); double w = Math.Min(3600, (g.SMax - g.SMin) / 2);
+        return new()
+        {
+            ("", Cross(rc, r, Math.Min(sc, 30))), ("PRERJA GJATËSORE, FUNDI", Long(rc, r, sc, (g.SMin, g.SMin + w))), ("PRERJA GJATËSORE, MAJA", Long(rc, r, sc, (g.SMax - w, g.SMax))), ("", Profile(rc, r, 5 * sc)),
+        };
+    }
 
     static Drawing Plan(RampCase rc, int scale)
     {

@@ -186,6 +186,11 @@ public sealed class Drawing
     public string? Tag { get; set; }
     /// <summary>Fusha e hekurit që vizatohet tani (<see cref="Prim.Part"/>); null = asnjë.</summary>
     public string? Part { get; set; }
+    /// <summary>Fusha e çdo numri pozicioni: rrethi me numrin dhe teksti pranë e marrin vetë, edhe kur <see cref="Part"/> nuk është vënë.</summary>
+    public IReadOnlyDictionary<int, string>? Parts { get; set; }
+    /// <summary>Vizaton me fushën e një shufre (null = ajo që është tani) dhe e kthen si ishte.</summary>
+    public void Of(string? part, Action draw) { var was = Part; Part = part ?? was; draw(); Part = was; }
+    public string? PartOf(int nr) => Parts is not null && Parts.TryGetValue(nr, out var s) ? s : null;
 
     public T Add<T>(T p) where T : Prim
     {
@@ -410,9 +415,8 @@ public sealed class Drawing
     /// <summary>Numri i pozicionit në rreth (①).</summary>
     public void Bubble(P2 c, int nr, double r = 2.0, string layer = Layers.Bar)
     {
-        Add(new Circle(c, r, layer));
         // numrat me 3 shifra (hekurat me dorë 101…) më të vegjël, që të rrinë brenda rrethit
-        Add(new Text(c, nr >= 100 ? r * 0.78 : r * 1.05, nr.ToString(), layer, HA.Center, VA.Middle));
+        Of(Part ?? PartOf(nr), () => { Add(new Circle(c, r, layer)); Add(new Text(c, nr >= 100 ? r * 0.78 : r * 1.05, nr.ToString(), layer, HA.Center, VA.Middle)); });
     }
 
     /// <summary>

@@ -535,7 +535,7 @@ public static partial class JoistDesign
             for (int k = 0; k < 2; k++) if (dr.Hog[k] > 0) dr.V[k] += dr.Hog[k] * i / 1000 / l;
             dr.StDia = cast ? r.JoistStirrupDia : 0;
             dr.StS = pn.Cross ? pn.I : r.JoistStirrupSpacing;
-            var ms = cast ? ManualValues.Stirrups(man, "stafat") : null;
+            var ms = cast ? ManualValues.Stirrups(man, "stafat", StirrupCm) : null;
             if (ms is { } m0) { dr.StDia = m0.Dia; dr.StS = m0.SNormal; pn.Manual = true; }
             // poshtë: Poz. 1 (baza e travetës) + Poz. 2 (shtesa 1–2 Ø10–Ø16) kur As,req > As,1
             dr.NBase = r.JoistPrecast ? r.JoistBaseN : 0; dr.DiaBase = r.JoistPrecast ? r.JoistBaseDia : 0;
@@ -622,6 +622,9 @@ public static partial class JoistDesign
 
     static readonly int[] CastDias = { 10, 12, 14, 16, 18 };
     static readonly double[] CastSteps = { 200, 150, 125, 100 };
+
+    /// <summary>Te brinjët një stafë për çdo bllok është çdo 62.5 cm: deri këtu numri i shkruar është cm, jo mm.</summary>
+    public const double StirrupCm = 99;
 
     /// <summary>Vendet e stafave përgjatë brinjës: 5 cm nga faqja, zona e dendur, pastaj hapi i hapësirës (te të kryqëzuarat në mes të çdo blloku).</summary>
     static void StirrupPlaces(JoistPanel pn, JoistDir dr)

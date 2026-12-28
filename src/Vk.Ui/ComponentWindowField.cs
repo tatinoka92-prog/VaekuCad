@@ -9,13 +9,13 @@ using Vk.Core.Rules;
 namespace Vk.Ui;
 
 /// <summary>
-/// Skeda "Armimi" e shkallëve: tavolina (<see cref="FieldBench"/>) mban vlerat e panelit; çdo ndryshim rillogaritet në sfond dhe kthehet si tavolinë e
+/// Skeda "Armimi" e shkallëve, rampave, pishinave, themeleve, pilotave, kokave, gropave dhe travetave: tavolina (<see cref="FieldBench"/>) mban vlerat e panelit; çdo ndryshim rillogaritet në sfond dhe kthehet si tavolinë e
 /// re me të njëjtën zgjedhje dhe zbrapsje. Projekti ndryshon me "Ruaj ndryshimet".
 /// </summary>
 public sealed partial class ComponentWindow
 {
-    static readonly HashSet<string> FieldKinds = new() { StairDesign.Kind };
-    static bool FieldTab(string kind) => kind is Components.Stairs;
+    static readonly HashSet<string> FieldKinds = new() { StairDesign.Kind, RampDesign.Kind, PoolDesign.Kind, PitDesign.Kind, PileDesign.Kind, CapDesign.Kind, Footings.Kind, JoistDesign.Kind };
+    static bool FieldTab(string kind) => kind is Components.Stairs or Components.Ramps or Components.Pools;
     static bool FieldRef(ComponentItem it) => RebarEditor.Parse(it.Ref)?.Kind is { } k && FieldKinds.Contains(k);
     /// <summary>Elementi i hapur e ka armimin te <see cref="FieldBench"/>.</summary>
     bool OnFields => _item is { } it ? FieldRef(it) : FieldTab(_kind);
@@ -43,7 +43,7 @@ public sealed partial class ComponentWindow
     void ShowField(FieldBench? b)
     {
         _fieldNext = null; if (_fieldBench is { } was) { was.Changed -= FieldChanged; was.Edited -= FieldEdited; } _fieldBench = b; if (b is not null) { b.Changed += FieldChanged; b.Edited += FieldEdited; }
-        _fieldView.Show(b); _fieldPanel.Show(b); _fieldSig = ""; RefreshRows(); if (b is not null && _status.Text == Hint) _status.Text = Tips;
+        _fieldView.Show(b); _fieldPanel.Show(b); _fieldSig = ""; RefreshRows(); if (b is not null && (_status.Text == Hint || _status.Text.StartsWith("Klik = zgjidh"))) _status.Text = Tips;
     }
 
     string _fieldSig = ""; int _fieldJob;
@@ -55,7 +55,7 @@ public sealed partial class ComponentWindow
     }
     void FieldEdited() { if (_fieldBench is not { } b) return; _fieldJob++; PostUpdate(new Dictionary<string, string>(b.Values)); }
 
-    /// <summary>Elementi i zgjedhur pa tavolinë (shkallë që nuk armohet vetë, travetë): hapet fleta; te tjetri kthehet "Armimi".</summary>
+    /// <summary>Elementi i zgjedhur pa tavolinë (shkallë që nuk armohet vetë): hapet fleta; te tjetri kthehet "Armimi".</summary>
     void Away()
     {
         if (_seg == Bench && !Benched) { _seg = "Fleta"; _away = true; } else if (_away && Benched) { _away = false; _seg = Bench; } else return; Segs(); Layout();

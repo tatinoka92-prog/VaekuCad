@@ -310,7 +310,7 @@ function Skeda([string]$kind, [string]$koka, [string]$emri) {
   foreach ($s in 'Pamja', 'Prerjet', '3D') { if (KlikId "pamja_$s") { Settle 90; NoBox; Shot "${emri}_$s" } else { $r += " · pa $s" } }
   [void](KlikId 'pamja_Fleta'); Settle; $r
 }
-# soleta e hapur e ka skedën "Armimi"? (travetat, themelet, pilotat dhe kokat hapen te fleta, me panelin e vjetër)
+# elementi i hapur e ka skedën "Armimi"? (shkalla që nuk armohet vetë hapet te fleta, me panelin e vjetër)
 function Tavoline { [bool]@(Els '^Armimi$' 'Button' (Arm) | Where-Object { -not $_.Off }).Count }
 # plani i soletës te "Armimi": vendi i zeros dhe piksela për cm (ItemStatus), sa grupe duken, sa janë me dorë, sa të zgjedhura
 function Soleta {
@@ -318,18 +318,31 @@ function Soleta {
   $m = $Matches; $c = [Globalization.CultureInfo]::InvariantCulture; @{ X0 = $b.X + [double]::Parse($m[1], $c); Y0 = $b.Y + [double]::Parse($m[2], $c); K = [double]::Parse($m[3], $c); G = [int]$m[4]; D = [int]$m[5]; Z = [int]$m[6]; Nr = [int]$m[7]; C = [int]$m[8]; S = $m[9]; Zona = [int]$m[10]; KX = [double]::Parse("0$($m[11])".Replace('0-', '-'), $c); KY = [double]::Parse("0$($m[12])".Replace('0-', '-'), $c) }
 }
 function SolKlik([double]$x, [double]$y) { $a = Soleta; [Inp]::Click([int]($a.X0 + $a.K * $x), [int]($a.Y0 - $a.K * $y)); Start-Sleep -Milliseconds 500 }
+# prerja me fushat (shkallë, rampë, pishinë, gropë, pilotë, kokë, themel, travetë): fusha e zgjedhur dhe ku klikohet secila
+function KaFusha { [bool]@((Arm).FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'benkFusha'))) | Where-Object { -not $_.Current.IsOffscreen }).Count }
+function Fushat { $e = Id 'benkFusha'; $b = $e.Current.BoundingRectangle; $s = $e.Current.ItemStatus; if ($s -notmatch '^zgjedhur=(.*?) gati=(\d)') { throw "prerja: '$s'" }; $z = $Matches[1]
+  $l = @([regex]::Matches($s, '; ((?!pika )[^=]+)=(-?\d+),(-?\d+)') | ForEach-Object { @{ Emri = $_.Groups[1].Value; X = [int]($b.X + [int]$_.Groups[2].Value); Y = [int]($b.Y + [int]$_.Groups[3].Value) } }); @{ Z = $z; L = $l } }
+# klik mbi shufrën e parë, Ø më i madh me shigjetë, Ctrl+Z / Ctrl+Y, kontrolli, ruajtja; fleta e merr dhe vlera mbetet
+function FushaNdrysho([string]$emri) {
+  [void](KlikId 'pamja_Armimi'); Settle 90; NoBox; $f = Fushat; if (-not $f.L.Count) { throw 'asnjë fushë te prerja' }; $k = $f.L[0]; $v0 = Verdikti; [Inp]::Click($k.X, $k.Y); Start-Sleep -Milliseconds 500; $z = (Fushat).Z; if ($z -ne $k.Emri) { throw "kliku mbi '$($k.Emri)' zgjodhi '$z'" }
+  $kthe = 'fushaP_' + $k.Emri.Replace(' ', '_') + '_kthe'; function Dore { [bool]@((Arm).FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $kthe)))).Count }
+  if (Dore) { throw 'vlera ishte me dorë para provës' }; Keys '{UP}'; Settle 90; NoBox; if (-not (Dore)) { throw 'shigjeta lart nuk e ndryshoi Ø' }; $v1 = Verdikti; Shot "${emri}_ndryshimi"
+  Keys '^z'; Settle 90; if (Dore) { throw 'Ctrl+Z nuk e ktheu' }; Keys '^y'; Settle 90; if (-not (Dore)) { throw 'Ctrl+Y nuk e solli' }
+  [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $r = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($r -notmatch '^U ruajt') { throw $r }; if (-not (Dore)) { throw 'pas ruajtjes vlera u kthye te programi' }
+  if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot "${emri}_fleta_dore"; $s = Txt '^K-[A-Z]+-\d'; [void](KlikId 'pamja_Armimi'); Settle 90; NoBox; "$($k.Emri) · $v0 → $v1 · $r · $s"
+}
 function DoraSoleta { @(Els '^Te kjo soletë i ke caktuar ti: ' 'Text' (Arm) | ForEach-Object Name)[0] }
 # ndryshon rrjetën e poshtme X të soletës, shikon kontrollin, ruan; rrjeta e re mbetet
 function SolRrjeta([string]$emri, [int]$d) {
   if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }; if (-not (Tavoline)) { return (Ndrysho $emri) }
-  [void](KlikId 'pamja_Armimi'); Settle; NoBox; Keys '{ESC}'; Keys '{ESC}'; Settle; $v0 = Verdikti; [void](Soleta)
+  [void](KlikId 'pamja_Armimi'); Settle; NoBox; if (KaFusha) { return (FushaNdrysho $emri) }; Keys '{ESC}'; Keys '{ESC}'; Settle; $v0 = Verdikti; [void](Soleta)
   foreach ($q in $d, ($d + 2)) { if (-not (KlikId "solPX$q")) { throw "Ø$q është e fikur" }; Settle; NoBox; $t = DoraSoleta; if ($t) { break } }
   if (-not $t) { throw "karta 'Me dorë' nuk doli" }; $v1 = Verdikti; Shot "${emri}_ndryshimi"
   [void](Click '^Ruaj ndryshimet$' 'Button' 5 (Arm)); $r = Txt '^(U ruajt|GABIM|Asnjë)'; Settle 120; NoBox; if ($r -notmatch '^U ruajt') { throw $r }; if ((DoraSoleta) -ne $t) { throw "pas ruajtjes: $(DoraSoleta)" }; "$v0 → $v1 · $t · $r"
 }
 # ndryshon fushën e parë me hap (Ø10/20 → +5 cm) ose diametrin, shikon verdiktin, ruan dhe e kthen te auto
 function Ndrysho([string]$emri) {
-  if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }
+  if ($script:skeda -ne $emri) { throw "skeda '$emri' nuk është e hapur" }; if (Tavoline) { return (FushaNdrysho $emri) }
   $w = (Arm).Current.BoundingRectangle; $djathtas = $w.Right - 450
   $e = @(Els '' 'Edit' (Arm) | Where-Object { $_.L -gt $djathtas -and $_.W -lt 70 -and -not $_.Off -and $_.On } | Sort-Object T)
   $c = @(Els '' 'ComboBox' (Arm) | Where-Object { $_.L -gt $djathtas -and -not $_.Off -and $_.On } | Sort-Object T)

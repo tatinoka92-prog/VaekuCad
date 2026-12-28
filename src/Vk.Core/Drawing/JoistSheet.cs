@@ -161,16 +161,16 @@ public static partial class JoistSheet
                 d.Add(new Circle(M(xc, zLat), Math.Max(0.3, 3.5 * k), Layers.Bar, true));
             }
             if (nAdd > 0)
-                foreach (var dx in nAdd == 1 ? new[] { 0.0 } : new[] { -bw / 2 + c + dAdd / 2.0, bw / 2 - c - dAdd / 2.0 })
-                    d.Add(new Circle(M(xc + dx * (pre ? 0.6 : 1), pre ? 40 + dAdd / 2.0 + 3 : c + dAdd / 2.0), Math.Max(0.35, dAdd / 2.0 * k), Layers.Bar, true));
+                foreach (var dx in nAdd == 1 ? new[] { 0.0 } : new[] { -bw / 2 + c + dAdd / 2.0, bw / 2 - c - dAdd / 2.0 }) d.Of("poshtë", () =>
+                    d.Add(new Circle(M(xc + dx * (pre ? 0.6 : 1), pre ? 40 + dAdd / 2.0 + 3 : c + dAdd / 2.0), Math.Max(0.35, dAdd / 2.0 * k), Layers.Bar, true)));
             if (top.N > 0)
-                foreach (var dx in top.N == 1 ? new[] { 0.0 } : new[] { -22.0, 22.0 })
-                    d.Add(new Circle(M(xc + dx, h - c - top.D / 2.0), Math.Max(0.35, top.D / 2.0 * k), Layers.Bar, true));
+                foreach (var dx in top.N == 1 ? new[] { 0.0 } : new[] { -22.0, 22.0 }) d.Of("sipër", () => d.Add(new Circle(M(xc + dx, h - c - top.D / 2.0), Math.Max(0.35, top.D / 2.0 * k), Layers.Bar, true)));
         }
         // rrjeta e shtresës: vija tërthor dhe pikat gjatë brinjëve
-        double zm = hb + 6;
+        double zm = hb + 6; d.Part = "rrjeta";
         d.Add(new PLine(new List<P2> { M(x0 + 20, zm), M(x1 - 20, zm) }, false, Layers.Bar));
         for (double x = x0 + 60; x < x1 - 30; x += rep.MeshS) d.Add(new Circle(M(x, zm + rep.MeshDia), Math.Max(0.3, rep.MeshDia / 2.0 * k), Layers.Bar, true));
+        d.Part = null;
         // etiketat djathtas (kolonë)
         double tx = M(x1, 0).X + 6;
         void Lab(P2 at, double y, string text)
@@ -327,6 +327,9 @@ public static partial class JoistSheet
     static string Where(JoistType t, JoistDir dr) =>
         dr.Zone ? " – CEPI I LIRË" + (t.Rep.Zones.Count > 1 ? $" {t.Rep.Zones.IndexOf(dr) + 1}" : "") : t.Rep.Cross ? (dr.First ? " – X" : " – Y") : "";
 
+    /// <summary>Fusha e panelit për shufrat e brinjës: Poz. 2 poshtë, Poz. 4 sipër (te cepi i lirë "konsola"); lidhëset (Poz. 3) i vë programi.</summary>
+    static string? PartOf(int poz, JoistDir dr) => poz == 2 ? "poshtë" : poz == 4 ? dr.Zone ? "konsola" : "sipër" : null;
+
     static Drawing RibSection(VkProject p, JoistFloor jf, JoistType t, JoistDir dr, int scale, double keep = 1400, double stub = 500)
     {
         var pn = t.Rep; var r = pn.R;
@@ -401,7 +404,7 @@ public static partial class JoistSheet
             }
         }
         // brinja e derdhur: stafat e mbyllura dhe brezi në majën e konsolës
-        foreach (var x in dr.StX) if (!(brk && x > cutA - 10 && x < cutB + 10)) d.L(M(x, c), M(x, h - c), Layers.Stirrup);
+        foreach (var x in dr.StX) if (!(brk && x > cutA - 10 && x < cutB + 10)) d.Of("stafat", () => d.L(M(x, c), M(x, h - c), Layers.Stirrup));
         if (dr.Tip >= 0 && !r.JoistPrecast && r.JoistTipBand > 0)
         {
             double tb = Math.Min(r.JoistTipBand, ln / 2), x0 = dr.Tip == 0 ? 0 : ln - tb, x1 = x0 + tb, xi = dr.Tip == 0 ? x1 : x0;
@@ -421,7 +424,7 @@ public static partial class JoistSheet
             {
                 if (b.Path[q - 1].X < cl0 && b.Path[q].X < cl0 || b.Path[q - 1].X > cl1 && b.Path[q].X > cl1) continue;   // këmba te fqinji nuk duket
                 var a0 = Cl(b.Path[q - 1]); var a1 = Cl(b.Path[q]);
-                if ((a1 - a0).Len > 1) Seg2(d, M, a0, a1, brk, cutA, cutB, Layers.Bar);
+                if ((a1 - a0).Len > 1) d.Of(PartOf(b.Poz, dr), () => Seg2(d, M, a0, a1, brk, cutA, cutB, Layers.Bar));
             }
         // brinjët shpërndarëse (pikat në prerje)
         if (dr.DistRibs > 0)
@@ -454,7 +457,7 @@ public static partial class JoistSheet
         }
         // hapësira shumë e ngushtë: treguesit s'kanë ku afrohen më, etiketa e dytë del një rresht më lart
         double up = tops.Count == 2 && tops[0].Right && !tops[1].Right && tops[0].At.X + Wt(tops[0].S) + Wt(tops[1].S) > tops[1].At.X + 0.3 ? 4.4 : 0;
-        for (int i = 0; i < tops.Count; i++) { var q = tops[i]; var lt = new P2(q.At.X, yTop + (i == 1 ? up : 0)); d.L(q.At, lt, Layers.Thin); PileSheet.Tag(d, lt, q.Nr, q.S, q.Right, 1.8); }
+        for (int i = 0; i < tops.Count; i++) { var q = tops[i]; var lt = new P2(q.At.X, yTop + (i == 1 ? up : 0)); d.L(q.At, lt, Layers.Thin); d.Of(PartOf(4, dr), () => PileSheet.Tag(d, lt, q.Nr, q.S, q.Right, 1.8)); }
         int nb = 0;
         foreach (var b in bars.Where(b => b.Poz is 2 or 3).OrderBy(b => b.Poz))
         {
@@ -465,7 +468,7 @@ public static partial class JoistSheet
             bool right = b.End != 1;
             var lt = new P2(at.X, yy);
             d.L(at, lt, Layers.Thin);
-            PileSheet.Tag(d, lt, b.Nr, Bt(b.N, b.Dia, Len(b.Path)) + (b.Poz != 2 ? " lidhëse" : r.JoistPrecast ? " shtesë" : " poshtë"), right, 1.8);
+            d.Of(PartOf(b.Poz, dr), () => PileSheet.Tag(d, lt, b.Nr, Bt(b.N, b.Dia, Len(b.Path)) + (b.Poz != 2 ? " lidhëse" : r.JoistPrecast ? " shtesë" : " poshtë"), right, 1.8));
             nb++;
         }
         if (dr.StDia > 0)
@@ -479,8 +482,8 @@ public static partial class JoistSheet
                 var at = M(xs0, hb * 0.45);
                 var lt = new P2(at.X, yBot - 5.5);
                 d.L(at, lt, Layers.Thin);
-                d.Add(new Circle(at, 0.3, Layers.Stirrup, true));
-                PileSheet.Tag(d, lt, JoistDesign.NrOf(jf, JoistDesign.Rib, pn.Bw, pn, dr.StDia), $"{dr.StX.Count}St{dr.StText} L={Num.Cm(JoistDesign.StirrupLen(r, JoistDesign.StirrupBox(pn.Bw, pn).B, JoistDesign.StirrupBox(pn.Bw, pn).H, dr.StDia))}", true, 1.8);
+                d.Add(new Circle(at, 0.3, Layers.Stirrup, true)); d.Part = "stafat";
+                PileSheet.Tag(d, lt, JoistDesign.NrOf(jf, JoistDesign.Rib, pn.Bw, pn, dr.StDia), $"{dr.StX.Count}St{dr.StText} L={Num.Cm(JoistDesign.StirrupLen(r, JoistDesign.StirrupBox(pn.Bw, pn).B, JoistDesign.StirrupBox(pn.Bw, pn).H, dr.StDia))}", true, 1.8); d.Part = null;
             }
         }
         if (r.JoistPrecast)
@@ -548,6 +551,10 @@ public static partial class JoistSheet
     }
 
     /// <summary>Prerja gjatë brinjës (drejtimi kryesor) 1:20 për redaktorin live.</summary>
+    /// <summary>Skeda "Armimi": prerja gjatë brinjës për çdo drejtim dhe për çdo zonë konsoli (aty janë shufrat e "konsola").</summary>
+    public static List<(string Title, Drawing D)> BenchViews(VkProject p, JoistFloor jf, JoistType t, int sc) =>
+        t.Rep.Dirs.Concat(t.Rep.Zones).Select(dr => { var d = RibSection(p, jf, t, dr, sc); RibHead(d, new() { (t, dr) }, sc); return ("", d); }).Append(("", TipSection(p, t.Rep, t.Panels, 10, 1))).ToList();
+
     public static Drawing RibView(VkProject p, Urim r, JoistFloor jf, JoistType t)
     {
         var d = RibSection(p, jf, t, t.Rep.Dirs[0], 20); RibHead(d, new() { (t, t.Rep.Dirs[0]) }, 20); return d;
