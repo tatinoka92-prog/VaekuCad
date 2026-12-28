@@ -201,4 +201,18 @@ public class AnalysisAuditTests
         // një kat 10 % më i lehtë: me radierin brenda ndryshimi del nën 5 %, pa të shihet
         m.ConcreteAbove = w / 0.9; Assert.Contains(MidasSend.Before(m), x => !x.Ok && x.Text.StartsWith("Pesha"));
     }
+
+    // ================================================================= F9: era si veprim shoqërues
+
+    [Fact]
+    public void Wind_also_accompanies_the_live_load_and_the_snow()
+    {
+        var p = Frame(1); var m = StructModel.Of(p, new Urim { SnowS = 1, WindVb = 25 }.For(p.Info)); var l = m.Combos.Where(c => c.Kind == "SGJK").Select(c => c.Parts.ToDictionary(x => x.Case, x => x.F)).ToList(); string q = m.Cases.First(c => c.Type == "L").Name; double psi = m.Cases.First(c => c.Name == q).Psi0;
+        foreach (string w in new[] { "WX", "WY" }) foreach (int s in new[] { 1, -1 })
+        {
+            Assert.Single(l, c => c.GetValueOrDefault(w) == 1.5 * s && c["G1"] == 1.35 && Math.Abs(c[q] - 1.5 * psi) < 1e-3 && c["S"] == 0.75); Assert.Single(l, c => c.GetValueOrDefault(w) == 1.5 * s && c["G1"] == 1);
+            Assert.Single(l, c => c.GetValueOrDefault(w) == 0.9 * s && c["G1"] == 1.35 && c[q] == 1.5 && c["S"] == 0.75); Assert.Single(l, c => c.GetValueOrDefault(w) == 0.9 * s && c["G1"] == 1.35 && Math.Abs(c[q] - 1.5 * psi) < 1e-3 && c["S"] == 1.5);
+        }
+        Assert.Equal(2 + 8 + 8, l.Count); Assert.Equal(1 + 8 + 4, StructModel.Of(p, new Urim { SnowS = 0, WindVb = 25 }.For(p.Info)).Combos.Count(c => c.Kind == "SGJK")); Assert.Equal(2, StructModel.Of(p, new Urim { SnowS = 1, WindVb = 0 }.For(p.Info)).Combos.Count(c => c.Kind == "SGJK"));
+    }
 }

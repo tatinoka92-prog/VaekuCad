@@ -127,7 +127,7 @@ hap dokument të ri vetë. **Ndale** ndalon mes dy tabelave; ajo që MIDAS e ref
 | EP, EPE | shtytja e dheut (dhe e ujit) në qetësi mbi muret e bazamentit; shtesa e saj nga tërmeti ΔP = α·S·γ·H (EC8-5 E.9) |
 | EX, EY, TX, TY | spektri i projektimit EC8 (rregulli **RG-07**; TB, TC, TD nga toka ose nga studimi i sheshit), masa vetëm horizontale, dhe përdredhja e rastit 5 % |
 
-Kombinimet: SGJK, SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjellëse për projektimin. Dheu hyn me 1.35 te SGJK, uji me 1.0; një
+Kombinimet: SGJK (era kryesore 1.5·W dhe si shoqëruese 0.9·W te ngarkesa e përkohshme ose bora), SGJP, sizmike (E ± 0.3 E, me përdredhjen) dhe dy mbështjellëse për projektimin. Dheu hyn me 1.35 te SGJK, uji me 1.0; një
 kombinim i veçantë 1.0·G + 1.35·UW kontrollon ngritjen e radierit. Notimi i gjithë ndërtesës, 0.9·G ≥ U (EC7 UPL), del te paneli dhe te raporti.
 
 **Kujdes, para përdorimit në projekt:**
