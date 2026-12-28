@@ -768,6 +768,11 @@ public static class SlabSheet
             }
         // tekstet (bazë + etiketat e vendosura) dhe kolonat: kalimi i dytë lejon që etiketa të kalojë mbi shufra, por jo mbi to
         var texts = new List<Box>(occupied);
+        // buza e soletës, vijat e kuotave dhe akset: etiketa që do t'i priste del jashtë soletës (ballkonet)
+        var outers = v.D.Fl.Slabs.Select(s => s.Outer.Select(M).ToList()).ToList(); bool OnSlab(P2 q) => outers.Any(o => Geo.Inside(o, q));
+        var dimLines = d.Items.OfType<Dim>().SelectMany(q => PlanSheet.SegBoxes(q.DA, q.DB, 0.3)).ToList(); var axes = d.Items.OfType<Line>().Where(l => l.Layer == Layers.Grid).SelectMany(l => PlanSheet.SegBoxes(l.A, l.B, 0.1)).ToList();
+        static IEnumerable<P2> Spots(Box b) => from i in Enumerable.Range(0, 9) from j in new[] { 0.0, 0.5, 1 } select new P2(b.MinX + (b.MaxX - b.MinX) * i / 8, b.MinY + (b.MaxY - b.MinY) * j);
+        bool Straddles(IEnumerable<Box> bs) { var on = bs.SelectMany(Spots).Select(OnSlab).ToList(); return on.Contains(true) && on.Contains(false); }
         var own = new Dictionary<SlabSet, List<Box>>();
         // pozicionet e mëdha së pari: etiketat e tyre zënë vendet më të mira
         var ordered = v.Sets.OrderBy(RoleOrder).ThenByDescending(s => s.Count).ThenBy(s => s.Bars[0].T).ToList();
@@ -818,6 +823,42 @@ public static class SlabSheet
             double tw = TextMetrics.Width(txt, TH), len = 2 * BR + 0.8 + tw;
             var pa = M(b.S); var pb = M(b.E);
             double bl = (pb - pa).Len;
+            // vija e shpërndarjes: nga shufra e parë te e fundit, aty ku nis etiketa
+            void Spread(double along)
+            {
+                if (s.Count <= 1) return;
+                double lo = s.Bars.Max(x => Math.Min(x.S.Dot(w), x.E.Dot(w))), hi = s.Bars.Min(x => Math.Max(x.S.Dot(w), x.E.Dot(w)));
+                if (hi - lo > 100) along = Math.Clamp(along, lo + 50, hi - 50);
+                else if (lo < hi) along = (lo + hi) / 2;
+                var d0 = M(n * s.Bars[0].T + w * along); var d1 = M(n * s.Bars[^1].T + w * along);
+                d.L(d0, d1, Layers.BarThin);
+                var tick = (w + n).Unit * 0.7;
+                d.L(d0 - tick, d0 + tick, Layers.BarThin);
+                d.L(d1 - tick, d1 + tick, Layers.BarThin);
+                occupied.AddRange(PlanSheet.SegBoxes(d0, d1, 0.3));
+            }
+            // shufra e shkurtër që mbaron te buza e lirë: rrethi në vazhdim të saj jashtë soletës, shkrimi tërthor (lexohet drejt)
+            (List<Box> Boxes, Action Draw)? Beyond()
+            {
+                var t = Math.Abs(w.Y) > Math.Abs(w.X) ? n * (n.X < 0 ? -1 : 1) : n * (n.Y < 0 ? -1 : 1); double rt = Math.Atan2(t.Y, t.X); ((List<Box>, Action) C, double Cost)? best = null;
+                foreach (var (tip, o) in new[] { (pb, w), (pa, w * -1) })
+                {
+                    if (OnSlab(tip + o * 1.5) || OnSlab(tip + o * 4)) continue;
+                    for (int j = 0; j < 9; j++)
+                        foreach (int dir in new[] { 1, -1 })
+                        {
+                            var c = tip + o * (2.5 + BR + j * (2 * BR + 0.6)); var box = Geo.BoundsOf(new[] { c - t * (dir * BR) - o * BR, c + t * (dir * (len - BR)) + o * BR }).Inflate(0.2); var lead = PlanSheet.SegBoxes(tip, c - o * BR, 0.1).ToList();
+                            if (Outside(box) || Spots(box).Any(OnSlab) || texts.Any(x => x.Overlaps(box, 0.2)) || dimLines.Any(x => x.Overlaps(box)) || lead.Any(l => texts.Any(x => x.Overlaps(l)))) continue;
+                            double cost = j + (dir < 0 ? 0.3 : 0) + (axes.Any(x => x.Overlaps(box)) ? 1.5 : 0); if (best is { } b0 && b0.Cost <= cost) continue;
+                            best = ((new List<Box>(lead) { box }, () =>
+                            {
+                                d.L(tip, c - o * BR, Layers.BarThin); d.Add(new Circle(c, BR, Layers.Bar)); d.Add(new Text(c, BR * 1.05, s.Nr.ToString(), Layers.Bar, HA.Center, VA.Middle, rt));
+                                d.Add(new Text(c + t * (dir * (BR + 0.8)), TH, txt, Layers.Text, dir > 0 ? HA.Left : HA.Right, VA.Middle, rt)); Spread((pa + pb).Dot(w) / 2 / k);
+                            }), cost);
+                        }
+                }
+                return best?.C;
+            }
             (List<Box> Boxes, Action Draw) Make(double f, int side, double off)
             {
                 var q = pa + (pb - pa) * f;
@@ -836,20 +877,7 @@ public static class SlabSheet
                     d.Add(new Text(tp, TH, txt, Layers.Text, HA.Left, VA.Middle, rot));
                     // etiketa anash shufrës: vija nis nga skaji i saj më i afërt
                     if (off > 1) d.L(pa + (pb - pa) * Math.Clamp(f, 0.02, 0.98), q + n * (side * off), Layers.BarThin);
-                    // vija e shpërndarjes: nga shufra e parë te e fundit, aty ku nis etiketa
-                    if (s.Count > 1)
-                    {
-                        double along = (q - w * (len / 2 + 0.6)).Dot(w) / k;
-                        double lo = s.Bars.Max(x => Math.Min(x.S.Dot(w), x.E.Dot(w))), hi = s.Bars.Min(x => Math.Max(x.S.Dot(w), x.E.Dot(w)));
-                        if (hi - lo > 100) along = Math.Clamp(along, lo + 50, hi - 50);
-                        else if (lo < hi) along = (lo + hi) / 2;
-                        var d0 = M(n * s.Bars[0].T + w * along); var d1 = M(n * s.Bars[^1].T + w * along);
-                        d.L(d0, d1, Layers.BarThin);
-                        var tick = (w + n).Unit * 0.7;
-                        d.L(d0 - tick, d0 + tick, Layers.BarThin);
-                        d.L(d1 - tick, d1 + tick, Layers.BarThin);
-                        occupied.AddRange(PlanSheet.SegBoxes(d0, d1, 0.3));
-                    }
+                    Spread((q - w * (len / 2 + 0.6)).Dot(w) / k);
                 });
             }
             var fr = new[] { 0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85 };
@@ -894,6 +922,7 @@ public static class SlabSheet
             // askund i lirë: vendi me mbivendosjen më të vogël
             chosen ??= new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25 }.SelectMany(off => fr.SelectMany(f => new[] { Make(f, 1, off), Make(f, -1, off) }))
                 .MinBy(c => c.Boxes.Sum(x => (Outside(x) ? 50 : 0) + texts.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY)))));
+            if (Straddles(chosen.Value.Boxes)) chosen = Beyond() ?? chosen;
             chosen.Value.Draw();
             occupied.AddRange(chosen.Value.Boxes);
             texts.AddRange(chosen.Value.Boxes);
