@@ -111,7 +111,9 @@ public class BeamCapacityTests
             var ss = ln.Rebar.Where(x => x.Part == BeamPart.TopExtra).Select(x => (V: ln.VOf(x.Curve[0]), Z: ln.ZRel(x.Curve[x.Curve.Count / 2]), A: x.Curve.Min(ln.SOf), B: x.Curve.Max(ln.SOf))).OrderBy(x => x.A).ToList();
             foreach (var (i, j) in ss.SelectMany((x, k) => ss.Skip(k + 1).Where(y => y.A < x.B - 100 && y.A > x.A + 1000 && Math.Abs(y.V - x.V) < 40 && Math.Abs(y.Z - x.Z) < 40).Select(y => (x, y))))
             {
-                n++; Assert.DoesNotContain(ln.Supports.Where(q => q.Critical), q => j.A < q.Hi && i.B > q.Lo);
+                // te nyja e ndarë (tra tjetër) secila anë ankorohet për vete: kryqëzim, jo mbivendosje
+                n++; var at = ln.Supports.FirstOrDefault(q => q.Critical && j.A < q.Hi && i.B > q.Lo && BeamDetailer.NodeOf(ln, q, Beams.Cover(p, ln), -1) != 2);
+                Assert.True(at is null, $"{ln.Spans[0].El.Id} {ln.Level}: {i.A:0}..{i.B:0} dhe {j.A:0}..{j.B:0} v = {i.V:0}/{j.V:0} z = {i.Z:0}/{j.Z:0} te {at?.Lo:0}..{at?.Hi:0}");
             }
         }
         Assert.True(n > 0); Assert.All(Checker.Run(p, r).Where(c => c.Ids.Contains("B139")), c => Assert.True(c.Status == Status.Ok, c.Need));
