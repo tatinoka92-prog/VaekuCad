@@ -6,7 +6,7 @@ namespace Vk.Core.Rules;
 /// Ankorimi i shufrave të sipërme që mbarojnë në mbështetjen e skajit ose te nyja e ndarë (EC2 8.4.2–8.4.4, EC8 5.6.1, 5.6.2.2(1)P).
 /// Gjatësia matet nga faqja e mbështetjes përgjatë shufrës: pjesa horizontale te gjysma e sipërme ka lidhje të dobët (η1 = 0.7 kur h &gt; 25 cm),
 /// këmba vertikale lidhje të mirë (fig. 8.2a); kërkohet α1·(Ø/4)·σsd/fbd me α1 = 0.7 vetëm kur cd = min(a/2; c1) &gt; 3Ø (Tab. 8.2).
-/// σsd = fyd·As,nev/As,vend kur As,nev dihet; te nyjet e tërmetit pa As,nev merret fyd, te trau mbi tra ¼ e hekurit të mesit (9.2.1.2(1)).
+/// σsd = fyd·As,nev/As,vend kur As,nev dihet; te nyjet e tërmetit pa As,nev nga analiza (edhe kur ka vetëm vlerësimin e ngarkesave) merret fyd, te trau mbi tra ¼ e hekurit të mesit (9.2.1.2(1)).
 /// </summary>
 public static class BeamAnchor
 {
@@ -35,7 +35,7 @@ public static class BeamAnchor
             var legs = ends.Any(b => b.Leg) ? ends.Where(b => b.Leg).ToList() : ends; var rest = cross.Except(legs).ToList();
             double prov = legs.Sum(b => As(b.Bar)), held = rest.Sum(b => As(b.Bar) * (b.Ends ? Math.Min(1, b.Len / Lb(b.Bar)) : 1));
             double bot = bars.Where(b => !BeamPart.IsTop(b.Bar.Part) && b.Q.Any(q => q.S < sp.Mid) && b.Q.Any(q => q.S > sp.Mid) && b.Q.Average(q => q.Zr) < -sp.H / 2).Sum(b => As(b.Bar));
-            double need = sp.Req.Known ? Math.Max(left ? sp.Req.TopI : sp.Req.TopJ, sup.Critical ? 0 : 0.25 * sp.Req.BotM) - held : sup.Critical ? prov : 0.25 * bot - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
+            double need = sp.Req.Known && !(sp.Req.Est && sup.Critical) ? Math.Max(left ? sp.Req.TopI : sp.Req.TopJ, sup.Critical ? 0 : 0.25 * sp.Req.BotM) - held : sup.Critical ? prov : 0.25 * bot - held, use = Math.Clamp(need / Math.Max(prov, 1), 0, 1);
             foreach (var x in legs) { double a1 = A1(x.Bar), lb = Lb(x.Bar) * use; res.Add(new(sup, left, x.Bar, x.Len, Math.Max(a1 * lb, Math.Max(0.3 * lb, Math.Max(10 * x.Bar.Dia, 100))), a1, use)); }
         }
         return res;

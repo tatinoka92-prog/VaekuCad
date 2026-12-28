@@ -10,7 +10,8 @@ namespace Vk.Core.Tests;
 /// <summary>Trarët: ankorimi te mbështetja e skajit, prerja nga kapaciteti kur mungojnë forcat, përdredhja, hekuri i soletës te ΣMRb.</summary>
 public class BeamCapacityTests
 {
-    static Urim R => MiniFrame.R;
+    /// <summary>Pa vlerësimin nga ngarkesat: këtu kërkesa jepet në çdo provë ose mungon me qëllim.</summary>
+    static Urim R { get { var r = MiniFrame.R; r.BeamFromLoads = false; return r; } }
 
     /// <summary>Një tra 30×50 mes dy kolonave (b sipas trarit, h pingul).</summary>
     static VkProject One(double b, double h, double l = 6000, SpanForce? f = null, SpanReq? q = null, double bw = 300, double hw = 500)
@@ -19,7 +20,7 @@ public class BeamCapacityTests
         for (int k = 0; k < 2; k++) { p.Elements.Add(MiniFrame.Col("K1", 0, 0, k, b, h)); p.Elements.Add(MiniFrame.Col("K2", l, 0, k, b, h)); }
         p.Elements.Add(MiniFrame.Beam("T1", 0, 0, l, 0, 1, bw, hw)); return p;
     }
-    static ElementCheck Beam(VkProject p, Urim? r = null) => MiniFrame.Run(p, r).Checks.Of("T1_1");
+    static ElementCheck Beam(VkProject p, Urim? r = null) => MiniFrame.Run(p, r ?? R).Checks.Of("T1_1");
 
     // ------------------------------------------------------------------ ankorimi te skaji
 
@@ -47,6 +48,8 @@ public class BeamCapacityTests
         var p = One(400, 400); var ln = Prepare(p); var sp = ln.Spans[0]; var bars = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part)).ToList(); double top = bars.Where(x => BeamPart.IsTop(x.Part)).Sum(x => x.Count * Urim.Area(x.Dia));
         sp.Req = new SpanReq(top / 2, 0, top / 2, 0, 200, 0, 0, true); var a = BeamAnchor.Top(ln, sp, bars, 30, R).First(x => x.Left);
         Assert.Equal(0.5, a.Use, 2); Assert.Equal(Eurocode.LbRqd(a.Bar.Dia, 30) / 2 * a.Alpha1, a.Need, 0);
+        // pa forca, dhe kur ka vetëm vlerësimin nga ngarkesat (pa tërmet), nyja me kolonën ankorohet për fyd
+        sp.Req = sp.Req with { Est = true }; Assert.Equal(1, BeamAnchor.Top(ln, sp, bars, 30, R).First(x => x.Left).Use, 3);
         sp.Req = SpanReq.None; Assert.Equal(1, BeamAnchor.Top(ln, sp, bars, 30, R).First(x => x.Left).Use, 3);
     }
 
@@ -103,7 +106,7 @@ public class BeamCapacityTests
     [Fact]
     public void Slab_bars_inside_beff_count_for_the_beam_capacity_at_the_joint()
     {
-        static VkProject Floor() { var p = MiniFrame.Build(); p.Elements.Add(new Element { Id = "S1", Cat = Cat.Slab, B = 200, Outline = new() { new(-250, -250, 3000), new(12250, -250, 3000), new(12250, 10250, 3000), new(-250, 10250, 3000) } }); MiniFrame.Run(p); return p; }
+        static VkProject Floor() { var p = MiniFrame.Build(); p.Elements.Add(new Element { Id = "S1", Cat = Cat.Slab, B = 200, Outline = new() { new(-250, -250, 3000), new(12250, -250, 3000), new(12250, 10250, 3000), new(-250, 10250, 3000) } }); MiniFrame.Run(p, R); return p; }
         var p = Floor(); var off = R; off.SlabInMRb = false;
         List<Capacity.BeamSide> At(string id, Urim r) { var s = Columns.Stacks(p, R).First(s => s.Storeys[0].Col.Id == id); return Capacity.JointBeams(p, s, s.Storeys[0], r)!; }
         // As,min e soletës 20 cm = 0.151%·1000·170 = 256 → Ø8/15 = 335 mm²/m. E brendshme me tra tërthor: beff = 50 + 8·20 = 210 cm, jashtë trarit 180 cm
@@ -120,5 +123,5 @@ public class BeamCapacityTests
         p.El("S1").Holes.Add(new() { new(6300, 3500, 3000), new(9000, 3500, 3000), new(9000, 6500, 3000), new(6300, 6500, 3000) }); Assert.Null(At("K5_0", R).First(x => x.W.X > 0.9).Slab);
     }
 
-    static BeamLine Prepare(VkProject p) { MiniFrame.Run(p); return Beams.Lines(p).Single(); }
+    static BeamLine Prepare(VkProject p) { MiniFrame.Run(p, R); return Beams.Lines(p).Single(); }
 }
