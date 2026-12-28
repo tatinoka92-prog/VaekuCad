@@ -507,8 +507,10 @@ public static class Solids
                     }
                     var bx = pn.Rect!.Value; bool one = pn.S.Kind == SlabKind.JoistOne, ay = PlanSheet.JoistAlongY(pn.S, bx);
                     List<(double A, double B)> Lay(double x0, double len) { int n = (int)Math.Floor((len - rib) / m + 1e-9); var q = new List<(double, double)>(); if (n <= 0) return q; double band = (len - n * jr.JoistBlock - (n - 1) * rib) / 2; for (int i = 0; i < n; i++) q.Add((x0 + band + i * m, x0 + band + i * m + jr.JoistBlock)); return q; }
-                    var xs = one && !ay ? new List<(double A, double B)> { (bx.MinX + rib, bx.MaxX - rib) } : Lay(bx.MinX, bx.W);
-                    var ys = one && ay ? new List<(double A, double B)> { (bx.MinY + rib, bx.MaxY - rib) } : Lay(bx.MinY, bx.H);
+                    // përgjatë brinjëve: nga brezi në brez, e ndarë nga brinjët shpërndarëse (si në plan dhe te armimi)
+                    List<(double A, double B)> Run(double a, double b) { int n = JoistDesign.DistRibs(b - a + 2 * rib); double wd = jr.JoistPrecast ? rib : jr.JoistDistWidth, piece = (b - a - n * wd) / (n + 1); return Enumerable.Range(0, n + 1).Select(i => (a + i * (piece + wd), a + i * (piece + wd) + piece)).ToList(); }
+                    var xs = one && !ay ? Run(bx.MinX + rib, bx.MaxX - rib) : Lay(bx.MinX, bx.W);
+                    var ys = one && ay ? Run(bx.MinY + rib, bx.MaxY - rib) : Lay(bx.MinY, bx.H);
                     if (xs.Count == 0 || ys.Count == 0) continue;
                     // 3D: fusha e blloqeve si një hapje e vetme dhe brinjët brenda saj (shirita Y të plotë, copa X ndërmjet tyre)
                     fields.Add(new Box(xs[0].A, ys[0].A, xs[^1].B, ys[^1].B));

@@ -59,7 +59,7 @@ public static partial class PlanSheet
                     double x0 = umin - 200 + (c == 0 ? i - 1 : (core[c - 1].B + core[c].A) / 2.0) * g, x1 = umin - 200 + (c == core.Count - 1 ? e + 1 : (core[c].B + core[c + 1].A) / 2.0) * g;
                     if (cut.Piece(x0, x1, y0, y1, 0, blk / 2, 300 * blk * 0.5) is not { } b) continue;
                     var (p0, p1) = Across(b.Poly, u, v, (y0 + y1) / 2);
-                    double len = p1 - p0; int nd = JoistDesign.DistRibs(len); double wd = r.JoistPrecast ? rib : r.JoistDistWidth, piece = (len - nd * wd) / (nd + 1);
+                    double len = p1 - p0; int nd = JoistDesign.DistRibs(len + 2 * rib); double wd = r.JoistPrecast ? rib : r.JoistDistWidth, piece = (len - nd * wd) / (nd + 1);
                     for (int q = 0; q <= nd; q++)
                     {
                         double s0 = q == 0 ? x0 : p0 + q * (piece + wd), s1 = q == nd ? x1 : p0 + q * (piece + wd) + piece;

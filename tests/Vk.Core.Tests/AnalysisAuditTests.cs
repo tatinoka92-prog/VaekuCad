@@ -197,6 +197,16 @@ public class AnalysisAuditTests
     }
 
     [Fact]
+    public void Joist_concrete_counts_the_distribution_ribs_that_the_plan_draws()
+    {
+        double V(VkProject p, double w) => Vk.Core.Schedule.ConcreteTakeoff.Of(p, new Urim { JoistDistWidth = w }.For(p.Info)).Where(x => x.Id == "S0").Sum(x => x.Volume);
+        // 4 panele me dritë 4.70 m: nga një brinjë shpërndarëse, 8 shirita blloqesh 50 cm × 25 cm; 10 cm më e gjerë = 4 · 8 · 0.5 · 0.25 · 0.1 = 0.40 m³
+        double v = V(Frame(1), 200); Assert.Equal(0.40, V(Frame(1), 300) - v, 0.01);
+        // e njëjta ndërtesë e kthyer me kënd: edhe drita 4.50–4.75 m e ka brinjën; blloqet e skajit priten, prandaj rripat janë pak më shumë se 8
+        Assert.InRange(V(PitTests.Turned(Frame(1), 20), 300) - V(PitTests.Turned(Frame(1), 20), 200), 0.39, 0.47);
+    }
+
+    [Fact]
     public void The_weight_check_leaves_the_raft_out()
     {
         var p = Frame(1); p.Elements.Add(new Element { Id = "R", Mark = "R", Cat = Cat.Foundation, Type = "Radier 60", B = 600, Outline = new() { new(-500, -500, 0), new(12500, -500, 0), new(12500, 10500, 0), new(-500, 10500, 0) } }); var m = StructModel.Of(p, new Urim().For(p.Info)); Assert.Equal(13 * 11 * 0.6 * 25, m.GroundWeight, 5.0);
