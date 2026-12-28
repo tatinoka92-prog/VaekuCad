@@ -181,6 +181,10 @@ Shënimet:
 
 ---
 
+**Shkelësit e kthyer (me erashkë).** Kur ngritjet nuk nxënë në vijën e drejtë të ecjes (shkelësi < 20 cm, p.sh. 15 ngritje në 1.62 m),
+programi e njeh si shkallë me shkelës të kthyer: nuk e armon si krah i drejtë dhe jep rresht të kuq "Shkalla e pa projektuar".
+Modeloje me krahë dhe pushim, ose korrigjo numrin e ngritjeve.
+
 ## 5. Gjuri – detaji klasik (rregull i detyrueshëm)
 
 ### Logjika

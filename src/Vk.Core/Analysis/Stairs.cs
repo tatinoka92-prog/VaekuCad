@@ -15,6 +15,8 @@ public enum StairForm
     Terthore,
     /// <summary>Krah i lakuar: helikoidale ose spirale (§9–§10).</summary>
     Helikoidale,
+    /// <summary>Krah me shkelës të kthyer (me erashkë): vija e ecjes në model është e drejtë dhe më e shkurtër se shkelësit (§4).</summary>
+    Kthyer,
 }
 
 /// <summary>Njohja e llojit të krahut dhe e paraqitjes së shkallës (U, L, në vijë, tre krahë, helikoidale…).</summary>
@@ -31,6 +33,12 @@ public static class StairForms
         return path.Any(q => Geo.DistToSeg(q.XY, a, b) > 50);
     }
 
+    /// <summary>Shkelësi më i vogël që ecet; nën të ngritjet nuk nxënë në vijën e drejtë P1 → P2 (shkallë me shkelës të kthyer).</summary>
+    public const double LeastTread = 200;
+
+    /// <summary>Krah me shkelës të kthyer: Revit jep vijë të drejtë, por ngritjet nuk nxënë në të (p.sh. 15 ngritje në 1.62 m).</summary>
+    public static bool Winder(Element e) => e.Steps > 2 && !Curved(e) && (e.P2.XY - e.P1.XY).Len / (e.Steps - 1) < LeastTread;
+
     public static StairForm Of(Element e)
     {
         var t = (e.Type + " " + e.Mark).ToUpperInvariant();
@@ -38,7 +46,7 @@ public static class StairForms
         if (t.Contains("KONSOL")) return StairForm.Konsol;
         if (t.Contains("SHARR") || t.Contains("PALOS") || t.Contains("FOLDED")) return StairForm.Sharre;
         if (t.Contains("TËRTHOR") || t.Contains("TERTHOR")) return StairForm.Terthore;
-        return StairForm.Monolit;
+        return Winder(e) ? StairForm.Kthyer : StairForm.Monolit;
     }
 
     public static string Name(StairForm f) => f switch
@@ -47,12 +55,13 @@ public static class StairForms
         StairForm.Konsol => "shkelës konsolë nga muri",
         StairForm.Terthore => "pllakë tërthore ndërmjet mureve",
         StairForm.Helikoidale => "helikoidale (krah i lakuar)",
+        StairForm.Kthyer => "me shkelës të kthyer",
         _ => "monolite (pllakë e pjerrët)",
     };
 
     public static string Short(StairForm f) => f switch
     {
-        StairForm.Sharre => "sharrë", StairForm.Konsol => "konsol", StairForm.Terthore => "tërthore", StairForm.Helikoidale => "helikoidale",
+        StairForm.Sharre => "sharrë", StairForm.Konsol => "konsol", StairForm.Terthore => "tërthore", StairForm.Helikoidale => "helikoidale", StairForm.Kthyer => "shkelës të kthyer",
         _ => "monolite",
     };
 

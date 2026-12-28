@@ -448,6 +448,7 @@ public static class StairDesign
         Vk.Core.Analysis.StairForm.Konsol => "shkelësit punojnë si konsola nga muri – armimi sipër me ankorim në mur, kontroll i përdredhjes së murit (§7).",
         Vk.Core.Analysis.StairForm.Sharre => "pllaka e palosur kërkon MEF; çdo qoshe e brendshme është gju me shufra të kryqëzuara (§12).",
         Vk.Core.Analysis.StairForm.Terthore => "punon tërthor ndërmjet mureve: M = pEd·B²/8, kryesoret tërthore poshtë dhe sipër te muret (§6).",
+        Vk.Core.Analysis.StairForm.Kthyer => $"ngritjet nuk nxënë në vijën e ecjes së modelit (shkelësi del nën {Num.Cm(Vk.Core.Analysis.StairForms.LeastTread)} cm): shkelësit kthehen, pllaka nuk punon si krah i drejtë. Modeloje me krahë dhe pushim, ose korrigjo numrin e ngritjeve (§4).",
         _ => "",
     };
 

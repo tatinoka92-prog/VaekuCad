@@ -1081,6 +1081,7 @@ public static class StairHeight
                 StairForm.Konsol => "Shkelësit konsolë: armimi kryesor sipër, i ankoruar ≥ lbd në mur; muri kontrollohet në përdredhje dhe shtypje lokale.",
                 StairForm.Sharre => "Sharrë: pllaka e palosur pa pllakë poshtë; te çdo qoshe e brendshme shufrat kryqëzohen (si gjunjët), rrjeta në të dy faqet.",
                 StairForm.Terthore => "Tërthore: pllaka mbështetet te dy muret anësore; kryesoret tërthore poshtë, sipër te muret me ankorim.",
+                StairForm.Kthyer => "Me shkelës të kthyer: prerja e tregon krahun sipas vijës së drejtë të modelit; format e shkelësve merren nga arkitektura.",
                 _ => "",
             });
         return n.Where(x => x.Length > 0).ToList();

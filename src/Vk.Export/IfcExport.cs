@@ -201,7 +201,7 @@ public static class IfcExport
                 Cat.Column => ("IFCCOLUMN", "COLUMN", "Kolona", (0.87, 0.62, 0.42)),
                 Cat.Beam => ("IFCBEAM", "BEAM", "Trarë", (0.62, 0.72, 0.80)),
                 Cat.Wall => ("IFCWALL", "SOLIDWALL", "Mure", (0.80, 0.70, 0.58)),
-                Cat.Stair => flight ? ("IFCSTAIRFLIGHT", StairForms.Curved(e) ? "SPIRAL" : "STRAIGHT", "Shkallë", (0.76, 0.80, 0.76)) : ("IFCSLAB", "LANDING", "Shkallë", (0.76, 0.80, 0.76)),
+                Cat.Stair => flight ? ("IFCSTAIRFLIGHT", StairForms.Curved(e) ? "SPIRAL" : StairForms.Winder(e) ? "WINDER" : "STRAIGHT", "Shkallë", (0.76, 0.80, 0.76)) : ("IFCSLAB", "LANDING", "Shkallë", (0.76, 0.80, 0.76)),
                 _ when PileDesign.IsPile(e) => ("IFCPILE", "BORED", "Pilota", (0.66, 0.62, 0.58)),
                 _ when PileDesign.IsCap(e) => ("IFCFOOTING", "PILE_CAP", "Themele", (0.70, 0.68, 0.64)),
                 _ when Footings.IsPad(e) => ("IFCFOOTING", "PAD_FOOTING", "Themele", (0.70, 0.68, 0.64)),

@@ -143,6 +143,21 @@ public class StairTests
         return p;
     }
 
+    [Fact]
+    public void Straight_path_that_cannot_hold_the_risers_is_a_winder_stair_not_a_steep_flight()
+    {
+        // 15 ngritje në 1.62 m (Revit: krah me shkelës të kthyer, vija e ecjes e drejtë): shkelësi do dilte 11.6 cm
+        var p = Flight("Shkallë monolite 18", 1400, false); var h = p.Elements.First(e => e.Id == "H1");
+        h.Steps = 15; h.P2 = new P3(1620, 600, 2700);
+        Assert.Equal(Vk.Core.Analysis.StairForm.Kthyer, Vk.Core.Analysis.StairForms.Of(h));
+        Assert.Empty(StairDesign.Run(p, R).SelectMany(c => c.Flights));
+        var c = Assert.Single(Checker.Run(p, R), x => x.Cat == Cat.Stair);
+        Assert.Equal(Status.Fail, c.Status); Assert.Contains(c.Lines, l => l.Name == "Shkalla e pa projektuar" && l.Value.Contains("kthyer") && l.Fix.Contains("ngritje"));
+        // shkelësi 21 cm (shkallë shërbimi) mbetet krah i drejtë
+        h.P2 = new P3(14 * 210, 600, 2700);
+        Assert.Equal(Vk.Core.Analysis.StairForm.Monolit, Vk.Core.Analysis.StairForms.Of(h));
+    }
+
     [Theory]
     [InlineData("Shkallë konsol 16")] [InlineData("Shkallë helikoidale 20")]
     public void Stair_form_that_is_not_designed_is_red_not_silent(string type)
