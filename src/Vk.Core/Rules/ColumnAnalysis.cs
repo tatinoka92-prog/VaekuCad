@@ -148,7 +148,7 @@ public static class ColumnAnalysis
     /// Lartësia që shumëzuar me <see cref="Urim.ColumnL0Factor"/> jep l0: lartësia e lirë; kolona me majë të lirë punon si konsol, l0 = 2·l mbi gjithë
     /// lartësinë (EC2 5.8.3.2, fig. 5.7b), sado i vogël të jetë faktori i rregullave.
     /// </summary>
-    static double BuckleHeight(Storey st, Urim r) => st.Free ? st.Height * Math.Max(1, 2 / Math.Max(r.ColumnL0Factor, 0.1)) : ClearHeight(st);
+    internal static double BuckleHeight(Storey st, Urim r) => st.Free ? st.Height * Math.Max(1, 2 / Math.Max(r.ColumnL0Factor, 0.1)) : ClearHeight(st);
 
     static string Key(Storey st, Urim r, double cover)
     {

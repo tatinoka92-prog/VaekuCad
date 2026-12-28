@@ -462,7 +462,7 @@ public static class Checker
         }
 
         // 5a. çelik–beton (EN 1994-1-1)
-        if (sec.Steel is { } stl) CompositeLines(ec, st, sec, stl, asProv, cover, r);
+        if (sec.Steel is { } stl) CompositeLines(ec, st, sec, stl, asProv, cover, r, bars.Select(b => (b.At, b.Dia)).ToList());
 
         // 6. stafat
         if (st.Stirrups.Count == 0)
@@ -938,7 +938,7 @@ public static class Checker
     /// Kolona çelik–beton e mbështjellë me beton (EN 1994-1-1): mbulimi i profilit, ρs, Npl,Rd (6.30),
     /// δ = Aa·fyd/Npl,Rd dhe NEd ≤ Npl,Rd (kur MIDAS jep NEd).
     /// </summary>
-    static void CompositeLines(ElementCheck ec, Storey st, Section sec, EncasedSteel stl, double asProv, double cover, Urim r)
+    static void CompositeLines(ElementCheck ec, Storey st, Section sec, EncasedSteel stl, double asProv, double cover, Urim r, IReadOnlyList<(P2 At, double Dia)> bars)
     {
         var b = sec.Bounds; var pb = Geo.BoundsOf(stl.Outline);
         double cy = Math.Min(pb.MinX - b.MinX, b.MaxX - pb.MaxX), cz = Math.Min(pb.MinY - b.MinY, b.MaxY - pb.MaxY);
@@ -961,6 +961,12 @@ public static class Checker
         if (st.Col.Req is { NEd: > 0 } q)
             ec.Lines.Add(new($"NEd ≤ Npl,Rd (NEd = {q.NEd:0} kN)", "EN 1994-1-1 6.7.3.2", $"{q.NEd:0} kN", $"≤ {nplRd:0} kN", q.NEd <= nplRd + 1,
                 "rrit profilin ose prerjen"));
+        // përkulja me forcën aksiale: çdo rresht i forcave të analizës
+        if (st.Col.Req?.Forces is not { Count: > 0 } fs) return;
+        var (mb, mh, top) = CompositeBending.Worst(sec, stl, bars, fs, ColumnAnalysis.BuckleHeight(st, r) * r.ColumnL0Factor, r); double aM = CompositeBending.AlphaM(grade);
+        foreach (var (w, dir) in new[] { (mb, "sipas b"), (mh, "sipas h") })
+            ec.Lines.Add(new($"MEd ≤ αM·Mpl,N,Rd {dir} (N = {w.N:0} kN, {w.Combo} {w.End}, k = {w.K:0.00})", "EN 1994-1-1 6.7.3.6(1)", $"{w.M:0} kNm", $"≤ {aM:0.0}·{w.MRd:0} = {aM * w.MRd:0} kNm", w.M <= aM * w.MRd + 0.5, "rrit profilin, shufrat ose prerjen"));
+        ec.Lines.Add(new($"Përkulja në dy drejtime: Mb/Mpl,b + Mh/Mpl,h ({top.Combo} {top.End})", "EN 1994-1-1 6.7.3.7(2)", $"{top.U:0.00}", "≤ 1", top.U <= 1.0005, "rrit profilin, shufrat ose prerjen")); ec.Uses(Math.Max(Math.Max(mb.M / Math.Max(aM * mb.MRd, 1), mh.M / Math.Max(aM * mh.MRd, 1)), top.U), "M + N");
     }
     /// <param name="joint">nyja tra–kolonë kontrollohet më vete (JointLines): hapat brenda nyjes nuk numërohen te zona kritike</param>
     static void StirrupLines(ElementCheck ec, ColumnStack s, int i, Storey st, Urim r, double dMin, double dMax, int dst, double cover,
