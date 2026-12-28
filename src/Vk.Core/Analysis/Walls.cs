@@ -677,6 +677,7 @@ public static class Walls
         var others = new List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)>();
         foreach (var s in stacks) others.Add((s.At(s.U0, s.Base.Off), s.At(s.U1, s.Base.Off), s.Base.Z0, s.Top, s));
         foreach (var c in p.Of(Cat.Column)) others.Add((c.P1.XY, c.P1.XY, c.P1.Z, c.P2.Z, null));
+        List<(List<P2> O, double Z0, double Z1, bool Found)>? plates = null;
         foreach (var s in stacks)
         {
             bool below = s.Storeys.All(st => st.Z1 <= zg + 300);
@@ -685,7 +686,7 @@ public static class Walls
             var up = s.Storeys.Where(st => st.Z0 >= zg - 300 && st.Height > 1500).SelectMany(st => st.Els).ToList();
             bool hint = up.Count == 0 ? BasementWords.Any(w => Words(s).Contains(w))
                 : up.Any(e => HoldWords.Any(w => e.Type.Contains(w, StringComparison.OrdinalIgnoreCase)) || e.Mark.StartsWith("MP", StringComparison.OrdinalIgnoreCase));
-            int side = below || hint || s.Base.Z0 <= zg - 2000 ? EarthSide(s, others, zg) : 0;
+            int side = below || hint || s.Base.Z0 <= zg - 2000 ? EarthSide(s, others, plates ??= Plates(p, zg), zg) : 0;
             s.Soil = side;
             if (s.Kind == WallKind.Core && !loose.Contains(s) || !below && !hint || side == 0 && !hint) continue;
             s.Kind = WallKind.Basement;
@@ -720,26 +721,48 @@ public static class Walls
         return res;
     }
 
-    /// <summary>Ana e dheut: ana ku përpara murit (në shiritin e tij) nuk ka asnjë element tjetër të bazamentit.</summary>
-    static int EarthSide(WallStack s, List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)> others, double zg)
+    /// <summary>Pllakat që tregojnë ku ka bodrum: soletat, rampat dhe shkallët nën tokë ose te ajo, dhe radierët nën tokë (jo plintat).</summary>
+    static List<(List<P2> O, double Z0, double Z1, bool Found)> Plates(VkProject p, double zg) => p.Elements
+        .Where(e => e.Outline.Count >= 3 && (e.Cat is Cat.Slab or Cat.Stair && e.Outline.Min(q => q.Z) <= zg + 300
+                                             || e.Cat == Cat.Foundation && !Rules.Footings.IsPad(e) && !Rules.Footings.IsStrip(e) && e.Outline.Max(q => q.Z) <= zg - 1500))
+        .Select(e => (e.Outline.Select(q => q.XY).ToList(), e.Outline.Min(q => q.Z), e.Outline.Max(q => q.Z), e.Cat == Cat.Foundation)).ToList();
+
+    /// <summary>
+    /// Ana e dheut: ana ku përpara murit (në shiritin e tij) nuk ka bodrum. Një kolonë ose mur jashtë kutisë (strehë, mur rrethues, mur
+    /// i lirë te rampa) nuk e bën murin perimetral të brendshëm: numërohen vetëm elementet mbi pllakat e bodrumit, dhe ana ku pllakat
+    /// mbarojnë te muri është dhe. Kur modeli nuk ka pllaka, vendosin elementet si janë.
+    /// </summary>
+    static int EarthSide(WallStack s, List<(P2 A, P2 B, double Z0, double Z1, WallStack? S)> others, List<(List<P2> O, double Z0, double Z1, bool Found)> plates, double zg)
     {
-        int[] cnt = new int[2];
-        double half = s.Base.T / 2 + 100;
-        foreach (var o in others)
+        double half = s.Base.T / 2 + 100, top = Math.Min(s.Top, zg);
+        var near = plates.Select(e => e.O).ToList();
+        bool In(P2 q, double grow) => near.Any(o => Geo.Inside(o, q) || grow > 0 && Geo.DistToPoly(o, q) < grow);
+        // muri mbi radier: 1.5 m përtej faqes nuk ka më as radier, as soletë; muri mbi shirit mund të ketë pranë vrimën e shkallës, prandaj shihet deri 6 m
+        bool raft = plates.Any(e => e.Found && Math.Abs(e.Z1 - s.Base.Z0) <= 200 && (Geo.Inside(e.O, s.Mid) || Geo.DistToPoly(e.O, s.Mid) < 300));
+        var far = raft ? new[] { 1500.0 } : new[] { 1500.0, 3000, 4500, 6000 };
+        // sa nga pesë pika përgjatë murit kanë tokë përpara: edhe muri që del jashtë vetëm në një pjesë (oborri mes dy krahëve) mban dhe
+        int Out(int f) => near.Count == 0 ? 0 : new[] { 0.1, 0.3, 0.5, 0.7, 0.9 }.Count(k => far.All(d => !In(s.At(s.U0 + k * (s.U1 - s.U0), s.Base.Off + f * (s.Base.T / 2 + d)), 0)));
+        int op = Out(+1), om = Out(-1);
+        if (op != om && Math.Max(op, om) >= 2) return op > om ? +1 : -1;
+        int Side(bool strict)
         {
-            if (ReferenceEquals(o.S, s) || o.Z0 > zg + 300 || o.Z1 < s.Base.Z0 + 100) continue;
-            foreach (var q in new[] { o.A, o.B, (o.A + o.B) * 0.5 })
+            int[] cnt = new int[2];
+            foreach (var o in others)
             {
-                var l = s.Local(q);
-                if (l.X < s.U0 - 1000 || l.X > s.U1 + 1000) continue;
-                double v = l.Y - s.Base.Off;
-                if (v > half) cnt[0]++;
-                else if (v < -half) cnt[1]++;
+                if (ReferenceEquals(o.S, s) || o.Z0 > (strict ? top - 500 : zg + 300) || o.Z1 < s.Base.Z0 + 100) continue;
+                int n = (int)Math.Min(40, (o.B - o.A).Len / 1000) + 1;
+                foreach (var q in Enumerable.Range(0, n + 1).Select(i => o.A + (o.B - o.A) * (i / (double)n)))
+                {
+                    var l = s.Local(q);
+                    if (l.X < s.U0 - 1000 || l.X > s.U1 + 1000 || strict && near.Count > 0 && !In(q, 300)) continue;
+                    double v = l.Y - s.Base.Off;
+                    if (v > half) cnt[0]++;
+                    else if (v < -half) cnt[1]++;
+                }
             }
+            return cnt[0] == 0 && cnt[1] > 0 ? +1 : cnt[1] == 0 && cnt[0] > 0 ? -1 : cnt[0] > 0 ? 0 : 2;
         }
-        if (cnt[0] == 0 && cnt[1] > 0) return +1;
-        if (cnt[1] == 0 && cnt[0] > 0) return -1;
-        return 0;
+        int side = Side(true); if (side == 2) side = Side(false); return side == 2 ? 0 : side;
     }
 
     // ------------------------------------------------------------------ emrat
