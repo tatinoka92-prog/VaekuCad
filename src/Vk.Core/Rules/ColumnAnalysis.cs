@@ -131,7 +131,7 @@ public static class ColumnAnalysis
         if (q?.Forces is not { Count: > 0 } || st.Sec.Steel is not null) return null;
         string key = Key(st, r, cover);
         if (q.Analysis is { } old && old.Key == key) return old;
-        if (q.Cache is null || !q.Cache.TryGetValue(key, out var res)) { res = Run(st.Sec, q.Forces, ClearHeight(st), r, cover); res.Key = key; q.Cache?.TryAdd(key, res); }
+        if (q.Cache is null || !q.Cache.TryGetValue(key, out var res)) { res = Run(st.Sec, q.Forces, BuckleHeight(st, r), r, cover); res.Key = key; q.Cache?.TryAdd(key, res); }
         if (q.Source != SourceTag) q.MidasAs = q.AsLong;
         q.AsLong = Math.Round(res.AsStrength);
         q.NEd = Math.Round(res.NEd);
@@ -144,11 +144,17 @@ public static class ColumnAnalysis
     /// <summary>Lartësia e lirë e katit (pa trarët/soletën lart), mm.</summary>
     public static double ClearHeight(Storey st) => Math.Max(st.Height - Math.Max(st.SlabDepth, 0), 0.5 * st.Height);
 
+    /// <summary>
+    /// Lartësia që shumëzuar me <see cref="Urim.ColumnL0Factor"/> jep l0: lartësia e lirë; kolona me majë të lirë punon si konsol, l0 = 2·l mbi gjithë
+    /// lartësinë (EC2 5.8.3.2, fig. 5.7b), sado i vogël të jetë faktori i rregullave.
+    /// </summary>
+    static double BuckleHeight(Storey st, Urim r) => st.Free ? st.Height * Math.Max(1, 2 / Math.Max(r.ColumnL0Factor, 0.1)) : ClearHeight(st);
+
     static string Key(Storey st, Urim r, double cover)
     {
         var f = st.Col.Req!.Forces!;
         double sum = 0; foreach (var x in f) sum += x.N + 0.37 * x.Mb + 0.71 * x.Mh;
-        return string.Join("|", st.Sec.Key, Math.Round(ClearHeight(st)), cover, r.Fck, r.Fyk, r.Class, r.ColumnL0Factor, r.ColumnPhiEf, r.ColumnSway,
+        return string.Join("|", st.Sec.Key, Math.Round(BuckleHeight(st, r)), cover, r.Fck, r.Fyk, r.Class, r.ColumnL0Factor, r.ColumnPhiEf, r.ColumnSway,
             r.RhoMinColumn, r.RhoMaxColumn, f.Count, Math.Round(sum, 3));
     }
 
@@ -162,7 +168,7 @@ public static class ColumnAnalysis
         string sig = string.Join(";", bars.Select(b => $"{Math.Round(b.At.X)},{Math.Round(b.At.Y)},{b.Dia}"));
         lock (res.Provided)
             if (res.Provided.TryGetValue(sig, out var hit)) return hit;
-        var prep = Prep.Of(st.Sec, ClearHeight(st), r, cover);
+        var prep = Prep.Of(st.Sec, BuckleHeight(st, r), r, cover);
         var cases = Cases(st.Col.Req!.Forces!);
         var arr = bars.Select(b => new Bar(b.At, Urim.Area(b.Dia))).ToArray();
         double om = arr.Sum(b => b.A) * prep.M.Fyd / (prep.G.A * prep.M.Fcd);

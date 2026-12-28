@@ -64,7 +64,7 @@ public class ColumnCapacityTests
         var l = c.Line("Prerja nga analiza"); Assert.True(l.Ok, l.Value + l.Limit); Assert.Equal(700, MiniFrame.Num(l.Limit.Replace("≥ VEd = ", "")));
         // 2000 kN: mbi VRd,max = 500·408·0.528·20/2 = 1077 kN → duhet i kuq, jo i gjelbër
         var q = MiniFrame.Build(); q.El("K5_0").Req = new Requirement { Forces = MiniFrame.Forces(900, 700, 100, 2000) };
-        var f = MiniFrame.Run(q).Checks.Of("K5_0"); Assert.Equal(CheckStatus.Fail, f.Status); Assert.False(f.Line("Prerja nga analiza").Ok);
+        var f = MiniFrame.Run(q).Checks.Of("K5_0"); Assert.Equal(Status.Fail, f.Status); Assert.False(f.Line("Prerja nga analiza").Ok);
     }
 
     [Fact]
@@ -104,5 +104,112 @@ public class ColumnCapacityTests
         var l = Section.FromOutline(new P2[] { new(0, 0), new(900, 0), new(900, 300), new(300, 300), new(300, 900), new(0, 900) });
         var sb = SectionDesign.Design(l, 0, 30, R);
         Assert.InRange(ColumnDesign.Legs(sb.Hoops, y, l), 2, 4.01); Assert.InRange(ColumnDesign.Legs(sb.Hoops, x, l), 2, 4.01);
+    }
+
+    // ------------------------------------------------------------------ N më i vogël i tërmetit
+
+    static List<(P2 At, double Dia)> Bars(double b, double h, int nx, int ny, int dia) =>
+        SectionDesign.FromGrid(Section.Rect(b, h), new ColumnBars(dia, nx, ny), 30, R).Bars.ToList();
+
+    [Fact]
+    public void Seismic_tension_lowers_MRc_and_lengthens_the_anchorage()
+    {
+        var bars = Bars(500, 500, 4, 4, 18); var s = Section.Rect(500, 500); P2 u = new(1, 0);
+        var q = new Requirement { NEd = 1400, NEdMin = -350, Forces = MiniFrame.Forces(1400, -350, 50) };
+        Assert.Equal(-350, Capacity.NMin(q)); Assert.Equal(1.5, Capacity.TensionAnchorage(q));
+        // me dorë: N = −350 kN, As = 3054 mm² → M ≈ 0.5·h·N + As·fyd·z/2 ≈ 210 kNm për kolonë (jo 464 të N = 1400)
+        double m = Capacity.MRcMin(s, bars, q, u, R);
+        Assert.Equal(Capacity.MRc(s, bars, -350, u, R), m, 6); Assert.InRange(m, 195, 225);
+        Assert.True(Capacity.MRc(s, bars, 1400, u, R) > 2 * m);
+        // pa kombinime sizmike merren të gjitha; pa forca merret NEdMin i tabelës, 0 = i panjohur
+        Assert.Equal(900, Capacity.NMin(new Requirement { NEd = 900 })); Assert.Equal(-40, Capacity.NMin(new Requirement { NEd = 900, NEdMin = -40 })); Assert.Equal(1, Capacity.TensionAnchorage(new Requirement { NEd = 900 }));
+
+        var p = MiniFrame.Build(); p.El("K1_0").Req = new Requirement { Forces = MiniFrame.Forces(1400, -350, 50) };
+        var c = MiniFrame.Run(p).Checks.Of("K1_0"); int d = (int)p.El("K1_0").Rebar.Where(x => x.Role == BarRole.Long).Max(x => x.Dia);
+        var l = c.Line("Ankorimi në themel"); Assert.Contains("+50%", l.Name); Assert.True(l.Ok, l.Value + l.Limit); Assert.Equal(1.5 * R.Anchorage(d), MiniFrame.Num(l.Limit), 10.0);
+        Assert.Equal(-350, p.El("K1_0").Req!.NEdMin);
+    }
+
+    // ------------------------------------------------------------------ VEd nga kapaciteti dhe VRd,max
+
+    [Fact]
+    public void Capacity_shear_uses_the_largest_moment_over_the_seismic_axial_range()
+    {
+        var p = MiniFrame.Build(1); foreach (var b in p.Of(Cat.Beam).ToList()) p.Elements.Remove(b);      // pa trarë: f = 1 në të dy nyjet
+        var k = p.El("K5_0"); k.Req = new Requirement { NEd = 1800, NEdMin = 200 };
+        var s = Columns.Stacks(p, R).First(x => x.Storeys[0].Col == k); var bars = Bars(500, 500, 4, 4, 18); var sec = Section.Rect(500, 500); P2 u = new(1, 0);
+        double lcl = (s.Storeys[0].Height - s.Storeys[0].JointDepth) / 1000, v = Capacity.VEd(s, 0, s.Ux, R, _ => bars, null, null);
+        double big = new[] { 200, 1800, 0.4 * 250000 * R.Fcd / 1000 }.Where(n => n <= 1800).Max(n => Capacity.MRc(sec, bars, n, u, R));
+        Assert.Equal(1.1 * 2 * big / lcl, v, 1); Assert.True(v > 1.3 * 1.1 * 2 * Capacity.MRc(sec, bars, 200, u, R) / lcl);
+    }
+
+    [Fact]
+    public void Compression_does_not_raise_VRdmax_and_an_L_carries_shear_with_the_parallel_leg()
+    {
+        var s = Section.Rect(500, 500); var sb = SectionDesign.FromGrid(s, new ColumnBars(18, 4, 4), 30, R); P2 u = new(1, 0);
+        double Max(Section sec, IReadOnlyList<Hoop> h, double n) => Capacity.ShearResistance(sec, h, 12, 10, 18, n, 1e6, u, 30, R).VRd;
+        // αcw = 1: VRd,max = 500 · 0.9·(500 − 30 − 12 − 9) · 0.6·(1 − 30/250) · 20 / 2 = 1067 kN edhe me N = 2500 kN
+        Assert.Equal(1067, Max(s, sb.Hoops, 0), 5.0); Assert.Equal(Max(s, sb.Hoops, 0), Max(s, sb.Hoops, 2500), 3);
+        // L 90×90×30: bw = 300 (jo A/h = 500) → 300 · 0.9·849 · 0.528 · 20 / 2 = 1210 kN
+        var l = Section.FromOutline(new P2[] { new(0, 0), new(900, 0), new(900, 300), new(300, 300), new(300, 900), new(0, 900) });
+        Assert.Equal(1210, Max(l, SectionDesign.Design(l, 0, 30, R).Hoops, 1500), 15.0);
+    }
+
+    // ------------------------------------------------------------------ trarët e pjerrët ndaj kolonës
+
+    [Fact]
+    public void Beams_turned_45_degrees_to_the_column_are_still_checked()
+    {
+        // kolona 30×30 me trarë 45° larg boshteve të saj: më parë kaluan pa asnjë rresht
+        var p = MiniFrame.Build(2, rot: 45, cb: 300, ch: 300);
+        foreach (var b in p.Of(Cat.Beam)) b.Req = new Requirement { AsTop = new double[] { 1500, 300, 1500 }, AsBot = new double[] { 750, 750, 750 } };
+        var c = MiniFrame.Run(p).Checks.Of("K5_0"); var l = c.Line("Kolonë e fortë"); Assert.Contains("45°", l.Name); Assert.False(l.Ok);
+        // trarët 20° larg: numërohen te boshti i kolonës, pa drejtim të ri
+        var s = Columns.Stacks(MiniFrame.Build(2, rot: 20), R)[0]; var side = new Capacity.BeamSide(new Element(), new P2(1, 0).Rot(20 * Math.PI / 180), 100, 50, false);
+        Assert.Equal(2, Capacity.Dirs(s, new[] { side }).Count); Assert.Equal(3, Capacity.Dirs(s, new[] { side with { W = new P2(1, 0).Rot(50 * Math.PI / 180) } }).Count);
+    }
+
+    // ------------------------------------------------------------------ kolona e shkurtër te sheshpushimi
+
+    [Fact]
+    public void Landing_beam_at_mid_height_makes_a_short_column()
+    {
+        var p = MiniFrame.Build(); p.Elements.Add(MiniFrame.Beam("TS", 0, 0, 6000, 0, 0, 300, 400, 1500));    // maja në +1.50 m
+        var (cs, log) = MiniFrame.Run(p); var st = Columns.Stacks(p, R).First(s => s.Storeys[0].Col.Id == "K1_0").Storeys[0];
+        // pjesët e lira: 0 … 1.10 m dhe 1.50 … 2.50 m → lcl/hc = 2.2 dhe 2.0 < 3
+        Assert.Equal(new[] { (0.0, 1100.0), (1500.0, 2500.0) }, st.Clear()); Assert.True(st.Short); Assert.Contains(log, x => x.Contains("kolonë e shkurtër"));
+        var c = cs.Of("K1_0"); var z = p.El("K1_0").Rebar.Where(x => x.Role == BarRole.Stirrup && x.Zone != "nyja").ToList();
+        Assert.All(z, x => Assert.True(x.Spacing <= 175, $"{x.Zone} {x.Spacing}")); Assert.DoesNotContain(z, x => x.Zone == "mesi");
+        Assert.Contains("e shkurtër", c.Line("Hapi i stafave në zonën kritike").Name); Assert.Contains("lcl", c.Line("Prerja nga kapaciteti").Name); Assert.Equal(Status.Ok, c.Status);
+        // në drejtimin tërthor trau s'e ndan kolonën: një pjesë e vetme 2.50 m; pa tra mes kateve asgjë nuk ndryshon
+        Assert.Single(st.Clear(new P2(0, 1))); Assert.False(Columns.Stacks(MiniFrame.Build(), R)[0].Storeys[0].Short);
+    }
+
+    // ------------------------------------------------------------------ maja e lirë
+
+    [Fact]
+    public void Column_with_a_really_free_top_is_a_cantilever()
+    {
+        static VkProject Lone(params Element[] more)
+        {
+            var p = new VkProject(); p.Info.Concrete = "C30/37"; p.Info.Steel = "B500C"; p.Levels.Add(new Level { Name = "L0", Elev = 0 }); p.Levels.Add(new Level { Name = "L1", Elev = 6000 });
+            var k = MiniFrame.Col("K1", 0, 0, 0, 400, 400); k.P2 = new P3(0, 0, 6000);
+            k.Req = new Requirement { Forces = new() { new() { Combo = "U1", End = "I", N = 900, Mb = 120 }, new() { Combo = "U1", End = "J", N = 900 } } };
+            p.Elements.Add(k); p.Elements.AddRange(more); return p;
+        }
+        static (bool Free, ColumnAnalysisResult An) Of(VkProject p)
+        {
+            var st = Columns.Stacks(p, R).First(s => s.Storeys[0].Col.Id == "K1_0").Storeys[0]; return (st.Free, ColumnAnalysis.Ensure(st, R, 30)!);
+        }
+        static Element Tie(double z) => new() { Id = "T1", Mark = "T1", Cat = Cat.Beam, B = 300, H = 500, P1 = new P3(0, 0, z), P2 = new P3(6000, 0, z) };
+        var (free, an) = Of(Lone()); Assert.True(free); Assert.Equal(12000, an.L0, 1); Assert.Equal(12000 / (400 / Math.Sqrt(12)), an.LambdaB, 1);      // λ = 104
+        var held = Of(Lone(Tie(6000))); Assert.False(held.Free); Assert.Equal(5500, held.An.L0, 1); Assert.True(an.AsStrength > 5 * Math.Max(held.An.AsStrength, 300), $"{an.AsStrength:0} / {held.An.AsStrength:0}");
+        // trau 50 cm më poshtë, soleta mbi të dhe kolona që vazhdon si element tjetër 20 cm mënjanë: nuk është e lirë
+        Assert.False(Of(Lone(Tie(5500))).Free);
+        Assert.False(Of(Lone(new Element { Id = "S1", Cat = Cat.Slab, B = 200, Outline = new() { new(-200, -200, 6000), new(5000, -200, 6000), new(5000, 5000, 6000), new(-200, 5000, 6000) } })).Free);
+        var up = MiniFrame.Col("K2", 260, 0, 2, 400, 400); Assert.False(Of(Lone(up)).Free);
+        // trau larg (3 m) nuk e mban
+        Assert.True(Of(Lone(new Element { Id = "T9", Cat = Cat.Beam, B = 300, H = 500, P1 = new P3(0, 3000, 6000), P2 = new P3(6000, 3000, 6000) })).Free);
+        Assert.Contains("konsol", MiniFrame.Run(Lone()).Checks.Of("K1_0").Line("Hollësia").Name);
     }
 }

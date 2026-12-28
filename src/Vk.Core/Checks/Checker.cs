@@ -639,7 +639,7 @@ public static class Checker
         // seksioni: νd ndaj kufirit dhe hekuri i nevojshëm ndaj ρmax·Ac (2 = nuk mban as me dyfishin e tij)
         ec.Uses(an.Nu / an.NuMax, "νd"); if (an.AsMax > 0) ec.Uses(Math.Min(an.AsStrength / an.AsMax, 2), "N + M");
         string sl = an.SlenderB || an.SlenderH ? " – e hollë: me momentet e rendit të dytë (kurbatura nominale)" : "";
-        ec.Lines.Add(new($"Hollësia λ = l0/i, l0 = {an.L0 / 1000:0.00} m{sl}", "EC2 5.8.3",
+        ec.Lines.Add(new($"Hollësia λ = l0/i, l0 = {an.L0 / 1000:0.00} m{(st.Free ? " (maja e lirë: konsol, l0 = 2·l)" : "")}{sl}", "EC2 5.8.3",
             $"λb = {an.LambdaB:0}, λh = {an.LambdaH:0}", $"λlim = {Math.Min(an.LimB, 999):0} / {Math.Min(an.LimH, 999):0}", true, ""));
         if (!an.Fits)
             ec.Lines.Add(new("Seksioni mjafton për forcat", "EC2 9.5.2(3), EC8 5.4.3.2.1(3)P", an.Why, $"ρ ≤ {100 * r.RhoMaxColumn:0}%, νd ≤ {an.NuMax:0.00}", false,
@@ -817,7 +817,8 @@ public static class Checker
         int n = s.Storeys.Count;
         var topBeams = Capacity.JointBeams(p, s, st, r);
         var botBeams = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], r) : null;
-        var dirs = Capacity.Dirs(s, topBeams, botBeams);
+        var midBeams = Capacity.MidJoints(p, st, r);
+        var dirs = Capacity.Dirs(s, midBeams.Select(m => m.Beams).Concat(new[] { topBeams, botBeams }).ToArray());
         // 1. kolonë e fortë – tra i dobët
         if (r.StrongColumn && i < n - 1)
         {
@@ -844,48 +845,46 @@ public static class Checker
                 }
             }
         }
-        // 2. prerja nga kapaciteti
-        double lcl = st.Height - st.JointDepth;
-        if (lcl <= 0) return;
-        double hc = st.Sec.MaxDim, lcr = Eurocode.Lcr(hc, lcl, r.Class);
-        var hoops = HoopsAt(s, st, st.Z0 + Math.Min(lcr, lcl) / 2).Select(h => Restraint.FromPolyline(h)).ToList();
+        // 2. prerja nga kapaciteti, për çdo pjesë të lirë të kolonës (trau i ndërmjetëm e ndan katin)
+        if (st.Height <= st.JointDepth) return;
+        double lcr = Eurocode.Lcr(st.Sec.MaxDim, st.Height - st.JointDepth, r.Class), nMin = Capacity.NMin(st.Col.Req);
+        var hoops = HoopsAt(s, st, st.Z0 + Math.Min(lcr, st.Height - st.JointDepth) / 2).Select(h => Restraint.FromPolyline(h)).ToList();
         if (hoops.Count == 0) return;
         var zs = st.Stirrups.SelectMany(x => Enumerable.Range(0, Math.Max(x.Count, 1)).Select(k => x.Curve.Min(q => q.Z) + x.Offset(k).Z))
                             .Distinct().OrderBy(z => z).ToList();
-        // hapi më i madh në zonat kritike dhe hapi më i madh në mes të katit (VEd është i njëjtë në gjithë lartësinë)
-        double sCrit = 0, sMid = 0;
-        for (int k = 1; k < zs.Count; k++)
-        {
-            double m = (zs[k] + zs[k - 1]) / 2, gap = (zs[k] - zs[k - 1]) / st.CosTheta;
-            if (m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr) sCrit = Math.Max(sCrit, gap); else sMid = Math.Max(sMid, gap);
-        }
-        if (sCrit <= 0) return;
-        double nMin = Capacity.NMin(st.Col.Req);
-        var an = st.Col.Req?.Analysis;
-        var need = new List<(string Name, P2 U, double V, bool Midas)>();
+        var midHoops = HoopsAt(s, st, (st.Z0 + st.Z1 - st.JointDepth) / 2).Select(h => Restraint.FromPolyline(h)).ToList(); if (midHoops.Count == 0) midHoops = hoops;
+        var an = st.Col.Req?.Analysis; string code = r.Class == Ductility.DCH ? "EC8 5.5.2.2, EC2 6.2.3" : "EC8 5.4.2.3, EC2 6.2.3";
+        // hapi më i madh në zonat kritike dhe në mes: VEd është i njëjtë në gjithë pjesën; krahët e stafave paralel me d që përshkojnë gjithë prerjen
+        (double VRd, double Cot, string Dir, double V, double S, bool Midas, double Lcl)? crit = null, inner = null;
         foreach (var (name, d) in dirs)
         {
-            double vEd = Capacity.VEd(s, i, d, r, j => j == i ? bars : j >= 0 && j < n
-                ? Columns.BarsAt(s, s.Storeys[j], Columns.CutZ(s.Storeys[j], r)).Select(b => (b.At, b.Dia)).ToList() : null, topBeams, botBeams);
-            // prerja e analizës (MIDAS) kur kalon atë nga kapaciteti, si te projektimi
-            double va = an is null ? 0 : name == "x" ? an.VEdB : name == "y" ? an.VEdH : 0;
-            if (Math.Max(vEd, va) > 0) need.Add((name, Capacity.ToLocal(s, d), Math.Max(vEd, va), va > vEd));
+            double va = an is null ? 0 : name == "x" ? an.VEdB : name == "y" ? an.VEdH : 0; var u = Capacity.ToLocal(s, d);
+            foreach (var (z0, z1, vc) in Capacity.VEdParts(s, i, d, r, j => j == i ? bars : j >= 0 && j < n
+                         ? Columns.BarsAt(s, s.Storeys[j], Columns.CutZ(s.Storeys[j], r)).Select(b => (b.At, b.Dia)).ToList() : null, topBeams, botBeams, midBeams))
+            {
+                double vEd = Math.Max(vc, va), sCrit = 0, sMid = 0; if (vEd <= 0) continue;
+                for (int k = 1; k < zs.Count; k++)
+                {
+                    double m = (zs[k] + zs[k - 1]) / 2, gap = (zs[k] - zs[k - 1]) / st.CosTheta; if (zs[k] < z0 || zs[k - 1] > z1) continue;
+                    if (m < z0 + lcr || m > z1 - lcr) sCrit = Math.Max(sCrit, gap); else sMid = Math.Max(sMid, gap);
+                }
+                void Put(ref (double VRd, double Cot, string Dir, double V, double S, bool Midas, double Lcl)? w, IReadOnlyList<Hoop> hs, double sp)
+                {
+                    var (vRd, cot) = Capacity.ShearResistance(st.Sec, hs, dst, sp, dMax, nMin, vEd, u, cover, r);
+                    if (w is not { } o || vRd / vEd < o.VRd / o.V) w = (vRd, cot, name, vEd, sp, va > vc, z1 - z0);
+                }
+                if (sCrit > 0) Put(ref crit, hoops, sCrit);
+                if (sMid > sCrit + 1) Put(ref inner, midHoops, sMid);
+            }
         }
-        // prerja në drejtimin d: krahët e stafave paralel me d që përshkojnë gjithë lartësinë e prerjes
-        (double VRd, double Cot, string Dir, double V, bool Midas) Worst(IReadOnlyList<Hoop> hs, double sp) =>
-            need.Select(q => { var (vRd, cot) = Capacity.ShearResistance(st.Sec, hs, dst, sp, dMax, nMin, q.V, q.U, cover, r); return (VRd: vRd, Cot: cot, Dir: q.Name, q.V, q.Midas); })
-                .MinBy(q => q.VRd / q.V);
-        if (need.Count == 0) return;
-        string code = r.Class == Ductility.DCH ? "EC8 5.5.2.2, EC2 6.2.3" : "EC8 5.4.2.3, EC2 6.2.3";
-        var w = Worst(hoops, sCrit);
-        ec.Lines.Add(new(w.Midas ? $"Prerja nga analiza VEd (drejtimi {w.Dir}, cotθ = {w.Cot:0.0})"
-                : $"Prerja nga kapaciteti VEd = γRd·ΣMRc/lcl (drejtimi {w.Dir}, γRd = {r.GammaRdShear:0.0}, cotθ = {w.Cot:0.0})", w.Midas ? "EC2 6.2.3" : code,
-            $"VRd = {w.VRd:0} kN", $"≥ VEd = {w.V:0} kN", w.VRd >= w.V - 0.5, "ul hapin e stafave në zonat kritike, shto stafa të brendshme ose rrit seksionin"));
-        if (sMid <= sCrit + 1) return;
-        var mid = HoopsAt(s, st, (st.Z0 + st.Z1 - st.JointDepth) / 2).Select(h => Restraint.FromPolyline(h)).ToList();
-        var m2 = Worst(mid.Count > 0 ? mid : hoops, sMid);
-        ec.Lines.Add(new($"Prerja në mes të katit, s = {sMid / 10:0.#} cm (drejtimi {m2.Dir}{(m2.Midas ? ", VEd nga analiza" : "")}, cotθ = {m2.Cot:0.0})", m2.Midas ? "EC2 6.2.3" : code,
-            $"VRd = {m2.VRd:0} kN", $"≥ VEd = {m2.V:0} kN", m2.VRd >= m2.V - 0.5, "ul hapin e stafave në mes të katit"));
+        string Part(double lcl) => st.Mid.Count > 0 ? $", lcl = {lcl / 10:0} cm te trau i ndërmjetëm" : "";
+        if (crit is { } c)
+            ec.Lines.Add(new(c.Midas ? $"Prerja nga analiza VEd (drejtimi {c.Dir}, cotθ = {c.Cot:0.0})"
+                    : $"Prerja nga kapaciteti VEd = γRd·ΣMRc/lcl (drejtimi {c.Dir}{Part(c.Lcl)}, γRd = {r.GammaRdShear:0.0}, cotθ = {c.Cot:0.0})", c.Midas ? "EC2 6.2.3" : code,
+                $"VRd = {c.VRd:0} kN", $"≥ VEd = {c.V:0} kN", c.VRd >= c.V - 0.5, "ul hapin e stafave në zonat kritike, shto stafa të brendshme ose rrit seksionin"));
+        if (inner is { } w)
+            ec.Lines.Add(new($"Prerja në mes të katit, s = {w.S / 10:0.#} cm (drejtimi {w.Dir}{(w.Midas ? ", VEd nga analiza" : "")}{Part(w.Lcl)}, cotθ = {w.Cot:0.0})", w.Midas ? "EC2 6.2.3" : code,
+                $"VRd = {w.VRd:0} kN", $"≥ VEd = {w.V:0} kN", w.VRd >= w.V - 0.5, "ul hapin e stafave në mes të katit"));
     }
 
     /// <summary>
@@ -988,7 +987,7 @@ public static class Checker
                             .Distinct().OrderBy(z => z).ToList();
         double clear = st.Height - st.JointDepth, hc = st.Sec.MaxDim, bmin = st.Sec.MinThickness;
         double lcr = Eurocode.Lcr(hc, clear, r.Class);
-        bool all = Eurocode.AllCritical(hc, clear);
+        bool all = Eurocode.AllCritical(hc, clear) || st.Short;                     // edhe pjesa e shkurtër te trau i ndërmjetëm
         if (r.Class == Ductility.DCH && i <= 1 && !all) lcr *= 1.5;                 // EC8 5.5.3.2.2(13)P: dy katet e poshtme
         double b0 = bmin - 2 * cover - dst;
         double sc = Eurocode.CritSpacing(b0, dMin, r.Class, dst);
@@ -1007,7 +1006,7 @@ public static class Checker
             double g = (zs[k] - zs[k - 1]) / ct, m = (zs[k] + zs[k - 1]) / 2;
             if (joint && zs[k - 1] >= st.Z1 - st.JointDepth - 1) continue;      // brenda nyjes: EC8 5.4.3.3 (JointLines)
             vMax = Math.Max(vMax, zs[k] - zs[k - 1]);
-            bool crit = all || m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr;
+            bool crit = all || m < st.Z0 + lcr || m > st.Z1 - st.JointDepth - lcr || st.Mid.Any(b => m > b.Bot - lcr && m < b.Top + lcr);
             double lim = crit ? sc : scl;
             if (InLap(m) && dMax > 14) lim = Math.Min(lim, 0.6 * scl);   // EC2 9.5.3(4) mbivendosja
             if (InLap(m)) lapGap = Math.Max(lapGap, g);
@@ -1015,7 +1014,7 @@ public static class Checker
             else if (g / lim > normGap / normLim) { normGap = g; normLim = lim; }
         }
         string cref = r.Class == Ductility.DCH ? "EC8 5.5.3.2.2(12)b" : "EC8 5.4.3.2.2(11)a";
-        ec.Lines.Add(new($"Hapi i stafave në zonën kritike (lcr = {lcr:0}{(all ? ", gjithë kolona" : "")})", cref,
+        ec.Lines.Add(new($"Hapi i stafave në zonën kritike (lcr = {lcr:0}{(all ? st.Short && !Eurocode.AllCritical(hc, clear) ? ", gjithë kolona: e shkurtër te trau i ndërmjetëm" : ", gjithë kolona" : "")})", cref,
             $"{critGap:0} mm", $"≤ {critLim:0} mm", critGap <= critLim + 5, $"stafa Ø{dst}/{Num.Down(critLim, 25) / 10:0.#} në zonat kritike"));
         if (!all)
             ec.Lines.Add(new("Hapi i stafave jashtë zonës kritike", "EC2 9.5.3(3)(4)", $"{normGap:0} mm", $"≤ {normLim:0} mm",

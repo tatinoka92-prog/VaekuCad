@@ -110,12 +110,16 @@ public static class Capacity
     /// <summary>Krahët gjeometrikë të trarëve në nyjen sipër katit (pa hekur): trau, drejtimi nga kolona, x te faqja + 100 mm.</summary>
     public static List<(Element Beam, P2 W, double X)> Sides(VkProject p, ColumnStack s, Storey st)
     {
-        var res = new List<(Element, P2, double)>();
-        double half = Math.Max(st.Sec.B, st.Sec.H) / 2, reach = half + 100;
-        var at = s.AxisAt(st.Z1);   // kolona e pjerrët: nyja është te boshti në majë të katit
-        foreach (var b in p.Of(Cat.Beam))
+        // kolona e pjerrët: nyja është te boshti në majë të katit
+        return Sides(p.Of(Cat.Beam).Where(b => Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - st.Z1) <= 100), s.AxisAt(st.Z1), Math.Max(st.Sec.B, st.Sec.H) / 2).ToList();
+    }
+
+    /// <summary>Krahët e trarëve të dhënë që takojnë kolonën me bosht at dhe gjysmëprerje half.</summary>
+    public static List<(Element Beam, P2 W, double X)> Sides(IEnumerable<Element> beams, P2 at, double half)
+    {
+        var res = new List<(Element, P2, double)>(); double reach = half + 100;
+        foreach (var b in beams)
         {
-            if (Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - st.Z1) > 100) continue;
             var a = b.P1.XY; var u = b.P2.XY - a; double L = u.Len; if (L < 1) continue; u = u.Unit;
             double t = (at - a).Dot(u);
             if ((a + u * t - at).Len > reach || t < -reach || t > L + reach) continue;
@@ -145,11 +149,17 @@ public static class Capacity
     /// ai që mbaron te kolona një krah. MRb = As·fyd·0.9d te faqja e kolonës (+100 mm).
     /// Null kur ka trarë pa hekur dhe pa As,nev (s'mund të kontrollohet ende).
     /// </summary>
-    public static List<BeamSide>? JointBeams(VkProject p, ColumnStack s, Storey st, Urim r)
+    public static List<BeamSide>? JointBeams(VkProject p, ColumnStack s, Storey st, Urim r) => JointBeams(p, Sides(p, s, st), r);
+
+    /// <summary>MRb i trarëve të ndërmjetëm të katit (sheshpushimi, gjysmëkati): fundi, maja dhe krahët; null kur s'kanë hekur.</summary>
+    public static List<(double Bot, double Top, List<BeamSide>? Beams)> MidJoints(VkProject p, Storey st, Urim r) =>
+        st.Mid.Select(m => (m.Bot, m.Top, JointBeams(p, m.Sides, r))).ToList();
+
+    static List<BeamSide>? JointBeams(VkProject p, List<(Element Beam, P2 W, double X)> sides, Urim r)
     {
         var res = new List<BeamSide>();
         bool unknown = false;
-        foreach (var (b, w, x) in Sides(p, s, st))
+        foreach (var (b, w, x) in sides)
         {
             var (top, bot, ok, fromReq) = BeamAs(p, b, x, r);
             if (!ok) { unknown = true; continue; }
@@ -186,7 +196,7 @@ public static class Capacity
     }
 
     /// <summary>cos 30° (pak më i vogël): trau deri 30° larg drejtimit d numërohet i gjithi te d.</summary>
-    const double Near = 0.866;
+    public const double Near = 0.866;
 
     /// <summary>
     /// Drejtimet e kontrollit të nyjes dhe të prerjes: boshtet x, y të prerjes dhe drejtimi i çdo trau që është më shumë se 30° larg të dyve
@@ -268,11 +278,18 @@ public static class Capacity
     /// barsOf(j): shufrat e katit j në koordinatat e prerjes (null → kati s'ka shufra).
     /// </summary>
     public static double VEd(ColumnStack s, int i, P2 d, Urim r, Func<int, IReadOnlyList<(P2 At, double Dia)>?> barsOf,
-                             List<BeamSide>? top, List<BeamSide>? bot)
+                             List<BeamSide>? top, List<BeamSide>? bot, IReadOnlyList<(double Bot, double Top, List<BeamSide>? Beams)>? mid = null) =>
+        VEdParts(s, i, d, r, barsOf, top, bot, mid).Select(q => q.V).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// <see cref="VEd"/> për çdo pjesë të lirë të katit: trau i ndërmjetëm sipas d (mid) e ndan kolonën dhe lcl është gjatësia e pjesës; te ai tra
+    /// ΣMRc = kolona sipër + kolona poshtë tij.
+    /// </summary>
+    public static List<(double Z0, double Z1, double V)> VEdParts(ColumnStack s, int i, P2 d, Urim r, Func<int, IReadOnlyList<(P2 At, double Dia)>?> barsOf,
+                             List<BeamSide>? top, List<BeamSide>? bot, IReadOnlyList<(double Bot, double Top, List<BeamSide>? Beams)>? mid = null)
     {
-        var st = s.Storeys[i];
-        double lcl = st.Height - st.JointDepth;
-        if (lcl <= 0 || barsOf(i) is not { Count: > 0 }) return 0;
+        var st = s.Storeys[i]; var res = new List<(double, double, double)>();
+        if (st.Height <= st.JointDepth || barsOf(i) is not { Count: > 0 }) return res;
         var u = ToLocal(s, d);
         static (double N0, double N1) Range(Requirement? q) { double a = NMin(q); return (a, Math.Max(a, q?.NEd ?? 0)); }
         // MRc i katit j me anën e shtypur nga v, kur N e tërmetit është te pjesa t mes min dhe max
@@ -283,16 +300,17 @@ public static class Capacity
         }
         double F(List<BeamSide>? beams, double mine, double other) =>
             beams is { Count: > 0 } && SumMRb(beams, d) is > 0 and var mb ? Math.Min(1, mb / Math.Max(mine + other, 1e-6)) : 1;
-        var (n0, n1) = Range(st.Col.Req); double nb = 0.4 * st.Sec.Area * r.Fcd / 1000, best = 0;
+        var (n0, n1) = Range(st.Col.Req); double nb = 0.4 * st.Sec.Area * r.Fcd / 1000;
         var at = new List<double> { 0 }; if (n1 > n0 + 1) { at.Add(1); if (nb > n0 && nb < n1) at.Add((nb - n0) / (n1 - n0)); }
-        foreach (double t in at)
-            foreach (var v in new[] { u, u * -1 })
-            {
-                // lakimi i kundërt: lart shtypet ana v, poshtë ana −v; kolonat përtej nyjeve anasjelltas
-                double mt = M(i, t, v), mb = M(i, t, v * -1);
-                best = Math.Max(best, mt * F(top, mt, M(i + 1, t, v * -1)) + mb * F(bot, mb, M(i - 1, t, v)));
-            }
-        return r.GammaRdShear * best / (lcl / 1000);
+        // lakimi i kundërt: lart shtypet ana v, poshtë ana −v; kolonat përtej nyjeve anasjelltas
+        var ms = at.SelectMany(t => new[] { u, u * -1 }.Select(v => (Mt: M(i, t, v), Mb: M(i, t, v * -1), Up: M(i + 1, t, v * -1), Lo: M(i - 1, t, v)))).ToList();
+        foreach (var (z0, z1) in st.Clear(d))
+        {
+            var mt = mid?.Where(m => Math.Abs(m.Bot - z1) < 1).ToList(); var mb = mid?.Where(m => Math.Abs(m.Top - z0) < 1).ToList();
+            double best = ms.Max(m => m.Mt * (mt is { Count: > 0 } ? F(mt[0].Beams, m.Mt, m.Mb) : F(top, m.Mt, m.Up)) + m.Mb * (mb is { Count: > 0 } ? F(mb[0].Beams, m.Mb, m.Mt) : F(bot, m.Mb, m.Lo)));
+            res.Add((z0, z1, r.GammaRdShear * best / ((z1 - z0) / 1000)));
+        }
+        return res;
     }
 
     /// <summary>Hapi maksimal i stafave që VRd,s ≥ VEd (mm); 0 kur VRd,max &lt; VEd (duhet seksion më i madh).</summary>

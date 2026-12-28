@@ -107,7 +107,8 @@ public static class ColumnDetailer
                 var top = Capacity.JointBeams(p, s, st, ri);
                 var bot = i > 0 ? Capacity.JointBeams(p, s, s.Storeys[i - 1], ri) : null;
                 IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Bars : null;
-                var vEd = Capacity.Dirs(s, top, bot).Select(q => (V: Capacity.VEd(s, i, q.D, ri, BarsOf, top, bot), U: Capacity.ToLocal(s, q.D))).ToList();
+                var mid = Capacity.MidJoints(p, st, ri);
+                var vEd = Capacity.Dirs(s, mid.Select(m => m.Beams).Concat(new[] { top, bot }).ToArray()).Select(q => (V: Capacity.VEd(s, i, q.D, ri, BarsOf, top, bot, mid), U: Capacity.ToLocal(s, q.D))).ToList();
                 // prerja nga analiza (MIDAS) kur kalon atë nga kapaciteti
                 bool cap = true;
                 if (st.Col.Req?.Analysis is { } an) { cap = Math.Max(an.VEdB, an.VEdH) <= vEd.Max(q => q.V); vEd[0] = (Math.Max(vEd[0].V, an.VEdB), vEd[0].U); vEd[1] = (Math.Max(vEd[1].V, an.VEdH), vEd[1].U); }
@@ -900,6 +901,8 @@ public static class ColumnDetailer
         // EC8 5.4.3.2.2(11)a: dbL = Ø më i vogël i shufrave në kat, edhe i atyre që vijnë nga poshtë në mbivendosje
         int dbL = lz is { } lzd && lzd.DbL > 0 ? Math.Min(b.MinDia, (int)Math.Round(lzd.DbL)) : b.MinDia;
         var z = ColumnDesign.Stirrups(st.Sec, clear, cover, dbL, r, lap);
+        // trau i ndërmjetëm (sheshpushimi, gjysmëkati) lë një pjesë me lcl/hc < 3: i gjithë kati zonë kritike
+        if (!z.AllCritical && st.Short) { z = z with { AllCritical = true }; log.Add($"Kolona te {s.Where} {st.BaseName}: kolonë e shkurtër te trau i ndërmjetëm (lcl = {st.Clear().Min(q => q.Z1 - q.Z0) / 10:0} cm < 3·hc) – stafa të dendura në gjithë katin (EC8 5.4.3.2.2(5))."); }
         int idx0 = s.Storeys.IndexOf(st);
         if (r.Class == Ductility.DCH)
         {
@@ -971,7 +974,9 @@ public static class ColumnDetailer
         // mbivendosjet e copave të zhvendosura në mes të katit (Objekti D): i njëjti hap në gjithë mbivendosjen;
         // kur mbivendosja hyn në zonën kritike, edhe hapi kritik ulet
         var mids = Columns.MidLaps(s, idx0)
-                          .Select(ml => (ml.Z0, ml.Z1, S: Math.Min(z.SNormal, ColumnDesign.LapSpacing(st.Sec.MinDim, ml.DbL, d, r)))).ToList();
+                          .Select(ml => (ml.Z0, ml.Z1, S: Math.Min(z.SNormal, ColumnDesign.LapSpacing(st.Sec.MinDim, ml.DbL, d, r)), N: "mbivendosja në mes")).ToList();
+        // te trau i ndërmjetëm: zona kritike mbi dhe nën të
+        if (!z.AllCritical) mids.AddRange(st.Mid.Select(m => (m.Bot - z.Lcr, m.Top + z.Lcr, z.SCrit, "kritike te trau i ndërmjetëm")));
         foreach (var ml in mids)
             if (ml.Z0 < st.Z0 + z.Lcr + r.FirstStirrup || ml.Z1 > st.Z1 - st.JointDepth - z.Lcr)
                 z = z with { SCrit = Math.Min(z.SCrit, ml.S) };
@@ -1108,7 +1113,7 @@ public static class ColumnDetailer
                 double lt = Math.Min(ml.Z1, s3 - ml.S);
                 if (s3 - lt < 3 * z.SNormal + 1) lt = s3 - ml.S;
                 int cl = (int)Math.Ceiling((lt - cur) / ml.S - 1e-9);
-                if (cl >= 1) { zones.Add((cur + ml.S, cur + cl * ml.S, ml.S, "mbivendosja në mes")); cur += cl * ml.S; }
+                if (cl >= 1) { zones.Add((cur + ml.S, cur + cl * ml.S, ml.S, ml.N)); cur += cl * ml.S; }
             }
             int cm = (int)Math.Floor((s3 - cur - 1e-6) / z.SNormal);
             if (cm >= 1) zones.Add((cur + z.SNormal, cur + cm * z.SNormal, z.SNormal, "mesi"));

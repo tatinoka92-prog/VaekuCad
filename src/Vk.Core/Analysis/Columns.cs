@@ -37,6 +37,31 @@ public sealed class Storey
     public bool Inclined => Lean.Len > 0;
     /// <summary>cosθ i boshtit të katit ndaj vertikales (1 për katin vertikal).</summary>
     public double CosTheta => Inclined ? Height / Math.Sqrt(Height * Height + Lean.Dot(Lean)) : 1;
+    /// <summary>
+    /// Trarët që hyjnë në kolonë mes dy kateve (sheshpushimi i shkallës, gjysmëkati, trau i ulur): fundi dhe maja e traut (mm), krahët e tyre.
+    /// Kolona ndahet në pjesë të shkurtra (EC8 5.4.3.2.2(5), 5.9(2)).
+    /// </summary>
+    public List<(double Bot, double Top, List<(Element Beam, P2 W, double X)> Sides)> Mid { get; } = new();
+    /// <summary>
+    /// Pjesët e lira të katit mes nyjeve (z poshtë, z lart): për drejtimin d (global) i ndan vetëm trau që hyn sipas d; null → çdo tra.
+    /// Pjesa më e shkurtër se gjysma e prerjes i përket nyjes. Pa trarë të ndërmjetëm: [Z0, Z1 − JointDepth].
+    /// </summary>
+    public List<(double Z0, double Z1)> Clear(P2? d = null)
+    {
+        var res = new List<(double, double)>(); double z = Z0, top = Z1 - JointDepth, min = 0.5 * Sec.MaxDim;
+        foreach (var m in Mid.Where(m => d is not { } v || m.Sides.Any(x => Math.Abs(x.W.Dot(v)) >= Capacity.Near)).OrderBy(m => m.Bot))
+        {
+            if (m.Bot - z >= min) res.Add((z, m.Bot));
+            z = Math.Max(z, m.Top);
+        }
+        if (top - z >= min) res.Add((z, top));
+        if (res.Count == 0) res.Add((Z0, top));
+        return res;
+    }
+    /// <summary>Maja e lirë: asgjë nuk e takon kolonën lart (as tra, soletë, mur, shkallë apo kolonë tjetër) → konsol, l0 = 2·l (EC2 fig. 5.7b).</summary>
+    public bool Free { get; set; }
+    /// <summary>Ka një pjesë me lcl/hc &lt; 3 → i gjithë kati është zonë kritike (EC8 5.4.3.2.2(5)P).</summary>
+    public bool Short => Clear().Any(q => Eurocode.AllCritical(Sec.MaxDim, q.Z1 - q.Z0));
     /// <summary>Këndi i boshtit ndaj vertikales (gradë).</summary>
     public double ThetaDeg => Math.Acos(Math.Clamp(CosTheta, -1, 1)) * 180 / Math.PI;
 }
@@ -217,9 +242,11 @@ public static class Columns
             {
                 st.SlabDepth = JointDepth(p, s, st, r);
                 st.JointDepth = st.SlabDepth;
+                MidBeams(p, s, st);
                 if (st.Capital is { } cap)
                     st.JointDepth += (cap.HasDrop ? cap.DropT : 0) + (cap.HasHead ? cap.Depth : 0);
             }
+            s.Storeys[^1].Free = FreeTop(p, s);
             var z0 = s.Storeys[0].Z0;
             var f = p.Elements.Where(e => e.Cat is Cat.Foundation or Cat.Slab && e.Outline.Count >= 3
                                            && Math.Abs(e.Outline[0].Z - z0) <= 150 && Inside(e.Outline, s.At))
@@ -260,6 +287,48 @@ public static class Columns
                                   && DistToSeg(s.At, b.P1.XY, b.P2.XY) <= b.B / 2 + 50
                                   && Math.Min((s.At - b.P1.XY).Len, (s.At - b.P2.XY).Len) > Math.Max(s.Storeys[0].B, s.Storeys[0].H))
                       .OrderByDescending(b => b.H).FirstOrDefault();
+
+    /// <summary>
+    /// Maja e kolonës së fundit është vërtet e lirë: brenda 30 cm nga faqja e saj dhe 60 cm nga kuota e majës s'ka asnjë element tjetër. Me dyshim
+    /// (edhe një tra ose soletë pak më lart a më poshtë) kolona quhet e mbajtur, si më parë.
+    /// </summary>
+    static bool FreeTop(VkProject p, ColumnStack s)
+    {
+        var st = s.Storeys[^1]; var at = s.AxisAt(st.Z1); double half = Math.Max(st.B, st.H) / 2, reach = half + 300;
+        bool Touches(Element e)
+        {
+            if (e == st.Col || s.Storeys.Any(q => q.Col == e)) return false;
+            double lo = Math.Min(e.P1.Z, e.P2.Z), hi = Math.Max(e.P1.Z, e.P2.Z);
+            if (e.Cat == Cat.Column) return hi > st.Z1 + 50 && lo < st.Z1 + 600 && Math.Min((e.P1.XY - at).Len, (e.P2.XY - at).Len) <= reach + Math.Max(e.B, e.H) / 2;
+            bool plan = false;
+            if (e.Outline.Count >= 3) { lo = e.Outline.Min(q => q.Z) - e.B; hi = e.Outline.Max(q => q.Z); plan = Inside(e.Outline, at, reach); }
+            else
+            {
+                if (e.Cat is Cat.Wall) hi += Math.Max(e.H, 0); else lo -= Math.Max(e.H, 0);
+                var c = e.Path is { Count: > 1 } ? e.Path.Select(q => q.XY).ToList() : new List<P2> { e.P1.XY, e.P2.XY };
+                for (int i = 1; i < c.Count && !plan; i++) plan = DistToSeg(at, c[i - 1], c[i]) <= reach + e.B / 2;
+            }
+            return plan && lo <= st.Z1 + 600 && hi >= st.Z1 - 600;
+        }
+        return !p.Elements.Any(Touches);
+    }
+
+    /// <summary>Trarët që takojnë kolonën mes kateve (kuota e majës te kolona, ≥ 10 cm larg soletave); të mbivendosurit bashkohen.</summary>
+    static void MidBeams(VkProject p, ColumnStack s, Storey st)
+    {
+        double half = Math.Max(st.B, st.H) / 2; var all = new List<(double Bot, double Top, List<(Element Beam, P2 W, double X)> Sides)>();
+        foreach (var b in p.Of(Cat.Beam))
+        {
+            if (b.H <= 0 || Math.Max(b.P1.Z, b.P2.Z) <= st.Z0 + 100 || Math.Min(b.P1.Z, b.P2.Z) >= st.Z1 - 100) continue;
+            var a = b.P1.XY; var v = b.P2.XY - a; if (v.Len < 1) continue;
+            double z = b.P1.Z + (b.P2.Z - b.P1.Z) * Math.Clamp((s.At - a).Dot(v) / v.Dot(v), 0, 1);      // maja e traut te kolona (trau i shkallës është i pjerrët)
+            if (z <= st.Z0 + 100 || z >= st.Z1 - 100) continue;
+            var sides = Capacity.Sides(new[] { b }, s.AxisAt(z), half).ToList(); if (sides.Count > 0) all.Add((z - b.H, z, sides));
+        }
+        foreach (var m in all.OrderBy(m => m.Bot))
+            if (st.Mid.Count > 0 && m.Bot < st.Mid[^1].Top + 1) { var q = st.Mid[^1]; q.Sides.AddRange(m.Sides); st.Mid[^1] = (q.Bot, Math.Max(q.Top, m.Top), q.Sides); }
+            else st.Mid.Add(m);
+    }
 
     /// <summary>Lartësia e nyjes në majë të katit: trau më i lartë ose soleta që takon kolonën.</summary>
     static double JointDepth(VkProject p, ColumnStack s, Storey st, Urim r)
