@@ -53,8 +53,18 @@ public sealed partial class PlanWindow
 
         var m = Card("Merr prej tij"); bool blank = _s.Live.Elements.Count == 0; UIElement take = Id(Chip("Merr akset", false, () => Guard("SFONDI", () => { bool ok = _ed.TakeAxes(); Say(_ed.Message); if (ok) _cv.Fit(); RefreshRight(); _cv.Focus(); })), "sfondiMerrAkset");
         if (found.Count > 1) m.Children.Add(Ui.Row("Akset", Ui.T(string.Join(", ", PlanGrids.Families(new VkProject { Grids = UnderAxes.Named(found) }).Select(f => f.Names)), 12, true), null, LabelW));
-        m.Children.Add(Line((blank && found.Count > 1 ? new[] { take } : Array.Empty<UIElement>()).Append(B("Merr kolonat", "sfondiKolonat", UnderMode.Columns, "Kliko një kolonë të sfondit: të gjitha konturet e mbyllura të asaj shtrese bëhen kolona")).Append(B("Merr vijën", "sfondiMerr", UnderMode.Take, "Kliko një vijë të sfondit: bëhet vijë e planit, pastaj mur, tra, kolonë ose soletë")).ToArray()));
-        m.Children.Add(Hint("Vija e marrë mbetet e zgjedhur dhe paneli e kthen në element."));
+        m.Children.Add(Line((blank && found.Count > 1 ? new[] { take } : Array.Empty<UIElement>()).Append(B("Merr kolonat", "sfondiKolonat", UnderMode.Columns, "Kliko një kolonë të sfondit: të gjitha konturet e mbyllura të asaj shtrese bëhen kolona")).Append(B("Merr muret", "sfondiMuret", UnderMode.Walls, "Dy vija paralele janë një mur: kliko një mur të sfondit dhe bëhet mur i strukturës me trashësinë e tij")).Append(B("Merr vijën", "sfondiMerr", UnderMode.Take, "Kliko një vijë të sfondit: bëhet vijë e planit, pastaj mur, tra, kolonë ose soletë")).ToArray()));
+        if (_ed.UnderMode == UnderMode.Walls)
+        {
+            void W(Action f) => Guard("SFONDI", () => { f(); RefreshRight(); _cv.InvalidateVisual(); _cv.Focus(); });
+            m.Children.Add(Ui.Row("Një klikim", Chips(new[] { ("ky mur", UnderScope.One), ("të lidhurit", UnderScope.Joined), ("shtresa", UnderScope.Layer) }.Select((x, i) => (x.Item1, $"sfondiSa{i + 1}", _ed.WallScope == x.Item2, (Action)(() => W(() => _ed.WallScope = x.Item2)))).ToArray()), null, LabelW));
+            if (_ed.WallScope != UnderScope.One) m.Children.Add(Check("vetëm me të njëjtën trashësi", "sfondiNjesoj", _ed.WallSameT, x => _ed.WallSameT = x));
+            m.Children.Add(Ui.Row("Bëhen", Chips(("mure", "sfondiMur", !_ed.WallsBasement, () => W(() => _ed.WallsBasement = false)), ("mure bazamenti", "sfondiBaz", _ed.WallsBasement, () => W(() => _ed.WallsBasement = true))), null, LabelW));
+            m.Children.Add(Ui.Row("Trashësia", Line(Num0("sfondiT", _ed.WallTakeT, x => W(() => _ed.WallTakeT = x), 0, 1000), Unit("cm · 0 = si te plani")), null, LabelW));
+            m.Children.Add(Check("ku muri ndërpritet deri 200 cm: derë", "sfondiDyer", _ed.WallDoorH > 0, x => W(() => _ed.WallDoorH = x ? 2200 : 0)));
+            if (_ed.WallDoorH > 0) m.Children.Add(Ui.Row("Lartësia", Line(Num0("sfondiDeraH", _ed.WallDoorH, x => W(() => _ed.WallDoorH = x), 1500, 4000), Unit("cm")), null, LabelW));
+        }
+        else m.Children.Add(Hint("Vija e marrë mbetet e zgjedhur dhe paneli e kthen në element."));
 
         var s = Card("Pamja"); s.Children.Add(Check("duket", "sfondiDuket", !u.Hide, x => Edit(y => y.Hide = !x))); s.Children.Add(Check("mausi ngjitet te vijat e tij", "sfondiNgjit", !u.NoSnap, x => Edit(y => y.NoSnap = !x)));
         s.Children.Add(Check("në çdo kat", "sfondiKatet", u.All, x => Edit(y => { y.All = x; if (!x) y.Level = _level.Id; })));

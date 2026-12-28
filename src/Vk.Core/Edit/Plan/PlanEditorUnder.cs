@@ -3,7 +3,9 @@ using Vk.Core.Drawing;
 namespace Vk.Core.Edit;
 
 /// <summary>Çfarë bën klikimi te mjeti "Sfondi".</summary>
-public enum UnderMode { None, Point, Two, Take, Columns }
+public enum UnderMode { None, Point, Two, Take, Columns, Walls }
+/// <summary>Sa mure merr një klikim: muri nën maus, ata që lidhen me të, ose gjithë shtresa.</summary>
+public enum UnderScope { One, Joined, Layer }
 
 /// <summary>
 /// Plani i arkitektit në sfond (DWG ose DXF): vihet nën planin e katit, vendoset me një pikë (ose me dy, kur duhet kthyer), mausi ngjitet te vijat
@@ -45,7 +47,7 @@ public sealed partial class PlanEditor
     /// <summary>Ngjitja e mjetit "Sfondi": pika e parë e çdo çifti te vijat e sfondit, e dyta te struktura.</summary>
     SnapHit? UnderSnap(P2 q)
     {
-        if (OneUnder is not { } u) return null; if (UnderMode is UnderMode.Take or UnderMode.Columns) return UnderFind(q, _tol, SnapMode.Face)?.Hit;
+        if (OneUnder is not { } u) return null; if (UnderMode is UnderMode.Take or UnderMode.Columns or UnderMode.Walls) return UnderFind(q, _tol, SnapMode.Face)?.Hit;
         return Points.Count % 2 == 0 ? UnderFind(q, _tol, Modes | SnapMode.End, u)?.Hit : _snap?.Find(q, _tol, Modes);
     }
 
@@ -122,6 +124,7 @@ public sealed partial class PlanEditor
         if (OneUnder is not { } u) { Message = "Hap më parë një plan (DWG ose DXF)"; return; }
         if (UnderMode == UnderMode.Take) { TakeLine(); return; }
         if (UnderMode == UnderMode.Columns) { TakeColumns(); return; }
+        if (UnderMode == UnderMode.Walls) { TakeWalls(); return; }
         if (UnderMode == UnderMode.None) return;
         Points.Add(Cursor); if (UnderMode == UnderMode.Two && Points.Count == 3 && (Points[2] - Points[0]).Len < 100) { Points.RemoveAt(2); Message = "Pika e dytë duhet larg së parës"; return; }
         if (Points.Count < (UnderMode == UnderMode.Two ? 4 : 2)) return;
@@ -160,8 +163,79 @@ public sealed partial class PlanEditor
 
     void UnderGhost(P2 q)
     {
-        GhostUnder = null; if (Tool != PlanTool.Back || OneUnder is not { } u || Points.Count % 2 == 0) return; GhostUnder = u.Copy();
+        GhostUnder = null; if (Tool == PlanTool.Back && UnderMode == UnderMode.Walls) { var hot = WallsAt(_raw); WallsHot = hot.Where(w => !Taken(w)).ToList(); _allTaken = hot.Count > 0 && WallsHot.Count == 0; foreach (var w in WallsHot) GhostParts.Add(w.Contour()); return; }
+        if (Tool != PlanTool.Back || OneUnder is not { } u || Points.Count % 2 == 0) return; GhostUnder = u.Copy();
         if (Points.Count == 1) GhostUnder.Align(Points[0], q); else GhostUnder.Align(Points[0], Points[1], Points[2], q, UnderScale);
+    }
+
+    // ================================================================= muret
+
+    /// <summary>Muret që merr klikimi i radhës.</summary>
+    public IReadOnlyList<UnderWall> WallsHot { get; private set; } = Array.Empty<UnderWall>();
+    public UnderScope WallScope { get; set; } = UnderScope.Joined;
+    /// <summary>Muret e tjera merren vetëm kur kanë trashësinë e murit që klikohet.</summary>
+    public bool WallSameT { get; set; } = true;
+    /// <summary>Trashësia e mureve të marra (mm); 0 = si te plani, në cm të plotë.</summary>
+    public double WallTakeT { get; set; }
+    /// <summary>Ku faqet ndërpriten deri 200 cm mbetet derë me këtë lartësi (mm); 0 = dy mure pa lidhje.</summary>
+    public double WallDoorH { get; set; } = 2200;
+    /// <summary>Muret e marra janë mure bazamenti (në katet nën tokë).</summary>
+    public bool WallsBasement { get; set; }
+
+    (string Key, List<UnderWall> L)? _walls; int _wallLayer = -1; bool _allTaken;
+    /// <summary>Struktura ka tashmë mur te ky vend i sfondit.</summary>
+    bool Taken(UnderWall w) => Lv.Els.Any(e => e.Cat == Cat.Wall && !e.Below && new[] { 0.25, 0.5, 0.75 }.Select(k => w.Arc ? w.Axis[(int)(k * (w.Axis.Count - 1))] : w.A + (w.B - w.A) * k).All(p => Geo.Inside(e.Poly, p)));
+    List<UnderWall> WallsOf(PlanUnder u, UnderDrawing d, int layer)
+    {
+        var cols = Lv.Els.Where(e => e.Cat == Cat.Column).ToList(); string key = $"{d.Id}|{d.Paths.Count}|{u.At.X:0.0}|{u.At.Y:0.0}|{u.Rot}|{u.Scale}|{layer}|{WallDoorH > 0}|{Level.Id}|{cols.Count}"; if (_walls is { } w && w.Key == key) return w.L;
+        var l = UnderWalls.Read(d, u, layer, WallDoorH > 0, q => cols.Any(c => Geo.Inside(c.Poly, q))); _walls = (key, l); return l;
+    }
+
+    /// <summary>Muri nën pikën dhe ata që merren bashkë me të, me boshtet e lidhura te qoshet; bosh kur aty nuk ka mur.</summary>
+    public List<UnderWall> WallsAt(P2 q)
+    {
+        PlanUnder? u; if (UnderFind(q, _tol, SnapMode.Face) is { } f && DrawingOf(f.U) is { } d) { u = f.U; _wallLayer = d.Paths[f.Path].L; } else { u = OneUnder; if (u is null || DrawingOf(u) is not { } d1 || _wallLayer < 0 || _wallLayer >= d1.Layers.Count || u.Hide || u.Off?.Contains(d1.Layers[_wallLayer]) == true) return new(); d = d1; }
+        var all = WallsOf(u, d, _wallLayer); var hit = all.Select(w => (W: w, D: w.Dist(q))).Where(x => x.D <= x.W.T / 2 + _tol).OrderBy(x => x.D - x.W.T / 2 <= 0 ? 0 : 1).ThenBy(x => x.D).Select(x => x.W).FirstOrDefault(); if (hit is null) return new();
+        var l = all.Where(w => !WallSameT || Math.Abs(w.T - hit.T) <= 5).ToList(); if (WallScope == UnderScope.One) l = new() { hit };
+        else if (WallScope == UnderScope.Joined)
+        {
+            var got = new List<UnderWall> { hit }; var rest = l.Where(w => w != hit).ToList();
+            for (int i = 0; i < got.Count && rest.Count > 0; i++) { var next = rest.Where(got[i].Meets).ToList(); got.AddRange(next); rest.RemoveAll(next.Contains); } l = got;
+        }
+        return UnderWalls.Joints(l);
+    }
+    double TakenT(UnderWall w) => WallTakeT > 0 ? WallTakeT : Math.Round(w.T / 10) * 10;
+    /// <summary>"4 mure t=25 · 18.40 m · 1 derë".</summary>
+    public string WallsText(IReadOnlyList<UnderWall> l)
+    {
+        int n = l.Sum(w => w.Doors.Count); var t = l.Select(TakenT).Distinct().OrderBy(x => x).ToList();
+        return $"{(l.Count == 1 ? "1 mur" : $"{l.Count} mure")} t={string.Join("/", t.Take(4).Select(Cm))} · {Num.F(l.Sum(w => w.Len) / 1000, "0.00")} m{(n == 0 ? "" : n == 1 ? " · 1 derë" : $" · {n} dyer")}";
+    }
+
+    /// <summary>Muret e sfondit bëhen mure të strukturës si një veprim i vetëm: me trashësinë e vizatuar, të lidhura te qoshet, me dyert.</summary>
+    void TakeWalls()
+    {
+        var l = WallsAt(_raw); if (l.Count == 0) { Message = "Kliko mbi një mur të sfondit: dy vija paralele të së njëjtës shtresë, 8 deri 65 cm larg"; return; }
+        var (loc, off, wt, bt) = (Loc, LocOff, _wallT, _baseT); int doors = 0, had = 0; string none = "", door = ""; var to = WallsBasement ? LineTo.Basement : LineTo.Wall; bool ok;
+        try
+        {
+            (Loc, LocOff) = (LineLoc.Mid, 0);
+            ok = Together(() =>
+            {
+                foreach (var w in l)
+                {
+                    if (WallsBasement) _baseT = TakenT(w); else _wallT = TakenT(w);
+                    string why = As(to, () => { var ops = w.Arc ? ArcWall(w.Axis.ToList()) : LineOps(w.A, w.B); if (ops.Count > 0) return Do(ops) ? "" : Message; had++; none = LineNote; return ""; }); if (why.Length > 0) { Message = why; return false; }
+                }
+                if (had == l.Count) { Message = none.Length > 0 ? char.ToUpper(none[0]) + none[1..] : "Asnjë mur për t'u marrë"; return false; }
+                foreach (var (at, width) in l.SelectMany(w => w.Doors))
+                    if (Lv.Els.FirstOrDefault(e => e.Cat == Cat.Wall && !e.Below && _added.Contains(e.Id) && Geo.Inside(e.Poly, at)) is { } el) { if (AddOpening(el.Id, at, new OpeningSpec { Width = Math.Round(width / 10) * 10, Head = WallDoorH })) doors++; else door = Message; }
+                return true;
+            });
+        }
+        finally { (Loc, LocOff, _wallT, _baseT) = (loc, off, wt, bt); }
+        if (!ok) return; int n = l.Count - had, all = l.Sum(w => w.Doors.Count);
+        Message = (n == 1 ? "1 mur" : $"{n} mure") + " nga sfondi" + (doors == 0 ? "" : doors == 1 ? ", 1 derë" : $", {doors} dyer") + (had > 0 ? $" · {had} ishin aty" : "") + (door.Length > 0 ? $" · {all - doors} dyer nuk u vunë: {door}" : ""); Applied?.Invoke(); Changed?.Invoke();
     }
 
     string UnderPrompt() => OneUnder is null ? "Hap planin e arkitektit (DWG ose DXF) nga paneli" : UnderMode switch
@@ -169,6 +243,7 @@ public sealed partial class PlanEditor
         UnderMode.Point => Points.Count == 0 ? "Kliko një pikë të sfondit, p.sh. një kryqëzim aksesh ose cepin e një kolone" : "Ku bie kjo pikë te struktura?",
         UnderMode.Two => Points.Count switch { 0 => "Pika e parë te sfondi", 1 => "Ku bie pika e parë te struktura?", 2 => "Pika e dytë te sfondi, sa më larg së parës", _ => "Ku bie pika e dytë?" },
         UnderMode.Columns => "Kliko një kolonë të sfondit: merren të gjitha ato të shtresës së saj",
+        UnderMode.Walls => _allTaken ? "Muret këtu janë marrë: kliko një mur tjetër të sfondit" : WallsHot.Count > 0 ? $"Kliko: {WallsText(WallsHot)}" : "Kliko një mur të sfondit: dy vija paralele, ose brenda tyre",
         UnderMode.Take => "Kliko një vijë të sfondit: bëhet vijë e planit",
         _ => "Vendose me një ose dy pika; pastaj vizato mbi të: mausi ngjitet te vijat e tij",
     };
