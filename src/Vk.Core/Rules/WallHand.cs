@@ -233,6 +233,8 @@ public static partial class WallDetailer
     {
         foreach (var L in pl.Levels.Where(Strict)) foreach (var z in L.Zones.Where(z => z.Ties is null)) if (FullLinks(pl, L, z, r) is var l && l.Count > AutoLinks(pl, z).Count) { z.Ties = l; z.AutoTies = true; }
     }
+    /// <summary>Shufrat e arkitrës lart dhe poshtë: sa kërkon rregulli, por jo më pak se As,min (EC2 9.2.1.1). Arkitra më e lartë se hapja punon si tra i lartë: merret lartësia sa hapja.</summary>
+    internal static int LintelCount(double t, double h, double open, int dia, Urim r) => Math.Max(Math.Max(2, r.LintelBars), Math.Min(8, (int)Math.Ceiling(Eurocode.AsMinFlexure(t, Math.Min(h, open) - 50, r.Fck, r.Fyk) / Urim.Area(dia) - 0.02)));
     /// <summary>Sa shufra rreth dritares në secilën anë dhe faqe: gjysma e hekurit të prerë, të paktën 2.</summary>
     internal static int Trims(WallPlan pl, WallLevel L, WallOpening w, int dia) => Math.Max(2, (int)Math.Ceiling(0.5 * L.Us.Count(x => x.U > w.U0 && x.U < w.U1) * Urim.Area(pl.BodyDia(L.St, 1)) / Urim.Area(dia) - 1e-9));
     internal static HandOpening? Own(HandWallLevel? h, WallStorey st, WallOpening o) => h?.Openings.FirstOrDefault(x => Math.Abs(HandWall.U(st, x.U, x.End) - (o.U0 + o.U1) / 2) < 200 && Math.Abs(st.Z0 + x.Z - o.Z0) < 300);

@@ -1513,7 +1513,8 @@ public static partial class WallDetailer
                 double ua = Math.Max(L.Ue0 + c, d.U0 - lL), ub = Math.Min(L.Ue1 - c, d.U1 + lL);
                 double vL = st.T / 2 - c - dst - dL / 2.0;
                 double zb = d.Z1 + c + dst + dL / 2.0, zt = st.Z1 - pl.CoverTop - dst - dL / 2.0 - pl.HorDia(st);
-                int nb = Math.Max(1, r.LintelBars / 2), mid = 0; if (own?.Bars is { } nl) { nl = Math.Max(2, nl); nb = 1; mid = nl - 2; }
+                // lart dhe poshtë së paku As,min (EC2 9.2.1.1) për lartësinë e vërtetë; dy te faqet, të tjerat ndërmjet
+                int nb = 1, mid = Math.Max(2, own?.Bars ?? LintelCount(st.T, hl, d.U1 - d.U0, dL, r)) - 2;
                 // stili VAEKU: shufrat me kthim 90° (këmbët drejt mesit të arkitrës) në të dy anët
                 double hk = r.LintelHooks ? Math.Min(r.WallHook(dL), Math.Max(0, zt - zb - 40)) : 0;
                 if (hk < 100) hk = 0;

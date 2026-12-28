@@ -146,4 +146,16 @@ public class WallEarthTests
             var (res, r1) = Detail(p); var row = Row(Lines(p, r1, At(res, 3500, 0)), "Trashësia e elementit skajor"); Assert.Equal(ok, row.Ok); Assert.StartsWith(ok ? "≥ " : "≥ 600 mm", row.Limit);
         }
     }
+
+    // ------------------------------------------------------------------ arkitra
+
+    [Theory]
+    [InlineData(400, 3)]      // h = 90: As,min = 0.26·2.9/500·400·850 = 512 mm² → 3Ø16 (2Ø16 = 402)
+    [InlineData(250, 2)]      // 320 mm² → 2Ø16
+    public void Lintel_keeps_the_minimum_steel(double t, int bars)
+    {
+        var p = Box(new[] { 0.0, 3000, 6000 }, 2, new[] { t }); var w = p.Of(Cat.Wall).First(e => Math.Abs(e.P1.Y) < 1 && Math.Abs(e.P2.Y) < 1); w.Openings.Add(new Opening { Offset = 5000, Width = 1000, Sill = 0, Head = 2100 }); Detail(p);
+        var l = w.Rebar.Where(b => b.Part == WallPart.Lintel && b.Dia == 16).ToList(); int bot = l.Where(b => b.Curve.Min(q => q.Z) < 2300).Sum(b => Math.Max(1, b.Count)), all = l.Sum(b => Math.Max(1, b.Count));
+        Assert.Equal((bars, 2 * bars), (bot, all));
+    }
 }

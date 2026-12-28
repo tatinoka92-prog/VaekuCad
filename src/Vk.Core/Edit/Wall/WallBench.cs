@@ -313,7 +313,7 @@ public sealed partial class WallBench
     public IReadOnlyList<WallHole> Holes { get { if (_holes is null || _holesAt != Version) { _holes = HolesOf(L); _holesAt = Version; } return _holes; } }
     List<WallHole> HolesOf(WallLevel lv) => lv.Doors.Select(o => (o, Door: true)).Concat(lv.Windows.Select(o => (o, Door: false))).OrderBy(x => x.o.U0).ThenBy(x => x.o.Z0).Select((x, i) =>
     {
-        var h = WallDetailer.Own(lv.Hand, lv.St, x.o); int d = h?.Dia ?? _r.OpeningBarDia; return new WallHole(i, x.o, x.Door, x.Door ? 0 : h?.N ?? WallDetailer.Trims(Pl, lv, x.o, d), d, h?.Diag ?? _r.OpeningDiagDia, h?.Bars ?? 2 * Math.Max(1, _r.LintelBars / 2), h?.BarDia ?? _r.LintelDia, h?.Hoop ?? _r.StirrupDia, h?.Step ?? _r.LintelStirrupSpacing, h is { Empty: false }) { Lintel = lv.St.Z1 - x.o.Z1 >= 200 };
+        var h = WallDetailer.Own(lv.Hand, lv.St, x.o); int d = h?.Dia ?? _r.OpeningBarDia; return new WallHole(i, x.o, x.Door, x.Door ? 0 : h?.N ?? WallDetailer.Trims(Pl, lv, x.o, d), d, h?.Diag ?? _r.OpeningDiagDia, h?.Bars ?? WallDetailer.LintelCount(lv.St.T, lv.St.Z1 - x.o.Z1, x.o.U1 - x.o.U0, h?.BarDia ?? _r.LintelDia, _r), h?.BarDia ?? _r.LintelDia, h?.Hoop ?? _r.StirrupDia, h?.Step ?? _r.LintelStirrupSpacing, h is { Empty: false }) { Lintel = lv.St.Z1 - x.o.Z1 >= 200 };
     }).ToList();
     bool EditHole(string what, Action<HandOpening> change)
     {
