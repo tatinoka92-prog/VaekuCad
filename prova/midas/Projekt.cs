@@ -164,7 +164,7 @@ static class Projekt
             foreach (var g in c.GroupBy(a => (Mark: a.Check.Mark.Split('-')[0], a.Check.Level, Now: Sz(a.Of.B, a.Of.H, a.Of), New: a.Pass is { } o ? Sz(o.B, o.H, a.Of) : "asnjë i provuar", Flat: a.Flat is { } f ? Sz(f.B, f.H, a.Of) : "")).OrderBy(g => g.Key.New == "asnjë i provuar" ? 0 : 1).ThenByDescending(g => g.Count()))
             {
                 W($"  {g.Count()} × {g.Key.Mark} {g.Key.Level}  {g.Key.Now} → {g.Key.New}{(g.Key.Flat.Length > 0 ? " | " + g.Key.Flat : "")}   te {string.Join("; ", g.SelectMany(a => a.Fails).Select(c => c.Where).Distinct())}");
-                foreach (var x in g.SelectMany(a => a.Fails).Select(c => c.Lines.FirstOrDefault(x => !x.Ok)).OfType<CheckLine>().GroupBy(x => x.Name.Split(" (")[0])) W($"        {x.Key}: {x.First().Value} (kufiri {x.First().Limit}){(x.Count() > 1 ? $", dhe {x.Count() - 1} të tjerë" : "")}");
+                foreach (var x in g.SelectMany(a => a.Fails).Select(c => c.Lines.FirstOrDefault(x => !x.Ok)).OfType<CheckLine>().GroupBy(x => x.Name.Split(" (")[0])) W($"        {x.Key}: {x.First().Value} (kufiri {x.First().Limit}){(x.Count() > 1 ? $", dhe {x.Count() - 1} të tjerë" : "")}{(g.Key.New == "asnjë i provuar" && g.Key.Flat.Length == 0 && x.First().Fix is { Length: > 0 } fix ? " – " + fix : "")}");
             }
         }
         if (l.Count(a => a.Now.Ok) is > 0 and var odd) { W(); W($"Kujdes: te {odd} prej tyre prova e pjesës së vetme del e rregullt edhe me seksionin e sotëm ({string.Join("; ", l.Where(a => a.Now.Ok).Take(6).Select(a => $"{a.Check.Mark} te {a.Check.Where}, {a.Check.Level}"))}); për to vlen kontrolli i projektit."); }

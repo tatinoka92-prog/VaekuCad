@@ -69,16 +69,21 @@ public static class SectionSuggest
     /// </summary>
     public static List<SectionAdvice> Advice(VkProject live, Urim r, ManualFile manual, IEnumerable<ElementCheck> checks)
     {
-        var res = new List<SectionAdvice>(); var by = live.Elements.ToDictionary(e => e.Id); var done = new HashSet<string>(); var lines = Beams.Lines(live);
+        var todo = new List<(ElementCheck C, Element E, List<string> Ids)>(); var by = live.Elements.ToDictionary(e => e.Id); var done = new HashSet<string>(); var lines = Beams.Lines(live);
         var bad = checks.Where(c => c.Status == Status.Fail && c.Cat is Cat.Column or Cat.Beam).OrderBy(c => c.Cat).ThenByDescending(c => c.Ids.Where(by.ContainsKey).Select(i => PlanLevel.Top(by[i])).DefaultIfEmpty(0).Max()).ToList();
         foreach (var c in bad)
         {
             if (c.Ids.FirstOrDefault(by.ContainsKey) is not { } id || done.Contains(id)) continue;
-            var e = by[id]; var ids = c.Cat == Cat.Column ? PlanLevel.Stack(live, e).TakeWhile(x => x.Id != id).Select(x => x.Id).Append(id).ToList() : c.Ids.Where(by.ContainsKey).ToList(); done.UnionWith(ids);
-            var all = For(live, r, manual, e, ids, lines); if (all.Count == 0) continue; var l = all.Skip(1).Where(o => o.Ok).ToList();
-            res.Add(new SectionAdvice(c, e, ids, l.FirstOrDefault(o => !Wider(e, o)), l.FirstOrDefault(o => Wider(e, o))) { Now = all[0], Fails = bad.Where(x => x.Cat == c.Cat && x.Ids.Any(ids.Contains)).ToList() });
+            var e = by[id]; var ids = c.Cat == Cat.Column ? PlanLevel.Stack(live, e).TakeWhile(x => x.Id != id).Select(x => x.Id).Append(id).ToList() : c.Ids.Where(by.ContainsKey).ToList(); done.UnionWith(ids); todo.Add((c, e, ids));
         }
-        return res;
+        // çdo element ka pjesën e vet të modelit: provohen njëkohësisht, radha mbetet ajo e listës
+        var res = new SectionAdvice?[todo.Count];
+        Parallel.For(0, todo.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
+        {
+            var (c, e, ids) = todo[i]; var all = For(live, r, manual, e, ids, lines); if (all.Count == 0) return; var l = all.Skip(1).Where(o => o.Ok).ToList();
+            res[i] = new SectionAdvice(c, e, ids, l.FirstOrDefault(o => !Wider(e, o)), l.FirstOrDefault(o => Wider(e, o))) { Now = all[0], Fails = bad.Where(x => x.Cat == c.Cat && x.Ids.Any(ids.Contains)).ToList() };
+        });
+        return res.OfType<SectionAdvice>().ToList();
         static bool Wider(Element e, SectionOption o) => e.Cat == Cat.Beam && Math.Abs(o.H - e.H) < 1;
     }
 

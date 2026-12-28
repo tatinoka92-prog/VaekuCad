@@ -1427,7 +1427,7 @@ public static class Checker
                               .Select(x => x.Dia).DefaultIfEmpty(0).Max();
             if (dPass <= 0) continue;
             ec.Lines.Add(new($"Ø nëpër nyjen {(sup.Grid.Length > 0 ? sup.Grid : SupportName(p, ln, sup) is { Length: > 0 } atName ? atName : $"te {imj[j]}")} (hc = {sup.W / 10:0} cm, νd = {nud:0.00})", "EC8 5.6.2.2(2)", $"Ø{dPass:0}", $"≤ Ø{dmax:0.0}",
-                dPass <= dmax + 0.05, $"Ø{Math.Floor(dmax)} ose më i vogël, ose kolonë më e thellë / beton më i fortë"));
+                dPass <= dmax + 0.05, $"Ø{new[] { 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32, 40 }.LastOrDefault(d => d <= dmax + 0.05, 8)} ose më i vogël, ose kolonë më e thellë / beton më i fortë"));
         }
         // mbivendosjet e copave që takohen në këtë hapësirë (ose mbi mbështetjen e majtë)
         double lapMin = double.MaxValue, lapNeed = 0; bool lapOk = true; int laps = 0;
