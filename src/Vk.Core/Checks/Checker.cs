@@ -68,7 +68,8 @@ public sealed class ElementCheck
     {
         get
         {
-            var f = Lines.Where(l => !l.Ok && l.Fix.Length > 0).Select(l => l.Fix).Distinct().ToList();
+            // seksioni i vogël del i pari: hekuri nuk e zgjidh
+            var f = Lines.Where(l => !l.Ok && l.Fix.Length > 0).Select(l => l.Fix).Distinct().OrderBy(x => x.StartsWith("rrit ", StringComparison.Ordinal) ? 0 : 1).ToList();
             if (f.Count > 0) return string.Join("; ", f);
             if (AsReq > 0 && AsProv > 0) return $"mjafton (rezervë {100 * (AsProv / AsReq - 1):0}%)";
             return "mjafton";
@@ -864,7 +865,8 @@ public static class Checker
                     bool req = topBeams.Any(x => x.FromReq); var sl = topBeams.Where(x => x.Slab is not null && Math.Abs(x.W.Dot(dirs.First(q => q.Name == wd).D)) >= Capacity.Near).MaxBy(x => x.Slab!.As)?.Slab;
                     ec.Lines.Add(new($"Kolonë e fortë – tra i dobët (nyja {st.TopName}, drejtimi {wd}{(req ? ", MRb nga As,nev" : "")}{(sl is null ? "" : $", me hekurin e soletës {sl.As:0} mm² te beff = {sl.Beff / 1000:0.00} m: {sl.From}")})", sl is null ? "EC8 4.4.2.3(4)" : "EC8 4.4.2.3(4), 5.2.3.3(3)",
                         $"ΣMRc = {wc:0} kNm", $"≥ 1.3·ΣMRb = {Capacity.Overstrength * wb:0} kNm", wc >= Capacity.Overstrength * wb - 0.5,
-                        "shto hekur në kolonë (sipër/poshtë nyjes) ose ul hekurin e trarëve te mbështetja"));
+                        // MRc nuk rritet më shpejt se hekuri: kur as ρmax nuk e arrin, vetëm seksioni ndihmon
+                        wc * r.RhoMaxColumn / Math.Max(bars.Sum(b => Urim.Area(b.Dia)) / st.Sec.Area, 1e-4) < Capacity.Overstrength * wb ? $"rrit seksionin e kolonës (as ρ = {100 * r.RhoMaxColumn:0}% nuk mjafton) ose ul hekurin e trarëve te mbështetja" : "shto hekur në kolonë (sipër/poshtë nyjes) ose ul hekurin e trarëve te mbështetja"));
                 }
             }
         }
@@ -1374,7 +1376,9 @@ public static class Checker
                 bot[j] >= 0.5 * top[j] - 1, $"{imj[j]} poshtë: " + Deficit(0.5 * top[j] - bot[j], mainD)));
             // ρ' = hekuri poshtë: sa më shumë hekur i shtypur, aq më shumë lejohet sipër
             double bd = sp.B * (sp.H - cover - r.StirrupDia - 8), rho = top[j] / bd, rhoM = Eurocode.RhoMax(bot[j] / bd, r.Fck, r.Fyk, r.MuPhi);
-            ec.Lines.Add(new($"ρ sipër ≤ ρmax në {imj[j]}", "EC8 5.4.3.1.2(4)b", $"{100 * rho:0.00}%", $"≤ {100 * rhoM:0.00}%", rho <= rhoM + 5e-5, $"{imj[j]} poshtë: " + Deficit((rho - rhoM) * bd, mainD) + ", ose rrit seksionin"));
+            // hekuri i shtypur që mungon: kur nuk nxë në dy shtresa poshtë, ndihmon vetëm seksioni
+            double more = (rho - rhoM) * bd; bool roomy = (bot[j] + more) / Urim.Area(mainD) <= 2 * Rules.BeamDetailer.MaxPerLayer(sp.B, cover, r.StirrupDia, mainD, r.MinClearSpacing);
+            ec.Lines.Add(new($"ρ sipër ≤ ρmax në {imj[j]}", "EC8 5.4.3.1.2(4)b", $"{100 * rho:0.00}%", $"≤ {100 * rhoM:0.00}%", rho <= rhoM + 5e-5, roomy ? $"{imj[j]} poshtë: " + Deficit(more, mainD) + ", ose rrit seksionin" : $"rrit seksionin e traut: {imj[j]} poshtë do të duheshin edhe {Math.Ceiling(more / Urim.Area(mainD)):0}Ø{mainD}, që nuk nxënë në dy shtresa"));
         }
         // EC2 8.4.4: shufrat sipër që mbarojnë në mbështetje (skaji i linjës, nyja e ndarë)
         foreach (var g in BeamAnchor.Top(ln, sp, own, cover, r).GroupBy(x => x.Left))
