@@ -16,8 +16,15 @@ public static partial class WallSheet
 
     /// <summary>Emri i kolonës në mes të saj, në dy rreshta të ngushtë, i lexueshëm sipas anës më të gjatë.</summary>
     /// <remarks>Kur muri zë një pjesë të kolonës, emri shkon te pjesa e lirë (jo mbi shufrat e murit), po të nxërë aty.</remarks>
-    static void ColumnName(Drawing d, WallColumn c, List<P2> poly, double h = 1.8, bool mask = false, IReadOnlyList<Box>? walls = null)
+    static void ColumnName(Drawing d, WallColumn c, List<P2> poly, double h = 1.8, bool mask = false, IReadOnlyList<Box>? walls = null, IReadOnlyList<List<P2>>? strips = null)
     {
+        // kolona me kënd në fletë: emri vihet në drejtimin e saj
+        double tilt = 0;
+        if (poly.Count == 4)
+        {
+            var u = Enumerable.Range(0, 4).Select(i => poly[(i + 1) % 4] - poly[i]).MaxBy(q => q.Len).Unit.Canon; double a = Angle(u);
+            if (Math.Abs(Math.Sin(2 * a)) > 0.05) { tilt = a; poly = poly.Select(q => q.Rot(-a)).ToList(); walls = strips?.Select(s => Geo.BoundsOf(s.Select(q => q.Rot(-a)).ToList())).ToList(); }
+        }
         var bb = Geo.BoundsOf(poly); var parts = c.Label.Split(' ', 2);
         if (!mask && FreePart(bb, walls ?? Array.Empty<Box>()) is { } free)
         {
@@ -27,10 +34,10 @@ public static partial class WallSheet
         }
         var at = bb.Center;
         double w = parts.Max(t => TextMetrics.Width(t, h)); bool turn = w > bb.W - 1 && bb.H > bb.W;
-        var up = turn ? new P2(-1, 0) : new P2(0, 1);
-        if (mask) { double a = w / 2 + 0.6, b = parts.Length * h * 0.75 + 0.3; if (turn) (a, b) = (b, a); d.Add(new Hatch(new List<P2> { at + new P2(-a, -b), at + new P2(a, -b), at + new P2(a, b), at + new P2(-a, b) }, Layers.PlanMask)); }
+        double side = turn && tilt > 0.01 ? -1 : 1; var up = turn ? new P2(-side, 0) : new P2(0, 1);      // shkrimi lexohet gjithmonë nga poshtë ose nga e djathta
+        if (mask) { double a = w / 2 + 0.6, b = parts.Length * h * 0.75 + 0.3; if (turn) (a, b) = (b, a); d.Add(new Hatch(new List<P2> { at + new P2(-a, -b), at + new P2(a, -b), at + new P2(a, b), at + new P2(-a, b) }.Select(q => q.Rot(tilt)).ToList(), Layers.PlanMask)); }
         for (int i = 0; i < parts.Length; i++)
-            d.T(at + up * ((0.5 * (parts.Length - 1) - i) * h * 1.5), h, parts[i], Layers.Text, HA.Center, VA.Middle, turn ? Math.PI / 2 : 0);
+            d.T((at + up * ((0.5 * (parts.Length - 1) - i) * h * 1.5)).Rot(tilt), h, parts[i], Layers.Text, HA.Center, VA.Middle, tilt + (turn ? side * Math.PI / 2 : 0));
     }
 
     /// <summary>Brezi më i madh i kolonës që nuk e zë asnjë mur (sipër, poshtë, majtas ose djathtas mureve); null kur muri e zë të gjithën ose aspak.</summary>

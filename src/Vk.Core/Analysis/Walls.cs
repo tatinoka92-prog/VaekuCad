@@ -64,7 +64,9 @@ public sealed class WallStorey
     public WallColumn? ColumnEnd(int e)
     {
         if (Columns.Count == 0) return null;
+        // vija e murit te modeli mund ta kalojë qoshen: skaji i vërtetë është te takimi i akseve
         double u = e == 0 ? U0 : U1, lim = 100 + (Ends[e] is { } j ? j.Other.Base.T / 2 : 0);
+        if (Ends[e] is { Kind: "L" } n && !double.IsNaN(n.Node)) u = e == 0 ? Math.Max(u, n.Node) : Math.Min(u, n.Node);
         var c = e == 0 ? Columns[0] : Columns[^1];
         return (e == 0 ? c.U0 - u : u - c.U1) < lim ? c : null;
     }
@@ -87,6 +89,8 @@ public sealed record WallJoint(int End, WallStack Other, double OtherU, string K
 {
     /// <summary>0 = fillimi (U0), 1 = fundi (U1), −1 = në trup (muri tjetër takon këtë në mes).</summary>
     public bool AtStart => End == 0;
+    /// <summary>u përgjatë këtij muri ku akset e të dy mureve priten (NaN te harqet dhe te "+").</summary>
+    public double Node { get; init; } = double.NaN;
 }
 
 /// <summary>Muri i plotë në një vijë plani: katet njëri mbi tjetrin, nga themeli deri lart.</summary>
@@ -583,7 +587,10 @@ public static class Walls
                 if (Math.Abs(s.Dir(end == 0 ? so.U0 : so.U1).Dot(o.Dir(uo))) > 0.95) return null;
             }
             else if (Columns.DistToSeg(e, o.At(oo.U0, oo.Off), o.At(oo.U1, oo.Off)) > tol) return null;
-            return new WallJoint(end, o, uo, uo - oo.U0 <= tol || oo.U1 - uo <= tol ? "L" : "T");
+            double cr = s.U.Cross(o.U), node = (s.Axis ?? o.Axis) is null && Math.Abs(cr) > 0.1 ? (o.At(0, oo.Off) - s.At(0, so.Off)).Cross(o.U) / cr : double.NaN;
+            // edhe kur vija e këtij muri e kalon qoshen: takimi i akseve te fundi i murit tjetër
+            double no = double.IsNaN(node) ? double.NaN : o.Local(s.At(node, so.Off)).X;
+            return new WallJoint(end, o, uo, uo - oo.U0 <= tol || oo.U1 - uo <= tol || Math.Abs(no - oo.U0) <= tol || Math.Abs(oo.U1 - no) <= tol ? "L" : "T") { Node = node };
         }
         foreach (var s in stacks)
             foreach (var o in stacks)
@@ -602,6 +609,15 @@ public static class Walls
                 for (int end = 0; end < 2; end++)
                     if (Meets(s, so, end, o, oo, oo.T / 2 + so.T / 2 + 30) is { } j) s.Joints.Add(j);
             }
+        // qoshe me kënd të vogël ku vija e njërit mur e kalon tjetrin: edhe muri që mbaron te ai është në qoshe (L), jo T
+        foreach (var s in stacks)
+        {
+            foreach (var a in s.Storeys)
+                for (int end = 0; end < 2; end++)
+                    if (a.Ends[end] is { Kind: "T" } j && At(j.Other, a)?.Ends.FirstOrDefault(x => x is { Kind: "L" } && ReferenceEquals(x.Other, s)) is not null) a.Ends[end] = j with { Kind = "L" };
+            for (int i = 0; i < s.Joints.Count; i++)
+                if (s.Joints[i] is { Kind: "T", End: >= 0 } j && j.Other.Joints.Any(x => x is { Kind: "L", End: >= 0 } && ReferenceEquals(x.Other, s))) s.Joints[i] = j with { Kind = "L" };
+        }
         // kryqi (+): të dy muret vazhdojnë përtej takimit, asnjëri nuk mbaron aty
         for (int i = 0; i < stacks.Count; i++)
             for (int j = i + 1; j < stacks.Count; j++)

@@ -285,7 +285,22 @@ public static partial class WallDetailer
         }
         if (n > 0 || kept > 0)
             log.Add($"Muret: u armuan {n} mure sipas rregullave" + (kept > 0 ? $", {kept} kanë armim nga Revit/me dorë (vetëm kontrollohen)." : "."));
+        Passing(res, log);
         return Walls.Build(p, r, pools: false);
+    }
+
+    /// <summary>Muret që te modeli e kalojnë qoshen me njëri-tjetrin: betoni dhe hekuri mbarojnë te takimi i akseve; inxhinieri e sheh që ta rregullojë modelin.</summary>
+    static void Passing(Walls.Result res, List<string> log)
+    {
+        const double lim = 300; var seen = new HashSet<string>();
+        foreach (var s in res.Stacks)
+            foreach (var st in s.Storeys)
+                for (int e = 0; e < 2; e++)
+                {
+                    if (st.Ends[e] is not { Kind: "L" } j || double.IsNaN(j.Node)) continue;
+                    double past = e == 0 ? j.Node - st.U0 : st.U1 - j.Node; if (past < lim || !seen.Add($"{s.Mark}|{j.Other.Mark}|{e}")) continue;
+                    log.Add($"Kujdes: muri {s.Mark} ({st.BaseName}) te modeli e kalon qoshen me murin {j.Other.Mark} me {Num.F(Math.Round(past / 10))} cm. Betoni dhe hekuri i tij mbarojnë te qoshja; po të duhet pjesa përtej, zhvendos skajin e murit te modeli.");
+                }
     }
 
     /// <summary>
@@ -560,7 +575,9 @@ public static partial class WallDetailer
         if (!own && cb > 0.1)
         {
             double past = Math.Max(0, (st.T / 2 - ost.T / 2 * cb) / sb);
-            uNear = uEnd - sign * Math.Min(-near, (past + st.T / 2 * sb) / cb);
+            // matet nga takimi i akseve: vija e murit te modeli shpesh e kalon atë (ose mbaron para tij), por betoni pritet te qoshja
+            double mid = (near + far) / 2;
+            uNear = uEnd + sign * mid - sign * Math.Min(mid - near, (past + st.T / 2 * sb) / cb);
         }
         if (slip > 5) uFar = sign * Math.Max(sign * uNear, sign * uFar - slip);
         return own
@@ -1124,8 +1141,8 @@ public static partial class WallDetailer
                     {
                         double v = pl.VHor(st, f);
                         var path = crank || into[f + 1].Count > 0 ? CrankPath(L, a, b, run, gap, crank, pl.HoopDia(st), into[f + 1]) : null;
-                        double ua = za is not null ? HEnd(st, ea, a, c) : HStart(ea, a, c);
-                        double ub = zb is not null ? HEnd(st, eb, b, c) : HStart(eb, b, c);
+                        double ua = za is not null ? HEnd(st, ea, a, c) : InColumn(ea, v, c) ?? HStart(ea, a, c);
+                        double ub = zb is not null ? HEnd(st, eb, b, c) : InColumn(eb, v, c) ?? HStart(eb, b, c);
                         int dir = ub >= ua ? 1 : -1;
                         // thyerja: bari kalon brenda stafës pak para elementit skajor ose koloncinës së bashkimit (1:5)
                         double At(double u)
@@ -1263,6 +1280,21 @@ public static partial class WallDetailer
             ? e.Far + e.In * c
             : face + e.In * c;
 
+        /// <summary>Kolona me kënd ndaj murit: horizontalja mbaron ku faqja e përtejme e kolonës pret vijën e saj, me mbulesë edhe te cepi.</summary>
+        double? InColumn(WallEnd e, double v, double c)
+        {
+            if (e is not { Kind: EndKind.Column, Column: { Square: false } col }) return null;
+            var f = Beams.ColumnFootprint(col.El).Select(s.Local).ToList(); double res = e.Far;
+            foreach (var y in new[] { v - c, v, v + c })
+            {
+                var xs = new List<double>();
+                for (int i = 0; i < f.Count; i++) { P2 q = f[i], w = f[(i + 1) % f.Count]; if ((q.Y - y) * (w.Y - y) < 0) xs.Add(q.X + (w.X - q.X) * (y - q.Y) / (w.Y - q.Y)); }
+                if (xs.Count > 0) res = e.In > 0 ? Math.Max(res, xs.Min()) : Math.Min(res, xs.Max());
+            }
+            // pa kaluar te faqja e afërt e saj
+            return e.In > 0 ? Math.Min(res + c, e.Face) : Math.Max(res - c, e.Face);
+        }
+
         /// <summary>Copat ≤ 12 m me mbivendosje l0 (gjatësi të barabarta).</summary>
         IEnumerable<(double, double)> Split(double ua, double ub, int d)
         {
@@ -1307,6 +1339,7 @@ public static partial class WallDetailer
                     // ankorimi në kolonë: U që mbyll horizontalet te faqja e përtejme, brenda shufrave të kolonës
                     double In(int f) => Into(L, f).Where(q => ReferenceEquals(q.C, e.Column)).Select(q => q.In).DefaultIfEmpty(0).Max();
                     double ub = e.Far + e.In * c, ul = face + e.In * leg, wa = va - In(+1), wb = vb + In(-1);
+                    if (InColumn(e, wa, c) is { } ka && InColumn(e, wb, c) is { } kb) ub = e.In > 0 ? Math.Max(ka, kb) : Math.Min(ka, kb);
                     items.Add((z, new Bar(WallPart.EndCap, d, "U", new() { (ul, wa, z), (ub, wa, z), (ub, wb, z), (ul, wb, z) }, +1)));
                     break;
                 }

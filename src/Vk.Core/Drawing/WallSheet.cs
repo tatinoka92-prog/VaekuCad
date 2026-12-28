@@ -505,7 +505,7 @@ public static partial class WallSheet
     /// Prerjet në kolona të plota ndërmjet pamjes dhe skajit të djathtë: 1-1, 2-2 … lexohen nga lart poshtë, kolona pas kolone, të rreshtuara majtas;
     /// tabelat mbi kolonën e fundit, vendndodhja poshtë saj. Null kur nuk nxënë kështu.
     /// </summary>
-    static Drawing? InColumns(Box a, Drawing elev, List<Drawing> right, Drawing key)
+    internal static Drawing? InColumns(Box a, Drawing elev, List<Drawing> right, Drawing key)
     {
         static bool Table(Drawing b) => b.Name is "tabela" or "tabele" or "permbledhje";
         var tabs = right.Where(Table).ToList(); var secs = right.Where(b => !Table(b)).ToList(); if (tabs.Count == 0 || secs.Count == 0) return null;
@@ -896,7 +896,8 @@ public static partial class WallSheet
             }
         // te qoshja shufrat e dy mureve priten në mes të kolonës: emri vihet mbi to, me sfond
         void Names() { foreach (var c in cols) ColumnName(d, c.C, c.Poly, mask: items.Count(it => it.L.St.Columns.Any(x => x.El == c.C.El)) > 1, 
-            walls: items.SelectMany(it => it.L.St.Columns.Where(x => x.El == c.C.El).Select(x => Geo.BoundsOf(PlanRect(it.S, it.L.St, x.U0, x.U1).Select(M).ToList()))).ToList()); }
+            walls: items.SelectMany(it => it.L.St.Columns.Where(x => x.El == c.C.El).Select(x => Geo.BoundsOf(PlanRect(it.S, it.L.St, x.U0, x.U1).Select(M).ToList()))).ToList(),
+            strips: items.SelectMany(it => it.L.St.Columns.Where(x => x.El == c.C.El).Select(x => PlanRect(it.S, it.L.St, x.U0, x.U1).Select(M).ToList())).ToList()); }
 
         double barR(double dia) => Math.Max(dia / 2 * k, 0.35);
         foreach (var (s, pl, L) in items)

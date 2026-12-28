@@ -64,6 +64,31 @@ public class WallBendTests
         Assert.DoesNotContain(Hoops(x.R).Where(h => h.B.Curve.Count == 5).SelectMany(h => h.B.Curve), q => Math.Min(Off(q.XY, 0), Off(q.XY, deg)) > 105);
     }
 
+    /// <summary>Vija e murit te modeli e kalon qoshen: hekuri mbaron te qoshja, si betoni; kolona ngjitur me qoshen e mban vetë skajin e murit.</summary>
+    [Theory]
+    [InlineData(158, 480, false)] [InlineData(158, 480, true)] [InlineData(-150, 300, false)] [InlineData(158, 0, true)]
+    public void A_wall_line_that_passes_the_corner_gives_no_steel_outside_the_concrete(double deg, double over, bool column)
+    {
+        var p = new VkProject(); double a = deg * Math.PI / 180; P2 u = new P2(1, 0).Rot(a), back = u * -over;
+        for (int i = 0; i <= 2; i++) p.Levels.Add(new Level { Name = $"KATI {i}", Elev = 3000 * i });
+        for (int i = 0; i < 2; i++)
+        {
+            p.Elements.Add(Wall($"A{i}", new(5000, 0), new(0, 0), 3000 * i, 250, false));
+            p.Elements.Add(Wall($"B{i}", back, u * 5000, 3000 * i, 250, false));
+            if (!column) continue;
+            var c = u * 430 + u.Perp * -125;
+            p.Elements.Add(new Element { Id = $"C{i}", Mark = "K1", Cat = Cat.Column, Type = "K80x50", B = 800, H = 500, Angle = a, P1 = new P3(c.X, c.Y, 3000 * i), P2 = new P3(c.X, c.Y, 3000 * i + 3000) });
+        }
+        var log = new List<string>(); var r = WallDetailer.Run(p, new Urim(), log); Assert.Equal(over > 0, log.Any(x => x.Contains("e kalon qoshen")));
+        var col = p.Of(Cat.Column).Select(Beams.ColumnFootprint).FirstOrDefault();      // horizontalja që hyn te kolona është brenda betonit të saj
+        foreach (var s in r.Stacks) foreach (var b in s.Storeys.SelectMany(x => x.Bars)) for (int k = 0; k < b.Count; k++) foreach (var q in b.CurveAt(k).Where(q => q.Z is > 0 and < 5700))
+            Assert.True(col is not null && Geo.Inside(col, q.XY) || Math.Min(Off(q.XY, 0), Off(q.XY, deg)) <= 125, $"{b.Part} {b.Comment}: {q}");
+        if (!column) return;
+        // te kolona asnjë vertikale koloncine
+        var ends = r.Stacks.Where(s => Math.Abs(s.U.Cross(u)) < 0.01).SelectMany(s => s.Storeys).SelectMany(x => x.Bars).Where(b => b.Part == WallPart.EndVert).SelectMany(b => Enumerable.Range(0, b.Count).Select(k => b.CurveAt(k).MinBy(q => q.Z)!.XY)).ToList();
+        Assert.NotEmpty(ends); Assert.DoesNotContain(ends, q => q.Dot(u) < 850);
+    }
+
     [Theory, InlineData(111), InlineData(128), InlineData(160)]
     public void Verticals_sit_inside_the_bent_stirrup_and_close_enough(double deg)
     {
