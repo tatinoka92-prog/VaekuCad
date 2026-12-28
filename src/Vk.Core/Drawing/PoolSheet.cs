@@ -56,26 +56,29 @@ public static class PoolSheet
     }
 
     static PitBar B(PoolCase pc, string start) => pc.Bars.First(b => b.Name.StartsWith(start));
+    /// <summary>Pozicioni i murit me trashësi t (muret e pishinës mund të mos jenë njësoj).</summary>
+    static PitBar B(PoolCase pc, string start, double t) => pc.Bars.First(b => b.Name.StartsWith(start) && pc.On(b, t));
+    static (double L, double R) Tw(PoolCase pc, bool alongX) => alongX ? (pc.T[0], pc.T[1]) : (pc.T[2], pc.T[3]);
 
     static Geo3 Build(PoolCase pc, Urim r, bool alongX)
     {
         var g = new Geo3();
-        double L = g.L = alongX ? pc.Lx : pc.Ly, tw = pc.Tw, hb = pc.Hb, pr = pc.Proj, top = pc.ZWallTop, hc = r.PoolHaunch, kick = r.PoolKicker;
-        var c = g.Concrete;
-        c.Add(new P2(-tw - pr, 0)); c.Add(new P2(L + tw + pr, 0)); c.Add(new P2(L + tw + pr, hb));
-        if (pr > 0) c.Add(new P2(L + tw, hb));
-        c.Add(new P2(L + tw, top)); c.Add(new P2(L, top)); c.Add(new P2(L, hb + hc)); c.Add(new P2(L - hc, hb));
-        c.Add(new P2(hc, hb)); c.Add(new P2(0, hb + hc)); c.Add(new P2(0, top)); c.Add(new P2(-tw, top));
-        if (pr > 0) c.Add(new P2(-tw, hb));
-        c.Add(new P2(-tw - pr, hb));
+        double L = g.L = alongX ? pc.Lx : pc.Ly, hb = pc.Hb, pr = pc.Proj, top = pc.ZWallTop, hc = r.PoolHaunch, kick = r.PoolKicker;
+        var (tl, tr) = Tw(pc, alongX); var c = g.Concrete;
+        c.Add(new P2(-tl - pr, 0)); c.Add(new P2(L + tr + pr, 0)); c.Add(new P2(L + tr + pr, hb));
+        if (pr > 0) c.Add(new P2(L + tr, hb));
+        c.Add(new P2(L + tr, top)); c.Add(new P2(L, top)); c.Add(new P2(L, hb + hc)); c.Add(new P2(L - hc, hb));
+        c.Add(new P2(hc, hb)); c.Add(new P2(0, hb + hc)); c.Add(new P2(0, top)); c.Add(new P2(-tl, top));
+        if (pr > 0) c.Add(new P2(-tl, hb));
+        c.Add(new P2(-tl - pr, hb));
         // betoni i varfër dhe çakëlli
-        g.Shapes.Add((new List<P2> { new(-tw - pr - 100, -100), new(L + tw + pr + 100, -100), new(L + tw + pr + 100, 0), new(-tw - pr - 100, 0) }, Layers.LeanFill, true));
+        g.Shapes.Add((new List<P2> { new(-tl - pr - 100, -100), new(L + tr + pr + 100, -100), new(L + tr + pr + 100, 0), new(-tl - pr - 100, 0) }, Layers.LeanFill, true));
         // nyja e derdhjes mbi kicker dhe kordoni hidrofil
         foreach (bool left in new[] { true, false })
         {
-            double X(double x) => left ? x : L - x;
-            g.Shapes.Add((new List<P2> { new(X(-tw), hb + kick), new(X(0), hb + kick) }, Layers.Thin, false));
-            double xm = -tw / 2;
+            double X(double x) => left ? x : L - x; double t = left ? tl : tr;
+            g.Shapes.Add((new List<P2> { new(X(-t), hb + kick), new(X(0), hb + kick) }, Layers.Thin, false));
+            double xm = -t / 2;
             var strip = new List<P2> { new(X(xm - 10), hb + kick - 12), new(X(xm + 10), hb + kick - 12), new(X(xm + 10), hb + kick + 12), new(X(xm - 10), hb + kick + 12) };
             g.Shapes.Add((strip, Layers.InsulationFill, true));
             // membrana në faqen e ujit
@@ -85,11 +88,11 @@ public static class PoolSheet
         string wallSet = alongX ? "muret e shkurtra" : "muret e gjata";
         var hW = B(pc, "horizontale uji – " + wallSet); var hE = B(pc, "horizontale dheu – " + wallSet);
         var two = B(pc, "2Ø12 në majë – " + (alongX ? "muret e shkurtra" : "muret e gjata"));
-        var uTop = B(pc, "U në majë");
         foreach (bool left in new[] { true, false })
         {
             P2 F(P2 q) => left ? q : new P2(L - q.X, q.Y);
-            foreach (var bar in new[] { B(pc, "vertikale faqja e ujit"), B(pc, "vertikale faqja e dheut"), uTop, B(pc, "diagonale mur–fund") })
+            double t = left ? tl : tr; var uTop = B(pc, "U në majë", t);
+            foreach (var bar in new[] { B(pc, "vertikale faqja e ujit"), B(pc, "vertikale faqja e dheut", t), uTop, B(pc, "diagonale mur–fund") })
                 g.Lines.Add((bar.Path.Select(F).ToList(), bar, left));
             int rows = (int)Math.Floor((pc.H - 50 - 75) / pc.SH + 1e-9) + 1;
             for (int j = 0; j < rows; j++)
@@ -97,7 +100,7 @@ public static class PoolSheet
                 double z = hb + 75 + j * pc.SH;
                 if (z < hb + hc + 20) z = hb + hc + 20 + j * 0;
                 g.Dots.Add((F(new P2(pc.XHW, z)), pc.DiaH, hW, left));
-                g.Dots.Add((F(new P2(pc.XHE, z)), pc.DiaH, hE, left));
+                g.Dots.Add((F(new P2(pc.XHE(t), z)), pc.DiaH, hE, left));
             }
             double dU = uTop.Dia, zt = uTop.Path[1].Y;
             g.Dots.Add((F(new P2(uTop.Path[2].X - dU / 2 - 7, zt - dU / 2 - 7)), 12, two, left));
@@ -109,13 +112,14 @@ public static class PoolSheet
         {
             var bar = B(pc, nm);
             var path = bar.Path;
-            if (path.Count == 2 && path[^1].X < L / 2) path = new List<P2> { path[0], new(L + tw + pr - 50, path[0].Y) };   // copat: vija e plotë
+            // copat: vija e plotë nga skaji në skaj (këmba e dytë pasqyrë e së parës)
+            if (bar.Note.Contains("copa")) { P2 Mr(P2 q) => new(L + tr - tl - q.X, q.Y); path = path.Count == 2 ? new List<P2> { path[0], Mr(path[0]) } : new List<P2> { path[0], path[1], Mr(path[1]), Mr(path[0]) }; }
             g.Lines.Add((path, bar, true));
         }
         var bo = B(pc, "fundi poshtë " + oth); var to = B(pc, "fundi sipër " + oth);
         double zbo = alongX ? pc.ZBY : pc.ZBX, zto = alongX ? pc.ZTY : pc.ZTX;
-        for (double x = -tw - pr + 50; x <= L + tw + pr - 50 + 1; x += bo.Spacing) g.Dots.Add((new P2(x, zbo), bo.Dia, bo, true));
-        for (double x = -tw - pr + 50; x <= L + tw + pr - 50 + 1; x += to.Spacing) g.Dots.Add((new P2(x, zto), to.Dia, to, true));
+        for (double x = -tl - pr + 50; x <= L + tr + pr - 50 + 1; x += bo.Spacing) g.Dots.Add((new P2(x, zbo), bo.Dia, bo, true));
+        for (double x = -tl - pr + 50; x <= L + tr + pr - 50 + 1; x += to.Spacing) g.Dots.Add((new P2(x, zto), to.Dia, to, true));
         // një kalorës në mes
         var ch = B(pc, "kalorës");
         double zc = (alongX ? pc.ZBY : pc.ZBX) + pc.DiaBB / 2 + 6, xc = Math.Min(L * 0.5, 1150) - 125;
@@ -193,10 +197,10 @@ public static class PoolSheet
     static Drawing Section(PoolCase pc, Urim r, bool alongX, int scale)
     {
         var g = Build(pc, r, alongX);
-        double k = 1.0 / scale, L = g.L, tw = pc.Tw, pr = pc.Proj, hb = pc.Hb, top = pc.ZWallTop;
-        bool brk = L > 4200; double keep = 1500;
+        double k = 1.0 / scale, L = g.L, pr = pc.Proj, hb = pc.Hb, top = pc.ZWallTop;
+        var (tl, tr) = Tw(pc, alongX); bool brk = L > 4200; double keep = 1500;
         var d = new Drawing(alongX ? "prerja a-a" : "prerja b-b") { Tag = $"{PoolDesign.Kind}:{pc.Id}@{scale}" };
-        double xa = -tw - pr - 150, xb = L + tw + pr + 150;
+        double xa = -tl - pr - 150, xb = L + tr + pr + 150;
         var wins = brk
             ? new List<(Box, double)> { (new Box(xa, -300, keep, top + 10), 0), (new Box(L - keep, -300, xb, top + 10), L - 2 * keep) }
             : new List<(Box, double)> { (new Box(xa, -300, xb, top + 10), 0) };
@@ -211,11 +215,11 @@ public static class PoolSheet
         if (!pc.Suspended)
             foreach (bool left in new[] { true, false })
             {
-                double x0 = left ? -tw - pr : L + tw + pr, sg = left ? -1 : 1;
+                double x0 = left ? -tl - pr : L + tr + pr, sg = left ? -1 : 1;
                 var g0 = M(x0, top); var g1 = M(x0 + sg * 700, top);
                 d.L(g0, g1, Layers.Soil);
                 for (double t = 0.6; t < Math.Abs(g1.X - g0.X); t += 1.6) d.L(g0 + new P2(sg * t, 0), g0 + new P2(sg * t - 0.8, -0.8), Layers.Soil);
-                d.L(M(left ? -tw : L + tw, top), M(left ? -tw : L + tw, hb), Layers.Membrane);
+                d.L(M(left ? -tl : L + tr, top), M(left ? -tl : L + tr, hb), Layers.Membrane);
             }
         // niveli i ujit
         double zw = hb + pc.Hw;
@@ -224,14 +228,14 @@ public static class PoolSheet
         d.Add(new Hatch(new List<P2> { wm, wm + new P2(-0.9, 1.4), wm + new P2(0.9, 1.4) }, Layers.Text));
         d.T(wm + new P2(1.4, 0.4), 1.8, $"{Num.Level(pc.ZBot + pc.Hw)} niveli i ujit", Layers.Text, HA.Left, VA.Bottom);
         // kuotat
-        d.LevelMark(M(L + tw + pr + 380, top), $"{Num.Level(pc.ZTop)}  maja e murit", "", false);
+        d.LevelMark(M(L + tr + pr + 380, top), $"{Num.Level(pc.ZTop)}  maja e murit", "", false);
         d.LevelMark(M(brk ? L - keep + 650 : L * 0.72, hb), $"{Num.Level(pc.ZBot)}  fundi", "", false);
 
         // ---- etiketat
         double ly = 0;
         void Left(P2 at, PitBar b, string s, double z)
         {
-            var lt = new P2(M(-tw - pr, 0).X - 9, z);
+            var lt = new P2(M(-tl - pr, 0).X - 9, z);
             d.L(at, lt + new P2(0.4, 0), Layers.Thin);
             PileSheet.Tag(d, lt, b.Nr, s, false, 1.8);
         }
@@ -242,15 +246,17 @@ public static class PoolSheet
             PileSheet.Tag(d, lt, b.Nr, s, true, 1.8);
         }
         string Ms(PitBar b) => b.Spacing > 0 ? $"Ø{b.Dia:0}/{Num.Cm5(b.Spacing)}" : $"{b.Count}Ø{b.Dia:0}";
-        var vW = B(pc, "vertikale faqja e ujit"); var vE = B(pc, "vertikale faqja e dheut"); var uT = B(pc, "U në majë"); var dg = B(pc, "diagonale mur–fund");
+        var vW = B(pc, "vertikale faqja e ujit"); var vE = B(pc, "vertikale faqja e dheut", tl); var uT = B(pc, "U në majë", tl); var dg = B(pc, "diagonale mur–fund");
         string wallSet = alongX ? "muret e shkurtra" : "muret e gjata";
         var hW = B(pc, "horizontale uji – " + wallSet); var hE = B(pc, "horizontale dheu – " + wallSet); var two = B(pc, "2Ø12 në majë – " + wallSet);
         double zTop = M(0, top).Y, zB = M(0, hb).Y;
+        // muri i djathtë me trashësi tjetër: pozicioni i tij te e njëjta etiketë
+        string Rt(string start) => tl == tr ? "" : B(pc, start, tr) is { } q ? $"; djathtas ({q.Nr}) L={Num.Cm(q.Length)}" : "";
         // majtas, jashtë murit: dheu, horizontalet e dheut, U e majës, 2Ø12
-        Left(M(vE.Path[2].X, hb + pc.H * 0.62), vE, $"{Ms(vE)} L={Num.Cm(vE.Length)}", zB + (zTop - zB) * 0.62);
-        Left(M(pc.XHE, hb + 75 + pc.SH * 2), hE, $"{Ms(hE)} horizontale", zB + (zTop - zB) * 0.36);
-        Left(M((uT.Path[1].X + uT.Path[2].X) / 2, uT.Path[1].Y), uT, $"{Ms(uT)} L={Num.Cm(uT.Length)}", zTop + 4.5);
-        Left(M(two.Path.Count > 0 ? -pc.Tw / 2 : 0, top - 120), two, "2Ø12", zTop + 9);
+        Left(M(vE.Path[2].X, hb + pc.H * 0.62), vE, $"{Ms(vE)} L={Num.Cm(vE.Length)}{Rt("vertikale faqja e dheut")}", zB + (zTop - zB) * 0.62);
+        Left(M(pc.XHE(tl), hb + 75 + pc.SH * 2), hE, $"{Ms(hE)} horizontale", zB + (zTop - zB) * 0.36);
+        Left(M((uT.Path[1].X + uT.Path[2].X) / 2, uT.Path[1].Y), uT, $"{Ms(uT)} L={Num.Cm(uT.Length)}{Rt("U në majë")}", zTop + 4.5);
+        Left(M(two.Path.Count > 0 ? -tl / 2 : 0, top - 120), two, "2Ø12", zTop + 9);
         // brenda pishinës: uji, horizontalet e ujit, diagonalja
         In(M(vW.Path[2].X, hb + pc.H * 0.78), vW, $"{Ms(vW)} L={Num.Cm(vW.Length)}", zB + (zTop - zB) * 0.80);
         In(M(pc.XHW, hb + 75 + pc.SH * 4), hW, $"{Ms(hW)} horizontale", zB + (zTop - zB) * 0.58);
@@ -277,14 +283,14 @@ public static class PoolSheet
         Under(M(chp[3].X, chp[3].Y), ch, "kalorës Ø12, 1 copë/m²", 9, 20.5);
         // kuotat
         var e = d.Extents;
-        double xr = M(L + tw + pr, 0).X + 4;
+        double xr = M(L + tr + pr, 0).X + 4;
         d.Add(new Dim(new P2(xr, 0), new P2(xr, hb * k), 0, scale, Layers.Dim));
         d.Add(new Dim(new P2(xr, hb * k), new P2(xr, top * k), 0, scale, Layers.Dim));
         double yd = e.MinY - 4;
-        d.Add(new Dim(new P2(M(-tw, 0).X, yd), new P2(M(0, 0).X, yd), 0, scale, Layers.Dim));
+        d.Add(new Dim(new P2(M(-tl, 0).X, yd), new P2(M(0, 0).X, yd), 0, scale, Layers.Dim));
         d.Add(new Dim(new P2(M(0, 0).X, yd), new P2(M(L, 0).X, yd), 0, scale, Layers.Dim, brk ? $"{Num.Cm(L)}" : null));
-        d.Add(new Dim(new P2(M(L, 0).X, yd), new P2(M(L + tw, 0).X, yd), 0, scale, Layers.Dim));
-        d.T(new P2(M(-tw, 0).X, yd - 4), 1.6, $"kicker {Num.Cm(r.PoolKicker)} cm me kordon hidrofil; pjerrësim {Num.Cm(r.PoolHaunch)}×{Num.Cm(r.PoolHaunch)}; beton i varfër C12/15 10 cm mbi çakëll 15–20 cm",
+        d.Add(new Dim(new P2(M(L, 0).X, yd), new P2(M(L + tr, 0).X, yd), 0, scale, Layers.Dim));
+        d.T(new P2(M(-tl, 0).X, yd - 4), 1.6, $"kicker {Num.Cm(r.PoolKicker)} cm me kordon hidrofil; pjerrësim {Num.Cm(r.PoolHaunch)}×{Num.Cm(r.PoolHaunch)}; beton i varfër C12/15 10 cm mbi çakëll 15–20 cm",
             Layers.Text, HA.Left, VA.Top);
         var ee = d.Extents;
         d.ViewTitle(new P2(ee.MinX, ee.MaxY + 4), alongX ? $"PRERJA a-a – GJATË PISHINËS {pc.Mark}" : $"PRERJA b-b – TËRTHOR", $"SH. 1:{scale}");
@@ -300,39 +306,39 @@ public static class PoolSheet
 
     static Drawing Plan(PoolCase pc, int scale)
     {
-        double k = 1.0 / scale, Lx = pc.Lx, Ly = pc.Ly, tw = pc.Tw, pr = pc.Proj, hc = 150;
+        double k = 1.0 / scale, Lx = pc.Lx, Ly = pc.Ly, t0 = pc.T[0], t1 = pc.T[1], t2 = pc.T[2], t3 = pc.T[3], pr = pc.Proj, hc = 150;
         var d = new Drawing("plani") { Tag = $"{PoolDesign.Kind}:{pc.Id}@{scale}" };
         P2 M(double x, double y) => new(x * k, y * k);
         List<P2> R(double x0, double y0, double x1, double y1) => new() { M(x0, y0), M(x1, y0), M(x1, y1), M(x0, y1) };
-        var outer = R(-tw - pr, -tw - pr, Lx + tw + pr, Ly + tw + pr);
-        d.Add(new Hatch(R(-tw, -tw, Lx + tw, Ly + tw), Layers.ConcreteFill));
+        var outer = R(-t0 - pr, -t2 - pr, Lx + t1 + pr, Ly + t3 + pr);
+        d.Add(new Hatch(R(-t0, -t2, Lx + t1, Ly + t3), Layers.ConcreteFill));
         var inner = new List<P2> { M(hc, 0), M(Lx - hc, 0), M(Lx, hc), M(Lx, Ly - hc), M(Lx - hc, Ly), M(hc, Ly), M(0, Ly - hc), M(0, hc) };
         d.Add(new Hatch(inner, Layers.PlanPool));
-        d.Add(new PLine(R(-tw, -tw, Lx + tw, Ly + tw), true, Layers.Concrete));
+        d.Add(new PLine(R(-t0, -t2, Lx + t1, Ly + t3), true, Layers.Concrete));
         if (pr > 0) d.Add(new PLine(outer, true, Layers.Concrete));
         d.Add(new PLine(inner, true, Layers.Concrete));
         d.T(M(Lx / 2, Ly * 0.62), 2.2, $"PISHINA {pc.Mark}", Layers.Text, HA.Center, VA.Bottom, 0, true);
         d.T(M(Lx / 2, Ly * 0.62) + new P2(0, -1.0), 1.8, $"fundi {Num.Level(pc.ZBot)}, h = {Num.Cm(pc.Hb)}; uji {Num.Level(pc.ZBot + pc.Hw)}", Layers.Text, HA.Center, VA.Top);
         // shufrat përfaqësuese të fundit (poshtë)
         var bx = B(pc, "fundi poshtë X"); var by = B(pc, "fundi poshtë Y");
-        d.L(M(-tw - pr + 50, Ly * 0.3), M(Lx + tw + pr - 50, Ly * 0.3), Layers.Bar);
+        d.L(M(-t0 - pr + 50, Ly * 0.3), M(Lx + t1 + pr - 50, Ly * 0.3), Layers.Bar);
         PileSheet.Tag(d, M(Lx * 0.55, Ly * 0.3) + new P2(0, 1.6), bx.Nr, $"{bx.Count}Ø{bx.Dia:0}/{Num.Cm5(bx.Spacing)} L={Num.Cm(bx.Length)} poshtë", true, 1.8);
-        d.L(M(Lx * 0.18, -tw - pr + 50), M(Lx * 0.18, Ly + tw + pr - 50), Layers.Bar);
+        d.L(M(Lx * 0.18, -t2 - pr + 50), M(Lx * 0.18, Ly + t3 + pr - 50), Layers.Bar);
         PileSheet.Tag(d, M(Lx * 0.18, Ly * 0.8) + new P2(0.8, 0), by.Nr, $"{by.Count}Ø{by.Dia:0}/{Num.Cm5(by.Spacing)} L={Num.Cm(by.Length)}", true, 1.8);
         // prerjet dhe detaji
-        PileSheet.Cut(d, M(-tw - pr - 1000, Ly * 0.5), M(Lx + tw + pr + 1000, Ly * 0.5), new P2(0, 1), "a");
-        PileSheet.Cut(d, M(Lx * 0.7, -tw - pr - 1000), M(Lx * 0.7, Ly + tw + pr + 450), new P2(-1, 0), "b");
+        PileSheet.Cut(d, M(-t0 - pr - 1000, Ly * 0.5), M(Lx + t1 + pr + 1000, Ly * 0.5), new P2(0, 1), "a");
+        PileSheet.Cut(d, M(Lx * 0.7, -t2 - pr - 1000), M(Lx * 0.7, Ly + t3 + pr + 450), new P2(-1, 0), "b");
         d.Add(new Circle(M(0, Ly), 600 * k, Layers.Thin));
         d.T(M(0, Ly) + new P2(-600 * k - 0.8, 600 * k * 0.7), 2.2, "D1", Layers.Title, HA.Right, VA.Bottom, 0, true);
         // kuotat
-        double yd = M(0, -tw - pr).Y - 6;
-        d.Add(new Dim(new P2(M(-tw, 0).X, yd), new P2(M(0, 0).X, yd), 0, scale, Layers.Dim));
+        double yd = M(0, -t2 - pr).Y - 6;
+        d.Add(new Dim(new P2(M(-t0, 0).X, yd), new P2(M(0, 0).X, yd), 0, scale, Layers.Dim));
         d.Add(new Dim(new P2(M(0, 0).X, yd), new P2(M(Lx, 0).X, yd), 0, scale, Layers.Dim));
-        d.Add(new Dim(new P2(M(Lx, 0).X, yd), new P2(M(Lx + tw, 0).X, yd), 0, scale, Layers.Dim));
-        d.Add(new Dim(new P2(M(-tw, 0).X, yd - 5), new P2(M(Lx + tw, 0).X, yd - 5), 0, scale, Layers.Dim));
-        double xd = M(Lx + tw + pr, 0).X + 6;
+        d.Add(new Dim(new P2(M(Lx, 0).X, yd), new P2(M(Lx + t1, 0).X, yd), 0, scale, Layers.Dim));
+        d.Add(new Dim(new P2(M(-t0, 0).X, yd - 5), new P2(M(Lx + t1, 0).X, yd - 5), 0, scale, Layers.Dim));
+        double xd = M(Lx + t1 + pr, 0).X + 6;
         d.Add(new Dim(new P2(xd, M(0, Ly).Y), new P2(xd, M(0, 0).Y), 0, scale, Layers.Dim));
-        d.Add(new Dim(new P2(xd + 5, M(0, Ly + tw).Y), new P2(xd + 5, M(0, -tw).Y), 0, scale, Layers.Dim));
+        d.Add(new Dim(new P2(xd + 5, M(0, Ly + t3).Y), new P2(xd + 5, M(0, -t2).Y), 0, scale, Layers.Dim));
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4), "PLANI I FUNDIT TË PISHINËS", $"SH. 1:{scale}");
         return d;
@@ -341,44 +347,45 @@ public static class PoolSheet
     /// <summary>D1: qoshja e mureve në plan – horizontalet e të dy faqeve, U-të horizontale me këmbët l0 dhe diagonalja në pjerrësim.</summary>
     static Drawing Corner(PoolCase pc, Urim r, int scale)
     {
-        double k = 1.0 / scale, tw = pc.Tw, hc = r.PoolHaunch, ext = 750;
+        double k = 1.0 / scale, ta = pc.T[3], tb = pc.T[0], hc = r.PoolHaunch, ext = 750;
         var d = new Drawing("detaji D1") { Tag = $"{PoolDesign.Kind}:{pc.Id}@{scale}" };
         P2 M(double x, double y) => new(x * k, y * k);
-        // qoshja e brendshme në (0,0); muri A gjatë x (y ∈ [−tw, 0]), muri B gjatë y (x ∈ [−tw, 0]); uji në x > 0, y > 0
-        var poly = new List<P2> { M(-tw, -tw), M(ext, -tw), M(ext, 0), M(hc, 0), M(0, hc), M(0, ext), M(-tw, ext) };
+        // qoshja e brendshme në (0,0); muri A gjatë x (y ∈ [−ta, 0]), muri B gjatë y (x ∈ [−tb, 0]); uji në x > 0, y > 0
+        var poly = new List<P2> { M(-tb, -ta), M(ext, -ta), M(ext, 0), M(hc, 0), M(0, hc), M(0, ext), M(-tb, ext) };
         d.Add(new Hatch(poly, Layers.ConcreteFill));
         d.Add(new PLine(poly, true, Layers.Concrete));
-        PileSheet.Zig(d, M(ext, -tw - 60), M(ext, 60));
-        PileSheet.Zig(d, M(-tw - 60, ext), M(60, ext));
+        PileSheet.Zig(d, M(ext, -ta - 60), M(ext, 60));
+        PileSheet.Zig(d, M(-tb - 60, ext), M(60, ext));
         // membrana në faqen e ujit
         d.Add(new PLine(new List<P2> { M(ext, 8), M(hc + 3, 8), M(8, hc + 3), M(8, ext) }, false, Layers.Membrane));
         var hWA = B(pc, "horizontale uji – muret e gjata"); var hEA = B(pc, "horizontale dheu – muret e gjata");
         var hWB = B(pc, "horizontale uji – muret e shkurtra"); var hEB = B(pc, "horizontale dheu – muret e shkurtra");
-        var u = B(pc, "U horizontale"); var dg = B(pc, "diagonale te qoshet"); var vW = B(pc, "vertikale faqja e ujit"); var vE = B(pc, "vertikale faqja e dheut");
-        double yw = pc.XHW, ye = pc.XHE, dh = pc.DiaH;
+        var u = B(pc, "U horizontale", ta); var dg = B(pc, "diagonale te qoshet"); var vW = B(pc, "vertikale faqja e ujit"); var vE = B(pc, "vertikale faqja e dheut", tb);
+        double yw = pc.XHW, ye = pc.XHE(ta), xe = pc.XHE(tb), dh = pc.DiaH;
         void Ln(params P2[] q) => d.Add(new PLine(q.ToList(), false, Layers.Bar));
         // horizontalet (A gjatë x, B gjatë y): të ujit mbarojnë te mbulesa e murit tjetër, të dheut kthejnë qoshen me U
-        Ln(M(pc.CW, yw), M(ext, yw)); Ln(M(-tw + pc.CE, ye), M(ext, ye));
-        Ln(M(yw, pc.CW), M(yw, ext)); Ln(M(ye, -tw + pc.CE), M(ye, ext));
+        Ln(M(pc.CW, yw), M(ext, yw)); Ln(M(-tb + pc.CE, ye), M(ext, ye));
+        Ln(M(yw, pc.CW), M(yw, ext)); Ln(M(xe, -ta + pc.CE), M(xe, ext));
         // U-të: këmbët pranë horizontaleve, kthesa brenda murit tjetër
         double leg = u.Path[0].X, o = 16;
-        double xb = -tw + pc.CE + dh + o;
+        double xb = -tb + pc.CE + dh + o, yb = -ta + pc.CE + dh + o;
         Ln(M(xb + leg, yw - o), M(xb, yw - o), M(xb, ye + o), M(xb + leg, ye + o));
-        Ln(M(yw - o, xb + leg), M(yw - o, xb), M(ye + o, xb), M(ye + o, xb + leg));
+        Ln(M(yw - o, yb + leg), M(yw - o, yb), M(xe + o, yb), M(xe + o, yb + leg));
         // shufra e pjerrësimit (e përkulur, këmbët ≥ lbd)
         Ln(dg.Path.Select(q => M(q.X, q.Y)).ToArray());
         var a0 = dg.Path[1]; var a1 = dg.Path[2];
         // vertikalet si pika
         double R(double dia) => Math.Max(0.35, dia / 2 * k);
         for (double s = pc.CW + 60; s < ext - 40; s += pc.SVW) { d.Add(new Circle(M(s, pc.XVW), R(pc.DiaVW), Layers.Bar, true)); d.Add(new Circle(M(pc.XVW, s), R(pc.DiaVW), Layers.Bar, true)); }
-        for (double s = -tw + pc.CE + 40; s < ext - 40; s += pc.SVE) { d.Add(new Circle(M(s, pc.XVE), R(pc.DiaVE), Layers.Bar, true)); if (s > -tw + pc.CE + 41) d.Add(new Circle(M(pc.XVE, s), R(pc.DiaVE), Layers.Bar, true)); }
+        for (double s = -tb + pc.CE + 40; s < ext - 40; s += pc.SVE) d.Add(new Circle(M(s, pc.XVE(ta)), R(pc.DiaVE), Layers.Bar, true));
+        for (double s = -ta + pc.CE + 40 + pc.SVE; s < ext - 40; s += pc.SVE) d.Add(new Circle(M(pc.XVE(tb), s), R(pc.DiaVE), Layers.Bar, true));
         string Ms(PitBar b) => $"Ø{b.Dia:0}/{Num.Cm5(b.Spacing)}";
         // etiketat: horizontalet në skajet e ndërprerjeve, të tjerat në një kolonë brenda pishinës
         PileSheet.Tag(d, M(ext, yw) + new P2(1.5, 0), hWA.Nr, $"{Ms(hWA)} uji", true, 1.8);
         PileSheet.Tag(d, M(ext, ye) + new P2(1.5, 0), hEA.Nr, $"{Ms(hEA)} dheu", true, 1.8);
-        var tb = M(yw, ext) + new P2(0, 2.5); d.L(M(yw, ext), tb, Layers.Thin);
-        PileSheet.Tag(d, tb, hWB.Nr, $"{Ms(hWB)} uji", true, 1.8);
-        var te = M(ye, ext) + new P2(0, 6.5); d.L(M(ye, ext), te, Layers.Thin);
+        var tw = M(yw, ext) + new P2(0, 2.5); d.L(M(yw, ext), tw, Layers.Thin);
+        PileSheet.Tag(d, tw, hWB.Nr, $"{Ms(hWB)} uji", true, 1.8);
+        var te = M(xe, ext) + new P2(0, 6.5); d.L(M(xe, ext), te, Layers.Thin);
         PileSheet.Tag(d, te, hEB.Nr, $"{Ms(hEB)} dheu", false, 1.8);
         double xt = M(ext * 0.36, 0).X;
         void Col(P2 at, double yt, PitBar b, string s) { var lt = new P2(xt, M(0, yt).Y); d.L(at, lt + new P2(-0.4, 0), Layers.Thin); PileSheet.Tag(d, lt, b.Nr, s, true, 1.8); }
@@ -388,12 +395,12 @@ public static class PoolSheet
         Col(M(ext * 0.72, pc.XVW), ext * 0.24, vW, $"{Ms(vW)} vertikale uji");
         d.T(M(ext * 0.36, ext * 0.72), 1.6, $"pjerrësim {Num.Cm(hc)}×{Num.Cm(hc)} cm", Layers.Text, HA.Left, VA.Middle);
         d.L(M(hc * 0.55, hc * 0.55), M(ext * 0.36, ext * 0.72) + new P2(-0.4, 0), Layers.Thin);
-        var ve = M(pc.XVE, ext * 0.55); var vt = ve + new P2(-6, 0);
+        var ve = M(pc.XVE(tb), ext * 0.55); var vt = ve + new P2(-6, 0);
         d.L(ve, vt + new P2(0.4, 0), Layers.Thin);
         PileSheet.Tag(d, vt, vE.Nr, $"{Ms(vE)}", false, 1.8);
         // kuotat
-        d.Add(new Dim(M(-tw, -tw - 120) + new P2(0, -3), M(0, -tw - 120) + new P2(0, -3), 0, scale, Layers.Dim));
-        d.Add(new Dim(M(0, -tw - 120) + new P2(0, -3), M(hc, -tw - 120) + new P2(0, -3), 0, scale, Layers.Dim));
+        d.Add(new Dim(M(-tb, -ta - 120) + new P2(0, -3), M(0, -ta - 120) + new P2(0, -3), 0, scale, Layers.Dim));
+        d.Add(new Dim(M(0, -ta - 120) + new P2(0, -3), M(hc, -ta - 120) + new P2(0, -3), 0, scale, Layers.Dim));
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4), "DETAJI D1 – QOSHJA E MUREVE (PLAN)", $"SH. 1:{scale}");
         return d;
@@ -403,7 +410,7 @@ public static class PoolSheet
     static Drawing Joint(PoolCase pc, Urim r, int scale)
     {
         var g = Build(pc, r, true);
-        double k = 1.0 / scale, tw = pc.Tw, hb = pc.Hb;
+        double k = 1.0 / scale, tw = pc.T[0], hb = pc.Hb;
         var w = new Box(-tw - pc.Proj - 120, -150, 600, hb + 560);
         var d = new Drawing("detaji D2") { Tag = $"{PoolDesign.Kind}:{pc.Id}@{scale}" };
         Render(d, g, k, new[] { (w, w.MinX * 0) });
@@ -411,7 +418,7 @@ public static class PoolSheet
         PileSheet.Zig(d, M(w.MaxX, -120), M(w.MaxX, hb + 60));
         PileSheet.Zig(d, M(-tw - 60, w.MaxY), M(60, w.MaxY));
         void T(P2 at, P2 lt, PitBar b, string s, bool right) { d.L(at, lt, Layers.Thin); PileSheet.Tag(d, lt, b.Nr, s, right, 1.8); }
-        var vW = B(pc, "vertikale faqja e ujit"); var vE = B(pc, "vertikale faqja e dheut"); var dg = B(pc, "diagonale mur–fund");
+        var vW = B(pc, "vertikale faqja e ujit"); var vE = B(pc, "vertikale faqja e dheut", tw); var dg = B(pc, "diagonale mur–fund");
         var bt = B(pc, "fundi sipër X"); var bb = B(pc, "fundi poshtë X");
         T(M(vW.Path[2].X, hb + 360), M(vW.Path[2].X, hb + 360) + new P2(12, 3), vW, $"Ø{vW.Dia:0}/{Num.Cm5(vW.Spacing)} fitil L, këmba {Num.Cm(vW.Path[0].X - vW.Path[1].X)}", true);
         T(M(vE.Path[2].X, hb + 430), M(vE.Path[2].X, hb + 430) + new P2(-8, 0), vE, $"Ø{vE.Dia:0}/{Num.Cm5(vE.Spacing)}", false);
@@ -455,7 +462,7 @@ public static class PoolSheet
         return Blocks.Table($"TË DHËNAT E PROJEKTIMIT (EN 1992-3 klasa 1; M kNm/m, As mm²/m, wk mm)", head, w, rows);
     }
 
-    static List<string> Notes(VkProject p, Urim r, PoolCase pc) => new()
+    static List<string> Notes(VkProject p, Urim r, PoolCase pc) => new List<string>
     {
         $"Betoni C30/37 XD2 (faqja e ujit) / XC2 (dheu), w/c ≤ 0.50, çimento ≥ 320 kg/m³, kujdesja ≥ 7 ditë; çeliku {p.Info.Steel}. Gjatësitë në cm, kuotat në m.",
         $"Mbulesa: faqja e ujit {pc.CW / 10:0} cm, faqja e dheut {pc.CE / 10:0.#} cm, fundi poshtë {pc.CB / 10:0} cm (mbi beton të varfër). Horizontalet në shtresën e jashtme.",
@@ -466,6 +473,7 @@ public static class PoolSheet
         "Qoshet e mureve: U horizontale në të dy faqet me këmbët 60Ø dhe diagonale në faqen e brendshme (EC2 Aneksi J). Maja: U + 2Ø12. Lidhëset vetëm të mbyllura (kalorës).",
         "Vrimat (skimer, dritat, hyrjet) me tuba me flanxhë të derdhura në vend: shufrat e ndërprera zëvendësohen në çdo anë (min 2Ø12) + 2Ø12 diagonale L = 100 cm në qoshe.",
         "Hidroizolimi: membranë çimentoje fleksibile 2–3 mm me rrjetë në qoshe + pllaka. Nën fund: beton i varfër 10 cm, çakëll kullues 15–20 cm me gjeotekstil, drenazh perimetral.",
+        pc.Ts.Count > 1 ? $"Muret nuk kanë të njëjtën trashësi ({pc.TText} cm): pozicionet «muri …» në tabelë u takojnë mureve me atë trashësi; rrjeta është e njëjtë." : "",
         "Prova e mbushjes para mbushjes së dheut: mbushje deri në nivelin e tejderdhjes, 7 ditë stabilizim + 7 ditë provë; ulja ≤ min(Hw/500, 10 mm).",
-    };
+    }.Where(x => x.Length > 0).ToList();
 }

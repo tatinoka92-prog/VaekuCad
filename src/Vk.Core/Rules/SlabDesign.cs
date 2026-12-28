@@ -328,7 +328,7 @@ public static class SlabDesign
             fd.Notes.Add($"Rampa {(sl.Mark.Length > 0 ? sl.Mark : "R")} ({sl.Type}): armimi në fletët K-RA (skema tërthore/gjatësore, gjunjët, skaji i lirë).");
         // pishinat (fundi + 4 mure) armohen në fletët K-PI (PoolDesign, EN 1992-3)
         var ownPools = fl.Slabs.Where(sl => sl.Kind == SlabKind.Pool && p.Elements.FirstOrDefault(e => e.Id == sl.Id) is { } pe && PoolDesign.IsPoolSlab(pe)
-                                            && pe.Rebar.Count == 0 && PoolDesign.WallsOf(p, pe).Count >= 4).ToHashSet();
+                                            && pe.Rebar.Count == 0 && PoolDesign.Why(p, pe).Length == 0).ToHashSet();
         foreach (var sl in ownPools)
             fd.Notes.Add($"Pishina {(sl.Mark.Length > 0 ? sl.Mark : "P")} ({sl.Type}): armimi i fundit dhe i mureve në fletët K-PI (EN 1992-3).");
         if (fl.Slabs.Any(sl => PlanSheet.IsJoist(sl.Kind)))

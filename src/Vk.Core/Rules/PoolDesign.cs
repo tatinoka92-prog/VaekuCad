@@ -22,6 +22,13 @@ public sealed class PoolCase
     public double Lx { get; init; }
     public double Ly { get; init; }
     public double Tw { get; init; }
+    /// <summary>Trashësia e çdo muri: majtas, djathtas (muret e shkurtra), poshtë, sipër (muret e gjata); Tw = më e madhja.</summary>
+    public double[] T { get; init; } = new double[4];
+    public List<double> Ts => T.Distinct().OrderByDescending(t => t).ToList();
+    public string TText => string.Join("/", Ts.Select(t => Num.Cm(t)));
+    /// <summary>Emri i pozicionit për murin me trashësi t; shtesa del vetëm kur muret nuk janë njësoj.</summary>
+    public string Nm(string name, double t) => Ts.Count == 1 ? name : $"{name} – muri {Num.Cm(t)}";
+    public bool On(PitBar b, double t) => !b.Name.Contains(" – muri ") || b.Name.EndsWith($" – muri {Num.Cm(t)}");
     public double Hb { get; init; }
     public double H { get; init; }
     public double Proj { get; init; }
@@ -72,9 +79,9 @@ public sealed class PoolCase
     public double Area(double d, double s) => Urim.Area(d) * 1000 / s;
     /// <summary>Kuotat e shtresave (mm): x i vertikaleve në murin e majtë, z i rrjetave të fundit.</summary>
     public double XVW => -(CW + DiaH + DiaVW / 2);
-    public double XVE => -Tw + CE + DiaH + DiaVE / 2;
+    public double XVE(double t) => -t + CE + DiaH + DiaVE / 2;
     public double XHW => -(CW + DiaH / 2);
-    public double XHE => -Tw + CE + DiaH / 2;
+    public double XHE(double t) => -t + CE + DiaH / 2;
     public double ZBX => CB + DiaBB / 2;
     public double ZBY => CB + DiaBB + DiaBB / 2;
     public double ZTX => Hb - CT - DiaBT / 2;
@@ -118,9 +125,12 @@ public static class PoolDesign
         return res;
     }
 
+    /// <summary>Pse kjo pishinë nuk projektohet si vaskë drejtkëndëshe; bosh kur projektohet (K-PI). Muret dhe fundi i saj mbeten atëherë te muret dhe soletat.</summary>
+    public static string Why(VkProject p, Element slab) => Geometry(p, slab, 1).Why;
+
     /// <summary>Id-të e mureve që i armon pishina (muret nuk dalin te fletët K-M).</summary>
     public static HashSet<string> PoolWallIds(VkProject p) =>
-        p.Elements.Where(IsPoolSlab).SelectMany(s => WallsOf(p, s)).Select(w => w.Id).ToHashSet();
+        p.Elements.Where(e => IsPoolSlab(e) && Why(p, e).Length == 0).SelectMany(s => WallsOf(p, s)).Select(w => w.Id).ToHashSet();
 
     public static List<PoolCase> Run(VkProject p, Urim r, List<string>? log = null)
     {
@@ -129,8 +139,8 @@ public static class PoolDesign
         int n = 0;
         foreach (var e in p.Elements.Where(IsPoolSlab))
         {
-            var pc = Geometry(p, r, e, ++n, log);
-            if (pc is null) continue;
+            var (pc, why) = Geometry(p, e, ++n);
+            if (pc is null) { log?.Add($"Pishina {(e.Mark.Length > 0 ? e.Mark : $"P{n}")}: {why} – nuk projektohet për ujin; fundi armohet si soletë, muret si mure."); continue; }
             Design(p, r, pc);
             res.Add(pc);
             p.Chosen[$"{Kind}:{pc.Id}"] = new Dictionary<string, string>
@@ -149,47 +159,55 @@ public static class PoolDesign
     // gjeometria
     // ------------------------------------------------------------------------------------------------------------
 
-    static PoolCase? Geometry(VkProject p, Urim r, Element e, int n, List<string>? log)
+    static (PoolCase? Case, string Why) Geometry(VkProject p, Element e, int n)
     {
         var walls = WallsOf(p, e);
-        if (walls.Count < 4) { log?.Add($"Pishina {e.Mark}{e.Type}: duhen 4 mure (u gjetën {walls.Count}) – armohet si soletë."); return null; }
+        if (walls.Count < 4) return (null, $"duhen 4 mure, u gjetën {walls.Count}");
         var ol = e.Outline.Select(q => q.XY).ToList();
         var o = Geo.Centroid(ol);
         var lw = walls.MaxBy(w => (w.P2.XY - w.P1.XY).Len)!;
         var ux = (lw.P2.XY - lw.P1.XY).Unit;
         if (Math.Abs(ux.X) >= Math.Abs(ux.Y)) { if (ux.X < 0) ux = ux * -1; } else if (ux.Y < 0) ux = ux * -1;
         var uy = ux.Perp;
-        var cx = new List<(double C, double T)>(); var cy = new List<(double C, double T)>();
+        var cx = new List<(double C, double T, double L)>(); var cy = new List<(double C, double T, double L)>();
         foreach (var w in walls)
         {
             var d = (w.P2.XY - w.P1.XY).Unit; var mid = (w.P1.XY + w.P2.XY) / 2; double t = w.B > 0 ? w.B : 250;
-            if (Math.Abs(d.Dot(ux)) > 0.95) cy.Add(((mid - o).Dot(uy), t));
-            else if (Math.Abs(d.Dot(uy)) > 0.95) cx.Add(((mid - o).Dot(ux), t));
+            if (Math.Abs(d.Dot(ux)) > 0.95) cy.Add(((mid - o).Dot(uy), t, (w.P2.XY - w.P1.XY).Len));
+            else if (Math.Abs(d.Dot(uy)) > 0.95) cx.Add(((mid - o).Dot(ux), t, (w.P2.XY - w.P1.XY).Len));
+            else return (null, "muret nuk janë pingul me njëri-tjetrin");
         }
-        if (cx.Count < 2 || cy.Count < 2) { log?.Add($"Pishina {e.Type}: forma nuk është drejtkëndëshe – armohet si soletë."); return null; }
+        if (cx.Count < 2 || cy.Count < 2) return (null, "forma nuk është drejtkëndëshe");
         var xl = cx.MinBy(q => q.C); var xr = cx.MaxBy(q => q.C); var yb = cy.MinBy(q => q.C); var yt = cy.MaxBy(q => q.C);
         double x0 = xl.C + xl.T / 2, x1 = xr.C - xr.T / 2, y0 = yb.C + yb.T / 2, y1 = yt.C - yt.T / 2;
-        double tw = walls.Max(w => w.B > 0 ? w.B : 250);
-        var oc = o + ux * ((x0 + x1) / 2) + uy * ((y0 + y1) / 2);
         double lx = x1 - x0, ly = y1 - y0;
+        // çdo anë duhet të ketë mur në tërë gjatësinë; fundi me formë L, T ose me hark nuk është vaskë drejtkëndëshe
+        bool Side(List<(double C, double T, double L)> c, double at, double len) => c.Where(q => Math.Abs(q.C - at) < 150).Sum(q => q.L) >= 0.85 * len;
+        if (lx < 500 || ly < 500 || !Side(cx, xl.C, ly) || !Side(cx, xr.C, ly) || !Side(cy, yb.C, lx) || !Side(cy, yt.C, lx)) return (null, "vaska nuk mbyllet me mur në të katër anët");
+        if (new[] { (0.02, 0.02), (0.98, 0.02), (0.98, 0.98), (0.02, 0.98), (0.5, 0.5) }.Any(q => !Geo.Inside(ol, o + ux * (x0 + lx * q.Item1) + uy * (y0 + ly * q.Item2)))) return (null, "fundi nuk është drejtkëndësh");
+        if (cx.Any(q => q.C > xl.C + 500 && q.C < xr.C - 500) || cy.Any(q => q.C > yb.C + 500 && q.C < yt.C - 500)) return (null, "vaska ka mure ndarëse brenda");
+        double tw = walls.Max(w => w.B > 0 ? w.B : 250); var ts = new[] { xl.T, xr.T, yb.T, yt.T };
+        var oc = o + ux * ((x0 + x1) / 2) + uy * ((y0 + y1) / 2);
         double sx0 = ol.Min(q => (q - oc).Dot(ux)), sx1 = ol.Max(q => (q - oc).Dot(ux)), sy0 = ol.Min(q => (q - oc).Dot(uy)), sy1 = ol.Max(q => (q - oc).Dot(uy));
-        double proj = Math.Max(0, Math.Min(Math.Min(-sx0, sx1) - lx / 2 - tw, Math.Min(-sy0, sy1) - ly / 2 - tw));
+        double proj = Math.Max(0, new[] { -sx0 - lx / 2 - ts[0], sx1 - lx / 2 - ts[1], -sy0 - ly / 2 - ts[2], sy1 - ly / 2 - ts[3] }.Min());
         if (proj < 50) proj = 0;
         double zb = e.Outline.Max(q => q.Z), hb = e.B > 0 ? e.B : 300;
         double zt = walls.Max(w => Math.Min(w.P1.Z, w.P2.Z) + w.H);
-        // e varur: trarë ose kolona që mbarojnë nën fundin
-        double zs = zb - hb;
-        bool susp = p.Of(Cat.Beam).Any(b => Math.Abs(Math.Max(b.P1.Z, b.P2.Z) - zs) < 150 && Geo.Inside(ol, (b.P1.XY + b.P2.XY) / 2))
-                    || p.Of(Cat.Column).Any(c => Math.Abs(Math.Max(c.P1.Z, c.P2.Z) - zs) < 150 && Geo.Inside(ol, c.P1.XY));
+        // e varur: trarë, kolona ose mure që mbarojnë te fundi i saj (te faqja e poshtme ose te kuota e tij, si i vendos modeli)
+        double zs = zb - hb; bool At(double z) => z > zs - 150 && z < zb + 150;
+        var own = walls.Select(w => w.Id).ToHashSet(); bool In(P2 q) => Geo.Inside(ol, q) || Geo.DistToPoly(ol, q) < 300;
+        bool susp = p.Of(Cat.Beam).Any(b => At(Math.Max(b.P1.Z, b.P2.Z)) && In((b.P1.XY + b.P2.XY) / 2))
+                    || p.Of(Cat.Column).Any(c => At(Math.Max(c.P1.Z, c.P2.Z)) && In(c.P1.XY))
+                    || p.Of(Cat.Wall).Any(w => !own.Contains(w.Id) && At(Math.Min(w.P1.Z, w.P2.Z) + w.H) && In((w.P1.XY + w.P2.XY) / 2));
         var lv = p.Levels.OrderBy(l => Math.Abs(l.Elev - zt)).FirstOrDefault();
         var pc = new PoolCase
         {
             Id = e.Id, Mark = e.Mark.Length > 0 ? e.Mark : $"P{n}", Level = lv?.Name ?? Num.Level(zt), O = oc, Ux = ux,
-            Lx = lx, Ly = ly, Tw = tw, Hb = hb, H = zt - zb, Proj = proj, ZBot = zb, Suspended = susp,
+            Lx = lx, Ly = ly, Tw = tw, T = ts, Hb = hb, H = zt - zb, Proj = proj, ZBot = zb, Suspended = susp,
         };
         pc.Ids.Add(e.Id);
         foreach (var w in walls) { pc.Ids.Add(w.Id); pc.WallIds.Add(w.Id); }
-        return pc;
+        return (pc, "");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -247,7 +265,7 @@ public static class PoolDesign
         var man = p.Manual.Get(Kind, pc.Id);
         pc.CW = r.PoolCoverWater; pc.CE = pc.Suspended ? r.PoolCoverEarth : r.PoolCoverEarth; pc.CB = r.PoolCoverBottom;
         pc.Hw = Math.Max(0, pc.H - r.PoolFreeboard);
-        double tw = pc.Tw, hb = pc.Hb;
+        double tw = pc.Tw, tn = pc.T.Min(), hb = pc.Hb;      // muret me trashësi të ndryshme: e njëjta rrjetë; momentin e vendos muri më i hollë, minimumin më i trashi
         double hs = (pc.H + hb / 2) / 1000, hwb = (pc.Hw + hb / 2) / 1000;
         double zw = r.WaterDepth;      // m nën majën e murit (terreni)
         double k0 = r.SoilK0, g = r.SoilGamma, q = r.PoolSurcharge;
@@ -265,23 +283,23 @@ public static class PoolDesign
         pc.AsMinWall = AsMinFace(tw, fck, fyk);
         pc.AsMinBot = AsMinFace(hb, fck, fyk);
         // klasa 1: wk1 = 0.225(1 − hD/45h), [0.05; 0.20]; klasa 2 → 0.05 (pa plasaritje që kalojnë) + paralajmërim
-        pc.Wk1 = r.PoolTightness >= 2 ? 0.05 : Math.Clamp(0.225 * (1 - pc.Hw / (45 * tw)), 0.05, 0.20);
-        double dW = tw - pc.CW - 14 - 7, dE = tw - pc.CE - 14 - 7;
+        pc.Wk1 = r.PoolTightness >= 2 ? 0.05 : Math.Clamp(0.225 * (1 - pc.Hw / (45 * tn)), 0.05, 0.20);
+        double dW = tn - pc.CW - 14 - 7, dE = tn - pc.CE - 14 - 7;
         pc.AsReqW = pc.MB * 1e6 / (0.9 * dW * fyd);
         pc.AsReqE = pc.MA * 1e6 / (0.9 * dE * fyd);
         var vw = Pick(Math.Max(pc.AsReqW, pc.AsMinWall), dias, sp);
         var ve = Pick(Math.Max(pc.AsReqE, pc.AsMinWall), dias, sp);
         var hh = Pick(pc.AsMinWall, dias, sp);
         // pengimi i bazës: horizontalet në shtresën e jashtme; rrit derisa wk ≤ wk1
-        double t1 = tw <= 300 ? r.PoolT1Thin : r.PoolT1Thick;
+        double T1(double t) => t <= 300 ? r.PoolT1Thin : r.PoolT1Thick;
         double eca = 2.5 * (fck - 10) * 1e-6 * (1 - Math.Exp(-0.2 * Math.Sqrt(3)));
-        double efree = 10e-6 * t1 + eca;
-        double Wr((int D, double S) x) => SrMax(pc.CW, x.D, Urim.Area(x.D) * 1000 / x.S, tw, 1.0) * 0.5 * efree;
+        double Wt((int D, double S) x, double t) => SrMax(pc.CW, x.D, Urim.Area(x.D) * 1000 / x.S, t, 1.0) * 0.5 * (10e-6 * T1(t) + eca);
+        double Wr((int D, double S) x) => pc.Ts.Max(t => Wt(x, t));
         var ladder = dias.SelectMany(d => sp.OrderByDescending(s => s).Select(s => ((int)d, s))).OrderBy(x => Urim.Area(x.Item1) / x.s).ToList();
         foreach (var c in ladder.Where(x => Urim.Area(x.Item1) * 1000 / x.s >= Urim.Area(hh.D) * 1000 / hh.S - 1e-6))
         { hh = c; if (Wr(hh) <= pc.Wk1 + 1e-9) break; }
         // përkulja: SLS ≈ MEd/1.35
-        double Wf((int D, double S) x, double m, double c) => WkFlex(m / 1.35, tw, c + hh.D, x.D, x.S, fck);
+        double Wf((int D, double S) x, double m, double c) => pc.Ts.Max(t => WkFlex(m / 1.35, t, c + hh.D, x.D, x.S, fck));
         foreach (var c in ladder.Where(x => Urim.Area(x.Item1) * 1000 / x.s >= Urim.Area(vw.D) * 1000 / vw.S - 1e-6))
         { vw = c; if (Wf(vw, pc.MB, pc.CW) <= pc.Wk1 + 1e-9) break; }
         foreach (var c in ladder.Where(x => Urim.Area(x.Item1) * 1000 / x.s >= Urim.Area(ve.D) * 1000 / ve.S - 1e-6))
@@ -290,8 +308,9 @@ public static class PoolDesign
         if (ManualValues.Mesh(man, "vertikale dhé") is { } m2) { ve = m2; pc.Manual = true; }
         if (ManualValues.Mesh(man, "horizontale") is { } m3) { hh = m3; pc.Manual = true; }
         pc.DiaVW = vw.D; pc.SVW = vw.S; pc.DiaVE = ve.D; pc.SVE = ve.S; pc.DiaH = hh.D; pc.SH = hh.S;
-        pc.Sr = SrMax(pc.CW, hh.D, pc.Area(hh.D, hh.S), tw, 1.0);
-        pc.WkRestraint = pc.Sr * 0.5 * efree;
+        double tg = pc.Ts.MaxBy(t => Wt(hh, t)), t1 = T1(tg);
+        pc.Sr = SrMax(pc.CW, hh.D, pc.Area(hh.D, hh.S), tg, 1.0);
+        pc.WkRestraint = Wr(hh);
         pc.WkFlexW = Wf(vw, pc.MB, pc.CW); pc.WkFlexE = Wf(ve, pc.MA, pc.CE);
         // fundi: minimumi dhe momenti i murit te brezat pranë mureve (A → poshtë, B → sipër)
         double dB = hb - pc.CB - 14, dT = hb - pc.CT - 14;
@@ -306,13 +325,14 @@ public static class PoolDesign
         double kk = Math.Min(2, 1 + Math.Sqrt(200 / dd)), rho = Math.Min(0.02, asT / (1000 * dd));
         pc.VRdc = Math.Max(0.18 / 1.5 * kk * Math.Pow(100 * rho * fck, 1.0 / 3), 0.035 * Math.Pow(kk, 1.5) * Math.Sqrt(fck)) * dd;
         // UPL (bosh + ujë nëntokësor)
-        double aOut = (pc.Lx + 2 * tw + 2 * pc.Proj) * (pc.Ly + 2 * tw + 2 * pc.Proj) / 1e6;
+        double ox = pc.Lx + pc.T[0] + pc.T[1], oy = pc.Ly + pc.T[2] + pc.T[3];
+        double aOut = (ox + 2 * pc.Proj) * (oy + 2 * pc.Proj) / 1e6;
         double depth = (pc.H + hb) / 1000;
         if (zw >= 0 && zw < depth && !pc.Suspended)
         {
             pc.Upl = 10 * (depth - zw) * aOut;
-            double vc = aOut * hb / 1000 + 2 * (pc.Lx + pc.Ly + 2 * tw) / 1000 * tw / 1000 * pc.H / 1000;
-            double soil = pc.Proj > 0 ? ((pc.Lx + 2 * tw + 2 * pc.Proj) * (pc.Ly + 2 * tw + 2 * pc.Proj) - (pc.Lx + 2 * tw) * (pc.Ly + 2 * tw)) / 1e6 * pc.H / 1000 * (g - 10) : 0;
+            double vc = aOut * hb / 1000 + (ox * oy - pc.Lx * pc.Ly) / 1e6 * pc.H / 1000;
+            double soil = pc.Proj > 0 ? (aOut - ox * oy / 1e6) * pc.H / 1000 * (g - 10) : 0;
             pc.Stb = 25 * vc + soil;
         }
 
@@ -321,7 +341,7 @@ public static class PoolDesign
         // ---- kontrollet
         var ch = pc.Checks;
         double hwMin = pc.H <= 1800 ? 250 : pc.H <= 2500 ? 300 : pc.H <= 3000 ? 350 : 400;
-        ch.Add(new("Trashësia e murit hw", "R-PI2", $"{Num.Cm(tw)} cm", $"≥ {Num.Cm(hwMin)} cm (H = {Num.Cm(pc.H)})", tw >= hwMin - 0.5, $"hw = {Num.Cm(hwMin)} cm"));
+        ch.Add(new("Trashësia e murit hw", "R-PI2", $"{pc.TText} cm", $"≥ {Num.Cm(hwMin)} cm (H = {Num.Cm(pc.H)})", tn >= hwMin - 0.5, $"hw = {Num.Cm(hwMin)} cm"));
         double hbMin = Math.Max(tw, 250);
         ch.Add(new("Trashësia e fundit hb", "R-PI2", $"{Num.Cm(hb)} cm", $"≥ {Num.Cm(hbMin)} cm", hb >= hbMin - 0.5, $"hb = {Num.Cm(hbMin)} cm"));
         if (!pc.Suspended)
@@ -343,6 +363,13 @@ public static class PoolDesign
         ch.Add(new("Prerja te baza VEd ≤ VRd,c", "EC2 6.2.2", $"{vEd:0.0} kN/m", $"≤ {pc.VRdc:0.0} kN/m", vEd <= pc.VRdc + 0.05, "rrit hw"));
         ch.Add(new("Fundi: rrjetat ≥ As,min dhe momenti i murit", "EC2 7.3.2 / R-PI4", $"poshtë {pc.Area(pc.DiaBB, pc.SBB):0}, sipër {pc.Area(pc.DiaBT, pc.SBT):0} mm²/m",
                    $"≥ {pc.AsMinBot:0} mm²/m", Math.Min(pc.Area(pc.DiaBB, pc.SBB), pc.Area(pc.DiaBT, pc.SBT)) >= pc.AsMinBot - 1, "rrit rrjetën e fundit"));
+        // e varur: momenti i fundit mes mbështetjeve nuk llogaritet këtu; rreshti kalon vetëm kur të dy rrjetat e fundit janë dhënë me dorë
+        if (pc.Suspended)
+        {
+            bool given = ManualValues.Mesh(man, "fundi poshtë") is not null && ManualValues.Mesh(man, "fundi sipër") is not null;
+            ch.Add(new("Fundi i varur mes mbështetjeve", "EC2 6.1, 6.4", given ? "rrjetat e fundit me dorë" : "përkulja dhe shpimi nuk llogariten nga programi",
+                       $"q = {1.35 * (25 * hb / 1000 + 10 * pc.Hw / 1000):0} kN/m² (pesha + uji), nga MIDAS", given, "llogarit fundin dhe muret si trarë të lartë në MIDAS, pastaj jep rrjetën poshtë dhe sipër me dorë"));
+        }
         if (!double.IsNaN(pc.Upl))
             ch.Add(new("Ngritja nga uji nëntokësor (bosh)", "EN 1997-1 2.4.7.4 / R-PI11", $"Vdst = {pc.Upl:0} kN", $"≤ 0.9·G = {0.9 * pc.Stb:0} kN",
                        pc.Upl <= 0.9 * pc.Stb + 0.5, "dalje e fundit 50 cm jashtë murit me dhé sipër, fund më i trashë ose ankera/drenazh"));
@@ -350,7 +377,7 @@ public static class PoolDesign
         if (fck < 30) pc.Warnings.Add($"betoni {p.Info.Concrete}: pishina kërkon C30/37 XD2, w/c ≤ 0.50 (EN 206, EC2 Aneksi E)");
         if (r.PoolTightness >= 2) pc.Warnings.Add("klasa 2 e papërshkueshmërisë: zona e shtypur ≥ min(50 mm, 0.2h) ose membranë/veshje e nevojshme");
         if (pc.Suspended) pc.Warnings.Add("pishinë e varur: fundi dhe muret mbahen nga trarët/kolonat poshtë – muret si trarë të lartë, ulja ≤ l/500, masa konvektive EN 1998-4 (kontroll në MIDAS)");
-        if (tw < 300) pc.Warnings.Add($"hw = {Num.Cm(tw)} cm < 30 cm: pa shirit PVC në mes – nyja me kordon hidrofil (≥ 75 mm beton nga secila faqe)");
+        if (tn < 300) pc.Warnings.Add($"hw = {Num.Cm(tn)} cm < 30 cm: pa shirit PVC në mes – nyja me kordon hidrofil (≥ 75 mm beton nga secila faqe)");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -381,13 +408,13 @@ public static class PoolDesign
 
     static void Bars(PoolCase pc, Urim r)
     {
-        double tw = pc.Tw, hb = pc.Hb, top = pc.ZWallTop, ct = 50;
+        double hb = pc.Hb, top = pc.ZWallTop, ct = 50;
         double Lbd(double d) => Math.Max(Num.Up(Eurocode.LbRqd(d, r.Fck, r.Fyk), 50), 40 * d);
         double Lap(double d) => Num.Up(r.Lap(d), 50);
-        double perIn = 2 * (pc.Lx + pc.Ly), perOut = 2 * (pc.Lx + pc.Ly + 4 * tw), perAx = 2 * (pc.Lx + pc.Ly + 2 * tw);
+        double tx = pc.T[0] + pc.T[1], ty = pc.T[2] + pc.T[3], perIn = 2 * (pc.Lx + pc.Ly);
+        // gjatësia e mureve me trashësi t: e brendshme + pjesa e mureve fqinje (1 = deri te faqja e jashtme, 0.5 = deri te boshti)
+        double Per(double t, double f) => Enumerable.Range(0, 4).Where(k => pc.T[k] == t).Sum(k => k < 2 ? pc.Ly + f * ty : pc.Lx + f * tx);
         int Rows(double s) => (int)Math.Floor((pc.H - 50 - 75) / s + 1e-9) + 1;
-        double xL = -tw - pc.Proj;     // skaji i majtë i fundit
-
         // 1. vertikalet nga uji: këmba në rrjetën e poshtme drejt qendrës ≥ lbd
         {
             double x = pc.XVW, z0 = pc.ZBY + pc.DiaBB / 2 + pc.DiaVW / 2 + 1;
@@ -395,11 +422,12 @@ public static class PoolDesign
             pc.Bars.Add(Bar("vertikale faqja e ujit (fitila L)", pc.DiaVW, pc.SVW, (int)Math.Ceiling(perIn / pc.SVW), path, "këmba drejt qendrës ≥ lbd"));
         }
         // 2. vertikalet nga dheu: këmba në rrjetën e poshtme drejt qendrës (qoshja që mbyll, rasti A)
+        foreach (double t in pc.Ts)
         {
-            double x = pc.XVE, z0 = pc.ZBY + pc.DiaBB / 2 + pc.DiaVE / 2 + 1;
-            double leg = Math.Max(Lbd(pc.DiaVE), tw + 300);
+            double x = pc.XVE(t), z0 = pc.ZBY + pc.DiaBB / 2 + pc.DiaVE / 2 + 1;
+            double leg = Math.Max(Lbd(pc.DiaVE), t + 300);
             var path = new List<P2> { new(x + leg, z0), new(x, z0), new(x, top - ct) };
-            pc.Bars.Add(Bar("vertikale faqja e dheut (fitila L)", pc.DiaVE, pc.SVE, (int)Math.Ceiling(perOut / pc.SVE), path, "rreth qoshes së jashtme"));
+            pc.Bars.Add(Bar(pc.Nm("vertikale faqja e dheut (fitila L)", t), pc.DiaVE, pc.SVE, (int)Math.Ceiling(Per(t, 1) / pc.SVE), path, "rreth qoshes së jashtme"));
         }
         // 3–4. horizontalet: faqja e ujit dhe e dheut, muret e gjata dhe të shkurtra (shtresa e jashtme)
         int rows = Rows(pc.SH);
@@ -407,17 +435,18 @@ public static class PoolDesign
         foreach (var (name, l, face) in new[]
                  {
                      ("horizontale uji – muret e gjata", pc.Lx - 2 * pc.CW, "ujë"), ("horizontale uji – muret e shkurtra", pc.Ly - 2 * pc.CW, "ujë"),
-                     ("horizontale dheu – muret e gjata", pc.Lx + 2 * tw - 2 * pc.CE, "dhé"), ("horizontale dheu – muret e shkurtra", pc.Ly + 2 * tw - 2 * pc.CE, "dhé"),
+                     ("horizontale dheu – muret e gjata", pc.Lx + tx - 2 * pc.CE, "dhé"), ("horizontale dheu – muret e shkurtra", pc.Ly + ty - 2 * pc.CE, "dhé"),
                  })
         {
             foreach (var (lp, np) in Split(l, lapH, r.MaxBarLength))
                 pc.Bars.Add(Bar(name, pc.DiaH, pc.SH, 2 * rows * np, new List<P2> { new(0, 0), new(lp, 0) }, np > 1 ? $"{np} copa, mbivendosje {Num.Cm(lapH)}" : "", BarRole.Long));
         }
         // 5. U horizontale te qoshet vertikale (2 për qoshe në çdo rresht), këmbët l0 = 60Ø
+        foreach (double t in pc.Ts)
         {
-            double leg = Math.Max(Num.Up(60 * pc.DiaH, 50), lapH), w = tw - pc.CW - pc.CE - pc.DiaH;
+            double leg = Math.Max(Num.Up(60 * pc.DiaH, 50), lapH), w = t - pc.CW - pc.CE - pc.DiaH;
             var path = new List<P2> { new(leg, 0), new(0, 0), new(0, w), new(leg, w) };
-            pc.Bars.Add(Bar("U horizontale te qoshet", pc.DiaH, pc.SH, 8 * rows, path, "këmbët 60Ø, 2 për qoshe"));
+            pc.Bars.Add(Bar(pc.Nm("U horizontale te qoshet", t), pc.DiaH, pc.SH, 2 * rows * pc.T.Count(q => q == t), path, "këmbët 60Ø, 2 për qoshe"));
         }
         // 6–7. shufrat e pjerrësimit: segmenti paralel me pjerrësimin 15×15 (mbulesa e ujit), këmbët ≥ lbd brenda shtresave të faqes së ujit
         {
@@ -433,36 +462,39 @@ public static class PoolDesign
             pc.Bars.Add(Bar("diagonale mur–fund", dg, pc.SVW, (int)Math.Ceiling(perIn / pc.SVW), pj, $"pjerrësim {Num.Cm(hc)}×{Num.Cm(hc)}"));
         }
         // 8. U në majë të murit (si vertikalet), këmbët l0
+        foreach (double t in pc.Ts)
         {
             double dU = Math.Max(pc.DiaVW, pc.DiaVE), sU = Math.Min(pc.SVW, pc.SVE), leg = Lap(dU);
             // këmbët e U-së në kontakt me vertikalet, nga brenda (mbivendosje l0)
-            double xi = pc.XVW - pc.DiaVW / 2 - dU / 2 - 1, xo = pc.XVE + pc.DiaVE / 2 + dU / 2 + 1;
+            double xi = pc.XVW - pc.DiaVW / 2 - dU / 2 - 1, xo = pc.XVE(t) + pc.DiaVE / 2 + dU / 2 + 1;
             double zt = top - ct + 10;
             var path = new List<P2> { new(xo, zt - leg), new(xo, zt), new(xi, zt), new(xi, zt - leg) };
-            pc.Bars.Add(Bar("U në majë të murit", dU, sU, (int)Math.Ceiling(perAx / sU), path, "mbyll majën"));
+            pc.Bars.Add(Bar(pc.Nm("U në majë të murit", t), dU, sU, (int)Math.Ceiling(Per(t, 0.5) / sU), path, "mbyll majën"));
         }
         // 9. 2Ø12 gjatësore brenda U-së së majës
         {
-            pc.Bars.Add(Bar("2Ø12 në majë – muret e gjata", 12, 0, 2 * 2, new List<P2> { new(0, 0), new(pc.Lx + 2 * tw - 2 * pc.CE, 0) }, "brenda U-së"));
-            pc.Bars.Add(Bar("2Ø12 në majë – muret e shkurtra", 12, 0, 2 * 2, new List<P2> { new(0, 0), new(pc.Ly + 2 * tw - 2 * pc.CE, 0) }, "brenda U-së"));
+            foreach (var (name, l) in new[] { ("muret e gjata", pc.Lx + tx - 2 * pc.CE), ("muret e shkurtra", pc.Ly + ty - 2 * pc.CE) })
+            {
+                var (lp, np) = Split(l, Lap(12), r.MaxBarLength)[0];
+                pc.Bars.Add(Bar("2Ø12 në majë – " + name, 12, 0, 2 * 2 * np, new List<P2> { new(0, 0), new(lp, 0) }, "brenda U-së" + (np > 1 ? $", {np} copa, mbivendosje {Num.Cm(Lap(12))}" : "")));
+            }
         }
         // 10–13. fundi: poshtë X/Y drejt; sipër X/Y me këmbë lart te faqja e jashtme e murit ≥ lbd (qoshja që hap, rasti B)
         double cSide = 50;
-        double wX = pc.Lx + 2 * tw + 2 * pc.Proj, wY = pc.Ly + 2 * tw + 2 * pc.Proj;
-        foreach (var (name, span, across, z, dia, s, isTop) in new[]
+        double wX = pc.Lx + tx + 2 * pc.Proj, wY = pc.Ly + ty + 2 * pc.Proj;
+        foreach (var (name, k, inner, across, z, dia, s, isTop) in new[]
                  {
-                     ("fundi poshtë X", wX, wY, pc.ZBX, pc.DiaBB, pc.SBB, false), ("fundi poshtë Y", wY, wX, pc.ZBY, pc.DiaBB, pc.SBB, false),
-                     ("fundi sipër X", wX, wY, pc.ZTX, pc.DiaBT, pc.SBT, true), ("fundi sipër Y", wY, wX, pc.ZTY, pc.DiaBT, pc.SBT, true),
+                     ("fundi poshtë X", 0, pc.Lx, wY, pc.ZBX, pc.DiaBB, pc.SBB, false), ("fundi poshtë Y", 2, pc.Ly, wX, pc.ZBY, pc.DiaBB, pc.SBB, false),
+                     ("fundi sipër X", 0, pc.Lx, wY, pc.ZTX, pc.DiaBT, pc.SBT, true), ("fundi sipër Y", 2, pc.Ly, wX, pc.ZTY, pc.DiaBT, pc.SBT, true),
                  })
         {
             int cnt = (int)Math.Floor((across - 2 * cSide) / s + 1e-9) + 1;
-            double inner = span - 2 * tw - 2 * pc.Proj;     // Lx ose Ly
-            double x0 = xL + cSide, x1 = inner + tw + pc.Proj - cSide;
+            double x0 = -pc.T[k] - pc.Proj + cSide, x1 = inner + pc.T[k + 1] + pc.Proj - cSide;
             List<P2> path;
             if (isTop && pc.Proj < 50)
             {
                 double leg = Math.Max(Lbd(dia) - 0, 300);
-                double xo0 = -tw + pc.CE + pc.DiaH + Math.Max(pc.DiaVE, 12) + dia / 2 + 2, xo1 = inner - xo0;
+                double off = pc.CE + pc.DiaH + Math.Max(pc.DiaVE, 12) + dia / 2 + 2, xo0 = -pc.T[k] + off, xo1 = inner + pc.T[k + 1] - off;
                 path = new List<P2> { new(xo0, z + leg), new(xo0, z), new(xo1, z), new(xo1, z + leg) };
             }
             else if (isTop)
@@ -473,7 +505,10 @@ public static class PoolDesign
             {
                 double lap = Lap(dia);
                 var (lp, np) = Split(l, lap, r.MaxBarLength)[0];
-                pc.Bars.Add(Bar(name, dia, s, cnt * np, isTop ? path : new List<P2> { new(x0, z), new(x0 + lp, z) }, $"{np} copa, mbivendosje {Num.Cm(lap)}"));
+                // sipër: dy copat e skajeve me nga një këmbë, të mesit drejt; poshtë: të gjitha drejt
+                string note = $"{np} copa, mbivendosje {Num.Cm(lap)}"; double leg = Math.Abs(path[0].Y - path[1].Y);
+                pc.Bars.Add(Bar(name, dia, s, isTop ? 2 * cnt : cnt * np, isTop ? new List<P2> { path[0], path[1], new(path[1].X + lp - leg, z) } : new List<P2> { new(x0, z), new(x0 + lp, z) }, note));
+                if (isTop && np > 2) pc.Bars.Add(Bar(name + " – copa e mesit", dia, s, cnt * (np - 2), new List<P2> { new(0, z), new(lp, z) }, note));
             }
             else pc.Bars.Add(Bar(name, dia, s, cnt, path, isTop ? "këmbët lart në mur ≥ lbd" : ""));
         }
@@ -481,7 +516,8 @@ public static class PoolDesign
         if (pc.Proj >= 50)
         {
             double hU = pc.ZTX - pc.ZBX, leg = Math.Max(Num.Up(2 * hb, 50), 400);
-            var path = new List<P2> { new(xL + 30 + leg, pc.ZBX), new(xL + 30, pc.ZBX), new(xL + 30, pc.ZTX), new(xL + 30 + leg, pc.ZTX) };
+            double xL = -pc.T[0] - pc.Proj + 30;
+            var path = new List<P2> { new(xL + leg, pc.ZBX), new(xL, pc.ZBX), new(xL, pc.ZTX), new(xL + leg, pc.ZTX) };
             pc.Bars.Add(Bar("U në skajin e fundit", 12, 150, (int)Math.Ceiling(2 * (wX + wY) / 150), path, "EC2 9.3.1.4"));
         }
         // 15. kalorësit e rrjetës së sipërme të fundit (1/m²), lidhëse e mbyllur

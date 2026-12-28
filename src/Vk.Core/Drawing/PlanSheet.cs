@@ -237,7 +237,7 @@ public static partial class PlanSheet
         Columns.Group(stacks);
         var wres = p.Of(Cat.Wall).Any() ? Walls.Build(p, r) : null;
         // muret e pishinës hapin në redaktor pishinën (fundi + muret)
-        var poolOf = p.Elements.Where(e => Rules.PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0)
+        var poolOf = p.Elements.Where(e => Rules.PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0 && Rules.PoolDesign.Why(p, e).Length == 0)
             .SelectMany(sl => Rules.PoolDesign.WallsOf(p, sl).Select(w => (W: w.Id, S: sl.Id))).GroupBy(x => x.W).ToDictionary(g => g.Key, g => g.First().S);
         var lines = Beams.Lines(p);
         Beams.Group(lines); Beams.NameBare(lines);

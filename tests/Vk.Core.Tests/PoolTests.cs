@@ -127,4 +127,75 @@ public class PoolTests
         Assert.Contains(pc.Checks, c => c.Name.StartsWith("Ngritja"));
         Assert.True(pc.Area(pc.DiaVE, pc.SVE) >= pc.AsReqE - 1);
     }
+
+    // ------------------------------------------------------------------ pishina jo të zakonshme
+
+    static VkProject Pool(double h, double lx, double ly, double[] t, string form = "rect", double z = 0, double slab = 300)
+    {
+        var p = new VkProject { Source = "demo", Info = new ProjectInfo { Name = "X", Object = "X", Concrete = "C30/37" } }; int id = 0;
+        foreach (var l in new[] { z - h, z, z + 3000 }) p.Levels.Add(new Level { Name = $"L{l:0}", Elev = l });
+        void W(double a, double b, double c, double d, double b0) => p.Elements.Add(new Element { Id = $"W{id++}", Cat = Cat.Wall, Type = "MUR PISHINE", B = b0, H = h, P1 = new P3(a, b, z - h), P2 = new P3(c, d, z - h) });
+        List<P3> O(params double[] q) => Enumerable.Range(0, q.Length / 2).Select(i => new P3(q[2 * i], q[2 * i + 1], z - h)).ToList();
+        if (form == "L")
+        {
+            W(0, 0, 12000, 0, t[0]); W(12000, 0, 12000, 4000, t[0]); W(12000, 4000, 4000, 4000, t[0]); W(4000, 4000, 4000, 12000, t[0]); W(4000, 12000, 0, 12000, t[0]); W(0, 12000, 0, 0, t[0]);
+            p.Elements.Add(new Element { Id = "S", Cat = Cat.Slab, Type = "Soletë pishine 30", B = slab, Outline = O(-150, -150, 12150, -150, 12150, 4150, 4150, 4150, 4150, 12150, -150, 12150) }); return p;
+        }
+        // t: majtas, djathtas, poshtë, sipër; akset sipas faqeve të ujit
+        if (form != "3") W(-t[0] / 2, 0, -t[0] / 2, ly, t[0]);
+        W(lx + t[1] / 2, 0, lx + t[1] / 2, ly, t[1]); W(0, -t[2] / 2, lx, -t[2] / 2, t[2]); W(0, ly + t[3] / 2, lx, ly + t[3] / 2, t[3]);
+        p.Elements.Add(new Element { Id = "S", Cat = Cat.Slab, Type = "Soletë pishine 30", B = slab, Outline = O(-t[0], -t[2], lx + t[1], -t[2], lx + t[1], ly + t[3], -t[0], ly + t[3]) }); return p;
+    }
+
+    [Theory]
+    [InlineData("L")] [InlineData("3")]
+    public void Pool_that_is_not_a_closed_rectangle_shows_red_and_keeps_its_walls(string form)
+    {
+        var p = Pool(1500, 8000, 4000, new[] { 250.0, 250, 250, 250 }, form); var log = new List<string>(); Pipeline.Detail(p, R, new List<string>());
+        Assert.Empty(PoolDesign.Run(p, R, log)); Assert.Empty(PoolDesign.PoolWallIds(p)); Assert.Contains(log, l => l.Contains("nuk projektohet për ujin"));
+        var c = Assert.Single(Checker.Run(p, R), x => x.Mark.StartsWith("Pishina")); Assert.Equal(Status.Fail, c.Status); Assert.Equal(1 + p.Of(Cat.Wall).Count(), c.Ids.Count);
+        Assert.All(p.Of(Cat.Wall), w => Assert.Contains(w.Rebar, x => x.Origin == "auto"));      // muret mbeten te muret, nuk zhduken
+    }
+
+    [Fact]
+    public void Each_pool_wall_gets_bars_for_its_own_thickness()
+    {
+        // muret e shkurtra 20 dhe 25, të gjatat 35, H = 3.0: momenti 85.4 (dheu) dhe 64.2 (uji) kNm/m vendoset nga d e murit 20
+        var p = Pool(3000, 8000, 4000, new[] { 200.0, 250, 350, 350 }, slab: 350); var pc = Assert.Single(PoolDesign.Run(p, R));
+        Assert.Equal((8000.0, 4000.0), (Math.Round(pc.Lx), Math.Round(pc.Ly))); Assert.Equal(new[] { 200.0, 250, 350, 350 }, pc.T); Assert.InRange(pc.MA, 83, 88); Assert.InRange(pc.MB, 62, 67);
+        double d = 200 - pc.CE - 21; Assert.Equal(pc.MA * 1e6 / (0.9 * d * R.Fyd), pc.AsReqE, 0);
+        foreach (double t in new[] { 200.0, 250, 350 })
+        {
+            var v = pc.Bars.Single(b => b.Name.StartsWith("vertikale faqja e dheut") && b.Name.EndsWith($"muri {Num.Cm(t)}")); Assert.Equal(-t + pc.CE + pc.DiaH + pc.DiaVE / 2, v.Path[^1].X, 1);
+            var u = pc.Bars.Single(b => b.Name.StartsWith("U horizontale") && b.Name.EndsWith($"muri {Num.Cm(t)}")); Assert.Equal(t - pc.CW - pc.CE - pc.DiaH, u.Path[2].Y, 1);
+        }
+        Assert.Contains(pc.Checks, c => !c.Ok && c.Name.StartsWith("Trashësia e murit")); Assert.All(pc.Bars, b => Assert.True(b.Length <= R.MaxBarLength, b.Name));
+        var sh = Pipeline.PoolSheets(p, R, new List<string>()).Single(); Assert.Contains(sh.Notes, x => x.Contains("nuk kanë të njëjtën trashësi")); Assert.Contains(sh.Content.Items.OfType<Text>(), x => x.S.Contains("djathtas")); Assert.Empty(SheetClashTests.Clashes(sh.Content));
+        // në 3D çdo shufër mbetet brenda betonit dhe pesha është ajo e tabelës
+        var (bars, _, _) = Bars3D.Of(p, R, PoolDesign.Kind, "S")!.Value; Assert.All(bars, b => Assert.All(new[] { b.A, b.B }, q => Assert.True(q.X > -200 + 20 && q.X < 8250 - 20 && q.Y > -350 + 20 && q.Y < 4350 - 20, $"{q.X:0},{q.Y:0},{q.Z:0}")));
+        Assert.Equal(1, bars.Sum(b => (b.B - b.A).Len / 1000 * Urim.KgPerM(b.Dia)) / pc.Weight, 1);
+        Assert.NotNull(RebarEditor.Open(p, R, "pishinë:S"));
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(-300)]
+    public void Pool_on_columns_is_suspended_and_its_bottom_is_not_green(double top)
+    {
+        // kolonat mbarojnë te kuota e fundit (si i vendos modeli) ose te faqja e poshtme e tij
+        var p = Pool(1500, 10000, 7000, new[] { 250.0, 250, 250, 250 }, z: 6000); p.Levels.Insert(0, new Level { Name = "0", Elev = 0 }); int k = 0;
+        foreach (var x in new[] { 1000.0, 9000 }) foreach (var y in new[] { 1000.0, 6000 }) p.Elements.Add(new Element { Id = $"K{k++}", Cat = Cat.Column, Type = "K", B = 500, H = 500, P1 = new P3(x, y, 0), P2 = new P3(x, y, 4500 + top) });
+        var pc = Assert.Single(PoolDesign.Run(p, R)); Assert.True(pc.Suspended); Assert.Equal(0, pc.MA); Assert.Contains(pc.Checks, c => !c.Ok && c.Name.StartsWith("Fundi i varur"));
+        // rrjetat e fundit nga llogaria e vetë inxhinierit e mbyllin rreshtin
+        p.Manual.Set(PoolDesign.Kind, "S", new Dictionary<string, string> { ["fundi poshtë"] = "Ø16/12.5", ["fundi sipër"] = "Ø16/12.5" }); Assert.DoesNotContain(PoolDesign.Run(p, R).Single().Checks, c => !c.Ok && c.Name.StartsWith("Fundi i varur"));
+    }
+
+    [Fact]
+    public void Long_pool_bars_are_cut_into_pieces_that_fit()
+    {
+        // 25 × 10 m: shufra e sipërme 25.7 m = 3 copa rreth 9.05 m, jo 3 shufra të plota
+        var p = Pool(1500, 25000, 10000, new[] { 250.0, 250, 250, 250 }); var pc = Assert.Single(PoolDesign.Run(p, R)); Assert.All(pc.Bars, b => Assert.True(b.Length <= R.MaxBarLength && b.Length % 50 == 0, $"{b.Name} {b.Length}"));
+        var ends = pc.Bars.Single(b => b.Name == "fundi sipër X"); var mid = pc.Bars.Single(b => b.Name == "fundi sipër X – copa e mesit"); Assert.Equal(3, ends.Path.Count); Assert.Equal(2, mid.Path.Count); Assert.Equal(ends.Count, 2 * mid.Count); Assert.InRange(ends.Length, 8800, 9300);
+        double lap = R.Lap(ends.Dia); Assert.InRange(2 * ends.Length + mid.Length - 2 * Num.Up(lap, 50), 26300, 26500);      // 25.35 m + dy këmbët nga 48 cm
+        Assert.All(Pipeline.PoolSheets(p, R, new List<string>()), s => Assert.Empty(SheetClashTests.Clashes(s.Content)));
+    }
 }

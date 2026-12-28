@@ -150,6 +150,8 @@ public class RuleBookTests
             "RS-01 \"Rrjeta e poshtme\"", "RB-07 \"Rrjeta e poshtme\"",
             // muret i armon programi të gjitha; "mungon" del vetëm kur muri nuk njihet
             "RM-02 \"Rrjeta vertikale\"",
+            // pa mbështetje në model ose vaskë që programi nuk e projekton (StairTests, RampArcTests, PoolTests)
+            "RL-02 \"Mbështetja e krahut\"", "RL-05 \"Bashkimi i rampave\"", "RL-08 \"Fundi i varur\"", "RL-08 \"Pishina e pa projektuar\"",
             // νd > 0.15 në zonën kritike: demot janë nën këtë kufi (WallEarthTests)
             "RM-08 \"Trashësia e elementit skajor\"",
             // vetëm për hekurin e modeluar në Revit (RevitRebarTests): programi i vendos vetë fitilat

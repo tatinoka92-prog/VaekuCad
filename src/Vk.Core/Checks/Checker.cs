@@ -188,6 +188,17 @@ public static class Checker
     /// <summary>Pishinat: një rresht për çdo pishinë (fundi + muret), me kontrollet e projektimit (PoolDesign, EN 1992-3).</summary>
     static IEnumerable<ElementCheck> Pools(VkProject p, Urim r)
     {
+        // vaska që programi nuk e projekton për ujin (formë L, mungon një mur): rresht i kuq, jo heshtje
+        foreach (var e in p.Elements.Where(e => PoolDesign.IsPoolSlab(e) && e.Rebar.Count == 0))
+        {
+            if (PoolDesign.Why(p, e) is not { Length: > 0 } why) continue;
+            var at = Geo.Centroid(e.Outline.Select(q => q.XY).ToList()); var ws = PoolDesign.WallsOf(p, e); double z = e.Outline.Max(q => q.Z);
+            var no = new ElementCheck { Cat = Cat.Slab, Mark = $"Pishina {(e.Mark.Length > 0 ? e.Mark : e.Type)}", Where = GridRef.Label(p, at, 1e9), Level = p.Levels.OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault()?.Name ?? Num.Level(z),
+                Section = $"fundi {Num.Cm(e.B > 0 ? e.B : 300)} cm, {ws.Count} mure", At = at, Origin = "auto", HasRebar = true };
+            no.Ids.Add(e.Id); no.Ids.AddRange(ws.Select(w => w.Id));
+            no.Lines.Add(new("Pishina e pa projektuar për ujin", "EN 1992-3", why, "vaskë drejtkëndëshe me 4 mure", false, "llogarit muret dhe fundin me presionin e ujit në MIDAS dhe vendos hekurin e tyre në Revit, ose ndaje në vaska drejtkëndëshe"));
+            yield return no;
+        }
         foreach (var pc in PoolDesign.Run(p, r))
         {
             if (p.Elements.FirstOrDefault(e => e.Id == pc.Id) is { Rebar.Count: > 0 }) continue;
@@ -195,7 +206,7 @@ public static class Checker
             var ec = new ElementCheck
             {
                 Cat = Cat.Slab, Mark = $"Pishina {pc.Mark}", Where = GridRef.Label(p, at, 1e9), Level = pc.Level,
-                Section = $"{pc.Lx / 1000:0.00}×{pc.Ly / 1000:0.00} m H={Num.Cm(pc.H)} hw={Num.Cm(pc.Tw)} hb={Num.Cm(pc.Hb)}", At = at,
+                Section = $"{pc.Lx / 1000:0.00}×{pc.Ly / 1000:0.00} m H={Num.Cm(pc.H)} hw={pc.TText} hb={Num.Cm(pc.Hb)}", At = at,
                 Origin = pc.Manual ? "dore" : "auto", HasRebar = true,
                 Provided = $"muri Ø{pc.DiaVW:0}/{Num.Cm5(pc.SVW)} ujë, Ø{pc.DiaVE:0}/{Num.Cm5(pc.SVE)} dhé, Ø{pc.DiaH:0}/{Num.Cm5(pc.SH)} hor.; fundi Ø{pc.DiaBB:0}/{Num.Cm5(pc.SBB)} + Ø{pc.DiaBT:0}/{Num.Cm5(pc.SBT)}",
                 AsReq = Math.Max(pc.AsMinWall, Math.Max(pc.AsReqW, pc.AsReqE)), AsProv = Math.Min(pc.Area(pc.DiaH, pc.SH), Math.Min(pc.Area(pc.DiaVW, pc.SVW), pc.Area(pc.DiaVE, pc.SVE))),

@@ -1008,9 +1008,9 @@ public sealed class EditSession
     Dictionary<string, string> PoolView(VkProject p, EditView view)
     {
         var pc = PoolDesign.Run(p, r).FirstOrDefault(x => x.Id == Id || x.WallIds.Contains(Id));
-        if (pc is null) { view.Notes.Add("Pishina nuk u njoh (duhen fundi PISHINË dhe 4 mure mbi të)."); view.Title = "PISHINA"; return new(); }
+        if (pc is null) { view.Notes.Add($"Pishina nuk projektohet: {(p.Elements.FirstOrDefault(e => e.Id == Id && PoolDesign.IsPoolSlab(e)) is { } ps ? PoolDesign.Why(p, ps) : "duhen fundi PISHINË dhe 4 mure mbi të")}."); view.Title = "PISHINA"; return new(); }
         view.Title = $"PISHINA {pc.Mark}";
-        view.Section = $"{pc.Lx / 1000:0.00}×{pc.Ly / 1000:0.00} m, H={Num.Cm(pc.H)} hw={Num.Cm(pc.Tw)} hb={Num.Cm(pc.Hb)}";
+        view.Section = $"{pc.Lx / 1000:0.00}×{pc.Ly / 1000:0.00} m, H={Num.Cm(pc.H)} hw={pc.TText} hb={Num.Cm(pc.Hb)}";
         view.Where = $"fundi {Num.Level(pc.ZBot)}, uji {Num.Level(pc.ZBot + pc.Hw)}, wk1 = {pc.Wk1:0.00} mm";
         var dias = new[] { 12, 14, 16, 20 };
         view.Fields.Add(F("vertikale ujë", "Vertikalet, faqja e ujit (fitila L): Ø / hapi (cm)", "Muret", FieldKind.Mesh, "p.sh. Ø12/15", dias));

@@ -348,11 +348,12 @@ public static class Bars3D
         P3 S(int k, double x, double a, double z) => At(k switch { 0 => d.PlanAt(-hx + x, a), 1 => d.PlanAt(hx - x, a), 2 => d.PlanAt(a, -hy + x), _ => d.PlanAt(a, hy - x) }, z0 + z);
         double HalfOf(int k) => k < 2 ? hy : hx;
         // vertikalet, U-të dhe diagonalet: rruga në prerje, e përsëritur përgjatë çdo muri
-        void Along(PitBar b, double ext)
+        void Along(PitBar b, double f, double cut)
         {
-            for (int k = 0; k < 4; k++)
+            var on = Enumerable.Range(0, 4).Where(k => d.On(b, d.T[k])).ToList(); double Ext(int k) => HalfOf(k) + f * (k < 2 ? d.T[2] + d.T[3] : d.T[0] + d.T[1]) / 2 - cut;
+            foreach (int k in on)
             {
-                double h = HalfOf(k) + ext; int n = Math.Max(1, (int)Math.Round(b.Count * h / (2 * (hx + hy + 2 * ext))));
+                double h = Ext(k); int n = Math.Max(1, (int)Math.Round(b.Count * h / on.Sum(Ext)));
                 foreach (var a in Every(-h + 60, h - 60, n)) o.Add(b.Dia, false, b.Path.Select(q => S(k, q.X, a, q.Y)).ToList());
             }
         }
@@ -360,29 +361,29 @@ public static class Bars3D
         foreach (var b in d.Bars)
         {
             string n = b.Name; bool lng = n.EndsWith("të gjata");
-            if (n.StartsWith("vertikale faqja e ujit") || n == "diagonale mur–fund") Along(b, 0);
-            else if (n.StartsWith("vertikale faqja e dheut")) Along(b, d.Tw - d.CE);
-            else if (n == "U në majë të murit") Along(b, d.Tw / 2);
-            else if (n == "U në skajin e fundit") Along(b, d.Tw + d.Proj);
+            if (n.StartsWith("vertikale faqja e ujit") || n == "diagonale mur–fund") Along(b, 0, 0);
+            else if (n.StartsWith("vertikale faqja e dheut")) Along(b, 1, d.CE);
+            else if (n.StartsWith("U në majë të murit")) Along(b, 0.5, 0);
+            else if (n == "U në skajin e fundit") Along(b, 1, -d.Proj);
             else if (n.StartsWith("horizontale"))
             {
-                bool wat = n.StartsWith("horizontale uji"); double x = wat ? d.XHW : d.XHE;
+                bool wat = n.StartsWith("horizontale uji");
                 for (int i = 0; i < rows; i++)
                     foreach (int k in lng ? new[] { 2, 3 } : new[] { 0, 1 })
                     {
-                        double h = HalfOf(k) + (wat ? -d.CW : d.Tw - d.CE), z = d.Hb + 75 + i * d.SH;
-                        o.Add(b.Dia, true, S(k, x, -h, z), S(k, x, h, z));
+                        double x = wat ? d.XHW : d.XHE(d.T[k]), h = HalfOf(k), z = d.Hb + 75 + i * d.SH; var (e0, e1) = wat ? (-d.CW, -d.CW) : k < 2 ? (d.T[2] - d.CE, d.T[3] - d.CE) : (d.T[0] - d.CE, d.T[1] - d.CE);
+                        o.Add(b.Dia, true, S(k, x, -h - e0, z), S(k, x, h + e1, z));
                     }
             }
-            else if (n == "U horizontale te qoshet")
+            else if (n.StartsWith("U horizontale te qoshet"))
             {
                 double leg = (b.Path[0] - b.Path[1]).Len;
                 for (int i = 0; i < rows; i++)
                     for (int k = 0; k < 4; k++)
-                        foreach (int sg in new[] { -1, 1 })
+                        foreach (int sg in d.On(b, d.T[k]) ? new[] { -1, 1 } : Array.Empty<int>())
                         {
-                            double e = sg * (HalfOf(k) + d.Tw - d.CE - d.DiaH), z = d.Hb + 75 + i * d.SH + d.DiaH;
-                            o.Add(b.Dia, true, S(k, d.XHE, e - sg * leg, z), S(k, d.XHE, e, z), S(k, d.XHW, e, z), S(k, d.XHW, e - sg * leg, z));
+                            double e = sg * (HalfOf(k) + d.T[(k < 2 ? 2 : 0) + (sg > 0 ? 1 : 0)] - d.CE - d.DiaH), xe = d.XHE(d.T[k]), z = d.Hb + 75 + i * d.SH + d.DiaH;
+                            o.Add(b.Dia, true, S(k, xe, e - sg * leg, z), S(k, xe, e, z), S(k, d.XHW, e, z), S(k, d.XHW, e - sg * leg, z));
                         }
             }
             else if (n == "diagonale te qoshet vertikale")
@@ -395,20 +396,21 @@ public static class Bars3D
             else if (n.StartsWith("2Ø12 në majë"))
             {
                 foreach (int k in lng ? new[] { 2, 3 } : new[] { 0, 1 })
-                    foreach (double x in new[] { d.XVW - 30, d.XVE + 30 })
+                    foreach (double x in new[] { d.XVW - 30, d.XVE(d.T[k]) + 30 })
                     {
-                        double h = HalfOf(k) + d.Tw - d.CE, z = d.ZWallTop - 60 - 12;
+                        double h = HalfOf(k) + Math.Min(d.T[k < 2 ? 2 : 0], d.T[k < 2 ? 3 : 1]) - d.CE, z = d.ZWallTop - 60 - 12;
                         o.Add(b.Dia, false, S(k, x, -h, z), S(k, x, h, z));
                     }
             }
+            else if (n.EndsWith("copa e mesit")) continue;      // copat e skajeve vizatohen të vazhdueshme deri në anën tjetër
             else if (n.StartsWith("fundi"))
             {
-                bool alongX = n.EndsWith("X"); double span = alongX ? hx : hy, across = 2 * (alongX ? hy : hx) + 2 * d.Tw + 2 * d.Proj;
-                bool cut = b.Path.Count == 2 && b.Note.Contains("copa"); double x0 = b.Path[0].X;
+                bool alongX = n.EndsWith("X"); double span = alongX ? hx : hy, sum = alongX ? d.T[2] + d.T[3] : d.T[0] + d.T[1], across = 2 * (alongX ? hy : hx) + sum + 2 * d.Proj, mid = (alongX ? d.T[3] - d.T[2] : d.T[1] - d.T[0]) / 2;
+                P2 Mr(P2 q) => new(2 * span + (alongX ? d.T[1] - d.T[0] : d.T[3] - d.T[2]) - q.X, q.Y);
                 // shufra e ndarë në copa vizatohet e vazhduar deri te skaji tjetër
-                var path = cut ? new List<P2> { b.Path[0], new(2 * span - x0, b.Path[0].Y) } : b.Path;
+                var path = !b.Note.Contains("copa") ? b.Path : b.Path.Count == 2 ? new List<P2> { b.Path[0], Mr(b.Path[0]) } : new List<P2> { b.Path[0], b.Path[1], Mr(b.Path[1]), Mr(b.Path[0]) };
                 foreach (var w in Centred((int)Math.Floor((across - 100) / b.Spacing + 1e-9) + 1, b.Spacing))
-                    o.Add(b.Dia, false, path.Select(q => At(alongX ? d.PlanAt(-hx + q.X, w) : d.PlanAt(w, -hy + q.X), z0 + q.Y)).ToList());
+                    o.Add(b.Dia, false, path.Select(q => At(alongX ? d.PlanAt(-hx + q.X, w + mid) : d.PlanAt(w + mid, -hy + q.X), z0 + q.Y)).ToList());
             }
             else if (n.StartsWith("kalorës"))
                 foreach (var q in Grid(new Box(-hx + 200, -hy + 100, hx - 200, hy - 100), b.Count))

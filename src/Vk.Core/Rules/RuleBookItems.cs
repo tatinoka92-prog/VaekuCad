@@ -469,7 +469,7 @@ public static partial class RuleBook
         yield return O("RL-07", "Pishina: hekuri dhe mbulesat", "Shufra të holla dhe të dendura; mbulesa më e madhe nga uji.", "EC2 4.4.1", r => $"≥ Ø{Num.F(r.PoolMinDia)}/{Num.F(r.PoolMaxSpacing / 10)}, c {Num.F(r.PoolCoverWater / 10)} cm", RuleHow.Checked,
             new[] { F.Dia("PoolMinDia", "Ø ≥"), F.Cm("PoolMaxSpacing", "Hapi ≤", 7.5, 25), F.Cm("PoolCoverWater", "Mbulesa nga uji", 3, 8), F.Cm("PoolCoverEarth", "Mbulesa nga dheu", 2.5, 8), F.Cm("PoolCoverBottom", "Mbulesa e fundit", 3, 8) }, r => If(r.PoolCoverWater < 50, "nga uji me klor (XD2) ≥ 5 cm"), Cat.Slab, new[] { "Vertikalet nga", "Horizontalet ≥", "Fundi:" });
         yield return O("RL-08", "Pishina: gjeometria dhe ngarkesat", "Lartësia e lirë mbi ujë, trashja e qosheve, kunja me shirit uji dhe mbingarkesa rreth saj.", "", r => $"kunja {Cm(r.PoolKicker)}, qoshja {Cm(r.PoolHaunch)}", RuleHow.Checked,
-            new[] { F.Cm("PoolFreeboard", "Mbi ujë", 0, 50), F.Cm("PoolHaunch", "Qoshja", 0, 50), F.Cm("PoolKicker", "Kunja", 5, 30), F.N("PoolSurcharge", "Mbingarkesa", "kN/m²", 0, 30) }, cat: Cat.Slab, checks: new[] { "Trashësia e murit hw", "Trashësia e fundit hb" });
+            new[] { F.Cm("PoolFreeboard", "Mbi ujë", 0, 50), F.Cm("PoolHaunch", "Qoshja", 0, 50), F.Cm("PoolKicker", "Kunja", 5, 30), F.N("PoolSurcharge", "Mbingarkesa", "kN/m²", 0, 30) }, cat: Cat.Slab, checks: new[] { "Trashësia e murit hw", "Trashësia e fundit hb", "Fundi i varur", "Pishina e pa projektuar" });
     }
 
     static IEnumerable<RuleItem> SheetRules()

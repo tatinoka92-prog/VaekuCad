@@ -386,7 +386,7 @@ public static partial class Components
         PoolDesign.Run(p, r).Select(c =>
         {
             var ids = c.Ids.Concat(c.WallIds).Append(c.Id).ToHashSet();
-            return new ComponentItem(Pools, c.Mark, "", $"muret {Num.Cm(c.Tw)}, fundi {Num.Cm(c.Hb)}", $"{PoolDesign.Kind}:{c.Id}", c.Id, c.Mark, StatusOf(checks, Pools, new HashSet<string> { c.Id }, false))
+            return new ComponentItem(Pools, c.Mark, "", $"muret {c.TText}, fundi {Num.Cm(c.Hb)}", $"{PoolDesign.Kind}:{c.Id}", c.Id, c.Mark, StatusOf(checks, Pools, new HashSet<string> { c.Id }, false))
             {
                 Ids = ids, SheetType = "K-PI", Section = $"{Num.F(c.Lx / 1000, "0.00")}×{Num.F(c.Ly / 1000, "0.00")}×{Num.F(c.H / 1000, "0.00")} m",
                 Bars = ChosenText(p, PoolDesign.Kind, c.Id), Levels = $"fundi {Num.Level(c.ZBot)}", Floors = new[] { c.Level },
