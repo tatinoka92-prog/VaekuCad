@@ -43,44 +43,52 @@ public sealed class PlanSession
     public PlanSession(VkProject source, PlanFile file, PlanNotes? notes, Urim rules, ManualFile? manual = null)
     {
         Source = source; File = file.Clone(); Notes = notes?.Clone() ?? new PlanNotes(); Rules = rules; _manual = manual ?? source.Manual;
-        _manNames = PlanLevels.Names(Source, File); Notes.RenameLevels(Sources.LevelNames.Cleaned(source));
+        _manNames = PlanLevels.Names(Source, File); if (_manual.Loose) _manual.Stamp(Geometry(File), Rules.For(Source.Info)); Notes.RenameLevels(Sources.LevelNames.Cleaned(source));
         Rebuild();
         Saved();
     }
 
     string Stamp() => JsonSerializer.Serialize(File, VkJson.Options) + JsonSerializer.Serialize(Notes, VkJson.Options);
-    public void Saved() { _saved = Stamp(); _savedNames = PlanLevels.Names(Source, File); }
+    public void Saved() { _saved = Stamp(); _savedNames = PlanLevels.Names(Source, File); _savedFile = File.Clone(); }
+    PlanFile _savedFile = new();
 
     /// <summary>Kthen ndryshime të paruajtura (rikuperimi): mbeten të paruajtura dhe zbrapsen me një hap.</summary>
     public void Restore(PlanFile file, PlanNotes notes) { Push(); _redo.Clear(); _merge = null; File = file.Clone(); Notes = notes.Clone(); Rebuild(); }
 
     /// <summary>Rregulla ose hekur me dorë të ri nga dritaret e tjera: plani rillogaritet, ndryshimet dhe zbrapsja mbeten.</summary>
-    public void Use(Urim rules, ManualFile manual) { Rules = rules; _manual = manual; _manNames = _savedNames; Rebuild(); }
+    public void Use(Urim rules, ManualFile manual) { Rules = rules; _manual = manual; if (manual.Loose) manual.Stamp(Geometry(_savedFile), rules.For(Source.Info)); _manNames = _savedNames; Rebuild(); }
 
     void Rebuild()
     {
         Log.Clear();
         var p = PlanEdit.GeoClone(Source);
         PlanEdit.ApplyAll(p, File, Log);
-        Sections(p);
+        ColumnAnalysis.ApplySections(p, ManualFor(File, p), Rules);
         Set(p);
     }
+    VkProject Geometry(PlanFile file) { var p = PlanEdit.GeoClone(Source); PlanEdit.ApplyAll(p, file); return p; }
 
     void Set(VkProject p) { Live = p; Version++; _floors = null; _names.Clear(); }
 
-    /// <summary>Seksionet e ndryshuara te dritarja e kolonave (vk_manual.json), përveç atyre që plani i ka ndryshuar më vonë.</summary>
-    void Sections(VkProject p) => ColumnAnalysis.ApplySections(p, ManualFor(File), Rules);
-
     /// <summary>
-    /// Hekuri me dorë pa seksionet e kolonave që ndryshohen te plani: një seksion ruhet vetëm në një vend, dhe vlen ndryshimi i fundit.
+    /// Hekuri me dorë pa seksionet e kolonave që ndryshohen te plani: një seksion ruhet vetëm në një vend, dhe vlen ndryshimi i fundit. Emrat e
+    /// boshteve dhe të kateve janë ata të modelit me këto ndryshime.
     /// </summary>
     public ManualFile ManualFor(PlanFile file)
+    {
+        if (_manual.Columns.Count == 0 || ReferenceEquals(file, File) || JsonSerializer.Serialize(file, VkJson.Options) == JsonSerializer.Serialize(File, VkJson.Options)) return ManualFor(file, Live);
+        return ManualFor(file, Geometry(file));
+    }
+
+    ManualFile ManualFor(PlanFile file, VkProject live) => ManualIn(file).Follow(live, Rules.For(Source.Info));
+
+    ManualFile ManualIn(PlanFile file)
     {
         var names = PlanLevels.Names(Source, file);
         var ids = file.Ops.Where(o => o.Kind == PlanKinds.Section).SelectMany(o => o.Ids).ToHashSet();
         if (ids.Count == 0 || !_manual.Columns.Any(c => c.Section.Length > 0)) return Renamed(_manual, _manNames, names);
         var src = Source.Levels.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First().Name);
-        var m = Renamed(_manual, _manNames, src).Clone();
+        var m = Renamed(_manual, _manNames, src).Follow(Source, Rules.For(Source.Info)).Clone();
         foreach (var s in Columns.Stacks(Source, Rules.For(Source.Info)))
         {
             string grid = s.Where;
@@ -96,15 +104,22 @@ public sealed class PlanSession
         var map = PlanLevels.Renames(from, to);
         // kati që u nda në kulla: hekuri me dorë vlen te secila ("KATI 1" → "KULLA A · KATI 1" dhe "KULLA B · KATI 1")
         var split = from.Select(f => (f.Value, To: to.Where(t => !from.ContainsKey(t.Key) && t.Key.StartsWith(f.Key + "@@", StringComparison.Ordinal) && t.Key.IndexOf('@', f.Key.Length + 2) < 0).Select(t => t.Value).ToList())).Where(x => x.To.Count > 0).ToList();
-        if (split.Count > 0 && m.Columns.Any(c => split.Any(x => string.Equals(x.Value.Trim(), c.Level.Trim(), StringComparison.OrdinalIgnoreCase))))
+        bool Is(string was, string l) => string.Equals(was.Trim(), l.Trim(), StringComparison.OrdinalIgnoreCase);
+        // kolonat kanë një specifikim për çdo kat, muret një rresht për çdo kat brenda hekurit të murit
+        if (split.Count > 0 && m.Columns.Select(c => c.Level).Concat(m.Walls.SelectMany(w => w.Levels).Select(l => l.Level)).Any(l => split.Any(x => Is(x.Value, l))))
         {
             m = m.Clone();
-            foreach (var (was, l) in split) foreach (var c in m.Columns.Where(c => string.Equals(was.Trim(), c.Level.Trim(), StringComparison.OrdinalIgnoreCase)).ToList())
-                foreach (var nm in l) { var q = JsonSerializer.Deserialize<ManualSpec>(JsonSerializer.Serialize(c, VkJson.Options), VkJson.Options)!; q.Level = nm; m.Columns.Add(q); }
+            foreach (var (was, l) in split)
+            {
+                foreach (var c in m.Columns.Where(c => Is(was, c.Level)).ToList())
+                    foreach (var nm in l) { var q = JsonSerializer.Deserialize<ManualSpec>(JsonSerializer.Serialize(c, VkJson.Options), VkJson.Options)!; q.Level = nm; m.Columns.Add(q); }
+                foreach (var w in m.Walls) foreach (var h in w.Levels.Where(h => Is(was, h.Level)).ToList()) foreach (var nm in l) { var q = h.Copy(); q.Level = nm; w.Levels.Add(q); }
+            }
         }
-        if (map.Count == 0 || !m.Columns.Any(c => map.ContainsKey(c.Level.Trim()))) return m;
+        if (map.Count == 0 || !m.Columns.Any(c => map.ContainsKey(c.Level.Trim())) && !m.Walls.Any(w => w.Levels.Any(l => map.ContainsKey(l.Level.Trim())))) return m;
         m = m.Clone();
         foreach (var c in m.Columns) if (map.TryGetValue(c.Level.Trim(), out var n)) c.Level = n;
+        foreach (var l in m.Walls.SelectMany(w => w.Levels)) if (map.TryGetValue(l.Level.Trim(), out var n)) l.Level = n;
         return m;
     }
 

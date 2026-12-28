@@ -167,6 +167,7 @@ static class Session
         Info.Apply(_project.Info, Source.Info);
         Pipeline.Detail(_project, Rules, Log, Manual);
         Checks = Pipeline.Check(Project!, Rules, Log);
+        Manual = Manual.Follow(_project, Rules.For(_project.Info));      // emrat e modelit të tanishëm
         _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).Distinct().ToList();     // edhe skedarët e prishur
         Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
     }

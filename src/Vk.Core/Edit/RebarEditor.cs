@@ -446,6 +446,7 @@ public sealed class EditSession
                 spec.Target = grid; spec.Locations = others;
                 m.Columns.Add(spec);
             }
+            m.Stamp(live, r.For(live.Info));
             return;
         }
         var keys = scope.StartsWith(GroupAll) || typeFirst && scope.Length == 0 ? GroupKeys() : new List<string> { key };

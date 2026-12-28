@@ -21,6 +21,8 @@ public sealed class ManualSpec
     public string Stirrups { get; set; } = "";
     /// <summary>Akset e kolonave kur Target ishte marka e grupit (zgjidhen në kohën e futjes).</summary>
     public List<string> Locations { get; set; } = new();
+    /// <summary>Kolona e çdo emri boshti (<see cref="ManualFile.Follow"/>); null = skedar i vjetër ose emër i shkruar me dorë, vlen emri.</summary>
+    public List<ColumnPlace>? Places { get; set; }
     /// <summary>Hapi i stafave në mbivendosjen mbi soletë (mm); 0 = pluginu (EC8 5.6.3).</summary>
     public double SLap { get; set; }
     /// <summary>Hapi i stafave në zonën kritike lart dhe në nyje (mm); 0 = pluginu.</summary>
@@ -187,7 +189,7 @@ public static class ManualValues
         v.TryGetValue(key, out var s) ? ManualSpec.ParseStirrups(s) : null;
 }
 
-public sealed class ManualFile
+public sealed partial class ManualFile
 {
     public List<ManualSpec> Columns { get; set; } = new();
     public List<ManualEdit> Edits { get; set; } = new();

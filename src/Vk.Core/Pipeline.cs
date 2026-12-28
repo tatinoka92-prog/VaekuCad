@@ -111,6 +111,7 @@ public static class Pipeline
     public static List<string> ModelWarnings(VkProject p, Urim r)
     {
         var res = PlanGaps.Warnings(p);
+        res.AddRange(p.Manual.Orphans(p, r.For(p.Info)).Select(x => Warn + x + ". Shikoje te \"Armimi\"."));
         foreach (var g in StairDesign.Unsupported(p, r).GroupBy(x => x.Flight.Mark))
             res.Add($"{Warn}shkalla {g.Key}: {(g.Count() == 1 ? "pushimi" : "pushimet")} në {string.Join(", ", g.OrderBy(x => x.Landing.Z).Select(x => Num.Level(x.Landing.Z)).Distinct())} pa tra ose mur te skaji i largët. " +
                     $"Armimi e supozon traun {Num.Cm(StairPlate.SupposedB)}×{Num.Cm(StairPlate.SupposedH)} (në plan me vijë të ndërprerë): konfirmoje ose modeloje.");
@@ -202,7 +203,8 @@ public static class Pipeline
     public static void Detail(VkProject p, Urim r, List<string> log, ManualFile? manual = null)
     {
         if (manual is not null) p.Manual = manual;
-        manual = p.Manual = Edit.PlanTowers.Mirror(p, p.Manual);
+        // hekuri me dorë ndjek kolonën e vet edhe kur ajo quhet ndryshe
+        p.Manual.Stamp(p, Rules(p, r)); manual = p.Manual = Edit.PlanTowers.Mirror(p, p.Manual.Follow(p, Rules(p, r)));
         PileDesign.Normalize(p); RevitRebar.Use(p, r.RevitRebar, log);
         r = Rules(p, r);
         // forcat e analizës së fundit te MIDAS, kur janë marrë (hapi 6)
