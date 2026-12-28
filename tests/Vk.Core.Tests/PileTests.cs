@@ -104,6 +104,18 @@ public class PileTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Column_that_goes_into_tension_in_an_earthquake_pulls_its_piles()
+    {
+        var p = Demo.Piles(); var r = Urim.Default.Copy().For(p.Info); var (_, caps) = PileDesign.Run(p, r); Assert.All(caps, c => Assert.Equal(0, c.Pull));
+        // kolona mbi kokën e parë: NEd,min = −2000 kN; pesha e kokës zbritet, pjesa tjetër ndahet mes pilotave
+        var cap = p.Elements.First(e => e.Id == caps[0].Ids[0]); var poly = cap.Outline.Select(q => q.XY).ToList(); double top = cap.Outline.Max(q => q.Z);
+        var cols = p.Of(Cat.Column).Where(c => !PileDesign.IsPile(c) && Geo.Inside(poly, c.P1.XY) && Math.Abs(c.P1.Z - top) < 100).ToList(); Assert.Single(cols); cols[0].Req!.Forces = null; cols[0].Req!.NEdMin = -2000;
+        var log = new List<string>(); var (piles, again) = PileDesign.Run(p, r, log); var hit = Assert.Single(again, c => c.Pull > 0); int n = hit.PileIds.Count / hit.Ids.Count; double w = 25 * Math.Abs(Geo.Area(poly)) / 1e6 * cap.B / 1000;
+        Assert.Equal((2000 - w) / n, hit.Pull, 1); Assert.Contains(log, l => l.Contains("del në tërheqje nga tërmeti"));
+        var pulled = piles.Where(x => x.NEdMin < 0).ToList(); Assert.NotEmpty(pulled); Assert.All(pulled, x => Assert.True(x.AsLow >= hit.Pull * 1000 / r.Fyd - 1));
+    }
+
+    [Fact]
     public void Caps_carry_the_column_load_by_struts_and_ties_over_the_pile_lines()
     {
         var (_, caps) = D.Value;

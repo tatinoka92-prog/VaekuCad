@@ -265,7 +265,7 @@ public static class Columns
             // kolona që fillon mbi një tra (pa themel poshtë): trau transferues është mbështetja dhe ankorimi
             // (te skaji i traut vetëm kur nuk ka asgjë tjetër: kolona e zhvendosur pranë kolonës poshtë, mbi të njëjtin tra)
             s.WallBelow = f is { Cat: Cat.Foundation } ? null : WallUnder(p, s, z0);
-            var tb = f is { Cat: Cat.Foundation } ? null : TransferBeam(p, s, z0) ?? (f is null || s.WallBelow is null ? TransferBeam(p, s, z0, atEnd: true) : null);
+            var tb = f is { Cat: Cat.Foundation } ? null : TransferBeam(p, s, z0) ?? (s.WallBelow is null ? TransferBeam(p, s, z0, atEnd: true) : null);
             if (tb is not null)
             {
                 s.Foundation = tb; s.WallBelow = null;
