@@ -61,7 +61,7 @@ public static class BeamSheet
     {
         readonly Dictionary<BeamGroup, List<CutAt>> _cuts = new(ReferenceEqualityComparer.Instance);
         readonly Dictionary<(object It, int Off, int Es, int Ss), (List<Drawing> Rows, List<Drawing> Secs, int N)> _of = new();
-        readonly Dictionary<(object It, int Ss, bool Mark), List<Drawing>> _sk = new();
+        readonly Dictionary<(object It, int Ss), List<Sk>> _sk = new();
         readonly Dictionary<(object It, SheetFormat F), List<Drawing>> _tabs = new();
 
         public (List<Drawing> Rows, List<Drawing> Secs, int N) Of(VkProject p, Item it, int off, int es, int ss, Urim r)
@@ -76,7 +76,7 @@ public static class BeamSheet
             return _of[(it, off, es, ss)] = (rows, Sections(p, it.G, it.Part, r, CutNo, ss, cuts), nos.Count);
         }
 
-        public List<Drawing> Sketches(Item it, int ss, bool mark, Urim r) => _sk.TryGetValue((it, ss, mark), out var v) ? v : _sk[(it, ss, mark)] = StirrupSketches(it.G, it.Part, r, mark, ss);
+        public List<Sk> Sketches(Item it, int ss, Urim r) => _sk.TryGetValue((it, ss), out var v) ? v : _sk[(it, ss)] = StirrupSketches(it.G, it.Part, r, ss);
 
         public List<Drawing> Tables(Item it, SheetFormat f) => _tabs.TryGetValue((it, f), out var v) ? v : _tabs[(it, f)] = BeamSheet.Tables(it.G, it.Part, f);
     }
@@ -311,9 +311,9 @@ public static class BeamSheet
             for (int q = 0; q < one.Rows.Count; q++) rowOf[one.Rows[q]] = (it, it.Rows[q]);
             left.AddRange(one.Rows.Select((d, k) => (d, k == 0)));
             secs.AddRange(one.Secs);
-            sk.AddRange(memo.Sketches(it, ss, items.Count > 1, r));
             off += one.N;
         }
+        sk.AddRange(items.Count == 1 ? memo.Sketches(items[0], ss, r).Select(s => s.Draw(true)) : Shared(items.SelectMany(it => memo.Sketches(it, ss, r).Select(s => (it.G.Mark, S: s))).ToList()));
         double secW = secs.Count > 0 ? secs.Max(s => s.Extents.W) : 0;
         double skW = sk.Count > 0 ? sk.Max(s => s.Extents.W) : 0;
         // pamjet: rreshtat e një trari rrinë bashkë; trarët njëri nën tjetrin, dhe kur mbaron lartësia në kolonën tjetër (trarët e shkurtër)
@@ -481,35 +481,66 @@ public static class BeamSheet
         return d;
     }
 
+    /// <summary>Një skicë stafe (ose vendosje stafash): <c>Key</c> është e njëjtë kur stafa është e njëjta, pavarësisht numrave që ka te secili tra; Make(false) = pa numrat.</summary>
+    sealed record Sk(string Key, int[] Nrs, Func<bool, Drawing> Make)
+    {
+        Drawing? _with, _bare;
+        public Drawing Draw(bool numbers) => numbers ? _with ??= Make(true) : _bare ??= Make(false);
+    }
+
+    /// <summary>Kontura e stafës në prerjen e traut, pa pikën e fundit kur është e mbyllur.</summary>
+    static List<P2> LoopOf(BeamLine ln, RebarSet x)
+    {
+        var loop = x.Curve.Select(q => new P2(ln.VOf(q), ln.ZRel(q))).ToList(); if (loop.Count > 1 && (loop[0] - loop[^1]).Len < 1e-6) loop.RemoveAt(loop.Count - 1); return loop;
+    }
+
+    /// <summary>Forma siç e lexon hekurkthyesi: përmasat në 5 mm, si shkrimet e skicës (drejtkëndëshi: vetëm b × h).</summary>
+    static string FormKey(IReadOnlyList<P2> loop, P2 from)
+    {
+        static double R5(double v) => Math.Round(v / 5) * 5; var bb = Geo.BoundsOf(loop); string at = $"{R5(bb.MinX - from.X)},{R5(bb.MinY - from.Y)}";
+        return loop.Count == 4 && Geo.IsOrtho(loop.ToList(), 0.05) ? $"{at} {R5(bb.W)}x{R5(bb.H)}" : at + " " + string.Join(" ", loop.Select(q => $"{R5(q.X - bb.MinX)},{R5(q.Y - bb.MinY)}"));
+    }
+
+    /// <summary>
+    /// Disa trarë në një fletë: e njëjta stafë vizatohet një herë, me emrat e trarëve sipër. Kur ka numër tjetër te secili tra, numrat
+    /// dalin pranë emrave ("⑦ T13", "⑧ T14, T17") në vend që të përsëritet skica.
+    /// </summary>
+    static IEnumerable<Drawing> Shared(List<(string Mark, Sk S)> all)
+    {
+        foreach (var g in all.GroupBy(x => x.S.Key))
+        {
+            var by = g.GroupBy(x => string.Join("+", x.S.Nrs)).Select(n => (n.First().S.Nrs, Marks: string.Join(", ", n.Select(x => x.Mark).Distinct()))).ToList();
+            var d = new Drawing("stafa"); d.Add(g.First().S.Draw(by.Count == 1), new P2(0, 0)); var e = d.Extents;
+            if (by.Count == 1) d.T(new P2(e.MinX, e.MaxY + 1.2), 2.0, by[0].Marks, Layers.Text, HA.Left, VA.Bottom, 0, true);
+            else for (int i = 0; i < by.Count; i++)
+            {
+                double y = e.MaxY + 2.8 + (by.Count - 1 - i) * 4.0, x = e.MinX + 1.8; foreach (int nr in by[i].Nrs) { d.Bubble(new P2(x, y), nr, 1.8); x += 3.9; }
+                d.T(new P2(x - 1.3, y), 2.0, by[i].Marks, Layers.Text, HA.Left, VA.Middle, 0, true);
+            }
+            yield return d;
+        }
+    }
+
     /// <summary>
     /// Skica e çdo stafe të trarit (pozicionet e pjesës): forma me brinjët jashtë–jashtë në cm, grepat 135° me gjatësinë,
-    /// "(nr) StØ8 L=…"; kur fleta ka disa trarë, sipër emri i trarit.
+    /// "(nr) StØ8 L=…".
     /// </summary>
-    static List<Drawing> StirrupSketches(BeamGroup g, Seg part, Urim r, bool withMark, int ss = SecScale)
+    static List<Sk> StirrupSketches(BeamGroup g, Seg part, Urim r, int ss = SecScale)
     {
         var ln = g.Rep;
-        var res = new List<Drawing>();
+        var res = new List<Sk>();
         foreach (var ps in g.Positions.Where(q => q.Role == BarRole.Stirrup).OrderBy(q => q.Nr))
         {
             var sets = ln.Rebar.Where(x => BeamPart.IsStirrup(x.Part) && x.Mark == ps.Nr.ToString()).ToList();
             if (part.Of > 1 && !sets.Any(x => part.Owns(MidS(ln, x)))) continue;
             var x = sets.FirstOrDefault() ?? ps.Sample;
             if (x is null) continue;
-            var loop = x.Curve.Select(q => new P2(ln.VOf(q), ln.ZRel(q))).ToList();
-            if (loop.Count > 1 && (loop[0] - loop[^1]).Len < 1e-6) loop.RemoveAt(loop.Count - 1);
-            if (loop.Count < 2) continue;
-            var d = ColumnSheet.Sketch(ps.Nr, x, loop, r, 1.0 / ss);
-            if (x.Part == BeamPart.Hanger)
+            var loop = LoopOf(ln, x); if (loop.Count < 2) continue;
+            res.Add(new Sk($"{x.Dia:0}|{x.Shape}|{x.Part == BeamPart.Hanger}|{x.BarLength:0}|" + FormKey(loop, Geo.BoundsOf(loop).Min), new[] { ps.Nr }, numbers =>
             {
-                var e0 = d.Extents;
-                d.T(new P2(e0.MinX, e0.MinY - 1.0), 1.8, "varëse", Layers.Text, HA.Left, VA.Top);
-            }
-            if (withMark)
-            {
-                var e = d.Extents;
-                d.T(new P2(e.MinX, e.MaxY + 1.2), 2.0, g.Mark, Layers.Text, HA.Left, VA.Bottom, 0, true);
-            }
-            res.Add(d);
+                var d = ColumnSheet.Sketch(numbers ? ps.Nr : 0, x, loop, r, 1.0 / ss); if (x.Part != BeamPart.Hanger) return d;
+                var e0 = d.Extents; d.T(new P2(e0.MinX, e0.MinY - 1.0), 1.8, "varëse", Layers.Text, HA.Left, VA.Top); return d;
+            }));
         }
         // vendosja e stafave të shumëfishta (si Objekti D): stafat e një zone bashkë, secila në vendin e saj
         double k = 1.0 / ss;
@@ -519,19 +550,24 @@ public static class BeamSheet
             {
                 var sts = Placed(ln, StirrupsAt(ln, sp, at)).OrderBy(x => int.TryParse(x.Mark, out var v) ? v : 0).ToList();
                 if (sts.Count < 2 || !seen.Add($"{sp.B}x{sp.H}|" + string.Join("+", sts.Select(x => x.Mark)))) continue;
-                var d = new Drawing("vendosja");
-                double hb = sp.B / 2 * k, H = sp.H * k;
-                // prerja e betonit si te prerjet (jo kornizë)
-                var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
-                d.Add(new Hatch(rc, Layers.ConcreteFill));
-                d.Add(new PLine(rc, true, Layers.Concrete));
-                foreach (var x in sts) StirrupLine(d, ln, x, r, k);
-                var e = d.Extents;
-                double y = e.MinY - 2.8, bx = e.MinX + 1.8;
-                foreach (var nr in sts.Select(x => x.Mark).Distinct()) { if (int.TryParse(nr, out var v)) d.Bubble(new P2(bx, y), v, 1.8); bx += 3.9; }
-                d.T(new P2(bx - 1.4, y), 1.9, $"vendosja {sp.B / 10:0}x{sp.H / 10:0}", Layers.Text, HA.Left, VA.Middle);
-                if (withMark) d.T(new P2(e.MinX, e.MaxY + 1.2), 2.0, g.Mark, Layers.Text, HA.Left, VA.Bottom, 0, true);
-                res.Add(d);
+                Drawing Placing(bool numbers)
+                {
+                    var d = new Drawing("vendosja");
+                    double hb = sp.B / 2 * k, H = sp.H * k;
+                    // prerja e betonit si te prerjet (jo kornizë)
+                    var rc = new List<P2> { new(-hb, -H), new(hb, -H), new(hb, 0), new(-hb, 0) };
+                    d.Add(new Hatch(rc, Layers.ConcreteFill));
+                    d.Add(new PLine(rc, true, Layers.Concrete));
+                    foreach (var x in sts) StirrupLine(d, ln, x, r, k);
+                    var e = d.Extents;
+                    double y = e.MinY - 2.8, bx = e.MinX + 1.8;
+                    if (!numbers) bx = e.MinX + 1.4;
+                    else foreach (var nr in sts.Select(x => x.Mark).Distinct()) { if (int.TryParse(nr, out var v)) d.Bubble(new P2(bx, y), v, 1.8); bx += 3.9; }
+                    d.T(new P2(bx - 1.4, y), 1.9, $"vendosja {sp.B / 10:0}x{sp.H / 10:0}", Layers.Text, HA.Left, VA.Middle);
+                    return d;
+                }
+                res.Add(new Sk($"vendosja|{sp.B:0}x{sp.H:0}|" + string.Join("+", sts.Select(x => $"{x.Dia:0}:" + FormKey(LoopOf(ln, x), new P2(0, 0)))),
+                    sts.Select(x => x.Mark).Distinct().Select(m => int.TryParse(m, out var v) ? v : 0).Where(v => v > 0).ToArray(), Placing));
             }
         return res;
     }

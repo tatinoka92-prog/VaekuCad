@@ -826,9 +826,9 @@ public static partial class ColumnSheet
             bool up = n.Dot(new P2(-Math.Sin(ang), Math.Cos(ang))) > 0;
             d.T(u * ha + n * (lo + 0.9), 1.8, Num.Cm5((pts[1] - pts[0]).Len / k + dia), Layers.Text, HA.Center, up ? VA.Bottom : VA.Top, ang);
             double yt = d.Extents.MinY - 2.8;
-            d.Bubble(new P2(1.8, yt), pos, 1.8);
-            d.T(new P2(4.4, yt), 1.9, $"StØ{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle);
-            d.T(new P2(4.4, yt - 2.6), 1.5, $"C, grepa 135° {Num.F(hookCm, "0.#")}", Layers.Text, HA.Left, VA.Middle);
+            if (pos > 0) d.Bubble(new P2(1.8, yt), pos, 1.8); double xt = pos > 0 ? 4.4 : 0;
+            d.T(new P2(xt, yt), 1.9, $"StØ{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle);
+            d.T(new P2(xt, yt - 2.6), 1.5, $"C, grepa 135° {Num.F(hookCm, "0.#")}", Layers.Text, HA.Left, VA.Middle);
             return d;
         }
         d.Add(new PLine(pts, true, Layers.Stirrup));
@@ -924,8 +924,8 @@ public static partial class ColumnSheet
         // etiketa poshtë: (n) StØ8 L=…
         var e = d.Extents;
         double y = e.MinY - 2.8;
-        d.Bubble(new P2(bb.MinX + 1.8, y), pos, 1.8);
-        d.T(new P2(bb.MinX + 4.4, y), 1.9, $"StØ{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle);
+        if (pos > 0) d.Bubble(new P2(bb.MinX + 1.8, y), pos, 1.8);
+        d.T(new P2(bb.MinX + (pos > 0 ? 4.4 : 0), y), 1.9, $"StØ{Num.F(set.Dia)} L={Num.Cm(set.BarLength)}", Layers.Text, HA.Left, VA.Middle);
         return d;
     }
 

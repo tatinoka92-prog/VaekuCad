@@ -36,7 +36,7 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
   - copat sipër dhe poshtë shkallë-shkallë: sipër copa e fundit afër traut, poshtë copa e parë afër traut. Çdo copë ka etiketën "(nr) nØd L=…", gjatësinë e drejtë, kthimet dhe kuotat e mbivendosjeve;
   - shtesat të kuotuara nga aksi;
   - nën tra zinxhiri i zonave të stafave dhe krehri: një dhëmb për çdo stafë, "(nr) StØ8/10" për çdo zonë;
-  - në mes prerjet 1:20 (numëruar në vazhdim për gjithë fletën) dhe SPECIFIKIMI I STAFAVE: skica e çdo stafe në shkallën e prerjeve (brinjët, grepi, L) dhe vendosja e stafave të dyfishta;
+  - në mes prerjet 1:20 (numëruar në vazhdim për gjithë fletën) dhe SPECIFIKIMI I STAFAVE: skica e çdo stafe në shkallën e prerjeve (brinjët, grepi, L) dhe vendosja e stafave të dyfishta (e njëjta stafë e disa trarëve të fletës: një skicë, me emrat dhe numrat sipër);
   - djathtas tabela e hekurit dhe përmbledhja për çdo tra; vendndodhja në cepin poshtë djathtas; shënimet në shiritin e titullit.
 
   **Formati (Urimi, raporti i dhjetorit 2026): vetëm A2 horizontale ose A1, kurrë A3** (`beamSheetMin`, `beamSheetMax`):
