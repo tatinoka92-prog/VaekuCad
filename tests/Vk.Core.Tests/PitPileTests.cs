@@ -47,7 +47,7 @@ public class PitPileTests(ITestOutputHelper o)
     [Fact]
     public void Thellesia_dhe_kafazi_qe_leviz_i_marrin_kokat_me_vete()
     {
-        var e = WithPit(Open()); int n = Low(e).Count; e.SetTool(PlanTool.Select); e.Click(new P2(9900, 7100), 50); Assert.True(e.EditPit(s => s with { Depth = 1700 })); Assert.Equal(n, Piles(e).Count(x => Math.Abs(x.P2.Z - (PitBottom - 300 + Embed)) < 1)); Assert.True(e.EditPit(s => s with { Depth = 1400 })); Assert.Equal(n, Low(e).Count);
+        var e = WithPit(Open()); int n = Low(e).Count; e.SetTool(PlanTool.Select); e.Click(new P2(9900, 7100), 50); Assert.Contains(e.PitState().Links, k => k.Text == "Fundi pjesë e radierit, mbi pilota"); Assert.True(e.EditPit(s => s with { Depth = 1700 })); Assert.Equal(n, Piles(e).Count(x => Math.Abs(x.P2.Z - (PitBottom - 300 + Embed)) < 1)); Assert.True(e.EditPit(s => s with { Depth = 1400 })); Assert.Equal(n, Low(e).Count);
         e.Key("Escape"); e.Select(new[] { "w1", "w2", "w3", "w4" }); Assert.Contains("w1", e.Sel); e.Start(PlanTool.Move); if (e.Base is null) e.Click(new P2(0, 0), 50); e.Click(e.Base!.Value + new P2(3000, 0), 50);
         var b = PitDesign.BlockOf(Pit(e)); foreach (var x in Piles(e)) o.WriteLine($"{x.Id} {x.P2.X:0} {x.P2.Y:0} {x.P2.Z:0}"); Assert.True(b.Poly.Min(q => q.X) > 11000); Assert.All(Piles(e), x => Assert.Equal((b.Over(x.P2.XY) ? PitBottom : RaftBottom) + Embed, x.P2.Z)); Assert.NotEmpty(Low(e));
     }
@@ -55,7 +55,7 @@ public class PitPileTests(ITestOutputHelper o)
     [Fact]
     public void Pilotat_e_vizatuara_pas_gropes_ulen_vete()
     {
-        var e = WithPit(Open(piles: false)); Assert.Empty(Piles(e)); var ids = e.S.NewIds(2); var els = new List<Element> { Pile(ids[0], 9900, 7000), Pile(ids[1], 3000, 3000) };
+        var e = WithPit(Open(piles: false)); Assert.Empty(Piles(e)); e.SetTool(PlanTool.Select); e.Click(new P2(9900, 7100), 50); Assert.Contains(e.PitState().Links, k => k.Text.StartsWith("Fundi mbi susta")); var ids = e.S.NewIds(2); var els = new List<Element> { Pile(ids[0], 9900, 7000), Pile(ids[1], 3000, 3000) };
         e.S.Do(new PlanOp { Kind = PlanKinds.AddEls, Els = els, New = ids, Level = "THEMELI", Text = "+ pilota" }); Assert.Equal(ids[0], Assert.Single(Low(e)).Id); Assert.Equal(RaftBottom + Embed, Piles(e).Single(x => x.Id == ids[1]).P2.Z);
     }
 
