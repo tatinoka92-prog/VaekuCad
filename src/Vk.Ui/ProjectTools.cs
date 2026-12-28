@@ -371,38 +371,18 @@ static class ProjectTools
         return McpProtocol.Text(string.Join("\n", ProjectFile.Fields.Select(x => $"{x.Label}: {x.Model(p.Info)}")) + $"\nBetoni: {p.Info.Concrete}; çeliku: {p.Info.Steel}");
     }
 
-    static JsonObject RulesJson() => (JsonObject)JsonNode.Parse(JsonSerializer.Serialize(Session.Rules, VkJson.Options))!;
-
     public static JsonObject GetRules(JsonObject a)
     {
-        var all = RulesJson();
+        // betoni dhe çeliku që nuk janë caktuar te rregullat vijnë nga modeli
+        var all = RulesPatch.Json(Session.Project is { } p ? Session.Rules.For(p.Info) : Session.Rules);
         if (McpProtocol.Str(a, "search") is { } s)
             foreach (var k in all.Select(x => x.Key).Where(k => !k.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList()) all.Remove(k);
         return McpProtocol.Text(all.ToJsonString(VkJson.Options));
     }
 
-    /// <summary>Rregullat me ndryshimet e dhëna, ose gabimi (çelës i panjohur, vlerë që nuk lexohet). Asgjë nuk zbatohet këtu.</summary>
-    public static (Urim? Rules, string Error) Patched(JsonObject a)
-    {
-        if (a["rules"] is not JsonObject patch || patch.Count == 0) return (null, "Jep rules si objekt JSON, p.sh. {\"class\":\"DCH\"}.");
-        var cur = RulesJson();
-        foreach (var kv in patch)
-        {
-            // "LapFactor" dhe "lapFactor" janë e njëjta fushë
-            if (cur.Select(x => x.Key).FirstOrDefault(k => k.Equals(kv.Key, StringComparison.OrdinalIgnoreCase)) is not { } key)
-            {
-                var near = cur.Select(x => x.Key).Where(k => k.Contains(kv.Key, StringComparison.OrdinalIgnoreCase) || kv.Key.Contains(k, StringComparison.OrdinalIgnoreCase)).Take(6).ToList();
-                return (null, $"Rregull i panjohur: {kv.Key}.{(near.Count > 0 ? " Të ngjashëm: " + string.Join(", ", near) + "." : "")} Emrat i jep get_rules.");
-            }
-            cur[key] = kv.Value?.DeepClone();
-        }
-        try { return (JsonSerializer.Deserialize<Urim>(cur.ToJsonString(), VkJson.Options) ?? throw new JsonException("bosh"), ""); }
-        catch (JsonException ex) { return (null, $"Vlera nuk lexohet: {ex.Message}"); }
-    }
-
     public static JsonObject SetRules(JsonObject a)
     {
-        var (rules, err) = Patched(a);
+        var (rules, err) = RulesPatch.Apply(Session.Rules, a["rules"] as JsonObject);
         if (rules is null) return McpProtocol.Text(err, true);
         if (Session.Project is null) { Session.Rules = rules; return McpProtocol.Text("Rregullat u ndryshuan vetëm në këtë sesion (asnjë projekt i hapur)."); }
         Session.ApplyRules(rules);
