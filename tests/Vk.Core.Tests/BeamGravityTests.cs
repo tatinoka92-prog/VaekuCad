@@ -81,7 +81,7 @@ public class BeamGravityTests
         var ck = Checker.Run(a, u, Cat.Beam); Assert.All(ck.Where(c => c.Lines.Any(l => l.Name.Contains("(vlerësim)"))), c => Assert.Contains(c.Lines, l => l.Name == "Forcat e traut")); Assert.Contains(ck, c => c.Lines.Any(l => l.Name.StartsWith("Prerja te skajet")));
         Assert.DoesNotContain(ck.SelectMany(c => c.Lines), l => l.Name.Contains("(MIDAS)"));
         // rregulli RT-22 i fikur: hekuri mbetet te minimumi dhe kontrolli e thotë
-        var off = Urim.Default; off.BeamFromLoads = false; var b = Bare(); Pipeline.Detail(b, off, new List<string>()); Assert.True(Kg(a) > Kg(b)); Assert.All(b.Of(Cat.Beam), e => Assert.Null(e.Gravity));
+        var off = Urim.Default.Copy(); off.BeamFromLoads = false; var b = Bare(); Pipeline.Detail(b, off, new List<string>()); Assert.True(Kg(a) > Kg(b)); Assert.All(b.Of(Cat.Beam), e => Assert.Null(e.Gravity));
         Assert.Contains(Checker.Run(b, off, Cat.Beam).SelectMany(c => c.Lines), l => l.Value.Contains("mungojnë") || l.Limit.Contains("mungojnë"));
     }
 

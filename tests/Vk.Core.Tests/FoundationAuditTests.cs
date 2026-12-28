@@ -51,7 +51,7 @@ public class FoundationAuditTests
     {
         var p = Demo.Raft(); var ok = Raft(p).Panels.First(x => x.Way == "radier"); double n = p.Of(Cat.Column).Where(c => Math.Abs(c.P1.Z + 1500) < 1).Sum(c => c.Req!.Serve(R.SlsFactor)), area = Math.Abs(Geo.Area(p.Elements.First(e => e.Cat == Cat.Foundation).Outline.Select(q => q.XY).ToList())) / 1e6;
         Assert.True(ok.SoilSls >= n / area + 25 * ok.H / 1000 - 1, $"{ok.SoilSls:0} kundrejt {n / area + 25 * ok.H / 1000:0}"); CheckLine Line(Urim u) => Checker.Run(p, u.For(p.Info)).SelectMany(e => e.Lines).First(l => l.Name.StartsWith("Presioni i tokës")); Assert.True(Line(R).Ok);
-        var weak = Urim.Default; weak.SoilAllow = 0.8 * ok.SoilSls; Assert.False(Line(weak).Ok); Assert.Contains(Raft(p, weak).Warnings, w => w.Contains("presioni i tokës në shfrytëzim"));
+        var weak = Urim.Default.Copy(); weak.SoilAllow = 0.8 * ok.SoilSls; Assert.False(Line(weak).Ok); Assert.Contains(Raft(p, weak).Warnings, w => w.Contains("presioni i tokës në shfrytëzim"));
     }
 
     [Theory]
@@ -124,7 +124,7 @@ public class FoundationAuditTests
         VkProject P() { var p = Demo.Raft(); p.Elements.Add(new Element { Id = "G1", Cat = Cat.Foundation, Type = "GROPA E ASHENSORIT", Mark = "G1", B = 400, H = 400, Outline = new() { new P3(8500, 8000, -3500), new P3(12500, 8000, -3500), new P3(12500, 11500, -3500), new P3(8500, 11500, -3500) } }); return p; }
         PitDesign Pit(Urim u) { var p = P(); var r = u.For(p.Info); var ds = SlabDesign.Run(p, r, null, f => f.Lowest); var d = PitDesign.Run(p, r, new List<string>(), ds).Single(); Assert.True(d.Q >= ds.First(x => x.Raft).Q); return d; }
         // fundi −3.50: 1.35·0.5·19·3.5 + 1.5·0.5·10 = 52.4 kN/m²; uji në −1.00: 1.35·(0.5·(19·1 + 9·2.5) + 25) + 7.5 = 69.3
-        Assert.Equal(52.4, Pit(Urim.Default).PWall, 0); var w = Urim.Default; w.WaterDepth = 1; Assert.InRange(Pit(w).PWall, 68, 71);
+        Assert.Equal(52.4, Pit(Urim.Default).PWall, 0); var w = new Urim { WaterDepth = 1 }; Assert.InRange(Pit(w).PWall, 68, 71);
         // uji i lartë i jep fundit më shumë se toka kur gropa është e thellë: q ≥ 1.35·10·h − 25·t
         var deep = Pit(w); Assert.True(deep.Q >= 1.35 * 10 * 2.9 - 25 * 0.4);
     }
