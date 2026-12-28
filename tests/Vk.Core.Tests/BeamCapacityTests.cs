@@ -1,0 +1,52 @@
+using Vk.Core;
+using Vk.Core.Analysis;
+using Vk.Core.Checks;
+using Vk.Core.Rules;
+using Xunit;
+
+namespace Vk.Core.Tests;
+
+/// <summary>Trarët: ankorimi te mbështetja e skajit, prerja nga kapaciteti kur mungojnë forcat, përdredhja, hekuri i soletës te ΣMRb.</summary>
+public class BeamCapacityTests
+{
+    static Urim R => MiniFrame.R;
+
+    /// <summary>Një tra 30×50 mes dy kolonave (b sipas trarit, h pingul).</summary>
+    static VkProject One(double b, double h, double l = 6000, SpanForce? f = null, SpanReq? q = null, double bw = 300, double hw = 500)
+    {
+        var p = new VkProject(); p.Info.Concrete = "C30/37"; p.Info.Steel = "B500C"; for (int k = 0; k < 3; k++) p.Levels.Add(new Level { Name = "L" + k, Elev = 3000 * k });
+        for (int k = 0; k < 2; k++) { p.Elements.Add(MiniFrame.Col("K1", 0, 0, k, b, h)); p.Elements.Add(MiniFrame.Col("K2", l, 0, k, b, h)); }
+        p.Elements.Add(MiniFrame.Beam("T1", 0, 0, l, 0, 1, bw, hw)); return p;
+    }
+    static ElementCheck Beam(VkProject p, Urim? r = null) => MiniFrame.Run(p, r).Checks.Of("T1_1");
+
+    // ------------------------------------------------------------------ ankorimi te skaji
+
+    [Theory]
+    [InlineData(400, 400)]
+    [InlineData(200, 600)]
+    public void Top_bars_reach_the_length_from_the_face_and_the_leg_grows_when_the_column_is_thin(double b, double h)
+    {
+        var p = One(b, h); var c = Beam(p); var l = c.Line("Ankorimi te skaji I"); Assert.True(l.Ok, l.Value + " " + l.Limit);
+        var x = p.El("T1_1").Rebar.First(s => s.Part == BeamPart.TopCont); var q = x.Curve.OrderBy(v => v.X).ThenBy(v => v.Z).Take(2).ToList(); double leg = Math.Abs(q[0].Z - q[1].Z);
+        // faqja e brendshme e kolonës te x = b/2: horizontalja me lidhje të dobët × 0.7, këmba vertikale me lidhje të mirë
+        double have = 0.7 * (b / 2 - q[1].X) + leg; Assert.Equal(have, MiniFrame.Num(l.Value), 0); Assert.True(have >= Eurocode.LbRqd(x.Dia, 30) - 10, $"{have:0}");
+        if (b < 300) Assert.True(leg >= 420, $"këmba {leg:0}"); else Assert.True(leg <= 420, $"këmba {leg:0}");
+        Assert.Equal(0, x.BarLength % 50, 1);
+        // këmba 15 cm te kolona 20 cm nuk ankoron: 0.7·16 + 15 ≈ 26 cm kundrejt 58 cm
+        int e = x.Curve[0].Z < x.Curve[1].Z - 100 ? 0 : x.Curve.Count - 1; foreach (var s in p.El("T1_1").Rebar.Where(s => s.Part == BeamPart.TopCont)) { int i = s.Curve[0].X < s.Curve[^1].X ? 0 : s.Curve.Count - 1, j = i == 0 ? 1 : i - 1; if (s.Curve[i].Z < s.Curve[j].Z - 100) s.Curve[i] = s.Curve[j] - new P3(0, 0, 150); }
+        Assert.False(Checker.Run(p, R).Of("T1_1").Line("Ankorimi te skaji I").Ok); Assert.True(e >= 0);
+    }
+
+    [Fact]
+    public void Anchorage_uses_the_stress_the_support_needs()
+    {
+        // As,nev = gjysma e hekurit të vendosur: σsd = 50% fyd, pra gjysma e gjatësisë, jo nën lb,min
+        var p = One(400, 400); var ln = Prepare(p); var sp = ln.Spans[0]; var bars = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part)).ToList(); double top = bars.Where(x => BeamPart.IsTop(x.Part)).Sum(x => x.Count * Urim.Area(x.Dia));
+        sp.Req = new SpanReq(top / 2, 0, top / 2, 0, 200, 0, 0, true); var a = BeamAnchor.Top(ln, sp, bars, 30, R).First(x => x.Left);
+        Assert.Equal(0.5, a.Use, 2); Assert.Equal(Eurocode.LbRqd(a.Bar.Dia, 30) / 2 * a.Alpha1, a.Need, 0);
+        sp.Req = SpanReq.None; Assert.Equal(1, BeamAnchor.Top(ln, sp, bars, 30, R).First(x => x.Left).Use, 3);
+    }
+
+    static BeamLine Prepare(VkProject p) { MiniFrame.Run(p); return Beams.Lines(p).Single(); }
+}

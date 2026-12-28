@@ -1347,6 +1347,13 @@ public static class Checker
             double bd = sp.B * (sp.H - cover - r.StirrupDia - 8), rho = top[j] / bd, rhoM = Eurocode.RhoMax(bot[j] / bd, r.Fck, r.Fyk, r.MuPhi);
             ec.Lines.Add(new($"ρ sipër ≤ ρmax në {imj[j]}", "EC8 5.4.3.1.2(4)b", $"{100 * rho:0.00}%", $"≤ {100 * rhoM:0.00}%", rho <= rhoM + 5e-5, $"{imj[j]} poshtë: " + Deficit((rho - rhoM) * bd, mainD) + ", ose rrit seksionin"));
         }
+        // EC2 8.4.4: shufrat sipër që mbarojnë në mbështetje (skaji i linjës, nyja e ndarë)
+        foreach (var g in BeamAnchor.Top(ln, sp, own, cover, r).GroupBy(x => x.Left))
+        {
+            var w = g.MinBy(x => x.Have / x.Need)!;
+            ec.Lines.Add(new($"Ankorimi te skaji {imj[g.Key ? 0 : 2]} sipër (Ø{w.Bar.Dia:0}, σsd = {100 * w.Use:0}% fyd, α1 = {w.Alpha1:0.0}; horizontalja × 0.7 + këmba)", r.Class == Ductility.DCH ? "EC2 8.4.4, EC8 5.6.1(3)P" : "EC2 8.4.2, 8.4.4",
+                $"{w.Have:0} mm", $"≥ {w.Need:0} mm", w.Ok, $"zgjat këmbën {Num.Up(Math.Max(0, w.Need - w.Have), 50) / 10:0} cm poshtë, përdor Ø më të vogël ose mbështetje më të gjerë"));
+        }
         // EC8 5.6.2.2(2): Ø i shufrave që kalojnë nëpër nyjen me kolonën
         for (int j = 0; j < 3; j += 2)
         {
@@ -1557,7 +1564,7 @@ public static class Checker
     }
 
     /// <summary>Hapësira e lirë më e vogël ndërmjet shufrave gjatësore të së njëjtës shtresë në prerjen s (pa hekurin anësor), dhe kufiri i saj.</summary>
-    static (double Gap, double Min) ClearGap(BeamLine ln, List<RebarSet> lng, double s, Urim r)
+    internal static (double Gap, double Min) ClearGap(BeamLine ln, List<RebarSet> lng, double s, Urim r)
     {
         var at = new List<(double V, double Z, double D, int Set)>();
         for (int k = 0; k < lng.Count; k++)

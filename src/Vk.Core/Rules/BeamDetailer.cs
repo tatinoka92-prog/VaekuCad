@@ -303,6 +303,9 @@ public static class BeamDetailer
             BottomPieces(dB, nB);
             TopPieces(dT, nTc);
             CoveredExtras(dT, dE, nTl, nTr);
+            // këmba te mbështetja e skajit zbret aq sa e kërkon ankorimi (EC2 8.4.4)
+            foreach (var s in spans)
+                foreach (var a in BeamAnchor.Top(ln, s, ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checks.Checker.Foreign(ln, s, x, c)).ToList(), c, r)) if (!a.Ok) BeamAnchor.Lengthen(ln, a, c, dst, r);
             SideBars(dB, dT);
             // ---------------- stafat
             // prerja nga kapaciteti me shufrat që u vendosën vërtet (prerjet, simetria dhe shtesat mund ta kenë shtuar hekurin te faqja)
