@@ -694,7 +694,7 @@ Step 'plani: grupi i mureve – muret e lidhura, Ctrl+G, Ctrl+Shift+G dhe Ctrl+Z
 Step 'plani: fleta e punueshme – shkalla, kuota ime, Del, prerja dhe Ctrl+Z' {
   function KK([string]$id) { $b = (ById $id (Pln)).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
   Keys '{ESC}'; [void](Click '^Fleta$' 'Button' 5 (Pln)); Settle 120; NoBox; KK 'shkalla50'; Settle 120; NoBox; $t = Stat; if ($t -notmatch '^Shkalla 1:50') { throw $t }; [void](PTxt '^K-SP-\d+ · A\d.* · 1:50$'); Shot 'fleta_shkalla'
-  [void](Harta); KK 'kuote'; Kliko 500 1000; $q = Px 625 1125; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; [Inp]::Click($q[0], $q[1]); $u = Stat; Settle 90; NoBox; if ($u -notmatch '^\+ kuotë \d') { throw "kuota: $u" }; Shot 'fleta_kuota'
+  [void](Harta); KK 'kuote'; Kliko 500 1000; $q = Px 530 1125; [Inp]::Move($q[0], $q[1]); Start-Sleep -Milliseconds 400; [Inp]::Click($q[0], $q[1]); $u = Stat; Settle 90; NoBox; if ($u -notmatch '^\+ kuotë \d') { throw "kuota: $u" }; Shot 'fleta_kuota'
   Keys '{ESC}'; Keys '{ESC}'; Kliko 500 1125; Settle 60; Keys '{DELETE}'; $v = Stat; Settle 90; NoBox; if ($v -notmatch '^Kuota .*u fshi') { throw "Del: $v" }; Keys '{ESC}'
   KK 'fletaPrit'; Settle 60; KK 'prerjaB'; Keys '^a'; Keys '1200{TAB}'; Settle 30; Shot 'fleta_prerja'; KK 'prerjaVendos'; $x = Stat; Settle 120; NoBox; if ($x -notmatch '^Pamja u pre: 12[.,]00') { throw "prerja: $x" }; Shot 'fleta_prerja_pas'
   foreach ($i in 1..4) { Keys '^z'; Settle 120 }; NoBox; [void](PTxt '^K-SP-\d+ · A\d.* · 1:100$'); $b = @(Els '^Plani$' 'Button' (Pln) | Sort-Object T)[-1]; [Inp]::Click($b.X, $b.Y); Settle 90; NoBox; "$t · $u · $v · $x"
