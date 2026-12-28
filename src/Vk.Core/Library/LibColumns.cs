@@ -291,7 +291,7 @@ static class LibColumns
         if (vEd > 0 && wall is null)
         {
             R.Head("Prerja në mes të kolonës (s = " + Cm(sn) + " cm)");
-            foreach (var (u, name, legs) in new[] { (new P2(1, 0), "sipas b", ColumnDesign.Legs(sb.Hoops, new P2(1, 0))), (new P2(0, 1), "sipas h", ColumnDesign.Legs(sb.Hoops, new P2(0, 1))) })
+            foreach (var (u, name, legs) in new[] { (new P2(1, 0), "sipas b", ColumnDesign.Legs(sb.Hoops, new P2(1, 0), s)), (new P2(0, 1), "sipas h", ColumnDesign.Legs(sb.Hoops, new P2(0, 1), s)) })
             {
                 var (vr, cot) = Capacity.ShearResistance(s, sb.Hoops, dst, sn, dia, nEd, vEd, u, c, r);
                 R.Check("VRd " + name, "Asw/s·0.9d·fywd·cotθ ≤ VRd,max", $"{F(legs, "0.#")} këmbë Ø{dst}/{Cm(sn)}, cotθ = {F(cot, "0.0")}", $"{F(vr, "0")} ≥ {F(vEd, "0")} kN", vr >= vEd - 1e-6, "EC2 6.2.3");

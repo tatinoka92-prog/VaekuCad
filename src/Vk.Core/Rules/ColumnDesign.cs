@@ -361,18 +361,33 @@ public static class ColumnDesign
         return (1.5 * Math.Max(up, un), 1.5 * Math.Max(vp, vn));
     }
 
-    /// <summary>Numri i krahëve të stafave paralel me drejtimin dir (stafa drejtkëndëshe: 2 krahë në çdo drejtim).</summary>
-    public static double Legs(IEnumerable<Hoop> hoops, P2 dir)
+    /// <summary>
+    /// Krahët e stafave që mbajnë forcën në drejtimin dir (EC2 6.2.3: stafa lidh brezin e shtypur me hekurin e tërhequr): numërohen vetëm
+    /// stafat që përshkojnë gjithë bërthamën sipas dir; brinja e pjerrët me cosα dhe me pjesën e lartësisë që mbulon (drejtkëndëshi 2, rombi
+    /// 4·0.707·½ = 1.41). Stafa e shkurtër e një çifti shufrash s'numërohet në drejtimin e shkurtër. Te rrethi dhe kolona e zbrazët stafa
+    /// e brendshme (katrori, stafa rreth vrimës), te L-ja e pjerrët stafa e çdo krahu numërohet me pjesën e lartësisë që mbulon.
+    /// </summary>
+    public static double Legs(IEnumerable<Hoop> hoops, P2 dir, Section? sec = null)
     {
-        double n = 0;
-        foreach (var h in hoops)
+        dir = dir.Unit;
+        var hs = hoops.Select(h => (H: h, Ext: h.Round ? 2 * h.Radius : h.Corners.Max(q => q.Dot(dir)) - h.Corners.Min(q => q.Dot(dir)))).ToList();
+        double span = hs.Count == 0 ? 0 : hs.Max(x => x.Ext), n = 0;
+        // stafat e modeluara mund të mos e kenë stafën e jashtme: bërthama matet edhe nga prerja (mbulimi i zakonshëm ≤ 5 cm)
+        if (sec is not null) span = Math.Max(span, sec.Outline.Max(q => q.Dot(dir)) - sec.Outline.Min(q => q.Dot(dir)) - 120);
+        if (span < 1) return 0;
+        // sa e lartësisë duhet të mbulojë stafa jo e plotë: unazat 0.6; L-ja e pjerrët (çdo krah mban pjesën e vet) 0.4
+        double part = sec?.Arms is not null ? 0.4 : sec is { Hollow: true } || hs.Any(x => x.H.Round && x.Ext >= 0.85 * span) ? 0.6 : 2;
+        foreach (var (h, ext) in hs)
         {
-            if (h.Round) { n += 2; continue; }   // rrethi: dy krahë në çdo drejtim
+            bool full = ext >= 0.85 * span;
+            if (!full && ext < part * span) continue;
+            if (h.Round) { n += full ? 2 : 2 * ext / span; continue; }   // rrethi: dy krahë në çdo drejtim
             var c = h.Corners;
             for (int i = 0; i < (h.Open ? 1 : c.Count); i++)
             {
                 var d = c[(i + 1) % c.Count] - c[i]; if (d.Len < 1) continue;
-                n += Math.Abs(d.Dot(dir)) / d.Len;
+                double k = Math.Abs(d.Dot(dir));
+                n += k / d.Len * (h.Open ? 1 : k / (full ? ext : span));
             }
         }
         return n;

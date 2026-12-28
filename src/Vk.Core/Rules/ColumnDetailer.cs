@@ -109,9 +109,10 @@ public static class ColumnDetailer
                 IReadOnlyList<(P2 At, double Dia)>? BarsOf(int j) => j >= 0 && j < n && bars[j] is { } bj ? bj.Bars : null;
                 var vEd = (Capacity.VEd(s, i, s.Ux, ri, BarsOf, top, bot), Capacity.VEd(s, i, s.Uy, ri, BarsOf, top, bot));
                 // prerja nga analiza (MIDAS) kur kalon atë nga kapaciteti
-                if (st.Col.Req?.Analysis is { } an) vEd = (Math.Max(vEd.Item1, an.VEdB), Math.Max(vEd.Item2, an.VEdH));
+                bool cap = true;
+                if (st.Col.Req?.Analysis is { } an) { cap = Math.Max(an.VEdB, an.VEdH) <= Math.Max(vEd.Item1, vEd.Item2); vEd = (Math.Max(vEd.Item1, an.VEdB), Math.Max(vEd.Item2, an.VEdH)); }
                 bool spiral = IsSpiral(st, r, specs[i]?.Stirrups);
-                Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, spiral, specs[i]?.SLap ?? 0, specs[i]?.STop ?? 0, specs[i]?.ZoneBot ?? 0, specs[i]?.ZoneTop ?? 0);
+                Stirrups(p, s, st, bars[i], cover, ri, log, stirrs[i], cranks[i], vEd, cap, spiral, specs[i]?.SLap ?? 0, specs[i]?.STop ?? 0, specs[i]?.ZoneBot ?? 0, specs[i]?.ZoneTop ?? 0);
                 if (st.Capital is { HasHead: true }) CapitalBars(s, st, bars[i], cover, ri, log);
                 for (int j = 0; j < st.Col.Corbels.Count; j++) CorbelBars(s, st, bars[i], cover, ri, log, st.Col.Corbels[j], j);
             }
@@ -888,7 +889,7 @@ public static class ColumnDetailer
 
     static void Stirrups(VkProject p, ColumnStack s, Storey st, SectionBars b, double cover, Urim r, List<string> log,
                          (int Dia, double SCrit, double SNormal)? manual = null, (double Fu, double Fv) crank = default,
-                         (double X, double Y) vEd = default, bool spiral = false, double sLapManual = 0, double sTopManual = 0, double zoneBot = 0, double zoneTop = 0)
+                         (double X, double Y) vEd = default, bool cap = true, bool spiral = false, double sLapManual = 0, double sTopManual = 0, double zoneBot = 0, double zoneTop = 0)
     {
         int d = r.StirrupDia;
         double clear = st.Height - st.JointDepth;
@@ -940,7 +941,8 @@ public static class ColumnDetailer
                     d = d2; sc = sc2;
                 }
             }
-            // prerja nga kapaciteti (EC8 5.4.2.3): Asw/s·z·fyd·cotθ ≥ VEd në zonat kritike
+            // prerja nga kapaciteti (EC8 5.4.2.3): Asw/s·z·fyd·cotθ ≥ VEd në zonat kritike dhe në mes të katit (VEd nuk ndryshon me lartësinë)
+            double sNorm = z.SNormal;
             if (vEd.X > 0 || vEd.Y > 0)
             {
                 double nMin = st.Col.Req is { NEdMin: > 0 } qn ? qn.NEdMin : st.Col.Req?.NEd ?? 0;
@@ -953,14 +955,16 @@ public static class ColumnDetailer
                 else if (sv < sc)
                 {
                     if (sv < 75 && d < 10 && SV(10) > sv) { d = 10; sv = SV(10); }
+                    if (sv < 50 && d < 12 && SV(12) > sv) { d = 12; sv = SV(12); }
                     sc = Math.Max(50, Num.Down(Math.Min(sc, sv), r.SpacingStep));
-                    log.Add($"Kolona te {s.Where} {st.BaseName}: prerja nga kapaciteti VEd = {Math.Max(vEd.X, vEd.Y):0} kN → stafa Ø{d}/{sc / 10:0.#} në zonat kritike.");
+                    log.Add($"Kolona te {s.Where} {st.BaseName}: prerja nga {(cap ? "kapaciteti" : "analiza")} VEd = {Math.Max(vEd.X, vEd.Y):0} kN → stafa Ø{d}/{sc / 10:0.#} në zonat kritike.");
                 }
+                if (sv > 0) sNorm = Math.Max(50, Num.Down(Math.Min(sNorm, sv), r.SpacingStep));
             }
             if (!Ok(d, sc))
                 log.Add($"Kolona te {s.Where} {st.BaseName}: ngujimi nuk plotësohet edhe me Ø{d}/{sc:0}" +
                         (full ? $" (νd = {nud:0.00}) – rrit seksionin ose shto stafa të brendshme." : " – përdor Ø10."));
-            z = z with { SCrit = sc, SNormal = Math.Max(z.SNormal, sc) };
+            z = z with { SCrit = sc, SNormal = Math.Max(sNorm, sc) };
         }
         // EC8 5.6.3(3)(4): në mbivendosje s ≤ min(h/4; 100) dhe Ast ≥ s·dbL/50 (me Ø-në përfundimtare të stafës)
         if (lap > 0)
@@ -976,8 +980,8 @@ public static class ColumnDetailer
         double sTop = z.SCrit;
         if (crank.Fu > 0 || crank.Fv > 0)
         {
-            double sReq = Math.Min(ColumnDesign.CrankSpacing(crank.Fu, ColumnDesign.Legs(hoops, new P2(1, 0)), d, r),
-                                   ColumnDesign.CrankSpacing(crank.Fv, ColumnDesign.Legs(hoops, new P2(0, 1)), d, r));
+            double sReq = Math.Min(ColumnDesign.CrankSpacing(crank.Fu, ColumnDesign.Legs(hoops, new P2(1, 0), st.Sec), d, r),
+                                   ColumnDesign.CrankSpacing(crank.Fv, ColumnDesign.Legs(hoops, new P2(0, 1), st.Sec), d, r));
             if (sReq < sTop)
             {
                 sTop = Math.Max(50, Num.Down(sReq, r.SpacingStep));
@@ -1001,12 +1005,12 @@ public static class ColumnDetailer
                 {
                     if (Capacity.JointSteel(jb, dg) is not { } js) continue;
                     double ash = Capacity.AshNeed(js.As12, js.As2, js.Interior, nudUp, r);
-                    double legs = ColumnDesign.Legs(hoops, Capacity.ToLocal(s, dg));
+                    double legs = ColumnDesign.Legs(hoops, Capacity.ToLocal(s, dg), st.Sec);
                     double hjw = js.Hb - 2 * (p.Info.CoverBeam + r.StirrupDia + 10);
                     if (legs <= 0 || hjw <= 0 || ash <= 0) continue;
                     int layers = (int)Math.Ceiling(ash / (legs * Urim.Area(d)) - 1e-9);
-                    // në nyje hyjnë më së shumti (jd − f)/50 + 1 shtresa: kur s'mjaftojnë, Ø më i madh (10 → 12)
-                    int fit = (int)Math.Floor((st.JointDepth - r.FirstStirrup) / 50.0) + 1;
+                    // në nyje hyjnë më së shumti (min(jd, hb) − f)/50 + 1 shtresa: kur s'mjaftojnë, Ø më i madh (10 → 12)
+                    int fit = (int)Math.Floor((Math.Min(st.JointDepth, js.Hb) - r.FirstStirrup) / 50.0) + 1;   // brenda lartësisë së traut (trari i sheshtë te nyja me tra të lartë)
                     while (layers > fit && d < 12)
                     {
                         d += 2;

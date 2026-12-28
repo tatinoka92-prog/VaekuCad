@@ -313,7 +313,7 @@ public static class Capacity
         if (s.Hollow)
             bw = pts.Max(q => q.Dot(v)) - pts.Min(q => q.Dot(v)) - s.Holes.Sum(h => h.Max(q => q.Dot(v)) - h.Min(q => q.Dot(v)));
         double d = depth - cover - dst - dbL / 2, z = 0.9 * d;
-        double asw = ColumnDesign.Legs(hoops, u) * Urim.Area(dst);
+        double asw = ColumnDesign.Legs(hoops, u, s) * Urim.Area(dst);
         double sigma = nKn * 1000 / s.Area, fcd = r.Fcd;
         double acw = sigma <= 0 ? 1 : sigma <= 0.25 * fcd ? 1 + sigma / fcd : sigma <= 0.5 * fcd ? 1.25 : Math.Max(0, 2.5 * (1 - sigma / fcd));   // σcp ≥ fcd: betoni s'ka më rezervë, VRd = 0
         double nu1 = 0.6 * (1 - r.Fck / 250);
