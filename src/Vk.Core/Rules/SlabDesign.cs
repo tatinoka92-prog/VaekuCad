@@ -875,10 +875,12 @@ public static class SlabDesign
             {
                 double dj = j == main ? d1 : d2;
                 double asMin = Eurocode.AsMinFlexure(1000, dj, fck, fyk);
+                // mbi mbështetje: As,min, por jo më shumë se 1.2·As (EC2 9.2.1.1(1), shënimi 2); rrjeta minimale që i mungon ≤ 3% mjafton
+                double Over(double a) { if (a <= 0 || s.Kind == SlabKind.Raft) return a; double v = Math.Max(a, Math.Min(asMin, 1.2 * a)); return a <= minMesh && v <= 1.03 * minMesh ? Math.Min(v, minMesh) : v; }
                 bool bends = pd.Kind[j] != "pa" && (pd.MSpan[j] > 0 || pd.MSup[j, 0] > 0 || pd.MSup[j, 1] > 0);
                 double ab = WallDesign.AsBending(pd.MSpan[j], dj, r);
                 pd.AsBot[j] = Math.Max(ab, bends || s.Kind == SlabKind.Raft ? asMin : 0);
-                for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Max(pd.MSup[j, e] > 0 && s.Kind != SlabKind.Raft ? Math.Max(asMin, WallDesign.AsBending(pd.MSup[j, e], dj, r)) : WallDesign.AsBending(pd.MSup[j, e], dj, r), Midas(req?.AsTop, j));
+                for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Max(Over(WallDesign.AsBending(pd.MSup[j, e], dj, r)), Midas(req?.AsTop, j));
                 pd.AsBot[j] = Math.Max(pd.AsBot[j], Midas(req?.AsBot, j));
                 // radieri: rrjetat e njëjta poshtë e sipër – hapësira (sipër) dhe shiriti i mesit mbi vijat e kolonave (poshtë)
                 if (s.Kind == SlabKind.Raft) pd.AsBot[j] = Math.Max(pd.AsBot[j], Math.Max(WallDesign.AsBending(pd.MidTop[j], dj, r), Midas(req?.AsTop, j)));

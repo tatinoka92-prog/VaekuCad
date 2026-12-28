@@ -122,7 +122,7 @@ public class SlabBenchTests
     {
         var d = Beams(); var beam = d.B.Fl.Beams.First(b => Math.Abs(b.U.X) < 0.1 && d.B.Fd.Panels.Count(q => q.P.S == d.B.S && q.P.Rect is { } r && r.Inflate(400).Contains(b.Mid)) >= 2); d.B.Tool = SlabTool.Extra; d.B.Dia = 10; d.B.Step = 200; Assert.True(d.Click(beam.Mid));
         var s = d.B.One!; Assert.Equal((10d, SlabLayer.Top, SlabSet.Extra), (s.Dia, s.Layer, s.Role)); Assert.True(s.DirX); Assert.InRange(s.Length, 1000, 5000);
-        d = Flat(); var col = d.B.Fl.Cuts.First(q => q.Column && d.B.Fd.Sets.Any(z => Extra(z) && (Mid(z) - q.C).Len < 200)); d.B.Tool = SlabTool.Extra; d.B.Dia = 16; Assert.True(d.Click(col.C)); Assert.Equal(2, d.B.Picked.Count); Assert.Equal(new[] { true, false }, d.B.Selected.Select(q => q.DirX).OrderByDescending(q => q)); Assert.True(d.Ok);
+        d = Flat(); var col = d.B.Fl.Cuts.First(q => q.Column && d.B.Fd.Sets.Any(z => Extra(z) && (Mid(z) - q.C).Len < 200)); d.B.Tool = SlabTool.Extra; d.B.Dia = 16; Assert.True(d.Click(col.C)); Assert.Equal(2, d.B.Picked.Count); Assert.Equal(new[] { true, false }, d.B.Selected.Select(q => q.DirX).OrderByDescending(q => q)); Assert.True(d.Ok, string.Join("; ", d.B.Check().Lines.Where(l => !l.Ok).Select(l => l.Line)));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class SlabBenchTests
     [Fact]
     public void BarsAreCutWithALapAndStretchedByTheGrip()
     {
-        var d = Beams(); var s = d.Pick(Extra); var b = s.Bars[s.Bars.Count / 2]; var u = (b.E - b.S).Unit; var at = b.S + u * 1100; d.B.Tool = SlabTool.Cut; Assert.True(d.Click(at)); var two = d.B.Selected; Assert.Equal(2, two.Count); Assert.Equal(s.Count, two[0].Count); double sum = two.Sum(q => q.Length); Assert.True(sum >= s.Length + d.R.Lap((int)s.Dia) - 1, $"{sum} {s.Length}"); Assert.True(d.Line("Zgjatja e shtesave").Ok);
+        var d = Beams(); var s = d.Pick(Extra); var b = s.Bars[s.Bars.Count / 2]; var u = (b.E - b.S).Unit; var at = b.S + u * 1100; d.B.Tool = SlabTool.Cut; Assert.True(d.Click(at)); var two = d.B.Selected; Assert.Equal(2, two.Count); Assert.Equal(s.Count, two[0].Count); double sum = two.Sum(q => q.Length); Assert.True(sum >= s.Length + d.R.Lap((int)s.Dia) - 1, $"{sum} {s.Length}"); Assert.True(d.Line("Zgjatja e shtesave").Ok, d.Line("Zgjatja e shtesave").Line + $" {s.Dia} {s.S} {s.Count} {s.Length} {b.S.X:0},{b.S.Y:0}");
         d.B.Undo(); d.B.Tool = SlabTool.Select; s = d.Pick(Extra); var g = d.Grip("b"); Assert.True(d.Drag(g, g + s.W * 400, shift: true)); Assert.Equal(s.Length + 400, d.B.One!.Length, 0);
     }
 

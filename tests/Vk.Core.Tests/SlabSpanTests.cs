@@ -38,13 +38,13 @@ public class SlabSpanTests
     [Fact]
     public void A_corner_balcony_is_a_cantilever_from_both_walls()
     {
-        double p = 0; SlabCase L() => Room(5000, 5000).Slab(180, 0, -150, -150, 6950, -150, 6950, 6950, -150, 6950); var fd = L().Run();
-        var bal = fd.Panels.Single(q => q.A.Contains(new P2(6000, 2500))); Assert.True(bal.Corner); p = bal.PEd;
+        SlabCase L() => Room(5000, 5000).Slab(180, 0, -150, -150, 6950, -150, 6950, 6950, -150, 6950); var fd = L().Run();
+        var bal = fd.Panels.Single(q => q.A.Contains(new P2(6000, 2500))); Assert.True(bal.Corner); double p = bal.PEd;
         for (int j = 0; j < 2; j++)
         {
             Assert.Equal("konsol", bal.Kind[j]); Assert.Equal(1800, bal.Ln[j], 60.0); Assert.Equal(1, bal.Share[j]);
-            // l = 1.8 + 0.09 = 1.89 m: p·l²/2 + 1.35·1.0·l, me 3 në vend të 2 kN/m² te ballkoni
-            Assert.InRange(Math.Max(bal.MSup[j, 0], bal.MSup[j, 1]), p * 1.89 * 1.89 / 2 + 1.35 * 1.89 - 0.1, p * 1.96 * 1.96 / 2 + 6);
+            // l = 1.8 + 0.09 = 1.89 m, ballkoni 4 kN/m² (2 më shumë se dhoma: +3 llogaritëse), 1 kN/m parapet në majë: 16.13·1.89²/2 + 1.35·1.89 = 31.4
+            Assert.Equal((p + 3) * 1.89 * 1.89 / 2 + 1.35 * 1.89, Math.Max(bal.MSup[j, 0], bal.MSup[j, 1]), 0.3);
             Assert.True(bal.ProvTop(j) >= 480);
         }
         // te qoshja 1.5 herë momenti: shtesa ndërmjet shufrave
