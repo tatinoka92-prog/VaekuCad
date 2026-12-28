@@ -96,7 +96,8 @@ public static class ForceDesign
 
     /// <summary>
     /// Forcat e skajeve për çdo kombinim. Tërmeti jep dy rreshta, ":max" dhe ":min": analiza e kolonës i kryqëzon ato për N, Mb dhe Mh, pra
-    /// provohen të tetë shenjat. Kolona me nyje në mes (tra i sheshpushimit) ka edhe një palë rreshtash për çdo nyje.
+    /// provohen të tetë shenjat. Kolona me nyje në mes (tra i sheshpushimit) ka edhe një palë
+    /// rreshtash poshtë çdo nyjeje dhe një sipër saj.
     /// </summary>
     static List<ColumnForce> Rows(MemberForces m, List<MidasForces.Mix> mix)
     {
@@ -109,11 +110,18 @@ public static class ForceDesign
                 double N() { var (g, e) = c.At(m, end, 0); return Math.Round(-g + s * e, 2); }
                 res.Add(new() { Combo = combo, End = side, N = N(), Mb = V(4), Mh = V(5), Vb = V(2), Vh = V(1), Seismic = c.Seismic });
             }
-            var ends = new List<(string Tag, int I, int J)> { ("", 0, last) }; for (int i = 1; i + 1 < last; i += 2) ends.Add(($" në +{m.S[i] / 1000:0.00} m", i, i));
+            var ends = new List<(string Tag, int I, int J)> { ("", 0, last) }; for (int i = 1; i + 1 < last; i += 2)
+            {
+                // poshtë dhe sipër nyjes veç e veç: momenti i traut e bën kërcimin aty. I = J, që hollësia të mos i lexojë si dy skajet e kolonës
+                string at = $" në +{m.S[i] / 1000:0.00} m"; ends.Add((at, i, i)); if (Jump(m, i)) ends.Add((at + " sipër", i + 1, i + 1));
+            }
             foreach (var (tag, i, j) in ends) foreach (var (v, s) in c.Seismic ? new[] { (":max", 1.0), (":min", -1.0) } : new[] { ("", 0.0) }) { string n = $"{c.Name}{tag}(MIDAS{v})"; Put(n, i, "I", s); Put(n, j, "J", s); }
         }
         return res;
     }
+
+    /// <summary>Nyja e mesit ka forca të tjera sipër saj (mbi 0.5 kN ose kNm në të paktën një rast).</summary>
+    static bool Jump(MemberForces m, int i) { const int n = MemberForces.Comp; return m.F.Any(f => Enumerable.Range(0, n).Any(k => Math.Abs(f[i * n + k] - f[(i + 1) * n + k]) > 0.5)); }
 
     // ================================================================= trarët
 

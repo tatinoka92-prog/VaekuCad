@@ -165,7 +165,7 @@ programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te eleme
 
 | Elementi | Çfarë llogaritet nga forcat |
 |---|---|
-| Kolonat | N + M dyaksial, νd, përkulshmëria, prerja, ngujimi, si me forcat e marra nga një model i MIDAS-it |
+| Kolonat | N + M dyaksial, νd, përkulshmëria, prerja, ngujimi, si me forcat e marra nga një model i MIDAS-it; te një nyje në mes (trau i sheshpushimit) momenti provohet poshtë dhe sipër saj |
 | Trarët | hekuri sipër dhe poshtë në skaje e në mes, ρmax te çernierat, stafat nga analiza dhe nga kapaciteti, VRd,max |
 | Ndërtesa | T1–T3, masa modale, dr·ν/h ≤ kufiri i rregullit **RG-10** |
 
