@@ -13,18 +13,38 @@ public sealed partial class ReportBuilder
 {
     // ================================================================= 9. Rregullsia
 
+    /// <summary>Katet ku masa ndryshon ndjeshëm nga kati poshtë (4.2.3.3). Mbulesa e kafazit mbi tarracë nuk është kat: masa e saj e vogël nuk është ndryshim i rregullsisë.</summary>
+    (List<(Level Level, double R)> Jump, List<string> Cap) Steps()
+    {
+        var w = Cen.Floors.GroupBy(x => x.Level.Id).Select(g => (g.First().Level, W: g.Sum(x => x.W))).OrderBy(x => x.Level.Elev).ToList(); var cap = new List<string>(); while (w.Count > 2 && w[^1].W < 0.1 * w[^2].W) { cap.Add(w[^1].Level.Name); w.RemoveAt(w.Count - 1); }
+        return (Enumerable.Range(1, Math.Max(0, w.Count - 1)).Select(i => (w[i].Level, R: w[i].W / Math.Max(1, w[i - 1].W))).Where(x => x.R is > 1.5 or < 0.5).ToList(), cap);
+    }
+
+    /// <summary>
+    /// A e lejon sistemi faktorin q të analizës (EC8 5.2.2.2, tab. 5.1): kur r &lt; ls te një kat, sistemi është i ndjeshëm ndaj përdredhjes dhe q0 = 2.0 (DCM) ose 3.0 (DCH);
+    /// përndryshe kufiri i sipërm, ai i kornizave: 3.0·αu/α1 ose 4.5·αu/α1 me αu/α1 = 1.3 (1.1 me një kat), dhe mesatarja me 1.0 kur plani nuk është i rregullt. −20 % kur lartësia nuk është e rregullt.
+    /// </summary>
+    (bool Ok, bool Flex, double Q, double Max, string Text) Allowed
+    {
+        get
+        {
+            double q = _f?.Q ?? _r.SpectrumQ; var fl = Cen.Floors.Where(x => x.Cr is not null).ToList(); if (fl.Count == 0) return (true, false, q, 0, ""); bool dch = _r.Class == Ductility.DCH, flex = fl.Any(x => !x.Stiff), plan = fl.All(x => x.Ok), tall = Steps().Jump.Count == 0;
+            double au = fl.Select(x => x.Level.Id).Distinct().Count() > 1 ? 1.3 : 1.1, max = Math.Max(1.5, (flex ? dch ? 3.0 : 2.0 : (dch ? 4.5 : 3.0) * (plan ? au : (1 + au) / 2)) * (tall ? 1 : 0.8)); bool ok = q <= max + 1e-6; string of = flex ? "një sistem i ndjeshëm ndaj përdredhjes (r < l_{s})" : "korniza";
+            return (ok, flex, q, max, ok ? $"q = {F(q)} nuk kalon {F(max)}, kufirin për {of} në klasën {_r.Class}" : $"q = {F(q)} kalon {F(max)}, kufirin për {of} në klasën {_r.Class}");
+        }
+    }
+
     void Regularity(Chapter c)
     {
         c.P("Rregullsia vlerësohet sipas EN 1998-1, 4.2.3: në plan me ekscentricitetin e_{0} ndërmjet qendrës së masës dhe asaj të ngurtësisë dhe me rrezen e përdredhjes r, në lartësi me masën e kateve.");
         var fl = Cen.Floors.Where(x => x.Cr is not null).OrderByDescending(x => x.Z).ToList(); if (fl.Count == 0) { c.Add(new Todo("qendra e ngurtësisë nuk u llogarit: duhen kolona ose mure që vazhdojnë deri te themeli.")); return; }
         double M(double mm) => mm / 1000; c.Add(Tab("Rregullsia në plan", "Kati|e_{0x} (m)|0.30·r_{x} (m)|e_{0y} (m)|0.30·r_{y} (m)|r_{x} (m)|r_{y} (m)|l_{s} (m)|", "lrrrrrrrl", new[] { 1.9, 1, 1.2, 1, 1.2, 1, 1, 1, 1.4 },
             fl.Select(x => new[] { Cen.Name(_p, x), F(M(Math.Abs(x.E.X)), "0.00"), F(FloorCenter.Limit * M(x.Rx), "0.00"), F(M(Math.Abs(x.E.Y)), "0.00"), F(FloorCenter.Limit * M(x.Ry), "0.00"), F(M(x.Rx), "0.0"), F(M(x.Ry), "0.0"), F(M(x.Ls), "0.0"), Okay(x.Ok) }))); c.Add(new Para("Qendra e ngurtësisë llogaritet nga programi me modelin e tij të thjeshtuar të kateve; kushtet janë e_{0} ≤ 0.30·r dhe r ≥ l_{s} (4.2.3.2(6)).", true));
-        var bad = fl.Where(x => !x.Ok).ToList(); bool flex = bad.Any(x => !x.Stiff); c.Add(new Verdict(bad.Count == 0, bad.Count == 0 ? "Ndërtesa është e rregullt në plan." : $"Ndërtesa nuk është e rregullt në plan te {bad.Count} nga {fl.Count} {(fl.GroupBy(x => x.Level.Id).Any(g => g.Count() > 1) ? "pjesët e kateve" : "katet")}{(flex ? ": r < l_{s} do të thotë se struktura është e ndjeshme ndaj përdredhjes" : "")}. Modeli duhet të jetë tredimensional dhe faktori q të merret me këtë parasysh (4.2.3.1, 5.2.2.2)."));
+        // plani i parregullt nuk është vetë një gabim: kërkon model tredimensional, që është ky, dhe q sipas sistemit
+        var bad = fl.Where(x => !x.Ok).ToList(); var sys = Allowed; c.Add(new Verdict(bad.Count == 0 || sys.Ok, bad.Count == 0 ? "Ndërtesa është e rregullt në plan." : $"Ndërtesa nuk është e rregullt në plan te {bad.Count} nga {fl.Count} {(fl.GroupBy(x => x.Level.Id).Any(g => g.Count() > 1) ? "pjesët e kateve" : "katet")}{(sys.Flex ? ": r < l_{s} do të thotë se struktura është e ndjeshme ndaj përdredhjes" : "")}. Modeli duhet të jetë tredimensional, siç është ky, dhe faktori q të merret me këtë parasysh (4.2.3.1, 5.2.2.2)."));
+        c.Add(new Verdict(sys.Ok, $"Faktori i sjelljes: {sys.Text} (5.2.2.2, tab. 5.1{(Steps().Jump.Count > 0 ? "; −20 % sepse lartësia nuk është e rregullt, 5.2.2.2(3)" : "")}){(sys.Ok ? "" : $". Vendos q = {F(sys.Max)} te rregulli RG-07 dhe ridërgo te MIDAS, ose ngurtësoje strukturën ndaj përdredhjes (mure ose kolona më të forta larg qendrës)")}.")); if (!sys.Flex) c.Add(new Para("Kufiri është ai i kornizave dhe i sistemeve të dyfishta; te muret e palidhura q_{0} është më i vogël (3.0 në DCM) dhe e konfirmon projektuesi.", true));
         double Slim(FloorCenter x) => x.Lx > 0 && x.Ly > 0 ? Math.Max(x.Lx, x.Ly) / Math.Min(x.Lx, x.Ly) : 1; var thin = fl.MaxBy(Slim)!; double lam = Slim(thin); c.P($"Përpjesëtimi më i madh i përmasave në plan λ = L_{{max}} / L_{{min}} = {F(lam, "0.00")} te {Cen.Name(_p, thin)} (kufiri 4, 4.2.3.2(5)): {Okay(lam <= 4)}.");
-        var w = Cen.Floors.GroupBy(x => x.Level.Id).Select(g => (g.First().Level, W: g.Sum(x => x.W))).OrderBy(x => x.Level.Elev).ToList();
-        // mbulesa e kafazit mbi tarracë nuk është kat: masa e saj e vogël nuk është ndryshim i rregullsisë
-        var cap = new List<string>(); while (w.Count > 2 && w[^1].W < 0.1 * w[^2].W) { cap.Add(w[^1].Level.Name); w.RemoveAt(w.Count - 1); }
-        var jump = Enumerable.Range(1, Math.Max(0, w.Count - 1)).Select(i => (w[i].Level, R: w[i].W / Math.Max(1, w[i - 1].W))).Where(x => x.R is > 1.5 or < 0.5).ToList();
+        var (jump, cap) = Steps();
         c.P(jump.Count == 0 ? "Masa e kateve fqinje nuk ndryshon ndjeshëm në lartësi (masat janë te kapitulli 6)." : $"Masa ndryshon ndjeshëm te {string.Join(", ", jump.Take(5).Select(x => $"{x.Level.Name} ({F(x.R, "0.00")} herë kati poshtë)"))}: rregullsia në lartësi duhet vlerësuar (4.2.3.3)."); if (cap.Count > 0) c.P($"{string.Join(", ", cap)} ka masë nën 10 % të katit poshtë dhe nuk numërohet si kat te ky krahasim.");
         if (_floors.Where(f => !f.Lowest).OrderByDescending(f => f.Copies).Select(f => ReportCharts.CenterPlan(f, fl.Where(x => f.Has(x.Level)).GroupBy(x => x.Level.Id).Select(g => g.OrderBy(x => x.Area.MinX).ThenBy(x => x.Area.MinY).ToList()).FirstOrDefault()?.Select(x => (x, Cen.Name(_p, x))).ToList() ?? new())).FirstOrDefault(x => x is not null) is { } fig) c.Add(fig);
     }
@@ -143,9 +163,17 @@ public sealed partial class ReportBuilder
         int ok = _checks.Count(e => e.Status == Status.Ok), bad = _checks.Count(e => e.Status == Status.Fail), no = _checks.Count(e => e.Status == Status.NoRebar); c.P($"U kontrolluan {_checks.Count} elemente: {ok} kalojnë, {bad} nuk kalojnë{(no > 0 ? $" dhe {no} janë pa armim" : "")}.");
         c.Add(Tab("Rezultati i kontrollit", "Elementet|Gjithsej|Kalojnë|Nuk kalojnë|Pa armim", "lrrrr", new[] { 2, 1.0, 1, 1.2, 1 }, _checks.GroupBy(e => e.CatName).Select(g => new[] { g.Key, $"{g.Count()}", $"{g.Count(e => e.Status == Status.Ok)}", $"{g.Count(e => e.Status == Status.Fail)}", $"{g.Count(e => e.Status == Status.NoRebar)}" })));
         var fail = _checks.Where(e => e.Status == Status.Fail).ToList(); if (fail.Count > 0) { c.Add(Tab("Elementet që nuk kalojnë", "Elementi|Vendi|Kontrolli që nuk plotësohet|Çfarë duhet", "llll", new[] { 1.4, 1.6, 3, 3 }, fail.Take(60).Select(e => new[] { $"{e.CatName} {e.Mark}", $"{e.Where} {e.Level}".Trim(), string.Join("; ", e.Lines.Where(x => !x.Ok).Take(3).Select(x => $"{x.Name}: {x.Value} ({x.Limit})")), e.Need }))); if (fail.Count > 60) c.P($"… dhe {fail.Count - 60} të tjera, te Shtojca B."); }
-        Staleness(c);
-        bool eq = _f is null || _f.Balance.All(b => b.Ok); double t = Drift.Select(x => Math.Max(x.X, x.Y)).DefaultIfEmpty(0).Max(); bool drift = t <= _r.DriftLimit + 1e-9; if (_f is null) c.Add(new Verdict(false, "Analiza e plotë mungon: ky raport nuk mund të dorëzohet ende si llogaritje përfundimtare."));
-        else c.Add(new Verdict(bad + no == 0 && eq && drift, bad + no == 0 && eq && drift ? "Struktura i plotëson kontrollet e bëra për gjendjen kufitare të fundit, për tërmetin dhe për zhvendosjet." : $"Struktura nuk i plotëson të gjitha kontrollet:{(bad + no > 0 ? $" {bad + no} elemente duhen rregulluar" : "")}{(drift ? "" : $"{(bad + no > 0 ? ";" : "")} zhvendosja e kateve kalon kufirin ({F(t * 100, "0.00")} %)")}{(eq ? "" : "; reaksionet nuk barazojnë ngarkesat")}."));
+        if (_f is null) c.Add(new Verdict(false, "Analiza e plotë mungon: ky raport nuk mund të dorëzohet ende si llogaritje përfundimtare."));
+        else
+        {
+            // çdo gjë që nuk plotësohet, me kapitullin e vet; edhe ajo që nuk u mor nga MIDAS, edhe kur kapitulli i saj nuk del te raporti
+            double t = Drift.Select(x => Math.Max(x.X, x.Y)).DefaultIfEmpty(0).Max(), mx = _f.Modes.Sum(m => m.MassX), my = _f.Modes.Sum(m => m.MassY); var why = new List<(string No, string Text)>(); void Not(string no, bool when, string text) { if (when) why.Add((no, text)); }
+            Not("12", bad + no > 0, $"{bad + no} elemente duhen rregulluar"); Not("8", Stale is { Known: true, Same: false }, "modeli ndryshoi pas analizës – ridërgo te MIDAS"); Not("8", _f.Balance.Count == 0, "reaksionet nuk u morën nga MIDAS, ekuilibri nuk dihet"); Not("8", _f.Balance.Any(b => !b.Ok), "reaksionet nuk barazojnë ngarkesat");
+            Not("9", !Allowed.Ok, Allowed.Text); Not("10", mx <= 0 || my <= 0, "masat modale nuk u morën nga MIDAS"); Not("10", mx > 0 && my > 0 && Math.Min(mx, my) < 90, $"masa modale {F(Math.Min(mx, my), "0.0")} % është nën 90 %"); Not("11", Drift.Count == 0, "zhvendosjet e kateve nuk u morën nga MIDAS"); Not("11", t > _r.DriftLimit + 1e-9, $"zhvendosja e kateve kalon kufirin ({F(t * 100, "0.00")} %)");
+            var named = why.Select(x => x.No).ToHashSet(); foreach (var x in d.Chapters.Where(x => !named.Contains(x.No) && x.Blocks.OfType<Verdict>().Any(v => !v.Ok))) why.Add((x.No, "një kontroll nuk plotësohet")); bool all = why.Count == 0;
+            c.Add(new Verdict(all, all ? $"Struktura i plotëson kontrollet e bëra për gjendjen kufitare të fundit, për tërmetin dhe për zhvendosjet{(Stale is { Known: false } ? ", me kushtin që modeli të mos ketë ndryshuar pas analizës (nuk dihet)" : "")}." : $"Struktura nuk i plotëson të gjitha kontrollet: {string.Join("; ", why.Select(x => $"{x.Text} (kapitulli {x.No})"))}."));
+            var open = d.Chapters.SelectMany(x => x.Blocks.OfType<Verdict>().Where(v => !v.Ok).Select(v => new[] { $"{x.No}. {x.Title}", v.Text })).ToList(); if (open.Count > 0) c.Add(Tab("Kontrollet që nuk plotësohen, sipas kapitullit", "Kapitulli|Çfarë thotë", "ll", new[] { 1.8, 5 }, open));
+        }
         c.H("Kërkesat për zbatimin"); foreach (var s in new[] { $"Betoni dhe çeliku sipas kapitullit 3, me certifikata dhe prova për çdo derdhje.", "Shtresa mbrojtëse sigurohet me distancatorë; armimi pranohet me procesverbal para derdhjes.", "Mbivendosjet, stafat e zonave kritike dhe ngujimi te nyjet bëhen siç janë te fletët, pa zëvendësime pa miratimin e konstruktorit.", "Tabani i themelit pranohet nga inxhinieri gjeolog para betonit të varfër.", "Çdo ndryshim i hapjeve, i mureve ose i ngarkesave i kalon konstruktorit para zbatimit." }) c.P("– " + s);
         var miss = d.Chapters.SelectMany(x => x.Missing.Select(m => (x.No, x.Title, M: m))).GroupBy(x => x.M).Select(g => g.First()).ToList(); if (miss.Count > 0) { c.H("Çfarë mbetet për t'u plotësuar"); c.Add(Tab("", "Kapitulli|Çfarë duhet", "ll", new[] { 1.8, 5 }, miss.Select(x => new[] { $"{x.No}. {x.Title}", x.M == NoAnalysis ? "analiza te MIDAS" : x.M }))); }
     }

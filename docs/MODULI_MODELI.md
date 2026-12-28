@@ -795,6 +795,10 @@ nuk mbyll dokumente te MIDAS.
 | A–D | planet, kontrolli i të gjitha elementeve, diagramat e forcave, të dhënat hyrëse |
 
 - Çfarë mungon thuhet me shirit të verdhë ("Për t'u plotësuar") dhe mblidhet te kapitulli 15: pa analizë, kapitujt 10, 11 dhe C mbeten bosh me shënim, nuk shpiken numra.
+- Kapitulli 15 thotë "i plotëson" vetëm kur çdo kontroll u bë dhe mban: elementet, reaksionet, masa modale ≥ 90 %, zhvendosjet dhe q. Ajo që MIDAS nuk e dha quhet e pakontrolluar, jo
+  në rregull; çdo arsye del me kapitullin e saj.
+- Kapitulli 9 krahason q me sistemin (EC8 5.2.2.2, tab. 5.1): kur r < ls te një kat, q nuk kalon 2.0 në DCM (3.0 në DCH); te kornizat 3.0·αu/α1 (4.5·αu/α1); −20 % kur masat në
+  lartësi nuk janë të rregullta. Muret e palidhura (3.0 në DCM) i konfirmon projektuesi.
 - Të dhënat që i di vetëm projektuesi (përdorimi, ekspozimi, zjarri, studimi gjeologjik, uji, burimi i a_g, uljet) ruhen te `vk_raporti.json` në dosjen e projektit.
 - Te programi: **Eksporto projektin → Raporti teknik (Word)…**. Majtas kapitujt, me shenjë cilët dalin dhe çfarë u mungon; djathtas të dhënat e projektuesit. Hapja e dritares nuk e bën projektin të paruajtur. Claude: `export_report`.
 - Kur markat janë shumë (mbi 40), përmbledhja e kapitullit 12 mblidhet sipas seksionit dhe armimit; lista e plotë mbetet te Shtojca B.

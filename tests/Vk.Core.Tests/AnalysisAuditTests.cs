@@ -86,4 +86,31 @@ public class AnalysisAuditTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    // ================================================================= F6: përfundimi i raportit
+
+    static Verdict Final(VkProject p, Urim r) => Ch(Report(p, r), "15").Blocks.OfType<Verdict>().Last();
+
+    [Fact]
+    public async Task The_conclusion_is_good_only_when_every_check_was_made_and_holds()
+    {
+        var (p, f) = await Analysed(); var r = ForceDesignTests.Rules(); var v = Final(p, r); Assert.True(v.Ok, v.Text);
+        // zhvendosjet dhe reaksionet që MIDAS nuk i dha: nuk dihet, pra nuk është në rregull
+        var (q, map, fake) = ForceDesignTests.Sent(); fake.Moves = fake.Holds = false; q.Results = await ForceDesignTests.Pull(map, fake); v = Final(q, r); Assert.False(v.Ok); Assert.Contains("zhvendosjet e kateve nuk u morën nga MIDAS (kapitulli 11)", v.Text); Assert.Contains("reaksionet nuk u morën", v.Text); Assert.Contains("(kapitulli 8)", v.Text);
+        // masa modale nën 90 %
+        f.Modes[0] = f.Modes[0] with { MassX = 80 }; v = Final(p, r); Assert.False(v.Ok); Assert.Contains("masa modale 80.0 % është nën 90 % (kapitulli 10)", v.Text); f.Modes[0] = f.Modes[0] with { MassX = 91 };
+        // një kapitull tjetër me një kontroll që nuk plotësohet: tabela thotë cili dhe pse
+        fake.Moves = fake.Holds = true; fake.Lost = 0.02 * fake.M.ModelWeight; q.Results = await ForceDesignTests.Pull(map, fake); var c = Ch(Report(q, r), "15"); Assert.Contains("reaksionet nuk barazojnë ngarkesat (kapitulli 8)", c.Blocks.OfType<Verdict>().Last().Text); Assert.Contains(c.Blocks.OfType<Table>(), t => t.Caption.StartsWith("Kontrollet që nuk") && t.Rows.Any(x => x[0].StartsWith("8.")));
+    }
+
+    /// <summary>Një kolonë 120x120 në mes dhe tetë 30x30 përreth: ngurtësia rri te qendra, r del shumë më i vogël se ls = √((12² + 10²)/12) = 4.5 m.</summary>
+    [Fact]
+    public void A_torsionally_flexible_system_does_not_keep_q_3()
+    {
+        var p = Frame(2, joist: false); foreach (var e in p.Of(Cat.Column)) { e.B = e.H = e.Id.StartsWith("K11") ? 1200 : 300; e.Type = $"K {e.B / 10}x{e.H / 10}"; } var r = new Urim { SnowS = 0, WindVb = 0 }; var v = Ch(Report(p, r), "9").Blocks.OfType<Verdict>().ToList(); Assert.Contains(v, x => !x.Ok && x.Text.Contains("q = 3 kalon 2") && x.Text.Contains("RG-07")); Assert.Contains(v, x => !x.Ok && x.Text.Contains("nuk është e rregullt"));
+        // me q = 2 plani i parregullt mbetet i shkruar, por nuk është më gabim; te DCH kufiri është 3
+        r.SpectrumQ = 2; v = Ch(Report(p, r), "9").Blocks.OfType<Verdict>().ToList(); Assert.All(v, x => Assert.True(x.Ok, x.Text)); Assert.Contains(v, x => x.Text.Contains("nuk është e rregullt")); r.SpectrumQ = 3; r.Class = Ductility.DCH; Assert.All(Ch(Report(p, r), "9").Blocks.OfType<Verdict>(), x => Assert.True(x.Ok, x.Text));
+        // korniza e rregullt: 3.0 · 1.3 = 3.9
+        var f = Frame(2, joist: false); r = new Urim { SnowS = 0, WindVb = 0, SpectrumQ = 3.9 }; Assert.All(Ch(Report(f, r), "9").Blocks.OfType<Verdict>(), x => Assert.True(x.Ok, x.Text)); r.SpectrumQ = 4.5; Assert.Contains(Ch(Report(f, r), "9").Blocks.OfType<Verdict>(), x => !x.Ok && x.Text.Contains("kalon 3.9"));
+    }
 }
