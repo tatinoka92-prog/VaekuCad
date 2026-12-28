@@ -60,6 +60,11 @@ public sealed class RampCase
     public RampBand? OuterBand { get; set; }
     /// <summary>Rampa është mbi hapësirë bosh dhe modeli nuk i jep mbështetje të mjaftueshme.</summary>
     public bool Hanging { get; set; }
+    /// <summary>Skaji ka mbështetje të vetën (radier, soletë e sheshtë, tra ose mur), edhe kur rampa vazhdon me tjetrën.</summary>
+    public bool HeldLo { get; set; }
+    public bool HeldHi { get; set; }
+    /// <summary>Rampat radhazi pa mbështetje te bashkimet: hapësira e vërtetë nga mbështetja në mbështetje (mm), markat e tyre dhe a janë të dy skajet monolite.</summary>
+    public (double L, string Marks, bool Mono)? Chain { get; set; }
     /// <summary>Hapi i shufrave radiale te harku i brendshëm (mm).</summary>
     public double? InnerGap { get; set; }
     /// <summary>Pjesa e mbuluar me mur e çdo ane (0–1): e majta dhe e djathta e ngjitjes.</summary>
@@ -369,7 +374,8 @@ public static partial class RampDesign
     static void Ends(VkProject p, Urim r, RampCase rc, HashSet<string> own)
     {
         double zb = rc.ZBot, zt = rc.ZTop, h = rc.H;
-        (RampEnd K, double T, string Name) End(bool hi)
+        // një rampë tjetër në vazhdim nuk është mbështetje më vete (Held = false)
+        IEnumerable<(RampEnd K, double T, string Name, bool Held)> End(bool hi)
         {
             var probe = rc.PlanAt(hi ? rc.Lh + 300 : -300, 0);
             double z = hi ? zt : zb; var perp = rc.UpAt(hi ? rc.Lh : 0).Perp;
@@ -377,13 +383,13 @@ public static partial class RampDesign
             {
                 double fz = f.Outline.Max(q => q.Z);
                 if (Math.Abs(fz - z) < 150 && Geo.Inside(f.Outline.Select(q => q.XY).ToList(), probe))
-                    return (RampEnd.Thick, f.B > 0 ? f.B : r.DefaultFoundation, "radieri");
+                    yield return (RampEnd.Thick, f.B > 0 ? f.B : r.DefaultFoundation, "radieri", true);
             }
             foreach (var sl in p.Of(Cat.Slab).Where(x => !own.Contains(x.Id) && x.Outline.Count >= 3))
             {
                 double sz = sl.Outline.Average(q => q.Z);
                 if (Math.Abs(sz - z) < 150 && Geo.Inside(sl.Outline.Select(q => q.XY).ToList(), probe))
-                    return (sl.B > 1.5 * h ? RampEnd.Thick : RampEnd.Slab, sl.B > 0 ? sl.B : r.DefaultSlab, "soleta");
+                    yield return (sl.B > 1.5 * h ? RampEnd.Thick : RampEnd.Slab, sl.B > 0 ? sl.B : r.DefaultSlab, "soleta", !IsRamp(sl));
             }
             var edge0 = rc.PlanAt(hi ? rc.Lh : 0, 0);
             foreach (var x in p.Of(Cat.Beam).Concat(p.Of(Cat.Wall)))
@@ -393,12 +399,12 @@ public static partial class RampDesign
                 double xz = x.Cat == Cat.Beam ? Math.Max(x.P1.Z, x.P2.Z) : Math.Min(x.P1.Z, x.P2.Z) + x.H;
                 if (Math.Abs(xz - z) > 300 && !(x.Cat == Cat.Wall && Math.Min(x.P1.Z, x.P2.Z) < z && Math.Min(x.P1.Z, x.P2.Z) + x.H > z)) continue;
                 if (Geo.DistToSeg(edge0, x.P1.XY, x.P2.XY) > x.B / 2 + 200) continue;
-                return (RampEnd.Support, x.H > 0 && x.Cat == Cat.Beam ? x.H : h, (x.Cat == Cat.Beam ? "trau " : "muri ") + (x.Mark.Length > 0 ? x.Mark : x.Type));
+                yield return (RampEnd.Support, x.H > 0 && x.Cat == Cat.Beam ? x.H : h, (x.Cat == Cat.Beam ? "trau " : "muri ") + (x.Mark.Length > 0 ? x.Mark : x.Type), true);
             }
-            return (RampEnd.Free, h, "skaj i lirë");
+            yield return (RampEnd.Free, h, "skaj i lirë", false);
         }
-        (rc.EndLo, rc.TLo, rc.LoName) = End(false);
-        (rc.EndHi, rc.THi, rc.HiName) = End(true);
+        (rc.EndLo, rc.TLo, rc.LoName, _) = End(false).First(); rc.HeldLo = End(false).Any(x => x.Held);
+        (rc.EndHi, rc.THi, rc.HiName, _) = End(true).First(); rc.HeldHi = End(true).Any(x => x.Held);
         if (rc.EndLo == RampEnd.Thick)
         {
             // shtrirja e radierit poshtë rampës gjatë aksit
@@ -465,8 +471,8 @@ public static partial class RampDesign
                 rc.VEd = (rc.Band is null ? 0.6 : 0.625) * rc.PEd * rc.L / 1000;
                 break;
             case RampScheme.Longitudinal:
-                rc.L = Math.Max(rc.Lh, rc.FreeRun) + h;
-                bool mono = rc.EndLo != RampEnd.Support && rc.EndHi != RampEnd.Support;
+                rc.L = Math.Max(Math.Max(rc.Lh, rc.FreeRun), rc.Chain?.L ?? 0) + h;
+                bool mono = rc.Chain is { } ln ? ln.Mono : rc.EndLo != RampEnd.Support && rc.EndHi != RampEnd.Support;
                 rc.MSpan = rc.PEd * Math.Pow(rc.L / 1000, 2) / (mono ? 10 : 8);
                 rc.MSup = mono ? rc.PEd * Math.Pow(rc.L / 1000, 2) / 12 : 0.25 * rc.MSpan;
                 rc.VEd = (mono ? 0.6 : 0.5) * rc.PEd * rc.L / 1000;
@@ -549,6 +555,8 @@ public static partial class RampDesign
                        ob.AsProv >= ob.AsReq - 1, "vendos tra ose mur te ky skaj"));
         if (rc.Hanging)
             ch.Add(new("Mbështetja e rampës", "R-RA4", "pllakë mbi hapësirë bosh", "mure ose trarë në të dy anët, ose mbështetje në të dy skajet", false, "shto trarë ose mure anësore, ose tra te skaji i lirë"));
+        if (rc.Chain is { } cn)
+            ch.Add(new("Bashkimi i rampave pa mbështetje", "R-RA4", $"{cn.Marks}: l = {Num.F(cn.L / 1000, "0.0")} m", $"≤ 30·h = {Num.F(30 * h / 1000, "0.0")} m", cn.L <= 30 * h, "vendos tra ose mur nën bashkimin e rampave, ose mure në të dy anët"));
         if (rc.InnerGap is { } ig)
             ch.Add(new("Hapi te harku i brendshëm", "EC2 8.2(2)", $"{Num.F(ig / 10, "0.0")} cm", "≥ 5 cm", ig >= 50, "zgjidh Ø më të madh me hap më të rrallë"));
         double slope = rc.IMax * 100, need = RampProfile.Needed(r, rc.Dz);

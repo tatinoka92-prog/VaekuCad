@@ -171,6 +171,17 @@ public class RampArcTests
         Assert.True(c.Hanging); Assert.Contains(c.Checks, x => !x.Ok && x.Name == "Mbështetja e rampës");
     }
 
+    [Fact]
+    public void Ramps_in_a_row_without_support_between_them_span_the_whole_run()
+    {
+        // garazhi pa mure: R4 + R5 + R6 mbahen vetëm te dy soletat, l = 22.6 m, jo tre pllaka me nga një rampë
+        var p = Demo.RampLoop(); p.Elements.RemoveAll(e => e.Cat == Cat.Wall); var all = RampDesign.Run(p, R); Print(all); double run = all.Skip(3).Sum(c => c.Lh);
+        Assert.InRange(run, 21000, 24000); Assert.All(all.Skip(3), c => { Assert.Equal(RampScheme.Longitudinal, c.Scheme); Assert.Equal(run, c.Chain!.Value.L, 0); Assert.Equal(c.PEd * Math.Pow((run + c.H) / 1000, 2) / 10, c.MSpan, 0); Assert.True(c.Fail); });
+        // tra nën çdo bashkim: secila rampë punon më vete
+        int k = 0; foreach (var c in all.Skip(3).Take(2)) { var q = c.PlanAt(c.Lh, 0); var n = c.UpAt(c.Lh).Perp; var a = q - n * (c.B / 2); var b = q + n * (c.B / 2); p.Elements.Add(new Element { Id = $"TR{k++}", Cat = Cat.Beam, Type = "TRA 40x60", B = 400, H = 600, P1 = new P3(a.X, a.Y, c.ZTop), P2 = new P3(b.X, b.Y, c.ZTop) }); }
+        Assert.All(RampDesign.Run(p, R).Skip(3), c => Assert.Null(c.Chain));
+    }
+
     [Theory]
     [InlineData(0.18, 0.095, 0.095, false, false)]   // ndryshimi 8.5 %: pa kalime
     [InlineData(0.16, 0, 0.095, true, false)]        // vetëm te skaji i lirë

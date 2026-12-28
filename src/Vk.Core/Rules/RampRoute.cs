@@ -160,7 +160,28 @@ public static partial class RampDesign
             else { rc.Hanging = true; rc.Scheme = RampScheme.Longitudinal; }
             (rc.Belly, rc.Bumper) = rc.Prof.Drive(RampCar.Of(r));
         }
+        foreach (var (rc, c) in all.Where(x => x.Scheme == RampScheme.Longitudinal && !x.Hanging).Select(x => (x, Chain(x))).ToList())
+        {
+            if (c.Free) rc.Hanging = true;
+            if (c.L > rc.Lh + 1) rc.Chain = (c.L, c.Marks, c.Mono);
+        }
         foreach (var rc in all) rc.Head = Headroom(p, r, rc, all);
+    }
+
+    /// <summary>
+    /// Rampat gjatësore radhazi pa tra, mur ose soletë te bashkimi janë një pllakë e vetme: hapësira shkon deri te mbështetja e parë e vërtetë
+    /// në çdo anë. Rampa fqinje që mbahet në gjithë gjatësinë e saj (mure anësore, mbushje) e mban skajin.
+    /// </summary>
+    static (double L, string Marks, bool Mono, bool Free) Chain(RampCase rc)
+    {
+        var on = new LinkedList<RampCase>(new[] { rc }); bool mono = true, free = false;
+        foreach (bool up in new[] { false, true })
+        {
+            var c = rc; bool Held() => up ? c.HeldHi : c.HeldLo;
+            while (on.Count < 20 && !Held() && (up ? c.High : c.Low) is { Scheme: RampScheme.Longitudinal } o && !(up ? o.HeldLo : o.HeldHi)) { c = o; if (up) on.AddLast(o); else on.AddFirst(o); }
+            var end = up ? c.EndHi : c.EndLo; mono &= end != RampEnd.Support; free |= end == RampEnd.Free;
+        }
+        return (on.Sum(x => x.Lh), string.Join(" + ", on.Select(x => x.Mark)), mono, free);
     }
 
     /// <summary>Hapësira më e madhe nën pllakë deri te soleta/radieri poshtë, kur kudo është ≤ <see cref="MaxFill"/>.</summary>
