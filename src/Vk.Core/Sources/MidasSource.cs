@@ -16,12 +16,15 @@ public static class MidasSource
     /// <summary>Skedari me forcat e kolonave (post/table BEAMFORCE), i shkruar nga PullAsync.</summary>
     public const string ForcesFile = "FORCAT_KOLONAT.json";
     const string ForcesKey = "VK_FORCAT_KOLONAT";
+    /// <summary>Skedarët që shkruan <see cref="PullAsync"/> te dosja raw.</summary>
+    internal static readonly string[] OwnFiles = DbTables.Select(t => t + ".json").Append(ForcesFile).ToArray();
 
     // ------------------------------------------------------------------ API
 
     /// <summary>
     /// Shkarkon tabelat nga MIDAS (duhet MIDAS i hapur dhe i lidhur). Çelësi: <paramref name="key"/> (ai i dritares "Lidhjet"),
-    /// përndryshe variabli MAPI_KEY ose një .env (MAPI_KEY=…); këtu nuk shkruhet asgjëkundi.
+    /// përndryshe variabli MAPI_KEY ose një .env (MAPI_KEY=…); këtu nuk shkruhet asgjëkundi. Tabelat e reja zënë vendin e të vjetrave vetëm kur
+    /// erdhën nyjet, elementet dhe seksionet (<see cref="MidasFolder"/>); përndryshe dosja mbetet siç ishte. Kthen çfarë u mor dhe vërejtjet.
     /// </summary>
     public static async Task<List<string>> PullAsync(string rawDir, string? envFile = null, string? baseUrl = null,
                                                       CancellationToken ct = default, string? key = null, HttpMessageHandler? handler = null)
@@ -29,34 +32,80 @@ public static class MidasSource
         key ??= ApiKey(envFile) ?? throw new InvalidOperationException(
             "Mungon çelësi MAPI_KEY" + (envFile is { Length: > 0 } ? $": te {envFile} nuk ka rresht MAPI_KEY=…" : " (variabël mjedisi ose .env te midas_api_tools)") + ".");
         using var http = Client(key, baseUrl, TimeSpan.FromMinutes(5), handler);
-        Directory.CreateDirectory(rawDir);
-        var got = new List<string>();
-        foreach (var t in DbTables)
+        var got = new List<string>(); var miss = new List<string>(); var notes = new List<string>();
+        var tmp = MidasFolder.Temp(rawDir); Directory.CreateDirectory(tmp);
+        try
         {
-            var resp = await http.GetAsync("db/" + t, ct);
-            var body = await resp.Content.ReadAsStringAsync(ct);
-            if (!resp.IsSuccessStatusCode)
+            foreach (var t in DbTables)
             {
-                if (Refused(resp.StatusCode, body) is { } why) throw new RefusedException(why);
-                continue;
+                var resp = await http.GetAsync("db/" + t, ct);
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    if (Refused(resp.StatusCode, body) is { } why) throw new RefusedException(why);
+                    miss.Add((int)resp.StatusCode >= 500 ? $"{t} (gabim {(int)resp.StatusCode})" : t);
+                    if ((int)resp.StatusCode >= 500 && !Needed.Contains(t)) notes.Add($"{Pipeline.Warn}MIDAS nuk e dha tabelën {t} (gabim {(int)resp.StatusCode}): merre modelin përsëri");
+                    continue;
+                }
+                if (!IsTable(body, t, Needed.Contains(t))) { miss.Add(t); continue; }
+                await File.WriteAllTextAsync(Path.Combine(tmp, t + ".json"), body, ct);
+                got.Add(t);
             }
-            await File.WriteAllTextAsync(Path.Combine(rawDir, t + ".json"), body, ct);
-            got.Add(t);
-        }
-        // forcat e kolonave për analizën në plugin (pa to mbetet As,nev i tabelave të projektimit, kur ka)
-        if (got.Contains("NODE") && got.Contains("ELEM"))
-        {
+            if (Needed.Any(t => !got.Contains(t)))
+                throw new InvalidOperationException($"MIDAS nuk dha nyjet, elementet dhe seksionet (u morën: {(got.Count > 0 ? string.Join(", ", got) : "asnjë")}; mungojnë: {string.Join(", ", miss)}). A është modeli i hapur? Tabelat e mëparshme nuk u prekën.");
+            // forcat e kolonave për analizën në plugin (pa to mbetet As,nev i tabelave të projektimit, kur ka)
             try
             {
-                int n = await PullForcesAsync(http, rawDir, ct);
+                int n = await PullForcesAsync(http, tmp, ct);
                 if (n > 0) got.Add($"forcat e kolonave ({n} rreshta)");
+                else if (ColumnElementIds(ReadDir(tmp)).Count > 0) notes.Add(NoForces);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                got.Add("forcat e kolonave: " + ex.GetBaseException().Message);
-            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { notes.Add(Pipeline.Warn + "pa forca kolonash: " + ex.GetBaseException().Message); }
+            notes.AddRange(MidasFolder.Swap(rawDir, tmp));
         }
+        finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); }
+        got.AddRange(notes);
         return got;
+    }
+
+    const string NoForces = Pipeline.Warn + "pa forca kolonash (analiza nuk është bërë): kolonat armohen pa analizën e MIDAS-it";
+    /// <summary>Pa këto tabela nuk ka model.</summary>
+    static readonly string[] Needed = { "NODE", "ELEM", "SECT" };
+
+    /// <summary>Përgjigjja është tabela që u kërkua (jo një mesazh); <paramref name="filled"/> = duhet të ketë edhe rreshta.</summary>
+    static bool IsTable(string body, string table, bool filled)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.EnumerateObject().Any(p => p.Name.Equals(table, StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.Object && (!filled || p.Value.EnumerateObject().Any()));
+        }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>Skedari ka një tabelë modeli të MIDAS-it (NODE, ELEM, …), sido që të quhet.</summary>
+    internal static bool HasTables(string file)
+    {
+        try { using var doc = JsonDocument.Parse(File.ReadAllText(file), new JsonDocumentOptions { AllowTrailingCommas = true }); return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.EnumerateObject().Any(p => DbTables.Contains(p.Name.ToUpperInvariant()) && p.Value.ValueKind == JsonValueKind.Object); }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>Emri i projektit (PJCF) dhe skajet e elementeve BEAM në mm (kur s'ka, dy nyjet e para të çdo elementi): shenja e ndërtesës.</summary>
+    internal static (string Name, Dictionary<int, (P3 A, P3 B)> Ends) Identity(string dir)
+    {
+        var res = new Dictionary<int, (P3, P3)>(); if (!Directory.Exists(dir)) return ("", res);
+        var raw = ReadDir(dir, false); if (!raw.Db.TryGetValue("NODE", out var nj) || !raw.Db.TryGetValue("ELEM", out var ej)) return ("", res);
+        double f = LenFactor(raw); var nodes = new Dictionary<int, P3>(); var rest = new Dictionary<int, (P3, P3)>();
+        foreach (var n in nj.EnumerateObject()) if (int.TryParse(n.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var k) && n.Value.ValueKind == JsonValueKind.Object) nodes[k] = new P3(Num(n.Value, "X") * f, Num(n.Value, "Y") * f, Num(n.Value, "Z") * f);
+        foreach (var e in ej.EnumerateObject())
+        {
+            if (!int.TryParse(e.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || e.Value.ValueKind != JsonValueKind.Object || Prop(e.Value, "NODE") is not { ValueKind: JsonValueKind.Array } na) continue;
+            var nid = na.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number).Select(x => x.TryGetInt32(out var i) ? i : 0).Where(x => x > 0).ToList();
+            if (nid.Count >= 2 && nodes.TryGetValue(nid[0], out var a) && nodes.TryGetValue(nid[1], out var b)) (Str(e.Value, "TYPE").ToUpperInvariant() == "BEAM" ? res : rest)[id] = (a, b);
+        }
+        string name = "";
+        if (raw.Db.TryGetValue("PJCF", out var pj)) foreach (var e in pj.EnumerateObject()) if (e.Value.ValueKind == JsonValueKind.Object) { name = Str(e.Value, "PROJECT").Trim(); break; }
+        return (name, res.Count > 0 ? res : rest);
     }
 
     internal static HttpClient Client(string key, string? baseUrl, TimeSpan timeout, HttpMessageHandler? handler)
@@ -376,8 +425,9 @@ public static class MidasSource
 
     internal static string Key(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
 
-    static Raw ReadDir(string rawDir)
+    static Raw ReadDir(string rawDir, bool settle = true)
     {
+        if (settle) MidasFolder.Settle(rawDir);
         var raw = new Raw();
         foreach (var f in Directory.EnumerateFiles(rawDir, "*.json", SearchOption.TopDirectoryOnly))
         {
@@ -555,6 +605,7 @@ public static class MidasSource
 
         ApplyDesign(p, raw.Others, log, ForceFactor(raw));
         ApplyForces(p, raw, upward, log);
+        if (p.Of(Cat.Column).Any() && p.Of(Cat.Column).All(c => c.Req is null)) log.Add(NoForces);
         if (p.Grids.Count == 0) p.Grids.AddRange(GridsFromColumns(p));
         var stamp = Stamp(rawDir);
         log.Add($"MIDAS: {p.Of(Cat.Column).Count()} kolona, {p.Of(Cat.Beam).Count()} trarë, {p.Of(Cat.Wall).Count()} mure, {p.Levels.Count} kate" +

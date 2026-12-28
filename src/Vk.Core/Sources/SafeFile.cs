@@ -31,7 +31,15 @@ public static class SafeFile
         catch { if (!File.Exists(path)) File.Move(bak, path); throw; }
     }
 
-    static void Try(Action go)
+    /// <summary>Kopjon një skedar të tërë: kush e lexon ndërkohë sheh të vjetrin ose të riun, jo gjysmën.</summary>
+    public static void Copy(string from, string to)
+    {
+        var tmp = to + ".tmp";
+        try { File.Copy(from, tmp, true); Try(() => File.Move(tmp, to, true)); }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+    }
+
+    internal static void Try(Action go)
     {
         for (int i = 0; ; i++)
             try { go(); return; }
