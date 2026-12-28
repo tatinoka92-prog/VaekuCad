@@ -181,6 +181,9 @@ Rendi i dytë (EC8 4.4.2.2): deri θ = 0.10 nuk merret; 0.10–0.20 forcat e të
 kufiri i kodit. Vtot nuk vjen nga MIDAS: del nga masat modale dhe spektri (SRSS) dhe ndahet në lartësi si W·z. Peshat e kateve janë ato të modelit të dërguar. Te një kornizë prove me tetë
 kate (llogaritës i pavarur) kjo prerje del deri 5 % më e madhe se e vërteta te katet 2–5 dhe 10–19 % më e vogël te dy të fundit; θ më i madh 0.166 kundrejt 0.169.
 
+Çfarë nuk mbulon analiza, dhe e thotë raporti: ngarkesa e përkohshme është mbi të gjitha hapësirat njëherësh (EC2 5.1.3 kërkon edhe vendosjen e pjesshme; te hapësirat e skajit momenti
+në mes mund të dalë më i madh), dhe zhvendosja e katit del si dallim i vlerave më të mëdha të nyjeve, që te katet e fundit të godinave të larta mund të jetë rreth 25 % më e vogël se e vërteta.
+
 Programi refuzon kur te MIDAS është hapur model tjetër, kur analiza nuk ka krye, kur mungon një rast ose kur njësitë nuk janë kN dhe m. Forcat ruhen te projekti
 (`midas_forcat.json`, brenda `.vaeku`); **Hiqi** i heq dhe armimi kthehet te sasitë minimale.
 

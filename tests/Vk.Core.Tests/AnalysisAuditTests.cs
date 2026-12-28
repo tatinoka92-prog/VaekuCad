@@ -270,4 +270,14 @@ public class AnalysisAuditTests
         // aksi harkor nuk ka drejtim
         p.Grids.Add(new Grid { Name = "R", A = new(0, 0), B = new(9000, 4000), C = new P2(0, 9000) }); Assert.Equal(0, StructModel.AxisOf(p));
     }
+
+    // ================================================================= F8, F11, F12: çfarë thotë raporti për kufijtë e analizës
+
+    [Fact]
+    public async Task The_report_says_what_the_analysis_leaves_out()
+    {
+        var (p, f) = await Analysed(); var r = ForceDesignTests.Rules(); var d = Report(p, r); string Text(string no) => string.Join("\n", Ch(d, no).Blocks.OfType<Para>().Select(x => x.Text)); Assert.Contains("5.1.3", Text("5")); Assert.Contains("25 % më e madhe", Text("11"));
+        // pesha sizmike te kapitulli 6 është ajo e modelit të dërguar, e njëjta me atë të forcës prerëse në bazë dhe të θ
+        var t = Ch(d, "6").Blocks.OfType<Table>().Single(x => x.Caption.StartsWith("Masa sizmike")); Assert.Equal(f.Tiers.Count + 1, t.Rows.Count); Assert.Equal(Num.F(Math.Round(f.Tiers.Sum(x => x[1])), "0"), t.Rows[^1][2].Replace(" ", "").Replace("\u00a0", "").Replace("\u202f", "")); Assert.Contains("modeli i analizës", t.Caption);
+    }
 }
