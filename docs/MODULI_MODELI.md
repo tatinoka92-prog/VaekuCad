@@ -176,7 +176,7 @@ Programi refuzon kur te MIDAS është hapur model tjetër, kur analiza nuk ka kr
 
 - Leximi është provuar vetëm me një server prove dhe një program të pavarur llogaritjeje, jo ende me MIDAS Gen NX të vërtetë.
 - Muret, soletat dhe themelet nuk marrin ende forca nga MIDAS: armohen me llogaritjet e programit dhe sasitë minimale.
-- Te trarët nuk merren parasysh pllaka e soletës dhe forca aksiale; përdredhja vetëm shënohet kur kalon TRd,c, nuk projektohet.
+- Te trarët nuk merren parasysh pllaka e soletës dhe forca aksiale; përdredhja mbi TRd,c armohet bashkë me prerjen (stafat, Asl përgjysmë sipër e poshtë, shufrat anash) dhe betoni kontrollohet me T + V (rregulli RT-23).
 - Trarët mbi muret e bazamentit marrin prerje lokale të madhe nga rrjeta e murit; rezultati është në anën e sigurisë.
 
 Kodi: `Sources/MidasForces.cs`, `Analysis/ForceDesign.cs`, `Checks/Checker.cs`, `Edit/Plan/SectionSuggest.cs`, `Vk.Ui/PlanPanelsResults.cs`, `Result3D.cs`.

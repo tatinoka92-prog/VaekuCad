@@ -60,7 +60,10 @@ Pjesët "Si e bën pluginu" më poshtë janë katalogu i plotë. Kjo është ajo
 
 - **Kolonat dhe muret që mbillen mbi tra** (`Demo.PlantedOnBeams`, `vk-preview mbi-tra`; §12): kolona ose muri që fillon në majë të traut, pa kolonë, mur ose themel poshtë, njihet si "mbi tra". Ankerat e tij zbresin deri mbi hekurin poshtë të traut, me këmbë brenda stafave. Nën të vihen stafa të dendura dhe nuk lihet mbivendosje e shufrave kryesore. Pamja K-B e vizaton cungun me ankerat, dhe një prerje kalon nëpër të.
 
-Nuk janë bërë ende: trarët T/L me soletën (beff), trau i lartë, hapjet në tra, përdredhja, trau i lakuar, kolona ose muri që mbillet në nyjen e dy trarëve dhe muri që e kalon traun tërthor. Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.
+- **Ankorimi te mbështetja e skajit** (RT-16): shufrat sipër maten nga faqja e brendshme, horizontalja × 0.7 (lidhje e dobët) + këmba, kundrejt α1·(Ø/4)·σsd/fbd. Kur nuk mjafton, këmba zbret me 5 cm brenda kolonës ose murit; te skaji mbi tra ajo ndalet te mbulesa e tij dhe shtohet hekur sipër.
+- **Përdredhja** (RT-23): mbi TRd,c stafat, hekuri gjatësor dhe shufrat anash llogariten bashkë me prerjen.
+
+Nuk janë bërë ende: trarët T/L me soletën (beff; te ΣMRb i nyjes hekuri i soletës numërohet), trau i lartë, hapjet në tra, trau i lakuar, ankorimi i shufrave poshtë te skaji (EC2 9.2.1.4), kolona ose muri që mbillet në nyjen e dy trarëve dhe muri që e kalon traun tërthor. Kufiri ρ − ρ′ te zonat kritike kontrollohet vetëm përmes Ø nëpër nyje.
 
 ---
 
