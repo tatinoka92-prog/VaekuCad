@@ -1563,6 +1563,7 @@ public sealed partial class ComponentWindow : Window
                 }
                 Session.Checks = all;
                 snap.Checks = all;
+                if (Session.FollowSheets()) { opt = CloneOpt(); _undoOf = null; }      // markat pas ndryshimit (T7 → T7a, T5 → T6): zbrapsja e fletëve mban ato të vjetrat
                 _wBase = RebarEditor.Clone(live, chosen: true);
                 _wCodes = null;
             }

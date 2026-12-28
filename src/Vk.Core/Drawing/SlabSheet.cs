@@ -664,7 +664,7 @@ public static class SlabSheet
     // pamja
     // ======================================================================================================
 
-    static string Where(PlanSheet.Floor fl) => !fl.Typical
+    internal static string Where(PlanSheet.Floor fl) => !fl.Typical
         ? $"NË KUOTËN {Num.Level(fl.Z)} m ({fl.Levels[0].Name})"
         : $"TIP NË KUOTAT {Num.Level(fl.Levels[0].Elev)} ÷ {Num.Level(fl.Levels[^1].Elev)} m ({fl.Levels[0].Name} ÷ {fl.Levels[^1].Name})";
 

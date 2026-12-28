@@ -167,7 +167,7 @@ static class Session
         Info.Apply(_project.Info, Source.Info);
         Pipeline.Detail(_project, Rules, Log, Manual);
         Checks = Pipeline.Check(Project!, Rules, Log);
-        Manual = Manual.Follow(_project, Rules.For(_project.Info));      // emrat e modelit të tanishëm
+        Manual = Manual.Follow(_project, Rules.For(_project.Info)); FollowSheets(false);      // emrat dhe markat e modelit të tanishëm
         _loaded = _loaded.Concat(Log.Skip(from).Where(l => l.StartsWith(Pipeline.Warn))).Distinct().ToList();     // edhe skedarët e prishur
         Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
     }
@@ -191,9 +191,21 @@ static class Session
         if (Panels())
         {
             var b = PlanSession.Build(Source!, Plan, Rules, Manual); Info.Apply(b.P.Info, Source!.Info); _project = b.P; Checks = b.Checks; Log.AddRange(b.Log);
-            Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList(); return;
+            Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList(); FollowSheets(); return;
         }
-        Pipeline.Detail(Project!, Rules, Log, Manual); Checks = Pipeline.Check(Project!, Rules, Log);
+        Pipeline.Detail(Project!, Rules, Log, Manual); Checks = Pipeline.Check(Project!, Rules, Log); FollowSheets();
+    }
+
+    /// <summary>
+    /// Zgjedhjet e fletëve kalojnë te markat që kanë tani elementet e tyre (<see cref="SheetOptions.FollowMarks"/>): pas çdo ndryshimi të modelit ose
+    /// të hekurit, nën <see cref="Gate"/>. True = diçka ndryshoi.
+    /// </summary>
+    public static bool FollowSheets(bool save = true)
+    {
+        if (_project is not { } p) return false;
+        try { if (!SheetOpt.FollowMarks(p, Rules)) return false; }
+        catch (Exception ex) { VkLog.Write("MARKAT E FLETËVE", ex); return false; }     // zgjedhjet mbeten me markat e vjetra; projekti hapet
+        if (save) SaveSheetOpt(); return true;
     }
 
     /// <summary>
@@ -251,7 +263,7 @@ static class Session
                 Plan = plan.Clone(); Manual = manual; _project = built.Value.P; Checks = built.Value.Checks; Log.AddRange(log);
                 Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
             }
-            SheetOpt.Plan = notes.Empty ? null : notes.Clone();
+            SheetOpt.Plan = notes.Empty ? null : notes.Clone(); if (geo) FollowSheets(false);
             SaveSheetOpt();
         }
         RulesChanged?.Invoke();
@@ -271,7 +283,7 @@ static class Session
             {
                 Source.Results = f; var b = PlanSession.Build(Source, Plan, Rules, Manual); Info.Apply(b.P.Info, Source.Info);
                 if (Folder is { } dir) { if (f is not null) f.Save(dir); else if (File.Exists(Path.Combine(dir, Vk.Core.Sources.MidasForces.FileName))) File.Delete(Path.Combine(dir, Vk.Core.Sources.MidasForces.FileName)); }
-                _project = b.P; Checks = b.Checks; Log.AddRange(b.Log); Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList();
+                _project = b.P; Checks = b.Checks; Log.AddRange(b.Log); Warnings = _loaded.Concat(Pipeline.ModelWarnings(_project, Rules)).ToList(); FollowSheets();
             }
             catch { Source.Results = before; throw; }
         }
@@ -314,6 +326,11 @@ static class Session
     public static SheetOptions CopySheetOpt() => JsonSerializer.Deserialize<SheetOptions>(JsonSerializer.Serialize(SheetOpt, VkJson.Options), VkJson.Options) ?? new SheetOptions();
     public static void SaveSheetOpt()
     {
+        // markat e reja te zgjedhjet marrin elementet e tyre; kur projekti është i zënë në sfond, ruajtja tjetër
+        if (_project is { } p && Monitor.TryEnter(Gate, 200))
+            try { SheetOpt.StampMarks(p, Rules); }
+            catch (Exception ex) { VkLog.Write("MARKAT E FLETËVE", ex); }
+            finally { Monitor.Exit(Gate); }
         if (SheetOptPath is { } path) SafeFile.Write(path, JsonSerializer.Serialize(SheetOpt.Stored(), VkJson.Options));
     }
 
