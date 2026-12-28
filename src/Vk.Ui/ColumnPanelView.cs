@@ -184,6 +184,8 @@ sealed class ColumnPanelView : StackPanel
     public event Action<Dictionary<string, string>>? Changed;
     public event Action? ResetClicked;
 
+    /// <summary>"Kopjo armimin te…": kolonat e tjera me të njëjtin seksion.</summary>
+    public CopyCard Copy { get; } = new();
     readonly TextBlock _title = Ui.T("", 20, true, null, new Thickness(0, 0, 10, 0));
     readonly TextBlock _sub = Ui.T("", 12, false, Ui.Sub);
     // seksioni dhe analiza
@@ -240,6 +242,8 @@ sealed class ColumnPanelView : StackPanel
         t1.Children.Add(_title); t1.Children.Add(_sub);
         head.Children.Add(t1);
         Children.Add(head);
+
+        Children.Add(Copy);
 
         // ---- Seksioni dhe analiza (forcat e MIDAS-it, projektimi në plugin)
         var (c0, b0, r0) = Ui.Card("Seksioni dhe analiza");

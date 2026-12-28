@@ -152,6 +152,8 @@ public sealed class EditSession
     /// fletën live.
     /// </summary>
     public VkProject Current => current ?? live;
+    /// <summary>Projekti para ndryshimeve të paruajtura.</summary>
+    public VkProject Live => live;
     VkProject? current;
 
     /// <summary>Zgjedhja e parë te "Zbato te": gjithë tipi (dritarja) ose vetëm elementi (klikimi në vizatim).</summary>
@@ -207,8 +209,8 @@ public sealed class EditSession
     /// </summary>
     public ColumnCarry? Carry()
     {
-        if (Kind != ColumnDetailer.Kind) return null; var m = Basis().Clone(); Write(m, Values);
-        var axes = (carry?.Axes ?? new List<string>()).Append(grid).ToHashSet(); bool whole = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll); if (whole) axes.UnionWith(typeAxes);
+        if (Kind != ColumnDetailer.Kind) return null; var m = Basis().Clone(); Write(m, Values); PutCopies(m);
+        var axes = (carry?.Axes ?? new List<string>()).Append(grid).ToHashSet(); bool whole = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll); if (whole) axes.UnionWith(typeAxes); axes.UnionWith(ColumnCopy.Axes(Values));
         var specs = new List<ManualSpec>();
         foreach (var c in m.Columns) { var who = Who(c).Where(axes.Contains).ToList(); if (who.Count == 0) continue; var k = Copy(c); k.Target = who[0]; k.Locations = who.Skip(1).ToList(); specs.Add(k); }
         return new ColumnCarry(axes.OrderBy(a => a, NaturalComparer.Instance).ToList(), specs) { Whole = whole };
@@ -242,7 +244,7 @@ public sealed class EditSession
     /// <summary>Shkruan ndryshimet te projekti (ManualFile) dhe rigjeneron armimin e projektit.</summary>
     public void Commit(List<string>? log = null)
     {
-        Write(live.Manual, Values);
+        Write(live.Manual, Values); PutCopies(live.Manual);
         log ??= new List<string>();
         Redetail(live, log);
     }
@@ -254,14 +256,14 @@ public sealed class EditSession
     public ISet<string>? ApplyTo(VkProject target, List<string>? log = null)
     {
         log ??= new List<string>();
-        PutCarry(target.Manual); Write(target.Manual, Values); PutHand(target.Manual);
+        PutCarry(target.Manual); Write(target.Manual, Values); PutCopies(target.Manual); PutHand(target.Manual);
         if (Kind != ColumnDetailer.Kind) { Redetail(target, log); return null; }
-        bool type = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll) || carry is { Axes.Count: > 1 } || TypeTouched(target);
+        var copied = ColumnCopy.Axes(Values); bool type = Values.TryGetValue(TypeKey, out var t) && t.StartsWith(TypeAll) || carry is { Axes.Count: > 1 } || copied.Count > 0 || TypeTouched(target);
         var rr = r.For(target.Info);
         if (type)
         {
             ColumnDetailer.Run(target, r, log, target.Manual);
-            var axes = typeAxes.Concat(carry?.Axes ?? new List<string>()).ToHashSet();
+            var axes = typeAxes.Concat(carry?.Axes ?? new List<string>()).Concat(copied).ToHashSet();
             return Columns.Stacks(target, rr).Where(s => axes.Contains(s.Where)).SelectMany(s => s.Storeys).Select(x => x.Col.Id).ToHashSet();
         }
         ColumnDetailer.Run(target, r, log, target.Manual, stackAt);
@@ -294,7 +296,9 @@ public sealed class EditSession
     /// <summary>Kolonat: ndryshimi vlen vetëm për këtë kolonë ose për gjithë tipin (të gjitha kolonat K1).</summary>
     public const string TypeKey = "tipi";
     /// <summary>Fushat që nuk janë armim: ku zbatohet ndryshimi.</summary>
-    public static bool Meta(string key) => key is Scope or TypeKey;
+    public static bool Meta(string key) => key is Scope or TypeKey or CopyKey;
+    /// <summary>Kolonat: akset e kolonave të tjera që marrin të njëjtin armim ("Kopjo armimin te…"), të ndara me "|".</summary>
+    public const string CopyKey = "kopjo te";
     /// <summary>Vlerat e pluginit (pa ndryshimet e panelit).</summary>
     public IReadOnlyDictionary<string, string> Auto => auto;
     /// <summary>Kolonat: akset e tipit (për "Zbato te të gjitha").</summary>
@@ -367,7 +371,7 @@ public sealed class EditSession
 
     static List<string> Who(ManualSpec c) => new List<string> { c.Target }.Concat(c.Locations).Distinct().ToList();
 
-    static ManualSpec? ToSpec(IReadOnlyDictionary<string, string> v, string lev)
+    internal static ManualSpec? ToSpec(IReadOnlyDictionary<string, string> v, string lev)
     {
         if (v.Count == 0) return null;
         static double Mm(string s) => double.TryParse(s.Replace("cm", "").Replace(',', '.').Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) && x > 0 ? (x <= 50 ? x * 10 : x) : 0;
@@ -404,7 +408,8 @@ public sealed class EditSession
     }
 
     /// <summary>Ndryshimi "të gjitha katet" ndahet në një specifikim për çdo kat, që një kat të ndryshojë ose të kthehet më vete.</summary>
-    void SplitAllFloors(ManualFile m, ISet<string> axes)
+    void SplitAllFloors(ManualFile m, ISet<string> axes) => SplitAllFloors(m, axes, allLevels);
+    static void SplitAllFloors(ManualFile m, ISet<string> axes, IReadOnlyList<string> allLevels)
     {
         var all = m.Columns.Where(c => c.Level == "*" && Who(c).Any(axes.Contains)).ToList();
         if (all.Count == 0 || allLevels.Count == 0) return;
@@ -419,6 +424,25 @@ public sealed class EditSession
             }
         }
         Detach(m, axes, c => c.Level == "*");
+    }
+
+    /// <summary>"Kopjo armimin te…": katet ku vlen ndryshimi, siç dolën te modeli i armuar me vlerat e tanishme, vihen te kolonat e zgjedhura.</summary>
+    void PutCopies(ManualFile m)
+    {
+        if (Kind != ColumnDetailer.Kind || ColumnCopy.Axes(Values) is not { Count: > 0 } to) return; var p = Current; var rr = r.For(p.Info); if (Columns.Stacks(p, rr).FirstOrDefault(x => x.Storeys.Any(t => t.Col.Id == Id)) is not { } s) return;
+        string scope = Values.GetValueOrDefault(Scope, ""); CopyTo(m, live, rr, to, s.Storeys.Where(t => scope == ColAll || t.BaseName == level || scope == ColSame && sameLevels.Contains(t.BaseName)).Select(t => ColumnCopy.Spec(p, rr, s, t)).ToList());
+    }
+    /// <summary>Vë specifikimet e kateve te kolonat <paramref name="to"/>; ndryshimet e tyre te katet e tjera mbeten.</summary>
+    internal static void CopyTo(ManualFile m, VkProject live, Urim rr, IReadOnlyList<string> to, IReadOnlyList<ManualSpec> specs)
+    {
+        if (to.Count == 0 || specs.Count == 0) return; var axes = to.ToHashSet(); var levels = specs.Select(k => k.Level).ToHashSet();
+        SplitAllFloors(m, axes, Columns.Stacks(live, rr).Where(s => axes.Contains(s.Where)).SelectMany(s => s.Storeys).Select(x => x.BaseName).Distinct().ToList());
+        // këmba dhe maja e shufrave i takojnë çdo kolone vetë: një zgjedhje e saj me dorë mbetet
+        var ends = m.Columns.Where(c => levels.Contains(c.Level) && c.Foot.Length + c.Top.Length > 0).SelectMany(c => Who(c).Where(axes.Contains).Select(a => (Axis: a, c.Level, c.Foot, c.Top))).ToList();
+        Detach(m, axes, c => levels.Contains(c.Level));
+        foreach (var sp in specs)
+            foreach (var g in to.GroupBy(a => ends.LastOrDefault(e => e.Axis == a && e.Level == sp.Level) is { Axis: not null } e ? (e.Foot, e.Top) : ("", ""))) { var k = Copy(sp); (k.Foot, k.Top) = g.Key; var who = g.ToList(); k.Target = who[0]; k.Locations = who.Skip(1).ToList(); m.Columns.Add(k); }
+        m.Stamp(live, rr);
     }
 
     const string GroupOne = "vetëm ky element", GroupAll = "i gjithë tipi";
@@ -660,7 +684,16 @@ public sealed class EditSession
                 view.PreviewScale = 20;
             }
         }
-        var ch = new Dictionary<string, string>(p.Chosen.GetValueOrDefault(Kind + ":" + Id) ?? new());
+        // paneli i dritares: forma, mbivendosja, këmba dhe maja (vlerat e pluginit kur nuk janë me dorë)
+        var spec = ToSpec(Values.Where(x => !Meta(x.Key)).ToDictionary(x => x.Key, x => x.Value), level);
+        var pd = ColumnPanel.Build(p, r, Id, withoutOwnPass ? null : spec, chk);
+        view.Column = pd; if (pd is not null && typeMark.Length > 0) pd.Mark = typeMark;      // shenja nuk ndryshon para ruajtjes
+        return StoreyValues(p, r, Id, pd);
+    }
+    /// <summary>Kolonat: vlerat e katit siç janë te modeli i armuar – shufrat, stafat sipas zonave dhe zgjedhjet e panelit <paramref name="pd"/>.</summary>
+    internal static Dictionary<string, string> StoreyValues(VkProject p, Urim r, string Id, ColumnPanelData? pd)
+    {
+        var ch = new Dictionary<string, string>(p.Chosen.GetValueOrDefault(ColumnDetailer.Kind + ":" + Id) ?? new());
         // stafat nga zonat e vendosura (kati i lexuar sërish, me armimin e ri)
         var st1 = Columns.Stacks(p, r).SelectMany(x => x.Storeys).FirstOrDefault(t => t.Col.Id == Id);
         if (st1 is not null && Columns.StirrupZones(st1) is { Count: > 0 } zs)
@@ -674,17 +707,13 @@ public sealed class EditSession
             if (Sp("mbivendosja") is > 0 and var sl) ch["hapi mbivendosje"] = Num.F(sl / 10, "0.#");
             if (Sp("kritike lart", "nyja") is > 0 and var su) ch["hapi lart"] = Num.F(su / 10, "0.#");
         }
-        // paneli i dritares: forma, mbivendosja, këmba dhe maja (vlerat e pluginit kur nuk janë me dorë)
-        var spec = ToSpec(Values.Where(x => !Meta(x.Key)).ToDictionary(x => x.Key, x => x.Value), level);
-        var pd = ColumnPanel.Build(p, r, Id, withoutOwnPass ? null : spec, chk);
-        view.Column = pd; if (pd is not null && typeMark.Length > 0) pd.Mark = typeMark;      // shenja nuk ndryshon para ruajtjes
         if (pd is not null)
         {
             if (pd.Ties.FirstOrDefault(t => t.Auto) is { } ta) ch["forma"] = ta.Key;
             if (pd.HasLap && pd.LapAuto > 0) ch["mbivendosja"] = $"{pd.LapAuto}Ø";
             ch["te themeli"] = r.ColumnFoot;
             ch["te maja"] = r.ColumnTop;
-            if (pd.CanResize) ch["seksioni"] = $"{Num.Cm(st1?.Sec.B ?? st.Sec.B)}x{Num.Cm(st1?.Sec.H ?? st.Sec.H)}";
+            if (pd.CanResize) ch["seksioni"] = $"{Num.Cm(st1?.Sec.B ?? pd.SrcB)}x{Num.Cm(st1?.Sec.H ?? pd.SrcH)}";
             if (pd.LegsB > 0) ch["këmbë b"] = pd.LegsB.ToString();
             if (pd.LegsH > 0) ch["këmbë h"] = pd.LegsH.ToString();
         }

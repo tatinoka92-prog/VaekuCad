@@ -70,11 +70,15 @@ punohet: nuk dalin te fletët, te DWG-ja ose te PDF-ja.
 | Me 1 pikë, Me 2 pika | kliko pikën te sfondi, pastaj ku bie te struktura; me dy pika edhe kthehet, dhe me shenjën përkatëse ndryshon madhësinë |
 | Njësia | nga skedari; kur mungon ose jep një godinë me madhësi të pamundur, nga madhësia e vizatimit. Ndryshohet me mm, cm, m |
 | Merr kolonat | kliko një kolonë: çdo kontur i mbyllur 15 deri 300 cm i asaj shtrese bëhet kolonë (katrore, e kthyer, rrethore, e çfarëdo forme) |
+| Merr muret | kaloje miun mbi një mur: ngjyrosen muret që do merren, me trashësinë, gjatësinë dhe dyert e gjetura; një klik i vë. "Ky mur", "të lidhurit" (p.sh. gjithë kafazi) ose gjithë "shtresa"; vetëm ata me të njëjtën trashësi ose të gjithë. Trashësia mbetet si në vizatim ose shkruhet; dyert bëhen hapje me lartësinë e shkruar (220 cm); "mure bazamenti" i vë si të tillë |
 | Merr vijën | kliko një vijë: bëhet vijë e planit dhe "Ktheje në" e bën mur, tra, kolonë ose soletë; harku i copëtuar bëhet përsëri hark |
 | Ngjitja | çdo mjet ngjitet te skajet, meset, qendrat dhe vijat e sfondit; akset dhe elementet e strukturës kanë përparësi |
 | Shtresat | ndizen e fiken një nga një; ato që ishin të fikura te skedari nisin të fikura |
 
 - Një sfond mbi një kat, disa mbi të njëjtin kat, ose një "në çdo kat". Plani i katit tjetër bie vetë mbi akset kur hapet.
+- Mur quhen dy vija paralele të së njëjtës shtrese 8 deri 65 cm larg njëra-tjetrës. Suvaja nuk numërohet, hapësira deri 70 cm te takimet T dhe + mbyllet,
+  hapja 40 deri 200 cm me dy skaje bëhet derë, katrorët e vegjël të mbyllur mbeten kolona, dhe te qoshet boshtet zgjaten derisa takohen. Muri i marrë nuk
+  propozohet më. Muri me faqet në dy shtresa të ndryshme nuk njihet: vizatohet me dorë mbi sfond ose me "Merr vijën".
 - Lexohen vijat, polilinjat, vijat shumëfishe (MLINE, me hapjet), harqet, rrathët, elipsat, splinat, mbushjet SOLID, blloqet (edhe brenda njëri-tjetrit), kuotat dhe shkrimet e model space;
   mbushjet HATCH, imazhet dhe XREF-et jo. DWG nga R13 e këtej, DXF. Deri në 250 000 vija.
 - Vizatimi i lexuar ruhet pranë projektit (`vk_sfondet.json`) dhe brenda `.vaeku`: skedari i arkitektit nuk duhet më. Vendosja, shtresat dhe ngjitja

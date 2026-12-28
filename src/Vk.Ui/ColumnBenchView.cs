@@ -28,6 +28,7 @@ sealed class ColumnBenchView : Grid
     public Action<string, Action> Guard { get; set; } = (_, a) => a();
     public event Action? SaveAsked { add => _cv.SaveAsked += value; remove => _cv.SaveAsked -= value; }
     public event Action<int>? StoreyAsked { add => _cv.StoreyAsked += value; remove => _cv.StoreyAsked -= value; }
+    public event Action? CopyAsked; public Func<bool> CopyOn { get; set; } = () => false;
     public bool Dragging => _cv.Dragging;
     /// <summary>Miu u lëshua pas një tërheqjeje.</summary>
     public event Action? Released { add => _cv.Released += value; remove => _cv.Released -= value; }
@@ -98,6 +99,7 @@ sealed class ColumnBenchView : Grid
         var ed = _rib.Group("Ndrysho", true);
         T(ed, "n-zgjidh", "kolZgjidh", "Zgjidh", "Kliko një shufër (Shift shton), një stafë ose një zonë; shufra tërhiqet me maus (Esc)", ColTool.Select);
         Add(ed, "n-fshi", "kolFshi", "Fshi", "Del: shufrat ose stafa e zgjedhur", never, b => b.DeletePicked(), () => Free() && (_b!.Picked.Count > 0 || _b.Loop is not null));
+        Add(ed, "n-kopjo-te", "kolKopjoTe", "Kopjo armimin te…", "Armimi i këtij kati (ose i gjithë kolonës, sipas \"Vlen për\") vihet te kolona të tjera me të njëjtin seksion; lista hapet djathtas", () => CopyOn(), _ => { CopyAsked?.Invoke(); _rib.Look(); }, Free);
         Add(ed, "n-zbraps", "kolZbraps", "Zbraps", "Ctrl+Z", never, b => b.Undo(), () => _b?.CanUndo == true);
         Add(ed, "n-perserit", "kolPerserit", "Përsërit", "Ctrl+Y", never, b => b.Redo(), () => _b?.CanRedo == true);
     }

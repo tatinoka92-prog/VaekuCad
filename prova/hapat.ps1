@@ -145,6 +145,13 @@ Step 'kolonat: Armimi – shufra me maus, kati tjetër dhe ruajtja' {
   Keys '^s'; $t = Txt '^(U ruajt|GABIM|Asnjë)'; Settle; NoBox; if ($t -notmatch '^U ruajt') { throw $t }; $c = Kolbenku; if ($c.N -ne $b.N) { throw "pas ruajtjes: $($c.N) shufra, ishin $($b.N)" }
   "$v0 → $v1 · $($a.N) → $($b.N) shufra, $($b.S) stafa · KATI 3 $($k.N) · $t"
 }
+# "Kopjo armimin te…": lista djathtas, prova e armimit te tipi i parë, mbyllja pa vendosur asgjë
+function KopjoTe([string]$ikona, [string]$emri) {
+  if (-not (KlikId $ikona)) { throw 'ikona "Kopjo armimin te…" është e fikur' }; Settle; NoBox
+  try { $e = Id 'kopjoTe1' 6 } catch { $t = Txt '^Asnjë '; [void](KlikId 'kopjoMbyll'); Settle; return $t }
+  $n = $e.Current.Name; $b = $e.Current.BoundingRectangle; [Inp]::Click([int]($b.X + 8), [int]($b.Y + $b.Height / 2)); Settle; NoBox; $t = Txt '^(✓ kalon|✗ |pa armim)'; Shot $emri; [void](KlikId 'kopjoMbyll'); Settle; NoBox; "$n · $t"
+}
+Step 'kolonat: Kopjo armimin te… – lista dhe prova' { KopjoTe 'kolKopjoTe' 'kolonat_kopjo_te' }
 Step 'fleta: zvarritja e një blloku me maus' {
   if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot 'kolonat_fleta'
   $b = FindBlock '^Blloku: prerja'; [Inp]::Drag($b.X, $b.Y, $b.X - 60, $b.Y + 40); Start-Sleep -Milliseconds 500; NoBox
@@ -353,6 +360,7 @@ Step 'trarët: Armimi – shufra me maus, stafat, Ctrl+Z dhe ruajtja' {
   if (-not (KlikId 'pamja_Fleta')) { throw 'Fleta është e fikur' }; Settle 90; NoBox; Shot 'traret_fleta_dore'; $f = Txt '^K-[A-Z]+-\d'; [void](KlikId 'pamja_Armimi'); Settle
   "$v0 → $v1 → $v2 · $($a.N) → $($b.N) shufra · $f · $t"
 }
+Step 'trarët: Kopjo armimin te… – lista dhe prova' { KopjoTe 'benkKopjoTe' 'traret_kopjo_te' }
 Step 'trarët: rreshti i dytë' {
   $l = Rreshtat; if ($l.Count -lt 2) { return 'vetëm një rresht' }; [Inp]::Click($l[1].X, $l[1].T + 14); Settle 90; NoBox; Shot 'traret_rreshti2'; [void](Benku); $s = @(Els '^segmenti ' 'Button' (Arm)); "$(Txt '^(KALON|NUK KALON|PA ARMIM)') · $($s.Count) segmente"
 }

@@ -54,15 +54,24 @@ public sealed partial class ComponentWindow
 
     void ShowColumn(ColumnBench? b)
     {
-        _colNext = null; if (_colBench is { } was) { was.Changed -= ColumnChanged; was.Edited -= ColumnEdited; was.Jump -= ColumnJump; }
-        _colBench = b; if (b is not null) { b.Changed += ColumnChanged; b.Edited += ColumnEdited; b.Jump += ColumnJump; } _colView.Show(b); RefreshRows(); if (b is not null && _status.Text == Hint) _status.Text = Tips;
+        if (_colBench?.Ref != b?.Ref) _colPanel.Copy.Reset(); _colNext = null; if (_colBench is { } was) { was.Changed -= ColumnChanged; was.Edited -= ColumnEdited; was.Jump -= ColumnJump; }
+        _colBench = b; if (b is not null) { b.Changed += ColumnChanged; b.Edited += ColumnEdited; b.Jump += ColumnJump; } _colView.Show(b); _colPanel.Copy.List = () => b is { Locked.Length: 0 } && (_colPanel.Copy.Open || b.Also.Count > 0) ? Copies(b) : null; RefreshRows(); if (b is not null && _status.Text == Hint) _status.Text = Tips;
     }
 
     void ColumnChanged()
     {
         if (_colBench is { Message.Length: > 0 } b) _status.Text = b.Message;
-        RefreshRows();
+        _colPanel.Copy.Look(); RefreshRows();
     }
+    /// <summary>Kolonat e tjera me të njëjtin seksion te katet ku vlen ndryshimi.</summary>
+    static CopyList Copies(ColumnBench b)
+    {
+        var (fit, others) = b.Targets(); static string Key(ColumnTarget t) => string.Join("|", t.Axes); var by = fit.ToDictionary(Key); string what = b.Scope == EditSession.ColAll ? "gjithë kolona, kat për kat" : b.Scope == EditSession.ColSame ? "katet me të njëjtin seksion" : $"vetëm kati {b.St.BaseName}";
+        return new CopyList(fit.Select(t => new CopyRow(Key(t), $"{t.Mark}{(t.Axes.Count > 1 ? $" ×{t.Axes.Count}" : "")} · {t.Section}", "akset " + string.Join(", ", t.Axes), "akset " + string.Join(", ", t.Axes.Take(6)) + (t.Axes.Count > 6 ? "…" : "") + (t.Hand ? " · ka armim me dorë" : ""), t.Axes.Count, () => b.TryOn(t))).ToList(), $"Kopjohet: {what} (ndryshohet te \"Vlen për\").",
+            others > 0 ? $"{others} {(others == 1 ? "kolonë tjetër nuk e merr" : "kolona të tjera nuk e marrin")} dot: kanë seksion tjetër te këto kate, ose hekur nga Revit." : "", $"Asnjë kolonë tjetër nuk ka seksionin e {b.Mark} te këto kate.", "kolonë", "kolona",
+            b.Also.Count, fit.Where(t => t.Axes.All(b.Also.Contains)).Select(Key).ToList(), keys => b.CopyTo(keys.Select(k => by[k])));
+    }
+
     void ColumnEdited() { if (_colBench is { } b) PostUpdate(new Dictionary<string, string>(b.Values)); }
     /// <summary>Zbrapsja prek një kat tjetër: hapet ai kat me gjendjen e kolonës në atë çast.</summary>
     void ColumnJump(ColState to) => PostStorey(to.Ref, () => (to.Carry, to.Values), true);

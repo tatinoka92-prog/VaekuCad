@@ -51,6 +51,7 @@ public sealed partial class ComponentWindow
             PostUpdate(v).ContinueWith(t => { if (t.Result is { } ev) _beamFields.ShowView(ev, keepEditors: false); }, TaskScheduler.FromCurrentSynchronizationContext());
         };
         _beamFields.UpdateAsync = PostUpdate; _benchPanel = new BeamBenchPanel(_beamFields, reset) { Guard = Guard, Done = _benchView.Grab }; _benchView.Guard = Guard; _benchView.CopyAsked += () => _benchPanel.Copying = !_benchPanel.Copying; _benchView.CopyOn = () => _benchPanel.Copying; _benchView.SaveAsked += () => Save(); _benchView.Visibility = Visibility.Collapsed; WallPane(); SlabPane();
+        _colPanel.Copy.Guard = Guard; _colPanel.Copy.Done = _colView.Grab; _colView.CopyAsked += () => _colPanel.Copy.Open = !_colPanel.Copy.Open; _colView.CopyOn = () => _colPanel.Copy.Open;
         _colView.Guard = Guard; _colView.SaveAsked += () => Save(); _colView.StoreyAsked += i => Guard("KATI", () => OpenStorey(i)); _colView.Released += () => { if (_colNext is { } n) { _colNext = null; if (_colBench is { } was && Same(was.Values, n.Values)) { n.Adopt(was); ShowColumn(n); } } }; _colView.Visibility = Visibility.Collapsed; return _benchView;
     }
 

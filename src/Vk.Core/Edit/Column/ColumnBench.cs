@@ -64,7 +64,7 @@ public sealed partial class ColumnBench
 
     ColumnBench(VkProject p, ColumnStack s, int i, ColumnGroup? g, EditSession es, Urim r, IReadOnlyList<ElementCheck> checks)
     {
-        P = p; S = s; I = i; _g = g; Ref = es.Ref; Mark = es.TypeMark.Length > 0 ? es.TypeMark : g?.Mark ?? s.Mark; Copies = Math.Max(1, es.TypeAxes.Count); D = es.View.Column; Values = new(es.Values); Auto = new Dictionary<string, string>(es.Auto); Carry = es.Pending;
+        P = p; _live = es.Live; _typeAxes = es.TypeAxes; S = s; I = i; _g = g; Ref = es.Ref; Mark = es.TypeMark.Length > 0 ? es.TypeMark : g?.Mark ?? s.Mark; Copies = Math.Max(1, es.TypeAxes.Count); D = es.View.Column; Values = new(es.Values); Auto = new Dictionary<string, string>(es.Auto); Carry = es.Pending;
         Cover = p.Info.CoverColumn; Dst = D is { StirrupDia: > 0 } d ? d.StirrupDia : r.StirrupDia; _r = r.WithStirrup(Dst); AlongV = ColumnSheet.ViewAlongV(s);
         if (St.Long.Concat(St.Stirrups).Any(x => x.Origin is not ("auto" or "dore"))) Locked = "Armimi i kësaj kolone vjen nga Revit: ndryshohet në Revit.";
         else if (Sec.Steel is not null) Locked = "Kolonë çelik–beton: shufrat dhe stafat i vendos programi rreth profilit.";
@@ -135,7 +135,7 @@ public sealed partial class ColumnBench
     public void FromPanel(IReadOnlyDictionary<string, string> vals)
     {
         Message = ""; var v = new Dictionary<string, string>(vals); bool Diff(string k) => v.GetValueOrDefault(k) != Values.GetValueOrDefault(k) && v.ContainsKey(k);
-        foreach (var k in new[] { EditSession.Scope, EditSession.TypeKey }) if (!v.ContainsKey(k) && Values.TryGetValue(k, out var x)) v[k] = x;
+        foreach (var k in new[] { EditSession.Scope, EditSession.TypeKey, EditSession.CopyKey }) if (!v.ContainsKey(k) && Values.TryGetValue(k, out var x)) v[k] = x;
         if (Diff("gjatësor") && (HandBars || HandTies) && SameCount(v["gjatësor"], out int dia))
         {
             if (HandBars) { v[ColumnHand.KeyBars] = ColumnHand.Write(Dots().Select(d => d with { Dia = dia })); if (Values.TryGetValue("gjatësor", out var old)) v["gjatësor"] = old; else v.Remove("gjatësor"); }
