@@ -159,7 +159,7 @@ public static class SlabChecks
     {
         foreach (var pd in PitDesign.Run(p, r))
         {
-            var at = new P2((pd.X0 + pd.X1) / 2, (pd.Y0 + pd.Y1) / 2);
+            var at = pd.Center;
             var ec = new ElementCheck
             {
                 Cat = Cat.Foundation, Mark = $"Gropa {pd.Mark}", Where = GridRef.Label(p, at, 1e9), Level = Num.Level(pd.Zf),

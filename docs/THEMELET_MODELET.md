@@ -16,12 +16,15 @@ Gjendja: ✓ e bërë në plugin, ◦ e planifikuar.
 ### Modeli
 - Elementi themel ose soletë me tipin "GROPA…", "PIT", "LIFT PIT", "FOSSA" ose "UNTERFAHRT".
 - Konturi është drita e gropës, kuota e konturit është faqja e sipërme e fundit.
+- Kur pllaka e gropës është modeluar me përmasat e jashtme (më e madhe se hapja e radierit ose se kafazi mbi të), drita merret nga
+  hapja e radierit, ose nga faqet e brendshme të kafazit; pjesa rreth saj janë anësoret. Del një rresht te vërejtjet e hapjes.
+- Kafazi me kënd në plan: gropa ka boshtet e veta. Përmasat, U-të, sythet dhe plani 1:50 janë paralel me muret e saj.
 - Trashësitë:
   - `B` = trashësia e fundit;
   - `H` = trashësia e anësoreve. Kur mungon, anësoret marrin trashësinë e fundit (`Urim.PitWall` = 0).
 - Anësoret lidhin radierin me fundin e gropës. Janë më të trasha se muret e kafazit sipër (Objekti D: radier 60, fund 60, anësore 60, kafazi 30).
 - Radieri sipër merr automatikisht hapjen e gropës.
-- Në planin K-SP gropa del me mbushjen "kuotë tjetër", me rombin "GROPA" dhe kuotën e fundit, dhe me bllokun nën radier me vijë të ndërprerë.
+- Në planin K-SP gropa del me mbushjen "kuotë tjetër", me rombin me emrin e saj (G1, G2 … – i njëjti si te fleta K-TH) dhe kuotën e fundit, dhe me bllokun nën radier me vijë të ndërprerë.
 
 ### Ashensorë ngjitur
 - Kur muri ndarës i kafazit e ndan gropën nga një faqe te tjetra, ai vazhdon poshtë si mur ndarës deri te fundi i gropës.

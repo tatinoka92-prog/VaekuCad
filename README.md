@@ -540,7 +540,7 @@ Rregullat e plota dhe kërkimi për llojet e soletave: `docs/PLANET_SOLETAT.md`.
 Rregullat e plota: `docs/THEMELET_MODELET.md` §1.
 
 - **Modeli:**
-  - Elementi themel ose soletë me tipin "GROPA…" ose "PIT". Konturi është drita e gropës, kuota e tij është faqja e fundit; `B` = trashësia e fundit.
+  - Elementi themel ose soletë me tipin "GROPA…" ose "PIT". Konturi është drita e gropës, kuota e tij është faqja e fundit; `B` = trashësia e fundit. Pllaka e modeluar më e madhe se hapja e radierit merret me përmasat e jashtme: drita është hapja.
   - Radieri merr hapjen e gropës. Anësoret marrin trashësinë e fundit, më të trasha se muret e kafazit.
 - **Armimi** (si Objekti D K.06):
   - U-X dhe U-Y sipër e poshtë: e njëjta formë, e zhvendosur një Ø;

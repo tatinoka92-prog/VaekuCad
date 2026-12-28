@@ -235,7 +235,7 @@ public static partial class PlanSheet
     /// <param name="found">Kur jepet: këtu mblidhen panelet pa soletë të çdo kati (kuota dhe kontura), para se katet identikë të bashkohen.</param>
     internal static List<Floor> Floors(VkProject p, Urim r, List<(double Z, List<P2> Cell)>? found)
     {
-        List<RampCase>? ramps = null;
+        List<RampCase>? ramps = null; Dictionary<string, string>? pits = null;
         var book = new LevelBook(p); var all = book.All;
         if (all.Count == 0) return new();
         // pilotat dhe kokat: markat PLn/KKn nga projektimi (shkruhen te elementet)
@@ -396,7 +396,7 @@ public static partial class PlanSheet
                     SlabKind.Voided => "SB",
                     SlabKind.Ramp => "R" + (fl.Slabs.Count(x => x.Kind == SlabKind.Ramp) + 1),
                     SlabKind.Pool => "PISHINA",
-                    SlabKind.Pit => "GROPA",
+                    SlabKind.Pit => (pits ??= PitDesign.Marks(p, r)).GetValueOrDefault(e.Id, "GROPA"),       // si te fleta K-TH
                     SlabKind.Cap => "KK",
                     SlabKind.Footing => e.Role == "shirit" ? "TS" : "TH",
                     _ => "S" + Num.Cm(hh),
@@ -417,7 +417,7 @@ public static partial class PlanSheet
             {
                 var gc = Geo.Centroid(g.Outer);
                 foreach (var rf in fl.Slabs.Where(x => x.Kind == SlabKind.Raft && Geo.Inside(x.Outer, gc)))
-                    if (!rf.Holes.Any(h => Geo.Inside(h, gc))) rf.Holes.Add(g.Outer.ToList());
+                    if (!rf.Holes.Any(h => Geo.Inside(h, gc) || Geo.Inside(g.Outer, Geo.Centroid(h)))) rf.Holes.Add(g.Outer.ToList());      // dy hapje me mur ndarës: mbeten të dyja
             }
 
             // shkallët: krahët dhe pushimet që nisin nga ky kat deri te tjetri

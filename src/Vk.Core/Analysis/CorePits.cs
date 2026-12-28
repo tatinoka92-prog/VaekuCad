@@ -29,6 +29,7 @@ public static class CorePits
         var rafts = p.Elements.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft)
             .Select(e => new Raft(e, e.Outline.Select(q => q.XY).ToList(), e.Outline.Max(q => q.Z), e.B > 0 ? e.B : Urim.Default.DefaultFoundation)).ToList();
         if (rafts.Count == 0) return;
+        ClearOpening(p, rafts, log);
         Raft? On(P2 c) => rafts.Where(x => Geo.Inside(x.Poly, c)).OrderByDescending(x => x.Top).FirstOrDefault();
         double Foot(Element e) => Math.Min(e.P1.Z, e.P2.Z);
         // vetëm elementet që e presin faqen e sipërme të radierit: këmba nën të, koka mbi të
@@ -52,7 +53,7 @@ public static class CorePits
             var bases = a.Stacks.Where(s => s.Base.Z0 <= a.Stacks.Min(x => x.Base.Z0) + 300).ToList();
             var mid = bases.Select(s => s.At((s.U0 + s.U1) / 2)).Aggregate((x, y) => x + y) * (1.0 / bases.Count);
             if (On(mid) is not { } f) continue;
-            if (pits.Any(g => Geo.Inside(g.Outline.Select(q => q.XY).ToList(), mid) || Geo.Inside(CellPoly(Cell(bases)), Geo.Centroid(g.Outline.Select(q => q.XY).ToList())))) continue;
+            if (pits.Any(g => Geo.Inside(g.Outline.Select(q => q.XY).ToList(), mid) || Cell(bases) is { } cp && Geo.Inside(cp.Poly, Geo.Centroid(g.Outline.Select(q => q.XY).ToList())))) continue;
             double zf = bases.Min(s => s.Base.Z0);
             bool lift = a.Stacks.SelectMany(s => s.Storeys).SelectMany(s => s.Els).Any(e => LiftWords.Any(w => (e.Type + " " + e.Mark).ToUpperInvariant().Contains(w)));
             string where = $"kafazi {(a.Stacks[0].Where.Length > 0 ? a.Stacks[0].Where : a.Mark)}";
@@ -63,10 +64,10 @@ public static class CorePits
                 p.Elements.Add(new Element
                 {
                     Id = $"VKG{++n}", Cat = Cat.Foundation, Type = $"GROPA ASHENSORI {Num.Cm(Slab)} {Tag}", B = Slab,
-                    Outline = new() { new P3(q.X0, q.Y0, zf), new P3(q.X1, q.Y0, zf), new P3(q.X1, q.Y1, zf), new P3(q.X0, q.Y1, zf) },
+                    Outline = q.Poly.Select(v => new P3(v.X, v.Y, zf)).ToList(),
                 });
                 log.Add($"KUJDES: {where} zbret deri te {Num.Level(zf)}, nën faqen e sipërme të radierit ({Num.Level(f.Top)}), por modeli nuk ka gropë. " +
-                        $"U supozua gropa {Num.Cm(q.X1 - q.X0)}×{Num.Cm(q.Y1 - q.Y0)} cm me fund te {Num.Level(zf)} dhe pllakë {Num.Cm(Slab)} cm: konfirmo thellësinë dhe trashësinë ose modeloje në Revit.");
+                        $"U supozua gropa {Num.Cm(q.Bx)}×{Num.Cm(q.By)} cm me fund te {Num.Level(zf)} dhe pllakë {Num.Cm(Slab)} cm: konfirmo thellësinë dhe trashësinë ose modeloje në Revit.");
             }
             else if (deep || lift)
                 log.Add($"KUJDES: {where} nuk ka gropë ashensori në model: radieri del i plotë nën të. Modelo gropën (soletë ose themel me emrin GROPA).");
@@ -99,16 +100,52 @@ public static class CorePits
                     $"({Num.Level(lo)}): këmba u mor te faqja e sipërme ({Num.Level(top)}).");
     }
 
-    static List<P2> CellPoly((double X0, double Y0, double X1, double Y1)? c) => c is { } q
-        ? new() { new P2(q.X0, q.Y0), new P2(q.X1, q.Y0), new P2(q.X1, q.Y1), new P2(q.X0, q.Y1) } : new();
+    /// <summary>
+    /// Pllaka e gropës e modeluar me përmasat e jashtme, nën radier: hapja e radierit (ose, pa hapje, kafazi mbi të) jep dritën e
+    /// gropës, pjesa rreth saj anësoret. Kudo tjetër konturi i gropës është drita e saj – pa këtë hapja dilte sa gjithë pllaka dhe muret e
+    /// kafazit mbeteshin në ajër.
+    /// </summary>
+    static void ClearOpening(VkProject p, List<Raft> rafts, List<string> log)
+    {
+        List<Element>? cores = null;
+        foreach (var e in p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Pit))
+        {
+            var poly = Geo.Clean(e.Outline.Select(q => q.XY).ToList()); var c = Geo.Centroid(poly); double zf = e.Outline.Max(q => q.Z);
+            if (rafts.Where(x => Geo.Inside(x.Poly, c) && x.Top > zf + 100).OrderBy(x => x.Top).FirstOrDefault() is not { } f) continue;
+            double ang = PitDesign.Turn(poly); var ob = Geo.BoundsOf(poly.Select(q => q.Rot(-ang)).ToList());
+            var holes = f.E.Holes.Where(h => h.Count >= 3).Select(h => h.Select(q => q.XY).ToList()).Where(h => Geo.Inside(poly, Geo.Centroid(h))).ToList();
+            string from = "hapja e radierit";
+            if (holes.Count == 0)
+            {
+                // radieri pa hapje: faqet e brendshme të mureve të kafazit që qëndrojnë mbi pllakën e gropës
+                cores ??= p.Of(Cat.Wall).Where(w => (w.P2.XY - w.P1.XY).Len > 500).ToList();
+                var on = cores.Where(w => Math.Abs(Math.Min(w.P1.Z, w.P2.Z) - f.Top) <= Deepest && Geo.Inside(poly, w.P1.XY) && Geo.Inside(poly, w.P2.XY)).ToList();
+                if (on.Count < 3 || Cell(on.Select(w => (A: w.P1.XY, B: w.P2.XY, T: w.B)).ToList()) is not { } cell) continue;
+                holes.Add(cell.Poly); from = "drita e kafazit";
+            }
+            var hb = Geo.BoundsOf(holes.SelectMany(h => h).Select(q => q.Rot(-ang)).ToList());
+            var side = new[] { hb.MinX - ob.MinX, ob.MaxX - hb.MaxX, hb.MinY - ob.MinY, ob.MaxY - hb.MaxY };
+            if (side.Min() < 100 || holes.Sum(h => Math.Abs(Geo.Area(h))) < 0.6 * hb.W * hb.H) continue;       // konturi është vetë drita
+            e.Outline = new[] { new P2(hb.MinX, hb.MinY), new P2(hb.MaxX, hb.MinY), new P2(hb.MaxX, hb.MaxY), new P2(hb.MinX, hb.MaxY) }
+                .Select(q => q.Rot(ang)).Select(q => new P3(q.X, q.Y, zf)).ToList();
+            e.H = Num.Round(side.Average(), 10);
+            log.Add($"Gropa e ashensorit te {GridRef.Label(p, c, 1e9)}: pllaka {Num.Cm(ob.W)}×{Num.Cm(ob.H)} cm është fundi me anësoret; drita e gropës {Num.Cm(hb.W)}×{Num.Cm(hb.H)} cm u mor nga {from}, anësoret {Num.Cm(e.H)} cm.");
+        }
+    }
 
     /// <summary>
     /// Drita e kafazit te këmba: katërkëndëshi më i madh i mbyllur nga mure në të katër anët (muret ndarëse mbeten brenda,
-    /// muret e lidhura jashtë tij nuk numërohen). Null kur kafazi është i hapur në një anë ose i pjerrët në plan.
+    /// muret e lidhura jashtë tij nuk numërohen), te boshtet e murit më të gjatë – kafazi mund të jetë me kënd në plan. Null kur
+    /// kafazi është i hapur në një anë.
     /// </summary>
-    static (double X0, double Y0, double X1, double Y1)? Cell(List<WallStack> stacks)
+    static (List<P2> Poly, double Bx, double By)? Cell(List<WallStack> stacks) => Cell(stacks.Select(s => (A: s.At(s.Base.U0, s.Base.Off), B: s.At(s.Base.U1, s.Base.Off), T: s.Base.T)).ToList());
+
+    static (List<P2> Poly, double Bx, double By)? Cell(List<(P2 A, P2 B, double T)> segs)
     {
-        var segs = stacks.Select(s => (A: s.At(s.Base.U0, s.Base.Off), B: s.At(s.Base.U1, s.Base.Off), s.Base.T)).ToList();
+        if (segs.Count == 0) return null;
+        var main = segs.OrderByDescending(s => (s.B - s.A).Len).Select(s => s.B - s.A).First();
+        double ang = Math.Atan2(main.Y, main.X); ang -= Math.Round(ang / (Math.PI / 2)) * Math.PI / 2; if (Math.Abs(ang) < 1e-3) ang = 0;
+        if (ang != 0) segs = segs.Select(s => (A: s.A.Rot(-ang), B: s.B.Rot(-ang), s.T)).ToList();
         var vs = segs.Where(s => Math.Abs(s.A.X - s.B.X) < 5).Select(s => (At: s.A.X, Lo: Math.Min(s.A.Y, s.B.Y), Hi: Math.Max(s.A.Y, s.B.Y), s.T)).ToList();
         var hs = segs.Where(s => Math.Abs(s.A.Y - s.B.Y) < 5).Select(s => (At: s.A.Y, Lo: Math.Min(s.A.X, s.B.X), Hi: Math.Max(s.A.X, s.B.X), s.T)).ToList();
         // ana e mbyllur: muret në atë vijë e mbulojnë gjatësinë e saj (pa gjysmat e trashësive te qoshet)
@@ -117,7 +154,7 @@ public static class CorePits
             double got = l.Where(s => Math.Abs(s.At - at) < 50).Sum(s => Math.Max(0, Math.Min(s.Hi, hi) - Math.Max(s.Lo, lo)));
             return got >= 0.85 * (hi - lo);
         }
-        (double, double, double, double)? best = null; double area = 0;
+        (double X0, double Y0, double X1, double Y1)? best = null; double area = 0;
         foreach (var l in vs) foreach (var r in vs.Where(v => v.At > l.At + 1000))
             foreach (var b in hs) foreach (var t in hs.Where(h => h.At > b.At + 1000))
             {
@@ -126,6 +163,8 @@ public static class CorePits
                 if (!Covers(vs, l.At, b.At, t.At) || !Covers(vs, r.At, b.At, t.At) || !Covers(hs, b.At, l.At, r.At) || !Covers(hs, t.At, l.At, r.At)) continue;
                 area = ar; best = (l.At + l.T / 2, b.At + b.T / 2, r.At - r.T / 2, t.At - t.T / 2);
             }
-        return best;
+        if (best is not { } q) return null;
+        var poly = new List<P2> { new(q.X0, q.Y0), new(q.X1, q.Y0), new(q.X1, q.Y1), new(q.X0, q.Y1) };
+        return (ang == 0 ? poly : poly.Select(v => v.Rot(ang)).ToList(), q.X1 - q.X0, q.Y1 - q.Y0);
     }
 }

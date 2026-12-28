@@ -200,7 +200,8 @@ public static class StairSheet
             // etiketa jashtë skajit të pushimit, në mes të trashësisë
             double sEdge = lower ? s0 : s1, sDot = lower ? a0 + fd.Cover : a0 + fd.Cover + (n - 1) * landBar.Spacing;
             var at = Mx(sDot, ztt);
-            var lt = Mx(sEdge, zt - pl.T / 2) + new P2(lower ? -5 : 5, 0);
+            double past = pl.Support.StartsWith("muri") ? 250 * k + 3 : 5;      // përtej murit që mban pushimin, jo mbi të
+            var lt = Mx(sEdge, zt - pl.T / 2) + new P2(lower ? -past : past, 0);
             d.L(at, lt, Layers.Thin);
             PileSheet.Tag(d, lt, landBar.Nr, $"Ø{landBar.Dia:0}/{Num.Cm5(landBar.Spacing)} poshtë e sipër", !lower, 1.8);
         }
@@ -258,7 +259,9 @@ public static class StairSheet
         foreach (var x in xs) d.Add(new Dim(Mx(x.A, 0) with { Y = yD }, Mx(x.B, 0) with { Y = yD }, 0, scale, Layers.Dim, x.Ov));
         double xV = Math.Max(e.MaxX, Mx(s1, 0).X) + 6;
         d.Add(new Dim(new P2(xV, Mx(0, zu).Y), new P2(xV, Mx(0, 0).Y), 0, scale, Layers.Dim, $"{f.N}×{Num.Cm5(f.R)}={Num.Cm(zu)}"));
-        d.LevelMark(Mx(s0 + 150, 0), $"{Num.Level(f.Z0)}  {(f.Lower.Landing ? "pushimi" : f.Level)}", "", false);
+        // kuota e poshtme: djathtas kur nxë para shkallares së parë, përndryshe majtas (emri i gjatë i katit)
+        string low = $"{Num.Level(f.Z0)}  {(f.Lower.Landing ? "pushimi" : f.Level)}";
+        d.LevelMark(Mx(s0 + 150, 0), low, "", Mx(s0 + 150, 0).X + 2.2 + TextMetrics.Width(low, 2.2) > Mx(0, 0).X - 0.5);
         d.LevelMark(Mx(s1 - 150, zu), $"{Num.Level(f.Z1)}  {(f.Upper.Landing ? "pushimi" : sc.LevelTo)}", "", true);
         var ee = d.Extents;
         string what = sc.Flights.Count > 1 ? $" – KRAHU {fd.Index + 1}" : "";

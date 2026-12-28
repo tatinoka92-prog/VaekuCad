@@ -130,6 +130,67 @@ public class PitTests(ITestOutputHelper output)
         NoOverlaps(sh, output);
     }
 
+    /// <summary>I gjithë objekti i kthyer në plan (elementet dhe akset).</summary>
+    internal static VkProject Turned(VkProject p, double deg)
+    {
+        double a = deg * Math.PI / 180;
+        P2 W(P2 q) => q.Rot(a);
+        P3 W3(P3 q) { var w = W(q.XY); return new P3(w.X, w.Y, q.Z); }
+        foreach (var e in p.Elements)
+        {
+            e.P1 = W3(e.P1); e.P2 = W3(e.P2);
+            for (int i = 0; i < e.Outline.Count; i++) e.Outline[i] = W3(e.Outline[i]);
+            if (e.Cat == Cat.Column) e.Angle += a;
+        }
+        foreach (var g in p.Grids) { g.A = W(g.A); g.B = W(g.B); }
+        return p;
+    }
+
+    [Theory]
+    [InlineData(1, 21.3)]
+    [InlineData(2, 21.3)]
+    [InlineData(1, -38)]
+    public void A_pit_of_a_skew_core_has_the_same_steel_along_its_own_walls(int lifts, double deg)
+    {
+        // hoteli: gropa 275×275 me kënd 21° armohej si drejtkëndëshi përreth, 356×356
+        var a = Assert.Single(PitDesign.Run(Demo.Walls(lifts: lifts), R));
+        var p = Turned(Demo.Walls(lifts: lifts), deg);
+        var b = Assert.Single(PitDesign.Run(p, R));
+        Assert.Equal(deg * Math.PI / 180, b.Ang, 4);
+        Assert.Equal((a.Bx, a.By, a.Dividers.Count), (Math.Round(b.Bx, 3), Math.Round(b.By, 3), b.Dividers.Count));
+        Assert.Equal(a.Bars.Select(x => (x.Name, x.Dia, x.Count, x.Length, x.Text)), b.Bars.Select(x => (x.Name, x.Dia, x.Count, x.Length, x.Text)));
+        Assert.Empty(b.Warnings);
+        // shufrat në 3D: të gjitha brenda faqes së jashtme të mureve të gropës
+        var outer = new List<P2> { new(b.X0 - b.Tw, b.Y0 - b.Tw), new(b.X1 + b.Tw, b.Y0 - b.Tw), new(b.X1 + b.Tw, b.Y1 + b.Tw), new(b.X0 - b.Tw, b.Y1 + b.Tw) }.Select(b.World).ToList();
+        var bars = Vk.Core.Edit.Bars3D.Of(p, R, PitDesign.Kind, b.Id, "")!.Value.Bars;
+        Assert.NotEmpty(bars);
+        Assert.All(bars, s => Assert.True(Geo.Inside(outer, s.A.XY) && Geo.Inside(outer, s.B.XY)));
+        // plani: muret e kafazit paralel me fletën, me akset e tyre
+        var sh = Vk.Core.Drawing.PitSheet.Make(p, b, R, "K-TH-05", "K-TH-01");
+        Assert.Contains(sh.Notes, n => n.Contains($"me kënd {Num.F(deg, "0.0")}°"));
+        Assert.All(sh.Content.Items.OfType<Line>().Where(l => l.Layer == Layers.Concrete && (l.B - l.A).Len > 3), l => Assert.True(Math.Min(Math.Abs(l.A.X - l.B.X), Math.Abs(l.A.Y - l.B.Y)) < 0.02));
+        NoOverlaps(sh, output);
+    }
+
+    [Fact]
+    public void Pits_without_a_mark_are_numbered_by_type_and_the_plan_says_the_same()
+    {
+        var p = Demo.Walls(lifts: 2, apart: true);
+        var g = p.Elements.Where(e => PlanSheet.KindOf(e) == SlabKind.Pit).OrderBy(e => e.Outline.Average(q => q.X)).ToList();
+        foreach (var e in g) e.Mark = "";
+        Assert.Equal(("G1", 2), Assert.Single(PitDesign.Run(p, R).Select(x => (x.Mark, x.Same))));
+        // gropa e dytë 1 mm më e gjerë (numrat e Revit-it me kënd): i njëjti tip; 20 cm më e gjerë: G2
+        for (int i = 0; i < 4; i++) if (g[1].Outline[i].X > g[1].Outline.Average(q => q.X)) g[1].Outline[i] += new P3(1, 0, 0);
+        Assert.Equal(2, Assert.Single(PitDesign.Run(p, R)).Same);
+        for (int i = 0; i < 4; i++) if (g[1].Outline[i].X > g[1].Outline.Average(q => q.X)) g[1].Outline[i] += new P3(199, 0, 0);
+        Assert.Equal(new[] { "G1", "G2" }, PitDesign.Run(p, R).Select(x => x.Mark));
+        Assert.Equal(new[] { "G1", "G2" }, PlanSheet.Floors(p, R).First().Slabs.Where(s => s.Kind == SlabKind.Pit).OrderBy(s => Geo.Centroid(s.Outer).X).Select(s => s.Mark));
+        Assert.Equal(new[] { "G1", "G2" }, Pipeline.SlabSheets(p, R, new List<string>()).Where(s => s.Title.StartsWith("GROPA E ASHENSORIT")).Select(s => s.Key));
+        // emri i dhënë te modeli mbetet dhe nuk përsëritet te tjetra
+        g[1].Mark = "G1";
+        Assert.Equal(new[] { "G2", "G1" }, PitDesign.Run(p, R).Select(x => x.Mark));
+    }
+
     [Fact]
     public void Two_separate_lifts_give_two_identical_pits_on_one_sheet()
     {

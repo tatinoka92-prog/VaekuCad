@@ -168,6 +168,8 @@ public static class PitSheet
         };
         if (p.Elements.Any(e => pd.Ids.Contains(e.Id) && Analysis.CorePits.Supposed(e)))
             n.Insert(0, $"KUJDES: gropa nuk është në model – u supozua nga muret e kafazit (fundi {Num.Level(pd.Zf)}, pllaka {Num.Cm(pd.Tf)} cm). Konfirmo thellësinë dhe trashësinë.");
+        if (pd.Ang != 0)
+            n.Add($"Kafazi është me kënd {Num.F(pd.Ang * 180 / Math.PI, "0.0")}° në planin e objektit: plani këtu është kthyer paralel me muret e gropës; vendi sipas akseve.");
         // shënimet e shkurtra (si K.06): skicat dhe tabela japin format dhe gjatësitë
         string Nr(params string[] names) => string.Join(", ", pd.Bars.Where(b => names.Contains(b.Name)).Select(b => b.Nr));
         n.Add($"Poz. {Nr("U-X", "U-Y")} (U-X, U-Y): U e poshtme me krahët lart dhe e sipërme me krahët poshtë – e njëjta formë, e zhvendosur një Ø; " +
@@ -188,6 +190,24 @@ public static class PitSheet
     // plani 1:50
     // ==================================================================================================================
 
+    /// <summary>Shumëkëndëshi i konveksë brenda dritares së planit (Sutherland–Hodgman).</summary>
+    static List<P2> InWindow(List<P2> poly, double x0, double y0, double x1, double y1)
+    {
+        foreach (var (n, c) in new[] { (new P2(1, 0), x0), (new P2(-1, 0), -x1), (new P2(0, 1), y0), (new P2(0, -1), -y1) })
+        {
+            var res = new List<P2>();
+            for (int i = 0; i < poly.Count; i++)
+            {
+                var a = poly[i]; var b = poly[(i + 1) % poly.Count];
+                double da = a.X * n.X + a.Y * n.Y - c, db = b.X * n.X + b.Y * n.Y - c;
+                if (da >= 0) res.Add(a);
+                if (da > 0 && db < 0 || da < 0 && db > 0) res.Add(a + (b - a) * (da / (da - db)));
+            }
+            poly = res;
+        }
+        return poly;
+    }
+
     static Drawing Plan(VkProject p, PitDesign pd, Urim r, int sc)
     {
         var d = new Drawing("plani") { Tag = $"{PitDesign.Kind}:{pd.Id}@{sc}" };
@@ -200,9 +220,9 @@ public static class PitSheet
         {
             var cand = p.Grids.Select(g =>
             {
-                var dv = g.B - g.A; bool v = Math.Abs(dv.X) < 1e-6 * Math.Max(1, dv.Len) + 1;
+                var ga = pd.Local(g.A); var dv = pd.Local(g.B) - ga; bool v = Math.Abs(dv.X) < 1e-6 * Math.Max(1, dv.Len) + 1;
                 bool h = Math.Abs(dv.Y) < 1e-6 * Math.Max(1, dv.Len) + 1;
-                return (G: g, V: v, H: h, At: v ? g.A.X : g.A.Y);
+                return (G: g, V: v, H: h, At: v ? ga.X : ga.Y);
             }).Where(x => vert ? x.V : x.H).Select(x =>
             {
                 double lo = vert ? xo0 : yo0, hi = vert ? xo1 : yo1;
@@ -226,13 +246,16 @@ public static class PitSheet
         d.Add(new PLine(hole, true, Layers.PlanEdge));
         d.Add(new PLine(new List<P2> { M(xo0, yo0), M(xo1, yo0), M(xo1, yo1), M(xo0, yo1) }, true, Layers.PlanBeamEdge));
         // muret e kafazit mbi radier (të prera): mbushja dhe konturi i bashkuar (pa vijat te qoshet)
-        var wallRects = new List<List<P2>>();
+        var wallRects = new List<IReadOnlyList<P2>>();
+        // prerja nga dritarja (jo faqe muri): vija nuk vizatohet, muri vazhdon
+        bool OnWindow(P2 u, P2 v) => Math.Abs(u.X - v.X) < 0.01 && (Math.Abs(u.X - wx0 * k) < 0.01 || Math.Abs(u.X - wx1 * k) < 0.01)
+                                     || Math.Abs(u.Y - v.Y) < 0.01 && (Math.Abs(u.Y - wy0 * k) < 0.01 || Math.Abs(u.Y - wy1 * k) < 0.01);
         var walls = p.Of(Cat.Wall).Where(w => Math.Abs(Math.Min(w.P1.Z, w.P2.Z) - pd.Z0) <= 150).ToList();
         // skaji i lidhur me një mur tjetër (L, T) zgjatet B/2, që qoshja të dalë e plotë
-        bool Joined(Element w, P2 q) => walls.Any(o => o != w && Geo.DistToSeg(q, o.P1.XY, o.P2.XY) <= o.B / 2 + 1);
+        bool Joined(Element w, P2 q) => walls.Any(o => o != w && Geo.DistToSeg(q, pd.Local(o.P1.XY), pd.Local(o.P2.XY)) <= o.B / 2 + 1);
         foreach (var w in walls)
         {
-            var a0 = w.P1.XY; var b0 = w.P2.XY; var u = (b0 - a0).Unit; var nn = u.Perp * (w.B / 2);
+            var a0 = pd.Local(w.P1.XY); var b0 = pd.Local(w.P2.XY); var u = (b0 - a0).Unit; var nn = u.Perp * (w.B / 2);
             double len = (b0 - a0).Len;
             // copat ndërmjet dyerve (prerja 1 m mbi radier)
             var spans = new List<(double S, double E)>();
@@ -249,20 +272,18 @@ public static class PitSheet
             if (s0 < 1 && Joined(w, a0)) a -= u * (w.B / 2);
             if (s1 > len - 1 && Joined(w, b0)) b += u * (w.B / 2);
             var poly = new List<P2> { a - nn, b - nn, b + nn, a + nn };
-            var bb = Geo.BoundsOf(poly);
-            if (bb.MaxX < wx0 || bb.MinX > wx1 || bb.MaxY < wy0 || bb.MinY > wy1) continue;
-            var cl = Geo.BoundsOf(poly.Select(q => new P2(Math.Clamp(q.X, wx0, wx1), Math.Clamp(q.Y, wy0, wy1))));
-            wallRects.Add(new List<P2> { M(cl.MinX, cl.MinY), M(cl.MaxX, cl.MinY), M(cl.MaxX, cl.MaxY), M(cl.MinX, cl.MaxY) });
+            var cl = InWindow(poly, wx0, wy0, wx1, wy1);
+            if (cl.Count >= 3) wallRects.Add(cl.Select(q => M(q.X, q.Y)).ToList());
             }
         }
         foreach (var rc in wallRects) d.Add(new Hatch(rc, Layers.PlanCut));
         for (int i = 0; i < wallRects.Count; i++)
         {
-            var others = wallRects.Where((_, j) => j != i).Select(x => (IReadOnlyList<P2>)x).ToList();
+            var others = wallRects.Where((_, j) => j != i).ToList();
             var rc = wallRects[i];
-            for (int ei = 0; ei < 4; ei++)
-                foreach (var (u, v) in PlanSheet.ClipOutside(rc[ei], rc[(ei + 1) % 4], others, 0.02))
-                    d.L(u, v, Layers.Concrete);
+            for (int ei = 0; ei < rc.Count; ei++)
+                foreach (var (u, v) in PlanSheet.ClipOutside(rc[ei], rc[(ei + 1) % rc.Count], others, 0.02))
+                    if (!OnWindow(u, v)) d.L(u, v, Layers.Concrete);
         }
         // akset me kutitë në të dy skajet
         foreach (var (g, vert, at) in near)

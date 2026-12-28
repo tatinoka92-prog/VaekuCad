@@ -68,13 +68,20 @@ public sealed class PitDesign
     public const string Kind = "gropë";
     public bool Manual { get; set; }
     public string Id { get; init; } = "";
-    public string Mark { get; init; } = "G1";
+    public string Mark { get; set; } = "G1";
     /// <summary>Gropat e njëjta (gjeometri dhe armim): fleta një, n gjithsej = n/gropë × Same.</summary>
     public int Same { get; set; } = 1;
     public List<string> Ids { get; } = new();
     /// <summary>Kalorësit: 1 copë për kaq m² të fundit.</summary>
     public double ChairArea { get; set; } = 2;
-    /// <summary>Drita e gropës në plan (mm).</summary>
+    /// <summary>Këndi i gropës në plan (rad, −45° … 45°): X0…Y1 dhe muret ndarëse janë te boshtet e veta të gropës.</summary>
+    public double Ang { get; init; }
+    /// <summary>Pika e modelit te boshtet e gropës dhe anasjelltas.</summary>
+    public P2 Local(P2 q) => Ang == 0 ? q : q.Rot(-Ang);
+    public P2 World(P2 q) => Ang == 0 ? q : q.Rot(Ang);
+    /// <summary>Mesi i gropës në plan (koordinatat e modelit).</summary>
+    public P2 Center => World(new P2((X0 + X1) / 2, (Y0 + Y1) / 2));
+    /// <summary>Drita e gropës në plan (mm), te boshtet e saj.</summary>
     public double X0 { get; init; }
     public double X1 { get; init; }
     public double Y0 { get; init; }
@@ -144,7 +151,9 @@ public sealed class PitDesign
     public double ZUBot => Zb + Cover + DL + DU / 2;
     public double ZUTop => Zf - Cover - DU / 2;
 
-    public string Key => string.Join("|", new[] { Bx, By, Depth, Tf, Tw, Hr, DU, SU, DL, SL, DH, SH }.Select(v => Math.Round(v).ToString()))
+    /// <summary>Tipi: e njëjta gjeometri dhe i njëjti armim = një fletë.</summary>
+    public string Key => string.Join("|", new[] { DU, SU, DL, SL, DH, SH }.Select(v => Math.Round(v).ToString())) + "|" + Form;
+    string Form => string.Join("|", new[] { Bx, By, Depth, Tf, Tw, Hr }.Select(v => Math.Round(v).ToString()))
                          + string.Concat(Dividers.Select(d => $"|{(d.AlongY ? "y" : "x")}{Math.Round(d.At - (d.AlongY ? X0 : Y0))}:{Math.Round(d.T)}"));
 
     // ==================================================================================================================
@@ -154,23 +163,50 @@ public sealed class PitDesign
     {
         r = r.For(p.Info);
         var res = new List<PitDesign>();
-        var pits = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Pit).ToList();
-        if (pits.Count == 0) return res;
-        var rafts = p.Elements.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft).ToList();
+        var shapes = Shapes(p, r);
+        if (shapes.Count == 0) return res;
+        bool raft = p.Elements.Any(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft);
         // Ø e rrjetës së radierit nga projektimi i soletave (më i madhi i radierit), përndryshe nga rregullat
         // (kontrolli, paneli dhe lista e dritares pa projektimet e gatshme: radieri projektohet këtu, që gropa të dalë njësoj si në fletë)
         double raftDia = 0, raftSp = 200;
-        if (rafts.Count > 0) designs ??= SlabDesign.Run(p, r, null, fl => fl.Lowest);
+        if (raft) designs ??= SlabDesign.Run(p, r, null, fl => fl.Lowest);
         if (designs is not null)
             foreach (var fd in designs.Where(x => x.Raft))
                 foreach (var s in fd.Sets.Where(s => s.Role == SlabSet.Mesh))
                     if (s.Dia > raftDia) { raftDia = s.Dia; raftSp = s.S; }
         if (raftDia <= 0) raftDia = r.RaftDia.Length > 2 ? r.RaftDia[2] : 16;
 
+        foreach (var pd in shapes)
+        {
+            pd.RaftDia = raftDia; pd.RaftSpacing = raftSp;
+            Design(p, pd, r, p.Manual.Get(Kind, pd.Id), designs?.Where(x => x.Raft && x.Fl.Slabs.Any(s => s.Kind == SlabKind.Raft && Geo.Inside(s.Outer, pd.Center))).Select(x => x.Q).DefaultIfEmpty(0).Max() ?? 0);
+            p.Chosen[$"{Kind}:{pd.Id}"] = pd.Values();
+            var same = res.FirstOrDefault(x => x.Mark == pd.Mark && x.Key == pd.Key);
+            if (same is not null) { same.Same++; same.Ids.Add(pd.Id); continue; }
+            res.Add(pd);
+        }
+        log?.Add($"Gropat e ashensorit: {res.Sum(x => x.Same)} ({res.Count} tipe), {res.Sum(x => x.Weight):0} kg hekur.");
+        foreach (var w in res.SelectMany(x => x.Warnings)) log?.Add(w);
+        return res;
+    }
+
+    /// <summary>Emrat e gropave sipas elementit – të njëjtët te plani K-SP dhe te fletët K-TH.</summary>
+    public static Dictionary<string, string> Marks(VkProject p, Urim r) => Shapes(p, r.For(p.Info)).ToDictionary(x => x.Id, x => x.Mark);
+
+    /// <summary>Gjeometria e gropave (pa armimin), me emrat G1, G2… sipas tipit kur modeli nuk i jep.</summary>
+    static List<PitDesign> Shapes(VkProject p, Urim r)
+    {
+        var res = new List<PitDesign>();
+        var pits = p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Pit).ToList();
+        if (pits.Count == 0) return res;
+        var rafts = p.Elements.Where(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft).ToList();
+        var named = new Dictionary<string, string>();                       // emri -> tipi (forma dhe vlerat me dorë)
         foreach (var e in pits.OrderBy(x => x.Outline.Average(q => q.X)).ThenBy(x => x.Outline.Average(q => q.Y)))
         {
             var poly = Geo.Clean(e.Outline.Select(q => q.XY).ToList());
-            var bb = Geo.BoundsOf(poly);
+            double ang = Turn(poly);
+            P2 L(P2 q) => ang == 0 ? q : q.Rot(-ang);
+            var bb = Snap(Geo.BoundsOf(poly.Select(L).ToList()));
             var c = Geo.Centroid(poly);
             double zf = e.Outline.Max(q => q.Z);
             var raft = rafts.Where(x => Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c) && x.Outline.Max(q => q.Z) > zf + 100)
@@ -181,16 +217,15 @@ public sealed class PitDesign
             double tw = e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : tf;
             var pd = new PitDesign
             {
-                Id = e.Id, Mark = e.Mark.Length > 0 ? e.Mark : "G1",
+                Id = e.Id, Ang = ang,
                 X0 = bb.MinX, X1 = bb.MaxX, Y0 = bb.MinY, Y1 = bb.MaxY,
                 Z0 = z0, Hr = hr, Zf = zf, Tf = tf, Tw = tw, Cover = p.Info.CoverFoundation, HasRaft = raft is not null,
-                RaftDia = raftDia, RaftSpacing = raftSp,
             };
             pd.Ids.Add(e.Id);
             // muret ndarëse të kafazit mbi gropë (dy ashensorë ngjitur): vazhdojnë poshtë deri te fundi
             foreach (var w in p.Of(Cat.Wall).Where(w => Math.Abs(Math.Min(w.P1.Z, w.P2.Z) - z0) <= 150))
             {
-                var a = w.P1.XY; var b = w.P2.XY; var dv = b - a;
+                var a = L(w.P1.XY); var b = L(w.P2.XY); var dv = b - a;
                 if (dv.Len < 500) continue;
                 bool ay = Math.Abs(dv.X) < 1, ax = Math.Abs(dv.Y) < 1;
                 if (!ay && !ax) continue;
@@ -202,19 +237,44 @@ public sealed class PitDesign
                 if (pd.Dividers.Any(x => x.AlongY == ay && Math.Abs(x.At - at) < 1)) continue;
                 pd.Dividers.Add(new PitDivider(ay, at, w.B, c0, c1));
             }
+            // emri i modelit mbetet; pa emër, tipi i ri merr numrin e parë të lirë
+            string type = pd.Form + "|" + string.Join("|", (p.Manual.Get(Kind, e.Id) ?? new Dictionary<string, string>()).OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}"));
+            pd.Mark = e.Mark.Length > 0 ? e.Mark : named.FirstOrDefault(x => x.Value == type).Key
+                      ?? Enumerable.Range(1, pits.Count + 1).Select(i => $"G{i}").First(m => !named.ContainsKey(m) && pits.All(x => x.Mark != m));
+            named.TryAdd(pd.Mark, type);
             if (raft is null) pd.Warnings.Add($"Gropa {pd.Mark}: nuk u gjet radieri sipër saj – thellësia u mor 1.40 m.");
             if (Math.Abs(Geo.Area(poly)) < bb.W * bb.H * 0.97)
                 pd.Warnings.Add($"Gropa {pd.Mark}: konturi nuk është drejtkëndësh – armimi sipas drejtkëndëshit përreth.");
-            Design(p, pd, r, p.Manual.Get(Kind, e.Id), designs?.Where(x => x.Raft && x.Fl.Slabs.Any(s => s.Kind == SlabKind.Raft && Geo.Inside(s.Outer, c))).Select(x => x.Q).DefaultIfEmpty(0).Max() ?? 0);
-            p.Chosen[$"{Kind}:{e.Id}"] = pd.Values();
-            var same = res.FirstOrDefault(x => x.Key == pd.Key);
-            if (same is not null) { same.Same++; same.Ids.Add(e.Id); continue; }
             res.Add(pd);
         }
-        // numrat e gropave G1, G2… sipas tipit kur modeli nuk i jep
-        log?.Add($"Gropat e ashensorit: {res.Sum(x => x.Same)} ({res.Count} tipe), {res.Sum(x => x.Weight):0} kg hekur.");
-        foreach (var w in res.SelectMany(x => x.Warnings)) log?.Add(w);
         return res;
+    }
+
+    /// <summary>Përmasat nga Revit-i me kënd vijnë 1649.6 ose 1650.5: brenda 2 mm merren në 5 mm të plota, rreth të njëjtit mes.</summary>
+    static Box Snap(Box b)
+    {
+        (double, double) S(double a, double c) { double w = c - a, t = Math.Round(w / 5) * 5; return Math.Abs(t - w) is > 1e-6 and < 2 ? ((a + c - t) / 2, (a + c + t) / 2) : (a, c); }
+        var (x0, x1) = S(b.MinX, b.MaxX); var (y0, y1) = S(b.MinY, b.MaxY);
+        return new Box(x0, y0, x1, y1);
+    }
+
+    /// <summary>
+    /// Këndi i konturit në plan (rad, −45° … 45°): brinja që jep drejtkëndëshin më të vogël përreth (njësoj të vegjël: brinja më e
+    /// gjatë). Gropa e një kafazi me kënd armohet dhe vizatohet sipas mureve të saj, jo sipas fletës.
+    /// </summary>
+    internal static double Turn(IReadOnlyList<P2> poly)
+    {
+        double best = 0, area = double.MaxValue, len = 0;
+        for (int i = 0; i < poly.Count; i++)
+        {
+            var dv = poly[(i + 1) % poly.Count] - poly[i];
+            if (dv.Len < 1) continue;
+            double a = Math.Atan2(dv.Y, dv.X); a -= Math.Round(a / (Math.PI / 2)) * Math.PI / 2;
+            var bb = Geo.BoundsOf(poly.Select(q => q.Rot(-a)).ToList()); double ar = bb.W * bb.H;
+            if (ar > area * 1.001 || ar > area * 0.999 && dv.Len <= len) continue;
+            (best, area, len) = (a, ar, dv.Len);
+        }
+        return Math.Abs(best) < 1e-3 ? 0 : best;               // nën 0.06° është drejt (numrat e Revit-it)
     }
 
     static double Pick(IEnumerable<double> dias, double sp, double need, out double prov)
@@ -242,7 +302,7 @@ public sealed class PitDesign
         // ---- ngarkesat: i njëjti presion neto i tokës si radieri; pa të, ngarkesat e kolonave mbi radier / sipërfaqja e tij
         double nSum = p.Of(Cat.Column).Where(e => e.Req is not null && Math.Abs(Math.Min(e.P1.Z, e.P2.Z) - pd.Z0) <= 150).Sum(e => e.Req!.Foot);
         var raft = p.Elements.FirstOrDefault(e => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && PlanSheet.KindOf(e) == SlabKind.Raft
-                                                  && Geo.Inside(e.Outline.Select(q => q.XY).ToList(), new P2((pd.X0 + pd.X1) / 2, (pd.Y0 + pd.Y1) / 2)));
+                                                  && Geo.Inside(e.Outline.Select(q => q.XY).ToList(), pd.Center));
         double area = raft is null ? 0 : Math.Abs(Geo.Area(raft.Outline.Select(q => q.XY).ToList())) / 1e6;
         double qNet = area > 0 ? nSum / area : 0;
         pd.Q = Math.Max(raftQ, Math.Max(r.SoilNetMin, Math.Ceiling(qNet / 5) * 5));

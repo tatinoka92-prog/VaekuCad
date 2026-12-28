@@ -51,6 +51,15 @@ public class CorePitsTests
     }
 
     [Fact]
+    public void A_skew_core_gives_the_same_supposed_pit()
+    {
+        var p = PitTests.Turned(Model(), 21.3); var log = Read(p);
+        var pit = Assert.Single(PitDesign.Run(p, new Urim()));
+        Assert.Equal((1900.0, 2100.0), (Math.Round(pit.Bx, 2), Math.Round(pit.By, 2)));
+        Assert.Contains(log, l => l.Contains("U supozua gropa 190×210 cm"));
+    }
+
+    [Fact]
     public void Core_walls_start_at_the_raft_top_and_keep_their_doors()
     {
         var p = Model(); Read(p);
@@ -95,6 +104,42 @@ public class CorePitsTests
         var log = Read(p);
         Assert.Empty(PitDesign.Run(p, new Urim()));
         Assert.Contains(log, l => l.Contains("nuk ka gropë ashensori në model"));
+    }
+
+    /// <summary>Si në Revit-in e një hoteli: pllaka e gropës me përmasat e jashtme (drita + 55 cm), radieri me hapjen sa drita e kafazit.</summary>
+    [Theory]
+    [InlineData(1, true, 0)]
+    [InlineData(1, false, 0)]
+    [InlineData(1, true, 21.3)]
+    [InlineData(1, false, 21.3)]
+    [InlineData(2, true, 0)]
+    public void A_pit_slab_with_its_outer_size_takes_the_clear_opening_of_the_shaft(int lifts, bool hole, double deg)
+    {
+        const double Side = 550;
+        var a = Assert.Single(PitDesign.Run(Demo.Walls(3, lifts), new Urim()));
+        var p = Demo.Walls(3, lifts);
+        var raft = p.Elements.First(e => e.Id == "F1"); var g = p.Elements.Single(e => e.Type.StartsWith("GROPA"));
+        double zf = g.Outline[0].Z; var o = g.Outline.Select(q => q.XY).ToList(); g.H = 0;
+        List<P3> Ring(double x0, double y0, double x1, double y1, double z) => new() { new(x0, y0, z), new(x1, y0, z), new(x1, y1, z), new(x0, y1, z) };
+        if (hole)
+        {
+            double x = a.X0;
+            foreach (var d in a.Dividers.Where(d => d.AlongY)) { raft.Holes.Add(Ring(x, a.Y0, d.Lo, a.Y1, Top)); x = d.Hi; }
+            raft.Holes.Add(Ring(x, a.Y0, a.X1, a.Y1, Top));
+        }
+        g.Outline = Ring(a.X0 - Side, a.Y0 - Side, a.X1 + Side, a.Y1 + Side, zf);
+        if (deg != 0) { PitTests.Turned(p, deg); foreach (var h in raft.Holes) for (int i = 0; i < h.Count; i++) { var q = h[i].XY.Rot(deg * Math.PI / 180); h[i] = new P3(q.X, q.Y, Top); } }
+        var log = Read(p);
+        var b = Assert.Single(PitDesign.Run(p, new Urim()));
+        Assert.Equal((a.Bx, a.By, Side, lifts - 1), (Math.Round(b.Bx, 2), Math.Round(b.By, 2), b.Tw, b.Dividers.Count));
+        Assert.Contains(log, l => l.Contains("drita e gropës") && l.Contains(hole ? "hapja e radierit" : "drita e kafazit"));
+        // hapja e radierit në plan: vetëm drita e kafazit, dy ashensorët me murin ndarës midis
+        var fl = Drawing.PlanSheet.Floors(p, new Urim()).First(); var rf = fl.Slabs.Single(s => s.Kind == Drawing.SlabKind.Raft && Geo.Inside(s.Outer, b.Center));
+        var cut = rf.Holes.Where(h => (Geo.Centroid(h) - b.Center).Len < 5000).ToList();
+        Assert.Equal(hole ? lifts : 1, cut.Count);
+        Assert.Equal(b.Bx * b.By - b.Dividers.Sum(d => hole ? d.T * d.Len : 0), cut.Sum(h => Math.Abs(Geo.Area(h))), 0);
+        // herën e dytë nuk ndryshon asgjë
+        Assert.DoesNotContain(Read(p), l => l.Contains("drita e gropës"));
     }
 
     [Fact]

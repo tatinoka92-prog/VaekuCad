@@ -364,7 +364,7 @@ public static class Solids
             foreach (var g in plates.Where(x => PlanSheet.KindOf(x) == SlabKind.Pit))
             {
                 var gp = g.Outline.Select(q => q.XY).ToList(); var c = Geo.Centroid(gp);
-                if (Geo.Inside(o, c) && !holes.Any(h => Geo.Inside(h, c))) holes.Add(gp);
+                if (Geo.Inside(o, c) && !holes.Any(h => Geo.Inside(h, c) || Geo.Inside(gp, Geo.Centroid(h)))) holes.Add(gp);
             }
         s.Parts.Add(Solid.Up(o, zs - t, zs, holes));
     }

@@ -46,8 +46,9 @@ public static class Bars3D
             {
                 if (ds.Pits.FirstOrDefault(x => x.Id == id || x.Ids.Contains(id)) is not { } pd) return null;
                 Pit(o, pd, r);
+                if (pd.Ang != 0) o.Turn(pd.World);
                 // muret e gropës vazhdojnë nëpër trashësinë e radierit, deri te faqja e sipërme e tij
-                P2[] Ring(double t) => new P2[] { new(pd.X0 - t, pd.Y0 - t), new(pd.X1 + t, pd.Y0 - t), new(pd.X1 + t, pd.Y1 + t), new(pd.X0 - t, pd.Y1 + t) };
+                P2[] Ring(double t) => new P2[] { new(pd.X0 - t, pd.Y0 - t), new(pd.X1 + t, pd.Y0 - t), new(pd.X1 + t, pd.Y1 + t), new(pd.X0 - t, pd.Y1 + t) }.Select(pd.World).ToArray();
                 if (pd.HasRaft && pd.Hr > 0) around.Add(Solid.Up(Ring(pd.Tw).ToList(), pd.Z0 - pd.Hr, pd.Z0, new[] { (IReadOnlyList<P2>)Ring(0) }));
                 return (o.Bars, new HashSet<string> { pd.Id }, around);
             }
@@ -90,6 +91,12 @@ public static class Bars3D
             if (dia <= 0) return;
             for (int i = 1; i < pts.Count; i++) Bars.Add(new(pts[i - 1], pts[i], dia, stirrup));
             if (closed && pts.Count > 2) Bars.Add(new(pts[^1], pts[0], dia, stirrup));
+        }
+        /// <summary>Shufrat e ndërtuara te boshtet e elementit kalojnë te koordinatat e modelit.</summary>
+        public void Turn(Func<P2, P2> world)
+        {
+            P3 W(P3 q) { var w = world(q.XY); return new P3(w.X, w.Y, q.Z); }
+            for (int i = 0; i < Bars.Count; i++) Bars[i] = Bars[i] with { A = W(Bars[i].A), B = W(Bars[i].B) };
         }
         /// <summary>U me krahët në z: krahu &gt; 0 lart, &lt; 0 poshtë.</summary>
         public void U(double dia, P3 a, P3 b, double leg) => Add(dia, false, a + new P3(0, 0, leg), a, b, b + new P3(0, 0, leg));
