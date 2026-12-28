@@ -265,7 +265,7 @@ public static class Columns
             // kolona që fillon mbi një tra (pa themel poshtë): trau transferues është mbështetja dhe ankorimi
             // (te skaji i traut vetëm kur nuk ka asgjë tjetër: kolona e zhvendosur pranë kolonës poshtë, mbi të njëjtin tra)
             s.WallBelow = f is { Cat: Cat.Foundation } ? null : WallUnder(p, s, z0);
-            var tb = f is { Cat: Cat.Foundation } ? null : TransferBeam(p, s, z0) ?? (s.WallBelow is null ? TransferBeam(p, s, z0, atEnd: true) : null);
+            var tb = f is { Cat: Cat.Foundation } ? null : TransferBeam(p, s, z0) ?? (TransferBeam(p, s, z0, atEnd: true) is { } te && (s.WallBelow is null || Under(te, s, z0) > 0.55) ? te : null);
             if (tb is not null)
             {
                 s.Foundation = tb; s.WallBelow = null;
@@ -291,6 +291,14 @@ public static class Columns
                                   && DistToSeg(s.At, b.P1.XY, b.P2.XY) <= b.B / 2 + 50
                                   && (atEnd || Math.Min((s.At - b.P1.XY).Len, (s.At - b.P2.XY).Len) > Math.Max(s.Storeys[0].B, s.Storeys[0].H)))
                       .OrderByDescending(b => b.H).FirstOrDefault();
+
+    /// <summary>Sa pjesë e prerjes së kolonës bie mbi traun (0–1): mbi murin e bazamentit trau që vetëm mbaron aty nuk e mban kolonën, ai i gjerë po.</summary>
+    static double Under(Element b, ColumnStack s, double z0)
+    {
+        var foot = s.Storeys[0].Sec.Outline.Select(q => s.Global(q.X, q.Y, z0).XY).ToList(); var d = b.P2.XY - b.P1.XY; if (foot.Count < 3 || d.Len < 1) return 0;
+        var n = d.Unit.Perp * (b.B / 2); var c = Rules.Footings.ClipPoly(foot, new[] { b.P1.XY - n, b.P2.XY - n, b.P2.XY + n, b.P1.XY + n });
+        return c.Count < 3 ? 0 : Math.Abs(Geo.Area(c)) / Math.Abs(Geo.Area(foot));
+    }
 
     /// <summary>Muri me maje te fundi i kolonës (deri 40 cm më poshtë) që e mban atë: të paktën gjysma e trashësisë bie nën kolonë.</summary>
     static Element? WallUnder(VkProject p, ColumnStack s, double z0)
