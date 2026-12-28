@@ -847,10 +847,12 @@ public static class SlabSheet
                     for (int j = 0; j < 9; j++)
                         foreach (int dir in new[] { 1, -1 })
                         {
-                            var c = tip + o * (2.5 + BR + j * (2 * BR + 0.6)); var box = Geo.BoundsOf(new[] { c - t * (dir * BR) - o * BR, c + t * (dir * (len - BR)) + o * BR }).Inflate(0.2); var lead = PlanSheet.SegBoxes(tip, c - o * BR, 0.1).ToList();
-                            if (Outside(box) || Spots(box).Any(OnSlab) || texts.Any(x => x.Overlaps(box, 0.2)) || dimLines.Any(x => x.Overlaps(box)) || lead.Any(l => texts.Any(x => x.Overlaps(l)))) continue;
-                            double cost = j + (dir < 0 ? 0.3 : 0) + (axes.Any(x => x.Overlaps(box)) ? 1.5 : 0); if (best is { } b0 && b0.Cost <= cost) continue;
-                            best = ((new List<Box>(lead) { box }, () =>
+                            var c = tip + o * (2.5 + BR + j * (2 * BR + 0.6)); P2 a0 = c - t * (dir * BR), a1 = c + t * (dir * (len - BR));
+                            // te buza e pjerrët kutia e drejtë do të ishte shumë e madhe, prandaj etiketa ndahet në kuti të vogla përgjatë saj
+                            var box = Math.Abs(t.X) > 0.97 || Math.Abs(t.Y) > 0.97 ? new List<Box> { Geo.BoundsOf(new[] { a0 - o * BR, a1 + o * BR, a0 + o * BR, a1 - o * BR }).Inflate(0.2) } : PlanSheet.SegBoxes(a0, a1, BR * 2 + 0.4).ToList(); var lead = PlanSheet.SegBoxes(tip, c - o * BR, 0.1).ToList();
+                            if (box.Any(q => Outside(q) || Spots(q).Any(OnSlab) || texts.Any(x => x.Overlaps(q, 0.2)) || dimLines.Any(x => x.Overlaps(q))) || lead.Any(l => texts.Any(x => x.Overlaps(l)))) continue;
+                            double cost = j + (dir < 0 ? 0.3 : 0) + (box.Any(q => axes.Any(x => x.Overlaps(q))) ? 1.5 : 0); if (best is { } b0 && b0.Cost <= cost) continue;
+                            best = ((lead.Concat(box).ToList(), () =>
                             {
                                 d.L(tip, c - o * BR, Layers.BarThin); d.Add(new Circle(c, BR, Layers.Bar)); d.Add(new Text(c, BR * 1.05, s.Nr.ToString(), Layers.Bar, HA.Center, VA.Middle, rt));
                                 d.Add(new Text(c + t * (dir * (BR + 0.8)), TH, txt, Layers.Text, dir > 0 ? HA.Left : HA.Right, VA.Middle, rt)); Spread((pa + pb).Dot(w) / 2 / k);
