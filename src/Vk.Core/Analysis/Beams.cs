@@ -594,10 +594,10 @@ public static class Beams
             }
             else
             {
-                // boshti i traut brenda trashësisë së murit, ose trau e prek murin anash (faqe me faqe) dhe hyn përbri tij të paktën 5 cm:
-                // betonohen bashkë, jo konsol 7 m që mbaron te faqja e murit
+                // boshti i traut brenda trashësisë së murit; ose balli i murit brenda gjerësisë së traut (mur 25 rrafsh me faqen e një trau 70: 22.5 cm larg
+                // boshtit); ose trau e prek murin anash (faqe me faqe) dhe hyn përbri tij të paktën 5 cm: betonohen bashkë, jo konsol që mbaron te muri
                 double side = Math.Min(Math.Abs((w.P1.XY - a).Dot(d.Perp)), Math.Abs((w.P2.XY - a).Dot(d.Perp))); lo = Math.Min(t0w, t1w); hi = Math.Max(t0w, t1w);
-                if (side > w.B / 2 + 50 && (side > (w.B + bmax) / 2 + 20 || Math.Min(hi, ln.S1) - Math.Max(lo, ln.S0) < 50)) continue;
+                if (side > w.B / 2 + 50 && (w.B + bmax) / 2 - side < Math.Min(w.B, bmax) / 2 && (side > (w.B + bmax) / 2 + 20 || Math.Min(hi, ln.S1) - Math.Max(lo, ln.S0) < 50)) continue;
                 bool at0 = lo < ln.S0 + 100 && hi > ln.S0 - 100, at1 = hi > ln.S1 - 100 && lo < ln.S1 + 100;
                 // muri përgjatë traut (jo vetëm te skaji) nuk është mbështetje e vetme
                 if (at0 == at1 || Math.Min(hi, ln.S1) - Math.Max(lo, ln.S0) > 0.4 * (ln.S1 - ln.S0)) continue;

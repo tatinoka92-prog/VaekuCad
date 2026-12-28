@@ -156,6 +156,8 @@ public static class Analytic
             if (cross) continue; if (!along) { grazed.Add(w); continue; }
             // muri paralel: skajet e pjesës së përbashkët
             var ts = w.Axis.Select(b.T).ToList(); double lo = Math.Max(ts.Min(), 0), hi = Math.Min(ts.Max(), b.L); if (hi < lo) (lo, hi) = lo > b.L ? (ts.Min(), ts.Min()) : (ts.Max(), ts.Max());
+            // balli i murit përballë vetëm një cepi të traut (nën gjysmën e trashësisë): jo mbështetje, si te Beams
+            double side = Math.Min(Math.Abs((w.Axis[0] - b.A).Dot(b.U.Perp)), Math.Abs((w.Axis[^1] - b.A).Dot(b.U.Perp))); if (hi - lo < 50 && side > w.E.B / 2 + 50 && (w.E.B + b.B) / 2 - side < Math.Min(w.E.B, b.B) / 2) continue;
             Add(lo, On(w.Axis, b.At(lo)), 0); if (hi - lo > 300) Add(hi, On(w.Axis, b.At(hi)), 0);
         }
         // muri që preket vetëm me cep të trarit (akset nuk priten): skaji i trarit te pika më e afërt e murit, kur nuk e mban diçka tjetër
