@@ -39,6 +39,22 @@ internal sealed class StructBuild
 
     public StructBuild(VkProject p, Urim r, StructOptions o) { _p = p; _r = r; _o = o; _mv = NodeMoves.Of(p); _m = new StructModel { Options = o }; _book = new LevelBook(p); }
     internal IReadOnlyList<Plane> Planes => _planes;
+    Dictionary<string, double>? _vol, _gross;
+    /// <summary>Betoni i çdo elementi nga sasitë × 25 (kN), pa betonin e varfër.</summary>
+    internal Dictionary<string, double> Vol => _vol ??= Schedule.ConcreteTakeoff.Of(_p, _r).Where(i => i.What != Schedule.ConcreteTakeoff.Lean).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.Sum(i => i.Volume) * 25);
+    /// <summary>Sipërfaqja e fushave të çdo solete te rrjeta (m²).</summary>
+    internal Dictionary<string, double> Gross => _gross ??= _planes.SelectMany(pl => pl.Faces).Where(f => f.Slab is not null).GroupBy(f => f.Slab!.Id).ToDictionary(g => g.Key, g => g.Sum(f => Math.Abs(Geo.Area(f.P.Select(At).ToList()))) / 1e6);
+    /// <summary>
+    /// Pesha vetjake e soletës me traveta (kN/m² mbi fushat e rrjetës): betoni i sasive, me brezat e plotë dhe shpërndarëset, dhe tulla e blloqeve kur ka. Sasitë nuk e
+    /// numërojnë betonin mbi trarë, prandaj ata mbajnë gjithë peshën e tyre. Null te soletat e tjera ose kur sasia nuk dihet.
+    /// </summary>
+    internal (double Concrete, double Fill)? JoistOwn(PlanSheet.SlabEl s) { if (!_own.TryGetValue(s.Id, out var w)) _own[s.Id] = w = OwnOf(s); return w; }
+    readonly Dictionary<string, (double, double)?> _own = new();
+    (double, double)? OwnOf(PlanSheet.SlabEl s)
+    {
+        if (s.Kind is not (SlabKind.JoistOne or SlabKind.JoistCross) || Vol.GetValueOrDefault(s.Id) is not (> 0 and var kn) || Gross.GetValueOrDefault(s.Id) is not (> 0 and var a)) return null;
+        var j = _r.WithJoist(s.Joist); double h = s.H > 0 ? s.H : _r.DefaultSlab, b = j.JoistBlock / (j.JoistRib + j.JoistBlock); return (kn / a, j.JoistBrick ? j.JoistBrickG * Math.Max(0, h - j.JoistTopping) / 1000 * (s.Kind == SlabKind.JoistCross ? b * b : b) : 0);
+    }
     internal P2 At(int pt) => _pts[pt];
 
     public StructModel Run()
@@ -417,7 +433,7 @@ internal sealed class StructBuild
         foreach (var pl in _planes)
         {
             // soleta në çdo anë të trarit: betoni i saj mbi tra numërohet te pllaka
-            var side = new Dictionary<(int, int), double>(); foreach (var f in pl.Faces) for (int i = 0; i < f.P.Length; i++) { var k = Key(f.P[i], f.P[(i + 1) % f.P.Length]); side[k] = side.GetValueOrDefault(k) + 20 * Takedown.SlabOwn(f.Slab!.Kind, f.Slab.H > 0 ? f.Slab.H : _r.DefaultSlab, f.Slab.Joist, _r); }
+            var side = new Dictionary<(int, int), double>(); foreach (var f in pl.Faces) for (int i = 0; i < f.P.Length; i++) { var k = Key(f.P[i], f.P[(i + 1) % f.P.Length]); if (JoistOwn(f.Slab!) is null) side[k] = side.GetValueOrDefault(k) + 20 * Takedown.SlabOwn(f.Slab!.Kind, f.Slab.H > 0 ? f.Slab.H : _r.DefaultSlab, f.Slab.Joist, _r); }
             var cols = _cols.Where(c => c.Z1 >= pl.Z - 1 && c.Z0 < pl.Z - 1).Select(c => PlanEl.Outline(c.E, true)).Select(o => (O: o, B: Geo.BoundsOf(o))).ToList(); var used = new HashSet<(int, int)>();
             foreach (var (a, b, id, beam) in pl.Edges)
             {
@@ -436,10 +452,10 @@ internal sealed class StructBuild
     void SlabPlates()
     {
         var el = _p.Elements.Where(e => e.Cat is Cat.Slab or Cat.Foundation).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
-        var thin = new List<(Plane Pl, Face F, double T)>(); foreach (var pl in _planes) foreach (var f in pl.Faces)
+        var thin = new List<(Plane Pl, Face F, double T)>(); var top = new Dictionary<string, double>(); foreach (var pl in _planes) foreach (var f in pl.Faces)
             {
                 // travetat në një drejtim nuk janë pllakë: ngarkesa e tyre shkon te trarët që i mbajnë; shtresa mbi to vetëm i lidh në plan
-                var s = f.Slab!; if (s.Kind == SlabKind.JoistOne) { f.Out = true; if (_r.JoistDiaphragm && _r.WithJoist(s.Joist).JoistTopping is >= 20 and var top) thin.Add((pl, f, Math.Min(top, s.H > 0 ? s.H : top))); continue; } double h = s.H > 0 ? s.H : _r.DefaultSlab, t = h; bool cross = s.Kind == SlabKind.JoistCross; if (cross) t = Waffle(h, _r.WithJoist(s.Joist));
+                var s = f.Slab!; if (s.Kind == SlabKind.JoistOne) { f.Out = true; if (!top.TryGetValue(s.Id, out double ct)) top[s.Id] = ct = _r.JoistDiaphragm ? Math.Min(_r.WithJoist(s.Joist).JoistTopping, s.H > 0 ? s.H : _r.DefaultSlab) : 0; if (ct >= 20) thin.Add((pl, f, ct)); continue; } double h = s.H > 0 ? s.H : _r.DefaultSlab, t = h; bool cross = s.Kind == SlabKind.JoistCross; if (cross) t = Waffle(h, _r.WithJoist(s.Joist));
                 var n = f.P.Select(k => NodeOf(k, pl.Z)).ToArray(); f.Plate = _next; _m.Plates.Add(new() { Id = _next++, Elem = s.Id, Cat = Cat.Slab, N = n, Thk = ThkOf(t), Mat = MatOf(el.GetValueOrDefault(s.Id), cross), Area = AreaOf(n) });
             }
         Skins(thin, el);

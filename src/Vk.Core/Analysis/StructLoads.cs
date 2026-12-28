@@ -20,7 +20,7 @@ internal sealed partial class StructLoads
     {
         _m.Cases.Add(new("G1", "D", "Pesha vetjake", 1, 1)); _m.Cases.Add(new("G2", "D", "Shtresat dhe parapetet", 1, 1)); _m.Cases.Add(new("G3", "D", "Muret ndares dhe vijat", 1, 1));
         foreach (var n in _m.Nodes) if (!_b.Soft.Contains(n.Id)) { var c = ((int)Math.Floor(n.P.X / 2000), (int)Math.Floor(n.P.Y / 2000)); if (!_near.TryGetValue(c, out var l)) _near[c] = l = new(); l.Add(n.Id); }
-        var vol = ConcreteTakeoff.Of(_p, _r).Where(i => i.What != ConcreteTakeoff.Lean).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.Sum(i => i.Volume) * 25);
+        var vol = _b.Vol;
         foreach (var pl in _b.Planes.Where(x => x.Floor is not null)) Floor(pl);
         Others(vol); Snow(); Wind(); Soil(); Floats(); Quake(); Combine();
         // MIDAS nuk pranon ngarkesë me vlerë zero: p.sh. përdredhja e rastit te nyja që bie në qendër të masës
@@ -108,10 +108,10 @@ internal sealed partial class StructLoads
         var tip = new HashSet<(int, int)>();
         foreach (var f in pl.Faces)
         {
-            if (FieldOf(pl, plan, f.C) is not { } d) continue; var z = zones.LastOrDefault(l => Geo.Inside(l.Pts, pl.Back(f.C))); double g = z?.G ?? d.G2, q = z is null ? d.Q : z.Q ?? (z.Use.Length > 0 ? Loads.Use(z.Use).Of(_r) : d.Q); string live = Live(z is { Use.Length: > 0 } ? Loads.Use(z.Use) : d.Use);
+            if (FieldOf(pl, plan, f.C) is not { } d) continue; var z = zones.LastOrDefault(l => Geo.Inside(l.Pts, pl.Back(f.C))); double g = z?.G ?? d.G2, q = z is null ? d.Q : z.Q ?? (z.Use.Length > 0 ? Loads.Use(z.Use).Of(_r) : d.Q); double own = _b.JoistOwn(f.Slab!) is { } w ? w.Concrete + w.Fill : d.G1; string live = Live(z is { Use.Length: > 0 } ? Loads.Use(z.Use) : d.Use);
             if (d.Tip) for (int i = 0; i < f.P.Length; i++) tip.Add((Math.Min(f.P[i], f.P[(i + 1) % f.P.Length]), Math.Max(f.P[i], f.P[(i + 1) % f.P.Length])));
-            if (f.Out) { double a = Math.Abs(Geo.Area(f.P.Select(_b.At).ToList())) / 1e6; var u = Rib(pl, plan, f.C); Along(pl, "G1", f.C, u, d.G1 * a); Along(pl, "G2", f.C, u, g * a); Along(pl, live, f.C, u, q * a); continue; }
-            if (f.Slab!.Kind == SlabKind.JoistCross) _m.PlateLoads.Add((f.Plate, "G1", d.G1)); if (g > 0) _m.PlateLoads.Add((f.Plate, "G2", g)); if (q > 0) _m.PlateLoads.Add((f.Plate, live, q));
+            if (f.Out) { double a = Math.Abs(Geo.Area(f.P.Select(_b.At).ToList())) / 1e6; var u = _rib[f] = Rib(pl, plan, f.C); Along(pl, "G1", f.C, u, own * a); Along(pl, "G2", f.C, u, g * a); Along(pl, live, f.C, u, q * a); continue; }
+            if (f.Slab!.Kind == SlabKind.JoistCross) _m.PlateLoads.Add((f.Plate, "G1", own)); if (g > 0) _m.PlateLoads.Add((f.Plate, "G2", g)); if (q > 0) _m.PlateLoads.Add((f.Plate, live, q));
         }
         // parapeti i ballkonit te skaji i lirë
         if (_r.SlabEdgeG > 0) foreach (var (a, b) in _b.Pieces(pl, true)) if (tip.Contains((Math.Min(a, b), Math.Max(a, b)))) { P2 x = _b.At(a), y = _b.At(b); Drop(pl, "G2", (x + y) / 2, _r.SlabEdgeG * (y - x).Len / 1000, plan); }
@@ -140,13 +140,20 @@ internal sealed partial class StructLoads
             // krahu i shkallës i mbështetur te dy skajet; sheshpushimi te kulmet e tij
             var at = e.Cat == Cat.Stair && (e.P2.XY - e.P1.XY).Len > 300 ? new[] { e.P1, e.P2 } : e.Outline.ToArray(); foreach (var q in at) { Nearest("G1", q.XY, q.Z, g / at.Length); Nearest("G2", q.XY, q.Z, _r.StairFinish * a / at.Length); Nearest(live, q.XY, q.Z, _r.StairLive * a / at.Length); }
         }
-        var set = on.Concat(_m.AsLoad).ToHashSet(); _m.Concrete = vol.Where(x => set.Contains(x.Key)).Sum(x => x.Value);
+        var set = on.Concat(_m.AsLoad).ToHashSet(); var fill = _b.Planes.SelectMany(x => x.Faces).Select(f => f.Slab!).GroupBy(s => s.Id).ToDictionary(g => g.Key, g => _b.JoistOwn(g.First()) is { } w ? w.Fill * _b.Gross[g.Key] : 0);
+        double Sum(Func<string, bool> of) => vol.Where(x => set.Contains(x.Key) && of(x.Key)).Sum(x => x.Value + fill.GetValueOrDefault(x.Key)); _m.Concrete = Sum(_ => true);
+        // radieri, themelet dhe kokat janë aq të rënda sa e fshehin një gabim te katet: krahasimi i peshës bëhet pa to
+        var low = _b.Planes.SelectMany(x => x.Faces.Where(f => _b.OnSoil(f.Slab!, x)).Select(f => f.Slab!.Id)).Concat(_p.Elements.Where(e => e.Cat == Cat.Foundation || PileDesign.IsCap(e)).Select(e => e.Id)).ToHashSet(); _m.ConcreteAbove = Sum(x => !low.Contains(x));
+        var th = _m.Thicknesses.ToDictionary(x => x.Id); var mt = _m.Materials.ToDictionary(x => x.Id); _m.GroundWeight = _m.Plates.Where(x => low.Contains(x.Elem)).Sum(x => x.Area * th[x.Thk].T * mt[x.Mat].Gamma) / 1e9;
     }
+
+    /// <summary>Drejtimi i brinjëve te çdo fushë me traveta në një drejtim: edhe bora shkon te trarët që i mbajnë.</summary>
+    readonly Dictionary<StructBuild.Face, P2> _rib = new();
 
     void Snow()
     {
         if (_r.SnowS <= 0) return; _m.Cases.Add(new("S", "S", "Bora", 0.5, 0));
-        foreach (var pl in _b.Planes) { var up = _b.Planes.Where(x => x.Z > pl.Z + 1000).SelectMany(x => x.Slabs).ToList(); foreach (var f in pl.Faces) if (!f.Out && pl.Z > -500 && !up.Any(s => Geo.Inside(s.Outer, f.C))) _m.PlateLoads.Add((f.Plate, "S", _r.SnowS)); else if (f.Out && pl.Z > -500 && !up.Any(s => Geo.Inside(s.Outer, f.C))) { double a = Math.Abs(Geo.Area(f.P.Select(_b.At).ToList())) / 1e6; Nearest("S", f.C, pl.Z, _r.SnowS * a); } }
+        foreach (var pl in _b.Planes) { var up = _b.Planes.Where(x => x.Z > pl.Z + 1000).SelectMany(x => x.Slabs).ToList(); foreach (var f in pl.Faces) if (!f.Out && pl.Z > -500 && !up.Any(s => Geo.Inside(s.Outer, f.C))) _m.PlateLoads.Add((f.Plate, "S", _r.SnowS)); else if (f.Out && pl.Z > -500 && !up.Any(s => Geo.Inside(s.Outer, f.C))) { double a = Math.Abs(Geo.Area(f.P.Select(_b.At).ToList())) / 1e6; if (_rib.TryGetValue(f, out var u)) Along(pl, "S", f.C, u, _r.SnowS * a); else Nearest("S", f.C, pl.Z, _r.SnowS * a); } }
     }
 
     // ================================================================= era dhe tërmeti

@@ -119,7 +119,7 @@ hap dokument të ri vetë. **Ndale** ndalon mes dy tabelave; ajo që MIDAS e ref
 
 | Rasti | Çfarë përmban |
 |---|---|
-| G1 | pesha vetjake: MIDAS për kolonat, trarët, muret dhe pllakat; travetat, shkallët dhe rampat si ngarkesë |
+| G1 | pesha vetjake: MIDAS për kolonat, trarët, muret dhe pllakat; travetat, shkallët dhe rampat si ngarkesë. Travetat me betonin e sasive (edhe brezat e plotë dhe shpërndarëset) dhe me tullat, kur blloku është tullë |
 | G2, G3 | shtresat dhe parapetet; muret ndarëse |
 | QA, QC, QF … | e përkohshmja, një rast për çdo kategori |
 | S, WX, WY | bora; era sipas kateve (rregulli **RG-09**) |

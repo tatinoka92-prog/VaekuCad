@@ -37,7 +37,7 @@ public static class MidasSend
         int twice = m.Nodes.GroupBy(n => (Math.Round(n.P.X), Math.Round(n.P.Y), Math.Round(n.P.Z))).Count(g => g.Count() > 1); res.Add(new(twice == 0, twice == 0 ? "Asnjë nyje e dyfishtë" : $"{twice} nyje të dyfishta", true));
         res.Add(new(m.Fixed.Count + m.Springs.Count > 0, m.Fixed.Count + m.Springs.Count > 0 ? "Mbështetjet poshtë janë vendosur" : "Modeli nuk ka asnjë mbështetje poshtë", true));
         var live = m.PlateLoads.Select(x => x.Plate).ToHashSet(); var bare = m.Plates.Where(x => x.Cat == Cat.Slab && !x.Skin).GroupBy(x => x.Elem).Count(g => !g.Any(x => live.Contains(x.Id))); if (m.Plates.Any(x => x.Cat == Cat.Slab && !x.Skin)) res.Add(new(bare == 0, bare == 0 ? "Çdo soletë ka ngarkesë" : $"{bare} soleta pa ngarkesë", false));
-        double d = m.Concrete > 0 ? m.ModelWeight / m.Concrete - 1 : 0; res.Add(new(Math.Abs(d) <= 0.05, $"Pesha: vëllimi × 25 = {m.Concrete:0} kN, modeli {m.ModelWeight:0} kN ({d * 100:+0.0;-0.0;0.0} %)", false)); return res;
+        var (vol, own) = m.WeightCheck; double d = vol > 0 ? own / vol - 1 : 0; res.Add(new(Math.Abs(d) <= 0.05, $"Pesha{(m.GroundWeight > 0 && m.ConcreteAbove > 0 ? " pa themelet" : "")}: vëllimi × 25 = {vol:0} kN, modeli {own:0} kN ({d * 100:+0.0;-0.0;0.0} %)", false)); return res;
     }
 
     /// <summary>Shikon dokumentin e hapur te MIDAS, pa ndryshuar asgjë.</summary>

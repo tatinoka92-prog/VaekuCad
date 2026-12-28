@@ -160,6 +160,8 @@ public class AnalysisAuditTests
         // pa peshë dhe pa ngarkesë: çdo gjë mbetet te trarët, asnjë forcë te nyjet që i mban vetëm shtresa
         var off = new Urim { JoistDiaphragm = false }.For(p.Info); var was = StructModel.Of(p, off); Assert.DoesNotContain(was.Plates, x => x.Skin); Assert.Equal(was.ModelWeight, m.ModelWeight, 6); var hard = m.Bars.SelectMany(b => new[] { b.A, b.B }).ToHashSet(); Assert.All(m.NodeLoads.Keys, k => Assert.Contains(k.Node, hard)); Assert.DoesNotContain(m.PlateLoads, x => skin.Any(q => q.Id == x.Plate));
         foreach (var c in was.Cases) Assert.Equal(was.Total(c.Name), m.Total(c.Name), 6); Assert.Equal(was.Bars.Select(b => (b.Id, b.A, b.B)), m.Bars.Select(b => (b.Id, b.A, b.B))); Assert.DoesNotContain(MidasSend.Before(m), x => !x.Ok);
+        // travetat te kjo kornizë shkojnë sipas brinjës së shkurtër Y: bora, si shtresat, bie vetëm te trarët sipas X (dhe skajet e tyre)
+        P3 At(int n) => m.At(n); bool y5(double y) => Math.Abs(y % 5000) < 1; Assert.All(m.NodeLoads.Keys.Where(k => k.Case is "S" or "G2"), k => Assert.True(y5(At(k.Node).Y), $"{k.Case} te {At(k.Node)}")); Assert.Equal(96, m.Total("S"), 0.1);
         // çdo kolonë e katit arrihet nga shtresa
         foreach (var e in p.Of(Cat.Column)) Assert.Contains(skin, x => x.N.Any(n => (m.At(n) - e.P2).Len < 1));
         // soleta e plotë nuk ndryshon
@@ -169,12 +171,34 @@ public class AnalysisAuditTests
     [Fact]
     public void Holes_and_separate_parts_stay_separate_and_nothing_hangs_on_the_topping()
     {
-        // një pusetë 2 × 2 m në mes të fushës së parë dhe një soletë e dytë 5 m larg, me kolonat e saj
-        var p = Frame(1); var s = p.Of(Cat.Slab).Single(); s.Holes.Add(new List<P3> { new(2000, 1500, 3000), new(4000, 1500, 3000), new(4000, 3500, 3000), new(2000, 3500, 3000) }); double x0 = 17000; foreach (var (i, j) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) }) p.Elements.Add(Col($"L{i}{j}", x0 + 6000 * i, 5000 * j, 0, 3000));
+        // te kati i parë një pusetë 2 × 2 m në mes të fushës së parë dhe një soletë e dytë 5 m larg, me kolonat e saj
+        var p = Frame(2); var s = p.Elements.Single(e => e.Id == "S0"); s.Holes.Add(new List<P3> { new(2000, 1500, 3000), new(4000, 1500, 3000), new(4000, 3500, 3000), new(2000, 3500, 3000) }); double x0 = 17000; foreach (var (i, j) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) }) p.Elements.Add(Col($"L{i}{j}", x0 + 6000 * i, 5000 * j, 0, 3000));
         p.Elements.Add(Beam("LA", x0, 0, x0 + 6000, 0, 3000)); p.Elements.Add(Beam("LB", x0, 5000, x0 + 6000, 5000, 3000)); p.Elements.Add(Beam("LC", x0, 0, x0, 5000, 3000)); p.Elements.Add(Beam("LD", x0 + 6000, 0, x0 + 6000, 5000, 3000)); p.Elements.Add(Slab("S9", Joist, 300, 3000, x0, 0, x0 + 6000, 0, x0 + 6000, 5000, x0, 5000));
-        // një kolonë që mbaron te mesi i fushës pa asgjë poshtë: shtresa nuk quhet mbështetje
-        p.Elements.Add(Col("KX", 9000, 7500, 3000, 6000)); p.Levels.Add(new Level { Name = "KATI 2", Elev = 6000 }); var m = StructModel.Of(p, new Urim().For(p.Info)); var skin = m.Plates.Where(x => x.Skin).ToList(); Assert.Equal(120 - 4 + 30, skin.Sum(x => x.Area) / 1e6, 0.5);
+        // një kolonë e katit të tretë në mes të një fushe, pa asgjë poshtë: shtresa nuk quhet mbështetje
+        p.Elements.Add(Col("KX", 9000, 7500, 6000, 9000)); p.Levels.Add(new Level { Name = "KATI 3", Elev = 9000 }); var m = StructModel.Of(p, new Urim().For(p.Info)); var skin = m.Plates.Where(x => x.Skin && Math.Abs(m.At(x.N[0]).Z - 3000) < 1).ToList(); Assert.Equal(120 - 4 + 30, skin.Sum(x => x.Area) / 1e6, 0.5);
         Assert.DoesNotContain(skin, q => { var c = q.N.Select(n => m.At(n).XY).Aggregate((a, b) => a + b) * (1.0 / q.N.Length); return c.X is > 2050 and < 3950 && c.Y is > 1550 and < 3450; }); var up = Enumerable.Range(0, m.Nodes.Count + 1).ToArray(); int Root(int x) { while (up[x] != x) x = up[x]; return x; } foreach (var q in skin) foreach (int n in q.N) up[Root(n)] = Root(q.N[0]); Assert.Equal(2, skin.Select(q => Root(q.N[0])).Distinct().Count());
-        Assert.Contains(m.Issues, i => i.Kind != IssueKind.Solved && i.Elems.Contains("KX"));
+        Assert.Contains(m.Issues, i => i.Kind == IssueKind.Error && i.Elems.Contains("KX"));
+    }
+
+    // ================================================================= F7: pesha e travetave me brezat e plotë
+
+    [Fact]
+    public void Joist_floors_weigh_what_their_concrete_weighs()
+    {
+        var p = Frame(1); var r = new Urim().For(p.Info); var m = StructModel.Of(p, r); double slab = Vk.Core.Schedule.ConcreteTakeoff.Of(p, r).Where(x => x.Id == "S0").Sum(x => x.Volume) * 25;
+        // brinjë 12.5 çdo 62.5 cm dhe shtresë 5 cm: 2.50 kN/m² pa brezat; me brezat mbi 107 m² të pastra soleta peshon më shumë se 300 kN
+        Assert.Equal(2.5, Takedown.SlabOwn(SlabKind.JoistOne, 300, null, r), 6); Assert.True(slab > 300, $"{slab:0}"); Assert.Equal(slab + m.Bars.Where(b => b.Cat == Cat.Beam).Sum(b => 0.15 * (m.At(b.A) - m.At(b.B)).Len / 1000 * b.Weight * 25) + 9 * 0.16 * 3 * 25, m.ModelWeight, 0.5); Assert.Equal(slab, m.Total("G1"), 0.5);
+        Assert.InRange(m.ModelWeight / m.Concrete, 0.98, 1.02); Assert.Equal(m.Concrete, m.ConcreteAbove, 6);
+        // tulla e blloqeve: 7 · 0.25 · 0.8 = 1.40 kN/m² mbi 120 m²
+        var brick = new Urim { JoistBrick = true }.For(p.Info); Assert.Equal(m.Total("G1") + 168, StructModel.Of(p, brick).Total("G1"), 0.5);
+    }
+
+    [Fact]
+    public void The_weight_check_leaves_the_raft_out()
+    {
+        var p = Frame(1); p.Elements.Add(new Element { Id = "R", Mark = "R", Cat = Cat.Foundation, Type = "Radier 60", B = 600, Outline = new() { new(-500, -500, 0), new(12500, -500, 0), new(12500, 10500, 0), new(-500, 10500, 0) } }); var m = StructModel.Of(p, new Urim().For(p.Info)); Assert.Equal(13 * 11 * 0.6 * 25, m.GroundWeight, 5.0);
+        var (v, w) = m.WeightCheck; Assert.Equal(m.ModelWeight - m.GroundWeight, w, 6); Assert.True(v < 0.4 * m.Concrete); Assert.Contains(MidasSend.Before(m), x => x.Ok && x.Text.StartsWith("Pesha pa themelet"));
+        // një kat 10 % më i lehtë: me radierin brenda ndryshimi del nën 5 %, pa të shihet
+        m.ConcreteAbove = w / 0.9; Assert.Contains(MidasSend.Before(m), x => !x.Ok && x.Text.StartsWith("Pesha"));
     }
 }

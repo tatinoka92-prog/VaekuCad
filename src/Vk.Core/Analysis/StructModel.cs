@@ -133,8 +133,13 @@ public sealed class StructModel
     public List<Combo> Combos { get; } = new();
     /// <summary>Elementet që nuk janë vetë te modeli, por e çojnë peshën te mbështetjet e tyre (shkallët, rampat).</summary>
     public List<string> AsLoad { get; } = new();
-    /// <summary>Betoni i strukturës × 25 pa themelet (kN), i matur nga vëllimi: krahasohet me peshën e modelit.</summary>
+    /// <summary>Betoni i elementeve që janë te modeli × 25 (kN), i matur nga vëllimi, me tullat e travetave kur ka: krahasohet me peshën e modelit.</summary>
     public double Concrete { get; set; }
+    /// <summary>I njëjti pa radierin, themelet dhe kokat; dhe pesha e tyre te modeli (kN).</summary>
+    public double ConcreteAbove { get; set; }
+    public double GroundWeight { get; set; }
+    /// <summary>Pesha e modelit kundrejt vëllimit, pa themelet kur ka edhe pjesë tjetër: (vëllimi × 25, modeli), kN.</summary>
+    public (double Volume, double Model) WeightCheck => ConcreteAbove > 0 ? (ConcreteAbove, ModelWeight - GroundWeight) : (Concrete, ModelWeight);
     /// <summary>Pesha e betonit te modeli: vetja e elementeve dhe pjesa që hyn si ngarkesë te rasti G1 (kN).</summary>
     public double ModelWeight => SelfWeight + Total("G1");
     /// <summary>Ngritja nga uji nën radier (kN), sipërfaqja e tij (m²) dhe pesha e përhershme që e mban (kN).</summary>
