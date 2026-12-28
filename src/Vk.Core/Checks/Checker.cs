@@ -838,8 +838,8 @@ public static class Checker
                 }
                 if (wb > 0)
                 {
-                    bool req = topBeams.Any(x => x.FromReq);
-                    ec.Lines.Add(new($"Kolonë e fortë – tra i dobët (nyja {st.TopName}, drejtimi {wd}{(req ? ", MRb nga As,nev" : "")})", "EC8 4.4.2.3(4)",
+                    bool req = topBeams.Any(x => x.FromReq); var sl = topBeams.Where(x => x.Slab is not null && Math.Abs(x.W.Dot(dirs.First(q => q.Name == wd).D)) >= Capacity.Near).MaxBy(x => x.Slab!.As)?.Slab;
+                    ec.Lines.Add(new($"Kolonë e fortë – tra i dobët (nyja {st.TopName}, drejtimi {wd}{(req ? ", MRb nga As,nev" : "")}{(sl is null ? "" : $", me hekurin e soletës {sl.As:0} mm² te beff = {sl.Beff / 1000:0.00} m: {sl.From}")})", sl is null ? "EC8 4.4.2.3(4)" : "EC8 4.4.2.3(4), 5.2.3.3(3)",
                         $"ΣMRc = {wc:0} kNm", $"≥ 1.3·ΣMRb = {Capacity.Overstrength * wb:0} kNm", wc >= Capacity.Overstrength * wb - 0.5,
                         "shto hekur në kolonë (sipër/poshtë nyjes) ose ul hekurin e trarëve te mbështetja"));
                 }

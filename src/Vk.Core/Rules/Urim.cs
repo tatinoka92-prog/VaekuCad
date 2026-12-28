@@ -103,6 +103,8 @@ public sealed class Urim
     public double SpiralEndTurns { get; set; } = 1.5;
     /// <summary>Kontrolli kolonë e fortë – tra i dobët ΣMRc ≥ 1.3·ΣMRb (EC8 4.4.2.3(4)).</summary>
     public bool StrongColumn { get; set; } = true;
+    /// <summary>ΣMRb i nyjes numëron edhe hekurin sipër të soletës brenda beff (EC8 5.2.3.3(3), 5.4.3.1.1(3)); shih <see cref="SlabFlange"/>.</summary>
+    public bool SlabInMRb { get; set; } = true;
 
     // ---- kapiteli (soleta pa trarë) ----
     /// <summary>Shufrat e pjerrëta të kapitelit: Ø dhe hapi maksimal sipas perimetrit të sipërm.</summary>

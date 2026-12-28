@@ -206,7 +206,7 @@ Hollësitë e grepave, mandrinës dhe formave janë te `STAFAT_EUROKODI.md`.
 | DCH: shufra diagonale | ζ = VEd,min/VEd,max. Kur ζ < −0.5 dhe VEd,max > (2 + ζ)·fctd·bw·d: gjysma e VEd,max merret me shufra të pjerrëta ±α, As·fyd·sinα = 0.5·VEd,max; gjysma tjetër me stafa. | EC8 5.5.3.1.2 | ✓ (tekst i prishur) [B2] |
 
 **Si e bën pluginu:**
-- Llogarit MRb nga shufrat e vëna realisht (lart edhe me soletën brenda beff, kur rrjeta njihet).
+- Llogarit MRb nga shufrat e vëna realisht (te nyja me kolonën, ΣMRc ≥ 1.3·ΣMRb, lart edhe me hekurin e soletës brenda beff: ai i modelit, përndryshe më i pakti i rregullave).
 - Merr VG+ψ2Q nga MIDAS. Nxjerr VEd dhe stafat në lcr.
 - DCH me ζ < −0.5: paralajmërim dhe propozim për dy shufra diagonale X në çdo skaj.
 
@@ -296,7 +296,7 @@ Skema tipike në Shqipëri dhe në Evropë:
 **Si e bën pluginu:**
 - Armon trupin si tra drejtkëndësh. Stafat rrethojnë vetëm trupin.
 - Hekuri lart i traut mbetet brenda trupit.
-- Hekuri i soletës nuk vizatohet në fletën e traut. Merret parasysh te ρmax dhe te MRb kur dihet rrjeta e soletës.
+- Hekuri i soletës nuk vizatohet në fletën e traut. Merret parasysh te ΣMRb i nyjes me kolonën (rregulli RK-17).
 - Kontrollon 6.2.4 me hekurin e soletës dhe paralajmëron kur nuk mjafton.
 - Trau L (buzë): njësoj, me një fllanxhë; shih edhe §10 për përdredhjen.
 

@@ -97,5 +97,27 @@ public class BeamCapacityTests
         var f = Beam(Twisted(90)); Assert.Equal(Status.Fail, f.Status); Assert.False(f.Line("Përdredhja, betoni").Ok);
     }
 
+    // ------------------------------------------------------------------ hekuri i soletës brenda beff
+
+    [Fact]
+    public void Slab_bars_inside_beff_count_for_the_beam_capacity_at_the_joint()
+    {
+        static VkProject Floor() { var p = MiniFrame.Build(); p.Elements.Add(new Element { Id = "S1", Cat = Cat.Slab, B = 200, Outline = new() { new(-250, -250, 3000), new(12250, -250, 3000), new(12250, 10250, 3000), new(-250, 10250, 3000) } }); MiniFrame.Run(p); return p; }
+        var p = Floor(); var off = R; off.SlabInMRb = false;
+        List<Capacity.BeamSide> At(string id, Urim r) { var s = Columns.Stacks(p, R).First(s => s.Storeys[0].Col.Id == id); return Capacity.JointBeams(p, s, s.Storeys[0], r)!; }
+        // As,min e soletës 20 cm = 0.151%·1000·170 = 256 → Ø8/15 = 335 mm²/m. E brendshme me tra tërthor: beff = 50 + 8·20 = 210 cm, jashtë trarit 180 cm
+        var mid = At("K5_0", R).First(x => x.W.X > 0.9); Assert.Equal(2100, mid.Slab!.Beff, 0); Assert.Equal(335.1 * 1.8, mid.Slab.As, 0); Assert.Contains("Ø8/15", mid.Slab.From);
+        // skaji me tra tërthor: beff = 50 + 4·20 = 130 cm; këndi: soleta vetëm nga një anë
+        Assert.Equal(335.1 * 1.0, At("K2_0", R).First(x => x.W.X > 0.9).Slab!.As, 0); Assert.Equal(335.1 * 0.5, At("K1_0", R).First(x => x.W.X > 0.9).Slab!.As, 0);
+        // 1.3·ΣMRb rritet me 1.3·603·434.8·0.9·452
+        double a = Capacity.SumMRb(At("K5_0", R), new P2(1, 0)), b = Capacity.SumMRb(At("K5_0", off), new P2(1, 0)); Assert.Equal(603.2 * 434.78 * 0.9 * 452 / 1e6, a - b, 0);
+        var l = Checker.Run(p, R).Of("K5_0").Line("Kolonë e fortë"); Assert.Contains("beff = 2.10 m", l.Name); Assert.DoesNotContain("soletës", Checker.Run(p, off).Of("K5_0").Line("Kolonë e fortë").Name);
+        // hekuri i modelit ka përparësi: Ø10/10 sipër sipas X
+        p.El("S1").Rebar.Add(new RebarSet { Id = "m", Dia = 10, Count = 101, Shape = "drejt", Dist = new P3(0, 10000, 0), Curve = new() { new(-200, 0, 2970), new(12200, 0, 2970) } });
+        var own = At("K5_0", R).First(x => x.W.X > 0.9).Slab!; Assert.Equal("hekuri i modelit", own.From); Assert.InRange(own.As, 17 * Urim.Area(10), 19 * Urim.Area(10));
+        // hapja te kolona: soleta mungon, nuk numërohet
+        p.El("S1").Holes.Add(new() { new(6300, 3500, 3000), new(9000, 3500, 3000), new(9000, 6500, 3000), new(6300, 6500, 3000) }); Assert.Null(At("K5_0", R).First(x => x.W.X > 0.9).Slab);
+    }
+
     static BeamLine Prepare(VkProject p) { MiniFrame.Run(p); return Beams.Lines(p).Single(); }
 }

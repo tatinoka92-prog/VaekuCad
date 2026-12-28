@@ -105,7 +105,7 @@ public static class Capacity
     // =============================================================== trarët në nyje
 
     /// <summary>Një krah trau në nyje: drejtimi nga kolona në tra (global) dhe MRb sipër/poshtë (kNm).</summary>
-    public sealed record BeamSide(Element Beam, P2 W, double MTop, double MBot, bool FromReq, double AsTop = 0, double AsBot = 0);
+    public sealed record BeamSide(Element Beam, P2 W, double MTop, double MBot, bool FromReq, double AsTop = 0, double AsBot = 0, SlabFlange.Steel? Slab = null);
 
     /// <summary>Krahët gjeometrikë të trarëve në nyjen sipër katit (pa hekur): trau, drejtimi nga kolona, x te faqja + 100 mm.</summary>
     public static List<(Element Beam, P2 W, double X)> Sides(VkProject p, ColumnStack s, Storey st)
@@ -149,23 +149,26 @@ public static class Capacity
     /// ai që mbaron te kolona një krah. MRb = As·fyd·0.9d te faqja e kolonës (+100 mm).
     /// Null kur ka trarë pa hekur dhe pa As,nev (s'mund të kontrollohet ende).
     /// </summary>
-    public static List<BeamSide>? JointBeams(VkProject p, ColumnStack s, Storey st, Urim r) => JointBeams(p, Sides(p, s, st), r);
+    public static List<BeamSide>? JointBeams(VkProject p, ColumnStack s, Storey st, Urim r) => JointBeams(p, Sides(p, s, st), r, st);
 
     /// <summary>MRb i trarëve të ndërmjetëm të katit (sheshpushimi, gjysmëkati): fundi, maja dhe krahët; null kur s'kanë hekur.</summary>
     public static List<(double Bot, double Top, List<BeamSide>? Beams)> MidJoints(VkProject p, Storey st, Urim r) =>
-        st.Mid.Select(m => (m.Bot, m.Top, JointBeams(p, m.Sides, r))).ToList();
+        st.Mid.Select(m => (m.Bot, m.Top, JointBeams(p, m.Sides, r, st))).ToList();
 
-    static List<BeamSide>? JointBeams(VkProject p, List<(Element Beam, P2 W, double X)> sides, Urim r)
+    static List<BeamSide>? JointBeams(VkProject p, List<(Element Beam, P2 W, double X)> sides, Urim r, Storey st)
     {
         var res = new List<BeamSide>();
-        bool unknown = false;
+        bool unknown = false; var foot = r.SlabInMRb && sides.Count > 0 ? Analysis.Beams.ColumnFootprint(st.Col) : new(); var at = st.Col.P2.XY; double half = Math.Max(st.Sec.B, st.Sec.H) / 2;
         foreach (var (b, w, x) in sides)
         {
             var (top, bot, ok, fromReq) = BeamAs(p, b, x, r);
             if (!ok) { unknown = true; continue; }
             double d = b.H - p.Info.CoverBeam - r.StirrupDia - 10;
             double k = r.Fyd * 0.9 * d / 1e6;
-            res.Add(new BeamSide(b, w, top * k, bot * k, fromReq, top, bot));
+            // hekuri i soletës brenda beff tërhiqet bashkë me shufrat sipër (EC8 5.2.3.3(3))
+            var sl = foot.Count == 0 ? null : SlabFlange.Of(p, b, w, at, half, foot.Max(q => q.Dot(w.Perp)) - foot.Min(q => q.Dot(w.Perp)), sides.Any(o => o.W.Dot(w) < -Near),
+                sides.Any(o => Math.Abs(o.W.Dot(w)) < 0.5 && o.Beam.H >= 0.75 * b.H), r);
+            res.Add(new BeamSide(b, w, (top + (sl?.As ?? 0)) * k, bot * k, fromReq, top, bot, sl));
         }
         return unknown && res.Count == 0 ? null : res;
     }

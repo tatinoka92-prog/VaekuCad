@@ -32,7 +32,7 @@ public class ColumnTogetherTests
         Assert.True(sheets.Count <= (marks.Count + 1) / 2, $"{sheets.Count} fletë për {marks.Count} tipe");
         foreach (var s in sheets)
         {
-            Assert.Equal(Formats.A2.Name, s.Format.Name);
+            if (s.Owners.Count() > 1) Assert.Equal(Formats.A2.Name, s.Format.Name);              // tipi tek mbetet vetëm në fletën e vet
             Assert.DoesNotContain(s.Warnings, w => w.Contains("nxënë"));                         // të gjitha detajet e nyjeve
             var tx = s.Content.Items.OfType<Text>().Select(t => t.S).ToList(); var a = s.Format.Area;
             foreach (var m in s.Owners)
