@@ -39,8 +39,8 @@ public class ModelSaysTests
     {
         // aksi i riemërtuar, pastaj një ndryshim mbi emrin e ri: pa të parin i dyti nuk ka mbi çfarë të zbatohet
         var src = Demo.Build(); var s = new PlanSession(src, new PlanFile(), null, R); Assert.True(s.Do(PlanGrids.Rename(s.Live.Grids.First(g => g.Name == "B"), "K")!).Ok); Assert.True(s.Do(PlanGrids.Rename(s.Live.Grids.First(g => g.Name == "K"), "Q")!).Ok);
-        Assert.Equal(1, s.Remove(0)); Assert.Single(s.File.Ops); Assert.Equal(new[] { "'Aksi K quhet Q' (asnjë aks nuk ndryshon)" }, s.Live.Skipped);
-        Assert.Equal("Pa të, 1 ndryshim i planit nuk u zbatua: 'Aksi K quhet Q' (asnjë aks nuk ndryshon). Mbeten te lista; Ctrl+Z e kthen si ishte.", s.RemovedNote);
+        Assert.Equal(1, s.Remove(0)); Assert.Single(s.File.Ops); Assert.Equal(new[] { "'Aksi K quhet Q' (aksi K nuk gjendet)" }, s.Live.Skipped);
+        Assert.Equal("Pa të, 1 ndryshim i planit nuk u zbatua: 'Aksi K quhet Q' (aksi K nuk gjendet). Mbeten te lista; Ctrl+Z e kthen si ishte.", s.RemovedNote);
         Assert.True(s.Undo()); Assert.Empty(s.Live.Skipped); Assert.Contains(s.Live.Grids, g => g.Name == "Q");
         // kthimi i një ndryshimi të pavarur nuk thotë asgjë
         var c = src.Elements.First(e => e.Cat == Cat.Column); s.Do(new PlanOp { Kind = PlanKinds.Move, Ids = { c.Id }, Dx = 100, Text = "K1" }); Assert.Equal(1, s.Remove(s.File.Ops.Count - 1)); Assert.Equal("", s.RemovedNote);
