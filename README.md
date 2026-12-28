@@ -378,7 +378,8 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 | Mbivendosja me katin sipër (edhe ankerat te reduktimet) | l0 = α6·lbd |
 | Kthesa jashtë nyjes: forca anësore kundrejt stafave | EC2 9.5.3(5) |
 | Kapiteli: shufra të pjerrëta + stafa; perimetri i shpimit u1 | EC2 6.4.2 (informacion) |
-| Ankorimi në themel dhe në majë | — |
+| Ankorimi në themel dhe në majë; kolona te skaji i traut mbështetet te trau | — |
+| Kolona nis mbi murin e bazamentit: shufrat brenda murit, përndryshe zgjatet deri te themeli | EC8 4.2.3.3(2) |
 | Gjatësia e shufrës | ≤ 12 m |
 | Asw/s nga MIDAS | — |
 
@@ -392,7 +393,9 @@ Paleta ka filtër (Të gjitha / Nuk kalojnë / Pa armim / Kalojnë). Klik i dyfi
 - shufrat mbulojnë momentin në çdo vend të hapësirës, jo vetëm në I/M/J: diagrama e As-së së kërkuar zhvendoset me al dhe çdo shufër fiton forcën gradualisht me lbd (EC2 9.2.1.3); shtesat sipër zgjaten vetë kur 0.3·L nuk mjafton;
 - stafë e mbyllur në çdo vend të traut; lidhësja C vetëm si shtesë;
 - mbivendosja e copave ≥ l0 (EC2 8.7.3, α6 = 1.5, ngjitje e dobët sipër); copat ≤ 12 m;
-- hapi i stafave në zonën kritike (lcr = hw DCM / 1.5hw DCH), në mes ≤ min(0.75d, 300), e para ≤ 5 cm nga faqja, Asw/s nga MIDAS.
+- hapi i stafave në zonën kritike (lcr = hw DCM / 1.5hw DCH), në mes ≤ min(0.75d, 300), e para ≤ 5 cm nga faqja, Asw/s nga MIDAS;
+- hekuri poshtë te skaji i traut ankorohet për VEd·cotθ/2, për ¼ e hekurit të mesit dhe, te kolona, për gjysmën e hekurit sipër (EC2 9.2.1.4, EC8 5.4.3.1.2(4)); te mungesa programi shton shufra ose zgjedh Ø më të vogël;
+- ulja nën G + ψ2·Q (EC2 7.4.3: plasaritja, zvarritja φ = 2, tkurrja, hekuri i vendosur) ≤ L/250; mbi të kallëpi ngrihet (≥ 1 cm, deri L/250) dhe ngritja shkruhet te fleta K-B dhe te raporti (RT-24). Ngritja mund të mos pranohet te Rregullat: atëherë trau del i kuq.
 
 **Muret** (vetëm rrjeta e trupit; arkitrat, kapëset U, L-të e qosheve dhe shufrat e hapjeve nuk hyjnë në ρ):
 - ρv ≥ 0.2%;
