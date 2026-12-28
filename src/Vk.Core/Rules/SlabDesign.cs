@@ -126,6 +126,10 @@ public sealed class SlabPanelDesign
     public int Conts(int j) => (Fixed[j, 0] ? 1 : 0) + (Fixed[j, 1] ? 1 : 0);
     /// <summary>Momenti (kNm/m) i krahut konsol, kur drejtimi te poli është hapësirë.</summary>
     public double[] Nib { get; } = new double[2];
+    /// <summary>Konsoli me traveta pas traut: sa hyjnë shufrat sipër në shtresën e tyre nga faqja e traut (mm), pa ankorimin; 0 = jo.</summary>
+    public double[,] RibIn { get; } = new double[2, 2];
+    /// <summary>Konsoli te një bashkim pa tra me një soletë që mbahet anash (muri ose trau paralel): sa larg është ajo mbështetje (mm); 0 = jo.</summary>
+    public double[,] SideIn { get; } = new double[2, 2];
     /// <summary>Ulja (EC2 7.4.2): l/d, kufiri me hekurin e vendosur dhe hapësira e llogaritjes (mm).</summary>
     public double LdAct { get; set; }
     public double LdLim { get; set; }
@@ -309,10 +313,10 @@ public static class SlabDesign
         return res;
     }
 
-    /// <summary>Lap me Next ≥ 0 = bashkimi me soletën tjetër pa tra ose mur poshtë; Step = fqinji është në tjetër kuotë.</summary>
-    sealed record EndInfo(SlabEnd K, P2 Face, P2 Far, P2 Tip, int Next, bool Step = false) { public bool Joint => K == SlabEnd.Lap && Next >= 0; }
-    /// <summary>Hapësira e një vije nga mbështetja në mbështetje, edhe nëpër bashkimet pa tra (Thru = panelet që kalon): Kind "hapësirë", "konsol" ose "pa".</summary>
-    sealed record Run1(string Kind, double Ln, EndInfo A, EndInfo B, List<int> Thru, bool Step = false) { public EndInfo E(int k) => k == 0 ? A : B; }
+    /// <summary>Lap me Next ≥ 0 = bashkimi me soletën tjetër pa tra ose mur poshtë; Step = fqinji është në tjetër kuotë; Rib = pas mbështetjes ka soletë me traveta në të njëjtën kuotë; Deep = shufra hyn në një tra ose mur paralel me të.</summary>
+    sealed record EndInfo(SlabEnd K, P2 Face, P2 Far, P2 Tip, int Next, bool Step = false, PlanSheet.SlabEl? Rib = null, bool Deep = false) { public bool Joint => K == SlabEnd.Lap && Next >= 0; }
+    /// <summary>Hapësira e një vije nga mbështetja në mbështetje, edhe nëpër bashkimet pa tra (Thru = panelet që kalon): Kind "hapësirë", "konsol" ose "pa"; Side = skaji ku soleta pas bashkimit mbahet anash, sa larg është mbështetja (0 = jo).</summary>
+    sealed record Run1(string Kind, double Ln, EndInfo A, EndInfo B, List<int> Thru, bool Step = false) { public EndInfo E(int k) => k == 0 ? A : B; public double[] Side { get; init; } = new double[2]; }
     static readonly EndInfo Nothing = new(SlabEnd.Free, default, default, default, -1);
     /// <summary>Kufiri i zonave (<see cref="EndInfo.Next"/>): shufra kalon me l0 të plotë, ose ndalet te kufiri.</summary>
     const int LapFull = -2, LapStop = -3;
@@ -504,10 +508,10 @@ public static class SlabDesign
                 return new EndInfo(hole ? SlabEnd.Hole : SlabEnd.Free, face, face, face, -1);
             }
             // kalimi nëpër mbështetjen (trarë dhe mure që takohen): dalja e fundit
-            var q = face;
+            var q = face; double wide = Math.Max(1200, 1.5 * fl.Beams.Where(b => Geo.Inside(b.Poly, face + dout * 40)).Select(b => b.W).DefaultIfEmpty().Max());   // trarët e gjerë 120 cm priten tërthor
             for (int it = 0; it < 8; it++)
             {
-                var x = q + dout * 2;
+                var x = q + dout * (it == 0 ? 4 : 2);   // mbështetja njihet deri 3 mm larg skajit të soletës
                 double best = -1;
                 for (int i = 0; i < obstacles.Count; i++)
                 {
@@ -519,11 +523,11 @@ public static class SlabDesign
                 }
                 if (best < 0) break;
                 q = x + dout * best;
-                if ((q - face).Len > 1200) break;
+                if ((q - face).Len > wide) break;
             }
             // muri paralel me shufrën (shufra hyn në fundin e tij): mbështetje anësore me gjerësi të zakonshme
-            if ((q - face).Len > 1200) return new EndInfo(SlabEnd.Edge, face, face + dout * 250, face + dout * 250, -1);
-            var far = q;
+            if ((q - face).Len > wide) return new EndInfo(SlabEnd.Edge, face, face + dout * 250, face + dout * 250, -1, Deep: true);
+            var far = q; PlanSheet.SlabEl? rib = null;
             foreach (var dd in new[] { 60.0, 160, 260 })
             {
                 var pr = far + dout * dd;
@@ -539,6 +543,7 @@ public static class SlabDesign
                 }
                 // soleta përtej në tjetër kuotë: shufrat e secilës mbarojnë me këmbë në tra, jo drejt nëpër shkallën
                 if (n >= 0) return Off(face - dout * 60, pr) ? new EndInfo(SlabEnd.Edge, face, far, far, n, true) : new EndInfo(SlabEnd.Cont, face, far, far, n);
+                if (PlanSheet.IsJoist(s.Kind) && Math.Abs((SlabAt(face - dout * 60)?.Z ?? s.Z) - s.Z) <= 50) rib = s;
                 if (!Designable(s.Kind)) break;
                 // buza e ngushtë e soletës përtej mbështetjes (pa panel): deri te skaji i saj
                 double tip = double.MaxValue;
@@ -547,7 +552,7 @@ public static class SlabDesign
                 if (tip < 1500) return new EndInfo(SlabEnd.Lip, face, far, pr + dout * tip, -1);
                 break;
             }
-            return new EndInfo(SlabEnd.Edge, face, far, far, -1);
+            return new EndInfo(SlabEnd.Edge, face, far, far, -1, Rib: rib);
         }
 
         Line? LineAt(P2 o, P2 w, double t)
@@ -684,8 +689,10 @@ public static class SlabDesign
         Run1 SpanAt(P2 o, P2 w)
         {
             var thru = new List<int>(); if (LineAt(o, w, 0) is not { } ln) return new("pa", 0, Nothing, Nothing, thru);
-            double len = (ln.B - ln.A).Len; var e = new[] { ln.EA, ln.EB }; bool step = false;
+            double len = (ln.B - ln.A).Len; var e = new[] { ln.EA, ln.EB }; bool step = false; var beside = new double[2];
             for (int k = 0; k < 2; k++)
+            {
+                (double Len, EndInfo At)? cross = null; bool level = true;
                 for (int it = 0; it < 12 && (e[k].Joint || e[k].K == SlabEnd.Hole); it++)
                 {
                     var d = k == 0 ? w * -1 : w;
@@ -696,12 +703,35 @@ public static class SlabDesign
                         var past = hole.MaxBy(q => q.Dot(d)); var f = e[k].Face + d * (past.Dot(d) - e[k].Face.Dot(d) + 60); if (InObs(f) || SlabAt(f) is null || LineAt(f, w, 0) is not { } y) break;
                         var t1 = k == 0 ? y.A : y.B; len += Math.Max(0, (t1 - e[k].Face).Dot(d)); e[k] = k == 0 ? y.EA : y.EB; continue;
                     }
-                    thru.Add(e[k].Next); step |= e[k].Step; var x = LineAt(e[k].Face + d * 60, w, 0) ?? LineAt(e[k].Face + d * 160, w, 0); if (x is null) { e[k] = e[k] with { K = SlabEnd.Free, Next = -1 }; break; }
+                    cross ??= (len, e[k]); level &= !e[k].Step; thru.Add(e[k].Next); step |= e[k].Step; var x = LineAt(e[k].Face + d * 60, w, 0) ?? LineAt(e[k].Face + d * 160, w, 0); if (x is null) { e[k] = e[k] with { K = SlabEnd.Free, Next = -1 }; break; }
                     var to = k == 0 ? x.A : x.B; len += Math.Max(0, (to - e[k].Face).Dot(d)); e[k] = k == 0 ? x.EA : x.EB;
                 }
+                // soleta pas bashkimit mbahet anash (mur ose tra paralel me vijën) më afër se ku mbaron vija: forca shkon atje me 45°, mbështetja merret b/2 pas bashkimit
+                if (cross is { } cj && level && Beside(cj.At.Face, k == 0 ? w * -1 : w) is { } b && b / 2 < len - cj.Len && (!Held(e[k].K) || b < (len - cj.Len) / 2))
+                {
+                    var far = cj.At.Face + (k == 0 ? w * -1 : w) * (b / 2); len = cj.Len + b / 2; beside[k] = b; e[k] = new EndInfo(SlabEnd.Cont, cj.At.Face, far, far, cj.At.Next);
+                }
+            }
             int ns = (Held(e[0].K) ? 1 : 0) + (Held(e[1].K) ? 1 : 0);
-            return new(ns == 2 ? "hapësirë" : ns == 1 ? "konsol" : "pa", len, e[0], e[1], thru, step);
+            return new(ns == 2 ? "hapësirë" : ns == 1 ? "konsol" : "pa", len, e[0], e[1], thru, step) { Side = beside };
         }
+        // sa larg anash e mbajnë soletën pas një bashkimi trau ose muri paralel me vijën: e njëjta anë 30 cm, 80 cm dhe 130 cm pas bashkimit
+        double? Beside(P2 at, P2 d)
+        {
+            var side = new double?[2]; int n = 0;
+            foreach (double t in new[] { 300.0, 800, 1300 })
+            {
+                if (LineAt(at + d * t, d.Perp, 0) is not { } x) return null; var o = at + d * t;
+                for (int k = 0; k < 2; k++) { double b = ((k == 0 ? x.A : x.B) - o).Len; side[k] = Held((k == 0 ? x.EA : x.EB).K) && (n == 0 || side[k] is not null) ? Math.Max(side[k] ?? 0, b) : null; }
+                n++;
+            }
+            return side[0] is { } a && side[1] is { } c ? Math.Min(a, c) : side[0] ?? side[1];
+        }
+        // As e përkuljes; mbi aftësinë e seksionit (μ ≥ 0.5) numri i fundëm i seksionit plot i shtypur, jo pafundësi: kontrolli bëhet me fjalë
+        double Bend(double m, double d) => WallDesign.AsBending(m, d, r) is var a && double.IsFinite(a) ? a : 1000 * Math.Max(1, d) * r.Fcd / r.Fyd;
+        // skajet te trau pas të cilit nuk vazhdon soletë e plotë (Rib = ka traveta në të njëjtën kuotë), një për çdo rresht 20 cm
+        List<EndInfo> BeamEnds(int pi, P2 w, P2 dout) => areas[pi].A.Cells.Where(q => !InObs(q)).GroupBy(q => (int)Math.Floor(q.Dot(w.Perp) / 200)).OrderBy(g => g.Key).Select(g => LineAt(g.MaxBy(q => q.Dot(dout)), w, 0)).Where(l => l is not null)
+            .Select(l => dout.Dot(w) < 0 ? l!.EA : l!.EB).Where(z => z.K == SlabEnd.Edge).ToList();
         P2[] Axes(int pi)
         {
             var (pn, pa) = areas[pi]; var w = Norm(pn.Dir.Unit); if (HandsOf(pn.S, pa).LastOrDefault(q => q.Ang is not null)?.Ang is { } turn) w = Norm(new P2(1, 0).Rot(turn * Math.PI / 180));
@@ -762,6 +792,7 @@ public static class SlabDesign
                 fd.Check(sl, new($"Kolona {lone.Mark} pa trarë brenda një soletë me trarë", "EC2 6.4, 9.4", "shpimi dhe momentet mbi kolonë nuk llogariten", "tra te kolona", false, "çoji trarët te kolona, ose ndaje atë fushë si soletë më vete (pa trarë)"));
 
         // ---- 1. panelet: ngarkesa, drejtimet, mbështetjet dhe momentet ----
+        var joists = new Lazy<List<PlanSheet.Panel>>(() => PlanSheet.Panels(fl, obstacles).Where(x => PlanSheet.IsJoist(x.S.Kind)).ToList()); var hogs = new List<(PlanSheet.SlabEl S, double U, Checks.CheckLine L)>();
         for (int pi = 0; pi < areas.Count; pi++)
         {
             var (pn, pa) = areas[pi];
@@ -785,7 +816,7 @@ public static class SlabDesign
                 for (int j = 0; j < 2; j++)
                 {
                     var ln = runs[j]; pd.Ln[j] = ln.Ln; pd.Kind[j] = ln.Kind;
-                    for (int e = 0; e < 2; e++) { pd.Ends[j, e] = ln.E(e).K; pd.Fixed[j, e] = Fixed(ln.E(e), pd.W[j]); }
+                    for (int e = 0; e < 2; e++) { pd.Ends[j, e] = ln.E(e).K; pd.Fixed[j, e] = Fixed(ln.E(e), pd.W[j]); if (ln.Kind == "konsol") pd.SideIn[j, e] = ln.Side[e]; }
                     if (ln.Kind == "hapësirë") { alpha[j] = pd.Conts(j) switch { 0 => 5, 1 => 2, _ => 1 }; leff[j] = ln.Ln + s.H; }
                     else if (ln.Kind == "konsol") { alpha[j] = 48; leff[j] = ln.Ln + s.H / 2; }
                     else alpha[j] = double.PositiveInfinity;
@@ -812,7 +843,7 @@ public static class SlabDesign
                     {
                         if (pd.Share[j] <= 0.1) continue;
                         if (runs[j].Step) fd.Check(s, new("Bashkimi me soletën në tjetër kuotë", "EC2 5.3.1", "pa tra ose mur poshtë", "momenti nuk kalon te shkalla", false, "vendos tra poshtë bashkimit"));
-                        if (runs[j].Kind == "konsol" && runs[j].Thru.Any(q => q != pi && Axes(q) is var aq && Geom(q).D[Math.Abs(aq[0].Dot(pd.W[j])) > 0.7 ? 1 : 0].Kind == "hapësirë"))
+                        if (runs[j].Kind == "konsol" && runs[j].Side.Max() == 0 && runs[j].Thru.Any(q => q != pi && Axes(q) is var aq && Geom(q).D[Math.Abs(aq[0].Dot(pd.W[j])) > 0.7 ? 1 : 0].Kind == "hapësirë"))
                             fd.Check(s, new("Ballkoni te buza pa tra", "EC2 5.3.1", $"{runs[j].Ln / 1000:0.0} m deri te mbështetja", "tra ose mur poshtë bashkimit", false, "vendos tra te buza e soletës që mban ballkonin"));
                     }
                     pd.Way = pd.Share[0] > 0.05 && pd.Share[1] > 0.05 ? "2 drejtime" : pd.Kind.Contains("konsol") ? "konsol" : "1 drejtim";
@@ -878,13 +909,42 @@ public static class SlabDesign
                 // mbi mbështetje: As,min, por jo më shumë se 1.2·As (EC2 9.2.1.1(1), shënimi 2); rrjeta minimale që i mungon ≤ 3% mjafton
                 double Over(double a) { if (a <= 0 || s.Kind == SlabKind.Raft) return a; double v = Math.Max(a, Math.Min(asMin, 1.2 * a)); return a <= minMesh && v <= 1.03 * minMesh ? Math.Min(v, minMesh) : v; }
                 bool bends = pd.Kind[j] != "pa" && (pd.MSpan[j] > 0 || pd.MSup[j, 0] > 0 || pd.MSup[j, 1] > 0);
-                double ab = WallDesign.AsBending(pd.MSpan[j], dj, r);
+                double ab = Bend(pd.MSpan[j], dj);
                 pd.AsBot[j] = Math.Max(ab, bends || s.Kind == SlabKind.Raft ? asMin : 0);
-                for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Max(Over(WallDesign.AsBending(pd.MSup[j, e], dj, r)), Midas(req?.AsTop, j));
+                for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Max(Over(Bend(pd.MSup[j, e], dj)), Midas(req?.AsTop, j));
                 pd.AsBot[j] = Math.Max(pd.AsBot[j], Midas(req?.AsBot, j));
                 // radieri: rrjetat e njëjta poshtë e sipër – hapësira (sipër) dhe shiriti i mesit mbi vijat e kolonave (poshtë)
-                if (s.Kind == SlabKind.Raft) pd.AsBot[j] = Math.Max(pd.AsBot[j], Math.Max(WallDesign.AsBending(pd.MidTop[j], dj, r), Midas(req?.AsTop, j)));
+                if (s.Kind == SlabKind.Raft) pd.AsBot[j] = Math.Max(pd.AsBot[j], Math.Max(Bend(pd.MidTop[j], dj), Midas(req?.AsTop, j)));
             }
+            // momenti mbi aftësinë e seksionit me hekur vetëm në tërheqje: kontroll me fjalë, hekuri mbetet ai më i dendur që vizatohet
+            var lim = new[] { double.MaxValue, double.MaxValue };
+            if (s.Kind != SlabKind.Raft)
+                for (int j = 0; j < 2; j++)
+                {
+                    double dj = j == main ? d1 : d2, cap = 0.5 * dj * dj * r.Fcd / 1000, most = Urim.Area(dias.Max()) * 1000 / r.SlabSpacing.Min(), m = new[] { pd.MSpan[j], pd.MSup[j, 0], pd.MSup[j, 1], pd.Nib[j], pd.Flat ? pd.MidTop[j] : 0 }.Max(); if (m < cap) continue; lim[j] = most;
+                    pd.AsBot[j] = Math.Min(pd.AsBot[j], most); for (int e = 0; e < 2; e++) pd.AsSup[j, e] = Math.Min(pd.AsSup[j, e], most);
+                    fd.Check(s, new($"Aftësia e seksionit në përkulje, {(pd.Kind[j] == "konsol" ? "konsoli" : "drita")} {pd.Ln[j] / 1000:0.0} m", "EC2 6.1", $"M = {m:0} kNm/m", $"≤ {cap:0} kNm/m (h = {Num.Cm(s.H)} cm)", false, $"momenti kalon aftësinë e seksionit h = {Num.Cm(s.H)} cm: rrit trashësinë ose vendos tra"));
+                }
+            // konsoli me traveta pas traut (e njëjta kuotë): hekuri sipër hyn drejt në shtresën e tyre dhe momentin e mbajnë brinjët
+            if (!pd.Flat && s.Kind != SlabKind.Raft)
+                for (int j = 0; j < 2; j++)
+                    for (int e = 0; e < 2 && pd.Kind[j] == "konsol"; e++)
+                    {
+                        if (pd.MSup[j, e] <= 0 || pd.Ends[j, e] != SlabEnd.Edge) continue; var dout = pd.W[j] * (e == 0 ? -1 : 1); var ends = BeamEnds(pi, pd.W[j], dout).Where(z => z.Rib is not null).ToList(); if (ends.Count == 0) continue;
+                        var en = ends[ends.Count / 2]; var rib = en.Rib!; var at = en.Far + dout * 150; var jr = r.WithJoist(rib.Joist); double wi = jr.JoistRib + jr.JoistBlock, dj = j == main ? d1 : d2, dRib = Math.Min(Math.Max(dj, rib.H - (s.H - dj)), rib.H - c - (jr.JoistPrecast ? 13 : jr.JoistStirrupDia + jr.JoistRibTopDia / 2.0)), mRib = pd.MSup[j, e] * wi / 1000;
+                        if (PlanSheet.ClearAlong(at, dout, fl, obstacles) is not { } back) continue; double lb = ((back.B - back.A).Len + rib.H) / 1000; string over = fl.Beams.FirstOrDefault(b => Geo.Inside(b.Poly, en.Face + dout * 40)) is { } bm ? $"trau {bm.Label}" : "muri";
+                        double gRib = JoistDesign.SelfG(jr, rib.Kind == SlabKind.JoistCross, rib.H) + r.SlabG2, la = lb, part = 1;
+                        // traveta në dy drejtime: pjesa e brinjës pingul me traun (l⁴), si te llogaria e tyre
+                        if (rib.Kind == SlabKind.JoistCross && PlanSheet.ClearAlong((back.A + back.B) / 2, dout.Perp, fl, obstacles) is { } side) { la = ((side.B - side.A).Len + rib.H) / 1000; part = Math.Pow(la, 4) / (Math.Pow(la, 4) + Math.Pow(lb, 4)); }
+                        double qRib = (1.35 * gRib + 1.5 * r.SlabQ) * wi / 1000 * Math.Max(0.2, part);
+                        // zona me moment negativ pas traut: Mk·(1 − x/L) = g·x·(L − x)/2, me ngarkesën e përhershme të travetave që e lehtëson; plus zhvendosja al = d (EC2 9.2.1.3)
+                        pd.RibIn[j, e] = Math.Max(pd.Ln[j], Math.Min(lb * 1000, 2 * pd.MSup[j, e] / (gRib * lb) * 1000 + dRib));
+                        bool along = joists.Value.FirstOrDefault(x => x.S == rib && x.Area.Contains(at)) is not { } jp || PlanSheet.JoistDirs(jp).Any(u => Math.Abs(u.Dot(dout)) > 0.9);
+                        if (!along) { hogs.Add((s, 1e6, new($"Konsoli {pd.Ln[j] / 1000:0.0} m mbi {over}, traveta pas", "EC2 5.3.2", "brinjët janë paralele me traun", $"brinjë pingul me traun ose brez i plotë {Num.Cm(Num.Up(pd.Ln[j], 100))} cm", false, "kthe travetat pingul me traun ose bëj brez të plotë pas tij"))); continue; }
+                        var hog = JoistDesign.Hogging(jr, mRib, qRib, lb, dRib, pd.AsSup[j, e] * wi / 1000); pd.AsSup[j, e] = Math.Max(pd.AsSup[j, e], Math.Min(hog.As * 1000 / wi, Urim.Area(dias.Max()) * 1000 / r.SlabSpacing.Min()));
+                        hogs.Add((s, Math.Max(mRib / hog.MRd, hog.V / hog.VRd), new($"Konsoli {pd.Ln[j] / 1000:0.0} m mbi {over}, traveta pas", "EC2 6.1, 6.2", $"M = {mRib:0.0} kNm, V = {hog.V:0.0} kN për brinjë" + (hog.Band > 0 ? $" → brez i plotë {Num.Cm(hog.Band)} cm pas traut" : ""),
+                            hog.Band > 0 ? $"≤ {Num.Cm(400 * lb)} cm (brinja vetë {hog.MRd:0.0} kNm, {hog.VRd:0.0} kN)" : $"≤ {hog.MRd:0.0} kNm, {hog.VRd:0.0} kN", hog.Band <= 400 * lb, "tra më i afërt, konsol më i shkurtër ose soletë e plotë pas traut")));
+                    }
             // ulja (EC2 7.4.2): drejtimi që mban më shumë; kur l/d nuk kalon, hekuri i tij rritet deri SlabDeflMore herë (310/σs)
             int jd = pd.Flat ? (pd.Ln[0] >= pd.Ln[1] ? 0 : 1) : pd.Share[0] >= pd.Share[1] ? 0 : 1; double asDefl = 0, ldNet = 0;
             if (s.Kind != SlabKind.Raft && !(pd.Flat && pd.Transfer) && pd.Kind[jd] != "pa" && pd.Ln[jd] > 0)
@@ -906,11 +966,11 @@ public static class SlabDesign
                 // rrjeta e sipërme: minimale, ≥ 25% e hapësirës (EC2 9.3.1.2(2)); konsoli e merr të gjithë momentin
                 double top = Math.Max(minMesh, 0.25 * pd.AsBot[j]);
                 if (pd.Kind[j] == "konsol") top = Math.Max(top, Math.Max(pd.AsSup[j, 0], pd.AsSup[j, 1]));
-                if (pd.Nib[j] > 0) top = Math.Max(top, WallDesign.AsBending(pd.Nib[j], j == main ? d1 : d2, r));
+                if (pd.Nib[j] > 0) top = Math.Max(top, Bend(pd.Nib[j], j == main ? d1 : d2));
                 // pa trarë: rrjeta e sipërme mban shiritin e mesit; shtesat mbi kolonat bëjnë pjesën tjetër
-                if (pd.Flat) top = Math.Max(top, WallDesign.AsBending(pd.MidTop[j], j == main ? d1 : d2, r));
+                if (pd.Flat) top = Math.Max(top, Bend(pd.MidTop[j], j == main ? d1 : d2));
                 if (s.Kind == SlabKind.Raft) top = pd.AsBot[j];
-                pd.AsTop[j] = top;
+                pd.AsTop[j] = Math.Min(top, lim[j]);
                 pd.Bot[j] = Pick(pd.AsBot[j], dias, r.SlabSpacing);
                 pd.Top[j] = Pick(pd.AsTop[j], dias, r.SlabSpacing);
                 if (s.Kind == SlabKind.Raft && r.RaftMeshDia > 0 && r.RaftMeshSpacing > 0)
@@ -941,9 +1001,12 @@ public static class SlabDesign
                 for (int j = 0; j < 2; j++)
                     for (int e = 0; e < 2 && pd.Kind[j] == "konsol" && pd.Kind[1 - j] != "hapësirë"; e++)
                     {
-                        if (pd.Ends[j, 1 - e] != SlabEnd.Free || pd.Ends[j, e] != SlabEnd.Edge || pd.MSup[j, e] <= 0 || Geom(pi).D[j].E(e) is not { Step: false } en || wallPolys.Any(q => Geo.DistToPoly(q, en.Face) < 60 || Geo.Inside(q, en.Face)) || InWallPast(en, pd.W[j] * (e == 0 ? -1 : 1))) continue;
+                        if (pd.Ends[j, 1 - e] != SlabEnd.Free || pd.Ends[j, e] != SlabEnd.Edge || pd.MSup[j, e] <= 0 || Geom(pi).D[j].E(e) is not { Step: false } en) continue;
+                        // vetëm rreshtat pa asgjë pas; kur anash ka traveta, boshllëku deri 1 m (kolona, trau paralel) kalohet nga shufrat fqinje
+                        var back = BeamEnds(pi, pd.W[j], pd.W[j] * (e == 0 ? -1 : 1)); int at0 = 0, most0 = back.Count; if (back.Any(z => z.Rib is not null || z.Deep)) { most0 = 0; for (int q = 0, run = 0; q < back.Count; q++) { run = back[q] is { Rib: null, Deep: false } ? run + 1 : 0; if (run > most0) (most0, at0) = (run, q - run + 1); } if (most0 <= 5) continue; en = back[at0 + most0 / 2]; }
+                        if (wallPolys.Any(q => Geo.DistToPoly(q, en.Face) < 60 || Geo.Inside(q, en.Face)) || InWallPast(en, pd.W[j] * (e == 0 ? -1 : 1))) continue;
                         if (fl.Beams.FirstOrDefault(b => !b.Free && (Geo.Inside(b.Poly, en.Face + pd.W[j] * (e == 0 ? -40 : 40)))) is not { } bm || bm.H <= 0) continue;
-                        var n = pd.W[j].Perp; double lw = Math.Min(bm.Ln > 0 ? bm.Ln : 1e9, pa.Cells.Max(q => q.Dot(n)) - pa.Cells.Min(q => q.Dot(n)) + G) / 1000, T = pd.MSup[j, e] * lw / 2;
+                        double lw = Math.Min(bm.Ln > 0 ? bm.Ln : 1e9, most0 * 200.0) / 1000, T = pd.MSup[j, e] * lw / 2;
                         double tef = bm.W * bm.H / (2 * (bm.W + bm.H)), trd = 2 * (bm.W - tef) * (bm.H - tef) * tef * 0.7 * Eurocode.Fctm(fck) / Eurocode.GammaC / 1e6; if (T <= 0.25 * trd) continue;
                         fd.Check(s, new($"Konsoli {pd.Ln[j] / 1000:0.0} m nga trau {bm.Label}, pa soletë pas", "EC2 6.3.1(1)", $"përdredhje T ≈ {T:0} kNm (TRd,c = {trd:0} kNm)", "trau nuk ka stafa për përdredhje", false, "soletë pas traut, mur, ose stafa të llogaritura për T"));
                     }
@@ -964,6 +1027,8 @@ public static class SlabDesign
             if (ldNet > 0) pd.LdLim = ldNet * Math.Min(r.SlabDeflMore, (pd.Kind[jd] == "konsol" ? pd.ProvTop(jd) : pd.ProvBot(jd)) / asDefl);
             fd.Panels.Add(pd);
         }
+        // travetat pas konsoleve: një rresht për çdo soletë, konsoli më i keq
+        foreach (var g in hogs.GroupBy(x => x.S)) fd.Check(g.Key, g.MaxBy(x => (x.L.Ok ? 0 : 1e9) + x.U).L);
         // zgjedhjet për redaktorin live: për çdo soletë rrjetat e panelit më të ngarkuar, sipas drejtimit global X/Y
         foreach (var g in fd.Panels.Where(x => x.P.S.Id.Length > 0).GroupBy(x => x.P.S.Id))
         {
@@ -1171,6 +1236,15 @@ public static class SlabDesign
                             switch (e.K)
                             {
                                 // konsoli pa vazhdim drejt (tra pa soletë pas, ose soleta tjetër në tjetër kuotë): këmba plotëson ankorimin në tra
+                                // konsoli te bashkimi me një soletë që mbahet anash: shufrat kalojnë mbështetjen e saj me lbd
+                                case SlabEnd.Lap when !bottom && e.Joint && !e.Step && pd.SideIn[j, dout.Dot(w) > 0 ? 1 : 0] is > 0 and var aside:
+                                    double far1 = Num.Up(aside + Eurocode.Anchorage(dia, fck, fyk, bent: false), 50), near = double.MaxValue; var pk = e.Face + dout * 60;
+                                    foreach (var o in obstacles.Concat(fl.Slabs.SelectMany(x => x.Holes.Prepend(x.Outer)))) foreach (var h in PlanSheet.RayAll(o, pk, dout)) { double t = (h - pk).Dot(dout); if (t > 1 && t < near) near = t; }
+                                    return (e.Face + dout * Math.Max(Num.Up(lap / 2, 50), Math.Min(far1, Num.Down(near + 60 - c, 50))), 0, true);
+                                case SlabEnd.Edge when !bottom && e.Rib is not null && pd.Kind[j] == "konsol" && pd.RibIn[j, dout.Dot(w) > 0 ? 1 : 0] is > 0 and var into:
+                                    double full = Math.Max(into, Num.Up(Eurocode.Anchorage(dia, fck, fyk, bent: false) + s.H, 50)), stop = double.MaxValue; var pj = e.Far + dout * 60;
+                                    foreach (var o in obstacles.Concat(fl.Slabs.SelectMany(x => x.Holes.Prepend(x.Outer)))) foreach (var h in PlanSheet.RayAll(o, pj, dout)) { double t = (h - pj).Dot(dout); if (t > 1 && t < stop) stop = t; }
+                                    return (e.Far + dout * Math.Min(full, Num.Down(stop + 60 - c - 50, 50)), 0, true);
                                 case SlabEnd.Edge: return (e.Far - dout * c, bottom ? 0 : -(pd.Kind[j] == "konsol" ? Hook(dia, e, leg, c) : leg), false);
                                 case SlabEnd.Cont:
                                     if (bottom) return (e.Far - dout * c, 0, false);
@@ -1194,7 +1268,7 @@ public static class SlabDesign
                             }
                         }
                         var (pa_, la, xa) = End(ln.EA, w * -1);
-                        var (pb_, lb, xb) = End(ln.EB, w);
+                        var (pb_, lb, xb) = End(ln.EB, w); var (ka, kb) = (xa && ln.EA.K == SlabEnd.Edge ? SlabEnd.Cont : ln.EA.K, xb && ln.EB.K == SlabEnd.Edge ? SlabEnd.Cont : ln.EB.K);
                         // gjatësia në 5 cm: me zgjatim → zgjatet ai skaj; përndryshe shkurtohet në mes (mbulesa rritet ≤ 2.5 cm)
                         double l0 = (pb_ - pa_).Dot(w);
                         if (l0 < 200) continue;
@@ -1213,10 +1287,10 @@ public static class SlabDesign
                         // > 12 m: shufra të plota në mes, prerja te e para dhe e fundit; rreshtat fqinjë i kanë bashkimet ≥ 1.3·l0 larg
                         if (total <= r.MaxBarLength)
                         {
-                            bars.Add((0, new SlabBar(ln.T, pa_, pb_, la, lb, total, ln.EA.K, ln.EB.K)));
+                            bars.Add((0, new SlabBar(ln.T, pa_, pb_, la, lb, total, ka, kb)));
                             continue;
                         }
-                        longs.Add(new LongRow(ln.T, (int)Math.Round((ln.T - tRow) / sp), pa_, pb_, la, lb, lr, ln.EA.K, ln.EB.K, slope > 1e-4));
+                        longs.Add(new LongRow(ln.T, (int)Math.Round((ln.T - tRow) / sp), pa_, pb_, la, lb, lr, ka, kb, slope > 1e-4));
                     }
                     CutRows(longs, bars, w, sp, Num.Up(lap, 50), r.MaxBarLength, r.StockLength, few);
                     Group(fd, bars, layer, SlabSet.Mesh, w, dia, sp, pi);
@@ -1257,7 +1331,7 @@ public static class SlabDesign
             {
                 var (dia0, sp) = pd.Top[j]; var w = pd.W[j]; var n = w.Perp; double a = pd.Ln[1 - j], m = Math.Max(pd.MSup[j, 0], pd.MSup[j, 1]); var ts = Geom(pi).Free.Select(q => q.Dot(n)).Distinct().ToList();
                 bool Near(double t) => ts.Any(x => Math.Abs(x - t) <= a); var rows = Lines(pi, j, sp).Where(l => Near(l.T) && (Held(l.EA.K) || Held(l.EB.K))).ToList(); if (rows.Count == 0 || m <= 0) continue;
-                double need = WallDesign.AsBending(1.5 * m, pd.H - c - 1.5 * dia0, r), extra = need - pd.ProvTop(j); var dias = r.SlabDia.Select(x => (double)x).ToArray(); double dia = extra <= 1 ? 0 : dias.FirstOrDefault(d => Urim.Area(d) * 1000 / sp >= extra); if (extra > 1 && dia == 0) dia = dias[^1];
+                double need = Bend(1.5 * m, pd.H - c - 1.5 * dia0), extra = need - pd.ProvTop(j); var dias = r.SlabDia.Select(x => (double)x).ToArray(); double dia = extra <= 1 ? 0 : dias.FirstOrDefault(d => Urim.Area(d) * 1000 / sp >= extra); if (extra > 1 && dia == 0) dia = dias[^1];
                 if (dia > 0)
                 {
                     var bars = fd.Sets.Where(x => x.Role == SlabSet.Mesh && x.Layer == SlabLayer.Top && x.Panel == pi && Math.Abs(x.W.Dot(w)) > 0.95).SelectMany(x => x.Bars).Where(b => rows.Any(l => Math.Abs(l.T - b.T) < 1))
@@ -1440,7 +1514,7 @@ public static class SlabDesign
                 double bLo = Math.Min((Size(bd.Tc, n) + 2 * d) / 2, Reach(bd.Tc.C, n * -1, false) - c);
                 double bHi = Math.Min((Size(bd.Tc, n) + 2 * d) / 2, Reach(bd.Tc.C, n, false) - c);
                 double bw = bLo + bHi;
-                double need = WallDesign.AsBending(M / (bw / 1000), d, r), extra = need - pd.ProvBot(j);
+                double need = Bend(M / (bw / 1000), d), extra = need - pd.ProvBot(j);
                 var at = At(botAt, bd.Tc);
                 at[j] = Math.Max(at[j], pd.ProvBot(j));
                 string bname = $"{bd.Tc.Mark} ({(Math.Abs(w.X) >= Math.Abs(w.Y) ? "X" : "Y")})";
@@ -1589,12 +1663,12 @@ public static class SlabDesign
                     }
                     double mcs = r.FlatColNeg * coef * pd.M0[j] / (csW / 1000);
                     // mbi pllakën d + hD; te skaji i saj d e soletës me momentin atje: M(ξ)/Mneg = 1 − 4(ξ − ξ²)/coef
-                    double need = WallDesign.AsBending(mcs, d, r), dropHalf = 0;
+                    double need = Bend(mcs, d), dropHalf = 0;
                     if (dropFlex.Contains(col))
                     {
                         var dp = col.Head!.DropPoly!;
                         double xd = Math.Min(HalfP(dp, col.C, w), HalfP(dp, col.C, w * -1)) - cw / 2, xi = Math.Clamp(xd / l1, 0, 0.5);
-                        need = Math.Max(WallDesign.AsBending(mcs, d + col.Head.Cap.DropT, r), WallDesign.AsBending(mcs * Math.Max(0, 1 - 4 * (xi - xi * xi) / coef), d, r));
+                        need = Math.Max(Bend(mcs, d + col.Head.Cap.DropT), Bend(mcs * Math.Max(0, 1 - 4 * (xi - xi * xi) / coef), d));
                         dropHalf = Math.Max(HalfP(dp, col.C, w), HalfP(dp, col.C, w * -1));
                     }
                     double flex = need; need = Math.Max(need, needAs.GetValueOrDefault(col));   // shpimi kontrollohet më vete (Punch)
@@ -1908,7 +1982,7 @@ public static class SlabDesign
                     double cw = Size(col, w);
                     bool edgeW = Reach(col.C, w) - cw / 2 < 2 * dB || Reach(col.C, w * -1) - cw / 2 < 2 * dB;
                     double mcs = r.FlatColNeg * (edgeW ? 0.26 : 0.70) * pd.M0[j] / (pd.ColStrip / 1000);
-                    double flex = WallDesign.AsBending(mcs, dB, r), need = Math.Max(flex, needAs.GetValueOrDefault(col));
+                    double flex = Bend(mcs, dB), need = Math.Max(flex, needAs.GetValueOrDefault(col));
                     double extra = need - pd.ProvBot(j);
                     void Need() => fd.Needs.Add(new SlabNeed { Kind = "kolona", Panel = pi, J = j, W = w, Layer = SlabLayer.Bottom, Need = flex, Prov = at[j], Half = pd.ColStrip / 2, Pts = { col.C }, Col = col, Name = col.Mark });
                     if (extra <= 1) { Need(); continue; }
@@ -1970,7 +2044,7 @@ public static class SlabDesign
                 double M = sa.Span && sb2.Span ? Mi(Math.Max(sa.L, sb2.L))
                          : sa.Span || sb2.Span ? Math.Max(0.26 / 0.70 * Mi(sa.Span ? sa.L : sb2.L), Lip(sa.Span ? sb2.L : sa.L))
                          : Lip(Math.Max(sa.L, sb2.L));
-                double extra = Math.Max(WallDesign.AsBending(M, dB, r), needW.GetValueOrDefault(wq)) - prov;
+                double extra = Math.Max(Bend(M, dB), needW.GetValueOrDefault(wq)) - prov;
                 if (extra <= 1) continue;
                 var (dd, per) = Choose(extra, bsp);
                 double lfar = Math.Max(sa.Span ? sa.L : 0, sb2.Span ? sb2.L : 0);
@@ -2694,7 +2768,7 @@ public static class SlabDesign
         if (!st.Bars.All(b => Fits(st.Bars[0], b, w) || Math.Abs(b.Length - st.Bars[0].Length) < 1 && Math.Abs((b.S - st.Bars[0].S).Dot(w)) <= 5)) return;
         double s0 = st.Bars.Min(b => b.S.Dot(w)), e0 = st.Bars.Max(b => b.E.Dot(w)), s1 = st.Bars.Max(b => b.S.Dot(w)), e1 = st.Bars.Min(b => b.E.Dot(w));
         // skaji më i largët mund të bjerë jashtë betonit te shufrat e tjera (kolona më e gjerë se trari, mbështetja me kënd): deri 10 cm merret skaji i brendshëm, më shumë mbeten gjatësi të ndryshme
-        bool In(P2 q) => own is not null && Geo.Inside(own.Outer, q) || fl.Beams.Any(x => Geo.Inside(x.Poly, q)) || fl.Cuts.Any(x => Geo.Inside(x.Poly, q));
+        bool In(P2 q) => own is not null && Geo.Inside(own.Outer, q) || fl.Beams.Any(x => Geo.Inside(x.Poly, q)) || fl.Cuts.Any(x => Geo.Inside(x.Poly, q)) || st.Layer == SlabLayer.Top && st.Bars.Any(b => b.KS == SlabEnd.Cont || b.KE == SlabEnd.Cont) && fl.Slabs.Any(x => PlanSheet.IsJoist(x.Kind) && Geo.Inside(x.Outer, q));
         if (st.Bars.Any(b => Sup(b.KS) && !In(b.S - w * (b.S.Dot(w) - s0)))) { if (s1 - s0 > 100) return; s0 = s1; }
         if (st.Bars.Any(b => Sup(b.KE) && !In(b.E + w * (e0 - b.E.Dot(w))))) { if (e0 - e1 > 100) return; e0 = e1; }
         var nb = st.Bars.Select(b =>

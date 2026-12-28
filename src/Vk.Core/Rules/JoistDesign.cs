@@ -70,6 +70,8 @@ public sealed class JoistDir
     public double[] VRds { get; } = new double[2];
     /// <summary>Pas mbështetjes k paneli fqinj është konsol: shufrat sipër shkojnë deri në majën e tij.</summary>
     public bool[] NbTip { get; } = new bool[2];
+    /// <summary>Pas mbështetjes k është një ballkon i plotë në konsol, në të njëjtën kuotë: momenti i tij te trau (kNm/m; 0 = jo). Hekurin sipër e sjell vetë ballkoni.</summary>
+    public double[] Hog { get; } = new double[2];
     /// <summary>Konsol: një skaj i lirë dhe tjetri i mbështetur; −1 = jo.</summary>
     public int Tip => Ends[0] == JoistEnd.Free && Ends[1] != JoistEnd.Free ? 0 : Ends[1] == JoistEnd.Free && Ends[0] != JoistEnd.Free ? 1 : -1;
     /// <summary>Qendrat e stafave nga faqja e majtë e mbështetjes (mm).</summary>
@@ -210,6 +212,8 @@ public static partial class JoistDesign
                             {
                                 // buza e ngushtë përtej traut (më pak se një hap travetash) derdhet e plotë dhe nuk është vazhdim
                                 if (PlanSheet.ClearAlong(probe, dr.W, fl, obstacles) is { } nar && (nar.B - nar.A).Len < 0.9 * pn.I) dr.Ends[k] = JoistEnd.Edge;
+                                // ballkoni i plotë në konsol: nuk është vazhdim për brinjën, momenti i tij shtyp fundin e brinjës; shufrat e tij hyjnë vetë në shtresë
+                                else if (Balcony(p, r, fl, obstacles, pn, probe, k == 0 ? dr.W * -1 : dr.W) is > 0 and var mh) { dr.Ends[k] = JoistEnd.Edge; dr.Hog[k] = mh; }
                                 continue;
                             }
                             var nd = nb.Dirs.FirstOrDefault(x => Math.Abs(x.W.Dot(dr.W)) > 0.9);
@@ -427,6 +431,37 @@ public static partial class JoistDesign
     // projektimi
     // ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>Momenti (kNm/m) i ballkonit të plotë në konsol pas traut; 0 kur aty s'ka ballkon, kur është në tjetër kuotë ose kur mbahet edhe nga ana tjetër.</summary>
+    static double Balcony(VkProject p, Urim r, PlanSheet.Floor fl, List<IReadOnlyList<P2>> obs, JoistPanel pn, P2 at, P2 dout)
+    {
+        PlanSheet.SlabEl? On(P2 q) => fl.Slabs.Where(s => Geo.Inside(s.Outer, q) && !s.Holes.Any(h => Geo.Inside(h, q))).MinBy(s => Math.Abs(Geo.Area(s.Outer)));
+        bool Sup(P2 q) => obs.Any(o => Geo.Inside(o, q) || Geo.DistToPoly(o, q) < 90);
+        if (On(at) is not { Kind: SlabKind.Solid or SlabKind.Other } s || Math.Abs(s.Z - pn.S.Z) > 50 || PlanSheet.ClearAlong(at, dout, fl, obs) is not { } cl) return 0;
+        var far = (cl.A - at).Dot(dout) > (cl.B - at).Dot(dout) ? cl.A : cl.B; if (Sup(far) || On(far + dout * 60) is not null) return 0;
+        double len = (cl.A - cl.B).Len; if (PlanSheet.ClearAlong((cl.A + cl.B) / 2, dout.Perp, fl, obs) is { } ac && (ac.A - ac.B).Len < 2.5 * len && Sup(ac.A) && Sup(ac.B)) return 0;   // lozha mes dy mureve
+        double l = (len + s.H / 2) / 1000, q0 = Math.Max(r.SlabQ, r.SlabQOther);
+        var ld = PlanSheet.PanelAreas(fl, obs, only: s.Id).Where(x => x.P.S == s && x.A.Contains(at)).Select(x => x.A).FirstOrDefault() is { } a ? Loads.Design(p, r, fl, a, r.SlabG2, q0) : new AreaLoad(r.SlabG2, q0, false, 0);
+        return (1.35 * (25 * s.H / 1000 + ld.G) + 1.5 * ld.Q) * l * l / 2 + 1.35 * r.SlabEdgeG * l;
+    }
+
+    /// <summary>
+    /// Brinja pas një konsoli të plotë (EC2 6.1, 6.2): momenti m (kNm për brinjë) shtyp fundin e brinjës bw, prerja rritet me m/L. As = hekuri sipër për brinjë;
+    /// Band = brezi i plotë nga faqja e traut deri ku brinja e mban vetë momentin dhe prerjen (0 = nuk duhet); MRd dhe VRd janë të brinjës.
+    /// </summary>
+    internal static (double As, double Band, double V, double MRd, double VRd) Hogging(Urim r, double m, double q, double l, double d, double asl)
+    {
+        double bw = r.JoistRib, fcd = 0.85 * r.Fck / 1.5, mu = m * 1e6 / (bw * d * d * fcd), z = mu < 0.295 ? d * (1 - 0.5 * (1 - Math.Sqrt(1 - 2 * mu))) : 0.82 * d, need = m * 1e6 / (z * r.Fyd), mr = 0.295 * bw * d * d * fcd / 1e6, v = q * l / 2 + m / l;
+        double vr = VRdc(Math.Max(asl, need), bw, d, r.Fck), z0 = 0.9 * d;
+        if (!r.JoistPrecast && r.JoistStirrupDia > 0) vr = Math.Max(vr, Math.Min(bw * z0 * 0.6 * (1 - r.Fck / 250) * (r.Fck / 1.5) / 2 / 1000, 2 * Urim.Area(r.JoistStirrupDia) / CastSteps[^1] * z0 * r.Fyd / 1000));
+        double band = v > vr ? (v - vr) / q : 0; if (m > mr) { double disc = v * v - 2 * q * (m - mr); band = Math.Max(band, disc > 0 ? (v - Math.Sqrt(disc)) / q : l); }
+        return (need, band > 0.001 ? Math.Ceiling(band * 1000 / r.JoistBandStep) * r.JoistBandStep : 0, v, mr, vr);
+    }
+    /// <summary>Pesha vetjake e soletës me traveta (kN/m²).</summary>
+    internal static double SelfG(Urim r, bool cross, double h)
+    {
+        double i = r.JoistRib + r.JoistBlock, bw = r.JoistRib, s = r.JoistTopping, hb = h - s; return (cross ? 25 * (s + hb * (2 * bw * i - bw * bw) / (i * i)) : 25 * (bw * hb / i + s)) / 1000 + (r.JoistBrick ? r.JoistBrickG * hb / 1000 * (cross ? Math.Pow((i - bw) / i, 2) : (i - bw) / i) : 0);
+    }
+
     static double KMarcus(JoistDir d) => d.Ends.All(e => e == JoistEnd.Free) ? 1e9 : d.Tip >= 0 ? 48 : d.Ends.Count(e => e == JoistEnd.Cont) switch { 0 => 5, 1 => 2, _ => 1 };
 
     static double VRdc(double asl, double b, double d, double fck)
@@ -496,6 +531,8 @@ public static partial class JoistDesign
                 var e = SlabFeet.Along(spots, h, C(0), C(1), pc.Cells.Min(x => x.Dot(n)) - pc.G / 2, pc.Cells.Max(x => x.Dot(n)) + pc.G / 2); double m = i / 1000;
                 if (dr.Tip < 0) dr.MSpan += e.Span * m; if (S(0)) dr.MSup[0] += e.SupA * m; if (S(1)) dr.MSup[1] += e.SupB * m; for (int k = 0; k < 2; k++) if (S(k)) dr.V[k] += e.V * m;
             }
+            // ballkoni pas traut: momenti i tij rrit prerjen e brinjës te ai trau (M/L)
+            for (int k = 0; k < 2; k++) if (dr.Hog[k] > 0) dr.V[k] += dr.Hog[k] * i / 1000 / l;
             dr.StDia = cast ? r.JoistStirrupDia : 0;
             dr.StS = pn.Cross ? pn.I : r.JoistStirrupSpacing;
             var ms = cast ? ManualValues.Stirrups(man, "stafat") : null;
@@ -535,8 +572,10 @@ public static partial class JoistDesign
                 dr.Top[k] = pick.N > 0 ? pick : (2, cast ? CastDias[^1] : 16);
                 if (ManualValues.Bars(man, dr.Zone ? "konsola" : "sipër") is { } mt) { dr.Top[k] = mt; pn.Manual = true; }
                 // brezi i plotë: prerja (pa stafa) dhe shtypja në brinjë (μ > 0.295)
-                dr.VRdc[k] = VRdc(dr.AsTopProv(k), bw, dr.DTop, fck);
-                dr.VRdcFull[k] = VRdc(dr.AsTopProv(k), i, dr.DTop, fck);
+                double mHog = dr.Hog[k] * i / 1000, asHog = mHog > 0 ? mHog * 1e6 / (0.9 * dr.DTop * fyd) : 0;   // hekuri i ballkonit në shtresë punon për të njëjtën brinjë
+                dr.VRdc[k] = VRdc(dr.AsTopProv(k) + asHog, bw, dr.DTop, fck);
+                dr.VRdcFull[k] = VRdc(dr.AsTopProv(k) + asHog, i, dr.DTop, fck);
+                if (mHog > M) { M = mHog; mu = M * 1e6 / (bw * dr.DTop * dr.DTop * fcd); }
                 double band = dr.V[k] > dr.VRdc[k] ? (dr.V[k] - dr.VRdc[k]) / q * 1000 : 0;
                 if (dr.StDia > 0)
                 {
