@@ -926,6 +926,13 @@ public static class SlabSheet
                         chosen = c; break;
                     }
                 }
+            // ende asgjë: rrjetë e dendur vendesh përreth, më i afërti që nuk prek asnjë shkrim
+            if (chosen is null)
+                foreach (var (dx, off) in (from x in Enumerable.Range(-16, 33) from o in Enumerable.Range(-22, 45) where Math.Abs(o) >= 2 select (x * (len + 2) / 4, o * 2.5)).OrderBy(x => x.Item1 * x.Item1 + x.Item2 * x.Item2))
+                {
+                    var c = Make(0.5 + dx / Math.Max(1, bl), Math.Sign(off), Math.Abs(off)); if (c.Boxes.Any(x => Outside(x) || texts.Any(o => o.Overlaps(x, 0.2)))) continue;
+                    chosen = c; break;
+                }
             // askund i lirë: vendi me mbivendosjen më të vogël
             chosen ??= new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25 }.SelectMany(off => fr.SelectMany(f => new[] { Make(f, 1, off), Make(f, -1, off) }))
                 .MinBy(c => c.Boxes.Sum(x => (Outside(x) ? 50 : 0) + texts.Sum(o => Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY)))));
