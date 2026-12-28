@@ -248,6 +248,14 @@ public sealed class Urim
     public double BeamCot { get; set; } = 1.0;
     /// <summary>Trau pa forca nga MIDAS armohet nga vlerësimi i ngarkesave vertikale (<see cref="Analysis.BeamGravity"/>); false = vetëm hekuri më i pakët.</summary>
     public bool BeamFromLoads { get; set; } = true;
+    /// <summary>Ulja e traut nën G + ψ2·Q: jo më shumë se drita / kaq (EC2 7.4.1(4)). 0 = nuk kontrollohet.</summary>
+    public double BeamSagLimit { get; set; } = 250;
+    /// <summary>Ulja mbi kufirin merret me ngritjen e kallëpit në mes, deri sa vetë kufiri (EC2 7.4.1(4)); false = trau nuk kalon.</summary>
+    public bool BeamCamber { get; set; } = true;
+    /// <summary>Koeficienti i zvarritjes φ(∞, t0) për uljen (EC2 3.1.4, fig. 3.1): 2.0 për ambient të brendshëm, ngarkim pas 28 ditësh.</summary>
+    public double BeamCreep { get; set; } = 2.0;
+    /// <summary>Tkurrja e betonit εcs (‰) për uljen (EC2 3.1.4(6)).</summary>
+    public double BeamShrink { get; set; } = 0.35;
     /// <summary>Kufiri i zhvendosjes së katit dr·ν/h (EC8 4.4.3.2(1)): 0.005 me mure mbushëse të brishta, 0.0075 duktile, 0.010 pa lidhje me strukturën.</summary>
     public double DriftLimit { get; set; } = 0.005;
     /// <summary>Largësia mesatare më e vogël ndërmjet degëve kur shtohen për prerjen (që betoni të kalojë); asnjëherë dy degë nën 5 cm.</summary>

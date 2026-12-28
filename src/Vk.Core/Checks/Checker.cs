@@ -39,6 +39,8 @@ public sealed class ElementCheck
     public double AsProv { get; set; }
     /// <summary>Muri: vertikalet e trupit në secilën faqe (mm²/m), majtas dhe djathtas boshtit të elementit.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public (double P, double M)? AsFace { get; set; }
+    /// <summary>Trau: ulja e llogaritur dhe ngritja e kallëpit.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public BeamSagResult? Sag { get; set; }
     /// <summary>revit | auto | dorë</summary>
     public string Origin { get; set; } = "";
     public P2 At { get; init; }
@@ -1356,6 +1358,13 @@ public static class Checker
             string At(double s) => s < sp.Mid ? $"{(s - sp.Face0) / 1000:0.00} m nga faqja majtas" : $"{(sp.Face1 - s) / 1000:0.00} m nga faqja djathtas"; string face = bad.Top ? "sipër" : "poshtë";
             ec.Lines.Add(new("Shufrat mbulojnë momentin në çdo vend", "EC2 9.2.1.3", bad.Req > 0 ? $"{face}, {At(bad.S)}: {bad.Prov:0} mm²" : "e mbuluar", bad.Req > 0 ? $"≥ {bad.Req:0} mm²" : "", bad.Req <= bad.Prov * 1.02 + 1, $"zgjat shufrën {face} ose shto As = {Math.Max(0, bad.Req - bad.Prov):0} mm² aty"));
             if (bad.Req > 0) ec.Bars(bad.Req / Math.Max(bad.Prov * 1.02, 1), $"M {face} përgjatë traut");
+        }
+        // EC2 7.4: ulja nga kurbatura me hekurin e vendosur; mbi kufirin kallëpi ngrihet
+        if (BeamSag.Of(p, ln, sp, own, cover, r) is { } sag)
+        {
+            ec.Sag = sag; string span = $"{(sag.Tip ? "konsoli" : "drita")} {Num.F(sag.L / 1000, "0.0")} m";
+            ec.Lines.Add(new($"Ulja e traut nën G + ψ2·Q, {span}", "EC2 7.4.1(4), 7.4.3", sag.Camber > 0 ? $"{sag.Mm:0} mm − {sag.Camber:0} mm ngritje e kallëpit = {sag.Net:0} mm" : $"{sag.Mm:0} mm", $"≤ {sag.Limit:0} mm (L/{Num.F(r.BeamSagLimit)}{(sag.Tip ? ", L = 2 × dalja" : "")})", sag.Ok,
+                r.BeamCamber ? $"tra më i lartë ose më shumë hekur {(sag.Tip ? "sipër te rrënja" : "poshtë")}: ngritja e kallëpit nuk kalon kufirin e uljes" : $"ngri kallëpin {Num.Up(Math.Max(0, sag.Mm - sag.Limit), 5):0} mm (RT-24), tra më i lartë ose më shumë hekur"));
         }
         double two14 = 2 * Urim.Area(14), mn = Math.Min(minTop, minBot);
         // EC8 5.5.3.1.3(5)P b vetëm te DCH; te DCM kur Urimi e kërkon (beamMin2d14)

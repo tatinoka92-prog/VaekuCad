@@ -105,6 +105,7 @@ public static class BeamSheet
             sh.Notes.AddRange(notes);
             // vetëm në fletët ku ka tra që mban kolonë / mur
             if (its.Any(it => it.G.Lines.Any(l => l.Planted.Count > 0))) sh.Notes.Add(plantedNote);
+            if (Camber(p, its, r) is { } up) sh.Notes.Add(up);
             if (split) sh.Notes.Add("Trau vazhdon në fletën tjetër; copat që kalojnë ndarjen numërohen në tabelën e pjesës ku bie mesi i tyre.");
             sh.Owners.AddRange(its.Select(it => it.G.Mark).Distinct());
             sh.Key = string.Join(", ", sh.Owners) + (its.First().Part.Of > 1 ? $" – {its.First().Part.No}" : "");
@@ -1551,6 +1552,19 @@ public static class BeamSheet
         var e = d.Extents;
         d.ViewTitle(new P2(e.MinX, e.MaxY + 4), $"VENDNDODHJA – {rep.Level}", $"SH. 1:{scale}", 3.0);
         return d;
+    }
+
+    /// <summary>Hapësirat ku kallëpi ngrihet në mes (te konsoli: te maja), që ulja të mbetet brenda kufirit: një shënim për fletën.</summary>
+    static string? Camber(VkProject p, IEnumerable<Item> its, Urim r)
+    {
+        var l = new List<(string Mark, double Up)>();
+        foreach (var g in its.Select(x => x.G).Distinct())
+            foreach (var sp in g.Rep.Spans)
+            {
+                // trarët e njëjtë kanë një kallëp: vlera më e madhe
+                double up = g.Lines.Where(x => x.Spans.Count == g.Rep.Spans.Count).Select(x => BeamSag.Of(p, x, x.Spans[sp.I], x.Rebar.Where(b => !BeamPart.IsStirrup(b.Part) && !Checks.Checker.Foreign(x, x.Spans[sp.I], b, Beams.Cover(p, x))), Beams.Cover(p, x), r)?.Camber ?? 0).DefaultIfEmpty(0).Max(); if (up > 0) l.Add((sp.Label(g.Mark), up));
+            }
+        return l.Count == 0 ? null : "Kallëpi ngrihet në mes të dritës (te konsoli te maja), për uljen (EC2 7.4.1): " + string.Join("; ", l.GroupBy(x => x.Up).OrderByDescending(x => x.Key).Select(x => $"{string.Join(", ", x.Select(q => q.Mark))} – {Num.F(x.Key / 10, "0.#")} cm")) + ".";
     }
 
     static List<string> Notes(VkProject p, Urim r)

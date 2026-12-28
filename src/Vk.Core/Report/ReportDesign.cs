@@ -125,10 +125,20 @@ public sealed partial class ReportBuilder
         {
             c.H("12.1 Kolonat"); c.P("Kontrollohen përkulja me forcë aksiale në dy drejtime, forca aksiale e normalizuar ν_{d}, prerja nga kapaciteti, ngujimi i zonave kritike dhe armimi minimal e maksimal."); if (Worst(nCol) is { } e) { c.H($"Shembull: {e.Mark}, {e.Where}, {e.Level}", 3); ColumnFigures(c, e); c.Add(Lines(e, $"Kontrolli i kolonës {e.Mark} ({e.Section}, {e.Provided})")); } Summary(c, "Kolonat", nCol);
         }
-        if (nBeam.Count > 0) { c.H("12.2 Trarët"); c.P("Kontrollohen përkulja në hapësirë dhe mbi mbështetje, prerja nga kapaciteti, zonat kritike dhe armimi minimal e maksimal."); if (Worst(nBeam) is { } e) { c.H($"Shembull: {e.Mark}, {e.Where}, {e.Level}", 3); foreach (var id in e.Ids) if (Env(id, 4) is { } g) { c.Add(g); break; } c.Add(Lines(e, $"Kontrolli i traut {e.Mark} ({e.Section}, {e.Provided})")); } Summary(c, "Trarët", nBeam); }
+        if (nBeam.Count > 0) { c.H("12.2 Trarët"); c.P("Kontrollohen përkulja në hapësirë dhe mbi mbështetje, prerja nga kapaciteti, zonat kritike, armimi minimal e maksimal dhe ulja."); if (Worst(nBeam) is { } e) { c.H($"Shembull: {e.Mark}, {e.Where}, {e.Level}", 3); foreach (var id in e.Ids) if (Env(id, 4) is { } g) { c.Add(g); break; } c.Add(Lines(e, $"Kontrolli i traut {e.Mark} ({e.Section}, {e.Provided})")); } Sagging(c, nBeam); Summary(c, "Trarët", nBeam); }
         if (nWall.Count > 0) { c.H("12.3 Muret"); c.P("Kontrollohen armimi vertikal dhe horizontal, elementet skajore me ngujimin e tyre, trashësia dhe forca aksiale."); if (Worst(nWall) is { } e) { c.H($"Shembull: {e.Mark}, {e.Where}, {e.Level}", 3); c.Add(Lines(e, $"Kontrolli i murit {e.Mark} ({e.Section})")); } Summary(c, "Muret", nWall); }
         var slab = Of(Cat.Slab); if (slab.Count > 0) { c.H("12.4 Soletat"); c.P("Kontrollohen përkulja në hapësirë dhe mbi mbështetje, armimi minimal, hapat e shufrave dhe, te soletat pa trarë, shpimi."); if (Worst(slab) is { } e) { c.H($"Shembull: {(e.Mark + ", " + e.Where).Trim(' ', ',')}, {e.Level}", 3); c.Add(Lines(e, $"Kontrolli i soletës {e.Mark} ({e.Section})")); } Summary(c, "Soletat", slab); }
         var st = Of(Cat.Stair); if (st.Count > 0) { c.H("12.5 Shkallët dhe rampat"); if (Worst(st) is { } e) c.Add(Lines(e, $"Kontrolli i shkallës {e.Mark} ({e.Section})")); Summary(c, "Shkallët dhe rampat", st); }
+    }
+
+    /// <summary>Ulja e trarëve (EC2 7.4.3): si llogaritet dhe hapësirat më të ulura, me ngritjen e kallëpit.</summary>
+    void Sagging(Chapter c, List<ElementCheck> beams)
+    {
+        var l = beams.Where(x => x.Sag is not null).OrderByDescending(x => x.Sag!.Mm / x.Sag.Limit).ToList(); if (l.Count == 0) return; int up = l.Count(x => x.Sag!.Camber > 0);
+        c.H("Ulja e trarëve", 3); c.P($"Ulja llogaritet nën G + ψ_{{2}}·Q duke integruar kurbaturën mes mbështetjeve, me hekurin e vendosur, plasaritjen, zvarritjen φ = {F(_r.BeamCreep)} dhe tkurrjen {F(_r.BeamShrink)} ‰ (EN 1992-1-1, 7.4.3). Kufiri është L/{F(_r.BeamSagLimit)}; mbështetjet merren pa ulje. " +
+            (up > 0 ? $"Te {up} nga {l.Count} hapësira kallëpi ngrihet në mes, siç lejon pika 7.4.1(4)." : $"Asnjë nga {l.Count} hapësirat nuk ka nevojë për ngritje të kallëpit."));
+        c.Add(Tab("Trarët me ulje më të madhe", "Trau|Kati|Seksioni|L (m)|Ulja (mm)|Ngritja (mm)|Mbetet (mm)|Kufiri (mm)", "lllrrrrr", new[] { 1.1, 1.8, 1.2, 0.9, 1, 1.1, 1.1, 1.1 },
+            l.Take(Math.Clamp(up, 8, 30)).Select(x => new[] { x.Mark, x.Level, x.Section, F(x.Sag!.L / 1000, "0.00"), F(x.Sag.Mm, "0"), x.Sag.Camber > 0 ? F(x.Sag.Camber, "0") : "–", F(x.Sag.Net, "0"), F(x.Sag.Limit, "0") })));
     }
 
     /// <summary>Prerja e kolonës me shufrat e saj dhe kurba N–M me pikat e analizës.</summary>

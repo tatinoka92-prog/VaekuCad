@@ -379,7 +379,7 @@ public static class BeamDetailer
             SideBars(dB, dT);
             // ---------------- stafat
             // prerja nga kapaciteti me shufrat që u vendosën vërtet (prerjet, simetria dhe shtesat mund ta kenë shtuar hekurin te faqja)
-            foreach (var s in spans.Where(s => s.Req.F is { Quake: true }))
+            foreach (var s in spans.Where(s => s.Left?.Critical == true || s.Right?.Critical == true))
             {
                 var e = Checks.Checker.EndSteel(ln, s, c); cap[s] = ForceDesign.Capacity(s, e.TopI, e.BotI, e.TopJ, e.BotJ, c, r);
                 if (sCritOv <= 0 && ShearPick(s) is var re && re.Legs == shear[s].Legs && re.Dia <= dst) shear[s] = re;

@@ -13,6 +13,8 @@ public sealed class BeamDemand
     /// <summary>Momenti më i madh dhe më i vogël (kNm, pozitiv kur tërhiqet poshtë).</summary>
     public double[] MMax { get; init; } = Array.Empty<double>();
     public double[] MMin { get; init; } = Array.Empty<double>();
+    /// <summary>Momenti nga G + ψ2·Q (kNm, pozitiv kur tërhiqet poshtë), për uljen; bosh kur asnjë kombinim nuk e jep.</summary>
+    public double[] Mq { get; init; } = Array.Empty<double>();
     /// <summary>|VEd| (kN) dhe |V| nga G + ψ2·Q te kombinimi sizmik.</summary>
     public double[] V { get; init; } = Array.Empty<double>();
     public double[] Vg { get; init; } = Array.Empty<double>();
@@ -75,12 +77,12 @@ public static class ForceDesign
     /// <summary>Vendos kërkesat te elementet që kanë forca. Kthen sa kolona dhe sa trarë.</summary>
     public static (int Columns, int Beams) Apply(VkProject p, Urim r)
     {
-        if (p.Results is not { } f || f.Members.Count == 0) return (0, 0); r = r.For(p.Info); var mix = f.Mixes; if (mix.Count == 0) return (0, 0); int nc = 0, nb = 0; double sign = Sagging(f); var up = new Second(p, f);
+        if (p.Results is not { } f || f.Members.Count == 0) return (0, 0); r = r.For(p.Info); var mix = f.Mixes; if (mix.Count == 0) return (0, 0); int nc = 0, nb = 0; double sign = Sagging(f); var up = new Second(p, f); var quasi = f.Mixed("SGJP").LastOrDefault();
         foreach (var e in p.Elements)
         {
             if (!f.Members.TryGetValue(e.Id, out var m)) continue;
             if (e.Cat == Cat.Column) { Column(e, f, m, up); nc++; }
-            else if (e.Cat == Cat.Beam && e.Role.Length == 0 && Beam(e, m, up.Mix(e), sign, p.Info.CoverBeam, r) is { } d)
+            else if (e.Cat == Cat.Beam && e.Role.Length == 0 && Beam(e, m, up.Mix(e), sign, p.Info.CoverBeam, r, quasi) is { } d)
             {
                 double l = d.S.DefaultIfEmpty(0).Max(), a = d.S.DefaultIfEmpty(0).Min(), q1 = a + (l - a) / 4, q3 = l - (l - a) / 4; double[] Imj(double[] v) => new[] { BeamDemand.Peak(d.S, v, a, q1), BeamDemand.Peak(d.S, v, q1, q3), BeamDemand.Peak(d.S, v, q3, l) }.Select(x => Math.Round(x)).ToArray();
                 e.Req = new Requirement { AsTop = Imj(d.AsTop), AsBot = Imj(d.AsBot), AsShear = Math.Round(Asw(d.V.DefaultIfEmpty(0).Max(), e.H, p.Info.CoverBeam, r)), Source = SourceTag, Beam = d }; nb++;
@@ -156,7 +158,7 @@ public static class ForceDesign
         return sum < 0 ? -1 : 1;
     }
 
-    internal static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r)
+    internal static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r, MidasForces.Mix? quasi = null)
     {
         int n = m.S.Length; if (n < 2 || e.B <= 0 || e.H <= 0) return null; double[] New() => new double[n]; var (mx, mn, v, vg, t, at, ab) = (New(), New(), New(), New(), New(), New(), New());
         for (int i = 0; i < n; i++)
@@ -169,7 +171,9 @@ public static class ForceDesign
             var (b1, b2) = Flexure(mx[i], e.B, e.H, cover, r); var (t1, t2) = Flexure(-mn[i], e.B, e.H, cover, r); ab[i] = Math.Max(b1, t2); at[i] = Math.Max(t1, b2);
             if (BeamTorsion.Of(t[i], e.B, e.H, cover, r) is { } z) { ab[i] += z.Asl / 2; at[i] += z.Asl / 2; }      // përdredhja: hekuri gjatësor përgjysmë sipër e poshtë
         }
-        return new() { S = m.S, MMax = mx, MMin = mn, V = v, Vg = vg, T = t, AsTop = at, AsBot = ab, Quake = mix.Any(c => c.Seismic), PerKn = Asw(1, e.H, cover, r), Dense = Math.Clamp(r.BeamDenseFraction, 0, 0.45) };
+        // tërmeti shoqërohet nga G + ψ2·Q: e njëjta pjesë statike si te kombinimi gati i përhershëm (EN 1990 6.4.3.4, 6.5.3)
+        var mq = (mix.FirstOrDefault(c => c.Seismic) ?? quasi) is { } qp ? Enumerable.Range(0, n).Select(i => sign * qp.At(m, i, 4).G).ToArray() : Array.Empty<double>();
+        return new() { Mq = mq, S = m.S, MMax = mx, MMin = mn, V = v, Vg = vg, T = t, AsTop = at, AsBot = ab, Quake = mix.Any(c => c.Seismic), PerKn = Asw(1, e.H, cover, r), Dense = Math.Clamp(r.BeamDenseFraction, 0, 0.45) };
     }
 
     /// <summary>x/d ≤ 0.45 (EC2 5.5, pa rishpërndarje): μlim = 0.8·0.45·(1 − 0.4·0.45).</summary>
