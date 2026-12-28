@@ -757,7 +757,7 @@ public sealed class Commands
         Flush();
         if (Session.Folder is not null)
         {
-            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.txt"), Checker.Report(Session.Checks));
+            File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.txt"), Checker.Report(Session.Checks, Checker.NoForces(Session.Project!, Session.Checks)));
             File.WriteAllText(Path.Combine(Session.Folder, "kontrolli.csv"), Checker.Csv(Session.Checks), new System.Text.UTF8Encoding(true));
             Ed.WriteMessage($"\nRaporti: {Path.Combine(Session.Folder, "kontrolli.txt")} (+ .csv për Excel)\n");
         }

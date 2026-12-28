@@ -210,7 +210,7 @@ if (beamInfo)
     SlabDesign.Trace = null;
 }
 var checks = Pipeline.Check(p, rules, log);
-File.WriteAllText(Path.Combine(outDir, "kontrolli.txt"), Vk.Core.Checks.Checker.Report(checks));
+File.WriteAllText(Path.Combine(outDir, "kontrolli.txt"), Vk.Core.Checks.Checker.Report(checks, Vk.Core.Checks.Checker.NoForces(p, checks)));
 File.WriteAllText(Path.Combine(outDir, "kontrolli.csv"), Vk.Core.Checks.Checker.Csv(checks));
 var cutSheets = Pipeline.CuttingSheets(p, rules, log, out var cuts);
 File.WriteAllText(Path.Combine(outDir, "prerja.txt"), Vk.Core.Schedule.Cutting.Report(cuts));

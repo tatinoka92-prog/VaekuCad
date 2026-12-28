@@ -135,7 +135,7 @@ public class PileTests(ITestOutputHelper output)
         var two = caps.Single(c => c.Piles.Count == 2);
         Assert.Equal(4, two.Same);
         Assert.Single(two.Bands);
-        Assert.Contains(two.Checks, t => t.Contains("rrjeta /15"));      // drejtimi tërthor pa brez: rrjeta më e dendur
+        Assert.Contains(two.Checks, t => t.Contains("20 % e brezit"));   // drejtimi tërthor pa përkulje: hekur shpërndarës (EC2 9.3.1.1(2))
         var one = caps.Single(c => c.Piles.Count == 1);
         Assert.Empty(one.Bands);
         // brezat: Ø nga lista, hapi ≥ max(2.5Ø, 75), ≥ 3 shufra, të paktën T/fyd

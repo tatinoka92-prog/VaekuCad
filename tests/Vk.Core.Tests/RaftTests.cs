@@ -69,7 +69,10 @@ public class RaftTests(ITestOutputHelper output)
     public void Punching_under_every_column_accounts_for_the_soil_reaction_and_passes()
     {
         var z = D.Value.Punch;
-        Assert.Equal(20, z.Count);                                   // 5 × 4 kolona, asnjë pranë mureve
+        var walls = z.Where(x => !x.Col.Column).ToList();
+        Assert.Equal(20, z.Count - walls.Count);                     // 5 × 4 kolona
+        Assert.Equal(2, walls.Count);                                // dy muret e shkurtra: shpimi rreth tyre, me ngarkesën e tyre
+        Assert.All(walls, x => Assert.True(x.VFull > 0 && !x.Fail));
         Assert.All(z, x =>
         {
             Assert.True(x.Raft);

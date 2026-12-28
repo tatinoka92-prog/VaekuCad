@@ -88,7 +88,10 @@ public sealed partial class ReportBuilder
 
     void Design(Chapter c)
     {
-        var (nCol, nBeam, nWall) = (Of(Cat.Column), Of(Cat.Beam), Of(Cat.Wall)); List<ElementCheck> Of(Cat k) => _checks.Where(e => e.Cat == k).ToList(); string src = _f is null ? "Pa rezultate analize, armimi del nga kushtet minimale dhe konstruktive të EC2 dhe EC8; forcat duhen marrë para dorëzimit." : "Forcat e kolonave dhe të trarëve merren nga MIDAS për çdo kombinim dhe çdo shenjë të tërmetit.";
+        var (nCol, nBeam, nWall) = (Of(Cat.Column), Of(Cat.Beam), Of(Cat.Wall)); List<ElementCheck> Of(Cat k) => _checks.Where(e => e.Cat == k).ToList(); int est = _p.Of(Cat.Beam).Count(e => e.Gravity is not null);
+        string src = _f is null ? (est > 0 ? "Pa rezultate analize: armimi i kolonave dhe i mureve del nga kushtet minimale dhe konstruktive të EC2 dhe EC8, ndërsa trarët llogariten nga ngarkesat vertikale (1.35·G + 1.5·Q), pa tërmetin. Forcat duhen marrë para dorëzimit."
+                                             : "Pa rezultate analize, armimi del nga kushtet minimale dhe konstruktive të EC2 dhe EC8; forcat duhen marrë para dorëzimit.")
+                              : "Forcat e kolonave dhe të trarëve merren nga MIDAS për çdo kombinim dhe çdo shenjë të tërmetit." + (est > 0 ? $" Për {est} trarë që mungojnë në analizë, vlerat vlerësohen nga ngarkesat vertikale, pa tërmetin." : "");
         c.P($"Çdo element kontrollohet sipas EN 1992-1-1 dhe EN 1998-1 për klasën {_r.Class}. {src} Për çdo grup jepet një element i llogaritur i plotë, pastaj përmbledhja; të gjitha elementet janë te Shtojca B.");
         if (_f is not null) c.Add(new Para("Muret dhe soletat dimensionohen nga programi me ngarkesat e zonës së tyre dhe me kushtet konstruktive; forcat e tyre nga MIDAS nuk futen ende vetë.", true));
         if (nCol.Count > 0)

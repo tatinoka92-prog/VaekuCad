@@ -68,7 +68,7 @@ static class ProjectTools
         }
         if (Session.OutFolder is { } dir)
         {
-            File.WriteAllText(Path.Combine(dir, "kontrolli.txt"), Checker.Report(Session.Checks));
+            File.WriteAllText(Path.Combine(dir, "kontrolli.txt"), Checker.Report(Session.Checks, Checker.NoForces(Session.Project!, Session.Checks)));
             File.WriteAllText(Path.Combine(dir, "kontrolli.csv"), Checker.Csv(Session.Checks), new UTF8Encoding(true));
             sb.AppendLine($"Raporti: {Path.Combine(dir, "kontrolli.txt")}");
         }

@@ -1485,6 +1485,8 @@ public static class SlabDesign
             var walls = fl.Cuts.Where(x => !x.Column && x.Holds && Solid(x.C) && x.Poly.Count == 4).ToList();
             bool Near(PlanSheet.CutEl x) => !zones.ContainsKey(pi) || Enumerable.Range(0, 9).Any(i => Mine(pi, x.Poly[0] + (x.Poly[1] - x.Poly[0]) * (i / 8.0)));
             var allCols = supCols.Where(x => Solid(x.C)).ToList();
+            // marka e një sipërfaqeje me disa elemente: kafazi me emrin e vet, pastaj "M1+K2" ose "M1…M6"
+            static string GroupMark(List<string> mk) { var l = mk.Select(m => m.IndexOf(" – ", StringComparison.Ordinal) is > 0 and var i ? m[..i] : m).Distinct().ToList(); return l.Count > 2 ? $"{l[0]}…{l[^1]}" : string.Join("+", l); }
             // kolonat e lira: jo ato që prekin mur; muret që preken mes tyre dhe kolonat e tyre (kafazi, muri i shkurtër) shpojnë bashkë, si një sipërfaqe
             static bool Meets(PlanSheet.CutEl a, PlanSheet.CutEl b)
             {
@@ -1500,7 +1502,7 @@ public static class SlabDesign
                     var g = new List<PlanSheet.CutEl> { rest[0] }; rest.RemoveAt(0); for (int i = 0; i < g.Count; i++) { var near = rest.Where(x => Meets(g[i], x)).ToList(); g.AddRange(near); rest.RemoveAll(near.Contains); }
                     var gw = g.Where(x => !x.Column).ToList(); if (gw.Count == 0) continue; var hull = Dig.Hull(g.SelectMany(x => x.Poly)); if (Geo.Area(hull) < 0) hull.Reverse(); var c0 = Geo.Centroid(hull); if (!Mine(pi, c0) || Math.Abs(Geo.Area(hull)) > 0.4 * Math.Abs(Geo.Area(s.Outer))) continue;
                     double nw = g.Where(x => x.Column).Sum(x => x.N) + gw.Sum(x => early.GetValueOrDefault(x.Id) * Math.Abs(Geo.Area(x.Poly)) / Math.Max(1, fl.Cuts.Where(y => !y.Column && y.Holds && y.Id == x.Id).Sum(y => Math.Abs(Geo.Area(y.Poly))))); var mk = g.Select(x => x.Mark).Where(m => m.Length > 0).Distinct().OrderBy(m => m, Analysis.NaturalComparer.Instance).ToList();
-                    if (nw > 0) groups.Add((new PlanSheet.CutEl(hull, false, mk.Count > 2 ? $"{mk[0]}…{mk[^1]}" : string.Join("+", mk), "", c0, false, "", false, N: nw) { Id = gw[0].Id }, gw));
+                    if (nw > 0) groups.Add((new PlanSheet.CutEl(hull, false, GroupMark(mk), "", c0, false, "", false, N: nw) { Id = gw[0].Id }, gw));
                 }
             }
             // shufër poshtë rreth x përgjatë w; te skaji/hapja e prerë me këmbë lart (mbyllet me këmbën e rrjetës së sipërme)

@@ -558,6 +558,7 @@ public static class Pipeline
         var res = Checker.Run(p, r);
         log.Add($"Kontrolli: {res.Count(x => x.Status == Status.Ok)} kalojnë, {res.Count(x => x.Status == Status.Fail)} nuk kalojnë, " +
                 $"{res.Count(x => x.Status == Status.NoRebar)} pa armim (nga {res.Count}).");
+        if (Checker.NoForces(p, res) is { Length: > 0 } nf) log.Add(nf);
         return res;
     }
 

@@ -96,11 +96,11 @@ public class FootingTests(ITestOutputHelper output)
         double rr = fd.NEd * 5500 / (5500 - 850);
         Assert.Equal(rr, fd.R, 0);
         Assert.Equal(rr / (2.2 * 2.2), fd.SigmaEd, 0);
-        // trau balancues (aksi 2, A–B, 40x80): sipër te kolona ≥ N·e/(z·fyd) + ρmin
+        // trau balancues (aksi 2, A–B, 40x80): sipër te kolona ≥ N·e/(z·fyd), dhe jo nën ρmin (minimumi nuk mblidhet me nevojën)
         var tie = P.Value.Elements.Single(e => Footings.IsTie(e) && e.P1.XY.X == 5000 && e.P1.XY.Y == 0 && e.P2.XY.Y == 5500);
         double d = 800 - P.Value.Info.CoverBeam - 18;
         double asM = fd.NEd * 0.85 * 1e6 / (0.9 * d * R.Fyd);
-        Assert.True(tie.Req!.AsTop[0] >= asM + R.TieRhoMin * 400 * d - 1, $"{tie.Req.AsTop[0]:0} < {asM:0}");
+        Assert.InRange(tie.Req!.AsTop[0], Math.Max(asM, R.TieRhoMin * 400 * d) - 1, 1.15 * asM);
         Assert.True(tie.Req.AsTop[1] < tie.Req.AsTop[0] && tie.Req.AsTop[2] < tie.Req.AsTop[1]);
         Assert.True(tie.Req.AsShear > 0);
         // shpimi te kolona në skaj: perimetri i prerë nga skaji, β = 1.4
@@ -133,7 +133,7 @@ public class FootingTests(ITestOutputHelper output)
         _ = D.Value;
         foreach (var t in p.Elements.Where(Footings.IsTie))
         {
-            double d = t.H - p.Info.CoverBeam - 18;
+            double d = t.H - p.Info.CoverFoundation - 18;
             Assert.StartsWith("lidhës", t.Req!.Source);
             Assert.All(t.Req.AsBot, a => Assert.True(a >= R.TieRhoMin * t.B * d - 1));
             Assert.All(t.Req.AsTop, a => Assert.True(a >= R.TieRhoMin * t.B * d - 1));

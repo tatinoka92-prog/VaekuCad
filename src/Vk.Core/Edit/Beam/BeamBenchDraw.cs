@@ -247,7 +247,7 @@ public sealed partial class BeamBench
             double a = Math.Clamp(m.X(Sp.Face0), 0, w), b = Math.Clamp(m.X(Sp.Face1), 0, w); int n = c.Count / 3;
             Mark(c.Take(n), true, HA.Left, a); Mark(c.Skip(c.Count - n), true, HA.Right, b); Mark(c.Skip(n).Take(c.Count - 2 * n), false, HA.Center, (a + b) / 2);
         }
-        d.Add(new Text(new P2(0, y0 + h + 5.4), Ts, known ? "As e kërkuar, e zhvendosur (EC2 9.2.1.3)" : "Pa forca: dërgoje te MIDAS që të dalë As e kërkuar", known ? Layers.Live : Layers.SoftText, HA.Left, VA.Bottom));
+        d.Add(new Text(new P2(0, y0 + h + 5.4), Ts, known ? Sp.Req.Est ? "As e kërkuar: vlerësim nga 1.35·G + 1.5·Q, pa tërmet (deri sa të vijnë forcat e MIDAS-it)" : "As e kërkuar, e zhvendosur (EC2 9.2.1.3)" : "Pa forca: dërgoje te MIDAS që të dalë As e kërkuar", known ? Layers.Live : Layers.SoftText, HA.Left, VA.Bottom));
         return y0 - h - 5;
     }
 

@@ -22,7 +22,7 @@ public class PlanOpeningTests
         if (stair) p.Elements.Add(new Element { Id = "SH1", Cat = Cat.Stair, P1 = new P3(1300, 1500, 0), P2 = new P3(1300, 2500, 3000), Outline = new() { new(1000, 1500, 0), new(1600, 1500, 0), new(1600, 2500, 0), new(1000, 2500, 0) } });
         return p;
     }
-    static Vk.Core.Drawing.Drawing Plan(VkProject p, SheetOptions? o = null) => Pipeline.PlanSheets(p, Urim.Default.For(p.Info), new List<string>(), opt: o).Single(s => s.Title.Contains("KATI 1")).Drawing;
+    static Vk.Core.Drawing.Drawing Plan(VkProject p, SheetOptions? o = null) => Pipeline.PlanSheets(p, Urim.Default.For(p.Info), new List<string>(), opt: o).Single(s => s.Title.Contains("KATI 1")).Content;
 
     [Fact]
     public void Corner_left_empty_beside_the_beams_is_an_opening_with_its_size()

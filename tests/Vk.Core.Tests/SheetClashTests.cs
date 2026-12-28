@@ -38,7 +38,7 @@ public class SheetClashTests
         foreach (var a in all.Where(q => q.Shift != 0 && q.Lift == 0))
         {
             var u = (a.B - a.A).Unit; var at = (a.DA + a.DB) / 2 + u * a.Shift;
-            foreach (var b in all.Where(q => !ReferenceEquals(q, a) && (q.Shift != 0 || q.Lift != 0)))
+            foreach (var b in all.Where(q => !ReferenceEquals(q, a) && (q.Lift != 0 || Math.Abs(q.Shift) > (q.DB - q.DA).Len / 2)))   // teksti i tij doli jashtë segmentit
             {
                 var w = b.DB - b.DA; double l = w.Len, s = (at - b.DA).Dot(w.Unit);
                 if (Math.Abs(w.Unit.Cross(u)) < 0.01 && Math.Abs((at - b.DA).Cross(w.Unit)) < 0.05 && s > 0.02 && s < l - 0.02) yield return $"kuota {a.Value} lexohet si vlera e segmentit {b.Value} te ({at.X:0}, {at.Y:0})";

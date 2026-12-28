@@ -2161,10 +2161,19 @@ public static class Checker
 
     // =============================================================== raporti
 
-    public static string Report(List<ElementCheck> list)
+    /// <summary>Sa elemente nuk kanë forca nga analiza dhe me çfarë u kontrolluan: "kalon" pa forca nuk do të thotë se mban ngarkesën.</summary>
+    public static string NoForces(VkProject p, List<ElementCheck> list)
+    {
+        bool Has(ElementCheck e, string t) => e.Lines.Any(l => l.Name == "Forcat e traut" && l.Value.StartsWith(t));
+        int est = list.Count(e => Has(e, "vlerësim")), min = list.Count(e => Has(e, "mungojnë")), col = p.Of(Cat.Column).Count(e => !PileDesign.IsPile(e) && e.Req is not { NEd: > 0 });
+        var t = new List<string>(); if (est > 0) t.Add($"{est} trarë me vlerësim nga ngarkesat vertikale (pa tërmet)"); if (min > 0) t.Add($"{min} trarë vetëm me hekurin minimal"); if (col > 0) t.Add($"{col} pjesë kolonash vetëm me minimumet dhe zbritjen e ngarkesave");
+        return t.Count == 0 ? "" : "Pa forca nga analiza: " + string.Join(", ", t) + ". Kontrolli i tyre është i përkohshëm derisa të vijnë forcat e MIDAS-it.";
+    }
+
+    public static string Report(List<ElementCheck> list, string note = "")
     {
         var sb = new StringBuilder();
-        sb.AppendLine("KONTROLLI I ARMIMIT (EC2 / EC8 / MIDAS)");
+        sb.AppendLine("KONTROLLI I ARMIMIT (EC2 / EC8 / MIDAS)"); if (note.Length > 0) sb.AppendLine(note);
         sb.AppendLine($"Gjithsej {list.Count}: {list.Count(x => x.Status == Status.Ok)} kalojnë, {list.Count(x => x.Status == Status.Fail)} nuk kalojnë, {list.Count(x => x.Status == Status.NoRebar)} pa armim.");
         foreach (var g in list.GroupBy(x => x.CatName))
         {
