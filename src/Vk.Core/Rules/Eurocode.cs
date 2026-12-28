@@ -41,6 +41,14 @@ public static class Eurocode
     }
 
     /// <summary>EC2 Tab. 3.1: fctm = 0.30·fck^(2/3) (≤ C50/60), përndryshe 2.12·ln(1 + fcm/10).</summary>
+    /// <summary>
+    /// l/d kufi (EC2 7.4.2, (7.16a)/(7.16b) pa hekur në shtypje, σs = 310 MPa): K = 1.0 e lirë, 1.3 skaj i vazhduar, 1.5 e brendshme, 1.2 pa trarë,
+    /// 0.4 konsol; ρ = As,req/(b·d). Shumëzohet jashtë me 500/fyk·As,prov/As,req dhe me 7/leff (8.5/leff pa trarë).
+    /// </summary>
+    public static double SpanDepth(double k, double rho, double fck)
+    {
+        double q = Math.Sqrt(fck), r0 = q * 1e-3 / Math.Max(1e-5, rho); return k * (11 + 1.5 * q * r0 + (r0 > 1 ? 3.2 * q * Math.Pow(r0 - 1, 1.5) : 0));
+    }
     public static double Fctm(double fck) => fck <= 50 ? 0.30 * Math.Pow(fck, 2.0 / 3.0) : 2.12 * Math.Log(1 + (fck + 8) / 10);
 
     /// <summary>EC2 9.2.1.1(1): As,min = max(0.26 fctm/fyk, 0.0013)·bt·d.</summary>

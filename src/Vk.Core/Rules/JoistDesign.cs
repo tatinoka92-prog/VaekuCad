@@ -570,8 +570,7 @@ public static partial class JoistDesign
             if (pn.Cross) prevTop = Math.Max(dr.Top[0].D, dr.Top[1].D);
             if (dr.StDia > 0) StirrupPlaces(pn, dr);
             // ulja (7.16) me Ac mbi hekurin (flanxha e shtypur) × 0.8 (b/bw > 3)
-            double ac = i * s + bw * (dr.D - s), rho = Math.Max(1e-5, dr.AsBot / ac), rho0 = Math.Sqrt(fck) * 1e-3, sf = Math.Sqrt(fck);
-            double baseLd = rho <= rho0 ? 11 + 1.5 * sf * rho0 / rho + 3.2 * sf * Math.Pow(rho0 / rho - 1, 1.5) : 11 + 1.5 * sf * rho0 / rho;
+            double ac = i * s + bw * (dr.D - s), baseLd = Eurocode.SpanDepth(1, dr.AsBot / ac, fck);
             double K = dr.Tip >= 0 ? 0.4 : nC == 0 ? 1.0 : nC == 1 ? 1.3 : 1.5;
             dr.LdLim = K * baseLd * 0.8 * Math.Min(1.5, dr.AsBotProv / Math.Max(1, dr.AsBot)) * (dr.L > 7000 ? 7000 / dr.L : 1);
             dr.LdAct = dr.L / dr.D;

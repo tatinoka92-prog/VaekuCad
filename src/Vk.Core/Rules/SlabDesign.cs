@@ -126,6 +126,10 @@ public sealed class SlabPanelDesign
     public int Conts(int j) => (Fixed[j, 0] ? 1 : 0) + (Fixed[j, 1] ? 1 : 0);
     /// <summary>Momenti (kNm/m) i krahut konsol, kur drejtimi te poli është hapësirë.</summary>
     public double[] Nib { get; } = new double[2];
+    /// <summary>Ulja (EC2 7.4.2): l/d, kufiri me hekurin e vendosur dhe hapësira e llogaritjes (mm).</summary>
+    public double LdAct { get; set; }
+    public double LdLim { get; set; }
+    public double LdL { get; set; }
     /// <summary>Ballkoni rreth qoshes: pjesa e qoshes varet te të dy krahët.</summary>
     public bool Corner { get; set; }
     public double FeetN { get; set; }
@@ -879,6 +883,19 @@ public static class SlabDesign
                 // radieri: rrjetat e njëjta poshtë e sipër – hapësira (sipër) dhe shiriti i mesit mbi vijat e kolonave (poshtë)
                 if (s.Kind == SlabKind.Raft) pd.AsBot[j] = Math.Max(pd.AsBot[j], Math.Max(WallDesign.AsBending(pd.MidTop[j], dj, r), Midas(req?.AsTop, j)));
             }
+            // ulja (EC2 7.4.2): drejtimi që mban më shumë; kur l/d nuk kalon, hekuri i tij rritet deri SlabDeflMore herë (310/σs)
+            int jd = pd.Flat ? (pd.Ln[0] >= pd.Ln[1] ? 0 : 1) : pd.Share[0] >= pd.Share[1] ? 0 : 1; double asDefl = 0, ldNet = 0;
+            if (s.Kind != SlabKind.Raft && !(pd.Flat && pd.Transfer) && pd.Kind[jd] != "pa" && pd.Ln[jd] > 0)
+            {
+                bool tip = pd.Kind[jd] == "konsol"; double dj = jd == main ? d1 : d2, l = pd.Ln[jd] + (pd.Flat ? 0 : tip ? s.H / 2 : s.H), kS = pd.Flat ? 1.2 : tip ? 0.4 : pd.Conts(jd) switch { 0 => 1.0, 1 => 1.3, _ => 1.5 }, lMax = pd.Flat ? 8500 : 7000;
+                asDefl = WallDesign.AsBending(tip ? Math.Max(pd.MSup[jd, 0], pd.MSup[jd, 1]) : pd.MSpan[jd], dj, r); pd.LdAct = l / dj; pd.LdL = l;
+                if (double.IsInfinity(asDefl)) asDefl = 0; else if (asDefl > 0)
+                {
+                    asDefl = Math.Max(asDefl, Eurocode.AsMinFlexure(1000, dj, fck, fyk));
+                    ldNet = Eurocode.SpanDepth(kS, asDefl / (1000 * dj), fck) * (l > lMax && !tip ? lMax / l : 1) * 500 / fyk; double more = pd.LdAct / ldNet;
+                    if (more > 1 && more <= r.SlabDeflMore + 1e-6) { if (tip) for (int e = 0; e < 2; e++) { if (pd.MSup[jd, e] > 0) pd.AsSup[jd, e] = Math.Max(pd.AsSup[jd, e], more * asDefl); } else pd.AsBot[jd] = Math.Max(pd.AsBot[jd], more * asDefl); }
+                }
+            }
             for (int j = 0; j < 2; j++)
             {
                 // drejtimi dytësor ≥ 20% i atij kryesor; rrjeta minimale
@@ -942,16 +959,7 @@ public static class SlabDesign
                     double dq = s.H - c - 1.5 * Math.Max(pd.Bot[0].D, pd.Bot[1].D); fd.Punch.Add(Punch(q, plantedN(q), dq, pd.ProvBot(0) / (1000 * dq), pd.ProvBot(1) / (1000 * dq), true, pd, Edge, c, r));
                     if (q.N <= 0) fd.Warnings.Add($"Kolona e transferuar {q.Mark}: mungon NEd nga MIDAS; u mor {plantedN(q):0} kN{(plantedN(q) == 1500 ? "" : " nga ngarkesat e planeve")}.");
                 }
-            // soleta pa trarë: drita/lartësia (EC2 7.4.2, K = 1.2, drita më e madhe; × 8.5/l mbi 8.5 m; × As,prov/As,req ≤ 1.5)
-            if (pd.Flat && !pd.Transfer)
-            {
-                double l = Math.Max(pd.Ln[0], pd.Ln[1]), rho = Math.Max(1e-4, pd.AsBot[main] / (1000 * d1)), r0 = Math.Sqrt(fck) * 1e-3;
-                double ld = rho <= r0 ? 11 + 1.5 * Math.Sqrt(fck) * r0 / rho + 3.2 * Math.Sqrt(fck) * Math.Pow(r0 / rho - 1, 1.5)
-                                      : 11 + 1.5 * Math.Sqrt(fck) * r0 / rho;
-                ld = 1.2 * ld * (l > 8500 ? 8500 / l : 1) * Math.Min(1.5, pd.ProvBot(main) / Math.Max(1, pd.AsBot[main]));
-                if (l > 0 && l / d1 > ld)
-                    fd.Warnings.Add($"Soleta pa trarë {s.Type}: l/d = {l / d1:0.0} > {ld:0.0} (EC2 7.4.2), ulja e madhe: rrit trashësinë ose shto kapitele.");
-            }
+            if (ldNet > 0) pd.LdLim = ldNet * Math.Min(r.SlabDeflMore, (pd.Kind[jd] == "konsol" ? pd.ProvTop(jd) : pd.ProvBot(jd)) / asDefl);
             fd.Panels.Add(pd);
         }
         // zgjedhjet për redaktorin live: për çdo soletë rrjetat e panelit më të ngarkuar, sipas drejtimit global X/Y
@@ -966,6 +974,13 @@ public static class SlabDesign
                     ch.TryAdd("sipër " + ax, $"Ø{pd.Top[j].D:0}/{Num.F(pd.Top[j].S / 10, "0.#")}");
                 }
             lock (p.Chosen) p.Chosen[Kind + ":" + g.Key] = ch;
+        }
+
+        // ulja: një rresht për çdo soletë, paneli më i keq
+        foreach (var g in fd.Panels.Where(x => x.LdLim > 0).GroupBy(x => x.P.S))
+        {
+            var pd = g.MaxBy(x => x.LdAct / x.LdLim)!; bool tip = !pd.Flat && pd.Kind[pd.Share[0] >= pd.Share[1] ? 0 : 1] == "konsol";
+            fd.Check(g.Key, new($"Ulja l/d, {(tip ? "konsoli" : "drita")} {pd.LdL / 1000:0.0} m", "EC2 7.4.2 (7.16)", $"{pd.LdAct:0.0}", $"≤ {pd.LdLim:0.0}", pd.LdAct <= pd.LdLim + 0.05, pd.Flat ? "rrit trashësinë ose shto kapitele" : "rrit trashësinë, ose llogarit uljen (7.4.3)"));
         }
 
         // ---- 2. shufrat e rrjetave: rreshta me hap s nëpër panel, nga mbështetja në mbështetje ----
