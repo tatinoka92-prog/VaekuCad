@@ -566,6 +566,7 @@ Sipas §8:
 - **Pushimet** e krahëve konsol dhe tërthorë projektohen veç: nga muri në mur, me brez të fshehur te skaji pa mbështetje, ose konsol nga muri i largët. Pushimi i sharrës hyn te krahu, si te shkallët e zakonshme.
 - **Me dorë:** konsol: sipër nØ, poshtë nØ, stafat Ø/hapi; sharrë: stafat Ø/hapi dhe Ø e tërthoreve; tërthore: poshtë, U-të dhe përgjatë ecjes, Ø/hapi. Hekurin e pushimit e zgjedh programi.
 - **Fleta K-SH:** prerja gjatësore, prerja tërthore, detaji i shkelësit ose i qoshes, plani me shufrat, tabela dhe kontrollet; krahu dhe pushimi bashkë, katet e njëjta një herë.
+- **Te modeli i analizës (MIDAS)** ngarkesa e krahut konsol dhe tërthor shkon te muri (trau) që e mban, shkelës për shkelës; e sharrës te dy skajet, si te krahu i zakonshëm. Momenti që shkelësi i jep murit kontrollohet te shkalla, jo te modeli.
 - **Nuk llogaritet:** përdredhja e traut kur shkelësit dalin nga trau (vetëm paralajmërim) dhe tërmeti te krahu.
 
 ---

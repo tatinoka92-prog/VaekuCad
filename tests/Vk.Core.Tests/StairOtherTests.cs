@@ -104,6 +104,24 @@ public class StairOtherTests
         }
     }
 
+    /// <summary>Te modeli i analizës krahu konsol dhe tërthor ngarkon murin që e mban, jo soletën te dy skajet; pesha mbetet e njëjta.</summary>
+    [Fact]
+    public void Analysis_model_puts_the_load_on_the_side_walls()
+    {
+        var p = Demo.StairTypes(); var all = StructModel.Of(p, R); var roots = StairOther.Roots(p, R); var flights = StairOther.Flights(p, R).Where(f => f.Form != StairForm.Sharre).ToList(); Assert.Equal(flights.Select(f => f.Id).Order(), roots.Keys.Order());
+        foreach (var form in new[] { StairForm.Konsol, StairForm.Terthore })
+        {
+            var f = flights.First(x => x.Form == form); int walls = form == StairForm.Konsol ? 1 : 2; Assert.Equal(walls * (f.N - 1), roots[f.Id].Count);
+            Assert.All(roots[f.Id], q => Assert.Contains(p.Of(Cat.Wall), w => Geo.DistToSeg(q.XY, w.P1.XY, w.P2.XY) < 30 && Math.Min(w.P1.Z, w.P2.Z) <= q.Z && q.Z <= Math.Min(w.P1.Z, w.P2.Z) + w.H));
+            var rest = Demo.StairTypes(); rest.Elements.RemoveAll(e => e.Id == f.Id); var m = StructModel.Of(rest, R); var e = p.Elements.First(x => x.Id == f.Id);
+            foreach (string c in new[] { "G1", "G2", "QA" })
+            {
+                double At(StructModel s, bool wall) => -s.NodeLoads.Where(x => x.Key.Case == c && p.Of(Cat.Wall).Any(w => Geo.DistToSeg(s.At(x.Key.Node).XY, w.P1.XY, w.P2.XY) < 30) == wall).Sum(x => x.Value.Z);
+                double got = At(all, true) - At(m, true), off = At(all, false) - At(m, false); Assert.Equal(0, off, 3); Assert.True(got > 1, $"{form} {c}: {got}"); if (c == "QA") Assert.Equal(R.StairLive * Math.Abs(Geo.Area(e.Outline.Select(q => q.XY).ToList())) / 1e6, got, 1);
+            }
+        }
+    }
+
     [Fact]
     public void Armimi_window_has_the_fields_of_each_form_and_a_hand_value_reaches_the_sheet()
     {

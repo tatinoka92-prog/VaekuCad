@@ -138,13 +138,13 @@ internal sealed partial class StructLoads
     /// <summary>Shkallët dhe soletat që nuk bien në asnjë kat (sheshpushimet): pesha dhe ngarkesa e tyre te nyjet ku mbështeten.</summary>
     void Others(Dictionary<string, double> vol)
     {
-        var on = _m.Bars.Select(b => b.Elem).Concat(_m.Plates.Select(x => x.Elem)).Concat(_m.AsLoad).Concat(_b.Planes.SelectMany(x => x.Faces).Where(f => f.Out).Select(f => f.Slab!.Id)).ToHashSet(); string live = ""; double lowest = _b.Planes.Count > 0 ? _b.Planes.Min(x => x.Z) : 0;
+        var on = _m.Bars.Select(b => b.Elem).Concat(_m.Plates.Select(x => x.Elem)).Concat(_m.AsLoad).Concat(_b.Planes.SelectMany(x => x.Faces).Where(f => f.Out).Select(f => f.Slab!.Id)).ToHashSet(); string live = ""; double lowest = _b.Planes.Count > 0 ? _b.Planes.Min(x => x.Z) : 0; var side = Rules.StairOther.Roots(_p, _r);
         foreach (var e in _p.Elements.Where(e => vol.ContainsKey(e.Id) && !on.Contains(e.Id) && e.Cat is Cat.Stair or Cat.Slab && e.Outline.Count >= 3))
         {
             if (e.Cat == Cat.Slab && e.Outline.Max(q => q.Z) <= lowest + 50 || PileDesign.IsCap(e) || _b.Ground.Contains(e.Id)) continue; var o = e.Outline.Select(q => q.XY).ToList(); double a = Math.Abs(Geo.Area(o)) / 1e6, g = vol.GetValueOrDefault(e.Id); if (live == "") live = Live(Loads.Use("shkallë")); _m.AsLoad.Add(e.Id);
             if (e.Cat == Cat.Slab && _b.Planes.Any(x => x.Slabs.Any(s => s.Id == e.Id))) _m.Issues.Add(new(IssueKind.Ask, "Soleta nuk mori rrjetë: pesha e saj shkon te kulmet. Shiko konturën e saj", new[] { e.Id }, e.Outline[0], IssueCode.NoMesh));
-            // krahu i shkallës i mbështetur te dy skajet; sheshpushimi te kulmet e tij
-            var at = e.Cat == Cat.Stair && (e.P2.XY - e.P1.XY).Len > 300 ? new[] { e.P1, e.P2 } : e.Outline.ToArray(); foreach (var q in at) { Nearest("G1", q.XY, q.Z, g / at.Length); Nearest("G2", q.XY, q.Z, _r.StairFinish * a / at.Length); Nearest(live, q.XY, q.Z, _r.StairLive * a / at.Length); }
+            // krahu i shkallës i mbështetur te dy skajet (konsoli dhe tërthorja te muri anash, shkelës për shkelës); sheshpushimi te kulmet e tij
+            var at = side.TryGetValue(e.Id, out var root) ? root.ToArray() : e.Cat == Cat.Stair && (e.P2.XY - e.P1.XY).Len > 300 ? new[] { e.P1, e.P2 } : e.Outline.ToArray(); foreach (var q in at) { Nearest("G1", q.XY, q.Z, g / at.Length); Nearest("G2", q.XY, q.Z, _r.StairFinish * a / at.Length); Nearest(live, q.XY, q.Z, _r.StairLive * a / at.Length); }
         }
         var set = on.Concat(_m.AsLoad).ToHashSet(); var fill = _b.Planes.SelectMany(x => x.Faces).Select(f => f.Slab!).GroupBy(s => s.Id).ToDictionary(g => g.Key, g => _b.JoistOwn(g.First()) is { } w ? w.Fill * _b.Gross[g.Key] : 0);
         double Sum(Func<string, bool> of) => vol.Where(x => set.Contains(x.Key) && of(x.Key)).Sum(x => x.Value + fill.GetValueOrDefault(x.Key)); _m.Concrete = Sum(_ => true);

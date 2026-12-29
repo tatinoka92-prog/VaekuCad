@@ -129,6 +129,33 @@ public static class StairOther
 
     public static List<StairFlight> Flights(VkProject p, Urim r) => StairDesign.Flights(p, r).Where(f => Is(f.Form) && Reads(f)).ToList();
 
+    /// <summary>
+    /// Ku e çon krahu konsol ose tërthor ngarkesën te modeli i analizës: një pikë për çdo shkelës te boshti i murit (traut) që e mban
+    /// anash. Krahu pa mur anash nuk del këtu: ngarkesa e tij shkon te dy skajet, si te krahu i zakonshëm.
+    /// </summary>
+    public static Dictionary<string, List<P3>> Roots(VkProject p, Urim r)
+    {
+        var o = new Dictionary<string, List<P3>>(); if (!p.Of(Cat.Stair).Any(e => StairForms.Of(e) is StairForm.Konsol or StairForm.Terthore)) return o; var held = new Holds(p);
+        foreach (var f in Flights(p, r).Where(f => f.Form != StairForm.Sharre))
+        {
+            var (left, right) = Sides(f, held); if (f.Form == StairForm.Konsol) (left, right) = One(left, right); var at = new List<P3>();
+            foreach (var (h, w) in new[] { (left, f.W1 + (left?.T ?? 0) / 2), (right, f.W0 - (right?.T ?? 0) / 2) }) if (h is not null) for (int i = 0; i < f.N - 1; i++)
+                    {
+                        var q = f.From + f.Dir * ((i + 0.5) * f.G) + f.Dir.Perp * w; at.Add(new(q.X, q.Y, f.Z0 + (i + 1) * f.R));
+                    }
+            if (at.Count > 0) o[f.Id] = at;
+        }
+        return o;
+    }
+
+    /// <summary>Muret (trarët) që e prekin krahun përgjatë, majtas dhe djathtas në ngjitje.</summary>
+    static (SideHold? Left, SideHold? Right) Sides(StairFlight f, Holds held)
+    {
+        P2 A(double w) => f.From + f.Dir.Perp * w; var len = f.Dir * f.Lh; return (held.Along(A(f.W1), A(f.W1) + len, f.Z0 + f.R, f.Z1), held.Along(A(f.W0), A(f.W0) + len, f.Z0 + f.R, f.Z1));
+    }
+    /// <summary>Konsoli futet te një mur i vetëm: kur ka nga të dy anët, te i majti, ose te muri kur ana tjetër është tra.</summary>
+    static (SideHold? Left, SideHold? Right) One(SideHold? l, SideHold? r) => l is null || r is null ? (l, r) : r.Wall && !l.Wall ? (null, r) : (l, null);
+
     public static FormDesign? Find(IEnumerable<FormDesign> l, string id) => l.FirstOrDefault(c => c.Ids.Contains(id));
 
     /// <summary>Si quhet krahu te kontrolli dhe te lista: "krahu 1 konsol".</summary>
@@ -143,6 +170,8 @@ public static class StairOther
 
     /// <summary>Përmasat me pak fjalë: "konsol · t=16 · b=120" ose "18 cm · 140×265" për pushimin.</summary>
     public static string Size(FormDesign c) => c.IsLanding ? $"pushimi · t={Num.Cm(c.Landing!.L.T)} · {Num.Cm(c.Landing.L.Depth)}×{Num.Cm(c.Landing.L.Width)}" : $"{StairForms.Short(c.Form)} · t={Num.Cm(c.F.T)} · b={Num.Cm(c.F.B)}";
+    /// <summary>Çelësi i fletës së tipit, "SHK7 PERDHE krahu 1+2": pa presje, se presja ndan elementet e një flete të bashkuar.</summary>
+    public static string SheetKey(FormDesign c) => $"{c.Mark} {c.Level} {c.Part.Replace(", ", "+")}";
     /// <summary>Qendra e krahut ose e pushimit në plan.</summary>
     public static P2 Center(FormDesign c) => Geo.BoundsOf(c.IsLanding ? c.Landing!.L.Outline : c.F.Outline).Center;
 
@@ -246,9 +275,8 @@ public static class StairOther
     static FormDesign Design(VkProject p, Urim r, StairFlight f, Holds held, List<StairPlate> cross, IReadOnlyDictionary<string, string> man, string to)
     {
         var c = new FormDesign { F = f, Cover = p.Info.CoverSlab, LevelTo = to, Concrete = r.Concrete ?? "" };
-        P2 A(double w) => f.From + f.Dir.Perp * w; var len = f.Dir * f.Lh;
         double tl = f.Upper.Landing ? f.Upper.T : f.Lower.Landing ? f.Lower.T : f.T; c.PLanding = Load(r, 25 * tl / 1000);
-        if (f.Form != StairForm.Sharre) { c.Left = held.Along(A(f.W1), A(f.W1) + len, f.Z0 + f.R, f.Z1); c.Right = held.Along(A(f.W0), A(f.W0) + len, f.Z0 + f.R, f.Z1); }
+        if (f.Form != StairForm.Sharre) (c.Left, c.Right) = Sides(f, held);
         switch (f.Form) { case StairForm.Konsol: Steps(c, r, man); break; case StairForm.Sharre: Folded(c, r, man, cross); break; default: Across(c, r, man); break; }
         foreach (var x in f.Form == StairForm.Konsol ? Array.Empty<StairPlate>() : new[] { f.Lower, f.Upper }.Where(x => x.Missing).ToArray())
             c.Checks.Add(new("Mbështetja e krahut", "R-SH2", $"asgjë te {Num.Level(x.Z)}", "soletë, pushim, tra ose mur", false, "vizato soletën, pushimin ose traun ku mbështetet krahu; armimi supozon një pllakë që mungon në model"));
@@ -278,7 +306,7 @@ public static class StairOther
     {
         var f = c.F; var ch = c.Checks; double cc = c.Cover, B = f.B, G = f.G, T = f.T;
         if (c.Left is null && c.Right is null) { c.Left = new("muri", 250, true, true); ch.Add(new("Mbështetja e shkelësve", "R-SH22", "asnjë mur anash", "mur përgjatë krahut", false, "vizato murin ku futen shkelësit; armimi supozon mur 25 cm majtas")); }
-        else if (c.Left is not null && c.Right is not null) { if (c.Right.Wall && !c.Left.Wall) c.Left = null; else c.Right = null; c.Warnings.Add("krahu ka mur nga të dy anët: shkelësit llogariten konsol nga njëri; me tipin \"tërthore\" dalin më të lehtë"); }
+        else if (c.Left is not null && c.Right is not null) { (c.Left, c.Right) = One(c.Left, c.Right); c.Warnings.Add("krahu ka mur nga të dy anët: shkelësit llogariten konsol nga njëri; me tipin \"tërthore\" dalin më të lehtë"); }
         var wall = (c.Left ?? c.Right)!; double lk = B + Math.Min(T, wall.T) / 2; c.L = lk; double l = lk / 1000, g = 1.35 * (25 * T / 1000 + r.StairFinish) * G / 1000, q = 1.5 * r.StairLive * G / 1000, qk = 1.5 * r.StairPoint;
         c.PFlight = Load(r, 25 * T / 1000); double mq = q * l * l / 2, mp = qk * (l - 0.05); c.MSup = g * l * l / 2 + Math.Max(mq, mp); c.VEd = g * B / 1000 + Math.Max(q * B / 1000, qk); c.TEd = qk * (G / 2 - 25) / 1000;
         double ds = r.StairLinkDia, ss = r.StairLinkSpacing, db = Math.Max(8, r.StairDistDia); int nb = 2; (int N, double D) top = (2, r.StairMinDia);

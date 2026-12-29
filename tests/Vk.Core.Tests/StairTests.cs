@@ -158,11 +158,12 @@ public class StairTests
         Assert.Equal(Vk.Core.Analysis.StairForm.Monolit, Vk.Core.Analysis.StairForms.Of(h));
     }
 
+    /// <summary>Helikoidalja pa hark në kontur nuk lexohet; konsoli dhe tërthorja llogariten, por pa mur anash nuk kanë ku të mbahen.</summary>
     [Theory]
-    [InlineData("Shkallë konsol 16")] [InlineData("Shkallë helikoidale 20")]
-    public void Stair_form_that_is_not_designed_is_red_not_silent(string type)
+    [InlineData("Shkallë konsol 16", "Mbështetja e shkelësve")] [InlineData("Shkallë tërthore 16", "Mbështetja në të dy anët")] [InlineData("Shkallë helikoidale 20", "Shkalla e pa projektuar")]
+    public void Stair_form_that_cannot_stand_or_be_read_is_red_not_silent(string type, string why)
     {
-        var p = Flight(type, 1400, false); var c = Assert.Single(Checker.Run(p, R), x => x.Cat == Cat.Stair); Assert.Equal(Status.Fail, c.Status); Assert.Contains("H1", c.Ids); Assert.Contains(c.Lines, l => l.Name == "Shkalla e pa projektuar");
+        var p = Flight(type, 1400, false); var c = Assert.Single(Checker.Run(p, R), x => x.Cat == Cat.Stair && x.Ids.Contains("H1")); Assert.Equal(Status.Fail, c.Status); Assert.Contains(c.Lines, l => l.Name == why && !l.Ok);
         Assert.DoesNotContain(Checker.Run(Flight("Shkallë monolite 18", 1400, false), R), x => x.Lines.Any(l => l.Name == "Shkalla e pa projektuar"));
     }
 

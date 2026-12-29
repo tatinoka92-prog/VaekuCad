@@ -42,7 +42,7 @@ public static class StairOtherSheet
             draw.Append(PileSheet.Stack(Gap, tabs.Append(sum).ToArray())).Append(PileSheet.Stack(Gap, checks.ToArray())).ToList(),
         };
         return new PileSheet.Content(items, Notes(p, r, part), $"SHKALLA {c0.Mark} – {What(c0.Form)} – ARMIMI", string.Join(", ", new[] { ss, sp, sx }.Concat(part.Any(c => !c.IsLanding && c.Form != StairForm.Terthore) ? new[] { 10 } : Array.Empty<int>()).Distinct().OrderBy(x => x).Select(x => $"1:{x}")), part.SelectMany(c => c.Warnings.Select(w => $"{c.Mark} {c.Part}: {w}")).Distinct().ToList())
-        { Key = $"{c0.Mark} {c0.Level} {c0.Part}", Owners = new() { c0.Mark }, Alt = alt };
+        { Key = StairOther.SheetKey(c0), Owners = new() { c0.Mark }, Alt = alt };
     }
 
     /// <summary>Vizatimet e një tipi: për fletën dhe për dritaren e armimit.</summary>

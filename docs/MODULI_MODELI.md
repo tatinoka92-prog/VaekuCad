@@ -170,7 +170,7 @@ kombinim i veçantë 1.0·G + 1.35·UW kontrollon ngritjen e radierit. Notimi i 
   dosja `projekti`. `MidasProva plani <dosja> <kati>` liston elementet; `MidasProva plani <dosja> hapat.json` bën ndryshime me të njëjtat hapa si `edit_plan`.
 - Claude i vendos ngarkesat me `edit_plan`: `load {kind: field | zone | wall | line | point, points, use, g, q, h, open, on}`, `delete_load {id}`, `copy_loads`.
 - ag, bora, era, γI, q, koeficientët ψ dhe susta e dheut janë vlera nisjeje: kontrollohen me aneksin kombëtar, sistemin e strukturës dhe raportin gjeologjik.
-- Shkallët dhe rampat shkojnë si ngarkesë, jo si pllaka. Seksionet jo drejtkëndore shkojnë si drejtkëndësh i barazvlershëm (me vërejtje). Shtytja e dheut
+- Shkallët dhe rampat shkojnë si ngarkesë, jo si pllaka: krahu te dy skajet e tij, krahu konsol dhe ai tërthor te muri (trau) anash, shkelës për shkelës. Seksionet jo drejtkëndore shkojnë si drejtkëndësh i barazvlershëm (me vërejtje). Shtytja e dheut
   mbi muret e bazamentit nuk është në model.
 
 Ende jo: skedari `.mgt`; dërgimi vetëm i ndryshimeve (modeli shkon i plotë, te një dokument i ri).
