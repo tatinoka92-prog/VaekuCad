@@ -546,7 +546,7 @@ Sipas §8:
 - **Hekuri:** çdo faqe si skelet në tërheqje: M/z, N/2 dhe përdredhja MT/z bashkë. Dy rrjeta me stafa të mbyllura (RL-12: StØ8/15 si më e pakta); kryesoret e krahut të kthyer janë të drejta në çdo këmbë dhe kalojnë kthesën deri te faqja e jashtme, te helikoidalja lakohen sipas rrezes së vet.
 - **Kontrollet:** trashësia (≥ 16 cm, helikoidalja ≥ 18 cm), As poshtë, sipër dhe tërthore, betoni në shtypje, VRd,c, këmbët e stafave për përdredhjen, TEd/TRd,max + VEd/VRd,max, ulja me plasaritje dhe zvarritje ≤ L/250, gjunjët, mbështetja. Kur nuk kalon, programi provon pllakë më të trashë dhe shkruan t që mjafton; kur as ajo nuk mjafton, duhet mur ose tra.
 - **Shtytja horizontale** e helikoidales te skajet shkruhet në fletë: e marrin soletat dhe trarët e hapjes.
-- **Fleta K-SH:** plani i hekurit poshtë dhe sipër 1:25, prerja e çdo këmbe (ose prerja e shpalosur sipas vijës së ecjes) me shufrat e nxjerra anash, prerja tërthore 1:20, tabela e hekurit, përmbledhja, kontrollet. Shufrat me gjatësi të ndryshme në një pozicion shkruhen me gjatësinë mesatare.
+- **Fleta K-SH:** plani i hekurit poshtë dhe sipër 1:25, prerja e çdo këmbe (ose prerja e shpalosur sipas vijës së ecjes) me shufrat e nxjerra anash (kur nuk hyn në A2, fleta e madhe mbushet me 1:20), prerja tërthore 1:20, tabela e hekurit, përmbledhja, kontrollet. Shufrat me gjatësi të ndryshme në një pozicion shkruhen me gjatësinë mesatare.
 - **Sizmika** nuk llogaritet te krahu: forcat e tërmetit i marrin muret dhe kornizat.
 
 ### R-SH22 Shkelësit konsol, shkalla sharrë dhe krahu tërthor

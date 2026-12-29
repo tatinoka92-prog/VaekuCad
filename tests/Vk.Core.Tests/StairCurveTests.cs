@@ -149,6 +149,15 @@ public class StairCurveTests
         static Box Box(Text x) { double w = TextMetrics.Width(x.S, x.H); double x0 = x.Ha == HA.Left ? x.At.X : x.Ha == HA.Center ? x.At.X - w / 2 : x.At.X - w, y0 = x.Va == VA.Bottom ? x.At.Y : x.Va == VA.Middle ? x.At.Y - x.H / 2 : x.Va == VA.Top ? x.At.Y - x.H : x.At.Y; return new Box(x0, y0, x0 + w, y0 + x.H); }
     }
 
+    /// <summary>Kur shkalla nuk hyn në A2 me 1:25, fleta e madhe mbushet me 1:20; ajo që hyn mbetet 1:25 dhe zgjedhja me dorë nuk preket.</summary>
+    [Fact]
+    public void A_large_sheet_is_filled_with_the_larger_scale()
+    {
+        var p = Demo.StairTypes(); List<Sheet> Of(SheetOptions? o, string mark) => Pipeline.StairSheets(p, R, new List<string>(), 1, true, o ?? new SheetOptions()).Where(s => s.Title.Contains("ARMIMI") && s.Title.Contains(mark)).ToList();
+        var six = Of(null, "SHK6"); Assert.NotEmpty(six); Assert.All(six, s => { Assert.Equal("A1", s.Format.Name); Assert.Equal("1:20", s.Scales); }); Assert.All(Of(null, "SHK5"), s => { Assert.Equal("A2 horizontal", s.Format.Name); Assert.Contains("1:25", s.Scales); });
+        var hand = new SheetOptions(); hand.ViewPerMark["SHK6"] = 25; Assert.All(Of(hand, "SHK6"), s => Assert.Contains("1:25", s.Scales));
+    }
+
     [Fact]
     public void The_schedule_the_list_the_editor_and_the_3d_view_know_the_curved_stair()
     {

@@ -15,7 +15,14 @@ public static class StairCurveSheet
     public static List<Sheet> All(VkProject p, Urim r, List<CurveDesign> cases, Func<string> next, List<string> log, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
-        var res = cases.SelectMany(c => PileSheet.Pack(new List<CurveDesign> { c }, (part, pk) => Content(p, r, part[0], pk), next, x => (opt ?? SheetOptions.Auto).For("K-SH", x.Mark))).Select(x => x.Sheet).ToList();
+        Sheet One(CurveDesign c, SheetPick pk, Func<string> code) => PileSheet.Pack(new List<CurveDesign> { c }, (part, k) => Content(p, r, part[0], k), code, _ => pk)[0].Sheet;
+        // kur nuk hyn në A2 me 1:25, fleta e madhe mbushet me 1:20 (nëse nxë): vizatim më i lexueshëm në vend të vendit bosh
+        SheetPick Fill(CurveDesign c, SheetPick pk)
+        {
+            if (pk.Any || One(c, pk, () => "") is not { } sh || sh.Format.W * sh.Format.H < 1.2 * Formats.A2H.W * Formats.A2H.H) return pk;
+            var big = new SheetPick(sh.Format, View: 20, Detail: 20); return One(c, big, () => "").Warnings.Count > sh.Warnings.Count ? pk : big;
+        }
+        var res = cases.Select(c => One(c, Fill(c, (opt ?? SheetOptions.Auto).For("K-SH", c.Mark)), next)).ToList();
         foreach (var sh in res) { opt?.Apply(sh, p, r); foreach (var w in sh.Warnings) log.Add($"{sh.Code}: {w}"); }
         return res;
     }
