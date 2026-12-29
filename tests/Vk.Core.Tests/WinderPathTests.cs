@@ -51,4 +51,30 @@ public class WinderPathTests
         var c = Geo.Centroid(fl.Stairs[0].Poly) / 100; var treads = d.Items.OfType<Line>().Where(l => l.Layer == Layers.Thin && ((l.A + l.B) / 2 - c).Len < 20 && (l.B - l.A).Len > 5).ToList();
         Assert.InRange(treads.Count(l => Math.Abs((l.B - l.A).Len - 9) < 0.2), 5, 15); Assert.All(treads, l => Assert.True((l.B - l.A).Len < 13.5, $"{(l.B - l.A).Len:0.0} mm"));
     }
+
+    static Element Turned(double x, double y, string id) => new() { Id = id, Cat = Cat.Stair, Type = "VK Shkallë monolite 18 cm", Mark = "SHK1", B = 180, Steps = 15, P1 = new P3(x + 450, y, -500), P2 = new P3(x + 2150, y, 2050),
+        Outline = U.Select(q => new P3(q.X + x, q.Y + y, -500)).ToList() };
+
+    [Fact]
+    public void The_height_sheet_follows_the_turned_flight_and_twin_stairs_are_not_summed()
+    {
+        // dy shkallë binjake njëra pranë tjetrës: 15 ngritje secila, jo 30 në një ngjitje
+        var p = Demo.LongBeam(3); p.Elements.Add(Turned(1500, 1500, "k1")); p.Elements.Add(Turned(4300, 1500, "k2")); var two = p.Elements.TakeLast(2).ToList();
+        Assert.Equal(2, StairForms.Twins(two)); Assert.Single(StairForms.Climb(two)); Assert.Equal("2 shkallë, një krah", StairForms.Layout(two));
+        var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>()); var sh = Assert.Single(Pipeline.StairSheets(p, r, new List<string>()), s => s.Title.Contains("SHK1"));
+        var words = sh.Content.Items.OfType<Text>().Select(t => t.S).ToList(); string going = Num.Cm(WinderPath.Length(StairForms.WinderWalk(two[0])!) / 14);
+        Assert.Contains($"15×17.0 / {going}", words); Assert.DoesNotContain(words, w => w.StartsWith("30×")); Assert.Contains("90", words); Assert.Contains("2 shkallë, një krah", words);
+        // modeli i prerjeve: çdo shkelës brenda konturit, asnjë jashtë saj, dhe sipërfaqja e tyre e mbush krahun
+        var m = StairHeight.Build(p, r, StairTowers.Of(p).Single().Bounds.Inflate(2000), new List<string>()); var mine = m.Pieces.Where(x => x.El == "k1").ToList(); Assert.Equal(14, m.Nosings.Count(x => x.El == "k1"));
+        Assert.InRange(mine.Sum(x => Math.Abs(Geo.Area(x.Foot))) / Math.Abs(Geo.Area(U)), 0.97, 1.12);
+    }
+
+    [Fact]
+    public void Flights_that_share_a_landing_are_climbed_once()
+    {
+        Element F(string id, double z0, double z1, int n) => new() { Id = id, Cat = Cat.Stair, Steps = n, P1 = new P3(0, 0, z0), P2 = new P3(3000, 0, z1) };
+        var split = new[] { F("a", 0, 1700, 10), F("b", 1700, 3400, 10), F("c", 1700, 3400, 10) };          // një krah deri te pushimi, dy krahë pas tij
+        Assert.Equal(1, StairForms.Twins(split)); Assert.Equal(20, StairForms.Climb(split).Sum(e => e.Steps)); Assert.DoesNotContain("shkallë,", StairForms.Layout(split));
+        Assert.Equal(1, StairForms.Twins(new[] { F("a", 0, 1700, 10), F("b", 1700, 3400, 10) }));
+    }
 }

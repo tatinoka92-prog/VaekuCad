@@ -39,6 +39,22 @@ public static class StairForms
     /// <summary>Krah me shkelës të kthyer: Revit jep vijë të drejtë, por ngritjet nuk nxënë në të (p.sh. 15 ngritje në 1.62 m).</summary>
     public static bool Winder(Element e) => e.Steps > 2 && !Curved(e) && (e.P2.XY - e.P1.XY).Len / (e.Steps - 1) < LeastTread;
 
+    /// <summary>Vija e ecjes (nga poshtë lart) e krahut me shkelës të kthyer, nga kontura; null kur krahu nuk është i tillë.</summary>
+    public static List<P2>? WinderWalk(Element e)
+    {
+        if (e.Outline.Count < 6 || !Winder(e)) return null; bool up = e.P1.Z <= e.P2.Z;
+        return WinderPath.Of(e.Outline.Select(q => q.XY).ToList(), up ? e.P1.XY : e.P2.XY, up ? e.P2.XY : e.P1.XY);
+    }
+
+    static IEnumerable<IGrouping<(double, double), Element>> Runs(IEnumerable<Element> flights) =>
+        flights.GroupBy(f => (Math.Round(Math.Min(f.P1.Z, f.P2.Z) / 20), Math.Round(Math.Max(f.P1.Z, f.P2.Z) / 20)));
+
+    /// <summary>Krahët e një ngjitjeje: nga ata krah për krah (të njëjtat kuota) merret vetëm një.</summary>
+    public static List<Element> Climb(IReadOnlyList<Element> flights) => Runs(flights).Select(g => g.First()).ToList();
+
+    /// <summary>Sa shkallë të plota janë krah për krah në të njëjtin kat: çdo pjesë e lartësisë ka po aq krahë.</summary>
+    public static int Twins(IReadOnlyList<Element> flights) => Runs(flights).Select(g => g.Count()).Distinct().ToList() is { Count: 1 } one ? one[0] : 1;
+
     public static StairForm Of(Element e)
     {
         var t = (e.Type + " " + e.Mark).ToUpperInvariant();
@@ -69,6 +85,7 @@ public static class StairForms
     public static string Layout(IReadOnlyList<Element> flights)
     {
         if (flights.Count == 0) return "";
+        if (Twins(flights) is > 1 and var tw) return $"{tw} shkallë, {Layout(Climb(flights))}";
         if (flights.Any(Curved)) return "helikoidale";
         var d = flights.OrderBy(f => Math.Min(f.P1.Z, f.P2.Z)).Select(Dir).ToList();
         if (d.Count == 1) return "një krah";

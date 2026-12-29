@@ -166,7 +166,8 @@ public static class StairHeight
                             double zt = e.P1.Z, t = e.B > 0 ? e.B : r.DefaultSlab;
                             m.Pieces.Add(Make(e.Id, foot, _ => zt, _ => zt - t));
                         }
-                        else if (StairForms.Curved(e)) Helical(m, e);
+                        else if (StairForms.Curved(e)) Helical(m, e, e.Path!.ToList() is var ph && ph[0].Z > ph[^1].Z ? ph.AsEnumerable().Reverse().Select(q => q.XY).ToList() : ph.Select(q => q.XY).ToList(), false);
+                        else if (StairForms.WinderWalk(e) is { } turn) Helical(m, e, turn, true);
                         else if (straight.TryGetValue(e.Id, out var f)) { Flight(m, f); m.Straight.Add(f); }
                         break;
                     }
@@ -237,12 +238,10 @@ public static class StairHeight
     }
 
     /// <summary>Krahu i lakuar: shkelësit si pyka ndërmjet normaleve të vijës së ecjes; faqja poshtë helikoide.</summary>
-    static void Helical(Model3 m, Element e)
+    static void Helical(Model3 m, Element e, List<P2> path, bool winder)
     {
-        var path = e.Path!.ToList();
-        if (path[0].Z > path[^1].Z) path.Reverse();
-        var pts = new List<P2> { path[0].XY };
-        foreach (var q in path.Skip(1)) if ((q.XY - pts[^1]).Len > 1) pts.Add(q.XY);
+        var pts = new List<P2> { path[0] };
+        foreach (var q in path.Skip(1)) if ((q - pts[^1]).Len > 1) pts.Add(q);
         if (pts.Count < 2) return;
         double Z0 = Math.Min(e.P1.Z, e.P2.Z), Z1 = Math.Max(e.P1.Z, e.P2.Z);
         int N = e.Steps > 1 ? e.Steps : Math.Max(2, (int)Math.Round((Z1 - Z0) / 175));
@@ -272,6 +271,15 @@ public static class StairHeight
         var (pm, tm) = At(Lw / 2 + 0.37);
         double Hit(P2 dir) { var h = Geo.Ray(ol, pm, dir); return h is { } x ? (x - pm).Len : 600; }
         double wl = Hit(tm.Perp), wr = Hit(tm.Perp * -1);
+        // shkelësit e kthyer (L, U): gjerësia ndryshon te qoshja, prandaj çdo ngritje shkon deri te kontura
+        double Side(double s, bool left)
+        {
+            if (!winder) return left ? wl : wr;
+            var (c, tn) = At(Math.Clamp(s, 1, Lw - 1)); return Geo.Ray(ol, c, tn.Perp * (left ? 1 : -1)) is { } h ? (h - c).Len : left ? wl : wr;
+        }
+        // kulmet e konturit ndërmjet dy normaleve (qoshja e jashtme e erashkës)
+        IEnumerable<P2> Corners(P2 p0, P2 t0, P2 p1, P2 t1, bool left) => !winder ? Array.Empty<P2>()
+            : ol.Where(q => (q - p0).Dot(t0) > 1 && (q - p1).Dot(t1) < -1 && (q - (p0 + p1) / 2).Dot((t0 + t1).Perp) * (left ? 1 : -1) > 0 && (q - (p0 + p1) / 2).Len < 2.5 * (wl + wr));
         void Wedge(double sa, double sb, Func<double, double> top, bool kneeTop)
         {
             int k = Math.Clamp((int)Math.Ceiling(Math.Acos(Math.Clamp(At(sa).Tn.Dot(At(sb).Tn), -1, 1)) / (5 * Math.PI / 180)), 1, 8);
@@ -279,7 +287,9 @@ public static class StairHeight
             {
                 double s0 = sa + (sb - sa) * j / k, s1 = sa + (sb - sa) * (j + 1) / k;
                 var (p0, t0) = At(s0); var (p1, t1) = At(s1);
-                var foot = new List<P2> { p0 - t0.Perp * wr, p1 - t1.Perp * wr, p1 + t1.Perp * wl, p0 + t0.Perp * wl };
+                var foot = new List<P2> { p0 - t0.Perp * Side(s0, false) };
+                foot.AddRange(Corners(p0, t0, p1, t1, false).OrderBy(q => (q - p0).Dot(t0))); foot.Add(p1 - t1.Perp * Side(s1, false)); foot.Add(p1 + t1.Perp * Side(s1, true));
+                foot.AddRange(Corners(p0, t0, p1, t1, true).OrderByDescending(q => (q - p0).Dot(t0))); foot.Add(p0 + t0.Perp * Side(s0, true));
                 double Sq(P2 q)
                 {
                     double da = (q - p0).Dot(t0), db = (q - p1).Dot(t1);
@@ -296,7 +306,7 @@ public static class StairHeight
         for (int i = 0; i < N - 1; i++)
         {
             var (c, tn) = At(i * Gw);
-            m.Nosings.Add(new Nosing(c - tn.Perp * wr, c + tn.Perp * wl, Z0 + (i + 1) * R, e.Id));
+            m.Nosings.Add(new Nosing(c - tn.Perp * Side(i * Gw, false), c + tn.Perp * Side(i * Gw, true), Z0 + (i + 1) * R, e.Id));
         }
     }
 
@@ -752,6 +762,11 @@ public static class StairHeight
             }
             else { marks.Add((ta, null, 0)); marks.Add((tb, null, 0)); }
         }
+        foreach (var e in tw.Flights.Where(e => StairForms.WinderWalk(e) is not null))
+        {
+            var mine = cut.Where(x => x.Pc.El == e.Id).ToList(); if (mine.Count == 0) continue;
+            marks.Add((mine.Min(x => x.Pg.BB.MinX), null, 0)); marks.Add((mine.Max(x => x.Pg.BB.MaxX), null, 0));
+        }
         foreach (var ld in tw.Landings)
             foreach (var x in cut.Where(x => x.Pc.El == ld.Id)) { marks.Add((x.Pg.BB.MinX, null, 0)); marks.Add((x.Pg.BB.MaxX, null, 0)); }
         var ms = marks.Where(x => x.T > t0 + 1 && x.T < t1 - 1).OrderBy(x => x.T).ToList();
@@ -795,6 +810,16 @@ public static class StairHeight
             var t0 = StairForms.Dir(curved);
             var vA = u.Perp; if (vA.Dot(t0) < 0) vA = vA * -1;
             return (CutPlane.Looking(o, vA), CutPlane.Looking(o, u * -1));
+        }
+        // me shkelës të kthyer: A-A përgjatë pjesës më të gjatë të vijës së ecjes, B-B përgjatë pjesës ku nis (ose tërthor)
+        if (first.OrderBy(e => Math.Min(e.P1.Z, e.P2.Z)).Select(StairForms.WinderWalk).FirstOrDefault(w => w is not null) is { } walk)
+        {
+            var legs = Enumerable.Range(1, walk.Count - 1).Select(i => (A: walk[i - 1], B: walk[i])).ToList(); var g = legs.MaxBy(x => (x.B - x.A).Len); var u = (g.B - g.A).Unit; var mg = (g.A + g.B) / 2;
+            var vA = u.Perp; if ((c - mg).Dot(vA) < -1) vA = vA * -1;
+            var side = legs.Where(x => Math.Abs((x.B - x.A).Unit.Dot(u)) < 0.2 && (x.B - x.A).Len > 150).Select(x => ((P2, P2)?)x).FirstOrDefault();
+            if (side is not { } sd) return (CutPlane.Looking(mg, vA), CutPlane.Looking(mg, u));
+            var ms = (sd.Item1 + sd.Item2) / 2; var vB = (sd.Item2 - sd.Item1).Unit.Perp; if ((mg - ms).Dot(vB) < -1) vB = vB * -1;
+            return (CutPlane.Looking(mg, vA), CutPlane.Looking(ms, vB));
         }
         var fs = first.Select(e => m.Straight.FirstOrDefault(f => f.Id == e.Id)).Where(f => f is not null).Select(f => f!).ToList();
         if (fs.Count == 0)
@@ -903,9 +928,13 @@ public static class StairHeight
             else
             {
                 foreach (var ns in m.Nosings.Where(n => n.El == e.Id)) d.L(M(ns.A), M(ns.B), Layers.Thin);
-                var path = e.Path!.ToList();
-                if (path[0].Z > path[^1].Z) path.Reverse();
-                walk = path.Select(q => q.XY).ToList();
+                if (StairForms.WinderWalk(e) is { } turn) walk = turn;
+                else
+                {
+                    var path = e.Path!.ToList();
+                    if (path[0].Z > path[^1].Z) path.Reverse();
+                    walk = path.Select(q => q.XY).ToList();
+                }
             }
             var wp = walk.Select(M).ToList();
             d.Add(new PLine(wp, false, Layers.Text));
@@ -1033,7 +1062,8 @@ public static class StairHeight
         var rows = tw.Storeys.Select(s =>
         {
             var f = s.Flights;
-            int n = f.Sum(e => e.Steps);
+            // shkallët binjake ose dy krahë krah për krah nuk mblidhen: ngritjet janë ato të një ngjitjeje
+            int n = StairForms.Climb(f).Sum(e => e.Steps), twins = StairForms.Twins(f);
             double h = s.Z1 - s.Z0, rr = n > 0 ? h / n : 0;
             var g = f.Where(e => !StairForms.Curved(e) && e.Steps > 1).Select(e => (e.P2.XY - e.P1.XY).Len / (e.Steps - 1)).DefaultIfEmpty(0).Average();
             if (g < 1 && f.FirstOrDefault(StairForms.Curved) is { } c)
@@ -1041,12 +1071,15 @@ public static class StairHeight
                 double L = 0; for (int i = 1; i < c.Path!.Count; i++) L += (c.Path[i].XY - c.Path[i - 1].XY).Len;
                 g = c.Steps > 1 ? L / (c.Steps - 1) : 0;
             }
+            if (g < 1 || f.Any(e => StairForms.WinderWalk(e) is not null))
+                g = f.Where(e => e.Steps > 1).Select(e => (W: StairForms.WinderWalk(e), e.Steps)).Where(x => x.W is not null).Select(x => WinderPath.Length(x.W!) / (x.Steps - 1)).DefaultIfEmpty(g).Average();
             double B = f.Select(e => { var d = StairForms.Dir(e).Perp; var ol = e.Outline.Select(q => q.XY).ToList(); return ol.Max(q => q.Dot(d)) - ol.Min(q => q.Dot(d)); }).Min();
             if (f.Any(StairForms.Curved)) B = f.Where(StairForms.Curved).Select(CurvedWidth).Min();
+            else if (f.All(e => StairForms.WinderWalk(e) is not null)) B = f.Select(CurvedWidth).Min();
             return new[]
             {
                 $"{s.Level} → {Num.Level(s.Z1)}", s.Layout, string.Join(", ", f.Select(StairForms.Of).Distinct().Select(StairForms.Short)),
-                f.Count.ToString(), $"{n}×{Num.F(rr / 10, "0.0#")} / {Num.Cm(g)}", Num.Cm(B), Num.Cm(f.Average(e => e.B)),
+                (f.Count / twins).ToString(), $"{n}×{Num.F(rr / 10, "0.0#")} / {Num.Cm(g)}", Num.Cm(B), Num.Cm(f.Average(e => e.B)),
             };
         });
         return Blocks.Table($"TË DHËNAT E SHKALLËS {tw.Title} (cm)", head, w, rows);
@@ -1054,8 +1087,10 @@ public static class StairHeight
 
     static double CurvedWidth(Element e)
     {
-        var path = e.Path!; var mid = path[path.Count / 2].XY;
-        var t = (path[Math.Min(path.Count - 1, path.Count / 2 + 1)].XY - path[Math.Max(0, path.Count / 2 - 1)].XY).Unit;
+        var path = StairForms.WinderWalk(e) ?? e.Path!.Select(q => q.XY).ToList(); int i = path.Count / 2; var mid = path[i];
+        var t = (path[Math.Min(path.Count - 1, i + 1)] - path[Math.Max(0, i - 1)]).Unit;
+        // krahu me kthesë: gjerësia te pjesa më e gjatë e drejtë, jo te qoshja
+        if (e.Path is not { Count: > 1 }) { int j = Enumerable.Range(1, path.Count - 1).MaxBy(q => (path[q] - path[q - 1]).Len); mid = (path[j] + path[j - 1]) / 2; t = (path[j] - path[j - 1]).Unit; }
         var ol = e.Outline.Select(q => q.XY).ToList();
         double w = 0;
         foreach (var dir in new[] { t.Perp, t.Perp * -1 }) if (Geo.Ray(ol, mid, dir) is { } h) w += (h - mid).Len;
@@ -1081,7 +1116,7 @@ public static class StairHeight
                 StairForm.Konsol => "Shkelësit konsolë: armimi kryesor sipër, i ankoruar ≥ lbd në mur; muri kontrollohet në përdredhje dhe shtypje lokale.",
                 StairForm.Sharre => "Sharrë: pllaka e palosur pa pllakë poshtë; te çdo qoshe e brendshme shufrat kryqëzohen (si gjunjët), rrjeta në të dy faqet.",
                 StairForm.Terthore => "Tërthore: pllaka mbështetet te dy muret anësore; kryesoret tërthore poshtë, sipër te muret me ankorim.",
-                StairForm.Kthyer => "Me shkelës të kthyer: prerja e tregon krahun sipas vijës së drejtë të modelit; format e shkelësve merren nga arkitektura.",
+                StairForm.Kthyer => "Me shkelës të kthyer: ngritjet janë ndarë njësoj në vijën e ecjes, në mes të krahut; ndarja e shkelësve te qoshja merret nga arkitektura.",
                 _ => "",
             });
         return n.Where(x => x.Length > 0).ToList();
