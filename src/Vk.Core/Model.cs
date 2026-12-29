@@ -361,6 +361,8 @@ public sealed class Requirement
     [JsonIgnore] internal System.Collections.Concurrent.ConcurrentDictionary<string, Rules.ColumnAnalysisResult>? Cache { get; set; }
     /// <summary>Trau: mbështjellëset nga forcat e MIDAS-it, përgjatë gjithë gjatësisë.</summary>
     [JsonIgnore] public Analysis.BeamDemand? Beam { get; set; }
+    /// <summary>Kolona: veprimi i këmbës së saj mbi themelin për çdo kombinim të analizës (N, momentet dhe prerja).</summary>
+    [JsonIgnore] public List<Rules.FootAct>? Feet { get; set; }
 
     /// <summary>N në shfrytëzim (G + Q, kN) kur e jep analiza; 0 = e panjohur → <see cref="Foot"/> / <see cref="Rules.Urim.SlsFactor"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double NSls { get; set; }
@@ -373,7 +375,7 @@ public sealed class Requirement
     public Requirement Clone(bool swap) => new()
     {
         AsLong = AsLong, AsTop = AsTop?.ToArray(), AsBot = AsBot?.ToArray(), AsShear = AsShear, NEd = NEd, NEdMin = NEdMin, NSls = NSls,
-        Source = Source, MidasAs = MidasAs, Beam = Beam, Cache = swap ? null : Cache,
+        Source = Source, MidasAs = MidasAs, Beam = Beam, Cache = swap ? null : Cache, Feet = swap ? Feet?.Select(f => f.Swapped()).ToList() : Feet,
         Forces = Forces?.Select(f => swap ? f.Swapped() : f.Copy()).ToList(),
     };
 }

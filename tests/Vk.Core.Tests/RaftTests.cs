@@ -71,7 +71,8 @@ public class RaftTests(ITestOutputHelper output)
         var z = D.Value.Punch;
         var walls = z.Where(x => !x.Col.Column).ToList();
         Assert.Equal(20, z.Count - walls.Count);                     // 5 × 4 kolona
-        Assert.Equal(2, walls.Count);                                // dy muret e shkurtra: shpimi rreth tyre, me ngarkesën e tyre
+        Assert.Equal(2, walls.Count(x => !x.Wall));                  // dy muret e shkurtra: shpimi rreth tyre, me ngarkesën e tyre
+        Assert.Equal(4, walls.Count(x => x.Wall && x.Type == "fund muri")); // dhe te të dy fundet e secilit
         Assert.All(walls, x => Assert.True(x.VFull > 0 && !x.Fail));
         Assert.All(z, x =>
         {
@@ -80,7 +81,7 @@ public class RaftTests(ITestOutputHelper output)
             Assert.True(x.VEd < x.VFull, $"{x.Col.Mark}: VEd,red {x.VEd:0} ≥ VEd {x.VFull:0}");
             Assert.False(x.Fail || x.Need, $"{x.Col.Mark}: vEd {x.VEd1:0.00} / vRd {x.VRdc:0.00}");
         });
-        Assert.Equal(new[] { "anësore", "e brendshme", "qoshe" }, z.Select(x => x.Type).Distinct().OrderBy(t => t));
+        Assert.Equal(new[] { "anësore", "e brendshme", "qoshe" }, z.Where(x => !x.Wall).Select(x => x.Type).Distinct().OrderBy(t => t));
         // kolonat simetrike (e njëjta markë, tip dhe ngarkesë) japin të njëjtin rezultat
         foreach (var g in z.GroupBy(x => (x.Col.Mark, x.Type, Math.Round(x.VFull))))
             Assert.Single(g.Select(x => Math.Round(x.VEd1, 3)).Distinct());
@@ -107,9 +108,9 @@ public class RaftTests(ITestOutputHelper output)
         Assert.Equal(5, sh.Count);
         Assert.All(sh, s => Assert.Equal(Formats.A2H.Name, s.Format.Name));
         var tx = sh.Select(Texts).ToList();
-        Assert.Single(tx, t => t.Contains("SHPIMI NËN KOLONAT (EC2 6.4.4)"));
+        Assert.Single(tx, t => t.Any(x => x.StartsWith("SHPIMI NËN KOLONAT")));
         // shpimi dhe shtesat e poshtme kanë fletën e tyre, pas katër rrjetave
-        Assert.Contains("SHPIMI NËN KOLONAT (EC2 6.4.4)", tx[4]);
+        Assert.Contains("SHPIMI NËN KOLONAT DHE MURET (EC2 6.4.4)", tx[4]);
         Assert.Contains("SHTESAT E POSHTME", sh[4].Title);
         Assert.All(tx.Take(4), t => Assert.Contains("DETAJ – SKAJI I RADIERIT", t));
         // kalorësit në tabelën e fletës së parë të rrjetës së sipërme, me shënimin e tyre vetëm aty

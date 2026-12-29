@@ -298,6 +298,9 @@ public static class Checker
             ec.Lines.Add(new("Gjatësoret", "EC2 9.8.5 tab. 9.6N", $"{asP:0} mm²", $"≥ {pd.AsHead:0} mm²", asP >= pd.AsHead - 1));
             if (pd.NEd > 0)
                 ec.Lines.Add(new("NEd ≤ NRd", "EC2 2.4.2.5", $"{pd.NEd:0} kN", $"≤ {pd.NRd:0} kN", pd.NEd <= pd.NRd, pd.NEd > pd.NRd ? "rrit D" : ""));
+            if (pd.Serve > 0 && pd.Allow > 0)
+                ec.Lines.Add(new("Aftësia e pilotës (shfrytëzim)", "EC7 7.6.2", $"{pd.Serve:0} kN" + (pd.Midas ? "" : " (nga planet)"), $"≤ {pd.Allow:0} kN", pd.Serve <= pd.Allow + 0.5, pd.Serve > pd.Allow + 0.5 ? "shto pilota, zgjati ose ndrysho aftësinë sipas raportit (RP-08)" : ""));
+            if (pd.NEdMin < 0) ec.Lines.Add(new("Tërheqja nga tërmeti", "EC2 9.8.5", $"{-pd.NEdMin:0} kN", $"≤ {pd.NLow * Urim.Area(pd.Dia) * r.Fyd / 1000:0} kN", -pd.NEdMin <= pd.NLow * Urim.Area(pd.Dia) * r.Fyd / 1000 + 0.5, "shto gjatësore (RP-01)"));
             yield return ec;
         }
         foreach (var cd in caps)
@@ -354,6 +357,7 @@ public static class Checker
                     ec.Lines.Add(new(fd.IsStrip ? "As tërthore" : "As poshtë v", "EC2 9.8.2.1 / 9.3.1.1", $"{pv:0} mm²/m", $"≥ {fd.AsReqV:0} mm²/m", pv >= fd.AsReqV - 1, $"duhen {fd.AsReqV:0} mm²/m"));
                 }
                 ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaSls:0} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat"));
+                if (fd.Turn.Length > 0) ec.Lines.Add(new("Përmbysja", "EC7 6.5.4", fd.Turn, "e ≤ B/3 (tërmeti 0.45·B)", false, "rrit përmasat ose lidhe me trarë"));
                 ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.F(fd.VRatio, "0.00"), "≤ 1.00", fd.VRatio <= 1, "rrit h"));
                 if (!fd.IsStrip)
                 {

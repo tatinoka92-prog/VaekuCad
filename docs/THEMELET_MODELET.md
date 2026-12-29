@@ -111,14 +111,27 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   - nën kolonat e lira, në shiritin e kolonave, 0.30·l nga faqja në çdo anë; te skaji kthehen lart;
   - nën muret, pingul me murin: M = 0.70·q·l²/8 (0.26 te muret në skaj), ≥ q·e²/2 për konsolën.
 - **Presioni i tokës:** σ në shfrytëzim (N i `Requirement.Serve` / A) krahasohet me σ e lejuar të raportit gjeoteknik (rregulli RB-01), rreshti
-  "Presioni i tokës (shfrytëzim)". Radieri mbi pilota nuk e ka këtë rresht.
+  "Presioni i tokës (shfrytëzim)". Radieri mbi pilota nuk e ka këtë rresht: atje kontrollohet çdo pilotë.
 - **N i kolonave** është më i madhi i të gjitha kombinimeve (`Requirement.Foot`), jo vetëm i tërmetit.
 - **Shpimi i mureve:** muret që preken mes tyre dhe me kolonat e tyre (kafazi, muri i shkurtër) shpojnë bashkë, me mbështjellësen konvekse të konturit
   (6.4.2(1)). Kolona e rrotulluar dhe ajo në L ose T merret me konturin e vet, jo me kutinë rreth saj.
 - **Shpimi nën çdo kolonë:** VEd,red = VEd − (ΣNEd/A)·A(a) (presioni i vërtetë, jo minimumi), ku A(a) është sipërfaqja brenda perimetrit në largësinë a (0.25d … 2d,
   e mostruar brenda radierit); merret perimetri me raportin më të madh vEd/vRd, vRd = max(vRd,c, vmin)·2d/a; β = 1.15 / 1.4 / 1.5.
   Te faqja e kolonës kontrollohet VEd i plotë ≤ vRd,max. Kur nuk kalon, shtesat poshtë dendësohen deri te ρ = 0.75 %;
-  pastaj del "✗ rrit h". Tabela "SHPIMI NËN KOLONAT (EC2 6.4.4)" del te fleta e rrjetës së poshtme X.
+  pastaj del "✗ rrit h". Tabela "SHPIMI NËN KOLONAT DHE MURET (EC2 6.4.4)" del te fleta e shtesave, ose te rrjeta e poshtme X. Me forcat e MIDAS-it β vjen
+  nga momenti i kolonës (6.51), jo nën vlerat e tipit, dhe pjesa e tërmetit shumëzohet me 1.4 (EC8 4.4.2.6(8)).
+- **Fundi i lirë dhe qoshja e murit** (`WallNode`): punon copa 1.5d nga nyja, perimetri U rreth fundit ose nga jashtë te qoshja, β = 1.35 / 1.20
+  (DIN EN 1992-1-1/NA, 6.4.3; EC2 nuk ka vlera për to). Ngarkesa është forca e asaj cope nga MIDAS, ose presioni i tokës mbi sipërfaqen që i takon. Hekuri i
+  shpimit janë shtesat pingul me murin (edhe kur muri është i pjerrët ndaj rrjetës) dhe ato te fundi. Kështu kontrollohet edhe soleta pa trarë te muret.
+- **Plasaritja** (`Crack`, EC2 7.3.4, rregulli RB-11): wk ≤ 0.3 mm (0.2 kur ka ujë, 0 = pa kontroll) me ngarkesat pothuajse të përhershme (G + ψ2·Q). Momenti merret
+  nga MIDAS; pa të, momenti i llogaritjes ulet me raportin e ngarkesave. Kur nuk kalon, dendësohet rrjeta ose shtesat.
+- **Radieri mbi pilota** (`PileDemand`):
+  - Çdo pilotë merr ngarkesën e vet: reaksionet e sustave nga MIDAS (të gjitha kombinimet, tërmeti × 1.4). Pa MIDAS, ngarkesat e planeve ndahen sipas uljes së
+    pllakës mbi susta (Westergaard), me barazim të plotë të forcave dhe momenteve; kundrejt elementeve të fundme gabimi mesatar është rreth 8 %.
+  - N në shfrytëzim ≤ aftësia e pilotës e raportit gjeologjik (rregulli RP-08); përndryshe "shto pilota ose zgjati".
+  - Pilota e shpon radierin nga poshtë: d nga koka e saj te rrjeta e sipërme, perimetri deri në mes të rrugës për te pilota fqinje.
+  - Shpimi nën kolonë: zbriten vetëm reaksionet e pilotave që janë të tëra brenda perimetrit.
+- **Planet:** fleta e shtesave dhe rrjetat kanë planin në të njëjtin vend; kur tabela e shpimit do më shumë vend, e lënë të gjitha fletët e grupit.
 - **Kalorësit:** Ø16 kur h ≤ 80 cm, Ø20 kur ≤ 120 cm, përndryshe Ø22; këmbët 40, sipër ≥ 50, lartësia = h − 2c − 4Ø e rrjetave
   (poshtë në 10 mm); L me numër fiks (çdo 5 cm), 1 copë për `RaftChairArea` = 1 m². Dalin si rresht "kalorës" në tabelën e
   fletës së rrjetës së sipërme X.
@@ -150,6 +163,9 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   mbi themel deri te kuota `GroundLevel` (−0.15).
 - **Themeli ekscentrik me tra balancues:** kur ka tra lidhës nga kolona drejt kolonës së brendshme, l ≥ 2e dhe ≥ 1.5 m:
   R = N·l/(l − e) me presion të njëtrajtshëm; trau merr M = N·e te themeli (linear deri në 0 te kolona tjetër) dhe V = N·e/(l − e).
+- **Momenti i kolonës** (`FootStates`, rregulli RB-02): me rezultatet e MIDAS-it themeli merr N, M dhe V të çdo kombinimi te fundi i tij (M + V·h). Pjesa e tërmetit
+  shumëzohet me γRd·Ω (EC8 4.4.2.6; Ω = MRd/MEd e kolonës ≤ q). Dalin presioni me A′, përmbysja (e ≤ B/3, tërmeti 0.45·B), përkulja, prerja dhe shpimi me β e vërtetë.
+  Zgjedhja "vetëm N" vlen kur momentin e mbajnë trarët lidhës. Momentet dalin te tabela e fletës (Mu / Mv).
 - **Përkulja:** profili numerik i presionit minus ngarkesa e kolonës, momenti 0.15c brenda faqes (EC2 9.8.2.1), As ≥ As,min,
   shufrat Ø12…Ø25 me hap 10–20 cm (rrumbullakosur poshtë në 2.5 cm); rrjeta e sipërme kur ka tërheqje sipër ose h ≥ 1.0 m (Ø12/20).
 - **Prerja:** një-drejtimëshe në d nga faqja, VRd,c (EC2 6.2.2).
@@ -234,7 +250,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   kur koka nuk mjafton; poshtë deri te maja − mbulesa 75.
 - **Spiralja:** Ø8/10/12 sipas D (≥ φ/4); në zonën kritike 2D nën kokë hapi ≤ min(8φ, 175, D0/2) në 2.5 cm; jashtë ≤ min(20φ, D, 400, 250).
 - **Unazat** Ø16/Ø20 çdo 2.5 m, distancuesit 4 copë në nivel çdo 3 m, tubat sonikë Ø50 (2 deri Ø60, 3 deri Ø120, pastaj 4).
-- **NRd** = Ac,red·fck/(γc·kf) + As·fyd me diametrin e reduktuar (EC2 2.3.4.2) dhe kf = 1.1; kapaciteti gjeoteknik mbetet te raporti gjeoteknik.
+- **NRd** = Ac,red·fck/(γc·kf) + As·fyd me diametrin e reduktuar (EC2 2.3.4.2) dhe kf = 1.1; aftësia nga terreni jepet nga raporti gjeoteknik (RP-08) dhe krahasohet me N në shfrytëzim.
 - **Grupimi:** pilotat me të njëjtin D, gjatësi, kokë dhe armim janë një tip PLn (×n).
 
 ### Fleta K-TH e pilotave (vertikale: A2 → A1; një tip i vetëm edhe A3 kur nxë)
@@ -261,7 +277,8 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   - 4–6 pilota: breza në çdo vijë, rrjetë, U anësore Ø12–16/200–300.
 
 ### Si e bën plugini
-- **Reaksionet:** koka e ngurtë, N i kolonave + pesha ×1.35, me ekscentricitetin nga qendra e pilotave.
+- **Reaksionet:** koka e ngurtë, N i kolonave + pesha ×1.35, me ekscentricitetin nga qendra e pilotave; me MIDAS edhe momenti i kolonës për çdo kombinim. Koka me 1 pilotë ose
+  me pilotat në një rresht nuk e mban momentin pingul me rreshtin: del paralajmërim "shto tra lidhës".
 - **Shtylla–tërheqëse:** z = 0.9d, H = R·l/z për çdo pilotë; θmin ≥ 40° (përndryshe "rrit h").
 - **Brezat** mbi vijat e pilotave (tolerancë 0.3D), gjerësia ≤ 1.5D, Ø 16/20/25/28/32, hapi 7.5…15 cm; 3 pilota: brezat anësore
   me ekuilibrin e nyjës; brezat paralelë dalin të njëjtë.

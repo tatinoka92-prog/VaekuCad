@@ -40,7 +40,7 @@ public sealed class WallSection
 public static class WallDemand
 {
     /// <summary>Një nyje e një pllake: vendi i saj, vendi ku forca e saj lexohet si sforcim (h/3 brenda pllakës) dhe gjatësia që i takon (h/2).</summary>
-    readonly record struct Spot(WallForces F, int I, double U, double X, double W, int Dir, P2 At);
+    readonly record struct Spot(WallForces F, int I, double U, double X, double W, int Dir, P2 At, double K = 1);
 
     static IEnumerable<Spot> Spots(WallStack s, WallForces w)
     {
@@ -218,20 +218,44 @@ public static class WallDemand
     {
         if (p.Results is not { Walls.Count: > 0 } f || f.Mixes.Where(m => m.Seismic).ToList() is not { Count: > 0 } seis || at.Count == 0) return null; var l = new List<Spot>();
         foreach (var st in at) { if (Of(st, f) is not { } w) return null; double z = w.Where(c => !c.Top).Select(c => c.Z).DefaultIfEmpty(double.NaN).Min(); if (double.IsNaN(z)) return null; foreach (var c in w.Where(c => !c.Top && Math.Abs(c.Z - z) < 20)) l.AddRange(Plan(c)); }
-        if (l.Count == 0) return null; double len = l.Sum(q => q.W); var o = l.Aggregate(new P2(0, 0), (a, q) => a + q.At * (q.W / len)); double big = Math.Max(1, l.Max(q => (q.At - o).Len)), sign = f.WallSign;
+        if (l.Count == 0) return null; double sign = f.WallSign; var n = Quake(l, f); double g0 = seis[0].Static.Select((k, i) => k == 0 ? 0 : k * sign * l.Sum(q => q.F.F[i][q.I * WallForces.Comp])).Sum(); return (g0, seis.Max(m => m.Quake.Select((k, i) => k * n[i]).Sum()));
+    }
+
+    /// <summary>
+    /// Forca që muret mbi themelin i japin atij (kN, shtypja pozitive), te gjitha nyjet ose vetëm te një copë e tyre: më e madhja e kombinimeve me tërmetin
+    /// × <paramref name="over"/>, ajo e ngarkesave pa tërmet dhe ajo e shfrytëzimit. Null kur ndonjë mur nuk ka forca nga MIDAS.
+    /// Part: sa nga copa a–b e murit merret (0…1).
+    /// </summary>
+    public static (double Last, double Dead, double Serve)? Foot(MidasForces? f, IEnumerable<(string Id, Func<P2, P2, double>? Part)> parts, double over)
+    {
+        if (f is not { Walls.Count: > 0 } || f.Mixes.Count == 0) return null; var l = new List<Spot>();
+        foreach (var (id, part) in parts)
+        {
+            if (!f.Walls.TryGetValue(id, out var w) || w.Where(c => !c.Top).ToList() is not { Count: > 0 } low) return null; double z = low.Min(c => c.Z);
+            foreach (var c in low.Where(c => c.Z < z + 20)) l.AddRange(part is null ? Plan(c) : Plan(c).Select(q => { int k = q.I / 2 * 4; P2 a = new(c.X[k], c.X[k + 1]), b = new(c.X[k + 2], c.X[k + 3]), m = (a + b) / 2; double s = Math.Clamp(q.I % 2 == 0 ? part(a, m) : part(m, b), 0, 1); return q with { K = s, W = q.W * s }; }).Where(q => q.K > 0.001));
+        }
+        if (l.Count == 0) return null; double sign = f.WallSign; var stat = Enumerable.Range(0, f.Cases.Count).Select(i => sign * l.Sum(q => q.K * q.F.F[i][q.I * WallForces.Comp])).ToArray(); var n = Quake(l, f);
+        double G(MidasForces.Mix m) => m.Static.Select((k, i) => k * stat[i]).Sum(); double E(MidasForces.Mix m) => m.Quake.Select((k, i) => Math.Abs(k) * n[i]).Sum(); var serve = f.Mixed("SGJP");
+        return (f.Mixes.Max(m => G(m) + over * E(m)), f.Mixes.Where(m => !m.Seismic).Select(G).DefaultIfEmpty(f.Mixes.Max(G)).Max(), serve.Count > 0 ? serve.Max(G) : f.Mixes.Max(G) / 1.4);
+    }
+
+    /// <summary>N e çdo rasti tërmeti (pa shenjë) për disa nyje bashkë; te spektri vlerat e nyjeve nuk mblidhen verbërisht, sepse një pjesë mbyllet mes tyre.</summary>
+    static double[] Quake(List<Spot> l, MidasForces f)
+    {
+        double len = l.Sum(q => q.W); var o = l.Aggregate(new P2(0, 0), (a, q) => a + q.At * (q.W / len)); double big = Math.Max(1, l.Max(q => (q.At - o).Len));
         double N(int c)
         {
-            if (f.Types[c] != "RS") return Math.Abs(l.Sum(q => q.F.F[c][q.I * WallForces.Comp])); double all = l.Sum(q => q.F.F[c][q.I * WallForces.Comp]); if (all <= 0) return 0;
-            double[] P(Spot q) { var d = (q.At - o) / big; return new[] { 1, d.X, d.Y, d.X * d.X, d.X * d.Y, d.Y * d.Y }; } double Y(Spot q) => Math.Pow(q.F.F[c][q.I * WallForces.Comp] / q.W, 2);
+            double Fz(Spot q) => q.K * q.F.F[c][q.I * WallForces.Comp]; if (f.Types[c] != "RS") return Math.Abs(l.Sum(Fz)); double all = l.Sum(Fz); if (all <= 0) return 0;
+            double[] P(Spot q) { var d = (q.At - o) / big; return new[] { 1, d.X, d.Y, d.X * d.X, d.X * d.Y, d.Y * d.Y }; } double Y(Spot q) => Math.Pow(Fz(q) / q.W, 2);
             // një mur i vetëm shtrihet në një vijë: atëherë mjafton trajta përgjatë saj
-            if (l.Count < 8 || Least(l.Select(q => (P(q), Y(q), q.W)).ToList()) is not { } k) { var u = l.OrderByDescending(q => (q.At - l[0].At).Len).First().At - l[0].At; return u.Len < 1 ? all : Fit(l.Select(q => { double x = (q.At - o).Dot(u.Unit); return (x, q.W, q.F.F[c][q.I * WallForces.Comp], x); }).ToList(), 0).N; }
+            if (l.Count < 8 || Least(l.Select(q => (P(q), Y(q), q.W)).ToList()) is not { } k) { var u = l.OrderByDescending(q => (q.At - l[0].At).Len).First().At - l[0].At; return u.Len < 1 ? all : Fit(l.Select(q => { double x = (q.At - o).Dot(u.Unit); return (x, q.W, Fz(q), x); }).ToList(), 0).N; }
             double fit = l.Sum(q => { var x = P(q); return q.W * Math.Sqrt(Math.Max(0, Enumerable.Range(0, 6).Sum(i => k[i] * x[i]))); }); return fit <= 0 ? all : Math.Min(all, Math.Sqrt(Math.Max(0, k[0])) * len * all / fit);
         }
-        var n = Enumerable.Range(0, f.Cases.Count).Select(N).ToArray(); double g0 = seis[0].Static.Select((k, i) => k == 0 ? 0 : k * sign * l.Sum(q => q.F.F[i][q.I * WallForces.Comp])).Sum(); return (g0, seis.Max(m => m.Quake.Select((k, i) => k * n[i]).Sum()));
+        return Enumerable.Range(0, f.Cases.Count).Select(N).ToArray();
+    }
 
-        static IEnumerable<Spot> Plan(WallForces w)
-        {
-            for (int i = 0; i < w.Plates; i++) { var a = new P2(w.X[4 * i], w.X[4 * i + 1]); var b = new P2(w.X[4 * i + 2], w.X[4 * i + 3]); double h = (b - a).Len; if (h < 1) continue; yield return new(w, 2 * i, 0, 0, h / 2, 1, a + (b - a) / 3); yield return new(w, 2 * i + 1, 0, 0, h / 2, 1, b - (b - a) / 3); }
-        }
+    static IEnumerable<Spot> Plan(WallForces w)
+    {
+        for (int i = 0; i < w.Plates; i++) { var a = new P2(w.X[4 * i], w.X[4 * i + 1]); var b = new P2(w.X[4 * i + 2], w.X[4 * i + 3]); double h = (b - a).Len; if (h < 1) continue; yield return new(w, 2 * i, 0, 0, h / 2, 1, a + (b - a) / 3); yield return new(w, 2 * i + 1, 0, 0, h / 2, 1, b - (b - a) / 3); }
     }
 }

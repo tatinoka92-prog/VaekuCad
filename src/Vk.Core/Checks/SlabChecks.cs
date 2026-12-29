@@ -84,6 +84,12 @@ public static class SlabChecks
             var of = mine.Where(n => n.Layer == layer && kinds.Contains(n.Kind)).ToList(); if (of.Count == 0) continue; var n0 = of.MinBy(n => n.Now / n.Need)!; string axis = Math.Abs(n0.W.X) >= Math.Abs(n0.W.Y) ? "X" : "Y";
             res.Add(new($"{name}{n0.Name} {axis}".Replace("  ", " "), n0.Col is null ? "EC2 6.1, 9.3.1.2" : "EC2 6.1, 9.4.1", $"{n0.Now:0} mm²/m", $"≥ {n0.Need:0} mm²/m", n0.Ok, $"shto {Math.Max(0, n0.Need - n0.Now):0} mm²/m {(layer == SlabLayer.Top ? "sipër" : "poshtë")}"));
         }
+        // plasaritja e radierit (EC2 7.3.4) me hekurin që është aty
+        if (fd.CrackMax > 0 && fd.Needs.Where(n => n.Mq > 1 && n.Panel >= 0 && n.Panel < fd.Panels.Count && fd.Panels[n.Panel].P.S.Id == id).Select(n => (N: n, Wk: Rules.Crack.Width(n.Mq, fd.Panels[n.Panel].P.S.H, n.D, new[] { (n.Dia, n.Now) }, fd.Fck))).ToList() is { Count: > 0 } cracks)
+        {
+            var (n0, wk) = cracks.MaxBy(x => x.Wk); double lim = fd.CrackMax; string face = n0.Layer == SlabLayer.Top ? "sipër" : "poshtë";
+            res.Add(new($"Plasaritja {face} {(n0.Kind == "hapësira" ? "te rrjeta" : "te " + n0.Name)}", "EC2 7.3.4", $"wk = {(double.IsFinite(wk) ? Num.F(wk, "0.00") : "∞")} mm (M = {n0.Mq:0} kNm/m)", $"≤ {Num.F(lim, "0.0#")} mm", wk <= lim + 5e-3, $"shto hekur {face} ose përdor Ø më të vogël"));
+        }
         if (mine.Where(n => n.Reach > 0).ToList() is { Count: > 0 } far)
         {
             var n0 = far.MinBy(n => n.Out / n.Reach)!; res.Add(new("Zgjatja e shtesave", "EC2 9.2.1.3, 8.4", $"{Num.Cm(n0.Out)} cm", $"≥ {Num.Cm(n0.Reach)} cm nga faqja", n0.Out >= n0.Reach - 25, $"zgjat shtesën sipër deri {Num.Cm(n0.Reach)} cm nga faqja"));
@@ -104,10 +110,10 @@ public static class SlabChecks
         if (zs.Count > 0)
         {
             var u0 = zs.OrderByDescending(z => z.VEd0 / z.VRdMax).First();
-            res.Add(new($"Shpimi te faqja e {u0.Col.Mark}", "EC2 6.4.5(3)", $"{Num.F(u0.VEd0)} MPa", $"≤ {Num.F(u0.VRdMax)} MPa", u0.VEd0 <= u0.VRdMax, "rrit trashësinë, kolonën ose shto kapitel"));
+            res.Add(new(u0.Wall || u0.Pile ? $"Shpimi te {u0.Name}, faqja" : $"Shpimi te faqja e {u0.Col.Mark}", "EC2 6.4.5(3)", $"{Num.F(u0.VEd0)} MPa", $"≤ {Num.F(u0.VRdMax)} MPa", u0.VEd0 <= u0.VRdMax, "rrit trashësinë, kolonën ose shto kapitel"));
             var u1 = zs.OrderByDescending(z => z.VEd1 / z.VRdc).First();
             bool studs = u1.Need && u1.Studs > 0;
-            res.Add(new($"Shpimi në u1 te {u1.Col.Mark}" + (studs ? $", me {u1.Label}" : ""), "EC2 6.4.4" + (studs ? " / 6.4.5" : ""), $"{Num.F(u1.VEd1)} MPa",
+            res.Add(new($"Shpimi në u1 te {u1.Name}" + (studs ? $", me {u1.Label}" : ""), "EC2 6.4.4" + (studs ? " / 6.4.5" : ""), $"{Num.F(u1.VEd1)} MPa",
                         studs && !u1.Raft ? $"≤ {Num.F(u1.KMax, "0.0#")}·vRd,c = {Num.F(u1.KMax * u1.VRdc)} MPa me kunja" : $"≤ {Num.F(u1.VRdc)} MPa", !u1.Need || studs && !u1.Over, u1.Over ? "rrit trashësinë, kolonën ose shto kapitel (kmax, 6.4.5(1))" : "shto kunja, hekur ose trashësi"));
         }
         return res;

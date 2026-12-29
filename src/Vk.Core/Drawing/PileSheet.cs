@@ -275,17 +275,18 @@ public static class PileSheet
 
     static Drawing PileTable(List<PileDesign> part)
     {
-        string[] head = { "Marka", "n", "Ø", "L (m)", "Koka", "Maja", "Gjatësoret", "Spiralja", "NEd / NRd", "" };
-        double[] w = { 11, 6, 7, 10, 12, 12, 19, 20, 20, 6 };
-        var rows = part.Select(pd => new[]
+        // aftësia nga terreni (raporti gjeologjik) hyn kur dihet ngarkesa në shfrytëzim: pilotat nën radier
+        bool soil = part.Any(x => x.Serve > 0 && x.Allow > 0);
+        var head = new List<string> { "Marka", "n", "Ø", "L (m)", "Koka", "Maja", "Gjatësoret", "Spiralja", "NEd / NRd" }; var w = new List<double> { 11, 6, 7, 10, 12, 12, 19, 20, 20 };
+        if (soil) { head.Add("N / N lejuar"); w.Add(20); } head.Add(""); w.Add(6);
+        var rows = part.Select(pd => new List<string>
         {
             pd.Mark, pd.Same.ToString(), Num.Cm(pd.D), Num.F(pd.L / 1000, "0.00"), Num.Level(pd.ZHead), Num.Level(pd.ZTip),
             pd.NLow < pd.NHead ? $"{pd.NHead}/{pd.NLow}Ø{pd.Dia:0}" : $"{pd.NHead}Ø{pd.Dia:0}",
             $"Ø{pd.DSp:0}/{Num.Cm5(pd.SCr)}÷{Num.Cm5(pd.S)}",
             pd.NEd > 0 ? $"{pd.NEd:0}/{pd.NRd:0}" : $"–/{pd.NRd:0}",
-            pd.Fail ? "✗" : "✓",
-        });
-        return Blocks.Table("TABELA E PILOTAVE", head, w, rows);
+        }.Concat(soil ? new[] { pd.Serve > 0 ? $"{pd.Serve:0}/{pd.Allow:0}" : "–" } : Array.Empty<string>()).Append(pd.Fail ? "✗" : "✓").ToArray());
+        return Blocks.Table("TABELA E PILOTAVE", head.ToArray(), w.ToArray(), rows);
     }
 
     static List<string> PileNotes(VkProject p, Urim r, List<PileDesign> part)
@@ -303,8 +304,9 @@ public static class PileSheet
             $"një spirë e sheshtë në çdo skaj; unazat ngurtësuese Ø{f.DRing:0} çdo {r.PileRingSpacing / 1000:0.#} m, të salduara brenda gjatësoreve.",
             $"Distancues betoni (rrota) 4 copë në nivel çdo 3 m; {f.Tubes} tuba çeliku Ø50 për kontrollin sonik (CSL) të lidhur te kafazi në gjithë gjatësinë.",
             "Betoni derdhet ≥ 50 cm mbi kuotën e kokës dhe pritet deri te betoni i shëndoshë; shufrat pastrohen para betonimit të kokës.",
-            $"NRd = Ac,red·fck/(γc·kf) + As·fyd me Ø e reduktuar (EC2 2.3.4.2) dhe kf = {Num.F(r.PileKf)}; kapaciteti gjeoteknik (maja + fërkimi) " +
-            "nga raporti gjeoteknik ose prova e ngarkimit – pluginu kontrollon vetëm seksionin.",
+            $"NRd = Ac,red·fck/(γc·kf) + As·fyd me Ø e reduktuar (EC2 2.3.4.2) dhe kf = {Num.F(r.PileKf)}. " + (part.Any(x => x.Serve > 0 && x.Allow > 0)
+                ? "N = ngarkesa në shfrytëzim; N e lejuar (maja + fërkimi) nga raporti gjeoteknik, vërtetohet me provën e ngarkimit."
+                : "Aftësia nga terreni (maja + fërkimi) jepet nga raporti gjeoteknik dhe vërtetohet me provën e ngarkimit."),
             "Toleranca e qendrës së pilotës ≤ 0.1·D (≤ 10 cm), e pjerrësisë ≤ 1:50 (EN 1536).",
         };
         if (r.PileHeadRho > 0) n.Add($"Zona e kokës me ρ ≥ {r.PileHeadRho * 100:0.#} % (rregulli i zgjedhur në rregullat e Urimit).");
@@ -638,12 +640,12 @@ public static class PileSheet
 
     static Drawing CheckTable(List<CapDesign> part)
     {
-        string[] head = { "Marka", "n", "Pilota", "h", "θmin", "R max", "Nyja", "V/VRd", "" };
-        double[] w = { 12, 7, 26, 9, 11, 13, 11, 12, 7 };
+        string[] head = { "Marka", "n", "Pilota", "h", "θmin", "R max", "N / N lejuar", "Nyja", "V/VRd", "" };
+        double[] w = { 12, 7, 26, 9, 11, 13, 20, 11, 12, 7 };
         var rows = part.Select(cd => new[]
         {
             cd.Mark, cd.Same.ToString(), $"{cd.Piles.Count}×{cd.PileMark} Ø{Num.Cm(cd.PileD)}", Num.Cm(cd.H),
-            cd.Piles.Count > 1 ? $"{cd.ThetaMin:0}°" : "–", $"{cd.R.DefaultIfEmpty(0).Max():0}", Num.F(cd.NodeRatio, "0.00"),
+            cd.Piles.Count > 1 ? $"{cd.ThetaMin:0}°" : "–", $"{cd.R.DefaultIfEmpty(0).Max():0}", cd.PileN > 0 && cd.PileCapacity > 0 ? $"{cd.PileN:0}/{cd.PileCapacity:0}" : "–", Num.F(cd.NodeRatio, "0.00"),
             cd.Piles.Count > 1 && cd.Columns.Count > 0 ? Num.F(cd.VRatio, "0.00") : "–", cd.Fail ? "✗" : "✓",
         });
         return Blocks.Table("KONTROLLI I KOKAVE", head, w, rows);
@@ -660,7 +662,7 @@ public static class PileSheet
             "shtresa e sipërme; rrjeta e poshtme jashtë brezave, rrjeta e sipërme U me krahët poshtë (e njëjta formë, e zhvendosur një Ø).",
             $"Kurorat anësore {string.Join(", ", part.Select(c => $"Ø{c.SideDia:0}/{Num.Cm5(c.SideS)}").Distinct())}: stafa horizontale të mbyllura rreth kokës, brenda U-ve.",
             "Kontrollet: këndi i shtyllës kolonë–pilotë θ ≥ " + $"{r.CapThetaMin:0}° (z = 0.9d), nyjet σ ≤ ν'fcd te kolona dhe ≤ 0.85ν'fcd te pilota, " +
-            "prerja te faqja e kolonës me β = av/2d (EC2 6.2.2(6)), dalja ≥ D/2 + 15 cm nga qendra e pilotës.",
+            "prerja te faqja e kolonës me β = av/2d (EC2 6.2.2(6)), dalja ≥ D/2 + 15 cm nga qendra e pilotës. N = pilota më e ngarkuar në shfrytëzim (kN), N e lejuar nga raporti gjeoteknik.",
             "Gjatësoret e pilotave futen në kokë deri mbi rrjetën e poshtme" + (refs.Count > 0 ? $" ({string.Join(", ", refs)})" : "") +
             "; fitilat e kolonave mbi rrjetën e poshtme me këmbë (fletët e kolonave K-K).",
             "Kokat lidhen me trarë themeli në dy drejtime (EC8-5 5.4.1.2), sidomos kokat me 1 dhe 2 pilota.",

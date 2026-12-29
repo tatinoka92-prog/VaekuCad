@@ -30,12 +30,13 @@ public class SlabSheetTests
     {
         var sheets = PlanSheets.Value;
         var fls = PlanDesign.Value;
-        Assert.Equal(fls.Count * 4, sheets.Count);
+        // radieri ka edhe një fletë: shtesat e poshtme (plasaritja nën kolonat e mesit, fundet e mureve) me tabelën e shpimit
+        var more = Assert.Single(sheets, s => s.Title.Contains("SHTESAT E POSHTME")); Assert.Equal("K-TH-06", more.Code); Assert.Equal(fls.Count * 4 + 1, sheets.Count);
         // detaji i skajit të radierit nuk humbet: në fletën më të vogël, pas planeve të radierit
         var det = Assert.Single(AllSheets.Value.Except(sheets)); Assert.StartsWith("RADIERI: DETAJI I SKAJIT DHE KALORËSIT", det.Title); Assert.Equal(Formats.A3.Name, det.Format.Name); Assert.Equal("K-TH-05", det.Code);
         Assert.All(sheets, s => Assert.Equal("1:100", s.Scales));
         Assert.All(sheets, s => Assert.Matches(@"^K-(S|TH)-\d\d$", s.Code));
-        Assert.Equal(4, sheets.Count(s => s.Code.StartsWith("K-TH-")));
+        Assert.Equal(5, sheets.Count(s => s.Code.StartsWith("K-TH-")));
         Assert.Single(sheets.Select(s => s.Format.Name).Distinct());
         foreach (var (layer, dir) in new[] { ("RRJETA E POSHTME", "DREJTIMI X"), ("RRJETA E POSHTME", "DREJTIMI Y"), ("RRJETA E SIPËRME", "DREJTIMI X"), ("RRJETA E SIPËRME", "DREJTIMI Y") })
             Assert.Contains(sheets, s => s.Content.Items.OfType<Text>().Any(t => t.S.StartsWith("ARMIMI I SOLETËS") && t.S.Contains(layer) && t.S.Contains(dir)));

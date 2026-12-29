@@ -67,7 +67,16 @@ public static class SlabSheet
                 // plani i shtesave në të njëjtin vend dhe format si rrjetat; kur tabelat nuk nxënë ashtu, vendosja e vet
                 Common? ec = null; List<(Sheet S, bool Raft)>? ex = null;
                 if (cm is { N.N: 1 }) { ex = Layout(ps, r, split, g.Key.Pick, out ec, cm, crop, add: true); if (ec is null) ex = null; }
-                ex ??= Layout(ps, r, split, g.Key.Pick, out ec, crop: crop, add: true);
+                if (ex is null)
+                {
+                    ex = Layout(ps, r, split, g.Key.Pick, out ec, crop: crop, add: true);
+                    // gjithë fletët e grupit lënë poshtë planit dhe djathtas vendin që u duhet shtesave: planet mbeten ekzakt njëri mbi tjetrin
+                    if (cm is { N.N: 1, Below: false } && ec is { N.N: 1, Below: false } && ec.F == cm.F && ec.Scale == cm.Scale)
+                    {
+                        var again = Layout(ps, r, fds, g.Key.Pick with { Format = cm.F }, out var c2, crop: crop, least: ec);
+                        if (c2 is { N.N: 1 } && again.Count == made.Count && Layout(ps, r, split, g.Key.Pick, out var e2, c2, crop, add: true) is var ex2 && e2 is not null) (made, cm, ex, ec) = (again, c2, ex2, e2);
+                    }
+                }
                 made.InsertRange(made.FindLastIndex(x => x.Raft) + 1, ex);      // pas rrjetave të radierit
                 if (cm is not null) cm = cm with { Extras = ec };
             }
@@ -201,22 +210,30 @@ public static class SlabSheet
         // me kokë (kapitel/pllakë): kolona "Kontrolli" tregon seksionin (jashtë kapitelit/pllakës, brenda pllakës)
         bool sect = fd.Punch.Any(z => z.Sect.Length > 0);
         string Head(PunchZone z) => z.Col.Head is { Tag.Length: > 0 } h ? $" {h.Tag}" : "";
-        foreach (var gr in fd.Punch.GroupBy(z => (z.Col.Mark, Hd: Head(z), z.Type, z.Under, Sect: z.Raft ? "" : z.Sect, z.Nr))
+        // fundet dhe qoshet e mureve që kalojnë: një rresht për tipin, me më të ngarkuarën
+        const string Rest = "\uffff";
+        foreach (var gr in fd.Punch.GroupBy(z => (Mark: z.Wall && !z.Need && !z.Fail ? Rest : z.Col.Mark, Hd: Head(z), z.Type, z.Under, Sect: z.Raft ? "" : z.Sect, z.Nr))
                                    .OrderBy(x => x.Key.Under).ThenBy(x => x.Key.Mark, Analysis.NaturalComparer.Instance).ThenBy(x => x.Key.Hd).ThenBy(x => x.Key.Type).ThenBy(x => x.Key.Sect))
         {
-            var z = gr.MaxBy(x => x.VEd1)!;
-            string res = z.Fail || z.Raft && z.Need ? "✗ rrit h" : !z.Need ? (z.Raft ? "kalon" : "pa kunja") : $"SH{z.Nr}: {z.Rails.Count}×{z.N} Ø{z.Dia:0}";
-            var row = new List<string> { (z.Under ? "↓" : "") + z.Col.Mark + Head(z) + (gr.Count() > 1 ? $" ×{gr.Count()}" : ""), z.Type };
-            if (sect) row.Add(z.Sect.Length > 0 ? z.Sect : "te kolona");
-            row.AddRange(new[] { $"{z.VEd:0}", $"{z.Beta:0.00}", Num.Cm(z.D), Num.Cm(z.U1), $"{z.VEd1:0.00}", $"{z.VRdc:0.00}", res });
+            var z = gr.MaxBy(x => x.VEd1 / Math.Max(1e-6, x.VRdc))!;
+            string res = z.Over || z.Raft && z.Need ? "✗ rrit h" : !z.Need ? (z.Raft ? "kalon" : "pa kunja") : $"SH{z.Nr}: {z.Rails.Count}×{z.N} Ø{z.Dia:0}";
+            var row = new List<string> { (z.Under ? "↓" : "") + z.Col.Mark + Head(z) + (gr.Count() > 1 ? gr.Key.Mark == Rest ? $" (nga {gr.Count()})" : $" ×{gr.Count()}" : ""), z.Type };
+            if (sect) row.Add(z.Sect.Length > 0 ? z.Sect : z.Wall ? "te muri" : "te kolona");
+            string name = row[0]; row.AddRange(new[] { $"{z.VEd:0}", $"{z.Beta:0.00}", Num.Cm(z.D), Num.Cm(z.U1), $"{z.VEd1:0.00}", $"{z.VRdc:0.00}", res });
             rows.Add(row.ToArray());
+            // te faqja e kolonës (u0) tregohet vetëm kur ajo nuk kalon: atëherë nuk ndihmon as hekuri as kunjat
+            if (gr.Where(x => x.VEd0 > x.VRdMax).MaxBy(x => x.VEd0 / x.VRdMax) is { } f)
+            {
+                var face = new List<string> { name, f.Type }; if (sect) face.Add("te faqja, u0");
+                face.AddRange(new[] { $"{(f.VFull > 0 ? f.VFull : f.VEd):0}", $"{f.Beta:0.00}", Num.Cm(f.D0 > 0 ? f.D0 : f.D), Num.Cm(f.U0), $"{f.VEd0:0.00}", $"{f.VRdMax:0.00}", "✗ rrit h" }); rows.Add(face.ToArray());
+            }
         }
         var st = fd.Punch.Where(z => z.Need && z.Studs > 0).ToList();
-        var heads = new List<string> { "Kolona", "Tipi" }; var widths = new List<double> { sect ? 20 : 15, 17 };
+        var heads = new List<string> { fd.Punch.Any(x => x.Wall || x.Pile) ? "Elementi" : "Kolona", "Tipi" }; var widths = new List<double> { sect ? 20 : 15, 17 };
         if (sect) { heads.Add("Kontrolli"); widths.Add(20); }
         bool raft = fd.Raft;
         heads.AddRange(raft ? new[] { "VEd,red kN", "β", "d cm", "u(a) cm", "vEd MPa", "vRd MPa", "Rezultati" } : new[] { "VEd kN", "β", "d cm", "u1 cm", "vEd MPa", "vRd,c MPa", "Kunjat" });
-        widths.AddRange(raft ? new double[] { 15, 8, 8, 11, 12, 12, 17 } : new double[] { 11, 8, 8, 10, 12, 13, 30 });
+        widths.AddRange(raft ? new double[] { 15, 8, 8, 11, 12, 12, 17 } : new double[] { 11, 8, 8, 10, 13, 15, 30 });
         string[]? total = null;
         if (st.Count > 0)
         {
@@ -224,7 +241,7 @@ public static class SlabSheet
             t[^2] = "Gjithsej"; t[^1] = $"{st.Sum(z => z.Studs)} kunja, {st.Sum(z => z.Weight):0} kg";
             total = t;
         }
-        string title = raft ? "SHPIMI NËN KOLONAT (EC2 6.4.4)" : "KONTROLLI I SHPIMIT (EC2 6.4)";
+        string title = raft ? fd.Punch.Any(x => x.Pile) ? "SHPIMI I RADIERIT NGA KOLONAT DHE PILOTAT (EC2 6.4.4)" : fd.Punch.Any(x => x.Wall) ? "SHPIMI NËN KOLONAT DHE MURET (EC2 6.4.4)" : "SHPIMI NËN KOLONAT (EC2 6.4.4)" : "KONTROLLI I SHPIMIT (EC2 6.4)";
         for (int n = 1; n <= 3; n++)
         {
             int per = (rows.Count + n - 1) / n; var all = new Drawing("tabele"); double x = 0, h = 0;
@@ -1180,7 +1197,7 @@ public static class SlabSheet
     /// vogla: A2 ose A1 (si K-SP); A0 vetëm kur plani nuk nxë në A1.
     /// </summary>
     static List<(Sheet S, bool Raft)> Layout(VkProject p, Urim r, List<SlabFloorDesign> designs, SheetPick pk, out Common? common,
-                                              Common? fix = null, bool crop = false, bool add = false)
+                                              Common? fix = null, bool crop = false, bool add = false, Common? least = null)
     {
         common = null;
         var res = new List<(Sheet, bool)>();
@@ -1257,9 +1274,9 @@ public static class SlabSheet
             {
                 var a = f.Area;
                 double ph = n.Rows * u.H + Gap * (n.Rows - 1), pw = n.Cols * u.W + Gap * (n.Cols - 1), hu = a.H - ph - Gap;
-                if (ph > a.H || pw > a.W || under && hu < head + 5 * rowH) return null;
+                if (ph + (least?.Down ?? 0) > a.H || pw > a.W || under && hu < head + 5 * rowH) return null;
                 var plans = new List<Page>();
-                double sideW = fix?.SideW ?? 0;
+                double sideW = fix?.SideW ?? least?.SideW ?? 0;
                 foreach (var g in Groups(n.N))
                 {
                     if (!TitleBlock.NotesFit(f, Notes(p, g, r)) && f != Formats.A0 && pk.Format is null) return null;
@@ -1308,6 +1325,7 @@ public static class SlabSheet
             // Brezi nën plan: tabelat nga e majta, detaji dhe shpimi, në fund përmbledhja, legjenda dhe çelësi në cepin poshtë djathtas.
             Try? PlanBelow(SheetFormat f, Arr n)
             {
+                if (least is not null) return null;
                 var a = f.Area;
                 double ph = n.Rows * u.H + Gap * (n.Rows - 1), pw = n.Cols * u.W + Gap * (n.Cols - 1), hb = a.H - ph - 2 * Gap;
                 if (pw > a.W || hb < 60) return null;
@@ -1436,7 +1454,7 @@ public static class SlabSheet
                 double x = a.MinX + Math.Max(0, (availW - pw) / 2) - u.MinX;
                 // planet në të njëjtin vend në të gjitha fletët: blloku plan + tabela e shpimit poshtë tij (më e larta) në qendër
                 double down = t.Plans.Select(x => Math.Max(Math.Max(x.PtDown ? x.Pt!.Extents.H + Gap : 0, x.Det is null ? 0 : x.Det.Extents.H + Gap), x.Under.Select(b => b.Extents.H + Gap).DefaultIfEmpty(0).Max())).DefaultIfEmpty(0).Max();
-                if (fix is not null) { if (down > fix.Down + 0.01) return; down = fix.Down; }
+                if (fix is not null) { if (down > fix.Down + 0.01) return; down = fix.Down; } else if (least is not null) down = Math.Max(down, least.Down);
                 cm = new Common(t.F, sc, n, sideW, u, down, fr, false, t.Under);
                 double yTop = a.MaxY - Math.Max(0, (a.H - ph - down) / 2);
                 foreach (var pl in t.Plans)

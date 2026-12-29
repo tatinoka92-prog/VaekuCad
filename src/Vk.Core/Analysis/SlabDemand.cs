@@ -55,14 +55,15 @@ internal sealed class SlabDemand
     public List<Field> Fields { get; } = new();
 
     /// <summary>Fushat e soletës dhe të njëjtave në katet që përfaqëson plani; null kur analiza nuk i ka.</summary>
-    public static SlabDemand? Of(VkProject p, PlanSheet.Floor fl, PlanSheet.SlabEl s, Urim r)
+    /// <param name="serve">Vetëm kombinimi pothuajse i përhershëm (plasaritja).</param>
+    public static SlabDemand? Of(VkProject p, PlanSheet.Floor fl, PlanSheet.SlabEl s, Urim r, bool serve = false)
     {
-        if (p.Results is not { Slabs.Count: > 0 } f || s.Id.Length == 0) return null; var second = new ForceDesign.Second(p, f); var res = new SlabDemand(); var o = Geo.Centroid(s.Outer);
+        if (p.Results is not { Slabs.Count: > 0 } f || s.Id.Length == 0) return null; var quasi = serve ? f.Mixed("SGJP").TakeLast(1).ToList() : null; if (quasi is { Count: 0 }) return null; var second = new ForceDesign.Second(p, f); var res = new SlabDemand(); var o = Geo.Centroid(s.Outer);
         foreach (var id in Checks.SlabChecks.Same(p, fl, s))
         {
             if (!f.Slabs.TryGetValue(id, out var m) || m.Count == 0) continue; var el = p.Elements.FirstOrDefault(e => e.Id == id); double z = el is { Outline.Count: > 2 } ? el.Outline.Max(q => q.Z) : s.Z; var shift = el is { Outline.Count: > 2 } && id != s.Id ? o - Geo.Centroid(el.Outline.Select(q => q.XY).ToList()) : default; if (shift.Len < 60) shift = default;
             // themeli i përbashkët i disa kolonave e mureve: pjesa e tërmetit × γRd (EC8 4.4.2.6(8)), përveçse kur sjellja është gati elastike
-            var mix = second.Slab(z); double over = m.Base && r.SpectrumQ > 1.5 ? Math.Max(1, r.RaftOver) : 1; string key = $"soletë|{id}|{shift.X:0},{shift.Y:0}|{over}|{string.Join(";", mix.Select(x => $"{string.Join(",", x.Static)}/{string.Join(",", x.Quake)}"))}";
+            var mix = quasi ?? second.Slab(z); double over = m.Base && r.SpectrumQ > 1.5 ? Math.Max(1, r.RaftOver) : 1; string key = $"soletë|{id}|{shift.X:0},{shift.Y:0}|{over}|{string.Join(";", mix.Select(x => $"{string.Join(",", x.Static)}/{string.Join(",", x.Quake)}"))}";
             res.Fields.Add(f.Memo(key, () =>
             {
                 var l = new List<(double[], double[]?)>(); int n = SlabMoments.Comp * m.Count;

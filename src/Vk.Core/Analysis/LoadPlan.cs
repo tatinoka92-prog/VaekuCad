@@ -139,7 +139,7 @@ public sealed class LoadPlan
 
     public static LoadPlan Of(VkProject p, PlanSheet.Floor fl, Level lv, Urim r, double? self = null)
     {
-        r = r.For(p.Info); var res = new LoadPlan { Level = lv }; var sup = fl.Supports; var cuts = sup.Select(x => Region2.Of(x)).ToList();
+        r = r.For(p.Info); var res = new LoadPlan { Level = lv }; var sup = fl.Supports; var cuts = sup.Select(x => Region2.Of(x)).ToList(); var posts = Posts(fl);
         foreach (var g in PlanSheet.PanelAreas(fl, sup, ramps: true).GroupBy(x => x.P.S))
         {
             var s = g.Key; var l = g.ToList(); var (near, own) = Spread(s, l.Select(x => x.A).ToList(), fl); res._own.Add((l[0].A.Origin, l[0].A.G, own, res.Fields.Count)); var box = Geo.BoundsOf(s.Outer);
@@ -150,7 +150,7 @@ public sealed class LoadPlan
             var outer = loops.Where(x => Geo.Area(x) > 0).ToList(); var holes = loops.Where(x => Geo.Area(x) < 0).ToList();
             for (int i = 0; i < l.Count; i++)
             {
-                var (pn, pa) = l[i]; bool tip = Tip(pn, fl, sup, out bool inner); var def = Loads.DefaultUse(s.Kind, tip, inner); bool ramp = s.Kind == SlabKind.Ramp;
+                var (pn, pa) = l[i]; bool tip = Tip(pn, fl, sup, posts, out bool inner); var def = Loads.DefaultUse(s.Kind, tip, inner); bool ramp = s.Kind == SlabKind.Ramp;
                 double g0 = ramp ? r.RampFinish : r.SlabG2, q0 = s.Kind == SlabKind.Other || tip && !ramp && s.Kind != SlabKind.Pool ? Math.Max(r.SlabQ, r.SlabQOther) : s.Kind == SlabKind.Pool ? Rules.PoolDesign.Water(fl.Z, s.Z, r) : def.Of(r);
                 var item = Loads.FieldItem(p, lv.Id, pa); var use = item is null ? def : Loads.Use(item.Use); var d = Loads.Of(p, r, lv, pa, g0, q0);
                 bool walls = d.Walls > 0 && Loads.On(p, lv.Id).Any(x => x.Kind == LoadKinds.Wall && Loads.Inside(x, pa) > 0.05);
@@ -184,12 +184,19 @@ public sealed class LoadPlan
         return (n.Select(x => x * a.G * a.G / 1e6).ToArray(), own);
     }
 
+    /// <summary>Kolonat ku nuk vjen asnjë tra: ato që e mbajnë soletën vetë.</summary>
+    static List<P2> Posts(PlanSheet.Floor fl)
+    {
+        var beams = fl.Beams.Where(b => !b.Free).Select(b => b.Poly).ToList(); return fl.Cuts.Where(c => c.Column && c.Holds && !beams.Any(b => Geo.Inside(b, c.C) || Geo.DistToPoly(b, c.C) < c.Poly.Max(q => (q - c.C).Len) + 60)).Select(c => c.C).ToList();
+    }
+
     /// <summary>Fusha që mbahet vetëm nga një anë (ballkoni): në asnjë drejtim nuk ka mbështetje te të dy skajet.</summary>
     /// <param name="inner">Skaji i lirë është te shkalla ose te një hapje: sheshpushim, jo ballkon.</param>
-    static bool Tip(PlanSheet.Panel pn, PlanSheet.Floor fl, List<IReadOnlyList<P2>> sup, out bool inner)
+    /// <param name="posts">Kolonat pa trarë: soleta që ka të tilla rreth e rrotull mbahet prej tyre, edhe kur skajet e saj janë të lira.</param>
+    static bool Tip(PlanSheet.Panel pn, PlanSheet.Floor fl, List<IReadOnlyList<P2>> sup, List<P2> posts, out bool inner)
     {
         inner = false; bool gap = false;
-        if (fl.Lowest || pn.S.Kind == SlabKind.Raft) return false;
+        if (fl.Lowest || pn.S.Kind == SlabKind.Raft) return false; var on = posts.Where(q => Geo.Inside(pn.S.Outer, q) || Geo.DistToPoly(pn.S.Outer, q) < 300).ToList(); if (on.Count >= 3 && Rules.Dig.Hull(on) is { Count: >= 3 } ring && Geo.Inside(ring, pn.Pole)) return false;
         bool Held(P2 q, P2 d) { var x = q + d * 60; return sup.Any(o => Geo.Inside(o, x) || Geo.DistToPoly(o, x) < 80) || fl.Slabs.Any(o => o != pn.S && !o.Off && Geo.Inside(o.Outer, x)); }
         bool Gap(P2 q, P2 d) { var x = q + d * 60; return pn.S.Holes.Any(h => Geo.Inside(h, x) || Geo.DistToPoly(h, x) < 80) || fl.Stairs.Any(t => Geo.Inside(t.Poly, x) || Geo.DistToPoly(t.Poly, x) < 80); }
         int two = 0, one = 0;

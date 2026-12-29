@@ -95,6 +95,24 @@ public class WallForceTests
         var (N, M) = WallDemand.Fit(p, 0); double z = 0.8 * l; Assert.InRange((N / 2 + M / z) / (n0 / 2 + m0 / z), 0.999, 1.15);
     }
 
+    /// <summary>Radieri merr nga MIDAS N e tërë murit dhe të copës te fundi i tij: integrali i sforcimit N/l + 12·M·x/l³.</summary>
+    [Fact]
+    public async Task The_foot_of_a_wall_gives_the_force_of_its_end_piece()
+    {
+        var (p, r, map, m) = await Solved(Tower(), f => f.Quake = 0); var f = p.Results!; var t = new Field(m) { Quake = 0 }; const double L = 4, C = 1; var o = new P2(4000, 0); var u = new P2(1, 0);
+        double Whole(string c) => t.At(c, 0).Sum(x => x.N); double Piece(string c) => t.At(c, 0).Sum(x => { double S(double y) => x.N / L + 12 * x.M * y / (L * L * L); return C * S(-L / 2 + C / 2); });
+        double Sum(MidasForces.Mix x, Func<string, double> of) => x.Static.Select((k, i) => k * of(f.Cases[i])).Sum(); var mix = f.Mixes.Where(x => !x.Seismic).ToList(); double Part(P2 a, P2 b) { double s = (a - o).Dot(u) / 1000, e = (b - o).Dot(u) / 1000; if (s > e) (s, e) = (e, s); return e - s < 1e-9 ? 0 : Math.Max(0, Math.Min(e, C) - Math.Max(s, 0)) / (e - s); }
+        var all = WallDemand.Foot(f, new[] { ("M1-0", (Func<P2, P2, double>?)null) }, 1)!.Value; Assert.Equal(mix.Max(x => Sum(x, Whole)), all.Dead, 0.02 * all.Dead); var end = WallDemand.Foot(f, new[] { ("M1-0", (Func<P2, P2, double>?)Part) }, 1)!.Value; Assert.Equal(mix.Max(x => Sum(x, Piece)), end.Dead, 0.06 * end.Dead);
+        Assert.True(all.Serve < all.Dead && all.Serve > 0.55 * all.Dead); Assert.Null(WallDemand.Foot(f, new[] { ("M1-0", (Func<P2, P2, double>?)null), ("s'ka", null) }, 1)); Assert.Null(WallDemand.Foot(null, new[] { ("M1-0", (Func<P2, P2, double>?)null) }, 1));
+    }
+
+    [Fact]
+    public async Task The_earthquake_part_at_the_foot_is_multiplied_and_the_dead_part_not()
+    {
+        var (p, _, _, _) = await Solved(Tower(), f => f.Quake = 1.5); var f = p.Results!; (string, Func<P2, P2, double>?)[] one = { ("M3-0", null) }; var a = WallDemand.Foot(f, one, 1)!.Value; var b = WallDemand.Foot(f, one, 1.4)!.Value; var c = WallDemand.Foot(f, one, 3)!.Value;
+        Assert.Equal(a.Dead, b.Dead, 1e-6); Assert.Equal(a.Serve, b.Serve, 1e-6); Assert.True(b.Last >= a.Last && c.Last > b.Last);
+    }
+
     [Fact]
     public async Task Wall_forces_come_back_as_axial_force_moment_and_shear_of_every_section()
     {

@@ -95,20 +95,21 @@ public static class ForceDesign
 
     static void Column(Element e, MidasForces f, MemberForces m, Second up)
     {
-        var list = f.ColumnRows.GetOrAdd(up.Key(e), _ => Rows(m, up.Mix(e))); if (!ReferenceEquals(e.Req?.Forces, list)) e.Req = Needs(e, f, m, list, up.Key(e));
+        var list = f.ColumnRows.GetOrAdd(up.Key(e), _ => Rows(m, up.Mix(e))); if (!ReferenceEquals(e.Req?.Forces, list)) e.Req = Needs(e, f, m, list, up);
     }
 
-    static Requirement Needs(Element e, MidasForces f, MemberForces m, List<ColumnForce> list, string key)
+    static Requirement Needs(Element e, MidasForces f, MemberForces m, List<ColumnForce> list, Second up)
     {
+        string key = up.Key(e);
         var sei = list.Where(x => x.Seismic).ToList(); var sl = sei.Count > 0 ? sei : list;
-        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(sl.Min(x => x.N)), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(key, _ => new()) };
+        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(sl.Min(x => x.N)), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(key, _ => new()), Feet = f.FootRows.GetOrAdd(key, _ => Feet(m, up.Mix(e), f.Mixed("SGJP"), Sagging(f))) };
     }
 
     /// <summary>Forcat e kolonave nga analiza e fundit, pa i ndryshuar elementet: për themelet që vizatohen te plani.</summary>
     public static IEnumerable<(Element E, Requirement Req)> Columns(VkProject p)
     {
         if (p.Results is not { } f || f.Members.Count == 0 || f.Mixes is not { Count: > 0 }) yield break; var up = new Second(p, f);
-        foreach (var e in p.Of(Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m)) yield return (e, Needs(e, f, m, f.ColumnRows.GetOrAdd(up.Key(e), _ => Rows(m, up.Mix(e))), up.Key(e)));
+        foreach (var e in p.Of(Cat.Column)) if (f.Members.TryGetValue(e.Id, out var m)) yield return (e, Needs(e, f, m, f.ColumnRows.GetOrAdd(up.Key(e), _ => Rows(m, up.Mix(e))), up));
     }
 
     /// <summary>
@@ -133,6 +134,18 @@ public static class ForceDesign
                 string at = $" në +{m.S[i] / 1000:0.00} m"; ends.Add((at, i, i)); if (Jump(m, i)) ends.Add((at + " sipër", i + 1, i + 1));
             }
             foreach (var (tag, i, j) in ends) foreach (var (v, s) in c.Seismic ? new[] { (":max", 1.0), (":min", -1.0) } : new[] { ("", 0.0) }) { string n = $"{c.Name}{tag}(MIDAS{v})"; Put(n, i, "I", s); Put(n, j, "J", s); }
+        }
+        return res;
+    }
+
+    /// <summary>Këmba e kolonës për çdo kombinim të gjendjes së fundit dhe të shfrytëzimit: ajo që i jepet themelit.</summary>
+    static List<FootAct> Feet(MemberForces m, List<MidasForces.Mix> last, List<MidasForces.Mix> serve, double sag)
+    {
+        var res = new List<FootAct>(); if (m.S.Length < 2) return res; double l = Math.Max(0.1, Math.Abs(m.S[1] - m.S[0]) / 1000); static double R(double v) => Math.Round(v, 3);
+        foreach (var (c, sls) in last.Select(c => (c, false)).Concat(serve.Select(c => (c, true))))
+        {
+            var n = c.At(m, 0, 0); var b0 = c.At(m, 0, 4); var b1 = c.At(m, 1, 4); var h0 = c.At(m, 0, 5); var h1 = c.At(m, 1, 5);
+            res.Add(new(c.Name, c.Seismic, sls, R(-n.G), R(sag * b0.G), R(sag * h0.G), R(sag * (b0.G - b1.G) / l), R(sag * (h0.G - h1.G) / l), R(n.E), R(b0.E), R(h0.E), R(c.At(m, 0, 2).E), R(c.At(m, 0, 1).E)));
         }
         return res;
     }

@@ -115,6 +115,11 @@ public sealed class SlabNeed
     /// <summary>Kolona e shpimit që varet nga ky hekur.</summary>
     public PlanSheet.CutEl? Col { get; init; }
     public string Name { get; init; } = "";
+    /// <summary>Plasaritja (radieri): momenti pothuajse i përhershëm (kNm/m), lartësia efektive dhe Ø i barazvlershëm i hekurit që është aty (mm); 0 = nuk kontrollohet.</summary>
+    public double Mq { get; init; }
+    public double D { get; init; }
+    public double Dia { get; private set; }
+    public double DiaAuto { init => Dia = value; }
     /// <summary>Me ndryshimet me dorë: hekuri që është aty tani (mm²/m) dhe ku është më i vogël.</summary>
     public double Now { get => _now ?? Prov; private set => _now = value; }
     double? _now;
@@ -123,7 +128,7 @@ public sealed class SlabNeed
     public double Out { get => _out ?? Reach; private set => _out = value; }
     double? _out;
     public bool Ok => Now >= Need - 1;
-    public SlabNeed With(double now, P2 worst, double reach) { var c = (SlabNeed)MemberwiseClone(); c.Now = now; c.Worst = worst; c.Out = reach; return c; }
+    public SlabNeed With(double now, P2 worst, double reach, double dia = 0) { var c = (SlabNeed)MemberwiseClone(); c.Now = now; c.Worst = worst; c.Out = reach; if (dia > 0) c.Dia = dia; return c; }
 }
 
 /// <summary>Zbatimi i armimit me dorë mbi projektimin e katit dhe matja e hekurit që është në të vërtetë te çdo vend.</summary>
@@ -199,7 +204,7 @@ public static class SlabHand
     public static SlabFloorDesign Apply(SlabFloorDesign auto, IReadOnlyList<HandSlab> hands, Urim r)
     {
         var groups = hands.Where(h => h.Sets.Count > 0 || h.Gone.Count > 0).ToList(); if (groups.Count == 0) return auto;
-        var fd = new SlabFloorDesign { Fl = auto.Fl, Concrete = auto.Concrete, Auto = auto, Q = auto.Q, Chair = auto.Chair }; fd.Panels.AddRange(auto.Panels); fd.Warnings.AddRange(auto.Warnings); fd.Notes.AddRange(auto.Notes); fd.Own.AddRange(auto.Own); fd.Cuts.AddRange(auto.Cuts);
+        var fd = new SlabFloorDesign { Fl = auto.Fl, Concrete = auto.Concrete, Fck = auto.Fck, CrackMax = auto.CrackMax, Auto = auto, Q = auto.Q, Chair = auto.Chair }; fd.Panels.AddRange(auto.Panels); fd.Warnings.AddRange(auto.Warnings); fd.Notes.AddRange(auto.Notes); fd.Own.AddRange(auto.Own); fd.Cuts.AddRange(auto.Cuts);
         var used = new HashSet<SlabSet>(); foreach (var m in groups.SelectMany(h => h.Gone.Concat(h.Sets.Where(s => s.From is not null).Select(s => s.From!)))) if (Find(auto.Sets, m, used) is { } hit) used.Add(hit);
         fd.Sets.AddRange(auto.Sets.Where(s => !used.Contains(s))); foreach (var h in groups) foreach (var s in h.Sets.Where(s => s.N > 0 && s.L > 0 || s.Rows is { Count: > 0 })) fd.Sets.Add(Make(s, PanelOf(auto, h, s)));
         var was = new SlabCover(auto, r); var now = new SlabCover(fd, r); var ratio = new Dictionary<(PlanSheet.CutEl, int, SlabLayer), double>();
@@ -215,11 +220,12 @@ public static class SlabHand
                 if (a0 > 1) k = Math.Min(k == 1 ? double.MaxValue : k, a1 / a0);
                 if (n.Reach > 0) { double e0 = Math.Min(n.Reach, was.Out(q, n)), e1 = now.Out(q, n); if (e1 < e0 - 25) away = Math.Min(away, e1); }
             }
-            if (n.Pts.Count == 0) low = n.Prov; fd.Needs.Add(n.With(low, at, away)); if (n.Col is { } c) ratio[(c, n.J, n.Layer)] = k;
+            if (n.Pts.Count == 0) low = n.Prov; fd.Needs.Add(n.With(low, at, away, n.Mq > 0 && n.Pts.Count > 0 && Math.Abs(low - n.Prov) > 1 ? now.Dia(at, n.W, n.Layer, n.Half) : 0)); if (n.Col is { } c) ratio[(c, n.J, n.Layer)] = k;
         }
         foreach (var z in auto.Punch)
         {
             var layer = z.Under || z.Raft ? SlabLayer.Bottom : SlabLayer.Top; double rx = ratio.GetValueOrDefault((z.Col, 0, layer), 1), ry = ratio.GetValueOrDefault((z.Col, 1, layer), 1);
+            if (z.Pile) { double K(P2 w) => was.At(z.Col.C, w, SlabLayer.Top, z.D, true) is > 1 and var a0 ? now.At(z.Col.C, w, SlabLayer.Top, z.D) / a0 : 1; (rx, ry) = (K(z.Axis), K(z.Axis.Perp)); }
             fd.Punch.Add(Math.Abs(rx - 1) < 0.005 && Math.Abs(ry - 1) < 0.005 ? z : z.WithRho(Math.Sqrt(rx * ry), r));
         }
         return fd;
@@ -288,9 +294,12 @@ public sealed class SlabCover
     /// As për metër në drejtimin <paramref name="w"/> te pika: çdo shufër që kalon vijën pingul me w mbulon hapin e vet; shufra e pjerrët
     /// vlen cos²θ, afër fundit vetëm pjesa e ankoruar. Rrjetat e dy paneleve mbi të njëjtën mbështetje nuk mblidhen: merret më e madhja.
     /// </summary>
-    public double At(P2 q, P2 w, SlabLayer layer, double half = 500, bool meshOnly = false)
+    public double At(P2 q, P2 w, SlabLayer layer, double half = 500, bool meshOnly = false) => Both(q, w, layer, half, meshOnly).As;
+    /// <summary>Ø i barazvlershëm i shufrave që kalojnë aty (7.12); 0 kur nuk ka.</summary>
+    public double Dia(P2 q, P2 w, SlabLayer layer, double half) => Both(q, w, layer, half, false) is { As: > 0 } x ? x.As / x.PerDia : 0;
+    (double As, double PerDia) Both(P2 q, P2 w, SlabLayer layer, double half, bool meshOnly)
     {
-        var n = w.Perp; double sum = 0; var mesh = new Dictionary<int, double>(); var reach = new Box(q.X, q.Y, q.X, q.Y).Inflate(half + 50);
+        var n = w.Perp; double sum = 0, per = 0; var mesh = new Dictionary<int, (double As, double PerDia)>(); var reach = new Box(q.X, q.Y, q.X, q.Y).Inflate(half + 50);
         foreach (var (s, box) in _by[(int)layer])
         {
             double cos = Math.Abs(s.W.Dot(w)); if (cos < 0.2 || meshOnly && s.Role != SlabSet.Mesh || !box.Overlaps(reach, 0)) continue; double lb = Anchor(s.Dia), sp = s.S / cos, got = 0;
@@ -299,8 +308,8 @@ public sealed class SlabCover
                 double a0 = (b.S - q).Dot(w), a1 = (b.E - q).Dot(w); if (a0 > 0 == a1 > 0) continue; double f = a0 / (a0 - a1), off = (b.S - q).Dot(n) * (1 - f) + (b.E - q).Dot(n) * f, over = Math.Min(off + sp / 2, half) - Math.Max(off - sp / 2, -half); if (over <= 0) continue;
                 double len = (b.E - b.S).Len, anc = Math.Min(Math.Min(len * f + 1.4 * Math.Abs(b.LegS), len * (1 - f) + 1.4 * Math.Abs(b.LegE)) / lb, 1); got += over * anc;
             }
-            if (got <= 0) continue; double v = Urim.Area(s.Dia) / s.S * cos * cos * got / (2 * half) * 1000; if (s.Role == SlabSet.Mesh) mesh[s.Panel] = mesh.GetValueOrDefault(s.Panel) + v; else sum += v;
+            if (got <= 0) continue; double v = Urim.Area(s.Dia) / s.S * cos * cos * got / (2 * half) * 1000; if (s.Role == SlabSet.Mesh) { var o = mesh.GetValueOrDefault(s.Panel); mesh[s.Panel] = (o.As + v, o.PerDia + v / s.Dia); } else { sum += v; per += v / s.Dia; }
         }
-        return sum + (mesh.Count > 0 ? mesh.Values.Max() : 0);
+        var m = mesh.Count > 0 ? mesh.Values.MaxBy(x => x.As) : default; return (sum + m.As, per + m.PerDia);
     }
 }

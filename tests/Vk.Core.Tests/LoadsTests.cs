@@ -40,6 +40,22 @@ public class LoadsTests
         var a = Assert.Single(stair); Assert.True(a.Tip); Assert.Equal(4.0, a.Q); Assert.All(balcony, f => Assert.Equal(f.Tip ? "Ballkon" : "Tarracë", f.Short)); Assert.Contains(balcony, f => f.Tip);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Soleta_pa_trare_me_skaj_te_lire_nuk_eshte_ballkon(bool wall)
+    {
+        // 12 × 10 m mbi 9 kolona, 40 cm jashtë tyre: banim me Q = 2, edhe kur një mur brenda e takon vijën e mesit
+        var p = new VkProject { Source = "demo", Info = new ProjectInfo { Name = "X", Object = "X", Concrete = "C30/37" }, Levels = { new Level { Name = "PERDHE", Elev = 0 }, new Level { Name = "KATI 1", Elev = 3000 }, new Level { Name = "KATI 2", Elev = 6000 } } };
+        for (int l = 0; l < 2; l++)
+        {
+            foreach (double x in new[] { 0.0, 6000, 12000 }) foreach (double y in new[] { 0.0, 5000, 10000 }) p.Elements.Add(new Element { Id = $"K{l}{x:0}{y:0}", Cat = Cat.Column, Type = "K50x50", B = 500, H = 500, P1 = new(x, y, 3000 * l), P2 = new(x, y, 3000 * l + 3000), BaseLevel = p.Levels[l].Name, TopLevel = p.Levels[l + 1].Name });
+            if (wall) p.Elements.Add(new Element { Id = $"M{l}", Cat = Cat.Wall, Type = "MUR25", B = 250, H = 3000, P1 = new(4000, 3500, 3000 * l), P2 = new(4000, 6500, 3000 * l), BaseLevel = p.Levels[l].Name, TopLevel = p.Levels[l + 1].Name });
+            p.Elements.Add(new Element { Id = $"S{l}", Cat = Cat.Slab, Type = "S22", B = 220, BaseLevel = p.Levels[l + 1].Name, Outline = new() { new(-400, -400, 3000 * l + 3000), new(12400, -400, 3000 * l + 3000), new(12400, 10400, 3000 * l + 3000), new(-400, 10400, 3000 * l + 3000) } });
+        }
+        var plan = Plan(Start(p), "KATI 1"); foreach (var f in plan.Fields) output.WriteLine($"Line {f.Where} {f.Short} Q {f.Q} tip={f.Tip}"); Assert.NotEmpty(plan.Fields); Assert.All(plan.Fields, f => { Assert.False(f.Tip); Assert.Equal(2.0, f.Q); });
+    }
+
     [Fact]
     public void Nentoka_me_rampe_kujton_garazhin()
     {

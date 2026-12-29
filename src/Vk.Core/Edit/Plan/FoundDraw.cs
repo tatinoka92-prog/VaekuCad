@@ -7,7 +7,7 @@ namespace Vk.Core.Edit;
 /// <summary>Forca në këmbën e kolonave dhe të mureve në shfrytëzim (G + Q, kN): nga MIDAS kur ka ardhur, përndryshe nga soletat e vizatuara.</summary>
 public sealed class FootLoads
 {
-    readonly Dictionary<string, (double N, double Uls, bool Midas)> _n = new(); readonly Dictionary<string, Element> _bars = new();
+    readonly Dictionary<string, (double N, double Uls, bool Midas)> _n = new(); readonly Dictionary<string, Element> _bars = new(); readonly Dictionary<string, List<FootAct>> _feet = new();
     /// <summary>Ka soleta mbi themele: pa to forca është vetëm pesha e kolonave.</summary>
     public bool Slabs { get; private init; }
 
@@ -17,7 +17,7 @@ public sealed class FootLoads
         var res = new FootLoads { Slabs = p.Of(Cat.Slab).Any(s => s.Outline.Count >= 3) };
         foreach (var (id, n) in Takedown.Of(p, r, 1)) res._n[id] = (Math.Max(0, n), Math.Max(0, n) * r.SlsFactor, false);
         foreach (var e in p.Elements.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Req is { Foot: > 0 })) res._n[e.Id] = (e.Req!.Serve(r.SlsFactor), e.Req.Foot, true);
-        foreach (var (e, q) in ForceDesign.Columns(p)) if (q.Foot > 0) res._n[e.Id] = (q.Serve(r.SlsFactor), q.Foot, true);
+        foreach (var (e, q) in ForceDesign.Columns(p)) if (q.Foot > 0) { res._n[e.Id] = (q.Serve(r.SlsFactor), q.Foot, true); if (q.Feet is { Count: > 0 } a) res._feet[e.Id] = a; }
         foreach (var e in (detailed ?? p).Of(Cat.Column)) if (e.Rebar.Count > 0) res._bars[e.Id] = e;
         return res;
     }
@@ -27,6 +27,8 @@ public sealed class FootLoads
     /// <summary>Kolona me hekurat e saj, kur është armuar.</summary>
     public Element? Bars(Element e) => _bars.GetValueOrDefault(e.Id);
     public double Sum(IEnumerable<Element> l) => l.Sum(e => this[e].N);
+    /// <summary>Momentet dhe prerja e këmbës nga MIDAS, ose null.</summary>
+    public List<FootAct>? Feet(Element e) => _feet.GetValueOrDefault(e.Id);
     public bool Midas(IEnumerable<Element> l) => l.Any() && l.All(e => this[e].Midas);
 }
 
@@ -82,7 +84,7 @@ public static partial class FoundDraw
         foreach (var e in held)
         {
             var c = e.Shell(); c.Mark = e.Mark; double k = share?.Invoke(e) ?? 1; var b = n.Bars(e); if (b is not null) c.Rebar = b.Rebar;
-            c.Req = new Requirement { NEd = Math.Max(1, n[e].Uls * k), NSls = Math.Max(0.7, n[e].N * k), AsLong = b?.Req?.AsLong ?? e.Req?.AsLong ?? 0, Source = "plani" }; q.Elements.Add(c);
+            c.Req = new Requirement { NEd = Math.Max(1, n[e].Uls * k), NSls = Math.Max(0.7, n[e].N * k), AsLong = b?.Req?.AsLong ?? e.Req?.AsLong ?? 0, Source = "plani", Feet = share is null ? n.Feet(e) : null }; q.Elements.Add(c);
         }
         foreach (var e in made) q.Elements.Add(e.Shell());
         return q;

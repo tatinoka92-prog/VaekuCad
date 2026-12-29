@@ -46,6 +46,9 @@ public sealed class MidasMap
     public Dictionary<string, double[]> Sums { get; set; } = new();
     /// <summary>Nyjet e mbështetura: shuma e reaksioneve të tyre krahasohet me <see cref="Sums"/>.</summary>
     public List<int> Base { get; set; } = new();
+    /// <summary>Nyja e kokës së çdo pilote: reaksioni i saj është ngarkesa e pilotës.</summary>
+    public Dictionary<string, int> Piles { get; set; } = new();
+    public bool Piling { get; set; }
     /// <summary>Spektri i dërguar (perioda, Sd/g) dhe perioda e përafërt e forcave të përdredhjes rastësore (<see cref="StructModel.TwistT"/>).</summary>
     public List<double[]> Spectrum { get; set; } = new();
     public double TwistT { get; set; }
@@ -80,7 +83,7 @@ public sealed class MidasMap
                 else { at.Add(Math.Round(sum, 1)); at.Add(Math.Round(sum += (z - a).XY.Len, 1)); }
             }
         }
-        foreach (var g in m.Plates.GroupBy(b => b.Elem)) res.Plates[g.Key] = g.Select(b => b.Id).ToList(); res.Cuts = WallCut.Of(m); res.Slabs = SlabPlates.Of(m); res.Probes = SlabProbe.Of(m); res.Cutting = res.Slabbing = true;
+        foreach (var g in m.Plates.GroupBy(b => b.Elem)) res.Plates[g.Key] = g.Select(b => b.Id).ToList(); res.Cuts = WallCut.Of(m); res.Slabs = SlabPlates.Of(m); res.Probes = SlabProbe.Of(m); res.Piles = new(m.PileNodes); res.Cutting = res.Slabbing = res.Piling = true;
         foreach (var c in m.Combos) { res.Combos[c.Name] = c.Kind; if (c.Kind != "MBESHTJELLESE") res.Factors[c.Name] = c.Parts.GroupBy(x => x.Case).ToDictionary(x => x.Key, x => x.Sum(y => y.F)); }
         foreach (var c in m.Cases) res.Cases[c.Name] = c.Type; if (m.Spectrum.Count > 0) res.Cases["EX"] = res.Cases["EY"] = "RS";
         var at0 = m.NodeLoads.ToLookup(x => x.Key.Case, x => x.Value); foreach (var c in m.Cases) res.Sums[c.Name] = new[] { at0[c.Name].Sum(v => v.X), at0[c.Name].Sum(v => v.Y), -(c.Name == "G1" ? m.ModelWeight : m.Total(c.Name)) }.Select(v => Math.Round(v, 2)).ToArray();
@@ -134,8 +137,8 @@ public sealed class MidasMap
     /// <summary>Dërgimi ka pllaka, por nuk di ku t'u marrë forcat: është bërë me një version të mëparshëm (<see cref="Renew"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool OldWalls => Plates.Count > 0 && !Cutting;
     [System.Text.Json.Serialization.JsonIgnore] public bool OldSlabs => Plates.Count > 0 && !Slabbing;
-    /// <summary>Mungon vendi i forcave të mureve ose i momenteve të soletave: provohet <see cref="Renew"/> para se të merren.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool Old => OldWalls || OldSlabs;
+    /// <summary>Mungon vendi i forcave të mureve, i momenteve të soletave ose i reaksioneve të pilotave: provohet <see cref="Renew"/> para se të merren.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Old => OldWalls || OldSlabs || Plates.Count > 0 && !Piling;
 
     /// <summary>
     /// Dërgimi i një versioni të mëparshëm nuk i ka prerjet e mureve ose pllakat e soletave. Kur modeli që del sot është pikërisht ai i dërguar (e njëjta shenjë dhe të njëjtët
@@ -144,7 +147,7 @@ public sealed class MidasMap
     public bool Renew(StructModel now)
     {
         if (!Old || Print.Length == 0 || Nodes != now.Nodes.Count || Elements != now.Bars.Count + now.Plates.Count || Print != PrintOf(now)) return false;
-        foreach (var g in now.Plates.GroupBy(b => b.Elem)) if (!Plates.TryGetValue(g.Key, out var l) || !l.SequenceEqual(g.Select(b => b.Id))) return false; Cuts = WallCut.Of(now); Slabs = SlabPlates.Of(now); Probes = SlabProbe.Of(now); Cutting = Slabbing = true; return Cuts.Count + Slabs.Count > 0;
+        foreach (var g in now.Plates.GroupBy(b => b.Elem)) if (!Plates.TryGetValue(g.Key, out var l) || !l.SequenceEqual(g.Select(b => b.Id))) return false; Cuts = WallCut.Of(now); Slabs = SlabPlates.Of(now); Probes = SlabProbe.Of(now); Piles = new(now.PileNodes); Cutting = Slabbing = Piling = true; return Cuts.Count + Slabs.Count > 0;
     }
 
     /// <summary>Çfarë ndryshoi te projekti pas dërgimit: elementet e ndryshuara ose të reja, sa u fshinë dhe a ndryshuan ngarkesat.</summary>

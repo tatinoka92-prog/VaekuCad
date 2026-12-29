@@ -107,6 +107,8 @@ public sealed class StructModel
     public Dictionary<int, double> Springs { get; } = new();
     /// <summary>Sa nga sustat janë pilota (të tjerat janë toka nën pllakë).</summary>
     public int Piles { get; set; }
+    /// <summary>Nyja e kokës së çdo pilote: aty lexohet reaksioni i saj.</summary>
+    public Dictionary<string, int> PileNodes { get; } = new();
     public List<(string Name, double Z)> Stories { get; } = new();
     public List<StructIssue> Issues { get; } = new();
     /// <summary>Lidhjet që programi i zgjidhi vetë, sipas llojit.</summary>

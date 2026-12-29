@@ -518,6 +518,8 @@ public sealed class Urim
     public double SlabMidasWide { get; set; } = 1000;
     /// <summary>Themelet e përbashkëta (radieri): pjesa e tërmetit × γRd, me Ω = 1 (EC8 4.4.2.6(8)).</summary>
     public double RaftOver { get; set; } = 1.4;
+    /// <summary>wk e radierit (mm) në kombinimin pothuajse të përhershëm (EC2 tabela 7.1N, XC2: 0.3); 0 = pa kontroll.</summary>
+    public double RaftCrack { get; set; } = 0.3;
     /// <summary>Me kunja: vEd në u1 deri kaq herë vRd,c (EC2 6.4.5(1), kmax = 1.5).</summary>
     public double PunchKMax { get; set; } = 1.5;
     /// <summary>Brezi poshtë nën kolonën e transferuar: faktori i vazhdimësisë së momentit P·a·b/l (praktika: 0.8).</summary>
@@ -613,6 +615,8 @@ public sealed class Urim
     public double FootTopSpacing { get; set; } = 200;
     /// <summary>Lartësia minimale e themelit të veçuar (mm) [P].</summary>
     public double FootMinH { get; set; } = 500;
+    /// <summary>1 = themeli dhe koka e pilotave marrin edhe momentin dhe prerjen e kolonës nga MIDAS; 0 = vetëm N (momentin e mbajnë trarët lidhës).</summary>
+    public int FootMoment { get; set; } = 1;
     /// <summary>Ø i fitilave të kolonës kur kolona nuk ka armim nga Revit (për kontrollin e ankorimit në themel).</summary>
     public int FootStarterDia { get; set; } = 20;
     /// <summary>Gjatësoret e shiritit nën mur: ≥ kaq e tërthoreve [P] dhe të paktën Ø12/20.</summary>

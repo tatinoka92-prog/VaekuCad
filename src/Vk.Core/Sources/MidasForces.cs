@@ -57,6 +57,8 @@ public sealed partial class MidasForces
     public List<MidasMode> Modes { get; set; } = new();
     /// <summary>Kontrolli i analizës: për çdo rast statik reaksionet e MIDAS-it duhet të mbajnë saktësisht ngarkesën e dërguar. Bosh = nuk u mor.</summary>
     public List<MidasBalance> Balance { get; set; } = new();
+    /// <summary>Reaksioni vertikal i çdo pilote për çdo rast (kN, lart = pilota shtypet); tërmeti pa shenjë. Bosh = modeli nuk ka pilota ose nuk u morën.</summary>
+    public Dictionary<string, double[]> Piles { get; set; } = new();
     /// <summary>Faktorët e përdredhjes rastësore TX dhe TY te kombinimet (<see cref="Twist"/>); 1 = siç u dërgua.</summary>
     public double TwistX { get; set; } = 1;
     public double TwistY { get; set; } = 1;
@@ -96,6 +98,7 @@ public sealed partial class MidasForces
 
     /// <summary>Rreshtat e gatshëm të çdo kolone dhe analizat e bëra me to: ndahen mes kopjeve të projektit.</summary>
     [System.Text.Json.Serialization.JsonIgnore] internal System.Collections.Concurrent.ConcurrentDictionary<string, List<Rules.ColumnForce>> ColumnRows { get; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] internal System.Collections.Concurrent.ConcurrentDictionary<string, List<Rules.FootAct>> FootRows { get; } = new();
     [System.Text.Json.Serialization.JsonIgnore] internal System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<string, Rules.ColumnAnalysisResult>> ColumnRuns { get; } = new();
     [System.Text.Json.Serialization.JsonIgnore] List<Mix>? _mix;
     /// <summary>Kombinimet e gjendjes së fundit: ato të zakonshme dhe tërmeti, ku tetë kombinimet me shenja të ndryshme bëhen një.</summary>
@@ -127,7 +130,7 @@ public sealed partial class MidasForces
     }
 
     /// <summary>Skedari është i plotë: çdo element ka një rresht për çdo rast.</summary>
-    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6))) && Walls.Values.All(l => l.All(w => w.Sound(Cases.Count))) && Slabs.Values.All(s => s.Sound(Cases.Count));
+    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6))) && Walls.Values.All(l => l.All(w => w.Sound(Cases.Count))) && Slabs.Values.All(s => s.Sound(Cases.Count)) && Piles.Values.All(a => a.Length == Cases.Count);
 
     static readonly JsonSerializerOptions Opt = new(VkJson.Options) { WriteIndented = false };
     public void Save(string dir) => SafeFile.Write(Path.Combine(dir, FileName), JsonSerializer.Serialize(this, Opt));
@@ -181,7 +184,7 @@ public sealed partial class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await PlateForces(http, res, map, labels, no, progress, ct); await SlabForces(http, res, map, labels, no, progress, ct); await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
+        await PlateForces(http, res, map, labels, no, progress, ct); await SlabForces(http, res, map, labels, no, progress, ct); await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); await PileLoads(http, res, map, labels, no, ct); return res;
     }
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
@@ -297,6 +300,19 @@ public sealed partial class MidasForces
             if (bad.Count > 0) res.Notes.Add($"Reaksionet nuk e mbajnë ngarkesën te {(bad.Count == 1 ? "rasti" : "rastet")} {string.Join(", ", bad.Select(b => b.Case))}: modeli te MIDAS është ndryshuar pas dërgimit. Dërgoje përsëri te hapi 5.");
         }
         catch (Exception ex) when (Soft(ex, ct)) { res.Balance.Clear(); res.Notes.Add("Reaksionet nuk u morën: " + ex.GetBaseException().Message); progress?.Report(new(Hold, 0, map.Base.Count, "nuk u morën")); }
+    }
+
+    /// <summary>Reaksioni i kokës së çdo pilote për çdo rast, edhe për spektrin; pilotat në të njëjtën nyje e ndajnë barabar.</summary>
+    static async Task PileLoads(HttpClient http, MidasForces res, MidasMap map, string[] labels, Dictionary<string, int> no, CancellationToken ct)
+    {
+        if (map.Piles.Count == 0) return; var at = map.Piles.GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Select(x => x.Key).ToList()); var v = at.Keys.ToDictionary(n => n, _ => new double[res.Cases.Count]); int got = 0;
+        try
+        {
+            foreach (var part in at.Keys.Order().Chunk(Chunk)) foreach (var row in await Table(http, "REACTIONG", part, labels, false, ct))
+                if (no.TryGetValue(Flat(row.Text("LOAD")), out int c) && v.TryGetValue((int)row.Num("NODE"), out var a)) { got++; double z = row.Num("FZ"); a[c] = R((res.Types[c] == "RS" ? Math.Abs(z) : z) / at[(int)row.Num("NODE")].Count); }
+            if (got < at.Count * res.Cases.Count) throw new InvalidOperationException("tabela nuk është e plotë"); foreach (var (n, ids) in at) foreach (var id in ids) res.Piles[id] = v[n];
+        }
+        catch (Exception ex) when (Soft(ex, ct)) { res.Piles.Clear(); res.Notes.Add("Reaksionet e pilotave nuk u morën: " + ex.GetBaseException().Message + ". Pilotat llogariten me ngarkesat e planeve."); }
     }
 
     static bool Soft(Exception ex, CancellationToken ct) => ex is InvalidOperationException and not MidasSource.RefusedException or JsonException or HttpRequestException || ex is TaskCanceledException && !ct.IsCancellationRequested;

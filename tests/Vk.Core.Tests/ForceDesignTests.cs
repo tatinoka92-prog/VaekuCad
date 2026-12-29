@@ -41,7 +41,8 @@ public class ForceDesignTests
 
     internal sealed class Midas : HttpMessageHandler
     {
-        public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; public double Lost; public int Extra; public readonly List<string> Asked = new();
+        public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; /// <summary>Reaksioni vertikal i një nyjeje për një rast; bosh = ngarkesa e ndarë njësoj.</summary>
+        public Func<int, string, double>? Support; public double Lost; public int Extra; public readonly List<string> Asked = new();
         /// <summary>Forcat e nyjes i (0–3) të një pllake muri për një rast: FX, FY, FZ, MX, MY, MZ; dhe Fyy, Fxy në mes të saj. Bosh: MIDAS nuk e ka tabelën.</summary>
         public Func<StructModel.Plate, string, int, double[]>? PlateNode; public Func<StructModel.Plate, string, (double Fyy, double Fxy)>? PlateUnit; /// <summary>Mxx, Myy, Mxy në mes të një pllake, siç i shkruan tabela.</summary>
         public Func<StructModel.Plate, string, (double X, double Y, double T)>? PlateBend; public Func<StructModel.Plate, string, bool>? Skip;
@@ -92,7 +93,7 @@ public class ForceDesignTests
                 foreach (var full in loads) foreach (var id in keys)
                 {
                     string c = full[..full.IndexOf('(')]; var l = M.NodeLoads.Where(x => x.Key.Case == c).Select(x => x.Value).ToList(); double z = c == "G1" ? M.ModelWeight - Lost : M.Total(c);
-                    rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), F(-l.Sum(v => v.X) / n), F(-l.Sum(v => v.Y) / n), F(z / n), "0", "0", "0" }.Select(v => (JsonNode)v!).ToArray()));
+                    rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), F(-l.Sum(v => v.X) / n), F(-l.Sum(v => v.Y) / n), F(Support?.Invoke(id, c) ?? z / n), "0", "0", "0" }.Select(v => (JsonNode)v!).ToArray()));
                 }
             }
             else

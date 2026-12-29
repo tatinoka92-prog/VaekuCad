@@ -104,16 +104,18 @@ public static class FootingSheet
 
     static Drawing PadTable(List<FootingDesign> part)
     {
-        string[] head = { "Marka", "n", "B×L×h", "Kolona", "N (kN)", "σ / σlej", "Poshtë u", "Poshtë v", "Sipër", "V/VRd", "Shpimi", "" };
-        double[] w = { 11, 6, 20, 14, 11, 13, 14, 14, 14, 10, 11, 6 };
-        var rows = part.Select(fd => new[]
+        bool mom = part.Any(x => x.Moments);
+        var head = new List<string> { "Marka", "n", "B×L×h", "Kolona", "N (kN)", "σ / σlej", "Poshtë u", "Poshtë v", "Sipër", "V/VRd", "Shpimi", "" }; var w = new List<double> { 11, 6, 20, 14, 11, 13, 14, 14, 14, 10, 11, 6 };
+        if (mom) { head.Insert(5, "Mu / Mv"); w.Insert(5, 16); }
+        var rows = part.Select(fd => new List<string>
         {
             fd.Mark, fd.Same.ToString(), $"{Num.Cm(fd.Lu)}x{Num.Cm(fd.Lv)}x{Num.Cm(fd.H)}", ColText(fd),
             fd.NKnown ? $"{fd.NEd:0}" : "–", $"{fd.SigmaSls:0}/{fd.SigmaAllow:0}",
             $"Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)}", $"Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)}", fd.TopDia > 0 ? $"Ø{fd.TopDia:0}/{Num.Cm5(fd.TopSU)}" : "–",
             Num.F(fd.VRatio, "0.00"), Num.F(fd.PunchRatio, "0.00"), fd.Fail ? "✗" : "✓",
-        });
-        return Blocks.Table("TABELA E THEMELEVE TË VEÇUARA", head, w, rows);
+        }).ToList();
+        if (mom) for (int i = 0; i < part.Count; i++) rows[i].Insert(5, part[i].Moments ? $"{part[i].MEdU:0} / {part[i].MEdV:0}" : "–");
+        return Blocks.Table("TABELA E THEMELEVE TË VEÇUARA", head.ToArray(), w.ToArray(), rows.Select(x => x.ToArray()).ToList());
     }
 
     static Drawing StripTable(List<FootingDesign> part)
@@ -144,6 +146,8 @@ public static class FootingSheet
         {
             n.Add("Momenti në prerjen 0.15·c brenda faqes së kolonës (EC2 9.8.2.1); prerja në d nga faqja (6.2.2); shpimi me perimetrat a ≤ 2d " +
                   "dhe reaksionin e tokës brenda tyre (6.4.4(2)).");
+            if (part.Where(x => x.Moments).ToList() is { Count: > 0 } mm)
+                n.Add($"Mu / Mv (kNm): momentet më të mëdha të kolonës te fundi i themelit (nga MIDAS, me prerjen × h)" + (mm.Max(x => x.Over) > 1.001 ? $", pjesa e tërmetit × γRd·Ω deri {Num.F(mm.Max(x => x.Over), "0.00")} (EC8 4.4.2.6)" : "") + "; presioni, armimi dhe shpimi i kanë brenda.");
             n.Add("Rrjeta e poshtme U me krahët lart" + (part.Any(x => x.TopDia > 0) ? ", e sipërmja U me krahët poshtë" : "") +
                   "; shtresa me momentin më të madh poshtë. Shufrat e para në ≤ s/2 nga skaji.");
             n.Add("Fitilat e kolonave me këmbë mbi rrjetën e poshtme, pjesa e drejtë ≥ lbd në shtypje (EC2 8.4.4); 2 stafa të mbyllura brenda " +

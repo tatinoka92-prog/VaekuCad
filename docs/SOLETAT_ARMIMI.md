@@ -434,7 +434,7 @@ i hekurit me dorë:
 | R25 | Kuvertë çeliku: h ≥ 80, ≥ 80 mm²/m, 0.2/0.4% mbi mbështetje | EN 1994-1-1 | — |
 | R26 | Lidhjet: perimetri 10 kN/m ≤ 70 kN, brenda 20 kN/m, kolonat ≥ 150 kN | 9.10.2 | — |
 | R27 | Paranderja: MRd ≥ 1.15·Mcr; 0.075% Ac mbi kolona | 9.2.1.1(4), [P] | — |
-| R28 | Radieri: c ≥ 40/75; shpimi me reaksionin e dheut të zbritur | 4.4.1.3(4), 6.4.4(2) | ◐ |
+| R28 | Radieri: c ≥ 40/75; shpimi me reaksionin e dheut të zbritur, edhe te fundet e mureve dhe nga pilotat; wk ≤ 0.3 mm | 4.4.1.3(4), 6.4.4(2), 7.3.4 | ✔ |
 | R29 | Shtresa mbrojtëse: cnom = cmin + 10 | 4.4.1 | ✔ |
 | R30 | Drita/lartësia (7.16): K = 1.0/1.3/1.5/1.2/0.4; × 8.5/l | 7.4.2 | ◐ (pa trarë) |
 | R31 | Diafragmat EC8: h ≥ 70, γd = 1.3/1.1 | EC8 4.3.1, 4.4.2.5, 5.10 | — |

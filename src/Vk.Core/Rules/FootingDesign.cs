@@ -65,6 +65,15 @@ public sealed class FootingDesign
     public double SigmaSls { get; set; }
     public double SigmaEd { get; set; }
     public double SigmaAllow { get; set; }
+    /// <summary>Me momentet e kolonave nga MIDAS: momenti më i madh te fundi i themelit sipas u dhe v (kNm), kombinimi i tij dhe rritja γRd·Ω e tërmetit.</summary>
+    public bool Moments { get; set; }
+    public double MEdU { get; set; }
+    public double MEdV { get; set; }
+    public string MCombo { get; set; } = "";
+    /// <summary>Kombinimi që e përmbys themelin (ngarkesa del jashtë bërthamës që mbahet); bosh kur qëndron.</summary>
+    public string Turn { get; set; } = "";
+    public double Over { get; set; } = 1;
+    internal string SoilText { get; set; } = "";
     /// <summary>Zona efektive (EC7 Aneksi D): kufijtë në u dhe v.</summary>
     public (double A, double B) EffU { get; set; }
     public (double A, double B) EffV { get; set; }
@@ -296,7 +305,8 @@ public static class Footings
             f.Ids.AddRange(c.Ids);
             f.NEd = Math.Max(f.NEd, c.NEd); f.SigmaSls = Math.Max(f.SigmaSls, c.SigmaSls);
             f.PunchRatio = Math.Max(f.PunchRatio, c.PunchRatio); f.VRatio = Math.Max(f.VRatio, c.VRatio);
-            f.Fail |= c.Fail;
+            if (Math.Max(c.MEdU, c.MEdV) > Math.Max(f.MEdU, f.MEdV)) { f.MCombo = c.MCombo; f.Over = c.Over; } f.MEdU = Math.Max(f.MEdU, c.MEdU); f.MEdV = Math.Max(f.MEdV, c.MEdV); f.Moments |= c.Moments;
+            f.Fail |= c.Fail; if (f.Turn.Length == 0) f.Turn = c.Turn;
             foreach (var w in c.Warnings) if (!f.Warnings.Contains(w)) f.Warnings.Add(w);
             foreach (var m in c.ColumnMarks) if (!f.ColumnMarks.Contains(m)) f.ColumnMarks.Add(m);
         }
@@ -375,7 +385,7 @@ public static class Footings
         }
         Design(fd, r, above);
         // momenti i traut balancues me N që mori themeli (nga analiza, ose nga kapaciteti i tokës kur mungon)
-        if (own.Id is { } sid) { double m = fd.NCol.Sum() * own.E / 1000; strap[sid] = (m, own.L > own.E ? m * 1000 / (own.L - own.E) : 0, own.E, own.C); }
+        if (own.Id is { } sid) { double m = fd.NCol.Sum() * own.E / 1000 + (fd.Strap == "u" ? fd.MEdU : fd.MEdV); strap[sid] = (m, own.L > own.E ? m * 1000 / (own.L - own.E) : 0, own.E, own.C); }
         var ch = new Dictionary<string, string>
         {
             ["poshtë u"] = $"Ø{fd.DiaU:0}/{Num.F(fd.SU / 10, "0.#")}", ["poshtë v"] = $"Ø{fd.DiaV:0}/{Num.F(fd.SV / 10, "0.#")}",
@@ -387,7 +397,7 @@ public static class Footings
 
     /// <summary>Forcat te prerja t përgjatë drejtimit: V(t) dhe M(t) nga skaji i djathtë (kN, kNm), presioni − ngarkesat.</summary>
     static (double[] T, double[] V, double[] M) Profile(FootingDesign fd, bool alongU, double sigma, List<(double A, double B, double N)> loads,
-                                                     (double A, double B) effPerp, (double A, double B) effAlong)
+                                                     (double A, double B) effPerp, (double A, double B) effAlong, double self = 0)
     {
         var dir = alongU ? new P2(1, 0) : new P2(0, 1);
         var other = alongU ? new P2(0, 1) : new P2(1, 0);
@@ -409,6 +419,7 @@ public static class Footings
                 w = Math.Max(0, Math.Min(b, effPerp.B) - Math.Max(a, effPerp.A));
             }
             double pp = sigma * w / 1e6 * step;                                // kN
+            if (self > 0) { var (a, b) = CapDesign.Clip(fd.Outline, dir * tm, other); pp -= self * Math.Max(0, b - a) / 1e6 * step; }
             foreach (var (a, b, nn) in loads)
                 if (b > a) { double ov = Math.Min(tb, b) - Math.Max(ta, a); if (ov > 0) pp -= nn * ov / (b - a); }
             m += v * step + pp * step / 2;
@@ -452,6 +463,74 @@ public static class Footings
         return Math.Max(0.18 / 1.5 * k * Math.Pow(100 * Math.Min(0.02, rho) * fck, 1.0 / 3), vmin);
     }
 
+    /// <summary>Një gjendje me presionin e saj: R me peshën e themelit, zona efektive dhe σ (kN/m²).</summary>
+    sealed record Pressed(string Combo, bool Seismic, double[] N, P2[] M, double R, double Sigma, (double A, double B) EffU, (double A, double B) EffV, double Factor)
+    {
+        public double Sum { get; } = N.Sum();
+    }
+
+    /// <summary>
+    /// Zona efektive e një gjendjeje: rezultantja e forcave, e momenteve dhe e peshës së themelit në mes të saj (EC7 Aneksi D). Null kur themeli
+    /// ngrihet. Trau balancues e merr momentin në drejtimin e tij me çiftin e reaksioneve të dy kolonave.
+    /// </summary>
+    static Pressed? Press(FootingDesign fd, FootState s, List<P2> at)
+    {
+        var bb = fd.Bounds; double w = bb.W, h = bb.H, sum = s.Sum; var N = s.N; var M = s.M; double R = sum;
+        if (fd.Strap.Length > 0)
+        {
+            double along = M.Sum(m => Math.Abs(fd.Strap == "u" ? m.X : m.Y)); R = (sum * fd.StrapL + along * 1000) / Math.Max(fd.StrapL - fd.StrapE, 0.5 * fd.StrapL);
+            if (sum > 1) N = N.Select(x => x * R / sum).ToArray(); M = M.Select(m => fd.Strap == "u" ? new P2(0, m.Y) : new P2(m.X, 0)).ToArray();
+        }
+        double all = R + fd.G; if (all <= 0.02 * Math.Abs(R) || all <= 0.1 * fd.G) return null; var c = (s with { N = N, M = M }).About(at); double x = c.X * 1000 / all, y = c.Y * 1000 / all;
+        if (fd.Strap == "u") x = (bb.MinX + bb.MaxX) / 2; if (fd.Strap == "v") y = (bb.MinY + bb.MaxY) / 2;
+        (double A, double B) Eff(double q, double a, double b) { double e = Math.Max(0.02 * (b - a), 2 * Math.Min(q - a, b - q)); return q > (a + b) / 2 ? (b - e, b) : (a, a + e); }
+        var u = Eff(x, bb.MinX, bb.MaxX); var v = Eff(y, bb.MinY, bb.MaxY); double eff = Math.Abs(Geo.Area(fd.Outline)) * (u.B - u.A) / w * (v.B - v.A) / h; return new(s.Combo, s.Seismic, N, M, all, all / (eff / 1e6), u, v, s.Factor);
+    }
+
+    /// <summary>
+    /// Toka për çdo kombinim me momentet e kolonave (EC7 6.5.2, 6.5.4; në tërmet deri <see cref="Urim.SlsFactor"/>·σlej), dhe gjendjet më të këqija për
+    /// hekurin: përkulja nga të dyja anët, ngritja, shpimi. Pjesa tjetër nuk mund t'i kalojë ato.
+    /// </summary>
+    static List<Pressed?> Settle(FootingDesign fd, Urim r, List<FootState> last, List<FootState> serve)
+    {
+        var bb = fd.Bounds; var at = fd.Columns.Select(q => Geo.Centroid(q)).ToList(); double g = fd.G / (Math.Abs(Geo.Area(fd.Outline)) / 1e6); fd.Moments = true;
+        var most = last.MaxBy(s => { var m = s.M.Aggregate(new P2(0, 0), (a, b) => a + b); return m.Len; })!; foreach (var s in last) { var m = s.M.Aggregate(new P2(0, 0), (a, b) => a + b); fd.MEdU = Math.Max(fd.MEdU, Math.Abs(m.X)); fd.MEdV = Math.Max(fd.MEdV, Math.Abs(m.Y)); }
+        fd.MCombo = most.Combo; fd.Over = last.Where(s => s.Seismic).Select(s => s.Factor).DefaultIfEmpty(1).Max(); fd.NEd = last.Max(s => s.Sum);
+        fd.Checks.Add($"Momenti i kolonës te fundi i themelit (me prerjen × h): Mu = {fd.MEdU:0}, Mv = {fd.MEdV:0} kNm ({fd.MCombo})" + (fd.Over > 1.001 ? $"; pjesa e tërmetit × γRd·Ω, deri {fd.Over:0.00} ({(fd.Columns.Count > 1 ? "themel i përbashkët, EC8 4.4.2.6(8)" : "Ω = MRd/MEd e kolonës, EC8 4.4.2.6")})." : "."));
+        // ---- toka
+        (Pressed P, double Lim)? worst = null; string turn = ""; double thin = 0;
+        foreach (var (s, sls) in serve.Select(s => (s, true)).Concat(last.Select(s => (s, false))))
+        {
+            if (Press(fd, s, at) is not { } q) { turn = $"{s.Combo}: N = {s.Sum:0} kN e ngre themelin (pesha e tij me dheun {fd.G:0} kN)"; continue; }
+            double fu = (q.EffU.B - q.EffU.A) / bb.W, fv = (q.EffV.B - q.EffV.A) / bb.H, least = Math.Min(fu, fv); if (least < (s.Seismic ? 0.1 : 1.0 / 3) - 1e-6 && (thin == 0 || least < thin)) { thin = least; turn = $"{s.Combo}: ekscentriciteti {Num.Cm((1 - least) / 2 * (fu < fv ? bb.W : bb.H))} cm > {(s.Seismic ? "0.45·B" : "B/3")}"; }
+            if (!sls && !s.Seismic) continue; double lim = r.SoilAllow * (s.Seismic ? r.SlsFactor : 1); if (worst is null || q.Sigma / lim > worst.Value.P.Sigma / worst.Value.Lim) worst = (q, lim);
+        }
+        if (turn.Length > 0) { fd.Turn = turn; fd.Fail = true; fd.Warnings.Add($"Themeli përmbyset – {turn}: rrit përmasat ose lidhe me trarë (EC7 6.5.4)."); }
+        if (worst is var (p, l))
+        {
+            double au = p.EffU.B - p.EffU.A, av = p.EffV.B - p.EffV.A; fd.SigmaSls = p.Sigma / l * r.SoilAllow; fd.EffU = p.EffU; fd.EffV = p.EffV; fd.R = p.R - fd.G; bool ok = p.Sigma <= l + 0.5;
+            fd.SoilText = $"Toka: σ = (N + G)/A' = ({fd.R:0} + {fd.G:0})/{Num.F(p.R / p.Sigma, "0.00")} = {p.Sigma:0} kN/m² {(ok ? "≤" : ">")} {(p.Seismic ? $"{Num.F(r.SlsFactor, "0.00")}·σlej" : "σlej")} = {l:0} kN/m² ({p.Combo}; A' = B'·L' = {Num.Cm(au)}x{Num.Cm(av)} cm me momentin, EC7 Aneksi D).";
+        }
+        else { fd.SigmaSls = 10 * r.SoilAllow; fd.SoilText = "Toka: themeli ngrihet në çdo kombinim ✗."; }
+        // ---- gjendjet që e kërkojnë hekurin
+        var all = last.Select(s => Press(fd, s, at)).OfType<Pressed>().ToList(); if (all.Count == 0) return new() { null }; fd.SigmaEd = all.Max(s => s.Sigma) - g; var cb = fd.Columns.Select(q => Geo.BoundsOf(q)).ToList(); var pick = new List<Pressed>();
+        void Worst(Func<Pressed, double> of) { var x = all.MaxBy(of)!; if (!pick.Contains(x)) pick.Add(x); }
+        foreach (bool u in new[] { true, false })
+            foreach (bool plus in new[] { true, false })
+            {
+                double x0 = cb.Select(c => { double a = u ? c.MinX : c.MinY, b = u ? c.MaxX : c.MaxY; return plus ? b - 0.15 * (b - a) : a + 0.15 * (b - a); }).Aggregate(plus ? Math.Max : Math.Min), end = plus ? (u ? bb.MaxX : bb.MaxY) : (u ? bb.MinX : bb.MinY), wide = u ? bb.H : bb.W;
+                double Bend(Pressed s)
+                {
+                    var e = u ? s.EffU : s.EffV; var c = u ? s.EffV : s.EffU; double a = plus ? Math.Max(e.A, x0) : e.A, b = plus ? e.B : Math.Min(e.B, x0), len = Math.Max(0, b - a);
+                    return (s.Sigma * (c.B - c.A) * len * Math.Abs((a + b) / 2 - x0) - g * wide * (end - x0) * (end - x0) / 2) / 1e9;
+                }
+                Worst(Bend); Worst(s => -Bend(s));
+            }
+        for (int i = 0; i < fd.Columns.Count; i++) { int k = i; Worst(s => s.N[k]); Worst(s => s.N[k] + 1800 * (Math.Abs(s.M[k].X) / (cb[k].W + 2 * fd.H) + Math.Abs(s.M[k].Y) / (cb[k].H + 2 * fd.H))); }
+        if (fd.Columns.Count > 1) { Worst(s => s.Sum); Worst(s => -s.Sum); }
+        return pick.Cast<Pressed?>().ToList();
+    }
+
     static void Design(FootingDesign fd, Urim r, List<Element> above)
     {
         double fck = r.Fck, c = fd.Cover, H = fd.H;
@@ -468,6 +547,7 @@ public static class Footings
             fd.Warnings.Add("Pa N te kolona: themeli u projektua me kapacitetin e tokës (σlej) – jep NEd nga MIDAS.");
             if (fd.NCol.Count > 0) for (int i = 0; i < fd.NCol.Count; i++) fd.NCol[i] = n / fd.NCol.Count;
         }
+        var (last, serve) = FootStates.Of(above, fd.Columns.Select(q => Geo.Centroid(q)).ToList(), fd.U, H, r);
         // ---- presioni: zona efektive B' = B − 2e (EC7 Aneksi D); trau balancues e kthen në të njëtrajtshëm
         var e = fd.E;
         double R = n;
@@ -490,13 +570,19 @@ public static class Footings
         bool okS = fd.SigmaSls <= r.SoilAllow + 0.5;
         fd.Checks.Add($"Toka: σ = ({(fd.Served ? "N" : "NEd/" + Num.F(r.SlsFactor, "0.00"))} + G)/A' = ({rs:0} + {fd.G:0})/{Num.F(aEff / 1e6, "0.00")} = {fd.SigmaSls:0} kN/m² "
                       + (okS ? "≤" : ">") + $" σlej = {r.SoilAllow:0} kN/m²" + (Math.Abs(e.X) + Math.Abs(e.Y) > 10 ? $" (A' = B'·L', e = {Num.Cm(e.Len)} cm, EC7 Aneksi D)." : "."));
+        // me momentet e kolonave: çdo kombinim ka zonën e vet efektive
+        int soil = fd.Checks.Count - 1; var states = last.Count > 0 && fd.NKnown ? Settle(fd, r, last, serve) : null;
+        if (r.FootMoment == 0 && above.Any(c => c.Req?.Feet is { } fl && fl.Any(a => Math.Abs(a.Mb) + Math.Abs(a.Mh) + a.MbE + a.MhE > 5))) fd.Checks.Add("Momenti i kolonës nuk merret te themeli (rregulli RB-02): e mbajnë trarët lidhës.");
+        if (states is not null) fd.NEd = Math.Max(n, fd.NEd);
+        if (states is not null && fd.Strap.Length > 0) fd.Checks.Add($"Trau balancues merr edhe momentin e kolonës sipas {fd.Strap}: M = N·e + {(fd.Strap == "u" ? fd.MEdU : fd.MEdV):0} kNm.");
+        if (states is not null) { if (fd.SoilText.Length > 0) fd.Checks[soil] = fd.SoilText; okS = fd.SigmaSls <= r.SoilAllow + 0.5; }
         if (!okS) { fd.Warnings.Add($"σ = {fd.SigmaSls:0} > σlej = {r.SoilAllow:0} kN/m²: rrit përmasat e themelit."); fd.Fail = true; }
         if (Math.Abs(e.X) > bb.W / 6 + 1 || Math.Abs(e.Y) > bb.H / 6 + 1)
             fd.Warnings.Add($"Ekscentriciteti e = {Num.Cm(e.Len)} cm > B/6: toka shtypet vetëm nën një pjesë – shto tra balancues.");
         if (H < r.FootMinH) fd.Warnings.Add($"h = {Num.Cm(H)} cm < {Num.Cm(r.FootMinH)} cm.");
 
         // ---- ngarkesat e kolonave (ose e traut balancues) për profilet
-        List<(double A, double B, double N)> Loads(bool alongU)
+        List<(double A, double B, double N)> Loads(bool alongU, Pressed? s = null, bool halves = false)
         {
             var res = new List<(double, double, double)>();
             for (int i = 0; i < fd.Columns.Count; i++)
@@ -504,7 +590,9 @@ public static class Footings
                 var cs = fd.Columns[i].Select(q => alongU ? q.X : q.Y).ToList();
                 // kolona e rrotulluar: gjerësia e barasvlershme, jo kutia rreth saj
                 { double mid = (cs.Min() + cs.Max()) / 2, half = Geo.Across(fd.Columns[i], alongU ? new P2(1, 0) : new P2(0, 1)) / 2; cs = new() { mid - half, mid + half }; }
-                double ni = fd.NCol[i] * (n > 0 ? R / n : 1);
+                double ni = s is null ? fd.NCol[i] * (n > 0 ? R / n : 1) : s.N[i], mi = s is null || !halves ? 0 : alongU ? s.M[i].X : s.M[i].Y;
+                // momenti i kolonës: çift forcash në dy gjysmat e gjerësisë së saj
+                void Put(double a, double b) { double f = mi * 1000 / ((b - a) / 2); if (Math.Abs(f) < 0.05) res.Add((a, b, ni)); else { res.Add((a, (a + b) / 2, ni / 2 - f)); res.Add(((a + b) / 2, b, ni / 2 + f)); } }
                 // trau balancues pingul me drejtimin: ngarkesa shpërndahet në gjithë gjatësinë e themelit nën trau
                 if (fd.Strap.Length > 0 && (fd.Strap == "u") == alongU)
                 {
@@ -515,19 +603,20 @@ public static class Footings
                 if (fd.Strap.Length > 0)
                 {
                     double ctr = (cs.Min() + cs.Max()) / 2, w = Math.Max(fd.StrapB, cs.Max() - cs.Min());
-                    res.Add((ctr - w / 2, ctr + w / 2, ni));
+                    Put(ctr - w / 2, ctr + w / 2);
                     continue;
                 }
-                res.Add((cs.Min(), cs.Max(), ni));
+                Put(cs.Min(), cs.Max());
             }
             return res;
         }
 
         // ---- përkulja: prerjet 0.15·c brenda faqes (EC2 9.8.2.1) dhe tërheqja sipër ndërmjet kolonave
-        (double Bot, double Top, double[] T, double[] V) Bend(bool alongU)
+        (double Bot, double Top, double[] T, double[] V) Bend(bool alongU, Pressed? s = null)
         {
-            var loads = Loads(alongU);
-            var (T, Vv, M) = Profile(fd, alongU, fd.SigmaEd, loads, alongU ? fd.EffV : fd.EffU, alongU ? fd.EffU : fd.EffV);
+            var loads = Loads(alongU, s);
+            var (T, Vv, M) = s is null ? Profile(fd, alongU, fd.SigmaEd, loads, alongU ? fd.EffV : fd.EffU, alongU ? fd.EffU : fd.EffV)
+                                       : Profile(fd, alongU, s.Sigma, Loads(alongU, s, true), alongU ? s.EffV : s.EffU, alongU ? s.EffU : s.EffV, fd.G / Am);
             double bot = 0, topM = 0;
             for (int i = 0; i < T.Length; i++)
             {
@@ -540,8 +629,13 @@ public static class Footings
             }
             return (bot, topM, T, Vv);
         }
-        var bU = Bend(true); var bV = Bend(false);
-        fd.Mu = bU.Bot; fd.Mv = bV.Bot; fd.MTopU = bU.Top; fd.MTopV = bV.Top;
+        var runs = (states ?? new List<Pressed?> { null }).Select(s => (S: s, U: Bend(true, s), V: Bend(false, s))).ToList();
+        fd.Mu = runs.Max(x => x.U.Bot); fd.Mv = runs.Max(x => x.V.Bot); fd.MTopU = runs.Max(x => x.U.Top); fd.MTopV = runs.Max(x => x.V.Top);
+        // skaji që ngrihet nën një kolonë të vetme: pesha e dheut mbi të e përkul poshtë, dhe betoni pa hekur e mban vetë (EC2 12.6.1)
+        if (states is not null && fd.Columns.Count == 1)
+        {
+            double plain = 0.8 * 0.7 * Eurocode.Fctm(fck) / 1.5 * H * H / 6 / 1000; if (fd.MTopU <= plain * bb.H / 1000) fd.MTopU = 0; if (fd.MTopV <= plain * bb.W / 1000) fd.MTopV = 0;
+        }
 
         // ---- rrjeta e poshtme: shtresa e poshtme = drejtimi me momentin më të madh për metër
         double dia0 = 16;
@@ -602,9 +696,9 @@ public static class Footings
 
         // ---- prerja njëdrejtimëshe në d nga faqja (EC2 6.2.2)
         double vMax = 0;
-        foreach (var (alongU, prof, d, rho) in new[] { (true, bU, fd.Du, provU / 1000 / fd.Du), (false, bV, fd.Dv, provV / 1000 / fd.Dv) })
+        foreach (var (s, alongU, prof, d, rho) in runs.SelectMany(x => new[] { (x.S, true, x.U, fd.Du, provU / 1000 / fd.Du), (x.S, false, x.V, fd.Dv, provV / 1000 / fd.Dv) }))
         {
-            var loads = Loads(alongU);
+            var loads = Loads(alongU, s);
             var dir = alongU ? new P2(1, 0) : new P2(0, 1);
             foreach (var x in loads)
                 foreach (double t in new[] { x.A - d, x.B + d })
@@ -626,16 +720,19 @@ public static class Footings
         // ---- shpimi (EC2 6.4.4(2), 6.4.5(3)): perimetri a ≤ 2d i prerë nga skajet e themelit, VEd,red = VEd − σ·A(a)
         double dm = (fd.Du + fd.Dv) / 2, rhoL = Math.Sqrt(provU / 1000 / fd.Du * (provV / 1000 / fd.Dv));
         double vRdMax = 0.4 * 0.6 * (1 - fck / 250) * r.Fcd;
-        var effBox = new List<P2> { new(fd.EffU.A, fd.EffV.A), new(fd.EffU.B, fd.EffV.A), new(fd.EffU.B, fd.EffV.B), new(fd.EffU.A, fd.EffV.B) };
-        var pressed = ClipPoly(fd.Outline, effBox);
-        double punch = 0;
+        double punch = 0; string punchAt = "";
+        foreach (var s in states ?? new List<Pressed?> { null })
+        {
+        var (effU, effV) = s is null ? (fd.EffU, fd.EffV) : (s.EffU, s.EffV); double net = s is null ? fd.SigmaEd : s.Sigma, self = s is null ? 0 : fd.G / Am;
+        var effBox = new List<P2> { new(effU.A, effV.A), new(effU.B, effV.A), new(effU.B, effV.B), new(effU.A, effV.B) };
+        var pressed = ClipPoly(fd.Outline, effBox); double was = punch;
         for (int i = 0; i < fd.Columns.Count; i++)
         {
             var col = fd.Columns[i];
             if (Geo.Area(col) < 0) col = Enumerable.Reverse(col).ToList();
             var cb = Geo.BoundsOf(col);
             bool round = col.Count > 8;
-            double ni = fd.NCol[i] * (n > 0 ? R / n : 1);
+            double ni = s is null ? fd.NCol[i] * (n > 0 ? R / n : 1) : s.N[i]; if (ni <= 0) continue; P2 mc = s is null ? new P2(0, 0) : s.M[i];
             // faqja: brinjët e kolonës brenda themelit (brinja mbi skaj nuk llogaritet)
             double u0 = 0; int open = 0;
             for (int k = 0; k < col.Count; k++)
@@ -644,31 +741,29 @@ public static class Footings
                 var mid = (a + b) / 2; var nrm = (b - a).Unit.Perp * -1;      // jashtë (kolona CCW)
                 if (Geo.Inside(fd.Outline, mid + nrm * 5)) u0 += (b - a).Len; else if (!round) open++;
             }
-            double beta = open == 0 ? 1.15 : open == 1 ? 1.4 : 1.5;
+            double beta = open == 0 ? 1.15 : open == 1 ? 1.4 : 1.5; bool own = s is not null; var cc = Geo.Centroid(col);
+            // momenti i njohur (EC2 6.51): pjesa k·MEd/(W·d) në çdo perimetër; koeficienti i tabelës mbetet kufi te skaji dhe qoshja
+            double ku = PunchK(cb.W, cb.H, round), kv = PunchK(cb.H, cb.W, round), least = !own ? beta : open == 0 ? 1.1 : beta;
+            if (own) { var far = Contour(col, cb, round, 2 * dm); var (u2, wu, wv) = Edge(far, null, cc); beta = Math.Max(least, 1 + Bent(mc, wu, wv, ku, kv) * u2 / ni / 1000); }
             punch = Math.Max(punch, beta * ni * 1000 / (Math.Max(u0, 1) * dm) / vRdMax);
             for (double a = 0.1 * dm; a <= 2 * dm + 1; a += 0.05 * dm)
             {
                 var ct = Contour(col, cb, round, a);
-                double u1 = 0;
-                for (int k = 0; k < ct.Count; k++)
-                {
-                    var p0 = ct[k]; var p1 = ct[(k + 1) % ct.Count];
-                    int ns = Math.Max(1, (int)Math.Ceiling((p1 - p0).Len / 25));
-                    for (int j = 0; j < ns; j++)
-                        if (Geo.Inside(fd.Outline, p0 + (p1 - p0) * ((j + 0.5) / ns))) u1 += (p1 - p0).Len / ns;
-                }
+                var (u1, wu, wv) = Edge(ct, fd.Outline, cc);
                 if (u1 < 1) break;
                 var inPoly = ClipPoly(pressed, ct);
                 double area = inPoly.Count >= 3 ? Math.Abs(Geo.Area(inPoly)) : 0;
-                double vRed = ni - fd.SigmaEd * area / 1e6;
+                double vRed = ni - (net * area - self * (self > 0 ? Cover(fd.Outline, ct) : 0)) / 1e6;
                 if (vRed <= 0) break;
-                double vEd = beta * vRed * 1000 / (u1 * dm);
+                double vEd = own ? Math.Max(least * vRed * 1000 / (u1 * dm), vRed * 1000 / (u1 * dm) + Bent(mc, wu, wv, ku, kv) / dm) : beta * vRed * 1000 / (u1 * dm);
                 double vRd = VRdc(dm, rhoL, fck) * 2 * dm / a;
                 punch = Math.Max(punch, vEd / vRd);
             }
         }
+        if (s is not null && punch > was) punchAt = s.Combo;
+        }
         fd.PunchRatio = punch;
-        fd.Checks.Add($"Shpimi (EC2 6.4.4(2), reaksioni i tokës brenda perimetrit a ≤ 2d, faqja ≤ vRd,max): vEd/vRd = {punch:0.00}" + (punch <= 1 ? " – kalon." : " – NUK KALON: rrit h."));
+        fd.Checks.Add($"Shpimi (EC2 6.4.4(2), reaksioni i tokës brenda perimetrit a ≤ 2d, faqja ≤ vRd,max{(punchAt.Length > 0 ? $"; β nga momenti, 6.51, {punchAt}" : "")}): vEd/vRd = {punch:0.00}" + (punch <= 1 ? " – kalon." : " – NUK KALON: rrit h."));
         if (punch > 1) { fd.Warnings.Add($"Shpimi vEd/vRd = {punch:0.00} > 1: rrit h."); fd.Fail = true; }
 
         // ---- fitilat e kolonës: pjesa e drejtë në themel ≥ lbd në shtypje (EC2 8.4.1(2): kthesat nuk ndihmojnë), σsd = fyd·As,nev/As,vënë
@@ -689,12 +784,38 @@ public static class Footings
         fd.Checks.Add($"Fitilat Ø{sd:0}: pjesa e drejtë në themel {Num.Cm(fd.StarterAvail)} cm " + (okA ? "≥" : "<") + $" lbd = {Num.Cm(fd.StarterLb)} cm në shtypje"
                       + (ratio < 0.999 ? $" (σsd = {ratio:0.00}·fyd)" : "") + " (EC2 8.4.4); këmba mbi rrjetën e poshtme.");
         if (!okA) { fd.Warnings.Add($"Fitilat Ø{sd:0}: {Num.Cm(fd.StarterAvail)} < lbd {Num.Cm(fd.StarterLb)} cm – rrit h ose Ø më i vogël."); fd.Fail = true; }
+        // nyja plastike te këmba e kolonës: shufrat dalin në tërheqje dhe kthesa e tyre ndihmon (EC2 tab. 8.2: α1 = 0.7)
+        if (states is not null && r.SpectrumQ > 1.5)
+        {
+            double all = fd.StarterAvail + r.Foot(sd), need = Math.Max(0.7 * lbFull, Math.Max(0.3 * lbFull, Math.Max(10 * sd, 100))); bool okT = all >= need - 0.5;
+            fd.Checks.Add($"Fitilat Ø{sd:0} në tërheqje (tërmeti): pjesa e drejtë + këmba {Num.Cm(all)} cm {(okT ? "≥" : "<")} lbd = 0.7·lb,rqd = {Num.Cm(need)} cm (EC2 8.4.4)."); if (!okT) { fd.Warnings.Add($"Fitilat Ø{sd:0} në tërheqje: {Num.Cm(all)} < lbd {Num.Cm(need)} cm – rrit h ose këmbën."); fd.Fail = true; }
+        }
         double proj = MaxProjection(fd);
         if (fd.Strap.Length == 0)
             fd.Checks.Add($"Dalja më e madhe nga kolona {Num.Cm(proj)} cm " + (proj <= 2 * H ? "≤" : ">") + $" 2h = {Num.Cm(2 * H)} cm: "
                           + (proj <= 2 * H ? "themel i ngurtë, presioni i njëtrajtshëm." : "themel i butë – presioni i njëtrajtshëm është përafrim."));
         PadPositions(fd, r);
     }
+
+    /// <summary>k e tabelës 6.1 të EC2: c1 paralel me ekscentricitetin.</summary>
+    internal static double PunchK(double c1, double c2, bool round = false) { if (round) return 0.6; double x = c1 / Math.Max(1, c2); return x <= 0.5 ? 0.45 : x <= 1 ? 0.45 + 0.3 * (x - 0.5) : x <= 2 ? 0.6 + 0.1 * (x - 1) : x <= 3 ? 0.7 + 0.1 * (x - 2) : 0.8; }
+
+    /// <summary>Gjatësia e perimetrit brenda konturit dhe W sipas u dhe v (EC2 6.40): shuma e |e|·dl rreth qendrës së kolonës.</summary>
+    internal static (double U, double Wu, double Wv) Edge(IReadOnlyList<P2> ct, IReadOnlyList<P2>? within, P2 c)
+    {
+        double u = 0, wu = 0, wv = 0;
+        for (int k = 0; k < ct.Count; k++)
+        {
+            var p0 = ct[k]; var p1 = ct[(k + 1) % ct.Count]; int ns = Math.Max(1, (int)Math.Ceiling((p1 - p0).Len / 25)); double dl = (p1 - p0).Len / ns;
+            for (int j = 0; j < ns; j++) { var q = p0 + (p1 - p0) * ((j + 0.5) / ns); if (within is not null && !Geo.Inside(within, q)) continue; u += dl; wu += Math.Abs(q.X - c.X) * dl; wv += Math.Abs(q.Y - c.Y) * dl; }
+        }
+        return (u, wu, wv);
+    }
+
+    /// <summary>k·MEd/W për të dy drejtimet bashkë (N/mm; pjesëtohet me d): M në kNm, W në mm².</summary>
+    internal static double Bent(P2 m, double wu, double wv, double ku, double kv) => Math.Sqrt(Math.Pow(ku * m.X * 1e6 / Math.Max(1, wu), 2) + Math.Pow(kv * m.Y * 1e6 / Math.Max(1, wv), 2));
+
+    static double Cover(IReadOnlyList<P2> outline, List<P2> ct) { var q = ClipPoly(outline, ct); return q.Count >= 3 ? Math.Abs(Geo.Area(q)) : 0; }
 
     /// <summary>Konsoli më i gjatë i themelit përtej kolonës së fundit (në çdo drejtim).</summary>
     static double MaxProjection(FootingDesign fd)
