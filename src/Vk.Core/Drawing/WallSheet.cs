@@ -924,7 +924,7 @@ public static partial class WallSheet
             foreach (var b in st.Bars.Where(b => b.Part is WallPart.Hoop or WallPart.Link && !Over(b)))
             {
                 var pts = b.Curve.Select(q => M(q.XY)).ToList();
-                var key = string.Join(";", pts.Select(q => $"{Math.Round(q.X, 1)},{Math.Round(q.Y, 1)}"));
+                var key = string.Join(";", pts.Select(q => $"{Num.Round(q.X, 0.1):0.0},{Num.Round(q.Y, 0.1):0.0}"));
                 if (!seen.Add(key)) continue;
                 StirrupInPlan(d, b, pts, k);
             }
@@ -935,7 +935,7 @@ public static partial class WallSheet
                 double z0 = b.Curve[0].Z, z1 = z0 + b.Dist.Z;
                 if (zc < z0 - pl.HStep(st) - 1 || zc > z1 + pl.HStep(st) + 1 || Over(b)) continue;
                 var pts = b.Curve.Select(q => M(q.XY)).ToList();
-                var key = string.Join(";", pts.Select(q => $"{Math.Round(q.X, 1)},{Math.Round(q.Y, 1)}"));
+                var key = string.Join(";", pts.Select(q => $"{Num.Round(q.X, 0.1):0.0},{Num.Round(q.Y, 0.1):0.0}"));
                 if (!hs.Add(key)) continue;
                 d.Add(new PLine(pts, false, Layers.Bar));
             }

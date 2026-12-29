@@ -500,11 +500,11 @@ public static class StairDesign
 
     static string Signature(StairCaseDesign sc) =>
         string.Join(";", sc.Flights.Select(f =>
-            $"{f.F.N}|{Num.Round(f.F.R, 1)}|{Num.Round(f.F.G, 1)}|{Num.Round(f.F.B, 10)}|{f.F.T}|" +
+            $"{f.F.N}|{Num.K(f.F.R, 1)}|{Num.K(f.F.G, 1)}|{Num.K(f.F.B, 10)}|{f.F.T}|" +
             $"{P(f.F.Lower)}|{P(f.F.Upper)}|" + string.Join(",", f.Bars.Select(b => $"{b.Dia}/{b.Spacing}/{b.Count}/{b.Length}"))))
         + "#" + string.Join(",", sc.LandingBars.Select(b => $"{b.Dia}/{b.Spacing}/{b.Count}/{b.Length}"));
 
-    static string P(StairPlate x) => $"{(x.Landing ? "L" : x.Ground ? "G" : x.Missing ? "?" : x.Rest.Length > 0 ? "R" : "F")}{x.T}:{Num.Round(x.Depth, 10)}";
+    static string P(StairPlate x) => $"{(x.Landing ? "L" : x.Ground ? "G" : x.Missing ? "?" : x.Rest.Length > 0 ? "R" : "F")}{x.T}:{Num.K(x.Depth, 10)}";
 
     /// <summary>Ø më i vogël me hapin më të madh që mjafton; hapat ≥ 12.5 cm para hapit 10 cm (Ø më i madh para shufrave shumë të dendura).</summary>
     internal static (int D, double S) Pick(double asReq, IEnumerable<double> dias, IEnumerable<double> spacings)

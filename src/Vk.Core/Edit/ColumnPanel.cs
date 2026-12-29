@@ -246,7 +246,7 @@ public static class ColumnPanel
     static Urim Tie(Urim r, string f) { var c = r.Copy(); c.ColumnTies = f; return c; }
 
     static string Sig(IEnumerable<IReadOnlyList<P2>> hs) =>
-        string.Join("|", hs.Select(h => string.Join(";", h.Select(q => $"{Math.Round(q.X)},{Math.Round(q.Y)}"))).OrderBy(x => x));
+        string.Join("|", hs.Select(h => string.Join(";", h.Select(q => $"{Num.K(q.X, 1)},{Num.K(q.Y, 1)}"))).OrderBy(x => x));
 
     static bool Same(IReadOnlyList<Hoop> a, IReadOnlyList<Hoop> b) => Sig(a.Select(h => h.Corners)) == Sig(b.Select(h => h.Corners));
 

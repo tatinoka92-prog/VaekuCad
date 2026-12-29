@@ -542,7 +542,7 @@ public static partial class ColumnSheet
         {
             var loc = x.Curve.Select(q => { var l = s.Local(q); return new P2(l.X, l.Y); }).ToList();
             if (loc.Count > 2 && (loc[0] - loc[^1]).Len < 1) loc.RemoveAt(loc.Count - 1);
-            var key = string.Join(";", loc.Select(q => $"{Math.Round(q.X)},{Math.Round(q.Y)}"));
+            var key = string.Join(";", loc.Select(q => $"{Num.K(q.X, 1)},{Num.K(q.Y, 1)}"));
             if (seen.Add(key)) res.Add((x, loc));
         }
         return res;

@@ -510,7 +510,7 @@ public static class BeamSheet
     /// <summary>Forma siç e lexon hekurkthyesi: përmasat në 5 mm, si shkrimet e skicës (drejtkëndëshi: vetëm b × h).</summary>
     static string FormKey(IReadOnlyList<P2> loop, P2 from)
     {
-        static double R5(double v) => Math.Round(v / 5) * 5; var bb = Geo.BoundsOf(loop); string at = $"{R5(bb.MinX - from.X)},{R5(bb.MinY - from.Y)}";
+        static double R5(double v) => Num.K(v, 5) * 5; var bb = Geo.BoundsOf(loop); string at = $"{R5(bb.MinX - from.X)},{R5(bb.MinY - from.Y)}";
         return loop.Count == 4 && Geo.IsOrtho(loop.ToList(), 0.05) ? $"{at} {R5(bb.W)}x{R5(bb.H)}" : at + " " + string.Join(" ", loop.Select(q => $"{R5(q.X - bb.MinX)},{R5(q.Y - bb.MinY)}"));
     }
 

@@ -200,7 +200,7 @@ public static class BeamHand
     {
         var res = new List<HandBar>(); int k = 0;
         foreach (var g in Beams.Ordered(ln).Where(x => !BeamPart.IsStirrup(x.Part) && x.Curve.Count > 1)
-                               .GroupBy(x => (x.Part, x.Dia, C: string.Join(";", x.Curve.Select(q => { var l = ln.Local(q); return $"{Math.Round(l.S)}/{Math.Round(l.Zr)}"; })))))
+                               .GroupBy(x => (x.Part, x.Dia, C: string.Join(";", x.Curve.Select(q => { var l = ln.Local(q); return $"{Num.K(l.S, 1)}/{Num.K(l.Zr, 1)}"; })))))
         {
             var x = g.First(); int li = 1; for (int i = 2; i < x.Curve.Count; i++) if ((x.Curve[i] - x.Curve[i - 1]).Len > (x.Curve[li] - x.Curve[li - 1]).Len) li = i;
             double mid = (ln.SOf(x.Curve[li - 1]) + ln.SOf(x.Curve[li])) / 2;

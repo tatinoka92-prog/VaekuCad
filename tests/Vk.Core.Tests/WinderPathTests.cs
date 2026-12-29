@@ -91,6 +91,15 @@ public class WinderPathTests
     }
 
     [Fact]
+    public void The_same_stair_has_the_same_reinforcement_anywhere_in_the_plan()
+    {
+        // rrumbullakimi i shifrave ndryshon me vendin (dhe me sistemin): tipi nuk duhet të varet prej tij
+        var rnd = new Random(5); var keys = new HashSet<string>();
+        for (int i = 0; i < 24; i++) { var p = Demo.LongBeam(3); p.Elements.Add(Turned(i < 6 ? 1500 + 700 * i : rnd.NextDouble() * 60000, i < 6 ? 1500 : rnd.NextDouble() * 60000, "k1")); keys.Add(StairCurve.Run(p, Urim.Default.For(p.Info)).Single().Key); }
+        Assert.Single(keys); Assert.DoesNotContain("-0,", keys.Single()); Assert.Equal("0", $"{Num.Round(-0.2, 10)}"); Assert.Equal("0", $"{Num.K(-0.2, 10)}");
+    }
+
+    [Fact]
     public void Flights_that_share_a_landing_are_climbed_once()
     {
         Element F(string id, double z0, double z1, int n) => new() { Id = id, Cat = Cat.Stair, Steps = n, P1 = new P3(0, 0, z0), P2 = new P3(3000, 0, z1) };

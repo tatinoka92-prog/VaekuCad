@@ -62,7 +62,6 @@ public static class Num
 {
     /// <summary>Për sb.Append(Num.Inv, $"…"): tekstet e tjera $"…" i shkruajnë vetë numrat me pikë (InvariantText.cs).</summary>
     public static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
-    /// <summary>Rrumbullakim lart në shumëfish të <paramref name="step"/>.</summary>
     /// <summary>
     /// Çelësi për krahasimin e elementeve identikë: vlera afrohet më parë në 0.5 mm (heq zhurmën e eksportit 0.1 mm dhe të
     /// rrotullimit), pastaj në njësinë e dhënë; pa "-0".
@@ -72,9 +71,11 @@ public static class Num
         double r = Math.Round(Math.Round(v * 2, MidpointRounding.AwayFromZero) / 2 / unit, MidpointRounding.AwayFromZero);
         return r == 0 ? 0 : r;
     }
+    /// <summary>Rrumbullakim lart në shumëfish të <paramref name="step"/>.</summary>
     public static double Up(double v, double step) => Math.Ceiling(v / step - 1e-9) * step;
     public static double Down(double v, double step) => Math.Floor(v / step + 1e-9) * step;
-    public static double Round(double v, double step) => Math.Round(v / step) * step;
+    /// <summary>Shumëfishi më i afërt i <paramref name="step"/>; pa "-0", që shkruhet ndryshe nga "0" dhe i ndan elementet e njëjtë.</summary>
+    public static double Round(double v, double step) { double r = Math.Round(v / step) * step; return r == 0 ? 0 : r; }
     public static string Cm(double mm) => Math.Round(mm / 10.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>Gjatësia e brinjës së skicës në cm, rrumbullakuar në 5 mm (342 → "34", 347 → "34.5").</summary>
     public static string Cm5(double mm) => (Math.Round(mm / 5.0) * 0.5).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);

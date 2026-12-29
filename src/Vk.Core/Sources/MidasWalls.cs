@@ -32,7 +32,7 @@ public sealed class WallCut
                 var runs = new List<List<StructModel.Plate>>(); foreach (var q in x) { if (runs.Count > 0 && runs[^1][^1].N[1] == q.N[0]) runs[^1].Add(q); else runs.Add(new() { q }); }
                 return (x.Key.B, x.Key.T, Runs: runs);
             }).ToList();
-            var l = res[g.Key] = new(); string Sig(List<StructModel.Plate> r) { P3 a = m.At(r[0].N[0]), b = m.At(r[^1].N[1]); return $"{Math.Round(a.X)},{Math.Round(a.Y)},{Math.Round(b.X)},{Math.Round(b.Y)}"; }
+            var l = res[g.Key] = new(); string Sig(List<StructModel.Plate> r) { P3 a = m.At(r[0].N[0]), b = m.At(r[^1].N[1]); return $"{Num.K(a.X, 1)},{Num.K(a.Y, 1)},{Num.K(b.X, 1)},{Num.K(b.Y, 1)}"; }
             void Put(List<StructModel.Plate> r, double z, bool top)
             {
                 var c = new WallCut { Z = z, Top = top }; foreach (var q in r) { int a = top ? q.N[3] : q.N[0], b = top ? q.N[2] : q.N[1]; c.Plates.Add(q.Id); c.Nodes.Add(a); c.Nodes.Add(b); foreach (int n in new[] { a, b }) { var p = m.At(n); c.X.Add(Math.Round(p.X, 1)); c.X.Add(Math.Round(p.Y, 1)); } } l.Add(c);

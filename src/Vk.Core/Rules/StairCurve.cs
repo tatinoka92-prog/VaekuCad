@@ -111,7 +111,7 @@ public static class StairCurve
             // pushimet që i kanë edhe krahët e drejtë armohen atje
             foreach (var ld in new[] { f.Lower, f.Upper }.Where(x => x.Landing && straight.Add(x.Id))) { c.Landings.Add(ld); c.Ids.Add(ld.Id); Landing(c, rc, ld); }
             c.Ids.Add(f.Id); c.Flights.Add(f.Id); c.All.Add(f); c.Levels.Add(f.Level); Number(c);
-            c.Key = rc.Own + $"{f.Mark}|{f.Helical}|{f.N}|{Num.Round(f.R, 1)}|{Num.Round(f.G, 1)}|{Num.Round(f.B, 10)}|{f.T}|{c.Forces.SideLen:0}|{Shape(f)}|" + string.Join(",", c.Bars.Select(b => $"{b.Dia}/{b.Spacing}/{b.Count}/{b.Length}"));
+            c.Key = rc.Own + $"{f.Mark}|{f.Helical}|{f.N}|{Num.K(f.R, 1)}|{Num.K(f.G, 1)}|{Num.K(f.B, 10)}|{f.T}|{Num.K(c.Forces.SideLen, 10)}|{Shape(f)}|" + string.Join(",", c.Bars.Select(b => $"{b.Dia}/{Num.K(b.Spacing, 1)}/{b.Count}/{Num.K(b.Length, 5)}"));
             p.Chosen.TryAdd($"{StairDesign.Kind}:{StairDesign.Key(f.Mark)}", Chosen(c));
             if (res.FirstOrDefault(x => x.Key == c.Key) is { } same) { same.Same++; same.Levels.AddRange(c.Levels); same.Ids.AddRange(c.Ids); same.Flights.AddRange(c.Flights); same.All.AddRange(c.All); continue; }
             res.Add(c);
@@ -121,7 +121,7 @@ public static class StairCurve
         return res;
 
         // e njëjta formë në plan, pa vendin e saj; e pasqyruara mbetet tip më vete
-        static string Shape(CurvedFlight f) => string.Join(";", Enumerable.Range(0, 9).Select(i => { var (a, d) = WinderPath.At(f.Walk, 0); var q = f.At(f.Len * i / 8, 0) - a; return $"{Num.Round(q.Dot(d), 10)},{Num.Round(q.Dot(d.Perp), 10)}"; }));
+        static string Shape(CurvedFlight f) => string.Join(";", Enumerable.Range(0, 9).Select(i => { var (a, d) = WinderPath.At(f.Walk, 0); var q = f.At(f.Len * i / 8, 0) - a; return $"{Num.K(q.Dot(d), 10)},{Num.K(q.Dot(d.Perp), 10)}"; }));
     }
 
     /// <summary>Tipi që ka këtë krah ose pushim.</summary>

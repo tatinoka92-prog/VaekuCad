@@ -162,9 +162,9 @@ public sealed class Section
     }
 
     /// <summary>Nënshkrimi i gjeometrisë (për grupimin e kolonave identike).</summary>
-    public string Key => $"{Kind}:{string.Join(";", Outline.Select(p => $"{Math.Round(p.X / 5)},{Math.Round(p.Y / 5)}"))}"
-        + string.Concat(Holes.Select(h => "|h:" + string.Join(";", h.Select(p => $"{Math.Round(p.X / 5)},{Math.Round(p.Y / 5)}"))))
-        + (Steel is { } st ? $"|s:{st.Label}:" + string.Join(";", st.Outline.Select(p => $"{Math.Round(p.X / 5)},{Math.Round(p.Y / 5)}")) : "");
+    public string Key => $"{Kind}:{string.Join(";", Outline.Select(p => $"{Num.K(p.X, 5)},{Num.K(p.Y, 5)}"))}"
+        + string.Concat(Holes.Select(h => "|h:" + string.Join(";", h.Select(p => $"{Num.K(p.X, 5)},{Num.K(p.Y, 5)}"))))
+        + (Steel is { } st ? $"|s:{st.Label}:" + string.Join(";", st.Outline.Select(p => $"{Num.K(p.X, 5)},{Num.K(p.Y, 5)}")) : "");
 
     // ------------------------------------------------------------------ krijimi
 

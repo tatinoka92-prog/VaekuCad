@@ -1042,7 +1042,7 @@ public static class Beams
         {
             var sk = Sketch(rep, x);
             bool tie = BeamPart.IsStirrup(x.Part);
-            string key = $"{(tie ? "S" : "L")}|{x.Dia}|{x.Shape}|{Math.Round(x.BarLength / 10)}|{(tie ? TieForm(sk) : string.Join(";", sk.Select(q => $"{Math.Round(q.X / 5)},{Math.Round(q.Y / 5)}")))}";
+            string key = $"{(tie ? "S" : "L")}|{x.Dia}|{x.Shape}|{Math.Round(x.BarLength / 10)}|{(tie ? TieForm(sk) : string.Join(";", sk.Select(q => $"{Num.K(q.X, 5)},{Num.K(q.Y, 5)}")))}";
             if (!keyNr.TryGetValue(key, out int k))
             {
                 k = nr++;
