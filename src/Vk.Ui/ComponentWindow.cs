@@ -1278,7 +1278,7 @@ public sealed partial class ComponentWindow : Window
         string src = Session.MidasRaw is { } m ? "MIDAS (" + Safe(() => MidasSource.Stamp(m)) + ")" : "";
         string rv = NewProject.Is(Session.Source) ? "i vizatuar te programi" : Session.RevitJson is { } rj ? $"Revit ({Path.GetFileName(rj)})" : "";
         var info = Session.Project?.Info;
-        string mat = info is null ? "" : $"{info.Concrete}, {info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
+        string mat = info is null ? "" : $"{ConcreteClass.All(Session.Project!)}, {info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
         _source.Text = "Burimi: " + string.Join(" · ", new[] { src.Replace(" ()", ""), rv, mat }.Where(x => x.Length > 0).DefaultIfEmpty("demo"));
         _source.ToolTip = _source.Text;
         _design.IsEnabled = _sheetsOut.IsEnabled = _export.IsEnabled = nsh > 0;

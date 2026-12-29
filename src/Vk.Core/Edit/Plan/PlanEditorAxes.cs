@@ -129,6 +129,13 @@ public sealed partial class PlanEditor
         return Do(new[] { new PlanOp { Kind = PlanKinds.Materials, Concrete = concrete, Steel = steel, Level = Level.Name, Text = "Materialet: " + string.Join(", ", new[] { concrete, steel }.Where(x => x is not null)) } });
     }
 
+    /// <summary>Klasa e betonit e elementeve të zgjedhura (te kolona dhe muri sipas "Vlen për": çdo kat ose vetëm ky).</summary>
+    public bool SetConcrete(string cls)
+    {
+        var els = Selected.ToList(); if (els.Count == 0 || els.All(e => Rules.ConcreteClass.Of(S.Live.Info, e.E) == cls)) return false;
+        return Do(new[] { new PlanOp { Kind = PlanKinds.Materials, Ids = Ids(els), Concrete = cls, Level = Level.Name, Text = $"{NameOf(els)} → {cls}" } });
+    }
+
     PlanOp? AxisGhost()
     {
         GridEdit? e; PlanOp? op;

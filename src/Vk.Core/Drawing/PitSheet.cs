@@ -164,7 +164,7 @@ public static class PitSheet
             $"Gropa {pd.Mark}{(pd.Same > 1 ? $" (×{pd.Same})" : "")}: drita {Num.Cm(pd.Bx)}x{Num.Cm(pd.By)} cm, thellësia {Num.Cm(pd.Depth)} cm nga faqja e radierit, " +
             $"fundi {Num.Cm(pd.Tf)} cm, anësoret {Num.Cm(pd.Tw)} cm" +
             (pd.Dividers.Count > 0 ? $", {pd.Dividers.Count} mur ndarës {Num.Cm(pd.Dividers[0].T)} cm nën murin ndarës të kafazit ({pd.Dividers.Count + 1} ashensorë ngjitur)" : "") +
-            $". Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}, mbulesa {pd.Cover:0} mm.",
+            $". Betoni {ConcreteClass.Join(p.Info, new[] { pd.Concrete })}, çeliku {p.Info.Steel}, mbulesa {pd.Cover:0} mm.",
         };
         if (p.Elements.Any(e => pd.Ids.Contains(e.Id) && Analysis.CorePits.Supposed(e)))
             n.Insert(0, $"KUJDES: gropa nuk është në model – u supozua nga muret e kafazit (fundi {Num.Level(pd.Zf)}, pllaka {Num.Cm(pd.Tf)} cm). Konfirmo thellësinë dhe trashësinë.");

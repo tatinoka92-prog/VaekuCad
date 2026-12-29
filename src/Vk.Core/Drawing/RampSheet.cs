@@ -716,7 +716,7 @@ public static partial class RampSheet
     {
         var n = new List<string>
         {
-            $"Betoni {p.Info.Concrete} (XC3; rampa e hapur me kripë: C35/45 XD3/XF4, mbulesa 55 mm), çeliku {p.Info.Steel}. Gjatësitë në cm, kuotat në m.",
+            $"Betoni {ConcreteClass.Join(p.Info, new[] { rc.Concrete })} (XC3; rampa e hapur me kripë: C35/45 XD3/XF4, mbulesa 55 mm), çeliku {p.Info.Steel}. Gjatësitë në cm, kuotat në m.",
             $"Mbulesa sipër {Num.Cm5(rc.CoverTop)} cm = 3.5 + {Num.Cm(r.RampGroove)} cm vijat kundër rrëshqitjes (\"kurriz peshku\" 10–15 mm çdo 10–15 cm), poshtë {Num.Cm5(rc.CoverBot)} cm.",
             $"Ngarkesat kat. F (makina ≤ 30 kN): g = 25·h + {Num.F(r.RampFinish, "0.0")} kN/m², q = {Num.F(r.RampLive, "0.0")} kN/m², Qk = 2×10 kN (kontroll lokal); pEd = 1.35g + 1.5q.",
             rc.Scheme switch

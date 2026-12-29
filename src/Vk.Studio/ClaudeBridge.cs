@@ -161,7 +161,7 @@ static class ClaudeBridge
                 sb.AppendLine($"Burimi: {(Session.RevitJson is null && Session.MidasRaw is null ? "demo" : string.Join(" + ", Session.Working ? new[] { Session.RevitJson is null ? null : "Revit", Session.MidasRaw is null ? null : "MIDAS" }.Where(x => x is not null) : new[] { Session.RevitJson, Session.MidasRaw }.Where(x => x is not null)))}");
                 sb.AppendLine($"Katet: {string.Join(", ", p.Levels.OrderBy(l => l.Elev).Select(l => $"{l.Name} {l.Elev / 1000:+0.00;-0.00;0.00}"))}");
                 sb.AppendLine($"Elementet: {string.Join(", ", p.Elements.GroupBy(e => e.Cat).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))}");
-                sb.AppendLine($"Rregullat: {p.Info.Concrete}, {p.Info.Steel}, {Session.Rules.Class}; ndryshime në plan: {Session.Plan.Ops.Count}; kolona me hekur me dorë: {Session.Manual.Columns.Count}");
+                sb.AppendLine($"Rregullat: {Vk.Core.Rules.ConcreteClass.All(p)}, {p.Info.Steel}, {Session.Rules.Class}; ndryshime në plan: {Session.Plan.Ops.Count}; kolona me hekur me dorë: {Session.Manual.Columns.Count}");
                 sb.AppendLine(ProjectTools.Totals());
                 foreach (var w in Session.Warnings.Take(10)) sb.AppendLine("  " + w);
             }

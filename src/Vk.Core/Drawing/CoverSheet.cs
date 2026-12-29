@@ -107,7 +107,7 @@ public static class CoverSheet
         };
         var facts = new List<(string, string)>
         {
-            ("Materialet", $"beton {r.Concrete}, çelik {r.Steel}"),
+            ("Materialet", $"beton {ConcreteClass.All(p)}, çelik {r.Steel}"),
             ("Projektimi", $"EC2, EC8 klasa {(r.Class == Ductility.DCH ? "DCH" : "DCM")}"),
             ("Kuotat", lv.Count > 1 ? $"{Num.Level(lv[0].Elev)} deri {Num.Level(lv[^1].Elev)} m, {lv.Count} nivele" : ""),
             ("Elementet", string.Join(", ", new (Cat C, string N)[] { (Cat.Column, "kolona"), (Cat.Beam, "trarë"), (Cat.Wall, "mure") }
@@ -285,9 +285,11 @@ public static class CoverSheet
         }
 
         string C(double mm) => Num.Cm5(mm) + " cm";
-        double yl = Table(xl, a.MaxY, cw, "MATERIALET", new[] { "Materiali", "Klasa", "Vlerat e llogaritjes" }, new[] { 30.0, 22, 60 }, new()
+        // një rresht për çdo klasë betoni; kur janë disa, poshtë saj elementet ku përdoret
+        var cols = ConcreteClass.Mixed(p) ? Columns.Group(Columns.Stacks(p, r)).SelectMany(g => g.Members.SelectMany(m => m.Storeys.Select(t => (t.Col.Id, g.Mark)))).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().Mark) : new(); string Name(Element e) => cols.TryGetValue(e.Id, out var m) ? m : e.Mark;
+        var kinds = ConcreteClass.Kinds(info, p.Elements, Name); if (kinds.Count == 0) kinds.Add((r.Concrete!, ""));
+        double yl = Table(xl, a.MaxY, cw, "MATERIALET", new[] { "Materiali", "Klasa", "Vlerat e llogaritjes" }, new[] { 30.0, 22, 60 }, new(kinds.Select(k => r.With(k.Class)).Select(q => new[] { "Betoni", q.Concrete!, $"fck = {q.Fck:0} MPa; fcd = {q.Fcd:0.0} MPa; γc = {Eurocode.GammaC:0.0#}" }))
         {
-            new[] { "Betoni", r.Concrete!, $"fck = {r.Fck:0} MPa; fcd = {r.Fcd:0.0} MPa; γc = {Eurocode.GammaC:0.0#}" },
             new[] { "Çeliku", r.Steel!, $"fyk = {r.Fyk:0} MPa; fyd = {r.Fyk / Eurocode.GammaS:0} MPa; γs = {Eurocode.GammaS:0.0#}" },
         });
         var cov = new List<string[]>();
@@ -298,7 +300,7 @@ public static class CoverSheet
         Cov(p.Of(Cat.Slab).Any(), "Soletat", info.CoverSlab, "deri te shufra e parë");
         Cov(p.Of(Cat.Foundation).Any(), "Themelet", info.CoverFoundation, "mbi betonin e varfër");
         if (cov.Count > 0) yl = Table(xl, yl, cw, "SHTRESA MBROJTËSE (EC2 4.4.1)", new[] { "Elementi", "c nom", "Matet" }, new[] { 40.0, 26, 46 }, cov);
-        yl = Text(xl, yl, cw, "SHËNIME TË PËRGJITHSHME", new[]
+        yl = Text(xl, yl, cw, "SHËNIME TË PËRGJITHSHME", (kinds.Count > 1 ? new[] { $"Betoni: {ConcreteClass.KindText(info, p.Elements, Name)}." } : Array.Empty<string>()).Concat(new[]
         {
             $"Llogaritja sipas EN 1990, EN 1991, EN 1992-1-1, EN 1997-1 dhe EN 1998-1, me vlerat e rekomanduara. Klasa e duktilitetit {(r.Class == Ductility.DCH ? "DCH" : "DCM")}.",
             "Stafat janë të mbyllura, me grepa 135° brenda bërthamës; lidhësja me dy shufra është C e hapur me grepa 135° në të dy skajet.",
@@ -307,11 +309,11 @@ public static class CoverSheet
             "Shtresa mbrojtëse mbahet me distancues; rrjeta e sipërme mbahet me kalorës.",
             "Para betonimit kontrollohen Ø, hapat, shtresa mbrojtëse dhe pastërtia e armimit; betoni vibrohet dhe mbahet i lagur të paktën 7 ditë.",
             "Përmasat në vizatime janë në cm, kuotat në m, Ø në mm. Çdo ndryshim në kantier miratohet nga projektuesi.",
-        });
+        }).ToArray());
 
-        double yr = Table(xr, a.MaxY, cw, "ANKORIMET DHE MBIVENDOSJET (cm)", new[] { "Ø (mm)", "Ankorimi me kthesë", "Mbivendosja, lidhje e mirë", "Mbivendosja sipër te trarët", "Muret" },
+        var low = r.With(kinds[0].Class); double yr = Table(xr, a.MaxY, cw, kinds.Count > 1 ? $"ANKORIMET DHE MBIVENDOSJET PËR {kinds[0].Class} (cm)" : "ANKORIMET DHE MBIVENDOSJET (cm)", new[] { "Ø (mm)", "Ankorimi me kthesë", "Mbivendosja, lidhje e mirë", "Mbivendosja sipër te trarët", "Muret" },
             new[] { 16.0, 25, 27, 27, 18 },
-            new[] { 8, 10, 12, 14, 16, 18, 20, 22, 25 }.Select(q => new[] { $"Ø{q}", Num.Cm(r.Anchorage(q)), Num.Cm(r.Lap(q)), Num.Cm(r.BeamLap(q, true)), Num.Cm(r.WallLap(q)) }).ToList());
+            new[] { 8, 10, 12, 14, 16, 18, 20, 22, 25 }.Select(q => new[] { $"Ø{q}", Num.Cm(low.Anchorage(q)), Num.Cm(low.Lap(q)), Num.Cm(low.BeamLap(q, true)), Num.Cm(low.WallLap(q)) }).ToList());
         yr = Table(xr, yr, cw, "KTHESAT DHE GREPAT", new[] { "Ø (mm)", "Diametri i boshtit (mm)", "Grepi i stafës (cm)" }, new[] { 16.0, 44, 44 },
             new[] { 8, 10, 12, 16, 20, 25 }.Select(q => new[] { $"Ø{q}", $"{Eurocode.Mandrel(q):0}", q <= 12 ? Num.Cm(r.StirrupHook(q)) : "—" }).ToList());
         yr = Text(xr, yr, cw, "SI LEXOHEN TABELAT", new[]

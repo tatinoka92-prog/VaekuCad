@@ -368,7 +368,7 @@ static class ProjectTools
         foreach (var (name, _, _, set, _) in ProjectFile.Fields)
             if (a[name] is JsonValue v) { var s = v.ToString().Trim(); set(f, s.Length == 0 ? null : s); n++; }
         if (n > 0) Session.SaveInfo(f);
-        return McpProtocol.Text(string.Join("\n", ProjectFile.Fields.Select(x => $"{x.Label}: {x.Model(p.Info)}")) + $"\nBetoni: {p.Info.Concrete}; çeliku: {p.Info.Steel}");
+        return McpProtocol.Text(string.Join("\n", ProjectFile.Fields.Select(x => $"{x.Label}: {x.Model(p.Info)}")) + $"\nBetoni: {Vk.Core.Rules.ConcreteClass.All(p)}; çeliku: {p.Info.Steel}");
     }
 
     public static JsonObject GetRules(JsonObject a)

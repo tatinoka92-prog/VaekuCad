@@ -278,7 +278,7 @@ public static partial class WallDetailer
             bool ok = Guard.Try(log, "muri " + (s.Storeys.FirstOrDefault()?.Els.FirstOrDefault()?.Mark ?? "?"), () =>
             {
                 var plan = Plan(p, res, s, r);
-                new Job(p, plan, r).Run();
+                new Job(p, plan, r.Of(s.Els)).Run();
             });
             if (ok) n++;
             else foreach (var st in s.Storeys) foreach (var e in st.Els) e.Rebar.RemoveAll(x => x.Origin == "auto");
@@ -310,7 +310,7 @@ public static partial class WallDetailer
     internal static Dictionary<WallStack, WallPlan> Again(VkProject p, Walls.Result res, Urim r, IReadOnlyList<WallStack> only)
     {
         r = r.For(p.Info); var plans = new Dictionary<WallStack, WallPlan>(ReferenceEqualityComparer.Instance);
-        foreach (var s in only) { var kept = Kept(s); if (!kept) foreach (var st in s.Storeys) { foreach (var e in st.Els) e.Rebar.RemoveAll(x => x.Origin == "auto"); st.Bars.Clear(); } var pl = plans[s] = Plan(p, res, s, r); if (!kept) new Job(p, pl, r).Run(); }
+        foreach (var s in only) { var kept = Kept(s); if (!kept) foreach (var st in s.Storeys) { foreach (var e in st.Els) e.Rebar.RemoveAll(x => x.Origin == "auto"); st.Bars.Clear(); } var pl = plans[s] = Plan(p, res, s, r); if (!kept) new Job(p, pl, r.Of(s.Els)).Run(); }
         Walls.Refresh(only); return plans;
     }
 
@@ -319,14 +319,14 @@ public static partial class WallDetailer
     /// <param name="hand">false = vetëm vlerat e programit, pa ndryshimet e dritares "Armimi".</param>
     public static WallPlan Plan(VkProject p, Walls.Result res, WallStack s, Urim r, bool hand = true)
     {
-        r = r.For(p.Info);
+        r = r.For(p.Info).Of(s.Els);
         var pl = Core(p, res, s, r, hand); Bends(p, res, pl, r); Restrain(pl, r); return pl;
     }
 
     /// <summary>Plani i murit më vete, para se koloncinat e kthesave të bashkohen me murin tjetër.</summary>
     static WallPlan Core(VkProject p, Walls.Result res, WallStack s, Urim r, bool hand = true)
     {
-        var pl = new WallPlan { S = s };
+        r = r.Of(s.Els); var pl = new WallPlan { S = s };
         var b0 = s.Base;
         double t = b0.T;
         pl.CoverIn = p.Info.CoverWall;

@@ -76,7 +76,7 @@ static class Projekt
         // emri i një modeli të provës (p.sh. "mure") në vend të eksportit: provohet rruga pa asnjë projekt
         if (!File.Exists(json) && !json.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) { var demo = Models.Of(json); json = Path.Combine(dir, "modeli_i_proves.json"); VkJson.Save(demo, json); }
         var log = new List<string>(); var src = Read(json); var p = Pipeline.Load(json, raw, log); var r = new Urim().For(p.Info);
-        W($"PROJEKTI: {p.Info.Name} {p.Info.Object} · {p.Info.Concrete}, {p.Info.Steel} · {p.Levels.Count} nivele, {p.Grids.Count} akse · nga {json}");
+        W($"PROJEKTI: {p.Info.Name} {p.Info.Object} · {ConcreteClass.All(p)}, {p.Info.Steel} · {p.Levels.Count} nivele, {p.Grids.Count} akse · nga {json}");
 
         // 1. element për element
         W("\n1. ELEMENTET: Revit → programi (numri dhe vëllimi bruto b × h × L ose sipërfaqja × trashësia, m³)");

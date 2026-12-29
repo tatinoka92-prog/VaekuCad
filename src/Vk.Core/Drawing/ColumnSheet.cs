@@ -1239,7 +1239,7 @@ public static partial class ColumnSheet
                          .Select(q => (G: q.Key.G, Set: q.First(), N: q.Sum(x => x.Count), Pos: q.Key.P,
                                        Lo: q.First().Curve.Min(c => c.Z), Hi: q.First().Curve.Max(c => c.Z)))
                          .OrderBy(q => q.Lo).ThenBy(q => q.Pos).ToList();
-            double lapMax = all.Max(x => r.Lap((int)x.Dia));
+            var low = r.Of(s.Storeys.Select(t => t.Col)); double lapMax = all.Max(x => low.Lap((int)x.Dia));
             bool Fits((double Lo, double Hi) a, (double Lo, double Hi) b) => Math.Min(a.Hi, b.Hi) - Math.Max(a.Lo, b.Lo) <= 1.6 * lapMax;
             // copat kat për kat (pa grup, p.sh. kati me ndryshim Ø ose reduktim nga të dy anët) futen në korsinë ○ ose ◐
             // ku takojnë copat e tjera vetëm te mbivendosjet; përndryshe marrin korsi më vete
@@ -1274,7 +1274,7 @@ public static partial class ColumnSheet
                     .Any(b => at[a] != at[b] && !Fits((pieces[a].Lo, pieces[a].Hi), (pieces[b].Lo, pieces[b].Hi))));
                 double step = parallel ? 6.5 : 3.0;
                 for (int pi = 0; pi < pieces.Count; pi++)
-                    LaneBar(pieces[pi].Set, pieces[pi].N, lx0 + at[pi] * step, pieces[pi].Pos, r.Lap((int)pieces[pi].Set.Dia) * k + 3, true);
+                    LaneBar(pieces[pi].Set, pieces[pi].N, lx0 + at[pi] * step, pieces[pi].Pos, low.Lap((int)pieces[pi].Set.Dia) * k + 3, true);
                 double xc = lx0 + (subs.Count - 1) * step + 9;
                 var zs = new List<double>();
                 foreach (var z in pieces.SelectMany(q => new[] { q.Lo, q.Hi }).OrderBy(z => z))
@@ -1582,9 +1582,9 @@ public static partial class ColumnSheet
         int dst = (int)st0.SelectMany(t => t.Stirrups).Select(x => x.Dia).DefaultIfEmpty(r.StirrupDia).Max();
         var n = new List<string>
         {
-            $"Betoni {i.Concrete}; çeliku {i.Steel}. EN 1992-1-1 (EC2) dhe EN 1998-1 (EC8), klasa {r.Class}.",
+            $"Betoni {ConcreteClass.Text(i, st0.Select(t => (t.BaseName, t.Col)))}; çeliku {i.Steel}. EN 1992-1-1 (EC2) dhe EN 1998-1 (EC8), klasa {r.Class}.",
             $"Shtresa mbrojtëse e kolonave c = {Num.F(i.CoverColumn / 10)} cm.",
-            $"Mbivendosja mbi soletë l0 = {Num.F(r.Lap(dMain) / 10)} cm për Ø{dMain} (EC2 8.7.3, α6 = {Num.F(r.LapAlpha6)}), kthesa 1:{Num.F(r.CrankSlope)} brenda nyjes.",
+            $"Mbivendosja mbi soletë l0 = {Num.F(r.Of(st0.Select(t => t.Col)).Lap(dMain) / 10)} cm për Ø{dMain} (EC2 8.7.3, α6 = {Num.F(r.LapAlpha6)}), kthesa 1:{Num.F(r.CrankSlope)} brenda nyjes.",
             "Stafat të mbyllura, grep 135° me krah 10Ø (EC8 5.6.1); lidhja e dy shufrave përballë me stafë C; grepat alternohen në qoshe nga stafa në stafë; çdo shufër gjatësore në qoshe stafe ose në hark.",
             "Zonat kritike lcr (EC8) sipas pamjes; stafat vazhdojnë edhe brenda nyjes.",
             g.Rep.OnTransferBeam

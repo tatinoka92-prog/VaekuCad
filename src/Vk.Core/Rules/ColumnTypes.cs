@@ -16,7 +16,7 @@ static class ColumnTypes
         public bool Fits(ColumnStack s) => Secs(s) == Sections;
     }
 
-    static string Secs(ColumnStack s) => string.Join("|", s.Storeys.Select(t => $"{Num.K(t.Z0, 10)}:{Num.K(t.Z1, 10)}:{t.Sec.Key}"));
+    static string Secs(ColumnStack s) => string.Join("|", s.Storeys.Select(t => $"{Num.K(t.Z0, 10)}:{Num.K(t.Z1, 10)}:{t.Sec.Key}{t.Concrete}"));
 
     /// <summary>Si doli kolona kur u armua vetë (mbushet nga <see cref="ColumnDetailer"/>).</summary>
     internal sealed record Own(ColumnStack S, SectionBars[] Bars);
@@ -77,7 +77,7 @@ static class ColumnTypes
     static string Shape(VkProject p, ColumnStack s, Urim r)
     {
         if (s.Inclined || s.Storeys.Any(t => t.Capital is not null || t.Col.Corbels.Count > 0 || t.Mid.Count > 0 || t.Sec.Steel is not null || ColumnDetailer.IsSpiral(t, r))) return "";
-        return $"{s.SupportKind}:{Num.K(s.FoundTop, 10)}:{Num.K(s.FoundBot, 10)}|" + string.Join("|", s.Storeys.Select(t => $"{Num.K(t.Z0, 10)}:{Num.K(t.Z1, 10)}:{Num.K(t.JointDepth, 10)}:{Num.K(t.SlabDepth, 10)}:{t.Sec.Key}:{Capacity.FourSided(p, s, t)}:{t.Col.Req is null}"));
+        return $"{s.SupportKind}:{Num.K(s.FoundTop, 10)}:{Num.K(s.FoundBot, 10)}|" + string.Join("|", s.Storeys.Select(t => $"{Num.K(t.Z0, 10)}:{Num.K(t.Z1, 10)}:{Num.K(t.JointDepth, 10)}:{Num.K(t.SlabDepth, 10)}:{t.Sec.Key}{t.Concrete}:{Capacity.FourSided(p, s, t)}:{t.Col.Req is null}"));
     }
 
     static Requirement? Merge(IEnumerable<Requirement?> of)

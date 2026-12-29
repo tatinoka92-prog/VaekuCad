@@ -129,6 +129,7 @@ public static class ColumnAnalysis
     {
         var q = st.Col.Req;
         if (q?.Forces is not { Count: > 0 } || st.Sec.Steel is not null) return null;
+        r = r.Of(st.Col);
         string key = Key(st, r, cover);
         if (q.Analysis is { } old && old.Key == key) return old;
         if (q.Cache is null || !q.Cache.TryGetValue(key, out var res)) { res = Run(st.Sec, q.Forces, BuckleHeight(st, r), r, cover); res.Key = key; q.Cache?.TryAdd(key, res); }
@@ -163,7 +164,7 @@ public static class ColumnAnalysis
     /// </summary>
     public static (double U, DesignPoint? P)? Utilization(Storey st, Urim r, double cover, IReadOnlyList<(P2 At, double Dia)> bars)
     {
-        var res = Ensure(st, r, cover);
+        r = r.Of(st.Col); var res = Ensure(st, r, cover);
         if (res is null || bars.Count == 0) return null;
         string sig = string.Join(";", bars.Select(b => $"{Math.Round(b.At.X)},{Math.Round(b.At.Y)},{b.Dia}"));
         lock (res.Provided)

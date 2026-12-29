@@ -116,6 +116,8 @@ public sealed class BeamLine
     /// <summary>Aksi i linjës (p.sh. "A" ose "3"); bosh kur linja nuk bie mbi aks.</summary>
     public string Axis { get; set; } = "";
     public string Level { get; set; } = "";
+    /// <summary>Klasa e betonit kur linja ka të vetën, të ndryshme nga ajo e projektit (përndryshe bosh): trarët me klasa të ndryshme nuk janë i njëjti tip.</summary>
+    public string Concrete { get; set; } = "";
     /// <summary>Kuota e sipërme e trarit.</summary>
     public double Z { get; init; }
     public P2 A { get; init; }
@@ -340,7 +342,7 @@ public static class Beams
             c.Rebar.AddRange(e.Rebar.Select(x => FlipBar(x, zm)));
             map[e] = c;
         }
-        var res = new BeamLine { Id = ln.Id, Mark = ln.Mark, Family = ln.Family, Axis = ln.Axis, Level = ln.Level, Z = ln.Z, A = ln.A, U = ln.U, S0 = ln.S0, S1 = ln.S1, Upside = true };
+        var res = new BeamLine { Id = ln.Id, Mark = ln.Mark, Family = ln.Family, Axis = ln.Axis, Level = ln.Level, Concrete = ln.Concrete, Z = ln.Z, A = ln.A, U = ln.U, S0 = ln.S0, S1 = ln.S1, Upside = true };
         res.Elements.AddRange(ln.Elements.Select(e => map[e]));
         res.Supports.AddRange(ln.Supports);
         foreach (var s in ln.Spans)
@@ -556,7 +558,7 @@ public static class Beams
         double t0 = chain.Min(x => x.T0), t1 = chain.Max(x => x.T1);
         var a = d * t0 + d.Perp * off;
         var ln = new BeamLine { Z = chain.Max(x => x.Z), A = a, U = d, S0 = 0, S1 = t1 - t0 };
-        ln.Elements.AddRange(chain.Select(x => x.E));
+        ln.Elements.AddRange(chain.Select(x => x.E)); ln.Concrete = Rules.ConcreteClass.Own(p.Info, ln.Elements);
         double bmax = chain.Max(x => x.E.B);
         double ZAt(double s) => ChainZ(chain, s + t0);
         bool ground = chain.All(x => Ground(x.E));
@@ -933,7 +935,7 @@ public static class Beams
         var col = above ?? s.El;
         if (col.Req is not { NEdMin: > 0 } q) return 0;
         double area = Section.Of(col).Area;
-        return area > 0 ? Rules.Confinement.Nu(q.NEdMin, area, r) : 0;
+        return area > 0 ? Rules.Confinement.Nu(q.NEdMin, area, r.Of(col)) : 0;
     }
 
     // ================================================================== grupet dhe pozicionet
@@ -958,7 +960,7 @@ public static class Beams
         var sb = new System.Text.StringBuilder();
         // pa aks: vendi i saktë mbetet në çelës (vetëm katet bashkohen)
         string at = ln.Axis.Length > 0 && ln.Supports.Any(s => s.Grid.Length > 0) ? "" : $"{R(ln.A.X)},{R(ln.A.Y)},{Num.K(ln.U.X * 1000, 1)},{Num.K(ln.U.Y * 1000, 1)}";
-        sb.Append($"{ln.Mark}|{at}|{R(ln.S0)},{R(ln.S1)}|");
+        sb.Append($"{ln.Mark}{ln.Concrete}|{at}|{R(ln.S0)},{R(ln.S1)}|");
         foreach (var s in ln.Supports) sb.Append($"{s.Kind}:{s.Grid}:{R(s.S)}:{R(s.W)};");
         foreach (var s in ln.Spans) sb.Append($"{R(s.B)}x{R(s.H)}@{R(s.Off)};");
         foreach (var z in ln.Planted) sb.Append($"{z.Label}:{R(z.S0)}:{R(z.S1)};");

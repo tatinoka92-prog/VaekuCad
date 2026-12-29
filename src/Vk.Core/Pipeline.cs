@@ -194,10 +194,10 @@ public static class Pipeline
     /// Rregullat e projektit: betoni dhe çeliku që mungojnë merren nga modeli, dhe ata të dhënë shkruhen te të dhënat e projektit,
     /// që shënimet e çdo flete të thonë të njëjtën klasë me llogaritjen.
     /// </summary>
-    static Urim Rules(VkProject p, Urim r)
+    internal static Urim Rules(VkProject p, Urim r)
     {
         // rregulla e kopjuar më parë nga modeli (For) nuk është e dhënë nga përdoruesi: mos e shkruaj si të tillë
-        if (r.Concrete != p.Info.Concrete || r.Steel != p.Info.Steel) p.Info.Materials(r.Concrete, r.Steel);
+        if (!r.ConcreteFromModel || r.Steel != p.Info.Steel) p.Info.Materials(r.ConcreteFromModel ? null : r.Concrete, r.Steel);
         return r.For(p.Info);
     }
 
@@ -394,7 +394,7 @@ public static class Pipeline
     public static List<Sheet> DetailSheets(VkProject p, Urim r, List<string> log, int firstNo = 1, SheetOptions? opt = null)
     {
         if (opt?.Pages.Any(x => !x.IsDig) != true) return new();
-        r = Rules(p, r); int no = firstNo; List<Sheet> Make(string? fit) { no = firstNo; return Details.DetailSheet.All(p, r, () => $"K-D-{no++:00}", opt, fit); }
+        r = Rules(p, r).Of(p.Elements); int no = firstNo; List<Sheet> Make(string? fit) { no = firstNo; return Details.DetailSheet.All(p, r, () => $"K-D-{no++:00}", opt, fit); }
         string? to = opt.FitFor("K-D"); var sheets = Make(to);
         if (opt.OnFit is { } tell && to is not null) { tell(new FitReport("K-D", to, Make(null).Select(SheetFit.BriefOf).ToList(), sheets.Select(SheetFit.BriefOf).ToList())); }
         foreach (var s in sheets) foreach (var w in s.Warnings) log.Add($"{s.Code}: {w}");

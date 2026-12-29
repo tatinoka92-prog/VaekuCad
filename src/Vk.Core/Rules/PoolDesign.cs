@@ -9,6 +9,8 @@ namespace Vk.Core.Rules;
 /// </summary>
 public sealed class PoolCase
 {
+    /// <summary>Betoni i llogaritjes (klasa më e ulët e fundit dhe e mureve).</summary>
+    public string Concrete { get; set; } = "";
     public string Id { get; init; } = "";
     public string Mark { get; init; } = "";
     public string Level { get; init; } = "";
@@ -141,7 +143,7 @@ public static class PoolDesign
         {
             var (pc, why) = Geometry(p, e, ++n);
             if (pc is null) { log?.Add($"Pishina {(e.Mark.Length > 0 ? e.Mark : $"P{n}")}: {why} – nuk projektohet për ujin; fundi armohet si soletë, muret si mure."); continue; }
-            Design(p, r, pc);
+            var own = r.Of(p, pc.Ids.Concat(pc.WallIds).Append(pc.Id)); pc.Concrete = own.Concrete ?? ""; Design(p, own, pc);
             res.Add(pc);
             p.Chosen[$"{Kind}:{pc.Id}"] = new Dictionary<string, string>
             {
@@ -393,7 +395,7 @@ public static class PoolDesign
             ch.Add(new("Ngritja nga uji nëntokësor (bosh)", "EN 1997-1 2.4.7.4 / R-PI11", $"Vdst = {pc.Upl:0} kN", $"≤ 0.9·G = {0.9 * pc.Stb:0} kN",
                        pc.Upl <= 0.9 * pc.Stb + 0.5, "dalje e fundit 50 cm jashtë murit me dhé sipër, fund më i trashë ose ankera/drenazh"));
         else if (!pc.Suspended) pc.Warnings.Add("uji nëntokësor nuk është dhënë (rregulli WaterDepth): kontrollo ngritjen UPL kur ka ujë");
-        if (fck < 30) pc.Warnings.Add($"betoni {p.Info.Concrete}: pishina kërkon C30/37 XD2, w/c ≤ 0.50 (EN 206, EC2 Aneksi E)");
+        if (fck < 30) pc.Warnings.Add($"betoni {pc.Concrete}: pishina kërkon C30/37 XD2, w/c ≤ 0.50 (EN 206, EC2 Aneksi E)");
         if (r.PoolTightness >= 2) pc.Warnings.Add("klasa 2 e papërshkueshmërisë: zona e shtypur ≥ min(50 mm, 0.2h) ose membranë/veshje e nevojshme");
         if (pc.Suspended) pc.Warnings.Add("pishinë e varur: fundi dhe muret mbahen nga trarët/kolonat poshtë – muret si trarë të lartë, ulja ≤ l/500, masa konvektive EN 1998-4 (kontroll në MIDAS)");
         if (tn < 300) pc.Warnings.Add($"hw = {Num.Cm(tn)} cm < 30 cm: pa shirit PVC në mes – nyja me kordon hidrofil (≥ 75 mm beton nga secila faqe)");

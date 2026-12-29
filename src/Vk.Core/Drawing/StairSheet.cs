@@ -427,7 +427,7 @@ public static class StairSheet
         var f = part[0].Flights[0];
         var n = new List<string>
         {
-            $"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}, mbulesa {Num.Cm5(f.Cover)} cm. Gjatësitë në cm, kuotat në m.",
+            $"Betoni {ConcreteClass.Join(p.Info, part.Select(x => x.Concrete))}, çeliku {p.Info.Steel}, mbulesa {Num.Cm5(f.Cover)} cm. Gjatësitë në cm, kuotat në m.",
             $"Ngarkesat: krahu 25·(t/cosα + r/2), pushimi 25·t, veshja {Num.F(r.StairFinish, "0.0")} kN/m², e përkohshme {Num.F(r.StairLive, "0.0")} kN/m²; " +
             "pEd = 1.35·G + 1.5·Q në projeksion horizontal.",
             "Skema: krahu dhe pushimi një pllakë e thyer nga soleta deri te mbështetja e pushimit; kur të dy skajet janë monolitë Mhap = 0.8·M0, " +

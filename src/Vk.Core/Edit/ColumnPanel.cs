@@ -126,7 +126,7 @@ public static class ColumnPanel
         if (s is null) return null;
         var g = Columns.Group(stacks).FirstOrDefault(x => x.Members.Contains(s));
         int idx = s.Storeys.FindIndex(t => t.Col.Id == id);
-        var st = s.Storeys[idx];
+        var st = s.Storeys[idx]; r = r.Of(st.Col);
         double cover = p.Info.CoverColumn;
         string axis = s.Where;
         string chosen = p.Chosen.GetValueOrDefault(ColumnDetailer.Kind + ":" + id)?.GetValueOrDefault("gjatësor") ?? "";
@@ -159,7 +159,7 @@ public static class ColumnPanel
         // mbivendosja mbi soletën poshtë këtij kati: shufrat e katit poshtë hyjnë në këtë kat
         bool hasLap = idx > 0;
         int dLap = hasLap ? Math.Max(dia, (int)(s.Storeys[idx - 1].Long.FirstOrDefault()?.Dia ?? dia)) : dia;
-        double lapAutoLen = hasLap ? r.Lap(dLap) : 0;
+        double lapAutoLen = hasLap ? r.Of(new[] { s.Storeys[idx - 1].Col, st.Col }).Lap(dLap) : 0;
         int lapAuto = dLap > 0 ? (int)Math.Round(lapAutoLen / dLap) : 0;
         var lz = hasLap ? Columns.LapZone(s, idx) : null;
         double lapLen = lz is { } l ? l.Top - st.Z0 : lapAutoLen;

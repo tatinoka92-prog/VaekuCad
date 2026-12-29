@@ -106,6 +106,10 @@ public sealed class WallStack
     /// <summary>Drejtimi i murit te u (te muri i drejtë gjithnjë U).</summary>
     public P2 Dir(double u) => Axis?.Dir(u) ?? U;
     public List<WallStorey> Storeys { get; } = new();
+    /// <summary>Elementet e modelit nga të cilat përbëhet muri, në të gjitha katet: betoni i llogaritjes është klasa më e ulët e tyre.</summary>
+    public IEnumerable<Element> Els => Storeys.SelectMany(t => t.Els);
+    /// <summary>Klasat e betonit të ndryshme nga ajo e projektit (përndryshe bosh).</summary>
+    public string Concrete { get; set; } = "";
     public WallKind Kind { get; set; } = WallKind.Seismic;
     public string Mark { get; set; } = "";
     /// <summary>Vendndodhja sipas akseve: "A/1–4".</summary>
@@ -271,6 +275,7 @@ public static class Walls
                     st.TopName = p.LevelAt(st.Z1, s.At((pc.U0 + pc.U1) / 2, st.Off))?.Name ?? Num.Level(st.Z1);
                     s.Storeys.Add(st);
                 }
+                s.Concrete = Rules.ConcreteClass.Own(p.Info, s.Els);
                 stacks.Add(s);
             }
         }

@@ -228,8 +228,7 @@ public static class ConcreteTakeoff
                 Cat.Column => (L / 1000, "m"), Cat.Beam => (L / 1000, "m"), Cat.Wall => (e.PlanLength * e.H / 1e6, "m²"),
                 _ when pile => (Math.Abs(e.P2.Z - e.P1.Z) / 1000, "m"), Cat.Stair when e.Steps > 0 => ((double)e.Steps, "ngritje"), _ => (area / 1e6, "m²"),
             };
-            var mt = System.Text.RegularExpressions.Regex.Match(e.Material, @"C\d+/\d+");
-            res.Add(new ConcreteItem(e.Id, group, what, mark, s.Level?.Name ?? "", s.Level?.Elev ?? 0, SectionText(e, s, r), mt.Success && p.Info.ModelConcrete is null ? mt.Value : p.Info.Concrete,
+            res.Add(new ConcreteItem(e.Id, group, what, mark, s.Level?.Name ?? "", s.Level?.Elev ?? 0, SectionText(e, s, r), ConcreteClass.Of(p.Info, e),
                                      size, unit, vol / 1e9, form / 1e6));
         }
         // betoni i varfër nën themele

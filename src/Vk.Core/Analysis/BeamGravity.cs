@@ -72,7 +72,7 @@ internal static class BeamGravity
             foreach (var g in _bars.GroupBy(x => x.Elem)) if (g.All(x => held.Contains(_n[x.A].Root)) && Forces(g.First().E, g.ToList(), u) is { } m) res[g.Key] = m; return res;
         }
 
-        double Ec(Element e) => StructModel.Ecm(e.Material is { Length: > 0 } m && System.Text.RegularExpressions.Regex.Match(m, @"C\s?(\d{2})\s?/\s?(\d{2})") is { Success: true } x ? $"C{x.Groups[1].Value}/{x.Groups[2].Value}" : _r.Concrete ?? "C30/37") * 1000;
+        double Ec(Element e) => StructModel.Ecm(_r.ClassOf(e)) * 1000;
 
         // ============================================================= nyjet dhe mbështetjet
 

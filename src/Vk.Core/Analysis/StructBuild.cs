@@ -11,7 +11,7 @@ namespace Vk.Core.Analysis;
 /// </summary>
 internal sealed class StructBuild
 {
-    static readonly Regex ClassRx = new(@"C\s?(\d{2})\s?/\s?(\d{2})", RegexOptions.IgnoreCase), RaftRx = new(@"RADIER|RAFT|PLATEA|THEMEL|FOUNDATION", RegexOptions.IgnoreCase);
+    static readonly Regex RaftRx = new(@"RADIER|RAFT|PLATEA|THEMEL|FOUNDATION", RegexOptions.IgnoreCase);
 
     /// <summary>Tie: trupi i kolonës ose i murit mes dy akseve që nuk bien njëri mbi tjetrin; hyn vetëm te rrjeta e soletës.</summary>
     enum Kind { Wall, Beam, Edge, Tie }
@@ -399,7 +399,7 @@ internal sealed class StructBuild
 
     int MatOf(Element? e, bool bare = false)
     {
-        string c = e is not null && ClassRx.Match(e.Material ?? "") is { Success: true } x ? $"C{x.Groups[1].Value}/{x.Groups[2].Value}" : _r.Concrete ?? "C30/37"; double g = bare ? 0 : 25;
+        string c = _r.ClassOf(e); double g = bare ? 0 : 25;
         if (_m.Materials.FirstOrDefault(m => m.Class == c && m.Gamma == g) is { } f) return f.Id; _m.Materials.Add(new(_m.Materials.Count + 1, c, StructModel.Ecm(c), g)); return _m.Materials.Count;
     }
     int ThkOf(double t) { t = Math.Round(t); if (_m.Thicknesses.FirstOrDefault(x => x.T == t) is { } f) return f.Id; _m.Thicknesses.Add(new(_m.Thicknesses.Count + 1, $"t={Num.Cm(t)}", t)); return _m.Thicknesses.Count; }

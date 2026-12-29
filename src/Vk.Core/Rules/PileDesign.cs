@@ -87,8 +87,10 @@ public sealed class PileDesign
     public bool Fail { get; set; }
     public double Weight => Bars.Sum(b => b.Weight) * Same;
 
+    /// <summary>Klasa e betonit kur ndryshon nga ajo e projektit (përndryshe bosh): elementet me klasa të ndryshme janë tipe të ndryshme.</summary>
+    public string Concrete { get; init; } = "";
     public string Key => string.Join("|", new[] { D, L, Embed, CapH, Dia, NHead, NLow, DSp, SCr, S, Foot, Anchor }.Select(v => Math.Round(v).ToString()))
-                         + "|" + string.Join(";", Pieces.Select(p => $"{Math.Round(p.Len)}:{p.N}:{Math.Round(p.Foot)}")) + (PitMark.Length > 0 ? "|" + PitMark : "");
+                         + "|" + string.Join(";", Pieces.Select(p => $"{Math.Round(p.Len)}:{p.N}:{Math.Round(p.Foot)}")) + (PitMark.Length > 0 ? "|" + PitMark : "") + (Concrete.Length > 0 ? "|" + Concrete : "");
 
     // ==================================================================================================================
     // njohja
@@ -177,7 +179,7 @@ public sealed class PileDesign
             double embed = f is null && pit is null ? 0 : Math.Max(0, e.P2.Z - (capTop - capH));
             var pd = new PileDesign
             {
-                D = e.B, ZHead = e.P2.Z, ZTip = e.P1.Z, Cover = r.PileCover, CapTop = capTop, CapH = capH, Embed = embed,
+                Concrete = ConcreteClass.Own(p.Info, e), D = e.B, ZHead = e.P2.Z, ZTip = e.P1.Z, Cover = r.PileCover, CapTop = capTop, CapH = capH, Embed = embed,
             };
             pd.UnderRaft = pit is not null || f is not null && !IsCap(f); if (pit is not null) pd.PitMark = pitMarks.GetValueOrDefault(pit.Id, "G");
             pd.Ids.Add(e.Id); pd.At.Add(e.P2.XY);
@@ -188,7 +190,7 @@ public sealed class PileDesign
             if (pit is null && f is not null && !IsCap(f) && pits.FirstOrDefault(g => g.Over(e.P2.XY)) is { } hole) pd.Warnings.Add($"Pilota {e.Id}: koka {Num.Level(e.P2.Z)} del mbi fundin e gropës {pitMarks.GetValueOrDefault(hole.Id, "G")} – ule te {Num.Level(hole.Bottom + r.PileEmbed)}.");
             if (f is null && pit is null) pd.Warnings.Add($"Pilota {e.Id}: pa kokë ose radier sipër – shufrat dalin lbd mbi kokë.");
             else if (e.P2.Z < capTop - capH - 1) pd.Warnings.Add($"Pilota {e.Id}: koka {Num.Level(e.P2.Z)} nën fundin e kokës {Num.Level(capTop - capH)}.");
-            Design(pd, r, e.Req?.AsShear ?? 0, p.Manual.Get(Kind, e.Id));
+            Design(pd, r.With(pd.Concrete), e.Req?.AsShear ?? 0, p.Manual.Get(Kind, e.Id));
             p.Chosen[$"{Kind}:{e.Id}"] = pd.Values();
             one.Add(pd);
         }
@@ -203,7 +205,7 @@ public sealed class PileDesign
             f.NEdMin = g.Min(x => x.NEdMin);
             f.Fail = g.Any(x => x.Fail);
             foreach (var w in g.SelectMany(x => x.Warnings).Distinct()) if (!f.Warnings.Contains(w)) f.Warnings.Add(w);
-            Check(f, r);
+            Check(f, r.With(f.Concrete));
             res.Add(f);
         }
         for (int i = 0; i < res.Count; i++) res[i].Mark = $"PL{i + 1}";
@@ -495,6 +497,8 @@ public sealed class CapBand
 /// </summary>
 public sealed class CapDesign
 {
+    /// <summary>Klasa e betonit kur ndryshon nga ajo e projektit (përndryshe bosh): elementet me klasa të ndryshme janë tipe të ndryshme.</summary>
+    public string Concrete { get; init; } = "";
     /// <summary>Lloji te redaktori dhe vlerat me dorë ("kokë:id").</summary>
     public const string Kind = "kokë";
     public bool Manual { get; set; }
@@ -559,7 +563,7 @@ public sealed class CapDesign
     /// </summary>
     public bool Matches(CapDesign o)
     {
-        if (Math.Abs(H - o.H) > 1 || Math.Abs(PileD - o.PileD) > 1 || Piles.Count != o.Piles.Count || Outline.Count != o.Outline.Count
+        if (Concrete != o.Concrete || Math.Abs(H - o.H) > 1 || Math.Abs(PileD - o.PileD) > 1 || Piles.Count != o.Piles.Count || Outline.Count != o.Outline.Count
             || Columns.Count != o.Columns.Count || Bars.Count != o.Bars.Count) return false;
         for (int i = 0; i < Bars.Count; i++)
         {
@@ -616,7 +620,7 @@ public sealed class CapDesign
             var aboveW = walls.Where(w => Math.Abs(w.P1.Z - top) <= 150 && Geo.Inside(poly, (w.P1.XY + w.P2.XY) / 2)).ToList();
             var cd = new CapDesign
             {
-                O = o, U = u, Outline = poly.Select(L).ToList(), H = h, ZTop = top, Cover = p.Info.CoverFoundation,
+                Concrete = ConcreteClass.Own(p.Info, f), O = o, U = u, Outline = poly.Select(L).ToList(), H = h, ZTop = top, Cover = p.Info.CoverFoundation,
                 CoverBot = Math.Max(p.Info.CoverFoundation, embed + 25), Embed = embed, PileD = under.Max(x => x.B),
                 Piles = under.Select(x => L(x.P2.XY)).ToList(), PileIds = under.Select(x => x.Id).ToList(),
                 Columns = above.Select(c => Analysis.Beams.ColumnFootprint(c).Select(L).ToList())
@@ -641,7 +645,7 @@ public sealed class CapDesign
                 cd.Pull = -lift / under.Count;
                 cd.Warnings.Add($"Kolona del në tërheqje nga tërmeti (NEd,min = {above.Sum(c => Capacity.NMin(c.Req)):0} kN): çdo pilotë armohet për {cd.Pull:0} kN tërheqje. Kontrollo aftësinë në tërheqje te raporti gjeologjik dhe rrjetën sipër të kokës.");
             }
-            Design(cd, r, under, nCol + g, p.Manual.Get(Kind, f.Id));
+            Design(cd, r.With(cd.Concrete), under, nCol + g, p.Manual.Get(Kind, f.Id));
             if (nCol > 0)
             {
                 double ns = cd.WallOnly ? aboveW.Sum(w => w.Req?.Serve(r.SlsFactor) ?? 0) + above.Sum(c => (c.Req?.Serve(r.SlsFactor) ?? 0) / Math.Max(1, p.Elements.Count(x => PileDesign.IsCap(x) && x.Outline.Count > 2 && Geo.Inside(x.Outline.Select(q => q.XY).ToList(), c.P1.XY)))) : above.Sum(c => c.Req?.Serve(r.SlsFactor) ?? 0);

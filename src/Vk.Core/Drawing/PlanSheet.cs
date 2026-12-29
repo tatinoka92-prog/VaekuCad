@@ -143,6 +143,8 @@ public static partial class PlanSheet
     {
         /// <summary>Në kuotë tjetër nga kati (deri 60 cm): mbushja dhe kuota e vet; travetat mbeten traveta.</summary>
         public bool Off { get; init; }
+        /// <summary>Klasa e betonit kur soleta ka të vetën, të ndryshme nga ajo e projektit (përndryshe bosh): katet me klasa të ndryshme nuk bëhen një plan tip.</summary>
+        public string Concrete { get; init; } = "";
         /// <summary>Travetat e zgjedhura për këtë solet; null = rregullat.</summary>
         public JoistSpec? Joist { get; init; }
         /// <summary>Rampa: profili me kalimet (i njëjti me fletën K-RA).</summary>
@@ -410,7 +412,7 @@ public static partial class PlanSheet
                     var rc = ramps.FirstOrDefault(c => c.Ids.Contains(e.Id));       // emri si në fletën K-RA: një numërim për gjithë projektin
                     fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, rc?.Mark ?? mark, e.Type, zl, down, e.Id) { Ramp = rc });
                 }
-                else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, Id: e.Id, Wall: kind == SlabKind.Pit ? (e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : hh) : 0) { Joist = IsJoist(kind) ? e.Joist : null, Off = offLevel });
+                else fl.Slabs.Add(new SlabEl(outer, holes, zs, hh, kind, mark, e.Type, Id: e.Id, Wall: kind == SlabKind.Pit ? (e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : hh) : 0) { Joist = IsJoist(kind) ? e.Joist : null, Off = offLevel, Concrete = ConcreteClass.Own(p.Info, e) });
             }
             // gropa e ashensorit: radieri sipër saj merr hapjen (drita e gropës) kur nuk e ka të modeluar
             foreach (var g in fl.Slabs.Where(x => x.Kind == SlabKind.Pit).ToList())
@@ -1163,7 +1165,7 @@ public static partial class PlanSheet
         string Dz(double v) => Math.Abs(v) > ZTol ? "z" + R(v) : "";
         parts.AddRange(fl.Cuts.Select(c => "C" + c.Size + Dz(c.Dz) + ":" + Pl(c.Poly) + (c.Head is { } h ? "^" + h.Key : "") + (c.Rest is { } w ? $"mbi{w.On.Sum(x => x.Count)}" : "")));
         parts.AddRange(fl.Beams.Select(b => "B" + b.Size + Dz(b.Dz) + ":" + Pl(b.Poly)));
-        parts.AddRange(fl.Slabs.Select(s => $"S{s.Kind}{R(s.H)}{R(s.Z - fl.Z)}{(double.IsNaN(s.ZLow) ? "" : R(s.ZLow - fl.Z))}{(s.Joist is { } j ? $"j{j.Rib}/{j.Block}/{j.Topping}/{j.Fill}/{j.Dir}/{j.Precast}{string.Concat((j.Turns ?? new()).Select(t => $"@{(t.At is { } q ? Pl(new[] { q }) : "")}:{t.Angle:0.##}:{(t.Start is { } w ? Pl(new[] { w }) : "")}"))}" : "")}:" + Pl(s.Outer) + "|" + string.Join("|", s.Holes.Select(Pl))));
+        parts.AddRange(fl.Slabs.Select(s => $"S{s.Kind}{s.Concrete}{R(s.H)}{R(s.Z - fl.Z)}{(double.IsNaN(s.ZLow) ? "" : R(s.ZLow - fl.Z))}{(s.Joist is { } j ? $"j{j.Rib}/{j.Block}/{j.Topping}/{j.Fill}/{j.Dir}/{j.Precast}{string.Concat((j.Turns ?? new()).Select(t => $"@{(t.At is { } q ? Pl(new[] { q }) : "")}:{t.Angle:0.##}:{(t.Start is { } w ? Pl(new[] { w }) : "")}"))}" : "")}:" + Pl(s.Outer) + "|" + string.Join("|", s.Holes.Select(Pl))));
         parts.AddRange(fl.Supposed.Select(q => "X:" + Pl(q)));
         parts.AddRange(fl.Piles.Select(q => $"P{R(q.D)}:" + Pl(new[] { q.C })));
         parts.AddRange(fl.Stairs.Select(t => $"H{t.Steps}{R(t.Z0 - fl.Z)}{R(t.Z1 - fl.Z)}:" + Pl(t.Poly) + ">" + Pl(t.Path ?? new List<P2> { t.From, t.To })));
@@ -3591,14 +3593,21 @@ public static partial class PlanSheet
     // 4. Fletët
     // ======================================================================================================
 
+    /// <summary>Elementet që tregohen te këto plane (për klasat e betonit); kur asnjë element nuk ka klasë të vetën nuk kërkohen.</summary>
+    static IEnumerable<Element> On(VkProject p, IReadOnlyList<Floor> fls)
+    {
+        if (!ConcreteClass.Mixed(p)) return Array.Empty<Element>();
+        var ids = fls.SelectMany(f => f.Cuts.Select(c => c.Id).Concat(f.Beams.SelectMany(b => b.Also.Append(b.Id))).Concat(f.Slabs.Select(s => s.Id))).ToHashSet(); return p.Elements.Where(e => ids.Contains(e.Id));
+    }
+
     /// <summary>Shënimet teknike në shiritin e titullit.</summary>
     internal static List<string> Notes(VkProject p, IReadOnlyList<Floor> fls, Urim r)
     {
-        var i = p.Info;
+        var i = p.Info; var cut = fls.SelectMany(f => f.Cuts).Where(c => c.Id.Length > 0).GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Mark);        // kolona dhe muri: marka që shihet te plani
         var n = new List<string>
         {
             "Të gjitha përmasat janë në cm, kuotat në m.",
-            $"Betoni {i.Concrete}; çeliku {i.Steel} (fyk = 500 MPa).",
+            $"Betoni {ConcreteClass.KindText(i, On(p, fls), e => cut.TryGetValue(e.Id, out var m) ? m : e.Mark)}; çeliku {i.Steel} (fyk = 500 MPa).",
             $"Shtresat mbrojtëse: themele {Num.Cm5(i.CoverFoundation)} cm, kolona {Num.Cm5(i.CoverColumn)} cm, trarë {Num.Cm5(i.CoverBeam)} cm, " +
             $"mure {Num.Cm5(i.CoverWall)} cm, soleta {Num.Cm5(i.CoverSlab)} cm.",
             "Trarët nën soletë me vijë të ndërprerë; kolonat dhe muret e prera me portokalli. Kuotat aks–faqe te çdo kolonë.",

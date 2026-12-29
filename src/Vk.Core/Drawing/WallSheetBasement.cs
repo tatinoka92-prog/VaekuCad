@@ -19,14 +19,14 @@ public static partial class WallSheet
     sealed record BType(string Name, List<WallStack> Stacks, WallStack Rep, WallPlan Plan);
 
     static string TypeKey(WallStack s, WallPlan pl) =>
-        $"{Math.Round(s.Base.T)}|{s.Storeys.Count}|{Math.Round(s.Hw / 50)}|{pl.DvIn}|{pl.DvOut}|{pl.Sv}|{pl.Dh}|{pl.Sh}" + (pl.HasHand ? $"|{s.Id}" : "");     // armimi me dorë: muri ka vizatimin e vet
+        $"{Math.Round(s.Base.T)}|{s.Storeys.Count}|{Math.Round(s.Hw / 50)}|{pl.DvIn}|{pl.DvOut}|{pl.Sv}|{pl.Dh}|{pl.Sh}" + (pl.S.Concrete.Length > 0 ? $"|{pl.S.Concrete}" : "") + (pl.HasHand ? $"|{s.Id}" : "");     // armimi me dorë: muri ka vizatimin e vet
 
     public static Sheet? Basement(VkProject p, Walls.Result res, Urim r, string code, SheetOptions? opt = null)
     {
         r = r.For(p.Info);
         var stacks = res.Typical.OrderBy(s => s.Mark, NaturalComparer.Instance).ToList();
         if (stacks.Count == 0) return null;
-        var plans = new Dictionary<WallStack, WallPlan>(ReferenceEqualityComparer.Instance);
+        r = r.Of(stacks.SelectMany(s => s.Els)); var plans = new Dictionary<WallStack, WallPlan>(ReferenceEqualityComparer.Instance);
         foreach (var s in stacks) plans[s] = WallDetailer.Plan(p, res, s, r);
         var types = stacks.GroupBy(s => TypeKey(s, plans[s]))
                           .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(s => s.Hw))
@@ -1100,7 +1100,7 @@ public static partial class WallSheet
         var t = types[0]; var b = t.Plan.Basement; double quake = types.Max(x => x.Plan.Basement?.PQuake ?? 0);
         var n = new List<string>
         {
-            $"Betoni {p.Info.Concrete} (për papërshkueshmëri a/c ≤ 0.55, vibrim i kujdesshëm), çeliku {p.Info.Steel}. Mbulesa: {Num.Cm5(r.CoverEarth)} cm nga dheu, {Num.Cm5(p.Info.CoverWall)} cm brenda.",
+            $"Betoni {ConcreteClass.Text(p.Info, types.SelectMany(x => x.Stacks).SelectMany(s => s.Els.Select(e => (s.Mark, e))))} (për papërshkueshmëri a/c ≤ 0.55, vibrim i kujdesshëm), çeliku {p.Info.Steel}. Mbulesa: {Num.Cm5(r.CoverEarth)} cm nga dheu, {Num.Cm5(p.Info.CoverWall)} cm brenda.",
             "Kjo fletë vlen për TË GJITHA muret e bazamentit (tabela e mureve); armimi i çdo muri del në tabelën e hekurit sipas pozicioneve.",
             $"Llogaritja: presion dheu në qetësi K0 = {Num.F(r.SoilK0, "0.00")}, γ = {Num.F(r.SoilGamma, "0")} kN/m³, mbingarkesë q = {Num.F(r.Surcharge, "0")} kPa{(quake > 0 ? $", me tërmet edhe ΔP = α·S·γ·H = {Num.F(quake, "0")} kPa (EC8-5 E.9)" : "")}; ULS 1.35·G + 1.5·Q, çarjet me kombinimin pothuajse të përhershëm; muri si tra i vazhduar, i ngulitur në themel, soletat mbështetje.",
         };

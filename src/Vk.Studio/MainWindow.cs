@@ -295,7 +295,7 @@ sealed partial class MainWindow : Window
         _title.Text = ProjectDoc.Heading;
         _sub.Text = string.Join("  ·  ", new[]
         {
-            p.Info.Location, $"{p.Levels.Count} nivele", $"{p.Elements.Count} elemente", $"{p.Info.Concrete}, {p.Info.Steel}",
+            p.Info.Location, $"{p.Levels.Count} nivele", $"{p.Elements.Count} elemente", $"{Vk.Core.Rules.ConcreteClass.All(p)}, {p.Info.Steel}",
             Session.Rules.Class == Vk.Core.Rules.Ductility.DCH ? "DCH" : "DCM", Session.DocFile ?? (Session.Working ? "ende pa skedar: Skedari → Ruaj" : Session.Folder),
         }.Where(x => !string.IsNullOrEmpty(x)));
         // një kartë për çdo dritare: plani, pastaj komponentët (kolonat, trarët, muret, kafazi, soletat, themeli, shkallët …)

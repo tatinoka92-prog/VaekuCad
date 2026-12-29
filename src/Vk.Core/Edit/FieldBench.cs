@@ -181,30 +181,36 @@ public sealed class FieldBench
         foreach (var p in D.Items)
         {
             if (p.Part is not { } part || Field(part) is null) continue;
-            double d = p switch
-            {
-                Line l => Geo.DistToSeg(q, l.A, l.B),
-                PLine { Pts.Count: > 1 } w => Enumerable.Range(1, w.Pts.Count - 1).Min(i => Geo.DistToSeg(q, w.Pts[i - 1], w.Pts[i])),
-                // spiralja është vetëm vija e rrethit: shufrat brenda saj zgjidhen vetë; flluska e numrit zgjidhet edhe në mes
-                Circle c => Ring(c) ? Math.Abs((q - c.C).Len - c.R) : Math.Max(0, (q - c.C).Len - c.R),
-                Text t => Inside(t, q) ? 0 : double.MaxValue,
-                _ => double.MaxValue,
-            };
-            if (d < best - 1e-9) { best = d; hit = part; }
+            double d = Away(p, q); if (d < best - 1e-9) { best = d; hit = part; }
         }
         return hit;
     }
+    static double Away(Prim p, P2 q) => p switch
+    {
+        Line l => Geo.DistToSeg(q, l.A, l.B),
+        PLine { Pts.Count: > 1 } w => Enumerable.Range(1, w.Pts.Count - 1).Min(i => Geo.DistToSeg(q, w.Pts[i - 1], w.Pts[i])),
+        // spiralja është vetëm vija e rrethit: shufrat brenda saj zgjidhen vetë; flluska e numrit zgjidhet edhe në mes
+        Circle c => Ring(c) ? Math.Abs((q - c.C).Len - c.R) : Math.Max(0, (q - c.C).Len - c.R),
+        Text t => Inside(t, q) ? 0 : double.MaxValue,
+        _ => double.MaxValue,
+    };
     /// <summary>Rreth hekuri (spirale), jo shufër e prerë dhe jo flluska e numrit.</summary>
     public static bool Ring(Circle c) => !c.Fill && c.R > 3.5;
-    /// <summary>Një vend mbi shufrat e fushës ku klikimi e zgjedh pikërisht atë (null = nuk duket te vizatimi).</summary>
+    /// <summary>Vendi mbi shufrat e fushës ku klikimi e zgjedh pikërisht atë, sa më larg shufrave të tjera (null = nuk duket te vizatimi).</summary>
     public P2? Spot(string key)
     {
-        foreach (var p in D.Items.Where(p => p.Part == key))
+        const double clear = 3; P2? spot = null; double best = -1; var others = D.Items.Where(p => p.Part is { } o && o != key && Field(o) is not null).ToList();
+        static IEnumerable<P2> Along(P2 a, P2 b) => new[] { 0.5, 0.3, 0.7, 0.15, 0.85 }.Select(t => a + (b - a) * t);
+        foreach (var p in D.Items.Where(p => p.Part == key && p is PLine { Pts.Count: > 1 } or Line or Circle).Take(24))
         {
-            P2? q = p switch { PLine { Pts.Count: > 1 } w => (w.Pts[^1] + w.Pts[^2]) / 2, Line l => (l.A + l.B) / 2, Circle { Fill: true } c => c.C, Circle c when Ring(c) => c.C + new P2(Math.Cos(2.5), Math.Sin(2.5)) * c.R, _ => null };
-            if (q is { } at && HitAt(at, 1) == key) return at;
+            var at = p switch { PLine w => Enumerable.Range(1, w.Pts.Count - 1).Reverse().Take(8).SelectMany(i => Along(w.Pts[i - 1], w.Pts[i])), Line l => Along(l.A, l.B), Circle { Fill: true } c => new[] { c.C }, Circle c when Ring(c) => Enumerable.Range(0, 8).Select(i => 2.5 + i * Math.PI / 4).Select(a => c.C + new P2(Math.Cos(a), Math.Sin(a)) * c.R), _ => Enumerable.Empty<P2>() };
+            foreach (var q in at)
+            {
+                double d = others.Count == 0 ? clear : others.Min(o => Away(o, q)); if (d <= best || HitAt(q, 1) != key) continue;
+                spot = q; best = d; if (best >= clear) return spot;
+            }
         }
-        return null;
+        return spot;
     }
     static bool Inside(Text t, P2 q)
     {

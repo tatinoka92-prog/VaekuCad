@@ -11,6 +11,8 @@ public sealed class Storey
     /// <summary>Kuota e poshtme (soleta/themeli) dhe e sipërme (soleta lart), mm.</summary>
     public double Z0 { get; init; }
     public double Z1 { get; init; }
+    /// <summary>Klasa e betonit kur kolona ka të vetën, të ndryshme nga ajo e projektit (përndryshe bosh): kolonat me klasa të ndryshme nuk janë i njëjti tip.</summary>
+    public string Concrete { get; init; } = "";
     public string BaseName { get; set; } = "";
     public string TopName { get; set; } = "";
     /// <summary>Lartësia e nyjes lart: trau/soleta më e lartë që takon kolonën + pllaka e trashësimit + kapiteli.</summary>
@@ -223,7 +225,7 @@ public static class Columns
             s.TopAt = top;
             var st = new Storey
             {
-                Col = c, Z0 = c.P1.Z, Z1 = c.P2.Z, Lean = lean,
+                Col = c, Z0 = c.P1.Z, Z1 = c.P2.Z, Lean = lean, Concrete = ConcreteClass.Own(p.Info, c),
                 Sec = sec.Map(q => { var l = s.Local(new P3(at.X + q.Rot(c.Angle).X, at.Y + q.Rot(c.Angle).Y, c.P1.Z)); return new P2(l.X, l.Y); }),
             };
             if (st.Inclined) s.Inclined = true;
@@ -358,6 +360,11 @@ public static class Columns
             if (st.Mid.Count > 0 && m.Bot < st.Mid[^1].Top + 1) { var q = st.Mid[^1]; q.Sides.AddRange(m.Sides); st.Mid[^1] = (q.Bot, Math.Max(q.Top, m.Top), q.Sides); }
             else st.Mid.Add(m);
     }
+
+    /// <summary>Rregullat për shufrën që ankorohet te themeli, trau ose muri nën kolonë: betoni më i dobët i kolonës dhe i tyre.</summary>
+    public static Urim InBase(Urim r, ColumnStack s, Storey st) => r.Of(new[] { st.Col, s.Foundation ?? s.WallBelow }.OfType<Element>());
+    /// <summary>Rregullat për shufrën që ankorohet te nyja në majë të katit: betoni më i dobët i kolonës, trarëve dhe soletës që e formojnë.</summary>
+    public static Urim InJoint(Urim r, Storey st) => r.Of(st.TopSolid.Prepend(st.Col));
 
     /// <summary>Lartësia e nyjes në majë të katit: trau më i lartë ose soleta që takon kolonën.</summary>
     static double JointDepth(VkProject p, ColumnStack s, Storey st, Urim r)
@@ -501,7 +508,7 @@ public static class Columns
         if (s.SupportKind != "themel") sb.Append($"<{s.SupportKind}:{Num.K(s.FoundTop, 10)}:{Num.K(s.FoundBot, 10)}>");
         foreach (var st in s.Storeys)
         {
-            sb.Append($"[{Num.K(st.Z0, 10)}:{Num.K(st.Z1, 10)}:{st.Sec.Key}");
+            sb.Append($"[{Num.K(st.Z0, 10)}:{Num.K(st.Z1, 10)}:{st.Sec.Key}{st.Concrete}");
             if (st.Capital is { } cap) sb.Append($":cap{cap.Kind}{Math.Round(cap.B)}x{Math.Round(cap.H)}x{Math.Round(cap.Depth)}/{Math.Round(cap.DropB)}x{Math.Round(cap.DropH)}x{Math.Round(cap.DropT)}");
             foreach (var cb in st.Col.Corbels)
                 sb.Append($":kons{cb.Face}{Num.K(cb.Top, 10)}/{Math.Round(cb.Width)}x{Math.Round(cb.Depth)}x{Math.Round(cb.Ho)}x{Math.Round(cb.Length)}/{Math.Round(cb.LoadAt)}/{cb.FEd:0}/{cb.HEdEff:0}");
@@ -702,7 +709,7 @@ public static class Columns
     /// <summary>Kuota ku pritet prerja e katit: mbi mbivendosjen, nën kthesën.</summary>
     public static double CutZ(Storey st, Urim r)
     {
-        double lap = st.Long.Count > 0 ? r.Lap(st.Long.Max(x => x.Dia)) : 0;
+        double lap = st.Long.Count > 0 ? r.Of(st.Col).Lap(st.Long.Max(x => x.Dia)) : 0;
         double z = st.Z0 + st.Height * 0.5;
         z = Math.Max(z, st.Z0 + lap + 100);
         return Math.Min(z, st.Z1 - st.JointDepth - 300);

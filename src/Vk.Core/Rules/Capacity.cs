@@ -299,11 +299,11 @@ public static class Capacity
         double M(int j, double t, P2 v)
         {
             if (j < 0 || j >= s.Storeys.Count || barsOf(j) is not { Count: > 0 } bj) return 0;
-            var (a, b) = Range(s.Storeys[j].Col.Req); return MRc(s.Storeys[j].Sec, bj, a + t * (b - a), v, r);
+            var (a, b) = Range(s.Storeys[j].Col.Req); return MRc(s.Storeys[j].Sec, bj, a + t * (b - a), v, r.Of(s.Storeys[j].Col));
         }
         double F(List<BeamSide>? beams, double mine, double other) =>
             beams is { Count: > 0 } && SumMRb(beams, d) is > 0 and var mb ? Math.Min(1, mb / Math.Max(mine + other, 1e-6)) : 1;
-        var (n0, n1) = Range(st.Col.Req); double nb = 0.4 * st.Sec.Area * r.Fcd / 1000;
+        var (n0, n1) = Range(st.Col.Req); double nb = 0.4 * st.Sec.Area * r.Of(st.Col).Fcd / 1000;
         var at = new List<double> { 0 }; if (n1 > n0 + 1) { at.Add(1); if (nb > n0 && nb < n1) at.Add((nb - n0) / (n1 - n0)); }
         // lakimi i kundërt: lart shtypet ana v, poshtë ana −v; kolonat përtej nyjeve anasjelltas
         var ms = at.SelectMany(t => new[] { u, u * -1 }.Select(v => (Mt: M(i, t, v), Mb: M(i, t, v * -1), Up: M(i + 1, t, v * -1), Lo: M(i - 1, t, v)))).ToList();

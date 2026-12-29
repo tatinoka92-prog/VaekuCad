@@ -664,10 +664,30 @@ public sealed class Urim
     public Urim For(ProjectInfo info)
     {
         var c = (Urim)MemberwiseClone();
-        c.Concrete ??= info.Concrete;
+        if (c.Concrete is null) { c.Concrete = info.Concrete; c._model = info.OneConcrete ? null : info.Concrete; }
         c.Steel ??= info.Steel;
         return c;
     }
+
+    /// <summary>Klasa e projektit kur betonin e jep modeli: elementet me klasë të vetën llogariten me të. Null = një klasë kudo (e dhënë te rregullat).</summary>
+    string? _model;
+    /// <summary>Betoni nuk është dhënë te rregullat, por u mor nga modeli (<see cref="For"/>).</summary>
+    internal bool ConcreteFromModel => _model is not null;
+
+    /// <summary>Rregullat me betonin e elementit (<see cref="ConcreteClass"/>); të njëjtat rregulla kur elementi nuk ka klasë të vetën.</summary>
+    public Urim Of(Element? e) => _model is null ? this : With(ConcreteClass.In(e?.Material) ?? _model);
+    /// <summary>Disa elemente që llogariten bashkë: klasa më e ulët e tyre.</summary>
+    public Urim Of(IEnumerable<Element> els) => _model is null ? this : With(els.Select(e => ConcreteClass.In(e.Material) ?? _model).Distinct().OrderBy(Eurocode.Fck).FirstOrDefault() ?? _model);
+    /// <summary>Rregullat për elementet me këto Id (krahu dhe pushimet e shkallës, fundi dhe muret e pishinës).</summary>
+    internal Urim Of(VkProject p, IEnumerable<string> ids) { if (_model is null) return this; var s = ids.ToHashSet(); return Of(p.Elements.Where(e => s.Contains(e.Id))); }
+    /// <summary>Rregullat me klasën më të ulët nga disa klasa ("" = ajo e projektit).</summary>
+    internal Urim Lowest(IEnumerable<string> cls) => _model is null ? this : With(cls.Select(c => c.Length > 0 ? c : _model).Distinct().OrderBy(Eurocode.Fck).FirstOrDefault() ?? _model);
+    /// <summary>Klasa e këtyre rregullave kur ndryshon nga ajo e projektit, përndryshe bosh (për tipat, markat dhe shënimet).</summary>
+    internal string Own => _model is null || Concrete == _model ? "" : Concrete ?? "";
+    /// <summary>Klasa e betonit që i përket elementit (për modelin analitik, qendrat dhe volumet).</summary>
+    public string ClassOf(Element? e) => (_model is not null || Concrete is null ? ConcreteClass.In(e?.Material) : null) ?? _model ?? Concrete ?? "C30/37";
+    /// <summary>Rregullat me një klasë të zgjedhur më parë nga <see cref="Of(IEnumerable{Element})"/>; bosh = këto rregulla.</summary>
+    internal Urim With(string cls) { if (cls.Length == 0 || _model is null) return this; if (cls == Concrete) return this; var c = (Urim)MemberwiseClone(); c.Concrete = cls; return c; }
 
     /// <summary>Kopje me tjetër Ø stafe (hekuri me dorë).</summary>
     public Urim WithStirrup(int d) { var c = (Urim)MemberwiseClone(); c.StirrupDia = d; return c; }

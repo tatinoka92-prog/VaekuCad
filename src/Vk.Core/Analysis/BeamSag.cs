@@ -26,6 +26,7 @@ public static class BeamSag
     /// <param name="own">Shufrat gjatësore të hapësirës (pa ato të pjesës fqinje).</param>
     public static BeamSagResult? Of(VkProject p, BeamLine ln, BeamSpan sp, IEnumerable<RebarSet> own, double cover, Urim r)
     {
+        r = r.Of(ln.Elements);
         if (sp.Left is { Kind: SupportKind.Knee } || sp.Right is { Kind: SupportKind.Knee } || sp.Left is null && sp.Right is null || sp.El.Ground is not null || sp.Ln < 300 || r.BeamSagLimit <= 0) return null;
         if (Integrate(p, ln, sp, own, cover, r) is not { } g) return null; int n = g.S.Length; double l = g.S[^1] - g.S[0], lim = (sp.Cantilever ? 2 : 1) * l / r.BeamSagLimit, wide = g.Fl.Sum(x => x.W);
         double Up(double mm) => mm <= lim + 0.05 || !r.BeamCamber ? 0 : Math.Min(Math.Max(10, Num.Up(mm - lim, 5)), Math.Floor(lim / 5) * 5);

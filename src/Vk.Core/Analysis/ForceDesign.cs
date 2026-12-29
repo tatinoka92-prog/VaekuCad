@@ -160,7 +160,7 @@ public static class ForceDesign
 
     internal static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r, MidasForces.Mix? quasi = null)
     {
-        int n = m.S.Length; if (n < 2 || e.B <= 0 || e.H <= 0) return null; double[] New() => new double[n]; var (mx, mn, v, vg, t, at, ab) = (New(), New(), New(), New(), New(), New(), New());
+        r = r.Of(e); int n = m.S.Length; if (n < 2 || e.B <= 0 || e.H <= 0) return null; double[] New() => new double[n]; var (mx, mn, v, vg, t, at, ab) = (New(), New(), New(), New(), New(), New(), New());
         for (int i = 0; i < n; i++)
         {
             foreach (var c in mix)

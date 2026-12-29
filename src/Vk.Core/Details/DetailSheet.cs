@@ -175,7 +175,7 @@ public static class DetailSheet
     /// <summary>Shënimet e fletës: materialet e projektit dhe, te gërmimi, vetëm ato që u duhen mbrojtjeve të gropës.</summary>
     static List<string> Notes(VkProject p, Urim r, SheetOptions opt, bool dig, IEnumerable<DetailFigure> on)
     {
-        var i = p.Info; var l = new List<string> { "Përmasat në cm, kuotat në m, diametrat në mm. Shkalla shkruhet nën titullin e çdo detaji.", $"Betoni {i.Concrete ?? "C30/37"}, çeliku {i.Steel}, përveç kur shkruhet ndryshe te detaji." }; var ids = on.Select(f => f.Placed.Detail).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var i = p.Info; var l = new List<string> { "Përmasat në cm, kuotat në m, diametrat në mm. Shkalla shkruhet nën titullin e çdo detaji.", $"Betoni {ConcreteClass.All(p)}, çeliku {i.Steel}, përveç kur shkruhet ndryshe te detaji." }; var ids = on.Select(f => f.Placed.Detail).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!dig) { l.Add("Përmasat e elementeve, armimi i tyre dhe pozicionet lexohen te fletët e armimit; këtu tregohet mënyra e ndërtimit."); l.Add("Mbivendosjet dhe ankorimet sipas EN 1992-1-1, 8.4 dhe 8.7; stafat mbyllen me grepa 135°."); return l; }
         var s = opt.Plan!.Digs.SelectMany(g => g.Sides).ToList(); l.Add("Vendi, gjatësia dhe hapi i mbrojtjes lexohen te plani dhe prerjet e gërmimit (K-GR).");
         if (s.Any(x => x.Piles || x.Kind == DigKind.Diaphragm)) l.Add($"Mbulesa e kafazit {Num.Cm5(r.PileCover)} cm; koka e pilotave pritet deri te betoni i shëndoshë para se të betonohet trau kurorë.");

@@ -15,6 +15,8 @@ public sealed record RampWall(double S0, double S1, double W, double T, string N
 /// <summary>Rampa e projektuar: gjeometria, skema, momentet, hekuri, pozicionet dhe kontrollet.</summary>
 public sealed class RampCase
 {
+    /// <summary>Betoni i llogaritjes (klasa më e ulët e copave të rampës).</summary>
+    public string Concrete { get; set; } = "";
     public string Id { get; init; } = "";
     public string Mark { get; init; } = "";
     public string Level { get; init; } = "";
@@ -285,7 +287,7 @@ public static partial class RampDesign
         var res = Shapes(p, r);
         foreach (var rc in res)
         {
-            Design(p, r, rc);
+            var own = r.Of(p, rc.Ids); rc.Concrete = own.Concrete ?? ""; Design(p, own, rc);
             p.Chosen[$"{Kind}:{rc.Id}"] = new Dictionary<string, string>
             {
                 ["kryesoret"] = $"Ø{rc.DiaM:0}/{Num.Cm5(rc.SM)}", ["sipër"] = $"Ø{rc.DiaT:0}/{Num.Cm5(rc.ST)}",

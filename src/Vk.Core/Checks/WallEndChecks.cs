@@ -42,8 +42,8 @@ internal sealed class WallEndChecks
     {
         var res = Built();
         if (!at.TryGetValue(w.Id, out var a)) yield break;
-        if (!plans.TryGetValue(a.S, out var pl)) plans[a.S] = pl = WallDetailer.Plan(p, res, a.S, r);
-        var at0 = a.S.Storeys[a.K];
+        if (!plans.TryGetValue(a.S, out var pl)) plans[a.S] = pl = WallDetailer.Plan(p, res, a.S, this.r);
+        var at0 = a.S.Storeys[a.K]; var r = this.r.Of(a.S.Els);
         if (pl.Basement is { } soil && soil.PartAt(at0.Z0) is { } part)
         {
             // dheu: secila faqe me hekurin e vet, me trashësinë dhe momentin e katit; ana e panjohur = të dyja si faqja më e ngarkuar
@@ -124,7 +124,7 @@ internal sealed class WallEndChecks
     /// <summary>Elementet skajore të gjetura nga stafat e vërteta të katit, brenda zonës kritike.</summary>
     List<End> Ends(WallPlan pl, WallLevel L, List<RebarSet> bars, double asv)
     {
-        var s = pl.S; var st = L.St; var l = new List<End>();
+        var s = pl.S; var st = L.St; var l = new List<End>(); var r = this.r.Of(s.Els);
         double z0 = Math.Max(st.Z0, pl.CritBot), z1 = Math.Min(st.Z1, pl.CritTop);
         // stafat e mbyllura horizontale: shtrirja përgjatë murit, gjerësia dhe kuotat e copave
         var hoops = new List<(double A, double B, double W, double Dia, List<double> Z)>();

@@ -249,7 +249,7 @@ public static class IfcExport
             t.Of.Add(id);
 
             // materiali
-            string mat = e.Material.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(e.Material, @"C\d+/\d+") ? System.Text.RegularExpressions.Regex.Match(e.Material, @"C\d+/\d+").Value : _p.Info.Concrete;
+            string mat = Vk.Core.Rules.ConcreteClass.Of(_p.Info, e);
             if (!_mat.TryGetValue(mat, out var mid)) _mat[mat] = mid = Add($"IFCMATERIAL({S(mat)},$,'concrete')");
             (_matOf.TryGetValue(mid, out var ml) ? ml : _matOf[mid] = new()).Add(id);
 

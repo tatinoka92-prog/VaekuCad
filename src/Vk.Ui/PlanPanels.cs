@@ -189,6 +189,7 @@ public sealed partial class PlanWindow
         }
         if (one && _ed.LinksOn) LinksCard(e);
         if (cats.Count == 1) Section(sel, e);
+        ConcreteCard(sel);
         if (cats.All(k => k is Cat.Column or Cat.Wall)) HeightCard(sel);
         if (_ed.Crossing() is { Count: > 0 } cross) SpansCard(cross);
         if (one && !_ed.LinksOn) LinksCard(e);

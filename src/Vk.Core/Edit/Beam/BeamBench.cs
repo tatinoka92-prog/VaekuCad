@@ -51,7 +51,7 @@ public sealed partial class BeamBench
 
     BeamBench(VkProject p, BeamLine ln, HandBeam hand, Urim r, List<string> copies)
     {
-        P = p; Ln = ln; _r = r; _hand = hand; Key = BeamDetailer.Key(ln); Cover = Beams.Cover(p, ln); Copies = copies;
+        P = p; Ln = ln; _r = r.Of(ln.Elements); _hand = hand; Key = BeamDetailer.Key(ln); Cover = Beams.Cover(p, ln); Copies = copies;
         if (ln.Rebar.Any(x => x.Origin != "auto")) Locked = "Armimi i këtij trau vjen nga Revit: ndryshohet në Revit.";
         else if (hand is { Empty: false } && !BeamHand.Fits(ln, hand)) { _hand = Blank(); Message = $"Hapësirat e traut ndryshuan ({hand.Spans} → {ln.Spans.Count}): armimi me dorë nuk vlen më."; }
         foreach (var e in ln.Elements) _auto[e] = e.Rebar.Select(x => x.Copy()).ToList();

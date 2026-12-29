@@ -153,10 +153,12 @@ public sealed class PitDesign
     public double ZUBot => Zb + Cover + DL + DU / 2;
     public double ZUTop => Zf - Cover - DU / 2;
 
+    /// <summary>Klasa e betonit kur ndryshon nga ajo e projektit (përndryshe bosh): elementet me klasa të ndryshme janë tipe të ndryshme.</summary>
+    public string Concrete { get; init; } = "";
     /// <summary>Tipi: e njëjta gjeometri dhe i njëjti armim = një fletë.</summary>
     public string Key => string.Join("|", new[] { DU, SU, DL, SL, DH, SH }.Select(v => Math.Round(v).ToString())) + "|" + Form;
     string Form => string.Join("|", new[] { Bx, By, Depth, Tf, Tw, Hr }.Select(v => Math.Round(v).ToString()))
-                         + string.Concat(Dividers.Select(d => $"|{(d.AlongY ? "y" : "x")}{Math.Round(d.At - (d.AlongY ? X0 : Y0))}:{Math.Round(d.T)}"));
+                         + string.Concat(Dividers.Select(d => $"|{(d.AlongY ? "y" : "x")}{Math.Round(d.At - (d.AlongY ? X0 : Y0))}:{Math.Round(d.T)}")) + (Concrete.Length > 0 ? "|" + Concrete : "");
 
     // ==================================================================================================================
 
@@ -181,7 +183,7 @@ public sealed class PitDesign
         foreach (var pd in shapes)
         {
             pd.RaftDia = raftDia; pd.RaftSpacing = raftSp;
-            Design(p, pd, r, p.Manual.Get(Kind, pd.Id), designs?.Where(x => x.Raft && x.Fl.Slabs.Any(s => s.Kind == SlabKind.Raft && Geo.Inside(s.Outer, pd.Center))).Select(x => x.Q).DefaultIfEmpty(0).Max() ?? 0);
+            Design(p, pd, r.With(pd.Concrete), p.Manual.Get(Kind, pd.Id), designs?.Where(x => x.Raft && x.Fl.Slabs.Any(s => s.Kind == SlabKind.Raft && Geo.Inside(s.Outer, pd.Center))).Select(x => x.Q).DefaultIfEmpty(0).Max() ?? 0);
             p.Chosen[$"{Kind}:{pd.Id}"] = pd.Values();
             var same = res.FirstOrDefault(x => x.Mark == pd.Mark && x.Key == pd.Key);
             if (same is not null) { same.Same++; same.Ids.Add(pd.Id); continue; }
@@ -238,7 +240,7 @@ public sealed class PitDesign
             double tw = e.H > 0 ? e.H : r.PitWall > 0 ? r.PitWall : tf;
             var pd = new PitDesign
             {
-                Id = e.Id, Ang = ang,
+                Id = e.Id, Ang = ang, Concrete = ConcreteClass.Own(p.Info, e),
                 X0 = bb.MinX, X1 = bb.MaxX, Y0 = bb.MinY, Y1 = bb.MaxY,
                 Z0 = z0, Hr = hr, Zf = zf, Tf = tf, Tw = tw, Cover = p.Info.CoverFoundation, HasRaft = raft is not null,
             };

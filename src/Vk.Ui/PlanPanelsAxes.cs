@@ -202,12 +202,24 @@ public sealed partial class PlanWindow
 
     void MaterialsCard()
     {
-        var c = Card("Materialet e para", "vlejnë për çdo element"); var i = _s.Live.Info; var ru = _s.Rules;
+        var i = _s.Live.Info; var ru = _s.Rules; bool mixed = ConcreteClass.Mixed(_s.Live); var c = Card("Materialet e para", mixed ? "" : "vlejnë për çdo element");
         ComboBox Box(string id, IEnumerable<string> all, string now, Action<string> set) { var l = all.ToList(); if (!l.Contains(now)) l.Insert(0, now); var cb = Ui.Combo(110); cb.Height = 25; cb.Margin = new Thickness(0); cb.ItemsSource = l; cb.SelectedItem = now; AutomationProperties.SetAutomationId(cb, id); cb.SelectionChanged += (_, _) => { if (cb.SelectedItem is string s && s != now) { now = s; Guard("MATERIALET", () => set(s)); } }; return cb; }
         // kur rregullat e studios e kanë të shkruar klasën, ajo vlen: ndryshon atje, që të dyja të mos thonë gjëra të ndryshme
         c.Children.Add(Ui.Row("Betoni", Box("betoni", Concretes, ru.Concrete ?? i.Concrete, s => { if (ru.Concrete is null) _ed.SetMaterials(s, null); else Rule(x => x.Concrete = s); }), null, LabelW));
+        if (mixed) c.Children.Add(Wrap(ConcreteClass.KindText(i, _s.Live.Elements) + ". Klasa e një elementi ndryshohet duke e zgjedhur në plan.", Ui.Sub, 11));
         c.Children.Add(Ui.Row("Hekuri", Box("hekuri", Steels, ru.Steel ?? i.Steel, s => { if (ru.Steel is null) _ed.SetMaterials(null, s); else Rule(x => x.Steel = s); }), null, LabelW));
         c.Children.Add(Ui.Row("Duktiliteti", Box("duktiliteti", new[] { "DCM", "DCH" }, ru.Class.ToString(), s => Rule(x => x.Class = s == "DCH" ? Ductility.DCH : Ductility.DCM)), null, LabelW));
+    }
+
+    /// <summary>Betoni i elementeve të zgjedhura; kur rregullat (RG-02) e kanë caktuar klasën për gjithë projektin, vetëm tregohet.</summary>
+    void ConcreteCard(List<PlanEl> sel)
+    {
+        var i = _s.Live.Info; var cls = sel.Select(x => ConcreteClass.Of(i, x.E)).Distinct().ToList(); bool one = cls.Count == 1; var c = Card("Betoni", one ? "" : "të ndryshme");
+        if (i.OneConcrete) { c.Children.Add(Wrap($"{i.Concrete}, nga rregullat e studios (RG-02) për çdo element.", Ui.Sub, 11)); return; }
+        const string many = "të ndryshme"; var l = Concretes.ToList(); foreach (var q in cls.Append(i.Concrete)) if (!l.Contains(q)) l.Insert(0, q); if (!one) l.Insert(0, many); string now = one ? cls[0] : many;
+        var cb = Ui.Combo(110); cb.Height = 25; cb.Margin = new Thickness(0); cb.ItemsSource = l; cb.SelectedItem = now; AutomationProperties.SetAutomationId(cb, "betoniElementit");
+        cb.SelectionChanged += (_, _) => { if (cb.SelectedItem is string s && s != now && s != many) { now = s; Guard("BETONI", () => { if (!_ed.SetConcrete(s)) Say(_ed.Message); }); } };
+        c.Children.Add(Ui.Row("Klasa", cb, null, 62)); if (one && cls[0] != i.Concrete) c.Children.Add(Wrap($"Projekti ka {i.Concrete}.", Ui.Sub, 11));
     }
 
     /// <summary>Një vlerë e rregullave konstruktive: ruhet te projekti dhe hekuri rillogaritet në sfond.</summary>

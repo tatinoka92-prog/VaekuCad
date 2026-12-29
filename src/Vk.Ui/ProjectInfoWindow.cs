@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Vk.Core.Rules;
 using Vk.Core.Edit;
 
 namespace Vk.Ui;
@@ -73,7 +74,7 @@ public sealed class ProjectInfoWindow : Window
         root.Children.Add(g);
         root.Children.Add(new TextBlock
         {
-            Text = $"Betoni {Session.Project!.Info.Concrete} dhe çeliku {Session.Project.Info.Steel} vijnë nga {(Session.Rules.Concrete is null ? "modeli" : "rregullat")}; ndryshohen te \"Rregullat konstruktive\".",
+            Text = $"Betoni {ConcreteClass.All(Session.Project!)} dhe çeliku {Session.Project.Info.Steel} vijnë nga {(Session.Rules.Concrete is null ? "modeli" : "rregullat")}; ndryshohen te \"Rregullat konstruktive\".",
             FontSize = 11, Foreground = Ui.B(Ui.Sub), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
         });
         _note.Text = Session.InfoPath is null ? "Projekti demo: të dhënat vlejnë vetëm derisa programi të mbyllet." : Session.Working ? "Ruhen me projektin." : $"Ruhen te {Session.InfoPath}.";

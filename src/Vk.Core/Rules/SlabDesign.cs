@@ -225,6 +225,8 @@ public sealed class RaftChair
 public sealed class SlabFloorDesign
 {
     public PlanSheet.Floor Fl { get; init; } = null!;
+    /// <summary>Betoni i llogaritjes: klasa më e ulët e soletave të katit, sepse shufrat kalojnë nga një panel te tjetri.</summary>
+    public string Concrete { get; init; } = "";
     public List<SlabPanelDesign> Panels { get; } = new();
     public List<SlabSet> Sets { get; } = new();
     public List<PunchZone> Punch { get; } = new();
@@ -324,6 +326,9 @@ public static class SlabDesign
 
     static P2 Norm(P2 w) => w.Canon;
 
+    /// <summary>Elementet e soletave që armohen bashkë te ky plan.</summary>
+    internal static IEnumerable<Element> Els(VkProject p, PlanSheet.Floor fl) { var ids = fl.Slabs.Where(s => Designable(s.Kind)).Select(s => s.Id).ToHashSet(); return p.Elements.Where(e => ids.Contains(e.Id)); }
+
     /// <summary>Projektimi i katit me armimin me dorë të inxhinierit mbi të.</summary>
     public static SlabFloorDesign Floor(VkProject p, PlanSheet.Floor fl, Urim r)
     {
@@ -333,7 +338,7 @@ public static class SlabDesign
     /// <summary>Projektimi i programit; nga armimi me dorë merren vetëm rrjetat dhe këndet e paneleve.</summary>
     public static SlabFloorDesign Auto(VkProject p, PlanSheet.Floor fl, Urim r, IReadOnlyList<(HandSlab Hand, PlanSheet.SlabEl Slab)>? hands = null)
     {
-        var fd = new SlabFloorDesign { Fl = fl };
+        r = r.Of(Els(p, fl)); var fd = new SlabFloorDesign { Fl = fl, Concrete = r.Concrete ?? "" };
         List<HandSlabPanel> HandsOf(PlanSheet.SlabEl s, PlanSheet.PanelArea a) => hands is null || hands.Count == 0 ? new() : hands.Where(h => h.Slab == s).SelectMany(h => h.Hand.Panels).Where(q => q.At is not { } at || a.Contains(at)).OrderBy(q => q.At is null ? 0 : 1).ToList();
         // kolonat e transferuara (mbi soletë, pa kolonë poshtë) nuk janë mbështetje: shufrat kalojnë poshtë tyre
         var obstacles = fl.Supports;

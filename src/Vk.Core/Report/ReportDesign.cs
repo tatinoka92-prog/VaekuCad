@@ -147,7 +147,7 @@ public sealed partial class ReportBuilder
         foreach (var s in Columns.Stacks(_p, _r)) foreach (var st in s.Storeys)
         {
             if (!e.Ids.Contains(st.Col.Id)) continue; var bars = Columns.BarsAt(s, st, (st.Z0 + st.Z1) / 2).Select(b => (b.At, b.Dia)).ToList(); if (bars.Count == 0 || st.Sec.Steel is not null) return; double cover = _p.Info.CoverColumn; c.Add(ReportCharts.Column(st.Sec, bars, cover, $"Prerja e kolonës {e.Mark}, {F(st.B / 10, "0.#")} × {F(st.H / 10, "0.#")} cm"));
-            if (st.Col.Req?.Forces is not { Count: > 0 } q || ColumnAnalysis.Ensure(st, _r, cover) is not { } an) return; var u = ColumnAnalysis.Utilization(st, _r, cover, bars); if (ReportCharts.Interaction(st.Sec, bars, q, u?.P ?? an.Governing, _r) is { } g) c.Add(g);
+            if (st.Col.Req?.Forces is not { Count: > 0 } q || ColumnAnalysis.Ensure(st, _r, cover) is not { } an) return; var u = ColumnAnalysis.Utilization(st, _r, cover, bars); if (ReportCharts.Interaction(st.Sec, bars, q, u?.P ?? an.Governing, _r.Of(st.Col)) is { } g) c.Add(g);
             var p = u?.P ?? an.Governing; c.Add(new Facts(new[] { ("N_{Ed} te kombinimet sizmike", $"{N(an.NEd)} kN, ν_{{d}} = {F(an.Nu, "0.00")} (kufiri {F(an.NuMax, "0.00")})"), ("Pika qeverisëse", p is null ? "–" : $"{p.Combo}: N = {N(p.N)} kN, M_{{b}} = {N(p.Mb, 1)} kNm, M_{{h}} = {N(p.Mh, 1)} kNm{(p.Note.Length > 0 ? " (" + p.Note + ")" : "")}"), ("Hollësia λ_{b} / λ_{h}", $"{F(an.LambdaB, "0.0")} / {F(an.LambdaH, "0.0")} (kufijtë {F(an.LimB, "0.0")} / {F(an.LimH, "0.0")})"), ("A_{s} e nevojshme / e vendosur", $"{N(an.AsReq)} / {N(bars.Sum(b => Urim.Area(b.Dia)))} mm²"), ("Kombinimet e provuara", $"{N(an.Combos)}") })); return;
         }
     }

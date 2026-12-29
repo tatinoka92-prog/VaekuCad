@@ -199,7 +199,7 @@ public static class SlabHand
     public static SlabFloorDesign Apply(SlabFloorDesign auto, IReadOnlyList<HandSlab> hands, Urim r)
     {
         var groups = hands.Where(h => h.Sets.Count > 0 || h.Gone.Count > 0).ToList(); if (groups.Count == 0) return auto;
-        var fd = new SlabFloorDesign { Fl = auto.Fl, Auto = auto, Q = auto.Q, Chair = auto.Chair }; fd.Panels.AddRange(auto.Panels); fd.Warnings.AddRange(auto.Warnings); fd.Notes.AddRange(auto.Notes); fd.Own.AddRange(auto.Own); fd.Cuts.AddRange(auto.Cuts);
+        var fd = new SlabFloorDesign { Fl = auto.Fl, Concrete = auto.Concrete, Auto = auto, Q = auto.Q, Chair = auto.Chair }; fd.Panels.AddRange(auto.Panels); fd.Warnings.AddRange(auto.Warnings); fd.Notes.AddRange(auto.Notes); fd.Own.AddRange(auto.Own); fd.Cuts.AddRange(auto.Cuts);
         var used = new HashSet<SlabSet>(); foreach (var m in groups.SelectMany(h => h.Gone.Concat(h.Sets.Where(s => s.From is not null).Select(s => s.From!)))) if (Find(auto.Sets, m, used) is { } hit) used.Add(hit);
         fd.Sets.AddRange(auto.Sets.Where(s => !used.Contains(s))); foreach (var h in groups) foreach (var s in h.Sets.Where(s => s.N > 0 && s.L > 0 || s.Rows is { Count: > 0 })) fd.Sets.Add(Make(s, PanelOf(auto, h, s)));
         var was = new SlabCover(auto, r); var now = new SlabCover(fd, r); var ratio = new Dictionary<(PlanSheet.CutEl, int, SlabLayer), double>();
@@ -253,7 +253,7 @@ public sealed class SlabCover
     readonly List<(SlabSet S, Box B)>[] _by;
     public SlabCover(SlabFloorDesign fd, Urim r)
     {
-        _fd = fd; _r = r; _by = new[] { SlabLayer.Bottom, SlabLayer.Top }.Select(l => fd.Sets.Where(s => s.Layer == l && s.Count > 0).Select(s =>
+        _fd = fd; _r = r.With(fd.Concrete); _by = new[] { SlabLayer.Bottom, SlabLayer.Top }.Select(l => fd.Sets.Where(s => s.Layer == l && s.Count > 0).Select(s =>
         {
             var b = Box.Empty; foreach (var x in s.Bars) { b.Add(x.S); b.Add(x.E); } return (s, b.Inflate(s.S));
         }).ToList()).ToArray();

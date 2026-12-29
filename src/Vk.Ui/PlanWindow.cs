@@ -225,7 +225,7 @@ public sealed partial class PlanWindow : Window
         _cv.Attach(_ed);
         TakeSession();
         Shell.FillTabs(_tabs, Components.Plan, k => Shell.Open(k));
-        _source.Text = $"Burimi: {(NewProject.Is(Session.Source) ? "i vizatuar te programi" : Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {_s.Live.Info.Concrete}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
+        _source.Text = $"Burimi: {(NewProject.Is(Session.Source) ? "i vizatuar te programi" : Session.MidasRaw is not null && Session.RevitJson is not null ? "Revit + MIDAS" : Session.MidasRaw is not null ? "MIDAS" : Session.RevitJson is not null ? "Revit (vk_cad.json)" : "demo")} · {ConcreteClass.All(_s.Live)}, {_s.Live.Info.Steel}, {(Session.Rules.Class == Ductility.DCH ? "DCH" : "DCM")}";
         Segs(); ToolsRow(); Toggles(); LayersRow(); FillLeft(); RefreshRight(); Prompt(); Redraw(fit); RedrawDig(); NewCenters(true);
         // "34 nga 34 ndryshime" nuk është vërejtje
         if (_s.Log.Where(l => !System.Text.RegularExpressions.Regex.IsMatch(l, @": (\d+) nga \1 ndryshime")).Take(2).ToList() is { Count: > 0 } warn) Say("Kujdes: " + string.Join(" · ", warn));

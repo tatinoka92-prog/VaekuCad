@@ -63,7 +63,7 @@ public static class QuantityBook
         // ---- përmbledhja ----
         int y = 1;
         sum.Set(y, 1, "TABELAT E SASIVE", Title); sum.Height(y++, 9);
-        foreach (var (k, v) in new[] { ("Objekti", obj), ("Investitori", p.Info.Investor), ("Vendndodhja", p.Info.Location), ("Materialet", $"betoni {p.Info.Concrete}, çeliku {p.Info.Steel}"), ("Data", DateTime.Now.ToString("dd.MM.yyyy")) })
+        foreach (var (k, v) in new[] { ("Objekti", obj), ("Investitori", p.Info.Investor), ("Vendndodhja", p.Info.Location), ("Materialet", $"betoni {ConcreteClass.KindText(p.Info, p.Elements)}, çeliku {p.Info.Steel}"), ("Data", DateTime.Now.ToString("dd.MM.yyyy")) })
             if (v.Trim(' ', '-', '–', '—').Length > 0) { sum.Set(y, 1, k, Sub1); sum.Set(y, 2, v, new XStyle()); y++; }
         y++;
         sum.Row(y++, 1, Head, "Elementet", "Betoni (m³)", "Kallëpi (m²)", "Hekuri (kg)", "kg/m³", "Pjesa e hekurit (%)");

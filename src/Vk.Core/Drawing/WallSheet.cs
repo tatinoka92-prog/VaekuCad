@@ -155,7 +155,7 @@ public static partial class WallSheet
         public readonly Dictionary<(WallStack, double), (Drawing C, List<int> Scales)?> Strips = new();
         public Ready(VkProject p, Walls.Result res, WallAssembly a, Urim r)
         {
-            foreach (var s in a.Stacks) Plans[s] = WallDetailer.Plan(p, res, s, r);
+            r = r.Of(a.Stacks.SelectMany(s => s.Els)); foreach (var s in a.Stacks) Plans[s] = WallDetailer.Plan(p, res, s, r);
             Book = WallBook.Number(a.Stacks); Types = SectionTypes(a, Plans, Book, r.WallSectionEveryStorey); Notes = WallSheet.Notes(p, a, Plans, r).ToList();
         }
     }
@@ -164,7 +164,7 @@ public static partial class WallSheet
     /// <summary>Fletët e një grupi muresh (kafazi ose muri sizmik): prerjet + pamjet (ose të dyja në një fletë kur nxënë).</summary>
     public static List<Sheet> Assembly(VkProject p, Walls.Result res, WallAssembly a, Urim r, Func<string> nextCode, SheetOptions? opt = null)
     {
-        r = r.For(p.Info);
+        r = r.For(p.Info).Of(a.Stacks.SelectMany(s => s.Els));
         opt ??= SheetOptions.Auto;
         Ready ready;
         if (opt.Memo is { } memo) { if (!memo.TryGetValue(a, out var had)) memo[a] = had = new Ready(p, res, a, r); ready = (Ready)had; } else ready = new Ready(p, res, a, r);
@@ -2212,7 +2212,7 @@ public static partial class WallSheet
         string Every(Func<WallPlan, double> f) { var v = sm.Select(f).DefaultIfEmpty(f(pl)).ToList(); return v.Max() - v.Min() < 2.6 ? Num.Cm5(v.Max()) : $"{Num.Cm5(v.Min())}–{Num.Cm5(v.Max())}"; }
         var n = new List<string>
         {
-            $"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}. Shtresa mbrojtëse {Num.F(p.Info.CoverWall / 10)} cm.",
+            $"Betoni {ConcreteClass.Text(p.Info, a.Stacks.SelectMany(s => s.Els.Select(e => (s.Mark, e))))}, çeliku {p.Info.Steel}. Shtresa mbrojtëse {Num.F(p.Info.CoverWall / 10)} cm.",
             $"Mbivendosja e vertikaleve mbi çdo soletë: Ø12 {Num.Cm(r.WallLap(12))} cm, Ø16 {Num.Cm(r.WallLap(16))} cm, Ø20 {Num.Cm(r.WallLap(20))} cm (EC2 8.7.3, α6 = 1.5).",
             "Vetëm stafa dhe lidhëse të mbyllura me grepa 135° (10Ø); asnjë lidhëse me një degë.",
             $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Every(x => x.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Every(x => x.SNorm)} cm.{Axial(a, plans)}",

@@ -61,11 +61,22 @@ public static partial class PlanEdit
         if (op.Kind == PlanKinds.Loads) { PlanLoads.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.Midas) { PlanFixes.Apply(p, op, x.Res); return x.Res; }
         if (op.Kind == PlanKinds.WallGroup) { Analysis.WallGroups.Apply(p, op, x.Res); return x.Res; }
+        if (op.Kind == PlanKinds.Materials && op.Ids.Count > 0)
+        {
+            // klasa e betonit vetëm për elementet e zgjedhura
+            if (op.Concrete is not { Length: > 0 } cls || ConcreteClass.In(cls) is null) { x.Res.Error = "klasa e betonit nuk lexohet"; return x.Res; } var ids = op.Ids.ToHashSet(); var on = p.Elements.Where(e => ids.Contains(e.Id)).ToList();
+            if (on.Count == 0) { x.Res.Error = "elementi nuk gjendet në model"; return x.Res; }
+            foreach (var g in on.GroupBy(e => ConcreteClass.Of(p.Info, e)).Where(g => g.Key != cls)) x.Say(g.First(), g.Count() == 1 ? "betoni" : $"betoni i {g.Count()} elementeve", $"{g.Key} → {cls}", Impact.Info);
+            foreach (var e in on) ConcreteClass.Set(e, cls); return x.Res;
+        }
         if (op.Kind == PlanKinds.Materials)
         {
             // kopje: Info është i përbashkët me burimin
             var now = p.Info.Copy(); now.ModelConcrete = now.ModelSteel = null; if (op.Concrete is { Length: > 0 } cc) now.Concrete = cc; if (op.Steel is { Length: > 0 } ss) now.Steel = ss;
-            if (now.Concrete != p.Info.Concrete) x.Res.Effects.Add(new PlanEffect("", "Betoni", $"{p.Info.Concrete} → {now.Concrete}", "")); if (now.Steel != p.Info.Steel) x.Res.Effects.Add(new PlanEffect("", "Hekuri", $"{p.Info.Steel} → {now.Steel}", "")); p.Info = now; return x.Res;
+            if (now.Concrete != p.Info.Concrete) x.Res.Effects.Add(new PlanEffect("", "Betoni", $"{p.Info.Concrete} → {now.Concrete}", ""));
+            // elementet me klasën e mëparshme të projektit e ndjekin; ato me klasë të vetën mbeten
+            if (now.Concrete != p.Info.Concrete) { string was = p.Info.Concrete; int own = 0; foreach (var e in p.Elements) if (ConcreteClass.In(e.Material) is { } mc) { if (mc == was) ConcreteClass.Set(e, now.Concrete); else if (mc != now.Concrete) own++; } if (own > 0) x.Res.Effects.Add(new PlanEffect("", "Betoni i vet", $"{own} elemente mbajnë klasën e tyre", "")); }
+            if (now.Steel != p.Info.Steel) x.Res.Effects.Add(new PlanEffect("", "Hekuri", $"{p.Info.Steel} → {now.Steel}", "")); p.Info = now; return x.Res;
         }
         if (op.Kind == PlanKinds.Grids)
         {

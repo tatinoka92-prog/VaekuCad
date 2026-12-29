@@ -43,7 +43,7 @@ public sealed partial class WallBench
 
     WallBench(VkProject p, Walls.Result res, WallStack s, HandWall hand, Urim r)
     {
-        P = p; _res = res; S = s; _hand = hand; _r = r; Key = WallDetailer.Key(s); if (s.Storeys.SelectMany(t => t.Els).Any(e => e.Rebar.Any(x => x.Origin != "auto"))) Locked = "Armimi i këtij muri vjen nga Revit: ndryshohet në Revit.";
+        P = p; _res = res; S = s; _hand = hand; _r = r.Of(s.Els); Key = WallDetailer.Key(s); if (s.Storeys.SelectMany(t => t.Els).Any(e => e.Rebar.Any(x => x.Origin != "auto"))) Locked = "Armimi i këtij muri vjen nga Revit: ndryshohet në Revit.";
         _near = res.Stacks.Where(o => ReferenceEquals(o, s) || s.Joints.Any(j => ReferenceEquals(j.Other, o)) || o.Joints.Any(j => ReferenceEquals(j.Other, s))).ToList();
         _plans = _near.ToDictionary(o => o, o => WallDetailer.Plan(p, res, o, r), (IEqualityComparer<WallStack>)ReferenceEqualityComparer.Instance); Pl = _plans[s]; if (Locked.Length == 0 && s.Storeys.All(t => t.Bars.Count == 0)) Put();
     }

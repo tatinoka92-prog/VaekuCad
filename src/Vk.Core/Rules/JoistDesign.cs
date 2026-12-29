@@ -194,7 +194,7 @@ public static partial class JoistDesign
             if (pns.Count == 0) continue;
             string name = fl.Levels.Count > 1 ? $"{fl.Levels[0].Name} ÷ {fl.Levels[^1].Name}" : fl.Levels.FirstOrDefault()?.Name ?? Num.Level(fl.Z);
             var jf = new JoistFloor { Fl = fl, Name = name, Same = fl.Copies };
-            for (int i = 0; i < pns.Count; i++) jf.Panels.Add(Geometry(p, r.WithJoist(pns[i].S.Joist), fl, obstacles, pns[i], i));
+            for (int i = 0; i < pns.Count; i++) jf.Panels.Add(Geometry(p, r.WithJoist(pns[i].S.Joist).With(pns[i].S.Concrete), fl, obstacles, pns[i], i));
             foreach (var g in jf.Panels.GroupBy(x => x.S.Id).Where(g => g.Count() > 1))
             {
                 int nr = 0;
@@ -271,7 +271,7 @@ public static partial class JoistDesign
                 if (pn.Zones.Select(z => z.Top[1 - z.Tip]).OrderByDescending(t => t.N * Urim.Area(t.D)).FirstOrDefault() is { N: > 0 } zt) p.Chosen[$"{Kind}:{pn.Key}"]["konsola"] = $"{zt.N}Ø{zt.D}";
             }
             Group(jf);
-            Bars(r, jf);
+            Bars(r.Lowest(jf.Panels.Select(x => x.S.Concrete)), jf);
             res.Add(jf);
         }
         // katet me të njëjtat panele dhe brinjë (p.sh. KATI 1 dhe KATI 2 ÷ 3 që ndryshojnë vetëm diku tjetër): një fletë
@@ -720,7 +720,7 @@ public static partial class JoistDesign
         int n = 0;
         foreach (var pn in jf.Panels.OrderByDescending(x => x.Cross ? 0 : 1).ThenBy(x => -x.C.Y).ThenBy(x => x.C.X))
         {
-            pn.Sig = (pn.Cross ? "K" : "N") + string.Join("/", pn.Dirs.Concat(pn.Zones).Select(DirSig)) + $"/{pn.MeshDia}/{pn.Spec}";
+            pn.Sig = (pn.Cross ? "K" : "N") + string.Join("/", pn.Dirs.Concat(pn.Zones).Select(DirSig)) + $"/{pn.MeshDia}/{pn.Spec}{(pn.S.Concrete.Length > 0 ? "/" + pn.S.Concrete : "")}";
             var t = jf.Types.FirstOrDefault(x => x.Rep.Sig == pn.Sig);
             if (t is null) { t = new JoistType { Mark = $"TR{++n}" }; jf.Types.Add(t); }
             t.Panels.Add(pn);

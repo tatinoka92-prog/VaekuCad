@@ -94,7 +94,6 @@ public static class BeamSheet
         var lines = Beams.Lines(p);
         var groups = Beams.Group(lines).Where(g => g.Rep.Rebar.Any(x => !BeamPart.IsStirrup(x.Part)) && (only is null || only.Contains(g.Mark))).ToList();
         opt ??= SheetOptions.Auto;
-        var notes = Notes(p, r);
         const string plantedNote = "Kolonat / muret mbi tra: ankerat zbresin deri te hekuri poshtë i traut, me këmbë brenda stafave (lbd); nën to stafa të dendura " +
                                    "në gjatësinë e tyre + 2h nga secila anë dhe pa mbivendosje të shufrave kryesore (EC2 8.4; EC8 5.4.3.1.2(2); EC8 4.2.3.3 parregullsi në lartësi).";
         var fmts = Formats.HOR.Where(f => f.W <= MaxFormat(r).W + 1 && f.W >= Math.Min(MinFormat(r).W, MaxFormat(r).W) - 1).ToArray();
@@ -102,7 +101,7 @@ public static class BeamSheet
         void Add(Sheet sh, IEnumerable<Item> its, bool split = false)
         {
             sh.Code = nextCode();
-            sh.Notes.AddRange(notes);
+            sh.Notes.AddRange(Notes(p, r, its.Select(it => it.G)));
             // vetëm në fletët ku ka tra që mban kolonë / mur
             if (its.Any(it => it.G.Lines.Any(l => l.Planted.Count > 0))) sh.Notes.Add(plantedNote);
             if (Camber(p, its, r) is { } up) sh.Notes.Add(up);
@@ -1628,13 +1627,13 @@ public static class BeamSheet
         return l.Count == 0 ? null : "Kallëpi ngrihet në mes të dritës (te konsoli te maja), për uljen (EC2 7.4.1): " + string.Join("; ", l.GroupBy(x => x.Up).OrderByDescending(x => x.Key).Select(x => $"{string.Join(", ", x.Select(q => q.Mark))} – {Num.F(x.Key / 10, "0.#")} cm")) + ".";
     }
 
-    static List<string> Notes(VkProject p, Urim r)
+    static List<string> Notes(VkProject p, Urim r, IEnumerable<BeamGroup> on)
     {
         var i = p.Info;
         int d0 = r.BeamDia.Min();
         return new List<string>
         {
-            $"Betoni {i.Concrete ?? "C30/37"}, çeliku {i.Steel}; shtresa mbrojtëse e trarëve {Num.Cm5(i.CoverBeam)} cm.",
+            $"Betoni {ConcreteClass.Text(i, on.SelectMany(g => g.Rep.Elements.Select(e => (g.Mark, e))))}, çeliku {i.Steel}; shtresa mbrojtëse e trarëve {Num.Cm5(i.CoverBeam)} cm.",
             $"Copat vazhduese mbulojnë dy akse; poshtë mbivendosen mbi mbështetje, sipër në mes të hapësirës (EC2 8.7.3, α6 = 1.5; sipër lidhje e dobët).",
             "Shtesat sipër shtrihen 0.3·L nga aksi (≥ ankorimi); në skajet kthehen poshtë në kolonë.",
             $"Stafa e parë 5 cm nga faqja e kolonës; zona e dendur ≥ hw (DCM) / 1.5hw (DCH) dhe ≥ ln/4; te mbivendosjet hapi ≤ min(b/4; 10 cm) (EC8 5.6.3).",

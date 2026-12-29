@@ -162,6 +162,8 @@ public sealed class StairCaseDesign
     /// <summary>Vendi sipas akseve, vetëm kur e njëjta markë ka në këtë kat edhe një shkallë tjetër me armim ndryshe.</summary>
     public string At { get; set; } = "";
     public string Key { get; set; } = "";
+    /// <summary>Betoni i llogaritjes: klasa më e ulët e krahëve dhe e pushimeve.</summary>
+    public string Concrete { get; init; } = "";
     public List<string> Warnings { get; } = new();
     public IEnumerable<PitBar> Bars => Flights.SelectMany(f => f.Bars).Concat(LandingBars);
     public double Weight => Bars.Sum(b => b.Weight) * Same;
@@ -424,31 +426,33 @@ public static class StairDesign
             var levels = book.Of(Tower(p, fl[0]));
             double z0 = fl.Min(f => f.Z0), z1 = fl.Max(f => f.Z1);
             var to = levels.FirstOrDefault(l => Math.Abs(l.Elev - z1) < 60)?.Name ?? Num.Level(z1);
-            var sc = new StairCaseDesign { Mark = fl[0].Mark, Level = fl[0].Level, LevelTo = to, Z0 = z0, Z1 = z1 };
+            var lands = fl.SelectMany(f => new[] { f.Lower, f.Upper }).Where(x => x.Landing).GroupBy(x => x.Id).Select(g => g.First()).ToList();
+            var rc = r.Of(p, fl.Select(f => f.Id).Concat(lands.Select(l => l.Id)));
+            var sc = new StairCaseDesign { Concrete = rc.Concrete ?? "", Mark = fl[0].Mark, Level = fl[0].Level, LevelTo = to, Z0 = z0, Z1 = z1 };
             var man = Hand(p.Manual, sc.Mark, fl.Select(f => f.Id));
             for (int i = 0; i < fl.Count; i++)
             {
-                var fd = Design(p, r, fl[i], i, man);
+                var fd = Design(p, rc, fl[i], i, man);
                 if (fd.Fail)
                 {
                     for (double t = Math.Ceiling(fl[i].T / 10 + 0.05) * 10; t <= fl[i].T + 200 && fd.TNeed == 0; t += 10)
-                        if (!Design(p, r, fl[i].At(t), i, man).Fail) fd.TNeed = t;
+                        if (!Design(p, rc, fl[i].At(t), i, man).Fail) fd.TNeed = t;
                     fd.Warnings.Insert(0, $"krahu {fd.Cut} nuk kalon me t = {Num.Cm(fl[i].T)} cm (l = {fd.L / 1000:0.00} m; {fd.Why}): " +
                         (fd.TNeed > 0 ? $"duhen t = {Num.Cm(fd.TNeed)} cm – rrite pllakën te modeli ose shto një mbështetje." : "nuk mjafton as pllaka më e trashë; ndrysho skemën ose hekurin."));
                 }
                 sc.Flights.Add(fd);
                 sc.Ids.Add(fl[i].Id);
             }
-            foreach (var ld in fl.SelectMany(f => new[] { f.Lower, f.Upper }).Where(x => x.Landing).GroupBy(x => x.Id).Select(g => g.First()))
+            foreach (var ld in lands)
             {
                 sc.Landings.Add(ld);
                 sc.Ids.Add(ld.Id);
             }
             sc.Storeys.Add((sc.Level, z0, z1));
             sc.Levels.Add(sc.Level); sc.StoreyFlights.Add(fl.Select(f => f.Id).ToList());
-            Number(sc, r);
+            Number(sc, rc);
             foreach (var f in sc.Flights) foreach (var w in f.Warnings) if (!sc.Warnings.Contains(w)) sc.Warnings.Add(w);
-            sc.Key = Signature(sc);
+            sc.Key = rc.Own + Signature(sc);
             // zgjedhja e pluginit (redaktori)
             if (sc.Flights.Count > 0 && told.Add(sc.Mark))   // kati i parë i shkallës
                 p.Chosen[$"{Kind}:{Key(sc.Mark)}"] = Chosen(sc.Flights[0]);

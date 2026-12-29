@@ -19,11 +19,11 @@ public static partial class RuleBook
         yield return new()
         {
             Id = "RG-02", Group = General, Title = "Betoni", Clause = "EC8 5.4.1.1(1)P, 5.5.1.1(1)P",
-            Text = "Elementet sizmike parësore: jo nën C16/20 në DCM, jo nën C20/25 në DCH. \"Nga projekti\" = klasa e Revit-it ose e MIDAS-it.",
+            Text = "Elementet sizmike parësore: jo nën C16/20 në DCM, jo nën C20/25 në DCH. \"Nga projekti\" = çdo element me klasën e vet nga Revit-i, MIDAS-i ose plani; trau, muri dhe kati i soletës llogariten me klasën më të ulët të pjesëve të tyre. Një klasë e zgjedhur këtu vlen për gjithë projektin.",
             Fields = new[] { F.Pick("Concrete", "Klasa e betonit", Concretes) }, How = RuleHow.Checked,
             Shown = r => $"{r.Concrete ?? "nga projekti"}  (≥ {(Dch(r) ? "C20/25" : "C16/20")})",
             Bad = r => If(r.Concrete is not null && r.Fck < (Dch(r) ? 20 : 16), $"nën {(Dch(r) ? "C20/25" : "C16/20")}"),
-            Model = (_, r) => One(r.Fck < (Dch(r) ? 20 : 16) ? r.Concrete ?? "?" : null),
+            Model = (p, r) => One(string.Join(", ", ConcreteClass.Kinds(p.Info, p.Elements).Where(k => Eurocode.Fck(k.Class) < (Dch(r) ? 20 : 16)).Select(k => $"{k.Class} te {k.What}")) is { Length: > 0 } low ? low : null),
         };
         yield return new()
         {

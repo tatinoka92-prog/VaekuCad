@@ -369,7 +369,7 @@ public static class Checker
 
     internal static ElementCheck Column(VkProject p, ColumnStack s, int i, Urim r)
     {
-        var st = s.Storeys[i];
+        var st = s.Storeys[i]; r = r.Of(st.Col);
         var sec = st.Sec;
         double cover = p.Info.CoverColumn, ac = sec.Area;
         var ec = new ElementCheck
@@ -502,7 +502,7 @@ public static class Checker
         // 7. mbivendosja me katin sipër: çdo shufër që fillon mbi soletë ka shoqe (shufër poshtë e kthyer ose ankera)
         if (i < s.Storeys.Count - 1)
         {
-            var up = s.Storeys[i + 1];
+            var up = s.Storeys[i + 1]; var rl = r.Of(new[] { st.Col, up.Col });      // mbivendosja: betoni më i dobët i dy kateve
             if (up.Long.Count > 0)
             {
                 double zs = up.Z0 + 10;
@@ -510,7 +510,7 @@ public static class Checker
                 var fresh = at.Where(b => b.Set.Curve.Min(q => q.Z) >= up.Z0 - 1).ToList();      // fillojnë te soleta
                 var old = at.Where(b => b.Set.Curve.Min(q => q.Z) < up.Z0 - 1).ToList();         // vijnë nga poshtë
                 double dl = Math.Max(dMax, up.Long.Select(x => x.Dia).DefaultIfEmpty(dMax).Max());
-                double need = r.Lap(dl);
+                double need = rl.Lap(dl);
                 if (fresh.Count == 0)
                     ec.Lines.Add(new($"Mbivendosja mbi {st.TopName}", $"EC2 8.7.3 (α6={r.LapAlpha6:0.0})", "e vazhdueshme", $"≥ {need:0} mm ({need / dl:0}Ø)", true));
                 else
@@ -521,7 +521,7 @@ public static class Checker
                         var mate = old.Where(o => (o.At - b.At).Len <= (o.Dia + b.Dia) / 2 + 30).OrderBy(o => (o.At - b.At).Len).FirstOrDefault();
                         if (mate.Set is null) { alone++; continue; }
                         double o1 = Math.Min(mate.Set.Curve.Max(q => q.Z), b.Set.Curve.Max(q => q.Z)) - up.Z0;
-                        double n1 = r.Lap(Math.Max(mate.Dia, b.Dia));
+                        double n1 = rl.Lap(Math.Max(mate.Dia, b.Dia));
                         if (o1 - n1 < worst) { worst = o1 - n1; ov = o1; need = n1; dl = Math.Max(mate.Dia, b.Dia); }
                     }
                     if (alone > 0)
@@ -539,7 +539,7 @@ public static class Checker
         if (starters.Count > 0)
         {
             double anc = starters.Min(x => LengthBelow(x.Curve, st.Z0));
-            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * r.Anchorage(starters.Max(x => x.Dia)), 10);
+            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * Columns.InJoint(r, s.Storeys[i - 1]).Anchorage(starters.Max(x => x.Dia)), 10);
             ec.Lines.Add(new("Ankorimi i ankerave poshtë soletës" + (kt > 1 ? " (tërheqje: +50%)" : ""), kt > 1 ? "EC2 8.4.4, EC8 5.6.2.1(2)" : "EC2 8.4.4", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
                 $"zgjat ankerat poshtë (lbd = {need:0} mm)"));
         }
@@ -549,7 +549,7 @@ public static class Checker
             // vetëm shufrat që fillojnë në themel (copat e zhvendosura të katit fillojnë më lart)
             var inFound = st.Long.Where(x => x.Curve.Min(q => q.Z) < s.FoundTop + 1).DefaultIfEmpty(st.Long.FirstOrDefault()).Where(x => x is not null).ToList();
             double anc = inFound.Count > 0 ? inFound.Min(x => LengthBelow(x!.Curve, s.FoundTop)) : 0;
-            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * r.Anchorage(dMax), 10); string ten = kt > 1 ? " (tërheqje: +50%)" : "", tref = kt > 1 ? ", EC8 5.6.2.1(2)" : "";
+            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * Columns.InBase(r, s, st).Anchorage(dMax), 10); string ten = kt > 1 ? " (tërheqje: +50%)" : "", tref = kt > 1 ? ", EC8 5.6.2.1(2)" : "";
             if (s.OnTransferBeam && s.Foundation is { } tb)
             {
                 ec.Lines.Add(new($"Ankorimi në traun transferues {tb.B / 10:0}x{tb.H / 10:0}{ten}", "EC2 8.4.4, EC2 9.2.5" + tref, $"{anc:0} mm", $"≥ {need:0} mm",
@@ -601,7 +601,7 @@ public static class Checker
         if (ending.Count > 0)
         {
             double anc = ending.Min(x => LengthAbove(x.Curve, st.Z1 - st.JointDepth));
-            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * r.Anchorage(dMax), 10);
+            double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * Columns.InJoint(r, st).Anchorage(dMax), 10);
             ec.Lines.Add(new((i == s.Storeys.Count - 1 ? "Ankorimi në majë (nyja e fundit)" : $"Ankorimi në nyje i shufrave që ndalojnë ({st.TopName})") + (kt > 1 ? " (tërheqje: +50%)" : ""),
                 kt > 1 ? "EC2 8.4.4, EC8 5.6.2.1(2)" : "EC2 8.4.4 / EC8 5.6.2.2", $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10,
                 $"zgjat kthimin në majë (lbd = {need:0} mm)"));
@@ -836,7 +836,7 @@ public static class Checker
     {
         var st = s.Storeys[j];
         bars ??= Columns.BarsAt(s, st, Columns.CutZ(st, r)).Select(b => (b.At, b.Dia)).ToList();
-        return bars.Count == 0 ? 0 : Capacity.MRcMin(st.Sec, bars, st.Col.Req, d, r);
+        return bars.Count == 0 ? 0 : Capacity.MRcMin(st.Sec, bars, st.Col.Req, d, r.Of(st.Col));
     }
 
     /// <summary>
@@ -946,7 +946,7 @@ public static class Checker
             $"{gap:0} mm", $"≤ {lim:0} mm", gap <= lim + 5, "vazhdo stafat e zonës kritike brenda nyjes"));
         if (r.Class != Ductility.DCH || Capacity.JointBeams(p, s, st, r) is not { Count: > 0 } jb) return;
         // DCH: νd i kolonës sipër nyjes
-        double nud = i + 1 < s.Storeys.Count && s.Storeys[i + 1].Col.Req is { NEd: > 0 } qu ? Confinement.Nu(qu.NEd, s.Storeys[i + 1].Sec.Area, r) : 0;
+        double nud = i + 1 < s.Storeys.Count && s.Storeys[i + 1].Col.Req is { NEd: > 0 } qu ? Confinement.Nu(qu.NEd, s.Storeys[i + 1].Sec.Area, r.Of(s.Storeys[i + 1].Col)) : 0;
         var hoops = HoopsAt(s, st, st.Z1 - jd / 2).Select(h => Restraint.FromPolyline(h)).ToList();
         foreach (var (name, dg) in Capacity.Dirs(s, jb))
         {
@@ -1133,7 +1133,7 @@ public static class Checker
 
     static ElementCheck Beam(VkProject p, Element e, Urim r)
     {
-        var a = e.P1.XY; var bpt = e.P2.XY;
+        r = r.Of(e); var a = e.P1.XY; var bpt = e.P2.XY;
         var ec = new ElementCheck
         {
             Cat = Cat.Beam, Mark = e.Mark.Length > 0 ? e.Mark : e.Type, Where = $"{GridRef.Label(p, a)} – {GridRef.Label(p, bpt)}",
@@ -1245,6 +1245,7 @@ public static class Checker
     /// </summary>
     internal static ElementCheck BeamSpan(VkProject p, BeamLine ln, BeamSpan sp, Urim r)
     {
+        r = r.Of(ln.Elements);
         if (Beams.Flips(ln))
         {
             // trau i themelit punon si tra i kthyer përmbys: kontrollohet i pasqyruar, me fjalët sipër ↔ poshtë të kthyera
@@ -1422,7 +1423,7 @@ public static class Checker
             double rmax = Eurocode.RhoMax(rc, r.Fck, r.Fyk, r.MuPhi);
             // ρ' i anës së shtypur: poshtë kur sipër tërhiqet (momenti negativ te nyja)
             double nud = Beams.NuJoint(p, sup, ln.TopAtSupport(sup), r);
-            double dmax = Eurocode.JointBarMax(sup.W, r.Fck, r.Fyk, r.Class == Ductility.DCH, interior, rc / rmax, nud);
+            double dmax = Eurocode.JointBarMax(sup.W, BeamAnchor.In(r, ln, sup).Fck, r.Fyk, r.Class == Ductility.DCH, interior, rc / rmax, nud);
             double dPass = lng.Where(x => x.Part != BeamPart.Side && x.Curve.Min(c => ln.SOf(c)) < sup.S + sup.W / 2 - 1 && x.Curve.Max(c => ln.SOf(c)) > sup.S - sup.W / 2 + 1)
                               .Select(x => x.Dia).DefaultIfEmpty(0).Max();
             if (dPass <= 0) continue;
@@ -1765,7 +1766,7 @@ public static class Checker
 
     static ElementCheck Wall(VkProject p, Element e, Urim r, Element src, List<(P2 A, P2 B)> cols)
     {
-        var a = e.P1.XY; var b = e.P2.XY;
+        r = r.Of(e); var a = e.P1.XY; var b = e.P2.XY;
         var ec = new ElementCheck
         {
             Cat = Cat.Wall, Mark = e.Mark.Length > 0 ? e.Mark : e.Type, Where = $"{GridRef.Label(p, a)} – {GridRef.Label(p, b)}",
@@ -1861,7 +1862,7 @@ public static class Checker
         {
             double top = Math.Max(cb.P1.Z, cb.P2.Z);
             var an = e.Rebar.Where(x => x.Part == WallPart.Starter).ToList();
-            double dA = an.Select(x => x.Dia).DefaultIfEmpty(12).Max(), need = r.Anchorage(dA);
+            double dA = an.Select(x => x.Dia).DefaultIfEmpty(12).Max(), need = r.Of(new[] { e, cb }).Anchorage(dA);
             double anc = an.Count > 0 ? an.Min(x => LengthBelow(x.Curve, top)) : 0;
             ec.Lines.Add(new($"Ankerat në traun {(cb.Mark.Length > 0 ? cb.Mark + " " : "")}{cb.B / 10:0}x{cb.H / 10:0} (muri mbi tra)", "EC2 8.4.4, EC2 9.2.5",
                 $"{anc:0} mm", $"≥ {need:0} mm", anc >= need - 10, $"zgjat ankerat deri te hekuri poshtë i traut ose rrit lartësinë e traut (lbd = {need:0} mm)"));
@@ -1873,7 +1874,7 @@ public static class Checker
 
     internal static ElementCheck Panel(VkProject p, Element e, Urim r, bool foundation)
     {
-        double zt = e.Outline.Count > 0 ? e.Outline[0].Z : e.P1.Z;
+        r = r.Of(e); double zt = e.Outline.Count > 0 ? e.Outline[0].Z : e.P1.Z;
         var box = Box.Empty; foreach (var q in e.Outline) box.Add(q.XY);
         var at = e.Outline.Count > 0 ? new P2((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2) : e.P1.XY;
         var ec = new ElementCheck

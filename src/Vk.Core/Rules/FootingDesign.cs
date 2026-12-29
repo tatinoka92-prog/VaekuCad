@@ -16,6 +16,8 @@ namespace Vk.Core.Rules;
 /// </summary>
 public sealed class FootingDesign
 {
+    /// <summary>Klasa e betonit kur ndryshon nga ajo e projektit (përndryshe bosh): elementet me klasa të ndryshme janë tipe të ndryshme.</summary>
+    public string Concrete { get; init; } = "";
     public string Mark { get; set; } = "TH1";
     /// <summary>"i veçuar", "i përbashkët", "ekscentrik" ose "shirit" (nën mur).</summary>
     public string Kind { get; set; } = "i veçuar";
@@ -112,7 +114,7 @@ public sealed class FootingDesign
     /// <summary>Gjeometria dhe armimi i njëjtë (±10 mm), edhe kur themeli është i rrotulluar 90°/180°/270°.</summary>
     public bool Matches(FootingDesign o)
     {
-        if (Kind != o.Kind || Math.Abs(H - o.H) > 10 || Bars.Count != o.Bars.Count) return false;
+        if (Concrete != o.Concrete || Kind != o.Kind || Math.Abs(H - o.H) > 10 || Bars.Count != o.Bars.Count) return false;
         if (IsStrip)
             return Math.Abs(Lv - o.Lv) <= 10 && Math.Abs(WallT - o.WallT) <= 10 && Math.Abs(Math.Abs(WallV) - Math.Abs(o.WallV)) <= 10
                    && DiaV == o.DiaV && Math.Abs(SV - o.SV) < 1 && LongN == o.LongN && LongDia == o.LongDia && Math.Abs(RibH - o.RibH) <= 10;
@@ -252,13 +254,13 @@ public static class Footings
         var ties = p.Elements.Where(IsTie).ToList();
         var strap = new Dictionary<string, (double M, double V, double E, P2 At)>();
         var one = new List<FootingDesign>();
-        foreach (var f in p.Elements.Where(IsPad)) one.Add(Pad(p, r, f, cols, ties, strap));
+        foreach (var f in p.Elements.Where(IsPad)) one.Add(Pad(p, r.Of(f), f, cols, ties, strap));
         var pads = Group(one, "TH", log);
         foreach (var fd in pads) foreach (var id in fd.Ids) { var e = p.Elements.First(x => x.Id == id); e.Mark = fd.Mark; }
 
         GroundBeams.Solve(p, r, log);
         var sOne = new List<FootingDesign>();
-        foreach (var f in p.Elements.Where(IsStrip)) sOne.Add(Strip(p, r, f));
+        foreach (var f in p.Elements.Where(IsStrip)) sOne.Add(Strip(p, r.Of(f), f));
         var strips = new List<FootingDesign>();
         foreach (var s in sOne.OrderByDescending(x => x.Lv).ThenByDescending(x => Math.Round(x.SigmaSls, 1)))   // përfaqësuesi: më i ngarkuari
         {
@@ -271,7 +273,7 @@ public static class Footings
         for (int i = 0; i < strips.Count; i++)
         {
             strips[i].Mark = $"TS{i + 1}";
-            StripPositions(strips[i], r);
+            StripPositions(strips[i], r.With(strips[i].Concrete));
             foreach (var id in strips[i].Ids) p.Elements.First(x => x.Id == id).Mark = strips[i].Mark;
             foreach (var w in strips[i].Warnings) log?.Add($"Shiriti {strips[i].Mark}: {w}");
         }
@@ -328,7 +330,7 @@ public static class Footings
         P2 L(P2 g) => new((g - o).Dot(u), (g - o).Dot(u.Perp));
         var fd = new FootingDesign
         {
-            O = o, U = u, Outline = poly.Select(L).ToList(), H = h, ZTop = top, Cover = p.Info.CoverFoundation,
+            Concrete = r.Own, O = o, U = u, Outline = poly.Select(L).ToList(), H = h, ZTop = top, Cover = p.Info.CoverFoundation,
             Columns = above.Select(c => Analysis.Beams.ColumnFootprint(c).Select(L).ToList()).ToList(),
             ColumnMarks = above.Select(c => c.Mark).ToList(),
             NCol = above.Select(c => c.Req?.Foot ?? 0).ToList(), NServe = above.Sum(c => c.Req?.Serve(r.SlsFactor) ?? 0), Served = above.Any(c => c.Req is { NSls: > 0 }),
@@ -828,7 +830,7 @@ public static class Footings
             o = mid;
             outline = new() { new(x0, -g0.Bf / 2), new(x1, -g0.Bf / 2), new(x1, g0.Bf / 2), new(x0, g0.Bf / 2) };
         }
-        var fd = new FootingDesign { Kind = "shirit", O = o, U = u, Outline = outline, H = h, ZTop = top, Cover = p.Info.CoverFoundation };
+        var fd = new FootingDesign { Kind = "shirit", Concrete = r.Own, O = o, U = u, Outline = outline, H = h, ZTop = top, Cover = p.Info.CoverFoundation };
         fd.Ids.Add(f.Id);
         fd.ManualV = p.Manual.Get(Kind, f.Id);
         fd.WallT = ws.Select(w => w.B).DefaultIfEmpty(250).Max();
@@ -994,7 +996,7 @@ public static class Footings
                 int i0 = (t.P1.XY - st.At).Len <= (t.P2.XY - st.At).Len ? 0 : 2;
                 top[i0] += asM; top[1] += asM * Math.Min(1, l / 2 / Math.Max(l - st.E, 1));
                 shear = st.V * 1000 / (0.9 * d * r.Fyd) * 1000;                    // mm²/m (cotθ = 1)
-                double mu = st.M * 1e6 / (b * d * d * r.Fcd);
+                double mu = st.M * 1e6 / (b * d * d * r.Of(t).Fcd);
                 if (mu > 0.295) bad.Add($"{(t.Mark.Length > 0 ? t.Mark : t.Id)} si tra balancues (M = {st.M:0} kNm, μ = {mu:0.00} > 0.295)");
             }
             for (int i = 0; i < 3; i++) { top[i] = Math.Max(top[i], asMin); bot[i] = Math.Max(bot[i], asMin); }

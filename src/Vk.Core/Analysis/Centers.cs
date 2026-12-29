@@ -182,7 +182,6 @@ internal sealed class BlockMatrix
 /// <summary>Korniza e reduktuar. Njësitë: kN, m, rad; pikat e planit mbeten në mm deri te elementet.</summary>
 internal sealed class CenterSolve
 {
-    static readonly Regex ClassRx = new(@"C\s?(\d{2})\s?/\s?(\d{2})", RegexOptions.IgnoreCase);
     /// <summary>Sa nga gjerësia e soletës punon me trarin, dhe sa kur soleta mbështetet direkt te kolonat.</summary>
     internal static double WithBeam = 1.0, Flat = 0.5;
 
@@ -200,7 +199,7 @@ internal sealed class CenterSolve
 
     public CenterSolve(VkProject p, Urim r, Centers.Cache? cache) { _p = p; _r = r; _cache = cache; _b = new StructBuild(p, r, new StructOptions { Merge = r.AnalyticMerge, Ask = r.AnalyticAsk, Mesh = r.MeshStep, Cracked = r.CrackedE }).Lines(); Lap("vijat"); }
     void Lap(string s) { _time.Add($"{s} {_w.ElapsedMilliseconds}"); _w.Restart(); }
-    double Ec(Element? e) => StructModel.Ecm(e is not null && ClassRx.Match(e.Material ?? "") is { Success: true } x ? $"C{x.Groups[1].Value}/{x.Groups[2].Value}" : _r.Concrete ?? "C30/37") * 1000;
+    double Ec(Element? e) => StructModel.Ecm(_r.ClassOf(e)) * 1000;
 
     sealed record Piece(Element E, int K0, int K1, int[] Pts, Func<P2, double>? U);
     readonly List<Piece> _cols = new(), _walls = new();

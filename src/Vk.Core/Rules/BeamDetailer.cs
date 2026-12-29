@@ -73,6 +73,7 @@ public static class BeamDetailer
     /// <returns>Pesha e kontrolleve që nuk kalojnë; 0 = të gjitha kalojnë.</returns>
     static int Lay(VkProject p, BeamLine ln, Urim r, List<string> log)
     {
+        r = r.Of(ln.Elements);
         (Job J, List<string> Notes, List<Checks.CheckLine> Bad) Try(Wish w)
         {
             foreach (var e in ln.Elements) e.Rebar.RemoveAll(x => x.Origin == "auto");
@@ -253,7 +254,7 @@ public static class BeamDetailer
             foreach (var x in sup.Where(x => x.Kind == SupportKind.Column))
             {
                 bool interior = spans.Count(s => s.Left == x || s.Right == x) >= 2;
-                dJoint = Math.Min(dJoint, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, interior, 0.6, Nu(x)));
+                dJoint = Math.Min(dJoint, Eurocode.JointBarMax(x.W, BeamAnchor.In(r, ln, x).Fck, r.Fyk, dch, interior, 0.6, Nu(x)));
             }
             // ---------------- kërkesa poshtë
             var bNeed = spans.Select((s, i) =>
@@ -322,7 +323,7 @@ public static class BeamDetailer
                     foreach (var s in spans.Where(s => s.Left == x || s.Right == x))
                     {
                         double rc = RowAs(BotN(s, dB), dB, Corners(s)) / (s.B * (s.H - c - dst - 8));
-                        real = Math.Min(real, Eurocode.JointBarMax(x.W, r.Fck, r.Fyk, dch, spans.Count(o => o.Left == x || o.Right == x) >= 2,
+                        real = Math.Min(real, Eurocode.JointBarMax(x.W, BeamAnchor.In(r, ln, x).Fck, r.Fyk, dch, spans.Count(o => o.Left == x || o.Right == x) >= 2,
                                                                    rc / Eurocode.RhoMax(rc, r.Fck, r.Fyk, r.MuPhi), Nu(x)));
                     }
                 if (Math.Max(dT, Math.Max(dE, dB)) <= real + 0.05 || real >= dJoint || wish.Dia > 0 || dias[0] <= r.BeamDia.Min()) break;
@@ -553,7 +554,7 @@ public static class BeamDetailer
         {
             var other = side > 0 ? RightOf(x) : LeftOf(x);
             // zgjatimi i drejtë në kafazin fqinj: lbd pa zvogëlimin për kthesë (α1 = 1.0)
-            double lbd = Num.Up(Eurocode.Anchorage(d, r.Fck, r.Fyk, bent: false), 50);
+            double lbd = Num.Up(Eurocode.Anchorage(d, BeamAnchor.In(r, ln, x).Fck, r.Fyk, bent: false), 50);
             double zr = Zr(own, face, depth);
             double cv = c + dst + d / 2.0;
             bool Inside(double s)

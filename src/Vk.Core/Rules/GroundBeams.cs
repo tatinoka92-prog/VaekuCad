@@ -270,7 +270,7 @@ public static class GroundBeams
         }
 
         var lines = new List<Line>(); var knownOf = new List<bool>();
-        double ecm = 22000 * Math.Pow((r.Fck + 8) / 10.0, 0.3);
+        double Ecm(Element e) => 22000 * Math.Pow((r.Of(e).Fck + 8) / 10.0, 0.3);
         foreach (var ln in bls)
         {
             int n = Math.Clamp((int)Math.Ceiling(ln.Length / 100), 20, 1500);
@@ -279,7 +279,7 @@ public static class GroundBeams
             {
                 var sp = ln.SpanAt((q.X[i] + q.X[i + 1]) / 2); var g = sp.El.Ground;
                 q.B[i] = Math.Max(sp.B, g?.Bf ?? 0);
-                q.EI[i] = ecm * Inertia(sp.B, sp.H, g?.Bf ?? 0, g?.Hf ?? 0);
+                q.EI[i] = Ecm(sp.El) * Inertia(sp.B, sp.H, g?.Bf ?? 0, g?.Hf ?? 0);
             }
             lines.Add(q);
         }
@@ -427,7 +427,7 @@ public static class GroundBeams
     /// </summary>
     static GroundSpan Demand(VkProject p, Urim r, Line q, (double[] Mp, double[] Mn, double[] V) env, BeamSpan sp)
     {
-        double c = p.Info.CoverFoundation, d = sp.H - c - r.StirrupDia - 12, bw = sp.B;
+        r = r.Of(sp.El); double c = p.Info.CoverFoundation, d = sp.H - c - r.StirrupDia - 12, bw = sp.B;
         double bf = sp.El.Ground?.Bf ?? 0, beff = Math.Max(bw, Math.Min(bf, bw + 0.2 * 0.7 * Math.Max(sp.L, 1000)));
         double asMin = r.TieRhoMin * bw * d, mu = 0;
         double As(double m, double b) { if (m <= 0) return 0; mu = Math.Max(mu, m / (b * d * d * r.Fcd)); return Footings.AsFor(m / 1e6, b, d, r, out _); }

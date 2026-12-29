@@ -138,6 +138,8 @@ public sealed class ProjectInfo
     /// <summary>Siç erdhën nga Revit/MIDAS, para se rregullat t'i zëvendësonin (null = ende të pazëvendësuara).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ModelConcrete { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ModelSteel { get; set; }
+    /// <summary>Klasën e betonit e japin rregullat: vlen për çdo element, edhe për ata me klasë të vetën te modeli.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool OneConcrete { get; set; }
     public double CoverColumn { get; set; } = 30;
     public double CoverBeam { get; set; } = 30;
     public double CoverWall { get; set; } = 25;
@@ -151,11 +153,12 @@ public sealed class ProjectInfo
     public ProjectInfo Copy() => (ProjectInfo)MemberwiseClone();
 
     /// <summary>
-    /// Një klasë betoni dhe çeliku kudo: ajo e rregullave (vk_rregullat.json) edhe në shënimet e fletëve, jo ajo që gjendet te
-    /// modeli (p.sh. betoni i varfër nga Revit-i). Kur rregulli hiqet, kthehet ajo e modelit.
+    /// Betoni dhe çeliku i rregullave (vk_rregullat.json) edhe në shënimet e fletëve, jo ai që gjendet te modeli (p.sh. betoni i varfër
+    /// nga Revit-i): një klasë për gjithë projektin. Kur rregulli hiqet, kthehen klasat e modelit, edhe ato të elementeve.
     /// </summary>
     public void Materials(string? concrete, string? steel)
     {
+        OneConcrete = concrete is not null;
         if (concrete is not null || ModelConcrete is not null) { ModelConcrete ??= Concrete; Concrete = concrete ?? ModelConcrete; }
         if (steel is not null || ModelSteel is not null) { ModelSteel ??= Steel; Steel = steel ?? ModelSteel; }
     }

@@ -16,6 +16,9 @@ public static class BeamAnchor
         public bool Ok => Have >= Need - 10;
     }
 
+    /// <summary>Rregullat për shufrën që ankorohet ose kalon te kjo mbështetje: betoni më i dobët i traut dhe i kolonës, murit a traut që e mban.</summary>
+    internal static Urim In(Urim r, BeamLine ln, BeamSupport s) => s.El is { } e ? r.Of(ln.Elements.Append(e)) : r;
+
     /// <param name="own">Shufrat gjatësore që punojnë në këtë hapësirë.</param>
     public static List<Row> Top(BeamLine ln, BeamSpan sp, IReadOnlyList<RebarSet> own, double cover, Urim r)
     {
@@ -30,7 +33,7 @@ public static class BeamAnchor
             double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap, side = 1e4;
             if (sup is { Kind: SupportKind.Column, El: { } col }) { var v = Beams.ColumnFootprint(col).Select(q => (q - ln.A).Dot(ln.V)).ToList(); side = Math.Min(v.Max(), -v.Min()) - sp.B / 2; }
             double A1(RebarSet x) => Math.Min(gap / 2, cover + r.StirrupDia + Math.Max(0, side)) > 3 * x.Dia ? 0.7 : 1;
-            double Lb(RebarSet x) => Eurocode.LbRqd(x.Dia, r.Fck, r.Fyk); double As(RebarSet x) => Math.Max(1, x.Count) * Urim.Area(x.Dia);
+            double fck = In(r, ln, sup).Fck; double Lb(RebarSet x) => Eurocode.LbRqd(x.Dia, fck, r.Fyk); double As(RebarSet x) => Math.Max(1, x.Count) * Urim.Area(x.Dia);
             // ankorohen ato me këmbë; të drejtat që mbarojnë te mbështetja dhe ato që kalojnë mbajnë pjesën e tyre
             var legs = ends.Any(b => b.Leg) ? ends.Where(b => b.Leg).ToList() : ends; var rest = cross.Except(legs).ToList();
             double prov = legs.Sum(b => As(b.Bar)), held = rest.Sum(b => As(b.Bar) * (b.Ends ? Math.Min(1, b.Len / Lb(b.Bar)) : 1));
@@ -59,7 +62,7 @@ public static class BeamAnchor
             double gap = Checks.Checker.ClearGap(ln, cross.Select(b => b.Bar).ToList(), face - dir * 50, r).Gap, side = 1e4;
             if (sup is { Kind: SupportKind.Column, El: { } col }) { var v = Beams.ColumnFootprint(col).Select(q => (q - ln.A).Dot(ln.V)).ToList(); side = Math.Min(v.Max(), -v.Min()) - sp.B / 2; }
             double A1(RebarSet x, bool leg) => leg && Math.Min(gap / 2, cover + r.StirrupDia + Math.Max(0, side)) > 3 * x.Dia ? 0.7 : 1;
-            double Lb(RebarSet x) => Eurocode.LbRqd(x.Dia, r.Fck, r.Fyk); double As(RebarSet x) => Math.Max(1, x.Count) * Urim.Area(x.Dia);
+            double fck = In(r, ln, sup).Fck; double Lb(RebarSet x) => Eurocode.LbRqd(x.Dia, fck, r.Fyk); double As(RebarSet x) => Math.Max(1, x.Count) * Urim.Area(x.Dia);
             var legs = ends.Any(b => b.Leg) ? ends.Where(b => b.Leg).ToList() : ends; var rest = cross.Except(legs).ToList();
             double prov = legs.Sum(b => As(b.Bar)), held = rest.Sum(b => As(b.Bar) * (b.Ends ? Math.Min(1, b.Len / Lb(b.Bar)) : 1)), fyd = r.Fyk / Eurocode.GammaS;
             double ved = sp.Req.F is { } f ? left ? f.VI : f.VJ : 0, tie = 1000 * Math.Abs(ved) * 0.5 * r.BeamCot / fyd;

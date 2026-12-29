@@ -39,7 +39,7 @@ public sealed partial class SlabBench
 
     SlabBench(VkProject p, PlanSheet.Floor fl, PlanSheet.SlabEl s, Urim r)
     {
-        P = p; Fl = fl; S = s; _r = r; _sup = fl.Supports; var mine = SlabHand.Of(p, fl); _old = mine.Select(h => h.Hand.Key).ToHashSet(); int n = 0;
+        P = p; Fl = fl; S = s; _r = r.Of(SlabDesign.Els(p, fl)); _sup = fl.Supports; var mine = SlabHand.Of(p, fl); _old = mine.Select(h => h.Hand.Key).ToHashSet(); int n = 0;
         _hands = mine.Select(h => { var c = h.Hand.Copy(); c.Key = h.Slab.Id; foreach (var q in c.Sets) q.Id = $"m{++n}"; return c; }).ToList();
         // rrjetat e vëna dikur nga paneli i fletës hyjnë këtu si rrjeta të gjithë soletës
         foreach (var e in fl.Slabs.Where(e => e.Id.Length > 0))

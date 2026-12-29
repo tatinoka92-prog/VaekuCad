@@ -484,10 +484,10 @@ public static partial class JoistSheet
 
     static List<string> CastNotes(VkProject p, Urim r, JoistFloor jf, JoistPanel rep, bool brick, bool eps)
     {
-        double lap = Num.Up(r.Lap(r.JoistRibDia), 50);
+        double lap = Num.Up(r.Lowest(jf.Panels.Select(x => x.S.Concrete)).Lap(r.JoistRibDia), 50);
         var n = new List<string>
         {
-            $"Betoni {p.Info.Concrete}, çeliku B500C; shtresa mbrojtëse {Num.Cm5(p.Info.CoverSlab)} cm. Tv = për travetë.",
+            $"Betoni {ConcreteClass.Join(p.Info, jf.Panels.Select(x => x.S.Concrete))}, çeliku B500C; shtresa mbrojtëse {Num.Cm5(p.Info.CoverSlab)} cm. Tv = për travetë.",
             "Brinjët derdhen në vend mbi kallëp të plotë, bashkë me shtresën dhe trarët.",
             $"Shufrat poshtë: nga trau në tra, mbivendosen {Num.Cm(lap)} cm mbi tra; te skaji me këmbë lart.",
             $"Shufrat sipër: nga mesi i një hapësire në mes të tjetrës, mbivendosen {Num.Cm(lap)} cm në mes të hapësirës; te skaji me këmbë poshtë.",

@@ -43,7 +43,7 @@ public static class ColumnDetailer
             var share = onlyAt is null || manual is not null && s.Storeys.Any(st => Spec(manual, p, s, st) is not null) ? null : p.ColumnShare.GetValueOrDefault(ColumnTypes.Key(s));
             if (Lay(s, share is not null && share.Fits(s) ? share : null, log)) done++;
         }
-        if (onlyAt is null && ColumnTypes.Run(p, r, laid, (s, bars, i) => Shear(s, i, r, bars).V, (s, sh) => Lay(s, sh, new())) is > 0 and var alike)
+        if (onlyAt is null && ColumnTypes.Run(p, r, laid, (s, bars, i) => Shear(s, i, r.Of(s.Storeys[i].Col), bars).V, (s, sh) => Lay(s, sh, new())) is > 0 and var alike)
             log.Add($"Kolonat: {alike} kolona me gjeometri të njëjtë morën armimin e përbashkët të tipit të tyre (hekuri i grupit deri {Num.F(r.ColumnAlike)}% më shumë).");
         return done;
 
@@ -80,7 +80,7 @@ public static class ColumnDetailer
             string foot = specs.FirstOrDefault(x => x is { Foot.Length: > 0 })?.Foot ?? "";
             string topMode = specs.LastOrDefault(x => x is { Top.Length: > 0 })?.Top ?? "";
             var rr = new Urim[n];
-            for (int i = 0; i < n; i++) rr[i] = Override(r, specs[i], foot, topMode);
+            for (int i = 0; i < n; i++) rr[i] = Override(r.Of(s.Storeys[i].Col), specs[i], foot, topMode);
             static bool LongManual(ManualSpec? x) => x is { Long.Length: > 0 } or { Bars.Length: > 0 };
             // nga lart poshtë: kati poshtë ka të paktën aq hekur sa kati sipër
             if (share is not null) bars = share.Bars.ToArray();
@@ -350,7 +350,7 @@ public static class ColumnDetailer
         double zTop = st.Z1 - cover;
         var up = last ? null : s.Storeys[i + 1];
         var cs = Cranks(st.Sec, b, up?.Sec, last ? null : bars[i + 1], cover, r);
-        double lap = last ? 0 : lapOverride ?? r.Lap(Math.Max(dMax, bars[i + 1].MaxDia));
+        double lap = last ? 0 : lapOverride ?? r.Of(new[] { st.Col, s.Storeys[i + 1].Col }).Lap(Math.Max(dMax, bars[i + 1].MaxDia));
         if (!last && cs.Any(c => c.Stop))
         {
             double mx = cs.Where(c => c.Stop).Max(c => c.Shift);
@@ -369,7 +369,7 @@ public static class ColumnDetailer
             if (first)
             {
                 double foot = r.ColumnFoot == "drejt" ? 0 : r.Foot(d);
-                double emb = s.FoundTop - zStart, kt = Capacity.TensionAnchorage(st.Col.Req), lbd = Num.Up(kt * r.Anchorage(d), 10);
+                double emb = s.FoundTop - zStart, kt = Capacity.TensionAnchorage(st.Col.Req), lbd = Num.Up(kt * Columns.InBase(r, s, st).Anchorage(d), 10);
                 if (kt > 1 && foot > 0) foot = Math.Max(foot, Num.Up(lbd - emb, 50));      // tërheqja në tërmet: këmba zgjatet (EC8 5.6.2.1(2))
                 if (!anchorLogged && emb + foot < lbd)
                     log.Add($"Kolona te {s.Where}: ankorimi në themel {emb + foot:0} < lbd={lbd:0} mm – rrit këmbën ose themelin.");
@@ -398,7 +398,7 @@ public static class ColumnDetailer
             else
             {
                 double hook = r.ColumnTop == "drejt" ? 0 : r.TopHook(d);
-                double lbd = Num.Up(Capacity.TensionAnchorage(st.Col.Req) * r.Anchorage(d), 10), anc = st.JointDepth - (st.Z1 - zTop) + hook;
+                double lbd = Num.Up(Capacity.TensionAnchorage(st.Col.Req) * Columns.InJoint(r, st).Anchorage(d), 10), anc = st.JointDepth - (st.Z1 - zTop) + hook;
                 if (hook > 0 && anc < lbd)
                 {
                     // nyja e cekët ose kolona në tërheqje (EC8 5.6.2.1(2)): kthimi zgjatet, me gjatësinë e plotë të shufrës në numër fiks;
@@ -483,13 +483,13 @@ public static class ColumnDetailer
             free.Add((a, n2, Section.Within(inner1, a), nb));
         }
         if (free.Count == 0) return;
-        int k = up.Col.Rebar.Count(x => x.Id.Contains("-A"));
+        int k = up.Col.Rebar.Count(x => x.Id.Contains("-A")); var both = r.Of(new[] { lo.Col, up.Col }); var low = Columns.InJoint(r, lo);
         double zb = z1 - lo.JointDepth + cover + dst;
-        if (free.Where(f => !f.Straight).Select(f => f.Dia).DefaultIfEmpty(0).Max() is > 0 and var nm && lo.JointDepth - cover - dst + r.Foot(nm) < r.Anchorage(nm))
-            log.Add($"Kolona te {s.Where}: ankerat në soletë {lo.JointDepth - cover - dst + r.Foot(nm):0} < lbd={r.Anchorage(nm):0} mm – zgjat këmbën.");
+        if (free.Where(f => !f.Straight).Select(f => f.Dia).DefaultIfEmpty(0).Max() is > 0 and var nm && lo.JointDepth - cover - dst + r.Foot(nm) < low.Anchorage(nm))
+            log.Add($"Kolona te {s.Where}: ankerat në soletë {lo.JointDepth - cover - dst + r.Foot(nm):0} < lbd={low.Anchorage(nm):0} mm – zgjat këmbën.");
         foreach (var f in free)
         {
-            int nb = f.Dia; double foot = r.Foot(nb), l0 = r.Lap(nb);
+            int nb = f.Dia; double foot = r.Foot(nb), l0 = both.Lap(nb);
             List<P3> pts;
             P3 G(P2 q, double z) => s.Global(q.X, q.Y, z);
             if (f.Straight) pts = new() { G(f.At, z1 - l0), G(f.At, z1 + l0) };
@@ -607,7 +607,7 @@ public static class ColumnDetailer
         foreach (var c in chains)
         {
             int g = group[c], d = c[0].Dia;
-            double l0 = r.Lap(d);
+            double l0 = r.Of(c.Select(v => s.Storeys[v.I].Col)).Lap(d);
             var first = c[0]; var last = c[^1];
             var head = first.Loc.Take(first.Base).ToList();                  // këmba (nëse ka)
             double zBot = first.Loc[first.Base].Z;
@@ -889,7 +889,7 @@ public static class ColumnDetailer
                 double mb = Capacity.SumMRb(beams, d);
                 if (mb <= 0) continue;
                 var dl = Capacity.ToLocal(s, d);
-                double mc = Capacity.MRcMin(st.Sec, own, st.Col.Req, dl, r) + Capacity.MRcMin(up.Sec, upb, up.Col.Req, dl, r);
+                double mc = Capacity.MRcMin(st.Sec, own, st.Col.Req, dl, r.Of(st.Col)) + Capacity.MRcMin(up.Sec, upb, up.Col.Req, dl, r.Of(up.Col));
                 if (mc < Capacity.Overstrength * mb - 0.5) return false;
             }
             return true;

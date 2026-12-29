@@ -26,7 +26,7 @@ public static class SlabFlange
             // soleta mbaron para beff (balkon i ngushtë, hapje): numërohet deri aty
             double v2 = v0; while (v2 + 50 <= v1 && ReferenceEquals(On(v2 + 25), sl)) v2 += 50; if (v1 - v2 < 50 && ReferenceEquals(On(v1 - 1), sl)) v2 = v1;
             if (sl.Rebar.Count > 0) { sum += Drawn(sl, c, w, perp * side, v0, v2, zt - t / 2); from = "hekuri i modelit"; continue; }
-            double min = Eurocode.AsMinFlexure(1000, 0.85 * hf, r.Fck, r.Fyk);
+            double min = Eurocode.AsMinFlexure(1000, 0.85 * hf, r.Of(sl).Fck, r.Fyk);
             if (kind == SlabKind.Solid) { var (d, s) = SlabDesign.Pick(min, r.SlabDia.Select(q => (double)q).ToArray(), r.SlabSpacing); min = Urim.Area(d) * 1000 / s; from = $"Ø{d:0}/{s / 10:0.#}, më i pakti i rregullave"; } else if (from.Length == 0) from = "As,min e pllakës";
             sum += min * (v2 - v0) / 1000;
         }

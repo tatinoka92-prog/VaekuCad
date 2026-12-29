@@ -950,6 +950,15 @@ Fletët dalin edhe pa AutoCAD, nga e njëjta `Drawing` që vizaton pluginu (`Vk.
 
 **Materialet dhe klasa.** Klasa DCM, ose DCH me `"class": "DCH"`. Betoni dhe çeliku merren nga projekti, përndryshe C30/37 dhe B500C.
 
+**Betoni i çdo elementi.** Kur elementi ka klasën e vet te materiali (Revit, MIDAS ose plani), ajo vlen për analizën, armimin, kontrollin, volumet dhe shënimet:
+
+- Kolona e merr klasën kat për kat; mbivendosja mes dy kateve llogaritet me më të ulëtën.
+- Trau, muri ose kafazi, kati i soletës, shkalla, rampa dhe pishina llogariten me klasën më të ulët të pjesëve të tyre.
+- Shufra që ankorohet në një element tjetër (themeli, nyja, trau që mban një kolonë) llogaritet me betonin më të dobët nga të dy.
+- Shënimet e fletëve thonë ku përdoret secila klasë: "Betoni C30/37 te soletat; C35/45 te trarët".
+- Në plan, karta "Betoni" ndryshon klasën e elementeve të zgjedhura. Klasa e projektit ndryshon vetëm elementet që kishin klasën e mëparshme.
+- Një klasë e dhënë te rregullat (RG-02) vlen për gjithë projektin.
+
 **Diametrat.**
 - Kolonat: Ø18/20/22, me Ø25/28 vetëm kur këto nuk mjaftojnë.
 - Trarët: Ø16/18/20.

@@ -294,7 +294,7 @@ public static class PileSheet
         var n = new List<string>
         {
             $"Pilota të shpuara dhe të derdhura në vend ({string.Join(", ", part.Select(x => $"{x.Mark} Ø{Num.Cm(x.D)} ×{x.Same}"))}). " +
-            $"Betoni {p.Info.Concrete} S4–S5 me tub tremie (EN 1536), çeliku {p.Info.Steel}, mbulesa e kafazit {Num.Cm5(f.Cover)} cm.",
+            $"Betoni {ConcreteClass.Join(p.Info, part.Select(x => x.Concrete))} S4–S5 me tub tremie (EN 1536), çeliku {p.Info.Steel}, mbulesa e kafazit {Num.Cm5(f.Cover)} cm.",
             $"Gjatësoret: As ≥ EC2 tab. 9.6N (≥ 0.5 %·Ac kur Ac ≤ 0.5 m²), ≥ {r.PileMinBars} shufra Ø ≥ 16, hapi i lirë {Num.Cm(r.PileClearMin)}…{Num.Cm(r.PileClearMax)} cm; " +
             (part.Any(x => x.NLow < x.NHead) ? $"poshtë zonës së kokës ({r.PileHeadZone:0}·D) vazhdon gjysma e shufrave." : "të gjitha shufrat vazhdojnë deri te maja."),
             $"Kafazi në copa ≤ {r.StockLength / 1000:0} m, mbivendosja l0 me të gjitha shufrat në një prerje (α6 = 1.5), e lidhur me tel dhe kapëse; " +
@@ -654,7 +654,7 @@ public static class PileSheet
         var refs = part.SelectMany(c => c.PileMark.Split('/')).Distinct().Where(refOf.ContainsKey).Select(m => refOf[m]).Distinct().ToList();
         var n = new List<string>
         {
-            $"Kokat mbi pilota: betoni {p.Info.Concrete}, çeliku {p.Info.Steel}, mbulesa {Num.Cm5(part[0].Cover)} cm anash e sipër, poshtë nga koka e pilotës " +
+            $"Kokat mbi pilota: betoni {ConcreteClass.Join(p.Info, part.Select(x => x.Concrete))}, çeliku {p.Info.Steel}, mbulesa {Num.Cm5(part[0].Cover)} cm anash e sipër, poshtë nga koka e pilotës " +
             $"(pilotat futen {Num.Cm(part[0].Embed)} cm në kokë); beton i varfër C12/15 10 cm nën kokë.",
             "Modeli shtyllë–tërheqëse (EC2 6.5, 9.8.1): tërheqëset e përqendruara në breza 1.5·D mbi vijat e pilotave, U me krahët lart deri te " +
             "shtresa e sipërme; rrjeta e poshtme jashtë brezave, rrjeta e sipërme U me krahët poshtë (e njëjta formë, e zhvendosur një Ø).",

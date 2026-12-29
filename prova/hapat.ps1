@@ -526,6 +526,10 @@ Step 'plani: 20 cm djathtas me tastierë' {
   if ((Ndryshime) -ne 1) { throw "ndryshimet: $(Ndryshime) · $t" }; $t
 }
 Step 'plani: Ctrl+Z dhe Ctrl+Y' { Keys '^z'; Settle 90; $a = Ndryshime; Keys '^y'; Settle 90; $b = Ndryshime; NoBox; if ($a -ne 0 -or $b -ne 1) { throw "pas Ctrl+Z $a, pas Ctrl+Y $b" }; 'zbrapset dhe përsëritet' }
+Step 'plani: betoni i kolonës C35/45' {
+  $b = (ById 'betoniElementit').Current.BoundingRectangle; Pick ([pscustomobject]@{ L = $b.X; W = $b.Width; T = $b.Y; H = $b.Height; Y = [int]($b.Y + $b.Height / 2) }) '^C35/45$'; Settle 90; NoBox
+  if ((Ndryshime) -ne 2) { throw "ndryshimet: $(Ndryshime) · $(Stat)" }; $t = PTxt '^Projekti ka C'; Shot 'plani_betoni'; Keys '^z'; Settle 90; NoBox; if ((Ndryshime) -ne 1) { throw "pas Ctrl+Z: $(Ndryshime)" }; "C35/45 · $t"
+}
 Step 'plani: zvarritja me maus dhe F8' {
   Kliko 520 1000; $q = Px 520 1000; $r = Px 580 1012; [Inp]::Drag($q[0], $q[1], $r[0], $r[1]); $t = Stat; Settle 90; NoBox; if ((Ndryshime) -ne 2) { throw "ndryshimet: $(Ndryshime) · $t" }
   Keys '^z'; Settle 90; Keys '{F8}'; Start-Sleep -Milliseconds 300; Shot 'plani_pa_orto'; Keys '{F8}'; "$t"

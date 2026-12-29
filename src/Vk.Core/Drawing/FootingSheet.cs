@@ -136,7 +136,7 @@ public static class FootingSheet
         bool pads = part.Any(x => !x.IsStrip), strips = part.Any(x => x.IsStrip && x.RibH <= 0), ribs = part.Any(x => x.RibH > 0);
         var n = new List<string>
         {
-            $"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}, mbulesa {Num.Cm5(f.Cover)} cm; beton i varfër C12/15 10 cm nën themele. " +
+            $"Betoni {ConcreteClass.Join(p.Info, part.Select(x => x.Concrete))}, çeliku {p.Info.Steel}, mbulesa {Num.Cm5(f.Cover)} cm; beton i varfër C12/15 10 cm nën themele. " +
             $"Toka σlej = {r.SoilAllow:0} kN/m²: gërmimi kontrollohet nga gjeologu para betonimit.",
             $"Presioni: (NEd/{Num.F(r.SlsFactor, "0.00")} + pesha e themelit dhe e dheut deri në {Num.Level(r.GroundLevel)})/A', A' = B'·L' me B' = B − 2e (EC7 Aneksi D).",
         };

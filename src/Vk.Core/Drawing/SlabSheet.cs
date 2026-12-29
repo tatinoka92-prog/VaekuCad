@@ -247,6 +247,7 @@ public static class SlabSheet
     /// </summary>
     static Drawing? HeadDetail(VkProject p, SlabFloorDesign fd, Urim r)
     {
+        r = r.With(fd.Concrete);
         var cols = fd.Fl.Cuts.Where(c => c.Head is not null && !c.OnSlab).ToList();
         var pd = fd.Panels.FirstOrDefault(x => x.Flat);
         if (cols.Count == 0 || pd is null) return null;
@@ -1048,13 +1049,13 @@ public static class SlabSheet
 
     static List<string> Notes(VkProject p, IReadOnlyList<ViewSpec> views, Urim r)
     {
-        var i = p.Info;
+        var i = p.Info; var cls = views.Select(v => v.D.Concrete).Where(c => c.Length > 0).DefaultIfEmpty(i.Concrete).Distinct().OrderBy(Eurocode.Fck).ToList(); r = r.With(cls[0]);
         bool raft = views.Any(v => v.D.Raft);
         var dias = views.SelectMany(v => v.Sets).Select(s => s.Dia).Distinct().OrderBy(x => x).ToList();
         var n = new List<string>
         {
             "Gjatësitë e shufrave dhe përmasat në cm, kuotat në m.",
-            $"Betoni {i.Concrete}; çeliku {i.Steel}.",
+            $"Betoni {string.Join(" / ", cls)}; çeliku {i.Steel}.",
             raft ? $"Shtresa mbrojtëse e radierit {Num.Cm5(i.CoverFoundation)} cm (poshtë dhe sipër)."
                  : $"Shtresa mbrojtëse e soletës {Num.Cm5(i.CoverSlab)} cm.",
             raft ? "Te skajet dhe te hapjet rrjeta e poshtme kthehet lart dhe e sipërmja poshtë: këmbët mbivendosen dhe mbyllin skajin (U, EC2 9.3.1.4)."
@@ -1143,7 +1144,7 @@ public static class SlabSheet
             Title = (fd.Raft ? add ? "RADIERI: DETAJI I SHTESAVE NËN KOLONAT" : "RADIERI: DETAJI I SKAJIT DHE KALORËSIT" : "SOLETA: DETAJET E KOKAVE TË KOLONAVE") + $" {Where(fd.Fl)}",
         };
         sh.Owners.Add(Owner(fd));
-        sh.Notes.Add($"Betoni {p.Info.Concrete}, çeliku {p.Info.Steel}; shtresa mbrojtëse {Num.Cm5(fd.Raft ? p.Info.CoverFoundation : p.Info.CoverSlab)} cm.");
+        sh.Notes.Add($"Betoni {(fd.Concrete.Length > 0 ? fd.Concrete : p.Info.Concrete)}, çeliku {p.Info.Steel}; shtresa mbrojtëse {Num.Cm5(fd.Raft ? p.Info.CoverFoundation : p.Info.CoverSlab)} cm.");
         sh.Notes.Add("Hekurat me numrat e tyre janë te fletët e rrjetave të këtij kati.");
         return sh;
     }

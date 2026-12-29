@@ -182,7 +182,7 @@ public static partial class JoistSheet
         double yT = M(0, h).Y + 3, dy = Math.Max(3.6, Math.Min(6, (h * k + 2) / 6));
         var lines = new List<(P2 At, string S)>
         {
-            (M(i + bw / 2 + 120, h - 10), $"shtresa e betonit s = {Zm(s)} cm, {p.Info.Concrete}"),
+            (M(i + bw / 2 + 120, h - 10), $"shtresa e betonit s = {Zm(s)} cm, {ConcreteClass.Join(p.Info, new[] { rep.S.Concrete })}"),
             (M(i * 0.75, zm), $"Poz. 5 rrjeta Ø{rep.MeshDia}/{Num.Cm5(rep.MeshS)}×{Num.Cm5(rep.MeshS)} (mbivendosje 30 cm)"),
         };
         if (top.N > 0) lines.Add((M(i + (top.N == 1 ? 0 : 22), h - c - top.D / 2.0), "Poz. 4 sipër te mbështetjet (tabela e brinjëve)"));
@@ -712,7 +712,7 @@ public static partial class JoistSheet
         if (jf.Panels.All(x => !x.R.JoistPrecast)) return CastNotes(p, r, jf, rep, brick, eps);
         return new List<string>
         {
-            $"Betoni {p.Info.Concrete}, çeliku B500C; mbulesa {Num.Cm5(p.Info.CoverSlab)} cm poshtë (XC1) dhe 2–2.5 cm sipër.",
+            $"Betoni {ConcreteClass.Join(p.Info, jf.Panels.Select(x => x.S.Concrete))}, çeliku B500C; mbulesa {Num.Cm5(p.Info.CoverSlab)} cm poshtë (XC1) dhe 2–2.5 cm sipër.",
             r.JoistPrecast
                 ? $"Poz. 1: traveta me tralicë h = {Zm(r.JoistLattice)} cm dhe {r.JoistBaseN}Ø{r.JoistBaseDia} në bazë nga prodhuesi; futet 5–8 cm në tra."
                 : "Brinjët derdhen në vend mbi kallëp të plotë; gjithë hekuri i poshtëm është Poz. 2.",
