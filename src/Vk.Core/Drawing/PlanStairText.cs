@@ -54,7 +54,7 @@ public static partial class PlanSheet
     /// </summary>
     static void StartLevel(Drawing d, StairEl t, P2 a, P2 u, double k, List<Box> occupied, Floor fl)
     {
-        if (fl.Stairs.Any(o => o.Steps <= 1 && Math.Abs(o.Z0 - t.Z0) < 60 && Geo.Inside(o.Poly, a * (1 / k) - u * 150))) return;
+        if (FromLanding(t, a, u, k, fl)) return;
         string s = Num.Level(t.Z0); double h = MinText, w = 0; var n = u.Perp;
         P2 At(double off, double side) => a - u * (1.2 + off + Math.Abs(u.X) * w / 2 + Math.Abs(u.Y) * h / 2) + n * side;
         Box B(P2 q) => new(q.X - w / 2, q.Y - h / 2, q.X + w / 2, q.Y + h / 2);
@@ -67,6 +67,46 @@ public static partial class PlanSheet
             var spots = Enumerable.Range(0, 13).SelectMany(i => new[] { 0, 1.0, -1, 2, -2, 3, -3, 4, -4 }.Select(j => (Q: At(i * 0.5, j), Cost: i * 0.5 + Math.Abs(j)))).OrderBy(x => x.Cost).Select(x => (P2?)x.Q);
             if ((at = spots.FirstOrDefault(q => Free(q!.Value))) is not null) break;
         }
-        var b = Box.Empty; d.T(at ?? At(0, 0), h, s, Layers.Text, HA.Center, VA.Middle).Extend(ref b); occupied.Add(b);
+        var c0 = at ?? At(0, 0); double w0 = w, h0 = h;
+        var b = Box.Empty; d.T(c0, h, s, Layers.Text, HA.Center, VA.Middle).Extend(ref b); occupied.Add(b);
+        if (!FromFloor(t, fl)) return;
+        // "LART" pranë kuotës ku nis shkalla: nga këtu shigjeta e krahut ngjitet
+        const string up = "LART";
+        // jashtë krahut: as mbi ngjitjet, as mbi pikën e nisjes; kur s'ka vend tjetër, mjafton të mos bjerë mbi një shkrim
+        bool Off(P2 q) { var z = B(q).Inflate(0.3); return !fl.Stairs.Any(x => { var o = x.Poly.Select(v => v * k).ToList(); return Geo.Inside(o, q) || o.Select((v, i) => Crosses(z, v, o[(i + 1) % o.Count])).Any(v => v); }); }
+        foreach (double z in new[] { MinText, 2.1, TightText })
+        {
+            h = z; w = TextMetrics.Width(up, h, true);
+            var by = new[] { new P2(0, -(h0 + h) / 2 - 0.7), new P2(0, (h0 + h) / 2 + 0.7), new P2(-(w0 + w) / 2 - 1, 0), new P2((w0 + w) / 2 + 1, 0) }.SelectMany(q => new[] { 0, 1.5, -1.5, 3, -3 }.Select(j => c0 + q + (q.X == 0 ? new P2(j, 0) : new P2(0, j))))
+                .Concat(Enumerable.Range(0, 9).SelectMany(i => new[] { 0, 2.0, -2, 4, -4 }.Select(j => At(i * 0.5, j)))).Where(Free).OrderBy(q => Off(q) ? 0 : 1).ThenBy(q => (q - a).Len).ToList();
+            if (by.Count == 0) continue;
+            var ub = Box.Empty; d.T(by[0], h, up, Layers.Text, HA.Center, VA.Middle, 0, true).Extend(ref ub); occupied.Add(ub); break;
+        }
+    }
+
+    /// <summary>Krahu nis nga një pushim i vizatuar (jo nga kati).</summary>
+    static bool FromLanding(StairEl t, P2 a, P2 u, double k, Floor fl) => fl.Stairs.Any(o => o.Steps <= 1 && Math.Abs(o.Z0 - t.Z0) < 60 && Geo.Inside(o.Poly, a * (1 / k) - u * 150));
+
+    /// <summary>Krahu i parë i shkallës: asnjë krah tjetër i saj në këtë plan nuk nis më poshtë (pushimi që mungon në model nuk e bën krahun e dytë të parin).</summary>
+    static bool FromFloor(StairEl t, Floor fl) => !fl.Stairs.Any(o => o.Steps > 1 && o.Mark == t.Mark && o.Z0 < t.Z0 - 60 && (Geo.Centroid(o.Poly) - Geo.Centroid(t.Poly)).Len < 8000);
+
+    /// <summary>
+    /// Vija e prerjes së shkallës: dy vija të thyera tërthor krahut të parë, rreth 1 m mbi kat; përpara saj krahu shihet nga lart, pas saj
+    /// është mbi prerje. Zhvendoset përgjatë krahut që të mos bjerë mbi shkrimet e tij; kur s'ka vend, nuk vizatohet.
+    /// </summary>
+    static void CutMark(Drawing d, StairEl t, List<P2> poly, P2 a, P2 u, double len, IReadOnlyList<Box> texts)
+    {
+        double rise = t.Z1 - t.Z0; if (rise < 900 || len < 8) return;
+        double f0 = Math.Clamp(1000 / rise, 0.3, 0.85); var n = u.Perp;
+        foreach (double f in Enumerable.Range(0, 25).Select(i => f0 + i * 0.03).Where(f => f <= 0.93).Concat(Enumerable.Range(1, 20).Select(i => f0 - i * 0.03).Where(f => f >= 0.25)))
+        {
+            if (Chord(poly, a + u * (len * f), n) is not { } ch) continue;
+            double s = Math.Min(1.6, (ch.Item2 - ch.Item1).Len * 0.13); P2 p = ch.Item1 - u * s, q = ch.Item2 + u * s;
+            if (len * f + s + 1 > len || len * f - s < 1 || texts.Any(b => Crosses(b.Inflate(0.3), p, q) || Crosses(b.Inflate(0.3), p + u * 0.8, q + u * 0.8))) continue;
+            var v = (q - p).Unit; var m = (p + q) / 2; var z = v.Perp;
+            foreach (double o in new[] { 0, 0.8 })
+                d.Add(new PLine(new List<P2> { p, m - v * 0.8, m - v * 0.3 + z * 0.9, m + v * 0.3 - z * 0.9, m + v * 0.8, q }.Select(x => x + u * o).ToList(), false, Layers.Thin));
+            return;
+        }
     }
 }

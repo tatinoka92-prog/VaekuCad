@@ -66,7 +66,7 @@ public sealed class CadRenderer
         if (it is Vk.Core.Drawing.Hatch) e.SetDatabaseDefaults(_db);   // te teksti do ndryshonte stilin
         e.Layer = it.Layer;
         if (it.Layer is Layers.Grid or Layers.PlanGrid) e.LinetypeScale = 0.25;
-        if (it.Layer is Layers.Hidden or Layers.SteelHidden or Layers.PlanBeamEdge or Layers.PlanBlock) e.LinetypeScale = 0.3;
+        if (it.Layer is Layers.Hidden or Layers.SteelHidden or Layers.PlanBeamEdge or Layers.PlanAssumed or Layers.PlanBlock) e.LinetypeScale = 0.3;
         if (it.Layer == Layers.Level) e.LinetypeScale = 0.25;
         _space.AppendEntity(e);
         _tr.AddNewlyCreatedDBObject(e, true);

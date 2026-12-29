@@ -547,7 +547,7 @@ public static class StairPlan
     public static string NextMark(VkProject p, List<P2> foot)
     {
         var same = p.Of(Cat.Stair).Where(e => e.Mark.Length > 0 && e.Outline.Count > 2).FirstOrDefault(e => Common(Poly(e), foot) > 0.3 * Math.Abs(Geo.Area(Poly(e)))); if (same is not null) return same.Mark;
-        var used = p.Of(Cat.Stair).Select(e => e.Mark.Length > 0 ? e.Mark : "SHK1").ToHashSet(); int i = 1; while (used.Contains($"SHK{i}")) i++; return $"SHK{i}";
+        var used = StairTowers.Marks(p).Values.ToHashSet(); int i = 1; while (used.Contains($"SHK{i}")) i++; return $"SHK{i}";
     }
 
     // ================================================================= kontrolli gjatë vizatimit

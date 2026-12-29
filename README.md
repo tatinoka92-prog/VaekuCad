@@ -70,7 +70,7 @@ I njëjti program vjen si `VaekuStudio.zip` te Releases → latest dhe brenda pl
 | Hap projektin | Merr nga MIDAS-i i hapur (API), merr nga Revit-i i hapur (MCP), `vk_cad.json` nga Revit, Revit + MIDAS, dosja raw e MIDAS-it, projekt demo, projektet e fundit, një skedar `.vaeku`; skedari mund të tërhiqet mbi dritare |
 | Skedari | Hap, Ruaj, Ruaj si, përditëso modelin, ruajtja automatike, rikuperimi (më poshtë) |
 | Kartat | Një kartë për çdo lloj fletësh që ka projekti (K-K, K-M, K-B, K-SP, K-S / K-TH, K-SH, K-RA, K-PI, K-ST) me sa elemente kalojnë dhe sa jo |
-| Vërejtjet e modelit | Shiriti mbi karta: çfarë i mungon modelit dhe çfarë ka supozuar programi (pushim shkalle pa tra, brez pa tra midis dy soletave, kafaz pa gropë) |
+| Vërejtjet e modelit | Shiriti mbi karta: çfarë i mungon modelit dhe çfarë ka supozuar programi (pushim shkalle pa tra, brez pa tra midis dy soletave, tra pa mbështetje, kafaz pa gropë) |
 | Hap armimin | Dritarja e kolonave dhe e mureve, e njëjta si te pluginu |
 | Eksporto | DWG, DXF ose PDF, për një lloj fletësh ose për të gjithë projektin në një skedar |
 | Biblioteka e armimit | Modelet e stafave dhe hekurave me figurë, vendosje dhe llogaritje (më poshtë); punon edhe pa projekt |
@@ -529,7 +529,11 @@ Rregullat e plota dhe kërkimi për llojet e soletave: `docs/PLANET_SOLETAT.md`.
   - shkallët kanë ngjitjet dhe shigjetën; rampa ka pjerrësinë dhe kuotat; pishina ka kuotën e fundit;
   - katet identike bëhen një plan TIP.
 - **Tekstet nuk mbivendosen:** etiketat kërkojnë vend të lirë dhe kuotat e ngushta dalin anash ose një rresht më lart. Prova `SheetClashTests` e kontrollon për çdo fletë të demove.
-- **Pushimi i shkallës pa tra** te skaji i largët: trau 25x40 supozohet, vizatohet me ndërprerje me shënimin "(supozuar)" dhe del te SHËNIMET.
+- **Pushimi i shkallës pa tra** te skaji i largët: trau 25x40 supozohet, vizatohet me vijë të kuqe të ndërprerë me shënimin "(supozuar)", del te legjenda dhe te SHËNIMET.
+- **Shkrimet e planit** janë së paku 2.5 mm në letër; vetëm emri që nuk nxë në tra a në krah të shkallës zvogëlohet deri 1.8 mm.
+- **Shkallët**: "LART" pranë kuotës ku nis shkalla dhe vija e prerjes rreth 1 m mbi kat. Shkallët pa markë nga Revit-i quhen SHK1, SHK2, … sipas vendit
+  në plan (`StairTowers.Marks`); ato krejt të njëjta kanë të njëjtin emër.
+- **Tra pa mbështetje** (`BeamEnds`): skaj i lirë mbi 2.5 m, copë deri 60 cm që del jashtë mbështetjes pa mbajtur gjë, ose tra pa asnjë mbështetje – te vërejtjet e modelit.
 - **Brezi bosh** 12÷60 cm midis dy soletave (`PlanGaps`): del si vërejtje, me aksin dhe gjerësinë, sepse zakonisht mungon trau.
 - **Planet organike:**
   - te akset radiale: qendra O dhe këndet në grade ("15°", gjithsej "75°", këndi me horizontalen);

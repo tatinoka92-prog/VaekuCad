@@ -127,20 +127,21 @@ public static class StairTowers
 {
     /// <summary>
     /// Vendet në plan të shkallëve me të njëjtën markë (p.sh. dy kafaze, një në çdo objekt): elementet me kontura më larg se 3 m
-    /// nga njëra-tjetra janë shkallë të ndryshme. Numrat nga lart-majtas; id e elementit → vendi.
+    /// nga njëra-tjetra janë shkallë të ndryshme; ato pa markë (Revit) më larg se 1 m, se atje asgjë nuk thotë që janë një shkallë.
+    /// Numrat nga lart-majtas; id e elementit → vendi.
     /// </summary>
     public static Dictionary<string, int> Spots(IEnumerable<Element> els)
     {
-        const double Far = 3000;
-        var groups = new List<(Box B, List<string> Ids)>();
+        var groups = new List<(Box B, List<string> Ids, bool Named)>();
         foreach (var e in els.Where(e => e.Outline.Count >= 3))
         {
-            var b = Geo.BoundsOf(e.Outline.Select(q => q.XY)); var ids = new List<string> { e.Id };
-            foreach (var g in groups.Where(g => g.B.MinX <= b.MaxX + Far && g.B.MaxX >= b.MinX - Far && g.B.MinY <= b.MaxY + Far && g.B.MaxY >= b.MinY - Far).ToList())
+            var b = Geo.BoundsOf(e.Outline.Select(q => q.XY)); var ids = new List<string> { e.Id }; bool named = e.Mark.Length > 0;
+            bool Near((Box B, List<string> Ids, bool Named) g) { double far = named && g.Named ? 3000 : 1000; return g.B.MinX <= b.MaxX + far && g.B.MaxX >= b.MinX - far && g.B.MinY <= b.MaxY + far && g.B.MaxY >= b.MinY - far; }
+            foreach (var g in groups.Where(Near).ToList())
             {
-                b.Add(g.B); ids.AddRange(g.Ids); groups.Remove(g);
+                b.Add(g.B); ids.AddRange(g.Ids); named |= g.Named; groups.Remove(g);
             }
-            groups.Add((b, ids));
+            groups.Add((b, ids, named));
         }
         return groups.OrderByDescending(g => Math.Round(g.B.Center.Y / 1000)).ThenBy(g => g.B.Center.X).SelectMany((g, i) => g.Ids.Select(id => (id, i))).GroupBy(x => x.id).ToDictionary(x => x.Key, x => x.First().i);
     }
@@ -154,29 +155,72 @@ public static class StairTowers
             string.Join(",", s.Flights.Select(f => $"{StairForms.Of(f)}/{f.Steps}/{R((f.P2.XY - f.P1.XY).Len)}/{R(Math.Min(f.P1.Z, f.P2.Z))}/{R(f.B)}"))));
     }
 
+    /// <summary>
+    /// Emri i çdo elementi shkalle: marka e vet; pa markë (Revit) ai i shkallës ku bën pjesë, përndryshe SHK1, SHK2, … sipas vendit në plan.
+    /// Shkallët krejt të njëjta (edhe të pasqyruara) marrin të njëjtin emër.
+    /// </summary>
+    public static Dictionary<string, string> Marks(VkProject p)
+    {
+        var all = p.Of(Cat.Stair).ToList(); var res = all.ToDictionary(e => e.Id, e => e.Mark.Length > 0 ? e.Mark : "SHK1");
+        if (all.All(e => e.Mark.Length > 0)) return res;
+        var used = all.Where(e => e.Mark.Length > 0).Select(e => e.Mark).ToHashSet(); var named = new List<(string Shape, string Mark)>(); var book = new LevelBook(p); int next = 1;
+        static double Apart(Element a, Element b)
+        {
+            Box x = Geo.BoundsOf(a.Outline.Select(q => q.XY)), y = Geo.BoundsOf(b.Outline.Select(q => q.XY));
+            return new P2(Math.Max(0, Math.Max(x.MinX - y.MaxX, y.MinX - x.MaxX)), Math.Max(0, Math.Max(x.MinY - y.MaxY, y.MinY - x.MaxY))).Len;
+        }
+        foreach (var g in all.Where(e => e.Outline.Count >= 3).GroupBy(e => p.TowerOf(e)?.Name ?? "").OrderBy(g => g.Key, NaturalComparer.Instance))
+        {
+            var blank = g.Where(e => e.Mark.Length == 0).ToList(); var given = g.Where(e => e.Mark.Length > 0).ToList(); var spots = Spots(blank); var levels = book.Of(g.Key);
+            foreach (var sp in blank.GroupBy(e => spots[e.Id]).OrderBy(x => x.Key))
+            {
+                // pushimi pa markë pranë krahëve me markë: emri i shkallës më të afërt
+                var own = given.Select(e => (e.Mark, D: sp.Min(o => Apart(o, e)))).Where(x => x.D <= 1000).OrderBy(x => x.D).FirstOrDefault(); string? mark = own.Mark;
+                if (mark is null)
+                {
+                    var t = Make("", g.Key, levels, sp); string shape = t.Flights.Count > 0 ? Shape(t) : "";
+                    mark = named.FirstOrDefault(x => x.Shape == shape).Mark;
+                    if (mark is null) { while (used.Contains($"SHK{next}")) next++; mark = $"SHK{next}"; used.Add(mark); named.Add((shape, mark)); }
+                }
+                foreach (var e in sp) res[e.Id] = mark;
+            }
+        }
+        return res;
+    }
+
+    /// <summary>Emri i shkallës së një elementi (<see cref="Marks"/>).</summary>
+    public static string MarkOf(VkProject p, Element e) => e.Mark.Length > 0 ? e.Mark : Marks(p).GetValueOrDefault(e.Id, "SHK1");
+
+    /// <summary>Një shkallë nga elementet e saj, me krahët sipas kateve.</summary>
+    static StairTower Make(string mark, string tower, List<Level> levels, IEnumerable<Element> els)
+    {
+        var t = new StairTower { Mark = mark, Tower = tower };
+        foreach (var e in els) { (StairForms.IsFlight(e) ? t.Flights : t.Landings).Add(e); t.Ids.Add(e.Id); }
+        foreach (var f in t.Flights) t.Forms.Add(StairForms.Of(f));
+        // katet: krahët që nisin ndërmjet dy niveleve të njëpasnjëshme
+        foreach (var sg in t.Flights.GroupBy(f => levels.LastOrDefault(l => l.Elev <= Math.Min(f.P1.Z, f.P2.Z) + 60)?.Name ?? Num.Level(Math.Min(f.P1.Z, f.P2.Z)))
+                                    .OrderBy(sg => sg.Min(f => Math.Min(f.P1.Z, f.P2.Z))))
+        {
+            var fl = sg.OrderBy(f => Math.Min(f.P1.Z, f.P2.Z)).ToList();
+            t.Storeys.Add((sg.Key, fl.Min(f => Math.Min(f.P1.Z, f.P2.Z)), fl.Max(f => Math.Max(f.P1.Z, f.P2.Z)), StairForms.Layout(fl), fl));
+        }
+        return t;
+    }
+
     public static List<StairTower> Of(VkProject p)
     {
-        var res = new List<StairTower>();
+        var res = new List<StairTower>(); var marks = Marks(p);
         var book = new LevelBook(p);
         // çdo kullë ka shkallën e vet; ajo e kullës tip është e njëjtë me të parën dhe nuk vizatohet përsëri
-        foreach (var g in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3).GroupBy(e => (Mark: e.Mark.Length > 0 ? e.Mark : "SHK1", Tower: p.TowerOf(e))).Where(g => g.Key.Tower is not { Like.Length: > 0 })
+        foreach (var g in p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3).GroupBy(e => (Mark: marks[e.Id], Tower: p.TowerOf(e))).Where(g => g.Key.Tower is not { Like.Length: > 0 })
                               .OrderBy(g => g.Key.Mark, NaturalComparer.Instance).ThenBy(g => g.Key.Tower?.Name ?? "", NaturalComparer.Instance))
         {
             var levels = book.Of(g.Key.Tower?.Name ?? "");
             var spots = Spots(g); var made = new List<StairTower>();
             foreach (var sp in g.GroupBy(e => spots[e.Id]).OrderBy(x => x.Key))
             {
-                var t = new StairTower { Mark = g.Key.Mark, Tower = g.Key.Tower?.Name ?? "" };
-                foreach (var e in sp) { (StairForms.IsFlight(e) ? t.Flights : t.Landings).Add(e); t.Ids.Add(e.Id); }
+                var t = Make(g.Key.Mark, g.Key.Tower?.Name ?? "", levels, sp);
                 if (t.Flights.Count == 0) continue;
-                foreach (var f in t.Flights) t.Forms.Add(StairForms.Of(f));
-                // katet: krahët që nisin ndërmjet dy niveleve të njëpasnjëshme
-                foreach (var sg in t.Flights.GroupBy(f => levels.LastOrDefault(l => l.Elev <= Math.Min(f.P1.Z, f.P2.Z) + 60)?.Name ?? Num.Level(Math.Min(f.P1.Z, f.P2.Z)))
-                                            .OrderBy(sg => sg.Min(f => Math.Min(f.P1.Z, f.P2.Z))))
-                {
-                    var fl = sg.OrderBy(f => Math.Min(f.P1.Z, f.P2.Z)).ToList();
-                    t.Storeys.Add((sg.Key, fl.Min(f => Math.Min(f.P1.Z, f.P2.Z)), fl.Max(f => Math.Max(f.P1.Z, f.P2.Z)), StairForms.Layout(fl), fl));
-                }
                 if (made.FirstOrDefault(x => Shape(x) == Shape(t)) is { } same) { same.Copies++; same.Ids.UnionWith(t.Ids); continue; }
                 made.Add(t);
             }

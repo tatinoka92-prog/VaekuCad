@@ -65,7 +65,12 @@ public class BigPlanSheetTests
     [Fact]
     public void Different_stairs_with_one_mark_stay_apart_and_say_where_they_are()
     {
-        var p = TwinCores.Build(1, other: true); var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>());
+        var bare = TwinCores.Build(1, other: true);
+        if (bare.Of(Cat.Stair).All(e => e.Mark.Length == 0))        // pa markë: secila merr emrin e vet, pa vendin
+        {
+            var own = StairDesign.Run(bare, Urim.Default.For(bare.Info)); Assert.Equal(new[] { "SHK1", "SHK2" }, own.Select(c => c.Mark).OrderBy(m => m)); Assert.All(own, c => Assert.Equal("", c.At));
+        }
+        var p = TwinCores.Build(1, other: true); foreach (var e in p.Of(Cat.Stair)) e.Mark = "SHK1"; var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>());
         var cases = StairDesign.Run(p, r);
         Assert.Equal(2, cases.Count); Assert.All(cases, c => { Assert.Equal(1, c.Same); Assert.NotEqual("", c.At); }); Assert.NotEqual(cases[0].At, cases[1].At);
         var towers = StairTowers.Of(p); Assert.Equal(2, towers.Count); Assert.NotEqual(towers[0].Name, towers[1].Name);

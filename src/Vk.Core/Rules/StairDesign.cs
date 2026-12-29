@@ -200,7 +200,7 @@ public static class StairDesign
         var res = new List<StairFlight>();
         var all = p.Of(Cat.Stair).Where(e => e.Outline.Count >= 3).ToList();
         var landings = all.Where(e => !IsFlight(e)).ToList();
-        var book = new LevelBook(p);
+        var book = new LevelBook(p); var marks = Vk.Core.Analysis.StairTowers.Marks(p);
         foreach (var e in all.Where(IsFlight))
         {
             var levels = book.For(e);
@@ -218,7 +218,7 @@ public static class StairDesign
             var lv = levels.LastOrDefault(l => l.Elev <= z0 + 50);
             res.Add(new StairFlight
             {
-                Id = e.Id, Mark = e.Mark.Length > 0 ? e.Mark : "SHK1", Type = e.Type, Level = lv?.Name ?? Num.Level(z0),
+                Id = e.Id, Mark = marks[e.Id], Type = e.Type, Level = lv?.Name ?? Num.Level(z0),
                 N = n, R = (z1 - z0) / n, G = g, B = w1 - w0, T = t, Z0 = z0, Z1 = z1, From = from, To = to, Outline = ol,
                 Form = Vk.Core.Analysis.StairForms.Of(e), W0 = w0, W1 = w1,
                 Lower = Plate(p, r, landings, z0, from, dir * -1, t, levels, -w1, -w0),
@@ -378,7 +378,6 @@ public static class StairDesign
     public static string Key(string mark) => mark;
     /// <summary>Çelësi i një kati të vetëm: marka dhe një krah i atij kati.</summary>
     public static string Key(string mark, string flight) => $"{mark}|{flight}";
-    public static string MarkOf(Element e) => e.Mark.Length > 0 ? e.Mark : "SHK1";
     /// <summary>Çelësi me vlera me dorë vetëm për këtë kat; null = kati ndjek vlerat e markës.</summary>
     public static string? OwnKey(ManualFile m, string mark, IEnumerable<string> flights) => flights.Select(f => Key(mark, f)).FirstOrDefault(k => m.Get(Kind, k).Count > 0);
     /// <summary>Vlerat me dorë të një kati: të vetat, përndryshe ato të markës.</summary>
@@ -394,7 +393,7 @@ public static class StairDesign
     static List<List<StairFlight>> Groups(VkProject p, IEnumerable<StairFlight> flights)
     {
         // e njëjta markë në dy kafaze (dy objekte): çdo shkallë më vete, pastaj të njëjtat bashkohen ×2, jo të gjithë krahët në një fletë
-        var spots = p.Of(Cat.Stair).GroupBy(MarkOf).SelectMany(g => Vk.Core.Analysis.StairTowers.Spots(g)).ToDictionary(x => x.Key, x => x.Value);
+        var marks = Vk.Core.Analysis.StairTowers.Marks(p); var spots = p.Of(Cat.Stair).GroupBy(e => marks[e.Id]).SelectMany(g => Vk.Core.Analysis.StairTowers.Spots(g)).ToDictionary(x => x.Key, x => x.Value);
         return flights.GroupBy(f => (f.Mark, f.Level, Tower: Tower(p, f), Spot: spots.GetValueOrDefault(f.Id))).OrderBy(g => g.Key.Mark).ThenBy(g => g.Key.Tower).ThenBy(g => g.Min(f => f.Z0)).ThenBy(g => g.Key.Spot)
                       .Select(g => g.OrderBy(f => f.Z0).ThenBy(f => f.Id).ToList()).ToList();
     }
@@ -415,7 +414,7 @@ public static class StairDesign
         // armohen vetëm krahët monolitë; të tjerët (sharrë, konsol, tërthore, helikoidale) kanë skemë tjetër (docs §6, §7, §9, §12)
         foreach (var g in p.Of(Cat.Stair).Where(Vk.Core.Analysis.StairForms.IsFlight)
                            .Where(e => Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
-                           .GroupBy(e => (Mark: e.Mark.Length > 0 ? e.Mark : "SHK1", Form: Vk.Core.Analysis.StairForms.Of(e))))
+                           .GroupBy(e => (Mark: Vk.Core.Analysis.StairTowers.MarkOf(p, e), Form: Vk.Core.Analysis.StairForms.Of(e))))
             log?.Add($"Shkalla {g.Key.Mark} ({Vk.Core.Analysis.StairForms.Name(g.Key.Form)}): {Unsupported(g.Key.Form)} Vizatohen prerjet në lartësi; armimi nuk llogaritet automatikisht.");
         flights = flights.Where(f => f.Form == Vk.Core.Analysis.StairForm.Monolit).ToList();
         var told = new HashSet<string>();
@@ -476,7 +475,7 @@ public static class StairDesign
     /// <summary>Krahët që programi nuk i projekton (konsol, helikoidale, sharrë, tërthore), sipas markës dhe formës, me skemën që duhet llogaritur.</summary>
     public static List<(string Mark, Vk.Core.Analysis.StairForm Form, List<Element> Flights, string Why)> Undesigned(VkProject p) =>
         p.Of(Cat.Stair).Where(e => Vk.Core.Analysis.StairForms.IsFlight(e) && e.Rebar.Count == 0 && Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
-         .GroupBy(e => (Mark: e.Mark.Length > 0 ? e.Mark : "SHK1", Form: Vk.Core.Analysis.StairForms.Of(e))).Select(g => (g.Key.Mark, g.Key.Form, g.ToList(), Unsupported(g.Key.Form))).ToList();
+         .GroupBy(e => (Mark: Vk.Core.Analysis.StairTowers.MarkOf(p, e), Form: Vk.Core.Analysis.StairForms.Of(e))).Select(g => (g.Key.Mark, g.Key.Form, g.ToList(), Unsupported(g.Key.Form))).ToList();
 
     static string Unsupported(Vk.Core.Analysis.StairForm f) => f switch
     {

@@ -58,7 +58,7 @@ public class ModelWarningsTests
         var p = Demo.StairTypes(); var r = new Urim();
         var s = SheetKinds.Plans.Build(p, r, SheetOptions.Auto, new())[0];
         Assert.Contains(s.Content.Items.OfType<Text>(), t => t.S == "tra 25x40 (supozuar)");
-        Assert.Contains(s.Content.Items.OfType<PLine>(), l => l.Layer == Layers.PlanBeamEdge && l.Closed);
+        Assert.Contains(s.Content.Items.OfType<PLine>(), l => l.Layer == Layers.PlanAssumed && l.Closed);
         var all = s.Build(p.Info).Items.OfType<Text>().Select(t => t.S).ToList();
         Assert.Contains(all, t => t.Contains("KUJDES: trau i pushimit"));
     }

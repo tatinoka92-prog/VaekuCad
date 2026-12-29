@@ -618,10 +618,10 @@ public sealed class EditSession
         }
         else if (Kind == StairDesign.Kind)
         {
-            key = StairDesign.Key(StairDesign.MarkOf(el));
+            string mk = StairTowers.MarkOf(p, el); key = StairDesign.Key(mk);
             if (storeys is null)
             {
-                var all = StairDesign.Storeys(p, r, StairDesign.MarkOf(el)); var c = StairDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(Id));
+                var all = StairDesign.Storeys(p, r, mk); var c = StairDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(Id));
                 storeys = c is null ? all : all.Where(s => c.StoreyFlights.Any(f => f.Contains(s.Flights[0]))).ToList(); others = all.Count > storeys.Count;
             }
         }

@@ -599,6 +599,8 @@ public static class Layers
     /// <summary>Gjurma dhe emri i kullave te katet e përbashkëta (blu).</summary>
     public const string PlanTower = "VK-PLAN-KULLA";
     /// <summary>Vijat e vizatuara me dorë te plani (moduli "Vija") që dalin edhe te fleta.</summary>
+    /// <summary>Elementi që programi e supozon (nuk është në model): me të kuqe, që të konfirmohet.</summary>
+    public const string PlanAssumed = "VK-PLAN-SUPOZUAR";
     public const string PlanLine = "VK-PLAN-VIJA";
     public const string PlanLineDash = "VK-PLAN-VIJA-NDERPRERE";
 
@@ -641,6 +643,7 @@ public static class Layers
         new(PlanBeam,     254, 220, 217, 208, 0.00, "Continuous"),
         new(PlanBeamEdge, 7,   0,   0,   0, 0.18, "HIDDEN"),
         new(PlanCut,      30, 226, 154, 105, 0.00, "Continuous"),
+        new(PlanAssumed,  1, 200,   0,   0, 0.35, "HIDDEN"),
         new(PlanLine,     7,   0,   0,   0, 0.25, "Continuous"),
         new(PlanLineDash, 7,   0,   0,   0, 0.25, "HIDDEN"),
         new(PlanEdge,     7,   0,   0,   0, 0.25, "Continuous"),
