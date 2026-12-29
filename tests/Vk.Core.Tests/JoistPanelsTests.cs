@@ -14,11 +14,12 @@ public class JoistPanelsTests
 {
     static VkProject Model() { var p = Demo.Joists(); p.Source = "revit"; p.Elements.Remove(p.Of(Cat.Slab).First()); return p; }
 
-    static (double Kn, int Plates, double M3, double Kg) Sum(VkProject q)
+    static (double Kn, int Plates, double M3, double Kg, double Raft) Sum(VkProject q)
     {
         var r = new Urim(); q = PlanEdit.GeoClone(q); Pipeline.Detail(q, r, new()); var m = StructModel.Of(q, r);
         return (m.ModelWeight + m.Cases.Where(c => c.Name != "G1").Sum(c => m.Total(c.Name)), m.Plates.Count, ConcreteTakeoff.Of(q, r).Sum(c => c.Volume),
-            Quantities.All(q, r, new(), asSheets: true).Sum(x => x.Sched.Rows.Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements)));
+            Kg(x => x.Group != Quantities.Raft), Kg(x => x.Group == Quantities.Raft));
+        double Kg(Func<QuantityPart, bool> which) => Quantities.All(q, r, new(), asSheets: true).Where(which).Sum(x => x.Sched.Rows.Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements));
     }
 
     [Fact]
@@ -27,6 +28,8 @@ public class JoistPanelsTests
         var p = Model(); var a = Sum(p); int n = JoistPanels.Fill(p, new Urim()); Assert.True(n > 0); var b = Sum(p);
         // pesha vetjake del nga betoni i vërtetë i soletës (edhe brezat e plotë te trarët): paneli pa element nuk e ka, ndaj ngarkesa rritet pak kur ai bëhet element
         Assert.InRange(b.Kn / a.Kn, 1, 1.01); Assert.Equal(a.Plates, b.Plates); Assert.Equal(a.Kg, b.Kg, 3); Assert.True(b.M3 > a.M3 + 5);
+        // radieri: ngarkesa e përkohshme e panelit ndryshon pjesën e përhershme te plasaritja, ndaj shtesat mund të kalojnë një shkallë Ø
+        Assert.InRange(b.Raft / a.Raft, 0.97, 1.03);
         var sl = p.Of(Cat.Slab).Where(JoistPanels.Is).ToList(); Assert.Equal(n, sl.Count); Assert.All(sl, e => Assert.Equal(SlabKind.JoistCross, PlanSheet.KindOf(e))); Assert.Equal(sl.Count, sl.Select(e => e.Id).Distinct().Count());
     }
 
