@@ -45,7 +45,8 @@ public class ForceDesignTests
         public Func<int, string, double>? Support; public double Lost; public int Extra; public readonly List<string> Asked = new();
         /// <summary>Forcat e nyjes i (0–3) të një pllake muri për një rast: FX, FY, FZ, MX, MY, MZ; dhe Fyy, Fxy në mes të saj. Bosh: MIDAS nuk e ka tabelën.</summary>
         public Func<StructModel.Plate, string, int, double[]>? PlateNode; public Func<StructModel.Plate, string, (double Fyy, double Fxy)>? PlateUnit; /// <summary>Mxx, Myy, Mxy në mes të një pllake, siç i shkruan tabela.</summary>
-        public Func<StructModel.Plate, string, (double X, double Y, double T)>? PlateBend; public Func<StructModel.Plate, string, bool>? Skip;
+        public Func<StructModel.Plate, string, (double X, double Y, double T)>? PlateBend; public Func<StructModel.Plate, string, bool>? Skip; /// <summary>Fxx (sipas boshtit të murit) në mes të një pllake.</summary>
+        public Func<StructModel.Plate, string, double>? PlateAcross;
         readonly Dictionary<int, StructModel.Bar> _bar; public Midas(VkProject p, StructModel m) { P = p; M = m; _bar = m.Bars.ToDictionary(b => b.Id); }
         /// <summary>MIDAS Gen NX: rasti statik kërkohet si "G1(ST)" dhe kthehet "G1"; spektri mbetet "EX(RS)".</summary>
         static string Shown(string l) => l.EndsWith("(ST)") ? l[..^4] : l;
@@ -79,7 +80,7 @@ public class ForceDesignTests
                 foreach (var id in keys) foreach (var full in loads)
                 {
                     var q = by[id]; string c = full[..full.IndexOf('(')]; if (Skip?.Invoke(q, c) == true) continue; void Row(string node, IEnumerable<double> f) => rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), node }.Concat(f.Select(F)).Select(x => (JsonNode)x!).ToArray()));
-                    if (type == "PLATEFORCEG") for (int i = 0; i < q.N.Length; i++) Row(q.N[i].ToString(), PlateNode!(q, c, i)); else { var (n, v) = PlateUnit!(q, c); var b = PlateBend?.Invoke(q, c) ?? default; Row("Cent", new[] { 0, n, v, 0, 0, 0, b.X, b.Y, b.T, 0, 0, 0, 0, 0 }); }
+                    if (type == "PLATEFORCEG") for (int i = 0; i < q.N.Length; i++) Row(q.N[i].ToString(), PlateNode!(q, c, i)); else { var (n, v) = PlateUnit!(q, c); var b = PlateBend?.Invoke(q, c) ?? default; Row("Cent", new[] { PlateAcross?.Invoke(q, c) ?? 0, n, v, 0, 0, 0, b.X, b.Y, b.T, 0, 0, 0, 0, 0 }); }
                 }
             }
             else if (type == "DISPLACEMENTG")

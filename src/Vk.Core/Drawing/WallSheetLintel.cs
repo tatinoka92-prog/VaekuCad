@@ -16,14 +16,14 @@ public static partial class WallSheet
     /// <summary>Shkalla e prerjes a-a të arkitrës: si pamja e detajit, por jo më e vogël se 1:25.</summary>
     internal static int LintelSecScale(int ls) => ls > LintelScale ? LintelScale : ls;
 
-    /// <summary>Arkitrat e një muri, kat për kat nga poshtë lart (vetëm dyert që kanë shufra arkitre).</summary>
+    /// <summary>Arkitrat e një muri, kat për kat nga poshtë lart (dyert dhe dritaret që kanë shufra arkitre).</summary>
     internal static List<LintelItem> Lintels(WallStack s, WallPlan pl, WallBook book)
     {
         var res = new List<LintelItem>();
         foreach (var L in pl.Levels)
         {
             var st = L.St;
-            foreach (var d in L.Doors)
+            foreach (var d in L.Doors.Concat(L.Windows))
             {
                 double U(P3 q) => s.Local(q.XY).X;
                 var bars = st.Bars.Where(b => b.Part == WallPart.Lintel && b.Curve.Count > 1)
@@ -55,6 +55,31 @@ public static partial class WallSheet
         foreach (var it in all)
             if (!names.ContainsKey(it.Sig)) names[it.Sig] = $"A{names.Count + 1}";
         return names;
+    }
+
+    /// <summary>
+    /// Detajet që nuk nxënë te fleta e murit: në rreshta me kolona të barabarta, fleta më e vogël horizontale që i nxë të gjitha (A3 → A2 → A1), vendndodhja në fund
+    /// djathtas; kur as A1 nuk mjafton, fleta mbushet dhe vazhdon tjetra.
+    /// </summary>
+    static List<Sheet> LintelSheets(List<Drawing> all, string who, Func<double, Drawing> key)
+    {
+        const double gap = 12; var res = new List<Sheet>(); double w = all.Max(d => d.Extents.W), h = all.Max(d => d.Extents.H);
+        // sa detaje nxë formati: qelitë që nuk prekin vendndodhjen
+        (List<P2> At, Drawing Key, Box Kb) Cells(SheetFormat f, double kh)
+        {
+            var a = f.Area; var kd = key(kh); var ke = kd.Extents; var kb = new Box(a.MaxX - ke.W, a.MinY, a.MaxX, a.MinY + ke.H); int nx = Math.Max(1, (int)((a.W + gap) / (w + gap))), ny = Math.Max(1, (int)((a.H + gap) / (h + gap)));
+            double sx = nx == 1 ? 0 : Math.Min(w + 3 * gap, (a.W - w) / (nx - 1)), sy = ny == 1 ? 0 : Math.Min(h + 2 * gap, (a.H - h) / (ny - 1)); var at = new List<P2>();
+            for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { var q = new P2(a.MinX + i * sx, a.MaxY - j * sy); if (!new Box(q.X, q.Y - h, q.X + w, q.Y).Overlaps(kb, gap / 2)) at.Add(q); }
+            return (at, kd, kb);
+        }
+        for (int done = 0; done < all.Count;)
+        {
+            int left = all.Count - done; (SheetFormat F, List<P2> At, Drawing Key, Box Kb)? got = null;
+            foreach (var f in new[] { Formats.A3, Formats.A2H, Formats.A1 }) { foreach (var kh in new[] { 100.0, 80, 65 }) { var (at, kd, kb) = Cells(f, kh); if (at.Count >= left || f == Formats.A1 && kh == 65) { got = (f, at, kd, kb); break; } } if (got is not null) break; }
+            var (fm, cells, kd0, kb0) = got!.Value; int n = Math.Max(1, Math.Min(left, cells.Count)); var c = new Drawing { Blocks = true }; for (int i = 0; i < n; i++) { var d = all[done + i]; var e = d.Extents; var q = i < cells.Count ? cells[i] : new P2(fm.Area.MinX, fm.Area.MaxY); c.AddNested(d, new P2(q.X - e.MinX, q.Y - e.MaxY)); }
+            c.AddNested(kd0, new P2(kb0.MinX - kd0.Extents.MinX, kb0.MinY - kd0.Extents.MinY)); var sh = new Sheet { Format = fm, Content = c, Title = $"{who} – DETAJET E ARKITRAVAVE", Scales = $"1:{LintelScale}" }; if (cells.Count == 0) sh.Warnings.Add($"{fm.Name} 1:{LintelScale}: detaji i arkitravës del jashtë fletës"); res.Add(sh); done += n;
+        }
+        return res;
     }
 
     /// <summary>

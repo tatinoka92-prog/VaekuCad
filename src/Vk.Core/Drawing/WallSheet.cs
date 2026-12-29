@@ -325,7 +325,7 @@ public static partial class WallSheet
         }
 
         // muret jo-kafaz: fleta e murit të fundit merr sa më shumë prerje (pa e zmadhuar formatin), të tjerat fletë më vete
-        int placed = core ? nSec : 0;
+        int placed = core ? nSec : 0; var loose = new List<(WallStack S, LintelItem It, int N)>();
         for (int w = 0; w < packs.Count; w++)
         {
             if (packs[w].Count > 1)
@@ -405,7 +405,9 @@ public static partial class WallSheet
             }
             // "Optimizo fletët": detaji vjen me fletën edhe kur nuk nxë, që të kalojë në fletën tjetër kur kjo ndahet
             if (opt.MustFit && myLint.Count > 0 && lsUsed == 0) { sh = Make(sh!.Format, int.Parse(sh.Scales.Split(',')[0].Trim()[2..]), 0, lintScales[0]); lsUsed = lintScales[0]; }
-            if (myLint.Count > 0 && lsUsed == 0)
+            // detajet që nuk nxënë te fleta e murit dalin bashkë në fletën e tyre, pas pamjeve
+            if (myLint.Count > 0 && lsUsed == 0 && dForced is null) loose.AddRange(myLint.Where(g => loose.All(x => x.It.Sig != g.Key)).Select(g => (s, g.First(), g.Count())));
+            else if (myLint.Count > 0 && lsUsed == 0)
                 sh!.Warnings.Add($"Detaji i arkitravës nuk nxë në fletën e murit{(dForced is int d0 ? $" në 1:{d0}" : "")} – me VKFLETA zgjidh një format më të madh.");
             if ((fForced is not null || vForced is not null) && sh!.Warnings.Count > 0)
                 sh.Warnings.Insert(0, $"Zgjedhja me dorë ({fForced?.Name}{(vForced is int v0 ? $" 1:{v0}" : "")}) nuk e nxë pamjen e {s.Mark} – zgjidh një format më të madh ose shkallë tjetër.");
@@ -438,6 +440,14 @@ public static partial class WallSheet
             sh!.Code = nextCode();
             sh.Notes.AddRange(notes);
             sheets.Add(sh);
+        }
+        if (loose.Count > 0)
+        {
+            var of = loose.Select(x => x.S).Distinct().ToList(); string who = of.Count == 1 ? of[0].Mark : name;
+            foreach (var sh in LintelSheets(loose.Select(x => LintelDetail(x.It, lintNames[x.It.Sig], x.N, book, ViewSide(a, x.S))).ToList(), who, h => of.Count == 1 ? KeyOf(of[0], 130, h) : SecKey(h)))
+            {
+                sh.Code = nextCode(); sh.Notes.AddRange(notes); sheets.Add(sh);
+            }
         }
         if (placed < nSec) AddSecSheets(placed);
         return sheets;
@@ -1514,25 +1524,25 @@ public static partial class WallSheet
         bool zones = pl.Levels.Any(L => L.Zones.Count > 0);
         double xR = halfW + 7, xHc = zones ? xR + 6 : xR, xSh = xHc + (zones ? 7 : 2), xLab = xSh + 8;
         // etiketat e hapjeve të katit (arkitra, rreth hapjes): edhe për gjerësinë e kolonës së tyre
+        var beams = lint ?? Lintels(s, pl, book);
         List<(List<int> Pos, string Text)> Labs(WallStorey st)
         {
                 var lab = new List<(List<int> Pos, string Text)>();
                 List<int> P(IEnumerable<RebarSet> sets) => sets.Select(b => book.PosOf.GetValueOrDefault(b)).Where(x => x > 0).Distinct().OrderBy(x => x).Take(3).ToList();
-                var ar = st.Bars.Where(b => b.Part == WallPart.Lintel).ToList();
-                if (ar.Count > 0)
+                // një etiketë për çdo tip arkitre të katit: shufrat dhe stafat e një arkitre, jo shuma e të gjitha dyerve
+                foreach (var g in beams.Where(x => ReferenceEquals(x.L.St, st)).GroupBy(x => x.Sig))
                 {
+                    var it = g.First(); var ar = it.Bars;
                     // kuota e shufrës = segmenti horizontal (kthimet 90° janë këmbë vertikale)
                     double BarZ(RebarSet b) => b.Curve.Count >= 3 ? b.Curve[1].Z : b.Curve[0].Z;
                     var zs = ar.SelectMany(b => Enumerable.Range(0, b.Count).Select(j => (Z: BarZ(b) + b.Offset(j).Z, D: b.Dia))).ToList();
                     double zMax = zs.Max(x => x.Z), zMin = zs.Min(x => x.Z);
-                    int nt = zs.Count(x => x.Z > zMax - 30), nb = zs.Count(x => x.Z < zMin + 30), nsk = zs.Count - nt - nb;
-                    var sa = st.Bars.FirstOrDefault(b => b.Part == WallPart.LintelHoop);
-                    var det = (lint ?? Array.Empty<LintelItem>()).Where(x => ReferenceEquals(x.L.St, st) && lintNames is not null && lintNames.ContainsKey(x.Sig))
-                                  .Select(x => lintNames![x.Sig]).Distinct().ToList();
+                    double near = 2 * ar.Max(b => b.Dia) + 32; int nt = zs.Count(x => x.Z > zMax - near), nb = zs.Count(x => x.Z < zMin + near), nsk = zs.Count - nt - nb;
+                    var sa = it.Hoops.Count > 0 ? it.Hoops[0].B : null; string det = lintNames?.GetValueOrDefault(it.Sig) ?? "";
                     lab.Add((P(ar.Concat(sa is null ? Array.Empty<RebarSet>() : new[] { sa })),
-                             $"arkitra {nt}+{nb}Ø{ar[0].Dia}" + (nsk > 0 ? $" + {nsk}Ø{zs.Where(x => x.Z <= zMax - 30 && x.Z >= zMin + 30).Select(x => x.D).First()} anësore" : "") +
+                             (g.Count() > 1 ? $"{g.Count()} arkitra " : "arkitra ") + $"{nt}+{nb}Ø{ar.OrderByDescending(b => b.Dia).First().Dia}" + (nsk > 0 ? $" + {nsk}Ø{zs.Where(x => x.Z <= zMax - near && x.Z >= zMin + near).Select(x => x.D).First()} anësore" : "") +
                              (sa is not null ? $", StØ{sa.Dia}/{Num.Cm5(sa.Spacing)}" : "") +
-                             (det.Count > 0 ? $"\ndetaji {string.Join(", ", det)}" : "")));
+                             (det.Length > 0 ? $"\ndetaji {det}" : "")));
                 }
                 var tr = st.Bars.Where(b => b.Part is WallPart.Trim or WallPart.Diag).ToList();
                 if (tr.Count > 0)
@@ -2225,8 +2235,8 @@ public static partial class WallSheet
                 ? $"Ankerat nga themeli mbështeten mbi rrjetën e poshtme dhe dalin l0 mbi të. Në majë vertikalet kthehen 90° në soletë ({Num.Cm(r.WallHook(12))}–{Num.Cm(r.WallHook(20))} cm): asnjë shufër nuk mbaron në ajër."
                 : "Ankerat nga themeli mbështeten mbi rrjetën e poshtme dhe dalin l0 mbi të. Në majë vertikalet mbyllen me kapëse U: asnjë shufër nuk mbaron në ajër.",
             r.LintelHooks
-                ? $"Arkitrat mbi dyer: shufrat lart e poshtë zgjaten l0 përtej anëve dhe kthehen 90° ({Num.Cm(r.WallHook(r.LintelDia))} cm); shufra anësore Ø{r.LintelSkinDia} çdo ≤ {Num.Cm(r.LintelSkinSpacing)} cm kur arkitra > 50 cm; stafa të mbyllura në gjithë hapjen."
-                : "Arkitrat mbi dyer: shufrat lart e poshtë zgjaten l0 përtej anëve; stafa të mbyllura në gjithë hapjen.",
+                ? $"Arkitrat mbi hapje: shufrat lart e poshtë zgjaten l0 përtej anëve dhe kthehen 90° ({Num.Cm(r.WallHook(r.LintelDia))} cm); shufra anësore Ø{r.LintelSkinDia} çdo ≤ {Num.Cm(r.LintelSkinSpacing)} cm kur arkitra > 50 cm; stafa të mbyllura në gjithë hapjen."
+                : "Arkitrat mbi hapje: shufrat lart e poshtë zgjaten l0 përtej anëve; stafa të mbyllura në gjithë hapjen.",
         };
         if (a.Stacks.FirstOrDefault(s => s.OnWall) is { } ow)
             n.Add($"Muri fillon mbi murin e bazamentit{(ow.WallBaseMark.Length > 0 ? " " + ow.WallBaseMark : "")}: elementet skajore me stafat e tyre zbresin brenda tij deri te rrjeta e poshtme e themelit; vertikalet e trupit ankorohen l0. Betonohen bashkë me murin e bazamentit.");

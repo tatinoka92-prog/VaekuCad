@@ -16,7 +16,7 @@ public class WallForceTests
     static readonly double[] Lv = { 0, 3000, 6000, 9000, 12000 };
     static List<P3> Rect(double z, double x0, double y0, double x1, double y1) => new() { new(x0, y0, z), new(x1, y0, z), new(x1, y1, z), new(x0, y1, z) };
     /// <summary>Dy mure sipas X dhe dy sipas Y (4 m, 25 cm) në katër kate, me katër kolona te qoshet; te muri M1 mund të ketë derë.</summary>
-    static VkProject Tower(double t = 250, (double Offset, double Width)? door = null)
+    internal static VkProject Tower(double t = 250, (double Offset, double Width)? door = null)
     {
         var p = new VkProject { Source = "demo", Info = new ProjectInfo { Name = "X", Object = "X", Concrete = "C30/37" } }; for (int i = 0; i < Lv.Length; i++) p.Levels.Add(new Level { Name = $"KATI {i}", Elev = Lv[i] });
         for (int k = 0; k + 1 < Lv.Length; k++)
@@ -30,7 +30,7 @@ public class WallForceTests
     }
 
     /// <summary>Forcat e një muri si trau i ngulur poshtë: çdo rast ka një ose dy forma lëkundjeje të pavarura; lart mbetet një e katërta.</summary>
-    sealed class Field
+    internal sealed class Field
     {
         public double Quake = 1, Out = 0, Shear = 1; readonly StructModel _m; public Field(StructModel m) => _m = m;
         /// <summary>N (shtypja +), M, V dhe momenti jashtë rrafshit në kuotën z, për çdo formë.</summary>
@@ -62,12 +62,12 @@ public class WallForceTests
         }
     }
 
-    static async Task<(VkProject P, Urim R, MidasMap Map, StructModel M)> Solved(VkProject p, Action<Field>? mod = null, bool unit = true, Action<ForceDesignTests.Midas>? fake = null)
+    internal static async Task<(VkProject P, Urim R, MidasMap Map, StructModel M)> Solved(VkProject p, Action<Field>? mod = null, bool unit = true, Action<ForceDesignTests.Midas>? fake = null)
     {
         var r = ForceDesignTests.Rules(); var m = StructModel.Of(p, r); Assert.DoesNotContain(m.Issues, i => i.Kind == IssueKind.Error); var map = MidasMap.Of(m, p, new DateTime(2026, 12, 1, 10, 0, 0), r); var f = new Field(m); mod?.Invoke(f);
         var h = new ForceDesignTests.Midas(p, m) { PlateNode = f.Node, PlateUnit = unit ? f.Unit : null }; fake?.Invoke(h); p.Results = await ForceDesignTests.Pull(map, h); return (p, r.For(p.Info), map, m);
     }
-    static WallPlan Plan(VkProject p, Urim r, string mark) { var res = Walls.Build(p, r, pools: false); return WallDetailer.Plan(p, res, res.Stacks.Single(s => s.Storeys.Any(x => x.Els.Any(e => e.Id.StartsWith(mark + "-")))), r); }
+    internal static WallPlan Plan(VkProject p, Urim r, string mark) { var res = Walls.Build(p, r, pools: false); return WallDetailer.Plan(p, res, res.Stacks.Single(s => s.Storeys.Any(x => x.Els.Any(e => e.Id.StartsWith(mark + "-")))), r); }
 
     // ================================================================= N, M, V
 

@@ -206,6 +206,9 @@ public sealed class WallPlan
     public List<WallSection> Sections { get; } = new();
     /// <summary>Hekuri më i fortë që kërkojnë këto forca, sipas numrit të katit; bosh kur mjafton ai i rregullave.</summary>
     public Dictionary<int, WallNeed> Needs { get; } = new();
+    /// <summary>Arkitra mbi çdo derë dhe dritare të murit, me hekurin e saj.</summary>
+    public List<LintelPlan> Lintels { get; } = new();
+    public LintelPlan? Lintel(WallLevel L, WallOpening o) => Lintels.FirstOrDefault(x => x.K == L.K && ReferenceEquals(x.O, o));
     WallNeed? NeedOf(WallStorey st) { if (Needs.Count == 0) return null; foreach (var x in Levels) if (ReferenceEquals(x.St, st)) return Needs.GetValueOrDefault(x.K); return null; }
     /// <summary>Diafragma ose kafazi me dhe në njërën anë: rrjeta e trupit në katet nën tokë (<see cref="Basement"/> jep llogaritjen); bosh te muret e tjera.</summary>
     public Dictionary<WallStorey, (int Dv, double Sv, int Dh, double Sh)> Soil { get; } = new();
@@ -442,6 +445,7 @@ public static partial class WallDetailer
         if (hand && p.Manual.Walls.Count > 0 && p.Manual.Walls.LastOrDefault(w => w.Key == Key(s)) is { Empty: false } hw0)
             foreach (var L in pl.Levels) if (hw0.Of(LevelKey(L.St)) is { Empty: false } h) { L.Hand = h; pl.HasHand = true; }
         if (pl.HasHand) { Relay(pl, r); if (pl.Seismic) Restrain(pl, r); }
+        LintelDesign.Run(p, res, pl, r);
         var base0 = pl.Needs.GetValueOrDefault(0); var ch = new Dictionary<string, string>
         {
             ["vertikale"] = $"Ø{base0?.Dv ?? pl.DvIn}/{Num.F((base0?.Sv ?? pl.Sv) / 10, "0.#")}", ["horizontale"] = $"Ø{base0?.Dh ?? pl.Dh}/{Num.F((base0?.Sh ?? pl.Sh) / 10, "0.#")}",
@@ -1579,7 +1583,7 @@ public static partial class WallDetailer
                     for (int k = 0; k < nt; k++)
                     {
                         if (w.Z0 - st.Z0 > 200) hItems.Add((w.Z0 - 40 - k * 60, new Bar(WallPart.Trim, dt, "drejt", new() { (ua, vh, w.Z0 - 40 - k * 60), (ub, vh, w.Z0 - 40 - k * 60) }, -1)));
-                        if (st.Z1 - w.Z1 > 200) hItems.Add((w.Z1 + 40 + k * 60, new Bar(WallPart.Trim, dt, "drejt", new() { (ua, vh, w.Z1 + 40 + k * 60), (ub, vh, w.Z1 + 40 + k * 60) }, -1)));
+                        if (st.Z1 - w.Z1 > 200 && pl.Lintel(L, w) is not { Beam: true }) hItems.Add((w.Z1 + 40 + k * 60, new Bar(WallPart.Trim, dt, "drejt", new() { (ua, vh, w.Z1 + 40 + k * 60), (ub, vh, w.Z1 + 40 + k * 60) }, -1)));
                     }
                     // diagonalet në qoshet (45°), të qendërzuara 120 mm jashtë qoshes
                     int dd = own?.Diag ?? r.OpeningDiagDia; if (dd <= 0) continue;
@@ -1596,18 +1600,16 @@ public static partial class WallDetailer
                     }
                 }
             }
-            // arkitrat mbi dyer
-            foreach (var d in L.Doors)
+            // arkitrat mbi dyer, dhe mbi dritaret ku forcat e kërkojnë (LintelDesign)
+            foreach (var q in pl.Lintels.Where(q => q.K == L.K && q.Beam))
             {
-                double hl = st.Z1 - d.Z1;
-                if (hl < 200) continue;
-                var own = Own(L, d); int dL = own?.BarDia ?? r.LintelDia, dst = own?.Hoop ?? r.StirrupDia;
+                var d = q.O; double hl = q.H; int dL = q.Dia, dst = q.Hoop;
                 double lL = Lap(dL);
                 double ua = Math.Max(L.Ue0 + c, d.U0 - lL), ub = Math.Min(L.Ue1 - c, d.U1 + lL);
                 double vL = st.T / 2 - c - dst - dL / 2.0;
                 double zb = d.Z1 + c + dst + dL / 2.0, zt = st.Z1 - pl.CoverTop - dst - dL / 2.0 - pl.HorDia(st);
                 // lart dhe poshtë së paku As,min (EC2 9.2.1.1) për lartësinë e vërtetë; dy te faqet, të tjerat ndërmjet
-                int nb = 1, mid = Math.Max(2, own?.Bars ?? LintelCount(st.T, hl, d.U1 - d.U0, dL, r)) - 2;
+                int nb = 1, mid = Math.Max(2, q.First) - 2, two = Math.Max(0, q.Bars - Math.Max(2, q.First));
                 // stili VAEKU: shufrat me kthim 90° (këmbët drejt mesit të arkitrës) në të dy anët
                 double hk = r.LintelHooks ? Math.Min(r.WallHook(dL), Math.Max(0, zt - zb - 40)) : 0;
                 if (hk < 100) hk = 0;
@@ -1624,6 +1626,11 @@ public static partial class WallDetailer
                     }
                 // më shumë se dy shufra në rresht (me dorë): të tjerat ndahen barabar në gjerësi
                 for (int i = 1; i <= mid; i++) { double vv = st.Off - vL + 2 * vL * i / (mid + 1); hItems.Add((zb, At(LBar(dL, zb, +1, hk), vv))); if (zt > zb + 50) hItems.Add((zt, At(LBar(dL, zt, -1, hk), vv))); }
+                // rreshti i dytë: 5 cm më brenda në secilin skaj, që këmbët të mos takohen
+                for (int i = 0; i < two && zt - zb > 4 * q.RowGap; i++)
+                {
+                    double vv = two == 1 ? st.Off : st.Off - vL + 2 * vL * i / (two - 1); foreach (var (z, sg) in new[] { (zb + q.RowGap, +1), (zt - q.RowGap, -1) }) { var b0 = LBar(dL, z, sg, hk); hItems.Add((z, At(b0 with { Pts = b0.Pts.Select(w => (w.U + (w.U < (ua + ub) / 2 ? 50 : -50), w.V, w.Z)).ToList() }, vv))); }
+                }
                 // shufrat anësore kur arkitra është e lartë (EC2 9.2.4): hapi ≤ LintelSkinSpacing
                 if (r.LintelHooks && st.Z1 - d.Z1 > 500)
                 {
@@ -1640,9 +1647,9 @@ public static partial class WallDetailer
                     }
                 }
                 // stafat e mbyllura në (v, z)
-                double sa = own?.Step ?? r.LintelStirrupSpacing;
+                double sa = q.Step;
                 double a0 = d.U0 + 50, a1 = d.U1 - 50;
-                int n = Math.Max(2, (int)Math.Floor((a1 - a0) / sa + 1e-9) + 1);
+                int n = Math.Max(2, (int)Math.Ceiling((a1 - a0) / sa - 0.05) + 1);
                 double sp = (a1 - a0) / (n - 1);
                 double vs = st.T / 2 - c - dst / 2.0;
                 double z0 = d.Z1 + c + dst / 2.0, z1 = st.Z1 - pl.CoverTop - dst / 2.0;

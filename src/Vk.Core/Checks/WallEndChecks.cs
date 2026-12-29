@@ -40,7 +40,20 @@ internal sealed class WallEndChecks
     /// <param name="asv">Vertikalet e trupit në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
     /// <param name="face">Vertikalet e faqes majtas (+) dhe djathtas (−) të boshtit të elementit; të panjohura: gjysma në secilën.</param>
     /// <param name="ash">Horizontalet në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
-    public IEnumerable<CheckLine> Of(Element w, double asv, (double P, double M)? face = null, double ash = 0) => Rules(w, asv, face).Concat(Forces(w, ash));
+    public IEnumerable<CheckLine> Of(Element w, double asv, (double P, double M)? face = null, double ash = 0) => Rules(w, asv, face).Concat(Forces(w, ash)).Concat(Lintels(w));
+
+    /// <summary>Arkitrat mbi hapjet e elementit: përkulja, prerja dhe ankorimi me shufrat e vërteta (EC2 6.1, 6.2.3, 8.4.4; EC8 5.4.2.2, 5.5.3.5).</summary>
+    IEnumerable<CheckLine> Lintels(Element w)
+    {
+        if (!at.TryGetValue(w.Id, out var a) || !plans.TryGetValue(a.S, out var pl) || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L) yield break; double u0 = Math.Min(a.S.Local(w.P1.XY).X, a.S.Local(w.P2.XY).X), u1 = Math.Max(a.S.Local(w.P1.XY).X, a.S.Local(w.P2.XY).X);
+        var r = this.r.Of(a.S.Els); var bars = L.St.Els.SelectMany(e => e.Rebar).ToList(); var l = pl.Lintels.Where(x => x.K == a.K && x.Beam && (x.O.U0 + x.O.U1) / 2 is var u && u > u0 && u < u1).Select(x => bars.Count > 0 ? LintelDesign.Check(pl, L, x, bars, r) : x).ToList(); if (l.Count == 0) yield break;
+        string At(LintelPlan x) => $"mbi {(x.Door ? "derën" : "dritaren")} {x.L / 10:0} cm, h = {x.H / 10:0} cm"; bool quake = pl.Seismic;
+        var b = l.MaxBy(x => x.Util)!; yield return new("Arkitra: përkulja", "EC2 6.1", b.Util > 50 ? $"pa shufra ({At(b)})" : $"{100 * b.Util:0}% ({At(b)}; {b.MCombo}: M = {b.MEd:0} kNm{(b.Pull > 0.5 ? $", tërheqje {b.Pull:0} kN" : "")})", $"≤ 100% (MRd = {b.MRd:0} kNm)", b.Bends, "shto shufra ose rrit Ø të arkitrës, ul lartësinë e hapjes ose zmadho trashësinë e murit");
+        var s = l.MaxBy(x => x.VEd / Math.Max(1, x.VRds))!; yield return new("Arkitra: stafat", quake ? "EC2 6.2.3, EC8 5.4.2.2, 5.4.2.4(3)" : "EC2 6.2.3", $"VEd = {s.VEd:0} kN ({At(s)}; {s.VFrom}{(Math.Abs(s.Share - 1) > 0.005 ? $"; tërmeti {(s.Share < 1 ? "−" : "+")}{Math.Abs(100 * (s.Share - 1)):0}% nga rishpërndarja mes kateve" : "")})", $"≤ VRd,s = {s.VRds:0} kN", s.Shears, "dendëso stafat e arkitrës ose rrit Ø e tyre");
+        var c = l.MaxBy(x => x.VEd / Math.Max(1, x.VRdMax))!; yield return new("Arkitra: betoni", "EC2 6.2.3(3)", $"VEd = {c.VEd:0} kN", $"≤ VRd,max = {c.VRdMax:0} kN", !c.Crushes, "zmadho trashësinë e murit, ul lartësinë e hapjes ose rrit klasën e betonit");
+        if (l.Where(x => x.Known).MinBy(x => x.Past - x.PastNeed) is { } e) yield return new("Arkitra: ankorimi", "EC2 8.4.4", $"{e.Past / 10:0} cm përtej hapjes", $"≥ {e.PastNeed / 10:0} cm (Ø{e.Dia})", e.Past >= e.PastNeed * 0.98, "përdor më shumë shufra me Ø më të vogël ose zhvendos hapjen nga skaji i murit");
+        foreach (var x in l) if (x.Cross is { } q) { yield return new("Arkitra: diagonalet", "EC8 5.5.3.5(2), (3)", $"trau lidhës i shkurtër (l/h = {x.L / x.H:0.0}) nuk ka diagonale", q.N > 0 ? $"{q.N}Ø{q.Dia} për çdo diagonale (As = {q.As:0} mm²)" : $"As = {q.As:0} mm² për çdo diagonale", false, "vendos diagonalet e modelit MU-06 nga biblioteka, ose bëje hapjen më të ulët që arkitra të përballojë vetë prerjen"); break; }
+    }
 
     /// <summary>
     /// Forcat e MIDAS-it te prerjet e murit (EC2 6.1, 6.2.3; EC8 5.4.2.4): përkulja me forcë normale në të dy drejtimet, prerja te horizontalet dhe te

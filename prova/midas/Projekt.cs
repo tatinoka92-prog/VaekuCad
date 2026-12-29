@@ -325,8 +325,9 @@ static class Projekt
     /// <summary>Forca vertikale dhe ajo përgjatë murit te çdo nyje e prerjeve, përballë tabelës PLATEFORCEG të lexuar më vete.</summary>
     static async Task<(long N, long All, long Bad)> Plates(MidasMap map, MidasForces f, Func<string, Task<string>> ask)
     {
-        var at = new Dictionary<(int, int), (WallForces W, int K, double X, double Y)>(); if (f.Walls.Count == 0) return (0, 0, 0);
-        foreach (var (id, l) in map.Cuts) if (f.Walls.TryGetValue(id, out var w)) for (int i = 0; i < l.Count; i++) for (int k = 0; k < l[i].Nodes.Count; k++) { int q = k / 2 * 4; double x = l[i].X[q + 2] - l[i].X[q], y = l[i].X[q + 3] - l[i].X[q + 1], n = Math.Sqrt(x * x + y * y); at[(l[i].Plates[k / 2], l[i].Nodes[k])] = (w[i], k * WallForces.Comp, x / n, y / n); }
+        var at = new Dictionary<(int, int), List<(List<double[]> F, int K, double X, double Y, bool Up)>>(); void Put(int plate, int node, (List<double[]>, int, double, double, bool) s) { if (!at.TryGetValue((plate, node), out var to)) at[(plate, node)] = to = new(); to.Add(s); } if (f.Walls.Count == 0) return (0, 0, 0);
+        foreach (var (id, l) in map.Cuts) if (f.Walls.TryGetValue(id, out var w)) for (int i = 0; i < l.Count; i++) for (int k = 0; k < l[i].Nodes.Count; k++) { int q = k / 2 * 4; double x = l[i].X[q + 2] - l[i].X[q], y = l[i].X[q + 3] - l[i].X[q + 1], n = Math.Sqrt(x * x + y * y); Put(l[i].Plates[k / 2], l[i].Nodes[k], (w[i].F, k * WallForces.Comp, x / n, y / n, false)); }
+        foreach (var (id, l) in map.Lintels) if (f.Lintels.TryGetValue(id, out var w)) for (int i = 0; i < l.Count; i++) for (int k = 0; k < l[i].Nodes.Count; k++) { double x = l[i].X[2] - l[i].X[0], y = l[i].X[3] - l[i].X[1], n = Math.Sqrt(x * x + y * y); Put(l[i].Plates[k / 2], l[i].Nodes[k], (w[i].F, k * LintelForces.Comp, x / n, y / n, true)); }
         long got = 0, bad = 0;
         foreach (var part in at.Keys.Select(k => k.Item1).Distinct().Order().Chunk(200))
         {
@@ -336,8 +337,8 @@ static class Projekt
             foreach (var row in t.GetProperty("DATA").EnumerateArray())
             {
                 double V(int i) => row[i].ValueKind == JsonValueKind.Number ? row[i].GetDouble() : double.TryParse(row[i].ToString(), System.Globalization.NumberStyles.Float, Inv, out var d) ? d : double.NaN; var name = row[lc].ToString(); int b = name.IndexOf('('); if (b > 0) name = name[..b]; int c = f.Cases.IndexOf(name.Trim());
-                if (c < 0 || double.IsNaN(V(nd)) || !at.TryGetValue(((int)V(el), (int)V(nd)), out var a)) continue; got++; var v = a.W.F[c]; // prerja e spektrit vjen nga forca për metër (tabelë tjetër), jo nga nyjet
-                if (Off(V(fz), v[a.K]) || f.Types[c] != "RS" && Off(V(fx) * a.X + V(fy) * a.Y, v[a.K + 1])) bad++; static bool Off(double his, double mine) => Math.Abs(Math.Abs(his) - Math.Abs(mine)) > (Math.Abs(his) >= 100 ? 0.051 : 0.0051);
+                if (c < 0 || double.IsNaN(V(nd)) || !at.TryGetValue(((int)V(el), (int)V(nd)), out var all)) continue; got++; // prerja e spektrit vjen nga forca për metër (tabelë tjetër), jo nga nyjet
+                foreach (var a in all) { var v = a.F[c]; bool rs = f.Types[c] == "RS"; double s = V(fx) * a.X + V(fy) * a.Y; if (a.Up ? !rs && (Off(s, v[a.K]) || Off(V(fz), v[a.K + 1])) : Off(V(fz), v[a.K]) || !rs && Off(s, v[a.K + 1])) { bad++; break; } } static bool Off(double his, double mine) => Math.Abs(Math.Abs(his) - Math.Abs(mine)) > (Math.Abs(his) >= 100 ? 0.051 : 0.0051);
             }
         }
         return (got, (long)at.Count * f.Cases.Count, bad);

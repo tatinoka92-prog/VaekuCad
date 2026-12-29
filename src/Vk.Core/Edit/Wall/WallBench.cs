@@ -12,8 +12,10 @@ public sealed record WallHole(int I, WallOpening O, bool Door, int N, int Dia, i
 {
     /// <summary>Mbi derë ka vend për arkitër.</summary>
     public bool Lintel { get; init; }
+    /// <summary>Arkitra armohet si tra: dera gjithmonë, dritarja kur forcat ose inxhinieri e kërkojnë.</summary>
+    public bool Beam { get; init; }
     public string Size => $"{Num.Cm(O.U1 - O.U0)}×{Num.Cm(O.Z1 - O.Z0)}";
-    public string Text => Door ? Lintel ? $"arkitra {Bars}+{Bars}Ø{BarDia} · StØ{Hoop}/{Num.Cm5(Step)}" : "pa arkitër" : (N > 0 ? $"{N}Ø{Dia} në çdo anë" : "pa shufra anash") + (Diag > 0 ? $" · diag. Ø{Diag}" : "");
+    public string Text => Door ? Lintel ? $"arkitra {Bars}+{Bars}Ø{BarDia} · StØ{Hoop}/{Num.Cm5(Step)}" : "pa arkitër" : (N > 0 ? $"{N}Ø{Dia} në çdo anë" : "pa shufra anash") + (Diag > 0 ? $" · diag. Ø{Diag}" : "") + (Beam ? $" · arkitra {Bars}+{Bars}Ø{BarDia} · StØ{Hoop}/{Num.Cm5(Step)}" : "");
 }
 
 /// <summary>
@@ -313,7 +315,7 @@ public sealed partial class WallBench
     public IReadOnlyList<WallHole> Holes { get { if (_holes is null || _holesAt != Version) { _holes = HolesOf(L); _holesAt = Version; } return _holes; } }
     List<WallHole> HolesOf(WallLevel lv) => lv.Doors.Select(o => (o, Door: true)).Concat(lv.Windows.Select(o => (o, Door: false))).OrderBy(x => x.o.U0).ThenBy(x => x.o.Z0).Select((x, i) =>
     {
-        var h = WallDetailer.Own(lv.Hand, lv.St, x.o); int d = h?.Dia ?? _r.OpeningBarDia; return new WallHole(i, x.o, x.Door, x.Door ? 0 : h?.N ?? WallDetailer.Trims(Pl, lv, x.o, d), d, h?.Diag ?? _r.OpeningDiagDia, h?.Bars ?? WallDetailer.LintelCount(lv.St.T, lv.St.Z1 - x.o.Z1, x.o.U1 - x.o.U0, h?.BarDia ?? _r.LintelDia, _r), h?.BarDia ?? _r.LintelDia, h?.Hoop ?? _r.StirrupDia, h?.Step ?? _r.LintelStirrupSpacing, h is { Empty: false }) { Lintel = lv.St.Z1 - x.o.Z1 >= 200 };
+        var h = WallDetailer.Own(lv.Hand, lv.St, x.o); int d = h?.Dia ?? _r.OpeningBarDia; var q = Pl.Lintel(lv, x.o) is { Beam: true } k ? k : null; return new WallHole(i, x.o, x.Door, x.Door ? 0 : h?.N ?? WallDetailer.Trims(Pl, lv, x.o, d), d, h?.Diag ?? _r.OpeningDiagDia, q?.Bars ?? h?.Bars ?? WallDetailer.LintelCount(lv.St.T, lv.St.Z1 - x.o.Z1, x.o.U1 - x.o.U0, h?.BarDia ?? _r.LintelDia, _r), q?.Dia ?? h?.BarDia ?? _r.LintelDia, q?.Hoop ?? h?.Hoop ?? _r.StirrupDia, q?.Step ?? h?.Step ?? _r.LintelStirrupSpacing, h is { Empty: false }) { Lintel = lv.St.Z1 - x.o.Z1 >= LintelDesign.Least, Beam = q is not null };
     }).ToList();
     bool EditHole(string what, Action<HandOpening> change)
     {

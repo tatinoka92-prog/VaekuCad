@@ -147,6 +147,8 @@ public sealed class Urim
     /// <summary>Arkitra: Ø i shufrave lart/poshtë, numri për shtresë dhe hapi i stafave (mm).</summary>
     public int LintelDia { get; set; } = 16;
     public int LintelBars { get; set; } = 2;
+    /// <summary>Sa nga prerja e tërmetit e një arkitre mund t'u kalojë arkitrave të kateve të tjera kur ajo nuk përballon dot vetë (EC8 5.4.2.4(3): deri 20%); 0 = jo.</summary>
+    public double LintelShare { get; set; } = 0.20;
     public double LintelStirrupSpacing { get; set; } = 100;
     /// <summary>
     /// Opsion (jo i parazgjedhur): horizontalet e mureve sizmike si stafa të mbyllura për çdo krah muri; kur stafa

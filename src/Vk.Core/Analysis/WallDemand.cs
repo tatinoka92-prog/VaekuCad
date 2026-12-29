@@ -32,6 +32,25 @@ public sealed class WallSection
     internal (double N, double M, double V, double O)[] Raw { get; init; } = Array.Empty<(double, double, double, double)>();
 }
 
+/// <summary>Veprimi i një kombinimi te një faqe e arkitrës (kN, kNm): ngarkesat (G) dhe tërmeti (E, me ±). M + kur tërhiqet fundi; N: shtypja pozitive.</summary>
+/// <param name="Mid">Momenti i ngarkesave në mes të dritës.</param>
+public sealed record LintelAct(string Combo, bool Seismic, double VG, double VE, double MG, double ME, double Mid, double NG, double NE)
+{
+    public double V => Math.Abs(VG) + VE;
+    public double M => Math.Max(Math.Abs(MG) + ME, Math.Abs(Mid));
+    /// <summary>Tërheqja përgjatë arkitrës (kN); shtypja nuk merret në ndihmë.</summary>
+    public double Pull => Math.Max(0, NE - NG);
+}
+
+/// <summary>Arkitra mbi një hapje të katit <see cref="K"/>, me veprimet te të dyja faqet e saj.</summary>
+public sealed class LintelSection
+{
+    public int K { get; init; }
+    /// <summary>Numri i hapjes te kati: dyert, pastaj dritaret.</summary>
+    public int I { get; init; }
+    public List<LintelAct> Acts { get; } = new();
+}
+
 /// <summary>
 /// Forcat e nyjeve të pllakave (<see cref="WallForces"/>) bëhen N, M dhe V të çdo prerjeje muri. Rastet statike mblidhen saktë. Spektri i jep forcat e
 /// nyjeve pa shenjë (SRSS/CQC): po të mblidheshin, përkulja do të dukej si shtypje. Shuma dhe çifti i çdo pllake njihen saktë (<see cref="Field"/>), kurse
@@ -179,6 +198,80 @@ public static class WallDemand
             }
         }
         if (pl.Seismic) Envelope(res, pl, pl.CritTop - pl.Hcr, pl.S.Top); return res;
+    }
+
+    /// <summary>
+    /// Arkitra mbi çdo hapje: N, M dhe V te dy faqet e saj për çdo kombinim, nga nyjet e pllakave mbi hapje deri te maja e katit. Bosh kur modeli nuk i ka dhënë.
+    /// </summary>
+    public static List<LintelSection> Lintels(VkProject p, WallPlan pl)
+    {
+        var res = new List<LintelSection>(); if (p.Results is not { Lintels.Count: > 0 } f || f.Mixes.Count == 0) return res; var s = pl.S; var up = new ForceDesign.Second(p, f); double sign = f.WallSign; int nc = f.Cases.Count;
+        foreach (var L in pl.Levels)
+        {
+            var st = L.St; var all = st.Els.SelectMany(e => f.Lintels.GetValueOrDefault(e.Id) ?? new()).ToList(); if (all.Count == 0) continue; var mix = up.Wall(st.Z1);
+            var holes = L.Doors.Concat(L.Windows).ToList(); for (int no = 0; no < holes.Count; no++)
+            {
+                var o = holes[no]; double Mid(LintelForces x) => (s.Local(new P2(x.X[0], x.X[1])).X + s.Local(new P2(x.X[2], x.X[3])).X) / 2; if (all.Where(x => Math.Abs(x.Z - o.Z1) < 80 && Mid(x) > o.U0 && Mid(x) < o.U1).MinBy(x => Math.Abs(Mid(x) - (o.U0 + o.U1) / 2)) is not { } w) continue;
+                double zc = (o.Z1 + st.Z1) / 2, len = (new P2(w.X[2], w.X[3]) - new P2(w.X[0], w.X[1])).Len / 1000; var view = new WallForces { F = w.F };
+                // nyjet e një faqeje: kuota luan rolin e gjatësisë; pllakat mbi majën e katit i takojnë parapetit sipër
+                List<Spot> Face(int side)
+                {
+                    var l = new List<Spot>(); for (int i = side * w.Left; i < (side + 1) * w.Left; i++) { double a = w.H[2 * i], b = w.H[2 * i + 1], h = b - a; if (h < 1 || a > st.Z1 - 1) continue; l.Add(new(view, 2 * i, a, a + h / 3, h / 2, 1, default)); l.Add(new(view, 2 * i + 1, b, b - h / 3, h / 2, 1, default)); }
+                    return l;
+                }
+                var sides = new[] { Face(0), Face(1) }; var middle = Face(2); if (sides.Any(q => q.Count == 0)) continue; var raw = new (double N, double M, double V)[2, nc];
+                for (int c = 0; c < nc; c++)
+                {
+                    if (f.Types[c] == "RS")
+                    {
+                        var F = w.F[c]; double nm = w.Line ? middle.Sum(x => F[x.I * WallForces.Comp]) : middle.Where((_, i) => i % 2 == 0).Sum(x => F[x.I * WallForces.Comp + 3]); bool signed = true;
+                        for (int q = 0; q < 2; q++)
+                        {
+                            // shenjat e nyjeve i jep rasti statik i përdredhjes me forcën më të madhe te kjo faqe
+                            double Size(int k) => sides[q].Sum(x => Math.Abs(w.F[k][x.I * WallForces.Comp])); int t = Enumerable.Range(0, nc).Where(k => f.Types[k] == "E").OrderByDescending(Size).FirstOrDefault(-1); var sg = t >= 0 && Size(t) > 0.5 ? w.F[t] : null; signed &= sg is not null; raw[q, c] = Shaken(sides[q], F, sg, nm, zc);
+                        }
+                        if (signed) continue;
+                        // pa ngarkesë mbi të, dy momentet e skajeve mbajnë prerjen: M1 + M2 ≥ V·l
+                        double both = raw[0, c].M + raw[1, c].M, vl = Math.Max(raw[0, c].V, raw[1, c].V) * len; if (both < vl) { double k = both > 0.05 * vl ? vl / both : 0; for (int q = 0; q < 2; q++) raw[q, c].M = k > 0 ? raw[q, c].M * k : vl / 2; }
+                        continue;
+                    }
+                    // me shenjë: shtypja +, momenti + kur tërhiqet fundi, prerja si te trari (majtas +, djathtas −)
+                    for (int q = 0; q < 2; q++)
+                    {
+                        double n = 0, m = 0, v = 0; foreach (var x in sides[q]) { var F = w.F[c]; int k = x.I * WallForces.Comp; n += F[k]; m += F[k] * (x.U - zc) / 1000 - F[k + 3]; v += F[k + 1]; } double d = q == 0 ? sign : -sign; raw[q, c] = (d * n, d * m, d * v);
+                    }
+                }
+                var sec = new LintelSection { K = L.K, I = no };
+                foreach (var c in mix)
+                {
+                    double G(int q, Func<(double N, double M, double V), double> of) { double v = 0; for (int i = 0; i < nc; i++) if (c.Static[i] != 0) v += c.Static[i] * of(raw[q, i]); return v; }
+                    double E(int q, Func<(double N, double M, double V), double> of) { double v = 0; for (int i = 0; i < nc; i++) if (c.Quake[i] != 0) v += Math.Abs(c.Quake[i] * of(raw[q, i])); return v; }
+                    double vl = G(0, x => x.V), vr = G(1, x => x.V), mid = G(0, x => x.M) + vl * len / 2 - (vl - vr) * len / 8;
+                    for (int q = 0; q < 2; q++) sec.Acts.Add(new(c.Name, c.Seismic, G(q, x => x.V), E(q, x => x.V), G(q, x => x.M), E(q, x => x.M), mid, G(q, x => x.N), E(q, x => x.N)));
+                }
+                res.Add(sec);
+            }
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// N, M dhe V të spektrit te një faqe e arkitrës. Vlerat e nyjeve janë pa shenjë, por arkitra lëkundet gjithmonë njësoj: dy copat e murit rrëshqasin lart e poshtë njëra
+    /// ndaj tjetrës. Prandaj shenjat merren nga rasti statik i përdredhjes (<paramref name="sg"/>); N nuk merret nën atë të mesit të dritës, ku momenti është afër zeros.
+    /// Pa atë rast: me sforcim linear çifti simetrik i nyjeve jep T² + T′² = 2(αN)² + 2(βM)², dhe kufiri i sipërm i M është Σ T·|z|.
+    /// </summary>
+    static (double N, double M, double V) Shaken(List<Spot> l, double[] f, double[]? sg, double n, double zc)
+    {
+        double At(Spot x, int i) => f[x.I * WallForces.Comp + i]; double v = l.Sum(x => At(x, 1)), own = l.Sum(x => At(x, 2)), most = l.Sum(x => At(x, 0) * Math.Abs(x.U - zc)) / 1000, all = l.Sum(x => At(x, 0)); if (all <= 0) return (0, own, v);
+        if (sg is not null)
+        {
+            double ns = 0, ms = 0; foreach (var x in l) { int k = x.I * WallForces.Comp; double t = Math.Sign(sg[k]) * f[k]; ns += t; ms += t * (x.U - zc) / 1000 - Math.Sign(sg[k + 3]) * f[k + 2]; } return (Math.Min(all, Math.Max(Math.Abs(ns), n)), Math.Abs(ms), v);
+        }
+        if (n <= 0) { var (a, b) = Fit(l.Select(x => (x.X, x.W, At(x, 0), x.U)).ToList(), zc); return (a, b + own, v); }
+        n = Math.Min(n, all); double h = l.Sum(x => x.W) / 1000, mid = l.Sum(x => x.X * x.W) / l.Sum(x => x.W), up = 0, low = 0;
+        // sforcimi N/h + 12·M·y/h³ te nyja e pllakës me lartësi w: vendi i rezultantes së nyjes është X, gjysma e pllakës W
+        foreach (var x in l) { double w = x.W / 1000, a = w / h, b = 12 * w * (x.X - mid) / 1000 / (h * h * h); up += At(x, 0) * At(x, 0) - a * a * n * n; low += b * b; }
+        return (n, Math.Min(most, low > 0 ? Math.Sqrt(Math.Max(0, up) / low) : most) + own, v);
     }
 
     /// <summary>

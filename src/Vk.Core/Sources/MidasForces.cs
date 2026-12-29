@@ -130,7 +130,7 @@ public sealed partial class MidasForces
     }
 
     /// <summary>Skedari është i plotë: çdo element ka një rresht për çdo rast.</summary>
-    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6))) && Walls.Values.All(l => l.All(w => w.Sound(Cases.Count))) && Slabs.Values.All(s => s.Sound(Cases.Count)) && Piles.Values.All(a => a.Length == Cases.Count);
+    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6))) && Walls.Values.All(l => l.All(w => w.Sound(Cases.Count))) && Lintels.Values.All(l => l.All(w => w.Sound(Cases.Count))) && Slabs.Values.All(s => s.Sound(Cases.Count)) && Piles.Values.All(a => a.Length == Cases.Count);
 
     static readonly JsonSerializerOptions Opt = new(VkJson.Options) { WriteIndented = false };
     public void Save(string dir) => SafeFile.Write(Path.Combine(dir, FileName), JsonSerializer.Serialize(this, Opt));

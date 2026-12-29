@@ -23,6 +23,9 @@ public sealed class MidasMap
     public Dictionary<string, List<int>> Plates { get; set; } = new();
     /// <summary>Prerjet e çdo muri ku merren forcat e pllakave të tij (<see cref="WallCut"/>); bosh te dërgimet e mëparshme.</summary>
     public Dictionary<string, List<WallCut>> Cuts { get; set; } = new();
+    /// <summary>Dy faqet e çdo arkitre mbi hapjet e mureve (<see cref="LintelCut"/>); <see cref="Spanning"/>: dërgimi i di, edhe kur s'ka asnjë hapje.</summary>
+    public Dictionary<string, List<LintelCut>> Lintels { get; set; } = new();
+    public bool Spanning { get; set; }
     /// <summary>Dërgimi i di prerjet e mureve, edhe kur s'ka asnjë mur.</summary>
     public bool Cutting { get; set; }
     /// <summary>Pllakat e çdo solete dhe radieri ku merren momentet, dhe mostra me të cilën provohet tabela e tyre.</summary>
@@ -83,7 +86,7 @@ public sealed class MidasMap
                 else { at.Add(Math.Round(sum, 1)); at.Add(Math.Round(sum += (z - a).XY.Len, 1)); }
             }
         }
-        foreach (var g in m.Plates.GroupBy(b => b.Elem)) res.Plates[g.Key] = g.Select(b => b.Id).ToList(); res.Cuts = WallCut.Of(m); res.Slabs = SlabPlates.Of(m); res.Probes = SlabProbe.Of(m); res.Piles = new(m.PileNodes); res.Cutting = res.Slabbing = res.Piling = true;
+        foreach (var g in m.Plates.GroupBy(b => b.Elem)) res.Plates[g.Key] = g.Select(b => b.Id).ToList(); res.Cuts = WallCut.Of(m); res.Lintels = LintelCut.Of(m); res.Slabs = SlabPlates.Of(m); res.Probes = SlabProbe.Of(m); res.Piles = new(m.PileNodes); res.Cutting = res.Slabbing = res.Piling = res.Spanning = true;
         foreach (var c in m.Combos) { res.Combos[c.Name] = c.Kind; if (c.Kind != "MBESHTJELLESE") res.Factors[c.Name] = c.Parts.GroupBy(x => x.Case).ToDictionary(x => x.Key, x => x.Sum(y => y.F)); }
         foreach (var c in m.Cases) res.Cases[c.Name] = c.Type; if (m.Spectrum.Count > 0) res.Cases["EX"] = res.Cases["EY"] = "RS";
         var at0 = m.NodeLoads.ToLookup(x => x.Key.Case, x => x.Value); foreach (var c in m.Cases) res.Sums[c.Name] = new[] { at0[c.Name].Sum(v => v.X), at0[c.Name].Sum(v => v.Y), -(c.Name == "G1" ? m.ModelWeight : m.Total(c.Name)) }.Select(v => Math.Round(v, 2)).ToArray();
@@ -137,8 +140,8 @@ public sealed class MidasMap
     /// <summary>Dërgimi ka pllaka, por nuk di ku t'u marrë forcat: është bërë me një version të mëparshëm (<see cref="Renew"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool OldWalls => Plates.Count > 0 && !Cutting;
     [System.Text.Json.Serialization.JsonIgnore] public bool OldSlabs => Plates.Count > 0 && !Slabbing;
-    /// <summary>Mungon vendi i forcave të mureve, i momenteve të soletave ose i reaksioneve të pilotave: provohet <see cref="Renew"/> para se të merren.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool Old => OldWalls || OldSlabs || Plates.Count > 0 && !Piling;
+    /// <summary>Mungon vendi i forcave të mureve ose të arkitrave, i momenteve të soletave ose i reaksioneve të pilotave: provohet <see cref="Renew"/> para se të merren.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Old => OldWalls || OldSlabs || Plates.Count > 0 && !(Piling && Spanning);
 
     /// <summary>
     /// Dërgimi i një versioni të mëparshëm nuk i ka prerjet e mureve ose pllakat e soletave. Kur modeli që del sot është pikërisht ai i dërguar (e njëjta shenjë dhe të njëjtët
@@ -147,7 +150,7 @@ public sealed class MidasMap
     public bool Renew(StructModel now)
     {
         if (!Old || Print.Length == 0 || Nodes != now.Nodes.Count || Elements != now.Bars.Count + now.Plates.Count || Print != PrintOf(now)) return false;
-        foreach (var g in now.Plates.GroupBy(b => b.Elem)) if (!Plates.TryGetValue(g.Key, out var l) || !l.SequenceEqual(g.Select(b => b.Id))) return false; Cuts = WallCut.Of(now); Slabs = SlabPlates.Of(now); Probes = SlabProbe.Of(now); Piles = new(now.PileNodes); Cutting = Slabbing = Piling = true; return Cuts.Count + Slabs.Count > 0;
+        foreach (var g in now.Plates.GroupBy(b => b.Elem)) if (!Plates.TryGetValue(g.Key, out var l) || !l.SequenceEqual(g.Select(b => b.Id))) return false; Cuts = WallCut.Of(now); Lintels = LintelCut.Of(now); Slabs = SlabPlates.Of(now); Probes = SlabProbe.Of(now); Piles = new(now.PileNodes); Cutting = Slabbing = Piling = Spanning = true; return Cuts.Count + Slabs.Count > 0;
     }
 
     /// <summary>Çfarë ndryshoi te projekti pas dërgimit: elementet e ndryshuara ose të reja, sa u fshinë dhe a ndryshuan ngarkesat.</summary>

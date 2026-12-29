@@ -68,7 +68,16 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 - Hekuri që mungon shtohet me këtë radhë: Ø i skajit, gjatësia lc, vertikalet e trupit, horizontalet. Zgjidhet më i lehti që kalon; kati poshtë nuk ka më pak se ai lart. Copat e shkurtra pranë dyerve (≤ 4t) nuk kanë rrjetë, ndaj prerjen e mbajnë stafat: 20 → 10 cm, pastaj Ø10 dhe Ø12.
 - Muri i bazamentit ka një rrjetë të vetme: ajo dendësohet derisa të kalojnë të gjitha prerjet, me momentin jashtë rrafshit nga dheu.
 - Kur asnjë armim nuk mjafton mbetet më i forti dhe kontrolli e thotë; lista "seksionet" provon trashësi më të mëdha.
-- **Nuk mbulohen ende:** forcat e arkitrave mes dy mureve (trarët lidhës, EC8 5.5.3.5), dhe në DCH prerja për αs < 2 (5.38) dhe rrëshqitja (5.40).
+- **Nuk mbulohen ende:** në DCH prerja për αs < 2 (5.38) dhe rrëshqitja (5.40); diagonalet e trarëve lidhës DCH kërkohen nga kontrolli, por nuk vizatohen vetë.
+
+**Arkitrat me forcat e MIDAS-it** (rregulli RM-16; `MidasLintels`, `WallDemand.Lintels`, `LintelDesign`):
+- Mbi çdo derë dhe dritare modeli ka dy prerje vertikale, te faqet e hapjes, dhe një në mes të dritës. Prej tyre dalin N, M dhe V të arkitrës për çdo kombinim.
+- Forcat statike janë shumat e nyjeve, pra të sakta. Tërmeti jep vlera pa shenjë: shenjat merren nga rasti statik i përdredhjes (TX, TY), që e lëkund arkitrën njësoj. Në provën me format e sakta të lëkundjeve M dhe V dolën 1.00–1.08 herë të saktat, N 1.0–1.9 (në anën e sigurt).
+- Përkulja: hekuri lart dhe poshtë është i njëjtë, për M dhe gjysmën e tërheqjes. Prerja: VRd,s dhe VRd,max me cotθ = 1; në muret sizmike edhe prerja kur të dy skajet arrijnë MRd-në e shufrave të vendosura (EC8 5.4.2.2).
+- Radha e zgjedhjes: 2Ø16, më shumë Ø16, Ø20, Ø20 në dy rreshta; stafat Ø8/10, pastaj hapi 7.5 cm, Ø10 dhe Ø12.
+- Kur një arkitër nuk e përballon dot, deri 20 % e prerjes së tërmetit u kalon arkitrave të kateve të tjera mbi të njëjtën hapje (EC8 5.4.2.4(3), vlera `lintelShare`). Shuma e prerjeve nuk ndryshon. Kur as kështu nuk kalojnë të gjitha, mbahet hapi me më pak arkitra që nuk kalojnë dhe kontrolli i tregon me të kuqe.
+- Dritarja merr arkitër me stafa vetëm kur shufrat rreth saj nuk mjaftojnë.
+- Pa MIDAS: arkitra llogaritet me ngarkesën e soletës mbi hapjen.
 
 **Me dorë** (dritarja "Armimi", shih README): inxhinieri ndryshon rreshtat, gjatësinë lc, stafat, rrjetën dhe hekurat rreth hapjeve kat për kat; programi armon pjesën tjetër dhe kontrollon gjithçka njësoj.
 
@@ -93,8 +102,8 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 |---|---|---|
 | Rreth hapjes (dritare) | Në çdo faqe, në çdo anë: max(2Ø16; ½ e shufrave të ndërprera). Diagonale 2Ø12 në çdo qoshe. Të gjitha zgjaten 50Ø (≥ 600 mm) përtej skajeve. Kapëse U mbyllin buzët e hapjes. | ACI 318 11.7.5 / praktikë ✓ |
 | Dera (deri te dyshemeja) | Ndan murin në shtylla (piers). Anët e derës janë skaje të lira me element skajor dhe kapëse U. | EC8 / UB K-K-08 |
-| Arkitra (trau mbi derë) | Shufra lart dhe poshtë 2+2Ø16, të ankoruara ≥ 1.5·lbd përtej anëve. Stafa të mbyllura Ø8/10. Rrjeta anësore ≥ 0.1% në çdo faqe. | EC8 5.5.3.5 / EC2 9.7 ◦ |
-| Detaji i arkitravës (fleta e murit) | Çdo tip arkitre merr **DETAJI I ARKITRAVËS A1, A2 …** në fletën e murit: pamja 1:25 (1:50 kur 1:25 do ta zmadhonte fletën) me shufrat lart e poshtë me kthimet, anësoret, stafat e mbyllura në gjithë derën, zgjatjet l0 \| dera \| l0 dhe lartësinë e arkitrës e soletës; prerja a-a 1:25 me stafën, shufrat dhe soletën pa vija ndarëse; etiketat "(nr) nØd L=…" me pozicionet e tabelës. Arkitrat me pozicione të njëjta janë një tip (×n copë), edhe kur soleta sipër ndryshon trashësi. Etiketa "arkitra …" në pamjen e murit tregon "– detaji A1". | praktikë (Objekti D) |
+| Arkitra (trau mbi derë) | Shufra lart dhe poshtë nga 2+2Ø16 (sa kërkojnë forcat, deri dy rreshta Ø20), të ankoruara ≥ 1.5·lbd përtej anëve. Stafa të mbyllura nga Ø8/10. Rrjeta anësore ≥ 0.1% në çdo faqe. | EC8 5.5.3.5 / EC2 9.7 ◦ |
+| Detaji i arkitravës (fleta e murit) | Çdo tip arkitre merr **DETAJI I ARKITRAVËS A1, A2 …** në fletën e murit: pamja 1:25 (1:50 kur 1:25 do ta zmadhonte fletën) me shufrat lart e poshtë me kthimet, anësoret, stafat e mbyllura në gjithë derën, zgjatjet l0 \| dera \| l0 dhe lartësinë e arkitrës e soletës; prerja a-a 1:25 me stafën, shufrat dhe soletën pa vija ndarëse; etiketat "(nr) nØd L=…" me pozicionet e tabelës. Arkitrat me pozicione të njëjta janë një tip (×n copë), edhe kur soleta sipër ndryshon trashësi. Etiketa "arkitra …" në pamjen e murit tregon "– detaji A1". Kur detajet nuk nxënë te fleta e murit, dalin bashkë në fletën "DETAJET E ARKITRAVAVE" pas saj. | praktikë (Objekti D) |
 | Trau lidhës DCH | Detajim i zakonshëm vetëm kur VEd ≤ fctd·bw·d ose l/h ≥ 3. Përndryshe kafaz diagonal X, VEd ≤ 2·Asi·fyd·sinα, ≥ 4 shufra për diagonale të ngujuara si kolonë DCH, ankorim 1.5× EC2. | EC8 5.5.3.5 ◦ / ✓ |
 | Trau lidhës DCM | Llogaritet si tra DCM. Praktikë: diagonale kur l/h < 2 dhe VEd > fctd·bw·d. | ◦ |
 
@@ -183,7 +192,7 @@ Merret nga projekti i studios "Objekt shërbimi dhe banimi 7–8 kate me 2 kate 
 |---|---|---|
 | Horizontalet e mureve sizmike | **Shufra shpërndarëse** të drejta në të dy faqet, në gjithë trupin e murit. **Stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit** (elementet skajore), jo sa gjithë krahu (Urimi, dhjetor 2026). Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me L jashtë dhe brenda. Opsion: `wallHorHoops` = true jep stafë të mbyllur për çdo krah (dy U kur > 12 m), si disa diafragma te Urban Homes. | `wallHorHoops` = false |
 | Maja e vertikaleve | Kthim 90° në soletë: 15 cm për Ø12, 20 cm për Ø16–Ø20 (10Ø ≥ 15 cm), nga ana ku është soleta. Pa kapëse U. Kapëset U mbeten vetëm te dritaret. | `wallTopHook` = true |
-| Arkitrat | Shufrat lart e poshtë me kthim 90° (20 cm) në të dy anët, zgjatur l0 përtej hapjes; shufra anësore Ø12 çdo ≤ 30 cm kur arkitra > 50 cm; stafa të mbyllura. | `lintelHooks`, `lintelSkinDia`, `lintelSkinSpacing` |
+| Arkitrat | Shufrat lart e poshtë me kthim 90° (20 cm) në të dy anët, zgjatur l0 përtej hapjes; shufra anësore Ø12 çdo ≤ 30 cm kur arkitra > 50 cm; stafa të mbyllura. | `lintelHooks`, `lintelSkinDia`, `lintelSkinSpacing`, `lintelShare` |
 | Elementet skajore | Stafa të mbyllura Ø8/10 në skaje dhe qoshe (si më parë). | – |
 | Lidhëset | Në projektin e studios janë kapëse Ø8/50 me një degë; këtu mbeten **të mbyllura** (rregulli i Urimit: asnjë lidhëse me një degë), me të njëjtën dendësi (≥ 4/m²). | `wallLinkGrid` |
 | Muret e bazamentit | Horizontalet të drejta, të ankoruara te muret anësore (L te qoshet), vertikalet me këmbë poshtë dhe kthim në soletë lart. | – |

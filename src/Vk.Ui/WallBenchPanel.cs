@@ -69,15 +69,17 @@ sealed class WallBenchPanel : BenchPanel
     {
         var c = Card($"{(h.Door ? "Dera" : "Dritarja")} {h.Size}", h.Hand ? "me dorë" : "", Blue);
         if (h.Door && !h.Lintel) { c.Children.Add(Wrap("Mbi këtë derë nuk ka vend për arkitër.", Ui.Sub)); return; }
-        if (h.Door)
+        void Beam()
         {
             c.Children.Add(Ui.Row("Arkitra", Spin("arkitra", h.Bars, k => b.SetLintel(bars: k), $"{h.Bars}+{h.Bars}"), Ui.T("poshtë + sipër", 11.5, false, Ui.Sub, new Thickness(2, 0, 0, 3)), LabelW)); c.Children.Add(Ui.Row("Shufrat", Dias("arkitraO", h.BarDia, With(h.BarDia, 12, 14, 16, 18, 20), d => b.SetLintel(dia: d)), null, LabelW));
-            c.Children.Add(Ui.Row("Stafat", Dias("arkitraS", h.Hoop, With(h.Hoop, 8, 10), d => b.SetLintel(hoop: d)), null, LabelW)); c.Children.Add(Ui.Row("çdo", Line(Num0("arkitraHapi", h.Step, v => b.SetLintel(step: v)), Unit("cm")), null, LabelW));
+            c.Children.Add(Ui.Row("Stafat", Dias("arkitraS", h.Hoop, With(h.Hoop, 8, 10, 12), d => b.SetLintel(hoop: d)), null, LabelW)); c.Children.Add(Ui.Row("çdo", Line(Num0("arkitraHapi", h.Step, v => b.SetLintel(step: v)), Unit("cm")), null, LabelW));
         }
+        if (h.Door) Beam();
         else
         {
             c.Children.Add(Ui.Row("Në çdo anë", Spin("hapja", h.N, k => b.SetHole(n: k)), Ui.T("shufra anash, sipër, poshtë", 11.5, false, Ui.Sub, new Thickness(2, 0, 0, 3)), LabelW)); if (h.N > 0) c.Children.Add(Ui.Row("Diametri", Dias("hapjaO", h.Dia, With(h.Dia, 10, 12, 14, 16, 20), d => b.SetHole(dia: d)), null, LabelW));
             c.Children.Add(Ui.Row("Diagonale", Chips(new[] { 0 }.Concat(With(h.Diag, 10, 12, 14, 16)).Select(d => (d == 0 ? "pa" : $"Ø{d}", $"hapjaD{d}", d == h.Diag, (Action)(() => b.SetHole(diag: d)))).ToArray()), null, LabelW));
+            if (h.Beam) Beam(); else if (h.Lintel) c.Children.Add(Link("Vendos arkitër me stafa mbi dritare", "dritaraArkitra", () => b.SetLintel(bars: h.Bars)));
         }
         if (h.Hand) c.Children.Add(Link("Kthe hapjen te hekuri i programit", "ktheHapjen", () => b.ResetHole()));
     }

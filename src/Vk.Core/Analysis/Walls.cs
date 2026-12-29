@@ -221,6 +221,8 @@ public static class Walls
         public IEnumerable<WallAssembly> Cores => Assemblies.Where(a => a.Kind == WallKind.Core);
         /// <summary>N (kN) në këmbën e çdo elementi vertikal (Takedown); mbushet kur e kërkon armimi i mureve.</summary>
         public Dictionary<string, double>? Loads { get; set; }
+        /// <summary>E njëjta me gjithë ngarkesën e përkohshme (G + Q): për arkitrat pa forca nga analiza.</summary>
+        public Dictionary<string, double>? FullLoads { get; set; }
     }
 
     /// <summary>Muret e projektit, me armimin e elementeve të shpërndarë te katet.</summary>
