@@ -467,7 +467,9 @@ public sealed partial class BeamBench
 
     IEnumerable<HandZone> At(HandStirrups st, int? zone) => zone is { } z && z < st.Zones.Count ? new[] { st.Zones[z] } : st.Zones;
     /// <summary>Gjatësia e zonës si në vizatim: zonat e skajit maten nga faqja e mbështetjes, jo nga stafa e parë.</summary>
-    public double ZoneLen(int i) { var b = Borders(); int n = b.Count - 1; return i < 0 || i >= n ? 0 : (i == n - 1 ? Sp.Face1 : b[i + 1]) - (i == 0 ? Sp.Face0 : b[i]); }
+    public double ZoneLen(int i) { var b = Marks(); return i < 0 || i + 1 >= b.Count ? 0 : b[i + 1] - b[i]; }
+    /// <summary>Kufijtë e zonave si i shkruajnë kuotat, nga faqja në faqe (<see cref="BeamHand.Marks"/>).</summary>
+    public List<double> Marks(int? span = null) => BeamHand.Marks(Ln.Spans[span ?? _span], Stirrups(span), _r);
     public bool SetZone(int i, double? len = null, int? dia = null, double? step = null) => EditZones(dia is { } d0 ? $"stafa Ø{d0}" : step is { } s0 ? $"hapi {Num.Cm(s0)} cm" : $"zona {Num.Cm(len ?? 0)} cm", st =>
     {
         if (i < 0 || i >= st.Zones.Count) return "Zona nuk gjendet."; var z = st.Zones[i];

@@ -40,7 +40,7 @@ public sealed partial class BeamBench
             if (z is not { W: > 0 } w) continue; Try(w.Lo, "faqja", () => new BeamPin { Node = n, Ds = Math.Round(w.Lo - NodeS(n), 1), On = $"{BeamPin.Face}|0" }); Try(w.Hi, "faqja", () => new BeamPin { Node = n, Ds = Math.Round(w.Hi - NodeS(n), 1), On = $"{BeamPin.Face}|1" });
         }
         foreach (var b in Bars) foreach (var (x, end) in new[] { (b.S0, 0), (b.S1, 1) }) Try(x, b.Nr.Length > 0 ? $"skaji i shufrës {b.Nr}" : "skaji i shufrës", () => From(x, $"{BeamPin.Bar}|{b.Id}|{b.Data.Part}|{end}"), tol * (0.02 + 0.2 * Math.Min(1, Math.Abs(_rowY.GetValueOrDefault(b.Id, 1e9) - y) / 60)));
-        foreach (var sp in Ln.Spans) { var z = Borders(sp.I); for (int i = 1; i + 1 < z.Count; i++) { int k = i; double x = z[k]; Try(x, "kufiri i zonës", () => From(x, $"{BeamPin.Zone}|{sp.I}|{k}"), tol * 0.02); } Try(sp.Mid, "mesi", () => From(sp.Mid, null), tol * 0.1); }
+        foreach (var sp in Ln.Spans) { var z = Marks(sp.I); for (int i = 1; i + 1 < z.Count; i++) { int k = i; double x = z[k]; Try(x, "kufiri i zonës", () => From(x, $"{BeamPin.Zone}|{sp.I}|{k}"), tol * 0.02); } Try(sp.Mid, "mesi", () => From(sp.Mid, null), tol * 0.1); }
         if (best is not null) return best; double step = free ? 10 : 50, from = _pins.Count > 0 && NotesAt.S(_pins[0]) is { } p ? p : Ln.SpanAt(s).Face0; return From(Math.Clamp(from + Math.Round((s - from) / step) * step, Ln.S0, Ln.S1), null);
     }
 

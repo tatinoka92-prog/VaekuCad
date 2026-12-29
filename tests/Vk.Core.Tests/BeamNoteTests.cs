@@ -80,8 +80,8 @@ public class BeamNoteTests
     [Fact]
     public void TheSheetShowsTheSameZoneLengthsAsTheWindow()
     {
-        var p = Detailed(Demo.Beams()); var b = Bench(p, "T3"); var z = b.Borders(0); var sp = b.Ln.Spans[0]; var want = new List<double> { z[1] - sp.Face0 }; for (int i = 1; i + 2 < z.Count; i++) want.Add(z[i + 1] - z[i]); want.Add(sp.Face1 - z[^2]);
-        var seen = Pipeline.BeamSheets(p, R, new List<string>()).SelectMany(s => s.Content.Items.OfType<Drawing.Dim>()).ToList(); var t = want.Select(x => Num.Cm(Num.Round(x, 10))).ToList();
+        var p = Detailed(Demo.Beams()); var b = Bench(p, "T3"); var z = b.Marks(0); var want = Enumerable.Range(0, z.Count - 1).Select(i => z[i + 1] - z[i]).ToList();
+        var seen = Pipeline.BeamSheets(p, R, new List<string>()).SelectMany(s => s.Content.Items.OfType<Drawing.Dim>()).ToList(); var t = want.Select(x => Num.Cm(x)).ToList();
         Assert.Contains(Enumerable.Range(0, seen.Count - t.Count), i => t.Select((v, k) => seen[i + k].Value == v).All(v => v));
     }
 
@@ -91,6 +91,16 @@ public class BeamNoteTests
         var a = new BeamSheet.Seg(0, 10000, 1, 2); var b = new BeamSheet.Seg(10000, 20000, 2, 2);
         Assert.Equal((2000d, 10000d), a.Share(2000, 14000)); Assert.Equal((10000d, 14000d), b.Share(2000, 14000)); Assert.Equal((2000d, 10200d), a.Share(2000, 10200)); Assert.Null(b.Share(2000, 10200));
         Assert.Null(a.Share(9750, 10250)); Assert.Equal((9750d, 10250d), b.Share(9750, 10250)); Assert.Equal((9900d, 14000d), b.Share(9900, 14000)); Assert.Null(a.Share(9900, 14000)); Assert.Null(a.Share(10000, 12000)); Assert.Equal((10000d, 12000d), b.Share(10000, 12000));
+    }
+
+    [Theory]
+    [InlineData(1350, 1500, 1350)]      // hapi 10: cm i plotë
+    [InlineData(1775, 1947, 1800)]      // hapi 7.5: 5 cm i plotë para stafës së parë të rrallë
+    [InlineData(1175, 1190, 1175)]      // s'ka 5 cm të plotë mes tyre
+    [InlineData(1170, 1300, 1170)]
+    public void ZoneLengthsAreWholeNumbersMeasuredFromTheDenseSide(double dense, double sparse, double want)
+    {
+        Assert.Equal(400 + want, BeamHand.Mark(400 + dense, 400 + sparse, 400), 1e-6); Assert.Equal(9000 - want, BeamHand.Mark(9000 - dense, 9000 - sparse, 9000), 1e-6);
     }
 
     [Fact]

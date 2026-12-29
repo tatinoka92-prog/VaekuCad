@@ -847,12 +847,12 @@ public static class BeamSheet
             double f0 = sp.Left is null ? sp.S0 : sp.Face0, f1 = sp.Right is null ? sp.S1 : sp.Face1;
             if (f0 > prev + 1) marks.Add(f0);
             double Step(RebarSet x) => double.TryParse(x.Comment.Split(':') is { Length: 3 } cc ? cc[2] : Num.F(x.Spacing), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var vv) ? vv : x.Spacing;
-            // kufiri i dy zonave: stafa e fundit e zonës më të dendur, si te dritarja "Armimi" (BeamHand.SnapStirrups), që shifrat të jenë të njëjta
+            // kufiri i dy zonave: stafa e fundit e zonës më të dendur, e shkruar si te dritarja "Armimi" (BeamHand.Mark), që shifrat të jenë të njëjta
             // (dy zona me të njëjtat stafa dhe të njëjtin hap janë një zonë te dritarja: këtu ndahen në mes, që trau simetrik të dalë simetrik)
             double Border(int i)
             {
                 var (u, v) = (runs[i - 1], runs[i]); double su = Step(u.Sets[0]), sv = Step(v.Sets[0]);
-                return Num.Round(su == sv && BeamHand.LoopKey(u.Sets) == BeamHand.LoopKey(v.Sets) ? (u.Item2 + v.S0) / 2 : su <= sv ? u.Item2 : v.S0, 10);
+                return su == sv && BeamHand.LoopKey(u.Sets) == BeamHand.LoopKey(v.Sets) ? Num.Round((u.Item2 + v.S0) / 2, 10) : su <= sv ? BeamHand.Mark(u.Item2, v.S0, f0) : BeamHand.Mark(v.S0, u.Item2, f1);
             }
             for (int i = 0; i < runs.Count; i++)
             {

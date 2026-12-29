@@ -446,6 +446,23 @@ public static class BeamHand
         return res;
     }
 
+    /// <summary>
+    /// Kufiri i dy zonave si shkruhet në kuota, matur nga faqja e zonës së dendur: vendi i stafës së fundit të dendur kur është cm i plotë,
+    /// përndryshe 5 cm i plotë para stafës së parë të rrallë (me hap 7.5: 177.5 → 180), që gjatësitë të jenë numra fiks dhe trau simetrik të
+    /// dalë simetrik.
+    /// </summary>
+    public static double Mark(double dense, double sparse, double face)
+    {
+        double d = Math.Abs(dense - face), w = Math.Round(d / 10) * 10; if (Math.Abs(d - w) > 1) { w = Math.Ceiling(d / 50 - 1e-6) * 50; if (w > Math.Abs(sparse - face) + 1) return dense; } return face + Math.Sign(dense - face) * w;
+    }
+    /// <summary>Kufijtë si i tregojnë kuotat (<see cref="Mark"/>), nga faqja në faqe; stafat mbeten te <see cref="Stations"/>.</summary>
+    public static List<double> Marks(BeamSpan sp, HandStirrups st, Urim r)
+    {
+        var b = Borders(sp, st, r); var at = Stations(sp, st, r); var res = new List<double> { sp.Face0 };
+        for (int i = 1; i + 1 < b.Count; i++) { bool left = st.Zones[i - 1].S <= st.Zones[i].S; var o = at[left ? i : i - 1]; res.Add(o.Count == 0 ? b[i] : Mark(b[i], left ? o[0] : o[^1], left ? sp.Face0 : sp.Face1)); }
+        res.Add(sp.Face1); return res;
+    }
+
     /// <summary>Vendet e stafave të çdo zone; stafa te kufiri i takon zonës më të dendur.</summary>
     public static List<List<double>> Stations(BeamSpan sp, HandStirrups st, Urim r)
     {

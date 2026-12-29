@@ -202,7 +202,7 @@ public sealed partial class BeamBench
     /// <summary>Zonat e stafave të segmentit: kufijtë me kapje, gjatësitë dhe "Ø8/10 · 4 këmbë".</summary>
     void Zones(Sheet d, BenchMap m, double y)
     {
-        var st = Stirrups(); var b = Borders(); var at = new List<double> { Sp.Face0 }; for (int i = 1; i + 1 < b.Count; i++) at.Add(b[i]); at.Add(Sp.Face1);
+        var st = Stirrups(); var at = Marks();
         for (int i = 1; i + 1 < at.Count; i++) { double x = m.X(at[i]); if (x < 0 || x > m.W) continue; d.Add(new Line(new P2(x, y), new P2(x, Sp.Off * m.Ky + 2.5), Layers.LiveDash) { Note = $"kufi|{i - 1}" }); }
         Chain(d, at.ToArray(), m, y - 2.5, true, m.W); double last = double.NegativeInfinity; bool second = false; _zoneRows = 1;
         for (int i = 0; i < st.Zones.Count; i++)

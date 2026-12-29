@@ -49,7 +49,7 @@ public sealed class BeamNotes
     /// <summary>Mbështetja te nyja; null te skaji i lirë.</summary>
     public static BeamSupport? Support(BeamLine ln, int n) => n <= 0 ? ln.Spans[0].Left : n >= ln.Spans.Count ? ln.Spans[^1].Right : ln.Spans[n - 1].Right ?? ln.Spans[n].Left;
     List<HandBar> Bars => _bars ??= (_hand?.Bars ?? BeamHand.Snapshot(_ln)).Where(b => b.Pts.Count > 1 && b.Count > 0).ToList();
-    List<double> Borders(int span) => _borders.TryGetValue(span, out var b) ? b : _borders[span] = BeamHand.Borders(_ln.Spans[span], _hand?.Of(span) ?? BeamHand.SnapStirrups(_ln, _ln.Spans[span], _cover, _r), _r);
+    List<double> Marks(int span) => _borders.TryGetValue(span, out var b) ? b : _borders[span] = BeamHand.Marks(_ln.Spans[span], _hand?.Of(span) ?? BeamHand.SnapStirrups(_ln, _ln.Spans[span], _cover, _r), _r);
 
     /// <summary>Vendi i skajit përgjatë traut (mm); null kur shufra ose zona e tij nuk është më.</summary>
     public double? S(BeamPin q)
@@ -58,7 +58,7 @@ public sealed class BeamNotes
         switch (p[0])
         {
             case BeamPin.Face: return Support(_ln, q.Node) is { W: > 0 } z ? I(1) == 0 ? z.Lo : z.Hi : at;
-            case BeamPin.Zone: { int sp = I(1), k = I(2); if (sp < 0 || sp >= _ln.Spans.Count) return null; var b = Borders(sp); return k > 0 && k < b.Count - 1 ? b[k] : null; }
+            case BeamPin.Zone: { int sp = I(1), k = I(2); if (sp < 0 || sp >= _ln.Spans.Count) return null; var b = Marks(sp); return k > 0 && k < b.Count - 1 ? b[k] : null; }
             case BeamPin.Bar:
             {
                 string id = p.Length > 1 ? p[1] : "", part = p.Length > 2 ? p[2] : ""; bool right = I(3) == 1; double End(HandBar b) { var m = BeamHand.Main(_ln, b); return right ? m.S1 : m.S0; }
