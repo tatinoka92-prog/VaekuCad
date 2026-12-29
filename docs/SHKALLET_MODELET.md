@@ -13,7 +13,8 @@ Etiketat:
 Gjendja:
 - ✓ të bëra (`StairDesign`, `StairSheet`, `VKSHKALLE`): §1–§3 krah i drejtë, krah + pushim, U me pushim të ndërmjetëm; §5 gjuri (kryqëzim + lbd, shufër e përkulur në faqen konvekse, 2Ø8); §8 pushimi me tra ose mur te skaji, i supozuar kur mungon (shënim + paralajmërim MEF); krahu mbi radier.
 - ✓ të bëra (`StairCurve`, `CurvedForces`, `StairCurveSheet`): §4 shkelësit e kthyer dhe §9 helikoidalja, me elementë të fundmë (R-SH21).
-- ◦ të planifikuara: §4 L me pushim në qoshe, §6 tërthore, §7 konsol, §10 spirale me kolonë në mes, "sharrë".
+- ✓ të bëra (`StairOther`, `StairOtherSheet`): §6 tërthore, §7a shkelësit konsol nga muri, §12 sharrë (R-SH22).
+- ◦ të planifikuara: §7b pllaka konsol tërthor, §7c tra gjuri, §10 spirale me kolonë në mes.
 
 Shënimet:
 - `α` = pjerrësia e krahut, `cosα = g/√(r²+g²)`;
@@ -500,6 +501,7 @@ Sipas §8:
 - Tërthor: M = pEd·B²/8 (ose /10).
 - Shkelës konsolë: M = pEd·g·B²/2 + 1.5·Qk·B, 2Ø12 sipër për shkelës.
 - Tra gjuri: përdredhja t = pEd·B²/2, stafa të mbyllura, s ≤ min(uk/8, b, h).
+- Çfarë bën programi: R-SH22.
 
 ### R-SH15 Shkelësit
 - 1Ø8 në hundë dhe kapëse Ø6/25, vetëm kur `StairStepsMonolithic` = true (vlera e paracaktuar).
@@ -517,8 +519,8 @@ Sipas §8:
 - Zjarri: a ≥ 20/30/40 mm për REI 60/90/120.
 
 ### R-SH19 Paralajmërimet "kërkon MEF"
-- Pushim i lirë, sharrë, konsol, tërthore, shkallë L me pushim të pambështetur; helikoidalja dhe shkelësit e kthyer vetëm kur kontura ose vija e ecjes nuk lexohet.
-- Vizatohet gjeometria dhe skema tipike e hekurave; sasitë nuk llogariten automatikisht.
+- Pushim i lirë dhe shkallë L me pushim të pambështetur; format e tjera (helikoidale, e kthyer, konsol, sharrë, tërthore) vetëm kur kontura, ngritjet ose vija e ecjes nuk lexohen.
+- Shkalla që nuk projektohet del e kuqe te lista e shkallëve dhe te kontrolli, me arsyen; vizatohet vetëm gjeometria e saj dhe hekuri i saj nuk hyn te sasitë.
 
 ### R-SH20 Prerjet e objektit në lartësi
 - **Fleta e armimit** është A2 horizontale: prerjet e krahëve, plani me prerjen tërthore, të dhënat me përmbledhjen dhe tabela e hekurit në një rresht (deri në 3 kolona). Kalon në A1 vetëm kur nuk nxë.
@@ -534,7 +536,7 @@ Sipas §8:
 - Hekurat: kryesoret e krahëve të prerë paralel me planin, nga fleta e armimit (shënim "hekurat e krahëve të prerë sipas K-SH-…").
 - Plani 1:50 (1:100 kur është i madh) me vijat A-A/B-B, kolonat e muret e prerë, pushimet me kuotë, shkelësit dhe vija e ecjes; tabela: kati, paraqitja, mënyra, krahë, n × r / g, B, t.
 - Llojet: monolite (U, një krah, në vijë, L, tre krahë), helikoidale (vija e ecjes e lakuar nga Revit-i), konsol (shkelës të veçuar nga muri), sharrë (pllakë e palosur, t konstante), tërthore (pllakë shkelësish ndërmjet mureve). Mënyra njihet nga tipi i Revit-it (HELIK/SPIRAL, KONSOL, SHARR/PALOS, TËRTHOR) ose nga vija e lakuar.
-- Llojet konsol, sharrë dhe tërthore: prerjet vizatohen, armimi jo automatik (R-SH19), me shënim në fletë dhe te ditari.
+- Llojet konsol, sharrë dhe tërthore kanë fletët e veta të armimit (R-SH22); prerjet në lartësi i referohen atyre.
 
 ### R-SH21 Krahu helikoidal dhe krahu me shkelës të kthyer
 - **Modeli:** pllaka ndahet në trekëndësha (6 zhvendosje për nyje, përkulja dhe forcat në plan bashkë; `ShellFe`). Helikoidalja llogaritet në hapësirë, në lartësinë e vet; krahu i kthyer në plan, me trashësinë pingul, ndërsa ulja shumëzohet me 1/cosα. Modeli u krahasua me pllakën katrore të tabelave, konsolin e drejtë e të pjerrët, shufrën në përdredhje dhe një helikoidale të llogaritur si ramë në hapësirë.
@@ -546,6 +548,25 @@ Sipas §8:
 - **Shtytja horizontale** e helikoidales te skajet shkruhet në fletë: e marrin soletat dhe trarët e hapjes.
 - **Fleta K-SH:** plani i hekurit poshtë dhe sipër 1:25, prerja e çdo këmbe (ose prerja e shpalosur sipas vijës së ecjes) me shufrat e nxjerra anash, prerja tërthore 1:20, tabela e hekurit, përmbledhja, kontrollet. Shufrat me gjatësi të ndryshme në një pozicion shkruhen me gjatësinë mesatare.
 - **Sizmika** nuk llogaritet te krahu: forcat e tërmetit i marrin muret dhe kornizat.
+
+### R-SH22 Shkelësit konsol, shkalla sharrë dhe krahu tërthor
+- **Muret anash** gjenden vetë: muri ose trau paralel me skajin e krahut, që e prek në ≥ 85 % të gjatësisë. Pa mur, shkalla nuk kalon ("Mbështetja e shkelësve", "Mbështetja në të dy anët").
+- **Konsol** (çdo shkelës veç, §7a):
+  - M në rrënjë = më e madhja nga pEd·g·l²/2 dhe G + forca Qk te maja (RL-13, 4 kN), me l nga faqja e murit + t/2;
+  - sipër nØ për shkelës, me këmbë 90° në mur ≥ lbd; poshtë 2Ø8; stafa të mbyllura që marrin prerjen dhe përdredhjen nga ngarkesa jashtë boshtit;
+  - ulja e majës me plasaritje dhe zvarritje; momenti që i japin shkelësit murit (kNm/m) dhe vertikalet që i duhen murit në faqen e shkallës, pa llogaritur ndihmën e N-së;
+  - shufrat sipër lihen në mur **para** derdhjes së tij; prandaj vendi i çdo shkelësi del në fletë.
+- **Sharrë** (§12): krahu punon në gjatësi si pllakë e palosur me trashësi t; ngritësit zgjasin rrugën e ngurtësisë dhe ulja shtohet me atë pjesë.
+  - Hekuri i çdo faqeje janë stafa të mbyllura, një për shkelësin dhe një për ngritësin, që kryqëzohen te qoshja rreth 4 shufrave tërthore;
+  - qoshja mban vetëm një pjesë të momentit të seksionit (RL-13, 80 %), kështu As rritet me 1/0.8;
+  - kontrollohen edhe ulja ≤ L/250 dhe frekuenca f1 ≥ 5 Hz.
+- **Tërthore** (§6): pllaka me trashësi t punon nga muri në mur, M = pEd·l²/8; te muret 25 % e tij sipër.
+  - Shufrat e drejta poshtë mbivendosen me shufra U që lihen në mure (këmbët në të dy faqet), futja ≥ lbd dhe mbivendosja ≥ l0;
+  - përgjatë ecjes ≥ 20 % e kryesoreve.
+- **Pushimet** e krahëve konsol dhe tërthorë projektohen veç: nga muri në mur, me brez të fshehur te skaji pa mbështetje, ose konsol nga muri i largët. Pushimi i sharrës hyn te krahu, si te shkallët e zakonshme.
+- **Me dorë:** konsol: sipër nØ, poshtë nØ, stafat Ø/hapi; sharrë: stafat Ø/hapi dhe Ø e tërthoreve; tërthore: poshtë, U-të dhe përgjatë ecjes, Ø/hapi. Hekurin e pushimit e zgjedh programi.
+- **Fleta K-SH:** prerja gjatësore, prerja tërthore, detaji i shkelësit ose i qoshes, plani me shufrat, tabela dhe kontrollet; krahu dhe pushimi bashkë, katet e njëjta një herë.
+- **Nuk llogaritet:** përdredhja e traut kur shkelësit dalin nga trau (vetëm paralajmërim) dhe tërmeti te krahu.
 
 ---
 

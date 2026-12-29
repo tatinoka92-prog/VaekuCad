@@ -13,7 +13,7 @@ public sealed class BarDesigns
 {
     readonly Lazy<List<PlanSheet.Floor>> _floors; readonly Lazy<(List<FootingDesign> Pads, List<FootingDesign> Strips)> _foot; readonly Lazy<(List<PileDesign> Piles, List<CapDesign> Caps)> _piles;
     readonly Lazy<List<PitDesign>> _pits; readonly Lazy<List<StairCaseDesign>> _stairs; readonly Lazy<List<RampCase>> _ramps; readonly Lazy<List<PoolCase>> _pools; readonly Lazy<List<JoistFloor>> _joists;
-    readonly Lazy<List<CurveDesign>> _curves;
+    readonly Lazy<List<CurveDesign>> _curves; readonly Lazy<List<FormDesign>> _forms;
     readonly ConcurrentDictionary<PlanSheet.Floor, Lazy<SlabFloorDesign>> _slabs = new(); readonly ConcurrentDictionary<(CutModel, double, double, double, double), Lazy<List<CutRun>>> _runs = new();
 
     public VkProject P { get; }
@@ -22,7 +22,7 @@ public sealed class BarDesigns
     public BarDesigns(VkProject p, Urim r)
     {
         P = p; R = r = r.For(p.Info);
-        _floors = new(() => PlanSheet.Floors(p, r)); _foot = new(() => Rules.Footings.Run(p, r)); _piles = new(() => PileDesign.Run(p, r)); _pits = new(() => PitDesign.Run(p, r)); _stairs = new(() => StairDesign.Run(p, r)); _curves = new(() => StairCurve.Run(p, r));
+        _floors = new(() => PlanSheet.Floors(p, r)); _foot = new(() => Rules.Footings.Run(p, r)); _piles = new(() => PileDesign.Run(p, r)); _pits = new(() => PitDesign.Run(p, r)); _stairs = new(() => StairDesign.Run(p, r)); _curves = new(() => StairCurve.Run(p, r)); _forms = new(() => StairOther.Run(p, r));
         _ramps = new(() => RampDesign.Run(p, r)); _pools = new(() => PoolDesign.Run(p, r)); _joists = new(() => JoistDesign.Run(p, r, null, _floors.Value));
     }
 
@@ -33,6 +33,8 @@ public sealed class BarDesigns
     public List<StairCaseDesign> Stairs => _stairs.Value;
     /// <summary>Krahët helikoidalë dhe të kthyer.</summary>
     public List<CurveDesign> Curves => _curves.Value;
+    /// <summary>Shkallët konsol, sharrë dhe tërthore, me pushimet e tyre.</summary>
+    public List<FormDesign> Forms => _forms.Value;
     public List<RampCase> Ramps => _ramps.Value;
     public List<PoolCase> Pools => _pools.Value;
     public List<JoistFloor> Joists => _joists.Value;

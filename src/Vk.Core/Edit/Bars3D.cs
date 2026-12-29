@@ -56,7 +56,19 @@ public static class Bars3D
             {
                 if (ds.Stairs.FirstOrDefault(x => x.Ids.Contains(id)) is not { } sc)
                 {
-                    if (StairCurve.Find(ds.Curves, id) is not { } cd) return null;
+                    if (StairCurve.Find(ds.Curves, id) is not { } cd)
+                    {
+                        if (StairOther.Find(ds.Forms, id) is not { } fm) return null;
+                        // tipi i përsëritur: shufrat te vendi i elementit të kërkuar; pushimi i sharrës është pjesë e krahut të vet
+                        var to = fm.Places.Where(x => x.Id == id || x.F.Lower.Id == id || x.F.Upper.Id == id).OrderBy(x => x.Id == id ? 0 : 1).Select(x => x.F).FirstOrDefault() ?? fm.F; foreach (var s in fm.Sets) foreach (var l in s.Lines) o.Add(s.Bar.Dia, s.Cross, l.Select(q => fm.Move(q, to)).ToList(), s.Closed);
+                        var own = new HashSet<string> { id };
+                        if (fm.Form == Analysis.StairForm.Sharre && !fm.IsLanding)
+                        {
+                            own.Add(to.Id);
+                            foreach (var ld in new[] { to.Lower, to.Upper }.Where(x => x.Landing)) if (fm.Ids.Contains(ld.Id)) own.Add(ld.Id); else around.Add(Solid.Up(ld.Outline, ld.Z - ld.T, ld.Z));
+                        }
+                        return (o.Bars, own, around);
+                    }
                     foreach (var s in cd.Sets) foreach (var l in s.Lines) o.Add(s.Bar.Dia, s.Cross, l, s.Closed);
                     return (o.Bars, cd.Landings.Select(l => l.Id).Append(cd.F.Id).ToHashSet(), around);
                 }

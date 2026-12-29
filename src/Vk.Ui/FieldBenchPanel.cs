@@ -46,7 +46,7 @@ sealed class FieldBenchPanel : BenchPanel
             var box = new StackPanel(); bool on = f.Key == b.Sel, hand = b.Hand(f); string id = "fushaP_" + f.Key.Replace(' ', '_');
             // rreshti i emrit: klikimi e ndez shufrën te prerja
             var name = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand }; if (hand) { var back = Link("si programi", id + "_kthe", () => b.Reset(f)); back.ToolTip = f.Auto.Length > 0 && !(b.Kind == Vk.Core.Rules.StairDesign.Kind && Vk.Core.Rules.StairDesign.Follows.ContainsKey(f.Key)) ? $"Programi: {f.Auto}" : "Kthe atë që zgjedh programi"; DockPanel.SetDock(back, Dock.Right); name.Children.Add(back); }
-            var t = Ui.T(FieldBenchView.Cap(f.Key) is var cap && cap == title ? "Shufrat" : cap, 12.5, true, on ? Blue : Ui.Ink); t.ToolTip = f.Label; name.Children.Add(t); AutomationProperties.SetAutomationId(name, id); string key = f.Key; name.MouseLeftButtonDown += (_, e) => { e.Handled = true; Guard("ZGJIDH", () => b.Pick(key)); Done?.Invoke(); }; box.Children.Add(name);
+            var t = Ui.T(FieldBenchView.Title(f) is var cap && cap == title ? "Shufrat" : cap, 12.5, true, on ? Blue : Ui.Ink); t.ToolTip = f.Label; name.Children.Add(t); AutomationProperties.SetAutomationId(name, id); string key = f.Key; name.MouseLeftButtonDown += (_, e) => { e.Handled = true; Guard("ZGJIDH", () => b.Pick(key)); Done?.Invoke(); }; box.Children.Add(name);
             if (FieldBench.HasDia(f))
             {
                 var (d, s, s2, n) = b.Read(f); box.Children.Add(Ui.Row("Diametri", Chips(b.Dias(f).Select(k => ($"Ø{k}", $"{id}_O{k}", k == d, (Action)(() => b.SetDia(f, k)))).ToArray()), null, LabelW));

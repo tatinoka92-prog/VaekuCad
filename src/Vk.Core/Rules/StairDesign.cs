@@ -411,8 +411,8 @@ public static class StairDesign
     {
         r = r.For(p.Info);
         var flights = Flights(p, r);
-        // këtu armohen krahët e drejtë; helikoidalët dhe të kthyerit te StairCurve, të tjerët (sharrë, konsol, tërthore) kanë skemë tjetër (docs §6, §7, §12)
-        var curved = log is null ? new HashSet<string>() : StairCurve.Flights(p, r).Select(f => f.Id).ToHashSet();
+        // këtu armohen krahët e drejtë; helikoidalët dhe të kthyerit te StairCurve, konsol, sharrë dhe tërthore te StairOther (docs §6, §7, §12)
+        var curved = log is null ? new HashSet<string>() : StairCurve.Flights(p, r).Select(f => f.Id).Concat(StairOther.Flights(p, r).Select(f => f.Id)).ToHashSet();
         foreach (var g in p.Of(Cat.Stair).Where(e => !curved.Contains(e.Id)).Where(Vk.Core.Analysis.StairForms.IsFlight)
                            .Where(e => Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
                            .GroupBy(e => (Mark: Vk.Core.Analysis.StairTowers.MarkOf(p, e), Form: Vk.Core.Analysis.StairForms.Of(e))))
@@ -483,7 +483,7 @@ public static class StairDesign
     /// <summary>Krahët që programi nuk i projekton (konsol, sharrë, tërthore, ose një i lakuar që forma e tij nuk lexohet), sipas markës dhe formës, me skemën që duhet llogaritur.</summary>
     public static List<(string Mark, Vk.Core.Analysis.StairForm Form, List<Element> Flights, string Why)> Undesigned(VkProject p, Urim r)
     {
-        var curved = StairCurve.Flights(p, r).Select(f => f.Id).ToHashSet();
+        var curved = StairCurve.Flights(p, r).Select(f => f.Id).Concat(StairOther.Flights(p, r).Select(f => f.Id)).ToHashSet();
         return p.Of(Cat.Stair).Where(e => !curved.Contains(e.Id) && Vk.Core.Analysis.StairForms.IsFlight(e) && e.Rebar.Count == 0 && Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
          .GroupBy(e => (Mark: Vk.Core.Analysis.StairTowers.MarkOf(p, e), Form: Vk.Core.Analysis.StairForms.Of(e))).Select(g => (g.Key.Mark, g.Key.Form, g.ToList(), Unsupported(g.Key.Form))).ToList();
     }
@@ -491,9 +491,8 @@ public static class StairDesign
     static string Unsupported(Vk.Core.Analysis.StairForm f) => f switch
     {
         Vk.Core.Analysis.StairForm.Helikoidale => "kontura ose boshti i krahut helikoidal nuk lexohet: vizatoje me bosht në hark dhe konturë të plotë, dhe programi e llogarit me elementë të fundmë (§9).",
-        Vk.Core.Analysis.StairForm.Konsol => "shkelësit punojnë si konsola nga muri – armimi sipër me ankorim në mur, kontroll i përdredhjes së murit (§7).",
-        Vk.Core.Analysis.StairForm.Sharre => "pllaka e palosur kërkon MEF; çdo qoshe e brendshme është gju me shufra të kryqëzuara (§12).",
-        Vk.Core.Analysis.StairForm.Terthore => "punon tërthor ndërmjet mureve: M = pEd·B²/8, kryesoret tërthore poshtë dhe sipër te muret (§6).",
+        Vk.Core.Analysis.StairForm.Konsol or Vk.Core.Analysis.StairForm.Terthore => "krahu ka më pak se 3 ngritje, shkelës nën 15 cm ose gjerësi nën 50 cm: korrigjo numrin e ngritjeve ose konturën (§6, §7).",
+        Vk.Core.Analysis.StairForm.Sharre => "pllaka është pothuaj sa shkelësi, prandaj nuk del formë sharre: holloje pllakën ose bëje krah monolit (§12).",
         Vk.Core.Analysis.StairForm.Kthyer => $"ngritjet nuk nxënë në vijën e ecjes së modelit (shkelësi del nën {Num.Cm(Vk.Core.Analysis.StairForms.LeastTread)} cm): shkelësit kthehen, por kontura e krahut nuk lexohet (kërkohet formë L ose U me gjerësi të njëjtë). Korrigjo konturën ose numrin e ngritjeve, ose modeloje me krahë dhe pushim (§4).",
         _ => "",
     };

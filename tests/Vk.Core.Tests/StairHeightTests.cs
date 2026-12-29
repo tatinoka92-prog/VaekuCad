@@ -40,13 +40,14 @@ public class StairHeightTests
     }
 
     [Fact]
-    public void Only_straight_flights_are_designed_here_the_helix_has_its_own_and_the_rest_warn()
+    public void Only_straight_flights_are_designed_here_every_other_form_has_its_own_design()
     {
         var p = Demo.StairTypes();
         var log = new List<string>();
         var cases = StairDesign.Run(p, R, log);
         Assert.All(cases, c => Assert.Contains(c.Mark, new[] { "SHK1", "SHK2", "SHK3", "SHK4", "SHK5" }));
-        foreach (var m in new[] { "SHK7", "SHK8", "SHK9" }) Assert.Contains(log, l => l.StartsWith($"Shkalla {m} ") && l.Contains("armimi nuk llogaritet"));
+        Assert.DoesNotContain(log, l => l.Contains("armimi nuk llogaritet")); Assert.Empty(StairDesign.Undesigned(p, R));
+        Assert.Equal(new[] { "SHK7", "SHK8", "SHK9" }, StairOther.Run(p, R, log).Select(c => c.Mark).Distinct().OrderBy(m => m)); Assert.Contains(log, l => l.StartsWith("Shkallët konsol"));
         Assert.DoesNotContain(log, l => l.StartsWith("Shkalla SHK6 ")); Assert.All(StairCurve.Run(p, R, log), c => Assert.Equal("SHK6", c.Mark)); Assert.Contains(log, l => l.StartsWith("Shkallët helikoidale"));
         // krahët e lakuar nuk hyjnë te krahët e drejtë
         Assert.DoesNotContain(StairDesign.Flights(p, R), f => f.Mark == "SHK6");
@@ -153,10 +154,12 @@ public class StairHeightTests
         Assert.Equal(0, i1);
         Assert.Contains("ARMIMI", sheets[1].Title);
         Assert.Contains(sheets[0].Notes, n => n.Contains(sheets[1].Code));
-        // llojet pa armim automatik: paralajmërim në fletë; helikoidalja ka fletën e vet të armimit dhe referencën te prerjet
-        Assert.Contains(sec.First(s => s.Title.Contains("SHK7")).Warnings, w => w.Contains("nuk llogaritet"));
-        var hel = sec.First(s => s.Title.Contains("SHK6")); Assert.DoesNotContain(hel.Warnings, w => w.Contains("nuk llogaritet"));
-        var arm = sheets.Where(s => s.Title.StartsWith("SHKALLA SHK6") && s.Title.EndsWith("ARMIMI")).ToList(); Assert.NotEmpty(arm); Assert.All(arm, a => Assert.Contains(hel.Notes, n => n.Contains(a.Code)));
+        // helikoidalja, konsoli, sharra dhe tërthorja kanë fletët e veta të armimit dhe referencën te prerjet
+        foreach (var m in new[] { "SHK6", "SHK7", "SHK8", "SHK9" })
+        {
+            var own = sec.First(s => s.Title.Contains(m)); Assert.DoesNotContain(own.Warnings, w => w.Contains("nuk llogaritet"));
+            var arm = sheets.Where(s => s.Title.StartsWith("SHKALLA " + m) && s.Title.EndsWith("ARMIMI")).ToList(); Assert.NotEmpty(arm); Assert.All(arm, a => Assert.Contains(own.Notes, n => n.Contains(a.Code)));
+        }
         var d = sec[0].Build(new ProjectInfo { Object = "PROVË" });
         Assert.Contains(d.Items.OfType<Text>(), t => t.S == "PRERJET NË LARTËSI" || t.S.Contains("PRERJET NË LARTËSI"));
     }

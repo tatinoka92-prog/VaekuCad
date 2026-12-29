@@ -127,6 +127,9 @@ public static class Pipeline
                     (need > 0 && g.All(x => x.Flight.TNeed > 0) ? $"Duhen t = {Num.Cm(need)} cm: rrite pllakën te modeli ose shto një mbështetje."
                         : "Trashësia vetëm nuk mjafton: shto një mbështetje ose ndrysho skemën."));
         }
+        foreach (var c in StairOther.Run(p, r).Where(c => c.Fail))
+            res.Add($"{Warn}shkalla {c.Mark}: {StairOther.Kind(c)} {c.Level}{(c.Same > 1 ? $" (×{c.Same})" : "")} nuk kalon me t = {Num.Cm(c.IsLanding ? c.Landing!.L.T : c.F.T)} cm ({c.Why}). " +
+                    (c.TNeed > 0 ? $"Duhen t = {Num.Cm(c.TNeed)} cm: rrite pllakën te modeli." : string.Join(" ", c.Checks.Where(x => !x.Ok && x.Fix.Length > 0).Select(x => char.ToUpper(x.Fix[0]) + x.Fix[1..] + ".").Distinct())));
         foreach (var c in StairCurve.Run(p, r).Where(c => c.Fail))
             res.Add($"{Warn}shkalla {c.Mark}: {StairCurve.Kind(c)} {c.Level} → {c.LevelTo}{(c.Same > 1 ? $" (×{c.Same})" : "")} nuk kalon me t = {Num.Cm(c.F.T)} cm ({c.Why}). " +
                     (c.TNeed > 0 ? $"Duhen t = {Num.Cm(c.TNeed)} cm: rrite pllakën te modeli ose shto një mbështetje." : c.Checks.All(x => x.Ok || x.Name.StartsWith("Mbështetja")) ? "Vizato soletën, pushimin ose traun ku mbështetet." : "Trashësia vetëm nuk mjafton: vër një mur ose tra anash ose te kthesa, ose ndrysho skemën."));
@@ -476,22 +479,24 @@ public static class Pipeline
         if (opt?.Arranged("K-SH") == true)
             return Fitted(p, r, "K-SH", opt, log, (o, l) => StairSheets(p, r, l, only is null ? firstNo : 1, heights, o)).Where(s => only is null || s.OwnedBy(new[] { only })).ToList();
         r = Rules(p, r);
-        var cases = StairDesign.Run(p, r, log); var curves = StairCurve.Run(p, r, log);
+        var cases = StairDesign.Run(p, r, log); var curves = StairCurve.Run(p, r, log); var forms = StairOther.Run(p, r, log);
         var towers = heights ? StairTowers.Of(p) : new List<StairTower>();
-        if (only is not null) { cases = cases.Where(c => c.Mark == only).ToList(); curves = curves.Where(c => c.Mark == only).ToList(); towers = towers.Where(t => t.Mark == only).ToList(); }
-        if (cases.Count == 0 && curves.Count == 0 && towers.Count == 0) return new List<Sheet>();
+        if (only is not null) { cases = cases.Where(c => c.Mark == only).ToList(); curves = curves.Where(c => c.Mark == only).ToList(); forms = forms.Where(c => c.Mark == only).ToList(); towers = towers.Where(t => t.Mark == only).ToList(); }
+        if (cases.Count == 0 && curves.Count == 0 && forms.Count == 0 && towers.Count == 0) return new List<Sheet>();
         int n = firstNo;
         var sheets = new List<Sheet>();
         // për çdo shkallë: fleta e prerjeve në lartësi, pastaj fletët e armimit të saj
-        var done = new HashSet<StairCaseDesign>(); var turned = new HashSet<CurveDesign>();
+        var done = new HashSet<StairCaseDesign>(); var turned = new HashSet<CurveDesign>(); var formed = new HashSet<FormDesign>();
         foreach (var tw in towers)
         {
             var mine = cases.Where(c => c.Mark == tw.Mark && !done.Contains(c) && c.Ids.Any(tw.Ids.Contains)).ToList();
             var bent = curves.Where(c => c.Mark == tw.Mark && !turned.Contains(c) && c.Ids.Any(tw.Ids.Contains)).ToList();
+            var own = forms.Where(c => c.Mark == tw.Mark && !formed.Contains(c) && c.Ids.Any(tw.Ids.Contains)).ToList();
             string code = $"K-SH-{n++:00}";
             var arm = mine.Count > 0 ? StairSheet.All(p, r, mine, () => $"K-SH-{n++:00}", log, opt) : new List<Sheet>();
             if (bent.Count > 0) arm.AddRange(StairCurveSheet.All(p, r, bent, () => $"K-SH-{n++:00}", log, opt));
-            done.UnionWith(mine); turned.UnionWith(bent);
+            if (own.Count > 0) arm.AddRange(StairOtherSheet.All(p, r, own, () => $"K-SH-{n++:00}", log, opt));
+            done.UnionWith(mine); turned.UnionWith(bent); formed.UnionWith(own);
             Sheet? sec = null;
             Guard.Try(log, $"prerjet e shkallës {tw.Mark}", () => sec = StairHeight.Sheet(p, r, tw, mine, arm.Select(x => x.Code).ToList(), log, opt));
             if (sec is not null)
@@ -510,6 +515,7 @@ public static class Pipeline
         var rest = cases.Where(c => !done.Contains(c)).ToList();
         if (rest.Count > 0) sheets.AddRange(StairSheet.All(p, r, rest, () => $"K-SH-{n++:00}", log, opt));
         if (curves.Where(c => !turned.Contains(c)).ToList() is { Count: > 0 } left) sheets.AddRange(StairCurveSheet.All(p, r, left, () => $"K-SH-{n++:00}", log, opt));
+        if (forms.Where(c => !formed.Contains(c)).ToList() is { Count: > 0 } last) sheets.AddRange(StairOtherSheet.All(p, r, last, () => $"K-SH-{n++:00}", log, opt));
         log.Add($"Shkallët: {sheets.Count} fletë ({string.Join(", ", sheets.GroupBy(s => s.Format.Name).Select(x => $"{x.Count()}×{x.Key}"))}).");
         return sheets;
     }

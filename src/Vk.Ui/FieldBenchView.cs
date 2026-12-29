@@ -68,6 +68,8 @@ sealed class FieldBenchView : Grid
 
     // ================================================================= shiriti
 
+    /// <summary>Emri i fushës te ikona dhe te paneli.</summary>
+    public static string Title(EditField f) => f.Name.Length > 0 ? f.Name : Cap(f.Key);
     public static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.InvariantCulture) + s[1..];
     /// <summary>Ikona e fushës: shufra e saj me të kuqe te prerja e elementit.</summary>
     static string Icon(string kind, EditField f) => kind == StairDesign.Kind ? f.Key switch { "kryesoret" => "r-sh-poshte", "sipër" => "r-sh-siper", "shpërndarëse" => "r-sh-shpernda", StairDesign.KeyReachLo => "r-sh-gjuri1", StairDesign.KeyReachHi => "r-sh-gjuri2", _ => "r-h-drejt" }
@@ -90,7 +92,7 @@ sealed class FieldBenchView : Grid
         void Add(Panel to, string icon, string id, string name, string tip, Func<bool> on, Action<FieldBench> go, Func<bool>? can = null) => rib.Add(to, icon, id, name, tip, on, () => { if (_b is { } x) { go(x); _cv.Focus(); } }, can);
         foreach (var g in b.Fields.GroupBy(f => FieldBench.HasDia(f) || FieldBench.HasCount(f) ? "Hekurat" : f.Kind == FieldKind.Spacing ? b.Kind == RampDesign.Kind ? "Kalimet" : "Gjatësia" : "Të tjera"))
         {
-            var p = rib.Group(g.Key); foreach (var f in g) { string key = f.Key; Add(p, Icon(b.Kind, f), "fusha_" + key.Replace(' ', '_'), key switch { StairDesign.KeyReachLo => "Gjuri poshtë", StairDesign.KeyReachHi => "Gjuri lart", _ => Cap(key) }, f.Label, () => _b?.Sel == key, x => x.Pick(x.Sel == key ? null : key)); }
+            var p = rib.Group(g.Key); foreach (var f in g) { string key = f.Key; Add(p, Icon(b.Kind, f), "fusha_" + key.Replace(' ', '_'), key switch { StairDesign.KeyReachLo => "Gjuri poshtë", StairDesign.KeyReachHi => "Gjuri lart", _ => Title(f) }, f.Label, () => _b?.Sel == key, x => x.Pick(x.Sel == key ? null : key)); }
         }
         var ed = rib.Group("Ndrysho", true);
         Add(ed, "n-zbraps", "fushaZbraps", "Zbraps", "Ctrl+Z", never, x => x.Undo(), () => _b?.CanUndo == true); Add(ed, "n-perserit", "fushaPerserit", "Përsërit", "Ctrl+Y", never, x => x.Redo(), () => _b?.CanRedo == true);

@@ -70,7 +70,8 @@ public sealed partial class SheetOptions
             case Assemblies: foreach (var a in Walls.Build(p, r, pools: false).Assemblies) Put(a.Mark, a.Stacks.SelectMany(s => s.Storeys).SelectMany(s => s.Els).Select(e => e.Id)); break;
             case Flights: foreach (var c in StairDesign.Run(p, r)) Put($"{c.Mark} {c.Level}", c.Flights.Select(f => f.F.Id));
                 foreach (var c in StairCurve.Run(p, r)) Put($"{c.Mark} {c.Level}", c.Flights);
-                foreach (var g in p.Of(Cat.Stair).GroupBy(e => e.Mark)) Put(g.Key, g.Select(e => e.Id)); break;      // edhe ajo që nuk armohet (konsol, sharrë, çelik)
+                foreach (var c in StairOther.Run(p, r)) Put($"{c.Mark} {c.Level}", c.Flights);
+                foreach (var g in p.Of(Cat.Stair).GroupBy(e => e.Mark)) Put(g.Key, g.Select(e => e.Id)); break;      // edhe ajo që nuk armohet (p.sh. çelik)
             case Storeys: foreach (var fl in PlanSheet.Floors(p, r).Where(f => f.Levels.Count > 0)) Floor(SlabSheet.Where(fl), fl); break;
             case Plans: foreach (var fl in PlanSheet.Floors(p, r).Where(f => f.Levels.Count > 0)) Floor(PlanSheet.ViewTitle(fl), fl); break;
             // soleta dhe travetat e saj kanë të njëjtat elemente, por fletë të tjera

@@ -248,7 +248,7 @@ public static class Checker
             }
     }
 
-    /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign, StairCurve).</summary>
+    /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign, StairCurve, StairOther).</summary>
     static IEnumerable<ElementCheck> Stairs(VkProject p, Urim r)
     {
         // format që programi nuk i projekton: rresht i kuq, jo heshtje
@@ -286,6 +286,17 @@ public static class Checker
                 Cat = Cat.Stair, Mark = $"{c.Mark} {StairCurve.Kind(c)}", Where = GridRef.Label(p, at, 1e9), Level = c.Floors.Count > 1 ? $"{c.Levels[0]}÷{c.Levels[^1]}" : c.Level,
                 Section = $"t={Num.Cm(f.T)} {f.N}×{Num.Step(f.R)}/{Num.Step(f.G)}", At = at, Origin = c.Manual ? "dore" : "auto", HasRebar = true,
                 Provided = $"Ø{c.DiaB:0}/{Num.Cm5(c.SB)} poshtë, Ø{c.DiaT:0}/{Num.Cm5(c.ST)} sipër, StØ{c.DiaD:0}/{Num.Cm5(c.SD)}", AsReq = Math.Max(c.AsMin, up ? c.Forces.LongT : c.Forces.LongB), AsProv = up ? c.AsProvT : c.AsProvB,
+            };
+            ec.Ids.AddRange(c.Ids); ec.Lines.AddRange(c.Checks); yield return ec;
+        }
+        foreach (var c in StairOther.Run(p, r))
+        {
+            var f = c.F; var at = StairOther.Center(c); bool up = c.Form == Vk.Core.Analysis.StairForm.Konsol || c.AsReqT * c.AsProvB > c.AsReqB * c.AsProvT;
+            var ec = new ElementCheck
+            {
+                Cat = Cat.Stair, Mark = $"{c.Mark} {StairOther.Kind(c)}", Where = GridRef.Label(p, at, 1e9), Level = c.Floors.Count > 1 ? $"{c.Levels[0]}÷{c.Levels[^1]}" : c.Level,
+                Section = c.IsLanding ? $"t={Num.Cm(c.Landing!.L.T)} {Num.Cm(c.Landing.L.Depth)}×{Num.Cm(c.Landing.L.Width)}" : $"t={Num.Cm(f.T)} {f.N}×{Num.Step(f.R)}/{Num.Step(f.G)}", At = at, Origin = c.Manual ? "dore" : "auto", HasRebar = true,
+                Provided = StairOther.Provided(c), AsReq = up ? c.AsReqT : c.AsReqB, AsProv = up ? c.AsProvT : c.AsProvB,
             };
             ec.Ids.AddRange(c.Ids); ec.Lines.AddRange(c.Checks); yield return ec;
         }

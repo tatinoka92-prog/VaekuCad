@@ -378,6 +378,24 @@ public static partial class Components
                 Manual = IsManual(p, StairDesign.Kind, StairDesign.Key(c.Mark)) || c.Flights.Any(f => StairDesign.OwnKey(p.Manual, c.Mark, new[] { f }) is not null), Reason = ReasonOf(checks, Stairs, ids),
             });
         }
+        // konsol, sharrë, tërthore: krahët dhe pushimi veç
+        var forms = StairOther.Run(p, r);
+        foreach (var c in forms)
+        {
+            var ids = c.Ids.ToHashSet(); bool many = cases.Any(x => x.Mark == c.Mark) || curves.Any(x => x.Mark == c.Mark) || forms.Count(x => x.Mark == c.Mark) > 1; string at = c.At.Length > 0 ? $" ({c.At})" : "", where = c.IsLanding ? $"{Num.Level(c.Landing!.L.Z)}{at}" : $"{c.Level} → {c.LevelTo}{at}"; string id = c.Places[0].Id;
+            res.Add(new ComponentItem(Stairs, many ? $"{c.Mark} {c.Part} {c.Level}{at}" : c.Mark, many ? "SHKALLA " + c.Mark : "", where, $"{StairDesign.Kind}:{id}", id, c.Mark, StatusOf(checks, Stairs, ids, c.Fail))
+            {
+                Ids = ids, Owner = c.Mark, SheetType = "K-SH", Copies = Math.Max(1, c.Same), Section = StairOther.Size(c), Bars = StairOther.Provided(c), Levels = where, Floors = c.Floors,
+                Manual = !c.IsLanding && (IsManual(p, StairDesign.Kind, StairDesign.Key(c.Mark)) || c.Flights.Any(f => StairDesign.OwnKey(p.Manual, c.Mark, new[] { f }) is not null)), Reason = ReasonOf(checks, Stairs, ids),
+            });
+        }
+        // ajo që programi nuk e projekton del e kuqe me arsyen, si te kontrolli i projektit
+        foreach (var (mark, form, fl, why) in StairDesign.Undesigned(p, r))
+        {
+            var e = fl.MinBy(x => Math.Min(x.P1.Z, x.P2.Z))!; double z = Math.Min(e.P1.Z, e.P2.Z); string lv = p.Levels.OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault()?.Name ?? Num.Level(z); var ids = fl.Select(x => x.Id).ToHashSet(); bool many = res.Any(x => x.Owner == mark);
+            res.Add(new ComponentItem(Stairs, many ? $"{mark} {Analysis.StairForms.Short(form)}" : mark, many ? "SHKALLA " + mark : "", lv, $"{StairDesign.Kind}:{e.Id}", e.Id, mark, StatusOf(checks, Stairs, ids, true))
+            { Ids = ids, Owner = mark, SheetType = "K-SH", Copies = Math.Max(1, fl.Count), Section = $"{Analysis.StairForms.Short(form)} · e pa projektuar", Bars = "", Levels = lv, Floors = new[] { lv }, Manual = false, Reason = why });
+        }
         return res;
     }
 
@@ -462,7 +480,7 @@ public static partial class Components
             case Stairs:
             {
                 var c = StairDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(elementId) || x.Flights.Any(f => f.F.Id == elementId));
-                string? mk = c?.Mark ?? StairCurve.Find(StairCurve.Run(p, r), elementId)?.Mark;
+                string? mk = c?.Mark ?? StairCurve.Find(StairCurve.Run(p, r), elementId)?.Mark ?? StairOther.Find(StairOther.Run(p, r), elementId)?.Mark ?? StairDesign.Undesigned(p, r).Where(x => x.Flights.Any(e => e.Id == elementId)).Select(x => x.Mark).FirstOrDefault();
                 if (mk is null) { log.Add("Shkalla nuk u gjet."); return new(); }
                 // numri i parë nga numërimi i plotë (referencat ndërmjet prerjeve dhe armimit janë brenda fletëve)
                 string? first = codes?.GetValueOrDefault(StairHeight.HeightKey(mk)) ?? codes?.GetValueOrDefault(mk);

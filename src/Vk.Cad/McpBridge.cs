@@ -347,6 +347,7 @@ public static class McpBridge
         foreach (var c in StairCurve.Run(Session.Project, Session.Rules))
             sb.AppendLine(Num.Inv, $"  {c.Mark} {c.Level} {StairCurve.Kind(c)}: t={c.F.T:0} {c.F.N}×{c.F.R:0}/{c.F.G:0} MEd={c.Forces.MSpan:0.0}/{c.Forces.MSup:0.0} TEd={c.Forces.TEd:0.0} → Ø{c.DiaB:0}/{c.SB:0} poshtë, " +
                           $"Ø{c.DiaT:0}/{c.ST:0} sipër, StØ{c.DiaD:0}/{c.SD:0}{(c.Fail ? "  NUK KALON" : "")}");
+        foreach (var c in StairOther.Run(Session.Project, Session.Rules)) sb.AppendLine(Num.Inv, $"  {c.Mark} {c.Level} {StairOther.Kind(c)}: {StairOther.Size(c)} → {StairOther.Provided(c)}{(c.Fail ? "  NUK KALON" : "")}");
         return McpProtocol.Text(sb + TakeLog());
     }
 

@@ -858,6 +858,8 @@ public static partial class JoistDesign
 
     /// <summary>Stafa e mbyllur (b × h jashtë–jashtë, mm) me grepa 135° (10Ø): gjatësia si te trarët.</summary>
     public static double StirrupLen(Urim r, double b, double h, int dia) => Num.Up(2 * (b + h) + 2 * r.StirrupHook(dia), 50);
+    /// <summary>Boshti i shufrës së stafës b×h (jashtë–jashtë), për skicën e tabelës: tabela i shton vetë Ø-në.</summary>
+    public static List<P2> StirrupAxis(double b, double h, double dia) => new() { new(0, 0), new(b - dia, 0), new(b - dia, h - dia), new(0, h - dia) };
     /// <summary>Përmasat jashtë–jashtë të stafës së brinjës, të brinjës shpërndarëse dhe të brezit (mm).</summary>
     public static (double B, double H) StirrupBox(double width, JoistPanel pn, double cover = 25) => (width - 2 * cover, pn.H - 2 * cover);
     static string StirrupKey(string what, double b, double h, int dia) => $"stafë {what}|{dia}|{b:0}x{h:0}";
@@ -971,7 +973,7 @@ public static partial class JoistDesign
             string key = StirrupKey(what, b, h, dia);
             if (map.TryGetValue(key, out var x)) { x.Count += count; return; }
             var o = new List<P2> { new(0, 0), new(b, 0), new(b, h), new(0, h) };
-            map[key] = new PitBar { Key = key, Name = "Poz. 7 stafë " + what, Shape = "stafe", Role = BarRole.Stirrup, Dia = dia, Spacing = spacing, Count = count, Length = StirrupLen(r, b, h, dia), Path = o, Sketch = o, Text = $"{Num.Cm5(b)}×{Num.Cm5(h)}", Note = "stafë " + what };
+            map[key] = new PitBar { Key = key, Name = "Poz. 7 stafë " + what, Shape = "stafe", Role = BarRole.Stirrup, Dia = dia, Spacing = spacing, Count = count, Length = StirrupLen(r, b, h, dia), Path = o, Sketch = StirrupAxis(b, h, dia), Text = $"{Num.Cm5(b)}×{Num.Cm5(h)}", Note = "stafë " + what };
         }
         foreach (var pn in jf.Panels)
         {

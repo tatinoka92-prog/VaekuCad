@@ -1097,16 +1097,16 @@ public static class StairHeight
             $"Shkalla {tw.Mark}: {tw.Layout}; {tw.FormText}. Ngritjet dhe shkelësit sipas tabelës; 2r + g = 60–65 cm.",
         };
         n.Add(refTxt is not null
-            ? $"Armimi i krahëve dhe i pushimeve: {refTxt} (prerjet 1:25). Në prerjen A-A hekurat e krahëve të prerë paralel me planin."
-            : "Armimi: detaj i veçantë – kjo mënyrë shkalle nuk armohet automatikisht nga programi.");
+            ? $"Armimi i krahëve dhe i pushimeve: {refTxt} (prerjet 1:25)." + (tw.Forms.Contains(StairForm.Monolit) ? " Në prerjen A-A hekurat e krahëve të prerë paralel me planin." : "")
+            : "Armimi: detaj i veçantë – kjo shkallë nuk armohet nga programi.");
         foreach (var f in tw.Forms.Where(f => f != StairForm.Monolit))
             n.Add(f switch
             {
                 StairForm.Helikoidale => "Helikoidale: pllaka punon si tra hapësinor (përkulje + përdredhje); llogaritja me elementë të fundmë, armimi i dyfishtë, " +
                                          "stafat e mbyllura përgjatë skajeve, ankorimi te soletat.",
-                StairForm.Konsol => "Shkelësit konsolë: armimi kryesor sipër, i ankoruar ≥ lbd në mur; muri kontrollohet në përdredhje dhe shtypje lokale.",
-                StairForm.Sharre => "Sharrë: pllaka e palosur pa pllakë poshtë; te çdo qoshe e brendshme shufrat kryqëzohen (si gjunjët), rrjeta në të dy faqet.",
-                StairForm.Terthore => "Tërthore: pllaka mbështetet te dy muret anësore; kryesoret tërthore poshtë, sipër te muret me ankorim.",
+                StairForm.Konsol => "Shkelësit konsolë: armimi kryesor sipër, i lënë në mur para derdhjes së tij; muri kontrollohet për momentin që i japin shkelësit.",
+                StairForm.Sharre => "Sharrë: pllaka e palosur pa pllakë poshtë; te çdo qoshe stafat e mbyllura të shkelësit dhe të ngritësit kryqëzohen rreth 4 shufrave tërthore.",
+                StairForm.Terthore => "Tërthore: pllaka mbështetet te dy muret anësore; kryesoret tërthore poshtë, shufra U të lëna në mure për të dy faqet.",
                 StairForm.Kthyer => "Me shkelës të kthyer: ngritjet janë ndarë njësoj në vijën e ecjes, në mes të krahut; ndarja e shkelësve te qoshja merret nga arkitektura. Pllaka llogaritet me elementë të fundmë, me stafa të mbyllura.",
                 _ => "",
             });

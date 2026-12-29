@@ -82,7 +82,7 @@ public class StairCurveTests
             // çdo shufër është brenda pllakës: nga boshti jo më larg se gjysma e gjerësisë
             foreach (var s in c.Sets.Where(s => !s.Cross && !s.Knee)) foreach (var q in s.Lines.SelectMany(l => l).Where(q => c.F.S(q.XY) is var x && x > 1 && x < c.F.Len - 1)) Assert.InRange((q.XY - c.F.At(c.F.S(q.XY), 0)).Len, 0, c.F.B / 2 - 25);
         }
-        Assert.DoesNotContain(StairDesign.Undesigned(p, R), x => x.Mark == "SHK6"); Assert.Contains(StairDesign.Undesigned(p, R), x => x.Mark == "SHK7");
+        Assert.Empty(StairDesign.Undesigned(p, R));
         var rows = Checker.Run(p, R).Where(e => e.Cat == Cat.Stair && e.Mark.StartsWith("SHK6")).ToList(); Assert.Equal(all.Count, rows.Count); Assert.All(rows, e => { Assert.Contains("krahu helikoidal", e.Mark); Assert.NotEqual(Status.Fail, e.Status); });
     }
 

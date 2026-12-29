@@ -351,7 +351,7 @@ public static class StairCurve
             double y0 = width / 2 - e; lines.Add(new() { P(-y0, f.T - e), P(y0, f.T - e), P(y0, e), P(-y0, e) });
         }
         var o = new List<P2> { new(0, 0), new(w, 0), new(w, h), new(0, h) };
-        var bar = new PitBar { Name = name, Part = "shpërndarëse", Shape = "stafe", Role = BarRole.Stirrup, Dia = d, Spacing = cd.SD, Count = lines.Count, Length = JoistDesign.StirrupLen(r, w, h, (int)d), Path = o, Sketch = o, Text = $"{Num.Cm5(w)}×{Num.Cm5(h)}", Note = step < cd.SD - 10 ? $"në bosht çdo {Num.Cm(Num.Down(step, 10))} cm" : "" };
+        var bar = new PitBar { Name = name, Part = "shpërndarëse", Shape = "stafe", Role = BarRole.Stirrup, Dia = d, Spacing = cd.SD, Count = lines.Count, Length = JoistDesign.StirrupLen(r, w, h, (int)d), Path = o, Sketch = JoistDesign.StirrupAxis(w, h, d), Text = $"{Num.Cm5(w)}×{Num.Cm5(h)}", Note = step < cd.SD - 10 ? $"në bosht çdo {Num.Cm(Num.Down(step, 10))} cm" : "" };
         var set = new CurveSet { Bar = bar, Cross = true, Closed = true, Leg = leg }; set.Lines.AddRange(lines); cd.Sets.Add(set);
     }
 

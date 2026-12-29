@@ -474,6 +474,11 @@ public sealed class Urim
     public double StairLinkSpacing { get; set; } = 150;
     /// <summary>Krahu që kthehet mbështetet edhe anash te muret që e prekin, me shufra të lidhura në mur; jo = fugë te muri.</summary>
     public bool StairWallHold { get; set; } = true;
+    /// <summary>Shkelësi konsol: ngarkesa e përqendruar Qk (kN) te maja, veç nga ajo e shpërndarë (EC1 6.3.1.2, shkallët 2–4 kN).</summary>
+    public double StairPoint { get; set; } = 4.0;
+    /// <summary>Shkalla sharrë: sa e mban momentin qoshja me stafa të kryqëzuara (0.8 = 80 % e seksionit) dhe Ø e shufrave tërthore te qoshet.</summary>
+    public double StairFoldEta { get; set; } = 0.8;
+    public double StairFoldDia { get; set; } = 10;
 
     /// <summary>Diametrat e rrjetave të soletës (mm), nga më i vogli.</summary>
     public int[] SlabDia { get; set; } = { 8, 10, 12, 14, 16 };
