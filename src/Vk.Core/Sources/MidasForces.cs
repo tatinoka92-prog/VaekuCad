@@ -127,15 +127,15 @@ public sealed partial class MidasForces
     }
 
     /// <summary>Skedari është i plotë: çdo element ka një rresht për çdo rast.</summary>
-    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6))) && Walls.Values.All(l => l.All(w => w.Sound(Cases.Count)));
+    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6))) && Walls.Values.All(l => l.All(w => w.Sound(Cases.Count))) && Slabs.Values.All(s => s.Sound(Cases.Count));
 
     static readonly JsonSerializerOptions Opt = new(VkJson.Options) { WriteIndented = false };
     public void Save(string dir) => SafeFile.Write(Path.Combine(dir, FileName), JsonSerializer.Serialize(this, Opt));
 
     // ================================================================= marrja
 
-    public const string Look = "Modeli te MIDAS", Forces = "Forcat e kolonave dhe trarëve", WallsStep = "Forcat e mureve", Moves = "Zhvendosjet", Modal = "Periodat dhe masat", Hold = "Reaksionet dhe ngarkesat";
-    public static readonly string[] Steps = { Look, Forces, WallsStep, Moves, Modal, Hold };
+    public const string Look = "Modeli te MIDAS", Forces = "Forcat e kolonave dhe trarëve", WallsStep = "Forcat e mureve", SlabsStep = "Momentet e soletave", Moves = "Zhvendosjet", Modal = "Periodat dhe masat", Hold = "Reaksionet dhe ngarkesat";
+    public static readonly string[] Steps = { Look, Forces, WallsStep, SlabsStep, Moves, Modal, Hold };
     const int Chunk = 200;
 
     /// <summary>
@@ -181,7 +181,7 @@ public sealed partial class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await PlateForces(http, res, map, labels, no, progress, ct); await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
+        await PlateForces(http, res, map, labels, no, progress, ct); await SlabForces(http, res, map, labels, no, progress, ct); await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
     }
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
@@ -310,14 +310,14 @@ public sealed partial class MidasForces
         public double Num(params string[] k) => At(k) is { } c ? MidasSource.Cell(c) : 0;
     }
 
-    static Dictionary<string, object> Arg(string type, IReadOnlyCollection<int> keys, IReadOnlyCollection<string>? loads, bool ends)
+    static Dictionary<string, object> Arg(string type, IReadOnlyCollection<int> keys, IReadOnlyCollection<string>? loads, bool ends, string[]? columns = null)
     {
         var a = new Dictionary<string, object>
         {
             ["TABLE_NAME"] = "SS_Table", ["TABLE_TYPE"] = type, ["UNIT"] = new Dictionary<string, string> { ["FORCE"] = "kN", ["DIST"] = "m" }, ["STYLES"] = new Dictionary<string, object> { ["FORMAT"] = "Fixed", ["PLACE"] = 6 },
             ["NODE_ELEMS"] = new Dictionary<string, object> { ["KEYS"] = keys },
         };
-        if (loads is not null) a["LOAD_CASE_NAMES"] = loads; if (ends) a["PARTS"] = new[] { "PartI", "PartJ" };
+        if (loads is not null) a["LOAD_CASE_NAMES"] = loads; if (ends) a["PARTS"] = new[] { "PartI", "PartJ" }; if (columns is not null) a["COMPONENTS"] = columns;
         // forcat për metër: vetëm në mes të pllakës, pa mesatare me fqinjët
         if (type.StartsWith("PLATEFORCEU", StringComparison.Ordinal)) { a["AVERAGE_NODAL_RESULT"] = false; a["NODE_FLAG"] = new Dictionary<string, bool> { ["CENTER"] = true, ["NODES"] = false }; }
         return a;
@@ -337,9 +337,9 @@ public sealed partial class MidasForces
         }
     }
 
-    static async Task<List<Row>> Table(HttpClient http, string type, IReadOnlyCollection<int> keys, IReadOnlyCollection<string>? loads, bool ends, CancellationToken ct, bool quiet = false)
+    static async Task<List<Row>> Table(HttpClient http, string type, IReadOnlyCollection<int> keys, IReadOnlyCollection<string>? loads, bool ends, CancellationToken ct, bool quiet = false, string[]? columns = null)
     {
-        var res = new List<Row>(); string body; try { body = await Post(http, Arg(type, keys, loads, ends), ct); } catch (InvalidOperationException ex) when (quiet && ex is not MidasSource.RefusedException) { return res; }
+        var res = new List<Row>(); string body; try { body = await Post(http, Arg(type, keys, loads, ends, columns), ct); } catch (InvalidOperationException ex) when (quiet && ex is not MidasSource.RefusedException) { return res; }
         using var doc = JsonDocument.Parse(body); if (doc.RootElement.ValueKind != JsonValueKind.Object) return res;
         foreach (var t in doc.RootElement.EnumerateObject())
         {

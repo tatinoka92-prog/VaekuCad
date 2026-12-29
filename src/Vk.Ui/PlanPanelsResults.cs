@@ -251,7 +251,7 @@ public sealed partial class PlanWindow
         if (f is not null)
         {
             int nc = _s.Live.Of(Cat.Column).Count(e => f.Members.ContainsKey(e.Id)), nb = _s.Live.Of(Cat.Beam).Count(e => f.Members.ContainsKey(e.Id)); if (_pullOk != true) c.Children.Add(Wrap($"Marrë më {f.When:dd.MM.yyyy HH:mm}, nga modeli i dërguar më {f.Sent:dd.MM.yyyy HH:mm}.", null, 12));
-            c.Children.Add(Ui.Row("Kanë forca", Ui.T($"{nc} kolona · {nb} trarë{(f.Walls.Count > 0 ? $" · {_s.Live.Of(Cat.Wall).Count(e => f.Walls.ContainsKey(e.Id))} mure" : "")}", 12.5, true), null, 92));
+            c.Children.Add(Ui.Row("Kanë forca", Ui.T($"{nc} kolona · {nb} trarë{(f.Walls.Count > 0 ? $" · {_s.Live.Of(Cat.Wall).Count(e => f.Walls.ContainsKey(e.Id))} mure" : "")}{(f.Slabs.Count > 0 ? $" · {f.Slabs.Count} soleta" : "")}", 12.5, true), null, 92));
             if (f.Balance.Count > 0) { bool ok = f.Balance.All(b => b.Ok); var w = Line(Ui.T($"{Kn0(Held(f, true))} kN nga {Kn0(Held(f, false))} kN", 12.5, true, ok ? null : Ui.Red), Ui.T(ok ? " ✓" : " ✗", 12.5, true, ok ? Ui.Green : Ui.Red)); c.Children.Add(Ui.Row("Reaksionet", new Border { Child = Id(w, "rezReaksionet"), Background = Brushes.Transparent, ToolTip = HeldTip(f) }, null, 92)); }
             foreach (var t in f.Notes) c.Children.Add(Marked("!", Ui.Orange, Wrap(t, null, 12)));
         }
@@ -277,7 +277,7 @@ public sealed partial class PlanWindow
             var b = Ui.Flat(pads.Count == 1 ? "Përshtate" : "Përshtati të gjitha", primary: true); b.Padding = new Thickness(11, 4, 11, 5); b.Margin = new Thickness(0, 6, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Left; b.Focusable = false; b.IsEnabled = pads.All(q => q.New.Ok); b.Click += (_, _) => Guard("THEMELET", () => { if (!_ed.FitPads()) Say(_ed.Message); }); x.Children.Add(Id(b, "rezThemelet"));
             x.Children.Add(Hint("U vizatuan para analizës. Rriten vetëm aq sa duhet; ato me të njëjtat përmasa mbeten një tip."));
         }
-        if (f is not null) Card("Ende pa forca").Children.Add(Hint("Nga MIDAS marrin forca kolonat dhe trarët; themelet e veçuara dhe kokat e pilotave marrin forcën normale të kolonës së tyre. " + (f.Walls.Count > 0 ? "Muret kontrollohen me N, M dhe V të çdo kati. Soletat" : "Muret, soletat") + " dhe radieri armohen ende me llogaritjet e programit dhe sasitë minimale."));
+        if (f is not null) Card("Ende pa forca").Children.Add(Hint("Nga MIDAS marrin forca kolonat dhe trarët; themelet e veçuara dhe kokat e pilotave marrin forcën normale të kolonës së tyre. " + (f.Walls.Count > 0 ? "Muret kontrollohen me N, M dhe V të çdo kati. " : "Muret armohen me llogaritjet e programit dhe sasitë minimale. ") + (f.Slabs.Count > 0 ? "Soletat, travetat e kryqëzuara dhe radieri marrin momentet e çdo pllake (rregulli RS-18). Travetat në një drejtim, shkallët dhe rampat" : "Soletat, radieri, shkallët dhe rampat") + " armohen me llogaritjen e programit."));
         RebarCard();
     }
 
@@ -445,7 +445,7 @@ public sealed partial class PlanWindow
         try
         {
             var ct = _pullStop.Token; var progress = new Progress<MidasProgress>(p => { if (!_pulling) return; _pulled[p.Step] = (p.Done, p.Total); _pullText = p.Step + (p.Total > 1 ? $": {Kn0(p.Done)} nga {Kn0(p.Total)}" : "") + (p.Note.Length > 0 ? $" ({p.Note})" : ""); Show(); });
-            var f = await System.Threading.Tasks.Task.Run(async () => { if (map.OldWalls) map.Renew(Vk.Core.Analysis.StructModel.Of(live, rules)); return await MidasForces.PullAsync(MidasLink.Find(out _) ?? throw new InvalidOperationException("Mungon çelësi i MIDAS-it: ngjite te dritarja \"Lidhjet\"."), VkSettings.Load().MidasUrl, map, progress, null, ct); });
+            var f = await System.Threading.Tasks.Task.Run(async () => { if (map.Old) map.Renew(Vk.Core.Analysis.StructModel.Of(live, rules)); return await MidasForces.PullAsync(MidasLink.Find(out _) ?? throw new InvalidOperationException("Mungon çelësi i MIDAS-it: ngjite te dritarja \"Lidhjet\"."), VkSettings.Load().MidasUrl, map, progress, null, ct); });
             _pullText = "Kolonat dhe trarët po armohen nga forcat e reja…"; Show();
             await System.Threading.Tasks.Task.Run(() => Session.SetForces(f, src)); string failed = ""; if (Host.SaveDoc is { } doc) try { failed = await System.Threading.Tasks.Task.Run(doc) ?? ""; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed = ex.Message; }
             _pullOk = true; _pullText = $"Forcat e {f.Members.Count} elementeve u morën dhe projekti u armua prej tyre.{(failed.Length > 0 ? " Skedari i projektit nuk u ruajt: " + failed : "")}"; Say(_pullText); ComponentWindow.RefreshAll();

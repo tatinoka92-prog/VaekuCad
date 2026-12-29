@@ -511,6 +511,13 @@ public sealed class Urim
     public int[] StudRailsMin { get; set; } = { 8, 6, 3 };
     /// <summary>Shpimi: para kunjave, shtesat sipër mbi kolonë dendësohen deri në këtë ρl (praktika: 0.75%).</summary>
     public double PunchRhoMax { get; set; } = 0.0075;
+    /// <summary>Momentet e soletave dhe radierit kur ka rezultate nga MIDAS: 0 = më e madhja mes MIDAS-it dhe llogaritjes së programit, 1 = vetëm MIDAS, 2 = vetëm programi.</summary>
+    public int SlabMidas { get; set; }
+    /// <summary>Gjerësia ku mesatarizohet momenti i MIDAS-it te soletat me trarë: kjo pjesë e dritës së vogël, por jo nën <see cref="SlabMidasWide"/> (mm); pa trarë dhe te radieri: shiriti i kolonave.</summary>
+    public double SlabMidasStrip { get; set; } = 0.5;
+    public double SlabMidasWide { get; set; } = 1000;
+    /// <summary>Themelet e përbashkëta (radieri): pjesa e tërmetit × γRd, me Ω = 1 (EC8 4.4.2.6(8)).</summary>
+    public double RaftOver { get; set; } = 1.4;
     /// <summary>Me kunja: vEd në u1 deri kaq herë vRd,c (EC2 6.4.5(1), kmax = 1.5).</summary>
     public double PunchKMax { get; set; } = 1.5;
     /// <summary>Brezi poshtë nën kolonën e transferuar: faktori i vazhdimësisë së momentit P·a·b/l (praktika: 0.8).</summary>

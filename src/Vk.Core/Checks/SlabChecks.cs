@@ -79,7 +79,7 @@ public static class SlabChecks
             }
         // sipër mbi trarët, muret dhe te konsolat; pa trarë: te kolonat
         var mine = fd.Needs.Where(n => n.Panel >= 0 && n.Panel < fd.Panels.Count && fd.Panels[n.Panel].P.S.Id == id && n.Need > 1).ToList();
-        foreach (var (kinds, layer, name) in new[] { (new[] { "mbështetja", "konsoli" }, SlabLayer.Top, "As mbi mbështetje"), (new[] { "kolona" }, SlabLayer.Top, "As sipër te "), (new[] { "kolona" }, SlabLayer.Bottom, "As poshtë te ") })
+        foreach (var (kinds, layer, name) in new[] { (new[] { "mbështetja", "konsoli" }, SlabLayer.Top, "As mbi mbështetje"), (new[] { "kolona" }, SlabLayer.Top, "As sipër te "), (new[] { "kolona" }, SlabLayer.Bottom, "As poshtë te "), (new[] { "muri" }, SlabLayer.Top, "As mbi murin "), (new[] { "muri" }, SlabLayer.Bottom, "As nën murin ") })
         {
             var of = mine.Where(n => n.Layer == layer && kinds.Contains(n.Kind)).ToList(); if (of.Count == 0) continue; var n0 = of.MinBy(n => n.Now / n.Need)!; string axis = Math.Abs(n0.W.X) >= Math.Abs(n0.W.Y) ? "X" : "Y";
             res.Add(new($"{name}{n0.Name} {axis}".Replace("  ", " "), n0.Col is null ? "EC2 6.1, 9.3.1.2" : "EC2 6.1, 9.4.1", $"{n0.Now:0} mm²/m", $"≥ {n0.Need:0} mm²/m", n0.Ok, $"shto {Math.Max(0, n0.Need - n0.Now):0} mm²/m {(layer == SlabLayer.Top ? "sipër" : "poshtë")}"));

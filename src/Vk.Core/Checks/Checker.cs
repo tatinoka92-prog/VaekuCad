@@ -2271,6 +2271,7 @@ public static class Checker
         int est = list.Count(e => Has(e, "vlerësim")), min = list.Count(e => Has(e, "mungojnë")), col = p.Of(Cat.Column).Count(e => !PileDesign.IsPile(e) && e.Req is not { NEd: > 0 }), wall = p.Of(Cat.Wall).Count(e => !WallStrength.Known(p, e));
         var t = new List<string>(); if (est > 0) t.Add($"{est} trarë me vlerësim nga ngarkesat vertikale (pa tërmet)"); if (min > 0) t.Add($"{min} trarë vetëm me hekurin minimal"); if (col > 0) t.Add($"{col} pjesë kolonash vetëm me minimumet dhe zbritjen e ngarkesave");
         if (wall > 0) t.Add($"{wall} pjesë muresh pa përkuljen dhe prerjen e tërmetit (minimumet, ngujimi dhe νd nga ngarkesat)");
+        int slab = p.Elements.Count(e => e.Cat is Cat.Slab or Cat.Foundation && SlabChecks.Designed(e) && p.Results?.Slabs.ContainsKey(e.Id) != true); if (slab > 0) t.Add($"{slab} soleta dhe radierë me llogaritjen e programit nga ngarkesat vertikale (pa tërmet)");
         return t.Count == 0 ? "" : "Pa forca nga analiza: " + string.Join(", ", t) + ". Kontrolli i tyre është i përkohshëm derisa të vijnë forcat e MIDAS-it.";
     }
 

@@ -327,6 +327,8 @@ public static class ForceDesign
         public List<MidasForces.Mix> Mix(Element e) => Mix(Of(e));
         /// <summary>Kombinimet e murit që mbaron në kuotën <paramref name="top"/>: si kolona e të njëjtit kat.</summary>
         public List<MidasForces.Mix> Wall(double top) => Mix(At(top, false));
+        /// <summary>Kombinimet e soletës në kuotën <paramref name="z"/>: më i keqi nga kati poshtë dhe ai sipër saj, si te trari.</summary>
+        public List<MidasForces.Mix> Slab(double z) => Mix(At(z, true));
         public string WallKey(double top) { var (x, y) = At(top, false); return FormattableString.Invariant($"{x}|{y}"); }
         List<MidasForces.Mix> Mix((double X, double Y) k)
         {

@@ -40,6 +40,8 @@ public sealed class JoistDir
     public double Q { get; set; }
     public double MSpan { get; set; }
     public double[] MSup { get; } = new double[2];
+    /// <summary>Momentet nga MIDAS për një brinjë (kNm): hapësira dhe dy mbështetjet; null = nuk ka.</summary>
+    public (double Span, double A, double B)? Fe { get; set; }
     public double[] V { get; } = new double[2];
     public double D { get; set; }
     public double DTop { get; set; }
@@ -470,6 +472,22 @@ public static partial class JoistDesign
         return Math.Max(0.12 * k * Math.Pow(100 * rho * fck, 1.0 / 3), 0.035 * Math.Pow(k, 1.5) * Math.Sqrt(fck)) * b * d / 1000;
     }
 
+    /// <summary>Travetat e kryqëzuara: momenti i pllakës së barazvlershme nga MIDAS (kNm/m) × hapi i brinjëve, te hapësira dhe te faqet e mbështetjeve.</summary>
+    static void FromMidas(Analysis.SlabDemand fe, Urim r, JoistPanel pn, JoistDir dr)
+    {
+        if (pn.Cells is not { } area) return; var w = dr.W; var n = w.Perp; double i = pn.I / 1000, wide = Math.Max(r.SlabMidasWide, r.SlabMidasStrip * pn.Dirs.Min(x => x.L)), span = 0; var sup = new double[2];
+        foreach (var f in fe.Fields)
+        {
+            var bot = f.Need(w, true); var top = f.Need(w, false); var on = new List<Analysis.SlabDemand.Spot>(); var near = new[] { new List<(int, double, double)>(), new() };
+            for (int k = 0; k < f.C.Length; k++)
+            {
+                var q = f.C[k]; if (!area.Contains(q)) continue; double a = (q - dr.Face[0]).Dot(w), b = (dr.Face[1] - q).Dot(w); on.Add(new(k, q.Dot(n), q.Dot(w), a, b)); near[0].Add((k, q.Dot(n), a)); near[1].Add((k, q.Dot(n), b));
+            }
+            span = Math.Max(span, Analysis.SlabDemand.Most(f, bot, on, wide)); for (int k = 0; k < 2; k++) if (dr.Tip != k) sup[k] = Math.Max(sup[k], Analysis.SlabDemand.AtFace(f, top, near[k], wide));
+        }
+        bool only = r.SlabMidas == 1; dr.Fe = (span * i, sup[0] * i, sup[1] * i); dr.MSpan = only ? span * i : Math.Max(dr.MSpan, span * i); for (int k = 0; k < 2; k++) dr.MSup[k] = only ? sup[k] * i : Math.Max(dr.MSup[k], sup[k] * i);
+    }
+
     static void Design(VkProject p, Urim r, JoistPanel pn)
     {
         double fck = r.Fck, fyk = r.Fyk, fyd = r.Fyd, fcd = 0.85 * fck / 1.5, c = p.Info.CoverSlab;
@@ -497,7 +515,7 @@ public static partial class JoistDesign
         pn.MeshDia = ag >= 0.25 || r.Class == Ductility.DCH ? 8 : 6; pn.MeshS = 200;
         if (ManualValues.Mesh(man, "rrjeta") is { } mm) { pn.MeshDia = mm.D; pn.MeshS = mm.S; pn.Manual = true; }
         double prevDia = 0, prevTop = 0;
-        bool cast = !r.JoistPrecast;
+        bool cast = !r.JoistPrecast; var fe = pn.Cross && r.SlabMidas != 2 && pn.Fl is { } own ? Analysis.SlabDemand.Of(p, own, pn.S, r) : null;
         foreach (var dr in pn.Dirs.Concat(pn.Zones))
         {
             if (dr.Zone) (prevDia, prevTop) = dr.Second ? (pn.Dirs[0].DiaMax, Math.Max(pn.Dirs[0].Top[0].D, pn.Dirs[0].Top[1].D)) : (0, 0);
@@ -531,6 +549,7 @@ public static partial class JoistDesign
                 var e = SlabFeet.Along(spots, h, C(0), C(1), pc.Cells.Min(x => x.Dot(n)) - pc.G / 2, pc.Cells.Max(x => x.Dot(n)) + pc.G / 2); double m = i / 1000;
                 if (dr.Tip < 0) dr.MSpan += e.Span * m; if (S(0)) dr.MSup[0] += e.SupA * m; if (S(1)) dr.MSup[1] += e.SupB * m; for (int k = 0; k < 2; k++) if (S(k)) dr.V[k] += e.V * m;
             }
+            if (fe is not null && !dr.Zone) FromMidas(fe, r, pn, dr);
             // ballkoni pas traut: momenti i tij rrit prerjen e brinjës te ai trau (M/L)
             for (int k = 0; k < 2; k++) if (dr.Hog[k] > 0) dr.V[k] += dr.Hog[k] * i / 1000 / l;
             dr.StDia = cast ? r.JoistStirrupDia : 0;

@@ -611,7 +611,7 @@ Rregullat e plota: `docs/PLANET_SOLETAT.md` §0b.
 - **Baza** është plani K-SP i katit (akset, kuotat e jashtme, kolonat, muret, trarët, hapjet, shkallët), në 1:100 dhe në të njëjtën kornizë: fletët bien saktë njëra mbi tjetrën.
 - **Fletët A2 ose A1, sa më pak letër:** rrjeta e poshtme dhe e sipërme, X dhe Y. Një plan për fletë, X dhe Y bashkë, ose të katër planet e katit në një fletë kur ka pak soletë. Te ndërtesat e gjata tabelat dalin në brez nën plan. Katet identike dalin një herë ("TIP"). Radieri del si K-TH, soletat si K-S.
 - **Djathtas, nga poshtë lart:** çelësi i kuotave, legjenda, tabela përmbledhëse dhe **tabela e hekurit** (sipër legjendës). Tabela e gjatë vazhdon në kolonën fqinje.
-- **Projektimi (EC2):** panelet ndërmjet trarëve dhe mureve; një ose dy drejtime ose konsolë; momentet pl²/8…/16 dhe pl²/2; As nga momentet ose nga MIDAS kur jep më shumë; rrjeta minimale Ø8/20.
+- **Projektimi (EC2):** panelet ndërmjet trarëve dhe mureve; një ose dy drejtime ose konsolë; momentet pl²/8…/16 dhe pl²/2; As nga momentet ose nga MIDAS kur jep më shumë; rrjeta minimale Ø8/20. Me rezultate analize merren momentet Mxx, Myy, Mxy të çdo pllake (Wood-Armer, rregulli RS-18), edhe te radieri dhe te travetat e kryqëzuara; shih `docs/SOLETAT_ARMIMI.md`.
 - **Shufrat:** rrjetat nga trari në tra me këmbë (poshtë lart, sipër poshtë te skajet); gjatësitë me numra fiks (çdo 5 cm); mbi 12 m bashkime të zhvendosura; shtesat sipër mbi mbështetjet; 2Ø12 rreth hapjeve; format organike me L=var.
 - **Në plan:** një shufër përfaqësuese për pozicion me vijën e shpërndarjes dhe etiketën "23Ø8/20 L=560", pa mbivendosje.
 - **Soleta pa trarë:**

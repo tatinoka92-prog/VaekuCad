@@ -43,7 +43,8 @@ public class ForceDesignTests
     {
         public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; public double Lost; public int Extra; public readonly List<string> Asked = new();
         /// <summary>Forcat e nyjes i (0–3) të një pllake muri për një rast: FX, FY, FZ, MX, MY, MZ; dhe Fyy, Fxy në mes të saj. Bosh: MIDAS nuk e ka tabelën.</summary>
-        public Func<StructModel.Plate, string, int, double[]>? PlateNode; public Func<StructModel.Plate, string, (double Fyy, double Fxy)>? PlateUnit;
+        public Func<StructModel.Plate, string, int, double[]>? PlateNode; public Func<StructModel.Plate, string, (double Fyy, double Fxy)>? PlateUnit; /// <summary>Mxx, Myy, Mxy në mes të një pllake, siç i shkruan tabela.</summary>
+        public Func<StructModel.Plate, string, (double X, double Y, double T)>? PlateBend; public Func<StructModel.Plate, string, bool>? Skip;
         readonly Dictionary<int, StructModel.Bar> _bar; public Midas(VkProject p, StructModel m) { P = p; M = m; _bar = m.Bars.ToDictionary(b => b.Id); }
         /// <summary>MIDAS Gen NX: rasti statik kërkohet si "G1(ST)" dhe kthehet "G1"; spektri mbetet "EX(RS)".</summary>
         static string Shown(string l) => l.EndsWith("(ST)") ? l[..^4] : l;
@@ -76,8 +77,8 @@ public class ForceDesignTests
                 head = type == "PLATEFORCEG" ? new[] { "Index", "Elem", "Load", "Node", "FX", "FY", "FZ", "MX", "MY", "MZ" } : new[] { "Index", "Elem", "Load", "Node", "Fxx", "Fyy", "Fxy", "Fmax", "Fmin", "Angle", "Mxx", "Myy", "Mxy", "Mmax", "Mmin", "Angle", "Vxx", "Vyy" };
                 foreach (var id in keys) foreach (var full in loads)
                 {
-                    var q = by[id]; string c = full[..full.IndexOf('(')]; void Row(string node, IEnumerable<double> f) => rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), node }.Concat(f.Select(F)).Select(x => (JsonNode)x!).ToArray()));
-                    if (type == "PLATEFORCEG") for (int i = 0; i < q.N.Length; i++) Row(q.N[i].ToString(), PlateNode!(q, c, i)); else { var (n, v) = PlateUnit!(q, c); Row("Cent", new[] { 0, n, v }.Concat(new double[11])); }
+                    var q = by[id]; string c = full[..full.IndexOf('(')]; if (Skip?.Invoke(q, c) == true) continue; void Row(string node, IEnumerable<double> f) => rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), node }.Concat(f.Select(F)).Select(x => (JsonNode)x!).ToArray()));
+                    if (type == "PLATEFORCEG") for (int i = 0; i < q.N.Length; i++) Row(q.N[i].ToString(), PlateNode!(q, c, i)); else { var (n, v) = PlateUnit!(q, c); var b = PlateBend?.Invoke(q, c) ?? default; Row("Cent", new[] { 0, n, v, 0, 0, 0, b.X, b.Y, b.T, 0, 0, 0, 0, 0 }); }
                 }
             }
             else if (type == "DISPLACEMENTG")
@@ -103,7 +104,7 @@ public class ForceDesignTests
         }
     }
 
-    internal static (VkProject P, MidasMap Map, Midas Fake) Sent(Urim? r = null) { var p = Room(); var m = StructModel.Of(p, r ?? Rules()); Assert.DoesNotContain(m.Issues, i => i.Kind == IssueKind.Error); return (p, MidasMap.Of(m, p, new DateTime(2026, 12, 1, 10, 0, 0), r ?? Rules()), new(p, m)); }
+    internal static (VkProject P, MidasMap Map, Midas Fake) Sent(Urim? r = null) { var p = Room(); var m = StructModel.Of(p, r ?? Rules()); Assert.DoesNotContain(m.Issues, i => i.Kind == IssueKind.Error); return (p, MidasMap.Of(m, p, new DateTime(2026, 12, 1, 10, 0, 0), r ?? Rules()), SlabForceTests.Fake(p, m)); }
     internal static Task<MidasForces> Pull(MidasMap map, Midas f, IProgress<MidasProgress>? pr = null) => MidasForces.PullAsync(Key, null, map, pr, f);
     sealed class Log : IProgress<MidasProgress> { public readonly List<MidasProgress> L = new(); public void Report(MidasProgress p) => L.Add(p); }
 

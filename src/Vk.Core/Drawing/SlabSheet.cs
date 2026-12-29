@@ -819,7 +819,11 @@ public static class SlabSheet
             occupied.AddRange(own[s]);
         }
 
+        // etiketa me kënd: kuti të vogla njëra pas tjetrës, sa lartësia e saj; kutitë e gjera zinin vendin e fqinjëve dhe etiketa binte mbi një tjetër
+        static List<Box> Skewed(P2 a, P2 b) { int m = Math.Max(1, (int)Math.Ceiling((b - a).Len / 2)); return Enumerable.Range(0, m).Select(i => Geo.BoundsOf(new[] { a + (b - a) * ((double)i / m), a + (b - a) * ((i + 1.0) / m) }).Inflate(BR + 0.2)).ToList(); }
+
         // 2. etiketat dhe vijat e shpërndarjes
+        var thick = own.SelectMany(x => x.Value.Select(b => (S: x.Key, B: b))).ToList();
         foreach (var s in ordered)
         {
             var b = repOf[s];
@@ -855,7 +859,7 @@ public static class SlabSheet
                         {
                             var c = tip + o * (2.5 + BR + j * (2 * BR + 0.6)); P2 a0 = c - t * (dir * BR), a1 = c + t * (dir * (len - BR));
                             // te buza e pjerrët kutia e drejtë do të ishte shumë e madhe, prandaj etiketa ndahet në kuti të vogla përgjatë saj
-                            var box = Math.Abs(t.X) > 0.97 || Math.Abs(t.Y) > 0.97 ? new List<Box> { Geo.BoundsOf(new[] { a0 - o * BR, a1 + o * BR, a0 + o * BR, a1 - o * BR }).Inflate(0.2) } : PlanSheet.SegBoxes(a0, a1, BR * 2 + 0.4).ToList(); var lead = PlanSheet.SegBoxes(tip, c - o * BR, 0.1).ToList();
+                            var box = Math.Abs(t.X) > 0.97 || Math.Abs(t.Y) > 0.97 ? new List<Box> { Geo.BoundsOf(new[] { a0 - o * BR, a1 + o * BR, a0 + o * BR, a1 - o * BR }).Inflate(0.2) } : Skewed(a0, a1); var lead = PlanSheet.SegBoxes(tip, c - o * BR, 0.1).ToList();
                             if (box.Any(q => Outside(q) || Spots(q).Any(OnSlab) || texts.Any(x => x.Overlaps(q, 0.2)) || dimLines.Any(x => x.Overlaps(q))) || lead.Any(l => texts.Any(x => x.Overlaps(l)))) continue;
                             double cost = j + (dir < 0 ? 0.3 : 0) + (box.Any(q => axes.Any(x => x.Overlaps(q))) ? 1.5 : 0); if (best is { } b0 && b0.Cost <= cost) continue;
                             best = ((lead.Concat(box).ToList(), () =>
@@ -877,7 +881,7 @@ public static class SlabSheet
                 var corners = new[] { L(0, y - BR), L(len, y - BR), L(len, y + BR), L(0, y + BR) };
                 var box = Geo.BoundsOf(corners).Inflate(0.2);
                 var boxes = Math.Abs(w.X) > 0.97 || Math.Abs(w.Y) > 0.97 ? new List<Box> { box }
-                          : PlanSheet.SegBoxes(L(0, y), L(len, y), BR * 2 + 0.4).ToList();
+                          : Skewed(L(BR, y), L(len - BR / 2, y));
                 return (boxes, () =>
                 {
                     d.Add(new Circle(bc, BR, Layers.Bar));
@@ -902,6 +906,17 @@ public static class SlabSheet
                 }
                 if (chosen is not null) break;
             }
+            // vend i ngushtë: vijat e holla të shpërndarjes mund ta presin etiketën, shufrat jo
+            if (chosen is null)
+                foreach (double off in new[] { 0.5, 2, 3.5, 5, 6.5, 8, 10, 12, 14, 16.5, 19 })
+                {
+                    foreach (var (f, side) in new[] { 0.5, 0.42, 0.58, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85, 0.05, 0.95 }.SelectMany(f => new[] { (f, 1), (f, -1) }))
+                    {
+                        var c = Make(f, side, off); if (c.Boxes.Any(x => Outside(x) || texts.Any(o => o.Overlaps(x, 0.2)) || thick.Any(o => o.S != s && o.B.Overlaps(x)))) continue;
+                        chosen = c; break;
+                    }
+                    if (chosen is not null) break;
+                }
             // vendet e ngushta: mbi shufra, por kurrë mbi një tekst tjetër; kur s'ka vend afër, etiketa largohet me vijën e saj
             if (chosen is null)
                 foreach (double off in new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25, 31, 37, 43, 49, 55, 61 })
@@ -997,7 +1012,7 @@ public static class SlabSheet
             d.Add(new Text(new P2(b.Center.X, b.Center.Y), BR * 1.05, "3", Layers.Bar, HA.Center, VA.Middle));
         });
         if (views.Any(v => v.Sets.Any(s => s.Role == SlabSet.Extra)))
-            Row(raft ? "Shtesë poshtë nën kolonë/mur, ndërmjet shufrave të rrjetës" : views.Any(v => v.D.Flat) ? "Shtesë sipër mbi kolonë/tra, ndërmjet shufrave të rrjetës" : "Shtesë sipër mbi tra, ndërmjet shufrave të rrjetës", b =>
+            Row(raft ? "Shtesë poshtë nën kolonë/mur, ndërmjet shufrave të rrjetës" : views.Any(v => v.D.Flat) ? "Shtesë sipër mbi kolonë/mur/tra, ndërmjet shufrave të rrjetës" : "Shtesë sipër mbi tra, ndërmjet shufrave të rrjetës", b =>
             {
                 d.L(new P2(b.MinX, b.Center.Y), new P2(b.MaxX, b.Center.Y), Layers.Bar);
                 d.Add(new Hatch(R(new Box(b.Center.X - 1, b.MinY, b.Center.X + 1, b.MaxY)), Layers.PlanBeam));

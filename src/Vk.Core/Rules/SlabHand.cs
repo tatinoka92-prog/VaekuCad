@@ -95,7 +95,7 @@ public sealed class HandSlab
 /// </summary>
 public sealed class SlabNeed
 {
-    /// <summary>"hapësira", "mbështetja", "konsoli" ose "kolona".</summary>
+    /// <summary>"hapësira", "mbështetja", "konsoli", "kolona" ose "muri".</summary>
     public string Kind { get; init; } = "";
     public int Panel { get; init; }
     /// <summary>Drejtimi i panelit (0, 1) dhe i shufrave që duhen.</summary>

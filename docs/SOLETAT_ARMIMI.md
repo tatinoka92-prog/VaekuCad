@@ -86,6 +86,11 @@ sidomos:
   - të njëtrajtshme në shiritin e kolonave, kështu gjysma bie brenda 0.125·l në çdo anë (R18);
   - shtrihen 0.30·l nga faqja (`FlatReach`);
   - vendosen ndërmjet shufrave të rrjetës, me një ose dy shufra në çdo hap.
+- **Shtesat sipër mbi muret (plugin):**
+  - pingul me murin në gjithë gjatësinë e tij, 0.30·l nga faqja në çdo anë; M = 0.70·q·l²/8, ose 0.26·q·l²/8 kur njëra anë është skaj;
+  - te skaji i lirë muri shpon soletën si kolonë: shtesat kalojnë gjysmën e shiritit të kolonave përtej tij dhe një grup shkon edhe përgjatë murit;
+  - mbi derën mes dy mureve në të njëjtin aks shkon një grup i vetëm, që hyn te të dy muret;
+  - te qoshet, T dhe aty ku muri takon kolonë nuk ka grup përgjatë murit.
 - **Integriteti (R19):**
   - ≥ 2 shufra poshtë nëpër çdo kolonë në çdo drejtim (9.4.1(3));
   - plugin-i kërkon edhe ΣAs·fyk ≥ VEd në situatën e jashtëzakonshme (G + 0.3Q, fib MC2010 7.3.5.6);
@@ -295,7 +300,7 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
 - **Shtresa mbrojtëse:** ≥ 40 mm mbi betonin e varfër, ≥ 75 mm kur derdhet në dhé.
 - **Plugin:**
   - rrjetat minimale K-TH (`RaftDia`), nga skaji në skaj, të prera > 12 m me bashkime të zhvendosura;
-  - shtesat nga momentet e MIDAS në fletën K-TH-03.
+  - shtesat poshtë nën kolona dhe mure në fletën e shtesave; me rezultate analize sipas momenteve të MIDAS-it (pjesa "Soletat me momentet e MIDAS-it").
 
 ## 12. Soleta mbi tokë dhe rampat (jashtë EC2, TR34)
 
@@ -350,6 +355,24 @@ Soleta mban kolona ose mure që nuk vazhdojnë poshtë. Plugin-i e njeh vetë: k
   - te skaji i lirë me hark ose i pjerrët çdo shufër merr këmbën; quhet vazhdim vetëm kur përtej skajit ka vërtet soletë.
 
 ---
+
+## Soletat me momentet e MIDAS-it — ✔ te programi
+
+Rregulli RS-18; `MidasSlabs`, `SlabDemand`, `SlabDesign`. Vlen për soletat mbi trarë, soletat pa trarë, travetat e kryqëzuara dhe radierin.
+- **Marrja:** për çdo pllakë dhe çdo rast merren Mxx, Myy dhe Mxy në mes të pllakës. Boshtet dhe shenjat e tabelës nuk merren si të dhëna: një mostër e vogël pllakash
+  provohet me forcat e nyjeve te pesha vetjake, dhe prej saj del si i shkruan MIDAS momentet. Kur mostra ndryshon më shumë se 20 % ose tabela nuk është e plotë,
+  momentet nuk përdoren, një shënim e thotë dhe soletat mbeten me llogaritjen e programit.
+- **Momenti i projektimit:** për çdo kombinim, me tërmetin në të dy shenjat, përdredhja shtohet sipas Wood-Armer (EC2 F.1) në drejtimin e hekurit, edhe kur rrjeta ka kënd.
+- **Mesatarja:** maja e një pllake të vetme ndahet mes shufrave të një brezi me gjerësi max(1.0 m; 0.5·ln). Te soletat pa trarë dhe te radieri brezi është shiriti i kolonave [P].
+- **Te mbështetja** vlera çohet me vijë të drejtë deri te faqja e traut, kolonës ose murit, deri 1.5 herë vlera e pllakës së parë.
+- **Çfarë vendoset:** rrjeta poshtë dhe sipër, shtesat te trarët, te kolonat dhe te muret. Aty ku tërmeti e kthen momentin, edhe faqja tjetër te muri merr shtesa.
+  Vlen më i madhi mes MIDAS-it dhe llogaritjes nga ngarkesat vertikale; rregulli lejon edhe "vetëm MIDAS" ose "vetëm programi".
+- **Plani tip** merr më të madhin nga të gjitha katet që përfaqëson.
+- **Radieri:** pjesa e tërmetit shumëzohet me γRd = 1.4 (EC8 4.4.2.6(8), themel i përbashkët), përveçse kur q ≤ 1.5.
+- **Travetat e kryqëzuara:** momenti i pllakës së barazvlershme (kNm/m) shumëzohet me hapin e brinjëve.
+- **Prova:** hekuri i vendosur u krahasua me momentin e çdo pllake te dy ndërtesa sintetike me element të fundëm. Nën kërkesë dolën 0.06 % e pikave te soletat pa trarë dhe
+  1.1 % te soletat mbi trarë, këto ngjitur me trarët, ku gjysma e brezit bie mbi tra.
+- **Nuk mbulohen ende:** travetat në një drejtim, shkallët dhe rampat (llogaritja e programit); shtesat te muret me hark; prerja e soletës nga MIDAS.
 
 ## Me dorë (dritarja "Armimi") — ✔ te programi
 
