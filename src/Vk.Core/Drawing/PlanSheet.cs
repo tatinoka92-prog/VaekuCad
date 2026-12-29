@@ -3416,9 +3416,10 @@ public static partial class PlanSheet
             return pts[i] + (pts[i + 1] - pts[i]) * (l > 0 ? (s - cum[i]) / l : 0);
         }
         P2 Tan(double s) { double h = Math.Min(L / 50, 0.5); var v = At(s + h) - At(s - h); return v.Len > 1e-9 ? v.Unit : (pts[1] - pts[0]).Unit; }
-        for (int i = 0; i < t.Steps; i++)
+        // ngritja e parë dhe e fundit janë vetë skajet e konturit
+        for (int i = 1; i < t.Steps - 1; i++)
         {
-            double s = L * i / Math.Max(1, t.Steps - 1);
+            double s = L * i / (t.Steps - 1);
             if (Chord(poly, At(s), Tan(s).Perp) is { } ch) d.L(ch.Item1, ch.Item2, Layers.Thin);
         }
         d.Add(new PLine(pts, false, Layers.Text));
@@ -3429,8 +3430,18 @@ public static partial class PlanSheet
         var um = Tan(L / 2); double rot = Math.Atan2(um.Y, um.X); var nr = um.Perp;
         if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; nr = nr * -1; }
         double rh = (t.Z1 - t.Z0) / t.Steps, tr = L / k / Math.Max(1, t.Steps - 1);
-        string ct = $"{t.Mark}  {t.Steps}×{Num.Step(rh)}/{Num.Step(tr)}"; var t1 = d.T(At(L / 2) + nr * 0.8, FitText(ct, L * 0.6, true), ct, Layers.Text, HA.Center, VA.Bottom, rot, true);
-        var tb = Box.Empty; t1.Extend(ref tb); occupied.Add(tb);
+        string cd = $"{t.Steps}×{Num.Step(rh)}/{Num.Step(tr)}", ct = $"{t.Mark}  {cd}"; var mid = At(L / 2);
+        // një rresht mbi vijën e ecjes; kur harku e nxjerr jashtë krahut, marka mbi vijë dhe ngritjet nën të
+        var one = new List<Text> { new(mid + nr * 0.8, FitText(ct, L * 0.6, true), ct, Layers.Text, HA.Center, VA.Bottom, rot, true) };
+        List<Text> Two(double h) => new() { new(mid + nr * 0.8, h, t.Mark, Layers.Text, HA.Center, VA.Bottom, rot, true), new(mid - nr * 0.8, h, cd, Layers.Text, HA.Center, VA.Top, rot, true) };
+        var put = new[] { one, Two(MinText), Two(2.1), Two(TightText) }.FirstOrDefault(l => l.All(q => TextQuad(q)!.All(c => Geo.Inside(poly, c)))) ?? one;
+        var tb = Box.Empty; foreach (var q in put) { d.Add(q); q.Extend(ref tb); } occupied.Add(tb);
+        // te erashkat e vogla shkrimi zë gjithë krahun: vija del vetëm kur ka vend (vija e ecjes ≥ 3.5 cm në fletë)
+        if (L >= 35 && FromFloor(t, fl) && !FromLanding(t, pts[0], Tan(0), k, fl))
+        {
+            var words = d.Items.OfType<Dim>().Select(q => q.TextBox).Concat(d.Items.OfType<Text>().Select(q => { var bx = Box.Empty; q.Extend(ref bx); return bx; })).Where(q => q.Overlaps(Geo.BoundsOf(poly), 0)).ToList();
+            CutMark(d, t, poly, f => (At(L * f), Tan(L * f)), L, words);
+        }
         StartLevel(d, t, pts[0], Tan(0), k, occupied, fl);
     }
 

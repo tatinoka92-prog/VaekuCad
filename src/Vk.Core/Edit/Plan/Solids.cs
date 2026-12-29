@@ -449,6 +449,13 @@ public static class Solids
             }
             return;
         }
+        if (StairForms.WinderWalk(e) is { } walk)
+        {
+            // shkelësit e kthyer: çdo shkelës rreth qoshes, deri te kontura; vija e drejtë e Revit-it do t'i vinte njëri mbi tjetrin
+            double rise = b.Z - a.Z; int n = e.Steps, m = n - 1; double hr = rise / n, l = WinderPath.Length(walk), g = l / m, tv = t * Math.Sqrt(1 + hr / g * (hr / g));
+            for (int i = 0; i < m; i++) { var foot = WinderPath.Foot(o, walk, i * g, (i + 1) * g); if (foot.Count >= 3) s.Parts.Add(Solid.Up(Ccw(foot), a.Z + Math.Max((i + 0.5) * hr - tv, -t), a.Z + (i + 1) * hr)); }
+            return;
+        }
         if (f is null || f.N < 2 || f.G < 1 || f.W1 - f.W0 < 1) return;
         var nn = f.Dir.Perp; var or = f.From + nn * f.W0;
         foreach (var pts in Profiles(f))

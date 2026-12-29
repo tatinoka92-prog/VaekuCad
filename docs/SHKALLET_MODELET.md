@@ -185,7 +185,8 @@ Shënimet:
 programi e njeh si shkallë me shkelës të kthyer: nuk e armon si krah i drejtë dhe jep rresht të kuq "Shkalla e pa projektuar".
 Vija e ecjes lexohet nga kontura (në mes të krahut, me hark te qoshja), prandaj plani K-SP, plani dhe prerjet A-A / B-B të K-SH i
 vizatojnë ngritjet rreth qoshes, me shkelësin e vërtetë në vijën e ecjes. A-A kalon përgjatë pjesës më të gjatë, B-B përgjatë pjesës
-ku nis shkalla. Dy shkallë krah për krah në të njëjtin kat shkruhen "2 shkallë, një krah" dhe ngritjet e tyre nuk mblidhen.
+ku nis shkalla. Dy shkallë krah për krah në të njëjtin kat shkruhen "2 shkallë, një krah" dhe ngritjet e tyre nuk mblidhen. Të njëjtët
+shkelës janë edhe në 3D, në IFC dhe te sasia e betonit.
 Modeloje me krahë dhe pushim, ose korrigjo numrin e ngritjeve.
 
 ## 5. Gjuri – detaji klasik (rregull i detyrueshëm)

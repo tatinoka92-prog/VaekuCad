@@ -1,6 +1,8 @@
 using Vk.Core;
 using Vk.Core.Analysis;
 using Vk.Core.Drawing;
+using Vk.Core.Edit;
+using Vk.Core.Schedule;
 using Vk.Core.Rules;
 using Vk.Core.Sources;
 using Xunit;
@@ -52,6 +54,20 @@ public class WinderPathTests
         Assert.InRange(treads.Count(l => Math.Abs((l.B - l.A).Len - 9) < 0.2), 5, 15); Assert.All(treads, l => Assert.True((l.B - l.A).Len < 13.5, $"{(l.B - l.A).Len:0.0} mm"));
     }
 
+    [Fact]
+    public void The_label_and_the_treads_of_a_helical_stair_stay_on_the_flight()
+    {
+        var p = Demo.StairTypes(); var r = Urim.Default.For(p.Info); int seen = 0;
+        foreach (var fl in PlanSheet.Floors(p, r)) foreach (var t in fl.Stairs.Where(t => t.Mark == "SHK6" && t.Path is not null))
+        {
+            var d = PlanSheet.View(p, fl, 100, r); var poly = t.Poly.Select(q => q / 100).ToList(); var c = Geo.Centroid(poly);
+            var words = d.Items.OfType<Text>().Where(q => (q.S == "SHK6" || q.S.StartsWith("18×")) && (q.At - c).Len < 25).ToList(); Assert.Equal(2, words.Count); Assert.All(words, w => Assert.All(PlanSheet.TextQuad(w)!, q => Assert.True(Geo.Inside(poly, q), w.S)));
+            // asnjë ngritje nuk e kapërcen vrimën e mesit
+            Assert.All(d.Items.OfType<Line>().Where(l => l.Layer == Layers.Thin && ((l.A + l.B) / 2 - c).Len < 20 && (l.B - l.A).Len > 5), l => Assert.InRange((l.B - l.A).Len, 11, 14.5)); seen++;
+        }
+        Assert.True(seen > 0);
+    }
+
     static Element Turned(double x, double y, string id) => new() { Id = id, Cat = Cat.Stair, Type = "VK Shkallë monolite 18 cm", Mark = "SHK1", B = 180, Steps = 15, P1 = new P3(x + 450, y, -500), P2 = new P3(x + 2150, y, 2050),
         Outline = U.Select(q => new P3(q.X + x, q.Y + y, -500)).ToList() };
 
@@ -66,7 +82,10 @@ public class WinderPathTests
         Assert.Contains($"15×17.0 / {going}", words); Assert.DoesNotContain(words, w => w.StartsWith("30×")); Assert.Contains("90", words); Assert.Contains("2 shkallë, një krah", words);
         // modeli i prerjeve: çdo shkelës brenda konturit, asnjë jashtë saj, dhe sipërfaqja e tyre e mbush krahun
         var m = StairHeight.Build(p, r, StairTowers.Of(p).Single().Bounds.Inflate(2000), new List<string>()); var mine = m.Pieces.Where(x => x.El == "k1").ToList(); Assert.Equal(14, m.Nosings.Count(x => x.El == "k1"));
-        Assert.InRange(mine.Sum(x => Math.Abs(Geo.Area(x.Foot))) / Math.Abs(Geo.Area(U)), 0.97, 1.12);
+        Assert.InRange(mine.Where(x => x.Top(x.Foot[0]) < 2049).Sum(x => Math.Abs(Geo.Area(x.Foot))) / Math.Abs(Geo.Area(U)), 0.97, 1.01);
+        // 3D, IFC dhe betoni: të njëjtët shkelës, 14 copa që mbulojnë krahun; vëllimi = sipërfaqja × (trashësia vertikale + gjysma e ngritjes)
+        var parts = Solids.Of(p, r).Single(x => x.E.Id == "k1").Parts; Assert.Equal(14, parts.Count); double g = WinderPath.Length(StairForms.WinderWalk(two[0])!) / 14, tv = 180 * Math.Sqrt(1 + 170 / g * (170 / g));
+        double vol = Math.Abs(Geo.Area(U)) * (tv + 85) / 1e9; Assert.InRange(ConcreteTakeoff.Of(p, r).Where(x => x.Id is "k1" or "k2").Sum(x => x.Volume), 2 * vol * 0.93, 2 * vol * 1.03);
     }
 
     [Fact]

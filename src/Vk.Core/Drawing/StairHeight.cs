@@ -271,15 +271,6 @@ public static class StairHeight
         var (pm, tm) = At(Lw / 2 + 0.37);
         double Hit(P2 dir) { var h = Geo.Ray(ol, pm, dir); return h is { } x ? (x - pm).Len : 600; }
         double wl = Hit(tm.Perp), wr = Hit(tm.Perp * -1);
-        // shkelësit e kthyer (L, U): gjerësia ndryshon te qoshja, prandaj çdo ngritje shkon deri te kontura
-        double Side(double s, bool left)
-        {
-            if (!winder) return left ? wl : wr;
-            var (c, tn) = At(Math.Clamp(s, 1, Lw - 1)); return Geo.Ray(ol, c, tn.Perp * (left ? 1 : -1)) is { } h ? (h - c).Len : left ? wl : wr;
-        }
-        // kulmet e konturit ndërmjet dy normaleve (qoshja e jashtme e erashkës)
-        IEnumerable<P2> Corners(P2 p0, P2 t0, P2 p1, P2 t1, bool left) => !winder ? Array.Empty<P2>()
-            : ol.Where(q => (q - p0).Dot(t0) > 1 && (q - p1).Dot(t1) < -1 && (q - (p0 + p1) / 2).Dot((t0 + t1).Perp) * (left ? 1 : -1) > 0 && (q - (p0 + p1) / 2).Len < 2.5 * (wl + wr));
         void Wedge(double sa, double sb, Func<double, double> top, bool kneeTop)
         {
             int k = Math.Clamp((int)Math.Ceiling(Math.Acos(Math.Clamp(At(sa).Tn.Dot(At(sb).Tn), -1, 1)) / (5 * Math.PI / 180)), 1, 8);
@@ -287,9 +278,8 @@ public static class StairHeight
             {
                 double s0 = sa + (sb - sa) * j / k, s1 = sa + (sb - sa) * (j + 1) / k;
                 var (p0, t0) = At(s0); var (p1, t1) = At(s1);
-                var foot = new List<P2> { p0 - t0.Perp * Side(s0, false) };
-                foot.AddRange(Corners(p0, t0, p1, t1, false).OrderBy(q => (q - p0).Dot(t0))); foot.Add(p1 - t1.Perp * Side(s1, false)); foot.Add(p1 + t1.Perp * Side(s1, true));
-                foot.AddRange(Corners(p0, t0, p1, t1, true).OrderByDescending(q => (q - p0).Dot(t0))); foot.Add(p0 + t0.Perp * Side(s0, true));
+                // shkelësit e kthyer (L, U): gjerësia ndryshon te qoshja, prandaj çdo copë shkon deri te kontura
+                var foot = winder ? WinderPath.Foot(ol, pts, s0, s1) : new List<P2> { p0 - t0.Perp * wr, p1 - t1.Perp * wr, p1 + t1.Perp * wl, p0 + t0.Perp * wl };
                 double Sq(P2 q)
                 {
                     double da = (q - p0).Dot(t0), db = (q - p1).Dot(t1);
@@ -306,7 +296,8 @@ public static class StairHeight
         for (int i = 0; i < N - 1; i++)
         {
             var (c, tn) = At(i * Gw);
-            m.Nosings.Add(new Nosing(c - tn.Perp * Side(i * Gw, false), c + tn.Perp * Side(i * Gw, true), Z0 + (i + 1) * R, e.Id));
+            var (na, nb) = winder ? WinderPath.Nosing(ol, pts, i * Gw) : (c - tn.Perp * wr, c + tn.Perp * wl);
+            m.Nosings.Add(new Nosing(na, nb, Z0 + (i + 1) * R, e.Id));
         }
     }
 

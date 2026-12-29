@@ -94,13 +94,16 @@ public static partial class PlanSheet
     /// Vija e prerjes së shkallës: dy vija të thyera tërthor krahut të parë, rreth 1 m mbi kat; përpara saj krahu shihet nga lart, pas saj
     /// është mbi prerje. Zhvendoset përgjatë krahut që të mos bjerë mbi shkrimet e tij; kur s'ka vend, nuk vizatohet.
     /// </summary>
-    static void CutMark(Drawing d, StairEl t, List<P2> poly, P2 a, P2 u, double len, IReadOnlyList<Box> texts)
+    static void CutMark(Drawing d, StairEl t, List<P2> poly, P2 a, P2 u, double len, IReadOnlyList<Box> texts) => CutMark(d, t, poly, f => (a + u * (len * f), u), len, texts);
+
+    /// <summary>E njëjta vijë te krahu i lakuar ose i kthyer: pingul me vijën e ecjes në pjesën f të gjatësisë.</summary>
+    static void CutMark(Drawing d, StairEl t, List<P2> poly, Func<double, (P2 P, P2 U)> at, double len, IReadOnlyList<Box> texts)
     {
         double rise = t.Z1 - t.Z0; if (rise < 900 || len < 8) return;
-        double f0 = Math.Clamp(1000 / rise, 0.3, 0.85); var n = u.Perp;
+        double f0 = Math.Clamp(1000 / rise, 0.3, 0.85);
         foreach (double f in Enumerable.Range(0, 25).Select(i => f0 + i * 0.03).Where(f => f <= 0.93).Concat(Enumerable.Range(1, 20).Select(i => f0 - i * 0.03).Where(f => f >= 0.25)))
         {
-            if (Chord(poly, a + u * (len * f), n) is not { } ch) continue;
+            var (c, u) = at(f); if (Chord(poly, c, u.Perp) is not { } ch) continue;
             double s = Math.Min(1.6, (ch.Item2 - ch.Item1).Len * 0.13); P2 p = ch.Item1 - u * s, q = ch.Item2 + u * s;
             if (len * f + s + 1 > len || len * f - s < 1 || texts.Any(b => Crosses(b.Inflate(0.3), p, q) || Crosses(b.Inflate(0.3), p + u * 0.8, q + u * 0.8))) continue;
             var v = (q - p).Unit; var m = (p + q) / 2; var z = v.Perp;

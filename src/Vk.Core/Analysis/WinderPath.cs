@@ -40,5 +40,36 @@ public static class WinderPath
         void Add(P2 q) { if ((q - res[^1]).Len > 1) res.Add(q); }
     }
 
+    /// <summary>Pika dhe drejtimi i vijës së ecjes në largësinë s nga nisja; drejtimi kalon butë nga një copë te tjetra.</summary>
+    public static (P2 P, P2 Dir) At(IReadOnlyList<P2> path, double s)
+    {
+        P2 Seg(int i) => (path[i + 1] - path[i]).Unit; int last = path.Count - 2;
+        P2 Knot(int i) => i <= 0 ? Seg(0) : i > last ? Seg(last) : (Seg(i - 1) + Seg(i)).Unit;
+        for (int i = 0; i <= last; i++)
+        {
+            double l = (path[i + 1] - path[i]).Len; if (s > l && i < last) { s -= l; continue; }
+            double a = l > 0 ? Math.Clamp(s / l, 0, 1) : 0; return (path[i] + Seg(i) * s, (Knot(i) * (1 - a) + Knot(i + 1) * a).Unit);
+        }
+        return (path[^1], Seg(last));
+    }
+
+    /// <summary>Ngritja në largësinë s: nga skaji i djathtë te i majti i konturit, pingul me ecjen.</summary>
+    public static (P2 Right, P2 Left) Nosing(IReadOnlyList<P2> outline, IReadOnlyList<P2> path, double s)
+    {
+        var (c, u) = At(path, s); double end = Length(path); var (o, v) = At(path, Math.Clamp(s, 1, end - 1));      // te vetë skaji rrezja bie mbi brinjë
+        double Side(P2 dir) => Geo.Ray(outline, o, dir) is { } h ? (h - o).Len : 0;
+        return (c - u.Perp * Side(v.Perp * -1), c + u.Perp * Side(v.Perp));
+    }
+
+    /// <summary>Copa e krahut ndërmjet dy largësive të vijës së ecjes, me qoshet e konturit që bien brenda saj (erashka).</summary>
+    public static List<P2> Foot(IReadOnlyList<P2> outline, IReadOnlyList<P2> path, double s0, double s1)
+    {
+        var (p0, u0) = At(path, s0); var (p1, u1) = At(path, s1); var a = Nosing(outline, path, s0); var b = Nosing(outline, path, s1); var m = (p0 + p1) / 2; var left = (u0 + u1).Perp;
+        double far = 1.5 * Math.Max((a.Left - a.Right).Len, (b.Left - b.Right).Len);
+        var mid = outline.Where(q => (q - p0).Dot(u0) > 1 && (q - p1).Dot(u1) < -1 && (q - m).Len < far).OrderBy(q => (q - p0).Dot(u0)).ToList();
+        var res = new List<P2> { a.Right }; res.AddRange(mid.Where(q => (q - m).Dot(left) < 0)); res.Add(b.Right); res.Add(b.Left); res.AddRange(mid.Where(q => (q - m).Dot(left) >= 0).Reverse()); res.Add(a.Left);
+        return Geo.Clean(res);
+    }
+
     public static double Length(IReadOnlyList<P2> path) => Enumerable.Range(1, path.Count - 1).Sum(i => (path[i] - path[i - 1]).Len);
 }
