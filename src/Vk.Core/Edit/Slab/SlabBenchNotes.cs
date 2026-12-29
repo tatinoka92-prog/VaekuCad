@@ -133,7 +133,7 @@ public sealed partial class SlabBench
     void DrawDims(Sheet d, SlabMap m, List<Box> busy)
     {
         var on = On; var all = Notes.Where(n => !n.Label && _shown.Contains(n.Row) && !(n.Id == _note && _drag == "shenim" && _moved)).Select(n => (n, L: SlabNotes.Measure(on, n)!)).Where(x => x.L is not null).ToList(); if (all.Count == 0) return; int from = d.Items.Count;
-        SlabNotes.Draw(d, all, m.At, m.K, Ts, n => n.Id == _note ? Layers.Live : Layers.Dim); foreach (var q in d.Items.Skip(from).OfType<Dim>()) { var b = q.TextBox; busy.Add(b); if (q.Note is { } key) _tags.Add((key[SlabNotes.Tag.Length..], m.From(b.Center), new P2(1, 0), b.W / m.K, b.H / m.K)); }
+        SlabNotes.Draw(d, all, m.At, m.K, Ts, n => n.Id == _note ? Layers.Live : Layers.Dim); Clear(d, from); foreach (var q in d.Items.Skip(from).OfType<Dim>()) { var b = q.TextBox; busy.Add(b); if (q.Note is { } key) _tags.Add((key[SlabNotes.Tag.Length..], m.From(b.Center), new P2(1, 0), b.W / m.K, b.H / m.K)); }
     }
 
     /// <summary>Etiketa në vendin e zgjedhur nga inxhinieri: rrethi te <paramref name="c"/> (njësi të pamjes), shkrimi larg shufrës dhe vija treguese.</summary>
@@ -148,6 +148,13 @@ public sealed partial class SlabBench
     void DrawNew(Sheet d, SlabMap m)
     {
         if (_new is not { } n) return; if (n.Label) { if (SlabNotes.LabelOf(On, n) is { } l) DrawLabel(d, l.Set, l.Set.Bars[Math.Min(_reps.GetValueOrDefault(IdOf(l.Set), l.Set.Count / 2), l.Set.Count - 1)], m.At(l.At), m, Layers.Live, true); return; }
-        if (SlabNotes.Measure(On, n) is { } q) SlabNotes.Draw(d, new[] { (n, q) }, m.At, m.K, Ts, _ => Layers.Live);
+        if (SlabNotes.Measure(On, n) is { } q) { int from = d.Items.Count; SlabNotes.Draw(d, new[] { (n, q) }, m.At, m.K, Ts, _ => Layers.Live); Clear(d, from); }
+    }
+
+    /// <summary>Sfond i bardhë nën shifrat e kuotave (nga <paramref name="from"/> e tutje), si te etiketat: mbi rrjetë shifra duhet të lexohet.</summary>
+    static void Clear(Sheet d, int from)
+    {
+        var masks = d.Items.Skip(from).OfType<Dim>().Select(q => { var u = (q.B - q.A).Unit * (TextMetrics.Width(q.Value, q.TextH) / 2 + 0.5); var t = q.TextBase - q.Up * 0.3; var h = q.Up * (q.TextH + 0.7); return (Prim)new Hatch(new[] { t - u, t + u, t + u + h, t - u + h }, Layers.PlanMask); }).ToList();
+        d.Items.InsertRange(from, masks);
     }
 }
