@@ -304,6 +304,10 @@ public static class StairSheet
         double an = Math.Atan2(u.Y, u.X);
         string s = $"{b.Count}Ø{b.Dia:0}" + (b.Spacing > 0 ? $"/{Num.Cm5(b.Spacing)}" : "") + $" L={Num.Cm(b.Length)}";
         var mid = p0 + (p1 - p0) * 0.62 + n * 3.6;
+        // etiketa më e gjatë se brinja nuk bie mbi brinjën fqinje që kthehet nga ana e saj: rrëshqet nga ana e lirë
+        double tw = TextMetrics.Width(s, TH), g0 = mid.Dot(u) - tw / 2 - 4.4, g1 = mid.Dot(u) + tw / 2; bool fwd = p1.Dot(u) >= p0.Dot(u); double e0 = Math.Min(p0.Dot(u), p1.Dot(u)), e1 = Math.Max(p0.Dot(u), p1.Dot(u));
+        bool Near(bool left) { int k0 = left == fwd ? li - 1 : li + 2, at = left == fwd ? li : li + 1; return k0 >= 0 && k0 < pts.Count && (pts[k0] - pts[at]).Dot(n) > 0.5; }
+        bool lo = Near(true) && g0 < e0 + 1, hi = Near(false) && g1 > e1 - 1; if (lo && !Near(false)) mid += u * (e0 + 1 - g0); else if (hi && !Near(true)) mid -= u * (g1 - e1 + 1);
         var t = d.T(mid, TH, s, Layers.Bar, HA.Center, VA.Middle, an);
         d.Bubble(mid - u * (t.Width / 2 + 2.6), b.Nr, 1.8); d.Part = was;
     }

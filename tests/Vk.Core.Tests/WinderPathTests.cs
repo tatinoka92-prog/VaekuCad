@@ -77,7 +77,9 @@ public class WinderPathTests
         // dy shkallë binjake njëra pranë tjetrës: 15 ngritje secila, jo 30 në një ngjitje
         var p = Demo.LongBeam(3); p.Elements.Add(Turned(1500, 1500, "k1")); p.Elements.Add(Turned(4300, 1500, "k2")); var two = p.Elements.TakeLast(2).ToList();
         Assert.Equal(2, StairForms.Twins(two)); Assert.Single(StairForms.Climb(two)); Assert.Equal("2 shkallë, një krah", StairForms.Layout(two));
-        var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>()); var sh = Assert.Single(Pipeline.StairSheets(p, r, new List<string>()), s => s.Title.Contains("SHK1"));
+        var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>()); var sheets = Pipeline.StairSheets(p, r, new List<string>()); var sh = Assert.Single(sheets, s => s.Title == "SHKALLA SHK1 – PRERJET NË LARTËSI");
+        // të dyja kanë të njëjtin hekur: një fletë armimi ×2, dhe prerjet e përmendin
+        var arm = Assert.Single(sheets, s => s != sh); Assert.Contains("(×2)", arm.Title); Assert.Contains(sh.Notes, n => n.Contains(arm.Code));
         var words = sh.Content.Items.OfType<Text>().Select(t => t.S).ToList(); string going = Num.Cm(WinderPath.Length(StairForms.WinderWalk(two[0])!) / 14);
         Assert.Contains($"15×17.0 / {going}", words); Assert.DoesNotContain(words, w => w.StartsWith("30×")); Assert.Contains("90", words); Assert.Contains("2 shkallë, një krah", words);
         // modeli i prerjeve: çdo shkelës brenda konturit, asnjë jashtë saj, dhe sipërfaqja e tyre e mbush krahun

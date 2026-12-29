@@ -1030,7 +1030,7 @@ public static class StairHeight
                     Title = $"SHKALLA {tw.Title} – PRERJET NË LARTËSI", Key = own, OptKey = own, Owners = { tw.Mark },
                 };
                 sh.Notes.AddRange(notes);
-                foreach (var w in warn.Concat(Warnings(tw))) sh.Warnings.Add(w);
+                foreach (var w in warn.Concat(Warnings(p, r, tw))) sh.Warnings.Add(w);
                 if (extra is not null) sh.Warnings.Add(extra);
                 if (sa.CutCount == 0 || sb.CutCount == 0) sh.Warnings.Add("Një nga prerjet nuk pret asnjë element.");
                 opt?.Apply(sh, p, r);
@@ -1043,8 +1043,8 @@ public static class StairHeight
     /// <summary>Çelësi i fletës së prerjeve në lartësi për zgjedhjet me dorë: "SHK1 – prerjet".</summary>
     public static string HeightKey(string mark) => mark + " – prerjet";
 
-    static IEnumerable<string> Warnings(StairTower tw) =>
-        tw.Forms.Where(f => f != StairForm.Monolit).Select(f => $"{tw.Mark} – {StairForms.Name(f)}: armimi nuk llogaritet automatikisht (detaj i veçantë).");
+    static IEnumerable<string> Warnings(VkProject p, Urim r, StairTower tw) =>
+        StairDesign.Undesigned(p, r).Where(x => x.Flights.Any(e => tw.Ids.Contains(e.Id))).Select(x => $"{tw.Mark} – {StairForms.Name(x.Form)}: armimi nuk llogaritet automatikisht (detaj i veçantë).").Distinct();
 
     static Drawing DataTable(StairTower tw)
     {
@@ -1098,16 +1098,16 @@ public static class StairHeight
         };
         n.Add(refTxt is not null
             ? $"Armimi i krahëve dhe i pushimeve: {refTxt} (prerjet 1:25). Në prerjen A-A hekurat e krahëve të prerë paralel me planin."
-            : "Armimi: detaj i veçantë – kjo mënyrë shkalle nuk armohet automatikisht nga pluginu.");
+            : "Armimi: detaj i veçantë – kjo mënyrë shkalle nuk armohet automatikisht nga programi.");
         foreach (var f in tw.Forms.Where(f => f != StairForm.Monolit))
             n.Add(f switch
             {
-                StairForm.Helikoidale => "Helikoidale: pllaka punon si tra hapësinor (përkulje + përdredhje); llogaritja me MEF, armimi i dyfishtë, " +
+                StairForm.Helikoidale => "Helikoidale: pllaka punon si tra hapësinor (përkulje + përdredhje); llogaritja me elementë të fundmë, armimi i dyfishtë, " +
                                          "stafat e mbyllura përgjatë skajeve, ankorimi te soletat.",
                 StairForm.Konsol => "Shkelësit konsolë: armimi kryesor sipër, i ankoruar ≥ lbd në mur; muri kontrollohet në përdredhje dhe shtypje lokale.",
                 StairForm.Sharre => "Sharrë: pllaka e palosur pa pllakë poshtë; te çdo qoshe e brendshme shufrat kryqëzohen (si gjunjët), rrjeta në të dy faqet.",
                 StairForm.Terthore => "Tërthore: pllaka mbështetet te dy muret anësore; kryesoret tërthore poshtë, sipër te muret me ankorim.",
-                StairForm.Kthyer => "Me shkelës të kthyer: ngritjet janë ndarë njësoj në vijën e ecjes, në mes të krahut; ndarja e shkelësve te qoshja merret nga arkitektura.",
+                StairForm.Kthyer => "Me shkelës të kthyer: ngritjet janë ndarë njësoj në vijën e ecjes, në mes të krahut; ndarja e shkelësve te qoshja merret nga arkitektura. Pllaka llogaritet me elementë të fundmë, me stafa të mbyllura.",
                 _ => "",
             });
         return n.Where(x => x.Length > 0).ToList();

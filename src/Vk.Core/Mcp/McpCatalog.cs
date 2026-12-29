@@ -164,8 +164,9 @@ public static class McpCatalog
             "the cut plane in thin lines with hidden lines removed, levels, n×r and storey dimensions, grids with bubbles, the main bars of the cut " +
             "flights, a 1:50 plan with the cut lines and a data table (vertical sheet A2 → A1V → A0V; A2 horizontal for a low building). Every stair form is drawn: U, single flight, " +
             "in-line, L, three flights round a well, helical (curved Revit run path), cantilever steps, sawtooth (folded plate), transverse between walls. " +
-            "Then the reinforcement sheets (A1 landscape, one stair type per sheet; identical storeys merged ×n) for the monolithic flights; " +
-            "helical, cantilever, sawtooth and transverse stairs get a warning that they need a special detail. " +
+            "Then the reinforcement sheets (A1 landscape, one stair type per sheet; identical storeys merged ×n) for the monolithic flights, " +
+            "helical flights and flights with winders included (shell finite elements: bending, torsion and in-plane forces; two meshes with closed stirrups; plan of the " +
+            "bottom and top bars, section per leg or the developed section, bar table and checks). Cantilever, sawtooth and transverse stairs get a warning that they need a special detail. " +
             "Flights and landings come from Revit (Stair elements with steps; landings without rise). Each flight is designed as a cranked " +
             "slab from the floor slab/raft to the landing's far support with a two-level load (flight 25·(t/cosα + r/2), landing 25·t, finishes, " +
             "4 kN/m² live; 1.35G + 1.5Q), M = 0.8·M0 in span and M0·8/12 over the knees when both ends are monolithic, l/d (EC2 7.4.2) and " +

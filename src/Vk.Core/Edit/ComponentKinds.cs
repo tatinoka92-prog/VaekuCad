@@ -367,6 +367,17 @@ public static partial class Components
                 Manual = IsManual(p, StairDesign.Kind, StairDesign.Key(c.Mark)) || c.StoreyFlights.Any(f => StairDesign.OwnKey(p.Manual, c.Mark, f) is not null), Reason = ReasonOf(checks, Stairs, ids),
             });
         }
+        var curves = StairCurve.Run(p, r);
+        foreach (var c in curves)
+        {
+            var ids = c.Ids.ToHashSet(); bool many = cases.Any(x => x.Mark == c.Mark) || curves.Count(x => x.Mark == c.Mark) > 1; string at = c.At.Length > 0 ? $" ({c.At})" : "", where = $"{c.Level} → {c.LevelTo}{at}";
+            res.Add(new ComponentItem(Stairs, many ? $"{c.Mark} {c.Level}{at}" : c.Mark, many ? "SHKALLA " + c.Mark : "", where, $"{StairDesign.Kind}:{c.F.Id}", c.F.Id, c.Mark, StatusOf(checks, Stairs, ids, c.Fail))
+            {
+                Ids = ids, Owner = c.Mark, SheetType = "K-SH", Copies = Math.Max(1, c.Same), Section = $"{(c.F.Helical ? "helikoidale" : "me shkelës të kthyer")} · t={Num.Cm(c.F.T)} · b={Num.Cm(c.F.B)}",
+                Bars = string.Join(" · ", StairCurve.Chosen(c).Select(x => $"{x.Key} {x.Value}")), Levels = where, Floors = c.Floors,
+                Manual = IsManual(p, StairDesign.Kind, StairDesign.Key(c.Mark)) || c.Flights.Any(f => StairDesign.OwnKey(p.Manual, c.Mark, new[] { f }) is not null), Reason = ReasonOf(checks, Stairs, ids),
+            });
+        }
         return res;
     }
 
@@ -451,11 +462,12 @@ public static partial class Components
             case Stairs:
             {
                 var c = StairDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(elementId) || x.Flights.Any(f => f.F.Id == elementId));
-                if (c is null) { log.Add("Shkalla nuk u gjet."); return new(); }
+                string? mk = c?.Mark ?? StairCurve.Find(StairCurve.Run(p, r), elementId)?.Mark;
+                if (mk is null) { log.Add("Shkalla nuk u gjet."); return new(); }
                 // numri i parë nga numërimi i plotë (referencat ndërmjet prerjeve dhe armimit janë brenda fletëve)
-                string? first = codes?.GetValueOrDefault(StairHeight.HeightKey(c.Mark)) ?? codes?.GetValueOrDefault(c.Mark);
+                string? first = codes?.GetValueOrDefault(StairHeight.HeightKey(mk)) ?? codes?.GetValueOrDefault(mk);
                 int no = first is { Length: > 5 } && int.TryParse(first[5..], out int v) ? v : 1;
-                return Pipeline.StairSheets(p, r, log, no, opt: opt, only: c.Mark);
+                return Pipeline.StairSheets(p, r, log, no, opt: opt, only: mk);
             }
             case Ramps:
                 return RampDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(elementId)) is { } rc ? Mine(Pipeline.RampSheets(p, r, log, opt: opt), rc.Mark) : new();

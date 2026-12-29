@@ -36,8 +36,17 @@ public static class StairForms
     /// <summary>Shkelësi më i vogël që ecet; nën të ngritjet nuk nxënë në vijën e drejtë P1 → P2 (shkallë me shkelës të kthyer).</summary>
     public const double LeastTread = 200;
 
-    /// <summary>Krah me shkelës të kthyer: Revit jep vijë të drejtë, por ngritjet nuk nxënë në të (p.sh. 15 ngritje në 1.62 m).</summary>
-    public static bool Winder(Element e) => e.Steps > 2 && !Curved(e) && (e.P2.XY - e.P1.XY).Len / (e.Steps - 1) < LeastTread;
+    /// <summary>
+    /// Krah me shkelës të kthyer: Revit jep vijë të drejtë, por ngritjet nuk nxënë në të (p.sh. 15 ngritje në 1.62 m),
+    /// ose vija del jashtë konturës (krah L me shumë shkelës).
+    /// </summary>
+    public static bool Winder(Element e) => e.Steps > 2 && !Curved(e) && ((e.P2.XY - e.P1.XY).Len / (e.Steps - 1) < LeastTread || Bends(e));
+
+    static bool Bends(Element e)
+    {
+        if (e.Outline.Count < 6) return false; var ol = e.Outline.Select(q => q.XY).ToList(); var a = e.P1.XY; var d = e.P2.XY - a;
+        return Enumerable.Range(1, 9).Select(i => a + d * (i / 10.0)).Any(q => !Geo.Inside(ol, q) && Geo.DistToPoly(ol, q) > 150);
+    }
 
     /// <summary>Vija e ecjes (nga poshtë lart) e krahut me shkelës të kthyer, nga kontura; null kur krahu nuk është i tillë.</summary>
     public static List<P2>? WinderWalk(Element e)

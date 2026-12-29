@@ -623,6 +623,8 @@ public sealed class EditSession
             {
                 var all = StairDesign.Storeys(p, r, mk); var c = StairDesign.Run(p, r).FirstOrDefault(x => x.Ids.Contains(Id));
                 storeys = c is null ? all : all.Where(s => c.StoreyFlights.Any(f => f.Contains(s.Flights[0]))).ToList(); others = all.Count > storeys.Count;
+                // krahu helikoidal ose i kthyer: katet e tipit të tij
+                if (c is null) { var curves = StairCurve.Run(p, r).Where(x => x.Mark == mk).ToList(); if (StairCurve.Find(curves, Id) is { } cd) { storeys = StairCurve.Storeys(p, new[] { cd }); others = curves.Sum(x => x.All.Count) + all.Count > storeys.Count; } }
             }
         }
         // soleta e një kati tip: vlerat i mban soleta përfaqësuese e planit (vlejnë për të gjitha katet e njëjta)
@@ -1053,15 +1055,14 @@ public sealed class EditSession
     {
         var cases = StairDesign.Run(p, r);
         string at = OnlyAt(p == current ? Values : new Dictionary<string, string>())?.Flights[0] ?? Id;
-        var sc = cases.FirstOrDefault(x => x.Ids.Contains(at)) ?? cases.FirstOrDefault(x => x.Ids.Contains(Id)) ?? cases.FirstOrDefault(x => StairDesign.Key(x.Mark) == key);
+        var sc = cases.FirstOrDefault(x => x.Ids.Contains(at)) ?? cases.FirstOrDefault(x => x.Ids.Contains(Id));
+        if (sc is null) { var curves = StairCurve.Run(p, r); if ((StairCurve.Find(curves, at) ?? StairCurve.Find(curves, Id)) is { } cd) return CurveView(p, view, cd); }
+        sc ??= cases.FirstOrDefault(x => StairDesign.Key(x.Mark) == key);
         if (sc is null || sc.Flights.Count == 0) { view.Notes.Add("Elementi nuk është krah ose pushim shkalle me ngritje."); view.Title = "SHKALLA"; return new(); }
         var f0 = sc.Flights[0];
         view.Title = $"SHKALLA {sc.Mark}";
         view.Section = $"t={Num.Cm(f0.F.T)} B={Num.Cm(f0.F.B)} {f0.F.N}×{Num.Step(f0.F.R)}/{Num.Step(f0.F.G)}";
-        if (storeys is { } st && (st.Count > 1 || others))
-        {
-            var f = F(Scope, "Vlen për", "Vlen për", FieldKind.Choice); f.Options.Add($"të gjitha katet e {sc.Mark}"); f.Options.AddRange(st.Select(x => StoreyOne + x.Name)); view.Fields.Add(f);
-        }
+        StoreyField(view, sc.Mark);
         view.Where = (sc.Floors.Count > 1 ? $"{sc.Levels[0]} ÷ {sc.Levels[^1]} ({sc.Floors.Count} kate të njëjta)" : $"{sc.Level} → {sc.LevelTo}") + (sc.Same > sc.Floors.Count ? $", ×{sc.Same}" : "");
         var dias = new[] { 8, 10, 12, 14, 16 };
         view.Fields.Add(F("kryesoret", "Kryesoret poshtë: Ø / hapi (cm)", "Krahu dhe pushimi", FieldKind.Mesh, "p.sh. Ø12/15", dias));
@@ -1093,6 +1094,31 @@ public sealed class EditSession
             Grip(StairDesign.KeyReachLo, "Sipër te gjuri poshtë", "sipër te gjuri i poshtëm", up, fd.ReachLo); Grip(StairDesign.KeyReachHi, "Sipër te gjuri lart", "sipër te gjuri i sipërm", up * -1, fd.ReachHi);
         });
         return StairDesign.Chosen(f0);
+    }
+
+    /// <summary>Fusha "Vlen për": të gjitha katet e markës ose vetëm njëri.</summary>
+    void StoreyField(EditView view, string mark)
+    {
+        if (storeys is not { } st || st.Count <= 1 && !others) return;
+        var f = F(Scope, "Vlen për", "Vlen për", FieldKind.Choice); f.Options.Add($"të gjitha katet e {mark}"); f.Options.AddRange(st.Select(x => StoreyOne + x.Name)); view.Fields.Add(f);
+    }
+
+    /// <summary>Krahu helikoidal ose me shkelës të kthyer: kryesoret poshtë dhe sipër përgjatë krahut, stafat e mbyllura tërthor.</summary>
+    Dictionary<string, string> CurveView(VkProject p, EditView view, CurveDesign cd)
+    {
+        var c = cd.F; view.Title = $"SHKALLA {cd.Mark}"; view.Section = $"{(c.Helical ? "helikoidale" : "me shkelës të kthyer")} t={Num.Cm(c.T)} B={Num.Cm(c.B)} {c.N}×{Num.Step(c.R)}/{Num.Step(c.G)}"; StoreyField(view, cd.Mark);
+        view.Where = (cd.Floors.Count > 1 ? $"{cd.Levels[0]} ÷ {cd.Levels[^1]} ({cd.Floors.Count} kate të njëjta)" : $"{cd.Level} → {cd.LevelTo}") + (cd.Same > cd.Floors.Count ? $", ×{cd.Same}" : "");
+        var dias = new[] { 8, 10, 12, 14, 16, 18, 20 };
+        view.Fields.Add(F("kryesoret", "Kryesoret poshtë: Ø / hapi (cm)", "Përgjatë krahut", FieldKind.Mesh, "p.sh. Ø12/15", dias));
+        view.Fields.Add(F("sipër", "Kryesoret sipër: Ø / hapi (cm)", "Përgjatë krahut", FieldKind.Mesh, "p.sh. Ø10/15, në gjithë krahun", dias));
+        view.Fields.Add(F("shpërndarëse", "Stafat e mbyllura: Ø / hapi (cm)", "Tërthore", FieldKind.Mesh, "p.sh. Ø8/15", new[] { 8, 10, 12 }));
+        AddChecks(view, Checker.Run(p, r, Cat.Stair, new HashSet<string>(cd.Ids))); foreach (var w in cd.Warnings.Distinct()) view.Notes.Add(w);
+        List<(string, Drawing)> Views(int sc) => new[] { ("Poshtë", StairCurveSheet.Plan(cd, false, sc)), ("Sipër", StairCurveSheet.Plan(cd, true, sc)) }.Concat(StairCurveSheet.Cuts(cd, sc).Select(x => ("", x))).ToList();
+        view.Preview = PileSheet.Stack(12, Views(25).Select(x => x.Item2).ToArray()); view.PreviewScale = 25; view.Kg = cd.Weight / Math.Max(1, cd.Same);
+        void As(string field, double dia, double s, double need, double have) => view.Fields.First(x => x.Key == field).As.Add(new EditNeed("", $"Ø{dia:0}/{Num.Cm5(s)}", need, have));
+        As("kryesoret", cd.DiaB, cd.SB, Math.Max(cd.Forces.LongB, cd.AsMin), cd.AsProvB); As("sipër", cd.DiaT, cd.ST, Math.Max(cd.Forces.LongT, cd.AsMin), cd.AsProvT); As("shpërndarëse", cd.DiaD, cd.SD, Math.Max(cd.Forces.CrossB, cd.Forces.CrossT), cd.AsProvD);
+        view.Wide = Shelf(Fit(Views, 25, 30, 40, 50));
+        return StairCurve.Chosen(cd);
     }
 
     /// <summary>Shkalla më e madhe ku pamjet e skedës hyjnë në një dritare me shkrime që lexohen (shkallë më e vogël = shkrimet më të mëdha kundrejt betonit).</summary>

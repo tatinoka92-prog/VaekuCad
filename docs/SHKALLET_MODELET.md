@@ -12,7 +12,8 @@ Etiketat:
 
 Gjendja:
 - ✓ të bëra (`StairDesign`, `StairSheet`, `VKSHKALLE`): §1–§3 krah i drejtë, krah + pushim, U me pushim të ndërmjetëm; §5 gjuri (kryqëzim + lbd, shufër e përkulur në faqen konvekse, 2Ø8); §8 pushimi me tra ose mur te skaji, i supozuar kur mungon (shënim + paralajmërim MEF); krahu mbi radier.
-- ◦ të planifikuara: §4 L me pushim në qoshe, §6 tërthore, §7 konsol, §9–§10 helikoidale dhe spirale, "sharrë".
+- ✓ të bëra (`StairCurve`, `CurvedForces`, `StairCurveSheet`): §4 shkelësit e kthyer dhe §9 helikoidalja, me elementë të fundmë (R-SH21).
+- ◦ të planifikuara: §4 L me pushim në qoshe, §6 tërthore, §7 konsol, §10 spirale me kolonë në mes, "sharrë".
 
 Shënimet:
 - `α` = pjerrësia e krahut, `cosα = g/√(r²+g²)`;
@@ -182,12 +183,12 @@ Shënimet:
 ---
 
 **Shkelësit e kthyer (me erashkë).** Kur ngritjet nuk nxënë në vijën e drejtë të ecjes (shkelësi < 20 cm, p.sh. 15 ngritje në 1.62 m),
-programi e njeh si shkallë me shkelës të kthyer: nuk e armon si krah i drejtë dhe jep rresht të kuq "Shkalla e pa projektuar".
+ose kur vija e drejtë del jashtë konturit, programi e njeh si shkallë me shkelës të kthyer dhe e llogarit si pllakë të vetme që kthehet (R-SH21), jo si krah i drejtë.
 Vija e ecjes lexohet nga kontura (në mes të krahut, me hark te qoshja), prandaj plani K-SP, plani dhe prerjet A-A / B-B të K-SH i
 vizatojnë ngritjet rreth qoshes, me shkelësin e vërtetë në vijën e ecjes. A-A kalon përgjatë pjesës më të gjatë, B-B përgjatë pjesës
 ku nis shkalla. Dy shkallë krah për krah në të njëjtin kat shkruhen "2 shkallë, një krah" dhe ngritjet e tyre nuk mblidhen. Të njëjtët
 shkelës janë edhe në 3D, në IFC dhe te sasia e betonit.
-Modeloje me krahë dhe pushim, ose korrigjo numrin e ngritjeve.
+Kur kontura nuk lexohet, mbetet rreshti i kuq "Shkalla e pa projektuar": korrigjo konturën ose numrin e ngritjeve, ose modeloje me krahë dhe pushim.
 
 ## 5. Gjuri – detaji klasik (rregull i detyrueshëm)
 
@@ -303,7 +304,7 @@ Modeloje me krahë dhe pushim, ose korrigjo numrin e ngritjeve.
   - 2Ø16 në skajin e brendshëm dhe të jashtëm;
   - skajet ankorohen në soletë/tra ≥ lbd me këmbë.
   - Skaji i brendshëm ka rreze më të vogël dhe hapi i gjatësoreve atje bëhet më i dendur.
-- Në plugin: paralajmërim "helikoidale – kërkon MEF/tabelat R&S". Gjeometria dhe skema e hekurave vizatohen, sasitë jo automatikisht.
+- Në program: llogaritet me elementë të fundmë në hapësirë, armohet, vizatohet dhe hyn te sasitë (R-SH21).
 
 ---
 
@@ -516,7 +517,7 @@ Sipas §8:
 - Zjarri: a ≥ 20/30/40 mm për REI 60/90/120.
 
 ### R-SH19 Paralajmërimet "kërkon MEF"
-- Helikoidale, pushim i lirë, sharrë, shkallë L me pushim të pambështetur.
+- Pushim i lirë, sharrë, konsol, tërthore, shkallë L me pushim të pambështetur; helikoidalja dhe shkelësit e kthyer vetëm kur kontura ose vija e ecjes nuk lexohet.
 - Vizatohet gjeometria dhe skema tipike e hekurave; sasitë nuk llogariten automatikisht.
 
 ### R-SH20 Prerjet e objektit në lartësi
@@ -533,7 +534,18 @@ Sipas §8:
 - Hekurat: kryesoret e krahëve të prerë paralel me planin, nga fleta e armimit (shënim "hekurat e krahëve të prerë sipas K-SH-…").
 - Plani 1:50 (1:100 kur është i madh) me vijat A-A/B-B, kolonat e muret e prerë, pushimet me kuotë, shkelësit dhe vija e ecjes; tabela: kati, paraqitja, mënyra, krahë, n × r / g, B, t.
 - Llojet: monolite (U, një krah, në vijë, L, tre krahë), helikoidale (vija e ecjes e lakuar nga Revit-i), konsol (shkelës të veçuar nga muri), sharrë (pllakë e palosur, t konstante), tërthore (pllakë shkelësish ndërmjet mureve). Mënyra njihet nga tipi i Revit-it (HELIK/SPIRAL, KONSOL, SHARR/PALOS, TËRTHOR) ose nga vija e lakuar.
-- Llojet jo monolite: prerjet vizatohen, armimi jo automatik (R-SH19), me shënim në fletë dhe te ditari.
+- Llojet konsol, sharrë dhe tërthore: prerjet vizatohen, armimi jo automatik (R-SH19), me shënim në fletë dhe te ditari.
+
+### R-SH21 Krahu helikoidal dhe krahu me shkelës të kthyer
+- **Modeli:** pllaka ndahet në trekëndësha (6 zhvendosje për nyje, përkulja dhe forcat në plan bashkë; `ShellFe`). Helikoidalja llogaritet në hapësirë, në lartësinë e vet; krahu i kthyer në plan, me trashësinë pingul, ndërsa ulja shumëzohet me 1/cosα. Modeli u krahasua me pllakën katrore të tabelave, konsolin e drejtë e të pjerrët, shufrën në përdredhje dhe një helikoidale të llogaritur si ramë në hapësirë.
+- **Ngarkesat:** si krahët e drejtë: krahu 25·(t/cosα + r/2), pushimi 25·t, veshja, e përkohshmja; 1.35G + 1.5Q.
+- **Skajet:** dy gjendje, pllaka e katit e mban kthimin plotësisht ose pjesërisht; hekuri del nga më e keqja për çdo vend. Kur pa inkastrim krahu do përmbysej (U me dy skajet gati në një vijë), e mban vetëm inkastrimi dhe programi e shkruan te fleta: hekuri sipër vazhdon në soletë, aty duhet tra ose pllakë që e merr momentin.
+- **Muri anash** e mban krahun kur e prek (rregulli RL-12, "Muri anash mban krahun"): dalin lidhëse StØ/hap, që lihen kur derdhet muri. Me fugë ose me mur tulle hiqe, dhe krahu llogaritet vetëm mbi skajet.
+- **Hekuri:** çdo faqe si skelet në tërheqje: M/z, N/2 dhe përdredhja MT/z bashkë. Dy rrjeta me stafa të mbyllura (RL-12: StØ8/15 si më e pakta); kryesoret e krahut të kthyer janë të drejta në çdo këmbë dhe kalojnë kthesën deri te faqja e jashtme, te helikoidalja lakohen sipas rrezes së vet.
+- **Kontrollet:** trashësia (≥ 16 cm, helikoidalja ≥ 18 cm), As poshtë, sipër dhe tërthore, betoni në shtypje, VRd,c, këmbët e stafave për përdredhjen, TEd/TRd,max + VEd/VRd,max, ulja me plasaritje dhe zvarritje ≤ L/250, gjunjët, mbështetja. Kur nuk kalon, programi provon pllakë më të trashë dhe shkruan t që mjafton; kur as ajo nuk mjafton, duhet mur ose tra.
+- **Shtytja horizontale** e helikoidales te skajet shkruhet në fletë: e marrin soletat dhe trarët e hapjes.
+- **Fleta K-SH:** plani i hekurit poshtë dhe sipër 1:25, prerja e çdo këmbe (ose prerja e shpalosur sipas vijës së ecjes) me shufrat e nxjerra anash, prerja tërthore 1:20, tabela e hekurit, përmbledhja, kontrollet. Shufrat me gjatësi të ndryshme në një pozicion shkruhen me gjatësinë mesatare.
+- **Sizmika** nuk llogaritet te krahu: forcat e tërmetit i marrin muret dhe kornizat.
 
 ---
 

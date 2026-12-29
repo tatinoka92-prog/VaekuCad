@@ -309,7 +309,7 @@ public static class StairDesign
         return (End(u * -1), End(u));
     }
 
-    static StairPlate Plate(VkProject p, Urim r, List<Element> landings, double z, P2 at, P2 outward, double tFlight, List<Level> levels, double w0, double w1)
+    internal static StairPlate Plate(VkProject p, Urim r, List<Element> landings, double z, P2 at, P2 outward, double tFlight, List<Level> levels, double w0, double w1)
     {
         var probe = at + outward * 150;
         foreach (var ld in landings.Where(l => Math.Abs(Math.Min(l.P1.Z, l.P2.Z) - z) < 60))
@@ -381,7 +381,7 @@ public static class StairDesign
     /// <summary>Çelësi me vlera me dorë vetëm për këtë kat; null = kati ndjek vlerat e markës.</summary>
     public static string? OwnKey(ManualFile m, string mark, IEnumerable<string> flights) => flights.Select(f => Key(mark, f)).FirstOrDefault(k => m.Get(Kind, k).Count > 0);
     /// <summary>Vlerat me dorë të një kati: të vetat, përndryshe ato të markës.</summary>
-    static IReadOnlyDictionary<string, string> Hand(ManualFile m, string mark, IEnumerable<string> flights) => m.Get(Kind, OwnKey(m, mark, flights) ?? Key(mark));
+    internal static IReadOnlyDictionary<string, string> Hand(ManualFile m, string mark, IEnumerable<string> flights) => m.Get(Kind, OwnKey(m, mark, flights) ?? Key(mark));
 
     /// <summary>Katet e një shkalle (marka <paramref name="mark"/>) nga poshtë lart: emri dhe krahët. I njëjti kat dy herë (dy kafaze) merr edhe vendin.</summary>
     public static List<(string Name, List<string> Flights)> Storeys(VkProject p, Urim r, string mark)
@@ -411,8 +411,9 @@ public static class StairDesign
     {
         r = r.For(p.Info);
         var flights = Flights(p, r);
-        // armohen vetëm krahët monolitë; të tjerët (sharrë, konsol, tërthore, helikoidale) kanë skemë tjetër (docs §6, §7, §9, §12)
-        foreach (var g in p.Of(Cat.Stair).Where(Vk.Core.Analysis.StairForms.IsFlight)
+        // këtu armohen krahët e drejtë; helikoidalët dhe të kthyerit te StairCurve, të tjerët (sharrë, konsol, tërthore) kanë skemë tjetër (docs §6, §7, §12)
+        var curved = log is null ? new HashSet<string>() : StairCurve.Flights(p, r).Select(f => f.Id).ToHashSet();
+        foreach (var g in p.Of(Cat.Stair).Where(e => !curved.Contains(e.Id)).Where(Vk.Core.Analysis.StairForms.IsFlight)
                            .Where(e => Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
                            .GroupBy(e => (Mark: Vk.Core.Analysis.StairTowers.MarkOf(p, e), Form: Vk.Core.Analysis.StairForms.Of(e))))
             log?.Add($"Shkalla {g.Key.Mark} ({Vk.Core.Analysis.StairForms.Name(g.Key.Form)}): {Unsupported(g.Key.Form)} Vizatohen prerjet në lartësi; armimi nuk llogaritet automatikisht.");
@@ -479,18 +480,21 @@ public static class StairDesign
         return cases;
     }
 
-    /// <summary>Krahët që programi nuk i projekton (konsol, helikoidale, sharrë, tërthore), sipas markës dhe formës, me skemën që duhet llogaritur.</summary>
-    public static List<(string Mark, Vk.Core.Analysis.StairForm Form, List<Element> Flights, string Why)> Undesigned(VkProject p) =>
-        p.Of(Cat.Stair).Where(e => Vk.Core.Analysis.StairForms.IsFlight(e) && e.Rebar.Count == 0 && Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
+    /// <summary>Krahët që programi nuk i projekton (konsol, sharrë, tërthore, ose një i lakuar që forma e tij nuk lexohet), sipas markës dhe formës, me skemën që duhet llogaritur.</summary>
+    public static List<(string Mark, Vk.Core.Analysis.StairForm Form, List<Element> Flights, string Why)> Undesigned(VkProject p, Urim r)
+    {
+        var curved = StairCurve.Flights(p, r).Select(f => f.Id).ToHashSet();
+        return p.Of(Cat.Stair).Where(e => !curved.Contains(e.Id) && Vk.Core.Analysis.StairForms.IsFlight(e) && e.Rebar.Count == 0 && Vk.Core.Analysis.StairForms.Of(e) != Vk.Core.Analysis.StairForm.Monolit)
          .GroupBy(e => (Mark: Vk.Core.Analysis.StairTowers.MarkOf(p, e), Form: Vk.Core.Analysis.StairForms.Of(e))).Select(g => (g.Key.Mark, g.Key.Form, g.ToList(), Unsupported(g.Key.Form))).ToList();
+    }
 
     static string Unsupported(Vk.Core.Analysis.StairForm f) => f switch
     {
-        Vk.Core.Analysis.StairForm.Helikoidale => "trau helikoidal është 6 herë statikisht i papërcaktuar – kërkon MEF ose tabelat Reynolds & Steedman (§9).",
+        Vk.Core.Analysis.StairForm.Helikoidale => "kontura ose boshti i krahut helikoidal nuk lexohet: vizatoje me bosht në hark dhe konturë të plotë, dhe programi e llogarit me elementë të fundmë (§9).",
         Vk.Core.Analysis.StairForm.Konsol => "shkelësit punojnë si konsola nga muri – armimi sipër me ankorim në mur, kontroll i përdredhjes së murit (§7).",
         Vk.Core.Analysis.StairForm.Sharre => "pllaka e palosur kërkon MEF; çdo qoshe e brendshme është gju me shufra të kryqëzuara (§12).",
         Vk.Core.Analysis.StairForm.Terthore => "punon tërthor ndërmjet mureve: M = pEd·B²/8, kryesoret tërthore poshtë dhe sipër te muret (§6).",
-        Vk.Core.Analysis.StairForm.Kthyer => $"ngritjet nuk nxënë në vijën e ecjes së modelit (shkelësi del nën {Num.Cm(Vk.Core.Analysis.StairForms.LeastTread)} cm): shkelësit kthehen, pllaka nuk punon si krah i drejtë. Modeloje me krahë dhe pushim, ose korrigjo numrin e ngritjeve (§4).",
+        Vk.Core.Analysis.StairForm.Kthyer => $"ngritjet nuk nxënë në vijën e ecjes së modelit (shkelësi del nën {Num.Cm(Vk.Core.Analysis.StairForms.LeastTread)} cm): shkelësit kthehen, por kontura e krahut nuk lexohet (kërkohet formë L ose U me gjerësi të njëjtë). Korrigjo konturën ose numrin e ngritjeve, ose modeloje me krahë dhe pushim (§4).",
         _ => "",
     };
 
@@ -503,7 +507,7 @@ public static class StairDesign
     static string P(StairPlate x) => $"{(x.Landing ? "L" : x.Ground ? "G" : x.Missing ? "?" : x.Rest.Length > 0 ? "R" : "F")}{x.T}:{Num.Round(x.Depth, 10)}";
 
     /// <summary>Ø më i vogël me hapin më të madh që mjafton; hapat ≥ 12.5 cm para hapit 10 cm (Ø më i madh para shufrave shumë të dendura).</summary>
-    static (int D, double S) Pick(double asReq, IEnumerable<double> dias, IEnumerable<double> spacings)
+    internal static (int D, double S) Pick(double asReq, IEnumerable<double> dias, IEnumerable<double> spacings)
     {
         var sp = spacings.OrderByDescending(x => x).ToList();
         foreach (bool dense in new[] { false, true })
@@ -697,7 +701,7 @@ public static class StairDesign
 
     static double Len(List<P2> pts) { double s = 0; for (int i = 1; i < pts.Count; i++) s += (pts[i] - pts[i - 1]).Len; return s; }
 
-    static string SegText(List<P2> pts) =>
+    internal static string SegText(List<P2> pts) =>
         string.Join("+", Enumerable.Range(1, pts.Count - 1).Select(i => Num.Cm((pts[i] - pts[i - 1]).Len)));
 
     static PitBar Bar(string name, double dia, double spacing, int count, List<P2> path, string note = "", BarRole role = BarRole.Long)
@@ -709,6 +713,9 @@ public static class StairDesign
             Path = path, Text = SegText(path), Note = note, Sketch = Edit.DrawnBars.ProfileSketch(path, false),
         };
     }
+
+    /// <summary>Shufrat e krahut të shpalosur (helikoidal ose i kthyer), me të njëjtat gjunjë.</summary>
+    internal static void BarsOf(FlightDesign fd, Urim r) => Bars(fd, r);
 
     static void Bars(FlightDesign fd, Urim r)
     {

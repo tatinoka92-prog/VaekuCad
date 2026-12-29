@@ -469,6 +469,11 @@ public sealed class Urim
     public double StairDistDia { get; set; } = 8;
     public double StairDistSpacing { get; set; } = 200;
     public double StairDistTopSpacing { get; set; } = 250;
+    /// <summary>Krahu helikoidal ose me shkelës të kthyer: stafat e mbyllura tërthore (Ø dhe hapi, mm).</summary>
+    public double StairLinkDia { get; set; } = 8;
+    public double StairLinkSpacing { get; set; } = 150;
+    /// <summary>Krahu që kthehet mbështetet edhe anash te muret që e prekin, me shufra të lidhura në mur; jo = fugë te muri.</summary>
+    public bool StairWallHold { get; set; } = true;
 
     /// <summary>Diametrat e rrjetave të soletës (mm), nga më i vogli.</summary>
     public int[] SlabDia { get; set; } = { 8, 10, 12, 14, 16 };

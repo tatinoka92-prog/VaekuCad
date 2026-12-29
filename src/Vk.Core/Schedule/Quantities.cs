@@ -85,6 +85,7 @@ public static class Quantities
         Try("shkallët", () =>
         {
             foreach (var c in StairDesign.Run(p, r)) Add(Stairs, c.Mark, PileSheet.Schedule(c.Bars.Select(b => (b, c.Same))));
+            foreach (var c in StairCurve.Run(p, r)) Add(Stairs, c.Mark, PileSheet.Schedule(c.Bars.Select(b => (b, c.Same))));
         });
         Try("rampat", () => { foreach (var c in RampDesign.Run(p, r)) Add(Ramps, c.Mark, PileSheet.Schedule(c.Bars.Select(b => (b, 1)))); });
         Try("pishinat", () => { foreach (var c in PoolDesign.Run(p, r)) Add(Pools, c.Mark, PileSheet.Schedule(c.Bars.Select(b => (b, 1)))); });

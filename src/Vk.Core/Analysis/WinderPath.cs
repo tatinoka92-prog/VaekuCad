@@ -9,8 +9,11 @@ namespace Vk.Core.Analysis;
 /// </summary>
 public static class WinderPath
 {
-    /// <summary>Vija nga poshtë lart në plan (mm); null kur kontura nuk është krah i kthyer i lexueshëm.</summary>
-    public static List<P2>? Of(IReadOnlyList<P2> outline, P2 from, P2 to)
+    /// <summary>
+    /// Dy anët e krahut nga nisja te mbërritja: e djathta dhe e majta e ngjitjes, me nga një qoshe për çdo kthesë (e para dhe e fundit janë skajet).
+    /// Null kur kontura nuk është krah i kthyer i lexueshëm.
+    /// </summary>
+    public static (List<P2> Right, List<P2> Left)? Sides(IReadOnlyList<P2> outline, P2 from, P2 to)
     {
         var o = Geo.Clean(outline); int n = o.Count; if (n < 6) return null;
         P2 At(int i) => o[((i % n) + n) % n];
@@ -20,6 +23,13 @@ public static class WinderPath
         List<P2> Chain(int i, int j) { var l = new List<P2>(); for (int q = i; q != j; q = (q + 1) % n) l.Add(At(q)); l.Add(At(j)); return l; }
         var one = Chain((a + 1) % n, b); var two = Chain((b + 1) % n, a); two.Reverse();
         int m = one.Count - 2; if (m < 1 || two.Count - 2 != m) return null;
+        bool left = ((one[1] + two[1]) / 2 - from).Cross(one[0] - from) > 0; return left ? (two, one) : (one, two);
+    }
+
+    /// <summary>Vija nga poshtë lart në plan (mm); null kur kontura nuk është krah i kthyer i lexueshëm.</summary>
+    public static List<P2>? Of(IReadOnlyList<P2> outline, P2 from, P2 to)
+    {
+        if (Sides(outline, from, to) is not { } sides) return null; var (one, two) = sides; int m = one.Count - 2;
         double Turn(List<P2> c, int i) => (c[i] - c[i - 1]).Unit.Cross((c[i + 1] - c[i]).Unit);
         var res = new List<P2> { from }; var mids = Enumerable.Range(1, m).Select(i => (one[i] + two[i]) / 2).ToList();
         for (int i = 1; i <= m; i++)

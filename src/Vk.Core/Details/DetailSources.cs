@@ -203,5 +203,9 @@ public sealed class DetailSources
             var f = g.First().Flights[0];
             yield return (new("shkallë", g.Key, $"{f.F.N} × {Cm(f.F.R)}/{Cm(f.F.G)}, t {Cm(f.F.T)}", g.Sum(s => s.Same)), Get(() => { var v = new Vals(); Put(v, "ht", f.F.T); Put(v, "hr", f.F.R); Put(v, "hg", f.F.G); Put(v, "hd", f.DiaB); Put(v, "hs", f.SB); return v; }));
         }
+        foreach (var g in ds.Curves.GroupBy(s => s.Mark).Where(g => ds.Stairs.All(s => s.Mark != g.Key)))
+        {
+            var c = g.First(); yield return (new("shkallë", g.Key, $"{c.F.N} × {Cm(c.F.R)}/{Cm(c.F.G)}, t {Cm(c.F.T)}", g.Sum(s => s.Same)), Get(() => { var v = new Vals(); Put(v, "ht", c.F.T); Put(v, "hr", c.F.R); Put(v, "hg", c.F.G); Put(v, "hd", c.DiaB); Put(v, "hs", c.SB); return v; }));
+        }
     }
 }

@@ -248,11 +248,11 @@ public static class Checker
             }
     }
 
-    /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign).</summary>
+    /// <summary>Shkallët: një rresht për çdo krah (prerja a-a, b-b…), me kontrollet e projektimit (StairDesign, StairCurve).</summary>
     static IEnumerable<ElementCheck> Stairs(VkProject p, Urim r)
     {
         // format që programi nuk i projekton: rresht i kuq, jo heshtje
-        foreach (var (mark, form, fl, why) in StairDesign.Undesigned(p))
+        foreach (var (mark, form, fl, why) in StairDesign.Undesigned(p, r))
         {
             var e = fl.MinBy(x => Math.Min(x.P1.Z, x.P2.Z))!; var c = Geo.BoundsOf(e.Outline.Count > 0 ? e.Outline.Select(q => q.XY) : new[] { e.P1.XY, e.P2.XY }).Center; double z = Math.Min(e.P1.Z, e.P2.Z);
             var no = new ElementCheck { Cat = Cat.Stair, Mark = $"{mark} {Vk.Core.Analysis.StairForms.Short(form)}", Where = GridRef.Label(p, c, 1e9), Level = p.Levels.OrderBy(l => Math.Abs(l.Elev - z)).FirstOrDefault()?.Name ?? Num.Level(z),
@@ -278,6 +278,17 @@ public static class Checker
                 ec.Lines.AddRange(fd.Checks);
                 yield return ec;
             }
+        foreach (var c in StairCurve.Run(p, r))
+        {
+            var f = c.F; var at = f.At(f.Len / 2, 0); bool up = c.Forces.LongT * c.AsProvB > c.Forces.LongB * c.AsProvT;          // faqja me rezervën më të vogël
+            var ec = new ElementCheck
+            {
+                Cat = Cat.Stair, Mark = $"{c.Mark} {StairCurve.Kind(c)}", Where = GridRef.Label(p, at, 1e9), Level = c.Floors.Count > 1 ? $"{c.Levels[0]}÷{c.Levels[^1]}" : c.Level,
+                Section = $"t={Num.Cm(f.T)} {f.N}×{Num.Step(f.R)}/{Num.Step(f.G)}", At = at, Origin = c.Manual ? "dore" : "auto", HasRebar = true,
+                Provided = $"Ø{c.DiaB:0}/{Num.Cm5(c.SB)} poshtë, Ø{c.DiaT:0}/{Num.Cm5(c.ST)} sipër, StØ{c.DiaD:0}/{Num.Cm5(c.SD)}", AsReq = Math.Max(c.AsMin, up ? c.Forces.LongT : c.Forces.LongB), AsProv = up ? c.AsProvT : c.AsProvB,
+            };
+            ec.Ids.AddRange(c.Ids); ec.Lines.AddRange(c.Checks); yield return ec;
+        }
     }
 
     /// <summary>Pilotat dhe kokat: armimi i projektuar nga pluginu (PileDesign) dhe kontrollet e tij.</summary>

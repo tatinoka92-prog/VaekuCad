@@ -634,12 +634,13 @@ public sealed class Commands
         Session.Log.Clear();
         var sheets = Pipeline.StairSheets(Session.Project!, Session.Rules, Session.Log, opt: Session.SheetOpt);
         DrawSheets(sheets, "K-SH-", StairRowY, false);
-        var cases = StairDesign.Run(Session.Project!, Session.Rules);
-        Ed.WriteMessage($"\nShkallët: {cases.Sum(c => c.Flights.Count * c.Same)} krahë, {cases.Count} tipe, {cases.Sum(c => c.Weight):0} kg hekur; " +
+        var cases = StairDesign.Run(Session.Project!, Session.Rules); var curves = StairCurve.Run(Session.Project!, Session.Rules);
+        Ed.WriteMessage($"\nShkallët: {cases.Sum(c => c.Flights.Count * c.Same) + curves.Sum(c => c.Same)} krahë, {cases.Count + curves.Count} tipe, {cases.Sum(c => c.Weight) + curves.Sum(c => c.Weight):0} kg hekur; " +
                         $"u vizatuan {sheets.Count} fletë K-SH ({string.Join(", ", sheets.GroupBy(x => x.Format.Name).Select(g => $"{g.Count()}×{g.Key}"))}).");
         foreach (var c in cases.Where(c => c.Fail))
             Ed.WriteMessage($"\n  [NUK KALON] {c.Title}: {string.Join("; ", c.Flights.SelectMany(f => f.Checks).Where(l => !l.Ok).Select(l => l.Name + " " + l.Fix))}");
-        foreach (var w in cases.SelectMany(c => c.Warnings).Distinct().Take(6)) Ed.WriteMessage("\n  Kujdes: " + w);
+        foreach (var c in curves.Where(c => c.Fail)) Ed.WriteMessage($"\n  [NUK KALON] {c.Title}: {string.Join("; ", c.Checks.Where(l => !l.Ok).Select(l => l.Name + " " + l.Fix))}");
+        foreach (var w in cases.SelectMany(c => c.Warnings).Concat(curves.SelectMany(c => c.Warnings)).Distinct().Take(6)) Ed.WriteMessage("\n  Kujdes: " + w);
         Ed.WriteMessage("\n  Ndryshimet: VKEDITO dhe kliko krahun (kryesoret, sipër te gjunjët, shpërndarëset).\n");
         Flush();
         VkLog.Write("HAPI", null, "VKSHKALLE mbaroi");

@@ -54,7 +54,12 @@ public static class Bars3D
             }
             case StairDesign.Kind:
             {
-                if (ds.Stairs.FirstOrDefault(x => x.Ids.Contains(id)) is not { } sc) return null;
+                if (ds.Stairs.FirstOrDefault(x => x.Ids.Contains(id)) is not { } sc)
+                {
+                    if (StairCurve.Find(ds.Curves, id) is not { } cd) return null;
+                    foreach (var s in cd.Sets) foreach (var l in s.Lines) o.Add(s.Bar.Dia, s.Cross, l, s.Closed);
+                    return (o.Bars, cd.Landings.Select(l => l.Id).Append(cd.F.Id).ToHashSet(), around);
+                }
                 Stair(o, sc);
                 return (o.Bars, sc.Flights.Select(f => f.F.Id).Concat(sc.Landings.Select(l => l.Id)).ToHashSet(), around);
             }
