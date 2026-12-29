@@ -5,7 +5,7 @@ using Vk.Core.Rules;
 namespace Vk.Core.Edit;
 
 /// <summary>Mjetet e tavolinës "Armimi" të trarëve.</summary>
-public enum BenchTool { Select, Straight, Hook, Crank, U, Poly, Extra, Loop, Tie, Rhomb, Zone, Move, Copy, Mirror, Stretch, Cut }
+public enum BenchTool { Select, Straight, Hook, Crank, U, Poly, Extra, Loop, Tie, Rhomb, Zone, Move, Copy, Mirror, Stretch, Cut, Dim }
 
 /// <summary>Faqja ku rri shufra.</summary>
 public enum BarFace { Bottom, Top, Side }
@@ -53,7 +53,7 @@ public sealed partial class BeamBench
     {
         P = p; Ln = ln; _r = r.Of(ln.Elements); _hand = hand; Key = BeamDetailer.Key(ln); Cover = Beams.Cover(p, ln); Copies = copies;
         if (ln.Rebar.Any(x => x.Origin != "auto")) Locked = "Armimi i këtij trau vjen nga Revit: ndryshohet në Revit.";
-        else if (hand is { Empty: false } && !BeamHand.Fits(ln, hand)) { _hand = Blank(); Message = $"Hapësirat e traut ndryshuan ({hand.Spans} → {ln.Spans.Count}): armimi me dorë nuk vlen më."; }
+        else if (hand is { Blank: false } && !BeamHand.Fits(ln, hand)) { _hand = Blank(); Message = $"Hapësirat e traut ndryshuan ({hand.Spans} → {ln.Spans.Count}): {(hand.Empty ? "kuotat e vendosura nuk vlejnë" : "armimi me dorë nuk vlen")} më."; }
         foreach (var e in ln.Elements) _auto[e] = e.Rebar.Select(x => x.Copy()).ToList();
         _dia = MainDia(); _base.AddRange(BeamHand.Snapshot(ln).Select(Print)); Put();
     }
@@ -83,7 +83,7 @@ public sealed partial class BeamBench
 
     int _span;
     /// <summary>Segmenti (hapësira) që po punohet.</summary>
-    public int Span { get => _span; set { value = Math.Clamp(value, 0, Ln.Spans.Count - 1); if (value == _span && _cuts.Length > 0) return; _span = value; ResetCuts(); Bar = null; Zone = null; Loop = null; FitSpan(); Cancel(); Changed?.Invoke(); } }
+    public int Span { get => _span; set { value = Math.Clamp(value, 0, Ln.Spans.Count - 1); if (value == _span && _cuts.Length > 0) return; _span = value; ResetCuts(); Bar = null; Zone = null; Loop = null; _dim = null; FitSpan(); Cancel(); Changed?.Invoke(); } }
     /// <summary>Segmenti i klikuar te shiriti, te lista ose me PageUp/PageDown; mjeti i vizatimit mbetet, i njëjti segment kthen gjithë pamjen e tij.</summary>
     public void GoTo(int i) { if (i < 0 || i >= Ln.Spans.Count) return; var t = _tool; if (i == _span) { Cancel(); FitSpan(); Changed?.Invoke(); } else Span = i; _tool = t; }
     public BeamSpan Sp => Ln.Spans[_span];
@@ -95,7 +95,7 @@ public sealed partial class BeamBench
     public int? Zone { get; private set; }
     public int? Loop { get; private set; }
 
-    public void Pick(string? bar, int? zone = null, int? loop = null) { Bar = bar; Zone = zone; Loop = loop; Changed?.Invoke(); }
+    public void Pick(string? bar, int? zone = null, int? loop = null) { Bar = bar; Zone = zone; Loop = loop; _dim = null; Changed?.Invoke(); }
 
     public bool HandBars => _hand.Bars is not null;
     /// <summary>Segmenti ka stafa ose shufra që i ndryshoi inxhinieri.</summary>
@@ -109,7 +109,7 @@ public sealed partial class BeamBench
     public HandBeam Hand => _hand;
 
     /// <summary>Të dhënat për ruajtje: për këtë tra ose për të gjitha kopjet e tij. Një hyrje bosh heq armimin me dorë.</summary>
-    public List<HandBeam> Result() => Mine.Select(k => { var c = _hand.Copy(); c.Key = k; c.Label = $"{Mark} · {Ln.Where} · {Ln.Level}"; return c; }).Concat(Also.Where(k => !Mine.Contains(k)).Select(k => For(k, _labels.GetValueOrDefault(k, "")))).ToList();
+    public List<HandBeam> Result() => Mine.Select(k => { var c = _hand.Copy(); c.Notes.RemoveAll(n => NotesAt.Measure(n) is null); c.Key = k; c.Label = $"{Mark} · {Ln.Where} · {Ln.Level}"; return c; }).Concat(Also.Where(k => !Mine.Contains(k)).Select(k => For(k, _labels.GetValueOrDefault(k, "")))).ToList();
     List<string> Mine => AllCopies ? Copies : new List<string> { Key };
     public void Saved() { Dirty = false; Also = Array.Empty<string>(); _others = null; }
     /// <summary>Armimi i hapur vjen nga ruajtja automatike: nuk është ende te projekti.</summary>

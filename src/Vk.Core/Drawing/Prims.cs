@@ -495,7 +495,7 @@ public sealed class Drawing
         bool Free(int i, double shift, int row) => rows[row].All(q => mid[i] + shift + tw[i] / 2 + 1 < q.A || mid[i] + shift - tw[i] / 2 - 1 > q.B);
         void Put(int i, double shift, int row) { rows[row].Add((mid[i] + shift - tw[i] / 2, mid[i] + shift + tw[i] / 2)); place[i] = (shift, row); }
         var narrow = Enumerable.Range(0, n).Where(i => len[i] < tw[i] + 0.8).ToList();
-        foreach (var i in Enumerable.Range(0, n).Except(narrow)) Put(i, 0, 0);
+        foreach (var i in Enumerable.Range(0, n).Except(narrow)) Put(i, o[i].Shift, 0);
         foreach (var i in narrow.OrderByDescending(i => len[i]))
         {
             bool nextWide = i + 1 < n && len[i + 1] > tw[i + 1] + tw[i] + 2;

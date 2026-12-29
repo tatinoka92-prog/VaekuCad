@@ -52,7 +52,8 @@ public sealed partial class BeamBench
         var c = _hand.Copy(); c.Bars ??= _bars.Select(b => b.Copy()).ToList(); foreach (var sp in Ln.Spans) if (c.Of(sp.I) is null) c.Stirrups.Add(BeamHand.SnapStirrups(Ln, sp, Cover, _r)); return c;
     }
 
-    HandBeam For(string key, string label) { var c = Whole(); c.Key = key; c.Label = label; return c; }
+    /// <summary>Armimi për traun <paramref name="key"/>; kuotat mbeten ato të tij.</summary>
+    HandBeam For(string key, string label) { var c = Whole(); c.Key = key; c.Label = label; c.Notes.Clear(); if (P.Manual.Beams.LastOrDefault(b => b.Key == key) is { } was) c.Notes.AddRange(was.Notes.Select(n => n.Copy())); return c; }
 
     /// <summary>Kontrolli i traut <paramref name="t"/> me këtë armim (nga kopjet e tij, ajo që del më keq).</summary>
     public BeamTry TryOn(BeamTarget t)

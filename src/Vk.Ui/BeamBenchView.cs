@@ -101,6 +101,7 @@ sealed class BeamBenchView : Grid
         T(st, "r-s-c", "stafaC", "C", "Lidhëse e hapur C mes dy shufrave (grepa 135° në të dy skajet)", BenchTool.Tie);
         T(st, "r-s-kende", "stafaKende", "Me kënde", "Stafë e mbyllur nëpër 3 a më shumë shufra; Enter e mbyll", BenchTool.Rhomb);
         T(st, "r-s-zone", "stafaZone", "Zonë", "Kliko ku ndahet zona e stafave; hapi i secilës ndryshohet djathtas", BenchTool.Zone);
+        var sn = Group("Shënime"); T(sn, "r-n-kuote", "benkKuote", "Kuotë", "Dy pika përgjatë traut (akse, faqe, skaje shufrash, zona), pastaj ana ku del: sipër ose poshtë. Ndjek shufrat kur zgjaten; del njësoj te fleta", BenchTool.Dim);
         var ed = Group("Ndrysho", true);
         T(ed, "n-zgjidh", "benkZgjidh", "Zgjidh", "Kliko një shufër, një stafë ose një zonë (Esc)", BenchTool.Select);
         T(ed, "n-leviz", "benkLeviz", "Lëviz", "Pika e kapjes, pastaj vendi i ri ose distanca në cm", BenchTool.Move);
@@ -111,7 +112,7 @@ sealed class BeamBenchView : Grid
         T(ed, "n-prit", "benkPrit", "Prit", "Kliko shufrën ku ndahet; mbivendosja l0 vihet vetë (Shift: pa mbivendosje)", BenchTool.Cut);
         Add(ed, "n-zbraps", "benkZbraps", "Zbraps", "Ctrl+Z", never, b => b.Undo(), () => _b?.CanUndo == true);
         Add(ed, "n-perserit", "benkPerserit", "Përsërit", "Ctrl+Y", never, b => b.Redo(), () => _b?.CanRedo == true);
-        Add(ed, "n-fshi", "benkFshi", "Fshi", "Del: shufra, stafa ose zona e zgjedhur", never, b => b.DeletePicked(), () => Free() && (_b!.Bar is not null || _b.Zone is not null));
+        Add(ed, "n-fshi", "benkFshi", "Fshi", "Del: shufra, stafa, zona ose kuota e zgjedhur", never, b => b.DeletePicked(), () => Free() && (_b!.Bar is not null || _b.Zone is not null || _b.Note is not null));
         var kn = Group("Kontrolli"); Add(kn, "r-diagram", "benkDiagrama", "Diagrama", "Sa hekur duhet dhe sa ka përgjatë traut, sipër dhe poshtë", () => _b?.ShowDiagram == true, b => { b.ShowDiagram = !b.ShowDiagram; _cv.Fit(false); });
     }
 

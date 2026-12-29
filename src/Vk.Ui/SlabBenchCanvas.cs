@@ -85,7 +85,7 @@ sealed class SlabBenchCanvas : FrameworkElement
         if (_pan is { } was) { b.Pan(new P2(-(p.X - was.X), p.Y - was.Y) * (1 / (_u * _m.K))); _pan = p; return; }
         if (!_drag && !_pr.Contains(p)) { b.Leave(); Cursor = Cursors.Arrow; return; }
         var q = At(p); if (_drag) b.Drag(q, Tol, Free); else b.Move(q, Tol, Free);
-        if (!_drag) Cursor = b.Locked.Length > 0 ? Cursors.Arrow : b.Tool != SlabTool.Select ? Cursors.Cross : b.GripAt(q, Tol, SlabBench.Arm(_m)) is { } g ? Arrow(b, g) : b.HitAt(q, Tol).Id is { Length: > 0 } id ? b.Picked.Contains(id) ? Cursors.SizeAll : Cursors.Hand : Cursors.Arrow;
+        if (!_drag) Cursor = b.Locked.Length > 0 ? Cursors.Arrow : b.Tool != SlabTool.Select ? Cursors.Cross : b.GripAt(q, Tol, SlabBench.Arm(_m)) is { } g ? Arrow(b, g) : b.NoteAt(q, Tol).Length > 0 ? Cursors.SizeAll : b.HitAt(q, Tol).Id is { Length: > 0 } id ? b.Picked.Contains(id) ? Cursors.SizeAll : Cursors.Hand : Cursors.Arrow;
         InvalidateVisual(); Hinted?.Invoke();
     }
     /// <summary>Shigjeta e kapësit sipas drejtimit të shufrës në ekran.</summary>

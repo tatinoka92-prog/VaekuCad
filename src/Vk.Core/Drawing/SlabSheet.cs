@@ -705,7 +705,12 @@ public static class SlabSheet
         if (Studs(v)) PunchPlan(d, v, sc);
         JoistMarks(d, v, sc);
         ZoneLines(d, v, sc);
-        Rebar(d, v, sc);
+        // shënimet e inxhinierit nga dritarja "Armimi": kuotat para etiketave, që këto të mos bien mbi to
+        var on = new SlabNotes.On(p, v.D.Fl, v.D.Sets); var notes = SlabNotes.Of(p, v.D.Fl); var rows = v.Sets.Select(Edit.SlabBench.RowOf).ToHashSet();
+        var dims = notes.Where(n => !n.Label && rows.Contains(n.Row)).Select(n => (n, L: SlabNotes.Measure(on, n)!)).Where(x => x.L is not null).ToList();
+        if (dims.Count > 0) SlabNotes.Draw(d, dims, q => q * (1.0 / sc), 1.0 / sc, TH, _ => Layers.Dim);
+        var own = new Dictionary<SlabSet, P2>(); foreach (var n in notes) if (SlabNotes.LabelOf(on, n) is { } l && v.Sets.Contains(l.Set)) own[l.Set] = l.At;
+        Rebar(d, v, sc, own);
         ZoneNames(d, v, sc);
         d.Name = v.Add ? "plani i shtesave" : v.Both ? "plani X dhe Y" : v.DirX ? "plani X" : "plani Y";
         return d;
@@ -770,7 +775,7 @@ public static class SlabSheet
     }
 
     /// <summary>Shufrat e një pamjeje: përfaqësuesja, shpërndarja dhe etiketa për çdo pozicion.</summary>
-    static void Rebar(Drawing d, ViewSpec v, int sc)
+    static void Rebar(Drawing d, ViewSpec v, int sc, IReadOnlyDictionary<SlabSet, P2> hand)
     {
         double k = 1.0 / sc;
         P2 M(P2 q) => q * k;
@@ -798,7 +803,7 @@ public static class SlabSheet
         bool Straddles(IEnumerable<Box> bs) { var on = bs.SelectMany(Spots).Select(OnSlab).ToList(); return on.Contains(true) && on.Contains(false); }
         var own = new Dictionary<SlabSet, List<Box>>();
         // pozicionet e mëdha së pari: etiketat e tyre zënë vendet më të mira
-        var ordered = v.Sets.OrderBy(RoleOrder).ThenByDescending(s => s.Count).ThenBy(s => s.Bars[0].T).ToList();
+        var ordered = v.Sets.OrderBy(s => hand.ContainsKey(s) ? 0 : 1).ThenBy(RoleOrder).ThenByDescending(s => s.Count).ThenBy(s => s.Bars[0].T).ToList();
 
         // shufra përfaqësuese: afër mesit, por jo në vijë me fqinjin e të njëjtit rresht (mbivendosja duket)
         var reps = new List<(SlabSet S, SlabBar B)>();
@@ -911,8 +916,24 @@ public static class SlabSheet
                     Spread((q - w * (len / 2 + 0.6)).Dot(w) / k);
                 });
             }
+            // etiketa e vendosur nga inxhinieri: vendi i saj, ose pak më tej kur aty bie mbi një shkrim tjetër (në letër shkrimi është më i madh se te dritarja)
+            (List<Box> Boxes, Action Draw) Fixed(P2 c)
+            {
+                var g = SlabNotes.LabelShape(s, b.Pts.Select(M).ToList(), c, BR); var a = c - w * (g.Flip ? len - BR : BR); var e = a + w * len;
+                var boxes = Math.Abs(w.X) > 0.97 || Math.Abs(w.Y) > 0.97 ? new List<Box> { Geo.BoundsOf(new[] { a - n * BR, a + n * BR, e - n * BR, e + n * BR }).Inflate(0.2) } : Skewed(a + w * BR, e - w * (BR / 2));
+                return (boxes, () =>
+                {
+                    if (g.From is { } f) d.L(f, c + (f - c).Unit * BR, Layers.BarThin); d.Add(new Circle(c, BR, Layers.Bar)); d.Add(new Text(c, BR * 1.05, s.Nr.ToString(), Layers.Bar, HA.Center, VA.Middle, rot));
+                    d.Add(new Text(c + w * ((g.Flip ? -1 : 1) * (BR + 0.8)), TH, txt, Layers.Text, g.Flip ? HA.Right : HA.Left, VA.Middle, rot)); Spread((g.Flip ? e : a - w * 0.6).Dot(w) / k);
+                });
+            }
             var fr = new[] { 0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85 };
             (List<Box> Boxes, Action Draw)? chosen = null;
+            if (hand.TryGetValue(s, out var at))
+            {
+                var near = (from i in Enumerable.Range(-8, 17) from j in Enumerable.Range(-8, 17) select new P2(i, j)).OrderBy(q => q.Len).Select(q => Fixed(M(at) + q));
+                chosen = near.Where(c => !c.Boxes.Any(x => texts.Any(o => o.Overlaps(x, 0.1)))).Select(c => ((List<Box>, Action)?)c).FirstOrDefault() ?? Fixed(M(at)); chosen.Value.Draw(); occupied.AddRange(chosen.Value.Boxes); texts.AddRange(chosen.Value.Boxes); continue;
+            }
             foreach (double off in new[] { 0.5, 3.5, 6.5, 10, 14, 19, 25 })
             {
                 // vendi i parë i lirë: nga mesi i shufrës drejt skajeve

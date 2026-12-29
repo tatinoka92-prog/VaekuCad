@@ -97,8 +97,14 @@ public sealed class HandSlab
     public List<SlabMark> Gone { get; set; } = new();
     /// <summary>Vijat që ndajnë pllakën në zona me kënd të vetin; bosh = një kënd i vetëm për gjithë pllakën; null = si i vë programi.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<List<P2>>? Cuts { get; set; }
+    /// <summary>Etiketat dhe kuotat e inxhinierit (<see cref="SlabNote"/>): nuk janë armim.</summary>
+    [JsonIgnore] public List<SlabNote> Notes { get; private set; } = new();
+    [JsonPropertyName("notes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<SlabNote>? NotesOrNull { get => Notes.Count > 0 ? Notes : null; set => Notes = value ?? new(); }
+    /// <summary>Soleta armohet si e vë programi (shënimet nuk numërohen).</summary>
     [JsonIgnore] public bool Empty => Panels.All(q => q.Empty) && Sets.Count == 0 && Gone.Count == 0 && Cuts is null;
-    public HandSlab Copy() => new() { Key = Key, Label = Label, Panels = Panels.Select(q => q.Copy()).ToList(), Sets = Sets.Select(q => q.Copy()).ToList(), Gone = Gone.Select(q => q.Copy()).ToList(), Cuts = Cuts?.Select(q => q.ToList()).ToList() };
+    /// <summary>Nuk ka asgjë për t'u ruajtur: as armim me dorë, as shënime.</summary>
+    [JsonIgnore] public bool Blank => Empty && Notes.Count == 0;
+    public HandSlab Copy() => new() { Notes = Notes.Select(q => q.Copy()).ToList(), Key = Key, Label = Label, Panels = Panels.Select(q => q.Copy()).ToList(), Sets = Sets.Select(q => q.Copy()).ToList(), Gone = Gone.Select(q => q.Copy()).ToList(), Cuts = Cuts?.Select(q => q.ToList()).ToList() };
 }
 
 /// <summary>
@@ -146,11 +152,14 @@ public sealed class SlabNeed
 /// <summary>Zbatimi i armimit me dorë mbi projektimin e katit dhe matja e hekurit që është në të vërtetë te çdo vend.</summary>
 public static class SlabHand
 {
-    /// <summary>Armimi me dorë i soletave të këtij kati, me soletën e planit ku hyn (kati tip: soleta e njëjtë e katit tjetër).</summary>
-    public static List<(HandSlab Hand, PlanSheet.SlabEl Slab)> Of(VkProject p, PlanSheet.Floor fl)
+    /// <summary>
+    /// Armimi me dorë i soletave të këtij kati, me soletën e planit ku hyn (kati tip: soleta e njëjtë e katit tjetër). Me <paramref name="notes"/>
+    /// hyjnë edhe ato që kanë vetëm etiketa ose kuota.
+    /// </summary>
+    public static List<(HandSlab Hand, PlanSheet.SlabEl Slab)> Of(VkProject p, PlanSheet.Floor fl, bool notes = false)
     {
         var res = new List<(HandSlab, PlanSheet.SlabEl)>(); if (p.Manual.Slabs.Count == 0) return res; var by = fl.Slabs.Where(s => s.Id.Length > 0).GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First());
-        foreach (var h in p.Manual.Slabs.Where(h => !h.Empty))
+        foreach (var h in p.Manual.Slabs.Where(h => notes ? !h.Blank : !h.Empty))
         {
             if (by.TryGetValue(h.Key, out var s)) res.Add((h, s));
             else if (fl.Copies > 1 && fl.Slabs.FirstOrDefault(x => x.Id.Length > 0 && SlabChecks.Same(p, fl, x).Contains(h.Key)) is { } t && res.All(x => x.Item2 != t)) res.Add((h, t));

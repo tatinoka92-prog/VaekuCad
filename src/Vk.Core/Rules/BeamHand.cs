@@ -92,11 +92,17 @@ public sealed class HandBeam
     public int Spans { get; set; }
     public List<HandBar>? Bars { get; set; }
     public List<HandStirrups> Stirrups { get; set; } = new();
+    /// <summary>Kuotat e inxhinierit (<see cref="BeamDim"/>): nuk janë armim.</summary>
+    [JsonIgnore] public List<BeamDim> Notes { get; private set; } = new();
+    [JsonPropertyName("notes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<BeamDim>? NotesOrNull { get => Notes.Count > 0 ? Notes : null; set => Notes = value ?? new(); }
+    /// <summary>Trau armohet si e vë programi (kuotat nuk numërohen).</summary>
     [JsonIgnore] public bool Empty => Bars is null && Stirrups.Count == 0;
+    /// <summary>Nuk ka asgjë për t'u ruajtur: as armim me dorë, as kuota.</summary>
+    [JsonIgnore] public bool Blank => Empty && Notes.Count == 0;
     public HandBeam Copy()
     {
         var c = (HandBeam)MemberwiseClone();
-        c.Bars = Bars?.Select(b => b.Copy()).ToList(); c.Stirrups = Stirrups.Select(s => s.Copy()).ToList();
+        c.Bars = Bars?.Select(b => b.Copy()).ToList(); c.Stirrups = Stirrups.Select(s => s.Copy()).ToList(); c.Notes = Notes.Select(n => n.Copy()).ToList();
         return c;
     }
     public HandStirrups? Of(int span) => Stirrups.FirstOrDefault(s => s.Span == span);
@@ -256,7 +262,7 @@ public static class BeamHand
     public static int Of(RebarSet x) => x.Comment.StartsWith('z') && x.Comment.Split(':') is { Length: 3 } c && int.TryParse(c[0].AsSpan(1), out int i) ? i : -1;
     public static double Nominal(RebarSet x) => x.Comment.Split(':') is { Length: 3 } c && double.TryParse(c[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 ? v : x.Spacing;
 
-    static string LoopKey(List<RebarSet> sets) => string.Join("+", sets.Select(x => $"{x.Dia:0}{x.Shape}{Math.Round(x.Length)}").OrderBy(x => x));
+    internal static string LoopKey(List<RebarSet> sets) => string.Join("+", sets.Select(x => $"{x.Dia:0}{x.Shape}{Math.Round(x.Length)}").OrderBy(x => x));
 
     static HandLoop LoopOf(BeamLine ln, RebarSet x)
     {

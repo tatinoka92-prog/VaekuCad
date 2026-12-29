@@ -47,7 +47,7 @@ public sealed partial class SlabBench
     /// </summary>
     public Sheet Plan(double w, double h, out SlabMap map, double? top = null)
     {
-        var d = new Sheet("plani"); var m = map = Map(w, h, Math.Min(h, top ?? h)); double k = m.K; var a = m.From(new P2(0, 0)); var z = m.From(new P2(w, h)); var view = new Box(a.X, a.Y, z.X, z.Y); _reps.Clear(); _labels.Clear();
+        var d = new Sheet("plani"); var m = map = Map(w, h, Math.Min(h, top ?? h)); double k = m.K; var a = m.From(new P2(0, 0)); var z = m.From(new P2(w, h)); var view = new Box(a.X, a.Y, z.X, z.Y); _reps.Clear(); _labels.Clear(); _tags.Clear();
         List<P2> Poly(IReadOnlyList<P2> q) => WallBench.ClipPoly(q.Select(m.At).ToList(), -2, -2, w + 2, h + 2); bool In(IReadOnlyList<P2> q) => Geo.BoundsOf(q).Overlaps(view); void Fill(IReadOnlyList<P2> q, string layer) { var c = Poly(q); if (c.Count > 2) d.Add(new Hatch(c, layer)); }
         void Edge(IReadOnlyList<P2> q, string layer, double wide = 0) { for (int i = 0; i < q.Count; i++) if (WallBench.Clip(m.At(q[i]), m.At(q[(i + 1) % q.Count]), 0, 0, w, h) is { } s) d.Add(new PLine(new[] { s.A, s.B }, false, layer, wide)); }
         // ---- betoni: soletat, hapjet, trarët, muret dhe kolonat
@@ -77,7 +77,8 @@ public sealed partial class SlabBench
             var r = s.Bars[_reps[id]]; Draw(d, s, r, m, ink, on ? 0.7 : 0.5, w, h);
         }
         // ---- etiketat: të zgjedhurat dhe ato me më shumë hekur të parat; kur nuk ka vend del vetëm numri
-        foreach (var s in seen.OrderBy(s => _sel.Contains(IdOf(s)) ? 0 : 1).ThenByDescending(s => s.Weight)) Label(d, s, m, busy, view, w, h);
+        DrawDims(d, m, busy); var placed = seen.Select(s => (S: s, L: LabelFor(s))).Where(x => x.L is not null).ToDictionary(x => x.S, x => x.L!.Value);
+        foreach (var s in seen.OrderBy(s => placed.ContainsKey(s) ? 0 : _sel.Contains(IdOf(s)) ? 1 : 2).ThenByDescending(s => s.Weight)) Label(d, s, m, busy, view, w, h, placed.TryGetValue(s, out var at) ? at : null);
         // ---- kufijtë e zonave me kënd të vetin
         foreach (var c in Fd.Cuts) for (int i = 1; i < c.Pts.Count; i++) if (WallBench.Clip(m.At(c.Pts[i - 1]), m.At(c.Pts[i]), 0, 0, w, h) is { } x) d.Add(new PLine(new[] { x.A, x.B }, false, Layers.LiveDash, 0.7) { Note = "kufiri" });
         // ---- ku hekuri nuk mjafton
@@ -115,10 +116,14 @@ public sealed partial class SlabBench
         for (int i = 1; i < pts.Count; i++) if (WallBench.Clip(pts[i - 1], pts[i], 0, 0, w, h) is { } c) d.Add(new PLine(new[] { c.A, c.B }, false, ink, wide));
     }
 
-    void Label(Sheet d, SlabSet s, SlabMap m, List<Box> busy, Box view, double w, double h)
+    void Label(Sheet d, SlabSet s, SlabMap m, List<Box> busy, Box view, double w, double h, (SlabNote N, P2 At)? own = null)
     {
         string id = IdOf(s), ink = _sel.Contains(id) ? Layers.Live : Layers.Rebar, txt = s.Label(); bool on = ink == Layers.Live; var r = s.Bars[_reps[id]]; var u = s.W; var n = u.Perp; var (ra, re) = r.Long; if (WallBench.Clip(m.At(ra), m.At(re), 2, 2, w - 2, h - 2) is not { } vis) return; double len = (vis.B - vis.A).Len, rot = Math.Atan2(u.Y, u.X); if ((vis.B - vis.A).Dot(u) < 0) vis = (vis.B, vis.A);
         double tw = TextMetrics.Width(txt, Ts, on), full = 2 * Br + 0.8 + tw; double along = vis.A.Dot(u) + len / 2;
+        if (own is { } o)
+        {
+            var c = m.At(o.At); var g = DrawLabel(d, s, r, c, m, on || o.N.Id == _note ? Layers.Live : Layers.Rebar, true); busy.AddRange(PlanSheet.SegBoxes(g.C - g.U * (g.W / 2), g.C + g.U * (g.W / 2), Br * 2)); _tags.Add((o.N.Id, m.From(g.C), g.U, g.W / m.K, 2 * Br / m.K)); goto placed;
+        }
         foreach (int pass in on ? new[] { 0, 1, 2 } : new[] { 0, 1 })
         {
             bool whole = pass != 1; double lw = whole ? full : 2 * Br; if (!whole && len < 3) continue; foreach (double off in new[] { 0.5, 3.6 }) foreach (double f in new[] { 0.5, 0.35, 0.65, 0.2, 0.8 }) foreach (int side in new[] { 1, -1 })
@@ -149,13 +154,13 @@ public sealed partial class SlabBench
             var rows = q.Lines().ToList(); int step = Math.Max(1, rows.Count / 60); for (int i = 0; i < rows.Count; i += step) Path(q.Bent ? q.Verts(rows[i].T) : new[] { HandShape.Point(q, rows[i].T, rows[i].A), HandShape.Point(q, rows[i].T, rows[i].B) }, Layers.Live, false, i == rows.Count / 2 / step * step ? 0.7 : 0); Path(HandShape.Frame(q), Layers.LiveDash, true);
         }
         if (_drag is null && _ghost.Count == 0 && _tool == SlabTool.Select) foreach (var id in _sel.Take(40)) if (Form(id) is { } f) Path(HandShape.Frame(f), Layers.LiveDash, true);
-        double arm = Arm(m); var grips = Grips(arm); if (_drag is null or "a" or "b" or "0" or "1" && _ghost.Count == 0) foreach (var (kind, at) in grips) { var q = m.At(at); if (kind == "rot") { var f = Form(_sel[0])!; var e = m.At(HandShape.Point(f, (HandShape.T0(f) + HandShape.T1(f)) / 2, HandShape.B(f))); d.Add(new Line(e, q, Layers.LiveDash)); d.Add(new Circle(q, 1.4, Layers.White, true)); d.Add(new Circle(q, 1.4, Layers.Live)); d.Add(new Circle(q, 0.4, Layers.Live, true)); } else { var b = WallBench.Rect(q.X - 1, q.Y - 1, q.X + 1, q.Y + 1); d.Add(new Hatch(b, Layers.PlanMask)); d.Add(new PLine(b, true, Layers.Live, 0.3)); } }
+        DrawNew(d, m); double arm = Arm(m); var grips = Grips(arm); if (_drag is null or "a" or "b" or "0" or "1" && _ghost.Count == 0) foreach (var (kind, at) in grips) { var q = m.At(at); if (kind == "rot") { var f = Form(_sel[0])!; var e = m.At(HandShape.Point(f, (HandShape.T0(f) + HandShape.T1(f)) / 2, HandShape.B(f))); d.Add(new Line(e, q, Layers.LiveDash)); d.Add(new Circle(q, 1.4, Layers.White, true)); d.Add(new Circle(q, 1.4, Layers.Live)); d.Add(new Circle(q, 0.4, Layers.Live, true)); } else { var b = WallBench.Rect(q.X - 1, q.Y - 1, q.X + 1, q.Y + 1); d.Add(new Hatch(b, Layers.PlanMask)); d.Add(new PLine(b, true, Layers.Live, 0.3)); } }
         if (_drag == "dritare" && _moved && _at is { } wq) { var b = new[] { _from, new P2(wq.X, _from.Y), wq, new P2(_from.X, wq.Y) }; Path(b, wq.X >= _from.X ? Layers.Live : Layers.LiveDash, true); }
         if (Single(_tool)) { if (_pts.Count == 1 && _at is { } e) Path(new[] { _pts[0], e }, Layers.Live, false, 0.7); else if (_pts.Count == 2) Path(_pts, Layers.Live, false, 0.7); }
         else if (_tool == SlabTool.Poly && _pts.Count > 0) Path(!_bent && _at is { } pe ? _pts.Append(pe) : _pts, Layers.Live, false, 0.7);
         else if (_tool == SlabTool.Grid && _pts.Count == 1 && _at is { } g) { var w = Dirs((_pts[0] + g) / 2); var v = g - _pts[0]; Path(new[] { _pts[0], _pts[0] + w[0] * v.Dot(w[0]), g, _pts[0] + w[1] * v.Dot(w[1]) }, Layers.Live, true); }
         else if (_tool is SlabTool.Move or SlabTool.Copy or SlabTool.Mirror && _pts.Count == 1 && _at is { } t) Path(new[] { _pts[0], t }, Layers.LiveDash);
-        foreach (var q in _pts) Dot(q); if (_at is { } at0 && _tool != SlabTool.Select && _tool is not (SlabTool.Extra or SlabTool.Hole or SlabTool.Cut or SlabTool.Rotate)) { Dot(at0); if (_snap.Length > 0) Tag(at0, _snap); } else if (_drag is not null && _drag != "dritare" && _at is { } q0 && _snap.Length > 0) Tag(q0, _snap); else if (_tool == SlabTool.Rotate && _at is { } q1 && _snap.Length > 0) Tag(q1, _snap); return d;
+        foreach (var q in _pts) Dot(q); if (_at is { } at0 && _tool != SlabTool.Select && _tool is not (SlabTool.Extra or SlabTool.Hole or SlabTool.Cut or SlabTool.Rotate or SlabTool.Label) && !(_tool == SlabTool.Dim && _pb is not null)) { Dot(at0); if (_snap.Length > 0) Tag(at0, _snap); } else if (_drag is not null && _drag != "dritare" && _at is { } q0 && _snap.Length > 0) Tag(q0, _snap); else if (_tool == SlabTool.Rotate && _at is { } q1 && _snap.Length > 0) Tag(q1, _snap); return d;
         void Tag(P2 q, string t) { var c = m.At(q) + new P2(3, 4); double tw = TextMetrics.Width(t, Ts, true) + 1.6; d.Add(new Hatch(WallBench.Rect(c.X - 0.8, c.Y - 1.8, c.X + tw, c.Y + 1.8), Layers.PlanMask)); d.Add(Txt(c, t, Layers.Live, bold: true)); }
     }
     /// <summary>Largësia e rrethit të këndit nga skaji i grupit (mm plani).</summary>

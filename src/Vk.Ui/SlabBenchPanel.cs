@@ -31,7 +31,7 @@ sealed class SlabBenchPanel : BenchPanel
     protected override void Build()
     {
         if (_b is not { } b) return; var (kg, m2) = b.Steel(); Head($"{Title(b)} · {b.FloorName}", $"h={Num.Cm(b.S.H)} · {Num.F(kg, "0")} kg", b.Check(), $"hekuri {Num.F(m2, "0.0")} kg/m²", "");
-        if (b.One is { } s) { GroupCard(b, s); if (b.NeedOf(s) is { } n) NeedCard(b, n); } else if (b.Picked.Count > 1) ManyCard(b); bool any = b.Picked.Count > 0; if (!any && b.CanZone) ZoneCard(b); if (!any) MeshCard(b); Checks(b.Check().Lines, "Soleta nuk ka armim."); if (any) MeshCard(b); if (any && b.CanZone) ZoneCard(b); Own(b);
+        if (b.One is { } s) { GroupCard(b, s); if (b.NeedOf(s) is { } n) NeedCard(b, n); } else if (b.Picked.Count > 1) ManyCard(b); else if (b.Note is { } nt) NoteCard(b, nt); bool any = b.Picked.Count > 0; if (!any && b.CanZone) ZoneCard(b); if (!any) MeshCard(b); Checks(b.Check().Lines, "Soleta nuk ka armim."); if (any) MeshCard(b); if (any && b.CanZone) ZoneCard(b); Own(b);
     }
 
     UIElement Dias(string id, int now, IEnumerable<int> l, Action<int> set) => Chips(l.Append(now).Where(d => d > 0).Distinct().OrderBy(d => d).Select(d => ($"Ø{d}", $"{id}{d}", d == now, (Action)(() => set(d)))).ToArray());
@@ -58,6 +58,12 @@ sealed class SlabBenchPanel : BenchPanel
     static string Role(SlabSet s) => (s.Role == SlabSet.Mesh ? "rrjeta" : s.Role == SlabSet.Extra ? "shtesë" : s.Role == SlabSet.Trim ? "rreth hapjes" : s.Role == SlabSet.Integrity ? "integriteti mbi kolonë" : s.Role == SlabSet.Band ? "brezi transferues" : s.Role) + (s.Layer == SlabLayer.Top ? " sipër" : " poshtë");
     static FrameworkElement Gap(FrameworkElement e) { e.Margin = new Thickness(8, 0, 0, 0); return e; }
 
+    /// <summary>Etiketa ose kuota e zgjedhur.</summary>
+    void NoteCard(SlabBench b, SlabNote n)
+    {
+        if (n.Label) { var c = Card($"Etiketa e grupit {b.NoteSet?.Nr}", b.NoteSet?.Label() ?? "", Blue); c.Children.Add(Wrap("Tërhiqe në plan ku të duash: del aty edhe te fleta dhe ndjek grupin kur ai lëviz.", Ui.Sub, 11.5)); c.Children.Add(Foot(Btn("Kthe te vendi i programit", "solShenimFshi", false, () => b.DeleteNote(), "Del"), Btn("Zgjidh tjetër", "solShenimLer", false, () => b.Unpick(), "Esc"))); }
+        else { var c = Card("Kuotë", $"{Num.Cm5(b.NoteLength)} cm", Blue); c.Children.Add(Wrap("Matet vetë: kur elementet ose shufrat lëvizin, shifra ndryshon me to. Vijën e tërheq në plan.", Ui.Sub, 11.5)); c.Children.Add(Foot(Btn("Fshije", "solShenimFshi", false, () => b.DeleteNote(), "Del"), Btn("Zgjidh tjetër", "solShenimLer", false, () => b.Unpick(), "Esc"))); }
+    }
     void ManyCard(SlabBench b)
     {
         var l = b.Selected; var c = Card($"{l.Count} grupe", $"{l.Sum(s => s.Count)} shufra · {Num.F(l.Sum(s => s.Weight), "0")} kg", Blue); int Same(Func<SlabSet, double> f) => l.Select(f).Distinct().Count() == 1 ? (int)Math.Round(f(l[0])) : 0;

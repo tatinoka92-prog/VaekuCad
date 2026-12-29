@@ -22,8 +22,8 @@ public sealed partial class BeamBench
     public BarFace? DrawFace { get => _face; set { _face = value; Changed?.Invoke(); } }
 
     /// <summary>Lë vizatimin e nisur; mjeti mbetet.</summary>
-    public void Cancel() { _pts.Clear(); _dots.Clear(); _at = null; _secAt = null; _snap = ""; _drag = null; _card = -1; }
-    public bool Drawing => _pts.Count > 0 || _dots.Count > 0;
+    public void Cancel() { _pts.Clear(); _pins.Clear(); _dots.Clear(); _at = null; _secAt = null; _snap = ""; _drag = null; _card = -1; }
+    public bool Drawing => _pts.Count > 0 || _pins.Count > 0 || _dots.Count > 0;
     /// <summary>Prerja ku po zgjidhen shufrat e një stafe (−1 = asnjë).</summary>
     public int DotCard => _dots.Count > 0 ? _card : -1;
     /// <summary>Pika e parë është vënë: gjatësia mund të shkruhet.</summary>
@@ -41,7 +41,8 @@ public sealed partial class BeamBench
             string bar = $"{_count}Ø{_dia}", l = _at is { } a && _pts.Count > 0 ? $" · L = {Num.Cm(Math.Abs(a.S - _pts[^1].S))} cm" : "";
             return _tool switch
             {
-                BenchTool.Select => Bar is not null ? "Tërhiq skajet ose mesin e shufrës; Delete e fshin" : "Kliko një shufër, një zonë stafash ose një segment",
+                BenchTool.Dim => DimPrompt,
+                BenchTool.Select => Note is { } nt ? $"Kuota {Num.Cm5(LengthOf(nt))} cm: tërhiqe sipër ose poshtë traut; Delete e fshin" : Bar is not null ? "Tërhiq skajet ose mesin e shufrës; Delete e fshin" : "Kliko një shufër, një zonë stafash ose një segment",
                 BenchTool.Straight or BenchTool.Hook => _pts.Count == 0 ? $"{bar} {(_tool == BenchTool.Hook ? "me grepa" : "e drejtë")}: kliko pikën e parë (sipër ose poshtë në tra)" : $"Kliko pikën e dytë, ose shkruaj gjatësinë{l}",
                 BenchTool.Crank => _pts.Count switch { 0 => $"{bar} e përthyer: kliko fillimin", 1 => $"Kliko vendin ku kthen 45°{l}", _ => $"Kliko fundin{l}" },
                 BenchTool.U => _pts.Count == 0 ? $"{bar} në formë U: kliko anën e mbyllur" : $"Kliko fundin e krahëve, ose shkruaj gjatësinë{l}",
@@ -91,7 +92,7 @@ public sealed partial class BeamBench
         string? best = null; double at = double.MaxValue;
         foreach (var it in d.Items)
         {
-            if (it.Note is not { Length: > 0 } n) continue; int rank = n.StartsWith("pika") || n.StartsWith("rresht") ? 0 : n.StartsWith("prerja") ? 1 : n.StartsWith("shufra") ? 2 : n.StartsWith("stafa") ? 3 : n.StartsWith("kufi") ? 4 : n.StartsWith("zona") ? 5 : 9;
+            if (it.Note is not { Length: > 0 } n) continue; int rank = n.StartsWith("pika") || n.StartsWith("rresht") ? 0 : n.StartsWith("prerja") ? 1 : n.StartsWith("shufra") || n.StartsWith("kuote") ? 2 : n.StartsWith("stafa") ? 3 : n.StartsWith("kufi") ? 4 : n.StartsWith("zona") ? 5 : 9;
             double dist = it switch
             {
                 PLine l => Enumerable.Range(1, Math.Max(0, l.Pts.Count - 1)).Select(i => Columns.DistToSeg(q, l.Pts[i - 1], l.Pts[i])).Append(l.Closed && l.Pts.Count > 2 ? Columns.DistToSeg(q, l.Pts[^1], l.Pts[0]) : double.MaxValue).Min(),
@@ -121,6 +122,7 @@ public sealed partial class BeamBench
         {
             case BenchTool.Extra: if (Ln.SpanAt(s).I != _span) KeepTool(() => Span = Ln.SpanAt(s).I); return AddExtra(s, _count, _dia);
             case BenchTool.Zone: return SplitZone(Snap(s, ts, shift));
+            case BenchTool.Dim: return ClickDim(q, m, ts, shift);
             case BenchTool.Cut:
                 if (hit.Kind != "shufra") { Message = "Kliko mbi një shufër."; Changed?.Invoke(); return true; }
                 return CutAt(hit.Id, Snap(s, ts), !shift);
@@ -158,10 +160,11 @@ public sealed partial class BeamBench
         {
             case "shufra": Message = ""; Pick(hit.Id); return true;
             case "pika": Message = ""; Pick(hit.Id); return true;
+            case "kuote": PickNote(hit.Id); return true;
             case "zona": Message = ""; Pick(null, hit.Index); return true;
             case "stafa": Message = ""; int.TryParse(hit.Id, out int z); Pick(null, z, hit.Index); return true;
             case "hapesira": Message = ""; if (hit.Index == _span) Pick(null); else Span = hit.Index; return true;
-            default: if (Bar is null && Zone is null) return false; Pick(null); return true;
+            default: if (Bar is null && Zone is null && Note is null) return false; Pick(null); return true;
         }
     }
 
@@ -185,7 +188,7 @@ public sealed partial class BeamBench
     /// <summary>Enter: mbaron polilinjën ose stafën me kënde.</summary>
     public bool Enter() => _tool == BenchTool.Poly && _pts.Count >= 2 || _tool == BenchTool.Rhomb && _dots.Count >= 3 ? Finish() : false;
     /// <summary>Esc: së pari lë vizatimin, pastaj mjetin, pastaj zgjedhjen.</summary>
-    public void Escape() { if (Drawing) Cancel(); else if (_tool != BenchTool.Select) _tool = BenchTool.Select; else { Bar = null; Zone = null; Loop = null; } Message = ""; Changed?.Invoke(); }
+    public void Escape() { if (Drawing) Cancel(); else if (_tool != BenchTool.Select) _tool = BenchTool.Select; else { Bar = null; Zone = null; Loop = null; _dim = null; } Message = ""; Changed?.Invoke(); }
 
     bool Finish()
     {
@@ -298,7 +301,7 @@ public sealed partial class BeamBench
 
     public bool StartDrag(P2 q, BenchMap m, Sheet view, double tol)
     {
-        if (_tool != BenchTool.Select || Locked.Length > 0) return false; var g = GripAt(q, m, tol); if (g is null && HitAt(view, q, tol) is { Kind: "prerja" } c) g = new("prerja", c.Index, q); if (g is null) return false;
+        if (_tool != BenchTool.Select || Locked.Length > 0) return false; var g = GripAt(q, m, tol); if (g is null && HitAt(view, q, tol) is { Kind: "prerja" } c) g = new("prerja", c.Index, q); if (g is null && HitAt(view, q, tol) is { Kind: "kuote" } k) { if (_dim != k.Id) PickNote(k.Id); g = new("kuote", 0, q); } if (g is null) return false;
         _drag = g; _before = _hand; _dragFrom = m.S(q.X); if (Selected is { } b) (_dragS0, _dragS1) = (b.S0, b.S1); return true;
     }
     /// <summary>Gjatë tërheqjes armimi dhe kontrolli rillogariten menjëherë; lëshimi hyn te zbrapsja si një ndryshim i vetëm.</summary>
@@ -308,6 +311,7 @@ public sealed partial class BeamBench
         switch (g.Kind)
         {
             case "prerja": MoveCut(g.I, s); return;
+            case "kuote": if (Note is { } nt && Above(q, m) is var up && up != nt.Up) SetNoteSide(up, live: true); return;
             case "kufi": MoveBorder(g.I, Snap(s, ts, free), live: true); return;
             case "skaji": { double to = DragSnap(s, g.I == 0 ? _dragS1 : _dragS0, ts, free); Edit("", (_, b) => Reshape(b, g.I == 0 ? Math.Min(to, _dragS1 - 100) : _dragS0, g.I == 0 ? _dragS1 : Math.Max(to, _dragS0 + 100)), live: true); return; }
             case "mesi": { double d = Math.Round((s - _dragFrom) / 50) * 50; if (free) d = s - _dragFrom; double now = Selected?.S0 ?? _dragS0; var (lo, hi) = Limits(Selected?.Data.Dia ?? _dia); d = Math.Clamp(d, lo - _dragS0, hi - _dragS1); Edit("", (_, b) => Slide(b, _dragS0 + d - now), live: true); return; }
@@ -318,17 +322,17 @@ public sealed partial class BeamBench
     /// <summary>Esc gjatë tërheqjes: armimi kthehet si ishte.</summary>
     public void CancelDrag() { if (_drag is null) return; _drag = null; _snap = ""; if (_before is { } h && !ReferenceEquals(h, _hand)) { _hand = h; Put(); } _before = null; Message = ""; Changed?.Invoke(); }
     /// <summary>Delete: shufra, stafa ose zona e zgjedhur.</summary>
-    public bool DeletePicked() => Bar is not null ? Delete() : Zone is { } z ? Loop is { } l ? RemoveLoop(z, l) : RemoveZone(z) : false;
+    public bool DeletePicked() => Note is not null ? DeleteNote() : Bar is not null ? Delete() : Zone is { } z ? Loop is { } l ? RemoveLoop(z, l) : RemoveZone(z) : false;
     public void EndDrag()
     {
         if (_drag is null) return; var g = _drag.Value; _drag = null; _snap = "";
-        if (g.Kind != "prerja" && _before is not null && !ReferenceEquals(_before, _hand)) { _undo.Add(_before); _redo.Clear(); string t = Selected is { } b && g.Kind != "kufi" ? $"{b.Text} L={Num.Cm(b.Length)}" : "Zonat e stafave " + string.Join(" + ", Stirrups().Zones.Select((_, k) => Num.Cm(Math.Round(ZoneLen(k))))); Message = $"{t} · {Verdict(_span)}"; } _before = null; Changed?.Invoke();
+        if (g.Kind != "prerja" && _before is not null && !ReferenceEquals(_before, _hand)) { _undo.Add(_before); _redo.Clear(); string t = g.Kind == "kuote" ? $"Kuota {(Note?.Up == true ? "sipër" : "poshtë")}" : Selected is { } b && g.Kind != "kufi" ? $"{b.Text} L={Num.Cm(b.Length)}" : "Zonat e stafave " + string.Join(" + ", Stirrups().Zones.Select((_, k) => Num.Cm(Math.Round(ZoneLen(k))))); Message = $"{t} · {Verdict(_span)}"; } _before = null; Changed?.Invoke();
     }
 
     /// <summary>Miu mbi pamje pa u tërhequr: pika e kapur për pamjen e gjallë.</summary>
     public void Move(P2 q, BenchMap m, double tol, bool free = false)
     {
-        if (_tool == BenchTool.Select) { _at = null; return; } double s = m.S(q.X); _at = (Snap(s, tol / m.K, free), q.Y / m.Ky); if (_pts.Count == 0 && Lines(_tool)) _drawFace = FaceAt(s, q.Y, m);
+        if (_tool == BenchTool.Select) { _at = null; return; } double s = m.S(q.X); if (_tool == BenchTool.Dim) { var pin = PinAt(s, q.Y, tol / m.K, free); _at = (NotesAt.S(pin) ?? s, q.Y / m.Ky); return; } _at = (Snap(s, tol / m.K, free), q.Y / m.Ky); if (_pts.Count == 0 && Lines(_tool)) _drawFace = FaceAt(s, q.Y, m);
     }
     public void Leave() { _at = null; _secAt = null; _snap = ""; }
 
@@ -340,6 +344,7 @@ public sealed partial class BeamBench
         var d = new Sheet("gjallë");
         foreach (var g in Grips(m)) { double a = g.Kind == "kufi" ? 0.9 : 1.1; d.Add(new Hatch(new[] { new P2(g.At.X - a, g.At.Y - a), new P2(g.At.X + a, g.At.Y - a), new P2(g.At.X + a, g.At.Y + a), new P2(g.At.X - a, g.At.Y + a) }, g.Kind == "kufi" ? Layers.Live : Layers.White)); d.Add(new PLine(new[] { new P2(g.At.X - a, g.At.Y - a), new P2(g.At.X + a, g.At.Y - a), new P2(g.At.X + a, g.At.Y + a), new P2(g.At.X - a, g.At.Y + a) }, true, Layers.Live)); }
         if (_drag is { Kind: "skaji" or "mesi" } && Selected is { } sel) Tag(d, new P2(Math.Clamp((m.X(sel.S0) + m.X(sel.S1)) / 2, 12, m.W - 12), (Sp.Off - Sp.H / 2) * m.Ky), $"L = {Num.Cm(sel.Length)}");
+        if (_tool == BenchTool.Dim && _pins.Count > 0) { if (_at is { } p) DrawPins(d, m, new P2(m.X(p.S), p.Y * m.Ky)); return d; }
         if (_at is not { } at) return d; double x = m.X(at.S), yb = (Sp.Off - Sp.H) * m.Ky, yt = Sp.Off * m.Ky; if (x < 0 || x > m.W) return d;
         if (_snap.Length > 0) { d.Add(new Line(new P2(x, yb - 4), new P2(x, yt + 4), Layers.LiveDash)); d.Add(new Text(new P2(x + 1, yt + 5.0), Ts, _snap, Layers.Live, HA.Left, VA.Bottom)); }
         if (_tool == BenchTool.Zone) { d.Add(new Line(new P2(x, yb), new P2(x, yt), Layers.Live)); Tag(d, new P2(x, yb - 3.4), $"{Num.Cm(Math.Abs(at.S - Sp.Face0))} | {Num.Cm(Math.Abs(Sp.Face1 - at.S))}"); return d; }

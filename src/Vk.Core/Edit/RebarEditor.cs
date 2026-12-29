@@ -306,10 +306,10 @@ public sealed class EditSession
     void PutHand(ManualFile m)
     {
         // rrjetat e vëna dikur nga paneli (vk_manual "soletë") janë brenda të dhënave të reja: hyrja e vjetër hiqet
-        if (HandSlabs is not null && Kind == SlabDesign.Kind) { var own = HandSlabs.Select(h => h.Key).ToHashSet(); m.Slabs.RemoveAll(s => own.Contains(s.Key)); m.Slabs.AddRange(HandSlabs.Where(h => !h.Empty).Select(h => h.Copy())); foreach (var k in own) m.Set(SlabDesign.Kind, k, new Dictionary<string, string>(), ""); }
+        if (HandSlabs is not null && Kind == SlabDesign.Kind) { var own = HandSlabs.Select(h => h.Key).ToHashSet(); m.Slabs.RemoveAll(s => own.Contains(s.Key)); m.Slabs.AddRange(HandSlabs.Where(h => !h.Blank).Select(h => h.Copy())); foreach (var k in own) m.Set(SlabDesign.Kind, k, new Dictionary<string, string>(), ""); }
         if (HandWalls is not null && Kind == WallDetailer.Kind) { var own = HandWalls.Select(h => h.Key).ToHashSet(); m.Walls.RemoveAll(w => own.Contains(w.Key)); m.Walls.AddRange(HandWalls.Where(h => !h.Empty).Select(h => h.Copy())); }
         if (Hand is null || Kind != BeamDetailer.Kind) return; var keys = Hand.Select(h => h.Key).ToHashSet();
-        m.Beams.RemoveAll(b => keys.Contains(b.Key)); m.Beams.AddRange(Hand.Where(h => !h.Empty).Select(h => h.Copy()));
+        m.Beams.RemoveAll(b => keys.Contains(b.Key)); m.Beams.AddRange(Hand.Where(h => !h.Blank).Select(h => h.Copy()));
     }
 
     /// <summary>A ka specifikime të tipit (me akse të tjera) që përfshijnë këtë kolonë – ndryshimi prek edhe ato.</summary>

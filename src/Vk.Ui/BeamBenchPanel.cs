@@ -29,7 +29,7 @@ sealed class BeamBenchPanel : BenchPanel
     protected override string? Lock => _b?.Locked;
     protected override void Build()
     {
-        if (_b is not { } b) return; Head(b); _copy.Guard = Guard; _copy.Done = Done; _copy.List = () => ReferenceEquals(_b, b) && (_copy.Open || b.Also.Count > 0) ? Copies(b) : null; Live.Children.Add(_copy); if (b.Selected is { } bar) BarCard(b, bar); Stirrups(b); if (b.Selected is null) Bars(b); Checks(b.Check(b.Span).Lines, "Segmenti nuk ka armim."); Own(b);
+        if (_b is not { } b) return; Head(b); _copy.Guard = Guard; _copy.Done = Done; _copy.List = () => ReferenceEquals(_b, b) && (_copy.Open || b.Also.Count > 0) ? Copies(b) : null; Live.Children.Add(_copy); if (b.Selected is { } bar) BarCard(b, bar); if (b.Note is { } dim) NoteCard(b, dim); Stirrups(b); if (b.Selected is null) Bars(b); Checks(b.Check(b.Span).Lines, "Segmenti nuk ka armim."); Own(b);
         Fields.IsEnabled = !b.HandBars; Note.Text = b.HandBars ? "Shufrat e këtij trau i ke ndryshuar me dorë: vlerat e programit nuk i prekin më. \"Kthe shufrat\" i kthen te ato të programit." : "Këto vlera ndryshojnë armimin që bën programi vetë, në të gjitha segmentet.";
     }
 
@@ -53,6 +53,12 @@ sealed class BeamBenchPanel : BenchPanel
     void Head(BeamBench b)
     {
         Head(b.SpanMark, b.SpanText(b.Span), b.Check(b.Span), b.Steel(b.Span).PerM3, b.Sp.Req.Known ? "" : EditView.NoForcesText);
+    }
+    /// <summary>Kuota e zgjedhur: ana dhe fshirja.</summary>
+    void NoteCard(BeamBench b, BeamDim n)
+    {
+        var c = Card("Kuotë", $"{Num.Cm5(b.LengthOf(n))} cm", Color.FromRgb(21, 101, 192)); c.Children.Add(Ui.Row("Del", Chips(("sipër", "kuotaSiper", n.Up, () => b.SetNoteSide(true)), ("poshtë", "kuotaPoshte", !n.Up, () => b.SetNoteSide(false))), null, LabelW));
+        c.Children.Add(Wrap("Matet vetë: kur shufra, zona ose kolona ndryshon, shifra ndryshon me të.", Ui.Sub, 11.5)); var f = Line(Btn("Fshije", "kuotaFshi", false, () => b.DeleteNote(), "Del"), Btn("Zgjidh tjetër", "kuotaLer", false, () => b.Pick(null), "Esc")); f.Margin = new Thickness(0, 6, 0, 0); c.Children.Add(f);
     }
     // ================================================================= shufra e zgjedhur
 

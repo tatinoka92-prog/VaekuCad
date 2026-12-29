@@ -133,7 +133,7 @@ public sealed partial class BeamBench
             d.Add(new Text(new P2(x + 1.1, t + 3.0), Ts, $"{i + 1}", Layers.Rebar, HA.Left, VA.Middle, 0, true) { Note = note });
         }
         // ---- akset dhe kuota aks–aks
-        double yd = down - 5.8, ya = up + 6.5;
+        up += DrawDims(d, m, up + 0.8, +1, w); down -= DrawDims(d, m, down - 5.0, -1, w); double yd = down - 5.8, ya = up + 6.5;
         foreach (var z in Ln.Supports.Where(z => z.S > _s0 && z.S < _s1 && z.Kind != SupportKind.Knee))
         {
             double x = X(z.S); d.Add(new Line(new P2(x, yd - 1), new P2(x, ya - 3.2), Layers.Grid)); if (z.Grid.Length > 0) Bubble(d, new P2(x, ya), z.Grid, 3.2, Layers.ConcEdge, Layers.Text);

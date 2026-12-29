@@ -83,6 +83,9 @@ sealed class SlabBenchView : Grid
         T(sh, "r-p-hapje", "solHapje", "Rreth hapjes", "Një klik brenda hapjes: shufra diagonale te qoshet, poshtë dhe sipër; pranë një qosheje: vetëm aty", SlabTool.Hole, () => _b!.Fl.Slabs.Any(s => s.Holes.Count > 0));
         var zn = _rib.Group("Rrjeta");
         T(zn, "r-p-zone", "solZona", "Kufi zonash", "Radieri dhe soleta pa trarë mbi dy rrjeta aksesh: vizato kufirin ku shufrat ndryshojnë drejtim; aty mbivendosen me l0", SlabTool.Zone, () => _b!.Fl.Slabs.Any(_b.Zonable));
+        var sn = _rib.Group("Shënime");
+        T(sn, "r-n-etikete", "solEtikete", "Etiketë", "Kliko shufrat, pastaj ku del etiketa e tyre; del aty edhe te fleta. Etiketën e vendosur e tërheq me maus, Delete e kthen te vendi i programit", SlabTool.Label);
+        T(sn, "r-n-kuote", "solKuote", "Kuotë", "Dy pika (qoshe, faqe, akse, skaje shufrash), pastaj ku del vija. Ndjek elementet dhe shufrat kur lëvizin; Shift = drejt nga pika te pika", SlabTool.Dim);
         var ed = _rib.Group("Ndrysho", true);
         T(ed, "n-zgjidh", "solZgjidh", "Zgjidh", "Kliko shufrat, ose tërhiq dritare zgjedhjeje; Ctrl shton, dyklik = të gjitha me të njëjtin pozicion (Esc)", SlabTool.Select);
         T(ed, "n-leviz", "solLeviz", "Zhvendos", "Pika e nisjes, pastaj ku shkon, ose shkruaj largësinë", SlabTool.Move);
@@ -91,7 +94,7 @@ sealed class SlabBenchView : Grid
         T(ed, "n-pasqyro", "solPasqyro", "Pasqyro", "Dy pika të boshtit; origjinali mbetet", SlabTool.Mirror);
         T(ed, "n-shtrij", "solZgjat", "Zgjat", "Kliko shufrat pranë skajit, pastaj deri ku shkon", SlabTool.Stretch);
         T(ed, "n-prit", "solPrit", "Prit", "Kliko shufrat ku priten; dy pjesët mbivendosen me l0 (Shift = pa mbivendosje)", SlabTool.Cut);
-        Add(ed, "n-fshi", "solFshi", "Fshi", "Del", never, b => b.DeletePicked(), () => Free() && (_b!.Picked.Count > 0 || _b.Cut >= 0));
+        Add(ed, "n-fshi", "solFshi", "Fshi", "Del", never, b => b.DeletePicked(), () => Free() && (_b!.Picked.Count > 0 || _b.Cut >= 0 || _b.Note is not null));
         Add(ed, "n-zbraps", "solZbraps", "Zbraps", "Ctrl+Z", never, b => b.Undo(), () => _b?.CanUndo == true);
         Add(ed, "n-perserit", "solPerserit", "Përsërit", "Ctrl+Y", never, b => b.Redo(), () => _b?.CanRedo == true);
     }

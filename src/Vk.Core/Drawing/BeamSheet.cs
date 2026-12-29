@@ -43,6 +43,20 @@ public static class BeamSheet
         public double Lo => First ? double.NegativeInfinity : S0;
         public double Hi => Last ? double.PositiveInfinity : S1;
         public bool Has(double s) => s >= S0 - 0.5 && s <= S1 + 0.5;
+        /// <summary>
+        /// Pjesa e një kuote a–b që del në këtë rresht: e plotë kur përtej ndarjes mbetet pak (te rreshti ku ka mesin), përndryshe deri te aksi i
+        /// ndarjes, dhe vazhdimi me shifrën e vet te rreshti tjetër.
+        /// </summary>
+        public (double A, double B)? Share(double a, double b)
+        {
+            const double small = 600; double c = (a + b) / 2; if (b <= Lo + 1 || a >= Hi - 1) return null; double In(double lo, double hi) => Math.Min(b, hi) - Math.Max(a, lo);
+            foreach (var (cut, left) in new[] { (Lo, false), (Hi, true) })
+            {
+                if (double.IsInfinity(cut) || a >= cut - 1 || b <= cut + 1) continue; double here = left ? In(a, cut) : In(cut, b), there = b - a - here;
+                if (here < small && (there >= small || (left ? c >= cut : c < cut))) return null; if (there >= small) { if (left) b = cut; else a = cut; }
+            }
+            return (a, b);
+        }
         public bool HasSpan(BeamSpan sp) => sp.Mid > S0 && sp.Mid < S1;
         /// <summary>Copa ose stafa i përket pjesës ku bie mesi i saj.</summary>
         public bool Owns(double s) => (First || s >= S0) && (Last || s < S1);
@@ -820,7 +834,7 @@ public static class BeamSheet
         }
 
         // ---- poshtë trarit (si Objekti D): zinxhiri i zonave të stafave, krehri me një dhëmb për çdo stafë, "(nr) StØ8/10"
-        var zones = new List<(double A, double B, string Nr, string T)>();
+        var zones = new List<(double A, double B, double S0, double S1, string Nr, string T)>();
         var marks = new List<double> { seg.S0 };
         double prev = seg.S0;
         foreach (var sp in ln.Spans.Where(seg.HasSpan))
@@ -832,16 +846,23 @@ public static class BeamSheet
                             .OrderBy(x => x.Item1).ToList();
             double f0 = sp.Left is null ? sp.S0 : sp.Face0, f1 = sp.Right is null ? sp.S1 : sp.Face1;
             if (f0 > prev + 1) marks.Add(f0);
+            double Step(RebarSet x) => double.TryParse(x.Comment.Split(':') is { Length: 3 } cc ? cc[2] : Num.F(x.Spacing), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var vv) ? vv : x.Spacing;
+            // kufiri i dy zonave: stafa e fundit e zonës më të dendur, si te dritarja "Armimi" (BeamHand.SnapStirrups), që shifrat të jenë të njëjta
+            // (dy zona me të njëjtat stafa dhe të njëjtin hap janë një zonë te dritarja: këtu ndahen në mes, që trau simetrik të dalë simetrik)
+            double Border(int i)
+            {
+                var (u, v) = (runs[i - 1], runs[i]); double su = Step(u.Sets[0]), sv = Step(v.Sets[0]);
+                return Num.Round(su == sv && BeamHand.LoopKey(u.Sets) == BeamHand.LoopKey(v.Sets) ? (u.Item2 + v.S0) / 2 : su <= sv ? u.Item2 : v.S0, 10);
+            }
             for (int i = 0; i < runs.Count; i++)
             {
-                double a = i == 0 ? f0 : Num.Round((runs[i - 1].Item2 + runs[i].S0) / 2, 10);
-                double b = i == runs.Count - 1 ? f1 : Num.Round((runs[i].Item2 + runs[i + 1].S0) / 2, 10);
+                double a = i == 0 ? f0 : Border(i);
+                double b = i == runs.Count - 1 ? f1 : Border(i + 1);
                 if (i > 0) marks.Add(a);
                 var set = runs[i].Sets[0];
-                string nom = set.Comment.Split(':') is { Length: 3 } cc ? cc[2] : Num.F(set.Spacing);
-                double sv = double.TryParse(nom, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var vv) ? vv : set.Spacing;
+                double sv = Step(set);
                 string nrs = string.Join("+", runs[i].Sets.Select(z => z.Mark).Distinct());
-                zones.Add((a, b, nrs, $"StØ{Num.F(set.Dia)}/{Num.F(sv / 10, "0.#")}"));
+                zones.Add((a, b, runs[i].S0, runs[i].Item2, nrs, $"StØ{Num.F(set.Dia)}/{Num.F(sv / 10, "0.#")}"));
             }
             marks.Add(f1);
             prev = f1;
@@ -855,9 +876,9 @@ public static class BeamSheet
         double yComb = yBot - 8.6;
         foreach (var z in zones)
         {
-            var inZone = stS.Where(s => s >= z.A - 1 && s <= z.B + 1).ToList();
+            var inZone = stS.Where(s => s >= z.S0 - 1 && s <= z.S1 + 1).ToList();
             if (inZone.Count == 0) continue;
-            d.L(new P2(X(Math.Max(z.A, inZone.Min()) ) - 0.3, yComb), new P2(X(Math.Min(z.B, inZone.Max())) + 0.3, yComb), Layers.Thin);
+            d.L(new P2(X(inZone.Min()) - 0.3, yComb), new P2(X(inZone.Max()) + 0.3, yComb), Layers.Thin);
             foreach (var s in inZone) d.L(new P2(X(s), yComb), new P2(X(s), yComb + 1.6), Layers.Thin);
         }
         // etiketat "(nr) StØ8/10" nën krehër, në rreshta pa mbivendosje; e zhvendosura merr vijë udhëzuese
@@ -903,7 +924,10 @@ public static class BeamSheet
         var side = pcs.Where(x => x.Part == BeamPart.Side && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         List<Piece> Fits(string part) => pcs.Where(x => x.Part == part && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
         // vijat vertikale që kalojnë nëpër rreshta: akset dhe skajet e copave që mbivendosen
-        List<double> Verts(IEnumerable<Piece> q) => ln.Supports.Select(x => X(x.S)).Concat(q.SelectMany(x => new[] { X(x.A), X(x.B) })).ToList();
+        // kuotat e inxhinierit nga dritarja "Armimi": rreshta të vet jashtë shufrave
+        var (note, notes) = BeamNotes.Of(p, g, r); var dimT = note.Rows(notes, true, seg.Share); var dimB = note.Rows(notes, false, seg.Share);
+        List<double> Verts(IEnumerable<Piece> q) => ln.Supports.Select(x => X(x.S)).Concat(q.SelectMany(x => new[] { X(x.A), X(x.B) }))
+            .Concat((q.Any(x => x.Part is BeamPart.TopCont or BeamPart.TopLayer2) ? dimT : dimB).SelectMany(o => o).SelectMany(o => new[] { X(o.A), X(o.B) })).ToList();
         // kuota e mbivendosjes me copën para saj, në rreshtin e copës
         (double, double)? LapOf(Piece pc, params List<Piece>[] seqs)
         {
@@ -917,7 +941,7 @@ public static class BeamSheet
         for (int i = 0; i < botRows.Count; i++)
             foreach (var pc in botRows[i]) PieceRow(d, pc, yb0 - i * RowP, X, k, +1, seg, W(pc), Verts(bot.Concat(bot2)), LapOf(pc, bot, bot2));
         LapDims(d, bot, i => yb0 - i * RowP, X, es, W); LapDims(d, bot2, i => yb0 - (bot.Count + i) * RowP, X, es, W);
-        double yAx = yb0 - Math.Max(1, botRows.Count) * RowP + 1.0;
+        double yAx = yb0 - Math.Max(1, botRows.Count) * RowP + 1.0, yDimB = yAx - 2.0; yAx -= dimB.Count * RowDim;
 
         // ---- copat sipër: shkallë-shkallë (copa e fundit më afër trarit), shtesat sipër tyre
         var top = pcs.Where(x => x.Part == BeamPart.TopCont && win.ContainsKey(x)).OrderBy(x => x.A).ToList();
@@ -941,7 +965,9 @@ public static class BeamSheet
         double yTop = yt0 + Math.Max(1, topRows.Count) * RowP;
 
         // ---- akset: rrathët sipër dhe poshtë, vija pikë-vijë nëpër gjithë pamjen, zinxhiri i akseve
-        double yBubT = yTop + 3.5, yBubB = yAx - 9.0;
+        double yBubT = yTop + 3.5 + dimT.Count * RowDim, yBubB = yAx - 9.0;
+        NoteDims(d, dimT, i => yTop + 1.0 + i * RowDim, X, es, ln, s => RowOf(topRows, s, i => yt0 + i * RowP) ?? yUp + 0.6);
+        NoteDims(d, dimB, i => yDimB - i * RowDim, X, es, ln, s => RowOf(botRows, s, i => yb0 - i * RowP) ?? yBelow);
         var axes = ln.Supports.Where(s => (s.Grid.Length > 0 || s.Kind != SupportKind.None) && seg.Has(s.S)).ToList();
         foreach (var s in axes)
         {
@@ -1147,6 +1173,22 @@ public static class BeamSheet
             d.L(new P2(X(b), y0), new P2(X(b), y1), Layers.Thin);
             d.L(new P2(X(a), yOf(i - 1)), new P2(X(a), y1), Layers.Thin);
             d.Add(new Dim(new P2(X(a), y1), new P2(X(b), y1), -3.4, es, Layers.Dim));
+        }
+    }
+
+    /// <summary>Hapi i rreshtave të kuotave të inxhinierit (mm në fletë).</summary>
+    const double RowDim = 5.0;
+    /// <summary>Rreshti (y) i copës që fillon ose mbaron te s; null kur aty nuk ka skaj shufre.</summary>
+    static double? RowOf(List<List<Piece>> rows, double s, Func<int, double> y) { for (int i = 0; i < rows.Count; i++) if (rows[i].Any(q => Math.Abs(q.A - s) < 15 || Math.Abs(q.B - s) < 15)) return y(i); return null; }
+    /// <summary>Kuotat e inxhinierit: vija zgjatëse nga skaji i shufrës (përndryshe nga trau), e ndërprerë te shkrimet, dhe rreshti i kuotave.</summary>
+    static void NoteDims(Drawing d, List<List<(BeamDim N, double A, double B)>> rows, Func<int, double> yOf, Func<double, double> X, int es, BeamLine ln, Func<double, double> from)
+    {
+        if (rows.Count == 0) return; var axes = ln.Supports.Select(z => X(z.S)).ToList(); var texts = new List<Box>(); foreach (var t in d.Items) if (t is Text x) { var b = Box.Empty; x.Extend(ref b); texts.Add(b.Inflate(0.4)); } else if (t is Dim q) texts.Add(q.TextBox.Inflate(0.3)); else if (t is Circle c) texts.Add(new Box(c.C.X - c.R, c.C.Y - c.R, c.C.X + c.R, c.C.Y + c.R));
+        // një vijë zgjatëse për çdo vend, deri te rreshti më i largët ku duhet
+        foreach (var g in rows.SelectMany((q, i) => q.SelectMany(o => new[] { (S: o.A, I: i), (S: o.B, I: i) })).GroupBy(o => Math.Round(X(o.S), 2))) { double s = g.First().S; foreach (var (a, b) in Edit.BeamBench.Gaps(X(s), from(s), yOf(g.Max(o => o.I)), texts)) d.L(new P2(X(s), a), new P2(X(s), b), Layers.Thin); }
+        for (int i = 0; i < rows.Count; i++)
+        {
+            double y = yOf(i); var l = rows[i].OrderBy(q => q.A).Select(q => new Dim(new P2(X(q.A), y - 1.2), new P2(X(q.B), y - 1.2), 1.2, es, Layers.Dim)).Select(q => q with { Shift = Edit.BeamBench.Aside(q.A.X, q.B.X, TextMetrics.Width(q.Value, q.TextH), axes) }).ToList(); int n0 = d.Items.Count; d.DimRow(l); l = d.Items.Skip(n0).OfType<Dim>().ToList(); texts.AddRange(l.Select(q => q.TextBox));
         }
     }
 

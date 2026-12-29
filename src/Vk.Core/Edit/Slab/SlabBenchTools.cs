@@ -21,8 +21,8 @@ public sealed partial class SlabBench
     public static bool Draws(SlabTool t) => t is SlabTool.Straight or SlabTool.Hook or SlabTool.U or SlabTool.Poly or SlabTool.Grid or SlabTool.Extra or SlabTool.Hole;
     static bool Single(SlabTool t) => t is SlabTool.Straight or SlabTool.Hook or SlabTool.U;
 
-    public void Cancel() { _pts.Clear(); _at = null; _snap = ""; _base = ""; _over = null; _drag = null; _moved = false; _ghost = new(); _line = null; _bent = false; }
-    public bool Drawing => _pts.Count > 0 || _drag is not null;
+    public void Cancel() { _pts.Clear(); _at = null; _snap = ""; _base = ""; _over = null; _drag = null; _moved = false; _ghost = new(); _line = null; _bent = false; _new = null; _of = ""; _pa = _pb = null; }
+    public bool Drawing => _pts.Count > 0 || _of.Length > 0 || _drag is not null;
     public bool Dragging => _drag is not null;
 
     /// <summary>Çfarë pritet nga përdoruesi (rreshti poshtë pamjes).</summary>
@@ -47,6 +47,8 @@ public sealed partial class SlabBench
         SlabTool.Stretch => _base.Length == 0 ? "Kliko shufrat pranë skajit që do zgjatet ose shkurtohet" : $"Kliko deri ku shkon skaji{Snapped}",
         SlabTool.Cut => $"Kliko shufrat ku priten; mbivendosja l0 del vetë · Shift = pa mbivendosje{Snapped}",
         SlabTool.Zone => _pts.Count == 0 ? $"Kufi zonash: kliko fillimin te skaji i pllakës{Snapped}" : $"Kliko fundin te skaji tjetër, ose një kthesë; Enter e mbaron{Snapped}",
+        SlabTool.Label or SlabTool.Dim => NotePrompt,
+        _ when Note is { } nt => nt.Label ? $"Etiketa e grupit {NoteSet?.Nr}: tërhiqe ku të duash; Delete e kthen te vendi i programit" : $"Kuota {Num.Cm5(NoteLength)} cm: tërhiqe vijën; Delete e fshin{Snapped}",
         _ when Cut >= 0 => $"Kufiri i zonave: tërhiqe paralel ose nga kulmet; Shift te mesi e thyen; Delete i bashkon zonat{Snapped}",
         _ => One is { } s ? $"Grupi {s.Nr} · {s.Label()}: tërhiqe, ose kap katrorët blu dhe rrethin e këndit" : _sel.Count > 1 ? $"{_sel.Count} grupe: ndryshoji djathtas, tërhiqi ose Delete" : Panel >= 0 ? CanZone ? "Rrjeta dhe këndi i zonës ndryshojnë djathtas" : "Rrjeta e panelit ndryshon djathtas" : "Kliko shufrat, një panel, ose tërhiq dritare zgjedhjeje",
     };
@@ -104,7 +106,7 @@ public sealed partial class SlabBench
 
     public bool Click(P2 q, double tol, bool shift = false, bool ctrl = false)
     {
-        Message = ""; if (_tool == SlabTool.Select && !ctrl && CutNear(q, tol * 0.6) is >= 0 and var ck) { PickCut(ck); return true; } if (_tool == SlabTool.Select || Locked.Length > 0) { var (id, pi) = HitAt(q, tol); if (id.Length > 0) { Pick(id, ctrl); return true; } if (ctrl) return false; if (pi >= 0) { PickPanel(pi); return true; } Unpick(); return false; }
+        Message = ""; if (_tool == SlabTool.Select && !ctrl && NoteAt(q, tol) is { Length: > 0 } nid) { PickNote(nid); return true; } if (_tool == SlabTool.Select && !ctrl && CutNear(q, tol * 0.6) is >= 0 and var ck) { PickCut(ck); return true; } if (_tool == SlabTool.Select || Locked.Length > 0) { var (id, pi) = HitAt(q, tol); if (id.Length > 0) { Pick(id, ctrl); return true; } if (ctrl) return false; if (pi >= 0) { PickPanel(pi); return true; } Unpick(); return false; }
         if (_tool is SlabTool.Move or SlabTool.Copy or SlabTool.Rotate or SlabTool.Mirror && _sel.Count == 0) { var (id, _) = HitAt(q, tol); if (id.Length == 0) return Say("Kliko mbi shufrat."); Pick(id); return true; }
         switch (_tool)
         {
@@ -115,6 +117,8 @@ public sealed partial class SlabBench
             case SlabTool.Poly:
                 if (_bent) return FinishBent(Reach(q)); { var p = Knee(q, tol, shift); if (_pts.Count > 1 && (p - _pts[^1]).Len < Math.Max(60, tol / 2)) return CloseBent(); if (_pts.Count > 0 && (p - _pts[^1]).Len < 60) return Say("Brinja është shumë e shkurtër."); if (_pts.Count >= 40) return CloseBent(); _pts.Add(p); Changed?.Invoke(); return true; }
             case SlabTool.Zone: return ClickCut(q, tol, shift);
+            case SlabTool.Label: return ClickLabel(q, tol, shift);
+            case SlabTool.Dim: return ClickDim(q, tol, shift);
             case SlabTool.Grid: if (_pts.Count == 0) { _pts.Add(Snap(q, tol, shift)); Changed?.Invoke(); return true; } { var a = _pts[0]; var b = Snap(q, tol, shift); Cancel(); return AddGrid(a, b); }
             case SlabTool.Extra: return AddExtra(q, Math.Max(tol, 150));
             case SlabTool.Hole: return AddCorners(q, Math.Max(tol, 300));
@@ -313,11 +317,11 @@ public sealed partial class SlabBench
     /// <summary>Nis tërheqjen e një kapëseje, të grupit nën miun, ose të dritares së zgjedhjes kur nuk ka gjë poshtë.</summary>
     public bool StartDrag(P2 q, double tol, double arm)
     {
-        if (_tool != SlabTool.Select) return false; if (GripAt(q, tol, arm) is { } g) { StartGhost(g, q); return true; } if (CutNear(q, tol * 0.6) is >= 0 and var ck) { if (ck != Cut || Locked.Length > 0) return false; var l = Fd.Cuts[ck].Pts; StartGhost($"kufi:s{Enumerable.Range(1, l.Count - 1).MinBy(i => Geo.DistToSeg(q, l[i - 1], l[i]))}", q); return true; } var (id, _) = HitAt(q, tol); if (id.Length > 0 && _sel.Contains(id) && Locked.Length == 0) { StartGhost("body", q); return true; } if (id.Length > 0) return false; _drag = "dritare"; _from = q; _moved = false; _at = q; return true;
+        if (_tool != SlabTool.Select) return false; if (GripAt(q, tol, arm) is { } g) { StartGhost(g, q); return true; } if (Locked.Length == 0 && NoteAt(q, tol) is { Length: > 0 } nid) { if (nid != _note) PickNote(nid); StartNote(q); return true; } if (CutNear(q, tol * 0.6) is >= 0 and var ck) { if (ck != Cut || Locked.Length > 0) return false; var l = Fd.Cuts[ck].Pts; StartGhost($"kufi:s{Enumerable.Range(1, l.Count - 1).MinBy(i => Geo.DistToSeg(q, l[i - 1], l[i]))}", q); return true; } var (id, _) = HitAt(q, tol); if (id.Length > 0 && _sel.Contains(id) && Locked.Length == 0) { StartGhost("body", q); return true; } if (id.Length > 0) return false; _drag = "dritare"; _from = q; _moved = false; _at = q; return true;
     }
     public void Drag(P2 q, double tol, bool free)
     {
-        if (_drag is not { } g) return; if (!_moved && (q - _from).Len < tol / 2) return; _moved = true; _at = q; if (g == "dritare") { Changed?.Invoke(); return; } if (g.StartsWith("kufi")) { DragCut(g, q, tol, free); Changed?.Invoke(); return; }
+        if (_drag is not { } g) return; if (!_moved && (q - _from).Len < tol / 2) return; _moved = true; _at = q; if (g == "dritare") { Changed?.Invoke(); return; } if (g == "shenim") { DragNote(q, tol, free); Changed?.Invoke(); return; } if (g.StartsWith("kufi")) { DragCut(g, q, tol, free); Changed?.Invoke(); return; }
         _ghost = _sel.Select(id => (Id: id, Q: Form(id)!)).Where(x => x.Q is not null).Select(x => (x.Id, x.Q.Copy())).ToList(); if (_ghost.Count == 0) return; var f = _ghost[0].Q;
         if (g == "body") { var o = HandShape.Point(f, HandShape.T0(f), HandShape.A(f)); var p = Snap(o + (q - _from), tol, free); var v = _snap.Length > 0 ? p - o : Round(q - _from, f, free); foreach (var (_, x) in _ghost) x.At += v; Changed?.Invoke(); return; }
         if (g == "rot") { double a = TurnTo(q, free); HandShape.Turn(f, HandShape.Mid(f), a - HandShape.Deg(f)); Changed?.Invoke(); return; }
@@ -340,9 +344,9 @@ public sealed partial class SlabBench
     /// <summary>Lëshimi i miut: ndryshimi hyn si një hap i zbrapsjes. Dritarja majtas→djathtas merr grupet e plota, djathtas→majtas edhe ato që i prek.</summary>
     public bool EndDrag(bool ctrl = false)
     {
-        if (_drag is not { } g) return false; bool moved = _moved; var ghost = _ghost; var line = _line; string said = _snap; var from = _from; var to = _at ?? _from; Cancel();
+        if (_drag is not { } g) return false; bool moved = _moved; var ghost = _ghost; var line = _line; var note = _new; string said = _snap; var from = _from; var to = _at ?? _from; Cancel();
         if (g == "dritare") { if (!moved) return Click(from, _lastTol, false, ctrl); PickAll(InWindow(from, to), ctrl); return true; } if (!moved) { Changed?.Invoke(); return false; }
-        if (g.StartsWith("kufi")) return EndCut(line, said.Length > 0 && g[5] == 's' ? $"Kufiri {said}" : "Kufiri u ndryshua");
+        if (g == "shenim") return note is not null && EndNote(note); if (g.StartsWith("kufi")) return EndCut(line, said.Length > 0 && g[5] == 's' ? $"Kufiri {said}" : "Kufiri u ndryshua");
         int i = 0; return Change(g == "body" ? "U zhvendos" : g == "rot" ? $"Këndi {Num.F(ghost[0].Q.Ang, "0.#")}°" : g.Length == 1 && g is "0" or "1" ? $"{ghost[0].Q.N} copa" : $"Gjatësia {Num.Cm(HandShape.Len(ghost[0].Q))} cm", q => { var s = ghost[i++].Q; q.At = s.At; q.Ang = s.Ang; q.L = s.L; q.Count = s.Count; q.S = s.S; q.Rows = s.Rows; q.Path = s.Path; q.Cut = s.Cut; q.Leg0 = s.Leg0; q.Leg1 = s.Leg1; return null; });
     }
     double _lastTol = 50;
@@ -366,6 +370,7 @@ public sealed partial class SlabBench
             case SlabTool.Poly: if (_bent) { _at = q; double d = Reach(q); _ghost = new() { ("", Bent(d)) }; _snap = $"{_ghost[0].Q.N} copa"; } else { _at = Knee(q, tol, free); if (_pts.Count > 0 && (_at.Value - _pts[^1]).Len > 50) _snap = $"{Num.Cm((_at.Value - _pts[^1]).Len)} cm{(_snap.Length > 0 ? ", " + _snap : "")}"; } break;
             case SlabTool.Grid: _at = Snap(q, tol, free); break;
             case SlabTool.Zone: _at = CutPoint(q, tol, free); break;
+            case SlabTool.Label or SlabTool.Dim: MoveNote(q, tol, free); break;
             case SlabTool.Move or SlabTool.Copy when _sel.Count > 0: if (_pts.Count == 0) { _at = Snap(q, tol, free); break; } { var v = Vector(q, tol, free); _at = _pts[0] + v; _ghost = _sel.Select(id => { var c = Form(id)!.Copy(); c.At += v; return (id, c); }).ToList(); _snap = $"{Num.Cm(v.Len)} cm{(_snap.Length > 0 ? ", " + _snap : "")}"; break; }
             case SlabTool.Rotate when _sel.Count > 0: { var c0 = HandShape.Mid(Form(_sel[0])!); double a = TurnTo(q, free), d = a - HandShape.Deg(Form(_sel[0])!); _ghost = _sel.Select(id => { var c = Form(id)!.Copy(); HandShape.Turn(c, _sel.Count > 1 ? c0 : HandShape.Mid(c), d); return (id, c); }).ToList(); break; }
             case SlabTool.Mirror when _sel.Count > 0: if (_pts.Count == 0) { _at = Snap(q, tol, free); break; } { var u = Aim(_pts[0], q, free); _at = _pts[0] + u * (q - _pts[0]).Dot(u); if ((q - _pts[0]).Len > 50) _ghost = _sel.Select(id => { var c = Form(id)!.Copy(); HandShape.Mirror(c, _pts[0], u); return (id, c); }).ToList(); break; }
@@ -374,7 +379,7 @@ public sealed partial class SlabBench
         }
         Changed?.Invoke();
     }
-    public void Leave() { if (_drag is not null || _at is null && _over is null) return; _at = null; _over = null; _snap = ""; if (_pts.Count == 0) _ghost = new(); Changed?.Invoke(); }
+    public void Leave() { if (_drag is not null || _at is null && _over is null) return; _at = null; _over = null; _snap = ""; if (_pts.Count == 0) _ghost = new(); _new = null; Changed?.Invoke(); }
 
     /// <summary>Vlera e shkruar poshtë: gjatësia (mm) e shufrës ose e zhvendosjes, zona e shpërndarjes; te rrotullimi gradët.</summary>
     public bool TypeValue(double v)
@@ -395,6 +400,6 @@ public sealed partial class SlabBench
     /// <summary>Esc: lë vizatimin, pastaj mjetin, pastaj zgjedhjen; false kur nuk mbeti gjë për të lënë.</summary>
     public bool Escape()
     {
-        if (_pts.Count > 0 || _drag is not null || _base.Length > 0) { Cancel(); Message = ""; Changed?.Invoke(); return true; } if (_tool != SlabTool.Select) { Tool = SlabTool.Select; return true; } if (_sel.Count > 0 || Panel >= 0 || Cut >= 0) { Unpick(); return true; } return false;
+        if (_pts.Count > 0 || _drag is not null || _base.Length > 0 || _of.Length > 0) { Cancel(); Message = ""; Changed?.Invoke(); return true; } if (_tool != SlabTool.Select) { Tool = SlabTool.Select; return true; } if (_sel.Count > 0 || Panel >= 0 || Cut >= 0 || Note is not null) { Unpick(); return true; } return false;
     }
 }
