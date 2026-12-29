@@ -77,6 +77,7 @@ sealed class SlabBenchView : Grid
         T(sh, "r-h-drejt", "solDrejt", "Drejt", "Kliko fillimin, fundin (ose shkruaj gjatësinë) dhe pastaj deri ku shpërndahet; Enter = me numrin e copave poshtë", SlabTool.Straight);
         T(sh, "r-h-grep", "solGrep", "Me grep", "Si shufra e drejtë, me këmbë te fundi (skaji i soletës)", SlabTool.Hook);
         T(sh, "r-h-u", "solU", "U", "Shufër me këmbë në të dy anët, me lartësinë e soletës", SlabTool.U);
+        T(sh, "r-h-poli", "solPoli", "Polilinjë", "Shufër e përkulur në plan: kliko kulmet, Enter e mbaron, pastaj deri ku shpërndahet. Te qoshet ndjek skajin e soletës me shtresën mbrojtëse; Ctrl+Z heq kulmin e fundit", SlabTool.Poly);
         T(sh, "r-p-rrjete", "solRrjete", "Rrjetë", "Dy qoshe: rrjetë shtesë në të dy drejtimet, sipas akseve të panelit, e prerë te skajet dhe hapjet", SlabTool.Grid);
         T(sh, "r-p-shtese", "solShtese", "Shtesë", "Një klik mbi traun, murin ose kolonën: shufrat dalin vetë 0.25·ln në çdo anë", SlabTool.Extra);
         T(sh, "r-p-hapje", "solHapje", "Rreth hapjes", "Një klik brenda hapjes: shufra diagonale te qoshet, poshtë dhe sipër; pranë një qosheje: vetëm aty", SlabTool.Hole, () => _b!.Fl.Slabs.Any(s => s.Holes.Count > 0));
@@ -104,7 +105,7 @@ sealed class SlabBenchView : Grid
         IsEnabled = true; bool before = _fill; _fill = true; static Visibility V(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
         try
         {
-            _title.Text = b.FloorText; _under.IsChecked = b.Under; _rib.Look(); bool draw = b.Locked.Length == 0 && SlabBench.Draws(b.Tool), bar = b.Tool is SlabTool.Straight or SlabTool.Hook or SlabTool.U, type = bar || b.Tool is SlabTool.Move or SlabTool.Copy or SlabTool.Rotate;
+            _title.Text = b.FloorText; _under.IsChecked = b.Under; _rib.Look(); bool draw = b.Locked.Length == 0 && SlabBench.Draws(b.Tool), bar = b.Tool is SlabTool.Straight or SlabTool.Hook or SlabTool.U or SlabTool.Poly, type = bar || b.Tool is SlabTool.Move or SlabTool.Copy or SlabTool.Rotate;
             _valueBox.Visibility = V(type); _diaBox.Visibility = V(draw); _countBox.Visibility = V(bar); _stepBox.Visibility = V(draw && b.Tool != SlabTool.Hole); _layerBox.Visibility = V(bar || b.Tool == SlabTool.Grid);
             var list = b.Dias.Append(b.Dia).Distinct().OrderBy(q => q).ToList(); if (!_dia.Items.OfType<int>().SequenceEqual(list)) { _dia.Items.Clear(); foreach (int q in list) _dia.Items.Add(q); } _dia.SelectedItem = b.Dia; _layer.SelectedIndex = b.Top ? 1 : 0;
             if (!_count.IsKeyboardFocusWithin) _count.Text = b.Count.ToString(); if (!_step.IsKeyboardFocusWithin) _step.Text = Num.Cm5(b.Step);

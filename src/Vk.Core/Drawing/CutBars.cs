@@ -263,9 +263,9 @@ public static class CutBars
             foreach (var lv in fd.Fl.Levels)
             {
                 double dz = lv.Elev - fd.Fl.Levels[0].Elev; if (lv.Elev < z0 || lv.Elev > z1) continue;
-                foreach (var set in fd.Sets)
+                foreach (var set in fd.Sets.SelectMany(s => s.Pieces()))
                 {
-                    CutRun? rr = null;
+                    CutRun? rr = null; bool turn = set.Hand.Length > 0 && set.Bars.Any(b => b.LegS != 0 || b.LegE != 0) && fd.Sets.Any(s => s.Bent && s.Hand == set.Hand);
                     foreach (var b in set.Bars)
                         foreach (var leg in m.Legs)
                         {
@@ -278,7 +278,7 @@ public static class CutBars
                             rr ??= Slab(fd, set, s, part, run); rr.Lens.Add(Num.Round(b.Length, 10));
                             if (dot) { rr.Dots.Add((new P2(at.X, z), set.Dia)); continue; }
                             var (q0, q1, l0, l1) = a.X < e.X ? (a, e, b.LegS, b.LegE) : (e, a, b.LegE, b.LegS); double s0 = Math.Max(q0.X, leg.S0), s1 = Math.Min(q1.X, leg.S0 + leg.L);
-                            rr.Lines.Add((new P2(s0, z), new P2(s1, z), set.Dia)); if (l0 != 0 && q0.X >= leg.S0) rr.Lines.Add((new P2(s0, z), new P2(s0, z + l0), set.Dia)); if (l1 != 0 && q1.X <= leg.S0 + leg.L) rr.Lines.Add((new P2(s1, z), new P2(s1, z + l1), set.Dia));
+                            rr.Lines.Add((new P2(s0, z), new P2(s1, z), set.Dia)); if (l0 != 0 && !turn && q0.X >= leg.S0) rr.Lines.Add((new P2(s0, z), new P2(s0, z + l0), set.Dia)); if (l1 != 0 && !turn && q1.X <= leg.S0 + leg.L) rr.Lines.Add((new P2(s1, z), new P2(s1, z + l1), set.Dia));
                         }
                 }
             }

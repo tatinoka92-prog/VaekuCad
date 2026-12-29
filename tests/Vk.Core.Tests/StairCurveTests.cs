@@ -87,6 +87,16 @@ public class StairCurveTests
     }
 
     [Fact]
+    public void Bars_longer_than_12_m_are_split_and_every_sketch_has_its_length()
+    {
+        // e njëjta helikoidale, 2.2 herë më e gjerë: shufrat e jashtme dalin mbi 12 m
+        var p = Demo.StairTypes(); foreach (var e in p.Elements.Where(e => e.Mark == "SHK6")) { var c = new P2(e.Outline.Average(q => q.X), e.Outline.Average(q => q.Y)); P3 K(P3 q) => new(c.X + (q.X - c.X) * 2.2, c.Y + (q.Y - c.Y) * 2.2, q.Z); e.Outline = e.Outline.Select(K).ToList(); e.Path = e.Path.Select(K).ToList(); e.P1 = K(e.P1); e.P2 = K(e.P2); }
+        var all = StairCurve.Run(p, R).Where(c => c.F.Helical).ToList(); Assert.NotEmpty(all); int split = 0;
+        foreach (var c in all) foreach (var s in c.Sets.Where(s => s.Bar.Runs is not null)) { Assert.All(s.Bar.Runs!, x => Assert.True(x.Length <= 12000)); Assert.Equal(s.Bar.Length, SlabBar.Len(s.Bar.Sketch), 1.0); Assert.Equal(s.Lines.Count, s.Bar.Count); }
+        foreach (var c in all) split += c.Sets.Where(s => s.Bar.Runs is not null).GroupBy(s => s.Bar.Name).Count(g => g.Count() > 1); Assert.True(split > 0);
+    }
+
+    [Fact]
     public void Walls_beside_the_turned_flight_carry_it_and_the_rule_can_leave_them_out()
     {
         var c = Assert.Single(StairCurve.Run(Turned(true), R)); Assert.False(c.F.Helical); Assert.Equal(2, c.F.Turns.Count); Assert.Equal(3, c.F.Legs.Count);

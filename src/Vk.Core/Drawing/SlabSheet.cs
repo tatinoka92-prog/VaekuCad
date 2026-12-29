@@ -591,7 +591,7 @@ public static class SlabSheet
     static Drawing? ExtraDetail(VkProject p, SlabFloorDesign fd, Urim r)
     {
         var pd = fd.Panels.FirstOrDefault(x => x.P.S.Kind == SlabKind.Raft);
-        var ex = fd.Sets.Where(IsRaftExtra).ToList();
+        var ex = fd.Sets.Where(s => IsRaftExtra(s) && !s.Bent).ToList();
         if (pd is null || ex.Count == 0) return null;
         bool Crosses(SlabSet s, PlanSheet.CutEl c) => s.Bars.Any(b => Geo.Inside(c.Poly, b.S + s.W * Math.Clamp((c.C - b.S).Dot(s.W), 0, (b.E - b.S).Len)));
         // kolona me shtesë X; kur ka mundësi edhe Y; përndryshe muri ose drejtimi tjetër nuk vizatohet
@@ -829,10 +829,10 @@ public static class SlabSheet
             var b = repOf[s];
             var pts = new List<P2>();
             if (b.LegS != 0) pts.Add(M(b.S) + s.N * (b.LegS * k));
-            pts.Add(M(b.S)); pts.Add(M(b.E));
+            pts.AddRange(b.Pts.Select(M));
             if (b.LegE != 0) pts.Add(M(b.E) + s.N * (b.LegE * k));
             d.Add(new PLine(pts, false, Layers.Bar));
-            own[s] = PlanSheet.SegBoxes(M(b.S), M(b.E), 0.3).ToList();
+            own[s] = Enumerable.Range(1, b.Pts.Count - 1).SelectMany(i => PlanSheet.SegBoxes(M(b.Pts[i - 1]), M(b.Pts[i]), 0.3)).ToList();
             occupied.AddRange(own[s]);
         }
 
@@ -848,12 +848,14 @@ public static class SlabSheet
             double rot = Math.Atan2(w.Y, w.X);
             string txt = s.Label();
             double tw = TextMetrics.Width(txt, TH), len = 2 * BR + 0.8 + tw;
-            var pa = M(b.S); var pb = M(b.E);
+            var (la, lb) = b.Long; if ((lb - la).Dot(w) < 0) (la, lb) = (lb, la); var pa = M(la); var pb = M(lb);
             double bl = (pb - pa).Len;
             // vija e shpërndarjes: nga shufra e parë te e fundit, aty ku nis etiketa
             void Spread(double along)
             {
                 if (s.Count <= 1) return;
+                // polilinja: nga brinja e gjatë e shufrës së parë te ajo e së fundit
+                if (s.Bent) { var (a0, e0) = s.Bars[0].Long; var (a1, e1) = s.Bars[^1].Long; var q0 = M(a0 + (e0 - a0) * 0.12); var q1 = M(a1 + (e1 - a1) * 0.12); d.L(q0, q1, Layers.BarThin); var tk = (q1 - q0).Unit.Rot(Math.PI / 4) * 0.7; foreach (var q in new[] { q0, q1 }) d.L(q - tk, q + tk, Layers.BarThin); occupied.AddRange(PlanSheet.SegBoxes(q0, q1, 0.3)); return; }
                 double lo = s.Bars.Max(x => Math.Min(x.S.Dot(w), x.E.Dot(w))), hi = s.Bars.Min(x => Math.Max(x.S.Dot(w), x.E.Dot(w)));
                 if (hi - lo > 100) along = Math.Clamp(along, lo + 50, hi - 50);
                 else if (lo < hi) along = (lo + hi) / 2;
@@ -1430,7 +1432,7 @@ public static class SlabSheet
                     while (at < sch.Rows.Count)
                     {
                         double gap = cols[c].Count > 0 ? Gap : 0;
-                        int can = (int)Math.Floor((left - gap - head) / rowH), rest = sch.Rows.Count - at;
+                        int can = 0, rest = sch.Rows.Count - at; double room = left - gap - head + 1e-6; while (can < rest && Blocks.RowH(sch.Rows[at + can], rowH) is var q && q <= room) { room -= q; can++; }
                         // jo bisht me 1–2 rreshta në fund të kolonës
                         if (can < Math.Min(3, rest))
                         {
@@ -1441,7 +1443,7 @@ public static class SlabSheet
                         int take = Math.Min(can, rest);
                         if (rest - take is > 0 and < 3 && take >= 6) take -= 3 - (rest - take);
                         cols[c].Add((sch, at == 0 ? title : title + " (vazhdim)", at, take));
-                        left -= gap + head + take * rowH; at += take;
+                        left -= gap + head + sch.Rows.Skip(at).Take(take).Sum(q => Blocks.RowH(q, rowH)); at += take;
                     }
                 }
                 return cols;

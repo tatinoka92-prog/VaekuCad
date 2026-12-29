@@ -19,7 +19,21 @@ public enum SlabEnd { Edge, Cont, Lip, Free, Hole, Lap }
 /// (shumëfish i 5 cm). T = pozicioni tërthor (përgjatë N të bashkësisë).
 /// </summary>
 public sealed record SlabBar(double T, P2 S, P2 E, double LegS, double LegE, double Length,
-                             SlabEnd KS = SlabEnd.Free, SlabEnd KE = SlabEnd.Free, bool Split = false);
+                             SlabEnd KS = SlabEnd.Free, SlabEnd KE = SlabEnd.Free, bool Split = false)
+{
+    /// <summary>Shufra e përkulur në plan (mjeti "Polilinjë"): kulmet ndërmjet S dhe E; null = e drejtë.</summary>
+    public IReadOnlyList<P2>? Via { get; init; }
+    public bool Bent => Via is { Count: > 0 };
+    /// <summary>Vija në plan nga fillimi te fundi, me kulmet.</summary>
+    public IReadOnlyList<P2> Pts => Bent ? Via!.Prepend(S).Append(E).ToList() : new[] { S, E };
+    /// <summary>Brinja më e gjatë: drejtimi i shufrës në plan dhe vendi i etiketës.</summary>
+    public (P2 A, P2 B) Long { get { if (!Bent) return (S, E); var p = Pts; int k = 1; for (int i = 2; i < p.Count; i++) if ((p[i] - p[i - 1]).Len > (p[k] - p[k - 1]).Len + 1) k = i; return (p[k - 1], p[k]); } }
+    /// <summary>Mesi i shufrës, përgjatë saj.</summary>
+    public P2 Mid => Bent ? Along(Pts, Len(Pts) / 2) : (S + E) / 2;
+    public static double Len(IReadOnlyList<P2> p) { double s = 0; for (int i = 1; i < p.Count; i++) s += (p[i] - p[i - 1]).Len; return s; }
+    /// <summary>Pika në largësinë <paramref name="s"/> nga fillimi i vijës.</summary>
+    public static P2 Along(IReadOnlyList<P2> p, double s) { for (int i = 1; i < p.Count; i++) { double l = (p[i] - p[i - 1]).Len; if (s <= l || i == p.Count - 1) return l < 1e-9 ? p[i] : p[i - 1] + (p[i] - p[i - 1]) * (s / l); s -= l; } return p[^1]; }
+}
 
 /// <summary>Një pozicion (bashkësi shufrash të njëjta me hap të njëtrajtshëm) i rrjetës, i shtesës ose i hapjes.</summary>
 public sealed class SlabSet
@@ -48,18 +62,45 @@ public sealed class SlabSet
     public double LegE => Bars[0].LegE;
     /// <summary>Plani X (shufrat më afër horizontales) ose Y.</summary>
     public bool DirX => Math.Abs(W.X) >= Math.Abs(W.Y) - 1e-9;
-    public string Shape => ((LegS != 0 ? 1 : 0) + (LegE != 0 ? 1 : 0)) switch { 0 => "drejt", 1 => "L", _ => "U" };
+    /// <summary>Shufra të përkulura në plan (polilinjë).</summary>
+    public bool Bent => Bars.Count > 0 && Bars[0].Bent;
+    /// <summary>Forma e shufrave të përkulura në plan: vizatohet në tabelë si duket nga sipër.</summary>
+    public const string Flat = "kënde";
+    public string Shape => Bent ? Flat : ((LegS != 0 ? 1 : 0) + (LegE != 0 ? 1 : 0)) switch { 0 => "drejt", 1 => "L", _ => "U" };
     /// <summary>
     /// Çelësi i pozicionit: shufrat e njëjta (Ø, forma, L, këmbët) marrin të njëjtin numër; te L=var kur e gjithë seria e gjatësive
     /// është e njëjtë (p.sh. dy anët simetrike të një harku).
     /// </summary>
-    public string Key => $"{(Var ? "var" + string.Join(",", Bars.Select(b => Math.Round(b.Length)).OrderBy(l => l)) : Bars[0].Length)}|{Dia}|{Layer}|{Math.Abs(LegS) + Math.Abs(LegE)}|{Math.Sign(LegS + LegE)}|{Role}";
+    public string Key => $"{(Var ? "var" + string.Join(",", Bars.Select(b => Math.Round(b.Length)).OrderBy(l => l)) : Bars[0].Length)}|{Dia}|{Layer}|{Math.Abs(LegS) + Math.Abs(LegE)}|{Math.Sign(LegS + LegE)}|{Role}{(Bent ? "|" + Form(Bars[0].Pts) : "")}";
+    /// <summary>Forma në plan pa vendin dhe drejtimin e saj: brinjët dhe kthesat, e njëjtë nga të dy skajet.</summary>
+    static string Form(IReadOnlyList<P2> p)
+    {
+        string Of(IReadOnlyList<P2> q, int sg) { var l = new List<string>(); for (int i = 1; i < q.Count; i++) { var v = q[i] - q[i - 1]; l.Add($"{Math.Round(v.Len / 10)}"); if (i + 1 < q.Count) { var u = q[i + 1] - q[i]; l.Add($"<{sg * (int)Math.Round(Math.Atan2(v.Cross(u), v.Dot(u)) * 180 / Math.PI)}"); } } return string.Join(" ", l); }
+        var back = p.Reverse().ToList(); return new[] { Of(p, 1), Of(p, -1), Of(back, 1), Of(back, -1) }.Min(StringComparer.Ordinal)!;      // e kthyer përmbys është e njëjta shufër
+    }
+    /// <summary>
+    /// Brinjët e drejta të grupit, secila si grup më vete me hapin e saj të vërtetë: kështu matet hekuri që mban çdo drejtim. Te kthesa shufra
+    /// vazhdon, prandaj pjesa tjetër e saj vlen si këmbë (ankorim).
+    /// </summary>
+    public IEnumerable<SlabSet> Pieces()
+    {
+        if (!Bent) { yield return this; yield break; }
+        var f = Bars[0].Pts; double all = SlabBar.Len(f), at = 0; var step = Count > 1 ? Bars[1].S - Bars[0].S : new P2(0, 0);
+        for (int i = 1; i < f.Count; i++)
+        {
+            double l = (f[i] - f[i - 1]).Len, before = at; at += l; if (l < 1) continue; var u = (f[i] - f[i - 1]).Unit; var w = u.Canon; double s = Count > 1 ? Math.Max(20, Math.Abs(step.Cross(u))) : S;
+            var q = new SlabSet { Layer = Layer, Role = Role, W = w, Dia = Dia, S = s, Panel = Panel, Hand = Hand, Nr = Nr }; bool flip = w.Dot(u) < 0;
+            foreach (var b in Bars) { var p = b.Pts; var (a, e, l0, l1) = flip ? (p[i], p[i - 1], all - at, before) : (p[i - 1], p[i], before, all - at); q.Bars.Add(new SlabBar(a.Dot(w.Perp), a, e, l0, l1, l)); }
+            q.Bars.Sort((x, y) => x.T.CompareTo(y.T)); yield return q;
+        }
+    }
     public double TotalM => Bars.Sum(b => b.Length) / 1000.0;
     public double Weight => TotalM * Urim.KgPerM(Dia);
 
     /// <summary>Skica (w, z) për tabelën: z përgjatë shufrës, w = këmba (+ lart, − poshtë).</summary>
     public List<P2> Sketch()
     {
+        if (Bent) { var (a, e) = Bars[0].Long; var u = (e - a).Unit; if (Bars[0].Pts.Average(q => (q - a).Dot(u.Perp)) < 0) u = u * -1; return Bars[0].Pts.Select(q => new P2((q - a).Dot(u.Perp), (q - a).Dot(u))).ToList(); }
         double ls = Length - Math.Abs(LegS) - Math.Abs(LegE);
         var pts = new List<P2>();
         if (LegS != 0) pts.Add(new P2(LegS, 0));

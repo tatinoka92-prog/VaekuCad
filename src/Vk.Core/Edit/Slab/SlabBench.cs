@@ -5,7 +5,7 @@ using Vk.Core.Rules;
 namespace Vk.Core.Edit;
 
 /// <summary>Mjetet e tavolinës "Armimi" të soletave.</summary>
-public enum SlabTool { Select, Straight, Hook, U, Grid, Extra, Hole, Move, Copy, Rotate, Mirror, Stretch, Cut, Zone }
+public enum SlabTool { Select, Straight, Hook, U, Poly, Grid, Extra, Hole, Move, Copy, Rotate, Mirror, Stretch, Cut, Zone }
 
 /// <summary>Shtresat e armimit të soletës, si rreshta të listës majtas.</summary>
 public enum SlabRow { BotX, BotY, TopX, TopY, ExtraTopX, ExtraTopY, ExtraBotX, ExtraBotY, Holes }
@@ -179,9 +179,9 @@ public sealed partial class SlabBench
         foreach (var h in next) h.Panels.RemoveAll(q => q.Empty); _undo.Add(_hands); if (_undo.Count > 200) _undo.RemoveAt(0); _redo.Clear(); _hands = next; Dirty = true; Put(); if (Panel >= Fd.Panels.Count) Panel = -1; Message = $"{what} · {Verdict()}"; Changed?.Invoke(); return true;
     }
     bool Say(string t) { Message = t; Changed?.Invoke(); return false; }
-    public bool CanUndo => _undo.Count > 0;
+    public bool CanUndo => _undo.Count > 0 || _tool == SlabTool.Poly && _pts.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    public void Undo() => Back(_undo, _redo, "U kthye mbrapsht");
+    public void Undo() { if (!DropPoint()) Back(_undo, _redo, "U kthye mbrapsht"); }
     public void Redo() => Back(_redo, _undo, "U ribë");
     void Back(List<List<HandSlab>> from, List<List<HandSlab>> to, string t)
     {
@@ -218,6 +218,7 @@ public sealed partial class SlabBench
     }
     SlabNeed? Worst(SlabSet s)
     {
+        if (s.Bent) return s.Pieces().Select(Worst).Where(n => n is not null).OrderBy(n => n!.Need > 0 ? n.Now / n.Need : double.MaxValue).FirstOrDefault();
         var box = Box.Empty; foreach (var b in s.Bars) { box.Add(b.S); box.Add(b.E); } box = box.Inflate(Math.Max(300, s.S)); SlabNeed? best = null; double at = double.MaxValue;
         foreach (var n in Fd.Needs)
         {
@@ -291,7 +292,7 @@ public sealed partial class SlabBench
     bool Add(string what, IReadOnlyList<HandSlabSet> sets) => sets.Count == 0 ? Say("Këtu nuk ka vend për shufra.") : Do(what, next =>
     {
         var ids = new List<string>(); foreach (var q in sets) { if (Bad(q) is { } err) return err; if (OwnerOf(HandShape.Mid(q)) is not { } e) return "Kliko brenda soletës."; q.Id = NewId(next); For(next, e).Sets.Add(q); ids.Add(q.Id); }
-        _after = ids; if (!sets.Any(q => _shown.Contains(RowOf(q.Role, q.Top, Math.Abs(q.W.X) >= Math.Abs(q.W.Y) - 1e-9)))) _shown.Clear(); foreach (var q in sets) _shown.Add(RowOf(q.Role, q.Top, Math.Abs(q.W.X) >= Math.Abs(q.W.Y) - 1e-9)); return null;
+        _after = ids; static SlabRow Row(HandSlabSet q) { var w = HandShape.Dir(q); return RowOf(q.Role, q.Top, Math.Abs(w.X) >= Math.Abs(w.Y) - 1e-9); } if (!sets.Any(q => _shown.Contains(Row(q)))) _shown.Clear(); foreach (var q in sets) _shown.Add(Row(q)); return null;
     });
     string Many => _sel.Count > 1 ? $"{_sel.Count} grupe: " : "";
 
@@ -299,13 +300,13 @@ public sealed partial class SlabBench
     public bool SetStep(double s) => s is < 30 or > 1000 ? Say("Hapi: nga 3 deri 100 cm.") : Change($"{Many}çdo {Num.Cm5(s)} cm", q => { HandShape.Step(q, s); return null; });
     public bool SetCount(int n) => n is < 1 or > 1000 ? Say("Të paktën një shufër.") : Change($"{Many}{n} copa", q => { HandShape.Zone(q, HandShape.T0(q), n); return null; });
     /// <summary>Zona e shpërndarjes (mm), nga shufra e parë te e fundit.</summary>
-    public bool SetZone(double w) => Change($"{Many}zona {Num.Cm(w)} cm", q => { HandShape.Zone(q, HandShape.T0(q), (int)Math.Floor(w / q.S + 0.02) + 1); return null; });
+    public bool SetZone(double w) => Change($"{Many}zona {Num.Cm(w)} cm", q => { HandShape.Zone(q, HandShape.T0(q), (int)Math.Floor(w / q.Pitch + 0.02) + 1); return null; });
     /// <summary>Gjatësia në plan pa këmbët; zgjatet njësoj në të dy anët.</summary>
     public bool SetLength(double len) => Change($"{Many}gjatësia {Num.Cm(len)} cm", q => { double add = len - HandShape.Len(q); HandShape.End(q, false, -add / 2); HandShape.End(q, true, add / 2); return null; });
     /// <summary>Këmbët e fillimit dhe të fundit (mm); null = si janë.</summary>
-    public bool SetLegs(double? a, double? b) => a is < 0 or > 1000 || b is < 0 or > 1000 ? Say("Këmba: nga 0 deri 100 cm.") : Change($"{Many}këmbët", q => { if (a is { } x) q.Leg0 = x; if (b is { } y) q.Leg1 = y; HandShape.Free(q); return null; });
+    public bool SetLegs(double? a, double? b) => a is < 0 or > 1000 || b is < 0 or > 1000 ? Say("Këmba: nga 0 deri 100 cm.") : Change($"{Many}këmbët", q => { if (q.Bent) return "Shufra e përkulur në plan nuk ka këmbë: shto një kulm te fundi i saj."; if (a is { } x) q.Leg0 = x; if (b is { } y) q.Leg1 = y; HandShape.Free(q); return null; });
     /// <summary>Këndi i grupit rreth qendrës së tij; null = sipas aksit të panelit.</summary>
-    public bool SetBarAngle(double? deg) => Change($"{Many}{(deg is { } a ? $"këndi {Num.F(a, "0.#")}°" : "sipas aksit")}", q => { double to = deg ?? Near(HandShape.Mid(q), q.Ang); HandShape.Turn(q, HandShape.Mid(q), to - q.Ang); return null; });
+    public bool SetBarAngle(double? deg) => Change($"{Many}{(deg is { } a ? $"këndi {Num.F(a, "0.#")}°" : "sipas aksit")}", q => { double to = deg ?? Near(HandShape.Mid(q), HandShape.Deg(q)); HandShape.Turn(q, HandShape.Mid(q), to - HandShape.Deg(q)); return null; });
     public bool SetTop(bool top) => Change(top ? "sipër" : "poshtë", q => { q.Top = top; return null; }) && Reveal();
     bool Reveal() { foreach (var s in Selected) _shown.Add(RowOf(s)); Version++; Changed?.Invoke(); return true; }
     public bool Shift(P2 v) => Change("U zhvendos", q => { q.At += v; return null; });
@@ -338,21 +339,44 @@ public sealed partial class SlabBench
 public static class HandShape
 {
     public static double T0(HandSlabSet q) => q.Rows is { Count: > 0 } r ? r[0][0] : 0;
-    public static double T1(HandSlabSet q) => q.Rows is { Count: > 0 } r ? r[^1][0] : (q.N - 1) * q.S;
-    public static double A(HandSlabSet q) => q.Rows is { Count: > 0 } r ? r.Min(x => x[1]) : 0;
-    public static double B(HandSlabSet q) => q.Rows is { Count: > 0 } r ? r.Max(x => x[2]) : q.L;
+    public static double T1(HandSlabSet q) => q.Rows is { Count: > 0 } r ? r[^1][0] : (q.N - 1) * q.Pitch;
+    public static double A(HandSlabSet q) => q.Rows is { Count: > 0 } r ? r.Min(x => x[1]) : q.Bent ? Math.Min(0, q.Path!.Min(x => x[0])) : 0;
+    public static double B(HandSlabSet q) => q.Rows is { Count: > 0 } r ? r.Max(x => x[2]) : q.Bent ? Math.Max(0, q.Path!.Max(x => x[0])) : q.L;
     /// <summary>Gjatësia në plan (mesatarja kur shufrat ndryshojnë).</summary>
     public static double Len(HandSlabSet q) => q.Lines().Average(l => l.B - l.A);
     public static P2 Point(HandSlabSet q, double t, double a) => q.At + q.W.Perp * t + q.W * a;
-    public static P2 Mid(HandSlabSet q) => Point(q, (T0(q) + T1(q)) / 2, (A(q) + B(q)) / 2);
-    public static P2[] Frame(HandSlabSet q) { double t0 = T0(q), t1 = T1(q), a = A(q), b = B(q); return new[] { Point(q, t0, a), Point(q, t0, b), Point(q, t1, b), Point(q, t1, a) }; }
+    /// <summary>Mesi i grupit; te polilinja mesi përgjatë shufrës së mesit.</summary>
+    public static P2 Mid(HandSlabSet q) => q.Bent ? SlabBar.Along(q.Verts((T0(q) + T1(q)) / 2), q.L / 2) : Point(q, (T0(q) + T1(q)) / 2, (A(q) + B(q)) / 2);
+    /// <summary>Këndi i shufrave në plan (gradë); te polilinja ai i brinjës më të gjatë.</summary>
+    public static double Deg(HandSlabSet q) { if (!q.Bent) return q.Ang; var v = q.Verts(0); var (a, b) = new SlabBar(0, v[0], v[^1], 0, 0, 0) { Via = v.GetRange(1, v.Count - 2) }.Long; return SlabHand.Deg(b - a); }
+    public static P2 Dir(HandSlabSet q) => q.Bent ? new P2(1, 0).Rot(Deg(q) * Math.PI / 180) : q.W;
+    /// <summary>Drejtimi ku shufrat e përkulura përsëriten pa u kryqëzuar: ai që i lë brinjët sa më larg njëra-tjetrës.</summary>
+    public static P2 Across(IReadOnlyList<P2> p)
+    {
+        var chord = p[^1] - p[0]; var c = chord.Len > 1 ? chord.Unit.Perp : (p[1] - p[0]).Unit.Perp; var best = c; double at = double.MinValue;
+        for (int k = 0; k < 360; k++) { var d = c.Rot(k * Math.PI / 360 * (k % 2 == 0 ? 1 : -1)); double s = HandSlabSet.Slant(p, d) + 0.05 * Math.Abs(d.Dot(c)); if (s > at + 1e-6) { at = s; best = d; } } return best;
+    }
+    /// <summary>Grupi merr vijën <paramref name="p"/> si shufër të parë; të tjerat shkojnë drejt <paramref name="side"/>.</summary>
+    public static void Bend(HandSlabSet q, IReadOnlyList<P2> p, P2 side)
+    {
+        q.Rows = null; q.Cut = 0; q.Leg0 = q.Leg1 = 0; q.At = p[0]; q.L = Math.Round(SlabBar.Len(p), 1); if (p.Count < 3) { var v = p[^1] - p[0]; q.Path = null; q.Ang = Math.Atan2(v.Y, v.X) * 180 / Math.PI; if (v.Perp.Dot(side) < 0) q.At += v.Unit.Perp * (-(q.N - 1) * q.S); Canon(q); return; }
+        var n = Across(p); if (n.Dot(side) < 0) n = n * -1; var w = n.Perp * -1; q.Ang = Math.Atan2(w.Y, w.X) * 180 / Math.PI; q.Path = p.Skip(1).Select(x => new[] { Math.Round((x - p[0]).Dot(w), 1), Math.Round((x - p[0]).Dot(n), 1) }).ToList(); Canon(q);
+    }
+    /// <summary>Shufra <paramref name="t"/> e grupit merr një vijë tjetër; numri, hapi dhe ana mbeten.</summary>
+    public static void Reshape(HandSlabSet q, double t, IReadOnlyList<P2> p) { var side = q.W.Perp; int k = (int)Math.Round(t / q.Pitch); Bend(q, p, side); var n = q.W.Perp; if (n.Dot(side) < 0) n = n * -1; q.At += n * (-k * q.Pitch); }
+    /// <summary>Pjesa e vijës nga largësia <paramref name="a"/> te <paramref name="b"/>.</summary>
+    public static List<P2> Part(IReadOnlyList<P2> p, double a, double b)
+    {
+        var l = new List<P2> { SlabBar.Along(p, a) }; double at = 0; for (int i = 1; i < p.Count - 1; i++) { at += (p[i] - p[i - 1]).Len; if (at > a + 1 && at < b - 1) l.Add(p[i]); } l.Add(SlabBar.Along(p, b)); return l;
+    }
+    public static P2[] Frame(HandSlabSet q) { if (q.Bent) return q.Verts(T0(q)).Concat(Enumerable.Reverse(q.Verts(T1(q)))).ToArray(); double t0 = T0(q), t1 = T1(q), a = A(q), b = B(q); return new[] { Point(q, t0, a), Point(q, t0, b), Point(q, t1, b), Point(q, t1, a) }; }
 
     /// <summary>Gjatësia e prerjes del përsëri nga ajo në plan.</summary>
     public static void Free(HandSlabSet q) { q.Cut = 0; if (q.Rows is { } r) for (int i = 0; i < r.Count; i++) if (r[i].Length > 3) r[i] = r[i][..3]; }
     /// <summary>Zhvendos fillimin ose fundin e të gjitha shufrave me <paramref name="d"/> përgjatë tyre.</summary>
     public static void End(HandSlabSet q, bool end, double d)
     {
-        Free(q); if (q.Rows is { } r) { foreach (var x in r) x[end ? 2 : 1] += d; q.L = Math.Round(Len(q), 1); return; } if (!end) q.At += q.W * d; q.L = Math.Round(q.L + (end ? d : -d), 1);
+        Free(q); if (q.Bent) { var v = q.Verts(0); int i = end ? v.Count - 1 : 0, j = end ? i - 1 : 1; v[i] += (v[i] - v[j]).Unit * (end ? d : -d); Reshape(q, 0, v); return; } if (q.Rows is { } r) { foreach (var x in r) x[end ? 2 : 1] += d; q.L = Math.Round(Len(q), 1); return; } if (!end) q.At += q.W * d; q.L = Math.Round(q.L + (end ? d : -d), 1);
     }
     /// <summary>n shufra me hapin e grupit, e para te <paramref name="t0"/>; te shufrat e ndryshme gjatësitë ndërfuten.</summary>
     public static void Zone(HandSlabSet q, double t0, int n)
@@ -364,17 +388,18 @@ public static class HandShape
         }
     }
     /// <summary>Hapi i ri në të njëjtën zonë; teprica ndahet në dy anët.</summary>
-    public static void Step(HandSlabSet q, double s) { double t0 = T0(q), w = T1(q) - t0; int n = q.N == 1 ? 1 : (int)Math.Floor(w / s + 0.02) + 1; q.S = s; Zone(q, t0 + (w - (n - 1) * s) / 2, n); }
+    public static void Step(HandSlabSet q, double s) { double t0 = T0(q), w = T1(q) - t0; q.S = s; double p = q.Pitch; int n = q.N == 1 ? 1 : (int)Math.Floor(w / p + 0.02) + 1; Zone(q, t0 + (w - (n - 1) * p) / 2, n); }
     public static void Turn(HandSlabSet q, P2 c, double deg) { q.At = c + (q.At - c).Rot(deg * Math.PI / 180); q.Ang += deg; Canon(q); }
     /// <summary>Pasqyron grupin përkundrejt vijës që kalon nga <paramref name="o"/> në drejtimin <paramref name="u"/>.</summary>
     public static void Mirror(HandSlabSet q, P2 o, P2 u)
     {
-        P2 Of(P2 v) => u * (2 * v.Dot(u)) - v; double t1 = T1(q) + T0(q); var n = Of(q.W.Perp); var w = Of(q.W); q.At = o + Of(q.At - o) + n * t1; if (q.Rows is { } r) { foreach (var x in r) x[0] = Math.Round(t1 - x[0], 1); r.Reverse(); } q.Ang = Math.Atan2(w.Y, w.X) * 180 / Math.PI; Canon(q);
+        P2 Of(P2 v) => u * (2 * v.Dot(u)) - v; double t1 = T1(q) + T0(q); var n = Of(q.W.Perp); var w = Of(q.W); q.At = o + Of(q.At - o) + n * t1; if (q.Rows is { } r) { foreach (var x in r) x[0] = Math.Round(t1 - x[0], 1); r.Reverse(); } if (q.Bent) foreach (var x in q.Path!) x[1] = -x[1]; q.Ang = Math.Atan2(w.Y, w.X) * 180 / Math.PI; Canon(q);
     }
     /// <summary>Këndi mbahet nga −90 në 90 gradë: përndryshe shufrat lexohen nga ana tjetër, pa lëvizur.</summary>
     public static void Canon(HandSlabSet q)
     {
-        double a = q.Ang % 360; if (a > 180) a -= 360; if (a <= -180) a += 360; q.Ang = Math.Round(a, 4); if (a > -90 + 1e-6 && a <= 90 + 1e-6) return; double t1 = T1(q) + T0(q), b = B(q); q.At += q.W.Perp * t1 + q.W * b; (q.Leg0, q.Leg1) = (q.Leg1, q.Leg0);
+        double a = q.Ang % 360; if (a > 180) a -= 360; if (a <= -180) a += 360; q.Ang = Math.Round(a, 4); if (a > -90 + 1e-6 && a <= 90 + 1e-6) return;
+        if (q.Bent) { var v = q.Verts(T1(q)); v.Reverse(); double g = Math.Round(a > 0 ? a - 180 : a + 180, 4); q.At = v[0]; q.Ang = g; q.Path = v.Skip(1).Select(x => new[] { Math.Round((x - v[0]).Dot(q.W), 1), Math.Round((x - v[0]).Dot(q.W.Perp), 1) }).ToList(); return; } double t1 = T1(q) + T0(q), b = B(q); q.At += q.W.Perp * t1 + q.W * b; (q.Leg0, q.Leg1) = (q.Leg1, q.Leg0);
         if (q.Rows is { } r) { foreach (var x in r) { x[0] = Math.Round(t1 - x[0], 1); (x[1], x[2]) = (Math.Round(b - x[2], 1), Math.Round(b - x[1], 1)); } r.Reverse(); } q.Ang = Math.Round(a > 0 ? a - 180 : a + 180, 4);
     }
 }

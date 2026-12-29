@@ -63,15 +63,27 @@ public sealed class HandSlabSet
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Cut { get; set; }
     /// <summary>Kur shufrat ndryshojnë: për secilën [t, a, b] nga fillimi i së parës (pingul, nga, deri), dhe gjatësia e prerjes kur nuk del nga këto; bosh = të njëjta.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<double[]>? Rows { get; set; }
+    /// <summary>
+    /// Shufra e përkulur në plan (polilinjë): kulmet pas të parit, [përgjatë Ang, pingul me të] në mm nga fillimi i saj; null = e drejtë. Shufrat e
+    /// tjera përsëriten pingul me Ang, i zgjedhur që brinjët të mbeten larg njëra-tjetrës.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<double[]>? Path { get; set; }
     /// <summary>Grupi i programit që zëvendësohet; null = grup i ri.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SlabMark? From { get; set; }
 
     [JsonIgnore] public P2 W => new P2(1, 0).Rot(Ang * Math.PI / 180);
     [JsonIgnore] public P2 At { get => new(X, Y); set { X = Math.Round(value.X, 1); Y = Math.Round(value.Y, 1); } }
-    /// <summary>Rreshtat (t, a, b) në kornizën e grupit.</summary>
-    public IEnumerable<(double T, double A, double B, double Cut)> Lines() => Rows is { Count: > 0 } r ? r.Select(q => (q[0], q[1], q[2], q.Length > 3 ? q[3] : 0)) : Enumerable.Range(0, Math.Max(1, Count)).Select(k => (k * S, 0.0, L, Cut));
+    [JsonIgnore] public bool Bent => Path is { Count: > 1 };
+    /// <summary>Largësia mes shufrave përgjatë shpërndarjes: te polilinja më e madhe se hapi, që brinja më e pjerrët ta ketë hapin S.</summary>
+    [JsonIgnore] public double Pitch => Bent ? S / Slant(Path!.Prepend(new[] { 0.0, 0.0 }).Select(q => new P2(q[0], q[1])).ToList(), new P2(0, 1)) : S;
+    /// <summary>Sa larg mbeten brinjët kur vija zhvendoset 1 drejt <paramref name="d"/>: më e vogla e tyre, të paktën 0.3.</summary>
+    public static double Slant(IReadOnlyList<P2> p, P2 d) { double m = 1; for (int i = 1; i < p.Count; i++) if ((p[i] - p[i - 1]).Len > 1) m = Math.Min(m, Math.Abs(d.Cross((p[i] - p[i - 1]).Unit))); return Math.Max(0.3, m); }
+    /// <summary>Kulmet e shufrës që nis <paramref name="t"/> mm nga e para.</summary>
+    public List<P2> Verts(double t) { var o = At + W.Perp * t; var l = new List<P2> { o }; if (Path is { } q) l.AddRange(q.Select(x => o + W * x[0] + W.Perp * x[1])); else l.Add(o + W * L); return l; }
+    /// <summary>Rreshtat (t, a, b) në kornizën e grupit; te polilinja b = gjatësia e shtrirë.</summary>
+    public IEnumerable<(double T, double A, double B, double Cut)> Lines() => Rows is { Count: > 0 } r ? r.Select(q => (q[0], q[1], q[2], q.Length > 3 ? q[3] : 0)) : Enumerable.Range(0, Math.Max(1, Count)).Select(k => (k * Pitch, 0.0, L, Cut));
     [JsonIgnore] public int N => Rows is { Count: > 0 } r ? r.Count : Math.Max(1, Count);
-    public HandSlabSet Copy() { var c = (HandSlabSet)MemberwiseClone(); c.Rows = Rows?.Select(q => q.ToArray()).ToList(); c.From = From?.Copy(); return c; }
+    public HandSlabSet Copy() { var c = (HandSlabSet)MemberwiseClone(); c.Rows = Rows?.Select(q => q.ToArray()).ToList(); c.Path = Path?.Select(q => q.ToArray()).ToList(); c.From = From?.Copy(); return c; }
 }
 
 /// <summary>Armimi me dorë i një solete te dritarja "Armimi": rrjetat e paneleve, grupet e reja ose të ndryshuara dhe ato që u hoqën.</summary>
@@ -153,7 +165,7 @@ public static class SlabHand
     {
         var c = Mid(s); return new SlabMark { Top = s.Layer == SlabLayer.Top, Role = s.Role, Ang = Math.Round(Deg(s.W), 2), X = Math.Round(c.X), Y = Math.Round(c.Y), L = Math.Round(s.Bars.Average(b => (b.E - b.S).Len)) };
     }
-    public static P2 Mid(SlabSet s) { double x = 0, y = 0; foreach (var b in s.Bars) { x += (b.S.X + b.E.X) / 2; y += (b.S.Y + b.E.Y) / 2; } return new P2(x / s.Count, y / s.Count); }
+    public static P2 Mid(SlabSet s) { if (s.Bent) return s.Bars[s.Count / 2].Mid; double x = 0, y = 0; foreach (var b in s.Bars) { x += (b.S.X + b.E.X) / 2; y += (b.S.Y + b.E.Y) / 2; } return new P2(x / s.Count, y / s.Count); }
 
     /// <summary>Grupi i programit që i përgjigjet shenjës: i njëjti rol dhe drejtim, qendra më e afërt (deri 60 cm) dhe gjatësia e ngjashme.</summary>
     public static SlabSet? Find(IEnumerable<SlabSet> sets, SlabMark m, ISet<SlabSet>? used = null)
@@ -189,6 +201,13 @@ public static class SlabHand
     {
         var w = h.W.Canon; bool back = w.Dot(h.W) < 0; var n0 = h.W.Perp; int sg = h.Top ? -1 : 1; var set = new SlabSet { Layer = h.Top ? SlabLayer.Top : SlabLayer.Bottom, Role = h.Role, W = w, Dia = h.Dia, S = h.S, Panel = panel, Hand = h.Id };
         var bars = new List<SlabBar>();
+        if (h.Bent)
+        {
+            var v0 = h.Verts(0); var (la, lb) = new SlabBar(0, v0[0], v0[^1], 0, 0, 0) { Via = v0.GetRange(1, v0.Count - 2) }.Long; var u = (lb - la).Unit.Canon; double len = h.Cut > 0 ? h.Cut : Round(SlabBar.Len(v0), 0);
+            var bent = new SlabSet { Layer = set.Layer, Role = h.Role, W = u, Dia = h.Dia, S = h.S, Panel = panel, Hand = h.Id };
+            foreach (var (t, _, _, _) in h.Lines()) { var v = h.Verts(t); bars.Add(new SlabBar(v[0].Dot(u.Perp), v[0], v[^1], 0, 0, len, SlabEnd.Cont, SlabEnd.Cont) { Via = v.GetRange(1, v.Count - 2) }); }
+            bent.Bars.AddRange(bars.OrderBy(b => b.T)); return bent;
+        }
         foreach (var (t, a, b, cut) in h.Lines())
         {
             var o = h.At + n0 * t; var p0 = o + h.W * a; var p1 = o + h.W * b; double l0 = h.Leg0 > 0 ? h.Leg0 * sg : 0, l1 = h.Leg1 > 0 ? h.Leg1 * sg : 0; if (back) { (p0, p1) = (p1, p0); (l0, l1) = (l1, l0); }
@@ -234,7 +253,7 @@ public static class SlabHand
     /// <summary>A mbetet shufra brenda betonit të katit: soletat, trarët, muret dhe kolonat, jashtë hapjeve.</summary>
     public static bool Within(PlanSheet.Floor fl, SlabBar b, IReadOnlyList<IReadOnlyList<P2>>? supports = null)
     {
-        supports ??= fl.Supports;
+        supports ??= fl.Supports; if (b.Bent) { var p = b.Pts; for (int i = 1; i < p.Count; i++) if (!Within(fl, new SlabBar(0, p[i - 1], p[i], 0, 0, 0), supports)) return false; return true; }
         double len = (b.E - b.S).Len; int n = Math.Max(2, (int)Math.Ceiling(len / 150));
         for (int i = 0; i <= n; i++)
         {
@@ -248,7 +267,7 @@ public static class SlabHand
     /// <summary>Paneli ku bie mesi i grupit; −1 kur asnjë.</summary>
     static int PanelOf(SlabFloorDesign fd, HandSlab h, HandSlabSet s)
     {
-        var l = s.Lines().ToList(); var m = l[l.Count / 2]; var q = s.At + s.W.Perp * m.T + s.W * ((m.A + m.B) / 2); int i = fd.Panels.FindIndex(x => x.A.Contains(q)); return i >= 0 ? i : fd.Panels.FindIndex(x => x.P.S.Id == h.Key);
+        var l = s.Lines().ToList(); var m = l[l.Count / 2]; var q = s.Bent ? SlabBar.Along(s.Verts(m.T), s.L / 2) : s.At + s.W.Perp * m.T + s.W * ((m.A + m.B) / 2); int i = fd.Panels.FindIndex(x => x.A.Contains(q)); return i >= 0 ? i : fd.Panels.FindIndex(x => x.P.S.Id == h.Key);
     }
 }
 
@@ -259,7 +278,7 @@ public sealed class SlabCover
     readonly List<(SlabSet S, Box B)>[] _by;
     public SlabCover(SlabFloorDesign fd, Urim r)
     {
-        _fd = fd; _r = r.With(fd.Concrete); _by = new[] { SlabLayer.Bottom, SlabLayer.Top }.Select(l => fd.Sets.Where(s => s.Layer == l && s.Count > 0).Select(s =>
+        _fd = fd; _r = r.With(fd.Concrete); _by = new[] { SlabLayer.Bottom, SlabLayer.Top }.Select(l => fd.Sets.Where(s => s.Layer == l && s.Count > 0).SelectMany(s => s.Pieces()).Select(s =>
         {
             var b = Box.Empty; foreach (var x in s.Bars) { b.Add(x.S); b.Add(x.E); } return (s, b.Inflate(s.S));
         }).ToList()).ToArray();

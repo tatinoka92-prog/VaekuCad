@@ -230,12 +230,16 @@ public static class StairCurve
         var f = cd.F; double c = cd.Cover, cl = c + cd.DiaD;
         foreach (var b in cd.Line.Bars.Where(b => b.Path.Count > 1 && !b.Name.StartsWith("shp") && !b.Name.StartsWith("shtesë")))
         {
-            bool top = b.Name.StartsWith("sipër"), knee = b.Name.StartsWith("poshtë") || b.Name.StartsWith("sipër soleta") || b.Name.StartsWith("sipër pushimi"); var ws = Offsets(f.B, cl + b.Dia / 2, top ? cd.ST : cd.SB, out _); var lines = new List<List<P3>>();
+            bool top = b.Name.StartsWith("sipër"), knee = b.Name.StartsWith("poshtë") || b.Name.StartsWith("sipër soleta") || b.Name.StartsWith("sipër pushimi"); var ws = Offsets(f.B, cl + b.Dia / 2, top ? cd.ST : cd.SB, out _);
             double lap = Num.Up(r.Lap((int)b.Dia), 50);
-            foreach (double w in ws) lines.AddRange(Cut(Bend(f, b.Path, w), 11950, lap));
-            var runs = new List<ArcRun>(); foreach (var l in lines) runs.Add(new(0, 0, Num.Up(Len(l), 50), b.Path));
-            var bar = new PitBar { Name = b.Name, Part = b.Part, Shape = "shkallë", Role = BarRole.Long, Dia = b.Dia, Spacing = top ? cd.ST : cd.SB, Count = lines.Count, Path = b.Path, Text = b.Text, Note = "e lakuar sipas rrezes", Sketch = b.Sketch, Runs = runs, Length = runs.Average(x => x.Length) };
-            var set = new CurveSet { Bar = bar, Top = top, Knee = knee }; set.Lines.AddRange(lines); cd.Sets.Add(set);
+            // shufrat më të gjata se 12 m ndahen: secila copë është pozicion më vete, me skicën dhe gjatësinë e saj
+            foreach (var g in ws.SelectMany(w => { var l = Cut(Bend(f, b.Path, w), 11950, lap); return l.Select((x, i) => (Line: x, N: l.Count, I: i)); }).GroupBy(x => (x.N, x.I)).OrderBy(g => g.Key.N).ThenBy(g => g.Key.I))
+            {
+                var lines = g.Select(x => x.Line).ToList(); var path = b.Path; if (g.Key.N > 1) { double all = Rules.SlabBar.Len(path), one = (all + (g.Key.N - 1) * lap) / g.Key.N, a = g.Key.I * (one - lap); path = Edit.HandShape.Part(path, a, a + one); }
+                var runs = lines.Select(l => new ArcRun(0, 0, Num.Up(Len(l), 50), path)).ToList(); double len = runs.Average(x => x.Length);
+                var bar = new PitBar { Name = b.Name, Part = b.Part, Shape = "shkallë", Role = BarRole.Long, Dia = b.Dia, Spacing = top ? cd.ST : cd.SB, Count = lines.Count, Path = path, Text = g.Key.N > 1 ? StairDesign.SegText(path) : b.Text, Note = "e lakuar sipas rrezes", Sketch = Reach(g.Key.N > 1 ? Edit.DrawnBars.ProfileSketch(path, false) : b.Sketch, len), Runs = runs, Length = len };
+                var set = new CurveSet { Bar = bar, Top = top, Knee = knee }; set.Lines.AddRange(lines); cd.Sets.Add(set);
+            }
         }
         // stafat e mbyllura: radiale; hapi në anën e jashtme jo më i madh se 25 cm
         double out0 = Outer(f), sl = Math.Min(cd.SD, 250 / out0); int n = Math.Max(2, (int)Math.Ceiling(f.Len / sl - 1e-6) + 1); double z = f.Slope;
@@ -259,6 +263,13 @@ public static class StairCurve
     }
 
     /// <summary>Shufra më e gjatë se 12 m pritet në copa të barabarta me mbivendosje.</summary>
+    /// <summary>Skica me brinjën e gjatë (ajo që ndryshon me rrezen) aq sa shuma të jetë gjatësia mesatare e shufrave.</summary>
+    static List<P2> Reach(List<P2> sk, double len)
+    {
+        if (sk.Count < 2) return sk; int k = 1; for (int i = 2; i < sk.Count; i++) if ((sk[i] - sk[i - 1]).Len > (sk[k] - sk[k - 1]).Len) k = i; double now = (sk[k] - sk[k - 1]).Len, add = len - Rules.SlabBar.Len(sk); if (now + add < 100) return sk;
+        var v = (sk[k] - sk[k - 1]).Unit * add; return sk.Select((q, i) => i >= k ? q + v : q).ToList();
+    }
+
     static List<List<P3>> Cut(List<P3> l, double max, double lap)
     {
         double all = Len(l); if (all <= max) return new() { l }; int n = 2; while ((all + (n - 1) * lap) / n > max) n++; double one = (all + (n - 1) * lap) / n; var res = new List<List<P3>>();

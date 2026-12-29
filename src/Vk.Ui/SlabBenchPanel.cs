@@ -41,14 +41,15 @@ sealed class SlabBenchPanel : BenchPanel
 
     void GroupCard(SlabBench b, SlabSet s)
     {
-        bool hand = b.HandPicked; var c = Card($"Grupi {s.Nr}", s.Label() + (hand ? " · me dorë" : ""), Blue); int same = b.Fd.Sets.Count(x => x.Key == s.Key);
+        bool hand = b.HandPicked; var c = Card($"Grupi {s.Nr}", s.Label() + (s.Bent ? " · polilinjë" : "") + (hand ? " · me dorë" : ""), Blue); int same = b.Fd.Sets.Count(x => x.Key == s.Key);
         c.Children.Add(Wrap($"{Role(s)} · {s.Count} copa · {Num.F(s.Weight, "0")} kg{(same > 1 ? $" · {same} grupe me këtë pozicion" : "")}", Ui.Sub, 11.5));
         c.Children.Add(Ui.Row("Diametri", Dias("solGrO", (int)s.Dia, b.Dias, d => b.SetDia(d)), null, LabelW));
         c.Children.Add(Ui.Row("Hapi", Line(Chips(new[] { 100.0, 150, 200 }.Select(v => (Num.Cm5(v), $"solGrH{v / 10:0}", Math.Abs(v - s.S) < 0.5, (Action)(() => b.SetStep(v)))).ToArray()), Num0("solGrHapi", s.S, v => b.SetStep(v), 48), Unit("cm")), null, LabelW));
         var f = b.Form(b.Picked[0])!; c.Children.Add(Ui.Row("Gjatësia", Line(Num0("solGrL", HandShape.Len(f), v => b.SetLength(v)), Unit(s.Var ? "cm në plan, mesatarja" : "cm në plan")), null, LabelW));
-        double leg = b.LegFor(b.S); foreach (var (name, id, v, set) in new (string, string, double, Action<double>)[] { ("Këmba 1", "solKemba0", f.Leg0, x => b.SetLegs(x, null)), ("Këmba 2", "solKemba1", f.Leg1, x => b.SetLegs(null, x)) })
+        if (s.Bent) c.Children.Add(Wrap("E përkulur në plan: tërhiq kulmet (katrorët) në plan për ta ndryshuar.", Ui.Sub, 11.5));
+        double leg = b.LegFor(b.S); if (!s.Bent) foreach (var (name, id, v, set) in new (string, string, double, Action<double>)[] { ("Këmba 1", "solKemba0", f.Leg0, x => b.SetLegs(x, null)), ("Këmba 2", "solKemba1", f.Leg1, x => b.SetLegs(null, x)) })
             c.Children.Add(Ui.Row(name, Line(Chips(("pa", id + "pa", v < 1, () => set(0)), ($"{Num.Cm(leg)} cm", id + "po", v >= 1, () => set(leg))), Num0(id, Math.Max(v, 0), set, 48, v >= 1), Unit("cm")), null, LabelW));
-        c.Children.Add(Ui.Row("Këndi", Line(Angle("solKendi", SlabHand.Deg(s.W), a => b.SetBarAngle(a)), Unit("°"), Gap(Btn("sipas aksit", "solKendiAksi", false, () => b.SetBarAngle(null)))), null, LabelW));
+        c.Children.Add(Ui.Row("Këndi", Line(Angle("solKendi", HandShape.Deg(f), a => b.SetBarAngle(a)), Unit("°"), Gap(Btn("sipas aksit", "solKendiAksi", false, () => b.SetBarAngle(null)))), null, LabelW));
         c.Children.Add(Ui.Row("Shtresa", Chips(("poshtë", "solPoshte", s.Layer == SlabLayer.Bottom, () => b.SetTop(false)), ("sipër", "solSiper", s.Layer == SlabLayer.Top, () => b.SetTop(true))), null, LabelW));
         c.Children.Add(Ui.Row("Zona", Line(Num0("solGrZona", HandShape.T1(f) - HandShape.T0(f), v => b.SetZone(v)), Unit("cm"), Gap(Spin("solGr", s.Count, n => b.SetCount(n))), Unit("copa")), null, LabelW));
         var foot = Foot(Btn("Fshije", "solGrFshi", false, () => b.DeletePicked(), "Del")); if (same > 1) foot.Children.Add(Btn($"Zgjidh të {same}", "solGrNjesoj", false, () => b.PickSame(), "Dyklik mbi shufrat")); foot.Children.Add(Btn("Zgjidh tjetër", "solGrLer", false, () => b.Unpick(), "Esc")); c.Children.Add(foot);

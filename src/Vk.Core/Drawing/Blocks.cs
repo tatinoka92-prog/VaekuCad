@@ -9,6 +9,9 @@ public static class Blocks
 {
     const double TH = 2.0;   // lartësia e tekstit në tabela
 
+    /// <summary>Lartësia e rreshtit: shufra e përkulur në plan kërkon vend për formën e saj.</summary>
+    public static double RowH(BarRow r, double rowH = 9.5) => r.Shape == Rules.SlabSet.Flat ? 2 * rowH : rowH;
+
     /// <summary>TABELA E HEKURIT: Nr | Skica | Ø | L | n/el | El. | Gjithsej | L tot.</summary>
     /// <summary>Tabela e hekurit; me skip/take vizatohet vetëm një pjesë e rreshtave (tabela e ndarë në dy kolona).</summary>
     /// <summary>Me <paramref name="codes"/> shtohet kolona "Kodi" (kodi i formës BS 8666) pas skicës.</summary>
@@ -20,7 +23,7 @@ public static class Blocks
         string[] head = codes
             ? new[] { "Nr", "Skica (cm)", "Kodi", "Ø", "L (cm)", "n/" + elementWord, "Elem.", "Gjithsej", "L tot (m)" }
             : new[] { "Nr", "Skica (cm)", "Ø", "L (cm)", "n/" + elementWord, "Elem.", "Gjithsej", "L tot (m)" };
-        double W = w.Sum(), rh = rowH, hh = 8;
+        double W = w.Sum(), hh = 8, tall = rows.Sum(r => RowH(r, rowH));
         double y = 0;
         d.T(new P2(0, y + 3), 3.0, title, Layers.Title, HA.Left, VA.Bottom, 0, true);
         // koka
@@ -31,12 +34,12 @@ public static class Blocks
             // titulli i kolonës zvogëlohet kur nuk nxë (p.sh. "n/rampë")
             d.T(new P2(x + w[i] / 2, y - hh / 2), Math.Min(1.8, 1.8 * (w[i] - 1) / Math.Max(1, TextMetrics.Width(head[i], 1.8, true))), head[i], Layers.Text, HA.Center, VA.Middle, 0, true);
             x += w[i];
-            if (i < w.Length - 1) d.L(new P2(x, y), new P2(x, y - hh - rh * rows.Count), Layers.Table);
+            if (i < w.Length - 1) d.L(new P2(x, y), new P2(x, y - hh - tall), Layers.Table);
         }
         y -= hh;
         foreach (var r in rows)
         {
-            double ym = y - rh / 2;
+            double rh = RowH(r, rowH), ym = y - rh / 2;
             d.L(new P2(0, y - rh), new P2(W, y - rh), Layers.Thin);
             x = 0;
             d.Bubble(new P2(x + w[0] / 2, ym), r.Nr, 2.0, Layers.Bar);
@@ -91,6 +94,7 @@ public static class Blocks
         bool stirrup = r.Role == BarRole.Stirrup;
         List<P2> pts;
         if (r.Shape == "lak") { DrawLoop(d, r, cell); return; }
+        if (r.Shape == Rules.SlabSet.Flat) { DrawFlat(d, r, cell); return; }
         if (r.Shape == "C" && sk.Count == 2)
         {
             // stafa e hapur C: krahu horizontal me grepat 135° në të dy skajet, përmasa jashtë–jashtë sipër
@@ -291,6 +295,20 @@ public static class Blocks
             }
         }
         if (r.NoteOnly.Length > 0) CellNote(d, cell, r.NoteOnly, 1.3, n0);
+    }
+
+    /// <summary>Shufra e përkulur në plan: forma e saj nga sipër, me masën e çdo brinje (cm) dhe këndet që nuk janë 90°.</summary>
+    static void DrawFlat(Drawing d, BarRow r, Box cell)
+    {
+        int n0 = d.Items.Count; var src = r.Sketch.Select(p => new P2(p.Y, p.X)).ToList(); var b = Box.Empty; foreach (var p in src) b.Add(p); double k = Math.Min((cell.W - 9) / Math.Max(b.W, 1), (cell.H - 4.2) / Math.Max(b.H, 1)); var o = new P2(cell.Center.X - b.W * k / 2, cell.MinY + 2 + (cell.H - 4.2 - b.H * k) / 2);
+        var pts = src.Select(p => o + (p - b.Min) * k).ToList(); d.Add(new PLine(pts, false, Layers.Bar)); var c = new P2(pts.Average(p => p.X), pts.Average(p => p.Y)); var seg = Enumerable.Range(1, src.Count - 1).Select(i => Num.Round((src[i] - src[i - 1]).Len, 5)).ToList(); int li = seg.IndexOf(seg.Max()); double diff = r.LengthMm - seg.Sum(); if (Math.Abs(diff) <= 75) seg[li] += diff;
+        for (int i = 1; i < pts.Count; i++)
+        {
+            var m = (pts[i] + pts[i - 1]) / 2; var n = (pts[i] - pts[i - 1]).Len < 0.05 ? new P2(0, 1) : (pts[i] - pts[i - 1]).Unit.Perp; if (n.Dot(m - c) < -1e-6 || Math.Abs(n.Dot(m - c)) <= 1e-6 && n.Y < 0) n = n * -1; bool flat = Math.Abs(n.Y) > 0.7;
+            d.T(m + n * 0.5, 1.4, Num.Cm5(seg[i - 1]), Layers.Text, flat ? HA.Center : n.X > 0 ? HA.Left : HA.Right, flat ? n.Y > 0 ? VA.Bottom : VA.Top : VA.Middle);
+        }
+        var odd = Enumerable.Range(1, Math.Max(0, src.Count - 2)).Select(i => { var u = (src[i - 1] - src[i]).Unit; var v = (src[i + 1] - src[i]).Unit; return Math.Round(Math.Acos(Math.Clamp(u.Dot(v), -1, 1)) * 180 / Math.PI); }).Where(a => Math.Abs(a - 90) >= 2).Distinct().OrderBy(a => a).ToList();
+        CellNote(d, cell, odd.Count is 0 or > 3 ? "në plan" : "në plan, " + string.Join("/", odd.Select(a => $"{a:0}°")), 1.3, n0);
     }
 
     /// <summary>

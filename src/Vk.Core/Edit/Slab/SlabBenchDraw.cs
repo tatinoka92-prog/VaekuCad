@@ -70,10 +70,10 @@ public sealed partial class SlabBench
         // ---- rrjeta e zbehtë nën shtesat
         if (_under) foreach (var s in Fd.Sets.Where(s => s.Role == SlabSet.Mesh && !Visible(s) && _shown.Contains((SlabRow)((s.Layer == SlabLayer.Top ? 4 : 6) + (s.DirX ? 0 : 1))) && Pitch(s) >= 1.2)) foreach (var b in s.Bars) if (WallBench.Clip(m.At(b.S), m.At(b.E), 0, 0, w, h) is { } x) d.Add(new Line(x.A, x.B, Layers.Soft));
         // ---- shufrat
-        var seen = Fd.Sets.Where(Visible).Where(s => { var b = Box.Empty; foreach (var x in s.Bars) { b.Add(x.S); b.Add(x.E); } return b.Overlaps(view, 50); }).ToList(); Reps(seen); foreach (var c in Fl.Cuts.Where(c => view.Contains(c.C))) { var cb = Geo.BoundsOf(c.Poly.Select(m.At).ToList()); if (cb.W * cb.H < 1.6 * Math.Abs(Geo.Area(c.Poly)) * k * k) busy.Add(cb); }
+        var seen = Fd.Sets.Where(Visible).Where(s => { var b = Box.Empty; foreach (var x in s.Bars) foreach (var q in x.Pts) b.Add(q); return b.Overlaps(view, 50); }).ToList(); Reps(seen); foreach (var c in Fl.Cuts.Where(c => view.Contains(c.C))) { var cb = Geo.BoundsOf(c.Poly.Select(m.At).ToList()); if (cb.W * cb.H < 1.6 * Math.Abs(Geo.Area(c.Poly)) * k * k) busy.Add(cb); }
         foreach (var s in seen)
         {
-            string id = IdOf(s); bool on = _sel.Contains(id); string ink = on ? Layers.Live : Layers.Rebar; if (Pitch(s) >= 0.8 && s.Count > 1 || on) foreach (var b in s.Bars) if (WallBench.Clip(m.At(b.S), m.At(b.E), 0, 0, w, h) is { } x) d.Add(new Line(x.A, x.B, on ? Layers.Live : Layers.BarThin));
+            string id = IdOf(s); bool on = _sel.Contains(id); string ink = on ? Layers.Live : Layers.Rebar; if (Pitch(s) >= 0.8 && s.Count > 1 || on) foreach (var b in s.Bars) { var p = b.Pts; for (int i = 1; i < p.Count; i++) if (WallBench.Clip(m.At(p[i - 1]), m.At(p[i]), 0, 0, w, h) is { } x) d.Add(new Line(x.A, x.B, on ? Layers.Live : Layers.BarThin)); }
             var r = s.Bars[_reps[id]]; Draw(d, s, r, m, ink, on ? 0.7 : 0.5, w, h);
         }
         // ---- etiketat: të zgjedhurat dhe ato me më shumë hekur të parat; kur nuk ka vend del vetëm numri
@@ -111,13 +111,13 @@ public sealed partial class SlabBench
     /// <summary>Një shufër me këmbët e palosura në plan (lart → majtas shufrës, poshtë → djathtas), si te fletët.</summary>
     static void Draw(Sheet d, SlabSet s, SlabBar b, SlabMap m, string ink, double wide, double w, double h)
     {
-        double leg = Math.Clamp(150 * m.K, 1.4, 4); var pts = new List<P2>(); if (b.LegS != 0) pts.Add(m.At(b.S) + s.N * (Math.Sign(b.LegS) * leg)); pts.Add(m.At(b.S)); pts.Add(m.At(b.E)); if (b.LegE != 0) pts.Add(m.At(b.E) + s.N * (Math.Sign(b.LegE) * leg));
+        double leg = Math.Clamp(150 * m.K, 1.4, 4); var pts = new List<P2>(); if (b.LegS != 0) pts.Add(m.At(b.S) + s.N * (Math.Sign(b.LegS) * leg)); pts.AddRange(b.Pts.Select(m.At)); if (b.LegE != 0) pts.Add(m.At(b.E) + s.N * (Math.Sign(b.LegE) * leg));
         for (int i = 1; i < pts.Count; i++) if (WallBench.Clip(pts[i - 1], pts[i], 0, 0, w, h) is { } c) d.Add(new PLine(new[] { c.A, c.B }, false, ink, wide));
     }
 
     void Label(Sheet d, SlabSet s, SlabMap m, List<Box> busy, Box view, double w, double h)
     {
-        string id = IdOf(s), ink = _sel.Contains(id) ? Layers.Live : Layers.Rebar, txt = s.Label(); bool on = ink == Layers.Live; var r = s.Bars[_reps[id]]; var u = s.W; var n = u.Perp; if (WallBench.Clip(m.At(r.S), m.At(r.E), 2, 2, w - 2, h - 2) is not { } vis) return; double len = (vis.B - vis.A).Len, rot = Math.Atan2(u.Y, u.X); if ((vis.B - vis.A).Dot(u) < 0) vis = (vis.B, vis.A);
+        string id = IdOf(s), ink = _sel.Contains(id) ? Layers.Live : Layers.Rebar, txt = s.Label(); bool on = ink == Layers.Live; var r = s.Bars[_reps[id]]; var u = s.W; var n = u.Perp; var (ra, re) = r.Long; if (WallBench.Clip(m.At(ra), m.At(re), 2, 2, w - 2, h - 2) is not { } vis) return; double len = (vis.B - vis.A).Len, rot = Math.Atan2(u.Y, u.X); if ((vis.B - vis.A).Dot(u) < 0) vis = (vis.B, vis.A);
         double tw = TextMetrics.Width(txt, Ts, on), full = 2 * Br + 0.8 + tw; double along = vis.A.Dot(u) + len / 2;
         foreach (int pass in on ? new[] { 0, 1, 2 } : new[] { 0, 1 })
         {
@@ -129,7 +129,9 @@ public sealed partial class SlabBench
                 _labels.Add((id, m.From(c), u, lw / m.K, 2 * Br / m.K)); along = c.Dot(u) - lw / 2 - 1.2; goto placed;
             }
         }
-        placed: if (s.Count < 2) return; double lo = s.Bars.Max(x => Math.Min(m.At(x.S).Dot(u), m.At(x.E).Dot(u))), hi = s.Bars.Min(x => Math.Max(m.At(x.S).Dot(u), m.At(x.E).Dot(u))); along = lo < hi ? Math.Clamp(along, lo + Math.Min(1, (hi - lo) / 2), hi - Math.Min(1, (hi - lo) / 2)) : (lo + hi) / 2;
+        placed: if (s.Count < 2) return;
+        if (s.Bent) { var (a0, e0) = s.Bars[0].Long; var (a1, e1) = s.Bars[^1].Long; if (WallBench.Clip(m.At((a0 + e0) / 2), m.At((a1 + e1) / 2), 0, 0, w, h) is { } sl) { string th = on ? Layers.Live : Layers.BarThin; d.Add(new Line(sl.A, sl.B, th)); var tk = (sl.B - sl.A).Unit.Rot(Math.PI / 4) * 0.9; foreach (var q in new[] { sl.A, sl.B }) d.Add(new Line(q - tk, q + tk, th)); } return; }
+        double lo = s.Bars.Max(x => Math.Min(m.At(x.S).Dot(u), m.At(x.E).Dot(u))), hi = s.Bars.Min(x => Math.Max(m.At(x.S).Dot(u), m.At(x.E).Dot(u))); along = lo < hi ? Math.Clamp(along, lo + Math.Min(1, (hi - lo) / 2), hi - Math.Min(1, (hi - lo) / 2)) : (lo + hi) / 2;
         var p0 = n * m.At(s.Bars[0].S).Dot(n) + u * along; var p1 = n * m.At(s.Bars[^1].S).Dot(n) + u * along; if (WallBench.Clip(p0, p1, 0, 0, w, h) is not { } dl) return; string thin = on ? Layers.Live : Layers.BarThin; d.Add(new Line(dl.A, dl.B, thin)); var tick = (u + n).Unit * 0.9; foreach (var q in new[] { p0, p1 }) if (q.X > 0 && q.Y > 0 && q.X < w && q.Y < h) d.Add(new Line(q - tick, q + tick, thin));
     }
 
@@ -139,17 +141,18 @@ public sealed partial class SlabBench
     public Sheet Overlay(SlabMap m)
     {
         var d = new Sheet("mbi planin"); void Path(IEnumerable<P2> q, string layer, bool closed = false, double wide = 0) => d.Add(new PLine(q.Select(m.At).ToList(), closed, layer, wide)); void Dot(P2 q, double r = 0.9) { d.Add(new Circle(m.At(q), r, Layers.White, true)); d.Add(new Circle(m.At(q), r, Layers.Live)); }
-        if (_over is { } o && !_sel.Contains(o) && Get(o) is { } hv) foreach (var b in hv.Count > 60 ? new[] { hv.Bars[_reps.GetValueOrDefault(o)] } : hv.Bars.ToArray()) Path(new[] { b.S, b.E }, Layers.Live, false, _reps.TryGetValue(o, out int rp) && ReferenceEquals(b, hv.Bars[Math.Min(rp, hv.Count - 1)]) ? 0.8 : 0.2);
+        if (_over is { } o && !_sel.Contains(o) && Get(o) is { } hv) foreach (var b in hv.Count > 60 ? new[] { hv.Bars[_reps.GetValueOrDefault(o)] } : hv.Bars.ToArray()) Path(b.Pts, Layers.Live, false, _reps.TryGetValue(o, out int rp) && ReferenceEquals(b, hv.Bars[Math.Min(rp, hv.Count - 1)]) ? 0.8 : 0.2);
         // kufiri i zonave: i zgjedhuri, ku po shkon dhe ai që vizatohet
         if (Cut >= 0 && _line is null) Path(Fd.Cuts[_cut].Pts, Layers.Live, false, 1.1); if (_line is { } ln) Path(ln, Layers.LiveDash, false, 1.1); if (_tool == SlabTool.Zone && _pts.Count > 0) Path(_at is { } zt ? _pts.Append(zt) : _pts, Layers.LiveDash, false, 1.1);
         foreach (var (_, q) in _ghost)
         {
-            var rows = q.Lines().ToList(); int step = Math.Max(1, rows.Count / 60); for (int i = 0; i < rows.Count; i += step) Path(new[] { HandShape.Point(q, rows[i].T, rows[i].A), HandShape.Point(q, rows[i].T, rows[i].B) }, Layers.Live, false, i == rows.Count / 2 / step * step ? 0.7 : 0); Path(HandShape.Frame(q), Layers.LiveDash, true);
+            var rows = q.Lines().ToList(); int step = Math.Max(1, rows.Count / 60); for (int i = 0; i < rows.Count; i += step) Path(q.Bent ? q.Verts(rows[i].T) : new[] { HandShape.Point(q, rows[i].T, rows[i].A), HandShape.Point(q, rows[i].T, rows[i].B) }, Layers.Live, false, i == rows.Count / 2 / step * step ? 0.7 : 0); Path(HandShape.Frame(q), Layers.LiveDash, true);
         }
         if (_drag is null && _ghost.Count == 0 && _tool == SlabTool.Select) foreach (var id in _sel.Take(40)) if (Form(id) is { } f) Path(HandShape.Frame(f), Layers.LiveDash, true);
         double arm = Arm(m); var grips = Grips(arm); if (_drag is null or "a" or "b" or "0" or "1" && _ghost.Count == 0) foreach (var (kind, at) in grips) { var q = m.At(at); if (kind == "rot") { var f = Form(_sel[0])!; var e = m.At(HandShape.Point(f, (HandShape.T0(f) + HandShape.T1(f)) / 2, HandShape.B(f))); d.Add(new Line(e, q, Layers.LiveDash)); d.Add(new Circle(q, 1.4, Layers.White, true)); d.Add(new Circle(q, 1.4, Layers.Live)); d.Add(new Circle(q, 0.4, Layers.Live, true)); } else { var b = WallBench.Rect(q.X - 1, q.Y - 1, q.X + 1, q.Y + 1); d.Add(new Hatch(b, Layers.PlanMask)); d.Add(new PLine(b, true, Layers.Live, 0.3)); } }
         if (_drag == "dritare" && _moved && _at is { } wq) { var b = new[] { _from, new P2(wq.X, _from.Y), wq, new P2(_from.X, wq.Y) }; Path(b, wq.X >= _from.X ? Layers.Live : Layers.LiveDash, true); }
         if (Single(_tool)) { if (_pts.Count == 1 && _at is { } e) Path(new[] { _pts[0], e }, Layers.Live, false, 0.7); else if (_pts.Count == 2) Path(_pts, Layers.Live, false, 0.7); }
+        else if (_tool == SlabTool.Poly && _pts.Count > 0) Path(!_bent && _at is { } pe ? _pts.Append(pe) : _pts, Layers.Live, false, 0.7);
         else if (_tool == SlabTool.Grid && _pts.Count == 1 && _at is { } g) { var w = Dirs((_pts[0] + g) / 2); var v = g - _pts[0]; Path(new[] { _pts[0], _pts[0] + w[0] * v.Dot(w[0]), g, _pts[0] + w[1] * v.Dot(w[1]) }, Layers.Live, true); }
         else if (_tool is SlabTool.Move or SlabTool.Copy or SlabTool.Mirror && _pts.Count == 1 && _at is { } t) Path(new[] { _pts[0], t }, Layers.LiveDash);
         foreach (var q in _pts) Dot(q); if (_at is { } at0 && _tool != SlabTool.Select && _tool is not (SlabTool.Extra or SlabTool.Hole or SlabTool.Cut or SlabTool.Rotate)) { Dot(at0); if (_snap.Length > 0) Tag(at0, _snap); } else if (_drag is not null && _drag != "dritare" && _at is { } q0 && _snap.Length > 0) Tag(q0, _snap); else if (_tool == SlabTool.Rotate && _at is { } q1 && _snap.Length > 0) Tag(q1, _snap); return d;
@@ -166,15 +169,15 @@ public sealed partial class SlabBench
     /// </summary>
     public Sheet? Section(double w, double h)
     {
-        if (One is not { } s) return null; var d = new Sheet("prerja"); var b = s.Bars[_reps.GetValueOrDefault(IdOf(s), s.Count / 2)]; double a0 = Math.Min(b.S.Dot(s.W), b.E.Dot(s.W)), a1 = Math.Max(b.S.Dot(s.W), b.E.Dot(s.W)), t = b.S.Dot(s.N), len = a1 - a0; var o = s.N * t; var e = OwnerOf(SlabHand.Mid(s)) ?? S; double c0 = Cover(e);
+        if (One is not { } s) return null; int rep = _reps.GetValueOrDefault(IdOf(s), s.Count / 2); var whole = s; if (s.Bent) s = s.Pieces().MaxBy(x => x.Bars[0].Length)!; var d = new Sheet("prerja"); var b = s.Bars[Math.Min(rep, s.Count - 1)]; double a0 = Math.Min(b.S.Dot(s.W), b.E.Dot(s.W)), a1 = Math.Max(b.S.Dot(s.W), b.E.Dot(s.W)), t = b.S.Dot(s.N), len = a1 - a0; var o = s.N * t; var e = OwnerOf(SlabHand.Mid(s)) ?? S; double c0 = Cover(e);
         double side = Math.Clamp(len * 0.12, 300, 900), x0 = a0 - side, x1 = a1 + side, k = Math.Min((w - 26) / (x1 - x0), (h - 17) / (e.H + 350)), kz = Math.Min(Math.Max(k, 9 / e.H), (h - 17) / (e.H + 350)), left = (w - (x1 - x0) * k) / 2; double X(double x) => left + (x - x0) * k; double top = h - 7; double Y(double z) => top + z * kz;
-        d.Add(Txt(new P2(0, h), $"PRERJA E GRUPIT {s.Nr}", bold: true, va: VA.Top, h: Th)); d.Add(Txt(new P2(TextMetrics.Width($"PRERJA E GRUPIT {s.Nr}", Th, true) + 2, h - 0.3), $"{s.Label()} · {(s.Layer == SlabLayer.Top ? "sipër" : "poshtë")}", Layers.SoftText, va: VA.Top));
+        d.Add(Txt(new P2(0, h), $"PRERJA E GRUPIT {s.Nr}", bold: true, va: VA.Top, h: Th)); d.Add(Txt(new P2(TextMetrics.Width($"PRERJA E GRUPIT {s.Nr}", Th, true) + 2, h - 0.3), $"{whole.Label()}{(whole.Bent ? " · brinja më e gjatë" : "")} · {(s.Layer == SlabLayer.Top ? "sipër" : "poshtë")}", Layers.SoftText, va: VA.Top));
         // soleta me hapjet dhe skajet, trarët dhe muret që pret vija
         var solid = Runs(o, s.W, x0, x1).Select(r => (A: r.A, B: r.B)).ToList(); foreach (var (p, q) in solid) { double u0 = p <= x0 + 1 ? x0 : p - c0, u1 = q >= x1 - 1 ? x1 : q + c0; d.Add(new Hatch(WallBench.Rect(X(u0), Y(-e.H), X(u1), Y(0)), Layers.Conc)); foreach (double z in new[] { -e.H, 0 }) d.Add(new Line(new P2(X(u0), Y(z)), new P2(X(u1), Y(z)), Layers.ConcEdge)); if (u0 > x0 + 1) d.Add(new Line(new P2(X(u0), Y(-e.H)), new P2(X(u0), Y(0)), Layers.ConcEdge)); if (u1 < x1 - 1) d.Add(new Line(new P2(X(u1), Y(-e.H)), new P2(X(u1), Y(0)), Layers.ConcEdge)); }
         var sup = new List<(double A, double B)>(); foreach (var p in _sup) { var hit = Hits(p, o, s.W); for (int i = 1; i < hit.Count; i += 2) if (hit[i] > x0 && hit[i - 1] < x1) sup.Add((Math.Max(x0, hit[i - 1]), Math.Min(x1, hit[i]))); }
         var walls = Merge(sup); foreach (var (p, q) in walls) { d.Add(new Hatch(WallBench.Rect(X(p), Y(-e.H - 260), X(q), Y(0)), Layers.Beam)); foreach (double x in new[] { p, q }) if (x > x0 && x < x1) d.Add(new Line(new P2(X(x), Y(-e.H - 260)), new P2(X(x), Y(-e.H)), Layers.ConcEdge)); }
         // shufra: këmbët në lartësinë e tyre
-        bool up = s.Layer == SlabLayer.Top; double zb = up ? -c0 - s.Dia / 2 : -e.H + c0 + s.Dia / 2; var ps = (b.E - b.S).Dot(s.W) >= 0 ? (b.LegS, b.LegE) : (b.LegE, b.LegS); var pts = new List<P2>(); if (ps.Item1 != 0) pts.Add(new P2(X(a0), Y(zb + ps.Item1))); pts.Add(new P2(X(a0), Y(zb))); pts.Add(new P2(X(a1), Y(zb))); if (ps.Item2 != 0) pts.Add(new P2(X(a1), Y(zb + ps.Item2))); d.Add(new PLine(pts, false, Layers.Live, 0.8));
+        bool up = s.Layer == SlabLayer.Top; double zb = up ? -c0 - s.Dia / 2 : -e.H + c0 + s.Dia / 2; var ps = whole.Bent ? (0.0, 0.0) : (b.E - b.S).Dot(s.W) >= 0 ? (b.LegS, b.LegE) : (b.LegE, b.LegS); var pts = new List<P2>(); if (ps.Item1 != 0) pts.Add(new P2(X(a0), Y(zb + ps.Item1))); pts.Add(new P2(X(a0), Y(zb))); pts.Add(new P2(X(a1), Y(zb))); if (ps.Item2 != 0) pts.Add(new P2(X(a1), Y(zb + ps.Item2))); d.Add(new PLine(pts, false, Layers.Live, 0.8));
         // kuotat: nga skajet te mesi i mbështetjes (ose gjatësia), këmbët
         double y = Y(-e.H - 260) - 4; var mid = walls.Where(q => (q.A + q.B) / 2 > a0 + 50 && (q.A + q.B) / 2 < a1 - 50).ToList(); if (s.Role != SlabSet.Mesh && mid.Count == 1) { var (p, q) = mid[0]; WallBench.HDim(d, X(a0), X(p), y, Num.Cm(p - a0)); WallBench.HDim(d, X(p), X(q), y, Num.Cm(q - p)); WallBench.HDim(d, X(q), X(a1), y, Num.Cm(a1 - q)); } else WallBench.HDim(d, X(a0), X(a1), y, Num.Cm(len));
         d.Add(Txt(new P2(X(x1) + 1.5, Y(-e.H / 2)), $"h={Num.Cm(e.H)}", Layers.SoftText)); if (ps.Item1 != 0) d.Add(Txt(new P2(X(a0) - 1.5, Y(zb + ps.Item1 / 2)), Num.Cm(Math.Abs(ps.Item1)), Layers.Text, HA.Right)); if (ps.Item2 != 0) d.Add(Txt(new P2(X(a1) + 1.5, Y(zb + ps.Item2 / 2)), Num.Cm(Math.Abs(ps.Item2)))); return d;

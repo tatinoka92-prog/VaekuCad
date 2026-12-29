@@ -602,12 +602,12 @@ public static partial class Components
                     {
                         if (bars.Count >= maxBars) break;
                         // kuota e soletës nën mesin e shufrës
-                        var mid = (b.S + b.E) / 2;
+                        var mid = b.Mid;
                         var s = fd.Fl.Slabs.FirstOrDefault(x => Geo.Inside(x.Outer, mid)) ?? at.Slab;
                         double lay = (set.DirX ? 0.5 : 1.5) * set.Dia;
                         double z = set.Layer == SlabLayer.Bottom ? s.Z - s.H + cov + lay : s.Z - cov - lay;
                         P3 a = new(b.S.X, b.S.Y, z), e = new(b.E.X, b.E.Y, z);
-                        bars.Add(new Bar3D(a, e, set.Dia, set.Role != SlabSet.Mesh));
+                        var line = b.Pts; for (int i = 1; i < line.Count; i++) bars.Add(new Bar3D(new(line[i - 1].X, line[i - 1].Y, z), new(line[i].X, line[i].Y, z), set.Dia, set.Role != SlabSet.Mesh));
                         if (b.LegS != 0) bars.Add(new Bar3D(a, a + new P3(0, 0, b.LegS), set.Dia, set.Role != SlabSet.Mesh));
                         if (b.LegE != 0) bars.Add(new Bar3D(e, e + new P3(0, 0, b.LegE), set.Dia, set.Role != SlabSet.Mesh));
                     }
