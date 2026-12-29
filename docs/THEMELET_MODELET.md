@@ -302,7 +302,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 ## 7. Fletët e themelit
 1. Plani i themelit.
 2. Rrjetat poshtë dhe sipër, X dhe Y (✓).
-3. Shtesat.
+3. Shtesat. Detaji që nuk nxë te fleta e vet (shtesat nën kolonat, skaji) kalon te vendi bosh i një plani tjetër të radierit, më parë te rrjeta e poshtme; te fleta e shtesave shkruhet "Detaji i shtesave nën kolonat: fleta K-TH-01". Vetëm kur nuk ka vend askund del në fletën e vet më të vogël.
 4. Prerjet tip: skaji, kolona, hapi, gropa, nyja.
 5. Gropa (✓).
 6. Tabela e pilotave dhe pamja e kafazit, me zonat e stafave (✓).

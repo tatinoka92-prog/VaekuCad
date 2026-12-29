@@ -555,6 +555,11 @@ Praktika evropiane dhe ballkanike; ◦ përveç kur shënohet ndryshe.
 
 **Si e bën pluginu:** nxjerr fletën me pikat 1–9 dhe me ngjyrat dhe kartushin tonë. Shkalla e pamjes zgjidhet që rreshti të hyjë në gjerësinë e fletës.
 
+**Fleta mbushet** (Urimi: "del nje flet me nje tra te vogel dhe rrin bosh"): trarët me radhë hyjnë në tri kolonat (pamjet | prerjet | tabelat) sa nxënë. Trau që
+nuk hyn më aty vendoset i plotë në vendin bosh që mbetet: pamja me prerjet në krah ose nën të si një bllok, tabela e elementeve me përmbledhjen e vet nën të, me të
+njëjtin numërim prerjesh dhe një vendndodhje të përbashkët (`BeamSheet.Tuck`). Fleta nuk zmadhohet dhe trarët e tjerë nuk lëvizin. Kur fleta ka një përmbledhje të
+përbashkët, ajo e mban edhe këtë tra.
+
 ---
 
 ## 16b. Trau pa forca nga analiza (rregulli RT-22)

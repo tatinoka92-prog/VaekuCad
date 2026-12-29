@@ -324,133 +324,140 @@ public static partial class WallSheet
             else packs.Add(new() { (s, h) });
         }
 
-        // muret jo-kafaz: fleta e murit të fundit merr sa më shumë prerje (pa e zmadhuar formatin), të tjerat fletë më vete
-        int placed = core ? nSec : 0; var loose = new List<(WallStack S, LintelItem It, int N)>();
-        for (int w = 0; w < packs.Count; w++)
+        // disa vendosje, merret ajo me më pak letër: muret krah për krah vetëm pasi kanë zënë vend prerjet, ose edhe para tyre kur prerjet dalin në fletë
+        // më vete (early); muri tjetër në radhë, ose cilido i grupit që hyn (ahead)
+        var ways = new List<(bool Early, bool Ahead)> { (false, false) }; int single = r.ColumnsTogether ? packs.Count(x => x.Count == 1) : 0;
+        if (single > 1 && !core && nSec > 0) ways.Add((true, false)); if (single > 2) ways.AddRange(ways.Select(x => (x.Early, true)).ToList());
+        foreach (var sh in ways.Select(x => Layout(packs.ToList(), x.Early, x.Ahead)).ToList().MinBy(Cost)!) { sh.Code = nextCode(); sh.Notes.AddRange(notes); sheets.Add(sh); }
+        return sheets;
+
+        List<Sheet> Layout(List<List<(WallStack S, double H)>> packs, bool early, bool ahead)
         {
-            if (packs[w].Count > 1)
+            var sheets = new List<Sheet>();
+            // muret jo-kafaz: fleta e murit të fundit merr sa më shumë prerje (pa e zmadhuar formatin), të tjerat fletë më vete
+            int placed = core ? nSec : 0; var loose = new List<(WallStack S, LintelItem It, int N)>();
+            for (int w = 0; w < packs.Count; w++)
             {
-                var pack = packs[w]; double extra = Math.Floor((a2.H - pack.Sum(x => x.H) - sep * (pack.Count - 1)) / pack.Count), top = a2.MaxY;
-                var all = new Drawing { Blocks = true }; var scales = new List<int>();
-                for (int i = 0; i < pack.Count; i++)
+                if (packs[w].Count > 1)
                 {
-                    double h = pack[i].H + extra; var q = Strip(pack[i].S, a2.W, h);
-                    if (q is null) { h = pack[i].H; q = Strip(pack[i].S, a2.W, h); }
-                    double y = i == pack.Count - 1 ? a2.MinY : top - h;
-                    all.AddNested(q!.Value.C, new P2(a2.MinX, y)); top = y - sep;
-                    foreach (var x in q.Value.Scales) if (!scales.Contains(x)) scales.Add(x);
-                }
-                // "KAFAZI – MURI 1, MURI 2": emri i grupit një herë
-                var both = new Sheet { Code = nextCode(), Format = Formats.A2, Content = all, Key = KeysOf(pack.Select(x => x.S)), Title = TitleOf(pack.Select(x => x.S)), Scales = string.Join(", ", scales.Select(x => $"1:{x}")) };
-                both.Notes.AddRange(notes);
-                sheets.Add(both);
-                continue;
-            }
-            var s = packs[w][0].S;
-            var sched = SchedOf(s);
-            var key = KeyOf(s, 150, 110);
-            Sheet? sh = null;
-            // detajet e arkitravës së murit: një për çdo tip (1:25; 1:50 kur nuk nxë; pa detaj vetëm kur s'ka vend fare)
-            var myLint = lint[(WallStack)s].GroupBy(x => x.Sig).ToList();
-            var lintBlocks = new Dictionary<int, List<Drawing>>();
-            List<Drawing> LintAt(int ls)
-            {
-                if (ls == 0 || myLint.Count == 0) return new();
-                if (!lintBlocks.TryGetValue(ls, out var l))
-                    lintBlocks[ls] = l = LintOf(s, ls);
-                return l;
-            }
-            // formati vendoset nga pamja (fleta më e vogël që e nxë); detaji 1:25 → 1:50 hyn në atë format, përndryshe mbetet
-            // jashtë me paralajmërim (detaji nuk e zmadhon fletën)
-            int? dForced = opt.DetailFor("K-M", s.Mark, a.Mark);
-            int[] lintScales = dForced is int dfz ? new[] { dfz } : new[] { LintelScale, 50 };
-            int from = placed;
-            Sheet Make(SheetFormat f, int es, int nSecs, int ls = 0)
-            {
-                var right = Tables(sched, $"ELEMENTI – {s.Mark}", f.Area.H);
-                right.AddRange(Secs(from, nSecs));
-                right.AddRange(LintAt(ls));
-                var content = Compose(f.Area, ElevOf(s, es), right, key, out var why);
-                var scs = new List<int> { es };
-                if (nSecs > 0) scs.AddRange(Enumerable.Range(from, nSecs).Select(ScOf).Distinct());
-                if (ls > 0 && !scs.Contains(ls)) scs.Add(ls);
-                if (ls > 0 && !scs.Contains(LintelSecScale(ls))) scs.Add(LintelSecScale(ls));   // prerja a-a e arkitrës
-                var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Key = s.Mark, Scales = string.Join(", ", scs.Select(x => $"1:{x}")) };
-                if (why is not null) res0.Warnings.Add($"{f.Name} 1:{es}: {why}");
-                return res0;
-            }
-            // zgjedhja me dorë (muri, grupi, pastaj të gjitha K-M): formati dhe shkalla e pamjes
-            var fForced = opt.FormatFor("K-M", s.Mark, a.Mark);
-            int? vForced = opt.ViewFor("K-M", s.Mark, a.Mark);
-            int lsUsed = 0;
-            // muri i ulët dhe i gjatë (bodrumi): pamja është e shtrirë, fleta horizontale e mbush më mirë se vertikalja e madhe
-            bool low = ElevOf(s, 50).Extents is var le && le.W > le.H;
-            foreach (var es in vForced is int ve ? new[] { ve } : new[] { 50, 75 })
-            {
-                foreach (var f in fForced is not null ? new[] { fForced } : low ? new[] { Formats.A3V, Formats.A3, Formats.A2, Formats.A2H, Formats.A1V, Formats.A1, Formats.A0V, Formats.A0 }
-                                                                         : new[] { Formats.A3V, Formats.A2, Formats.A1V, Formats.A0V })
-                {
-                    sh = Make(f, es, 0, 0);
-                    lsUsed = 0;
-                    if (sh.Warnings.Count > 0) continue;
-                    if (myLint.Count > 0)
-                        foreach (var ls in lintScales)
-                        {
-                            var wl = Make(f, es, 0, ls);
-                            if (wl.Warnings.Count == 0) { sh = wl; lsUsed = ls; break; }
-                        }
-                    break;
-                }
-                if (sh!.Warnings.Count == 0) break;
-            }
-            // "Optimizo fletët": detaji vjen me fletën edhe kur nuk nxë, që të kalojë në fletën tjetër kur kjo ndahet
-            if (opt.MustFit && myLint.Count > 0 && lsUsed == 0) { sh = Make(sh!.Format, int.Parse(sh.Scales.Split(',')[0].Trim()[2..]), 0, lintScales[0]); lsUsed = lintScales[0]; }
-            // detajet që nuk nxënë te fleta e murit dalin bashkë në fletën e tyre, pas pamjeve
-            if (myLint.Count > 0 && lsUsed == 0 && dForced is null) loose.AddRange(myLint.Where(g => loose.All(x => x.It.Sig != g.Key)).Select(g => (s, g.First(), g.Count())));
-            else if (myLint.Count > 0 && lsUsed == 0)
-                sh!.Warnings.Add($"Detaji i arkitravës nuk nxë në fletën e murit{(dForced is int d0 ? $" në 1:{d0}" : "")} – me VKFLETA zgjidh një format më të madh.");
-            if ((fForced is not null || vForced is not null) && sh!.Warnings.Count > 0)
-                sh.Warnings.Insert(0, $"Zgjedhja me dorë ({fForced?.Name}{(vForced is int v0 ? $" 1:{v0}" : "")}) nuk e nxë pamjen e {s.Mark} – zgjidh një format më të madh ose shkallë tjetër.");
-            // muret jo-kafaz: prerjet mbushin vendin e lirë në fletën e murit; fleta zmadhohet vetëm kur gjithsej del më pak
-            // letër (ose po aq letër me më pak fletë) sesa me fletë më vete për prerjet
-            if (placed < nSec && sh!.Warnings.Count == 0)
-            {
-                int es = int.Parse(sh.Scales.Split(',')[0].Trim()[2..]);
-                (Sheet Sh, int N, (int, double, int) Cost)? best = null;
-                foreach (var f in fForced is not null ? new[] { fForced } : (low ? new[] { sh.Format, Formats.A2H, Formats.A2, Formats.A1, Formats.A1V } : new[] { sh.Format, Formats.A2, Formats.A1V }).Distinct().Where(f => f.W * f.H >= sh.Format.W * sh.Format.H))
-                    for (int n = nSec - from; n >= 0; n--)
+                    var pack = packs[w]; double extra = Math.Floor((a2.H - pack.Sum(x => x.H) - sep * (pack.Count - 1)) / pack.Count), top = a2.MaxY;
+                    var all = new Drawing { Blocks = true }; var scales = new List<int>();
+                    for (int i = 0; i < pack.Count; i++)
                     {
-                        var with = Make(f, es, n, lsUsed);
-                        if (with.Warnings.Count > 0) continue;
-                        var cost = Cost(SecSheets(from + n).Prepend(with).ToList());
-                        if (best is null || cost.CompareTo(best.Value.Cost) < 0) best = (with, n, cost);
+                        double h = pack[i].H + extra; var q = Strip(pack[i].S, a2.W, h);
+                        if (q is null) { h = pack[i].H; q = Strip(pack[i].S, a2.W, h); }
+                        double y = i == pack.Count - 1 ? a2.MinY : top - h;
+                        all.AddNested(q!.Value.C, new P2(a2.MinX, y)); top = y - sep;
+                        foreach (var x in q.Value.Scales) if (!scales.Contains(x)) scales.Add(x);
+                    }
+                    // "KAFAZI – MURI 1, MURI 2": emri i grupit një herë
+                    var both = new Sheet { Format = Formats.A2, Content = all, Key = KeysOf(pack.Select(x => x.S)), Title = TitleOf(pack.Select(x => x.S)), Scales = string.Join(", ", scales.Select(x => $"1:{x}")) };
+                    sheets.Add(both);
+                    continue;
+                }
+                var s = packs[w][0].S;
+                var sched = SchedOf(s);
+                var key = KeyOf(s, 150, 110);
+                Sheet? sh = null;
+                // detajet e arkitravës së murit: një për çdo tip (1:25; 1:50 kur nuk nxë; pa detaj vetëm kur s'ka vend fare)
+                var myLint = lint[(WallStack)s].GroupBy(x => x.Sig).ToList();
+                var lintBlocks = new Dictionary<int, List<Drawing>>();
+                List<Drawing> LintAt(int ls)
+                {
+                    if (ls == 0 || myLint.Count == 0) return new();
+                    if (!lintBlocks.TryGetValue(ls, out var l))
+                        lintBlocks[ls] = l = LintOf(s, ls);
+                    return l;
+                }
+                // formati vendoset nga pamja (fleta më e vogël që e nxë); detaji 1:25 → 1:50 hyn në atë format, përndryshe mbetet
+                // jashtë me paralajmërim (detaji nuk e zmadhon fletën)
+                int? dForced = opt.DetailFor("K-M", s.Mark, a.Mark);
+                int[] lintScales = dForced is int dfz ? new[] { dfz } : new[] { LintelScale, 50 };
+                int from = placed;
+                Sheet Make(SheetFormat f, int es, int nSecs, int ls = 0)
+                {
+                    var right = Tables(sched, $"ELEMENTI – {s.Mark}", f.Area.H);
+                    right.AddRange(Secs(from, nSecs));
+                    right.AddRange(LintAt(ls));
+                    var content = Compose(f.Area, ElevOf(s, es), right, key, out var why);
+                    var scs = new List<int> { es };
+                    if (nSecs > 0) scs.AddRange(Enumerable.Range(from, nSecs).Select(ScOf).Distinct());
+                    if (ls > 0 && !scs.Contains(ls)) scs.Add(ls);
+                    if (ls > 0 && !scs.Contains(LintelSecScale(ls))) scs.Add(LintelSecScale(ls));   // prerja a-a e arkitrës
+                    var res0 = new Sheet { Format = f, Content = content, Title = $"{s.Mark} – PAMJA DHE ARMIMI", Key = s.Mark, Scales = string.Join(", ", scs.Select(x => $"1:{x}")) };
+                    if (why is not null) res0.Warnings.Add($"{f.Name} 1:{es}: {why}");
+                    return res0;
+                }
+                // zgjedhja me dorë (muri, grupi, pastaj të gjitha K-M): formati dhe shkalla e pamjes
+                var fForced = opt.FormatFor("K-M", s.Mark, a.Mark);
+                int? vForced = opt.ViewFor("K-M", s.Mark, a.Mark);
+                int lsUsed = 0;
+                // muri i ulët dhe i gjatë (bodrumi): pamja është e shtrirë, fleta horizontale e mbush më mirë se vertikalja e madhe
+                bool low = ElevOf(s, 50).Extents is var le && le.W > le.H;
+                foreach (var es in vForced is int ve ? new[] { ve } : new[] { 50, 75 })
+                {
+                    foreach (var f in fForced is not null ? new[] { fForced } : low ? new[] { Formats.A3V, Formats.A3, Formats.A2, Formats.A2H, Formats.A1V, Formats.A1, Formats.A0V, Formats.A0 }
+                                                                             : new[] { Formats.A3V, Formats.A2, Formats.A1V, Formats.A0V })
+                    {
+                        sh = Make(f, es, 0, 0);
+                        lsUsed = 0;
+                        if (sh.Warnings.Count > 0) continue;
+                        if (myLint.Count > 0)
+                            foreach (var ls in lintScales)
+                            {
+                                var wl = Make(f, es, 0, ls);
+                                if (wl.Warnings.Count == 0) { sh = wl; lsUsed = ls; break; }
+                            }
                         break;
                     }
-                if (best is { } bs) { sh = bs.Sh; placed = from + bs.N; }
-            }
-            // muret e gjata: muri tjetër i grupit vjen krah për krah sa mbushet fleta, pa e zmadhuar formatin
-            if (r.ColumnsTogether && placed >= nSec && sh!.Warnings.Count == 0 && Free(s))
-            {
-                int es = int.Parse(sh.Scales.Split(',')[0].Trim()[2..]);
-                for (var side = new List<WallStack> { s }; w + 1 < packs.Count && packs[w + 1].Count == 1 && Free(packs[w + 1][0].S) && Beside(side.Append(packs[w + 1][0].S).ToList(), sh.Format, es, lsUsed) is { } more; w++)
-                {
-                    side.Add(packs[w + 1][0].S); sh = more;
+                    if (sh!.Warnings.Count == 0) break;
                 }
+                // "Optimizo fletët": detaji vjen me fletën edhe kur nuk nxë, që të kalojë në fletën tjetër kur kjo ndahet
+                if (opt.MustFit && myLint.Count > 0 && lsUsed == 0) { sh = Make(sh!.Format, int.Parse(sh.Scales.Split(',')[0].Trim()[2..]), 0, lintScales[0]); lsUsed = lintScales[0]; }
+                // detajet që nuk nxënë te fleta e murit dalin bashkë në fletën e tyre, pas pamjeve
+                if (myLint.Count > 0 && lsUsed == 0 && dForced is null) loose.AddRange(myLint.Where(g => loose.All(x => x.It.Sig != g.Key)).Select(g => (s, g.First(), g.Count())));
+                else if (myLint.Count > 0 && lsUsed == 0)
+                    sh!.Warnings.Add($"Detaji i arkitravës nuk nxë në fletën e murit{(dForced is int d0 ? $" në 1:{d0}" : "")} – me VKFLETA zgjidh një format më të madh.");
+                if ((fForced is not null || vForced is not null) && sh!.Warnings.Count > 0)
+                    sh.Warnings.Insert(0, $"Zgjedhja me dorë ({fForced?.Name}{(vForced is int v0 ? $" 1:{v0}" : "")}) nuk e nxë pamjen e {s.Mark} – zgjidh një format më të madh ose shkallë tjetër.");
+                // muret jo-kafaz: prerjet mbushin vendin e lirë në fletën e murit; fleta zmadhohet vetëm kur gjithsej del më pak
+                // letër (ose po aq letër me më pak fletë) sesa me fletë më vete për prerjet
+                if (placed < nSec && sh!.Warnings.Count == 0)
+                {
+                    int es = int.Parse(sh.Scales.Split(',')[0].Trim()[2..]);
+                    (Sheet Sh, int N, (int, double, int) Cost)? best = null;
+                    foreach (var f in fForced is not null ? new[] { fForced } : (low ? new[] { sh.Format, Formats.A2H, Formats.A2, Formats.A1, Formats.A1V } : new[] { sh.Format, Formats.A2, Formats.A1V }).Distinct().Where(f => f.W * f.H >= sh.Format.W * sh.Format.H))
+                        for (int n = nSec - from; n >= 0; n--)
+                        {
+                            var with = Make(f, es, n, lsUsed);
+                            if (with.Warnings.Count > 0) continue;
+                            var cost = Cost(SecSheets(from + n).Prepend(with).ToList());
+                            if (best is null || cost.CompareTo(best.Value.Cost) < 0) best = (with, n, cost);
+                            break;
+                        }
+                    if (best is { } bs) { sh = bs.Sh; placed = from + bs.N; }
+                }
+                // muret e gjata: muri tjetër i grupit vjen krah për krah sa mbushet fleta, pa e zmadhuar formatin
+                if (r.ColumnsTogether && (placed >= nSec || early && placed == from) && sh!.Warnings.Count == 0 && Free(s))
+                {
+                    int es = int.Parse(sh.Scales.Split(',')[0].Trim()[2..]);
+                    var side = new List<WallStack> { s };
+                    for (int j = w + 1; j < packs.Count;)
+                    {
+                        if (packs[j].Count == 1 && Free(packs[j][0].S) && Beside(side.Append(packs[j][0].S).ToList(), sh.Format, es, lsUsed) is { } more) { side.Add(packs[j][0].S); sh = more; packs.RemoveAt(j); }
+                        else if (ahead) j++; else break;
+                    }
+                }
+                sheets.Add(sh!);
             }
-            sh!.Code = nextCode();
-            sh.Notes.AddRange(notes);
-            sheets.Add(sh);
-        }
-        if (loose.Count > 0)
-        {
-            var of = loose.Select(x => x.S).Distinct().ToList(); string who = of.Count == 1 ? of[0].Mark : name;
-            foreach (var sh in LintelSheets(loose.Select(x => LintelDetail(x.It, lintNames[x.It.Sig], x.N, book, ViewSide(a, x.S))).ToList(), who, h => of.Count == 1 ? KeyOf(of[0], 130, h) : SecKey(h)))
+            if (loose.Count > 0)
             {
-                sh.Code = nextCode(); sh.Notes.AddRange(notes); sheets.Add(sh);
+                var of = loose.Select(x => x.S).Distinct().ToList(); string who = of.Count == 1 ? of[0].Mark : name;
+                foreach (var sh in LintelSheets(loose.Select(x => LintelDetail(x.It, lintNames[x.It.Sig], x.N, book, ViewSide(a, x.S))).ToList(), who, h => of.Count == 1 ? KeyOf(of[0], 130, h) : SecKey(h))) sheets.Add(sh);
             }
+            if (placed < nSec) sheets.AddRange(SecSheets(placed));
+            return sheets;
         }
-        if (placed < nSec) AddSecSheets(placed);
-        return sheets;
     }
 
     /// <summary>Pamja majtas dhe tabelat djathtas; kur nuk nxënë krah për krah, tabelat dhe detajet mbushin vendin e lirë nën pamjen.</summary>

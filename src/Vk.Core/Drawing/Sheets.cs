@@ -52,6 +52,8 @@ public sealed class Sheet
     public string? Page { get; set; }
     /// <summary>Çelësat e fletëve që u bashkuan në këtë (<see cref="SheetOptions.Atoms"/>); null = një fletë e programit.</summary>
     internal List<string>? Atoms { get; set; }
+    /// <summary>Vizatimi i vetëm i fletës së një detaji (radieri, kokat e kolonave) që mund të kalojë te vendi bosh i një flete tjetër të atij kati.</summary>
+    internal Drawing? Lone { get; set; }
     /// <summary>Çelësi i formatit dhe shkallës me dorë kur fleta e ka të vetin (prerjet e shkallës në lartësi); null = marka e elementit.</summary>
     public string? OptKey { get; set; }
     /// <summary>

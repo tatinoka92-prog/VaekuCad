@@ -81,6 +81,7 @@ public static class SlabSheet
                 if (cm is not null) cm = cm with { Extras = ec };
             }
             if (cm is not null && commons is not null) foreach (var fd in fds) commons[Owner(fd)] = cm;
+            Tuck(made);
             foreach (var (s, raft) in made) s.Code = nextCode(raft);
             See(made.Select(x => x.S).ToList());
             foreach (var (s, _) in made)
@@ -93,6 +94,27 @@ public static class SlabSheet
         return res;
     }
 
+    /// <summary>
+    /// Detaji që doli vetëm në një fletë (s'nxuri te planet e veta) kalon te vendi bosh i një flete tjetër të po atij kati: më parë te shtresa e vet
+    /// (shtesat nën kolonat: rrjeta e poshtme; kokat: rrjeta e sipërme). Fleta nuk zmadhohet dhe asgjë nuk lëviz; te shtesat shkruhet ku është detaji.
+    /// </summary>
+    static void Tuck(List<(Sheet S, bool Raft)> made)
+    {
+        foreach (var (lone, raft) in made.Where(x => x.S.Lone is not null).ToList())
+        {
+            var det = lone.Lone!; var e = det.Extents; bool low = lone.Title.Contains(ExtraDetailName);
+            foreach (var h in made.Select(x => x.S).Where(s => s.Lone is null && s.Owners.Intersect(lone.Owners).Any()).OrderBy(s => s.Title.Contains(low ? "E POSHTME" : "E SIPËRME") ? 0 : 1).ToList())
+            {
+                var a = h.Format.Area; var map = new FreeMap(h.Content, a, Gap); foreach (var b in h.Content.BlockBoxes().Values) map.Occupy(b);
+                if (!map.Find(e.W, e.H, a, out var at)) continue;
+                h.Content.Add(det, new P2(at.X - e.MinX, at.Y - e.MinY)); made.RemoveAll(x => x.S == lone);
+                if (low) foreach (var (x, _) in made) if (x != h && x.Title.Contains(ExtrasName) && x.Owners.Intersect(lone.Owners).Any() && x.Notes.Append(DetailNote).ToList() is var n && TitleBlock.NotesFit(x.Format, n)) x.Notes.Add(DetailNote);
+                break;
+            }
+        }
+    }
+    const string ExtraDetailName = "DETAJI I SHTESAVE", DetailMark = "«detaji»", DetailNote = $"Detaji i shtesave nën kolonat: fleta {DetailMark}.";
+
     /// <summary>Te shënimet e rrjetës vihet numri i fletës ku janë shtesat e të njëjtit radier.</summary>
     const string SeeMark = "«shtesat»";
     static void See(List<Sheet> sheets)
@@ -101,6 +123,8 @@ public static class SlabSheet
             for (int i = 0; i < s.Notes.Count; i++)
                 if (s.Notes[i].Contains(SeeMark))
                     s.Notes[i] = s.Notes[i].Replace(SeeMark, string.Join(", ", sheets.Where(x => x.Title.Contains(ExtrasName) && x.Owners.Intersect(s.Owners).Any()).Select(x => x.Code)));
+                else if (s.Notes[i].Contains(DetailMark))
+                    s.Notes[i] = s.Notes[i].Replace(DetailMark, string.Join(", ", sheets.Where(x => x.Owners.Intersect(s.Owners).Any() && x.Content.Items.OfType<Text>().Any(t => t.S.StartsWith("DETAJ – SHTESAT"))).Select(x => x.Code)));
     }
 
     /// <summary>
@@ -121,6 +145,7 @@ public static class SlabSheet
             made.AddRange(Layout(p, r, new List<SlabFloorDesign> { fd }, pk, out got, cm.Extras, add: true));
             if (got is null) return null;
         }
+        Tuck(made);
         foreach (var (s, raft) in made) s.Code = nextCode(raft);
         See(made.Select(x => x.S).ToList());
         foreach (var (s, _) in made) opt.Apply(s, p, r);
@@ -1198,7 +1223,7 @@ public static class SlabSheet
             Format = fm, Content = c, Scales = string.Join(", ", det.Items.OfType<Text>().Where(t => t.S.StartsWith("SH. 1:")).Select(t => t.S[4..]).Distinct()),
             Title = (fd.Raft ? add ? "RADIERI: DETAJI I SHTESAVE NËN KOLONAT" : "RADIERI: DETAJI I SKAJIT DHE KALORËSIT" : "SOLETA: DETAJET E KOKAVE TË KOLONAVE") + $" {Where(fd.Fl)}",
         };
-        sh.Owners.Add(Owner(fd));
+        sh.Owners.Add(Owner(fd)); sh.Lone = det;
         sh.Notes.Add($"Betoni {(fd.Concrete.Length > 0 ? fd.Concrete : p.Info.Concrete)}, çeliku {p.Info.Steel}; shtresa mbrojtëse {Num.Cm5(fd.Raft ? p.Info.CoverFoundation : p.Info.CoverSlab)} cm.");
         sh.Notes.Add("Hekurat me numrat e tyre janë te fletët e rrjetave të këtij kati.");
         return sh;

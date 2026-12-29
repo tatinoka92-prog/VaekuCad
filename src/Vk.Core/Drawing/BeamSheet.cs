@@ -175,6 +175,18 @@ public static class BeamSheet
                     sh = sh2; on.Add(it);
                 }
             }
+            // vendi bosh që mbetet: një tra tjetër i plotë (pamja, prerjet, tabela), jashtë kolonave; i njëjti kat i pari
+            tried.Clear(); int tail = 0;
+            foreach (bool same in new[] { true, false })
+                for (int j = i + 1, miss = 0; j < items.Count && miss < 8; j++)
+                {
+                    var it = items[j];
+                    if (on.Contains(it) || tried.Contains(it) || away.Contains(it) || solo.Contains(it) || bound.ContainsKey(it) || opt.For("K-B", it.G.Mark).Any || LevelKey(it.G) == lv != same) continue;
+                    tried.Add(it); if (Wide(it) > sh.Format.W + 1) continue;
+                    var sh2 = Make(p, lines, on.Append(it).ToList(), r, new[] { sh.Format }, memo, null, tail + 1);
+                    if (sh2.Warnings.Count > 0) { miss++; continue; }
+                    sh = sh2; on.Add(it); tail++;
+                }
             return sh;
         }
         int i = 0;
@@ -310,8 +322,10 @@ public static class BeamSheet
     /// (numëruar në vazhdim për gjithë fletën) dhe specifikimi i stafave; djathtas tabelat, vendndodhja në cepin poshtë djathtas.
     /// Formati më i vogël nga <paramref name="fmts"/> ku nxë gjithçka.
     /// </summary>
-    static Sheet Make(VkProject p, List<BeamLine> all, List<Item> items, Urim r, SheetFormat[] fmts, Memo memo, SheetPick? pk = null)
+    static Sheet Make(VkProject p, List<BeamLine> all, List<Item> items, Urim r, SheetFormat[] fmts, Memo memo, SheetPick? pk = null, int tail = 0)
     {
+        // trarët e fundit (tail) vendosen të plotë në vendin bosh; të tjerët në kolona
+        var main = items.Take(items.Count - tail).ToList(); var late = new List<(Item It, List<Drawing> Rows, List<Drawing> Secs)>();
         int es = pk?.View ?? 50, ss = pk?.Section ?? SecScale;
         var left = new List<(Drawing D, bool NewBeam)>();
         var secs = new List<Drawing>();
@@ -322,6 +336,7 @@ public static class BeamSheet
         {
             var one = memo.Of(p, it, off, es, ss, r);
             for (int q = 0; q < one.Rows.Count; q++) rowOf[one.Rows[q]] = (it, it.Rows[q]);
+            if (items.IndexOf(it) >= main.Count) { late.Add((it, one.Rows, one.Secs)); off += one.N; continue; }
             left.AddRange(one.Rows.Select((d, k) => (d, k == 0)));
             secs.AddRange(one.Secs);
             off += one.N;
@@ -344,7 +359,7 @@ public static class BeamSheet
         var p0 = items[0].Part;
         Sheet? best = null;
         // kur tabelat nuk nxënë, trarët e fletës marrin një tabelë përmbledhëse të përbashkët (kështu hyn edhe një tra tjetër në vendin bosh)
-        foreach (var (f, joint) in fmts.SelectMany(f => items.Count > 1 ? new[] { (f, false), (f, true) } : new[] { (f, false) }))
+        foreach (var (f, joint) in fmts.SelectMany(f => main.Count > 1 ? new[] { (f, false), (f, true) } : new[] { (f, false) }))
         {
             var a = f.Area;
             string? why = null;
@@ -352,15 +367,15 @@ public static class BeamSheet
             List<Drawing> Joint()
             {
                 var all1 = new BarSchedule(); foreach (var t in items) all1.Rows.AddRange(Schedule(t.G, t.Part).Rows); all1.Summarize();
-                return items.Select(t => memo.Tables(t, f)[0]).Append(Blocks.SummaryTable(all1, $"TABELA PËRMBLEDHËSE – {marks}")).ToList();
+                return main.Select(t => memo.Tables(t, f)[0]).Append(Blocks.SummaryTable(all1, $"TABELA PËRMBLEDHËSE – {marks}")).ToList();
             }
-            var tabs = joint ? Joint() : items.SelectMany(t => memo.Tables(t, f)).ToList();
+            var tabs = joint ? Joint() : main.SelectMany(t => memo.Tables(t, f)).ToList();
             var key = KeyPlan(p, all, items.Select(t => (t.G, t.Part.S0, t.Part.S1)).ToList(), Math.Max(tabs.Max(b => b.Extents.W), 100), 90);
             var ke = key.Extents;
             double colH = a.H - ke.H - Gap;
             var cols = Columns(tabs, colH);
             // përmbledhësja e një trau që mbetet vetëm në një kolonë tjetër, larg elementit të vet: më mirë një e përbashkët, kur kështu kursehet kolona
-            if (!joint && items.Count > 1 && cols.Skip(1).Any(c => tabs.IndexOf(c[0]) % 2 == 1) && Columns(Joint(), colH).Count < cols.Count) continue;
+            if (!joint && main.Count > 1 && cols.Skip(1).Any(c => tabs.IndexOf(c[0]) % 2 == 1) && Columns(Joint(), colH).Count < cols.Count) continue;
             if (tabs.Any(b => b.Extents.H > colH + 0.5)) why = "tabela nuk nxë në lartësi";
             double rightW = Math.Max(cols.Sum(c => c.Max(b => b.Extents.W)) + Gap * (cols.Count - 1), ke.W);
             // ---- majtas: kolonat e pamjeve
@@ -382,7 +397,13 @@ public static class BeamSheet
             if (midH > a.H + 0.5) why ??= "prerjet nuk nxënë në lartësi";
             if (leftH > a.H + 0.5) why ??= "pamja e trarit nuk nxë në lartësi";
 
-            var content = new Drawing { Blocks = true }; var rowsAt = new List<BeamRow>();
+            var content = new Drawing { Blocks = true }; var rowsAt = new List<BeamRow>(); var taken = new List<Box>();
+            void Row(Drawing d, double x, double y)
+            {
+                var e = d.Extents; content.Add(d, new P2(x, y - e.MaxY)); taken.Add(new Box(x + e.MinX, y - e.H, x + e.MaxX, y)); var (it, row) = rowOf[d];
+                rowsAt.Add(new BeamRow(d.Name, it.G.Mark, row.No, row.Of, x, y - e.H, y, Joints(it.G.Rep).Where(s => s > row.S0 + 1 && s < row.S1 - 1).ToList(), row.S0, es));
+            }
+            void Put(Drawing d, double x, double y, bool nested = false) { var e = d.Extents; var at = new P2(x - e.MinX, y - e.MaxY); if (nested) content.AddNested(d, at); else content.Add(d, at); taken.Add(new Box(x, y - e.H, x + e.W, y)); }
             // majtas: rreshtat nga lart
             double xc = a.MinX;
             foreach (var c in vc)
@@ -393,11 +414,8 @@ public static class BeamSheet
                 {
                     foreach (var d in b)
                     {
-                        var e = d.Extents;
-                        content.Add(d, new P2(xc + x0, y - e.MaxY));
-                        var (it, row) = rowOf[d];
-                        rowsAt.Add(new BeamRow(d.Name, it.G.Mark, row.No, row.Of, xc + x0, y - e.H, y, Joints(it.G.Rep).Where(s => s > row.S0 + 1 && s < row.S1 - 1).ToList(), row.S0, es));
-                        y -= e.H + RowGap;
+                        Row(d, xc + x0, y);
+                        y -= d.Extents.H + RowGap;
                     }
                     y -= BeamGap - RowGap;
                 }
@@ -411,9 +429,8 @@ public static class BeamSheet
                 double yy = a.MaxY;
                 foreach (var b in c)
                 {
-                    var e = b.Extents;
-                    content.Add(b, new P2(xr - cw - e.MinX, yy - e.MaxY));
-                    yy -= e.H + Gap;
+                    Put(b, xr - cw, yy);
+                    yy -= b.Extents.H + Gap;
                 }
                 xr -= cw + Gap;
             }
@@ -422,9 +439,10 @@ public static class BeamSheet
             double cwMid = Math.Max(grid?.Extents.W ?? 0, stir?.Extents.W ?? 0);
             double xm = band0 + Math.Max(0, (band1 - band0 - cwMid) / 2);
             double ym = a.MaxY;
-            if (grid is not null) { var e = grid.Extents; content.AddNested(grid, new P2(xm - e.MinX, ym - e.MaxY)); ym -= e.H + Gap; }
-            if (stir is not null) { var e = stir.Extents; content.AddNested(stir, new P2(xm - e.MinX, ym - e.MaxY)); }
-            content.Add(key, new P2(a.MaxX - ke.MaxX, a.MinY - ke.MinY));
+            if (grid is not null) { Put(grid, xm, ym, true); ym -= grid.Extents.H + Gap; }
+            if (stir is not null) Put(stir, xm, ym, true);
+            Put(key, a.MaxX - ke.W, a.MinY + ke.H);
+            if (why is null && late.Count > 0 && !late.All(t => Tuck(a, taken, t.Rows, t.Secs, joint ? memo.Tables(t.It, f).Take(1).ToList() : memo.Tables(t.It, f), Row, Put))) why = "nuk ka vend bosh për një tra tjetër";
 
             var sh = new Sheet
             {
@@ -438,6 +456,39 @@ public static class BeamSheet
             if (why is null) return sh;
         }
         return best!;
+    }
+
+    /// <summary>
+    /// Trau i plotë në vendin bosh të fletës: pamja me prerjet në krah ose nën të si një bllok, sa më majtas; tabela sa më djathtas,
+    /// me përmbledhjen e vet nën të (kur fleta ka një të përbashkët, ajo e mban edhe këtë tra). Provohen format e bllokut nga më e ngjeshura.
+    /// </summary>
+    static bool Tuck(Box a, List<Box> taken, List<Drawing> rows, List<Drawing> secs, List<Drawing> tabs, Action<Drawing, double, double> row, Action<Drawing, double, double, bool> put)
+    {
+        double free = a.W * a.H - taken.Sum(b => b.W * b.H), x0 = rows.Max(d => -d.Extents.MinX), vw = rows.Max(d => x0 + d.Extents.MaxX), vh = rows.Sum(d => d.Extents.H) + (rows.Count - 1) * RowGap;
+        if (vw * vh + secs.Concat(tabs).Sum(d => d.Extents.W * d.Extents.H) > free) return false;
+        FreeMap Map(params Box[] more) { var m = new FreeMap(new Drawing(), a, Gap); foreach (var b in taken.Concat(more)) m.Occupy(b); return m; }
+        // Find kërkon nga e djathta: pamja vihet e para nga e majta
+        P2? Left(FreeMap m, double w, double h) { for (double x = a.MinX; x + w <= a.MaxX + 0.5; x += 12) if (m.Find(w, h, new Box(x, a.MinY, Math.Min(a.MaxX, x + w + 1), a.MaxY), out var at)) return at; return null; }
+        var ways = new List<(double W, double H, Drawing? Grid, bool Side)>(); double cw = secs.Count > 0 ? secs.Max(s => s.Extents.W) : 0;
+        if (secs.Count == 0) ways.Add((vw, vh, null, true));
+        for (int n = secs.Count; n >= 1; n--)
+        {
+            var g = Grid(secs, n * (cw + Gap) - Gap + 0.1)!; var e = g.Extents;
+            ways.Add((vw + Gap + e.W, Math.Max(vh, e.H), g, true)); ways.Add((Math.Max(vw, e.W), vh + Gap + e.H, g, false));
+        }
+        double tw = tabs.Max(t => t.Extents.W), th = tabs.Sum(t => t.Extents.H) + (tabs.Count - 1) * Gap; var host = Map();
+        foreach (var (w, h, g, side) in ways.Where(q => q.W <= a.W && q.H <= a.H).OrderBy(q => q.W * q.H))
+        {
+            if (Left(host, w, h) is not { } at) continue;
+            var body = new Box(at.X, at.Y, at.X + w, at.Y + h); var m = Map(body); var pos = new List<(Drawing D, double X, double Y)>();
+            if (!m.Find(tw, th, a, out var ta)) continue;
+            double y = ta.Y + th; foreach (var t in tabs) { pos.Add((t, ta.X, y)); y -= t.Extents.H + Gap; }
+            double top = at.Y + h; foreach (var d in rows) { row(d, at.X + x0, top); top -= d.Extents.H + RowGap; }
+            if (g is not null) { if (side) put(g, at.X + vw + Gap, at.Y + h, true); else put(g, at.X, at.Y + h - vh - Gap, true); }
+            foreach (var (d, tx, ty) in pos) put(d, tx, ty, false);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Tabelat njëra nën tjetrën; kur mbaron lartësia, kolona tjetër.</summary>
