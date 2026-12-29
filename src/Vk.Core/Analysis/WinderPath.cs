@@ -1,0 +1,44 @@
+using Vk.Core.Drawing;
+
+namespace Vk.Core.Analysis;
+
+/// <summary>
+/// Vija e ecjes e krahut me shkelës të kthyer (L ose U në një krah të vetëm): Revit-i jep vetëm vijën e drejtë P1 → P2, ku ngritjet nuk
+/// nxënë. Kontura thotë pjesën tjetër: vija kalon në mes të dy skajeve dhe te çdo qoshe rrotullohet rreth qoshes së brendshme, që
+/// shkelësit të hapen si erashkë.
+/// </summary>
+public static class WinderPath
+{
+    /// <summary>Vija nga poshtë lart në plan (mm); null kur kontura nuk është krah i kthyer i lexueshëm.</summary>
+    public static List<P2>? Of(IReadOnlyList<P2> outline, P2 from, P2 to)
+    {
+        var o = Geo.Clean(outline); int n = o.Count; if (n < 6) return null;
+        P2 At(int i) => o[((i % n) + n) % n];
+        // skajet e krahut: brinjët me mesin te nisja dhe te mbërritja
+        int Edge(P2 q) { int i = Enumerable.Range(0, n).MinBy(j => ((At(j) + At(j + 1)) / 2 - q).Len); return ((At(i) + At(i + 1)) / 2 - q).Len < 0.25 * (At(i + 1) - At(i)).Len ? i : -1; }
+        int a = Edge(from), b = Edge(to); if (a < 0 || b < 0 || a == b) return null;
+        List<P2> Chain(int i, int j) { var l = new List<P2>(); for (int q = i; q != j; q = (q + 1) % n) l.Add(At(q)); l.Add(At(j)); return l; }
+        var one = Chain((a + 1) % n, b); var two = Chain((b + 1) % n, a); two.Reverse();
+        int m = one.Count - 2; if (m < 1 || two.Count - 2 != m) return null;
+        double Turn(List<P2> c, int i) => (c[i] - c[i - 1]).Unit.Cross((c[i + 1] - c[i]).Unit);
+        var res = new List<P2> { from }; var mids = Enumerable.Range(1, m).Select(i => (one[i] + two[i]) / 2).ToList();
+        for (int i = 1; i <= m; i++)
+        {
+            double t = Turn(one, i); if (Math.Abs(t) < 0.2 || Math.Sign(t) != Math.Sign(Turn(two, i))) return null;
+            // "one" shkon nga nisja te mbërritja: te kthesa majtas qoshja e brendshme është ajo majtas
+            P2 p = one[i], q = two[i], prev = i == 1 ? from : mids[i - 2], next = i == m ? to : mids[i];
+            var inner = (p - prev).Cross(q - prev) * t > 0 ? q : p; var outer = inner.Equals(p) ? q : p;
+            var c = inner + (inner - outer).Unit * 8;             // pak brenda boshllëkut: rrezja mbyllet te qoshja, jo te krahu tjetër
+            P2 u = (mids[i - 1] - prev).Unit, v = (next - mids[i - 1]).Unit;
+            P2 s = Foot(c, prev, u, (mids[i - 1] - prev).Len), e = Foot(c, mids[i - 1], v, (next - mids[i - 1]).Len);
+            double r0 = (s - c).Len, r1 = (e - c).Len, g0 = Math.Atan2(s.Y - c.Y, s.X - c.X), dg = Math.Atan2((s - c).Cross(e - c), (s - c).Dot(e - c)); int k = Math.Max(4, (int)(Math.Abs(dg) / 0.12));
+            for (int j = 0; j <= k; j++) { double f = j / (double)k, g = g0 + dg * f; Add(c + new P2(Math.Cos(g), Math.Sin(g)) * (r0 + (r1 - r0) * f)); }
+        }
+        Add(to); return res.Count > 3 ? res : null;
+
+        static P2 Foot(P2 c, P2 a, P2 u, double len) => a + u * Math.Clamp((c - a).Dot(u), 0, len);
+        void Add(P2 q) { if ((q - res[^1]).Len > 1) res.Add(q); }
+    }
+
+    public static double Length(IReadOnlyList<P2> path) => Enumerable.Range(1, path.Count - 1).Sum(i => (path[i] - path[i - 1]).Len);
+}

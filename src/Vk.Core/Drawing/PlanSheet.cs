@@ -436,6 +436,8 @@ public static partial class PlanSheet
                     var pp = e.Path!.ToList(); if (pp[0].Z > pp[^1].Z) pp.Reverse();
                     path = pp.Select(q => q.XY).ToList();
                 }
+                // krahu me shkelës të kthyer: vija e ecjes nga kontura (Revit-i jep vijën e drejtë, ku ngritjet nuk nxënë)
+                else if (Vk.Core.Analysis.StairForms.Winder(e)) path = Vk.Core.Analysis.WinderPath.Of(e.Outline.Select(q => q.XY).ToList(), from, to);
                 fl.Stairs.Add(new StairEl(Geo.Clean(e.Outline.Select(q => q.XY).ToList()), from, to, z0, z1, steps,
                                           (marks ??= Vk.Core.Analysis.StairTowers.Marks(p)).GetValueOrDefault(e.Id, "SHK1"), e.Type, e.B > 0 ? e.B : 180, e.Id, path));
             }
