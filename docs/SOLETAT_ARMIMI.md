@@ -100,6 +100,11 @@ sidomos:
   - U në skajin e lirë, me shufrat sipër të mbivendosura në U (në plugin: këmbët e rrjetës).
 - **Shpimi (R21, R52–R60) ✔:**
   - u1 në 2d; β = 1.15 / 1.4 / 1.5;
+  - **momenti i vërtetë i kolonës** (`SlabActs`, rregulli RS-13 `PunchMoment`): me rezultatet e MIDAS-it V dhe M dalin nga ndryshimi mes majës së kolonës
+    poshtë dhe këmbës së asaj sipër katit, për çdo kombinim. β = 1 + k·MEd·u1/(VEd·W1) (6.39) me W1 të perimetrit të vërtetë (skaji, qoshja, hapjet) dhe
+    momentin rreth qendrës së tij; merret më e madhja me vlerën e thjeshtuar. Tërmeti: momenti × q (zhvendosjet e plota, EC8 5.7), por jo mbi atë që
+    mban hekuri i soletës në c + 3h. Zgjedhjet: "× q" (vetvetiu), "si në analizë", "vetëm 1.15/1.4/1.5";
+  - shenja e momentit të kolonës lexohet nga rasti i erës në vetë rezultatet (`ForceDesign.Turns`); kur nuk ka erë provohen të dyja anët;
   - vRd,c me ρl nga hekuri sipër te kolona, vRd,max te u0.
 - **Para kunjave:**
   - plugin-i dendëson shtesat mbi kolonë deri në ρl = 0.75% (`PunchRhoMax`), siç bëhet zakonisht në Shqipëri;
@@ -469,7 +474,7 @@ i hekurit me dorë:
 | R50 | Ø > 32 pa mbivendosje (përveç kushteve), ankorim i drejtë ose me kokë | 8.8 | — |
 | R51 | Stafat në soletë të trashë: sl ≤ 0.75d, st ≤ 1.5d, mbështjellin shufrat e jashtme | 9.3.2, 9.2.2 | ◐ (brezat) |
 | R52 | u1: drejtkëndësh 2(c1 + c2) + 4πd; rreth π(D + 4d); d = (dy + dz)/2 | 6.4.2 | ✔ |
-| R53 | β i saktë: 1 + k·(MEd/VEd)·u1/W1; i thjeshtuar 1.15/1.4/1.5 | 6.4.3 | ◐ (i thjeshtuar) |
+| R53 | β i saktë: 1 + k·(MEd/VEd)·u1/W1 me forcat e MIDAS-it; i thjeshtuar 1.15/1.4/1.5 | 6.4.3 | ✔ |
 | R54 | vRd,c = 0.18/γc·k·(100ρl·fck)^(1/3) ≥ 0.035k^1.5√fck; ρl mbi c + 3d | 6.4.4(1) | ✔ |
 | R55 | u0: perimetri (brenda), c2 + 3d ≤ c2 + 2c1 (anë), 3d ≤ c1 + c2 (qoshe) | 6.4.5(3) | ✔ |
 | R56 | vRd,cs = 0.75vRd,c + 1.5(d/sr)·Asw·fywd,ef/(u1·d), fywd,ef = 250 + 0.25d | 6.4.5(1) | ✔ |

@@ -104,7 +104,7 @@ public static class ForceDesign
     {
         string key = up.Key(e);
         var sei = list.Where(x => x.Seismic).ToList(); var sl = sei.Count > 0 ? sei : list;
-        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(sl.Min(x => x.N)), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(key, _ => new()), Feet = f.FootRows.GetOrAdd(key, _ => Feet(m, up.Mix(e), f.Mixed("SGJP"), Sagging(f))) };
+        return new Requirement { Forces = list, NSls = Math.Round(Math.Max(0, Rows(m, f.Mixed("SGJP")).Select(x => x.N).DefaultIfEmpty(0).Max())), NEd = Math.Round(Math.Max(0, sl.Max(x => x.N))), NEdMin = Math.Round(sl.Min(x => x.N)), Source = SourceTag, Cache = f.ColumnRuns.GetOrAdd(key, _ => new()), Feet = f.FootRows.GetOrAdd(key, _ => Feet(m, up.Mix(e), f.Mixed("SGJP"), up.Turn)), Heads = f.FootRows.GetOrAdd(key + "|maja", _ => Feet(m, up.Mix(e), f.Mixed("SGJP"), up.Turn, true)) };
     }
 
     /// <summary>Forcat e kolonave nga analiza e fundit, pa i ndryshuar elementet: për themelet që vizatohen te plani.</summary>
@@ -140,16 +140,35 @@ public static class ForceDesign
         return res;
     }
 
-    /// <summary>Këmba e kolonës për çdo kombinim të gjendjes së fundit dhe të shfrytëzimit: ajo që i jepet themelit.</summary>
-    static List<FootAct> Feet(MemberForces m, List<MidasForces.Mix> last, List<MidasForces.Mix> serve, double sag)
+    /// <summary>Këmba e kolonës (ose maja e saj) për çdo kombinim të gjendjes së fundit dhe të shfrytëzimit: ajo që i jepet themelit ose që vjen nga soleta.</summary>
+    static List<FootAct> Feet(MemberForces m, List<MidasForces.Mix> last, List<MidasForces.Mix> serve, double[] turn, bool head = false)
     {
-        var res = new List<FootAct>(); if (m.S.Length < 2) return res; double l = Math.Max(0.1, Math.Abs(m.S[1] - m.S[0]) / 1000); static double R(double v) => Math.Round(v, 3);
+        var res = new List<FootAct>(); if (m.S.Length < 2) return res; double tb = turn[0], th = turn[1]; double l = Math.Max(0.1, Math.Abs(m.S[1] - m.S[0]) / 1000); static double R(double v) => Math.Round(v, 3); int o = head ? m.S.Length - 1 : 0, i = head ? o - 1 : 1;
         foreach (var (c, sls) in last.Select(c => (c, false)).Concat(serve.Select(c => (c, true))))
         {
-            var n = c.At(m, 0, 0); var b0 = c.At(m, 0, 4); var b1 = c.At(m, 1, 4); var h0 = c.At(m, 0, 5); var h1 = c.At(m, 1, 5);
-            res.Add(new(c.Name, c.Seismic, sls, R(-n.G), R(sag * b0.G), R(sag * h0.G), R(sag * (b0.G - b1.G) / l), R(sag * (h0.G - h1.G) / l), R(n.E), R(b0.E), R(h0.E), R(c.At(m, 0, 2).E), R(c.At(m, 0, 1).E)));
+            var n = c.At(m, o, 0); var b0 = c.At(m, o, 4); var b1 = c.At(m, i, 4); var h0 = c.At(m, o, 5); var h1 = c.At(m, i, 5);
+            res.Add(new(c.Name, c.Seismic, sls, R(-n.G), R(tb * b0.G), R(th * h0.G), R(tb * (b0.G - b1.G) / l), R(th * (h0.G - h1.G) / l), R(n.E), R(b0.E), R(h0.E), R(c.At(m, o, 2).E), R(c.At(m, o, 1).E)) { Sure = turn[2] > 0 });
         }
         return res;
+    }
+
+    /// <summary>
+    /// Shenjat që i kthejnë momentet e kolonave në zhvendosje të forcës drejt +b dhe +h, dhe 1 kur edhe ajo e h është e sigurt. Dalin nga era:
+    /// momenti i kolonës rritet nga lart poshtë në drejtimin ku fryn ajo. Pa erë: b si te trarët (<see cref="Sagging"/>), h e panjohur.
+    /// </summary>
+    internal static double[] Turns(VkProject p, MidasForces f)
+    {
+        double sag = Sagging(f); var sum = new double[2]; var all = new double[2]; var cols = p.Of(Cat.Column).ToList();
+        foreach (var (name, dir) in new[] { ("WX", new P2(1, 0)), ("WY", new P2(0, 1)) })
+        {
+            int k = f.Cases.IndexOf(name); if (k < 0) continue;
+            foreach (var e in cols)
+            {
+                if (!f.Members.TryGetValue(e.Id, out var m) || m.S.Length < 2 || m.S[1] - m.S[0] < 100) continue; var v = m.F[k]; double l = (m.S[1] - m.S[0]) / 1000; var b = new P2(Math.Cos(e.Angle), Math.Sin(e.Angle));
+                for (int j = 0; j < 2; j++) { double x = (v[4 + j] - v[MemberForces.Comp + 4 + j]) / l * (j == 0 ? b : b.Perp).Dot(dir); sum[j] += x; all[j] += Math.Abs(x); }
+            }
+        }
+        double Of(int j) => all[j] > 0.5 && Math.Abs(sum[j]) > 0.3 * all[j] ? Math.Sign(sum[j]) : 0; double tb = Of(0), th = Of(1); return new[] { tb != 0 ? tb : sag, th != 0 ? th : sag, th != 0 ? 1.0 : 0 };
     }
 
     /// <summary>Nyja e mesit ka forca të tjera sipër saj (mbi 0.5 kN ose kNm në të paktën një rast).</summary>
@@ -333,7 +352,8 @@ public static class ForceDesign
     internal sealed class Second
     {
         readonly MidasForces _f; readonly List<StoreyTheta> _t; readonly Dictionary<(double, double), List<MidasForces.Mix>> _mix = new();
-        public Second(VkProject p, MidasForces f) { _f = f; _t = Thetas(p); if (_t.All(x => x.Worst <= StoreyTheta.Free)) _t.Clear(); }
+        readonly Lazy<double[]> _turn; public double[] Turn => _turn.Value;
+        public Second(VkProject p, MidasForces f) { _f = f; _turn = new(() => Turns(p, f)); _t = Thetas(p); if (_t.All(x => x.Worst <= StoreyTheta.Free)) _t.Clear(); }
         /// <summary>Kolona merr katin e saj; trau më të keqin nga kati poshtë dhe ai sipër tij.</summary>
         (double X, double Y) Of(Element e) => At(Math.Max(e.P1.Z, e.P2.Z), e.Cat == Cat.Beam);
         (double X, double Y) At(double z, bool beam)

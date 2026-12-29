@@ -166,6 +166,10 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 - **Momenti i kolonës** (`FootStates`, rregulli RB-02): me rezultatet e MIDAS-it themeli merr N, M dhe V të çdo kombinimi te fundi i tij (M + V·h). Pjesa e tërmetit
   shumëzohet me γRd·Ω (EC8 4.4.2.6; Ω = MRd/MEd e kolonës ≤ q). Dalin presioni me A′, përmbysja (e ≤ B/3, tërmeti 0.45·B), përkulja, prerja dhe shpimi me β e vërtetë.
   Zgjedhja "vetëm N" vlen kur momentin e mbajnë trarët lidhës. Momentet dalin te tabela e fletës (Mu / Mv).
+- **Rrëshqitja** (RB-12, EC7 6.5.3, EC8-5 5.4.1.1): prerja e kolonave te këmba, me tërmetin × γRd·Ω, kundrejt µ·(N + G); µ = tan δk/γ = 0.40
+  (nga raporti gjeoteknik), rezistenca e tokës anash nuk merret. Themeli me trarë lidhës: pjesa që mbetet u shtohet si tërheqje trarëve të tij.
+  Themeli pa trarë: "nuk kalon".
+- **Ankorimi i shufrave poshtë** (EC2 9.8.2.2): Fs = R·ze/zi për çdo x nga h/2 deri te prerja 0.15c brenda faqes, kundrejt copës x − c me këmbën lart.
 - **Përkulja:** profili numerik i presionit minus ngarkesa e kolonës, momenti 0.15c brenda faqes (EC2 9.8.2.1), As ≥ As,min,
   shufrat Ø12…Ø25 me hap 10–20 cm (rrumbullakosur poshtë në 2.5 cm); rrjeta e sipërme kur ka tërheqje sipër ose h ≥ 1.0 m (Ø12/20).
 - **Prerja:** një-drejtimëshe në d nga faqja, VRd,c (EC2 6.2.2).
@@ -195,6 +199,7 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
 ### Si e bën plugini (`Footings.Ties` + fletët K-B)
 - Çdo tra lidhës merr kërkesën: N = `TieCoef`·α·S·NEd,mes (toka C: 0.4·0.25·1.15) e ndarë sipër/poshtë, jo nën ρ = 0.4 % sipër dhe poshtë
   (minimumi dhe nevoja nuk mblidhen); trau balancues edhe M = N·e (sipër te themeli ekscentrik) dhe V = N·e/(l − e).
+- N nuk është më e vogël se prerja që themeli nuk e mban me fërkim (RB-12), e ndarë te trarët e tij.
 - Kërkesa e MIDAS-it ruhet më vete (`MidasReq`) dhe merret më e madhja; thirrjet e përsëritura nuk i mbledhin kërkesat.
 - Kontrollet: bw ≥ 25 cm, h ≥ 40/50 cm, μ ≤ 0.295 te trau balancues.
 - Trarët dalin në fletët K-B me markat TLn, me armimin si trarët e tjerë (copat çdo dy akse, stafat e mbyllura). Mbështetjet janë kolonat

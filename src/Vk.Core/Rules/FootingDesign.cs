@@ -70,6 +70,14 @@ public sealed class FootingDesign
     public double MEdU { get; set; }
     public double MEdV { get; set; }
     public string MCombo { get; set; } = "";
+    /// <summary>Rrëshqitja: kombinimi që vendos, prerja (kN), fërkimi µ·(N + G) (kN) dhe sa mbetet për trarët lidhës (kN).</summary>
+    public (string Combo, double H, double Hold)? Slide { get; set; }
+    /// <summary>Lidhet me trarë: ata e marrin atë që fërkimi nuk e mban.</summary>
+    public bool Tied { get; set; }
+    public bool Slides => SlideOver >= 0.5 && !Tied;
+    public double SlideOver => Slide is { } s ? Math.Max(0, s.H - s.Hold) : 0;
+    /// <summary>Ankorimi i shufrave poshtë (EC2 9.8.2.2): forca në vendin më të keq kundrejt asaj që mban copa deri te skaji, me këmbën.</summary>
+    public double AnchorRatio { get; set; }
     /// <summary>Kombinimi që e përmbys themelin (ngarkesa del jashtë bërthamës që mbahet); bosh kur qëndron.</summary>
     public string Turn { get; set; } = "";
     public double Over { get; set; } = 1;
@@ -264,6 +272,7 @@ public static class Footings
         var strap = new Dictionary<string, (double M, double V, double E, P2 At)>();
         var one = new List<FootingDesign>();
         foreach (var f in p.Elements.Where(IsPad)) one.Add(Pad(p, r.Of(f), f, cols, ties, strap));
+        var push = new Dictionary<string, double>(); foreach (var fd in one.Where(x => x.SlideOver > 1 && x.Ties.Count > 0)) foreach (var t in fd.Ties) push[t.Id] = Math.Max(push.GetValueOrDefault(t.Id), fd.SlideOver / fd.Ties.Count);
         var pads = Group(one, "TH", log);
         foreach (var fd in pads) foreach (var id in fd.Ids) { var e = p.Elements.First(x => x.Id == id); e.Mark = fd.Mark; }
 
@@ -288,7 +297,7 @@ public static class Footings
         }
         int nr = 1;
         foreach (var fd in pads.Concat(strips)) foreach (var b in fd.Bars) b.Nr = nr++;
-        Ties(p, r, ties, cols, strap, log);
+        Ties(p, r, ties, cols, strap, push, log);
         if (pads.Count + strips.Count > 0)
             log?.Add($"Themelet: {pads.Sum(x => x.Same)} të veçuara në {pads.Count} tipe, {strips.Sum(x => x.Ids.Count)} shirita në {strips.Count} tipe, "
                      + $"{ties.Count} trarë lidhës; {pads.Sum(x => x.Weight) + strips.Sum(x => x.Weight):0} kg hekur.");
@@ -306,6 +315,7 @@ public static class Footings
             f.NEd = Math.Max(f.NEd, c.NEd); f.SigmaSls = Math.Max(f.SigmaSls, c.SigmaSls);
             f.PunchRatio = Math.Max(f.PunchRatio, c.PunchRatio); f.VRatio = Math.Max(f.VRatio, c.VRatio);
             if (Math.Max(c.MEdU, c.MEdV) > Math.Max(f.MEdU, f.MEdV)) { f.MCombo = c.MCombo; f.Over = c.Over; } f.MEdU = Math.Max(f.MEdU, c.MEdU); f.MEdV = Math.Max(f.MEdV, c.MEdV); f.Moments |= c.Moments;
+            static double Worst(FootingDesign x) => x.Slide is { } s ? s.H / Math.Max(1, s.Hold) + (x.Slides ? 1e6 : 0) : 0; if (Worst(c) > Worst(f)) { f.Slide = c.Slide; f.Tied = c.Tied; } f.AnchorRatio = Math.Max(f.AnchorRatio, c.AnchorRatio);
             f.Fail |= c.Fail; if (f.Turn.Length == 0) f.Turn = c.Turn;
             foreach (var w in c.Warnings) if (!f.Warnings.Contains(w)) f.Warnings.Add(w);
             foreach (var m in c.ColumnMarks) if (!f.ColumnMarks.Contains(m)) f.ColumnMarks.Add(m);
@@ -575,6 +585,13 @@ public static class Footings
         if (r.FootMoment == 0 && above.Any(c => c.Req?.Feet is { } fl && fl.Any(a => Math.Abs(a.Mb) + Math.Abs(a.Mh) + a.MbE + a.MhE > 5))) fd.Checks.Add("Momenti i kolonës nuk merret te themeli (rregulli RB-02): e mbajnë trarët lidhës.");
         if (states is not null) fd.NEd = Math.Max(n, fd.NEd);
         if (states is not null && fd.Strap.Length > 0) fd.Checks.Add($"Trau balancues merr edhe momentin e kolonës sipas {fd.Strap}: M = N·e + {(fd.Strap == "u" ? fd.MEdU : fd.MEdV):0} kNm.");
+        if (r.SoilFriction > 0 && fd.NKnown) foreach (var s in last)
+            if (s.H.Len is > 0.5 and var push && r.SoilFriction * Math.Max(0, s.Sum + fd.G) is var hold && (fd.Slide is not { } w || push * Math.Max(1, w.Hold) > w.H * Math.Max(1, hold))) fd.Slide = (s.Combo, push, hold);
+        if (fd.Slide is { } sl)
+        {
+            fd.Tied = fd.Ties.Count > 0; bool stays = fd.SlideOver < 0.5; fd.Checks.Add($"Rrëshqitja (EC7 6.5.3): H = {sl.H:0} kN {(stays ? "≤" : ">")} µ·(N + G) = {Num.F(r.SoilFriction, "0.00")}·{sl.Hold / r.SoilFriction:0} = {sl.Hold:0} kN ({sl.Combo})" + (stays ? "." : fd.Tied ? $"; {fd.SlideOver:0} kN i çojnë trarët lidhës te themelet e tjera." : " – NUK KALON."));
+            if (fd.Slides) { fd.Warnings.Add($"Rrëshqitja: H = {sl.H:0} > {sl.Hold:0} kN – lidhe themelin me trarë ose rrit përmasat."); fd.Fail = true; }
+        }
         if (states is not null) { if (fd.SoilText.Length > 0) fd.Checks[soil] = fd.SoilText; okS = fd.SigmaSls <= r.SoilAllow + 0.5; }
         if (!okS) { fd.Warnings.Add($"σ = {fd.SigmaSls:0} > σlej = {r.SoilAllow:0} kN/m²: rrit përmasat e themelit."); fd.Fail = true; }
         if (Math.Abs(e.X) > bb.W / 6 + 1 || Math.Abs(e.Y) > bb.H / 6 + 1)
@@ -673,6 +690,26 @@ public static class Footings
         double provU = Urim.Area(fd.DiaU) * 1000 / fd.SU, provV = Urim.Area(fd.DiaV) * 1000 / fd.SV;
         fd.Checks.Add($"Përkulja u: M = {fd.Mu:0} kNm (prerja 0.15·c brenda faqes, EC2 9.8.2.1) → As = {asU:0} mm²/m, As,min = {minU:0} → Ø{fd.DiaU:0}/{Num.Cm5(fd.SU)} ({provU:0} mm²/m).");
         fd.Checks.Add($"Përkulja v: M = {fd.Mv:0} kNm → As = {asV:0} mm²/m, As,min = {minV:0} → Ø{fd.DiaV:0}/{Num.Cm5(fd.SV)} ({provV:0} mm²/m).");
+
+        // ---- ankorimi i shufrave poshtë (EC2 9.8.2.2): forca Fs = R·ze/zi te çdo prerje x ≥ h/2 nga skaji; shufra ka copën x − c dhe këmbën lart
+        double legs = Num.Down(H - 2 * c - fd.DiaU - fd.DiaV, 10); string anchorAt = "";
+        foreach (var (s, alongU) in runs.SelectMany(x => new[] { (x.S, true), (x.S, false) }))
+        {
+            double lo = alongU ? bb.MinX : bb.MinY, hi = alongU ? bb.MaxX : bb.MaxY, wide = alongU ? bb.H : bb.W, dEff = alongU ? fd.Du : fd.Dv, dia = alongU ? fd.DiaU : fd.DiaV, sp = alongU ? fd.SU : fd.SV, prov = alongU ? provU : provV;
+            var (ea, eb) = s is null ? alongU ? fd.EffU : fd.EffV : alongU ? s.EffU : s.EffV; var (oa, ob) = s is null ? alongU ? fd.EffV : fd.EffU : alongU ? s.EffV : s.EffU; double sig = s is null ? fd.SigmaEd : Math.Max(0, s.Sigma - fd.G / Am);
+            var on = Loads(alongU, s); if (on.Count == 0 || prov <= 0) continue; double lb = Eurocode.LbRqd(dia, fck, r.Fyk) * (Math.Min(c, (sp - dia) / 2) > 3 * dia ? 0.7 : 1);
+            foreach (int side in new[] { 1, -1 })
+            {
+                double edge = side > 0 ? hi : lo, face = side > 0 ? on.Max(x => x.B - 0.15 * (x.B - x.A)) : on.Min(x => x.A + 0.15 * (x.B - x.A)), arm = Math.Abs(edge - face);
+                for (double x = H / 2; x <= arm; x += Math.Max(25, arm / 20))
+                {
+                    double t0 = Math.Max(side > 0 ? edge - x : edge, ea), t1 = Math.Min(side > 0 ? edge : edge + x, eb); if (t1 <= t0) continue; double R1 = sig * (t1 - t0) / 1000 * (ob - oa) / 1000, ze = Math.Abs((t0 + t1) / 2 - face), fs = R1 * ze / (0.9 * dEff), holds = prov * wide / 1000 * r.Fyd / 1000 * Math.Min(1, (x - c + legs) / lb);
+                    if (fs / holds > fd.AnchorRatio) { fd.AnchorRatio = fs / holds; anchorAt = $"x = {Num.Cm(x)} cm nga skaji, Fs = {fs:0} kN, copa {Num.Cm(x - c)} + këmba {Num.Cm(legs)} cm"; }
+                }
+            }
+        }
+        if (anchorAt.Length > 0) fd.Checks.Add($"Ankorimi i shufrave poshtë (EC2 9.8.2.2): {anchorAt}: Fs/FRd = {fd.AnchorRatio:0.00}" + (fd.AnchorRatio <= 1.005 ? " – kalon." : " – NUK KALON: Ø më i vogël ose më dendur."));
+        if (fd.AnchorRatio > 1.005) { fd.Warnings.Add($"Ankorimi i shufrave poshtë Fs/FRd = {fd.AnchorRatio:0.00} > 1: Ø më i vogël ose më dendur."); fd.Fail = true; }
 
         // ---- rrjeta e sipërme: tërheqje sipër (themeli i përbashkët) ose h ≥ 1.0 m
         double topU = fd.MTopU > Math.Max(5, 0.05 * fd.Mu) ? AsFor(fd.MTopU, bb.H, H - c - 8, r, out _) / (bb.H / 1000) : 0;
@@ -827,7 +864,7 @@ public static class Footings
     }
 
     /// <summary>Perimetri i kontrollit në largësinë a nga kolona (kontura e saj me qoshe të rrumbullakëta ose rreth), CCW.</summary>
-    static List<P2> Contour(IReadOnlyList<P2> col, Box cb, bool round, double a)
+    internal static List<P2> Contour(IReadOnlyList<P2> col, Box cb, bool round, double a)
     {
         var pts = new List<P2>();
         if (round)
@@ -1088,7 +1125,7 @@ public static class Footings
     /// (EC8-1 5.8.2(5)), forca lidhëse N = c·α·S·NEd (EC8-5 5.4.1.2, c = 0.3/0.4/0.6 për tokën B/C/D) e ndarë sipër/poshtë,
     /// momenti N·e i traut balancues (sipër, linear deri në 0) me prerjen V = N·e/(l − e); përmasat bw ≥ 25, h ≥ 40/50 cm.
     /// </summary>
-    static void Ties(VkProject p, Urim r, List<Element> ties, List<Element> cols, Dictionary<string, (double M, double V, double E, P2 At)> strap, List<string>? log)
+    static void Ties(VkProject p, Urim r, List<Element> ties, List<Element> cols, Dictionary<string, (double M, double V, double E, P2 At)> strap, Dictionary<string, double> push, List<string>? log)
     {
         if (ties.Count == 0) return;
         int storeys = Math.Max(1, new LevelBook(p) is var bk && p.Towers is { Count: > 0 } tws ? tws.Max(t => bk.Of(t.Name).Count(l => l.Elev >= -100)) - 1 : p.Levels.Count(l => l.Elev >= -100) - 1);
@@ -1105,7 +1142,7 @@ public static class Footings
             var ends = new[] { t.P1.XY, t.P2.XY };
             var nEnds = ends.Select(q => cols.Where(c => (Base(c).XY - q).Len < 400).Select(c => c.Req?.Foot ?? 0).DefaultIfEmpty(0).Max()).ToList();
             double nMean = nEnds.Where(x => x > 0).DefaultIfEmpty(0).Average();
-            double nTie = r.TieCoef * alpha * r.SoilS * nMean;
+            double nTie = Math.Max(r.TieCoef * alpha * r.SoilS * nMean, push.GetValueOrDefault(t.Id));   // edhe ajo që themeli nuk e mban me fërkim
             double asN = nTie * 1000 / r.Fyd;
             double[] top = { asN / 2, asN / 2, asN / 2 }, bot = { asN / 2, asN / 2, asN / 2 };
             double shear = 0;

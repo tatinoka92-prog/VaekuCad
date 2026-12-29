@@ -363,6 +363,8 @@ public sealed class Requirement
     [JsonIgnore] public Analysis.BeamDemand? Beam { get; set; }
     /// <summary>Kolona: veprimi i këmbës së saj mbi themelin për çdo kombinim të analizës (N, momentet dhe prerja).</summary>
     [JsonIgnore] public List<Rules.FootAct>? Feet { get; set; }
+    /// <summary>Kolona: e njëjta gjë te maja e saj, për momentin që merr nga soleta pa trarë.</summary>
+    [JsonIgnore] public List<Rules.FootAct>? Heads { get; set; }
 
     /// <summary>N në shfrytëzim (G + Q, kN) kur e jep analiza; 0 = e panjohur → <see cref="Foot"/> / <see cref="Rules.Urim.SlsFactor"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double NSls { get; set; }

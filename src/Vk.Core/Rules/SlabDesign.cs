@@ -1933,8 +1933,14 @@ public static class SlabDesign
                 else list.Add((null, dTop, "", 0));
                 checks[col] = list;
             }
-            PunchZone Check(PlanSheet.CutEl col, (List<P2>? Area, double D, string Sect, double StudH) ck, double asX, double asY) =>
-                Punch(col, vEd[col], ck.D, asX / (1000 * ck.D), asY / (1000 * ck.D), false, pd, Reach, c, r, ck.Area, depth0[col], ck.Sect, ck.StudH);
+            // β nga momenti i vërtetë i kolonës (EC2 6.4.3(3)), kur analiza e ka dhënë; kati tip: nga çdo nivel i tij
+            var acts = r.PunchMoment == 0 ? new() : cols.Where(q => !Carried(q)).ToDictionary(q => q, q => fl.Levels.Select(l => l.Elev - fl.Levels[0].Elev).DefaultIfEmpty(0).SelectMany(dz => SlabActs.Of(p, q.C, s.Z + dz, pd.W[0])).ToList());
+            PunchZone Check(PlanSheet.CutEl col, (List<P2>? Area, double D, string Sect, double StudH) ck, double asX, double asY)
+            {
+                // momenti që mban soleta përreth kolonës: hekuri sipër dhe poshtë në gjerësinë c + 3h
+                double Cap(double a, int j) => (a + pd.ProvBot(j)) * r.Fyd * 0.9 * ck.D / 1e6 * (Size(col, pd.W[0].Perp) * (j == 0 ? 1 : 0) + Size(col, pd.W[0]) * (j == 1 ? 1 : 0) + 3 * s.H) / 1000;
+                return Punch(col, vEd[col], ck.D, asX / (1000 * ck.D), asY / (1000 * ck.D), false, pd, Reach, c, r, ck.Area, depth0[col], ck.Sect, ck.StudH, acts: acts.GetValueOrDefault(col), cap: new P2(Cap(asX, 0), Cap(asY, 1)));
+            }
 
             // hekuri sipër që duhet te kolona që vRd,c ≥ vEd në u1 (ρl deri në PunchRhoMax; mbi të, kunjat)
             var needAs = new Dictionary<PlanSheet.CutEl, double>();
@@ -2144,7 +2150,7 @@ public static class SlabDesign
                                  "Kapiteli armohet te fleta e kolonës (shufra të pjerrëta + stafa).");
             }
             if (fd.Punch.Any(x => x.Need))
-                fd.Notes.Add("Shpimi (EC2 6.4): u1 në 2d, β = 1.15 / 1.4 / 1.5; kunjat me kokë në shina (ETA), e para në 0.4d, hapi ≤ 0.75d, ≥ 2 rreshta, " +
+                fd.Notes.Add($"Shpimi (EC2 6.4): u1 në 2d, β = 1.15 / 1.4 / 1.5{(fd.Punch.Any(x => !x.Raft && x.Combo.Length > 0) ? ", ose nga momenti i kolonës (MIDAS, 6.39) kur jep më shumë" : "")}; kunjat me kokë në shina (ETA), e para në 0.4d, hapi ≤ 0.75d, ≥ 2 rreshta, " +
                              "e fundit brenda 1.5d nga uout,ef; shinat poshtë rrjetës së poshtme, kokat te shtresat e jashtme." + (fd.Punch.Any(x => x.Wall) ? WallNote : ""));
         }
 
@@ -2592,13 +2598,25 @@ public static class SlabDesign
         return (true, all > 0 ? Math.Min(0.75, lost / all) : 0, face);
     }
 
+    /// <summary>Perimetri në largësinë <paramref name="a"/> nga sipërfaqja e ngarkuar, vetëm brenda soletës: gjatësia, qendra (nga kolona, sipas u dhe v) dhe W = Σ|e|·dl rreth saj (6.40).</summary>
+    static (double Len, P2 G, double Wu, double Wv) Ring(IReadOnlyList<P2> area, bool round, double a, P2 at, P2 u, PlanSheet.SlabEl s)
+    {
+        var ct = Footings.Contour(area, Geo.BoundsOf(area), round, a); var bits = new List<(P2 Q, double L)>(); double len = 0; var g = new P2(0, 0);
+        for (int i = 0; i < ct.Count; i++)
+        {
+            P2 p0 = ct[i], e = ct[(i + 1) % ct.Count] - p0; int n = Math.Max(1, (int)Math.Ceiling(e.Len / 25));
+            for (int k = 0; k < n; k++) { var q = p0 + e * ((k + 0.5) / n); if (!Geo.Inside(s.Outer, q) || s.Holes.Any(h => Geo.Inside(h, q))) continue; var w = new P2((q - at).Dot(u), (q - at).Dot(u.Perp)); double l = e.Len / n; bits.Add((w, l)); len += l; g += w * l; }
+        }
+        if (len > 0) g /= len; return (len, g, bits.Sum(b => Math.Abs(b.Q.X - g.X) * b.L), bits.Sum(b => Math.Abs(b.Q.Y - g.Y) * b.L));
+    }
+
     /// <summary>
     /// Shpimi (EC2 6.4, 9.4.3) te një kolonë: lloji nga largësia te skaji (&lt; 2d), u0, u1, β, vRd,c, vRd,max dhe, kur duhen,
     /// kunjat me kokë në shina (sr ≤ 0.75d, s0 = 0.4d, e fundit brenda 1.5d nga uout,ef, st ≤ 1.5d në u1).
     /// </summary>
     static PunchZone Punch(PlanSheet.CutEl col, double vEd, double d, double rx, double ry, bool under, SlabPanelDesign pd,
                            Func<P2, P2, bool, double> reach, double cover, Urim r,
-                           IReadOnlyList<P2>? area = null, double d0 = 0, string sect = "", double studH = 0, WallNode? node = null)
+                           IReadOnlyList<P2>? area = null, double d0 = 0, string sect = "", double studH = 0, WallNode? node = null, List<SlabAct>? acts = null, P2 cap = default)
     {
         double fck = r.Fck, fyk = r.Fyk;
         var ar = (area ?? col.Poly).ToList();
@@ -2642,6 +2660,13 @@ public static class SlabDesign
             u1 = b0 + Math.PI * d; uAt = x => b0 + Math.PI / 2 * x;
         }
         if (node is not null) beta = node.Beta;
+        // momenti i kolonës (EC2 6.39): β = 1 + k·(u1/W1)·M/V rreth qendrës së perimetrit, pra te skaji dhe qoshja hyn edhe zhvendosja e tij; jo nën β e tipit
+        string by = "";
+        if (acts is { Count: > 0 })
+        {
+            var (len, g, wu, wv) = Ring(ar, ar.Count > 12, 2 * d, col.C, pd.W[0], pd.P.S); double cu = Extent(ar, pd.W[0]), cv = Extent(ar, pd.W[0].Perp); bool round = ar.Count > 12; double ku = Footings.PunchK(cu, cv, round), kv = Footings.PunchK(cv, cu, round), least = beta, v0 = vEd, q = r.PunchMoment == 2 ? Math.Max(1, r.SpectrumQ) : 1;
+            foreach (var x in acts) foreach (var (v, m) in x.States(q, cap)) if (v > 0.05 * v0 && len > 1 && Math.Max(least, 1 + Footings.Bent(m - g * (v / 1000), wu, wv, ku, kv) * len / (v * 1000)) is var b && b * v > beta * vEd) (vEd, beta, by) = (v, b, x.Combo);
+        }
         // hapjet deri 6d nga kolona: pjesa e perimetrit ndërmjet tangjenteve nga qendra e saj nuk punon (EC2 6.4.2(3))
         if (HoleLoss(col, ar, d, dF, pd.P.S) is { Any: true } lose) { u1 *= 1 - lose.U1; var full = uAt; uAt = x => full(x) * (1 - lose.U1); u0 = Math.Max(0.25 * u0, u0 - lose.U0); }
         double k = Math.Min(2, 1 + Math.Sqrt(200 / d)), rho = Math.Min(0.02, Math.Sqrt(Math.Max(rx, 1e-6) * Math.Max(ry, 1e-6)));
@@ -2649,7 +2674,7 @@ public static class SlabDesign
         double nu = 0.6 * (1 - fck / 250);
         var z = new PunchZone
         {
-            Col = col, Type = node?.Type ?? type, Wall = node is not null, Under = under, VEd = vEd, Beta = beta, D = d, D0 = dF, U0 = u0, U1 = u1, Rho = rho, VRdc = vrdc,
+            Col = col, Type = node?.Type ?? type, Wall = node is not null, Under = under, VEd = vEd, Beta = beta, Combo = by, D = d, D0 = dF, U0 = u0, U1 = u1, Rho = rho, VRdc = vrdc,
             VRdMax = 0.4 * nu * r.Fcd, Sect = sect, Area = ar, KMax = r.PunchKMax,
         };
         if (!z.Need) return z;

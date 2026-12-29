@@ -269,6 +269,8 @@ public sealed class Urim
     public double BeamSagDone { get; set; } = 40;
     /// <summary>Hapja më e madhe e plasaritjes së trarëve wk (mm) me G + ψ2·Q (EC2 7.3.1, tabela 7.1N). 0 = nuk kontrollohet.</summary>
     public double BeamCrack { get; set; } = 0.3;
+    /// <summary>Soleta pa trarë, momenti i kolonës te shpimi (EC2 6.4.3): 2 = tërmeti me zhvendosjet e plota × q deri te momenti që mban soleta (EC8 5.7), 1 = si del nga analiza, 0 = vetëm β = 1.15 / 1.4 / 1.5.</summary>
+    public int PunchMoment { get; set; } = 2;
     /// <summary>Hapja më e madhe e plasaritjes së soletave mbi 20 cm wk (mm) me G + ψ2·Q (EC2 7.3.1); deri 20 cm mjaftojnë rregullat e hapit (7.3.3(1)). 0 = nuk kontrollohet.</summary>
     public double SlabCrack { get; set; } = 0.3;
     /// <summary>Ulja mbi kufirin merret me ngritjen e kallëpit në mes, deri sa vetë kufiri (EC2 7.4.1(4)); false = trau nuk kalon.</summary>
@@ -622,6 +624,8 @@ public sealed class Urim
     public double SoilAllow { get; set; } = 200;
     /// <summary>Raporti ngarkesë projektimi / shfrytëzimi për σ në tokë (NEd / 1.40 ≈ G + Q).</summary>
     public double SlsFactor { get; set; } = 1.40;
+    /// <summary>Fërkimi i projektimit nën themel µ = tan δk / γ (EC7 6.5.3, EC8-5 5.4.1.1; δk = 30°, γ = 1.25 → 0.46) – nga raporti gjeoteknik. 0 = rrëshqitja nuk kontrollohet.</summary>
+    public double SoilFriction { get; set; } = 0.40;
     /// <summary>Pesha e dheut mbi themel (kN/m³) dhe kuota e tokës/soletës mbi të (mm).</summary>
     public double SoilWeight { get; set; } = 18;
     public double GroundLevel { get; set; } = -150;

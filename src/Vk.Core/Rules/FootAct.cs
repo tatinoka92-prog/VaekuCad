@@ -10,6 +10,8 @@ namespace Vk.Core.Rules;
 /// <param name="Service">Kombinim i shfrytëzimit: vetëm për tokën.</param>
 public sealed record FootAct(string Combo, bool Seismic, bool Service, double N, double Mb, double Mh, double Sb, double Sh, double NE = 0, double MbE = 0, double MhE = 0, double SbE = 0, double ShE = 0)
 {
+    /// <summary>Shenja e Mh dhe Sh është e vërtetuar nga era; përndryshe provohen të dyja.</summary>
+    public bool Sure { get; init; }
     public FootAct Swapped() => this with { Mb = Mh, Mh = Mb, Sb = Sh, Sh = Sb, MbE = MhE, MhE = MbE, SbE = ShE, ShE = SbE };
 }
 
@@ -18,6 +20,8 @@ public sealed record FootAct(string Combo, bool Seismic, bool Service, double N,
 public sealed record FootState(string Combo, bool Seismic, double[] N, P2[] M, double Factor)
 {
     public double Sum { get; } = N.Sum();
+    /// <summary>Prerja e të gjitha kolonave te këmba (kN), sipas u dhe v: ajo që e shtyn themelin anash.</summary>
+    public P2 H { get; init; }
     /// <summary>Momenti i të gjitha kolonave rreth origjinës (kNm), me vendin e tyre në plan (mm).</summary>
     public P2 About(IReadOnlyList<P2> at) { double x = 0, y = 0; for (int i = 0; i < N.Length; i++) { x += N[i] * at[i].X / 1000 + M[i].X; y += N[i] * at[i].Y / 1000 + M[i].Y; } return new(x, y); }
 }
@@ -42,21 +46,22 @@ public static class FootStates
         for (int k = 0; k < m; k++)
         {
             var acts = cols.Select(c => c.Req!.Feet![k]).ToArray(); var a0 = acts[0]; var to = a0.Service ? serve : last;
-            // shenja e momentit sipas h varet nga marrëveshja e MIDAS-it për boshtin z: kur themeli nuk është simetrik provohen të dyja
-            foreach (int t in acts.Any(a => Math.Abs(a.Mh + a.Sh * h) > 0.5) ? new[] { 1, -1 } : new[] { 1 })
+            // shenja e momentit sipas h varet nga marrëveshja e MIDAS-it për boshtin z: kur era nuk e tregon, provohen të dyja
+            foreach (int t in !acts.All(a => a.Sure) && acts.Any(a => Math.Abs(a.Mh + a.Sh * h) > 0.5) ? new[] { 1, -1 } : new[] { 1 })
             {
                 P2 G(int i) { var a = acts[i]; double mb = a.Mb + a.Sb * h, mh = t * (a.Mh + a.Sh * h); return new(mb * ax[i].Bu + mh * ax[i].Hu, mb * ax[i].Bv + mh * ax[i].Hv); }
-                var gn = acts.Select(a => a.N).ToArray(); var gm = Enumerable.Range(0, n).Select(G).ToArray(); if (!a0.Seismic) { to.Add(new(a0.Combo, false, gn, gm, 1)); continue; }
+                P2 Side(int i) { var a = acts[i]; return new(a.Sb * ax[i].Bu + t * a.Sh * ax[i].Hu, a.Sb * ax[i].Bv + t * a.Sh * ax[i].Hv); } var gh = Enumerable.Range(0, n).Select(Side).Aggregate(new P2(0, 0), (x, y) => x + y);
+                var gn = acts.Select(a => a.N).ToArray(); var gm = Enumerable.Range(0, n).Select(G).ToArray(); if (!a0.Seismic) { to.Add(new(a0.Combo, false, gn, gm, 1) { H = gh }); continue; }
                 var f = acts.Select((a, i) => a.Service || r.SpectrumQ <= 1.5 ? 1 : over ?? (n > 1 ? Common : cap[i].Over(a))).ToArray();
                 P2 E(int i) { var a = acts[i]; double mb = a.MbE + a.SbE * h, mh = a.MhE + a.ShE * h; return new P2(mb * Math.Abs(ax[i].Bu) + mh * Math.Abs(ax[i].Hu), mb * Math.Abs(ax[i].Bv) + mh * Math.Abs(ax[i].Hv)) * f[i]; }
-                var em = Enumerable.Range(0, n).Select(E).ToArray();
+                var em = Enumerable.Range(0, n).Select(E).ToArray(); var eh = Enumerable.Range(0, n).Select(i => new P2(acts[i].SbE * Math.Abs(ax[i].Bu) + acts[i].ShE * Math.Abs(ax[i].Hu), acts[i].SbE * Math.Abs(ax[i].Bv) + acts[i].ShE * Math.Abs(ax[i].Hv)) * f[i]).Aggregate(new P2(0, 0), (x, y) => x + y);
                 foreach (int su in new[] { 1, -1 })
                     foreach (int sv in new[] { 1, -1 })
                         // N e tërmetit: të gjitha njësoj, ose si përmbysje – më shumë te kolonat nga anon momenti
                         for (int way = 0; way < (n > 1 ? 4 : 2); way++)
                         {
                             double Sn(int i) => way switch { 0 => 1, 1 => -1, 2 => su * Math.Sign(Math.Round(at[i].X - mid.X)), _ => sv * Math.Sign(Math.Round(at[i].Y - mid.Y)) };
-                            to.Add(new(a0.Combo, true, gn.Select((x, i) => x + Sn(i) * f[i] * acts[i].NE).ToArray(), gm.Select((x, i) => new P2(x.X + su * em[i].X, x.Y + sv * em[i].Y)).ToArray(), f.Max()));
+                            to.Add(new(a0.Combo, true, gn.Select((x, i) => x + Sn(i) * f[i] * acts[i].NE).ToArray(), gm.Select((x, i) => new P2(x.X + su * em[i].X, x.Y + sv * em[i].Y)).ToArray(), f.Max()) { H = new(gh.X + su * eh.X, gh.Y + sv * eh.Y) });
                         }
             }
         }

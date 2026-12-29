@@ -392,6 +392,8 @@ public static class Checker
                     ec.Lines.Add(new("Shpimi", "EC2 6.4.4(2)", Num.F(fd.PunchRatio, "0.00"), "≤ 1.00", fd.PunchRatio <= 1, "rrit h"));
                     ec.Lines.Add(new($"Fitilat Ø{fd.StarterDia:0} në shtypje", "EC2 8.4.4", $"{Num.Cm(fd.StarterAvail)} cm", $"≥ {Num.Cm(fd.StarterLb)} cm",
                                      fd.StarterAvail >= fd.StarterLb - 0.5, "rrit h"));
+                    if (fd.AnchorRatio > 0) ec.Lines.Add(new("Ankorimi i shufrave poshtë", "EC2 9.8.2.2", Num.F(fd.AnchorRatio, "0.00"), "≤ 1.00", fd.AnchorRatio <= 1.005, "Ø më i vogël ose më dendur"));
+                    if (fd.Slide is { } sl) ec.Lines.Add(new("Rrëshqitja", "EC7 6.5.3, EC8-5 5.4.1.1", $"H = {sl.H:0} kN ({sl.Combo})", $"≤ {sl.Hold:0} kN" + (fd.SlideOver >= 0.5 && fd.Tied ? $" + {fd.SlideOver:0} kN te trarët lidhës" : ""), !fd.Slides, "lidhe me trarë ose rrit përmasat"));
                 }
                 if (fd.Fail && ec.Lines.All(l => l.Ok))
                     ec.Lines.Add(new("Paralajmërime", "EC2 9.8.2", $"{fd.Warnings.Count}", "0", false, string.Join("; ", fd.Warnings)));
