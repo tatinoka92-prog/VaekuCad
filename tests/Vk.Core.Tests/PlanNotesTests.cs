@@ -61,13 +61,13 @@ public class PlanNotesTests
     {
         var n = new PlanNotes(); n.SetScale(PlanNotes.Column, 0.7); n.SetScale(PlanNotes.AxisFace, 0.75); n.SetScale(PlanNotes.Outer, 0.8); n.SetScale(PlanNotes.Slab, 0.6);
         var d = View(n);
-        Assert.All(Of(d, PlanNotes.Column).OfType<Text>(), t => Assert.Equal(1.26, t.H, 6));
-        Assert.All(Of(d, PlanNotes.AxisFace).OfType<Dim>(), t => Assert.Equal(1.35, t.TextH, 6));
-        Assert.All(Of(d, PlanNotes.Outer).OfType<Dim>(), t => Assert.Equal(1.44, t.TextH, 6));
-        Assert.Contains(Of(d, PlanNotes.Slab).OfType<Text>(), t => Math.Abs(t.H - 2.2 * 0.6) < 1e-6);
-        Assert.All(Of(d, PlanNotes.Beam).OfType<Text>(), t => Assert.Equal(1.6, t.H, 6));
-        var one = new PlanNotes(); var key = Of(View(null), PlanNotes.Beam)[0].Note!; one.Edit(key, e => e.Scale = 0.5);
-        Assert.Equal(0.8, Of(View(one), PlanNotes.Beam).OfType<Text>().First(t => t.Note == key).H, 6);
+        Assert.All(Of(d, PlanNotes.Column).OfType<Text>(), t => Assert.Equal(2.5 * 0.7, t.H, 6));
+        Assert.All(Of(d, PlanNotes.AxisFace).OfType<Dim>(), t => Assert.Equal(2.5 * 0.75, t.TextH, 6));
+        Assert.All(Of(d, PlanNotes.Outer).OfType<Dim>(), t => Assert.Equal(2.5 * 0.8, t.TextH, 6));
+        Assert.Contains(Of(d, PlanNotes.Slab).OfType<Text>(), t => Math.Abs(t.H - 2.6 * 0.6) < 1e-6);
+        Assert.All(Of(d, PlanNotes.Beam).OfType<Text>(), t => Assert.InRange(t.H, 1.8 - 1e-6, 2.5 + 1e-6));
+        var one = new PlanNotes(); var key = Of(View(null), PlanNotes.Beam)[0].Note!; double was = Of(View(null), PlanNotes.Beam).OfType<Text>().First(t => t.Note == key).H; one.Edit(key, e => e.Scale = 0.5);
+        Assert.Equal(was / 2, Of(View(one), PlanNotes.Beam).OfType<Text>().First(t => t.Note == key).H, 6);
     }
 
     [Fact]
@@ -271,14 +271,14 @@ public class PlanNotesTests
         Assert.DoesNotContain("\"Plan\"", System.Text.Json.JsonSerializer.Serialize(new SheetOptions()));
         var packs = SheetKinds.Packs(SheetKinds.Plans, Demo.Plans(), Urim.Default, q, new ManualFile(), null, new List<string>());
         var dims = packs[0].Sheets.SelectMany(s => s.Drawing.Items).OfType<Dim>().ToList();
-        Assert.Contains(dims, d => Math.Abs(d.TextH - 1.35) < 1e-6);
+        Assert.Contains(dims, d => Math.Abs(d.TextH - 2.5 * 0.75) < 1e-6);
         using var ms = new MemoryStream(); packs[0].Write(ms); ms.Position = 0;
         var back = SheetPack.Read(ms).Sheets.SelectMany(s => s.Drawing.Items).OfType<Dim>().ToList();
         Assert.Equal(dims.Select(d => d.TextH), back.Select(d => d.TextH));
         var dir = Directory.CreateTempSubdirectory();
         var f = Path.Combine(dir.FullName, "p.dxf"); CadExport.Write(f, packs.SelectMany(x => x.Sheets));
         var dxf = File.ReadAllText(f);
-        Assert.Contains("H1.35", dxf);
+        Assert.Contains("H1.88", dxf);
         dir.Delete(true);
     }
 
@@ -294,7 +294,7 @@ public class PlanNotesTests
         foreach (var key in Of(a, cls).Select(x => x.Note!).Distinct().Take(6))
         {
             var pick = new PlanNotePick(a.Items, a.Notes); var info = a.Notes[key]; Assert.NotNull(info.Shape); double Off(P2 q) => info.Shape!.Min(s => Enumerable.Range(0, s.Count).Min(i => (PlanSheet.Foot(s[i], s[(i + 1) % s.Count], q) - q).Len));
-            foreach (var v in new[] { new P2(18, 9), new P2(-25, 14), new P2(4, -30) })
+            foreach (var v in new[] { new P2(18, 9), new P2(-25, 14), new P2(4, -30), new P2(60, 34), new P2(-60, -45) })
             {
                 var ghost = pick.Moved(key, v); var notes = new PlanNotes(); notes.MoveAll(new[] { key }, a.Notes, v); var g = View(notes, fl).Items.Where(x => x.Note == key).ToList();
                 foreach (var l in new[] { ghost, g })

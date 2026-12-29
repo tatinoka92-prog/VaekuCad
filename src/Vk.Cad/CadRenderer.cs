@@ -158,7 +158,7 @@ public sealed class CadRenderer
                 var mid = (dm.DA + dm.DB) / 2;
                 var ad = new AlignedDimension(P(dm.A, o), P(dm.B, o), P(mid, o), dm.Override ?? "", ds);
                 // teksti jashtë shenjave (kuotat e vogla aks–faqe në plan)
-                if (dm.Shift != 0 || dm.Lift > 0)
+                if (dm.Shift != 0 || dm.Lift != 0)
                     try { ad.TextPosition = P(dm.TextBase + dm.Up * (dm.TextH / 2), o); } catch { }
                 return ad;
             }

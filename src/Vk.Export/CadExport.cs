@@ -317,7 +317,7 @@ public static class CadExport
             double ang = Math.Atan2(u.Y, u.X);
             if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 + 1e-6) ang += Math.PI;
             dim.TextMiddlePoint = T(d.TextBase + d.Up * (d.TextH / 2));
-            if (d.Shift != 0 || d.Lift > 0) dim.IsTextUserDefinedLocation = true;
+            if (d.Shift != 0 || d.Lift != 0) dim.IsTextUserDefinedLocation = true;
             if (d.Override is { Length: > 0 } ov) dim.Text = ov;
             dim.Block = DimBlock(d, T, S, ang, d.TextBase);
             return dim;

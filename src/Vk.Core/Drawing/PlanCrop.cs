@@ -85,7 +85,7 @@ public static partial class PlanSheet
             List<double> At(int side) => ends.Where(e => e.Side == side && Straight(e.M, horiz)).Select(e => horiz ? e.At.X : e.At.Y).OrderBy(v => v).ToList();
             int side = At(first).Count > 1 ? first : second; var v = Merge(At(side), 0.05); if (v.Count < 2) return;
             double edge = side switch { 1 => b.MaxY, 2 => b.MinY, 3 => b.MinX, _ => b.MaxX }, sgn = side is 1 or 3 ? 1 : -1; int n0 = d.Items.Count; string key = $"{PlanNotes.Outer}|{lev}|prerja|{(horiz ? "akset lart" : "akset majtas")}";
-            double off = Math.Max(CropChain, Out(side) + 3); Chain(d, v.Select(q => horiz ? new P2(q, edge) : new P2(edge, q)).ToList(), sgn * off, sc, horiz, 1.8 * Z(PlanNotes.Outer)); chain[side] = off;
+            double off = Math.Max(CropChain, Out(side) + 3); Chain(d, v.Select(q => horiz ? new P2(q, edge) : new P2(edge, q)).ToList(), sgn * off, sc, horiz, MinText * Z(PlanNotes.Outer)); chain[side] = off;
             for (int i = n0; i < d.Items.Count; i++) d.Items[i] = d.Items[i] with { Note = key };
         }
         Row(true, 1, 2); Row(false, 3, 4);

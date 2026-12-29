@@ -71,7 +71,7 @@ public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, str
 {
     /// <summary>Zhvendosja e tekstit përgjatë vijës së kuotës (mm letre) kur teksti nuk hyn ndërmjet shenjave.</summary>
     public double Shift { get; init; }
-    /// <summary>Teksti një rresht më lart mbi vijën e kuotës (mm letre): te segmentet fare të shkurtra pranë njëri-tjetrit.</summary>
+    /// <summary>Teksti një rresht më lart mbi vijën e kuotës (mm letre): te segmentet fare të shkurtra pranë njëri-tjetrit. Negativ = në anën tjetër të vijës.</summary>
     public double Lift { get; init; }
     /// <summary>Lartësia e shkrimit të kuotës (mm letre).</summary>
     public double TextH { get; init; } = 1.8;
@@ -111,7 +111,7 @@ public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, str
         b.Add(DA + N * ext); b.Add(DB + N * ext); b.Add(DA + Up * 3.5); b.Add(DB + Up * 3.5);
         var u = (B - A).Unit; var m = (DA + DB) / 2 + u * Shift; double w = TextMetrics.Width(Value, TextH) / 2;
         b.Add(m + u * w); b.Add(m - u * w);
-        if (Lift > 0) { var t = TextBox; b.Add(t.Min); b.Add(t.Max); }
+        if (Lift != 0) { var t = TextBox; b.Add(t.Min); b.Add(t.Max); }
     }
     /// <summary>Drejtimi "lart" i tekstit të kuotës: lexohet nga poshtë ose nga e djathta.</summary>
     public P2 Up

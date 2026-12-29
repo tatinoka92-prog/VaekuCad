@@ -9,13 +9,13 @@ public static partial class PlanSheet
     /// </summary>
     static bool ShortFlight(Drawing d, StairEl t, List<P2> poly, double k, P2 a, P2 b, string mark, string dim, List<Box> occupied, Floor fl)
     {
-        const double h = 1.8; var mid = (a + b) / 2; var u = (b - a).Unit; var n = u.Perp;
+        var mid = (a + b) / 2; var u = (b - a).Unit; var n = u.Perp;
         if (Chord(poly, mid, n) is not { } ch) return false;
         double rot = Math.Atan2(n.Y, n.X); if (rot > Math.PI / 2 + 1e-6) rot -= Math.PI; else if (rot <= -Math.PI / 2 + 1e-6) rot += Math.PI;
         var stairs = fl.Stairs.Select(x => x.Poly.Select(q => q * k).ToList()).ToList(); var cuts = fl.Cuts.Select(x => x.Poly.Select(q => q * k).ToList()).ToList();
         // marka shkruhet vetëm te krahu i shkurtër që s'ka krah tjetër pranë me të njëjtën markë
         bool named = fl.Stairs.Any(x => !ReferenceEquals(x, t) && x.Steps > 1 && x.Mark == t.Mark && (Geo.BoundsOf(x.Poly).Center - Geo.BoundsOf(t.Poly).Center).Len < 6000);
-        foreach (var s in named ? new[] { dim } : new[] { $"{mark}  {dim}", dim })
+        foreach (var (s, h) in new[] { MinText, 2.1, TightText }.SelectMany(z => (named ? new[] { dim } : new[] { $"{mark}  {dim}", dim }).Select(q => (q, z))))
         {
             double w = TextMetrics.Width(s, h, true); (P2 At, double Cost)? best = null;
             foreach (var (face, dir) in new[] { (ch.Item2, n), (ch.Item1, n * -1) })
@@ -55,14 +55,18 @@ public static partial class PlanSheet
     static void StartLevel(Drawing d, StairEl t, P2 a, P2 u, double k, List<Box> occupied, Floor fl)
     {
         if (fl.Stairs.Any(o => o.Steps <= 1 && Math.Abs(o.Z0 - t.Z0) < 60 && Geo.Inside(o.Poly, a * (1 / k) - u * 150))) return;
-        const double h = 1.6; string s = Num.Level(t.Z0);
-        double w = TextMetrics.Width(s, h, false); var n = u.Perp;
+        string s = Num.Level(t.Z0); double h = MinText, w = 0; var n = u.Perp;
         P2 At(double off, double side) => a - u * (1.2 + off + Math.Abs(u.X) * w / 2 + Math.Abs(u.Y) * h / 2) + n * side;
         Box B(P2 q) => new(q.X - w / 2, q.Y - h / 2, q.X + w / 2, q.Y + h / 2);
         var near = Lines(fl, k).Where(l => Crosses(new Box(a.X - 16, a.Y - 16, a.X + 16, a.Y + 16), l.A, l.B)).ToList();
         bool Free(P2 q) { var b = B(q).Inflate(0.2); return !occupied.Any(o => o.Overlaps(b, 0)) && !near.Any(l => Crosses(b, l.A, l.B)) && !fl.Cuts.Any(c => Geo.Inside(c.Poly, q / k)) && !fl.Stairs.Any(x => Geo.Inside(x.Poly, q / k)); }
-        var spots = Enumerable.Range(0, 13).SelectMany(i => new[] { 0, 1.0, -1, 2, -2, 3, -3, 4, -4 }.Select(j => (Q: At(i * 0.5, j), Cost: i * 0.5 + Math.Abs(j)))).OrderBy(x => x.Cost).Select(x => x.Q);
-        var at = Free(At(0, 0)) ? At(0, 0) : spots.Cast<P2?>().FirstOrDefault(q => Free(q!.Value)) ?? At(0, 0);
-        var b = Box.Empty; d.T(at, h, s, Layers.Text, HA.Center, VA.Middle).Extend(ref b); occupied.Add(b);
+        P2? at = null;
+        foreach (double z in new[] { MinText, 2.1, TightText })
+        {
+            h = z; w = TextMetrics.Width(s, h);
+            var spots = Enumerable.Range(0, 13).SelectMany(i => new[] { 0, 1.0, -1, 2, -2, 3, -3, 4, -4 }.Select(j => (Q: At(i * 0.5, j), Cost: i * 0.5 + Math.Abs(j)))).OrderBy(x => x.Cost).Select(x => (P2?)x.Q);
+            if ((at = spots.FirstOrDefault(q => Free(q!.Value))) is not null) break;
+        }
+        var b = Box.Empty; d.T(at ?? At(0, 0), h, s, Layers.Text, HA.Center, VA.Middle).Extend(ref b); occupied.Add(b);
     }
 }

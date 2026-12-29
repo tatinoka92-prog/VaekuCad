@@ -124,7 +124,8 @@ public class PlanSheetTests
         Assert.Contains(tx, t => t.StartsWith("RAMPË R1") && t.Contains("i=10/20/10%"));
         Assert.Contains("PISHINA", tx); Assert.Contains("-1.50", tx);
         Assert.Contains("-0.15", tx);
-        Assert.Contains(tx, t => t.StartsWith("SHK1") && t.Contains("×"));
+        // marka dhe ngjitjet në një rresht, ose në dy kur krahu nuk e nxë rreshtin me 2.5 mm
+        Assert.Contains(tx, t => t.StartsWith("SHK1")); Assert.Contains(tx, t => t.Contains("×17/28"));
         Assert.Contains(g.Content.Items, i => i.Layer == Layers.PlanPool);
         // muret e bodrumit nën soletë: të fshehura (si trarët)
         var fl = PlanSheet.Floors(Demo.Plans(), R.For(Demo.Plans().Info)).First(f => f.Levels[0].Name == "PERDHE");

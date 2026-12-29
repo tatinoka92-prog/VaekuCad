@@ -11,7 +11,7 @@ public enum DimPoints { Faces, Centres, Total }
 /// </summary>
 public sealed class PlanDim
 {
-    public const double H0 = 1.8;
+    public const double H0 = PlanSheet.MinText;
     /// <summary>Aksi si pjesë e kuotës: "aks:" + çelësi i tij (<see cref="PlanNotes.AxisKey(Grid)"/>).</summary>
     public const string AxisPrefix = "aks:";
 

@@ -24,7 +24,7 @@ public class PlanStairTextTests
     {
         var d = Plan(mirror, sheet); var all = d.Items.OfType<Text>().ToList();
         var steps = all.Where(t => t.S.Contains("×17/28")).ToList();
-        Assert.Equal(3, steps.Count); Assert.Equal(2, steps.Count(t => t.S.StartsWith("SHK1"))); var small = Assert.Single(steps, t => t.S == "3×17/28");
+        Assert.Equal(3, steps.Count); Assert.Equal(2, all.Count(t => t.S.StartsWith("SHK1") && Of(t).Overlaps(Of(steps.Single(q => q.S == "3×17/28")).Inflate(30)))); var small = Assert.Single(steps, t => t.S == "3×17/28");
         Assert.Equal(0, small.Rot, 3);                                               // horizontal te vrima, jo përgjatë krahut 56 cm
         // kuotat e të dy pushimeve dhe ngjitjet: secila e lirë
         var levels = all.Where(t => t.S.StartsWith('+') && t.Bold && Of(t).Overlaps(Of(small).Inflate(30))).ToList(); Assert.Equal(2, levels.Count);

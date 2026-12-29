@@ -957,7 +957,7 @@ public static class SlabSheet
         {
             var b = new Box(0, y - 5, 10, y);
             sw(b);
-            d.T(new P2(13, y - 2.5), 2.0, text, Layers.Text, HA.Left, VA.Middle);
+            PlanSheet.LegendText(d, new P2(13, y - 2.5), text);
             y -= 7.5;
         }
         List<P2> R(Box b) => new() { b.Min, new P2(b.MaxX, b.MinY), b.Max, new P2(b.MinX, b.MaxY) };
