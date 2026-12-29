@@ -63,8 +63,8 @@ static class ProjectTools
         {
             if (++n > 200 || sb.Length > 60000) { sb.AppendLine("… (më shumë: përdor category/where)"); break; }
             sb.AppendLine($"[{c.Verdict}] {c.CatName} {c.Mark} {c.Where} {c.Level} {c.Section}: {c.Provided} → {c.Need}");
-            foreach (var l in c.Lines.Where(l => details || !l.Ok))
-                sb.AppendLine($"    {(l.Ok ? "✓" : "✗")} {l.Full}{(l.Ok || l.Fix.Length == 0 ? "" : " → " + l.Fix)}");
+            foreach (var l in c.Lines.Where(l => details || !l.Ok || l.Warn))
+                sb.AppendLine($"    {l.Sign} {l.Full} {l.Hint}");
         }
         if (Session.OutFolder is { } dir)
         {

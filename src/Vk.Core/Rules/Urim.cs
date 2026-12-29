@@ -261,6 +261,16 @@ public sealed class Urim
     public bool BeamFromLoads { get; set; } = true;
     /// <summary>Ulja e traut nën G + ψ2·Q: jo më shumë se drita / kaq (EC2 7.4.1(4)). 0 = nuk kontrollohet.</summary>
     public double BeamSagLimit { get; set; } = 250;
+    /// <summary>Ulja që vjen pas ndërtimit të mureve ndarëse: jo më shumë se drita / kaq (EC2 7.4.1(5)). 0 = nuk kontrollohet.</summary>
+    public double BeamSagWalls { get; set; } = 500;
+    /// <summary>Kur ulja pas mureve kalon kufirin: true = trau nuk kalon, false = vërejtje (kufiri është rekomandim dhe varet nga muret).</summary>
+    public bool BeamSagStrict { get; set; }
+    /// <summary>Sa nga zvarritja ka ndodhur kur ndërtohen muret (%): 40 një muaj pas heqjes së kallëpit, rreth 50 pas dy muajsh (EC2 shtojca B, B.7).</summary>
+    public double BeamSagDone { get; set; } = 40;
+    /// <summary>Hapja më e madhe e plasaritjes së trarëve wk (mm) me G + ψ2·Q (EC2 7.3.1, tabela 7.1N). 0 = nuk kontrollohet.</summary>
+    public double BeamCrack { get; set; } = 0.3;
+    /// <summary>Hapja më e madhe e plasaritjes së soletave mbi 20 cm wk (mm) me G + ψ2·Q (EC2 7.3.1); deri 20 cm mjaftojnë rregullat e hapit (7.3.3(1)). 0 = nuk kontrollohet.</summary>
+    public double SlabCrack { get; set; } = 0.3;
     /// <summary>Ulja mbi kufirin merret me ngritjen e kallëpit në mes, deri sa vetë kufiri (EC2 7.4.1(4)); false = trau nuk kalon.</summary>
     public bool BeamCamber { get; set; } = true;
     /// <summary>Koeficienti i zvarritjes φ(∞, t0) për uljen (EC2 3.1.4, fig. 3.1): 2.0 për ambient të brendshëm, ngarkim pas 28 ditësh.</summary>

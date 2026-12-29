@@ -374,6 +374,16 @@ Rregulli RS-18; `MidasSlabs`, `SlabDemand`, `SlabDesign`. Vlen për soletat mbi 
   1.1 % te soletat mbi trarë, këto ngjitur me trarët, ku gjysma e brezit bie mbi tra.
 - **Nuk mbulohen ende:** travetat në një drejtim, shkallët dhe rampat (llogaritja e programit); shtesat te muret me hark; prerja e soletës nga MIDAS.
 
+## Plasaritja — ✔ te programi
+
+Rregulli RS-19 (EC2 7.3.4), i njëjti kontroll si te radieri (RB-11):
+
+- Matet te soletat e plota mbi 20 cm dhe te soletat pa trarë. Deri 20 cm mjaftojnë hapat e shufrave (7.3.3(1)). Te travetat nuk matet.
+- Momenti është ai me G + ψ2·Q: nga MIDAS-i kur ka, përndryshe momenti i llogaritjes × (G + ψ2·Q)/(1.35·G + 1.5·Q). ψ2 vjen nga përdorimi i dhomës te plani i ngarkesave. Pishina merr ψ2 = 1.
+- Vendet: hapësira, mbi mbështetjet, konsoli, shiriti i mesit, mbi kolona (me kapitel ose pllakë trashësimi merret lartësia e tyre), te faqet dhe skajet e mureve.
+- Kur wk kalon 0.3 mm, rritet rrjeta ose dendësohen shtesat. Nën 0.7·Mcr betoni quhet i paplasaritur dhe nuk shtohet asgjë.
+- L/500 pas mureve ndarëse nuk ka kontroll më vete: e mban l/d i ulur me 7/l (pa trarë 8.5/l), 7.4.2(2).
+
 ## Me dorë (dritarja "Armimi") — ✔ te programi
 
 Inxhinieri ndryshon rrjetat, shtesat dhe çdo grup shufrash në plan (shih README); programi armon pjesën tjetër. Kontrolli

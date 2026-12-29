@@ -69,7 +69,7 @@ public sealed record WallType(string Key, string Name, double T, Func<Urim, doub
 /// <summary>Ngarkesa mbi një fushë: e përhershme mbi peshën vetjake dhe e përkohshme, kN/m².</summary>
 /// <param name="Set">E vendosur me dorë (fushë ose zonë), jo nga rregullat.</param>
 /// <param name="Walls">Pjesa e G që vjen nga muret, vijat dhe pikat brenda fushës (e barazvlershme).</param>
-public readonly record struct AreaLoad(double G, double Q, bool Set, double Walls);
+public readonly record struct AreaLoad(double G, double Q, bool Set, double Walls, double Psi2 = 0.3);
 
 public static class Loads
 {
@@ -168,11 +168,11 @@ public static class Loads
             add += w * G(p, lv, l, r) / m2 * r.SlabLineFactor; live += w * (l.Q ?? 0) / m2 * r.SlabLineFactor; walls |= l.Kind == LoadKinds.Wall;
         }
         double own = walls ? Math.Max(0, g2 - r.SlabPartition) : g2; var area = on.Where(l => l.Area && l.Pts.Count > 0).ToList(); if (area.Count == 0) return new(own + add, q + live, false, add);
-        double sg = 0, sq = 0; bool set = false; int field = area.FindLastIndex(l => l.Kind == LoadKinds.Field && Covers(l, a, default)); var zones = area.Skip(field + 1).Where(l => l.Kind == LoadKinds.Zone).ToList();
-        (double G, double Q) V(LoadItem l) => (l.G ?? own, l.Q ?? (l.Use.Length > 0 ? Use(l.Use).Of(r) : q));
-        var (bg, bq) = field >= 0 ? V(area[field]) : (own, q); set = field >= 0;
-        foreach (var c in a.Cells) { var z = zones.LastOrDefault(l => In(l, c)); if (z is null) { sg += bg; sq += bq; } else { var (zg, zq) = V(z); sg += zg; sq += zq; set = true; } }
-        return new(sg / a.Cells.Count + add, sq / a.Cells.Count + live, set, add);
+        double sg = 0, sq = 0, sp = 0; bool set = false; int field = area.FindLastIndex(l => l.Kind == LoadKinds.Field && Covers(l, a, default)); var zones = area.Skip(field + 1).Where(l => l.Kind == LoadKinds.Zone).ToList();
+        (double G, double Q, double P) V(LoadItem l) => (l.G ?? own, l.Q ?? (l.Use.Length > 0 ? Use(l.Use).Of(r) : q), l.Use.Length > 0 ? Use(l.Use).Psi2 : 0.3);
+        var (bg, bq, bp) = field >= 0 ? V(area[field]) : (own, q, 0.3); set = field >= 0;
+        foreach (var c in a.Cells) { var z = zones.LastOrDefault(l => In(l, c)); if (z is null) { sg += bg; sq += bq; sp += bq * bp; } else { var (zg, zq, zp) = V(z); sg += zg; sq += zq; sp += zq * zp; set = true; } }
+        return new(sg / a.Cells.Count + add, sq / a.Cells.Count + live, set, add, sq > 0 ? sp / sq : 0.3);
     }
 
     /// <summary>Ngarkesa për armimin e një fushe: te katet e njëjta (TIP) ajo e katit më të ngarkuar, se armohen njësoj.</summary>

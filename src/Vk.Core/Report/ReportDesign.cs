@@ -90,7 +90,7 @@ public sealed partial class ReportBuilder
     // ================================================================= 12. Dimensionimi
 
     /// <summary>Kontrolli i një elementi: rreshtat siç dalin te programi, me normën dhe kufirin.</summary>
-    static Table Lines(ElementCheck e, string caption) => Tab(caption, "Kontrolli|Norma|Vlera|Kufiri|", "lllll", new[] { 3.2, 1.7, 1.8, 1.8, 1.2 }, e.Lines.Where(l => !(l.Ok && l.Value == "mungon")).Select(l => new[] { l.Name, l.Ref, l.Value, l.Limit, Okay(l.Ok) }));
+    static Table Lines(ElementCheck e, string caption) => Tab(caption, "Kontrolli|Norma|Vlera|Kufiri|", "lllll", new[] { 3.2, 1.7, 1.8, 1.8, 1.2 }, e.Lines.Where(l => !(l.Ok && l.Value == "mungon")).Select(l => new[] { l.Name, l.Ref, l.Value, l.Limit, Okay(l) }));
     static string Pct(double u) => u > 0 ? F(u * 100, "0") + " %" : "–";
 
     /// <summary>Përmbledhja sipas markës: sa elemente, armimi dhe elementi më i ngarkuar.</summary>
@@ -138,8 +138,11 @@ public sealed partial class ReportBuilder
         var l = beams.Where(x => x.Sag is not null).OrderByDescending(x => x.Sag!.Mm / x.Sag.Limit).ToList(); if (l.Count == 0) return; int up = l.Count(x => x.Sag!.Camber > 0);
         c.H("Ulja e trarëve", 3); c.P($"Ulja llogaritet nën G + ψ_{{2}}·Q duke integruar kurbaturën mes mbështetjeve, me hekurin e vendosur, plasaritjen, zvarritjen φ = {F(_r.BeamCreep)} dhe tkurrjen {F(_r.BeamShrink)} ‰ (EN 1992-1-1, 7.4.3). Kufiri është L/{F(_r.BeamSagLimit)}; mbështetjet merren pa ulje. " +
             (up > 0 ? $"Te {up} nga {l.Count} hapësira kallëpi ngrihet në mes, siç lejon pika 7.4.1(4)." : $"Asnjë nga {l.Count} hapësirat nuk ka nevojë për ngritje të kallëpit."));
-        c.Add(Tab("Trarët me ulje më të madhe", "Trau|Kati|Seksioni|L (m)|Ulja (mm)|Ngritja (mm)|Mbetet (mm)|Kufiri (mm)", "lllrrrrr", new[] { 1.1, 1.8, 1.2, 0.9, 1, 1.1, 1.1, 1.1 },
-            l.Take(Math.Clamp(up, 8, 30)).Select(x => new[] { x.Mark, x.Level, x.Section, F(x.Sag!.L / 1000, "0.00"), F(x.Sag.Mm, "0"), x.Sag.Camber > 0 ? F(x.Sag.Camber, "0") : "–", F(x.Sag.Net, "0"), F(x.Sag.Limit, "0") })));
+        c.Add(Tab("Trarët me ulje më të madhe", "Trau|Kati|Seksioni|L (m)|Ulja (mm)|Ngritja (mm)|Mbetet (mm)|Kufiri (mm)|Pas mureve (mm)", "lllrrrrrr", new[] { 1.1, 1.7, 1.2, 0.8, 0.9, 1.0, 1.0, 1.0, 1.2 },
+            l.Take(Math.Clamp(up, 8, 30)).Select(x => new[] { x.Mark, x.Level, x.Section, F(x.Sag!.L / 1000, "0.00"), F(x.Sag.Mm, "0"), x.Sag.Camber > 0 ? F(x.Sag.Camber, "0") : "–", F(x.Sag.Net, "0"), F(x.Sag.Limit, "0"), x.Sag.AfterLimit > 0 ? $"{F(x.Sag.After, "0")} / {F(x.Sag.AfterLimit, "0")}" : "–" })));
+        var late = beams.Where(x => x.Sag is { AfterLimit: > 0 }).ToList(); if (late.Count == 0) return; int over = late.Count(x => !x.Sag!.WallsOk);
+        c.P($"Muret ndarëse ndërtohen kur trau mban vetëm peshën vetjake dhe {F(_r.BeamSagDone)} % e zvarritjes ka ndodhur. Ulja që vjen pas tyre krahasohet me kufirin e rekomanduar L/{F(_r.BeamSagWalls)} (7.4.1(5)): " + (over == 0 ? "plotësohet te të gjitha hapësirat." : $"{over} nga {late.Count} hapësira e kalojnë. Atje muret ndarëse bëhen të lehta, me fugë te trau dhe ndërtohen sa më vonë, ose trari bëhet më i lartë."));
+        var wk = beams.SelectMany(x => x.Lines).Where(x => x.Name == "Plasaritja e traut").ToList(); if (wk.Count > 0) c.P($"Plasaritja nën të njëjtat ngarkesa (EN 1992-1-1, 7.3.4) nuk duhet të kalojë {F(_r.BeamCrack)} mm: " + (wk.All(x => x.Ok) ? "plotësohet te të gjithë trarët." : $"{wk.Count(x => !x.Ok)} hapësira nuk e plotësojnë."));
     }
 
     /// <summary>Prerja e kolonës me shufrat e saj dhe kurba N–M me pikat e analizës.</summary>

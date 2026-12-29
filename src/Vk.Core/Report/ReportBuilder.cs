@@ -89,6 +89,7 @@ public sealed partial class ReportBuilder
     static Table Tab(string caption, string heads, string aligns, double[] w, IEnumerable<string[]> rows, params int[] strong) => new(caption, heads.Split('|'), w, aligns, rows.ToList(), strong);
     static string Lv(Level l) => $"{PlanTowers.Short(l)} ({Num.Level(l.Elev)})";
     static string Okay(bool ok) => ok ? "✓ kalon" : "✗ nuk kalon";
+    static string Okay(CheckLine l) => l.Ok && l.Warn ? "! vërejtje" : Okay(l.Ok);
     void Need(Chapter c, string key, string text) { if (_in[key].Length == 0) c.Add(new Todo(text)); }
     const string NoAnalysis = "analiza te MIDAS nuk është marrë ende. Dërgo modelin te hapi 5 dhe merr rezultatet te hapi 6; kapitulli mbushet vetë.";
 

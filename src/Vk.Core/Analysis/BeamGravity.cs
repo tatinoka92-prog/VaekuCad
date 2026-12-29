@@ -27,18 +27,20 @@ internal static class BeamGravity
     {
         foreach (var e in p.Of(Cat.Beam)) e.Gravity = null; r = r.For(p.Info); if (!r.BeamFromLoads) return 0;
         var want = p.Elements.Where(Wants).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First()); if (want.Count == 0) return 0;
-        if (p.GravityHeld) { foreach (var (id, e) in want) if (p.GravityForces?.GetValueOrDefault(id) is { } m) e.Gravity = ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r); return want.Values.Count(e => e.Gravity is not null); }
+        if (p.GravityHeld) { foreach (var (id, e) in want) if (p.GravityForces?.GetValueOrDefault(id) is { } m) e.Gravity = ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r, null, Weight); return want.Values.Count(e => e.Gravity is not null); }
         var b = new StructBuild(p, r, new StructOptions { Merge = r.AnalyticMerge, Ask = r.AnalyticAsk, Mesh = r.MeshStep, Cracked = r.CrackedE }).Lines(); var res = new ConcurrentDictionary<string, (MemberForces M, BeamDemand D)>();
         var planes = b.Planes.Where(x => x.Edges.Any(e => e.Beam && want.ContainsKey(e.Elem))).ToList(); if (planes.Count == 0) return 0; var g0 = Takedown.Of(p, r, 0); var g1 = Takedown.Of(p, r, 1);
-        Parallel.ForEach(planes, pl => { foreach (var (id, m) in new Grid(p, r, b, pl, g0, g1).Run()) if (want.TryGetValue(id, out var e) && ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r) is { } d) res.TryAdd(id, (m, d)); });
+        Parallel.ForEach(planes, pl => { foreach (var (id, m) in new Grid(p, r, b, pl, g0, g1).Run()) if (want.TryGetValue(id, out var e) && ForceDesign.Beam(e, m, Mixes, 1, p.Info.CoverBeam, r, null, Weight) is { } d) res.TryAdd(id, (m, d)); });
         foreach (var (id, x) in res) want[id].Gravity = x.D; p.GravityForces = res.ToDictionary(x => x.Key, x => x.Value.M); return res.Count;
     }
 
-    /// <summary>Rastet: G, Q te fushat çift, Q te fushat tek, ψ2·Q.</summary>
+    /// <summary>Rasti i peshës vetjake të strukturës (pa shtresat dhe parapetet) dhe sa raste ka gjithsej.</summary>
+    const int Weight = 4, Cases = 5;
+    /// <summary>Rastet: G, Q te fushat çift, Q te fushat tek, ψ2·Q, pesha vetjake.</summary>
     static readonly List<MidasForces.Mix> Mixes = new()
     {
-        new("1.35·G + 1.5·Q", false, new[] { 1.35, 1.5, 1.5, 0 }, new double[4]), new("1.35·G + 1.5·Q (një po)", false, new[] { 1.35, 1.5, 0, 0 }, new double[4]),
-        new("1.35·G + 1.5·Q (një jo)", false, new[] { 1.35, 0, 1.5, 0 }, new double[4]), new("G + ψ2·Q", true, new[] { 1.0, 0, 0, 1 }, new double[4]),
+        new("1.35·G + 1.5·Q", false, new[] { 1.35, 1.5, 1.5, 0, 0 }, new double[Cases]), new("1.35·G + 1.5·Q (një po)", false, new[] { 1.35, 1.5, 0, 0, 0 }, new double[Cases]),
+        new("1.35·G + 1.5·Q (një jo)", false, new[] { 1.35, 0, 1.5, 0, 0 }, new double[Cases]), new("G + ψ2·Q", true, new[] { 1.0, 0, 0, 1, 0 }, new double[Cases]),
     };
 
     /// <summary>Një copë trau mes dy nyjeve: ngarkesa (kN) e çdo pjese, për çdo rast.</summary>
@@ -48,7 +50,7 @@ internal static class BeamGravity
         public int N => P[0].Length;
         public void Add(int c, double t, double kn) => P[c][Math.Clamp((int)(t * N), 0, N - 1)] += kn;
     }
-    readonly record struct Load(double G, double Q, double Psi, bool Odd);
+    readonly record struct Load(double G, double Q, double Psi, bool Odd, double Own = 0);
     /// <summary>Ku shkon ngarkesa: trau, ose një mur/kolonë që e çon poshtë.</summary>
     readonly record struct Line(P2 A, P2 B, Bar? Bar);
 
@@ -65,7 +67,7 @@ internal static class BeamGravity
             {
                 P2 x = _b.At(a), y = _b.At(b); double l = (y - x).Len; if (!beam || !el.TryGetValue(id, out var e)) { _lines.Add(new(x, y, null)); continue; } if (l < 1) continue;
                 double w = e.B / 1000, h = e.H / 1000, s = Math.Min(w, h), t = Math.Max(w, h), j = t * s * s * s * (1.0 / 3 - 0.21 * s / t * (1 - s * s * s * s / (12 * t * t * t * t))), ec = Ec(e);
-                var bar = new Bar { A = a, B = b, Elem = id, E = e, Pa = x, Pb = y, L = l / 1000, P = Enumerable.Range(0, 4).Select(_ => new double[Math.Max(1, (int)Math.Ceiling(l / Bin))]).ToArray(), Ei = ec * w * h * h * h / 12, Gj = ec / 2.4 * j * Torsion };
+                var bar = new Bar { A = a, B = b, Elem = id, E = e, Pa = x, Pb = y, L = l / 1000, P = Enumerable.Range(0, Cases).Select(_ => new double[Math.Max(1, (int)Math.Ceiling(l / Bin))]).ToArray(), Ei = ec * w * h * h * h / 12, Gj = ec / 2.4 * j * Torsion };
                 _bars.Add(bar); _lines.Add(new(x, y, bar));
             }
             var res = new Dictionary<string, MemberForces>(); if (_bars.Count == 0) return res; Roots(); var sup = Supports(); Loads(); if (!Solve(sup, out var u, out var held)) return res;
@@ -134,7 +136,7 @@ internal static class BeamGravity
         }
         static void Give(in Line x, P2 q, in Load l, double k)
         {
-            if (x.Bar is not { } b) return; P2 v = x.B - x.A; double t = Math.Clamp((q - x.A).Dot(v) / Math.Max(1, v.Dot(v)), 0, 1); b.Add(0, t, l.G * k); b.Add(l.Odd ? 2 : 1, t, l.Q * k); b.Add(3, t, l.Q * l.Psi * k);
+            if (x.Bar is not { } b) return; P2 v = x.B - x.A; double t = Math.Clamp((q - x.A).Dot(v) / Math.Max(1, v.Dot(v)), 0, 1); b.Add(0, t, l.G * k); b.Add(l.Odd ? 2 : 1, t, l.Q * k); b.Add(3, t, l.Q * l.Psi * k); b.Add(Weight, t, l.Own * k);
         }
         void Along(P2 q, in Load l, P2 u)
         {
@@ -187,7 +189,7 @@ internal static class BeamGravity
             for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++)
                 {
                     var q = new P2(bb.MinX + (i + 0.5) * gx, bb.MinY + (j + 0.5) * gy); if (!Geo.Inside(s.Outer, q) || s.Holes.Any(h => Geo.Inside(h, q)) || over.Any(o => Geo.Inside(o.Outer, q)) || StructLoads.Own(FieldOf(_pl, plan, q), _pl, plan, q, s) is not { } f) continue;
-                    var l = At(f, q); Put(q, new((f.G1 + l.G) * a, l.Q * a, l.Psi, l.Odd), f.Rib.Len < 0.5 ? default : (_pl.To(f.At + f.Rib * 1000) - _pl.To(f.At)).Unit);
+                    var l = At(f, q); Put(q, new((f.G1 + l.G) * a, l.Q * a, l.Psi, l.Odd, f.G1 * a), f.Rib.Len < 0.5 ? default : (_pl.To(f.At + f.Rib * 1000) - _pl.To(f.At)).Unit);
                 }
             // parapeti i ballkonit te skaji i lirë
             if (_r.SlabEdgeG <= 0 || !plan.Fields.Any(f => f.Tip)) return; for (int i = 0; i < s.Outer.Count; i++)
@@ -200,7 +202,7 @@ internal static class BeamGravity
         void Ramp(LoadField d)
         {
             var s = d.Slab; double lo = double.IsNaN(s.ZLow) ? s.Z : s.ZLow, k = d.Clear > 0 ? d.Gross / d.Clear : 1; var ds = s.Outer.Select(q => q.Dot(s.Down)).ToList(); double d0 = ds.Min(), d1 = ds.Max();
-            foreach (var c in d.Area.Cells) { double a = d.Area.G * d.Area.G / 1e6 * k, z = s.Z - (s.Z - lo) * (d1 - d0 < 1 ? 0.5 : (c.Dot(s.Down) - d0) / (d1 - d0)); if (Math.Abs(z - _pl.Z) <= 600) Put(_pl.To(c), new((d.G1 + d.G2) * a, d.Q * a, d.Use.Psi2, Odd(d))); }
+            foreach (var c in d.Area.Cells) { double a = d.Area.G * d.Area.G / 1e6 * k, z = s.Z - (s.Z - lo) * (d1 - d0 < 1 ? 0.5 : (c.Dot(s.Down) - d0) / (d1 - d0)); if (Math.Abs(z - _pl.Z) <= 600) Put(_pl.To(c), new((d.G1 + d.G2) * a, d.Q * a, d.Use.Psi2, Odd(d), d.G1 * a)); }
         }
 
         /// <summary>Pesha e traut pa pjesën që e zë soleta; kur soleta mbaron te faqja e tij, trau mban edhe shtresat dhe ngarkesën mbi vete.</summary>
@@ -210,8 +212,8 @@ internal static class BeamGravity
             {
                 P2 v = x.Pb - x.Pa, n = v.Unit.Perp; double len = x.L / x.N; for (int i = 0; i < x.N; i++)
                 {
-                    double t = (i + 0.5) / x.N, w = 25 * x.E.B * x.E.H / 1e6; var q = x.Pa + v * t; x.Add(0, t, w * len); if (_plan is not { Fields.Count: > 0 } plan) continue;
-                    bool On(P2 k) => _pl.Slabs.Any(s => Geo.Inside(s.Outer, k) && !s.Holes.Any(h => Geo.Inside(h, k))); if (On(q)) { if (FieldOf(_pl, plan, q) is { } f) x.Add(0, t, -Math.Min(w, f.G1 * x.E.B / 1000) * len); continue; }
+                    double t = (i + 0.5) / x.N, w = 25 * x.E.B * x.E.H / 1e6; var q = x.Pa + v * t; x.Add(0, t, w * len); x.Add(Weight, t, w * len); if (_plan is not { Fields.Count: > 0 } plan) continue;
+                    bool On(P2 k) => _pl.Slabs.Any(s => Geo.Inside(s.Outer, k) && !s.Holes.Any(h => Geo.Inside(h, k))); if (On(q)) { if (FieldOf(_pl, plan, q) is { } f) { double less = -Math.Min(w, f.G1 * x.E.B / 1000) * len; x.Add(0, t, less); x.Add(Weight, t, less); } continue; }
                     foreach (int sd in new[] { -1, 1 }) { var k = q + n * (sd * (x.E.B / 2 + 150)); if (!On(k) || FieldOf(_pl, plan, k) is not { } f) continue; var l = At(f, k); double b = x.E.B / 2000 * len; x.Add(0, t, l.G * b); x.Add(l.Odd ? 2 : 1, t, l.Q * b); x.Add(3, t, l.Q * l.Psi * b); }
                 }
             }
@@ -221,12 +223,12 @@ internal static class BeamGravity
         {
             foreach (var e in _p.Of(Cat.Stair).Concat(_p.Of(Cat.Slab).Where(s => _pl.Extra && !_b.Planes.Any(x => x.Slabs.Any(y => y.Id == s.Id)))).Where(e => e.Outline.Count >= 3))
             {
-                double a = Math.Abs(Geo.Area(e.Outline.Select(q => q.XY).ToList())) / 1e6, g = (25 * ((e.B > 0 ? e.B : 180) * (e.Steps > 0 ? 1.18 : 1) + (e.Steps > 0 ? 85 : 0)) / 1000 + _r.StairFinish) * a, q0 = _r.StairLive * a;
+                double a = Math.Abs(Geo.Area(e.Outline.Select(q => q.XY).ToList())) / 1e6, g = (25 * ((e.B > 0 ? e.B : 180) * (e.Steps > 0 ? 1.18 : 1) + (e.Steps > 0 ? 85 : 0)) / 1000 + _r.StairFinish) * a, w0 = g - _r.StairFinish * a, q0 = _r.StairLive * a;
                 bool run = e.Cat == Cat.Stair && (e.P2.XY - e.P1.XY).Len > 300; var at = run ? new[] { e.P1, e.P2 } : e.Outline.ToArray();
                 foreach (var q in at.Where(q => Math.Abs(q.Z - _pl.Z) <= 600))
                 {
                     var side = run ? (e.P2.XY - e.P1.XY).Unit.Perp : default; double w = run ? a * 1e6 / (e.P2.XY - e.P1.XY).Len : 0; int n = run ? Math.Max(1, (int)Math.Round(w / 250)) : 1;
-                    for (int i = 0; i < n; i++) { var k = q.XY + side * (w * ((i + 0.5) / n - 0.5)); if (_lines.Any(l => Geo.DistToSeg(k, l.A, l.B) < 2000)) Put(k, new(g / at.Length / n, q0 / at.Length / n, 0.3, false)); }
+                    for (int i = 0; i < n; i++) { var k = q.XY + side * (w * ((i + 0.5) / n - 0.5)); if (_lines.Any(l => Geo.DistToSeg(k, l.A, l.B) < 2000)) Put(k, new(g / at.Length / n, q0 / at.Length / n, 0.3, false, w0 / at.Length / n)); }
                 }
             }
         }
@@ -234,9 +236,9 @@ internal static class BeamGravity
         /// <summary>Kolona ose muri që mbillet mbi trarët e këtij kati: N nga katet sipër (G dhe Q sipas sipërfaqes së ndikimit).</summary>
         void Planted()
         {
-            double z = _pl.Z; var legs = _b.ColumnLines.Where(c => c.Z0 < z - 300 && c.Z1 >= z - 1).Select(c => _b.At(c.Pt)).ToList(); var low = _b.WallLines.Where(w => w.Z0 < z - 300 && w.Z1 >= z - 1).SelectMany(w => w.Chain.Zip(w.Chain.Skip(1))).Select(x => (A: _b.At(x.First), B: _b.At(x.Second))).ToList();
+            double z = _pl.Z, bare = _plan is { Fields.Count: > 0 } lp ? lp.Fields.Average(f => f.G1 / Math.Max(0.1, f.G1 + f.G2)) : 0.7; var legs = _b.ColumnLines.Where(c => c.Z0 < z - 300 && c.Z1 >= z - 1).Select(c => _b.At(c.Pt)).ToList(); var low = _b.WallLines.Where(w => w.Z0 < z - 300 && w.Z1 >= z - 1).SelectMany(w => w.Chain.Zip(w.Chain.Skip(1))).Select(x => (A: _b.At(x.First), B: _b.At(x.Second))).ToList();
             bool Held(P2 q) => legs.Any(c => (c - q).Len < 300) || low.Any(w => Geo.DistToSeg(q, w.A, w.B) < 300);
-            void Rest(Element e, P2 q, double k) { if (!Held(q)) { double g = _g0.GetValueOrDefault(e.Id), n = _g1.GetValueOrDefault(e.Id); if (g > 0 && _lines.Any(l => l.Bar is not null && Geo.DistToSeg(q, l.A, l.B) < 1500)) Put(q, new(g * k, Math.Max(0, n - g) * k, 0.3, false)); } }
+            void Rest(Element e, P2 q, double k) { if (!Held(q)) { double g = _g0.GetValueOrDefault(e.Id), n = _g1.GetValueOrDefault(e.Id); if (g > 0 && _lines.Any(l => l.Bar is not null && Geo.DistToSeg(q, l.A, l.B) < 1500)) Put(q, new(g * k, Math.Max(0, n - g) * k, 0.3, false, g * bare * k)); } }
             foreach (var c in _b.ColumnLines.Where(c => Math.Abs(c.Z0 - z) <= 300 && (_b.Has(_pl, c.E) || _pl.Extra))) Rest(c.E, _b.At(c.Pt), 1);
             foreach (var w in _b.WallLines.Where(w => Math.Abs(w.Z0 - z) <= 300 && (_b.Has(_pl, w.E) || _pl.Extra)))
             {
@@ -270,13 +272,13 @@ internal static class BeamGravity
             var ok = held; var bb = Geo.BoundsOf(roots.Select(_b.At).ToList()); roots = roots.Where(ok.Contains).OrderBy(k => bb.W >= bb.H ? _b.At(k).X : _b.At(k).Y).ThenBy(k => bb.W >= bb.H ? _b.At(k).Y : _b.At(k).X).ToList(); var ix = roots.Select((k, i) => (k, i)).ToDictionary(x => x.k, x => x.i); int n = roots.Count * 3;
             var bars = _bars.Where(b => ok.Contains(_n[b.A].Root)).ToList(); var first = Enumerable.Range(0, n).ToArray();
             foreach (var b in bars) { int i = ix[_n[b.A].Root] * 3, j = ix[_n[b.B].Root] * 3, lo = Math.Min(i, j), hi = Math.Max(i, j); for (int k = 0; k < 3; k++) { first[hi + k] = Math.Min(first[hi + k], lo); first[lo + k] = Math.Min(first[lo + k], lo); } } for (int i = 0; i < n; i++) first[i] = Math.Min(first[i], i / 3 * 3);
-            var a = new double[n][]; for (int i = 0; i < n; i++) a[i] = new double[i - first[i] + 1]; void Add(int i, int j, double v) { if (i >= j) a[i][j - first[i]] += v; } var f = new double[4][]; for (int c = 0; c < 4; c++) f[c] = new double[n];
+            var a = new double[n][]; for (int i = 0; i < n; i++) a[i] = new double[i - first[i] + 1]; void Add(int i, int j, double v) { if (i >= j) a[i][j - first[i]] += v; } var f = new double[Cases][]; for (int c = 0; c < Cases; c++) f[c] = new double[n];
             foreach (var b in bars)
             {
                 P2 d = (b.Pb - b.Pa).Unit; var t = new double[6, 6]; var (ta, tb) = (Turn(b.A, d), Turn(b.B, d)); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { t[i, j] = ta[i, j]; t[i + 3, j + 3] = tb[i, j]; }
                 var s = Stiffness(b); var id = new int[6]; for (int k = 0; k < 3; k++) { id[k] = ix[_n[b.A].Root] * 3 + k; id[k + 3] = ix[_n[b.B].Root] * 3 + k; }
                 for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) { double v = 0; for (int k = 0; k < 6; k++) { if (t[k, i] == 0) continue; double w = 0; for (int m = 0; m < 6; m++) w += s[k, m] * t[m, j]; v += t[k, i] * w; } if (v != 0) Add(id[i], id[j], v); }
-                for (int c = 0; c < 4; c++) { var q = Fixed(b, c); for (int i = 0; i < 6; i++) f[c][id[i]] += t[0, i] * q[0] + t[1, i] * q[1] + t[3, i] * q[2] + t[4, i] * q[3]; }
+                for (int c = 0; c < Cases; c++) { var q = Fixed(b, c); for (int i = 0; i < 6; i++) f[c][id[i]] += t[0, i] * q[0] + t[1, i] * q[1] + t[3, i] * q[2] + t[4, i] * q[3]; }
             }
             foreach (var (pt, x, xy, y) in sup)
             {
@@ -287,7 +289,7 @@ internal static class BeamGravity
             {
                 for (int j = first[i]; j <= i; j++) { double v = a[i][j - first[i]]; for (int k = Math.Max(first[i], first[j]); k < j; k++) v -= a[i][k - first[i]] * a[j][k - first[j]]; if (i == j) { if (v <= 0) return false; a[i][j - first[i]] = Math.Sqrt(v); } else a[i][j - first[i]] = v / a[j][j - first[j]]; }
             }
-            foreach (int k in roots) u[k] = new double[4, 3]; for (int c = 0; c < 4; c++)
+            foreach (int k in roots) u[k] = new double[Cases, 3]; for (int c = 0; c < Cases; c++)
             {
                 var x = f[c]; for (int i = 0; i < n; i++) { for (int k = first[i]; k < i; k++) x[i] -= a[i][k - first[i]] * x[k]; x[i] /= a[i][^1]; }
                 for (int i = n - 1; i >= 0; i--) { x[i] /= a[i][^1]; for (int k = first[i]; k < i; k++) x[k] -= a[i][k - first[i]] * x[i]; } for (int i = 0; i < n; i++) u[roots[i / 3]][c, i % 3] = x[i];
@@ -303,8 +305,8 @@ internal static class BeamGravity
             {
                 // copa e shkurtër brenda murit ose kolonës: çifti i forcave atje nuk është prerje e traut
                 bool inside = b.L < 0.6 && Within(b.Pa) && Within(b.Pb);
-                P2 d = (b.Pb - b.Pa).Unit; double sa = S(b.Pa), sb = S(b.Pb); bool rev = sa > sb; var k = Stiffness(b); var (ta, tb) = (Turn(b.A, d), Turn(b.B, d)); int n = b.N; var v = new double[4, 2 * n]; var m = new double[4, 2 * n]; var t = new double[4]; double w = b.L / n;
-                for (int c = 0; c < 4; c++)
+                P2 d = (b.Pb - b.Pa).Unit; double sa = S(b.Pa), sb = S(b.Pb); bool rev = sa > sb; var k = Stiffness(b); var (ta, tb) = (Turn(b.A, d), Turn(b.B, d)); int n = b.N; var v = new double[Cases, 2 * n]; var m = new double[Cases, 2 * n]; var t = new double[Cases]; double w = b.L / n;
+                for (int c = 0; c < Cases; c++)
                 {
                     var x = new double[6]; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { x[i] += ta[i, j] * u[_n[b.A].Root][c, j]; x[i + 3] += tb[i, j] * u[_n[b.B].Root][c, j]; }
                     var q = Fixed(b, c); double At(int i) { double s = 0; for (int j = 0; j < 6; j++) s += k[i, j] * x[j]; return s; } double vv = At(0) - q[0], mm = -(At(1) - q[1]); t[c] = Math.Abs(At(2));
@@ -312,10 +314,10 @@ internal static class BeamGravity
                 }
                 for (int i = 0; i < n; i++)
                 {
-                    double[][] F(int j) => Enumerable.Range(0, 4).Select(c => new[] { 0, 0, inside ? 0 : rev ? -v[c, j] : v[c, j], inside ? 0 : t[c], m[c, j], 0 }).ToArray(); double s0 = sa + (sb - sa) * i / n, s1 = sa + (sb - sa) * (i + 1) / n; if (rev) res.Add((s1, s0, F(2 * i + 1), F(2 * i))); else res.Add((s0, s1, F(2 * i), F(2 * i + 1)));
+                    double[][] F(int j) => Enumerable.Range(0, Cases).Select(c => new[] { 0, 0, inside ? 0 : rev ? -v[c, j] : v[c, j], inside ? 0 : t[c], m[c, j], 0 }).ToArray(); double s0 = sa + (sb - sa) * i / n, s1 = sa + (sb - sa) * (i + 1) / n; if (rev) res.Add((s1, s0, F(2 * i + 1), F(2 * i))); else res.Add((s0, s1, F(2 * i), F(2 * i + 1)));
                 }
             }
-            if (res.Count == 0) return null; res = res.OrderBy(x => x.S0).ToList(); return new MemberForces { S = res.SelectMany(x => new[] { x.S0, x.S1 }).ToArray(), F = Enumerable.Range(0, 4).Select(c => res.SelectMany(x => x.F0[c].Concat(x.F1[c])).ToArray()).ToList() };
+            if (res.Count == 0) return null; res = res.OrderBy(x => x.S0).ToList(); return new MemberForces { S = res.SelectMany(x => new[] { x.S0, x.S1 }).ToArray(), F = Enumerable.Range(0, Cases).Select(c => res.SelectMany(x => x.F0[c].Concat(x.F1[c])).ToArray()).ToList() };
         }
     }
 }

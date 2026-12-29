@@ -9,6 +9,12 @@ public enum Status { Ok, Fail, NoRebar }
 /// <summary>Një kontroll: çfarë është vendosur, kufiri, referenca e normës dhe si ndreqet.</summary>
 public sealed record CheckLine(string Name, string Ref, string Value, string Limit, bool Ok, string Fix = "")
 {
+    /// <summary>Kalon me vërejtje: një rekomandim i normës që nuk plotësohet ose forcat që mungojnë. Nuk e bën elementin "nuk kalon", por del portokalli.</summary>
+    public bool Warn { get; init; }
+    /// <summary>"✓" kalon, "!" kalon me vërejtje, "✗" nuk kalon.</summary>
+    public string Sign => !Ok ? "✗" : Warn ? "!" : "✓";
+    /// <summary>"→ ç'duhet bërë" te rreshtat që nuk kalojnë dhe te vërejtjet.</summary>
+    public string Hint => (Ok && !Warn) || Fix.Length == 0 ? "" : "→ " + Fix;
     /// <summary>"1539 mm²/m  (≥ 1270 mm²/m)"; pa kllapa bosh kur kontrolli e ka kufirin brenda tekstit.</summary>
     public string Text => Limit.Length > 0 ? $"{Value}  ({Limit})".Trim() : Value;
     /// <summary>Emri me vlerën: "As poshtë u: 1539 mm²/m  (≥ 1270 mm²/m)".</summary>
@@ -1378,8 +1384,8 @@ public static class Checker
                 if (rt[j] > 0) ec.Lines.Add(new($"As sipër në {imj[j]} ({by0})", q.Est ? "EC2 6.1" : "MIDAS", $"{top[j]:0} mm²", $"≥ {rt[j]:0} mm²", top[j] >= rt[j] - 1, $"{imj[j]} sipër: " + Deficit(rt[j] - top[j], mainD)));
                 if (rb[j] > 0) ec.Lines.Add(new($"As poshtë në {imj[j]} ({by0})", q.Est ? "EC2 6.1" : "MIDAS", $"{bot[j]:0} mm²", $"≥ {rb[j]:0} mm²", bot[j] >= rb[j] - 1, $"{imj[j]} poshtë: " + Deficit(rb[j] - bot[j], mainD)));
             }
-        if (q.Est) ec.Lines.Add(new("Forcat e traut", "EN 1990 6.4.3.2", "vlerësim nga ngarkesat vertikale", "pa tërmet", true, "merr forcat nga MIDAS"));
-        else if (!q.Known) ec.Lines.Add(new("Forcat e traut", "MIDAS", "mungojnë: vetëm hekuri më i pakët", "As,nev I/M/J", true, "merr forcat nga MIDAS ose vendos ngarkesat"));
+        if (q.Est) ec.Lines.Add(new("Forcat e traut", "EN 1990 6.4.3.2", "vlerësim nga ngarkesat vertikale", "pa tërmet", true, "merr forcat nga MIDAS") { Warn = true });
+        else if (!q.Known) ec.Lines.Add(new("Forcat e traut", "MIDAS", "mungojnë: vetëm hekuri më i pakët", "As,nev I/M/J", true, "merr forcat nga MIDAS ose vendos ngarkesat") { Warn = true });
         // konsoli: skaji i lirë s'ka moment – minimumi i sipërm kërkohet te rrënja dhe mesi
         int[] jj = sp.Cantilever ? (sp.Left is null ? new[] { 1, 2 } : new[] { 0, 1 }) : new[] { 0, 1, 2 };
         double minTop = jj.Min(j => top[j]), minBot = jj.Min(j => bot[j]);
@@ -1402,6 +1408,18 @@ public static class Checker
             ec.Sag = sag; string span = $"{(sag.Tip ? "konsoli" : "drita")} {Num.F(sag.L / 1000, "0.0")} m";
             ec.Lines.Add(new($"Ulja e traut nën G + ψ2·Q, {span}", "EC2 7.4.1(4), 7.4.3", sag.Camber > 0 ? $"{sag.Mm:0} mm − {sag.Camber:0} mm ngritje e kallëpit = {sag.Net:0} mm" : $"{sag.Mm:0} mm", $"≤ {sag.Limit:0} mm (L/{Num.F(r.BeamSagLimit)}{(sag.Tip ? ", L = 2 × dalja" : "")})", sag.Ok,
                 r.BeamCamber ? $"tra më i lartë ose më shumë hekur {(sag.Tip ? "sipër te rrënja" : "poshtë")}: ngritja e kallëpit nuk kalon kufirin e uljes" : $"ngri kallëpin {Num.Up(Math.Max(0, sag.Mm - sag.Limit), 5):0} mm (RT-24), tra më i lartë ose më shumë hekur"));
+            if (sag.AfterLimit > 0) ec.Lines.Add(new("Ulja pas ndërtimit të mureve ndarëse", "EC2 7.4.1(5)", $"{sag.After:0} mm", $"≤ {sag.AfterLimit:0} mm (L/{Num.F(r.BeamSagWalls)}{(sag.Tip ? ", L = 2 × dalja" : "")})", sag.WallsOk || !r.BeamSagStrict, $"mure të lehta me fugë te trau, tra më i lartë ose më shumë hekur {(sag.Tip ? "sipër te rrënja" : "poshtë")}; ngritja e kallëpit nuk ndihmon") { Warn = !sag.WallsOk });
+        }
+        // EC2 7.3.4: plasaritja nën ngarkesat pothuajse të përhershme, te çdo vend me shufrat që janë aty
+        if (r.BeamCrack > 0 && BeamSag.Moment(ln, sp, sp.Face0, sp.Face1) is { } mq)
+        {
+            var rr = r.Of(ln.Elements); var w = (along.Count > 0 ? along : BeamCurve.Of(ln, sp, own, cover, r)).Select(x => { double m = mq(x.S); bool up = m < 0; double a = up ? x.Top : x.Bot, d = up ? x.DiaTop : x.DiaBot; return (x.S, M: m, Up: up, As: a, Dia: d, Wk: Crack.Beam(Math.Abs(m), sp.B, sp.H, a, d, cover, rr)); }).MaxBy(x => x.Wk);
+            if (w.Wk > 0)
+            {
+                string face = w.Up ? "sipër" : "poshtë"; double need = Crack.BeamSteel(Math.Abs(w.M), sp.B, sp.H, w.Dia > 0 ? w.Dia : mainD, cover, rr, r.BeamCrack); bool holds = w.Wk <= r.BeamCrack + 5e-3;
+                ec.Lines.Add(new("Plasaritja e traut", "EC2 7.3.4", $"{face}, {(w.S < sp.Mid ? $"{(w.S - sp.Face0) / 1000:0.00} m nga faqja majtas" : $"{(sp.Face1 - w.S) / 1000:0.00} m nga faqja djathtas")}: wk = {(double.IsFinite(w.Wk) ? Num.F(w.Wk, "0.00") : "∞")} mm (M = {Math.Abs(w.M):0} kNm)", $"≤ {Num.F(r.BeamCrack, "0.0#")} mm", holds, $"{face}: " + Deficit(Math.Max(0, need - w.As), mainD) + ", ose Ø më të vogël"));
+                if (!holds) ec.Bars(need / Math.Max(w.As, 1), $"plasaritja {face}");
+            }
         }
         double two14 = 2 * Urim.Area(14), mn = Math.Min(minTop, minBot);
         // EC8 5.5.3.1.3(5)P b vetëm te DCH; te DCM kur Urimi e kërkon (beamMin2d14)
@@ -2315,6 +2333,8 @@ public static class Checker
                 sb.AppendLine($"    → {e.Need}");
                 foreach (var l in e.Lines.Where(l => !l.Ok))
                     sb.AppendLine($"    ✗ {l.Full}");
+                foreach (var l in e.Lines.Where(l => l.Ok && l.Warn && !l.Name.StartsWith("Forcat", StringComparison.Ordinal)))
+                    sb.AppendLine($"    ! {l.Full} {l.Hint}");
             }
         }
         return sb.ToString();

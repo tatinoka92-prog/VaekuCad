@@ -179,7 +179,7 @@ public sealed partial class BeamBench
         if (_curves.TryGetValue(span, out var c)) return c;
         bool flip = Beams.Flips(Ln); var ln = flip ? Beams.UpsideDown(Ln) : Ln; var sp = ln.Spans[span];
         var own = ln.Rebar.Where(x => !BeamPart.IsStirrup(x.Part) && !Checker.Foreign(ln, sp, x, Cover));
-        c = BeamCurve.Of(ln, sp, own, Cover, _r); if (flip) c = c.Select(q => new BeamCurvePoint(q.S, q.ReqBot, q.ReqTop, q.Bot, q.Top, q.FullBot, q.FullTop)).ToList();
+        c = BeamCurve.Of(ln, sp, own, Cover, _r); if (flip) c = c.Select(q => new BeamCurvePoint(q.S, q.ReqBot, q.ReqTop, q.Bot, q.Top, q.FullBot, q.FullTop, q.DiaBot, q.DiaTop)).ToList();
         return _curves[span] = c;
     }
 

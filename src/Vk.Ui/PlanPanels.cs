@@ -479,11 +479,11 @@ public sealed partial class PlanWindow
             Background = Ui.B(ok ? Ui.GreenSoft : Ui.RedSoft), BorderBrush = Ui.B(ok ? Ui.Green : Ui.Red), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 6),
             Child = new TextBlock { Text = (ok ? "✓ " : "✗ ") + k.Verdict + (k.Need.Length > 0 ? " · " + k.Need : "") + (ok && (e.E is { Cat: Cat.Column or Cat.Beam, Req: null } || e.E.Cat == Cat.Wall && _built is { } bt && !WallStrength.Known(bt.P, e.E)) ? " · " + EditView.NoForcesText : ""), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Ui.B(ok ? Ui.Green : Ui.Red) },
         });
-        foreach (var l in k.Lines.OrderBy(l => l.Ok))
+        foreach (var l in k.Lines.OrderBy(l => l.Ok).ThenBy(l => !l.Warn))
         {
-            var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = l.Ref };
-            var ic = Ui.T(l.Ok ? "✓" : "✗", 12, true, l.Ok ? Ui.Green : Ui.Red); ic.Width = 18; DockPanel.SetDock(ic, Dock.Left); g.Children.Add(ic);
-            var v = new TextBlock { Text = l.Text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 190, TextAlignment = TextAlignment.Right, Foreground = Ui.B(l.Ok ? Ui.Ink : Ui.Red) }; DockPanel.SetDock(v, Dock.Right); g.Children.Add(v);
+            var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = l.Ok && l.Warn ? $"{l.Ref}\n{l.Hint}" : l.Ref }; var col = !l.Ok ? Ui.Red : l.Warn ? Ui.Orange : Ui.Green;
+            var ic = Ui.T(l.Sign, 12, true, col); ic.Width = 18; DockPanel.SetDock(ic, Dock.Left); g.Children.Add(ic);
+            var v = new TextBlock { Text = l.Text, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, MaxWidth = 190, TextAlignment = TextAlignment.Right, Foreground = Ui.B(l.Ok && !l.Warn ? Ui.Ink : col) }; DockPanel.SetDock(v, Dock.Right); g.Children.Add(v);
             g.Children.Add(new TextBlock { Text = l.Name, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 6, 0) });
             c.Children.Add(g);
         }

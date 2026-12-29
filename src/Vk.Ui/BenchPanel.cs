@@ -106,10 +106,11 @@ abstract class BenchPanel : StackPanel
         var bad = l.Where(x => !x.Ok).ToList(); var c = Card("Kontrolli live", "EC2 · EC8"); if (l.Count == 0) { c.Children.Add(Wrap(none, Ui.Sub)); return; }
         void Row(CheckLine x)
         {
-            var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = x.Ref.Length > 0 ? x.Ref : null }; var m = new TextBlock { Text = x.Ok ? "✓" : "✗", Width = 16, FontWeight = FontWeights.Bold, Foreground = Ui.B(x.Ok ? Ui.Green : Ui.Red) }; g.Children.Add(m); var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Ui.B(Ui.Ink) };
-            t.Inlines.Add(new System.Windows.Documents.Run(x.Name) { FontWeight = x.Ok ? FontWeights.Normal : FontWeights.SemiBold }); if (x.Text.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run("  " + x.Text) { Foreground = Ui.B(x.Ok ? Ui.Sub : Ui.Red) }); if (!x.Ok && x.Fix.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run("  → " + x.Fix) { Foreground = Ui.B(Ui.Red) }); g.Children.Add(t); c.Children.Add(g);
+            var col = !x.Ok ? Ui.Red : x.Warn ? Ui.Orange : Ui.Green;
+            var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = x.Ref.Length > 0 ? x.Ref : null }; var m = new TextBlock { Text = x.Sign, Width = 16, FontWeight = FontWeights.Bold, Foreground = Ui.B(col) }; g.Children.Add(m); var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Ui.B(Ui.Ink) };
+            t.Inlines.Add(new System.Windows.Documents.Run(x.Name) { FontWeight = x.Ok ? FontWeights.Normal : FontWeights.SemiBold }); if (x.Text.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run("  " + x.Text) { Foreground = Ui.B(x.Ok && !x.Warn ? Ui.Sub : col) }); if (x.Hint.Length > 0) t.Inlines.Add(new System.Windows.Documents.Run("  " + x.Hint) { Foreground = Ui.B(col) }); g.Children.Add(t); c.Children.Add(g);
         }
-        foreach (var x in bad) Row(x); var ok = l.Where(x => x.Ok).ToList(); foreach (var x in _allChecks ? ok : ok.Take(Math.Max(0, 5 - bad.Count))) Row(x);
+        foreach (var x in bad) Row(x); var ok = l.Where(x => x.Ok).OrderBy(x => !x.Warn).ToList(); foreach (var x in _allChecks ? ok : ok.Take(Math.Max(0, 5 - bad.Count))) Row(x);
         if (ok.Count + bad.Count > 5) c.Children.Add(Link(_allChecks ? "Vetëm kryesoret" : $"Të gjitha {l.Count} kontrollet", "kontrolletGjitha", () => { _allChecks = !_allChecks; Queue(); }));
     }
 }

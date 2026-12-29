@@ -84,11 +84,11 @@ public static class SlabChecks
             var of = mine.Where(n => n.Layer == layer && kinds.Contains(n.Kind)).ToList(); if (of.Count == 0) continue; var n0 = of.MinBy(n => n.Now / n.Need)!; string axis = Math.Abs(n0.W.X) >= Math.Abs(n0.W.Y) ? "X" : "Y";
             res.Add(new($"{name}{n0.Name} {axis}".Replace("  ", " "), n0.Col is null ? "EC2 6.1, 9.3.1.2" : "EC2 6.1, 9.4.1", $"{n0.Now:0} mm²/m", $"≥ {n0.Need:0} mm²/m", n0.Ok, $"shto {Math.Max(0, n0.Need - n0.Now):0} mm²/m {(layer == SlabLayer.Top ? "sipër" : "poshtë")}"));
         }
-        // plasaritja e radierit (EC2 7.3.4) me hekurin që është aty
-        if (fd.CrackMax > 0 && fd.Needs.Where(n => n.Mq > 1 && n.Panel >= 0 && n.Panel < fd.Panels.Count && fd.Panels[n.Panel].P.S.Id == id).Select(n => (N: n, Wk: Rules.Crack.Width(n.Mq, fd.Panels[n.Panel].P.S.H, n.D, new[] { (n.Dia, n.Now) }, fd.Fck))).ToList() is { Count: > 0 } cracks)
+        // plasaritja (EC2 7.3.4) me hekurin që është aty
+        if (fd.Needs.Where(n => n.Mq > 1 && n.WkMax > 0 && n.Panel >= 0 && n.Panel < fd.Panels.Count && fd.Panels[n.Panel].P.S.Id == id).Select(n => (N: n, Wk: Rules.Crack.Width(n.Mq, n.H, n.D, new[] { (n.Dia, n.Now) }, fd.Fck))).ToList() is { Count: > 0 } cracks)
         {
-            var (n0, wk) = cracks.MaxBy(x => x.Wk); double lim = fd.CrackMax; string face = n0.Layer == SlabLayer.Top ? "sipër" : "poshtë";
-            res.Add(new($"Plasaritja {face} {(n0.Kind == "hapësira" ? "te rrjeta" : "te " + n0.Name)}", "EC2 7.3.4", $"wk = {(double.IsFinite(wk) ? Num.F(wk, "0.00") : "∞")} mm (M = {n0.Mq:0} kNm/m)", $"≤ {Num.F(lim, "0.0#")} mm", wk <= lim + 5e-3, $"shto hekur {face} ose përdor Ø më të vogël"));
+            var (n0, wk) = cracks.MaxBy(x => x.Wk); double lim = n0.WkMax; string face = n0.Layer == SlabLayer.Top ? "sipër" : "poshtë";
+            res.Add(new($"Plasaritja {face} {(n0.Kind == "hapësira" ? "te rrjeta" : n0.Name.Length > 0 ? "te " + n0.Name : "mbi mbështetje")}", "EC2 7.3.4", $"wk = {(double.IsFinite(wk) ? Num.F(wk, "0.00") : "∞")} mm (M = {n0.Mq:0} kNm/m)", $"≤ {Num.F(lim, "0.0#")} mm", wk <= lim + 5e-3, $"shto hekur {face} ose përdor Ø më të vogël"));
         }
         if (mine.Where(n => n.Reach > 0).ToList() is { Count: > 0 } far)
         {

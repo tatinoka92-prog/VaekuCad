@@ -3,9 +3,10 @@ using Vk.Core.Rules;
 namespace Vk.Core.Analysis;
 
 /// <summary>
-/// As te një vend i traut (mm²): i kërkuari, i vendosuri (me zhvillimin e shufrës te skajet e saj) dhe i prerjes (shufrat e plota).
+/// As te një vend i traut (mm²): i kërkuari, i vendosuri (me zhvillimin e shufrës te skajet e saj) dhe i prerjes (shufrat e plota); Ø i barazvlershëm
+/// Σn·Ø²/Σn·Ø i shufrave që janë aty.
 /// </summary>
-public readonly record struct BeamCurvePoint(double S, double ReqTop, double ReqBot, double Top, double Bot, double FullTop, double FullBot);
+public readonly record struct BeamCurvePoint(double S, double ReqTop, double ReqBot, double Top, double Bot, double FullTop, double FullBot, double DiaTop = 0, double DiaBot = 0);
 
 /// <summary>
 /// Mbulimi i diagramës së momenteve përgjatë hapësirës (EC2 9.2.1.3): çdo shufër merr ngarkesë gradualisht te gjatësia e ankorimit lbd,
@@ -31,12 +32,12 @@ public static class BeamCurve
         int n = Math.Max(4, (int)Math.Ceiling((b - a) / step));
         for (int i = 0; i <= n; i++)
         {
-            double s = a + (b - a) * i / n; var (rt, rb) = req(s); double top = 0, bot = 0; var part = new Dictionary<(string, bool), (double Full, double Dev)>(); var piece = new Dictionary<(int, bool), double>();
+            double s = a + (b - a) * i / n; var (rt, rb) = req(s); double top = 0, bot = 0; var part = new Dictionary<(string, bool), (double Full, double Dev)>(); var piece = new Dictionary<(int, bool), double>(); var dia = new List<(double, double)>[] { new(), new() };
             foreach (var x in bars)
             {
                 foreach (bool up in new[] { true, false })
                 {
-                    double k = x.At(s, sp.H, up); if (k < 0) continue; double area = x.Area; var key = (Cont(x.Part) ? x.Part : x.Part + bars.IndexOf(x), up);
+                    double k = x.At(s, sp.H, up); if (k < 0) continue; double area = x.Area; if (k > 0) dia[up ? 0 : 1].Add((x.Dia, area)); var key = (Cont(x.Part) ? x.Part : x.Part + bars.IndexOf(x), up);
                     var o = part.GetValueOrDefault(key);
                     // copat që mbivendosen: prerja numërohet një herë, por ngarkesën e ndajnë të dyja
                     if (Cont(x.Part)) { area += piece.GetValueOrDefault((x.Piece, up)); piece[(x.Piece, up)] = area; }
@@ -45,7 +46,7 @@ public static class BeamCurve
             }
             double ft = 0, fb = 0;
             foreach (var (key, v) in part) { double d = Math.Min(v.Full, v.Dev); if (key.Item2) { ft += v.Full; top += d; } else { fb += v.Full; bot += d; } }
-            res.Add(new(s, rt, rb, top, bot, ft, fb));
+            res.Add(new(s, rt, rb, top, bot, ft, fb, Crack.Mean(dia[0].ToArray()), Crack.Mean(dia[1].ToArray())));
         }
         return res;
     }
@@ -55,10 +56,10 @@ public static class BeamCurve
     sealed class Bar
     {
         readonly (double S, double Zr)[] _q; readonly double[] _l; readonly double _b0, _b1;
-        public string Part { get; } public double Area { get; } public double From { get; } public double To { get; } public int Piece { get; set; }
+        public string Part { get; } public double Dia { get; } public double Area { get; } public double From { get; } public double To { get; } public int Piece { get; set; }
         public Bar(BeamLine ln, BeamSpan sp, RebarSet x, Urim r)
         {
-            Part = x.Part; Area = Math.Max(1, x.Count) * Urim.Area(x.Dia);
+            Part = x.Part; Dia = x.Dia; Area = Math.Max(1, x.Count) * Urim.Area(x.Dia);
             _q = x.Curve.Select(c => sp.Loc(ln.PlanOf(c), c.Z)).ToArray();      // boshti i kësaj hapësire: te thyerjet shufra kalon drejt
             From = _q.Min(c => c.S); To = _q.Max(c => c.S);
             _l = new double[_q.Length];

@@ -15,6 +15,8 @@ public sealed class BeamDemand
     public double[] MMin { get; init; } = Array.Empty<double>();
     /// <summary>Momenti nga G + ψ2·Q (kNm, pozitiv kur tërhiqet poshtë), për uljen; bosh kur asnjë kombinim nuk e jep.</summary>
     public double[] Mq { get; init; } = Array.Empty<double>();
+    /// <summary>Momenti nga pesha vetjake e strukturës (kNm, e njëjta shenjë): ajo që trau mban kur ndërtohen muret ndarëse; bosh kur nuk dihet.</summary>
+    public double[] Own { get; init; } = Array.Empty<double>();
     /// <summary>|VEd| (kN) dhe |V| nga G + ψ2·Q te kombinimi sizmik.</summary>
     public double[] V { get; init; } = Array.Empty<double>();
     public double[] Vg { get; init; } = Array.Empty<double>();
@@ -82,7 +84,7 @@ public static class ForceDesign
         {
             if (!f.Members.TryGetValue(e.Id, out var m)) continue;
             if (e.Cat == Cat.Column) { Column(e, f, m, up); nc++; }
-            else if (e.Cat == Cat.Beam && e.Role.Length == 0 && Beam(e, m, up.Mix(e), sign, p.Info.CoverBeam, r, quasi) is { } d)
+            else if (e.Cat == Cat.Beam && e.Role.Length == 0 && Beam(e, m, up.Mix(e), sign, p.Info.CoverBeam, r, quasi, f.Cases.IndexOf("G1")) is { } d)
             {
                 double l = d.S.DefaultIfEmpty(0).Max(), a = d.S.DefaultIfEmpty(0).Min(), q1 = a + (l - a) / 4, q3 = l - (l - a) / 4; double[] Imj(double[] v) => new[] { BeamDemand.Peak(d.S, v, a, q1), BeamDemand.Peak(d.S, v, q1, q3), BeamDemand.Peak(d.S, v, q3, l) }.Select(x => Math.Round(x)).ToArray();
                 e.Req = new Requirement { AsTop = Imj(d.AsTop), AsBot = Imj(d.AsBot), AsShear = Math.Round(Asw(d.V.DefaultIfEmpty(0).Max(), e.H, p.Info.CoverBeam, r)), Source = SourceTag, Beam = d }; nb++;
@@ -171,7 +173,7 @@ public static class ForceDesign
         return sum < 0 ? -1 : 1;
     }
 
-    internal static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r, MidasForces.Mix? quasi = null)
+    internal static BeamDemand? Beam(Element e, MemberForces m, List<MidasForces.Mix> mix, double sign, double cover, Urim r, MidasForces.Mix? quasi = null, int own = -1)
     {
         r = r.Of(e); int n = m.S.Length; if (n < 2 || e.B <= 0 || e.H <= 0) return null; double[] New() => new double[n]; var (mx, mn, v, vg, t, at, ab) = (New(), New(), New(), New(), New(), New(), New());
         for (int i = 0; i < n; i++)
@@ -186,7 +188,10 @@ public static class ForceDesign
         }
         // tërmeti shoqërohet nga G + ψ2·Q: e njëjta pjesë statike si te kombinimi gati i përhershëm (EN 1990 6.4.3.4, 6.5.3)
         var mq = (mix.FirstOrDefault(c => c.Seismic) ?? quasi) is { } qp ? Enumerable.Range(0, n).Select(i => sign * qp.At(m, i, 4).G).ToArray() : Array.Empty<double>();
-        return new() { Mq = mq, S = m.S, MMax = mx, MMin = mn, V = v, Vg = vg, T = t, AsTop = at, AsBot = ab, Quake = mix.Any(c => c.Seismic), PerKn = Asw(1, e.H, cover, r), Dense = Math.Clamp(r.BeamDenseFraction, 0, 0.45) };
+        // plasaritja (EC2 7.3.4) me shufrat më të trasha të studios: hekuri që duhet mbi atë të përkuljes
+        if (r.BeamCrack > 0 && mq.Length == n) { double big = r.BeamDia.Append(r.BeamDiaMain).Max(); for (int i = 0; i < n; i++) { ab[i] = Math.Max(ab[i], Crack.BeamSteel(mq[i], e.B, e.H, big, cover, r, r.BeamCrack)); at[i] = Math.Max(at[i], Crack.BeamSteel(-mq[i], e.B, e.H, big, cover, r, r.BeamCrack)); } }
+        var g1 = own >= 0 && own < m.F.Count ? Enumerable.Range(0, n).Select(i => sign * m.F[own][i * MemberForces.Comp + 4]).ToArray() : Array.Empty<double>();
+        return new() { Mq = mq, Own = g1, S = m.S, MMax = mx, MMin = mn, V = v, Vg = vg, T = t, AsTop = at, AsBot = ab, Quake = mix.Any(c => c.Seismic), PerKn = Asw(1, e.H, cover, r), Dense = Math.Clamp(r.BeamDenseFraction, 0, 0.45) };
     }
 
     /// <summary>x/d ≤ 0.45 (EC2 5.5, pa rishpërndarje): μlim = 0.8·0.45·(1 − 0.4·0.45).</summary>
