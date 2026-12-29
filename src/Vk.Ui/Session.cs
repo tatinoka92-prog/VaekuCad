@@ -180,7 +180,7 @@ static class Session
         Plan = LoadSide(PlanPath, PlanFile.Load, () => new PlanFile(), "ndryshimet e planit");
         Under = LoadSide(UnderPath, UnderFile.Load, () => new UnderFile(), "planet e arkitektit në sfond"); _underWas = "?";
         Info = LoadSide(InfoPath, ProjectFile.Load, () => new ProjectFile(), "të dhënat e projektit");
-        Source!.Results = LoadSide(Beside(Vk.Core.Sources.MidasForces.FileName), Vk.Core.Sources.MidasForces.Read, () => null, "forcat e MIDAS-it: kolonat dhe trarët u armuan pa to");
+        Source!.Results = LoadSide(Beside(Vk.Core.Sources.MidasForces.FileName), Vk.Core.Sources.MidasForces.Read, () => null, "forcat e MIDAS-it: kolonat, trarët dhe muret u armuan pa to");
         LoadSide(Beside(Vk.Core.Sources.MidasMap.FileName), Vk.Core.Sources.MidasMap.Read, () => null, "numrat e elementeve te MIDAS: për të marrë forcat dërgoje përsëri"); Panels();
         _project = PlanSession.Geometry(Source, Plan, Log);   // gjithmonë kopje: burimi mbetet i paprekur
         Info.Apply(_project.Info, Source.Info);

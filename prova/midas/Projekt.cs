@@ -125,7 +125,7 @@ static class Projekt
         var log = new List<string>(); var root = Path.Combine(dir, "projekti"); var (p, r, hand) = Load(dir, log);
         var work = WorkFolder.Create(Path.Combine(dir, "pune")); foreach (var f in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) { var to = Path.Combine(work.Dir, Path.GetRelativePath(root, f)); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.Copy(f, to, true); }
         var pack = Path.Combine(dir, "Projekti.vaeku"); ProjectArchive.Save(pack, work, new ArchiveHead { Program = "VAEKU struct (prova)", Name = p.Info.Object.Length > 0 ? p.Info.Object : p.Info.Name, Saved = DateTime.UtcNow }); Directory.Delete(work.Dir, true);
-        W(p.Results is { } fs ? $"FORCAT: nga MIDAS, {fs.Members.Count} elemente, rastet {string.Join(" ", fs.Cases)}" : "FORCAT: pa analizë të re");
+        W(p.Results is { } fs ? $"FORCAT: nga MIDAS, {fs.Members.Count} kolona dhe trarë, {fs.Walls.Count} mure, rastet {string.Join(" ", fs.Cases)}" : "FORCAT: pa analizë të re");
         Pipeline.Detail(p, r, log, hand); var checks = Pipeline.Check(p, r, log); File.WriteAllText(Path.Combine(dir, "kontrolli.txt"), Checker.Report(checks, Checker.NoForces(p, checks))); File.WriteAllText(Path.Combine(dir, "kontrolli.csv"), Checker.Csv(checks));
         W("\n3. KONTROLLI: kalojnë / nuk kalojnë / pa armim"); foreach (var g in checks.GroupBy(c => c.Cat).OrderBy(g => g.Key)) W($"  {g.Key,-11} {g.Count(c => c.Verdict == "KALON"),5} / {g.Count(c => c.Verdict == "NUK KALON"),4} / {g.Count(c => c.Verdict == "PA ARMIM"),4}");
         W($"  gjithsej    {checks.Count(c => c.Verdict == "KALON"),5} / {checks.Count(c => c.Verdict == "NUK KALON"),4} / {checks.Count(c => c.Verdict == "PA ARMIM"),4}");
@@ -158,20 +158,20 @@ static class Projekt
     {
         var picks = new List<SectionPick>();
         var sw = Stopwatch.StartNew(); var sb = new StringBuilder(); void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); } var log = new List<string>(); var (p, r, hand) = Load(dir, log);
-        Pipeline.Detail(p, r, log, hand); var checks = Pipeline.Check(p, r, log); var l = SectionSuggest.Advice(p, r, hand, checks); string Sz(double b, double h, Element e) => SectionSuggest.Plate(e) ? $"t={b / 10:0.#}" : e.Profile is not null ? $"Ø{b / 10:0.#}" : $"{b / 10:0.#}x{h / 10:0.#}";
-        W($"SEKSIONET QË NUK KALOJNË, {(p.Results is null ? "pa analizë nga MIDAS" : "me forcat nga MIDAS")}: {l.Count(a => a.Of.Cat == Cat.Column)} kolona, {l.Count(a => a.Of.Cat == Cat.Beam)} trarë, {l.Count(a => a.Of.Cat is Cat.Slab or Cat.Foundation)} soleta, {l.Count(a => a.Of.Cat == Cat.Stair)} shkallë; kalojnë më të mëdhenj: {l.Count(a => (a.Pass ?? a.Flat) is not null)}");
+        Pipeline.Detail(p, r, log, hand); var checks = Pipeline.Check(p, r, log); var l = SectionSuggest.Advice(p, r, hand, checks); string Sz(double b, double h, Element e) => Thick(e) ? $"t={b / 10:0.#}" : e.Profile is not null ? $"Ø{b / 10:0.#}" : $"{b / 10:0.#}x{h / 10:0.#}";
+        W($"SEKSIONET QË NUK KALOJNË, {(p.Results is null ? "pa analizë nga MIDAS" : "me forcat nga MIDAS")}: {l.Count(a => a.Of.Cat == Cat.Column)} kolona, {l.Count(a => a.Of.Cat == Cat.Beam)} trarë, {l.Count(a => a.Of.Cat == Cat.Wall)} mure, {l.Count(a => a.Of.Cat is Cat.Slab or Cat.Foundation)} soleta, {l.Count(a => a.Of.Cat == Cat.Stair)} shkallë; kalojnë më të mëdhenj: {l.Count(a => (a.Pass ?? a.Flat) is not null)}");
         foreach (var c in l.GroupBy(a => a.Of.Cat))
         {
             W(); W(c.Key switch
             {
                 Cat.Column => "KOLONAT (nga themeli deri te kati i shkruar)", Cat.Beam => "TRARËT (seksioni më i vogël | më i gjerë me të njëjtën lartësi)",
-                Cat.Stair => "SHKALLËT (një trashësi për krahët dhe sheshpushimet, cm)", Cat.Foundation => "RADIERI (trashësia, cm)", _ => "SOLETAT (trashësia, cm)",
+                Cat.Wall => "MURET (trashësia nga themeli deri te kati i shkruar, cm)", Cat.Stair => "SHKALLËT (një trashësi për krahët dhe sheshpushimet, cm)", Cat.Foundation => "RADIERI (trashësia, cm)", _ => "SOLETAT (trashësia, cm)",
             });
             foreach (var g in c.GroupBy(a => (Mark: c.Key is Cat.Column or Cat.Beam ? a.Check.Mark.Split('-')[0] : c.Key == Cat.Stair ? a.Check.Mark.Split(" krahu ")[0] : a.Check.Mark, a.Check.Level, Now: Sz(a.Of.B, a.Of.H, a.Of), New: a.Pass is { } o ? Sz(o.B, o.H, a.Of) : "asnjë i provuar", Flat: a.Flat is { } f ? Sz(f.B, f.H, a.Of) : "")).OrderBy(g => g.Key.New == "asnjë i provuar" ? 0 : 1).ThenByDescending(g => g.Count()))
             {
                 List<PlanOp> Ops(Func<SectionAdvice, SectionOption?> of) => g.Where(a => of(a) is not null).Select(a => new PlanOp { Kind = PlanKinds.Section, Ids = a.Ids.ToList(), B = of(a)!.B, H = of(a)!.H, Level = a.Check.Level, Text = $"{g.Key.Mark} {g.Key.Now} → {Sz(of(a)!.B, of(a)!.H, a.Of)}" }).ToList();
                 int nr = picks.Count + 1; var of = g.First().Of; picks.Add(new SectionPick(nr, Ops(a => a.Pass), Ops(a => a.Flat),
-                    g.Select(a => new PlanOp { Kind = PlanKinds.Section, Ids = a.Ids.ToList(), Level = a.Check.Level, Text = $"{g.Key.Mark} {g.Key.Now} → " }).ToList(), SectionSuggest.Plate(of), of.Profile is not null));
+                    g.Select(a => new PlanOp { Kind = PlanKinds.Section, Ids = a.Ids.ToList(), Level = a.Check.Level, Text = $"{g.Key.Mark} {g.Key.Now} → " }).ToList(), Thick(of), of.Profile is not null));
                 W($"  [{nr}]  {g.Count()} × {g.Key.Mark} {g.Key.Level}  {g.Key.Now} → {g.Key.New}{(g.Key.Flat.Length > 0 ? " | " + g.Key.Flat : "")}   te {string.Join("; ", g.SelectMany(a => a.Fails).Select(c => c.Where).Distinct())}");
                 foreach (var x in g.SelectMany(a => a.Fails).Select(c => c.Lines.FirstOrDefault(x => !x.Ok)).OfType<CheckLine>().GroupBy(x => x.Name.Split(" (")[0])) W($"        {x.Key}: {x.First().Value} (kufiri {x.First().Limit}){(x.Count() > 1 ? $", dhe {x.Count() - 1} të tjerë" : "")}{(g.Key.New == "asnjë i provuar" && g.Key.Flat.Length == 0 && x.First().Fix is { Length: > 0 } fix ? " – " + fix : "")}");
                 // pse nuk mjafton as më i madhi i provuar
@@ -179,7 +179,7 @@ static class Projekt
                     W($"        Edhe {Sz(big.B, big.H, g.First().Of)} bie te: {t.Why}");
             }
         }
-        // muret, themelet, rampat …: për to programi nuk propozon seksion; dhe elementet pa armim
+        // themelet, rampat, muret që u mungon vetëm hekuri …: për to programi nuk propozon seksion; dhe elementet pa armim
         var mine = l.SelectMany(a => a.Fails).ToHashSet();
         foreach (var (st, title) in new[] { (Status.Fail, "TË TJERAT QË NUK KALOJNË (pa propozim)"), (Status.NoRebar, "PA ARMIM") })
         {
@@ -192,6 +192,9 @@ static class Projekt
         W("Pas ndryshimit të seksionit ndryshon ngurtësia: modeli dërgohet dhe analizohet përsëri te MIDAS-i, dhe forcat merren nga e para.");
         File.WriteAllText(Path.Combine(dir, "seksionet.txt"), sb.ToString()); Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] seksionet.txt"); return 0;
     }
+
+    /// <summary>Soleta, radieri, shkalla dhe muri: seksioni është trashësia.</summary>
+    static bool Thick(Element e) => e.Cat == Cat.Wall || SectionSuggest.Plate(e);
 
     static double Kg(QuantityPart q) => q.Sched.Rows.Sum(b => Urim.KgPerM(b.Dia) * b.LengthMm / 1000 * b.PerElement * b.Elements);
 
@@ -314,8 +317,30 @@ static class Projekt
             }
         }
         long all = (long)at.Count * f.Cases.Count * 2; Console.WriteLine($"FORCAT: {n} vlera të krahasuara ({seen.Count} nga {all} rreshta), {bad} të ndryshme{(bad > 0 ? $"; më e madhja {worst:0.###}: {where}" : "")}"); for (int q = 0; q < 6; q++) Console.WriteLine($"  {names[q],-8} më e madhja {N(most[q], 2),12}  {mostAt[q]}");
+        var (wn, wall, wbad) = await Plates(map, f, ask); if (wall > 0) Console.WriteLine($"MURET: {wn} vlera të krahasuara te {f.Walls.Count} mure, {wbad} të ndryshme{(wn < wall ? $"; mungojnë {wall - wn}" : "")}"); else Console.WriteLine("MURET: pa forca" + string.Concat(f.Notes.Where(x => x.Contains("mureve")).Select(x => " – " + x)));
         foreach (var b in f.Balance) Console.WriteLine($"  reaksionet {b.Case,-4} Z: programi {N(b.Load[2], 2),14} kN, MIDAS {N(b.Got[2], 2),14} kN  {(b.Ok ? "po" : "JO")}"); foreach (var m in f.Modes.Take(9)) Console.WriteLine($"  forma {m.No}: T = {m.T:0.0000} s, masa X {m.MassX:0.0} %, Y {m.MassY:0.0} %");
-        return bad == 0 && seen.Count == all && f.Balance.All(b => b.Ok) ? 0 : 7;
+        return bad == 0 && seen.Count == all && wbad == 0 && wn == wall && f.Balance.All(b => b.Ok) ? 0 : 7;
+    }
+
+    /// <summary>Forca vertikale dhe ajo përgjatë murit te çdo nyje e prerjeve, përballë tabelës PLATEFORCEG të lexuar më vete.</summary>
+    static async Task<(long N, long All, long Bad)> Plates(MidasMap map, MidasForces f, Func<string, Task<string>> ask)
+    {
+        var at = new Dictionary<(int, int), (WallForces W, int K, double X, double Y)>(); if (f.Walls.Count == 0) return (0, 0, 0);
+        foreach (var (id, l) in map.Cuts) if (f.Walls.TryGetValue(id, out var w)) for (int i = 0; i < l.Count; i++) for (int k = 0; k < l[i].Nodes.Count; k++) { int q = k / 2 * 4; double x = l[i].X[q + 2] - l[i].X[q], y = l[i].X[q + 3] - l[i].X[q + 1], n = Math.Sqrt(x * x + y * y); at[(l[i].Plates[k / 2], l[i].Nodes[k])] = (w[i], k * WallForces.Comp, x / n, y / n); }
+        long got = 0, bad = 0;
+        foreach (var part in at.Keys.Select(k => k.Item1).Distinct().Order().Chunk(200))
+        {
+            var body = await ask(JsonSerializer.Serialize(new { Argument = new Dictionary<string, object> { ["TABLE_NAME"] = "Kontroll", ["TABLE_TYPE"] = "PLATEFORCEG", ["UNIT"] = new { FORCE = "kN", DIST = "m" }, ["STYLES"] = new { FORMAT = "Fixed", PLACE = 6 }, ["NODE_ELEMS"] = new { KEYS = part }, ["LOAD_CASE_NAMES"] = f.Cases.Select((c, i) => $"{c}({(f.Types[i] == "RS" ? "RS" : "ST")})").ToArray() } }));
+            using var doc = JsonDocument.Parse(body); var t = doc.RootElement.EnumerateObject().Select(x => x.Value).First(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("DATA", out _));
+            var head = t.GetProperty("HEAD").EnumerateArray().Select(x => x.ToString().ToUpperInvariant()).ToList(); int el = head.FindIndex(x => x.StartsWith("ELEM")), lc = head.FindIndex(x => x.StartsWith("LOAD")), nd = head.IndexOf("NODE"), fx = head.IndexOf("FX"), fy = head.IndexOf("FY"), fz = head.IndexOf("FZ");
+            foreach (var row in t.GetProperty("DATA").EnumerateArray())
+            {
+                double V(int i) => row[i].ValueKind == JsonValueKind.Number ? row[i].GetDouble() : double.TryParse(row[i].ToString(), System.Globalization.NumberStyles.Float, Inv, out var d) ? d : double.NaN; var name = row[lc].ToString(); int b = name.IndexOf('('); if (b > 0) name = name[..b]; int c = f.Cases.IndexOf(name.Trim());
+                if (c < 0 || double.IsNaN(V(nd)) || !at.TryGetValue(((int)V(el), (int)V(nd)), out var a)) continue; got++; var v = a.W.F[c]; // prerja e spektrit vjen nga forca për metër (tabelë tjetër), jo nga nyjet
+                if (Off(V(fz), v[a.K]) || f.Types[c] != "RS" && Off(V(fx) * a.X + V(fy) * a.Y, v[a.K + 1])) bad++; static bool Off(double his, double mine) => Math.Abs(Math.Abs(his) - Math.Abs(mine)) > (Math.Abs(his) >= 100 ? 0.051 : 0.0051);
+            }
+        }
+        return (got, (long)at.Count * f.Cases.Count, bad);
     }
 
     /// <summary>Të gjitha fletët: lista me formatet dhe vërejtjet, figurat PNG dhe një DWG për çdo lloj.</summary>

@@ -39,6 +39,8 @@ public sealed class ElementCheck
     public double AsProv { get; set; }
     /// <summary>Muri: vertikalet e trupit në secilën faqe (mm²/m), majtas dhe djathtas boshtit të elementit.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public (double P, double M)? AsFace { get; set; }
+    /// <summary>Muret: horizontalet në të dy faqet (mm²/m).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public double AsHor { get; set; }
     /// <summary>Trau: ulja e llogaritur dhe ngritja e kallëpit.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public BeamSagResult? Sag { get; set; }
     /// <summary>revit | auto | dorë</summary>
@@ -134,7 +136,7 @@ public static class Checker
             foreach (var w in p.Of(Cat.Wall).Where(w => In(w) && !(poolWalls.Contains(w.Id) && w.Rebar.Count == 0)))
             {
                 var ec = Wall(p, w, r, carrier.GetValueOrDefault(w.Id) ?? w, ends.Columns(w));
-                ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace));
+                ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace, ec.AsHor));
                 res.Add(ec);
             }
         }
@@ -1761,7 +1763,7 @@ public static class Checker
     internal static List<ElementCheck> WallStorey(VkProject p, WallStorey st, Urim r, Walls.Result res)
     {
         r = r.For(p.Info); var ends = new WallEndChecks(p, r, res); var src = st.Els.FirstOrDefault(x => x.Rebar.Count > 0);
-        return st.Els.Select(w => { var ec = Wall(p, w, r, w.Rebar.Count > 0 ? w : src ?? w, ends.Columns(w)); ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace)); return ec; }).ToList();
+        return st.Els.Select(w => { var ec = Wall(p, w, r, w.Rebar.Count > 0 ? w : src ?? w, ends.Columns(w)); ec.Lines.AddRange(ends.Of(w, ec.AsProv, ec.AsFace, ec.AsHor)); return ec; }).ToList();
     }
 
     static ElementCheck Wall(VkProject p, Element e, Urim r, Element src, List<(P2 A, P2 B)> cols)
@@ -1828,7 +1830,7 @@ public static class Checker
         double asv = grp.Where(g => g.Key[0] == 'V').Sum(g => g.Value.As), ash = grp.Where(g => g.Key[0] == 'H').Sum(g => g.Value.As);
         double sv = grp.Where(g => g.Key[0] == 'V').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
         double sh = grp.Where(g => g.Key[0] == 'H').Select(g => g.Value.S).DefaultIfEmpty(0).Max();
-        ec.AsProv = asv; if (grp.Any(g => g.Key[0] == 'V')) ec.AsFace = (grp.TryGetValue("V+", out var vp) ? vp.As : 0, grp.TryGetValue("V-", out var vm) ? vm.As : 0);
+        ec.AsProv = asv; ec.AsHor = ash; if (grp.Any(g => g.Key[0] == 'V')) ec.AsFace = (grp.TryGetValue("V+", out var vp) ? vp.As : 0, grp.TryGetValue("V-", out var vm) ? vm.As : 0);
         ec.Provided = string.Join(" | ", grp.OrderBy(g => g.Key).Select(g => $"{(g.Key[0] == 'V' ? "vert" : "hor")}{g.Key[1]} {g.Value.Text}"));
         int faces = grp.Keys.Count(k => k[0] == 'V');
         ec.Lines.Add(new("Rrjetë në të dy faqet", "EC2 9.6.2 / praktika", faces.ToString(), "2", faces >= 2 || t < 160, "vendos rrjetën edhe në faqen tjetër"));
@@ -2266,8 +2268,9 @@ public static class Checker
     public static string NoForces(VkProject p, List<ElementCheck> list)
     {
         bool Has(ElementCheck e, string t) => e.Lines.Any(l => l.Name == "Forcat e traut" && l.Value.StartsWith(t));
-        int est = list.Count(e => Has(e, "vlerësim")), min = list.Count(e => Has(e, "mungojnë")), col = p.Of(Cat.Column).Count(e => !PileDesign.IsPile(e) && e.Req is not { NEd: > 0 });
+        int est = list.Count(e => Has(e, "vlerësim")), min = list.Count(e => Has(e, "mungojnë")), col = p.Of(Cat.Column).Count(e => !PileDesign.IsPile(e) && e.Req is not { NEd: > 0 }), wall = p.Of(Cat.Wall).Count(e => !WallStrength.Known(p, e));
         var t = new List<string>(); if (est > 0) t.Add($"{est} trarë me vlerësim nga ngarkesat vertikale (pa tërmet)"); if (min > 0) t.Add($"{min} trarë vetëm me hekurin minimal"); if (col > 0) t.Add($"{col} pjesë kolonash vetëm me minimumet dhe zbritjen e ngarkesave");
+        if (wall > 0) t.Add($"{wall} pjesë muresh pa përkuljen dhe prerjen e tërmetit (minimumet, ngujimi dhe νd nga ngarkesat)");
         return t.Count == 0 ? "" : "Pa forca nga analiza: " + string.Join(", ", t) + ". Kontrolli i tyre është i përkohshëm derisa të vijnë forcat e MIDAS-it.";
     }
 

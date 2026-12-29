@@ -191,6 +191,17 @@ public static class ColumnAnalysis
         return c is null ? 99 : Util(c, mb, mh);
     }
 
+    /// <summary>
+    /// Shfrytëzimi i një prerjeje muri lw × t me shufrat (u, v, As në mm²) për pikat (N kN, M në rrafsh, Mo jashtë rrafshit, kNm), matur nga qendra e saj.
+    /// Muri shtypet sipas gjatësisë derisa bëhet katror: sforcimet varen vetëm nga raportet, kështu konturi i kapacitetit del me të njëjtën saktësi në të dy
+    /// drejtimet edhe kur muri është dhjetë herë më i gjatë se i trashë. Kthen shfrytëzimin (≤ 1 kalon) dhe numrin e pikës që e përcakton.
+    /// </summary>
+    internal static (double U, int At) WallUtil(double lw, double t, IReadOnlyList<(double U, double V, double As)> bars, IReadOnlyList<(double N, double M, double Mo)> pts, Urim r)
+    {
+        if (pts.Count == 0 || lw <= 0 || t <= 0) return (0, -1); double k = t / lw; var pr = new Prep { G = Geom.Of(Section.Rect(t, t)), M = MatOf(r) }; var arr = bars.Select(b => new Bar(new P2(b.U * k, b.V), b.As * k)).ToArray();
+        var at = pts.Select((q, i) => new DesignPoint(i.ToString(), "", q.N * k, q.M * k * k, q.Mo * k, "")).ToList(); var (u, p) = Check(pr, arr, at, exact: true); return (u, p is null ? -1 : int.Parse(p.Combo));
+    }
+
     // ------------------------------------------------------------------ analiza
 
     public static ColumnAnalysisResult Run(Section sec, IReadOnlyList<ColumnForce> forces, double clear, Urim r, double cover)

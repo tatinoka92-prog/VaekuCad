@@ -156,6 +156,8 @@ public class RuleBookTests
             "RM-08 \"Trashësia e elementit skajor\"",
             // vetëm për hekurin e modeluar në Revit (RevitRebarTests): programi i vendos vetë fitilat
             "RK-21 \"Fitilat te themeli\"", "RK-21 \"Fitilat: mbivendosja mbi themel\"",
+            // vetëm me forcat e pllakave nga MIDAS-i (WallForceTests)
+            "RM-23 \"N dhe M te muri\"", "RM-23 \"Prerja e murit\"",
             // kolona mbi murin e bazamentit, pa themel poshtë: gabim i modelit (ModelsTests, PlanTowersTests)
             "RK-21 \"Kolona nis mbi murin\"" };
         Assert.Empty(never.Except(rare));

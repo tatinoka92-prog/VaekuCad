@@ -41,7 +41,7 @@ public static class SectionSuggest
     /// <summary>Seksioni i tanishëm (i pari) dhe provat, deri te i pari që kalon dhe një më i madh se ai.</summary>
     public static List<SectionOption> For(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids) => For(live, r, manual, e, ids, null);
 
-    static List<SectionOption> For(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, List<BeamLine>? lines)
+    static List<SectionOption> For(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, List<BeamLine>? lines, Walls.Result? walls = null)
     {
         if (Plate(e))
         {
@@ -54,7 +54,7 @@ public static class SectionSuggest
             return t;
         }
         if (e.Cat is not (Cat.Column or Cat.Beam or Cat.Wall) || e.Cat == Cat.Column && e.Profile is { } pr && pr.Kind != ShapeKind.Circle) return new();
-        var part = Part(live, e, ids, lines ?? Beams.Lines(live));
+        var part = Part(live, r, e, ids, lines ?? Beams.Lines(live), walls);
         var res = new List<SectionOption> { Eval(part, r, manual, e, ids, 0, 0) };
         if (!Run(Sizes(e), 2)) Run(Larger(e), 1);
         Run(Widths(e), 1);
@@ -75,26 +75,32 @@ public static class SectionSuggest
     }
 
     /// <summary>
-    /// Për çdo kolonë dhe tra që nuk kalon: seksioni më i vogël që kalon me forcat e tanishme. Kolona zmadhohet nga themeli deri te kati më i lartë
+    /// Për çdo kolonë, tra dhe mur që nuk kalon: seksioni më i vogël që kalon me forcat e tanishme. Kolona dhe muri zmadhohen nga themeli deri te kati më i lartë
     /// që nuk kalon (nuk ngushtohet poshtë); trau vetëm te hapësira e vet. Për soletat, radierin dhe shkallët: trashësia më e vogël.
     /// </summary>
     public static List<SectionAdvice> Advice(VkProject live, Urim r, ManualFile manual, IEnumerable<ElementCheck> checks)
     {
-        var todo = new List<(ElementCheck C, Element E, List<string> Ids)>(); var by = live.Elements.ToDictionary(e => e.Id); var done = new HashSet<string>(); var lines = Beams.Lines(live);
-        var bad = checks.Where(c => c.Status == Status.Fail && (c.Cat is Cat.Column or Cat.Beam || c.Ids.Any(i => by.TryGetValue(i, out var x) && Plate(x)))).OrderBy(c => c.Cat).ThenByDescending(c => c.Ids.Where(by.ContainsKey).Select(i => PlanLevel.Top(by[i])).DefaultIfEmpty(0).Max()).ToList();
+        var todo = new List<(ElementCheck C, Element E, List<string> Ids)>(); var by = live.Elements.ToDictionary(e => e.Id); var done = new HashSet<string>(); var lines = Beams.Lines(live); Walls.Result? walls = null;
+        var bad = checks.Where(c => c.Status == Status.Fail && (c.Cat is Cat.Column or Cat.Beam || c.Cat == Cat.Wall && c.Lines.Any(l => !l.Ok && WallStrength.Lines.Contains(l.Name)) || c.Ids.Any(i => by.TryGetValue(i, out var x) && Plate(x)))).OrderBy(c => c.Cat).ThenByDescending(c => c.Ids.Where(by.ContainsKey).Select(i => PlanLevel.Top(by[i])).DefaultIfEmpty(0).Max()).ToList();
         foreach (var c in bad)
         {
-            if (c.Ids.FirstOrDefault(i => by.TryGetValue(i, out var x) && (c.Cat is Cat.Column or Cat.Beam || Plate(x))) is not { } id || done.Contains(id)) continue;
-            var e = by[id]; var ids = c.Cat == Cat.Column ? PlanLevel.Stack(live, e).TakeWhile(x => x.Id != id).Select(x => x.Id).Append(id).ToList() : c.Ids.Where(by.ContainsKey).ToList(); done.UnionWith(ids); todo.Add((c, e, ids));
+            if (c.Ids.FirstOrDefault(i => by.TryGetValue(i, out var x) && (c.Cat is Cat.Column or Cat.Beam or Cat.Wall || Plate(x))) is not { } id || done.Contains(id)) continue;
+            var e = by[id]; var ids = c.Cat == Cat.Column ? PlanLevel.Stack(live, e).TakeWhile(x => x.Id != id).Select(x => x.Id).Append(id).ToList() : c.Cat == Cat.Wall ? Below(e) : c.Ids.Where(by.ContainsKey).ToList(); done.UnionWith(ids); todo.Add((c, e, ids));
         }
         // çdo element ka pjesën e vet të modelit: provohen njëkohësisht, radha mbetet ajo e listës
         var res = new SectionAdvice?[todo.Count];
         Parallel.For(0, todo.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
         {
-            var (c, e, ids) = todo[i]; var all = For(live, r, manual, e, ids, lines); if (all.Count == 0) return; var l = all.Skip(1).Where(o => o.Ok).ToList();
+            var (c, e, ids) = todo[i]; var all = For(live, r, manual, e, ids, lines, walls); if (all.Count == 0) return; var l = all.Skip(1).Where(o => o.Ok).ToList();
             var own = Own(live, ids); res[i] = new SectionAdvice(c, e, ids, l.FirstOrDefault(o => !Wider(e, o)), l.FirstOrDefault(o => Wider(e, o))) { Now = all[0], Fails = bad.Where(x => x.Cat == c.Cat && x.Ids.Any(own.Contains)).ToList() };
         });
         return res.OfType<SectionAdvice>().ToList();
+        // muri trashet nga themeli deri te kati që nuk kalon
+        List<string> Below(Element e)
+        {
+            walls ??= Walls.Build(live, r, pools: false); var s = walls.Stacks.FirstOrDefault(x => x.Els.Contains(e)); if (s is null) return new() { e.Id }; int k = s.Storeys.FindLastIndex(x => x.Els.Any(q => q == e || bad.Any(b => b.Cat == Cat.Wall && b.Ids.Contains(q.Id))));
+            return s.Storeys.Take(k + 1).SelectMany(x => x.Els).Select(x => x.Id).ToList();
+        }
         static bool Wider(Element e, SectionOption o) => e.Cat == Cat.Beam && Math.Abs(o.H - e.H) < 1;
     }
 
@@ -102,7 +108,7 @@ public static class SectionSuggest
     public static List<(double B, double H)> Widths(Element e) => e.Cat == Cat.Beam && e.B > 1.5 * e.H ? Enumerable.Range(1, 8).Select(i => (Math.Floor(e.B / Step + 1e-6) * Step + i * 100, e.H)).ToList() : new();
 
     /// <summary>Një seksion i vetëm, i zgjedhur nga përdoruesi; 0 × 0 = i tanishmi.</summary>
-    public static SectionOption Try(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, double b, double h) => Plate(e) ? Eval(live, r, e, ids, b) : Eval(Part(live, e, ids, Beams.Lines(live)), r, manual, e, ids, b, h);
+    public static SectionOption Try(VkProject live, Urim r, ManualFile manual, Element e, IReadOnlyList<string> ids, double b, double h) => Plate(e) ? Eval(live, r, e, ids, b) : Eval(Part(live, r, e, ids, Beams.Lines(live), null), r, manual, e, ids, b, h);
 
     /// <summary>Përmasat që provohen, nga sipërfaqja më e vogël: kolona katrore mbetet katrore, trau rritet së pari në lartësi.</summary>
     public static List<(double B, double H)> Sizes(Element e)
@@ -197,10 +203,12 @@ public static class SectionSuggest
     /// Elementet që ndikojnë te kontrolli: grupi, linjat e trarëve që mbështeten te ai (ose linja e vet e traut) me të gjitha mbështetjet e tyre
     /// – edhe kolonat në mes, kur trau kalon pa u ndërprerë – trarët që kryqëzojnë, kolonat mbi dhe nën nyjë, soletat.
     /// </summary>
-    static VkProject Part(VkProject p, Element e, IReadOnlyList<string> ids, List<BeamLine> lines)
+    static VkProject Part(VkProject p, Urim r, Element e, IReadOnlyList<string> ids, List<BeamLine> lines, Walls.Result? walls)
     {
         var set = p.Elements.Where(x => ids.Contains(x.Id) || x.Id == e.Id).ToHashSet();
         if (e.Cat is Cat.Column or Cat.Wall) foreach (var s in PlanLevel.Stack(p, e)) set.Add(s);
+        // muri me gjithë kafazin ose muret e lidhura: ngujimi, krahët dhe forcat janë të përbashkëta
+        if (e.Cat == Cat.Wall) foreach (var a in (walls ?? Walls.Build(p, r, pools: false)).Assemblies.Where(a => a.Stacks.Any(s => s.Els.Any(set.Contains)))) foreach (var s in a.Stacks) { set.UnionWith(s.Els); set.UnionWith(s.Storeys.SelectMany(x => x.Columns).Select(x => x.El)); }
         var own = lines.Where(l => e.Cat == Cat.Beam ? l.Elements.Any(set.Contains) : l.Supports.Any(s => s.El is { } x && set.Contains(x)) || l.Planted.Any(q => set.Contains(q.E))).ToList();
         void Take(BeamLine l) { set.UnionWith(l.Elements); foreach (var s in l.Supports) if (s.El is { } x) set.Add(x); foreach (var q in l.Planted) set.Add(q.E); }
         foreach (var l in own) Take(l);

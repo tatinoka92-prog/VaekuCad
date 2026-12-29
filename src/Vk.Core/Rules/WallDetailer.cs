@@ -187,23 +187,31 @@ public sealed class WallPlan
     public double LcMin { get; set; }
     /// <summary>Ø i stafave të skajit mbi zonën e ngujuar kur ngujimi e ka rritur Dst; 0 = njësoj.</summary>
     public int DstUp { get; set; }
-    public int DstOf(WallLevel L) => L.Hand is { Dst: > 0 } h ? h.Dst : L.Confined || DstUp == 0 ? Dst : DstUp;
+    public int DstOf(WallLevel L) => L.Hand is { Dst: > 0 } h ? h.Dst : NeedOf(L.St) is { Ds: > 0 } n ? Math.Max(n.Ds, L.Confined || DstUp == 0 ? Dst : DstUp) : L.Confined || DstUp == 0 ? Dst : DstUp;
+    /// <summary>Hapi i stafave të kati: brenda zonës kritike dhe jashtë saj; te copat e shkurtra pranë dyerve ato mbajnë edhe prerjen.</summary>
+    public double HoopCrit(WallStorey st) => NeedOf(st) is { Ss: > 0 } n ? Math.Min(n.Ss, SCrit) : SCrit;
+    public double HoopNorm(WallStorey st) => NeedOf(st) is { Ss: > 0 } n ? Math.Min(n.Ss, SNorm) : SNorm;
     /// <summary>Kati i planit që i përket këtij kati të murit.</summary>
     public WallLevel? LevelOf(WallStorey st) { foreach (var x in Levels) if (ReferenceEquals(x.St, st)) return x; return null; }
     HandWallLevel? Own(WallStorey st) => HasHand ? LevelOf(st)?.Hand : null;
     /// <summary>Të paktën një kat ka armim me dorë.</summary>
     public bool HasHand { get; set; }
     // vlerat e katit: ato të gjithë murit, veç kur inxhinieri i ka ndryshuar te "Armimi"
-    public int EndDia(WallStorey st) => Own(st) is { De: > 0 } h ? h.De : De;
-    public int BodyDia(WallStorey st, int f) => Own(st) is { } h && (Earth != 0 && f == Earth ? h.DvOut : h.Dv) is > 0 and var d ? d : Under(st)?.Dv ?? Dv(f);
-    public double VStep(WallStorey st) => Own(st) is { Sv: > 0 } h ? h.Sv : Under(st)?.Sv ?? Sv;
-    public int HorDia(WallStorey st) => Own(st) is { Dh: > 0 } h ? h.Dh : Under(st)?.Dh ?? Dh;
-    public double HStep(WallStorey st) => Own(st) is { Sh: > 0 } h ? h.Sh : Under(st)?.Sh ?? Sh;
+    public int EndDia(WallStorey st) => Own(st) is { De: > 0 } h ? h.De : NeedOf(st)?.De ?? De;
+    public int BodyDia(WallStorey st, int f) => Own(st) is { } h && (Earth != 0 && f == Earth ? h.DvOut : h.Dv) is > 0 and var d ? d : Math.Max(NeedOf(st)?.Dv ?? 0, Under(st)?.Dv ?? Dv(f));
+    public double VStep(WallStorey st) => Own(st) is { Sv: > 0 } h ? h.Sv : NeedOf(st)?.Sv ?? Under(st)?.Sv ?? Sv;
+    public int HorDia(WallStorey st) => Own(st) is { Dh: > 0 } h ? h.Dh : NeedOf(st)?.Dh ?? Under(st)?.Dh ?? Dh;
+    public double HStep(WallStorey st) => Own(st) is { Sh: > 0 } h ? h.Sh : NeedOf(st)?.Sh ?? Under(st)?.Sh ?? Sh;
+    /// <summary>Prerjet me forcat e MIDAS-it (<see cref="WallDemand"/>); bosh kur muri nuk ka forca nga analiza.</summary>
+    public List<WallSection> Sections { get; } = new();
+    /// <summary>Hekuri më i fortë që kërkojnë këto forca, sipas numrit të katit; bosh kur mjafton ai i rregullave.</summary>
+    public Dictionary<int, WallNeed> Needs { get; } = new();
+    WallNeed? NeedOf(WallStorey st) { if (Needs.Count == 0) return null; foreach (var x in Levels) if (ReferenceEquals(x.St, st)) return Needs.GetValueOrDefault(x.K); return null; }
     /// <summary>Diafragma ose kafazi me dhe në njërën anë: rrjeta e trupit në katet nën tokë (<see cref="Basement"/> jep llogaritjen); bosh te muret e tjera.</summary>
     public Dictionary<WallStorey, (int Dv, double Sv, int Dh, double Sh)> Soil { get; } = new();
     (int Dv, double Sv, int Dh, double Sh)? Under(WallStorey st) => Soil.Count > 0 && Soil.TryGetValue(st, out var m) ? m : null;
     /// <summary>Ø e stafës që përcakton vendin e vertikaleve të skajit.</summary>
-    public int HoopDia(WallStorey st) => Own(st) is { Dst: > 0 } h ? h.Dst : Dst;
+    public int HoopDia(WallStorey st) => Own(st) is { Dst: > 0 } h ? h.Dst : Math.Max(Dst, NeedOf(st)?.Ds ?? 0);
     /// <summary>Vija qendrore e stafës së skajit: largësia ndërmjet dy krahëve të gjatë (b0 e bërthamës).</summary>
     public double CoreB(WallStorey st) => VHoop(st, 1, HoopDia(st)) - VHoop(st, -1, HoopDia(st));
     /// <summary>v i vijës qendrore të stafës së skajit në faqen f (te bazamenti shtresa nga dheu është më e trashë).</summary>
@@ -429,22 +437,31 @@ public static partial class WallDetailer
             Axial(p, res, pl, r);
             Confine(pl, r, ManualValues.Stirrups(mv, "stafat") is not null);
         }
+        Strength(p, pl, r, mv);
         // armimi me dorë i kateve (dritarja "Armimi") vihet mbi atë të programit: një ndryshim i vogël nuk ndryshon Ø, hapat dhe lc e të tjerëve
         if (hand && p.Manual.Walls.Count > 0 && p.Manual.Walls.LastOrDefault(w => w.Key == Key(s)) is { Empty: false } hw0)
             foreach (var L in pl.Levels) if (hw0.Of(LevelKey(L.St)) is { Empty: false } h) { L.Hand = h; pl.HasHand = true; }
         if (pl.HasHand) { Relay(pl, r); if (pl.Seismic) Restrain(pl, r); }
-        var ch = new Dictionary<string, string>
+        var base0 = pl.Needs.GetValueOrDefault(0); var ch = new Dictionary<string, string>
         {
-            ["vertikale"] = $"Ø{pl.DvIn}/{Num.F(pl.Sv / 10, "0.#")}", ["horizontale"] = $"Ø{pl.Dh}/{Num.F(pl.Sh / 10, "0.#")}",
+            ["vertikale"] = $"Ø{base0?.Dv ?? pl.DvIn}/{Num.F((base0?.Sv ?? pl.Sv) / 10, "0.#")}", ["horizontale"] = $"Ø{base0?.Dh ?? pl.Dh}/{Num.F((base0?.Sh ?? pl.Sh) / 10, "0.#")}",
         };
         if (pl.Seismic || pl.Levels.Any(L => L.Zones.Count > 0))
         {
-            ch["skajet Ø"] = $"Ø{pl.De}";
+            ch["skajet Ø"] = $"Ø{pl.Needs.GetValueOrDefault(0)?.De ?? pl.De}";
             ch["stafat"] = $"Ø{pl.Dst}/{Num.F(pl.SCrit / 10, "0.#")}/{Num.F(pl.SNorm / 10, "0.#")}";
             if (pl.Seismic) ch["NEd"] = Num.F(pl.Levels[0].NEd, "0");
         }
         p.Chosen[Kind + ":" + Key(s)] = ch;
         return pl;
+    }
+
+    /// <summary>NEd (kN) e murit nga MIDAS: pjesa e tij e gjithë prerjes që punon bashkë (kafazi), por jo më pak se ngarkesat e vetë murit.</summary>
+    static double? Pull(VkProject p, IReadOnlyList<WallStack>? core, WallStack s, WallStorey st, Func<WallStorey, double> area)
+    {
+        if (p.Results is not { Walls.Count: > 0 } || WallDemand.Axial(p, new[] { st }, s) is not { } own) return null; if (core is null) return Math.Max(0, own.G + own.E);
+        var same = core.SelectMany(x => x.Storeys).Where(x => x.Z0 < st.Z0 + 150 && x.Z1 > st.Z0 + 150).ToList(); if (same.Count < 2) return Math.Max(0, own.G + own.E); if (WallDemand.Axial(p, same, s) is not { } all) return null;
+        return Math.Max(0, Math.Max(own.G, (all.G + all.E) * area(st) / same.Sum(area)));
     }
 
     /// <summary>NEd dhe νd e çdo kati: me dorë (te baza) ose vlerësimi i Takedown; muret e kafazit punojnë si një seksion.</summary>
@@ -458,13 +475,17 @@ public static partial class WallDetailer
         var core = res.Assemblies.FirstOrDefault(a => a.Together && a.Stacks.Contains(s)) is { } asm ? asm.Kind == WallKind.Core ? asm.Stacks : WallGroups.OneSection(asm, s) : null;
         pl.NFrom = given > 0 ? "me dorë" : "vlerësim nga sipërfaqja, G + 0.3Q";
         double n0 = Load(s.Base);
+        // forcat e analizës: N e kombinimit sizmik për muret që punojnë si një prerje; vetëm kur i kanë të gjitha katet e zonës kritike
+        var got = given > 0 ? new() : pl.Levels.Select(L => (L.K, N: Pull(p, core, s, L.St, Area))).Where(x => x.N is not null).ToDictionary(x => x.K, x => x.N!.Value);
+        if (got.Count > 0 && pl.Levels.Any(L => L.St.Z0 < pl.CritTop - 1 && L.St.Z1 > pl.CritBot + 1 && !got.ContainsKey(L.K))) got.Clear(); if (got.Count > 0) pl.NFrom = WallStrength.From;
         foreach (var L in pl.Levels)
         {
             L.Critical = L.St.Z0 < pl.CritTop - 1 && L.St.Z1 > pl.CritBot + 1;
             L.Confined = L.Critical || r.Class == Ductility.DCH && L.K > 0 && pl.Levels[L.K - 1].Critical;
             double n = Load(L.St), a = Area(L.St);
             L.NEd = given > 0 ? n0 > 0 ? given * n / n0 : given : n;
-            if (given <= 0 && core is not null)
+            if (got.TryGetValue(L.K, out var nm)) L.NEd = nm;
+            else if (given <= 0 && core is not null)
             {
                 // kafazi: ngarkesa ndahet në gjithë seksionin
                 var same = core.SelectMany(x => x.Storeys).Where(x => x.Z0 < L.St.Z0 + 150 && x.Z1 > L.St.Z0 + 150).ToList();
@@ -472,6 +493,45 @@ public static partial class WallDetailer
                 if (aa > 0) L.NEd = Math.Max(L.NEd, na * a / aa);
             }
             L.Nu = Confinement.Nu(L.NEd, a, r);
+        }
+    }
+
+    /// <summary>Hekuri nga forcat e MIDAS-it (EC2 6.1, 6.2, EC8 5.4.2.4); vlerat e dhëna me dorë mbeten dhe kontrolli i gjykon.</summary>
+    static void Strength(VkProject p, WallPlan pl, Urim r, IReadOnlyDictionary<string, string> mv)
+    {
+        if (p.Results is not { Walls.Count: > 0 } f) return; string geo = WallStrength.GeoKey(p, pl); pl.Sections.AddRange(f.Memo("P" + geo, () => WallDemand.Sections(p, pl))); if (pl.Sections.Count == 0) return;
+        bool v = ManualValues.Mesh(mv, "vertikale") is not null, h = ManualValues.Mesh(mv, "horizontale") is not null; if (!pl.Seismic) { Basement(pl, r, f, geo, v, h); return; }
+        bool e = ManualValues.Dia(mv, "skajet Ø") is not null, given = ManualValues.Stirrups(mv, "stafat") is not null;
+        for (int turn = 0; turn < 2; turn++)
+        {
+            var need = f.Memo($"H{v}{h}{e}{turn}{geo}{WallStrength.BarKey(pl, r)}", () => WallStrength.Need(pl, r, f, L => { L.Zones.Clear(); L.Us.Clear(); Layout(L, pl, r); }, v, h, e, given));
+            pl.Needs.Clear(); foreach (var (k, n) in need) pl.Needs[k] = n; if (need.Count == 0) return; Relay(pl, r);
+            // skaji i zgjatur ose Ø i ri ndryshon ngujimin: stafat shihen përsëri, pastaj edhe forcat
+            int d = pl.Dst; double s = pl.SCrit, c = pl.LcMin; Confine(pl, r, given); if (d == pl.Dst && s == pl.SCrit && c == pl.LcMin) break;
+        }
+    }
+
+    /// <summary>
+    /// Muri i bazamentit ka një rrjetë për gjithë lartësinë (fleta tip): kur forcat e MIDAS-it (dheu, tërmeti dhe kati mbi të bashkë) duan më shumë se
+    /// llogaritja e dheut dhe minimumi, dendësohet e pastaj trashet rrjeta e të dyja faqeve; horizontalet kur e kërkon prerja.
+    /// </summary>
+    static void Basement(WallPlan pl, Urim r, Sources.MidasForces f, string geo, bool fixV, bool fixH)
+    {
+        var need = f.Memo($"B{fixV}{fixH}{geo}{WallStrength.BarKey(pl, r)}", () =>
+        {
+            var from = new WallNeed(0, 0, Math.Min(pl.DvIn, pl.DvOut), pl.Sv, pl.Dh, pl.Sh); var now = from; void Put(WallNeed n) { Mesh(pl, n, r); Relay(pl, r); }
+            var own = (pl.DvIn, pl.DvOut, pl.Sv, pl.Dh, pl.Sh, pl.De, pl.SCrit, pl.SNorm, Soil: pl.Soil.ToList()); bool Bends() => pl.Levels.All(L => WallStrength.Check(pl, L.K, r, f).All(x => x.Bends)); bool Shears() => pl.Levels.All(L => WallStrength.Check(pl, L.K, r, f).All(x => x.Shears));
+            if (!fixV && !Bends()) foreach (var (d, s) in WallStrength.Meshes(now.Dv, now.Sv, pl.Sv, r)) { Put(now = now with { Dv = d, Sv = s }); if (Bends()) break; }
+            if (!fixH && !Shears()) foreach (var (d, s) in WallStrength.Meshes(now.Dh, now.Sh, pl.Sh, r)) { Put(now = now with { Dh = d, Sh = s }); if (Shears()) break; }
+            (pl.DvIn, pl.DvOut, pl.Sv, pl.Dh, pl.Sh, pl.De, pl.SCrit, pl.SNorm) = (own.DvIn, own.DvOut, own.Sv, own.Dh, own.Sh, own.De, own.SCrit, own.SNorm); foreach (var (k, m) in own.Soil) pl.Soil[k] = m; Relay(pl, r); return now == from ? null : now;
+        });
+        if (need is not null) { Mesh(pl, need, r); Relay(pl, r); }
+        static void Mesh(WallPlan pl, WallNeed n, Urim r)
+        {
+            pl.DvIn = Math.Max(pl.DvIn, n.Dv); pl.DvOut = Math.Max(pl.DvOut, n.Dv); pl.Sv = Math.Min(pl.Sv, n.Sv); pl.Dh = Math.Max(pl.Dh, n.Dh); pl.Sh = Math.Min(pl.Sh, n.Sh);
+            foreach (var k in pl.Soil.Keys.ToList()) pl.Soil[k] = pl.Soil[k] with { Dv = Math.Max(pl.Soil[k].Dv, n.Dv), Sv = Math.Min(pl.Soil[k].Sv, n.Sv), Dh = Math.Max(pl.Soil[k].Dh, n.Dh), Sh = Math.Min(pl.Soil[k].Sh, n.Sh) };
+            // koloncinat e qosheve kanë Ø më të madh se trupi
+            int body = Math.Max(pl.DvIn, pl.DvOut); if (pl.De <= body && r.WallEndDia.Where(d => d > body).DefaultIfEmpty(0).Min() is > 0 and var de) { pl.De = de; pl.SCrit = pl.SNorm = WallDesign.HoopNormal(de, pl.Levels.Min(L => L.St.T), r); }
         }
     }
 
@@ -618,7 +678,7 @@ public static partial class WallDetailer
             }
             else if (pl.Seismic)
             {
-                double lc = Math.Min(Math.Max(WallDesign.BoundaryLength(run, st.T), L.Confined ? pl.LcMin : 0), room);
+                double lc = Math.Min(Math.Max(WallDesign.BoundaryLength(run, st.T), Math.Max(L.Confined ? pl.LcMin : 0, pl.Needs.GetValueOrDefault(L.K)?.Lc ?? 0)), room);
                 za = ca ? null : Zone(ea, a, lc, pl, L, c, r);
                 zb = cb ? null : Zone(eb, b, lc, pl, L, c, r);
                 bool Joined() => za is { Bars.Count: > 0 } && zb is { Bars.Count: > 0 } && zb.Bars.Min() - za.Bars.Max() < r.WallEndBarSpacing + 1;
@@ -757,7 +817,7 @@ public static partial class WallDetailer
         int n = Math.Max(2, (int)Math.Ceiling((x1 - x0) / r.WallEndBarSpacing - 1e-9) + 1);
         for (int i = 0; i < n; i++) z.Bars.Add(face + e.In * (x0 + (x1 - x0) * i / (n - 1)));
         // mbi zonën e ngujuar skaji shkurtohet: mbeten shufrat e para të katit poshtë, që mbivendosja të jetë drejt
-        if (pl.LcMin > 0 && !L.Confined && L.K > 0)
+        if (L.K > 0 && (pl.LcMin > 0 && !L.Confined || pl.Needs.Count > 0))
         {
             var low = pl.Levels[L.K - 1].Us.Where(x => x.Zone is not null && (x.U - z.Bars[0]) * e.In > -40).Select(x => x.U).OrderBy(u => (u - z.Bars[0]) * e.In).ToList();
             double want = Math.Abs(z.Bars[^1] - z.Bars[0]); int m = low.FindIndex(u => Math.Abs(u - low[0]) >= want - 20);
@@ -783,21 +843,21 @@ public static partial class WallDetailer
     internal static IEnumerable<(double Z0, int N, double S)> AutoRuns(WallPlan pl, WallStorey st, Urim r)
     {
         double a = st.Z0 + 50, b = st.Z1 - 50;
-        double ct = Math.Min(b, Math.Max(a, pl.CritTop));
+        double ct = Math.Min(b, Math.Max(a, pl.CritTop)), sc = pl.HoopCrit(st), sn = pl.HoopNorm(st);
         bool crit = pl.Seismic && st.Z0 < pl.CritTop - 1 && st.Z1 > pl.CritBot + 1;
         if (crit && ct > a + 1)
         {
-            int n = (int)Math.Floor((ct - a) / pl.SCrit + 1e-9) + 1;
-            yield return (a, n, pl.SCrit);
-            a = a + n * pl.SCrit;
+            int n = (int)Math.Floor((ct - a) / sc + 1e-9) + 1;
+            yield return (a, n, sc);
+            a = a + n * sc;
         }
         if (b < a - 1) yield break;
         // Objekti D: jashtë zonës kritike stafat dendësohen pranë soletave (/10 në skajet e katit, /20 në mes)
-        double se = Math.Max(pl.SCrit, Num.Down(pl.SNorm / 2, 25));
-        if (!r.WallHoopEnds || se >= pl.SNorm - 1)
+        double se = Math.Max(sc, Num.Down(sn / 2, 25));
+        if (!r.WallHoopEnds || se >= sn - 1)
         {
-            int n = (int)Math.Floor((b - a) / pl.SNorm + 1e-9) + 1;
-            yield return (a, n, pl.SNorm);
+            int n = (int)Math.Floor((b - a) / sn + 1e-9) + 1;
+            yield return (a, n, sn);
             yield break;
         }
         double le = Num.Up(Math.Max((st.Z1 - st.SlabDepth - st.Z0) / 4, r.WallHoopEndMin), 50);
@@ -807,7 +867,7 @@ public static partial class WallDetailer
         {
             int n = (int)Math.Floor((st.Z0 + le - a) / se + 1e-9) + 1;
             yield return (a, n, se);
-            next = a + (n - 1) * se + pl.SNorm;
+            next = a + (n - 1) * se + sn;
         }
         // lart: nga b poshtë me se deri në Z1 − soleta − le
         int m = (int)Math.Floor((b - Math.Max(st.Z1 - st.SlabDepth - le, next)) / se + 1e-9);
@@ -815,10 +875,10 @@ public static partial class WallDetailer
         // mesi me SNorm (hapësira e fundit ≤ SNorm)
         if (ft > next + 1)
         {
-            int n = (int)Math.Ceiling((ft - next) / pl.SNorm - 1e-9);
-            if (n > 0) yield return (next, n, pl.SNorm);
+            int n = (int)Math.Ceiling((ft - next) / sn - 1e-9);
+            if (n > 0) yield return (next, n, sn);
         }
-        else if (ft < next - 1) { m = (int)Math.Floor((b - next + pl.SNorm - se) / se + 1e-9); ft = b - m * se; }
+        else if (ft < next - 1) { m = (int)Math.Floor((b - next + sn - se) / se + 1e-9); ft = b - m * se; }
         if (m >= 0) yield return (ft, m + 1, se);
     }
 

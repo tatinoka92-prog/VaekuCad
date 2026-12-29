@@ -583,7 +583,7 @@ public sealed class EditSession
         lastEval = p;
         var log = new List<string>();
         var el = p.Elements.First(e => e.Id == Id);
-        var view = new EditView { Ref = Ref, Kind = Kind, Id = Id, NoForces = el is { Cat: Cat.Column or Cat.Beam or Cat.Wall, Req: null } };
+        var view = new EditView { Ref = Ref, Kind = Kind, Id = Id, NoForces = el is { Cat: Cat.Column or Cat.Beam, Req: null } || el is { Cat: Cat.Wall } wall && !WallStrength.Known(p, wall) };
 
         if (Kind == ColumnDetailer.Kind)
         {
@@ -986,7 +986,7 @@ public sealed class EditSession
         }
         d.Add(new Text(new P2(0, ty), 2.5, $"vertikale Ø{pl.BodyDia(L.St, -pl.Earth)}/{Num.F(pl.VStep(L.St) / 10, "0.#")}, horizontale Ø{pl.HorDia(L.St)}/{Num.F(pl.HStep(L.St) / 10, "0.#")}", Layers.Text));
         if (L.Zones.Count > 0)
-            d.Add(new Text(new P2(0, ty + 4), 2.5, $"skajet {L.Zones.Sum(z => z.Bars.Count) * 2}Ø{pl.EndDia(L.St)}, stafa Ø{pl.DstOf(L)}/{Num.F(pl.SCrit / 10, "0.#")}–{Num.F(pl.SNorm / 10, "0.#")}", Layers.Text));
+            d.Add(new Text(new P2(0, ty + 4), 2.5, $"skajet {L.Zones.Sum(z => z.Bars.Count) * 2}Ø{pl.EndDia(L.St)}, stafa Ø{pl.DstOf(L)}/{Num.F(pl.HoopCrit(L.St) / 10, "0.#")}–{Num.F(pl.HoopNorm(L.St) / 10, "0.#")}", Layers.Text));
         return d;
     }
 

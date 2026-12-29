@@ -2201,7 +2201,7 @@ public static partial class WallSheet
     {
         var top = a.Stacks.Where(s => plans.ContainsKey(s)).SelectMany(s => plans[s].Levels.Where(L => L.Critical).Select(L => (P: plans[s], L))).OrderByDescending(x => x.L.Nu).FirstOrDefault();
         if (top.P is null || top.L.Nu <= 0) return "";
-        return $" νd = {Num.F(top.L.Nu, "0.00")} ({(top.P.NFrom == "me dorë" ? "NEd e dhënë" : "NEd e vlerësuar, G + 0.3Q")})" +
+        return $" νd = {Num.F(top.L.Nu, "0.00")} ({(top.P.NFrom == "me dorë" ? "NEd e dhënë" : top.P.NFrom == WallStrength.From ? "NEd nga MIDAS" : "NEd e vlerësuar, G + 0.3Q")})" +
                (top.L.Nu > WallConfinement.NuFree ? ": ngujimi α·ωwd sipas (4)." : " ≤ 0.15.");
     }
 
@@ -2210,12 +2210,14 @@ public static partial class WallSheet
         // muret e bazamentit të kafazit nuk kanë skaje sizmike: vlerat i jep muri i parë sizmik
         var sm = a.Stacks.Select(x => plans[x]).Where(x => x.Seismic).ToList(); var pl = sm.FirstOrDefault() ?? plans[a.Stacks[0]];
         string Every(Func<WallPlan, double> f) { var v = sm.Select(f).DefaultIfEmpty(f(pl)).ToList(); return v.Max() - v.Min() < 2.6 ? Num.Cm5(v.Max()) : $"{Num.Cm5(v.Min())}–{Num.Cm5(v.Max())}"; }
+        // copat e shkurtra pranë dyerve ku prerjen e tërmetit e mbajnë stafat
+        string Piers() { var v = sm.SelectMany(x => x.Levels.Where(L => x.HoopNorm(L.St) < x.SNorm - 1 || x.DstOf(L) > x.Dst).Select(L => $"Ø{x.DstOf(L)}/{Num.F(x.HoopNorm(L.St) / 10, "0.#")}")).Distinct().OrderBy(q => q, StringComparer.Ordinal).ToList(); return v.Count == 0 ? "" : $" Ku prerja e tërmetit e do, sipas pamjes: {string.Join(", ", v)}."; }
         var n = new List<string>
         {
             $"Betoni {ConcreteClass.Text(p.Info, a.Stacks.SelectMany(s => s.Els.Select(e => (s.Mark, e))))}, çeliku {p.Info.Steel}. Shtresa mbrojtëse {Num.F(p.Info.CoverWall / 10)} cm.",
             $"Mbivendosja e vertikaleve mbi çdo soletë: Ø12 {Num.Cm(r.WallLap(12))} cm, Ø16 {Num.Cm(r.WallLap(16))} cm, Ø20 {Num.Cm(r.WallLap(20))} cm (EC2 8.7.3, α6 = 1.5).",
             "Vetëm stafa dhe lidhëse të mbyllura me grepa 135° (10Ø); asnjë lidhëse me një degë.",
-            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Every(x => x.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Every(x => x.SNorm)} cm.{Axial(a, plans)}",
+            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Every(x => x.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Every(x => x.SNorm)} cm.{Piers()}{Axial(a, plans)}",
             r.WallHorHoops
                 ? "Horizontalet: stafa të mbyllura për çdo krah muri, deri te faqja e jashtme; te qoshet dhe T-të stafat e të dy krahëve mbivendosen. Kur stafa del > 12 m: dy U (një për faqe), përndryshe shufra me mbivendosje dhe kapëse U te skajet."
                 : "Horizontalet në trup janë shufra shpërndarëse të drejta në të dy faqet. Stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit. Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me shufra L (jashtë dhe brenda) të mbivendosura l0 në të dy krahët.",

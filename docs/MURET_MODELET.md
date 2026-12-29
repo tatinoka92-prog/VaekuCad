@@ -52,13 +52,23 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 
 **NEd, νd dhe ngujimi (si i llogarit programi):**
 - NEd e situatës sizmike (G + ψ2·Q, ψ2 = 0.3) vlerësohet kat për kat nga sipërfaqja e ndikimit (`Takedown`): çdo pikë e soletës shkon te kolona ose muri më i afërt. Te kafazi ngarkesa ndahet në gjithë prerjen.
-- N nga përmbysja sizmike **nuk hyn** në vlerësim. Kur e ke nga analiza, shkruaje te paneli i murit: "NEd te baza e murit". Katet e tjera merren në të njëjtin raport.
+- Kur projekti ka forca nga MIDAS, N, M dhe V merren prej tyre (pjesa tjetër). Pa to, N nga përmbysja sizmike **nuk hyn** në vlerësim. Kur e ke nga analiza, shkruaje te paneli i murit: "NEd te baza e murit". Katet e tjera merren në të njëjtin raport.
 - νd ≤ 0.15: mjaftojnë stafat sipas hapit të EC2/EC8, pa llogaritje.
 - νd > 0.15: programi ul hapin e stafave në zonën kritike deri 7.5 cm, pastaj kalon te Ø10 dhe Ø12, derisa α·ωwd të kalojë. Skaji zgjatet kur xu·(1 − εcu2/εcu2,c) është më i madh se bërthama e ngujuar.
 - Mbi zonën kritike (në DCH një kat më lart) skaji kthehet te max(0.15·lw; 1.5·bw) dhe stafat te Ø i zakonshëm. Mbeten shufrat e para të katit poshtë, që mbivendosja të jetë drejt; të tjerat kthehen në soletë.
 - Muri merret drejtkëndësh edhe te L, T dhe kafazi: fllanxha do ta ulte xu, pra rezultati është në anën e sigurt.
 - Kontrolli (`WallEndChecks`) i lexon stafat dhe shufrat nga armimi i vërtetë i murit, edhe kur vjen nga Revit-i.
 - **Shufrat e mbajtura** (EC8 5.4.3.4.2(9) → 5.4.3.2.2(11)b, tekst i kontrolluar): aty ku duhet ngujim (zona kritike, νd > 0.15) çdo rresht i dytë mbahet nga një stafë dhe largësia mes rreshtave të mbajtur është ≤ 200 mm (DCH ≤ 150 mm). Kur çiftet e stafave të brendshme lënë një rresht të lirë më larg se kufiri, programi shton një **C** te ai rresht; kontrolli del te rreshti "Shufrat e skajit të mbajtura". Te qoshet, T dhe + numërohen edhe shufrat që i mban stafa e murit tjetër (lexim i yni i nenit).
+
+**Muret me forcat e MIDAS-it** (rregulli RM-23; `MidasWalls`, `WallDemand`, `WallStrength`):
+- Muret dërgohen si pllaka. Bashkë me dërgimin ruhet lista e prerjeve: këmba dhe koka e çdo kati, me pllakat dhe nyjet e tyre. Një model i dërguar me një version më të vjetër i gjen prerjet vetë kur rezultatet merren përsëri, nëse modeli nuk ka ndryshuar.
+- Forcat vijnë nga dy tabela: forcat e nyjeve për çdo pllakë (N, M dhe V statike dalin të sakta) dhe forcat për metër në mes të pllakës (prerja dhe N e tërmetit për çdo pllakë). Tabela e dytë pranohet vetëm kur pesha vetjake del njësoj nga të dyja, brenda 15 %; përndryshe mbeten shumat e nyjeve, që janë më të mëdha, dhe një shënim e thotë.
+- Tërmeti jep vlera pa shenjë (CQC). Për çdo prerje N dhe M ndërtohen nga vlerat e pllakave; lidhja mes pllakave është **vlerësim**. Në provat me formën e saktë të lëkundjeve forca në skaj (N/2 + M/z) doli zakonisht 1.0–1.1 herë e sakta, me skaje 0.85–1.5.
+- Çdo prerje dhe çdo copë mes dyerve kontrollohet për të gjitha kombinimet dhe të gjitha shenjat e tërmetit: përkulja në të dy drejtimet bashkë me rendin e dytë (EC2 6.1, 5.8.8), VRd,max dhe VRd,s (EC2 6.2.3), V × 1.5 në DCM ose nga kapaciteti në DCH, momenti nga mbështjellësja e zhvendosur te muret me hw/lw > 2.
+- Hekuri që mungon shtohet me këtë radhë: Ø i skajit, gjatësia lc, vertikalet e trupit, horizontalet. Zgjidhet më i lehti që kalon; kati poshtë nuk ka më pak se ai lart. Copat e shkurtra pranë dyerve (≤ 4t) nuk kanë rrjetë, ndaj prerjen e mbajnë stafat: 20 → 10 cm, pastaj Ø10 dhe Ø12.
+- Muri i bazamentit ka një rrjetë të vetme: ajo dendësohet derisa të kalojnë të gjitha prerjet, me momentin jashtë rrafshit nga dheu.
+- Kur asnjë armim nuk mjafton mbetet më i forti dhe kontrolli e thotë; lista "seksionet" provon trashësi më të mëdha.
+- **Nuk mbulohen ende:** forcat e arkitrave mes dy mureve (trarët lidhës, EC8 5.5.3.5), dhe në DCH prerja për αs < 2 (5.38) dhe rrëshqitja (5.40).
 
 **Me dorë** (dritarja "Armimi", shih README): inxhinieri ndryshon rreshtat, gjatësinë lc, stafat, rrjetën dhe hekurat rreth hapjeve kat për kat; programi armon pjesën tjetër dhe kontrollon gjithçka njësoj.
 

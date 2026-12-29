@@ -41,7 +41,7 @@ public sealed record MidasStale(bool Known, IReadOnlyList<string> Changed, int G
 /// Rezultatet e analizës (midas_forcat.json te dosja e projektit, edhe brenda .vaeku). Merren për çdo rast ngarkese veç dhe kombinohen këtu:
 /// spektri i reagimit nuk ka shenjë, prandaj N, My dhe Mz të tërmetit duhen provuar me të gjitha shenjat, jo me ato që jep një kombinim i gatshëm.
 /// </summary>
-public sealed class MidasForces
+public sealed partial class MidasForces
 {
     public const string FileName = "midas_forcat.json";
 
@@ -127,15 +127,15 @@ public sealed class MidasForces
     }
 
     /// <summary>Skedari është i plotë: çdo element ka një rresht për çdo rast.</summary>
-    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6)));
+    bool Sound => Types.Count == Cases.Count && Combos.All(c => c.F.Length == Cases.Count) && Members.Values.All(m => m.F.Count == Cases.Count && m.F.All(a => a.Length == m.S.Length * MemberForces.Comp) && (m.D is null || m.D.Count == Cases.Count && m.D.All(a => a.Length == 6))) && Walls.Values.All(l => l.All(w => w.Sound(Cases.Count)));
 
     static readonly JsonSerializerOptions Opt = new(VkJson.Options) { WriteIndented = false };
     public void Save(string dir) => SafeFile.Write(Path.Combine(dir, FileName), JsonSerializer.Serialize(this, Opt));
 
     // ================================================================= marrja
 
-    public const string Look = "Modeli te MIDAS", Forces = "Forcat e kolonave dhe trarëve", Moves = "Zhvendosjet", Modal = "Periodat dhe masat", Hold = "Reaksionet dhe ngarkesat";
-    public static readonly string[] Steps = { Look, Forces, Moves, Modal, Hold };
+    public const string Look = "Modeli te MIDAS", Forces = "Forcat e kolonave dhe trarëve", WallsStep = "Forcat e mureve", Moves = "Zhvendosjet", Modal = "Periodat dhe masat", Hold = "Reaksionet dhe ngarkesat";
+    public static readonly string[] Steps = { Look, Forces, WallsStep, Moves, Modal, Hold };
     const int Chunk = 200;
 
     /// <summary>
@@ -181,7 +181,7 @@ public sealed class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
+        await PlateForces(http, res, map, labels, no, progress, ct); await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); return res;
     }
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
@@ -317,7 +317,10 @@ public sealed class MidasForces
             ["TABLE_NAME"] = "SS_Table", ["TABLE_TYPE"] = type, ["UNIT"] = new Dictionary<string, string> { ["FORCE"] = "kN", ["DIST"] = "m" }, ["STYLES"] = new Dictionary<string, object> { ["FORMAT"] = "Fixed", ["PLACE"] = 6 },
             ["NODE_ELEMS"] = new Dictionary<string, object> { ["KEYS"] = keys },
         };
-        if (loads is not null) a["LOAD_CASE_NAMES"] = loads; if (ends) a["PARTS"] = new[] { "PartI", "PartJ" }; return a;
+        if (loads is not null) a["LOAD_CASE_NAMES"] = loads; if (ends) a["PARTS"] = new[] { "PartI", "PartJ" };
+        // forcat për metër: vetëm në mes të pllakës, pa mesatare me fqinjët
+        if (type.StartsWith("PLATEFORCEU", StringComparison.Ordinal)) { a["AVERAGE_NODAL_RESULT"] = false; a["NODE_FLAG"] = new Dictionary<string, bool> { ["CENTER"] = true, ["NODES"] = false }; }
+        return a;
     }
 
     static async Task<string> Post(HttpClient http, Dictionary<string, object> arg, CancellationToken ct)

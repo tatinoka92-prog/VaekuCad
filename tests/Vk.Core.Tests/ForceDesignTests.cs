@@ -42,6 +42,8 @@ public class ForceDesignTests
     internal sealed class Midas : HttpMessageHandler
     {
         public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; public double Lost; public int Extra; public readonly List<string> Asked = new();
+        /// <summary>Forcat e nyjes i (0–3) të një pllake muri për një rast: FX, FY, FZ, MX, MY, MZ; dhe Fyy, Fxy në mes të saj. Bosh: MIDAS nuk e ka tabelën.</summary>
+        public Func<StructModel.Plate, string, int, double[]>? PlateNode; public Func<StructModel.Plate, string, (double Fyy, double Fxy)>? PlateUnit;
         readonly Dictionary<int, StructModel.Bar> _bar; public Midas(VkProject p, StructModel m) { P = p; M = m; _bar = m.Bars.ToDictionary(b => b.Id); }
         /// <summary>MIDAS Gen NX: rasti statik kërkohet si "G1(ST)" dhe kthehet "G1"; spektri mbetet "EX(RS)".</summary>
         static string Shown(string l) => l.EndsWith("(ST)") ? l[..^4] : l;
@@ -66,6 +68,16 @@ public class ForceDesignTests
                         else { double s = q.Z / 3000; f = new[] { Truth.N(c), c == "EY" ? 40 : 0, c == "EX" ? 50 : 0, 0, c == "EX" ? 150 - 40 * s : 0, c == "EY" ? 120 - 40 * s : 0 }; }
                         rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), part + node + "]" }.Concat(f.Select(F)).Select(x => (JsonNode)x!).ToArray()));
                     }
+                }
+            }
+            else if (type is "PLATEFORCEG" or "PLATEFORCEUL")
+            {
+                if (type == "PLATEFORCEG" ? PlateNode is null : PlateUnit is null) return Say("{\"error\":{\"message\":\"no table\"}}", HttpStatusCode.BadRequest); var by = M.Plates.ToDictionary(q => q.Id);
+                head = type == "PLATEFORCEG" ? new[] { "Index", "Elem", "Load", "Node", "FX", "FY", "FZ", "MX", "MY", "MZ" } : new[] { "Index", "Elem", "Load", "Node", "Fxx", "Fyy", "Fxy", "Fmax", "Fmin", "Angle", "Mxx", "Myy", "Mxy", "Mmax", "Mmin", "Angle", "Vxx", "Vyy" };
+                foreach (var id in keys) foreach (var full in loads)
+                {
+                    var q = by[id]; string c = full[..full.IndexOf('(')]; void Row(string node, IEnumerable<double> f) => rows.Add(new JsonArray(new[] { (no++).ToString(), id.ToString(), Shown(full), node }.Concat(f.Select(F)).Select(x => (JsonNode)x!).ToArray()));
+                    if (type == "PLATEFORCEG") for (int i = 0; i < q.N.Length; i++) Row(q.N[i].ToString(), PlateNode!(q, c, i)); else { var (n, v) = PlateUnit!(q, c); Row("Cent", new[] { 0, n, v }.Concat(new double[11])); }
                 }
             }
             else if (type == "DISPLACEMENTG")

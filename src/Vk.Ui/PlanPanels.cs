@@ -477,7 +477,7 @@ public sealed partial class PlanWindow
         c.Children.Add(new Border
         {
             Background = Ui.B(ok ? Ui.GreenSoft : Ui.RedSoft), BorderBrush = Ui.B(ok ? Ui.Green : Ui.Red), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 6),
-            Child = new TextBlock { Text = (ok ? "✓ " : "✗ ") + k.Verdict + (k.Need.Length > 0 ? " · " + k.Need : "") + (ok && e.E is { Cat: Cat.Column or Cat.Beam or Cat.Wall, Req: null } ? " · " + EditView.NoForcesText : ""), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Ui.B(ok ? Ui.Green : Ui.Red) },
+            Child = new TextBlock { Text = (ok ? "✓ " : "✗ ") + k.Verdict + (k.Need.Length > 0 ? " · " + k.Need : "") + (ok && (e.E is { Cat: Cat.Column or Cat.Beam, Req: null } || e.E.Cat == Cat.Wall && _built is { } bt && !WallStrength.Known(bt.P, e.E)) ? " · " + EditView.NoForcesText : ""), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Ui.B(ok ? Ui.Green : Ui.Red) },
         });
         foreach (var l in k.Lines.OrderBy(l => l.Ok))
         {

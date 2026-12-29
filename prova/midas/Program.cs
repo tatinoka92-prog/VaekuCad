@@ -49,7 +49,7 @@ try
         }
         case "merr":
         {
-            var map = MidasMap.Load(args[1]) ?? throw new InvalidOperationException("Dosja nuk ka midas_elementet.json."); var f = await MidasForces.PullAsync(Key(), url, map, progress); f.Save(args[1]);
+            var map = MidasMap.Load(args[1]) ?? throw new InvalidOperationException("Dosja nuk ka midas_elementet.json."); if (args.Length > 2 && map.OldWalls) { var (now, rules) = Models.With(args[2]); Console.WriteLine(map.Renew(StructModel.Of(now, rules)) ? "prerjet e mureve u morën nga modeli i sotëm" : "modeli i sotëm nuk është ai i dërguar: pa forcat e mureve"); } var f = await MidasForces.PullAsync(Key(), url, map, progress); f.Save(args[1]);
             Console.WriteLine($"[{sw.Elapsed.TotalSeconds:0} s] {f.Members.Count} elemente, rastet {string.Join(" ", f.Cases)}"); foreach (var x in f.Modes) Console.WriteLine($"  forma {x.No}: T={x.T:0.0000} s, masa X {x.MassX:0.00} %, Y {x.MassY:0.00} %"); foreach (var n in f.Notes) Console.WriteLine("  shënim: " + n); return 0;
         }
         case "tabele":

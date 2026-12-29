@@ -246,6 +246,8 @@ public sealed class Urim
     public int BeamStirrupDiaMax { get; set; } = 10;
     /// <summary>cotθ i shtyllave të shtypura për prerjen e trarëve (EC2 6.2.3(2): 1–2.5). 1 (45°) si te DCH në zonat kritike (EC8 5.5.3.1.2(2)): më shumë stafa.</summary>
     public double BeamCot { get; set; } = 1.0;
+    /// <summary>cotθ i shtyllëzave të shtypura te prerja e mureve (EC2 6.2.3; DCH: 1.0).</summary>
+    public double WallCot { get; set; } = 1.0;
     /// <summary>
     /// Trarët me të njëjtën gjeometri (kate ose akse të ndryshme) marrin një armim të përbashkët kur hekuri i grupit rritet deri kaq % ndaj armimit një nga një;
     /// 0 = çdo tra vetëm me forcat e veta.

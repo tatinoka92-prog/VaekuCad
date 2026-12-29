@@ -210,7 +210,7 @@ public static class Pipeline
         PileDesign.Normalize(p); RevitRebar.Use(p, r.RevitRebar, log);
         r = Rules(p, r);
         // forcat e analizës së fundit te MIDAS, kur janë marrë (hapi 6)
-        if (ForceDesign.Apply(p, r) is { Columns: > 0 } or { Beams: > 0 }) log.Add($"MIDAS: forcat e analizës për {p.Results!.Members.Count} kolona dhe trarë (marrë më {p.Results.When:dd.MM.yyyy HH:mm}).");
+        if (ForceDesign.Apply(p, r) is { Columns: > 0 } or { Beams: > 0 }) log.Add($"MIDAS: forcat e analizës për {p.Results!.Members.Count} kolona dhe trarë{(p.Results.Walls.Count > 0 ? $" dhe {p.Results.Walls.Count} mure" : "")} (marrë më {p.Results.When:dd.MM.yyyy HH:mm}).");
         // seksionet e kolonave të ndryshuara në plugin: para trarëve (faqet e mbështetjeve) dhe kolonave
         ColumnAnalysis.ApplySections(p, manual, r);
         if (p.Results is { Members.Count: > 0 } mf && mf.Since(p, r) is { Text.Length: > 0 } stale) log.Add($"MIDAS: {stale.Text}.");

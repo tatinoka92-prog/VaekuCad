@@ -13,6 +13,7 @@ internal sealed class WallEndChecks
     Walls.Result? res;
     readonly Dictionary<string, (WallStack S, int K)> at = new();
     readonly Dictionary<WallStack, WallPlan> plans = new();
+    readonly Dictionary<(WallStack, int), List<WallFit>> fits = new();
     List<RebarSet>? verts;
 
     readonly Walls.Result? given;
@@ -38,7 +39,44 @@ internal sealed class WallEndChecks
 
     /// <param name="asv">Vertikalet e trupit në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
     /// <param name="face">Vertikalet e faqes majtas (+) dhe djathtas (−) të boshtit të elementit; të panjohura: gjysma në secilën.</param>
-    public IEnumerable<CheckLine> Of(Element w, double asv, (double P, double M)? face = null)
+    /// <param name="ash">Horizontalet në të dy faqet (mm²/m), nga kontrolli i rrjetës.</param>
+    public IEnumerable<CheckLine> Of(Element w, double asv, (double P, double M)? face = null, double ash = 0) => Rules(w, asv, face).Concat(Forces(w, ash));
+
+    /// <summary>
+    /// Forcat e MIDAS-it te prerjet e murit (EC2 6.1, 6.2.3; EC8 5.4.2.4): përkulja me forcë normale në të dy drejtimet, prerja te horizontalet dhe te
+    /// betoni, me shufrat e vërteta që presin mesin e katit. Pa forca nga analiza nuk ka rreshta.
+    /// </summary>
+    IEnumerable<CheckLine> Forces(Element w, double ash)
+    {
+        var res = Built(); if (p.Results is not { Walls.Count: > 0 } f || !at.TryGetValue(w.Id, out var a) || !plans.TryGetValue(a.S, out var pl) || pl.Sections.Count == 0 || pl.Levels.FirstOrDefault(x => x.K == a.K) is not { } L) yield break;
+        var st = L.St; var r = this.r.Of(a.S.Els); bool real = st.Els.Any(e => e.Rebar.Count > 0);
+        if (!fits.TryGetValue((a.S, a.K), out var l)) fits[(a.S, a.K)] = l = WallStrength.Check(pl, pl.Levels.IndexOf(L), r, f, real ? Verticals(a.S, st) : null, real && ash > 0 ? ash / 1000 : null);
+        // copat e murit që i takojnë këtij elementi (muri me disa elemente në vijë)
+        double u0 = Math.Min(a.S.Local(w.P1.XY).X, a.S.Local(w.P2.XY).X), u1 = Math.Max(a.S.Local(w.P1.XY).X, a.S.Local(w.P2.XY).X); var mine = l.Where(x => x.Sec.A < u1 - 1 && x.Sec.B > u0 + 1).ToList(); if (mine.Count == 0) mine = l; if (mine.Count == 0) yield break;
+        string At(WallFit x) => (x.Sec.Top ? "koka" : "këmba") + (l.Count(y => y.Sec.Top == x.Sec.Top) > 1 ? $", copa {x.Sec.L / 10:0} cm" : ""); bool quake = pl.Seismic, h = r.Class == Ductility.DCH;
+        var b = mine.MaxBy(x => x.Util)!;
+        if (b.Combo.Length > 0) yield return new("N dhe M te muri", quake ? "EC2 6.1, EC8 5.4.2.4(5)" : "EC2 6.1", $"{100 * b.Util:0}% ({At(b)}, {b.Combo}: N = {b.N:0} kN, M = {b.M:0} kNm, jashtë rrafshit {b.Mo:0} kNm)", "≤ 100%", b.Bends, "rrit Ø ose gjatësinë e skajit, dendëso vertikalet e trupit, ose zmadho murin");
+        var s = mine.MaxBy(x => x.VEd / Math.Max(x.VRds, 1))!; string up = !quake || !s.VCombo.StartsWith("SIZ") ? "" : h ? ", nga kapaciteti" : ", 1.5·V";
+        if (s.VEd > 0) yield return new("Prerja e murit: horizontalet", quake ? h ? "EC2 6.2.3, EC8 5.5.3.4.3" : "EC2 6.2.3, EC8 5.4.2.4(7)" : "EC2 6.2.3", $"VEd = {s.VEd:0} kN ({At(s)}, {s.VCombo}{up})", $"≤ VRd,s = {s.VRds:0} kN" + (L.Stub(s.Sec.A, s.Sec.B) ? " (stafat e copës)" : ""), s.Shears, L.Stub(s.Sec.A, s.Sec.B) ? "dendëso stafat e copës pranë derës, ngushto derën ose zmadho trashësinë e murit" : "dendëso horizontalet ose rrit Ø e tyre");
+        var c = mine.MaxBy(x => x.VEd / Math.Max(x.VRdMax, 1))!;
+        if (c.VEd > 0) yield return new("Prerja e murit: betoni", h ? "EC2 6.2.3(3), EC8 5.5.3.4.2(1)" : "EC2 6.2.3(3)", $"VEd = {c.VEd:0} kN", $"≤ VRd,max = {c.VRdMax:0} kN", !c.Crushes, "zmadho trashësinë ose gjatësinë e murit, ose klasën e betonit");
+    }
+
+    /// <summary>Vertikalet e murit, të të dyja faqeve, që presin mesin e katit: u përgjatë murit, v nga mesi i trashësisë.</summary>
+    List<(double U, double V, double As)> Verticals(WallStack s, WallStorey st)
+    {
+        verts ??= Uprights(); double zm = (st.Z0 + st.Z1) / 2; var l = new List<(double, double, double)>();
+        foreach (var x in verts.Where(x => x.Curve.Min(q => q.Z) < zm && x.Curve.Max(q => q.Z) > zm))
+        {
+            int i = Enumerable.Range(1, x.Curve.Count - 1).OrderByDescending(j => Math.Abs(x.Curve[j].Z - x.Curve[j - 1].Z)).First();
+            for (int k = 0; k < Math.Max(1, x.Count); k++) { var q = s.Local((x.Curve[i] + x.Offset(k)).XY); if (Math.Abs(q.Y - st.Off) < st.T / 2 && q.X > st.U0 - 600 && q.X < st.U1 + 600) l.Add((q.X, q.Y - st.Off, Urim.Area(x.Dia))); }
+        }
+        return l;
+    }
+
+    List<RebarSet> Uprights() => p.Of(Cat.Wall).SelectMany(o => o.Rebar).Where(x => x.Curve.Count > 1 && x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 700).ToList();
+
+    IEnumerable<CheckLine> Rules(Element w, double asv, (double P, double M)? face)
     {
         var res = Built();
         if (!at.TryGetValue(w.Id, out var a)) yield break;
@@ -154,7 +192,7 @@ internal sealed class WallEndChecks
             var zs = Enumerable.Range(0, Math.Max(1, x.Count)).Select(k => x.Curve[0].Z + x.Offset(k).Z).Where(z => z >= z0 - 1 && z <= z1 + 1).ToList(); if (zs.Count == 0) continue;
             int i = hoops.FindIndex(o => o.A == o.B && Math.Abs(o.A - u) < 12); if (i >= 0) hoops[i].Z.AddRange(zs); else hoops.Add((u, u, st.T, x.Dia, zs));
         }
-        verts ??= p.Of(Cat.Wall).SelectMany(o => o.Rebar).Where(x => x.Curve.Count > 0 && x.Curve.Max(q => q.Z) - x.Curve.Min(q => q.Z) > 700).ToList();
+        verts ??= Uprights();
         double zm = (z0 + z1) / 2;
         var at = new List<(double U, double Dia)>();
         foreach (var x in verts.Where(x => x.Curve.Min(q => q.Z) < zm && x.Curve.Max(q => q.Z) > zm))

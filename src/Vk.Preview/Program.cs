@@ -126,7 +126,12 @@ else if (argv.Count >= 2 && argv[0] == "pilotat") p = floors > 0 ? Demo.Piles(fl
 else if (argv.Count >= 2 && argv[0] == "themelet") p = floors > 0 ? Demo.Footings(floors) : Demo.Footings();
 else if (argv.Count >= 2 && argv[0] == "trathemeli") p = floors > 0 ? Demo.GroundBeams(floors) : Demo.GroundBeams();
 else if (argv.Count >= 2 && argv[0] == "muret") p = floors > 0 ? Demo.Walls(floors, lifts, apart) : Demo.Walls(lifts: lifts, apart: apart);
-else p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
+else
+{
+    p = Pipeline.Load(argv.Count >= 2 ? argv[0] : null, midas, log);
+    // forcat e marra nga MIDAS, kur rrinë pranë vk_cad.json
+    if (argv.Count >= 2 && Path.GetDirectoryName(Path.GetFullPath(argv[0])) is { } beside) p.Results = MidasForces.Load(beside);
+}
 
 if (File.Exists(Path.Combine(outDir, "vk_rregullat.json"))) rules = Urim.LoadOrDefault(Path.Combine(outDir, "vk_rregullat.json"));
 Vk.Core.Analysis.JoistPanels.Again(p, rules, log);

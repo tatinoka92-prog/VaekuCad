@@ -65,7 +65,7 @@ public sealed partial class WallBench
     public string Mark => S.Mark.Length > 0 ? S.Mark : "M";
     public bool Basement => S.Kind == WallKind.Basement;
     /// <summary>Muri nuk ka forca nga analiza: hekuri është minimali i Eurokodit.</summary>
-    public bool NoForces => St.El.Req is null;
+    public bool NoForces => St.Els.All(e => !WallStrength.Known(P, e));
     /// <summary>Armimi me dorë i katit; null = i programit.</summary>
     public HandWallLevel? Hand => HandOf(_i);
     HandWallLevel? HandOf(int i) => _hand.Of(WallDetailer.LevelKey(Pl.Levels[i].St));

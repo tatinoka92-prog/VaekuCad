@@ -312,20 +312,25 @@ public static class ForceDesign
     }
 
     /// <summary>Kombinimet e një elementi me tërmetin e rritur 1/(1 − θ) kur θ i katit të tij kalon 0.1 (EC8 4.4.2.2(3)): EX dhe TX me θ sipas X, EY dhe TY sipas Y.</summary>
-    sealed class Second
+    internal sealed class Second
     {
         readonly MidasForces _f; readonly List<StoreyTheta> _t; readonly Dictionary<(double, double), List<MidasForces.Mix>> _mix = new();
         public Second(VkProject p, MidasForces f) { _f = f; _t = Thetas(p); if (_t.All(x => x.Worst <= StoreyTheta.Free)) _t.Clear(); }
         /// <summary>Kolona merr katin e saj; trau më të keqin nga kati poshtë dhe ai sipër tij.</summary>
-        (double X, double Y) Of(Element e)
+        (double X, double Y) Of(Element e) => At(Math.Max(e.P1.Z, e.P2.Z), e.Cat == Cat.Beam);
+        (double X, double Y) At(double z, bool beam)
         {
-            if (_t.Count == 0) return (1, 1); double z = Math.Max(e.P1.Z, e.P2.Z); int i = _t.FindIndex(t => z < t.Z + SameTier); if (i < 0) return e.Cat == Cat.Beam ? (StoreyTheta.Factor(_t[^1].X), StoreyTheta.Factor(_t[^1].Y)) : (1, 1);
-            var a = _t[i]; var b = e.Cat == Cat.Beam && i + 1 < _t.Count ? _t[i + 1] : a; return (StoreyTheta.Factor(Math.Max(a.X, b.X)), StoreyTheta.Factor(Math.Max(a.Y, b.Y)));
+            if (_t.Count == 0) return (1, 1); int i = _t.FindIndex(t => z < t.Z + SameTier); if (i < 0) return beam ? (StoreyTheta.Factor(_t[^1].X), StoreyTheta.Factor(_t[^1].Y)) : (1, 1);
+            var a = _t[i]; var b = beam && i + 1 < _t.Count ? _t[i + 1] : a; return (StoreyTheta.Factor(Math.Max(a.X, b.X)), StoreyTheta.Factor(Math.Max(a.Y, b.Y)));
         }
         public string Key(Element e) => Of(e) is var (x, y) && x == 1 && y == 1 ? e.Id : FormattableString.Invariant($"{e.Id}|{x}|{y}");
-        public List<MidasForces.Mix> Mix(Element e)
+        public List<MidasForces.Mix> Mix(Element e) => Mix(Of(e));
+        /// <summary>Kombinimet e murit që mbaron në kuotën <paramref name="top"/>: si kolona e të njëjtit kat.</summary>
+        public List<MidasForces.Mix> Wall(double top) => Mix(At(top, false));
+        public string WallKey(double top) { var (x, y) = At(top, false); return FormattableString.Invariant($"{x}|{y}"); }
+        List<MidasForces.Mix> Mix((double X, double Y) k)
         {
-            var (x, y) = Of(e); if (x == 1 && y == 1) return _f.Mixes; if (_mix.TryGetValue((x, y), out var l)) return l;
+            var (x, y) = k; if (x == 1 && y == 1) return _f.Mixes; if (_mix.TryGetValue((x, y), out var l)) return l;
             return _mix[(x, y)] = _f.Mixes.Select(c => c.Seismic ? c with { Quake = c.Quake.Select((q, i) => q * (_f.Cases[i] is "EX" or "TX" ? x : _f.Cases[i] is "EY" or "TY" ? y : 1)).ToArray() } : c).ToList();
         }
     }
