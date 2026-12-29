@@ -116,7 +116,7 @@ public static class Pipeline
         res.AddRange(p.Manual.Orphans(p, r.For(p.Info)).Select(x => Warn + x + ". Shikoje te \"Armimi\"."));
         foreach (var g in StairDesign.Unsupported(p, r).GroupBy(x => x.Flight.Mark))
             res.Add($"{Warn}shkalla {g.Key}: {(g.Count() == 1 ? "pushimi" : "pushimet")} në {string.Join(", ", g.OrderBy(x => x.Landing.Z).Select(x => Num.Level(x.Landing.Z)).Distinct())} pa tra ose mur te skaji i largët. " +
-                    $"Armimi e supozon traun {Num.Cm(StairPlate.SupposedB)}×{Num.Cm(StairPlate.SupposedH)} (në plan me vijë të ndërprerë): konfirmoje ose modeloje.");
+                    $"Armimi e supozon traun {Num.Cm(StairPlate.SupposedB)}×{Num.Cm(StairPlate.SupposedH)} (në plan me vijë të kuqe të ndërprerë): konfirmoje ose modeloje.");
         // krahët që nuk kalojnë: trashësia e nevojshme, një rresht për çdo shkallë
         foreach (var g in StairDesign.Run(p, r).SelectMany(c => c.Flights.Where(f => f.Fail).Select(f => (Case: c, Flight: f))).GroupBy(x => x.Case.Mark))
         {

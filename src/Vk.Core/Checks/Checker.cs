@@ -268,7 +268,7 @@ public static class Checker
                 {
                     Cat = Cat.Stair, Mark = $"{sc.Mark} krahu {fd.Index + 1}", Where = GridRef.Label(p, at, 1e9),
                     Level = sc.Floors.Count > 1 ? $"{sc.Levels[0]}÷{sc.Levels[^1]}" : sc.Level,
-                    Section = $"t={Num.Cm(f.T)} {f.N}×{Num.Cm5(f.R)}/{Num.Cm5(f.G)}", At = at, Origin = fd.Manual ? "dore" : "auto", HasRebar = true,
+                    Section = $"t={Num.Cm(f.T)} {f.N}×{Num.Step(f.R)}/{Num.Step(f.G)}", At = at, Origin = fd.Manual ? "dore" : "auto", HasRebar = true,
                     Provided = $"Ø{fd.DiaB:0}/{Num.Cm5(fd.SB)} poshtë, Ø{fd.DiaT:0}/{Num.Cm5(fd.ST)} sipër, Ø{fd.DiaD:0}/{Num.Cm5(fd.SD)}",
                     AsReq = fd.AsReq, AsProv = fd.AsProvB,
                 };

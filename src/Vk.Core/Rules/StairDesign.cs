@@ -436,11 +436,18 @@ public static class StairDesign
                 {
                     for (double t = Math.Ceiling(fl[i].T / 10 + 0.05) * 10; t <= fl[i].T + 200 && fd.TNeed == 0; t += 10)
                         if (!Design(p, rc, fl[i].At(t), i, man).Fail) fd.TNeed = t;
-                    fd.Warnings.Insert(0, $"krahu {fd.Cut} nuk kalon me t = {Num.Cm(fl[i].T)} cm (l = {fd.L / 1000:0.00} m; {fd.Why}): " +
-                        (fd.TNeed > 0 ? $"duhen t = {Num.Cm(fd.TNeed)} cm – rrite pllakën te modeli ose shto një mbështetje." : "nuk mjafton as pllaka më e trashë; ndrysho skemën ose hekurin."));
                 }
                 sc.Flights.Add(fd);
                 sc.Ids.Add(fl[i].Id);
+            }
+            // krahët dhe pushimi derdhen me një trashësi: i njëjti numër te të gjithë krahët, te kontrolli, te vërejtja dhe te "Trashësia që kalon"
+            var weak = sc.Flights.Where(f => f.Fail).ToList(); double need = weak.Count > 0 && weak.All(f => f.TNeed > 0) ? weak.Max(f => f.TNeed) : 0;
+            foreach (var fd in weak)
+            {
+                if (need > 0) fd.TNeed = need;
+                if (fd.TNeed > 0) for (int j = 0; j < fd.Checks.Count; j++) if (!fd.Checks[j].Ok && fd.Checks[j].Fix.StartsWith("rrit t")) fd.Checks[j] = fd.Checks[j] with { Fix = $"rrit t në {Num.Cm(fd.TNeed)} cm" };
+                fd.Warnings.Insert(0, $"krahu {fd.Cut} nuk kalon me t = {Num.Cm(fd.F.T)} cm (l = {fd.L / 1000:0.00} m; {fd.Why}): " +
+                    (fd.TNeed > 0 ? $"duhen t = {Num.Cm(fd.TNeed)} cm – rrite pllakën te modeli ose shto një mbështetje." : "nuk mjafton as pllaka më e trashë; ndrysho skemën ose hekurin."));
             }
             foreach (var ld in lands)
             {
@@ -732,7 +739,8 @@ public static class StairDesign
         var B1 = g.fb(ob).X(g.ut(legTopB));
         var X1 = g.fb(ob).X(g.ub(ob));
         double tail1 = Math.Max(10 * db, lbd - (B1 - X1).Len);
-        double lim1 = sHiEnd - c - db / 2; if (B1.X > lim1) { B1 = g.fb(ob).AtS(lim1); tail1 = Math.Max(0, lbd - (B1 - X1).Len); }      // pushimi mbaron para se shufra të arrijë sipër
+        // soleta vazhdon në model pas ngritjes së fundit: shufra ka vend sa i duhet; te pushimi ose te trau i vetëm ndalet te skaji
+        double lim1 = f.Upper.Landing || f.Upper.Rest.Length > 0 ? sHiEnd - c - db / 2 : double.MaxValue; if (B1.X > lim1) { B1 = g.fb(ob).AtS(lim1); tail1 = Math.Max(0, lbd - (B1 - X1).Len); }      // pushimi mbaron para se shufra të arrijë sipër
         double c1 = Math.Min(B1.X + tail1, lim1);
         p1.Add(B1); if (c1 > B1.X + 1) p1.Add(new P2(c1, B1.Y));
         // pushimi i shkurtër: pjesa që mungon kthehet poshtë te skaji i largët
@@ -764,7 +772,7 @@ public static class StairDesign
         {
             var F3 = g.ft(ot).X(g.lb(legBotT));
             double tail3 = Math.Max(10 * dt, lbdT - (F3 - Y3).Len);
-            double lim3 = sLoEnd + c + dt / 2; if (F3.X < lim3) { F3 = g.ft(ot).AtS(lim3); tail3 = Math.Max(0, lbdT - (F3 - Y3).Len); }
+            double lim3 = f.Lower.Landing || f.Lower.Rest.Length > 0 ? sLoEnd + c + dt / 2 : double.MinValue; if (F3.X < lim3) { F3 = g.ft(ot).AtS(lim3); tail3 = Math.Max(0, lbdT - (F3 - Y3).Len); }
             double g3 = Math.Max(F3.X - tail3, lim3);
             p3 = new List<P2> { S3, F3 }; if (g3 < F3.X - 1) p3.Add(new P2(g3, F3.Y));
             double leg3 = f.Lower.Landing ? Leg(g3 - (F3.X - tail3), -(ot + dt) - F3.Y) : 0; if (leg3 > 0) p3.Add(new P2(g3, F3.Y + leg3));

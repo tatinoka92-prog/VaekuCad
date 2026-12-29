@@ -260,11 +260,11 @@ public static class StairSheet
         double yD = e.MinY - 6;
         var xs = new List<(double A, double B, string? Ov)>();
         if (f.Lower.Landing) xs.Add((s0, 0, null));
-        xs.Add((0, (f.N - 1) * f.G, $"{f.N - 1}×{Num.Cm5(f.G)}={Num.Cm(f.Lh)}"));
+        xs.Add((0, (f.N - 1) * f.G, $"{f.N - 1}×{Num.Step(f.G)}={Num.Cm(f.Lh)}"));
         if (f.Upper.Landing) xs.Add(((f.N - 1) * f.G, s1, null));
         foreach (var x in xs) d.Add(new Dim(Mx(x.A, 0) with { Y = yD }, Mx(x.B, 0) with { Y = yD }, 0, scale, Layers.Dim, x.Ov));
         double xV = Math.Max(e.MaxX, Mx(s1, 0).X) + 6;
-        d.Add(new Dim(new P2(xV, Mx(0, zu).Y), new P2(xV, Mx(0, 0).Y), 0, scale, Layers.Dim, $"{f.N}×{Num.Cm5(f.R)}={Num.Cm(zu)}"));
+        d.Add(new Dim(new P2(xV, Mx(0, zu).Y), new P2(xV, Mx(0, 0).Y), 0, scale, Layers.Dim, $"{f.N}×{Num.Step(f.R)}={Num.Cm(zu)}"));
         // kuota e poshtme: djathtas kur nxë para shkallares së parë, përndryshe majtas (emri i gjatë i katit)
         string low = $"{Num.Level(f.Z0)}  {(f.Lower.Landing ? "pushimi" : f.Level)}";
         d.LevelMark(Mx(s0 + 150, 0), low, "", Mx(s0 + 150, 0).X + 2.2 + TextMetrics.Width(low, 2.2) > Mx(0, 0).X - 0.5);
@@ -356,7 +356,7 @@ public static class StairSheet
             bool Hits(double w, double off) => Enumerable.Range(1, 9).Select(i => M(f.From + (f.To - f.From) * (i / 10.0) + perp * w) + perp * off).Any(q => near.Any(o => Geo.Inside(o, q) || Geo.DistToPoly(o, q) < 2.5));
             bool left = Hits(w0, -5) && !Hits(w1, 5);
             var fa = M(f.From + perp * (left ? w1 : w0)); var fb = M(f.To + perp * (left ? w1 : w0));
-            d.Add(new Dim(fa, fb, left ? 4 : -4, scale, Layers.Dim, $"{f.N - 1}×{Num.Cm5(f.G)}={Num.Cm(f.Lh)}"));
+            d.Add(new Dim(fa, fb, left ? 4 : -4, scale, Layers.Dim, $"{f.N - 1}×{Num.Step(f.G)}={Num.Cm(f.Lh)}"));
             // gjerësia në skajin nga soleta (jo brenda pushimit)
             var endP = f.Lower.Landing ? f.To : f.From; double sg = f.Lower.Landing ? 1 : -1;
             var wa = M(endP + perp * w0); var wb = M(endP + perp * w1);
@@ -414,7 +414,7 @@ public static class StairSheet
         double[] w = { 30, 10, 20, 9, 7, 10, 10, 10, 12, 14, 14, 13, 11, 5 };
         var rows = part.SelectMany(sc => sc.Flights.Select(fd => new[]
         {
-            sc.Mark + (sc.Same > 1 ? $" ×{sc.Same}" : "") + " " + sc.Level, fd.Cut, $"{fd.F.N}×{Num.Cm5(fd.F.R)} / {Num.Cm5(fd.F.G)}",
+            sc.Mark + (sc.Same > 1 ? $" ×{sc.Same}" : "") + " " + sc.Level, fd.Cut, $"{fd.F.N}×{Num.Step(fd.F.R)} / {Num.Step(fd.F.G)}",
             Num.Cm(fd.F.B), Num.Cm(fd.F.T), Num.F(fd.L / 1000, "0.00"), Num.F(fd.PFlight, "0.0"), Num.F(fd.MSpan, "0.0"), $"{fd.AsReq:0}",
             $"Ø{fd.DiaB:0}/{Num.Cm5(fd.SB)}", $"Ø{fd.DiaT:0}/{Num.Cm5(fd.ST)}", $"{fd.LdActual:0.0}/{fd.LdLimit:0.0}",
             Num.F(fd.VEd / Math.Max(fd.VRdc, 1e-6), "0.00"), fd.Fail ? "✗" : "✓",

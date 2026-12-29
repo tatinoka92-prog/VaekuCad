@@ -3364,7 +3364,7 @@ public static partial class PlanSheet
         double rh = (t.Z1 - t.Z0) / t.Steps, tr = len / k / (t.Steps - 1);
         var mid = (a + b) / 2;
         // krahu i shkurtër: marka mbi shteg dhe ngjitjet nën të, që teksti të mos dalë jashtë krahut
-        string mark = t.Mark, dim = $"{t.Steps}×{Num.Cm5(rh)}/{Num.Cm5(tr)}";
+        string mark = t.Mark, dim = $"{t.Steps}×{Num.Step(rh)}/{Num.Step(tr)}";
         // madhësia: një rresht mbi shteg ose dy rreshta (marka mbi, ngjitjet nën), sa hyn në gjatësinë dhe gjysmën e gjerësisë së krahut
         double half = Across(mid) is { } cw ? Math.Min((cw.Item1 - mid).Len, (cw.Item2 - mid).Len) - 0.8 : MinText;
         double h1 = Math.Min(FitText($"{mark}  {dim}", len - 1, true, 0.1), half), h2 = Math.Min(FitText(TextMetrics.Width(mark, 1, true) > TextMetrics.Width(dim, 1, true) ? mark : dim, len - 1, true, 0.1), half);
@@ -3429,7 +3429,7 @@ public static partial class PlanSheet
         var um = Tan(L / 2); double rot = Math.Atan2(um.Y, um.X); var nr = um.Perp;
         if (rot > Math.PI / 2 + 1e-6 || rot <= -Math.PI / 2 + 1e-6) { rot += Math.PI; nr = nr * -1; }
         double rh = (t.Z1 - t.Z0) / t.Steps, tr = L / k / Math.Max(1, t.Steps - 1);
-        string ct = $"{t.Mark}  {t.Steps}×{Num.Cm5(rh)}/{Num.Cm5(tr)}"; var t1 = d.T(At(L / 2) + nr * 0.8, FitText(ct, L * 0.6, true), ct, Layers.Text, HA.Center, VA.Bottom, rot, true);
+        string ct = $"{t.Mark}  {t.Steps}×{Num.Step(rh)}/{Num.Step(tr)}"; var t1 = d.T(At(L / 2) + nr * 0.8, FitText(ct, L * 0.6, true), ct, Layers.Text, HA.Center, VA.Bottom, rot, true);
         var tb = Box.Empty; t1.Extend(ref tb); occupied.Add(tb);
         StartLevel(d, t, pts[0], Tan(0), k, occupied, fl);
     }

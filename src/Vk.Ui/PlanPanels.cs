@@ -501,10 +501,13 @@ public sealed partial class PlanWindow
         }
         if (s.L.Count == 0) { c.Children.Add(Wrap("Për këtë formë seksioni nuk ka propozim.", Ui.Sub)); return; }
         string Sz(SectionOption o) => plate || e.Cat == Cat.Wall ? $"t={Cm(o.B)}" : e.E.Profile is not null ? $"Ø{Cm(o.B)}" : $"{Cm(o.B)}×{Cm(o.H)}";
+        // provat që nuk kalojnë para të parës që kalon: një rresht i vetëm, "t=13 … t=17"
+        int pass = s.L.FindIndex(1, o => o.Ok), skip = pass > 3 ? pass - 1 : pass < 0 && s.L.Count > 5 ? s.L.Count - 1 : 0;
         for (int i = 0; i < s.L.Count; i++)
         {
+            if (skip > 0 && i > 0 && i < skip) continue;
             var o = s.L[i]; var g = new DockPanel { Margin = new Thickness(0, 2, 0, 2), ToolTip = o.Why.Length > 0 ? o.Why : null };
-            var z = Ui.T((i == 0 ? "tani " : "") + Sz(o), 12, i == 0 || o.Ok); z.Width = 92; DockPanel.SetDock(z, Dock.Left); g.Children.Add(z);
+            var z = Ui.T((i == 0 ? "tani " : skip > 1 && i == skip ? Sz(s.L[1]) + " … " : "") + Sz(o), 12, i == 0 || o.Ok); z.Width = 92; DockPanel.SetDock(z, Dock.Left); g.Children.Add(z);
             var v = Ui.T(o.Ok ? "kalon" : o.Status == Status.NoRebar ? "pa armim" : "nuk kalon", 12, true, Ui.Of(o.Status)); v.Width = 70; DockPanel.SetDock(v, Dock.Left); g.Children.Add(v);
             g.Children.Add(Ui.T(o.Provided, 11, false, Ui.Sub)); c.Children.Add(g);
         }
@@ -537,7 +540,7 @@ public sealed partial class PlanWindow
             var l = await Task.Run(() => { lock (Session.Gate) { var el = p.Elements.FirstOrDefault(x => x.Id == e.Id); return el is null ? new List<SectionOption>() : SectionSuggest.For(p, r, man, el, ids); } });
             if (_closed || v != _s.Version) return;
             _sug = (e.Id, v, l);
-            if (_ed.One?.Id == e.Id && _tab == "Kontrolli") RefreshRight();
+            if (_ed.Selected.FirstOrDefault()?.Id == e.Id && _tab == "Kontrolli") RefreshRight();        // shkalla është disa elemente: One do të ishte bosh
         }
         catch (Exception ex) { VkLog.Write("PLANI-SEKSIONI", ex); Say("GABIM te propozimi: " + ex.GetBaseException().Message); }
         finally { _jobs--; if (_sugRun == key) _sugRun = ""; Busy(); }

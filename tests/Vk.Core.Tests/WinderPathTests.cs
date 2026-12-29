@@ -47,7 +47,7 @@ public class WinderPathTests
         Assert.True(StairForms.Winder(p.Elements[^1]));
         var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>()); var fl = PlanSheet.Floors(p, r).Single(f => f.Stairs.Count > 0); Assert.NotNull(fl.Stairs[0].Path);
         var d = PlanSheet.View(p, fl, 100, r); var text = Assert.Single(d.Items.OfType<Text>(), t => t.S.Contains("15×17/"));
-        double going = WinderPath.Length(fl.Stairs[0].Path!) / 14; Assert.InRange(going, 200, 270); Assert.EndsWith(Num.Cm5(going), text.S);
+        double going = WinderPath.Length(fl.Stairs[0].Path!) / 14; Assert.InRange(going, 200, 270); Assert.EndsWith(Num.Step(going), text.S);
         var c = Geo.Centroid(fl.Stairs[0].Poly) / 100; var treads = d.Items.OfType<Line>().Where(l => l.Layer == Layers.Thin && ((l.A + l.B) / 2 - c).Len < 20 && (l.B - l.A).Len > 5).ToList();
         Assert.InRange(treads.Count(l => Math.Abs((l.B - l.A).Len - 9) < 0.2), 5, 15); Assert.All(treads, l => Assert.True((l.B - l.A).Len < 13.5, $"{(l.B - l.A).Len:0.0} mm"));
     }

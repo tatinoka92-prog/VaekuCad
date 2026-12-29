@@ -1057,7 +1057,7 @@ public sealed class EditSession
         if (sc is null || sc.Flights.Count == 0) { view.Notes.Add("Elementi nuk është krah ose pushim shkalle me ngritje."); view.Title = "SHKALLA"; return new(); }
         var f0 = sc.Flights[0];
         view.Title = $"SHKALLA {sc.Mark}";
-        view.Section = $"t={Num.Cm(f0.F.T)} B={Num.Cm(f0.F.B)} {f0.F.N}×{Num.Cm5(f0.F.R)}/{Num.Cm5(f0.F.G)}";
+        view.Section = $"t={Num.Cm(f0.F.T)} B={Num.Cm(f0.F.B)} {f0.F.N}×{Num.Step(f0.F.R)}/{Num.Step(f0.F.G)}";
         if (storeys is { } st && (st.Count > 1 || others))
         {
             var f = F(Scope, "Vlen për", "Vlen për", FieldKind.Choice); f.Options.Add($"të gjitha katet e {sc.Mark}"); f.Options.AddRange(st.Select(x => StoreyOne + x.Name)); view.Fields.Add(f);

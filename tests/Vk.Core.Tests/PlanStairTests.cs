@@ -250,8 +250,9 @@ public class PlanStairTests
         var ed = Ed(Plate(2)); ed.StairShape = StairShape.Angle; ed.StairTurn = turn; Assert.True(ed.AddStair(StairShape.Angle, new P2(8000, 5000), new P2(9000, 5000), false)); ed.SelectStair(ed.S.Live.Of(Cat.Stair).First().Id); Assert.True(ed.SetStair(q => StairPlan.SetForm(q, 1, LandForm.Arc, 0, 0), "hark"), ed.Message);
         int radii = 0; foreach (var f in PlanSheet.Floors(ed.S.Live, Urim.Default).Where(f => f.Stairs.Count > 0))
         {
-            var t = PlanSheet.View(ed.S.Live, f, 100, Urim.Default).Items.OfType<Text>().Select(q => { var bx = Box.Empty; q.Extend(ref bx); return (q.S, B: bx); }).ToList(); radii += t.Count(q => q.S.StartsWith("R="));
-            for (int i = 0; i < t.Count; i++) for (int j = 0; j < i; j++) Assert.False(t[i].B.Overlaps(t[j].B, 0), $"{f.Levels[0].Name}: {t[i].S} · {t[j].S}");
+            var t = PlanSheet.View(ed.S.Live, f, 100, Urim.Default).Items.OfType<Text>().Select(q => (q.S, Q: PlanSheet.TextQuad(q)!)).ToList(); radii += t.Count(q => q.S.StartsWith("R="));
+            // krahët janë me kënd: krahasohet vetë shkrimi i rrotulluar, jo kutia rreth tij
+            for (int i = 0; i < t.Count; i++) for (int j = 0; j < i; j++) Assert.False(PlanSheet.QuadsMeet(t[i].Q, t[j].Q), $"{f.Levels[0].Name}: {t[i].S} · {t[j].S}");
         }
         if (turn == 180) Assert.True(radii > 0);
     }

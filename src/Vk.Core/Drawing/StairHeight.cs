@@ -747,7 +747,7 @@ public static class StairHeight
             if (par)
             {
                 double r0 = pl.T(f.From), r1 = pl.T(f.To);
-                marks.Add((Math.Min(r0, r1), Short($"{f.N - 1}×{Num.Cm5(f.G)}={Num.Cm((f.N - 1) * f.G)}", Math.Abs(r1 - r0)), Math.Max(r0, r1)));
+                marks.Add((Math.Min(r0, r1), Short($"{f.N - 1}×{Num.Step(f.G)}={Num.Cm((f.N - 1) * f.G)}", Math.Abs(r1 - r0)), Math.Max(r0, r1)));
                 marks.Add((Math.Max(r0, r1), null, 0));
             }
             else { marks.Add((ta, null, 0)); marks.Add((tb, null, 0)); }

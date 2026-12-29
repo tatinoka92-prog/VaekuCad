@@ -43,6 +43,7 @@ public class ModelWarningsTests
         Thick(120);
         var bad = StairDesign.Run(p, r).Where(c => c.Mark == "SHK1").SelectMany(c => c.Flights).Where(f => f.Fail).ToList();
         Assert.NotEmpty(bad); Assert.All(bad, f => Assert.True(f.TNeed > 120, f.Why));
+        Assert.All(bad, f => Assert.All(f.Checks.Where(c => !c.Ok && c.Fix.StartsWith("rrit t")), c => Assert.Equal($"rrit t në {f.TNeed / 10:0} cm", c.Fix)));
         double need = bad.Max(f => f.TNeed);
         var one = Assert.Single(Pipeline.ModelWarnings(p, r), x => x.Contains("shkalla SHK1:") && x.Contains("nuk kalo"));
         Assert.Contains($"Duhen t = {need / 10:0} cm", one); Assert.Contains("me t = 12 cm", one);
