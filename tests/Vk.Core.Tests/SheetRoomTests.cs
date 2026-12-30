@@ -40,6 +40,22 @@ public class SheetRoomTests
     }
 
     /// <summary>Një mur 9 m me 4 krahë 2.5 m, 12 kate: prerjet dalin në fletët e tyre, pamjet e krahëve dy nga dy.</summary>
+    /// <summary>Trarë me tri hapësira, secili me seksion tjetër: vetëm zënë gjysmën e një A2; në A1 hyjnë tre, ndaj dalin aty.</summary>
+    [Fact]
+    public void Beams_that_leave_half_an_A2_blank_go_together_on_an_A1()
+    {
+        var p = new VkProject(); p.Levels.Add(new Level { Name = "PERDHE", Elev = 0 }); p.Levels.Add(new Level { Name = "KATI 1", Elev = 3200 }); int id = 1; double[] h = { 500, 550, 600, 650, 700, 750 };
+        for (int j = 0; j < h.Length; j++)
+        {
+            for (int i = 0; i < 4; i++) p.Elements.Add(new Element { Id = $"C{id++}", Cat = Cat.Column, Type = "K40x40", B = 400, H = 400, P1 = new P3(i * 6000, j * 5000, 0), P2 = new P3(i * 6000, j * 5000, 3200) });
+            for (int i = 0; i < 3; i++) p.Elements.Add(new Element { Id = $"B{id++}", Cat = Cat.Beam, Type = $"T30x{h[j] / 10}", B = 300, H = h[j], P1 = new P3(i * 6000, j * 5000, 3200), P2 = new P3((i + 1) * 6000, j * 5000, 3200) });
+        }
+        var r = new Urim(); var log = new List<string>(); Pipeline.Detail(p, r, log); var sheets = Pipeline.BeamSheets(p, r, log); string all = string.Join(" | ", sheets.Select(s => $"{s.Code} {s.Format.Name} {s.Used:0.00} {s.Key}"));
+        Assert.True(sheets.Count <= 3, all); Assert.True(sheets.Take(sheets.Count - 1).All(s => s.Used > 0.5), all); Assert.All(sheets, Neat); Assert.Equal(h.Length, sheets.SelectMany(Marks).Distinct().Count());
+        // formati që zgjedh Urimi nuk zmadhohet
+        r.BeamSheetMax = "A2"; Assert.All(Pipeline.BeamSheets(p, r, log), s => Assert.StartsWith("A2", s.Format.Name));
+    }
+
     [Fact]
     public void Connected_walls_stand_side_by_side_when_their_sections_have_their_own_sheets()
     {

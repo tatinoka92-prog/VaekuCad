@@ -218,13 +218,25 @@ public static class BeamSheet
                 continue;
             }
             var on = new List<Item> { items[i] };
-            if (!solo.Contains(items[i])) sh = Fill(sh, on, i);
+            if (!solo.Contains(items[i]))
+            {
+                // fleta më e vogël që rri gjysmë bosh: provohet edhe formati tjetër me trarët pasues, dhe mbahet kur del dukshëm më i mbushur
+                var one = sh; sh = Fill(sh, on, i);
+                if (sh.Used < HalfFull && fmts.FirstOrDefault(f => f.W > sh.Format.W + 1 && f.H > sh.Format.H + 1) is { } big)
+                {
+                    var on2 = new List<Item> { items[i] }; var sh2 = Fill(Make(p, lines, new() { items[i] }, r, new[] { big }, memo), on2, i);
+                    if (sh2.Warnings.Count == 0 && on2.Count > on.Count && sh2.Used > sh.Used + 0.05) { sh = sh2; on = on2; }
+                }
+            }
             Add(sh, on);
             items.RemoveAll(it => it != on[0] && on.Contains(it));
             i++;
         }
         return sheets;
     }
+
+    /// <summary>Nën këtë mbushje fleta quhet gjysmë bosh.</summary>
+    const double HalfFull = 0.60;
 
     static string LevelKey(BeamGroup g) => string.Join("|", g.Lines.Select(l => l.Level).Distinct().OrderBy(x => x, StringComparer.Ordinal));
 
@@ -441,7 +453,7 @@ public static class BeamSheet
             double ym = a.MaxY;
             if (grid is not null) { Put(grid, xm, ym, true); ym -= grid.Extents.H + Gap; }
             if (stir is not null) Put(stir, xm, ym, true);
-            Put(key, a.MaxX - ke.W, a.MinY + ke.H);
+            double keyArea = ke.W * ke.H; Put(key, a.MaxX - ke.W, a.MinY + ke.H);
             if (why is null && late.Count > 0 && !late.All(t => Tuck(a, taken, t.Rows, t.Secs, joint ? memo.Tables(t.It, f).Take(1).ToList() : memo.Tables(t.It, f), Row, Put))) why = "nuk ka vend bosh për një tra tjetër";
 
             var sh = new Sheet
@@ -450,6 +462,7 @@ public static class BeamSheet
                 Title = items.Count == 1 ? $"ARMIMI I TRAUT {marks}" + (p0.Of > 1 ? $" – PJESA {p0.No}/{p0.Of}" : "") : $"ARMIMI I TRARËVE {marks}",
                 Scales = $"1:{es}, 1:{ss}",
             };
+            sh.Used = (taken.Sum(b => b.W * b.H) - keyArea) / (a.W * a.H);
             sh.Rows.AddRange(rowsAt); foreach (var t in late) sh.Tucked.UnionWith(t.Rows.Concat(t.Secs).Select(d => d.Name));
             if (why is not null) sh.Warnings.Add($"{f.Name} 1:{es}: {why}");
             best = sh;

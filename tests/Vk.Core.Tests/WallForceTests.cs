@@ -181,6 +181,24 @@ public class WallForceTests
         Assert.True(low.VEd >= 1.5 * 832); double z = 0.8 * 4000, ash = 2 * Urim.Area(pl.HorDia(pl.Levels[0].St)) / pl.HStep(pl.Levels[0].St); Assert.Equal(ash * z * r.Fyd / 1000, low.VRds, 0); Assert.True(low.VRds >= low.VEd * 0.999); Assert.True(ash > 2 * Urim.Area(10) / 200);
     }
 
+    /// <summary>Zonat e stafave të skajit në çdo lartësi kati: asnjë hap mbi atë të lejuarin dhe asnjë stafë ngjitur me tjetrën (dilte "StØ10/2.5").</summary>
+    [Theory]
+    [InlineData(75, 150)]
+    [InlineData(75, 200)]
+    [InlineData(100, 200)]
+    [InlineData(100, 100)]
+    public void Hoops_never_stand_side_by_side_where_two_zones_meet(double sc, double sn)
+    {
+        var p = Tower(); var r = Urim.Default.Copy(); var pl = Plan(p, r, "M1"); pl.SCrit = sc; pl.SNorm = sn; pl.CritBot = 0; double se = Math.Max(sc, sn / 2);
+        foreach (double top in new[] { -1.0, 1500, 2200, 2350, 9000 }) for (double h = 2400; h <= 4600; h += 10)
+            {
+                pl.CritTop = top; var st = new Vk.Core.Analysis.WallStorey { Z0 = 0, Z1 = h, SlabDepth = 200, T = 250 }; var z = WallDetailer.AutoRuns(pl, st, r).SelectMany(x => Enumerable.Range(0, x.N).Select(i => x.Z0 + i * x.S)).ToList();
+                var gaps = z.Zip(z.Skip(1), (x, y) => y - x).ToList(); string at = $"h = {h}, hcr = {top}: {string.Join(" ", gaps.Select(g => $"{g:0}"))}";
+                Assert.True(Math.Abs(z[0] - 50) < 1 && z[^1] <= h - 49 && z[^1] >= h - 50 - sn - 1, at); Assert.True(gaps.Min() >= sc - 1 && gaps.Max() <= sn + 1, at);
+                Assert.All(z.Zip(z.Skip(1)).Where(q => q.Second <= top), q => Assert.True(q.Second - q.First <= sc + 1, at)); Assert.True(z.Where(x => x > h - 200 - se).Count() >= 2, at);
+            }
+    }
+
     /// <summary>Copa 75 cm pranë derës nuk ka rrjetë: prerjen e mbajnë stafat, ndaj ato dendësohen.</summary>
     [Fact]
     public async Task Short_piers_beside_a_door_get_denser_hoops_for_the_shear()

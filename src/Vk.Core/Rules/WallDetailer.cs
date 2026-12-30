@@ -852,11 +852,12 @@ public static partial class WallDetailer
         double a = st.Z0 + 50, b = st.Z1 - 50;
         double ct = Math.Min(b, Math.Max(a, pl.CritTop)), sc = pl.HoopCrit(st), sn = pl.HoopNorm(st);
         bool crit = pl.Seismic && st.Z0 < pl.CritTop - 1 && st.Z1 > pl.CritBot + 1;
+        double prev = a - sn;   // stafa e fundit e vënë deri këtu
         if (crit && ct > a + 1)
         {
             int n = (int)Math.Floor((ct - a) / sc + 1e-9) + 1;
             yield return (a, n, sc);
-            a = a + n * sc;
+            a = a + n * sc; prev = a - sc;
         }
         if (b < a - 1) yield break;
         // Objekti D: jashtë zonës kritike stafat dendësohen pranë soletave (/10 në skajet e katit, /20 në mes)
@@ -874,15 +875,18 @@ public static partial class WallDetailer
         {
             int n = (int)Math.Floor((st.Z0 + le - a) / se + 1e-9) + 1;
             yield return (a, n, se);
-            next = a + (n - 1) * se + sn;
+            prev = a + (n - 1) * se; next = prev + sn;
         }
+        if (next > b + 1) yield break;
         // lart: nga b poshtë me se deri në Z1 − soleta − le
         int m = (int)Math.Floor((b - Math.Max(st.Z1 - st.SlabDepth - le, next)) / se + 1e-9);
         double ft = b - m * se;
         // mesi me SNorm (hapësira e fundit ≤ SNorm)
         if (ft > next + 1)
         {
-            int n = (int)Math.Ceiling((ft - next) / sn - 1e-9);
+            // një stafë në mes vetëm kur duhet; kur e fundit bie ngjitur me zonën lart, ajo zonë nis një hap më poshtë në vend të saj
+            int n = ft - prev <= sn + 1 ? 0 : (int)Math.Ceiling((ft - next) / sn - 1e-9);
+            if (n > 0 && ft - next - (n - 1) * sn < se - 1 && (n > 1 ? sn : next - prev) > se + 1) { n--; m++; ft -= se; }
             if (n > 0) yield return (next, n, sn);
         }
         else if (ft < next - 1) { m = (int)Math.Floor((b - next + sn - se) / se + 1e-9); ft = b - m * se; }

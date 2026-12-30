@@ -132,8 +132,8 @@ public class ColumnBenchTests
     static bool SameSpot(Hoop a, Hoop b) => a.Corners.Count == b.Corners.Count && a.Corners.All(q => b.Corners.Any(x => (x - q).Len < 5));
 
     [Theory]
-    [InlineData(0.16)]
     [InlineData(0.17)]
+    [InlineData(0.18)]
     [InlineData(0.2)]
     public void NeighbouringBarsKeepTheirOwnTie(double at)
     {
@@ -214,16 +214,19 @@ public class ColumnBenchTests
     [Fact]
     public void AnotherDiameterKeepsTheDrawing()
     {
-        var d = Demo4(); d.Do(b => b.Tool = ColTool.Bar); d.Click(0.5, 1); d.Do(b => b.AddRhomb()); int n = d.B.Sb.Count, h = d.B.Sb.Hoops.Count; d.Panel("gjatësor", $"{n}Ø20");
-        Assert.True(d.B.HandBars && d.B.HandTies); Assert.Equal($"{n}Ø20", d.B.Sb.Text); Assert.Equal(h, d.B.Sb.Hoops.Count); d.Do(b => b.Undo()); Assert.Equal($"{n}Ø18", d.B.Sb.Text);
+        // dritarja hapet me diametrin që ka projekti (tipi i kolonës), jo me një zgjedhje të vetën
+        var d = Demo4(); int own = Own(d, 0), other = own == 22 ? 20 : 22; d.Do(b => b.Tool = ColTool.Bar); d.Click(0.5, 1); d.Do(b => b.AddRhomb()); int n = d.B.Sb.Count, h = d.B.Sb.Hoops.Count; d.Panel("gjatësor", $"{n}Ø{other}");
+        Assert.True(d.B.HandBars && d.B.HandTies); Assert.Equal($"{n}Ø{other}", d.B.Sb.Text); Assert.Equal(h, d.B.Sb.Hoops.Count); d.Do(b => b.Undo()); Assert.Equal($"{n}Ø{own}", d.B.Sb.Text);
         d.Panel("gjatësor", $"{n + 2}Ø18"); Assert.False(d.B.HandBars || d.B.HandTies);                                    // numër tjetër: prerja e programit
         var e = Demo4(); e.Do(b => b.AddRhomb()); e.Panel("gjatësor", "3x4Ø22"); Assert.True(e.B.HandTies); Assert.False(e.B.HandBars); Assert.Equal("10Ø22", e.B.Sb.Text);
     }
 
+    static int Own(Desk d, int storey) => (int)d.Stack.Storeys[storey].Main.Max(x => x.Dia);
+
     [Fact]
     public void HandBarsReachTheSheetAndTheTable()
     {
-        var d = Demo4(1); d.Do(b => b.DrawDia = 16); d.Do(b => b.Tool = ColTool.Bar); d.Click(0.5, 1); Assert.Equal("10Ø18 + 4Ø16", d.B.Sb.Text); d.Do(b => b.Tool = ColTool.Tie); d.Click(-1, 0.3333); d.Click(1, 0.3333); d.Save();
+        var d = Demo4(1); int own = Own(d, 1); d.Do(b => b.DrawDia = 16); d.Do(b => b.Tool = ColTool.Bar); d.Click(0.5, 1); Assert.Equal($"10Ø{own} + 4Ø16", d.B.Sb.Text); d.Do(b => b.Tool = ColTool.Tie); d.Click(-1, 0.3333); d.Click(1, 0.3333); d.Save();
         var st = d.Fresh(); Assert.Equal(4, st.Storeys[1].Main.Where(x => x.Dia == 16).Sum(x => x.Count)); Assert.All(st.Storeys[1].Main, x => Assert.True(x.BarLength <= 12000 || x.Length <= 12000));
         var again = JsonSerializer.Deserialize<ManualFile>(JsonSerializer.Serialize(d.P.Manual, VkJson.Options), VkJson.Options)!; Assert.Contains(again.Columns, c => c.Bars.Contains("16:")); Pipeline.Detail(d.P, R, new List<string>(), again); d.P.Manual = again;
         Assert.Equal(4, d.Fresh().Storeys[1].Main.Where(x => x.Dia == 16).Sum(x => x.Count));

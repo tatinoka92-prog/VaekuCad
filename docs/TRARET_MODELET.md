@@ -558,7 +558,8 @@ Praktika evropiane dhe ballkanike; ◦ përveç kur shënohet ndryshe.
 **Fleta mbushet** (Urimi: "del nje flet me nje tra te vogel dhe rrin bosh"): trarët me radhë hyjnë në tri kolonat (pamjet | prerjet | tabelat) sa nxënë. Trau që
 nuk hyn më aty vendoset i plotë në vendin bosh që mbetet: pamja me prerjet në krah ose nën të si një bllok, tabela e elementeve me përmbledhjen e vet nën të, me të
 njëjtin numërim prerjesh dhe një vendndodhje të përbashkët (`BeamSheet.Tuck`). Fleta nuk zmadhohet dhe trarët e tjerë nuk lëvizin. Kur fleta ka një përmbledhje të
-përbashkët, ajo e mban edhe këtë tra.
+përbashkët, ajo e mban edhe këtë tra. Kur fleta A2 mbetet gjysmë bosh (blloqet zënë nën 60 % të fushës), provohet A1 me trarët pasues dhe mbahet vetëm kur del më e
+mbushur, p.sh. trarë me tri hapësira: tre në një A1, jo secili në një A2 bosh përgjysmë. Formati që zgjidhet me dorë ose te rregulli RF-05 nuk zmadhohet.
 
 ---
 

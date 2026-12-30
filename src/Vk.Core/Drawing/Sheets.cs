@@ -63,6 +63,8 @@ public sealed class Sheet
     public List<string> Owners { get; } = new();
     /// <summary>Pamjet dhe prerjet e trarëve që zunë vendin bosh të fletës (jashtë kolonave pamje | prerje | tabela).</summary>
     internal HashSet<string> Tucked { get; } = new();
+    /// <summary>Sa e zënë blloqet fushën e fletës (0–1), pa vendndodhjen: fletët e trarëve e përdorin për të zgjedhur formatin.</summary>
+    internal double Used { get; set; }
     /// <summary>Fleta i përket njërit prej elementeve të zgjedhur (marka ose çelësi i fletës).</summary>
     public bool OwnedBy(ICollection<string> marks) => marks.Contains(Key) || Owners.Any(marks.Contains);
     /// <summary>Shkallët e fletës ("1:50, 1:25"); e njëjta shkallë shkruhet një herë.</summary>

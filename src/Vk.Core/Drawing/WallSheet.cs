@@ -1680,9 +1680,8 @@ public static partial class WallSheet
                 var chain = new List<double> { st.Z0 };
                 for (int m = 0; m + 1 < runs.Count; m++)
                 {
-                    // kufiri: gjysmë hapi nga zona më e dendur
-                    double zc = runs[m].S <= runs[m + 1].S ? runs[m].B + runs[m].S / 2 : runs[m + 1].A - runs[m + 1].S / 2;
-                    zc = Math.Round(zc / 10) * 10;
+                    // kufiri: stafa e skajshme e zonës më të dendur, në 5 cm të plotë nga soleta (si te dritarja e armimit)
+                    double under = st.Z1 - st.SlabDepth, zc = runs[m].S <= runs[m + 1].S ? st.Z0 + Num.Round(runs[m].B - st.Z0, 50) : under - Num.Round(under - runs[m + 1].A, 50);
                     if (zc > chain[^1] + 1 && zc < st.Z1 - st.SlabDepth - 1) chain.Add(zc);
                 }
                 if (st.SlabDepth > 0) chain.Add(st.Z1 - st.SlabDepth);
@@ -2227,6 +2226,8 @@ public static partial class WallSheet
         // muret e bazamentit të kafazit nuk kanë skaje sizmike: vlerat i jep muri i parë sizmik
         var sm = a.Stacks.Select(x => plans[x]).Where(x => x.Seismic).ToList(); var pl = sm.FirstOrDefault() ?? plans[a.Stacks[0]];
         string Every(Func<WallPlan, double> f) { var v = sm.Select(f).DefaultIfEmpty(f(pl)).ToList(); return v.Max() - v.Min() < 2.6 ? Num.Cm5(v.Max()) : $"{Num.Cm5(v.Min())}–{Num.Cm5(v.Max())}"; }
+        // muret e një kafazi me gjatësi të ndryshme kanë hcr të vetën: shënimi thotë kufijtë, pamja vlerën e murit
+        string Critical() { var v = sm.Select(x => x.Hcr).DefaultIfEmpty(pl.Hcr).ToList(); return v.Max() - v.Min() < 5 ? Num.F(v.Max() / 1000, "0.00") : $"{Num.F(v.Min() / 1000, "0.00")}–{Num.F(v.Max() / 1000, "0.00")}"; }
         // copat e shkurtra pranë dyerve ku prerjen e tërmetit e mbajnë stafat
         string Piers() { var v = sm.SelectMany(x => x.Levels.Where(L => x.HoopNorm(L.St) < x.SNorm - 1 || x.DstOf(L) > x.Dst).Select(L => $"Ø{x.DstOf(L)}/{Num.F(x.HoopNorm(L.St) / 10, "0.#")}")).Distinct().OrderBy(q => q, StringComparer.Ordinal).ToList(); return v.Count == 0 ? "" : $" Ku prerja e tërmetit e do, sipas pamjes: {string.Join(", ", v)}."; }
         var n = new List<string>
@@ -2234,7 +2235,7 @@ public static partial class WallSheet
             $"Betoni {ConcreteClass.Text(p.Info, a.Stacks.SelectMany(s => s.Els.Select(e => (s.Mark, e))))}, çeliku {p.Info.Steel}. Shtresa mbrojtëse {Num.F(p.Info.CoverWall / 10)} cm.",
             $"Mbivendosja e vertikaleve mbi çdo soletë: Ø12 {Num.Cm(r.WallLap(12))} cm, Ø16 {Num.Cm(r.WallLap(16))} cm, Ø20 {Num.Cm(r.WallLap(20))} cm (EC2 8.7.3, α6 = 1.5).",
             "Vetëm stafa dhe lidhëse të mbyllura me grepa 135° (10Ø); asnjë lidhëse me një degë.",
-            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Num.F(pl.Hcr / 1000, "0.00")} m çdo {Every(x => x.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Every(x => x.SNorm)} cm.{Piers()}{Axial(a, plans)}",
+            $"Elementet skajore (EC8 5.4.3.4.2): lc ≥ max(0.15·lw; 1.5·bw), ρ ≥ 0.5%, stafat në zonën kritike hcr = {Critical()} m çdo {Every(x => x.SCrit)} cm (min(b0/2; 17.5; 8dbL)), mbi të çdo {Every(x => x.SNorm)} cm.{Piers()}{Axial(a, plans)}",
             r.WallHorHoops
                 ? "Horizontalet: stafa të mbyllura për çdo krah muri, deri te faqja e jashtme; te qoshet dhe T-të stafat e të dy krahëve mbivendosen. Kur stafa del > 12 m: dy U (një për faqe), përndryshe shufra me mbivendosje dhe kapëse U te skajet."
                 : "Horizontalet në trup janë shufra shpërndarëse të drejta në të dy faqet. Stafat e mbyllura vihen vetëm te takimet e mureve (L, T, +) dhe te skajet e murit. Te skajet e lira dhe anët e dyerve horizontalet mbyllen me kapëse U; te qoshet me shufra L (jashtë dhe brenda) të mbivendosura l0 në të dy krahët.",
