@@ -84,6 +84,12 @@ public static class SlabChecks
             var of = mine.Where(n => n.Layer == layer && kinds.Contains(n.Kind)).ToList(); if (of.Count == 0) continue; var n0 = of.MinBy(n => n.Now / n.Need)!; string axis = Math.Abs(n0.W.X) >= Math.Abs(n0.W.Y) ? "X" : "Y";
             res.Add(new($"{name}{n0.Name} {axis}".Replace("  ", " "), n0.Col is null ? "EC2 6.1, 9.3.1.2" : "EC2 6.1, 9.4.1", $"{n0.Now:0} mm²/m", $"≥ {n0.Need:0} mm²/m", n0.Ok, $"shto {Math.Max(0, n0.Need - n0.Now):0} mm²/m {(layer == SlabLayer.Top ? "sipër" : "poshtë")}"));
         }
+        // shtesat mes shufrave të rrjetës: a kalon betoni (EC2 8.2(2))
+        if (fd.Tight.Where(x => x.Panel >= 0 && x.Panel < fd.Panels.Count && fd.Panels[x.Panel].P.S.Id == id).ToList() is { Count: > 0 } gaps)
+        {
+            var (g, m, free, lim) = gaps.Select(x => (x.Set, x.Mesh, x.Free, x.Lim)).MinBy(x => x.Free / x.Lim);
+            res.Add(new($"Shtesat: hapësira e lirë {(g.Layer == SlabLayer.Top ? "sipër" : "poshtë")} {(g.DirX ? "X" : "Y")}", "EC2 8.2(2)", $"{free:0} mm (Ø{g.Dia:0}/{Num.Cm5(g.S)} mes Ø{m.D:0}/{Num.Cm5(m.S)})", $"≥ {lim:0} mm", free >= lim - 0.5, "më pak shtesa me Ø më të trashë, ose rrit trashësinë"));
+        }
         // plasaritja (EC2 7.3.4) me hekurin që është aty
         if (fd.Needs.Where(n => n.Mq > 1 && n.WkMax > 0 && n.Panel >= 0 && n.Panel < fd.Panels.Count && fd.Panels[n.Panel].P.S.Id == id).Select(n => (N: n, Wk: Rules.Crack.Width(n.Mq, n.H, n.D, new[] { (n.Dia, n.Now) }, fd.Fck))).ToList() is { Count: > 0 } cracks)
         {

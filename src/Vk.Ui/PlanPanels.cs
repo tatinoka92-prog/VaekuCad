@@ -182,7 +182,7 @@ public sealed partial class PlanWindow
             var row = new DockPanel();
             if (!e.Plate) { var pick = GripPicker(_ed.Grip, i => { _ed.Grip = i; if (_ed.Tool is PlanTool.Move or PlanTool.Copy) _ed.Start(_ed.Tool); _cv.InvalidateVisual(); RefreshRight(); }); DockPanel.SetDock(pick, Dock.Left); row.Children.Add(pick); }
             var txt = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            txt.Children.Add(Wrap(e.Plate ? "Kliko një pikë blu në plan: kulmi, mesi i brinjës ose harku. Pastaj zgjidh: lëviz, shto pikë ose bëj hark. Qendra lëviz gjithë soletën." : $"{Cap(PlanEl.GripNames[_ed.Grip])} (e kuqe = pika që kape)", null, 12));
+            txt.Children.Add(Wrap(e.Plate ? $"Kliko një pikë blu në plan: kulmi, mesi i brinjës ose harku. Pastaj zgjidh: lëviz, shto pikë ose bëj hark. Qendra lëviz gjithë {(e.Cat == Cat.Slab ? "soletën" : FoundKind(e.E) == 3 ? "kokën" : "themelin")}." : $"{Cap(PlanEl.GripNames[_ed.Grip])} (e kuqe = pika që kape)", null, 12));
             if (!e.Plate) txt.Children.Add(Wrap("Kap cilëndo në plan ose këtu.", Ui.Sub, 11));
             row.Children.Add(txt); c.Children.Add(row);
             _dx = Num0("dx", 0, _ => { }, -1e6, 1e6, MoveByFields); _dy = Num0("dy", 0, _ => { }, -1e6, 1e6, MoveByFields);
@@ -195,7 +195,7 @@ public sealed partial class PlanWindow
         if (cats.All(k => k is Cat.Column or Cat.Wall)) HeightCard(sel);
         if (_ed.Crossing() is { Count: > 0 } cross) SpansCard(cross);
         if (one && !_ed.LinksOn) LinksCard(e);
-        if (_ed.SelHole is null && !(one && PlanSheet.KindOf(e.E) == SlabKind.Pit)) FloorsCard(sel);
+        if (_ed.SelHole is null && sel.Any(x => x.Cat != Cat.Foundation)) FloorsCard(sel);
         if ((one || _ed.Stair is not null) && _ed.SelHole is null) { FxCard(e); }
         ScopeCard(e);
     }

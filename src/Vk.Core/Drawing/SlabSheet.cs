@@ -738,6 +738,7 @@ public static class SlabSheet
         var own = new Dictionary<SlabSet, P2>(); foreach (var n in notes) if (SlabNotes.LabelOf(on, n) is { } l && v.Sets.Contains(l.Set)) own[l.Set] = l.At;
         Rebar(d, v, sc, own);
         ZoneNames(d, v, sc);
+        d.LineGaps(new[] { Layers.PlanGrid, Layers.BarThin });     // aksi dhe vija e shpërndarjes ndalen te shkrimi i shufrave dhe vazhdojnë pas tij
         d.Name = v.Add ? "plani i shtesave" : v.Both ? "plani X dhe Y" : v.DirX ? "plani X" : "plani Y";
         return d;
     }

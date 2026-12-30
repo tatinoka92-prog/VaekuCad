@@ -138,7 +138,7 @@ public sealed partial class SlabBench
     /// <summary>Sa panele ka soleta e hapur.</summary>
     public int PanelsHere => Fd.Panels.Count(q => q.P.S == S);
     /// <summary>Diametrat që ofrohen për shufrat dhe për rrjetën.</summary>
-    public IReadOnlyList<int> Dias => MeshDias.Concat(Fd.Raft ? new[] { 25 } : new[] { 20 }).Distinct().ToArray();
+    public IReadOnlyList<int> Dias => MeshDias.Concat(_r.ExtraDia.Where(d => Fd.Raft || d <= 20)).Append(Fd.Raft ? 25 : 20).Distinct().OrderBy(d => d).ToArray();
     public IReadOnlyList<int> MeshDias => Fd.Raft ? _r.RaftDia : _r.SlabDia;
     /// <summary>Çfarë është me dorë te soleta e hapur.</summary>
     public string HandText

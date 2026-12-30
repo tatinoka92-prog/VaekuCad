@@ -498,6 +498,8 @@ public sealed class Urim
     public int[] SlabDia { get; set; } = { 8, 10, 12, 14, 16 };
     /// <summary>Hapat e rrjetave (mm): 20, 15, 12.5, 10 cm.</summary>
     public int[] SlabSpacing { get; set; } = { 200, 150, 125, 100 };
+    /// <summary>Diametrat e shtesave (soletë, radier) kur diametrat e rrjetës nuk mjaftojnë ose nuk nxënë; te soleta deri h/10.</summary>
+    public int[] ExtraDia { get; set; } = { 18, 20, 22, 25 };
     /// <summary>Diametrat e radierit (mm).</summary>
     public int[] RaftDia { get; set; } = { 12, 14, 16, 18, 20 };
     /// <summary>

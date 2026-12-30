@@ -389,6 +389,16 @@ Rregulli RS-19 (EC2 7.3.4), i njëjti kontroll si te radieri (RB-11):
 - Kur wk kalon 0.3 mm, rritet rrjeta ose dendësohen shtesat. Nën 0.7·Mcr betoni quhet i paplasaritur dhe nuk shtohet asgjë.
 - L/500 pas mureve ndarëse nuk ka kontroll më vete: e mban l/d i ulur me 7/l (pa trarë 8.5/l), 7.4.2(2).
 
+## Shtesat mes shufrave të rrjetës (`SlabExtras`, rregulli RS-20) — ✔ te programi
+
+Vlen për soletat mbi trarë, pa trarë, transferuese dhe për radierin.
+
+1. Një shtesë për hap, në mes të dy shufrave të rrjetës, me Ø-në më të vogël që mjafton.
+2. Dy shtesa për hap, vetëm kur mbetet hapësirë e lirë ≥ max(Ø; 25 mm) [EC2 8.2(2)]. Kur në çerekët e hapit nuk nxënë,
+   vihen në të tretat: rrjeta dhe shtesat bëhen të gjitha të baraslarguara (Ø20/15 + 2Ø20 = një shufër çdo 5 cm). Këtë e shkruan shënimi i fletës.
+3. Kur as kjo nuk mjafton, provohen Ø më të trashë (`ExtraDia`: 18, 20, 22, 25; te soleta deri h/10).
+4. Kur asnjë nuk mjafton, vihet ajo me më shumë hekur ndër ato që nxënë, dhe kontrolli thotë sa mungon.
+
 ## Me dorë (dritarja "Armimi") — ✔ te programi
 
 Inxhinieri ndryshon rrjetat, shtesat dhe çdo grup shufrash në plan (shih README); programi armon pjesën tjetër. Kontrolli
@@ -398,6 +408,7 @@ i hekurit me dorë:
   me kënd ndaj drejtimit numërohet me cos²; pranë skajit të vet numërohet pjesërisht, sipas ankorimit që ka [P].
 - **Zgjatja e shtesave**: shtesa kalon faqen e mbështetjes aq sa kërkon rregulli i saj (R10, R13). Dy copa me mbivendosje
   l0 të plotë vlejnë si një shufër e vazhduar [EC2 8.7.3].
+- **Shtesat: hapësira e lirë**: ndërmjet shtesave dhe rrjetës mbetet ≥ max(Ø; 25 mm), që betoni të kalojë [EC2 8.2(2)].
 - **Shufrat brenda betonit**: shufra që del jashtë soletës ose në hapje shënohet [EC2 4.4.1].
 - **Hapi me dorë**: hapi i grupit ndaj hapit më të madh të lejuar [EC2 9.3.1.1(3)].
 

@@ -125,6 +125,8 @@ trashësia duhen konfirmuar, ose gropa modelohet. Kur kafazi i ashensorit qëndr
   shpimit janë shtesat pingul me murin (edhe kur muri është i pjerrët ndaj rrjetës) dhe ato te fundi. Kështu kontrollohet edhe soleta pa trarë te muret.
 - **Plasaritja** (`Crack`, EC2 7.3.4, rregulli RB-11): wk ≤ 0.3 mm (0.2 kur ka ujë, 0 = pa kontroll) me ngarkesat pothuajse të përhershme (G + ψ2·Q). Momenti merret
   nga MIDAS; pa të, momenti i llogaritjes ulet me raportin e ngarkesave. Kur nuk kalon, dendësohet rrjeta ose shtesat.
+- **Shtesat** (`SlabExtras`, RS-20) vihen mes shufrave të rrjetës vetëm kur betoni kalon mes tyre (≥ max(Ø; 25 mm), EC2 8.2(2)). Kur Ø20 nuk mjafton
+  ose nuk nxë, provohen Ø22 dhe Ø25. Shih SOLETAT_ARMIMI.md.
 - **Radieri mbi pilota** (`PileDemand`):
   - Çdo pilotë merr ngarkesën e vet: reaksionet e sustave nga MIDAS (të gjitha kombinimet, tërmeti × 1.4). Pa MIDAS, ngarkesat e planeve ndahen sipas uljes së
     pllakës mbi susta (Westergaard), me barazim të plotë të forcave dhe momenteve; kundrejt elementeve të fundme gabimi mesatar është rreth 8 %.
