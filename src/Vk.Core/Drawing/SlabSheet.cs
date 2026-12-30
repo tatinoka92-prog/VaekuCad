@@ -755,10 +755,38 @@ public static class SlabSheet
             var c = pn.Pole * k; string a = $"ST h={Num.Cm(pn.S.H)}", b = "shih K-ST";
             double w = Math.Max(TextMetrics.Width(a, 2.2, true), TextMetrics.Width(b, 1.8));
             double across = pn.Rect is { } bx ? bx.W * k : 2 * pn.R * k; double rot = across < w + 2 ? Along(pn) : 0;
+            // panel L ose U rreth një shkalle a kafazi: shkrimi drejt (ose përgjatë krahut) aty ku e zë i tëri, jo me kënd në qoshe
+            if (rot != 0 && pn.Rect is null && !Straight(obs, rot) && Fits(pn, w / k, 5.5 / k) is { } fit) (c, rot) = (fit.At * k, fit.Rot);
             var up = new P2(-Math.Sin(rot), Math.Cos(rot));
             d.T(c + up * 0.5, 2.2, a, Layers.PlanBlock, HA.Center, VA.Bottom, rot, true);
             d.T(c - up * 0.5, 1.8, b, Layers.PlanBlock, HA.Center, VA.Top, rot);
         }
+    }
+
+    /// <summary>Ka tra ose mur përgjatë këtij këndi (±5°): shkrimi e ndjek; te qoshja e një paneli L boshti del 45° dhe nuk e ndjek asgjë.</summary>
+    static bool Straight(IEnumerable<IReadOnlyList<P2>> obs, double rot)
+    {
+        var u = new P2(Math.Cos(rot), Math.Sin(rot));
+        return obs.Any(p => Enumerable.Range(0, p.Count).Any(i => p[(i + 1) % p.Count] - p[i] is var e && e.Len > 1000 && Math.Abs(e.Unit.Cross(u)) < 0.09));
+    }
+
+    /// <summary>Vendi më pranë mesit të panelit ku një shkrim w×h (mm reale) hyn i tëri, horizontal ose vertikal; null kur nuk ka.</summary>
+    static (P2 At, double Rot)? Fits(PlanSheet.Panel pn, double w, double h)
+    {
+        var a = pn.Area; double g = Math.Max(a.G, 50);
+        bool In(P2 q, double x, double y)
+        {
+            int nx = Math.Max(2, (int)Math.Ceiling(x / g)), ny = Math.Max(2, (int)Math.Ceiling(y / g));
+            for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++)
+                if (!a.Contains(new P2(q.X + x * ((double)i / nx - 0.5), q.Y + y * ((double)j / ny - 0.5)))) return false;
+            return true;
+        }
+        foreach (var q in a.Cells.OrderBy(c => (c - pn.Pole).Len))
+        {
+            if (In(q, w, h)) return (q, 0);
+            if (In(q, h, w)) return (q, Math.PI / 2);
+        }
+        return null;
     }
 
     /// <summary>Këndi i shkrimit te paneli i ngushtë: përgjatë brinjës së gjatë, i lexueshëm nga poshtë ose nga e djathta; te paneli i pjerrët sipas boshtit të tij.</summary>
@@ -1343,9 +1371,17 @@ public static class SlabSheet
                     if (det is not null && ph + Gap + det.Extents.H > a.H) det = null;
                     double below = key.Extents.H + Gap + leg.Extents.H + Gap + sum.Extents.H + Gap + (pt is null || ptDown ? 0 : pt.Extents.H + Gap);
                     if ((under ? Side(tabs, a.H - below, hu) : Columns(tabs, a.H - below, a.H)) is not { } cols) return null;
+                    // tabela e shpimit më e gjerë se kolona e fundit: kolonat majtas saj mbarojnë mbi të, ose kolona e fundit zgjerohet
+                    double wide = 0;
+                    if (pt is not null && !ptDown && cols.Count > 1 && pt.Extents.W > tableW)
+                    {
+                        double High(List<(BarSchedule S, string T, int From, int N)> c) => c.Sum(q => Blocks.BarTable(q.S, q.T, "kat", q.From, q.N).Extents.H) + (c.Count - 1) * Gap;
+                        bool Free(List<List<(BarSchedule S, string T, int From, int N)>> l) => l.SkipLast(1).Select((c, i) => (c, Off: (l.Count - 1 - i) * (tableW + Gap))).All(z => z.Off >= pt.Extents.W + Gap || High(z.c) <= a.H - below + 0.01);
+                        if (!Free(cols)) { if (Columns(tabs, a.H - below, a.H - below) is { } even && even.Count == cols.Count && Free(even)) cols = even; else wide = pt.Extents.W - tableW; }
+                    }
                     var down = under ? cols.Skip(1).Select(c => PileSheet.Stack(Gap, c.Select(q => Blocks.BarTable(q.S, q.T, "kat", q.From, q.N)).ToArray())).ToList() : new();
                     if (under) { cols = cols.Take(1).ToList(); if (down.Count > 0) det = null; }
-                    double w = Math.Max(Math.Max(leg.Extents.W, key.Extents.W), Math.Max(sum.Extents.W, cols.Count * tableW + (cols.Count - 1) * Gap));
+                    double w = Math.Max(Math.Max(leg.Extents.W, key.Extents.W), Math.Max(sum.Extents.W, cols.Count * tableW + (cols.Count - 1) * Gap + wide));
                     if (pt is not null && !ptDown) w = Math.Max(w, pt.Extents.W);
                     sideW = Math.Max(sideW, w);
                     plans.Add(new Page(g, cols, leg, key, sum, pt, ptDown, det) { Under = down });

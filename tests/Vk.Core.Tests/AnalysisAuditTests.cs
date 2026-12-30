@@ -54,6 +54,17 @@ public class AnalysisAuditTests
         q = Landing(-42); ForceDesign.Apply(q, Urim.Default.For(q.Info)); Assert.Equal(4, q.Elements[0].Req!.Forces!.Count);
     }
 
+    /// <summary>Kolona e rrumbullakët shumë e vogël për forcën: thuhet që nuk kalon, por mbetet e armuar dhe pa "Infinity" a "NaN".</summary>
+    [Fact]
+    public void A_round_column_too_small_for_its_forces_is_still_reinforced()
+    {
+        var p = new VkProject(); p.Info.Concrete = "C30/37"; for (int s = 0; s <= 2; s++) p.Levels.Add(new Level { Name = s == 0 ? "PERDHE" : $"KATI {s}", Elev = 3000 * s }); double[] F(double m) => new[] { -600, 0, 60, 0, m, 0.0 };
+        p.Results = new() { Cases = new() { "G1" }, Types = new() { "D" }, Combos = new() { new("SGJK1", "SGJK", new[] { 1.0 }) } };
+        for (int s = 0; s < 2; s++) { var c = Col($"K{s}", 0, 0, 3000 * s, 3000 * s + 3000, 300, 300); c.Type = "K Ø30"; c.Profile = new() { Kind = ShapeKind.Circle, D = 300 }; p.Elements.Add(c); p.Results.Members[c.Id] = new() { S = new[] { 0, 3000.0 }, F = new() { F(400).Concat(F(-400)).ToArray() } }; }
+        var r = Urim.Default.For(p.Info); Pipeline.Detail(p, r, new List<string>()); Assert.All(p.Of(Cat.Column), c => Assert.NotEmpty(c.Rebar)); var ch = Checker.Run(p, r).Where(c => c.Cat == Cat.Column).ToList(); Assert.NotEmpty(ch);
+        Assert.Contains(ch, c => c.Status == Status.Fail); Assert.All(ch.SelectMany(c => c.Lines), l => Assert.DoesNotMatch("Infinity|NaN|∞", l.Value + l.Limit + l.Fix)); Assert.All(p.Of(Cat.Column), c => Assert.True(double.IsFinite(c.Req!.AsLong)));
+    }
+
     // ================================================================= F1, F2: forcat e një modeli tjetër
 
     static Chapter Ch(ReportDoc d, string no) => d.Chapters.Single(c => c.No == no);

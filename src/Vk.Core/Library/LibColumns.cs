@@ -72,8 +72,8 @@ static class LibColumns
     };
 
     static (Section, SectionBars, bool) Free(Section s, LibValues v, Urim r) =>
-        (s, v.Int("n") > 0 ? SectionDesign.WithCount(s, v.Int("dia"), v.Int("n"), v["c"], r) : SectionDesign.WithCount(s, v.Int("dia"),
-            (int)Math.Ceiling(r.RhoMinColumn * s.Area / Urim.Area(v.Int("dia"))), v["c"], r), false);
+        (s, SectionDesign.WithCount(s, v.Int("dia"), v.Int("n") > 0 ? v.Int("n") : (int)Math.Ceiling(r.RhoMinColumn * s.Area / Urim.Area(v.Int("dia"))), v["c"], r)
+            ?? throw new InvalidOperationException("Seksioni është tepër i vogël për këtë mbulesë."), false);
 
     public static IEnumerable<LibEntry> All()
     {

@@ -500,6 +500,10 @@ public sealed class Urim
     public int[] SlabSpacing { get; set; } = { 200, 150, 125, 100 };
     /// <summary>Diametrat e shtesave (soletë, radier) kur diametrat e rrjetës nuk mjaftojnë ose nuk nxënë; te soleta deri h/10.</summary>
     public int[] ExtraDia { get; set; } = { 18, 20, 22, 25 };
+    /// <summary>Sa diametra shtesash lejohen në një fletë (kati, shtresa); 0 = pa kufi.</summary>
+    public int ExtraDiaMax { get; set; } = 2;
+    /// <summary>Sa mund të rritet hekuri i shtresës që shtesat të bien në <see cref="ExtraDiaMax"/> diametra; mbi të lejohet një më shumë.</summary>
+    public double ExtraDiaMore { get; set; } = 0.05;
     /// <summary>Diametrat e radierit (mm).</summary>
     public int[] RaftDia { get; set; } = { 12, 14, 16, 18, 20 };
     /// <summary>

@@ -391,7 +391,9 @@ internal sealed class StructBuild
         var map = ids.ToList(); for (int i = ids.Count; i < m.Pts.Count; i++) map.Add(New(m.Pts[i], false));
         var fs = m.Faces.Select(f => { var c = f.Aggregate(new P2(0, 0), (s, i) => s + m.Pts[i]) / f.Length; return new Face { P = f.Select(i => map[i]).ToArray(), C = c, Slab = Which(c) }; }).ToList();
         // pjesa mbi trarë dhe mure merr soletën e fushës së vet
-        foreach (var z in Enumerable.Range(0, fs.Count).GroupBy(i => m.Zone[i])) { var main = z.Where(i => fs[i].Slab is not null).GroupBy(i => fs[i].Slab).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? sl.OrderBy(x => Geo.DistToPoly(x.S.Outer, fs[z.First()].C)).First().S; foreach (int i in z) fs[i].Slab ??= main; }
+        foreach (var z in Enumerable.Range(0, fs.Count).GroupBy(i => m.Zone[i])) { var main = z.Where(i => fs[i].Slab is not null).GroupBy(i => fs[i].Slab).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? sl.OrderBy(x => Geo.DistToPoly(x.S.Outer, fs[z.First()].C)).First().S; foreach (int i in z) fs[i].Slab ??= main;
+            // konsoli i plotë përtej traut të një dyshemeje me traveta njëdrejtimëshe: brezi mbi traun është i konsolit, përndryshe ai mbetet pa lidhje me traun (travetat njëdrejtimëshe nuk janë pllakë)
+            if (main.Kind != SlabKind.JoistOne) foreach (int i in z) if (fs[i].Slab!.Kind == SlabKind.JoistOne && body(fs[i].C, 0)) fs[i].Slab = main; }
         pl.Faces = fs;
     }
 
@@ -570,6 +572,29 @@ internal sealed class StructBuild
         }
     }
 
+    /// <summary>
+    /// A qëndron trupi i ngurtë mbi mbështetjet e tij: susta mban vertikalisht dhe në plan, nyja tjetër e kokës me një pilotë vetëm në plan. Matrica 6×6 e
+    /// zhvendosjeve të lira (në metra, me qendër te mbështetjet) nuk duhet të ketë drejtim pa ngurtësi; krahu më i vogël që vlen është 5 cm.
+    /// </summary>
+    internal static bool Steady(IReadOnlyList<(P3 At, bool Vertical)> on)
+    {
+        if (on.Count == 0) return false; double cx = on.Average(q => q.At.X), cy = on.Average(q => q.At.Y), cz = on.Average(q => q.At.Z); var m = new double[6, 6];
+        void Row(params double[] v) { for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) m[i, j] += v[i] * v[j]; }
+        foreach (var (q, vertical) in on)
+        {
+            double x = (q.X - cx) / 1000, y = (q.Y - cy) / 1000, z = (q.Z - cz) / 1000;
+            Row(1, 0, 0, 0, z, -y); Row(0, 1, 0, -z, 0, x); Row(0, 0, 0, 0, 0, 1); if (vertical) Row(0, 0, 1, y, -x, 0);
+        }
+        // eliminimi me pivotin më të madh të diagonales: matrica është simetrike dhe jonegative
+        var left = Enumerable.Range(0, 6).ToList();
+        while (left.Count > 0)
+        {
+            int k = left.MaxBy(i => m[i, i]); if (m[k, k] < 0.0025) return false; left.Remove(k);
+            foreach (int i in left) { double f = m[i, k] / m[k, k]; foreach (int j in left) m[i, j] -= f * m[k, j]; }
+        }
+        return true;
+    }
+
     /// <summary>Çdo pjesë duhet të arrijë te një mbështetje; pjesët e shkëputura janë gabim.</summary>
     void Connected()
     {
@@ -577,6 +602,15 @@ internal sealed class StructBuild
         foreach (var b in _m.Bars) Join(b.A, b.B); var solid = _m.Plates.Where(p => !p.Skin).ToList(); foreach (var p in solid) for (int i = 1; i < p.N.Length; i++) Join(p.N[0], p.N[i]); foreach (var (m, s) in _m.Rigids) foreach (int x in s) Join(m, x);
         var ok = _m.Fixed.Concat(_m.Springs.Keys).Select(Root).ToHashSet(); foreach (var g in _m.Bars.Select(b => (N: b.A, b.Elem)).Concat(solid.Select(p => (N: p.N[0], p.Elem))).Where(x => !ok.Contains(Root(x.N))).GroupBy(x => Root(x.N)))
             { var ids = g.Select(x => x.Elem).Distinct().ToList(); _m.Issues.Add(new(IssueKind.Error, ids.Count == 1 ? "Elementi nuk lidhet me strukturën" : $"{ids.Count} elemente nuk lidhen me pjesën tjetër të strukturës", ids, _m.At(g.First().N), IssueCode.Loose)); }
+        // pjesa që mbështetet, por rrotullohet lirisht (kolona mbi një pilotë pa tra a soletë sipër): MIDAS nuk e zgjidh dot modelin
+        var fix = _m.Fixed.ToHashSet(); var elems = new Dictionary<int, HashSet<string>>(); void In(int n, string e) { int k = Root(n); if (!elems.TryGetValue(k, out var h)) elems[k] = h = new(); h.Add(e); }
+        foreach (var b in _m.Bars) In(b.A, b.Elem); foreach (var p in solid) In(p.N[0], p.Elem); var stand = _m.Springs.Keys.Select(n => (N: n, Z: true)).Concat(_m.Held.Select(n => (N: n, Z: false))).ToLookup(x => Root(x.N)); var free = _m.Fixed.Select(Root).ToHashSet();
+        foreach (var (k, of) in elems.Where(x => ok.Contains(x.Key) && !free.Contains(x.Key)))
+        {
+            if (Steady(stand[k].Select(x => (_m.At(x.N), x.Z)).ToList())) continue;
+            var ids = of.OrderBy(i => _p.Elements.FirstOrDefault(e => e.Id == i)?.Cat switch { Cat.Column => 0, Cat.Wall => 1, Cat.Beam => 2, _ => 3 }).ThenBy(i => i, StringComparer.Ordinal).ToList(); bool col = _p.Elements.FirstOrDefault(e => e.Id == ids[0])?.Cat == Cat.Column; int piles = _m.PileNodes.Values.Count(n => Root(n) == k);
+            _m.Issues.Add(new(IssueKind.Error, $"{(col ? "Kolona" : "Pjesa")} rrëzohet: poshtë e {(piles == 0 ? "mban vetëm një vijë mbështetjesh" : piles == 1 ? "mban vetëm një pilotë" : $"mbajnë vetëm {piles} pilota në një vijë")} dhe sipër nuk e lidh asnjë tra a soletë. Vizato soletën ose traun, ose vendosi pilota edhe në drejtimin tjetër", ids, _m.At(stand[k].First().N), IssueCode.Tilts));
+        }
         // skaji që nuk arrin askund, ose konsoli që mbaron fare pranë një mbështetjeje
         foreach (var pl in _planes) foreach (var l in pl.Links.Links.Where(l => l.Kind is LinkKind.Open or LinkKind.Free))
             {

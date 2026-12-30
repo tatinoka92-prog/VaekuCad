@@ -68,4 +68,24 @@ public class SlabExtrasTests
         }
         Assert.True(seen > 5, $"{seen}");
     }
+
+    /// <summary>Nga shumë diametra mbeten ata që e rrisin më pak hekurin; më i madhi mbetet gjithmonë.</summary>
+    [Fact]
+    public void TheDiametersThatAddLeastSteelStay()
+    {
+        Assert.Equal(new[] { 12.0, 25 }, SlabExtras.Few(new[] { (12.0, 100.0), (14, 10), (25, 500) }, 2)); Assert.Equal(new[] { 14.0, 25 }, SlabExtras.Few(new[] { (12.0, 20.0), (14, 200), (25, 500) }, 2));
+        Assert.Equal(new[] { 12.0, 14, 25 }, SlabExtras.Few(new[] { (12.0, 20.0), (14, 200), (25, 500) }, 3)); Assert.Equal(new[] { 25.0 }, SlabExtras.Few(new[] { (12.0, 20.0), (25, 500) }, 1)); Assert.Equal(new[] { 8.0 }, SlabExtras.Few(new[] { (8.0, 5.0) }, 2));
+    }
+
+    /// <summary>Radieri: shtesat bien në dy diametra, asnjë zonë nuk mbetet me më pak hekur se sa duhet dhe hekuri i shtresës rritet pak.</summary>
+    [Theory]
+    [InlineData(81)]
+    [InlineData(97)]
+    public void TheExtrasOfOneSheetHaveFewDiameters(int seed)
+    {
+        var p = RandomBuilding.Make(seed, new()).Live; Pipeline.Detail(p, Urim.Default, new List<string>());
+        SlabFloorDesign Raft(int max) { var r = Urim.Default.For(p.Info).Copy(); r.ExtraDiaMax = max; return SlabDesign.Run(p, r, null, fl => fl.Lowest).Single(); }
+        static int Kinds(SlabFloorDesign f) => f.Sets.Where(x => x.Role == SlabSet.Extra && x.Layer == SlabLayer.Bottom).Select(x => x.Dia).Distinct().Count(); static int Low(SlabFloorDesign f) => f.Needs.Count(x => x.Prov < x.Need - 0.5);
+        var all = Raft(0); var few = Raft(2); Assert.True(Kinds(all) > 2); Assert.Equal(2, Kinds(few)); Assert.True(Low(few) <= Low(all)); Assert.InRange(few.Weight, all.Weight * 0.98, all.Weight * 1.05);
+    }
 }

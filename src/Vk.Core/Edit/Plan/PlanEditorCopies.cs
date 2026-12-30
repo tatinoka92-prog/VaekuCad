@@ -141,15 +141,15 @@ public sealed partial class PlanEditor
         var res = new List<(P2 A, P2 B, int Spans)>(); var hold = Lv.Els.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Poly.Count >= 3).ToList(); var busy = Lv.Els.Where(e => (e.Cat == Cat.Beam && !e.Below || e.Cat == Cat.Wall) && (e.B - e.A).Len > 1).ToList();
         foreach (var g in S.Live.Grids.Where(g => g.C is null && (g.B - g.A).Len > 1 && (g.Tower.Length == 0 || Level.Tower.Length == 0 || g.Tower == Level.Tower)))
         {
-            var u = (g.B - g.A).Unit; var at = new List<(double S, bool Wall)>();
+            var u = (g.B - g.A).Unit; var at = new List<(double S, bool Wall, double H)>();
             foreach (var e in hold)
-                if (e.Cat == Cat.Column) { double s = (e.A - g.A).Dot(u); var q = g.A + u * s; if (Geo.Inside(e.Poly, q) || Geo.DistToPoly(e.Poly, q) < BeamB / 2) at.Add((s, false)); }
+                if (e.Cat == Cat.Column) { double s = (e.A - g.A).Dot(u); var q = g.A + u * s; if (Geo.Inside(e.Poly, q) || Geo.DistToPoly(e.Poly, q) < BeamB / 2) at.Add((s, false, e.Poly.Max(v => Math.Abs((v - q).Dot(u))))); }
                 else if (Analysis.CurveAxis.Of(e.E) is null && (e.B - e.A).Len is var l and > 1)
                 {
-                    var d = (e.B - e.A) / l; double cr = u.Cross(d); if (Math.Abs(cr) < 0.17) continue; double s = (e.A - g.A).Cross(d) / cr, t = (e.A - g.A).Cross(u) / cr; if (t > -e.E.B && t < l + e.E.B) at.Add((s, true));
+                    var d = (e.B - e.A) / l; double cr = u.Cross(d); if (Math.Abs(cr) < 0.17) continue; double s = (e.A - g.A).Cross(d) / cr, t = (e.A - g.A).Cross(u) / cr; if (t > -e.E.B && t < l + e.E.B) at.Add((s, true, e.E.B / 2 / Math.Abs(cr)));
                 }
-            // kolona dhe muri në të njëjtin vend: një mbështetje
-            var on = new List<(double S, bool Wall)>(); foreach (var x in at.OrderBy(x => x.S)) if (on.Count > 0 && x.S - on[^1].S < 600) { if (on[^1].Wall && !x.Wall) on[^1] = x; } else on.Add(x);
+            // kolona dhe muri në të njëjtin vend, a me më pak se 30 cm mes faqeve: një mbështetje
+            var on = new List<(double S, bool Wall, double H)>(); foreach (var x in at.OrderBy(x => x.S)) if (on.Count > 0 && (x.S - on[^1].S < 600 || x.S - on[^1].S - x.H - on[^1].H < 300)) { if (on[^1].Wall && !x.Wall) on[^1] = x; } else on.Add(x);
             int n = 0; double from = 0; void End(double to) { if (n > 0) res.Add((g.A + u * from, g.A + u * to, n)); n = 0; }
             for (int i = 0; i + 1 < on.Count; i++)
             {

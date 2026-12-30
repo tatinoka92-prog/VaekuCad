@@ -85,9 +85,10 @@ public static partial class PlanLevels
             }
             case Cat.Beam: return Math.Abs(Math.Max(q.P1.Z, q.P2.Z) - Math.Max(o.P1.Z, o.P2.Z)) < 300 && Along(q, o);
             case Cat.Slab or Cat.Stair:
-                if (q.Outline.Count < 3 || o.Outline.Count < 3 || Math.Abs(Lo(q) - Lo(o)) > 300) return false;
+                // kuota nga konturi: P1 dhe P2 e një solete janë 0 sa herë që ajo është vizatuar këtu
+                if (q.Outline.Count < 3 || o.Outline.Count < 3 || Math.Abs(q.Outline.Min(v => v.Z) - o.Outline.Min(v => v.Z)) > 300) return false;
                 var a = q.Outline.Select(v => v.XY).ToList(); var b = o.Outline.Select(v => v.XY).ToList();
-                return Geo.Inside(b, Geo.Centroid(a)) || Geo.Inside(a, Geo.Centroid(b));
+                return StairPlan.Common(a, b) > 0.3 * Math.Min(Math.Abs(Geo.Area(a)), Math.Abs(Geo.Area(b)));
             default: return false;
         }
         static bool Along(Element q, Element o)

@@ -11,6 +11,10 @@ public sealed record CheckLine(string Name, string Ref, string Value, string Lim
 {
     /// <summary>Kalon me vërejtje: një rekomandim i normës që nuk plotësohet ose forcat që mungojnë. Nuk e bën elementin "nuk kalon", por del portokalli.</summary>
     public bool Warn { get; init; }
+    /// <summary>Sa e mbush seksionin, tokën ose pilotën kjo kërkesë (1 = plot); 0 = rreshti mat hekurin ose një rregull, jo përmasat.</summary>
+    public double Use { get; init; }
+    /// <summary>Emri i shkurtër i <see cref="Use"/> në listën e rezultateve: "M", "shpimi", "ulja l/d", "toka"….</summary>
+    public string UseBy { get; init; } = "";
     /// <summary>"✓" kalon, "!" kalon me vërejtje, "✗" nuk kalon.</summary>
     public string Sign => !Ok ? "✗" : Warn ? "!" : "✓";
     /// <summary>"→ ç'duhet bërë" te rreshtat që nuk kalojnë dhe te vërejtjet.</summary>
@@ -60,6 +64,9 @@ public sealed class ElementCheck
     /// kodi. 0 kur nuk ka forca. Mbi 1 seksioni duhet rritur; hekuri i vendosur matet veç te <see cref="BarUse"/>.
     /// </summary>
     public double Use { get; set; }
+    /// <summary>Shfrytëzimi i çdo elementi, kur rreshti ka disa (pilotat e një tipi); përndryshe <see cref="Use"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Dictionary<string, double>? Each { get; set; }
+    public double UseOf(string id) => Each is not null && Each.TryGetValue(id, out double u) ? u : Use;
     /// <summary>Çfarë e jep shfrytëzimin e seksionit: "νd", "N + M", "M sipër, I", "V"…</summary>
     public string UseBy { get; set; } = "";
     /// <summary>Kërkesa ndaj hekurit të vendosur (1 = plot); armimi automatik është pothuaj gjithmonë afër 1.</summary>
@@ -176,6 +183,7 @@ public static class Checker
         {
             res.AddRange(Stairs(p, r).Where(c => ids is null || c.Ids.Any(ids.Contains)));
         }
+        foreach (var ec in res.Where(c => c.Cat is Cat.Slab or Cat.Foundation or Cat.Stair)) foreach (var l in ec.Lines.Where(l => l.Use > 0)) ec.Uses(l.Use, l.UseBy);
         return res;
     }
 
@@ -315,6 +323,8 @@ public static class Checker
     static IEnumerable<ElementCheck> Piles(VkProject p, Urim r)
     {
         var (piles, caps) = PileDesign.Run(p, r);
+        // sa mban secila pilotë më vete: ajo nën radier sipas vendit të saj, ajo nën kokë sipas pilotës më të ngarkuar të kokës
+        var capped = new Dictionary<string, double>(); foreach (var cd in caps.Where(c => c.PileCapacity > 0)) foreach (var id in cd.PileIds) capped[id] = cd.PileN / cd.PileCapacity;
         foreach (var pd in piles)
         {
             var at = pd.At.Count > 0 ? pd.At[0] : new P2(0, 0);
@@ -326,11 +336,12 @@ public static class Checker
                 Provided = $"{pd.NHead}Ø{pd.Dia:0} + spirale Ø{pd.DSp:0}/{Num.Cm5(pd.SCr)}/{Num.Cm5(pd.S)}", AsReq = pd.AsHead, AsProv = asP,
             };
             ec.Ids.AddRange(pd.Ids);
+            ec.Each = pd.Ids.Select(id => (Id: id, U: pd.Acts.TryGetValue(id, out var a) ? Math.Max(pd.Allow > 0 ? a.Serve / pd.Allow : 0, a.N / Math.Max(pd.NRd, 1)) : capped.GetValueOrDefault(id))).Where(x => x.U > 0).ToDictionary(x => x.Id, x => x.U);
             ec.Lines.Add(new("Gjatësoret", "EC2 9.8.5 tab. 9.6N", $"{asP:0} mm²", $"≥ {pd.AsHead:0} mm²", asP >= pd.AsHead - 1));
             if (pd.NEd > 0)
-                ec.Lines.Add(new("NEd ≤ NRd", "EC2 2.4.2.5", $"{pd.NEd:0} kN", $"≤ {pd.NRd:0} kN", pd.NEd <= pd.NRd, pd.NEd > pd.NRd ? "rrit D" : ""));
+                ec.Lines.Add(new("NEd ≤ NRd", "EC2 2.4.2.5", $"{pd.NEd:0} kN", $"≤ {pd.NRd:0} kN", pd.NEd <= pd.NRd, pd.NEd > pd.NRd ? "rrit D" : "") { Use = pd.NEd / Math.Max(pd.NRd, 1), UseBy = "N" });
             if (pd.Serve > 0 && pd.Allow > 0)
-                ec.Lines.Add(new("Aftësia e pilotës (shfrytëzim)", "EC7 7.6.2", $"{pd.Serve:0} kN" + (pd.Midas ? "" : " (nga planet)"), $"≤ {pd.Allow:0} kN", pd.Serve <= pd.Allow + 0.5, pd.Serve > pd.Allow + 0.5 ? "shto pilota, zgjati ose ndrysho aftësinë sipas raportit (RP-08)" : ""));
+                ec.Lines.Add(new("Aftësia e pilotës (shfrytëzim)", "EC7 7.6.2", $"{pd.Serve:0} kN" + (pd.Midas ? "" : " (nga planet)"), $"≤ {pd.Allow:0} kN", pd.Serve <= pd.Allow + 0.5, pd.Serve > pd.Allow + 0.5 ? "shto pilota, zgjati ose ndrysho aftësinë sipas raportit (RP-08)" : "") { Use = pd.Serve / pd.Allow, UseBy = "aftësia e pilotës" });
             if (pd.NEdMin < 0) ec.Lines.Add(new("Tërheqja nga tërmeti", "EC2 9.8.5", $"{-pd.NEdMin:0} kN", $"≤ {pd.NLow * Urim.Area(pd.Dia) * r.Fyd / 1000:0} kN", -pd.NEdMin <= pd.NLow * Urim.Area(pd.Dia) * r.Fyd / 1000 + 0.5, "shto gjatësore (RP-01)"));
             yield return ec;
         }
@@ -347,13 +358,16 @@ public static class Checker
             ec.Ids.AddRange(cd.Ids);
             if (cd.Piles.Count > 1)
                 ec.Lines.Add(new("Këndi i shtyllës", "EC2 6.5 (Blévot)", $"{cd.ThetaMin:0}°", $"≥ {r.CapThetaMin:0}°", cd.ThetaMin >= r.CapThetaMin - 0.05, "rrit h"));
-            ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.Ratio(cd.NodeRatio), "≤ 1.00", cd.NodeRatio <= 1, cd.NodeFix));
+            ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.Ratio(cd.NodeRatio), "≤ 1.00", cd.NodeRatio <= 1, cd.NodeFix) { Use = cd.NodeRatio, UseBy = "nyjet" });
             if (cd.Piles.Count > 1 && cd.Columns.Count > 0)
-                ec.Lines.Add(new("Prerja te faqja e kolonës", "EC2 6.2.2(6)", Num.Ratio(cd.VRatio), "≤ 1.00", cd.VRatio <= 1, "rrit h"));
+                ec.Lines.Add(new("Prerja te faqja e kolonës", "EC2 6.2.2(6)", Num.Ratio(cd.VRatio), "≤ 1.00", cd.VRatio <= 1, "rrit h") { Use = cd.VRatio, UseBy = "V" });
             if (cd.PileCapacity > 0)
-                ec.Lines.Add(new("Aftësia e pilotës", "EC7 7.6.2", $"{cd.PileN:0} kN", $"≤ {cd.PileCapacity:0} kN", cd.PileN <= cd.PileCapacity + 0.5, "shto pilota ose zgjati"));
+                ec.Lines.Add(new("Aftësia e pilotës", "EC7 7.6.2", $"{cd.PileN:0} kN", $"≤ {cd.PileCapacity:0} kN", cd.PileN <= cd.PileCapacity + 0.5, "shto pilota ose zgjati") { Use = cd.PileN / cd.PileCapacity, UseBy = "aftësia e pilotës" });
+            // momenti që pilotat nuk e mbajnë (një pilotë ose një rresht i vetëm) thuhet më vete, jo si mungesë hekuri
+            var off = cd.Warnings.Where(w => w.Contains("nuk mbahet nga pilotat")).ToList();
+            if (off.Count > 0) ec.Lines.Add(new("Momenti mbi pilotat", "EC2 9.8.1(3), EC8 5.8.2", "nuk mbahet", "mbahet", false, string.Join("; ", off)));
             if (cd.Fail && ec.Lines.All(l => l.Ok))
-                ec.Lines.Add(new("Brezat / As,min", "EC2 9.8.1", "jo", "po", false, string.Join("; ", cd.Warnings)));
+                ec.Lines.Add(new("Brezat / As,min", "EC2 9.8.1", "jo", "po", false, string.Join("; ", cd.Warnings.Except(off))));
             yield return ec;
         }
     }
@@ -387,12 +401,12 @@ public static class Checker
                     double pv = Urim.Area(fd.DiaV) * 1000 / fd.SV;
                     ec.Lines.Add(new(fd.IsStrip ? "As tërthore" : "As poshtë v", "EC2 9.8.2.1 / 9.3.1.1", $"{pv:0} mm²/m", $"≥ {fd.AsReqV:0} mm²/m", pv >= fd.AsReqV - 1, $"duhen {fd.AsReqV:0} mm²/m"));
                 }
-                ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaSls:0} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat"));
+                ec.Lines.Add(new("Presioni i tokës", "EC7 6.5.2, Aneksi D", $"{fd.SigmaSls:0} kN/m²", $"≤ {fd.SigmaAllow:0} kN/m²", fd.SigmaSls <= fd.SigmaAllow + 0.5, "rrit përmasat") { Use = fd.SigmaSls / Math.Max(fd.SigmaAllow, 1), UseBy = "toka" });
                 if (fd.Turn.Length > 0) ec.Lines.Add(new("Përmbysja", "EC7 6.5.4", fd.Turn, "e ≤ B/3 (tërmeti 0.45·B)", false, "rrit përmasat ose lidhe me trarë"));
-                ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.Ratio(fd.VRatio), "≤ 1.00", fd.VRatio <= 1, "rrit h"));
+                ec.Lines.Add(new("Prerja në d nga faqja", "EC2 6.2.2", Num.Ratio(fd.VRatio), "≤ 1.00", fd.VRatio <= 1, "rrit h") { Use = fd.VRatio, UseBy = "V" });
                 if (!fd.IsStrip)
                 {
-                    ec.Lines.Add(new("Shpimi", "EC2 6.4.4(2)", Num.Ratio(fd.PunchRatio), "≤ 1.00", fd.PunchRatio <= 1, "rrit h"));
+                    ec.Lines.Add(new("Shpimi", "EC2 6.4.4(2)", Num.Ratio(fd.PunchRatio), "≤ 1.00", fd.PunchRatio <= 1, "rrit h") { Use = fd.PunchRatio, UseBy = "shpimi" });
                     ec.Lines.Add(new($"Fitilat Ø{fd.StarterDia:0} në shtypje", "EC2 8.4.4", $"{Num.Cm(fd.StarterAvail)} cm", $"≥ {Num.Cm(fd.StarterLb)} cm",
                                      fd.StarterAvail >= fd.StarterLb - 0.5, "rrit h"));
                     if (fd.AnchorRatio > 0) ec.Lines.Add(new("Ankorimi i shufrave poshtë", "EC2 9.8.2.2", Num.Ratio(fd.AnchorRatio), "≤ 1.00", fd.AnchorRatio <= 1.005, "Ø më i vogël ose më dendur"));
@@ -637,7 +651,8 @@ public static class Checker
         var ending = s.Storeys.SelectMany(t => t.Long).Distinct()
                       .Where(x => { double top = x.Curve.Max(q => q.Z); return top <= st.Z1 + 1 && top > st.Z1 - st.JointDepth; })
                       .Where(x => x.Origin.Length > 0 || !Columns.LappedAtTop(s, x)).ToList();
-        if (ending.Count > 0)
+        // maja e lirë (asgjë nuk e takon kolonën lart) nuk ka nyje: momenti aty është zero dhe shufrat vetëm mbyllen
+        if (ending.Count > 0 && !(st.Free && i == s.Storeys.Count - 1))
         {
             double anc = ending.Min(x => LengthAbove(x.Curve, st.Z1 - st.JointDepth));
             double kt = Capacity.TensionAnchorage(st.Col.Req), need = Num.Up(kt * Columns.InJoint(r, st).Anchorage(dMax), 10);
@@ -952,10 +967,12 @@ public static class Checker
             }
         }
         string Part(double lcl) => st.Mid.Count > 0 ? $", lcl = {lcl / 10:0} cm te trau i ndërmjetëm" : "";
+        // kolona e shkurtër mes themelit dhe trarit lidhës shmanget (EC8 5.8.2(1)P): stafat a seksioni nuk e zgjidhin
+        string stub = i == 0 && s.SupportKind == "themel" && s.WallBelow is null && st.Clear().Min(q => q.Z1 - q.Z0) is var lc && lc < 3 * st.Sec.MaxDim ? $"kolonë e shkurtër ({lc / 10:0} cm) mes themelit dhe trarit: ule trarin deri te themeli ose ngrije themelin (EC8 5.8.2(1)P)" : "";
         if (crit is { } c)
             ec.Lines.Add(new(c.Midas ? $"Prerja nga analiza VEd (drejtimi {c.Dir}, cotθ = {c.Cot:0.0})"
                     : $"Prerja nga kapaciteti VEd = γRd·ΣMRc/lcl (drejtimi {c.Dir}{Part(c.Lcl)}, γRd = {r.GammaRdShear:0.0}, cotθ = {c.Cot:0.0})", c.Midas ? "EC2 6.2.3" : code,
-                $"VRd = {c.VRd:0} kN", $"≥ VEd = {c.V:0} kN", c.VRd >= c.V - 0.5, "ul hapin e stafave në zonat kritike, shto stafa të brendshme ose rrit seksionin"));
+                $"VRd = {c.VRd:0} kN", $"≥ VEd = {c.V:0} kN", c.VRd >= c.V - 0.5, stub.Length > 0 ? stub : "ul hapin e stafave në zonat kritike, shto stafa të brendshme ose rrit seksionin"));
         if (inner is { } w)
             ec.Lines.Add(new($"Prerja në mes të katit, s = {w.S / 10:0.#} cm (drejtimi {w.Dir}{(w.Midas ? ", VEd nga analiza" : "")}{Part(w.Lcl)}, cotθ = {w.Cot:0.0})", w.Midas ? "EC2 6.2.3" : code,
                 $"VRd = {w.VRd:0} kN", $"≥ VEd = {w.V:0} kN", w.VRd >= w.V - 0.5, "ul hapin e stafave në mes të katit"));
@@ -1463,8 +1480,9 @@ public static class Checker
             ec.Lines.Add(new($"Ankorimi poshtë te skaji {imj[g.Key ? 0 : 2]} (Ø{w.Bar.Dia:0}, σsd = {100 * w.Use:0}% fyd, α1 = {w.Alpha1:0.0}; horizontalja + këmba)", r.Class == Ductility.DCH ? "EC2 9.2.1.4, EC8 5.6.1(3)P" : "EC2 9.2.1.4, 8.4.4",
                 $"{w.Have:0} mm", $"≥ {w.Need:0} mm", w.Ok, "përdor Ø më të vogël, më shumë shufra poshtë ose mbështetje më të gjerë"));
         }
-        // EC8 5.6.2.2(2): Ø i shufrave që kalojnë nëpër nyjen me kolonën
-        for (int j = 0; j < 3; j += 2)
+        // EC8 5.6.2.2(2): Ø i shufrave që kalojnë nëpër nyjen me kolonën. Trarët e themelit llogariten me kapacitetin e kolonave (4.4.2.6) dhe nuk
+        // plastifikohen: për ta vlejnë rregullat e EC2 (5.8.1(2)P)
+        for (int j = 0; j < 3 && !Rules.BeamDetailer.OnSoil(ln); j += 2)
         {
             var sup = j == 0 ? sp.Left : sp.Right;
             if (sup is null || sup.Kind != SupportKind.Column) continue;
@@ -1478,7 +1496,17 @@ public static class Checker
             double dPass = lng.Where(x => x.Part != BeamPart.Side && x.Curve.Min(c => ln.SOf(c)) < sup.S + sup.W / 2 - 1 && x.Curve.Max(c => ln.SOf(c)) > sup.S - sup.W / 2 + 1)
                               .Select(x => x.Dia).DefaultIfEmpty(0).Max();
             if (dPass <= 0) continue;
-            ec.Lines.Add(new($"Ø nëpër nyjen {(sup.Grid.Length > 0 ? sup.Grid : SupportName(p, ln, sup) is { Length: > 0 } atName ? atName : $"te {imj[j]}")} (hc = {sup.W / 10:0} cm, νd = {nud:0.00})", "EC8 5.6.2.2(2)", $"Ø{dPass:0}", $"≤ Ø{dmax:0.0}",
+            // pa forca nga analiza νd merret 0; kur Ø kalon me N nga G, mbetet vërejtje derisa të vijnë forcat
+            string nuBy = "";
+            if (dPass > dmax + 0.05 && Beams.NuDead(p, sup, ln.TopAtSupport(sup), r) is { } nug)
+            {
+                double dg = Eurocode.JointBarMax(sup.W, BeamAnchor.In(r, ln, sup).Fck, r.Fyk, r.Class == Ductility.DCH, interior, rc / rmax, nug); if (dPass > dg + 0.05) { (nud, dmax, nuBy) = (nug, dg, " nga G"); goto put; }
+                ec.Lines.Add(new($"Ø nëpër nyjen {(sup.Grid.Length > 0 ? sup.Grid : SupportName(p, ln, sup) is { Length: > 0 } an ? an : $"te {imj[j]}")} (hc = {sup.W / 10:0} cm, νd = {nug:0.00} nga G)", "EC8 5.6.2.2(2)", $"Ø{dPass:0}", $"≤ Ø{dg:0.0}",
+                    true, "vlerësim me ngarkesën e përhershme; konfirmohet me forcat e MIDAS-it") { Warn = true });
+                continue;
+            }
+            put:
+            ec.Lines.Add(new($"Ø nëpër nyjen {(sup.Grid.Length > 0 ? sup.Grid : SupportName(p, ln, sup) is { Length: > 0 } atName ? atName : $"te {imj[j]}")} (hc = {sup.W / 10:0} cm, νd = {nud:0.00}{nuBy})", "EC8 5.6.2.2(2)", $"Ø{dPass:0}", $"≤ Ø{dmax:0.0}",
                 dPass <= dmax + 0.05, $"Ø{new[] { 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32, 40 }.LastOrDefault(d => d <= dmax + 0.05, 8)} ose më i vogël, ose kolonë më e thellë / beton më i fortë"));
         }
         // mbivendosjet e copave që takohen në këtë hapësirë (ose mbi mbështetjen e majtë)
@@ -1546,7 +1574,8 @@ public static class Checker
             ec.Lines.Add(new($"Hapi i stafave në zonën kritike (lcr = {lcr / 10:0} cm)", dch ? "EC8 5.5.3.1.3(6)" : "EC8 5.4.3.1.2(6)",
                 $"{cg:0} mm", $"≤ {sc:0} mm", cg <= sc + 5, $"stafa Ø{dst}/{Num.Down(sc, 25) / 10:0.#} në skajet e trarit"));
         ec.Lines.Add(new("Hapi i stafave në mes", "EC2 9.2.2(6)", $"{ng:0} mm", $"≤ {sn:0} mm", ng <= sn + 5, $"stafa Ø{dst}/{Num.Down(sn, 25) / 10:0.#} në mes"));
-        ec.Lines.Add(new("Stafa e parë nga faqja", "EC8 5.4.3.1.2(6)", $"{first:0} mm", "≤ 50 mm", first <= 55, "stafa e parë 5 cm nga faqja e kolonës"));
+        ec.Lines.Add(new("Stafa e parë nga faqja", "EC8 5.4.3.1.2(6)", $"{first:0} mm", "≤ 50 mm",
+            first <= 55 || xsS.Count == 1 && sp.Face1 - sp.Face0 <= 150, "stafa e parë 5 cm nga faqja e kolonës"));       // drita ≤ 15 cm: një stafë në mes, dy do të ishin ngjitur
         // EC2 9.2.2(8): degët e stafave në gjerësi ≤ 0.75d ≤ 600 mm
         var legV = drawn ? new List<double>() : spSt.Where(x => x.Part == BeamPart.Stirrup && x.Curve.Count >= 4)
                        .SelectMany(x => { var vs = x.Curve.Select(c => ln.VOf(c)).ToList(); return new[] { Math.Round(vs.Min() / 5) * 5, Math.Round(vs.Max() / 5) * 5 }; })
@@ -1884,7 +1913,7 @@ public static class Checker
         int faces = grp.Keys.Count(k => k[0] == 'V');
         ec.Lines.Add(new("Rrjetë në të dy faqet", "EC2 9.6.2 / praktika", faces.ToString(), "2", faces >= 2 || t < 160, "vendos rrjetën edhe në faqen tjetër"));
         ec.Lines.Add(new("ρv vertikal", "EC2 9.6.2(1)", $"{100 * asv / (t * 1000):0.00}%", "0.20% – 4%", asv >= vmin - 1 && asv <= 0.04 * t * 1000,
-            $"vertikal: duhen {vmin:0} mm²/m (p.sh. {Mesh(vmin / 2, Math.Min(3 * t, 400))} në çdo faqe)"));
+            asv > 0.04 * t * 1000 ? "hekuri vertikal kalon 4% të seksionit: zmadho trashësinë e murit" : $"vertikal: duhen {vmin:0} mm²/m (p.sh. {Mesh(vmin / 2, Math.Min(3 * t, 400))} në çdo faqe)"));
         // DCH: të dyja rrjetat ≤ min(250, 25Ø)
         double dw = mesh.Select(x => x.Dia).DefaultIfEmpty(10).Min(); bool hs = r.Class == Ductility.DCH;
         double lv = hs ? WallDesign.BodyMax(t, r.Class, dw) : Math.Min(3 * t, 400), lh = hs ? Math.Min(250, 25 * dw) : 400;
@@ -1901,6 +1930,9 @@ public static class Checker
         {
             ec.Lines.Add(new("Hapi vertikal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.2(3)", $"{sv:0} mm", $"≤ {lv:0} mm", sv <= lv + 5, "ul hapin vertikal"));
             double hneed = Math.Max(0.25 * asv, hs ? vmin : hminAbs);      // DCH: ρh ≥ 0.2 %, si vertikalet
+            // pjesët e murit që janë krejt koloncina: edhe krahët e stafave në të dyja faqet janë hekur horizontal
+            if (cut is { Count: > 0 } && !cut.Any(x => x.Part == WallPart.Vert || x.Part == WallPart.Starter && x.Group == 3) && src.Rebar.Where(x => x.Part == WallPart.Hoop && x.Count > 1 && x.Spacing > 0).ToList() is { Count: > 0 } legs)
+                ash += legs.Min(x => 2 * Urim.Area(x.Dia) * 1000 / x.Spacing);
             ec.Lines.Add(new("Asw horizontal", hs ? "EC8 5.5.3.4.5(13)" : "EC2 9.6.3(1)", $"{ash:0} mm²/m", $"≥ {hneed:0} mm²/m", ash >= hneed - 1,
                 $"horizontal: duhen {hneed:0} mm²/m (p.sh. {Mesh(hneed / 2, 400)} në çdo faqe)"));
             ec.Lines.Add(new("Hapi horizontal", hs ? "EC8 5.5.3.4.5(15)" : "EC2 9.6.3(2)", $"{sh:0} mm", $"≤ {lh:0} mm", sh <= lh + 5, "ul hapin horizontal"));

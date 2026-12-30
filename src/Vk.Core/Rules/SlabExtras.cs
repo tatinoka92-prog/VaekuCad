@@ -26,6 +26,24 @@ public static class SlabExtras
         => per == 1 ? sp / 2 : Quarters(sp, mesh, d, clear) ? sp * (q == 0 ? 0.25 : 0.75) : sp * (q == 0 ? 1 / 3.0 : 2 / 3.0);
 
     /// <summary>
+    /// Nga diametrat e përdorur (me peshën e secilit) ata <paramref name="n"/> që e rrisin më pak hekurin kur çdo shtesë merr të parin që është ≥ i saji.
+    /// Më i madhi mbetet gjithmonë.
+    /// </summary>
+    public static double[] Few(IReadOnlyList<(double D, double Kg)> used, int n)
+    {
+        var all = used.OrderBy(x => x.D).ToList(); if (all.Count <= n || n < 1) return all.Select(x => x.D).ToArray(); var best = new[] { all[^1].D }; double low = double.MaxValue;
+        void Next(int from, List<double> have)
+        {
+            if (have.Count == n - 1)
+            {
+                var set = have.Append(all[^1].D).ToArray(); double kg = all.Sum(x => { double d = set.First(q => q >= x.D); return x.Kg * d * d / (x.D * x.D); }); if (kg < low - 1e-6) (low, best) = (kg, set); return;
+            }
+            for (int i = from; i < all.Count - 1; i++) Next(i + 1, have.Append(all[i].D).ToList());
+        }
+        Next(0, new()); return best;
+    }
+
+    /// <summary>
     /// Shtesa më e lehtë që jep <paramref name="extra"/> mm²/m dhe nxë: më parë diametrat e zakonshëm, pastaj më të trashët. Kur asnjë nuk mjafton,
     /// ajo me më shumë hekur ndër ato që nxënë: kontrolli tregon sa mungon.
     /// </summary>

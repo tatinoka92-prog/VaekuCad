@@ -47,16 +47,21 @@ public static class SlabZones
 
     static List<Sup> Supports(PlanSheet.SlabEl s, IEnumerable<PlanSheet.CutEl> supports, List<(double Ang, P2 A, P2 U)> ax)
     {
-        var res = new List<Sup>(); bool Solid(P2 q) => (Geo.Inside(s.Outer, q) || Geo.DistToPoly(s.Outer, q) < 50) && !s.Holes.Any(h => Geo.Inside(h, q));
+        var res = new List<Sup>(); var round = new List<Sup>(); bool Solid(P2 q) => (Geo.Inside(s.Outer, q) || Geo.DistToPoly(s.Outer, q) < 50) && !s.Holes.Any(h => Geo.Inside(h, q));
         foreach (var c in supports)
         {
-            var q = c.Poly; if (q.Count is < 3 or > 12) continue;                      // rrethi nuk ka kënd
+            var q = c.Poly;
+            // kolona e rrumbullakët nuk ka kënd: merr atë të akseve ku qëndron
+            if (c.Column && q.Count > 12 && Solid(c.C) && ax.Where(x => Math.Abs((c.C - x.A).Dot(x.U.Perp)) < 300).ToList() is { Count: > 0 } on && on.All(x => Turn(x.Ang, on[0].Ang) <= 3)) round.Add(new(c.C, q.Max(v => (v - c.C).Len), on[0].Ang, 1, true));
+            if (q.Count is < 3 or > 12) continue;
             var (a, b) = Enumerable.Range(0, q.Count).Select(i => (A: q[i], B: q[(i + 1) % q.Count])).MaxBy(e => (e.B - e.A).Len); double len = (b - a).Len, ang = Snap(Deg(b - a), ax);
             if (c.Column) { if (Solid(c.C)) res.Add(new(c.C, q.Max(v => (v - c.C).Len), ang, 1, true)); continue; }
             // muri: pesha e shpërndarë në gjatësi, deri sa një kolonë
             if (len < 1000) continue; int n = Math.Max(1, (int)(len / 1000)); double w = Math.Min(1, len / 6000) / n; var off = c.C - (a + b) / 2;
             for (int i = 0; i < n; i++) { var p = a + (b - a) * ((i + 0.5) / n) + off; if (Solid(p)) res.Add(new(p, 0, ang, w, false)); }
         }
+        // akset rrezore japin nga një kënd për çdo kolonë: ato nuk vendosin
+        if (round.Count > 0 && round.All(x => Turn(x.Ang, round[0].Ang) <= 3)) res.AddRange(round);
         return res;
     }
 

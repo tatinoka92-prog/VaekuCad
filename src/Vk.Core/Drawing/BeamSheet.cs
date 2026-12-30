@@ -889,11 +889,19 @@ public static class BeamSheet
                 if (sp.Sloped || sp.Right is null) LevelTag(d, new P2(X(f1) - 1.2, yt), sp.TopAt(f1), HA.Right);
             }
         // ---- prerjet: shenjat mbi tra, si Objekti D (numri pranë vijës së kuqe)
-        foreach (var c in cutsHere)
+        // hapësira shumë e shkurtër: e njëjta prerje del një herë; dy prerje të ndryshme e marrin numrin nga jashtë
+        var near = cutsHere.OrderBy(c => c.S).ToList(); double Wide(CutAt c) => TextMetrics.Width(cutNo(c.No).ToString(), 2.2, true) + 1.6;
+        var once = new List<CutAt>(); foreach (var c in near) if (!once.Any(o => o.Span == c.Span && cutNo(o.No) == cutNo(c.No) && X(c.S) - X(o.S) < 2 * Wide(c))) once.Add(c);
+        var lefts = new Dictionary<CutAt, bool>();
+        for (int i = 0; i < once.Count; i++) lefts[once[i]] = !(i > 0 && X(once[i].S) - X(once[i - 1].S) < Wide(once[i])) && (NoLeft(once[i]) || i + 1 < once.Count && X(once[i + 1].S) - X(once[i].S) < Wide(once[i]));
+        // numri djathtas i njërës dhe ai majtas i tjetrës nuk zënë dot të njëjtën hapësirë
+        for (int i = once.Count - 2; i >= 0; i--)
+            if (!lefts[once[i]] && lefts[once[i + 1]] && X(once[i + 1].S) - X(once[i].S) < Wide(once[i]) + Wide(once[i + 1]) - 0.8 && (i == 0 || X(once[i].S) - X(once[i - 1].S) >= Wide(once[i]))) lefts[once[i]] = true;
+        foreach (var c in once)
         {
             double yc = Y(c.Span.Off);
             d.L(new P2(X(c.S), yc - 0.6), new P2(X(c.S), yc + 3.0), Layers.Bar);
-            string no = cutNo(c.No).ToString(); bool left = NoLeft(c);
+            string no = cutNo(c.No).ToString(); bool left = lefts[c];
             d.T(new P2(X(c.S) + (left ? -0.7 : 0.7), yc + 0.6), 2.2, no, Layers.Bar, left ? HA.Right : HA.Left, VA.Bottom, 0, true);
         }
 
@@ -1016,6 +1024,8 @@ public static class BeamSheet
         for (int i = top.Count - 1; i >= 0; i--) topRows.Add(new() { top[i] });
         for (int i = top2.Count - 1; i >= 0; i--) topRows.Add(new() { top2[i] });
         Pack(topRows, topX, X, W, true); Pack(topRows, Fits(BeamPart.TopFit), X, W, true);
+        // rreshti i parë mbi tra: vend edhe për gjatësinë që del nën kuotën e mbivendosjes
+        if (topRows.Count > 0 && topRows[0].Any(pc => pc.Part != BeamPart.TopExtra && LapOf(pc, top, top2) is { } lp && UnderLap(lp, X(Math.Max(pc.A, W(pc).Lo)), X(Math.Min(pc.B, W(pc).Hi)), TextMetrics.Width(Num.Cm(pc.B - pc.A), 1.8)))) yt0 += 3;
         for (int i = 0; i < topRows.Count; i++)
             foreach (var pc in topRows[i]) PieceRow(d, pc, yt0 + i * RowP, X, k, -1, seg, W(pc), Verts(top.Concat(top2)), LapOf(pc, top, top2));
         LapDims(d, top, i => yt0 + (top.Count - 1 - i) * RowP, X, es, W); LapDims(d, top2, i => yt0 + (top.Count + top2.Count - 1 - i) * RowP, X, es, W);
@@ -1184,6 +1194,9 @@ public static class BeamSheet
         var lab = LabelOf(pc);
         double lx = LabelLeft(pc, x0, x1, cut0, cut1), lw = TextMetrics.Width(lab, TH);
         lx = Clear(lx, 4.6, lw, x0, x1, verts);
+        // trau fare i shkurtër: teksti më i gjatë se shufra do të binte mbi këmbët që ngrihen – del djathtas shufrës, ku rreshti është bosh
+        // (bashkë me rrethin e numrit, që të mos bjerë mbi masën e këmbës së majtë)
+        if (dir > 0 && !cut0 && !cut1 && lw + 2 + 2 * 3.6 > x1 - x0 && x0 <= X(seg.S0) + 3 && x1 >= X(seg.S1) - 3) lx = x1 + 2.6 + 4.6;
         d.Bubble(new P2(lx - 2.6, y + 1.0 + TH / 2), pc.Nr, 1.9);
         d.T(new P2(lx, y + 1.0), TH, lab, Layers.Text, HA.Left, VA.Bottom);
         // gjatësia e pjesës së drejtë poshtë vijës (shtesat kanë kuotat nga aksi)
@@ -1199,6 +1212,9 @@ public static class BeamSheet
             d.T(new P2(tx, ty), 1.8, len, Layers.Text, HA.Left, VA.Top);
         }
     }
+
+    /// <summary>Gjatësia e copës nuk ka vend pas kuotës së mbivendosjes: del nën vijën e asaj kuote.</summary>
+    static bool UnderLap((double X0, double X1) q, double x0, double x1, double tw) => Math.Abs((q.X0 + q.X1 - x0 - x1) / 2) < tw / 2 + 3.2 && x1 - q.X1 < tw + 0.5;
 
     /// <summary>
     /// Skaji i majtë i një teksti mbi shufrën x0..x1 (me vend para tij për numrin), i zhvendosur sa pak të duhet që vijat

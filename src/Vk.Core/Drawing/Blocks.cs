@@ -258,6 +258,12 @@ public static class Blocks
         int longest = r.Range.Length > 0 && seg.Count > 0 ? seg.IndexOf(seg.Max()) : -1;   // brinja që ndryshon nga shufra në shufër: "var"
         string Side(int i) => i - 1 == longest ? "var" : Num.Cm5(seg[i - 1]);
         int nCrank = Enumerable.Range(2, Math.Max(0, sk.Count - 3)).Count(i => Math.Abs((sk[i] - sk[i - 1]).X) > 1 && Math.Abs((sk[i] - sk[i - 1]).Y) > 1);
+        // etiketa e kthesës mbi brinjën fqinje më të gjatë do binte mbi masën e asaj brinje
+        bool Tight(int i)
+        {
+            bool right = (sk[i + 1] - sk[i]).Len > (sk[i - 1] - sk[i - 2]).Len; int j = right ? i + 1 : i - 1; double mid = (pts[j].X + pts[j - 1].X) / 2, half = TextMetrics.Width(Side(j), 1.5) / 2 + 0.3, w = TextMetrics.Width(Num.Cm5(seg[i - 1]), 1.5);
+            return right ? Math.Max(pts[i].X, pts[i - 1].X) + 0.4 + w > mid - half : Math.Min(pts[i].X, pts[i - 1].X) - 0.4 - w < mid + half;
+        }
         for (int i = 1; i < sk.Count; i++)
         {
             double l = seg[i - 1];
@@ -270,6 +276,12 @@ public static class Blocks
             if (horiz && !crank) d.T(m + new P2(0, 0.5), 1.5, Side(i), Layers.Text, HA.Center, VA.Bottom);
             else if (crank && nCrank >= 2)
                 d.T(new P2(m.X, Math.Min(pts[i].Y, pts[i - 1].Y) - 0.4), 1.5, Num.Cm5(l), Layers.Text, HA.Center, VA.Top);
+            else if (crank && Tight(i) && Math.Abs(pts[i].X - pts[i - 1].X) > TextMetrics.Width(Num.Cm5(l), 1.5) + 1 && Math.Abs(pts[i].X - pts[i - 1].X) > 1.2 * Math.Abs(pts[i].Y - pts[i - 1].Y))
+            {
+                // kthesa e gjatë pranë një brinje të shkurtër (hekuri i shkallës që ngjitet nga pllaka te krahu): mbi brinjën fqinje s'ka vend për dy masa, prandaj rri mbi vetë kthesën
+                double sl = Math.Abs((pts[i].Y - pts[i - 1].Y) / (pts[i].X - pts[i - 1].X)); string t = Num.Cm5(l);
+                d.T(m + new P2(0, 0.5 + sl * t.Length * 0.55), 1.5, t, Layers.Text, HA.Center, VA.Bottom);
+            }
             else if (crank && (sk[i + 1] - sk[i]).Len > (sk[i - 1] - sk[i - 2]).Len)
             {
                 // thyerja pranë skajit të majtë: etiketa djathtas saj, mbi pjesën kryesore
@@ -292,6 +304,28 @@ public static class Blocks
                 // këmba/kthimi: etiketa nga brenda qelizës (këmba djathtas → majtas saj), që të mos dalë te kolona Ø
                 bool inner = m.X > cell.Center.X;
                 d.T(m + new P2(inner ? -0.6 : 0.6, 0), 1.5, Num.Cm5(l), Layers.Text, inner ? HA.Right : HA.Left, VA.Middle);
+            }
+        }
+        // dy thyerje fare pranë (brinja e shkurtër mes tyre): masat e tyre poshtë vijës largohen nga njëra-tjetra, sa të mos ngjiten
+        if (nCrank >= 2)
+        {
+            var low = Enumerable.Range(n0, d.Items.Count - n0).Where(i => d.Items[i] is Text { Va: VA.Top, Ha: HA.Center, Layer: Layers.Text }).OrderBy(i => ((Text)d.Items[i]).At.X).ToList();
+            for (int k = 0; k + 1 < low.Count; k++)
+            {
+                var a = (Text)d.Items[low[k]]; var b = (Text)d.Items[low[k + 1]]; double over = (a.Width + b.Width) / 2 + 0.5 - (b.At.X - a.At.X); if (over <= 0 || Math.Abs(a.At.Y - b.At.Y) > 1.5) continue;
+                double room = k == 0 ? a.At.X - a.Width / 2 - cell.MinX : a.At.X - a.Width / 2 - ((Text)d.Items[low[k - 1]]).At.X - ((Text)d.Items[low[k - 1]]).Width / 2 - 0.5, left = Math.Clamp(over / 2, 0, Math.Max(0, room));
+                d.Items[low[k]] = a with { At = a.At + new P2(-left, 0) }; d.Items[low[k + 1]] = b with { At = b.At + new P2(over - left, 0) };
+            }
+        }
+        // thyerja pranë një skaji të shkurtër: masa e saj largohet nga ajo e skajit
+        else if (nCrank == 1)
+        {
+            var ts = Enumerable.Range(n0, d.Items.Count - n0).Where(i => d.Items[i] is Text { Layer: Layers.Text }).ToList();
+            foreach (int i in ts.Where(i => ((Text)d.Items[i]).Ha is HA.Left or HA.Right && ((Text)d.Items[i]).Va == VA.Bottom))
+            {
+                var t = (Text)d.Items[i]; var a = Box.Empty; t.Extend(ref a); double by = 0;
+                foreach (int j in ts.Where(j => j != i)) { var b = Box.Empty; ((Text)d.Items[j]).Extend(ref b); if (!a.Overlaps(b, 0.1)) continue; by = t.Ha == HA.Right ? Math.Min(by, b.MinX - 0.4 - a.MaxX) : Math.Max(by, b.MaxX + 0.4 - a.MinX); }
+                if (by != 0 && a.MinX + by >= cell.MinX && a.MaxX + by <= cell.MaxX) d.Items[i] = t with { At = t.At + new P2(by, 0) };
             }
         }
         if (r.NoteOnly.Length > 0) CellNote(d, cell, r.NoteOnly, 1.3, n0);

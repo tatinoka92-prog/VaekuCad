@@ -99,7 +99,7 @@ public sealed partial class PlanEditor
     public PlanResult? Preview { get; private set; }
     /// <summary>Pasojat e veprimit të fundit të zbatuar.</summary>
     public PlanResult? Last { get; private set; }
-    public string Message { get; private set; } = "";
+    public string Message { get; internal set; } = "";
     public bool Busy => Base is not null || Points.Count > 0;
     VkProject? _trial;
     /// <summary>Modeli me ndryshimin që po bëhet (elementi nën maus, muri që po vizatohet) para se të vendoset; null kur nuk ka.</summary>
@@ -593,6 +593,8 @@ public sealed partial class PlanEditor
         return new PlanOp { Kind = PlanKinds.Move, Ids = ids, Dx = v.X, Dy = v.Y, Follow = Follow, Level = Level.Name, Text = $"{NameOf(els)} → {VText(v)}" };
     }
 
+    internal const string HasWall = "këtu ka tashmë mur";
+
     /// <summary>Elementi i ri deri te pika q; trau dhe muri: edhe skajet e mureve ose trarëve ku lidhen (qoshet).</summary>
     List<PlanOp> AddOps(P2 q)
     {
@@ -691,18 +693,26 @@ public sealed partial class PlanEditor
         {
             var w = Axis(a, b, WallT, Cat.Wall); var zs = WallZ(w.A, w.B); if (zs.Count == 0) return ops;
             // katet ku ka tashmë mur në këtë vend (muri i bazamentit poshtë) mbeten si janë
-            zs.RemoveAll(z => LineDraw.Walled(S.Live, w.A, w.B, z[0], z[1])); if (zs.Count == 0) { LineNote = "këtu ka tashmë mur"; return ops; }
-            ops.Add(new PlanOp { Kind = PlanKinds.AddWall, New = S.NewIds(zs.Count), Z = zs, Poly = new() { R(w.A), R(w.B) }, B = WallT, Type = Basement ? $"MUR BAZAMENTI {Cm(WallT)}" : null, Level = Level.Name, Text = $"+ mur{(Basement ? " bazamenti" : "")} t={Cm(WallT)}, {Num.F((w.B - w.A).Len / 1000, "0.00")} m{SpanText(zs)}" });
-            Corners(w.Others); _closed = false;
+            var free = zs.Select(z => LineDraw.Unwalled(S.Live, w.A, w.B, z[0], z[1])).ToList(); if (free.All(q => q.Count == 0)) { LineNote = HasWall; return ops; }
+            var ids0 = S.NewIds(free.Sum(q => q.Count)); int used = 0;
+            foreach (var g in free.Select((q, i) => (Parts: q, Z: zs[i])).Where(q => q.Parts.Count > 0).GroupBy(q => string.Join(";", q.Parts.Select(x => $"{x.A.X:0},{x.A.Y:0},{x.B.X:0},{x.B.Y:0}"))))
+                foreach (var (pa, pb) in g.First().Parts)
+                {
+                    var zg = g.Select(q => q.Z).ToList();
+                    ops.Add(new PlanOp { Kind = PlanKinds.AddWall, New = ids0.GetRange((used += zg.Count) - zg.Count, zg.Count), Z = zg, Poly = new() { R(pa), R(pb) }, B = WallT, Type = Basement ? $"MUR BAZAMENTI {Cm(WallT)}" : null, Level = Level.Name, Text = $"+ mur{(Basement ? " bazamenti" : "")} t={Cm(WallT)}, {Num.F((pb - pa).Len / 1000, "0.00")} m{SpanText(zg)}" });
+                }
+            zs = free.Select((q, i) => (q, i)).Where(q => q.q.Count > 0).Select(q => zs[q.i]).ToList(); double left = free.Where(q => q.Count > 0).Min(q => q.Sum(x => (x.B - x.A).Len)); if (left < (w.B - w.A).Len - 100) LineNote = $"vihet vetëm ku nuk ka mur: {Num.F(left / 1000, "0.00")} nga {Num.F((w.B - w.A).Len / 1000, "0.00")} m";
+            Corners(w.Others); _closed = false; List<P2>? shaft = null;
             // katër mure që mbyllen = kafaz: soletat që kalojnë brenda tij hapen; ajo poshtë dhe ajo mbi krye mbeten
             if (!Basement && LineDraw.Shaft(Lv.Els.Where(e => e.Cat == Cat.Wall && !e.Below).Select(e => Moved(e.E)), w.A, w.B, WallT) is { } pit)
             {
-                _closed = true; double lo = zs[0][0] + 300, hi = zs[^1][1] - 300; var mid = Geo.Centroid(pit); var bb = Geo.BoundsOf(pit);
+                _closed = true; shaft = pit; double lo = zs[0][0] + 300, hi = zs[^1][1] - 300; var mid = Geo.Centroid(pit); var bb = Geo.BoundsOf(pit);
                 var cut = S.Live.Of(Cat.Slab).Where(s => s.Outline.Count > 2 && PlanSheet.KindOf(s) != SlabKind.Ramp && s.Outline.Max(q => q.Z) is var z && z > lo && z < hi && Geo.Inside(s.Outline.Select(q => q.XY).ToList(), mid)
                                                                  && !s.Holes.Any(o => Geo.Inside(o.Select(q => q.XY).ToList(), mid))).Select(s => s.Id).ToList();
                 LineNote = $"mbyllet kafazi, brenda {Cm(bb.W)}×{Cm(bb.H)} cm";
                 if (cut.Count > 0) ops.Add(new PlanOp { Kind = PlanKinds.Hole, Ids = cut, Poly = pit.Select(R).ToList(), Level = Level.Name, Text = $"+ hapja e kafazit {Cm(bb.W)}×{Cm(bb.H)} në {(cut.Count == 1 ? "1 soletë" : $"{cut.Count} soleta")}" });
             }
+            ops.AddRange(BeamsAway(w.A, w.B, WallT, zs, shaft, ids0.Count, out string away)); if (away.Length > 0) LineNote = LineNote.Length > 0 ? $"{LineNote} · {away}" : away;
             return ops;
             // muri tjetër i qoshes me skajin që sapo lëviz
             Element Moved(Element e)
@@ -825,7 +835,7 @@ public sealed partial class PlanEditor
         if (add)
         {
             ops = AddOps(q);
-            if (ops.Count == 0) { if (Tool is PlanTool.Beam or PlanTool.Wall) Message = LineNote; else if (Tool == PlanTool.Stair) Message = StairNote; else { Message = Tool == PlanTool.Hole ? "Hapja bie jashtë soletave" : ""; Points.Clear(); } return; }
+            if (ops.Count == 0) { if (Tool == PlanTool.Wall && Chain && LineNote == HasWall) { Points.Clear(); Points.Add(q); Ghost.Clear(); GhostPoly.Clear(); GhostParts.Clear(); GhostLine = null; Preview = null; Typed = ""; Message = "Këtu ka tashmë mur: vazhdo nga kjo pikë"; } else if (Tool is PlanTool.Beam or PlanTool.Wall) Message = LineNote; else if (Tool == PlanTool.Stair) Message = StairNote; else { Message = Tool == PlanTool.Hole ? "Hapja bie jashtë soletave" : ""; Points.Clear(); } return; }
         }
         else
         {

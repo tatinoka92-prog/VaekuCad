@@ -86,7 +86,7 @@ public sealed partial class PlanWindow
             Cat.Beam => $"tra {Cm(e.B)}×{Cm(e.H)} · {L()}",
             Cat.Wall => $"mur t={Cm(e.B)} · {L()}",
             Cat.Slab => $"soletë h={Cm(e.B)} · {SlabTypes.Name(PlanSheet.KindOf(e))}",
-            Cat.Foundation when PlanSheet.KindOf(e) == SlabKind.Pit => $"gropë ashensori · fundi {Cm(e.B)} cm", Cat.Foundation => $"themel h={Cm(e.B)}",
+            Cat.Foundation when PlanSheet.KindOf(e) == SlabKind.Pit => $"gropë ashensori · fundi {Cm(e.B)} cm", Cat.Foundation when PileDesign.IsPile(e) => $"pilotë Ø{Cm(e.B)} · L {Num.F((e.P2.Z - e.P1.Z) / 1000, "0.00")} m", Cat.Foundation => $"themel h={Cm(e.B)}",
             Cat.Stair => Vk.Core.Analysis.StairForms.IsFlight(e) ? $"krahu, {e.Steps} ngritje" : "sheshpushimi",
             _ => "",
         };

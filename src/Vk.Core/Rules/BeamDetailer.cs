@@ -380,11 +380,12 @@ public static class BeamDetailer
 
             // ---------------- Ø dhe degët e stafave sipas prerjes; shufrat vendosen brenda stafës më të trashë të linjës
             // prerja nga kapaciteti (EC8 5.4.2.2) me hekurin që u zgjodh: te DCM dhe DCH çernierat te kolonat japin prerjen, jo vetëm analiza
-            main = Math.Max(dT, Math.Max(dE, dB));
+            // Ø kryesor që u zgjodh ndryshon vendin e këmbëve të brendshme: këndet që u numëruan për As-në e montimit shihen përsëri
+            var used = spans.Select(Corners).ToArray(); main = Math.Max(dT, Math.Max(dE, dB));
             // më shumë këmbë për prerjen duan shufra edhe te këndet e tyre, dhe hekuri i ri e rrit prerjen nga kapaciteti: disa kalime
             for (int turn = 0; turn < 4; turn++)
             {
-                int[] BotOf(int d) => spans.Select(s => BotN(s, d)).ToArray(); var was = spans.Select(Corners).ToArray();
+                int[] BotOf(int d) => spans.Select(s => BotN(s, d)).ToArray();
                 bool Hinge(BeamSpan s) => s.Left?.Critical == true || s.Right?.Critical == true;
                 if (spans.Any(Hinge))
                 {
@@ -397,7 +398,14 @@ public static class BeamDetailer
                     }
                 }
                 foreach (var s in spans) shear[s] = sCritOv > 0 ? (dst, 0) : ShearPick(s);
-                if (spans.Select(Corners).SequenceEqual(was)) break;
+                // hapësirat ngjitur me të njëjtën gjerësi marrin të njëjtat këmbë: shufrat vazhdojnë nga njëra te tjetra dhe duhet të bien te këndet e stafave në të dyja
+                if (sCritOv <= 0)
+                    for (int i = 0, j; i < spans.Count; i = j)
+                    {
+                        for (j = i + 1; j < spans.Count && Math.Abs(spans[j].B - spans[i].B) < 1; j++) { }
+                        var run = spans.GetRange(i, j - i); int most = run.Max(Corners); foreach (var s in run.Where(s => Corners(s) < most)) shear[s] = ShearPick(s, most);
+                    }
+                var now = spans.Select(Corners).ToArray(); if (now.SequenceEqual(used)) break; used = now;
                 if (!mv.ContainsKey("sipër")) nTc = TopN(dT);
                 Extras(dE); for (int k2 = 0; k2 < nTl.Length; k2++) if (ManualValues.Int(mv, $"shtesë {k2}") is { } ne) nTl[k2] = nTr[k2] = ne;
             }
@@ -416,7 +424,7 @@ public static class BeamDetailer
             foreach (var s in spans.Where(s => s.Left?.Critical == true || s.Right?.Critical == true))
             {
                 var e = Checks.Checker.EndSteel(ln, s, c); cap[s] = ForceDesign.Capacity(s, e.TopI, e.BotI, e.TopJ, e.BotJ, c, r);
-                if (sCritOv <= 0 && ShearPick(s) is var re && re.Legs == shear[s].Legs && re.Dia <= dst) shear[s] = re;
+                if (sCritOv <= 0 && ShearPick(s, shear[s].Legs) is var re && re.Legs == shear[s].Legs && re.Dia <= dst) shear[s] = re;
             }
             diaBot = dB;
             foreach (var s in spans) Stirrups(s, ln.Rebar.Any(x => x.Part is BeamPart.BotFit or BeamPart.TopFit) ? Math.Min(fit, Math.Min(dB, dT)) : Math.Min(dB, dT));
@@ -1122,10 +1130,10 @@ public static class BeamDetailer
         /// dy degë më shumë (largësia mesatare ndërmjet tyre ≥ <see cref="Urim.BeamLegMin"/>, asgjëkundi nën 5 cm). Kur asnjëra nuk mjafton, ajo me më shumë çelik:
         /// hapi zbret deri 5 cm dhe kontrolli thotë nëse prerja e traut është e vogël.
         /// </summary>
-        (int Dia, int Legs) ShearPick(BeamSpan s)
+        (int Dia, int Legs) ShearPick(BeamSpan s, int least = 0)
         {
-            int legs = Legs(s, 0); double need = ShearNeed(s), tor = BeamTorsion.Of(s, c, r)?.Leg ?? 0;       // përdredhja: çdo krah mban edhe të vetën
-            if (need <= 0 && tor <= 0) return (dst, 0);
+            int legs = Legs(s, least); double need = ShearNeed(s), tor = BeamTorsion.Of(s, c, r)?.Leg ?? 0;       // përdredhja: çdo krah mban edhe të vetën
+            if (need <= 0 && tor <= 0) return (dst, least);
             var dias = new[] { dst, Math.Max(dst, r.BeamStirrupDiaMax) }.Distinct().ToList();
             var all = new List<(int Dia, int Legs)>();
             for (int n = legs; n == legs || (s.B - 2 * c - dst) / (n - 1) >= r.BeamLegMin && BeamLanes.LegMin(s.B, c, dst, main, n) >= 50; n += 2) all.AddRange(dias.Select(d => (d, n)));

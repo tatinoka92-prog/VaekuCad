@@ -609,14 +609,15 @@ public static class PileSheet
 
     static Content CapContent(VkProject p, Urim r, List<CapDesign> part, List<PileDesign> piles, Dictionary<string, string> refOf, SheetPick pk)
     {
-        int sc = pk.Section ?? 25;
-        var items = new List<Drawing>();
+        var items = new List<Drawing>(); var scales = new SortedSet<int>();
         foreach (var cd in part)
         {
-            var pl = Plan(cd, r, sc);
+            // koka e gjatë nën mur (mbi 16 m) nuk nxë 1:25 në gjerësinë e fletës: plani dhe prerja gjatësore 1:50, prerja tërthore mbetet 1:25
+            var ob = Geo.BoundsOf(cd.Outline); int sa0 = pk.Section ?? (ob.W > 16000 ? 50 : 25), sb0 = pk.Section ?? (ob.H > 16000 ? 50 : 25); scales.Add(Math.Max(sa0, sb0)); scales.Add(sa0); scales.Add(sb0);
+            var pl = Plan(cd, r, Math.Max(sa0, sb0));
             var (va, vb) = CutLines(cd);
-            var sa = Section(cd, r, true, va, sc, piles, refOf);
-            var sb = Section(cd, r, false, vb, sc, piles, refOf);
+            var sa = Section(cd, r, true, va, sa0, piles, refOf);
+            var sb = Section(cd, r, false, vb, sb0, piles, refOf);
             var bp = pl.Extents; var ba = sa.Extents; var bbx = sb.Extents;
             // plani dhe prerjet: krah njëra-tjetrës kur nxënë në gjerësinë e A2H, përndryshe plani sipër
             items.Add(bp.W + ba.W + bbx.W + 2 * Gap <= Formats.A2H.Area.W - 2 * Gap ? Beside(Gap, pl, sa, sb)
@@ -635,7 +636,7 @@ public static class PileSheet
         var warns = part.SelectMany(x => x.Warnings.Select(w => $"{x.Mark}: {w}")).ToList();
         string title = part.Count == 1 ? $"KOKA MBI PILOTA {part[0].Mark}" + (part[0].Same > 1 ? $" (×{part[0].Same})" : "") + " – ARMIMI"
                                        : $"KOKAT MBI PILOTA {part[0].Mark}÷{part[^1].Mark} – ARMIMI";
-        return new Content(items, notes, title, $"1:{sc}", warns)
+        return new Content(items, notes, title, string.Join(", ", scales.Select(s => $"1:{s}")), warns)
         {
             Key = string.Join(", ", part.Select(x => x.Mark)), Owners = part.Select(x => x.Mark).ToList(), Alt = new() { low },
         };
@@ -867,10 +868,12 @@ public static class PileSheet
             }
         }
         // ---- kolona e prerë me fitilat
-        foreach (var (c, ci) in cd.Columns.Select((c, i) => (c, i)))
+        // dy kolona afër njëra-tjetrës marrin një shkrim të vetëm, te e fundit, që të mos bien mbi njëra-tjetrën
+        var near = new List<string>();
+        var shown = cd.Columns.Select((c, i) => (C: c, I: i)).Where(x => x.C.Min(q => q.Dot(perp)) - 1 <= o && o <= x.C.Max(q => q.Dot(perp)) + 1).OrderBy(x => x.C.Max(q => q.Dot(dir))).ToList();
+        foreach (var ((c, ci), sh) in shown.Select((x, i) => (x, i)))
         {
-            var ts = c.Select(q => q.Dot(dir)).ToList(); var os = c.Select(q => q.Dot(perp)).ToList();
-            if (o < os.Min() - 1 || o > os.Max() + 1) continue;
+            var ts = c.Select(q => q.Dot(dir)).ToList();
             double c0 = ts.Min(), c1 = ts.Max(), hc = 700;
             var cp = new List<P2> { M(c0, zT), M(c1, zT), M(c1, zT + hc), M(c0, zT + hc) };
             d.Add(new Hatch(cp, Layers.ConcreteFill));
@@ -882,10 +885,13 @@ public static class PileSheet
                 double tx = sg < 0 ? c0 + 50 + 10 : c1 - 50 - 10;
                 d.Add(new PLine(new List<P2> { M(tx - sg * foot, zs), M(tx, zs), M(tx, zT + hc - 60) }, false, Layers.BarThin));
             }
+            if (ci < cd.ColumnMarks.Count && cd.ColumnMarks[ci].Length > 0) near.Add(cd.ColumnMarks[ci]);
+            double nh = 1.8; string note = $"fitilat e {(near.Distinct().Count() > 1 ? "kolonave" : "kolonës")} {string.Join(", ", near.Distinct())} (K-K)".Replace("  ", " ");
+            if (sh + 1 < shown.Count && (shown[sh + 1].C.Min(q => q.Dot(dir)) - c1) * k < 7 + TextMetrics.Width(note, nh)) continue;
             var lp = M(c1 - 60, zT + hc * 0.6);
             var lt = lp + new P2(5, 2);
             d.L(lp, lt, Layers.Thin);
-            d.T(lt + new P2(0.6, 0), 1.8, $"fitilat e kolonës {(ci < cd.ColumnMarks.Count ? cd.ColumnMarks[ci] : "")} (K-K)", Layers.Text, HA.Left, VA.Middle);
+            d.T(lt + new P2(0.6, 0), nh, note, Layers.Text, HA.Left, VA.Middle); near.Clear();
         }
         // ---- shufrat: U në rrafsh (poshtë: brezi kur prerja kalon në brez, ndryshe rrjeta; sipër: rrjeta)
         var inner = CapDesign.Inset(cd.Outline, cd.Cover + cd.SideDia);

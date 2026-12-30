@@ -42,6 +42,8 @@ public static class ContourOps
     public const string Arc = "hark", Line = "drejt", Corner = "hark në kulm", Insert = "+kulm", Remove = "-kulm";
     /// <summary>Themeli i veçuar me përmasa të reja: qendra = Base, këndi (gradë) = R, përmasat = Dx × Dy.</summary>
     public const string Size = "përmasat";
+    /// <summary>E gjithë kontura e re (Poly): soleta ndjek murin që zuri vendin e traut.</summary>
+    public const string Whole = "e re";
 }
 
 /// <summary>

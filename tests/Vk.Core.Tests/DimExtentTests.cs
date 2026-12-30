@@ -37,4 +37,14 @@ public class DimExtentTests
         Assert.True(w > 4);
         Assert.True(b.W >= w - 0.01, $"{b.W} < {w}");
     }
+
+    /// <summary>Copat 67.5 | 110 | 67.5 të një muri 245 cm: me numra të plotë do të shkruhej 68 + 110 + 68 = 246.</summary>
+    [Fact]
+    public void Half_centimetres_are_written_so_the_chain_adds_up()
+    {
+        static string V(double mm) => new Dim(new P2(0, 0), new P2(mm / 50, 0), 5, 50, Layers.Dim).Value;
+        Assert.Equal("67.5", V(675)); Assert.Equal("110", V(1100)); Assert.Equal("245", V(2450)); Assert.Equal("12.5", V(125.2));
+        Assert.Equal("242", V(2417)); Assert.Equal("36", V(358)); Assert.Equal("40", V(400.4));      // jo gjysmë: si deri tani, i plotë
+        Assert.Equal("70", new Dim(new P2(0, 0), new P2(13.5, 0), 5, 50, Layers.Dim, "70").Value);
+    }
 }

@@ -200,8 +200,22 @@ public sealed class WallPlan
     public int EndDia(WallStorey st) => Own(st) is { De: > 0 } h ? h.De : NeedOf(st)?.De ?? De;
     public int BodyDia(WallStorey st, int f) => Own(st) is { } h && (Earth != 0 && f == Earth ? h.DvOut : h.Dv) is > 0 and var d ? d : Math.Max(NeedOf(st)?.Dv ?? 0, Under(st)?.Dv ?? Dv(f));
     public double VStep(WallStorey st) => Own(st) is { Sv: > 0 } h ? h.Sv : NeedOf(st)?.Sv ?? Under(st)?.Sv ?? Sv;
-    public int HorDia(WallStorey st) => Own(st) is { Dh: > 0 } h ? h.Dh : NeedOf(st)?.Dh ?? Under(st)?.Dh ?? Dh;
-    public double HStep(WallStorey st) => Own(st) is { Sh: > 0 } h ? h.Sh : NeedOf(st)?.Sh ?? Under(st)?.Sh ?? Sh;
+    public int HorDia(WallStorey st) => Own(st) is { Dh: > 0 } h ? h.Dh : Hor.Count > 0 && Hor.TryGetValue(st, out var q) ? q.D : NeedOf(st)?.Dh ?? Under(st)?.Dh ?? Dh;
+    public double HStep(WallStorey st) => Own(st) is { Sh: > 0 } h ? h.Sh : Hor.Count > 0 && Hor.TryGetValue(st, out var q) ? q.S : NeedOf(st)?.Sh ?? Under(st)?.Sh ?? Sh;
+    /// <summary>Katet ku horizontalet u dendësuan sipas vertikaleve të vëna (EC2 9.6.3(1)).</summary>
+    public Dictionary<WallStorey, (int D, double S)> Hor { get; } = new();
+    /// <summary>As (mm²/m, të dyja faqet) e vertikaleve të trupit siç vihen në kat, jashtë elementeve skajore; 0 kur muri nuk ka vertikale trupi.</summary>
+    public double WebAs(WallLevel L)
+    {
+        double n = 0, w = 0; bool doors = L.Doors.Count + L.Windows.Count > 0; var us = L.Us;
+        for (int i = 0; i < us.Count; i++)
+        {
+            if (us[i].Zone is not null) continue;
+            double Gap(int j) => j < 0 || j >= us.Count || Math.Abs(us[j].U - us[i].U) is var g && doors && g > 600 ? 0 : Math.Abs(us[j].U - us[i].U);
+            n++; w += (Gap(i - 1) + Gap(i + 1)) / 2;
+        }
+        return w <= 0 ? 0 : n * (Urim.Area(BodyDia(L.St, 1)) + Urim.Area(BodyDia(L.St, -1))) * 1000 / w;
+    }
     /// <summary>Prerjet me forcat e MIDAS-it (<see cref="WallDemand"/>); bosh kur muri nuk ka forca nga analiza.</summary>
     public List<WallSection> Sections { get; } = new();
     /// <summary>Hekuri më i fortë që kërkojnë këto forca, sipas numrit të katit; bosh kur mjafton ai i rregullave.</summary>
@@ -447,6 +461,7 @@ public static partial class WallDetailer
         if (hand && p.Manual.Walls.Count > 0 && p.Manual.Walls.LastOrDefault(w => w.Key == Key(s)) is { Empty: false } hw0)
             foreach (var L in pl.Levels) if (hw0.Of(LevelKey(L.St)) is { Empty: false } h) { L.Hand = h; pl.HasHand = true; }
         if (pl.HasHand) { Relay(pl, r); if (pl.Seismic) Restrain(pl, r); }
+        if (ManualValues.Mesh(mv, "horizontale") is null) Quarter(pl, r);
         LintelDesign.Run(p, res, pl, r);
         var base0 = pl.Needs.GetValueOrDefault(0); var ch = new Dictionary<string, string>
         {
@@ -460,6 +475,24 @@ public static partial class WallDetailer
         }
         p.Chosen[Kind + ":" + Key(s)] = ch;
         return pl;
+    }
+
+    /// <summary>
+    /// EC2 9.6.3(1): horizontalet ≥ 25% e vertikaleve që vihen vërtet. Copa e murit nuk është shumëfish i hapit, ndaj vertikalet dalin pak më të dendura
+    /// se hapi i zgjedhur; ku hekuri minimal nuk e mbulon këtë, horizontalet dendësohen.
+    /// </summary>
+    static void Quarter(WallPlan pl, Urim r)
+    {
+        foreach (var L in pl.Levels)
+        {
+            var st = L.St; double need = 0.25 * pl.WebAs(L); int d0 = pl.HorDia(st); double s0 = pl.HStep(st);
+            if (need <= 0 || L.Hand is { } h && (h.Dh > 0 || h.Sh > 0) || 2 * Urim.Area(d0) * 1000 / s0 >= need - 1) continue;
+            var l = WallStrength.Meshes(d0, s0, Math.Max(s0, r.WallBodySpacing), r).Concat(new[] { 20, 25 }.Where(d => d > d0).SelectMany(d => new[] { 200.0, 150, 125, 100 }.Select(s => (D: d, S: s)))).Where(q => 2 * Urim.Area(q.D) * 1000 / q.S >= need - 1).ToList();
+            if (l.Count > 0) pl.Hor[st] = l.MinBy(q => (q.D, -q.S));
+        }
+        // rrjeta e murit të bazamentit është një për gjithë lartësinë (fleta tip): merret ajo e katit më të ngarkuar
+        if (pl.Hor.Count == 0 || pl.S.Kind != WallKind.Basement) return;
+        var top = pl.Hor.Values.MaxBy(q => Urim.Area(q.D) / q.S); pl.Hor.Clear(); pl.Dh = top.D; pl.Sh = top.S;
     }
 
     /// <summary>NEd (kN) e murit nga MIDAS: pjesa e tij e gjithë prerjes që punon bashkë (kafazi), por jo më pak se ngarkesat e vetë murit.</summary>

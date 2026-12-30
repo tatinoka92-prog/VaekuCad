@@ -49,7 +49,7 @@ static class LibWalls
             {
                 double b = kind == "L" ? Math.Max(lc, bw + 250) : bw + 2 * Math.Max(150, Num.Up(lc - bw, 50) / 2);
                 s = LibColumns.Shape(kind, Num.Up(b, 50), Math.Max(lc, bw + 250), bw);
-                sb = SectionDesign.WithCount(s, dia, (int)Math.Ceiling(Math.Max(r.RhoWallBoundary, 0.008) * s.Area / Urim.Area(dia)), c, r);
+                sb = SectionDesign.WithCount(s, dia, (int)Math.Ceiling(Math.Max(r.RhoWallBoundary, 0.008) * s.Area / Urim.Area(dia)), c, r) ?? throw new InvalidOperationException("Seksioni është tepër i vogël për këtë mbulesë.");
             }
             double share = v["N"] * s.Area / (lw * bw);
             R.Calc("Pjesa e NEd në element", "N = NEd·Ac,skaj/(lw·bw)", $"{F(v["N"], "0")}·{F(s.Area / 1000, "0")}/{F(lw * bw / 1000, "0")}", $"{F(share, "0")} kN");

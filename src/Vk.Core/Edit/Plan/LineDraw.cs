@@ -145,16 +145,25 @@ public static class LineDraw
     }
 
     /// <summary>A mbulohet ky mur krejt nga një mur që është tashmë aty, në këtë kat (p.sh. muri lart mbi murin e bazamentit).</summary>
-    public static bool Walled(VkProject p, P2 a, P2 b, double z0, double z1)
+    public static bool Walled(VkProject p, P2 a, P2 b, double z0, double z1) => (b - a).Len >= 1 && Unwalled(p, a, b, z0, z1).Count == 0;
+
+    /// <summary>
+    /// Pjesët e vijës ku nuk ka mur në këtë kat, të paktën 30 cm: muri i ri që bie mbi një mur në të njëjtën vijë vihet vetëm ku ai mungon, se dy
+    /// mure në të njëjtin vend do të numëroheshin dy herë. Vija e lirë kthehet siç është.
+    /// </summary>
+    public static List<(P2 A, P2 B)> Unwalled(VkProject p, P2 a, P2 b, double z0, double z1)
     {
-        double len = (b - a).Len; if (len < 1) return false; var u = (b - a) / len; var got = new List<(double A, double B)>();
+        double len = (b - a).Len; if (len < 1) return new() { (a, b) }; var u = (b - a) / len; var got = new List<(double A, double B)>();
         foreach (var e in p.Of(Cat.Wall).Where(e => Analysis.CurveAxis.Of(e) is null && Math.Abs((e.P2.XY - e.P1.XY).Unit.Cross(u)) < 0.02))
         {
             if (Math.Min(Beams.WallTop(p, e), z1) - Math.Max(e.P1.Z, z0) < 0.8 * (z1 - z0) || Math.Abs((e.P1.XY - a).Dot(u.Perp)) > e.B / 2 + 5) continue;
             double t0 = (e.P1.XY - a).Dot(u), t1 = (e.P2.XY - a).Dot(u); got.Add((Math.Min(t0, t1), Math.Max(t0, t1)));
         }
-        double at = 60; foreach (var (x, y) in got.OrderBy(q => q.A)) if (x <= at + 60) at = Math.Max(at, y);
-        return at >= len - 60;
+        // muri që e prek vijën vetëm te skaji (vazhdimi i tij) nuk e pret
+        got.RemoveAll(q => Math.Min(q.B, len) - Math.Max(q.A, 0) < 300); if (got.Count == 0) return new() { (a, b) };
+        var res = new List<(P2, P2)>(); double at = 0;
+        foreach (var (x, y) in got.OrderBy(q => q.A).Append((len, len))) { if (x - at >= 300) res.Add((at < 1 ? a : a + u * at, x > len - 1 ? b : a + u * x)); at = Math.Max(at, y); }
+        return res;
     }
 
     /// <summary>

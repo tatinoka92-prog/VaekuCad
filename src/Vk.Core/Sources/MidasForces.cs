@@ -125,6 +125,7 @@ public sealed partial class MidasForces
         if (file is null || !File.Exists(file)) return null;
         MidasForces? r; bool ok; try { r = JsonSerializer.Deserialize<MidasForces>(File.ReadAllText(file), Opt); ok = r is not null && r.Sound; } catch (NullReferenceException) { r = null; ok = false; }
         if (!ok) throw new JsonException("forcat nuk janë të plota: një element pa rreshtat e të gjitha rasteve");
+        if (!r!.Real) throw new JsonException("forcat nuk janë numra të vërtetë: një pjesë e modelit te MIDAS lëvizte lirisht");
         // skedarët e mëparshëm nuk e dinë me çfarë u bënë: i merr nga harta e të njëjtit dërgim pranë tyre
         if (r!.Basis.Length == 0 && MidasMap.Load(Path.GetDirectoryName(file)) is { } m && Math.Abs((m.When - r.Sent).TotalSeconds) < 1) r.Based(m); return r;
     }
@@ -184,8 +185,16 @@ public sealed partial class MidasForces
         if (miss.Count == res.Cases.Count) throw new InvalidOperationException("Modeli te MIDAS nuk ka ende rezultate: nise analizën (F5) dhe provo përsëri.");
         if (miss.Count > 0) throw new InvalidOperationException($"MIDAS nuk i dha të plota rezultatet e {(miss.Count == 1 ? "rastit" : "rasteve")} {string.Join(", ", miss)}: përsërite analizën (F5) dhe provo përsëri. Asnjë forcë nuk u ndryshua te projekti.");
 
-        await PlateForces(http, res, map, labels, no, progress, ct); await SlabForces(http, res, map, labels, no, progress, ct); await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); await PileLoads(http, res, map, labels, no, ct); return res;
+        if (!res.Real) throw new InvalidOperationException(Free("Forcat nga MIDAS nuk janë numra të vërtetë"));
+        await PlateForces(http, res, map, labels, no, progress, ct); await SlabForces(http, res, map, labels, no, progress, ct); await Displacements(http, res, map, labels, no, progress, ct); await Eigen(http, res, map, progress, ct);
+        if (res.Modes.Select(m => m.T).DefaultIfEmpty(0).Max() is > MaxPeriod and var slow) throw new InvalidOperationException(Free($"Perioda e parë doli {slow:0} s")); Turn(res); Twist(res, map); BaseShear(res, map); await Reactions(http, res, map, labels, no, progress, ct); await PileLoads(http, res, map, labels, no, ct); return res;
     }
+
+    /// <summary>Asnjë ndërtesë nuk lëkundet kaq ngadalë (s): një pjesë e modelit nuk mbahet nga asgjë.</summary>
+    const double MaxPeriod = 20;
+    static string Free(string what) => what + ": një pjesë e strukturës rrotullohet ose lëviz lirisht, prandaj analiza nuk vlen. Shiko vërejtjet te hapi 4 (Modeli analitik), lidhe pjesën dhe dërgoje përsëri. Asnjë forcë nuk u ndryshua te projekti.";
+    /// <summary>Çdo forcë është numër i fundëm.</summary>
+    bool Real => Members.Values.All(m => m.F.All(a => a.All(double.IsFinite)));
 
     static double R(double v) => Math.Round(v, Math.Abs(v) >= 100 ? 1 : 2);
     static string Flat(string s) => s.Replace(" ", "").ToUpperInvariant();

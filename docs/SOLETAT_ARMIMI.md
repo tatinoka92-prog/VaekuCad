@@ -398,6 +398,11 @@ Vlen për soletat mbi trarë, pa trarë, transferuese dhe për radierin.
    vihen në të tretat: rrjeta dhe shtesat bëhen të gjitha të baraslarguara (Ø20/15 + 2Ø20 = një shufër çdo 5 cm). Këtë e shkruan shënimi i fletës.
 3. Kur as kjo nuk mjafton, provohen Ø më të trashë (`ExtraDia`: 18, 20, 22, 25; te soleta deri h/10).
 4. Kur asnjë nuk mjafton, vihet ajo me më shumë hekur ndër ato që nxënë, dhe kontrolli thotë sa mungon.
+5. **Pak diametra** (RS-21, `ExtraDiaMax` = 2) [P]: shtesat e një shtrese mblidhen në dy diametra. I treti mbetet vetëm kur
+   hekuri i shtresës do të rritej mbi 5 % (`ExtraDiaMore`).
+
+**Shiritat e ngushtë pranë hapjeve**: pjesa e soletës që mbetet mes hapjes së shkallës dhe traut armohet si panel më vete kur është
+≥ 30 cm; nën 30 cm derdhet me traun dhe nuk merr rrjetë, e kontrolli e shkruan këtë ("Buza rreth hapjes").
 
 ## Me dorë (dritarja "Armimi") — ✔ te programi
 

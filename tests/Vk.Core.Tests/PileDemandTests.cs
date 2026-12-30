@@ -45,6 +45,14 @@ public class PileDemandTests(ITestOutputHelper o)
     }
 
     [Fact]
+    public void Every_pile_shows_its_own_share_of_the_capacity()
+    {
+        var p = Raft(); var r = new Urim { PileCapacity = 900 }; var act = PileDemand.Of(p, r); var c = Checker.Run(p, r).Single(x => x.Ids.Contains("P00") && x.Section.StartsWith("pilotë"));
+        Assert.NotNull(c.Each); Assert.Equal(25, c.Each!.Count); foreach (var (id, a) in act) Assert.Equal(Math.Max(a.Serve / 900, a.N / PileDesign.Run(p, r).Piles[0].NRd), c.UseOf(id), 3);
+        Assert.Equal(c.Use, c.Ids.Max(c.UseOf), 3); Assert.True(c.UseOf("P00") < c.UseOf("P11"));
+    }
+
+    [Fact]
     public void A_stiffer_raft_spreads_the_columns_over_more_piles()
     {
         double Top(double h) { var a = PileDemand.Of(Raft(h), new Urim()); return a.Values.Max(x => x.N) / a.Values.Average(x => x.N); } double thin = Top(500), thick = Top(1500); o.WriteLine($"{thin:0.00} {thick:0.00}"); Assert.True(thin > thick + 0.2);

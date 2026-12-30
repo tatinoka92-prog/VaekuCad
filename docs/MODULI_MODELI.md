@@ -185,7 +185,9 @@ programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te eleme
 
 - **Shfrytëzimi** ngjyros çdo element: deri 60 %, 60–90 %, 90–100 %, nuk kalon, pa forca. Përqindja është e **seksionit** (sa afër është kufiri ku duhet
   seksion më i madh); hekuri i vendosur ka rreshtin e vet, sepse programi e zgjedh aq sa duhet dhe është gjithmonë afër 100 %. Te muret seksioni matet nga
-  prerja (VEd / VRd,max) dhe νd.
+  prerja (VEd / VRd,max) dhe νd. Përqindje kanë edhe soletat, radieri, themelet, kokat, shkallët dhe çdo pilotë më vete.
+- **Rezultat pa kuptim**: kur MIDAS-i kthen vlera që s'janë numra ose periodën e parë mbi 20 s, forcat nuk merren dhe programi thotë arsyen. Një pjesë që mund të
+  rrotullohet lirisht (p.sh. kolonë e vetme mbi kokë me një pilotë) thuhet që te hapi 4, para dërgimit.
 - **N, My, Vz** në 3D ose në plan, si mbështjellëse, SGJK ose sizmike; te plani vlerat shkruhen përgjatë trarëve. **Zhvendosjet** tregojnë kolonat e zhvendosura
   nga tërmeti sipas X ose Y dhe dr·ν/h të çdo kati.
 - Majtas: elementet që nuk kalojnë, ata në kufi, periodat, zhvendosja më e madhe, masa modale. Klikimi e çon pamjen tek elementi.
@@ -391,7 +393,8 @@ Kodi: `Edit/Plan/PlanOpenings.cs`, `Edit/Plan/PlanEditorOpenings.cs`, `Edit/Plan
 **+ Soletë** vizaton në gjashtë mënyra, që zgjidhen sipër planit:
 
 - **fusha (një klikim)**: klikohet brenda një fushe të mbyllur nga trarët, muret ose kolonat dhe soleta del vetë, me çdo kënd dhe hark. Skaji shkon deri te boshti i
-  traut kur përtej tij ka fushë tjetër, deri te faqja e jashtme në skaj të objektit. Para klikimit shihet kontura, ulja l/d dhe sipërfaqja;
+  traut kur përtej tij ka fushë tjetër, deri te faqja e jashtme në skaj të objektit. Para klikimit shihet kontura, ulja l/d dhe sipërfaqja. Në kat pa trarë
+  fushën e mbyllin kolonat (deri 12 m larg) dhe soleta shkon deri te faqet e tyre të jashtme;
 - **gjithë kati**: një soletë e vetme për të gjitha fushat pa soletë. Pusi i ashensorit dhe shkalla që mbërrin në kat mbeten hapje; pishina dhe rampa nuk mbulohen;
 
 - **polilinjë**: kulmet me radhë, me klikime ose distanca. Tab kalon nga vija te harku: klikohet fundi i harkut, pastaj një pikë e tij ose shkruhet rrezja në cm.

@@ -44,8 +44,13 @@ public sealed partial class PlanWindow
     /// <summary>Ngjyra e një elementi te "Shfrytëzimi"; null = nuk ka kontroll.</summary>
     Color? TintOf(string id)
     {
-        if (!_worst.TryGetValue(id, out var c)) return null; if (c.Status == Status.Fail) return Band4; if (c.Status == Status.NoRebar) return NoForce; return c.Use > 0 ? BandOf(Math.Min(c.Use, 1)) : NoForce;
+        if (!_worst.TryGetValue(id, out var c)) return null; if (c.Status == Status.Fail && (c.Each is null || c.UseOf(id) > 1.0005 || c.Shown.U <= 1)) return Band4; if (c.Status == Status.NoRebar) return NoForce; return c.UseOf(id) is > 0 and var u && Forces is not null ? BandOf(Math.Min(u, 1)) : NoForce;
     }
+
+    /// <summary>Themeli që nuk mbulon asgjë (radieri, i veçuari, koka, pilota) ngjyroset i plotë te 3D; soleta dhe shkalla të tejdukshme, që të shihen kolonat dhe trarët.</summary>
+    static bool Solid(Element e) => e.Cat == Cat.Foundation;
+    /// <summary>Te plani: sipërfaqet me një ngjyrë të lehtë nën vijat e tyre; soleta që nuk është pranë kufirit mbetet e bardhë.</summary>
+    static Color Flat(Element e, Color c) => c == NoForce ? default : Color.FromArgb(c == Band4 || c == Band3 ? (byte)60 : e.Cat == Cat.Foundation ? (byte)70 : (byte)0, c.R, c.G, c.B);
 
     /// <summary>Ndryshimet e projektit pas dërgimit të fundit te MIDAS.</summary>
     (List<string> Changed, int Gone, bool Loads) Since()
@@ -90,8 +95,15 @@ public sealed partial class PlanWindow
             }
         }
         var drift = _show == "Zhvendosjet" ? DriftUses() : null; var ghost = Color.FromArgb(70, 170, 174, 180);
-        _cv.Result = new(id => comp >= 0 ? values.ContainsKey(id) || along.ContainsKey(id) ? Color.FromArgb(150, 205, 208, 212) : null : drift is not null ? drift.TryGetValue(id, out double u) ? BandOf(u) : ghost : TintOf(id) is { } c ? _s.Live.Elements.FirstOrDefault(e => e.Id == id) is { Cat: Cat.Slab or Cat.Foundation or Cat.Stair } ? c == Band4 ? Color.FromArgb(60, c.R, c.G, c.B) : null : c : null,
-            id => comp >= 0 ? _ed.Sel.Contains(id) || values.Count <= 40 ? values.GetValueOrDefault(id, "") : "" : drift is not null ? drift.TryGetValue(id, out double w) && (w > 0.9 || _ed.Sel.Contains(id)) ? Pct(w) : "" : _worst.TryGetValue(id, out var x) && (x.Status == Status.Fail || x.Use > 0.9 && x.Cat != Cat.Slab || _ed.Sel.Contains(id)) ? x.Shown.U > 0 && (x.Shown.U > 1 || x.Status != Status.Fail) ? Pct(x.Shown.U) : x.Status == Status.Fail ? "✗" : "" : "", areas) { Along = id => along.GetValueOrDefault(id) };
+        _cv.Result = new(id => comp >= 0 ? values.ContainsKey(id) || along.ContainsKey(id) ? Color.FromArgb(150, 205, 208, 212) : null : drift is not null ? drift.TryGetValue(id, out double u) ? BandOf(u) : ghost : TintOf(id) is { } c ? _s.Live.Elements.FirstOrDefault(e => e.Id == id) is { Cat: Cat.Slab or Cat.Foundation or Cat.Stair } e ? Flat(e, c) is { A: > 0 } y ? y : null : c : null,
+            id => comp >= 0 ? _ed.Sel.Contains(id) || values.Count <= 40 ? values.GetValueOrDefault(id, "") : "" : drift is not null ? drift.TryGetValue(id, out double w) && (w > 0.9 || _ed.Sel.Contains(id)) ? Pct(w) : "" : TagOf(id), areas) { Along = id => along.GetValueOrDefault(id) };
+    }
+
+    /// <summary>Përqindja te elementi: kur nuk kalon, kur është mbi 90 % ose kur është i zgjedhur; çdo pilotë ka ngarkesën e vet.</summary>
+    string TagOf(string id)
+    {
+        if (!_worst.TryGetValue(id, out var x)) return ""; bool own = x.Each is not null; double u = own ? x.UseOf(id) : x.Shown.U; bool bad = x.Status == Status.Fail && (!own || u > 1.0005 || x.Shown.U <= 1), near = u > 0.9 && (x.Cat != Cat.Slab || own);
+        return !bad && !near && !_ed.Sel.Contains(id) ? "" : u > 0 && (u > 1 || !bad) ? Pct(u) : bad ? "✗" : "";
     }
 
     /// <summary>Vlerat e traut në plan pa njësi: të dyja, ose vetëm më e madhja kur trau është i shkurtër në ekran.</summary>
@@ -124,7 +136,7 @@ public sealed partial class PlanWindow
             Color Paint(Element e)
             {
                 bool flat = e.Cat is Cat.Slab or Cat.Foundation or Cat.Stair, on = sel.Contains(e.Id); if (!plain) return on && comp < 0 ? Color.FromArgb(90, 40, 120, 220) : Ghost; var c = tint.TryGetValue(e.Id, out var x) ? x : NoForce;
-                return !flat ? c == NoForce && on ? Analytic3D.SelC : c : on ? Color.FromArgb(110, 40, 120, 220) : c == Band4 ? Color.FromArgb(120, c.R, c.G, c.B) : Ghost;
+                return !flat ? c == NoForce && on ? Analytic3D.SelC : c : on ? Color.FromArgb(110, 40, 120, 220) : c == NoForce ? Ghost : Solid(e) ? c : Color.FromArgb(c == Band4 ? (byte)120 : c == Band3 ? (byte)90 : (byte)46, c.R, c.G, c.B);
             }
             var res = await System.Threading.Tasks.Task.Run(() =>
             {
@@ -160,7 +172,13 @@ public sealed partial class PlanWindow
         if (Forces is null || _show == "Shfrytëzimi")
         {
             if (Forces is null) return res; var bad = _ed.Sel.Count > 0 ? new() : Bad().Where(c => c.Shown.U > 1).Take(5).ToList(); foreach (var id in _ed.Sel.Take(3)) if (_worst.TryGetValue(id, out var c) && !bad.Contains(c)) bad.Add(c);
-            foreach (var c in bad) if (c.Ids.Select(i => by.GetValueOrDefault(i)).FirstOrDefault(e => e is not null) is { } e) Put(e.Id, Mid(e), $"{_s.Name(e)}{(c.Shown.U > 0 && (c.Shown.U > 1 || c.Status != Status.Fail) ? " · " + Pct(c.Shown.U) : "")}{(c.Status == Status.Fail ? " · nuk kalon" : "")}", c.Status == Status.Fail ? Band4 : c.Use > 0.9 ? Ui.Orange : Ui.Green);
+            foreach (var c in bad)
+            {
+                // te një grup (pilotat e një marke) shenja del te elementi i zgjedhur, përndryshe te më i ngarkuari, me përqindjen e vet
+                if (c.Ids.OrderByDescending(_ed.Sel.Contains).ThenByDescending(i => c.Each is null ? 0 : c.UseOf(i)).Select(i => by.GetValueOrDefault(i)).FirstOrDefault(e => e is not null) is not { } e) continue;
+                double u = c.Each is null ? c.Shown.U : c.UseOf(e.Id); bool fail = c.Status == Status.Fail && (c.Each is null || u > 1.0005 || c.Shown.U <= 1);
+                Put(e.Id, Mid(e), $"{_s.Name(e)}{(u > 0 && (u > 1 || !fail) ? " · " + Pct(u) : "")}{(fail ? " · nuk kalon" : "")}", fail ? Band4 : u > 0.9 ? Ui.Orange : Ui.Green);
+            }
         }
         else if (comp >= 0)
         {
@@ -188,7 +206,7 @@ public sealed partial class PlanWindow
         {
             foreach (var c in all ? l.Take(400) : l.Take(first))
             {
-                var e = c.Ids.Select(i => name.GetValueOrDefault(i)).FirstOrDefault(x => x is not null); string id = e?.Id ?? c.Ids.FirstOrDefault() ?? ""; bool on = c.Ids.Any(_ed.Sel.Contains); var no = c.Lines.FirstOrDefault(x => !x.Ok); string lev = e is null ? c.Level : Lev(e) is { Length: > 0 } s ? s : c.Level;
+                var e = c.Ids.OrderByDescending(i => c.Each is null ? 0 : c.UseOf(i)).Select(i => name.GetValueOrDefault(i)).FirstOrDefault(x => x is not null); string id = e?.Id ?? c.Ids.FirstOrDefault() ?? ""; bool on = c.Ids.Any(_ed.Sel.Contains); var no = c.Lines.FirstOrDefault(x => !x.Ok); string lev = e is null ? c.Level : Lev(e) is { Length: > 0 } s ? s : c.Level;
                 // arsyeja shkruhet kur nuk është vetë shfrytëzimi
                 var (use, by) = c.Shown; string why = bad ? use > 1 ? by : no is null ? "" : Named(no) : by; var a = Line(Ui.Dot(bad ? Band4 : Ui.Orange), Ui.T(e is null ? c.Mark : _s.Name(e), 12.5, true, on ? Ui.Red : Ui.Ink, new Thickness(7, 0, 0, 0))); var sub = Ui.T(lev + (why.Length > 0 ? (lev.Length > 0 ? " · " : "") + why : ""), 11, false, Ui.Sub, new Thickness(16, 0, 0, 0)); sub.TextTrimming = TextTrimming.CharacterEllipsis; sub.ToolTip = sub.Text;
                 var right = Ui.T(use > 0 && (!bad || use > 1) ? Pct(use) : "✗", 12.5, true, bad ? Band4 : Ui.Sub); right.VerticalAlignment = VerticalAlignment.Top; var row = LeftRow(Col(a, sub), right, 3); row.Margin = new Thickness(11, 3, 14, 4);
@@ -297,8 +315,8 @@ public sealed partial class PlanWindow
         var f = Forces; var ck = _worst.GetValueOrDefault(e.Id); var now = _built?.P.Elements.FirstOrDefault(x => x.Id == e.Id); bool has = f?.Members.ContainsKey(e.Id) == true;
         var c = Card("Nga MIDAS", !Fresh ? "duke rillogaritur…" : ""); void N(string a, string v, Color? col = null, string tip = "") { var l = Ui.T(a, 12.5, false, Ui.Sub, new Thickness(0, 2, 0, 2)); if (tip.Length > 0) l.ToolTip = tip; c.Children.Add(LeftRowIn(l, Ui.T(v, 12.5, true, col))); }
         var over = e.Cat == Cat.Foundation && f is not null && e.E.Outline.Count >= 3 ? FoundDraw.Feet(_s.Live, e.E.Outline.Max(q => q.Z)).Where(x => Geo.Inside(e.E.Outline.Select(q => q.XY).ToList(), FoundDraw.Foot(x))).ToList() : new(); var foot = over.Count > 0 && _ed.FootN.Midas(over) ? _ed.FootN : null;
-        if (foot is not null) { string of = over.Count == 1 ? "e kolonës" : $"e {over.Count} kolonave"; N($"N {of}, G + Q", $"{Kn0(foot.Sum(over))} kN", null, "Për presionin e tokës"); N($"NEd {of}", $"{Kn0(over.Sum(x => foot[x].Uls))} kN", null, "Kombinimi më i madh, për betonin dhe hekurin; momentet e këmbës nuk merren ende"); }
-        else if (!has) c.Children.Add(Hint(e.Cat is Cat.Column or Cat.Beam ? f is null ? "Forcat e këtij elementi dalin pasi modeli analizohet te MIDAS dhe forcat merren këtu." : "Ky element nuk ishte te modeli i analizuar: dërgoje përsëri." : e.Cat == Cat.Wall ? f is null ? "Forcat e murit dalin pasi modeli analizohet te MIDAS dhe forcat merren këtu." : f.Walls.ContainsKey(e.Id) ? "N, M dhe V të çdo prerjeje janë marrë; vlerat më të këqija janë te kontrolli." : "Ky mur nuk ka forca nga analiza e fundit: dërgoje përsëri." : "Soletat dhe radieri nuk marrin ende forca nga MIDAS: armohen me llogaritjet e programit."));
+        if (foot is not null) { string of = over.Count == 1 ? "e kolonës" : $"e {over.Count} kolonave"; N($"N {of}, G + Q", $"{Kn0(foot.Sum(over))} kN", null, "Për presionin e tokës"); N($"NEd {of}", $"{Kn0(over.Sum(x => foot[x].Uls))} kN", null, "Kombinimi më i madh, për betonin dhe hekurin; momentet e këmbës hyjnë te kontrolli i themelit"); }
+        else if (!has) c.Children.Add(Hint(e.Cat is Cat.Column or Cat.Beam ? f is null ? "Forcat e këtij elementi dalin pasi modeli analizohet te MIDAS dhe forcat merren këtu." : "Ky element nuk ishte te modeli i analizuar: dërgoje përsëri." : e.Cat == Cat.Wall ? f is null ? "Forcat e murit dalin pasi modeli analizohet te MIDAS dhe forcat merren këtu." : f.Walls.ContainsKey(e.Id) ? "N, M dhe V të çdo prerjeje janë marrë; vlerat më të këqija janë te kontrolli." : "Ky mur nuk ka forca nga analiza e fundit: dërgoje përsëri." : PlateNote(e, f)));
         else if (e.Cat == Cat.Column && now?.Req is { Analysis: { } an } rq)
         {
             N("NEd, shtypja më e madhe", $"{Kn0(an.NMax)} kN"); if (rq.Forces.Any(x => x.Seismic)) N("NEd me tërmetin", $"{Kn0(an.NEd)} kN", null, "Shtypja më e madhe te kombinimet sizmike");
@@ -309,7 +327,7 @@ public sealed partial class PlanWindow
             N("MEd poshtë, në hapësirë", $"{Math.Max(0, b.MMax.DefaultIfEmpty(0).Max()):0} kNm"); N("MEd sipër, te mbështetjet", $"{Math.Max(0, -b.MMin.DefaultIfEmpty(0).Min()):0} kNm", null, "Te aksi i mbështetjes; hekuri llogaritet te faqja e saj"); N("VEd", $"{b.V.DefaultIfEmpty(0).Max():0} kN"); N("TEd", $"{b.T.DefaultIfEmpty(0).Max():0} kNm");
             if (now.Req.AsTop.Length == 3) { N("As sipër  I · M · J", Imj(now.Req.AsTop) + " mm²"); N("As poshtë  I · M · J", Imj(now.Req.AsBot) + " mm²"); }
         }
-        if (ck is not null) { bool bad = ck.Status == Status.Fail; if (ck.Use > 0) N($"Seksioni · {ck.UseBy}", Pct(ck.Use), bad && ck.Use > 1 ? Ui.Red : ck.Use > 0.9 ? Ui.Orange : Ui.Green, "Kërkesa ndaj më të madhes që mban ky seksion me hekurin më të madh të lejuar"); if (ck.BarUse > 0) N($"Hekuri i vendosur · {ck.BarUseBy}", Pct(ck.BarUse), ck.BarUse > 1.005 ? Ui.Red : null, "Kërkesa ndaj hekurit që ka elementi tani; armimi automatik del afër 100 %"); if (bad && ck.Lines.FirstOrDefault(l => !l.Ok) is { } no) c.Children.Add(Marked("✕", Ui.Red, Wrap($"{Named(no)}: {no.Value} {(no.Limit.Length > 0 ? $"({no.Limit})" : "")}", Ui.Red, 12))); if (ck.Provided.Length > 0) c.Children.Add(Hint(ck.Provided)); }
+        if (ck is not null) { bool bad = ck.Status == Status.Fail; double use = ck.UseOf(e.Id); if (use > 0) N($"{(ck.Cat is Cat.Column or Cat.Beam or Cat.Wall ? "Seksioni" : "Shfrytëzimi")} · {ck.UseBy}", Pct(use), bad && use > 1 ? Ui.Red : use > 0.9 ? Ui.Orange : Ui.Green, ck.Cat is not (Cat.Column or Cat.Beam or Cat.Wall) ? "Kontrolli më i ngarkuar i këtij elementi" : "Kërkesa ndaj më të madhes që mban ky seksion me hekurin më të madh të lejuar"); if (ck.BarUse > 0) N($"Hekuri i vendosur · {ck.BarUseBy}", Pct(ck.BarUse), ck.BarUse > 1.005 ? Ui.Red : null, "Kërkesa ndaj hekurit që ka elementi tani; armimi automatik del afër 100 %"); if (bad && ck.Lines.FirstOrDefault(l => !l.Ok) is { } no) c.Children.Add(Marked("✕", Ui.Red, Wrap($"{Named(no)}: {no.Value} {(no.Limit.Length > 0 ? $"({no.Limit})" : "")}", Ui.Red, 12))); if (ck.Provided.Length > 0) c.Children.Add(Hint(ck.Provided)); }
         if (Since().Changed.Contains(e.Id) && has) c.Children.Add(Marked("!", Ui.Orange, Wrap("Elementi ndryshoi pas analizës: forcat janë ende të atij të vjetrit.", null, 12)));
 
         if (e.Cat is Cat.Column or Cat.Beam && (e.E.Profile is null || e.E.Profile.Kind == ShapeKind.Circle)) TryCard(e, ck);
@@ -323,6 +341,16 @@ public sealed partial class PlanWindow
         }
         var p = Card("Pastaj"); int i = 0; foreach (var t in new[] { "Dërgo modelin përsëri te një dokument bosh i MIDAS-it.", "Merri forcat e reja: kthehen te të njëjtat elemente.", "Armimi, fletët dhe sasitë e ndjekin modelin vetë." }) p.Children.Add(Marked((++i).ToString(), Ui.Sub, Wrap(t, null, 12)));
         if (RebarKind(e) is { } kind) { var b = Ui.Flat($"Hap te {Label(kind)} (armimi)"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 6, 0, 0); b.Click += (_, _) => Guard("HAP", () => OpenRebar(e)); p.Children.Add(Id(b, "rezArmimi")); }
+    }
+
+    /// <summary>Nga vijnë forcat e një sipërfaqeje, shkalle ose pilote; pilota nën radier jep edhe ngarkesën e saj.</summary>
+    string PlateNote(PlanEl e, MidasForces? f)
+    {
+        if (e.Cat == Cat.Stair) return "Shkalla armohet me llogaritjen e programit, nga pesha dhe ngarkesat e saj.";
+        if (PileDesign.IsPile(_built?.P.Elements.FirstOrDefault(x => x.Id == e.Id) ?? e.E))
+            return _built is { } b && b.P.Results is { } q && q.Piles.ContainsKey(e.Id) && PileDemand.Of(b.P, _s.Rules).TryGetValue(e.Id, out var a) ? $"Reaksioni nga MIDAS: {Kn0(a.Serve)} kN në shfrytëzim, NEd {Kn0(a.N)} kN{(a.Min < 0 ? $", tërheqje {Kn0(-a.Min)} kN" : "")}." : "Ngarkesa e pilotës vjen nga koka ose nga pllaka mbi të.";
+        if (f is not null && f.Slabs.ContainsKey(e.Id)) return "Momentet e kësaj pllake janë marrë nga MIDAS (rregulli RS-18); vlerat më të këqija janë te kontrolli.";
+        return e.Cat == Cat.Foundation ? "Themeli merr forcat e kolonave dhe mureve mbi të." : f is null ? "Pa analizë, soleta armohet me llogaritjen e programit." : "Kjo soletë nuk ka momente nga analiza e fundit: armohet me llogaritjen e programit.";
     }
 
     /// <summary>Një rresht për çdo tip themeli: "TH1 · 6 themele   390×390×80 → 400×400×90", dhe pse kur nuk ka zgjidhje.</summary>

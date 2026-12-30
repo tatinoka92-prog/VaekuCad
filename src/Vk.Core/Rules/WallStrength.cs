@@ -31,7 +31,7 @@ public static class WallStrength
     /// <summary>Nga vjen NEd kur e ka dhënë analiza.</summary>
     public const string From = "MIDAS";
     /// <summary>Kontrollet që i zgjidh vetëm një mur më i trashë (lista "seksionet").</summary>
-    public static readonly string[] Lines = { "N dhe M te muri", "Prerja e murit: horizontalet", "Prerja e murit: betoni", "νd i murit", "Trashësia e murit", "Trashësia e elementit skajor", "Arkitra: përkulja", "Arkitra: betoni" };
+    public static readonly string[] Lines = { "N dhe M te muri", "Prerja e murit: horizontalet", "Prerja e murit: betoni", "νd i murit", "Trashësia e murit", "Trashësia e elementit skajor", "Arkitra: përkulja", "Arkitra: betoni", "Shtytja e dheut: vertikalet", "Shtytja e dheut: prerja", "Shtytja e dheut anash: horizontalet" };
     /// <summary>Muri i ka forcat e veta nga analiza e fundit.</summary>
     public static bool Known(VkProject p, Element e) => p.Results is { } f && f.Walls.ContainsKey(e.Id);
     const double ArmZ = 0.8;

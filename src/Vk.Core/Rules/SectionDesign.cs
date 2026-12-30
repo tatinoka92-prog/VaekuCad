@@ -47,8 +47,8 @@ public static class SectionDesign
                ?? Layout(s, r.ColumnDia.Min(), cover, r, 0)!;
     }
 
-    /// <summary>Hekur me dorë: n shufra Ø d në formën e dhënë (sa më afër n).</summary>
-    public static SectionBars WithCount(Section s, int d, int n, double cover, Urim r)
+    /// <summary>Hekur me dorë: n shufra Ø d në formën e dhënë (sa më afër n); null kur seksioni i rrumbullakët nuk i nxë.</summary>
+    public static SectionBars? WithCount(Section s, int d, int n, double cover, Urim r)
     {
         if (s.Steel is not null) return Composite(s, n * Urim.Area(d), cover, r, d, exact: true);
         if (s.Kind == ShapeKind.Rect)
@@ -56,8 +56,8 @@ public static class SectionDesign
             var g = ManualSpec.ParseLong($"{n}Ø{d}", s.B, s.H) ?? new ColumnBars(d, 2, 2);
             return FromGrid(s, g, cover, r);
         }
-        if (s.Kind == ShapeKind.Circle) return Circle(s, d, cover, r, 0, n) ?? Layout(s, d, cover, r, n * Urim.Area(d))!;
-        return Layout(s, d, cover, r, n * Urim.Area(d), densest: false) ?? Layout(s, d, cover, r, 0)!;
+        if (s.Kind == ShapeKind.Circle) return Circle(s, d, cover, r, 0, n) ?? Layout(s, d, cover, r, n * Urim.Area(d));
+        return Layout(s, d, cover, r, n * Urim.Area(d), densest: false) ?? Layout(s, d, cover, r, 0);
     }
 
     static SectionBars? Best(IEnumerable<int> dias, int? minDia, Func<int, SectionBars?> make)

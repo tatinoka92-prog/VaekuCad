@@ -1,6 +1,7 @@
 using System.Globalization;
 using Vk.Core.Analysis;
 using Vk.Core.Drawing;
+using Vk.Core.Rules;
 
 namespace Vk.Core.Edit;
 
@@ -18,7 +19,9 @@ public sealed partial class PlanEditor
     bool _stairBox = true;
     public double StairW { get; set; } = 1200;
     public double StairG { get; set; } = 300;
-    public double StairT { get; set; } = 180;
+    /// <summary>Trashësia e pllakës; pa u shkruar me dorë rritet vetë kur krahu nuk kalon me 18 cm.</summary>
+    public double StairT { get => _stairT ?? 180; set => _stairT = value > 0 ? value : null; }
+    double? _stairT;
     public double StairGap { get; set; } = 100;
     /// <summary>Numri i ngritjeve; 0 = sipas lartësisë së katit.</summary>
     public int StairN { get; set; }
@@ -75,7 +78,15 @@ public sealed partial class PlanEditor
             var (z0, z1) = zs[i]; var c = StairPlan.Fit(s, h, z1 - z0);
             ops.Add(new PlanOp { Kind = PlanKinds.AddStair, New = ids.Skip(i * m).Take(m).ToList(), Stair = c, Z = new() { new[] { z0, z1 } }, Level = Level.Name, Text = $"+ shkallë {s.Mark} {c.Shape}, {c.N} ngritje · {N(z0)}" });
         }
+        if (_stairT is null && StairNeed(ops) is > 180 and var t) foreach (var o in ops) { o.Stair!.T = o.Stair.TLand = t; o.Text += $" · pllaka {Cm(t)} cm (18 nuk mjafton)"; }
         return ops;
+    }
+
+    /// <summary>Trashësia më e vogël me të cilën kalojnë të gjithë krahët e shkallës së re, me llogaritjen e fletës K-SH; 0 = kalon si është ose nuk mjafton trashësia.</summary>
+    double StairNeed(List<PlanOp> ops)
+    {
+        var (p, res) = S.Try(ops); if (!res.Ok) return 0; var mine = ops.SelectMany(o => o.New ?? new()).ToHashSet(); p.Elements.RemoveAll(e => e.Cat == Cat.Stair && !mine.Contains(e.Id));
+        var weak = StairDesign.Run(p, S.Rules).SelectMany(c => c.Flights).Where(f => f.Thin).ToList(); return weak.Count > 0 && weak.All(f => f.TNeed > 0) ? weak.Max(f => f.TNeed) : 0;
     }
 
     /// <summary>Shkallë e re me numra (Claude, provat): nisja dhe drejtimi i dhënë, ose kutia a–b.</summary>

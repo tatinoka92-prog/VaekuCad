@@ -132,7 +132,7 @@ public class ExportTests
             Assert.Equal((d.B - d.A).Len * 50, len, 3);                          // gjithçka ×50 në model space
             var st = m.Style;
             Assert.Equal(50, st.ScaleFactor, 6);                                  // shkrimet dhe shenjat si në letër
-            if (d.Override is null) Assert.Equal(d.Value, Math.Round(len * st.LinearScaleFactor).ToString("0"));   // cm e vërteta
+            if (d.Override is null) Assert.Equal(d.Value, Math.Round(len * st.LinearScaleFactor, st.DecimalPlaces).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));   // cm e vërteta
         }
         // korniza e fletës A2 (420×594) në model space = 21 × 29.7 m, që printohet 1:50
         var frame = doc.ModelSpace.Entities.OfType<ACadSharp.Entities.LwPolyline>().First(p => p.Layer.Name == Layers.FrameThin);

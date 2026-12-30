@@ -149,13 +149,14 @@ public sealed partial class PlanEditor
             best = d; on = e; con = c; at = i;
         }
         if (on is null || con is null) return;
-        if (Cantilever(on, con, at) is { } r) CantAt = (on.Id, r.Poly, r.Len);
+        // aty ku ka tashmë konsol (ose soletë tjetër) nuk vihet i dyti mbi të
+        if (Cantilever(on, con, at) is { } r && !Lv.Els.Any(e => e.Cat == Cat.Slab && !e.Below && e.Id != on.Id && e.Poly.Count >= 3 && StairPlan.Common(e.Poly, r.Poly) > 0.02 * Math.Abs(Geo.Area(r.Poly)))) CantAt = (on.Id, r.Poly, r.Len);
     }
 
-    /// <summary>Skaji i lirë: përtej tij, në mes, nuk ka soletë tjetër të këtij plani.</summary>
+    /// <summary>Skaji i lirë: përtej tij, në mes të hapësirës ku vihet konsoli, nuk ka soletë tjetër të këtij plani.</summary>
     bool Free(Contour c, int i, PlanEl own)
     {
-        double side = Geo.Area(own.Poly) > 0 ? -1 : 1; var m = c.Mid(i) + (c[i + 1] - c[i]).Unit.Perp * side * (Support(c[i], c[i + 1], side) + 100);
+        double side = Geo.Area(own.Poly) > 0 ? -1 : 1; var mid = !CantWhole && c.N[i].Bulge == 0 && Bay(c[i], c[i + 1]) is { } bay ? (bay.A + bay.B) / 2 : c.Mid(i); var m = mid + (c[i + 1] - c[i]).Unit.Perp * side * (Support(c[i], c[i + 1], side) + 100);
         return !Lv.Els.Any(e => e.Cat == Cat.Slab && !e.Below && e.Id != own.Id && e.Poly.Count >= 3 && Geo.Inside(e.Poly, m));
     }
 
@@ -273,7 +274,7 @@ public sealed partial class PlanEditor
         try
         {
             _form = SlabForm.Cantilever; CantOut = depth; CantWhole = whole; SlabDrop = drop; _tol = 200; _raw = q; Hover();
-            if (CantAt is null || AddOp(q) is not { } op) { Message = "Konsoli: te kjo pikë nuk ka skaj të lirë solete"; return false; }
+            if (CantAt is null || AddOp(q) is not { } op) { Message = "Konsoli: te kjo pikë nuk ka skaj të lirë solete, ose aty ka tashmë konsol"; return false; }
             return Do(new[] { op });
         }
         finally { (_form, CantOut, CantWhole, SlabDrop, _tol) = (f, o, w, d, tol); Cancel(); Tool = PlanTool.Select; }

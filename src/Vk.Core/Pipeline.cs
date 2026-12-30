@@ -118,12 +118,16 @@ public static class Pipeline
             res.Add($"{Warn}shkalla {g.Key}: {(g.Count() == 1 ? "pushimi" : "pushimet")} në {string.Join(", ", g.OrderBy(x => x.Landing.Z).Select(x => Num.Level(x.Landing.Z)).Distinct())} pa tra ose mur te skaji i largët. " +
                     $"Armimi e supozon traun {Num.Cm(StairPlate.SupposedB)}×{Num.Cm(StairPlate.SupposedH)} (në plan me vijë të kuqe të ndërprerë): konfirmoje ose modeloje.");
         // krahët që nuk kalojnë: trashësia e nevojshme, një rresht për çdo shkallë
-        foreach (var g in StairDesign.Run(p, r).SelectMany(c => c.Flights.Where(f => f.Fail).Select(f => (Case: c, Flight: f))).GroupBy(x => x.Case.Mark))
+        var flights = StairDesign.Run(p, r).SelectMany(c => c.Flights.Where(f => f.Fail).Select(f => (Case: c, Flight: f))).ToList();
+        // skaji pa soletë, tra ose mur: mungon në model, trashësia nuk ka faj
+        foreach (var g in flights.GroupBy(x => x.Case.Mark).Select(g => (g.Key, Z: g.SelectMany(x => new[] { x.Flight.F.Lower, x.Flight.F.Upper }).Where(x => x.Missing).Select(x => x.Z).Distinct().OrderBy(z => z).ToList())).Where(g => g.Z.Count > 0))
+            res.Add($"{Warn}shkalla {g.Key}: krahu nuk ka ku të mbështetet në {string.Join(", ", g.Z.Select(z => Num.Level(z)).Distinct())}: vizato soletën, traun ose murin.");
+        foreach (var g in flights.Where(x => x.Flight.Thin).GroupBy(x => x.Case.Mark))
         {
             var ts = g.Select(x => x.Flight.F.T).Distinct().OrderBy(t => t).Select(Num.Cm);
             double need = g.Max(x => x.Flight.TNeed); int n = g.Sum(x => x.Case.Same);
             res.Add($"{Warn}shkalla {g.Key}: {(n == 1 ? "1 krah nuk kalon" : n + " krahë nuk kalojnë")} me t = {string.Join(" / ", ts)} cm " +
-                    $"(l deri {g.Max(x => x.Flight.L) / 1000:0.00} m; {string.Join(", ", g.SelectMany(x => x.Flight.Why.Split(", ")).Distinct())}). " +
+                    $"(l deri {g.Max(x => x.Flight.L) / 1000:0.00} m; {string.Join(", ", g.SelectMany(x => x.Flight.Why.Split(", ")).Where(x => x != FlightDesign.NoRest).Distinct())}). " +
                     (need > 0 && g.All(x => x.Flight.TNeed > 0) ? $"Duhen t = {Num.Cm(need)} cm: rrite pllakën te modeli ose shto një mbështetje."
                         : "Trashësia vetëm nuk mjafton: shto një mbështetje ose ndrysho skemën."));
         }
@@ -212,7 +216,7 @@ public static class Pipeline
     {
         if (manual is not null) p.Manual = manual;
         // hekuri me dorë ndjek kolonën e vet edhe kur ajo quhet ndryshe
-        p.Manual.Stamp(p, Rules(p, r)); manual = p.Manual = Edit.PlanTowers.Mirror(p, p.Manual.Follow(p, Rules(p, r)));
+        p.DeadN = null; p.Manual.Stamp(p, Rules(p, r)); manual = p.Manual = Edit.PlanTowers.Mirror(p, p.Manual.Follow(p, Rules(p, r)));
         PileDesign.Normalize(p); RevitRebar.Use(p, r.RevitRebar, log);
         r = Rules(p, r);
         // forcat e analizës së fundit te MIDAS, kur janë marrë (hapi 6)

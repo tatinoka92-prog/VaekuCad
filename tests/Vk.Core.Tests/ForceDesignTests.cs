@@ -41,7 +41,7 @@ public class ForceDesignTests
 
     internal sealed class Midas : HttpMessageHandler
     {
-        public readonly StructModel M; public readonly VkProject P; public double Sign = 1; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; /// <summary>Reaksioni vertikal i një nyjeje për një rast; bosh = ngarkesa e ndarë njësoj.</summary>
+        public readonly StructModel M; public readonly VkProject P; public double Sign = 1, First = 0.62; public string Units = "kN", Without = "", Label = ""; public bool Analysed = true, Moves = true, Modal = true, Holds = true; /// <summary>Reaksioni vertikal i një nyjeje për një rast; bosh = ngarkesa e ndarë njësoj.</summary>
         public Func<int, string, double>? Support; /// <summary>Emri tjetër i një kolone te një tabelë (tabela, kolona) → emri.</summary>
         public Func<string, string, string>? Rename; public double Lost; public int Extra; public readonly List<string> Asked = new();
         /// <summary>Forcat e nyjes i (0–3) të një pllake muri për një rast: FX, FY, FZ, MX, MY, MZ; dhe Fyy, Fxy në mes të saj. Bosh: MIDAS nuk e ka tabelën.</summary>
@@ -101,7 +101,7 @@ public class ForceDesignTests
             else
             {
                 if (!Modal) return Say("{\"error\":{\"message\":\"no table\"}}", HttpStatusCode.BadRequest);
-                return Say("{\"SS_Table\":{\"HEAD\":[\"Node\",\"Mode\"],\"DATA\":[],\"SUB_TABLES\":[{\"EIGENVALUE ANALYSIS\":{\"HEAD\":[\"Mode No\",\"Frequency(rad/sec)\",\"Frequency(cycle/sec)\",\"Period(sec)\",\"Tolerance\"],\"DATA\":[[\"1\",\"10\",\"1.6\",\"0.62\",\"0\"],[\"2\",\"12\",\"1.9\",\"0.52\",\"0\"]]}},{\"MODAL PARTICIPATION MASSES PRINTOUT\":{\"HEAD\":[\"Mode No\",\"TRAN-X MASS(%)\",\"TRAN-X SUM(%)\",\"TRAN-Y MASS(%)\",\"TRAN-Y SUM(%)\"],\"DATA\":[[\"1\",\"91\",\"91\",\"0\",\"0\"],[\"2\",\"0\",\"91\",\"93\",\"93\"]]}}]}}");
+                return Say("{\"SS_Table\":{\"HEAD\":[\"Node\",\"Mode\"],\"DATA\":[],\"SUB_TABLES\":[{\"EIGENVALUE ANALYSIS\":{\"HEAD\":[\"Mode No\",\"Frequency(rad/sec)\",\"Frequency(cycle/sec)\",\"Period(sec)\",\"Tolerance\"],\"DATA\":[[\"1\",\"10\",\"1.6\",\"" + F(First) + "\",\"0\"],[\"2\",\"12\",\"1.9\",\"0.52\",\"0\"]]}},{\"MODAL PARTICIPATION MASSES PRINTOUT\":{\"HEAD\":[\"Mode No\",\"TRAN-X MASS(%)\",\"TRAN-X SUM(%)\",\"TRAN-Y MASS(%)\",\"TRAN-Y SUM(%)\"],\"DATA\":[[\"1\",\"91\",\"91\",\"0\",\"0\"],[\"2\",\"0\",\"91\",\"93\",\"93\"]]}}]}}");
             }
             return Say(new JsonObject { ["SS_Table"] = new JsonObject { ["FORCE"] = Units, ["DIST"] = "m", ["HEAD"] = new JsonArray(head.Select(h => (JsonNode)(Rename?.Invoke(type, h) ?? h)!).ToArray()), ["DATA"] = rows } }.ToJsonString());
         }
@@ -123,6 +123,14 @@ public class ForceDesignTests
         }
         foreach (var id in new[] { "K1", "K2", "K3", "K4" }) { Assert.Equal(0, fake.M.At(map.Ends[id][0]).Z, 0); Assert.Equal(3000, map.At[id][^1], 0); }
         Assert.Contains(map.Factors.Values, f => f.GetValueOrDefault("G1") == 1.35); Assert.DoesNotContain(map.Combos, c => c.Value == "MBESHTJELLESE" && map.Factors.ContainsKey(c.Key));
+    }
+
+    /// <summary>Struktura që lëviz lirisht jep perioda pa kuptim ose NaN: thuhet, asnjë forcë nuk merret.</summary>
+    [Fact]
+    public async Task A_model_that_moves_freely_is_refused()
+    {
+        var (_, map, fake) = Sent(); fake.First = 855963; var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Pull(map, fake)); Assert.Contains("lëviz lirisht", ex.Message);
+        (_, map, fake) = Sent(); fake.Sign = double.NaN; ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Pull(map, fake)); Assert.Contains("lëviz lirisht", ex.Message);
     }
 
     [Fact]

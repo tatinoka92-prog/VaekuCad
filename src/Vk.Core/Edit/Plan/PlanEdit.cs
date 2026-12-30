@@ -823,6 +823,7 @@ public static partial class PlanEdit
         var op = x.Op; bool node = op.Type is ContourOps.Corner or ContourOps.Remove;
         foreach (var s in x.Set.Where(s => s.Outline.Count >= 3))
         {
+            if (op.Type == ContourOps.Whole) { if (op.Poly is not { Count: >= 3 } to) continue; var l = to.ToList(); if (Math.Sign(Geo.Area(l)) != Math.Sign(Geo.Area(s.Outline.Select(v => v.XY).ToList()))) l.Reverse(); if (!Replace(x, s, l)) return; continue; }
             if (op.Base is not { } q) continue;
             if (op.Type == ContourOps.Size)
             {

@@ -11,6 +11,8 @@ namespace Vk.Core.Edit;
 /// <param name="Holes">Hapjet brenda fushës: pusi i ashensorit në mes të saj dhe shkalla që mbërrin në këtë kat.</param>
 public sealed record PlanBay(List<P2> Clear, List<P2> Poly, string Slab, bool Shaft, List<List<P2>> Holes)
 {
+    /// <summary>Fushë mes kolonave pa trarë: soleta është një e vetme për gjithë pjesën, prandaj vendoset e gjitha me një klikim.</summary>
+    public bool Flat { get; init; }
     /// <summary>Sipërfaqja pa hapjet, mm².</summary>
     public double Area => Math.Abs(Geo.Area(Poly)) - Holes.Sum(h => Math.Abs(Geo.Area(h)));
 }
@@ -44,22 +46,72 @@ public static class PlanBays
         return res;
     }
 
+    /// <summary>Hapësira më e madhe mes dy kolonave (mm) që mbyllet pa tra.</summary>
+    const double MaxFlat = 12000;
+
+    /// <summary>
+    /// Kati pa trarë: kolona dhe fqinja e saj në drejtimin e akseve (kolonë, mur ose tra) mbyllen me një brez sa gjerësia e kolonave, i sillet fushës si
+    /// një tra: soleta del deri te faqja e jashtme e kolonave. Vetëm në drejtimin ku kolona nuk ka asnjë tra a mur, në asnjërën anë: skaji i një kati me trarë dhe
+    /// oborri mes dy krahëve nuk mbyllen.
+    /// </summary>
+    static List<Part> Strips(VkProject p, List<Part> parts)
+    {
+        var res = new List<Part>(); var seen = new HashSet<(string, string)>(); var cols = parts.Where(x => x.E.Cat == Cat.Column).ToList(); if (cols.Count < 3 && parts.Count < 4) return res; int no = 0;
+        foreach (var c in cols)
+        {
+            var box = Geo.BoundsOf(c.Poly).Inflate(Gap); var line = parts.Where(x => x.E.Line && (x.E.B - x.E.A).Len > 1 && Geo.BoundsOf(x.Poly).Overlaps(box) && (x.Poly.Any(q => box.Contains(q)) || c.Poly.Any(q => Geo.Inside(x.Poly, q) || Geo.DistToPoly(x.Poly, q) < Gap))).ToList();
+            var at = c.E.A; var axes = p.GridsAt(at).Where(g => (g.B - g.A).Len > 1 && Math.Abs((at - g.A).Dot((g.B - g.A).Unit.Perp)) < 600).Select(g => (g.B - g.A).Unit.Canon).ToList(); var dirs = new List<P2>();
+            foreach (var u in axes.Count > 0 ? axes : new() { new P2(Math.Cos(c.E.E.Angle), Math.Sin(c.E.E.Angle)) }) foreach (var v in new[] { u, u.Perp.Canon }) if (dirs.All(d => Math.Abs(d.Cross(v)) > 0.05)) dirs.Add(v);
+            foreach (var u in dirs)
+            {
+                var n = u.Perp; static (double A, double B) Span(List<P2> l, P2 o, P2 d) { var q = l.Select(x => (x - o).Dot(d)).ToList(); return (q.Min(), q.Max()); }
+                var (n0, n1) = Span(c.Poly, at, n); var (u0, u1) = Span(c.Poly, at, u); double w = n1 - n0; if (w < 1) continue;
+                // trau ose muri që niset nga kolona në këtë drejtim (edhe pjerrtas): vetëm ai tërthor nuk e mbyll fushën
+                if (line.Any(x => Math.Abs((x.E.B - x.E.A).Unit.Dot(u)) > 0.2)) continue;
+                foreach (int s in new[] { 1, -1 })
+                {
+                    P2 d = u * s; double own = s > 0 ? u1 : -u0; (Part X, double T, double N0, double N1)? best = null;
+                    foreach (var x in parts)
+                    {
+                        if (ReferenceEquals(x, c)) continue; var (all0, all1) = Span(x.Poly, at, n); var (d0, d1) = Span(x.Poly, at, d); if (all1 < n0 || all0 > n1 || d1 < own || d0 > own + MaxFlat || best is not null && d0 > best.Value.T) continue; var near = Region2.And(new[] { Region2.Of(x.Poly) }, new[] { Region2.Of(new[] { at + n * n0 + d * own, at + n * n1 + d * own, at + n * n1 + d * (own + MaxFlat), at + n * n0 + d * (own + MaxFlat) }) }); if (near.Count == 0) continue;
+                        var on = near.SelectMany(l => l).ToList(); var (a, b) = Span(on, at, n); if (b - a < 0.5 * Math.Min(w, all1 - all0)) continue; double t = on.Min(q => (q - at).Dot(d)); if (best is null || t < best.Value.T) best = (x, t, all0, all1);
+                    }
+                    if (best is not { } h || h.T - own < Gap) continue; var key = string.CompareOrdinal(c.E.Id, h.X.E.Id) < 0 ? (c.E.Id, h.X.E.Id) : (h.X.E.Id, c.E.Id); bool col = h.X.E.Cat == Cat.Column; if (col && !seen.Add(key)) continue;
+                    double lo = col ? Math.Min(n0, h.N0) : n0, hi = col ? Math.Max(n1, h.N1) : n1, mid = (lo + hi) / 2, half = (hi - lo) / 2; P2 A = at + n * mid, B = A + d * (col ? (h.X.E.A - at).Dot(d) : h.T + 20);
+                    var poly = new List<P2> { A - n * half, B - n * half, B + n * half, A + n * half }; if (Geo.Area(poly) < 0) poly.Reverse();
+                    res.Add(new(new PlanEl { E = new Element { Id = $"~{++no}", Cat = Cat.Beam, B = hi - lo }, Poly = poly, A = A, B = B }, poly));
+                }
+            }
+        }
+        return res;
+    }
+
     /// <summary>Të gjitha fushat e mbyllura të planit.</summary>
-    public static List<PlanBay> Of(VkProject p, PlanLevel lv, double z)
+    /// <param name="flat">Edhe fushat mes kolonave pa trarë.</param>
+    public static List<PlanBay> Of(VkProject p, PlanLevel lv, double z, bool flat = true)
     {
         var parts = Parts(lv); var res = new List<PlanBay>(); if (parts.Count < 3) return res;
-        var rings = Region2.Union(parts.Select(x => Region2.Of(x.Poly))).Where(l => Geo.Area(l) < -1e5).Select(l => { l.Reverse(); return l; }).ToList();
+        static List<List<P2>> Rings(List<Part> l) => Region2.Union(l.Select(x => Region2.Of(x.Poly))).Where(q => Geo.Area(q) < -1e5).Select(q => { q.Reverse(); return q; }).ToList();
+        var rings = Rings(parts); int real = rings.Count; var wide = parts;
+        // mbi themel (radier, koka, themele të veçuara) nuk ka soletë kati
+        if (flat && !lv.Els.Any(e => e.Plate && !e.Below && (e.Cat == Cat.Foundation || PlanSheet.IsRaft(e.E))) && Strips(p, parts) is { Count: > 0 } strips)
+        {
+            wide = parts.Concat(strips).ToList(); var on = rings.Select(Region2.Of).ToList();
+            rings.AddRange(Rings(wide).Where(l => real == 0 || Region2.Area(Region2.And(new[] { Region2.Of(l) }, on)) < 0.5 * Geo.Area(l)).ToList());
+        }
         var slabs = lv.Els.Where(e => e.Cat == Cat.Slab && !JoistPanels.Is(e.E) && !e.Below && e.Poly.Count >= 3 && PlanSheet.KindOf(e.E) is not (SlabKind.Ramp or SlabKind.Pit or SlabKind.Pool or SlabKind.Raft)).ToList();
         // çfarë zë vendin në këtë kat: shkalla që mbërrin këtu; pishina, gropa dhe rampa nën të
         var stairs = StairPlan.Shafts(p, p.Of(Cat.Stair).Select(e => e.Id)).Where(x => Math.Abs(x.Z - z) <= 200).Select(x => x.Foot).ToList();
         var pits = p.Of(Cat.Slab).Where(e => e.Outline.Count >= 3 && PlanSheet.KindOf(e) is SlabKind.Ramp or SlabKind.Pit or SlabKind.Pool && e.Outline.Max(q => q.Z) >= z - 4500 && e.Outline.Min(q => q.Z) <= z + 100).Select(e => e.Outline.Select(q => q.XY).ToList()).ToList();
         double Part(List<P2> r, List<P2> o) => !Geo.BoundsOf(r).Overlaps(Geo.BoundsOf(o)) ? 0 : Region2.Area(Region2.And(new[] { Region2.Of(r) }, new[] { Region2.Of(o) })) / Geo.Area(r);
-        var info = rings.Select(r =>
+        var info = rings.Select((r, no) =>
         {
-            double area = Geo.Area(r); var on = slabs.Select(s => (s.Id, A: Region2.Area(Region2.And(new[] { Region2.Of(r) }, new[] { Region2.Of(new[] { s.Poly }.Concat(s.Holes)) })))).Where(s => s.A > 0).OrderByDescending(s => s.A).ToList(); var edges = Edges(r, parts);
+            double area = Geo.Area(r); var on = slabs.Select(s => (s.Id, A: Region2.Area(Region2.And(new[] { Region2.Of(r) }, new[] { Region2.Of(new[] { s.Poly }.Concat(s.Holes)) })))).Where(s => s.A > 0).OrderByDescending(s => s.A).ToList(); var edges = Edges(r, no < real ? parts : wide);
             // pusi: i vogël dhe i rrethuar pothuajse krejt nga mure
             double len = edges.Sum(e => (e.B - e.A).Len), wall = edges.Where(e => e.E is { Cat: Cat.Wall }).Sum(e => (e.B - e.A).Len);
-            return (R: r, Edges: edges, Slab: on.Sum(s => s.A) > area * 0.6 ? on[0].Id : "", Shaft: area < 12e6 && wall > 0.7 * len || stairs.Any(f => Part(r, f) > 0.6) || pits.Any(f => Part(r, f) > 0.6));
+            // vendi i shkallës nuk kërkon soletë: fusha që e ka soletën rreth hapjes së shkallës është e mbushur
+            double open = Math.Min(0.6, stairs.Sum(f => Part(r, f))) * area;
+            return (R: r, Flat: no >= real, Edges: edges, Slab: on.Sum(s => s.A) > (area - open) * 0.6 ? on[0].Id : "", Shaft: area < 12e6 && wall > 0.7 * len || stairs.Any(f => Part(r, f) > 0.6) || pits.Any(f => Part(r, f) > 0.6));
         }).ToList();
         foreach (var x in info) foreach (var e in x.Edges) e.Shared = Shared(e, info.Where(o => o.R != x.R).SelectMany(o => o.Edges));
         foreach (var x in info)
@@ -70,7 +122,7 @@ public static class PlanBays
             if (x.Slab.Length == 0 && slabs.Count > 0) poly = Free(poly, slabs) ?? poly;
             var holes = x.Shaft ? new() : info.Where(o => o.Shaft && o.R != x.R && Geo.Area(o.R) < Geo.Area(x.R) && Geo.Inside(x.R, Geo.Centroid(o.R))).Select(o => o.R)
                 .Concat(stairs.Where(f => Part(x.R, f) > 0.01).SelectMany(f => Region2.And(new[] { Region2.Of(x.R) }, new[] { Region2.Of(f) })).Where(h => Geo.Area(h) > 1e5).Select(Clean)).ToList();
-            res.Add(new(x.R, poly, x.Slab, x.Shaft, holes));
+            res.Add(new(x.R, poly, x.Slab, x.Shaft, holes) { Flat = x.Flat });
         }
         return res;
     }
@@ -140,7 +192,7 @@ public static class PlanBays
             if (keep[i].Along) continue; int n = keep.Count, k = 1; while (k < n && !keep[(i + k) % n].Along) k++; if (k >= n) break;
             int a = i; while (!keep[(a - 1 + n) % n].Along) a = (a - 1 + n) % n; int c = 1; while (!keep[(a + c) % n].Along) c++;
             var run = Enumerable.Range(0, c).Select(j => keep[(a + j) % n]).ToList(); Edge pre = keep[(a - 1 + n) % n], nxt = keep[(a + c) % n]; var box = Geo.BoundsOf(run.SelectMany(e => new[] { e.A, e.B })); double reach = Math.Max(box.W, box.H) + 700; bool drop;
-            if (Math.Abs(pre.U.Cross(nxt.U)) > 0.05) drop = Meet(pre, nxt) is var q && (q - box.Center).Len < reach; else drop = pre.U.Dot(nxt.U) > 0 && Math.Abs((nxt.A + nxt.N * nxt.S - pre.A - pre.N * pre.S).Dot(pre.N)) < 600;
+            if (Math.Abs(pre.U.Cross(nxt.U)) > 0.05) drop = Meet(pre, nxt, false) is var q && (q - box.Center).Len < reach; else drop = pre.U.Dot(nxt.U) > 0 && Math.Abs((nxt.A + nxt.N * nxt.S - pre.A - pre.N * pre.S).Dot(pre.N)) < 600;
             if (drop) { foreach (var e in run) keep.Remove(e); i = -1; continue; }
             i = Math.Max(i, (a + c - 1) % n); if (a + c - 1 >= n) break;
         }
@@ -165,7 +217,8 @@ public static class PlanBays
         return Across(e, others).Any(x => x.E.Shared < 0.4) && e.Shared > 0 ? 0 : w;
     }
 
-    static P2 Meet(Edge a, Edge b) { P2 p = a.A + a.N * a.S, q = b.A + b.N * b.S; double t = (q - p).Cross(b.U) / a.U.Cross(b.U); return p + a.U * t; }
+    /// <summary>Ku takohen dy faqet, të shtyra jashtë ose (<paramref name="shifted"/> = false) ku janë: kolona L në qoshe nuk e largon takimin.</summary>
+    static P2 Meet(Edge a, Edge b, bool shifted = true) { double k = shifted ? 1 : 0; P2 p = a.A + a.N * (a.S * k), q = b.A + b.N * (b.S * k); double t = (q - p).Cross(b.U) / a.U.Cross(b.U); return p + a.U * t; }
 
     /// <summary>Pa kulme të dyfishta dhe pa kulme në mes të një vije të drejtë.</summary>
     static List<P2> Clean(List<P2> l)

@@ -20,12 +20,14 @@ public sealed partial class PlanEditor
     {
         BayAt.Clear(); _bay = null; if (!BayNow) return; Hit = null; TrackLine = null; Cursor = _raw;
         if (SlabForm == SlabForm.Floor) { BayAt.AddRange(PlanBays.Whole(Bays)); return; }
-        _bay = PlanBays.At(Bays, _raw); if (_bay is { Slab.Length: 0 } b) BayAt.Add((b.Poly, b.Holes));
+        _bay = PlanBays.At(Bays, _raw); if (_bay is not { Slab.Length: 0 } b) return;
+        // pa trarë soleta është një e vetme: gjithë pjesa mes kolonave ku ra klikimi, jo një copë për çdo katër kolona
+        if (b.Flat && !b.Shaft && PlanBays.Whole(Bays.Where(x => x.Flat)).FirstOrDefault(x => Geo.Inside(x.Poly, _raw)) is { Poly: not null } all) BayAt.Add(all); else BayAt.Add((b.Poly, b.Holes));
     }
 
-    string BayWhy() => Bays.Count == 0 ? "Soleta: në këtë kat nuk ka ende fusha të mbyllura nga trarët, muret ose kolonat"
+    string BayWhy() => Bays.Count == 0 ? "Soleta: në këtë kat nuk ka ende fusha mes trarëve, mureve ose kolonave"
         : SlabForm == SlabForm.Floor ? "Soleta: të gjitha fushat e këtij kati e kanë soletën" : _bay is { } b ? $"Soleta: kjo fushë e ka soletën{(Lv.Get(b.Slab) is { } s ? " " + NameOf(new[] { s }) : "")}"
-        : "Soleta: kliko brenda një fushe të mbyllur nga trarët, muret ose kolonat";
+        : "Soleta: kliko brenda një fushe mes trarëve, mureve ose kolonave";
 
     /// <summary>Soletat e klikimit me hapjet e tyre, një veprim i vetëm.</summary>
     List<PlanOp> BayOps()

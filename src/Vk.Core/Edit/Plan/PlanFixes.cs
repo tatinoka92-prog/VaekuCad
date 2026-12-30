@@ -49,7 +49,7 @@ public static class PlanFixes
                 Accept("Lëre konsol", "Skaji mbetet i lirë"); break;
             }
             case IssueCode.ColumnAir: if (Below(s, e) is { } op) res.Add(new("Shto kolonën", $"E njëjta kolonë poshtë, {op.Z!.Count} {(op.Z.Count == 1 ? "kat" : "kate")}", true, new[] { op })); Skip(); break;
-            case IssueCode.Loose: Skip(); res.Add(new("Fshije", $"{name}{more} hiqet nga projekti", false, new[] { new PlanOp { Kind = PlanKinds.Delete, Ids = i.Elems.ToList(), Level = at, Text = $"− {name}{more}" } })); break;
+            case IssueCode.Loose or IssueCode.Tilts: Skip(); res.Add(new("Fshije", $"{name}{more} hiqet nga projekti", false, new[] { new PlanOp { Kind = PlanKinds.Delete, Ids = i.Elems.ToList(), Level = at, Text = $"− {name}{more}" } })); break;
             default: Accept("Lëre kështu", "Vërejtja pranohet"); if (i.Code is IssueCode.WallAir or IssueCode.NoMesh) Skip(); break;
         }
         return res;

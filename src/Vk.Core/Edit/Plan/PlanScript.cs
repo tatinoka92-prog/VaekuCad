@@ -234,11 +234,15 @@ public static partial class PlanScript
             bool Lines(PlanTool t)
             {
                 var q = Pts(); if (q.Count < 2) q = new() { new P2(N("x"), N("y")), new P2(N("x2"), N("y2")) };
+                // unaza e bazamentit ku një anë ka tashmë mur: vendosen anët e tjera
+                int put = 0, had = 0; string last = "";
                 for (int i = 1; i < q.Count; i++)
                 {
-                    if (!ed.Add(t, new[] { q[i - 1], q[i] })) { extra += i - 1; return false; }
+                    if (ed.Add(t, new[] { q[i - 1], q[i] })) { put++; last = ed.Message; continue; }
+                    if (t == PlanTool.Wall && q.Count > 2 && ed.Message.Contains(PlanEditor.HasWall)) { had++; continue; }
+                    extra += put; return false;
                 }
-                extra += q.Count - 2; return true;
+                if (put == 0) return false; if (had > 0) ed.Message = $"{last} · {had} {(had == 1 ? "anë kishte" : "anë kishin")} tashmë mur"; extra += put - 1; return true;
             }
             // përmasat e elementit që del nga një vijë; te trau dhe muri edhe vija e vendosjes
             string? Dims(LineTo t)
@@ -377,7 +381,7 @@ public static partial class PlanScript
                     if (a["x"] is null || a["y"] is null) return Stop("mungon x, y");
                     bool box = a["x2"] is not null; if (box && sh is not (StairShape.One or StairShape.Line or StairShape.U)) return Stop("kutia vlen për one, line dhe u; për të tjerat jep x, y dhe angle");
                     (ed.StairLand.Form, ed.StairLand.D, ed.StairLand.R, ed.StairLand.Skew) = (LandForm.Straight, 0, 0, 0); if (Land(a, N, ed.StairLand) is { } bad4) return Stop(bad4);
-                    ed.StairW = N("width") > 0 ? N("width") : 1200; ed.StairG = N("tread") > 0 ? N("tread") : 300; ed.StairT = N("t") > 0 ? N("t") : 180; ed.StairGap = a["gap"] is null ? 100 : N("gap");
+                    ed.StairW = N("width") > 0 ? N("width") : 1200; ed.StairG = N("tread") > 0 ? N("tread") : 300; ed.StairT = N("t"); ed.StairGap = a["gap"] is null ? 100 : N("gap");
                     ed.StairN = McpProtocol.Int(a, "risers", 0); ed.StairHole = McpProtocol.Bool(a, "opening", true); ed.StairRot = box ? McpProtocol.Num(a, "angle", 0) : 0; ed.StairTurn = Math.Abs(McpProtocol.Num(a, "turn", 60)); ed.StairRight = McpProtocol.Bool(a, "right", McpProtocol.Num(a, "turn", 1) < 0);
                     P2 p0 = new(N("x"), N("y")); double an = McpProtocol.Num(a, "angle", 0) * Math.PI / 180; ok = ed.AddStair(sh, p0, box ? new P2(N("x2"), N("y2")) : p0 + new P2(1000 * Math.Cos(an), 1000 * Math.Sin(an)), box);
                     break;

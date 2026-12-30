@@ -102,7 +102,9 @@ public sealed record Dim(P2 A, P2 B, double Off, double Scale, string Layer, str
     public P2 N => (B - A).Unit.Perp;
     public P2 DA => A + N * Off;
     public P2 DB => B + N * Off;
-    public string Value => Override ?? Num.Cm((B - A).Len * Scale);
+    /// <summary>Përmasa e matur mbaron me gjysmë centimetri (67.5): shkruhet e tillë, që shuma e zinxhirit të dalë sa e tëra (67.5 | 110 | 67.5 = 245).</summary>
+    public bool Half => Override is null && (B - A).Len * Scale / 5 is var q && Math.Abs(q - Math.Round(q)) < 0.06 && Math.Round(q) % 2 == 1;
+    public string Value => Override ?? (Half ? Num.Cm5((B - A).Len * Scale) : Num.Cm((B - A).Len * Scale));
     public override void Extend(ref Box b)
     {
         b.Add(A); b.Add(B);

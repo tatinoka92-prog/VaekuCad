@@ -657,7 +657,10 @@ public static partial class WallSheet
                 double x0 = X(Math.Max(ua, c.U0)), x1 = X(Math.Min(ub, c.U1));
                 d.Add(new Hatch(new[] { new P2(x0, y0), new P2(x1, y0), new P2(x1, ys), new P2(x0, ys) }, Layers.ConcreteFill));
                 foreach (var x in new[] { x0, x1 }) d.L(new P2(x, y0), new P2(x, ys), Layers.Concrete);
-                d.T(new P2((x0 + x1) / 2, (y0 + ys) / 2), 1.8, c.Label, Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
+                // emri i kolonës: në mes, ose sipër rreshtave të shkrimeve të murit kur ata kalojnë mbi të
+                double yc = (y0 + ys) / 2, lb = TextMetrics.Width(c.Label, 1.8), cx = (x0 + x1) / 2, yr0 = Y(st.Z0 + 0.62 * st.Height) + 1.5;
+                if (cx > xText - 2 && cx < xText + wText + 2 && ys - yr0 >= lb + 0.6) yc = (yr0 + ys) / 2;
+                d.T(new P2(cx, yc), 1.8, c.Label, Layers.Text, HA.Center, VA.Middle, Math.PI / 2);
             }
             // horizontalet e faqes së brendshme: të gjitha rreshtat (vija të holla)
             foreach (var b in st.Bars.Where(b => b.Part == WallPart.Hor && Math.Sign(s.Local(b.Curve[0].XY).Y - st.Off) == -E))

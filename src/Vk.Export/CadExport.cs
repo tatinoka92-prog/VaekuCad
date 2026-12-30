@@ -110,7 +110,7 @@ public static class CadExport
     {
         readonly CadDocument _doc;
         readonly Dictionary<string, Layer> _layers = new();
-        readonly Dictionary<(double S, double D, double H), DimensionStyle> _dims = new();
+        readonly Dictionary<(double S, double D, double H, bool Half), DimensionStyle> _dims = new();
         readonly TextStyle _ts, _tsBold;
         readonly AppId _app = new("VAEKU");
         readonly Dictionary<string, LineType> _lt = new();
@@ -175,15 +175,15 @@ public static class CadExport
         /// Stili i kuotave për fletën 1:S dhe pamjen 1:D (si CadStyles.DimStyle te pluginu): DIMSCALE = S (madhësitë e letrës),
         /// DIMLFAC = D / (10·S) → vlera në cm e vërtetë edhe kur prerja 1:20 është zmadhuar në fletën 1:50; shenja të pjerrëta.
         /// </summary>
-        DimensionStyle DimStyle(double S, double D, double H = 1.8)
+        DimensionStyle DimStyle(double S, double D, double H = 1.8, bool half = false)
         {
-            if (_dims.TryGetValue((S, D, H), out var ds)) return ds;
-            string name = (S == D ? $"VK-1-{N(D)}" : $"VK-1-{N(D)} NE 1-{N(S)}") + (Math.Abs(H - 1.8) < 0.005 ? "" : $" H{N(Math.Round(H, 2))}");
+            if (_dims.TryGetValue((S, D, H, half), out var ds)) return ds;
+            string name = (S == D ? $"VK-1-{N(D)}" : $"VK-1-{N(D)} NE 1-{N(S)}") + (Math.Abs(H - 1.8) < 0.005 ? "" : $" H{N(Math.Round(H, 2))}") + (half ? " 0.5" : "");
             ds = new DimensionStyle(name)
             {
                 ScaleFactor = S,
                 LinearScaleFactor = D / (10.0 * S),
-                DecimalPlaces = 0,
+                DecimalPlaces = (short)(half ? 1 : 0),
                 Rounding = 0,
                 TextHeight = H,
                 ArrowSize = 1.0,
@@ -204,7 +204,7 @@ public static class CadExport
                 ExtensionLineWeight = LineWeightType.W13,
             };
             _doc.DimensionStyles.Add(ds);
-            _dims[(S, D, H)] = ds;
+            _dims[(S, D, H, half)] = ds;
             return ds;
         }
 
@@ -306,7 +306,7 @@ public static class CadExport
         /// </summary>
         DimensionAligned Dimension(Dim d, Func<P2, XYZ> T, double S)
         {
-            var ds = DimStyle(S, d.Scale, d.TextH);
+            var ds = DimStyle(S, d.Scale, d.TextH, d.Half);
             var dim = new DimensionAligned(T(d.A), T(d.B))
             {
                 Style = ds,

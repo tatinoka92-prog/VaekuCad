@@ -546,7 +546,7 @@ public static class StairPlan
     }
 
     static List<P2> Ring(List<P3> l) => l.Select(q => q.XY).ToList();
-    static double Common(List<P2> a, List<P2> b) => !Geo.BoundsOf(a).Overlaps(Geo.BoundsOf(b)) ? 0 : Region2.Area(Region2.And(new[] { Region2.Of(a) }, new[] { Region2.Of(b) }));
+    internal static double Common(List<P2> a, List<P2> b) => !Geo.BoundsOf(a).Overlaps(Geo.BoundsOf(b)) ? 0 : Region2.Area(Region2.And(new[] { Region2.Of(a) }, new[] { Region2.Of(b) }));
 
     /// <summary>Marka e shkallës së re: ajo e shkallës që ngrihet në të njëjtin vend, përndryshe numri i radhës (SHK1, SHK2 …).</summary>
     public static string NextMark(VkProject p, List<P2> foot)

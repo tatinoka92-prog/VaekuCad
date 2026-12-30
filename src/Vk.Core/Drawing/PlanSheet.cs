@@ -1583,6 +1583,7 @@ public static partial class PlanSheet
             // paneli i vogël ka vetëm një vend për rombin e vet: etiketa e kolonës a e murit nuk ia zë
             var panels = PanelAreas(fl, obstacles, marks: true).Select(x => x.P).ToList();
             foreach (var pn in panels.Where(x => x.R * k is > 4 and < 17)) { var pc = M(pn.Pole); double px = Math.Min(8, pn.R * k), py = Math.Min(6, pn.R * k); taken.Add((new List<P2> { pc - new P2(px, 0), pc - new P2(0, py), pc + new P2(px, 0), pc + new P2(0, py) }, 3.0)); }
+            var tight = panels.Where(x => x.R * k is >= 3.5 and < 8 && x.S.Kind is not (SlabKind.Raft or SlabKind.Cap or SlabKind.Footing)).Select(x => { var q = M(x.Pole); var (gx, gy) = MarkHalf(x.S.Mark, SlabH(x.S)); return new Box(q.X - gx * 0.7, q.Y - gy * 0.7, q.X + gx * 0.7, q.Y + gy * 0.7); }).ToList();
             foreach (var c in fl.Cuts.Where(c => c.Column && On(PlanNotes.Column)))
             {
                 var pb = BoxOf(Ms(c.Poly));
@@ -1606,7 +1607,9 @@ public static partial class PlanSheet
                 };
                 // mbi ngjitjet e shkallës etiketa fsheh numrin dhe shigjetën e saj: aty vetëm kur s'ka vend tjetër
                 bool Steps(P2 q) => fl.Stairs.Any(x => { var o = Ms(x.Poly); return Enumerable.Range(0, 9).Any(i => Enumerable.Range(0, 3).Any(j => Geo.Inside(o, q + new P2(w * (i / 8.0 - 0.5), h * (j / 2.0 - 0.5))))); });
-                Place(d, cands.OrderBy(q => Steps(q) ? 1 : 0).ToArray(), w, h, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text));
+                // në panelin e ngushtë (pranë shkallës a kafazit) rombi nuk ka ku të lëvizë: etiketa kërkon më parë një vend tjetër
+                bool Gem(P2 q) => tight.Any(o => o.Overlaps(new Box(q.X - w / 2, q.Y - h / 2, q.X + w / 2, q.Y + h / 2), 0));
+                Place(d, cands.OrderBy(q => Steps(q) ? 2 : Gem(q) ? 1 : 0).ToArray(), w, h, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text));
                 Tag(n0, PlanNotes.Column, c.Id, M(Geo.Centroid(c.Poly)), shape: new[] { Ms(c.Poly) });
             }
             // ---- 3. panelet: rombi i soletës, drita ndërmjet faqeve në drejtimin e panelit, travetat me blloqet ----
@@ -1618,25 +1621,37 @@ public static partial class PlanSheet
             // boshllëku i kafazit dhe çdo hapje e soletës: rombi nuk hyn aty (paneli brenda kafazit e ka të vetin)
             var shafts = fl.Cuts.Where(q => !q.Column && CoreOf(q) is not null).GroupBy(q => CoreOf(q)).Select(g => BoxOf(Ms(g.SelectMany(q => q.Poly).ToList())))
                 .Concat(fl.Slabs.SelectMany(x => x.Holes).Where(h => Math.Abs(Geo.Area(h.ToList())) > 0.8 * Geo.BoundsOf(h).W * Geo.BoundsOf(h).H).Select(h => BoxOf(Ms(h)))).ToList();
-            P2 MarkSpot(SlabEl s, P2 c, double hx, double hy, Func<P2, bool>? area)
+            P2 MarkSpot(SlabEl s, P2 c, double hx, double hy, Func<P2, bool>? area, bool small = false)
             {
+                // themeli, koka e gjatë nën mur dhe ajo më e ngushtë se rombi: rombi mund të dalë edhe anash saj
+                bool beside = s.Kind == SlabKind.Footing || s.Kind == SlabKind.Cap && Long(s.Outer);
+                bool Long(IReadOnlyList<P2> o)
+                {
+                    var e = Enumerable.Range(0, o.Count).Select(i => o[(i + 1) % o.Count] - o[i]).MaxBy(v => v.Len); if (e.Len < 1) return false; var u = e.Unit; var n = u.Perp;
+                    double wide = o.Max(q => q.Dot(n)) - o.Min(q => q.Dot(n)); return o.Max(q => q.Dot(u)) - o.Min(q => q.Dot(u)) > 3 * wide || wide * k < 2 * hx;
+                }
                 Box At(P2 q) => new(q.X - hx, q.Y - hy, q.X + hx, q.Y + hy);
                 // rregulli i boshllëkut vlen vetëm pranë kafazit; gropa e ashensorit është vetë poshtë tij
                 var voids = s.Kind == SlabKind.Pit ? new List<Box>() : shafts.Where(z => !z.Contains(c) && z.Overlaps(new Box(c.X - 26, c.Y - 26, c.X + 26, c.Y + 26), 0)).ToList();
-                if (voids.Count == 0) area = null;
+                var panel = area; if (voids.Count == 0) area = null;
                 string lt = OtherLevel(fl, s); bool level = lt.Length > 0; double lh = Math.Max(3, TextMetrics.Width(lt, MinText, true) / 2), lv = MinText + 1.2;
                 // kandidatët janë deri 30 mm nga qendra (te themeli edhe përgjatë tij): vetëm ç'arrin rombi atje mund ta zërë
                 double rx = 31 + Math.Max(hx, lh), ry = 31 + hy + lv; var reach = new Box(c.X - rx, c.Y - ry, c.X + rx, c.Y + ry);
-                var near = occupied.Where(o => !arcs.Contains(o)).Concat(voids).Where(o => s.Kind == SlabKind.Footing || o.MaxX >= reach.MinX && o.MinX <= reach.MaxX && o.MaxY >= reach.MinY && o.MinY <= reach.MaxY).ToArray();
-                var hard = solids.Where(o => s.Kind == SlabKind.Footing || o.Box.Overlaps(reach, 0)).ToArray();
+                var near = occupied.Where(o => !arcs.Contains(o)).Concat(voids).Where(o => beside || o.MaxX >= reach.MinX && o.MinX <= reach.MaxX && o.MaxY >= reach.MinY && o.MinY <= reach.MaxY).ToArray();
+                var hard = solids.Where(o => beside || o.Box.Overlaps(reach, 0)).ToArray();
                 // rombi zë gjysmën e kutisë së vet: qoshet e kutisë janë bosh
                 double Hidden(P2 q)
                 {
                     double sum = 0; var b = new Box(q.X - hx * 0.72, q.Y - hy * 0.72, q.X + hx * 0.72, q.Y + hy * 0.72); var b1 = new Box(q.X - hx, q.Y - 0.8, q.X + hx, q.Y + 0.8);
                     var b2 = level ? new Box(q.X - lh, q.Y - hy - lv, q.X + lh, q.Y - hy) : b1;      // vendi i kuotës poshtë rombit
-                    var on = level ? new[] { b, b1, b2 } : new[] { b, b1 };
-                    foreach (var o in near) foreach (var x in on)
-                        sum += Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY));
+                    // dy shkrimet e rombit: "h=…" del pak jashtë brinjëve të tij
+                    double tw = TextMetrics.Width(SlabH(s), MinText) / 2, bw = TextMetrics.Width(s.Mark, 2.6, true) / 2; var b3 = new Box(q.X - tw, q.Y - 0.9 - MinText, q.X + tw, q.Y - 0.5); var b4 = new Box(q.X - bw, q.Y + 0.5, q.X + bw, q.Y + 3.5);
+                    var on = level ? new[] { b, b1, b2, b3, b4 } : new[] { b, b1, b3, b4 };
+                    foreach (var o in near)
+                    {
+                        double on1 = 0; foreach (var x in on) on1 += Math.Max(0, Math.Min(o.MaxX, x.MaxX) - Math.Max(o.MinX, x.MinX)) * Math.Max(0, Math.Min(o.MaxY, x.MaxY) - Math.Max(o.MinY, x.MinY));
+                        sum += on1 > 0.25 * o.W * o.H ? 3 * on1 : on1;      // shkrimi i vogël i mbuluar nuk lexohet më: më mirë pak mbi beton
+                    }
                     // pjesa e rombit (5 × 5 pika) dhe e kuotës poshtë tij që bie mbi trarë, mure, kolona a shkallë
                     var bq = At(q); if (level) bq = new Box(Math.Min(bq.MinX, q.X - lh), bq.MinY - lv, Math.Max(bq.MaxX, q.X + lh), bq.MaxY);
                     foreach (var o in hard)
@@ -1646,7 +1661,7 @@ public static partial class PlanSheet
                         if (level) for (int i = -2; i <= 2; i++) if (Geo.Inside(o.Poly, new P2(q.X + lh * 0.45 * i, q.Y - hy - lv / 2))) sum += lh * lv * 0.4;
                     }
                     // rombi rri i tëri brenda konturit (ballkoni, copa e vogël në skaj), jo mbi vijën e tij; te themeli del vetë anash
-                    if (s.Kind != SlabKind.Footing)
+                    if (!beside)
                     {
                         var v = new[] { new P2(hx, 0), new P2(0, hy), new P2(-hx, 0), new P2(0, -hy) };
                         for (int i = 0; i < 4; i++) foreach (var x in new[] { q + v[i], q + (v[i] + v[(i + 1) % 4]) * 0.5 }) if (!Geo.Inside(s.Outer, x * sc)) sum += hx * hy * 0.4;
@@ -1658,10 +1673,11 @@ public static partial class PlanSheet
                 for (double rr = 2; rr <= 24; rr += 2)
                     for (int a = 0; a < 16; a++) { var q = c + new P2(1, 0).Rot(a * Math.PI / 8) * rr; if (area is not null ? area(q * sc) : Geo.Inside(s.Outer, q * sc)) cands.Add(q); }
                 // panel i ngushtuar nga kafazi ose shkalla: vende më të dendura, gjithmonë brenda panelit
-                if ((area is not null || s.Kind != SlabKind.Footing && Math.Abs(Geo.Area(s.Outer)) < 20e6) && cands.Min(Hidden) > 0)
+                small &= panel is not null && !beside; var inside = area ?? (small ? panel : null);
+                if ((inside is not null || !beside && Math.Abs(Geo.Area(s.Outer)) < 20e6) && cands.Min(Hidden) > 0)
                     for (double rr = 1; rr <= 30; rr += 1)
-                        for (int a = 0; a < 48; a++) { var q = c + new P2(1, 0).Rot(a * Math.PI / 24) * rr; if (area is not null ? area(q * sc) : Geo.Inside(s.Outer, q * sc)) cands.Add(q); }
-                if (s.Kind == SlabKind.Footing)
+                        for (int a = 0; a < 48; a++) { var q = c + new P2(1, 0).Rot(a * Math.PI / 24) * rr; if (inside is not null ? inside(q * sc) : Geo.Inside(s.Outer, q * sc)) cands.Add(q); }
+                if (beside)
                 {
                     var o = BoxOf(Ms(s.Outer));
                     foreach (var y in new[] { o.MinY + 2, o.MaxY - 2 }) { cands.Add(new P2(o.MaxX + hx, y)); cands.Add(new P2(o.MinX - hx, y)); }
@@ -1673,7 +1689,7 @@ public static partial class PlanSheet
                     if (hl > 3 * hw)
                     {
                         double ext = 1 / (Math.Abs(n.X) / hx + Math.Abs(n.Y) / hy) - 0.8;
-                        var others = fl.Slabs.Where(x => x != s && x.Kind == SlabKind.Footing).Select(x => BoxOf(Ms(x.Outer))).ToList();
+                        var others = fl.Slabs.Where(x => x != s && x.Kind is SlabKind.Footing or SlabKind.Cap).Select(x => BoxOf(Ms(x.Outer))).ToList();
                         for (double t = 0; t < hl - hx; t += 4)
                             foreach (double sg in new[] { 1.0, -1.0 }) foreach (double sn in new[] { 1.0, -1.0 })
                             {
@@ -1775,7 +1791,7 @@ public static partial class PlanSheet
                 {
                     double f = Z(PlanNotes.Slab); int n0 = d.Items.Count;
                     var (hx, hy) = MarkHalf(s.Mark, SlabH(s));
-                    var at = MarkSpot(s, cc, hx * f, hy * f, single || pn.Area.Cells.Count == 0 ? null : pn.Area.Contains);
+                    var at = MarkSpot(s, cc, hx * f, hy * f, single || pn.Area.Cells.Count == 0 ? null : pn.Area.Contains, pn.Area.Cells.Count * pn.Area.G * pn.Area.G < 30e6);
                     // rombi i zhvendosur: shigjetat ndalen vetëm para kafazit ose hapjes; gjetkë mbeten të plota, se tregojnë drejtimin e soletës
                     // çdo shigjetë ndalet edhe para një etikete që është shkruar tashmë (emri i kolonës te cepi i panelit)
                     bool moved = (at - cc).Len > 0.01; double rch = Math.Max(hx, hy) + 8;
@@ -1829,6 +1845,8 @@ public static partial class PlanSheet
             // soletat pa panel (p.sh. shumë të vogla): rombi në qendër
             foreach (var s in fl.Slabs.Where(s => s.Kind != SlabKind.Ramp && On(PlanNotes.Slab) && !panels.Any(x => x.S == s)))
             {
+                // vetëm buzë rreth hapjes së shkallës: rombi do të binte mbi shkallë, trashësia lexohet te fusha ngjitur
+                if (s.Kind == SlabKind.Solid && s.Holes.Any(h => Geo.Inside(h, InteriorPoint(s.Outer))) && ClearWidth(fl, obstacles, s) < 500) continue;
                 var c = InteriorPoint(s.Outer);
                 var bb = BoxOf(Ms(s.Outer));
                 int ways = s.Kind is SlabKind.Raft or SlabKind.Pit or SlabKind.Cap or SlabKind.Footing ? 0 : bb.W >= 2 * bb.H ? 1 : bb.H >= 2 * bb.W ? 2 : 3;
@@ -1836,6 +1854,7 @@ public static partial class PlanSheet
                 occupied.Add(SlabMark(d, M(c), s.Mark, SlabH(s), OtherLevel(fl, s), ways, bb.W, bb.H, new P2(1, 0)).Box);
                 Tag(n0, PlanNotes.Slab, s.Id + "#1", null, true, M(c), new P2(1, 0), new[] { Ms(s.Outer) });
             }
+            ClearStarts(d, fl, k, occupied);
 
             // pilotat: marka PLn një herë për çdo grup (koka), në anën e lirë
             var labeled = new List<PileEl>();
@@ -1847,7 +1866,7 @@ public static partial class PlanSheet
                 double w = TextMetrics.Width(pl.Mark, th), h = th;
                 double ox = rr * 0.75 + 0.5 + w / 2, oy = rr * 0.75 + h / 2;
                 var cands = new[] { c + new P2(ox, oy), c + new P2(-ox, oy), c + new P2(ox, -oy), c + new P2(-ox, -oy), c + new P2(0, -rr - 0.8 - h / 2), c + new P2(0, rr + 0.8 + h / 2), c + new P2(rr + 0.8 + w / 2, 0), c + new P2(-rr - 0.8 - w / 2, 0), c + new P2(0, -rr / 2), c + new P2(0, rr / 2) };
-                Place(d, cands, w, h, occupied, at => d.T(at, th, pl.Mark, Layers.Text, HA.Center, VA.Middle));
+                Place(d, cands, w, h, occupied, at => d.T(at, th, pl.Mark, Layers.Text, HA.Center, VA.Middle), () => TextNear(d, c, rr, w, h, occupied, at => d.T(at, th, pl.Mark, Layers.Text, HA.Center, VA.Middle)));
                 Tag(n0, PlanNotes.Pile, $"{pl.Mark}@{Math.Round(pl.C.X / 100)},{Math.Round(pl.C.Y / 100)}", c, shape: new[] { Enumerable.Range(0, 24).Select(i => c + new P2(rr, 0).Rot(i * Math.PI / 12)).ToList() });
             }
 
@@ -1910,7 +1929,9 @@ public static partial class PlanSheet
                     cands.Add(Q(-end, mid)); cands.Add(Q(end, mid));
                     var (lx, ly) = horiz ? (w, h) : (h, w);
                     bool OnStair(P2 q) => fl.Stairs.Any(x => BoxOf(Ms(x.Poly)).Overlaps(new Box(q.X - lx / 2, q.Y - ly / 2, q.X + lx / 2, q.Y + ly / 2), 0));
-                    Place(d, cands.OrderBy(q => OnStair(q) ? 1 : 0).ToArray(), lx, ly, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text, horiz ? 0 : Math.PI / 2));
+                    // muri i zënë nga të dy anët (pusi i ngushtë me përmasën, trau pranë): etiketa del më larg, me vijë treguese
+                    Place(d, cands.OrderBy(q => OnStair(q) ? 1 : 0).ToArray(), lx, ly, occupied, at => Stadium.Draw(d, at, t, th, Layers.Text, horiz ? 0 : Math.PI / 2),
+                          () => LabelNear(d, parts.SelectMany(x => Ms(x.Poly)).ToList(), t, th, occupied, taken, 1));
                     Tag(n0, PlanNotes.Wall, $"{lev}|{key}", bb.Center, shape: Own());
                 }
             }
@@ -2666,9 +2687,31 @@ public static partial class PlanSheet
     /// <param name="only">Vetëm panelet e kësaj solete (id).</param>
     public static List<(Panel P, PanelArea A)> PanelAreas(Floor fl, List<IReadOnlyList<P2>> obstacles, bool ramps = false, bool marks = false, string? only = null)
     {
+        var res = Areas(fl, obstacles, ramps, marks, x => only is null || x.Id == only, 250);
+        if (marks) return res;
+        // soleta që nuk ka mbetur veç si rrip pranë hapjes së shkallës (30–50 cm): rripi më i gjerë armohet si panel më vete
+        var strips = fl.Slabs.Where(x => x.Kind == SlabKind.Solid && x.Holes.Count > 0 && (only is null || x.Id == only) && !res.Any(q => ReferenceEquals(q.P.S, x)))
+                       .Select(x => Areas(fl, obstacles, false, false, y => ReferenceEquals(x, y), RimHalf).OrderByDescending(q => q.P.R).Take(1)).SelectMany(q => q).ToList();
+        if (strips.Count == 0) return res;
+        var at = fl.Slabs.Select((x, i) => (x, i)).ToList(); int No(SlabEl s) => at.First(q => ReferenceEquals(q.x, s)).i;
+        return res.Concat(strips).OrderBy(q => No(q.P.S)).ToList();
+    }
+
+    /// <summary>Gjysma e gjerësisë së rripit më të ngushtë që armohet vetë (30 cm); nën të soleta rreth hapjes derdhet me traun.</summary>
+    const double RimHalf = 150;
+
+    /// <summary>
+    /// Gjerësia (mm) e copës më të gjerë të soletës që mbetet jashtë trarëve, mureve dhe hapjeve; 0 = asgjë. Nën 50 cm soleta është vetëm buzë rreth
+    /// hapjes (shkalla e zë gati gjithë fushën).
+    /// </summary>
+    public static double ClearWidth(Floor fl, List<IReadOnlyList<P2>> obstacles, SlabEl s) =>
+        2 * Areas(fl, obstacles, true, false, x => ReferenceEquals(x, s), 0).Select(q => q.P.R).DefaultIfEmpty(0).Max();
+
+    static List<(Panel P, PanelArea A)> Areas(Floor fl, List<IReadOnlyList<P2>> obstacles, bool ramps, bool marks, Func<SlabEl, bool> want, double min)
+    {
         const double g = 100;
         var res = new List<(Panel, PanelArea)>();
-        foreach (var s in fl.Slabs.Where(x => (ramps || x.Kind != SlabKind.Ramp) && (only is null || x.Id == only)))
+        foreach (var s in fl.Slabs.Where(x => (ramps || x.Kind != SlabKind.Ramp) && want(x)))
         {
             var bb = Geo.BoundsOf(s.Outer);
             int nx = (int)Math.Ceiling(bb.W / g), ny = (int)Math.Ceiling(bb.H / g);
@@ -2708,7 +2751,7 @@ public static partial class PlanSheet
                     {
                         var best = comp.OrderByDescending(c => dist[c.I, c.J]).ThenBy(c => c.I).ThenBy(c => c.J).First();
                         double R = dist[best.I, best.J] * g;
-                        if (R < 250) continue;
+                        if (R < min) continue;
                         // poli: mesi i qelizave me largësinë maksimale (në një drejtkëndësh bie në qendër)
                         var top = comp.Where(c => dist[c.I, c.J] >= dist[best.I, best.J] - 0.01).ToList();
                         var pole = new P2(bb.MinX + (top.Average(c => c.I) + 0.5) * g, bb.MinY + (top.Average(c => c.J) + 0.5) * g);
@@ -3547,8 +3590,23 @@ public static partial class PlanSheet
         occupied.Add(Geo.BoundsOf(new[] { hi, lo }).Inflate(1));
     }
 
-    /// <summary>Vendos etiketën në vendin e parë të lirë; kur s'ka asnjë, aty ku mbulon më pak.</summary>
-    static void Place(Drawing d, P2[] cands, double w, double h, List<Box> occupied, Action<P2> draw)
+    /// <summary>Shkrimi pranë një rrethi (pilota) kur vendet ngjitur janë zënë: vendi i lirë më i afërt, me vijë treguese deri te rrethi.</summary>
+    static void TextNear(Drawing d, P2 c, double rr, double w, double h, List<Box> occupied, Action<P2> draw)
+    {
+        Box At(P2 q) => new(q.X - w / 2, q.Y - h / 2, q.X + w / 2, q.Y + h / 2); var best = (At: c, Hit: int.MaxValue);
+        for (double r = 1.5; r <= 14 && best.Hit > 0; r += 1.5)
+            for (int a = 0; a < 24; a++)
+            {
+                var u = new P2(1, 0).Rot(a * Math.PI / 12); double lab = Math.Min(Math.Abs(u.X) < 1e-9 ? 1e9 : w / 2 / Math.Abs(u.X), Math.Abs(u.Y) < 1e-9 ? 1e9 : h / 2 / Math.Abs(u.Y)); var q = c + u * (rr + r + lab);
+                int hit = occupied.Count(o => o.Overlaps(At(q), 0.3)); if (hit < best.Hit) best = (q, hit); if (hit == 0) break;
+            }
+        var v = c - best.At; double edge = Math.Min(Math.Abs(v.X) < 1e-9 ? 1e9 : (w / 2 + 0.4) / Math.Abs(v.X), Math.Abs(v.Y) < 1e-9 ? 1e9 : (h / 2 + 0.4) / Math.Abs(v.Y));
+        if (edge < 1 && v.Len * (1 - edge) - rr > 1) d.Add(new Line(best.At + v * edge, c - v.Unit * rr, Layers.Thin) { Lead = true });
+        draw(best.At); occupied.Add(At(best.At));
+    }
+
+    /// <summary>Vendos etiketën në vendin e parë të lirë; kur s'ka asnjë, aty ku mbulon më pak – ose me <paramref name="far"/>, kur mbulimi do të lexohej keq.</summary>
+    static void Place(Drawing d, P2[] cands, double w, double h, List<Box> occupied, Action<P2> draw, Action? far = null)
     {
         foreach (var c in cands)
         {
@@ -3558,6 +3616,9 @@ public static partial class PlanSheet
         }
         double Hidden(P2 c) => occupied.Sum(o => Math.Max(0, Math.Min(o.MaxX, c.X + w / 2) - Math.Max(o.MinX, c.X - w / 2)) * Math.Max(0, Math.Min(o.MaxY, c.Y + h / 2) - Math.Max(o.MinY, c.Y - h / 2)));
         var c0 = cands.MinBy(c => Math.Round(Hidden(c), 1));
+        // pak nga etiketa e madhe mund të jetë gjithë shkrimi i vogël poshtë saj
+        bool Lost(Box o) => Math.Max(0, Math.Min(o.MaxX, c0.X + w / 2) - Math.Max(o.MinX, c0.X - w / 2)) * Math.Max(0, Math.Min(o.MaxY, c0.Y + h / 2) - Math.Max(o.MinY, c0.Y - h / 2)) is var on && on > 1 && on > 0.25 * o.W * o.H;
+        if (far is not null && (Hidden(c0) > 0.08 * w * h || occupied.Any(Lost))) { far(); return; }
         draw(c0); occupied.Add(new Box(c0.X - w / 2, c0.Y - h / 2, c0.X + w / 2, c0.Y + h / 2));
     }
 

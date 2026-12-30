@@ -33,6 +33,8 @@ public sealed class VkProject
 
     /// <summary>Trarët pa forca nga analiza: forcat nga ngarkesat vertikale e gjithë ndërtesës (<see cref="Analysis.BeamGravity"/>), sipas Id-së.</summary>
     [JsonIgnore] internal Dictionary<string, Sources.MemberForces>? GravityForces { get; set; }
+    /// <summary>N (kN) e kolonave vetëm nga ngarkesa e përhershme G, për nyjet pa forca nga MIDAS (<see cref="Analysis.Beams.NuDead"/>).</summary>
+    [JsonIgnore] internal Dictionary<string, double>? DeadN { get; set; }
     /// <summary>Një pjesë e ndërtesës (prova e seksioneve): ngarkesat e soletave nuk janë të gjitha këtu, prandaj forcat merren nga ndërtesa e tërë.</summary>
     [JsonIgnore] internal bool GravityHeld { get; set; }
     /// <summary>

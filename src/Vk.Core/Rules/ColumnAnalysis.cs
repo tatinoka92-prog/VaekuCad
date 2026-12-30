@@ -134,7 +134,8 @@ public static class ColumnAnalysis
         if (q.Analysis is { } old && old.Key == key) return old;
         if (q.Cache is null || !q.Cache.TryGetValue(key, out var res)) { res = Run(st.Sec, q.Forces, BuckleHeight(st, r), r, cover); res.Key = key; q.Cache?.TryAdd(key, res); }
         if (q.Source != SourceTag) q.MidasAs = q.AsLong;
-        q.AsLong = Math.Round(res.AsStrength);
+        // seksioni që nuk mbahet as me ρ = 8 %: kërkesa mbetet numër (ajo më e madhja që u provua), "nuk kalon" e thotë Fits
+        q.AsLong = Math.Round(double.IsFinite(res.AsStrength) ? res.AsStrength : 2 * res.AsMax);
         q.NEd = Math.Round(res.NEd);
         q.NEdMin = Math.Round(res.NEdMin);      // negative = tërheqje në tërmet
         q.Source = SourceTag;

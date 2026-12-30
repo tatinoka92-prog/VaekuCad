@@ -52,6 +52,7 @@ public static class SlabChecks
     {
         var res = new List<CheckLine>();
         var pans = fd.Panels.Where(x => x.P.S.Id == id).ToList();
+        if (pans.Count == 0 && fd.Fl.Slabs.FirstOrDefault(s => s.Id == id) is { } bare && Rim(fd.Fl, bare) is { } rim) { res.Add(rim); return res; }
         double h = pans.Count > 0 ? pans[0].H : thickness;
         string many = pans.Count > 1 ? $", më i ngarkuari nga {pans.Count} {(pans.Any(q => q.Flat || q.P.S.Kind == Drawing.SlabKind.Raft) ? "zona" : "panele")}" : "";
         foreach (var lay in new[] { "poshtë", "sipër" })
@@ -96,6 +97,12 @@ public static class SlabChecks
             var (n0, wk) = cracks.MaxBy(x => x.Wk); double lim = n0.WkMax; string face = n0.Layer == SlabLayer.Top ? "sipër" : "poshtë";
             res.Add(new($"Plasaritja {face} {(n0.Kind == "hapësira" ? "te rrjeta" : n0.Name.Length > 0 ? "te " + n0.Name : "mbi mbështetje")}", "EC2 7.3.4", $"wk = {(double.IsFinite(wk) ? Num.F(wk, "0.00") : "∞")} mm (M = {n0.Mq:0} kNm/m)", $"≤ {Num.F(lim, "0.0#")} mm", wk <= lim + 5e-3, $"shto hekur {face} ose përdor Ø më të vogël"));
         }
+        // përkulja: momenti që kërkon As ndaj atij që mban betoni me hekur në një shtresë (x = 0.45d, EC2 5.5(4))
+        if (res.Count > 0 && fd.Fcd > 0 && mine.Where(n => n.D > 0).Select(n => (N: n, U: Bending(n.Need, n.D, fd.Fcd, fd.Fyd))).Where(x => x.U > 0).OrderByDescending(x => x.U).FirstOrDefault() is { U: > 0 } bend)
+        {
+            if (bend.U <= 1.0005) res[0] = res[0] with { Use = bend.U, UseBy = "M" };
+            else res.Add(new($"Përkulja {(bend.N.Layer == SlabLayer.Top ? "sipër" : "poshtë")}: betoni i shtypur{(bend.N.Name.Length > 0 ? " te " + bend.N.Name : "")}", "EC2 5.5(4), 6.1", $"MEd / MRd = {(bend.U < 9 ? Num.F(bend.U, "0.00") : "> 2")}", "≤ 1.00 (x ≤ 0.45d)", false, "rrit trashësinë") { Use = bend.U, UseBy = "M" });
+        }
         if (mine.Where(n => n.Reach > 0).ToList() is { Count: > 0 } far)
         {
             var n0 = far.MinBy(n => n.Out / n.Reach)!; res.Add(new("Zgjatja e shtesave", "EC2 9.2.1.3, 8.4", $"{Num.Cm(n0.Out)} cm", $"≥ {Num.Cm(n0.Reach)} cm nga faqja", n0.Out >= n0.Reach - 25, $"zgjat shtesën sipër deri {Num.Cm(n0.Reach)} cm nga faqja"));
@@ -108,7 +115,7 @@ public static class SlabChecks
         }
         // toka nën radier: presioni në shfrytëzim te skaji më i ngarkuar
         if (pans.Where(x => x.SoilSls > 0).MaxBy(x => x.SoilSls) is { } so)
-            res.Add(new("Presioni i tokës (shfrytëzim)", "EC7 6.5.2, 6.6.2", $"{so.SoilSls:0} kN/m²" + (so.SoilE.Len > 50 ? $" (e = {Num.Cm(so.SoilE.Len)} cm)" : ""), $"≤ {so.SoilAllow:0} kN/m²", so.SoilSls <= so.SoilAllow + 0.5, "zgjero radierin, vendos pilota ose ndrysho σ e lejuar sipas studimit gjeologjik (RB-01)"));
+            res.Add(new("Presioni i tokës (shfrytëzim)", "EC7 6.5.2, 6.6.2", $"{so.SoilSls:0} kN/m²" + (so.SoilE.Len > 50 ? $" (e = {Num.Cm(so.SoilE.Len)} cm)" : ""), $"≤ {so.SoilAllow:0} kN/m²", so.SoilSls <= so.SoilAllow + 0.5, "zgjero radierin, vendos pilota ose ndrysho σ e lejuar sipas studimit gjeologjik (RB-01)") { Use = so.SoilSls / Math.Max(so.SoilAllow, 1), UseBy = "toka" });
         res.AddRange(fd.Own.Where(x => x.S.Id == id).Select(x => x.Line));
         // shpimi: kolonat brenda kësaj solete
         var slab = fd.Fl.Slabs.FirstOrDefault(s => s.Id == id);
@@ -116,13 +123,19 @@ public static class SlabChecks
         if (zs.Count > 0)
         {
             var u0 = zs.OrderByDescending(z => z.VEd0 / z.VRdMax).First();
-            res.Add(new(u0.Wall || u0.Pile ? $"Shpimi te {u0.Name}, faqja" : $"Shpimi te faqja e {u0.Col.Mark}", "EC2 6.4.5(3)", $"{Num.F(u0.VEd0)} MPa", $"≤ {Num.F(u0.VRdMax)} MPa", u0.VEd0 <= u0.VRdMax, "rrit trashësinë, kolonën ose shto kapitel"));
+            res.Add(new(u0.Wall || u0.Pile ? $"Shpimi te {u0.Name}, faqja" : $"Shpimi te faqja e {u0.Col.Mark}", "EC2 6.4.5(3)", $"{Num.F(u0.VEd0)} MPa", $"≤ {Num.F(u0.VRdMax)} MPa", u0.VEd0 <= u0.VRdMax, "rrit trashësinë, kolonën ose shto kapitel") { Use = u0.VEd0 / Math.Max(u0.VRdMax, 1e-3), UseBy = "shpimi te faqja" });
             var u1 = zs.OrderByDescending(z => z.VEd1 / z.VRdc).First();
             bool studs = u1.Need && u1.Studs > 0;
             res.Add(new($"Shpimi në u1 te {u1.Name}" + (studs ? $", me {u1.Label}" : ""), "EC2 6.4.4" + (studs ? " / 6.4.5" : ""), $"{Num.F(u1.VEd1)} MPa",
-                        studs && !u1.Raft ? $"≤ {Num.F(u1.KMax, "0.0#")}·vRd,c = {Num.F(u1.KMax * u1.VRdc)} MPa me kunja" : $"≤ {Num.F(u1.VRdc)} MPa", !u1.Need || studs && !u1.Over, u1.Over ? "rrit trashësinë, kolonën ose shto kapitel (kmax, 6.4.5(1))" : "shto kunja, hekur ose trashësi"));
+                        studs && !u1.Raft ? $"≤ {Num.F(u1.KMax, "0.0#")}·vRd,c = {Num.F(u1.KMax * u1.VRdc)} MPa me kunja" : $"≤ {Num.F(u1.VRdc)} MPa", !u1.Need || studs && !u1.Over, u1.Over ? "rrit trashësinë, kolonën ose shto kapitel (kmax, 6.4.5(1))" : "shto kunja, hekur ose trashësi") { Use = u1.VEd1 / Math.Max(studs && !u1.Raft ? u1.KMax * u1.VRdc : u1.VRdc, 1e-3), UseBy = "shpimi" });
         }
         return res;
+    }
+
+    /// <summary>MEd/MRd,lim për 1 m soletë: As e nevojshme (mm²/m) me lartësinë efektive d (mm), fcd dhe fyd (MPa).</summary>
+    internal static double Bending(double asReq, double d, double fcd, double fyd)
+    {
+        double f = asReq * fyd, x = f / (0.8 * 1000 * fcd), lim = 0.8 * 0.45 * d; if (x * 0.8 >= d) return 9; double m = f * (d - 0.4 * x); return m / (1000 * lim * fcd * (d - lim / 2));
     }
 
     /// <summary>Kontrollet e shkruara nga projektimi si tekst ("✗", "NUK KALON", "rrit h" = nuk kalon).</summary>
@@ -137,13 +150,17 @@ public static class SlabChecks
         }
     }
 
+    /// <summary>Soleta nga e cila shkalla ose kafazi ka lënë vetëm një buzë nën 30 cm pranë trarëve: nuk ka panel për të armuar; null kur ka.</summary>
+    static CheckLine? Rim(PlanSheet.Floor fl, PlanSheet.SlabEl s) => s.Kind == SlabKind.Solid && s.Holes.Count > 0 && PlanSheet.ClearWidth(fl, fl.Supports, s) < 300
+        ? new("Buza rreth hapjes", "EC2 9.3.1.4", "vetëm buzë", "nën 30 cm: derdhet me traun, pa rrjetë më vete", true) : null;
+
     /// <summary>Kontrolli i soletave dhe radierit që armon programi; <paramref name="ids"/> = vetëm planet me këto elemente.</summary>
     /// <param name="designs">Projektimet e gatshme të të gjitha planeve (<see cref="All"/>); null = llogariten këtu.</param>
     internal static IEnumerable<ElementCheck> Run(VkProject p, Urim r, Func<Element, bool> want, ISet<string>? ids, IReadOnlyList<SlabFloorDesign>? designs = null)
     {
         var mine = p.Elements.Where(e => want(e) && Designed(e)).ToDictionary(e => e.Id);
         if (mine.Count == 0) yield break;
-        var done = new HashSet<string>();
+        var done = new HashSet<string>(); List<PlanSheet.Floor>? floors = null;
         bool Has(PlanSheet.Floor fl) => fl.Slabs.Any(s => Same(p, fl, s).Any(x => mine.ContainsKey(x) && (ids is null || ids.Contains(x))));
         foreach (var fd in designs?.Where(d => Has(d.Fl)) ?? SlabDesign.Run(p, r, want: Has))
             foreach (var s in fd.Fl.Slabs)
@@ -164,8 +181,17 @@ public static class SlabChecks
                 ec.Lines.AddRange(lines);
                 yield return ec;
             }
-        // soleta që plani nuk e projektoi dot (pa panel të mbyllur): mbetet pa armim
-        foreach (var e in mine.Values.Where(e => !done.Contains(e.Id) && (ids is null || ids.Contains(e.Id)))) yield return Checker.Panel(p, e, r, e.Cat == Cat.Foundation);
+        // soleta që plani nuk e projektoi dot (pa panel të mbyllur): mbetet pa armim. Kur prej saj ka mbetur vetëm buza rreth shkallës, nuk ka ç'armohet.
+        foreach (var e in mine.Values.Where(e => !done.Contains(e.Id) && (ids is null || ids.Contains(e.Id))))
+        {
+            var ec = Checker.Panel(p, e, r, e.Cat == Cat.Foundation);
+            if (ec.Status == Status.NoRebar && e.Cat == Cat.Slab && e.Holes.Count > 0
+                && (floors ??= PlanSheet.Floors(p, r)).SelectMany(fl => fl.Slabs.Where(s => Same(p, fl, s).Contains(e.Id)).Select(s => Rim(fl, s))).FirstOrDefault(l => l is not null) is { } l)
+            {
+                ec.HasRebar = true; ec.Lines.Clear(); ec.Lines.Add(l);
+            }
+            yield return ec;
+        }
     }
 
     /// <summary>Projektimet për kontrollin e plotë, një herë për soletat, radierin dhe gropat: planet me soleta që armon programi dhe plani më i ulët.</summary>

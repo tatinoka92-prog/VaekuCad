@@ -307,6 +307,9 @@ public sealed class SlabFloorDesign
     /// <summary>Sa hekur duhet te hapësirat, mbështetjet dhe kolonat, me pikat ku matet.</summary>
     public List<SlabNeed> Needs { get; } = new();
     public double Fck { get; init; }
+    /// <summary>fcd dhe fyd (MPa) të rregullave me të cilat u llogarit hekuri.</summary>
+    public double Fcd { get; init; }
+    public double Fyd { get; init; }
     /// <summary>Hapësira e lirë më e vogël mes shufrave (mm), rregulli RH-06.</summary>
     public double MinClear { get; init; } = 25;
     /// <summary>Hapësira e lirë mesatare mes shtesave dhe rrjetës së tyre (EC2 8.2(2)), për çdo grup shtesash paralel me rrjetën.</summary>
@@ -453,7 +456,24 @@ public static class SlabDesign
     /// <summary>Projektimi i programit; nga armimi me dorë merren vetëm rrjetat dhe këndet e paneleve.</summary>
     public static SlabFloorDesign Auto(VkProject p, PlanSheet.Floor fl, Urim r, IReadOnlyList<(HandSlab Hand, PlanSheet.SlabEl Slab)>? hands = null)
     {
-        r = r.Of(Els(p, fl)); var fd = new SlabFloorDesign { Fl = fl, Concrete = r.Concrete ?? "", Fck = r.Fck, MinClear = r.MinClearSpacing };
+        var fd = Make(p, fl, r, hands, null); if (r.ExtraDiaMax <= 0) return fd;
+        // pak diametra shtesash në një fletë (RS-21): n diametrat që e rrisin më pak hekurin e shtresës; kur rritja del e madhe, një diametër më shumë
+        var many = fd.Sets.Where(x => x.Role == SlabSet.Extra).GroupBy(x => x.Layer).Where(g => g.Select(x => x.Dia).Distinct().Count() > r.ExtraDiaMax).ToDictionary(g => g.Key, g => g.ToList()); if (many.Count == 0) return fd;
+        double All(SlabFloorDesign f, SlabLayer ly) => f.Sets.Where(x => x.Layer == ly).Sum(x => x.Weight); int Low(SlabFloorDesign f) => f.Needs.Count(x => x.Prov < x.Need - 0.5);
+        for (int n = r.ExtraDiaMax; n <= r.ExtraDiaMax + 1; n++)
+        {
+            var few = many.Where(g => g.Value.Select(x => x.Dia).Distinct().Count() > n).ToDictionary(g => g.Key, g => SlabExtras.Few(g.Value.GroupBy(x => x.Dia).Select(x => (x.Key, x.Sum(y => y.Weight))).ToList(), n)); if (few.Count == 0) break;
+            var f = Make(p, fl, r, hands, few); if (Low(f) <= Low(fd) && few.Keys.All(ly => All(f, ly) <= All(fd, ly) * (1 + r.ExtraDiaMore))) return f;
+        }
+        return fd;
+    }
+
+    /// <summary>Projektimi i katit; <paramref name="limit"/> = diametrat e vetëm të shtesave për shtresë.</summary>
+    static SlabFloorDesign Make(VkProject p, PlanSheet.Floor fl, Urim r, IReadOnlyList<(HandSlab Hand, PlanSheet.SlabEl Slab)>? hands, IReadOnlyDictionary<SlabLayer, double[]>? limit)
+    {
+        (double D, int Per) Extra(SlabLayer ly, double x, double sp, double mesh, IReadOnlyList<double> dias, double h) =>
+            limit?.GetValueOrDefault(ly) is { } f && f.Where(d => dias.Contains(d) || d <= h / 10).ToArray() is { Length: > 0 } own ? SlabExtras.Choose(x, sp, mesh, own, Array.Empty<int>(), h, r.MinClearSpacing) : SlabExtras.Choose(x, sp, mesh, dias, r.ExtraDia, h, r.MinClearSpacing);
+        r = r.Of(Els(p, fl)); var fd = new SlabFloorDesign { Fl = fl, Concrete = r.Concrete ?? "", Fck = r.Fck, Fcd = r.Fcd, Fyd = r.Fyd, MinClear = r.MinClearSpacing };
         List<HandSlabPanel> HandsOf(PlanSheet.SlabEl s, PlanSheet.PanelArea a) => hands is null || hands.Count == 0 ? new() : hands.Where(h => h.Slab == s).SelectMany(h => h.Hand.Panels).Where(q => q.At is not { } at || a.Contains(at)).OrderBy(q => q.At is null ? 0 : 1).ToList();
         // kolonat e transferuara (mbi soletë, pa kolonë poshtë) nuk janë mbështetje: shufrat kalojnë poshtë tyre
         var obstacles = fl.Supports;
@@ -593,6 +613,8 @@ public static class SlabDesign
         var elems = p.Elements.Where(e => e.Id.Length > 0).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
 
         bool InObs(P2 q) { for (int i = 0; i < obstacles.Count; i++) { var b = obsBox[i]; if (q.X >= b.MinX && q.X <= b.MaxX && q.Y >= b.MinY && q.Y <= b.MaxY && Geo.Inside(obstacles[i], q)) return true; } return false; }
+        // qeliza me qendër fiks te faqja e traut ose murit: vija që niset prej saj nuk e sheh atë mbështetje dhe do dukej konsol
+        bool OnFace(P2 q) { for (int i = 0; i < obstacles.Count; i++) if (obsBox[i].Inflate(2) is var b && q.X >= b.MinX && q.X <= b.MaxX && q.Y >= b.MinY && q.Y <= b.MaxY && Geo.DistToPoly(obstacles[i], q) < 1.5) return true; return false; }
         PlanSheet.SlabEl? SlabAt(P2 q) => fl.Slabs.Where(s => Geo.Inside(s.Outer, q) && !s.Holes.Any(h => Geo.Inside(h, q)))
                                                   .OrderBy(s => Math.Abs(Geo.Area(s.Outer))).FirstOrDefault();
         int PanelAt(P2 q) => areas.FindIndex(a => a.A.Contains(q));
@@ -885,7 +907,7 @@ public static class SlabDesign
                 Run1 Row(P2 q, int j)
                 {
                     // copa e rreshtit (në mes të brezit 20 cm) ku bie qeliza
-                    int t = (int)Math.Floor(q.Dot(ax[1 - j]) / 200); double s0 = q.Dot(ax[j]); var mid = q + ax[1 - j] * ((t + 0.5) * 200 - q.Dot(ax[1 - j])); if (pa.Contains(mid) && !InObs(mid)) q = mid;
+                    int t = (int)Math.Floor(q.Dot(ax[1 - j]) / 200); double s0 = q.Dot(ax[j]); var mid = q + ax[1 - j] * ((t + 0.5) * 200 - q.Dot(ax[1 - j])); if (pa.Contains(mid) && !InObs(mid) && !OnFace(mid)) q = mid;
                     for (int n = 0; ; n++)
                     {
                         if (!at.TryGetValue((j, t, n), out var r1)) { at[(j, t, n)] = r1 = SpanAt(q, ax[j]); return r1; }
@@ -896,7 +918,7 @@ public static class SlabDesign
                 var arm = new Dictionary<int, Run1>[2, 2]; for (int i = 0; i < 4; i++) arm[i / 2, i % 2] = new(); var area = new double[2, 2];
                 foreach (var q in pa.Cells)
                 {
-                    if (InObs(q)) continue; var a = Row(q, 0); var b = Row(q, 1);
+                    if (InObs(q) || OnFace(q)) continue; var a = Row(q, 0); var b = Row(q, 1);
                     for (int j = 0; j < 2; j++) if ((j == 0 ? a : b) is { Kind: "konsol" } m && (j == 0 ? b : a).Kind == "pa") { int k = (Held(m.A.K) ? m.A : m.B) is { Next: >= 0 } ? 0 : 1; area[j, k] += cell; int t = (int)Math.Floor(q.Dot(ax[1 - j]) / 200); if (!arm[j, k].TryGetValue(t, out var o) || m.Ln > o.Ln) arm[j, k][t] = m; }
                     if (a.Kind == "pa" && b.Kind == "pa") free.Add(q);
                 }
@@ -1390,7 +1412,7 @@ public static class SlabDesign
         foreach (var g in fd.Panels.Where(x => x.LdLim > 0).GroupBy(x => x.P.S))
         {
             var pd = g.MaxBy(x => x.LdAct / x.LdLim)!; bool tip = !pd.Flat && pd.Kind[pd.Share[0] >= pd.Share[1] ? 0 : 1] == "konsol";
-            fd.Check(g.Key, new($"Ulja l/d, {(tip ? "konsoli" : "drita")} {pd.LdL / 1000:0.0} m", "EC2 7.4.2 (7.16)", $"{pd.LdAct:0.0}", $"≤ {pd.LdLim:0.0}", pd.LdAct <= pd.LdLim + 0.05, pd.Flat ? "rrit trashësinë ose shto kapitele" : "rrit trashësinë, ose llogarit uljen (7.4.3)"));
+            fd.Check(g.Key, new($"Ulja l/d, {(tip ? "konsoli" : "drita")} {pd.LdL / 1000:0.0} m", "EC2 7.4.2 (7.16)", $"{pd.LdAct:0.0}", $"≤ {pd.LdLim:0.0}", pd.LdAct <= pd.LdLim + 0.05, pd.Flat ? "rrit trashësinë ose shto kapitele" : "rrit trashësinë, ose llogarit uljen (7.4.3)") { Use = pd.LdAct / Math.Max(pd.LdLim, 1), UseBy = "ulja l/d" });
         }
 
         // ---- 2. shufrat e rrjetave: rreshta me hap s nëpër panel, nga mbështetja në mbështetje ----
@@ -1651,7 +1673,7 @@ public static class SlabDesign
             var pd = fd.Panels[pi]; var w = pd.W[j]; var (dm, sp) = pd.Top[j]; double c = Cover(pd.P.S), leg = Leg(pd.H, c), extra = need - pd.ProvTop(j);
             var at = Lines(pi, j, sp).SelectMany(l => new[] { (l.T, E: l.EA, D: w * -1), (l.T, E: l.EB, D: w) }).Where(x => x.E.Next == tip && x.E.Step && x.E.K == SlabEnd.Edge).ToList(); if (at.Count == 0) return;
             var dias = r.SlabDia.Select(x => (double)x).ToArray(); int per = 1; double dia = 0;
-            if (extra > 1) (dia, per) = SlabExtras.Choose(extra, sp, dm, dias, r.ExtraDia, pd.H, r.MinClearSpacing);
+            if (extra > 1) (dia, per) = Extra(SlabLayer.Top, extra, sp, dm, dias, pd.H);
             double reach = Math.Max(Num.Up(Math.Max(over, r.SlabExtraReach * pd.Ln[j]), 50), r.Anchorage(Math.Max(dia, 8))); var bars = new List<(int, SlabBar)>();
             if (dia > 0)
                 foreach (var (t, e, d) in at)
@@ -1733,7 +1755,7 @@ public static class SlabDesign
                         if (lip) continue;
                         var dias = r.SlabDia.Select(x => (double)x).ToArray();
                         // ndërmjet shufrave të rrjetës: një shtesë në çdo hap (s), ose dy (s/2) kur një nuk mjafton
-                        (double D, int Per) Choose(double x, double sp, double mesh) => SlabExtras.Choose(x, sp, mesh, dias, r.ExtraDia, hS, r.MinClearSpacing);
+                        (double D, int Per) Choose(double x, double sp, double mesh) => Extra(SlabLayer.Top, x, sp, mesh, dias, hS);
                         var (pd0, per) = Tight(sWk, mqS, dS, (mdia, msp), cap, extra, msp, Choose);
                         var pick = (D: pd0, S: msp / per);
                         double lnMax = Math.Max(pd.Ln[j], nd is not null && jn >= 0 ? nd.Ln[jn] : 0);
@@ -1809,7 +1831,7 @@ public static class SlabDesign
                 else { L = Num.Down(tot, 50); double cut = (tot - L) / 2; la = Math.Sign(la) * (Math.Abs(la) - cut); lb = Math.Sign(lb) * (Math.Abs(lb) - cut); }
                 return new SlabBar(q.Dot(w.Perp), q - w * ra, q + w * rb, la, lb, L, ca ? SlabEnd.Free : SlabEnd.Cont, cb ? SlabEnd.Free : SlabEnd.Cont);
             }
-            (double D, int Per) Choose(double extra, double sp, double mesh) => SlabExtras.Choose(extra, sp, mesh, dias, r.ExtraDia, s.H, r.MinClearSpacing);
+            (double D, int Per) Choose(double extra, double sp, double mesh) => Extra(SlabLayer.Top, extra, sp, mesh, dias, s.H);
             List<double> MeshT(int j, double sp) => Rows(pi, j, sp);
 
             // a) kolonat e transferuara: brezat poshtë ndërmjet mbështetjeve (P·a·b/l), reaksionet te kolonat mbajtëse
@@ -1860,7 +1882,7 @@ public static class SlabDesign
                 string bname = $"{bd.Tc.Mark} ({(Math.Abs(w.X) >= Math.Abs(w.Y) ? "X" : "Y")})";
                 if (extra > 1)
                 {
-                    var (dd, per) = Choose(extra, bsp, pd.Bot[j].D);
+                    var (dd, per) = Extra(SlabLayer.Bottom, extra, bsp, pd.Bot[j].D, dias, s.H);
                     double lbd = Num.Up(Eurocode.Anchorage(dd, fck, fyk, bent: false), 10);
                     // nga faqja e brendshme e kolonës mbajtëse: lbd përtej saj (nyja e shiritit tërheqës)
                     double ea = bd.A + Size(bd.Ca, w) / 2 - lbd, eb = bd.B - Size(bd.Cb, w) / 2 + lbd;
@@ -2231,7 +2253,7 @@ public static class SlabDesign
                 if (top) (la, lb) = (-la, -lb);
                 return new SlabBar(x.Dot(w.Perp), x - w * ra, x + w * rb, la, lb, L, ca ? SlabEnd.Free : SlabEnd.Cont, cb ? SlabEnd.Free : SlabEnd.Cont);
             }
-            (double D, int Per) Choose(double extra, double sp, double mesh) => SlabExtras.Choose(extra, sp, mesh, dias, r.ExtraDia, s.H, r.MinClearSpacing);
+            (double D, int Per) Choose(double extra, double sp, double mesh) => Extra(SlabLayer.Bottom, extra, sp, mesh, dias, s.H);
             List<double> MeshT(int j, double sp) => Rows(pi, j, sp);
             // lartësia efektive mesatare e rrjetës së poshtme (dy shtresat): d = h − c − Ø
             double dB = s.H - c - Math.Max(pd.Bot[0].D, pd.Bot[1].D); var onPiles = PilesUnder(s);

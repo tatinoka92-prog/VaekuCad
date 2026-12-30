@@ -929,14 +929,26 @@ public static class Beams
     /// </summary>
     public static double NuJoint(VkProject p, BeamSupport s, double z, Rules.Urim r)
     {
-        if (s.Kind != SupportKind.Column || s.El is null) return 0;
-        var at = s.El.P2.XY;
-        var above = p.Of(Cat.Column).FirstOrDefault(c => (c.P1.XY - at).Len < 100 && Math.Abs(c.P1.Z - z) < 400 && c.P2.Z > z + 100);
-        var col = above ?? s.El;
-        if (col.Req is not { NEdMin: > 0 } q) return 0;
+        if (JointColumn(p, s, z) is not { Req: { NEdMin: > 0 } q } col) return 0;
         double area = Section.Of(col).Area;
         return area > 0 ? Rules.Confinement.Nu(q.NEdMin, area, r.Of(col)) : 0;
     }
+
+    /// <summary>Kolona që ngjesh nyjen: ajo sipër saj, ose ajo poshtë kur sipër nuk ka.</summary>
+    static Element? JointColumn(VkProject p, BeamSupport s, double z)
+    {
+        if (s.Kind != SupportKind.Column || s.El is null) return null; var at = s.El.P2.XY;
+        return p.Of(Cat.Column).FirstOrDefault(c => (c.P1.XY - at).Len < 100 && Math.Abs(c.P1.Z - z) < 400 && c.P2.Z > z + 100) ?? s.El;
+    }
+
+    /// <summary>νd te nyja nga ngarkesa e përhershme G, kur kolona nuk ka ende forca nga analiza; null kur ato janë, ose kur N nuk dihet. Vetëm për vërejtje: tërmeti e ul te kolonat e skajit.</summary>
+    public static double? NuDead(VkProject p, BeamSupport s, double z, Rules.Urim r)
+    {
+        if (JointColumn(p, s, z) is not { } col || col.Req is { NEdMin: > 0 } || p.Results is { Members.Count: > 0 }) return null;
+        Dictionary<string, double> n; lock (DeadLock) n = p.DeadN ??= Takedown.Of(p, r, 0);
+        double area = Section.Of(col).Area; return area > 0 && n.TryGetValue(col.Id, out double v) && v > 0 ? Rules.Confinement.Nu(v, area, r.Of(col)) : null;
+    }
+    static readonly object DeadLock = new();
 
     // ================================================================== grupet dhe pozicionet
 

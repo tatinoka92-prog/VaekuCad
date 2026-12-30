@@ -124,8 +124,11 @@ internal sealed class WallEndChecks
             double sv = pl.VStep(at0), cIn = a.S.Soil == 0 ? pl.CoverOut : pl.CoverIn;
             double nOut = WallDesign.FaceNeed(part.MSupport, part.MSupportQp, part.T, pl.BodyDia(at0, e), sv, pl.CoverOut, pl.Dl, r), nIn = WallDesign.FaceNeed(part.MSpan, part.MSpanQp, part.T, pl.BodyDia(at0, -e), sv, cIn, pl.Dl, r);
             string free = soil.Free > 0 ? $"; muri pa soletë lart, konsol {soil.Free / 1000:0.00} m" : "";
+            // betoni i shtypur nuk e mban momentin me asnjë sasi hekuri: thuhet kështu, jo si hekur që mungon
+            string Need(double n) => double.IsInfinity(n) ? $"nuk mbahet me t = {Num.Cm(part.T)} cm" : $"{n:0}";
             if (asv > 0)
-                yield return new("Shtytja e dheut: vertikalet", "EC2 6.1, 7.3.3", $"nga dheu {hOut:0}, brenda {hIn:0} mm²/m", $"≥ {nOut:0} / {nIn:0} mm²/m (MEd = {part.MSupport:0} / {part.MSpan:0} kNm/m{free})", hOut >= nOut * 0.98 && hIn >= nIn * 0.98,
+                yield return new("Shtytja e dheut: vertikalet", "EC2 6.1, 7.3.3", $"nga dheu {hOut:0}, brenda {hIn:0} mm²/m", $"≥ {Need(nOut)} / {Need(nIn)} mm²/m (MEd = {part.MSupport:0} / {part.MSpan:0} kNm/m{free})", hOut >= nOut * 0.98 && hIn >= nIn * 0.98,
+                    double.IsInfinity(nOut + nIn) ? "zmadho trashësinë e murit: betoni nuk e mban momentin me asnjë hekur" :
                     free.Length > 0 ? "zmadho trashësinë e murit, vendos soletë ose tra që e mban lart, ose rrit Ø e vertikaleve" : "rrit Ø e vertikaleve të trupit, zvogëlo hapin e tyre ose zmadho trashësinë");
             double vr = WallDesign.SoilShear(at0.T, pl.BodyDia(at0, e), sv, pl.CoverOut, pl.Dl, r);
             yield return new("Shtytja e dheut: prerja", "EC2 6.2.2(1)", $"VEd = {part.VEd:0} kN/m", $"≤ VRd,c = {vr:0} kN/m", part.VEd <= vr * 1.005, "zmadho trashësinë e murit ose klasën e betonit");

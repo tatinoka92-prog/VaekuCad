@@ -67,6 +67,9 @@ public static partial class PlanSheet
             var spots = Enumerable.Range(0, 13).SelectMany(i => new[] { 0, 1.0, -1, 2, -2, 3, -3, 4, -4 }.Select(j => (Q: At(i * 0.5, j), Cost: i * 0.5 + Math.Abs(j)))).OrderBy(x => x.Cost).Select(x => (P2?)x.Q);
             if ((at = spots.FirstOrDefault(q => Free(q!.Value))) is not null) break;
         }
+        // asnjë vend krejt i lirë (shkalla nis mbi kokën ose murin): mbi beton po, mbi një shkrim tjetër jo; kuota e vetë katit është te titulli
+        if (at is null) at = Enumerable.Range(0, 17).SelectMany(i => Enumerable.Range(-12, 25).Select(j => (Q: At(i * 0.5, j * 0.5), Cost: i * 0.5 + Math.Abs(j) * 0.5))).OrderBy(x => x.Cost).Select(x => (P2?)x.Q).FirstOrDefault(q => { var z = B(q!.Value).Inflate(0.2); return !occupied.Any(o => o.Overlaps(z, 0)) && !fl.Stairs.Any(x => Geo.Inside(x.Poly, q.Value / k)); });
+        if (at is null && Math.Abs(t.Z0 - fl.Z) < 5) return;
         var c0 = at ?? At(0, 0); double w0 = w, h0 = h;
         var b = Box.Empty; d.T(c0, h, s, Layers.Text, HA.Center, VA.Middle).Extend(ref b); occupied.Add(b);
         if (!FromFloor(t, fl)) return;
@@ -81,6 +84,50 @@ public static partial class PlanSheet
                 .Concat(Enumerable.Range(0, 9).SelectMany(i => new[] { 0, 2.0, -2, 4, -4 }.Select(j => At(i * 0.5, j)))).Where(Free).OrderBy(q => Off(q) ? 0 : 1).ThenBy(q => (q - a).Len).ToList();
             if (by.Count == 0) continue;
             var ub = Box.Empty; d.T(by[0], h, up, Layers.Text, HA.Center, VA.Middle, 0, true).Extend(ref ub); occupied.Add(ub); break;
+        }
+    }
+
+    /// <summary>
+    /// Kuota e nisjes dhe "LART" vizatohen para rombeve: kur rombi i soletës, i kokës ose i themelit nuk gjeti vend tjetër dhe ra mbi to,
+    /// shkrimi kalon te vendi i lirë më i afërt (deri 14 mm); kur nuk ka, mbetet ku ishte.
+    /// </summary>
+    static void ClearStarts(Drawing d, Floor fl, double k, List<Box> occupied)
+    {
+        if (fl.Stairs.Count == 0) return;
+        var levels = fl.Stairs.Select(x => Num.Level(x.Z0)).ToHashSet(); var polys = fl.Stairs.Select(x => x.Poly.Select(v => v * k).ToList()).ToList();
+        for (int i = 0; i < d.Items.Count; i++)
+        {
+            if (d.Items[i] is not Text t) continue;
+            // trau i supozuar i pushimit: shkrimi rrëshqet përgjatë traut, brenda pushimit, derisa rombi të mos ia zërë shkronjat
+            if (t.S.Contains("supozuar"))
+            {
+                var tb = Box.Empty; t.Extend(ref tb); var u = new P2(Math.Cos(t.Rot), Math.Sin(t.Rot)); var masks = d.Items.Skip(i + 1).OfType<Hatch>().Where(m => m.Layer == Layers.PlanMask && Geo.BoundsOf(m.Boundary).Overlaps(tb.Inflate(5), 0)).ToList();
+                bool Hit(P2 v) { var z = new Box(tb.MinX + v.X, tb.MinY + v.Y, tb.MaxX + v.X, tb.MaxY + v.Y); return masks.Any(m => m.Boundary.Any(z.Contains) || m.Boundary.Select((q, j) => Crosses(z, q, m.Boundary[(j + 1) % m.Boundary.Count])).Any(x => x)); }
+                bool On(P2 v) { var z = new Box(tb.MinX + v.X, tb.MinY + v.Y, tb.MaxX + v.X, tb.MaxY + v.Y).Inflate(-0.3); return polys.Any(p => Geo.Inside(p, z.Min) && Geo.Inside(p, z.Max)); }
+                if (masks.Count == 0 || !Hit(default)) continue;
+                // kur shkrimi e zë gjithë traun, shkruhet shkurt ("supozuar 25x40") që të ketë ku të rrëshqasë
+                foreach (var small in new[] { t, t.S.Split(' ') is ["tra", var size, ..] ? t with { S = $"supozuar {size}" } : t })
+                {
+                    tb = Box.Empty; small.Extend(ref tb);
+                    if (Enumerable.Range(1, 20).SelectMany(j => new[] { u * (j * 0.3), u * (-j * 0.3) }).Prepend(default).Where(v => !Hit(v) && On(v)).Select(v => (P2?)v).FirstOrDefault() is { } slide) { d.Items[i] = small.Move(slide); break; }
+                }
+                continue;
+            }
+            if (t.Layer != Layers.Text || t.Rot != 0 || t.S != "LART" && !levels.Contains(t.S)) continue;
+            var b = Box.Empty; t.Extend(ref b); var c = b.Center;
+            if (!polys.Any(p => Geo.DistToPoly(p, c) < 16)) continue;
+            bool Under(Hatch m) => m.Layer == Layers.PlanMask && Geo.BoundsOf(m.Boundary).Overlaps(b, 0)
+                                   && (m.Boundary.Any(b.Contains) || m.Boundary.Select((q, j) => Crosses(b, q, m.Boundary[(j + 1) % m.Boundary.Count])).Any(x => x) || Geo.Inside(m.Boundary, c));
+            if (!d.Items.Skip(i + 1).OfType<Hatch>().Any(Under)) continue;
+            var others = occupied.Where(o => (o.Center - c).Len > 0.05 || Math.Abs(o.W - b.W) > 0.05).ToList();
+            bool Free(P2 v)
+            {
+                var z = new Box(b.MinX + v.X, b.MinY + v.Y, b.MaxX + v.X, b.MaxY + v.Y).Inflate(0.2);
+                return !others.Any(o => o.Overlaps(z, 0)) && !polys.Any(p => Geo.Inside(p, z.Center) || p.Select((q, j) => Crosses(z, q, p[(j + 1) % p.Count])).Any(x => x));
+            }
+            var to = Enumerable.Range(1, 28).SelectMany(r => Enumerable.Range(0, 24).Select(a => new P2(Math.Cos(a * Math.PI / 12), Math.Sin(a * Math.PI / 12)) * (r * 0.5))).Where(Free).Select(v => (P2?)v).FirstOrDefault();
+            if (to is not { } mv) continue;
+            d.Items[i] = t.Move(mv); occupied.Clear(); occupied.AddRange(others); occupied.Add(new Box(b.MinX + mv.X, b.MinY + mv.Y, b.MaxX + mv.X, b.MaxY + mv.Y));
         }
     }
 

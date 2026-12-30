@@ -157,6 +157,7 @@ public sealed class CadRenderer
                 if (!_dims.TryGetValue((dm.Scale, dm.TextH), out var ds)) _dims[(dm.Scale, dm.TextH)] = ds = CadStyles.DimStyle(_db, _tr, dm.Scale, dm.TextH);
                 var mid = (dm.DA + dm.DB) / 2;
                 var ad = new AlignedDimension(P(dm.A, o), P(dm.B, o), P(mid, o), dm.Override ?? "", ds);
+                if (dm.Half) ad.Dimdec = 1;      // 67.5, jo 68: zinxhiri mblidhet sa e tëra
                 // teksti jashtë shenjave (kuotat e vogla aks–faqe në plan)
                 if (dm.Shift != 0 || dm.Lift != 0)
                     try { ad.TextPosition = P(dm.TextBase + dm.Up * (dm.TextH / 2), o); } catch { }

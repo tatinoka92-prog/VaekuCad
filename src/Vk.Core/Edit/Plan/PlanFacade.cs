@@ -23,7 +23,7 @@ public static class PlanFacade
         public PlanLevel Lv; readonly List<(Box Box, List<P2> Poly)> _bays, _parts, _under;
         public Plate(VkProject p, Level l)
         {
-            Lv = PlanLevel.Of(p, l); static (Box, List<P2>) B(List<P2> q) => (Geo.BoundsOf(q), q); _bays = PlanBays.Of(p, Lv, l.Elev).Select(x => B(x.Clear)).ToList();
+            Lv = PlanLevel.Of(p, l); static (Box, List<P2>) B(List<P2> q) => (Geo.BoundsOf(q), q); _bays = PlanBays.Of(p, Lv, l.Elev, flat: false).Select(x => B(x.Clear)).ToList();
             _parts = Lv.Els.Where(e => e.Poly.Count >= 3 && (e.Cat is Cat.Wall or Cat.Column || e.Cat == Cat.Beam && !e.Below)).Select(e => B(e.Poly)).ToList();
             _under = Lv.Els.Where(e => e.Poly.Count >= 3 && (e.Cat == Cat.Wall || e.Cat == Cat.Beam && !e.Below)).Select(e => B(e.Poly)).ToList();
         }

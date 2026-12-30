@@ -131,6 +131,9 @@ public sealed class FlightDesign
     public List<CheckLine> Checks { get; } = new();
     public List<string> Warnings { get; } = new();
     public bool Fail => Checks.Any(c => !c.Ok);
+    internal const string NoRest = "Mbështetja e krahut";
+    /// <summary>Nuk kalon për vete (jo vetëm sepse soleta ose trau ku mbështetet nuk është vizatuar ende).</summary>
+    public bool Thin => Checks.Any(c => !c.Ok && c.Name != NoRest);
     /// <summary>Kur krahu nuk kalon: trashësia më e vogël (hapi 1 cm) me të cilën kalon; 0 = kalon, ose trashësia nuk e zgjidh.</summary>
     public double TNeed { get; set; }
     /// <summary>Kontrollet që nuk kalojnë, shkurt ("l/30, ulja l/d").</summary>
@@ -433,16 +436,16 @@ public static class StairDesign
             for (int i = 0; i < fl.Count; i++)
             {
                 var fd = Design(p, rc, fl[i], i, man);
-                if (fd.Fail)
+                if (fd.Thin)
                 {
                     for (double t = Math.Ceiling(fl[i].T / 10 + 0.05) * 10; t <= fl[i].T + 200 && fd.TNeed == 0; t += 10)
-                        if (!Design(p, rc, fl[i].At(t), i, man).Fail) fd.TNeed = t;
+                        if (!Design(p, rc, fl[i].At(t), i, man).Thin) fd.TNeed = t;
                 }
                 sc.Flights.Add(fd);
                 sc.Ids.Add(fl[i].Id);
             }
             // krahët dhe pushimi derdhen me një trashësi: i njëjti numër te të gjithë krahët, te kontrolli, te vërejtja dhe te "Trashësia që kalon"
-            var weak = sc.Flights.Where(f => f.Fail).ToList(); double need = weak.Count > 0 && weak.All(f => f.TNeed > 0) ? weak.Max(f => f.TNeed) : 0;
+            var weak = sc.Flights.Where(f => f.Thin).ToList(); double need = weak.Count > 0 && weak.All(f => f.TNeed > 0) ? weak.Max(f => f.TNeed) : 0;
             foreach (var fd in weak)
             {
                 if (need > 0) fd.TNeed = need;
@@ -635,14 +638,14 @@ public static class StairDesign
         ch.Add(new($"As sipër te gjunjët (Mmb = {Math.Max(fd.MSupLo, fd.MSupHi):0.0} kNm/m)", "EC2 9.3.1.2(2)", $"{fd.AsProvT:0} mm²/m",
                    $"≥ {fd.AsTopReq:0} mm²/m", fd.AsProvT >= fd.AsTopReq - 1, $"duhen {fd.AsTopReq:0} mm²/m sipër"));
         ch.Add(new("Ulja l/d", "EC2 7.4.2 (7.16)", Num.F(fd.LdActual, "0.0"), $"≤ {fd.LdLimit:0.0}", fd.LdActual <= fd.LdLimit + 0.05,
-                   "rrit t me 1–2 cm ose hekurin poshtë"));
-        ch.Add(new("Prerja VEd ≤ VRd,c", "EC2 6.2.2", $"{fd.VEd:0.0} kN/m", $"≤ {fd.VRdc:0.0} kN/m", fd.VEd <= fd.VRdc + 0.05, "rrit t"));
+                   "rrit t me 1–2 cm ose hekurin poshtë") { Use = fd.LdActual / Math.Max(fd.LdLimit, 1), UseBy = "ulja l/d" });
+        ch.Add(new("Prerja VEd ≤ VRd,c", "EC2 6.2.2", $"{fd.VEd:0.0} kN/m", $"≤ {fd.VRdc:0.0} kN/m", fd.VEd <= fd.VRdc + 0.05, "rrit t") { Use = fd.VEd / Math.Max(fd.VRdc, 1), UseBy = "V" });
         // ankorimi pas kryqëzimit, me sforcimin e vërtetë (8.4.4: lb,rqd·As,nev/As,vënë ≥ lb,min), te gjuri më i keq
         ch.Add(new("Gjunjët: kryqëzim ≥ lbd pas faqeve", "R-SH9 / EC2 8.4.4", $"{Num.Cm(fd.Knee.Got)} cm", $"≥ {Num.Cm(fd.Knee.Need)} cm", fd.Knee.Got >= fd.Knee.Need - 5, "zgjat pushimin ose zgjidh Ø më të vogël me hap më të dendur"));
         if (fd.HandReach)
             ch.Add(new("Shtrirja e hekurit sipër", "EC2 9.3.1.2(2) / 8.4.4", $"{Num.Cm(Math.Min(fd.ReachLo, fd.ReachHi))} cm", $"≥ {Num.Cm(fd.ReachMin)} cm (0.2·l dhe lbd)", Math.Min(fd.ReachLo, fd.ReachHi) >= fd.ReachMin - 0.5, $"zgjate në {Num.Cm(Num.Up(fd.ReachMin, 50))} cm"));
         foreach (var x in new[] { f.Lower, f.Upper }.Where(x => x.Missing))
-            ch.Add(new("Mbështetja e krahut", "R-SH2", $"asgjë te {Num.Level(x.Z)}", "soletë, pushim, tra ose mur", false, "vizato soletën, pushimin ose traun ku mbështetet krahu; armimi supozon një pllakë që mungon në model"));
+            ch.Add(new(FlightDesign.NoRest, "R-SH2", $"asgjë te {Num.Level(x.Z)}", "soletë, pushim, tra ose mur", false, "vizato soletën, pushimin ose traun ku mbështetet krahu; armimi supozon një pllakë që mungon në model"));
         // gjeometria (paralajmërime)
         double bl = 2 * f.R + f.G;
         if (bl < 590 || bl > 660) fd.Warnings.Add($"krahu {fd.Cut}: 2r + g = {Num.Cm(bl)} cm jashtë 60–65 cm (Blondel)");

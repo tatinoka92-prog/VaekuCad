@@ -73,6 +73,7 @@ Planet e strukturave vizatohen si te Union Bank K-KP-07, me ngjyrat e tij, dhe s
   - shigjeta poshtë pjerrësisë dhe "RAMPË R1 i=16.5%", "h=25";
   - kuotat në të dy skajet ("±0.00" / "−2.80");
   - muret mbajtëse.
+- **Kuotat me gjysmë centimetri** shkruhen të plota (67.5 | 110 | 67.5 = 245), në fletë, PDF, DXF dhe DWG, që zinxhiri të mblidhet; të tjerat mbeten numra të plotë.
 - **Pishina:** ngjyra blu e çelët, "PISHINA" dhe kuota e fundit ("−1.50"); muret e pishinës janë të prera.
 - **Hapjet:** kafazi, shkallët dhe vrimat dalin të bardha.
 - **Kafazi i ashensorit:** kuotohet sipas akseve të veta, edhe kur është i rrotulluar.

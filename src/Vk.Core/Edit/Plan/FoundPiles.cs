@@ -112,7 +112,11 @@ public static partial class FoundDraw
             inCore.UnionWith(g); if (g.Any(w => Under(p, (w.P1.XY + w.P2.XY) / 2, z) is not null)) continue; var c = CorePiles(p, r, n, g, s, z);
             if (Feet(p, z).Any(k => !c.On.Contains(k) && Geo.Inside(c.Poly, Base(k).XY)) || Plates(p).Any(f => Touch(c.Poly, f.Outline.Select(q => q.XY).ToList()))) c = Bad(c, "pllaka e kafazit arrin te një themel tjetër: rrotullo atë kokë (R) ose vendos radier mbi pilota"); res.Add(c);
         }
-        res.AddRange(walls.Where(w => !inCore.Contains(w)).Select(w => WallPiles(p, r, n, w, s, z))); return res;
+        // te qoshja shiriti i murit më të gjatë vazhdon deri në fund; tjetri nis te faqja e tij: kokat nuk mbulohen dhe pilotat mbeten larg njëra-tjetrës
+        var taken = Plates(p).Where(f => PileDesign.IsCap(f) && Math.Abs(f.Outline.Max(o => o.Z) - z) <= 300).Select(f => f.Outline.Select(q => q.XY).ToList()).Concat(res.Select(c => c.Poly)).ToList();
+        var there = p.Of(Cat.Foundation).Where(PileDesign.IsPile).Select(e => e.P2.XY).Concat(res.SelectMany(c => c.Piles)).ToList(); var by = new Dictionary<Element, CapPlan>();
+        foreach (var w in walls.Where(w => !inCore.Contains(w)).OrderByDescending(w => Math.Round(w.PlanLength))) { var c = by[w] = WallPiles(p, r, n, w, s, z, taken, there); taken.Add(c.Poly); there.AddRange(c.Piles); }
+        res.AddRange(walls.Where(by.ContainsKey).Select(w => by[w])); return res;
     }
 
     /// <summary>
@@ -152,19 +156,36 @@ public static partial class FoundDraw
     /// Pilotat nën një mur: një rresht me largësi të barabartë përgjatë murit, dy rreshta kur një nuk e mban forcën; koka është një tra i trashë
     /// sa gjerësia e tyre.
     /// </summary>
-    public static CapPlan WallPiles(VkProject p, Urim r, FootLoads loads, Element w, PileSpec s, double z)
+    /// <param name="taken">Kokat që janë tashmë aty (ose që vendosen bashkë me këtë): shiriti nis te faqja e tyre.</param>
+    /// <param name="there">Pilotat e tyre.</param>
+    public static CapPlan WallPiles(VkProject p, Urim r, FootLoads loads, Element w, PileSpec s, double z, IReadOnlyList<List<P2>>? taken = null, IReadOnlyList<P2>? there = null)
     {
+        taken ??= Array.Empty<List<P2>>(); there ??= Array.Empty<P2>(); bool Taken(P2 q) => taken.Any(t => Geo.Inside(t, q));
         r = r.For(p.Info); double d = s.D, sp = s.Spacing > 0 ? s.Spacing : Up(r.PileSpacing * d, 50), e = d / 2 + r.CapEdgeMin, len = (w.P2.XY - w.P1.XY).Len, h = s.H > 0 ? s.H : Up(Math.Max(d, 600), 100); var u = (w.P2.XY - w.P1.XY).Unit; var mid = (w.P1.XY + w.P2.XY) / 2;
-        var cs = WallCols(p, w, z); var part = cs.ToDictionary(x => x.C, x => x.Share); double n0 = loads[w].N + cs.Sum(x => loads[x.C].N * x.Share);
-        // pilotat e skajit nën skajet e murit
-        double run = Math.Max(0, len - d); int most = Math.Max(1, (int)Math.Floor(run / sp) + 1), fewest = Math.Max(len > 2 * sp ? 2 : 1, (int)Math.Ceiling(run / (6 * d)) + 1); double Own(int rows) => 25 * (len + 2 * r.CapEdgeMin) * ((rows - 1) * sp + 2 * e) / 1e6 * h / 1000;
-        int rows = 1, n = s.Count > 0 ? Math.Min(s.Count, most) : Math.Clamp((int)Math.Ceiling((n0 + Own(1)) / s.Capacity), Math.Min(fewest, most), most); if (s.Count <= 0 && n0 + Own(1) > n * s.Capacity) { rows = 2; n = Math.Clamp((int)Math.Ceiling((n0 + Own(2)) / s.Capacity / 2), Math.Min(fewest, most), most); }
+        // kolona e qoshes bie e gjitha mbi kokën që e ka nën vete
+        var cs = WallCols(p, w, z).Where(x => !Taken(Base(x.C).XY)).Select(x => (x.C, Share: 1.0)).ToList(); var part = cs.ToDictionary(x => x.C, x => x.Share); double n0 = loads[w].N + cs.Sum(x => loads[x.C].N * x.Share);
+        // pilotat e skajit nën skajet e murit; ku skaji bie te një kokë tjetër, koka nis te faqja e saj dhe pilota e parë një hap larg pilotave të saj
+        (double T0, double T1, double A, double B) Room(int rows)
+        {
+            double wide = Math.Max((rows - 1) * sp / 2 + e, w.B / 2 + 100); P2 o = w.P1.XY; double[] across = { -wide + 5, 0, wide - 5 }, lanes = Enumerable.Range(0, rows).Select(j => (j - (rows - 1) / 2.0) * sp).ToArray();
+            (double Edge, double First)? From(P2 a, P2 way)
+            {
+                if (!Taken(a)) return null; double t = 0; while (t < len && across.Any(q => Taken(a + way * t + way.Perp * q))) t += 10;
+                double f = t + e; while (f < len && lanes.Any(q => there.Any(k => (k - (a + way * f + way.Perp * q)).Len < sp - 1))) f += 10; return (t, f);
+            }
+            var i0 = From(o, u); var i1 = From(w.P2.XY, u * -1); double a0 = i0?.First ?? d / 2, b0 = len - (i1?.First ?? d / 2); if (a0 > b0) a0 = b0 = i0 is null && i1 is null ? len / 2 : ((i0?.Edge ?? 0) + len - (i1?.Edge ?? 0)) / 2;
+            return (i0?.Edge ?? Math.Min(-100, a0 - e), i1 is { } x ? len - x.Edge : Math.Max(len + 100, b0 + e), a0, b0);
+        }
+        var room = new[] { Room(1), Room(2) }; double Run(int rows) => room[rows - 1].B - room[rows - 1].A; int Most(int rows) => Math.Max(1, (int)Math.Floor(Run(rows) / sp) + 1);
+        int most = Most(1), fewest = Math.Max(Run(1) + d > 2 * sp ? 2 : 1, (int)Math.Ceiling(Run(1) / (6 * d)) + 1); double Own(int rows) => 25 * (room[rows - 1].T1 - room[rows - 1].T0) * ((rows - 1) * sp + 2 * e) / 1e6 * h / 1000;
+        if (room[0].T1 - room[0].T0 < 2 * e - 1) return new CapPlan { On = new() { w }, Poly = taken.OrderBy(t => Geo.DistToPoly(t, mid)).First(), D = d, Length = s.Length, H = h, N = n0, Midas = loads[w].Midas, Why = "muri i shkurtër mbetet mes dy kokave: zgjati ato deri nën të" };
+        int rows = 1, n = s.Count > 0 ? Math.Min(s.Count, most) : Math.Clamp((int)Math.Ceiling((n0 + Own(1)) / s.Capacity), Math.Min(fewest, most), most); if (s.Count <= 0 && n0 + Own(1) > n * s.Capacity) { rows = 2; most = Most(2); n = Math.Clamp((int)Math.Ceiling((n0 + Own(2)) / s.Capacity / 2), Math.Min(fewest, most), most); }
         double step = 0, g = 0; var piles = new List<P2>(); var poly = new List<P2>(); CapDesign? cd = null;
         void Lay()
         {
-            step = n > 1 ? run / (n - 1) : 0; double half = Math.Max(run / 2 + e, len / 2 + 100), wide = Math.Max((rows - 1) * sp / 2 + e, w.B / 2 + 100); piles.Clear();
-            for (int j = 0; j < rows; j++) for (int i = 0; i < n; i++) piles.Add(mid + u * (n > 1 ? i * step - run / 2 : 0) + u.Perp * ((j - (rows - 1) / 2.0) * sp));
-            poly = new[] { new P2(-half, -wide), new P2(half, -wide), new P2(half, wide), new P2(-half, wide) }.Select(q => mid + u * q.X + u.Perp * q.Y).ToList();
+            var (t0, t1, a, b) = room[rows - 1]; step = n > 1 ? (b - a) / (n - 1) : 0; double wide = Math.Max((rows - 1) * sp / 2 + e, w.B / 2 + 100); piles.Clear();
+            for (int j = 0; j < rows; j++) for (int i = 0; i < n; i++) piles.Add(w.P1.XY + u * (n > 1 ? a + i * step : (a + b) / 2) + u.Perp * ((j - (rows - 1) / 2.0) * sp));
+            poly = new[] { new P2(t0, -wide), new P2(t1, -wide), new P2(t1, wide), new P2(t0, wide) }.Select(q => w.P1.XY + u * q.X + u.Perp * q.Y).ToList();
         }
         Lay();
         for (int i = 0; i < 60; i++)
@@ -172,11 +193,13 @@ public static partial class FoundDraw
             var (_, caps) = PileDesign.Run(Trial(p, r, loads, cs.Select(x => x.C).Prepend(w), Elements(new CapPlan { Poly = poly, Piles = piles, D = d, Length = s.Length, H = h }, r, z, Enumerable.Range(0, piles.Count + 1).Select(k => $"p{k}").ToList()), e => part.GetValueOrDefault(e, 1)), r);
             cd = caps.FirstOrDefault();
             // kolona e qoshes ngarkon më shumë skajin: shtohen pilota (pastaj një rresht i dytë), jo lartësi
-            if (cd is not null && Over(cd) && s.Count <= 0 && (n < most || rows == 1)) { if (n < most) n++; else { rows = 2; n = Math.Max(Math.Min(fewest, most), n / 2 + 1); } Lay(); continue; }
+            if (cd is not null && Over(cd) && s.Count <= 0 && (n < most || rows == 1)) { if (n < most) n++; else { rows = 2; most = Most(2); n = Math.Max(Math.Min(fewest, most), n / 2 + 1); } Lay(); continue; }
             if (cd is null || !cd.Fail || Over(cd) || s.H > 0 || h >= 2500) break; h += 100;
         }
         g = Own(rows); bool load = n0 + g <= piles.Count * s.Capacity + 0.5;
-        return new CapPlan { On = cs.Select(x => x.C).Prepend(w).ToList(), Poly = poly, Piles = piles, D = d, Length = s.Length, H = h, Spacing = n > 1 ? step : sp, N = n0, G = g, Capacity = piles.Count * s.Capacity, Midas = loads[w].Midas, Theta = cd?.ThetaMin ?? 90, Ok = load && cd is not { Fail: true }, Why = !load ? $"{n0 + g:0} kN > {piles.Count} × {s.Capacity:0} kN" : cd is { Fail: true } ? cd.Warnings.LastOrDefault() ?? "koka nuk kalon" : "" };
+        // muri ngjitur me kafazin: shiriti bie mbi pllakën e tij edhe pasi skajet u shkurtuan
+        bool over = piles.Any(Taken) || there.Any(q => Geo.Inside(poly, q));
+        return new CapPlan { On = cs.Select(x => x.C).Prepend(w).ToList(), Poly = poly, Piles = piles, D = d, Length = s.Length, H = h, Spacing = n > 1 ? step : sp, N = n0, G = g, Capacity = piles.Count * s.Capacity, Midas = loads[w].Midas, Theta = cd?.ThetaMin ?? 90, Ok = load && !over && cd is not { Fail: true }, Why = over ? "shiriti bie mbi një themel tjetër: vendos radier mbi pilota nën të dy" : !load ? $"{n0 + g:0} kN > {piles.Count} × {s.Capacity:0} kN" : cd is { Fail: true } ? cd.Warnings.LastOrDefault() ?? "koka nuk kalon" : "" };
     }
 
     /// <summary>
@@ -203,7 +226,7 @@ public static partial class FoundDraw
     /// <summary>Koka (kur ka konturë) dhe pilotat, me tipet që njohin fletët K-TH; id-të merren me radhë.</summary>
     public static List<Element> Elements(CapPlan c, Urim r, double z, IReadOnlyList<string> ids)
     {
-        var res = new List<Element>(); int k = 0; double head = c.Head ?? z - c.H + r.PileEmbed;
+        var res = new List<Element>(); int k = 0; if (c.Piles.Count == 0) return res; double head = c.Head ?? z - c.H + r.PileEmbed;
         if (c.Head is null && c.Poly.Count >= 3) res.Add(Plate(ids[k++], c.Core ? $"Radier {Num.Cm(c.H)}" : $"KOKË {c.Piles.Count}P h{Num.Cm(c.H)}", c.Poly, c.H, z));
         foreach (var q in c.Piles) res.Add(new Element { Id = ids[k++], Cat = Cat.Foundation, Role = "pilotë", Type = $"PILOTA D{Num.Cm(c.D)}", B = c.D, H = c.D, P1 = At(q, head - c.Length), P2 = At(q, head), Profile = new Profile { Kind = ShapeKind.Circle, D = c.D } });
         return res;

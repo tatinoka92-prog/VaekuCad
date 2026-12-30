@@ -252,7 +252,7 @@ public static class ColumnDetailer
         foreach (var d in r.ColumnDia.Concat(r.ColumnDiaExtra).Where(d => d >= up.Dia).Distinct().OrderBy(d => d))
         {
             var c = up.Grid is { } g ? SectionDesign.FromGrid(sec, g with { Dia = d }, cover, r) : SectionDesign.WithCount(sec, d, up.Count, cover, r);
-            if (c.Count != up.Count || c.As < need - 1e-6 || !Fits(c, r)) continue;
+            if (c is null || c.Count != up.Count || c.As < need - 1e-6 || !Fits(c, r)) continue;
             return c;
         }
         var res = SectionDesign.Design(sec, need, cover, r, up.Dia);
