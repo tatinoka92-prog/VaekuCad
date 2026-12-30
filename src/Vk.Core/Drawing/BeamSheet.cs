@@ -221,7 +221,7 @@ public static class BeamSheet
             if (!solo.Contains(items[i]))
             {
                 // fleta më e vogël që rri gjysmë bosh: provohet edhe formati tjetër me trarët pasues, dhe mbahet kur del dukshëm më i mbushur
-                var one = sh; sh = Fill(sh, on, i);
+                sh = Fill(sh, on, i);
                 if (sh.Used < HalfFull && fmts.FirstOrDefault(f => f.W > sh.Format.W + 1 && f.H > sh.Format.H + 1) is { } big)
                 {
                     var on2 = new List<Item> { items[i] }; var sh2 = Fill(Make(p, lines, new() { items[i] }, r, new[] { big }, memo), on2, i);

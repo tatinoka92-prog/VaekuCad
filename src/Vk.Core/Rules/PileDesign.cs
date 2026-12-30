@@ -567,10 +567,20 @@ public sealed class CapDesign
     public List<PitBar> Bars { get; } = new();
     public List<string> Checks { get; } = new();
     public List<string> Warnings { get; } = new();
-    public bool Fail { get; set; }
+    public bool Fail { get => Short || Untied; set => Short = value; }
+    /// <summary>Koka vetë nuk kalon (lartësia, brezat, nyjet).</summary>
+    internal bool Short { get; private set; }
+    /// <summary>Momenti i kolonës nuk mbahet nga pilotat dhe mungon trau lidhës: lartësia e kokës nuk ndihmon.</summary>
+    internal bool Untied { get; set; }
+    /// <summary>Momenti i kolonës (kNm) që e mbajnë trarët lidhës, sepse pilotat janë një ose në një rresht.</summary>
+    internal double TieM { get; set; }
     public double Weight => Bars.Sum(b => b.Weight) * Same;
     public double VRatio { get; set; }
     public double NodeRatio { get; set; }
+    /// <summary>Nyja e vendos kolona, jo pilota: lartësia e kokës nuk ndihmon.</summary>
+    public bool NodeAtColumn { get; set; }
+    /// <summary>Çfarë e ul sforcimin te nyja që nuk kalon.</summary>
+    public string NodeFix => NodeAtColumn ? "rrit seksionin e kolonës ose klasën e betonit të kokës (lartësia nuk ndihmon)" : "rrit h ose D";
 
     public P2 Local(P2 g) => new((g - O).Dot(U), (g - O).Dot(V));
     public P2 Global(P2 l) => O + U * l.X + V * l.Y;
@@ -728,7 +738,7 @@ public sealed class CapDesign
         // trarët lidhës që dalin nga koka në drejtimin e momentit
         var dir = lost.Way == 'u' ? cd.U : cd.U.Perp; var poly = cd.Outline.Select(cd.Global).ToList(); bool tied = p.Of(Cat.Beam).Where(Footings.IsTie).Any(t => Math.Abs((t.P2.XY - t.P1.XY).Unit.Dot(dir)) > 0.7 && Math.Abs(Math.Max(t.P1.Z, t.P2.Z) - cd.ZTop) < cd.H + 200 && (Geo.Inside(poly, t.P1.XY) || Geo.Inside(poly, t.P2.XY) || Geo.DistToPoly(poly, t.P1.XY) < 100 || Geo.DistToPoly(poly, t.P2.XY) < 100));
         string why = $"M = {lost.M:0} kNm {(n == 1 ? "mbi një pilotë" : "pingul me rreshtin e pilotave")} ({lost.Combo})"; cd.Checks.Add($"{why}: {(tied ? "e mbajnë trarët lidhës." : "pa tra lidhës në atë drejtim ✗")}");
-        if (!tied) { cd.Fail = true; cd.Warnings.Add($"Momenti i kolonës {why} nuk mbahet nga pilotat: shto tra lidhës në atë drejtim ose pilota."); } else cd.Warnings.Add($"Trarët lidhës te koka duhen llogaritur edhe për momentin e kolonës {why}.");
+        if (!tied) { cd.Untied = true; cd.Warnings.Add($"Momenti i kolonës {why} nuk mbahet nga pilotat: shto tra lidhës në atë drejtim ose pilota."); } else { cd.TieM = Math.Max(cd.TieM, lost.M); cd.Warnings.Add($"Trarët lidhës te koka duhen llogaritur edhe për momentin e kolonës {why}."); }
     }
 
     static List<P2> WallPoly(Element w)
@@ -1052,9 +1062,9 @@ public sealed class CapDesign
             double acol = cd.Columns.Sum(c => Math.Abs(Geo.Area(c)));
             sc = cd.NCol * 1000 / acol;
         }
-        cd.NodeRatio = Math.Max(sp / spMax, sc / scMax);
+        cd.NodeRatio = Math.Max(sp / spMax, sc / scMax); cd.NodeAtColumn = sc / scMax > sp / spMax;
         cd.Checks.Add($"Nyja te pilota: σ = R/(Ap·sin²θ) = {sp:0.0} MPa ≤ 0.85ν'fcd = {spMax:0.0} MPa" + (sc > 0 ? $"; te kolona σ = {sc:0.0} ≤ ν'fcd = {scMax:0.0} MPa." : "."));
-        if (cd.NodeRatio > 1) { cd.Warnings.Add("Nyja e shtyllës nuk kalon: rrit h ose D."); cd.Fail = true; }
+        if (cd.NodeRatio > 1) { cd.Warnings.Add($"Nyja e shtyllës nuk kalon: {cd.NodeFix}."); cd.Fail = true; }
         // prerja te faqja e kolonës (β = av/2d)
         cd.VRatio = 0;
         if (n > 1 && cd.Columns.Count > 0)

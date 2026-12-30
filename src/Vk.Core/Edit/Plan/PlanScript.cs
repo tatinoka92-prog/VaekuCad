@@ -285,7 +285,8 @@ public static partial class PlanScript
                 case "stretch": ok = ed.By(new P2(N("dx"), N("dy")), PlanTool.Stretch, McpProtocol.Int(a, "end", 1)); break;
                 case "rotate": ok = ed.Turn(McpProtocol.Num(a, "angle", 0), a["x"] is null || a["y"] is null ? null : new P2(N("x"), N("y"))); break;
                 case "size":
-                    if (N("b") <= 0 && N("h") <= 0) return Stop("mungojnë përmasat b, h (cm)");
+                    if (N("b") <= 0 && N("h") <= 0 && N("l") <= 0) return Stop("mungojnë përmasat b, h (cm)");
+                    if (ed.PadSize is not null && (N("l") > 0 || N("h") > 0)) { ok = N("b") <= 0 && N("l") <= 0 || ed.SizePads(N("b"), N("l")); if (ok && N("h") > 0) ok = ed.Resize(N("h"), 0); break; }
                     ed.Grip = 4; ok = ed.Resize(N("b"), N("h")); break;
                 case "slab":
                 {

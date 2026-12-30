@@ -124,6 +124,23 @@ public static partial class FoundDraw
         return (w, l, At(b.MinX, k.MinX) ? PadSide.Left : At(b.MaxX, k.MaxX) ? PadSide.Right : At(b.MinY, k.MinY) ? PadSide.Down : At(b.MaxY, k.MaxY) ? PadSide.Up : PadSide.Mid);
     }
 
+    /// <summary>Përmasat e një themeli të veçuar (mm) në boshtet e kolonës së tij; null kur ka formë tjetër ose nuk mban kolonë.</summary>
+    public static (double B, double L)? PadSize(VkProject p, Element f) => PadFrame(p, f) is { } q ? (q.Size.B, q.Size.L) : null;
+
+    /// <summary>Qendra dhe këndi i themelit me përmasat e reja: qendra mbetet, dhe te kufiri i pronës mbetet faqja.</summary>
+    internal static (P2 At, double Angle)? PadAt(VkProject p, Element f, double b, double l)
+    {
+        if (PadFrame(p, f) is not { } q) return null; double a = AngleOf(p, q.On); var k = Geo.BoundsOf(q.Poly.Select(v => v.Rot(-a))); double x = (k.MinX + k.MaxX) / 2, y = (k.MinY + k.MaxY) / 2;
+        switch (q.Size.Side) { case PadSide.Left: x = k.MinX + b / 2; break; case PadSide.Right: x = k.MaxX - b / 2; break; case PadSide.Down: y = k.MinY + l / 2; break; case PadSide.Up: y = k.MaxY - l / 2; break; }
+        return (new P2(x, y).Rot(a), a);
+    }
+
+    static (List<Element> On, List<P2> Poly, (double B, double L, PadSide Side) Size)? PadFrame(VkProject p, Element f)
+    {
+        if (f.Outline.Count < 4 || !Footings.IsPad(f)) return null; var o = f.Outline.Select(q => q.XY).ToList(); var on = Feet(p, f.Outline.Max(q => q.Z)).Where(c => Geo.Inside(o, Base(c).XY)).ToList();
+        var s = SizeOf(p, on, o); return s.B > 0 ? (on, o, s) : null;
+    }
+
     static PadPlan With(PadPlan p, bool ok, string why) => new()
     { On = p.On, Poly = p.Poly, B = p.B, L = p.L, H = p.H, N = p.N, Midas = p.Midas, Sigma = p.Sigma, Allow = p.Allow, Punch = p.Punch, Shear = p.Shear, Ok = ok, Why = why, Strip = p.Strip, Core = p.Core, Strap = p.Strap };
 

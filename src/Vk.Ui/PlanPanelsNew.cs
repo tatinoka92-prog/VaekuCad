@@ -65,7 +65,7 @@ public sealed partial class PlanWindow
             case "kuote": NewDimPanel(Set); break;
             default: NewLinePanel(Set); break;
         }
-        if (rib is not ("germim" or "shkrim" or "kuote") && !(rib == "vija" && _ed.Into == LineTo.None)) LiveCards();
+        if (rib is not ("germim" or "shkrim" or "kuote" or "shkalle") && !(rib == "vija" && _ed.Into == LineTo.None)) LiveCards();
     }
 
     void Head(string t, string sub) => _rightHead.Children.Add(Line(Ui.T(t, 17, true), Ui.T(sub, 12.5, false, Ui.Sub, new Thickness(10, 4, 0, 0))));

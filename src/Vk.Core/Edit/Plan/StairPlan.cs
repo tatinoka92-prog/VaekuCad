@@ -240,7 +240,12 @@ public static class StairPlan
         bool left = dir.Perp.Dot(side) > 0; double w = shape == StairShape.U ? (B - gap) / 2 : B; if (w < 700) return (null, $"kutia është e ngushtë: krahët dalin {Cm(w)} cm");
         if (shape is not (StairShape.One or StairShape.Line or StairShape.U)) shape = StairShape.U;
         var legs = Split(shape, n); double D = shape == StairShape.One ? 0 : land?.D > 0 ? land.D : w, run = shape == StairShape.U ? (legs.Max() - 1) * g : legs.Sum(c => (c - 1) * g), need = run + D;
-        if (need > L + 1) return (null, $"kutia është e shkurtër: duhen {Cm(need)} cm (tani {Cm(L)})");
+        if (need > L + 1)
+        {
+            // pak e shkurtër: shkelja që nxë, kur mbetet shkelje e mirë
+            int treads = shape == StairShape.U ? legs.Max() - 1 : legs.Sum(c => c - 1); double fit = Num.Down((L - D) / Math.Max(1, treads), 5);
+            return (null, $"kutia është e shkurtër: duhen {Cm(need)} cm (tani {Cm(L)})" + (fit >= 270 && fit >= 0.88 * g ? $", ose shkelje g = {Cm(fit)} cm" : ""));
+        }
         var s = New(shape, a + side * (w / 2) + dir * (shape == StairShape.One ? 0 : L - need), Math.Atan2(dir.Y, dir.X) * 180 / Math.PI, n, w, g, t, land, 180, gap, !left);
         foreach (var l in s.Legs) l.W = Math.Round(l.W, 1); return (s, "");
     }

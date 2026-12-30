@@ -28,8 +28,9 @@ public class SheetPlaceTests
     [Fact]
     public void A_moved_beam_leaves_its_sheet_and_every_other_sheet_keeps_its_beams()
     {
-        var (h, g) = Pick("K-B", Beams.Value); var before = Sheets("K-B", Beams.Value, new()); var o = new SheetOptions(); Assert.Null(o.Join("K-B", new[] { h }, new[] { g }, copy: false)); var after = Sheets("K-B", Beams.Value, o);
-        var s = Of("K-B", after, h); Assert.Contains(g, SheetOptions.Atoms("K-B", s)); Assert.Single(after, x => SheetOptions.Atoms("K-B", x).Contains(g)); Clean(s);
+        // si dritarja: fleta që pret jepet me të gjithë trarët e saj, ndaj asnjëri nuk largohet
+        var (h, g) = Pick("K-B", Beams.Value); var before = Sheets("K-B", Beams.Value, new()); var host = SheetOptions.Atoms("K-B", Of("K-B", before, h)).ToList(); var o = new SheetOptions(); Assert.Null(o.Join("K-B", host, new[] { g }, copy: false)); var after = Sheets("K-B", Beams.Value, o);
+        var s = Of("K-B", after, h); Assert.All(host.Append(g), x => Assert.Contains(x, SheetOptions.Atoms("K-B", s))); Assert.Single(after, x => SheetOptions.Atoms("K-B", x).Contains(g)); Clean(s);
         Assert.Equal(before.SelectMany(x => x.Owners).Distinct().OrderBy(x => x), after.SelectMany(x => x.Owners).Distinct().OrderBy(x => x)); Assert.Equal(Enumerable.Range(1, after.Count).Select(i => $"K-B-{i:00}"), after.Select(x => x.Code));
         Assert.True(SheetFit.Fill(s) > SheetFit.Fill(Of("K-B", before, h)));
     }

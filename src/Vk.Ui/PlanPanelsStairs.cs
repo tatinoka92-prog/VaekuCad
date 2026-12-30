@@ -73,7 +73,7 @@ public sealed partial class PlanWindow
         if (_ed.StairShape is StairShape.U) k.Children.Add(Ui.Row("Vrima", Line(Num0("shkGap", _ed.StairGap, x => set(() => _ed.StairGap = x), 0, 3000), Unit("cm mes krahëve")), null, 74));
         if (_ed.StairShape != StairShape.One) LandCard("Sheshpushimi", _ed.StairLand, box, _ed.StairW, (_, a) => set(a), (form, r, skew) => { var l = _ed.StairLand; l.Form = form; l.R = r; l.Skew = skew; }, d => _ed.StairLand.D = d);
 
-        StairCheckCard();
+        LiveCards();
         var h = Card("Soleta sipër"); h.Children.Add(Check("hapja krijohet bashkë me shkallën", "shkHapja", _ed.StairHole, x => set(() => _ed.StairHole = x)));
         var w = Card("Vlen për"); w.Children.Add(Radio("çdo kat që ka soletë mbi të", _ed.All, () => set(() => _ed.All = true), "vlen")); w.Children.Add(Radio("vetëm " + _level.Name, !_ed.All, () => set(() => _ed.All = false), "vlen"));
     }

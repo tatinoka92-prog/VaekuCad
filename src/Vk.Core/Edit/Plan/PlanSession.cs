@@ -406,6 +406,8 @@ public sealed class PlanSession
         foreach (var fl in fls)
         {
             for (int i = 0; i < fl.Cuts.Count; i++) if (fl.Cuts[i] is { Mark.Length: > 0 } c && _armed.TryGetValue(c.Id, out var m) && m != c.Mark) fl.Cuts[i] = c with { Mark = m };
+            // kokat, themelet dhe shiritat: numri i tyre varet nga forcat, si te fletët K-TH
+            for (int i = 0; i < fl.Slabs.Count; i++) if (fl.Slabs[i] is { Mark.Length: > 0 } b && _armed.TryGetValue(b.Id, out var m) && m != b.Mark) fl.Slabs[i] = b with { Mark = m };
             // pa armim emrat janë të përkohshëm: katet e grupit TIP mbajnë ata të katit të vizatuar, jo të tjerë vetëm nga renditja
             if (_armed.Count == 0) foreach (var (_, up) in fl.Upper) for (int i = 0; i < up.Count; i++) if (up[i].Label.Length > 0 && PlanSheet.Twin(up[i], fl.Beams) is { Label.Length: > 0 } low) up[i] = up[i] with { Label = low.Label };
             foreach (var l in fl.Upper.Select(u => u.Beams).Prepend(fl.Beams))
@@ -434,13 +436,13 @@ public sealed class PlanSession
     }
 
     /// <summary>
-    /// Markat që kanë elementet te fletët e armimit (K-K, K-B, K-M, K-SP): atje hyn edhe hekuri, prandaj dy kolona 50x50 mund të jenë K1 dhe K3.
-    /// Vetëm kolonat, trarët dhe muret; punë sfondi.
+    /// Markat që kanë elementet te fletët e armimit (K-K, K-B, K-M, K-TH, K-SP): atje hyn edhe hekuri, prandaj dy kolona 50x50 mund të jenë K1 dhe K3.
+    /// Kolonat, trarët, muret dhe themelet (te to numrin e ndajnë forcat); punë sfondi.
     /// </summary>
     public static Dictionary<string, string> MarksOf(VkProject armed, Urim rules)
     {
         var fls = PlanSheet.Floors(armed, rules.For(armed.Info)).Where(x => !x.Empty).ToList(); var of = armed.Elements.GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First().Cat);
-        var res = NamesOf(armed, fls).Where(x => of.GetValueOrDefault(x.Key, Cat.Other) is Cat.Column or Cat.Beam or Cat.Wall).ToDictionary(x => x.Key, x => x.Value);
+        var res = NamesOf(armed, fls).Where(x => of.GetValueOrDefault(x.Key, Cat.Other) is Cat.Column or Cat.Beam or Cat.Wall or Cat.Foundation).ToDictionary(x => x.Key, x => x.Value);
         foreach (var l in fls.SelectMany(f => f.Upper.Select(u => u.Beams).Prepend(f.Beams))) { var many = Many(l); foreach (var b in l) if (many.Contains(b.Id) && b.Label.Length > 0) res[SpanKey(b)] = Bare(b.Label); }
         return res;
     }

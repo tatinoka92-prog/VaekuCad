@@ -1284,7 +1284,7 @@ public sealed partial class ComponentWindow : Window
         F(Ui.Grey, $"{W(Status.NoRebar)} pa armim");
         int nsh = _items.Count(i => i.Status != Status.NoRebar);
         string fmt = Picked is { } s ? FmtText(s.Format) : "";
-        _footSheets.Text = col ? (nsh > 0 && Picked is { } ps ? $"Fleta {ps.Code}" + (ps.Owners.Count > 1 ? $": {string.Join(", ", ps.Owners)}" : "") + (fmt.Length > 0 ? $" ({fmt})" : "") : "Fletët: —")
+        _footSheets.Text = col ? (nsh > 0 && Picked is { } ps ? $"Fleta {ps.Code}" + (ps.Owners.Count > 1 ? $": {string.Join(", ", ps.Owners)}" : "") + (fmt.Length > 0 ? $" ({fmt})" : "") : nsh > 0 ? $"Fletët {K.Codes}" : "Fletët: —")
                                : $"Fletët {(_item is null ? K.Codes : _item.SheetType)}" + (fmt.Length > 0 ? $" ({fmt})" : "");
         // shiriti poshtë: burimi dhe Design
         string src = Session.MidasRaw is { } m ? "MIDAS (" + Safe(() => MidasSource.Stamp(m)) + ")" : "";

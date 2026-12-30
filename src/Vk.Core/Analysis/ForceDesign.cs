@@ -51,7 +51,7 @@ public sealed record SpanForce(double VI, double VM, double VJ, double GI, doubl
 }
 
 /// <summary>Zhvendosja e një kati nga tërmeti: dr·ν/h kundrejt kufirit (EC8 4.4.3.2).</summary>
-public sealed record StoreyDrift(string Level, double Z, double H, double Dr, double Ratio, double Limit, string Column) { public bool Ok => Ratio <= Limit + 1e-9; }
+public sealed record StoreyDrift(string Level, double Z, double H, double Dr, double Ratio, double Limit, string Column) { public bool Ok => Ratio <= Limit + 1e-9; /* drejtimi më i keq: 0 = X, 1 = Y */ public int Dir { get; init; } }
 
 /// <summary>
 /// Efekti i rendit të dytë i një kati (EC8 4.4.2.2): θ = Ptot·dr/(Vtot·h). P = pesha sizmike mbi kat, V = prerja e katit (kN), Dr = q·de mesatare e kolonave (mm).
@@ -383,9 +383,20 @@ public static class ForceDesign
         if (p.Results is not { } f) return new(); var mix = f.Mixes.Where(c => c.Seismic).ToList(); if (mix.Count == 0) return new(); double nu = Nu(f); var res = new Dictionary<string, StoreyDrift>();
         foreach (var e in p.Of(Cat.Column))
         {
-            if (!f.Members.TryGetValue(e.Id, out var m) || m.D is null) continue; double h = Math.Abs(m.S[^1] - m.S[0]); if (h < 1000) continue; double dr = f.Q * mix.Max(c => Math.Max(c.Move(m, 0), c.Move(m, 1))); double z = Math.Max(e.P1.Z, e.P2.Z); string lv = p.LevelAt(z, e.P1.XY, 400)?.Name ?? Num.Level(z);
-            if (!res.TryGetValue(lv, out var was) || dr * nu / h > was.Ratio) res[lv] = new(lv, z, h, dr, dr * nu / h, r.DriftLimit, e.Id);
+            if (!f.Members.TryGetValue(e.Id, out var m) || m.D is null) continue; double h = Math.Abs(m.S[^1] - m.S[0]); if (h < 1000) continue; double dx = mix.Max(c => c.Move(m, 0)), dy = mix.Max(c => c.Move(m, 1)), dr = f.Q * Math.Max(dx, dy); double z = Math.Max(e.P1.Z, e.P2.Z); string lv = p.LevelAt(z, e.P1.XY, 400)?.Name ?? Num.Level(z);
+            if (!res.TryGetValue(lv, out var was) || dr * nu / h > was.Ratio) res[lv] = new(lv, z, h, dr, dr * nu / h, r.DriftLimit, e.Id) { Dir = dy > dx ? 1 : 0 };
         }
         return res.Values.OrderByDescending(x => x.Z).ToList();
+    }
+
+    /// <summary>
+    /// Çfarë ndihmon kur kati lëviz më shumë se kufiri, null kur të gjithë kalojnë. Zhvendosja bie me 1/K te pjesa e sheshtë e spektrit (T ≤ TC) dhe me
+    /// 1/√K mbi TC, ndaj ngurtësia që duhet rri mes raportit dhe katrorit të tij.
+    /// </summary>
+    public static string? DriftAdvice(IReadOnlyList<StoreyDrift> drifts)
+    {
+        var bad = drifts.Where(d => !d.Ok).ToList(); if (bad.Count == 0) return null; var w = bad.MaxBy(d => d.Ratio / d.Limit)!; double k = w.Ratio / w.Limit; string ax = w.Dir == 0 ? "X" : "Y"; string F(double v, string f) => Num.F(v, f);
+        string need = F(k, "0.0") == F(k * k, "0.0") ? F(k * k, "0.0") : $"{F(k, "0.0")}–{F(k * k, "0.0")}";
+        return $"{(bad.Count == 1 ? "Një kat kalon" : $"{bad.Count} kate kalojnë")} kufirin, më shumë {w.Level} në drejtimin {ax}: {F(100 * w.Ratio, "0.00")} % nga {F(100 * w.Limit, "0.0#")} %. Struktura duhet rreth {need} herë më e ngurtë në {ax}: shto ose zgjat një mur në këtë drejtim, ose zmadho kolonat dhe trarët e tij.";
     }
 }

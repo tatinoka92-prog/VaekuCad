@@ -40,6 +40,8 @@ public sealed class WallGroupEdit
 public static class ContourOps
 {
     public const string Arc = "hark", Line = "drejt", Corner = "hark në kulm", Insert = "+kulm", Remove = "-kulm";
+    /// <summary>Themeli i veçuar me përmasa të reja: qendra = Base, këndi (gradë) = R, përmasat = Dx × Dy.</summary>
+    public const string Size = "përmasat";
 }
 
 /// <summary>

@@ -194,7 +194,11 @@ programi, me të njëjtët koeficientë që u dërguan. Forcat shkojnë te eleme
 - **Themelet me forcat e reja**: themelet e veçuara vizatohen para analizës, me ngarkesat e soletave dhe fitila të hollë. Pas analizës kolona ka tjetër forcë
   dhe hekur më të trashë, që do më shumë lartësi në themel. **Përshtati të gjitha** (ose **Vendos …** te një themel) i rrit aq sa duhet: gjerësia dhe lartësia
   me hap 10 cm, ato me të njëjtat përmasa mbeten një tip, asnjë nuk zvogëlohet. Kur dy themele do të prekeshin, programi e thotë dhe nuk i ndryshon.
-- Pas ndryshimit forcat janë ende të modelit të mëparshëm: programi thotë sa ndryshime nuk janë dërguar. **Dërgo përsëri** (te një dokument bosh), pastaj
+- **Trashësia që kalon** te muri, soleta, radieri dhe shkalla, **Lartësia që kalon** te themeli i veçuar, shiriti dhe koka mbi pilota: provat njëra pas tjetrës dhe butoni
+  **Zmadho**. Kur trashësia nuk ndihmon (p.sh. betoni nën kolonë te koka), karta thotë çfarë ndihmon.
+- **Zhvendosja e kateve**: kur drifti kalon kufirin, karta thotë sa kate, më të keqin me drejtimin (X ose Y) dhe sa herë më e ngurtë duhet struktura.
+- **Reaksionet**: shuma te mbështetjet krahasohet me ngarkesën e çdo rasti; hyjnë edhe nyjet që mbahen vetëm në plan (koka mbi një pilotë).
+- Pas ndryshimit forcat janë ende të modelit të mëparshëm: programi thotë sa ndryshime nuk janë dërguar, dhe hapi MIDAS bëhet portokalli me "te MIDAS është ende modeli i vjetër". **Dërgo përsëri** (te një dokument bosh), pastaj
   **Merr forcat**.
 - Forcat mbajnë mend me çfarë u bënë (elementet, ngarkesat, rregullat dhe shenjën e gjithë modelit). Kur projekti ka ndryshuar, ditari dhe raporti (kapitujt 8, 11 dhe 15)
   thonë "modeli ndryshoi pas analizës – ridërgo te MIDAS". Skedarët e versioneve të mëparshme hapen, por thonë "nuk dihet nëse modeli ndryshoi".
@@ -217,8 +221,9 @@ Programi refuzon kur te MIDAS është hapur model tjetër, kur analiza nuk ka kr
 
 **Kujdes, para përdorimit në projekt:**
 
-- Leximi është provuar vetëm me një server prove dhe një program të pavarur llogaritjeje, jo ende me MIDAS Gen NX të vërtetë.
-- Muret, soletat dhe themelet nuk marrin ende forca nga MIDAS: armohen me llogaritjet e programit dhe sasitë minimale.
+- Forcat e kolonave dhe të trarëve, periodat dhe zhvendosjet janë provuar me MIDAS Gen NX të vërtetë. Forcat e mureve dhe të arkitrave, momentet e soletave dhe reaksionet e pilotave
+  vetëm me një server prove dhe një program të pavarur llogaritjeje.
+- Travetat në një drejtim, shkallët dhe rampat armohen me llogaritjet e programit.
 - Te trarët nuk merren parasysh pllaka e soletës dhe forca aksiale; përdredhja mbi TRd,c armohet bashkë me prerjen (stafat, Asl përgjysmë sipër e poshtë, shufrat anash) dhe betoni kontrollohet me T + V (rregulli RT-23).
 - Trarët mbi muret e bazamentit marrin prerje lokale të madhe nga rrjeta e murit; rezultati është në anën e sigurisë.
 
@@ -478,6 +483,8 @@ Claude: `edit_plan` me `add_stair {shape, x, y, x2, y2 | angle, turn, right, wid
 
 Kodi: `Edit/Plan/StairPlan.cs`, `Edit/Plan/PlanEditorStairs.cs`, `Rules/StairDesign.cs` (`SkewPlate`), `Vk.Ui/PlanPanelsStairs.cs`.
 
+Kur kutia e vizatuar është e shkurtër ose e ngushtë, karta e kontrollit thotë pse shkalla nuk futet dhe, kur mungon pak, shkeljen që do të futej ("ose shkelje g = 29.5 cm").
+
 ## 8a. Rampa
 
 Butoni **Rampë** hap planin e katit ku del rampa (nga kati më i ulët kalon te ai sipër) dhe e lidh me katin poshtë. "Nis nga" dhe "Mbaron te"
@@ -543,6 +550,21 @@ Butoni **Radier** → **Gropë ashensori**. Gropa ka gjithmonë dritën e kafazi
   pilota që dalin mbi fundin e gropës, programi e thotë me kuotën ku duhet të jenë.
 - **MIDAS**: fundi është pjesë e pllakës së radierit, në rrafshin e tij (jo te kuota e vet), mbi susta ose mbi pilotat; anësoret e gropës nuk modelohen.
 - Kodi: `Edit/Plan/FoundPits.cs`, `PlanEditorPit.cs`, `Vk.Ui/PlanPanelsFound.cs`; me skript: `add_pit`, `set_pit`. Testet: `PitDrawTests`, `PitPileTests`.
+
+## 8a-3. Themelet, kokat dhe pilotat
+
+Mjeti **Themel** (nën kolona, shirit nën mur, trarë lidhës) dhe mjeti **Pilotë** (nën kolona, nën mur, nën radier) propozojnë menjëherë gjithë katin: madhësia, lartësia dhe
+numri i pilotave dalin nga forcat që njihen, dhe kontrolli shkruhet te paneli para se të vendosen. Me **Trarë lidhës** të ndezur vendosen bashkë me themelet.
+
+- **Përmasat me numra**: te një themel i zgjedhur, b × l dhe h te paneli. Kolona mbetet në vend; te kufiri i pronës mbetet edhe faqja. Disa themele njëherësh marrin të njëjtat përmasa.
+- **Kokat dhe trarët lidhës**: momentin e kolonës në drejtimin ku koka ka një rresht pilotash e mbajnë trarët lidhës, prandaj propozimi i merr parasysh edhe ata që vendosen bashkë.
+  Rreshti portokalli tregon sa moment marrin: ridërgoje te MIDAS, që trarët të armohen për të. Pa trarë lidhës zgjidhen vetë koka me të paktën tri pilota.
+- **Pilota nën kafaz**: muret që mbyllen marrin një pllakë të përbashkët mbi pilota, me pilota aq sa duhen për ngarkesën dhe trashësinë që kalon të njëjtat kontrolle si radieri mbi
+  pilota. Momenti i tërmetit te kafazi del vetëm nga analiza: programi e thotë, dhe te Rezultatet kontrollohet çdo pilotë.
+- **Mure ende pa themel**: sa mure ose kafaze nuk kanë ende asgjë poshtë, dhe cili model i mban.
+- Emrat e kokave dhe të themeleve në plan janë ata të fletëve K-TH; ndarja në tipa varet edhe nga forcat, prandaj numri mund të ndryshojë pas analizës.
+
+Claude: `size {ids, b, l, h}` për përmasat. Kodi: `Edit/Plan/FoundPads.cs`, `FoundPiles.cs`, `PlanEditorFound.cs`. Provat: `FoundDrawTests`, `FoundModelTests`.
 
 ## 8b. Shkrimi dhe shënimi
 

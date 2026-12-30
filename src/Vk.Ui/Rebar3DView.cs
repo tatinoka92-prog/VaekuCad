@@ -156,6 +156,9 @@ public sealed class Rebar3DView : Border
     /// <summary>Butonat − dhe + të shiritit sipër.</summary>
     public void Zoom(double k) { _auto = false; _dist = Math.Clamp(_dist / k, 0.3, 500); Update(); }
 
+    /// <summary>I gjithë modeli, jo vetëm kati i hapur.</summary>
+    public void FitWhole() { _whole = true; Fit(); }
+
     public void Fit()
     {
         if (_bounds.IsEmpty) return;

@@ -132,7 +132,7 @@ public class PlanSheetTests
         Assert.Contains(fl.Cuts, c => c.Below && c.Basement);
         Assert.Contains(fl.Slabs, s => s.Kind == SlabKind.Ramp && Math.Abs(s.ZLow + 2800) < 1);
         Assert.Contains(fl.Slabs, s => s.Kind == SlabKind.Pool);
-        Assert.Equal(3, fl.Stairs.Count);
+        Assert.Equal(3, fl.Stairs.Count); Assert.Equal(1, fl.StairCount);
     }
 
     [Fact]

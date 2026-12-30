@@ -37,6 +37,8 @@ public sealed class LintelPlan
     public double Util { get; set; }
     /// <summary>MRd e arkitrës pa tërheqje (kNm).</summary>
     public double MRd { get; set; }
+    /// <summary>Momenti bashkë me horizontalet e murit që kalojnë ngjitur me shufrat e arkitrës (kNm): ai jep prerjen nga kapaciteti. 0 = njësoj si <see cref="MRd"/>.</summary>
+    internal double MCap { get; set; }
     /// <summary>Prerja më e keqe (kN), nga vjen, dhe sa mbajnë stafat dhe betoni.</summary>
     public double VEd { get; set; }
     public string VFrom { get; set; } = "";
@@ -73,6 +75,13 @@ public static class LintelDesign
     {
         double low = pl.CoverIn + hoop + dia / 2.0, top = pl.CoverTop + hoop + dia / 2.0 + pl.HorDia(st); return (low, Math.Max(40, h - low - top));
     }
+
+    /// <summary>A kalon një palë horizontale e murit pranë kësaj kuote (deri <see cref="Beside"/>): ajo tërhiqet bashkë me shufrat e arkitrës.</summary>
+    static bool MeshAt(WallPlan pl, WallStorey st, double z)
+    {
+        double s = Math.Max(1, pl.HStep(st)), z0 = st.Z0 + 50, k = Math.Clamp(Math.Round((z - z0) / s), 0, Math.Max(0, Math.Floor((st.Z1 - 50 - z0) / s + 1e-9))); return Math.Abs(z0 + k * s - z) < Beside + pl.HorDia(st);
+    }
+    const double Beside = 60;
 
     /// <summary>Sa shufra nxë një shtresë: mes tyre ≥ max(Ø; 25 mm) (EC2 8.2).</summary>
     static int Room(WallPlan pl, double t, int dia, int hoop) => Math.Max(2, (int)Math.Floor((t - 2 * pl.CoverIn - 2 * hoop - dia) / (dia + Math.Max(dia, 25.0)) + 1e-6) + 1);
@@ -149,7 +158,7 @@ public static class LintelDesign
         foreach (var a in x.Acts)
         {
             // EC8 5.4.2.2: prerja kur të dy skajet arrijnë momentin e hekurit të vendosur; pa forca nga analiza me ngarkesat pa faktorë
-            double v = a.V; string from = a.Combo; if (pl.Seismic && (a.Seismic || !x.Known)) { double c = (r.Class == Ductility.DCH ? 1.2 : 1) * 2 * x.MRd * 1000 / x.L + Math.Abs(a.VG) * (x.Known ? 1 : 0.6); if (c > v) (v, from) = (c, a.Combo + ", nga MRd e shufrave"); }
+            double v = a.V; string from = a.Combo; if (pl.Seismic && (a.Seismic || !x.Known)) { double c = (r.Class == Ductility.DCH ? 1.2 : 1) * 2 * Math.Max(x.MRd, x.MCap) * 1000 / x.L + Math.Abs(a.VG) * (x.Known ? 1 : 0.6); if (c > v) (v, from) = (c, a.Combo + ", nga MRd e shufrave"); }
             if (v > x.VEd) (x.VEd, x.VFrom) = (v, from);
         }
     }
@@ -157,7 +166,7 @@ public static class LintelDesign
     /// <summary>E njëjta arkitër me shufrat që ka vërtet muri (nga programi, me dorë ose nga Revit) në mes të hapjes.</summary>
     internal static LintelPlan Check(WallPlan pl, WallLevel L, LintelPlan plan, IEnumerable<RebarSet> bars, Urim r)
     {
-        var x = plan.Copy(); var s = pl.S; var st = L.St; double u = (x.O.U0 + x.O.U1) / 2, lo = x.O.Z1, hi = st.Z1 + 60; var rows = new List<(double Z, double As, double Past)>(); var hoops = new List<(double U, double As)>();
+        var x = plan.Copy(); x.MCap = 0; var s = pl.S; var st = L.St; double u = (x.O.U0 + x.O.U1) / 2, lo = x.O.Z1, hi = st.Z1 + 60; var rows = new List<(double Z, double As, double Past)>(); var hoops = new List<(double U, double As)>();
         foreach (var b in bars.Where(b => b.Curve.Count > 1))
             for (int k = 0; k < Math.Max(1, b.Count); k++)
             {
@@ -166,7 +175,7 @@ public static class LintelDesign
                 for (int i = 1; i < q.Count; i++) if (Math.Min(q[i - 1].U, q[i].U) < u && Math.Max(q[i - 1].U, q[i].U) > u && Math.Abs(q[i].Z - q[i - 1].Z) < 0.05 * Math.Abs(q[i].U - q[i - 1].U) && q[i].Z > lo && q[i].Z < hi) rows.Add((q[i].Z, Urim.Area(b.Dia), Math.Min(x.O.U0 - ua, ub - x.O.U1)));
             }
         if (rows.Count == 0) { (x.Util, x.MRd, x.VRds, x.Past) = (99, 0, 0, 0); return x; }
-        double z0 = rows.Min(q => q.Z), z1 = rows.Max(q => q.Z); var low = rows.Where(q => q.Z < z0 + 60).ToList(); var top = rows.Where(q => q.Z > z1 - 60).ToList(); Bend(x, Math.Min(low.Sum(q => q.As), top.Sum(q => q.As)), top.Sum(q => q.Z * q.As) / top.Sum(q => q.As) - low.Sum(q => q.Z * q.As) / low.Sum(q => q.As), r); x.Past = low.Concat(top).Min(q => q.Past); x.PastNeed = PastOf(x, r);
+        double z0 = rows.Min(q => q.Z), z1 = rows.Max(q => q.Z); var low = rows.Where(q => q.Z < z0 + Beside).ToList(); var top = rows.Where(q => q.Z > z1 - Beside).ToList(); Bend(x, Math.Min(low.Sum(q => q.As), top.Sum(q => q.As)), top.Sum(q => q.Z * q.As) / top.Sum(q => q.As) - low.Sum(q => q.Z * q.As) / low.Sum(q => q.As), r); x.Past = low.Concat(top).Min(q => q.Past); x.PastNeed = PastOf(x, r);
         var at = hoops.Select(q => q.U).Order().ToList(); double step = at.Count < 2 ? x.L : Math.Max(at[0] - x.O.U0, Math.Max(x.O.U1 - at[^1], at.Zip(at.Skip(1), (a, b) => b - a).Max())); Shear(pl, x, at.Count == 0 ? 0 : 2 * hoops.Min(q => q.As) / step, st.Z1 - low.Sum(q => q.Z * q.As) / low.Sum(q => q.As), r); if (at.Count > 1) x.Step = step; return x;
     }
 
@@ -179,7 +188,11 @@ public static class LintelDesign
         double Need(LintelAct a, double arm) => LintelDesign.Need(a, arm, r);
         // rreshti i dytë e ul krahun e forcave të brendshme: qendra e shufrave zhvendoset drejt mesit
         double Inner() => x.Bars > x.First ? x.RowGap * (x.Bars - x.First) / x.Bars : 0;
-        void Bend(int d, int n) { (x.Dia, x.Bars, x.First) = (d, n, Math.Min(n, Room(pl, t, d, hoop))); LintelDesign.Bend(x, n * Urim.Area(d), Layers(pl, st, h, d, hoop).Arm - 2 * Inner(), r); }
+        void Bend(int d, int n)
+        {
+            (x.Dia, x.Bars, x.First) = (d, n, Math.Min(n, Room(pl, t, d, hoop))); var (low, arm) = Layers(pl, st, h, d, hoop); LintelDesign.Bend(x, n * Urim.Area(d), arm - 2 * Inner(), r);
+            x.MCap = MeshAt(pl, st, st.Z1 - h + low) && MeshAt(pl, st, st.Z1 - h + low + arm) ? x.MRd * (1 + 2 * Urim.Area(pl.HorDia(st)) / (n * Urim.Area(d))) : 0;
+        }
         void Shear(int d, double s) { (x.Hoop, x.Step) = (d, s); LintelDesign.Shear(pl, x, 2 * Urim.Area(d) / s, h - Layers(pl, st, h, x.Dia, d).Low - Inner(), r); }
         double Most(int d, int hp) => !quake ? 0.75 * (h - 50) : Math.Min(Math.Min(h / 4, 24 * hp), Math.Min(dch ? 175 : 225, (dch ? 6 : 8) * d)); double Round(double s) => Math.Max(50, Math.Floor(s / 25 + 1e-6) * 25);
         bool any = own is { Bars: not null } or { BarDia: not null } or { Hoop: not null } or { Step: not null };

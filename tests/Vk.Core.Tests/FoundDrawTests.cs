@@ -62,6 +62,17 @@ public class FoundDrawTests
         e.SetTool(PlanTool.Found); e.PadNew = e.PadNew with { B = 3000, L = 3000 }; e.Click(new P2(6400, 5500), 200); Assert.Single(Found(e)); Assert.Equal(3000, Geo.BoundsOf(Found(e)[0].Outline.Select(q => q.XY)).W, 0);
     }
 
+    [Theory, InlineData(PadSide.Mid), InlineData(PadSide.Left), InlineData(PadSide.Up)]
+    public void Permasat_e_themelit_ndryshohen_me_numra(PadSide side)
+    {
+        var e = Built(); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.PadNew = e.PadNew with { Side = side, B = 2400, L = 2600 }; e.Click(new P2(6000, 5500), 200); var f = Assert.Single(Found(e)); Box Now() => Geo.BoundsOf(e.S.Live.Elements.First(x => x.Id == f.Id).Outline.Select(q => q.XY));
+        var k0 = Now(); e.SetTool(PlanTool.Select); e.Select(new[] { f.Id }); Assert.Equal((2400.0, 2600.0), (Math.Round(e.PadSize!.Value.B), Math.Round(e.PadSize!.Value.L))); int ops = e.S.File.Ops.Count;
+        Assert.True(e.SizePads(3000, 0), e.Message); Assert.True(e.SizePads(0, 3200), e.Message); var k1 = Now(); Assert.Equal(3000, k1.W, 0); Assert.Equal(3200, k1.H, 0); Assert.Equal(ops + 2, e.S.File.Ops.Count); Assert.Contains("300x320x", e.S.Live.Elements.First(x => x.Id == f.Id).Type);
+        // qendra mbetet; te kufiri mbetet faqja
+        if (side == PadSide.Left) Assert.Equal(k0.MinX, k1.MinX, 0); else Assert.Equal(k0.Center.X, k1.Center.X, 0); if (side == PadSide.Up) Assert.Equal(k0.MaxY, k1.MaxY, 0); else Assert.Equal(k0.Center.Y, k1.Center.Y, 0);
+        Assert.True(e.SizePads(3000, 3200)); Assert.Equal(ops + 2, e.S.File.Ops.Count); e.Undo(); e.Undo(); Assert.Equal(k0.W, Now().W, 0); Assert.Equal(k0.MinX, Now().MinX, 0);
+    }
+
     [Fact]
     public void Disa_kolona_me_Shift_dhe_themel_i_perbashket()
     {
@@ -202,6 +213,49 @@ public class FoundModelTests
         PileDesign.Normalize(p); var m = StructModel.Of(p, r); Assert.Equal(16, m.Piles); Assert.Equal(16, m.Springs.Count); Assert.All(m.Springs.Values, v => Assert.Equal(1100 / 10.0 * 1000, v, 0)); Assert.Empty(m.Fixed); Assert.DoesNotContain(m.Issues, i => i.Kind == IssueKind.Error);
         // një pilotë Ø80 me 22 m mban më shumë dhe është më e ngurtë
         Assert.Equal(1790, r.PileCap(800, 22000));
+    }
+
+    [Fact]
+    public void Momentin_e_kolones_mbi_nje_pilote_e_mbajne_traret_lidhes()
+    {
+        var p = Frame(); var r = new Urim(); double z = p.Levels.Min(l => l.Elev); var feet = FoundDraw.Feet(p, z);
+        foreach (var c in feet) c.Req = new Requirement { NEd = 700, NSls = 520, Source = "prova", Feet = new() { new("SGJK", false, false, -900, 5, 5, 3, 3), new("SIZ EX + 0.3·EY", true, false, -700, 320, 95, 80, 25, -60, 300, 90, 75, 22) } };
+        // me trarë lidhës mjafton një pilotë; pa ta duhen pilota në të dy drejtimet, dhe lartësia nuk rritet kot
+        var n = FootLoads.Of(p, r); var tied = FoundDraw.Caps(p, r, n, feet, new PileSpec(), z, out _, (400, 700)); Assert.All(tied, c => { Assert.True(c.Ok, c.Why); Assert.InRange(c.Piles.Count, 1, 2); Assert.True(c.TieM > 90, $"{c.TieM}"); });
+        var free = FoundDraw.Caps(p, r, n, feet, new PileSpec(), z, out _); Assert.All(free, c => { Assert.True(c.Ok, c.Why); Assert.True(c.Piles.Count >= 3); Assert.Equal(0, c.TieM); Assert.True(c.H <= 1300, $"{c.H}"); });
+        var one = FoundDraw.Caps(p, r, n, feet, new PileSpec(Count: 1), z, out _); Assert.All(one, c => { Assert.False(c.Ok); Assert.Contains("shto tra lidhës", c.Why); Assert.True(c.H <= 1000, $"{c.H}"); });
+        // vetëm një kolonë: trau vjen kur ka fqinj me themel
+        Assert.False(FoundDraw.Caps(p, r, n, new[] { feet[0] }, new PileSpec(Count: 1), z, out _, (400, 700))[0].Ok);
+    }
+
+    /// <summary>Korniza me një pus ashensori në mes: katër mure që mbyllen.</summary>
+    static VkProject Lift()
+    {
+        var p = Frame(); double z = p.Levels.Min(l => l.Elev), t = p.Levels.Where(l => l.Elev > z + 1).Min(l => l.Elev); string b = p.Levels.First(l => l.Elev == z).Id, u = p.Levels.First(l => l.Elev == t).Id; var c = new[] { new P2(1800, 1650), new P2(4200, 1650), new P2(4200, 3850), new P2(1800, 3850) };
+        for (int i = 0; i < 4; i++) { var q = c[(i + 1) % 4]; p.Elements.Add(new Element { Id = $"w{i}", Cat = Cat.Wall, Mark = $"M{i + 1}", Type = "MURI 25", B = 250, H = t - z, P1 = new(c[i].X, c[i].Y, z), P2 = new(q.X, q.Y, z), BaseLevel = b, TopLevel = u }); }
+        return p;
+    }
+
+    [Fact]
+    public void Kafazi_merr_nje_pllake_te_vetme_mbi_pilota()
+    {
+        var p = Lift(); var r = new Urim(); double z = p.Levels.Min(l => l.Elev); var walls = FoundDraw.WallFeet(p, z).ToList(); Assert.Equal(4, walls.Count); var c = Assert.Single(FoundDraw.WallCaps(p, r, FootLoads.Of(p, r), walls, new PileSpec(), z));
+        Assert.True(c.Core); Assert.True(c.Ok, c.Why); Assert.Equal(4, c.Piles.Count); Assert.All(walls, w => Assert.Contains(w, c.On)); Assert.All(walls.SelectMany(w => new[] { w.P1.XY, w.P2.XY }), q => Assert.True(Geo.Inside(c.Poly, q) && Geo.DistToPoly(c.Poly, q) >= 250));
+        // pilotat jo më afër se 3Ø dhe me skajin e kokës
+        for (int i = 0; i < 4; i++) { for (int j = 0; j < i; j++) Assert.True((c.Piles[i] - c.Piles[j]).Len >= 1799); Assert.InRange(Geo.DistToPoly(c.Poly, c.Piles[i]), 449, 700); }
+        // te modeli është radier mbi pilota: çdo pilotë një sustë, pa tokë nën pllakë
+        int k = 0; var made = FoundDraw.Elements(c, r, z, Enumerable.Range(0, 5).Select(_ => $"f{k++}").ToList()); Assert.StartsWith("Radier", made[0].Type); p.Elements.AddRange(made); PileDesign.Normalize(p); Assert.Equal(4, Assert.Single(PileDemand.Rafts(p)).Piles.Count);
+        // trashësi e vogël me dorë: thuhet çfarë nuk kalon; një kokë kolone në rrugë: thuhet edhe ajo
+        var q0 = Lift(); var few = Assert.Single(FoundDraw.WallCaps(q0, r, FootLoads.Of(q0, r), FoundDraw.WallFeet(q0, z).ToList(), new PileSpec(Capacity: 60), z)); Assert.False(few.Ok); Assert.NotEmpty(few.Why); Assert.True(few.Piles.Count > 4);
+        q0.Elements.Add(new Element { Id = "tjetër", Cat = Cat.Foundation, Type = "KOKË 1P h80", B = 800, Outline = new() { new(4300, 3900, z), new(5200, 3900, z), new(5200, 4800, z), new(4300, 4800, z) } }); Assert.Contains("themel tjetër", FoundDraw.WallCaps(q0, r, FootLoads.Of(q0, r), FoundDraw.WallFeet(q0, z).ToList(), new PileSpec(), z)[0].Why);
+    }
+
+    [Fact]
+    public void Muret_pa_themel_thuhen_te_themelet_nen_kolona()
+    {
+        var s = new PlanSession(Lift(), new PlanFile(), null, new Urim()); var e = new PlanEditor(s, s.Live.Levels.MinBy(l => l.Elev)!); e.OpenFound(); e.SetTool(PlanTool.Found); e.FoundMode = FoundMode.Pads; e.Move(new P2(-9000, -9000), 50);
+        Assert.Contains(e.Drawing().Checks, x => x.Name == "Mure ende pa themel" && x.Value == "4" && x.Soft); e.FoundMode = FoundMode.WallCaps; e.Move(new P2(-9000, -9000), 50); var (ck, _, sum) = e.Drawing(); Assert.StartsWith("pllakë mbi pilota h=", sum); Assert.Contains(ck, x => x.Name == "Tërmeti te kafazi" && x.Soft);
+        e.Key("Enter"); Assert.Equal(5, s.Live.Of(Cat.Foundation).Count()); e.FoundMode = FoundMode.Pads; e.Move(new P2(-9000, -9000), 50); Assert.DoesNotContain(e.Drawing().Checks, x => x.Name.Contains("pa themel"));
     }
 
     [Fact]

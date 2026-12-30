@@ -115,6 +115,8 @@ public class PileDemandTests(ITestOutputHelper o)
         var piles = p.Elements.Where(e => PileDesign.IsPile(e) && Geo.Inside(o, e.P2.XY)).ToList(); foreach (var e in piles.Skip(1)) p.Elements.Remove(e); var one = piles[0]; one.P1 = new P3(mid.X, mid.Y, one.P1.Z); one.P2 = new P3(mid.X, mid.Y, one.P2.Z);
         var r = ForceDesignTests.Rules(); var m = StructModel.Of(p, r); var nodes = m.Plates.Where(x => x.Elem == cap.Id).SelectMany(x => x.N).ToHashSet(); Assert.NotEmpty(nodes);
         Assert.Single(nodes, m.Springs.ContainsKey); Assert.Empty(nodes.Where(n => !m.Springs.ContainsKey(n) && !m.Held.Contains(n)));
+        // edhe këto nyje kanë reaksion (era, tërmeti): pa to shuma nuk e mban ngarkesën dhe programi e quan modelin të ndryshuar
+        var map = MidasMap.Of(m, p, new DateTime(2026, 12, 1, 10, 0, 0), r); Assert.All(m.Held.Concat(m.Springs.Keys), n => Assert.Contains(n, map.Base)); Assert.Equal(map.Base.Count, map.Base.Distinct().Count());
         // kokat me disa pilota i mbajnë vetë pilotat; shtrëngimi shkon te MIDAS pa sustë
         var full = StructModel.Of(Demo.Piles(2), r); foreach (var c in Demo.Piles(2).Elements.Where(PileDesign.IsCap)) { var n = full.Plates.Where(x => x.Elem == c.Id).SelectMany(x => x.N).ToHashSet(); if (n.Count(full.Springs.ContainsKey) > 1) Assert.DoesNotContain(full.Held, n.Contains); }
         Assert.NotEqual(MidasMap.PrintOf(m), MidasMap.PrintOf(full));

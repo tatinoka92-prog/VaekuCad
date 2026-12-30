@@ -90,7 +90,7 @@ public sealed class MidasMap
         foreach (var c in m.Combos) { res.Combos[c.Name] = c.Kind; if (c.Kind != "MBESHTJELLESE") res.Factors[c.Name] = c.Parts.GroupBy(x => x.Case).ToDictionary(x => x.Key, x => x.Sum(y => y.F)); }
         foreach (var c in m.Cases) res.Cases[c.Name] = c.Type; if (m.Spectrum.Count > 0) res.Cases["EX"] = res.Cases["EY"] = "RS";
         var at0 = m.NodeLoads.ToLookup(x => x.Key.Case, x => x.Value); foreach (var c in m.Cases) res.Sums[c.Name] = new[] { at0[c.Name].Sum(v => v.X), at0[c.Name].Sum(v => v.Y), -(c.Name == "G1" ? m.ModelWeight : m.Total(c.Name)) }.Select(v => Math.Round(v, 2)).ToArray();
-        res.Base = m.Fixed.Concat(m.Springs.Keys).Distinct().Order().ToList(); foreach (var e in p.Elements) res.Shapes[e.Id] = ShapeOf(e); return res;
+        res.Base = Feet(m); foreach (var e in p.Elements) res.Shapes[e.Id] = ShapeOf(e); return res;
     }
 
     /// <summary>Çdo gjë e një elementi që ndikon te analiza: vendi, përmasat, forma dhe betoni i tij.</summary>
@@ -150,8 +150,11 @@ public sealed class MidasMap
     public bool Renew(StructModel now)
     {
         if (!Old || Print.Length == 0 || Nodes != now.Nodes.Count || Elements != now.Bars.Count + now.Plates.Count || Print != PrintOf(now)) return false;
-        foreach (var g in now.Plates.GroupBy(b => b.Elem)) if (!Plates.TryGetValue(g.Key, out var l) || !l.SequenceEqual(g.Select(b => b.Id))) return false; Cuts = WallCut.Of(now); Lintels = LintelCut.Of(now); Slabs = SlabPlates.Of(now); Probes = SlabProbe.Of(now); Piles = new(now.PileNodes); Cutting = Slabbing = Piling = Spanning = true; return Cuts.Count + Slabs.Count > 0;
+        foreach (var g in now.Plates.GroupBy(b => b.Elem)) if (!Plates.TryGetValue(g.Key, out var l) || !l.SequenceEqual(g.Select(b => b.Id))) return false; Cuts = WallCut.Of(now); Lintels = LintelCut.Of(now); Slabs = SlabPlates.Of(now); Probes = SlabProbe.Of(now); Piles = new(now.PileNodes); Base = Feet(now); Cutting = Slabbing = Piling = Spanning = true; return Cuts.Count + Slabs.Count > 0;
     }
+
+    /// <summary>Nyjet me reaksione: të ngulurat, sustat dhe ato që mbahen vetëm në plan (koka mbi një pilotë). Pa këto të fundit shuma e erës nuk del.</summary>
+    static List<int> Feet(StructModel m) => m.Fixed.Concat(m.Springs.Keys).Concat(m.Held).Distinct().Order().ToList();
 
     /// <summary>Çfarë ndryshoi te projekti pas dërgimit: elementet e ndryshuara ose të reja, sa u fshinë dhe a ndryshuan ngarkesat.</summary>
     public (List<string> Changed, int Gone, bool Loads) Since(VkProject p, Rules.Urim r) => Since(Shapes, Basis, p, r);

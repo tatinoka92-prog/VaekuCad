@@ -97,9 +97,11 @@ public sealed partial class PlanEditor
         }
     }
 
+    (double B, double H)? TieNew => WithTies ? (PadNew.TieB, PadNew.TieH) : null;
+
     FoundCache Proposal()
     {
-        string key = $"{S.Version}|{Level.Id}|{FoundMode}|{PadNew}|{PileNew}|{PitNew}|{RaftH}|{RaftOut}"; if (_fc.Key == key && ReferenceEquals(_fc.Rules, S.Rules)) return _fc;
+        string key = $"{S.Version}|{Level.Id}|{FoundMode}|{WithTies}|{PadNew}|{PileNew}|{PitNew}|{RaftH}|{RaftOut}"; if (_fc.Key == key && ReferenceEquals(_fc.Rules, S.Rules)) return _fc;
         var c = _fc = new FoundCache { Key = key, Rules = S.Rules, N = FootN, Z = FoundZ }; var p = S.Live; var r = S.Rules; double z = c.Z;
         var cols = FoundDraw.Alone(p, z).Where(e => FoundDraw.Under(p, FoundDraw.Base(e).XY, z) is null).ToList(); var walls = FoundDraw.WallFeet(p, z).Where(e => FoundDraw.Under(p, (e.P1.XY + e.P2.XY) / 2, z) is null).ToList();
         switch (FoundMode)
@@ -109,8 +111,8 @@ public sealed partial class PlanEditor
                 if (FoundDraw.Raft(p, z, RaftOut) is { } o) c.All.Add(RaftGhost(o.Poly, o.From)); break;
             case FoundMode.Pads: c.All.AddRange(FoundDraw.Pads(p, r, c.N, cols, PadNew, z, out var old).Select(Of)); if (old.Count > 0 && c.All.Count > 0) c.All[0].Old.AddRange(old); break;
             case FoundMode.Strips: c.All.AddRange(FoundDraw.Strips(p, r, c.N, walls, PadNew, z).Select(Of)); break;
-            case FoundMode.Caps: c.All.AddRange(FoundDraw.Caps(p, r, c.N, cols, PileNew, z, out _).Select(Of)); break;
-            case FoundMode.WallCaps: c.All.AddRange(walls.Select(w => Of(FoundDraw.WallPiles(p, r, c.N, w, PileNew, z)))); break;
+            case FoundMode.Caps: c.All.AddRange(FoundDraw.Caps(p, r, c.N, cols, PileNew, z, out _, TieNew).Select(Of)); break;
+            case FoundMode.WallCaps: c.All.AddRange(FoundDraw.WallCaps(p, r, c.N, walls, PileNew, z).Select(Of)); break;
             case FoundMode.PileGrid: foreach (var f in Rafts(z)) if (Grid(f) is { Piles.Count: > 0 } g) c.All.Add(g); break;
             case FoundMode.Pit: c.All.AddRange(OpenWells(z).Select(w => PitGhost(w.Poly, "kafazi", w.Walls))); break;
         }
@@ -133,7 +135,7 @@ public sealed partial class PlanEditor
         switch (FoundMode)
         {
             case FoundMode.Pads when e.Cat == Cat.Column: g = Of(FoundDraw.Pads(p, S.Rules, c.N!, new[] { e }, PadNew, c.Z, out old)[0]); g.Old.AddRange(old); break;
-            case FoundMode.Caps when e.Cat == Cat.Column: g = Of(FoundDraw.Caps(p, S.Rules, c.N!, new[] { e }, PileNew, c.Z, out old)[0]); g.Old.AddRange(old); break;
+            case FoundMode.Caps when e.Cat == Cat.Column: g = Of(FoundDraw.Caps(p, S.Rules, c.N!, new[] { e }, PileNew, c.Z, out old, TieNew)[0]); g.Old.AddRange(old); break;
         }
         return c.One[e.Id] = g;
     }
@@ -295,14 +297,19 @@ public sealed partial class PlanEditor
     /// <summary>"9 themele · 15 trarë lidhës", "themel 260×260×60 nën K5 · 2 trarë lidhës", "3 koka · 9 pilota Ø60".</summary>
     string FoundText(IReadOnlyList<FoundGhost> l, int ties)
     {
-        string Under(FoundGhost g) => g.On.Count == 0 ? "" : $" nën {string.Join(" + ", g.On.Take(3).Select(e => Spot(e)))}";
+        string Under(FoundGhost g)
+        {
+            var n = g.On.Select(Spot).Distinct().OrderBy(x => x, Analysis.NaturalComparer.Instance).ToList(); if (n.Count == 0) return "";
+            // muret e një kafazi: emri i kafazit, jo lista e mureve
+            int cut = n[0].IndexOf(" – ", StringComparison.Ordinal); return " nën " + (n.Count > 1 && cut > 0 && n.All(x => x.StartsWith(n[0][..(cut + 3)], StringComparison.Ordinal)) ? n[0][..cut] : string.Join(" + ", n.Take(3)));
+        }
         var s = new List<string>(); int piles = l.Sum(g => g.Piles.Count);
         if (l.Count > 0) s.Add(FoundMode switch
         {
             FoundMode.Raft => $"radier h={Cm(RaftH)} · {Num.F(l[0].Raft!.Area, "0.0")} m² · nga {l[0].Why}",
             FoundMode.PileGrid => $"{piles} pilota Ø{Cm(l[0].D)} nën radier",
             FoundMode.Pit => PitText(l),
-            FoundMode.Caps or FoundMode.WallCaps => (l.Count == 1 ? $"{(FoundMode == FoundMode.Caps ? "kokë" : "shirit mbi pilota")} h={Cm(l[0].H)}{Under(l[0])}" : $"{l.Count} {(FoundMode == FoundMode.Caps ? "koka" : "shirita mbi pilota")}") + $" · {piles} {(piles == 1 ? "pilotë" : "pilota")} Ø{Cm(l[0].D)}",
+            FoundMode.Caps or FoundMode.WallCaps => (l.Count == 1 ? $"{(FoundMode == FoundMode.Caps ? "kokë" : l[0].Cap!.Core ? "pllakë mbi pilota" : "shirit mbi pilota")} h={Cm(l[0].H)}{Under(l[0])}" : $"{l.Count} {(FoundMode == FoundMode.Caps ? "koka" : l.Any(g => g.Cap!.Core) ? "themele mbi pilota" : "shirita mbi pilota")}") + $" · {piles} {(piles == 1 ? "pilotë" : "pilota")} Ø{Cm(l[0].D)}",
             FoundMode.Strips => l.Count == 1 ? $"{(l[0].Pad!.Core ? "pllakë nën kafaz" : "themel shirit")} {l[0].Pad!.Size}{Under(l[0])}" : $"{l.Count} themele nën mure",
             _ => l.Count == 1 ? $"themel {l[0].Pad!.Size}{Under(l[0])}" : $"{l.Count} themele",
         });
@@ -327,10 +334,17 @@ public sealed partial class PlanEditor
 
     // ================================================================= kontrolli gjatë vizatimit
 
+    /// <summary>Te themelet nën kolona: muret që mbeten pa themel (kafazi, muri sizmik) thuhen, se pa të nuk kanë ku mbështeten.</summary>
+    void WallsLeft(List<DrawCheck> c)
+    {
+        if (FoundMode is not (FoundMode.Pads or FoundMode.Caps) || FoundPicked.Count > 0) return; double z = FoundZ; int n = FoundDraw.WallFeet(S.Live, z).Count(w => FoundDraw.Under(S.Live, (w.P1.XY + w.P2.XY) / 2, z) is null); if (n == 0) return;
+        c.Add(new(n == 1 ? "Një mur ende pa themel" : "Mure ende pa themel", n == 1 ? "" : $"{n}", "", false, true, FoundMode == FoundMode.Pads ? "Modeli \"Shirit\" i mban: muret që mbyllin një pus marrin një pllakë të përbashkët. Kur ajo prek themelet fqinje, duhet radier." : "Modeli \"Shirit nën mur\" i mban me pilota."));
+    }
+
     void FoundNow(List<DrawCheck> c, List<DrawLink> k)
     {
         var l = FoundHot.Count > 0 ? FoundHot : Proposal().All.ToList(); var r = S.Rules; var ties = FoundTies.Count; double m3 = l.Sum(g => g.Volume) + FoundTies.Sum(t => (t.B - t.A).Len * PadNew.TieB * PadNew.TieH);
-        if (FoundMode == FoundMode.Pit) ties = 0; if (l.Count == 0 && ties == 0) return; _sum = FoundText(l, ties) + (m3 > 0 ? " · " + M3(m3) : ""); bool many = l.Count > 1; string Most(string s) => many ? s + ", më i madhi" : s;
+        if (FoundMode == FoundMode.Pit) ties = 0; if (l.Count == 0 && ties == 0) { WallsLeft(c); return; } _sum = FoundText(l, ties) + (m3 > 0 ? " · " + M3(m3) : ""); bool many = l.Count > 1; string Most(string s) => many ? s + ", më i madhi" : s;
         void Load(bool midas, double n, string unit = "kN") => c.Add(new(many ? "Forca gjithsej" : "Forca", $"{Kn1(n)} {unit}", midas ? "nga MIDAS" : "vlerësim", midas, true, midas ? "" : "Pa rezultate nga MIDAS: forca del nga ngarkesat e vizatuara dhe pesha. Pas analizës madhësia rishikohet."));
         if (l.Count > 0 && l[0].Pit is not null) { PitNow(l, c, k); return; }
         if (l.Count > 0 && l[0].Raft is { } rk)
@@ -351,7 +365,7 @@ public sealed partial class PlanEditor
             foreach (var g in pads.Where(f => !f.Ok && f.Why.Length > 0).GroupBy(f => f.Why)) c.Add(new(many ? $"{g.Count()} {(g.Count() == 1 ? "themel nuk kalon" : "themele nuk kalojnë")}" : "Nuk kalon", "", "", false, false, char.ToUpper(g.Key[0]) + g.Key[1..]));
             if (pads.All(f => f.Ok)) c.Add(new("Themelet nuk mbivendosen", "po", "", true));
             if (FoundMode == FoundMode.Pads) c.Add(new("Trarë lidhës (sizmikë)", ties > 0 ? $"{Cm(PadNew.TieB)}×{Cm(PadNew.TieH)}" : WithTies ? "kur vihet fqinji" : "pa ta", "", WithTies, true, WithTies ? "" : "EC8 5.8.2: themelet e veçuara lidhen me trarë në dy drejtime."));
-            k.Add(new("Susta nga toka nën gjithë themelin", true)); k.Add(new(pads.All(f => f.On.All(e => e.Cat == Cat.Wall)) ? "Muri: nyje të përbashkëta me themelin" : "Kolona te qendra e themelit", true)); if (ties > 0) k.Add(new("Trarët lidhës: nga kolona në kolonë", true)); return;
+            WallsLeft(c); k.Add(new("Susta nga toka nën gjithë themelin", true)); k.Add(new(pads.All(f => f.On.All(e => e.Cat == Cat.Wall)) ? "Muri: nyje të përbashkëta me themelin" : "Kolona te qendra e themelit", true)); if (ties > 0) k.Add(new("Trarët lidhës: nga kolona në kolonë", true)); return;
         }
         if (l.Count > 0 && l[0].Cap is not null)
         {
@@ -359,7 +373,9 @@ public sealed partial class PlanEditor
             Load(caps.All(x => x.Midas), caps.Sum(x => x.N)); c.Add(new(many ? "Me peshën, koka më e ngarkuar" : FoundMode == FoundMode.PileGrid ? "Forca me radierin" : "Forca me peshën e kokës", Kn1(w.N + w.G), $"≤ {Kn1(w.Capacity)} kN", w.N + w.G <= w.Capacity + 0.5));
             if (sp > 0) c.Add(new("Largësia mes pilotave", Cm(sp), $"≥ {Cm(r.PileSpacing * w.D)} cm", sp >= r.PileSpacing * w.D - 1, sp >= 2.5 * w.D)); if (FoundMode != FoundMode.PileGrid) { c.Add(new("Skaji i kokës", Cm(r.CapEdgeMin), $"≥ {Cm(r.CapEdgeMin)} cm", true)); if (caps.Any(x => x.Piles.Count > 1 && x.Theta < 89)) c.Add(new("Këndi i shtyllave të betonit", $"{Num.F(caps.Where(x => x.Piles.Count > 1).Min(x => x.Theta), "0")}°", $"≥ {Num.F(r.CapThetaMin, "0")}°", caps.Where(x => x.Piles.Count > 1).Min(x => x.Theta) >= r.CapThetaMin - 0.5)); }
             foreach (var g in caps.Where(x => !x.Ok && x.Why.Length > 0).GroupBy(x => x.Why)) c.Add(new(many ? $"{g.Count()} {(g.Count() == 1 ? "kokë nuk kalon" : "koka nuk kalojnë")}" : "Nuk kalon", "", "", false, false, char.ToUpper(g.Key[0]) + g.Key[1..]));
-            k.Add(new($"Çdo pilotë: sustë vertikale {Kn1(w.Capacity / Math.Max(1, w.Piles.Count) / r.PileSettle)} kN/mm", true)); k.Add(new(FoundMode == FoundMode.PileGrid ? "Radieri mbështetet te pilotat" : "Koka e ngurtë mbi pilotat", true)); return;
+            if (caps.Any(x => x.Core)) c.Add(new("Tërmeti te kafazi", "pas analizës", "", false, true, "Pilotat e kafazit dalin këtu nga ngarkesat; momentin e tërmetit u jep analiza me pilotat brenda. Dërgo përsëri te MIDAS dhe shiko Rezultatet."));
+            if (caps.Max(x => x.TieM) is > 0 and var tm) c.Add(new(many ? "Momenti te trarët lidhës, deri" : "Momenti te trarët lidhës", Kn1(tm), "kNm", false, true, "Një pilotë ose një rresht nuk e mban momentin e kolonës: e marrin trarët. Pasi t'i vendosësh, dërgo përsëri te MIDAS që trarët të armohen për të."));
+            WallsLeft(c); k.Add(new($"Çdo pilotë: sustë vertikale {Kn1(w.Capacity / Math.Max(1, w.Piles.Count) / r.PileSettle)} kN/mm", true)); k.Add(new(FoundMode == FoundMode.PileGrid ? "Radieri mbështetet te pilotat" : "Koka e ngurtë mbi pilotat", true)); return;
         }
         if (ties > 0) { double len = FoundTies.Max(t => (t.B - t.A).Len); c.Add(new("Trarët lidhës që mungojnë", $"{ties}", "", true)); c.Add(new("Lartësia / hapësira më e gjatë", $"1/{Num.F(len / PadNew.TieH, "0")}", "≥ 1/15", len / PadNew.TieH <= 15, true)); }
     }

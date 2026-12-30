@@ -93,6 +93,14 @@ public class PlanStairTests
     }
 
     [Fact]
+    public void A_box_that_is_a_little_short_says_why_and_which_tread_fits()
+    {
+        var ed = Ed(Plate()); ed.SetTool(PlanTool.Stair); ed.Click(new P2(6000, 4000), 100); ed.Move(new P2(8500, 9000), 100); ed.Drawing(); double need = Geo.BoundsOf(ed.GhostStairs[0].Foot).H;
+        ed.Move(new P2(8500, 4000 + need - 60), 100); Assert.Empty(ed.GhostStairs); var c = Assert.Single(ed.Drawing().Checks); Assert.False(c.Ok); Assert.Contains("Kutia është e shkurtër", c.Why); Assert.Contains("ose shkelje g = 29", c.Why);
+        ed.StairG = 290; ed.Move(new P2(8500, 4000 + need - 59), 100); Assert.Single(ed.GhostStairs); Assert.DoesNotContain(ed.Drawing().Checks, x => x.Name.StartsWith("Shkalla nuk"));
+    }
+
+    [Fact]
     public void A_stair_drawn_in_a_box_opens_the_slab_in_every_storey_as_one_step()
     {
         var ed = Ed(Plate()); ed.SetTool(PlanTool.Stair); Assert.True(ed.StairBoxNow); ed.Click(new P2(6000, 4000), 100); ed.Move(new P2(8500, 9000), 100);

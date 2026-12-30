@@ -16,7 +16,7 @@ public sealed class FootLoads
     {
         var res = new FootLoads { Slabs = p.Of(Cat.Slab).Any(s => s.Outline.Count >= 3) };
         foreach (var (id, n) in Takedown.Of(p, r, 1)) res._n[id] = (Math.Max(0, n), Math.Max(0, n) * r.SlsFactor, false);
-        foreach (var e in p.Elements.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Req is { Foot: > 0 })) res._n[e.Id] = (e.Req!.Serve(r.SlsFactor), e.Req.Foot, true);
+        foreach (var e in p.Elements.Where(e => e.Cat is Cat.Column or Cat.Wall && e.Req is { Foot: > 0 })) { res._n[e.Id] = (e.Req!.Serve(r.SlsFactor), e.Req.Foot, true); if (e.Req.Feet is { Count: > 0 } a) res._feet[e.Id] = a; }
         foreach (var (e, q) in ForceDesign.Columns(p)) if (q.Foot > 0) { res._n[e.Id] = (q.Serve(r.SlsFactor), q.Foot, true); if (q.Feet is { Count: > 0 } a) res._feet[e.Id] = a; }
         foreach (var e in (detailed ?? p).Of(Cat.Column)) if (e.Rebar.Count > 0) res._bars[e.Id] = e;
         return res;

@@ -153,6 +153,20 @@ public class LintelTests
     }
 
     /// <summary>Pa analizë: dera e gjerë merr hekurin që kërkon ngarkesa e soletës, dera e zakonshme mbetet te minimumi.</summary>
+    /// <summary>Horizontalet e murit që kalojnë ngjitur me shufrat e arkitrës e rritin momentin, pra edhe prerjen nga kapaciteti: stafat zgjidhen me to, që kontrolli të mos dalë i kuq.</summary>
+    [Theory]
+    [InlineData(2200, 0, 1.0, 150)] [InlineData(2200, 0, 1.6, 150)] [InlineData(2250, 900, 1.3, 150)] [InlineData(2100, 900, 1.6, 150)] [InlineData(1950, 0, 2.0, 150)] [InlineData(2200, 0, 1.6, 200)]
+    public async Task Stirrups_count_the_wall_bars_beside_the_lintel_bars(double head, double sill, double quake, double mesh)
+    {
+        var (p, r, _, _) = await Solved(Tower(1400, 1200, head, sill), quake); r.WallBodySpacing = mesh; Pipeline.Detail(p, r, new List<string>()); var pl = WallForceTests.Plan(p, r, "M1"); var bars = p.Of(Cat.Wall).Where(e => e.Id.StartsWith("M1-")).ToList(); int beside = 0;
+        foreach (var x in pl.Lintels.Where(x => x.Beam))
+        {
+            var L = pl.Levels.Single(q => q.K == x.K); var made = LintelDesign.Check(pl, L, x, bars.Where(e => L.St.Els.Any(q => q.Id == e.Id)).SelectMany(e => e.Rebar), r); if (x.MCap > x.MRd) beside++; _out.WriteLine($"{head} kati {x.K}: {x.Text} MRd {x.MRd:0}/{x.MCap:0} VEd {x.VEd:0} VRds {x.VRds:0} · {made.VEd:0} {made.VRds:0}");
+            Assert.InRange(made.VEd, 0, x.VEd * 1.03 + 1); if (x.Shears) Assert.True(made.Shears, $"kati {x.K}: {made.VEd:0} > {made.VRds:0} kN");
+        }
+        Assert.Equal(4, pl.Lintels.Count); Assert.Equal(mesh < 200 ? 4 : 0, beside);
+    }
+
     [Fact]
     public void Without_forces_a_wide_opening_is_sized_for_the_slab_above_it()
     {

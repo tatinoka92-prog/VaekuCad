@@ -259,6 +259,12 @@ public sealed partial class PlanWindow
             }
             case Cat.Wall: Card("Trashësia").Children.Add(Ui.Row("t", Line(Num0("sekB", el.B, v => Size(v, 0), 100, 2000), Unit("cm")), null, 62)); break;
             case Cat.Foundation when PlanSheet.KindOf(el) == SlabKind.Pit: break;     // fundi dhe anësoret janë te karta e gropës
+            case Cat.Foundation when _ed.PadSize is { } pad:
+            {
+                var c = Card("Përmasat", same ? "" : "të ndryshme"); void Plan(double b, double l) { if (!_ed.SizePads(b, l)) Say(_ed.Message); }
+                c.Children.Add(Ui.Row("b × l", Line(Num0("themelB", pad.B, v => Plan(v, 0), 400, 15000), Unit("×"), Num0("themelL", pad.L, v => Plan(0, v), 400, 15000), Unit("cm")), null, 62));
+                c.Children.Add(Ui.Row("h", Line(Num0("sekB", el.B, v => Size(v, 0), 200, 4000), Unit("cm")), null, 62)); c.Children.Add(Wrap("Kolona mbetet në vend; te kufiri i pronës mbetet edhe faqja.", Ui.Sub, 11)); break;
+            }
             case Cat.Foundation: Card("Trashësia").Children.Add(Ui.Row("h", Line(Num0("sekB", el.B, v => Size(v, 0), 200, 4000), Unit("cm")), null, 62)); break;
             case Cat.Slab: SlabCard(PlanSheet.KindOf(el), el.B, el.Joist, (k, h, j) => { if (!_ed.SetSlab(k, h, j)) Say(_ed.Message); }, el); JoistCard(e); break;
         }
@@ -492,15 +498,15 @@ public sealed partial class PlanWindow
 
     void SuggestCard(PlanEl e, bool ok)
     {
-        bool plate = SectionSuggest.Plate(e.E); var c = Card(plate || e.Cat == Cat.Wall ? "Trashësia që kalon" : "Seksioni sipas analizës", $"hap {(plate ? SectionSuggest.PlateStep(e.E) / 10 : 5):0} cm");
+        bool plate = SectionSuggest.Plate(e.E), foot = SectionSuggest.Foot(e.E); var c = Card(foot ? "Lartësia që kalon" : plate || e.Cat == Cat.Wall ? "Trashësia që kalon" : "Seksioni sipas analizës", $"hap {(plate ? SectionSuggest.PlateStep(e.E) / 10 : 5):0} cm");
         if (_sug is not { } s || s.Id != e.Id || s.V != _s.Version)
         {
             if (!Fresh) { c.Children.Add(Wrap("Pret kontrollin e modelit të ri…", Ui.Sub)); return; }
-            if (ok) { var b = Ui.Flat(plate ? "Provo trashësi të tjera" : "Provo seksione të tjera"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Click += (_, _) => Suggest(e); c.Children.Add(b); return; }
-            c.Children.Add(Wrap(plate ? "duke provuar trashësi më të mëdha…" : "duke provuar seksione më të mëdha…", Ui.Sub)); Suggest(e); return;
+            if (ok) { var b = Ui.Flat(foot ? "Provo lartësi të tjera" : plate ? "Provo trashësi të tjera" : "Provo seksione të tjera"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Click += (_, _) => Suggest(e); c.Children.Add(b); return; }
+            c.Children.Add(Wrap(foot ? "duke provuar lartësi më të mëdha…" : plate ? "duke provuar trashësi më të mëdha…" : "duke provuar seksione më të mëdha…", Ui.Sub)); Suggest(e); return;
         }
         if (s.L.Count == 0) { c.Children.Add(Wrap("Për këtë formë seksioni nuk ka propozim.", Ui.Sub)); return; }
-        string Sz(SectionOption o) => plate || e.Cat == Cat.Wall ? $"t={Cm(o.B)}" : e.E.Profile is not null ? $"Ø{Cm(o.B)}" : $"{Cm(o.B)}×{Cm(o.H)}";
+        string Sz(SectionOption o) => foot ? $"h={Cm(o.B)}" : plate || e.Cat == Cat.Wall ? $"t={Cm(o.B)}" : e.E.Profile is not null ? $"Ø{Cm(o.B)}" : $"{Cm(o.B)}×{Cm(o.H)}";
         // provat që nuk kalojnë para të parës që kalon: një rresht i vetëm, "t=13 … t=17"
         int pass = s.L.FindIndex(1, o => o.Ok), skip = pass > 3 ? pass - 1 : pass < 0 && s.L.Count > 5 ? s.L.Count - 1 : 0;
         for (int i = 0; i < s.L.Count; i++)
@@ -515,16 +521,21 @@ public sealed partial class PlanWindow
         foreach (var (o, i) in s.L.Skip(1).Where(o => o.Ok).Select((o, i) => (o, i)))
         { var b = Ui.Flat($"Zmadho në {Sz(o)}", primary: i == 0 && !ok); b.Click += (_, _) => Guard("ZMADHO", () => Enlarge(e, o)); row.Children.Add(b); }
         if (row.Children.Count > 0) c.Children.Add(row);
-        else if (!ok) c.Children.Add(Wrap(e.Cat == Cat.Wall ? "Trashësia nuk mjafton: duhet mur më i gjatë, derë më e ngushtë, ose mure të tjera që marrin pjesë nga tërmeti." : e.Cat == Cat.Foundation ? "Trashësia nuk mjafton: duhet trashësim vetëm nën kolonën ose kafazin, mur më i gjatë, më shumë mure për tërmetin, ose klasë më e lartë betoni." : plate ? "Asnjë nga trashësitë e provuara nuk kalon: duhen mbështetje të tjera (tra, kolonë) ose klasë më e lartë betoni." : "Asnjë nga seksionet e provuara nuk kalon: duhet zgjidhje tjetër (më shumë kolona, mur, klasë më e lartë betoni).", Ui.Red));
-        c.Children.Add(Wrap("Vlen për: " + (plate ? e.Cat == Cat.Stair ? "krahët dhe sheshpushimet e kësaj shkalle" : e.Cat == Cat.Foundation ? "gjithë pllakën e themelit" : "këtë soletë në të gjitha katet ku është e njëjtë" : _ed.Scope(e, _ed.All)) + ". Pas zmadhimit ndryshon ngurtësia: rinise analizën te MIDAS-i dhe merr forcat përsëri.", Ui.Sub, 11));
+        else if (!ok) c.Children.Add(Wrap(e.Cat == Cat.Wall ? "Trashësia nuk mjafton: duhet mur më i gjatë, derë më e ngushtë, ose mure të tjera që marrin pjesë nga tërmeti." : foot ? $"Lartësia nuk mjafton: {FixOf(e).Replace(" (lartësia nuk ndihmon)", "")}." : e.Cat == Cat.Foundation ? "Trashësia nuk mjafton: duhet trashësim vetëm nën kolonën ose kafazin, mur më i gjatë, më shumë mure për tërmetin, ose klasë më e lartë betoni." : plate ? "Asnjë nga trashësitë e provuara nuk kalon: duhen mbështetje të tjera (tra, kolonë) ose klasë më e lartë betoni." : "Asnjë nga seksionet e provuara nuk kalon: duhet zgjidhje tjetër (më shumë kolona, mur, klasë më e lartë betoni).", Ui.Red));
+        c.Children.Add(Wrap("Vlen për: " + (plate ? e.Cat == Cat.Stair ? "krahët dhe sheshpushimet e kësaj shkalle" : foot ? $"këtë themel{(Same(e) is var n and > 1 ? $" dhe {n - 1} të tjerë njësoj" : "")}" : e.Cat == Cat.Foundation ? "gjithë pllakën e themelit" : "këtë soletë në të gjitha katet ku është e njëjtë" : _ed.Scope(e, _ed.All)) + ". Pas zmadhimit ndryshon ngurtësia: rinise analizën te MIDAS-i dhe merr forcat përsëri.", Ui.Sub, 11));
     }
+
+    // sa themele ka rreshti i kontrollit: marrin të njëjtën lartësi, se armohen si një tip
+    int Same(PlanEl e) => _built is { } q ? SectionSuggest.PlateIds(q.Checks, e.Id).Count : 1;
+    // këshilla e kontrollit të parë që nuk kalon: kur lartësia nuk ndihmon, ajo thotë çfarë duhet ndryshuar
+    string FixOf(PlanEl e) => _built?.Checks.FirstOrDefault(c => c.Ids.Contains(e.Id) && c.Status == Status.Fail)?.Lines.FirstOrDefault(l => !l.Ok && l.Fix.Length > 0)?.Fix ?? "shto pilota, zmadho themelin në plan ose rrit klasën e betonit";
 
     void Enlarge(PlanEl e, SectionOption o)
     {
         _ed.Select(new[] { e.Id });
         if (SectionSuggest.Plate(e.E))
         {
-            if (_built is { } q && !_ed.Apply(new[] { new PlanOp { Kind = PlanKinds.Section, Ids = SectionSuggest.PlateIds(q.Checks, e.Id), B = o.B, Level = _level.Name, Text = $"{_s.Name(e.E)} → t={Cm(o.B)} (analiza)" } })) Say(_ed.Message);
+            if (_built is { } q && !_ed.Apply(new[] { new PlanOp { Kind = PlanKinds.Section, Ids = SectionSuggest.PlateIds(q.Checks, e.Id), B = o.B, Level = _level.Name, Text = $"{_s.Name(e.E)} → {(SectionSuggest.Foot(e.E) ? "h" : "t")}={Cm(o.B)} (analiza)" } })) Say(_ed.Message);
             return;
         }
         if (!_ed.Resize(o.B, e.Cat == Cat.Wall || e.E.Profile is not null ? 0 : o.H)) Say(_ed.Message);
@@ -590,7 +601,7 @@ public sealed partial class PlanWindow
         foreach (var g in _ed.Lv.Els.Where(e => !e.Below).GroupBy(e => e.Cat).OrderBy(g => g.Key))
         {
             var kinds = g.Key is Cat.Column or Cat.Beam ? string.Join(", ", g.GroupBy(e => e.E.Profile is { Kind: ShapeKind.Circle } ? $"Ø{Cm(e.E.B)}" : $"{Cm(e.E.B)}×{Cm(e.E.H)}").OrderByDescending(x => x.Count()).Take(4).Select(x => x.Key)) : string.Join(", ", g.Select(e => $"{(e.Plate ? "h=" : "t=")}{Cm(e.E.B)}").Distinct().Take(4));
-            c.Children.Add(Ui.Row(Cap(CatName(g.Key, g.Count())), Ui.T(g.Count().ToString(), 12, true), g.Key == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
+            int n = g.Key == Cat.Stair ? Vk.Core.Analysis.StairTowers.Count(g.Select(e => e.E)) : g.Count(); c.Children.Add(Ui.Row(Cap(CatName(g.Key, n)), Ui.T(n.ToString(), 12, true), g.Key == Cat.Stair ? null : Ui.T(kinds, 11, false, Ui.Sub, new Thickness(12, 0, 0, 0)), 84));
         }
         if (!_ed.Lv.Els.Any(e => !e.Below)) c.Children.Add(Hint("Kati është ende bosh: zgjidh Kolonë, Tra, Mur ose Soletë te shiriti dhe vizato mbi akset."));
         CentersCard(); if (_check) RebarCard(); LinksFloor(); DigsFloor(); KeysCard();

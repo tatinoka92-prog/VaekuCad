@@ -117,7 +117,7 @@ public static class SectionSuggest
         var q = new List<(double B, double H)>();
         if (Plate(e))
         {
-            // travetat rriten me lartësinë e bllokut, radieri me 5 cm; soleta dhe shkalla me 1 cm
+            // travetat rriten me lartësinë e bllokut, radieri me 5 cm, themeli dhe koka e pilotave me 10 cm; soleta dhe shkalla me 1 cm
             double s = PlateStep(e), t0 = e.B > 0 ? e.B : 180; int n = e.Cat == Cat.Foundation ? 10 : s > 10 ? 6 : 16; for (int i = 1; i <= n; i++) q.Add((Math.Floor(t0 / s + 1e-6) * s + i * s, 0));
             // soleta transferuese ose pa trarë: pas 16 cm hapat bëhen më të mëdhenj
             if (e.Cat == Cat.Slab && s < Step) foreach (var d in new[] { 200, 250, 300, 400, 500 }) q.Add((Math.Ceiling((t0 + d) / Step - 1e-6) * Step, 0)); return q;
@@ -148,10 +148,13 @@ public static class SectionSuggest
     }
 
     /// <summary>Soleta, radieri ose shkalla që armon programi: seksioni i saj është trashësia.</summary>
-    public static bool Plate(Element e) => e.Cat == Cat.Stair || e.Rebar.Count == 0 && (SlabChecks.Designed(e) || JoistDesign.IsJoistSlab(e));
+    public static bool Plate(Element e) => e.Cat == Cat.Stair || e.Rebar.Count == 0 && (SlabChecks.Designed(e) || JoistDesign.IsJoistSlab(e) || Foot(e));
+
+    /// <summary>Themeli i veçuar, shiriti ose koka mbi pilota: rritet në lartësi si radieri.</summary>
+    public static bool Foot(Element e) => e.Cat == Cat.Foundation && e.Outline.Count >= 3 && (Footings.IsPad(e) || Footings.IsStrip(e) || PileDesign.IsCap(e));
 
     /// <summary>Hapi i trashësisë që provohet (mm).</summary>
-    public static double PlateStep(Element e) => e.Cat == Cat.Foundation || JoistDesign.IsJoistSlab(e) ? Step : 10;
+    public static double PlateStep(Element e) => Foot(e) ? 100 : e.Cat == Cat.Foundation || JoistDesign.IsJoistSlab(e) ? Step : 10;
 
     /// <summary>
     /// Elementet që marrin të njëjtën trashësi me <paramref name="id"/>: ata të rreshtit të kontrollit (soleta në katet tip, krahët dhe sheshpushimet e

@@ -33,6 +33,18 @@ public class PlanMarkTests
     }
 
     [Fact]
+    public void Caps_and_pads_take_the_marks_of_their_sheets()
+    {
+        foreach (var (src, cap) in new[] { (Demo.Piles(), true), (Demo.Footings(), false) })
+        {
+            var x = Built(src); var m = PlanSession.MarksOf(x.P, R); var ids = x.P.Elements.Where(e => cap ? PileDesign.IsCap(e) : Footings.IsPad(e)).Select(e => e.Id).ToList(); Assert.NotEmpty(ids);
+            Assert.All(ids, i => Assert.Equal(x.P.Elements.First(e => e.Id == i).Mark, m[i]));
+            // forcat e MIDAS-it e ndajnë ndryshe: numri i fletës shkon te plani, te lista dhe te etiketa
+            m[ids[0]] = "KK9"; Assert.True(x.S.UseMarks(m)); Assert.Equal("KK9", x.S.Name(x.S.Live.Elements.First(e => e.Id == ids[0]))); Assert.Contains(x.S.Floors().SelectMany(f => f.Slabs), s => s.Id == ids[0] && s.Mark == "KK9");
+        }
+    }
+
+    [Fact]
     public void A_wall_has_its_mark_on_every_storey()
     {
         var x = Built(Demo.Walls()); x.S.UseMarks(PlanSession.MarksOf(x.P, R)); var res = Vk.Core.Analysis.Walls.Build(x.P, R, pools: false); int n = 0;

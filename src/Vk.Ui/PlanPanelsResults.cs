@@ -270,6 +270,7 @@ public sealed partial class PlanWindow
         if (f is not null && ForceDesign.Drifts(_s.Live, _s.Rules) is { Count: > 0 } dr)
         {
             var x = Card("Zhvendosja e kateve", $"kufiri {(100 * dr[0].Limit).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture)} %"); foreach (var q in dr) x.Children.Add(LeftRowIn(Ui.T(q.Level, 12, false, Ui.Sub, new Thickness(0, 1, 0, 1)), Line(Ui.T($"{q.Dr:0} mm · {(100 * q.Ratio).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} %", 12.5, true, q.Ok ? null : Ui.Red), Ui.T(q.Ok ? " ✓" : " ✗", 12.5, true, q.Ok ? Ui.Green : Ui.Red))));
+            if (ForceDesign.DriftAdvice(dr) is { } fix) x.Children.Add(Id(Wrap(fix + " Shenja \"Qendrat CM · CR\" te plani jep driftin e ri ndërsa vizaton, para se ta dërgosh.", null, 12.5), "rezDrifti"));
             x.Children.Add(Hint("dr nga tërmeti i projektimit; përqindja është dr·ν/h (EC8 4.4.3.2)."));
         }
         if (f is not null && Fresh && _ed.PadsToFit is { Count: > 0 } pads)

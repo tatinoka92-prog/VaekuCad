@@ -41,6 +41,26 @@ public class PlateAdviceTests(ITestOutputHelper o)
     }
 
     [Fact]
+    public void Koka_e_ulet_mbi_pilota_merr_lartesine_qe_kalon()
+    {
+        var p = Demo.Piles(); foreach (var e in p.Elements.Where(PileDesign.IsCap)) e.B = 500; Holds(p, Cat.Foundation);
+    }
+
+    [Fact]
+    public void Themeli_i_ulet_merr_lartesine_qe_kalon()
+    {
+        var p = Demo.Footings(); foreach (var e in p.Elements.Where(Footings.IsPad)) e.B = 300; Holds(p, Cat.Foundation);
+    }
+
+    [Fact]
+    public void Nyja_te_kolona_nuk_keshillon_lartesine()
+    {
+        // kolona e vogël me forcë të madhe: sforcimi nën kolonë nuk varet nga lartësia e kokës
+        var p = Demo.Piles(); foreach (var c in p.Of(Cat.Column).Where(e => !PileDesign.IsPile(e))) c.Req = new Requirement { NEd = 9000, NSls = 900, Source = "prova" };
+        var bad = PileDesign.Run(p, new Urim()).Caps.Where(c => c.NodeRatio > 1).ToList(); Assert.NotEmpty(bad); Assert.Contains(bad, c => c.NodeAtColumn); Assert.All(bad.Where(c => c.NodeAtColumn), c => { Assert.Contains("kolonës", c.NodeFix); Assert.DoesNotContain("rrit h", c.NodeFix); });
+    }
+
+    [Fact]
     public void Trashesia_e_shkalles_nderron_tipin_dhe_mbahet_kur_shkalla_ndryshohet_me_pas()
     {
         var p = Demo.Plans(); var s = new PlanSession(p, new PlanFile(), null, new Urim()); var g = StairPlan.Groups(s.Live).First(x => StairPlan.Read(x) is { Legs.Count: > 1 }); var ids = g.Select(e => e.Id).ToList(); double t0 = g[0].B;

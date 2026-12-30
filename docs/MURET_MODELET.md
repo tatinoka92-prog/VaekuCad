@@ -75,6 +75,7 @@ Katalogu i mureve që pluginu njeh, me rregullat e armimit sipas **EN 1992-1-1 (
 - Mbi çdo derë dhe dritare modeli ka dy prerje vertikale, te faqet e hapjes, dhe një në mes të dritës. Prej tyre dalin N, M dhe V të arkitrës për çdo kombinim.
 - Forcat statike janë shumat e nyjeve, pra të sakta. Tërmeti jep vlera pa shenjë: shenjat merren nga rasti statik i përdredhjes (TX, TY), që e lëkund arkitrën njësoj. Në provën me format e sakta të lëkundjeve M dhe V dolën 1.00–1.08 herë të saktat, N 1.0–1.9 (në anën e sigurt).
 - Përkulja: hekuri lart dhe poshtë është i njëjtë, për M dhe gjysmën e tërheqjes. Prerja: VRd,s dhe VRd,max me cotθ = 1; në muret sizmike edhe prerja kur të dy skajet arrijnë MRd-në e shufrave të vendosura (EC8 5.4.2.2).
+- Te prerja nga kapaciteti hyjnë edhe horizontalet e murit që kalojnë pranë shufrave të arkitrës (deri 6 cm), se e rritin MRd-në: stafat zgjidhen me to, dhe kontrolli del njësoj.
 - Radha e zgjedhjes: 2Ø16, më shumë Ø16, Ø20, Ø20 në dy rreshta; stafat Ø8/10, pastaj hapi 7.5 cm, Ø10 dhe Ø12.
 - Kur një arkitër nuk e përballon dot, deri 20 % e prerjes së tërmetit u kalon arkitrave të kateve të tjera mbi të njëjtën hapje (EC8 5.4.2.4(3), vlera `lintelShare`). Shuma e prerjeve nuk ndryshon. Kur as kështu nuk kalojnë të gjitha, mbahet hapi me më pak arkitra që nuk kalojnë dhe kontrolli i tregon me të kuqe.
 - Dritarja merr arkitër me stafa vetëm kur shufrat rreth saj nuk mjaftojnë.

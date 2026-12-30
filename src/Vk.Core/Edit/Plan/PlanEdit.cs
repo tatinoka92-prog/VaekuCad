@@ -824,6 +824,11 @@ public static partial class PlanEdit
         foreach (var s in x.Set.Where(s => s.Outline.Count >= 3))
         {
             if (op.Base is not { } q) continue;
+            if (op.Type == ContourOps.Size)
+            {
+                var np = FoundDraw.Box(q, op.R * Math.PI / 180, op.Dx, op.Dy); if (Math.Sign(Geo.Area(np)) != Math.Sign(Geo.Area(s.Outline.Select(v => v.XY).ToList()))) np.Reverse(); if (!Replace(x, s, np)) return;
+                s.Type = System.Text.RegularExpressions.Regex.Replace(s.Type, @"\d+(?:[.,]\d+)?x\d+(?:[.,]\d+)?(?=x\d)", $"{Cm(op.Dx)}x{Cm(op.Dy)}"); x.Say(s, "përmasat", $"{Cm(op.Dx)}×{Cm(op.Dy)} cm"); continue;
+            }
             var c = Contour.Of(s.Outline.Select(v => v.XY).ToList()); int i = node ? c.NodeAt(q) : c.EdgeAt(q); if (i < 0) continue;
             string r = $"R {Num.F(Math.Abs(op.R) / 1000, "0.00")} m";
             switch (op.Type)

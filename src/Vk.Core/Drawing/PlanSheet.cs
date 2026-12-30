@@ -190,6 +190,8 @@ public static partial class PlanSheet
         }
         public List<SlabEl> Slabs { get; } = new();
         public List<StairEl> Stairs { get; } = new();
+        /// <summary>Sa shkallë ka plani: krahët dhe sheshpushimi i së njëjtës shkallë numërohen një herë.</summary>
+        public int StairCount => Vk.Core.Analysis.StairTowers.Count(Stairs.Select((s, i) => new Element { Id = $"{i}", Mark = s.Mark, Outline = s.Poly.Select(q => new P3(q.X, q.Y, 0)).ToList() }));
         /// <summary>Shtrirja e rrjetës së akseve kur objekti po vizatohet nga fillimi: akset dhe kuotat dalin të plota edhe pa asnjë element; bosh te fletët.</summary>
         public List<P2> Site { get; set; } = new();
         /// <summary>Pilotat nën themel (vetëm te plani më i ulët): qendra, D dhe marka PLn.</summary>

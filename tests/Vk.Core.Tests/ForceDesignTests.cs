@@ -253,7 +253,7 @@ public class ForceDesignTests
     public async Task The_storey_drift_is_q_times_the_analysis_displacement()
     {
         var (p, map, fake) = Sent(); var f = p.Results = await Pull(map, fake); var r = Rules(); var d = Assert.Single(ForceDesign.Drifts(p, r)); Assert.Equal("KATI 1", d.Level); Assert.Equal(f.Q * Math.Max(4 + 0, 3), d.Dr, 1); Assert.Equal(d.Dr * 0.5 / 3000, d.Ratio, 6); Assert.True(d.Ok); Assert.Equal(d.Ratio / d.Limit, ForceDesign.DriftUse(f, f.Members["K1"], r), 6);
-        var strict = new Urim { SnowS = 0, WindVb = 0, DriftLimit = 0.001 }; Assert.False(Assert.Single(ForceDesign.Drifts(p, strict)).Ok); f.GammaI = 1.4; Assert.Equal(d.Ratio * 0.8, Assert.Single(ForceDesign.Drifts(p, r)).Ratio, 6);
+        Assert.Equal(0, d.Dir); Assert.Null(ForceDesign.DriftAdvice(new[] { d })); var strict = new Urim { SnowS = 0, WindVb = 0, DriftLimit = 0.001 }; var over = Assert.Single(ForceDesign.Drifts(p, strict)); Assert.False(over.Ok); double k = over.Ratio / 0.001; Assert.True(k > 1.1); Assert.StartsWith($"Një kat kalon kufirin, më shumë KATI 1 në drejtimin X: {Num.F(100 * over.Ratio, "0.00")} % nga 0.1 %. Struktura duhet rreth {Num.F(k, "0.0")}–{Num.F(k * k, "0.0")} herë më e ngurtë në X", ForceDesign.DriftAdvice(new[] { over })); f.GammaI = 1.4; Assert.Equal(d.Ratio * 0.8, Assert.Single(ForceDesign.Drifts(p, r)).Ratio, 6);
     }
 
     // ================================================================= ndryshimet dhe pamja

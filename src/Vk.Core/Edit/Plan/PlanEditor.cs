@@ -898,6 +898,21 @@ public sealed partial class PlanEditor
         return Do(new[] { new PlanOp { Kind = PlanKinds.Section, Ids = Ids(els), B = b, H = h, Anchor = Grip, Level = Level.Name, Text = $"{NameOf(els)} → {size}" } });
     }
 
+    /// <summary>Përmasat në plan të themeleve të veçuara të zgjedhura (0 = mbetet ajo që është); null te lloje të tjera.</summary>
+    public (double B, double L)? PadSize => Selected.ToList() is { Count: > 0 } l && l.All(e => e.Cat == Cat.Foundation) && l.Select(e => FoundDraw.PadSize(S.Live, e.E)).ToList() is var s && s.All(x => x is not null) ? s[0] : null;
+
+    public bool SizePads(double b, double l)
+    {
+        var ops = new List<PlanOp>();
+        foreach (var e in Selected.ToList())
+        {
+            if (FoundDraw.PadSize(S.Live, e.E) is not { } was) { Message = $"{S.Name(e.E)} nuk është themel i veçuar drejtkëndësh"; return false; }
+            double nb = b > 0 ? b : was.B, nl = l > 0 ? l : was.L; if (Math.Abs(nb - was.B) < 0.5 && Math.Abs(nl - was.L) < 0.5) continue; var q = FoundDraw.PadAt(S.Live, e.E, nb, nl)!.Value;
+            ops.Add(new() { Kind = PlanKinds.Outline, Type = ContourOps.Size, Ids = Ids(new[] { e }), Base = q.At, R = Math.Round(q.Angle * 180 / Math.PI, 4), Dx = nb, Dy = nl, Level = Level.Name, Text = $"{S.Name(e.E)} → {Cm(nb)}×{Cm(nl)}" });
+        }
+        return ops.Count == 0 || Do(ops.ToArray());
+    }
+
     /// <summary>Lloji, trashësia dhe travetat e soletave të zgjedhura.</summary>
     public bool SetSlab(SlabKind kind, double h, JoistSpec? joist)
     {

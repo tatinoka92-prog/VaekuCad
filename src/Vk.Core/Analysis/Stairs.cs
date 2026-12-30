@@ -151,6 +151,9 @@ public sealed class StairTower
 
 public static class StairTowers
 {
+    /// <summary>Sa shkallë bëjnë këto elemente: krahët dhe sheshpushimet e së njëjtës shkallë numërohen një herë.</summary>
+    public static int Count(IEnumerable<Element> els) => els.GroupBy(e => e.Mark).Sum(g => Math.Max(1, Spots(g).Values.Distinct().Count()));
+
     /// <summary>
     /// Vendet në plan të shkallëve me të njëjtën markë (p.sh. dy kafaze, një në çdo objekt): elementet me kontura më larg se 3 m
     /// nga njëra-tjetra janë shkallë të ndryshme; ato pa markë (Revit) më larg se 1 m, se atje asgjë nuk thotë që janë një shkallë.

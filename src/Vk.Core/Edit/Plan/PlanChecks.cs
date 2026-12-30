@@ -39,6 +39,7 @@ public sealed partial class PlanEditor
             case PlanTool.Pool: PoolNow(c, k); break;
             case PlanTool.Hole when Points.Count > 0: var h = Geo.BoundsOf(new[] { Points[0], _to }); HoleNow(new() { h.Min, new(h.MaxX, h.MinY), h.Max, new(h.MinX, h.MaxY) }, c); break;
             case PlanTool.Opening: DoorNow(c); break;
+            case PlanTool.Stair when Points.Count > 0 && StairDraft is null && StairNote.Length > 0: c.Add(new("Shkalla nuk futet këtu", "", "", false, false, char.ToUpper(StairNote[0]) + StairNote[1..] + ".")); break;
             case PlanTool.Stair: c.AddRange(StairChecks().Select(x => new DrawCheck(x.Name, x.Value, "", x.Ok))); break;
             case PlanTool.Line when Points.Count > 0 && Into != LineTo.None: LineNow(c, k); break;
         }

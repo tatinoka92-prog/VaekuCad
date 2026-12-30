@@ -347,7 +347,7 @@ public static class Checker
             ec.Ids.AddRange(cd.Ids);
             if (cd.Piles.Count > 1)
                 ec.Lines.Add(new("Këndi i shtyllës", "EC2 6.5 (Blévot)", $"{cd.ThetaMin:0}°", $"≥ {r.CapThetaMin:0}°", cd.ThetaMin >= r.CapThetaMin - 0.05, "rrit h"));
-            ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.F(cd.NodeRatio, "0.00"), "≤ 1.00", cd.NodeRatio <= 1, "rrit h ose D"));
+            ec.Lines.Add(new("Nyjet", "EC2 6.5.4", Num.F(cd.NodeRatio, "0.00"), "≤ 1.00", cd.NodeRatio <= 1, cd.NodeFix));
             if (cd.Piles.Count > 1 && cd.Columns.Count > 0)
                 ec.Lines.Add(new("Prerja te faqja e kolonës", "EC2 6.2.2(6)", Num.F(cd.VRatio, "0.00"), "≤ 1.00", cd.VRatio <= 1, "rrit h"));
             if (cd.PileCapacity > 0)
