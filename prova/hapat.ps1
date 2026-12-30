@@ -471,10 +471,10 @@ function Ndryshime { $t = (ById 'gjendja').Current.ItemStatus; if ($t -match '^(
 function Kerko([string]$q) { $e = (ById 'kerko').Current.BoundingRectangle; [Inp]::Click([int]($e.X + 60), [int]($e.Y + $e.Height / 2)); Keys '^a'; Keys $q; Start-Sleep -Milliseconds 500; Keys '{ENTER}'; Keys '^f'; Keys '{ESC}'; Settle 90; NoBox }
 
 }
+function KId([string]$id, $w = $null) { if (-not $w) { $w = Pln }; $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
 if (Pjesa 'fillimi') {
 # një objekt nga fillimi, pa Revit dhe pa MIDAS: akset, katet, kolonat, trarët, soleta, ruajtja, rihapja
 $nga0 = "$env:TEMP\prova fillimi\NgaZero.vaeku"; [void](New-Item -ItemType Directory -Force (Split-Path $nga0)); if (Test-Path $nga0) { Remove-Item $nga0 }
-function KId([string]$id, $w = $null) { if (-not $w) { $w = Pln }; $b = (ById $id $w).Current.BoundingRectangle; [Inp]::Click([int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2)); Start-Sleep -Milliseconds 400 }
 Step 'nga zero: projekti bosh hapet te akset dhe katet' {
   Front (Win $Kryesorja); KId 'projektIRi' (Win $Kryesorja); [void](Win 'Plani i strukturave$' 60); Settle 90; NoBox; Shot 'zero_bosh'; Dump 'zero'
   $a = (ById 'hapesirat0').Current.Name; KId 'hapesirat0'; Keys '^a'; Keys '6 5.5 5 6{ENTER}'; Settle 60; NoBox; $n = Ndryshime; Shot 'zero_akset'; if ($n -ne 1) { throw "akset: $n ndryshime · $(Stat)" }
